@@ -212,7 +212,7 @@ DPoP-Nonce: AAAAAGlVuQAAAQIDBAUGBwgJCgs.qlRn_qjLCd4ScDSkutyR475dsXalwZpCxni6jPVs
 { "error": "use_dpop_nonce", "error_description": "Authorization server requires nonce in DPoP proof" }
 ```
 
-クライアントは、`DPoP-Nonce` の値を `nonce` に入れた新しい DPoP proof でやり直します。nonce は、クライアントの認証より前に、署名を確かめずに分解した DPoP proof で確かめます。そのため、拒否したリクエストの private_key_jwt のクライアントアサーションは使用済みにならず、やり直しにもそのまま使えます。署名と一緒の検査は、クライアントの認証の後でもう一度行います。
+クライアントは、`DPoP-Nonce` の値を `nonce` に入れた新しい DPoP proof でやり直します。nonce は、クライアントの認証より前に、署名を確かめずに分解した DPoP proof で確かめます。そのため、拒否したリクエストの private_key_jwt のクライアントアサーションは使用済みにならず、やり直しにもそのまま使えます。署名と一緒の検査は、クライアントの認証の後でもう一度行います。この検査は、認証の前に nonce を受け付けた時刻で nonce を確かめるので、認証に時間がかかって（`jwks_uri` から鍵を取るなど）その間に `dpopNonceLifetimeSeconds` 秒を過ぎた nonce も、認証の後で拒否しません。
 
 nonce を求めると、`DPoP` ヘッダーが一つの DPoP proof の形でないリクエスト（値が二つある、空か空白を含む、JWS のコンパクト形式でない、`typ` が `dpop+jwt` でない、`alg` か `jwk` が無い、`crit` がある）は、クライアントの認証より前に 400 の `invalid_dpop_proof` になります。ボディの形が正しくないなど、リクエストの解析で拒否したレスポンス、Next.js が署名鍵を読み込めないときの 503、`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへのレスポンスには、nonce を付けません。
 

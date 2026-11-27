@@ -3,8 +3,11 @@
  * DPoP proofs it signs (RFC 9449 §4.2), and the thumbprint the provider
  * computes from them. The ath of a proof is computed here, not with
  * computeDpopAccessTokenHash() of proof.ts, so the tests of proof.ts compare
- * it with a computation of their own.
+ * it with a computation of their own. It also gives a client key lookup that
+ * takes time, for the nonce checks before and after client authentication.
  */
+import type { ClientKeyResolver } from '@maronn-openid-connect/core';
+import { vi } from 'vitest';
 import { encodeBase64Url } from '../oidc-provider/features/dpop/base64url.js';
 import { computeJwkThumbprint, type DpopPublicJwk, type DpopSigningAlg } from '../oidc-provider/features/dpop/jwk.js';
 
@@ -114,4 +117,18 @@ export async function dpopProof(
     if (claims[name] === undefined) delete claims[name];
   }
   return signDpopProof(key, claims);
+}
+
+/**
+ * A ClientKeyResolver that reads the keys of a client from resolver after
+ * moving the fake clock of the test (vi.useFakeTimers) seconds forward: a
+ * client authentication that takes that long, as a jwks_uri fetch may.
+ */
+export function slowClientKeyResolver(resolver: ClientKeyResolver, seconds: number): ClientKeyResolver {
+  return {
+    async findClientKeys(clientId, purpose, hint) {
+      vi.setSystemTime(Date.now() + seconds * 1000);
+      return resolver.findClientKeys(clientId, purpose, hint);
+    },
+  };
 }

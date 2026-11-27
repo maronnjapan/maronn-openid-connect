@@ -2,8 +2,7 @@
  * Signing keys for the tests: generated once per key id and reused, because
  * an RSA key pair takes a moment to generate.
  */
-import type { ClientKeyResolver, SigningKey } from '@maronn-openid-connect/core';
-import { onTestFinished, vi } from 'vitest';
+import type { SigningKey } from '@maronn-openid-connect/core';
 import type { ProviderSigningKeys, SigningKeySet } from '../app/_oidc-provider/provider';
 
 const rs256Keys = new Map<string, Promise<SigningKey>>();
@@ -54,18 +53,4 @@ async function generateKey(
   publicJwk.use = 'sig';
   publicJwk.kid = keyId;
   return { privateKey: keyPair.privateKey, publicJwk, keyId };
-}
-
-/**
- * Makes resolver read the keys of a client after moving the fake clock of the
- * test (vi.useFakeTimers) seconds forward, until the test ends: a client
- * authentication that takes that long, as a jwks_uri fetch may.
- */
-export function slowDownClientKeyLookup(resolver: ClientKeyResolver, seconds: number): void {
-  const findClientKeys = resolver.findClientKeys.bind(resolver);
-  const lookup = vi.spyOn(resolver, 'findClientKeys').mockImplementation(async (clientId, purpose, hint) => {
-    vi.setSystemTime(Date.now() + seconds * 1000);
-    return findClientKeys(clientId, purpose, hint);
-  });
-  onTestFinished(() => lookup.mockRestore());
 }

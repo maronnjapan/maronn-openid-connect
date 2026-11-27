@@ -2,9 +2,9 @@ import { createOpaqueAccessTokenIssuer, type AuthorizationCodeData, type Jwk } f
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context';
 import { createSqliteDatabase } from '../../../../test-support/databases';
-import { dpopKey, dpopProof, signDpopProof, type DpopKey } from '../../../../test-support/dpop';
+import { dpopKey, dpopProof, signDpopProof, slowDownClientKeyLookup, type DpopKey } from '../../../../test-support/dpop';
 import { decodeJwt, signRs256Jwt } from '../../../../test-support/jwt';
-import { rs256Key, slowDownClientKeyLookup } from '../../../../test-support/keys';
+import { rs256Key } from '../../../../test-support/keys';
 import { POST as register } from '../../../(dynamic-client-registration)/register/route';
 import { POST as introspect } from '../../../(introspection)/introspect/route';
 import { POST as token } from '../../../token/route';

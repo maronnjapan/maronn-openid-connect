@@ -1,9 +1,9 @@
 import type { Jwk } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context.js';
-import { dpopKey, dpopProof, signDpopProof, type DpopKey } from '../../../../test-support/dpop.js';
+import { dpopKey, dpopProof, signDpopProof, slowClientKeyResolver, type DpopKey } from '../../../../test-support/dpop.js';
 import { signRs256Jwt } from '../../../../test-support/feature-endpoints.js';
-import { rs256Key, slowClientKeyResolver, staticKeyProvider } from '../../../../test-support/keys.js';
+import { rs256Key, staticKeyProvider } from '../../../../test-support/keys.js';
 import { CLIENT_ID, CLIENT_SECRET, NOW, REDIRECT_URI, basicAuthorization, confidentialClient, storedAuthorizationCode } from '../../../../test-support/token.js';
 import { createApp } from '../../../app.js';
 import type { ClientRegistration } from '../../../config.js';

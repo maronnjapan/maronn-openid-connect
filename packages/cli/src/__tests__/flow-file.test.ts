@@ -418,6 +418,9 @@ describe('resolveFlowSelection', () => {
       );
     });
 
+    // Documents the scope of the bound above: it lives on the DPoP step, so
+    // without dpop the ID-JAG issuance moves among the grant dispatches as it
+    // did before. No mutation of the bound itself makes this test fail.
     it('should accept the ID-JAG issuance before the other grant dispatches without dpop', () => {
       const doc = document({ features: { ...DEFAULT_FEATURES, idJag: true } });
       const token = endpointOf(doc, 'token');

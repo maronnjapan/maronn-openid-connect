@@ -236,14 +236,14 @@ Flow documents (graph / --flow): \`maronn-oidc graph --format json\` describes t
   the endpoints, switch a feature) and generate from it with --flow <file>;
   what the document says is checked against the catalog, so a step another
   step depends on can never be dropped by accident, and no step can be put
-  after the step that answers the request. To switch a feature, change its
-  flag in features together with its endpoints and steps, or
-  redraw the document with graph --enable <id> (or --disable <id>)
-  --format json, which gets all of them right. Screen endpoints (login,
-  login-google, consent, device, ciba, logout) have a fixed sequence of
-  steps. The generated pipelines follow a rearranged step order for hono,
-  express and fastify; the Next.js output keeps its own layout and accepts
-  endpoint and feature changes only.
+  after the step that answers the request (the error step and a step another
+  step calls aside). To switch a feature, change its flag in features
+  together with its endpoints and steps, or redraw the document with
+  graph --enable <id> (or --disable <id>) --format json, which gets all of
+  them right. Screen endpoints (login, login-google, consent, device, ciba,
+  logout) have a fixed sequence of steps. The generated pipelines follow a
+  rearranged step order for hono, express and fastify; the Next.js output
+  keeps its own layout and accepts endpoint and feature changes only.
 
 Database (--db sql | --db kv): the provider keeps its clients, users,
   authorization transactions, codes, tokens, sessions and consent in your

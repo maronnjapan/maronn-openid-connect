@@ -51,7 +51,8 @@ export type FlowStepKind =
   | 'transform'
   /**
    * Turn the result into HTTP. The step answers the request, so `--flow`
-   * refuses a step after it (the error step, which answers a failure, aside).
+   * refuses a step after it. The error step, which answers a failure from the
+   * catch, and a step another step calls are not counted either way.
    */
   | 'respond';
 
@@ -110,9 +111,14 @@ export interface FlowStep {
   /**
    * Steps this one must stay after when `--flow` reorders the pipeline, beyond
    * what the data flow already enforces (an ordering the specification requires).
+   * A name may be a step of a feature that is off, or one the document left
+   * out; the check ignores it then.
    */
   after?: string[];
-  /** Steps this one must stay before (for example, a grant dispatch before the grant_type check). */
+  /**
+   * Steps this one must stay before (for example, a grant dispatch before the
+   * grant_type check). A name may be absent, as for `after`.
+   */
   before?: string[];
   /**
    * Steps whose generated function calls this one. Such a step is not a stage

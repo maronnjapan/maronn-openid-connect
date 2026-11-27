@@ -911,6 +911,33 @@ describe('run', () => {
         redrawn.endpoints.find((e) => e.id === 'authorize')?.steps.some((s) => s.id === 'verify-id-token-hint'),
       ).toBe(false);
     });
+
+    // The flow document is checked when it is read, so graph refuses to draw an
+    // order that generate refuses, whatever the framework (Next.js included).
+    it('should refuse to draw a flow document that puts a step after the step that answers the request', () => {
+      const stdout = captureStdout();
+      run(['graph', '--format', 'json']);
+      const document = JSON.parse(stdout.output()) as { endpoints: { id: string; steps: { id: string }[] }[] };
+      stdout.restore();
+      const revocation = document.endpoints.find((e) => e.id === 'revocation');
+      const steps = revocation!.steps.filter((s) => s.id !== 'revoke-token');
+      steps.splice(steps.findIndex((s) => s.id === 'respond') + 1, 0, { id: 'revoke-token' });
+      revocation!.steps = steps;
+      const file = join(testDir, 'op.flow.json');
+      writeFileSync(file, JSON.stringify(document));
+
+      const drawn = captureStdout();
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      run(['graph', 'nextjs', '--flow', file, '--format', 'json']);
+      drawn.restore();
+      expect(errorSpy).toHaveBeenCalledWith(
+        `Error: ${file}: endpoint "revocation": step "revoke-token" must come before step "respond", which answers the request`,
+      );
+      expect(drawn.output()).toBe('');
+      expect(process.exitCode).toBe(1);
+      vi.restoreAllMocks();
+      process.exitCode = undefined;
+    });
   });
 
   // --flow generates from a flow document instead of the feature flags.
@@ -1117,7 +1144,7 @@ describe('run', () => {
       expect(output).toContain('graph [framework]');
       expect(output).toContain('--flow <file>');
       expect(output).toContain('--format <mermaid|json>');
-      expect(output).toContain('after the step that answers the request.');
+      expect(output).toContain('after the step that answers the request (the error step and a step another');
       consoleSpy.mockRestore();
     });
   });

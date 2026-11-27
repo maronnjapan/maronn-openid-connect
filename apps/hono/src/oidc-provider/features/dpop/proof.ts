@@ -44,6 +44,14 @@ export interface DpopProofTarget {
    * the nonce claim is not checked.
    */
   nonceServer?: DpopNonceServer;
+  /**
+   * The second (Unix epoch) an earlier check of the same request accepted
+   * the nonce of the proof at, before client authentication
+   * (dpopNonceCheckedAtOf() of server-nonce.ts). The nonce is checked at this
+   * second instead of now, so both checks give the same answer for a nonce
+   * that ages out in between. Left out, the nonce is checked at now.
+   */
+  nonceCheckedAt?: number;
 }
 
 /**
@@ -54,7 +62,7 @@ export interface DpopProofTarget {
  * 2. `alg` が設定の `dpopSigningAlgValuesSupported` のうちこの実装が検証できるものであることを確かめる（`validateDpopProofAlg()`）
  * 3. `jwk` が `alg` の公開鍵であることを確かめ、その鍵で署名を検証する（`validateDpopProofJwk()`、`verifyDpopProofSignature()`）
  * 4. `jti`、`htm`、`htu`、`iat` を確かめる（`validateDpopProofClaims()`）。`htu` は、プロキシの後ろでもクライアントが見る URL と比べられるよう、リクエストの URL ではなく issuer とエンドポイントのパスから組み立てる（`endpointUrisOf()`）。`iat` の範囲は設定の `dpopProofMaxAgeSeconds` と `dpopProofLeewaySeconds` で決まる
- * 5. `target.nonceServer` があれば、`nonce` がそのサーバーの最近発行した nonce であることを確かめる（`validateDpopProofNonce()`）。nonce の鍵は `OidcProviderOptions.dpopNonceSecret` の秘密（dpop の機能がリクエストコンテキストの `dpopNonceSecret` に入れる）から作り（`dpopNonceKeyOf()`）、受け付ける期間は設定の `dpopNonceLifetimeSeconds` で決まる
+ * 5. `target.nonceServer` があれば、`nonce` がそのサーバーの最近発行した nonce であることを確かめる（`validateDpopProofNonce()`）。`target.nonceCheckedAt` があれば、今ではなくその時刻で確かめる。nonce の鍵は `OidcProviderOptions.dpopNonceSecret` の秘密（dpop の機能がリクエストコンテキストの `dpopNonceSecret` に入れる）から作り（`dpopNonceKeyOf()`）、受け付ける期間は設定の `dpopNonceLifetimeSeconds` で決まる
  * 6. 保護されたリソースへのリクエストでは、`ath` がアクセストークンのハッシュであることを確かめる（`validateDpopProofAccessTokenHash()`）
  * 7. `jti` を消費し、同じ DPoP proof の再利用を拒否する（`consumeDpopProofJti()`）
  *
@@ -89,7 +97,7 @@ export async function verifyDpopRequestProof(c: any, proof: string, target: Dpop
       decoded.claims,
       await dpopNonceKeyOf(c.get('dpopNonceSecret')),
       { server: target.nonceServer, issuer: config.issuer },
-      { now, lifetimeSeconds: config.dpopNonceLifetimeSeconds },
+      { now: target.nonceCheckedAt ?? now, lifetimeSeconds: config.dpopNonceLifetimeSeconds },
     );
   }
   if (target.accessToken !== undefined) {

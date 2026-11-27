@@ -2,7 +2,7 @@ import { step } from '../../../endpoints/step.js';
 import { parseDpopJkt, resolvePushedDpopJkt } from '../binding.js';
 import { parEndpointRejectionOf } from '../error-responses.js';
 import { readDpopProofHeader, verifyDpopRequestProof } from '../proof.js';
-import { authorizationServerNonceOf } from '../server-nonce.js';
+import { authorizationServerNonceOf, dpopNonceCheckedAtOf } from '../server-nonce.js';
 
 export const meta = step({
   id: 'bind-pushed-dpop-key',
@@ -33,6 +33,7 @@ export interface PushedDpopBinding {
  * PAR のリクエストの DPoP proof は、認可コードを束縛する鍵を示す（RFC 9449 §10.1）。
  * DPoP proof を検査し（`htm` はリクエストのメソッド、`htu` は issuer の `/par`）、その鍵の JWK Thumbprint を `dpop_jkt` にしたパラメータを `dpopBoundParams` に入れて返す。
  * 設定の `dpopNonceRequiredAtAuthorizationServer` が true なら、DPoP proof の `nonce` が認可サーバーの最近発行した nonce であることも、署名と一緒に確かめる（RFC 9449 §8 / §11.3）。
+ * 認証の前のブロック（`requirePushedDpopNonce()`）が `nonce` を受け付けていれば、そのときの時刻で確かめる（`dpopNonceCheckedAtOf()`）ので、そこで受け付けた `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
  * 後のブロックは、このパラメータを検証して保存するので、`/authorize` がこのリクエストを展開すると、`dpop_jkt` が認可コードをその鍵に束縛する（RFC 9449 §10）。
  * プッシュされた `dpop_jkt` と DPoP proof の両方があれば、同じ鍵でなければ拒否する（RFC 9449 §10.1 の MUST）。
  * `DPoP` ヘッダーがなければ何も返さず、プッシュされたパラメータ（`dpop_jkt` があればそれも）をそのまま使わせる。
@@ -62,6 +63,7 @@ export async function bindPushedDpopKey(c: any, pushedParams: Record<string, str
       method: c.req.method,
       path: '/par',
       nonceServer: authorizationServerNonceOf(c.get('config')),
+      nonceCheckedAt: dpopNonceCheckedAtOf(c),
     });
     return { dpopBoundParams: { ...pushedParams, dpop_jkt: resolvePushedDpopJkt(pushedJkt, proofJkt) } };
   } catch (error) {

@@ -13,7 +13,7 @@ import { config } from '../../provider';
 import { parseDpopJkt, resolvePushedDpopJkt } from './binding';
 import { parEndpointRejectionOf } from './error-responses';
 import { readDpopProofHeader, verifyDpopRequestProof } from './proof';
-import { authorizationServerNonceOf, requireDpopNonce } from './server-nonce';
+import { authorizationServerNonceOf, dpopNonceCheckedAtOf, requireDpopNonce } from './server-nonce';
 
 /** What bindPushedDpopKey() decided. */
 export interface PushedDpopBinding {
@@ -32,6 +32,7 @@ export interface PushedDpopBinding {
  * 認可サーバーの nonce なので、トークンエンドポイントで渡された nonce もここで使え、ここで渡された nonce もトークンエンドポイントで使える。
  * クライアントの認証の前に実行するので、nonce で拒否したリクエストのクライアントアサーション（`private_key_jwt`）の `jti` は消費しない。
  * DPoP proof の署名とほかのクレームは、クライアントの認証の後のブロック（`bindPushedDpopKey()`）が、`nonce` と一緒に確かめる。
+ * そのブロックは、ここで `nonce` を受け付けた時刻（`requireDpopNonce()` が `request` に結びつけて覚える）で `nonce` を確かめるので、ここを通った `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
  *
  * 拒否するときは、PAR のエラーと同じ形（RFC 9126 §2.3）の 400 の JSON のレスポンス（`no-cache, no-store`）を返す（`parEndpointRejectionOf()`）。
  * `error` は、nonce を受け付けないときは `use_dpop_nonce`、`DPoP` ヘッダーが一つの DPoP proof の形でないときは `invalid_dpop_proof` である。
@@ -61,6 +62,7 @@ export async function requirePushedDpopNonce(request: Request): Promise<Response
  * PAR のリクエストの DPoP proof は、認可コードを束縛する鍵を示す（RFC 9449 §10.1）。
  * DPoP proof を検査し（`htm` はリクエストのメソッド、`htu` は issuer の `/par`）、その鍵の JWK Thumbprint を `dpop_jkt` にしたパラメータを `dpopBoundParams` に入れて返す。
  * 設定の `dpopNonceRequiredAtAuthorizationServer` が true なら、DPoP proof の `nonce` が認可サーバーの最近発行した nonce であることも、署名と一緒に確かめる（RFC 9449 §8 / §11.3）。
+ * 認証の前のブロック（`requirePushedDpopNonce()`）が `nonce` を受け付けていれば、そのときの時刻で確かめる（`dpopNonceCheckedAtOf()`）ので、そこで受け付けた `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
  * 後のブロックは、このパラメータを検証して保存するので、`/authorize` がこのリクエストを展開すると、`dpop_jkt` が認可コードをその鍵に束縛する（RFC 9449 §10）。
  * プッシュされた `dpop_jkt` と DPoP proof の両方があれば、同じ鍵でなければ拒否する（RFC 9449 §10.1 の MUST）。
  * `DPoP` ヘッダーがなければ何も返さず、プッシュされたパラメータ（`dpop_jkt` があればそれも）をそのまま使わせる。
@@ -89,6 +91,7 @@ export async function bindPushedDpopKey(request: Request, pushedParams: Record<s
       method: request.method,
       path: '/par',
       nonceServer: authorizationServerNonceOf(config),
+      nonceCheckedAt: dpopNonceCheckedAtOf(request),
     });
     return { dpopBoundParams: { ...pushedParams, dpop_jkt: resolvePushedDpopJkt(pushedJkt, proofJkt) } };
   } catch (error) {

@@ -4,14 +4,14 @@ import { TEST_ISSUER } from '../../../../test-support/context';
 import { createSqliteDatabase } from '../../../../test-support/databases';
 import { dpopKey, dpopProof, signDpopProof, type DpopKey } from '../../../../test-support/dpop';
 import { decodeJwt, signRs256Jwt } from '../../../../test-support/jwt';
-import { rs256Key } from '../../../../test-support/keys';
+import { rs256Key, slowDownClientKeyLookup } from '../../../../test-support/keys';
 import { POST as register } from '../../../(dynamic-client-registration)/register/route';
 import { POST as introspect } from '../../../(introspection)/introspect/route';
 import { POST as token } from '../../../token/route';
 import type { ClientRegistration } from '../../config';
 import { createDatabase, registerClient } from '../../db';
 import { createClientResolver as createSqlClientResolver, registerClient as registerSqlClient } from '../../db/sql/clients';
-import { accessTokenIssuer, clientResolver, config, stores } from '../../provider';
+import { accessTokenIssuer, clientKeyResolver, clientResolver, config, stores } from '../../provider';
 import { dispatchCiba } from '../ciba/grant';
 import { dispatchClientCredentials } from '../client-credentials/grant';
 import { dispatchDeviceCode } from '../device-authorization-grant/grant';
@@ -228,6 +228,34 @@ async function tokenProof(key: DpopKey, overrides: Record<string, unknown> = {})
   return dpopProof(key, { htm: 'POST', htu: TOKEN_ENDPOINT }, overrides);
 }
 
+/** The members that make the client of provider() a client of private_key_jwt with the public key of clientKey. */
+function privateKeyJwtClient(clientKey: Awaited<ReturnType<typeof rs256Key>>): Partial<ClientRegistration> {
+  return {
+    clientSecret: undefined,
+    tokenEndpointAuthMethods: ['private_key_jwt'],
+    keys: { private_key_jwt: { keys: [{ ...(clientKey.publicJwk as Jwk), kid: clientKey.keyId }] } },
+  };
+}
+
+/** The form fields that exchange code with the client assertion of clientId for the token endpoint, signed with clientKey, issued at iat, valid for a minute. */
+async function codeFieldsWithAssertion(
+  clientId: string,
+  code: string,
+  clientKey: Awaited<ReturnType<typeof rs256Key>>,
+  iat: number,
+): Promise<Record<string, string>> {
+  const assertion = await signRs256Jwt({ iss: clientId, sub: clientId, aud: TOKEN_ENDPOINT, iat, exp: iat + 60, jti: unique('dpop-nonce-assertion') }, clientKey);
+  return {
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: REDIRECT_URI,
+    code_verifier: CODE_VERIFIER,
+    client_id: clientId,
+    client_assertion_type: JWT_BEARER,
+    client_assertion: assertion,
+  };
+}
+
 describe('requireTokenDpopNonce', () => {
   beforeEach(() => {
     config.dpopNonceRequiredAtAuthorizationServer = true;
@@ -296,6 +324,41 @@ describe('requireTokenDpopNonce', () => {
     const retry = await post(fields, { Authorization: '', DPoP: await tokenProof(key, { nonce: first.headers.get('DPoP-Nonce') }) });
 
     expect([first.status, retry.status]).toEqual([400, 200]);
+  });
+
+  // The check after client authentication checks the nonce at the second the check before it accepted the nonce,
+  // so a nonce that ages out while the client is authenticated (here, keys read in one second) is not rejected
+  // then, after the client assertion was used up.
+  it('should not reject for its age, once the client is authenticated, a nonce it accepted before', async () => {
+    const clientKey = await rs256Key('dpop-nonce-pkjwt-key');
+    const { clientId, code, post } = await provider({ client: privateKeyJwtClient(clientKey) });
+    slowDownClientKeyLookup(clientKeyResolver, 1);
+    // AUTHORIZATION_SERVER_NONCE_AT_NOW is 120 seconds old (dpopNonceLifetimeSeconds) at NOW + 120, and 121 once the keys are read.
+    vi.setSystemTime((NOW + 120) * 1000);
+    const fields = await codeFieldsWithAssertion(clientId, code, clientKey, NOW + 120);
+
+    const response = await post(fields, { Authorization: '', DPoP: await tokenProof(await dpopKey(), { nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }) });
+
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as TokenBody).token_type).toBe('DPoP');
+  });
+
+  // A nonce one second past its lifetime is rejected before client authentication, so the retry with the nonce of
+  // the answer can send the same client assertion, however long client authentication takes.
+  it('should reject before client authentication a nonce past its lifetime, and accept the retry with the same assertion', async () => {
+    const clientKey = await rs256Key('dpop-nonce-pkjwt-key');
+    const { clientId, code, post } = await provider({ client: privateKeyJwtClient(clientKey) });
+    slowDownClientKeyLookup(clientKeyResolver, 1);
+    vi.setSystemTime((NOW + 121) * 1000);
+    const fields = await codeFieldsWithAssertion(clientId, code, clientKey, NOW + 121);
+    const key = await dpopKey();
+    const first = await post(fields, { Authorization: '', DPoP: await tokenProof(key, { nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }) });
+    const firstBody = (await first.json()) as TokenBody;
+
+    const retry = await post(fields, { Authorization: '', DPoP: await tokenProof(key, { nonce: first.headers.get('DPoP-Nonce') }) });
+
+    expect([first.status, firstBody.error, firstBody.error_description]).toEqual([400, 'use_dpop_nonce', STALE_NONCE]);
+    expect(retry.status).toBe(200);
   });
 
   it('should check the nonce before the client is authenticated', async () => {

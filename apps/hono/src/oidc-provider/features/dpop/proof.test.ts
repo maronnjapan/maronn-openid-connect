@@ -694,6 +694,27 @@ describe('verifyDpopRequestProof', () => {
         }));
   });
 
+  // An earlier check of the same request accepted the nonce at nonceCheckedAt: the nonce is checked at that
+  // second, whatever the clock says now (here 200 seconds after the nonce was issued, past its lifetime of 120).
+  it.each([
+    ['accept', RFC9449_IAT + 120],
+    ['reject', RFC9449_IAT + 121],
+  ])('should %s a nonce checked at the nonceCheckedAt %i instead of now', async (outcome, nonceCheckedAt) => {
+    vi.setSystemTime((RFC9449_IAT + 200) * 1000);
+    const key = await dpopKey();
+    const { c } = await dpopContext({}, { dpopNonceSecret: NONCE_SECRET });
+    const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: AUTHORIZATION_SERVER_NONCE });
+
+    const verified = verifyDpopRequestProof(c, proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server', nonceCheckedAt });
+
+    await (outcome === 'accept'
+      ? expect(verified).resolves.toBe(key.jkt)
+      : expect(verified).rejects.toMatchObject({
+          error: 'use_dpop_nonce',
+          errorDescription: 'The DPoP proof nonce is not a nonce the authorization server recently provided',
+        }));
+  });
+
   // RFC 9449 §8: the client retries with the nonce; the jti of the rejected proof was not used up.
   it('should accept a proof made again with a nonce and the jti of a proof rejected for having none', async () => {
     const key = await dpopKey();

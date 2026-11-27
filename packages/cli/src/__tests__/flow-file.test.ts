@@ -321,6 +321,118 @@ describe('resolveFlowSelection', () => {
       );
     });
 
+    // A step after the one that answers the request would never run: the
+    // revocation of the presented refresh token would silently disappear.
+    it('should reject a step placed after the step that answers the request', () => {
+      const doc = document();
+      const token = endpointOf(doc, 'token');
+      const ids = token.steps.map((s) => s.id).filter((id) => id !== 'revoke-rotated-refresh-token');
+      ids.splice(ids.indexOf('respond') + 1, 0, 'revoke-rotated-refresh-token');
+      (token as unknown as { steps: string[] }).steps = ids;
+      expect(() => resolveFlowSelection(doc)).toThrow(
+        'endpoint "token": step "revoke-rotated-refresh-token" must come before step "respond", which answers the request',
+      );
+    });
+
+    it('should reject a step placed after a step of kind respond whatever its id', () => {
+      const doc = document();
+      const authorize = endpointOf(doc, 'authorize');
+      const ids = authorize.steps.map((s) => s.id).filter((id) => id !== 'reuse-session');
+      ids.splice(ids.indexOf('continue-to-login') + 1, 0, 'reuse-session');
+      (authorize as unknown as { steps: string[] }).steps = ids;
+      expect(() => resolveFlowSelection(doc)).toThrow(
+        'endpoint "authorize": step "reuse-session" must come before step "continue-to-login", which answers the request',
+      );
+    });
+
+    // issue-authorization-code runs inside authenticate-silently and reuse-session,
+    // so where the document lists it does not decide whether it runs.
+    it('should accept a step another step calls after the step that answers the request', () => {
+      const doc = document();
+      const authorize = endpointOf(doc, 'authorize');
+      const ids = authorize.steps.map((s) => s.id).filter((id) => id !== 'issue-authorization-code');
+      ids.splice(ids.indexOf('continue-to-login') + 1, 0, 'issue-authorization-code');
+      (authorize as unknown as { steps: string[] }).steps = ids;
+      expect(ids.slice(-3)).toEqual(['continue-to-login', 'issue-authorization-code', 'respond-error']);
+      expect(resolveFlowSelection(doc).steps).toEqual({});
+    });
+
+    // RFC 9449 §7.1 / §7.2: the check of the key a token is bound to, and the
+    // rejection of a bound token presented as Bearer, must run before UserInfo
+    // answers.
+    it('should reject the DPoP binding check of UserInfo placed after the response', () => {
+      const doc = document({ features: { ...DEFAULT_FEATURES, dpop: true } });
+      const userinfo = endpointOf(doc, 'userinfo');
+      (userinfo as unknown as { steps: string[] }).steps = [
+        'read-dpop-access-token',
+        'parse-access-token',
+        'resolve-access-token',
+        'resolve-claims',
+        'build-response',
+        'respond',
+        'verify-dpop-access-token',
+        'respond-error',
+      ];
+      expect(() => resolveFlowSelection(doc)).toThrow(
+        'endpoint "userinfo": step "verify-dpop-access-token" must come before step "respond", which answers the request',
+      );
+    });
+
+    it('should reject the DPoP binding check of UserInfo placed after the claims are resolved', () => {
+      const doc = document({ features: { ...DEFAULT_FEATURES, dpop: true } });
+      const userinfo = endpointOf(doc, 'userinfo');
+      (userinfo as unknown as { steps: string[] }).steps = [
+        'read-dpop-access-token',
+        'parse-access-token',
+        'resolve-access-token',
+        'resolve-claims',
+        'verify-dpop-access-token',
+        'build-response',
+        'respond',
+        'respond-error',
+      ];
+      expect(() => resolveFlowSelection(doc)).toThrow(
+        'endpoint "userinfo": step "verify-dpop-access-token" must come before step "resolve-claims"',
+      );
+    });
+
+    // RFC 9449 §5 / §5.2: the DPoP proof is checked, and a client registered
+    // with dpop_bound_access_tokens is held to it, before any grant is answered;
+    // the ID-JAG issuance reads no DPoP value, so the data flow alone does not
+    // keep it after the check.
+    it('should reject the ID-JAG issuance placed before the DPoP proof check', () => {
+      const doc = document({ features: { ...DEFAULT_FEATURES, idJag: true, dpop: true } });
+      const token = endpointOf(doc, 'token');
+      const ids = token.steps.map((s) => s.id).filter((id) => id !== 'dispatch-id-jag-issuance');
+      ids.splice(ids.indexOf('authenticate-client') + 1, 0, 'dispatch-id-jag-issuance');
+      (token as unknown as { steps: string[] }).steps = ids;
+      expect(ids.slice(0, 5)).toEqual([
+        'parse-request',
+        'require-dpop-nonce',
+        'authenticate-client',
+        'dispatch-id-jag-issuance',
+        'verify-dpop-proof',
+      ]);
+      expect(() => resolveFlowSelection(doc)).toThrow(
+        'endpoint "token": step "verify-dpop-proof" must come before step "dispatch-id-jag-issuance"',
+      );
+    });
+
+    it('should accept the ID-JAG issuance before the other grant dispatches without dpop', () => {
+      const doc = document({ features: { ...DEFAULT_FEATURES, idJag: true } });
+      const token = endpointOf(doc, 'token');
+      const ids = token.steps.map((s) => s.id).filter((id) => id !== 'dispatch-id-jag-issuance');
+      ids.splice(ids.indexOf('authenticate-client') + 1, 0, 'dispatch-id-jag-issuance');
+      (token as unknown as { steps: string[] }).steps = ids;
+      expect(resolveFlowSelection(doc).steps['token']?.slice(0, 5)).toEqual([
+        'parse-request',
+        'authenticate-client',
+        'dispatch-id-jag-issuance',
+        'dispatch-client-credentials',
+        'dispatch-id-jag-redemption',
+      ]);
+    });
+
     // RFC 9068 §2.2.1: the access token carries the acr the step resolves, so
     // the step can be left out (no acr) but not moved after the access token.
     it('should accept leaving out the acr / amr resolution of the token endpoint', () => {

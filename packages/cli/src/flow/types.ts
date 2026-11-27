@@ -49,7 +49,10 @@ export type FlowStepKind =
   | 'persist'
   /** Turn values into another shape (a response body, a URL). */
   | 'transform'
-  /** Turn the result into HTTP. */
+  /**
+   * Turn the result into HTTP. The step answers the request, so `--flow`
+   * refuses a step after it (the error step, which answers a failure, aside).
+   */
   | 'respond';
 
 /** One box inside an endpoint: exactly one function of the generated code. */

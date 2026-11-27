@@ -18,7 +18,7 @@ export const meta = step({
   produces: ['dpopJkt', 'tokenBinding'],
   removable: false,
   after: ['authenticate-client'],
-  before: ['validate-grant-type'],
+  before: ['dispatch-id-jag-issuance', 'validate-grant-type'],
 });
 
 /**

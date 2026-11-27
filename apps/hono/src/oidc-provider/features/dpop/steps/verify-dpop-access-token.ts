@@ -16,6 +16,7 @@ export const meta = step({
   produces: [],
   removable: false,
   after: ['resolve-access-token'],
+  before: ['resolve-claims'],
 });
 
 /**

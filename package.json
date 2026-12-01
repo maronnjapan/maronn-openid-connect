@@ -49,7 +49,7 @@
     "author": "maronnjapan",
     "license": "MIT",
     "devDependencies": {
-        "@changesets/cli": "^3.0.2",
+        "@changesets/cli": "^3.1.0",
         "@types/node": "^26.6.6"
     },
     "pnpm": {

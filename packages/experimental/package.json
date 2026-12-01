@@ -80,7 +80,7 @@
     "@maronn-openid-connect/core": "workspace:*",
     "@maronn-openid-connect/test-reach": "workspace:*",
     "@types/node": "^26.6.6",
-    "@vitest/coverage-istanbul": "5.0.5",
+    "@vitest/coverage-istanbul": "5.1.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
   }

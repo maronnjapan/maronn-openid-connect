@@ -41,8 +41,9 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * [read-dpop-access-token] block of userinfo/route.ts gives every response
  * from then on to a request presented with the DPoP scheme a new nonce of the
  * protected resource and rejects a proof without a nonce it recently provided
- * (./userinfo.ts, which calls ./server-nonce.ts). At all three endpoints, a
- * nonce secret shorter than 32 bytes gets a 500 with no nonce.
+ * (./userinfo.ts, which calls ./server-nonce.ts). At all three endpoints,
+ * when the nonce secret is shorter than 32 bytes, a response that would
+ * carry a nonce becomes a 500 without one.
  * The checks it calls are the modules of this directory (proof.ts, with
  * jwk.ts and htu.ts, binding.ts and resource.ts), to be changed here when the
  * policy changes. proof.ts also checks the nonce of a proof (nonce.ts, with

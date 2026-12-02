@@ -344,8 +344,9 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   DPoP header with two values, an empty value or whitespace, and, before
  *   client authentication, reject a proof without a nonce they recently gave
  *   (use_dpop_nonce); the nonces are made with the secret dpopNonceSecret
- *   (Hono family) or OIDC_DPOP_NONCE_SECRET (Next.js), and a secret shorter
- *   than 32 bytes gets a 500 with no nonce.
+ *   (Hono family) or OIDC_DPOP_NONCE_SECRET (Next.js), and with a secret
+ *   shorter than 32 bytes, a response that would carry a nonce becomes a 500
+ *   without one.
  *   Discovery advertises dpop_signing_alg_values_supported (§5.1),
  *   and the CORS of the endpoints clients call directly (token, UserInfo,
  *   ...) allows the DPoP header and exposes WWW-Authenticate and DPoP-Nonce.

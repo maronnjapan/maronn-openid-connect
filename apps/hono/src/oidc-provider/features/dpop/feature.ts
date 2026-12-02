@@ -43,7 +43,8 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config.js';
  * presented with the DPoP scheme a new nonce of the protected resource and
  * rejects a proof without a nonce it recently provided (server-nonce.ts
  * gives the nonce, and its proof check requires one). At all three
- * endpoints, a nonce secret shorter than 32 bytes gets a 500 with no nonce.
+ * endpoints, when the nonce secret is shorter than 32 bytes, a response that
+ * would carry a nonce becomes a 500 without one.
  * The checks it calls are the modules of this directory (proof.ts, with
  * jwk.ts and htu.ts, binding.ts and resource.ts), to be changed here when the
  * policy changes. proof.ts also checks the nonce of a proof (nonce.ts) for an

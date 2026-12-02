@@ -6,6 +6,19 @@
  * (--db): db/memory keeps everything in this process, db/sql in SQL tables,
  * db/kv in a key-value store. To keep the data elsewhere, set stores in
  * provider.ts to your own ProviderStores.
+ *
+ * The stores of transactions, authorization codes, access tokens and refresh
+ * tokens keep the members of the records they are given and give them back,
+ * members these types do not declare included. The one exception is the
+ * transactionId of a code or an access token: it tells the store which
+ * transaction the record came from, so the store can record the status of
+ * that transaction (db/sql and db/kv do), and it need not come back from get.
+ * One of the undeclared members is cnf (token-binding.ts), which those
+ * records carry when they are bound to a key (the dpop extension binds them).
+ * The checks of the binding read it and treat a record without it as
+ * unbound: a store that drops it lets a bound code or refresh token be used
+ * without a proof of its key, and a bound access token be presented as a
+ * Bearer token.
  */
 import type {
   AccessTokenInfo,

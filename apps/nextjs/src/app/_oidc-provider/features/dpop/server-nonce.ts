@@ -2,19 +2,22 @@
  * EXTENSION (dpop): the DPoP nonces the endpoints of this OP require
  * (RFC 9449 §8 / §9). An endpoint of the authorization server that requires
  * them calls requireDpopNonce() after it parses the request and before it
- * authenticates the client: from then on, every response to a request with
- * one DPoP header carries a new nonce (the DPoP-Nonce header, through
- * setResponseHeader() of http.ts, which withCors() puts on the answer), and a
- * proof without a nonce the server recently provided is rejected. It decodes
- * the proof without checking its signature, so a DPoP header that is not one
- * well-formed DPoP proof is rejected then too. The proof checks after client
+ * authenticates the client: from then on, every response to a request whose
+ * DPoP header is one value, not empty and without whitespace, carries a new
+ * nonce (the DPoP-Nonce header, through setResponseHeader() of http.ts, which
+ * withCors() puts on the answer), and a proof without a nonce the server
+ * recently provided is rejected. Any other DPoP header is rejected before a
+ * nonce is made, so that answer carries none. It decodes the proof without
+ * checking its signature, so a DPoP header that is not one well-formed DPoP
+ * proof is rejected then too. The proof checks after client
  * authentication (proof.ts) check the nonce again with the signature, for the
  * server authorizationServerNonceOf() returns, at the second requireDpopNonce()
  * accepted it (dpopNonceCheckedAtOf()), so that a nonce accepted before client
  * authentication is not rejected for its age after it. The protected resource
  * (the UserInfo endpoint) gives a request presented with the DPoP scheme a new
  * nonce with provideDpopNonce(), and its proof check requires one, for the
- * server resourceServerNonceOf() returns.
+ * server resourceServerNonceOf() returns. Both functions throw for a secret
+ * shorter than 32 bytes before they put a nonce on the response.
  *
  * It reads provider.ts and imports http.ts, so only token.ts, par.ts and
  * userinfo.ts import it (see feature.ts).

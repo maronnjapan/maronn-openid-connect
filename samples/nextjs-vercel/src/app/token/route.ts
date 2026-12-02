@@ -22,7 +22,10 @@
  * a DPoP header a new nonce of the authorization server (DPoP-Nonce, which
  * withCors puts on the answer) and rejects a proof without a nonce it
  * recently provided (use_dpop_nonce), or a DPoP header that is not one
- * well-formed DPoP proof (invalid_dpop_proof).
+ * well-formed DPoP proof (invalid_dpop_proof). Two of those responses carry
+ * no nonce: the 400 invalid_dpop_proof for a DPoP header with two values, an
+ * empty value or whitespace, and the 500 for a nonce secret shorter than 32
+ * bytes.
  */
 import {
   validateGrantTypeSupported,
@@ -121,6 +124,7 @@ export function OPTIONS(request: Request): Response {
  * 鍵に束縛した認可コードかリフレッシュトークンは、同じ鍵の DPoP proof を送ったリクエストだけが使える。
  * DPoP の機能があれば、`dpop_bound_access_tokens` を登録したクライアントは、DPoP proof を送ったリクエストでだけトークンを得られる。
  * DPoP の機能があり、設定が認可サーバーに DPoP の nonce を求めるときは、`DPoP` ヘッダーのあるリクエストには、リクエストを解析した後のどのレスポンスにも次の nonce（`DPoP-Nonce`）を付ける。
+ * そのときも、`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへの 400 の `invalid_dpop_proof` と、nonce の秘密が 32 バイトより短いときの 500 には、nonce を付けない。
  *
  * エラーには、キャッシュさせない OAuth のエラーレスポンス（JSON）で応答する。
  * - 400: リクエストが不正なとき、またはグラントを拒否したとき。DPoP の機能があれば、DPoP proof を受け付けないときと、`dpop_bound_access_tokens` を登録したクライアントのリクエストに DPoP proof が無いとき（`invalid_dpop_proof`）と、鍵に束縛した認可コードかリフレッシュトークンにその鍵の DPoP proof が無いとき（`invalid_grant`）と、設定が認可サーバーに nonce を求め、DPoP proof に認可サーバーが最近発行した nonce が無いとき（`use_dpop_nonce`）。

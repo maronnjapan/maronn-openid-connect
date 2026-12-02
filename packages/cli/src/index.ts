@@ -62,14 +62,15 @@ const EXTENSION_NOTES: Record<ExtensionFeatureName, string> = {
     'proof too. The UserInfo endpoint takes a bound access token only with the DPoP scheme\n' +
     '(Authorization: DPoP) and a proof of the same key, and rejects it as a Bearer token. With\n' +
     'dpopNonceRequiredAtAuthorizationServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1\n' +
-    'for Next.js), the token and PAR endpoints give DPoP requests a nonce in DPoP-Nonce and\n' +
-    'reject a proof without a nonce they recently gave (use_dpop_nonce). With\n' +
+    'for Next.js), the token and PAR endpoints put a nonce in DPoP-Nonce on their responses, after\n' +
+    'parsing, to a request whose DPoP header is one non-empty value without whitespace, and reject\n' +
+    'a proof without a nonce they recently gave (use_dpop_nonce). With\n' +
     'dpopNonceRequiredAtResourceServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1 for\n' +
     'Next.js), the UserInfo endpoint gives requests with the DPoP scheme a nonce of its own in\n' +
     'DPoP-Nonce and rejects a proof without a nonce it recently gave (401 use_dpop_nonce). Give\n' +
     'every instance the same secret of at least 32 bytes (the dpopNonceSecret option of createApp() /\n' +
     'applyOidc(); OIDC_DPOP_NONCE_SECRET for Next.js): without one, an instance accepts only its own\n' +
-    'nonces.\n',
+    'nonces, and a shorter one turns every response that would carry a nonce into a 500 without one.\n',
 };
 
 /** The step that registers the clients and users the generated OP starts without. */
@@ -207,16 +208,19 @@ Extension features (disabled by default): ${extensionFeatures}
   the same key, and rejects it as a Bearer token. With
   dpopNonceRequiredAtAuthorizationServer: true
   (OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1 for Next.js), the token
-  and PAR endpoints give DPoP requests a nonce in DPoP-Nonce and reject a
-  proof without a nonce they recently gave (use_dpop_nonce). With
-  dpopNonceRequiredAtResourceServer: true
+  and PAR endpoints put a nonce in DPoP-Nonce on their responses, after
+  parsing, to a request whose DPoP header is one non-empty value without
+  whitespace, and reject a proof without a nonce they recently gave
+  (use_dpop_nonce). With dpopNonceRequiredAtResourceServer: true
   (OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1 for Next.js), the UserInfo
   endpoint gives requests with the DPoP scheme a nonce of its own in
   DPoP-Nonce and rejects a proof without a nonce it recently gave (401
   use_dpop_nonce). Give every instance the same secret of at least 32 bytes
   (the dpopNonceSecret option of createApp() / applyOidc();
   OIDC_DPOP_NONCE_SECRET for Next.js): without one, an instance accepts only
-  its own nonces. Web Crypto only, so it runs on edge runtimes too.
+  its own nonces, and a shorter one turns every response that would carry a
+  nonce into a 500 without one. Web Crypto only, so it runs on edge runtimes
+  too.
   Enable with:
   --enable dpop
 

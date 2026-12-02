@@ -45,6 +45,9 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * a DPoP header a new nonce of the authorization server (DPoP-Nonce) and
  * rejects a proof without a nonce it recently provided (use_dpop_nonce), or a
  * DPoP header that is not one well-formed DPoP proof (invalid_dpop_proof).
+ * Two of those responses carry no nonce: the 400 invalid_dpop_proof for a
+ * DPoP header with two values, an empty value or whitespace, and the 500 for
+ * a nonce secret shorter than 32 bytes.
  */
 export const tokenApp = new WebRouter();
 

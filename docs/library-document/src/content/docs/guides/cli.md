@@ -1089,6 +1089,12 @@ Sign in with Google のユーザーはパスワードを持たず、Google の `
 `--db sql` は「`is_used` が FALSE の行だけを TRUE にする」を 1 回の `UPDATE` で行い、`--db kv` は使用済みの印のキーを `setIfAbsent` で書きます。
 読んでから書く 2 段階に分けると、同じ認可コードで同時に来た 2 つのリクエストがどちらも未使用と判断し、両方にトークンが発行されます。
 
+トランザクション、認可コード、アクセストークン、リフレッシュトークンのストアは、受け取ったレコードの項目を、`store.ts` の型に無いものも含めて保存し、そのまま返します（`--db sql` と `--db kv` は、専用の列や項目の無い値を `payload` に JSON で持ちます）。
+例外は認可コードとアクセストークンの `transactionId` です。レコードがどのトランザクションから来たかをストアに伝える値で、ストアはトランザクションの状態の記録に使い、返さなくてかまいません（`--db sql` と `--db kv` は返しません）。
+型に無い項目の一つが、鍵への束縛の確認 `cnf`（`token-binding.ts`）です。`dpop` の束縛の検査はこれを読み、`cnf` の無いレコードを束縛の無いものとして扱います。
+`cnf` を落とすストアでは、鍵に束縛した認可コードとリフレッシュトークンが DPoP proof 無しで使え、鍵に束縛したアクセストークンが Bearer トークンとして通ります。
+`stores.ts` を書き直すときも、自前の `ProviderStores` を使うときも同じです。
+
 実験的機能（PAR、Device Authorization Grant、CIBA、Dynamic Client Registration）のストアは、`--db` を付けても `features/<feature-id>/store.ts`（Next.js は `_oidc-provider/features/<feature-id>/store.ts`）のメモリ上の実装のままです。
 
 ## After Generation

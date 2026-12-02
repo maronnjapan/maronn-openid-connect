@@ -27,6 +27,10 @@
  *    is issued from it, and token_issued once that code is exchanged, or once
  *    recordTokenIssued records the tokens the Implicit Flow returns from the
  *    authorization endpoint.
+ * 9. A member of a transaction, an authorization code, an access token or a
+ *    refresh token that has no column of its own is kept in a payload column
+ *    (JSON) and comes back from get, members the ProviderStores types do not
+ *    declare included, such as cnf (see store.ts).
  */
 import {
   TokenError,

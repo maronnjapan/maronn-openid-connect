@@ -32,7 +32,10 @@ import { validatePushedRequest } from './steps/validate-request.js';
  * from then on to a request with a DPoP header a new nonce of the
  * authorization server (DPoP-Nonce) and rejects a proof without a nonce it
  * recently provided (400 use_dpop_nonce), or a DPoP header that is not one
- * well-formed DPoP proof (400 invalid_dpop_proof).
+ * well-formed DPoP proof (400 invalid_dpop_proof). Two of those responses
+ * carry no nonce: the 400 invalid_dpop_proof for a DPoP header with two
+ * values, an empty value or whitespace, and the 500 for a nonce secret
+ * shorter than 32 bytes.
  *
  * NOTE (RFC 9126 §2.3): request size limits (413) and rate limiting (429) are
  * deliberately left to the deployment layer (reverse proxy / platform), not

@@ -911,17 +911,48 @@ describe('run', () => {
         redrawn.endpoints.find((e) => e.id === 'authorize')?.steps.some((s) => s.id === 'verify-id-token-hint'),
       ).toBe(false);
     });
+
+    // The flow document is checked when it is read, so graph refuses to draw an
+    // order that generate refuses, whatever the framework (Next.js included).
+    it('should refuse to draw a flow document that puts a step after the step that answers the request', () => {
+      const stdout = captureStdout();
+      run(['graph', '--format', 'json']);
+      const document = JSON.parse(stdout.output()) as { endpoints: { id: string; steps: { id: string }[] }[] };
+      stdout.restore();
+      const revocation = document.endpoints.find((e) => e.id === 'revocation');
+      const steps = revocation!.steps.filter((s) => s.id !== 'revoke-token');
+      steps.splice(steps.findIndex((s) => s.id === 'respond') + 1, 0, { id: 'revoke-token' });
+      revocation!.steps = steps;
+      const file = join(testDir, 'op.flow.json');
+      writeFileSync(file, JSON.stringify(document));
+
+      const drawn = captureStdout();
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      run(['graph', 'nextjs', '--flow', file, '--format', 'json']);
+      drawn.restore();
+      expect(errorSpy).toHaveBeenCalledWith(
+        `Error: ${file}: endpoint "revocation": step "revoke-token" must come before step "respond", which answers the request`,
+      );
+      expect(drawn.output()).toBe('');
+      expect(process.exitCode).toBe(1);
+      vi.restoreAllMocks();
+      process.exitCode = undefined;
+    });
   });
 
   // --flow generates from a flow document instead of the feature flags.
   describe('--flow', () => {
-    function writeFlowDocument(name: string, edit: (document: any) => void = () => {}): string {
+    function writeFlowDocument(
+      name: string,
+      edit: (document: any) => void = () => {},
+      graphArgs: string[] = ['hono'],
+    ): string {
       const chunks: string[] = [];
       const spy = vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string | Uint8Array) => {
         chunks.push(String(chunk));
         return true;
       }) as typeof process.stdout.write);
-      run(['graph', 'hono', '--format', 'json']);
+      run(['graph', ...graphArgs, '--format', 'json']);
       spy.mockRestore();
       const document = JSON.parse(chunks.join(''));
       edit(document);
@@ -1016,6 +1047,60 @@ describe('run', () => {
       process.exitCode = undefined;
     });
 
+    // RFC 9449 §7.1 / §7.2: the generated pipeline would answer before the
+    // check of the key the access token is bound to.
+    it('should refuse a document that moves the DPoP binding check of UserInfo after the response', () => {
+      const file = writeFlowDocument(
+        'op.flow.json',
+        (document) => {
+          const userinfo = document.endpoints.find((e: { id: string }) => e.id === 'userinfo');
+          const moved = userinfo.steps.find((s: { id: string }) => s.id === 'verify-dpop-access-token');
+          const steps = userinfo.steps.filter((s: { id: string }) => s.id !== 'verify-dpop-access-token');
+          steps.splice(steps.findIndex((s: { id: string }) => s.id === 'respond') + 1, 0, moved);
+          userinfo.steps = steps;
+        },
+        ['hono', '--enable', 'dpop'],
+      );
+      const outputDir = join(testDir, 'oidc-provider');
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      run(['generate', 'hono', '-o', outputDir, '--flow', file]);
+      expect(errorSpy).toHaveBeenCalledWith(
+        `Error: ${file}: endpoint "userinfo": step "verify-dpop-access-token" must come before step "respond", which answers the request`,
+      );
+      expect(process.exitCode).toBe(1);
+      expect(existsSync(outputDir)).toBe(false);
+      vi.restoreAllMocks();
+      process.exitCode = undefined;
+    });
+
+    // RFC 9449 §5 / §5.2: the generated pipeline would answer an ID-JAG token
+    // exchange before the DPoP proof is checked.
+    it('should refuse a document that moves the ID-JAG issuance before the DPoP proof check', () => {
+      const file = writeFlowDocument(
+        'op.flow.json',
+        (document) => {
+          const token = document.endpoints.find((e: { id: string }) => e.id === 'token');
+          const moved = token.steps.find((s: { id: string }) => s.id === 'dispatch-id-jag-issuance');
+          const steps = token.steps.filter((s: { id: string }) => s.id !== 'dispatch-id-jag-issuance');
+          steps.splice(steps.findIndex((s: { id: string }) => s.id === 'authenticate-client') + 1, 0, moved);
+          token.steps = steps;
+        },
+        ['express', '--enable', 'dpop,id-jag'],
+      );
+      const outputDir = join(testDir, 'oidc-provider');
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      run(['generate', 'express', '-o', outputDir, '--flow', file]);
+      expect(errorSpy).toHaveBeenCalledWith(
+        `Error: ${file}: endpoint "token": step "verify-dpop-proof" must come before step "dispatch-id-jag-issuance"`,
+      );
+      expect(process.exitCode).toBe(1);
+      expect(existsSync(outputDir)).toBe(false);
+      vi.restoreAllMocks();
+      process.exitCode = undefined;
+    });
+
     it('should error when the flow file does not exist', () => {
       const outputDir = join(testDir, 'oidc-provider');
       vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -1059,6 +1144,7 @@ describe('run', () => {
       expect(output).toContain('graph [framework]');
       expect(output).toContain('--flow <file>');
       expect(output).toContain('--format <mermaid|json>');
+      expect(output).toContain('after the step that answers the request (the error step and a step another');
       consoleSpy.mockRestore();
     });
   });

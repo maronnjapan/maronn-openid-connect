@@ -5,7 +5,8 @@
  * edited: endpoints reordered or removed, steps of a rearrangeable endpoint
  * reordered or left out. Everything the document says is checked against the
  * catalog built from its own features, so a generation never silently drops a
- * step another step depends on.
+ * step another step depends on, nor puts a step after the step that answers
+ * the request, where it would never run.
  */
 import { resolveDbKind, type DbKind } from '../db.js';
 import { normalizeFeatures, type OidcFeatureConfig } from '../registry.js';
@@ -121,6 +122,19 @@ function selectSteps(endpoint: FlowEndpoint, requested: string[]): string[] | un
       }
     }
     for (const value of step.produces) available.add(value);
+  }
+  // A step of kind respond answers the request, so a step after it would never
+  // run. The error step answers from the catch and a called step runs inside its
+  // caller, so neither counts here.
+  const errorSteps = new Set(endpoint.edges.filter((e) => e.kind === 'error').map((e) => e.to));
+  let answeredBy: string | undefined;
+  for (const id of requested) {
+    const step = catalog.get(id) as FlowStep;
+    if (step.calledFrom !== undefined || errorSteps.has(id)) continue;
+    if (answeredBy !== undefined) {
+      fail(`${where}: step "${id}" must come before step "${answeredBy}", which answers the request`);
+    }
+    if (step.kind === 'respond') answeredBy = id;
   }
   for (const id of requested) {
     const step = catalog.get(id) as FlowStep;

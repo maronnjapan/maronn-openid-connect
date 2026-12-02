@@ -481,6 +481,7 @@ describe('buildOpFlow', () => {
       buildOpFlow({ features: DEFAULT_FEATURES }),
       buildOpFlow({ features: ALL_FEATURES, scopes: ['reports.read'], db: 'kv' }),
       buildOpFlow({ features: { ...DEFAULT_FEATURES, refreshToken: false, requestObject: false } }),
+      buildOpFlow({ features: { ...DEFAULT_FEATURES, dpop: true } }),
     ];
 
     it('should give every step of an endpoint a unique id and a unique function name', () => {
@@ -503,13 +504,19 @@ describe('buildOpFlow', () => {
       }
     });
 
-    it('should name existing steps in after, before and calledFrom', () => {
+    // An after / before entry may name a step of a feature that is off (the
+    // check ignores it), as verify-dpop-proof names the ID-JAG issuance with
+    // dpop on and id-jag off; it never names a step the endpoint cannot have.
+    it('should name steps of the endpoint with every feature on in after and before, and existing steps in calledFrom', () => {
+      const all = buildOpFlow({ features: ALL_FEATURES });
       for (const flow of flows) {
         for (const endpoint of flow.endpoints) {
           const ids = new Set(endpoint.steps.map((s) => s.id));
+          const possible = new Set(all.endpoints.find((e) => e.id === endpoint.id)?.steps.map((s) => s.id));
           for (const step of endpoint.steps) {
-            const references = [...(step.after ?? []), ...(step.before ?? []), ...(step.calledFrom ?? [])];
-            expect(references.filter((id) => !ids.has(id))).toEqual([]);
+            const bounds = [...(step.after ?? []), ...(step.before ?? [])];
+            expect(bounds.filter((id) => !possible.has(id))).toEqual([]);
+            expect((step.calledFrom ?? []).filter((id) => !ids.has(id))).toEqual([]);
           }
         }
       }

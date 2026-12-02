@@ -451,19 +451,8 @@ describe('requirePushedDpopNonce', () => {
 
   // The nonce is checked before client authentication, so the retry can send the same client assertion.
   it('should not use up the client assertion of a request rejected for its nonce', async () => {
-    const pkjwtClientId = `dpop-par-pkjwt-client-${crypto.randomUUID()}`;
     const clientKey = await rs256Key('dpop-par-nonce-pkjwt-key');
-    await registerClient(createDatabase(), {
-      clientId: pkjwtClientId,
-      redirectUris: [REDIRECT_URI],
-      tokenEndpointAuthMethods: ['private_key_jwt'],
-      keys: { private_key_jwt: { keys: [{ ...(clientKey.publicJwk as Jwk), kid: clientKey.keyId }] } },
-    });
-    const assertion = await signRs256Jwt(
-      { iss: pkjwtClientId, sub: pkjwtClientId, aud: PAR_ENDPOINT, iat: NOW, exp: NOW + 60, jti: `dpop-par-nonce-assertion-${crypto.randomUUID()}` },
-      clientKey,
-    );
-    const fields = { client_id: pkjwtClientId, client_assertion_type: JWT_BEARER, client_assertion: assertion };
+    const fields = await privateKeyJwtClientFields(clientKey, NOW);
     const key = await dpopKey();
     const first = await push(pushedRequest(fields, { Authorization: '', DPoP: await nonceProof({}, key) }));
 
@@ -489,8 +478,9 @@ describe('requirePushedDpopNonce', () => {
     expect((await storedParamsOf(response))?.dpop_jkt).toBe(key.jkt);
   });
 
-  // A nonce one second past its lifetime is rejected before client authentication, so the retry with the nonce of
-  // the answer can send the same client assertion, however long client authentication takes.
+  // A nonce one second past its lifetime is rejected before client authentication, so the client assertion is not
+  // used up and the retry with the nonce of the answer can send it again, even when client authentication takes a
+  // while (keys read in one second). This pins the order: the nonce is checked before the client is authenticated.
   it('should reject before client authentication a nonce past its lifetime, and accept the retry with the same assertion', async () => {
     const clientKey = await rs256Key('dpop-par-nonce-pkjwt-key');
     slowDownClientKeyLookup(clientKeyResolver, 1);

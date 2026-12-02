@@ -298,26 +298,8 @@ describe('requireTokenDpopNonce', () => {
   // The nonce is checked before client authentication, so the retry can send the same client assertion.
   it('should not use up the client assertion of a request rejected for its nonce', async () => {
     const clientKey = await rs256Key('dpop-nonce-pkjwt-key');
-    const { clientId, code, post } = await provider({
-      client: {
-        clientSecret: undefined,
-        tokenEndpointAuthMethods: ['private_key_jwt'],
-        keys: { private_key_jwt: { keys: [{ ...(clientKey.publicJwk as Jwk), kid: clientKey.keyId }] } },
-      },
-    });
-    const assertion = await signRs256Jwt(
-      { iss: clientId, sub: clientId, aud: TOKEN_ENDPOINT, iat: NOW, exp: NOW + 60, jti: unique('dpop-nonce-assertion') },
-      clientKey,
-    );
-    const fields = {
-      grant_type: 'authorization_code',
-      code,
-      redirect_uri: REDIRECT_URI,
-      code_verifier: CODE_VERIFIER,
-      client_id: clientId,
-      client_assertion_type: JWT_BEARER,
-      client_assertion: assertion,
-    };
+    const { clientId, code, post } = await provider({ client: privateKeyJwtClient(clientKey) });
+    const fields = await codeFieldsWithAssertion(clientId, code, clientKey, NOW);
     const key = await dpopKey();
     const first = await post(fields, { Authorization: '', DPoP: await tokenProof(key) });
 
@@ -343,8 +325,9 @@ describe('requireTokenDpopNonce', () => {
     expect(((await response.json()) as TokenBody).token_type).toBe('DPoP');
   });
 
-  // A nonce one second past its lifetime is rejected before client authentication, so the retry with the nonce of
-  // the answer can send the same client assertion, however long client authentication takes.
+  // A nonce one second past its lifetime is rejected before client authentication, so the client assertion is not
+  // used up and the retry with the nonce of the answer can send it again, even when client authentication takes a
+  // while (keys read in one second). This pins the order: the nonce is checked before the client is authenticated.
   it('should reject before client authentication a nonce past its lifetime, and accept the retry with the same assertion', async () => {
     const clientKey = await rs256Key('dpop-nonce-pkjwt-key');
     const { clientId, code, post } = await provider({ client: privateKeyJwtClient(clientKey) });

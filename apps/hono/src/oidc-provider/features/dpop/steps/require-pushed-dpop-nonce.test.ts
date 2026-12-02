@@ -154,17 +154,8 @@ describe('requirePushedDpopNonce', () => {
   // The nonce is checked before client authentication, so the retry can send the same client assertion.
   it('should not use up the client assertion of a request rejected for its nonce', async () => {
     const clientKey = await rs256Key('par-nonce-pkjwt-key');
-    const app = await appWithClient(undefined, undefined, {
-      clientId: PKJWT_CLIENT_ID,
-      redirectUris: [REDIRECT_URI],
-      tokenEndpointAuthMethods: ['private_key_jwt'],
-      keys: { private_key_jwt: { keys: [{ ...(clientKey.publicJwk as Jwk), kid: clientKey.keyId }] } },
-    });
-    const assertion = await signRs256Jwt(
-      { iss: PKJWT_CLIENT_ID, sub: PKJWT_CLIENT_ID, aud: PAR_ENDPOINT, iat: NOW, exp: NOW + 60, jti: 'par-nonce-assertion-1' },
-      clientKey,
-    );
-    const fields = { ...PUSHED_FIELDS, client_id: PKJWT_CLIENT_ID, client_assertion_type: JWT_BEARER, client_assertion: assertion };
+    const app = await appWithClient(undefined, undefined, privateKeyJwtClient(clientKey));
+    const fields = await pushedFieldsWithAssertion(clientKey, NOW, 'par-nonce-assertion-1');
     const key = await dpopKey();
     const first = await app.request(formPost('/par', fields, { DPoP: await parProof({}, key) }));
 
@@ -191,8 +182,9 @@ describe('requirePushedDpopNonce', () => {
     expect((await parStore.consume(requestUri))?.params.dpop_jkt).toBe(key.jkt);
   });
 
-  // A nonce one second past its lifetime is rejected before client authentication, so the retry with the nonce of
-  // the answer can send the same client assertion, however long client authentication takes.
+  // A nonce one second past its lifetime is rejected before client authentication, so the client assertion is not
+  // used up and the retry with the nonce of the answer can send it again, even when client authentication takes a
+  // while (keys read in one second). This pins the order: the nonce is checked before the client is authenticated.
   it('should reject before client authentication a nonce past its lifetime, and accept the retry with the same assertion', async () => {
     const clientKey = await rs256Key('par-nonce-pkjwt-key');
     const app = await appWithClient(undefined, undefined, privateKeyJwtClient(clientKey), 1);

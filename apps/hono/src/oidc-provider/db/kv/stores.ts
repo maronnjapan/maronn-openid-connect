@@ -29,6 +29,10 @@
  *    code is issued from it, and token_issued once that code is exchanged, or
  *    once recordTokenIssued records the tokens the Implicit Flow returns from
  *    the authorization endpoint.
+ * 9. A member of a transaction, an authorization code, an access token or a
+ *    refresh token that has no field of its own is kept in the payload of its
+ *    record (JSON) and comes back from get, members the ProviderStores types
+ *    do not declare included, such as cnf (see store.ts).
  *
  * A few records are read, changed and written back: a grant, a consent, and
  * the status of a transaction in progress. Two requests that change the same

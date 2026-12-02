@@ -6,6 +6,15 @@
  * (--db): db/memory keeps everything in this process, db/sql in SQL tables,
  * db/kv in a key-value store. Pass your own ProviderStores through the
  * storage option of createApp() / applyOidc() to keep the data elsewhere.
+ *
+ * The stores of transactions, authorization codes, access tokens and refresh
+ * tokens keep every member of the records they are given and give it back,
+ * members these types do not declare included. One of them is cnf
+ * (token-binding.ts), which those records carry when they are bound to a key
+ * (the dpop extension binds them). The checks of the binding read it and
+ * treat a record without it as unbound: a store that drops it lets a bound
+ * code or refresh token be used without a proof of its key, and a bound
+ * access token be presented as a Bearer token.
  */
 import type {
   AccessTokenInfo,

@@ -200,7 +200,7 @@ RFC 9449 §8 / §9 の nonce は、DPoP proof を前もって作っておく攻�
 
 `dpopNonceRequiredAtAuthorizationServer: true`（Next.js は環境変数 `OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1`）にすると、トークンエンドポイントと PAR エンドポイントは次のように動きます（RFC 9449 §8）。
 
-- `DPoP` ヘッダーのあるリクエストへの、リクエストを解析した後のレスポンス（成功もエラーも）に、次の DPoP proof に入れる nonce を `DPoP-Nonce` ヘッダーで付ける（RFC 9449 §8.2）
+- `DPoP` ヘッダーのあるリクエストへの、リクエストを解析した後のレスポンス（成功もエラーも。`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへの 400 の `invalid_dpop_proof` と、nonce の秘密が 32 バイトより短いときの 500 を除く）に、次の DPoP proof に入れる nonce を `DPoP-Nonce` ヘッダーで付ける（RFC 9449 §8.2）
 - `nonce` の無い DPoP proof と、認可サーバーが `dpopNonceLifetimeSeconds` 秒の間に発行した nonce でない DPoP proof を、400 の `use_dpop_nonce` で拒否する
 
 ```http
@@ -289,9 +289,11 @@ await registerClient(db, {
 });
 ```
 
-`--db` を付けない生成物はクライアントと一緒にメモリに持ち、`--db sql` は `clients.payload` 列に、`--db kv` はクライアントのレコードの `payload` に JSON で保存します。`clients.payload` 列が加わる前の CLI で作った SQL のデータベースには、[移行](#既存の生成物に足すとき) の `ALTER TABLE` で列を足してから登録します。動的クライアント登録で登録したクライアントは、この値を `registrationMetadata` の `dpop_bound_access_tokens` に持ち、トークンエンドポイントはどちらも読みます（真偽値の `true` だけを数えます）。
+`--db` を付けない生成物はクライアントと一緒にメモリに持ち、`--db sql` は `clients.payload` 列に、`--db kv` はクライアントのレコードの `payload` に JSON で保存します。生成し直した `--db sql` のコードは、DPoP を使うかによらず、どのクライアントの登録と読み取りにもこの列を使います。そのため、`clients.payload` 列が加わる前の CLI で作った SQL のデータベースには、生成し直したコードを動かす前に、[移行](#既存の生成物に足すとき) の `ALTER TABLE` で列を足します。動的クライアント登録で登録したクライアントは、この値を `registrationMetadata` の `dpop_bound_access_tokens` に持ち、トークンエンドポイントはどちらも読みます（真偽値の `true` だけを数えます）。
 
 トークン、認可コード、リフレッシュトークン、認可トランザクションの `cnf` は、`--db sql` と `--db kv` でも、それぞれのレコードの JSON に保存されます。スキーマを変える必要はありません。
+
+自前のストア（`store.ts` の `ProviderStores`）を使うときや `stores.ts` を書き直すときは、これらのレコードの項目を、型に無い `cnf` も含めてすべて保存し、そのまま返してください。束縛の検査は `cnf` を読み、`cnf` の無いレコードを束縛の無いものとして扱います。`cnf` を落とすストアでは、鍵に束縛した認可コードとリフレッシュトークンが DPoP proof 無しで使え、鍵に束縛したアクセストークンが Bearer トークンとして通ります（[stores.ts を書き換えるときに保つ動き](../cli/#storests-を書き換えるときに保つ動き)）。
 
 ## CORS
 
@@ -350,7 +352,7 @@ dpop を無効にして生成すると、`features/dpop/` とこれらのブロ�
 
 ## 既存の生成物に足すとき
 
-- `--db sql` で、`clients.payload` 列が加わる前の CLI で作ったデータベースには、`dpopBoundAccessTokens` を登録する前に列を足す（[CLI Guide のテーブルの構成](../cli/#テーブルの構成)）。`--db kv` とメモリは、何もしなくてよい
+- `--db sql` で、`clients.payload` 列が加わる前の CLI で作ったデータベースには、生成し直したコードを動かす前に列を足す（[CLI Guide のテーブルの構成](../cli/#テーブルの構成)）。生成し直したコードは、`dpop` を有効にするか、`dpopBoundAccessTokens` を登録するかによらず、どのクライアントの登録と読み取りにもこの列を使うので、列が無いと、クライアントを読むリクエスト（認可、トークン、PAR など）がどれも失敗する。`--db kv` とメモリは、何もしなくてよい
 
 ```sql
 ALTER TABLE clients ADD COLUMN payload TEXT;

@@ -33,13 +33,16 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * [require-pushed-dpop-nonce] block of (par)/par/route.ts, before client
  * authentication (./token.ts and ./par.ts, which call ./server-nonce.ts),
  * give every response from then on to a request with a DPoP header a new
- * nonce of the authorization server (DPoP-Nonce) and reject a proof without a
- * nonce it recently provided (use_dpop_nonce). With
- * dpopNonceRequiredAtResourceServer (the environment variable
- * OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1), the
- * [read-dpop-access-token] block of userinfo/route.ts does the same with the
- * nonces of the protected resource for a request presented with the DPoP
- * scheme (./userinfo.ts, which calls ./server-nonce.ts).
+ * nonce of the authorization server (DPoP-Nonce), except the 400
+ * invalid_dpop_proof for a DPoP header with two values, an empty value or
+ * whitespace, and reject a proof without a nonce it recently provided
+ * (use_dpop_nonce). With dpopNonceRequiredAtResourceServer (the environment
+ * variable OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1), the
+ * [read-dpop-access-token] block of userinfo/route.ts gives every response
+ * from then on to a request presented with the DPoP scheme a new nonce of the
+ * protected resource and rejects a proof without a nonce it recently provided
+ * (./userinfo.ts, which calls ./server-nonce.ts). At all three endpoints, a
+ * nonce secret shorter than 32 bytes gets a 500 with no nonce.
  * The checks it calls are the modules of this directory (proof.ts, with
  * jwk.ts and htu.ts, binding.ts and resource.ts), to be changed here when the
  * policy changes. proof.ts also checks the nonce of a proof (nonce.ts, with

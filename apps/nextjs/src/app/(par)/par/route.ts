@@ -28,7 +28,9 @@
  * authorization server (DPoP-Nonce, which withCors puts on the answer) and
  * rejects a proof without a nonce it recently provided (400 use_dpop_nonce),
  * or a DPoP header that is not one well-formed DPoP proof (400
- * invalid_dpop_proof).
+ * invalid_dpop_proof). Two of those responses carry no nonce: the 400
+ * invalid_dpop_proof for a DPoP header with two values, an empty value or
+ * whitespace, and the 500 for a nonce secret shorter than 32 bytes.
  *
  * NOTE (RFC 9126 §2.3): request size limits (413) and rate limiting (429) are
  * left to the deployment layer (reverse proxy / platform). This endpoint is
@@ -86,6 +88,7 @@ export function OPTIONS(request: Request): Response {
  * 201 のボディには、`/authorize` に渡す `request_uri` とその有効期間（`expires_in`）を入れ、キャッシュを禁止して返す。
  * DPoP の機能があり、リクエストに `DPoP` ヘッダーがあれば、その鍵を `dpop_jkt` として保存するリクエストに入れる（RFC 9449 §10.1）。
  * DPoP の機能があり、設定が認可サーバーに DPoP の nonce を求めるときは、`DPoP` ヘッダーのあるリクエストには、リクエストを解析した後のどのレスポンスにも次の nonce（`DPoP-Nonce`）を付ける（RFC 9449 §8）。
+ * そのときも、`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへの 400 の `invalid_dpop_proof` と、nonce の秘密が 32 バイトより短いときの 500 には、nonce を付けない。
  *
  * 失敗したときは、キャッシュを禁止した OAuth のエラーの JSON で次のように応答する。
  * - ボディがフォームの形式でないとき、パラメータが繰り返されたとき、`request_uri` か `request` が含まれるときは、400 の `invalid_request`

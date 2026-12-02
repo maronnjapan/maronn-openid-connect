@@ -57,11 +57,14 @@ declare module '../../config' {
      * EXTENSION (dpop): whether the authorization server of this OP (the
      * token endpoint and the PAR endpoint) requires a nonce it provided in
      * the DPoP proofs (RFC 9449 §8). true: once the endpoint has parsed a
-     * request with one DPoP header, every response to it carries a new nonce
-     * in the DPoP-Nonce header (an answer given before that, such as the 400
-     * for a malformed request body, carries none), and a proof without a
-     * nonce, or with one the authorization server did not provide within
-     * dpopNonceLifetimeSeconds, is rejected with use_dpop_nonce (400).
+     * request whose DPoP header is one value, not empty and without
+     * whitespace, every response to it carries a new nonce in the DPoP-Nonce
+     * header (an answer given before that, such as the 400 for a malformed
+     * request body, carries none, and so do the 400 invalid_dpop_proof for
+     * any other DPoP header and the 500 for a secret of the nonces shorter
+     * than 32 bytes), and a proof without a nonce, or with one the
+     * authorization server did not provide within dpopNonceLifetimeSeconds,
+     * is rejected with use_dpop_nonce (400).
      * false: no DPoP-Nonce header is sent, and the nonce claim of a proof is
      * not checked. Its default is dpopConfigDefaults (false); the dpop feature
      * (feature.ts) sets it to true when the environment variable

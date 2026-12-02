@@ -339,10 +339,13 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   dynamic-client-registration, POST /register registers it too, false
  *   when omitted): then it is invalid_dpop_proof.
  *   With dpopNonceRequiredAtAuthorizationServer (§8), the token and PAR
- *   endpoints give their responses to a request with a DPoP header a nonce
- *   (DPoP-Nonce) and, before client authentication, reject a proof without a
- *   nonce they recently gave (use_dpop_nonce); the nonces are made with the
- *   secret dpopNonceSecret (Hono family) or OIDC_DPOP_NONCE_SECRET (Next.js).
+ *   endpoints give their responses after parsing a request with a DPoP
+ *   header a nonce (DPoP-Nonce), except the 400 invalid_dpop_proof for a
+ *   DPoP header with two values, an empty value or whitespace, and, before
+ *   client authentication, reject a proof without a nonce they recently gave
+ *   (use_dpop_nonce); the nonces are made with the secret dpopNonceSecret
+ *   (Hono family) or OIDC_DPOP_NONCE_SECRET (Next.js), and a secret shorter
+ *   than 32 bytes gets a 500 with no nonce.
  *   Discovery advertises dpop_signing_alg_values_supported (§5.1),
  *   and the CORS of the endpoints clients call directly (token, UserInfo,
  *   ...) allows the DPoP header and exposes WWW-Authenticate and DPoP-Nonce.
@@ -351,8 +354,9 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   the key of the proof, and rejects a bound token presented as a Bearer
  *   token (§7.2). With dpopNonceRequiredAtResourceServer (§9), it gives its
  *   responses to a request with the DPoP scheme a nonce of the protected
- *   resource (DPoP-Nonce) and rejects a proof without a nonce it recently
- *   gave (use_dpop_nonce, 401), with the same secret.
+ *   resource (DPoP-Nonce), except the 500 for a secret shorter than 32 bytes,
+ *   and rejects a proof without a nonce it recently gave (use_dpop_nonce,
+ *   401), with the same secret.
  *   The authorization endpoint binds the code of a request with dpop_jkt
  *   (§10: the JWK Thumbprint of the key, from the query, the Request
  *   Object or the pushed request) to that key, so the code is exchanged only

@@ -29,7 +29,8 @@ import { respondUserInfo } from './steps/respond.js';
  * dpopNonceRequiredAtResourceServer, the first block gives every response
  * from then on to a request presented with the DPoP scheme a new nonce of the
  * protected resource (DPoP-Nonce) and rejects a proof without a nonce it
- * recently provided (use_dpop_nonce, RFC 9449 §9).
+ * recently provided (use_dpop_nonce, RFC 9449 §9). The 500 for a nonce secret
+ * shorter than 32 bytes carries no nonce.
  */
 export const userinfoApp = new Hono<{ Variables: Record<string, any> }>();
 

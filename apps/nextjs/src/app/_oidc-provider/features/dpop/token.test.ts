@@ -441,14 +441,31 @@ describe('requireTokenDpopNonce', () => {
     expect(response.headers.has('DPoP-Nonce')).toBe(false);
   });
 
-  // RFC 2104 §3: a secret shorter than 32 bytes is a misconfiguration, not a bad request.
-  it('should answer server_error when the secret of the DPoP nonces is shorter than 32 bytes', async () => {
+  // RFC 9449 §4.3: a DPoP header that is not one value without whitespace is rejected before a nonce is made.
+  it.each([
+    ['two values', (proof: string) => `${proof}, ${proof}`, 'More than one DPoP header is not allowed'],
+    ['an empty value', () => '', 'The DPoP header is not a single JWT'],
+    ['whitespace', (proof: string) => `${proof.slice(0, 20)} ${proof.slice(20)}`, 'The DPoP header is not a single JWT'],
+  ])('should reject a DPoP header with %s without giving a nonce', async (_name, header, description) => {
+    const { exchangeCode } = await provider();
+
+    const response = await exchangeCode({ DPoP: header(await tokenProof(await dpopKey(), { nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW })) });
+
+    expect([response.status, await response.json(), response.headers.has('DPoP-Nonce')]).toEqual([
+      400,
+      { error: 'invalid_dpop_proof', error_description: description },
+      false,
+    ]);
+  });
+
+  // RFC 2104 §3: a secret shorter than 32 bytes is a misconfiguration, not a bad request; the nonce is never made.
+  it('should answer server_error without a nonce when the secret of the DPoP nonces is shorter than 32 bytes', async () => {
     vi.stubEnv('OIDC_DPOP_NONCE_SECRET', 'a'.repeat(31));
     const { exchangeCode } = await provider();
 
     const response = await exchangeCode({ DPoP: await tokenProof(await dpopKey()) });
 
-    expect([response.status, await response.json()]).toEqual([500, { error: 'server_error' }]);
+    expect([response.status, await response.json(), response.headers.has('DPoP-Nonce')]).toEqual([500, { error: 'server_error' }, false]);
   });
 });
 

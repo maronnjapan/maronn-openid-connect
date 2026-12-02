@@ -16,6 +16,10 @@
  *    used ones.
  * 4. revokeByGrantId also removes the rotated (used) refresh tokens of the grant.
  * 5. hasConsent is true only when every requested scope was granted.
+ * 6. The stores of transactions, authorization codes, access tokens and
+ *    refresh tokens keep the whole record they are given and give it back,
+ *    members the ProviderStores types do not declare included, such as cnf
+ *    (see store.ts).
  */
 import {
   TokenError,

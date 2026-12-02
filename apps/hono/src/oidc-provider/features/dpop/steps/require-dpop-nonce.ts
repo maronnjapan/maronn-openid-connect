@@ -26,6 +26,7 @@ export const meta = step({
  * クライアントの認証の前に実行するので、nonce で拒否したリクエストのクライアントアサーション（`private_key_jwt`）の `jti` は消費しない。
  * クライアントは、同じクライアントアサーションと、渡された nonce を入れた DPoP proof でやり直せる。
  * DPoP proof の署名とほかのクレームは、クライアントの認証の後の DPoP proof の検査（`verifyDpopTokenRequest()`）が、`nonce` と一緒に確かめる。
+ * その検査は、ここで `nonce` を受け付けた時刻（`requireDpopNonce()` がリクエストコンテキストに入れる）で `nonce` を確かめるので、ここを通った `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
  *
  * @spec RFC 9449 §8
  * @spec RFC 9449 §8.2

@@ -1,7 +1,7 @@
 import type { Jwk } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context.js';
-import { dpopKey, dpopProof, signDpopProof, type DpopKey } from '../../../../test-support/dpop.js';
+import { dpopKey, dpopProof, signDpopProof, slowClientKeyResolver, type DpopKey } from '../../../../test-support/dpop.js';
 import { signRs256Jwt } from '../../../../test-support/feature-endpoints.js';
 import { rs256Key, staticKeyProvider } from '../../../../test-support/keys.js';
 import { CLIENT_ID, CLIENT_SECRET, NOW, REDIRECT_URI, basicAuthorization, confidentialClient, storedAuthorizationCode } from '../../../../test-support/token.js';
@@ -43,18 +43,26 @@ interface TokenBody {
  * The provider on an in-memory database, with the client registered and
  * code-1 stored for it, the secret of the DPoP nonces of the tests and the
  * settings of config: by default, the authorization server requires its
- * nonces. client replaces the members of the confidential client-1.
+ * nonces. client replaces the members of the confidential client-1. With
+ * keyLookupSeconds, the clock moves that many seconds forward each time the
+ * keys of the client are read (private_key_jwt).
  */
-async function provider(config: Record<string, unknown> = { dpopNonceRequiredAtAuthorizationServer: true }, client: Partial<ClientRegistration> = {}, secret = NONCE_SECRET) {
+async function provider(
+  config: Record<string, unknown> = { dpopNonceRequiredAtAuthorizationServer: true },
+  client: Partial<ClientRegistration> = {},
+  secret = NONCE_SECRET,
+  keyLookupSeconds = 0,
+) {
   const db = createEmptyDatabase();
   const stores = createProviderStores(db);
   await registerClient(db, confidentialClient(client));
   await stores.authCodeStore.set('code-1', storedAuthorizationCode({ codeChallenge: CODE_CHALLENGE, codeChallengeMethod: 'S256' }));
+  const clientKeyResolver = createClientKeyResolver(db);
   const app = createApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: stores,
     clientResolver: createClientResolver(db),
-    clientKeyResolver: createClientKeyResolver(db),
+    clientKeyResolver: keyLookupSeconds === 0 ? clientKeyResolver : slowClientKeyResolver(clientKeyResolver, keyLookupSeconds),
     dpopNonceSecret: secret,
     config: { issuer: TEST_ISSUER, ...config },
   });
@@ -70,6 +78,21 @@ async function provider(config: Record<string, unknown> = { dpopNonceRequiredAtA
 
 function tokenProof(key: DpopKey, overrides: Record<string, unknown> = {}): Promise<string> {
   return dpopProof(key, { htm: 'POST', htu: TOKEN_ENDPOINT }, overrides);
+}
+
+/** The members that make client-1 a client of private_key_jwt with the public key of clientKey. */
+function privateKeyJwtClient(clientKey: Awaited<ReturnType<typeof rs256Key>>): Partial<ClientRegistration> {
+  return {
+    clientSecret: undefined,
+    tokenEndpointAuthMethods: ['private_key_jwt'],
+    keys: { private_key_jwt: { keys: [{ ...(clientKey.publicJwk as Jwk), kid: clientKey.keyId }] } },
+  };
+}
+
+/** The form fields of a client assertion of client-1 for the token endpoint, signed with clientKey, issued at iat, valid for a minute. */
+async function clientAssertionFields(clientKey: Awaited<ReturnType<typeof rs256Key>>, iat: number, jti: string): Promise<Record<string, string>> {
+  const assertion = await signRs256Jwt({ iss: CLIENT_ID, sub: CLIENT_ID, aud: TOKEN_ENDPOINT, iat, exp: iat + 60, jti }, clientKey);
+  return { client_id: CLIENT_ID, client_assertion_type: JWT_BEARER, client_assertion: assertion };
 }
 
 describe('requireTokenDpopNonce', () => {
@@ -114,25 +137,51 @@ describe('requireTokenDpopNonce', () => {
   // The nonce is checked before client authentication, so the retry can send the same client assertion.
   it('should not use up the client assertion of a request rejected for its nonce', async () => {
     const clientKey = await rs256Key('dpop-nonce-pkjwt-key');
-    const { exchangeCode } = await provider(
-      { dpopNonceRequiredAtAuthorizationServer: true },
-      {
-        clientSecret: undefined,
-        tokenEndpointAuthMethods: ['private_key_jwt'],
-        keys: { private_key_jwt: { keys: [{ ...(clientKey.publicJwk as Jwk), kid: clientKey.keyId }] } },
-      },
-    );
-    const assertion = await signRs256Jwt(
-      { iss: CLIENT_ID, sub: CLIENT_ID, aud: TOKEN_ENDPOINT, iat: NOW, exp: NOW + 60, jti: 'dpop-nonce-assertion-1' },
-      clientKey,
-    );
-    const assertionFields = { client_id: CLIENT_ID, client_assertion_type: JWT_BEARER, client_assertion: assertion };
+    const { exchangeCode } = await provider({ dpopNonceRequiredAtAuthorizationServer: true }, privateKeyJwtClient(clientKey));
+    const assertionFields = await clientAssertionFields(clientKey, NOW, 'dpop-nonce-assertion-1');
     const key = await dpopKey();
     const first = await exchangeCode({ Authorization: '', DPoP: await tokenProof(key) }, assertionFields);
 
     const retry = await exchangeCode({ Authorization: '', DPoP: await tokenProof(key, { nonce: first.headers.get('DPoP-Nonce') }) }, assertionFields);
 
     expect([first.status, retry.status]).toEqual([400, 200]);
+  });
+
+  // The check after client authentication checks the nonce at the second the check before it accepted the nonce,
+  // so a nonce that ages out while the client is authenticated (here, keys read in one second) is not rejected
+  // then, after the client assertion was used up.
+  it('should not reject for its age, once the client is authenticated, a nonce it accepted before', async () => {
+    const clientKey = await rs256Key('dpop-nonce-pkjwt-key');
+    const { exchangeCode } = await provider({ dpopNonceRequiredAtAuthorizationServer: true }, privateKeyJwtClient(clientKey), NONCE_SECRET, 1);
+    // AUTHORIZATION_SERVER_NONCE_AT_NOW is 120 seconds old (dpopNonceLifetimeSeconds) at NOW + 120, and 121 once the keys are read.
+    vi.setSystemTime((NOW + 120) * 1000);
+    const assertionFields = await clientAssertionFields(clientKey, NOW + 120, 'dpop-nonce-assertion-2');
+
+    const response = await exchangeCode(
+      { Authorization: '', DPoP: await tokenProof(await dpopKey(), { nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }) },
+      assertionFields,
+    );
+
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as TokenBody).token_type).toBe('DPoP');
+  });
+
+  // A nonce one second past its lifetime is rejected before client authentication, so the client assertion is not
+  // used up and the retry with the nonce of the answer can send it again, even when client authentication takes a
+  // while (keys read in one second). This pins the order: the nonce is checked before the client is authenticated.
+  it('should reject before client authentication a nonce past its lifetime, and accept the retry with the same assertion', async () => {
+    const clientKey = await rs256Key('dpop-nonce-pkjwt-key');
+    const { exchangeCode } = await provider({ dpopNonceRequiredAtAuthorizationServer: true }, privateKeyJwtClient(clientKey), NONCE_SECRET, 1);
+    vi.setSystemTime((NOW + 121) * 1000);
+    const assertionFields = await clientAssertionFields(clientKey, NOW + 121, 'dpop-nonce-assertion-3');
+    const key = await dpopKey();
+    const first = await exchangeCode({ Authorization: '', DPoP: await tokenProof(key, { nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }) }, assertionFields);
+    const firstBody = (await first.json()) as TokenBody;
+
+    const retry = await exchangeCode({ Authorization: '', DPoP: await tokenProof(key, { nonce: first.headers.get('DPoP-Nonce') }) }, assertionFields);
+
+    expect([first.status, firstBody.error, firstBody.error_description]).toEqual([400, 'use_dpop_nonce', STALE_NONCE]);
+    expect(retry.status).toBe(200);
   });
 
   it('should check the nonce before the client is authenticated', async () => {

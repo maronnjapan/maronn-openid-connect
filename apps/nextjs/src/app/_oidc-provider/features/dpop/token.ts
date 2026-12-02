@@ -22,7 +22,7 @@ import {
 } from './binding';
 import { tokenEndpointRejectionOf } from './error-responses';
 import { readDpopProofHeader, verifyDpopRequestProof } from './proof';
-import { authorizationServerNonceOf, requireDpopNonce } from './server-nonce';
+import { authorizationServerNonceOf, dpopNonceCheckedAtOf, requireDpopNonce } from './server-nonce';
 
 /** What verifyDpopTokenRequest() decided. */
 export interface DpopTokenRequest {
@@ -46,6 +46,7 @@ export interface DpopTokenRequest {
  * クライアントの認証の前に実行するので、nonce で拒否したリクエストのクライアントアサーション（`private_key_jwt`）の `jti` は消費しない。
  * クライアントは、同じクライアントアサーションと、渡された nonce を入れた DPoP proof でやり直せる。
  * DPoP proof の署名とほかのクレームは、クライアントの認証の後の DPoP proof の検査（`verifyDpopTokenRequest()`）が、`nonce` と一緒に確かめる。
+ * その検査は、ここで `nonce` を受け付けた時刻（`requireDpopNonce()` が `request` に結びつけて覚える）で `nonce` を確かめるので、ここを通った `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
  * 拒否するときは、キャッシュさせない 400 のレスポンスを返す。`error` は、nonce を受け付けないときは `use_dpop_nonce`、`DPoP` ヘッダーが一つの DPoP proof の形でないときは `invalid_dpop_proof` である。
  *
  * @spec RFC 9449 §8
@@ -73,6 +74,7 @@ export async function requireTokenDpopNonce(request: Request): Promise<Response 
  * ただし、`dpop_bound_access_tokens` を登録したクライアント（`dpopBoundAccessTokensOf()`）の、`DPoP` ヘッダーの無いリクエストは拒否する（RFC 9449 §5.2 の MUST）。
  * `DPoP` ヘッダーがあれば、DPoP proof を検査し（`htm` は POST、`htu` は issuer の `/token`）、その鍵の JWK Thumbprint を `dpopJkt` に、その鍵への束縛を `tokenBinding` に入れて返す。
  * 設定の `dpopNonceRequiredAtAuthorizationServer` が true なら、DPoP proof の `nonce` が認可サーバーの最近発行した nonce であることも、署名と一緒に確かめる（RFC 9449 §8 / §11.3）。
+ * 認証の前のブロック（`requireTokenDpopNonce()`）が `nonce` を受け付けていれば、そのときの時刻で確かめる（`dpopNonceCheckedAtOf()`）ので、そこで受け付けた `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
  * 返す `tokenBinding` は、アクセストークンの `cnf.jkt` をその鍵の JWK Thumbprint にし、`token_type` を `DPoP` にする（RFC 9449 §5 / §6.1）。
  * パブリッククライアントには、リフレッシュトークンも同じ鍵に束縛する `refreshTokenCnf` を持たせる（RFC 9449 §5 の MUST）。
  * コンフィデンシャルクライアントのリフレッシュトークンは、クライアント認証で送り手が限られているので束縛しない。
@@ -99,6 +101,7 @@ export async function verifyDpopTokenRequest(request: Request, tokenClient: Toke
       method: request.method,
       path: '/token',
       nonceServer: authorizationServerNonceOf(config),
+      nonceCheckedAt: dpopNonceCheckedAtOf(request),
     });
 
     // パブリッククライアントのリフレッシュトークンは、DPoP proof の鍵に束縛する（RFC 9449 §5）。

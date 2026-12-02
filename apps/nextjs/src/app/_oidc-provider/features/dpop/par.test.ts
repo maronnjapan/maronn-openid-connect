@@ -2,7 +2,7 @@ import type { Jwk } from '@maronn-openid-connect/core';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, requestTo } from '../../../../test-support/context';
-import { dpopKey, dpopProof, signDpopProof, type DpopKey } from '../../../../test-support/dpop';
+import { dpopKey, dpopProof, signDpopProof, slowDownClientKeyLookup, type DpopKey } from '../../../../test-support/dpop';
 import { decodeJwt, signRs256Jwt } from '../../../../test-support/jwt';
 import { rs256Key } from '../../../../test-support/keys';
 import { POST as push } from '../../../(par)/par/route';
@@ -10,7 +10,7 @@ import { GET as authorize } from '../../../authorize/route';
 import { POST as token } from '../../../token/route';
 import { SESSION_COOKIE_NAME } from '../../cookies';
 import { createDatabase, registerClient } from '../../db';
-import { config, stores } from '../../provider';
+import { clientKeyResolver, config, stores } from '../../provider';
 import { parStore } from '../par/store';
 import { DpopError } from './errors';
 import type { DpopPublicJwk } from './jwk';
@@ -135,6 +135,26 @@ function pushedRequest(fields: Record<string, string> = {}, headers: Record<stri
 async function storedParamsOf(response: Response): Promise<Record<string, string> | undefined> {
   const { request_uri: requestUri } = (await response.json()) as { request_uri: string };
   return (await parStore.consume(requestUri))?.params;
+}
+
+/**
+ * A client of private_key_jwt of its own with the public key of clientKey,
+ * registered, and the form fields of a pushed request of it with a client
+ * assertion signed with clientKey, issued at iat, valid for a minute.
+ */
+async function privateKeyJwtClientFields(clientKey: Awaited<ReturnType<typeof rs256Key>>, iat: number): Promise<Record<string, string>> {
+  const pkjwtClientId = `dpop-par-pkjwt-client-${crypto.randomUUID()}`;
+  await registerClient(createDatabase(), {
+    clientId: pkjwtClientId,
+    redirectUris: [REDIRECT_URI],
+    tokenEndpointAuthMethods: ['private_key_jwt'],
+    keys: { private_key_jwt: { keys: [{ ...(clientKey.publicJwk as Jwk), kid: clientKey.keyId }] } },
+  });
+  const assertion = await signRs256Jwt(
+    { iss: pkjwtClientId, sub: pkjwtClientId, aud: PAR_ENDPOINT, iat, exp: iat + 60, jti: `dpop-par-nonce-assertion-${crypto.randomUUID()}` },
+    clientKey,
+  );
+  return { client_id: pkjwtClientId, client_assertion_type: JWT_BEARER, client_assertion: assertion };
 }
 
 /** The status and the JSON body of a response. */
@@ -431,25 +451,49 @@ describe('requirePushedDpopNonce', () => {
 
   // The nonce is checked before client authentication, so the retry can send the same client assertion.
   it('should not use up the client assertion of a request rejected for its nonce', async () => {
-    const pkjwtClientId = `dpop-par-pkjwt-client-${crypto.randomUUID()}`;
     const clientKey = await rs256Key('dpop-par-nonce-pkjwt-key');
-    await registerClient(createDatabase(), {
-      clientId: pkjwtClientId,
-      redirectUris: [REDIRECT_URI],
-      tokenEndpointAuthMethods: ['private_key_jwt'],
-      keys: { private_key_jwt: { keys: [{ ...(clientKey.publicJwk as Jwk), kid: clientKey.keyId }] } },
-    });
-    const assertion = await signRs256Jwt(
-      { iss: pkjwtClientId, sub: pkjwtClientId, aud: PAR_ENDPOINT, iat: NOW, exp: NOW + 60, jti: `dpop-par-nonce-assertion-${crypto.randomUUID()}` },
-      clientKey,
-    );
-    const fields = { client_id: pkjwtClientId, client_assertion_type: JWT_BEARER, client_assertion: assertion };
+    const fields = await privateKeyJwtClientFields(clientKey, NOW);
     const key = await dpopKey();
     const first = await push(pushedRequest(fields, { Authorization: '', DPoP: await nonceProof({}, key) }));
 
     const retry = await push(pushedRequest(fields, { Authorization: '', DPoP: await nonceProof({ nonce: first.headers.get('DPoP-Nonce') }, key) }));
 
     expect([first.status, retry.status]).toEqual([400, 201]);
+  });
+
+  // The check after client authentication checks the nonce at the second the check before it accepted the nonce,
+  // so a nonce that ages out while the client is authenticated (here, keys read in one second) is not rejected
+  // then, after the client assertion was used up.
+  it('should not reject for its age, once the client is authenticated, a nonce it accepted before', async () => {
+    const clientKey = await rs256Key('dpop-par-nonce-pkjwt-key');
+    slowDownClientKeyLookup(clientKeyResolver, 1);
+    // AUTHORIZATION_SERVER_NONCE_AT_NOW is 120 seconds old (dpopNonceLifetimeSeconds) at NOW + 120, and 121 once the keys are read.
+    vi.setSystemTime((NOW + 120) * 1000);
+    const fields = await privateKeyJwtClientFields(clientKey, NOW + 120);
+    const key = await dpopKey();
+
+    const response = await push(pushedRequest(fields, { Authorization: '', DPoP: await nonceProof({ nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }, key) }));
+
+    expect(response.status).toBe(201);
+    expect((await storedParamsOf(response))?.dpop_jkt).toBe(key.jkt);
+  });
+
+  // A nonce one second past its lifetime is rejected before client authentication, so the client assertion is not
+  // used up and the retry with the nonce of the answer can send it again, even when client authentication takes a
+  // while (keys read in one second). This pins the order: the nonce is checked before the client is authenticated.
+  it('should reject before client authentication a nonce past its lifetime, and accept the retry with the same assertion', async () => {
+    const clientKey = await rs256Key('dpop-par-nonce-pkjwt-key');
+    slowDownClientKeyLookup(clientKeyResolver, 1);
+    vi.setSystemTime((NOW + 121) * 1000);
+    const fields = await privateKeyJwtClientFields(clientKey, NOW + 121);
+    const key = await dpopKey();
+    const first = await push(pushedRequest(fields, { Authorization: '', DPoP: await nonceProof({ nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }, key) }));
+    const firstAnswer = await answerOf(first);
+
+    const retry = await push(pushedRequest(fields, { Authorization: '', DPoP: await nonceProof({ nonce: first.headers.get('DPoP-Nonce') }, key) }));
+
+    expect(firstAnswer).toEqual([400, { error: 'use_dpop_nonce', error_description: STALE_NONCE }]);
+    expect(retry.status).toBe(201);
   });
 
   // RFC 9449 §4.3: the proof is decoded before client authentication to read its nonce, so a JOSE header that

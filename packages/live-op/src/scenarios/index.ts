@@ -5,8 +5,9 @@
  */
 import type { ScenarioRecipe } from '../scenario-runtime.js';
 import { deviceRecipes } from './device.js';
+import { dpopRecipes } from './dpop.js';
 import { interactionRecipes } from './interaction.js';
 import { protocolRecipes } from './protocol.js';
 import { tokenRecipes } from './token.js';
 
-export const RECIPES: Readonly<Record<string, ScenarioRecipe>> = { ...protocolRecipes, ...interactionRecipes, ...tokenRecipes, ...deviceRecipes };
+export const RECIPES: Readonly<Record<string, ScenarioRecipe>> = { ...protocolRecipes, ...interactionRecipes, ...tokenRecipes, ...deviceRecipes, ...dpopRecipes };

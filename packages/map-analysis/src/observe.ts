@@ -509,10 +509,28 @@ export function seenDecisions(tree: FlowTree, run: RequestRun, frame = ''): Deci
   return decisions;
 }
 
+/** The kinds of node a choice takes a side of (walk.ts). */
+const SIDED: ReadonlySet<string> = new Set(['if', 'switch', 'loop', 'try', 'cond-expr']);
+
 /**
- * A choice that walks through the `try` of a frame whose body has a call
- * that fails: the side `catch` of such a `try` is left out, so the walk runs
- * its body up to that call and the failure takes it to the catch (the side
+ * Whether nodes reach a `throw` on the sides a choice takes: a decision is
+ * followed on the side the choice takes of it (and its `finally`), not at
+ * all where the choice takes none.
+ */
+function throwsOnChoice(nodes: readonly TreeNode[], decisions: Decisions, frame: string): boolean {
+  return nodes.some((node) => {
+    if (node.kind === 'throw') return true;
+    const taken = decisions[keyIn(frame, node.id)];
+    const followed = (node.branches ?? []).filter((branch) => !SIDED.has(node.kind) || branch.key === taken || branch.always === true);
+    return followed.some((branch) => throwsOnChoice(branch.nodes, decisions, frame));
+  });
+}
+
+/**
+ * A choice that walks through the `try` of a frame whose body fails on the
+ * choice, a call of it failing or a `throw` of it on the sides the choice
+ * takes: the side `catch` of such a `try` is left out, so the walk runs its
+ * body up to that failure and the failure takes it to the catch (the side
  * `catch` alone would skip the body).
  */
 export function throughTries(tree: FlowTree, decisions: Decisions, frame = ''): Decisions {
@@ -520,7 +538,8 @@ export function throughTries(tree: FlowTree, decisions: Decisions, frame = ''): 
   for (const node of nodesOf(tree.nodes)) {
     if (node.kind !== 'try' || decisions[keyIn(frame, node.id)] !== 'catch') continue;
     const body = node.branches?.find((branch) => branch.key === 'try')?.nodes ?? [];
-    if ([...nodesOf(body)].some((inner) => inner.kind === 'call' && decisions[keyIn(frame, inner.id)] === FAILS)) delete through[keyIn(frame, node.id)];
+    const fails = [...nodesOf(body)].some((inner) => inner.kind === 'call' && decisions[keyIn(frame, inner.id)] === FAILS) || throwsOnChoice(body, decisions, frame);
+    if (fails) delete through[keyIn(frame, node.id)];
   }
   return through;
 }

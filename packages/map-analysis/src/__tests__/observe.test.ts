@@ -143,6 +143,53 @@ describe('throughTries', () => {
     ]).toEqual([{ s0b0s0: FAILS }, { s0: 'catch' }, { 's0b0s0.s1': 'true' }]);
   });
 
+  // A reading whose missing proof is thrown in the body of the try that answers it (the throw is no call that fails).
+  const GUARDED: FlowTree = {
+    id: 'hono:read.ts#readProof',
+    name: 'readProof',
+    signature: 'readProof(c)',
+    file: 'hono:read.ts',
+    lines: [1, 9],
+    head: [1, 1],
+    nodes: [
+      {
+        id: 's0',
+        kind: 'try',
+        lines: [2, 8],
+        code: 'try … catch',
+        branches: [
+          side('try', '例外なし', [
+            call('s0b0', [3, 3], PARSE),
+            { id: 's0b1', kind: 'if', lines: [4, 4], code: 'if (proof === undefined)', form: 'guard', branches: [side('true', '成立', [{ id: 's0b1t0', kind: 'throw', lines: [4, 4], code: 'throw DpopError(invalid_dpop_proof)', error: 'DpopError(invalid_dpop_proof)' }]), side('false', '不成立')] },
+            { id: 's0b2', kind: 'return', lines: [5, 5], code: 'return proof' },
+          ]),
+          side('catch', '例外が起きたとき', [{ id: 's0h0', kind: 'throw', lines: [7, 7], code: 'throw wrap(error)' }]),
+        ],
+      },
+    ],
+  };
+
+  it('should leave out the catch of a try whose body throws on the sides the choice takes, and keep it where the choice reaches no throw', () => {
+    expect([
+      throughTries(GUARDED, { s0: 'catch', s0b1: 'true' }),
+      throughTries(GUARDED, { s0: 'catch', s0b1: 'false' }),
+      throughTries(GUARDED, { s0: 'catch' }),
+    ]).toEqual([{ s0b1: 'true' }, { s0: 'catch', s0b1: 'false' }, { s0: 'catch' }]);
+  });
+
+  it('should take a walk through the body that ran to the throw in it and to the catch', () => {
+    const walked = walkFlow(GUARDED, throughTries(GUARDED, { s0: 'catch', s0b1: 'true' }));
+
+    expect(walked.stops.map((stop) => [stop.node.id, stop.event])).toEqual([
+      ['s0b0', undefined],
+      ['s0b1', undefined],
+      ['s0b1t0', 'throws'],
+      ['s0', 'catches'],
+      ['s0h0', 'throws'],
+    ]);
+    expect(walked.assumed).toEqual([]);
+  });
+
   it('should take a walk through the frames it enters to the throw and to the catch that answers it', () => {
     const decisions = { ...throughTries(ROOT, seenDecisions(ROOT, FAILED)), ...seenDecisions(PARSE_TREE, FAILED, 's0b0s0') };
     const walked = walkFlow(ROOT, decisions, { enter: (key) => (key === 's0b0s0' ? PARSE_TREE : undefined) });

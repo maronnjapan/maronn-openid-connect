@@ -60,6 +60,10 @@ function seedClients(issuer: string): SeedClient[] {
       registration: { clientId: 'public-client', clientType: 'public', tokenEndpointAuthMethods: ['none'], clientName: 'Live OP Public Client', ...code },
     },
     {
+      note: 'DPoP を必ず使う公開クライアント（dpop_bound_access_tokens）',
+      registration: { clientId: 'dpop-client', clientType: 'public', tokenEndpointAuthMethods: ['none'], dpopBoundAccessTokens: true, ...code },
+    },
+    {
       note: '署名付き UserInfo を受け取るクライアント',
       registration: { clientId: 'signed-userinfo-client', clientSecret: 'signed-userinfo-client-secret-value', clientType: 'confidential', tokenEndpointAuthMethods: ['client_secret_basic'], userinfoSignedResponseAlg: 'RS256', ...code },
     },

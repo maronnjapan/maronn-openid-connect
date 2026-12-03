@@ -1,5 +1,6 @@
 import type { ExampleRequest } from './model.js';
 import { deviceScenarios } from './scenarios/device.js';
+import { dpopScenarios } from './scenarios/dpop.js';
 import { interactionScenarios } from './scenarios/interaction.js';
 import { protocolScenarios } from './scenarios/protocol.js';
 import { tokenScenarios } from './scenarios/token.js';
@@ -91,7 +92,7 @@ const AUTHORIZE_SCENARIOS: readonly RequestScenario[] = [
 ];
 
 export const REQUEST_SCENARIOS: readonly RequestScenario[] = [
-  ...AUTHORIZE_SCENARIOS, ...protocolScenarios, ...interactionScenarios, ...tokenScenarios, ...deviceScenarios,
+  ...AUTHORIZE_SCENARIOS, ...protocolScenarios, ...interactionScenarios, ...tokenScenarios, ...deviceScenarios, ...dpopScenarios,
 ];
 
 /** The feature IDs required by the case. */

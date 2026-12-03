@@ -9,7 +9,7 @@
 import type { GrantPlan, GrantResult, LiveRequest, LiveUser } from '../api.js';
 import { cookieHeaders, keepCookies, submittedForm, type CookieJar } from '../browser.js';
 import { base64Url, clientCredentials, headerOf, pkcePair, type StepResponse } from '../grant.js';
-import type { ScenarioContext } from '../scenario-runtime.js';
+import type { ScenarioContext, ScenarioRecipe } from '../scenario-runtime.js';
 import { liveClient, LIVE_USERS, RP_CALLBACK } from '../seed.js';
 
 /** The content type of a form a client or a browser posts. */
@@ -123,10 +123,50 @@ export async function authorizationQuery(clientId: string, changes: QueryChanges
   return { query, codeVerifier: pkce.verifier };
 }
 
-/** A grant of a seeded client for the case user (see authorizationQuery), its code exchanged at the token endpoint or not. */
-export async function codeGrant(clientId: string, exchange: boolean, scope = 'openid profile offline_access'): Promise<GrantPlan> {
-  const { query, codeVerifier } = await authorizationQuery(clientId, {}, scope);
+/** A grant of a seeded client for the case user (see authorizationQuery, with the changes given), its code exchanged at the token endpoint or not. */
+export async function codeGrant(clientId: string, exchange: boolean, scope = 'openid profile offline_access', changes: QueryChanges = {}): Promise<GrantPlan> {
+  const { query, codeVerifier } = await authorizationQuery(clientId, changes, scope);
   return { authorize: query, codeVerifier, username: CASE_USER.username, exchange };
+}
+
+/** The grant of a case: a code of a client for the case user (codeGrant), exchanged already or not. */
+export function withGrant(clientId: string, exchange: boolean, scope?: string): NonNullable<ScenarioRecipe['grants']> {
+  return async (): Promise<GrantPlan[]> => [await codeGrant(clientId, exchange, scope)];
+}
+
+/** The grant the case ran first; the case stops without it. */
+export function grantOf(context: ScenarioContext): GrantResult {
+  const grant = context.grants[0];
+  if (grant === undefined) throw new Error('準備の認可を取得できませんでした。');
+  return grant;
+}
+
+/** The token request that exchanges the code of a grant (RFC 6749 §4.1.3), as its client authenticates, with the changes and the headers given. */
+export function codeRequest(context: Pick<ScenarioContext, 'issuer'>, grant: GrantResult, changes: Record<string, string> = {}, headers: LiveRequest['headers'] = []): LiveRequest {
+  return clientForm(context, '/token', grant.clientId, {
+    grant_type: 'authorization_code',
+    code: codeOf(grant),
+    redirect_uri: grant.redirectUri,
+    ...(grant.codeVerifier === undefined ? {} : { code_verifier: grant.codeVerifier }),
+    ...changes,
+  }, 'registered', headers);
+}
+
+/** A registration request of a client with the metadata given (RFC 7591 §3.1), over a public client of the code flow. */
+export function register(metadata: Record<string, unknown> = {}): LiveRequest {
+  return {
+    method: 'POST',
+    path: '/register',
+    headers: [['content-type', 'application/json']],
+    body: JSON.stringify({
+      client_name: 'Request scenario client',
+      redirect_uris: [RP_CALLBACK],
+      grant_types: ['authorization_code'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none',
+      ...metadata,
+    }),
+  };
 }
 
 /** A browser of a case on the OP's pages: the cookies the OP set it, and the user it signs in as. */
@@ -226,8 +266,16 @@ const ALGORITHMS = {
   ES256: { key: { name: 'ECDSA', namedCurve: 'P-256' }, sign: { name: 'ECDSA', hash: 'SHA-256' } },
 } as const;
 
-/** A compact JWS of claims, signed with a private JWK of a demo client (RFC 7515 §7.1). */
-export async function signJwt(header: { alg: keyof typeof ALGORITHMS; kid: string; typ?: string }, claims: Record<string, unknown>, privateJwk: Readonly<Record<string, string>>): Promise<string> {
+/** The JOSE header of a JWT a case signs: the key named by its kid (a demo key), or carried in it as a public JWK (a DPoP proof, RFC 9449 §4.2). */
+interface JwtHeader {
+  alg: keyof typeof ALGORITHMS;
+  typ?: string;
+  kid?: string;
+  jwk?: Readonly<Record<string, string>>;
+}
+
+/** A compact JWS of claims, signed with a private JWK of a client (RFC 7515 §7.1). */
+export async function signJwt(header: JwtHeader, claims: Record<string, unknown>, privateJwk: Readonly<Record<string, string>>): Promise<string> {
   const algorithm = ALGORITHMS[header.alg];
   const key = await crypto.subtle.importKey('jwk', { ...privateJwk } as JsonWebKey, algorithm.key, false, ['sign']);
   const encoder = new TextEncoder();

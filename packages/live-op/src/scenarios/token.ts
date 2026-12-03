@@ -5,10 +5,10 @@
  * revocation), on the live OP. The codes and tokens they send are those the
  * grants of the case were issued, on real browser flows (grant.ts).
  */
-import type { GrantPlan, GrantResult, LiveRequest } from '../api.js';
+import type { LiveRequest } from '../api.js';
 import { ASSERTION_KEY } from '../demo-keys.js';
 import type { ScenarioContext, ScenarioRecipe } from '../scenario-runtime.js';
-import { clientForm, codeGrant, codeOf, get, jsonField, NOT_ISSUED, randomValue, requireStatus, signJwt, tokenOf, UNREGISTERED_CALLBACK, type ClientAuth } from './steps.js';
+import { clientForm, codeRequest, get, grantOf, jsonField, NOT_ISSUED, randomValue, requireStatus, signJwt, tokenOf, UNREGISTERED_CALLBACK, withGrant, type ClientAuth } from './steps.js';
 
 const CODE_CLIENT = 'client-1';
 const POST_CLIENT = 'client-2';
@@ -23,30 +23,6 @@ const ID_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:id_token';
 const ID_JAG_TYPE = 'urn:ietf:params:oauth:token-type:id-jag';
 const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
-
-/** The grant of a case: a code of a client for the case user (codeGrant), exchanged already or not. */
-function withGrant(clientId: string, exchange: boolean, scope?: string): NonNullable<ScenarioRecipe['grants']> {
-  return async (): Promise<GrantPlan[]> => [await codeGrant(clientId, exchange, scope)];
-}
-
-/** The grant the case ran first; the case stops without it. */
-function grantOf(context: ScenarioContext): GrantResult {
-  const grant = context.grants[0];
-  if (grant === undefined) throw new Error('準備の認可を取得できませんでした。');
-  return grant;
-}
-
-/** The token request that exchanges the code of the case's grant (RFC 6749 §4.1.3), as its client authenticates, with the changes given. */
-function codeRequest(context: ScenarioContext, changes: Record<string, string> = {}): LiveRequest {
-  const grant = grantOf(context);
-  return clientForm(context, '/token', grant.clientId, {
-    grant_type: 'authorization_code',
-    code: codeOf(grant),
-    redirect_uri: grant.redirectUri,
-    ...(grant.codeVerifier === undefined ? {} : { code_verifier: grant.codeVerifier }),
-    ...changes,
-  });
-}
 
 /** The token request that refreshes the case's grant (RFC 6749 §6), for the scope given. */
 function refreshRequest(context: ScenarioContext, scope?: string): LiveRequest {
@@ -105,16 +81,16 @@ async function serviceToken(context: ScenarioContext): Promise<string> {
 }
 
 export const tokenRecipes: Record<string, ScenarioRecipe> = {
-  'token-authorization-code': { grants: withGrant(CODE_CLIENT, false, 'openid offline_access'), request: (context) => codeRequest(context) },
-  'token-authorization-code-post-secret': { grants: withGrant(POST_CLIENT, false, 'openid offline_access'), request: (context) => codeRequest(context) },
-  'token-authorization-code-public': { grants: withGrant(PUBLIC_CLIENT, false, 'openid offline_access'), request: (context) => codeRequest(context) },
-  'token-authorization-code-used': { grants: withGrant(CODE_CLIENT, true), request: (context) => codeRequest(context) },
+  'token-authorization-code': { grants: withGrant(CODE_CLIENT, false, 'openid offline_access'), request: (context) => codeRequest(context, grantOf(context)) },
+  'token-authorization-code-post-secret': { grants: withGrant(POST_CLIENT, false, 'openid offline_access'), request: (context) => codeRequest(context, grantOf(context)) },
+  'token-authorization-code-public': { grants: withGrant(PUBLIC_CLIENT, false, 'openid offline_access'), request: (context) => codeRequest(context, grantOf(context)) },
+  'token-authorization-code-used': { grants: withGrant(CODE_CLIENT, true), request: (context) => codeRequest(context, grantOf(context)) },
   'token-authorization-code-pkce-mismatch': {
     // The verifier of another PKCE pair than the one the authorization request was sent with.
     grants: withGrant(CODE_CLIENT, false, 'openid offline_access'),
-    request: (context) => codeRequest(context, { code_verifier: `${randomValue()}${randomValue()}` }),
+    request: (context) => codeRequest(context, grantOf(context), { code_verifier: `${randomValue()}${randomValue()}` }),
   },
-  'token-authorization-code-redirect-mismatch': { grants: withGrant(CODE_CLIENT, false, 'openid offline_access'), request: (context) => codeRequest(context, { redirect_uri: UNREGISTERED_CALLBACK }) },
+  'token-authorization-code-redirect-mismatch': { grants: withGrant(CODE_CLIENT, false, 'openid offline_access'), request: (context) => codeRequest(context, grantOf(context), { redirect_uri: UNREGISTERED_CALLBACK }) },
   'token-refresh': { grants: withGrant(CODE_CLIENT, true), request: (context) => refreshRequest(context) },
   'token-refresh-narrower-scope': { grants: withGrant(CODE_CLIENT, true), request: (context) => refreshRequest(context, 'openid') },
   'token-refresh-expanded-scope': { grants: withGrant(CODE_CLIENT, true), request: (context) => refreshRequest(context, 'openid email') },

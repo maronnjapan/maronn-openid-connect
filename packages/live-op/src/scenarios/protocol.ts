@@ -7,7 +7,7 @@ import type { LiveRequest } from '../api.js';
 import { REQUEST_OBJECT_KEY } from '../demo-keys.js';
 import type { ScenarioContext, ScenarioRecipe } from '../scenario-runtime.js';
 import { RP_CALLBACK } from '../seed.js';
-import { authorizationQuery, clientForm, consentedBrowser, form, get, jsonField, randomValue, requireStatus, signedInBrowser, signJwt, UNREGISTERED_CALLBACK, type ClientAuth, type QueryChanges } from './steps.js';
+import { authorizationQuery, clientForm, consentedBrowser, form, get, jsonField, randomValue, register, requireStatus, signedInBrowser, signJwt, UNREGISTERED_CALLBACK, type ClientAuth, type QueryChanges } from './steps.js';
 
 /** The client of the code flow the cases send as (client_secret_basic). */
 const CODE_CLIENT = 'client-1';
@@ -33,23 +33,6 @@ async function pushedRequest(context: ScenarioContext, { auth = 'registered', re
 function requestObjectPublicKey(): Record<string, string> {
   const { kty, crv, x, y } = REQUEST_OBJECT_KEY.privateJwk;
   return { kty, crv, x, y, kid: REQUEST_OBJECT_KEY.kid, alg: 'ES256', use: 'sig' };
-}
-
-/** A registration request of a client with the metadata given (RFC 7591 §3.1), over a public client of the code flow. */
-function register(metadata: Record<string, unknown> = {}): LiveRequest {
-  return {
-    method: 'POST',
-    path: '/register',
-    headers: [['content-type', 'application/json']],
-    body: JSON.stringify({
-      client_name: 'Request scenario client',
-      redirect_uris: [RP_CALLBACK],
-      grant_types: ['authorization_code'],
-      response_types: ['code'],
-      token_endpoint_auth_method: 'none',
-      ...metadata,
-    }),
-  };
 }
 
 /**

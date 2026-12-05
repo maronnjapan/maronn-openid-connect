@@ -223,6 +223,10 @@ describe('lintLedger', () => {
     const path = 'docs/library-document/src/content/docs/ledger/userinfo/nonce.md';
     assert.deepEqual(rules(record(), CONTEXT, path), ['area-not-in-sidebar']);
   });
+
+  it('rejects a record that still has a TODO left by ledger:new', () => {
+    assert.deepEqual(rules(record({}, BODY.replace('拒否する。', 'TODO: OP が何をするかを書く。'))), ['todo']);
+  });
 });
 
 describe('reading a spec copy', () => {

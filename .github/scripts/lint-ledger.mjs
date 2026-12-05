@@ -23,7 +23,8 @@
  *   - an implemented record names its tests, or why it has none
  *     (`tests-missing`); every test named exists (`test-not-found`) and every
  *     conformance module named is one tests/conformance runs (`conformance`)
- *   - the body has the headings of a record, in order (`headings`)
+ *   - the body has the headings of a record, in order (`headings`), and no
+ *     TODO the template of `pnpm ledger:new` left (`todo`)
  *   - the sidebar of the documentation site lists the area of every record
  *     (`area-not-in-sidebar`), so no record is left where no reader looks
  *   - under 根拠, every quotation ends with `— <spec> §<section>` naming one of
@@ -32,6 +33,7 @@
  *     quotation is word for word in that section of the copy (`quote-not-in-spec`)
  *
  * Usage: node .github/scripts/lint-ledger.mjs (pnpm run lint)
+ *        node .github/scripts/lint-ledger.mjs --hook (the Stop hook of Claude Code, .claude/settings.json)
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -39,7 +41,14 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(new URL('../../packages/test-catalog/package.json', import.meta.url));
-const { parse: parseYaml } = require('yaml');
+let parseYaml;
+try {
+  ({ parse: parseYaml } = require('yaml'));
+} catch (error) {
+  // Before pnpm install the Stop hook stays quiet; pnpm run lint and CI still fail.
+  if (process.argv.includes('--hook')) process.exit(0);
+  throw error;
+}
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /** The directory of the ledger pages; its subdirectories are the areas. */
@@ -185,6 +194,8 @@ function lintRecord({ path, source }, context) {
     return violations;
   }
   const line = (key) => fieldLine(parts.yaml, key);
+  const todo = source.split('\n').findIndex((text) => /\bTODO\b/.test(text));
+  if (todo >= 0) report(todo + 1, 'todo', 'A TODO of the template is left: write what it asks for');
   for (const key of Object.keys(data)) {
     if (!FIELDS.has(key)) report(line(key), 'unknown-field', `"${key}" is not a field of a record: ${[...FIELDS].join(', ')}`);
   }
@@ -349,12 +360,29 @@ export function lintRepository(repositoryRoot) {
   return { records: records.length, violations: lintLedger(records, context) };
 }
 
+/** The JSON a Claude Code hook receives on standard input, or nothing when run by hand. */
+function hookInput() {
+  if (process.stdin.isTTY) return {};
+  try {
+    return JSON.parse(readFileSync(0, 'utf8') || '{}');
+  } catch {
+    return {};
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { records, violations } = lintRepository(REPOSITORY_ROOT);
-  for (const violation of violations) {
-    console.error(`${violation.path}:${violation.line}: ${violation.rule}: ${violation.message}`);
-  }
-  if (violations.length > 0) {
+  const lines = violations.map((violation) => `${violation.path}:${violation.line}: ${violation.rule}: ${violation.message}`);
+  if (process.argv.includes('--hook')) {
+    // Exit 2 keeps Claude working and shows it the violations. Once it already
+    // continued for this hook, let it stop and show the person instead (exit 1).
+    if (violations.length > 0) {
+      const again = hookInput().stop_hook_active === true;
+      console.error([`The ledger records do not pass lint-ledger (${violations.length}). Fix them before you finish.`, ...lines].join('\n'));
+      process.exitCode = again ? 1 : 2;
+    }
+  } else if (violations.length > 0) {
+    for (const line of lines) console.error(line);
     console.error(`\n${violations.length} ledger violation(s).`);
     process.exitCode = 1;
   } else {

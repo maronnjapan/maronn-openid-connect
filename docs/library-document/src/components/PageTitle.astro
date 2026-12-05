@@ -1,0 +1,53 @@
+---
+/**
+ * ページの題。対応の台帳の記録では、題の下に状態・人の合意や確認・Claude の見立てを日本語で出す。
+ * 欄の値は英語で書き（content.config.ts）、読む人には日本語で見せる。
+ */
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+
+const STATUS = { proposed: '提案中', discussing: '要相談', agreed: '合意済み', implemented: '実装済み' } as const;
+const ASSESSMENT = { 'spec-defined': '仕様どおり', 'needs-choice': '選ぶ必要がある' } as const;
+const TIMING = { before: '実装の前に合意', after: '実装の後に確認' } as const;
+const HOW = { individual: '個別に', bulk: 'まとめて' } as const;
+const WHERE = { chat: '会話', board: '合意ボード' } as const;
+
+const { status, assessment, agreed } = Astro.locals.starlightRoute.entry.data;
+const unconfirmed = status === 'implemented' && !agreed;
+---
+
+<Default />
+{
+  status && (
+    <p class="ledger-status">
+      <span class="ledger-chip">{STATUS[status]}</span>
+      {agreed && (
+        <span>
+          {TIMING[agreed.timing]}（{HOW[agreed.how]}・{agreed.on.toISOString().slice(0, 10)}・{WHERE[agreed.where]}）
+        </span>
+      )}
+      {unconfirmed && <span class="ledger-chip ledger-open">人の確認：まだ</span>}
+      {assessment && <span>Claude の見立て：{ASSESSMENT[assessment]}</span>}
+    </p>
+  )
+}
+
+<style>
+  .ledger-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    align-items: center;
+    margin-top: 0.5rem;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+  }
+  .ledger-chip {
+    padding: 0.1rem 0.6rem;
+    border: 1px solid currentColor;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+  .ledger-open {
+    border-style: dashed;
+  }
+</style>

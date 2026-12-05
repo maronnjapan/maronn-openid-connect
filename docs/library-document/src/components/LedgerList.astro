@@ -1,0 +1,58 @@
+---
+/**
+ * 対応の台帳の記録を、人の手を待っているものから順に並べる。
+ * 合意を待たずに実装したケースを、人が後から確かめる入口にする。
+ */
+import { getCollection } from 'astro:content';
+
+const records = await getCollection('docs', (entry) => entry.id.startsWith('ledger/') && entry.data.status !== undefined);
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const groups = [
+  {
+    title: '人の確認を待つもの',
+    note: '仕様どおりと見立て、合意を待たずに実装したケースです。読んで気になれば、直させられます。',
+    items: records.filter(({ data }) => data.status === 'implemented' && !data.agreed),
+  },
+  {
+    title: '合意を待つもの',
+    note: '提案中と要相談のケースです。',
+    items: records.filter(({ data }) => data.status === 'proposed' || data.status === 'discussing'),
+  },
+  {
+    title: '合意済みで、実装を待つもの',
+    items: records.filter(({ data }) => data.status === 'agreed'),
+  },
+  {
+    title: '実装済みで、人が合意または確認したもの',
+    items: records.filter(({ data }) => data.status === 'implemented' && data.agreed),
+  },
+];
+---
+
+{
+  groups.map(({ title, note, items }) => (
+    <section class="ledger-group">
+      <h3>
+        {title}（{items.length} 件）
+      </h3>
+      {note && <p>{note}</p>}
+      {items.length === 0 ? (
+        <p>ありません。</p>
+      ) : (
+        <ul>
+          {items.map(({ id, data }) => (
+            <li>
+              <a href={`${base}/${id}/`}>{data.title}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  ))
+}
+
+<style>
+  .ledger-group h3 {
+    font-size: var(--sl-text-h4);
+  }
+</style>

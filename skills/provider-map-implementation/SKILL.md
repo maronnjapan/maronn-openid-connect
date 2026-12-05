@@ -33,6 +33,7 @@ core までの型の経路、feature のオン・オフ、owner block の削除�
 - テストの `expect` は必ず `it` のコールバック本体に書く。共通 helper、test-support、`describe`、`beforeEach` / `beforeAll` / `afterEach` / `afterAll` では呼ばない。helper は準備・操作・値の返却に限り、型・エラー・status・redirect 等の検証を呼び出し元へ移す。`expect.any` 等の非対称 matcher も本体内で作る。Playwright の `test` と `playwright-bdd` の登録済み `Given` / `When` / `Then` は、その runner のテスト本体として同じ規則を適用する。`.github/scripts/lint-expect-scope.mjs`（`pnpm run lint`）で helper を含めて全件確認する。
 - 題材だけで終わらず、棚卸しで見つけた同じ切れ目を持つ箇所も同じ方針に揃える。追えないものは理由付きの診断に残す。
 - Hono を変えたら Next.js にも対応させる。`samples/` は手で直さず、CLI をビルドして `pnpm --filter "./samples/*" run generate` で再生成する。sample 固有の DB instance 等の境界を保つ。
+- OP の振る舞いを足す・変えるときは、`skills/ledger/SKILL.md` に従ってケースごとに対応の台帳の記録を書く。選ぶ余地があるケースは、実装の前に人と合意する。
 - `apps/map/changes/` に関数別の意図と背景を書く。何を変えたか・どこへ届くかは地図に計算させる。必要なら `MAP_BASE=<PR の base> pnpm --filter @maronn-openid-connect/map changes:draft` を使う。
 - 新しい規則は lint か地図の出力検査で支え、`apps/map/docs/design-change-trail-and-decision-cases.md` の「貢献者に課す規則」に理由と検査を書く。注意書きだけで維持しない。
 - core の破壊的変更は changeset に記載する。継承した feature の変更と、今回追加した修正の互換性を区別する。
@@ -45,14 +46,12 @@ PR の base を指定して再び `build:map` を行い、同じ読み取り方�
 
 検査が通った後は、新しい変更や未解決の懸念がない限り同じ検査を繰り返さない。失敗・未実行・環境制限を報告から落とさない。
 
-## PR を小さく分ける
+## PR を出す
 
-依頼者がレビューに割ける時間は限られ、マージした PR は地図の「変更の履歴」で後から読まれる。一つの PR を一度で読み切れる大きさにする。
+マージした PR は地図の「変更の履歴」で後から読まれる。
 
-- 一つの PR は一つの目的にする。データ・解析、画面、規則・文書、CI は、互いに依存しても別の PR に分け、前の PR を土台に順に出す。
-- コードの追加はテストと生成物を除いて 400 行を目安にする。地図の PR のコメントは、超えると「確かめること」で分割を促す（検査では落とさない）。
 - main へ直接 push しない。どんなに小さな変更も PR を通す。PR を通さずに入ったコミットとマージは、地図の「変更の履歴」に赤い「PR なし」の札で残り、PR の本文が付かず、レビューも地図の PR のコメントも経ていないことが見える。
-- 分けた PR は、前の PR がマージされてから次を main へ向けて作るか、前の PR のブランチを base にして積み重ねる。CI と地図はどの base の PR でも走り、その PR の base と比べた分だけを見る。
+- PR を積み重ねるときは、前の PR がマージされてから次を main へ向けて作るか、前の PR のブランチを base にする。CI と地図はどの base の PR でも走り、その PR の base と比べた分だけを見る。
 - 前の PR のレビューで直したことは、前の PR のブランチに足し、上に積んだ PR のブランチへ下から順にマージして取り込む。下の PR がマージされて base が付け替わったときは、CI が走り直さないので、PR のブランチに push して新しい base と比べ直す。
 - コミットは、何をしたかを一行で言う英語の conventional commits にする。変更の履歴はコミットの一覧をそのまま並べ、作業の記録として読まれる。
 

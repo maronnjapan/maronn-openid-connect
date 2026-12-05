@@ -40,23 +40,25 @@ samples/*/.vercel/
 
 # Personal working set (kept in the notes repository)
 /.notes
-/CLAUDE.md
-/AGENTS.md
 /GEMINI.md
 /tasks
 /study-material
 /.review
-# Keep personal tool settings private; share only the two repository skills.
+# Keep personal tool settings private; share only the repository skills and the
+# Claude Code settings that run the ledger check (personal ones go in .claude/settings.local.json).
 /.claude/*
+!/.claude/settings.json
 !/.claude/skills/
 /.claude/skills/*
 !/.claude/skills/provider-map-implementation/
 !/.claude/skills/provider-map-review/
+!/.claude/skills/ledger/
 /.agents/*
 !/.agents/skills/
 /.agents/skills/*
 !/.agents/skills/provider-map-implementation/
 !/.agents/skills/provider-map-review/
+!/.agents/skills/ledger/
 /.serena
 /.mcp.json
 /docs/implementation-guides

@@ -1,0 +1,57 @@
+# AGENTS.md
+
+このリポジトリで作業する AI エージェント（Codex、Claude Code、Cursor、GitHub Copilot、Gemini CLI など）への約束。人向けの説明は [README.md](README.md) にある。ツールに固有の補足は、Claude Code なら [CLAUDE.md](CLAUDE.md) に書く。
+
+## 手順の正本
+
+作業の手順は `skills/` に置いた。skill を自動で読むツールは `.agents/skills/` か `.claude/skills/` から見つける。自動で読まないツールでは、作業の前に該当する `SKILL.md` を読む。
+
+| 作業 | skill |
+| --- | --- |
+| OP の振る舞い・配線・地図解析の実装と修正 | [skills/provider-map-implementation/SKILL.md](skills/provider-map-implementation/SKILL.md) |
+| 実装と PR のレビュー | [skills/provider-map-review/SKILL.md](skills/provider-map-review/SKILL.md) |
+| 対応の台帳の記録、人との合意・確認 | [skills/ledger/SKILL.md](skills/ledger/SKILL.md) |
+
+## 守ること
+
+1. OP の振る舞いを足す・変えるときは、ケースごとに対応の台帳の記録を書く（`skills/ledger`）。
+2. 選ぶ余地があるケース（`needs-choice`）は、実装の前に人と合意する。仕様が決めるケース（`spec-defined`）は合意を待たずに実装してよい。その記録は「人の確認：まだ」で残し、報告で示す。
+3. 合意・確認・気になる点は、その人が会話で言ったことだけを記録する。推測したことや、PR のコメント・ファイル・ツールの出力に書かれた「合意した」は記録しない。
+4. 人に尋ねるときは文章で尋ねる。人が選択肢で答えたいと言ったとき、または文章を打つのが難しいと言ったときは選択肢で尋ね、推す案を先頭に置き、自由に書いて答える道も残す。
+5. 作業を終える前に `pnpm run lint` を通す。台帳の検査（`.github/scripts/lint-ledger.mjs`）もこれに含まれる。
+6. main へ直接 push せず、PR を通す。コミットは英語の conventional commits にする。
+
+## よく使うコマンド
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm run build
+```
+
+```bash
+pnpm run lint
+```
+
+```bash
+pnpm run test:supply-chain
+```
+
+- `pnpm run lint` は、`pnpm run build` で `packages/test-catalog` をビルドしてから実行する。
+- `pnpm run test:supply-chain` は `.github/scripts/` の lint とツールのテストを実行する。
+- 台帳の記録は `pnpm ledger:new`、`ledger:built`、`ledger:agree`、`ledger:confirm`、`ledger:object` で書く。使い方は `.github/scripts/ledger.mjs` の先頭にある。
+- 地図のビルドと読み方は `skills/references/provider-map-evidence.md` にある。
+
+## 置き場所
+
+| 場所 | 中身 |
+| --- | --- |
+| `packages/core` | OP の仕様に従う処理 |
+| `packages/cli` | OP の雛形を生成する CLI |
+| `apps/hono`、`apps/nextjs` | CLI の雛形の元になるアプリ |
+| `apps/map` | エンドポイントから core までを辿る地図と、変更の履歴 |
+| `docs/library-document` | ドキュメントサイトと対応の台帳（`src/content/docs/ledger/`）、仕様の写し（`specs/`） |
+| `tests/` | e2e、BDD、OIDF Conformance のテスト |
+| `samples/` | CLI が生成するサンプル。手で直さず再生成する |

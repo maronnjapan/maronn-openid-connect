@@ -1,0 +1,258 @@
+import assert from 'node:assert/strict';
+import { dirname, resolve } from 'node:path';
+import { describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { lintLedger, lintRepository, normalize, rfcLines, sectionText } from './lint-ledger.mjs';
+
+const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const PATH = 'docs/library-document/src/content/docs/ledger/token/code-used-twice.md';
+
+/** A plain-text RFC of two pages, with the page footer and header between them. */
+const RFC = [
+  'Internet Engineering Task Force (IETF)                     A. Author',
+  '',
+  '1.  Introduction',
+  '',
+  '   The server MUST deny the request.',
+  '',
+  '2.  Tokens',
+  '',
+  '   A token is a string representing an',
+  '',
+  'Author                       Standards Track                    [Page 1]',
+  '\f',
+  'RFC 9999                     Example                        October 2012',
+  '',
+  '   authorization issued to the client.',
+  '',
+  '2.1.  Refresh',
+  '',
+  '   Refresh tokens are long-lived.',
+  '',
+  '3.  Security',
+  '',
+  '   Keep secrets secret.',
+].join('\n');
+
+const CONTEXT = {
+  fileText: (file) => (file === 'packages/core/src/a.test.ts' ? "describe('reuse', () => { it('rejects it', () => {}) })" : undefined),
+  specText: (file) => (file === 'rfc9999.txt' ? RFC : undefined),
+  conformanceText: 'oidcc-codereuse,oidcc-codereuse-30seconds',
+  sidebarText: "{ autogenerate: { directory: 'ledger/token' } }",
+};
+
+/** A record whose front matter fields are replaced or removed (undefined) by the given ones. */
+function record(fields = {}, body = undefined) {
+  const base = {
+    title: '認可コードが 2 回使われたとき',
+    status: 'proposed',
+    assessment: 'spec-defined',
+    specs: '[RFC 9999 §1]',
+  };
+  const merged = { ...base, ...fields };
+  const yaml = Object.entries(merged).filter(([, value]) => value !== undefined).map(([key, value]) => `${key}: ${value}`).join('\n');
+  return `---\n${yaml}\n---\n\n${body ?? BODY}`;
+}
+
+const BODY = `## したこと
+
+拒否する。
+
+## 根拠
+
+> The server MUST
+> deny the request.
+>
+> — RFC 9999 §1
+
+## 確かめ方
+
+テスト。
+
+## 合意
+
+まだ合意していない。
+
+## 経緯
+
+- 足した。
+`;
+
+/** The rules a record breaks, given the record's source. */
+function rules(source, context = CONTEXT, path = PATH) {
+  return lintLedger([{ path, source }], context).map(({ rule }) => rule);
+}
+
+describe('lintLedger', () => {
+  it('accepts a proposed record that quotes its spec', () => {
+    assert.deepEqual(rules(record()), []);
+  });
+
+  it('rejects a record without front matter', () => {
+    assert.deepEqual(rules(BODY), ['front-matter']);
+  });
+
+  it('rejects an unknown field, such as a misspelled one', () => {
+    assert.deepEqual(rules(record({ stauts: 'agreed' })), ['unknown-field']);
+  });
+
+  it('rejects a status or an assessment outside their values', () => {
+    assert.deepEqual(rules(record({ status: '合意済み', assessment: 'obvious' })), ['status', 'assessment']);
+  });
+
+  it('rejects a record that rests on no spec', () => {
+    assert.ok(rules(record({ specs: '[]' })).includes('specs'));
+  });
+
+  describe('agreement', () => {
+    it('requires an agreed record to say how it was agreed', () => {
+      assert.deepEqual(rules(record({ status: 'agreed' })), ['agreed']);
+    });
+
+    it('lets a case the spec leaves no choice in be built before anyone agrees', () => {
+      const fields = { status: 'implemented', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
+      assert.deepEqual(rules(record(fields)), []);
+    });
+
+    it('requires a case that needs a choice to be agreed before it is built', () => {
+      const body = BODY.replace('## 確かめ方', '## 比べた案\n\n- 案 A\n\n## 確かめ方');
+      const fields = { assessment: 'needs-choice', status: 'implemented', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
+      assert.deepEqual(rules(record(fields, body)), ['agreed']);
+    });
+
+    it('requires an agreement to say whether it came before or after building', () => {
+      assert.deepEqual(rules(record({ status: 'agreed', agreed: '{ on: 2026-12-06, how: bulk, where: board }' })), ['agreed']);
+      assert.deepEqual(rules(record({ status: 'agreed', agreed: '{ on: 2026-12-06, how: bulk, where: board, timing: after }' })), ['agreed']);
+    });
+
+    it('accepts an agreement with its date, way and place', () => {
+      assert.deepEqual(rules(record({ status: 'agreed', agreed: '{ on: 2026-12-06, how: bulk, where: board, timing: before }' })), []);
+    });
+
+    it('accepts a confirmation made after the behaviour was built', () => {
+      const fields = { status: 'implemented', agreed: '{ on: 2026-12-06, how: individual, where: chat, timing: after }', untested_reason: '乱数は検査できない' };
+      assert.deepEqual(rules(record(fields)), []);
+    });
+
+    it('rejects an agreement whose way or place is unknown', () => {
+      assert.deepEqual(rules(record({ status: 'agreed', agreed: '{ on: 2026-12-06, how: 個別, where: slack, timing: before }' })), ['agreed', 'agreed']);
+    });
+
+    it('rejects an agreement on a record still proposed or discussed', () => {
+      assert.deepEqual(rules(record({ status: 'discussing', agreed: '{ on: 2026-12-06, how: bulk, where: board, timing: before }' })), ['agreed-too-early']);
+    });
+
+    it('requires the option chosen when the case needed a choice', () => {
+      const body = BODY.replace('## 確かめ方', '## 比べた案\n\n- 案 A\n\n## 確かめ方');
+      const agreed = record({ assessment: 'needs-choice', status: 'agreed', agreed: '{ on: 2026-12-06, how: individual, where: chat, timing: before }' }, body);
+      assert.deepEqual(rules(agreed), ['chose']);
+      assert.deepEqual(rules(agreed.replace('timing: before }', 'timing: before, chose: 案 A }')), []);
+    });
+  });
+
+  describe('tests', () => {
+    it('requires an implemented record to name its tests or why it has none', () => {
+      assert.deepEqual(rules(record({ status: 'implemented', agreed: '{ on: 2026-12-06, how: bulk, where: board, timing: before }' })), ['tests-missing']);
+    });
+
+    it('accepts tests that exist, named by file, describe and test', () => {
+      const fields = { status: 'implemented', agreed: '{ on: 2026-12-06, how: bulk, where: board, timing: before }', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
+      assert.deepEqual(rules(record(fields)), []);
+    });
+
+    it('rejects a test whose file or block does not exist', () => {
+      assert.deepEqual(rules(record({ tests: "['packages/core/src/a.test.ts › reuse › accepts it', 'packages/core/src/b.test.ts › x']" })), ['test-not-found', 'test-not-found']);
+    });
+
+    it('rejects a test left unquoted, which YAML reads as a mapping', () => {
+      assert.deepEqual(rules(record({ tests: '\n  - packages/core/src/a.test.ts › reuse: token › rejects it' })), ['test-not-found']);
+    });
+
+    it('rejects a conformance module that tests/conformance does not run', () => {
+      assert.deepEqual(rules(record({ conformance: '[oidcc-codereuse, oidcc-code-reuse]' })), ['conformance']);
+    });
+  });
+
+  describe('headings', () => {
+    it('requires 比べた案 when the case needed a choice', () => {
+      assert.deepEqual(rules(record({ assessment: 'needs-choice' })), ['headings']);
+    });
+
+    it('rejects headings out of order', () => {
+      assert.deepEqual(rules(record({}, BODY.replace('## したこと', '## 経緯の前').replace('## 経緯\n', '## したこと\n'))), ['headings']);
+    });
+  });
+
+  describe('quotations', () => {
+    it('accepts a quotation that runs across a page break', () => {
+      const body = BODY.replace('— RFC 9999 §1', '— RFC 9999 §2').replace('The server MUST\n> deny the request.', 'A token is a string representing an authorization issued to the client.');
+      assert.deepEqual(rules(record({ specs: '[RFC 9999 §2]' }, body)), []);
+    });
+
+    it('accepts a quotation from a subsection of the section named', () => {
+      const body = BODY.replace('— RFC 9999 §1', '— RFC 9999 §2').replace('The server MUST\n> deny the request.', 'Refresh tokens are long-lived.');
+      assert.deepEqual(rules(record({ specs: '[RFC 9999 §2]' }, body)), []);
+    });
+
+    it('rejects a quotation that is in the spec but not in the section named', () => {
+      const violations = lintLedger([{ path: PATH, source: record({ specs: '[RFC 9999 §3]' }, BODY.replace('— RFC 9999 §1', '— RFC 9999 §3')) }], CONTEXT);
+      assert.deepEqual(violations.map(({ rule }) => rule), ['quote-not-in-spec']);
+      assert.match(violations[0].message, /not in §3/);
+    });
+
+    it('rejects a quotation whose words differ from the spec', () => {
+      assert.deepEqual(rules(record({}, BODY.replace('MUST', 'SHOULD'))), ['quote-not-in-spec']);
+    });
+
+    it('rejects a quotation without a source, or from a spec not listed', () => {
+      assert.deepEqual(rules(record({}, BODY.replace('>\n> — RFC 9999 §1', ''))), ['quote-source', 'spec-not-quoted']);
+      assert.deepEqual(rules(record({}, BODY.replace('— RFC 9999 §1', '— RFC 9999 §2'))), ['quote-source', 'spec-not-quoted']);
+    });
+
+    it('rejects a spec listed but never quoted', () => {
+      assert.deepEqual(rules(record({ specs: '[RFC 9999 §1, RFC 9999 §3]' })), ['spec-not-quoted']);
+    });
+
+    it('rejects a quotation from a spec the repository keeps no copy of', () => {
+      const body = BODY.replace('— RFC 9999 §1', '— OIDC Core 1.0 §3.1.3.2');
+      assert.deepEqual(rules(record({ specs: '[OIDC Core 1.0 §3.1.3.2]' }, body)), ['spec-copy-missing']);
+    });
+  });
+
+  it('rejects a record whose area the sidebar does not list', () => {
+    const path = 'docs/library-document/src/content/docs/ledger/userinfo/nonce.md';
+    assert.deepEqual(rules(record(), CONTEXT, path), ['area-not-in-sidebar']);
+  });
+
+  it('rejects a record that still has a TODO left by ledger:new', () => {
+    assert.deepEqual(rules(record({}, BODY.replace('拒否する。', 'TODO: OP が何をするかを書く。'))), ['todo']);
+  });
+});
+
+describe('reading a spec copy', () => {
+  it('drops the page footer and header', () => {
+    const lines = rfcLines(RFC);
+    assert.ok(!lines.some((line) => line.includes('[Page 1]') || line.startsWith('RFC 9999')));
+    assert.ok(lines[0].startsWith('Internet Engineering Task Force'));
+  });
+
+  it('takes a section up to the next section of the same or a higher level', () => {
+    const text = sectionText(rfcLines(RFC), '2');
+    assert.match(text, /Refresh tokens/);
+    assert.doesNotMatch(text, /Keep secrets/);
+    assert.equal(sectionText(rfcLines(RFC), '4'), undefined);
+  });
+
+  it('compares words regardless of line breaks', () => {
+    assert.equal(normalize('a  b\n   c'), 'a b c');
+    assert.equal(normalize('client-\n   side'), 'client-side');
+  });
+});
+
+describe('lintRepository', () => {
+  it('finds no violation in the ledger of the repository, which has records', () => {
+    const { records, violations } = lintRepository(REPOSITORY_ROOT);
+    assert.ok(records > 0);
+    assert.deepEqual(violations, []);
+  });
+});

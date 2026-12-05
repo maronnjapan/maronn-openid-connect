@@ -124,10 +124,17 @@ online refresh token を発行せず offline のみに戻すには、`ProviderCo
 
 どちらの種類も次の失効機構を共有する。
 
-- rotation 対応（使用ごとに新トークン発行、ローテーション後の再提示を検知）
+- rotation 対応（使用ごとに新トークン発行、ローテーション後の再提示を検知）。`ProviderConfig.refreshTokenRotationEnabled` で止められる
 - absolute lifetime で失効（初回発行時刻起点。rotation しても失効時刻は延びない。OAuth 2.1 §6.1）
 - idle timeout（最終使用からの経過時間）による失効に対応
 - 再発行時の scope 縮小に対応（元グラントを超える scope は拒否）
+
+rotation をしないなら、`ProviderConfig.refreshTokenRotationEnabled` を `false` にする（既定は `true`）。
+`refresh_token` グラントでは新しいリフレッシュトークンを発行せず、トークンレスポンスに `refresh_token` を入れない。
+提示されたリフレッシュトークンを使用済みにしないので、クライアントは同じものを使い続ける（RFC 6749 §6）。
+失効時刻と、online refresh token のログインセッションへの束縛は、rotation するときと変わらない。
+RFC 9700 §4.14.2 は、パブリッククライアントのリフレッシュトークンを、送信者制約かローテーションのどちらかで守ることを求めている。
+`false` にしても送信者制約の無いパブリッククライアントへの発行は止めないので、どちらにするかは OP を使うプロジェクトが決める。
 
 ## UserInfo Endpoint
 
@@ -166,6 +173,7 @@ CLI 生成コードの `ProviderConfig` で設定できる項目です。
 | `accessTokenExpiresIn` | `3600` | アクセストークン有効期間（秒） |
 | `idTokenExpiresIn` | `3600` | ID トークン有効期間（秒） |
 | `refreshTokenAbsoluteLifetime` | `7776000`（90日） | リフレッシュトークンの絶対寿命（秒） |
+| `refreshTokenRotationEnabled` | `true` | `false` にすると、`refresh_token` グラントで新しいリフレッシュトークンを発行せず、クライアントに提示したものを使い続けさせる（refresh-token 機能。OAuth 2.1 §4.3.1 / RFC 6749 §6） |
 | `accessTokenFormat` | `'jwt'` | `'jwt'` または `'opaque'` |
 | `authorizationCodeTtl` | `300` | 認可コード有効期間（秒） |
 | `allowNonPkceAuthorizationCodeFlow` | `false` | confidential client の非 PKCE フローを許可（conformance 互換モード） |

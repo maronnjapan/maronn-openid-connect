@@ -23,6 +23,7 @@ import {
 const NOW = 1767225600;
 const USERINFO = 'https://op.example.com/userinfo';
 const defaultOnlineRefreshTokenEnabled = config.onlineRefreshTokenEnabled;
+const defaultRefreshTokenRotationEnabled = config.refreshTokenRotationEnabled;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -31,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   config.onlineRefreshTokenEnabled = defaultOnlineRefreshTokenEnabled;
+  config.refreshTokenRotationEnabled = defaultRefreshTokenRotationEnabled;
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
@@ -258,6 +260,15 @@ describe('decideRefreshTokenIssuance', () => {
 
       expect(decision).toEqual({ grantHasOfflineAccess: true, boundSessionId: undefined, issueRefreshToken: true });
     });
+
+    // The setting turns off the replacement of a refresh token only; the first issuance stays.
+    it('should still issue a refresh token for the code while refreshTokenRotationEnabled is off', () => {
+      config.refreshTokenRotationEnabled = false;
+
+      const decision = decideRefreshTokenIssuance(refreshClient, codeRequest({ scope: ['openid', 'offline_access'] }));
+
+      expect(decision).toEqual({ grantHasOfflineAccess: true, boundSessionId: undefined, issueRefreshToken: true });
+    });
   });
 
   // RFC 7591 §2: grant_types defaults to ["authorization_code"], and a refresh
@@ -304,6 +315,23 @@ describe('decideRefreshTokenIssuance', () => {
       );
 
       expect(decision).toEqual({ grantHasOfflineAccess: false, boundSessionId: undefined, issueRefreshToken: false });
+    });
+
+    // RFC 6749 §6: without a new refresh token the client keeps the one it presented.
+    it('should issue no new offline refresh token while refreshTokenRotationEnabled is off', () => {
+      config.refreshTokenRotationEnabled = false;
+
+      const decision = decideRefreshTokenIssuance(refreshClient, refreshRequest({ hadOfflineAccess: true }));
+
+      expect(decision).toEqual({ grantHasOfflineAccess: true, boundSessionId: undefined, issueRefreshToken: false });
+    });
+
+    it('should issue no new online refresh token while refreshTokenRotationEnabled is off', () => {
+      config.refreshTokenRotationEnabled = false;
+
+      const decision = decideRefreshTokenIssuance(refreshClient, refreshRequest({ sessionId: 'sid-1' }));
+
+      expect(decision).toEqual({ grantHasOfflineAccess: false, boundSessionId: 'sid-1', issueRefreshToken: false });
     });
   });
 });
@@ -459,6 +487,18 @@ describe('revokeRotatedRefreshToken', () => {
     await revokeRotatedRefreshToken({ grant_type: 'refresh_token', refresh_token: 'rt-rotated' }, refreshRequest());
 
     expect(await stores.refreshTokenStore.get('rt-rotated')).toMatchObject({ grantId: 'grant-revoke', used: true });
+  });
+
+  // RFC 6749 §6: without rotation the client refreshes with the same refresh token again.
+  it('should leave the presented refresh token unused while refreshTokenRotationEnabled is off', async () => {
+    config.refreshTokenRotationEnabled = false;
+    const revoke = vi.spyOn(resolvers.refreshTokenResolver, 'revokeRefreshToken');
+    await stores.refreshTokenStore.set('rt-kept', refreshTokenInfo({ grantId: 'grant-kept' }));
+
+    await revokeRotatedRefreshToken({ grant_type: 'refresh_token', refresh_token: 'rt-kept' }, refreshRequest());
+
+    expect(revoke).not.toHaveBeenCalled();
+    expect(await stores.refreshTokenStore.get('rt-kept')).toMatchObject({ grantId: 'grant-kept', used: false });
   });
 
   it('should revoke nothing after an authorization code grant', async () => {

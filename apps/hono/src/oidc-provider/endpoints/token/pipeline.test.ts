@@ -15,7 +15,7 @@ import {
   storedAuthorizationCode,
 } from '../../../test-support/token.js';
 import { createApp } from '../../app.js';
-import type { ClientRegistration } from '../../config.js';
+import type { ClientRegistration, ProviderConfig } from '../../config.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from '../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
@@ -37,7 +37,11 @@ interface TokenResponseBody {
 }
 
 /** The provider of createApp() on an in-memory database, with client-1 registered and code-1 stored. */
-async function provider(scope: string[], client: Partial<ClientRegistration> = {}) {
+async function provider(
+  scope: string[],
+  client: Partial<ClientRegistration> = {},
+  config: Partial<ProviderConfig> = {},
+) {
   const db = createEmptyDatabase();
   const stores = createProviderStores(db);
   await registerClient(db, confidentialClient(client));
@@ -50,7 +54,7 @@ async function provider(scope: string[], client: Partial<ClientRegistration> = {
     storage: stores,
     clientResolver: createClientResolver(db),
     clientKeyResolver: createClientKeyResolver(db),
-    config: { issuer: TEST_ISSUER },
+    config: { issuer: TEST_ISSUER, ...config },
   });
   const post = (fields: Record<string, string>, secret = CLIENT_SECRET) =>
     app.request(`${TEST_ISSUER}/token`, {
@@ -368,6 +372,29 @@ describe('tokenApp', () => {
       expect(await reuse.json()).toEqual({ error: 'invalid_grant', error_description: 'Refresh token has already been used' });
       expect(await stores.refreshTokenStore.get(second.refresh_token ?? '')).toBeUndefined();
       expect(await stores.accessTokenStore.get(second.access_token)).toBeUndefined();
+    });
+
+    // RFC 6749 §6: without a new refresh token in the response the client keeps the one it has.
+    it('should answer without a refresh token and accept the same one again when refreshTokenRotationEnabled is false', async () => {
+      const { stores, exchangeCode, refresh } = await provider(['openid', 'offline_access'], {}, {
+        refreshTokenRotationEnabled: false,
+      });
+      const first = (await (await exchangeCode()).json()) as TokenResponseBody;
+      const storedBeforeRefresh = await stores.refreshTokenStore.get(first.refresh_token ?? '');
+
+      const firstRefresh = await refresh(first.refresh_token ?? '');
+      const secondRefresh = await refresh(first.refresh_token ?? '');
+      const firstBody = (await firstRefresh.json()) as TokenResponseBody;
+      const secondBody = (await secondRefresh.json()) as TokenResponseBody;
+
+      // The authorization_code grant still issues the refresh token.
+      expect(first.refresh_token).toEqual(expect.any(String));
+      expect([firstRefresh.status, secondRefresh.status]).toEqual([200, 200]);
+      expect(firstBody).toMatchObject({ token_type: 'Bearer', scope: 'openid offline_access' });
+      expect(firstBody).not.toHaveProperty('refresh_token');
+      expect(secondBody).not.toHaveProperty('refresh_token');
+      // The presented refresh token is neither marked used nor changed.
+      expect(await stores.refreshTokenStore.get(first.refresh_token ?? '')).toEqual(storedBeforeRefresh);
     });
 
     // OIDC Core 1.0 §11: without offline_access the refresh token is bound to the login session.

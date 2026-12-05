@@ -51,6 +51,8 @@ describe('createProviderConfig', () => {
       // The client-credentials feature lets no audience be requested until the
       // resources are listed (RFC 8707 §2).
       clientCredentialsAllowedAudiences: [],
+      // The refresh-token feature rotates the refresh token on every refresh (OAuth 2.1 §4.3.1).
+      refreshTokenRotationEnabled: true,
       // The dpop extension accepts DPoP proofs of every asymmetric alg its checks
       // verify (RFC 9449 §5.1), within 60 seconds of their iat plus 60 seconds
       // of clock skew (RFC 9449 §11.1), and a nonce of the OP for 120 seconds

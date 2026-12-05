@@ -41,6 +41,16 @@ describe('revokeRotatedRefreshToken', () => {
     expect((await stores.refreshTokenStore.get('rt-1'))?.used).toBe(false);
   });
 
+  // RFC 6749 §6: without rotation the client refreshes with the same refresh token again.
+  it('should leave the presented refresh token unused when refreshTokenRotationEnabled is false', async () => {
+    const { c, stores } = await providerContext({ options: { config: { refreshTokenRotationEnabled: false } } });
+    await stores.refreshTokenStore.set('rt-1', storedRefreshToken());
+
+    await revokeRotatedRefreshToken(c, { grant_type: 'refresh_token', refresh_token: 'rt-1' }, refreshTokenRequest());
+
+    expect(await stores.refreshTokenStore.get('rt-1')).toEqual(storedRefreshToken());
+  });
+
   it('should do nothing when the request presents no refresh_token', async () => {
     const { c } = await providerContext();
 

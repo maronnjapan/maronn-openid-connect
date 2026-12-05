@@ -62,6 +62,15 @@ describe('decideRefreshTokenIssuance', () => {
         issueRefreshToken: false,
       });
     });
+
+    // The setting turns off the replacement of a refresh token only; the first issuance stays.
+    it('should still issue a refresh token for the code when refreshTokenRotationEnabled is false', async () => {
+      const { c } = await providerContext({ options: { config: { refreshTokenRotationEnabled: false } } });
+
+      expect(
+        decideRefreshTokenIssuance(c, refreshClient, authorizationCodeRequest({ scope: ['openid', 'offline_access'] })),
+      ).toEqual({ grantHasOfflineAccess: true, boundSessionId: undefined, issueRefreshToken: true });
+    });
   });
 
   describe('refresh_token grant', () => {
@@ -84,6 +93,29 @@ describe('decideRefreshTokenIssuance', () => {
           refreshTokenRequest({ scope: ['openid'], hadOfflineAccess: false, sessionId: 'session-1' }),
         ),
       ).toEqual({ grantHasOfflineAccess: false, boundSessionId: 'session-1', issueRefreshToken: true });
+    });
+
+    // RFC 6749 §6: without a new refresh token the client keeps the one it presented.
+    it('should issue no new offline refresh token when refreshTokenRotationEnabled is false', async () => {
+      const { c } = await providerContext({ options: { config: { refreshTokenRotationEnabled: false } } });
+
+      expect(decideRefreshTokenIssuance(c, refreshClient, refreshTokenRequest())).toEqual({
+        grantHasOfflineAccess: true,
+        boundSessionId: undefined,
+        issueRefreshToken: false,
+      });
+    });
+
+    it('should issue no new online refresh token when refreshTokenRotationEnabled is false', async () => {
+      const { c } = await providerContext({ options: { config: { refreshTokenRotationEnabled: false } } });
+
+      expect(
+        decideRefreshTokenIssuance(
+          c,
+          refreshClient,
+          refreshTokenRequest({ scope: ['openid'], hadOfflineAccess: false, sessionId: 'session-1' }),
+        ),
+      ).toEqual({ grantHasOfflineAccess: false, boundSessionId: 'session-1', issueRefreshToken: false });
     });
   });
 });

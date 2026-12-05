@@ -76,6 +76,7 @@ README は「`/token` なら `authorization_code` と `refresh_token`」をケ�
 - エンドポイントに届く実装の変更で、その関数に関連するテストを足しも変えもしないときは、変更メモのその関数の節に `テストを変えない理由:` の行を書く。地図のビルドの検査（`MapChanges.untested`、`packages/test-catalog` の diff.ts）が確かめる。テストを変えないという判断を毎回人にさせるためで、理由と関連するテストの決め方は [design-test-catalog.md](design-test-catalog.md) の「関連するテストに変更が無い実装の変更」にある
 - main へは PR を通して入れる。マージした PR は地図の「変更の履歴」で、PR の本文、変更メモ、変えた関数、コミットとして後から読まれるので、PR を通っていることが要る。PR を通さずに push したコミットとマージは履歴に赤い「PR なし」の札で残る（検査では落とさない）
 - テストの `expect` は `it` のコールバック本体に置く。Playwright の `test` と `playwright-bdd` の登録済み step には同じ規則を適用する。共通 helper・support module・suite・ライフサイクル hook に検証を置くと、そのテストが何を保証するかが本体から読めず、カタログにも期待値が載らない。helper は値を返し、呼び出し元で検証する。`expect.any` 等も含め、`.github/scripts/lint-expect-scope.mjs` が全ソースの AST を検査する（`pnpm run lint`）
+- OP の振る舞いを足す・変えるときは、ケースごとに対応の台帳（`docs/library-document/src/content/docs/ledger/`）に記録を書く。仕様の選ぶ余地があるケース（`needs-choice`）は、実装の前に人と合意し、合意を記録に残す。仕様が決めるケース（`spec-defined`）は合意を待たずに実装してよく、記録は人が確認するまで「人の確認：まだ」で残る。地図は振る舞いがどこへ届くかを計算できても、なぜその振る舞いを選んだか、人がそれを認めたかは計算できないので、記録に書かせる。記録の欄・見出し・根拠の引用が仕様の写しの条文と一字一句合うこと、合意の時期と状態の釣り合いは `.github/scripts/lint-ledger.mjs` が検査する（`pnpm run lint`）。振る舞いを変えた PR に記録の変更が伴うかは、まだ機械では確かめない
 
 **あれば良くなるもの**（無くても欠けない）。
 

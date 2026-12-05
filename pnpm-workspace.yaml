@@ -5,6 +5,11 @@ packages:
   - 'tests/*'
   - 'docs/*'
 
+# pnpm 12 は package.json の pnpm フィールド（pnpm.overrides など）を読まないので、override はここに書く。
+overrides:
+  # GHSA-37g9-w4hg-h9qr（high）。wrangler > miniflare が ws 8.21.0 を固定しているため。
+  'ws@>=8.0.0 <8.23.0': 8.23.0
+
 allowBuilds:
   esbuild: false
   workerd: false

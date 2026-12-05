@@ -9,6 +9,7 @@ import { DetailDrawer } from './DetailDrawer';
 import { fetchFrame } from './useFrames';
 import { FeatureBadge } from './FeatureBadge';
 import { SourceView } from './SourceView';
+import { useHistoryKeys } from './useHistoryKeys';
 import { codeHash } from '../code/lib';
 
 type LoadedSource = { url: string; document: SourceDocument } | { url: string; error: string };
@@ -29,7 +30,7 @@ function targetOf(data: MapData, id: string): SourceTarget | undefined {
  * A modal source viewer: the native dialog handles Escape, focus trapping
  * and the inert background. The reader follows the code as in an editor:
  * Ctrl/⌘ + click on a name goes to its declaration (on the declaration
- * itself, to the places that use it), and back / forward (Alt + ← / →)
+ * itself, to the places that use it), and back / forward (Ctrl/⌘ + ← / →)
  * retrace the steps. For a frame the pull request changed, the reader
  * switches between its diff and its code as it is now.
  */
@@ -113,27 +114,21 @@ export function CodeDrawer({ data, changes, initial, onClose }: {
   };
   const back = history.index > 0;
   const forward = history.index < history.entries.length - 1;
-  // Alt + ← / → while the drawer is open, wherever the focus is (following a name into another file drops it): never the browser's own back.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!event.altKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
-      event.preventDefault();
-      setHistory((now) => step(now, event.key === 'ArrowLeft' ? -1 : 1));
-      setPeek(undefined);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  // Ctrl/⌘ + ← / → (and Alt + ← / →) while the drawer is open, wherever the focus is.
+  useHistoryKeys((by) => {
+    setHistory((now) => step(now, by));
+    setPeek(undefined);
+  });
 
   return (
     <DetailDrawer title="コード" className="code-drawer" closeLabel="コードを閉じる" onClose={onClose}>
       <div className="code-drawer-body">
         <header className="code-drawer-head">
           <div className="code-nav">
-            <button type="button" className="nav" disabled={!back} onClick={() => setHistory((now) => step(now, -1))} title="戻る（Alt + ←）" aria-label="戻る">
+            <button type="button" className="nav" disabled={!back} onClick={() => setHistory((now) => step(now, -1))} title="戻る（Ctrl/⌘ + ←）" aria-label="戻る">
               ←
             </button>
-            <button type="button" className="nav" disabled={!forward} onClick={() => setHistory((now) => step(now, 1))} title="進む（Alt + →）" aria-label="進む">
+            <button type="button" className="nav" disabled={!forward} onClick={() => setHistory((now) => step(now, 1))} title="進む（Ctrl/⌘ + →）" aria-label="進む">
               →
             </button>
           </div>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import type { CodeIndex, LinkTarget, SourceDocument } from '../types';
 import { currentOf, frameAt, frameName, implementationsOf, locationOf, peekOf, startAt, step, visit, type CodeHistory, type CodeLocation, type Peek } from '../lib/links';
 import { SourceView } from '../components/SourceView';
+import { useHistoryKeys } from '../components/useHistoryKeys';
 import { fileTree, hashOf, locationOfHash, parseCodeHash, searchCode, shownOf, type FileDirectory } from './lib';
 
 /** The root of the map, where its data is (`data/`): the page is served at `code/` under it. */
@@ -35,7 +36,7 @@ function useJson<T>(url: string | undefined): T | Error | undefined {
  * files on the left (the explorer), Ctrl/⌘ + P to open a file or a
  * function by name, Ctrl/⌘ + click on a name to go to its declaration (on
  * the declaration, its uses or its implementations), back and forward with
- * Alt + ← / →. The place is in the URL (`#<path>:L<line>-L<line>`), so a
+ * Ctrl/⌘ + ← / → (or Alt + ← / →). The place is in the URL (`#<path>:L<line>-L<line>`), so a
  * link from the map or the tests opens the lines it points at.
  */
 export function CodePage() {
@@ -112,16 +113,8 @@ function CodeReader({ index }: { index: CodeIndex }) {
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, [index]);
-  // Alt + ← / → anywhere on the page.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!event.altKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
-      event.preventDefault();
-      move(event.key === 'ArrowLeft' ? -1 : 1);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  // Ctrl/⌘ + ← / → (and Alt + ← / →) anywhere on the page.
+  useHistoryKeys(move);
   /** Follow a name: to its declaration, or, on the declaration itself, list its uses or implementations. */
   const follow = (target: LinkTarget, at: { line: number; column: number }) => {
     if (shown !== undefined && target.file === shown.file && target.line === at.line && target.column === at.column) {
@@ -142,10 +135,10 @@ function CodeReader({ index }: { index: CodeIndex }) {
         </a>
         <span className="code-page-sub">コード</span>
         <div className="code-nav">
-          <button type="button" className="nav" disabled={!back} onClick={() => move(-1)} title="戻る（Alt + ←）" aria-label="戻る">
+          <button type="button" className="nav" disabled={!back} onClick={() => move(-1)} title="戻る（Ctrl/⌘ + ←）" aria-label="戻る">
             ←
           </button>
-          <button type="button" className="nav" disabled={!forward} onClick={() => move(1)} title="進む（Alt + →）" aria-label="進む">
+          <button type="button" className="nav" disabled={!forward} onClick={() => move(1)} title="進む（Ctrl/⌘ + →）" aria-label="進む">
             →
           </button>
         </div>
@@ -359,7 +352,7 @@ function Welcome({ index, missing, onOpen }: { index: CodeIndex; missing: string
         </p>
       )}
       <p>左の一覧からファイルを、上の検索（Ctrl/⌘ + P）からファイルや関数を開きます。</p>
-      <p>コードの名前を Ctrl/⌘ + クリックすると宣言へ移り、宣言の名前では、それを使う場所や実装を並べます。Alt + ← / → で戻る・進む。</p>
+      <p>コードの名前を Ctrl/⌘ + クリックすると宣言へ移り、宣言の名前では、それを使う場所や実装を並べます。Ctrl/⌘ + ← / → で戻る・進む。</p>
       <h4>エンドポイントの処理から読む</h4>
       <ul>
         {bodies.map(([id, frame]) => (

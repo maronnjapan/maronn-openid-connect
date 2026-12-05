@@ -140,6 +140,30 @@ export function step(history: CodeHistory, by: -1 | 1): CodeHistory {
   return index < 0 || index >= history.entries.length ? history : { entries: history.entries, index };
 }
 
+/** The keys of a key press that the history reads (a KeyboardEvent has them). */
+export interface HistoryKeyPress {
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}
+
+/**
+ * The step of the history a key press asks for: Ctrl + ← / → (⌘ + ← / →
+ * on a Mac), or Alt + ← / →, with no other modifier (with Shift, the keys
+ * select text). While the reader types in a field, Ctrl/⌘ + ← / → moves
+ * the caret (by a word, or to the start or the end of the line), so it is
+ * left to the field. Alt + ← / → steps there too, as it would otherwise be
+ * the browser's own back, which leaves the page.
+ */
+export function historyStepOf(press: HistoryKeyPress, typing: boolean): -1 | 1 | undefined {
+  if ((press.key !== 'ArrowLeft' && press.key !== 'ArrowRight') || press.shiftKey) return undefined;
+  const command = press.ctrlKey || press.metaKey;
+  if (command === press.altKey || (press.ctrlKey && press.metaKey) || (command && typing)) return undefined;
+  return press.key === 'ArrowLeft' ? -1 : 1;
+}
+
 /** A frame of the map whose lines hold a line of a file: the innermost one, so a use is named by the function it is in. */
 export function frameAt(index: CodeIndex, file: string, line: number): { id: string; name: string } | undefined {
   let best: { id: string; name: string; size: number } | undefined;

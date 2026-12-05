@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CodeIndex, FunctionEntry, MapData, SourceDocument } from '../types';
-import { codeIndexOf, currentOf, frameAt, linksByLine, locationOf, replace, segmentsOf, startAt, step, usesOf, visit } from './links';
+import { codeIndexOf, currentOf, frameAt, historyStepOf, linksByLine, locationOf, replace, segmentsOf, startAt, step, usesOf, visit, type HistoryKeyPress } from './links';
 
 /** A function of the catalog at some lines of a file. */
 function card(id: string, file: string, start: number, end: number): FunctionEntry {
@@ -93,5 +93,41 @@ describe('the history of the places the reader went to', () => {
   it('should not add a step for the place the reader is at, and replace the place without one', () => {
     const history = visit(startAt({ id: 'a', line: 3 }), { id: 'a', line: 3 });
     expect([history.entries.length, replace(history, { id: 'a', whole: true }).entries]).toEqual([1, [{ id: 'a', whole: true }]]);
+  });
+});
+
+describe('the keys that go back and forward', () => {
+  /** A key press with the modifiers given held. */
+  const press = (key: string, held: Partial<Omit<HistoryKeyPress, 'key'>> = {}): HistoryKeyPress => ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...held });
+
+  it('should go back and forward with Ctrl + ← / →, ⌘ + ← / → on a Mac, and Alt + ← / →', () => {
+    expect([
+      historyStepOf(press('ArrowLeft', { ctrlKey: true }), false),
+      historyStepOf(press('ArrowRight', { ctrlKey: true }), false),
+      historyStepOf(press('ArrowLeft', { metaKey: true }), false),
+      historyStepOf(press('ArrowRight', { metaKey: true }), false),
+      historyStepOf(press('ArrowLeft', { altKey: true }), false),
+      historyStepOf(press('ArrowRight', { altKey: true }), false),
+    ]).toEqual([-1, 1, -1, 1, -1, 1]);
+  });
+
+  it('should leave Ctrl/⌘ + ← / → to a field the reader types in, where they move the caret, but not Alt + ← / →', () => {
+    expect([
+      historyStepOf(press('ArrowLeft', { ctrlKey: true }), true),
+      historyStepOf(press('ArrowRight', { metaKey: true }), true),
+      historyStepOf(press('ArrowLeft', { altKey: true }), true),
+    ]).toEqual([undefined, undefined, -1]);
+  });
+
+  it('should not step for the arrows alone, with Shift (selecting text), with two modifiers, or for other keys', () => {
+    expect([
+      historyStepOf(press('ArrowLeft'), false),
+      historyStepOf(press('ArrowLeft', { ctrlKey: true, shiftKey: true }), false),
+      historyStepOf(press('ArrowRight', { metaKey: true, shiftKey: true }), false),
+      historyStepOf(press('ArrowLeft', { ctrlKey: true, altKey: true }), false),
+      historyStepOf(press('ArrowLeft', { ctrlKey: true, metaKey: true }), false),
+      historyStepOf(press('ArrowUp', { ctrlKey: true }), false),
+      historyStepOf(press('p', { metaKey: true }), false),
+    ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 });

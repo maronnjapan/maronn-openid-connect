@@ -90,6 +90,25 @@ export interface CodeLocation {
   whole?: boolean;
   /** The last line of a range of lines to mark from `line` (a link to some lines of a file). */
   end?: number;
+  /**
+   * The name the reader followed from this place (Ctrl/⌘ + click), or
+   * asked the uses of: going back to the place shows that name again, not
+   * the top of the file or of the function.
+   */
+  from?: NameAt;
+}
+
+/** A name in the code the reader is at: its line (1-based) and column (0-based). */
+export interface NameAt {
+  line: number;
+  column: number;
+}
+
+/** The name to show at a place: the one the reader followed from it, else the one the place was opened at (none for a file or a function opened as it is). */
+export function focusOf(location: CodeLocation): { line: number; column?: number; length?: number } | undefined {
+  if (location.from !== undefined) return { line: location.from.line, column: location.from.column };
+  if (location.line === undefined) return undefined;
+  return { line: location.line, ...(location.column === undefined ? {} : { column: location.column }), ...(location.length === undefined ? {} : { length: location.length }) };
 }
 
 /** The name of a frame as the page writes it: `name()` for a function, the route for an endpoint body. */
@@ -119,12 +138,22 @@ export function currentOf(history: CodeHistory): CodeLocation {
   return history.entries[history.index] as CodeLocation;
 }
 
-/** Go to a place: the places ahead are dropped, as in a browser. */
-export function visit(history: CodeHistory, location: CodeLocation): CodeHistory {
+/**
+ * Go to a place: the places ahead are dropped, as in a browser. Given the
+ * name the reader followed (`from`), the place they leave keeps it, so
+ * going back shows that name. The place the reader is at again adds no step.
+ */
+export function visit(history: CodeHistory, location: CodeLocation, from?: NameAt): CodeHistory {
+  if (from !== undefined) return visit(remember(history, from), location);
   const current = currentOf(history);
   if (current.id === location.id && current.line === location.line && current.column === location.column && current.whole === location.whole && current.end === location.end) return history;
   const entries = [...history.entries.slice(0, history.index + 1), location];
   return { entries, index: entries.length - 1 };
+}
+
+/** Remember, at the place the reader is at, the name they followed from it or asked the uses of (see CodeLocation.from). */
+export function remember(history: CodeHistory, from: NameAt): CodeHistory {
+  return replace(history, { ...currentOf(history), from: { line: from.line, column: from.column } });
 }
 
 /** Change the place the reader is at without a new step (the whole file of a frame, or its lines again). */

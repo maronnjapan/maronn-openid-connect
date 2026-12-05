@@ -15,7 +15,9 @@ function typingIn(target: EventTarget | null): boolean {
  * Back and forward through the places of the code with the keys
  * (historyStepOf: Ctrl/⌘ + ← / →, Alt + ← / →), wherever the focus is on
  * the page while the reader is shown (following a name into another file
- * drops it): never the browser's own back.
+ * drops it): never the browser's own back. The window hears the key first
+ * (the capture phase), so no handler of the page can keep it from the
+ * history and leave it to the browser.
  */
 export function useHistoryKeys(onStep: (by: -1 | 1) => void): void {
   const latest = useRef(onStep);
@@ -29,7 +31,7 @@ export function useHistoryKeys(onStep: (by: -1 | 1) => void): void {
       event.preventDefault();
       latest.current(by);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 }

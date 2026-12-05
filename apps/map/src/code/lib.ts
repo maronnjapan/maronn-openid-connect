@@ -46,19 +46,21 @@ export interface ShownPlace {
   focus?: { line: number; column?: number; length?: number };
 }
 
-/** The file of a place of the code (a frame opens its file at its lines), or undefined when the map has no such file. */
+/** The file of a place of the code (a frame opens its file at its lines) and the line to show (the name the reader followed from it, if any), or undefined when the map has no such file. */
 export function shownOf(index: CodeIndex, location: CodeLocation): ShownPlace | undefined {
   const frame = index.frames[location.id];
   const file = frame?.source?.file ?? location.id;
   const source = index.sources[file];
   if (source === undefined) return undefined;
   const range: [number, number] | undefined = frame?.source !== undefined ? [frame.source.start, frame.source.end] : location.line !== undefined && location.end !== undefined ? [location.line, location.end] : undefined;
+  // The name the reader followed from the place, else the place's own line (the first of its lines).
   const line = location.line ?? range?.[0];
+  const focus = location.from === undefined ? (line === undefined ? undefined : { line, ...(location.column === undefined ? {} : { column: location.column }), ...(location.length === undefined ? {} : { length: location.length }) }) : { line: location.from.line, column: location.from.column };
   return {
     file,
     path: source.path,
     ...(range === undefined ? {} : { range }),
-    ...(line === undefined ? {} : { focus: { line, ...(location.column === undefined ? {} : { column: location.column }), ...(location.length === undefined ? {} : { length: location.length }) } }),
+    ...(focus === undefined ? {} : { focus }),
   };
 }
 

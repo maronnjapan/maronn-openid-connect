@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CodeIndex, FunctionEntry, MapData, SourceDocument } from '../types';
-import { codeIndexOf, currentOf, frameAt, historyStepOf, linksByLine, locationOf, replace, segmentsOf, startAt, step, usesOf, visit, type HistoryKeyPress } from './links';
+import { codeIndexOf, currentOf, focusOf, frameAt, historyStepOf, linksByLine, locationOf, remember, replace, segmentsOf, startAt, step, usesOf, visit, type HistoryKeyPress } from './links';
 
 /** A function of the catalog at some lines of a file. */
 function card(id: string, file: string, start: number, end: number): FunctionEntry {
@@ -88,6 +88,25 @@ describe('the history of the places the reader went to', () => {
     const beyond = currentOf(step(history, -1)).id;
     history = visit(step(history, 1), { id: 'd' });
     expect([atStart, beyond, history.entries.map((entry) => entry.id), currentOf(step(history, 1)).id]).toEqual(['a', 'a', ['a', 'b', 'd'], 'd']);
+  });
+
+  it('should keep, at the place the reader leaves, the name they followed, so going back shows it and going forward again is possible', () => {
+    let history = visit(startAt({ id: 'core:a.ts' }), { id: 'core:a.ts#inner', line: 5, column: 9, length: 5 }, { line: 14, column: 6 });
+    history = step(history, -1);
+    const back = [currentOf(history), focusOf(currentOf(history)), history.index < history.entries.length - 1];
+    history = step(history, 1);
+    expect([...back, currentOf(history), focusOf(currentOf(history))]).toEqual([
+      { id: 'core:a.ts', from: { line: 14, column: 6 } },
+      { line: 14, column: 6 },
+      true,
+      { id: 'core:a.ts#inner', line: 5, column: 9, length: 5 },
+      { line: 5, column: 9, length: 5 },
+    ]);
+  });
+
+  it('should remember the name asked about without a step, and show nothing in particular at a place opened as it is', () => {
+    const history = remember(startAt({ id: 'core:a.ts#outer' }), { line: 3, column: 2 });
+    expect([history.entries, focusOf({ id: 'core:a.ts#outer' })]).toEqual([[{ id: 'core:a.ts#outer', from: { line: 3, column: 2 } }], undefined]);
   });
 
   it('should not add a step for the place the reader is at, and replace the place without one', () => {

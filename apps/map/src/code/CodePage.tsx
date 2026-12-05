@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { CodeIndex, LinkTarget, SourceDocument } from '../types';
-import { currentOf, frameAt, frameName, implementationsOf, locationOf, peekOf, startAt, step, visit, type CodeHistory, type CodeLocation, type Peek } from '../lib/links';
+import { currentOf, frameAt, frameName, implementationsOf, locationOf, peekOf, remember, startAt, step, visit, type CodeHistory, type CodeLocation, type NameAt, type Peek } from '../lib/links';
 import { SourceView } from '../components/SourceView';
 import { useHistoryKeys } from '../components/useHistoryKeys';
 import { fileTree, hashOf, locationOfHash, parseCodeHash, searchCode, shownOf, type FileDirectory } from './lib';
@@ -81,9 +81,9 @@ function CodeReader({ index }: { index: CodeIndex }) {
   const document = useJson<SourceDocument>(source === undefined ? undefined : new URL(source.url, ROOT).href);
   const frame = shown?.focus === undefined ? undefined : frameAt(index, shown.file, shown.focus.line);
 
-  /** Go to a place. */
-  const go = (next: CodeLocation, list?: Peek) => {
-    setHistory((now) => (now === undefined ? startAt(next) : visit(now, next)));
+  /** Go to a place; given the name the reader followed (`from`), going back shows it again. */
+  const go = (next: CodeLocation, list?: Peek, from?: NameAt) => {
+    setHistory((now) => (now === undefined ? startAt(next) : visit(now, next, from)));
     setPeek(list);
     // Show the place again even when it is the one the reader is at.
     setReveal((count) => count + 1);
@@ -95,6 +95,8 @@ function CodeReader({ index }: { index: CodeIndex }) {
   const move = (by: -1 | 1) => {
     setHistory((now) => (now === undefined ? now : step(now, by)));
     setPeek(undefined);
+    // Show the place (the name the reader followed from it) again, wherever the code was scrolled to.
+    setReveal((count) => count + 1);
   };
 
   // The URL names the place, so it can be shared and reloaded (replaced, not pushed: back and forward are the page's own).
@@ -115,13 +117,18 @@ function CodeReader({ index }: { index: CodeIndex }) {
   }, [index]);
   // Ctrl/⌘ + ← / → (and Alt + ← / →) anywhere on the page.
   useHistoryKeys(move);
-  /** Follow a name: to its declaration, or, on the declaration itself, list its uses or implementations. */
+  /**
+   * Follow a name: to its declaration, or, on the declaration itself, list
+   * its uses or implementations. Either way the place remembers the name, so
+   * going back to it shows the name, not the top of the file.
+   */
   const follow = (target: LinkTarget, at: { line: number; column: number }) => {
     if (shown !== undefined && target.file === shown.file && target.line === at.line && target.column === at.column) {
+      setHistory((now) => (now === undefined ? now : remember(now, at)));
       setPeek(peekOf(index, document instanceof Error ? undefined : document, target, at));
       return;
     }
-    go(locationOf(index, target), implementationsOf(index, target));
+    go(locationOf(index, target), implementationsOf(index, target), at);
   };
 
   return (

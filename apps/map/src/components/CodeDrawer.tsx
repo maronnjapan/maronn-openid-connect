@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DiffHunk, LinkTarget, MapData, SourceDocument } from '../types';
 import { allHunks, type ChangeIndex } from '../lib/changes';
-import { codeIndexOf, currentOf, implementationsOf, locationOf, peekOf, replace, startAt, step, visit, type CodeHistory, type CodeLocation, type Peek } from '../lib/links';
+import { codeIndexOf, currentOf, focusOf, implementationsOf, locationOf, peekOf, remember, replace, startAt, step, visit, type CodeHistory, type CodeLocation, type NameAt, type Peek } from '../lib/links';
 import { featureSourceLines, type SourceTarget } from '../lib/source';
 import { entryOf } from '../lib/trace';
 import { DiffView } from './ChangeParts';
@@ -97,38 +97,46 @@ export function CodeDrawer({ data, changes, initial, onClose }: {
   const features = code === undefined ? [] : [...new Set(featureSourceLines(code, document?.features ?? source?.features, shownStart, shownEnd).flatMap((line) => line.features))];
   const showDiff = mode === 'diff' && hunks !== undefined && hunks.length > 0;
 
-  /** Go to a place, closing a list beside the code. */
-  const go = (next: CodeLocation, list?: Peek) => {
-    setHistory((now) => visit(now, next));
+  /** Go to a place, closing a list beside the code; given the name the reader followed (`from`), going back shows it again. */
+  const go = (next: CodeLocation, list?: Peek, from?: NameAt) => {
+    setHistory((now) => visit(now, next, from));
     setPeek(list);
     // Show the place again even when it is the one the reader is at.
     setReveal((count) => count + 1);
   };
-  /** Follow a name of the code: to its declaration, or, on the declaration itself, list the places that use it. */
+  /**
+   * Follow a name of the code: to its declaration, or, on the declaration
+   * itself, list the places that use it. Either way the place remembers the
+   * name, so going back to it shows the name, not the top of the code.
+   */
   const follow = (link: LinkTarget, at: { line: number; column: number }) => {
     if (link.file === target?.file && link.line === at.line && link.column === at.column) {
+      setHistory((now) => remember(now, at));
       setPeek(peekOf(index, document, link, at));
       return;
     }
-    go(locationOf(index, link), implementationsOf(index, link));
+    go(locationOf(index, link), implementationsOf(index, link), at);
   };
   const back = history.index > 0;
   const forward = history.index < history.entries.length - 1;
-  // Ctrl/⌘ + ← / → (and Alt + ← / →) while the drawer is open, wherever the focus is.
-  useHistoryKeys((by) => {
+  /** A step back or forward: the place (the name the reader followed from it) shows again, wherever the code was scrolled to. */
+  const move = (by: -1 | 1) => {
     setHistory((now) => step(now, by));
     setPeek(undefined);
-  });
+    setReveal((count) => count + 1);
+  };
+  // Ctrl/⌘ + ← / → (and Alt + ← / →) while the drawer is open, wherever the focus is.
+  useHistoryKeys(move);
 
   return (
     <DetailDrawer title="コード" className="code-drawer" closeLabel="コードを閉じる" onClose={onClose}>
       <div className="code-drawer-body">
         <header className="code-drawer-head">
           <div className="code-nav">
-            <button type="button" className="nav" disabled={!back} onClick={() => setHistory((now) => step(now, -1))} title="戻る（Ctrl/⌘ + ←）" aria-label="戻る">
+            <button type="button" className="nav" disabled={!back} onClick={() => move(-1)} title="戻る（Ctrl/⌘ + ←）" aria-label="戻る">
               ←
             </button>
-            <button type="button" className="nav" disabled={!forward} onClick={() => setHistory((now) => step(now, 1))} title="進む（Ctrl/⌘ + →）" aria-label="進む">
+            <button type="button" className="nav" disabled={!forward} onClick={() => move(1)} title="進む（Ctrl/⌘ + →）" aria-label="進む">
               →
             </button>
           </div>
@@ -223,7 +231,7 @@ export function CodeDrawer({ data, changes, initial, onClose }: {
             label={`${target?.label} のコード`}
             start={shownStart}
             end={shownEnd}
-            focus={location.line === undefined ? undefined : { line: location.line, column: location.column, length: location.length }}
+            focus={focusOf(location)}
             reveal={reveal}
             onLink={follow}
           />

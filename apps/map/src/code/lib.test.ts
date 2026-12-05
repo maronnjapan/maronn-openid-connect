@@ -51,6 +51,14 @@ describe('what the code page shows for a place', () => {
     ]);
   });
 
+  it('should show the name the reader followed from a place, keeping the lines of the place marked', () => {
+    expect([shownOf(index, { id: 'endpoint:token', from: { line: 70, column: 8 } }), shownOf(index, { id: 'core:token/a.ts', line: 3, end: 6, from: { line: 5, column: 2 } }), shownOf(index, { id: 'core:token/a.ts', from: { line: 9, column: 0 } })]).toEqual([
+      { file: 'hono:oidc-provider/endpoints/token/pipeline.ts', path: 'apps/hono/src/oidc-provider/endpoints/token/pipeline.ts', range: [40, 120], focus: { line: 70, column: 8 } },
+      { file: 'core:token/a.ts', path: 'packages/core/src/token/a.ts', range: [3, 6], focus: { line: 5, column: 2 } },
+      { file: 'core:token/a.ts', path: 'packages/core/src/token/a.ts', focus: { line: 9, column: 0 } },
+    ]);
+  });
+
   it('should write the lines of a frame, or the line of a name, into the hash', () => {
     const shown = [shownOf(index, { id: 'endpoint:token' }), shownOf(index, { id: 'endpoint:token', line: 52, column: 4 }), shownOf(index, { id: 'core:token/a.ts', line: 3 }), shownOf(index, { id: 'core:token/a.ts' })];
     expect(shown.map((place) => (place === undefined ? '' : hashOf(place)))).toEqual(['apps/hono/src/oidc-provider/endpoints/token/pipeline.ts:L40-L120', 'apps/hono/src/oidc-provider/endpoints/token/pipeline.ts:L52', 'packages/core/src/token/a.ts:L3', 'packages/core/src/token/a.ts']);

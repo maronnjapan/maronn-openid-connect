@@ -2,6 +2,83 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
+    "status": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "discussing",
+        "agreed",
+        "implemented"
+      ]
+    },
+    "assessment": {
+      "type": "string",
+      "enum": [
+        "spec-defined",
+        "needs-choice"
+      ]
+    },
+    "specs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "agreed": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "how": {
+          "type": "string",
+          "enum": [
+            "individual",
+            "bulk",
+            "retroactive"
+          ]
+        },
+        "where": {
+          "type": "string",
+          "enum": [
+            "chat",
+            "board"
+          ]
+        },
+        "chose": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "on",
+        "how",
+        "where"
+      ]
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "untested_reason": {
+      "type": "string"
+    },
+    "conformance": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "prs": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
     "title": {
       "type": "string"
     },

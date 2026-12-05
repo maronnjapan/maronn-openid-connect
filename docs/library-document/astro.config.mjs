@@ -15,6 +15,8 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Maronn OpenID Connect',
+      // 台帳の記録では、題の下に状態と合意を出す。
+      components: { PageTitle: './src/components/PageTitle.astro' },
       description:
         'Lightweight OpenID Connect / OAuth 2.1 provider library for rapidly verifying specs in PoC.',
       social: [
@@ -60,6 +62,15 @@ export default defineConfig({
             // 生成される OP の地図（apps/map。Cloudflare Workers に置く）。デプロイ先の URL を
             // 環境変数 MAP_URL（Deploy Docs では リポジトリ変数 MAP_URL）で渡したときだけ出す。
             ...(process.env.MAP_URL ? [{ label: 'Provider Map', link: process.env.MAP_URL }] : []),
+          ],
+        },
+        // 対応の台帳：ケースごとに、OP が何をするか・根拠・合意を残す。場面ごとに 1 ディレクトリ。
+        // 場面を足したら、ここにも足す（足し忘れは .github/scripts/lint-ledger.mjs が落とす）。
+        {
+          label: '対応の台帳',
+          items: [
+            { label: '台帳の読み方', slug: 'ledger' },
+            { label: 'トークンエンドポイント', items: [{ autogenerate: { directory: 'ledger/token' } }] },
           ],
         },
         // Experimental 機能は安定機能と混在させず、独立セクションにまとめる。

@@ -5,7 +5,7 @@ import { docsSchema } from '@astrojs/starlight/schema';
 
 /**
  * 対応の台帳の記録（src/content/docs/ledger/<場面>/<ケース>.md）が持つ欄。
- * 台帳でないページは持たない。欄どうしの決まり（implemented なら合意がある、など）は
+ * 台帳でないページは持たない。欄どうしの決まり（選ぶ必要があるケースは合意してから実装する、など）は
  * .github/scripts/lint-ledger.mjs が確かめる。
  */
 const ledger = z.object({
@@ -15,8 +15,10 @@ const ledger = z.object({
   agreed: z
     .object({
       on: z.coerce.date(),
-      how: z.enum(['individual', 'bulk', 'retroactive']),
+      how: z.enum(['individual', 'bulk']),
       where: z.enum(['chat', 'board']),
+      // before: 合意してから実装した。after: 実装した後に人が確かめた（仕様どおりのケースや、台帳より前からある振る舞い）。
+      timing: z.enum(['before', 'after']),
       chose: z.string().optional(),
     })
     .optional(),

@@ -105,42 +105,58 @@ describe('lintLedger', () => {
   });
 
   describe('agreement', () => {
-    it('requires an agreed or implemented record to say how it was agreed', () => {
+    it('requires an agreed record to say how it was agreed', () => {
       assert.deepEqual(rules(record({ status: 'agreed' })), ['agreed']);
     });
 
-    it('accepts an agreement with its date, way and place', () => {
-      assert.deepEqual(rules(record({ status: 'agreed', agreed: '{ on: 2026-12-06, how: bulk, where: board }' })), []);
+    it('lets a case the spec leaves no choice in be built before anyone agrees', () => {
+      const fields = { status: 'implemented', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
+      assert.deepEqual(rules(record(fields)), []);
     });
 
-    it('accepts an agreement made after the behaviour was built', () => {
-      const fields = { status: 'implemented', agreed: '{ on: 2026-12-06, how: retroactive, where: chat }', untested_reason: '乱数は検査できない' };
+    it('requires a case that needs a choice to be agreed before it is built', () => {
+      const body = BODY.replace('## 確かめ方', '## 比べた案\n\n- 案 A\n\n## 確かめ方');
+      const fields = { assessment: 'needs-choice', status: 'implemented', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
+      assert.deepEqual(rules(record(fields, body)), ['agreed']);
+    });
+
+    it('requires an agreement to say whether it came before or after building', () => {
+      assert.deepEqual(rules(record({ status: 'agreed', agreed: '{ on: 2026-12-06, how: bulk, where: board }' })), ['agreed']);
+      assert.deepEqual(rules(record({ status: 'agreed', agreed: '{ on: 2026-12-06, how: bulk, where: board, timing: after }' })), ['agreed']);
+    });
+
+    it('accepts an agreement with its date, way and place', () => {
+      assert.deepEqual(rules(record({ status: 'agreed', agreed: '{ on: 2026-12-06, how: bulk, where: board, timing: before }' })), []);
+    });
+
+    it('accepts a confirmation made after the behaviour was built', () => {
+      const fields = { status: 'implemented', agreed: '{ on: 2026-12-06, how: individual, where: chat, timing: after }', untested_reason: '乱数は検査できない' };
       assert.deepEqual(rules(record(fields)), []);
     });
 
     it('rejects an agreement whose way or place is unknown', () => {
-      assert.deepEqual(rules(record({ status: 'agreed', agreed: '{ on: 2026-12-06, how: 個別, where: slack }' })), ['agreed', 'agreed']);
+      assert.deepEqual(rules(record({ status: 'agreed', agreed: '{ on: 2026-12-06, how: 個別, where: slack, timing: before }' })), ['agreed', 'agreed']);
     });
 
     it('rejects an agreement on a record still proposed or discussed', () => {
-      assert.deepEqual(rules(record({ status: 'discussing', agreed: '{ on: 2026-12-06, how: bulk, where: board }' })), ['agreed-too-early']);
+      assert.deepEqual(rules(record({ status: 'discussing', agreed: '{ on: 2026-12-06, how: bulk, where: board, timing: before }' })), ['agreed-too-early']);
     });
 
     it('requires the option chosen when the case needed a choice', () => {
       const body = BODY.replace('## 確かめ方', '## 比べた案\n\n- 案 A\n\n## 確かめ方');
-      const agreed = record({ assessment: 'needs-choice', status: 'agreed', agreed: '{ on: 2026-12-06, how: individual, where: chat }' }, body);
+      const agreed = record({ assessment: 'needs-choice', status: 'agreed', agreed: '{ on: 2026-12-06, how: individual, where: chat, timing: before }' }, body);
       assert.deepEqual(rules(agreed), ['chose']);
-      assert.deepEqual(rules(agreed.replace('where: chat }', 'where: chat, chose: 案 A }')), []);
+      assert.deepEqual(rules(agreed.replace('timing: before }', 'timing: before, chose: 案 A }')), []);
     });
   });
 
   describe('tests', () => {
     it('requires an implemented record to name its tests or why it has none', () => {
-      assert.deepEqual(rules(record({ status: 'implemented', agreed: '{ on: 2026-12-06, how: bulk, where: board }' })), ['tests-missing']);
+      assert.deepEqual(rules(record({ status: 'implemented', agreed: '{ on: 2026-12-06, how: bulk, where: board, timing: before }' })), ['tests-missing']);
     });
 
     it('accepts tests that exist, named by file, describe and test', () => {
-      const fields = { status: 'implemented', agreed: '{ on: 2026-12-06, how: bulk, where: board }', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
+      const fields = { status: 'implemented', agreed: '{ on: 2026-12-06, how: bulk, where: board, timing: before }', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
       assert.deepEqual(rules(record(fields)), []);
     });
 

@@ -1,6 +1,12 @@
 /**
  * The shape the ledger records keep, so anyone can trace, case by case, what
- * the OP does, why, and who agreed to it before it was built.
+ * the OP does, why, and whether a person agreed to it before it was built or
+ * confirmed it after.
+ *
+ * A case the spec leaves no choice in (`spec-defined`) may be built before a
+ * person agrees; its record then stands implemented and unconfirmed until a
+ * person confirms it or objects (which turns it back to `discussing`). A case
+ * that needs a choice (`needs-choice`) is agreed before it is built.
  *
  * A record is one Markdown file, docs/library-document/src/content/docs/ledger/<area>/<case>.md.
  * The files directly under ledger/ (its index) are not records. Rules:
@@ -9,9 +15,11 @@
  *     the known fields (`unknown-field`): a `title`, the case (`title`), a
  *     `status` (`status`), Claude's `assessment` (`assessment`) and the
  *     `specs` the case rests on (`specs`)
- *   - an agreed or implemented record says how it was agreed (`agreed`), and
- *     a proposed or discussed one has no agreement yet (`agreed-too-early`);
- *     an agreed case that needed a choice names the option chosen (`chose`)
+ *   - an agreed record, and an implemented case that needed a choice, say
+ *     when, how, where and whether before or after building it was agreed
+ *     (`agreed`); a proposed or discussed one has no agreement yet
+ *     (`agreed-too-early`); an agreed case that needed a choice names the
+ *     option chosen (`chose`)
  *   - an implemented record names its tests, or why it has none
  *     (`tests-missing`); every test named exists (`test-not-found`) and every
  *     conformance module named is one tests/conformance runs (`conformance`)
@@ -43,10 +51,11 @@ const SIDEBAR_CONFIG = 'docs/library-document/astro.config.mjs';
 
 export const STATUSES = ['proposed', 'discussing', 'agreed', 'implemented'];
 export const ASSESSMENTS = ['spec-defined', 'needs-choice'];
-const AGREEMENT_WAYS = ['individual', 'bulk', 'retroactive'];
+const AGREEMENT_WAYS = ['individual', 'bulk'];
+const AGREEMENT_TIMINGS = ['before', 'after'];
 const AGREEMENT_PLACES = ['chat', 'board'];
 const FIELDS = new Set(['title', 'description', 'sidebar', 'status', 'assessment', 'specs', 'agreed', 'tests', 'untested_reason', 'conformance', 'prs']);
-const AGREED_FIELDS = new Set(['on', 'how', 'where', 'chose']);
+const AGREED_FIELDS = new Set(['on', 'how', 'where', 'timing', 'chose']);
 const HEADINGS = ['したこと', '根拠', '比べた案', '確かめ方', '合意', '経緯'];
 const CHOICE_ONLY_HEADING = '比べた案';
 const SPEC_REFERENCE = /^([^§]+?)(?: §((?:\d+|[A-Z])(?:\.\d+)*))?$/;
@@ -187,9 +196,13 @@ function lintRecord({ path, source }, context) {
     report(line('specs'), 'specs', 'The specs are a list of at least one reference such as "RFC 6749 §4.1.2"');
   }
 
-  const agreedStatus = data.status === 'agreed' || data.status === 'implemented';
-  if (agreedStatus) lintAgreement(data, line('agreed'), report);
-  else if (data.agreed !== undefined) report(line('agreed'), 'agreed-too-early', `A ${data.status} record has no agreement yet`);
+  if (data.status === 'agreed' || data.status === 'implemented') {
+    // A spec-defined case may be built first and confirmed later; until then it has no agreement.
+    const required = data.status === 'agreed' || data.assessment !== 'spec-defined';
+    if (required || data.agreed !== undefined) lintAgreement(data, line('agreed'), report);
+  } else if (data.agreed !== undefined) {
+    report(line('agreed'), 'agreed-too-early', `A ${data.status} record has no agreement yet`);
+  }
 
   const tests = Array.isArray(data.tests) ? data.tests : [];
   const reason = typeof data.untested_reason === 'string' && data.untested_reason.trim();
@@ -229,7 +242,9 @@ function lintRecord({ path, source }, context) {
 function lintAgreement(data, at, report) {
   const agreed = data.agreed;
   if (typeof agreed !== 'object' || agreed === null || Array.isArray(agreed)) {
-    report(at, 'agreed', `A ${data.status} record says how it was agreed: agreed: { on, how, where }`);
+    report(at, 'agreed', data.status === 'agreed'
+      ? 'An agreed record says how it was agreed: agreed: { on, how, where, timing }'
+      : 'A case that needs a choice is built only once agreed: agreed: { on, how, where, timing }');
     return;
   }
   for (const key of Object.keys(agreed)) {
@@ -239,6 +254,11 @@ function lintAgreement(data, at, report) {
   if (typeof on !== 'string' || !DATE.test(on)) report(at, 'agreed', 'agreed.on is the date of the agreement, YYYY-MM-DD');
   if (!AGREEMENT_WAYS.includes(agreed.how)) report(at, 'agreed', `agreed.how is one of ${AGREEMENT_WAYS.join(', ')}`);
   if (!AGREEMENT_PLACES.includes(agreed.where)) report(at, 'agreed', `agreed.where is one of ${AGREEMENT_PLACES.join(', ')}`);
+  if (!AGREEMENT_TIMINGS.includes(agreed.timing)) {
+    report(at, 'agreed', 'agreed.timing is before (agreed, then built) or after (built, then confirmed)');
+  } else if (data.status === 'agreed' && agreed.timing === 'after') {
+    report(at, 'agreed', 'An agreed record is not built yet, so it was agreed before: timing: before');
+  }
   if (data.assessment === 'needs-choice' && (typeof agreed.chose !== 'string' || !agreed.chose.trim())) {
     report(at, 'chose', 'A case that needed a choice names the option chosen in agreed.chose');
   }

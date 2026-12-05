@@ -35,8 +35,7 @@
           "type": "string",
           "enum": [
             "individual",
-            "bulk",
-            "retroactive"
+            "bulk"
           ]
         },
         "where": {
@@ -46,6 +45,13 @@
             "board"
           ]
         },
+        "timing": {
+          "type": "string",
+          "enum": [
+            "before",
+            "after"
+          ]
+        },
         "chose": {
           "type": "string"
         }
@@ -53,7 +59,8 @@
       "required": [
         "on",
         "how",
-        "where"
+        "where",
+        "timing"
       ]
     },
     "tests": {

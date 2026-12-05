@@ -36,6 +36,8 @@ export interface RefreshTokenDecision {
  * - グラントが `offline_access` を持つ。
  * - 設定の `onlineRefreshTokenEnabled` が true で、結び付けるセッションがある。
  *
+ * ただし、設定の `refreshTokenRotationEnabled` が false なら、`refresh_token` グラントでは発行せず、クライアントは提示したリフレッシュトークンを使い続ける。
+ *
  * @spec OIDC Core 1.0 §11
  * @spec RFC 9700 §4.14
  * @spec RFC 6749 §6
@@ -72,11 +74,18 @@ export function decideRefreshTokenIssuance(
   // - `refresh_token` グラント: 元のリフレッシュトークンの結び付きをそのまま引き継ぎ、ローテーションで外れないようにする。
   const boundSessionId = grantHasOfflineAccess ? undefined : validatedRequest.sessionId;
 
+  // ローテーションしない設定（`refreshTokenRotationEnabled` が false）なら、`refresh_token` グラントでは新しいリフレッシュトークンを発行しない。
+  // 新しいものが発行されなければ、クライアントは提示したリフレッシュトークンを使い続ける（RFC 6749 §6）。
+  // 提示されたものを使用済みにしないことは、`revoke-rotated-refresh-token` ステップが同じ設定を読んで決める。
+  const keepsPresentedRefreshToken =
+    validatedRequest.grantType === 'refresh_token' && !config.refreshTokenRotationEnabled;
+
   // 結び付けるセッションが分からなければ、オンラインのリフレッシュトークンは発行しない。
   // ブラウザのセッションを持たないグラント（デバイス認可グラント）がこれに当たる。
   // ログアウトしても使えなくならないリフレッシュトークンを渡さないよう、分からないときは発行しない側に倒す。
   const issueRefreshToken =
     clientAllowsRefreshGrant &&
+    !keepsPresentedRefreshToken &&
     (grantHasOfflineAccess ||
       (config.onlineRefreshTokenEnabled && boundSessionId !== undefined));
 

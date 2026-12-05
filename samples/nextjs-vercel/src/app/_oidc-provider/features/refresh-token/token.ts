@@ -90,6 +90,8 @@ export interface RefreshTokenDecision {
  * - グラントが `offline_access` を持つ。
  * - 設定の `onlineRefreshTokenEnabled` が true で、結び付けるセッションがある。
  *
+ * ただし、設定の `refreshTokenRotationEnabled` が false なら、`refresh_token` グラントでは発行せず、クライアントは提示したリフレッシュトークンを使い続ける。
+ *
  * @spec OIDC Core 1.0 §11
  * @spec RFC 9700 §4.14
  * @spec RFC 6749 §6
@@ -123,11 +125,18 @@ export function decideRefreshTokenIssuance(
   // - `refresh_token` グラント: 元のリフレッシュトークンの結び付きをそのまま引き継ぎ、ローテーションで外れないようにする。
   const boundSessionId = grantHasOfflineAccess ? undefined : validatedRequest.sessionId;
 
+  // ローテーションしない設定（`refreshTokenRotationEnabled` が false）なら、`refresh_token` グラントでは新しいリフレッシュトークンを発行しない。
+  // 新しいものが発行されなければ、クライアントは提示したリフレッシュトークンを使い続ける（RFC 6749 §6）。
+  // 提示されたものを使用済みにしないことは、`revokeRotatedRefreshToken()` が同じ設定を読んで決める。
+  const keepsPresentedRefreshToken =
+    validatedRequest.grantType === 'refresh_token' && !config.refreshTokenRotationEnabled;
+
   // 結び付けるセッションが分からなければ、オンラインのリフレッシュトークンは発行しない。
   // ブラウザのセッションを持たないグラント（デバイス認可グラント）がこれに当たる。
   // ログアウトしても使えなくならないリフレッシュトークンを渡さないよう、分からないときは発行しない側に倒す。
   const issueRefreshToken =
     clientAllowsRefreshGrant &&
+    !keepsPresentedRefreshToken &&
     (grantHasOfflineAccess || (config.onlineRefreshTokenEnabled && boundSessionId !== undefined));
 
   return { grantHasOfflineAccess, boundSessionId, issueRefreshToken };
@@ -219,17 +228,23 @@ export async function issueRefreshToken(input: {
  * 提示されたリフレッシュトークンを失効させる。
  *
  * `refresh_token` グラントで、リクエストに `refresh_token` があるときだけ失効させ、ほかのグラントでは何もしない。
- * 新しいリフレッシュトークンを発行したかどうかにかかわらず、提示されたものは失効させる。
+ * ローテーションする設定（既定）では、新しいリフレッシュトークンを発行したかどうかにかかわらず、提示されたものは失効させる。
  * ローテーションでは、新しいリフレッシュトークンを保存した後に、古いものを失効させる。
  * 順番を逆にすると、新しいトークンの保存に失敗したときに、エンドユーザーが使えるリフレッシュトークンがなくなるためである。
  *
+ * 設定の `refreshTokenRotationEnabled` が false なら、何もしない。
+ * ローテーションしないので、クライアントは提示したリフレッシュトークンを次のリフレッシュでも使う（RFC 6749 §6）。
+ *
  * @spec OAuth 2.1 §4.3.1
+ * @spec RFC 6749 §6
  */
 export async function revokeRotatedRefreshToken(
   params: TokenRequestParams,
   validatedRequest: ValidatedTokenRequest,
 ): Promise<void> {
-  if (validatedRequest.grantType === 'refresh_token' && params.refresh_token) {
-    await resolvers.refreshTokenResolver.revokeRefreshToken(params.refresh_token);
-  }
+  if (validatedRequest.grantType !== 'refresh_token' || !params.refresh_token) return;
+  // ローテーションしない設定では、提示されたリフレッシュトークンを使用済みにしない。
+  // 新しいリフレッシュトークンを発行しないことは、`decideRefreshTokenIssuance()` が同じ設定を読んで決める。
+  if (!config.refreshTokenRotationEnabled) return;
+  await resolvers.refreshTokenResolver.revokeRefreshToken(params.refresh_token);
 }

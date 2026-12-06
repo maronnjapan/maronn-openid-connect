@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { lintLedger, lintRepository, normalize, sectionText, specFileOf, specLines } from './lint-ledger.mjs';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PATH = 'docs/library-document/src/content/docs/ledger/token/code-used-twice.md';
+const WORK_PATH = 'docs/library-document/src/content/docs/ledger/code-reuse/index.md';
+const PATH = 'docs/library-document/src/content/docs/ledger/code-reuse/code-used-twice.md';
 
 /** A plain-text RFC of two pages, with the page footer and header between them. */
 const RFC = [
@@ -70,21 +71,47 @@ const CONTEXT = {
   fileText: (file) => (file === 'packages/core/src/a.test.ts' ? "describe('reuse', () => { it('rejects it', () => {}) })" : undefined),
   specText: (file) => (file === 'rfc9999.txt' ? RFC : undefined),
   conformanceText: 'oidcc-codereuse,oidcc-codereuse-30seconds',
-  sidebarText: "{ autogenerate: { directory: 'ledger/token' } }",
 };
 
-/** A record whose front matter fields are replaced or removed (undefined) by the given ones. */
-function record(fields = {}, body = undefined) {
-  const base = {
-    title: '認可コードが 2 回使われたとき',
-    status: 'proposed',
-    assessment: 'spec-defined',
-    specs: '[RFC 9999 §1]',
-  };
-  const merged = { ...base, ...fields };
-  const yaml = Object.entries(merged).filter(([, value]) => value !== undefined).map(([key, value]) => `${key}: ${value}`).join('\n');
-  return `---\n${yaml}\n---\n\n${body ?? BODY}`;
+/** The source of a record from its front matter fields, without those that are undefined, and its body. */
+function source(fields, body) {
+  const yaml = Object.entries(fields).filter(([, value]) => value !== undefined).map(([key, value]) => `${key}: ${value}`).join('\n');
+  return `---\n${yaml}\n---\n\n${body}`;
 }
+
+/** A case whose front matter fields are replaced or removed (undefined) by the given ones. */
+function record(fields = {}, body = BODY) {
+  return source({ title: '認可コードが 2 回使われたとき', status: 'proposed', assessment: 'spec-defined', specs: '[RFC 9999 §1]', ...fields }, body);
+}
+
+/** A work whose front matter fields are replaced or removed (undefined) by the given ones. */
+function work(fields = {}, body = WORK_BODY) {
+  return source({ title: '使用済みの認可コードを拒否する', status: 'proposed', started: '2026-12-06', ...fields }, body);
+}
+
+/** The link of the plan of the work to its case. */
+const PLAN_LINK = '[認可コードが 2 回使われたとき](./code-used-twice/)';
+
+const WORK_BODY = `## したこと
+
+使用済みの認可コードを拒否する。
+
+## 背景
+
+漏れた認可コードで、トークンを取らせないため。
+
+## 実装の計画
+
+1. core が、使用済みの認可コードを拒否する。${PLAN_LINK}
+
+## 合意
+
+人の確認はまだです。
+
+## 経緯
+
+- 足した。
+`;
 
 const BODY = `## したこと
 
@@ -110,9 +137,14 @@ const BODY = `## したこと
 - 足した。
 `;
 
-/** The rules a record breaks, given the record's source. */
-function rules(source, context = CONTEXT, path = PATH) {
-  return lintLedger([{ path, source }], context).map(({ rule }) => rule);
+/** The rules a case breaks, given its source; it stands beside a work that breaks none. */
+function rules(caseSource, context = CONTEXT, path = PATH) {
+  return lintLedger([{ path: WORK_PATH, source: work() }, { path, source: caseSource }], context).map(({ rule }) => rule);
+}
+
+/** The rules a work breaks, given its source; it has one case, which breaks none. */
+function workRules(workSource) {
+  return lintLedger([{ path: WORK_PATH, source: workSource }, { path: PATH, source: record() }], CONTEXT).map(({ rule }) => rule);
 }
 
 describe('lintLedger', () => {
@@ -132,8 +164,76 @@ describe('lintLedger', () => {
     assert.deepEqual(rules(record({ status: '合意済み', assessment: 'obvious' })), ['status', 'assessment']);
   });
 
-  it('rejects a record that rests on no spec', () => {
+  it('rejects a case that rests on no spec', () => {
     assert.ok(rules(record({ specs: '[]' })).includes('specs'));
+  });
+
+  it('rejects a title the sidebar cannot read on one line', () => {
+    assert.deepEqual(rules(record({ title: '>-\n  認可コードが 2 回使われたとき' })), ['title']);
+    assert.deepEqual(rules(record({ title: '認可コード # 2 回目' })), ['title']);
+    assert.deepEqual(rules(record({ title: '"認可コード: 2 回目 # の扱い"' })), []);
+    assert.deepEqual(rules(record({ title: "'It''s reused'" })), []);
+  });
+
+  describe('works', () => {
+    it('accepts a work that plans its case', () => {
+      assert.deepEqual(workRules(work()), []);
+    });
+
+    it('lets a work be built before anyone confirms it', () => {
+      assert.deepEqual(workRules(work({ status: 'implemented' })), []);
+      assert.deepEqual(workRules(work({ status: 'implemented', agreed: '{ on: 2026-12-08, how: bulk, where: chat, timing: after }' })), []);
+    });
+
+    it('requires an agreed work to say how it was agreed, and no agreement while it is discussed', () => {
+      assert.deepEqual(workRules(work({ status: 'agreed' })), ['agreed']);
+      assert.deepEqual(workRules(work({ status: 'discussing', agreed: '{ on: 2026-12-08, how: bulk, where: chat, timing: after }' })), ['agreed-too-early']);
+    });
+
+    it('requires the day the work started, on one line', () => {
+      assert.deepEqual(workRules(work({ started: undefined })), ['started']);
+      assert.deepEqual(workRules(work({ started: '12/6' })), ['started']);
+    });
+
+    it('rejects the fields of a case on a work', () => {
+      assert.deepEqual(workRules(work({ assessment: 'spec-defined', specs: '[RFC 9999 §1]' })), ['unknown-field', 'unknown-field']);
+    });
+
+    it('requires the headings of a work, in order', () => {
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace('## 背景', '## 根拠'))), ['headings']);
+      assert.deepEqual(workRules(work({}, BODY)), ['headings', 'case-not-planned']);
+    });
+
+    it('requires the plan to link every case of the work', () => {
+      const elsewhere = WORK_BODY.replace(PLAN_LINK, '').replace('- 足した。', '- [ケース](./code-used-twice/) を足した。');
+      assert.deepEqual(workRules(work({}, elsewhere)), ['case-not-planned']);
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace('./code-used-twice/', 'code-used-twice/#したこと'))), []);
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace('./code-used-twice/', '../code-reuse/code-used-twice/'))), ['case-not-planned']);
+    });
+
+    it('accepts a work with no case yet', () => {
+      assert.deepEqual(lintLedger([{ path: WORK_PATH, source: work({}, WORK_BODY.replace(PLAN_LINK, '')) }], CONTEXT), []);
+    });
+
+    it('rejects a work that still has a TODO left by ledger:work', () => {
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace('使用済みの認可コードを拒否する。', 'TODO: 大枠で何をするかを書く。'))), ['todo']);
+    });
+  });
+
+  describe('layout', () => {
+    it('rejects a case without the record of its work', () => {
+      assert.deepEqual(lintLedger([{ path: PATH, source: record() }], CONTEXT).map(({ rule }) => rule), ['work-missing']);
+    });
+
+    it('rejects a record that is neither a work nor a case beside one', () => {
+      const nested = 'docs/library-document/src/content/docs/ledger/code-reuse/token/code-used-twice.md';
+      assert.deepEqual(rules(record(), CONTEXT, nested), ['layout']);
+    });
+
+    it('rejects a name that is not lower-case words joined by hyphens', () => {
+      const named = 'docs/library-document/src/content/docs/ledger/code-reuse/Code_Used_Twice.md';
+      assert.deepEqual(rules(record(), CONTEXT, named), ['case-not-planned', 'name']);
+    });
   });
 
   describe('agreement', () => {
@@ -236,7 +336,8 @@ describe('lintLedger', () => {
     });
 
     it('rejects a quotation that is in the spec but not in the section named', () => {
-      const violations = lintLedger([{ path: PATH, source: record({ specs: '[RFC 9999 §3]' }, BODY.replace('— RFC 9999 §1', '— RFC 9999 §3')) }], CONTEXT);
+      const moved = record({ specs: '[RFC 9999 §3]' }, BODY.replace('— RFC 9999 §1', '— RFC 9999 §3'));
+      const violations = lintLedger([{ path: WORK_PATH, source: work() }, { path: PATH, source: moved }], CONTEXT);
       assert.deepEqual(violations.map(({ rule }) => rule), ['quote-not-in-spec']);
       assert.match(violations[0].message, /not in §3/);
     });
@@ -262,12 +363,7 @@ describe('lintLedger', () => {
     });
   });
 
-  it('rejects a record whose area the sidebar does not list', () => {
-    const path = 'docs/library-document/src/content/docs/ledger/userinfo/nonce.md';
-    assert.deepEqual(rules(record(), CONTEXT, path), ['area-not-in-sidebar']);
-  });
-
-  it('rejects a record that still has a TODO left by ledger:new', () => {
+  it('rejects a case that still has a TODO left by ledger:case', () => {
     assert.deepEqual(rules(record({}, BODY.replace('拒否する。', 'TODO: OP が何をするかを書く。'))), ['todo']);
   });
 });
@@ -306,9 +402,10 @@ describe('reading a spec copy', () => {
 });
 
 describe('lintRepository', () => {
-  it('finds no violation in the ledger of the repository, which has records', () => {
-    const { records, violations } = lintRepository(REPOSITORY_ROOT);
-    assert.ok(records > 0);
+  it('finds no violation in the ledger of the repository, which has works with cases', () => {
+    const { records, works, violations } = lintRepository(REPOSITORY_ROOT);
+    assert.ok(works > 0);
+    assert.ok(records > works);
     assert.deepEqual(violations, []);
   });
 });

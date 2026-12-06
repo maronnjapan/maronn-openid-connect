@@ -5,7 +5,7 @@
 
 import { AuthTransactionError } from '@maronn-openid-connect/core';
 import type { ClientDisplay } from '../../client-display.js';
-import type { ViewResult } from '../../views.js';
+import type { LoginMethodDescription } from './login-method.js';
 
 /** What the login form needs: prepared for GET /login and again after a failed attempt. */
 export interface LoginScreen {
@@ -26,10 +26,11 @@ export interface LoginScreen {
    */
   client: ClientDisplay;
   /**
-   * The other ways to sign in the features offer (loginMethods of
-   * features/feature.ts), rendered for this transaction.
+   * What the other ways to sign in the features offer (loginMethods of
+   * features/feature.ts) show for this transaction, each with the id of its
+   * method. The edge renders them with the views of the methods.
    */
-  loginMethods: ViewResult[];
+  loginMethods: LoginMethodDescription[];
 }
 
 /** A failure the OP shows on its own error page (never redirected to the client). */

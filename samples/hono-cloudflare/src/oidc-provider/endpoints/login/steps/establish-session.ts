@@ -1,4 +1,5 @@
 import { generateRandomString } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { step } from '../../step.js';
 
 export const meta = step({
@@ -23,12 +24,11 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.2.3
  */
 export async function establishBrowserSession(
-  c: any,
+  deps: Pick<ProviderDependencies, 'browserSessionStore'>,
   subject: string,
 ): Promise<{ sessionId: string; authTime: number }> {
-  const browserSessionStore = c.get('browserSessionStore');
   const authTime = Math.floor(Date.now() / 1000);
   const sessionId = await generateRandomString(32);
-  await browserSessionStore.set(sessionId, { subject, authTime });
+  await deps.browserSessionStore.set(sessionId, { subject, authTime });
   return { sessionId, authTime };
 }

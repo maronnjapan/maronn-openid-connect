@@ -1,5 +1,5 @@
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { step } from '../../step.js';
-import type { UserStorage } from '../../../store.js';
 
 export const meta = step({
   id: 'authenticate-user',
@@ -16,14 +16,13 @@ export const meta = step({
 /**
  * 認証情報を確かめ、エンドユーザーの `sub` を返す。
  *
- * リクエストのユーザーストアの `authenticate()` を呼ぶ。
+ * 依存のユーザーストアの `authenticate()` を呼ぶ。
  * 認証情報が誤っていれば `undefined` を返す。
  */
 export async function authenticateEndUser(
-  c: any,
+  deps: Pick<ProviderDependencies, 'userStore'>,
   username: string,
   password: string,
 ): Promise<{ sub: string } | undefined> {
-  const userStore: UserStorage = c.get('userStore');
-  return (await userStore.authenticate(username, password)) ?? undefined;
+  return (await deps.userStore.authenticate(username, password)) ?? undefined;
 }

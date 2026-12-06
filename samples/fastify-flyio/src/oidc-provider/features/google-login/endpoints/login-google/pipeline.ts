@@ -1,4 +1,6 @@
+import { dependenciesOf } from '../../../../endpoints/handler.js';
 import type { GoogleLoginOutcome } from './outcome.js';
+import { sessionCookieOf } from './request.js';
 import { discardSessionForFreshLogin } from './steps/discard-session-for-fresh-login.js';
 import { establishBrowserSession } from './steps/establish-session.js';
 import { handOffToConsent } from './steps/hand-off-to-consent.js';
@@ -32,7 +34,8 @@ export type { GoogleLoginOutcome } from './outcome.js';
  * `page.ts` がこの結果を、同意画面へのリダイレクトかエラーページにして応答する。
  */
 export async function completeGoogleLogin(c: any): Promise<GoogleLoginOutcome> {
-  const config = c.get('config');
+  const deps = dependenciesOf(c);
+  const { config } = deps;
   if (!config.googleLogin) {
     return { kind: 'not_configured' };
   }
@@ -43,16 +46,16 @@ export async function completeGoogleLogin(c: any): Promise<GoogleLoginOutcome> {
   const { transactionId, subject } = verified;
 
   // [load-transaction] nonce を発行したトランザクションを読み込む
-  const loaded = await loadTransactionById(c, transactionId);
+  const loaded = await loadTransactionById(deps, transactionId);
   if ('kind' in loaded) return loaded;
   const { transaction } = loaded;
 
   // [discard-session-for-fresh-login] prompt=login: 既存のセッションを破棄する — OIDC Core 1.0 §3.1.2.1
-  await discardSessionForFreshLogin(c, transactionId, transaction);
+  await discardSessionForFreshLogin(deps, transactionId, transaction, sessionCookieOf(c.req.raw));
 
   // [establish-session] ブラウザに OP のセッションを確立する — OIDC Core 1.0 §3.1.2.3
-  const { sessionId, authTime } = await establishBrowserSession(c, subject);
+  const { sessionId, authTime } = await establishBrowserSession(deps, subject);
 
   // [hand-off-to-consent] 認証したサブジェクトを同意のために保存する
-  return handOffToConsent(c, transactionId, subject, sessionId, authTime);
+  return handOffToConsent(deps, transactionId, subject, sessionId, authTime);
 }

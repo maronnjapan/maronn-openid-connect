@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { providerContext } from '../../../../test-support/context.js';
+import { providerDependencies } from '../../../../test-support/context.js';
 import { CSRF_TOKEN, TRANSACTION_ID, sampleTransaction } from '../../../../test-support/screens.js';
-import { renderView } from '../../../views.js';
 import { registerClient } from '../../../db/memory/clients.js';
 import { describeLoginScreen } from './describe-login-screen.js';
+
+const NONCE = /^[A-Za-z0-9_-]{43}$/;
 
 describe('describeLoginScreen', () => {
   // OIDC Core 1.0 §3.1.2.1: login_hint pre-fills the form.
   it('should describe the csrf_token and the login_hint of the transaction', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const screen = await describeLoginScreen(c, TRANSACTION_ID, sampleTransaction({ loginHint: 'alice' }));
+    const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction({ loginHint: 'alice' }));
 
     expect(screen).toEqual({
       kind: 'screen',
@@ -23,9 +24,9 @@ describe('describeLoginScreen', () => {
   });
 
   it('should offer no other login method while none is configured', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const screen = await describeLoginScreen(c, TRANSACTION_ID, sampleTransaction());
+    const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction());
 
     expect(screen).toEqual({
       kind: 'screen',
@@ -39,7 +40,7 @@ describe('describeLoginScreen', () => {
 
   // OIDC Dynamic Client Registration 1.0 §2: the OP SHOULD display the client's name, logo and policies.
   it('should describe the name, logo and policies of the registered client', async () => {
-    const { c, db } = await providerContext();
+    const { deps, db } = await providerDependencies();
     await registerClient(db, {
       clientId: 'client-1',
       redirectUris: ['https://rp.example.com/callback'],
@@ -50,7 +51,7 @@ describe('describeLoginScreen', () => {
       clientUri: 'http://rp.example.com/',
     });
 
-    const screen = await describeLoginScreen(c, TRANSACTION_ID, sampleTransaction());
+    const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction());
 
     // client_uri is http, so it is not shown (client-display.ts).
     expect(screen.client).toEqual({
@@ -63,27 +64,35 @@ describe('describeLoginScreen', () => {
   });
 
   describe('Login methods of the features', () => {
-    it('should render the Sign in with Google button once config.googleLogin is set', async () => {
-      const { c } = await providerContext({
+    it('should describe the Sign in with Google button by the id of its method once config.googleLogin is set', async () => {
+      const { deps } = await providerDependencies({
         options: { config: { issuer: 'https://op.example.com', googleLogin: { clientId: 'google-client-id' } } },
       });
 
-      const screen = await describeLoginScreen(c, TRANSACTION_ID, sampleTransaction({ loginHint: 'alice@example.com' }));
+      const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction({ loginHint: 'alice@example.com' }));
 
-      expect(screen.loginMethods.length).toBe(1);
-      const html = await renderView(screen.loginMethods[0]).text();
-      expect(html).toContain('data-client_id="google-client-id"');
-      expect(html).toContain('data-login_uri="https://op.example.com/login/google"');
-      expect(html).toContain('data-login_hint="alice@example.com"');
+      expect(screen.loginMethods).toEqual([
+        {
+          id: 'google',
+          view: {
+            id: 'g_id_onload',
+            'data-client_id': 'google-client-id',
+            'data-ux_mode': 'redirect',
+            'data-login_uri': 'https://op.example.com/login/google',
+            'data-nonce': expect.stringMatching(NONCE),
+            'data-login_hint': 'alice@example.com',
+          },
+        },
+      ]);
     });
 
     it('should bind the nonce of the Google button to the transaction', async () => {
-      const { c, db } = await providerContext({
+      const { deps, db } = await providerDependencies({
         options: { config: { issuer: 'https://op.example.com', googleLogin: { clientId: 'google-client-id' } } },
       });
       const transaction = sampleTransaction();
 
-      await describeLoginScreen(c, TRANSACTION_ID, transaction);
+      await describeLoginScreen(deps, TRANSACTION_ID, transaction);
 
       expect([...db.upstreamLogins.values()]).toEqual([
         { provider: 'google', transactionId: TRANSACTION_ID, expiresAt: transaction.expiresAt },

@@ -152,4 +152,59 @@ describe('loginPage', () => {
       );
     });
   });
+
+  // The login methods of the features (Sign in with Google): the describe-login-screen step describes
+  // them, and the page renders each description with the view of its method below the form.
+  describe('Login methods of the features', () => {
+    const googleLogin = { clientId: 'google-client-id' };
+
+    it('should render the Sign in with Google button with the nonce issued for the transaction once config.googleLogin is set', async () => {
+      const db = createEmptyDatabase();
+      await storeTransaction(db, sampleTransaction({ loginHint: 'alice@example.com' }));
+      const app = await providerApp(db, { config: { issuer: 'https://op.example.com', googleLogin } });
+
+      const response = await app.request(requestTo('/login?transaction_id=txn-1', { headers: { Cookie: transactionCookie() } }));
+      const html = await response.text();
+
+      const [nonce] = [...db.upstreamLogins.keys()];
+      expect(response.status).toBe(200);
+      expect(html).toContain(
+        '<div id="g_id_onload" data-client_id="google-client-id" data-ux_mode="redirect" ' +
+          `data-login_uri="https://op.example.com/login/google" data-nonce="${nonce}" data-login_hint="alice@example.com"></div>`,
+      );
+    });
+
+    it('should render the button with the googleSignInButton of the views option', async () => {
+      const db = createEmptyDatabase();
+      await storeTransaction(db);
+      const app = await providerApp(db, {
+        config: { issuer: 'https://op.example.com', googleLogin },
+        views: { googleSignInButton: ({ googleSignIn }) => <p id="custom-google">{googleSignIn['data-client_id']}</p> },
+      });
+
+      const response = await app.request(requestTo('/login?transaction_id=txn-1', { headers: { Cookie: transactionCookie() } }));
+
+      expect(await response.text()).toContain('<p id="custom-google">google-client-id</p>');
+    });
+
+    it('should render the button again on the form shown after wrong credentials', async () => {
+      const db = createEmptyDatabase();
+      await registerUser(db, { sub: 'alice', password: 'correct-password' });
+      await storeTransaction(db);
+      const app = await providerApp(db, { config: { issuer: 'https://op.example.com', googleLogin } });
+
+      const html = await (await app.request(loginPost('wrong-password'))).text();
+
+      expect(html).toContain('Invalid credentials. Attempts remaining: 4');
+      expect(html).toContain('<div class="g_id_signin" data-type="standard"></div>');
+    });
+
+    it('should render no other login method while config.googleLogin is not set', async () => {
+      const { app } = await setUp();
+
+      const html = await (await app.request(requestTo('/login?transaction_id=txn-1', { headers: { Cookie: transactionCookie() } }))).text();
+
+      expect(html).not.toContain('g_id_onload');
+    });
+  });
 });

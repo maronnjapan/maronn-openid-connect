@@ -1,0 +1,19 @@
+/**
+ * EXTENSION (google-login) — the edge of the Google login callback: what its
+ * steps read from the request.
+ *
+ * A mapper takes the Web standard Request and returns the raw values the
+ * input type of a step names; the step checks them. The same mapper serves
+ * Hono (c.req.raw), Express and Fastify.
+ */
+import type { SessionCookieInput } from '../../../../endpoints/login/steps/discard-session-for-fresh-login.js';
+
+/**
+ * リクエストから、OP のセッションの Cookie を送る `Cookie` ヘッダーを取り出して返す。
+ *
+ * Cookie が指すのは、`prompt=login` などのときに破棄する、ブラウザの今の OP のセッションである。
+ * ボディは読まない。
+ */
+export function sessionCookieOf(request: Request): SessionCookieInput {
+  return { cookie: request.headers.get('Cookie') };
+}

@@ -4,7 +4,6 @@ import { featureContextInput } from '../../test-support/context.js';
 import { createProviderConfig } from '../config.js';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode.js';
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
-import type { LoginMethod } from '../endpoints/login/login-method.js';
 import { features as enabledFeatures } from './enabled.js';
 import {
   applyContextOf,
@@ -19,6 +18,7 @@ import {
   supportedResponseTypesOf,
   tokenGrantsOf,
   type Feature,
+  type FeatureLoginMethod,
 } from './feature.js';
 
 const ISSUER = 'https://op.example.com';
@@ -35,8 +35,15 @@ function responseType(names: AuthorizationResponseTypeHandler['names']): Authori
   return { names, respond: async () => ({ kind: 'server_error' }) };
 }
 
-function loginMethod(id: string): LoginMethod {
-  return { id, render: async () => undefined };
+/** A login method that shows nothing; the registry never renders it. */
+function loginMethod(id: string): FeatureLoginMethod {
+  return {
+    id,
+    describe: async () => undefined,
+    render: () => {
+      throw new Error('the registry does not render a login method');
+    },
+  };
 }
 
 describe('defineFeature', () => {

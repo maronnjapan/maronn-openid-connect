@@ -93,7 +93,8 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 |---|---|
 | `features/google-login/config.ts` | `GoogleLoginConfig` と、`ProviderConfig` に足す `googleLogin`、`createApp` / `applyOidc` に足す `googleIdTokenVerifier` と `googleAccountResolver` のオプション |
 | `features/google-login/feature.ts` | `POST /login/google` のルート、ログイン画面に足すログイン手段、リクエストごとに使う nonce ストア、ID トークンの検証器、Google アカウントの解決（既定は JIT 登録） |
-| `features/google-login/login-method.tsx` | `buildGoogleSignIn()` で認証トランザクションに束縛した nonce を発行してボタンの設定を組み立て、ログイン画面に Google ボタンを足す（`GET /login` とログイン失敗時の再表示の両方で使う） |
+| `features/google-login/sign-in.ts` | `buildGoogleSignIn()` が、認証トランザクションに束縛した nonce を発行してボタンの設定（`g_id_onload` の属性）を組み立てる（`GET /login` とログイン失敗時の再表示の両方で使う） |
+| `features/google-login/login-method.tsx` | ログイン画面に足す Google ボタン。`describe()` が `buildGoogleSignIn()` でボタンの設定を返し、`render()` が `views.tsx` の `googleSignInButton` で描く |
 | `features/google-login/views.tsx` | Google ボタンの view `googleSignInButton`。既定ではパスワードフォームの下に GIS の 3 要素（スクリプト / `g_id_onload` / `g_id_signin`）を書き出す。UI は生成コード側にあるので、見た目や配置は自由に変えられる |
 | `features/google-login/endpoints/login-google/` | `POST /login/google`。`pipeline.ts` の `completeGoogleLogin()` が ID トークンを検証し、パスワードログインと同じ手順でセッションを確立する（Response は作らない）。`page.ts` がその結果（セッション確立 → `/consent` へ、未設定なら 404、失敗ならエラー画面）を HTTP に変換する |
 | `features/google-login/store.ts` | nonce → `transaction_id` を記録する nonce ストア（`createGoogleLoginNonceStore()`）を、`db/` のストアの `upstreamLoginStore` の上に作る。Google ユーザーは `db/` の `userStore.linkFederatedIdentity()` が登録する。`--db sql` では、nonce は `upstream_auth_requests`、Google ユーザーは `users` と `federated_identities`（Google アカウントとユーザーの対応）に保存する。`--db kv` では、同じ名前のキー（`upstream_auth_request:`、`user:`、`federated_identity:`）に保存する |

@@ -1,3 +1,5 @@
+import type { ProviderDependencies } from '../handler.js';
+import { formPostOriginOf, sessionCookieOf, transactionReferenceOf } from './request.js';
 import type { LoginError, LoginOutcome, LoginScreen, LoginSubmission } from './screen.js';
 import { authenticateEndUser } from './steps/authenticate-user.js';
 import { describeLoginScreen } from './steps/describe-login-screen.js';
@@ -22,6 +24,10 @@ import { validateLoginCsrfToken } from './steps/validate-csrf-token.js';
  * outcome, and page.tsx turns that outcome into a screen or a redirect.
  * prepareLogin() (GET) and submitLogin() (POST) run them in the order the
  * screen needs, so the UI can be changed without touching this file.
+ * They take the dependencies of the request (deps) and the Web standard
+ * Request, whose values each block reads with the mappers of request.ts;
+ * page.tsx passes dependenciesOf(c) and c.req.raw, and the fields of the
+ * form it read.
  */
 
 /**
@@ -32,13 +38,13 @@ import { validateLoginCsrfToken } from './steps/validate-csrf-token.js';
  * ログイン画面の内容は、`csrf_token`、`login_hint`、機能が加えるほかのログイン方法の表示である。
  * トランザクションを読み込めないときは、代わりに表示するエラー（`kind: 'error'`）を返す。
  */
-export async function prepareLogin(c: any): Promise<LoginScreen | LoginError> {
+export async function prepareLogin(deps: ProviderDependencies, request: Request): Promise<LoginScreen | LoginError> {
   // [load-transaction] Cookie が指すトランザクションを読み込む
-  const loaded = await loadTransaction(c);
+  const loaded = await loadTransaction(deps, transactionReferenceOf(request));
   if ('kind' in loaded) return loaded;
 
   // [describe-login-screen] ログイン画面の表示内容を組み立てる — OIDC Core 1.0 §3.1.2.1 (login_hint)
-  return describeLoginScreen(c, loaded.transactionId, loaded.transaction);
+  return describeLoginScreen(deps, loaded.transactionId, loaded.transaction);
 }
 
 /**
@@ -51,17 +57,21 @@ export async function prepareLogin(c: any): Promise<LoginScreen | LoginError> {
  *
  * ステップの順は画面に合わせて固定してある（`maronn-oidc graph --detail steps --endpoint login` で確かめられる）。
  */
-export async function submitLogin(c: any, input: LoginSubmission): Promise<LoginOutcome> {
+export async function submitLogin(
+  deps: ProviderDependencies,
+  request: Request,
+  input: LoginSubmission,
+): Promise<LoginOutcome> {
   const { csrfToken, username, password } = input;
 
   // [reject-cross-origin-post] 別オリジンからのフォーム POST を拒否する
   // 最初に、フォームの送信元を、ブラウザ自身が付けるヘッダーで確かめる（cookies.ts の `isSameOriginFormPost()`）。
   // この確認は Cookie にも `csrf_token` にも依存しないので、両方を仕込まれていても偽造された POST を止められる。
-  const sameOriginError = rejectCrossOriginFormPost(c);
+  const sameOriginError = rejectCrossOriginFormPost(deps, formPostOriginOf(request));
   if (sameOriginError) return sameOriginError;
 
   // [load-transaction] Cookie が指すトランザクションを読み込む
-  const loaded = await loadTransaction(c, [input.transactionId]);
+  const loaded = await loadTransaction(deps, transactionReferenceOf(request), [input.transactionId]);
   if ('kind' in loaded) return loaded;
   const { transactionId, transaction } = loaded;
 
@@ -71,27 +81,27 @@ export async function submitLogin(c: any, input: LoginSubmission): Promise<Login
   if (csrfError) return csrfError;
 
   // [authenticate-user] 認証情報を確かめる
-  const user = await authenticateEndUser(c, username, password);
+  const user = await authenticateEndUser(deps, username, password);
   if (!user) {
     // [record-login-failure] 失敗した試行を数える（ロックアウト）
     // 試行回数を使い切ったときはトランザクションを削除して `locked_out` を返し、残っているときは残りの回数を添えてフォームを再表示する。
-    const failure = await recordLoginFailure(c, transactionId, transaction);
+    const failure = await recordLoginFailure(deps, transactionId, transaction);
     if (!failure.canRetry) {
       return { kind: 'locked_out' };
     }
     return {
       kind: 'invalid_credentials',
-      screen: await describeLoginScreen(c, transactionId, transaction),
+      screen: await describeLoginScreen(deps, transactionId, transaction),
       remainingAttempts: failure.remainingAttempts,
     };
   }
 
   // [discard-session-for-fresh-login] prompt=login: 既存のセッションを破棄する — OIDC Core 1.0 §3.1.2.1
-  await discardSessionForFreshLogin(c, transactionId, transaction);
+  await discardSessionForFreshLogin(deps, transactionId, transaction, sessionCookieOf(request));
 
   // [establish-session] ブラウザに OP のセッションを確立する — OIDC Core 1.0 §3.1.2.3
-  const { sessionId, authTime } = await establishBrowserSession(c, user.sub);
+  const { sessionId, authTime } = await establishBrowserSession(deps, user.sub);
 
   // [hand-off-to-consent] 認証したサブジェクトを同意のために保存する
-  return handOffToConsent(c, transactionId, user.sub, sessionId, authTime);
+  return handOffToConsent(deps, transactionId, user.sub, sessionId, authTime);
 }

@@ -157,7 +157,8 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 - ブロックを持つ関数は `request` をマッパーへ渡すだけなので、Hono と Next.js で本文が同じになり、フレームワークなしでテストできる。
 - authorize のブロックを持つ関数だけは、`ProviderEdge` も引数で受け取る。
 - 機能のブロックが使うのは、ローカル変数と自分の機能の import だけなので、owner block の lint を満たす。
-- 画面系は `pipeline.ts` が処理、`page.tsx` が縁に分かれているので、`prepareLogin(c)` / `submitLogin(c, input)` を `(deps, input)` に変えれば Next.js のページと Server Action から同じ関数を呼べる。
+- 画面系は `pipeline.ts` が処理、`page.tsx` が縁に分かれている。`prepareLogin(c)` / `submitLogin(c, input)` は `prepareLogin(deps, request)` / `submitLogin(deps, request, input)` にし、ブロックはリクエストの値をマッパーで読む。フォームの値は、今までどおり縁が読んで `input`（`LoginSubmission`）で渡す。ステップが同じになるので、Next.js のページと Route Handler からも同じステップを同じ順で呼べる。
+- 機能がログイン画面に足すログイン方法（Google でのログイン）は、表示内容を返す `describe(deps, input)`（共有）と、それを描画する `render()`（縁）に分ける。`describe-login-screen` のステップは表示内容だけを返し、`page.tsx` がログイン方法の `render()` で描画する。
 
 ## Next.js
 

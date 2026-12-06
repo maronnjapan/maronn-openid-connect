@@ -7,9 +7,13 @@
  */
 import { WebRouter } from '../../web-router.js';
 import { buildTransactionPath } from '@maronn-openid-connect/core';
+import { features } from '../../features/enabled.js';
+import { loginMethodsOf } from '../../features/feature.js';
 import { renderErrorPage } from '../../pages/errors.js';
 import { redirectWithCookies } from '../../pages/respond.js';
-import { defaultViews, renderView, type LoginPageParams, type Views } from '../../views.js';
+import { defaultViews, renderView, type LoginPageParams, type ViewResult, type Views } from '../../views.js';
+import { dependenciesOf } from '../handler.js';
+import type { LoginMethodDescription } from './login-method.js';
 import { prepareLogin, submitLogin } from './pipeline.js';
 import type { LoginScreen } from './screen.js';
 
@@ -33,9 +37,10 @@ export function renderLoginPage(c: any, params: LoginPageParams): Response {
 /**
  * ログイン画面の内容を、ビューのパラメータに変えて返す。
  *
+ * ほかのログイン方法の表示内容は、それぞれの方法のビューで描画して渡す（`renderLoginMethods()`）。
  * ログインのビューに既定より多くの値が必要なときは、ここに加える。
  */
-function loginPageParams(screen: LoginScreen): LoginPageParams {
+function loginPageParams(c: any, screen: LoginScreen): LoginPageParams {
   return {
     transactionId: screen.transactionId,
     csrfToken: screen.csrfToken,
@@ -44,8 +49,22 @@ function loginPageParams(screen: LoginScreen): LoginPageParams {
     // 認可を求めるクライアントの名前、ロゴ、ポリシーと利用規約のリンクを渡す（OIDC Dynamic Client Registration 1.0 §2）。
     client: screen.client,
     // 機能が加える、ほかのログイン方法（Google でのログインなど）の表示を渡す。
-    loginMethods: screen.loginMethods,
+    loginMethods: renderLoginMethods(c, screen.loginMethods),
   };
+}
+
+/**
+ * ほかのログイン方法の表示内容を、それぞれの方法のビューで描画して返す。
+ *
+ * 表示内容は、`describe-login-screen` のステップが、機能のログイン方法ごとに組み立てたものである。
+ * 同じ `id` のログイン方法の `render()` で描画し、並びは変えない。
+ */
+function renderLoginMethods(c: any, descriptions: readonly LoginMethodDescription[]): ViewResult[] {
+  const methods = loginMethodsOf(features);
+  return descriptions.flatMap(({ id, view }) => {
+    const method = methods.find((candidate) => candidate.id === id);
+    return method === undefined ? [] : [method.render(c, view)];
+  });
 }
 
 /**
@@ -68,9 +87,9 @@ export function consentScreenUrl(c: any, transactionId: string): string {
  * Displays the login form for the transaction in this browser's cookie.
  */
 loginPage.get('/', async (c) => {
-  const screen = await prepareLogin(c);
+  const screen = await prepareLogin(dependenciesOf(c), c.req.raw);
   if (screen.kind === 'error') return renderErrorPage(c, screen);
-  return renderLoginPage(c, loginPageParams(screen));
+  return renderLoginPage(c, loginPageParams(c, screen));
 });
 
 /**
@@ -79,7 +98,7 @@ loginPage.get('/', async (c) => {
  */
 loginPage.post('/', async (c) => {
   const body = await c.req.parseBody();
-  const outcome = await submitLogin(c, {
+  const outcome = await submitLogin(dependenciesOf(c), c.req.raw, {
     transactionId: String(body['transaction_id'] ?? ''),
     csrfToken: String(body['csrf_token'] ?? ''),
     username: String(body['username'] ?? ''),
@@ -96,7 +115,7 @@ loginPage.post('/', async (c) => {
   if (outcome.kind === 'invalid_credentials') {
     // The same form again, with the failure shown.
     return renderLoginPage(c, {
-      ...loginPageParams(outcome.screen),
+      ...loginPageParams(c, outcome.screen),
       error: 'Invalid credentials',
       remainingAttempts: outcome.remainingAttempts,
     });

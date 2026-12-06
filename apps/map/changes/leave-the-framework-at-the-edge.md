@@ -2045,3 +2045,138 @@ Hono と同じ内容の共有のステップ。今までの `[verify-initial-acc
 <!-- 届く先: なし -->
 依存を `dependencies()` で受け取り、`registerClient()` に渡す。返った応答の記述を `toResponse()` でレスポンスにし、今までどおり `clientCors` のヘッダーを付ける。
 署名鍵を読み込めないときは、リクエストを確かめる前に 503 の `server_error`（`signingKeysUnavailable()`）で応答する。今までは `[parse-request]` のブロックで鍵を読み込んだので、初期アクセストークンの 401 と、`Content-Type` と `Content-Length` の 400 が先に返っていた。鍵を読み込んでから応答するのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。
+
+## prepareLogin <!-- hono:oidc-provider/endpoints/login/pipeline.ts#prepareLogin -->
+
+<!-- 自動要約: 宣言を `prepareLogin(c)` から `prepareLogin(deps, request)` に変えた / `loadTransaction()` の呼び出し: 引数 `deps` を足した / `loadTransaction()` の呼び出し: 引数 `transactionReferenceOf(request)` を足した / `loadTransaction()` の呼び出し: 引数 `c` を消した / `transactionReferenceOf()` の呼び出し を足した / `return describeLoginScreen(deps, loaded.transacti…`: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:login -->
+GET `/login` のブロックを、リクエストコンテキスト `c` の代わりに、依存と Web 標準の `Request` を受け取る形にした。`page.tsx` が `dependenciesOf(c)` と `c.req.raw` を渡す。`[load-transaction]` のブロックは、トランザクションの Cookie と URL の `transaction_id` をマッパー（`transactionReferenceOf()`）で取り出してステップに渡す。ブロックの並びと返す結果は変わらない。
+
+## submitLogin <!-- hono:oidc-provider/endpoints/login/pipeline.ts#submitLogin -->
+
+<!-- 自動要約: 宣言を `submitLogin(c, input)` から `submitLogin(deps, request, input)` に変えた / `rejectCrossOriginFormPost()` の呼び出し: 引数 `deps` を足した / `rejectCrossOriginFormPost()` の呼び出し: 引数 `formPostOriginOf(request)` を足した / `rejectCrossOriginFormPost()` の呼び出し: 引数 `c` を消した / `formPostOriginOf()` の呼び出し を足した / `loadTransaction()` の呼び出し: 引数 `deps` を足した -->
+<!-- 届く先: hono:login -->
+POST `/login` のブロックを、依存と `Request`、`page.tsx` が読んだフォームの値（`LoginSubmission`）を受け取る形にした。フォームは今までどおり `page.tsx` がルーターのボディの解析で読み、ブロックはヘッダーと URL の値だけをマッパー（`formPostOriginOf()`、`transactionReferenceOf()`、`sessionCookieOf()`）で取り出す。
+ステップの順、拒否する条件とそのエラー、返す結果は変わらない。
+
+## formPostOriginOf <!-- hono:oidc-provider/endpoints/login/request.ts#formPostOriginOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:login -->
+`[reject-cross-origin-post]` のブロックで、今までステップが `c.req.header()` で読んでいた `Origin` と `Sec-Fetch-Site` のヘッダーを取り出す。ないヘッダーは、今までと同じく `null` にする。ボディは読まない。
+
+## sessionCookieOf <!-- hono:oidc-provider/endpoints/login/request.ts#sessionCookieOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:login -->
+`[discard-session-for-fresh-login]` のブロックで、今までステップが `c.req.header('Cookie')` で読んでいた `Cookie` ヘッダーを取り出す。ないときは、今までと同じく `null` にする。ボディは読まない。
+
+## transactionReferenceOf <!-- hono:oidc-provider/endpoints/login/request.ts#transactionReferenceOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:login -->
+`[load-transaction]` のブロックで、今までステップが読んでいたトランザクションの Cookie（`Cookie` ヘッダー）と、URL の `transaction_id` を取り出す。`transaction_id` は選ばずにすべて返し、一つだけで空でないときに照合に使う判定は、ステップの `urlTransactionIdOf()` がする。マッパーは値を取り出すだけで、core の関数を呼ばないためである。ボディは読まない。
+
+## authenticateEndUser <!-- hono:oidc-provider/endpoints/login/steps/authenticate-user.ts#authenticateEndUser -->
+
+<!-- 自動要約: 宣言を `authenticateEndUser(c, username, password)` から `authenticateEndUser(deps, username, password)` に変えた / `return (await deps.userStore.authenticate(usernam…`: `deps.` を足した / `userStore.authenticate()` を `deps.userStore.authenticate()` に置き換えた / 処理 `const userStore = c.get('userStore')` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:login -->
+ユーザーストアを、リクエストコンテキストの代わりに依存の `userStore`（同じオブジェクト）から読む。呼ぶ `authenticate()` と、認証情報が誤っていれば `undefined` を返すことは変わらない。
+
+## describeLoginScreen <!-- hono:oidc-provider/endpoints/login/steps/describe-login-screen.ts#describeLoginScreen -->
+
+<!-- 自動要約: 宣言を `describeLoginScreen(c, transactionId, transaction)` から `describeLoginScreen(deps, transactionId, transaction)` に変えた / 処理 `const loginMethods = []`: `ViewResult` を `LoginMethodDescription` に変えた / `method.render()` の呼び出し を `method.describe()` の呼び出し に置き換えた / 処理 `loginMethods.push({ id, view })`: 引数の 式を書き換えた / `return { kind, transactionId, csrfToken, loginHin…`: 式を書き換えた / `resolveClientDisplay()` の呼び出し: 引数 `deps.clientResolver` を足した -->
+<!-- 届く先: hono:login -->
+依存を受け取り、クライアントの表示に使う `clientResolver` と `config` を依存（同じオブジェクト）から読む。
+機能のログイン方法には、描画（`render()`）の代わりに、表示内容を返す `describe(deps, …)` を呼び、返った値を方法の `id` とともに返す。描画は縁の `page.tsx` が、同じ `id` の方法の `render()` でする（`renderLoginMethods()`）。そのため、このステップは JSX にもリクエストコンテキストにも依存しない。
+Google でのログインのボタンの設定と `nonce` の発行は、今までと同じく、画面を組み立てるたびにこのステップで一度ずつ行う。
+
+## discardSessionForFreshLogin <!-- hono:oidc-provider/endpoints/login/steps/discard-session-for-fresh-login.ts#discardSessionForFreshLogin -->
+
+<!-- 自動要約: 宣言を `discardSessionForFreshLogin(c, transactionId, transaction)` から `discardSessionForFreshLogin(deps, transactionId, transaction, session)` に変えた / `authSessionStore.delete()` を `deps.authSessionStore.delete()` に置き換えた / `parseSessionId()` の呼び出し: 引数の 式を書き換えた / `browserSessionStore.delete()` を `deps.browserSessionStore.delete()` に置き換えた / 処理 `const authSessionStore = c.get('authSessionStore')` を消した / 処理 `const browserSessionStore = c.get('browserSession…` を消した -->
+<!-- 届く先: hono:login, hono:login-google -->
+二つのストアを依存（同じオブジェクト）から読み、ブラウザの OP のセッションを指す `Cookie` ヘッダーを、マッパー（`sessionCookieOf()`）が取り出した値で受け取る。破棄する条件（`prompt` の `login` か `select_account`）と、破棄するものは変わらない。
+Google でのログインのコールバックも、同じ関数を、隣の `request.ts` のマッパーの値で呼ぶ。
+
+## establishBrowserSession <!-- hono:oidc-provider/endpoints/login/steps/establish-session.ts#establishBrowserSession -->
+
+<!-- 自動要約: 宣言を `establishBrowserSession(c, subject)` から `establishBrowserSession(deps, subject)` に変えた / `browserSessionStore.set()` を `deps.browserSessionStore.set()` に置き換えた / 処理 `const browserSessionStore = c.get('browserSession…` を消した -->
+<!-- 届く先: hono:login, hono:login-google -->
+ブラウザのセッションのストアを、依存の `browserSessionStore`（同じオブジェクト）から読む。セッション ID と認証時刻の作り方、保存する値は変わらない。
+
+## handOffToConsent <!-- hono:oidc-provider/endpoints/login/steps/hand-off-to-consent.ts#handOffToConsent -->
+
+<!-- 自動要約: 宣言を `handOffToConsent(c, transactionId, subject, sessionId, authTime)` から `handOffToConsent(deps, transactionId, subject, sessionId, authTime)` に変えた / `authSessionStore.set()` を `deps.authSessionStore.set()` に置き換えた / 処理 `const authSessionStore = c.get('authSessionStore')` を消した -->
+<!-- 届く先: hono:login, hono:login-google -->
+認証セッションのストアを、依存の `authSessionStore`（同じオブジェクト）から読む。保存する値と、返すセッションの Cookie は変わらない。
+
+## loadTransaction <!-- hono:oidc-provider/endpoints/login/steps/load-transaction.ts#loadTransaction -->
+
+<!-- 自動要約: 宣言を `loadTransaction(c, submittedTransactionIds)` から `loadTransaction(deps, reference, submittedTransactionIds)` に変えた / `parseTransactionId()` の呼び出し: 引数の 式を書き換えた / `validateTransactionId()` の呼び出し: 引数の `getTransactionIdFromUrl` を `urlTransactionIdOf` に変えた / `validateTransactionId()` の呼び出し: 引数の `c.req` を `reference` に変えた / `validateTransactionId()` の呼び出し: 引数の `url` を `urlTransactionIds` に変えた / `getTransactionIdFromUrl()` の呼び出し を `urlTransactionIdOf()` の呼び出し に置き換えた -->
+<!-- 届く先: hono:login -->
+トランザクションのストアを依存から読み、トランザクションの Cookie と URL の `transaction_id` を、マッパー（`transactionReferenceOf()`）が取り出した値で受け取る。
+URL の `transaction_id` は、今まで core の `getTransactionIdFromUrl()` で URL から読んでいた。取り出した値の一覧から同じ規則（一つだけで空でないときに限る）で選ぶ `urlTransactionIdOf()` に代わったので、`getTransactionIdFromUrl()` はこの根から届かなくなる。照合と、拒否するときのエラーは変わらない。
+
+## loadTransactionById <!-- hono:oidc-provider/endpoints/login/steps/load-transaction.ts#loadTransactionById -->
+
+<!-- 自動要約: 宣言を `loadTransactionById(c, transactionId)` から `loadTransactionById(deps, transactionId)` に変えた / `return { transaction }`: `deps.` を足した / `getAuthTransaction()` の呼び出し: 引数の `deps.` を足した / 処理 `const transactionStore = c.get('transactionStore')` を消した -->
+<!-- 届く先: hono:login, hono:login-google -->
+トランザクションのストアを、依存の `transactionStore`（同じオブジェクト）から読む。読み込みと、見つからないときと期限切れのときのエラーは変わらない。
+
+## urlTransactionIdOf <!-- hono:oidc-provider/endpoints/login/steps/load-transaction.ts#urlTransactionIdOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:login -->
+URL の `transaction_id` の値の一覧から、照合に使う値を選ぶ。一つだけで空でないときはその値を、ないとき、空のとき、繰り返されたときは `undefined` を返す。今まで使っていた core の `getTransactionIdFromUrl()` と同じ規則である。`undefined` は Cookie の ID と一致しないので、どの場合も今までと同じく 400 のエラーになる。
+
+## recordLoginFailure <!-- hono:oidc-provider/endpoints/login/steps/record-login-failure.ts#recordLoginFailure -->
+
+<!-- 自動要約: 宣言を `recordLoginFailure(c, transactionId, transaction)` から `recordLoginFailure(deps, transactionId, transaction)` に変えた / `handleLoginFailure()` の呼び出し: 引数の `deps.` を足した / 処理 `const transactionStore = c.get('transactionStore')` を消した -->
+<!-- 届く先: hono:login -->
+トランザクションのストアを、依存の `transactionStore`（同じオブジェクト）から読む。失敗の数え方と、上限に達したときにトランザクションを削除することは変わらない。
+
+## rejectCrossOriginFormPost <!-- hono:oidc-provider/endpoints/login/steps/reject-cross-origin-post.ts#rejectCrossOriginFormPost -->
+
+<!-- 自動要約: 宣言を `rejectCrossOriginFormPost(c)` から `rejectCrossOriginFormPost(deps, input)` に変えた / `isSameOriginFormPost()` の呼び出し: 引数 `input` を足した / `isSameOriginFormPost()` の呼び出し: 引数 `deps.config.issuer` を足した / `isSameOriginFormPost()` の呼び出し: 引数 `{ origin: c.req.header('Origin') ?? nul…` を消した / `isSameOriginFormPost()` の呼び出し: 引数 `c.get('config').issuer` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:login -->
+`Origin` と `Sec-Fetch-Site` を、マッパー（`formPostOriginOf()`）が取り出した値で受け取り、比べる `issuer` を依存の `config`（同じオブジェクト）から読む。判定（`isSameOriginFormPost()`）と、403 のエラーは変わらない。
+
+## loginMethodsOf <!-- hono:oidc-provider/features/feature.ts#loginMethodsOf -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: hono:login -->
+返すログイン方法の型を、機能の `FeatureLoginMethod` にした。表示内容を返す `describe()`（`describe-login-screen` のステップが呼ぶ）と、それを描画する `render()`（`page.tsx` が呼ぶ）を持つ。並べる順と中身は変わらない。
+
+## completeGoogleLogin <!-- hono:oidc-provider/features/google-login/endpoints/login-google/pipeline.ts#completeGoogleLogin -->
+
+<!-- 自動要約: `dependenciesOf()` の呼び出し を足した / 処理 `const { config } = deps`: 式を書き換えた / `loadTransactionById()` の呼び出し: 引数の `c` を `deps` に変えた / `await discardSessionForFreshLogin()` の呼び出し: 引数 `deps` を足した / `await discardSessionForFreshLogin()` の呼び出し: 引数 `sessionCookieOf(c.req.raw)` を足した / `await discardSessionForFreshLogin()` の呼び出し: 引数 `c` を消した -->
+<!-- 届く先: hono:login-google -->
+パスワードによるログインと共有するステップ（`loadTransactionById()`、`discardSessionForFreshLogin()`、`establishBrowserSession()`、`handOffToConsent()`）が依存を受け取るようになったので、`dependenciesOf(c)` で受け取った依存を渡す。破棄するセッションの `Cookie` は、隣の `request.ts` のマッパー（`sessionCookieOf()`）で取り出す。`config` も同じ依存から読む（リクエストコンテキストの `config` と同じオブジェクト）。
+`[verify-google-callback]` のブロックは、このエンドポイントを移すまで、`c` を渡したままにする。結果は変わらない。
+
+<!-- 関連するテスト（9）: should report not_configured while config.googleLogin is not set / should establish the browser session and hand the subject off to the consent step / should report the error of the callback check and establish no session / should report an error when the transaction of the nonce is gone / should discard the existing browser session for prompt=login / should hand OPTIONS $path to the provider / should hand POST /login/google to the google-login endpoint rather than to /login / should hand OPTIONS $path to the provider / should hand POST /login/google to the google-login endpoint。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 同じステップを依存とマッパーの値で呼ぶようにしただけで、結果は変わらない。セッションの確立と同意のステップへの引き継ぎ、`prompt=login` で Cookie が指すセッションを破棄すること、トランザクションがないときのエラーは、今のテスト（`pipeline.test.ts`）がそのまま確かめている。
+
+## sessionCookieOf <!-- hono:oidc-provider/features/google-login/endpoints/login-google/request.ts#sessionCookieOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:login-google -->
+Google でのログインのコールバックの `[discard-session-for-fresh-login]` のブロックで、今までステップが `c.req.header('Cookie')` で読んでいた `Cookie` ヘッダーを取り出す。ログインのマッパーと同じ内容だが、パイプラインが import してよいのは隣のモジュールとステップなので、このエンドポイントの `request.ts` に置いた。ボディは読まない。
+
+## loginPageParams <!-- hono:oidc-provider/endpoints/login/page.tsx#loginPageParams -->
+
+<!-- 自動要約: 宣言を `loginPageParams(screen)` から `loginPageParams(c, screen)` に変えた / `return { transactionId, csrfToken, loginHint, cli…`: `screen.loginMethods` を `renderLoginMethods(c, screen.loginMetho…` に変えた / `renderLoginMethods()` の呼び出し を足した / JSDoc を変えた -->
+<!-- 届く先: なし -->
+ステップが返すログイン方法の表示内容を、`renderLoginMethods()` で描画してビューに渡す。そのためにリクエストコンテキストを受け取る。ビューが受け取る `loginMethods`（描画済みの表示）は変わらない。
+
+## renderLoginMethods <!-- hono:oidc-provider/endpoints/login/page.tsx#renderLoginMethods -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+`describe-login-screen` のステップが返したログイン方法の表示内容を、同じ `id` の方法の `render()` で描画する。描画を縁に置くため、ステップから移した処理である。並びは変えないので、ログイン画面に並ぶものは今までと同じである。
+
+## buildGoogleSignIn <!-- hono:oidc-provider/features/google-login/sign-in.ts#buildGoogleSignIn -->
+
+<!-- 自動要約: oidc-provider/features/google-login/login-method.tsx から移した / 宣言を `buildGoogleSignIn(c, transactionId, transaction)` から `buildGoogleSignIn(deps, transactionId, transaction)` に変えた / 処理 `const { config } = deps`: 式を書き換えた / 処理 `const googleLogin = config.googleLogin`: `: GoogleLoginConfig | undefined` を消した / `issueGoogleLoginNonce()` の呼び出し: 引数の `c` を `deps` に変えた / `issueGoogleLoginNonce()` の呼び出し: 引数の `get('googleLoginNonceStore')` を `googleLoginNonceStore` に変えた -->
+<!-- 届く先: なし -->
+`login-method.tsx`（縁）から、共有の `sign-in.ts` に移した。設定と `nonce` のストアを、リクエストコンテキストの代わりに依存の `config` と `googleLoginNonceStore`（同じオブジェクト）から読む。組み立てる属性と、発行する `nonce` は変わらない。`login-method.tsx` の `googleLoginMethod` は、`describe()` でこの関数の結果を返し、`render()` でボタンを描く。

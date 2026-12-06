@@ -1,39 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { contextOf, providerContext } from '../../../../test-support/context.js';
+import { providerDependencies } from '../../../../test-support/context.js';
 import { registerUser } from '../../../db/memory/users.js';
+import type { UserStorage } from '../../../store.js';
 import { authenticateEndUser } from './authenticate-user.js';
 
-async function contextWithAlice() {
-  const { c, db } = await providerContext();
+/** The dependencies of a provider whose user store holds alice. */
+async function dependenciesWithAlice() {
+  const { deps, db } = await providerDependencies();
   await registerUser(db, { sub: 'alice', email: 'alice@example.com', password: 'correct-password' });
-  return c;
+  return deps;
 }
 
 describe('authenticateEndUser', () => {
   it('should return the End-User for the right username and password', async () => {
-    const c = await contextWithAlice();
+    const deps = await dependenciesWithAlice();
 
-    expect(await authenticateEndUser(c, 'alice', 'correct-password')).toMatchObject({
+    expect(await authenticateEndUser(deps, 'alice', 'correct-password')).toMatchObject({
       sub: 'alice',
       email: 'alice@example.com',
     });
   });
 
   it('should return undefined for a wrong password', async () => {
-    const c = await contextWithAlice();
+    const deps = await dependenciesWithAlice();
 
-    expect(await authenticateEndUser(c, 'alice', 'wrong-password')).toBeUndefined();
+    expect(await authenticateEndUser(deps, 'alice', 'wrong-password')).toBeUndefined();
   });
 
   it('should return undefined for an unknown username', async () => {
-    const c = await contextWithAlice();
+    const deps = await dependenciesWithAlice();
 
-    expect(await authenticateEndUser(c, 'mallory', 'correct-password')).toBeUndefined();
+    expect(await authenticateEndUser(deps, 'mallory', 'correct-password')).toBeUndefined();
   });
 
-  it('should return undefined when the user store of the context answers undefined', async () => {
-    const c = contextOf(undefined, { userStore: { authenticate: async () => undefined } });
+  it('should return undefined when the user store of the dependencies answers undefined', async () => {
+    const userStore = { authenticate: async () => undefined } as unknown as UserStorage;
 
-    expect(await authenticateEndUser(c, 'alice', 'correct-password')).toBeUndefined();
+    expect(await authenticateEndUser({ userStore }, 'alice', 'correct-password')).toBeUndefined();
   });
 });

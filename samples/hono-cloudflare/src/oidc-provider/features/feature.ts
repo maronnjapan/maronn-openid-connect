@@ -30,6 +30,7 @@ import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/re
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
 import type { ProviderStores } from '../store.js';
+import type { ViewResult } from '../views.js';
 
 /** An endpoint a feature serves, mounted by app.ts. */
 export interface FeatureRoute {
@@ -46,6 +47,22 @@ export interface FeatureRoute {
    * OidcProviderOptions.corsOrigins). Leave it out for a browser-facing page.
    */
   cors?: 'protected';
+}
+
+/**
+ * A way to sign in a feature adds to the login page: what the method shows
+ * for a transaction (describe, which the describe-login-screen step calls)
+ * and the view the login page renders that with (render, which page.tsx of
+ * endpoints/login/ calls).
+ */
+export interface FeatureLoginMethod<TView = unknown> extends LoginMethod<TView> {
+  /**
+   * The view of the method for the values describe() returned. The context
+   * gives the views of the request (the views option of createApp() and
+   * applyOidc()).
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  render(c: any, view: TView): ViewResult;
 }
 
 /** What a context hook can read while the provider assembles the dependencies of a request. */
@@ -105,7 +122,7 @@ export interface Feature {
     readonly responseTypes?: readonly AuthorizationResponseTypeHandler[];
   };
   /** Ways to sign in that the login page offers next to the password form. */
-  readonly loginMethods?: readonly LoginMethod[];
+  readonly loginMethods?: readonly FeatureLoginMethod[];
   /**
    * Headers of the CORS policy of the protected endpoints (the token endpoint,
    * UserInfo and the routes with cors: 'protected'), besides the provider's
@@ -256,6 +273,6 @@ export function corsHeadersOf(features: readonly Feature[]): { allowHeaders: str
  *
  * ログイン画面で、パスワードのフォームのほかに示すログイン方法を、機能の順に並べる。
  */
-export function loginMethodsOf(features: readonly Feature[]): LoginMethod[] {
+export function loginMethodsOf(features: readonly Feature[]): FeatureLoginMethod[] {
   return features.flatMap((feature) => feature.loginMethods ?? []);
 }

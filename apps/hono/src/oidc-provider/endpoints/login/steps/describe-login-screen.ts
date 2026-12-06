@@ -1,8 +1,9 @@
 import type { AuthTransaction } from '@maronn-openid-connect/core';
 import { resolveClientDisplay } from '../../../client-display.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { features } from '../../../features/enabled.js';
 import { loginMethodsOf } from '../../../features/feature.js';
-import type { ViewResult } from '../../../views.js';
+import type { LoginMethodDescription } from '../login-method.js';
 import type { LoginScreen } from '../screen.js';
 import { step } from '../../step.js';
 
@@ -21,31 +22,32 @@ export const meta = step({
 /**
  * ログインフォームに表示する内容を返す。
  *
- * 内容は、トランザクションの `csrf_token` と `login_hint`、認可を求めるクライアントの表示、機能が加えるほかのログイン方法（Google でのログインなど）の表示である（OIDC Core 1.0 §3.1.2.1）。
+ * 内容は、トランザクションの `csrf_token` と `login_hint`、認可を求めるクライアントの表示、機能が加えるほかのログイン方法（Google でのログインなど）の表示内容である（OIDC Core 1.0 §3.1.2.1）。
  * クライアントの表示は、`clientResolver` で引いたクライアントの `client_name`、`logo_uri`、`policy_uri`、`tos_uri`、`client_uri` で、表示してよい URL だけに絞る（client-display.ts の `resolveClientDisplay()`、OIDC Dynamic Client Registration 1.0 §2 / §9.1）。
- * ログイン方法はそれぞれ、このトランザクション向けの表示を描画する。
+ * ログイン方法はそれぞれ、このトランザクション向けの表示内容を、依存から組み立てて返す（`describe()`）。
  * 設定されていないログイン方法は何も返さないので、表示に含めない。
+ * 表示内容は、縁のログイン画面が、それぞれのログイン方法のビューで描画する。
  * `prepareLogin()`（GET）と、ログインに失敗したときの `submitLogin()`（POST）の両方が呼ぶ。
  *
  * @spec OIDC Core 1.0 §3.1.2.1
  * @spec OIDC Dynamic Client Registration 1.0 §2
  */
 export async function describeLoginScreen(
-  c: any,
+  deps: ProviderDependencies,
   transactionId: string,
   transaction: AuthTransaction,
 ): Promise<LoginScreen> {
-  const loginMethods: ViewResult[] = [];
+  const loginMethods: LoginMethodDescription[] = [];
   for (const method of loginMethodsOf(features)) {
-    const view = await method.render(c, { transactionId, transaction });
-    if (view !== undefined) loginMethods.push(view);
+    const view = await method.describe(deps, { transactionId, transaction });
+    if (view !== undefined) loginMethods.push({ id: method.id, view });
   }
   return {
     kind: 'screen',
     transactionId,
     csrfToken: transaction.csrfToken,
     loginHint: transaction.loginHint,
-    client: await resolveClientDisplay(c.get('clientResolver'), c.get('config'), transaction.clientId),
+    client: await resolveClientDisplay(deps.clientResolver, deps.config, transaction.clientId),
     loginMethods,
   };
 }

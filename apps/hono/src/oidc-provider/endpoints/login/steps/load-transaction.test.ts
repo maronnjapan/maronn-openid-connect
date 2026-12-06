@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { providerContext, requestTo } from '../../../../test-support/context.js';
+import { providerDependencies } from '../../../../test-support/context.js';
 import {
   TRANSACTION_ID,
   sampleTransaction,
@@ -7,35 +7,48 @@ import {
   transactionCookie,
 } from '../../../../test-support/screens.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
-import { loadTransaction, loadTransactionById } from './load-transaction.js';
+import type { TransactionStorage } from '../../../store.js';
+import { loadTransaction, loadTransactionById, type TransactionReferenceInput } from './load-transaction.js';
 
 const NO_TRANSACTION_MESSAGE =
   'No authorization request is in progress in this browser. Start again from the application.';
+const INVALID_BINDING = { kind: 'error', error: 'Invalid authorization transaction.', statusCode: 400 };
 
-function loginRequest(cookie?: string): Request {
-  return requestTo('/login?transaction_id=txn-1', cookie === undefined ? {} : { headers: { Cookie: cookie } });
+/** What a request to /login?transaction_id=txn-1 carries, with the Cookie header given. */
+function reference(cookie: string | null, urlTransactionIds: readonly string[] = [TRANSACTION_ID]): TransactionReferenceInput {
+  return { cookie, urlTransactionIds };
+}
+
+/** The dependencies of a provider whose store holds the transaction txn-1. */
+async function dependenciesWithTransaction() {
+  const db = createEmptyDatabase();
+  const transaction = await storeTransaction(db);
+  const { deps } = await providerDependencies({ db });
+  return { deps, transaction };
 }
 
 describe('loadTransaction', () => {
   // OIDC Core 1.0 §3.1.2.3: the transaction cookie names the request this browser is in.
   it('should load the transaction the transaction cookie names', async () => {
-    const db = createEmptyDatabase();
-    const transaction = await storeTransaction(db);
-    const { c } = await providerContext({ db, request: loginRequest(`theme=dark; ${transactionCookie()}`) });
+    const { deps, transaction } = await dependenciesWithTransaction();
 
-    expect(await loadTransaction(c)).toEqual({ transactionId: TRANSACTION_ID, transaction });
+    expect(await loadTransaction(deps, reference(`theme=dark; ${transactionCookie()}`))).toEqual({
+      transactionId: TRANSACTION_ID,
+      transaction,
+    });
   });
 
   it('should answer 400 when the browser has no transaction cookie', async () => {
-    const { c } = await providerContext({ request: loginRequest() });
+    const { deps } = await dependenciesWithTransaction();
 
-    expect(await loadTransaction(c)).toEqual({ kind: 'error', error: NO_TRANSACTION_MESSAGE, statusCode: 400 });
+    expect(await loadTransaction(deps, reference(null))).toEqual({ kind: 'error', error: NO_TRANSACTION_MESSAGE, statusCode: 400 });
+    expect(await loadTransaction(deps, reference('theme=dark'))).toEqual({ kind: 'error', error: NO_TRANSACTION_MESSAGE, statusCode: 400 });
   });
 
   it('should answer 400 when the transaction of the cookie is not stored', async () => {
-    const { c } = await providerContext({ request: requestTo('/login?transaction_id=finished-txn', { headers: { Cookie: transactionCookie('finished-txn') } }) });
+    const { deps } = await providerDependencies();
 
-    expect(await loadTransaction(c)).toEqual({
+    expect(await loadTransaction(deps, reference(transactionCookie('finished-txn'), ['finished-txn']))).toEqual({
       kind: 'error',
       error: 'Auth transaction not found. The session may have expired.',
       statusCode: 400,
@@ -45,33 +58,52 @@ describe('loadTransaction', () => {
   it('should answer 400 for a stored transaction whose expiresAt has passed', async () => {
     const db = createEmptyDatabase();
     await storeTransaction(db, sampleTransaction({ expiresAt: Date.now() - 1000 }));
-    const { c } = await providerContext({ db, request: loginRequest(transactionCookie()) });
+    const { deps } = await providerDependencies({ db });
 
-    expect(await loadTransaction(c)).toEqual({
+    expect(await loadTransaction(deps, reference(transactionCookie()))).toEqual({
       kind: 'error',
       error: 'Auth transaction has expired. Please start the authorization flow again.',
       statusCode: 400,
     });
   });
+
+  // The URL must name the same transaction as the cookie, with exactly one non-empty transaction_id.
+  it.each([
+    ['no transaction_id', []],
+    ['an empty transaction_id', ['']],
+    ['the transaction_id of another transaction', ['txn-2']],
+    ['the transaction_id twice', [TRANSACTION_ID, TRANSACTION_ID]],
+  ])('should answer 400 when the URL has %s', async (_name, urlTransactionIds) => {
+    const { deps } = await dependenciesWithTransaction();
+
+    expect(await loadTransaction(deps, reference(transactionCookie(), urlTransactionIds))).toEqual(INVALID_BINDING);
+  });
+
+  it('should load the transaction only when every submitted transaction ID names it as well', async () => {
+    const { deps, transaction } = await dependenciesWithTransaction();
+
+    expect(await loadTransaction(deps, reference(transactionCookie()), [TRANSACTION_ID])).toEqual({
+      transactionId: TRANSACTION_ID,
+      transaction,
+    });
+    expect(await loadTransaction(deps, reference(transactionCookie()), ['txn-2'])).toEqual(INVALID_BINDING);
+  });
 });
 
 describe('loadTransactionById', () => {
   it('should load the transaction stored under the id', async () => {
-    const db = createEmptyDatabase();
-    const transaction = await storeTransaction(db);
-    const { c } = await providerContext({ db });
+    const { deps, transaction } = await dependenciesWithTransaction();
 
-    expect(await loadTransactionById(c, TRANSACTION_ID)).toEqual({ transaction });
+    expect(await loadTransactionById(deps, TRANSACTION_ID)).toEqual({ transaction });
   });
 
   it('should rethrow a failure of the store that is not a transaction error', async () => {
-    const { c } = await providerContext();
-    c.set('transactionStore', {
+    const transactionStore = {
       async get() {
         throw new Error('store unavailable');
       },
-    });
+    } as unknown as TransactionStorage;
 
-    await expect(loadTransactionById(c, TRANSACTION_ID)).rejects.toThrow('store unavailable');
+    await expect(loadTransactionById({ transactionStore }, TRANSACTION_ID)).rejects.toThrow('store unavailable');
   });
 });

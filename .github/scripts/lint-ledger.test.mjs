@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { lintLedger, lintRepository, normalize, rfcLines, sectionText } from './lint-ledger.mjs';
+import { lintLedger, lintRepository, normalize, sectionText, specFileOf, specLines } from './lint-ledger.mjs';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PATH = 'docs/library-document/src/content/docs/ledger/token/code-used-twice.md';
@@ -32,6 +32,38 @@ const RFC = [
   '3.  Security',
   '',
   '   Keep secrets secret.',
+].join('\n');
+
+/**
+ * A plain-text OpenID Foundation spec of three pages. Its running header is the
+ * title and the date, indented, where an RFC has its number.
+ */
+const OIDF = [
+  'Final                                                        A. Author',
+  '',
+  '6.3.2.  Signed Request Object',
+  '',
+  '   The Authorization Server MUST return an error if signature validation',
+  '   fails.',
+  '',
+  '6.3.3.  Request Parameter Assembly and Validation',
+  '',
+  '   If the same parameter exists both in the',
+  '',
+  'Author, et al.                                                 [Page 1]',
+  '\f',
+  '                         Example Spec 1.0           December 2023',
+  '',
+  '   Request Object and the OAuth Authorization Request parameters, the',
+  '   parameter in the Request Object is used.',
+  '',
+  'Author, et al.                                                 [Page 2]',
+  '\f',
+  '                         Example Spec 1.0           December 2023',
+  '',
+  '7.  Self-Issued OpenID Provider',
+  '',
+  '   A page of its own.',
 ].join('\n');
 
 const CONTEXT = {
@@ -189,6 +221,15 @@ describe('lintLedger', () => {
       assert.deepEqual(rules(record({ specs: '[RFC 9999 §2]' }, body)), []);
     });
 
+    it('accepts a quotation from an OpenID Foundation spec that runs across a page break', () => {
+      const context = { ...CONTEXT, specText: (file) => (file === 'openid-connect-core-1_0.txt' ? OIDF : undefined) };
+      const body = BODY.replace('— RFC 9999 §1', '— OIDC Core 1.0 §6.3.3').replace(
+        'The server MUST\n> deny the request.',
+        'If the same parameter exists both in the Request Object and the OAuth\n> Authorization Request parameters, the parameter in the Request Object is used.',
+      );
+      assert.deepEqual(rules(record({ specs: '[OIDC Core 1.0 §6.3.3]' }, body), context), []);
+    });
+
     it('accepts a quotation from a subsection of the section named', () => {
       const body = BODY.replace('— RFC 9999 §1', '— RFC 9999 §2').replace('The server MUST\n> deny the request.', 'Refresh tokens are long-lived.');
       assert.deepEqual(rules(record({ specs: '[RFC 9999 §2]' }, body)), []);
@@ -216,6 +257,8 @@ describe('lintLedger', () => {
     it('rejects a quotation from a spec the repository keeps no copy of', () => {
       const body = BODY.replace('— RFC 9999 §1', '— OIDC Core 1.0 §3.1.3.2');
       assert.deepEqual(rules(record({ specs: '[OIDC Core 1.0 §3.1.3.2]' }, body)), ['spec-copy-missing']);
+      const unnamed = BODY.replace('— RFC 9999 §1', '— JARM §2.3');
+      assert.deepEqual(rules(record({ specs: '[JARM §2.3]' }, unnamed)), ['spec-copy-missing']);
     });
   });
 
@@ -230,17 +273,30 @@ describe('lintLedger', () => {
 });
 
 describe('reading a spec copy', () => {
+  it('names the copy of an RFC by its number, and of another spec by SPEC_FILES', () => {
+    assert.equal(specFileOf('RFC 6749'), 'rfc6749.txt');
+    assert.equal(specFileOf('OIDC Core 1.0'), 'openid-connect-core-1_0.txt');
+    assert.equal(specFileOf('JARM'), undefined);
+  });
+
   it('drops the page footer and header', () => {
-    const lines = rfcLines(RFC);
+    const lines = specLines(RFC);
     assert.ok(!lines.some((line) => line.includes('[Page 1]') || line.startsWith('RFC 9999')));
     assert.ok(lines[0].startsWith('Internet Engineering Task Force'));
   });
 
+  it('drops the running header of an OpenID Foundation spec, which every page after the first starts with', () => {
+    const lines = specLines(OIDF);
+    assert.ok(!lines.some((line) => line.includes('[Page') || line.includes('Example Spec 1.0')));
+    assert.ok(lines[0].startsWith('Final'));
+    assert.ok(lines.includes('   A page of its own.'));
+  });
+
   it('takes a section up to the next section of the same or a higher level', () => {
-    const text = sectionText(rfcLines(RFC), '2');
+    const text = sectionText(specLines(RFC), '2');
     assert.match(text, /Refresh tokens/);
     assert.doesNotMatch(text, /Keep secrets/);
-    assert.equal(sectionText(rfcLines(RFC), '4'), undefined);
+    assert.equal(sectionText(specLines(RFC), '4'), undefined);
   });
 
   it('compares words regardless of line breaks', () => {

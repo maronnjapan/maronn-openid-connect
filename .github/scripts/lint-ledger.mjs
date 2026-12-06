@@ -73,20 +73,39 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MODULE_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const TEST_SEPARATOR = ' › ';
 
+/**
+ * The copies of the specs that are not RFCs, by the name the records give them
+ * (`OIDC Core 1.0 §6.3.3`). Each is the text version its publisher serves.
+ */
+export const SPEC_FILES = {
+  'OIDC Core 1.0': 'openid-connect-core-1_0.txt',
+};
+
 /** The file name of the copy of a spec, or undefined when no copy can be named. */
 export function specFileOf(name) {
   const rfc = /^RFC (\d{4})$/.exec(name);
-  return rfc ? `rfc${rfc[1]}.txt` : undefined;
+  return rfc ? `rfc${rfc[1]}.txt` : SPEC_FILES[name];
 }
 
-/** The lines of a plain-text RFC without the page headers, footers and form feeds. */
-export function rfcLines(text) {
-  return text.split('\f').flatMap((page, index) => {
-    const lines = page.split(/\r?\n/);
+/**
+ * The lines of a paged plain-text spec without the page headers, footers and form feeds.
+ *
+ * The copies are the text versions xml2rfc makes, of an RFC or of an OpenID
+ * Foundation spec. A page ends with a footer that ends in `[Page N]`, and every
+ * page after the first starts with the running header of the document: `RFC 6749
+ * OAuth 2.0 October 2012` in an RFC, the title and the date in an OpenID
+ * Foundation spec. The first line of such a page is dropped when it starts with
+ * `RFC <number>`, or when every page after the first starts with that line.
+ */
+export function specLines(text) {
+  const pages = text.split('\f').map((page) => page.split(/\r?\n/));
+  const starts = pages.slice(1).map((lines) => lines.find((line) => line.trim())).filter((line) => line !== undefined);
+  const runningHeader = starts.length > 1 && starts.every((line) => line === starts[0]) ? starts[0] : undefined;
+  return pages.flatMap((lines, index) => {
     const filled = lines.map((line, at) => (line.trim() ? at : -1)).filter((at) => at >= 0);
     const drop = new Set();
     if (filled.length > 0 && /\[Page \d+\]\s*$/.test(lines[filled.at(-1)])) drop.add(filled.at(-1));
-    if (index > 0 && filled.length > 0 && /^RFC \d+ /.test(lines[filled[0]])) drop.add(filled[0]);
+    if (index > 0 && filled.length > 0 && (/^RFC \d+ /.test(lines[filled[0]]) || lines[filled[0]] === runningHeader)) drop.add(filled[0]);
     return lines.filter((_, at) => !drop.has(at));
   });
 }
@@ -291,7 +310,7 @@ function lintQuotations(quotations, specs, context, report, specsLine) {
       report(line, 'spec-copy-missing', `${SPECS_ROOT} has no copy of ${name}${file ? ` (${file})` : ''}`);
       continue;
     }
-    const lines = rfcLines(copy);
+    const lines = specLines(copy);
     const scope = section === undefined ? lines.join('\n') : sectionText(lines, section);
     if (scope === undefined) {
       report(line, 'quote-not-in-spec', `${name} has no section ${section}`);

@@ -7,6 +7,10 @@
 | ファイル | 仕様 | 取り出し元 |
 | --- | --- | --- |
 | `rfc6749.txt` | RFC 6749 The OAuth 2.0 Authorization Framework | https://datatracker.ietf.org/doc/html/rfc6749 の本文（改ページは改ページ文字にした） |
+| `rfc7517.txt` | RFC 7517 JSON Web Key (JWK) | https://www.rfc-editor.org/rfc/rfc7517.txt |
+| `rfc8705.txt` | RFC 8705 OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens | https://www.rfc-editor.org/rfc/rfc8705.txt |
+| `rfc9440.txt` | RFC 9440 Client-Cert HTTP Header Field | https://www.rfc-editor.org/rfc/rfc9440.txt |
+| `rfc9449.txt` | RFC 9449 OAuth 2.0 Demonstrating Proof of Possession (DPoP) | https://www.rfc-editor.org/rfc/rfc9449.txt |
 | `openid-connect-core-1_0.txt` | OpenID Connect Core 1.0 incorporating errata set 2（2023-12-15）。台帳では `OIDC Core 1.0` と書く | https://openid.net/specs/openid-connect-core-1_0.txt |
 
 - RFC のファイル名は `rfc<番号>.txt` にする。台帳の記録が新しい仕様を引くときに、その仕様の写しをここに足す。

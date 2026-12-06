@@ -1,6 +1,10 @@
 import { TokenError } from '@maronn-openid-connect/core';
 import { BackchannelAuthenticationError } from '@maronn-openid-connect/experimental/ciba';
-import { BackchannelAuthenticationEndpointError, noStore } from '../response.js';
+import {
+  BackchannelAuthenticationEndpointError,
+  noStore,
+  type BackchannelAuthenticationEndpointResponse,
+} from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -17,7 +21,7 @@ export const meta = step({
 });
 
 /**
- * エラーに応じた OAuth のエラーレスポンスで応答する。
+ * エラーを、OAuth のエラーレスポンスの記述にして返す。
  *
  * ボディは `error` と `error_description` を持つ JSON で、どの場合も `noStore()` でキャッシュを禁じる（CIBA §13、RFC 6749 §5.2）。
  * エラーの種類ごとに、次のように応答する。
@@ -29,22 +33,19 @@ export const meta = step({
  * @spec CIBA Core 1.0 §13
  * @spec RFC 6749 §5.2
  */
-export function respondBackchannelAuthenticationError(c: any, error: unknown): Response {
-  noStore(c);
+export function respondBackchannelAuthenticationError(error: unknown): BackchannelAuthenticationEndpointResponse {
   if (error instanceof BackchannelAuthenticationEndpointError) {
-    for (const [name, value] of Object.entries(error.response.headers ?? {})) {
-      c.header(name, value);
-    }
-    return c.json(error.response.body, error.response.status);
+    return noStore(error.response);
   }
   if (error instanceof BackchannelAuthenticationError) {
-    return c.json({ error: error.code, error_description: error.errorDescription }, error.statusCode);
+    return noStore({ status: error.statusCode, body: { error: error.code, error_description: error.errorDescription } });
   }
   if (error instanceof TokenError) {
-    if (error.wwwAuthenticate) {
-      c.header('WWW-Authenticate', error.wwwAuthenticate);
-    }
-    return c.json({ error: error.error, error_description: error.errorDescription }, error.statusCode);
+    return noStore({
+      status: error.statusCode,
+      body: { error: error.error, error_description: error.errorDescription },
+      headers: error.wwwAuthenticate ? { 'WWW-Authenticate': error.wwwAuthenticate } : undefined,
+    });
   }
-  return c.json({ error: 'server_error' }, 500);
+  return noStore({ status: 500, body: { error: 'server_error' } });
 }

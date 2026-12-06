@@ -1,4 +1,4 @@
-import { noStore } from '../response.js';
+import { noStore, type BackchannelAuthenticationEndpointResponse } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -15,7 +15,7 @@ export const meta = step({
 });
 
 /**
- * `auth_req_id` を含む JSON を 200 で返す。
+ * `auth_req_id` を含む JSON を、200 の記述にして返す。
  *
  * ボディは `response`（`auth_req_id`、`expires_in`、`interval`）で、認証リクエストを受け付けたことをクライアントに伝える（CIBA §7.3）。
  * `auth_req_id` はトークンの取得に使う秘密の値なので、`noStore()` でトークンレスポンスと同じくキャッシュを禁じる（RFC 6749 §5.1）。
@@ -23,7 +23,6 @@ export const meta = step({
  * @spec CIBA Core 1.0 §7.3
  * @spec RFC 6749 §5.1
  */
-export function respondBackchannelAuthentication(c: any, response: object): Response {
-  noStore(c);
-  return c.json(response);
+export function respondBackchannelAuthentication(response: object): BackchannelAuthenticationEndpointResponse {
+  return noStore({ status: 200, body: response });
 }

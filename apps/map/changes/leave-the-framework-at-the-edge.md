@@ -160,16 +160,6 @@ token を依存の上で動かす前に、下の helper を先に移す。
 依存の組み立てが ID トークンの署名鍵を必ず入れ、`idTokenHintJwks()` が鍵の集合を必ず返すようになったので、鍵が無いときの分岐（`jwksProvider is not configured`）は起きなくなり、消した。
 その分岐だけを確かめていたテストも消し、鍵の集合を読めないときのテストは `jwksProvider` をオプションで渡す形に変えた。
 
-## authenticateCibaClient <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/authenticate-client.ts#authenticateCibaClient -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
-<!-- 届く先: hono:backchannel-authentication -->
-共有の `verifyPresentedClientCredential()` が依存を受け取るようになったので、`dependenciesOf(c)` で渡す。
-このエンドポイントのステップを依存の上に移すまでの、移行の形である。
-
-<!-- 関連するテスト（17）: should return the registered client for a valid client_secret_basic secret / should return the registered client for a valid client_secret_post secret / should reject a wrong secret with invalid_client and status 401 / should reject a confidential client that presents no secret with invalid_client / should reject a Basic header together with a posted secret with invalid_request / should return the registered client for a client assertion for the backchannel authentication endpoint / should reject a client assertion for the token endpoint with invalid_client / should acknowledge a request for a known user with an auth_req_id it can poll with / should answer a wrong client secret with 401 invalid_client and WWW-Authenticate / should answer a login_hint that matches no user with 400 unknown_user_id ほか 7。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: クライアントの認証の結果は変わらないので、既存のテストは移す前と同じ結果を返すことの確かめに使う。
-
 ## verifyDpopRequestProof <!-- hono:oidc-provider/features/dpop/proof.ts#verifyDpopRequestProof -->
 
 <!-- 自動要約: 宣言を `verifyDpopRequestProof(c, proof, target)` から `verifyDpopRequestProof(deps, proof, target)` に変えた / 処理 `const config = deps.config`: 式を書き換えた / `await validateDpopProofNonce()` の呼び出し: 引数の 式を書き換えた / `dpopNonceKeyOf()` の呼び出し: 引数の 式を書き換えた / `await consumeDpopProofJti()` の呼び出し: 引数の 式を書き換えた / JSDoc を変えた -->
@@ -1310,7 +1300,7 @@ JWT にする内容、呼び出し元に見せる範囲、RS256 の鍵を選ぶ�
 <!-- 届く先: hono:revocation -->
 リクエストコンテキストにヘッダーを設定せず、応答の記述に `Cache-Control: no-store` と `Pragma: no-cache` を足して返す。
 レスポンスが指定したヘッダーを同じ名前なら優先するのは、今まで `noStore(c)` の後に `c.header()` でヘッダーを設定していた順と同じである。
-デバイス認可のエンドポイントの `noStore()` も同じ形にした。CIBA のエンドポイントの `response.ts` にも同じ名前の関数があり、そのエンドポイントを移すときに同じ形にする。
+デバイス認可とバックチャネル認証（CIBA）のエンドポイントの `noStore()` も同じ形にした。
 
 ## revoke <!-- nextjs:app/(revocation)/revoke/route.ts#revoke -->
 
@@ -1726,3 +1716,67 @@ Hono と同じ内容の共有のステップ。今までのブロックと同じ
 <!-- 届く先: なし -->
 依存を `dependencies()` で受け取り、`deviceAuthorization()` に渡す。返った応答の記述を `toResponse()` でレスポンスにし、今までどおり `clientCors` のヘッダーを付ける。
 署名鍵を読み込めないときは、503 の `server_error`（`signingKeysUnavailable()`）で応答するようになる。今までのデバイス認可エンドポイントは、鍵を読まずに応答していた。鍵を使わないエンドポイントも止めるのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。
+
+## backchannelAuthentication <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/pipeline.ts#backchannelAuthentication -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:backchannel-authentication -->
+バックチャネル認証エンドポイントのブロックを、依存とリクエストを受け取り応答の記述を返す関数に移す。名前は、Next.js の Route Handler でブロックを持つ関数と同じにした。
+ルートは `dependenciesOf()` と `c.req.raw` を渡し、返った記述を `sendResponse()` でルーターのレスポンスにするだけになる。どの応答にも付けるヘッダーは無いので、`responseHeaders` は持たない。
+ブロックの並び、マーカー、ステップが投げたら `respondBackchannelAuthenticationError()` で応答する形は変えない。
+地図の根は、ブロックを持つこの関数になる。ルートの登録の行は根の外に出るので、理由付きの追えない配線として残る。
+
+<!-- 関連するテスト（10）: should acknowledge a request for a known user with an auth_req_id it can poll with / should answer a wrong client secret with 401 invalid_client and WWW-Authenticate / should answer a login_hint that matches no user with 400 unknown_user_id / should answer a request without a hint with 400 invalid_request / should answer a client registered for the ping delivery mode with 400 unauthorized_client / should hand OPTIONS $path to the provider / should hand OPTIONS $path to the provider / should answer authorization_pending while the user has not decided / should reject an auth_req_id presented by a different client / should authenticate a client assertion at the backchannel authentication endpoint。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: バックチャネル認証の応答（ステータス、ボディ、`WWW-Authenticate`、no-store）は変わらないので、アプリを通す既存のテストは移す前と同じ応答を返すことの確かめに使う。ステップを直接呼ぶテストは新しい引数と記述に合わせて直し、マッパーのテスト（request.test.ts）と `noStore()` のテスト（response.test.ts）を足した。
+
+## backchannelAuthenticationRequestOf <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/request.ts#backchannelAuthenticationRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:backchannel-authentication -->
+バックチャネル認証リクエストから、ステップが読む値（`Content-Type`、`Authorization`、ボディ）を Web 標準の `Request` で取り出すマッパーを足す。
+ボディはここで一度だけ読み、`Content-Type` を確かめる前に読む。Hono の `c.req.text()` のキャッシュは通らないので、前のミドルウェアがボディを読んでいると `null` になり、`parseBackchannelAuthenticationRequest()` が 500 の `server_error` にする。
+投げずに生の値を返し、確かめるのはステップに任せる。
+
+## noStore <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/response.ts#noStore -->
+
+<!-- 自動要約: 宣言を `noStore(c)` から `noStore(response)` に変えた / `return { ...response, headers }` を足した / 処理 `c.header('Cache-Control', 'no-store')` を消した / 処理 `c.header('Pragma', 'no-cache')` を消した / 処理 `終わり` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:backchannel-authentication -->
+リクエストコンテキストにヘッダーを設定せず、応答の記述に `Cache-Control: no-store` と `Pragma: no-cache` を足して返す。失効エンドポイントとデバイス認可エンドポイントの `noStore()` と同じ形である。
+レスポンスが指定したヘッダーを同じ名前なら優先するのは、今まで `noStore(c)` の後に `c.header()` でヘッダーを設定していた順と同じである。
+
+## authenticateCibaClient <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/authenticate-client.ts#authenticateCibaClient -->
+
+<!-- 自動要約: 宣言を `authenticateCibaClient(c, params, authorization)` から `authenticateCibaClient(deps, params, authorization)` に変えた / 処理 `const tokenClientResolver = deps.tokenClientResol…`: 式を書き換えた / `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:backchannel-authentication -->
+リクエストコンテキストではなく、使う依存（クライアントの認証の依存と `tokenClientResolver`）だけを受け取り、共有の `verifyPresentedClientCredential()` にそのまま渡す。
+前の変更で `dependenciesOf(c)` で渡していた、移行の形を終える。`tokenClientResolver` は、今まで `c.get()` で読んでいたものと同じ、依存の値である。
+クライアントを認証する内容と順序は変えない。
+
+## createBackchannelAuthenticationRequest <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/create-request.ts#createBackchannelAuthenticationRequest -->
+
+<!-- 自動要約: 宣言を `createBackchannelAuthenticationRequest(c, params, client)` から `createBackchannelAuthenticationRequest(deps, params, client)` に変えた / `return processBackchannelAuthenticationRequest({ …`: 引数の `cibaStore` を `deps.cibaAuthenticationRequestStore` に変えた / `return processBackchannelAuthenticationRequest({ …`: 引数の `: deps.cibaUserResolver` を足した / `processBackchannelAuthenticationRequest()` の呼び出し: 引数の `cibaStore` を `deps.cibaAuthenticationRequestStore` に変えた / `processBackchannelAuthenticationRequest()` の呼び出し: 引数の `: deps.cibaUserResolver` を足した / 処理 `const cibaStore = c.get('cibaAuthenticationReques…` を消した -->
+<!-- 届く先: hono:backchannel-authentication -->
+リクエストコンテキストではなく、使う依存（`cibaAuthenticationRequestStore` と `cibaUserResolver`）だけを受け取る。どちらも ciba の機能の `context` のフックが依存に足すもので、今まで `c.get()` で読んでいたものと同じである。`createApp()` か `applyOidc()` に渡した `cibaUserResolver` も、今までどおり既定の処理の代わりに使われる。
+検証の順序、保存するレコード、返すボディは変えない。
+
+## parseBackchannelAuthenticationRequest <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/parse-request.ts#parseBackchannelAuthenticationRequest -->
+
+<!-- 自動要約: 宣言を `parseBackchannelAuthenticationRequest(c)` から `parseBackchannelAuthenticationRequest(input)` に変えた / 条件 `!isFormUrlEncoded(input.contentType ?? '')`: `input.` を足した / 条件 `!isFormUrlEncoded(input.contentType ?? '')`: `?? ''` を足した / `isFormUrlEncoded()` の呼び出し: 引数の `input.` を足した / `isFormUrlEncoded()` の呼び出し: 引数の `?? ''` を足した / 条件 `input.body === null` を足した（失敗で抜ける） -->
+<!-- 届く先: hono:backchannel-authentication -->
+リクエストコンテキストを受け取らず、マッパー（`backchannelAuthenticationRequestOf()`）が取り出した値を受け取る同期の関数にする。
+`Content-Type` を最初に確かめる順と、繰り返したパラメータを名前を出して拒否することは変えない。
+ボディを読めなかったとき（`null`）は、移す前に `c.req.text()` が投げたときと同じく、投げて 500 の `server_error` にする。
+
+## respondBackchannelAuthenticationError <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/respond-error.ts#respondBackchannelAuthenticationError -->
+
+<!-- 自動要約: 宣言を `respondBackchannelAuthenticationError(c, error)` から `respondBackchannelAuthenticationError(error)` に変えた / `return noStore(error.response)`: `c.json()` を `noStore()` に置き換えた / `return noStore(error.response)`: 引数 `error.response` を足した / `return noStore(error.response)`: 引数 `error.response.body` を消した / `return noStore(error.response)`: 引数 `error.response.status` を消した / `noStore()` の呼び出し を足した（2 箇所） -->
+<!-- 届く先: hono:backchannel-authentication -->
+フレームワークのレスポンスを作らず、OAuth のエラーレスポンスを記述として返す。
+投げられた値ごとのステータス、ボディ、`WWW-Authenticate` と、キャッシュさせないヘッダーは変えない。`BackchannelAuthenticationEndpointError` が指定したヘッダーを、キャッシュさせないヘッダーより優先することも変えない。
+
+## respondBackchannelAuthentication <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/respond.ts#respondBackchannelAuthentication -->
+
+<!-- 自動要約: 宣言を `respondBackchannelAuthentication(c, response)` から `respondBackchannelAuthentication(response)` に変えた / `return noStore({ status, body })`: `c.json()` を `noStore()` に置き換えた / `return noStore({ status, body })`: 引数の 式を書き換えた / `noStore()` の呼び出し を足した / `noStore()` の呼び出し を消した / JSDoc を変えた -->
+<!-- 届く先: hono:backchannel-authentication -->
+フレームワークのレスポンスを作らず、`auth_req_id` を含むボディを、キャッシュさせないヘッダーを付けた 200 の記述として返す。
+リクエストコンテキストを使わなくなったので、受け取るのはボディだけになる。ボディの内容は変えない。

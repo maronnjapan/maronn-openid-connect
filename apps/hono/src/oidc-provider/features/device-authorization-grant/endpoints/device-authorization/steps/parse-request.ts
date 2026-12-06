@@ -31,32 +31,48 @@ function isFormUrlEncoded(contentType: string): boolean {
 }
 
 /**
- * ボディと `Authorization` ヘッダーを読み取って返す。
+ * デバイス認可リクエストから、このステップが読む値。
+ *
+ * 縁のマッパー（request.ts の `deviceAuthorizationRequestOf()`）が、加工しない値を入れる。
+ */
+export interface DeviceAuthorizationRequestInput {
+  /** `Content-Type` ヘッダーの値。無ければ null。 */
+  contentType: string | null;
+  /** `Authorization` ヘッダーの値。無ければ null。 */
+  authorization: string | null;
+  /** ボディ。読めなかったときは null。 */
+  body: string | null;
+}
+
+/**
+ * ボディのパラメータと `Authorization` ヘッダーの値を返す。
  *
  * リクエストボディのパラメータを `params` に、`Authorization` ヘッダーの値（ないときは空文字列）を `authorization` に入れて返す。
  *
  * @spec RFC 8628 §3.1
  * @spec RFC 6749 §3.1
  * @throws {DeviceAuthorizationEndpointError} `invalid_request`: `Content-Type` が `application/x-www-form-urlencoded` でないとき、または同じパラメータが 2 回以上あるとき（ステータスは 400）。
+ * @throws {Error} ボディを読めなかったとき（500 の `server_error` で応答する）
  */
-export async function parseDeviceAuthorizationRequest(
-  c: any,
-): Promise<{ params: Record<string, string>; authorization: string }> {
-  const contentType = c.req.header('Content-Type') ?? '';
-  if (!isFormUrlEncoded(contentType)) {
+export function parseDeviceAuthorizationRequest(
+  input: DeviceAuthorizationRequestInput,
+): { params: Record<string, string>; authorization: string } {
+  if (!isFormUrlEncoded(input.contentType ?? '')) {
     throw new DeviceAuthorizationEndpointError({
       status: 400,
       body: { error: 'invalid_request', error_description: 'Device authorization requests must use application/x-www-form-urlencoded' },
     });
   }
+  if (input.body === null) {
+    throw new Error('The body of the device authorization request could not be read');
+  }
 
   // 同じパラメータの繰り返しは禁じられている（RFC 6749 §3.1 の MUST NOT）ので、ボディを文字列のまま読む。
   // `URLSearchParams` の要素を順にたどれば重複を検出でき、最後の値だけが黙って残ることもない。
-  const rawBody = await c.req.text();
   const params: Record<string, string> = {};
   const seen = new Set<string>();
   let duplicateKey: string | undefined;
-  for (const [key, value] of new URLSearchParams(rawBody)) {
+  for (const [key, value] of new URLSearchParams(input.body)) {
     if (seen.has(key)) {
       duplicateKey = key;
       break;
@@ -72,6 +88,5 @@ export async function parseDeviceAuthorizationRequest(
     });
   }
 
-  const authorization = c.req.header('Authorization') ?? '';
-  return { params, authorization };
+  return { params, authorization: input.authorization ?? '' };
 }

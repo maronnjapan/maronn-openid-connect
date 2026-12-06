@@ -170,16 +170,6 @@ token を依存の上で動かす前に、下の helper を先に移す。
 <!-- 関連するテスト（17）: should return the registered client for a valid client_secret_basic secret / should return the registered client for a valid client_secret_post secret / should reject a wrong secret with invalid_client and status 401 / should reject a confidential client that presents no secret with invalid_client / should reject a Basic header together with a posted secret with invalid_request / should return the registered client for a client assertion for the backchannel authentication endpoint / should reject a client assertion for the token endpoint with invalid_client / should acknowledge a request for a known user with an auth_req_id it can poll with / should answer a wrong client secret with 401 invalid_client and WWW-Authenticate / should answer a login_hint that matches no user with 400 unknown_user_id ほか 7。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: クライアントの認証の結果は変わらないので、既存のテストは移す前と同じ結果を返すことの確かめに使う。
 
-## authenticateDeviceClient <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/authenticate-client.ts#authenticateDeviceClient -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
-<!-- 届く先: hono:device-authorization -->
-共有の `verifyPresentedClientCredential()` が依存を受け取るようになったので、`dependenciesOf(c)` で渡す。
-このエンドポイントのステップを依存の上に移すまでの、移行の形である。
-
-<!-- 関連するテスト（21）: should return the registered client for a valid client_secret_basic secret / should return a public client that presents only its client_id / should reject a wrong secret with invalid_client and status 401 / should reject an unknown client_id with invalid_client / should reject client_secret_post for a client registered only for client_secret_basic / should return the registered client for a client assertion for the device authorization endpoint / should reject a client assertion for the token endpoint with invalid_client / should answer a registered device client with a device_code and user_code it can use / should answer a request without the openid scope with a device_code for that scope / should answer a request without the openid scope with 400 invalid_scope when requireOpenIdScope is set ほか 11。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: クライアントの認証の結果は変わらないので、既存のテストは移す前と同じ結果を返すことの確かめに使う。
-
 ## verifyDpopRequestProof <!-- hono:oidc-provider/features/dpop/proof.ts#verifyDpopRequestProof -->
 
 <!-- 自動要約: 宣言を `verifyDpopRequestProof(c, proof, target)` から `verifyDpopRequestProof(deps, proof, target)` に変えた / 処理 `const config = deps.config`: 式を書き換えた / `await validateDpopProofNonce()` の呼び出し: 引数の 式を書き換えた / `dpopNonceKeyOf()` の呼び出し: 引数の 式を書き換えた / `await consumeDpopProofJti()` の呼び出し: 引数の 式を書き換えた / JSDoc を変えた -->
@@ -1329,7 +1319,7 @@ JWT にする内容、呼び出し元に見せる範囲、RS256 の鍵を選ぶ�
 <!-- 届く先: hono:revocation -->
 リクエストコンテキストにヘッダーを設定せず、応答の記述に `Cache-Control: no-store` と `Pragma: no-cache` を足して返す。
 レスポンスが指定したヘッダーを同じ名前なら優先するのは、今まで `noStore(c)` の後に `c.header()` でヘッダーを設定していた順と同じである。
-CIBA とデバイス認可のエンドポイントの `response.ts` にも同じ名前の関数があり、それぞれのエンドポイントを移すときに同じ形にする。
+デバイス認可のエンドポイントの `noStore()` も同じ形にした。CIBA のエンドポイントの `response.ts` にも同じ名前の関数があり、そのエンドポイントを移すときに同じ形にする。
 
 ## revoke <!-- nextjs:app/(revocation)/revoke/route.ts#revoke -->
 
@@ -1596,3 +1586,75 @@ CORS のヘッダーの付け方は変わらない。
 <!-- 届く先: なし -->
 依存を `dependencies()` で受け取り、`responseHeaders` を用意して `pushAuthorizationRequest()` に渡す。返った応答の記述を `toResponse()` でレスポンスにし、ブロックが `responseHeaders` に入れたヘッダー（dpop の機能の `DPoP-Nonce`）も付けて、今までどおり `clientCors` のヘッダーを付ける。
 署名鍵を読み込めないときは、503 の `server_error`（`signingKeysUnavailable()`）で応答するようになる。今までの PAR エンドポイントは、鍵を読まずに応答していた。鍵を使わないエンドポイントも止めるのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。
+
+## deviceAuthorization <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/pipeline.ts#deviceAuthorization -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:device-authorization -->
+デバイス認可エンドポイントのブロックを、依存とリクエストを受け取り応答の記述を返す関数に移す。名前は、Next.js の Route Handler でブロックを持つ関数と同じにした。
+ルートは `dependenciesOf()` と `c.req.raw` を渡し、返った記述を `sendResponse()` でルーターのレスポンスにするだけになる。どの応答にも付けるヘッダーは無いので、`responseHeaders` は持たない。
+ブロックの並び、マーカー、ステップが投げたら `respondDeviceAuthorizationError()` で応答する形は変えない。
+地図の根は、ブロックを持つこの関数になる。ルートの登録の行は根の外に出るので、理由付きの追えない配線として残る。
+
+<!-- 関連するテスト（14）: should answer a registered device client with a device_code and user_code it can use / should answer a request without the openid scope with a device_code for that scope / should answer a request without the openid scope with 400 invalid_scope when requireOpenIdScope is set / should answer a wrong client secret with 401 invalid_client / should answer a client without the device_code grant with 400 unauthorized_client / should answer GET with 405 and Allow: POST / should hand OPTIONS $path to the provider / should hand OPTIONS $path to the provider / should answer authorization_pending while the user has not decided / should refuse the verification steps without the browser binding cookie ほか 4。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: デバイス認可の応答（ステータス、ボディ、`WWW-Authenticate`、no-store）は変わらないので、アプリを通す既存のテストは移す前と同じ応答を返すことの確かめに使う。ステップを直接呼ぶテストは新しい引数と記述に合わせて直し、マッパーのテスト（request.test.ts）と `noStore()` のテスト（response.test.ts）を足した。
+
+## deviceAuthorizationRequestOf <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/request.ts#deviceAuthorizationRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:device-authorization -->
+デバイス認可リクエストから、ステップが読む値（`Content-Type`、`Authorization`、ボディ）を Web 標準の `Request` で取り出すマッパーを足す。
+ボディはここで一度だけ読み、`Content-Type` を確かめる前に読む。Hono の `c.req.text()` のキャッシュは通らないので、前のミドルウェアがボディを読んでいると `null` になり、`parseDeviceAuthorizationRequest()` が 500 の `server_error` にする。
+投げずに生の値を返し、確かめるのはステップに任せる。
+
+## noStore <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/response.ts#noStore -->
+
+<!-- 自動要約: 宣言を `noStore(c)` から `noStore(response)` に変えた / `return { ...response, headers }` を足した / 処理 `c.header('Cache-Control', 'no-store')` を消した / 処理 `c.header('Pragma', 'no-cache')` を消した / 処理 `終わり` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:device-authorization -->
+リクエストコンテキストにヘッダーを設定せず、応答の記述に `Cache-Control: no-store` と `Pragma: no-cache` を足して返す。失効エンドポイントの `noStore()` と同じ形である。
+レスポンスが指定したヘッダーを同じ名前なら優先するのは、今まで `noStore(c)` の後に `c.header()` でヘッダーを設定していた順と同じである。
+
+## issueDeviceCodes <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/issue-device-code.ts#issueDeviceCodes -->
+
+<!-- 自動要約: 宣言を `issueDeviceCodes(c, client, scope)` から `issueDeviceCodes(deps, client, scope)` に変えた / 処理 `const deviceStore = deps.deviceAuthorizationStore`: 式を書き換えた -->
+<!-- 届く先: hono:device-authorization -->
+リクエストコンテキストではなく、使う依存（`deviceAuthorizationStore`）だけを受け取る。device-authorization-grant の機能が依存に足すストアで、今まで `c.get()` で読んでいたものと同じである。
+コードの作り方、有効期間、ポーリングの間隔、保存するレコードは変えない。
+
+## parseDeviceAuthorizationRequest <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/parse-request.ts#parseDeviceAuthorizationRequest -->
+
+<!-- 自動要約: 宣言を `parseDeviceAuthorizationRequest(c)` から `parseDeviceAuthorizationRequest(input)` に変えた / 条件 `!isFormUrlEncoded(input.contentType ?? '')`: `input.` を足した / 条件 `!isFormUrlEncoded(input.contentType ?? '')`: `?? ''` を足した / `isFormUrlEncoded()` の呼び出し: 引数の `input.` を足した / `isFormUrlEncoded()` の呼び出し: 引数の `?? ''` を足した / 条件 `input.body === null` を足した（失敗で抜ける） -->
+<!-- 届く先: hono:device-authorization -->
+リクエストコンテキストを受け取らず、マッパー（`deviceAuthorizationRequestOf()`）が取り出した値を受け取る同期の関数にする。
+`Content-Type` を最初に確かめる順と、繰り返したパラメータを名前を出して拒否することは変えない。
+ボディを読めなかったとき（`null`）は、移す前に `c.req.text()` が投げたときと同じく、投げて 500 の `server_error` にする。
+
+## respondDeviceAuthorizationError <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/respond-error.ts#respondDeviceAuthorizationError -->
+
+<!-- 自動要約: 宣言を `respondDeviceAuthorizationError(c, error)` から `respondDeviceAuthorizationError(error)` に変えた / `return noStore(error.response)`: `c.json()` を `noStore()` に置き換えた / `return noStore(error.response)`: 引数 `error.response` を足した / `return noStore(error.response)`: 引数 `error.response.body` を消した / `return noStore(error.response)`: 引数 `error.response.status` を消した / `noStore()` の呼び出し を足した（2 箇所） -->
+<!-- 届く先: hono:device-authorization -->
+フレームワークのレスポンスを作らず、OAuth のエラーレスポンスを記述として返す。
+投げられた値ごとのステータス、ボディ、`WWW-Authenticate` と、キャッシュさせないヘッダーは変えない。`DeviceAuthorizationEndpointError` が指定したヘッダーを、キャッシュさせないヘッダーより優先することも変えない。
+
+## respondDeviceAuthorization <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/respond.ts#respondDeviceAuthorization -->
+
+<!-- 自動要約: 宣言を `respondDeviceAuthorization(c, record)` から `respondDeviceAuthorization(deps, record)` に変えた / `return noStore({ status, body })`: `c.json()` を `noStore()` に置き換えた / `return noStore({ status, body })`: 引数の 式を書き換えた / `buildDeviceAuthorizationResponse()` の呼び出し: 引数の `deps.` を足した / `noStore()` の呼び出し を足した / 処理 `const config = c.get('config')` を消した -->
+<!-- 届く先: hono:device-authorization -->
+フレームワークのレスポンスを作らず、デバイス認可レスポンスを、キャッシュさせないヘッダーを付けた 200 の記述として返す。
+`verification_uri` を作る発行者の URL は、リクエストコンテキストの代わりに依存の設定（`config.issuer`）から読む。今まで `c.get('config')` で読んでいたものと同じ設定である。
+ボディの内容は変えない。
+
+## validateDeviceAuthorizationRequest <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/validate-request.ts#validateDeviceAuthorizationRequest -->
+
+<!-- 自動要約: 宣言を `validateDeviceAuthorizationRequest(c, params, client)` から `validateDeviceAuthorizationRequest(deps, params, client)` に変えた / 処理 `const config = deps.config`: 式を書き換えた -->
+<!-- 届く先: hono:device-authorization -->
+リクエストコンテキストではなく、使う依存（`config`）だけを受け取る。
+グラントの登録、`scope`、クライアントに登録したスコープ、`offline_access`、OP が宣言したスコープを確かめる順と内容は変えない。
+
+## authenticateDeviceClient <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/authenticate-client.ts#authenticateDeviceClient -->
+
+<!-- 自動要約: 宣言を `authenticateDeviceClient(c, params, authorization)` から `authenticateDeviceClient(deps, params, authorization)` に変えた / 処理 `const tokenClientResolver = deps.tokenClientResol…`: 式を書き換えた / `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:device-authorization -->
+リクエストコンテキストではなく、使う依存（クライアントの認証の依存と `tokenClientResolver`）だけを受け取り、共有の `verifyPresentedClientCredential()` にそのまま渡す。
+前の変更で `dependenciesOf(c)` で渡していた、移行の形を終える。`tokenClientResolver` は、今まで `c.get()` で読んでいたものと同じ、依存の値である。
+クライアントを認証する内容と順序は変えない。

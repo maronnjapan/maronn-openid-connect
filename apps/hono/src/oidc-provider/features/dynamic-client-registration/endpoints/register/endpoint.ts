@@ -7,6 +7,7 @@ import { defineEndpoint } from '../../../../endpoints/step.js';
  * DPoP の機能があれば、`dpop_bound_access_tokens`（真偽値。省略すると `false`）も検証して登録し、レスポンスで返す。
  *
  * 初期アクセストークンがないか拒否されたときは 401、ボディやメタデータの誤りとソフトウェアステートメントの拒否には 400、登録数が上限に達したときは 429 で応答する。
+ * メディアタイプか、宣言されたボディの大きさで拒否するリクエストは、ボディを読まずに 400 で応答する。
  *
  * 実験的な機能で、`--enable dynamic-client-registration` を指定したときに生成される。
  *
@@ -25,6 +26,7 @@ export const endpoint = defineEndpoint({
   rearrangeable: true,
   steps: [
     'verify-initial-access-token',
+    'check-request-headers',
     'parse-request',
     'verify-software-statement',
     'validate-metadata',

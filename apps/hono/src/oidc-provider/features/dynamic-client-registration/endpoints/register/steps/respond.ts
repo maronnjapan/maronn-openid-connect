@@ -2,7 +2,7 @@ import {
   type DynamicallyRegisteredClient,
   buildClientRegistrationResponse,
 } from '@maronn-openid-connect/experimental/dynamic-client-registration';
-import { sendRegistrationResponse } from '../response.js';
+import { noStore, type RegistrationEndpointResponse } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -28,6 +28,6 @@ export const meta = step({
  *
  * @spec RFC 7591 §3.2.1
  */
-export function respondRegistration(c: any, client: DynamicallyRegisteredClient): Response {
-  return sendRegistrationResponse(c, { status: 201, body: buildClientRegistrationResponse(client) });
+export function respondRegistration(client: DynamicallyRegisteredClient): RegistrationEndpointResponse {
+  return noStore({ status: 201, body: buildClientRegistrationResponse(client) });
 }

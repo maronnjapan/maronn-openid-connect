@@ -1,4 +1,5 @@
 import { readBearerToken } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { RegistrationEndpointError } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 
@@ -15,6 +16,12 @@ export const meta = step({
   removable: false,
 });
 
+/** What the step reads from the request (initialAccessTokenOf() of ../request.ts). */
+export interface InitialAccessTokenInput {
+  /** The Authorization header, which carries the initial access token as a Bearer token; null when absent. */
+  authorization: string | null;
+}
+
 /**
  * 登録を許すかを確かめ、許さなければ 401 を投げる。
  *
@@ -30,17 +37,19 @@ export const meta = step({
  * @spec RFC 6750 §3.1
  * @throws {RegistrationEndpointError} ボディなしの 401: `Bearer` トークンがないとき、または設定の関数がトークンを拒否したとき
  */
-export async function verifyRegistrationAccess(c: any): Promise<void> {
-  const config = c.get('dynamicClientRegistrationConfig');
+export async function verifyRegistrationAccess(
+  deps: Pick<ProviderDependencies, 'dynamicClientRegistrationConfig'>,
+  input: InitialAccessTokenInput,
+): Promise<void> {
+  const config = deps.dynamicClientRegistrationConfig;
   if (config.verifyInitialAccessToken === undefined) return;
-  const token = readBearerToken(c.req.header('Authorization'));
+  const token = readBearerToken(input.authorization);
   if (token === undefined) {
-    throw new RegistrationEndpointError({ status: 401, body: null, headers: { 'WWW-Authenticate': 'Bearer' } });
+    throw new RegistrationEndpointError({ status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
   }
   if (await config.verifyInitialAccessToken(token, config)) return;
   throw new RegistrationEndpointError({
     status: 401,
-    body: null,
     headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' },
   });
 }

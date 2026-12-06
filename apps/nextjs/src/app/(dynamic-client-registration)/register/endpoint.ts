@@ -18,6 +18,7 @@ export const endpoint = defineEndpoint({
   path: '/register',
   steps: [
     { id: 'verify-initial-access-token', consumes: [], produces: [] },
+    { id: 'check-request-headers', consumes: [], produces: [] },
     { id: 'parse-request', consumes: [], produces: ['keys', 'registration'] },
     { id: 'verify-software-statement', consumes: ['registration'], produces: ['metadata'] },
     { id: 'validate-metadata', consumes: ['metadata', 'keys'], produces: ['client'] },

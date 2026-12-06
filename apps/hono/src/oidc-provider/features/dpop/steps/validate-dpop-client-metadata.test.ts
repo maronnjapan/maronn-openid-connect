@@ -177,7 +177,7 @@ describe('registerDpopClientMetadata', () => {
     expect(trueStored?.registrationMetadata).toEqual({ ...REGISTERED_DEFAULTS, dpop_bound_access_tokens: true });
   });
 
-  // The refusal is built through the context, so the CORS middleware's headers stay on it.
+  // The refusal is a description that sendResponse() answers through the context, so the CORS middleware's headers stay on it.
   it('should keep the CORS headers on a refused dpop_bound_access_tokens', async () => {
     const app = await providerApp();
 
@@ -191,12 +191,21 @@ describe('registerDpopClientMetadata', () => {
     const metadata = { redirect_uris: [REDIRECT_URI], dpop_bound_access_tokens: true };
     const client = { clientId: 'dcr-1', metadata: { redirect_uris: [REDIRECT_URI] } };
 
-    const registration = registerDpopClientMetadata(undefined, metadata, client);
+    const registration = registerDpopClientMetadata(metadata, client);
 
     expect(registration).toEqual({
       dpopClient: { clientId: 'dcr-1', metadata: { redirect_uris: [REDIRECT_URI], dpop_bound_access_tokens: true } },
     });
     expect(client).toEqual({ clientId: 'dcr-1', metadata: { redirect_uris: [REDIRECT_URI] } });
     expect(metadata).toEqual({ redirect_uris: [REDIRECT_URI], dpop_bound_access_tokens: true });
+  });
+
+  // RFC 7591 §3.2.2: the refusal has the form of the registration errors, and like them it is never cached.
+  it('should describe the refusal of a value that is not a boolean as a 400 invalid_client_metadata, never cached', () => {
+    const client = { clientId: 'dcr-1', metadata: { redirect_uris: [REDIRECT_URI] } };
+
+    expect(registerDpopClientMetadata({ redirect_uris: [REDIRECT_URI], dpop_bound_access_tokens: 'true' }, client)).toEqual({
+      dpopRejection: { status: 400, headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' }, body: NOT_A_BOOLEAN },
+    });
   });
 });

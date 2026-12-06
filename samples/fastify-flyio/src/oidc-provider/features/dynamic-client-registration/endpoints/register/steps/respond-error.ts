@@ -1,5 +1,5 @@
 import { isClientRegistrationError } from '@maronn-openid-connect/experimental/dynamic-client-registration';
-import { RegistrationEndpointError, sendRegistrationResponse } from '../response.js';
+import { noStore, RegistrationEndpointError, type RegistrationEndpointResponse } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -28,15 +28,15 @@ export const meta = step({
  *
  * @spec RFC 7591 §3.2.2
  */
-export function respondRegistrationError(c: any, error: unknown): Response {
+export function respondRegistrationError(error: unknown): RegistrationEndpointResponse {
   if (error instanceof RegistrationEndpointError) {
-    return sendRegistrationResponse(c, error.response);
+    return noStore(error.response);
   }
   if (isClientRegistrationError(error)) {
-    return sendRegistrationResponse(c, {
+    return noStore({
       status: 400,
       body: { error: error.error, error_description: error.errorDescription },
     });
   }
-  return sendRegistrationResponse(c, { status: 500, body: { error: 'server_error' } });
+  return noStore({ status: 500, body: { error: 'server_error' } });
 }

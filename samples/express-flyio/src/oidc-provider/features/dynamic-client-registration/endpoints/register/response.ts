@@ -2,13 +2,14 @@
  * What the client registration endpoint answers, and the failure a step
  * answers with a fixed response.
  */
+import type { EndpointResponse } from '../../../../endpoints/response.js';
 
-/** What the client registration endpoint answers; respondRegistration() turns it into HTTP. */
-export interface RegistrationEndpointResponse {
-  status: number;
-  body: object | null;
-  headers?: Record<string, string>;
-}
+/**
+ * What the client registration endpoint answers: the JSON of the registered
+ * client, of a registration error, or no body (a 401 challenge). noStore()
+ * adds the no-store pair every answer carries.
+ */
+export type RegistrationEndpointResponse = EndpointResponse;
 
 /** A failure a step answers with a fixed response (a malformed request). */
 export class RegistrationEndpointError extends Error {
@@ -20,21 +21,14 @@ export class RegistrationEndpointError extends Error {
 }
 
 /**
- * 登録のレスポンスを、キャッシュを禁止して返す。
+ * 登録のレスポンスに、キャッシュを禁じるヘッダーを付けて返す。
  *
- * `Cache-Control: no-store` と `Pragma: no-cache` を付け、ステップが指定したヘッダー（`WWW-Authenticate` など）を加える。
- * ステータスコードは指定のもの（登録できたときは 201、失敗したときはエラーのステータスコード）を使い、ボディが `null` ならボディなしで、それ以外は JSON で応答する。
+ * `Cache-Control: no-store` と `Pragma: no-cache` を付ける。
+ * ステップが指定したヘッダー（`WWW-Authenticate` など）はその後ろに残す（同じ名前ならステップの値になる）。
+ * ステータスコードとボディは変えない（登録できたときは 201、失敗したときはエラーのステータスコードで、401 にはボディがない）。
  *
  * @spec RFC 7591 §3.2
  */
-export function sendRegistrationResponse(c: any, response: RegistrationEndpointResponse): Response {
-  c.header('Cache-Control', 'no-store');
-  c.header('Pragma', 'no-cache');
-  for (const [name, value] of Object.entries(response.headers ?? {})) {
-    c.header(name, value);
-  }
-  if (response.body === null) {
-    return c.body(null, response.status);
-  }
-  return c.json(response.body, response.status);
+export function noStore(response: RegistrationEndpointResponse): RegistrationEndpointResponse {
+  return { ...response, headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache', ...response.headers } };
 }

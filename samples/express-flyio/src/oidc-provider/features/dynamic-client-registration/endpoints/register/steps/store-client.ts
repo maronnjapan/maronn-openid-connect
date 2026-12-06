@@ -1,5 +1,6 @@
 import { hashClientSecret } from '@maronn-openid-connect/core';
 import type { DynamicallyRegisteredClient } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { RegistrationEndpointError } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 import { toClientRegistration } from '../../../store.js';
@@ -33,9 +34,12 @@ export const meta = step({
  * @spec RFC 7591 §5
  * @throws {RegistrationEndpointError} 429 の `too_many_registrations`: 登録数が上限に達しているとき、または同時の登録で上限を超えたとき
  */
-export async function storeRegisteredClient(c: any, client: DynamicallyRegisteredClient): Promise<void> {
-  const config = c.get('dynamicClientRegistrationConfig');
-  const store = c.get('dynamicClientStore');
+export async function storeRegisteredClient(
+  deps: Pick<ProviderDependencies, 'dynamicClientRegistrationConfig' | 'dynamicClientStore'>,
+  client: DynamicallyRegisteredClient,
+): Promise<void> {
+  const config = deps.dynamicClientRegistrationConfig;
+  const store = deps.dynamicClientStore;
   if ((await store.count()) >= config.maxRegisteredClients) {
     throw inventoryCapError();
   }

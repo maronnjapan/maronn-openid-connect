@@ -5,11 +5,11 @@ import {
   type DynamicallyRegisteredClient,
 } from '@maronn-openid-connect/experimental/dynamic-client-registration';
 import type { ProviderConfig } from '../../../../../config.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { step } from '../../../../../endpoints/step.js';
 import { CUSTOM_SCOPES, STANDARD_SCOPES } from '../../../../../scopes.js';
 import { features } from '../../../../enabled.js';
 import { discoveryOf, supportedResponseTypesOf, tokenGrantsOf } from '../../../../feature.js';
-import type { DynamicClientRegistrationConfig } from '../../../config.js';
 
 export const meta = step({
   id: 'validate-metadata',
@@ -55,11 +55,11 @@ export const meta = step({
  * @throws {ClientRegistrationError} `invalid_redirect_uri` か `invalid_client_metadata`: メタデータが検証を通らないとき
  */
 export function validateRegistrationMetadata(
-  c: any,
+  deps: Pick<ProviderDependencies, 'dynamicClientRegistrationConfig' | 'config' | 'idTokenSigningKeys' | 'userinfoSigningKeys'>,
   metadata: Record<string, unknown>,
 ): DynamicallyRegisteredClient {
-  const config: DynamicClientRegistrationConfig = c.get('dynamicClientRegistrationConfig');
-  const providerConfig: ProviderConfig = c.get('config');
+  const config = deps.dynamicClientRegistrationConfig;
+  const providerConfig = deps.config;
   const responseTypes = supportedResponseTypesOf(features);
   const requestObjectSigningAlgs = registrableRequestObjectSigningAlgs(providerConfig);
   const requestUris = requestUriRegistrationPolicyOf(providerConfig);
@@ -68,8 +68,8 @@ export function validateRegistrationMetadata(
     grantTypes: registrableGrantTypes(config.grantTypes, responseTypes),
     responseTypes,
     scopes: registrableScopes(),
-    idTokenSigningAlgValuesSupported: signingAlgsOf(c.get('idTokenSigningKeys')),
-    userinfoSigningAlgValuesSupported: signingAlgsOf(c.get('userinfoSigningKeys')),
+    idTokenSigningAlgValuesSupported: signingAlgsOf(deps.idTokenSigningKeys),
+    userinfoSigningAlgValuesSupported: signingAlgsOf(deps.userinfoSigningKeys),
     acceptJwksUri: config.acceptJwksUri,
     allowInsecureJwksUri: providerConfig.allowInsecureClientJwksUri,
     ...(requestObjectSigningAlgs === undefined
@@ -146,8 +146,7 @@ export function registrableScopes(): readonly string[] | undefined {
  * 署名鍵の集合の JWA アルゴリズムを、重複なく返す。
  *
  * ディスカバリーがその鍵の集合について公開するアルゴリズムと同じ値になる。
- * `keys` が `undefined` なら、空の配列を返す。
  */
-function signingAlgsOf(keys: SigningKey[] | undefined): string[] {
-  return [...new Set((keys ?? []).map((key) => getJwaAlgorithm(key.privateKey)))];
+function signingAlgsOf(keys: readonly SigningKey[]): string[] {
+  return [...new Set(keys.map((key) => getJwaAlgorithm(key.privateKey)))];
 }

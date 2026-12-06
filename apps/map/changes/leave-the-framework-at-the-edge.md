@@ -454,12 +454,10 @@ OP が応答するレスポンスタイプの一覧を、`endpoints/authorize/re
 
 ## validateRegistrationMetadata <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.ts#validateRegistrationMetadata -->
 
-<!-- 自動要約: `supportedResponseTypes()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
+<!-- 自動要約: 宣言を `validateRegistrationMetadata(c, metadata)` から `validateRegistrationMetadata(deps, metadata)` に変えた / 処理 `const config = deps.dynamicClientRegistrationConf…`: 式を書き換えた / 処理 `const providerConfig = deps.config`: 式を書き換えた / `supportedResponseTypes()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた / `validateClientMetadata()` の呼び出し: 引数の 式を書き換えた / `signingAlgsOf()` の呼び出し: 引数の 式を書き換えた（2 箇所） -->
 <!-- 届く先: hono:register -->
 登録で受け付ける `response_types` を、`supportedResponseTypes()` の代わりに `supportedResponseTypesOf(features)` から得る。置き換えた理由は `validateAuthorizationRequestParams` と同じで、受け付ける値は変わらない。
-
-<!-- 関連するテスト（69）: should build a confidential client with a new client_id, a secret and the RFC 7591 defaults / should build a public client without a secret for token_endpoint_auth_method none / should accept the response types this provider answers / should bound the signed response algs to the algs of the provider signing keys / should build a confidential client without a secret for private_key_jwt / should reject a private_key_jwt registration without keys / should bound the auth methods to those of the registration settings / should run the custom metadata validators of the registration settings / should register a jwks_uri and a request_object_signing_alg / should ignore jwks_uri when the registration settings turn acceptJwksUri off ほか 59。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 受け付ける値は変わらないので、既存のテスト（should accept the response types this provider answers など）がそのまま確かめる。一覧そのものは `features/feature.test.ts` の `supportedResponseTypesOf` のテストで確かめる。
+リクエストコンテキストではなく、使う依存（`dynamicClientRegistrationConfig`、`config`、ID トークンと UserInfo の署名鍵）だけを受け取る。どれも今まで `c.get()` で読んでいたものと同じ値である。検証する内容と順序は変えない。
 
 ## supportedResponseTypesOf <!-- hono:oidc-provider/features/feature.ts#supportedResponseTypesOf -->
 
@@ -469,12 +467,10 @@ OP が応答する `response_type` の一覧（`code` と、機能が応答す�
 
 ## registerClient <!-- nextjs:app/(dynamic-client-registration)/register/route.ts#registerClient -->
 
-<!-- 自動要約: `['code', ...responseTypesOf()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
+<!-- 自動要約: ステップ「ボディを読む前にヘッダーを確かめる」 を足した / 条件 `!isJson(request.headers.get('Content-Type') ?? '')` を消した / 処理 `const declaredLength = Number(request.headers.get…` を消した / 条件 `Number.isFinite(declaredLength) && declaredLength > config.maxRegistr…` を消した / `['code', ...responseTypesOf()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
 <!-- 届く先: nextjs:register -->
 受け付ける `response_types` を、自分で並べていた `['code', ...responseTypesOf(features)]` の代わりに、Hono と同じ `supportedResponseTypesOf(features)` から得る。値は変わらない。
-
-<!-- 関連するテスト（61）: should register a client and answer 201 with the issued values and the registered metadata / should refuse a loopback redirect_uri for an implicit client that omits application_type / should register an implicit client for the response types this provider answers / should register a jwks_uri and a request_object_signing_alg and return them in the response / should answer jwks with jwks_uri and an alg the provider does not accept with invalid_client_metadata / should ignore jwks_uri once the config turns acceptJwksUri off / should refuse a loopback http jwks_uri unless allowInsecureClientJwksUri is on / should accept request_object_signing_alg none once unsigned Request Objects are accepted / should bound the signed response algs to the algs of the provider signing keys / should require a Bearer token once the config sets verifyInitialAccessToken ほか 51。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 受け付ける値は変わらないので、既存のテスト（should register an implicit client for the response types this provider answers など）がそのまま確かめる。一覧そのものは `features/feature.test.ts` の `supportedResponseTypesOf` のテストで確かめる。
+Hono のパイプラインにステップ `[check-request-headers]` を足したので、`Content-Type` と `Content-Length` で拒否する処理を `[parse-request]` のブロックから分け、同じ名前のブロックにした。処理と順序は変えず、マーカーを足しただけなので、応答は変わらない。`endpoint.ts` のステップの並びも Hono と同じにする（層の lint の `steps-differ`）。
 
 ## publishJwks <!-- nextjs:app/.well-known/jwks.json/route.ts#publishJwks -->
 
@@ -1846,3 +1842,109 @@ Hono と同じ内容の共有のステップ。今までのブロックと同じ
 <!-- 届く先: なし -->
 依存を `dependencies()` で受け取り、`backchannelAuthentication()` に渡す。返った応答の記述を `toResponse()` でレスポンスにし、今までどおり `clientCors` のヘッダーを付ける。
 署名鍵を読み込めないときは、503 の `server_error`（`signingKeysUnavailable()`）で応答するようになる。今までのバックチャネル認証エンドポイントは、鍵を読まずに応答していた。鍵を使わないエンドポイントも止めるのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。
+
+## registerDpopClientMetadata <!-- hono:oidc-provider/features/dpop/steps/validate-dpop-client-metadata.ts#registerDpopClientMetadata -->
+
+<!-- 自動要約: 宣言を `registerDpopClientMetadata(c, metadata, client)` から `registerDpopClientMetadata(metadata, client)` に変えた / `return { dpopRejection }`: 式を書き換えた / 処理 `c.header('Cache-Control', 'no-store')` を消した / 処理 `c.header('Pragma', 'no-cache')` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:register -->
+リクエストコンテキストを受け取らず、`dpop_bound_access_tokens` が真偽値でないときの 400 の `invalid_client_metadata` を、キャッシュさせないヘッダーを付けた記述（`EndpointResponse`）で返す。ブロックはその記述をそのまま返し、ルートの `sendResponse()` がコンテキストでレスポンスにするので、CORS のミドルウェアが付けたヘッダーも今までどおり残る。
+登録エンドポイントの `noStore()` を使わずにヘッダーを書くのは、DPoP の機能が動的クライアント登録の機能なしでも生成されるためで、エラーの型を使わない理由と同じである。登録する値、拒否する値、応答の中身は変えない。
+
+## registerClient <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/pipeline.ts#registerClient -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:register -->
+クライアント登録エンドポイントのブロックを、依存とリクエストを受け取り応答の記述を返す関数に移す。名前は、Next.js の Route Handler でブロックを持つ関数と同じにした。
+ルートは `dependenciesOf()` と `c.req.raw` を渡し、返った記述を `sendResponse()` でルーターのレスポンスにするだけになる。どの応答にも付けるヘッダーは無いので、`responseHeaders` は持たない。
+ヘッダーの確認を、ボディを読む `[parse-request]` から新しいステップ `[check-request-headers]` に分け、その前に置く（設計の文書 `apps/map/docs/design-framework-independence.md` で決めた形）。各ブロックは自分のステップが読む値だけを、そのブロックでマッパーから取り出すので、ヘッダーで拒否するリクエストのボディは今までどおり読まない。
+ブロックの並び、マーカー、ステップが投げたら `respondRegistrationError()` で応答する形は変えない。dpop の機能のブロックは、拒否の記述をそのまま返す。
+地図の根は、ブロックを持つこの関数になる。ルートの登録の行は根の外に出るので、理由付きの追えない配線として残る。
+
+<!-- 関連するテスト（55）: should register dpop_bound_access_tokens true, keep it with the stored client and return it in the 201 response / should register dpop_bound_access_tokens %s as false and return it / should refuse dpop_bound_access_tokens that is %s with an uncacheable 400 invalid_client_metadata, and store nothing / should answer the other metadata errors first / should refuse an invalid dpop_bound_access_tokens before it checks the inventory cap / should register the value of the software statement over the plain value / should check the value a customClientMetadata validator registered in place of the value of the request / should check the value of the request when the customClientMetadata validator registered nothing / should keep the CORS headers on a refused dpop_bound_access_tokens / should require a proof of a client registered through POST /register with dpop_bound_access_tokens true ほか 45。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: クライアント登録の応答（ステータス、ボディ、`WWW-Authenticate`、no-store）と、ボディを読む前にヘッダーで拒否する順序は変わらないので、アプリを通す既存のテスト（`pipeline.test.ts`、dpop の機能の登録のテストなど）は移す前と同じ応答を返すことの確かめに使う。ステップを直接呼ぶテストは新しい引数と記述に合わせて直し、ヘッダーの確認のテスト（`check-request-headers.test.ts`）、マッパーのテスト（`request.test.ts`）、`noStore()` のテスト（`response.test.ts`）を足した。
+
+## initialAccessTokenOf <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/request.ts#initialAccessTokenOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:register -->
+クライアント登録リクエストから、`[verify-initial-access-token]` のステップが読む `Authorization` のヘッダーを、Web 標準の `Request` で取り出すマッパーを足す。ボディは読まない。
+投げずに生の値を返し、Bearer のトークンを取り出すのはステップに任せる。
+
+## registrationBodyOf <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/request.ts#registrationBodyOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:register -->
+`[parse-request]` のブロックでボディを読むマッパーを足す。ボディは一度だけ、今までどおりヘッダーを確かめた後に読む。
+Hono の `c.req.text()` のキャッシュは通らないので、前のミドルウェアがボディを読んでいると `null` になり、`parseRegistrationRequest()` が 500 の `server_error` にする。
+
+## registrationHeadersOf <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/request.ts#registrationHeadersOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:register -->
+`[check-request-headers]` のステップが読む `Content-Type` と `Content-Length` を取り出すマッパーを足す。ボディを読まないので、ヘッダーで拒否するリクエストには、今までどおりボディを読まずに応答できる。
+
+## noStore <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/response.ts#noStore -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:register -->
+`sendRegistrationResponse()` の代わりに、応答の記述に `Cache-Control: no-store` と `Pragma: no-cache` を足して返す。ほかのエンドポイントの `noStore()` と同じ形である。
+ステップが指定したヘッダー（`WWW-Authenticate` など）を同じ名前なら優先するのは、今まで後から `c.header()` で設定していた順と同じである。ボディの無い記述は、今までの `body: null` と同じくボディなしで応答する。
+
+## checkRegistrationRequestHeaders <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/check-request-headers.ts#checkRegistrationRequestHeaders -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:register -->
+設計の文書で決めた、ヘッダーで確かめる新しいステップ。今まで `parseRegistrationRequest()` が最初にしていた、`Content-Type` が `application/json` であることと、`Content-Length` が `maxRegistrationBodyBytes` を超えないことの確認を、ボディを読む前のステップとして分けた。拒否する条件、応答、確かめる順は変えない。
+マッパーがボディを先に読む形にすると、大きすぎるボディをメモリに読み込まずに拒否する今の振る舞いを保てないためである。
+
+## parseRegistrationRequest <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/parse-request.ts#parseRegistrationRequest -->
+
+<!-- 自動要約: 宣言を `parseRegistrationRequest(c)` から `parseRegistrationRequest(deps, input)` に変えた / 条件 `input.body === null`: 式を書き換えた / `isJson()` の呼び出し を消した / `throw Error`: `new RegistrationEndpointError()` を `new Error()` に置き換えた / `throw Error`: 引数の 式を書き換えた / `return parseClientRegistrationBody(input.body, { …`: 引数 `input.body` を足した -->
+<!-- 届く先: hono:register -->
+リクエストコンテキストを受け取らず、マッパー（`registrationBodyOf()`）が読んだボディを受け取る同期の関数にする。ヘッダーの確認は `checkRegistrationRequestHeaders()` に移した。ボディのバイト数の上限と JSON の形の確認は変えない。
+ボディを読めなかったとき（`null`）は、移す前に `c.req.text()` が投げたときと同じく、投げて 500 の `server_error` にする。
+
+## respondRegistrationError <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/respond-error.ts#respondRegistrationError -->
+
+<!-- 自動要約: 宣言を `respondRegistrationError(c, error)` から `respondRegistrationError(error)` に変えた / `return noStore(error.response)`: `sendRegistrationResponse()` を `noStore()` に置き換えた / `return noStore(error.response)`: 引数 `c` を消した / `sendRegistrationResponse()` の呼び出し を `noStore()` の呼び出し に置き換えた（3 箇所） / `return noStore({ status, body })`: `sendRegistrationResponse()` を `noStore()` に置き換えた（2 箇所） / `return noStore({ status, body })`: 引数 `c` を消した（2 箇所） -->
+<!-- 届く先: hono:register -->
+フレームワークのレスポンスを作らず、登録のエラーレスポンスを記述として返す。
+投げられた値ごとのステータス、ボディ、ヘッダーと、キャッシュさせないヘッダーは変えない。
+
+## respondRegistration <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/respond.ts#respondRegistration -->
+
+<!-- 自動要約: 宣言を `respondRegistration(c, client)` から `respondRegistration(client)` に変えた / `return noStore({ status, body })`: `sendRegistrationResponse()` を `noStore()` に置き換えた / `return noStore({ status, body })`: 引数 `c` を消した / `sendRegistrationResponse()` の呼び出し を `noStore()` の呼び出し に置き換えた -->
+<!-- 届く先: hono:register -->
+フレームワークのレスポンスを作らず、登録したクライアントの情報を、キャッシュさせないヘッダーを付けた 201 の記述として返す。
+リクエストコンテキストを使わなくなったので、受け取るのはクライアントだけになる。ボディの内容は変えない。
+
+## storeRegisteredClient <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/store-client.ts#storeRegisteredClient -->
+
+<!-- 自動要約: 宣言を `storeRegisteredClient(c, client)` から `storeRegisteredClient(deps, client)` に変えた / 処理 `const config = deps.dynamicClientRegistrationConf…`: 式を書き換えた / 処理 `const store = deps.dynamicClientStore`: 式を書き換えた -->
+<!-- 届く先: hono:register -->
+リクエストコンテキストではなく、使う依存（`dynamicClientRegistrationConfig` と `dynamicClientStore`）だけを受け取る。どちらも dynamic-client-registration の機能の `context` のフックが依存に足すもので、今まで `c.get()` で読んでいたものと同じである。
+上限の確認、保存するレコード、同時の登録で上限を超えたときの削除は変えない。
+
+## signingAlgsOf <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.ts#signingAlgsOf -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / `return […]`: `(keys ?? [])` を `keys` に変えた / 繰り返し `keys.map(…)`: 式を書き換えた / JSDoc を変えた -->
+<!-- 届く先: hono:register -->
+鍵の集合を `undefined` でも受け付けていたのは、`c.get()` の値に型が無かったためである。依存の `idTokenSigningKeys` と `userinfoSigningKeys` は必ず鍵の配列なので、`?? []` を外し、引数を読み取り専用の配列にした。
+Next.js の同じ関数と同じ形で、Next.js に移すときに同じファイルを共有できる。返す値は変わらない。
+
+<!-- 関連するテスト（55）: should register dpop_bound_access_tokens true, keep it with the stored client and return it in the 201 response / should register dpop_bound_access_tokens %s as false and return it / should refuse dpop_bound_access_tokens that is %s with an uncacheable 400 invalid_client_metadata, and store nothing / should answer the other metadata errors first / should refuse an invalid dpop_bound_access_tokens before it checks the inventory cap / should register the value of the software statement over the plain value / should check the value a customClientMetadata validator registered in place of the value of the request / should check the value of the request when the customClientMetadata validator registered nothing / should keep the CORS headers on a refused dpop_bound_access_tokens / should require a proof of a client registered through POST /register with dpop_bound_access_tokens true ほか 45。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 返すアルゴリズムは変わらないので、登録できる署名アルゴリズムを確かめる既存のテスト（`validate-metadata.test.ts` の should bound the signed response algs to the algs of the provider signing keys など）と、アプリを通す登録のテストがそのまま確かめる。
+
+## verifyRegistrationAccess <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/verify-initial-access-token.ts#verifyRegistrationAccess -->
+
+<!-- 自動要約: 宣言を `verifyRegistrationAccess(c)` から `verifyRegistrationAccess(deps, input)` に変えた / 処理 `const config = deps.dynamicClientRegistrationConf…`: 式を書き換えた / `readBearerToken()` の呼び出し: 引数の 式を書き換えた / `throw RegistrationEndpointError`: 引数の `body: null,` を消した（2 箇所） -->
+<!-- 届く先: hono:register -->
+リクエストコンテキストではなく、使う依存（`dynamicClientRegistrationConfig`）と、マッパー（`initialAccessTokenOf()`）が取り出した `Authorization` を受け取る。
+401 の記述からは `body: null` を除いた。`EndpointResponse` ではボディを持たないことがボディなしを表すので、応答は変わらない。
+
+## resolveRegistrationMetadata <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/verify-software-statement.ts#resolveRegistrationMetadata -->
+
+<!-- 自動要約: 宣言を `resolveRegistrationMetadata(c, registration)` から `resolveRegistrationMetadata(deps, registration)` に変えた / 処理 `const config = deps.dynamicClientRegistrationConf…`: 式を書き換えた -->
+<!-- 届く先: hono:register -->
+リクエストコンテキストではなく、使う依存（`dynamicClientRegistrationConfig`）だけを受け取る。今まで `c.get()` で読んでいたものと同じ設定である。
+ソフトウェアステートメントを求める条件と、適用の仕方は変えない。

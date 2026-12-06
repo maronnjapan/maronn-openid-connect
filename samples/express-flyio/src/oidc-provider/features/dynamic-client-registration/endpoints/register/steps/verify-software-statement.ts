@@ -3,6 +3,7 @@ import {
   ClientRegistrationError,
   type ParsedClientRegistration,
 } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -33,10 +34,10 @@ export const meta = step({
  * @throws {ClientRegistrationError} `invalid_client_metadata`: 設定に関数があり、`software_statement` がないとき
  */
 export async function resolveRegistrationMetadata(
-  c: any,
+  deps: Pick<ProviderDependencies, 'dynamicClientRegistrationConfig'>,
   registration: ParsedClientRegistration,
 ): Promise<Record<string, unknown>> {
-  const config = c.get('dynamicClientRegistrationConfig');
+  const config = deps.dynamicClientRegistrationConfig;
   if (config.verifySoftwareStatement === undefined) {
     return registration.metadata;
   }

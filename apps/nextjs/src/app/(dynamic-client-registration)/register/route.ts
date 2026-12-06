@@ -121,7 +121,7 @@ async function registerClient(request: Request): Promise<Response> {
   }
 
   try {
-    // [parse-request] JSON のメタデータを読み取る — RFC 7591 §3.1
+    // [check-request-headers] ボディを読む前にヘッダーを確かめる — RFC 7591 §3.1
     // `Content-Type` が `application/json` でなければ、400 の `invalid_client_metadata` で応答する（RFC 7591 §3.1）。
     // `charset` などのパラメータは付いていてもよい。
     // メディアタイプを限ると、CORS のプリフライトなしで送れる別オリジンの `text/plain` のフォーム送信で、JSON の形をしたボディを作られることも防げる。
@@ -143,6 +143,7 @@ async function registerClient(request: Request): Promise<Response> {
       );
     }
 
+    // [parse-request] JSON のメタデータを読み取る — RFC 7591 §3.1
     // 署名鍵を読み込み、読み込めなければ 503 で応答する。
     // クライアントが登録できる署名アルゴリズムは、ディスカバリーが公開するのと同じく、署名鍵のアルゴリズムである。
     // ボディを読む前に読み込むので、署名鍵を読み込めないあいだは、ボディの誤りより先に 503 で応答する。

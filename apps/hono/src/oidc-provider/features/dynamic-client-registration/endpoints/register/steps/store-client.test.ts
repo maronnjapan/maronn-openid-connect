@@ -1,7 +1,7 @@
 import { hashClientSecret } from '@maronn-openid-connect/core';
 import type { DynamicallyRegisteredClient } from '@maronn-openid-connect/experimental/dynamic-client-registration';
 import { describe, expect, it } from 'vitest';
-import { providerContext } from '../../../../../../test-support/context.js';
+import { dynamicClientRegistrationConfig, extendDynamicClientRegistrationConfig } from '../../../config.js';
 import { InMemoryDynamicallyRegisteredClientStore } from '../../../store.js';
 import { RegistrationEndpointError } from '../response.js';
 import { storeRegisteredClient } from './store-client.js';
@@ -28,21 +28,23 @@ function registeredClient(clientId: string, overrides: Partial<DynamicallyRegist
   };
 }
 
-/** A context whose dynamic registrations go to a store of its own, capped at maxRegisteredClients. */
-async function registrationContext(maxRegisteredClients: number) {
-  const { c } = await providerContext({ options: { dynamicClientRegistration: { maxRegisteredClients } } });
+/** The dependencies the step reads: the dynamic registrations go to a store of their own, capped at maxRegisteredClients. */
+function registrationDependencies(maxRegisteredClients: number) {
   const store = new InMemoryDynamicallyRegisteredClientStore();
-  c.set('dynamicClientStore', store);
-  return { c, store };
+  const deps = {
+    dynamicClientRegistrationConfig: extendDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, { maxRegisteredClients }),
+    dynamicClientStore: store,
+  };
+  return { deps, store };
 }
 
 describe('storeRegisteredClient', () => {
   // Parity with the statically registered clients (db/memory/clients.ts
   // registerClient): the store holds the hash, never the plaintext secret.
   it('should store the record of db/ with the client_secret replaced by its hash', async () => {
-    const { c, store } = await registrationContext(2);
+    const { deps, store } = registrationDependencies(2);
 
-    await storeRegisteredClient(c, registeredClient('dcr-new'));
+    await storeRegisteredClient(deps, registeredClient('dcr-new'));
 
     expect(await store.get('dcr-new')).toEqual({
       clientId: 'dcr-new',
@@ -58,10 +60,10 @@ describe('storeRegisteredClient', () => {
   });
 
   it('should store a public client without a secret or a hash', async () => {
-    const { c, store } = await registrationContext(2);
+    const { deps, store } = registrationDependencies(2);
 
     await storeRegisteredClient(
-      c,
+      deps,
       registeredClient('dcr-public', { clientSecret: undefined, clientType: 'public', tokenEndpointAuthMethods: ['none'] }),
     );
 
@@ -71,9 +73,9 @@ describe('storeRegisteredClient', () => {
 
   // RFC 7591 §2 jwks: stored under the purposes of the settings (ClientKeyResolver).
   it('should store the keys of the jwks under the configured purposes', async () => {
-    const { c, store } = await registrationContext(2);
+    const { deps, store } = registrationDependencies(2);
 
-    await storeRegisteredClient(c, registeredClient('dcr-keys', { jwks: { keys: [RSA_KEY] } }));
+    await storeRegisteredClient(deps, registeredClient('dcr-keys', { jwks: { keys: [RSA_KEY] } }));
 
     expect((await store.get('dcr-keys'))?.keys).toEqual({
       request_object: { keys: [RSA_KEY] },
@@ -84,10 +86,10 @@ describe('storeRegisteredClient', () => {
 
   // RFC 7591 §5: the cap answers 429, not invalid_client_metadata, so no metadata retry loop is invited.
   it('should answer 429 and store nothing once the inventory reaches the cap', async () => {
-    const { c, store } = await registrationContext(1);
+    const { deps, store } = registrationDependencies(1);
     await store.save({ clientId: 'dcr-existing', redirectUris: ['https://rp.example.com/callback'] });
 
-    const error = await storeRegisteredClient(c, registeredClient('dcr-new')).catch((reason: unknown) => reason);
+    const error = await storeRegisteredClient(deps, registeredClient('dcr-new')).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(RegistrationEndpointError);
     expect((error as RegistrationEndpointError).response).toEqual({
@@ -101,11 +103,11 @@ describe('storeRegisteredClient', () => {
   // them interleave), so the step re-checks after saving and withdraws its own
   // registration: the cap is never exceeded.
   it('should keep the inventory at the cap under concurrent registrations', async () => {
-    const { c, store } = await registrationContext(1);
+    const { deps, store } = registrationDependencies(1);
 
     const results = await Promise.allSettled([
-      storeRegisteredClient(c, registeredClient('dcr-first')),
-      storeRegisteredClient(c, registeredClient('dcr-second')),
+      storeRegisteredClient(deps, registeredClient('dcr-first')),
+      storeRegisteredClient(deps, registeredClient('dcr-second')),
     ]);
 
     expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);

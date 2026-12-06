@@ -347,6 +347,7 @@ describe('buildOpFlow', () => {
       const register = flow.endpoints.find((e) => e.id === 'register');
       expect(register?.steps.map((s) => s.id)).toEqual([
         'verify-initial-access-token',
+        'check-request-headers',
         'parse-request',
         'verify-software-statement',
         'validate-metadata',
@@ -362,6 +363,7 @@ describe('buildOpFlow', () => {
       const register = flow.endpoints.find((e) => e.id === 'register');
       expect(register?.steps.map((s) => s.id)).toEqual([
         'verify-initial-access-token',
+        'check-request-headers',
         'parse-request',
         'verify-software-statement',
         'validate-metadata',

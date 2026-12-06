@@ -154,8 +154,10 @@ const redirectTo = resolvePostLogoutRedirect({
 | ヒントなし・無効・`client_id` 不一致・セッション不一致 | `200 OK` 確認画面（理由は表示しません） |
 | 即時ログアウトで URI 不一致・未指定 | `200 OK` 完了画面（`state` はどこにも出ません） |
 | `/logout/approve` の CSRF 検証失敗 | `400 Bad Request`（何も削除しません） |
+| 署名鍵を読み込めない | `503 Service Unavailable` の JSON（`{"error":"server_error","error_description":"Failed to load signing key"}`）。ヒントの有無にかかわらず、セッションも Cookie も扱いません（Hono / Express / Fastify / Next.js 共通） |
 
-ログアウトエンドポイントはユーザーエージェントが直接開く画面なので、OAuth 形式のエラー JSON（`error` / `error_description`）を返す経路はありません。
+ログアウトエンドポイントはユーザーエージェントが直接開く画面なので、ログアウトの判定の結果はどれも画面かリダイレクトで返します。
+OAuth 形式のエラー JSON（`error` / `error_description`）を返すのは、要求を処理する前に署名鍵を読み込めなかったときの 503 だけです。
 
 ## セキュリティ上の注意
 

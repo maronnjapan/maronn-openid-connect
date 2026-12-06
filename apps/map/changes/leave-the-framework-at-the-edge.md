@@ -2936,3 +2936,43 @@ Hono などと同じステップを置いた。`/device/approve` の Route Handl
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: なし -->
 Hono などと同じステップを置いた。`/device/login` の Route Handler に書いていた確認、失敗の回数の記録、セッションの保存と同じことをし、応答の代わりに結果を返す。
+
+## ciba <!-- endpoint:ciba -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / `return respond(…)`: 引数の 式を書き換えた / `dependenciesOf()` の呼び出し を足した（3 箇所） / `cibaCookiesOf()` の呼び出し を足した（3 箇所） / `prepareCibaDevice()` の呼び出し: 引数 `dependenciesOf(c)` を足した / `prepareCibaDevice()` の呼び出し: 引数 `cibaCookiesOf(c.req.raw)` を足した -->
+<!-- 届く先: hono:ciba -->
+`/ciba` の 3 つのルート（`GET /ciba`、`POST /ciba/login`、`POST /ciba/approve`）が、ステップにリクエストコンテキスト `c` を渡す代わりに、`dependenciesOf(c)` の依存と、マッパー（`request.ts`）の `cibaCookiesOf()` が `c.req.raw` から取り出した `Cookie` ヘッダーを渡す。フォームは、今までどおりルーターのボディの解析で読む。応答は変わらない。
+
+<!-- 関連するテスト（13）: should render the sign-in form with the login binding cookie without an OP session / should render the signed-in user's pending requests with their binding_message / should answer 403 with the error page without the login binding cookie / should answer 401 with the error page without an OP session / should answer 400 with the error page for a decision other than approve or deny / should walk a browser through sign-in and approval to the completed screen / should hand OPTIONS $path to the provider / should keep several Set-Cookie headers of one response apart / should hand OPTIONS $path to the provider / should keep several Set-Cookie headers of one response apart ほか 3。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 応答は変わらないので、`page.tsx` を通すテスト（`page.test.tsx`、API と E2E のテスト）は変えず、移す前と同じ応答を返すことの確かめに使う。`page.test.tsx` が渡す自前の CIBA のストアは、テストの道具（`mountPage()`）がリクエストの依存にも重ねる。ステップに渡す値は、ステップを直接呼ぶテスト（`steps/*.test.ts`）と、マッパーのテスト（`request.test.ts`）で確かめる。
+
+## listPendingRequests <!-- hono:oidc-provider/features/ciba/endpoints/ciba/outcome.ts#listPendingRequests -->
+
+<!-- 自動要約: 宣言を `listPendingRequests(c, subject)` から `listPendingRequests(deps, subject)` に変えた / `listPendingCibaRequests()` の呼び出し: 引数の `cibaStore` を `deps.cibaAuthenticationRequestStore` に変えた / 処理 `const cibaStore = c.get('cibaAuthenticationReques…` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:ciba -->
+保留中の一覧を作る関数が、リクエストコンテキスト `c` の代わりに、使う依存（`cibaAuthenticationRequestStore`）を受け取る。この関数を呼ぶ 2 つのステップ（`prepareCibaDevice()`、`submitCibaLogin()`）が、受け取った依存をそのまま渡せるようにするためである。取得するリクエスト、作り直す CSRF トークン、絞り込むスコープは変わらない。
+
+## cibaCookiesOf <!-- hono:oidc-provider/features/ciba/endpoints/ciba/request.ts#cibaCookiesOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:ciba -->
+今まで 3 つのステップが `c.req.header('Cookie')` で読んでいた `Cookie` ヘッダーを取り出す。OP のセッションの Cookie とログイントランザクションのバインディング Cookie は、ステップがこのヘッダーから読む。ヘッダーが無いときに `null` を返すのも、今までの `?? null` と同じである。
+
+## prepareCibaDevice <!-- hono:oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device.ts#prepareCibaDevice -->
+
+<!-- 自動要約: 宣言を `prepareCibaDevice(c)` から `prepareCibaDevice(deps, browser)` に変えた / `parseSessionId()` の呼び出し: 引数の 式を書き換えた / 条件 `sessionId`: `deps.` を足した / `browserSessionStore.get()` を `deps.browserSessionStore.get()` に置き換えた / `return { kind, requests, cookies }`: `c` を `deps` に変えた / `listPendingRequests()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:ciba -->
+ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`browserSessionStore`、`cibaLoginTransactionStore`、`cibaAuthenticationRequestStore`）と、ブラウザが送った `Cookie` ヘッダー（`cibaCookiesOf()`）を受け取る。Next.js の `/ciba` の Route Handler からも同じステップを呼べるようにするためである。セッションの有無で分ける結果、作るログイントランザクション、バインディング Cookie は変わらない。
+
+## submitCibaDecision <!-- hono:oidc-provider/features/ciba/endpoints/ciba/steps/submit-decision.ts#submitCibaDecision -->
+
+<!-- 自動要約: 宣言を `submitCibaDecision(c, input)` から `submitCibaDecision(deps, browser, input)` に変えた / 処理 `const cibaStore = deps.cibaAuthenticationRequestS…`: 式を書き換えた / `parseSessionId()` の呼び出し: 引数の 式を書き換えた / 条件 `sessionId`: `deps.` を足した / `browserSessionStore.get()` を `deps.browserSessionStore.get()` に置き換えた / `generateRandomString()` の呼び出し を足した -->
+<!-- 届く先: hono:ciba -->
+ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`browserSessionStore`、`cibaAuthenticationRequestStore`、`consentResolver`）と、ブラウザが送った `Cookie` ヘッダー（`cibaCookiesOf()`）、承認フォームの値を受け取る。Next.js の `/ciba/approve` の Route Handler からも同じステップを呼べるようにするためである。
+同意とグラントを記録するときは、承認したレコードのサブジェクトとグラント ID の代わりに、OP のセッションのサブジェクトと、このステップが作って `approveCibaRequest()` に渡したグラント ID を使う。`approveCibaRequest()` はサブジェクトが一致しないリクエストを拒み、渡したグラント ID をそのままレコードに書くので、値は変わらない。依存に型が付き、レコードの側の値は型の上では無いこともあるため、必ずある方を使う（Next.js の Route Handler と同じ書き方）。照合、リクエストの更新、記録する同意とグラント、返す結果は変わらない。
+
+## submitCibaLogin <!-- hono:oidc-provider/features/ciba/endpoints/ciba/steps/submit-login.ts#submitCibaLogin -->
+
+<!-- 自動要約: 宣言を `submitCibaLogin(c, input)` から `submitCibaLogin(deps, browser, input)` に変えた / 処理 `const loginTransactionStore = deps.cibaLoginTrans…`: 式を書き換えた / `validateCibaLoginSubmission()` の呼び出し: 引数の `c.req` を `browser` に変えた / `validateCibaLoginSubmission()` の呼び出し: 引数の `header('Cookie') ?? null` を `cookie` に変えた / `parseCibaLoginBindingSecret()` の呼び出し: 引数の 式を書き換えた / `userStore.authenticate()` を `deps.userStore.authenticate()` に置き換えた -->
+<!-- 届く先: hono:ciba -->
+ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`browserSessionStore`、`cibaLoginTransactionStore`、`userStore`、`cibaAuthenticationRequestStore`）と、ブラウザが送った `Cookie` ヘッダー（`cibaCookiesOf()`）、ログインフォームの値を受け取る。Next.js の `/ciba/login` の Route Handler からも同じステップを呼べるようにするためである。確かめる順序（バインディング Cookie、`csrf_token`、認証情報）、失敗の回数の記録、作るセッション、返す結果は変わらない。

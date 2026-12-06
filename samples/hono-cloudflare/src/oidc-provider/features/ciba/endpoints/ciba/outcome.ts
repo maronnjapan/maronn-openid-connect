@@ -17,8 +17,10 @@
  *
  * The three steps of steps/ are the three steps of that UI. None of them
  * builds a Response: each returns an outcome (which screen comes next, with
- * which cookies), and page.tsx — which owns the GET and POST routes — turns it
- * into HTTP.
+ * which cookies), and the edge turns it into HTTP: page.tsx, which owns the
+ * GET and POST routes. The steps take the dependencies they use and the
+ * values the mappers of request.ts read from the Web standard Request (or the
+ * handler from the form), never the request context of a router.
  *
  * ## Why the login form demands a binding cookie
  *
@@ -38,6 +40,7 @@
  * attacker no step to forge.
  */
 import { CibaVerificationError, listPendingCibaRequests } from '@maronn-openid-connect/experimental/ciba';
+import type { ProviderDependencies } from '../../../../dependencies.js';
 import { resolveGrantableScopes } from '../../../../scopes.js';
 
 /** One pending backchannel authentication request, as the approval screen shows it. */
@@ -54,7 +57,17 @@ export interface CibaPendingRequest {
   csrfToken: string;
 }
 
-/** What a step of the UI decided; page.tsx turns it into the next screen. */
+/**
+ * What the steps read from the request (cibaCookiesOf() of request.ts): the
+ * Cookie header, which carries the OP's session cookie and the binding cookie
+ * of the login transaction.
+ */
+export interface CibaCookieInput {
+  /** The Cookie header of the request; null when absent. */
+  cookie: string | null;
+}
+
+/** What a step of the UI decided; the edge turns it into the next screen. */
 export type CibaOutcome =
   /** A binding or CSRF failure the OP shows on its own error page. */
   | { kind: 'error'; error: string; statusCode: number }
@@ -120,13 +133,15 @@ export function remainingSeconds(expiresAt: Date): number {
 /**
  * 保留中のリクエストを、新しい CSRF トークン付きで返す。
  *
- * `subject` 宛ての保留中のリクエストをストアから取得し、レコードごとに CSRF トークンを作り直して保存したうえで、承認画面に出す形（`CibaPendingRequest`）にして返す。
+ * `subject` 宛ての保留中のリクエストを依存のストア（`cibaAuthenticationRequestStore`）から取得し、レコードごとに CSRF トークンを作り直して保存したうえで、承認画面に出す形（`CibaPendingRequest`）にして返す。
  * スコープは、`resolveGrantableScopes()`（`scopes.ts`）でこのエンドユーザーに許可できるものだけに絞る。
  * CSRF トークンを渡すのはこの一覧だけで、一覧を返すのは OP のセッションがあるとき（ログインした直後を含む）だけである。
  */
-export async function listPendingRequests(c: any, subject: string): Promise<CibaPendingRequest[]> {
-  const cibaStore = c.get('cibaAuthenticationRequestStore');
-  const pending = await listPendingCibaRequests({ subject, store: cibaStore });
+export async function listPendingRequests(
+  deps: Pick<ProviderDependencies, 'cibaAuthenticationRequestStore'>,
+  subject: string,
+): Promise<CibaPendingRequest[]> {
+  const pending = await listPendingCibaRequests({ subject, store: deps.cibaAuthenticationRequestStore });
   return Promise.all(
     pending.map(async (record) => ({
       authReqId: record.authReqId,

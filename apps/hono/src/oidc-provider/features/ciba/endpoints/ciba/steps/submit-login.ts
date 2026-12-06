@@ -5,10 +5,16 @@ import {
   parseCibaLoginBindingSecret,
 } from '../../../cookies.js';
 import { buildSessionCookie } from '../../../../../cookies.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { cibaConfig } from '../../../config.js';
-import { type CibaOutcome, type CibaLoginSubmission, verificationFailure, listPendingRequests } from '../outcome.js';
+import {
+  type CibaCookieInput,
+  type CibaLoginSubmission,
+  type CibaOutcome,
+  verificationFailure,
+  listPendingRequests,
+} from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
-import type { UserStorage } from '../../../../../store.js';
 
 export const meta = step({
   id: 'submit-login',
@@ -26,7 +32,7 @@ export const meta = step({
  * エンドユーザーをログインさせ、一覧の結果を返す。
  *
  * `POST /ciba/login` の処理で、バインディング Cookie、`csrf_token`、認証情報（ユーザー名とパスワード）の順に確かめる。
- * バインディング Cookie は、このブラウザがログインフォームを受け取ったブラウザであることを示す。
+ * バインディング Cookie は、このブラウザがログインフォームを受け取ったブラウザであることを示し、ブラウザが送った `Cookie` ヘッダー（`browser`）から読む。
  * 偽造された POST で被害者のブラウザに OP のセッションが作られるのを防ぐため、認証情報より前に確かめる。
  *
  * ログイントランザクションが見つからない、期限切れ、別のブラウザに渡したもの（バインディング Cookie が一致しない）、`csrf_token` が一致しない、のどれかに当たると、`error`（403）の結果を返す。
@@ -34,19 +40,24 @@ export const meta = step({
  * 上限に達するとトランザクションを削除し、`locked_out`（429）の結果を返す。
  * 成功するとトランザクションを削除して新しい ID の OP のセッションを保存し、保留中のリクエストと、セッションの Cookie とバインディング Cookie を消す Cookie を持つ `pending_requests` の結果を返す。
  */
-export async function submitCibaLogin(c: any, input: CibaLoginSubmission): Promise<CibaOutcome> {
+export async function submitCibaLogin(
+  deps: Pick<
+    ProviderDependencies,
+    'browserSessionStore' | 'cibaLoginTransactionStore' | 'userStore' | 'cibaAuthenticationRequestStore'
+  >,
+  browser: CibaCookieInput,
+  input: CibaLoginSubmission,
+): Promise<CibaOutcome> {
   const { loginTransactionId: transactionId, csrfToken, username, password } = input;
 
-  const browserSessionStore = c.get('browserSessionStore');
-  const loginTransactionStore = c.get('cibaLoginTransactionStore');
-  const userStore: UserStorage = c.get('userStore');
+  const loginTransactionStore = deps.cibaLoginTransactionStore;
 
   let transaction;
   try {
     transaction = await validateCibaLoginSubmission({
       transactionId,
       csrfToken,
-      bindingSecret: parseCibaLoginBindingSecret(c.req.header('Cookie') ?? null, transactionId),
+      bindingSecret: parseCibaLoginBindingSecret(browser.cookie, transactionId),
       store: loginTransactionStore,
     });
   } catch (error) {
@@ -55,7 +66,7 @@ export async function submitCibaLogin(c: any, input: CibaLoginSubmission): Promi
 
   // ユーザー名とパスワードでエンドユーザーを認証する。
   // 独自の認証（LDAP、WebAuthn、上流の IdP など）に替えるときは、この呼び出しだけを差し替えればよく、前後の処理は変えずに済む。
-  const user = await userStore.authenticate(username, password);
+  const user = await deps.userStore.authenticate(username, password);
   if (!user) {
     // 失敗の回数をログイントランザクションに記録し、上限に達したらトランザクションを削除する。
     // 回数の制限は、トランザクションごとにしかかからない。
@@ -83,13 +94,13 @@ export async function submitCibaLogin(c: any, input: CibaLoginSubmission): Promi
   await loginTransactionStore.delete(transaction.id);
   const authTime = Math.floor(Date.now() / 1000);
   const sessionId = generateRandomString(32);
-  await browserSessionStore.set(sessionId, { subject: user.sub, authTime });
+  await deps.browserSessionStore.set(sessionId, { subject: user.sub, authTime });
 
   // 一覧の画面に、新しい OP のセッションの Cookie と、バインディング Cookie を消す Cookie を付ける。
   // バインディング Cookie は一度しか使えず、消さなければ `Max-Age` まで残るためである。
   return {
     kind: 'pending_requests',
-    requests: await listPendingRequests(c, user.sub),
+    requests: await listPendingRequests(deps, user.sub),
     cookies: [buildSessionCookie(sessionId), buildClearedCibaLoginBindingCookie(transaction.id)],
   };
 }

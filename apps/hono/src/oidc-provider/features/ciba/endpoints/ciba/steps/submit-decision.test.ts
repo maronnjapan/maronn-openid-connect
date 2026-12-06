@@ -1,42 +1,44 @@
 import { createInMemoryCibaAuthenticationRequestStore } from '@maronn-openid-connect/experimental/ciba';
 import { describe, expect, it } from 'vitest';
 import { pendingCibaRecord, SESSION_AUTH_TIME, signInBrowser } from '../../../../../../test-support/browser-flows.js';
-import { providerContext, requestTo } from '../../../../../../test-support/context.js';
-import { createEmptyDatabase } from '../../../../../db/memory/database.js';
-import { createProviderStores } from '../../../../../db/memory/stores.js';
+import { providerDependencies } from '../../../../../../test-support/context.js';
 import { submitCibaDecision } from './submit-decision.js';
 
 /**
- * A pending request for alice whose csrf_token the listing issued, and a
- * context for POST /ciba/approve from a browser with alice's OP session
- * (unless signedIn is false).
+ * A pending request for subject (alice by default) whose csrf_token the
+ * listing issued, the dependencies of POST /ciba/approve with a fresh request
+ * store, and the Cookie header of a browser with alice's OP session (none
+ * when signedIn is false).
  */
-async function decisionContext(input: { signedIn?: boolean; subject?: string } = {}) {
-  const db = createEmptyDatabase();
-  const session = await signInBrowser(createProviderStores(db), 'alice');
-  const headers: Record<string, string> = input.signedIn === false ? {} : { Cookie: session.cookie };
-  const { c, stores } = await providerContext({ db, request: requestTo('/ciba/approve', { method: 'POST', headers }) });
+async function decisionDependencies(input: { signedIn?: boolean; subject?: string } = {}) {
+  const { deps, db, stores } = await providerDependencies();
+  const session = await signInBrowser(stores, 'alice');
   const store = createInMemoryCibaAuthenticationRequestStore();
   const record = pendingCibaRecord({ subject: input.subject ?? 'alice', csrfToken: 'csrf-1' });
   await store.save(record);
-  c.set('cibaAuthenticationRequestStore', store);
-  return { c, db, stores, record };
+  return {
+    deps: { ...deps, cibaAuthenticationRequestStore: store },
+    browser: { cookie: input.signedIn === false ? null : session.cookie },
+    db,
+    stores,
+    record,
+  };
 }
 
 describe('submitCibaDecision', () => {
   it('should answer session_required and leave the request pending without an OP session', async () => {
-    const { c, record } = await decisionContext({ signedIn: false });
+    const { deps, browser, record } = await decisionDependencies({ signedIn: false });
 
-    expect(await submitCibaDecision(c, { authReqId: record.authReqId, csrfToken: 'csrf-1', decision: 'approve' })).toEqual({
+    expect(await submitCibaDecision(deps, browser, { authReqId: record.authReqId, csrfToken: 'csrf-1', decision: 'approve' })).toEqual({
       kind: 'session_required',
     });
     expect(record.status).toBe('pending');
   });
 
   it('should answer invalid_decision for a decision that is neither approve nor deny', async () => {
-    const { c, record } = await decisionContext();
+    const { deps, browser, record } = await decisionDependencies();
 
-    expect(await submitCibaDecision(c, { authReqId: record.authReqId, csrfToken: 'csrf-1', decision: 'maybe' })).toEqual({
+    expect(await submitCibaDecision(deps, browser, { authReqId: record.authReqId, csrfToken: 'csrf-1', decision: 'maybe' })).toEqual({
       kind: 'invalid_decision',
     });
     expect(record.status).toBe('pending');
@@ -44,9 +46,9 @@ describe('submitCibaDecision', () => {
 
   // CIBA Core 1.0 §11: the client receives tokens for the approved request on its next poll.
   it('should approve the request with the session auth_time, record the consent and the grant', async () => {
-    const { c, db, stores, record } = await decisionContext();
+    const { deps, browser, db, stores, record } = await decisionDependencies();
 
-    expect(await submitCibaDecision(c, { authReqId: record.authReqId, csrfToken: 'csrf-1', decision: 'approve' })).toEqual({
+    expect(await submitCibaDecision(deps, browser, { authReqId: record.authReqId, csrfToken: 'csrf-1', decision: 'approve' })).toEqual({
       kind: 'completed',
       approved: true,
       clientId: 'ciba-client',
@@ -64,9 +66,9 @@ describe('submitCibaDecision', () => {
   });
 
   it('should deny the request and record no consent', async () => {
-    const { c, stores, record } = await decisionContext();
+    const { deps, browser, stores, record } = await decisionDependencies();
 
-    expect(await submitCibaDecision(c, { authReqId: record.authReqId, csrfToken: 'csrf-1', decision: 'deny' })).toEqual({
+    expect(await submitCibaDecision(deps, browser, { authReqId: record.authReqId, csrfToken: 'csrf-1', decision: 'deny' })).toEqual({
       kind: 'completed',
       approved: false,
       clientId: 'ciba-client',
@@ -77,9 +79,9 @@ describe('submitCibaDecision', () => {
 
   // The approval is bound to the OP session: another user's request cannot be decided.
   it("should answer a 403 error and leave another user's request pending", async () => {
-    const { c, record } = await decisionContext({ subject: 'bob' });
+    const { deps, browser, record } = await decisionDependencies({ subject: 'bob' });
 
-    expect(await submitCibaDecision(c, { authReqId: record.authReqId, csrfToken: 'csrf-1', decision: 'approve' })).toEqual({
+    expect(await submitCibaDecision(deps, browser, { authReqId: record.authReqId, csrfToken: 'csrf-1', decision: 'approve' })).toEqual({
       kind: 'error',
       error: 'The authentication request could not be verified',
       statusCode: 403,
@@ -88,9 +90,9 @@ describe('submitCibaDecision', () => {
   });
 
   it('should answer a 403 error when the csrf_token does not match the request', async () => {
-    const { c, record } = await decisionContext();
+    const { deps, browser, record } = await decisionDependencies();
 
-    expect(await submitCibaDecision(c, { authReqId: record.authReqId, csrfToken: 'forged', decision: 'deny' })).toEqual({
+    expect(await submitCibaDecision(deps, browser, { authReqId: record.authReqId, csrfToken: 'forged', decision: 'deny' })).toEqual({
       kind: 'error',
       error: 'The authentication request could not be verified',
       statusCode: 403,

@@ -4,7 +4,6 @@ import {
 } from '@maronn-openid-connect/experimental/ciba';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingCibaRecord } from '../../../../../test-support/browser-flows.js';
-import { contextOf } from '../../../../../test-support/context.js';
 import { listPendingRequests, remainingSeconds, verificationFailure } from './outcome.js';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
@@ -63,7 +62,7 @@ describe('listPendingRequests', () => {
     await store.save(pendingCibaRecord({ status: 'approved' }));
     await store.save(pendingCibaRecord({ expiresAt: NOW }));
 
-    const requests = await listPendingRequests(contextOf(undefined, { cibaAuthenticationRequestStore: store }), 'alice');
+    const requests = await listPendingRequests({ cibaAuthenticationRequestStore: store }, 'alice');
 
     expect(requests).toEqual([
       {

@@ -9,14 +9,17 @@
  * prepareCibaDevice(), submitCibaLogin() and submitCibaDecision() — mint the
  * login transaction, check the credentials, list the requests and record the
  * decision, and report what happened as an outcome (one box each of
- * `maronn-oidc graph --detail steps --endpoint ciba`). This file turns each
- * outcome into a screen, with the cookies the outcome carries. To customize
- * the CIBA UI, edit this file or the views in ../../views.tsx; the steps never
- * have to change.
+ * `maronn-oidc graph --detail steps --endpoint ciba`). This file passes them
+ * the dependencies of the request, the Cookie header cibaCookiesOf() of
+ * request.ts reads from the Request and the fields of the form it reads
+ * itself, and turns each outcome into a screen, with the cookies the outcome
+ * carries. To customize the CIBA UI, edit this file or the views in
+ * ../../views.tsx; the steps never have to change.
  *
  * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { WebRouter } from '../../../../web-router.js';
+import { dependenciesOf } from '../../../../endpoints/handler.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
 import { withCookies } from '../../../../pages/respond.js';
 import { renderView } from '../../../../views.js';
@@ -27,6 +30,7 @@ import {
   type CibaPendingRequestsPageParams,
 } from '../../views.js';
 import type { CibaOutcome } from './outcome.js';
+import { cibaCookiesOf } from './request.js';
 import { prepareCibaDevice } from './steps/prepare-device.js';
 import { submitCibaDecision } from './steps/submit-decision.js';
 import { submitCibaLogin } from './steps/submit-login.js';
@@ -136,12 +140,14 @@ function respond(c: any, outcome: CibaOutcome): Response {
  * With an OP session: the pending requests addressed to the signed-in user.
  * Without one: the sign-in form, with the binding cookie its submission needs.
  */
-cibaPage.get('/', async (c) => respond(c, await prepareCibaDevice(c)));
+cibaPage.get('/', async (c) =>
+  respond(c, await prepareCibaDevice(dependenciesOf(c), cibaCookiesOf(c.req.raw))),
+);
 
 /** Sign in - POST */
 cibaPage.post('/login', async (c) => {
   const body = await c.req.parseBody();
-  return respond(c, await submitCibaLogin(c, {
+  return respond(c, await submitCibaLogin(dependenciesOf(c), cibaCookiesOf(c.req.raw), {
     loginTransactionId: String(body['login_transaction_id'] ?? ''),
     csrfToken: String(body['csrf_token'] ?? ''),
     username: String(body['username'] ?? ''),
@@ -152,7 +158,7 @@ cibaPage.post('/login', async (c) => {
 /** Approve or deny - POST */
 cibaPage.post('/approve', async (c) => {
   const body = await c.req.parseBody();
-  return respond(c, await submitCibaDecision(c, {
+  return respond(c, await submitCibaDecision(dependenciesOf(c), cibaCookiesOf(c.req.raw), {
     authReqId: String(body['auth_req_id'] ?? ''),
     csrfToken: String(body['csrf_token'] ?? ''),
     decision: String(body['decision'] ?? ''),

@@ -5,26 +5,28 @@ import {
 } from '@maronn-openid-connect/experimental/ciba';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cookieValueOf, pendingCibaRecord, signInBrowser } from '../../../../../../test-support/browser-flows.js';
-import { providerContext, requestTo } from '../../../../../../test-support/context.js';
-import { createEmptyDatabase } from '../../../../../db/memory/database.js';
-import { createProviderStores } from '../../../../../db/memory/stores.js';
+import { providerDependencies } from '../../../../../../test-support/context.js';
 import { buildCibaLoginBindingCookie } from '../../../cookies.js';
 import type { CibaOutcome } from '../outcome.js';
 import { prepareCibaDevice } from './prepare-device.js';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
 
-/** A context for GET /ciba with fresh CIBA stores, from a browser sending cookie. */
-async function cibaContext(cookieOf: (sessionCookie: string) => string) {
-  const db = createEmptyDatabase();
-  const session = await signInBrowser(createProviderStores(db), 'alice');
-  const headers = { Cookie: cookieOf(session.cookie) };
-  const { c } = await providerContext({ db, request: requestTo('/ciba', { headers }) });
+/**
+ * The dependencies of GET /ciba with fresh CIBA stores, and the Cookie header
+ * cookieOf makes of the session cookie of alice's OP session.
+ */
+async function cibaDependencies(cookieOf: (sessionCookie: string) => string) {
+  const { deps, stores } = await providerDependencies();
+  const session = await signInBrowser(stores, 'alice');
   const requestStore = createInMemoryCibaAuthenticationRequestStore();
   const transactionStore = createInMemoryCibaLoginTransactionStore();
-  c.set('cibaAuthenticationRequestStore', requestStore);
-  c.set('cibaLoginTransactionStore', transactionStore);
-  return { c, requestStore, transactionStore };
+  return {
+    deps: { ...deps, cibaAuthenticationRequestStore: requestStore, cibaLoginTransactionStore: transactionStore },
+    browser: { cookie: cookieOf(session.cookie) },
+    requestStore,
+    transactionStore,
+  };
 }
 
 describe('prepareCibaDevice', () => {
@@ -38,11 +40,11 @@ describe('prepareCibaDevice', () => {
   });
 
   it("should list the signed-in user's pending requests without setting a cookie", async () => {
-    const { c, requestStore } = await cibaContext((sessionCookie) => sessionCookie);
+    const { deps, browser, requestStore } = await cibaDependencies((sessionCookie) => sessionCookie);
     const record = pendingCibaRecord();
     await requestStore.save(record);
 
-    expect(await prepareCibaDevice(c)).toEqual({
+    expect(await prepareCibaDevice(deps, browser)).toEqual({
       kind: 'pending_requests',
       requests: [
         {
@@ -60,9 +62,9 @@ describe('prepareCibaDevice', () => {
 
   // The binding cookie is what stops a forged sign-in (login CSRF).
   it('should start a login transaction bound to this browser when there is no OP session', async () => {
-    const { c, transactionStore } = await cibaContext(() => '');
+    const { deps, browser, transactionStore } = await cibaDependencies(() => '');
 
-    const outcome = await prepareCibaDevice(c);
+    const outcome = await prepareCibaDevice(deps, browser);
     const login = outcome as Extract<CibaOutcome, { kind: 'login' }>;
     const bindingSecret = cookieValueOf(login.cookies[0] ?? '', 'oidc_ciba_login_' + login.loginTransactionId) ?? '';
 
@@ -83,8 +85,8 @@ describe('prepareCibaDevice', () => {
   });
 
   it('should treat a session cookie whose session is gone as no OP session', async () => {
-    const { c } = await cibaContext(() => 'session_id=ended-session');
+    const { deps, browser } = await cibaDependencies(() => 'session_id=ended-session');
 
-    expect(await prepareCibaDevice(c)).toMatchObject({ kind: 'login' });
+    expect(await prepareCibaDevice(deps, browser)).toMatchObject({ kind: 'login' });
   });
 });

@@ -179,7 +179,9 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 
 - CLI のブロックの編集は marker、step の `produces`、endpoint の `initial` で動いており、`c` の形には依存しない。名前付きの関数の中にブロックを置く形は userinfo に前例がある。
 - `dependenciesOf()`、`edgeOf()`、`sendResponse()` は Express / Fastify でも動く必要があるので、引数を構造的な型で受け、`Hono` から `WebRouter` への置換だけで済む形にする。最後に `WebContext` の Hono 互換のメソッドを、縁が使う分だけに減らす。
-- 地図の根は変えない（Hono のハンドラー、Next.js の Route Handler と Server Action）。`deps.x.method()` は型の付いたメンバー呼び出しになるので、`c.get('x')` の型不明の診断はなくなる見込みである。PR ごとに `MAP_BASE=origin/main pnpm run build:map` で前後を比べ、core への到達が減らないことを確かめる。`readContextKeys` と手書きの `calls` は、無くても同じ結果になることを確かめてから最後に消す。
+- 地図の根の決め方は変えない。解析は、marker のブロックを持つ関数をエンドポイントの根にする。ブロックを名前付きの関数へ移したエンドポイントは、その関数が根になる（userinfo の `handler`、authorize の `processAuthorizationRequest`、Next.js のディスカバリーの `providerMetadata()` と同じ形）。根の木にステップのブロックが並ぶので、/token のグラントの選択肢のように、根の木を読む表示と検査はそのまま使える。
+- ルートの登録（`app.get('/', (c) => sendResponse(c, …))`）は根の外に出るので、名前で渡す登録（userinfo、authorize）と同じく、理由付きの追えない配線として地図に残る。配線の監査（scripts/check-wiring-audit.mjs）では、移したエンドポイントごとに「追えた」が 1 つ減り、「追えない」が 1 つ増える。登録を根に含める解析（framework の入口を含む解析）は、根の木からブロックが外れるので採らない。
+- `deps.x.method()` は型の付いたメンバー呼び出しになるので、`c.get('x')` の型不明の診断はなくなる見込みである。PR ごとに `MAP_BASE=origin/main pnpm run build:map` で前後を比べ、各エンドポイントの根から core への到達が減らないことを確かめる。`readContextKeys` と手書きの `calls` は、無くても同じ結果になることを確かめてから最後に消す。
 - ステップのテストは、依存のオブジェクトと値を直接渡す。`contextOf()` / `providerContext()` は、インメモリ DB の上に依存を組み立てる `providerDependencies()` に置き換える。`app.request()` を通す既存のテストと E2E は変えず、振る舞いが変わっていないことの確認に使う。
 
 ## 型付きの依存と、地図の到達

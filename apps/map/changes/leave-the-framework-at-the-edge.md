@@ -61,3 +61,62 @@ CORS のミドルウェアが `next()` の前に付けたヘッダーを落と�
 <!-- 届く先: なし -->
 機能のフックに `c` を渡さず、そこまでに組み立てた依存を渡し、重ねた結果を返す。
 フックがリクエストコンテキストに書き込めなくなるので、機能が加えた値はすべて依存の型（`features/<id>/dependencies.ts`）に現れる。
+
+## discovery <!-- hono:oidc-provider/endpoints/discovery/pipeline.ts#discovery -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:discovery -->
+ディスカバリーのブロックを、依存を受け取り応答の記述を返す関数に移す。
+ルートは `dependenciesOf()` で依存を取り出し、`sendResponse()` でルーターのレスポンスにするだけになる。
+Next.js の Route Handler が同じステップを同じ並びで呼べるようにするためで、メタデータの中身とキャッシュの指定は変えない。
+地図の根は、ブロックを持つこの関数になる（userinfo の `handler` と同じ形）。
+ルートの登録の行は根の外に出るので、名前で渡す登録と同じく、理由付きの追えない配線として残る。
+
+<!-- 関連するテスト（134）: should publish the discovery document of the ISSUER / should let HEAD through on an endpoint that allows GET / should keep Access-Control-Allow-Origin * on Discovery and JWKS when corsOrigins is configured / should serve the Discovery and JWKS documents on the configured issuer / should serve the discovery document of the provider with the configured issuer / should leave the headers of the features out of the public documents / should answer 200 with the metadata as JSON cacheable for 3600 seconds / should answer the metadata of the provider and its enabled features on the configured issuer / should build the issuer and every endpoint on another configured issuer / should advertise the algorithms of the registered ID Token and UserInfo key sets ほか 124。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: `app.request()` を通すエンドポイントのテストは、移す前と同じ応答を返すことの確かめに使うので変えない。ステップのテストは、依存と値を直接渡す形に変えた。
+
+## buildDiscoveryMetadata <!-- hono:oidc-provider/endpoints/discovery/steps/build-metadata.ts#buildDiscoveryMetadata -->
+
+<!-- 自動要約: 宣言を `buildDiscoveryMetadata(c, input)` から `buildDiscoveryMetadata(deps, input)` に変えた / 処理 `const config = deps.config`: 式を書き換えた -->
+<!-- 届く先: hono:discovery -->
+リクエストコンテキストではなく、使う依存（`config`）だけを受け取る。
+何を読むかがシグネチャに出るので、テストは設定だけを渡せる。
+
+## collectAdvertisedSigningKeys <!-- hono:oidc-provider/endpoints/discovery/steps/collect-signing-algorithms.ts#collectAdvertisedSigningKeys -->
+
+<!-- 自動要約: 宣言を `collectAdvertisedSigningKeys(c)` から `collectAdvertisedSigningKeys(deps)` に変えた / 処理 `const idTokenSigningKeys = deps.idTokenSigningKey…`: 式を書き換えた / 繰り返し `const userinfoSigningAlgValues = […]`: `userinfoSigningKeyArr` を `deps` に変えた / 繰り返し `const userinfoSigningAlgValues = […]`: `userinfoSigningKeys.` を足した / 処理 `const idTokenSigningKeys = idTokenSigningKeyArr.m…` を消した / 処理 `const userinfoSigningKeyArr = (c.get('userinfoSig…` を消した -->
+<!-- 届く先: hono:discovery -->
+用途ごとの鍵の集合を依存から読む。
+依存の組み立てが必ず鍵の集合を入れるので、コンテキストに値がないときの空の配列への置き換えは要らなくなった。
+
+## respondDiscovery <!-- hono:oidc-provider/endpoints/discovery/steps/respond.ts#respondDiscovery -->
+
+<!-- 自動要約: 宣言を `respondDiscovery(c, metadata)` から `respondDiscovery(metadata)` に変えた / `return { status, body, headers }`: 式を書き換えた / 処理 `c.header('Cache-Control', 'public, max-age=3600')` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:discovery -->
+フレームワークのレスポンスを作らず、ステータス、本文、`Cache-Control` を記述として返す。
+レスポンスにするのは縁の `sendResponse()` で、CORS のミドルウェアが付けたヘッダーも残る。
+
+## publishJwks <!-- hono:oidc-provider/endpoints/jwks/pipeline.ts#publishJwks -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:jwks -->
+JWKS のブロックを、依存を受け取り応答の記述を返す関数に移す。
+鍵の集合が空のときや鍵を書き出せないときに 500 の `server_error` で応答する振る舞いは、記述として同じ値を返す形で保つ。
+地図の根は、ブロックを持つこの関数になる。
+
+<!-- 関連するテスト（13）: should keep Access-Control-Allow-Origin * on Discovery and JWKS when corsOrigins is configured / should serve the Discovery and JWKS documents on the configured issuer / should answer 503 server_error when the signing keys cannot be loaded / should answer 200 with the JWK Set as JSON cacheable for 3600 seconds / should publish the public half of the signing key / should publish each key of the signing, ID Token and UserInfo key sets once, in that order / should answer 500 server_error when a registered public key cannot be exported / should hand OPTIONS $path to the provider / should hand OPTIONS $path to the provider / should complete Authorization Code Flow with separate E2E client and resource server ほか 3。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: `app.request()` を通すエンドポイントのテストは、移す前と同じ応答（500 の `server_error` を含む）を返すことの確かめに使うので変えない。ステップのテストは、依存と値を直接渡す形に変えた。
+
+## collectPublishedKeys <!-- hono:oidc-provider/endpoints/jwks/steps/collect-public-keys.ts#collectPublishedKeys -->
+
+<!-- 自動要約: 宣言を `collectPublishedKeys(c)` から `collectPublishedKeys(deps)` に変えた / `return […]`: 式を書き換えた / JSDoc を変えた -->
+<!-- 届く先: hono:jwks -->
+用途ごとの鍵の集合を依存から読む。
+依存の組み立てが必ず鍵の集合を入れるので、値がないときの空の配列への置き換えは要らなくなった。
+
+## respondJwks <!-- hono:oidc-provider/endpoints/jwks/steps/respond.ts#respondJwks -->
+
+<!-- 自動要約: 宣言を `respondJwks(c, jwks)` から `respondJwks(jwks)` に変えた / `return { status, body, headers }`: 式を書き換えた / 処理 `c.header('Cache-Control', 'public, max-age=3600')` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:jwks -->
+フレームワークのレスポンスを作らず、ステータス、本文、`Cache-Control` を記述として返す。
+レスポンスにするのは縁の `sendResponse()` である。

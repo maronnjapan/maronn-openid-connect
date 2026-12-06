@@ -1,4 +1,5 @@
 import type { JwkSet } from '@maronn-openid-connect/core';
+import type { EndpointResponse } from '../../response.js';
 import { step } from '../../step.js';
 
 export const meta = step({
@@ -13,11 +14,10 @@ export const meta = step({
 });
 
 /**
- * JWK Set を JSON で返し、1 時間のキャッシュを許す。
+ * JWK Set を、1 時間キャッシュしてよい JSON の応答にして返す。
  *
  * `Cache-Control: public, max-age=3600` を付け、キャッシュの有効期間をディスカバリーとそろえる。
  */
-export function respondJwks(c: any, jwks: JwkSet): Response {
-  c.header('Cache-Control', 'public, max-age=3600');
-  return c.json(jwks);
+export function respondJwks(jwks: JwkSet): EndpointResponse {
+  return { status: 200, body: jwks, headers: { 'Cache-Control': 'public, max-age=3600' } };
 }

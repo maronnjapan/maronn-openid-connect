@@ -629,12 +629,12 @@ Hono と同じ形にした。依存、`DPoP` ヘッダーの値、nonce のサ�
 
 ## endSession <!-- nextjs:app/(rp-initiated-logout)/logout/route.ts#endSession -->
 
-<!-- 自動要約: `validateIdTokenHint()` の呼び出し: 引数の 式を書き換えた / `idTokenHintJwks()` の呼び出し を `idTokenHintJwks()` の呼び出し に置き換えた -->
+<!-- 自動要約: 関数を消した -->
 <!-- 届く先: nextjs:logout -->
-`id_token_hint` を検証する JWK Set を、`provider.ts` の `idTokenHintJwks(keys)` の代わりに、共有の `id-token-hint-jwks.ts` の `idTokenHintJwks()` から得る。まだ依存を受け取らないこの Route Handler は、`assembledDependencies` に読み込んだ ID トークンの署名鍵を足して渡す。鍵の読み込みに失敗すれば今までどおり投げ直す。振る舞いは変わらない。
+`GET` と `POST` の `/logout` に代わって `id_token_hint` を検証し、ログアウトするか確認画面を出すかを決めていた関数を消した。同じ判定は、Hono などと同じステップ `processEndSessionRequest()`（`_oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/`）がし、応答の代わりに結果を返す。応答は `screens.ts` の `respondToLogout()` が作る。`id_token_hint` を検証する鍵の集合は、ステップが依存を渡した `idTokenHintJwks()` から得るので、今までと変わらない。署名鍵を読み込めないときは、`GET` と `POST` がステップを呼ぶ前に 503 の `server_error` で応答する（今までは、ヒントを検証するときに読めなければ例外を投げていた）。
 
 <!-- 関連するテスト（2）: should log out through the RP link and return with state, ending SSO / should require an explicit confirmation when no hint is presented。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 検証に使う JWK Set は変わらないので、`id_token_hint` を送る既存のログアウトのテストがそのまま確かめる。
+テストを変えない理由: 署名鍵を読めるときの応答は変わらないので、E2E のログアウトのテストはそのまま確かめる。署名鍵を読めないときの 503 と、移す前と同じ応答は、新しい Route Handler のテスト（`logout/route.test.ts`、`logout/approve/route.test.ts`）が確かめる。
 
 ## idTokenHintJwks <!-- nextjs:app/_oidc-provider/id-token-hint-jwks.ts#idTokenHintJwks -->
 
@@ -2752,3 +2752,63 @@ Hono と同じ内容の共有のステップ。同意画面の `[describe-consen
 <!-- 自動要約: 宣言を `approveLogout(c, csrfToken)` から `approveLogout(deps, browser, csrfToken)` に変えた / `parseLogoutConfirmation()` の呼び出し: 引数の 式を書き換えた / `parseSessionId()` の呼び出し: 引数の 式を書き換えた / `browserSessionStore.delete()` を `deps.browserSessionStore.delete()` に置き換えた / 処理 `const browserSessionStore = c.get('browserSession…` を消した / JSDoc を変えた -->
 <!-- 届く先: hono:logout -->
 ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`browserSessionStore`）と、ブラウザが送った `Cookie` ヘッダー（`logoutCookiesOf()`）、フォームの `csrf_token` を受け取る。Next.js の `/logout/approve` の Route Handler からも同じステップを呼べるようにするためである。確認の照合、削除するセッション、返す結果は変わらない。
+
+## GET <!-- nextjs:app/(rp-initiated-logout)/logout/route.ts#GET -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return respondToLogout(…)`: `endSession()` を `respondToLogout()` に置き換えた / `return respondToLogout(…)`: 引数 `await processEndSessionRequest(deps, en…` を足した / `return respondToLogout(…)`: 引数 `request` を消した -->
+<!-- 届く先: nextjs:logout -->
+`GET /logout` が、`route.ts` に書いていた `endSession()` の代わりに、Hono などと同じステップ `processEndSessionRequest()` を呼ぶ。依存は `provider.ts` の `dependencies()` から、パラメータと `Cookie` ヘッダーはマッパー（`request.ts`）の `endSessionParametersOf()` と `logoutCookiesOf()` から受け取り、結果は `screens.ts` の `respondToLogout()` が応答にする。署名鍵を読み込めないときは、要求を処理せずに 503 の `server_error` で応答する（今までは `id_token_hint` を検証するときだけ鍵を読み、読めなければ例外を投げていた）。ほかの応答は変わらない。`nextUrl` を読まなくなったので、引数の型を `NextRequest` から Web 標準の `Request` にした。
+
+## POST <!-- nextjs:app/(rp-initiated-logout)/logout/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / 処理 `const parameters = new URLSearchParams()`: 受け取る名前を `params` から `parameters` に変えた / 処理 `parameters.append(name, value)`: `params.append()` を `parameters.append()` に置き換えた / `return respondToLogout(…)`: `endSession()` を `respondToLogout()` に置き換えた / `return respondToLogout(…)`: 引数 `await processEndSessionRequest(deps, pa…` を足した -->
+<!-- 届く先: nextjs:logout -->
+`POST /logout` も、フォームの値のうち文字列だけを `URLSearchParams` に移してから、GET と同じく `processEndSessionRequest()` を呼び、結果を `respondToLogout()` で応答にする。署名鍵を読み込めないときは、フォームを読む前に 503 の `server_error` で応答する。フォームの読み方と、ほかの応答は変わらない。変数の名前は、ステップの引数と同じ `parameters` にした。
+
+## completedScreen <!-- nextjs:app/(rp-initiated-logout)/logout/screens.ts#completedScreen -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: nextjs:logout -->
+ステップの結果を応答にする `respondToLogout()` だけが呼ぶので、export しなくした。画面の HTML と、付ける Cookie とヘッダーは変わらない。
+
+## confirmationScreen <!-- nextjs:app/(rp-initiated-logout)/logout/screens.ts#confirmationScreen -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: nextjs:logout -->
+`completedScreen()` と同じく、`respondToLogout()` だけが呼ぶので export しなくした。画面の HTML、`csrf_token` の隠しフィールド、付ける Cookie とヘッダーは変わらない。
+
+## respondToLogout <!-- nextjs:app/(rp-initiated-logout)/logout/screens.ts#respondToLogout -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:logout -->
+ステップの結果（`LogoutOutcome`）を HTTP の応答にする。Hono の `page.tsx` の `respond()` に当たり、`/logout` と `/logout/approve` の Route Handler が共有する（`route.ts` は HTTP のメソッドのハンドラーしか export できないので、画面のファイルに置いた）。`invalid_confirmation` は 400 のエラーページ、`confirmation` は確認画面、`redirect` は 302 のリダイレクト、`completed` は完了画面で、どれも今までの Route Handler と同じ応答と `Set-Cookie` を返す。
+
+## endSessionParametersOf <!-- nextjs:app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/request.ts#endSessionParametersOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:logout -->
+Hono などと同じマッパーを `_oidc-provider/` の同じパスに置いた。`GET /logout` のパラメータを、今まで `request.nextUrl.searchParams` で読んでいたのと同じく、URL のクエリから取り出す。
+
+## logoutCookiesOf <!-- nextjs:app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/request.ts#logoutCookiesOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:logout -->
+Hono などと同じマッパーを置いた。今まで `endSession()` と `/logout/approve` の Route Handler が `request.headers.get('Cookie')` で読んでいた `Cookie` ヘッダーを取り出す。
+
+## processEndSessionRequest <!-- nextjs:app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts#processEndSessionRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:logout -->
+Hono などと同じステップを `_oidc-provider/` の同じパスに置いた。`route.ts` の `endSession()` と同じ判定（ヒントの検証、セッションとの照合、リダイレクト先の決定、確認の Cookie）をし、応答の代わりに結果（`LogoutOutcome`）を返す。ヒントを検証する鍵の集合は、今までと同じく、依存の `jwksProvider`、無ければ依存の ID トークンの署名鍵から得る。
+
+## POST <!-- nextjs:app/(rp-initiated-logout)/logout/approve/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return respondToLogout(…)`: `completedScreen()` を `respondToLogout()` に置き換えた / `return respondToLogout(…)`: 引数の 式を書き換えた / `completedScreen()` の呼び出し を `logoutCookiesOf()` の呼び出し に置き換えた / `approveLogout()` の呼び出し を足した -->
+<!-- 届く先: なし -->
+`POST /logout/approve` が、確認の照合とセッションの削除を自分で書く代わりに、Hono などと同じステップ `approveLogout()` を呼び、結果を `respondToLogout()` で応答にする。依存は `dependencies()` から、`Cookie` ヘッダーは `logoutCookiesOf()` から受け取り、`csrf_token` は今までどおりフォームから読む。署名鍵を読み込めないときは、フォームを読む前に 503 の `server_error` で応答する（今までは鍵を読まずに続けていた）。ほかの応答は変わらない。地図は Next.js の `/logout/approve` を logout のエンドポイントの根に含めないので、届く先は出ない。
+
+## approveLogout <!-- nextjs:app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.ts#approveLogout -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono などと同じステップを置いた。`/logout/approve` の Route Handler に書いていた照合と削除と同じことをし、応答の代わりに結果を返す。

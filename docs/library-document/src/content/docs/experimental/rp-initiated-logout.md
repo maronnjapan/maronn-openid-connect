@@ -89,7 +89,11 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/rp-initiated-logout/views.tsx` | 確認画面 `logoutConfirmationPage` と完了画面 `logoutCompletedPage`（`views` オプションで差し替え可能） |
 | `features/rp-initiated-logout/feature.ts` | `/logout` のルートと `end_session_endpoint` メタデータ |
 
-Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logout)/logout/approve/route.ts` がエンドポイントで（描画は `logout/screens.ts`）、設定と Cookie のヘルパーは `_oidc-provider/features/rp-initiated-logout/` にあります。
+Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logout)/logout/approve/route.ts` がエンドポイントです。
+どちらも、Hono / Express / Fastify と同じステップとマッパーを `_oidc-provider/features/rp-initiated-logout/endpoints/logout/` から呼び、POST のフォームは Route Handler が読みます。
+ステップの結果は、`logout/screens.ts` の `respondToLogout()` が確認画面・完了画面・RP へのリダイレクト・エラーページにし、Cookie を付けます（UI カスタマイズはここ）。
+署名鍵を読めないときは、どちらの Route Handler も要求を処理せずに 503 の `server_error` で応答します（Hono / Express / Fastify と同じ）。
+設定と Cookie のヘルパーも `_oidc-provider/features/rp-initiated-logout/` にあります。
 
 ## 判定規則
 

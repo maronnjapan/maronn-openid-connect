@@ -19,10 +19,11 @@
  * for session state.
  *
  * Neither step of steps/ builds a Response: each returns an outcome (which
- * screen or redirect comes next, with which cookies), and page.tsx — which
- * owns the GET and POST routes — turns it into HTTP. The steps take the
+ * screen or redirect comes next, with which cookies), and the edge turns it
+ * into HTTP: page.tsx, which owns the GET and POST routes, or
+ * respondToLogout() of the screens.ts of Next.js. The steps take the
  * dependencies they use and the values the mappers of request.ts read from
- * the Web standard Request (or page.tsx from the form), never the request
+ * the Web standard Request (or the handler from the form), never the request
  * context of a router.
  *
  * ## Why the confirmation approve step demands a cookie + token pair
@@ -52,7 +53,7 @@ export interface LogoutCookieInput {
   cookie: string | null;
 }
 
-/** What a logout step decided; page.tsx turns it into HTTP. */
+/** What a logout step decided; the edge (page.tsx, or the screens.ts of Next.js) turns it into HTTP. */
 export type LogoutOutcome =
   /** Forged, replayed or expired confirmation: nothing was deleted (400). */
   | { kind: 'invalid_confirmation' }

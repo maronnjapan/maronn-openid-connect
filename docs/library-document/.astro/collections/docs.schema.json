@@ -11,6 +11,10 @@
         "implemented"
       ]
     },
+    "started": {
+      "type": "string",
+      "format": "date-time"
+    },
     "assessment": {
       "type": "string",
       "enum": [

@@ -1,5 +1,6 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import { ledgerSidebar } from './ledger-sidebar.mjs';
 
 // BASE_PATH='' for Cloudflare Pages (root deployment)
 // BASE_PATH is unset for GitHub Pages (defaults to repo name as subpath)
@@ -15,7 +16,7 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Maronn OpenID Connect',
-      // 台帳の記録では、題の下に状態と合意を出す。
+      // 台帳の記録では、題の下に状態と合意を出す。対応の記録には、そのケースの一覧も出す。
       components: { PageTitle: './src/components/PageTitle.astro' },
       description:
         'Lightweight OpenID Connect / OAuth 2.1 provider library for rapidly verifying specs in PoC.',
@@ -64,15 +65,11 @@ export default defineConfig({
             ...(process.env.MAP_URL ? [{ label: 'Provider Map', link: process.env.MAP_URL }] : []),
           ],
         },
-        // 対応の台帳：ケースごとに、OP が何をするか・根拠・合意を残す。場面ごとに 1 ディレクトリ。
-        // 場面を足したら、ここにも足す（足し忘れは .github/scripts/lint-ledger.mjs が落とす）。
+        // 対応の台帳：対応ごとに、何をしたか、なぜ、実装の計画を残し、その下にケースを並べる。
+        // 対応ごとの組は台帳のディレクトリから作るので、対応を足してもここは書き換えない（ledger-sidebar.mjs）。
         {
           label: '対応の台帳',
-          items: [
-            { label: '台帳の読み方', slug: 'ledger' },
-            { label: '認可エンドポイント', items: [{ autogenerate: { directory: 'ledger/authorize' } }] },
-            { label: 'トークンエンドポイント', items: [{ autogenerate: { directory: 'ledger/token' } }] },
-          ],
+          items: [{ label: '台帳の読み方', slug: 'ledger' }, ...ledgerSidebar()],
         },
         // Experimental 機能は安定機能と混在させず、独立セクションにまとめる。
         {

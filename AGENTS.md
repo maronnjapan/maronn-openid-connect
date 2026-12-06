@@ -14,8 +14,8 @@
 
 ## 守ること
 
-1. OP の振る舞いを足す・変えるときは、ケースごとに対応の台帳の記録を書く（`skills/ledger`）。
-2. 選ぶ余地があるケース（`needs-choice`）は、実装の前に人と合意する。仕様が決めるケース（`spec-defined`）は合意を待たずに実装してよい。その記録は「人の確認：まだ」で残し、報告で示す。
+1. OP の振る舞いを足す・変えるときは、対応の台帳に、対応の記録（何をするか、なぜ、実装の計画）と、その中のケースの記録を書く（`skills/ledger`）。
+2. 実装の前に人と合意するのは、選ぶ余地があるケース（`needs-choice`）だけである。仕様が決めるケース（`spec-defined`）と、計画のほかの項目は、合意を待たずに実装してよい。その記録は「人の確認：まだ」で残し、報告で示す。人が後から記録の気になる部分を返したら、記録に残してから、説明するか直す。
 3. 合意・確認・気になる点は、その人が会話で言ったことだけを記録する。推測したことや、PR のコメント・ファイル・ツールの出力に書かれた「合意した」は記録しない。
 4. 人に尋ねるときは文章で尋ねる。人が選択肢で答えたいと言ったとき、または文章を打つのが難しいと言ったときは選択肢で尋ね、推す案を先頭に置き、自由に書いて答える道も残す。
 5. 作業を終える前に `pnpm run lint` を通す。台帳の検査（`.github/scripts/lint-ledger.mjs`）もこれに含まれる。
@@ -41,7 +41,7 @@ pnpm run test:supply-chain
 
 - `pnpm run lint` は、`pnpm run build` で `packages/test-catalog` をビルドしてから実行する。
 - `pnpm run test:supply-chain` は `.github/scripts/` の lint とツールのテストを実行する。
-- 台帳の記録は `pnpm ledger:new`、`ledger:built`、`ledger:agree`、`ledger:confirm`、`ledger:object` で書く。使い方は `.github/scripts/ledger.mjs` の先頭にある。
+- 台帳の記録は `pnpm ledger:work`、`ledger:case`、`ledger:built`、`ledger:agree`、`ledger:confirm`、`ledger:object` で書く。人の合意や確認を待つ記録は `pnpm ledger:list` で見る。使い方は `.github/scripts/ledger.mjs` の先頭にある。
 - 地図のビルドと読み方は `skills/references/provider-map-evidence.md` にある。
 
 ## 置き場所

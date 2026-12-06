@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dropUnusedBindings, dropUnusedImports, transformRouteHandler } from '../generate.js';
+import { dropUnusedBindings, dropUnusedImports, markUnreadParameters, transformRouteHandler } from '../generate.js';
 
 // The generator drops what a removed owner block was the only reader of. A name read only inside `${…}`
 // is still read: dropping it would leave the output without the import or the value it needs.
@@ -68,6 +68,79 @@ describe('dropUnusedBindings', () => {
   });
 });
 
+// A project built with noUnusedParameters rejects a parameter only a removed block read.
+describe('markUnreadParameters', () => {
+  it('should prefix with an underscore a parameter of the function with the blocks that its body no longer reads', () => {
+    const source = [
+      'async function token(deps: Deps, request: Request, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {',
+      '  try {',
+      '    // [parse-request] Parse the request',
+      '    const params = parse(await read(request));',
+      '',
+      '    // [respond] Respond',
+      '    return respond(deps, params);',
+      '  } catch (error) {',
+      '    return respondError(error);',
+      '  }',
+      '}',
+      '',
+    ].join('\n');
+
+    expect(markUnreadParameters(source)).toBe(
+      source.replace('responseHeaders: ResponseHeaders)', '_responseHeaders: ResponseHeaders)'),
+    );
+  });
+
+  it('should leave the function as it is when its body reads every parameter', () => {
+    const source = [
+      'export async function token(deps: Pick<Deps, "a" | "b">, input: Record<string, string>, headers: Headers): Promise<{ status: number }> {',
+      '  // [respond] Respond',
+      '  return respond(deps, input, headers);',
+      '}',
+      '',
+    ].join('\n');
+
+    expect(markUnreadParameters(source)).toBe(source);
+  });
+
+  it('should split the parameters at the commas outside their type arguments', () => {
+    const source = [
+      'function token(deps: Pick<Deps, "a" | "b">, input: Record<string, string>, callback: (a: number, b: number) => void, unread: Map<string, number>) {',
+      '  // [respond] Respond',
+      '  return respond(deps, input, callback);',
+      '}',
+      '',
+    ].join('\n');
+
+    expect(markUnreadParameters(source)).toBe(source.replace('unread: Map', '_unread: Map'));
+  });
+
+  // The route handler of a framework is an arrow function: its parameters are not the blocks' to mark.
+  it('should leave the parameters of an arrow function with the blocks as they are', () => {
+    const source = [
+      "app.post('/', async (c, next) => {",
+      '  // [respond] Respond',
+      '  return c.json({});',
+      '});',
+      '',
+    ].join('\n');
+
+    expect(markUnreadParameters(source)).toBe(source);
+  });
+
+  it('should leave a parameter already marked, a pattern and a rest parameter as they are', () => {
+    const source = [
+      'function token(_unread: string, { a }: { a: string }, ...rest: string[]) {',
+      '  // [respond] Respond',
+      '  return respond();',
+      '}',
+      '',
+    ].join('\n');
+
+    expect(markUnreadParameters(source)).toBe(source);
+  });
+});
+
 describe('transformRouteHandler', () => {
   it('should leave undefined the value of a removed block that a later block reads only inside a template expression', () => {
     const route = [
@@ -90,9 +163,10 @@ describe('transformRouteHandler', () => {
       '',
     ].join('\n');
 
+    // The removed block was the only reader of request, so the parameter is marked unread too.
     expect(transformRouteHandler(route, new Set(), endpoint)).toBe(
       [
-        'export async function POST(request: Request) {',
+        'export async function POST(_request: Request) {',
         '  const host = undefined;',
         '',
         '  // [respond] Respond',
@@ -100,6 +174,32 @@ describe('transformRouteHandler', () => {
         '}',
         '',
       ].join('\n'),
+    );
+  });
+
+  it('should mark the parameter of the function that only a removed block read', () => {
+    const route = [
+      'async function token(request: Request, responseHeaders: ResponseHeaders): Promise<Response> {',
+      '  // [require-nonce] (feature: demo) Require a nonce',
+      '  await requireNonce(request, responseHeaders);',
+      '',
+      '  // [respond] Respond',
+      '  return respond(request);',
+      '}',
+      '',
+    ].join('\n');
+    const endpoint = [
+      'export const endpoint = defineEndpoint({',
+      '  steps: [',
+      "    { id: 'require-nonce', feature: 'demo', consumes: ['responseHeaders'], produces: [] },",
+      "    { id: 'respond', consumes: [], produces: [] },",
+      '  ],',
+      '});',
+      '',
+    ].join('\n');
+
+    expect(transformRouteHandler(route, new Set(), endpoint).split('\n')[0]).toBe(
+      'async function token(request: Request, _responseHeaders: ResponseHeaders): Promise<Response> {',
     );
   });
 });

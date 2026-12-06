@@ -317,7 +317,7 @@ export function transformPipeline(
   let result = removeBlocks(source, isRemoved, produces, new Set(endpoint?.initial ?? []));
   if (keep !== undefined) result = reorderOwnerBlocks(result, keep);
   if (result === source) return source;
-  return dropUnusedImports(dropUnusedBindings(result));
+  return dropUnusedImports(markUnreadParameters(dropUnusedBindings(result)));
 }
 
 /**
@@ -336,7 +336,7 @@ export function transformRouteHandler(
     throw new Error('A route.ts with owner blocks needs the endpoint.ts beside it that lists its steps');
   }
   const result = removeBlocks(source, isRemoved, routeStepProduces(endpointSource), new Set());
-  return dropUnusedImports(dropUnusedBindings(result));
+  return dropUnusedImports(markUnreadParameters(dropUnusedBindings(result)));
 }
 
 /** The produces of each step of an endpoint.ts of the Next.js layout. */
@@ -562,6 +562,99 @@ export function dropUnusedBindings(source: string): string {
     }
   }
   return lines.join('\n');
+}
+
+/**
+ * Mark the parameters that the body of a function with owner blocks no longer
+ * reads once the blocks of the disabled features are removed: `name` becomes
+ * `_name`, which noUnusedParameters accepts (the responseHeaders of the token
+ * endpoint is read only by the blocks of the dpop feature). Without this, a
+ * project built with noUnusedParameters would reject the output. Only a
+ * signature on one line whose body ends with a `}` at the indentation of the
+ * signature is read, and a parameter that is a pattern is left as it is.
+ */
+export function markUnreadParameters(source: string): string {
+  const lines = source.split('\n');
+  const signatures = new Set<number>();
+  for (const block of parseOwnerBlocks(source)) {
+    const signature = enclosingSignature(lines, block.startLine, block.indent);
+    if (signature !== undefined) signatures.add(signature);
+  }
+  for (const index of signatures) {
+    const line = lines[index] ?? '';
+    const signature = parseSignature(line);
+    if (signature === undefined) continue;
+    const end = lines.findIndex((other, at) => at > index && other.startsWith(`${signature.indent}}`));
+    if (end === -1) continue;
+    const read = identifiersIn(lines.slice(index + 1, end).join('\n'));
+    const parameters = splitTopLevel(line.slice(signature.open + 1, signature.close)).map((parameter) => {
+      const named = /^(\s*)([A-Za-z$][\w$]*)(\??\s*[:=][\s\S]*|\s*)$/.exec(parameter);
+      if (!named || read.has(named[2] ?? '')) return parameter;
+      return `${named[1] ?? ''}_${named[2] ?? ''}${named[3] ?? ''}`;
+    });
+    lines[index] = `${line.slice(0, signature.open + 1)}${parameters.join(',')}${line.slice(signature.close)}`;
+  }
+  return lines.join('\n');
+}
+
+/**
+ * The line of the function declaration a block is in: the nearest line above
+ * it, less indented than the block, that declares a function. Undefined when
+ * a less indented line at the start of a line comes first (the block is in an
+ * arrow function, such as the handler of a route).
+ */
+function enclosingSignature(lines: readonly string[], blockLine: number, blockIndent: string): number | undefined {
+  for (let index = blockLine - 1; index >= 0; index -= 1) {
+    const line = lines[index] ?? '';
+    if (line.trim() === '') continue;
+    const indent = line.length - line.trimStart().length;
+    if (indent >= blockIndent.length) continue;
+    if (FUNCTION_DECLARATION.test(line)) return index;
+    if (indent === 0) return undefined;
+  }
+  return undefined;
+}
+
+/** `function name(` at the start of a line, exported or async or both. */
+const FUNCTION_DECLARATION = /^(\s*)(?:export\s+)?(?:async\s+)?function\s*\*?\s*[A-Za-z_$][\w$]*\s*(?:<[^>]*>)?\s*\(/;
+
+/**
+ * Where the parameter list of a function declaration on one line opens and
+ * closes, and the indentation of the line; undefined unless the line declares
+ * a function whose body opens at its end.
+ */
+function parseSignature(line: string): { indent: string; open: number; close: number } | undefined {
+  const head = FUNCTION_DECLARATION.exec(line);
+  if (!head) return undefined;
+  const open = head[0].length - 1;
+  let depth = 0;
+  for (let index = open; index < line.length; index += 1) {
+    if (line[index] === '(') depth += 1;
+    if (line[index] !== ')') continue;
+    depth -= 1;
+    if (depth > 0) continue;
+    if (!/\{\s*$/.test(line.slice(index + 1))) return undefined;
+    return { indent: head[1] ?? '', open, close: index };
+  }
+  return undefined;
+}
+
+/** The parts of a list split at the commas outside brackets, braces, parentheses and type arguments. */
+function splitTopLevel(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < list.length; index += 1) {
+    const char = list[index];
+    if (char === '(' || char === '[' || char === '{' || char === '<') depth += 1;
+    else if (char === ')' || char === ']' || char === '}' || (char === '>' && list[index - 1] !== '=')) depth -= 1;
+    else if (char === ',' && depth === 0) {
+      parts.push(list.slice(start, index));
+      start = index + 1;
+    }
+  }
+  parts.push(list.slice(start));
+  return parts;
 }
 
 function isReadElsewhere(lines: readonly string[], declarationLine: number, name: string): boolean {

@@ -500,7 +500,7 @@ proof を確かめる内容と、トークンを束縛する鍵を決める規�
 
 <!-- 自動要約: `processBackchannelAuthenticationRequest()` の呼び出し: 引数 `{ params, client: client as CibaClientI…` を足した / `processBackchannelAuthenticationRequest()` の呼び出し: 引数 `}` を足した / `processBackchannelAuthenticationRequest()` の呼び出し: 引数 `{ params, client: client as CibaClientI…` を消した -->
 <!-- 届く先: nextjs:backchannel-authentication -->
-`resolveCibaUser()` が、ユーザーストアを `provider.ts` から読む代わりに依存（`deps.userStore`）で受け取るようになったので、まだ依存を受け取らないこの Route Handler は `provider.ts` の `stores` を渡す。応答は変わらない。
+`resolveCibaUser()` が、ユーザーストアを `provider.ts` から読む代わりに依存（`deps.userStore`）で受け取るようになったので、まだ依存を受け取らないこの Route Handler は `provider.ts` の `stores` を渡す。クライアントの認証（`verifyPresentedClientCredential()`）も依存を受け取る形になったので、`provider.ts` の `assembledDependencies`（署名鍵を除いた依存）を渡す。応答は変わらない。
 
 <!-- 関連するテスト（3）: should answer authorization_pending while the user has not decided / should reject an auth_req_id presented by a different client / should authenticate a client assertion at the backchannel authentication endpoint。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: `login_hint` からユーザーを特定する振る舞いは変わらず、`stores` を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。`resolveCibaUser()` の新しい引数は `features/ciba/user.test.ts` と `features/ciba/feature.test.ts` で確かめる。
@@ -663,3 +663,84 @@ OP が応答するレスポンスタイプの一覧を、自分で並べてい�
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: なし -->
 Hono の `endpoints/step.ts` と同じ内容の共有のファイル。共有のステップが `step()` で説明（`meta`）を書くので、Next.js にも置いた。
+
+## deviceAuthorization <!-- nextjs:app/(device-authorization-grant)/device_authorization/route.ts#deviceAuthorization -->
+
+<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+クライアントの認証（`verifyPresentedClientCredential()`）が、Hono と同じく依存を受け取る形になった。まだ `dependencies()` で依存を受け取らないこの Route Handler は、`provider.ts` の `assembledDependencies`（署名鍵を除いた依存）を渡す。署名鍵を読めないときも今までどおり応答し、振る舞いは変わらない。
+
+<!-- 関連するテスト（6）: should answer authorization_pending while the user has not decided / should refuse the verification steps without the browser binding cookie / should answer a device authorization request without the openid scope / should refuse a device authorization request without scope with invalid_scope / should reject a device_code presented by a different client / should authenticate a client assertion at the device authorization endpoint。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
+
+## introspect <!-- nextjs:app/(introspection)/introspect/route.ts#introspect -->
+
+<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
+<!-- 届く先: nextjs:introspection -->
+`deviceAuthorization` と同じく、クライアントの認証に `provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
+
+<!-- 関連するテスト（13）: should describe an active access token that is not bound to a key as a Bearer token / should describe the key and the token_type of an access token bound to a key / should sign the key and the token_type of an access token bound to a key into the JWT response / should describe a refresh token bound to a key without its key / should answer { active: false } for a token the provider never issued / should report the cnf and the token_type DPoP of a bound access token / should report a Bearer access token without cnf / should carry the most preferred requested acr in the ID Token, the access token and introspection / should keep the acr of the first authentication when the tokens are refreshed / should leave acr out of the tokens when the request has no acr_values ほか 3。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
+
+## pushAuthorizationRequest <!-- nextjs:app/(par)/par/route.ts#pushAuthorizationRequest -->
+
+<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
+<!-- 届く先: nextjs:par -->
+`deviceAuthorization` と同じく、クライアントの認証に `provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
+
+<!-- 関連するテスト（47）: should answer 201 with a request_uri and its lifetime that may not be cached / should store the pushed parameters with the client_id of the authenticated client under the request_uri / should store the parameters without the client_secret of a client that sent it in the body / should store the parameters of a public client that sent only its client_id / should store the parameters without the client assertion of a private_key_jwt client / should let the authorization endpoint use the request_uri once / should answer 400 invalid_request to a body that is not a form / should answer 400 invalid_request to a repeated parameter / should answer 400 invalid_request to a pushed request_uri / should answer 400 invalid_request to a pushed request parameter ほか 37。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
+
+## revoke <!-- nextjs:app/(revocation)/revoke/route.ts#revoke -->
+
+<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
+<!-- 届く先: nextjs:revocation -->
+`deviceAuthorization` と同じく、クライアントの認証に `provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
+
+<!-- 関連するテスト（1）: should authenticate a client assertion at the revocation endpoint。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
+
+## verifyPresentedClientCredential <!-- nextjs:app/_oidc-provider/client-auth.ts#verifyPresentedClientCredential -->
+
+<!-- 自動要約: 宣言を `verifyPresentedClientCredential(client, presented, endpointPath)` から `verifyPresentedClientCredential(deps, client, presented, endpointPath)` に変えた / `await verifyPrivateKeyJwtAssertion()` の呼び出し: 引数 `deps` を足した -->
+<!-- 届く先: nextjs:token, nextjs:introspection, nextjs:revocation, nextjs:par, nextjs:device-authorization, nextjs:backchannel-authentication -->
+Hono の `client-auth.ts` と同じ内容の共有のファイルにした（import の拡張子だけが違う）。設定とストアを `provider.ts` から読む代わりに、依存（`ClientAuthDependencies`）で受け取る。トークンエンドポイントの共有の `authenticate-client` のステップが、両方のツリーで同じ関数を呼べるようにするためである。確かめる内容は変わらない。
+
+## verifyPrivateKeyJwtAssertion <!-- nextjs:app/_oidc-provider/client-auth.ts#verifyPrivateKeyJwtAssertion -->
+
+<!-- 自動要約: 宣言を `verifyPrivateKeyJwtAssertion(client, clientAssertion, endpointPath)` から `verifyPrivateKeyJwtAssertion(deps, client, clientAssertion, endpointPath)` に変えた / 処理 `const config = deps.config` を足した / 処理 `const jtiStore = deps.clientAssertionJtiStore` を足した / `loadClientAssertionKeys()` の呼び出し: 引数の `deps` を足した / `getClientKeyResolver()` の呼び出し を `getClientKeyResolver()` の呼び出し に置き換えた / `await consumeClientAssertionJti()` の呼び出し: 引数の `stores.clientAssertionJtiStore` を `jtiStore` に変えた -->
+<!-- 届く先: nextjs:token, nextjs:introspection, nextjs:revocation, nextjs:par, nextjs:device-authorization, nextjs:backchannel-authentication -->
+`verifyPresentedClientCredential` と同じく、共有のファイルの関数にした。設定（受け付ける alg、`aud`）と `jti` のストアを依存から読み、`jwks_uri` の鍵も読むリゾルバを `client-jwks-uri.ts` の `getClientKeyResolver(deps)` から得る。アサーションの検証と `jti` の再利用の拒否は変わらない。
+
+## getClientKeyResolver <!-- nextjs:app/_oidc-provider/client-jwks-uri.ts#getClientKeyResolver -->
+
+<!-- 自動要約: app/_oidc-provider/provider.ts から移した / 宣言を `getClientKeyResolver()` から `getClientKeyResolver(deps)` に変えた / `return withRegisteredClientJwksUri(deps, deps.cli…`: 引数 `deps` を足した / `return withRegisteredClientJwksUri(deps, deps.cli…`: 引数 `deps.clientKeyResolver` を足した / `return withRegisteredClientJwksUri(deps, deps.cli…`: 引数 `{ fetch: deps.outboundFetch }` を足した / `return withRegisteredClientJwksUri(deps, deps.cli…`: 引数 `config` を消した -->
+<!-- 届く先: nextjs:authorize, nextjs:token, nextjs:introspection, nextjs:revocation, nextjs:par, nextjs:device-authorization, nextjs:backchannel-authentication -->
+`provider.ts` から Hono と同じ `client-jwks-uri.ts` へ移し、依存を受け取る形にした。依存の `clientKeyResolver` と `clientResolver`（機能の context フックが広げたもの）と `outboundFetch` を使うのは、今までの `provider.ts` の関数と同じである。
+
+<!-- 関連するテスト（199）: should describe an active access token that is not bound to a key as a Bearer token / should describe the key and the token_type of an access token bound to a key / should sign the key and the token_type of an access token bound to a key into the JWT response / should describe a refresh token bound to a key without its key / should answer { active: false } for a token the provider never issued / should answer 201 with a request_uri and its lifetime that may not be cached / should store the pushed parameters with the client_id of the authenticated client under the request_uri / should store the parameters without the client_secret of a client that sent it in the body / should store the parameters of a public client that sent only its client_id / should store the parameters without the client assertion of a private_key_jwt client ほか 189。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 返すリゾルバの振る舞いは変わらず、`client-jwks-uri.test.ts`（Hono と同じ内容に合わせた）と、`jwks_uri` を登録したクライアントを使う各ルートのテストがそのまま確かめる。
+
+## withRegisteredClientJwksUri <!-- nextjs:app/_oidc-provider/client-jwks-uri.ts#withRegisteredClientJwksUri -->
+
+<!-- 自動要約: 宣言を `withRegisteredClientJwksUri(config, clientResolver, base, options)` から `withRegisteredClientJwksUri(deps, base, options)` に変えた / 処理 `const config = deps.config` を足した / `clientJwksUriLoadOptionsOf()` の呼び出し を足した / `ClientJwksUriKeyOptions.findJwksUri`、`ClientJwksUriKeyOptions.load` の実装: 式を書き換えた / `ClientJwksUriKeyOptions.findJwksUri`、`ClientJwksUriKeyOptions.load` の実装 を足した / 処理 `const jwksUriOptions = { findJwksUri, load }` を消した -->
+<!-- 届く先: nextjs:authorize, nextjs:token, nextjs:introspection, nextjs:revocation, nextjs:par, nextjs:device-authorization, nextjs:backchannel-authentication -->
+Hono と同じ内容の共有のファイルにし、設定とクライアントのリゾルバを依存で受け取る。今までは作ったリゾルバが鍵を求められるたびに設定の用途を読み直していたが、Hono と同じく作ったときに読む。どのエンドポイントも使うたびに `getClientKeyResolver(deps)` で作り直すので、その時点の設定が効くことは変わらない。`jwks_uri` の鍵のキャッシュは、`shared()` の代わりに Hono と同じ `globalThis.__oidcClientJwksUriCache` に置く。どのモジュールの層からも同じキャッシュを使う。
+
+## resolveRequestObject <!-- nextjs:app/_oidc-provider/features/request-object/authorize.ts#resolveRequestObject -->
+
+<!-- 自動要約: `getClientKeyResolver()` の呼び出し を `getClientKeyResolver()` の呼び出し に置き換えた -->
+<!-- 届く先: nextjs:authorize -->
+リクエストオブジェクトの署名を検証する鍵のリゾルバを、`provider.ts` の `getClientKeyResolver()` の代わりに、`client-jwks-uri.ts` の `getClientKeyResolver(assembledDependencies)` から得る。返すリゾルバは同じである。
+
+<!-- 関連するテスト（48）: should return a copy of the query parameters without reading keys when there is no request parameter / should overlay the claims of a Request Object signed with a registered key / should reject a Request Object signed with a key the client did not register / should reject a signed Request Object of a client that registered no request_object keys / should verify a Request Object with the keys of the jwks_uri of the client / should fetch the jwks_uri again for the kid of a key the client added / should reject a Request Object with a fixed message when the jwks_uri cannot be retrieved / should accept an ES256 Request Object of a client that registered ES256 / should reject an RS256 Request Object of a client that registered ES256 without fetching keys / should reject an alg left out of requestObjectSigningAlgValuesSupported ほか 38。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 検証の振る舞いは変わらないので、既存のテスト（リクエストオブジェクトと `jwks_uri` のテスト）がそのまま確かめる。
+
+## token <!-- nextjs:app/token/route.ts#token -->
+
+<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
+<!-- 届く先: nextjs:token -->
+`deviceAuthorization` と同じく、クライアントの認証に `provider.ts` の `assembledDependencies` を渡す。この Route Handler は、トークンエンドポイントを共有のステップに移すときに `dependencies()` の依存を渡す形になる。振る舞いは変わらない。
+
+<!-- 関連するテスト（117）: should allow the request headers the features name on the endpoints clients call directly / should exchange the code only with a proof of the key of dpop_jkt (RFC 9449 Figure 5) / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request / should answer a DPoP proof without a nonce with use_dpop_nonce and a nonce to use, and leave the code unused / should issue DPoP tokens to the retry with the nonce it gave, with the next nonce / should not use up the client assertion of a request rejected for its nonce / should not reject for its age, once the client is authenticated, a nonce it accepted before / should reject before client authentication a nonce past its lifetime, and accept the retry with the same assertion / should check the nonce before the client is authenticated / should reject a proof whose typ is not dpop+jwt before the client is authenticated, with the nonce to use ほか 107。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。

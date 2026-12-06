@@ -2,13 +2,12 @@ import {
   ClientJwksUriError,
   createClientJwksUriCache,
   type ClientJwksUriCache,
-  type ClientResolver,
   type Jwk,
 } from '@maronn-openid-connect/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clientJwksUriCache, withRegisteredClientJwksUri } from './client-jwks-uri';
 import { createProviderConfig, type ProviderConfig, type RegisteredClient } from './config';
-import { shared } from './shared';
+import type { ProviderDependencies } from './dependencies';
 
 const JWKS_URI = 'https://rp.example.com/jwks.json';
 const storedKey: Jwk = { kty: 'RSA', kid: 'stored', use: 'sig', alg: 'RS256', n: 'n', e: 'AQAB' };
@@ -32,7 +31,7 @@ async function jwkSetResponse(kids: string[]): Promise<Response> {
   return new Response(JSON.stringify({ keys: kids.map((kid) => ({ kty: 'RSA', kid, n, e: 'AQAB' })) }), { status: 200 });
 }
 
-function clientsOf(...clients: RegisteredClient[]): ClientResolver {
+function clientsOf(...clients: RegisteredClient[]) {
   return {
     async findClient(clientId: string): Promise<RegisteredClient | null> {
       return clients.find((client) => client.clientId === clientId) ?? null;
@@ -50,19 +49,12 @@ function setUp(
 ) {
   const base = { findClientKeys: vi.fn(async () => ({ keys: [storedKey] })) };
   const fetch = vi.fn(input.fetch ?? (async () => jwkSetResponse(['k1'])));
-  let clientResolver = clientsOf(...(input.clients ?? []));
-  const resolver = withRegisteredClientJwksUri(createProviderConfig(input.config), () => clientResolver, base, {
-    fetch,
-    cache: input.cache ?? createClientJwksUriCache(),
-  });
-  return {
-    base,
-    fetch,
-    resolver,
-    replaceClients: (...clients: RegisteredClient[]) => {
-      clientResolver = clientsOf(...clients);
-    },
+  const deps: Pick<ProviderDependencies, 'config' | 'clientResolver'> = {
+    config: createProviderConfig(input.config),
+    clientResolver: clientsOf(...(input.clients ?? [])),
   };
+  const resolver = withRegisteredClientJwksUri(deps, base, { fetch, cache: input.cache ?? createClientJwksUriCache() });
+  return { deps, base, fetch, resolver };
 }
 
 afterEach(() => {
@@ -85,11 +77,11 @@ describe('withRegisteredClientJwksUri', () => {
     expect(base.findClientKeys).not.toHaveBeenCalled();
   });
 
-  // provider.ts hands over the clientResolver the features' context hooks built
-  // (dynamic client registration adds its clients), read when the keys are asked for.
-  it('should look the client up with the clientResolver it is given when the keys are asked for', async () => {
-    const { replaceClients, resolver } = setUp();
-    replaceClients({ clientId: 'dcr-1', redirectUris: ['https://rp.example.com/cb'], jwksUri: JWKS_URI });
+  // UC-3: the client is looked up on use, with the clientResolver the
+  // dependencies hold then (the DCR feature puts its own in with its context hook).
+  it('should look the client up with the clientResolver the dependencies hold when the keys are asked for', async () => {
+    const { deps, resolver } = setUp();
+    deps.clientResolver = clientsOf({ clientId: 'dcr-1', redirectUris: ['https://rp.example.com/cb'], jwksUri: JWKS_URI });
 
     const jwks = await resolver.findClientKeys('dcr-1', 'request_object');
 
@@ -210,9 +202,11 @@ describe('withRegisteredClientJwksUri', () => {
 });
 
 describe('clientJwksUriCache', () => {
-  // shared(): Next.js loads this module once per module layer, and every layer
-  // gets the same cache.
-  it('should be the cache shared by every module layer', () => {
-    expect(shared('clientJwksUriCache', () => undefined)).toBe(clientJwksUriCache);
+  // Kept on globalThis like the database and the DCR store, so a module loaded
+  // twice (dev-mode reloads, separate bundles) shares one cache.
+  it('should be the cache kept on globalThis', () => {
+    const registry = globalThis as typeof globalThis & { __oidcClientJwksUriCache?: unknown };
+
+    expect(registry.__oidcClientJwksUriCache).toBe(clientJwksUriCache);
   });
 });

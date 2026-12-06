@@ -69,6 +69,7 @@ import type { RegisteredClient } from '../_oidc-provider/config';
 import {
   accessTokenIssuer,
   acrResolver,
+  assembledDependencies,
   clientResolver,
   config,
   loadSigningKeys,
@@ -181,7 +182,7 @@ async function token(request: Request): Promise<Response> {
     validateClientAuthMethod(tokenClient, presentedCredentials);
 
     // `client_secret` を定数時間で比較するか、`private_key_jwt` のクライアントアサーションを検証する（OAuth 2.1 §7.4.1、OIDC Core 1.0 §9）。
-    await verifyPresentedClientCredential(tokenClient, presentedCredentials, '/token');
+    await verifyPresentedClientCredential(assembledDependencies, tokenClient, presentedCredentials, '/token');
 
     const authenticatedClientId = presentedCredentials.clientId;
 

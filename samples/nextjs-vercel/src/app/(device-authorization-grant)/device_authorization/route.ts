@@ -34,7 +34,7 @@ import {
   validateClientAuthMethod,
 } from '@maronn-openid-connect/core';
 import { verifyPresentedClientCredential } from '../../_oidc-provider/client-auth';
-import { clientResolver, config } from '../../_oidc-provider/provider';
+import { assembledDependencies, clientResolver, config } from '../../_oidc-provider/provider';
 import { tokenGrantsOf } from '../../_oidc-provider/features/feature';
 import { features } from '../../_oidc-provider/features/enabled';
 import { deviceAuthorizationStore } from '../../_oidc-provider/features/device-authorization-grant/store';
@@ -116,7 +116,7 @@ async function deviceAuthorization(request: Request): Promise<Response> {
       clientResolver,
     );
     validateClientAuthMethod(client, presentedCredentials);
-    await verifyPresentedClientCredential(client, presentedCredentials, '/device_authorization');
+    await verifyPresentedClientCredential(assembledDependencies, client, presentedCredentials, '/device_authorization');
 
     // 以下は、デバイス認可のパイプラインである。
     // `@maronn-openid-connect/experimental/device-authorization-grant` の独立した関数を、RFC 8628 §3.1 の順に呼ぶ。

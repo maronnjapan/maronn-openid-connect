@@ -1,9 +1,9 @@
 /**
  * The jwks_uri of the registered clients (RFC 7591 §2 / OIDC Dynamic Client
  * Registration 1.0 §2): the endpoint calls getClientKeyResolver() to wrap the
- * ClientKeyResolver (that of db/, or the one passed in) for the
- * purposes of config.clientJwksUriPurposes, so a client rotates its keys by
- * changing its jwks_uri, with no change to the OP.
+ * ClientKeyResolver of the dependencies for the purposes of
+ * config.clientJwksUriPurposes, so a client rotates its keys by changing its
+ * jwks_uri, with no change to the OP.
  *
  * The keys are fetched when a process needs them (a signed Request Object, for
  * one), never when the client is registered, and kept in a cache shared by the
@@ -50,7 +50,7 @@ export function getClientKeyResolver(deps: ClientKeyResolverDependencies): Clien
 }
 
 /**
- * `base`（db/ のリゾルバか、`createApp()` / `applyOidc()` に渡したリゾルバ）を包み、`jwksUri` を持つクライアントには `config.clientJwksUriPurposes` の用途で `jwks_uri` の鍵だけを返すリゾルバを作って返す。
+ * `base`（依存の `clientKeyResolver`）を包み、`jwksUri` を持つクライアントには `config.clientJwksUriPurposes` の用途で `jwks_uri` の鍵だけを返すリゾルバを作って返す。
  *
  * それらの用途では、`base` がそのクライアントに持つ鍵は読まない。
  * ほかのクライアントと用途には、`base` の鍵を返す。
@@ -62,7 +62,7 @@ export function getClientKeyResolver(deps: ClientKeyResolverDependencies): Clien
  * 使えない `jwks_uri`（宛先の方針で拒否した、応答しない、JWK Set 以外を返した）は、ホストと理由を `console.warn` に書き、エラーをそのまま呼び出し側へ投げる。
  * リクエストオブジェクトは、理由を含まない固定の `error_description` で拒否される。
  *
- * `options.fetch` は `globalThis.fetch` の代わりに使う fetch（`OidcProviderOptions.outboundFetch`）、`options.cache` はプロセスのキャッシュの代わりに使うキャッシュ（テスト用）である。
+ * `options.fetch` は `globalThis.fetch` の代わりに使う fetch（依存の `outboundFetch`。egress プロキシなど。宛先の検査が見るのは `jwks_uri` のホスト名で、名前の解決先ではない）、`options.cache` はプロセスのキャッシュの代わりに使うキャッシュ（テスト用）である。
  *
  * @spec RFC 7591 §2
  * @spec OIDC Core 1.0 §10.1.1

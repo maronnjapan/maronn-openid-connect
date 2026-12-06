@@ -36,7 +36,6 @@ import {
   type SigningKeyProvider,
   type TokenClientResolver,
 } from '@maronn-openid-connect/core';
-import { withRegisteredClientJwksUri } from './client-jwks-uri';
 import { createProviderConfig, type ProviderConfig } from './config';
 import {
   createClientKeyResolver,
@@ -45,7 +44,7 @@ import {
   createProviderStores,
 } from './db';
 import type { ProviderDependencies } from './dependencies';
-import { applyContextOf } from './features/feature';
+import { applyContextOf, type AssembledDependencies } from './features/feature';
 import { features } from './features/enabled';
 import { createStoreResolvers } from './resolvers';
 
@@ -167,8 +166,13 @@ const registeredClients = createClientResolver(database);
  * once: the values above, and the ones the enabled features add or replace
  * (their context hook in features/<id>/feature.ts). dependencies() adds the
  * signing keys of a request.
+ *
+ * The Route Handlers and pages that do not take the dependencies of
+ * dependencies() yet pass these to the helpers that take dependencies
+ * (client-auth.ts, client-jwks-uri.ts), so they keep answering when the
+ * signing keys cannot be loaded, as they do now.
  */
-const assembledDependencies = applyContextOf(features, {
+export const assembledDependencies: AssembledDependencies = applyContextOf(features, {
   deps: {
     config,
     clientResolver: registeredClients,
@@ -207,26 +211,11 @@ export const clientResolver = assembledDependencies.clientResolver as ClientReso
 
 /**
  * The base public keys of the registered clients, including the feature
- * hooks' additions. Endpoints call getClientKeyResolver() to add jwks_uri
- * lookup explicitly when using these keys.
+ * hooks' additions. Endpoints call getClientKeyResolver() of
+ * client-jwks-uri.ts with the dependencies to add jwks_uri lookup explicitly
+ * when using these keys.
  */
 export const clientKeyResolver: ClientKeyResolver = assembledDependencies.clientKeyResolver;
-
-/**
- * クライアントの鍵を、登録された `jwks_uri` も使って読むリゾルバを返す。
- *
- * 初期化の副作用として包まず、エンドポイントが明示的に呼ぶので、設定と core まで型で辿れる。
- * 機能が組み立てたリゾルバと、その時点の設定を使う。
- * `jwks_uri` の取得には `outboundFetch` を使う。
- */
-export function getClientKeyResolver(): ClientKeyResolver {
-  return withRegisteredClientJwksUri(
-    config,
-    () => assembledDependencies.clientResolver,
-    clientKeyResolver,
-    outboundFetch === undefined ? {} : { fetch: outboundFetch },
-  );
-}
 
 /**
  * リクエストの依存を返す。署名鍵を読み込めなければ `undefined` を返す。

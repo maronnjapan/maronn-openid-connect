@@ -1,9 +1,9 @@
 /**
  * The jwks_uri of the registered clients (RFC 7591 §2 / OIDC Dynamic Client
- * Registration 1.0 §2): the ClientKeyResolver of provider.ts hands out the
- * keys of a client's jwks_uri for the purposes of config.clientJwksUriPurposes,
- * so a client rotates its keys by changing its jwks_uri, with no change to the
- * OP.
+ * Registration 1.0 §2): the endpoint calls getClientKeyResolver() to wrap the
+ * ClientKeyResolver of the dependencies for the purposes of
+ * config.clientJwksUriPurposes, so a client rotates its keys by changing its
+ * jwks_uri, with no change to the OP.
  *
  * The keys are fetched when a process needs them (a signed Request Object, for
  * one), never when the client is registered, and kept in a cache shared by the
@@ -19,52 +19,71 @@ import {
   validateClientJwksUri,
   withClientJwksUriKeys,
   type ClientJwksUriCache,
-  type ClientJwksUriKeyOptions,
   type ClientJwksUriLoadOptions,
   type ClientKeyResolver,
-  type ClientResolver,
 } from '@maronn-openid-connect/core';
 import type { ClientRegistration, ProviderConfig, RegisteredClient } from './config';
-import { shared } from './shared';
+import type { ProviderDependencies } from './dependencies';
+
+// Kept on globalThis so every module that asks for the cache gets the same
+// one, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers).
+const registry = globalThis as typeof globalThis & { __oidcClientJwksUriCache?: ClientJwksUriCache };
+
+/** The keys of the jwks_uri this process fetched, by jwks_uri. */
+export const clientJwksUriCache: ClientJwksUriCache = (registry.__oidcClientJwksUriCache ??= createClientJwksUriCache());
+
+/** {@link getClientKeyResolver} が使う依存。 */
+export type ClientKeyResolverDependencies = Pick<
+  ProviderDependencies,
+  'config' | 'clientResolver' | 'clientKeyResolver' | 'outboundFetch'
+>;
 
 /**
- * The keys of the jwks_uri this process fetched, by jwks_uri. shared(), so the
- * Route Handlers and the Server Actions use one cache.
- */
-export const clientJwksUriCache: ClientJwksUriCache = shared('clientJwksUriCache', () => createClientJwksUriCache());
-
-/**
- * `base` を包み、`jwksUri` を持つクライアントには `config.clientJwksUriPurposes` の用途で `jwks_uri` の鍵だけを返すリゾルバを作って返す。
+ * リクエストのクライアントの鍵を、登録された `jwks_uri` も使って読むリゾルバを返す。
  *
- * それらの用途では、db/ にそのクライアントの鍵があっても読まない。
+ * 配線をエンドポイントから呼ぶ関数に置き、依存には設定と素のリゾルバだけを持たせる。
+ * 機能の `context` フックが置き換えたリゾルバ（依存の `clientKeyResolver` と `clientResolver`）を使う。
+ */
+export function getClientKeyResolver(deps: ClientKeyResolverDependencies): ClientKeyResolver {
+  return withRegisteredClientJwksUri(deps, deps.clientKeyResolver, { fetch: deps.outboundFetch });
+}
+
+/**
+ * `base`（依存の `clientKeyResolver`）を包み、`jwksUri` を持つクライアントには `config.clientJwksUriPurposes` の用途で `jwks_uri` の鍵だけを返すリゾルバを作って返す。
+ *
+ * それらの用途では、`base` がそのクライアントに持つ鍵は読まない。
  * ほかのクライアントと用途には、`base` の鍵を返す。
  *
- * `clientResolver` は、鍵を求められたときにクライアントを探すリゾルバを返す関数である。
- * provider.ts は、機能のフックが組み立てたリゾルバ（動的クライアント登録は自分のクライアントを足す）を返す関数を渡す。
+ * クライアントは、鍵を求められたときに、依存の `clientResolver` で探す。
+ * 機能が置いた `clientResolver`（動的クライアント登録は自分のクライアントを足す）も含まれる。
+ * 設定は、依存の `config` から読む。
  *
  * 使えない `jwks_uri`（宛先の方針で拒否した、応答しない、JWK Set 以外を返した）は、ホストと理由を `console.warn` に書き、エラーをそのまま呼び出し側へ投げる。
  * リクエストオブジェクトは、理由を含まない固定の `error_description` で拒否される。
  *
- * `options.fetch` は `globalThis.fetch` の代わりに使う fetch（egress プロキシ。宛先の検査が見るのは `jwks_uri` のホスト名で、名前の解決先ではない）、`options.cache` はプロセスのキャッシュの代わりに使うキャッシュ（テスト用）である。
+ * `options.fetch` は `globalThis.fetch` の代わりに使う fetch（依存の `outboundFetch`。egress プロキシなど。宛先の検査が見るのは `jwks_uri` のホスト名で、名前の解決先ではない）、`options.cache` はプロセスのキャッシュの代わりに使うキャッシュ（テスト用）である。
  *
  * @spec RFC 7591 §2
  * @spec OIDC Core 1.0 §10.1.1
  */
 export function withRegisteredClientJwksUri(
-  config: ProviderConfig,
-  clientResolver: () => ClientResolver,
+  deps: Pick<ProviderDependencies, 'config' | 'clientResolver'>,
   base: ClientKeyResolver,
   options: { fetch?: typeof fetch; cache?: ClientJwksUriCache } = {},
 ): ClientKeyResolver {
+  const config = deps.config;
   const cache = options.cache ?? clientJwksUriCache;
-  const jwksUriOptions: Omit<ClientJwksUriKeyOptions, 'purposes'> = {
-    async findJwksUri(clientId: string): Promise<string | undefined> {
-      const client = (await clientResolver().findClient(clientId)) as RegisteredClient | null;
+  const loadOptions = clientJwksUriLoadOptionsOf(config, options.fetch);
+  return withClientJwksUriKeys(base, {
+    purposes: config.clientJwksUriPurposes,
+    async findJwksUri(clientId) {
+      const client = (await deps.clientResolver.findClient(clientId)) as RegisteredClient | null;
       return client?.jwksUri;
     },
-    async load(uri: string, hint?: { kid?: string }) {
+    async load(uri, hint) {
       try {
-        return await cache.load(uri, hint, clientJwksUriLoadOptionsOf(config, options.fetch));
+        return await cache.load(uri, hint, loadOptions);
       } catch (error) {
         // クラスではなく形で見分ける。プロセスで共有するキャッシュは、別に読み込まれた core の複製が作ったものかもしれない（isClientJwksUriError）。
         if (isClientJwksUriError(error)) {
@@ -73,17 +92,7 @@ export function withRegisteredClientJwksUri(
         throw error;
       }
     },
-  };
-  return {
-    ...base,
-    // 作ったリゾルバを保持する呼び出し側にも、以降の設定変更が効くようにする。
-    findClientKeys: (clientId, purpose, hint) =>
-      withClientJwksUriKeys(base, { ...jwksUriOptions, purposes: config.clientJwksUriPurposes }).findClientKeys(
-        clientId,
-        purpose,
-        hint,
-      ),
-  };
+  });
 }
 
 /** 設定（`ProviderConfig`）の `jwks_uri` の項目から、core の `createClientJwksUriCache()` の `load()` に渡す設定を作って返す。 */

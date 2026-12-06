@@ -23,7 +23,7 @@ import {
 } from '@maronn-openid-connect/core';
 import { verifyPresentedClientCredential } from '../../_oidc-provider/client-auth';
 import { respondIntrospectionJwt } from '../../_oidc-provider/features/jwt-introspection-response/respond';
-import { clientResolver, loadSigningKeys, stores } from '../../_oidc-provider/provider';
+import { assembledDependencies, clientResolver, loadSigningKeys, stores } from '../../_oidc-provider/provider';
 import { createIntrospectionResolvers } from '../../_oidc-provider/features/introspection/resolvers';
 import {
   clientCors,
@@ -101,7 +101,7 @@ async function introspect(request: Request): Promise<Response> {
       clientResolver,
     );
     validateClientAuthMethod(introspectingClient, presentedCredentials);
-    await verifyPresentedClientCredential(introspectingClient, presentedCredentials, '/introspect');
+    await verifyPresentedClientCredential(assembledDependencies, introspectingClient, presentedCredentials, '/introspect');
     // 呼び出し元がコンフィデンシャルクライアントであることを確かめ、パブリッククライアントなら `invalid_client` にする（RFC 7662 §2.1、RFC 9701 §5）。
     // `token_endpoint_auth_method` を `none` で登録したクライアントは、公開されている `client_id` を示すだけで上の手順を通るので、それを認証済みとして扱うと、誰でもトークンを探れてしまう。
     // 失効エンドポイントには、あえてこの確認を置いていない。

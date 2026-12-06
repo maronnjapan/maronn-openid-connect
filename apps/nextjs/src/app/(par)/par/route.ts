@@ -48,7 +48,7 @@ import {
 } from '@maronn-openid-connect/experimental/par';
 import { sanitizeErrorDescription } from '@maronn-openid-connect/core';
 import { verifyPresentedClientCredential } from '../../_oidc-provider/client-auth';
-import { clientResolver, config } from '../../_oidc-provider/provider';
+import { assembledDependencies, clientResolver, config } from '../../_oidc-provider/provider';
 import { parStore } from '../../_oidc-provider/features/par/store';
 import {
   clientCors,
@@ -142,7 +142,7 @@ async function pushAuthorizationRequest(request: Request): Promise<Response> {
       clientResolver,
     });
     try {
-      await verifyPresentedClientCredential(client, presented, '/par');
+      await verifyPresentedClientCredential(assembledDependencies, client, presented, '/par');
     } catch (error) {
       throw toParError(error);
     }

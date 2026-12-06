@@ -4,6 +4,7 @@ import { signRs256Jwt } from '../../test-support/jwt';
 import { rs256Key } from '../../test-support/keys';
 import { verifyPresentedClientCredential, verifyPrivateKeyJwtAssertion } from './client-auth';
 import { createDatabase, registerClient } from './db';
+import { assembledDependencies } from './provider';
 
 // provider.ts keeps its clients and stores in the key-value store of db/ (in
 // memory for the tests, vitest.config.ts) for the whole file, so every test
@@ -39,7 +40,7 @@ describe('verifyPrivateKeyJwtAssertion', () => {
     const { client, key } = await privateKeyJwtClient('next-pkjwt-key-1');
 
     await expect(
-      verifyPrivateKeyJwtAssertion(client, await signRs256Jwt(assertionClaims(client.clientId), key), '/token'),
+      verifyPrivateKeyJwtAssertion(assembledDependencies, client, await signRs256Jwt(assertionClaims(client.clientId), key), '/token'),
     ).resolves.toBeUndefined();
   });
 
@@ -48,16 +49,16 @@ describe('verifyPrivateKeyJwtAssertion', () => {
     const { client, key } = await privateKeyJwtClient('next-pkjwt-key-1');
     const assertion = await signRs256Jwt(assertionClaims(client.clientId, { aud: ISSUER }), key);
 
-    await expect(verifyPrivateKeyJwtAssertion(client, assertion, '/revoke')).resolves.toBeUndefined();
+    await expect(verifyPrivateKeyJwtAssertion(assembledDependencies, client, assertion, '/revoke')).resolves.toBeUndefined();
   });
 
   // RFC 7523 §3: a replayed assertion is rejected.
   it('should reject the second use of the same assertion', async () => {
     const { client, key } = await privateKeyJwtClient('next-pkjwt-key-1');
     const assertion = await signRs256Jwt(assertionClaims(client.clientId), key);
-    await verifyPrivateKeyJwtAssertion(client, assertion, '/token');
+    await verifyPrivateKeyJwtAssertion(assembledDependencies, client, assertion, '/token');
 
-    await expect(verifyPrivateKeyJwtAssertion(client, assertion, '/token')).rejects.toMatchObject({
+    await expect(verifyPrivateKeyJwtAssertion(assembledDependencies, client, assertion, '/token')).rejects.toMatchObject({
       error: 'invalid_client',
       errorDescription: 'client_assertion has already been used',
     });
@@ -68,7 +69,7 @@ describe('verifyPrivateKeyJwtAssertion', () => {
     const attacker = await rs256Key('next-pkjwt-attacker-key');
     const assertion = await signJwt({ alg: 'RS256', kid: 'next-pkjwt-key-1' }, assertionClaims(client.clientId), attacker.privateKey);
 
-    await expect(verifyPrivateKeyJwtAssertion(client, assertion, '/token')).rejects.toMatchObject({
+    await expect(verifyPrivateKeyJwtAssertion(assembledDependencies, client, assertion, '/token')).rejects.toMatchObject({
       error: 'invalid_client',
       errorDescription: 'client_assertion signature verification failed',
     });
@@ -81,7 +82,7 @@ describe('verifyPresentedClientCredential', () => {
     const clientAssertion = await signRs256Jwt(assertionClaims(client.clientId), key);
 
     await expect(
-      verifyPresentedClientCredential(client, { clientId: client.clientId, clientAssertion, method: 'private_key_jwt' }, '/token'),
+      verifyPresentedClientCredential(assembledDependencies, client, { clientId: client.clientId, clientAssertion, method: 'private_key_jwt' }, '/token'),
     ).resolves.toBeUndefined();
   });
 
@@ -89,7 +90,7 @@ describe('verifyPresentedClientCredential', () => {
     const client: TokenClientInfo = { clientId: 'secret-client', clientSecret: 's3cret', tokenEndpointAuthMethods: ['client_secret_post'] };
 
     await expect(
-      verifyPresentedClientCredential(client, { clientId: 'secret-client', clientSecret: 'wrong', method: 'client_secret_post' }, '/token'),
+      verifyPresentedClientCredential(assembledDependencies, client, { clientId: 'secret-client', clientSecret: 'wrong', method: 'client_secret_post' }, '/token'),
     ).rejects.toMatchObject({ error: 'invalid_client', errorDescription: 'Client authentication failed' });
   });
 });

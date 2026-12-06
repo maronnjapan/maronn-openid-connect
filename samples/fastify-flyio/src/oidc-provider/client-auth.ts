@@ -2,10 +2,10 @@
  * The check of the credential a client presents at an endpoint that
  * authenticates clients (OAuth 2.1 §2.3 / OIDC Core 1.0 §9): the token
  * endpoint, and the introspection, revocation, PAR, device authorization and
- * CIBA endpoints of their features. Their authenticate-client steps read the
- * credential with extractClientCredentials() of core, find the client and
- * check the method it registered, then call verifyPresentedClientCredential()
- * with the path of their endpoint.
+ * CIBA endpoints of their features. Each of them reads the credential with
+ * extractClientCredentials() of core, finds the client and checks the method
+ * it registered, then calls verifyPresentedClientCredential() with its own
+ * path.
  *
  * A client_secret (client_secret_basic, client_secret_post) is compared with
  * the stored hash. A private_key_jwt client assertion is verified with the

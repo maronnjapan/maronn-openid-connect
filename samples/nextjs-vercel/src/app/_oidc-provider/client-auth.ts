@@ -2,17 +2,17 @@
  * The check of the credential a client presents at an endpoint that
  * authenticates clients (OAuth 2.1 §2.3 / OIDC Core 1.0 §9): the token
  * endpoint, and the introspection, revocation, PAR, device authorization and
- * CIBA endpoints of their features. Their Route Handlers read the credential
- * with extractClientCredentials() of core, find the client and check the
- * method it registered, then call verifyPresentedClientCredential() with the
- * path of their endpoint.
+ * CIBA endpoints of their features. Each of them reads the credential with
+ * extractClientCredentials() of core, finds the client and checks the method
+ * it registered, then calls verifyPresentedClientCredential() with its own
+ * path.
  *
  * A client_secret (client_secret_basic, client_secret_post) is compared with
  * the stored hash. A private_key_jwt client assertion is verified with the
  * keys the client registered for private_key_jwt (its jwks, or its jwks_uri,
- * fetched again for an unknown kid: getClientKeyResolver() of provider.ts),
- * and its jti is kept in stores.clientAssertionJtiStore (store.ts) until the
- * assertion expires, so a replay is rejected. The algs the OP accepts are
+ * fetched again for an unknown kid: client-jwks-uri.ts), and its jti is kept
+ * in the clientAssertionJtiStore (store.ts) until the assertion expires, so a
+ * replay is rejected. The algs the OP accepts are
  * config.tokenEndpointAuthSigningAlgValuesSupported (config.ts).
  */
 import {
@@ -26,7 +26,16 @@ import {
   type PresentedClientCredentials,
   type TokenClientInfo,
 } from '@maronn-openid-connect/core';
-import { config, getClientKeyResolver, stores } from './provider';
+import { getClientKeyResolver, type ClientKeyResolverDependencies } from './client-jwks-uri';
+import type { ProviderDependencies } from './dependencies';
+
+/**
+ * クライアントの認証（{@link verifyPresentedClientCredential}）が使う依存。
+ *
+ * クライアントを認証するエンドポイントのステップは、これを自分の依存の型に合成する。
+ */
+export type ClientAuthDependencies = Pick<ProviderDependencies, 'config' | 'clientAssertionJtiStore'> &
+  ClientKeyResolverDependencies;
 
 /**
  * クライアントが提示した認証情報を、使われた認証方式に応じて確かめる。
@@ -42,12 +51,13 @@ import { config, getClientKeyResolver, stores } from './provider';
  * @throws {TokenError} `invalid_client`: シークレットが一致しないとき、またはアサーションを検証できないか使用済みのとき
  */
 export async function verifyPresentedClientCredential(
+  deps: ClientAuthDependencies,
   client: TokenClientInfo,
   presented: PresentedClientCredentials,
   endpointPath: string,
 ): Promise<void> {
   if (presented.method === 'private_key_jwt') {
-    await verifyPrivateKeyJwtAssertion(client, presented.clientAssertion ?? '', endpointPath);
+    await verifyPrivateKeyJwtAssertion(deps, client, presented.clientAssertion ?? '', endpointPath);
     return;
   }
   // `client_secret` を定数時間で比較する（OAuth 2.1 §7.4.1）。
@@ -73,10 +83,14 @@ export async function verifyPresentedClientCredential(
  * @throws {TokenError} `invalid_client`: アサーションの形式、`alg`、クレーム、鍵、署名のどれかが正しくないとき、`jwks_uri` から鍵を取得できないとき、または使用済みのとき
  */
 export async function verifyPrivateKeyJwtAssertion(
+  deps: ClientAuthDependencies,
   client: TokenClientInfo,
   clientAssertion: string,
   endpointPath: string,
 ): Promise<void> {
+  const config = deps.config;
+  const jtiStore = deps.clientAssertionJtiStore;
+
   // JWS のコンパクト形式を分解し、`alg` を確かめる。
   const decoded = decodeClientAssertion(clientAssertion);
   validateClientAssertionAlg(decoded.alg, {
@@ -93,9 +107,9 @@ export async function verifyPrivateKeyJwtAssertion(
   });
 
   // クライアントが `private_key_jwt` の用途に登録した鍵（`jwks_uri` を含む）で署名を検証する。
-  const jwks = await loadClientAssertionKeys(getClientKeyResolver(), client.clientId, decoded.kid);
+  const jwks = await loadClientAssertionKeys(getClientKeyResolver(deps), client.clientId, decoded.kid);
   await verifyClientAssertionSignature(decoded, jwks);
 
   // 同じアサーションの再利用を拒否する（RFC 7523 §3）。
-  await consumeClientAssertionJti(stores.clientAssertionJtiStore, { clientId: client.clientId, jti, replayWindowEndsAt });
+  await consumeClientAssertionJti(jtiStore, { clientId: client.clientId, jti, replayWindowEndsAt });
 }

@@ -4,6 +4,7 @@ import { cibaAuthenticationRequestStore, cibaLoginTransactionStore } from './fea
 import { deviceAuthorizationStore } from './features/device-authorization-grant/store';
 import {
   acrResolver,
+  assembledDependencies,
   clientKeyResolver,
   clientResolver,
   config,
@@ -71,5 +72,20 @@ describe('dependencies', () => {
     vi.spyOn(signingKeyProvider(), 'getSigningKeys').mockResolvedValue([]);
 
     expect(await dependencies()).toBeUndefined();
+  });
+});
+
+describe('assembledDependencies', () => {
+  it('should hold the dependencies of dependencies() apart from the signing keys', async () => {
+    const deps = await dependencies();
+    const {
+      signingKeys: _signingKeys,
+      idTokenSigningKeys: _idTokenSigningKeys,
+      userinfoSigningKeys: _userinfoSigningKeys,
+      ...assembled
+    } = deps ?? { signingKeys: [], idTokenSigningKeys: [], userinfoSigningKeys: [] };
+
+    expect(assembledDependencies).toStrictEqual(assembled);
+    expect(assembledDependencies).not.toHaveProperty('signingKeys');
   });
 });

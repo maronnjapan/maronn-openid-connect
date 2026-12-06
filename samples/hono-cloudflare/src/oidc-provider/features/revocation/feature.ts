@@ -1,4 +1,5 @@
 import { defineFeature } from '../feature.js';
+import './dependencies.js';
 import { revocationApp } from './endpoints/revocation/pipeline.js';
 import { createRevocationResolvers } from './resolvers.js';
 

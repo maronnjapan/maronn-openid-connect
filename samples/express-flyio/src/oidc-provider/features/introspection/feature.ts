@@ -1,4 +1,5 @@
 import { defineFeature } from '../feature.js';
+import './dependencies.js';
 import { introspectionApp } from './endpoints/introspection/pipeline.js';
 import { createIntrospectionResolvers } from './resolvers.js';
 

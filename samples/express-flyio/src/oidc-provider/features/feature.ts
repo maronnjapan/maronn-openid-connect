@@ -3,7 +3,7 @@
  *
  * Each directory under features/ is one feature, and its feature.ts describes
  * it with defineFeature(): the routes it serves, the discovery metadata it
- * advertises, the values it puts into the request context, the defaults it
+ * advertises, the dependencies it adds for its steps, the defaults it
  * adds to the provider settings, the grants it answers at the token
  * endpoint, the response types it answers at /authorize besides code, the
  * response modes it restores at /consent, the login methods it shows on the
@@ -24,6 +24,7 @@
 import type { WebRouter } from '../web-router.js';
 import type { OidcProviderOptions } from '../app.js';
 import type { ProviderConfig } from '../config.js';
+import type { BaseProviderDependencies, ProviderDependencies } from '../dependencies.js';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode.js';
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
@@ -46,23 +47,25 @@ export interface FeatureRoute {
   cors?: 'protected';
 }
 
-/** What a context hook can read while the provider sets up a request. */
+/** What a context hook can read while the provider assembles the dependencies of a request. */
 export interface FeatureContextInput {
-  /** The request context, with every value the provider and the features before this one set. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  c: any;
+  /**
+   * The dependencies assembled so far: those of every provider, and the ones
+   * the features before this one added or replaced.
+   */
+  deps: BaseProviderDependencies & Partial<ProviderDependencies>;
   options: OidcProviderOptions;
   stores: ProviderStores;
 }
 
 /**
- * The values a feature puts into the request context (c.set) for its own
- * steps. A function runs for every request; a value it returns under a name
- * the provider already set replaces that value.
+ * The dependencies a feature adds for its own steps (declared in its
+ * dependencies.ts). A function runs for every request; a value it returns
+ * under a name the provider already has replaces that value.
  */
 export type FeatureContext =
-  | Readonly<Record<string, unknown>>
-  | ((input: FeatureContextInput) => Record<string, unknown> | Promise<Record<string, unknown>>);
+  | Readonly<Partial<ProviderDependencies>>
+  | ((input: FeatureContextInput) => Partial<ProviderDependencies> | Promise<Partial<ProviderDependencies>>);
 
 export interface Feature {
   /** The id of --enable / --disable. */
@@ -160,23 +163,26 @@ export function discoveryOf(
 }
 
 /**
- * 機能が加える値をリクエストコンテキストに入れる。
+ * 機能が加える依存を足した依存を返す。
  *
- * 機能の順に `context` を読み、関数ならリクエストごとに `input` を渡して呼び、返った値を `c.set()` で入れる。
- * 後の機能が同じ名前の値を入れると、前の値は上書きされる。
+ * 機能の順に `context` を読み、関数ならリクエストごとに、そこまでに組み立てた依存を `input.deps` に入れて呼び、返った値を依存に重ねる。
+ * 後の機能が同じ名前の値を返すと、前の値は上書きされる。
+ * 受け取った `input.deps` は書き換えず、新しいオブジェクトを返す。
  */
 export async function applyContextOf(
   features: readonly Feature[],
   input: FeatureContextInput,
-): Promise<void> {
+): Promise<ProviderDependencies> {
+  let deps = input.deps;
   for (const feature of features) {
     const context = feature.context;
     if (context === undefined) continue;
-    const values = typeof context === 'function' ? await context(input) : context;
-    for (const [name, value] of Object.entries(values)) {
-      input.c.set(name, value);
-    }
+    const values = typeof context === 'function' ? await context({ ...input, deps }) : context;
+    deps = { ...deps, ...values };
   }
+  // 各機能は、自分の依存（features/<id>/dependencies.ts で宣言したもの）を `context` で入れる。
+  // どの機能の値がそろったかは型では確かめられないので、ここで機能の分も含めた依存として扱う。
+  return deps as ProviderDependencies;
 }
 
 /**

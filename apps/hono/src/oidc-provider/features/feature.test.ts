@@ -1,10 +1,7 @@
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
-import { contextOf } from '../../test-support/context.js';
-import { staticKeyProvider } from '../../test-support/keys.js';
+import { featureContextInput } from '../../test-support/context.js';
 import { createProviderConfig } from '../config.js';
-import { createEmptyDatabase } from '../db/memory/database.js';
-import { createProviderStores } from '../db/memory/stores.js';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode.js';
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
@@ -20,20 +17,10 @@ import {
   routesOf,
   tokenGrantsOf,
   type Feature,
-  type FeatureContextInput,
 } from './feature.js';
 
 const ISSUER = 'https://op.example.com';
 const config = createProviderConfig({ issuer: ISSUER });
-
-/** A context hook input on a bare context with the given values. */
-function contextInput(values: Record<string, unknown> = {}): FeatureContextInput {
-  return {
-    c: contextOf(undefined, values),
-    options: { signingKeyProvider: staticKeyProvider() },
-    stores: createProviderStores(createEmptyDatabase()),
-  };
-}
 
 function responseMode(name: string): AuthorizationResponseModeHandler {
   return {
@@ -151,50 +138,71 @@ describe('discoveryOf', () => {
 });
 
 describe('applyContextOf', () => {
-  it('should set the values of the features in their order, a later feature reading and replacing earlier ones', async () => {
-    const input = contextInput({ clientResolver: 'base' });
+  it('should add the dependencies of the features in their order, a later feature reading and replacing earlier ones', async () => {
+    const input = await featureContextInput();
+    const fetchOfA = (async () => new Response('a')) as typeof fetch;
+    const fetchOfB = (async () => new Response('b')) as typeof fetch;
+    const keysOfA = { keys: [] };
+    const seen: { outboundFetch?: typeof fetch } = {};
     const features = [
-      defineFeature({ id: 'a', context: { first: 1, shared: 'from-a' } }),
+      defineFeature({ id: 'a', context: { outboundFetch: fetchOfA, jwksProvider: () => keysOfA } }),
       defineFeature({ id: 'without-context' }),
       defineFeature({
         id: 'b',
-        context: ({ c }) => ({
-          seenShared: c.get('shared'),
-          shared: 'from-b',
-          clientResolver: `${c.get('clientResolver')}+b`,
-        }),
+        context: ({ deps }) => {
+          seen.outboundFetch = deps.outboundFetch;
+          return { outboundFetch: fetchOfB };
+        },
+      }),
+    ];
+
+    const deps = await applyContextOf(features, input);
+
+    expect(seen.outboundFetch).toBe(fetchOfA);
+    expect(deps.outboundFetch).toBe(fetchOfB);
+    expect(deps.jwksProvider?.()).toBe(keysOfA);
+    expect(deps.config).toBe(input.deps.config);
+  });
+
+  it('should leave the dependencies it is given unchanged', async () => {
+    const input = await featureContextInput();
+    const outboundFetch = input.deps.outboundFetch;
+    const features = [defineFeature({ id: 'a', context: { outboundFetch: (async () => new Response()) as typeof fetch } })];
+
+    const deps = await applyContextOf(features, input);
+
+    expect(deps).not.toBe(input.deps);
+    expect(input.deps.outboundFetch).toBe(outboundFetch);
+  });
+
+  it('should await a context hook that returns a promise', async () => {
+    const input = await featureContextInput();
+    const keys = { keys: [] };
+    const features = [defineFeature({ id: 'a', context: async () => ({ jwksProvider: () => keys }) })];
+
+    const deps = await applyContextOf(features, input);
+
+    expect(deps.jwksProvider?.()).toBe(keys);
+  });
+
+  it('should pass the options and the stores to a context hook', async () => {
+    const input = await featureContextInput();
+    const seen: { options?: unknown; stores?: unknown } = {};
+    const features = [
+      defineFeature({
+        id: 'a',
+        context: ({ options, stores }) => {
+          seen.options = options;
+          seen.stores = stores;
+          return {};
+        },
       }),
     ];
 
     await applyContextOf(features, input);
 
-    expect({
-      first: input.c.get('first'),
-      seenShared: input.c.get('seenShared'),
-      shared: input.c.get('shared'),
-      clientResolver: input.c.get('clientResolver'),
-    }).toEqual({ first: 1, seenShared: 'from-a', shared: 'from-b', clientResolver: 'base+b' });
-  });
-
-  it('should await a context hook that returns a promise', async () => {
-    const input = contextInput();
-    const features = [defineFeature({ id: 'a', context: async () => ({ loaded: 'later' }) })];
-
-    await applyContextOf(features, input);
-
-    expect(input.c.get('loaded')).toBe('later');
-  });
-
-  it('should pass the options and the stores to a context hook', async () => {
-    const input = contextInput();
-    const features = [
-      defineFeature({ id: 'a', context: ({ options, stores }) => ({ options, stores }) }),
-    ];
-
-    await applyContextOf(features, input);
-
-    expect(input.c.get('options')).toBe(input.options);
-    expect(input.c.get('stores')).toBe(input.stores);
+    expect(seen.options).toBe(input.options);
+    expect(seen.stores).toBe(input.stores);
   });
 });
 

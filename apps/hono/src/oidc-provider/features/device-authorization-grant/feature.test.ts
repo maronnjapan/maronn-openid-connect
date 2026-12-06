@@ -34,7 +34,7 @@ describe('deviceAuthorizationGrant', () => {
     });
   });
 
-  it('should put the device authorization store into the request context', () => {
+  it('should add the device authorization store to the dependencies', () => {
     expect(deviceAuthorizationGrant.context).toEqual({ deviceAuthorizationStore });
     expect(deviceAuthorizationGrant.context.deviceAuthorizationStore).toBe(deviceAuthorizationStore);
   });

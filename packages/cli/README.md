@@ -197,7 +197,7 @@ UI を変える場所は、変えたい範囲で選ぶ。
 |---|---|
 | `routes` | 機能のエンドポイント。`app.ts` がどの OP にもあるエンドポイントと同じようにマウントし、Express と Fastify の `apply.ts` もこの一覧のパスを OP へ渡す |
 | `discovery` | Discovery メタデータのメンバー。配列は OP がすでに載せている配列に足し、それ以外は置き換える |
-| `context` | リクエストのコンテキスト（`c.set()`）に入れる値。OP が入れた値と同じ名前なら置き換える |
+| `context` | ステップに渡す依存（`dependencies.ts` の `ProviderDependencies`）に加える値。関数なら、そこまでに組み立てた依存（`deps`）、オプション、ストアを受け取る。OP が入れた値と同じ名前なら置き換える |
 | `config` | `ProviderConfig` の既定値。`config.ts` の既定値の上に重なる |
 | `token.grants` | トークンエンドポイントで答える `grant_type`。受け付ける grant と `grant_types_supported` に入る |
 | `authorize.responseModes` | 機能が答える response mode。`/consent` は保存したトランザクションから、認可リクエストが求めた mode を戻す |
@@ -205,7 +205,7 @@ UI を変える場所は、変えたい範囲で選ぶ。
 | `loginMethods` | ログイン画面のパスワードのフォームの隣に出すログイン手段 |
 | `cors` | 保護されたエンドポイント（トークンエンドポイント、UserInfo エンドポイント、`cors: 'protected'` で登録したルート）の CORS に加えるヘッダー。`allowHeaders` は `Access-Control-Allow-Headers` に、`exposeHeaders` は `Access-Control-Expose-Headers` に、OP 自身のヘッダーの後ろへ機能の順に重複なく入る。どの機能も挙げなければ `Access-Control-Expose-Headers` は付けない。ディスカバリーと JWKS の CORS には入らない |
 
-機能の設定、クライアントのメタデータ、オプション、画面の型は、機能のディレクトリから型を拡張して足す（`declare module '../../config.js'` で `ProviderConfig` と `RegisteredClient` に、`'../../app.js'` で `OidcProviderOptions` に、`'../../views.js'` で `Views` に。たとえば ciba は `features/ciba/config.ts` で `RegisteredClient` に `backchannelTokenDeliveryMode` を足す）。機能ごとの設定オブジェクト（`parConfig`、`rpInitiatedLogoutConfig` など）は `features/<id>/config.ts` にある。機能を外すと、これらはディレクトリごと消える。
+機能の設定、クライアントのメタデータ、オプション、依存、画面の型は、機能のディレクトリから型を拡張して足す（`declare module '../../config.js'` で `ProviderConfig` と `RegisteredClient` に、`'../../app.js'` で `OidcProviderOptions` に、`'../../dependencies.js'` で `ProviderDependencies` に（`features/<id>/dependencies.ts`）、`'../../views.js'` で `Views` に。たとえば ciba は `features/ciba/config.ts` で `RegisteredClient` に `backchannelTokenDeliveryMode` を足す）。機能ごとの設定オブジェクト（`parConfig`、`rpInitiatedLogoutConfig` など）は `features/<id>/config.ts` にある。機能を外すと、これらはディレクトリごと消える。
 
 エンドポイントのパイプラインの中で動く処理は、フックではなく `pipeline.ts` の所有者付きブロックとして書かれている。ブロックのマーカーは `// [step-id] (feature: <id>) Label — Spec` で、そのステップのファイルは `features/<id>/` の下にある。たとえば `endpoints/token/pipeline.ts` には refresh-token の 4 つのブロックがあり、`features/refresh-token/steps/` のステップを呼ぶ。
 

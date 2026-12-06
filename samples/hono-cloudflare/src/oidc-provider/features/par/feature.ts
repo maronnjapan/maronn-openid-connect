@@ -1,4 +1,5 @@
 import { defineFeature } from '../feature.js';
+import './dependencies.js';
 import { parConfig } from './config.js';
 import { parApp } from './endpoints/par/pipeline.js';
 import { parStore } from './store.js';

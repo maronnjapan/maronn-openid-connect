@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { contextOf, formPost, requestTo, TEST_ISSUER } from '../test-support/context.js';
+import { contextOf, formPost, providerContext, providerDependencies, requestTo, TEST_ISSUER } from '../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../test-support/keys.js';
 import { es256Key, providerApp } from '../test-support/screens.js';
-import { providerRoutes, setRequestContext, validateSigningKeySet } from './app.js';
+import { loadSigningKeys, providerRoutes, setRequestContext, validateSigningKeySet } from './app.js';
 import { getClientKeyResolver } from './client-jwks-uri.js';
 import { createClientResolver, registerClient } from './db/memory/clients.js';
 import { createEmptyDatabase } from './db/memory/database.js';
@@ -189,6 +189,29 @@ describe('createApp', () => {
 });
 
 describe('setRequestContext', () => {
+  it('should put the dependencies of the request under provider, and each of them under its own name', async () => {
+    const { c } = await providerContext();
+    const deps = c.get('provider');
+
+    expect(deps.config.issuer).toBe(TEST_ISSUER);
+    expect(c.get('config')).toBe(deps.config);
+    expect(c.get('tokenClientResolver')).toBe(deps.tokenClientResolver);
+    expect(c.get('parStore')).toBe(deps.parStore);
+  });
+
+  it('should answer 503 server_error and put nothing into the context when the signing keys cannot be loaded', async () => {
+    const c = contextOf();
+
+    const response = await setRequestContext(c, {
+      signingKeyProvider: { getSigningKeys: async () => Promise.reject(new Error('unavailable')) },
+      config: { issuer: TEST_ISSUER },
+    });
+
+    expect(response?.status).toBe(503);
+    expect(await response?.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
+    expect(c.get('provider')).toBeUndefined();
+  });
+
   // RFC 7591 §2: the ClientKeyResolver hands out the keys of a client's jwks_uri,
   // whether it is the one of db/ or one passed in.
   describe('ClientKeyResolver', () => {
@@ -253,6 +276,50 @@ describe('setRequestContext', () => {
       expect(clientKeyResolver.findClientKeys).toHaveBeenCalledWith('rp-plain', 'request_object', undefined);
       expect(outboundFetch).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('loadSigningKeys', () => {
+  it('should load the keys of each purpose, the general-purpose provider standing in for a purpose without one', async () => {
+    const general = await rs256Key('general');
+    const userinfo = await rs256Key('userinfo');
+
+    const keys = await loadSigningKeys({
+      signingKeyProvider: staticKeyProvider(general),
+      userinfoSigningKeyProvider: staticKeyProvider(userinfo),
+    });
+
+    expect(keys).toEqual({ signingKeys: [general], idTokenSigningKeys: [general], userinfoSigningKeys: [userinfo] });
+  });
+
+  // OIDC Core 1.0 §15.1: the OP signs ID Tokens with RS256.
+  it('should throw when the ID Token keys have no RS256 key', async () => {
+    const es256 = await es256Key();
+
+    await expect(
+      loadSigningKeys({ signingKeyProvider: staticKeyProvider(await rs256Key()), idTokenSigningKeyProvider: staticKeyProvider(es256) }),
+    ).rejects.toThrow();
+  });
+});
+
+describe('createProviderDependencies', () => {
+  it('should use the client resolvers passed in, wrapped by the features that add clients', async () => {
+    const db = createEmptyDatabase();
+    await registerClient(db, { clientId: 'rp-1', redirectUris: ['https://rp.example.com/cb'] });
+
+    const { deps } = await providerDependencies({ db });
+
+    expect(await deps.clientResolver.findClient('rp-1')).toEqual({ clientId: 'rp-1', redirectUris: ['https://rp.example.com/cb'] });
+    expect(await deps.tokenClientResolver.findClient('rp-1')).toEqual({ clientId: 'rp-1', redirectUris: ['https://rp.example.com/cb'] });
+  });
+
+  it('should add the dependencies of the enabled features to those of every provider', async () => {
+    const { deps, stores } = await providerDependencies({ options: { dpopNonceSecret: 'dpop-nonce-secret-for-the-unit-tests-0001' } });
+
+    expect(deps.stores).toBe(stores);
+    expect(deps.userStore).toBe(stores.userStore);
+    expect(deps.dpopNonceSecret).toBe('dpop-nonce-secret-for-the-unit-tests-0001');
+    expect(deps.revocationResolvers).toBeDefined();
   });
 });
 

@@ -1,5 +1,6 @@
 import { DEVICE_CODE_GRANT_TYPE } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { defineFeature } from '../feature.js';
+import './dependencies.js';
 import { devicePage } from './endpoints/device/page.js';
 import { deviceAuthorizationApp } from './endpoints/device-authorization/pipeline.js';
 import { deviceAuthorizationStore } from './store.js';

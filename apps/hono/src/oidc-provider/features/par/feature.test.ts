@@ -38,7 +38,7 @@ describe('par', () => {
   });
 
   describe('context', () => {
-    it('should put the shared PAR store into the request context', () => {
+    it('should add the shared PAR store to the dependencies', () => {
       expect(par.context).toEqual({ parStore });
       expect(par.context.parStore).toBe(parStore);
     });

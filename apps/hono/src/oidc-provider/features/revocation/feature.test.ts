@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER, contextOf } from '../../../test-support/context.js';
+import { TEST_ISSUER, featureContextInput } from '../../../test-support/context.js';
 import { accessTokenInfo } from '../../../test-support/feature-endpoints.js';
-import { rs256Key, staticKeyProvider } from '../../../test-support/keys.js';
 import { createProviderConfig } from '../../config.js';
-import { createEmptyDatabase } from '../../db/memory/database.js';
-import { createProviderStores } from '../../db/memory/stores.js';
 import { applyContextOf, configOf, discoveryOf, tokenGrantsOf } from '../feature.js';
 import { revocationApp } from './endpoints/revocation/pipeline.js';
 import { revocation } from './feature.js';
@@ -29,23 +26,16 @@ describe('revocation', () => {
   });
 
   describe('context', () => {
-    it('should put revocation resolvers over the stores of the request into the context', async () => {
-      const db = createEmptyDatabase();
-      const stores = createProviderStores(db);
+    it('should add revocation resolvers over the stores of the request to the dependencies', async () => {
+      const input = await featureContextInput();
       const accessToken = accessTokenInfo();
-      await stores.accessTokenStore.set('at-1', accessToken);
-      const c = contextOf();
+      await input.stores.accessTokenStore.set('at-1', accessToken);
 
-      await applyContextOf([revocation], {
-        c,
-        options: { signingKeyProvider: staticKeyProvider(await rs256Key()) },
-        stores,
-      });
-      const resolvers = c.get('revocationResolvers');
+      const { revocationResolvers } = await applyContextOf([revocation], input);
 
-      expect(await resolvers.findAccessToken('at-1')).toEqual(accessToken);
-      await resolvers.revokeAccessToken('at-1');
-      expect(db.accessTokens.has('at-1')).toBe(false);
+      expect(await revocationResolvers.findAccessToken('at-1')).toEqual(accessToken);
+      await revocationResolvers.revokeAccessToken('at-1');
+      expect(input.db.accessTokens.has('at-1')).toBe(false);
     });
   });
 

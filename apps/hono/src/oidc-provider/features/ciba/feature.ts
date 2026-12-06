@@ -1,6 +1,7 @@
 import { CIBA_GRANT_TYPE } from '@maronn-openid-connect/experimental/ciba';
 import { defineFeature } from '../feature.js';
 import './config.js';
+import './dependencies.js';
 import { backchannelAuthenticationApp } from './endpoints/backchannel-authentication/pipeline.js';
 import { cibaPage } from './endpoints/ciba/page.js';
 import { cibaAuthenticationRequestStore, cibaLoginTransactionStore } from './store.js';
@@ -31,7 +32,7 @@ export const ciba = defineFeature({
     backchannel_token_delivery_modes_supported: ['poll'],
     backchannel_authentication_endpoint: `${issuer}/backchannel_authentication`,
   }),
-  context: ({ c, options }) => ({
+  context: ({ deps, options }) => ({
     cibaAuthenticationRequestStore,
     cibaLoginTransactionStore,
     // CIBA Core 1.0 §7.1: login_hint → subject. The default treats the hint as
@@ -39,7 +40,7 @@ export const ciba = defineFeature({
     cibaUserResolver:
       options.cibaUserResolver ??
       (async (loginHint: string) => {
-        const claims = await c.get('userStore').getClaims(loginHint);
+        const claims = await deps.userStore.getClaims(loginHint);
         return claims ? { subject: claims.sub } : null;
       }),
   }),

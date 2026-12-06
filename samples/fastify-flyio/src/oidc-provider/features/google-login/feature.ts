@@ -4,6 +4,7 @@ import {
 } from '@maronn-openid-connect/google-login';
 import { defineFeature } from '../feature.js';
 import './config.js';
+import './dependencies.js';
 import { loginGooglePage } from './endpoints/login-google/page.js';
 import { googleLoginMethod } from './login-method.js';
 import { createGoogleLoginNonceStore, googleAccountToFederatedIdentity } from './store.js';
@@ -17,13 +18,13 @@ import { createGoogleLoginNonceStore, googleAccountToFederatedIdentity } from '.
 export const googleLogin = defineFeature({
   id: 'google-login',
   routes: [{ path: '/login/google', app: loginGooglePage, methods: ['POST'] }],
-  context: ({ c, options, stores }) => ({
+  context: ({ deps, options, stores }) => ({
     googleLoginNonceStore: createGoogleLoginNonceStore(stores.upstreamLoginStore),
     googleIdTokenVerifier: options.googleIdTokenVerifier ?? getDefaultGoogleIdTokenVerifier(),
     // Just-in-time provisioning through the user store, keyed by the Google sub.
     googleAccountResolver: options.googleAccountResolver ?? {
       resolveSubject: async (account: GoogleIdTokenPayload) =>
-        (await c.get('userStore').linkFederatedIdentity(googleAccountToFederatedIdentity(account))).sub,
+        (await deps.userStore.linkFederatedIdentity(googleAccountToFederatedIdentity(account))).sub,
     },
   }),
   loginMethods: [googleLoginMethod],

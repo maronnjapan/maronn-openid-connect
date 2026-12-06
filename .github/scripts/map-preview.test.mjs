@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { deploymentUrlOf, extractJson, parseJsonc, previewNameOf, previewUrlOf, urlsIn, usesDurableObjects, workerBaseName, workerNameOf } from './map-preview.mjs';
+import { appDirectoryOf, deploymentUrlOf, extractJson, parseJsonc, previewNameOf, previewUrlOf, urlsIn, usesDurableObjects, workerBaseName, workerNameOf } from './map-preview.mjs';
+
+describe('appDirectoryOf', () => {
+  it('should deploy the map without --app, and the app --app names', () => {
+    assert.equal(appDirectoryOf(['--pr', '42']), 'apps/map');
+    assert.equal(appDirectoryOf(['--app', 'apps/ledger', '--pr', '42']), 'apps/ledger');
+  });
+
+  it('should refuse a directory that is not one of the apps', () => {
+    assert.throws(() => appDirectoryOf(['--app', 'apps/hono']), /--app is one of apps\/map, apps\/ledger/);
+  });
+});
 
 describe('previewNameOf / workerNameOf', () => {
   it('should name the Preview and the Worker of a pull request after its number', () => {
@@ -38,6 +49,13 @@ describe('usesDurableObjects', () => {
     const wranglerJsonc = readFileSync(new URL('../../apps/map/wrangler.jsonc', import.meta.url), 'utf8');
     assert.equal(usesDurableObjects(wranglerJsonc), true);
     assert.equal(workerBaseName(wranglerJsonc), 'maronn-oidc-map');
+  });
+
+  it('should find the ledger a Worker of assets only, with the previews block wrangler preview needs', () => {
+    const wranglerJsonc = readFileSync(new URL('../../apps/ledger/wrangler.jsonc', import.meta.url), 'utf8');
+    assert.equal(usesDurableObjects(wranglerJsonc), false);
+    assert.equal(workerBaseName(wranglerJsonc), 'maronn-oidc-ledger');
+    assert.deepEqual(parseJsonc(wranglerJsonc).previews, {});
   });
 });
 

@@ -175,6 +175,7 @@ flowchart TB
 | `packages/test-reach/` | `test-reach` |
 | `apps/map/` | `map` |
 | `apps/tests/` | `tests-viewer` |
+| `apps/ledger/` | `ledger` |
 | `.github/scripts/` | `scripts` |
 | `scripts/` | `scripts` |
 

@@ -12,9 +12,9 @@
  * unconfirmed until a person confirms it or objects (which turns it back to
  * `discussing`).
  *
- * A work is docs/library-document/src/content/docs/ledger/<work>/index.md, and
- * a case is <work>/<case>.md beside it. The files directly under ledger/ (its
- * index) are not records. Rules:
+ * A work is apps/ledger/src/content/docs/<work>/index.md, and a case is
+ * <work>/<case>.md beside it. The files directly under docs/ (the page that
+ * tells how to read the ledger) are not records. Rules:
  *
  *   - a record is the index of a work or a case beside it (`layout`), a case
  *     has the record of its work (`work-missing`), and the names of works and
@@ -44,30 +44,29 @@
  *     (`spec-copy-missing`), and the quotation is word for word in that
  *     section of the copy (`quote-not-in-spec`)
  *
- * Usage: node .github/scripts/lint-ledger.mjs (pnpm run lint)
- *        node .github/scripts/lint-ledger.mjs --hook (the Stop hook of Claude Code, .claude/settings.json)
+ * Usage: node apps/ledger/scripts/lint-ledger.mjs (pnpm run lint)
+ *        node apps/ledger/scripts/lint-ledger.mjs --hook (the Stop hook of Claude Code, .claude/settings.json)
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { frontMatterValue } from '../../docs/library-document/ledger-sidebar.mjs';
+import { frontMatterValue } from '../sidebar.mjs';
 
-const require = createRequire(new URL('../../packages/test-catalog/package.json', import.meta.url));
 let parseYaml;
 try {
-  ({ parse: parseYaml } = require('yaml'));
+  ({ parse: parseYaml } = await import('yaml'));
 } catch (error) {
   // Before pnpm install the Stop hook stays quiet; pnpm run lint and CI still fail.
   if (process.argv.includes('--hook')) process.exit(0);
   throw error;
 }
-const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+/** The root of the repository: the records name its tests and conformance modules by their paths from here. */
+const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 /** The directory of the ledger pages; its subdirectories are the works. */
-export const LEDGER_ROOT = 'docs/library-document/src/content/docs/ledger';
+export const LEDGER_ROOT = 'apps/ledger/src/content/docs';
 /** The directory of the copies of the specs the records quote. */
-export const SPECS_ROOT = 'docs/library-document/specs';
+export const SPECS_ROOT = 'apps/ledger/specs';
 const CONFORMANCE_ROOT = 'tests/conformance';
 
 export const STATUSES = ['proposed', 'discussing', 'agreed', 'implemented'];

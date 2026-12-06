@@ -4,7 +4,7 @@
  */
 import type { CollectionEntry } from 'astro:content';
 
-/** 記録の種類。対応の記録（ledger/<対応>）か、ケースの記録（ledger/<対応>/<ケース>）か。 */
+/** 記録の種類。対応の記録（<対応>）か、ケースの記録（<対応>/<ケース>）か。 */
 export type LedgerKind = 'work' | 'case';
 
 type LedgerData = Pick<CollectionEntry<'docs'>['data'], 'status' | 'assessment' | 'agreed'>;
@@ -20,17 +20,20 @@ const WHERE = { chat: '会話', board: '合意ボード' } as const;
 /** Claude の見立ての言葉。 */
 export const ASSESSMENT = { 'spec-defined': '仕様どおり', 'needs-choice': '選ぶ必要がある' } as const;
 
-/** ページの id から記録の種類を返す。台帳の記録でなければ undefined。 */
+/**
+ * ページの id から記録の種類を返す。対応の記録の形（<対応>）でもケースの記録の形（<対応>/<ケース>）でもなければ undefined。
+ * 台帳の読み方のような記録でないページも同じ形の id を持つので、記録かどうかは、呼ぶ側が status の有無で見分ける。
+ */
 export function ledgerKind(id: string): LedgerKind | undefined {
   const segments = id.split('/');
-  if (segments[0] !== 'ledger') return undefined;
-  if (segments.length === 2) return 'work';
-  return segments.length === 3 ? 'case' : undefined;
+  if (segments.some((segment) => segment === '')) return undefined;
+  if (segments.length === 1) return 'work';
+  return segments.length === 2 ? 'case' : undefined;
 }
 
 /** ケースの id から、そのケースが属する対応の id を返す。 */
 export function workIdOf(id: string): string {
-  return id.split('/').slice(0, 2).join('/');
+  return id.split('/')[0];
 }
 
 /** 日付を YYYY-MM-DD で返す。 */

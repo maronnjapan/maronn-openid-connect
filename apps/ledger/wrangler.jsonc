@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The ledger's Worker: the built pages (dist/) as static assets, with no script of its own.
+  // `wrangler deploy` puts it at https://maronn-oidc-ledger.<your-subdomain>.workers.dev. A pull request gets a
+  // Worker Preview of it (`wrangler preview --name pr-<n>`), or a Worker of its own when the Preview cannot be
+  // made (`wrangler deploy --name maronn-oidc-ledger-pr-<n>`); .github/scripts/map-preview.mjs --app apps/ledger.
+  "name": "maronn-oidc-ledger",
+  "compatibility_date": "2026-10-23",
+  "assets": {
+    "directory": "./dist",
+    // A path that is no page gets the 404 page Starlight writes (dist/404.html), with the status 404.
+    "not_found_handling": "404-page"
+  },
+  // `wrangler preview` needs this block. The ledger has no bindings, so a Preview has nothing of its own to set.
+  "previews": {},
+  "workers_dev": true
+}

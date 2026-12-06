@@ -9,7 +9,8 @@
  *   to features.
  * - The tests of the tools belong to the tool (cli, map-analysis,
  *   live-op, map, test-catalog, test-reach, tests-viewer for apps/tests,
- *   scripts for .github/scripts); they are listed, never under an endpoint.
+ *   ledger for apps/ledger, scripts for .github/scripts); they are listed,
+ *   never under an endpoint.
  * - The OpenID Conformance Suite (tests/conformance) is a check of its own
  *   that runs outside plans in Docker: it is not in the catalog.
  *
@@ -42,6 +43,7 @@ export const TOOL_ROOTS: ReadonlyArray<{ directory: string; root: string }> = [
   { directory: 'packages/test-reach/', root: 'test-reach' },
   { directory: 'apps/map/', root: 'map' },
   { directory: 'apps/tests/', root: 'tests-viewer' },
+  { directory: 'apps/ledger/', root: 'ledger' },
   { directory: '.github/scripts/', root: 'scripts' },
   { directory: 'scripts/', root: 'scripts' },
 ];

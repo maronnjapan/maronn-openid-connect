@@ -68,3 +68,4 @@ agreed: { on: 2026-12-06, how: individual, where: chat, timing: after, chose: �
 ## 経緯
 
 - リクエストオブジェクトの `response_mode` を使うようにした PR で、台帳より前から実装していた振る舞いを記録した。
+- 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。

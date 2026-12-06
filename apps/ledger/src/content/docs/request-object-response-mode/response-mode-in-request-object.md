@@ -71,3 +71,4 @@ conformance:
 ## 経緯
 
 - リクエストオブジェクトの `response_mode` を使うようにした PR で、この記録を足した。それまでの OP は、core の `mergeRequestObjectParams()` が上書きするパラメータに `response_mode` が無く、リクエストオブジェクトの値を無視していた。
+- 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。

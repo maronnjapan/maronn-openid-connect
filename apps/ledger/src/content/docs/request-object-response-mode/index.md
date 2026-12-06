@@ -39,3 +39,4 @@ OIDF Conformance Suite の Form Post OP の 3 つのプランは、Request Objec
 
 - PR #295 で実装した。関数ごとの意図は、変更メモ `apps/map/changes/request-object-response-mode.md` に書いた。
 - 台帳を対応とケースの二段にした PR #296 で、この記録を、PR #295 の本文、コミット、変更メモから書き起こした。3 つのケースの記録は、`authorize/` からこの対応の下へ移した。実装は変えていない。
+- 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。

@@ -1,0 +1,26 @@
+{
+  "name": "@maronn-openid-connect/ledger",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The ledger of the OpenID Provider: for each work, what was done, why and how; for each case, what the OP does, on which clause of a spec, and how a person agreed to or confirmed it. A site of its own on Cloudflare Workers, apart from the library's documentation",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --host ${HOST:-127.0.0.1} --port ${PORT:-3630}",
+    "build": "astro build",
+    "preview": "astro preview --host ${HOST:-127.0.0.1} --port ${PORT:-3630}",
+    "lint": "node scripts/lint-ledger.mjs",
+    "test": "node --test \"scripts/*.test.mjs\"",
+    "typecheck": "astro sync && tsc --noEmit",
+    "worker:dev": "wrangler dev --ip ${HOST:-127.0.0.1} --port ${PORT:-8788}",
+    "deploy": "astro build && wrangler deploy"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.42.6",
+    "astro": "^7.4.7"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "wrangler": "^4.156.0",
+    "yaml": "^2.9.1"
+  }
+}

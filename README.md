@@ -96,6 +96,13 @@ OP 以外の役割（クライアントやリソースサーバー）は置き�
 PR の地図は、その PR が変えた関数に札を付け、何を変えたか（処理の流れの差分）、どのエンドポイントに届くか、`apps/map/changes/` の変更メモに書いた意図を表示します。
 詳しくは [apps/map/README.md](apps/map/README.md) を参照してください。
 
+`apps/ledger`（`@maronn-openid-connect/ledger`）も OP ではなく、対応の台帳のアプリです。
+OP に加えた対応ごとに、何をしたか、なぜ、どう実装したかを残し、ケースごとに根拠の条文と人の合意を残します。
+その記録と、記録を書く・確かめる道具（`pnpm ledger:*`、`pnpm run lint`）、記録を読むサイト（Starlight のページを Cloudflare Workers に静的アセットとして置く）を持ちます。
+ライブラリのドキュメント（`docs/library-document`）とは別のアプリで、ドキュメントには使い方だけを書きます。
+PR ごとに Ledger ワークフローがプレビューを発行し、main への push で本番へデプロイします。
+詳しくは [apps/ledger/README.md](apps/ledger/README.md) を参照してください。
+
 ### samples/*
 
 `packages/core` などの機能を実際に試すための OpenID Provider 専用サンプルです。

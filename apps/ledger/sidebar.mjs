@@ -1,7 +1,7 @@
 /**
  * 対応の台帳のサイドバーを、台帳のディレクトリから作る。
  *
- * 対応（src/content/docs/ledger/<対応>/index.md）ごとに組を作り、始めた日の新しい対応を上に並べる。
+ * 対応（src/content/docs/<対応>/index.md）ごとに組を作り、始めた日の新しい対応を上に並べる。
  * 組の中には、対応の記録（全体と実装の計画）と、その対応のケースを並べる。
  * 対応やケースを足すたびに astro.config.mjs を書き換えなくて済むように、ここでディレクトリを読む。
  * 読むのは astro が設定を読み込むときなので、dev サーバーを動かしたまま対応やケースを足したときは、
@@ -9,13 +9,13 @@
  *
  * 記録の front matter は YAML だが、ここでは題と始めた日の行だけを読む。
  * この読み方が YAML と食い違わないこと（題と始めた日を一行で書くこと）は、
- * .github/scripts/lint-ledger.mjs が確かめる。
+ * scripts/lint-ledger.mjs が確かめる。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const LEDGER_DIRECTORY = fileURLToPath(new URL('./src/content/docs/ledger', import.meta.url));
+const LEDGER_DIRECTORY = fileURLToPath(new URL('./src/content/docs', import.meta.url));
 const RECORD_FILE = /\.mdx?$/;
 const WORK_FILE = /^index\.mdx?$/;
 
@@ -54,11 +54,11 @@ export function ledgerWorks(directory = LEDGER_DIRECTORY) {
     .sort((a, b) => b.started.localeCompare(a.started) || a.name.localeCompare(b.name));
 }
 
-/** サイドバーの「対応の台帳」に並べる組。対応ごとに一つで、対応の記録、ケースの順に並ぶ。 */
+/** サイドバーの「対応」に並べる組。対応ごとに一つで、対応の記録、ケースの順に並ぶ。 */
 export function ledgerSidebar(directory = LEDGER_DIRECTORY) {
   return ledgerWorks(directory).map(({ name, title, cases }) => ({
     label: title,
     collapsed: true,
-    items: [{ label: '全体と実装の計画', slug: `ledger/${name}` }, ...cases.map((slug) => `ledger/${name}/${slug}`)],
+    items: [{ label: '全体と実装の計画', slug: name }, ...cases.map((slug) => `${name}/${slug}`)],
   }));
 }

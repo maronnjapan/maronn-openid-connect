@@ -7,10 +7,10 @@ description: OP の振る舞いを足す・変えるときに、対応の台帳�
 
 対応の台帳は、OP に加えた対応ごとに、何をしたか、なぜしたか、どう実装したかを残し、人がそれに合意したか、後から確認したかを残す記録である。後から読む人が、コードを読まずに経緯を辿れるようにする。記録は二段になっている。
 
-- **対応**：ひとまとまりの作業。`docs/library-document/src/content/docs/ledger/<対応>/index.md` に、したこと、背景、実装の計画を書く。
-- **ケース**：対応の中で、OP の振る舞いを一つ決めたところ。`docs/library-document/src/content/docs/ledger/<対応>/<ケース>.md` に、振る舞い、根拠の条文、比べた案、確かめ方を書く。
+- **対応**：ひとまとまりの作業。`apps/ledger/src/content/docs/<対応>/index.md` に、したこと、背景、実装の計画を書く。
+- **ケース**：対応の中で、OP の振る舞いを一つ決めたところ。`apps/ledger/src/content/docs/<対応>/<ケース>.md` に、振る舞い、根拠の条文、比べた案、確かめ方を書く。
 
-記録はドキュメントサイトの「対応の台帳」に並ぶ。欄と見出しの意味は `docs/library-document/src/content/docs/ledger/index.mdx` を最初に読む。記録の形は `.github/scripts/lint-ledger.mjs`（`pnpm run lint`）が確かめる。
+台帳は、ライブラリのドキュメントとは別のアプリ（`apps/ledger`）で、記録はそのサイトに並ぶ。PR では、Ledger ワークフローがその PR の台帳のプレビューを作り、URL を PR にコメントする。欄と見出しの意味は `apps/ledger/src/content/docs/index.mdx` を最初に読む。記録の形は `apps/ledger/scripts/lint-ledger.mjs`（`pnpm run lint`）が確かめる。
 
 ## 流れ
 
@@ -43,7 +43,7 @@ description: OP の振る舞いを足す・変えるときに、対応の台帳�
 
 1. `pnpm ledger:case <対応>/<ケース> --title <ケース> --assessment spec-defined|needs-choice --spec "RFC 6749 §4.1.2"` で、見出しの揃った記録を作る。`--spec` は根拠の節ごとに繰り返す。対応の記録が先に要る。
 2. このコマンドは、対応の「実装の計画」に、ケースへのリンクを持つ項目を足す。その項目に、ケースの振る舞いをどう実装するかを書く。計画がケースをすべて挙げていないと、lint-ledger が落とす。
-3. 根拠には、`docs/library-document/specs/` の写しから条文を一字一句引用し、引用の最後を `— RFC 6749 §4.1.2` で閉じる。写しがない仕様は、その仕様の写しと出典を `specs/README.md` に足してから引用する。
+3. 根拠には、`apps/ledger/specs/` の写しから条文を一字一句引用し、引用の最後を `— RFC 6749 §4.1.2` で閉じる。写しがない仕様は、その仕様の写しと出典を `apps/ledger/specs/README.md` に足してから引用する。
 4. `needs-choice` では、比べた案を二つ以上書く。推す案を先頭に置き、案ごとに得るものと失うものを書く。
 5. ケースの記録と、計画に足された項目に残った TODO を、すべて書き換える。
 
@@ -105,6 +105,6 @@ description: OP の振る舞いを足す・変えるときに、対応の台帳�
 
 ## 終える前に
 
-- `pnpm run lint` を通す。台帳だけなら `node .github/scripts/lint-ledger.mjs` で確かめられる。
+- `pnpm run lint` を通す。台帳だけなら `node apps/ledger/scripts/lint-ledger.mjs` で確かめられる。
 - `pnpm ledger:list` で、人の合意を待つ記録、人の確認を待つ記録、まだ実装していない記録を確かめる。
-- 報告では、対応の記録のページを案内し、人の合意を待つケース、人の確認を待つ記録、この作業で合意・確認した記録を分けて示す。相談せずに決めた計画の項目のうち、人が見ておくとよいものがあれば、項目の番号を挙げる。
+- 報告では、対応の記録のページを案内し（PR があれば、Ledger ワークフローが PR にコメントした台帳のプレビューの URL で）、人の合意を待つケース、人の確認を待つ記録、この作業で合意・確認した記録を分けて示す。相談せずに決めた計画の項目のうち、人が見ておくとよいものがあれば、項目の番号を挙げる。

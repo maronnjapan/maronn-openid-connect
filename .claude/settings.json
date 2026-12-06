@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.github/scripts/lint-ledger.mjs\" --hook",
+            "command": "node \"$CLAUDE_PROJECT_DIR/apps/ledger/scripts/lint-ledger.mjs\" --hook",
             "timeout": 30
           }
         ]

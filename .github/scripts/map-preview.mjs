@@ -1,8 +1,10 @@
 /**
- * Deploy the OIDC Provider Map (apps/map) to Cloudflare Workers from CI.
+ * Deploy an app of Cloudflare Workers from CI: the OIDC Provider Map
+ * (apps/map, the default) or the ledger (apps/ledger), named by
+ * `--app <directory>` after the command. Each app has its wrangler.jsonc.
  *
- *   node .github/scripts/map-preview.mjs create --pr <number> [--sha <sha>]
- *       Deploy the map of the pull request where it is viewable beside main's
+ *   node .github/scripts/map-preview.mjs create --pr <number> [--sha <sha>] [--app <directory>]
+ *       Deploy the app of the pull request where it is viewable beside main's
  *       and the other pull requests', with a URL every push updates:
  *       - When the Worker declares Durable Objects (wrangler.jsonc
  *         `durable_objects`: the map's live OP keeps a workspace in each), a
@@ -11,16 +13,17 @@
  *         Preview would not do: its Durable Object bindings reach the
  *         namespace of production, whose objects run main's code, so the
  *         preview's OP would not be the pull request's.
- *       - Otherwise (a Worker of assets only), the Worker Preview of the
- *         pull request (`wrangler preview --name pr-<number>`): an isolated
+ *       - Otherwise (a Worker of assets only, such as the ledger's), the
+ *         Worker Preview of the pull request (`wrangler preview --name
+ *         pr-<number>`; wrangler.jsonc needs a `previews` block): an isolated
  *         deployment of the same Worker. Worker Previews are an open beta;
  *         when the command fails, the script falls back to the Worker of the
  *         pull request.
- *   node .github/scripts/map-preview.mjs delete --pr <number>
+ *   node .github/scripts/map-preview.mjs delete --pr <number> [--app <directory>]
  *       Remove both: the Preview and the Worker of the pull request (its
  *       Durable Objects with it), each ignored when it does not exist (the
  *       pull request was closed).
- *   node .github/scripts/map-preview.mjs deploy
+ *   node .github/scripts/map-preview.mjs deploy [--app <directory>]
  *       Deploy main to production (`wrangler deploy`).
  *
  * wrangler reads CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID from the
@@ -35,7 +38,15 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const APP_DIRECTORY = 'apps/map';
+/** The apps this script deploys, by their directories; the first is the one deployed without --app. */
+export const APPS = ['apps/map', 'apps/ledger'];
+
+/** The directory of the app the arguments name with --app, or the map's without it. */
+export function appDirectoryOf(args) {
+  const app = argValue(args, '--app') ?? APPS[0];
+  if (!APPS.includes(app)) throw new Error(`--app is one of ${APPS.join(', ')}, not ${app}`);
+  return app;
+}
 
 /** The name of the Preview of a pull request. */
 export function previewNameOf(prNumber) {
@@ -156,7 +167,7 @@ function argValue(args, name) {
 
 export function main(argv, repositoryRoot) {
   const [command, ...args] = argv;
-  const cwd = join(repositoryRoot, APP_DIRECTORY);
+  const cwd = join(repositoryRoot, appDirectoryOf(args));
   const wranglerJsonc = readFileSync(join(cwd, 'wrangler.jsonc'), 'utf8');
   const baseName = workerBaseName(wranglerJsonc);
   const pr = argValue(args, '--pr');
@@ -197,7 +208,7 @@ export function main(argv, repositoryRoot) {
     writeOutputs({ url: deploymentUrlOf(deploy.output) ?? '', mode: 'production', note: `Worker ${baseName}` });
     return;
   }
-  throw new Error(`Unknown command "${command}": create --pr <n> [--sha <sha>] | delete --pr <n> | deploy`);
+  throw new Error(`Unknown command "${command}": create --pr <n> [--sha <sha>] | delete --pr <n> | deploy, each with [--app <${APPS.join(' | ')}>]`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -19,9 +19,10 @@
  *     imported from features/<id>/ only in the owner blocks of that feature
  *     (`// [step-id] (feature: <id>) ...`)
  *   - in hono, a pipeline imports only its own steps, the modules beside it,
- *     the framework and feature directories, and an owner block of a feature
- *     uses no identifier imported from elsewhere. A Next.js route.ts keeps the
- *     imports of App Router code (core, the modules of _oidc-provider/)
+ *     the edge of the endpoints (endpoints/handler.ts), the framework and
+ *     feature directories, and an owner block of a feature uses no identifier
+ *     imported from elsewhere. A Next.js route.ts keeps the imports of App
+ *     Router code (core, the modules of _oidc-provider/)
  *
  * A Next.js route.ts with marker lines has an endpoint.ts beside it that
  * lists the same steps (lintEndpointMeta).
@@ -44,6 +45,8 @@ const REGISTRY_PATH = 'packages/cli/src/registry.ts';
 const RESTRICTED_PACKAGES = ['@maronn-openid-connect/experimental', '@maronn-openid-connect/google-login'];
 /** The frameworks a pipeline may import (its app, its request types). */
 const FRAMEWORK_PACKAGES = ['hono', 'next', 'next/server', 'next/headers', 'next/navigation'];
+/** The edge of the endpoints, which a pipeline of hono may import from any depth. */
+const EDGE_MODULE = /^endpoints\/handler(?:\.js)?$/;
 
 /**
  * The owner of a file, by its path relative to the extraction root:
@@ -347,14 +350,16 @@ function lintPipeline({ path, source, layout, owner, imports }) {
     const targetOwner = target === undefined ? undefined : ownerOf(target, layout);
     const beside = specifier.startsWith('./') && !specifier.slice(2).includes('/');
     const ownSteps = specifier.startsWith('./steps/');
+    // The edge of the endpoints: dependenciesOf(), sendResponse() and the types they take.
+    const edge = target !== undefined && EDGE_MODULE.test(target);
     const feature = targetOwner?.kind === 'feature' && targetOwner.id !== (owner.kind === 'feature' ? owner.id : undefined)
       ? targetOwner.id
       : undefined;
-    if (layout === 'hono' && !(beside || ownSteps || feature !== undefined || FRAMEWORK_PACKAGES.includes(specifier))) {
+    if (layout === 'hono' && !(beside || ownSteps || edge || feature !== undefined || FRAMEWORK_PACKAGES.includes(specifier))) {
       report(
         line,
         'pipeline-import-not-allowed',
-        `a pipeline imports only its steps, the modules beside it, the framework and feature directories; import ${specifier} in a step`,
+        `a pipeline imports only its steps, the modules beside it, the edge (endpoints/handler.ts), the framework and feature directories; import ${specifier} in a step`,
       );
     }
     for (const name of names) origins.set(name, { feature, line });

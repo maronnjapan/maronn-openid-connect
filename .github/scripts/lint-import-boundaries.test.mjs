@@ -310,6 +310,35 @@ describe('lintSource', () => {
       ]);
     });
 
+    // The edge of the endpoints is the one base module a pipeline imports besides its steps.
+    it('should accept the edge of the endpoints imported by a pipeline of the base and of a feature', () => {
+      const source = (edge) =>
+        pipeline(
+          ['    // [respond] Respond', '    return sendResponse(c, respond(dependenciesOf(c)));'],
+          [
+            `import { dependenciesOf, sendResponse } from '${edge}';`,
+            "import { fail } from './steps/respond-error.js';",
+            "import { respond } from './steps/respond.js';",
+          ],
+        );
+
+      assert.deepEqual(lint('endpoints/token/pipeline.ts', source('../handler.js')), []);
+      assert.deepEqual(lint('features/par/endpoints/par/pipeline.ts', source('../../../../endpoints/handler.js')), []);
+    });
+
+    it('should reject a base module other than the edge imported by a pipeline', () => {
+      const source = pipeline(
+        ['    // [respond] Respond', '    return respond(c, readBody(c));'],
+        [
+          "import { readBody } from '../request-body.js';",
+          "import { fail } from './steps/respond-error.js';",
+          "import { respond } from './steps/respond.js';",
+        ],
+      );
+
+      assert.deepEqual(rulesOf(lint('endpoints/token/pipeline.ts', source)), ['pipeline-import-not-allowed']);
+    });
+
     it('should reject a pipeline that imports a core function', () => {
       const source = pipeline(
         ['    // [respond] Respond', '    return respond(c, sanitize(c));'],

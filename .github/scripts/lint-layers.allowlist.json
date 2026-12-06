@@ -111,7 +111,6 @@
     "apps/nextjs/src/app/_oidc-provider/features/rp-initiated-logout/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/token-exchange/config.ts",
     "apps/nextjs/src/app/_oidc-provider/resolvers.ts",
-    "apps/nextjs/src/app/_oidc-provider/scopes.ts",
     "apps/nextjs/src/app/_oidc-provider/store.ts"
   ]
 }

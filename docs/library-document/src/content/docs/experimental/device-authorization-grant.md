@@ -78,7 +78,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/device-authorization-grant/steps/dispatch-device-code.ts` | トークンエンドポイントの `device_code` grant の処理と RFC 8628 §3.5 のエラー応答。`endpoints/token/pipeline.ts` の `(feature: device-authorization-grant)` のブロックから呼ばれる |
 | `features/device-authorization-grant/feature.ts` | 2 つのルート（`/device_authorization` と、`/login`・`/approve` を下に持つ `/device`）、`device_authorization_endpoint` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアの配線 |
 
-Next.js では、エンドポイントと画面は `(device-authorization-grant)/` の下の Route Handler（`device_authorization/route.ts`、`device/route.ts`、`device/login/route.ts`、`device/approve/route.ts`、描画は `device/screens.ts`）で、設定・ストア・grant の処理は `_oidc-provider/features/device-authorization-grant/` にあります。
+Next.js では、エンドポイントと画面は `(device-authorization-grant)/` の下の Route Handler（`device_authorization/route.ts`、`device/route.ts`、`device/login/route.ts`、`device/approve/route.ts`、描画は `device/screens.ts`）で、設定・ストア・grant の処理は `_oidc-provider/features/device-authorization-grant/` にあります。`device_authorization/route.ts` のブロックは、Hono などと同じステップ（`_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/`）を同じ順に呼びます。
 
 ## 設定
 

@@ -589,15 +589,6 @@ OP が応答するレスポンスタイプの一覧を、自分で並べてい�
 <!-- 届く先: なし -->
 Hono の `endpoints/step.ts` と同じ内容の共有のファイル。共有のステップが `step()` で説明（`meta`）を書くので、Next.js にも置いた。
 
-## deviceAuthorization <!-- nextjs:app/(device-authorization-grant)/device_authorization/route.ts#deviceAuthorization -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
-<!-- 届く先: nextjs:device-authorization -->
-クライアントの認証（`verifyPresentedClientCredential()`）が、Hono と同じく依存を受け取る形になった。まだ `dependencies()` で依存を受け取らないこの Route Handler は、`provider.ts` の `assembledDependencies`（署名鍵を除いた依存）を渡す。署名鍵を読めないときも今までどおり応答し、振る舞いは変わらない。
-
-<!-- 関連するテスト（6）: should answer authorization_pending while the user has not decided / should refuse the verification steps without the browser binding cookie / should answer a device authorization request without the openid scope / should refuse a device authorization request without scope with invalid_scope / should reject a device_code presented by a different client / should authenticate a client assertion at the device authorization endpoint。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
-
 ## verifyPresentedClientCredential <!-- nextjs:app/_oidc-provider/client-auth.ts#verifyPresentedClientCredential -->
 
 <!-- 自動要約: 宣言を `verifyPresentedClientCredential(client, presented, endpointPath)` から `verifyPresentedClientCredential(deps, client, presented, endpointPath)` に変えた / `await verifyPrivateKeyJwtAssertion()` の呼び出し: 引数 `deps` を足した -->
@@ -1204,7 +1195,7 @@ Hono と同じ内容の共有のステップ。今までの `[build-response]` �
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:introspection -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（デバイス認可、CIBA、認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（CIBA と認可エンドポイント）が使うので残す。
 
 ## parseIntrospectionRequest <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/parse-request.ts#parseIntrospectionRequest -->
 
@@ -1355,7 +1346,7 @@ Hono と同じ内容の共有のステップ。今までの処理と同じ順に
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:revocation -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（デバイス認可、CIBA、認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（CIBA と認可エンドポイント）が使うので残す。
 
 ## parseRevocationRequest <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/parse-request.ts#parseRevocationRequest -->
 
@@ -1539,7 +1530,7 @@ Hono と同じ内容の共有のステップ。今までのブロックと同じ
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:par -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（デバイス認可、CIBA、認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（CIBA と認可エンドポイント）が使うので残す。
 
 ## parsePushedAuthorizationRequest <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/parse-request.ts#parsePushedAuthorizationRequest -->
 
@@ -1658,3 +1649,80 @@ CORS のヘッダーの付け方は変わらない。
 リクエストコンテキストではなく、使う依存（クライアントの認証の依存と `tokenClientResolver`）だけを受け取り、共有の `verifyPresentedClientCredential()` にそのまま渡す。
 前の変更で `dependenciesOf(c)` で渡していた、移行の形を終える。`tokenClientResolver` は、今まで `c.get()` で読んでいたものと同じ、依存の値である。
 クライアントを認証する内容と順序は変えない。
+
+## deviceAuthorization <!-- nextjs:app/(device-authorization-grant)/device_authorization/route.ts#deviceAuthorization -->
+
+<!-- 自動要約: 宣言を `deviceAuthorization(request)` から `deviceAuthorization(deps, request)` に変えた / ステップ「デバイス認可リクエストを解析する」 を足した / ステップ「クライアントを認証する」 を足した / ステップ「登録済みのグラントとスコープを検証する」 を足した / ステップ「device_code と user_code を発行する」 を足した / ステップ「デバイス認可レスポンスで応答する（no-store）」 を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+デバイス認可エンドポイントのブロックを、Hono のパイプラインと同じ並びとマーカーで、共有のステップを呼ぶ形にした。依存とリクエストを受け取り、応答の記述を返す。リクエストの値はマッパー（`deviceAuthorizationRequestOf()`）で取り出してステップに渡し、ブロックの間の値は戻り値で受け渡す。
+今まで `try` の外にあった `Content-Type` の確認、ボディの読み取り、繰り返したパラメータの確認も、`[parse-request]` のブロックとして `try` の中に入る。ボディを読めないリクエストは、Next.js の既定の 500 ではなく、キャッシュさせない 500 の `server_error`（JSON）になる。ほかの応答（ステータス、ボディ、`WWW-Authenticate`、no-store）は変わらない。
+根から届く core の関数は、Hono のデバイス認可エンドポイントと同じになる。
+
+## deviceAuthorizationRequestOf <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/request.ts#deviceAuthorizationRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+Hono の `features/device-authorization-grant/endpoints/device-authorization/request.ts` と同じ内容の共有のマッパー（import の拡張子だけが違う）。`deviceAuthorization()` が受け取った `Request` から、ステップが読む `Content-Type`、`Authorization` とボディを取り出す。ボディは一度だけ読み、読めなければ `null` を返す。
+今までの処理は `Content-Type` を確かめてからボディを読んだが、これからは確かめる前に読む。応答は変わらない。
+今までの処理はボディを読めないと `deviceAuthorization()` の外まで投げ、Next.js の既定の 500 になっていた。これからは `parseDeviceAuthorizationRequest()` が、Hono と同じキャッシュさせない 500 の `server_error`（JSON）にする。
+
+## noStore <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/response.ts#noStore -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+Hono と同じ内容の共有のファイルにある関数。応答の記述に、今までの `noStoreJson()` と `oauthError()` が付けていた `Cache-Control: no-store` と `Pragma: no-cache` を足して返す。
+今までの `oauthError()` はキャッシュのヘッダーを渡されたヘッダーの後に設定したが、`noStore()` は記述のヘッダーを優先する。このエンドポイントの応答にキャッシュのヘッダーを指定するものはないので、付くヘッダーは変わらない。
+
+## authenticateDeviceClient <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/authenticate-client.ts#authenticateDeviceClient -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じ core の関数を同じ順に呼び、提示された資格情報を取り出し、クライアントを探して、認証の方式と資格情報を確かめる。
+クライアントは、`provider.ts` の `clientResolver` の代わりに依存の `tokenClientResolver` から探す。どちらも登録済みのクライアントを dynamic-client-registration の機能のフックで包んだもので、同じクライアントを返す。`verifyPresentedClientCredential()` には、`assembledDependencies` の代わりに依存を渡す。
+
+## issueDeviceCodes <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/issue-device-code.ts#issueDeviceCodes -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じく、`device_code` と `user_code` を作って保留中のレコードを保存する。有効期間とポーリングの間隔は、今までどおり `deviceAuthorizationConfig` から読む。
+ストアは、ルートが読み込んでいた `features/device-authorization-grant/store.ts` の `deviceAuthorizationStore` の代わりに、device-authorization-grant の機能の `context` が依存に足したもの（`deviceAuthorizationStore`）を読む。どちらも同じオブジェクトである。
+
+## isFormUrlEncoded <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/parse-request.ts#isFormUrlEncoded -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（CIBA と認可エンドポイント）が使うので残す。
+
+## parseDeviceAuthorizationRequest <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/parse-request.ts#parseDeviceAuthorizationRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+Hono と同じ内容の共有のステップ。今までの処理と同じく、`Content-Type` がフォームの形式でなければ 400 の `invalid_request` にし、同じ名前のパラメータが繰り返されていれば、最初に繰り返された名前を出して 400 の `invalid_request` にする。応答を返す代わりに `DeviceAuthorizationEndpointError` を投げ、`[respond-error]` のブロックに返させる。
+ボディを読めなかったとき（`null`）は投げて、500 の `server_error` にする。
+
+## respondDeviceAuthorizationError <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/respond-error.ts#respondDeviceAuthorizationError -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+Hono と同じ内容の共有のステップ。今までの `catch` の処理と同じく、`DeviceAuthorizationError` はそのステータス、`error`、`error_description` で、`TokenError` はそれに `WWW-Authenticate` を加えて、ほかの値は 500 の `server_error` で、キャッシュさせない応答の記述にする。`parseDeviceAuthorizationRequest()` が投げる `DeviceAuthorizationEndpointError` は、その記述（400 の `invalid_request`）を返す。
+
+## respondDeviceAuthorization <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/respond.ts#respondDeviceAuthorization -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+Hono と同じ内容の共有のステップ。今までの `noStoreJson(buildDeviceAuthorizationResponse(record, config.issuer))` と同じボディとヘッダーの、200 の記述を返す。レスポンスにするのは `POST` の `toResponse()` である。
+発行者の URL は、`provider.ts` の `config` の代わりに依存の設定から読む。どちらも同じオブジェクトである。
+
+## validateDeviceAuthorizationRequest <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/validate-request.ts#validateDeviceAuthorizationRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device-authorization -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じ順に、グラントの登録、`scope`、クライアントに登録したスコープ、`offline_access`、OP が宣言したスコープを確かめる。
+`requireOpenIdScope` は、`provider.ts` の `config` の代わりに依存の設定から読む。どちらも同じオブジェクトである。
+
+## POST <!-- nextjs:app/(device-authorization-grant)/device_authorization/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return withCors(request, clientCors, …)`: 引数の 式を書き換えた / `deviceAuthorization()` の呼び出し: 引数 `deps` を足した / `toResponse()` の呼び出し を足した / `withCors()` の呼び出し: 引数の 式を書き換えた -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、`deviceAuthorization()` に渡す。返った応答の記述を `toResponse()` でレスポンスにし、今までどおり `clientCors` のヘッダーを付ける。
+署名鍵を読み込めないときは、503 の `server_error`（`signingKeysUnavailable()`）で応答するようになる。今までのデバイス認可エンドポイントは、鍵を読まずに応答していた。鍵を使わないエンドポイントも止めるのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。

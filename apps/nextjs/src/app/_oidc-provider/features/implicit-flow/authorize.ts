@@ -33,6 +33,11 @@ import { issueImplicitTokens } from './tokens';
  * インプリシットフローの `id_token` と `id_token token` のほか、`hybrid-flow` 機能が扱うハイブリッドフローの `code id_token`、`code token`、`code id_token token` も当たる（`hybrid-flow` 機能はこの機能を必要とする）。
  * どちらにも当たらないリクエストには `undefined` を返し、パラメータをクエリに付ける通常のレスポンスに任せる。
  *
+ * ルートハンドラは、リクエストオブジェクトのクレームでクエリの値を上書きしたパラメータを渡す（core の `mergeRequestObjectParams()`）。
+ * そのため、リクエストオブジェクトに `response_mode` があればその値で判定する（OIDC Core 1.0 §6.3.3）。
+ * `response_type` は上書きしないので、既定のモードはクエリの `response_type` で決まる。
+ * リクエストオブジェクトの `response_type` がクエリと違うリクエストは、後の `validate-request` のブロックで `validateRequestObjectConsistency()` が `invalid_request` で拒否する（OIDC Core 1.0 §6.1）。
+ *
  * ルートハンドラは、名前で要求されるレスポンスモード（JARM、`form_post`）のブロックのあとに、このブロックを実行する。
  * どのブロックの結果も、レスポンスモードがまだ決まっていないときだけ使うので、`response_mode=form_post` を指定したインプリシットフローのリクエストはフォームで POST される。
  * ここでレスポンスモードが決まると、以降のエラーはフラグメントで返る（OIDC Core 1.0 §3.2.2.6）。

@@ -15,6 +15,7 @@ import {
   SUBJECT,
 } from '../../../test-support/authorize.js';
 import { providerContext, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
+import { unsignedJwt } from '../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../test-support/keys.js';
 import type { OidcProviderOptions } from '../../app.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../../db/memory/database.js';
@@ -668,6 +669,122 @@ describe('processAuthorizationRequest', () => {
     });
   });
 
+  // OIDC Core 1.0 §6.3.3: the parameters of a Request Object supersede those
+  // of the query, and response_mode (§3.1.2.1) is one of them. The response
+  // mode features read the parameters the pipeline assembled from both.
+  describe('response_mode in the Request Object', () => {
+    /** Accept the unsigned Request Objects of these tests (alg none, OIDC Core 1.0 §6.1). */
+    const options = { config: { allowUnsignedRequestObject: true } };
+
+    const LOGIN_REQUIRED = {
+      error: 'login_required',
+      error_description: 'No active session found. Silent authentication failed.',
+      state: STATE,
+      iss: TEST_ISSUER,
+    };
+
+    it('should post login_required when only the request object asks for form_post', async () => {
+      const { db } = await providerWithClient();
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'form_post' });
+
+      const outcome = await authorize(db, authorizationParams({ prompt: 'none', request }), { options });
+
+      expect(outcome).toEqual({
+        kind: 'authorization_response',
+        response: { method: 'form_post', action: REDIRECT_URI, fields: LOGIN_REQUIRED },
+      });
+    });
+
+    it('should post the code in the response_mode of the request object rather than the one of the query', async () => {
+      const { db, stores } = await providerWithClient();
+      const cookie = await signIn(stores);
+      await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'form_post' });
+
+      const outcome = await authorize(db, authorizationParams({ response_mode: 'fragment', request }), { cookie, options });
+
+      expect(outcome).toEqual({
+        kind: 'authorization_response',
+        response: {
+          method: 'form_post',
+          action: REDIRECT_URI,
+          fields: { code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
+        },
+      });
+    });
+
+    // The response mode is recorded so /consent answers in it (restoreResponseMode()).
+    it('should record the response_mode of the request object on the transaction it continues on the login screen with', async () => {
+      const { db } = await providerWithClient();
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'form_post' });
+
+      await authorize(db, authorizationParams({ request }), { options });
+
+      const [transactionId] = transactionIdsOf(db);
+      expect(db.transactions.get('auth_txn:' + transactionId)?.value).toMatchObject({ responseMode: 'form_post' });
+    });
+
+    // OIDC Core 1.0 §6.1: the response_type of a Request Object must match the
+    // one of the query. The mismatch is found after the response mode is set.
+    it('should post the error of a response_type that differs from the query in the response_mode of the request object', async () => {
+      const { db } = await providerWithClient();
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code id_token', response_mode: 'form_post' });
+
+      const outcome = await authorize(db, authorizationParams({ request }), { options });
+
+      expect(outcome).toEqual({
+        kind: 'authorization_response',
+        response: {
+          method: 'form_post',
+          action: REDIRECT_URI,
+          fields: {
+            error: 'invalid_request',
+            error_description: 'request object response_type does not match the request',
+            state: STATE,
+            iss: TEST_ISSUER,
+          },
+        },
+      });
+    });
+
+    // JARM §2.3.1 / §2.1: query.jwt in the Request Object, as any other response_mode.
+    it('should answer in the JARM response JWT when only the request object asks for query.jwt', async () => {
+      const { db } = await providerWithClient();
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'query.jwt' });
+
+      const outcome = await authorize(db, authorizationParams({ prompt: 'none', request }), { options });
+
+      expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
+      const { target, params } = authorizationRedirectOf(outcome);
+      expect(target).toBe(REDIRECT_URI);
+      expect(Object.keys(params)).toEqual(['response']);
+      expect(jwtClaimsOf(params['response']!)).toMatchObject({ ...LOGIN_REQUIRED, aud: CLIENT_ID });
+    });
+
+    // OAuth 2.0 Form Post Response Mode §2: form_post rather than the fragment, the default of id_token.
+    it('should post an error of the Implicit Flow when only the request object asks for form_post', async () => {
+      const { db } = await providerWithImplicitClient();
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'id_token', response_mode: 'form_post' });
+
+      const outcome = await authorize(db, implicitParams({ response_type: 'id_token', prompt: 'none', request }), { options });
+
+      expect(outcome).toEqual({
+        kind: 'authorization_response',
+        response: { method: 'form_post', action: REDIRECT_URI, fields: LOGIN_REQUIRED },
+      });
+    });
+
+    it('should redirect in the fragment when the request object asks for it over form_post in the query', async () => {
+      const { db } = await providerWithClient();
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'fragment' });
+
+      const outcome = await authorize(db, authorizationParams({ prompt: 'none', response_mode: 'form_post', request }), { options });
+
+      expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
+      expect(fragmentRedirectOf(outcome)).toEqual({ target: REDIRECT_URI, params: LOGIN_REQUIRED });
+    });
+  });
+
   describe('Errors', () => {
     it('should answer bad_request for a request without client_id', async () => {
       const { db } = await providerWithClient();
@@ -723,6 +840,20 @@ describe('processAuthorizationRequest', () => {
         },
       });
       expect(db.transactions.size).toBe(0);
+    });
+
+    // OIDC Core 1.0 §6.3.2 / §3.1.2.6: the OP cannot trust the redirect_uri or
+    // the response_mode of a Request Object it cannot verify, so the error stays
+    // on the OP, whatever response_mode the query asks for.
+    it('should keep a request object it cannot verify on the OP instead of answering in the response_mode it asks for', async () => {
+      const { db } = await providerWithClient();
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'form_post' });
+
+      expect(await authorize(db, authorizationParams({ response_mode: 'form_post', request }))).toEqual({
+        kind: 'error',
+        error: 'invalid_request_object',
+        errorDescription: 'unsigned request object (alg=none) is not supported',
+      });
     });
 
     it('should answer server_error when a step fails with an unexpected error', async () => {

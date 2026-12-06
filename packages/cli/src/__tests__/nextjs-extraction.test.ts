@@ -48,8 +48,8 @@ const ENDPOINT = [
 
 const FEATURES = [
   "import type { Feature } from './feature';",
-  "import { refreshToken } from './features/refresh-token/feature';",
-  "import { par } from './features/par/feature';",
+  "import { refreshToken } from './refresh-token/feature';",
+  "import { par } from './par/feature';",
   '',
   'export const features: readonly Feature[] = [',
   '  refreshToken,',
@@ -64,8 +64,8 @@ const SOURCE = new Map<string, string>([
   ['app/(par)/par/route.ts', 'export function POST(): Response { return new Response(); }\n'],
   ['app/_oidc-provider/endpoint.ts', 'export function defineEndpoint<E>(endpoint: E): E { return endpoint; }\n'],
   ['app/_oidc-provider/http.ts', 'export function noStoreJson(value: unknown): Response { return Response.json(value); }\n'],
-  ['app/_oidc-provider/feature.ts', 'export interface Feature { id: string }\n'],
-  ['app/_oidc-provider/features.ts', FEATURES],
+  ['app/_oidc-provider/features/feature.ts', 'export interface Feature { id: string }\n'],
+  ['app/_oidc-provider/features/enabled.ts', FEATURES],
   ['app/_oidc-provider/features/refresh-token/feature.ts', "export const refreshToken = { id: 'refresh-token' };\n"],
   ['app/_oidc-provider/features/refresh-token/token.ts', 'export async function validateRefreshTokenGrant(params: string) { return params; }\n'],
   ['app/_oidc-provider/features/par/feature.ts', "export const par = { id: 'par' };\n"],
@@ -104,11 +104,11 @@ describe('extractProvider for Next.js', () => {
     expect(paths.filter((path) => path.includes('par'))).toEqual([]);
   });
 
-  it('should list only the enabled features in _oidc-provider/features.ts', () => {
-    expect(generateDemo({ refreshToken: true, par: false, db: 'kv' }).get('_oidc-provider/features.ts')?.content).toBe(
+  it('should list only the enabled features in _oidc-provider/features/enabled.ts', () => {
+    expect(generateDemo({ refreshToken: true, par: false, db: 'kv' }).get('_oidc-provider/features/enabled.ts')?.content).toBe(
       [
         "import type { Feature } from './feature';",
-        "import { refreshToken } from './features/refresh-token/feature';",
+        "import { refreshToken } from './refresh-token/feature';",
         '',
         'export const features: readonly Feature[] = [',
         '  refreshToken,',

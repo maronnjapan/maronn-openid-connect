@@ -1,5 +1,5 @@
 import { JARM_SUPPORTED_RESPONSE_MODES } from '@maronn-openid-connect/experimental/jarm';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 import { jarmResponseModeHandler } from './response-mode';
 
 /**

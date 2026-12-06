@@ -1,5 +1,5 @@
 import { CIBA_GRANT_TYPE } from '@maronn-openid-connect/experimental/ciba';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /**
  * Client-Initiated Backchannel Authentication (CIBA Core 1.0, poll mode):

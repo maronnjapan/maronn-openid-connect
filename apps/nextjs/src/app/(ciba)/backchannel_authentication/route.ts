@@ -34,8 +34,8 @@ import { verifyPresentedClientCredential } from '../../_oidc-provider/client-aut
 import { cibaAuthenticationRequestStore } from '../../_oidc-provider/features/ciba/store';
 import { clientResolver } from '../../_oidc-provider/provider';
 import { resolveCibaUser } from '../../_oidc-provider/features/ciba/user';
-import { tokenGrantsOf } from '../../_oidc-provider/feature';
-import { features } from '../../_oidc-provider/features';
+import { tokenGrantsOf } from '../../_oidc-provider/features/feature';
+import { features } from '../../_oidc-provider/features/enabled';
 import {
   clientCors,
   corsPreflight,

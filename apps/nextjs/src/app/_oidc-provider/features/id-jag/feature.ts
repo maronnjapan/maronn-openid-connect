@@ -1,5 +1,5 @@
 import { JWT_BEARER_GRANT_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from '@maronn-openid-connect/experimental/id-jag';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /**
  * Identity Assertion Authorization Grant / Cross-App Access (ID-JAG): the

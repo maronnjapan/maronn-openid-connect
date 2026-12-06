@@ -95,7 +95,7 @@ describe('withCors', () => {
 describe('clientCors', () => {
   // The dpop extension lets a browser send its DPoP proof (RFC 9449 §4.1), read the
   // challenges of a failure (RFC 9449 §7.1) and the nonce the server provides
-  // (RFC 9449 §8), through the cors hook of feature.ts.
+  // (RFC 9449 §8), through the cors hook of features/feature.ts.
   it('should add the headers of the enabled features to the endpoints clients call directly', () => {
     const response = withCors(new Request('https://op.example.com/token', { method: 'POST' }), clientCors, new Response(null, { status: 401 }));
 

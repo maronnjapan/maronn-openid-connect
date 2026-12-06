@@ -1,5 +1,5 @@
 import { HYBRID_RESPONSE_TYPES } from '@maronn-openid-connect/core';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /**
  * Hybrid Flow (OIDC Core 1.0 §3.3): response_type=code id_token, code token

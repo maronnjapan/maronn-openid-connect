@@ -4,8 +4,8 @@ import {
   type ClientKeysByPurpose,
   type TokenClientInfo,
 } from '@maronn-openid-connect/core';
-import { configOf } from './feature';
-import { features } from './features';
+import { configOf } from './features/feature';
+import { features } from './features/enabled';
 
 /**
  * The settings of the provider.

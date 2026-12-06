@@ -196,7 +196,7 @@ maronn-oidc generate <hono|express|fastify|nextjs> --enable google-login
 pnpm add @maronn-openid-connect/core @maronn-openid-connect/google-login
 ```
 
-`google-login` は CLI の**拡張機能**（Optional / Experimental とは別カテゴリ。既定では無効）で、有効にすると生成コードに次の機能のファイルが加わり、有効な機能の一覧（`features/enabled.ts`、Next.js は `_oidc-provider/features.ts`）に `googleLogin` が 1 行増える。それ以外の生成物は無効時と同じで、ログイン画面や `config.ts` などの OP 本体は、機能のフック（`routes` / `context` / `config` / `loginMethods`）と、機能のディレクトリからの型の拡張（`declare module`）を通して google-login を取り込む。生成コードは CLI が `apps/hono`（Hono / Express / Fastify）と `apps/nextjs`（Next.js）から写したもので、パスは Hono / Express / Fastify では出力先（`oidc-provider/`）から、Next.js では `app/` からの相対パス。
+`google-login` は CLI の**拡張機能**（Optional / Experimental とは別カテゴリ。既定では無効）で、有効にすると生成コードに次の機能のファイルが加わり、有効な機能の一覧（`features/enabled.ts`、Next.js は `_oidc-provider/features/enabled.ts`）に `googleLogin` が 1 行増える。それ以外の生成物は無効時と同じで、ログイン画面や `config.ts` などの OP 本体は、機能のフック（`routes` / `context` / `config` / `loginMethods`）と、機能のディレクトリからの型の拡張（`declare module`）を通して google-login を取り込む。生成コードは CLI が `apps/hono`（Hono / Express / Fastify）と `apps/nextjs`（Next.js）から写したもので、パスは Hono / Express / Fastify では出力先（`oidc-provider/`）から、Next.js では `app/` からの相対パス。
 
 | 生成物 | 内容 |
 |---|---|

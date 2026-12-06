@@ -66,8 +66,8 @@ import {
   validateRefreshTokenGrant,
 } from '../_oidc-provider/features/refresh-token/token';
 import { dispatchTokenExchange } from '../_oidc-provider/features/token-exchange/grant';
-import { tokenGrantsOf } from '../_oidc-provider/feature';
-import { features } from '../_oidc-provider/features';
+import { tokenGrantsOf } from '../_oidc-provider/features/feature';
+import { features } from '../_oidc-provider/features/enabled';
 import type { RegisteredClient } from '../_oidc-provider/config';
 import {
   accessTokenIssuer,

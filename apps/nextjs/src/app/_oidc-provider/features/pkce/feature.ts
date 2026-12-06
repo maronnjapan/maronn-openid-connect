@@ -1,4 +1,4 @@
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /**
  * PKCE (RFC 7636) for every authorization code request: the authorization

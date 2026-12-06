@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context';
 import { createProviderConfig } from '../../config';
-import { discoveryOf } from '../../feature';
+import { discoveryOf } from '../feature';
 import { requestObject } from './feature';
 
 describe('requestObject', () => {

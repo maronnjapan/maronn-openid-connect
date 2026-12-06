@@ -35,8 +35,8 @@ import {
 } from '@maronn-openid-connect/core';
 import { verifyPresentedClientCredential } from '../../_oidc-provider/client-auth';
 import { clientResolver, config } from '../../_oidc-provider/provider';
-import { tokenGrantsOf } from '../../_oidc-provider/feature';
-import { features } from '../../_oidc-provider/features';
+import { tokenGrantsOf } from '../../_oidc-provider/features/feature';
+import { features } from '../../_oidc-provider/features/enabled';
 import { deviceAuthorizationStore } from '../../_oidc-provider/features/device-authorization-grant/store';
 import {
   clientCors,

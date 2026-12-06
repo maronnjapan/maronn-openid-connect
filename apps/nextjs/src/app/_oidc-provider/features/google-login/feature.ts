@@ -1,4 +1,4 @@
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 import { readGoogleLoginConfig } from './config';
 import { googleLoginMethod } from './login-method';
 

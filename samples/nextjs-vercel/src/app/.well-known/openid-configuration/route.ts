@@ -9,8 +9,8 @@ import {
   signingKeysUnavailable,
   withCors,
 } from '../../_oidc-provider/http';
-import { discoveryOf, responseTypesOf, tokenGrantsOf } from '../../_oidc-provider/feature';
-import { features } from '../../_oidc-provider/features';
+import { discoveryOf, responseTypesOf, tokenGrantsOf } from '../../_oidc-provider/features/feature';
+import { features } from '../../_oidc-provider/features/enabled';
 import { ADVERTISED_SCOPES } from '../../_oidc-provider/scopes';
 
 export const dynamic = 'force-dynamic';

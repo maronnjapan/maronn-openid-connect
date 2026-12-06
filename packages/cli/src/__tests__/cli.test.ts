@@ -496,13 +496,13 @@ describe('run', () => {
       expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.dpop).toBe(true);
     });
 
-    it('should generate the DPoP proof checks into _oidc-provider/features/dpop/ and list dpop last in features.ts for Next.js', () => {
+    it('should generate the DPoP proof checks into _oidc-provider/features/dpop/ and list dpop last in features/enabled.ts for Next.js', () => {
       const outputDir = generatedInto(['nextjs', '--enable', 'dpop']);
       const providerDir = join(outputDir, '_oidc-provider');
-      const list = readFileSync(join(providerDir, 'features.ts'), 'utf-8');
+      const list = readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8');
 
       expect(['feature.ts', 'config.ts', 'proof.ts'].filter((file) => !existsSync(join(providerDir, 'features', 'dpop', file)))).toEqual([]);
-      expect(list).toContain("import { dpop } from './features/dpop/feature';\n");
+      expect(list).toContain("import { dpop } from './dpop/feature';\n");
       expect(list.endsWith('  dpop,\n];\n')).toBe(true);
     });
 
@@ -518,7 +518,7 @@ describe('run', () => {
       const providerDir = join(generatedInto(['nextjs']), '_oidc-provider');
 
       expect(existsSync(join(providerDir, 'features', 'dpop'))).toBe(false);
-      expect(readFileSync(join(providerDir, 'features.ts'), 'utf-8')).not.toContain('dpop');
+      expect(readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8')).not.toContain('dpop');
     });
   });
 

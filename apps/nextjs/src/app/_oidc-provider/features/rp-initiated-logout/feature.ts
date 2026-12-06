@@ -1,4 +1,4 @@
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /** RP-Initiated Logout 1.0: app/(rp-initiated-logout)/logout/. */
 export const rpInitiatedLogout = defineFeature({

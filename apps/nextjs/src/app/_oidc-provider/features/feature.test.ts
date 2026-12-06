@@ -1,8 +1,8 @@
 import type { ClientKeyResolver, ClientResolver, TokenClientResolver } from '@maronn-openid-connect/core';
 import { describe, expect, it } from 'vitest';
-import type { AuthorizationResponseModeHandler } from '../authorize/response-mode';
-import type { LoginMethod } from '../login/login-method';
-import { createProviderConfig } from './config';
+import type { AuthorizationResponseModeHandler } from '../../authorize/response-mode';
+import type { LoginMethod } from '../../login/login-method';
+import { createProviderConfig } from '../config';
 import {
   configOf,
   contextOf,

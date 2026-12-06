@@ -10,9 +10,10 @@
  *    into the db directory, whose index.ts is the one of that kind. A
  *    feature owns features/<id>/** in the hono layout, and its route group
  *    (<id>)/** and _oidc-provider/features/<id>/** in the Next.js layout.
- * 3. Render the feature list (features/enabled.ts; _oidc-provider/features.ts)
- *    with the lines of the enabled features, and the custom scopes of
- *    scopes.ts. The manifest is written by the caller.
+ * 3. Render the feature list (features/enabled.ts; in the Next.js layout
+ *    _oidc-provider/features/enabled.ts) with the lines of the enabled
+ *    features, and the custom scopes of scopes.ts. The manifest is written by
+ *    the caller.
  * 4. Remove the owner blocks of the disabled features and their imports from
  *    the pipelines (pipeline.ts; route.ts). A value such a block defined that
  *    later code still reads becomes `const <name> = undefined;` (from the
@@ -100,7 +101,7 @@ function ownerWithin(segments: readonly string[]): Owner {
 /** Where the files the generator renders or moves sit in a layout. */
 function layoutPaths(layout: Layout): { featureList: string; scopes: string; db: string } {
   return layout === 'nextjs'
-    ? { featureList: '_oidc-provider/features.ts', scopes: '_oidc-provider/scopes.ts', db: '_oidc-provider/db' }
+    ? { featureList: '_oidc-provider/features/enabled.ts', scopes: '_oidc-provider/scopes.ts', db: '_oidc-provider/db' }
     : { featureList: 'features/enabled.ts', scopes: 'scopes.ts', db: 'db' };
 }
 
@@ -259,8 +260,8 @@ function selectFiles(
   return placement;
 }
 
-/** One import line of the feature list: `./<id>/feature.js` (hono) or `./features/<id>/feature` (Next.js). */
-const FEATURE_IMPORT = /^import \{ ([\w$]+) \} from '\.\/(?:features\/)?([a-z0-9-]+)\/feature(?:\.js)?';$/;
+/** One import line of the feature list: `./<id>/feature.js` (hono) or `./<id>/feature` (Next.js). */
+const FEATURE_IMPORT = /^import \{ ([\w$]+) \} from '\.\/([a-z0-9-]+)\/feature(?:\.js)?';$/;
 
 /** The feature list with the import and the entry of every disabled feature removed. */
 export function renderEnabledFeatures(source: string, enabled: ReadonlySet<string>): string {

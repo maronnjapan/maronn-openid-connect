@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createProviderConfig } from '../../config';
-import { discoveryOf, responseModesOf, responseTypesOf, tokenGrantsOf } from '../../feature';
+import { discoveryOf, responseModesOf, responseTypesOf, tokenGrantsOf } from '../feature';
 import { implicitFlow } from './feature';
 import { fragmentResponseModeHandler } from './response-mode';
 

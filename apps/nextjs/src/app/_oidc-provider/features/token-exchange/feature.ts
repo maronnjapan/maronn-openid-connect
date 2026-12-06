@@ -1,5 +1,5 @@
 import { TOKEN_EXCHANGE_GRANT_TYPE } from '@maronn-openid-connect/experimental/token-exchange';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /**
  * OAuth 2.0 Token Exchange (RFC 8693), answered by the (feature:

@@ -49,8 +49,8 @@ import {
   type ParsedClientRegistration,
 } from '@maronn-openid-connect/experimental/dynamic-client-registration';
 import type { ProviderConfig } from '../../_oidc-provider/config';
-import { discoveryOf, responseTypesOf, tokenGrantsOf } from '../../_oidc-provider/feature';
-import { features } from '../../_oidc-provider/features';
+import { discoveryOf, responseTypesOf, tokenGrantsOf } from '../../_oidc-provider/features/feature';
+import { features } from '../../_oidc-provider/features/enabled';
 import {
   dynamicClientRegistrationConfig,
   type DynamicClientRegistrationConfig,

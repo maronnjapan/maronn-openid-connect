@@ -53,8 +53,8 @@ import {
   validateImplicitRequest,
 } from '../_oidc-provider/features/implicit-flow/authorize';
 import { fetchRequestUri, resolveRequestObject } from '../_oidc-provider/features/request-object/authorize';
-import { responseTypesOf, tokenGrantsOf } from '../_oidc-provider/feature';
-import { features } from '../_oidc-provider/features';
+import { responseTypesOf, tokenGrantsOf } from '../_oidc-provider/features/feature';
+import { features } from '../_oidc-provider/features/enabled';
 import {
   clientResolver,
   config,

@@ -41,7 +41,7 @@ import {
   type ProviderSigningKeys,
 } from '../../provider';
 import { noStoreJson, oauthError } from '../../http';
-import { features } from '../../features';
+import { features } from '../enabled';
 import {
   accessTokenClaimsOf,
   accessTokenRecordOf,

@@ -1,5 +1,5 @@
 import { CLIENT_CREDENTIALS_GRANT_TYPE } from '@maronn-openid-connect/core';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 import './config';
 
 /**

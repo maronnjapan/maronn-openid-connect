@@ -1,7 +1,7 @@
 import { resolveClientDisplay } from '../_oidc-provider/client-display';
 import { ClientSummary, clientDisplayName } from '../_oidc-provider/client-summary';
-import { loginMethodsOf } from '../_oidc-provider/feature';
-import { features } from '../_oidc-provider/features';
+import { loginMethodsOf } from '../_oidc-provider/features/feature';
+import { features } from '../_oidc-provider/features/enabled';
 import { clientResolver, config, stores } from '../_oidc-provider/provider';
 import { requireTransaction } from '../_oidc-provider/transaction';
 import { buildTransactionPath } from '@maronn-openid-connect/core';

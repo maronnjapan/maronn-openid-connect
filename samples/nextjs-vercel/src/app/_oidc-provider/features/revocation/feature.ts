@@ -1,4 +1,4 @@
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /** Token Revocation (RFC 7009): app/(revocation)/revoke/route.ts. */
 export const revocation = defineFeature({

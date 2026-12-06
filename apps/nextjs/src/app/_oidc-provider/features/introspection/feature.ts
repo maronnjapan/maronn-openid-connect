@@ -1,4 +1,4 @@
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /** Token Introspection (RFC 7662): app/(introspection)/introspect/route.ts. */
 export const introspection = defineFeature({

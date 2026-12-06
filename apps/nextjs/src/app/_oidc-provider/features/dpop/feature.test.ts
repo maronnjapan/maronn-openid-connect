@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { requestTo } from '../../../../test-support/context';
 import { GET as discovery } from '../../../.well-known/openid-configuration/route';
 import { createProviderConfig } from '../../config';
-import { configOf, corsHeadersOf, discoveryOf } from '../../feature';
+import { configOf, corsHeadersOf, discoveryOf } from '../feature';
 import { dpop } from './feature';
 
 const ISSUER = 'https://op.example.com';

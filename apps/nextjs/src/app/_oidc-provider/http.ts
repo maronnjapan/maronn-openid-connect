@@ -15,8 +15,8 @@
  *   (app/oidc-error): errorPagePath() / redirectToErrorPage().
  */
 import { NextResponse } from 'next/server';
-import { corsHeadersOf } from './feature';
-import { features } from './features';
+import { corsHeadersOf } from './features/feature';
+import { features } from './features/enabled';
 import { config, corsOrigins } from './provider';
 
 export interface CorsPolicy {
@@ -29,15 +29,15 @@ export interface CorsPolicy {
 }
 
 // The headers the enabled features add to clientCors (the cors hook of
-// feature.ts). Reading features.ts here makes no import cycle: no feature.ts
-// imports this module or provider.ts, so the list is complete when clientCors
-// is built.
+// features/feature.ts). Reading features/enabled.ts here makes no import
+// cycle: no feature.ts imports this module or provider.ts, so the list is
+// complete when clientCors is built.
 const featureCorsHeaders = corsHeadersOf(features);
 
 /**
  * Endpoints client applications call directly (token, userinfo, introspect,
  * revoke, ...): only the origins configured in provider.ts. The enabled
- * features add headers of their own (the cors hook of feature.ts).
+ * features add headers of their own (the cors hook of features/feature.ts).
  */
 export const clientCors: CorsPolicy = {
   origins: corsOrigins,

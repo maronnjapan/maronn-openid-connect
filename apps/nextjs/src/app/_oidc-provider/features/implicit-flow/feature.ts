@@ -1,5 +1,5 @@
 import { IMPLICIT_RESPONSE_TYPES } from '@maronn-openid-connect/core';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 import { FRAGMENT_RESPONSE_MODE_NAME, fragmentResponseModeHandler } from './response-mode';
 
 /**

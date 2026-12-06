@@ -56,8 +56,8 @@ import {
 import { resolveJarmResponseContext } from '../_oidc-provider/features/jarm/authorize';
 import { resolvePushedAuthorizationRequest } from '../_oidc-provider/features/par/authorize';
 import { fetchRequestUri, resolveRequestObject } from '../_oidc-provider/features/request-object/authorize';
-import { responseTypesOf, tokenGrantsOf } from '../_oidc-provider/feature';
-import { features } from '../_oidc-provider/features';
+import { responseTypesOf, tokenGrantsOf } from '../_oidc-provider/features/feature';
+import { features } from '../_oidc-provider/features/enabled';
 import {
   clientResolver,
   config,

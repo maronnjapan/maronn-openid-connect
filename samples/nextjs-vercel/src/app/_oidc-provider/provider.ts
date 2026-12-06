@@ -39,8 +39,8 @@ import {
   createDatabase,
   createProviderStores,
 } from './db';
-import { contextOf } from './feature';
-import { features } from './features';
+import { contextOf } from './features/feature';
+import { features } from './features/enabled';
 import { createStoreResolvers } from './resolvers';
 
 /**

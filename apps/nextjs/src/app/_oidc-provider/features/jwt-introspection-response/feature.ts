@@ -1,4 +1,4 @@
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /**
  * JWT Response for Token Introspection (RFC 9701): the (feature:

@@ -55,8 +55,8 @@ describe('ownerOf', () => {
     });
   });
 
-  it('should give _oidc-provider/features.ts to the base in Next.js', () => {
-    assert.deepEqual(ownerOf('_oidc-provider/features.ts', NEXTJS), { kind: 'base' });
+  it('should give _oidc-provider/features/enabled.ts to the base in Next.js', () => {
+    assert.deepEqual(ownerOf('_oidc-provider/features/enabled.ts', NEXTJS), { kind: 'base' });
   });
 });
 
@@ -582,10 +582,10 @@ describe('lintSource', () => {
       assert.deepEqual(lint('token/route.ts', source, NEXTJS), []);
     });
 
-    it('should accept _oidc-provider/features.ts importing the extensionless feature.ts of each feature', () => {
-      const source = "import { par } from './features/par/feature';\n\nexport const features = [\n  par,\n];\n";
+    it('should accept _oidc-provider/features/enabled.ts importing the extensionless feature.ts of each feature', () => {
+      const source = "import { par } from './par/feature';\n\nexport const features = [\n  par,\n];\n";
 
-      assert.deepEqual(lint('_oidc-provider/features.ts', source, NEXTJS), []);
+      assert.deepEqual(lint('_oidc-provider/features/enabled.ts', source, NEXTJS), []);
     });
   });
 

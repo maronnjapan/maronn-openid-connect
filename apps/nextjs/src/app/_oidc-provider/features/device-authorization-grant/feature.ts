@@ -1,5 +1,5 @@
 import { DEVICE_CODE_GRANT_TYPE } from '@maronn-openid-connect/experimental/device-authorization-grant';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /**
  * OAuth 2.0 Device Authorization Grant (RFC 8628):

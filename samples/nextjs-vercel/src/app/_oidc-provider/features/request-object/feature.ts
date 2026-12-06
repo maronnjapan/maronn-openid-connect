@@ -1,5 +1,5 @@
 import { DEFAULT_REQUEST_URI_OPTIONS, SUPPORTED_REQUEST_OBJECT_SIGNING_ALGS } from '@maronn-openid-connect/core';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 import './config';
 
 /**

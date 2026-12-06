@@ -1,4 +1,4 @@
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 import { withDynamicallyRegisteredClientKeys, withDynamicallyRegisteredClients } from './store';
 
 /**

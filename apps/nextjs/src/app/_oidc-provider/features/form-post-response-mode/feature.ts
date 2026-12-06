@@ -1,4 +1,4 @@
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 import { FORM_POST_RESPONSE_MODE_NAME, formPostResponseModeHandler } from './response-mode';
 
 /**

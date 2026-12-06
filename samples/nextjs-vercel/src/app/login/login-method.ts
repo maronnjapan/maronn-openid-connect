@@ -4,8 +4,8 @@
  * A feature lists its login methods in the loginMethods entry of its
  * feature.ts; page.tsx shows each one that renders something for the
  * transaction. The page hands it the settings and the stores, so the module of
- * a login method does not import provider.ts: features.ts reaches it, and
- * provider.ts reads features.ts.
+ * a login method does not import provider.ts: features/enabled.ts reaches
+ * it, and provider.ts reads features/enabled.ts.
  */
 import type { ReactNode } from 'react';
 import type { AuthTransaction } from '@maronn-openid-connect/core';

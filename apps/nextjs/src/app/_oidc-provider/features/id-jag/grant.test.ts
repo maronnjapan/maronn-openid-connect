@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { decodeJwt } from '../../../../test-support/jwt';
 import { es256Key, providerSigningKeys, rs256Key } from '../../../../test-support/keys';
 import { jsonResponseOf } from '../../../../test-support/responses';
-import { features } from '../../features';
+import { features } from '../enabled';
 import { stores } from '../../provider';
 import type { TokenBinding } from '../../token-binding';
 import { idJagConfig } from './config';
@@ -78,7 +78,7 @@ describe('dispatchIdJagIssuance', () => {
   });
 
   // ID-JAG draft §4.3: a token exchange that asks for another token type is
-  // the token-exchange feature's, which this provider has (features.ts).
+  // the token-exchange feature's, which this provider has (features/enabled.ts).
   it('should leave a plain token exchange to the token-exchange feature, which is in the feature list', async () => {
     const keys = providerSigningKeys(await rs256Key());
 

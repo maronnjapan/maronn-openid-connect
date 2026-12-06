@@ -14,8 +14,8 @@
  */
 import { NextResponse } from 'next/server';
 import type { AuthTransaction } from '@maronn-openid-connect/core';
-import { responseModesOf } from '../_oidc-provider/feature';
-import { features } from '../_oidc-provider/features';
+import { responseModesOf } from '../_oidc-provider/features/feature';
+import { features } from '../_oidc-provider/features/enabled';
 import { formPostPage } from '../_oidc-provider/html';
 import type { ProviderSigningKeys } from '../_oidc-provider/provider';
 
@@ -45,7 +45,8 @@ export interface AuthorizationResponseModeHandler {
   /**
    * The response mode of a stored transaction. The keys are loaded when a
    * handler asks for them, so the module of a handler does not import
-   * provider.ts: features.ts reaches it, and provider.ts reads features.ts.
+   * provider.ts: features/enabled.ts reaches it, and provider.ts reads
+   * features/enabled.ts.
    */
   restore(input: {
     name: string;

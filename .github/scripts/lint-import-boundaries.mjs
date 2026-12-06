@@ -161,13 +161,13 @@ function isPipeline(path, layout) {
 }
 
 /**
- * features/enabled.ts (Next.js: _oidc-provider/features.ts) is the list the
- * CLI renders: it imports the feature.ts of every enabled feature, and nothing
- * else of them.
+ * features/enabled.ts (Next.js: _oidc-provider/features/enabled.ts) is the
+ * list the CLI renders: it imports the feature.ts of every enabled feature,
+ * and nothing else of them.
  */
 function isFeatureListEntry(path, target, layout) {
   if (layout === 'nextjs') {
-    return path === '_oidc-provider/features.ts' && /^_oidc-provider\/features\/[a-z0-9-]+\/feature(\.(js|ts))?$/.test(target);
+    return path === '_oidc-provider/features/enabled.ts' && /^_oidc-provider\/features\/[a-z0-9-]+\/feature(\.(js|ts))?$/.test(target);
   }
   return path === 'features/enabled.ts' && /^features\/[a-z0-9-]+\/feature\.(js|ts)$/.test(target);
 }

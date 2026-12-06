@@ -4,7 +4,7 @@
  * written the same way each time, with the date and the summary of what the
  * person said.
  *
- * Usage (from the repository root):
+ * Usage (from the repository root, whose package.json runs this file):
  *   pnpm ledger:work <work> --title <what the work does> [--on YYYY-MM-DD]
  *   pnpm ledger:case <work>/<case> --title <case> --assessment spec-defined|needs-choice --spec "RFC 6749 §4.1.2" [--spec ...]
  *   pnpm ledger:built <record>...
@@ -20,14 +20,13 @@
  * --said keeps it.
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseDocument } from 'yaml';
 import { ASSESSMENTS, LEDGER_ROOT, NAME, PLAN_HEADING } from './lint-ledger.mjs';
 
-const require = createRequire(new URL('../../packages/test-catalog/package.json', import.meta.url));
-const { parseDocument } = require('yaml');
-const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+/** The root of the repository, which the paths of the records and the printed paths start from. */
+const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 const WAYS = { individual: '個別に', bulk: 'まとめて' };
 const PLACES = { chat: '会話で', board: '合意ボードで' };

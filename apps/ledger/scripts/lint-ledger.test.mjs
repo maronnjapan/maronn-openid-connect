@@ -4,9 +4,9 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { lintLedger, lintRepository, normalize, sectionText, specFileOf, specLines } from './lint-ledger.mjs';
 
-const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const WORK_PATH = 'docs/library-document/src/content/docs/ledger/code-reuse/index.md';
-const PATH = 'docs/library-document/src/content/docs/ledger/code-reuse/code-used-twice.md';
+const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const WORK_PATH = 'apps/ledger/src/content/docs/code-reuse/index.md';
+const PATH = 'apps/ledger/src/content/docs/code-reuse/code-used-twice.md';
 
 /** A plain-text RFC of two pages, with the page footer and header between them. */
 const RFC = [
@@ -226,12 +226,12 @@ describe('lintLedger', () => {
     });
 
     it('rejects a record that is neither a work nor a case beside one', () => {
-      const nested = 'docs/library-document/src/content/docs/ledger/code-reuse/token/code-used-twice.md';
+      const nested = 'apps/ledger/src/content/docs/code-reuse/token/code-used-twice.md';
       assert.deepEqual(rules(record(), CONTEXT, nested), ['layout']);
     });
 
     it('rejects a name that is not lower-case words joined by hyphens', () => {
-      const named = 'docs/library-document/src/content/docs/ledger/code-reuse/Code_Used_Twice.md';
+      const named = 'apps/ledger/src/content/docs/code-reuse/Code_Used_Twice.md';
       assert.deepEqual(rules(record(), CONTEXT, named), ['case-not-planned', 'name']);
     });
   });

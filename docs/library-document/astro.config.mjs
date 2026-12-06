@@ -1,6 +1,5 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
-import { ledgerSidebar } from './ledger-sidebar.mjs';
 
 // BASE_PATH='' for Cloudflare Pages (root deployment)
 // BASE_PATH is unset for GitHub Pages (defaults to repo name as subpath)
@@ -16,8 +15,6 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Maronn OpenID Connect',
-      // 台帳の記録では、題の下に状態と合意を出す。対応の記録には、そのケースの一覧も出す。
-      components: { PageTitle: './src/components/PageTitle.astro' },
       description:
         'Lightweight OpenID Connect / OAuth 2.1 provider library for rapidly verifying specs in PoC.',
       social: [
@@ -63,13 +60,11 @@ export default defineConfig({
             // 生成される OP の地図（apps/map。Cloudflare Workers に置く）。デプロイ先の URL を
             // 環境変数 MAP_URL（Deploy Docs では リポジトリ変数 MAP_URL）で渡したときだけ出す。
             ...(process.env.MAP_URL ? [{ label: 'Provider Map', link: process.env.MAP_URL }] : []),
+            // 対応の台帳（apps/ledger）。ライブラリの使い方ではないので、このサイトには載せず、別のアプリとして
+            // Cloudflare Workers に置く。デプロイ先の URL を環境変数 LEDGER_URL（Deploy Docs ではリポジトリ変数
+            // LEDGER_URL）で渡したときだけ、リンクを出す。
+            ...(process.env.LEDGER_URL ? [{ label: '対応の台帳', link: process.env.LEDGER_URL }] : []),
           ],
-        },
-        // 対応の台帳：対応ごとに、何をしたか、なぜ、実装の計画を残し、その下にケースを並べる。
-        // 対応ごとの組は台帳のディレクトリから作るので、対応を足してもここは書き換えない（ledger-sidebar.mjs）。
-        {
-          label: '対応の台帳',
-          items: [{ label: '台帳の読み方', slug: 'ledger' }, ...ledgerSidebar()],
         },
         // Experimental 機能は安定機能と混在させず、独立セクションにまとめる。
         {

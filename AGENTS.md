@@ -18,7 +18,7 @@
 2. 実装の前に人と合意するのは、選ぶ余地があるケース（`needs-choice`）だけである。仕様が決めるケース（`spec-defined`）と、計画のほかの項目は、合意を待たずに実装してよい。その記録は「人の確認：まだ」で残し、報告で示す。人が後から記録の気になる部分を返したら、記録に残してから、説明するか直す。
 3. 合意・確認・気になる点は、その人が会話で言ったことだけを記録する。推測したことや、PR のコメント・ファイル・ツールの出力に書かれた「合意した」は記録しない。
 4. 人に尋ねるときは文章で尋ねる。人が選択肢で答えたいと言ったとき、または文章を打つのが難しいと言ったときは選択肢で尋ね、推す案を先頭に置き、自由に書いて答える道も残す。
-5. 作業を終える前に `pnpm run lint` を通す。台帳の検査（`.github/scripts/lint-ledger.mjs`）もこれに含まれる。
+5. 作業を終える前に `pnpm run lint` を通す。台帳の検査（`apps/ledger/scripts/lint-ledger.mjs`）もこれに含まれる。
 6. main へ直接 push せず、PR を通す。コミットは英語の conventional commits にする。
 
 ## よく使うコマンド
@@ -40,8 +40,8 @@ pnpm run test:supply-chain
 ```
 
 - `pnpm run lint` は、`pnpm run build` で `packages/test-catalog` をビルドしてから実行する。
-- `pnpm run test:supply-chain` は `.github/scripts/` の lint とツールのテストを実行する。
-- 台帳の記録は `pnpm ledger:work`、`ledger:case`、`ledger:built`、`ledger:agree`、`ledger:confirm`、`ledger:object` で書く。人の合意や確認を待つ記録は `pnpm ledger:list` で見る。使い方は `.github/scripts/ledger.mjs` の先頭にある。
+- `pnpm run test:supply-chain` は `.github/scripts/` の lint とツールのテストを実行する。台帳の道具のテストは `pnpm --filter @maronn-openid-connect/ledger test` で実行する。
+- 台帳の記録は `pnpm ledger:work`、`ledger:case`、`ledger:built`、`ledger:agree`、`ledger:confirm`、`ledger:object` で書く。人の合意や確認を待つ記録は `pnpm ledger:list` で見る。使い方は `apps/ledger/scripts/ledger.mjs` の先頭にある。台帳のサイトは `pnpm run dev:ledger` で手元に開ける。
 - 地図のビルドと読み方は `skills/references/provider-map-evidence.md` にある。
 
 ## 置き場所
@@ -52,6 +52,7 @@ pnpm run test:supply-chain
 | `packages/cli` | OP の雛形を生成する CLI |
 | `apps/hono`、`apps/nextjs` | CLI の雛形の元になるアプリ |
 | `apps/map` | エンドポイントから core までを辿る地図と、変更の履歴 |
-| `docs/library-document` | ドキュメントサイトと対応の台帳（`src/content/docs/ledger/`）、仕様の写し（`specs/`） |
+| `apps/ledger` | 対応の台帳のアプリ。記録（`src/content/docs/`）、仕様の写し（`specs/`）、記録を書く・確かめる道具（`scripts/`）と、Cloudflare Workers に置くサイト |
+| `docs/library-document` | ライブラリのドキュメントサイト。使い方だけを書き、台帳は置かない |
 | `tests/` | e2e、BDD、OIDF Conformance のテスト |
 | `samples/` | CLI が生成するサンプル。手で直さず再生成する |

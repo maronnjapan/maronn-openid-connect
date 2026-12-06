@@ -71,5 +71,8 @@ packages/cli/.matrix/
 apps/map/public/data/
 apps/tests/public/data/
 
+# apps/ledger: the types astro writes (astro sync, which its typecheck runs first, and astro dev and build)
+apps/ledger/.astro/
+
 # Local audit data, build/test logs and investigation snapshots
 /work/

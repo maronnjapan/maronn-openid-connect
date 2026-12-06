@@ -242,15 +242,15 @@ describe('run', () => {
   it('starts a work, and refuses a case whose work is not started', () => {
     assert.throws(() => run('case', ['dpop-nonce/nonce-value', '--title', 'x', '--assessment', 'spec-defined', '--spec', 'RFC 9449 §8'], root), /No work dpop-nonce: start it with pnpm ledger:work dpop-nonce/);
     const said = run('work', ['dpop-nonce', '--title', 'DPoP の nonce を返す', '--on', '2026-12-06'], root);
-    assert.match(said[0], /Wrote docs\/library-document\/src\/content\/docs\/ledger\/dpop-nonce\/index\.md/);
+    assert.match(said[0], /Wrote apps\/ledger\/src\/content\/docs\/dpop-nonce\/index\.md/);
     assert.throws(() => run('work', ['dpop-nonce', '--title', 'x'], root), /exists already/);
     assert.throws(() => run('work', ['DPoP nonce', '--title', 'x'], root), /lower-case words joined by hyphens/);
   });
 
   it('writes a case beside its work and adds it to the plan of the work', () => {
     const said = run('case', ['dpop-nonce/nonce-value', '--title', 'nonce の値を作るとき', '--assessment', 'spec-defined', '--spec', 'RFC 9449 §8'], root);
-    assert.match(said[0], /Wrote docs\/library-document\/src\/content\/docs\/ledger\/dpop-nonce\/nonce-value\.md/);
-    assert.match(said[1], /Added the case to ## 実装の計画 of docs\/library-document\/src\/content\/docs\/ledger\/dpop-nonce\/index\.md/);
+    assert.match(said[0], /Wrote apps\/ledger\/src\/content\/docs\/dpop-nonce\/nonce-value\.md/);
+    assert.match(said[1], /Added the case to ## 実装の計画 of apps\/ledger\/src\/content\/docs\/dpop-nonce\/index\.md/);
     assert.match(read('dpop-nonce/index.md'), /- TODO: \[nonce の値を作るとき\]\(\.\/nonce-value\/\) をどう実装するかを書く。/);
     assert.throws(() => run('case', ['dpop-nonce/nonce-value', '--title', 'x', '--assessment', 'spec-defined', '--spec', 'RFC 1 §1'], root), /exists already/);
     assert.throws(() => run('case', ['dpop-nonce', '--title', 'x', '--assessment', 'spec-defined', '--spec', 'RFC 1 §1'], root), /Name the case <work>\/<case>/);
@@ -279,8 +279,8 @@ describe('run', () => {
 
   it('confirms what is still unconfirmed of a work a person read whole, the work and its cases', () => {
     assert.deepEqual(run('confirm', ['dpop-nonce', '--cases', ...confirmation], root), [
-      'Updated docs/library-document/src/content/docs/ledger/dpop-nonce/index.md.',
-      'Updated docs/library-document/src/content/docs/ledger/dpop-nonce/nonce-value.md.',
+      'Updated apps/ledger/src/content/docs/dpop-nonce/index.md.',
+      'Updated apps/ledger/src/content/docs/dpop-nonce/nonce-value.md.',
     ]);
     assert.match(read('dpop-nonce/index.md'), /timing: after/);
     assert.match(read('dpop-nonce/nonce-reuse.md'), /status: proposed/);
@@ -293,8 +293,8 @@ describe('run', () => {
     run('object', ['dpop-nonce/nonce-value', '--said', '乱数の長さが足りない', '--on', '2026-12-09'], root);
     run('built', ['dpop-nonce/nonce-value'], root);
     assert.deepEqual(run('confirm', ['--unconfirmed', ...confirmation], root), [
-      'Updated docs/library-document/src/content/docs/ledger/dpop-nonce/nonce-value.md.',
-      'Updated docs/library-document/src/content/docs/ledger/par/index.md.',
+      'Updated apps/ledger/src/content/docs/dpop-nonce/nonce-value.md.',
+      'Updated apps/ledger/src/content/docs/par/index.md.',
     ]);
     assert.throws(() => run('confirm', ['--unconfirmed', ...confirmation], root), /No record waits/);
     assert.equal(run('list', [], root)[0], 'par: PAR を受け付ける (2026-12-07) — implemented, confirmed after it was built on 2026-12-08');
@@ -307,14 +307,14 @@ describe('run', () => {
       run('case', ['par/request-uri', '--title', 'request_uri を返すとき', '--assessment', 'spec-defined', '--spec', 'RFC 9126 §2.2'], other);
       run('case', ['par/expired-uri', '--title', 'request_uri の期限が切れたとき', '--assessment', 'needs-choice', '--spec', 'RFC 9126 §2.2'], other);
       assert.deepEqual(run('built', ['par'], other), [
-        'Updated docs/library-document/src/content/docs/ledger/par/index.md.',
+        'Updated apps/ledger/src/content/docs/par/index.md.',
         'The case par/request-uri is not built yet: run pnpm ledger:built par/request-uri once it is.',
       ]);
       run('work', ['jarm', '--title', 'JARM で応答する', '--on', '2026-12-08'], other);
       run('case', ['jarm/signed-response', '--title', '応答に署名するとき', '--assessment', 'spec-defined', '--spec', 'RFC 9126 §2.2'], other);
       assert.deepEqual(run('built', ['jarm', 'jarm/signed-response'], other), [
-        'Updated docs/library-document/src/content/docs/ledger/jarm/index.md.',
-        'Updated docs/library-document/src/content/docs/ledger/jarm/signed-response.md.',
+        'Updated apps/ledger/src/content/docs/jarm/index.md.',
+        'Updated apps/ledger/src/content/docs/jarm/signed-response.md.',
       ]);
     } finally {
       rmSync(other, { recursive: true, force: true });

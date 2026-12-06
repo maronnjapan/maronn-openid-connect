@@ -1,0 +1,180 @@
+# 対応の台帳（apps/ledger）のビルドとデプロイ
+#
+# 台帳は、ライブラリのドキュメント（docs/library-document、Deploy Docs が GitHub Pages に置く）とは別のアプリで、
+# Cloudflare Workers の Worker `maronn-oidc-ledger` に置く（apps/ledger/wrangler.jsonc。静的アセットだけの Worker）。
+# デプロイは地図と同じ .github/scripts/map-preview.mjs に --app apps/ledger を渡して行い、地図と同じシークレットを使う。
+#
+# - PR（base ブランチは問わない）: 台帳をビルドし、その PR の Worker Preview `pr-<番号>` を作って（作れないときは
+#   PR ごとの Worker `maronn-oidc-ledger-pr-<番号>`）、URL を PR にコメントする（push ごとに同じコメントを書き換える）。
+#   人は、マージの前に記録をページで読める。PR を閉じたら cleanup ジョブが消す。
+#   build と cleanup は同じ concurrency の group で順に走り、build は PR が閉じていればプレビューを作らない。
+#   閉じた後に作り直されたプレビューが、消す者のないまま残らないようにするため。
+# - main への push: 本番へデプロイする。push は main だけで起動するので、本番は main からだけ出る。
+# - workflow_dispatch: main で起動したときだけ本番へデプロイする。ほかのブランチでは、ビルドだけをする。
+#
+# どの場合も artifact（ledger）にビルド結果を残す。fork からの PR はシークレットが無いので、ビルドだけをする。
+# 記録の形の検査（lint-ledger）と道具のテストは、ci.yml の test ジョブ（pnpm run lint と pnpm run test:ci）が行う。
+# ここは台帳のアプリ、このワークフロー、デプロイの道具、lockfile を変えたときだけ走る。
+# pull_request の paths は PR 全体の差分で判断するので、一度台帳に触れた PR は、その後のどの push でも走る。
+name: Ledger
+
+on:
+  # branches で絞らない（ci.yml と同じく、前の PR のブランチに積んだ PR にもプレビューを作り、閉じたら消す）。
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths:
+      - "apps/ledger/**"
+      - ".github/workflows/ledger.yml"
+      - ".github/scripts/map-preview.mjs"
+      - "pnpm-lock.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/ledger/**"
+      - ".github/workflows/ledger.yml"
+      - ".github/scripts/map-preview.mjs"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 本番へのデプロイは打ち切らない（main のランを後の push で取り消すと、デプロイの途中で止まる）。
+concurrency:
+  group: ledger-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  build:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # MAP_URL（リポジトリ変数）は地図（apps/map）を Cloudflare Workers に置いた URL。
+      # あれば台帳のサイドバーに Provider Map のリンクが出る。
+      - name: Build the ledger
+        env:
+          MAP_URL: ${{ vars.MAP_URL }}
+        run: pnpm --filter @maronn-openid-connect/ledger build
+
+      - name: Upload the ledger
+        uses: actions/upload-artifact@v7
+        with:
+          name: ledger
+          path: apps/ledger/dist
+          if-no-files-found: error
+
+      # cleanup ジョブがプレビューを消した後に作り直さないよう、PR が今も開いているかを確かめる。
+      - name: Check that the pull request is still open
+        id: pull
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { data } = await github.rest.pulls.get({ ...context.repo, pull_number: context.issue.number });
+            core.setOutput('open', String(data.state === 'open'));
+
+      - name: Create or update the Preview of the pull request
+        id: preview
+        if: steps.pull.outputs.open == 'true' && env.CLOUDFLARE_API_TOKEN != ''
+        run: node .github/scripts/map-preview.mjs create --app apps/ledger --pr "${{ github.event.pull_request.number }}" --sha "${{ github.event.pull_request.head.sha }}"
+
+      - name: Deploy main to production
+        id: production
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != ''
+        run: node .github/scripts/map-preview.mjs deploy --app apps/ledger
+
+      - name: Comment the Preview on the pull request
+        if: ${{ !cancelled() && steps.pull.outputs.open == 'true' }}
+        uses: actions/github-script@v9
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
+          PREVIEW_NOTE: ${{ steps.preview.outputs.note }}
+          PREVIEW_OUTCOME: ${{ steps.preview.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        with:
+          script: |
+            const marker = '<!-- ledger-preview -->';
+            const { PREVIEW_URL: url, PREVIEW_NOTE: note, PREVIEW_OUTCOME: outcome, RUN_URL: run, HEAD_SHA: sha } = process.env;
+            const state = url
+              ? `この PR の台帳は ${url} で読めます（${note}）。push のたびに更新し、PR を閉じると消します。`
+              : outcome === 'skipped'
+                ? 'このランには Cloudflare のシークレットが無いので、プレビューを作っていません。ビルドした台帳は artifact `ledger` にあります。'
+                : `プレビューを作れませんでした${note ? `（${note}）` : ''}。Run のログを確かめてください。`;
+            const body = `${marker}\n## 対応の台帳\n\n${state}\n\nBuilt from ${sha} · [Run](${run})`;
+            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number, per_page: 100 });
+            const existing = comments.find((comment) => comment.body && comment.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
+            }
+
+      - name: Write the URL to the summary
+        if: ${{ !cancelled() && (steps.preview.outputs.url != '' || steps.production.outputs.url != '') }}
+        env:
+          URL: ${{ steps.preview.outputs.url || steps.production.outputs.url }}
+        run: |
+          echo "対応の台帳：$URL" >> "$GITHUB_STEP_SUMMARY"
+
+  # PR を閉じたら、その PR の Worker Preview `pr-<番号>` と、フォールバックの Worker `maronn-oidc-ledger-pr-<番号>` を消し、
+  # コメントを書き換える。無いものは飛ばす（map-preview.mjs delete）。
+  cleanup:
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Remove the Preview of the pull request
+        id: remove
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: node .github/scripts/map-preview.mjs delete --app apps/ledger --pr "${{ github.event.pull_request.number }}"
+
+      - name: Note the removal on the pull request
+        uses: actions/github-script@v9
+        env:
+          NOTE: ${{ steps.remove.outputs.note }}
+        with:
+          script: |
+            const marker = '<!-- ledger-preview -->';
+            const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number, per_page: 100 });
+            const existing = comments.find((comment) => comment.body && comment.body.includes(marker));
+            if (!existing) return;
+            const body = `${marker}\n## 対応の台帳\n\nPR を閉じたので、この PR のプレビューを消しました（${process.env.NOTE || 'Cloudflare のシークレットなし'}）。main の台帳は、main への push でデプロイします。`;
+            await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });

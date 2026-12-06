@@ -2846,3 +2846,93 @@ Hono などと同じステップを置いた。`/logout/approve` の Route Handl
 <!-- 自動要約: 宣言を `submitDeviceUserCode(c, submittedUserCode)` から `submitDeviceUserCode(deps, browser, submittedUserCode)` に変えた / 処理 `const deviceStore = deps.deviceAuthorizationStore`: 式を書き換えた / `parseSessionId()` の呼び出し: 引数の 式を書き換えた / 条件 `sessionId`: `deps.` を足した / `browserSessionStore.get()` を `deps.browserSessionStore.get()` に置き換えた / 処理 `const browserSessionStore = c.get('browserSession…` を消した -->
 <!-- 届く先: hono:device -->
 ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`deviceAuthorizationStore`、`browserSessionStore`）と、ブラウザが送った `Cookie` ヘッダー（`deviceCookiesOf()`）、フォームの `user_code` を受け取る。Next.js の `POST /device` の Route Handler からも同じステップを呼べるようにするためである。照合、作り直すバインディング、返す結果は変わらない。
+
+## GET <!-- nextjs:app/(device-authorization-grant)/device/route.ts#GET -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / JSDoc を変えた -->
+<!-- 届く先: nextjs:device -->
+`GET /device` も、ほかのエンドポイントと同じく、まず `dependencies()` で依存を受け取り、署名鍵を読めなければ 503 の `server_error` で応答する。Hono / Express / Fastify は、ルーターに入る前の `setRequestContext()` で同じ応答をしているので、それに揃えた。入力フォームは鍵を使わないが、鍵を読めない OP は、どのエンドポイントも止める。鍵を読めるときの応答（入力フォーム）は変わらない。`dependencies()` を待つので、関数は `async` になった。
+
+## POST <!-- nextjs:app/(device-authorization-grant)/device/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `readFormFields()` を `String()` に置き換えた / `String()` の呼び出し: 引数の 式を書き換えた / `String()` の呼び出し: 受け取る名前を `form` から `submittedUserCode` に変えた / `return respondToDevice(…)`: `loginScreen()` を `respondToDevice()` に置き換えた -->
+<!-- 届く先: nextjs:device -->
+`POST /device` の照合とバインディングを、Route Handler に書いていた処理の代わりに、Hono などと同じステップ `submitDeviceUserCode()` に任せる。Route Handler は `dependencies()` の依存、`deviceCookiesOf()` が取り出した `Cookie` ヘッダー、フォームの `user_code` を渡し、結果を `respondToDevice()` が画面にする。署名鍵を読めないときは、フォームを読まずに 503 の `server_error` で応答する（Hono などと同じ）。ほかの応答（入力フォーム、ログインフォーム、承認画面、`Set-Cookie`）とレコードの更新は、書き換え前のコードと並べて同じであることを確かめた。
+
+## approvalScreen <!-- nextjs:app/(device-authorization-grant)/device/screens.ts#approvalScreen -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: nextjs:device -->
+画面を返すのが `respondToDevice()` だけになったので、export をやめた。HTML は変わらない。
+
+## completedScreen <!-- nextjs:app/(device-authorization-grant)/device/screens.ts#completedScreen -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: nextjs:device -->
+画面を返すのが `respondToDevice()` だけになったので、export をやめた。HTML は変わらない。
+
+## invalidUserCodeScreen <!-- nextjs:app/(device-authorization-grant)/device/screens.ts#invalidUserCodeScreen -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: nextjs:device -->
+画面を返すのが `respondToDevice()` だけになったので、export をやめた。HTML とステータス（400）は変わらない。
+
+## loginScreen <!-- nextjs:app/(device-authorization-grant)/device/screens.ts#loginScreen -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: nextjs:device -->
+画面を返すのが `respondToDevice()` だけになったので、export をやめた。HTML は変わらない。
+
+## respondToDevice <!-- nextjs:app/(device-authorization-grant)/device/screens.ts#respondToDevice -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device -->
+ステップの結果（`DeviceOutcome`）を、Hono の `page.tsx` の `respond()` と同じ対応で、入力フォーム、ログインフォーム、承認画面、完了画面、OP のエラーページにし、結果の Cookie を付ける。3 つの Route Handler が同じ変換を使うので、Route Handler の隣の `screens.ts` に置いた（`route.ts` は HTTP のハンドラーとセグメントの設定しか export できない）。今まで `verificationFailureScreen()` が画面にしていた検証の失敗は、ステップの `verificationFailure()` が `error` の結果にし、ここでエラーページにする。
+
+## remainingTtlSeconds <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/outcome.ts#remainingTtlSeconds -->
+
+<!-- 自動要約: app/(device-authorization-grant)/device/route.ts から移した / 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: nextjs:device -->
+`route.ts` に写していた関数の代わりに、Hono などと同じ `outcome.ts` の関数を置いた。計算は変わらない。
+
+## deviceCookiesOf <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/request.ts#deviceCookiesOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device -->
+Hono などと同じマッパーを置いた。今まで 3 つの Route Handler が `request.headers.get('Cookie')` で読んでいた `Cookie` ヘッダーを取り出す。
+
+## submitDeviceUserCode <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-user-code.ts#submitDeviceUserCode -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:device -->
+Hono などと同じステップを `_oidc-provider/` の同じパスに置いた。`POST /device` の Route Handler に書いていた照合、バインディングの作り直し、セッションの確かめと同じことをし、応答の代わりに結果を返す。ストアは、今まで使っていた `stores` と `deviceAuthorizationStore` と同じものを、依存から受け取る。
+
+## POST <!-- nextjs:app/(device-authorization-grant)/device/approve/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return respondToDevice(…)` を足した / 処理 `const submittedUserCode = String(form.get('user_c…` を消した / 処理 `const csrfToken = String(form.get('csrf_token') ?…` を消した / `findPendingRecordByUserCode()` の呼び出し を消した -->
+<!-- 届く先: なし -->
+`POST /device/approve` の確認と決定の記録を、Route Handler に書いていた処理の代わりに、Hono などと同じステップ `submitDeviceDecision()` に任せる。Route Handler は依存、`Cookie` ヘッダー、承認フォームの値を渡し、結果を `respondToDevice()` が画面にする。署名鍵を読めないときは、フォームを読まずに 503 の `server_error` で応答する。ほかの応答、レコードの更新、同意とグラントの記録は、書き換え前のコードと並べて同じであることを確かめた。
+
+## POST <!-- nextjs:app/(device-authorization-grant)/device/login/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return respondToDevice(…)`: `approvalScreen()` を `respondToDevice()` に置き換えた / `return respondToDevice(…)`: 引数 `await submitDeviceLogin(deps, deviceCoo…` を足した / `return respondToDevice(…)`: 引数 `{ userCode: record.userCodeDisplay, csr…` を消した / `return respondToDevice(…)`: 引数 `[buildSessionCookie(sessionId)]` を消した -->
+<!-- 届く先: なし -->
+`POST /device/login` の確認とログインを、Route Handler に書いていた処理の代わりに、Hono などと同じステップ `submitDeviceLogin()` に任せる。Route Handler は依存、`Cookie` ヘッダー、ログインフォームの値を渡し、結果を `respondToDevice()` が画面にする。署名鍵を読めないときは、フォームを読まずに 503 の `server_error` で応答する。ほかの応答、失敗の回数の記録、保存するセッションは、書き換え前のコードと並べて同じであることを確かめた。
+
+## verificationFailure <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/outcome.ts#verificationFailure -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono などと同じ関数を置いた。今まで `screens.ts` の `verificationFailureScreen()` がしていたことのうち、どの失敗をどのステータスにするかをここで決め、エラーページにするのは `respondToDevice()` に任せる。
+
+## submitDeviceDecision <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-decision.ts#submitDeviceDecision -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono などと同じステップを置いた。`/device/approve` の Route Handler に書いていた確認、承認か拒否の記録、同意とグラントの記録と同じことをし、応答の代わりに結果を返す。同意とグラントは、今までと同じく OP のセッションのサブジェクトで記録する。
+
+## submitDeviceLogin <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-login.ts#submitDeviceLogin -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono などと同じステップを置いた。`/device/login` の Route Handler に書いていた確認、失敗の回数の記録、セッションの保存と同じことをし、応答の代わりに結果を返す。

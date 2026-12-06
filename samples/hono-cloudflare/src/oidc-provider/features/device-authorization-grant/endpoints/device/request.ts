@@ -4,10 +4,11 @@
  *
  * A mapper takes the Web standard Request and returns the raw values the
  * input of a step names; the step checks them. The same mapper serves Hono
- * (c.req.raw), Express and Fastify.
+ * (c.req.raw), Express, Fastify and the Route Handlers of Next.js.
  *
- * The forms are not read here: page.tsx reads the body with the body parser
- * of its router, and passes its fields as the submitted user_code (POST
+ * The forms are not read here: the handler reads the body (page.tsx with the
+ * body parser of its router, a Route Handler of Next.js with
+ * readFormFields()), and passes its fields as the submitted user_code (POST
  * /device), the DeviceLoginSubmission (POST /device/login) or the
  * DeviceDecisionSubmission (POST /device/approve) of outcome.ts.
  */

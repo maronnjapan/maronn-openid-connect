@@ -80,6 +80,9 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/device-authorization-grant/feature.ts` | 2 つのルート（`/device_authorization` と、`/login`・`/approve` を下に持つ `/device`）、`device_authorization_endpoint` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアの配線 |
 
 Next.js では、エンドポイントと画面は `(device-authorization-grant)/` の下の Route Handler（`device_authorization/route.ts`、`device/route.ts`、`device/login/route.ts`、`device/approve/route.ts`、描画は `device/screens.ts`）で、設定・ストア・grant の処理は `_oidc-provider/features/device-authorization-grant/` にあります。`device_authorization/route.ts` のブロックは、Hono などと同じステップ（`_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/`）を同じ順に呼びます。
+検証 UI の `device/route.ts`、`device/login/route.ts`、`device/approve/route.ts` は、Hono / Express / Fastify と同じステップとマッパーを `_oidc-provider/features/device-authorization-grant/endpoints/device/` から呼び、フォームは Route Handler が読みます。
+ステップの結果は、`device/screens.ts` の `respondToDevice()` が画面とエラーページにし、Cookie を付けます（UI カスタマイズはここ）。
+署名鍵を読めないときは、検証 UI の 4 つのルート（`GET /device` を含む）が、どれも要求を処理せずに 503 の `server_error` で応答します（Hono / Express / Fastify と同じ）。
 
 ## 設定
 
@@ -258,6 +261,7 @@ const redisDeviceStore: DeviceAuthorizationStore = {
 | 資格情報が誤り | 200 | ログインフォーム再表示（残り試行回数付き） |
 | ログイン失敗が上限超過 | 429 | エラーページ（レコードは `denied` へ遷移） |
 | `/device/approve` に OP セッションなし | 401 | エラーページ |
+| 署名鍵を読み込めない | 503 | `server_error` の JSON（`GET /device` を含む。Hono / Express / Fastify / Next.js 共通） |
 
 ## セキュリティ上の注意
 

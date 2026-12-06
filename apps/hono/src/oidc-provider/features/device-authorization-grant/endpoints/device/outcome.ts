@@ -14,10 +14,11 @@
  *
  * The three steps of steps/ are the three state-changing steps of that UI.
  * None of them builds a Response: each returns an outcome (which screen comes
- * next, with which cookies), and page.tsx — which also owns GET /device and
- * the POST routes — turns it into HTTP. The steps take the dependencies they
- * use and the values the mappers of request.ts read from the Web standard
- * Request (or page.tsx from the form), never the request context of a router.
+ * next, with which cookies), and the edge turns it into HTTP: page.tsx, which
+ * also owns GET /device and the POST routes, or respondToDevice() of the
+ * screens.ts of Next.js. The steps take the dependencies they use and the
+ * values the mappers of request.ts read from the Web standard Request (or the
+ * handler from the form), never the request context of a router.
  *
  * ## Why every step here demands a binding cookie
  *
@@ -47,7 +48,7 @@ export interface DeviceCookieInput {
   cookie: string | null;
 }
 
-/** What a verification step decided; page.tsx turns it into the next screen. */
+/** What a verification step decided; the edge turns it into the next screen. */
 export type DeviceOutcome =
   /**
    * The code did not match. RFC 8628 §5.1: unknown, expired and already-used

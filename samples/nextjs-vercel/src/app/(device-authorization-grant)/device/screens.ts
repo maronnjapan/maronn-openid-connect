@@ -1,15 +1,66 @@
 /**
  * EXPERIMENTAL — the screens of the device verification UI (RFC 8628 §3.3).
  *
+ * The steps of _oidc-provider/features/device-authorization-grant/endpoints/device/
+ * decide what comes next and return it as an outcome; respondToDevice() turns
+ * that outcome into the Response of the Route Handlers of POST /device,
+ * /device/login and /device/approve: a screen or the OP's error page, with
+ * the cookies the outcome carries. GET /device answers verificationScreen().
+ *
  * Restyle the UI here. Keep the form actions, field names and decision values:
  * the Route Handlers next to this file read exactly those.
  */
-import {
-  DeviceAuthorizationError,
-  DeviceVerificationError,
-  INVALID_USER_CODE_MESSAGE,
-} from '@maronn-openid-connect/experimental/device-authorization-grant';
+import { INVALID_USER_CODE_MESSAGE } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { errorPage, escapeHtml, htmlResponse } from '../../_oidc-provider/html';
+import type { DeviceOutcome } from '../../_oidc-provider/features/device-authorization-grant/endpoints/device/outcome';
+
+/**
+ * デバイスの検証の結果を HTTP レスポンスにして返す。
+ *
+ * 結果の種類（`kind`）ごとに、次のように応答する。
+ * - `invalid_user_code`: 照合に失敗した旨を添えた入力フォームを 400 で返す。
+ * - `error`: OP のエラーページを、結果のステータスコードで返す。
+ * - `session_required`: ログインし直すよう求める OP のエラーページを 401 で返す。
+ * - `locked_out`: 試行回数が多すぎることを示す OP のエラーページを 429 で返す。
+ * - `login`: ログインフォームを、結果の Cookie を付けて返す。
+ * - `invalid_credentials`: エラーと残りの試行回数を添えたログインフォームを返す。
+ * - `approval`: 承認と拒否の画面を、結果の Cookie を付けて返す。
+ * - `completed`: 完了画面を、結果の Cookie を付けて返す。
+ *
+ * @spec RFC 8628 §3.3
+ */
+export function respondToDevice(outcome: DeviceOutcome): Response {
+  if (outcome.kind === 'invalid_user_code') return invalidUserCodeScreen(outcome.userCode);
+  if (outcome.kind === 'error') return errorPage(outcome.error, outcome.statusCode);
+  if (outcome.kind === 'session_required') return errorPage('Sign in again to approve this device', 401);
+  if (outcome.kind === 'locked_out') {
+    // レコードは拒否の状態になったので、デバイスは次のポーリングで `access_denied` を受け取る。
+    return errorPage('Too many login attempts', 429);
+  }
+  if (outcome.kind === 'login') {
+    return loginScreen({ userCode: outcome.userCode, csrfToken: outcome.csrfToken }, outcome.cookies);
+  }
+  if (outcome.kind === 'invalid_credentials') {
+    return loginScreen({
+      userCode: outcome.userCode,
+      csrfToken: outcome.csrfToken,
+      error: 'Invalid credentials',
+      remainingAttempts: outcome.remainingAttempts,
+    });
+  }
+  if (outcome.kind === 'approval') {
+    return approvalScreen(
+      {
+        userCode: outcome.userCode,
+        csrfToken: outcome.csrfToken,
+        clientId: outcome.clientId,
+        scopes: outcome.scopes,
+      },
+      outcome.cookies,
+    );
+  }
+  return completedScreen({ approved: outcome.approved, clientId: outcome.clientId }, outcome.cookies);
+}
 
 /**
  * ユーザーコードの入力フォームを HTML で返す。
@@ -53,7 +104,7 @@ export function verificationScreen(userCode: string, error?: string): Response {
  *
  * @spec RFC 8628 §5.1
  */
-export function invalidUserCodeScreen(userCode: string): Response {
+function invalidUserCodeScreen(userCode: string): Response {
   return verificationScreen(userCode, INVALID_USER_CODE_MESSAGE);
 }
 
@@ -65,7 +116,7 @@ export function invalidUserCodeScreen(userCode: string): Response {
  * `params.error` があれば、フォームの上にエラーと、`remainingAttempts` があれば残りの試行回数を表示する。
  * `cookies`（バインディング Cookie など）は、`Set-Cookie` ヘッダーとして付ける。
  */
-export function loginScreen(
+function loginScreen(
   params: { userCode: string; csrfToken: string; error?: string; remainingAttempts?: number },
   cookies: readonly string[] = [],
 ): Response {
@@ -114,7 +165,7 @@ export function loginScreen(
  *
  * @spec RFC 8628 §5.4
  */
-export function approvalScreen(
+function approvalScreen(
   params: { userCode: string; csrfToken: string; clientId: string; scopes: readonly string[] },
   cookies: readonly string[] = [],
 ): Response {
@@ -149,7 +200,7 @@ ${scopeListHtml}
  * エンドユーザーがクライアントを承認したか拒否したかと、このページを閉じてデバイスに戻ってよいことを表示する。
  * `cookies`（バインディング Cookie を消す Cookie）は、`Set-Cookie` ヘッダーとして付ける。
  */
-export function completedScreen(
+function completedScreen(
   params: { approved: boolean; clientId: string },
   cookies: readonly string[] = [],
 ): Response {
@@ -168,21 +219,4 @@ ${outcome}
 </html>`,
     { cookies },
   );
-}
-
-/**
- * 検証の失敗を、OP のエラーページで応答する。
- *
- * `DeviceVerificationError`（バインディング Cookie か CSRF トークンの検証の失敗）なら、そのメッセージとステータスコード（403）で OP のエラーページを返す。
- * `DeviceAuthorizationError`（承認か拒否の前にレコードが決定済みになっていたとき）なら、その説明（`errorDescription`）で 400 のエラーページを返す。
- * それ以外のエラーは、そのまま投げ直す。
- */
-export function verificationFailureScreen(error: unknown): Response {
-  if (error instanceof DeviceVerificationError) {
-    return errorPage(error.message, error.statusCode);
-  }
-  if (error instanceof DeviceAuthorizationError) {
-    return errorPage(error.errorDescription, 400);
-  }
-  throw error;
 }

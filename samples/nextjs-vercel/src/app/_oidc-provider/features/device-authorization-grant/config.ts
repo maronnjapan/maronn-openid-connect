@@ -8,7 +8,8 @@
  * - pollInterval: §3.2 interval, in seconds. The token endpoint raises a
  *   record's own interval by 5 every time it answers slow_down.
  * - maxLoginAttempts: failed device logins allowed per record before it is
- *   denied. Per-record only — see device/login/route.ts.
+ *   denied. Per-record only — see submitDeviceLogin() in
+ *   endpoints/device/steps/submit-login.ts.
  *
  * Not configurable: the user_code charset (RFC 8628 §6.1 base-20) and length
  * (8). They carry the entropy claim, so they are constants in the experimental

@@ -1,6 +1,6 @@
 import type { Jwk } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, formPost } from '../../../../test-support/context.js';
+import { TEST_ISSUER, formPost, providerDependencies } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof, signDpopProof, slowClientKeyResolver, type DpopKey } from '../../../../test-support/dpop.js';
 import { TEST_CODE_CHALLENGE, basicAuthorization, providerApp, signRs256Jwt } from '../../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../../test-support/keys.js';
@@ -8,7 +8,9 @@ import { NOW } from '../../../../test-support/token.js';
 import type { ClientRegistration } from '../../../config.js';
 import { createClientKeyResolver, registerClient } from '../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
+import type { ResponseHeaders } from '../../../endpoints/response.js';
 import { parStore } from '../../par/store.js';
+import { requirePushedDpopNonce } from './require-pushed-dpop-nonce.js';
 
 const CLIENT_ID = 'par-nonce-client';
 const CLIENT_SECRET = 'par-nonce-secret';
@@ -297,5 +299,62 @@ describe('requirePushedDpopNonce', () => {
     const response = await app.request(pushedRequest({ DPoP: await parProof() }));
 
     expect([...(await answerOf(response)), response.headers.has('DPoP-Nonce')]).toEqual([500, { error: 'server_error' }, false]);
+  });
+});
+
+describe('requirePushedDpopNonce (the block on its own)', () => {
+  /** The dependencies with the secret of the DPoP nonces of the tests and the settings of config. */
+  async function dependenciesWith(config: Record<string, unknown> = { dpopNonceRequiredAtAuthorizationServer: true }, secret = NONCE_SECRET) {
+    return (await providerDependencies({ options: { dpopNonceSecret: secret, config } })).deps;
+  }
+
+  // RFC 9449 §8: the nonce accepted before client authentication is checked again after it, at the same second.
+  it('should return the second it accepted the nonce at, and put the next nonce into responseHeaders', async () => {
+    const deps = await dependenciesWith();
+    const responseHeaders: ResponseHeaders = {};
+
+    const check = await requirePushedDpopNonce(deps, { method: 'POST', proof: await parProof({ nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }) }, responseHeaders);
+
+    expect(check).toEqual({ dpopNonceCheckedAt: NOW });
+    expect(responseHeaders['DPoP-Nonce']).toMatch(NONCE_FORM);
+  });
+
+  // RFC 9449 §8 / RFC 9126 §2.3: the rejection is a 400 never cached, and the nonce to use is in responseHeaders, not in it.
+  it('should return a rejection that is never cached for a proof without a nonce, with the nonce to use in responseHeaders', async () => {
+    const deps = await dependenciesWith();
+    const responseHeaders: ResponseHeaders = {};
+
+    const check = await requirePushedDpopNonce(deps, { method: 'POST', proof: await parProof() }, responseHeaders);
+
+    expect(check).toEqual({
+      dpopNonceRejection: {
+        status: 400,
+        body: { error: 'use_dpop_nonce', error_description: NONCE_REQUIRED },
+        headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
+      },
+    });
+    expect(responseHeaders['DPoP-Nonce']).toMatch(NONCE_FORM);
+  });
+
+  it('should do nothing for a request without a DPoP header, or when the authorization server requires no nonce', async () => {
+    const required = await dependenciesWith();
+    const notRequired = await dependenciesWith({});
+    const responseHeaders: ResponseHeaders = {};
+
+    const checks = [
+      await requirePushedDpopNonce(required, { method: 'POST', proof: null }, responseHeaders),
+      await requirePushedDpopNonce(notRequired, { method: 'POST', proof: await parProof() }, responseHeaders),
+    ];
+
+    expect([checks, responseHeaders]).toEqual([[{ dpopNonceCheckedAt: undefined }, {}], {}]);
+  });
+
+  // RFC 2104 §3: a secret shorter than 32 bytes is a misconfiguration: the block throws, and no nonce is made.
+  it('should throw, without a nonce in responseHeaders, when the secret of the DPoP nonces is shorter than 32 bytes', async () => {
+    const deps = await dependenciesWith(undefined, 'a'.repeat(31));
+    const responseHeaders: ResponseHeaders = {};
+
+    await expect(requirePushedDpopNonce(deps, { method: 'POST', proof: await parProof() }, responseHeaders)).rejects.toThrow();
+    expect(responseHeaders).toEqual({});
   });
 });

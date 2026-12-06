@@ -1,5 +1,5 @@
 import { ParError } from '@maronn-openid-connect/experimental/par';
-import { ParEndpointError } from '../response.js';
+import { ParEndpointError, type ParEndpointResponse } from '../response.js';
 import { respondPar } from './respond.js';
 import { step } from '../../../../../endpoints/step.js';
 
@@ -17,7 +17,7 @@ export const meta = step({
 });
 
 /**
- * ステップのエラーを、JSON のエラーレスポンスで返す。
+ * ステップのエラーを、JSON のエラーレスポンスの記述にして返す。
  *
  * `ParEndpointError` には、前のステップが決めたレスポンス（400）をそのまま返す。
  * `ParError` には、そのステータスコード（`invalid_client` なら 401、それ以外は 400）で `error` と `error_description` を返し、`invalid_client` には `WWW-Authenticate` ヘッダーも付ける。
@@ -26,16 +26,16 @@ export const meta = step({
  *
  * @spec RFC 9126 §2.3
  */
-export function respondParError(c: any, error: unknown): Response {
+export function respondParError(error: unknown): ParEndpointResponse {
   if (error instanceof ParEndpointError) {
-    return respondPar(c, error.response);
+    return respondPar(error.response);
   }
   if (error instanceof ParError) {
-    return respondPar(c, {
+    return respondPar({
       status: error.statusCode,
       body: { error: error.code, error_description: error.errorDescription },
       headers: error.wwwAuthenticate ? { 'WWW-Authenticate': error.wwwAuthenticate } : undefined,
     });
   }
-  return respondPar(c, { status: 500, body: { error: 'server_error' } });
+  return respondPar({ status: 500, body: { error: 'server_error' } });
 }

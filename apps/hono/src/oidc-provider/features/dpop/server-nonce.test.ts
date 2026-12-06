@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, contextOf, providerDependencies, requestTo } from '../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../test-support/context.js';
 import { dpopKey, dpopProof } from '../../../test-support/dpop.js';
 import type { ResponseHeaders } from '../../endpoints/response.js';
 import type { DpopNonceServer } from './nonce.js';
-import { authorizationServerNonceOf, dpopNonceCheckedAtOf, provideDpopNonce, requireDpopNonce, resourceServerNonceOf } from './server-nonce.js';
+import { authorizationServerNonceOf, provideDpopNonce, requireDpopNonce, resourceServerNonceOf } from './server-nonce.js';
 
 /** 2026-01-01T00:00:00Z in Unix seconds. */
 const NOW = 1_767_225_600;
@@ -252,16 +252,5 @@ describe('requireDpopNonce', () => {
     const secondCheckedAt = await requireDpopNonce(deps, second, 'authorization-server', {});
 
     expect([firstCheckedAt, secondCheckedAt]).toEqual([NOW, NOW + 5]);
-  });
-});
-
-describe('dpopNonceCheckedAtOf', () => {
-  // The PAR blocks that still read the request context keep the second there.
-  it('should give the second the request context holds as dpopNonceCheckedAt', () => {
-    expect(dpopNonceCheckedAtOf(contextOf(requestTo('/par'), { dpopNonceCheckedAt: NOW }))).toBe(NOW);
-  });
-
-  it('should give nothing for a request context without dpopNonceCheckedAt', () => {
-    expect(dpopNonceCheckedAtOf(contextOf(requestTo('/par')))).toBeUndefined();
   });
 });

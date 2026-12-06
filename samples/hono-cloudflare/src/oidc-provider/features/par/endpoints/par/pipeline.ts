@@ -1,4 +1,12 @@
 import { Hono } from 'hono';
+import {
+  dependenciesOf,
+  sendResponse,
+  type EndpointResponse,
+  type ProviderDependencies,
+  type ResponseHeaders,
+} from '../../../../endpoints/handler.js';
+import { pushedAuthorizationRequestOf } from './request.js';
 import { authenticatePushingClient } from './steps/authenticate-client.js';
 import { parsePushedAuthorizationRequest } from './steps/parse-request.js';
 import { respondParError } from './steps/respond-error.js';
@@ -18,6 +26,12 @@ import { validatePushedRequest } from './steps/validate-request.js';
  * authenticated) and receives a short-lived `request_uri` reference that it
  * then passes to /authorize. Each block below calls one step (one box of
  * `maronn-oidc graph --detail steps --endpoint par`).
+ *
+ * The blocks take the dependencies of the request (deps) and the values the
+ * mappers read from the Web standard Request (request.ts, and request.ts of
+ * the dpop feature), and return the response as a description; the route
+ * turns it into the response of the router (endpoints/handler.ts), with the
+ * headers a block put into responseHeaders.
  *
  * With the dpop extension, the (feature: dpop) block after client
  * authentication rejects a pushed dpop_jkt that is not a JWK Thumbprint (400
@@ -43,24 +57,35 @@ import { validatePushedRequest } from './steps/validate-request.js';
 export const parApp = new Hono<{ Variables: Record<string, any> }>();
 
 parApp.post('/', async (c) => {
+  const responseHeaders: ResponseHeaders = {};
+  return sendResponse(c, await pushAuthorizationRequest(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
+});
+
+/**
+ * プッシュされた認可リクエストを処理し、`request_uri` の 201 か JSON のエラーレスポンスを返す。
+ *
+ * どのレスポンスにも付けるヘッダー（dpop の機能の `DPoP-Nonce`）は、ブロックが `responseHeaders` に入れる。
+ * どのレスポンスもキャッシュさせない。
+ */
+async function pushAuthorizationRequest(deps: ProviderDependencies, request: Request, _responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
   try {
     // [parse-request] プッシュされた認可リクエストを解析する — RFC 9126 §2.1 / RFC 6749 §3.1
-    const { params, authorization } = await parsePushedAuthorizationRequest(c);
+    const { params, authorization } = parsePushedAuthorizationRequest(await pushedAuthorizationRequestOf(request));
 
     // [authenticate-client] プッシュしたクライアントを認証する — RFC 9126 §2.1
-    const { clientId, pushedParams } = await authenticatePushingClient(c, params, authorization);
+    const { clientId, pushedParams } = await authenticatePushingClient(deps, params, authorization);
 
     const dpopBoundParams = undefined;
 
     // [validate-request] /authorize と同じ規則でリクエストを検証する — RFC 9126 §2.1
-    await validatePushedRequest(c, dpopBoundParams ?? pushedParams);
+    await validatePushedRequest(deps, dpopBoundParams ?? pushedParams);
 
     // [store-request] 新しい request_uri でリクエストを保存する — RFC 9126 §2.2 / §7.1
-    const parResponse = await storePushedRequest(c, clientId, dpopBoundParams ?? pushedParams);
+    const parResponse = await storePushedRequest(deps, clientId, dpopBoundParams ?? pushedParams);
 
     // [respond] 201 で応答する（no-store） — RFC 9126 §2.2
-    return respondPar(c, parResponse);
+    return respondPar(parResponse);
   } catch (error) {
-    return respondParError(c, error);
+    return respondParError(error);
   }
-});
+}

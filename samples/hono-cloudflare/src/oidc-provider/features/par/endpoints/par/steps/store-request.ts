@@ -2,6 +2,7 @@ import {
   buildPushedAuthorizationResponse,
   createPushedAuthorizationRecord,
 } from '@maronn-openid-connect/experimental/par';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import type { ParEndpointResponse } from '../response.js';
 import { parConfig } from '../../../config.js';
 import { step } from '../../../../../endpoints/step.js';
@@ -31,15 +32,14 @@ export const meta = step({
  * @spec RFC 9126 §7.1
  */
 export async function storePushedRequest(
-  c: any,
+  deps: Pick<ProviderDependencies, 'parStore'>,
   clientId: string,
   pushedParams: Record<string, string>,
 ): Promise<ParEndpointResponse> {
-  const parStore = c.get('parStore');
   const record = await createPushedAuthorizationRecord({
     clientId,
     params: pushedParams,
-    store: parStore,
+    store: deps.parStore,
     expiresInSeconds: parConfig.expiresInSeconds,
   });
   const response = buildPushedAuthorizationResponse(record);

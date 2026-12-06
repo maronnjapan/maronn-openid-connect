@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SUBJECT, signIn } from '../../../../test-support/authorize.js';
-import { TEST_ISSUER, formPost, providerContext, requestTo } from '../../../../test-support/context.js';
+import { TEST_ISSUER, formPost, providerDependencies, requestTo } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof, type DpopKey } from '../../../../test-support/dpop.js';
 import { TEST_CODE_CHALLENGE, basicAuthorization, providerApp } from '../../../../test-support/feature-endpoints.js';
-import { decodeJwt } from '../../../../test-support/token.js';
+import { NOW, decodeJwt } from '../../../../test-support/token.js';
 import type { ProviderConfig } from '../../../config.js';
 import { registerClient } from '../../../db/memory/clients.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../../../db/memory/database.js';
@@ -46,8 +46,18 @@ const CLIENT_JKT = 'PMLq-jbHKgCzJJln9PRqQ1RgHEYeATn_s2hFUH5rWPg';
 /** The dpop_jkt of the authorization request of RFC 9449 Figure 25 (the thumbprint of RFC 7638 §3.1): another key than CLIENT_JWK. */
 const OTHER_JKT = 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs';
 const INVALID_DPOP_JKT = 'dpop_jkt must be a base64url SHA-256 JWK Thumbprint';
+/** The secret of the DPoP nonces of the tests (41 bytes). */
+const NONCE_SECRET = 'dpop-nonce-secret-for-the-unit-tests-0001';
+/**
+ * The nonce the authorization server of https://op.example.com (TEST_ISSUER)
+ * issues at NOW with NONCE_SECRET and the random bytes 0x00 to 0x0b, computed
+ * apart from the code under test with the HMAC of node:crypto (see
+ * nonce.test.ts).
+ */
+const AUTHORIZATION_SERVER_NONCE_AT_NOW = 'AAAAAGlVuQAAAQIDBAUGBwgJCgs.qlRn_qjLCd4ScDSkutyR475dsXalwZpCxni6jPVshAI';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -322,29 +332,57 @@ describe('bindPushedDpopKey', () => {
   it('should return the pushed parameters with dpop_jkt set to the key of the proof, or nothing without a DPoP header', async () => {
     const pushedParams = { client_id: CLIENT_ID, response_type: 'code' };
     const proof = await parProof(await clientKey());
-    const withProof = await providerContext({ request: new Request(PAR_ENDPOINT, { method: 'POST', headers: { DPoP: proof } }) });
-    const withoutProof = await providerContext({ request: new Request(PAR_ENDPOINT, { method: 'POST' }) });
+    const { deps } = await providerDependencies();
 
-    expect([await bindPushedDpopKey(withProof.c, pushedParams), await bindPushedDpopKey(withoutProof.c, pushedParams)]).toEqual([
-      { dpopBoundParams: { client_id: CLIENT_ID, response_type: 'code', dpop_jkt: CLIENT_JKT } },
-      {},
-    ]);
+    expect([
+      await bindPushedDpopKey(deps, { method: 'POST', proof }, pushedParams, undefined),
+      await bindPushedDpopKey(deps, { method: 'POST', proof: null }, pushedParams, undefined),
+    ]).toEqual([{ dpopBoundParams: { client_id: CLIENT_ID, response_type: 'code', dpop_jkt: CLIENT_JKT } }, {}]);
+  });
+
+  // RFC 9449 §4.3: htm is the method of the request the mapper read.
+  it('should reject a proof whose htm is not the method of the request', async () => {
+    const proof = await parProof(await clientKey());
+    const { deps } = await providerDependencies();
+
+    const { dpopRejection } = await bindPushedDpopKey(deps, { method: 'PUT', proof }, { client_id: CLIENT_ID }, undefined);
+
+    expect(dpopRejection).toMatchObject({ status: 400, body: { error: 'invalid_dpop_proof' } });
   });
 
   // RFC 9449 §8 / §11.3: where the authorization server requires its nonce, the proof check after client
   // authentication checks the nonce again with the signature, and answers use_dpop_nonce as PAR answers its errors.
   it('should answer use_dpop_nonce to a proof without a nonce when dpopNonceRequiredAtAuthorizationServer is true', async () => {
     const proof = await parProof(await clientKey());
-    const { c } = await providerContext({
-      request: new Request(PAR_ENDPOINT, { method: 'POST', headers: { DPoP: proof } }),
-      options: { config: { dpopNonceRequiredAtAuthorizationServer: true } },
+    const { deps } = await providerDependencies({ options: { config: { dpopNonceRequiredAtAuthorizationServer: true } } });
+
+    const { dpopRejection } = await bindPushedDpopKey(deps, { method: 'POST', proof }, { client_id: CLIENT_ID }, undefined);
+
+    expect(dpopRejection).toEqual({
+      status: 400,
+      body: { error: 'use_dpop_nonce', error_description: 'Authorization server requires nonce in DPoP proof' },
+      headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
     });
+  });
 
-    const { dpopRejection } = await bindPushedDpopKey(c, { client_id: CLIENT_ID });
+  // RFC 9449 §8: the nonce is checked at the second the block before client authentication accepted it
+  // (dpopNonceCheckedAt), so a nonce that aged out while the client was authenticated is not rejected then.
+  it('should check the nonce at the second it was accepted before client authentication, or now without one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // AUTHORIZATION_SERVER_NONCE_AT_NOW is 120 seconds old (dpopNonceLifetimeSeconds) at NOW + 120, and too old at NOW + 121.
+    vi.setSystemTime((NOW + 121) * 1000);
+    const { deps } = await providerDependencies({
+      options: { dpopNonceSecret: NONCE_SECRET, config: { dpopNonceRequiredAtAuthorizationServer: true } },
+    });
+    const key = await clientKey();
+    const proofWithNonce = () => dpopProof(key, { htm: 'POST', htu: PAR_ENDPOINT }, { nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW });
 
-    expect(await answerOf(dpopRejection as Response)).toEqual([
-      400,
-      { error: 'use_dpop_nonce', error_description: 'Authorization server requires nonce in DPoP proof' },
+    const acceptedBefore = await bindPushedDpopKey(deps, { method: 'POST', proof: await proofWithNonce() }, { client_id: CLIENT_ID }, NOW + 120);
+    const checkedNow = await bindPushedDpopKey(deps, { method: 'POST', proof: await proofWithNonce() }, { client_id: CLIENT_ID }, undefined);
+
+    expect([acceptedBefore.dpopBoundParams?.dpop_jkt, checkedNow.dpopRejection?.body]).toEqual([
+      CLIENT_JKT,
+      { error: 'use_dpop_nonce', error_description: 'The DPoP proof nonce is not a nonce the authorization server recently provided' },
     ]);
   });
 });

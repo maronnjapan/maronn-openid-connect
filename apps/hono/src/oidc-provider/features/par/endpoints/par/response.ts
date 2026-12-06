@@ -2,13 +2,10 @@
  * What the pushed authorization request endpoint answers, and the failure a
  * step answers with a fixed response.
  */
+import type { EndpointResponse } from '../../../../endpoints/response.js';
 
-/** What the pushed authorization request endpoint answers; respondPar() turns it into HTTP. */
-export interface ParEndpointResponse {
-  status: number;
-  body: object;
-  headers?: Record<string, string>;
-}
+/** What the pushed authorization request endpoint answers; the edge turns it into HTTP (sendResponse() / toResponse()). */
+export type ParEndpointResponse = EndpointResponse;
 
 /** A failure a step answers with a fixed response (a malformed request). */
 export class ParEndpointError extends Error {

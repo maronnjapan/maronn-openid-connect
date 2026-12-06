@@ -196,35 +196,6 @@ token、PAR、UserInfo の DPoP proof の検査が共有する関数を、使う
 後の DPoP proof の検査がその時刻を引数で受け取れば、リクエストの中で値を持ち回る `c.set()` が要らなくなる。
 nonce を作る前に拒否する二つの場合（`DPoP` ヘッダーの形が違う、秘密が短い）に nonce を付けない順序は変えない。
 
-## bindPushedDpopKey <!-- hono:oidc-provider/features/dpop/steps/bind-pushed-dpop-key.ts#bindPushedDpopKey -->
-
-<!-- 自動要約: `verifyDpopRequestProof()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
-<!-- 届く先: hono:par -->
-`verifyDpopRequestProof()` が依存を受け取るようになったので、PAR のブロックを依存の上に移すまでの間、`dependenciesOf(c)` で渡す。
-
-<!-- 関連するテスト（42）: should store the pushed request with the key of the DPoP proof as its dpop_jkt / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request / should accept a pushed dpop_jkt of the key of the DPoP proof / should replace an empty pushed dpop_jkt with the key of the DPoP proof / should reject a pushed dpop_jkt of another key than the DPoP proof, and store nothing / should reject a DPoP proof made for another endpoint, and store nothing / should reject a pushed request with two DPoP headers / should reject a pushed dpop_jkt that is not a thumbprint, and store nothing / should reject a pushed dpop_jkt that is not a thumbprint before it checks the DPoP proof, and remember no jti / should remember no jti of a good proof sent with a pushed request that fails client authentication ほか 32。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: PAR の応答は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
-
-## requirePushedDpopNonce <!-- hono:oidc-provider/features/dpop/steps/require-pushed-dpop-nonce.ts#requirePushedDpopNonce -->
-
-<!-- 自動要約: 処理 `const responseHeaders = {}` を足した / 例外の捕捉 を足した / `await requireDpopNonce()` の呼び出し を消した / JSDoc を変えた -->
-<!-- 届く先: hono:par -->
-`requireDpopNonce()` が次の nonce をレスポンスヘッダーに入れ、受け付けた時刻を返すようになったので、PAR のブロックを依存の上に移すまでの間、その二つをリクエストコンテキストに写す。
-拒否するレスポンスはこの関数が組み立てるので、nonce はそれより前に写す。
-
-<!-- 関連するテスト（40）: should store the pushed request with the key of the DPoP proof as its dpop_jkt / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request / should accept a pushed dpop_jkt of the key of the DPoP proof / should replace an empty pushed dpop_jkt with the key of the DPoP proof / should reject a pushed dpop_jkt of another key than the DPoP proof, and store nothing / should reject a DPoP proof made for another endpoint, and store nothing / should reject a pushed request with two DPoP headers / should reject a pushed dpop_jkt that is not a thumbprint, and store nothing / should reject a pushed dpop_jkt that is not a thumbprint before it checks the DPoP proof, and remember no jti / should remember no jti of a good proof sent with a pushed request that fails client authentication ほか 30。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: PAR の応答（`DPoP-Nonce` の有無を含む）は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
-
-## authenticatePushingClient <!-- hono:oidc-provider/features/par/endpoints/par/steps/authenticate-client.ts#authenticatePushingClient -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
-<!-- 届く先: hono:par -->
-共有の `verifyPresentedClientCredential()` が依存を受け取るようになったので、`dependenciesOf(c)` で渡す。
-このエンドポイントのステップを依存の上に移すまでの、移行の形である。
-
-<!-- 関連するテスト（49）: should pin the pushed client_id to the client of the Basic header when the body omits it / should authenticate a client_secret_post client and keep its parameters / should identify a public client by its client_id alone / should reject a wrong client_secret with a 401 invalid_client / should authenticate a client assertion for the PAR endpoint and leave it out of the pushed parameters / should reject a client assertion signed with another key with a 401 invalid_client / should reject a client assertion for the token endpoint / should reject a pushed request_uri with invalid_request / should reject a pushed Request Object with invalid_request / should store the pushed request with the key of the DPoP proof as its dpop_jkt ほか 39。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: クライアントの認証の結果は変わらないので、既存のテストは移す前と同じ結果を返すことの確かめに使う。
-
 ## resolveRequestObject <!-- hono:oidc-provider/features/request-object/steps/resolve-request-object.ts#resolveRequestObject -->
 
 <!-- 自動要約: `getClientKeyResolver()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
@@ -1460,3 +1431,94 @@ Hono と同じ内容の共有のステップ。今までの処理と同じく、
 <!-- 届く先: なし -->
 依存を `dependencies()` で受け取り、`revoke()` が返した応答の記述を `toResponse()` でレスポンスにして、今までどおり `clientCors` のヘッダーを付ける。
 署名鍵を読み込めないときは、503 の `server_error`（`signingKeysUnavailable()`）で応答するようになる。今までの失効エンドポイントは、鍵を読まずに応答していた。鍵を使わないエンドポイントも止めるのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。
+
+## parEndpointRejectionOf <!-- hono:oidc-provider/features/dpop/error-responses.ts#parEndpointRejectionOf -->
+
+<!-- 自動要約: 宣言を `parEndpointRejectionOf(c, error)` から `parEndpointRejectionOf(error)` に変えた / `return { status, body, headers }`: 式を書き換えた / 処理 `c.header('Cache-Control', 'no-cache, no-store')` を消した / 処理 `c.header('Pragma', 'no-cache')` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:par -->
+PAR エンドポイントのブロックが応答の記述を返すようになったので、DPoP の検査の失敗も、コンテキストでレスポンスを組み立てず、キャッシュさせない 400 の記述にして返す。
+ヘッダーとボディとステータスは変えない。記述をレスポンスにするのは縁の `sendResponse()` なので、CORS のミドルウェアが付けたヘッダーと、`responseHeaders` に入った `DPoP-Nonce` も今までどおり付く。
+DPoP の機能は PAR の機能なしでも生成されるので、PAR の機能の `ParEndpointResponse` ではなく、共通の `EndpointResponse` を返す。
+
+## bindPushedDpopKey <!-- hono:oidc-provider/features/dpop/steps/bind-pushed-dpop-key.ts#bindPushedDpopKey -->
+
+<!-- 自動要約: 宣言を `bindPushedDpopKey(c, pushedParams)` から `bindPushedDpopKey(deps, input, pushedParams, dpopNonceCheckedAt)` に変えた / `readDpopProofHeader()` の呼び出し: 引数の 式を書き換えた / `verifyDpopRequestProof()` の呼び出し: 引数 `deps` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `{ method: input.method, path: '/par', n…` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `c` を消した / `verifyDpopRequestProof()` の呼び出し: 引数 `{ method: c.req.method, path: '/par', n…` を消した -->
+<!-- 届く先: hono:par -->
+リクエストコンテキストではなく、使う依存（`DpopProofDependencies`）と、マッパー（`dpopProofOf()`）が取り出した HTTP メソッドと `DPoP` ヘッダーを受け取る。トークンエンドポイントの `verifyDpopTokenRequest()` と同じ形である。
+`nonce` を確かめる時刻は、前のブロック（`requirePushedDpopNonce()`）が返した `dpopNonceCheckedAt` を引数で受け取る。リクエストコンテキストを通して値を持ち回る `c.set('dpopNonceCheckedAt', …)` と `dpopNonceCheckedAtOf()` が要らなくなる。
+拒否するときの `dpopRejection` は応答の記述になる。検査の順序、受け付ける DPoP proof、拒否するときの `error` は変えない。
+
+## pushAuthorizationRequest <!-- hono:oidc-provider/features/par/endpoints/par/pipeline.ts#pushAuthorizationRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:par -->
+PAR エンドポイントのブロックを、依存とリクエストと `responseHeaders` を受け取り応答の記述を返す関数に移す。
+ルートは `responseHeaders` を用意して `dependenciesOf()` と `c.req.raw` と一緒に渡し、返った記述を `sendResponse()` でルーターのレスポンスにするだけになる。dpop の機能の `DPoP-Nonce` は、ブロックが `responseHeaders` に入れ、縁がどのレスポンスにも付ける。
+ブロックの並び、マーカー、dpop の二つのブロックが拒否したら早く返す形、ステップが投げたら `respondParError()` で応答する形は変えない。
+署名を一行に書くのは、dpop の機能なしで生成したときに、CLI が読まれなくなった `responseHeaders` を `_responseHeaders` にするためである（CLI の `markUnreadParameters()` は一行の署名だけを読む。トークンエンドポイントと同じ）。
+地図の根は、ブロックを持つこの関数になる。ルートの登録の行は根の外に出るので、理由付きの追えない配線として残る。
+
+<!-- 関連するテスト（40）: should store the pushed request with the key of the DPoP proof as its dpop_jkt / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request / should accept a pushed dpop_jkt of the key of the DPoP proof / should replace an empty pushed dpop_jkt with the key of the DPoP proof / should reject a pushed dpop_jkt of another key than the DPoP proof, and store nothing / should reject a DPoP proof made for another endpoint, and store nothing / should reject a pushed request with two DPoP headers / should reject a pushed dpop_jkt that is not a thumbprint, and store nothing / should reject a pushed dpop_jkt that is not a thumbprint before it checks the DPoP proof, and remember no jti / should remember no jti of a good proof sent with a pushed request that fails client authentication ほか 30。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: PAR の応答（ステータス、ボディ、`WWW-Authenticate`、`DPoP-Nonce`、no-cache）は変わらないので、アプリを通す既存のテストは移す前と同じ応答を返すことの確かめに使う。ステップを直接呼ぶテストは新しい引数と記述に合わせて直し、マッパーのテスト（request.test.ts）と、dpop の二つのブロックと `parEndpointRejectionOf()` を直接呼ぶテストを足した。
+
+## pushedAuthorizationRequestOf <!-- hono:oidc-provider/features/par/endpoints/par/request.ts#pushedAuthorizationRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:par -->
+プッシュされた認可リクエストから、ステップが読む値（`Content-Type`、`Authorization`、ボディ）を Web 標準の `Request` で取り出すマッパーを足す。
+ボディはここで一度だけ読み、`Content-Type` を確かめる前に読む。Hono の `c.req.text()` のキャッシュは通らないので、前のミドルウェアがボディを読んでいると `null` になり、`parsePushedAuthorizationRequest()` が 500 の `server_error` にする。
+投げずに生の値を返し、確かめるのはステップに任せる。
+
+## authenticatePushingClient <!-- hono:oidc-provider/features/par/endpoints/par/steps/authenticate-client.ts#authenticatePushingClient -->
+
+<!-- 自動要約: 宣言を `authenticatePushingClient(c, params, authorization)` から `authenticatePushingClient(deps, params, authorization)` に変えた / 処理 `const clientResolver = deps.clientResolver`: 式を書き換えた / `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:par -->
+リクエストコンテキストではなく、使う依存（クライアントの認証の依存と `clientResolver`）だけを受け取り、共有の `verifyPresentedClientCredential()` にそのまま渡す。
+前の変更で `dependenciesOf(c)` で渡していた、移行の形を終える。`clientResolver` は、今まで `c.get()` で読んでいたものと同じ、依存の値である。
+禁止したパラメータを拒否する順序、クライアントを認証する内容、クライアントアサーションを除いて `client_id` を置き換えることは変えない。
+
+## parsePushedAuthorizationRequest <!-- hono:oidc-provider/features/par/endpoints/par/steps/parse-request.ts#parsePushedAuthorizationRequest -->
+
+<!-- 自動要約: 宣言を `parsePushedAuthorizationRequest(c)` から `parsePushedAuthorizationRequest(input)` に変えた / 条件 `!isFormUrlEncoded(input.contentType ?? '')`: `input.` を足した / 条件 `!isFormUrlEncoded(input.contentType ?? '')`: `?? ''` を足した / `isFormUrlEncoded()` の呼び出し: 引数の `input.` を足した / `isFormUrlEncoded()` の呼び出し: 引数の `?? ''` を足した / 条件 `input.body === null` を足した（失敗で抜ける） -->
+<!-- 届く先: hono:par -->
+リクエストコンテキストを受け取らず、マッパー（`pushedAuthorizationRequestOf()`）が取り出した値を受け取る同期の関数にする。
+`Content-Type` を最初に確かめる順と、繰り返したパラメータを名前を出して拒否することは変えない。
+ボディを読めなかったとき（`null`）は、移す前に `c.req.text()` が投げたときと同じく、投げて 500 の `server_error` にする。
+
+## respondParError <!-- hono:oidc-provider/features/par/endpoints/par/steps/respond-error.ts#respondParError -->
+
+<!-- 自動要約: 宣言を `respondParError(c, error)` から `respondParError(error)` に変えた / `return respondPar(error.response)`: 引数 `c` を消した / `respondPar()` の呼び出し: 引数 `c` を消した（3 箇所） / `return respondPar({ status, body, headers })`: 引数 `c` を消した / `return respondPar({ status, body })`: 引数 `c` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:par -->
+フレームワークのレスポンスを作らず、JSON のエラーレスポンスを記述として返す。
+投げられた値ごとのステータス、ボディ、`WWW-Authenticate` と、キャッシュさせないヘッダーは変えない。
+
+## respondPar <!-- hono:oidc-provider/features/par/endpoints/par/steps/respond.ts#respondPar -->
+
+<!-- 自動要約: 宣言を `respondPar(c, response)` から `respondPar(response)` に変えた / `return { ...response, headers }`: 式を書き換えた / 処理 `c.header('Cache-Control', 'no-cache, no-store')` を消した / 処理 `c.header('Pragma', 'no-cache')` を消した / 繰り返し `for (const [name, value] of Object.entries(respon…` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:par -->
+フレームワークのレスポンスを作らず、受け取った記述に `Cache-Control: no-cache, no-store` と `Pragma: no-cache` を足して返す。
+ステップが指定したヘッダーを同じ名前なら優先するのは、今まで二つのヘッダーの後に `c.header()` で設定していた順と同じである。
+レスポンスにするのは縁の `sendResponse()` で、CORS のミドルウェアが付けたヘッダーも残る。
+
+## storePushedRequest <!-- hono:oidc-provider/features/par/endpoints/par/steps/store-request.ts#storePushedRequest -->
+
+<!-- 自動要約: 宣言を `storePushedRequest(c, clientId, pushedParams)` から `storePushedRequest(deps, clientId, pushedParams)` に変えた / `createPushedAuthorizationRecord()` の呼び出し: 引数の `deps.` を足した / 処理 `const parStore = c.get('parStore')` を消した -->
+<!-- 届く先: hono:par -->
+リクエストコンテキストではなく、使う依存（`parStore`）だけを受け取る。par の機能が依存に足すストアで、今まで `c.get()` で読んでいたものと同じである。
+保存する内容、`request_uri` の作り方、有効期間、201 の記述は変えない。
+
+## validatePushedRequest <!-- hono:oidc-provider/features/par/endpoints/par/steps/validate-request.ts#validatePushedRequest -->
+
+<!-- 自動要約: 宣言を `validatePushedRequest(c, pushedParams)` から `validatePushedRequest(deps, pushedParams)` に変えた / 処理 `const config = deps.config`: 式を書き換えた / `await validatePushedAuthorizationParams()` の呼び出し: 引数の `deps.` を足した / 処理 `const config = c.get('config')` を消した -->
+<!-- 届く先: hono:par -->
+リクエストコンテキストではなく、使う依存（`clientResolver` と `config`）だけを受け取る。
+認可エンドポイントと同じ規則で検証すること、PKCE と `openid` の設定に従うことは変えない。
+
+## requirePushedDpopNonce <!-- hono:oidc-provider/features/dpop/steps/require-pushed-dpop-nonce.ts#requirePushedDpopNonce -->
+
+<!-- 自動要約: 宣言を `requirePushedDpopNonce(c)` から `requirePushedDpopNonce(deps, input, responseHeaders)` に変えた / `authorizationServerNonceOf()` の呼び出し: 引数の 式を書き換えた / `return { dpopNonceCheckedAt }`: `dpopNonceCheckedAt: await requireDpopNo…` を足した / `requireDpopNonce()` の呼び出し を足した / `await requireDpopNonce()` の呼び出し を消した / `parEndpointRejectionOf()` の呼び出し: 引数 `c` を消した -->
+<!-- 届く先: hono:par -->
+リクエストコンテキストではなく、使う依存（`DpopNonceDependencies`）、マッパーが取り出した `DPoP` ヘッダー、ハンドラーが持つ `responseHeaders` を受け取る。トークンエンドポイントの `requireTokenDpopNonce()` と同じ形である。
+次の nonce（`DPoP-Nonce`）は、コンテキストに写さず `responseHeaders` に入れたままにし、縁の `sendResponse()` がこの後のどのレスポンスにも付ける。拒否したレスポンスにも、500 の `server_error` にも付くことは今までと同じである。
+`nonce` を受け付けた時刻はコンテキストに入れず、`dpopNonceCheckedAt` として返し、クライアントの認証の後のブロックに引数で渡す。
+拒否するときの `dpopNonceRejection` は応答の記述になる。秘密が 32 バイトより短いときに nonce を作る前に投げる順序は変えない。

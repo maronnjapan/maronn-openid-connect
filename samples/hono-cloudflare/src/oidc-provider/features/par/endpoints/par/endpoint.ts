@@ -24,6 +24,10 @@ export const endpoint = defineEndpoint({
   spec: 'RFC 9126 §2',
   feature: 'par',
   rearrangeable: true,
+  // Defined before the first step: the headers a step puts on whatever
+  // response the request gets (the DPoP-Nonce of the dpop feature), which the
+  // handler declares and puts on the response.
+  initial: ['responseHeaders'],
   steps: [
     'parse-request',
     'authenticate-client',

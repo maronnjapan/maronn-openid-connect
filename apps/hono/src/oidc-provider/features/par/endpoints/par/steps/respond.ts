@@ -15,17 +15,14 @@ export const meta = step({
 });
 
 /**
- * レスポンスの JSON を、キャッシュを禁止して返す。
+ * 応答の記述に、キャッシュを禁止するヘッダーを足して返す。
  *
- * `Cache-Control: no-cache, no-store` と `Pragma: no-cache` を付け、ステップが指定したヘッダー（`WWW-Authenticate` など）を加えて、指定のステータスコードで応答する（RFC 9126 §2.2）。
+ * `Cache-Control: no-cache, no-store` と `Pragma: no-cache` を付け、ステップが指定したヘッダー（`WWW-Authenticate` など）を加える（RFC 9126 §2.2）。
+ * ステップが同じ名前のヘッダーを指定していれば、その値を使う。
+ * ステータスコードとボディは変えない。
  *
  * @spec RFC 9126 §2.2
  */
-export function respondPar(c: any, response: ParEndpointResponse): Response {
-  c.header('Cache-Control', 'no-cache, no-store');
-  c.header('Pragma', 'no-cache');
-  for (const [name, value] of Object.entries(response.headers ?? {})) {
-    c.header(name, value);
-  }
-  return c.json(response.body, response.status);
+export function respondPar(response: ParEndpointResponse): ParEndpointResponse {
+  return { ...response, headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache', ...response.headers } };
 }

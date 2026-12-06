@@ -1,44 +1,43 @@
 import { ParError } from '@maronn-openid-connect/experimental/par';
 import { describe, expect, it } from 'vitest';
-import { contextOf } from '../../../../../../test-support/context.js';
 import { ParEndpointError } from '../response.js';
 import { respondParError } from './respond-error.js';
 
+const NO_CACHE = { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' };
+
 describe('respondParError', () => {
-  it('should answer the fixed response of a ParEndpointError', async () => {
+  it('should answer the fixed response of a ParEndpointError, never cached', () => {
     const error = new ParEndpointError({ status: 400, body: { error: 'invalid_request', error_description: 'bad' } });
 
-    const response = respondParError(contextOf(), error);
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: 'invalid_request', error_description: 'bad' });
-  });
-
-  // RFC 9126 §2.3 / RFC 6749 §5.2: a failed client authentication is a 401 with a Basic challenge.
-  it('should answer invalid_client with 401 and a WWW-Authenticate challenge', async () => {
-    const response = respondParError(contextOf(), new ParError('invalid_client', 'Client authentication failed'));
-
-    expect(response.status).toBe(401);
-    expect(response.headers.get('WWW-Authenticate')).toBe('Basic realm="Client Authentication"');
-    expect(await response.json()).toEqual({
-      error: 'invalid_client',
-      error_description: 'Client authentication failed',
+    expect(respondParError(error)).toEqual({
+      status: 400,
+      body: { error: 'invalid_request', error_description: 'bad' },
+      headers: NO_CACHE,
     });
   });
 
-  it('should answer any other ParError with 400 and no WWW-Authenticate', async () => {
-    const response = respondParError(contextOf(), new ParError('invalid_scope', 'openid scope is required'));
-
-    expect(response.status).toBe(400);
-    expect(response.headers.get('WWW-Authenticate')).toBeNull();
-    expect(response.headers.get('Cache-Control')).toBe('no-cache, no-store');
-    expect(await response.json()).toEqual({ error: 'invalid_scope', error_description: 'openid scope is required' });
+  // RFC 9126 §2.3 / RFC 6749 §5.2: a failed client authentication is a 401 with a Basic challenge.
+  it('should answer invalid_client with 401 and a WWW-Authenticate challenge', () => {
+    expect(respondParError(new ParError('invalid_client', 'Client authentication failed'))).toEqual({
+      status: 401,
+      body: { error: 'invalid_client', error_description: 'Client authentication failed' },
+      headers: { ...NO_CACHE, 'WWW-Authenticate': 'Basic realm="Client Authentication"' },
+    });
   });
 
-  it('should answer an unexpected error with 500 server_error', async () => {
-    const response = respondParError(contextOf(), new Error('database down'));
+  it('should answer any other ParError with 400 and no WWW-Authenticate', () => {
+    expect(respondParError(new ParError('invalid_scope', 'openid scope is required'))).toEqual({
+      status: 400,
+      body: { error: 'invalid_scope', error_description: 'openid scope is required' },
+      headers: NO_CACHE,
+    });
+  });
 
-    expect(response.status).toBe(500);
-    expect(await response.json()).toEqual({ error: 'server_error' });
+  it('should answer an unexpected error with 500 server_error', () => {
+    expect(respondParError(new Error('database down'))).toEqual({
+      status: 500,
+      body: { error: 'server_error' },
+      headers: NO_CACHE,
+    });
   });
 });

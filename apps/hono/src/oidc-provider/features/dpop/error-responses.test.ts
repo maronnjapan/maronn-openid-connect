@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TokenEndpointError } from '../../endpoints/token/response.js';
 import { BEARER_CHALLENGE, UserInfoEndpointError, userInfoChallengeHeader } from '../../endpoints/userinfo/response.js';
-import { ambiguousUserInfoRequestError, tokenEndpointErrorOf, userInfoEndpointErrorOf } from './error-responses.js';
+import { ambiguousUserInfoRequestError, parEndpointRejectionOf, tokenEndpointErrorOf, userInfoEndpointErrorOf } from './error-responses.js';
 import { DpopError } from './errors.js';
 
 describe('tokenEndpointErrorOf', () => {
@@ -47,6 +47,30 @@ describe('tokenEndpointErrorOf', () => {
     ['an Error of a misconfiguration', new Error('The iat window of the DPoP proof checks must be non-negative finite numbers')],
   ])('should return %s as it is', (_name, error) => {
     expect(tokenEndpointErrorOf(error)).toBe(error);
+  });
+});
+
+describe('parEndpointRejectionOf', () => {
+  // RFC 9449 §8 / §10.1 / RFC 9126 §2.3: PAR answers its DPoP failures as its other errors, a 400 JSON never cached.
+  it.each([
+    ['invalid_dpop_proof', 'The DPoP proof has already been used'],
+    ['invalid_request', 'dpop_jkt must be a base64url SHA-256 JWK Thumbprint'],
+    ['use_dpop_nonce', 'Authorization server requires nonce in DPoP proof'],
+  ] as const)('should describe a DPoP failure of the code %s as a 400 that is never cached', (code, description) => {
+    expect(parEndpointRejectionOf(new DpopError(code, description))).toEqual({
+      status: 400,
+      body: { error: code, error_description: description },
+      headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
+    });
+  });
+
+  // invalid_grant is a code of the token endpoint and invalid_token one of a protected resource, not of PAR.
+  it.each(['invalid_grant', 'invalid_token'] as const)('should leave a DPoP failure of the code %s to be thrown again', (code) => {
+    expect(parEndpointRejectionOf(new DpopError(code, 'A failure the PAR endpoint does not answer'))).toBeUndefined();
+  });
+
+  it('should leave an error that is not a DPoP failure to be thrown again', () => {
+    expect(parEndpointRejectionOf(new Error('database down'))).toBeUndefined();
   });
 });
 

@@ -29,6 +29,20 @@ function isFormUrlEncoded(contentType: string): boolean {
 }
 
 /**
+ * プッシュされた認可リクエストから、このステップが読む値。
+ *
+ * 縁のマッパー（request.ts の `pushedAuthorizationRequestOf()`）が、加工しない値を入れる。
+ */
+export interface PushedAuthorizationRequestInput {
+  /** `Content-Type` ヘッダーの値。無ければ null。 */
+  contentType: string | null;
+  /** `Authorization` ヘッダーの値。無ければ null。 */
+  authorization: string | null;
+  /** ボディ。読めなかったときは null。 */
+  body: string | null;
+}
+
+/**
  * パラメータと `Authorization` ヘッダーの値を返す。
  *
  * ボディが `application/x-www-form-urlencoded` でなければ、400 の `invalid_request` を投げる（RFC 9126 §2.1）。
@@ -38,25 +52,27 @@ function isFormUrlEncoded(contentType: string): boolean {
  * @spec RFC 9126 §2.1
  * @spec RFC 6749 §3.1
  * @throws {ParEndpointError} 400 の `invalid_request`: ボディがフォームの形式でないとき、または同じパラメータが繰り返されたとき
+ * @throws {Error} ボディを読めなかったとき（500 の `server_error` で応答する）
  */
-export async function parsePushedAuthorizationRequest(
-  c: any,
-): Promise<{ params: Record<string, string>; authorization: string }> {
-  const contentType = c.req.header('Content-Type') ?? '';
-  if (!isFormUrlEncoded(contentType)) {
+export function parsePushedAuthorizationRequest(
+  input: PushedAuthorizationRequestInput,
+): { params: Record<string, string>; authorization: string } {
+  if (!isFormUrlEncoded(input.contentType ?? '')) {
     throw new ParEndpointError({
       status: 400,
       body: { error: 'invalid_request', error_description: 'Pushed authorization requests must use application/x-www-form-urlencoded' },
     });
   }
+  if (input.body === null) {
+    throw new Error('The body of the pushed authorization request could not be read');
+  }
 
-  // 生のボディを読み、`URLSearchParams` で順にたどって、繰り返されたパラメータを見つける。
+  // 生のボディを `URLSearchParams` で順にたどって、繰り返されたパラメータを見つける。
   // リクエストのパラメータは繰り返してはならない（RFC 6749 §3.1）ので、最後の値だけを黙って残す読み方はしない。
-  const rawBody = await c.req.text();
   const params: Record<string, string> = {};
   const seen = new Set<string>();
   let duplicateKey: string | undefined;
-  for (const [key, value] of new URLSearchParams(rawBody)) {
+  for (const [key, value] of new URLSearchParams(input.body)) {
     if (seen.has(key)) {
       duplicateKey = key;
       break;
@@ -72,6 +88,5 @@ export async function parsePushedAuthorizationRequest(
     });
   }
 
-  const authorization = c.req.header('Authorization') ?? '';
-  return { params, authorization };
+  return { params, authorization: input.authorization ?? '' };
 }

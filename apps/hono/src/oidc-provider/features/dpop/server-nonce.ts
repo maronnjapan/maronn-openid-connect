@@ -121,18 +121,3 @@ export async function requireDpopNonce(
   await validateDpopProofNonce(claims, key, scope, { now, lifetimeSeconds: config.dpopNonceLifetimeSeconds });
   return now;
 }
-
-/**
- * このリクエストの DPoP proof の `nonce` を {@link requireDpopNonce} が受け付けた時刻（Unix epoch 秒）を、リクエストコンテキストから返す。
- *
- * 依存を引数で受け取るように移していない PAR のブロックが使う。
- * PAR の前のブロック（`requirePushedDpopNonce()`）が、`requireDpopNonce()` の戻り値をリクエストコンテキストの `dpopNonceCheckedAt` に入れる。
- * 受け付けていなければ（呼ばれていない、`DPoP` ヘッダーが無い、`nonce` を拒否した）`undefined` を返す。
- * クライアントの認証の後の DPoP proof の検査は、この時刻を `DpopProofTarget.nonceCheckedAt` に渡し、認証の前と同じ時刻で `nonce` を確かめる。
- * 二つの検査の時刻が違うと、認証の前に受け付けた `nonce` を、認証の間に古くなったとして後で拒否し、そのときには `private_key_jwt` のクライアントアサーションの `jti` を消費しているので、クライアントは同じクライアントアサーションでやり直せないためである。
- *
- * @spec RFC 9449 §8
- */
-export function dpopNonceCheckedAtOf(c: any): number | undefined {
-  return c.get('dpopNonceCheckedAt');
-}

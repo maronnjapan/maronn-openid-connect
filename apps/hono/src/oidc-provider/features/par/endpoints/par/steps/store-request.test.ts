@@ -1,12 +1,12 @@
 import { PAR_REQUEST_URI_PREFIX } from '@maronn-openid-connect/experimental/par';
 import { describe, expect, it } from 'vitest';
-import { contextOf } from '../../../../../../test-support/context.js';
 import { InMemoryPushedAuthorizationRequestStore } from '../../../store.js';
 import { storePushedRequest } from './store-request.js';
 
-function contextWithStore() {
+/** The dependency the step reads: a store of its own for each test. */
+function dependenciesWithStore() {
   const parStore = new InMemoryPushedAuthorizationRequestStore();
-  return { c: contextOf(undefined, { parStore }), parStore };
+  return { deps: { parStore }, parStore };
 }
 
 interface StoredBody {
@@ -17,9 +17,9 @@ interface StoredBody {
 describe('storePushedRequest', () => {
   // RFC 9126 §2.2: 201 with a URN request_uri and its lifetime (parConfig: 60 seconds).
   it('should answer 201 with a URN request_uri that expires in 60 seconds', async () => {
-    const { c } = contextWithStore();
+    const { deps } = dependenciesWithStore();
 
-    const response = await storePushedRequest(c, 'client-1', { client_id: 'client-1', scope: 'openid' });
+    const response = await storePushedRequest(deps, 'client-1', { client_id: 'client-1', scope: 'openid' });
     const body = response.body as StoredBody;
 
     expect(response.status).toBe(201);
@@ -31,9 +31,9 @@ describe('storePushedRequest', () => {
 
   // RFC 9126 §2.2: the request_uri is bound to the client; the client credentials are not kept.
   it('should store the pushed parameters for the client without the client_secret', async () => {
-    const { c, parStore } = contextWithStore();
+    const { deps, parStore } = dependenciesWithStore();
 
-    const response = await storePushedRequest(c, 'client-1', {
+    const response = await storePushedRequest(deps, 'client-1', {
       client_id: 'client-1',
       client_secret: 'secret-1',
       scope: 'openid',
@@ -46,10 +46,10 @@ describe('storePushedRequest', () => {
 
   // RFC 9126 §7.1: the reference value is random, so two requests never share one.
   it('should mint a different request_uri for every request', async () => {
-    const { c } = contextWithStore();
+    const { deps } = dependenciesWithStore();
 
-    const first = await storePushedRequest(c, 'client-1', { client_id: 'client-1' });
-    const second = await storePushedRequest(c, 'client-1', { client_id: 'client-1' });
+    const first = await storePushedRequest(deps, 'client-1', { client_id: 'client-1' });
+    const second = await storePushedRequest(deps, 'client-1', { client_id: 'client-1' });
 
     expect((first.body as StoredBody).request_uri).not.toBe((second.body as StoredBody).request_uri);
   });

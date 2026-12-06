@@ -1,6 +1,18 @@
 /**
  * Token Revocation Endpoint (RFC 7009 §2).
  *
+ * Each block of revoke() calls one step of the endpoint
+ * (_oidc-provider/features/revocation/endpoints/revocation/steps/), the same
+ * functions the pipelines of the other frameworks call, in the same order:
+ * parse the request, authenticate the client, resolve the token, revoke it
+ * with its grant siblings, and answer. A step that throws ends in the
+ * [respond-error] block.
+ *
+ * The blocks take the dependencies of the request (deps) and the values the
+ * mapper reads from the Request (the request.ts of the endpoint), and return
+ * the response as a description; POST turns it into the Response (http.ts
+ * toResponse()).
+ *
  * Confidential clients authenticate with their registered method; public
  * clients registered with token_endpoint_auth_method=none identify themselves
  * with client_id alone (RFC 7009 §2.1). "Revoked" and "not found" both answer
@@ -8,43 +20,38 @@
  * (§2.2). Revoking a refresh token also revokes the access tokens of the same
  * grant (§2.1 SHOULD).
  */
-import {
-  extractClientCredentials,
-  resolveAuthenticatedTokenClient,
-  validateClientAuthMethod,
-  requireRevocationToken,
-  requireRevocationClient,
-  resolveRevocationTarget,
-  validateRevocationTokenClient,
-  revokeResolvedToken,
-  revokeGrantAccessTokens,
-  RevocationError,
-  TokenError,
-} from '@maronn-openid-connect/core';
-import { verifyPresentedClientCredential } from '../../_oidc-provider/client-auth';
-import { assembledDependencies, clientResolver, stores } from '../../_oidc-provider/provider';
-import { createRevocationResolvers } from '../../_oidc-provider/features/revocation/resolvers';
+import type { ProviderDependencies } from '../../_oidc-provider/dependencies';
+import type { EndpointResponse } from '../../_oidc-provider/endpoints/response';
+import { revocationRequestOf } from '../../_oidc-provider/features/revocation/endpoints/revocation/request';
+import { authenticateRevocationClient } from '../../_oidc-provider/features/revocation/endpoints/revocation/steps/authenticate-client';
+import { parseRevocationRequest } from '../../_oidc-provider/features/revocation/endpoints/revocation/steps/parse-request';
+import { resolveRevocationTokenTarget } from '../../_oidc-provider/features/revocation/endpoints/revocation/steps/resolve-token';
+import { respondRevocationError } from '../../_oidc-provider/features/revocation/endpoints/revocation/steps/respond-error';
+import { respondRevocation } from '../../_oidc-provider/features/revocation/endpoints/revocation/steps/respond';
+import { revokeToken } from '../../_oidc-provider/features/revocation/endpoints/revocation/steps/revoke-token';
 import {
   clientCors,
   corsPreflight,
-  isFormUrlEncoded,
-  oauthError,
+  signingKeysUnavailable,
+  toResponse,
   withCors,
 } from '../../_oidc-provider/http';
+import { dependencies } from '../../_oidc-provider/provider';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-const revocationResolvers = createRevocationResolvers(stores);
-
 /**
- * `revoke()` の結果に CORS ヘッダーを付けて返す。
+ * 失効リクエストに、`revoke()` の応答に CORS ヘッダーを付けて応答する。
  *
  * `POST /revoke` の失効リクエストに、ボディが空の 200 か、OAuth のエラーレスポンスで応答する。
  * CORS ヘッダーは `clientCors` の設定に従う。
+ * 署名鍵を読み込めないときは、ほかのエンドポイントと同じく 503 の `server_error` で応答する（`signingKeysUnavailable()`）。
  */
 export async function POST(request: Request): Promise<Response> {
-  return withCors(request, clientCors, await revoke(request));
+  const deps = await dependencies();
+  if (deps === undefined) return withCors(request, clientCors, signingKeysUnavailable());
+  return withCors(request, clientCors, toResponse(await revoke(deps, request)));
 }
 
 /**
@@ -57,85 +64,39 @@ export function OPTIONS(request: Request): Response {
 }
 
 /**
- * クライアントを認証し、提示されたトークンを失効させる。
+ * 失効リクエストを処理し、ボディが空の 200 か OAuth のエラーレスポンスを返す。
  *
  * トークンがそのクライアントに発行されたものなら失効させ、リフレッシュトークンのときは同じグラントのアクセストークンも失効させる。
- * 成功したときは、トークンが見つからなかったときも含めて、キャッシュさせない空のボディの 200 で応答する。
+ * 成功したときは、トークンが見つからなかったときも含めて、空のボディの 200 を返す。
  * パブリッククライアントは、`client_id` だけで自分を示す。
  *
- * エラーには、キャッシュさせない OAuth のエラーレスポンス（JSON）で応答する。
+ * エラーには、OAuth のエラーレスポンス（JSON）を返す。
  * - 400 `invalid_request`: リクエストが不正なとき（ボディがフォームの形式でない、`token` がないなど）。
  * - 400 `invalid_grant`: トークンがほかのクライアントに発行されたものであるとき。
  * - 401 `invalid_client`（`WWW-Authenticate` ヘッダー付き）: クライアントの認証に失敗したとき。
- * - 500 `server_error`: そのほかの失敗のとき。
+ * - 500 `server_error`: そのほかの失敗のとき（ボディを読めないときを含む）。
+ * どのレスポンスもキャッシュさせない。
  *
  * @spec RFC 7009 §2
  */
-async function revoke(request: Request): Promise<Response> {
-  if (!isFormUrlEncoded(request)) {
-    return oauthError('invalid_request', 'Content-Type must be application/x-www-form-urlencoded');
-  }
-  const params = Object.fromEntries(new URLSearchParams(await request.text()));
-
+async function revoke(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
   try {
-    // クライアントの認証：トークンエンドポイントと同じ手順で、クライアントを認証する（OAuth 2.1 §2.3、OIDC Core 1.0 §9）。
-    // `token_endpoint_auth_method` を `none` で登録したパブリッククライアントは、`client_id` だけで通る（RFC 7009 §2.1）。
-    const presentedCredentials = extractClientCredentials({
-      params,
-      authorizationHeader: request.headers.get('Authorization') ?? '',
-    });
-    const revokingClient = await resolveAuthenticatedTokenClient(
-      presentedCredentials.clientId,
-      clientResolver,
-    );
-    validateClientAuthMethod(revokingClient, presentedCredentials);
-    await verifyPresentedClientCredential(assembledDependencies, revokingClient, presentedCredentials, '/revoke');
-    const authenticatedClientId = presentedCredentials.clientId;
+    // [parse-request] 失効リクエストを解析する — RFC 7009 §2.1
+    const { params, authorization } = parseRevocationRequest(await revocationRequestOf(request));
 
-    // トークンの失効：以下の呼び出しはそれぞれ core の独立した関数で、RFC 7009 §2 の順に呼ぶ。
-    // 呼び出しを消せばその処理を省け、呼び出しの間に独自の処理を挟める。
+    // [authenticate-client] クライアントを認証する — RFC 7009 §2.1 / OAuth 2.1 §2.3
+    const authenticatedClientId = await authenticateRevocationClient(deps, params, authorization);
 
-    // `token` パラメータは必須で、なければ `invalid_request` にする（RFC 7009 §2.1）。
-    const token = requireRevocationToken({ token: params.token });
+    // [resolve-token] 提示されたトークンを取得する — RFC 7009 §2.1
+    const { token, resolved } = await resolveRevocationTokenTarget(deps, params, authenticatedClientId);
 
-    // 呼び出し元のクライアントが識別されていることを確かめ、されていなければ `invalid_client` にする（RFC 7009 §2.1）。
-    requireRevocationClient(authenticatedClientId);
+    // [revoke-token] トークンと同じグラントのトークンを失効させる — RFC 7009 §2.1
+    await revokeToken(deps, token, resolved, authenticatedClientId);
 
-    // 提示されたトークンを、アクセストークンとリフレッシュトークンのストアから探す（RFC 7009 §2.1）。
-    // `token_type_hint` は探す順番を変えるだけで、ヒントの種類で見つからなければもう一方の種類も探す。
-    const resolved = await resolveRevocationTarget({
-      token,
-      tokenTypeHint: params.token_type_hint,
-      resolvers: revocationResolvers,
-    });
-
-    // トークンが見つからなければ何もせず、成功として応答する（RFC 7009 §2.2）。
-    // 失敗として応答すると、どのトークンの値が存在するかをクライアントが探れてしまうためである。
-    if (resolved !== null) {
-      // ほかのクライアントに発行されたトークンなら、`invalid_grant` で拒否する（RFC 7009 §2.1）。
-      validateRevocationTokenClient(resolved, authenticatedClientId);
-
-      await revokeResolvedToken(token, resolved, revocationResolvers);
-
-      // リフレッシュトークンを失効させたときは、同じグラントのアクセストークンも失効させる（RFC 7009 §2.1 の SHOULD）。
-      // 提示されたトークンだけを失効させたいときは、この呼び出しを消す。
-      await revokeGrantAccessTokens(resolved, revocationResolvers);
-    }
-
-    // ボディが空の 200 で応答し、キャッシュさせない（RFC 7009 §2.2）。
-    return new Response(null, {
-      status: 200,
-      headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' },
-    });
+    // [respond] 空のボディの 200 で応答する — RFC 7009 §2.2
+    return respondRevocation();
   } catch (error) {
-    if (error instanceof TokenError || error instanceof RevocationError) {
-      return oauthError(
-        error.error,
-        error.errorDescription,
-        error.statusCode,
-        error.wwwAuthenticate ? { 'WWW-Authenticate': error.wwwAuthenticate } : undefined,
-      );
-    }
-    return oauthError('server_error', undefined, 500);
+    // [respond-error] OAuth のエラーレスポンスで応答する — RFC 7009 §2.2.1
+    return respondRevocationError(error);
   }
 }

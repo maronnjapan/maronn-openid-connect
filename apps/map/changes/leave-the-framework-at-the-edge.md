@@ -646,15 +646,6 @@ Hono の `endpoints/step.ts` と同じ内容の共有のファイル。共有の
 <!-- 関連するテスト（47）: should answer 201 with a request_uri and its lifetime that may not be cached / should store the pushed parameters with the client_id of the authenticated client under the request_uri / should store the parameters without the client_secret of a client that sent it in the body / should store the parameters of a public client that sent only its client_id / should store the parameters without the client assertion of a private_key_jwt client / should let the authorization endpoint use the request_uri once / should answer 400 invalid_request to a body that is not a form / should answer 400 invalid_request to a repeated parameter / should answer 400 invalid_request to a pushed request_uri / should answer 400 invalid_request to a pushed request parameter ほか 37。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
 
-## revoke <!-- nextjs:app/(revocation)/revoke/route.ts#revoke -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
-<!-- 届く先: nextjs:revocation -->
-`deviceAuthorization` と同じく、クライアントの認証に `provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
-
-<!-- 関連するテスト（1）: should authenticate a client assertion at the revocation endpoint。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
-
 ## verifyPresentedClientCredential <!-- nextjs:app/_oidc-provider/client-auth.ts#verifyPresentedClientCredential -->
 
 <!-- 自動要約: 宣言を `verifyPresentedClientCredential(client, presented, endpointPath)` から `verifyPresentedClientCredential(deps, client, presented, endpointPath)` に変えた / `await verifyPrivateKeyJwtAssertion()` の呼び出し: 引数 `deps` を足した -->
@@ -1395,3 +1386,77 @@ JWT にする内容、呼び出し元に見せる範囲、RS256 の鍵を選ぶ�
 リクエストコンテキストにヘッダーを設定せず、応答の記述に `Cache-Control: no-store` と `Pragma: no-cache` を足して返す。
 レスポンスが指定したヘッダーを同じ名前なら優先するのは、今まで `noStore(c)` の後に `c.header()` でヘッダーを設定していた順と同じである。
 CIBA とデバイス認可のエンドポイントの `response.ts` にも同じ名前の関数があり、それぞれのエンドポイントを移すときに同じ形にする。
+
+## revoke <!-- nextjs:app/(revocation)/revoke/route.ts#revoke -->
+
+<!-- 自動要約: 宣言を `revoke(request)` から `revoke(deps, request)` に変えた / ステップ「失効リクエストを解析する」 を足した / ステップ「クライアントを認証する」 を足した / ステップ「提示されたトークンを取得する」 を足した / ステップ「トークンと同じグラントのトークンを失効させる」 を足した / ステップ「空のボディの 200 で応答する」 を足した -->
+<!-- 届く先: nextjs:revocation -->
+失効エンドポイントの処理を、Hono のパイプラインと同じ marker と並びで共有のステップを呼ぶブロックに分けた関数。今までの Next.js の失効エンドポイントには marker が無く、クライアントの認証からトークンの失効までを一つの関数の中に続けて書いていた。依存とリクエストを受け取り、応答の記述を返す。リクエストの値はマッパー（`revocationRequestOf()`）で取り出してステップに渡し、ブロックの間の値は戻り値で受け渡す。ステップが投げたエラーは `[respond-error]` のブロックが OAuth のエラーレスポンスにする。
+ブロックの並びは新しい `endpoint.ts` に書き、レイヤーの lint が Hono の失効エンドポイントと同じ並びであることを確かめる。
+今まで `try` の外にあった `Content-Type` の確認とボディの読み取りも、`[parse-request]` のブロックとして `try` の中に入る。ボディを読めないリクエストは、Next.js の既定の 500 ではなく、キャッシュさせない 500 の `server_error`（JSON）になる。
+根から届く core の関数は、Hono の失効エンドポイントと同じになる。
+
+## revocationRequestOf <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/request.ts#revocationRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:revocation -->
+Hono の `features/revocation/endpoints/revocation/request.ts` と同じ内容の共有のマッパー（import の拡張子だけが違う）。`revoke()` が受け取った `Request` から、ステップが読む `Content-Type`、`Authorization` とボディを取り出す。ボディは一度だけ読み、読めなければ `null` を返す。
+今までの処理は `Content-Type` を確かめてからボディを読んだが、これからは確かめる前に読む。応答は変わらない。
+今までの処理はボディを読めないと `revoke()` の外まで投げ、Next.js の既定の 500 になっていた。これからは `parseRevocationRequest()` が、Hono と同じキャッシュさせない 500 の `server_error`（JSON）にする。
+
+## noStore <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/response.ts#noStore -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:revocation -->
+Hono と同じ内容の共有のファイルにある関数。応答の記述に `Cache-Control: no-store` と `Pragma: no-cache` を足し、レスポンスが指定したヘッダーを同じ名前なら優先する。今までの処理は、成功の `Response` と `oauthError()`（`noStoreJson()`）に、同じ二つのヘッダーを付けていた。
+
+## authenticateRevocationClient <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/authenticate-client.ts#authenticateRevocationClient -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:revocation -->
+Hono と同じ内容の共有のステップ。今までの処理と同じ順に、資格情報を取り出し、クライアントを探し、認証方式と資格情報を確かめる。パブリッククライアントは `client_id` だけで通る。
+クライアントは、`provider.ts` の `clientResolver` の代わりに依存の `tokenClientResolver` から探す。どちらも `db/` の登録済みのクライアント（`registeredClients`）に機能のフックが手を加えたもので、同じクライアントを返す。`verifyPresentedClientCredential()` には、`assembledDependencies` の代わりに依存を渡す。
+
+## isFormUrlEncoded <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/parse-request.ts#isFormUrlEncoded -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:revocation -->
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（PAR、デバイス認可など）が使うので残す。
+
+## parseRevocationRequest <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/parse-request.ts#parseRevocationRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:revocation -->
+Hono と同じ内容の共有のステップ。今までの処理と同じく、`Content-Type` がフォームの形式でなければ 400 の `invalid_request` にする。応答を返す代わりに `RevocationEndpointError` を投げ、`[respond-error]` のブロックに返させる。ボディを読めなかったとき（`null`）は投げて、500 の `server_error` にする。同じパラメーターを繰り返したときに最後の値を使うのは、今までの `Object.fromEntries()` と同じである。
+
+## resolveRevocationTokenTarget <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/resolve-token.ts#resolveRevocationTokenTarget -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:revocation -->
+Hono と同じ内容の共有のステップ。今までの処理と同じ順に、`token` と呼び出し元のクライアントを確かめ、`token_type_hint` の順でトークンを探す。
+リゾルバは、ルートのモジュール変数（`createRevocationResolvers(stores)`）の代わりに、revocation の機能の `context` のフックが依存に足したもの（`revocationResolvers`）を読む。フックは同じ `stores` からリゾルバを作る。
+
+## respondRevocationError <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/respond-error.ts#respondRevocationError -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:revocation -->
+Hono と同じ内容の共有のステップ。今までの `catch` の処理と同じく、`TokenError` と `RevocationError` はそのステータス、`error`、`error_description`、`WWW-Authenticate` で、ほかの値は 500 の `server_error` で、キャッシュさせない応答の記述にする。`parseRevocationRequest()` が投げる `RevocationEndpointError` は、そのレスポンス（400 の `invalid_request`）をそのまま返す。
+
+## respondRevocation <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/respond.ts#respondRevocation -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:revocation -->
+Hono と同じ内容の共有のステップ。今までの処理と同じく、ボディの無い 200 に `Cache-Control: no-store` と `Pragma: no-cache` を付けた応答の記述を返す。レスポンスにするのは `POST` の `toResponse()` である。
+
+## revokeToken <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/revoke-token.ts#revokeToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:revocation -->
+Hono と同じ内容の共有のステップ。今までの処理と同じく、トークンが見つからなければ何もせず、ほかのクライアントのトークンを `invalid_grant` で拒み、トークンを失効させ、リフレッシュトークンなら同じグラントのアクセストークンも失効させる。リゾルバは依存（`revocationResolvers`）から読む。
+
+## POST <!-- nextjs:app/(revocation)/revoke/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return withCors(request, clientCors, …)`: 引数の 式を書き換えた / `revoke()` の呼び出し: 引数 `deps` を足した / `toResponse()` の呼び出し を足した / `withCors()` の呼び出し: 引数の 式を書き換えた -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、`revoke()` が返した応答の記述を `toResponse()` でレスポンスにして、今までどおり `clientCors` のヘッダーを付ける。
+署名鍵を読み込めないときは、503 の `server_error`（`signingKeysUnavailable()`）で応答するようになる。今までの失効エンドポイントは、鍵を読まずに応答していた。鍵を使わないエンドポイントも止めるのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。

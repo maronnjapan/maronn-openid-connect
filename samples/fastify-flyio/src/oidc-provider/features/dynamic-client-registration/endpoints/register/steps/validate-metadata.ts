@@ -5,11 +5,10 @@ import {
   type DynamicallyRegisteredClient,
 } from '@maronn-openid-connect/experimental/dynamic-client-registration';
 import type { ProviderConfig } from '../../../../../config.js';
-import { supportedResponseTypes } from '../../../../../endpoints/authorize/response-type.js';
 import { step } from '../../../../../endpoints/step.js';
 import { CUSTOM_SCOPES, STANDARD_SCOPES } from '../../../../../scopes.js';
 import { features } from '../../../../enabled.js';
-import { discoveryOf, tokenGrantsOf } from '../../../../feature.js';
+import { discoveryOf, supportedResponseTypesOf, tokenGrantsOf } from '../../../../feature.js';
 import type { DynamicClientRegistrationConfig } from '../../../config.js';
 
 export const meta = step({
@@ -61,7 +60,7 @@ export function validateRegistrationMetadata(
 ): DynamicallyRegisteredClient {
   const config: DynamicClientRegistrationConfig = c.get('dynamicClientRegistrationConfig');
   const providerConfig: ProviderConfig = c.get('config');
-  const responseTypes = supportedResponseTypes();
+  const responseTypes = supportedResponseTypesOf(features);
   const requestObjectSigningAlgs = registrableRequestObjectSigningAlgs(providerConfig);
   const requestUris = requestUriRegistrationPolicyOf(providerConfig);
   const validated = validateClientMetadata(metadata, {

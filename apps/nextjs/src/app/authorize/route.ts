@@ -56,7 +56,7 @@ import {
 import { resolveJarmResponseContext } from '../_oidc-provider/features/jarm/authorize';
 import { resolvePushedAuthorizationRequest } from '../_oidc-provider/features/par/authorize';
 import { fetchRequestUri, resolveRequestObject } from '../_oidc-provider/features/request-object/authorize';
-import { responseTypesOf, tokenGrantsOf } from '../_oidc-provider/features/feature';
+import { supportedResponseTypesOf, tokenGrantsOf } from '../_oidc-provider/features/feature';
 import { features } from '../_oidc-provider/features/enabled';
 import {
   clientResolver,
@@ -199,11 +199,8 @@ async function authorize(request: NextRequest, parsed: UniqueParams): Promise<Re
     validateRequestObjectConsistency(params, requestObjectClaims, redirectUri, state);
 
     // `response_type` が、OP の応答するレスポンスタイプのどれかで、しかもクライアントに登録されていることを確かめる。
-    // OP が応答するのは、`code` と、機能が応答するレスポンスタイプ（各機能の `feature.ts` の `authorize.responseTypes`）である。
-    const responseType = validateResponseType(params, client, redirectUri, state, [
-      'code',
-      ...responseTypesOf(features),
-    ]);
+    // OP が応答するのは、`code` と、機能が応答するレスポンスタイプ（features/feature.ts の `supportedResponseTypesOf()`）である。
+    const responseType = validateResponseType(params, client, redirectUri, state, supportedResponseTypesOf(features));
 
     // `scope` がクエリにある（OIDC Core 1.0 §6.1）ことを確かめ、スコープを取り出す。
     // 設定の `requireOpenIdScope` が `true` なら、`openid` を含まないリクエストを `invalid_scope` で拒否する（同 §3.1.2.1）。

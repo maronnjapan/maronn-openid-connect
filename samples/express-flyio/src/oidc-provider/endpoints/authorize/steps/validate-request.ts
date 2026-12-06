@@ -22,10 +22,9 @@ import {
   type ValidatedAuthorizationRequest,
 } from '@maronn-openid-connect/core';
 import { features } from '../../../features/enabled.js';
-import { tokenGrantsOf } from '../../../features/feature.js';
+import { supportedResponseTypesOf, tokenGrantsOf } from '../../../features/feature.js';
 import { findUnsupportedScopes } from '../../../scopes.js';
 import type { AuthorizationRequestInput } from '../outcome.js';
-import { supportedResponseTypes } from '../response-type.js';
 import { step } from '../../step.js';
 
 export const meta = step({
@@ -94,8 +93,8 @@ export async function validateAuthorizationRequestParams(
   validateRequestObjectConsistency(params, requestObjectClaims, redirectUri, state);
 
   // `response_type` が、OP の応答するレスポンスタイプのどれかで、しかもクライアントに登録されていることを確かめる。
-  // OP が応答するのは、`code` と、機能が応答するレスポンスタイプ（`response-type.ts` の `supportedResponseTypes()`）である。
-  const responseType = validateResponseType(params, client, redirectUri, state, supportedResponseTypes());
+  // OP が応答するのは、`code` と、機能が応答するレスポンスタイプ（features/feature.ts の `supportedResponseTypesOf()`）である。
+  const responseType = validateResponseType(params, client, redirectUri, state, supportedResponseTypesOf(features));
 
   // `scope` がクエリにある（OIDC Core 1.0 §6.1）ことを確かめ、スコープを取り出す。
   // 設定の `requireOpenIdScope` が `true` なら、`openid` を含まないリクエストを `invalid_scope` で拒否する（同 §3.1.2.1）。

@@ -537,3 +537,129 @@ Next.js の `provider.ts` が、Hono と同じ型の依存（`ProviderDependenci
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: なし -->
 Next.js の Route Handler とページが、Hono と同じ型の依存を受け取って共有のステップへ渡すための関数。署名鍵の読み込み（今の `[load-signing-keys]` のブロック）を依存の組み立てに移した。読み込めなければ `undefined` を返すので、Route Handler は 503（`signingKeysUnavailable()`）で、ページはエラー画面で止める。移したエンドポイントから使う。まだ移していない Route Handler は、モジュール変数を読み続ける。
+
+## validateAuthorizationRequestParams <!-- hono:oidc-provider/endpoints/authorize/steps/validate-request.ts#validateAuthorizationRequestParams -->
+
+<!-- 自動要約: `validateResponseType()` の呼び出し: 引数の `supportedResponseTypes` を `supportedResponseTypesOf` に変えた / `validateResponseType()` の呼び出し: 引数の `features` を足した / `supportedResponseTypes()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
+<!-- 届く先: hono:authorize -->
+OP が応答するレスポンスタイプの一覧を、`endpoints/authorize/response-type.ts` の `supportedResponseTypes()` の代わりに、機能の登録簿の `supportedResponseTypesOf(features)` から得る。ディスカバリーの `build-metadata` のステップを Next.js と同じ内容で共有するために、一覧を求める関数を、両方のツリーにある `features/feature.ts` へ移した。一覧（`code` と、機能が応答するレスポンスタイプ）は変わらない。
+
+<!-- 関連するテスト（64）: should assemble the validated request from every parameter of the request / should accept a scope without openid as an OAuth 2.0 request / should set redirectUriExplicit to false when the request left redirect_uri out / should read the parameters of the Request Object overlay instead of the query / should reject the request parameter with request_not_supported when there is no Request Object overlay / should reject a request of a confidential client without code_challenge with invalid_request / should reject a scope without openid with invalid_scope when requireOpenIdScope is set / should reject a request without scope with invalid_scope / should reject a response type other than code without openid with invalid_scope / should reject a scope the client is not registered for with invalid_scope ほか 54。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 受け付けるレスポンスタイプの一覧は変わらず、一覧を求める関数の置き場所が変わっただけなので、既存のテストがそのまま確かめる。一覧そのものは `features/feature.test.ts` の `supportedResponseTypesOf` のテストで確かめる。
+
+## validateRegistrationMetadata <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.ts#validateRegistrationMetadata -->
+
+<!-- 自動要約: `supportedResponseTypes()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
+<!-- 届く先: hono:register -->
+登録で受け付ける `response_types` を、`supportedResponseTypes()` の代わりに `supportedResponseTypesOf(features)` から得る。置き換えた理由は `validateAuthorizationRequestParams` と同じで、受け付ける値は変わらない。
+
+<!-- 関連するテスト（69）: should build a confidential client with a new client_id, a secret and the RFC 7591 defaults / should build a public client without a secret for token_endpoint_auth_method none / should accept the response types this provider answers / should bound the signed response algs to the algs of the provider signing keys / should build a confidential client without a secret for private_key_jwt / should reject a private_key_jwt registration without keys / should bound the auth methods to those of the registration settings / should run the custom metadata validators of the registration settings / should register a jwks_uri and a request_object_signing_alg / should ignore jwks_uri when the registration settings turn acceptJwksUri off ほか 59。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 受け付ける値は変わらないので、既存のテスト（should accept the response types this provider answers など）がそのまま確かめる。一覧そのものは `features/feature.test.ts` の `supportedResponseTypesOf` のテストで確かめる。
+
+## supportedResponseTypesOf <!-- hono:oidc-provider/features/feature.ts#supportedResponseTypesOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:discovery, hono:authorize, hono:register -->
+OP が応答する `response_type` の一覧（`code` と、機能が応答するレスポンスタイプ）を返す関数を、`endpoints/authorize/response-type.ts` の `supportedResponseTypes()` から機能の登録簿へ移した。Next.js の登録簿にも同じ名前と結果の関数を置き、ディスカバリーの `build-metadata` のステップを両方のツリーで同じ内容にするためである。同じ値は一度だけ含める（今の機能に重なる値はない）。
+
+## registerClient <!-- nextjs:app/(dynamic-client-registration)/register/route.ts#registerClient -->
+
+<!-- 自動要約: `['code', ...responseTypesOf()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
+<!-- 届く先: nextjs:register -->
+受け付ける `response_types` を、自分で並べていた `['code', ...responseTypesOf(features)]` の代わりに、Hono と同じ `supportedResponseTypesOf(features)` から得る。値は変わらない。
+
+<!-- 関連するテスト（61）: should register a client and answer 201 with the issued values and the registered metadata / should refuse a loopback redirect_uri for an implicit client that omits application_type / should register an implicit client for the response types this provider answers / should register a jwks_uri and a request_object_signing_alg and return them in the response / should answer jwks with jwks_uri and an alg the provider does not accept with invalid_client_metadata / should ignore jwks_uri once the config turns acceptJwksUri off / should refuse a loopback http jwks_uri unless allowInsecureClientJwksUri is on / should accept request_object_signing_alg none once unsigned Request Objects are accepted / should bound the signed response algs to the algs of the provider signing keys / should require a Bearer token once the config sets verifyInitialAccessToken ほか 51。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 受け付ける値は変わらないので、既存のテスト（should register an implicit client for the response types this provider answers など）がそのまま確かめる。一覧そのものは `features/feature.test.ts` の `supportedResponseTypesOf` のテストで確かめる。
+
+## publishJwks <!-- nextjs:app/.well-known/jwks.json/route.ts#publishJwks -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:jwks -->
+JWKS の Route Handler のブロックを、Hono と同じ marker と並び（`collect-public-keys`、`export-jwks`、`respond`）で共有のステップを呼ぶ形にした関数。依存を受け取り、応答の記述を返す。Hono の `publishJwks()` と同じく、鍵を JWK に書き出せないときは 500 の `server_error` の JSON で応答する。今までは処理されない例外で、Next.js が 500 にしていた。marker を持つこの関数がエンドポイントの根になり、GET（CORS）と、GET が呼ぶ `dependencies()` の署名鍵の検証は根から届かなくなる。根から届く core の関数は Hono の JWKS と同じになる。
+
+## discovery <!-- nextjs:app/.well-known/openid-configuration/route.ts#discovery -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:discovery -->
+ディスカバリーの Route Handler のブロックを、Hono と同じ marker と並び（`collect-signing-algorithms`、`build-metadata`、`respond`）で共有のステップを呼ぶ形にした関数。依存を受け取り、応答の記述を返す。`[load-signing-keys]` のブロックは、依存の組み立て（`provider.ts` の `dependencies()`）に移った。メタデータの中身と並びは変わらない。署名鍵の検証（`validateSigningKeySet()` から呼ぶ core の `assertKeyStrength()` など）は、GET が呼ぶ `dependencies()` の中で行うので、このエンドポイントの根からは届かなくなる。鍵をアプリのミドルウェアで読む Hono と同じで、根から届く core の関数は Hono のディスカバリーと同じになる。
+
+## buildDiscoveryMetadata <!-- nextjs:app/_oidc-provider/endpoints/discovery/steps/build-metadata.ts#buildDiscoveryMetadata -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:discovery -->
+Hono の `endpoints/discovery/steps/build-metadata.ts` と同じ内容の共有のステップ（import の拡張子だけが違う）。今までの Route Handler の `[build-metadata]` と `[respond]` のブロックが組み立てていたメタデータと同じものを返す。
+
+## collectAdvertisedSigningKeys <!-- nextjs:app/_oidc-provider/endpoints/discovery/steps/collect-signing-algorithms.ts#collectAdvertisedSigningKeys -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:discovery -->
+Hono と同じ内容の共有のステップ。今までのブロックが署名鍵から求めていた、ID トークンの署名鍵と UserInfo の署名アルゴリズムを、依存の鍵の集合から求める。
+
+## respondDiscovery <!-- nextjs:app/_oidc-provider/endpoints/discovery/steps/respond.ts#respondDiscovery -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:discovery -->
+Hono と同じ内容の共有のステップ。今までと同じく、`Cache-Control: public, max-age=3600` を付けた 200 の応答の記述を返す。
+
+## collectPublishedKeys <!-- nextjs:app/_oidc-provider/endpoints/jwks/steps/collect-public-keys.ts#collectPublishedKeys -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:jwks -->
+Hono と同じ内容の共有のステップ。汎用、ID トークン用、UserInfo 用の鍵の集合を、今までと同じ順につなぐ。
+
+## buildJwksDocument <!-- nextjs:app/_oidc-provider/endpoints/jwks/steps/export-jwks.ts#buildJwksDocument -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:jwks -->
+Hono と同じ内容の共有のステップ。今までの `publishedKeys()` と書き出しを合わせたもので、同じ `kid` の鍵を一度だけ含めて JWK Set にする。鍵が一つもないときは投げるが、Next.js では `dependencies()` が空の集合を先に拒むので、ここには届かない。
+
+## respondJwks <!-- nextjs:app/_oidc-provider/endpoints/jwks/steps/respond.ts#respondJwks -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:jwks -->
+Hono と同じ内容の共有のステップ。今までと同じく、`Cache-Control: public, max-age=3600` を付けた 200 の応答の記述を返す。
+
+## supportedResponseTypesOf <!-- nextjs:app/_oidc-provider/features/feature.ts#supportedResponseTypesOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:discovery, nextjs:authorize, nextjs:register -->
+Hono の登録簿と同じ名前と結果の関数。共有のステップ（`build-metadata`）が両方のツリーで同じ import になるように足した。Next.js の認可リクエストの検証と動的クライアント登録も、自分で並べていた `['code', ...responseTypesOf(features)]` の代わりにこれを使う。
+
+## authorize <!-- nextjs:app/authorize/route.ts#authorize -->
+
+<!-- 自動要約: `validateResponseType()` の呼び出し: 引数の 式を書き換えた / `responseTypesOf()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
+<!-- 届く先: nextjs:authorize -->
+OP が応答するレスポンスタイプの一覧を、自分で並べていた `['code', ...responseTypesOf(features)]` の代わりに、Hono と同じ `supportedResponseTypesOf(features)` から得る。値は変わらない。
+
+<!-- 関連するテスト（36）: should let the authorization endpoint use the request_uri once / should redirect invalid_request with the state for a dpop_jkt that is not a thumbprint, and store no transaction / should keep the confirmation in the transaction the login and consent screens continue / should store the transaction of a request without dpop_jkt, or with an empty one, without cnf / should bind the transaction to the dpop_jkt of the signed Request Object, not to the one of the query / should bind the transaction to the dpop_jkt pushed to the PAR endpoint / should bind the code issued for SSO with prior consent to dpop_jkt / should bind the code the consent screen issues from the transaction of the request / should exchange the code only with a proof of the key of dpop_jkt (RFC 9449 Figure 5) / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request ほか 26。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 受け付けるレスポンスタイプの一覧は変わらないので、既存のルートのテストがそのまま確かめる。一覧そのものは `features/feature.test.ts` の `supportedResponseTypesOf` のテストで確かめる。
+
+## GET <!-- nextjs:app/.well-known/jwks.json/route.ts#GET -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return withCors(request, publicCors, …)`: 引数の 式を書き換えた / `jwks()` の呼び出し を `publishJwks()` の呼び出し に置き換えた / `toResponse()` の呼び出し を足した / `withCors()` の呼び出し: 引数の 式を書き換えた -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、署名鍵を読み込めなければ、今までと同じ 503（`signingKeysUnavailable()`）で応答する。読み込めれば `publishJwks()` の応答の記述を `toResponse()` でレスポンスにする。どちらにも今までどおり `publicCors` のヘッダーを付ける。
+
+## GET <!-- nextjs:app/.well-known/openid-configuration/route.ts#GET -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return withCors(request, publicCors, …)`: 引数の `await providerMetadata` を `toResponse` に変えた / `return withCors(request, publicCors, …)`: 引数の `discovery(deps)` を足した / `providerMetadata()` の呼び出し を `discovery()` の呼び出し に置き換えた / `toResponse()` の呼び出し を足した -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、署名鍵を読み込めなければ、今までと同じ 503（`signingKeysUnavailable()`）で応答する。読み込めれば `discovery()` の応答の記述を `toResponse()` でレスポンスにする。どちらにも今までどおり `publicCors` のヘッダーを付ける。
+
+## contribute <!-- nextjs:app/_oidc-provider/endpoints/step.ts#contribute -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+共有のファイル `endpoints/step.ts` の一部。Hono などの graph が読む説明の関数で、Next.js では使わないが、ファイルを両方のツリーで同じ内容にするために置く。
+
+## defineEndpoint <!-- nextjs:app/_oidc-provider/endpoints/step.ts#defineEndpoint -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+共有のファイル `endpoints/step.ts` の一部。Hono などの `endpoint.ts` が使う関数で、Next.js では使わないが、ファイルを両方のツリーで同じ内容にするために置く。Next.js の Route Handler の説明（`endpoint.ts`）は、今までどおり `_oidc-provider/endpoint.ts` の `defineEndpoint()` で書く。
+
+## step <!-- nextjs:app/_oidc-provider/endpoints/step.ts#step -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono の `endpoints/step.ts` と同じ内容の共有のファイル。共有のステップが `step()` で説明（`meta`）を書くので、Next.js にも置いた。

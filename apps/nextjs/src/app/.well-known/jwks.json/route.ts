@@ -5,15 +5,26 @@
  * rotated-out keys, so tokens signed before a rotation keep verifying until
  * they expire. A kid appears once; of the keys without a kid only the newest
  * one (the first, since a set lists its newest key first) is published.
+ *
+ * Each block of publishJwks() calls one step of the endpoint
+ * (_oidc-provider/endpoints/jwks/steps/), the same functions the pipelines of
+ * the other frameworks call, in the same order. The blocks take the
+ * dependencies of the request and return the response as a description; GET
+ * turns it into the Response (http.ts toResponse()).
  */
-import { exportJwks, extractAlgorithmParamsFromJwk, type SigningKey } from '@maronn-openid-connect/core';
-import { loadSigningKeys } from '../../_oidc-provider/provider';
+import type { ProviderDependencies } from '../../_oidc-provider/dependencies';
+import { collectPublishedKeys } from '../../_oidc-provider/endpoints/jwks/steps/collect-public-keys';
+import { buildJwksDocument } from '../../_oidc-provider/endpoints/jwks/steps/export-jwks';
+import { respondJwks } from '../../_oidc-provider/endpoints/jwks/steps/respond';
+import type { EndpointResponse } from '../../_oidc-provider/endpoints/response';
 import {
   corsPreflight,
   publicCors,
   signingKeysUnavailable,
+  toResponse,
   withCors,
 } from '../../_oidc-provider/http';
+import { dependencies } from '../../_oidc-provider/provider';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -21,11 +32,14 @@ export const runtime = 'nodejs';
 /**
  * JWK Set に CORS のヘッダーを付けて応答する。
  *
- * GET `/.well-known/jwks.json` に、`jwks()` のレスポンスで応答する。
+ * GET `/.well-known/jwks.json` に、`publishJwks()` の応答で応答する。
  * 付けるのは `publicCors` のヘッダーなので、どのオリジンからも読める。
+ * 署名鍵を読み込めないときは、503 の `server_error` で応答する（`signingKeysUnavailable()`）。
  */
 export async function GET(request: Request): Promise<Response> {
-  return withCors(request, publicCors, await jwks());
+  const deps = await dependencies();
+  if (deps === undefined) return withCors(request, publicCors, signingKeysUnavailable());
+  return withCors(request, publicCors, toResponse(await publishJwks(deps)));
 }
 
 /**
@@ -38,54 +52,24 @@ export function OPTIONS(request: Request): Response {
 }
 
 /**
- * すべての署名鍵の公開鍵の JWK Set で応答する。
+ * 登録したすべての署名鍵の公開鍵を、キャッシュしてよい JWK Set の応答にして返す。
  *
- * 汎用、ID トークン用、UserInfo 用の鍵の集合をこの順につなぎ、同じ `kid` の鍵は 1 つだけ含める（`publishedKeys()`）。
- * 各鍵の公開 JWK を検証用の鍵として読み込み直し、`use`、`alg`、`kid` を付けた JWK にする（core の `exportJwks()`）。
- * レスポンスは 1 時間キャッシュしてよい（`Cache-Control: public, max-age=3600`）。
- * 署名鍵を読み込めないときは、503 の `server_error` で応答する。
- *
- * 鍵を入れ替えた後も集合に残した鍵は公開し続けるので、その鍵で署名したトークンも検証できる。
- * `kid` のない鍵は、最も新しいものだけを公開する。
+ * 鍵の集合が空のとき、または鍵を書き出せないときは、500 の `server_error` の応答を返す。
+ * どちらも OP の設定の問題で、呼び出し側の誤りではないためである。
  */
-async function jwks(): Promise<Response> {
-  const keys = await loadSigningKeys().catch(() => null);
-  if (!keys) return signingKeysUnavailable();
+async function publishJwks(deps: ProviderDependencies): Promise<EndpointResponse> {
+  try {
+    // [collect-public-keys] 登録済みの署名鍵をすべて集める
+    const keys = collectPublishedKeys(deps);
 
-  const published = publishedKeys([
-    ...keys.general,
-    ...keys.idToken,
-    ...keys.userinfo,
-  ]);
-  const entries = await Promise.all(
-    published.map(async (key) => ({
-      publicKey: await crypto.subtle.importKey(
-        'jwk',
-        key.publicJwk,
-        extractAlgorithmParamsFromJwk(key.publicJwk),
-        true,
-        ['verify'],
-      ),
-      keyId: key.keyId,
-    })),
-  );
+    // [export-jwks] 公開鍵を JWK Set にまとめる — RFC 7517 §5
+    const jwks = await buildJwksDocument(keys);
 
-  return Response.json(await exportJwks(entries), {
-    headers: { 'Cache-Control': 'public, max-age=3600' },
-  });
-}
-
-/**
- * `kid` ごとに最初の鍵だけを残した配列を返す。
- *
- * `kid` のない鍵は 1 つの `kid` として扱うので、そのうち最初の鍵だけを残す。
- * 鍵の集合は新しい鍵から並ぶので、残るのは最も新しい鍵である。
- */
-function publishedKeys(candidates: readonly SigningKey[]): SigningKey[] {
-  const seenKids = new Set<string>();
-  return candidates.filter((key) => {
-    if (seenKids.has(key.keyId)) return false;
-    seenKids.add(key.keyId);
-    return true;
-  });
+    // [respond] キャッシュ可能な JWK Set で応答する
+    return respondJwks(jwks);
+  } catch {
+    // An empty key set (or a key that cannot be exported) is a configuration
+    // problem of the OP, never the caller's.
+    return { status: 500, body: { error: 'server_error' } };
+  }
 }

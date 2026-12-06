@@ -12,6 +12,7 @@ import {
   loginMethodsOf,
   responseModesOf,
   responseTypesOf,
+  supportedResponseTypesOf,
   tokenGrantsOf,
   type Feature,
 } from './feature';
@@ -237,6 +238,23 @@ describe('responseTypesOf', () => {
 
   it('should return no response type when no feature answers one', () => {
     expect(responseTypesOf([defineFeature({ id: 'a' }), defineFeature({ id: 'b', authorize: {} })])).toEqual([]);
+  });
+});
+
+describe('supportedResponseTypesOf', () => {
+  // OIDC Core 1.0 §3: code, which every provider answers, then the response types of the features.
+  it('should list code, then each response type of the features once, in the order of the features', () => {
+    const features = [
+      defineFeature({ id: 'a', authorize: { responseTypes: ['id_token', 'id_token token'] } }),
+      defineFeature({ id: 'b' }),
+      defineFeature({ id: 'c', authorize: { responseTypes: ['code id_token', 'id_token'] } }),
+    ];
+
+    expect(supportedResponseTypesOf(features)).toEqual(['code', 'id_token', 'id_token token', 'code id_token']);
+  });
+
+  it('should list code alone when no feature answers another response type', () => {
+    expect(supportedResponseTypesOf([defineFeature({ id: 'a' })])).toEqual(['code']);
   });
 });
 

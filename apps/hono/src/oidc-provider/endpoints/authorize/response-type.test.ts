@@ -1,20 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { implicitResponseTypeHandler } from '../../features/implicit-flow/response-type.js';
-import { responseTypeHandlerOf, supportedResponseTypes } from './response-type.js';
-
-describe('supportedResponseTypes', () => {
-  // OIDC Discovery 1.0 §3: code, then the response types of the enabled features.
-  it('should return code followed by the response types of the Implicit Flow and of the Hybrid Flow', () => {
-    expect(supportedResponseTypes()).toEqual([
-      'code',
-      'id_token',
-      'id_token token',
-      'code id_token',
-      'code token',
-      'code id_token token',
-    ]);
-  });
-});
+import { responseTypeHandlerOf } from './response-type.js';
 
 describe('responseTypeHandlerOf', () => {
   it('should return the handler of the feature that answers the response type', () => {

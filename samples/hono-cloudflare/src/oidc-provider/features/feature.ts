@@ -21,6 +21,7 @@
  * in the pipelines (with their imports) and the lines of its steps in the
  * endpoint.ts files (with the edges to and from them).
  */
+import type { AuthorizationResponseType } from '@maronn-openid-connect/core';
 import type { Hono } from 'hono';
 import type { OidcProviderOptions } from '../app.js';
 import type { ProviderConfig } from '../config.js';
@@ -221,6 +222,18 @@ export function responseModesOf(features: readonly Feature[]): AuthorizationResp
  */
 export function responseTypesOf(features: readonly Feature[]): AuthorizationResponseTypeHandler[] {
   return features.flatMap((feature) => feature.authorize?.responseTypes ?? []);
+}
+
+/**
+ * OP が応答する `response_type` の値を返す。
+ *
+ * 値は、どの OP も応答する `code` と、機能のハンドラが応答する値を機能の順に並べたもので、同じ値は一度だけ含める。
+ * 認可リクエストの検証、動的クライアント登録のメタデータの検証、ディスカバリーの `response_types_supported` に使う。
+ *
+ * @spec OIDC Core 1.0 §3
+ */
+export function supportedResponseTypesOf(features: readonly Feature[]): AuthorizationResponseType[] {
+  return [...new Set<AuthorizationResponseType>(['code', ...responseTypesOf(features).flatMap((handler) => handler.names)])];
 }
 
 /**

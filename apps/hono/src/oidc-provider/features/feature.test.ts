@@ -5,6 +5,7 @@ import { createProviderConfig } from '../config.js';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode.js';
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
+import { features as enabledFeatures } from './enabled.js';
 import {
   applyContextOf,
   configOf,
@@ -15,6 +16,7 @@ import {
   responseModesOf,
   responseTypesOf,
   routesOf,
+  supportedResponseTypesOf,
   tokenGrantsOf,
   type Feature,
 } from './feature.js';
@@ -267,6 +269,35 @@ describe('responseTypesOf', () => {
     ];
 
     expect(responseTypesOf(features)).toEqual([idToken, idTokenToken]);
+  });
+});
+
+describe('supportedResponseTypesOf', () => {
+  // OIDC Core 1.0 §3: code, which every provider answers, then the response types of the features.
+  it('should list code, then each response type of the features once, in the order of the features', () => {
+    const features = [
+      defineFeature({ id: 'a', authorize: { responseTypes: [responseType(['id_token', 'id_token token'])] } }),
+      defineFeature({ id: 'b' }),
+      defineFeature({ id: 'c', authorize: { responseTypes: [responseType(['code id_token', 'id_token'])] } }),
+    ];
+
+    expect(supportedResponseTypesOf(features)).toEqual(['code', 'id_token', 'id_token token', 'code id_token']);
+  });
+
+  it('should list code alone when no feature answers another response type', () => {
+    expect(supportedResponseTypesOf([defineFeature({ id: 'a' })])).toEqual(['code']);
+  });
+
+  // OIDC Discovery 1.0 §3: the response types this provider advertises.
+  it('should list code and the response types of the Implicit Flow and of the Hybrid Flow for the enabled features', () => {
+    expect(supportedResponseTypesOf(enabledFeatures)).toEqual([
+      'code',
+      'id_token',
+      'id_token token',
+      'code id_token',
+      'code token',
+      'code id_token token',
+    ]);
   });
 });
 

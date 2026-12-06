@@ -194,6 +194,18 @@ export function responseTypesOf(features: readonly Feature[]): AuthorizationResp
 }
 
 /**
+ * OP が応答する `response_type` の値を返す。
+ *
+ * 値は、どの OP も応答する `code` と、機能が応答する値を機能の順に並べたもので、同じ値は一度だけ含める。
+ * 認可リクエストの検証、動的クライアント登録のメタデータの検証、ディスカバリーの `response_types_supported` に使う。
+ *
+ * @spec OIDC Core 1.0 §3
+ */
+export function supportedResponseTypesOf(features: readonly Feature[]): AuthorizationResponseType[] {
+  return [...new Set<AuthorizationResponseType>(['code', ...responseTypesOf(features)])];
+}
+
+/**
  * クライアントが直接呼ぶエンドポイントの CORS に、機能が加えるヘッダーを返す。
  *
  * ブラウザのクライアントに送らせるリクエストヘッダー（`allowHeaders`）と、読ませるレスポンスヘッダー（`exposeHeaders`）を、機能の順に重複なく並べる。

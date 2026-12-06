@@ -1,9 +1,8 @@
 import { buildProviderMetadata } from '@maronn-openid-connect/core';
 import type { ProviderDependencies } from '../../../dependencies.js';
 import { features } from '../../../features/enabled.js';
-import { discoveryOf, tokenGrantsOf } from '../../../features/feature.js';
+import { discoveryOf, supportedResponseTypesOf, tokenGrantsOf } from '../../../features/feature.js';
 import { ADVERTISED_SCOPES } from '../../../scopes.js';
-import { supportedResponseTypes } from '../../authorize/response-type.js';
 import { step } from '../../step.js';
 
 export const meta = step({
@@ -44,7 +43,7 @@ export function buildDiscoveryMetadata(
     jwksUri: `${issuer}/.well-known/jwks.json`,
     // `code` と、機能が扱うレスポンスタイプ（その機能の feature.ts の `authorize.responseTypes`）を並べる。
     // インプリシットフローは `id_token` と `id_token token` を、ハイブリッドフローは `code id_token`、`code token`、`code id_token token` を加える。
-    responseTypesSupported: supportedResponseTypes(),
+    responseTypesSupported: supportedResponseTypesOf(features),
     // 認可コードフローは、認可レスポンスをクエリで返す（OAuth 2.0 Multiple Response Type Encoding Practices §2.1、OIDC Discovery 1.0 §3）。
     // ほかのレスポンスモード（インプリシットフローとハイブリッドフローのフラグメント、`form_post`、JARM）で応答する機能は、そのモードをこの一覧に加える。
     responseModesSupported: ['query'],

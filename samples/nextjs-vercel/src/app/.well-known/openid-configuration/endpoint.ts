@@ -13,8 +13,8 @@ import { defineEndpoint } from '../../_oidc-provider/endpoint';
 export const endpoint = defineEndpoint({
   path: '/.well-known/openid-configuration',
   steps: [
-    { id: 'load-signing-keys', consumes: [], produces: ['keys'] },
-    { id: 'build-metadata', consumes: ['keys'], produces: ['issuer', 'metadata'] },
-    { id: 'respond', consumes: ['metadata', 'issuer'], produces: [] },
+    { id: 'collect-signing-algorithms', consumes: [], produces: ['idTokenSigningKeys', 'userinfoSigningAlgValues'] },
+    { id: 'build-metadata', consumes: ['idTokenSigningKeys', 'userinfoSigningAlgValues'], produces: ['metadata'] },
+    { id: 'respond', consumes: ['metadata'], produces: [] },
   ],
 });

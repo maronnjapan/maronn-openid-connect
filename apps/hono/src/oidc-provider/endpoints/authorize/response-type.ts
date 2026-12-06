@@ -43,16 +43,6 @@ export interface AuthorizationResponseTypeHandler {
 }
 
 /**
- * OP が応答するレスポンスタイプの一覧を返す。
- *
- * 一覧は、`code` と、有効な機能が応答するレスポンスタイプからなる。
- * 認可リクエストの検証、動的クライアント登録のメタデータの検証、ディスカバリーの `response_types_supported` に使う。
- */
-export function supportedResponseTypes(): AuthorizationResponseType[] {
-  return ['code', ...responseTypesOf(features).flatMap((handler) => handler.names)];
-}
-
-/**
  * レスポンスタイプに応答する機能のハンドラを返す。
  *
  * 引数は、検証済みのリクエストの `response_type` である。

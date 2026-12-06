@@ -49,7 +49,7 @@ import {
   type ParsedClientRegistration,
 } from '@maronn-openid-connect/experimental/dynamic-client-registration';
 import type { ProviderConfig } from '../../_oidc-provider/config';
-import { discoveryOf, responseTypesOf, tokenGrantsOf } from '../../_oidc-provider/features/feature';
+import { discoveryOf, supportedResponseTypesOf, tokenGrantsOf } from '../../_oidc-provider/features/feature';
 import { features } from '../../_oidc-provider/features/enabled';
 import {
   dynamicClientRegistrationConfig,
@@ -175,7 +175,7 @@ async function registerClient(request: Request): Promise<Response> {
     // `jwks_uri` は、設定の `acceptJwksUri` が有効なあいだ、宛先をプロバイダーの設定の `allowInsecureClientJwksUri` に照らして検査して登録し、ここでは取得しない。
     // `request_object_signing_alg` は、request-object の機能がない OP では理解しないメタデータとして無視する。
     // 理解しないメタデータは黙って無視し（RFC 7591 §2 の MUST）、`error_description` はどれもリクエストの値を含まない固定の ASCII の文字列にする。
-    const responseTypes = ['code', ...responseTypesOf(features)];
+    const responseTypes = supportedResponseTypesOf(features);
     const requestObjectSigningAlgs = registrableRequestObjectSigningAlgs(providerConfig);
     // `private_key_jwt` の登録は `jwks` か `jwks_uri` を求め（OIDC Core 1.0 §9）、`token_endpoint_auth_signing_alg` はディスカバリーが公開する alg だけを受け付ける。
     // `request_uris` は OP が `request_uri` に応答するときだけ登録する（`requestUriRegistrationPolicyOf()`）。

@@ -106,7 +106,6 @@
     "apps/nextjs/src/app/_oidc-provider/features/dpop/error-responses.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dpop/par.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dpop/server-nonce.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/dpop/userinfo.ts",
     "apps/nextjs/src/app/_oidc-provider/features/hybrid-flow/authorize.ts",
     "apps/nextjs/src/app/_oidc-provider/features/hybrid-flow/consent.ts",
     "apps/nextjs/src/app/_oidc-provider/features/implicit-flow/authorize.ts",
@@ -118,8 +117,7 @@
   ],
   "steps-differ": [
     "apps/nextjs/src/app/(introspection)/introspect/endpoint.ts",
-    "apps/nextjs/src/app/authorize/endpoint.ts",
-    "apps/nextjs/src/app/userinfo/endpoint.ts"
+    "apps/nextjs/src/app/authorize/endpoint.ts"
   ],
   "shared-file-differs": [
     "apps/nextjs/src/app/_oidc-provider/client-display.ts",
@@ -134,7 +132,6 @@
     "apps/nextjs/src/app/_oidc-provider/features/dpop/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dpop/error-responses.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dpop/nonce.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/dpop/resource.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dpop/server-nonce.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dynamic-client-registration/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/form-post-response-mode/response-mode.ts",

@@ -7,7 +7,7 @@
  * steps need the endpoint responses.
  */
 import { TokenEndpointError } from '../../endpoints/token/response';
-import { UserInfoEndpointError } from '../../../userinfo/response';
+import { UserInfoEndpointError } from '../../endpoints/userinfo/response';
 import { isDpopError } from './errors';
 
 /**

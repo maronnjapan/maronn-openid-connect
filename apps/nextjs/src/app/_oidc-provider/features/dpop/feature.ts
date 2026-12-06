@@ -15,8 +15,9 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * [verify-dpop-proof] block rejects it then. The UserInfo endpoint takes a
  * token presented with the DPoP scheme and its proof (the
  * [read-dpop-access-token] block of userinfo/route.ts, which calls
- * ./userinfo.ts) and lets a bound token be used only with a proof of its key,
- * never as a Bearer token ([verify-dpop-access-token]). The authorization
+ * ./steps/read-dpop-access-token.ts) and lets a bound token be used only with
+ * a proof of its key, never as a Bearer token ([verify-dpop-access-token],
+ * ./steps/verify-dpop-access-token.ts). The authorization
  * endpoint reads the dpop_jkt of a request (the [validate-dpop-jkt] block of
  * authorize/route.ts, which calls ./authorize.ts) and binds the code issued
  * for it to that key.
@@ -43,7 +44,8 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * [read-dpop-access-token] block of userinfo/route.ts gives every response
  * from then on to a request presented with the DPoP scheme a new nonce of the
  * protected resource and rejects a proof without a nonce it recently provided
- * (./userinfo.ts, which calls ./server-nonce.ts). At all three endpoints,
+ * (./steps/read-dpop-access-token.ts, which calls ./server-nonce.ts). At all
+ * three endpoints,
  * when the nonce secret is shorter than 32 bytes, a response that would
  * carry a nonce becomes a 500 without one.
  * The checks it calls are the modules of this directory (proof.ts, with
@@ -60,10 +62,10 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * which provider.ts, config.ts and http.ts import, so they import neither
  * provider.ts nor http.ts. The same holds for the modules config.ts imports
  * (jwk.ts, base64url.ts and errors.ts). server-nonce.ts imports http.ts,
- * and the steps of the token endpoint (steps/), par.ts and userinfo.ts
- * import it with error-responses.ts (par.ts and userinfo.ts also read
- * provider.ts), so no file the feature list loads imports them:
- * token/route.ts, userinfo/route.ts and (par)/par/route.ts do. proof.ts
+ * and the steps of the token and UserInfo endpoints (steps/) and par.ts
+ * import it with error-responses.ts (par.ts also reads provider.ts), so no
+ * file the feature list loads imports them: token/route.ts,
+ * userinfo/route.ts and (par)/par/route.ts do. proof.ts
  * takes the dependencies and imports neither. nonce.ts imports base64url.ts
  * and shared.ts only; only proof.ts and server-nonce.ts import it. register.ts imports nothing;
  * only (dynamic-client-registration)/register/route.ts imports it.

@@ -1,18 +1,15 @@
 /**
- * What the UserInfo endpoint (route.ts) answers, the failure a block answers
- * with a fixed response, and the challenges (WWW-Authenticate) of its
- * failures.
+ * What the UserInfo endpoint answers, the failure a step answers with a
+ * fixed response, and the challenges (WWW-Authenticate) of its failures.
  */
+import type { EndpointResponse } from '../response';
 
-/** What the UserInfo endpoint answers; respondUserInfo() of route.ts turns it into HTTP. */
-export interface UserInfoEndpointResponse {
-  status: number;
-  /** A JSON body (application/json). */
-  body?: object;
-  /** A raw body with its own Content-Type (the signed JWT, application/jwt). */
-  text?: string;
-  headers?: Record<string, string>;
-}
+/**
+ * What the UserInfo endpoint answers: a JSON body, or the signed JWT as text
+ * with its own Content-Type (application/jwt). respondUserInfo() adds the
+ * no-store pair every answer carries.
+ */
+export type UserInfoEndpointResponse = EndpointResponse;
 
 /**
  * The challenge (RFC 9110 §11.6.1) of one authentication scheme the UserInfo
@@ -29,10 +26,10 @@ export interface UserInfoChallenge {
 export const BEARER_CHALLENGE: UserInfoChallenge = { scheme: 'Bearer', parameters: ['realm="UserInfo"'] };
 
 /**
- * The challenges a failure of the UserInfo endpoint answers with. route.ts
- * declares them before its first block; the block of a feature that accepts
- * a scheme of its own adds its challenge to `offered`, and sets `scheme` when
- * the request presented its token with it.
+ * The challenges a failure of the UserInfo endpoint answers with. The
+ * pipeline declares them before its first step; the block of a feature that
+ * accepts a scheme of its own adds its challenge to `offered`, and sets
+ * `scheme` when the request presented its token with it.
  */
 export interface UserInfoChallenges {
   /** The challenge of every scheme the endpoint accepts, in the order WWW-Authenticate lists them. */
@@ -60,17 +57,16 @@ export interface UserInfoChallengeError {
 }
 
 /**
- * A failure a block answers with a fixed response: a malformed request, a
+ * A failure a step answers with a fixed response: a malformed request, a
  * missing token, or a server configuration problem.
  */
 export class UserInfoEndpointError extends Error {
   constructor(
     readonly response: UserInfoEndpointResponse,
     /**
-     * The challenges respondUserInfoError() of route.ts adds to the response:
-     * none when omitted; `'without-error'` when the request included no
-     * authentication information (RFC 6750 §3.1); otherwise with the error
-     * they deliver.
+     * The challenges respondUserInfoError() adds to the response: none when
+     * omitted; `'without-error'` when the request included no authentication
+     * information (RFC 6750 §3.1); otherwise with the error they deliver.
      */
     readonly challenge?: 'without-error' | UserInfoChallengeError,
   ) {

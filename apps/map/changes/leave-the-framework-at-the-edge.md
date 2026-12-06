@@ -732,12 +732,6 @@ Hono の `features/dpop/proof.ts` と同じ内容の共有のファイルにし�
 <!-- 届く先: nextjs:token, nextjs:par -->
 引数の名前を、Hono の共有の関数と同じ `config` にした。振る舞いは変わらない。
 
-## provideDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#provideDpopNonce -->
-
-<!-- 自動要約: 宣言を `provideDpopNonce(request, server)` から `provideDpopNonce(deps, request, server)` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `process.env` を `deps` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた / `setResponseHeader()` の呼び出し: 引数の `deps.` を足した / `issueDpopNonce()` の呼び出し: 引数の `deps.` を足した / JSDoc を変えた -->
-<!-- 届く先: nextjs:userinfo -->
-依存を最初の引数に受け取り、DPoP の nonce の秘密と issuer を依存（`deps.dpopNonceSecret`、`deps.config`）から読む。UserInfo のブロックは `provider.ts` の `assembledDependencies` を渡す。nonce を `setResponseHeader()` でレスポンスに預けるのは変わらない。
-
 ## requireDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#requireDpopNonce -->
 
 <!-- 自動要約: 宣言を `requireDpopNonce(request, server)` から `requireDpopNonce(deps, dpopHeader, server, responseHeaders)` に変えた / `readDpopProofHeader()` の呼び出し: 引数の 式を書き換えた / `return undefined`: `undefined` を足した / 処理 `const config = deps.config` を足した / `dpopNonceKeyOf()` の呼び出し: 引数の `process.env` を `deps` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた -->
@@ -749,12 +743,6 @@ Hono と同じ形にした。依存、`DPoP` ヘッダーの値、nonce のサ�
 <!-- 自動要約: 宣言を `resourceServerNonceOf(settings)` から `resourceServerNonceOf(config)` に変えた / `return config.dpopNonceRequiredAtResourceServer ?…`: `settings` を `config` に変えた -->
 <!-- 届く先: nextjs:userinfo -->
 `authorizationServerNonceOf` と同じく、引数の名前を Hono と同じ `config` にした。振る舞いは変わらない。
-
-## readDpopUserInfoRequest <!-- nextjs:app/_oidc-provider/features/dpop/userinfo.ts#readDpopUserInfoRequest -->
-
-<!-- 自動要約: `await provideDpopNonce()` の呼び出し: 引数 `assembledDependencies` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `assembledDependencies` を足した -->
-<!-- 届く先: nextjs:userinfo -->
-次の nonce を渡す `provideDpopNonce()` と DPoP proof の検査に、`provider.ts` の `assembledDependencies` を渡す。UserInfo エンドポイントが依存を受け取るまでのつなぎで、振る舞いは変わらない。
 
 ## endSession <!-- nextjs:app/(rp-initiated-logout)/logout/route.ts#endSession -->
 
@@ -1123,3 +1111,93 @@ JSON と署名した JWT を選ぶ条件、鍵の選び方、鍵が無いとき�
 <!-- 届く先: なし -->
 ルートのハンドラーを、依存、`c.req.raw` と `responseHeaders` を `userinfo()` に渡し、返った記述を `sendResponse()` でレスポンスにするだけの縁にする。
 GET と POST の両方に登録するので、token のようにルートの中に書かず、名前を付けた関数にしている。引数の型は Hono の `Context` ではなく形（`RouterContext` と `req.raw`）で書き、CLI が生成する Express と Fastify の `WebContext` でもそのまま使えるようにする。
+
+## userInfoRequestOf <!-- nextjs:app/_oidc-provider/endpoints/userinfo/request.ts#userInfoRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:userinfo -->
+Hono の `endpoints/userinfo/request.ts` と同じ内容の共有のマッパー（import の拡張子だけが違う）。`userinfo()` が受け取った `Request` から、ステップが読む HTTP メソッド、`Authorization`、`Content-Type` とボディを取り出す。Bearer のブロックと dpop の機能のブロックが同じボディを見るので、ボディはブロックの前で一度だけ読み、読めなければ `null` を返す。今までは dpop のブロックと Bearer のブロックのどちらか一方だけがボディを読むように分けていた。
+
+## buildUserInfoResponse <!-- nextjs:app/_oidc-provider/endpoints/userinfo/steps/build-response.ts#buildUserInfoResponse -->
+
+<!-- 自動要約: app/userinfo/route.ts から移した / 宣言を `buildUserInfoResponse(clientId, claims, keys)` から `buildUserInfoResponse(deps, tokenInfo, claims)` に変えた / `()` の呼び出し: `deps.` を足した / `()` の呼び出し: `tokenInfo.` を足した / 処理 `const requestedUserinfoAlg = client?.userinfoSign…`: `alg` を `requestedUserinfoAlg` に変えた / 条件 `!requestedUserinfoAlg`: `client || !alg` を `requestedUserinfoAlg` に変えた -->
+<!-- 届く先: nextjs:userinfo -->
+`route.ts` の関数を、Hono と同じ内容の共有のステップに移した。クライアント、設定、UserInfo の署名鍵を、`provider.ts` のモジュール変数と `[load-signing-keys]` のブロックの鍵の代わりに依存（`clientResolver`、`config`、`userinfoSigningKeys`）から読む。JSON と署名した JWT を選ぶ条件（クライアントがもう登録されていなければ JSON）、鍵の選び方、鍵が無いときの 500 は変わらない。
+
+## parseUserInfoRequest <!-- nextjs:app/_oidc-provider/endpoints/userinfo/steps/parse-access-token.ts#parseUserInfoRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:userinfo -->
+Hono と同じ内容の共有のステップ。今までの `route.ts` の `parseBearerAccessToken()` と `extractAccessToken()` の代わりに、マッパーが取り出した値からトークンを読む。ヘッダーとフォームのボディの読み方、二つの方法を使ったときの 400、トークンが無いときの 401、フォームの POST のボディを読めないときのチャレンジの付かない 400 は変わらない。ボディに `access_token` を繰り返したリクエストだけは、Hono と同じく最後の値を読む（今までの Next.js は最初の値を読んだ）。
+
+## readBearerToken <!-- nextjs:app/_oidc-provider/endpoints/userinfo/steps/parse-access-token.ts#readBearerToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:userinfo -->
+共有のステップのファイルの中の関数で、Hono と同じく `Authorization` の値から Bearer のトークンを読む。`http.ts` の同じ名前の関数と同じ規則で、`http.ts` の関数は登録エンドポイントが今も使う。共有のファイルは `http.ts` を読まないので、ステップのファイルに置く。
+
+## resolveUserInfoToken <!-- nextjs:app/_oidc-provider/endpoints/userinfo/steps/resolve-access-token.ts#resolveUserInfoToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:userinfo -->
+Hono と同じ内容の共有のステップ。今までの `[resolve-access-token]` のブロックと同じ順に、トークンの登録、期限、`openid` スコープ、オーディエンスを確かめる。リゾルバと issuer は `provider.ts` のモジュール変数の代わりに依存（`accessTokenResolver`、`config`）から読む。どちらも同じオブジェクトである。
+
+## resolveUserInfoResponseClaims <!-- nextjs:app/_oidc-provider/endpoints/userinfo/steps/resolve-claims.ts#resolveUserInfoResponseClaims -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:userinfo -->
+Hono と同じ内容の共有のステップ。今までの `[resolve-claims]` のブロックと同じく、スコープでクレームを絞り、個別に要求されたクレームを重ねる。リゾルバは依存（`userClaimsResolver`）から読む。
+
+## respondUserInfoError <!-- nextjs:app/_oidc-provider/endpoints/userinfo/steps/respond-error.ts#respondUserInfoError -->
+
+<!-- 自動要約: app/userinfo/route.ts から移した / 宣言（引数か戻り値の型）を変えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:userinfo -->
+`route.ts` の関数を、Hono と同じ内容の共有のステップに移した。HTTP のレスポンスの代わりに、エラーのレスポンスを記述として返す。投げられた値ごとのステータス、ボディ、チャレンジと、キャッシュさせないヘッダーは変わらない。
+
+## respondUserInfo <!-- nextjs:app/_oidc-provider/endpoints/userinfo/steps/respond.ts#respondUserInfo -->
+
+<!-- 自動要約: app/userinfo/route.ts から移した / 宣言（引数か戻り値の型）を変えた / 処理 `const headers = { Cache-Control, Pragma, ...respo…` を足した / `return { ...response, headers }`: 式を書き換えた / `return { ...response, body, headers }`: 式を書き換えた / `noStoreJson()` の呼び出し を消した -->
+<!-- 届く先: nextjs:userinfo -->
+`route.ts` の関数を、Hono と同じ内容の共有のステップに移した。今までの `noStoreJson()` と同じく、`Cache-Control: no-store` と `Pragma: no-cache` を付けた応答の記述を返す（ボディが無ければ空のオブジェクト）。レスポンスにするのは `GET` と `POST` の `toResponse()` である。
+
+## provideDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#provideDpopNonce -->
+
+<!-- 自動要約: 宣言を `provideDpopNonce(request, server)` から `provideDpopNonce(deps, server, responseHeaders)` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `process.env` を `deps` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた / `setResponseHeader()` の呼び出し を `issueDpopNonce()` の呼び出し に置き換えた / `issueDpopNonce()` の呼び出し を消した / JSDoc を変えた -->
+<!-- 届く先: nextjs:userinfo -->
+Hono と同じ形にした。`request` の代わりにレスポンスヘッダーを受け取り、次の nonce をその `DPoP-Nonce` に入れる。`setResponseHeader()` で `request` に預けなくてよくなったので、UserInfo エンドポイントは `withCors()` が読む `WeakMap` を使わない。秘密が短いときに nonce を入れずに投げる順は変わらない。
+
+## formBodyHasAccessToken <!-- nextjs:app/_oidc-provider/features/dpop/steps/read-dpop-access-token.ts#formBodyHasAccessToken -->
+
+<!-- 自動要約: app/_oidc-provider/features/dpop/userinfo.ts から移した / 宣言を `formBodyHasAccessToken(request)` から `formBodyHasAccessToken(input)` に変えた / 条件 `input.method !== 'POST'`: `request` を `input` に変えた / 処理 `const mediaType = (input.contentType ?? '').toLow…`: `request.headers` を `input` に変えた / 処理 `const mediaType = (input.contentType ?? '').toLow…`: `get('Content-Type')` を `contentType` に変えた / 条件 `input.body === null` を足した（失敗で抜ける） -->
+<!-- 届く先: nextjs:userinfo -->
+`features/dpop/userinfo.ts` の関数を、Hono と同じ内容の共有のステップに移した。ボディを自分で読まず、`userinfo()` がブロックの前で一度だけ読んだ値を見る。フォームの POST のボディを読めなかったときのチャレンジの付かない 400 は変わらない。
+
+## readDpopUserInfoRequest <!-- nextjs:app/_oidc-provider/features/dpop/steps/read-dpop-access-token.ts#readDpopUserInfoRequest -->
+
+<!-- 自動要約: app/_oidc-provider/features/dpop/userinfo.ts から移した / 宣言を `readDpopUserInfoRequest(request, challenges)` から `readDpopUserInfoRequest(deps, input, proof, challenges, responseHeaders)` に変えた / `challenges.offered.push()` の呼び出し: 引数の `deps.` を足した / `dpopSigningAlgsOf()` の呼び出し: 引数の `deps.` を足した / 条件 `namesBearerAndDpopSchemes(input.authorization)`: `input.` を足した / `namesBearerAndDpopSchemes()` の呼び出し: 引数の `input.` を足した -->
+<!-- 届く先: nextjs:userinfo -->
+`features/dpop/userinfo.ts` の関数を、Hono と同じ内容の共有のステップに移した。`request` と `provider.ts` の `assembledDependencies` の代わりに、依存、マッパーの値、`DPoP` ヘッダーの値、チャレンジ、レスポンスヘッダーを受け取る。チャレンジを足す順、両方のスキームで送ったリクエストの拒否、nonce を確かめる前に渡すことは変わらない。
+
+## userinfo <!-- nextjs:app/userinfo/route.ts#userinfo -->
+
+<!-- 自動要約: 宣言を `userinfo(request)` から `userinfo(deps, request, responseHeaders)` に変えた / `userInfoRequestOf()` の呼び出し を足した / `readDpopUserInfoRequest()` の呼び出し を `readDpopUserInfoRequest()` の呼び出し に置き換えた / `dpopProofOf()` の呼び出し を足した / 条件 `dpopAccessToken`: `dpopAccessToken ??()` を `dpopAccessToken ?? parseUserInfoRequest()` に置き換えた / 条件 `dpopAccessToken`: 引数の 式を書き換えた -->
+<!-- 届く先: nextjs:userinfo -->
+UserInfo エンドポイントのブロックを、Hono のパイプラインと同じ marker と並びで共有のステップを呼ぶ形にした関数。依存、リクエスト、`GET` と `POST` が用意した `responseHeaders` を受け取り、応答の記述を返す。リクエストの値はマッパー（`userInfoRequestOf()`、`dpopProofOf()`）で取り出してステップに渡す。`[load-signing-keys]` のブロックは、依存の組み立て（`provider.ts` の `dependencies()`）に移った。署名鍵の検証は `respondToUserInfo()` が呼ぶ `dependencies()` の中で行うので、このエンドポイントの根からは届かなくなる。トークンエンドポイントと同じく、根から届く core の関数は Hono の UserInfo エンドポイントと同じになる。
+
+## GET <!-- nextjs:app/userinfo/route.ts#GET -->
+
+<!-- 自動要約: `return withCors(request, clientCors, …)`: 引数の `userinfo` を `respondToUserInfo` に変えた / `userinfo()` の呼び出し を `respondToUserInfo()` の呼び出し に置き換えた / `withCors()` の呼び出し: 引数の `userinfo` を `respondToUserInfo` に変えた / JSDoc を変えた -->
+<!-- 届く先: なし -->
+依存を受け取ってレスポンスにする処理を `respondToUserInfo()` に移し、その結果に今までどおり `clientCors` のヘッダーを付ける。
+
+## POST <!-- nextjs:app/userinfo/route.ts#POST -->
+
+<!-- 自動要約: `return withCors(request, clientCors, …)`: 引数の `userinfo` を `respondToUserInfo` に変えた / `userinfo()` の呼び出し を `respondToUserInfo()` の呼び出し に置き換えた / `withCors()` の呼び出し: 引数の `userinfo` を `respondToUserInfo` に変えた / JSDoc を変えた -->
+<!-- 届く先: なし -->
+`GET` と同じく、`respondToUserInfo()` の結果に `clientCors` のヘッダーを付ける。
+
+## respondToUserInfo <!-- nextjs:app/userinfo/route.ts#respondToUserInfo -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+`GET` と `POST` が同じことをするので、一つにまとめた縁の関数。依存を `dependencies()` で受け取り、署名鍵を読み込めなければ、今までの `[load-signing-keys]` のブロックと同じ 503（`signingKeysUnavailable()`）で応答する。読み込めれば `responseHeaders` を用意して `userinfo()` を呼び、返った応答の記述を `toResponse()` でレスポンスにして、ステップが入れたヘッダー（`DPoP-Nonce`）を付ける。

@@ -10,18 +10,18 @@ import { defineEndpoint } from '../_oidc-provider/endpoint';
  * 署名鍵を読み込めないときは、503 で応答する。
  *
  * ここに並べるのは、`route.ts` の UserInfo エンドポイントのステップである。
- * `respond-error` が読む `challenges`（受け付ける認証スキームのチャレンジ）は、`route.ts` が最初のブロックの前で宣言する。
+ * 読む値と決める値は、各ステップの `meta`（`_oidc-provider/endpoints/userinfo/steps/` と、機能の `steps/`）と同じである。
+ * `challenges`（受け付ける認証スキームのチャレンジ）と `userInfoRequest`（マッパーが取り出したリクエストの値）は `userinfo()` が最初のブロックの前で、`responseHeaders` は `GET` と `POST` が、どのステップより前に用意する。
  *
  * @spec OIDC Core 1.0 §5.3
  */
 export const endpoint = defineEndpoint({
   path: '/userinfo',
   steps: [
-    { id: 'load-signing-keys', consumes: [], produces: ['keys'] },
-    { id: 'parse-access-token', consumes: ['dpopAccessToken'], produces: ['accessToken'] },
+    { id: 'parse-access-token', consumes: ['dpopAccessToken', 'userInfoRequest'], produces: ['accessToken'] },
     { id: 'resolve-access-token', consumes: ['accessToken'], produces: ['tokenInfo'] },
     { id: 'resolve-claims', consumes: ['tokenInfo'], produces: ['claims'] },
-    { id: 'build-response', consumes: ['tokenInfo', 'claims', 'keys'], produces: ['userInfoResponse'] },
+    { id: 'build-response', consumes: ['tokenInfo', 'claims'], produces: ['userInfoResponse'] },
     { id: 'respond', consumes: ['userInfoResponse'], produces: [] },
     { id: 'respond-error', consumes: ['challenges'], produces: [] },
   ],

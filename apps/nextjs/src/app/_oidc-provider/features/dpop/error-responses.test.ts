@@ -2,7 +2,7 @@ import { TokenError, TokenErrorCode, UserInfoError, UserInfoErrorCode } from '@m
 import { describe, expect, it } from 'vitest';
 
 import { TokenEndpointError } from '../../endpoints/token/response';
-import { BEARER_CHALLENGE, UserInfoEndpointError, userInfoChallengeHeader } from '../../../userinfo/response';
+import { BEARER_CHALLENGE, UserInfoEndpointError, userInfoChallengeHeader } from '../../endpoints/userinfo/response';
 import { ambiguousUserInfoRequestError, tokenEndpointErrorOf, userInfoEndpointErrorOf } from './error-responses';
 import { DpopError } from './errors';
 

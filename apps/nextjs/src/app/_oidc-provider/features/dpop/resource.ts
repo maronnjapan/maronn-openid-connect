@@ -9,7 +9,7 @@
  * DPoP の鍵に束縛したアクセストークンは、Bearer として提示されても受け付けない（RFC 9449 §7.2）。
  * 失敗の応答には、Bearer のチャレンジと並べて DPoP のチャレンジを返し、Bearer と DPoP の両方でトークンを送ったリクエストは拒否する（RFC 9449 §7.2）。
  */
-import type { UserInfoChallenge } from '../../../userinfo/response';
+import type { UserInfoChallenge } from '../../endpoints/userinfo/response';
 import { DpopError } from './errors';
 
 /** `Authorization` と `WWW-Authenticate` の DPoP の認証スキームの名前（RFC 9449 §7.1）。 */

@@ -21,11 +21,11 @@
  *
  * The Route Handlers and blocks not yet on the dependencies put the nonce on
  * the answer with setResponseHeader() of http.ts, which withCors() puts on
- * the response: requireRequestDpopNonce() and provideDpopNonce() take the
- * request for that, and dpopNonceCheckedAtOf() gives the second
- * requireRequestDpopNonce() accepted the nonce of a request at. Since this
- * file imports http.ts, only the steps of the token endpoint (steps/), par.ts
- * and userinfo.ts import it (see feature.ts).
+ * the response: requireRequestDpopNonce() takes the request for that, and
+ * dpopNonceCheckedAtOf() gives the second requireRequestDpopNonce() accepted
+ * the nonce of a request at. Since this file imports http.ts, only the steps
+ * of the token and UserInfo endpoints (steps/) and par.ts import it (see
+ * feature.ts).
  */
 import type { ProviderConfig } from '../../config';
 import type { ProviderDependencies } from '../../dependencies';
@@ -71,10 +71,14 @@ export function resourceServerNonceOf(
   return config.dpopNonceRequiredAtResourceServer ? 'resource-server' : undefined;
 }
 
+/** DPoP の nonce を発行して確かめる関数（{@link provideDpopNonce} と {@link requireDpopNonce}）が使う依存。 */
+export type DpopNonceDependencies = Pick<ProviderDependencies, 'config' | 'dpopNonceSecret'>;
+
 /**
- * `request` へのレスポンスに、`server` が今発行した nonce を `DPoP-Nonce` ヘッダーで一つ付ける。
+ * このリクエストへのレスポンスに、`server` が今発行した nonce を `DPoP-Nonce` ヘッダーで一つ付ける。
  *
- * ヘッダーは `setResponseHeader()` で設定し、Route Handler の `withCors()` が付けるので、この後でブロックが返すどのレスポンス（成功もエラーも）にも付く。
+ * nonce は `responseHeaders` の `DPoP-Nonce` に入れる。
+ * `responseHeaders` はハンドラーが持つレスポンスヘッダーで、ハンドラーは、この後でステップが返すどのレスポンス（成功もエラーも）にもそれを付ける。
  * クライアントは、拒否されたリクエストをやり直すときも、受け付けられた次のリクエストでも、この nonce を DPoP proof に入れる（RFC 9449 §8 / §8.2 / §9）。
  * nonce の鍵は依存の `dpopNonceSecret` の秘密（dpop の機能が依存を組み立てるときに入れる。features/dpop/dependencies.ts）から作る（`dpopNonceKeyOf()`）。
  *
@@ -82,13 +86,14 @@ export function resourceServerNonceOf(
  * @spec RFC 9449 §9
  * @throws {Error} 秘密が 32 バイトより短いとき（設定の誤り）
  */
-export async function provideDpopNonce(deps: DpopNonceDependencies, request: Request, server: DpopNonceServer): Promise<void> {
+export async function provideDpopNonce(
+  deps: DpopNonceDependencies,
+  server: DpopNonceServer,
+  responseHeaders: ResponseHeaders,
+): Promise<void> {
   const key = await dpopNonceKeyOf(deps.dpopNonceSecret);
-  setResponseHeader(request, 'DPoP-Nonce', await issueDpopNonce(key, { server, issuer: deps.config.issuer }, Math.floor(Date.now() / 1000)));
+  responseHeaders['DPoP-Nonce'] = await issueDpopNonce(key, { server, issuer: deps.config.issuer }, Math.floor(Date.now() / 1000));
 }
-
-/** DPoP の nonce を発行して確かめる関数（{@link requireDpopNonce}）が使う依存。 */
-export type DpopNonceDependencies = Pick<ProviderDependencies, 'config' | 'dpopNonceSecret'>;
 
 /**
  * `DPoP` ヘッダーのあるリクエストへのレスポンスに `server` の新しい nonce を付け、DPoP proof の `nonce` が `server` の最近発行した nonce であることを確かめて、受け付けた時刻を返す。

@@ -5,10 +5,13 @@ import { dpopKey, dpopProof, type DpopKey } from '../../../../test-support/dpop'
 import { accessTokenInfo } from '../../../../test-support/fixtures';
 import { POST as token } from '../../../token/route';
 import { GET, POST } from '../../../userinfo/route';
-import { BEARER_CHALLENGE, type UserInfoChallenges } from '../../../userinfo/response';
 import { createDatabase, registerClient, registerUser } from '../../db';
+import type { ResponseHeaders } from '../../endpoints/response';
+import { userInfoRequestOf } from '../../endpoints/userinfo/request';
+import { BEARER_CHALLENGE, type UserInfoChallenges } from '../../endpoints/userinfo/response';
 import { assembledDependencies, config, stores } from '../../provider';
-import { readDpopUserInfoRequest } from './userinfo';
+import { dpopProofOf } from './request';
+import { readDpopUserInfoRequest } from './steps/read-dpop-access-token';
 
 // provider.ts keeps its clients, users and stores in the key-value store of
 // db/ (in memory for the tests, vitest.config.ts) for the whole file, so every
@@ -123,12 +126,16 @@ async function answerOf(response: Response): Promise<{ status: number; challenge
 
 describe('readDpopUserInfoRequest', () => {
   // RFC 6750 §2.1 / RFC 9449 §7.2: a Bearer request is left to the Bearer block, whose failures also offer the DPoP scheme.
-  it('should add the DPoP challenge to a request that does not use the DPoP scheme, and leave its token to the Bearer block', async () => {
+  // RFC 9449 §9: the protected resource gives its nonce to a request presented with the DPoP scheme only.
+  it('should add the DPoP challenge to a request that does not use the DPoP scheme, give it no nonce, and leave its token to the Bearer block', async () => {
     const challenges: UserInfoChallenges = { offered: [BEARER_CHALLENGE], scheme: 'Bearer' };
+    const responseHeaders: ResponseHeaders = {};
+    const deps = { ...assembledDependencies, config: { ...config, dpopNonceRequiredAtResourceServer: true } };
+    const request = requestTo('/userinfo', { headers: { Authorization: 'Bearer token-1' } });
 
-    const read = await readDpopUserInfoRequest(requestTo('/userinfo', { headers: { Authorization: 'Bearer token-1' } }), challenges);
+    const read = await readDpopUserInfoRequest(deps, await userInfoRequestOf(request), dpopProofOf(request), challenges, responseHeaders);
 
-    expect([read, challenges]).toEqual([
+    expect([read, challenges, responseHeaders]).toEqual([
       { dpopAccessToken: undefined, dpopJkt: undefined },
       {
         offered: [
@@ -137,6 +144,7 @@ describe('readDpopUserInfoRequest', () => {
         ],
         scheme: 'Bearer',
       },
+      {},
     ]);
   });
 

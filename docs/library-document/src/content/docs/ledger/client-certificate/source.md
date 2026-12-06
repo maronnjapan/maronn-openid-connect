@@ -1,0 +1,74 @@
+---
+title: "クライアント証明書の値を受け取るとき"
+description: mTLS のクライアント認証と証明書束縛に使うクライアント証明書の値を、OP がどこから受け取り、何を自分で確かめないか。
+status: agreed
+assessment: needs-choice
+specs:
+  - RFC 8705 §6.5
+  - RFC 9440 §2.2
+  - RFC 9440 §4
+agreed: { on: 2026-12-06, how: individual, where: chat, timing: before, chose: 案 A（RFC 9440 の Client-Cert ヘッダーだけを既定にする） }
+---
+
+## したこと
+
+まだ実装していません。合意した振る舞いを書いています。
+
+OP は TLS を終端せず、クライアント証明書も検証しません。TLS 終端（リバースプロキシやロードバランサーなど）がハンドシェイクで受け取った証明書の値を、リクエストごとに受け取ります。秘密鍵を持っていることの確認、チェーンの検証、失効の確認は、TLS 終端と、それを構成する利用者の責任です。
+
+既定の受け取り方は、RFC 9440 の `Client-Cert` ヘッダーです。値は、証明書の DER を base64 にして両側をコロンで囲んだものです。生成するコードの読み取りの関数がこのヘッダーを読み、証明書の SHA-256（`x5tS256`）を求めます。
+
+OSS が持つ受け取り方は、この一つだけです。ほかの受け取り方（nginx が渡す URL エンコードした PEM、Cloudflare Workers の `request.cf.tlsClientAuth`、Node.js の TLS ソケットなど）は入れません。利用者が、自分の環境に合わせて読み取りの関数を書き換えます。
+
+読み取りは、mTLS の機能を有効にした OP だけが行います。機能は既定で無効です。有効にした OP は、クライアントが送ってきた `Client-Cert` を消すか上書きする、信頼できる TLS 終端の後ろに置きます。
+
+## 根拠
+
+> An authorization server or resource server MAY choose to terminate
+> TLS connections at a load balancer, reverse proxy, or other network
+> intermediary.  How the client certificate metadata is securely
+> communicated between the intermediary and the application server, in
+> this case, is out of scope of this specification.
+>
+> — RFC 8705 §6.5
+
+> In the context of a TLS terminating reverse proxy deployment, the
+> proxy makes the TLS client certificate available to the backend
+> application with the Client-Cert HTTP header field.  This field
+> contains the end-entity certificate used by the client in the TLS
+> handshake.
+>
+> — RFC 9440 §2.2
+
+> Producing and consuming the Client-Cert and Client-Cert-Chain header
+> fields SHOULD be configurable options, respectively, in a TTRP and
+> backend server (or in an individual application in that server).  The
+> default configuration for both should be to not use the header
+> fields, thus requiring an "opt-in" to the functionality.
+>
+> In order to prevent field injection, backend servers MUST only accept
+> the Client-Cert and Client-Cert-Chain header fields from a trusted
+> TTRP (or other proxy in a trusted path from the TTRP).
+>
+> — RFC 9440 §4
+
+RFC 8705 §6.5 は、TLS 終端から証明書の情報をどう渡すかを範囲の外としています。渡し方を定める RFC 9440 を使うか、環境ごとの渡し方に OSS が対応するかに、選ぶ余地があります。RFC 9440 §4 は、ヘッダーの利用を、有効にしたときだけにすることと、信頼できる TLS 終端からだけ受け付けることを求めています。
+
+## 比べた案
+
+- **案 A（推奨）**：RFC 9440 の `Client-Cert` ヘッダーだけを既定にし、ほかの環境には利用者が読み取りの関数を書き換えて対応する。OSS が持つのは、RFC が定めた一つの渡し方だけで済む。証明書の検証と、環境ごとの渡し方を OSS が追い続けなくてよい。RFC 9440 の形を出せない TLS 終端（nginx など）を使う利用者には、TLS 終端の側で変換するか、読み取りの関数を書き換える手間がある。
+- **案 B**：主な環境（nginx、Cloudflare Workers、Node.js の https サーバー）の読み取りを OSS が持つ。その環境の利用者は、書き換えずに使える。環境ごとの仕様の変更と、検証の結果の読み方を OSS が追い続けることになる。
+- **案 C**：OP が TLS を終端し、証明書も検証する。TLS 終端の構成が要らない。フレームワークとデプロイ環境に強く依存し、証明書の検証という難しい処理を OSS が持つことになる。
+
+## 確かめ方
+
+- まだ実装していないので、テストはありません。証明書の値の受け取りを実装する PR で、`Client-Cert` ヘッダーから `x5tS256` を求めること、ヘッダーが無いときと形が正しくないときに証明書なしとして扱うこと、機能を有効にしない OP がヘッダーを読まないことのテストを足します。
+- OIDF Conformance Suite は、クライアント証明書を TLS のハンドシェイクで送ります。tests/conformance の TLS 終端が、それを `Client-Cert` ヘッダーに入れて OP へ渡す構成にします。
+
+## 合意
+
+- 2026-12-06：会話で個別に「案 A（RFC 9440 の Client-Cert ヘッダーだけを既定にする）」で合意した。証明書の検証などの取り扱いはこの OSS では考えたくない、RFC で取り決めを行っている取得方法をデフォルトにし、書き換えをしてもらう前提にする、と言った。RFC 9440 の Client-Cert ヘッダーだけを既定にする案に、「書いていることに同意」と答えた。
+
+## 経緯
+
+- mTLS（RFC 8705）の実装方針を決めた PR で、この記録を足した。実装はまだ無い。

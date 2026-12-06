@@ -72,6 +72,10 @@ export default defineConfig({
             { label: '台帳の読み方', slug: 'ledger' },
             { label: '認可エンドポイント', items: [{ autogenerate: { directory: 'ledger/authorize' } }] },
             { label: 'トークンエンドポイント', items: [{ autogenerate: { directory: 'ledger/token' } }] },
+            { label: 'クライアント認証', items: [{ autogenerate: { directory: 'ledger/client-authentication' } }] },
+            { label: 'クライアントの登録', items: [{ autogenerate: { directory: 'ledger/client-registration' } }] },
+            { label: 'クライアント証明書', items: [{ autogenerate: { directory: 'ledger/client-certificate' } }] },
+            { label: 'ディスカバリ', items: [{ autogenerate: { directory: 'ledger/discovery' } }] },
           ],
         },
         // Experimental 機能は安定機能と混在させず、独立セクションにまとめる。

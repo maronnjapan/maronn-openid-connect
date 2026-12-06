@@ -1,0 +1,59 @@
+---
+title: "証明書束縛を登録していないクライアントが証明書を提示したとき"
+description: tls_client_certificate_bound_access_tokens を登録していないクライアントが、クライアント証明書を提示してトークンを求めたときに、OP がトークンを何に束縛するか。
+status: agreed
+assessment: needs-choice
+specs:
+  - RFC 8705 §3.4
+  - RFC 8705 §4
+agreed: { on: 2026-12-06, how: individual, where: chat, timing: before, chose: 案 A（束縛しない） }
+---
+
+## したこと
+
+まだ実装していません。合意した振る舞いを書いています。
+
+`tls_client_certificate_bound_access_tokens` を登録していない（省略したか `false` の）クライアントがクライアント証明書を提示しても、アクセストークンを証明書に束縛しません。トークンを何に束縛するかは、これまでと同じく DPoP proof で決まります。
+
+| リクエスト | 発行するトークン |
+| --- | --- |
+| 証明書だけ | 束縛しない（`Bearer`） |
+| 証明書と DPoP proof | DPoP の鍵に束縛する。証明書はクライアント認証にだけ使う |
+
+`dpop_bound_access_tokens: true` を登録したクライアントは、これまでと同じく DPoP proof が無ければ拒否します（RFC 9449 §5.2）。証明書を提示していても変わりません。
+
+証明書に束縛するのは、`tls_client_certificate_bound_access_tokens: true` を登録したクライアントだけです。
+
+## 根拠
+
+> tls_client_certificate_bound_access_tokens
+>    OPTIONAL.  Boolean value used to indicate the client's intention
+>    to use mutual-TLS client certificate-bound access tokens.  If
+>    omitted, the default value is "false".
+>
+> — RFC 8705 §3.4
+
+> Mutual-TLS OAuth client authentication and certificate-bound access
+> tokens can be used independently of each other.
+>
+> — RFC 8705 §4
+
+RFC 8705 §3.4 は、証明書束縛のトークンを使う意思をクライアントのメタデータで表すと定め、省略したときは `false` としています。一方で、意思を示していないクライアントが証明書を提示したときに束縛してよいかどうかは書いていません。§4 は、mTLS のクライアント認証と証明書束縛を互いに独立に使えるとしています。そのため、証明書の提示だけで束縛するかどうかに選ぶ余地があります。
+
+## 比べた案
+
+- **案 A（推奨）**：束縛しない。証明書の提示は TLS の層のことで、束縛の意思表示にならない。mTLS でクライアント認証し、トークンは DPoP の鍵に束縛する組み合わせ（FAPI 2.0 の認定の一つ）がそのまま動く。証明書に束縛したいクライアントは、メタデータの登録が要る。
+- **案 B**：証明書を提示したら、登録が無くても証明書に束縛する。登録の手間が無い。mTLS で認証し、証明書を使わない経路でトークンを使うクライアントが、トークンを使えなくなる。DPoP proof も一緒に送られたときに、どちらに束縛するかを別に決める必要がある。
+
+## 確かめ方
+
+- まだ実装していないので、テストはありません。証明書束縛と DPoP の併用を実装する PR で、トークンエンドポイントのテストに、登録の無いクライアントが証明書だけを提示したときに `cnf` の無い `Bearer` のトークンを発行すること、証明書と DPoP proof を提示したときに `cnf.jkt` だけを持つ `DPoP` のトークンを発行することを足します。
+- OIDF Conformance Suite の FAPI 2.0 のプランで、クライアント認証が MTLS、送信者制約が DPoP の組み合わせは、証明書と DPoP proof の両方を提示して DPoP に束縛したトークンを受け取ります。このプランは、まだ tests/conformance で実行していません。
+
+## 合意
+
+- 2026-12-06：会話で個別に「案 A（束縛しない）」で合意した。登録の無いクライアントが証明書だけを出したときは束縛しない案と、メモの表（証明書と DPoP proof の両方なら DPoP の鍵に束縛し、証明書はクライアント認証にだけ使う）に、「書いていることはそれでよい」と答えた。
+
+## 経緯
+
+- mTLS（RFC 8705）の実装方針を決めた PR で、この記録を足した。実装はまだ無い。

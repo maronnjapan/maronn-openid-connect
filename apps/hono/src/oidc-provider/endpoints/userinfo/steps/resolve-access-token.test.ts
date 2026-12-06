@@ -1,6 +1,7 @@
 import { UserInfoError, type AccessTokenInfo } from '@maronn-openid-connect/core';
 import { describe, expect, it } from 'vitest';
-import { providerContext } from '../../../../test-support/context.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
+import { providerDependencies } from '../../../../test-support/context.js';
 import { resolveUserInfoToken } from './resolve-access-token.js';
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -16,30 +17,32 @@ function tokenInfo(overrides: Partial<AccessTokenInfo> = {}): AccessTokenInfo {
   };
 }
 
-/** A provider context whose accessTokenResolver finds info under token-1. */
-async function contextWithToken(info: AccessTokenInfo) {
-  const { c } = await providerContext();
-  c.set('accessTokenResolver', {
-    async findAccessToken(token: string) {
-      return token === 'token-1' ? info : null;
+/** The dependencies of a request, with an accessTokenResolver that finds info under token-1. */
+async function dependenciesWithToken(info: AccessTokenInfo): Promise<ProviderDependencies> {
+  const { deps } = await providerDependencies();
+  return {
+    ...deps,
+    accessTokenResolver: {
+      async findAccessToken(token: string) {
+        return token === 'token-1' ? info : null;
+      },
     },
-  });
-  return c;
+  };
 }
 
 describe('resolveUserInfoToken', () => {
   it('should return the stored token information of a valid token', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     await stores.accessTokenStore.set('token-1', tokenInfo());
 
-    expect(await resolveUserInfoToken(c, 'token-1')).toEqual(tokenInfo());
+    expect(await resolveUserInfoToken(deps, 'token-1')).toEqual(tokenInfo());
   });
 
   // OIDC Core 1.0 §5.3.3 / RFC 6750 §3.1
   it('should reject an unknown token with invalid_token', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const rejection = resolveUserInfoToken(c, 'unknown');
+    const rejection = resolveUserInfoToken(deps, 'unknown');
 
     await expect(rejection).rejects.toBeInstanceOf(UserInfoError);
     await expect(rejection).rejects.toMatchObject({ error: 'invalid_token', errorDescription: 'Access token is invalid' });
@@ -47,9 +50,9 @@ describe('resolveUserInfoToken', () => {
 
   // RFC 6750 §3.1: an expired token is invalid_token.
   it('should reject an expired token with invalid_token', async () => {
-    const c = await contextWithToken(tokenInfo({ expiresAt: NOW - 60 }));
+    const deps = await dependenciesWithToken(tokenInfo({ expiresAt: NOW - 60 }));
 
-    await expect(resolveUserInfoToken(c, 'token-1')).rejects.toMatchObject({
+    await expect(resolveUserInfoToken(deps, 'token-1')).rejects.toMatchObject({
       error: 'invalid_token',
       errorDescription: 'The access token expired',
     });
@@ -57,9 +60,9 @@ describe('resolveUserInfoToken', () => {
 
   // OIDC Core 1.0 §5.3.1: the UserInfo endpoint needs the openid scope.
   it('should reject a token without the openid scope with insufficient_scope', async () => {
-    const c = await contextWithToken(tokenInfo({ scope: ['email'] }));
+    const deps = await dependenciesWithToken(tokenInfo({ scope: ['email'] }));
 
-    await expect(resolveUserInfoToken(c, 'token-1')).rejects.toMatchObject({
+    await expect(resolveUserInfoToken(deps, 'token-1')).rejects.toMatchObject({
       error: 'insufficient_scope',
       errorDescription: 'The openid scope is required',
       statusCode: 403,
@@ -68,17 +71,17 @@ describe('resolveUserInfoToken', () => {
 
   // RFC 9068 §4: the token must name this UserInfo endpoint in aud.
   it('should reject a token whose audience does not name the UserInfo endpoint of the issuer', async () => {
-    const c = await contextWithToken(tokenInfo({ audience: ['https://api.example.com'] }));
+    const deps = await dependenciesWithToken(tokenInfo({ audience: ['https://api.example.com'] }));
 
-    await expect(resolveUserInfoToken(c, 'token-1')).rejects.toMatchObject({
+    await expect(resolveUserInfoToken(deps, 'token-1')).rejects.toMatchObject({
       error: 'invalid_token',
       errorDescription: 'The access token is not intended for the UserInfo endpoint',
     });
   });
 
   it('should reject a token that carries no audience', async () => {
-    const c = await contextWithToken(tokenInfo({ audience: undefined }));
+    const deps = await dependenciesWithToken(tokenInfo({ audience: undefined }));
 
-    await expect(resolveUserInfoToken(c, 'token-1')).rejects.toMatchObject({ error: 'invalid_token' });
+    await expect(resolveUserInfoToken(deps, 'token-1')).rejects.toMatchObject({ error: 'invalid_token' });
   });
 });

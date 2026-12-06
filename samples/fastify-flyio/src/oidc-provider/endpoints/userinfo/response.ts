@@ -2,16 +2,14 @@
  * What the UserInfo endpoint answers, the failure a step answers with a
  * fixed response, and the challenges (WWW-Authenticate) of its failures.
  */
+import type { EndpointResponse } from '../response.js';
 
-/** What the UserInfo endpoint answers; respondUserInfo() turns it into HTTP. */
-export interface UserInfoEndpointResponse {
-  status: number;
-  /** A JSON body (application/json). */
-  body?: object;
-  /** A raw body with its own Content-Type (the signed JWT, application/jwt). */
-  text?: string;
-  headers?: Record<string, string>;
-}
+/**
+ * What the UserInfo endpoint answers: a JSON body, or the signed JWT as text
+ * with its own Content-Type (application/jwt). respondUserInfo() adds the
+ * no-store pair every answer carries.
+ */
+export type UserInfoEndpointResponse = EndpointResponse;
 
 /**
  * The challenge (RFC 9110 §11.6.1) of one authentication scheme the UserInfo

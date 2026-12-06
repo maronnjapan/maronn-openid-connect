@@ -14,24 +14,21 @@ export const meta = step({
 });
 
 /**
- * キャッシュを禁じて UserInfo のレスポンスを返す。
+ * UserInfo のレスポンスに、キャッシュを禁じるヘッダーを付けて返す。
  *
- * `Cache-Control: no-store` と `Pragma: no-cache` に加えて、レスポンスのヘッダーを付ける。
- * `text` があればそのままボディにし、なければ `body` を JSON で返す。
+ * `Cache-Control: no-store` と `Pragma: no-cache` を付け、レスポンスに指定されたヘッダーはその後ろに残す（同じ名前ならレスポンスの値になる）。
+ * `text`（署名した JWT）があればそのまま返し、なければ `body` を JSON のボディにする（`body` がなければ空のオブジェクト）。
+ * ボディは、縁がそのステータスコードで返す（endpoints/handler.ts の `sendResponse()`）。
  *
  * UserInfo のレスポンスは成功でもエラーでも個人情報にかかわるので、プロキシなどの中継者にもキャッシュさせてはならない（RFC 6750 §5.2、OIDC Core 1.0 §16.4）。
  *
  * @spec RFC 6750 §5.2
  * @spec OIDC Core 1.0 §16.4
  */
-export function respondUserInfo(c: any, response: UserInfoEndpointResponse): Response {
-  c.header('Cache-Control', 'no-store');
-  c.header('Pragma', 'no-cache');
-  for (const [name, value] of Object.entries(response.headers ?? {})) {
-    c.header(name, value);
-  }
+export function respondUserInfo(response: UserInfoEndpointResponse): UserInfoEndpointResponse {
+  const headers = { 'Cache-Control': 'no-store', Pragma: 'no-cache', ...response.headers };
   if (response.text !== undefined) {
-    return c.body(response.text, response.status);
+    return { ...response, headers };
   }
-  return c.json(response.body ?? {}, response.status);
+  return { ...response, body: response.body ?? {}, headers };
 }

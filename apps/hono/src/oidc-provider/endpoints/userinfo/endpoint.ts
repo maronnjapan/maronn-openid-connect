@@ -22,8 +22,12 @@ export const endpoint = defineEndpoint({
   rearrangeable: true,
   // Defined before the first step: the challenges of the schemes the
   // endpoint accepts (Bearer, and those of the features), so the error step
-  // can read them whichever step failed.
-  initial: ['challenges'],
+  // can read them whichever step failed; the values the mapper read from the
+  // request (request.ts), whose body the Bearer step and the step of a
+  // feature both look at; and the headers a step puts on whatever response
+  // the request gets (the DPoP-Nonce of the dpop feature), which the handler
+  // declares and puts on the response.
+  initial: ['challenges', 'userInfoRequest', 'responseHeaders'],
   steps: [
     'read-dpop-access-token',
     'parse-access-token',

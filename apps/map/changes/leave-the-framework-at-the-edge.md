@@ -205,15 +205,6 @@ nonce を作る前に拒否する二つの場合（`DPoP` ヘッダーの形が�
 <!-- 関連するテスト（42）: should store the pushed request with the key of the DPoP proof as its dpop_jkt / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request / should accept a pushed dpop_jkt of the key of the DPoP proof / should replace an empty pushed dpop_jkt with the key of the DPoP proof / should reject a pushed dpop_jkt of another key than the DPoP proof, and store nothing / should reject a DPoP proof made for another endpoint, and store nothing / should reject a pushed request with two DPoP headers / should reject a pushed dpop_jkt that is not a thumbprint, and store nothing / should reject a pushed dpop_jkt that is not a thumbprint before it checks the DPoP proof, and remember no jti / should remember no jti of a good proof sent with a pushed request that fails client authentication ほか 32。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: PAR の応答は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
 
-## readDpopUserInfoRequest <!-- hono:oidc-provider/features/dpop/steps/read-dpop-access-token.ts#readDpopUserInfoRequest -->
-
-<!-- 自動要約: `verifyDpopRequestProof()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
-<!-- 届く先: hono:userinfo -->
-`verifyDpopRequestProof()` が依存を受け取るようになったので、UserInfo のブロックを依存の上に移すまでの間、`dependenciesOf(c)` で渡す。
-
-<!-- 関連するテスト（67）: should add the DPoP challenge to a request that does not use the DPoP scheme, and leave its token to the Bearer step / should answer a request without a token with the Bearer and the DPoP challenge, neither with an error / should answer an unknown Bearer token with the error in the Bearer challenge and the DPoP challenge without it / should answer a Bearer token sent in the header and in the form body with the error in the Bearer challenge alone / should reject a token sent in a %s and a %s Authorization field with 400 and the error in both challenges / should answer a DPoP-bound token presented with the DPoP scheme and a proof of its key / should read the DPoP scheme in any letter case / should accept the DPoP scheme on a form POST, with the proof bound to POST / should reject the DPoP scheme without a proof, with the error in the DPoP challenge / should reject a proof with %s ほか 57。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: UserInfo の応答は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
-
 ## requirePushedDpopNonce <!-- hono:oidc-provider/features/dpop/steps/require-pushed-dpop-nonce.ts#requirePushedDpopNonce -->
 
 <!-- 自動要約: 処理 `const responseHeaders = {}` を足した / 例外の捕捉 を足した / `await requireDpopNonce()` の呼び出し を消した / JSDoc を変えた -->
@@ -1034,3 +1025,101 @@ nonce の検査を、`request` を受け取る `requireRequestDpopNonce()` に `
 <!-- 自動要約: 宣言を `token(request)` から `token(deps, request, responseHeaders)` に変えた / ステップ「トークンリクエストを解析する」 を足した / `requireTokenDpopNonce()` の呼び出し を `requireTokenDpopNonce()` の呼び出し に置き換えた / `dpopProofOf()` の呼び出し を足した（2 箇所） / 条件 `dpopNonceRejection` を消した / `extractClientCredentials()` の呼び出し を `authenticateTokenClient()` の呼び出し に置き換えた -->
 <!-- 届く先: nextjs:token -->
 トークンエンドポイントのブロックを、Hono のパイプラインと同じ marker と並びで共有のステップを呼ぶ形にした関数。依存、リクエスト、`POST` が用意した `responseHeaders` を受け取り、応答の記述を返す。リクエストの値はマッパー（`tokenRequestOf()`、`dpopProofOf()`）で取り出してステップに渡し、ブロックの間の値は戻り値で受け渡す。ステップが投げたエラーは `[respond-error]` のブロックが OAuth のエラーレスポンスにする。機能のグラントのブロックが応答したら後のブロックを通らない形は変わらない。`[load-signing-keys]` のブロックは、依存の組み立て（`provider.ts` の `dependencies()`）に移った。署名鍵の検証（`validateSigningKeySet()` から呼ぶ core の `assertKeyStrength()` など）は `POST` が呼ぶ `dependencies()` の中で行うので、このエンドポイントの根からは届かなくなる。ディスカバリーと同じく、鍵をアプリのミドルウェアで読む Hono と同じで、根から届く core の関数は Hono のトークンエンドポイントと同じになる。
+
+## userinfo <!-- hono:oidc-provider/endpoints/userinfo/pipeline.ts#userinfo -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:userinfo -->
+UserInfo エンドポイントのブロックを、依存とリクエストを受け取り応答の記述を返す関数に移す。
+ルートは `dependenciesOf()`、`c.req.raw` と、ハンドラーが持つ `responseHeaders` を渡し、返った記述を `sendResponse()` でルーターのレスポンスにするだけになる。
+Bearer のブロックと dpop の機能のブロックが同じボディを見るので、ボディはブロックの前でマッパー（`userInfoRequestOf()`）が一度だけ読み、取り出した値（`userInfoRequest`）を両方に渡す。マッパーは投げないので、`try` の外に置いても失敗の応答は変わらない。
+dpop の機能のブロックは、`DPoP-Nonce` を `responseHeaders` に入れる。リクエストコンテキストには何も入れない。
+ブロックの並び、マーカー、チャレンジ（`challenges`）の持ち回り方は変えない。
+地図の根は、ハンドラーからブロックを持つこの関数に移る。ルートの登録の行は、移す前と同じく理由付きの追えない配線として残る。
+
+<!-- 関連するテスト（66）: should let a browser read WWW-Authenticate on the 401 of a cross-origin /userinfo request / should allow only the configured corsOrigins on /userinfo / should let the client read the response headers the features name on the answer of a protected endpoint / should exchange a code without the openid scope for an access token without an ID Token / should issue a token the UserInfo endpoint refuses with insufficient_scope / should answer GET with the claims of the granted scopes as uncacheable JSON / should answer POST with the token in the form body / should answer application/jwt for a client that registered userinfo_signed_response_alg / should answer a request without a token with 401 and challenges without an error / should answer a token without the openid scope with 403 insufficient_scope ほか 56。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: UserInfo の応答（ステータス、ボディ、`WWW-Authenticate`、`DPoP-Nonce`、no-store）は変わらないので、アプリを通す既存のテストは移す前と同じ応答を返すことの確かめに使う。ステップを直接呼ぶテストは新しい引数に合わせて直し、マッパーのテスト（request.test.ts）を足した。
+
+## userInfoRequestOf <!-- hono:oidc-provider/endpoints/userinfo/request.ts#userInfoRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:userinfo -->
+UserInfo リクエストから、ステップが読む値（HTTP メソッド、`Authorization`、`Content-Type`、ボディ）を Web 標準の `Request` で取り出すマッパーを足す。
+ボディはここで一度だけ読む。Hono の `c.req.text()` のキャッシュは通らないので、前のミドルウェアがボディを読んでいると `null` になり、フォームの POST なら Bearer と dpop のステップが 400 の `invalid_request` にする（移す前の、ボディを読めないときと同じ応答）。
+投げずに生の値を返し、確かめるのはステップに任せる。
+
+## buildUserInfoResponse <!-- hono:oidc-provider/endpoints/userinfo/steps/build-response.ts#buildUserInfoResponse -->
+
+<!-- 自動要約: 宣言を `buildUserInfoResponse(c, tokenInfo, claims)` から `buildUserInfoResponse(deps, tokenInfo, claims)` に変えた / `()` の呼び出し: `deps.` を足した / `()` の呼び出し: `,` を消した / `selectSigningKeyByAlg()` の呼び出し: 引数の `deps.` を足した / `generateUserInfoJwt()` の呼び出し: 引数の `deps.` を足した / 処理 `const clientResolver = c.get('clientResolver')` を消した -->
+<!-- 届く先: hono:userinfo -->
+リクエストコンテキストではなく、使う依存（`clientResolver`、`config`、`userinfoSigningKeys`）だけを受け取る。
+依存の `userinfoSigningKeys` は必ず配列なので、`c.get()` の値が無いときの `?? []` は要らなくなる。
+JSON と署名した JWT を選ぶ条件、鍵の選び方、鍵が無いときの 500 は変えない。
+
+## parseUserInfoRequest <!-- hono:oidc-provider/endpoints/userinfo/steps/parse-access-token.ts#parseUserInfoRequest -->
+
+<!-- 自動要約: 宣言を `parseUserInfoRequest(c)` から `parseUserInfoRequest(input)` に変えた / `readBearerToken()` の呼び出し を足した / 条件 `input.method === 'POST'` を足した / 処理 `let headerToken = ''` を消した / 例外の捕捉 を消した / JSDoc を変えた -->
+<!-- 届く先: hono:userinfo -->
+リクエストコンテキストを受け取らず、マッパー（`userInfoRequestOf()`）が取り出した値を受け取る同期の関数にする。
+ボディを読めなかったときの 400 の `invalid_request`（チャレンジなし）は、フォームの POST でボディが `null` のときに投げる。移す前も、ボディを読むのはフォームの POST のときだけだったので、応答は変わらない。
+ヘッダーとボディのトークンの読み方、二つの方法を使ったときの 400、トークンが無いときの 401 は変えない。
+
+## resolveUserInfoToken <!-- hono:oidc-provider/endpoints/userinfo/steps/resolve-access-token.ts#resolveUserInfoToken -->
+
+<!-- 自動要約: 宣言を `resolveUserInfoToken(c, accessToken)` から `resolveUserInfoToken(deps, accessToken)` に変えた / `resolveUserInfoAccessToken()` の呼び出し: 引数の `deps.` を足した / `validateUserInfoAudience()` の呼び出し: 引数の ``${c.get('config').issuer}/userinfo`` を ``${deps.config.issuer}/userinfo`` に変えた / 処理 `const accessTokenResolver = c.get('accessTokenRes…` を消した -->
+<!-- 届く先: hono:userinfo -->
+リクエストコンテキストではなく、使う依存（`accessTokenResolver`、`config`）だけを受け取る。
+トークンを確かめる順（登録、期限、`openid` スコープ、オーディエンス）と、そのエラーは変えない。
+
+## resolveUserInfoResponseClaims <!-- hono:oidc-provider/endpoints/userinfo/steps/resolve-claims.ts#resolveUserInfoResponseClaims -->
+
+<!-- 自動要約: 宣言を `resolveUserInfoResponseClaims(c, tokenInfo)` から `resolveUserInfoResponseClaims(deps, tokenInfo)` に変えた / `resolveUserInfoClaims()` の呼び出し: 引数の `deps.` を足した / 処理 `const userClaimsResolver = c.get('userClaimsResol…` を消した -->
+<!-- 届く先: hono:userinfo -->
+リクエストコンテキストではなく、使う依存（`userClaimsResolver`）だけを受け取る。
+スコープでクレームを絞り、個別に要求されたクレームを重ねる規則は変えない。
+
+## respondUserInfoError <!-- hono:oidc-provider/endpoints/userinfo/steps/respond-error.ts#respondUserInfoError -->
+
+<!-- 自動要約: 宣言を `respondUserInfoError(c, error, challenges)` から `respondUserInfoError(error, challenges)` に変えた / `return respondUserInfo(error.response)`: 引数 `c` を消した / `respondUserInfo()` の呼び出し: 引数 `c` を消した（4 箇所） / `return respondUserInfo({ ...error.response, heade…`: 引数 `c` を消した / `return respondUserInfo({ status, body, headers })`: 引数 `c` を消した / `return respondUserInfo({ status, body })`: 引数 `c` を消した -->
+<!-- 届く先: hono:userinfo -->
+フレームワークのレスポンスを作らず、エラーのレスポンスを記述として返す。
+投げられた値ごとのステータス、ボディ、チャレンジ（`WWW-Authenticate`）と、キャッシュさせないヘッダーは変えない。
+
+## respondUserInfo <!-- hono:oidc-provider/endpoints/userinfo/steps/respond.ts#respondUserInfo -->
+
+<!-- 自動要約: 宣言を `respondUserInfo(c, response)` から `respondUserInfo(response)` に変えた / 処理 `const headers = { Cache-Control, Pragma, ...respo…`: 式を書き換えた / `return { ...response, headers }`: 式を書き換えた / `return { ...response, body, headers }`: 式を書き換えた / 処理 `c.header('Pragma', 'no-cache')` を消した / 繰り返し `for (const [name, value] of Object.entries(respon…` を消した -->
+<!-- 届く先: hono:userinfo -->
+フレームワークのレスポンスを作らず、`Cache-Control: no-store` と `Pragma: no-cache` を付けた記述を返す。
+レスポンスが指定したヘッダーが同じ名前なら優先する順と、ボディが無いときの空のオブジェクトは変えない。レスポンスにするのは縁の `sendResponse()` で、CORS のミドルウェアが付けたヘッダーも残る。
+
+## provideDpopNonce <!-- hono:oidc-provider/features/dpop/server-nonce.ts#provideDpopNonce -->
+
+<!-- 自動要約: 宣言を `provideDpopNonce(c, server)` から `provideDpopNonce(deps, server, responseHeaders)` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の 式を書き換えた / `c.header()` を `responseHeaders['DPoP-Nonce'] = await i…()` に置き換えた / `issueDpopNonce()` の呼び出し: 引数 `key` を足した / `issueDpopNonce()` の呼び出し: 引数 `{ server, issuer: deps.config.issuer }` を足した / `issueDpopNonce()` の呼び出し: 引数 `Math.floor(Date.now() / 1000)` を足した -->
+<!-- 届く先: hono:userinfo -->
+次の nonce を `c.header()` で付けず、ハンドラーが持つレスポンスヘッダー（`responseHeaders`）に入れる。nonce の秘密と issuer は依存（`dpopNonceSecret`、`config`）から読む。
+`requireDpopNonce()` と同じ形で、ハンドラーが、この後で返すどのレスポンスにも nonce を付ける。秘密が 32 バイトより短いときに nonce を入れる前に投げる順は変えない。
+
+## formBodyHasAccessToken <!-- hono:oidc-provider/features/dpop/steps/read-dpop-access-token.ts#formBodyHasAccessToken -->
+
+<!-- 自動要約: 宣言を `formBodyHasAccessToken(c)` から `formBodyHasAccessToken(input)` に変えた / 条件 `input.method !== 'POST'`: `c.req` を `input` に変えた / 処理 `const mediaType = (input.contentType ?? '').toLow…`: `c.req` を `input` に変えた / 処理 `const mediaType = (input.contentType ?? '').toLow…`: `header('Content-Type')` を `contentType` に変えた / 条件 `input.body === null` を足した（失敗で抜ける） / `return new URLSearchParams(input.body).getAll('ac…`: `input.` を足した -->
+<!-- 届く先: hono:userinfo -->
+ボディを自分で読まず、ハンドラーがブロックの前に一度だけ読んだ値（`input.body`）を見る。Bearer のステップも同じ値を見るので、ボディを二度読むことはない。
+ボディを読めなかった（`null`）フォームの POST は、移す前と同じくチャレンジの付かない 400 の `invalid_request` にする。
+
+<!-- 関連するテスト（66）: should let a browser read WWW-Authenticate on the 401 of a cross-origin /userinfo request / should allow only the configured corsOrigins on /userinfo / should let the client read the response headers the features name on the answer of a protected endpoint / should exchange a code without the openid scope for an access token without an ID Token / should issue a token the UserInfo endpoint refuses with insufficient_scope / should answer GET with the claims of the granted scopes as uncacheable JSON / should answer POST with the token in the form body / should answer application/jwt for a client that registered userinfo_signed_response_alg / should answer a request without a token with 401 and challenges without an error / should answer a token without the openid scope with 403 insufficient_scope ほか 56。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: UserInfo の応答は変わらないので、アプリを通す既存のテスト（フォームのボディの `access_token` を添えた DPoP スキームのリクエストの拒否を含む）は移す前と同じ応答を返すことの確かめに使う。
+
+## readDpopUserInfoRequest <!-- hono:oidc-provider/features/dpop/steps/read-dpop-access-token.ts#readDpopUserInfoRequest -->
+
+<!-- 自動要約: 宣言を `readDpopUserInfoRequest(c, challenges)` から `readDpopUserInfoRequest(deps, input, proof, challenges, responseHeaders)` に変えた / `challenges.offered.push()` の呼び出し: 引数の 式を書き換えた / `dpopSigningAlgsOf()` の呼び出し: 引数の 式を書き換えた / 条件 `namesBearerAndDpopSchemes(input.authorization)`: `input.` を足した / `namesBearerAndDpopSchemes()` の呼び出し: 引数の `input.` を足した / `readDpopAuthorization()` の呼び出し: 引数の `input.` を足した -->
+<!-- 届く先: hono:userinfo -->
+リクエストコンテキストではなく、依存、Bearer のステップと同じマッパーの値（`userInfoRequest`）、dpop の機能のマッパーの値（`dpopProofOf()`）、チャレンジとレスポンスヘッダーを受け取る。
+次の nonce は `provideDpopNonce()` が `responseHeaders` に入れ、DPoP proof の検査には依存をそのまま渡す。
+チャレンジを足す順、両方のスキームで送ったリクエストの拒否、nonce を確かめる前に渡すことは変えない。
+
+## handler <!-- hono:oidc-provider/endpoints/userinfo/pipeline.ts#handler -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / 処理 `const responseHeaders = {}`: `challenges` を `responseHeaders` に変えた / 処理 `const responseHeaders = {}`: `UserInfoChallenges` を `ResponseHeaders` に変えた / 処理 `const responseHeaders = {}`: `offered: [BEARER_CHALLENGE], scheme: BE…` を消した / `return sendResponse(…)` を足した / 例外の捕捉 を消した -->
+<!-- 届く先: なし -->
+ルートのハンドラーを、依存、`c.req.raw` と `responseHeaders` を `userinfo()` に渡し、返った記述を `sendResponse()` でレスポンスにするだけの縁にする。
+GET と POST の両方に登録するので、token のようにルートの中に書かず、名前を付けた関数にしている。引数の型は Hono の `Context` ではなく形（`RouterContext` と `req.raw`）で書き、CLI が生成する Express と Fastify の `WebContext` でもそのまま使えるようにする。

@@ -5,6 +5,7 @@ import {
   applyRequestedClaims,
   type UserInfoResponse,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { step } from '../../step.js';
 
 export const meta = step({
@@ -29,13 +30,11 @@ export const meta = step({
  * @spec OIDC Core 1.0 §5.5
  */
 export async function resolveUserInfoResponseClaims(
-  c: any,
+  deps: Pick<ProviderDependencies, 'userClaimsResolver'>,
   tokenInfo: AccessTokenInfo,
 ): Promise<UserInfoResponse> {
-  const userClaimsResolver = c.get('userClaimsResolver');
-
   // トークンのサブジェクトについて、保存されているすべてのクレームを読み込む。
-  const userClaims = await resolveUserInfoClaims(tokenInfo, userClaimsResolver);
+  const userClaims = await resolveUserInfoClaims(tokenInfo, deps.userClaimsResolver);
 
   // 許可したスコープに対応するクレームだけを残す（OIDC Core 1.0 §5.4）。
   const scopedResponse = filterClaimsByScope(userClaims, tokenInfo.scope);

@@ -1,4 +1,13 @@
 import { WebRouter } from '../../web-router.js';
+import {
+  dependenciesOf,
+  sendResponse,
+  type EndpointResponse,
+  type ProviderDependencies,
+  type ResponseHeaders,
+  type RouterContext,
+} from '../handler.js';
+import { userInfoRequestOf } from './request.js';
 import { BEARER_CHALLENGE, type UserInfoChallenges } from './response.js';
 import { buildUserInfoResponse } from './steps/build-response.js';
 import { parseUserInfoRequest } from './steps/parse-access-token.js';
@@ -19,6 +28,14 @@ import { respondUserInfo } from './steps/respond.js';
  * respondUserInfoError(), with the challenges of the schemes the endpoint
  * accepts.
  *
+ * The blocks take the dependencies of the request (deps) and the values the
+ * mappers read from the Web standard Request (request.ts, and the request.ts
+ * of a feature), and return the response as a description; the route turns
+ * it into the response of the router (endpoints/handler.ts), with the
+ * headers a block put into responseHeaders. The body is read once, before
+ * the blocks, because the Bearer block and the (feature: dpop) block both
+ * look at it.
+ *
  * With the dpop extension, the (feature: dpop) block before the Bearer token
  * adds the DPoP challenge beside the Bearer one, rejects a token sent with
  * both schemes, and reads a token presented with the DPoP scheme and checks
@@ -32,34 +49,46 @@ import { respondUserInfo } from './steps/respond.js';
  */
 export const userinfoApp = new WebRouter();
 
-/** アクセストークンを検証し、開示できる UserInfo を JSON か署名付き JWT で返す。 */
-async function handler(c: any): Promise<Response> {
+/** UserInfo のリクエストを処理して、ルーターのレスポンスを返す。 */
+async function handler(c: RouterContext & { req: { raw: Request } }): Promise<Response> {
+  const responseHeaders: ResponseHeaders = {};
+  return sendResponse(c, await userinfo(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
+}
+
+userinfoApp.get('/', handler);
+userinfoApp.post('/', handler);
+
+/**
+ * アクセストークンを検証し、開示できる UserInfo を JSON か署名付き JWT で返す。
+ *
+ * どのレスポンスにも付けるヘッダー（dpop の機能の `DPoP-Nonce`）は、ブロックが `responseHeaders` に入れる。
+ */
+async function userinfo(deps: ProviderDependencies, request: Request, _responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
   // 失敗の応答に並べるチャレンジ（`WWW-Authenticate`）。受け付ける認証スキームごとに一つで、機能を有効にしなければ Bearer だけである（RFC 6750 §3）。
   // 自分のスキームを受け付ける機能のブロックは、そのチャレンジを足し、リクエストがそのスキームでトークンを提示したら `scheme` を書き換える（RFC 9449 §7.2）。
   // どのステップが失敗しても `catch` で読めるよう、`try` の前で宣言する。
   const challenges: UserInfoChallenges = { offered: [BEARER_CHALLENGE], scheme: BEARER_CHALLENGE.scheme };
+  // Bearer のブロックと機能のブロックが同じボディを見るので、ブロックの前で一度だけ読む。
+  const userInfoRequest = await userInfoRequestOf(request);
   try {
     const dpopAccessToken = undefined;
 
     // [parse-access-token] Bearer トークンを読み取る — RFC 6750 §2.1 / §2.2
     // 機能のブロックが別のスキームのトークンを読んだ（`dpopAccessToken`）ときは、そのトークンを使う。
-    const accessToken = dpopAccessToken ?? (await parseUserInfoRequest(c));
+    const accessToken = dpopAccessToken ?? parseUserInfoRequest(userInfoRequest);
 
     // [resolve-access-token] アクセストークンを取得して検証する — OIDC Core 1.0 §5.3.1 / RFC 6750 §3.1 / RFC 9068 §4
-    const tokenInfo = await resolveUserInfoToken(c, accessToken);
+    const tokenInfo = await resolveUserInfoToken(deps, accessToken);
 
     // [resolve-claims] トークンで開示できるクレームを決める — OIDC Core 1.0 §5.4 / §5.5
-    const claims = await resolveUserInfoResponseClaims(c, tokenInfo);
+    const claims = await resolveUserInfoResponseClaims(deps, tokenInfo);
 
     // [build-response] レスポンスを組み立てる（JSON か署名付き JWT） — OIDC Core 1.0 §5.3.2
-    const userInfoResponse = await buildUserInfoResponse(c, tokenInfo, claims);
+    const userInfoResponse = await buildUserInfoResponse(deps, tokenInfo, claims);
 
     // [respond] 応答する（no-store） — RFC 6750 §5.2
-    return respondUserInfo(c, userInfoResponse);
+    return respondUserInfo(userInfoResponse);
   } catch (error) {
-    return respondUserInfoError(c, error, challenges);
+    return respondUserInfoError(error, challenges);
   }
 }
-
-userinfoApp.get('/', handler);
-userinfoApp.post('/', handler);

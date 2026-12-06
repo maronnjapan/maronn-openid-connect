@@ -1,6 +1,6 @@
 import type { AccessTokenInfo } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, formPost, providerContext, requestTo } from '../../../../test-support/context.js';
+import { TEST_ISSUER, formPost, providerDependencies, requestTo } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof, type DpopKey } from '../../../../test-support/dpop.js';
 import { providerApp } from '../../../../test-support/screens.js';
 import type { ProviderConfig } from '../../../config.js';
@@ -8,7 +8,10 @@ import { registerClient } from '../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
 import { createProviderStores } from '../../../db/memory/stores.js';
 import { registerUser } from '../../../db/memory/users.js';
+import type { ResponseHeaders } from '../../../endpoints/response.js';
+import { userInfoRequestOf } from '../../../endpoints/userinfo/request.js';
 import { BEARER_CHALLENGE, type UserInfoChallenges } from '../../../endpoints/userinfo/response.js';
+import { dpopProofOf } from '../request.js';
 import { readDpopUserInfoRequest } from './read-dpop-access-token.js';
 
 const USERINFO_ENDPOINT = `${TEST_ISSUER}/userinfo`;
@@ -90,13 +93,16 @@ async function dpopGet(key: DpopKey, overrides: Record<string, unknown> = {}): P
 
 describe('readDpopUserInfoRequest', () => {
   // RFC 6750 §2.1 / RFC 9449 §7.2: a Bearer request is left to the Bearer step, whose failures also offer the DPoP scheme.
-  it('should add the DPoP challenge to a request that does not use the DPoP scheme, and leave its token to the Bearer step', async () => {
+  // RFC 9449 §9: the protected resource gives its nonce to a request presented with the DPoP scheme only.
+  it('should add the DPoP challenge to a request that does not use the DPoP scheme, give it no nonce, and leave its token to the Bearer step', async () => {
     const challenges: UserInfoChallenges = { offered: [BEARER_CHALLENGE], scheme: 'Bearer' };
-    const { c } = await providerContext({ request: requestTo('/userinfo', { headers: { Authorization: 'Bearer token-1' } }) });
+    const responseHeaders: ResponseHeaders = {};
+    const { deps } = await providerDependencies({ options: { config: { dpopNonceRequiredAtResourceServer: true } } });
+    const request = requestTo('/userinfo', { headers: { Authorization: 'Bearer token-1' } });
 
-    const read = await readDpopUserInfoRequest(c, challenges);
+    const read = await readDpopUserInfoRequest(deps, await userInfoRequestOf(request), dpopProofOf(request), challenges, responseHeaders);
 
-    expect([read, challenges]).toEqual([
+    expect([read, challenges, responseHeaders]).toEqual([
       { dpopAccessToken: undefined, dpopJkt: undefined },
       {
         offered: [
@@ -105,6 +111,7 @@ describe('readDpopUserInfoRequest', () => {
         ],
         scheme: 'Bearer',
       },
+      {},
     ]);
   });
 

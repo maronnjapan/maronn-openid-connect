@@ -59,25 +59,29 @@ export function resourceServerNonceOf(
   return config.dpopNonceRequiredAtResourceServer ? 'resource-server' : undefined;
 }
 
+/** DPoP の nonce を発行して確かめる関数（{@link provideDpopNonce} と {@link requireDpopNonce}）が使う依存。 */
+export type DpopNonceDependencies = Pick<ProviderDependencies, 'config' | 'dpopNonceSecret'>;
+
 /**
  * このリクエストへのレスポンスに、`server` が今発行した nonce を `DPoP-Nonce` ヘッダーで一つ付ける。
  *
- * ヘッダーは `c.header()` で付けるので、この後でステップが返すどのレスポンス（成功もエラーも）にも付く。
+ * nonce は `responseHeaders` の `DPoP-Nonce` に入れる。
+ * `responseHeaders` はハンドラーが持つレスポンスヘッダーで、ハンドラーは、この後でステップが返すどのレスポンス（成功もエラーも）にもそれを付ける。
  * クライアントは、拒否されたリクエストをやり直すときも、受け付けられた次のリクエストでも、この nonce を DPoP proof に入れる（RFC 9449 §8 / §8.2 / §9）。
- * nonce の鍵は `OidcProviderOptions.dpopNonceSecret` の秘密（dpop の機能がリクエストコンテキストの `dpopNonceSecret` に入れる）から作る（`dpopNonceKeyOf()`）。
+ * nonce の鍵は依存の `dpopNonceSecret` の秘密（dpop の機能が依存を組み立てるときに入れる。features/dpop/dependencies.ts）から作る（`dpopNonceKeyOf()`）。
  *
  * @spec RFC 9449 §8.2
  * @spec RFC 9449 §9
  * @throws {Error} 秘密が 32 バイトより短いとき（設定の誤り）
  */
-export async function provideDpopNonce(c: any, server: DpopNonceServer): Promise<void> {
-  const config: ProviderConfig = c.get('config');
-  const key = await dpopNonceKeyOf(c.get('dpopNonceSecret'));
-  c.header('DPoP-Nonce', await issueDpopNonce(key, { server, issuer: config.issuer }, Math.floor(Date.now() / 1000)));
+export async function provideDpopNonce(
+  deps: DpopNonceDependencies,
+  server: DpopNonceServer,
+  responseHeaders: ResponseHeaders,
+): Promise<void> {
+  const key = await dpopNonceKeyOf(deps.dpopNonceSecret);
+  responseHeaders['DPoP-Nonce'] = await issueDpopNonce(key, { server, issuer: deps.config.issuer }, Math.floor(Date.now() / 1000));
 }
-
-/** DPoP の nonce を発行して確かめる関数（{@link requireDpopNonce}）が使う依存。 */
-export type DpopNonceDependencies = Pick<ProviderDependencies, 'config' | 'dpopNonceSecret'>;
 
 /**
  * `DPoP` ヘッダーのあるリクエストへのレスポンスに `server` の新しい nonce を付け、DPoP proof の `nonce` が `server` の最近発行した nonce であることを確かめて、受け付けた時刻を返す。

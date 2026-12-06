@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, contextOf, providerContext, providerDependencies, requestTo } from '../../../test-support/context.js';
+import { TEST_ISSUER, contextOf, providerDependencies, requestTo } from '../../../test-support/context.js';
 import { dpopKey, dpopProof } from '../../../test-support/dpop.js';
 import type { ResponseHeaders } from '../../endpoints/response.js';
 import type { DpopNonceServer } from './nonce.js';
@@ -57,21 +57,6 @@ async function dependenciesWith(config: Record<string, unknown> = {}, secret = N
   return deps;
 }
 
-/** The context of a GET of the UserInfo endpoint with a token in the DPoP scheme, with the secret of the DPoP nonces. */
-async function userInfoContextWith(secret = NONCE_SECRET) {
-  const { c } = await providerContext({
-    request: requestTo('/userinfo', { headers: { Authorization: 'DPoP token-1' } }),
-    options: { dpopNonceSecret: secret },
-  });
-  return c;
-}
-
-/** The DPoP-Nonce header of the response the context answers with. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function dpopNonceOf(c: any): string | null {
-  return c.text('').headers.get('DPoP-Nonce');
-}
-
 describe('authorizationServerNonceOf', () => {
   // RFC 9449 §8: the authorization server requires its nonce only where the settings say so.
   it('should name the authorization server when the settings require its nonce', () => {
@@ -102,33 +87,38 @@ describe('provideDpopNonce', () => {
     ['resource-server', RESOURCE_SERVER_NONCE_AT_NOW],
     ['authorization-server', AUTHORIZATION_SERVER_NONCE_AT_NOW],
   ] as const)('should give the response the nonce the %s issues now', async (server: DpopNonceServer, nonceNow) => {
-    const c = await userInfoContextWith();
+    const deps = await dependenciesWith();
+    const responseHeaders: ResponseHeaders = {};
     fixRandomBytes();
 
-    await provideDpopNonce(c, server);
+    await provideDpopNonce(deps, server, responseHeaders);
 
-    expect(dpopNonceOf(c)).toBe(nonceNow);
+    expect(responseHeaders).toEqual({ 'DPoP-Nonce': nonceNow });
   });
 
   // RFC 9449 §8: there MUST NOT be more than one DPoP-Nonce header.
   it('should leave one DPoP-Nonce header, the last nonce it gave, when it gives a nonce twice', async () => {
-    const c = await userInfoContextWith();
+    const deps = await dependenciesWith();
+    const responseHeaders: ResponseHeaders = {};
     fixRandomBytes();
     vi.setSystemTime((NOW - 60) * 1000);
-    await provideDpopNonce(c, 'resource-server');
+    await provideDpopNonce(deps, 'resource-server', responseHeaders);
     vi.setSystemTime(NOW * 1000);
 
-    await provideDpopNonce(c, 'resource-server');
+    await provideDpopNonce(deps, 'resource-server', responseHeaders);
 
-    expect(dpopNonceOf(c)).toBe(RESOURCE_SERVER_NONCE_AT_NOW);
+    expect(responseHeaders).toEqual({ 'DPoP-Nonce': RESOURCE_SERVER_NONCE_AT_NOW });
   });
 
   // RFC 2104 §3: a secret shorter than the output of the hash is a misconfiguration.
   it('should throw an Error for a secret of the options shorter than 32 bytes, and give no nonce', async () => {
-    const c = await userInfoContextWith('a'.repeat(31));
+    const deps = await dependenciesWith({}, 'a'.repeat(31));
+    const responseHeaders: ResponseHeaders = {};
 
-    await expect(provideDpopNonce(c, 'resource-server')).rejects.toThrow('The secret of the DPoP nonces must be at least 32 bytes long');
-    expect(dpopNonceOf(c)).toBeNull();
+    await expect(provideDpopNonce(deps, 'resource-server', responseHeaders)).rejects.toThrow(
+      'The secret of the DPoP nonces must be at least 32 bytes long',
+    );
+    expect(responseHeaders).toEqual({});
   });
 });
 

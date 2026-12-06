@@ -6,6 +6,7 @@ import {
   type SigningKey,
 } from '@maronn-openid-connect/core';
 import type { RegisteredClient } from '../../../config.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { type UserInfoEndpointResponse, UserInfoEndpointError } from '../response.js';
 import { step } from '../../step.js';
 
@@ -31,14 +32,11 @@ export const meta = step({
  * @spec OIDC Core 1.0 §5.3.2
  */
 export async function buildUserInfoResponse(
-  c: any,
+  deps: Pick<ProviderDependencies, 'clientResolver' | 'config' | 'userinfoSigningKeys'>,
   tokenInfo: AccessTokenInfo,
   claims: UserInfoResponse,
 ): Promise<UserInfoEndpointResponse> {
-  const clientResolver = c.get('clientResolver');
-  const client = (await clientResolver.findClient(
-    tokenInfo.clientId,
-  )) as RegisteredClient | null;
+  const client = (await deps.clientResolver.findClient(tokenInfo.clientId)) as RegisteredClient | null;
 
   const requestedUserinfoAlg = client?.userinfoSignedResponseAlg;
   if (!requestedUserinfoAlg) {
@@ -48,11 +46,9 @@ export async function buildUserInfoResponse(
   // 登録した UserInfo の署名鍵から、クライアントが登録したアルゴリズムに一致するものを選ぶ（ID トークンの鍵の選び方と同じ）。
   // クライアントが `userinfo_signed_response_alg` を登録していれば、UserInfo のレスポンスは、常に RS256 で署名するのではなく、登録したアルゴリズム（RS256、ES256 など）で署名した JWS でなければならない（MUST、OIDC Core 1.0 §5.3.2）。
   // 一致する鍵がないのはサーバーの設定の誤りなので、別のアルゴリズムで署名せずに 500 のエラーにする。
-  const config = c.get('config');
-  const userinfoSigningKeys = (c.get('userinfoSigningKeys') as SigningKey[] | undefined) ?? [];
   let selectedUserinfoKey: SigningKey;
   try {
-    selectedUserinfoKey = selectSigningKeyByAlg(userinfoSigningKeys, requestedUserinfoAlg);
+    selectedUserinfoKey = selectSigningKeyByAlg(deps.userinfoSigningKeys, requestedUserinfoAlg);
   } catch {
     throw new UserInfoEndpointError({
       status: 500,
@@ -63,7 +59,7 @@ export async function buildUserInfoResponse(
     });
   }
   const jwt = await generateUserInfoJwt(claims, {
-    issuer: config.issuer,
+    issuer: deps.config.issuer,
     audience: client.clientId,
     privateKey: selectedUserinfoKey.privateKey,
     keyId: selectedUserinfoKey.keyId,

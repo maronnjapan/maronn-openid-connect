@@ -165,21 +165,19 @@ Suite は POST で届いたコールバックにも、フラグメントで届�
 
 ### Request Object の `response_mode`
 
-Form Post OP の3つのプランでは、Request Object の2つの module（`oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` と `oidcc-ensure-request-object-with-redirect-uri`）が、いまの OP ではどの response type でも FAILED になります。
+Request Object の2つの module（`oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` と `oidcc-ensure-request-object-with-redirect-uri`）は、`response_mode=form_post` を Request Object の中にだけ置きます。
 
 Suite は、認可リクエストのパラメータをすべて Request Object に写し（`ConvertAuthorizationEndpointRequestToRequestObject`）、URL のクエリには `request` と、`response_type`、`client_id`、`scope`、`redirect_uri` だけを重ねて送ります（`BuildRequestObjectByValueRedirectToAuthorizationEndpoint`）。
-そのため `response_mode=form_post` は、Request Object の中にしかありません。
 OpenID Connect Core 1.0 §6.3.3 では、OP は Request Object とクエリのパラメータを合わせた集合を使い、両方にあるパラメータには Request Object の値を使います。
-いまの OP は、Request Object のクレームのうち、core の `mergeRequestObjectParams()` が上書きするパラメータ（`redirect_uri`、`scope`、`state`、`nonce`、`prompt` など）しか使いません。
-そこに `response_mode` は含まれないので、`apps/hono/src/oidc-provider/features/form-post-response-mode/steps/resolve-form-post-response-mode.ts` は Request Object の `response_mode` を見ません。
-OP はこの2つの module の認可レスポンスを、`form_post` ではなく response type の既定のモード（`code` ではクエリ、ほかではフラグメント）で返します。
-Suite は `CheckCallbackHttpMethodIsPost`、`CheckCallbackContentTypeIsFormUrlEncoded`、`ValidateIssIfPresentInAuthorizationResponse`（`code` では `RejectAuthCodeInUrlQuery` も）を FAILURE にし、POST の本文に認可レスポンスが無いので module を INTERRUPTED で止めます。
-Basic OP、Implicit OP、Hybrid OP のプランでは既定のモードがそのまま正しい応答なので、この違いは表に出ません。
+OP は、core の `mergeRequestObjectParams()` が Request Object の値で上書きしたパラメータ（`redirect_uri`、`scope`、`state`、`nonce`、`prompt`、`response_mode` など）からレスポンスモードを決めるので、この2つの module の認可レスポンスも `form_post` で返します。
+この振る舞いは、対応の台帳の「response_mode がリクエストオブジェクトにあるとき」に記録しています。
 
-`prompt=none` の要求をセッションの無い OP に送ると、この違いを Suite 無しで確かめられます。
-`response_mode=form_post` をクエリに置くと OP は `login_required` をフォームで返しますが、Request Object の中だけに置くと、Request Object の `prompt` と `state` は使ったうえで、`login_required` を URL のクエリに付けてリダイレクトします。
+`prompt=none` の要求をセッションの無い OP に送ると、Suite 無しでも確かめられます。
+`response_mode=form_post` を Request Object の中だけに置いても、OP は `login_required` をフォームで返します（`apps/hono` と `apps/nextjs` の認可エンドポイントのテストの `response_mode in the Request Object`）。
 
-Form Post OP の認定を申請するには、OP が Request Object の `response_mode` を使うようにする必要があります。
+以前の OP は、`mergeRequestObjectParams()` が `response_mode` を上書きしなかったので、この2つの module の認可レスポンスを、`form_post` ではなく response type の既定のモード（`code` ではクエリ、ほかではフラグメント）で返していました。
+Suite は `CheckCallbackHttpMethodIsPost`、`CheckCallbackContentTypeIsFormUrlEncoded`、`ValidateIssIfPresentInAuthorizationResponse`（`code` では `RejectAuthCodeInUrlQuery` も）を FAILURE にし、POST の本文に認可レスポンスが無いので module を INTERRUPTED で止めていました。
+Basic OP、Implicit OP、Hybrid OP のプランでは既定のモードがそのまま正しい応答なので、この違いは表に出ませんでした。
 
 ## ローカル実行
 
@@ -394,8 +392,7 @@ Suiteが失敗した場合でも、以下を `oidf-<plan>-op-conformance` artifa
 Pull Requestに `run-conformance` labelが付いている場合もworkflowを実行します。
 Conformance Suiteは重いので通常のPR経路からは外し、必要な変更に対してmaintainerが
 Basic OP checkを要求できるようにしています。
-このときは Basic OP、Implicit OP、Hybrid OP、Dynamic OP、Config OP の5つのプランを、別々のjob（`basic-op`、`implicit-op`、`hybrid-op`、`dynamic-op`、`config-op`）で実行します。
-Form Post OP の3つのプランは、Request Object の module が FAILED になる間（[Request Object の `response_mode`](#request-object-の-response_mode)）は label の実行に含めず、手動実行だけで実行します。
+このときは Basic OP、Implicit OP、Hybrid OP、Dynamic OP、Config OP と、Form Post OP の3つの、8つのプランを、別々のjob（`basic-op`、`implicit-op`、`hybrid-op`、`dynamic-op`、`config-op`、`formpost-basic-op`、`formpost-implicit-op`、`formpost-hybrid-op`）で実行します。
 
 PR triggerの対象pathは以下に限定しています。
 
@@ -613,9 +610,19 @@ op サービスに `pnpm_config_verify_deps_before_run: "false"` を渡した `1
 
 ### Form Post OP（2026-12-06、CI）
 
-Form Post OP の3つのプランは、GitHub Actions の `OpenID Conformance` workflow の手動実行（`plan: formpost-basic`、`formpost-implicit`、`formpost-hybrid`）で、`samples/hono-cloudflare` に対して実行した（`0776533`）。
+Form Post OP の3つのプランは、GitHub Actions の `OpenID Conformance` workflow の手動実行（`plan: formpost-basic`、`formpost-implicit`、`formpost-hybrid`）で、`samples/hono-cloudflare` に対して実行した。
 Conformance Suite は、`registry.gitlab.com/openid/conformance-suite:latest` の Docker image を使った。
 手元の環境では、Suite の image の取得（GitLab のレジストリの CDN）も、ソースからのビルド（Google の Maven リポジトリ）も接続を拒否されたので、ローカルでは実行していない。
+
+OP が Request Object の `response_mode` を使うようにした後（`24bf764`）は、3つのプランのすべての module が PASSED で、どの実行も exit 0 だった。
+
+| プラン | 自動の module | 結果 | condition |
+|---|---|---|---|
+| Form Post Basic OP | 32 | 32 PASSED | 2052 SUCCESS / 0 FAILURE / 0 WARNING |
+| Form Post Implicit OP | 48 | 48 PASSED | 2376 SUCCESS / 0 FAILURE / 0 WARNING |
+| Form Post Hybrid OP | 87 | 87 PASSED | 6461 SUCCESS / 0 FAILURE / 0 WARNING |
+
+最初の実行（`0776533`）では、どのプランでも Request Object の2つの module が、response type ごとに1組ずつ FAILED だった（[Request Object の `response_mode`](#request-object-の-response_mode)）。
 
 | プラン | 自動の module | 結果 | condition |
 |---|---|---|---|
@@ -623,9 +630,8 @@ Conformance Suite は、`registry.gitlab.com/openid/conformance-suite:latest` �
 | Form Post Implicit OP | 48 | 44 PASSED、4 FAILED | 2318 SUCCESS / 12 FAILURE / 0 WARNING |
 | Form Post Hybrid OP | 87 | 81 PASSED、6 FAILED | 6257 SUCCESS / 18 FAILURE / 0 WARNING |
 
-FAILED は、どのプランでも Request Object の2つの module だけで、response type ごとに1組ずつである（[Request Object の `response_mode`](#request-object-の-response_mode)）。
-ほかの module は、FAILURE も WARNING も 0 だった。
-`form_post` に固有の検査（コールバックが `POST` であること、本文が `application/x-www-form-urlencoded` であること、認可コードとエラーが URL のクエリに無いこと）は、ほかの module ではどれも通った。
+ほかの module は、最初の実行から FAILURE も WARNING も 0 だった。
+`form_post` に固有の検査（コールバックが `POST` であること、本文が `application/x-www-form-urlencoded` であること、認可コードとエラーが URL のクエリに無いこと）は、Request Object の module も含めて、どの module でも通った。
 `oidcc-response-type-missing` も、`response_type` の無い要求へのエラーを `form_post` で返して PASSED だった。
 manual review が必要な module は、CI では `CONFORMANCE_SKIP_MANUAL_REVIEW=1` で除いている。
 ほかの3つのサンプルでは、まだ実行していない。

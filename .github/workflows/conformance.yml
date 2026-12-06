@@ -54,10 +54,9 @@ jobs:
       fail-fast: false
       matrix:
         # A manual run checks the plan it chose; a labelled pull request
-        # checks the Basic OP, the Implicit OP, the Hybrid OP, the Dynamic OP
-        # and the Config OP plans. The Form Post OP plans run manually only
-        # while their Request Object modules fail (tests/conformance/README.md).
-        plan: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.plan) || '["basic","implicit","hybrid","dynamic","config"]') }}
+        # checks the Basic OP, the Implicit OP, the Hybrid OP, the Dynamic OP,
+        # the Config OP and the three Form Post OP plans.
+        plan: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.plan) || '["basic","implicit","hybrid","dynamic","config","formpost-basic","formpost-implicit","formpost-hybrid"]') }}
     steps:
       - uses: actions/checkout@v7
 

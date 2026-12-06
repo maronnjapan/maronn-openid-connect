@@ -1,6 +1,7 @@
 import { buildClearedLogoutConfirmationCookie, parseLogoutConfirmation } from '../../../cookies.js';
 import { buildClearedSessionCookie, parseSessionId } from '../../../../../cookies.js';
-import type { LogoutOutcome } from '../outcome.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
+import type { LogoutCookieInput, LogoutOutcome } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -21,6 +22,7 @@ export const meta = step({
  *
  * `POST /logout/approve` の処理である。
  * 確認画面を見たブラウザからの承認だけを受け付けるため、確認の Cookie（`HttpOnly`）のシークレットとフォームの `csrf_token` が一致することを確かめ、どちらか一方だけでは受け付けない。
+ * 確認の Cookie と OP のセッションの Cookie は、ブラウザが送った `Cookie` ヘッダー（`browser`）から読む。
  * 一致しなければ、何も削除せずに `invalid_confirmation` を返す。
  *
  * 一致すれば OP のセッションを削除し、セッションの Cookie と確認の Cookie を消す Cookie を付けて、リダイレクト先があれば `redirect`、なければ `completed` を返す。
@@ -30,10 +32,12 @@ export const meta = step({
  * @spec RP-Initiated Logout 1.0 §2
  * @spec RP-Initiated Logout 1.0 §3
  */
-export async function approveLogout(c: any, csrfToken: string): Promise<LogoutOutcome> {
-  const browserSessionStore = c.get('browserSessionStore');
-
-  const confirmation = parseLogoutConfirmation(c.req.header('Cookie') ?? null);
+export async function approveLogout(
+  deps: Pick<ProviderDependencies, 'browserSessionStore'>,
+  browser: LogoutCookieInput,
+  csrfToken: string,
+): Promise<LogoutOutcome> {
+  const confirmation = parseLogoutConfirmation(browser.cookie);
   if (confirmation === null || csrfToken === '' || confirmation.csrfSecret !== csrfToken) {
     // 偽造された、リプレイされた、または期限切れの確認なので、何も削除しない。
     return { kind: 'invalid_confirmation' };
@@ -42,9 +46,9 @@ export async function approveLogout(c: any, csrfToken: string): Promise<LogoutOu
   // エンドユーザーが明示的に承認した（RP-Initiated Logout 1.0 §2）。
   // セッションがすでにないときは削除するものがないが、結果はセッションがあるときと変えない。
   // 結果を変えると、確認の手順からセッションがあったかどうかが分かってしまうためである。
-  const sessionId = parseSessionId(c.req.header('Cookie') ?? null);
+  const sessionId = parseSessionId(browser.cookie);
   if (sessionId) {
-    await browserSessionStore.delete(sessionId);
+    await deps.browserSessionStore.delete(sessionId);
   }
   const cookies = [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie()];
   if (confirmation.redirectTo !== null) {

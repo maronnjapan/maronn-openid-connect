@@ -10,12 +10,12 @@ import {
   validateIdTokenHint,
 } from '@maronn-openid-connect/core';
 import { buildClearedSessionCookie, parseSessionId } from '../../../../../cookies.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { buildLogoutConfirmationCookie } from '../../../cookies.js';
-import type { LogoutOutcome } from '../outcome.js';
+import type { LogoutCookieInput, LogoutOutcome } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
 import { rpInitiatedLogoutConfig } from '../../../config.js';
 import { idTokenHintJwks } from '../../../../../id-token-hint-jwks.js';
-import { dependenciesOf } from '../../../../../endpoints/handler.js';
 
 export const meta = step({
   id: 'process-end-session-request',
@@ -42,15 +42,18 @@ export const meta = step({
  * `POST /logout/approve` は承認のあとにこのリダイレクト先を使う。
  *
  * GET と POST はパラメータの読み取り元が違うだけなので、この関数を共有する。
+ * OP のセッションは、ブラウザが送った `Cookie` ヘッダー（`browser`）にあるセッションの Cookie から読む。
  * ヒントを検証する鍵の集合を取得できなかったときは、確認画面に回さずにエラーをそのまま投げる。
  *
  * @spec RP-Initiated Logout 1.0 §2
  * @spec RP-Initiated Logout 1.0 §3
  */
-export async function processEndSessionRequest(c: any, params: URLSearchParams): Promise<LogoutOutcome> {
-  const browserSessionStore = c.get('browserSessionStore');
-  const config = c.get('config');
-  const request = parseEndSessionRequest(params);
+export async function processEndSessionRequest(
+  deps: Pick<ProviderDependencies, 'config' | 'browserSessionStore' | 'jwksProvider' | 'idTokenSigningKeys'>,
+  parameters: URLSearchParams,
+  browser: LogoutCookieInput,
+): Promise<LogoutOutcome> {
+  const request = parseEndSessionRequest(parameters);
   // `logout_hint` と `ui_locales` は受け付けるが使わない（どちらも任意のパラメータ。RP-Initiated Logout 1.0 §2）。
   // `logout_hint` はエンドユーザーを特定しうるので、解析したあとは読まず、ログにも出さない。
   // `id_token_hint` の値そのものもログに出さない。
@@ -64,9 +67,9 @@ export async function processEndSessionRequest(c: any, params: URLSearchParams):
     expectedAudience = request.clientId ?? extractIdTokenHintAudience(request.idTokenHint);
     if (expectedAudience !== null) {
       try {
-        const jwks = await idTokenHintJwks(dependenciesOf(c));
+        const jwks = await idTokenHintJwks(deps);
         verifiedHint = await validateIdTokenHint(request.idTokenHint, {
-          expectedIss: config.issuer,
+          expectedIss: deps.config.issuer,
           expectedAud: expectedAudience,
           jwks,
         });
@@ -81,8 +84,8 @@ export async function processEndSessionRequest(c: any, params: URLSearchParams):
     }
   }
 
-  const sessionId = parseSessionId(c.req.header('Cookie') ?? null);
-  const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
+  const sessionId = parseSessionId(browser.cookie);
+  const session = sessionId ? await deps.browserSessionStore.get(sessionId) : undefined;
 
   const decision = decideLogoutFlow({
     verifiedHint,
@@ -119,7 +122,7 @@ export async function processEndSessionRequest(c: any, params: URLSearchParams):
   // 現在のセッションのエンドユーザーを示す有効なヒントがあるので、すぐにログアウトする（RP-Initiated Logout 1.0 §2）。
   // ストアのセッションを削除し、同時に Cookie も期限切れにする。
   if (sessionId) {
-    await browserSessionStore.delete(sessionId);
+    await deps.browserSessionStore.delete(sessionId);
   }
   const cookies = [buildClearedSessionCookie()];
   if (redirectTo !== null) {

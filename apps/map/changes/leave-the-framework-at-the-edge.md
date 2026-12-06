@@ -189,9 +189,8 @@ nonce を作る前に拒否する二つの場合（`DPoP` ヘッダーの形が�
 
 <!-- 自動要約: `idTokenHintJwks()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した / 条件 `jwks === undefined` を消した -->
 <!-- 届く先: hono:logout -->
-`idTokenHintJwks()` に依存を渡す。
-このステップはまだ `c` を受け取るので、`dependenciesOf(c)` で渡す。
-`idTokenHintJwks()` が鍵の集合を必ず返すようになったので、鍵が無いときに投げる分岐は消した。
+ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`config`、`browserSessionStore`、`jwksProvider`、`idTokenSigningKeys`）と、`page.tsx` がリクエストから取り出した値（end_session リクエストのパラメータと、ブラウザが送った `Cookie` ヘッダー）を受け取る。Next.js の `/logout` の Route Handler からも同じステップを呼べるようにするためである。
+`id_token_hint` を検証する鍵の集合は、依存を渡した `idTokenHintJwks()` が返す。`idTokenHintJwks()` が鍵の集合を必ず返すようになったので、鍵が無いときに投げる分岐は消した。判定、削除するセッション、返す結果は変わらない。
 
 <!-- 関連するテスト（18）: should delete the session and clear its cookie for a valid hint of the session user / should redirect to the registered post_logout_redirect_uri with state appended / should show the completed screen instead of redirecting to an unregistered URI / should ask for confirmation and keep the session without an id_token_hint / should ask for confirmation for a valid hint of another user and keep the hint's redirect / should ask for confirmation without a redirect for a hint signed by another issuer / should ask for confirmation without a redirect when client_id is not the audience of the hint / should rethrow a failure of the JWKS provider / should answer 405 with the methods of a subpath a feature registered / should answer GET without a hint with the confirmation screen and its cookie, keeping the session ほか 8。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: 鍵の集合を読めないときにエラーを投げ直すテストを含め、ログアウトの応答は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
@@ -2726,3 +2725,30 @@ Hono と同じ内容の共有のステップ。同意画面の `[describe-consen
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: なし -->
 ページの `headers()` と `searchParams` から、`[load-transaction]` のステップの入力（トランザクションの Cookie と、URL の `transaction_id` の一覧）を取り出すマッパー。ページは `Request` を持たないので、Route Handler の `transactionReferenceOf()` の代わりに使う。`transaction_id` が二つ以上あれば一覧のまま渡すので、今までどおり照合に失敗して 404 になる。
+
+## logout <!-- endpoint:logout -->
+
+<!-- 自動要約: `return respond(c, await processEndSessionRequest(…`: 引数の 式を書き換えた / `dependenciesOf()` の呼び出し を足した（3 箇所） / `endSessionParametersOf()` の呼び出し を足した / `logoutCookiesOf()` の呼び出し を足した（3 箇所） / `processEndSessionRequest()` の呼び出し: 引数 `dependenciesOf(c)` を足した（2 箇所） / `processEndSessionRequest()` の呼び出し: 引数 `endSessionParametersOf(c.req.raw)` を足した -->
+<!-- 届く先: hono:logout -->
+`/logout` の 3 つのルート（`GET` と `POST /logout`、`POST /logout/approve`）が、ステップにリクエストコンテキスト `c` を渡す代わりに、`dependenciesOf(c)` の依存と、マッパー（`request.ts`）が `c.req.raw` から取り出した値を渡す。`GET` のパラメータは `endSessionParametersOf()` が URL のクエリから、`Cookie` ヘッダーは `logoutCookiesOf()` が取り出す。POST のフォームは、今までどおりルーターのボディの解析で読む。応答は変わらない。
+
+<!-- 関連するテスト（10）: should answer 405 with the methods of a subpath a feature registered / should answer GET without a hint with the confirmation screen and its cookie, keeping the session / should log out at once on a POST with a valid hint of the session user / should answer 302 to the registered post_logout_redirect_uri with state / should answer a forged approval with 400 and the error page, keeping the session / should log out once the browser approves the confirmation screen it was shown / should hand OPTIONS $path to the provider / should hand OPTIONS $path to the provider / should log out through the RP link and return with state, ending SSO / should require an explicit confirmation when no hint is presented。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 応答は変わらないので、`page.tsx` を通すテスト（`page.test.tsx`、API と E2E のテスト）は変えず、移す前と同じ応答を返すことの確かめに使う。ステップに渡す値は、ステップを直接呼ぶテスト（`steps/*.test.ts`）と、マッパーのテスト（`request.test.ts`）で確かめる。
+
+## endSessionParametersOf <!-- hono:oidc-provider/features/rp-initiated-logout/endpoints/logout/request.ts#endSessionParametersOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:logout -->
+`GET /logout` のパラメータを、今まで `page.tsx` が `new URL(c.req.url).searchParams` で読んでいたのと同じく、URL のクエリから取り出す。値は検証せずにそのまま渡し、解析と判定は今までどおりステップ（`parseEndSessionRequest()`）が行う。
+
+## logoutCookiesOf <!-- hono:oidc-provider/features/rp-initiated-logout/endpoints/logout/request.ts#logoutCookiesOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:logout -->
+今までステップが `c.req.header('Cookie')` で読んでいた `Cookie` ヘッダーを取り出す。OP のセッションの Cookie とログアウトの確認の Cookie は、ステップがこのヘッダーから読む。ヘッダーが無いときに `null` を返すのも、今までの `?? null` と同じである。
+
+## approveLogout <!-- hono:oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.ts#approveLogout -->
+
+<!-- 自動要約: 宣言を `approveLogout(c, csrfToken)` から `approveLogout(deps, browser, csrfToken)` に変えた / `parseLogoutConfirmation()` の呼び出し: 引数の 式を書き換えた / `parseSessionId()` の呼び出し: 引数の 式を書き換えた / `browserSessionStore.delete()` を `deps.browserSessionStore.delete()` に置き換えた / 処理 `const browserSessionStore = c.get('browserSession…` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:logout -->
+ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`browserSessionStore`）と、ブラウザが送った `Cookie` ヘッダー（`logoutCookiesOf()`）、フォームの `csrf_token` を受け取る。Next.js の `/logout/approve` の Route Handler からも同じステップを呼べるようにするためである。確認の照合、削除するセッション、返す結果は変わらない。

@@ -9,6 +9,8 @@
  * verifying id_token_hint, matching the session, resolving the redirect — is
  * the steps of steps/, processEndSessionRequest() and approveLogout() (one box
  * each of `maronn-oidc graph --detail steps --endpoint logout`); this file only
+ * passes them the dependencies of the request and the values the mappers of
+ * request.ts read from the Request (the form of a POST it reads itself), and
  * turns their outcome into HTTP, with the cookies the outcome carries. To
  * customize the logout UI, edit this file or the views in ../../views.tsx; the
  * steps never have to change. The confirmation form must keep
@@ -18,6 +20,7 @@
  * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { Hono } from 'hono';
+import { dependenciesOf } from '../../../../endpoints/handler.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
 import { redirectWithCookies, withCookies } from '../../../../pages/respond.js';
 import { renderView } from '../../../../views.js';
@@ -27,6 +30,7 @@ import {
   type LogoutConfirmationPageParams,
 } from '../../views.js';
 import type { LogoutOutcome } from './outcome.js';
+import { endSessionParametersOf, logoutCookiesOf } from './request.js';
 import { approveLogout } from './steps/approve-logout.js';
 import { processEndSessionRequest } from './steps/process-end-session-request.js';
 
@@ -87,7 +91,10 @@ function respond(c: any, outcome: LogoutOutcome): Response {
 
 /** end_session_endpoint - GET (§2: the OP MUST support GET and POST). */
 logoutPage.get('/', async (c) =>
-  respond(c, await processEndSessionRequest(c, new URL(c.req.url).searchParams)),
+  respond(
+    c,
+    await processEndSessionRequest(dependenciesOf(c), endSessionParametersOf(c.req.raw), logoutCookiesOf(c.req.raw)),
+  ),
 );
 
 /** end_session_endpoint - POST, application/x-www-form-urlencoded body (§2). */
@@ -99,11 +106,14 @@ logoutPage.post('/', async (c) => {
       params.append(key, value);
     }
   }
-  return respond(c, await processEndSessionRequest(c, params));
+  return respond(c, await processEndSessionRequest(dependenciesOf(c), params, logoutCookiesOf(c.req.raw)));
 });
 
 /** Confirmation approve - POST */
 logoutPage.post('/approve', async (c) => {
   const body = await c.req.parseBody();
-  return respond(c, await approveLogout(c, String(body['csrf_token'] ?? '')));
+  return respond(
+    c,
+    await approveLogout(dependenciesOf(c), logoutCookiesOf(c.req.raw), String(body['csrf_token'] ?? '')),
+  );
 });

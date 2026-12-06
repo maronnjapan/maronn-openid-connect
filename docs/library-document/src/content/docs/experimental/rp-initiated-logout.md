@@ -81,7 +81,8 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 
 | ファイル | 内容 |
 |---|---|
-| `features/rp-initiated-logout/endpoints/logout/steps/` | `processEndSessionRequest()`（end_session リクエストの検証と、確認画面を出すか直接ログアウトするかの判断）・`approveLogout()`（確認後のセッション破棄）。Response は作らない |
+| `features/rp-initiated-logout/endpoints/logout/steps/` | `processEndSessionRequest()`（end_session リクエストの検証と、確認画面を出すか直接ログアウトするかの判断）・`approveLogout()`（確認後のセッション破棄）。使う依存と、リクエストから取り出した値（パラメータ、`Cookie` ヘッダー、フォームの `csrf_token`）を受け取り、Response は作らない |
+| `features/rp-initiated-logout/endpoints/logout/request.ts` | ステップが読む値（`GET /logout` のクエリのパラメータ、`Cookie` ヘッダー）を Web 標準の `Request` から取り出すマッパー。POST のフォームは `page.tsx` が読む |
 | `features/rp-initiated-logout/endpoints/logout/page.tsx` | `GET\|POST /logout` と `POST /logout/approve` のルート。確認画面・完了画面の描画、RP へのリダイレクト、Cookie の付与（UI カスタマイズはここ） |
 | `features/rp-initiated-logout/config.ts` | 設定オブジェクト `rpInitiatedLogoutConfig` |
 | `features/rp-initiated-logout/cookies.ts` | 確認画面の CSRF cookie ヘルパー（セッション Cookie の破棄には、共通の `cookies.ts` の `buildClearedSessionCookie()` を使う） |

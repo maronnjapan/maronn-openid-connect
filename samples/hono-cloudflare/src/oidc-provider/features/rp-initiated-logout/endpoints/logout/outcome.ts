@@ -20,7 +20,10 @@
  *
  * Neither step of steps/ builds a Response: each returns an outcome (which
  * screen or redirect comes next, with which cookies), and page.tsx — which
- * owns the GET and POST routes — turns it into HTTP.
+ * owns the GET and POST routes — turns it into HTTP. The steps take the
+ * dependencies they use and the values the mappers of request.ts read from
+ * the Web standard Request (or page.tsx from the form), never the request
+ * context of a router.
  *
  * ## Why the confirmation approve step demands a cookie + token pair
  *
@@ -38,6 +41,16 @@
  * parameter) through the HTML page: the only value the form submits back is
  * the csrf_token itself.
  */
+
+/**
+ * What the steps read from the request (logoutCookiesOf() of request.ts): the
+ * Cookie header, which carries the OP's session cookie and, on the approve
+ * POST, the logout confirmation cookie.
+ */
+export interface LogoutCookieInput {
+  /** The Cookie header of the request; null when absent. */
+  cookie: string | null;
+}
 
 /** What a logout step decided; page.tsx turns it into HTTP. */
 export type LogoutOutcome =

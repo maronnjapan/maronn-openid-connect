@@ -26,8 +26,6 @@
     "apps/hono/src/oidc-provider/features/par/steps/resolve-pushed-request.ts",
     "apps/hono/src/oidc-provider/features/request-object/steps/fetch-request-uri.ts",
     "apps/hono/src/oidc-provider/features/request-object/steps/resolve-request-object.ts",
-    "apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.ts",
-    "apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts",
     "apps/hono/src/oidc-provider/resolvers.ts",
     "apps/hono/src/oidc-provider/store.ts",
     "apps/nextjs/src/app/(ciba)/ciba/screens.ts",

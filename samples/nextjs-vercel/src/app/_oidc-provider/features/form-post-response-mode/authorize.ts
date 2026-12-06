@@ -1,5 +1,5 @@
 import type { AuthorizationRequestParams } from '@maronn-openid-connect/core';
-import type { AuthorizationResponseMode } from '../../../authorize/response-mode';
+import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode';
 import { createFormPostResponseMode, FORM_POST_RESPONSE_MODE_NAME } from './response-mode';
 
 /**

@@ -1,7 +1,8 @@
 import { AuthorizationError, type AuthorizationResponseParams } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { providerDependencies } from '../../../../test-support/dependencies';
 import { decodeJwt, verifyRs256Jwt } from '../../../../test-support/jwt';
-import { providerSigningKeys, rs256Key } from '../../../../test-support/keys';
+import { rs256Key } from '../../../../test-support/keys';
 import type { RegisteredClient } from '../../config';
 import { createDatabase, registerClient, registerUser } from '../../db';
 import { clientResolver, stores } from '../../provider';
@@ -64,12 +65,12 @@ async function issue(
     responseTypes: ['code id_token token', 'code id_token', 'code token'],
   });
   await registerUser(createDatabase(), { sub: SUBJECT, name: 'Alice', email: 'alice@example.com' });
-  const issued = await issueHybridTokens({
+  const deps = await providerDependencies({ signingKeys: [signingKey], idTokenSigningKeys: [signingKey], userinfoSigningKeys: [signingKey] });
+  const issued = await issueHybridTokens(deps, {
     responseType,
     responseParams: responseParamsOf(input.responseParams),
     session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: 'session-1' },
     grantedScope: input.grantedScope ?? ['openid', 'profile'],
-    keys: providerSigningKeys(signingKey),
     codeConfirmation: input.codeConfirmation,
   });
   return { ...issued, signingKey };

@@ -1,7 +1,8 @@
 import { AuthorizationError, type AuthorizationResponseParams } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { providerDependencies } from '../../../../test-support/dependencies';
 import { decodeJwt, verifyRs256Jwt } from '../../../../test-support/jwt';
-import { providerSigningKeys, rs256Key } from '../../../../test-support/keys';
+import { rs256Key } from '../../../../test-support/keys';
 import type { RegisteredClient } from '../../config';
 import { createDatabase, registerClient, registerUser } from '../../db';
 import { clientResolver, stores } from '../../provider';
@@ -53,12 +54,12 @@ async function issue(responseType: string, input: { responseParams?: Partial<Aut
     responseTypes: ['id_token token', 'id_token'],
   });
   await registerUser(createDatabase(), { sub: SUBJECT, name: 'Alice', email: 'alice@example.com' });
-  const issued = await issueImplicitTokens({
+  const deps = await providerDependencies({ signingKeys: [signingKey], idTokenSigningKeys: [signingKey], userinfoSigningKeys: [signingKey] });
+  const issued = await issueImplicitTokens(deps, {
     responseType,
     responseParams: responseParamsOf(input.responseParams),
     session: { subject: SUBJECT, authTime: AUTH_TIME },
     grantedScope: ['openid', 'profile'],
-    keys: providerSigningKeys(signingKey),
   });
   return { ...issued, signingKey };
 }

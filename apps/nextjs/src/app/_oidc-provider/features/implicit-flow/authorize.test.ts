@@ -6,7 +6,7 @@ import {
 } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeJwt } from '../../../../test-support/jwt';
-import type { AuthorizationResponseMode } from '../../../authorize/response-mode';
+import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode';
 import { createDatabase, registerClient } from '../../db';
 import { resolvers, stores } from '../../provider';
 import { issueImplicitResponse, resolveFragmentResponseContext, validateImplicitRequest } from './authorize';

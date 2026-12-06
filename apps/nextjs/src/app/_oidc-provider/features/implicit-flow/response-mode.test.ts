@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { providerSigningKeys, rs256Key } from '../../../../test-support/keys';
-import type { AuthorizationResponseMode } from '../../../authorize/response-mode';
+import { describe, expect, it } from 'vitest';
+import { providerDependencies } from '../../../../test-support/dependencies';
+import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode';
 import { createFragmentResponseMode, fragmentResponseModeHandler, implicitResponseModeOf } from './response-mode';
 
 const ISSUER = 'https://op.example.com';
@@ -64,21 +64,17 @@ describe('fragmentResponseModeHandler', () => {
     expect(fragmentResponseModeHandler.names).toEqual(['fragment']);
   });
 
-  // The fragment carries no signature, so no key is loaded for it.
-  it('should restore a mode that adds the iss of the stored issuer without loading the keys', async () => {
-    const loadSigningKeys = vi.fn(async () => providerSigningKeys(await rs256Key()));
-
-    const mode = await fragmentResponseModeHandler.restore({
+  it('should restore a mode that adds the iss of the stored issuer', async () => {
+    const mode = fragmentResponseModeHandler.restore(await providerDependencies(), {
       name: 'fragment',
       clientId: 'client-1',
       issuer: 'https://issuer.example.com',
-      loadSigningKeys,
     });
 
+    expect(mode.name).toBe('fragment');
     expect(await mode.respond(REDIRECT_URI, { id_token: 'id-token-1' })).toEqual({
       method: 'redirect',
       location: 'https://rp.example.com/callback#id_token=id-token-1&iss=https%3A%2F%2Fissuer.example.com',
     });
-    expect(loadSigningKeys).not.toHaveBeenCalled();
   });
 });

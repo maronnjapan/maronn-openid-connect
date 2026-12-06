@@ -1,7 +1,5 @@
 {
   "shared-imports-framework": [
-    "apps/nextjs/src/app/_oidc-provider/transaction.ts",
-    "apps/nextjs/src/app/authorize/response-mode.ts",
     "apps/nextjs/src/app/login/session.ts"
   ],
   "shared-signature-framework": [
@@ -36,12 +34,9 @@
     "apps/nextjs/src/app/(device-authorization-grant)/device/screens.ts",
     "apps/nextjs/src/app/(rp-initiated-logout)/logout/screens.ts",
     "apps/nextjs/src/app/_oidc-provider/features/hybrid-flow/authorize.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/hybrid-flow/consent.ts",
     "apps/nextjs/src/app/_oidc-provider/features/implicit-flow/authorize.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/implicit-flow/consent.ts",
     "apps/nextjs/src/app/_oidc-provider/resolvers.ts",
-    "apps/nextjs/src/app/_oidc-provider/store.ts",
-    "apps/nextjs/src/app/authorize/response-mode.ts"
+    "apps/nextjs/src/app/_oidc-provider/store.ts"
   ],
   "steps-differ": [
     "apps/nextjs/src/app/authorize/endpoint.ts"
@@ -59,14 +54,9 @@
     "apps/nextjs/src/app/_oidc-provider/features/dpop/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dpop/nonce.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dynamic-client-registration/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/form-post-response-mode/response-mode.ts",
     "apps/nextjs/src/app/_oidc-provider/features/google-login/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/hybrid-flow/tokens.ts",
     "apps/nextjs/src/app/_oidc-provider/features/id-jag/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/implicit-flow/response-mode.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/implicit-flow/tokens.ts",
     "apps/nextjs/src/app/_oidc-provider/features/jarm/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/jarm/response-mode.ts",
     "apps/nextjs/src/app/_oidc-provider/features/par/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/refresh-token/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/request-object/config.ts",

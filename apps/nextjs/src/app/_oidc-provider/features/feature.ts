@@ -23,7 +23,7 @@
  */
 import type { ReactNode } from 'react';
 import type { AuthorizationResponseType } from '@maronn-openid-connect/core';
-import type { AuthorizationResponseModeHandler } from '../../authorize/response-mode';
+import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode';
 import type { ProviderConfig } from '../config';
 import type { BaseProviderDependencies, ProviderDependencies } from '../dependencies';
 import type { LoginMethod } from '../endpoints/login/login-method';

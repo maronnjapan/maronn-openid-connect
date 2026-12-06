@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { providerDependencies } from '../../../../test-support/dependencies';
 import { decodeJwt, verifyRs256Jwt } from '../../../../test-support/jwt';
-import { es256Key, providerSigningKeys, rs256Key } from '../../../../test-support/keys';
+import { es256Key, rs256Key } from '../../../../test-support/keys';
 import { locationOf } from '../../../../test-support/responses';
 import { jarmResponseMode, jarmResponseModeHandler, selectJarmSigningKey } from './response-mode';
 
@@ -76,13 +77,13 @@ describe('selectJarmSigningKey', () => {
   it('should pick the RS256 key of the general keys when an ES256 key comes first', async () => {
     const rs256 = await rs256Key();
 
-    expect(selectJarmSigningKey(providerSigningKeys(await es256Key(), rs256))).toBe(rs256);
+    expect(selectJarmSigningKey({ signingKeys: [await es256Key(), rs256] })).toBe(rs256);
   });
 
   it('should throw when no RS256 key is registered', async () => {
-    const keys = providerSigningKeys(await es256Key());
+    const signingKeys = [await es256Key()];
 
-    expect(() => selectJarmSigningKey(keys)).toThrow(
+    expect(() => selectJarmSigningKey({ signingKeys })).toThrow(
       'No signing key registered for alg "RS256"',
     );
   });
@@ -94,22 +95,20 @@ describe('jarmResponseModeHandler', () => {
   });
 
   // JARM §2.3: /consent answers in the mode the stored transaction asked for.
-  it('should restore a mode that signs for the stored client and issuer with a key of the loader it is given', async () => {
+  it('should restore a mode that signs for the stored client and issuer with the RS256 key of the dependencies', async () => {
     const signingKey = await rs256Key('jarm-restore-key');
-    const loadSigningKeys = vi.fn(async () => providerSigningKeys(await es256Key(), signingKey));
+    const deps = await providerDependencies({ signingKeys: [await es256Key(), signingKey] });
 
-    const mode = await jarmResponseModeHandler.restore({
+    const mode = jarmResponseModeHandler.restore(deps, {
       name: 'query.jwt',
       clientId: 'stored-client',
       issuer: 'https://issuer.example.com',
-      loadSigningKeys,
     });
     const redirectResponse = await mode.respond(REDIRECT_URI, { code: 'code-1' });
     expect(redirectResponse).toMatchObject({ method: 'redirect', location: expect.any(String) });
     const jwt = responseOf(locationOf(redirectResponse));
 
     expect(mode.name).toBe('query.jwt');
-    expect(loadSigningKeys).toHaveBeenCalledTimes(1);
     expect(decodeJwt(jwt)).toEqual({
       header: { alg: 'RS256', kid: 'jarm-restore-key' },
       payload: { code: 'code-1', iss: 'https://issuer.example.com', aud: 'stored-client', exp: NOW_SECONDS + 60 },
@@ -117,13 +116,12 @@ describe('jarmResponseModeHandler', () => {
     expect(await verifyRs256Jwt(jwt, signingKey.publicJwk)).toBe(true);
   });
 
-  it('should fail when the loader it is given fails', async () => {
-    const loadSigningKeys = vi.fn(async () => {
-      throw new Error('Signing key set must contain at least one key');
-    });
+  // JARM §3: no response is signed with a key the client cannot verify it with.
+  it('should throw when the dependencies have no RS256 key', async () => {
+    const deps = await providerDependencies({ signingKeys: [await es256Key()] });
 
-    await expect(
-      jarmResponseModeHandler.restore({ name: 'query.jwt', clientId: 'stored-client', issuer: ISSUER, loadSigningKeys }),
-    ).rejects.toThrow('Signing key set must contain at least one key');
+    expect(() => jarmResponseModeHandler.restore(deps, { name: 'query.jwt', clientId: 'stored-client', issuer: ISSUER })).toThrow(
+      'No signing key registered for alg "RS256"',
+    );
   });
 });

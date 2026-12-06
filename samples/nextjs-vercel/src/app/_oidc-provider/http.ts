@@ -14,11 +14,17 @@
  *   Object.fromEntries(searchParams) would hide by keeping only the last value.
  * - An error that must not reach the client ends on the OP's error page
  *   (app/oidc-error): errorPagePath() / redirectToErrorPage().
+ * - The authorization response of /authorize and /consent reaches the client
+ *   in the response mode the request asked for (endpoints/authorize/
+ *   response-mode.ts): a redirect, or the form of the Form Post Response Mode.
+ *   respondToClient() turns either into the Response.
  */
 import { NextResponse } from 'next/server';
+import type { AuthorizationResponse } from './endpoints/authorize/response-mode';
 import type { EndpointResponse, ResponseHeaders } from './endpoints/response';
 import { corsHeadersOf } from './features/feature';
 import { features } from './features/enabled';
+import { formPostPage } from './html';
 import { config, corsOrigins } from './provider';
 
 export interface CorsPolicy {
@@ -265,4 +271,22 @@ export function redirectWithCookies(location: URL, cookies: readonly string[], s
     response.headers.append('Set-Cookie', cookie);
   }
   return response;
+}
+
+/**
+ * 認可レスポンスでクライアントに応答する。
+ *
+ * リダイレクト（`method: 'redirect'`）なら、パラメータを含む `location` へ 302 でリダイレクトする。
+ * `form_post` なら、ブラウザにパラメータをリダイレクト URI へ POST させる HTML のフォーム（html.ts の `formPostPage()`）で応答する。
+ * どちらにも、`cookies` の値ごとに `Set-Cookie` ヘッダーを付ける。
+ */
+export function respondToClient(response: AuthorizationResponse, cookies: readonly string[] = []): Response {
+  const answer =
+    response.method === 'redirect'
+      ? NextResponse.redirect(response.location, 302)
+      : formPostPage(response.action, response.fields);
+  for (const cookie of cookies) {
+    answer.headers.append('Set-Cookie', cookie);
+  }
+  return answer;
 }

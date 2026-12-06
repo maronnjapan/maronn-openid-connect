@@ -67,6 +67,7 @@ import {
 import {
   isFormUrlEncoded,
   redirectToErrorPage,
+  respondToClient,
   signingKeysUnavailable,
   uniqueParams,
   type UniqueParams,
@@ -74,12 +75,10 @@ import {
 import { buildTransactionCookie } from '../_oidc-provider/cookies';
 import { findUnsupportedScopes, resolveGrantableScopes } from '../_oidc-provider/scopes';
 import { confirmationRecordOf } from '../_oidc-provider/token-binding';
-import {
-  authorizationResponseOf,
-  respondToClient,
-  type AuthorizationResponseMode,
-  type ResponseModeTransaction,
-} from './response-mode';
+import type {
+  AuthorizationResponseMode,
+  ResponseModeTransaction,
+} from '../_oidc-provider/endpoints/authorize/response-mode';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -595,14 +594,23 @@ function nonRedirectableError(request: Request, error: string, errorDescription?
  * パラメータを認可レスポンスにしてクライアントに返す。
  *
  * リクエストが求めたレスポンスモード（JARM の `query.jwt`、`form_post` のフォームなど）があれば、そのモードで返す。
- * 無ければ、パラメータをクエリに入れ、`iss` を加えてリダイレクトする（RFC 9207 §2）。
+ * 無ければ、`undefined` でないパラメータをリダイレクト URI のクエリに入れ、`iss` を加えてリダイレクトする（RFC 9207 §2）。
+ * `iss` は、パラメータに同じ名前の値があっても、この OP の発行者にする。
+ *
+ * @spec RFC 9207 §2
  */
 async function redirectToClient(
   responseMode: AuthorizationResponseMode | undefined,
   redirectUri: string,
   parameters: Record<string, string | undefined>,
 ): Promise<Response> {
-  return respondToClient(await authorizationResponseOf(responseMode, redirectUri, parameters, config.issuer));
+  if (responseMode) return respondToClient(await responseMode.respond(redirectUri, parameters));
+  const url = new URL(redirectUri);
+  for (const [name, value] of Object.entries(parameters)) {
+    if (value !== undefined) url.searchParams.set(name, value);
+  }
+  url.searchParams.set('iss', config.issuer);
+  return respondToClient({ method: 'redirect', location: url.toString() });
 }
 
 /**

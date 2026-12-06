@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { featureContextInput } from '../../../test-support/dependencies';
-import type { AuthorizationResponseModeHandler } from '../../authorize/response-mode';
+import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode';
 import { createProviderConfig } from '../config';
 import {
   applyContextOf,
@@ -23,7 +23,7 @@ const config = createProviderConfig({ issuer: ISSUER });
 function responseMode(name: string): AuthorizationResponseModeHandler {
   return {
     names: [name],
-    restore: async () => ({ name, respond: async (redirectUri) => ({ method: 'redirect', location: redirectUri }) }),
+    restore: () => ({ name, respond: async (redirectUri) => ({ method: 'redirect', location: redirectUri }) }),
   };
 }
 

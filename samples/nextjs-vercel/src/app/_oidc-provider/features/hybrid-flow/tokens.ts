@@ -5,23 +5,20 @@
  * token). The client exchanges the code at the token endpoint as in the
  * Authorization Code Flow (§3.3.3), which issues the refresh token.
  *
- * The code is made the way authorize/route.ts and consent/decision/route.ts
- * make it for the code flow, and the tokens the way the implicit-flow
- * feature makes those of the Implicit Flow (the same signing keys, acr / amr
- * of provider.ts, audience and lifetimes; the access token is stored for the
- * UserInfo, introspection and revocation endpoints). What the Hybrid Flow
- * adds: the code, the access token and the tokens the token endpoint issues
- * later belong to one grant, and the ID Token carries c_hash for the code
- * (§3.3.2.11) next to at_hash when an access token is returned with it. The
- * claims of the scope values stay at the UserInfo endpoint (§5.4): every
- * hybrid response type ends with an access token for it, from the token
- * endpoint for code id_token. The ID Token carries the claims that the
- * id_token member of the claims parameter requests (§5.5).
+ * The code is made the way the issue-authorization-code steps make it, and
+ * the tokens the way the implicit-flow feature makes those of the Implicit
+ * Flow (the same signing keys, acr / amr, audience and lifetimes; the access
+ * token is stored for the UserInfo, introspection and revocation endpoints).
+ * What the Hybrid Flow adds: the code, the access token and the tokens the
+ * token endpoint issues later belong to one grant, and the ID Token carries
+ * c_hash for the code (§3.3.2.11) next to at_hash when an access token is
+ * returned with it. The claims of the scope values stay at the UserInfo
+ * endpoint (§5.4): every hybrid response type ends with an access token for
+ * it, from the token endpoint for code id_token. The ID Token carries the
+ * claims that the id_token member of the claims parameter requests (§5.5).
  */
 import {
   applyRequestedIdTokenClaims,
-  AuthorizationError,
-  AuthorizationErrorCode,
   buildAuthorizationCodeData,
   buildHybridResponseParameters,
   buildIdTokenPayload,
@@ -29,24 +26,36 @@ import {
   computeCHash,
   generateIdToken,
   generateRandomString,
-  resolveAcrAmr,
   responseTypeIncludes,
   type AuthorizationCodeData,
   type AuthorizationResponseParams,
   type SigningKey,
+  type UserClaims,
 } from '@maronn-openid-connect/core';
-import type { RegisteredClient } from '../../config';
+import type { ProviderDependencies } from '../../dependencies';
 import {
-  acrResolver,
-  clientResolver,
-  config,
-  resolvers,
-  selectIdTokenSigningKey,
-  stores,
-  type ProviderSigningKeys,
-} from '../../provider';
-import { issueImplicitAccessToken } from '../implicit-flow/tokens';
+  issueImplicitAccessToken,
+  resolveImplicitAcrAmr,
+  selectImplicitSigningKeys,
+} from '../implicit-flow/tokens';
 import { confirmationRecordOf } from '../../token-binding';
+
+/**
+ * What issuing the code and the tokens of the Hybrid Flow reads from the
+ * dependencies: the settings, the signing keys, the client, acr / amr and the
+ * claims of the user, and the stores of the code and the access token.
+ */
+export type HybridTokenDependencies = Pick<
+  ProviderDependencies,
+  | 'config'
+  | 'signingKeys'
+  | 'idTokenSigningKeys'
+  | 'clientResolver'
+  | 'acrResolver'
+  | 'userClaimsResolver'
+  | 'authCodeStore'
+  | 'accessTokenStore'
+>;
 
 /** What the Hybrid Flow issues the code and the tokens for: an authenticated, consented request. */
 export interface HybridTokensInput {
@@ -60,12 +69,11 @@ export interface HybridTokensInput {
   responseParams: AuthorizationResponseParams;
   /**
    * The authenticated End-User, with the OP session the code binds the online
-   * refresh token to (as the code of the code flow does).
+   * refresh token to (as the issue-authorization-code steps do).
    */
   session: { subject: string; authTime: number; sessionId?: string };
   /** The scope the End-User granted, after the scope policy (scopes.ts). */
   grantedScope: string[];
-  keys: ProviderSigningKeys;
   /** The confirmation the authorization request was bound to (dpop_jkt, RFC 9449 §10), carried into the code. */
   codeConfirmation?: Readonly<Record<string, string>>;
 }
@@ -81,7 +89,7 @@ export interface HybridTokens {
    * so that withdrawing the consent revokes every token of the grant.
    */
   grantId: string;
-  /** The stored authorization code. */
+  /** The stored authorization code (recordConsentDecision() reads its grant). */
   authCodeData: AuthorizationCodeData;
 }
 
@@ -99,31 +107,28 @@ export interface HybridTokens {
  * @throws {AuthorizationError} `server_error`: クライアントが登録した `alg` の ID トークンの署名鍵がないとき。
  *   このエラーは何かを保存する前に投げ、リクエストのほかのエラーと同じくクライアントへリダイレクトで返る。
  */
-export async function issueHybridTokens(input: HybridTokensInput): Promise<HybridTokens> {
-  const { responseType, responseParams, session, grantedScope, keys, codeConfirmation } = input;
+export async function issueHybridTokens(deps: HybridTokenDependencies, input: HybridTokensInput): Promise<HybridTokens> {
+  const { responseType, responseParams, session, grantedScope, codeConfirmation } = input;
+  const config = deps.config;
   const grantId = generateRandomString(32);
   // レスポンス全体で一つの時刻を使い、認可コード、トークン、保存するレコードの `iat` と `exp` を揃える。
   const issuedAt = Math.floor(Date.now() / 1000);
 
-  // 認可コードを保存する前に、ID トークンの署名鍵を選ぶ。
-  // 選ぶのは、クライアントが `id_token_signed_response_alg` に登録した `alg`（未登録なら RS256）の鍵で、`endpoints/token/` の `select-signing-keys` ステップと同じ選び方である（OIDC Dynamic Client Registration 1.0 §2）。
+  // 認可コードを保存する前に、署名鍵を選ぶ。
   // 保存の前に選ぶのは、OP が鍵を持たない `alg` を登録したクライアントのときに、何も保存しないまま失敗させるためである。
   // `code token` では認可エンドポイントが ID トークンを返さないので、ID トークンの署名鍵は選ばない。
-  const idTokenKey = responseTypeIncludes(responseType, 'id_token')
-    ? await selectHybridIdTokenSigningKey(keys, responseParams)
+  const signingKey: SigningKey = deps.signingKeys[0];
+  const idTokenSigningKey = responseTypeIncludes(responseType, 'id_token')
+    ? (await selectImplicitSigningKeys(deps, responseParams)).idTokenSigningKey
     : undefined;
-
-  // トークンに含める `acr` と `amr` を、認可コードのときと同じく `acrResolver`（`provider.ts`）で決める。
-  // `acrResolver` が要求に応えられるよう、`acr_values` と `claims` パラメータを渡す。
-  const { acr, amr } = await resolveAcrAmr({
+  const { acr, amr } = await resolveImplicitAcrAmr(deps, {
     subject: session.subject,
     clientId: responseParams.clientId,
-    acrResolver,
-    requestedAcrValues: responseParams.acrValues,
+    acrValues: responseParams.acrValues,
     claims: responseParams.claims,
   });
 
-  // 認可コードフローと同じ方法で、認可コードを作る。
+  // `issue-authorization-code` ステップと同じ方法で、認可コードを作る。
   // 認可コードには、トークンエンドポイントで使うリクエストの内容（スコープ、`nonce`、PKCE の `code_challenge`、`claims`、`acr_values`、`audience`）を含める。
   // オンラインのリフレッシュトークンを OP のセッションに結び付けるため、セッション ID も含める。
   // 有効期間は `config.authorizationCodeTtl` 秒である（OIDC Core 1.0 §3.1.3.1）。
@@ -140,12 +145,12 @@ export async function issueHybridTokens(input: HybridTokensInput): Promise<Hybri
     },
   );
   // 認可リクエストを鍵に束縛したとき（DPoP の `dpop_jkt`、RFC 9449 §10）は、その `cnf` を認可コードのレコードに引き継ぐ。
-  await stores.authCodeStore.set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf({ cnf: codeConfirmation }) });
+  await deps.authCodeStore.set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf({ cnf: codeConfirmation }) });
 
   // `code token` と `code id_token token` では、認可コードと一緒に返すアクセストークンを、認可コードと同じグラントで発行する。
   const accessToken = responseTypeIncludes(responseType, 'token')
-    ? await issueImplicitAccessToken({
-      signingKey: keys.general[0],
+    ? await issueImplicitAccessToken(deps, {
+      signingKey,
       subject: session.subject,
       responseParams,
       grantedScope,
@@ -156,10 +161,10 @@ export async function issueHybridTokens(input: HybridTokensInput): Promise<Hybri
     : undefined;
 
   // `code id_token` と `code id_token token` では ID トークンを発行し、`c_hash` で認可コードに、`at_hash` でアクセストークンに結び付ける。
-  const idToken = idTokenKey === undefined
+  const idToken = idTokenSigningKey === undefined
     ? undefined
-    : await issueHybridIdToken({
-      idTokenKey,
+    : await issueHybridIdToken(deps, {
+      idTokenSigningKey,
       code: authCodeData.code,
       accessToken,
       subject: session.subject,
@@ -186,33 +191,6 @@ export async function issueHybridTokens(input: HybridTokensInput): Promise<Hybri
 }
 
 /**
- * クライアントの ID トークンに署名する鍵を選んで返す。
- *
- * クライアントが `id_token_signed_response_alg` に登録した `alg`（未登録なら RS256）の鍵を、`provider.ts` の `selectIdTokenSigningKey()` で ID トークンの署名鍵から選ぶ。
- *
- * @throws {AuthorizationError} `server_error`: その `alg` の ID トークンの署名鍵が登録されていないとき。
- *   このエラーはクライアントへリダイレクトで返る。
- */
-async function selectHybridIdTokenSigningKey(
-  keys: ProviderSigningKeys,
-  responseParams: Pick<AuthorizationResponseParams, 'clientId' | 'redirectUri' | 'state'>,
-): Promise<SigningKey> {
-  const client = (await clientResolver.findClient(responseParams.clientId)) as RegisteredClient | null;
-  const idTokenAlg = client?.idTokenSignedResponseAlg;
-  const idTokenKey = selectIdTokenSigningKey(keys, idTokenAlg);
-  if (!idTokenKey) {
-    throw new AuthorizationError(
-      AuthorizationErrorCode.ServerError,
-      // `error_description` には二重引用符を含められないので、`alg` を引用符で囲まずに書く（RFC 6749 §4.1.2.1）。
-      `No ID Token signing key registered for alg ${idTokenAlg ?? 'RS256'}`,
-      responseParams.redirectUri,
-      responseParams.state,
-    );
-  }
-  return idTokenKey;
-}
-
-/**
  * 認可コードと一緒に返す ID トークンを署名して返す。
  *
  * ID トークンには、インプリシットフローと同じく `nonce`（このレスポンスタイプでは必須）と `auth_time` を含め、認可コードの `c_hash` を付ける（OIDC Core 1.0 §3.3.2.11）。
@@ -223,24 +201,28 @@ async function selectHybridIdTokenSigningKey(
  *
  * @spec OIDC Core 1.0 §3.3.2.11
  */
-async function issueHybridIdToken(input: {
-  idTokenKey: SigningKey;
-  code: string;
-  accessToken: string | undefined;
-  subject: string;
-  authTime: number;
-  responseParams: AuthorizationResponseParams;
-  grantedScope: string[];
-  issuedAt: number;
-  acr: string | undefined;
-  amr: string[] | undefined;
-}): Promise<string> {
-  const { idTokenKey, code, accessToken, subject, authTime, responseParams, grantedScope, issuedAt, acr, amr } = input;
+export async function issueHybridIdToken(
+  deps: Pick<ProviderDependencies, 'config' | 'userClaimsResolver'>,
+  input: {
+    idTokenSigningKey: SigningKey;
+    code: string;
+    accessToken: string | undefined;
+    subject: string;
+    authTime: number;
+    responseParams: AuthorizationResponseParams;
+    grantedScope: string[];
+    issuedAt: number;
+    acr: string | undefined;
+    amr: string[] | undefined;
+  },
+): Promise<string> {
+  const { idTokenSigningKey, code, accessToken, subject, authTime, responseParams, grantedScope, issuedAt, acr, amr } = input;
+  const config = deps.config;
 
   // `claims` パラメータに `id_token` のメンバーがあるときだけ、ユーザーのクレームを取得する（OIDC Core 1.0 §5.5）。
   // スコープに対応するクレームは、認可コードに対して発行するアクセストークンで UserInfo エンドポイントから取得するので、ID トークンには含めない（OIDC Core 1.0 §5.4）。
   const userClaims = responseParams.claims?.id_token !== undefined
-    ? (await resolvers.userClaimsResolver.findUserClaims(subject)) ?? undefined
+    ? ((await deps.userClaimsResolver.findUserClaims(subject)) as UserClaims | null) ?? undefined
     : undefined;
 
   const idTokenPayload = applyRequestedIdTokenClaims(
@@ -253,10 +235,10 @@ async function issueHybridIdToken(input: {
       issuedAt,
       // アクセストークンを一緒に返すとき（`code id_token token`）は `at_hash` を、認可コードを一緒に返すとき（ここでは常に）は `c_hash` を付ける（OIDC Core 1.0 §3.3.2.11）。
       // どちらも必須で、ID トークンの署名鍵の `alg` に対応するハッシュ関数で求める。
-      atHash: accessToken === undefined ? undefined : await computeAtHash(accessToken, idTokenKey.privateKey),
-      cHash: await computeCHash(code, idTokenKey.privateKey),
+      atHash: accessToken === undefined ? undefined : await computeAtHash(accessToken, idTokenSigningKey.privateKey),
+      cHash: await computeCHash(code, idTokenSigningKey.privateKey),
       // リクエストの `nonce` を入れる。
-      // この ID トークンでは `nonce` が必須であり（OIDC Core 1.0 §3.3.2.11）、リクエストにあることは `validateHybridRequest()` で確かめてある。
+      // この ID トークンでは `nonce` が必須であり（OIDC Core 1.0 §3.3.2.11）、リクエストにあることは `validate-hybrid-request` ステップで確かめてある。
       nonce: responseParams.nonce,
       authTime,
       acr,
@@ -270,7 +252,7 @@ async function issueHybridIdToken(input: {
 
   return generateIdToken({
     payload: idTokenPayload,
-    privateKey: idTokenKey.privateKey,
-    keyId: idTokenKey.keyId,
+    privateKey: idTokenSigningKey.privateKey,
+    keyId: idTokenSigningKey.keyId,
   });
 }

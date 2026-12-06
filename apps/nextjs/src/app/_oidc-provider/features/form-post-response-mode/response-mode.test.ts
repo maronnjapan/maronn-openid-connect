@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { providerSigningKeys, rs256Key } from '../../../../test-support/keys';
+import { describe, expect, it } from 'vitest';
+import { providerDependencies } from '../../../../test-support/dependencies';
 import { createFormPostResponseMode, formPostResponseModeHandler } from './response-mode';
 
 const ISSUER = 'https://op.example.com';
@@ -23,10 +23,10 @@ describe('createFormPostResponseMode', () => {
   });
 
   // RFC 6749 §4.1.2.1: the error members go back the same way.
-  it('should post the error members and leave out a parameter whose value is undefined', async () => {
+  it('should post the error members and leave out a parameter that has no value', async () => {
     const mode = createFormPostResponseMode({ issuer: ISSUER });
 
-    expect(await mode.respond(REDIRECT_URI, { error: 'access_denied', state: undefined })).toEqual({
+    expect(await mode.respond(REDIRECT_URI, { error: 'access_denied', error_description: '', state: undefined })).toEqual({
       method: 'form_post',
       action: REDIRECT_URI,
       fields: { error: 'access_denied', iss: ISSUER },
@@ -48,22 +48,18 @@ describe('formPostResponseModeHandler', () => {
     expect(formPostResponseModeHandler.names).toEqual(['form_post']);
   });
 
-  // The form carries no signature, so no key is loaded for it.
-  it('should restore a mode that posts the iss of the stored issuer without loading the keys', async () => {
-    const loadSigningKeys = vi.fn(async () => providerSigningKeys(await rs256Key()));
-
-    const mode = await formPostResponseModeHandler.restore({
+  it('should restore a mode that posts the iss of the stored issuer', async () => {
+    const mode = formPostResponseModeHandler.restore(await providerDependencies(), {
       name: 'form_post',
       clientId: 'client-1',
       issuer: 'https://issuer.example.com',
-      loadSigningKeys,
     });
 
+    expect(mode.name).toBe('form_post');
     expect(await mode.respond(REDIRECT_URI, { code: 'code-1' })).toEqual({
       method: 'form_post',
       action: REDIRECT_URI,
       fields: { code: 'code-1', iss: 'https://issuer.example.com' },
     });
-    expect(loadSigningKeys).not.toHaveBeenCalled();
   });
 });

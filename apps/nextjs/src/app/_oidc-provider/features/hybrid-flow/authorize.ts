@@ -14,8 +14,9 @@ import {
   type AuthTransaction,
   type SessionInfo,
 } from '@maronn-openid-connect/core';
-import { respondToClient, type AuthorizationResponseMode } from '../../../authorize/response-mode';
-import { config, loadSigningKeys, resolvers, stores } from '../../provider';
+import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode';
+import { respondToClient } from '../../http';
+import { config, dependencies, resolvers, stores } from '../../provider';
 import { createFragmentResponseMode } from '../implicit-flow/response-mode';
 import { confirmationOf } from '../../token-binding';
 import { issueHybridTokens } from './tokens';
@@ -71,7 +72,7 @@ export function validateHybridRequest(
  * `offline_access` の方針もリクエストを検証したときに適用済みなので、この認可コードからは、認可コードフローと同じ規則でリフレッシュトークンが発行される。
  *
  * @throws {AuthorizationError} `server_error`: クライアントが登録した `alg` の ID トークンの署名鍵がないとき（`issueHybridTokens()`）。
- * @throws {Error} 署名鍵を読み込めないとき（`loadSigningKeys()`）。
+ * @throws {Error} 署名鍵を読み込めないとき（`dependencies()` が `undefined` を返すとき）。
  *   このときトランザクションは終えずに残す。
  */
 export async function issueHybridResponse(input: {
@@ -83,19 +84,19 @@ export async function issueHybridResponse(input: {
   const { transactionId, transaction, session, responseMode } = input;
   if (!isHybridResponseType(transaction.responseType)) return undefined;
 
-  // トランザクションを終える前に、署名鍵を読み込む。
+  // トランザクションを終える前に、署名鍵を読み込んだ依存を用意する。
   // 鍵を読み込めないときに、トランザクションを元のまま残すためである。
-  const keys = await loadSigningKeys();
+  const deps = await dependencies();
+  if (deps === undefined) throw new Error('Failed to load the signing keys');
   const grantedScope = transaction.scope.split(' ').filter(Boolean);
 
   // トランザクションは一度しか使えないので、何かを発行する前に終える。
   const responseParams = await completeAuthTransaction(transactionId, transaction, stores.transactionStore);
-  const { parameters, grantId } = await issueHybridTokens({
+  const { parameters, grantId } = await issueHybridTokens(deps, {
     responseType: transaction.responseType,
     responseParams,
     session,
     grantedScope,
-    keys,
     codeConfirmation: confirmationOf(transaction),
   });
   // グラントを記録する。

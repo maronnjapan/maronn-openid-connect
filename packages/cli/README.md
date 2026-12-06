@@ -416,13 +416,11 @@ src/app/
 │   ├── dependencies.ts             # ステップに渡す依存（ProviderDependencies）の型。provider.ts の dependencies() が組み立てる
 │   ├── endpoints/                  # Hono の生成物と同じステップ（endpoints/<endpoint>/steps/）
 │   ├── http.ts                     # CORS、キャッシュ禁止の JSON 応答、パラメータ重複の検出、エラーページへのリダイレクトなど、Route Handler とページ共通の部品
-│   ├── transaction.ts              # 同意画面が続ける認可トランザクションを Cookie から取得する（無ければ notFound()）
 │   ├── html.ts                     # Route Handler が返す画面（device / CIBA / RP-Initiated Logout）の HTML 応答
 │   ├── error-view.tsx              # エラー画面の共通レイアウト（oidc-error、not-found、error の各画面が使う）
 │   └── db/                         # データの読み書き。--db 無しはメモリ（instance.ts は --db sql / kv のときだけ生成する）
 ├── authorize/route.ts              # GET|POST /authorize（検証パイプラインをこのファイルに直接書いている）
 ├── authorize/endpoint.ts           # route.ts のブロックの一覧（ステップ ID、機能、読む値と作る値）
-├── authorize/response-mode.ts      # 認可レスポンスの返し方（JARM が response mode を足す）
 ├── token/route.ts / endpoint.ts    # POST /token
 ├── userinfo/route.ts / endpoint.ts # GET|POST /userinfo（応答の型は userinfo/response.ts）
 ├── .well-known/openid-configuration/route.ts / endpoint.ts
@@ -434,6 +432,7 @@ src/app/
 ├── login/not-found.tsx             # トランザクションが無いとき（notFound()）の画面。HTTP 404
 ├── login/error.tsx                 # 想定外の例外のときの画面（error boundary）
 ├── consent/page.tsx                # 同意画面
+├── consent/request.ts              # ページの headers() と searchParams、フォームの値をステップの入力にする
 ├── consent/decision/route.ts / endpoint.ts  # 同意の判断を受ける Route Handler（認可コードを発行し、認可レスポンスを返す）
 ├── consent/not-found.tsx / consent/error.tsx  # 同意画面の not-found / error（ログイン画面と同じ役割）
 ├── oidc-error/page.tsx             # クライアントへ返してはいけないエラーの表示先
@@ -477,14 +476,14 @@ export default nextConfig;
 
 ### 画面とエラーの表し方
 
-各 `route.ts` は `GET` / `POST` / `OPTIONS` などの HTTP メソッドを自分で export する。ログイン画面と同意画面は React のページなので、見た目は `page.tsx` を書き換える。判断はどちらも Route Handler にあり、ログインは `login/submit/route.ts`、同意は `consent/decision/route.ts` である。同意の判断を Server Action にしないのは、`form_post` の認可レスポンスが HTML のページで、Server Action はリダイレクトしか返せないためである。ログイン画面は、ログインの Route Handler と同じステップ（`load-transaction`、`describe-login-screen`）で描く内容を決める。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要がある。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は各ディレクトリの `screens.ts`）として生成する。機能の設定は `_oidc-provider/features/<id>/config.ts` にある（例: PAR の `parConfig`、Token Exchange の `tokenExchangeConfig`、JARM の `jarmConfig`）。
+各 `route.ts` は `GET` / `POST` / `OPTIONS` などの HTTP メソッドを自分で export する。ログイン画面と同意画面は React のページなので、見た目は `page.tsx` を書き換える。判断はどちらも Route Handler にあり、ログインは `login/submit/route.ts`、同意は `consent/decision/route.ts` である。同意の判断を Server Action にしないのは、`form_post` の認可レスポンスが HTML のページで、Server Action はリダイレクトしか返せないためである。ログイン画面はログインの Route Handler と同じステップ（`load-transaction`、`describe-login-screen`）で、同意画面は同意の Route Handler と同じステップ（`load-transaction`、`describe-consent-screen`）で、描く内容を決める。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要がある。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は各ディレクトリの `screens.ts`）として生成する。機能の設定は `_oidc-provider/features/<id>/config.ts` にある（例: PAR の `parConfig`、Token Exchange の `tokenExchangeConfig`、JARM の `jarmConfig`）。
 
 OP がブラウザを止める場面は、Next.js の機能で表す。
 
 - 進行中の認可リクエストが無い（トランザクション Cookie が無い、または Cookie が指すトランザクションが不明か、完了済みか、期限切れ）: ページが `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示する。ログインフォームと同意の判断を受ける Route Handler は、`oidc-error/page.tsx` へ 303 で送る。どちらの場合も、利用者はクライアントからやり直すしかない
 - クライアントへ返してはいけないエラー（OIDC Core 1.0 §3.1.2.2。未登録の `redirect_uri`、CSRF トークンの不一致、ログイン試行回数の上限、判断を含まない同意の POST、Google ログインのコールバックの失敗など）: `redirect()` で `oidc-error/page.tsx` へ送る。Route Handler からは 303 でリダイレクトする
 - 想定外の例外（ストアの障害など）: `error.tsx`（error boundary）が表示する。本番の Next.js はエラーメッセージをブラウザへ渡さないので、画面にはサーバーログと突き合わせられる `digest` だけを出す
-- 署名鍵を読み込めない: Route Handler は 503 の `server_error` で応答し、ログイン画面はその場でエラー画面を描く。鍵を使わない処理も止めるのは、Hono / Express / Fastify と同じである
+- 署名鍵を読み込めない: Route Handler は 503 の `server_error` で応答し、ログイン画面と同意画面はその場でエラー画面を描く。鍵を使わない処理も止めるのは、Hono / Express / Fastify と同じである
 
 これらの画面はどれも `_oidc-provider/error-view.tsx` の `ErrorView` で描くので、見た目はそこを書き換えれば揃って変わる。device / CIBA / RP-Initiated Logout の画面のエラーは、ステータスコード（403 / 429 など）を保つため、画面と同じく `_oidc-provider/html.ts` の HTML で返す。
 
@@ -665,7 +664,7 @@ export async function resolveGrantableScopes(
 | `endpoints/authorize/steps/reuse-session.ts` / `endpoints/authorize/steps/authenticate-silently.ts` | SSO fast path と `prompt=none`（同意画面を出さずに付与する経路）。どちらも**保存済み同意を引く前**に適用する。絞る前の scope で同意を探すと、そのユーザーが持てないスコープをキーに検索することになり永久に一致しない |
 | `features/device-authorization-grant/endpoints/device/steps/` / `features/ciba/endpoints/ciba/` | device / CIBA の承認ステップ（該当機能を有効にした場合） |
 
-Next.js では、`consent/page.tsx` と `consent/decision/route.ts`、`authorize/route.ts`、`(device-authorization-grant)/device/` と `(ciba)/ciba/` の下のファイルが、同じ場面で呼ぶ。
+Next.js では、同意画面と同意の判断（`consent/page.tsx` と `consent/decision/route.ts`）は Hono と同じステップ（`_oidc-provider/endpoints/consent/steps/`）が呼び、`authorize/route.ts`、`(device-authorization-grant)/device/` と `(ciba)/ciba/` の下のファイルは、同じ場面で直接呼ぶ。
 
 落としたスコープはリクエストを失敗させず、付与スコープを狭めるだけになる（RFC 6749 §3.3 は要求より狭いスコープの発行を認めており、トークンレスポンスの `scope` に実際の付与内容が載る）。リクエストごと拒否したい場合は、呼び出し元で throw する。
 

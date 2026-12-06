@@ -1,4 +1,4 @@
-import type { AuthorizationResponse } from '../app/authorize/response-mode';
+import type { AuthorizationResponse } from '../app/_oidc-provider/endpoints/authorize/response-mode';
 
 /**
  * The parts of a JSON response the tests of the token endpoint blocks check:

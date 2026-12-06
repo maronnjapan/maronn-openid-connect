@@ -6,7 +6,7 @@ import {
   type ClientInfo,
 } from '@maronn-openid-connect/core';
 import { resolveJarmResponseMode } from '@maronn-openid-connect/experimental/jarm';
-import type { AuthorizationResponseMode } from '../../../authorize/response-mode';
+import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode';
 import type { ProviderSigningKeys } from '../../provider';
 import { jarmResponseMode, selectJarmSigningKey } from './response-mode';
 
@@ -56,5 +56,5 @@ export function resolveJarmResponseContext(
     );
   }
   if (jarmResolution.kind !== 'jarm') return undefined;
-  return jarmResponseMode({ issuer, clientId: client.clientId, signingKey: selectJarmSigningKey(keys) });
+  return jarmResponseMode({ issuer, clientId: client.clientId, signingKey: selectJarmSigningKey({ signingKeys: keys.general }) });
 }

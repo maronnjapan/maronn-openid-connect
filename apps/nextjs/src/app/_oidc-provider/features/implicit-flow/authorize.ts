@@ -17,8 +17,9 @@ import {
   type ClientInfo,
   type SessionInfo,
 } from '@maronn-openid-connect/core';
-import { respondToClient, type AuthorizationResponseMode } from '../../../authorize/response-mode';
-import { config, loadSigningKeys, resolvers, stores } from '../../provider';
+import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode';
+import { respondToClient } from '../../http';
+import { config, dependencies, resolvers, stores } from '../../provider';
 import { createFragmentResponseMode, FRAGMENT_RESPONSE_MODE_NAME, implicitResponseModeOf } from './response-mode';
 import { issueImplicitTokens } from './tokens';
 
@@ -102,7 +103,7 @@ export function validateImplicitRequest(
  * 認可コードを返さないレスポンスタイプでは `applyOfflineAccessPolicy()` が `offline_access` を取り除くので、`transaction.scope` に `offline_access` は含まれない（OIDC Core 1.0 §11）。
  *
  * @throws {AuthorizationError} `server_error`: クライアントが登録した `alg` の ID トークンの署名鍵がないとき（`issueImplicitTokens()`）。
- * @throws {Error} 署名鍵を読み込めないとき（`loadSigningKeys()`）。
+ * @throws {Error} 署名鍵を読み込めないとき（`dependencies()` が `undefined` を返すとき）。
  *   このときトランザクションは終えずに残す。
  */
 export async function issueImplicitResponse(input: {
@@ -114,19 +115,19 @@ export async function issueImplicitResponse(input: {
   const { transactionId, transaction, session, responseMode } = input;
   if (!isImplicitResponseType(transaction.responseType)) return undefined;
 
-  // トランザクションを終える前に、署名鍵を読み込む。
+  // トランザクションを終える前に、署名鍵を読み込んだ依存を用意する。
   // 鍵を読み込めないときに、トランザクションを元のまま残すためである。
-  const keys = await loadSigningKeys();
+  const deps = await dependencies();
+  if (deps === undefined) throw new Error('Failed to load the signing keys');
   const grantedScope = transaction.scope.split(' ').filter(Boolean);
 
   // トランザクションは一度しか使えないので、何かを発行する前に終える。
   const responseParams = await completeAuthTransaction(transactionId, transaction, stores.transactionStore);
-  const { parameters, grantId } = await issueImplicitTokens({
+  const { parameters, grantId } = await issueImplicitTokens(deps, {
     responseType: transaction.responseType,
     responseParams,
     session,
     grantedScope,
-    keys,
   });
   // グラントを記録する。
   // 同意を取り消すと、このグラントのアクセストークンが失効する。

@@ -223,7 +223,7 @@ if (resolution.kind === 'jarm') {
 
 ### ストア契約（未知フィールドの保存）
 
-JARM モードは auth transaction に載せて、ログイン・同意画面を挟んで consent エンドポイントまで store を往復させます。この API の型（`JarmAuthTransactionFields`）では `jarmResponseMode: 'query.jwt'` として記録します。生成コードは同じ値を、応答モードの名前として `responseMode: 'query.jwt'` に記録し（`endpoints/authorize/response-mode.ts`、Next.js は `authorize/response-mode.ts`）、consent エンドポイントが `restoreResponseMode()` で JARM の応答モードに戻します。
+JARM モードは auth transaction に載せて、ログイン・同意画面を挟んで consent エンドポイントまで store を往復させます。この API の型（`JarmAuthTransactionFields`）では `jarmResponseMode: 'query.jwt'` として記録します。生成コードは同じ値を、応答モードの名前として `responseMode: 'query.jwt'` に記録し（`endpoints/authorize/response-mode.ts`、Next.js は `_oidc-provider/endpoints/authorize/response-mode.ts`）、consent エンドポイントが `restoreResponseMode()` で JARM の応答モードに戻します。
 
 ```typescript
 import type { JarmAuthTransactionFields } from '@maronn-openid-connect/experimental/jarm';

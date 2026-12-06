@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { requestTo } from '../../test-support/context';
-import { clientCors, corsPreflight, readBearerToken, toResponse, withCors, type CorsPolicy } from './http';
+import { clientCors, corsPreflight, readBearerToken, respondToClient, toResponse, withCors, type CorsPolicy } from './http';
 
 describe('readBearerToken', () => {
   // RFC 6750 §2.1
@@ -134,5 +134,67 @@ describe('clientCors', () => {
     expect(response.headers.get('Access-Control-Allow-Methods')).toBe('POST,GET,OPTIONS');
     expect(response.headers.get('Access-Control-Allow-Headers')).toBe('Authorization,Content-Type,DPoP');
     expect(response.headers.get('Access-Control-Expose-Headers')).toBe('WWW-Authenticate,DPoP-Nonce');
+  });
+});
+
+describe('respondToClient', () => {
+  const CLEARED_TRANSACTION_COOKIE = '__Host-oidc_txn=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0';
+
+  it('should redirect the browser to the location with the cookies attached', () => {
+    const response = respondToClient(
+      { method: 'redirect', location: 'https://rp.example.com/callback?code=code-1' },
+      [CLEARED_TRANSACTION_COOKIE],
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('Location')).toBe('https://rp.example.com/callback?code=code-1');
+    expect(response.headers.getSetCookie()).toEqual([CLEARED_TRANSACTION_COOKIE]);
+  });
+
+  // OAuth 2.0 Form Post Response Mode §2 / Appendix A: a POST form to the
+  // redirect URI with one hidden field per parameter, which the User Agent
+  // must not store.
+  it('should answer a form_post response with the form page the browser posts', async () => {
+    const response = respondToClient(
+      {
+        method: 'form_post',
+        action: 'https://rp.example.com/callback?tenant=a',
+        fields: { code: 'code-1', state: 'state-1', iss: 'https://op.example.com' },
+      },
+      [CLEARED_TRANSACTION_COOKIE],
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('text/html; charset=UTF-8');
+    expect(response.headers.get('Cache-Control')).toBe('no-cache, no-store');
+    expect(response.headers.get('Pragma')).toBe('no-cache');
+    expect(response.headers.getSetCookie()).toEqual([CLEARED_TRANSACTION_COOKIE]);
+    expect(await response.text()).toBe(`<!DOCTYPE html>
+<html>
+<head><title>Submit This Form</title></head>
+<body>
+  <form method="post" action="https://rp.example.com/callback?tenant=a">
+    <input type="hidden" name="code" value="code-1"/>
+    <input type="hidden" name="state" value="state-1"/>
+    <input type="hidden" name="iss" value="https://op.example.com"/>
+    <noscript><button type="submit">Continue</button></noscript>
+  </form>
+  <script>document.forms[0].submit();</script>
+</body>
+</html>`);
+  });
+
+  // state is chosen by the client and error_description may echo request input.
+  it('should escape the action and the field values of the form', async () => {
+    const response = respondToClient({
+      method: 'form_post',
+      action: 'https://rp.example.com/callback?a="b"',
+      fields: { state: '"><script>alert(1)</script>' },
+    });
+
+    const html = await response.text();
+    expect(html).toContain('action="https://rp.example.com/callback?a=&quot;b&quot;"');
+    expect(html).toContain('<input type="hidden" name="state" value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"/>');
+    expect(html.split('<script>')).toHaveLength(2);
   });
 });

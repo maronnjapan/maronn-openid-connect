@@ -1,5 +1,7 @@
 import { issueHybridConsentResponse } from '../../features/hybrid-flow/steps/issue-hybrid-response.js';
 import { issueImplicitConsentResponse } from '../../features/implicit-flow/steps/issue-implicit-response.js';
+import type { ProviderDependencies } from '../handler.js';
+import { formPostOriginOf, transactionReferenceOf } from './request.js';
 import type { ConsentError, ConsentOutcome, ConsentScreen, ConsentSubmission } from './screen.js';
 import { buildConsentRedirect } from './steps/build-authorization-response.js';
 import { denyAuthorizationRequest } from './steps/deny-authorization.js';
@@ -30,6 +32,10 @@ import { validateConsentDecision } from './steps/validate-decision.js';
  * and page.tsx turns that outcome into a screen or a redirect.
  * prepareConsent() (GET) and submitConsent() (POST) run them in the order the
  * screen needs, so the UI can be changed without touching this file.
+ * They take the dependencies of the request (deps) and the Web standard
+ * Request, whose values each block reads with the mappers of request.ts;
+ * page.tsx passes dependenciesOf(c) and c.req.raw, and the fields of the
+ * form it read.
  */
 
 /**
@@ -40,13 +46,13 @@ import { validateConsentDecision } from './steps/validate-decision.js';
  * 同意画面の内容は、`csrf_token`、クライアント ID、エンドユーザーに許可を求めるスコープである。
  * トランザクションを読み込めないときは、代わりに表示するエラー（`kind: 'error'`）を返す。
  */
-export async function prepareConsent(c: any): Promise<ConsentScreen | ConsentError> {
+export async function prepareConsent(deps: ProviderDependencies, request: Request): Promise<ConsentScreen | ConsentError> {
   // [load-transaction] Cookie が指すトランザクションを読み込む
-  const loaded = await loadTransaction(c);
+  const loaded = await loadTransaction(deps, transactionReferenceOf(request));
   if ('kind' in loaded) return loaded;
   const { transactionId, transaction } = loaded;
   // [describe-consent-screen] 同意画面の表示内容を組み立てる
-  return describeConsentScreen(c, transactionId, transaction);
+  return describeConsentScreen(deps, transactionId, transaction);
 }
 
 /**
@@ -60,7 +66,11 @@ export async function prepareConsent(c: any): Promise<ConsentScreen | ConsentErr
  *
  * ステップの順は画面に合わせて固定してある（`maronn-oidc graph --detail steps --endpoint consent` で確かめられる）。
  */
-export async function submitConsent(c: any, input: ConsentSubmission): Promise<ConsentOutcome> {
+export async function submitConsent(
+  deps: ProviderDependencies,
+  request: Request,
+  input: ConsentSubmission,
+): Promise<ConsentOutcome> {
   const { csrfToken, action } = input;
 
   // 決定を処理する前に、送信元、トランザクションの Cookie、`csrf_token` を確かめる。
@@ -68,11 +78,11 @@ export async function submitConsent(c: any, input: ConsentSubmission): Promise<C
   // [reject-cross-origin-post] 別オリジンからのフォーム POST を拒否する
   // 最初に、フォームの送信元を、ブラウザ自身が付けるヘッダーで確かめる（cookies.ts の `isSameOriginFormPost()`）。
   // この確認は Cookie にも `csrf_token` にも依存しないので、両方を仕込まれていても偽造された POST を止められる。
-  const sameOriginError = rejectCrossOriginFormPost(c);
+  const sameOriginError = rejectCrossOriginFormPost(deps, formPostOriginOf(request));
   if (sameOriginError) return sameOriginError;
 
   // [load-transaction] Cookie が指すトランザクションを読み込む
-  const loaded = await loadTransaction(c, [input.transactionId]);
+  const loaded = await loadTransaction(deps, transactionReferenceOf(request), [input.transactionId]);
   if ('kind' in loaded) return loaded;
   const { transactionId, transaction } = loaded;
 
@@ -83,11 +93,11 @@ export async function submitConsent(c: any, input: ConsentSubmission): Promise<C
 
   // 成功とエラーのどちらの認可レスポンスにも含める発行者の識別子を、設定から読む（RFC 9207 §2）。
   // クライアントは、レスポンスを返した発行者が想定どおりかを確かめられる。
-  const issuer: string = c.get('config').issuer;
+  const issuer = deps.config.issuer;
 
   // [deny-authorization] 拒否: access_denied で応答する — OIDC Core 1.0 §3.1.2.6
   if (action === 'deny') {
-    return denyAuthorizationRequest(c, transactionId, transaction, issuer);
+    return denyAuthorizationRequest(deps, transactionId, transaction, issuer);
   }
 
   // [validate-decision] 明示的な承認を求める — OIDC Core 1.0 §3.1.2.4
@@ -95,32 +105,32 @@ export async function submitConsent(c: any, input: ConsentSubmission): Promise<C
   if (decisionError) return decisionError;
 
   // [require-authenticated-subject] ログイン済みのサブジェクトを取り出す
-  const session = await requireAuthenticatedSubject(c, transactionId);
+  const session = await requireAuthenticatedSubject(deps, transactionId);
   if (!session) {
     return { kind: 'session_missing' };
   }
 
   // [issue-implicit-response] (feature: implicit-flow) インプリシットフロー: トークンを直接発行する — OIDC Core 1.0 §3.2.2.5
-  const implicitResponse = await issueImplicitConsentResponse(c, { transactionId, transaction, session, issuer });
+  const implicitResponse = await issueImplicitConsentResponse(deps, { transactionId, transaction, session, issuer });
   if (implicitResponse) return implicitResponse;
 
   // [issue-hybrid-response] (feature: hybrid-flow) ハイブリッドフロー: コードとトークンを発行する — OIDC Core 1.0 §3.3.2.5
-  const hybridResponse = await issueHybridConsentResponse(c, { transactionId, transaction, session, issuer });
+  const hybridResponse = await issueHybridConsentResponse(deps, { transactionId, transaction, session, issuer });
   if (hybridResponse) return hybridResponse;
 
   // [issue-authorization-code] 認可コードを発行する — OIDC Core 1.0 §3.1.2.5
   const { responseParams, authCodeData, grantedScope } = await issueConsentedAuthorizationCode(
-    c,
+    deps,
     transactionId,
     transaction,
     session,
   );
 
   // [record-consent] 同意とグラントを記録する — OIDC Core 1.0 §3.1.2.4
-  await recordConsentDecision(c, transactionId, transaction, session, authCodeData, grantedScope);
+  await recordConsentDecision(deps, transactionId, transaction, session, authCodeData, grantedScope);
 
   // [build-authorization-response] 認可レスポンスを組み立てる
-  return buildConsentRedirect(c, transaction, responseParams.redirectUri, {
+  return buildConsentRedirect(deps, transaction, responseParams.redirectUri, {
     code: authCodeData.code,
     state: responseParams.state,
   }, issuer);

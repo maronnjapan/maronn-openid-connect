@@ -16,6 +16,7 @@ import { WebRouter } from '../../web-router.js';
 import { respondToClient } from '../../pages/authorization-response.js';
 import { renderErrorPage } from '../../pages/errors.js';
 import { defaultViews, renderView, type ConsentPageParams, type Views } from '../../views.js';
+import { dependenciesOf } from '../handler.js';
 import { prepareConsent, submitConsent } from './pipeline.js';
 
 export const consentPage = new WebRouter();
@@ -40,7 +41,7 @@ export function renderConsentPage(c: any, params: ConsentPageParams): Response {
  * Displays the consent form for the transaction in this browser's cookie.
  */
 consentPage.get('/', async (c) => {
-  const screen = await prepareConsent(c);
+  const screen = await prepareConsent(dependenciesOf(c), c.req.raw);
   if (screen.kind === 'error') return renderErrorPage(c, screen);
   return renderConsentPage(c, {
     transactionId: screen.transactionId,
@@ -57,7 +58,7 @@ consentPage.get('/', async (c) => {
  */
 consentPage.post('/', async (c) => {
   const body = await c.req.parseBody();
-  const outcome = await submitConsent(c, {
+  const outcome = await submitConsent(dependenciesOf(c), c.req.raw, {
     transactionId: String(body['transaction_id'] ?? ''),
     csrfToken: String(body['csrf_token'] ?? ''),
     action: String(body['action'] ?? ''),

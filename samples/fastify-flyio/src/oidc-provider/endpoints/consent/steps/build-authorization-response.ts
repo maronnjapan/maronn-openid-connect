@@ -1,5 +1,6 @@
 import type { AuthTransaction } from '@maronn-openid-connect/core';
 import { buildClearedTransactionCookie } from '../../../cookies.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import {
   plainQueryResponse,
   restoreResponseMode,
@@ -35,13 +36,13 @@ export const meta = step({
  * @spec RFC 9207 §2
  */
 export async function buildConsentRedirect(
-  c: any,
+  deps: ProviderDependencies,
   transaction: AuthTransaction,
   redirectUri: string,
   parameters: Record<string, string | undefined>,
   issuer: string,
 ): Promise<ConsentOutcome> {
-  const responseMode = restoreResponseMode(c, transaction as ResponseModeTransaction);
+  const responseMode = restoreResponseMode(deps, transaction as ResponseModeTransaction);
   const response = responseMode
     ? await responseMode.respond(redirectUri, parameters)
     : plainQueryResponse(redirectUri, parameters, issuer);

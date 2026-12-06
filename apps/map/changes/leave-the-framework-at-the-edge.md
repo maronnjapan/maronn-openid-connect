@@ -2353,3 +2353,181 @@ Hono と同じ内容の共有のステップ。ログイン画面の `[describe-
 <!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined`: `!user` を `deps === undefined` に変えた / `return signingKeysUnavailable()` を足した / ステップ「Keep the transaction ID when retrying the same form.」 を消した / `return submitLogin(deps, request)` を足した / ステップ「Check the browser's origin before loading any transaction.」 を消した -->
 <!-- 届く先: なし -->
 依存を `dependencies()` で受け取り、`submitLogin()` に渡す。署名鍵を読み込めないときは、フォームを読む前に 503 の `server_error`（`signingKeysUnavailable()`）で応答する。今までは鍵を読まずに続けていた。鍵を読み込んでから応答するのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。
+
+## restoreResponseMode <!-- hono:oidc-provider/endpoints/authorize/response-mode.ts#restoreResponseMode -->
+
+<!-- 自動要約: 宣言を `restoreResponseMode(c, transaction)` から `restoreResponseMode(deps, transaction)` に変えた / `return handler.restore(deps, { name, clientId, is…`: 引数 `deps` を足した / `return handler.restore(deps, { name, clientId, is…`: 引数 `{ name, clientId: transaction.clientId,…` を足した / `return handler.restore(deps, { name, clientId, is…`: 引数 `c` を消した / `return handler.restore(deps, { name, clientId, is…`: 引数 `{ name, clientId: transaction.clientId,…` を消した / `handler.restore()` の呼び出し: 引数 `deps` を足した -->
+<!-- 届く先: hono:consent -->
+保存したトランザクションのレスポンスモードを、リクエストコンテキスト `c` の代わりに依存から戻す。機能のレスポンスモードの `restore()`（`AuthorizationResponseModeHandler`）にも依存を渡し、`issuer` は依存の `config`（同じオブジェクト）から読む。jarm のモードが署名に使う鍵は、依存の `signingKeys` から選ぶ。同意画面のステップが依存だけで動くようにするためで、戻すモードと、有効でない機能のモードを戻そうとしたときに投げるエラーは変わらない。
+
+## prepareConsent <!-- hono:oidc-provider/endpoints/consent/pipeline.ts#prepareConsent -->
+
+<!-- 自動要約: 宣言を `prepareConsent(c)` から `prepareConsent(deps, request)` に変えた / `loadTransaction()` の呼び出し: 引数 `deps` を足した / `loadTransaction()` の呼び出し: 引数 `transactionReferenceOf(request)` を足した / `loadTransaction()` の呼び出し: 引数 `c` を消した / `transactionReferenceOf()` の呼び出し を足した / `return describeConsentScreen(deps, transactionId,…`: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:consent -->
+GET `/consent` のブロックを、リクエストコンテキスト `c` の代わりに、依存と Web 標準の `Request` を受け取る形にした。`page.tsx` が `dependenciesOf(c)` と `c.req.raw` を渡す。`[load-transaction]` のブロックは、トランザクションの Cookie と URL の `transaction_id` をマッパー（`transactionReferenceOf()`）で取り出してステップに渡す。ブロックの並びと返す結果は変わらない。
+
+## submitConsent <!-- hono:oidc-provider/endpoints/consent/pipeline.ts#submitConsent -->
+
+<!-- 自動要約: 宣言を `submitConsent(c, input)` から `submitConsent(deps, request, input)` に変えた / `rejectCrossOriginFormPost()` の呼び出し: 引数 `deps` を足した / `rejectCrossOriginFormPost()` の呼び出し: 引数 `formPostOriginOf(request)` を足した / `rejectCrossOriginFormPost()` の呼び出し: 引数 `c` を消した / `formPostOriginOf()` の呼び出し を足した / `loadTransaction()` の呼び出し: 引数 `deps` を足した -->
+<!-- 届く先: hono:consent -->
+POST `/consent` のブロックを、依存と `Request`、`page.tsx` が読んだフォームの値（`ConsentSubmission`）を受け取る形にした。フォームは今までどおり `page.tsx` がルーターのボディの解析で読み、ブロックはヘッダーと URL の値だけをマッパー（`formPostOriginOf()`、`transactionReferenceOf()`）で取り出す。認可レスポンスに入れる `issuer` は、依存の `config`（同じオブジェクト）から読む。
+implicit-flow と hybrid-flow の機能のブロックにも、同じ依存を渡す。ステップの順、拒否する条件とそのエラー、返す結果は変わらない。
+
+## formPostOriginOf <!-- hono:oidc-provider/endpoints/consent/request.ts#formPostOriginOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:consent -->
+`[reject-cross-origin-post]` のブロックで、今までステップが `c.req.header()` で読んでいた `Origin` と `Sec-Fetch-Site` のヘッダーを取り出す。ないヘッダーは、今までと同じく `null` にする。ボディは読まない。ログイン画面の同じ名前のマッパーと同じ内容で、同意のエンドポイントの隣に置いた。
+
+## transactionReferenceOf <!-- hono:oidc-provider/endpoints/consent/request.ts#transactionReferenceOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:consent -->
+`[load-transaction]` のブロックで、今までステップが読んでいたトランザクションの Cookie（`Cookie` ヘッダー）と、URL の `transaction_id` を取り出す。`transaction_id` は選ばずにすべて返し、一つだけで空でないときに照合に使う判定は、ステップの `urlTransactionIdOf()` がする。マッパーは値を取り出すだけで、core の関数を呼ばないためである。ボディは読まない。
+
+## transactionErrorOutcome <!-- hono:oidc-provider/endpoints/consent/screen.ts#transactionErrorOutcome -->
+
+<!-- 自動要約: `ConsentError.statusCode` の実装: `code:` を足した / `ConsentError.statusCode` の実装: `.code, error` を足した / JSDoc を変えた -->
+<!-- 届く先: hono:consent -->
+同意のエラー（`ConsentError`）に、トランザクションのエラーのコード（`error.code`）を `code` として足した。ログインのエラー（`LoginError`）と同じ形で、同じステップを呼ぶ Next.js の同意画面が、このコードで OP のエラーページ（`/oidc-error?error=…`）へリダイレクトできるようにするためである。Hono、Express、Fastify のエラー画面は今までどおり `error`（説明）と `statusCode` で描くので、応答は変わらない。
+
+## buildConsentRedirect <!-- hono:oidc-provider/endpoints/consent/steps/build-authorization-response.ts#buildConsentRedirect -->
+
+<!-- 自動要約: 宣言を `buildConsentRedirect(c, transaction, redirectUri, parameters, issuer)` から `buildConsentRedirect(deps, transaction, redirectUri, parameters, issuer)` に変えた / `restoreResponseMode()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:consent -->
+保存したレスポンスモードを戻す `restoreResponseMode()` に、リクエストコンテキストの代わりに依存を渡す。組み立てる認可レスポンス（パラメータ、`iss`、トランザクションの Cookie を消す `Set-Cookie`）は変わらない。
+
+## denyAuthorizationRequest <!-- hono:oidc-provider/endpoints/consent/steps/deny-authorization.ts#denyAuthorizationRequest -->
+
+<!-- 自動要約: 宣言を `denyAuthorizationRequest(c, transactionId, transaction, issuer)` から `denyAuthorizationRequest(deps, transactionId, transaction, issuer)` に変えた / `transactionStore.delete()` を `deps.transactionStore.delete()` に置き換えた / `authSessionStore.delete()` を `deps.authSessionStore.delete()` に置き換えた / `return buildConsentRedirect(deps, transaction, …)`: 引数の `c` を `deps` に変えた / `buildConsentRedirect()` の呼び出し: 引数の `c` を `deps` に変えた / 処理 `const transactionStore = c.get('transactionStore')` を消した -->
+<!-- 届く先: hono:consent -->
+トランザクションと認証セッションのストアを、依存の `transactionStore` と `authSessionStore`（同じオブジェクト）から読み、`buildConsentRedirect()` に同じ依存を渡す。消すものと、返す `access_denied` の認可レスポンスは変わらない。
+
+## describeConsentScreen <!-- hono:oidc-provider/endpoints/consent/steps/describe-consent-screen.ts#describeConsentScreen -->
+
+<!-- 自動要約: 宣言を `describeConsentScreen(c, transactionId, transaction)` から `describeConsentScreen(deps, transactionId, transaction)` に変えた / `authSessionStore.get()` を `deps.authSessionStore.get()` に置き換えた / `return { kind, transactionId, csrfToken, scopes, …`: 式を書き換えた / `resolveClientDisplay()` の呼び出し: 引数 `deps.clientResolver` を足した / `resolveClientDisplay()` の呼び出し: 引数 `deps.config` を足した / `resolveClientDisplay()` の呼び出し: 引数 `c.get('clientResolver')` を消した -->
+<!-- 届く先: hono:consent -->
+認証セッションのストアと、クライアントの表示を解決する `clientResolver` と `config` を、依存（同じオブジェクト）から読む。絞り込むスコープと、返す同意画面の内容は変わらない。
+
+## issueConsentedAuthorizationCode <!-- hono:oidc-provider/endpoints/consent/steps/issue-authorization-code.ts#issueConsentedAuthorizationCode -->
+
+<!-- 自動要約: 宣言を `issueConsentedAuthorizationCode(c, transactionId, transaction, session)` から `issueConsentedAuthorizationCode(deps, transactionId, transaction, session)` に変えた / `completeAuthTransaction()` の呼び出し: 引数の `deps.` を足した / `createAuthorizationCode()` の呼び出し: 引数の `deps.` を足した / `authCodeStore.set()` を `deps.authCodeStore.set()` に置き換えた / 処理 `const config = c.get('config')` を消した / 処理 `const transactionStore = c.get('transactionStore')` を消した -->
+<!-- 届く先: hono:consent -->
+設定と、トランザクションと認可コードのストアを、依存の `config`、`transactionStore`、`authCodeStore`（同じオブジェクト）から読む。作る認可コードと保存する値（`cnf` を含む）は変わらない。
+
+## loadTransaction <!-- hono:oidc-provider/endpoints/consent/steps/load-transaction.ts#loadTransaction -->
+
+<!-- 自動要約: 宣言を `loadTransaction(c, submittedTransactionIds)` から `loadTransaction(deps, reference, submittedTransactionIds)` に変えた / `parseTransactionId()` の呼び出し: 引数の 式を書き換えた / `return { kind, code, error, statusCode }`: `code: AuthTransactionErrorCode.InvalidT…` を足した / `validateTransactionId()` の呼び出し: 引数の `getTransactionIdFromUrl` を `urlTransactionIdOf` に変えた / `validateTransactionId()` の呼び出し: 引数の `c.req` を `reference` に変えた / `validateTransactionId()` の呼び出し: 引数の `url` を `urlTransactionIds` に変えた -->
+<!-- 届く先: hono:consent -->
+トランザクションのストアを依存から読み、トランザクションの Cookie と URL の `transaction_id` を、マッパー（`transactionReferenceOf()`）が取り出した値で受け取る。ログイン画面の同じ名前のステップと同じ形である。
+URL の `transaction_id` は、今まで core の `getTransactionIdFromUrl()` で URL から読んでいた。取り出した値の一覧から同じ規則（一つだけで空でないときに限る）で選ぶ `urlTransactionIdOf()` に代わったので、`getTransactionIdFromUrl()` はこの根から届かなくなる。照合と、拒否するときのエラーは変わらない。
+Cookie が無いときのエラーには、ID が一致しないときと同じコード `invalid_transaction_binding` を付けた。Next.js の同意画面がエラーページへのリダイレクトにコードを使うためで、Hono などの画面とステータスは変わらない。
+
+## urlTransactionIdOf <!-- hono:oidc-provider/endpoints/consent/steps/load-transaction.ts#urlTransactionIdOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:consent -->
+URL の `transaction_id` の値の一覧から、照合に使う値を選ぶ。一つだけで空でないときはその値を、ないとき、空のとき、繰り返されたときは `undefined` を返す。今まで使っていた core の `getTransactionIdFromUrl()` と同じ規則である。`undefined` は Cookie の ID と一致しないので、どの場合も今までと同じく 400 のエラーになる。
+
+<!-- 関連するテスト（9）: should render the client, the scopes and the csrf_token of the transaction / should forbid caches from storing the form / should answer the error page with 400 when the browser is in no transaction / should redirect to the client with the code and iss and clear the transaction cookie / should redirect to the client with access_denied when the End-User denies / should answer 400 on the OP for an unknown decision / should answer 400 on the OP when no End-User signed in for the transaction / should hand OPTIONS $path to the provider / should hand OPTIONS $path to the provider。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 応答は変わらないので、同意画面のテストは移す前と同じ応答を返すことの確かめに使う。URL の規則そのものは、ステップを直接呼ぶ `load-transaction.test.ts` に足したテスト（should answer 400 when the URL has %s）で確かめる。
+
+## recordConsentDecision <!-- hono:oidc-provider/endpoints/consent/steps/record-consent.ts#recordConsentDecision -->
+
+<!-- 自動要約: 宣言を `recordConsentDecision(c, transactionId, transaction, session, grant, grantedSco…` から `recordConsentDecision(deps, transactionId, transaction, session, grant, granted…` に変えた / `consentResolver.recordConsent?.()` を `deps.consentResolver.recordConsent?.()` に置き換えた / `await consentResolver.recordGrant()` の呼び出し を `await deps.consentResolver.recordGrant()` の呼び出し に置き換えた / `authSessionStore.delete()` を `deps.authSessionStore.delete()` に置き換えた / 処理 `const authSessionStore = c.get('authSessionStore')` を消した / 処理 `const consentResolver = c.get('consentResolver')` を消した -->
+<!-- 届く先: hono:consent -->
+同意の記録と認証セッションのストアを、依存の `consentResolver` と `authSessionStore`（同じオブジェクト）から読む。記録する同意とグラント、消す引き継ぎは変わらない。
+
+## rejectCrossOriginFormPost <!-- hono:oidc-provider/endpoints/consent/steps/reject-cross-origin-post.ts#rejectCrossOriginFormPost -->
+
+<!-- 自動要約: 宣言を `rejectCrossOriginFormPost(c)` から `rejectCrossOriginFormPost(deps, input)` に変えた / `isSameOriginFormPost()` の呼び出し: 引数 `input` を足した / `isSameOriginFormPost()` の呼び出し: 引数 `deps.config.issuer` を足した / `isSameOriginFormPost()` の呼び出し: 引数 `{ origin: c.req.header('Origin') ?? nul…` を消した / `isSameOriginFormPost()` の呼び出し: 引数 `c.get('config').issuer` を消した / `return sameOrigin ? undefined : { kind, code, err…`: `code: CROSS_ORIGIN_FORM_POST_ERROR,` を足した -->
+<!-- 届く先: hono:consent -->
+`Origin` と `Sec-Fetch-Site` を、マッパー（`formPostOriginOf()`）が取り出した値で受け取り、比べる `issuer` を依存の `config`（同じオブジェクト）から読む。判定（`isSameOriginFormPost()`）と、403 のエラーは変わらない。
+拒否するときのエラーには、コード `cross_origin_request`（`cookies.ts` の `CROSS_ORIGIN_FORM_POST_ERROR`）も入れた。Next.js の同意画面がこのコードで OP のエラーページへリダイレクトするためで、Hono などの画面に出す説明と 403 は変わらない。
+
+## requireAuthenticatedSubject <!-- hono:oidc-provider/endpoints/consent/steps/require-authenticated-subject.ts#requireAuthenticatedSubject -->
+
+<!-- 自動要約: 宣言を `requireAuthenticatedSubject(c, transactionId)` から `requireAuthenticatedSubject(deps, transactionId)` に変えた / `return (await deps.authSessionStore.get(transacti…`: `deps.` を足した / `authSessionStore.get()` を `deps.authSessionStore.get()` に置き換えた / 処理 `const authSessionStore = c.get('authSessionStore')` を消した -->
+<!-- 届く先: hono:consent -->
+認証セッションのストアを、依存の `authSessionStore`（同じオブジェクト）から読む。返すサブジェクトと、ないときの `undefined` は変わらない。
+
+## issueHybridConsentResponse <!-- hono:oidc-provider/features/hybrid-flow/steps/issue-hybrid-response.ts#issueHybridConsentResponse -->
+
+<!-- 自動要約: 宣言を `issueHybridConsentResponse(c, input)` から `issueHybridConsentResponse(deps, input)` に変えた / 条件 `restoreResponseMode(deps, transaction as ResponseModeTransa…`: `c` を `deps` に変えた / `restoreResponseMode()` の呼び出し: 引数の `c` を `deps` に変えた / `completeAuthTransaction()` の呼び出し: 引数の 式を書き換えた / `issueHybridTokens()` の呼び出し: 引数の `c` を `deps` に変えた / `await recordConsentDecision()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:consent -->
+同意画面の hybrid-flow のブロックを、リクエストコンテキストの代わりに依存を受け取る形にした。トランザクションのストアを依存から読み、レスポンスモードを戻す `restoreResponseMode()`、認可コードとトークンを発行する `issueHybridTokens()`、同意を記録する `recordConsentDecision()` に同じ依存を渡す。発行するものと、返す認可レスポンスは変わらない。
+
+<!-- 関連するテスト（21）: should return undefined and keep the transaction of response_type=code and of id_token / should redirect with the code, the tokens, the state and iss in the fragment and clear the transaction cookie / should issue an ID Token for alice with the nonce of the request and c_hash for response_type=code id_token / should post the code and the tokens when the request asked for response_mode=form_post / should answer in the fragment when the transaction stores no response mode / should finish the transaction and discard the login hand-off / should record the consent and the grant of the code and the access token / should store the code for the session of the login step / should carry the cnf of the transaction into the code / should store a code without cnf for a transaction that is not bound ほか 11。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: このブロックを直接呼ぶテストは、共通の準備（`approve()`）で依存を渡すよう直した。返す認可レスポンスと保存するものは変わらないので、各テストの期待は変えない。
+
+## issueHybridIdToken <!-- hono:oidc-provider/features/hybrid-flow/tokens.ts#issueHybridIdToken -->
+
+<!-- 自動要約: 宣言を `issueHybridIdToken(c, input)` から `issueHybridIdToken(deps, input)` に変えた / 処理 `const config = deps.config`: 式を書き換えた / 条件 `responseParams.claims?.id_token !== undefined`: `c` を `deps` に変えた / 条件 `responseParams.claims?.id_token !== undefined`: `get('userClaimsResolver')` を `userClaimsResolver` に変えた / `deps.userClaimsResolver.findUserClaims()` の呼び出し: 式を書き換えた -->
+<!-- 届く先: hono:consent -->
+設定とユーザーのクレームを、依存の `config` と `userClaimsResolver`（同じオブジェクト）から読む。ID トークンのクレーム（`c_hash`、`at_hash`、`nonce` など）と署名は変わらない。
+
+<!-- 関連するテスト（9）: should render the client, the scopes and the csrf_token of the transaction / should forbid caches from storing the form / should answer the error page with 400 when the browser is in no transaction / should redirect to the client with the code and iss and clear the transaction cookie / should redirect to the client with access_denied when the End-User denies / should answer 400 on the OP for an unknown decision / should answer 400 on the OP when no End-User signed in for the transaction / should hand OPTIONS $path to the provider / should hand OPTIONS $path to the provider。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 返す ID トークンは変わらないので、`tokens.test.ts` の `issueHybridTokens()` のテスト（依存を渡す形に直した）と同意画面のテストが、移す前と同じ ID トークンを返すことを確かめる。
+
+## issueHybridTokens <!-- hono:oidc-provider/features/hybrid-flow/tokens.ts#issueHybridTokens -->
+
+<!-- 自動要約: 宣言を `issueHybridTokens(c, input)` から `issueHybridTokens(deps, input)` に変えた / 処理 `const config = deps.config`: 式を書き換えた / 処理 `const signingKey = deps.signingKeys[0]`: `c` を `deps` に変えた / 処理 `const signingKey = deps.signingKeys[0]`: `get('signingKeys')` を `signingKeys` に変えた / 条件 `responseTypeIncludes(responseType, 'id_token')`: `c` を `deps` に変えた / `selectImplicitSigningKeys()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:consent -->
+署名鍵、設定、認可コードのストアを依存から読み、署名鍵の選択、`acr` と `amr` の決定、アクセストークンと ID トークンの発行に同じ依存を渡す。使う分を `HybridTokenDependencies` にまとめた。同意画面のブロックと、`/authorize` がこの機能で応答するとき（`response-type.ts` は `dependenciesOf(c)` で依存を取り出す）の両方から呼ぶ。発行する認可コードとトークン、保存する値は変わらない。
+
+## issueImplicitConsentResponse <!-- hono:oidc-provider/features/implicit-flow/steps/issue-implicit-response.ts#issueImplicitConsentResponse -->
+
+<!-- 自動要約: 宣言を `issueImplicitConsentResponse(c, input)` から `issueImplicitConsentResponse(deps, input)` に変えた / `implicitResponseModeOf()` の呼び出し: 引数の `c` を `deps` に変えた / `restoreResponseMode()` の呼び出し: 引数の `c` を `deps` に変えた / `completeAuthTransaction()` の呼び出し: 引数の 式を書き換えた / `issueImplicitTokens()` の呼び出し: 引数の `c` を `deps` に変えた / `await recordConsentDecision()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:consent -->
+同意画面の implicit-flow のブロックを、リクエストコンテキストの代わりに依存を受け取る形にした。トランザクションのストアを依存から読み、レスポンスモードを戻す `restoreResponseMode()`、トークンを発行する `issueImplicitTokens()`、同意を記録する `recordConsentDecision()` に同じ依存を渡す。発行するトークンと、返す認可レスポンスは変わらない。
+
+<!-- 関連するテスト（18）: should return undefined and keep the transaction of response_type=code / should redirect with the tokens, the state and iss in the fragment and clear the transaction cookie / should issue an ID Token for alice with the nonce of the request / should post the tokens when the request asked for response_mode=form_post / should answer in the fragment when the transaction stores no response mode / should finish the transaction and discard the login hand-off / should record the consent and the grant of the access token / should issue the tokens for the scopes the End-User may be granted / should answer server_error in the fragment, recording no consent, when no ID Token signing key has the registered alg / should render the client, the scopes and the csrf_token of the transaction ほか 8。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: このブロックを直接呼ぶテストは、共通の準備（`approve()`）で依存を渡すよう直した。返す認可レスポンスと保存するものは変わらないので、各テストの期待は変えない。
+
+## issueImplicitAccessToken <!-- hono:oidc-provider/features/implicit-flow/tokens.ts#issueImplicitAccessToken -->
+
+<!-- 自動要約: 宣言を `issueImplicitAccessToken(c, input)` から `issueImplicitAccessToken(deps, input)` に変えた / 処理 `const config = deps.config`: 式を書き換えた / `await deps.accessTokenStore.set()` の呼び出し: `c` を `deps` に変えた / `await deps.accessTokenStore.set()` の呼び出し: `get('accessTokenStore')` を `accessTokenStore` に変えた -->
+<!-- 届く先: hono:consent -->
+設定とアクセストークンのストアを、依存の `config` と `accessTokenStore`（同じオブジェクト）から読む。アクセストークンの形式と中身、保存するレコードは変わらない。
+
+<!-- 関連するテスト（9）: should render the client, the scopes and the csrf_token of the transaction / should forbid caches from storing the form / should answer the error page with 400 when the browser is in no transaction / should redirect to the client with the code and iss and clear the transaction cookie / should redirect to the client with access_denied when the End-User denies / should answer 400 on the OP for an unknown decision / should answer 400 on the OP when no End-User signed in for the transaction / should hand OPTIONS $path to the provider / should hand OPTIONS $path to the provider。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 発行するアクセストークンと保存するレコードは変わらないので、`tokens.test.ts` の `issueImplicitTokens()` と `issueHybridTokens()` のテスト（依存を渡す形に直した）と同意画面のテストが、移す前と同じ値を返すことを確かめる。
+
+## issueImplicitTokens <!-- hono:oidc-provider/features/implicit-flow/tokens.ts#issueImplicitTokens -->
+
+<!-- 自動要約: 宣言を `issueImplicitTokens(c, input)` から `issueImplicitTokens(deps, input)` に変えた / 処理 `const config = deps.config`: 式を書き換えた / `selectImplicitSigningKeys()` の呼び出し: 引数の `c` を `deps` に変えた / `resolveImplicitAcrAmr()` の呼び出し: 引数の `c` を `deps` に変えた / 条件 `responseTypeIncludes(responseType, 'token')`: `c` を `deps` に変えた / `issueImplicitAccessToken()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:consent -->
+設定、ユーザーのクレーム、トランザクションのストアを依存から読み、署名鍵の選択、`acr` と `amr` の決定、アクセストークンの発行に同じ依存を渡す。使う分を `ImplicitTokenDependencies` にまとめた。同意画面のブロックと、`/authorize` がこの機能で応答するとき（`response-type.ts` は `dependenciesOf(c)` で依存を取り出す）の両方から呼ぶ。発行するトークンと保存する値は変わらない。
+
+## resolveImplicitAcrAmr <!-- hono:oidc-provider/features/implicit-flow/tokens.ts#resolveImplicitAcrAmr -->
+
+<!-- 自動要約: 宣言を `resolveImplicitAcrAmr(c, input)` から `resolveImplicitAcrAmr(deps, input)` に変えた / 処理 `const acrResolver = deps.acrResolver`: 式を書き換えた -->
+<!-- 届く先: hono:consent -->
+`acrResolver` を依存から読む。依存の `acrResolver` は任意の値なので、無いときに要求された値の先頭を `acr` にする振る舞いは変わらない。
+
+<!-- 関連するテスト（9）: should render the client, the scopes and the csrf_token of the transaction / should forbid caches from storing the form / should answer the error page with 400 when the browser is in no transaction / should redirect to the client with the code and iss and clear the transaction cookie / should redirect to the client with access_denied when the End-User denies / should answer 400 on the OP for an unknown decision / should answer 400 on the OP when no End-User signed in for the transaction / should hand OPTIONS $path to the provider / should hand OPTIONS $path to the provider。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 決める `acr` と `amr` は変わらないので、`tokens.test.ts` の `acrResolver` を使うテストと同意画面のテストが、移す前と同じ値を返すことを確かめる。
+
+## selectImplicitSigningKeys <!-- hono:oidc-provider/features/implicit-flow/tokens.ts#selectImplicitSigningKeys -->
+
+<!-- 自動要約: 宣言を `selectImplicitSigningKeys(c, responseParams)` から `selectImplicitSigningKeys(deps, responseParams)` に変えた / 処理 `const signingKey = deps.signingKeys[0]`: `c` を `deps` に変えた / 処理 `const signingKey = deps.signingKeys[0]`: `get('signingKeys')` を `signingKeys` に変えた / `()` の呼び出し: `c` を `deps` に変えた / `()` の呼び出し: `get('clientResolver')` を `clientResolver` に変えた / `selectSigningKeyByAlg()` の呼び出し: 引数の 式を書き換えた -->
+<!-- 届く先: hono:consent -->
+汎用の署名鍵、ID トークンの署名鍵、クライアントを、依存の `signingKeys`、`idTokenSigningKeys`、`clientResolver`（同じオブジェクト）から読む。依存の組み立てが ID トークンの署名鍵を必ず配列で入れるので、`?? []` は外した。選ぶ鍵と、その `alg` の鍵がないときの `server_error` は変わらない。
+
+<!-- 関連するテスト（9）: should render the client, the scopes and the csrf_token of the transaction / should forbid caches from storing the form / should answer the error page with 400 when the browser is in no transaction / should redirect to the client with the code and iss and clear the transaction cookie / should redirect to the client with access_denied when the End-User denies / should answer 400 on the OP for an unknown decision / should answer 400 on the OP when no End-User signed in for the transaction / should hand OPTIONS $path to the provider / should hand OPTIONS $path to the provider。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 選ぶ鍵とエラーは変わらないので、`tokens.test.ts` の署名鍵のテスト（登録した `alg` の鍵がないときの `server_error` を含む）と同意画面のテストが、移す前と同じ結果を返すことを確かめる。
+
+## selectJarmSigningKey <!-- hono:oidc-provider/features/jarm/response-mode.ts#selectJarmSigningKey -->
+
+<!-- 自動要約: 宣言を `selectJarmSigningKey(c)` から `selectJarmSigningKey(deps)` に変えた / `return selectSigningKeyByAlg(deps.signingKeys, 'R…`: 引数の `jarmSigningKeys` を `deps.signingKeys` に変えた / `selectSigningKeyByAlg()` の呼び出し: 引数の `jarmSigningKeys` を `deps.signingKeys` に変えた / 処理 `const jarmSigningKeys = (c.get('signingKeys')) ??…` を消した -->
+<!-- 届く先: hono:authorize -->
+RS256 の鍵を、リクエストコンテキストの `signingKeys` の代わりに、依存の `signingKeys`（同じ配列）から選ぶ。依存の組み立てが署名鍵を必ず配列で入れるので、`?? []` は外した。選ぶ鍵と、RS256 の鍵がないときに投げるエラーは変わらない。
+
+## resolveJarmResponseContext <!-- hono:oidc-provider/features/jarm/steps/resolve-jarm-response-mode.ts#resolveJarmResponseContext -->
+
+<!-- 自動要約: `return jarmResponseMode({ issuer, clientId, signi…`: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した / `selectJarmSigningKey()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `jarmResponseMode()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / JSDoc を変えた -->
+<!-- 届く先: hono:authorize -->
+`selectJarmSigningKey()` が依存を受け取るようになったので、`dependenciesOf(c)` で受け取った依存を渡す。このステップは `/authorize` を移すまで `c` を受け取る。返すレスポンスモードと、署名に使う鍵は変わらない。
+
+<!-- 関連するテスト（49）: should answer in the plain query response when response_mode is absent / should answer in no JARM response mode for response_mode=form_post / should answer in query.jwt for response_mode=query.jwt, signed for the client and issuer / should answer in query.jwt for the jwt shorthand / should reject response_mode=fragment.jwt with a redirectable invalid_request / should leave every JWT response mode of id_token and id_token token to the feature of the response type / should redirect to the login screen of the issuer with the transaction cookie / should build the screen URL on the issuer rather than on the host of the request / should accept the authorization request as a form POST / should redirect to the consent screen with the transaction cookie when the signed-in End-User has not consented ほか 39。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: テストの準備（`contextWithKeys()`）を、依存の入ったコンテキストを作る `providerContext()` に変えた。返すレスポンスモードと JWT は変わらないので、各テストの期待は変えない。

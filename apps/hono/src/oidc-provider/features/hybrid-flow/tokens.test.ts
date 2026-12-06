@@ -11,7 +11,7 @@ import {
   TRANSACTION_ID,
   registerTestClient,
 } from '../../../test-support/authorize.js';
-import { TEST_ISSUER, providerContext } from '../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../test-support/context.js';
 import { decodeJwt, leftHalfSha256, NOW, verifiesWith } from '../../../test-support/token.js';
 import type { OidcProviderOptions } from '../../app.js';
 import type { ClientRegistration } from '../../config.js';
@@ -49,10 +49,10 @@ async function issue(
     codeConfirmation?: Record<string, string>;
   } = {},
 ) {
-  const context = await providerContext({ options: input.options });
+  const context = await providerDependencies({ options: input.options });
   await registerTestClient(context.db, input.client);
   await registerUser(context.db, { sub: SUBJECT, name: 'Alice', email: 'alice@example.com' });
-  const issued = await issueHybridTokens(context.c, {
+  const issued = await issueHybridTokens(context.deps, {
     responseType,
     responseParams: responseParamsOf(input.responseParams),
     session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID },
@@ -283,10 +283,10 @@ describe('issueHybridTokens', () => {
     // OIDC Dynamic Client Registration 1.0 §2: id_token_signed_response_alg.
     // The key is chosen before the code is stored, so nothing is left behind.
     it('should throw server_error, redirected to the client, and store no code when no ID Token signing key has the registered alg', async () => {
-      const { c, db } = await providerContext();
+      const { deps, db } = await providerDependencies();
       await registerTestClient(db, { idTokenSignedResponseAlg: 'ES256' });
 
-      const failure = issueHybridTokens(c, {
+      const failure = issueHybridTokens(deps, {
         responseType: 'code id_token',
         responseParams: responseParamsOf(),
         session: { subject: SUBJECT, authTime: AUTH_TIME },

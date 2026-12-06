@@ -1,3 +1,4 @@
+import type { ProviderDependencies } from '../../../dependencies.js';
 import type { AuthSessionInfo } from '../../../store.js';
 import { step } from '../../step.js';
 
@@ -20,9 +21,8 @@ export const meta = step({
  * その場合はログインのステップが飛ばされたか期限が切れているので、呼び出し側（`submitConsent()`）は `session_missing` を返し、認可コードを発行しない。
  */
 export async function requireAuthenticatedSubject(
-  c: any,
+  deps: Pick<ProviderDependencies, 'authSessionStore'>,
   transactionId: string,
 ): Promise<AuthSessionInfo | undefined> {
-  const authSessionStore = c.get('authSessionStore');
-  return (await authSessionStore.get(transactionId)) ?? undefined;
+  return (await deps.authSessionStore.get(transactionId)) ?? undefined;
 }

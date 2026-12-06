@@ -1,6 +1,7 @@
 /**
  * What the consent screen shows and what its form submits, and the outcomes
- * the consent steps report to page.tsx.
+ * the consent steps report to the edge, which turns them into a screen or a
+ * redirect.
  */
 
 import {
@@ -31,12 +32,20 @@ export interface ConsentScreen {
 /** A failure the OP shows on its own error page (never redirected to the client). */
 export interface ConsentError {
   kind: 'error';
+  /**
+   * The error code: the code of the AuthTransactionError of core
+   * (invalid_transaction_binding, transaction_not_found, invalid_csrf_token,
+   * ...), or cross_origin_request for a form posted from another origin. An
+   * error page that names the error by its code shows it with the message.
+   */
+  code: string;
+  /** What the error page of Hono, Express and Fastify shows: the message. */
   error: string;
   errorDescription?: string;
   statusCode: number;
 }
 
-/** What POST /consent decided; page.tsx turns it into HTTP. */
+/** What the POST of the consent form decided; the edge turns it into HTTP. */
 export type ConsentOutcome =
   | ConsentError
   /**
@@ -69,7 +78,7 @@ export interface ConsentedAuthorization {
 /**
  * トランザクションのエラーを、画面に出すエラーに変える。
  *
- * ステータスコードには、エラーの `httpStatusCode` を使う。
+ * エラーコードにはエラーの `code` を、ステータスコードにはエラーの `httpStatusCode` を使う。
  * トランザクションが見つからないとき（すでに終わったものを含む）と期限切れのときは 400、`csrf_token` がトランザクションのものでないときは 403 になる。
  *
  * このエラーは OP のエラーページに表示し、クライアントの `redirect_uri` へはリダイレクトしない。
@@ -79,5 +88,5 @@ export interface ConsentedAuthorization {
  */
 export function transactionErrorOutcome(error: unknown): ConsentError {
   if (!(error instanceof AuthTransactionError)) throw error;
-  return { kind: 'error', error: error.message, statusCode: error.httpStatusCode };
+  return { kind: 'error', code: error.code, error: error.message, statusCode: error.httpStatusCode };
 }

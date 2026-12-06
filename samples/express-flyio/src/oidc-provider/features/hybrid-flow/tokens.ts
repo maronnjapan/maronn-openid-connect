@@ -32,13 +32,30 @@ import {
   type SigningKey,
   type UserClaims,
 } from '@maronn-openid-connect/core';
-import type { ProviderConfig } from '../../config.js';
+import type { ProviderDependencies } from '../../dependencies.js';
 import {
   issueImplicitAccessToken,
   resolveImplicitAcrAmr,
   selectImplicitSigningKeys,
 } from '../implicit-flow/tokens.js';
 import { confirmationRecordOf } from '../../token-binding.js';
+
+/**
+ * What issuing the code and the tokens of the Hybrid Flow reads from the
+ * dependencies: the settings, the signing keys, the client, acr / amr and the
+ * claims of the user, and the stores of the code and the access token.
+ */
+export type HybridTokenDependencies = Pick<
+  ProviderDependencies,
+  | 'config'
+  | 'signingKeys'
+  | 'idTokenSigningKeys'
+  | 'clientResolver'
+  | 'acrResolver'
+  | 'userClaimsResolver'
+  | 'authCodeStore'
+  | 'accessTokenStore'
+>;
 
 /** What the Hybrid Flow issues the code and the tokens for: an authenticated, consented request. */
 export interface HybridTokensInput {
@@ -90,9 +107,9 @@ export interface HybridTokens {
  * @throws {AuthorizationError} `server_error`: クライアントが登録した `alg` の ID トークンの署名鍵がないとき。
  *   このエラーは何かを保存する前に投げ、リクエストのほかのエラーと同じくクライアントへリダイレクトで返る。
  */
-export async function issueHybridTokens(c: any, input: HybridTokensInput): Promise<HybridTokens> {
+export async function issueHybridTokens(deps: HybridTokenDependencies, input: HybridTokensInput): Promise<HybridTokens> {
   const { responseType, responseParams, session, grantedScope, codeConfirmation } = input;
-  const config: ProviderConfig = c.get('config');
+  const config = deps.config;
   const grantId = generateRandomString(32);
   // レスポンス全体で一つの時刻を使い、認可コード、トークン、保存するレコードの `iat` と `exp` を揃える。
   const issuedAt = Math.floor(Date.now() / 1000);
@@ -100,11 +117,11 @@ export async function issueHybridTokens(c: any, input: HybridTokensInput): Promi
   // 認可コードを保存する前に、署名鍵を選ぶ。
   // 保存の前に選ぶのは、OP が鍵を持たない `alg` を登録したクライアントのときに、何も保存しないまま失敗させるためである。
   // `code token` では認可エンドポイントが ID トークンを返さないので、ID トークンの署名鍵は選ばない。
-  const signingKey: SigningKey = c.get('signingKeys')[0];
+  const signingKey: SigningKey = deps.signingKeys[0];
   const idTokenSigningKey = responseTypeIncludes(responseType, 'id_token')
-    ? (await selectImplicitSigningKeys(c, responseParams)).idTokenSigningKey
+    ? (await selectImplicitSigningKeys(deps, responseParams)).idTokenSigningKey
     : undefined;
-  const { acr, amr } = await resolveImplicitAcrAmr(c, {
+  const { acr, amr } = await resolveImplicitAcrAmr(deps, {
     subject: session.subject,
     clientId: responseParams.clientId,
     acrValues: responseParams.acrValues,
@@ -128,11 +145,11 @@ export async function issueHybridTokens(c: any, input: HybridTokensInput): Promi
     },
   );
   // 認可リクエストを鍵に束縛したとき（DPoP の `dpop_jkt`、RFC 9449 §10）は、その `cnf` を認可コードのレコードに引き継ぐ。
-  await c.get('authCodeStore').set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf({ cnf: codeConfirmation }) });
+  await deps.authCodeStore.set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf({ cnf: codeConfirmation }) });
 
   // `code token` と `code id_token token` では、認可コードと一緒に返すアクセストークンを、認可コードと同じグラントで発行する。
   const accessToken = responseTypeIncludes(responseType, 'token')
-    ? await issueImplicitAccessToken(c, {
+    ? await issueImplicitAccessToken(deps, {
       signingKey,
       subject: session.subject,
       responseParams,
@@ -146,7 +163,7 @@ export async function issueHybridTokens(c: any, input: HybridTokensInput): Promi
   // `code id_token` と `code id_token token` では ID トークンを発行し、`c_hash` で認可コードに、`at_hash` でアクセストークンに結び付ける。
   const idToken = idTokenSigningKey === undefined
     ? undefined
-    : await issueHybridIdToken(c, {
+    : await issueHybridIdToken(deps, {
       idTokenSigningKey,
       code: authCodeData.code,
       accessToken,
@@ -185,7 +202,7 @@ export async function issueHybridTokens(c: any, input: HybridTokensInput): Promi
  * @spec OIDC Core 1.0 §3.3.2.11
  */
 export async function issueHybridIdToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'userClaimsResolver'>,
   input: {
     idTokenSigningKey: SigningKey;
     code: string;
@@ -200,12 +217,12 @@ export async function issueHybridIdToken(
   },
 ): Promise<string> {
   const { idTokenSigningKey, code, accessToken, subject, authTime, responseParams, grantedScope, issuedAt, acr, amr } = input;
-  const config: ProviderConfig = c.get('config');
+  const config = deps.config;
 
   // `claims` パラメータに `id_token` のメンバーがあるときだけ、ユーザーのクレームを取得する（OIDC Core 1.0 §5.5）。
   // スコープに対応するクレームは、認可コードに対して発行するアクセストークンで UserInfo エンドポイントから取得するので、ID トークンには含めない（OIDC Core 1.0 §5.4）。
   const userClaims = responseParams.claims?.id_token !== undefined
-    ? ((await c.get('userClaimsResolver').findUserClaims(subject)) as UserClaims | null) ?? undefined
+    ? ((await deps.userClaimsResolver.findUserClaims(subject)) as UserClaims | null) ?? undefined
     : undefined;
 
   const idTokenPayload = applyRequestedIdTokenClaims(

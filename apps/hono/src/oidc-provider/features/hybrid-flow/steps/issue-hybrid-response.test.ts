@@ -1,7 +1,7 @@
 import type { AuthTransaction } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerTestClient } from '../../../../test-support/authorize.js';
-import { providerContext, TEST_ISSUER } from '../../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import {
   REDIRECT_URI,
   TRANSACTION_ID,
@@ -34,10 +34,10 @@ function hybridTransaction(overrides: Partial<AuthTransaction> & { responseMode?
 async function approve(transaction: AuthTransaction, client: Partial<ClientRegistration> = {}) {
   const db = createEmptyDatabase();
   await storeTransaction(db, transaction);
-  const context = await providerContext({ db });
+  const context = await providerDependencies({ db });
   await registerTestClient(db, client);
   await context.stores.authSessionStore.set(TRANSACTION_ID, session);
-  const outcome = await issueHybridConsentResponse(context.c, {
+  const outcome = await issueHybridConsentResponse(context.deps, {
     transactionId: TRANSACTION_ID,
     transaction,
     session,

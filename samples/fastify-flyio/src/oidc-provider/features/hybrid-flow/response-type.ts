@@ -9,6 +9,7 @@
  */
 import { completeAuthTransaction, HYBRID_RESPONSE_TYPES } from '@maronn-openid-connect/core';
 import type { AuthorizationResponseTypeHandler } from '../../endpoints/authorize/response-type.js';
+import { dependenciesOf } from '../../endpoints/handler.js';
 import { contribute } from '../../endpoints/step.js';
 import { createFragmentResponseMode } from '../implicit-flow/response-mode.js';
 import { confirmationOf } from '../../token-binding.js';
@@ -30,8 +31,7 @@ export const contribution = contribute({
 export const hybridResponseTypeHandler: AuthorizationResponseTypeHandler = {
   names: HYBRID_RESPONSE_TYPES,
   async respond(c, { transactionId, transaction, session, issuer, responseMode }) {
-    const transactionStore = c.get('transactionStore');
-    const consentResolver = c.get('consentResolver');
+    const deps = dependenciesOf(c);
 
     // transaction.scope is what authenticate-silently / reuse-session left
     // after the scope policy (resolveGrantableScopes in scopes.ts), and the
@@ -40,8 +40,8 @@ export const hybridResponseTypeHandler: AuthorizationResponseTypeHandler = {
     const grantedScope = transaction.scope.split(' ').filter(Boolean);
 
     // One-time use: the transaction is finished before anything is issued.
-    const responseParams = await completeAuthTransaction(transactionId, transaction, transactionStore);
-    const { parameters, grantId } = await issueHybridTokens(c, {
+    const responseParams = await completeAuthTransaction(transactionId, transaction, deps.transactionStore);
+    const { parameters, grantId } = await issueHybridTokens(deps, {
       responseType: transaction.responseType,
       responseParams,
       session,
@@ -50,7 +50,7 @@ export const hybridResponseTypeHandler: AuthorizationResponseTypeHandler = {
     });
     // Withdrawing the consent revokes the tokens of this grant: those of the
     // authorization endpoint and those the token endpoint issues for the code.
-    await consentResolver?.recordGrant?.(session.subject, transaction.clientId, grantId);
+    await deps.consentResolver.recordGrant?.(session.subject, transaction.clientId, grantId);
 
     // The response mode the request asked for (form_post), or else the
     // fragment: the tokens never travel in the query (OAuth 2.0 Multiple

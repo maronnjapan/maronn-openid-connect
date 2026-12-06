@@ -61,7 +61,7 @@ export function createFormPostResponseMode(input: { issuer: string }): Authoriza
  */
 export const formPostResponseModeHandler: AuthorizationResponseModeHandler = {
   names: [FORM_POST_RESPONSE_MODE_NAME],
-  restore(_c, { issuer }) {
+  restore(_deps, { issuer }) {
     return createFormPostResponseMode({ issuer });
   },
 };

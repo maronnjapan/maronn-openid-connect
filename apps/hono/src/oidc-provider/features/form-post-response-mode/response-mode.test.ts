@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER, contextOf } from '../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../test-support/context.js';
 import { createFormPostResponseMode, formPostResponseModeHandler } from './response-mode.js';
 
 const REDIRECT_URI = 'https://rp.example.com/callback';
@@ -58,7 +58,9 @@ describe('formPostResponseModeHandler', () => {
   });
 
   it('should restore a mode that posts the iss of the stored issuer', async () => {
-    const mode = formPostResponseModeHandler.restore(contextOf(), {
+    const { deps } = await providerDependencies();
+
+    const mode = formPostResponseModeHandler.restore(deps, {
       name: 'form_post',
       clientId: 'stored-client',
       issuer: 'https://issuer.example.com',

@@ -12,6 +12,7 @@ import {
   IMPLICIT_RESPONSE_TYPES,
 } from '@maronn-openid-connect/core';
 import type { AuthorizationResponseTypeHandler } from '../../endpoints/authorize/response-type.js';
+import { dependenciesOf } from '../../endpoints/handler.js';
 import { contribute } from '../../endpoints/step.js';
 import { implicitResponseModeOf } from './response-mode.js';
 import { issueImplicitTokens } from './tokens.js';
@@ -32,8 +33,7 @@ export const contribution = contribute({
 export const implicitResponseTypeHandler: AuthorizationResponseTypeHandler = {
   names: IMPLICIT_RESPONSE_TYPES,
   async respond(c, { transactionId, transaction, session, issuer, responseMode }) {
-    const transactionStore = c.get('transactionStore');
-    const consentResolver = c.get('consentResolver');
+    const deps = dependenciesOf(c);
 
     // transaction.scope is what authenticate-silently / reuse-session left
     // after the scope policy (resolveGrantableScopes in scopes.ts), and
@@ -42,15 +42,15 @@ export const implicitResponseTypeHandler: AuthorizationResponseTypeHandler = {
     const grantedScope = transaction.scope.split(' ').filter(Boolean);
 
     // One-time use: the transaction is finished before anything is issued.
-    const responseParams = await completeAuthTransaction(transactionId, transaction, transactionStore);
-    const { parameters, grantId } = await issueImplicitTokens(c, {
+    const responseParams = await completeAuthTransaction(transactionId, transaction, deps.transactionStore);
+    const { parameters, grantId } = await issueImplicitTokens(deps, {
       responseType: transaction.responseType,
       responseParams,
       session,
       grantedScope,
     });
     // Withdrawing the consent revokes the access token of this grant.
-    await consentResolver?.recordGrant?.(session.subject, transaction.clientId, grantId);
+    await deps.consentResolver.recordGrant?.(session.subject, transaction.clientId, grantId);
 
     const mode = implicitResponseModeOf(responseMode, issuer);
     return { kind: 'authorization_response', response: await mode.respond(transaction.redirectUri, parameters) };

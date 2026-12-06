@@ -1,4 +1,5 @@
 import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import type { ConsentOutcome } from '../screen.js';
 import { buildConsentRedirect } from './build-authorization-response.js';
 import { step } from '../../step.js';
@@ -25,18 +26,16 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.2.6
  */
 export async function denyAuthorizationRequest(
-  c: any,
+  deps: ProviderDependencies,
   transactionId: string,
   transaction: AuthTransaction,
   issuer: string,
 ): Promise<ConsentOutcome> {
-  const transactionStore = c.get('transactionStore');
-  const authSessionStore = c.get('authSessionStore');
-  await transactionStore.delete('auth_txn:' + transactionId);
-  await authSessionStore.delete(transactionId);
+  await deps.transactionStore.delete('auth_txn:' + transactionId);
+  await deps.authSessionStore.delete(transactionId);
   // エラーも、認可リクエストが求めたレスポンスモードで返す。
   // JARM ではエラーにも署名するので（JARM §2.1）、クライアントは、拒否したのが信頼している OP であることを検証できる。
-  return buildConsentRedirect(c, transaction, transaction.redirectUri, {
+  return buildConsentRedirect(deps, transaction, transaction.redirectUri, {
     error: 'access_denied',
     state: transaction.state,
   }, issuer);

@@ -3,6 +3,7 @@ import {
   createAuthorizationCode,
   type AuthTransaction,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { confirmationRecordOf } from '../../../token-binding.js';
 import type { AuthSessionInfo } from '../../../store.js';
 import { resolveGrantableScopes } from '../../../scopes.js';
@@ -37,15 +38,12 @@ export const meta = step({
  * @spec RFC 9449 §10
  */
 export async function issueConsentedAuthorizationCode(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'transactionStore' | 'authCodeStore'>,
   transactionId: string,
   transaction: AuthTransaction,
   session: AuthSessionInfo,
 ): Promise<ConsentedAuthorization> {
-  const config = c.get('config');
-  const transactionStore = c.get('transactionStore');
-  const authCodeStore = c.get('authCodeStore');
-  const responseParams = await completeAuthTransaction(transactionId, transaction, transactionStore);
+  const responseParams = await completeAuthTransaction(transactionId, transaction, deps.transactionStore);
   // スコープの方針（エンドユーザーごとの絞り込みを書く scopes.ts の `resolveGrantableScopes()`）を適用する。
   // スコープを外しても、リクエストを失敗にはせず、許可するスコープを狭めるだけである。
   // 認可サーバーは要求より狭いスコープを発行してよく、許可したスコープはトークンレスポンスで伝わるためである（RFC 6749 §3.3）。
@@ -60,10 +58,10 @@ export async function issueConsentedAuthorizationCode(
     // `offline_access` のない認可で発行するリフレッシュトークンを、このログインセッション（ログインのステップが認証セッションに載せた `sessionId`）に結び付ける。
     // ログアウトすると、そのリフレッシュトークンも使えなくなる。
     sessionId: session.sessionId,
-    ttlSeconds: config.authorizationCodeTtl,
+    ttlSeconds: deps.config.authorizationCodeTtl,
   });
   // 認可リクエストを鍵に束縛したとき（DPoP の `dpop_jkt`、RFC 9449 §10）は、トランザクションの `cnf` を認可コードのレコードに引き継ぐ。
   // DPoP の機能が、トークンエンドポイントでこの `cnf` と DPoP proof の鍵を照らし合わせられるようにするためである。
-  await authCodeStore.set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf(transaction) });
+  await deps.authCodeStore.set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf(transaction) });
   return { responseParams, authCodeData, grantedScope };
 }

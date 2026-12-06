@@ -8,6 +8,7 @@ describe('transactionErrorOutcome', () => {
 
     expect(transactionErrorOutcome(error)).toEqual({
       kind: 'error',
+      code: 'transaction_expired',
       error: 'Auth transaction has expired.',
       statusCode: 400,
     });
@@ -16,7 +17,12 @@ describe('transactionErrorOutcome', () => {
   it('should show a csrf_token of another transaction on the error page with 403', () => {
     const error = new AuthTransactionError(AuthTransactionErrorCode.InvalidCsrfToken, 'Invalid CSRF token.');
 
-    expect(transactionErrorOutcome(error)).toEqual({ kind: 'error', error: 'Invalid CSRF token.', statusCode: 403 });
+    expect(transactionErrorOutcome(error)).toEqual({
+      kind: 'error',
+      code: 'invalid_csrf_token',
+      error: 'Invalid CSRF token.',
+      statusCode: 403,
+    });
   });
 
   it('should rethrow an error that is not a transaction error', () => {

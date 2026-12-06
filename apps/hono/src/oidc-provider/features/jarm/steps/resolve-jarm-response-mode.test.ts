@@ -1,9 +1,8 @@
 import { AuthorizationError, type AuthorizationRequestParams, type ClientInfo } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, contextOf } from '../../../../test-support/context.js';
+import { TEST_ISSUER, providerContext } from '../../../../test-support/context.js';
 import { locationOf } from '../../../../test-support/authorize.js';
 import { decodeJwt } from '../../../../test-support/feature-endpoints.js';
-import { rs256Key } from '../../../../test-support/keys.js';
 import { resolveJarmResponseContext } from './resolve-jarm-response-mode.js';
 
 const REDIRECT_URI = 'https://rp.example.com/callback';
@@ -19,8 +18,10 @@ function paramsWith(responseMode?: string, responseType = 'code'): Authorization
   } as AuthorizationRequestParams;
 }
 
+/** A request context whose dependencies hold an RS256 signing key (that of the test provider). */
 async function contextWithKeys() {
-  return contextOf(undefined, { signingKeys: [await rs256Key()] });
+  const { c } = await providerContext();
+  return c;
 }
 
 describe('resolveJarmResponseContext', () => {

@@ -11,7 +11,13 @@ import {
   signIn,
   validatedRequestOf,
 } from '../../../../test-support/authorize.js';
-import { TEST_ISSUER, formPost, providerContext, requestTo } from '../../../../test-support/context.js';
+import {
+  TEST_ISSUER,
+  formPost,
+  providerContext,
+  providerDependencies,
+  requestTo,
+} from '../../../../test-support/context.js';
 import { dpopKey, dpopProof } from '../../../../test-support/dpop.js';
 import { basicAuthorization, providerApp, signRs256Jwt } from '../../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../../test-support/keys.js';
@@ -208,13 +214,11 @@ describe('validateDpopJktParameter', () => {
       const [[key, entry]] = [...db.transactions.entries()];
       const transactionId = key.slice('auth_txn:'.length);
       const { csrfToken } = entry.value as { csrfToken: string };
-      const { c, stores } = await providerContext({
-        db,
-        request: formPost(`/consent?transaction_id=${transactionId}`, {}, { Cookie: transactionCookie(transactionId) }),
-      });
+      const { deps, stores } = await providerDependencies({ db });
+      const request = formPost(`/consent?transaction_id=${transactionId}`, {}, { Cookie: transactionCookie(transactionId) });
       await stores.authSessionStore.set(transactionId, { subject: SUBJECT, authTime: Math.floor(Date.now() / 1000) - 30 });
 
-      const outcome = await submitConsent(c, { transactionId, csrfToken, action: 'approve' });
+      const outcome = await submitConsent(deps, request, { transactionId, csrfToken, action: 'approve' });
 
       expect(outcome).toMatchObject({ kind: 'authorization_response' });
       expect(codeConfirmations(db)).toEqual([{ jkt: JKT }]);

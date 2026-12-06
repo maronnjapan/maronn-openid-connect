@@ -73,7 +73,7 @@ export function implicitResponseModeOf(
  */
 export const fragmentResponseModeHandler: AuthorizationResponseModeHandler = {
   names: [FRAGMENT_RESPONSE_MODE_NAME],
-  restore(_c, { issuer }) {
+  restore(_deps, { issuer }) {
     return createFragmentResponseMode({ issuer });
   },
 };

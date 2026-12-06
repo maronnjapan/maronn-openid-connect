@@ -10,6 +10,7 @@ describe('validateConsentCsrfToken', () => {
   it('should refuse another csrf_token with 403', () => {
     expect(validateConsentCsrfToken(sampleTransaction(), 'csrf-of-another-transaction')).toEqual({
       kind: 'error',
+      code: 'invalid_csrf_token',
       error: 'Invalid CSRF token.',
       statusCode: 403,
     });
@@ -18,6 +19,7 @@ describe('validateConsentCsrfToken', () => {
   it('should refuse an empty csrf_token with 403', () => {
     expect(validateConsentCsrfToken(sampleTransaction(), '')).toEqual({
       kind: 'error',
+      code: 'invalid_csrf_token',
       error: 'Invalid CSRF token.',
       statusCode: 403,
     });

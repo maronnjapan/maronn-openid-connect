@@ -1,10 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context';
 import { dpopKey, dpopProof } from '../../../../test-support/dpop';
+import type { ProviderConfig } from '../../config';
+import type { ResponseHeaders } from '../../endpoints/response';
 import { clientCors, withCors } from '../../http';
-import { config } from '../../provider';
+import { assembledDependencies } from '../../provider';
 import type { DpopNonceServer } from './nonce';
-import { authorizationServerNonceOf, dpopNonceCheckedAtOf, provideDpopNonce, requireDpopNonce, resourceServerNonceOf } from './server-nonce';
+import {
+  authorizationServerNonceOf,
+  dpopNonceCheckedAtOf,
+  provideDpopNonce,
+  requireDpopNonce,
+  requireRequestDpopNonce,
+  resourceServerNonceOf,
+  type DpopNonceDependencies,
+} from './server-nonce';
 
 /** 2026-01-01T00:00:00Z in Unix seconds. */
 const NOW = 1_767_225_600;
@@ -29,19 +39,14 @@ const RESOURCE_SERVER_NONCE_A_MINUTE_AGO = 'AAAAAGlVuMQAAQIDBAUGBwgJCgs.nqqlWQTf
 const TOKEN_URI = `${TEST_ISSUER}/token`;
 const STALE_AT_AUTHORIZATION_SERVER = 'The DPoP proof nonce is not a nonce the authorization server recently provided';
 
-const SAVED_LIFETIME = config.dpopNonceLifetimeSeconds;
-
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW * 1000);
-  vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
 });
 
 afterEach(() => {
-  config.dpopNonceLifetimeSeconds = SAVED_LIFETIME;
   vi.useRealTimers();
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 /** Makes crypto.getRandomValues() fill its array with RANDOM. */
@@ -55,6 +60,11 @@ function fixRandomBytes(): void {
 /** A proof for the token endpoint, signed by a new key, with the claims of overrides (a nonce, or none). */
 async function tokenProof(overrides: Record<string, unknown> = {}): Promise<string> {
   return dpopProof(await dpopKey(), { htm: 'POST', htu: TOKEN_URI }, overrides);
+}
+
+/** The dependencies provider.ts assembles, with the secret of the DPoP nonces and the settings laid over the config. */
+function dependenciesWith(settings: Partial<ProviderConfig> = {}, secret: string | undefined = NONCE_SECRET): DpopNonceDependencies {
+  return { ...assembledDependencies, config: { ...assembledDependencies.config, ...settings }, dpopNonceSecret: secret };
 }
 
 /** A POST to the token endpoint with the headers. */
@@ -105,30 +115,32 @@ describe('provideDpopNonce', () => {
     const request = userInfoRequest();
     fixRandomBytes();
 
-    await provideDpopNonce(request, server);
+    await provideDpopNonce(dependenciesWith(), request, server);
 
     expect(dpopNonceOf(request)).toBe(nonceNow);
   });
 
   // RFC 9449 §8: there MUST NOT be more than one DPoP-Nonce header.
   it('should leave one DPoP-Nonce header, the last nonce it gave, when it gives a nonce twice', async () => {
+    const deps = dependenciesWith();
     const request = userInfoRequest();
     fixRandomBytes();
     vi.setSystemTime((NOW - 60) * 1000);
-    await provideDpopNonce(request, 'resource-server');
+    await provideDpopNonce(deps, request, 'resource-server');
     vi.setSystemTime(NOW * 1000);
 
-    await provideDpopNonce(request, 'resource-server');
+    await provideDpopNonce(deps, request, 'resource-server');
 
     expect(dpopNonceOf(request)).toBe(RESOURCE_SERVER_NONCE_AT_NOW);
   });
 
   // RFC 2104 §3: a secret shorter than the output of the hash is a misconfiguration.
-  it('should throw an Error for a secret of OIDC_DPOP_NONCE_SECRET shorter than 32 bytes, and give no nonce', async () => {
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', 'a'.repeat(31));
+  it('should throw an Error for a secret of the dependencies shorter than 32 bytes, and give no nonce', async () => {
     const request = userInfoRequest();
 
-    await expect(provideDpopNonce(request, 'resource-server')).rejects.toThrow('The secret of the DPoP nonces must be at least 32 bytes long');
+    await expect(provideDpopNonce(dependenciesWith({}, 'a'.repeat(31)), request, 'resource-server')).rejects.toThrow(
+      'The secret of the DPoP nonces must be at least 32 bytes long',
+    );
     expect(dpopNonceOf(request)).toBeNull();
   });
 });
@@ -141,24 +153,26 @@ describe('requireDpopNonce', () => {
   ] as const)(
     'should accept a proof with a nonce the %s issued a minute ago, and give the response the nonce it issues now',
     async (server: DpopNonceServer, recentNonce, nonceNow) => {
-      const request = requestWith({ DPoP: await tokenProof({ nonce: recentNonce }) });
+      const proof = await tokenProof({ nonce: recentNonce });
+      const responseHeaders: ResponseHeaders = {};
       fixRandomBytes();
 
-      await expect(requireDpopNonce(request, server)).resolves.toBeUndefined();
-      expect(dpopNonceOf(request)).toBe(nonceNow);
+      await expect(requireDpopNonce(dependenciesWith(), proof, server, responseHeaders)).resolves.toBe(NOW);
+      expect(responseHeaders).toEqual({ 'DPoP-Nonce': nonceNow });
     },
   );
 
   // RFC 9449 §8 Figure 20 / §11.3: a proof without a nonce is rejected, and the response tells the nonce to use.
   it('should ask for a nonce when the proof has none, and still give the response the nonce to use', async () => {
-    const request = requestWith({ DPoP: await tokenProof() });
+    const proof = await tokenProof();
+    const responseHeaders: ResponseHeaders = {};
     fixRandomBytes();
 
-    await expect(requireDpopNonce(request, 'authorization-server')).rejects.toMatchObject({
+    await expect(requireDpopNonce(dependenciesWith(), proof, 'authorization-server', responseHeaders)).rejects.toMatchObject({
       error: 'use_dpop_nonce',
       errorDescription: 'Authorization server requires nonce in DPoP proof',
     });
-    expect(dpopNonceOf(request)).toBe(AUTHORIZATION_SERVER_NONCE_AT_NOW);
+    expect(responseHeaders).toEqual({ 'DPoP-Nonce': AUTHORIZATION_SERVER_NONCE_AT_NOW });
   });
 
   // RFC 9449 §8: the server keeps a window of recent nonces, dpopNonceLifetimeSeconds long.
@@ -166,10 +180,10 @@ describe('requireDpopNonce', () => {
     ['accept', 60, undefined],
     ['reject', 59, STALE_AT_AUTHORIZATION_SERVER],
   ])('should %s a nonce issued 60 seconds ago when dpopNonceLifetimeSeconds is %i', async (_outcome, lifetime, rejection) => {
-    config.dpopNonceLifetimeSeconds = lifetime;
-    const request = requestWith({ DPoP: await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_A_MINUTE_AGO }) });
+    const deps = dependenciesWith({ dpopNonceLifetimeSeconds: lifetime });
+    const proof = await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_A_MINUTE_AGO });
 
-    const outcome = await requireDpopNonce(request, 'authorization-server').then(
+    const outcome = await requireDpopNonce(deps, proof, 'authorization-server', {}).then(
       () => undefined,
       (error: { errorDescription: string }) => error.errorDescription,
     );
@@ -179,69 +193,140 @@ describe('requireDpopNonce', () => {
 
   // RFC 9449 §9: the nonces of the authorization server and of the resource server are not the same.
   it('should reject the nonce of the resource server at the authorization server', async () => {
-    const request = requestWith({ DPoP: await tokenProof({ nonce: RESOURCE_SERVER_NONCE_AT_NOW }) });
+    const proof = await tokenProof({ nonce: RESOURCE_SERVER_NONCE_AT_NOW });
 
-    await expect(requireDpopNonce(request, 'authorization-server')).rejects.toMatchObject({
+    await expect(requireDpopNonce(dependenciesWith(), proof, 'authorization-server', {})).rejects.toMatchObject({
       error: 'use_dpop_nonce',
       errorDescription: STALE_AT_AUTHORIZATION_SERVER,
     });
   });
 
-  it('should reject a nonce made with another secret than the one of OIDC_DPOP_NONCE_SECRET', async () => {
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', 'another-dpop-nonce-secret-of-the-tests');
-    const request = requestWith({ DPoP: await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }) });
+  it('should reject a nonce made with another secret than the one of the dependencies', async () => {
+    const deps = dependenciesWith({}, 'another-dpop-nonce-secret-of-the-tests');
+    const proof = await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW });
 
-    await expect(requireDpopNonce(request, 'authorization-server')).rejects.toMatchObject({
+    await expect(requireDpopNonce(deps, proof, 'authorization-server', {})).rejects.toMatchObject({
       error: 'use_dpop_nonce',
       errorDescription: STALE_AT_AUTHORIZATION_SERVER,
     });
   });
 
   // A request that does not use DPoP is given no nonce and asked for none.
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+  ])('should do nothing for a request without a DPoP header (%s)', async (_name, dpopHeader) => {
+    const responseHeaders: ResponseHeaders = {};
+
+    await expect(requireDpopNonce(dependenciesWith(), dpopHeader, 'authorization-server', responseHeaders)).resolves.toBeUndefined();
+    expect(responseHeaders).toEqual({});
+  });
+
+  // RFC 9449 §4.3: not more than one DPoP header.
+  it('should reject two DPoP headers without giving a nonce', async () => {
+    const responseHeaders: ResponseHeaders = {};
+
+    await expect(
+      requireDpopNonce(dependenciesWith(), `${await tokenProof()}, ${await tokenProof()}`, 'authorization-server', responseHeaders),
+    ).rejects.toMatchObject({
+      error: 'invalid_dpop_proof',
+      errorDescription: 'More than one DPoP header is not allowed',
+    });
+    expect(responseHeaders).toEqual({});
+  });
+
+  // RFC 9449 §4.3: the nonce is read from a proof that is a single well-formed JWT.
+  it('should reject a DPoP header that is not a JWT, and give the response the nonce to use', async () => {
+    const responseHeaders: ResponseHeaders = {};
+    fixRandomBytes();
+
+    await expect(requireDpopNonce(dependenciesWith(), 'not-a-jwt', 'authorization-server', responseHeaders)).rejects.toMatchObject({
+      error: 'invalid_dpop_proof',
+      errorDescription: 'The DPoP proof is not a JWS in the compact serialization',
+    });
+    expect(responseHeaders).toEqual({ 'DPoP-Nonce': AUTHORIZATION_SERVER_NONCE_AT_NOW });
+  });
+
+  // RFC 2104 §3: a secret shorter than the output of the hash is a misconfiguration.
+  it('should throw an Error for a secret of the dependencies shorter than 32 bytes, and give no nonce', async () => {
+    const responseHeaders: ResponseHeaders = {};
+
+    await expect(requireDpopNonce(dependenciesWith({}, 'a'.repeat(31)), await tokenProof(), 'authorization-server', responseHeaders)).rejects.toThrow(
+      'The secret of the DPoP nonces must be at least 32 bytes long',
+    );
+    expect(responseHeaders).toEqual({});
+  });
+
+  // The proof check after client authentication checks the nonce at the second requireDpopNonce() accepted it.
+  it('should give each request the second its own nonce was accepted at', async () => {
+    const deps = dependenciesWith();
+    const first = await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_A_MINUTE_AGO });
+    const second = await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_A_MINUTE_AGO });
+
+    const firstCheckedAt = await requireDpopNonce(deps, first, 'authorization-server', {});
+    vi.setSystemTime((NOW + 5) * 1000);
+    const secondCheckedAt = await requireDpopNonce(deps, second, 'authorization-server', {});
+
+    expect([firstCheckedAt, secondCheckedAt]).toEqual([NOW, NOW + 5]);
+  });
+});
+
+describe('requireRequestDpopNonce', () => {
+  // RFC 9449 §8.2: the Route Handler answers with the nonce to use next.
+  it('should accept a proof with a recent nonce, give the answer the nonce issued now and keep the second it was accepted at', async () => {
+    const request = requestWith({ DPoP: await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_A_MINUTE_AGO }) });
+    fixRandomBytes();
+
+    await expect(requireRequestDpopNonce(dependenciesWith(), request, 'authorization-server')).resolves.toBeUndefined();
+    expect([dpopNonceOf(request), dpopNonceCheckedAtOf(request)]).toEqual([AUTHORIZATION_SERVER_NONCE_AT_NOW, NOW]);
+  });
+
+  // RFC 9449 §8 Figure 20: the rejection carries the nonce to use too.
+  it('should give the answer the nonce to use when it rejects a proof without a nonce', async () => {
+    const request = requestWith({ DPoP: await tokenProof() });
+    fixRandomBytes();
+
+    await expect(requireRequestDpopNonce(dependenciesWith(), request, 'authorization-server')).rejects.toMatchObject({
+      error: 'use_dpop_nonce',
+      errorDescription: 'Authorization server requires nonce in DPoP proof',
+    });
+    expect([dpopNonceOf(request), dpopNonceCheckedAtOf(request)]).toEqual([AUTHORIZATION_SERVER_NONCE_AT_NOW, undefined]);
+  });
+
   it('should do nothing for a request without a DPoP header', async () => {
     const request = requestWith({});
 
-    await expect(requireDpopNonce(request, 'authorization-server')).resolves.toBeUndefined();
-    expect(dpopNonceOf(request)).toBeNull();
+    await expect(requireRequestDpopNonce(dependenciesWith(), request, 'authorization-server')).resolves.toBeUndefined();
+    expect([dpopNonceOf(request), dpopNonceCheckedAtOf(request)]).toEqual([null, undefined]);
   });
 
   // RFC 9449 §4.3: not more than one DPoP header.
   it('should reject two DPoP headers without giving a nonce', async () => {
     const request = requestWith({ DPoP: `${await tokenProof()}, ${await tokenProof()}` });
 
-    await expect(requireDpopNonce(request, 'authorization-server')).rejects.toMatchObject({
+    await expect(requireRequestDpopNonce(dependenciesWith(), request, 'authorization-server')).rejects.toMatchObject({
       error: 'invalid_dpop_proof',
       errorDescription: 'More than one DPoP header is not allowed',
     });
     expect(dpopNonceOf(request)).toBeNull();
   });
 
-  // RFC 9449 §4.3: the nonce is read from a proof that is a single well-formed JWT.
-  it('should reject a DPoP header that is not a JWT, and give the response the nonce to use', async () => {
-    const request = requestWith({ DPoP: 'not-a-jwt' });
-    fixRandomBytes();
-
-    await expect(requireDpopNonce(request, 'authorization-server')).rejects.toMatchObject({
-      error: 'invalid_dpop_proof',
-      errorDescription: 'The DPoP proof is not a JWS in the compact serialization',
-    });
-    expect(dpopNonceOf(request)).toBe(AUTHORIZATION_SERVER_NONCE_AT_NOW);
-  });
-
   // RFC 2104 §3: a secret shorter than the output of the hash is a misconfiguration.
-  it('should throw an Error for a secret of OIDC_DPOP_NONCE_SECRET shorter than 32 bytes', async () => {
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', 'a'.repeat(31));
+  it('should throw an Error for a secret of the dependencies shorter than 32 bytes, and give no nonce', async () => {
     const request = requestWith({ DPoP: await tokenProof() });
 
-    await expect(requireDpopNonce(request, 'authorization-server')).rejects.toThrow('The secret of the DPoP nonces must be at least 32 bytes long');
+    await expect(requireRequestDpopNonce(dependenciesWith({}, 'a'.repeat(31)), request, 'authorization-server')).rejects.toThrow(
+      'The secret of the DPoP nonces must be at least 32 bytes long',
+    );
+    expect(dpopNonceOf(request)).toBeNull();
   });
 });
 
 describe('dpopNonceCheckedAtOf', () => {
-  // The proof check after client authentication checks the nonce at the second requireDpopNonce() accepted it.
-  it('should give the second requireDpopNonce() accepted the nonce of the request at, later too', async () => {
+  // The proof check after client authentication checks the nonce at the second requireRequestDpopNonce() accepted it.
+  it('should give the second requireRequestDpopNonce() accepted the nonce of the request at, later too', async () => {
     const request = requestWith({ DPoP: await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_A_MINUTE_AGO }) });
-    await requireDpopNonce(request, 'authorization-server');
+    await requireRequestDpopNonce(dependenciesWith(), request, 'authorization-server');
     vi.setSystemTime((NOW + 5) * 1000);
 
     expect(dpopNonceCheckedAtOf(request)).toBe(NOW);
@@ -250,14 +335,14 @@ describe('dpopNonceCheckedAtOf', () => {
   it.each([
     ['without a DPoP header', async () => ({})],
     ['whose proof has no nonce', async () => ({ DPoP: await tokenProof() })],
-  ])('should give nothing for a request %s, whose nonce requireDpopNonce() did not accept', async (_name, headersOf) => {
+  ])('should give nothing for a request %s, whose nonce requireRequestDpopNonce() did not accept', async (_name, headersOf) => {
     const request = requestWith(await headersOf());
-    await requireDpopNonce(request, 'authorization-server').catch(() => undefined);
+    await requireRequestDpopNonce(dependenciesWith(), request, 'authorization-server').catch(() => undefined);
 
     expect(dpopNonceCheckedAtOf(request)).toBeUndefined();
   });
 
-  it('should give nothing before requireDpopNonce() has checked the request', async () => {
+  it('should give nothing before requireRequestDpopNonce() has checked the request', async () => {
     const request = requestWith({ DPoP: await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }) });
 
     expect(dpopNonceCheckedAtOf(request)).toBeUndefined();
@@ -265,11 +350,12 @@ describe('dpopNonceCheckedAtOf', () => {
 
   // The second is kept for each request: another request with a nonce accepted later has its own.
   it('should give each request the second its own nonce was accepted at', async () => {
+    const deps = dependenciesWith();
     const first = requestWith({ DPoP: await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_A_MINUTE_AGO }) });
     const second = requestWith({ DPoP: await tokenProof({ nonce: AUTHORIZATION_SERVER_NONCE_A_MINUTE_AGO }) });
-    await requireDpopNonce(first, 'authorization-server');
+    await requireRequestDpopNonce(deps, first, 'authorization-server');
     vi.setSystemTime((NOW + 5) * 1000);
-    await requireDpopNonce(second, 'authorization-server');
+    await requireRequestDpopNonce(deps, second, 'authorization-server');
 
     expect([dpopNonceCheckedAtOf(first), dpopNonceCheckedAtOf(second)]).toEqual([NOW, NOW + 5]);
   });

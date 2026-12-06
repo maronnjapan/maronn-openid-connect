@@ -91,7 +91,7 @@ export type DpopNonceDependencies = Pick<ProviderDependencies, 'config' | 'dpopN
  * 署名を確かめないので、ここを通った DPoP proof も、後の DPoP proof の検査が署名と一緒に `nonce` を確かめ直す。
  * `nonce` を受け付けたら、その時刻（Unix epoch 秒）を返す。
  * 後の検査は、その時刻で `nonce` を確かめる（`DpopProofTarget.nonceCheckedAt`）ので、ここで受け付けた `nonce` が、クライアントの認証の間に `dpopNonceLifetimeSeconds` 秒を過ぎても拒否しない。
- * nonce の鍵は `OidcProviderOptions.dpopNonceSecret` の秘密（dpop の機能が依存の `dpopNonceSecret` に入れる）から作る（`dpopNonceKeyOf()`）。
+ * nonce の鍵は依存の `dpopNonceSecret` の秘密（dpop の機能が依存を組み立てるときに入れる。features/dpop/dependencies.ts）から作る（`dpopNonceKeyOf()`）。
  *
  * @spec RFC 9449 §8
  * @spec RFC 9449 §8.2

@@ -7,7 +7,7 @@ import { POST as token } from '../../../token/route';
 import { GET, POST } from '../../../userinfo/route';
 import { BEARER_CHALLENGE, type UserInfoChallenges } from '../../../userinfo/response';
 import { createDatabase, registerClient, registerUser } from '../../db';
-import { config, stores } from '../../provider';
+import { assembledDependencies, config, stores } from '../../provider';
 import { readDpopUserInfoRequest } from './userinfo';
 
 // provider.ts keeps its clients, users and stores in the key-value store of
@@ -35,6 +35,8 @@ const CLAIMS = { sub: SUBJECT, email: 'alice@example.com', email_verified: true 
 // RFC 7636 §4.1 / §4.2: a 46-character verifier and its S256 challenge.
 const CODE_VERIFIER = 'verifier-0123456789-abcdefghijklmnopqrstuvwxyz';
 const CODE_CHALLENGE = 'P2z9-HISyfGmQCy3zRro9mnHlNQpSqpAR_U0x5EiBdU';
+/** The secret of the DPoP nonces provider.ts assembled, put back after each test. */
+const SAVED_DPOP_NONCE_SECRET = assembledDependencies.dpopNonceSecret;
 const SAVED_ALGS = config.dpopSigningAlgValuesSupported;
 const SAVED_NONCE_SETTINGS = {
   dpopNonceRequiredAtAuthorizationServer: config.dpopNonceRequiredAtAuthorizationServer,
@@ -73,6 +75,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   Object.assign(config, { dpopSigningAlgValuesSupported: SAVED_ALGS });
+  assembledDependencies.dpopNonceSecret = SAVED_DPOP_NONCE_SECRET;
 });
 
 let sequence = 0;
@@ -551,7 +554,7 @@ describe('readDpopUserInfoRequest with dpopNonceRequiredAtResourceServer', () =>
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW * 1000);
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
+    assembledDependencies.dpopNonceSecret = NONCE_SECRET;
     config.dpopNonceRequiredAtResourceServer = true;
   });
 
@@ -559,7 +562,6 @@ describe('readDpopUserInfoRequest with dpopNonceRequiredAtResourceServer', () =>
     Object.assign(config, SAVED_NONCE_SETTINGS);
     vi.useRealTimers();
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
   });
 
   /** Makes crypto.getRandomValues() fill its array with RANDOM. */
@@ -773,7 +775,7 @@ describe('readDpopUserInfoRequest with dpopNonceRequiredAtResourceServer', () =>
 
   // RFC 2104 §3: a secret shorter than 32 bytes is a misconfiguration, not a bad request.
   it('should answer server_error when the secret of the DPoP nonces is shorter than 32 bytes', async () => {
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', 'a'.repeat(31));
+    assembledDependencies.dpopNonceSecret = 'a'.repeat(31);
     const key = await dpopKey();
 
     const response = await GET(await dpopGet(key, await storeToken(key.jkt)));

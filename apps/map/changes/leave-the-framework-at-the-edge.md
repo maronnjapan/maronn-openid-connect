@@ -744,3 +744,69 @@ Hono と同じ内容の共有のファイルにし、設定とクライアント
 
 <!-- 関連するテスト（117）: should allow the request headers the features name on the endpoints clients call directly / should exchange the code only with a proof of the key of dpop_jkt (RFC 9449 Figure 5) / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request / should answer a DPoP proof without a nonce with use_dpop_nonce and a nonce to use, and leave the code unused / should issue DPoP tokens to the retry with the nonce it gave, with the next nonce / should not use up the client assertion of a request rejected for its nonce / should not reject for its age, once the client is authenticated, a nonce it accepted before / should reject before client authentication a nonce past its lifetime, and accept the retry with the same assertion / should check the nonce before the client is authenticated / should reject a proof whose typ is not dpop+jwt before the client is authenticated, with the nonce to use ほか 107。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
+
+## bindPushedDpopKey <!-- nextjs:app/_oidc-provider/features/dpop/par.ts#bindPushedDpopKey -->
+
+<!-- 自動要約: `verifyDpopRequestProof()` の呼び出し: 引数 `assembledDependencies` を足した -->
+<!-- 届く先: nextjs:par -->
+`verifyDpopTokenRequest` と同じく、DPoP proof の検査に `provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
+
+## requirePushedDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/par.ts#requirePushedDpopNonce -->
+
+<!-- 自動要約: `await requireDpopNonce()` の呼び出し を `await requireRequestDpopNonce()` の呼び出し に置き換えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:par -->
+`requireTokenDpopNonce` と同じく、`requireRequestDpopNonce()` に `provider.ts` の `assembledDependencies` を渡して nonce を確かめる。振る舞いは変わらない。
+
+## verifyDpopRequestProof <!-- nextjs:app/_oidc-provider/features/dpop/proof.ts#verifyDpopRequestProof -->
+
+<!-- 自動要約: 宣言を `verifyDpopRequestProof(proof, target)` から `verifyDpopRequestProof(deps, proof, target)` に変えた / 処理 `const config = deps.config` を足した / `await validateDpopProofNonce()` の呼び出し: 引数の `process.env` を `deps` に変えた / `await validateDpopProofNonce()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `process.env` を `deps` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた -->
+<!-- 届く先: nextjs:token, nextjs:userinfo, nextjs:par -->
+Hono の `features/dpop/proof.ts` と同じ内容の共有のファイルにした（import の拡張子だけが違う）。設定、DPoP の nonce の秘密、`jti` を覚えるストアを、`provider.ts` のモジュール変数と環境変数 `OIDC_DPOP_NONCE_SECRET` から読む代わりに、依存（`DpopProofDependencies`）で受け取る。トークンエンドポイントの共有の DPoP のステップが、両方のツリーで同じ関数を呼べるようにするためである。確かめる内容と順序は変わらない。秘密は、リクエストごとではなく、`provider.ts` が依存を組み立てるときに一度だけ環境変数から読む（dpop の機能の context フック）。
+
+## authorizationServerNonceOf <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#authorizationServerNonceOf -->
+
+<!-- 自動要約: 宣言を `authorizationServerNonceOf(settings)` から `authorizationServerNonceOf(config)` に変えた / `return config.dpopNonceRequiredAtAuthorizationSer…`: `settings` を `config` に変えた -->
+<!-- 届く先: nextjs:token, nextjs:par -->
+引数の名前を、Hono の共有の関数と同じ `config` にした。振る舞いは変わらない。
+
+## provideDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#provideDpopNonce -->
+
+<!-- 自動要約: 宣言を `provideDpopNonce(request, server)` から `provideDpopNonce(deps, request, server)` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `process.env` を `deps` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた / `setResponseHeader()` の呼び出し: 引数の `deps.` を足した / `issueDpopNonce()` の呼び出し: 引数の `deps.` を足した / JSDoc を変えた -->
+<!-- 届く先: nextjs:userinfo -->
+依存を最初の引数に受け取り、DPoP の nonce の秘密と issuer を依存（`deps.dpopNonceSecret`、`deps.config`）から読む。UserInfo のブロックは `provider.ts` の `assembledDependencies` を渡す。nonce を `setResponseHeader()` でレスポンスに預けるのは変わらない。
+
+## requireDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#requireDpopNonce -->
+
+<!-- 自動要約: 宣言を `requireDpopNonce(request, server)` から `requireDpopNonce(deps, dpopHeader, server, responseHeaders)` に変えた / `readDpopProofHeader()` の呼び出し: 引数の 式を書き換えた / `return undefined`: `undefined` を足した / 処理 `const config = deps.config` を足した / `dpopNonceKeyOf()` の呼び出し: 引数の `process.env` を `deps` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた -->
+<!-- 届く先: nextjs:token, nextjs:par -->
+Hono と同じ形にした。依存、`DPoP` ヘッダーの値、nonce のサーバー、レスポンスヘッダーを受け取り、次の nonce をレスポンスヘッダーの `DPoP-Nonce` に入れて、nonce を受け付けた時刻を返す。リクエストに結びつけて覚えるのは、まだ依存を受け取らないブロックのための `requireRequestDpopNonce()` に移した。nonce を作る順序、拒否する前に次の nonce を入れること、秘密が短いときに nonce を入れずに投げることは変わらない。
+
+## requireRequestDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#requireRequestDpopNonce -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token, nextjs:par -->
+まだ依存を受け取らないトークンと PAR のブロックのために、`request` を受け取って共有の `requireDpopNonce()` を呼ぶ関数を足した。`requireDpopNonce()` がレスポンスヘッダーに入れた次の nonce を、拒否するときも含め `setResponseHeader()` でレスポンスに預け、受け付けた時刻を `dpopNonceCheckedAtOf(request)` が読む `WeakMap` に覚える。今までの `requireDpopNonce(request, server)` がしていたことを、共有の関数の外に分けただけで、振る舞いは変わらない。トークンと PAR のブロックが共有のステップに移れば消す。
+
+## resourceServerNonceOf <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#resourceServerNonceOf -->
+
+<!-- 自動要約: 宣言を `resourceServerNonceOf(settings)` から `resourceServerNonceOf(config)` に変えた / `return config.dpopNonceRequiredAtResourceServer ?…`: `settings` を `config` に変えた -->
+<!-- 届く先: nextjs:userinfo -->
+`authorizationServerNonceOf` と同じく、引数の名前を Hono と同じ `config` にした。振る舞いは変わらない。
+
+## requireTokenDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/token.ts#requireTokenDpopNonce -->
+
+<!-- 自動要約: `await requireDpopNonce()` の呼び出し を `await requireRequestDpopNonce()` の呼び出し に置き換えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:token -->
+nonce の検査を、`request` を受け取る `requireRequestDpopNonce()` に `provider.ts` の `assembledDependencies` を渡して呼ぶ。トークンエンドポイントが共有のステップに移るまでのつなぎで、振る舞いは変わらない。
+
+## verifyDpopTokenRequest <!-- nextjs:app/_oidc-provider/features/dpop/token.ts#verifyDpopTokenRequest -->
+
+<!-- 自動要約: `verifyDpopRequestProof()` の呼び出し: 引数 `assembledDependencies` を足した -->
+<!-- 届く先: nextjs:token -->
+DPoP proof の検査（`verifyDpopRequestProof()`）が依存を受け取る形になったので、`provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
+
+## readDpopUserInfoRequest <!-- nextjs:app/_oidc-provider/features/dpop/userinfo.ts#readDpopUserInfoRequest -->
+
+<!-- 自動要約: `await provideDpopNonce()` の呼び出し: 引数 `assembledDependencies` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `assembledDependencies` を足した -->
+<!-- 届く先: nextjs:userinfo -->
+次の nonce を渡す `provideDpopNonce()` と DPoP proof の検査に、`provider.ts` の `assembledDependencies` を渡す。UserInfo エンドポイントが依存を受け取るまでのつなぎで、振る舞いは変わらない。

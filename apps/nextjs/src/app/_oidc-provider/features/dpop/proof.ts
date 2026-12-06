@@ -3,10 +3,7 @@
  * (RFC 9449 §4.3). An endpoint that accepts DPoP passes the proof of its DPoP
  * header, read by readDpopProofHeader(), and the method and the path of the
  * request to verifyDpopRequestProof(), with the server whose nonce the proof
- * must carry (nonce.ts) where the endpoint requires a nonce. It reads the
- * settings and the stores of provider.ts, which loads the feature list, so
- * feature.ts must not import it, and the secret of the DPoP nonces from the
- * environment variable OIDC_DPOP_NONCE_SECRET.
+ * must carry (nonce.ts) where the endpoint requires a nonce.
  *
  * DPoP proof JWT の検査（RFC 9449 §4.3）。
  *
@@ -24,13 +21,28 @@
  *
  * nonce の失敗は `use_dpop_nonce` の、ほかの失敗は `invalid_dpop_proof` の `DpopError` になる（RFC 9449 §5 / §7.1 / §8 / §9）。
  */
-import { config, stores } from '../../provider';
+import type { ProviderDependencies } from '../../dependencies';
 import { decodeBase64Url, encodeBase64Url } from './base64url';
 import { dpopSigningAlgsOf } from './config';
 import { DpopError } from './errors';
 import { normalizeDpopHtu } from './htu';
 import { computeJwkThumbprint, isSupportedDpopSigningAlg, validateDpopProofJwk, verifyJwsSignature, type DpopPublicJwk } from './jwk';
 import { dpopNonceKeyOf, verifyDpopNonce, type DpopNonceScope, type DpopNonceServer, type DpopNoncePolicy } from './nonce';
+
+/**
+ * リクエストから取り出す、DPoP proof の検査に使う値。
+ *
+ * 縁のマッパー（features/dpop/request.ts の `dpopProofOf()`）が、加工しない値を入れる。
+ */
+export interface DpopProofInput {
+  /** リクエストの HTTP メソッド。DPoP proof の `htm` と比べる。 */
+  method: string;
+  /** `DPoP` ヘッダーの値。無ければ null。同じヘッダーが二つ以上あれば、`, ` でつないだ一つの値になる。 */
+  proof: string | null;
+}
+
+/** DPoP proof の検査（{@link verifyDpopRequestProof}）が使う依存。 */
+export type DpopProofDependencies = Pick<ProviderDependencies, 'config' | 'dpopNonceSecret' | 'clientAssertionJtiStore'>;
 
 /** The request a DPoP proof was sent with. */
 export interface DpopProofTarget {
@@ -49,10 +61,10 @@ export interface DpopProofTarget {
   nonceServer?: DpopNonceServer;
   /**
    * The second (Unix epoch) an earlier check of the same request accepted
-   * the nonce of the proof at, before client authentication
-   * (dpopNonceCheckedAtOf() of server-nonce.ts). The nonce is checked at this
-   * second instead of now, so both checks give the same answer for a nonce
-   * that ages out in between. Left out, the nonce is checked at now.
+   * the nonce of the proof at, before client authentication (what
+   * requireDpopNonce() of server-nonce.ts returned). The nonce is checked at
+   * this second instead of now, so both checks give the same answer for a
+   * nonce that ages out in between. Left out, the nonce is checked at now.
    */
   nonceCheckedAt?: number;
 }
@@ -65,11 +77,11 @@ export interface DpopProofTarget {
  * 2. `alg` が設定の `dpopSigningAlgValuesSupported` のうちこの実装が検証できるものであることを確かめる（`validateDpopProofAlg()`）
  * 3. `jwk` が `alg` の公開鍵であることを確かめ、その鍵で署名を検証する（`validateDpopProofJwk()`、`verifyDpopProofSignature()`）
  * 4. `jti`、`htm`、`htu`、`iat` を確かめる（`validateDpopProofClaims()`）。`htu` は、プロキシの後ろでもクライアントが見る URL と比べられるよう、リクエストの URL ではなく issuer とエンドポイントのパスから組み立てる（`endpointUrisOf()`）。`iat` の範囲は設定の `dpopProofMaxAgeSeconds` と `dpopProofLeewaySeconds` で決まる
- * 5. `target.nonceServer` があれば、`nonce` がそのサーバーの最近発行した nonce であることを確かめる（`validateDpopProofNonce()`）。`target.nonceCheckedAt` があれば、今ではなくその時刻で確かめる。nonce の鍵は環境変数 `OIDC_DPOP_NONCE_SECRET` の秘密から作り（`dpopNonceKeyOf()`）、受け付ける期間は設定の `dpopNonceLifetimeSeconds` で決まる
+ * 5. `target.nonceServer` があれば、`nonce` がそのサーバーの最近発行した nonce であることを確かめる（`validateDpopProofNonce()`）。`target.nonceCheckedAt` があれば、今ではなくその時刻で確かめる。nonce の鍵は依存の `dpopNonceSecret` の秘密（dpop の機能が依存を組み立てるときに入れる。features/dpop/dependencies.ts）から作り（`dpopNonceKeyOf()`）、受け付ける期間は設定の `dpopNonceLifetimeSeconds` で決まる
  * 6. 保護されたリソースへのリクエストでは、`ath` がアクセストークンのハッシュであることを確かめる（`validateDpopProofAccessTokenHash()`）
  * 7. `jti` を消費し、同じ DPoP proof の再利用を拒否する（`consumeDpopProofJti()`）
  *
- * `jti` を覚えるストアには、private_key_jwt のクライアントアサーションの `jti` を覚えるストア（`stores.clientAssertionJtiStore`）を使う。
+ * `jti` を覚えるストアには、private_key_jwt のクライアントアサーションの `jti` を覚えるストア（`clientAssertionJtiStore`）を使う。
  * キーの形が違う（DPoP は `["dpop", jkt, jti のハッシュ]`）ので、二つの `jti` が重なることはない。
  * nonce は `jti` を消費する前に確かめるので、nonce を受け付けない DPoP proof の `jti` は、ほかの検査で拒否した DPoP proof と同じく覚えない。
  *
@@ -81,7 +93,12 @@ export interface DpopProofTarget {
  * @throws {DpopError} `use_dpop_nonce`: `target.nonceServer` があり、`nonce` がそのサーバーの最近発行した nonce でないとき
  * @throws {Error} 設定の `dpopProofMaxAgeSeconds` か `dpopProofLeewaySeconds` が 0 以上の有限の数でないとき、nonce を確かめるのに秘密が 32 バイトより短いか `dpopNonceLifetimeSeconds` が 0 以上の有限の数でないとき（設定の誤り）
  */
-export async function verifyDpopRequestProof(proof: string, target: DpopProofTarget): Promise<string> {
+export async function verifyDpopRequestProof(
+  deps: DpopProofDependencies,
+  proof: string,
+  target: DpopProofTarget,
+): Promise<string> {
+  const config = deps.config;
   const decoded = decodeDpopProof(proof);
   validateDpopProofAlg(decoded.alg, dpopSigningAlgsOf(config));
   const jwk = validateDpopProofJwk(decoded.jwk, decoded.alg);
@@ -97,7 +114,7 @@ export async function verifyDpopRequestProof(proof: string, target: DpopProofTar
   if (target.nonceServer !== undefined) {
     await validateDpopProofNonce(
       decoded.claims,
-      await dpopNonceKeyOf(process.env.OIDC_DPOP_NONCE_SECRET),
+      await dpopNonceKeyOf(deps.dpopNonceSecret),
       { server: target.nonceServer, issuer: config.issuer },
       { now: target.nonceCheckedAt ?? now, lifetimeSeconds: config.dpopNonceLifetimeSeconds },
     );
@@ -107,7 +124,7 @@ export async function verifyDpopRequestProof(proof: string, target: DpopProofTar
   }
   const jkt = await computeJwkThumbprint(jwk);
   // 署名とクレームを確かめた後で消費する。検証できない DPoP proof の `jti` を覚えると、正しいクライアントの `jti` を先に使わせる妨害ができるためである。
-  await consumeDpopProofJti(stores.clientAssertionJtiStore, { jkt, jti: claims.jti, replayWindowEndsAt: claims.replayWindowEndsAt });
+  await consumeDpopProofJti(deps.clientAssertionJtiStore, { jkt, jti: claims.jti, replayWindowEndsAt: claims.replayWindowEndsAt });
   return jkt;
 }
 

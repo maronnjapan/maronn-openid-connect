@@ -6,9 +6,10 @@
  *
  * The secret the DPoP nonces of this OP are signed with (HMAC-SHA256,
  * nonce.ts) is the environment variable OIDC_DPOP_NONCE_SECRET, at least 32
- * bytes of UTF-8, read by the proof checks (proof.ts). Give every instance of
- * the provider the same secret, so that each accepts the nonces of the
- * others. Left out, each instance makes a random key of its own (each
+ * bytes of UTF-8, which feature.ts puts in the dependencies (dpopNonceSecret
+ * of dependencies.ts) once, when provider.ts assembles them. Give every
+ * instance of the provider the same secret, so that each accepts the nonces
+ * of the others. Left out, each instance makes a random key of its own (each
  * Node.js process of next start, each instance of a serverless function),
  * which the other instances and the instance after a restart do not have:
  * only a single long-lived instance accepts its nonces then.

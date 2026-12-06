@@ -46,23 +46,23 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * carry a nonce becomes a 500 without one.
  * The checks it calls are the modules of this directory (proof.ts, with
  * jwk.ts and htu.ts, binding.ts and resource.ts), to be changed here when the
- * policy changes. proof.ts also checks the nonce of a proof (nonce.ts, with
- * the secret of the environment variable OIDC_DPOP_NONCE_SECRET) for an
- * endpoint that passes the server whose nonce it requires. The feature adds
- * the defaults of the DPoP settings (dpopConfigDefaults of ./config.ts) to
- * the defaults of ProviderConfig, advertises the algs of the checks in
- * discovery and lets browsers send the DPoP header and read the DPoP-Nonce
- * header.
+ * policy changes. proof.ts also checks the nonce of a proof (nonce.ts) for
+ * an endpoint that passes the server whose nonce it requires. The feature
+ * adds the defaults of the DPoP settings (dpopConfigDefaults of ./config.ts)
+ * to the defaults of ProviderConfig, adds the secret of the DPoP nonces (the
+ * environment variable OIDC_DPOP_NONCE_SECRET) to the dependencies
+ * (dependencies.ts), advertises the algs of the checks in discovery and lets
+ * browsers send the DPoP header and read the DPoP-Nonce header.
  *
  * This file and config.ts are loaded with the feature list (enabled.ts),
  * which provider.ts, config.ts and http.ts import, so they import neither
  * provider.ts nor http.ts. The same holds for the modules config.ts imports
- * (jwk.ts, base64url.ts and errors.ts). proof.ts reads provider.ts,
- * error-responses.ts imports http.ts and server-nonce.ts imports both, so no
- * file the feature list loads imports them, or token.ts, par.ts and
- * userinfo.ts, which import all three: token/route.ts, userinfo/route.ts and
- * (par)/par/route.ts do. nonce.ts imports base64url.ts and shared.ts only;
- * only proof.ts and server-nonce.ts import it. register.ts imports nothing;
+ * (jwk.ts, base64url.ts and errors.ts). error-responses.ts and
+ * server-nonce.ts import http.ts, and token.ts, par.ts and userinfo.ts read
+ * provider.ts and import both, so no file the feature list loads imports
+ * them: token/route.ts, userinfo/route.ts and (par)/par/route.ts do. proof.ts
+ * takes the dependencies and imports neither. nonce.ts imports base64url.ts
+ * and shared.ts only; only proof.ts and server-nonce.ts import it. register.ts imports nothing;
  * only (dynamic-client-registration)/register/route.ts imports it.
  */
 export const dpop = defineFeature({
@@ -90,6 +90,7 @@ export const dpop = defineFeature({
   // the nonce to put in its next proof in DPoP-Nonce (RFC 9449 §8 / §9).
   cors: { allowHeaders: ['DPoP'], exposeHeaders: ['WWW-Authenticate', 'DPoP-Nonce'] },
   // RFC 9449 §8 / §9: the secret the nonces are signed with (dependencies.ts),
-  // the environment variable OIDC_DPOP_NONCE_SECRET of every instance.
+  // the environment variable OIDC_DPOP_NONCE_SECRET of every instance, read
+  // once, when provider.ts assembles the dependencies.
   context: () => ({ dpopNonceSecret: process.env.OIDC_DPOP_NONCE_SECRET }),
 });

@@ -16,7 +16,7 @@
  */
 import type { AccessTokenInfo } from '@maronn-openid-connect/core';
 import { UserInfoEndpointError, type UserInfoChallenges } from '../../../userinfo/response';
-import { config } from '../../provider';
+import { assembledDependencies, config } from '../../provider';
 import { readDpopJkt } from './binding';
 import { dpopSigningAlgsOf } from './config';
 import { ambiguousUserInfoRequestError, userInfoEndpointErrorOf } from './error-responses';
@@ -89,7 +89,7 @@ export async function readDpopUserInfoRequest(request: Request, challenges: User
   challenges.scheme = DPOP_AUTHENTICATION_SCHEME;
   // 設定が保護されたリソースに nonce を求めるなら、このリクエストへのこれから後のどのレスポンスにも、次の DPoP proof に入れる nonce を付ける（RFC 9449 §9 / §8.2）。
   const nonceServer = resourceServerNonceOf(config);
-  if (nonceServer !== undefined) await provideDpopNonce(request, nonceServer);
+  if (nonceServer !== undefined) await provideDpopNonce(assembledDependencies, request, nonceServer);
   try {
     if (await formBodyHasAccessToken(request)) {
       // フォームのボディのトークンは Bearer の方法（RFC 6750 §2.2）なので、DPoP の credentials の形によらず、二つのスキームでトークンを送ったことになる。
@@ -101,7 +101,7 @@ export async function readDpopUserInfoRequest(request: Request, challenges: User
     if (proof === undefined) {
       throw new DpopError('invalid_dpop_proof', 'A DPoP proof is required with the DPoP authorization scheme');
     }
-    const dpopJkt = await verifyDpopRequestProof(proof, { method: request.method, path: '/userinfo', accessToken, nonceServer });
+    const dpopJkt = await verifyDpopRequestProof(assembledDependencies, proof, { method: request.method, path: '/userinfo', accessToken, nonceServer });
     return { dpopAccessToken: accessToken, dpopJkt };
   } catch (error) {
     throw userInfoEndpointErrorOf(error);

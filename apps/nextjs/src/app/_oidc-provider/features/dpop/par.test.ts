@@ -10,7 +10,7 @@ import { GET as authorize } from '../../../authorize/route';
 import { POST as token } from '../../../token/route';
 import { SESSION_COOKIE_NAME } from '../../cookies';
 import { createDatabase, registerClient } from '../../db';
-import { clientKeyResolver, config, stores } from '../../provider';
+import { assembledDependencies, clientKeyResolver, config, stores } from '../../provider';
 import { parStore } from '../par/store';
 import { DpopError } from './errors';
 import type { DpopPublicJwk } from './jwk';
@@ -59,6 +59,8 @@ const CLIENT_JKT = 'PMLq-jbHKgCzJJln9PRqQ1RgHEYeATn_s2hFUH5rWPg';
 const OTHER_JKT = 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs';
 const INVALID_DPOP_JKT = 'dpop_jkt must be a base64url SHA-256 JWK Thumbprint';
 
+/** The secret of the DPoP nonces provider.ts assembled, put back after each test. */
+const SAVED_DPOP_NONCE_SECRET = assembledDependencies.dpopNonceSecret;
 const SAVED_MAX_AGE = config.dpopProofMaxAgeSeconds;
 const SAVED_NONCE_REQUIRED = config.dpopNonceRequiredAtAuthorizationServer;
 
@@ -92,6 +94,7 @@ beforeAll(async () => {
 afterEach(() => {
   config.dpopProofMaxAgeSeconds = SAVED_MAX_AGE;
   config.dpopNonceRequiredAtAuthorizationServer = SAVED_NONCE_REQUIRED;
+  assembledDependencies.dpopNonceSecret = SAVED_DPOP_NONCE_SECRET;
   vi.restoreAllMocks();
 });
 
@@ -402,14 +405,13 @@ describe('bindPushedDpopKey', () => {
 describe('requirePushedDpopNonce', () => {
   beforeEach(() => {
     config.dpopNonceRequiredAtAuthorizationServer = true;
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
+    assembledDependencies.dpopNonceSecret = NONCE_SECRET;
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW * 1000);
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllEnvs();
   });
 
   // RFC 9449 §8 Figure 20: 400 use_dpop_nonce with the nonce to use in DPoP-Nonce, as PAR answers its errors
@@ -515,7 +517,7 @@ describe('requirePushedDpopNonce', () => {
   });
 
   // The PAR endpoint and the token endpoint are the same authorization server: a nonce of either is good at both.
-  it('should accept a nonce the authorization server issued with the secret of OIDC_DPOP_NONCE_SECRET', async () => {
+  it('should accept a nonce the authorization server issued with the secret of the dependencies', async () => {
     const response = await push(pushedRequest({}, { DPoP: await nonceProof({ nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }) }));
 
     expect(response.status).toBe(201);
@@ -578,7 +580,7 @@ describe('requirePushedDpopNonce', () => {
 
   // RFC 2104 §3: a secret shorter than 32 bytes is a misconfiguration, not a bad request; the nonce is never made.
   it('should answer server_error without a nonce when the secret of the DPoP nonces is shorter than 32 bytes', async () => {
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', 'a'.repeat(31));
+    assembledDependencies.dpopNonceSecret = 'a'.repeat(31);
 
     const response = await push(pushedRequest({}, { DPoP: await nonceProof() }));
 

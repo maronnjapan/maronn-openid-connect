@@ -10,7 +10,7 @@
  * base token endpoint needs no error type of this feature.
  */
 import { isPublicTokenClient, type TokenClientInfo, type TokenRequestParams } from '@maronn-openid-connect/core';
-import { config, stores } from '../../provider';
+import { assembledDependencies, config, stores } from '../../provider';
 import { DPOP_TOKEN_TYPE, type TokenBinding } from '../../token-binding';
 import {
   buildDpopConfirmation,
@@ -22,7 +22,7 @@ import {
 } from './binding';
 import { tokenEndpointRejectionOf } from './error-responses';
 import { readDpopProofHeader, verifyDpopRequestProof } from './proof';
-import { authorizationServerNonceOf, dpopNonceCheckedAtOf, requireDpopNonce } from './server-nonce';
+import { authorizationServerNonceOf, dpopNonceCheckedAtOf, requireRequestDpopNonce } from './server-nonce';
 
 /** What verifyDpopTokenRequest() decided. */
 export interface DpopTokenRequest {
@@ -47,7 +47,7 @@ export interface DpopTokenRequest {
  * クライアントの認証の前に実行するので、nonce で拒否したリクエストのクライアントアサーション（`private_key_jwt`）の `jti` は消費しない。
  * クライアントは、同じクライアントアサーションと、渡された nonce を入れた DPoP proof でやり直せる。
  * DPoP proof の署名とほかのクレームは、クライアントの認証の後の DPoP proof の検査（`verifyDpopTokenRequest()`）が、`nonce` と一緒に確かめる。
- * その検査は、ここで `nonce` を受け付けた時刻（`requireDpopNonce()` が `request` に結びつけて覚える）で `nonce` を確かめるので、ここを通った `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
+ * その検査は、ここで `nonce` を受け付けた時刻（`requireRequestDpopNonce()` が `request` に結びつけて覚える）で `nonce` を確かめるので、ここを通った `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
  * 拒否するときは、キャッシュさせない 400 のレスポンスを返す。`error` は、nonce を受け付けないときは `use_dpop_nonce`、`DPoP` ヘッダーが一つの DPoP proof の形でないときは `invalid_dpop_proof` である。
  *
  * @spec RFC 9449 §8
@@ -59,7 +59,7 @@ export async function requireTokenDpopNonce(request: Request): Promise<Response 
   const server = authorizationServerNonceOf(config);
   if (server === undefined) return undefined;
   try {
-    await requireDpopNonce(request, server);
+    await requireRequestDpopNonce(assembledDependencies, request, server);
     return undefined;
   } catch (error) {
     const rejection = tokenEndpointRejectionOf(error);
@@ -98,7 +98,7 @@ export async function verifyDpopTokenRequest(request: Request, tokenClient: Toke
     requireDpopProofForClient(dpopBoundAccessTokensOf(tokenClient), proof);
     if (proof === undefined) return { dpopJkt: undefined, tokenBinding: undefined };
 
-    const dpopJkt = await verifyDpopRequestProof(proof, {
+    const dpopJkt = await verifyDpopRequestProof(assembledDependencies, proof, {
       method: request.method,
       path: '/token',
       nonceServer: authorizationServerNonceOf(config),

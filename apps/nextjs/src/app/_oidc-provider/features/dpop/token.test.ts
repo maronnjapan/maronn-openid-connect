@@ -11,7 +11,7 @@ import { POST as token } from '../../../token/route';
 import type { ClientRegistration } from '../../config';
 import { createDatabase, registerClient } from '../../db';
 import { createClientResolver as createSqlClientResolver, registerClient as registerSqlClient } from '../../db/sql/clients';
-import { accessTokenIssuer, clientKeyResolver, clientResolver, config, stores } from '../../provider';
+import { accessTokenIssuer, assembledDependencies, clientKeyResolver, clientResolver, config, stores } from '../../provider';
 import { dispatchCiba } from '../ciba/grant';
 import { dispatchClientCredentials } from '../client-credentials/grant';
 import { dispatchDeviceCode } from '../device-authorization-grant/grant';
@@ -84,6 +84,8 @@ const RFC9449_REDIRECT_URI = 'https://client.example.com/cb';
 const RFC9449_CODE_VERIFIER = 'bEaL42izcC-o-xBk0K2vuJ6U-y1p9r_wW2dFWIWgjz-';
 const RFC9449_CODE_CHALLENGE = 'HtPJkE32DJkowXxFcEC5nnFXgv1Z97Cn_krX96qwH0E';
 
+/** The secret of the DPoP nonces provider.ts assembled, put back after each test. */
+const SAVED_DPOP_NONCE_SECRET = assembledDependencies.dpopNonceSecret;
 const SAVED_CONFIG = {
   issuer: config.issuer,
   dpopSigningAlgValuesSupported: config.dpopSigningAlgValuesSupported,
@@ -124,6 +126,7 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.assign(config, SAVED_CONFIG);
+  assembledDependencies.dpopNonceSecret = SAVED_DPOP_NONCE_SECRET;
   vi.clearAllMocks();
   vi.useRealTimers();
 });
@@ -259,11 +262,10 @@ async function codeFieldsWithAssertion(
 describe('requireTokenDpopNonce', () => {
   beforeEach(() => {
     config.dpopNonceRequiredAtAuthorizationServer = true;
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
+    assembledDependencies.dpopNonceSecret = NONCE_SECRET;
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
   });
 
   // RFC 9449 §8 Figure 20: 400 use_dpop_nonce with the nonce to use in DPoP-Nonce, which a browser may read.
@@ -386,8 +388,8 @@ describe('requireTokenDpopNonce', () => {
     expect(response.headers.get('DPoP-Nonce')).not.toBe(nonce);
   });
 
-  // The nonces are made with the secret of OIDC_DPOP_NONCE_SECRET, so another instance with the secret accepts them.
-  it('should accept a nonce the authorization server issued with the secret of OIDC_DPOP_NONCE_SECRET', async () => {
+  // The nonces are made with the secret of the dependencies, so another instance with the secret accepts them.
+  it('should accept a nonce the authorization server issued with the secret of the dependencies', async () => {
     const { exchangeCode } = await provider();
 
     const response = await exchangeCode({ DPoP: await tokenProof(await dpopKey(), { nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }) });
@@ -460,7 +462,7 @@ describe('requireTokenDpopNonce', () => {
 
   // RFC 2104 §3: a secret shorter than 32 bytes is a misconfiguration, not a bad request; the nonce is never made.
   it('should answer server_error without a nonce when the secret of the DPoP nonces is shorter than 32 bytes', async () => {
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', 'a'.repeat(31));
+    assembledDependencies.dpopNonceSecret = 'a'.repeat(31);
     const { exchangeCode } = await provider();
 
     const response = await exchangeCode({ DPoP: await tokenProof(await dpopKey()) });

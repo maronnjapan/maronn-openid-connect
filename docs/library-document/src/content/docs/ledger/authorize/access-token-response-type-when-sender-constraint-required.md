@@ -39,7 +39,7 @@ FAPI 2.0 は送信者制約のあるトークンだけを発行することを�
 ## 確かめ方
 
 - まだ実装していないので、テストはありません。実装する PR で、`true` のときに `token` を含む `response_type` を `unsupported_response_type` で拒否すること、ディスカバリの `response_types_supported` に出さないこと、`false` のときにこれまでどおり受け付けることのテストを足します。
-- OIDF Conformance Suite の FAPI 2.0 のプランは、`fapi2-security-profile-final-ensure-response-type-token-fails` で、`response_type=token` の認可リクエストが拒否されることを検査します。このプランは、まだ tests/conformance で実行していません。
+- OIDF Conformance Suite の FAPI 2.0 のプランは、`fapi2-security-profile-final-ensure-response-type-token-fails` で、`response_type=token` の認可リクエストが拒否されることを検査します。2026-12-06 に、このプランを手元で 1 回実行しました（main と同じコードの Hono のアプリ、クライアント認証は private_key_jwt、送信者制約は DPoP）。クライアントの `response_types` が `code` だけだったので、このモジュールは設定が無くても通りました。tests/conformance には、まだこのプランを足していません。
 
 ## 合意
 

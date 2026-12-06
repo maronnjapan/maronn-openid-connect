@@ -43,7 +43,7 @@ OIDC Core 1.0 §9 は `aud` をトークンエンドポイントの URL にす�
 ## 確かめ方
 
 - まだ実装していないので、テストはありません。実装する PR で、`true` のときに issuer の文字列を受け付けること、トークンエンドポイントの URL、PAR エンドポイントの URL、issuer を含む配列を `invalid_client` で拒否すること、`false` のときにこれまでどおり受け付けることのテストを足します。
-- OIDF Conformance Suite の FAPI 2.0 のプランは、`fapi2-security-profile-final-ensure-invalid-client-assertions-fail` で、`aud` が PAR エンドポイントの URL、トークンエンドポイントの URL、issuer を含む配列のアサーションが拒否されることを検査します。このプランは、まだ tests/conformance で実行していません。
+- OIDF Conformance Suite の FAPI 2.0 のプランは、`fapi2-security-profile-final-ensure-invalid-client-assertions-fail` で、`aud` が PAR エンドポイントの URL、トークンエンドポイントの URL、issuer を含む配列のアサーションが拒否されることを検査します。2026-12-06 に、このプランを手元で 1 回実行しました（main と同じコードの Hono のアプリ、クライアント認証は private_key_jwt、送信者制約は DPoP）。このモジュールだけが OP の振る舞いで失敗し、失敗したのは `aud` が PAR エンドポイントの URL のアサーションと、issuer を含む配列のアサーションを PAR エンドポイントが受け付けた 2 件でした。tests/conformance には、まだこのプランを足していません。
 
 ## 合意
 

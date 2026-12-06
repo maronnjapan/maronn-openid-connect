@@ -47,7 +47,7 @@ FAPI 2.0 は送信者制約のあるトークンだけを発行することを�
 ## 確かめ方
 
 - まだ実装していないので、テストはありません。実装する PR で、`true` のときに DPoP proof の無いトークンリクエストを `invalid_request` で拒否すること、DPoP proof のあるリクエストにトークンを発行すること、`false` のときにこれまでどおり `Bearer` のトークンを発行することのテストを足します。
-- OIDF Conformance Suite の FAPI 2.0 のプランは、`fapi2-security-profile-final-ensure-holder-of-key-required` で、束縛の無いトークンリクエストが拒否されることを検査します。このプランは、まだ tests/conformance で実行していません。
+- OIDF Conformance Suite の FAPI 2.0 のプランは、`fapi2-security-profile-final-ensure-holder-of-key-required` で、束縛の無いトークンリクエストが拒否されることを検査します。2026-12-06 に、このプランを手元で 1 回実行しました（main と同じコードの Hono のアプリ、クライアント認証は private_key_jwt、送信者制約は DPoP）。クライアントを `dpop_bound_access_tokens: true` で登録していたので、このモジュールは設定が無くても通りました。tests/conformance には、まだこのプランを足していません。
 
 ## 合意
 

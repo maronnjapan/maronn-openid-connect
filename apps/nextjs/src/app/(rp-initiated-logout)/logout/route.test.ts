@@ -121,7 +121,7 @@ describe('GET', () => {
   });
 
   // Like the other endpoints of every framework, the endpoint stops when the signing keys cannot be loaded.
-  it('should answer 503 server_error and keep the session when the signing keys cannot be loaded', async () => {
+  it('should answer 503 server_error for a hint and keep the session when the signing keys cannot be loaded', async () => {
     const { sessionId, cookie } = await signInBrowser('alice');
     const hint = await idTokenHint('alice');
     failToLoadSigningKeys();
@@ -129,6 +129,18 @@ describe('GET', () => {
     const response = await GET(requestTo(`/logout?id_token_hint=${hint}`, { headers: { Cookie: cookie } }));
 
     expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
+    expect(await stores.browserSessionStore.get(sessionId)).toMatchObject({ subject: 'alice' });
+  });
+
+  // The endpoint stops before anything else, even where no key is used: a request without a hint gets no confirmation screen.
+  it('should answer 503 server_error without a confirmation cookie when there is no hint and the signing keys cannot be loaded', async () => {
+    const { sessionId, cookie } = await signInBrowser('alice');
+    failToLoadSigningKeys();
+
+    const response = await GET(requestTo('/logout', { headers: { Cookie: cookie } }));
+
+    expect({ status: response.status, setCookies: response.headers.getSetCookie() }).toEqual({ status: 503, setCookies: [] });
     expect(await response.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
     expect(await stores.browserSessionStore.get(sessionId)).toMatchObject({ subject: 'alice' });
   });

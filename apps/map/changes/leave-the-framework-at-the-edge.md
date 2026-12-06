@@ -634,7 +634,7 @@ Hono と同じ形にした。依存、`DPoP` ヘッダーの値、nonce のサ�
 `GET` と `POST` の `/logout` に代わって `id_token_hint` を検証し、ログアウトするか確認画面を出すかを決めていた関数を消した。同じ判定は、Hono などと同じステップ `processEndSessionRequest()`（`_oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/`）がし、応答の代わりに結果を返す。応答は `screens.ts` の `respondToLogout()` が作る。`id_token_hint` を検証する鍵の集合は、ステップが依存を渡した `idTokenHintJwks()` から得るので、今までと変わらない。署名鍵を読み込めないときは、`GET` と `POST` がステップを呼ぶ前に 503 の `server_error` で応答する（今までは、ヒントを検証するときに読めなければ例外を投げていた）。
 
 <!-- 関連するテスト（2）: should log out through the RP link and return with state, ending SSO / should require an explicit confirmation when no hint is presented。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 署名鍵を読めるときの応答は変わらないので、E2E のログアウトのテストはそのまま確かめる。署名鍵を読めないときの 503 と、移す前と同じ応答は、新しい Route Handler のテスト（`logout/route.test.ts`、`logout/approve/route.test.ts`）が確かめる。
+テストを変えない理由: 署名鍵を読めるときの応答は変わらないので、E2E のログアウトのテストはそのまま確かめる。署名鍵を読めないときの 503（`id_token_hint` の無い `GET /logout` を含む）と、移す前と同じ応答は、新しい Route Handler のテスト（`logout/route.test.ts`、`logout/approve/route.test.ts`）が確かめる。
 
 ## idTokenHintJwks <!-- nextjs:app/_oidc-provider/id-token-hint-jwks.ts#idTokenHintJwks -->
 

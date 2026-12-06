@@ -1,3 +1,5 @@
+import { dependenciesOf } from '../../../endpoints/handler.js';
+import type { ResponseHeaders } from '../../../endpoints/response.js';
 import { step } from '../../../endpoints/step.js';
 import { parEndpointRejectionOf } from '../error-responses.js';
 import { authorizationServerNonceOf, requireDpopNonce } from '../server-nonce.js';
@@ -27,7 +29,7 @@ export const meta = step({
  * 認可サーバーの nonce なので、トークンエンドポイントで渡された nonce もここで使え、ここで渡された nonce もトークンエンドポイントで使える。
  * クライアントの認証の前に実行するので、nonce で拒否したリクエストのクライアントアサーション（`private_key_jwt`）の `jti` は消費しない。
  * DPoP proof の署名とほかのクレームは、クライアントの認証の後のブロック（`bindPushedDpopKey()`）が、`nonce` と一緒に確かめる。
- * そのブロックは、ここで `nonce` を受け付けた時刻（`requireDpopNonce()` がリクエストコンテキストに入れる）で `nonce` を確かめるので、ここを通った `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
+ * そのブロックは、ここで `nonce` を受け付けた時刻（`requireDpopNonce()` の戻り値を、ここでリクエストコンテキストの `dpopNonceCheckedAt` に入れる）で `nonce` を確かめるので、ここを通った `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
  *
  * 拒否するときは、PAR のエラーと同じ形（RFC 9126 §2.3）の 400 の JSON のレスポンス（`no-cache, no-store`）を `dpopNonceRejection` に入れて返す（`parEndpointRejectionOf()`）。
  * `error` は、nonce を受け付けないときは `use_dpop_nonce`、`DPoP` ヘッダーが一つの DPoP proof の形でないときは `invalid_dpop_proof` である。
@@ -42,8 +44,14 @@ export const meta = step({
 export async function requirePushedDpopNonce(c: any): Promise<{ dpopNonceRejection?: Response }> {
   const server = authorizationServerNonceOf(c.get('config'));
   if (server === undefined) return {};
+  // `requireDpopNonce()` が入れる次の nonce（`DPoP-Nonce`）は、拒否するレスポンスを組み立てる前に、この後のどのレスポンスにも付くようコンテキストに写す。
+  const responseHeaders: ResponseHeaders = {};
   try {
-    await requireDpopNonce(c, server);
+    try {
+      c.set('dpopNonceCheckedAt', await requireDpopNonce(dependenciesOf(c), c.req.header('DPoP'), server, responseHeaders));
+    } finally {
+      for (const [name, value] of Object.entries(responseHeaders)) c.header(name, value);
+    }
     return {};
   } catch (error) {
     const dpopNonceRejection = parEndpointRejectionOf(c, error);

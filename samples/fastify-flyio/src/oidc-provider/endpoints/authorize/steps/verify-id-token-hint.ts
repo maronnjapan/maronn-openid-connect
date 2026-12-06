@@ -4,6 +4,7 @@ import {
   IdTokenHintError,
 } from '@maronn-openid-connect/core';
 import { idTokenHintJwks } from '../../../id-token-hint-jwks.js';
+import { dependenciesOf } from '../../handler.js';
 import { type AuthorizationOutcome, buildErrorResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { step } from '../../step.js';
@@ -25,10 +26,10 @@ export const meta = step({
 /**
  * `id_token_hint` を検証し、そのサブジェクトを返す。
  *
- * 署名、`iss`、`aud`、`exp`、`iat` を、OP 自身の JWK Set（`jwksProvider`）で検証する。
+ * 署名、`iss`、`aud`、`exp`、`iat` を、OP 自身の JWK Set（`jwksProvider`、無ければ ID トークンの署名鍵の公開鍵）で検証する。
  * `id_token_hint` が無ければ、`verifiedHintSubject` を `undefined` にして返す。
  *
- * 検証に失敗するか `jwksProvider` が無ければ、トランザクションを削除し、`login_required` のエラーの認可レスポンスを返す。
+ * 検証に失敗すれば、トランザクションを削除し、`login_required` のエラーの認可レスポンスを返す。
  * 失敗の例外が `IdTokenHintError` ならその `error` をエラーコードに使うが、今の `IdTokenHintError` の `error` は常に `login_required` である。
  *
  * `id_token_hint` についての規定（「ID トークンが示すエンドユーザーがログインしていれば…そうでなければエラーを返すべき（SHOULD）」）は、`prompt` を条件にしていない。
@@ -47,15 +48,7 @@ export async function verifyIdTokenHint(
   if (transaction.idTokenHint === undefined) return { verifiedHintSubject: undefined };
   const transactionStore = c.get('transactionStore');
   try {
-    const jwks = await idTokenHintJwks(c);
-    if (jwks === undefined) {
-      // 検証鍵が無ければ、`login_required` で拒否する。
-      await transactionStore.delete('auth_txn:' + transactionId);
-      return {
-        kind: 'authorization_response',
-        response: await buildErrorResponse(responseMode, transaction.redirectUri, 'login_required', transaction.state, 'jwksProvider is not configured; cannot verify id_token_hint', issuer),
-      };
-    }
+    const jwks = await idTokenHintJwks(dependenciesOf(c));
     const verified = await validateIdTokenHint(transaction.idTokenHint, {
       expectedIss: issuer,
       expectedAud: transaction.clientId,

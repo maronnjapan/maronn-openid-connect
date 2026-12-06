@@ -335,6 +335,7 @@ describe('readFunctionCatalog (the repository)', () => {
       'core:token-request.ts#resolveAuthenticatedTokenClient',
       'core:client-auth.ts#validateClientAuthMethod',
       'hono:oidc-provider/client-auth.ts#verifyPresentedClientCredential',
+      'hono:oidc-provider/endpoints/handler.ts#dependenciesOf',
     ]);
   });
 

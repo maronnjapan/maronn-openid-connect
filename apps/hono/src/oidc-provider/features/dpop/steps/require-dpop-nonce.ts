@@ -1,3 +1,5 @@
+import { dependenciesOf } from '../../../endpoints/handler.js';
+import type { ResponseHeaders } from '../../../endpoints/response.js';
 import { step } from '../../../endpoints/step.js';
 import { tokenEndpointErrorOf } from '../error-responses.js';
 import { authorizationServerNonceOf, requireDpopNonce } from '../server-nonce.js';
@@ -38,9 +40,13 @@ export const meta = step({
 export async function requireTokenDpopNonce(c: any): Promise<void> {
   const server = authorizationServerNonceOf(c.get('config'));
   if (server === undefined) return;
+  // `requireDpopNonce()` が入れる次の nonce（`DPoP-Nonce`）は、拒否するときも、この後のどのレスポンスにも付くようコンテキストに写す。
+  const responseHeaders: ResponseHeaders = {};
   try {
-    await requireDpopNonce(c, server);
+    c.set('dpopNonceCheckedAt', await requireDpopNonce(dependenciesOf(c), c.req.header('DPoP'), server, responseHeaders));
   } catch (error) {
     throw tokenEndpointErrorOf(error);
+  } finally {
+    for (const [name, value] of Object.entries(responseHeaders)) c.header(name, value);
   }
 }

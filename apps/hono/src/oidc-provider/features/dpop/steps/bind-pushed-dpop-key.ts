@@ -1,3 +1,4 @@
+import { dependenciesOf } from '../../../endpoints/handler.js';
 import { step } from '../../../endpoints/step.js';
 import { parseDpopJkt, resolvePushedDpopJkt } from '../binding.js';
 import { parEndpointRejectionOf } from '../error-responses.js';
@@ -59,7 +60,7 @@ export async function bindPushedDpopKey(c: any, pushedParams: Record<string, str
     const proof = readDpopProofHeader(c.req.header('DPoP'));
     if (proof === undefined) return {};
 
-    const proofJkt = await verifyDpopRequestProof(c, proof, {
+    const proofJkt = await verifyDpopRequestProof(dependenciesOf(c), proof, {
       method: c.req.method,
       path: '/par',
       nonceServer: authorizationServerNonceOf(c.get('config')),

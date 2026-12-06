@@ -59,18 +59,17 @@ async function contextWithJwksUriClient(
   input: { config?: Partial<ProviderConfig>; requestObjectSigningAlg?: string; published: SigningKey[][] },
 ) {
   jwksUriCount += 1;
-  const context = await providerContext({ options: { config: input.config ?? {} } });
+  const responses = [...input.published];
+  const fetch = vi.fn(async () =>
+    new Response(JSON.stringify({ keys: (responses.shift() ?? []).map(publishedJwk) }), { status: 200 }),
+  );
+  const context = await providerContext({ options: { config: input.config ?? {}, outboundFetch: fetch } });
   await registerClient(context.db, {
     clientId: 'ro-client',
     redirectUris: [REDIRECT_URI],
     jwksUri: `https://rp-${jwksUriCount}.example.com/jwks.json`,
     ...(input.requestObjectSigningAlg === undefined ? {} : { requestObjectSigningAlg: input.requestObjectSigningAlg }),
   });
-  const responses = [...input.published];
-  const fetch = vi.fn(async () =>
-    new Response(JSON.stringify({ keys: (responses.shift() ?? []).map(publishedJwk) }), { status: 200 }),
-  );
-  context.c.set('outboundFetch', fetch);
   return { ...context, fetch };
 }
 
@@ -81,7 +80,8 @@ async function signEs256Jwt(payload: Record<string, unknown>, key: SigningKey): 
 describe('resolveRequestObject', () => {
   it('should return a copy of the query parameters without reading keys when there is no request parameter', async () => {
     const findClientKeys = vi.fn();
-    const c = contextOf(undefined, { config: createProviderConfig(), clientKeyResolver: { findClientKeys } });
+    const config = createProviderConfig();
+    const c = contextOf(undefined, { config, provider: { config, clientKeyResolver: { findClientKeys } } });
 
     const resolved = await resolveRequestObject(c, paramsWith(), client);
 

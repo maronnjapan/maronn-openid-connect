@@ -75,9 +75,12 @@ describe('verifyIdTokenHint', () => {
     });
 
     it('should redirect login_required with the failure message when the key set cannot be loaded', async () => {
-      const { c, signingKey } = await providerContext();
-      c.set('jwksProvider', () => {
-        throw new Error('JWKS is unavailable');
+      const { c, signingKey } = await providerContext({
+        options: {
+          jwksProvider: () => {
+            throw new Error('JWKS is unavailable');
+          },
+        },
       });
       const transaction = transactionOf({ idTokenHint: await idTokenHintFor(signingKey) });
 
@@ -90,25 +93,6 @@ describe('verifyIdTokenHint', () => {
         state: STATE,
         iss: TEST_ISSUER,
       });
-    });
-
-    it('should redirect login_required and drop the transaction when no jwksProvider is configured', async () => {
-      const { c, db, signingKey, stores } = await providerContext();
-      c.set('jwksProvider', undefined);
-      c.set('idTokenSigningKeys', undefined);
-      const transaction = transactionOf({ idTokenHint: await idTokenHintFor(signingKey) });
-      await storeTransaction(stores, transaction);
-
-      const outcome = await verifyIdTokenHint(c, TRANSACTION_ID, transaction, TEST_ISSUER, undefined);
-
-      expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
-      expect(authorizationRedirectOf(outcome).params).toEqual({
-        error: 'login_required',
-        error_description: 'jwksProvider is not configured; cannot verify id_token_hint',
-        state: STATE,
-        iss: TEST_ISSUER,
-      });
-      expect(db.transactions.has('auth_txn:' + TRANSACTION_ID)).toBe(false);
     });
   });
 });

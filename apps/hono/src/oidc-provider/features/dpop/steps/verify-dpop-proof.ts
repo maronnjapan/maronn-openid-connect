@@ -1,5 +1,6 @@
 import { isPublicTokenClient, type TokenClientInfo } from '@maronn-openid-connect/core';
 import { DPOP_TOKEN_TYPE, type TokenBinding } from '../../../token-binding.js';
+import { dependenciesOf } from '../../../endpoints/handler.js';
 import { step } from '../../../endpoints/step.js';
 import { buildDpopConfirmation, dpopBoundAccessTokensOf, requireDpopProofForClient, selectDpopRefreshTokenJkt } from '../binding.js';
 import { tokenEndpointErrorOf } from '../error-responses.js';
@@ -54,7 +55,7 @@ export async function verifyDpopTokenRequest(
     requireDpopProofForClient(dpopBoundAccessTokensOf(tokenClient), proof);
     if (proof === undefined) return { dpopJkt: undefined, tokenBinding: undefined };
 
-    const dpopJkt = await verifyDpopRequestProof(c, proof, {
+    const dpopJkt = await verifyDpopRequestProof(dependenciesOf(c), proof, {
       method: c.req.method,
       path: '/token',
       nonceServer: authorizationServerNonceOf(c.get('config')),

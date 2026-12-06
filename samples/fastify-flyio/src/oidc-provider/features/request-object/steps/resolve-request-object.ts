@@ -5,6 +5,7 @@ import {
 import { getClientKeyResolver } from '../../../client-jwks-uri.js';
 import type { RegisteredClient } from '../../../config.js';
 import type { AuthorizationRequestInput } from '../../../endpoints/authorize/outcome.js';
+import { dependenciesOf } from '../../../endpoints/handler.js';
 import { step } from '../../../endpoints/step.js';
 
 export const meta = step({
@@ -46,7 +47,7 @@ export async function resolveRequestObject(
   client: RegisteredClient,
 ): Promise<ResolvedRequestObjectParams> {
   const config = c.get('config');
-  const clientKeyResolver = getClientKeyResolver(c);
+  const clientKeyResolver = getClientKeyResolver(dependenciesOf(c));
   // 鍵は、resolveRequestObjectParams() がヘッダーの `alg` を確かめた後でだけ読む（loadJwks）。
   // そのため、検証しないリクエストオブジェクトのために鍵や `jwks_uri` を読むことはない。
   return resolveRequestObjectParams(params, {

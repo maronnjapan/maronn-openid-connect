@@ -5,6 +5,7 @@ import {
   requireConfidentialIntrospectionCaller,
 } from '@maronn-openid-connect/core';
 import { verifyPresentedClientCredential } from '../../../../../client-auth.js';
+import { dependenciesOf } from '../../../../../endpoints/handler.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -50,7 +51,7 @@ export async function authenticateIntrospectionClient(
     tokenClientResolver,
   );
   validateClientAuthMethod(introspectingClient, presentedCredentials);
-  await verifyPresentedClientCredential(c, introspectingClient, presentedCredentials, '/introspect');
+  await verifyPresentedClientCredential(dependenciesOf(c), introspectingClient, presentedCredentials, '/introspect');
   requireConfidentialIntrospectionCaller(introspectingClient);
   return presentedCredentials.clientId;
 }

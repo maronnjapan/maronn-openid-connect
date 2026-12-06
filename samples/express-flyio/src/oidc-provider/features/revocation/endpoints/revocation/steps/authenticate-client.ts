@@ -4,6 +4,7 @@ import {
   validateClientAuthMethod,
 } from '@maronn-openid-connect/core';
 import { verifyPresentedClientCredential } from '../../../../../client-auth.js';
+import { dependenciesOf } from '../../../../../endpoints/handler.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -46,6 +47,6 @@ export async function authenticateRevocationClient(
     tokenClientResolver,
   );
   validateClientAuthMethod(revokingClient, presentedCredentials);
-  await verifyPresentedClientCredential(c, revokingClient, presentedCredentials, '/revoke');
+  await verifyPresentedClientCredential(dependenciesOf(c), revokingClient, presentedCredentials, '/revoke');
   return presentedCredentials.clientId;
 }

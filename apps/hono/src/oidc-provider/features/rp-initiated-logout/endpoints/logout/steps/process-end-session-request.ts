@@ -15,6 +15,7 @@ import type { LogoutOutcome } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
 import { rpInitiatedLogoutConfig } from '../../../config.js';
 import { idTokenHintJwks } from '../../../../../id-token-hint-jwks.js';
+import { dependenciesOf } from '../../../../../endpoints/handler.js';
 
 export const meta = step({
   id: 'process-end-session-request',
@@ -54,7 +55,7 @@ export async function processEndSessionRequest(c: any, params: URLSearchParams):
   // `logout_hint` はエンドユーザーを特定しうるので、解析したあとは読まず、ログにも出さない。
   // `id_token_hint` の値そのものもログに出さない。
 
-  // ヒントの署名、`iss`、`aud`、`exp` などを、ほかの場所で `id_token_hint` を検証するのと同じ鍵の集合（リクエストコンテキストの `jwksProvider`）で検証する（RP-Initiated Logout 1.0 §2）。
+  // ヒントの署名、`iss`、`aud`、`exp` などを、ほかの場所で `id_token_hint` を検証するのと同じ鍵の集合（依存の `jwksProvider`、無ければ ID トークンの署名鍵の公開鍵）で検証する（RP-Initiated Logout 1.0 §2）。
   // 期待するオーディエンスは、`client_id` パラメータがあればその値、なければヒントのペイロードから検証せずに取り出した値である。
   // 取り出した値を信頼できるのは、そのあとの `validateIdTokenHint()` を通ってからである。
   let verifiedHint: { sub: string; [key: string]: unknown } | null = null;
@@ -63,8 +64,7 @@ export async function processEndSessionRequest(c: any, params: URLSearchParams):
     expectedAudience = request.clientId ?? extractIdTokenHintAudience(request.idTokenHint);
     if (expectedAudience !== null) {
       try {
-        const jwks = await idTokenHintJwks(c);
-        if (jwks === undefined) throw new Error('ID Token verification keys are not configured');
+        const jwks = await idTokenHintJwks(dependenciesOf(c));
         verifiedHint = await validateIdTokenHint(request.idTokenHint, {
           expectedIss: config.issuer,
           expectedAud: expectedAudience,

@@ -5,6 +5,7 @@ import {
   type TokenClientInfo,
 } from '@maronn-openid-connect/core';
 import { verifyPresentedClientCredential } from '../../../../../client-auth.js';
+import { dependenciesOf } from '../../../../../endpoints/handler.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -45,6 +46,6 @@ export async function authenticateCibaClient(
     tokenClientResolver,
   );
   validateClientAuthMethod(client, presentedCredentials);
-  await verifyPresentedClientCredential(c, client, presentedCredentials, '/backchannel_authentication');
+  await verifyPresentedClientCredential(dependenciesOf(c), client, presentedCredentials, '/backchannel_authentication');
   return client;
 }

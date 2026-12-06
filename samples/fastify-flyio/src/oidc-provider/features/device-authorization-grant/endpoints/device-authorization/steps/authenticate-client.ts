@@ -5,6 +5,7 @@ import {
   type TokenClientInfo,
 } from '@maronn-openid-connect/core';
 import { verifyPresentedClientCredential } from '../../../../../client-auth.js';
+import { dependenciesOf } from '../../../../../endpoints/handler.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -46,6 +47,6 @@ export async function authenticateDeviceClient(
     tokenClientResolver,
   );
   validateClientAuthMethod(client, presentedCredentials);
-  await verifyPresentedClientCredential(c, client, presentedCredentials, '/device_authorization');
+  await verifyPresentedClientCredential(dependenciesOf(c), client, presentedCredentials, '/device_authorization');
   return client;
 }

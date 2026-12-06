@@ -1,5 +1,6 @@
 import { rejectForbiddenParParams, resolveParClient, toParError } from '@maronn-openid-connect/experimental/par';
 import { verifyPresentedClientCredential } from '../../../../../client-auth.js';
+import { dependenciesOf } from '../../../../../endpoints/handler.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -44,7 +45,7 @@ export async function authenticatePushingClient(
 
   const { client, presented } = await resolveParClient({ params, authorizationHeader: authorization, clientResolver });
   try {
-    await verifyPresentedClientCredential(c, client, presented, '/par');
+    await verifyPresentedClientCredential(dependenciesOf(c), client, presented, '/par');
   } catch (error) {
     throw toParError(error);
   }

@@ -6,6 +6,7 @@ import { loadSigningKeys, providerRoutes, setRequestContext, validateSigningKeyS
 import { getClientKeyResolver } from './client-jwks-uri.js';
 import { createClientResolver, registerClient } from './db/memory/clients.js';
 import { createEmptyDatabase } from './db/memory/database.js';
+import { dependenciesOf } from './endpoints/handler.js';
 
 const RP_ORIGIN = 'https://rp.example.com';
 
@@ -237,7 +238,7 @@ describe('setRequestContext', () => {
       );
       const c = await contextWithJwksUriClient('https://default-resolver.example.com/jwks.json', { outboundFetch });
 
-      const jwks = await getClientKeyResolver(c).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
+      const jwks = await getClientKeyResolver(dependenciesOf(c)).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
 
       expect(jwks).toEqual({ keys: [{ ...jwk, use: 'sig', alg: 'RS256' }] });
       expect(outboundFetch.mock.calls.map(([input]) => input)).toEqual(['https://default-resolver.example.com/jwks.json']);
@@ -257,7 +258,7 @@ describe('setRequestContext', () => {
         outboundFetch,
       });
 
-      const jwks = await getClientKeyResolver(c).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
+      const jwks = await getClientKeyResolver(dependenciesOf(c)).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
 
       expect(jwks).toEqual({ keys: [{ ...jwk, use: 'sig', alg: 'RS256' }] });
       expect(outboundFetch.mock.calls.map(([input]) => input)).toEqual(['https://own-resolver.example.com/jwks.json']);
@@ -272,7 +273,7 @@ describe('setRequestContext', () => {
         outboundFetch,
       });
 
-      expect(await getClientKeyResolver(c).findClientKeys('rp-plain', 'request_object')).toEqual({ keys: [] });
+      expect(await getClientKeyResolver(dependenciesOf(c)).findClientKeys('rp-plain', 'request_object')).toEqual({ keys: [] });
       expect(clientKeyResolver.findClientKeys).toHaveBeenCalledWith('rp-plain', 'request_object', undefined);
       expect(outboundFetch).not.toHaveBeenCalled();
     });

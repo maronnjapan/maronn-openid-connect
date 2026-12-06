@@ -5,9 +5,9 @@ import {
   type Jwk,
 } from '@maronn-openid-connect/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { contextOf } from '../test-support/context.js';
 import { clientJwksUriCache, withRegisteredClientJwksUri } from './client-jwks-uri.js';
 import { createProviderConfig, type ProviderConfig, type RegisteredClient } from './config.js';
+import type { ProviderDependencies } from './dependencies.js';
 
 const JWKS_URI = 'https://rp.example.com/jwks.json';
 const storedKey: Jwk = { kty: 'RSA', kid: 'stored', use: 'sig', alg: 'RS256', n: 'n', e: 'AQAB' };
@@ -49,12 +49,12 @@ function setUp(
 ) {
   const base = { findClientKeys: vi.fn(async () => ({ keys: [storedKey] })) };
   const fetch = vi.fn(input.fetch ?? (async () => jwkSetResponse(['k1'])));
-  const c = contextOf(undefined, {
+  const deps: Pick<ProviderDependencies, 'config' | 'clientResolver'> = {
     config: createProviderConfig(input.config),
     clientResolver: clientsOf(...(input.clients ?? [])),
-  });
-  const resolver = withRegisteredClientJwksUri(c, base, { fetch, cache: input.cache ?? createClientJwksUriCache() });
-  return { c, base, fetch, resolver };
+  };
+  const resolver = withRegisteredClientJwksUri(deps, base, { fetch, cache: input.cache ?? createClientJwksUriCache() });
+  return { deps, base, fetch, resolver };
 }
 
 afterEach(() => {
@@ -77,11 +77,11 @@ describe('withRegisteredClientJwksUri', () => {
     expect(base.findClientKeys).not.toHaveBeenCalled();
   });
 
-  // UC-3: the DCR feature replaces clientResolver in its context hook, after
-  // a caller created a resolver, so the client is looked up on use.
-  it('should look the client up with the clientResolver the context holds when the keys are asked for', async () => {
-    const { c, resolver } = setUp();
-    c.set('clientResolver', clientsOf({ clientId: 'dcr-1', redirectUris: ['https://rp.example.com/cb'], jwksUri: JWKS_URI }));
+  // UC-3: the client is looked up on use, with the clientResolver the
+  // dependencies hold then (the DCR feature puts its own in with its context hook).
+  it('should look the client up with the clientResolver the dependencies hold when the keys are asked for', async () => {
+    const { deps, resolver } = setUp();
+    deps.clientResolver = clientsOf({ clientId: 'dcr-1', redirectUris: ['https://rp.example.com/cb'], jwksUri: JWKS_URI });
 
     const jwks = await resolver.findClientKeys('dcr-1', 'request_object');
 

@@ -23,6 +23,7 @@ import {
   type ClientKeyResolver,
 } from '@maronn-openid-connect/core';
 import type { ClientRegistration, ProviderConfig, RegisteredClient } from './config.js';
+import type { ProviderDependencies } from './dependencies.js';
 
 // Kept on globalThis so every module that asks for the cache gets the same
 // one, also where a framework loads a module more than once (dev-mode hot
@@ -32,15 +33,20 @@ const registry = globalThis as typeof globalThis & { __oidcClientJwksUriCache?: 
 /** The keys of the jwks_uri this process fetched, by jwks_uri. */
 export const clientJwksUriCache: ClientJwksUriCache = (registry.__oidcClientJwksUriCache ??= createClientJwksUriCache());
 
+/** {@link getClientKeyResolver} が使う依存。 */
+export type ClientKeyResolverDependencies = Pick<
+  ProviderDependencies,
+  'config' | 'clientResolver' | 'clientKeyResolver' | 'outboundFetch'
+>;
+
 /**
  * リクエストのクライアントの鍵を、登録された `jwks_uri` も使って読むリゾルバを返す。
  *
- * 配線をエンドポイントから呼ぶ関数に置き、コンテキストには設定と素のリゾルバだけを持たせる。
- * 機能のコンテキストフックが置き換えたリゾルバも、呼ばれた時点のものを使う。
+ * 配線をエンドポイントから呼ぶ関数に置き、依存には設定と素のリゾルバだけを持たせる。
+ * 機能の `context` フックが置き換えたリゾルバ（依存の `clientKeyResolver` と `clientResolver`）を使う。
  */
-export function getClientKeyResolver(c: any): ClientKeyResolver {
-  const base: ClientKeyResolver = c.get('clientKeyResolver');
-  return withRegisteredClientJwksUri(c, base, { fetch: c.get('outboundFetch') });
+export function getClientKeyResolver(deps: ClientKeyResolverDependencies): ClientKeyResolver {
+  return withRegisteredClientJwksUri(deps, deps.clientKeyResolver, { fetch: deps.outboundFetch });
 }
 
 /**
@@ -49,9 +55,9 @@ export function getClientKeyResolver(c: any): ClientKeyResolver {
  * それらの用途では、`base` がそのクライアントに持つ鍵は読まない。
  * ほかのクライアントと用途には、`base` の鍵を返す。
  *
- * クライアントは、鍵を求められたときに、そのときのリクエストコンテキストの `clientResolver` で探す。
+ * クライアントは、鍵を求められたときに、依存の `clientResolver` で探す。
  * 機能が置いた `clientResolver`（動的クライアント登録は自分のクライアントを足す）も含まれる。
- * 設定は、app.ts がこのリゾルバより先に置くコンテキストの `config` から読む。
+ * 設定は、依存の `config` から読む。
  *
  * 使えない `jwks_uri`（宛先の方針で拒否した、応答しない、JWK Set 以外を返した）は、ホストと理由を `console.warn` に書き、エラーをそのまま呼び出し側へ投げる。
  * リクエストオブジェクトは、理由を含まない固定の `error_description` で拒否される。
@@ -62,17 +68,17 @@ export function getClientKeyResolver(c: any): ClientKeyResolver {
  * @spec OIDC Core 1.0 §10.1.1
  */
 export function withRegisteredClientJwksUri(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'clientResolver'>,
   base: ClientKeyResolver,
   options: { fetch?: typeof fetch; cache?: ClientJwksUriCache } = {},
 ): ClientKeyResolver {
-  const config: ProviderConfig = c.get('config');
+  const config = deps.config;
   const cache = options.cache ?? clientJwksUriCache;
   const loadOptions = clientJwksUriLoadOptionsOf(config, options.fetch);
   return withClientJwksUriKeys(base, {
     purposes: config.clientJwksUriPurposes,
     async findJwksUri(clientId) {
-      const client = (await c.get('clientResolver').findClient(clientId)) as RegisteredClient | null;
+      const client = (await deps.clientResolver.findClient(clientId)) as RegisteredClient | null;
       return client?.jwksUri;
     },
     async load(uri, hint) {

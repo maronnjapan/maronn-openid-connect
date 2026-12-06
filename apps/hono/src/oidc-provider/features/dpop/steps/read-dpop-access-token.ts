@@ -1,3 +1,4 @@
+import { dependenciesOf } from '../../../endpoints/handler.js';
 import { UserInfoEndpointError, type UserInfoChallenges } from '../../../endpoints/userinfo/response.js';
 import { step } from '../../../endpoints/step.js';
 import { dpopSigningAlgsOf } from '../config.js';
@@ -91,7 +92,7 @@ export async function readDpopUserInfoRequest(
     if (proof === undefined) {
       throw new DpopError('invalid_dpop_proof', 'A DPoP proof is required with the DPoP authorization scheme');
     }
-    const dpopJkt = await verifyDpopRequestProof(c, proof, { method: c.req.method, path: '/userinfo', accessToken, nonceServer });
+    const dpopJkt = await verifyDpopRequestProof(dependenciesOf(c), proof, { method: c.req.method, path: '/userinfo', accessToken, nonceServer });
     return { dpopAccessToken: accessToken, dpopJkt };
   } catch (error) {
     throw userInfoEndpointErrorOf(error);

@@ -5,6 +5,7 @@ import {
   type TokenClientInfo,
 } from '@maronn-openid-connect/core';
 import { verifyPresentedClientCredential } from '../../../client-auth.js';
+import { dependenciesOf } from '../../handler.js';
 import type { TokenRequestBody } from '../response.js';
 import { step } from '../../step.js';
 
@@ -58,7 +59,7 @@ export async function authenticateTokenClient(
   validateClientAuthMethod(tokenClient, presentedCredentials);
 
   // `client_secret` を定数時間で比較するか、`private_key_jwt` のクライアントアサーションを検証する（OAuth 2.1 §7.4.1、OIDC Core 1.0 §9）。
-  await verifyPresentedClientCredential(c, tokenClient, presentedCredentials, '/token');
+  await verifyPresentedClientCredential(dependenciesOf(c), tokenClient, presentedCredentials, '/token');
 
   return { tokenClient, authenticatedClientId: presentedCredentials.clientId };
 }

@@ -12,6 +12,9 @@
     "implicit-op": "bash scripts/run-op.sh implicit",
     "hybrid-op": "bash scripts/run-op.sh hybrid",
     "dynamic-op": "bash scripts/run-op.sh dynamic",
-    "config-op": "bash scripts/run-op.sh config"
+    "config-op": "bash scripts/run-op.sh config",
+    "formpost-basic-op": "bash scripts/run-op.sh formpost-basic",
+    "formpost-implicit-op": "bash scripts/run-op.sh formpost-implicit",
+    "formpost-hybrid-op": "bash scripts/run-op.sh formpost-hybrid"
   }
 }

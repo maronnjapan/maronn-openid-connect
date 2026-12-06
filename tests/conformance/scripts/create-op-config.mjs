@@ -23,6 +23,20 @@ export const DYNAMIC_OP_TEST_PLAN = 'oidcc-dynamic-certification-test-plan[respo
 // The Config OP plan fixes its variants (discovery, static_client) itself.
 export const CONFIG_OP_TEST_PLAN = 'oidcc-config-certification-test-plan';
 
+// The three plans of the Form Post OP profile run the modules of the Basic OP,
+// Implicit OP and Hybrid OP plans with response_mode=form_post (OAuth 2.0 Form
+// Post Response Mode), and change no other variant (AbstractFormPostTestPlan of
+// the conformance suite). As in those plans, server_metadata and
+// client_registration are the tester's choice.
+export const FORMPOST_BASIC_OP_TEST_PLAN =
+  'oidcc-formpost-basic-certification-test-plan[server_metadata=discovery][client_registration=static_client]';
+
+export const FORMPOST_IMPLICIT_OP_TEST_PLAN =
+  'oidcc-formpost-implicit-certification-test-plan[server_metadata=discovery][client_registration=static_client]';
+
+export const FORMPOST_HYBRID_OP_TEST_PLAN =
+  'oidcc-formpost-hybrid-certification-test-plan[server_metadata=discovery][client_registration=static_client]';
+
 /**
  * The modules of the Basic OP plan, in its order (OIDCCBasicTestPlan of the
  * conformance suite). A run names them only to leave the manual review ones
@@ -292,8 +306,9 @@ const CONFIG_OP_MODULES = ['oidcc-discovery-endpoint-verification'];
 
 /**
  * The modules that wait for a screenshot (manual review; see the README) in
- * the Basic OP, Implicit OP and Hybrid OP plans. An unattended run never
- * uploads one, and run-test-plan.py waits 240 s for each before it gives up.
+ * the Basic OP, Implicit OP and Hybrid OP plans, and in the Form Post OP plans
+ * that run their modules. An unattended run never uploads one, and
+ * run-test-plan.py waits 240 s for each before it gives up.
  */
 export const MANUAL_REVIEW_MODULES = [
   'oidcc-prompt-login',
@@ -342,6 +357,86 @@ const HYBRID_FLOW_CLIENT = {
 };
 
 /**
+ * The static clients of the Basic OP plan, and of the Form Post Basic OP plan,
+ * which runs the same modules: client2 is the second client of
+ * oidcc-refresh-token, and client_secret_post the client of
+ * oidcc-server-client-secret-post.
+ */
+const BASIC_OP_CLIENTS = [
+  {
+    configKey: 'client',
+    clientId: 'oidf-basic-client',
+    clientSecret: 'oidf-basic-client-secret',
+    ...CODE_FLOW_CLIENT,
+    tokenEndpointAuthMethod: 'client_secret_basic',
+  },
+  {
+    configKey: 'client2',
+    clientId: 'oidf-basic-client-2',
+    clientSecret: 'oidf-basic-client-2-secret',
+    ...CODE_FLOW_CLIENT,
+    tokenEndpointAuthMethod: 'client_secret_basic',
+  },
+  {
+    configKey: 'client_secret_post',
+    clientId: 'oidf-post-client',
+    clientSecret: 'oidf-post-client-secret',
+    ...CODE_FLOW_CLIENT,
+    tokenEndpointAuthMethod: 'client_secret_post',
+  },
+];
+
+/**
+ * The static client of the Implicit OP plan, and of the Form Post Implicit OP
+ * plan. OIDC Core 1.0 §3.2: the client of both response types of the Implicit
+ * Flow and of the implicit grant type that pairs with them (OIDC Dynamic
+ * Client Registration 1.0 §2). It never calls the token endpoint, so it is a
+ * public (browser-based) client without a secret; the plan's
+ * client_auth_type=client_secret_basic is not used by any of its modules.
+ */
+const IMPLICIT_OP_CLIENTS = [
+  {
+    configKey: 'client',
+    clientId: 'oidf-implicit-client',
+    clientType: 'public',
+    grantTypes: ['implicit'],
+    responseTypes: ['id_token', 'id_token token'],
+    tokenEndpointAuthMethod: 'none',
+  },
+];
+
+/**
+ * The static clients of the Hybrid OP plan, and of the Form Post Hybrid OP
+ * plan: the same three clients as the Basic OP plan, registered for the hybrid
+ * response types. client2 is the second client of oidcc-refresh-token, and
+ * client_secret_post the client of oidcc-server-client-secret-post, both of
+ * which the plan runs for each response type.
+ */
+const HYBRID_OP_CLIENTS = [
+  {
+    configKey: 'client',
+    clientId: 'oidf-hybrid-client',
+    clientSecret: 'oidf-hybrid-client-secret',
+    ...HYBRID_FLOW_CLIENT,
+    tokenEndpointAuthMethod: 'client_secret_basic',
+  },
+  {
+    configKey: 'client2',
+    clientId: 'oidf-hybrid-client-2',
+    clientSecret: 'oidf-hybrid-client-2-secret',
+    ...HYBRID_FLOW_CLIENT,
+    tokenEndpointAuthMethod: 'client_secret_basic',
+  },
+  {
+    configKey: 'client_secret_post',
+    clientId: 'oidf-hybrid-post-client',
+    clientSecret: 'oidf-hybrid-post-client-secret',
+    ...HYBRID_FLOW_CLIENT,
+    tokenEndpointAuthMethod: 'client_secret_post',
+  },
+];
+
+/**
  * The plans of OpenID Connect Core certification a run can check
  * (CONFORMANCE_PLAN), and the static clients each needs. A client is
  * registered on the OP (oidc-clients.json) and configured on the suite under
@@ -357,31 +452,7 @@ const PLANS = new Map([
       modules: BASIC_OP_MODULES,
       manualReviewModules: MANUAL_REVIEW_MODULES,
       defaultAlias: 'maronn-basic-op',
-      // client2 is the second client of oidcc-refresh-token, and
-      // client_secret_post the client of oidcc-server-client-secret-post.
-      clients: [
-        {
-          configKey: 'client',
-          clientId: 'oidf-basic-client',
-          clientSecret: 'oidf-basic-client-secret',
-          ...CODE_FLOW_CLIENT,
-          tokenEndpointAuthMethod: 'client_secret_basic',
-        },
-        {
-          configKey: 'client2',
-          clientId: 'oidf-basic-client-2',
-          clientSecret: 'oidf-basic-client-2-secret',
-          ...CODE_FLOW_CLIENT,
-          tokenEndpointAuthMethod: 'client_secret_basic',
-        },
-        {
-          configKey: 'client_secret_post',
-          clientId: 'oidf-post-client',
-          clientSecret: 'oidf-post-client-secret',
-          ...CODE_FLOW_CLIENT,
-          tokenEndpointAuthMethod: 'client_secret_post',
-        },
-      ],
+      clients: BASIC_OP_CLIENTS,
     },
   ],
   [
@@ -393,21 +464,7 @@ const PLANS = new Map([
       modules: IMPLICIT_OP_MODULES,
       manualReviewModules: MANUAL_REVIEW_MODULES,
       defaultAlias: 'maronn-implicit-op',
-      // OIDC Core 1.0 §3.2: the client of both response types of the Implicit
-      // Flow and of the implicit grant type that pairs with them (OIDC Dynamic
-      // Client Registration 1.0 §2). It never calls the token endpoint, so it
-      // is a public (browser-based) client without a secret; the plan's
-      // client_auth_type=client_secret_basic is not used by any of its modules.
-      clients: [
-        {
-          configKey: 'client',
-          clientId: 'oidf-implicit-client',
-          clientType: 'public',
-          grantTypes: ['implicit'],
-          responseTypes: ['id_token', 'id_token token'],
-          tokenEndpointAuthMethod: 'none',
-        },
-      ],
+      clients: IMPLICIT_OP_CLIENTS,
     },
   ],
   [
@@ -419,33 +476,7 @@ const PLANS = new Map([
       modules: HYBRID_OP_MODULES,
       manualReviewModules: MANUAL_REVIEW_MODULES,
       defaultAlias: 'maronn-hybrid-op',
-      // The same three clients as the Basic OP plan, registered for the hybrid
-      // response types: client2 is the second client of oidcc-refresh-token,
-      // and client_secret_post the client of oidcc-server-client-secret-post,
-      // both of which the plan runs for each response type.
-      clients: [
-        {
-          configKey: 'client',
-          clientId: 'oidf-hybrid-client',
-          clientSecret: 'oidf-hybrid-client-secret',
-          ...HYBRID_FLOW_CLIENT,
-          tokenEndpointAuthMethod: 'client_secret_basic',
-        },
-        {
-          configKey: 'client2',
-          clientId: 'oidf-hybrid-client-2',
-          clientSecret: 'oidf-hybrid-client-2-secret',
-          ...HYBRID_FLOW_CLIENT,
-          tokenEndpointAuthMethod: 'client_secret_basic',
-        },
-        {
-          configKey: 'client_secret_post',
-          clientId: 'oidf-hybrid-post-client',
-          clientSecret: 'oidf-hybrid-post-client-secret',
-          ...HYBRID_FLOW_CLIENT,
-          tokenEndpointAuthMethod: 'client_secret_post',
-        },
-      ],
+      clients: HYBRID_OP_CLIENTS,
     },
   ],
   [
@@ -482,6 +513,48 @@ const PLANS = new Map([
       defaultAlias: 'maronn-config-op',
       // The plan reads the discovery document and the JWKS only.
       clients: [],
+    },
+  ],
+  // The Form Post OP profile (OAuth 2.0 Form Post Response Mode): each plan
+  // runs the modules of the Basic OP, Implicit OP or Hybrid OP plan with
+  // response_mode=form_post, so it has the modules, the manual review modules
+  // and the static clients of that plan. The OP answers each authorization
+  // response with an HTML form that the browser posts to the redirect URI
+  // (Form Post Response Mode §2).
+  [
+    'formpost-basic',
+    {
+      name: 'formpost-basic',
+      displayName: 'Form Post Basic OP',
+      testPlan: FORMPOST_BASIC_OP_TEST_PLAN,
+      modules: BASIC_OP_MODULES,
+      manualReviewModules: MANUAL_REVIEW_MODULES,
+      defaultAlias: 'maronn-formpost-basic-op',
+      clients: BASIC_OP_CLIENTS,
+    },
+  ],
+  [
+    'formpost-implicit',
+    {
+      name: 'formpost-implicit',
+      displayName: 'Form Post Implicit OP',
+      testPlan: FORMPOST_IMPLICIT_OP_TEST_PLAN,
+      modules: IMPLICIT_OP_MODULES,
+      manualReviewModules: MANUAL_REVIEW_MODULES,
+      defaultAlias: 'maronn-formpost-implicit-op',
+      clients: IMPLICIT_OP_CLIENTS,
+    },
+  ],
+  [
+    'formpost-hybrid',
+    {
+      name: 'formpost-hybrid',
+      displayName: 'Form Post Hybrid OP',
+      testPlan: FORMPOST_HYBRID_OP_TEST_PLAN,
+      modules: HYBRID_OP_MODULES,
+      manualReviewModules: MANUAL_REVIEW_MODULES,
+      defaultAlias: 'maronn-formpost-hybrid-op',
+      clients: HYBRID_OP_CLIENTS,
     },
   ],
 ]);
@@ -841,7 +914,8 @@ async function writeJsonFile(path, value) {
 
 async function main() {
   const artifacts = await writeOpConformanceArtifacts({
-    // CONFORMANCE_PLAN: basic (the default), implicit, hybrid, dynamic or config.
+    // CONFORMANCE_PLAN: basic (the default), implicit, hybrid, dynamic, config,
+    // formpost-basic, formpost-implicit or formpost-hybrid.
     plan: process.env.CONFORMANCE_PLAN,
     alias: process.env.CONFORMANCE_ALIAS,
     opIssuer: process.env.CONFORMANCE_OP_ISSUER,

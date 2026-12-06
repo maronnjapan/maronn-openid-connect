@@ -2,9 +2,10 @@ import { createAuthTransaction } from '@maronn-openid-connect/core';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, requestTo } from '../../test-support/context';
+import { decodeJwt, unsignedJwt } from '../../test-support/jwt';
 import { SESSION_COOKIE_NAME } from '../_oidc-provider/cookies';
 import { createDatabase, registerClient } from '../_oidc-provider/db';
-import { stores } from '../_oidc-provider/provider';
+import { config, stores } from '../_oidc-provider/provider';
 import { GET } from './route';
 
 // createAuthTransaction() keeps what core does; a test can add members to the
@@ -68,6 +69,35 @@ async function authorizeWithSession(sessionId: string) {
   };
 }
 
+/** The query of an authorization request of the client, with the given changes. */
+function authorizationQuery(overrides: Record<string, string> = {}): URLSearchParams {
+  return new URLSearchParams({
+    response_type: 'code',
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT_URI,
+    scope: 'openid',
+    state: 'state-1',
+    code_challenge: CODE_CHALLENGE,
+    code_challenge_method: 'S256',
+    ...overrides,
+  });
+}
+
+/** The status, and the action and fields of the form, of a form_post answer (formPostPage() of html.ts). */
+async function formPostOf(response: Response) {
+  const html = await response.text();
+  const unescape = (value: string) =>
+    value.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const action = /<form method="post" action="([^"]*)">/.exec(html)?.[1];
+  const fields = Object.fromEntries(
+    [...html.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)"\/>/g)].map(([, name = '', value = '']) => [
+      unescape(name),
+      unescape(value),
+    ]),
+  );
+  return { status: response.status, action: action === undefined ? undefined : unescape(action), fields };
+}
+
 describe('GET /authorize', () => {
   // OIDC Core 1.0 §3.1.2.3 / §3.1.2.5: a signed-in End-User who consented gets
   // the code without a screen (SSO).
@@ -116,6 +146,64 @@ describe('GET /authorize', () => {
 
       expect(answer).toMatchObject({ status: 302, target: REDIRECT_URI });
       expect(await stores.authCodeStore.get(answer.params['code'] ?? '')).toMatchObject({ clientId: CLIENT_ID, subject: SUBJECT, cnf });
+    });
+  });
+
+  // OIDC Core 1.0 §6.3.3: the parameters of a Request Object supersede those
+  // of the query, and response_mode (§3.1.2.1) is one of them. The blocks of
+  // the response mode features read the parameters the route assembled from both.
+  describe('response_mode in the Request Object', () => {
+    const allowUnsignedRequestObject = config.allowUnsignedRequestObject;
+
+    afterEach(() => {
+      config.allowUnsignedRequestObject = allowUnsignedRequestObject;
+    });
+
+    const LOGIN_REQUIRED = {
+      error: 'login_required',
+      error_description: 'No active session found. Silent authentication failed.',
+      state: 'state-1',
+      iss: TEST_ISSUER,
+    };
+
+    it('should post login_required when only the request object asks for form_post', async () => {
+      config.allowUnsignedRequestObject = true;
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'form_post' });
+
+      const response = await GET(new NextRequest(requestTo(`/authorize?${authorizationQuery({ prompt: 'none', request })}`)));
+
+      expect(await formPostOf(response)).toEqual({ status: 200, action: REDIRECT_URI, fields: LOGIN_REQUIRED });
+    });
+
+    // JARM §2.3.1 / §2.1: query.jwt in the Request Object, as any other response_mode.
+    it('should answer in the JARM response JWT when only the request object asks for query.jwt', async () => {
+      config.allowUnsignedRequestObject = true;
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'query.jwt' });
+
+      const response = await GET(new NextRequest(requestTo(`/authorize?${authorizationQuery({ prompt: 'none', request })}`)));
+
+      const location = new URL(response.headers.get('Location') ?? '');
+      expect(response.status).toBe(302);
+      expect(location.origin + location.pathname).toBe(REDIRECT_URI);
+      expect([...location.searchParams.keys()]).toEqual(['response']);
+      expect(decodeJwt(location.searchParams.get('response') ?? '').payload).toMatchObject({ ...LOGIN_REQUIRED, aud: CLIENT_ID });
+    });
+
+    // OIDC Core 1.0 §6.3.2 / §3.1.2.6: the OP cannot trust the redirect_uri or
+    // the response_mode of a Request Object it cannot verify, so the error stays
+    // on the OP, whatever response_mode the query asks for.
+    it('should keep a request object it cannot verify on the OP instead of answering in the response_mode it asks for', async () => {
+      config.allowUnsignedRequestObject = false;
+      const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'form_post' });
+
+      const response = await GET(new NextRequest(requestTo(`/authorize?${authorizationQuery({ response_mode: 'form_post', request })}`, {
+        headers: { Accept: 'application/json' },
+      })));
+
+      expect({ status: response.status, body: await response.json() }).toEqual({
+        status: 400,
+        body: { error: 'invalid_request_object', error_description: 'unsigned request object (alg=none) is not supported' },
+      });
     });
   });
 });

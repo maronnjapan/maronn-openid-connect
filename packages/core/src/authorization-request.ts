@@ -86,6 +86,15 @@ export interface AuthorizationRequestParams {
   login_hint?: string;
   id_token_hint?: string;
   /**
+   * OIDC Core 1.0 §3.1.2.1: how the authorization response travels back
+   * (OAuth 2.0 Multiple Response Type Encoding Practices §2.1). The features
+   * of the provider answer in the mode it names (form_post, fragment, JARM's
+   * query.jwt); without it the default mode of response_type is used. A
+   * Request Object's value supersedes the query's (§6.3.3,
+   * mergeRequestObjectParams()).
+   */
+  response_mode?: string;
+  /**
    * OIDC Core 1.0 §6.1: Request Object passed by value (a signed JWS JWT whose
    * claims are the Authorization Request parameters). Supported here: the JWS is
    * verified against the keys the client registered for the request_object
@@ -1395,58 +1404,48 @@ export function parseAudienceParameter(
 }
 
 /**
- * OIDC Core 1.0 §6.1: Request Object 内の claim を Authorization Request パラメータへ
- * 展開（supersede）した**新しいパラメータ集合を返す純粋関数**。引数は変更しない。
- * クエリ値（`params`）に Request Object 値（`roClaims`）を上書きした結果を返すため、
- * 呼び出し側は `const effective = mergeRequestObjectParams(params, roClaims)` の形で
- * 「Request Object の値が以降の処理に使われる」ことを代入式として読める。
- *
- * `response_type` / `client_id` は OAuth 2.0 request syntax 側を正とするため override
- * しない（呼び出し側で一致検証のみ行う）。`request` / `request_uri` は Request Object 内に
- * 含めてはならず、含まれていても無視する。
- *
- * Request Object の claim 値は JSON 値（文字列・数値・オブジェクト）になり得るため、
- * クエリ文字列由来の `AuthorizationRequestParams`（すべて文字列）に正規化する。
- * `claims`（§5.5）は Request Object 内では JSON オブジェクトで渡されるため、既存の
- * `parseClaimsRequest` が扱えるよう JSON 文字列へ再シリアライズする。
- */
-const REQUEST_OBJECT_OVERRIDE_KEYS = [
-  'redirect_uri',
-  'scope',
-  'state',
-  'nonce',
-  'prompt',
-  'display',
-  'max_age',
-  'ui_locales',
-  'claims_locales',
-  'acr_values',
-  'login_hint',
-  'id_token_hint',
-  'audience',
-  'code_challenge',
-  'code_challenge_method',
-] as const;
-
-/**
  * リクエストオブジェクトで上書きしたパラメータを返す。
  *
  * クエリの値（`params`）を、リクエストオブジェクトのクレーム（`roClaims`）で上書きする（OIDC Core 1.0 §6.1）。
- * 上書きするのは `redirect_uri`、`scope`、`state`、`nonce`、`prompt`、`display`、`max_age`、`ui_locales`、`claims_locales`、`acr_values`、`login_hint`、`id_token_hint`、`audience`、`code_challenge`、`code_challenge_method`、`claims` で、`response_type` と `client_id` は上書きしない。
+ * 両方にあるパラメータには、リクエストオブジェクトの値を使う（OIDC Core 1.0 §6.3.3）。
+ * 上書きするのは `redirect_uri`、`scope`、`state`、`nonce`、`prompt`、`display`、`max_age`、`ui_locales`、`claims_locales`、`acr_values`、`login_hint`、`id_token_hint`、`audience`、`code_challenge`、`code_challenge_method`、`response_mode`、`claims` で、`response_type` と `client_id` は上書きしない。
  * クレームの値が文字列ならそのまま使い、数値と真偽値は文字列に直し、配列とオブジェクトは無視する。
  * `claims` だけは、配列でないオブジェクトなら JSON の文字列に直し、文字列ならそのまま使う（OIDC Core 1.0 §5.5）。
  * 引数は書き換えず、新しいオブジェクトを返す。
  * 署名は検証しないので、検証済みのクレームを渡す。
  *
  * @spec OIDC Core 1.0 §6.1
+ * @spec OIDC Core 1.0 §6.3.3
  * @spec OIDC Core 1.0 §5.5
  */
 export function mergeRequestObjectParams(
   params: AuthorizationRequestParams,
   roClaims: Record<string, unknown>,
 ): AuthorizationRequestParams {
+  // リクエストオブジェクトの値で上書きするパラメータ。
+  // `response_mode`（OIDC Core 1.0 §3.1.2.1）も上書きするので、レスポンスモードを決める機能（`form_post`、フラグメント、JARM）は、このパラメータを読むだけでリクエストオブジェクトの値を使える（同 §6.3.3）。
+  // `response_type` と `client_id` は OAuth 2.0 の構文の側（クエリ）を正とするので上書きせず、呼び出し側が `validateRequestObjectConsistency()` で一致だけを確かめる（同 §6.1）。
+  // `request` と `request_uri` はリクエストオブジェクトに含めてはならないので、含まれていても使わない（同 §6.1）。
+  const overrideKeys = [
+    'redirect_uri',
+    'scope',
+    'state',
+    'nonce',
+    'prompt',
+    'display',
+    'max_age',
+    'ui_locales',
+    'claims_locales',
+    'acr_values',
+    'login_hint',
+    'id_token_hint',
+    'audience',
+    'code_challenge',
+    'code_challenge_method',
+    'response_mode',
+  ] as const;
   const overrides: Record<string, string> = {};
-  for (const key of REQUEST_OBJECT_OVERRIDE_KEYS) {
+  for (const key of overrideKeys) {
     const value = roClaims[key];
     if (value === undefined) continue;
     if (typeof value === 'string') {

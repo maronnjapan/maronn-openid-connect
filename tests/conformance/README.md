@@ -5,7 +5,7 @@ OpenID Foundation Conformance Suiteを実行するためのものです。
 
 ## 対象のテストプラン
 
-OpenID Connect Core の認定プランのうち、次の5つを実行できます。
+OpenID Connect Core の認定プランのうち、次の8つを実行できます。
 
 | プラン | コマンド | OIDF テストプラン |
 |---|---|---|
@@ -14,10 +14,14 @@ OpenID Connect Core の認定プランのうち、次の5つを実行できま�
 | Hybrid OP | `pnpm run conformance:hybrid-op` | `oidcc-hybrid-certification-test-plan[server_metadata=discovery][client_registration=static_client]` |
 | Dynamic OP | `pnpm run conformance:dynamic-op` | `oidcc-dynamic-certification-test-plan[response_type=code]` |
 | Config OP | `pnpm run conformance:config-op` | `oidcc-config-certification-test-plan` |
+| Form Post Basic OP | `pnpm run conformance:formpost-basic-op` | `oidcc-formpost-basic-certification-test-plan[server_metadata=discovery][client_registration=static_client]` |
+| Form Post Implicit OP | `pnpm run conformance:formpost-implicit-op` | `oidcc-formpost-implicit-certification-test-plan[server_metadata=discovery][client_registration=static_client]` |
+| Form Post Hybrid OP | `pnpm run conformance:formpost-hybrid-op` | `oidcc-formpost-hybrid-certification-test-plan[server_metadata=discovery][client_registration=static_client]` |
 
 Basic OP、Implicit OP、Hybrid OP は、選択したサンプルOPが OpenID Connect Conformance Profiles の static client profile を満たすかを確認します。
 Dynamic OP は、Suite が自分でクライアントを動的登録し（RFC 7591）、そのクライアントが private_key_jwt で認証するプロファイルです。
 Config OP は、discovery の文書と JWKS だけを確認します。
+Form Post Basic OP、Form Post Implicit OP、Form Post Hybrid OP は、Basic OP、Implicit OP、Hybrid OP の module を `response_mode=form_post` で実行するプランで、Form Post OP の認定に使います。
 Dynamic OP の認定は、Basic OP、Implicit OP、Config OP への適合を前提とします。
 Suite本体は公式のprebuilt Docker imageを使い、公式の `run-test-plan.py` runner scriptで実行します。
 
@@ -134,6 +138,47 @@ Config OP のプランは、`oidcc-discovery-endpoint-verification` の1個の m
 OP にクライアントは要らないので、`create-op-config.mjs` は static client を登録しません（`oidc-clients.json` は空の配列）。
 認可コードを交換しないので、`pnpm run conformance:config-op` は Basic OP 向けPKCE互換モードを有効にしません。
 
+## Form Post OP
+
+Form Post OP の3つのプランは、Basic OP、Implicit OP、Hybrid OP のプランの module を、バリアントの `response_mode` だけを `form_post` に変えて実行します（Suite の `AbstractFormPostTestPlan`）。
+module の並び、response type ごとの回数、manual review が必要な module は、元のプランと同じです。
+Suite がこの3つのプランに付ける認定プロファイルの名前は、どれも `Form Post OP` です。
+`server_metadata` と `client_registration` は元のプランと同じく試験者が選ぶので、テストプランの文字列には `server_metadata=discovery` と `client_registration=static_client` を付けます。
+
+| プラン | module を実行する元のプラン | static client | PKCE 互換モード |
+|---|---|---|---|
+| Form Post Basic OP | Basic OP | Basic OP と同じ3つ | 有効 |
+| Form Post Implicit OP | Implicit OP | Implicit OP と同じ1つ | 無効 |
+| Form Post Hybrid OP | Hybrid OP | Hybrid OP と同じ3つ | 有効 |
+
+`create-op-config.mjs` は、元のプランと同じ static client を、プランの alias（`maronn-formpost-basic-op` など）のコールバック URL で登録します。
+unsigned Request Object の互換モードは、ほかのプランと同じく有効にします。
+
+Suite は、認可リクエストに `response_mode=form_post` を付け、認可レスポンスを次のように検査します（OAuth 2.0 Form Post Response Mode §2）。
+
+- コールバックへのリクエストが `POST` で、`Content-Type` が `application/x-www-form-urlencoded` であること（`CheckCallbackHttpMethodIsPost`、`CheckCallbackContentTypeIsFormUrlEncoded`）
+- 認可コードとエラーが、コールバックの URL のクエリに無いこと（`RejectAuthCodeInUrlQuery`、`RejectErrorInUrlQuery`）
+- POST の本文から読んだ認可レスポンス（`iss` を含む）が、元のプランと同じ検査を通ること
+
+OP は `form-post-response-mode` の機能で、認可レスポンスのパラメータと `iss`（RFC 9207）を hidden フィールドにした HTML フォームを返し、ブラウザはインラインのスクリプトでそのフォームをリダイレクト URI へ POST します。
+Suite は POST で届いたコールバックにも、フラグメントで届いたときと同じく `submission_complete` を出す画面を返すので、browser automation の設定はほかのプランと同じです。
+
+### Request Object の `response_mode`
+
+Request Object の2つの module（`oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` と `oidcc-ensure-request-object-with-redirect-uri`）は、`response_mode=form_post` を Request Object の中にだけ置きます。
+
+Suite は、認可リクエストのパラメータをすべて Request Object に写し（`ConvertAuthorizationEndpointRequestToRequestObject`）、URL のクエリには `request` と、`response_type`、`client_id`、`scope`、`redirect_uri` だけを重ねて送ります（`BuildRequestObjectByValueRedirectToAuthorizationEndpoint`）。
+OpenID Connect Core 1.0 §6.3.3 では、OP は Request Object とクエリのパラメータを合わせた集合を使い、両方にあるパラメータには Request Object の値を使います。
+OP は、core の `mergeRequestObjectParams()` が Request Object の値で上書きしたパラメータ（`redirect_uri`、`scope`、`state`、`nonce`、`prompt`、`response_mode` など）からレスポンスモードを決めるので、この2つの module の認可レスポンスも `form_post` で返します。
+この振る舞いは、対応の台帳の「response_mode がリクエストオブジェクトにあるとき」に記録しています。
+
+`prompt=none` の要求をセッションの無い OP に送ると、Suite 無しでも確かめられます。
+`response_mode=form_post` を Request Object の中だけに置いても、OP は `login_required` をフォームで返します（`apps/hono` と `apps/nextjs` の認可エンドポイントのテストの `response_mode in the Request Object`）。
+
+以前の OP は、`mergeRequestObjectParams()` が `response_mode` を上書きしなかったので、この2つの module の認可レスポンスを、`form_post` ではなく response type の既定のモード（`code` ではクエリ、ほかではフラグメント）で返していました。
+Suite は `CheckCallbackHttpMethodIsPost`、`CheckCallbackContentTypeIsFormUrlEncoded`、`ValidateIssIfPresentInAuthorizationResponse`（`code` では `RejectAuthCodeInUrlQuery` も）を FAILURE にし、POST の本文に認可レスポンスが無いので module を INTERRUPTED で止めていました。
+Basic OP、Implicit OP、Hybrid OP のプランでは既定のモードがそのまま正しい応答なので、この違いは表に出ませんでした。
+
 ## ローカル実行
 
 ### 前提条件
@@ -168,6 +213,14 @@ Dynamic OP と Config OP のプランは次のコマンドで実行します。
 ```bash
 pnpm run conformance:dynamic-op
 pnpm run conformance:config-op
+```
+
+Form Post OP の3つのプランは次のコマンドで実行します。
+
+```bash
+pnpm run conformance:formpost-basic-op
+pnpm run conformance:formpost-implicit-op
+pnpm run conformance:formpost-hybrid-op
 ```
 
 ランナーは公式のprebuilt Conformance Suite imageを使い、サンプルOPをHTTPSリバース
@@ -212,18 +265,18 @@ CONFORMANCE_SAMPLE_APP=nextjs-vercel pnpm run conformance:basic-op
 
 ### 環境変数
 
-- `CONFORMANCE_PLAN`: `basic`、`implicit`、`hybrid`、`dynamic`、`config` のいずれか。`pnpm run conformance:<plan>-op` は、それぞれのプランを `scripts/run-op.sh` の引数で渡します。
+- `CONFORMANCE_PLAN`: `basic`、`implicit`、`hybrid`、`dynamic`、`config`、`formpost-basic`、`formpost-implicit`、`formpost-hybrid` のいずれか。`pnpm run conformance:<plan>-op` は、それぞれのプランを `scripts/run-op.sh` の引数で渡します。
 - `CONFORMANCE_SAMPLE_APP`: `hono-cloudflare`, `express-flyio`, `fastify-flyio`, `nextjs-vercel` のいずれか。
 - `CONFORMANCE_SUITE_IMAGE_TAG`: OpenID Foundation image tag。デフォルトは `latest`。
 - `CONFORMANCE_SUITE_REF`: `run-test-plan.py` 用にcloneする `openid/conformance-suite` のGit ref。デフォルトは `master`。
 - `CONFORMANCE_SUITE_PORT`: Conformance Suite HTTPSエンドポイントのhost port。デフォルトは `8443`。
 - `CONFORMANCE_OP_TLS_PORT`: サンプルOP HTTPS proxyのhost port。デフォルトは `3443`。
-- `CONFORMANCE_SKIP_MANUAL_REVIEW`: `1` のとき、manual review が必要な module（下記。Basic OP では3つ、Implicit OP では response type ごとに実行される6個、Hybrid OP では9個、Dynamic OP では screenshot 提出の6個と `oidcc-server-rotate-keys`、Config OP では無し）を除いてプランを実行します。CI（`.github/workflows/conformance.yml`）は `1` で実行します。デフォルトはすべての module を実行します。
+- `CONFORMANCE_SKIP_MANUAL_REVIEW`: `1` のとき、manual review が必要な module（下記。Basic OP では3つ、Implicit OP では response type ごとに実行される6個、Hybrid OP では9個、Dynamic OP では screenshot 提出の6個と `oidcc-server-rotate-keys`、Config OP では無し、Form Post OP の3つのプランでは module を実行する元のプランと同じ数）を除いてプランを実行します。CI（`.github/workflows/conformance.yml`）は `1` で実行します。デフォルトはすべての module を実行します。
 - `CONFORMANCE_KEEP_SERVICES=1`: runner終了後もDocker Composeサービスを残す。
-- `CONFORMANCE_ALIAS`: コールバックURLに使うOIDF test alias。デフォルトは `maronn-basic-op`（Implicit OP では `maronn-implicit-op`、Hybrid OP では `maronn-hybrid-op`、Dynamic OP では `maronn-dynamic-op`、Config OP では `maronn-config-op`）。
+- `CONFORMANCE_ALIAS`: コールバックURLに使うOIDF test alias。デフォルトは `maronn-basic-op`（Implicit OP では `maronn-implicit-op`、Hybrid OP では `maronn-hybrid-op`、Dynamic OP では `maronn-dynamic-op`、Config OP では `maronn-config-op`、Form Post OP の3つのプランでは `maronn-formpost-basic-op`、`maronn-formpost-implicit-op`、`maronn-formpost-hybrid-op`）。
 - `CONFORMANCE_OP_ISSUER`: Compose内でサンプルOPが使うissuer。デフォルトは `https://op-tls:3443`。
 - `CONFORMANCE_SUITE_BASE_URL`: Compose内でcallback URI生成に使うSuite base URL。デフォルトは `https://conformance-nginx:8443`。
-- `OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW`: サンプルOPのBasic OP互換モード。`pnpm run conformance:basic-op`、`pnpm run conformance:hybrid-op`、`pnpm run conformance:dynamic-op` ではデフォルト `1`、`pnpm run conformance:implicit-op` と `pnpm run conformance:config-op` ではデフォルト `0`。
+- `OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW`: サンプルOPのBasic OP互換モード。`pnpm run conformance:basic-op`、`pnpm run conformance:hybrid-op`、`pnpm run conformance:dynamic-op`、`pnpm run conformance:formpost-basic-op`、`pnpm run conformance:formpost-hybrid-op` ではデフォルト `1`、`pnpm run conformance:implicit-op`、`pnpm run conformance:config-op`、`pnpm run conformance:formpost-implicit-op` ではデフォルト `0`。
 - `OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT`: サンプルOPで unsigned（`alg:none`）Request Object を受理し、discovery の `request_object_signing_alg_values_supported` に `none` を広告する互換モード。どのプランでもデフォルト `1`（通常利用と E2E では未設定＝署名必須）。`oidcc-unsigned-request-object-...` / `oidcc-ensure-request-object-with-redirect-uri` / `oidcc-request-uri-unsigned` は OP が unsigned 非対応を広告すると skip されるため、conformance run でのみ有効化する。
 - `OIDC_SIGNING_KEY_ROTATION_TOKEN`: サンプルOPの `POST /operator/signing-keys/rotate`（OP の署名鍵のローテーション）を呼ぶ Bearer トークン。デフォルトは `conformance-rotation-token`。この実行のためだけの値で、`oidcc-server-rotate-keys` を人手で進めるときに使う（`manual-review-screenshots.md`）。
 - `NODE_EXTRA_CA_CERTS`: `op` サービスに `docker-compose.yml` が渡す、実行用の CA（`.generated/certs/ca.crt`）。上書きしません。
@@ -271,7 +324,7 @@ OIDC Core 1.0 §6.1 / RFC 9101 の Request Object module（`oidcc-ensure-request
 
 実行時設定は以下に生成されます。
 
-- `tests/conformance/.generated/<plan>-op-config.json`（`basic-op-config.json`、`implicit-op-config.json`、`hybrid-op-config.json`、`dynamic-op-config.json`、`config-op-config.json`）
+- `tests/conformance/.generated/<plan>-op-config.json`（`basic-op-config.json`、`implicit-op-config.json`、`hybrid-op-config.json`、`dynamic-op-config.json`、`config-op-config.json`、`formpost-basic-op-config.json`、`formpost-implicit-op-config.json`、`formpost-hybrid-op-config.json`）
 - `tests/conformance/.generated/oidc-clients.json`
 - `tests/conformance/.generated/metadata.json`
 - `tests/conformance/.generated/test-plan.txt`（`run-test-plan.py` に渡すテストプランの文字列）
@@ -318,7 +371,7 @@ GitHub Actions workflowは `.github/workflows/conformance.yml` に定義して�
 
 GitHub Actionsの `OpenID Conformance` workflowを選び、以下を指定して実行します。
 
-- `plan`: `basic`、`implicit`、`hybrid`、`dynamic`、`config` のいずれか。デフォルトは `basic`。
+- `plan`: `basic`、`implicit`、`hybrid`、`dynamic`、`config`、`formpost-basic`、`formpost-implicit`、`formpost-hybrid` のいずれか。デフォルトは `basic`。
 - `sample_app`: `hono-cloudflare`, `express-flyio`, `fastify-flyio`, `nextjs-vercel` のいずれか。
 - `suite_image_tag`: OpenID Foundation Conformance Suite image tag。通常は `latest`。
 
@@ -339,7 +392,7 @@ Suiteが失敗した場合でも、以下を `oidf-<plan>-op-conformance` artifa
 Pull Requestに `run-conformance` labelが付いている場合もworkflowを実行します。
 Conformance Suiteは重いので通常のPR経路からは外し、必要な変更に対してmaintainerが
 Basic OP checkを要求できるようにしています。
-このときは Basic OP、Implicit OP、Hybrid OP、Dynamic OP、Config OP の5つのプランを、別々のjob（`basic-op`、`implicit-op`、`hybrid-op`、`dynamic-op`、`config-op`）で実行します。
+このときは Basic OP、Implicit OP、Hybrid OP、Dynamic OP、Config OP と、Form Post OP の3つの、8つのプランを、別々のjob（`basic-op`、`implicit-op`、`hybrid-op`、`dynamic-op`、`config-op`、`formpost-basic-op`、`formpost-implicit-op`、`formpost-hybrid-op`）で実行します。
 
 PR triggerの対象pathは以下に限定しています。
 
@@ -555,12 +608,40 @@ op サービスに `pnpm_config_verify_deps_before_run: "false"` を渡した `1
 `hono-cloudflare` の Dynamic OP は、取り込む前と同じく 13 PASSED、3 SKIPPED（想定どおり）、823 SUCCESS / 0 FAILURE / 0 WARNING だった。
 `express-flyio` の Dynamic OP は、13 PASSED、3 SKIPPED（想定どおり）、821 SUCCESS / 0 FAILURE / 0 WARNING だった。
 
+### Form Post OP（2026-12-06、CI）
+
+Form Post OP の3つのプランは、GitHub Actions の `OpenID Conformance` workflow の手動実行（`plan: formpost-basic`、`formpost-implicit`、`formpost-hybrid`）で、`samples/hono-cloudflare` に対して実行した。
+Conformance Suite は、`registry.gitlab.com/openid/conformance-suite:latest` の Docker image を使った。
+手元の環境では、Suite の image の取得（GitLab のレジストリの CDN）も、ソースからのビルド（Google の Maven リポジトリ）も接続を拒否されたので、ローカルでは実行していない。
+
+OP が Request Object の `response_mode` を使うようにした後（`24bf764`）は、3つのプランのすべての module が PASSED で、どの実行も exit 0 だった。
+
+| プラン | 自動の module | 結果 | condition |
+|---|---|---|---|
+| Form Post Basic OP | 32 | 32 PASSED | 2052 SUCCESS / 0 FAILURE / 0 WARNING |
+| Form Post Implicit OP | 48 | 48 PASSED | 2376 SUCCESS / 0 FAILURE / 0 WARNING |
+| Form Post Hybrid OP | 87 | 87 PASSED | 6461 SUCCESS / 0 FAILURE / 0 WARNING |
+
+最初の実行（`0776533`）では、どのプランでも Request Object の2つの module が、response type ごとに1組ずつ FAILED だった（[Request Object の `response_mode`](#request-object-の-response_mode)）。
+
+| プラン | 自動の module | 結果 | condition |
+|---|---|---|---|
+| Form Post Basic OP | 32 | 30 PASSED、2 FAILED | 1998 SUCCESS / 8 FAILURE / 0 WARNING |
+| Form Post Implicit OP | 48 | 44 PASSED、4 FAILED | 2318 SUCCESS / 12 FAILURE / 0 WARNING |
+| Form Post Hybrid OP | 87 | 81 PASSED、6 FAILED | 6257 SUCCESS / 18 FAILURE / 0 WARNING |
+
+ほかの module は、最初の実行から FAILURE も WARNING も 0 だった。
+`form_post` に固有の検査（コールバックが `POST` であること、本文が `application/x-www-form-urlencoded` であること、認可コードとエラーが URL のクエリに無いこと）は、Request Object の module も含めて、どの module でも通った。
+`oidcc-response-type-missing` も、`response_type` の無い要求へのエラーを `form_post` で返して PASSED だった。
+manual review が必要な module は、CI では `CONFORMANCE_SKIP_MANUAL_REVIEW=1` で除いている。
+ほかの3つのサンプルでは、まだ実行していない。
+
 ## 実行時間
 
 - `op` サービスは Discovery に応答するまで healthy にならず、`op-tls` と `runner` は healthy になってから起動します。OP が起動しない場合は、約3分で `docker compose up` が失敗します。
 - `op` サービスはリポジトリを読み取り専用でマウントするので、`wrangler dev`（`hono-cloudflare`）が書き込む `samples/<サンプル>/.wrangler/` だけを tmpfs にしています。マウントポイントは `run-op.sh` が作ります。
 - OP のデータは `/tmp` に置きます。`hono-cloudflare` の D1 は `OIDC_D1_PERSIST_PATH`、node:sqlite を使う `express-flyio`、`fastify-flyio`、`nextjs-vercel` のデータベースは `OIDC_SQLITE_PATH` で指定します（既定の `.data/oidc.sqlite` は読み取り専用のリポジトリの中なので、OP が起動しません）。
-- manual review が必要な module は screenshot の提出を待つので、`run-test-plan.py` は1つにつき240秒待ってから打ち切ります。`CONFORMANCE_SKIP_MANUAL_REVIEW=1` はこの待ち時間（Basic OP は3つで約12分、Implicit OP は6つで約24分、Hybrid OP は9つで約36分、Dynamic OP は7つで約28分）を省きます。`oidcc-server-rotate-keys` は人が Start を押すまで始まらないので、無人の実行では必ず打ち切られます。
+- manual review が必要な module は screenshot の提出を待つので、`run-test-plan.py` は1つにつき240秒待ってから打ち切ります。`CONFORMANCE_SKIP_MANUAL_REVIEW=1` はこの待ち時間（Basic OP は3つで約12分、Implicit OP は6つで約24分、Hybrid OP は9つで約36分、Dynamic OP は7つで約28分、Form Post OP の3つのプランは元のプランと同じ）を省きます。`oidcc-server-rotate-keys` は人が Start を押すまで始まらないので、無人の実行では必ず打ち切られます。
 - Dynamic OP の `oidcc-refresh-token-rp-key-rotation` は、Suite がクライアントの鍵を入れ替えてから60秒待つので、1分ほどかかります。
 - 設定は `alias` を持つので、`run-test-plan.py` は module を並列に実行しません。
 
@@ -576,6 +657,7 @@ manual review を前提とする module があります。
 
 Implicit OP のプランにも同じ3つの module があり、Suite はそれぞれを `response_type=id_token` と `id_token token` で実行します。
 Hybrid OP のプランでは、`response_type=code id_token`、`code token`、`code id_token token` の3通りで実行します。
+Form Post OP の3つのプランは、module を実行する元のプランと同じ回数だけ、この3つの module を `response_mode=form_post` で実行します。
 
 Dynamic OP のプランでは、次の7つの module が人手を要します。
 
@@ -598,7 +680,7 @@ module でも automation 全体を `INTERRUPTED` にせず、manual review 待�
 このパターンを Suite のベース URL から始めるのは、認可リクエストの `redirect_uri` クエリにもコールバック URL が入るためです。
 `*/test/*/callback*` だと OP の error page の URL にも一致し、browser automation は届かない `submission_complete` を待って timeout します。
 
-manual review を人手で完了する場合は、サービスを残したまま実行します（Implicit OP では `conformance:implicit-op`、Hybrid OP では `conformance:hybrid-op`、Dynamic OP では `conformance:dynamic-op`）。
+manual review を人手で完了する場合は、サービスを残したまま実行します（Implicit OP では `conformance:implicit-op`、Hybrid OP では `conformance:hybrid-op`、Dynamic OP では `conformance:dynamic-op`、Form Post OP では `conformance:formpost-basic-op`、`conformance:formpost-implicit-op`、`conformance:formpost-hybrid-op`）。
 
 ```bash
 CONFORMANCE_KEEP_SERVICES=1 pnpm run conformance:basic-op

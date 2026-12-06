@@ -9,7 +9,8 @@ RESULTS_DIR="${CONFORMANCE_DIR}/results"
 COMPOSE_FILE="${CONFORMANCE_DIR}/docker-compose.yml"
 
 # The certification plan of the run: basic (the default), implicit, hybrid,
-# dynamic or config (create-op-config.mjs).
+# dynamic, config, formpost-basic, formpost-implicit or formpost-hybrid
+# (create-op-config.mjs).
 PLAN="${1:-${CONFORMANCE_PLAN:-basic}}"
 SAMPLE_APP="${CONFORMANCE_SAMPLE_APP:-hono-cloudflare}"
 CONFORMANCE_OP_ISSUER="${CONFORMANCE_OP_ISSUER:-https://op-tls:3443}"
@@ -41,8 +42,23 @@ case "${PLAN}" in
     # The Config OP plan reads the discovery document only.
     DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=0
     ;;
+  formpost-basic)
+    # The Form Post Basic OP plan runs the modules of the Basic OP plan with
+    # response_mode=form_post, so it exchanges codes without PKCE too.
+    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1
+    ;;
+  formpost-implicit)
+    # The Form Post Implicit OP plan issues no authorization code, as the
+    # Implicit OP plan does not.
+    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=0
+    ;;
+  formpost-hybrid)
+    # The Form Post Hybrid OP plan runs the modules of the Hybrid OP plan with
+    # response_mode=form_post, so it exchanges codes without PKCE too.
+    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1
+    ;;
   *)
-    echo "Unsupported CONFORMANCE_PLAN \"${PLAN}\". Expected one of: basic, implicit, hybrid, dynamic, config" >&2
+    echo "Unsupported CONFORMANCE_PLAN \"${PLAN}\". Expected one of: basic, implicit, hybrid, dynamic, config, formpost-basic, formpost-implicit, formpost-hybrid" >&2
     exit 1
     ;;
 esac

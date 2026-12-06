@@ -70,6 +70,7 @@ export default defineConfig({
           label: '対応の台帳',
           items: [
             { label: '台帳の読み方', slug: 'ledger' },
+            { label: '認可エンドポイント', items: [{ autogenerate: { directory: 'ledger/authorize' } }] },
             { label: 'トークンエンドポイント', items: [{ autogenerate: { directory: 'ledger/token' } }] },
           ],
         },

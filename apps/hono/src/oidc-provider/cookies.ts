@@ -138,6 +138,9 @@ export function isSameOriginFormPost(
 export const CROSS_ORIGIN_FORM_POST_MESSAGE =
   'This form can only be submitted from the authorization server itself.';
 
+/** The error code of a form POST isSameOriginFormPost() refuses, for an error page that names the error by its code. */
+export const CROSS_ORIGIN_FORM_POST_ERROR = 'cross_origin_request';
+
 /**
  * セッションの Cookie を消す `Set-Cookie` を返す。
  *

@@ -1,4 +1,9 @@
-import { getAuthTransaction, validateTransactionId, type AuthTransaction } from '@maronn-openid-connect/core';
+import {
+  AuthTransactionErrorCode,
+  getAuthTransaction,
+  validateTransactionId,
+  type AuthTransaction,
+} from '@maronn-openid-connect/core';
 import { parseTransactionId } from '../../../cookies.js';
 import type { ProviderDependencies } from '../../../dependencies.js';
 import { type LoginError, transactionErrorOutcome } from '../screen.js';
@@ -16,7 +21,11 @@ export const meta = step({
   removable: false,
 });
 
-/** What the step reads from the request (transactionReferenceOf() of ../request.ts). */
+/**
+ * What the step reads from the request: transactionReferenceOf() of
+ * ../request.ts, or the mapper of a page that has no Request (the login page
+ * of Next.js).
+ */
 export interface TransactionReferenceInput {
   /** The Cookie header, which carries the transaction cookie /authorize set; null when absent. */
   cookie: string | null;
@@ -30,6 +39,7 @@ export interface TransactionReferenceInput {
  * トランザクションの ID は、`/authorize` が設定したトランザクションの Cookie（cookies.ts の `buildTransactionCookie()`）から読み、トランザクションはストアから読み込む（`loadTransactionById()`）。
  * URL の `transaction_id` は、一つだけで空でないときに限って照合に使う（`urlTransactionIdOf()`）。
  * Cookie がないとき、トランザクションが見つからないとき（すでに終わったものを含む）、期限切れのときは、代わりに表示するエラー（ステータスコード 400）を返す。
+ * Cookie がないときのエラーコードは、ID が一致しないときと同じ `invalid_transaction_binding` である。
  *
  * @throws ストアの読み込みで `AuthTransactionError` 以外のエラーが起きたときは、それをそのまま投げる。
  * @spec OIDC Core 1.0 §3.1.2.3
@@ -43,6 +53,7 @@ export async function loadTransaction(
   if (!transactionId) {
     return {
       kind: 'error',
+      code: AuthTransactionErrorCode.InvalidTransactionBinding,
       error: 'No authorization request is in progress in this browser. Start again from the application.',
       statusCode: 400,
     };

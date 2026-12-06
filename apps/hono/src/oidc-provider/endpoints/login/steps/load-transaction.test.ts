@@ -12,7 +12,13 @@ import { loadTransaction, loadTransactionById, type TransactionReferenceInput } 
 
 const NO_TRANSACTION_MESSAGE =
   'No authorization request is in progress in this browser. Start again from the application.';
-const INVALID_BINDING = { kind: 'error', error: 'Invalid authorization transaction.', statusCode: 400 };
+const INVALID_BINDING = {
+  kind: 'error',
+  code: 'invalid_transaction_binding',
+  error: 'Invalid authorization transaction.',
+  statusCode: 400,
+};
+const NO_TRANSACTION = { kind: 'error', code: 'invalid_transaction_binding', error: NO_TRANSACTION_MESSAGE, statusCode: 400 };
 
 /** What a request to /login?transaction_id=txn-1 carries, with the Cookie header given. */
 function reference(cookie: string | null, urlTransactionIds: readonly string[] = [TRANSACTION_ID]): TransactionReferenceInput {
@@ -38,11 +44,12 @@ describe('loadTransaction', () => {
     });
   });
 
-  it('should answer 400 when the browser has no transaction cookie', async () => {
+  // Without the cookie no transaction is bound to this browser: the code is the one of a mismatched reference.
+  it('should answer 400 with invalid_transaction_binding when the browser has no transaction cookie', async () => {
     const { deps } = await dependenciesWithTransaction();
 
-    expect(await loadTransaction(deps, reference(null))).toEqual({ kind: 'error', error: NO_TRANSACTION_MESSAGE, statusCode: 400 });
-    expect(await loadTransaction(deps, reference('theme=dark'))).toEqual({ kind: 'error', error: NO_TRANSACTION_MESSAGE, statusCode: 400 });
+    expect(await loadTransaction(deps, reference(null))).toEqual(NO_TRANSACTION);
+    expect(await loadTransaction(deps, reference('theme=dark'))).toEqual(NO_TRANSACTION);
   });
 
   it('should answer 400 when the transaction of the cookie is not stored', async () => {
@@ -50,6 +57,7 @@ describe('loadTransaction', () => {
 
     expect(await loadTransaction(deps, reference(transactionCookie('finished-txn'), ['finished-txn']))).toEqual({
       kind: 'error',
+      code: 'transaction_not_found',
       error: 'Auth transaction not found. The session may have expired.',
       statusCode: 400,
     });
@@ -62,6 +70,7 @@ describe('loadTransaction', () => {
 
     expect(await loadTransaction(deps, reference(transactionCookie()))).toEqual({
       kind: 'error',
+      code: 'transaction_expired',
       error: 'Auth transaction has expired. Please start the authorization flow again.',
       statusCode: 400,
     });

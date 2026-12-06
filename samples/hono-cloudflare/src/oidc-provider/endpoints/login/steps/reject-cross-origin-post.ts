@@ -1,4 +1,4 @@
-import { isSameOriginFormPost, CROSS_ORIGIN_FORM_POST_MESSAGE } from '../../../cookies.js';
+import { isSameOriginFormPost, CROSS_ORIGIN_FORM_POST_ERROR, CROSS_ORIGIN_FORM_POST_MESSAGE } from '../../../cookies.js';
 import type { ProviderDependencies } from '../../../dependencies.js';
 import type { LoginError } from '../screen.js';
 import { step } from '../../step.js';
@@ -23,7 +23,7 @@ export interface FormPostOriginInput {
 }
 
 /**
- * フォームの送信元が別オリジンなら 403 のエラーを返す。
+ * フォームの送信元が別オリジンなら 403 のエラー（`cross_origin_request`）を返す。
  *
  * 送信元は、ブラウザが付ける `Sec-Fetch-Site` と `Origin` のヘッダーで判定する（cookies.ts の `isSameOriginFormPost()`）。
  * `Origin` は、設定の `issuer` のオリジンと比べる。
@@ -35,5 +35,7 @@ export function rejectCrossOriginFormPost(
   input: FormPostOriginInput,
 ): LoginError | undefined {
   const sameOrigin = isSameOriginFormPost(input, deps.config.issuer);
-  return sameOrigin ? undefined : { kind: 'error', error: CROSS_ORIGIN_FORM_POST_MESSAGE, statusCode: 403 };
+  return sameOrigin
+    ? undefined
+    : { kind: 'error', code: CROSS_ORIGIN_FORM_POST_ERROR, error: CROSS_ORIGIN_FORM_POST_MESSAGE, statusCode: 403 };
 }

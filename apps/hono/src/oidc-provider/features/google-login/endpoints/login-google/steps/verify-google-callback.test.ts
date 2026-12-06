@@ -86,6 +86,7 @@ describe('verifyGoogleLoginCallback', () => {
 
     expect(replay).toEqual({
       kind: 'error',
+      code: 'login_nonce_not_found',
       error: 'login_nonce_not_found',
       errorDescription:
         'Google login attempt not found. The login page may have expired or the credential was already used.',
@@ -100,6 +101,7 @@ describe('verifyGoogleLoginCallback', () => {
 
     expect(await verifyGoogleLoginCallback(c, googleLogin)).toEqual({
       kind: 'error',
+      code: 'csrf_token_missing_in_cookie',
       error: 'csrf_token_missing_in_cookie',
       errorDescription: 'No CSRF token in Cookie.',
       statusCode: 400,
@@ -117,6 +119,7 @@ describe('verifyGoogleLoginCallback', () => {
 
     expect(await verifyGoogleLoginCallback(c, googleLogin)).toEqual({
       kind: 'error',
+      code: 'invalid_id_token',
       error: 'invalid_id_token',
       errorDescription: 'Token used too late',
       statusCode: 401,
@@ -128,6 +131,7 @@ describe('verifyGoogleLoginCallback', () => {
 
     expect(await verifyGoogleLoginCallback(c, { ...googleLogin, hostedDomain: 'example.com' })).toEqual({
       kind: 'error',
+      code: 'invalid_hosted_domain',
       error: 'invalid_hosted_domain',
       errorDescription: 'ID token hd does not match the allowed hosted domain',
       statusCode: 403,
@@ -139,6 +143,7 @@ describe('verifyGoogleLoginCallback', () => {
 
     expect(await verifyGoogleLoginCallback(c, { ...googleLogin, requireVerifiedEmail: true })).toEqual({
       kind: 'error',
+      code: 'email_not_verified',
       error: 'email_not_verified',
       errorDescription: 'ID token email is not verified',
       statusCode: 403,
@@ -150,6 +155,7 @@ describe('verifyGoogleLoginCallback', () => {
 
     expect(await verifyGoogleLoginCallback(c, googleLogin)).toEqual({
       kind: 'error',
+      code: 'account_not_linked',
       error: 'account_not_linked',
       errorDescription: 'This Google account is not linked to a user of this provider.',
       statusCode: 403,

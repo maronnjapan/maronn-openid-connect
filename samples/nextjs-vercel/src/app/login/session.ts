@@ -1,7 +1,8 @@
 /**
- * Starting the OP browser session once the End-User is authenticated — shared
- * by every login method (the password form’s Route Handler and the Google
- * callback in login/google/route.ts).
+ * Starting the OP browser session once the End-User is authenticated with
+ * Google: the callback in (google-login)/login/google/route.ts. The password
+ * form's Route Handler (submit/route.ts) runs the steps of the login endpoint
+ * (_oidc-provider/endpoints/login/steps/) instead, which do the same.
  */
 import { cookies } from 'next/headers';
 import { generateRandomString, type AuthTransaction } from '@maronn-openid-connect/core';

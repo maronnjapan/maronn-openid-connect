@@ -35,7 +35,7 @@ export const contribution = contribute({
  * 設定と `nonce` のストアは、依存から読む。
  *
  * ログインフォームを描画するたびに、このトランザクションに対応付けた新しい `nonce` を発行する。
- * リダイレクトモードの POST にはトランザクションを示す値がほかにないので、`login_uri` の処理（`endpoints/login-google/`）は、Google が ID トークンに入れて返すこの `nonce` から認可リクエストを特定する。
+ * リダイレクトモードの POST にはトランザクションを示す値がほかにないので、`login_uri` の処理（`POST /login/google`）は、Google が ID トークンに入れて返すこの `nonce` から認可リクエストを特定する。
  * `hostedDomain` が一つの文字列のときだけ、アカウントの選択をそのドメインに絞る（`data-hd`）。
  */
 export async function buildGoogleSignIn(

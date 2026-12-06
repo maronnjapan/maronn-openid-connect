@@ -21,11 +21,23 @@
  * blocks that name it in the route.ts files and the lines of its steps in the
  * endpoint.ts beside them.
  */
+import type { ReactNode } from 'react';
 import type { AuthorizationResponseType } from '@maronn-openid-connect/core';
 import type { AuthorizationResponseModeHandler } from '../../authorize/response-mode';
-import type { LoginMethod } from '../../login/login-method';
 import type { ProviderConfig } from '../config';
 import type { BaseProviderDependencies, ProviderDependencies } from '../dependencies';
+import type { LoginMethod } from '../endpoints/login/login-method';
+
+/**
+ * A way to sign in a feature adds to the login page: what the method shows
+ * for a transaction (describe, which the describe-login-screen step calls)
+ * and what the login page renders that as (render, which app/login/page.tsx
+ * calls).
+ */
+export interface FeatureLoginMethod<TView = unknown> extends LoginMethod<TView> {
+  /** What the login page shows below the form for the values describe() returned. */
+  render(view: TView): ReactNode;
+}
 
 /** The signing keys of the dependencies, which provider.ts loads for each request (dependencies()). */
 export type SigningKeyDependency = 'signingKeys' | 'idTokenSigningKeys' | 'userinfoSigningKeys';
@@ -88,7 +100,7 @@ export interface Feature {
     readonly responseTypes?: readonly AuthorizationResponseType[];
   };
   /** Ways to sign in that the login page offers next to the password form. */
-  readonly loginMethods?: readonly LoginMethod[];
+  readonly loginMethods?: readonly FeatureLoginMethod[];
   /**
    * Headers of the CORS policy of the endpoints clients call directly
    * (clientCors of http.ts: token, userinfo, introspect, revoke, par, ...),
@@ -225,6 +237,6 @@ export function corsHeadersOf(features: readonly Feature[]): { allowHeaders: str
  *
  * ログイン画面で、パスワードのフォームのほかに示すログイン方法を、機能の順に並べる。
  */
-export function loginMethodsOf(features: readonly Feature[]): LoginMethod[] {
+export function loginMethodsOf(features: readonly Feature[]): FeatureLoginMethod[] {
   return features.flatMap((feature) => feature.loginMethods ?? []);
 }

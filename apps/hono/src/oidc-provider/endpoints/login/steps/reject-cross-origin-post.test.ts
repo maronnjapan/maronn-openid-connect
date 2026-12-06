@@ -4,6 +4,7 @@ import { rejectCrossOriginFormPost, type FormPostOriginInput } from './reject-cr
 
 const CROSS_ORIGIN_ERROR = {
   kind: 'error',
+  code: 'cross_origin_request',
   error: 'This form can only be submitted from the authorization server itself.',
   statusCode: 403,
 };
@@ -19,7 +20,7 @@ describe('rejectCrossOriginFormPost', () => {
     expect(await rejectWith({ secFetchSite: 'same-origin' })).toBeUndefined();
   });
 
-  it('should refuse a form posted from a sibling subdomain with 403', async () => {
+  it('should refuse a form posted from a sibling subdomain with cross_origin_request and 403', async () => {
     expect(await rejectWith({ secFetchSite: 'same-site' })).toEqual(CROSS_ORIGIN_ERROR);
   });
 

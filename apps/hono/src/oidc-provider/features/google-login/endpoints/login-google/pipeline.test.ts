@@ -84,6 +84,7 @@ describe('completeGoogleLogin', () => {
 
     expect(outcome).toEqual({
       kind: 'error',
+      code: 'csrf_token_missing_in_cookie',
       error: 'csrf_token_missing_in_cookie',
       errorDescription: 'No CSRF token in Cookie.',
       statusCode: 400,
@@ -98,6 +99,7 @@ describe('completeGoogleLogin', () => {
 
     expect(outcome).toEqual({
       kind: 'error',
+      code: 'transaction_not_found',
       error: 'Auth transaction not found. The session may have expired.',
       statusCode: 400,
     });

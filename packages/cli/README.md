@@ -154,7 +154,7 @@ Express と Fastify の生成物も画面は hono/jsx のままなので、`hono
 | `/authorize` | 認可エンドポイント（`response_type=code`、PKCE S256、`prompt` / `max_age` / `claims` / `acr_values` / Request Object 対応。`implicit-flow` 有効時は `response_type=id_token token` と `id_token` に、`hybrid-flow` 有効時は `code id_token` / `code token` / `code id_token token` にも答える） |
 | `/token` | トークンエンドポイント（`authorization_code` / `refresh_token` グラント、`client_secret_basic` / `client_secret_post` / public client） |
 | `/userinfo` | UserInfo エンドポイント（Bearer トークン、scope 別クレーム） |
-| `/login`, `/consent` | ログイン画面と同意画面。ルート（GET / POST）と描画は `endpoints/login/page.tsx` と `endpoints/consent/page.tsx`、認証と同意の判断は同じディレクトリの `pipeline.ts` が呼ぶステップが担当する（差し替え可能なデフォルト UI 付き。Next.js はページと、ログインは Server Action、同意は Route Handler） |
+| `/login`, `/consent` | ログイン画面と同意画面。ルート（GET / POST）と描画は `endpoints/login/page.tsx` と `endpoints/consent/page.tsx`、認証と同意の判断は同じディレクトリの `pipeline.ts` が呼ぶステップが担当する（差し替え可能なデフォルト UI 付き。Next.js は画面がページ、フォームの送信先が Route Handler） |
 | `/login/google` | Sign in with Google の `login_uri`（Google が ID トークンを POST する先。`google-login` 有効時） |
 | `/.well-known/openid-configuration` | Discovery メタデータ |
 | `/.well-known/jwks.json` | JWKS（公開鍵） |
@@ -187,7 +187,7 @@ UI を変える場所は、変えたい範囲で選ぶ。
 - **画面遷移を変える**（ログイン後の遷移先、エラー時の見せ方など）→ `page.tsx` で `redirectWithCookies()` / `withCookies()`（`pages/respond.ts`）を呼んでいる箇所。付けるべき Cookie は outcome の `cookies` にそのまま入っている
 - **非リダイレクトの認可エラー（OIDC Core 1.0 §3.1.2.2）の見せ方を変える** → `pages/errors.tsx` の `renderAuthorizationErrorPage()`
 
-フォームの `name`（`csrf_token` / `username` / `password`、同意の `action=approve|deny`）は `page.tsx` が入口の関数へ渡す入力なので、画面を差し替えても維持する。トランザクション Cookie と `csrf_token` の照合は `login` と `consent` のステップ（`load-transaction`、`validate-csrf-token`、`reject-cross-origin-post`）が行い、機能が足すログイン手段（google-login のボタンなら `features/google-login/login-method.tsx` の `buildGoogleSignIn()`）は `describe-login-screen` のステップが描画済みの部品にして渡すので、`page.tsx` は返ってきた結果を描くだけでよい。
+フォームの `name`（`csrf_token` / `username` / `password`、同意の `action=approve|deny`）は `page.tsx` が入口の関数へ渡す入力なので、画面を差し替えても維持する。トランザクション Cookie と `csrf_token` の照合は `login` と `consent` のステップ（`load-transaction`、`validate-csrf-token`、`reject-cross-origin-post`）が行い、機能が足すログイン手段（google-login のボタンなら `features/google-login/login-method.tsx`）は、`describe-login-screen` のステップが `describe()` で表示内容（google-login なら `sign-in.ts` の `buildGoogleSignIn()` が組み立てるボタンの設定）を集め、`page.tsx` が同じ手段の `render()` で描く。`page.tsx` は返ってきた結果を描くだけでよい。
 
 ### 機能の差し込み
 
@@ -413,8 +413,10 @@ src/app/
 │   ├── features/<id>/              # 機能のコード。設定（config.ts）、ストア（store.ts）、Route Handler のブロックから呼ぶ関数
 │   ├── shared.ts                   # shared()：モジュール層をまたいで、プロセスに 1 つの値を持つ
 │   ├── endpoint.ts                 # route.ts の隣の endpoint.ts が使う defineEndpoint() の型
-│   ├── http.ts                     # CORS、キャッシュ禁止の JSON 応答、パラメータ重複の検出、エラーページへのリダイレクトなど、Route Handler と Server Action 共通の部品
-│   ├── transaction.ts              # ログインと同意が続ける認可トランザクションを Cookie から取得（無ければ notFound()）し、フォームの送信元を確かめる
+│   ├── dependencies.ts             # ステップに渡す依存（ProviderDependencies）の型。provider.ts の dependencies() が組み立てる
+│   ├── endpoints/                  # Hono の生成物と同じステップ（endpoints/<endpoint>/steps/）
+│   ├── http.ts                     # CORS、キャッシュ禁止の JSON 応答、パラメータ重複の検出、エラーページへのリダイレクトなど、Route Handler とページ共通の部品
+│   ├── transaction.ts              # 同意画面が続ける認可トランザクションを Cookie から取得する（無ければ notFound()）
 │   ├── html.ts                     # Route Handler が返す画面（device / CIBA / RP-Initiated Logout）の HTML 応答
 │   ├── error-view.tsx              # エラー画面の共通レイアウト（oidc-error、not-found、error の各画面が使う）
 │   └── db/                         # データの読み書き。--db 無しはメモリ（instance.ts は --db sql / kv のときだけ生成する）
@@ -426,9 +428,9 @@ src/app/
 ├── .well-known/openid-configuration/route.ts / endpoint.ts
 ├── .well-known/jwks.json/route.ts
 ├── login/page.tsx                  # ログイン画面（React Server Component）
-├── login/actions.ts                # ログインの Server Action
-├── login/session.ts                # OP セッションの開始（パスワードログインと Google ログインで共有）
-├── login/login-method.ts           # 機能がログイン画面に足すログイン手段の型
+├── login/submit/route.ts / endpoint.ts  # ログインフォームの POST を受ける Route Handler
+├── login/request.ts                # ページの headers() と searchParams、フォームの値をステップの入力にする
+├── login/session.ts                # OP セッションの開始（Google ログインのコールバックが使う）
 ├── login/not-found.tsx             # トランザクションが無いとき（notFound()）の画面。HTTP 404
 ├── login/error.tsx                 # 想定外の例外のときの画面（error boundary）
 ├── consent/page.tsx                # 同意画面
@@ -469,19 +471,20 @@ export default nextConfig;
 
 機能のエンドポイントは、機能 ID を名前にしたルートグループ `(<feature-id>)/` に入る。ルートグループの名前は URL に現れないので、`(introspection)/introspect/route.ts` は `POST /introspect` に、`(google-login)/login/google/route.ts` は `POST /login/google` になる。実験的機能と拡張機能のルートグループは `(par)`、`(device-authorization-grant)`、`(ciba)`、`(rp-initiated-logout)`、`(dynamic-client-registration)`、`(google-login)` で、`generate` は有効な機能のルートグループと `_oidc-provider/features/<id>/` だけを写す。
 
-機能がどの OP にもある処理に入る方法は 2 つある。1 つは `_oidc-provider/features/feature.ts` のフックで、`discovery`、`config`、`context`（`provider.ts` が作る `clientResolver` の置き換え）、`token.grants`、`authorize.responseModes`、`authorize.responseTypes`（`code` のほかに答える `response_type` の名前）、`loginMethods`、`cors`（`http.ts` の `clientCors` に加えるヘッダー）がある。エンドポイントはルートグループの Route Handler になるので、Hono の生成物の `routes` に当たるフックは無い。もう 1 つは Route Handler の中の所有者付きブロックである。`authorize/route.ts`、`consent/decision/route.ts`、`token/route.ts`、`userinfo/route.ts`、`(introspection)/introspect/route.ts`、`(par)/par/route.ts`、`(dynamic-client-registration)/register/route.ts`、`.well-known/openid-configuration/route.ts` の処理は、マーカーコメント（`// [step-id] Label — Spec`、機能のブロックは `// [step-id] (feature: <id>) Label — Spec`）で区切られ、隣の `endpoint.ts` が `defineEndpoint()` でブロックごとのステップ ID、機能、読む値と作る値（`consumes` / `produces`）を並べる。Implicit Flow のトークンは、`authorize/route.ts` の `issueAuthorizationResponse()`（`prompt=none` と同意済みの SSO が認可コードを発行する関数）と `consent/decision/route.ts` にある `implicit-flow` のブロックが、認可コードの代わりに返す。Hybrid Flow の認可コードとトークンは、同じ 2 か所にある `hybrid-flow` のブロックが返す。
+機能がどの OP にもある処理に入る方法は 2 つある。1 つは `_oidc-provider/features/feature.ts` のフックで、`discovery`、`config`、`context`（`provider.ts` が作る `clientResolver` の置き換え）、`token.grants`、`authorize.responseModes`、`authorize.responseTypes`（`code` のほかに答える `response_type` の名前）、`loginMethods`、`cors`（`http.ts` の `clientCors` に加えるヘッダー）がある。エンドポイントはルートグループの Route Handler になるので、Hono の生成物の `routes` に当たるフックは無い。もう 1 つは Route Handler の中の所有者付きブロックである。`authorize/route.ts`、`consent/decision/route.ts`、`login/submit/route.ts`、`token/route.ts`、`userinfo/route.ts`、`.well-known/openid-configuration/route.ts`、`.well-known/jwks.json/route.ts` と、機能の API エンドポイントの `route.ts`（`(introspection)/introspect/`、`(revocation)/revoke/`、`(par)/par/`、`(dynamic-client-registration)/register/`、`(device-authorization-grant)/device_authorization/`、`(ciba)/backchannel_authentication/`）の処理は、マーカーコメント（`// [step-id] Label — Spec`、機能のブロックは `// [step-id] (feature: <id>) Label — Spec`）で区切られ、隣の `endpoint.ts` が `defineEndpoint()` でブロックごとのステップ ID、機能、読む値と作る値（`consumes` / `produces`）を並べる。Implicit Flow のトークンは、`authorize/route.ts` の `issueAuthorizationResponse()`（`prompt=none` と同意済みの SSO が認可コードを発行する関数）と `consent/decision/route.ts` にある `implicit-flow` のブロックが、認可コードの代わりに返す。Hybrid Flow の認可コードとトークンは、同じ 2 か所にある `hybrid-flow` のブロックが返す。
 
 `generate` は、無効な機能のブロックとその import を `route.ts` から取り除き、そのブロックが作っていた値を後のブロックが読むなら、`endpoint.ts` の `produces` から決めた名前で `const <name> = undefined;` を残す。`endpoint.ts` からも、無効な機能のステップの行を消す。生成した後で機能を手で外すときは、`_oidc-provider/features/enabled.ts` にあるその機能の import の行と一覧の行、`_oidc-provider/features/<id>/`、ルートグループ `(<id>)/` に加えて、Route Handler にあるその機能のブロックも消す。
 
 ### 画面とエラーの表し方
 
-各 `route.ts` は `GET` / `POST` / `OPTIONS` などの HTTP メソッドを自分で export する。ログイン画面と同意画面は React のページなので、見た目は `page.tsx` を書き換える。判断はログインが Server Action の `login/actions.ts`、同意が Route Handler の `consent/decision/route.ts` にある。同意だけ Route Handler にしているのは、`form_post` の認可レスポンスが HTML のページで、Server Action はリダイレクトしか返せないためである。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要がある。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は各ディレクトリの `screens.ts`）として生成する。機能の設定は `_oidc-provider/features/<id>/config.ts` にある（例: PAR の `parConfig`、Token Exchange の `tokenExchangeConfig`、JARM の `jarmConfig`）。
+各 `route.ts` は `GET` / `POST` / `OPTIONS` などの HTTP メソッドを自分で export する。ログイン画面と同意画面は React のページなので、見た目は `page.tsx` を書き換える。判断はどちらも Route Handler にあり、ログインは `login/submit/route.ts`、同意は `consent/decision/route.ts` である。同意の判断を Server Action にしないのは、`form_post` の認可レスポンスが HTML のページで、Server Action はリダイレクトしか返せないためである。ログイン画面は、ログインの Route Handler と同じステップ（`load-transaction`、`describe-login-screen`）で描く内容を決める。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要がある。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は各ディレクトリの `screens.ts`）として生成する。機能の設定は `_oidc-provider/features/<id>/config.ts` にある（例: PAR の `parConfig`、Token Exchange の `tokenExchangeConfig`、JARM の `jarmConfig`）。
 
 OP がブラウザを止める場面は、Next.js の機能で表す。
 
-- 進行中の認可リクエストが無い（トランザクション Cookie が無い、または Cookie が指すトランザクションが不明か、完了済みか、期限切れ）: ページとログインの Server Action が `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示する。同意の判断を受ける Route Handler は、`oidc-error/page.tsx` へ 303 で送る。どちらの場合も、利用者はクライアントからやり直すしかない
+- 進行中の認可リクエストが無い（トランザクション Cookie が無い、または Cookie が指すトランザクションが不明か、完了済みか、期限切れ）: ページが `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示する。ログインフォームと同意の判断を受ける Route Handler は、`oidc-error/page.tsx` へ 303 で送る。どちらの場合も、利用者はクライアントからやり直すしかない
 - クライアントへ返してはいけないエラー（OIDC Core 1.0 §3.1.2.2。未登録の `redirect_uri`、CSRF トークンの不一致、ログイン試行回数の上限、判断を含まない同意の POST、Google ログインのコールバックの失敗など）: `redirect()` で `oidc-error/page.tsx` へ送る。Route Handler からは 303 でリダイレクトする
 - 想定外の例外（ストアの障害など）: `error.tsx`（error boundary）が表示する。本番の Next.js はエラーメッセージをブラウザへ渡さないので、画面にはサーバーログと突き合わせられる `digest` だけを出す
+- 署名鍵を読み込めない: Route Handler は 503 の `server_error` で応答し、ログイン画面はその場でエラー画面を描く。鍵を使わない処理も止めるのは、Hono / Express / Fastify と同じである
 
 これらの画面はどれも `_oidc-provider/error-view.tsx` の `ErrorView` で描くので、見た目はそこを書き換えれば揃って変わる。device / CIBA / RP-Initiated Logout の画面のエラーは、ステータスコード（403 / 429 など）を保つため、画面と同じく `_oidc-provider/html.ts` の HTML で返す。
 

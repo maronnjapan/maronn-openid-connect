@@ -138,6 +138,13 @@ export function toResponse(response: EndpointResponse, responseHeaders: Response
 }
 
 /**
+ * The error_description of the server_error the OP answers while the signing
+ * keys cannot be loaded: in the 503 of a Route Handler
+ * (signingKeysUnavailable()), and on the error screen a page renders instead.
+ */
+export const SIGNING_KEYS_UNAVAILABLE_DESCRIPTION = 'Failed to load signing key';
+
+/**
  * 署名鍵を使えないときの 503 のエラーレスポンスを返す。
  *
  * ボディは `server_error` のエラーの JSON である。
@@ -145,7 +152,7 @@ export function toResponse(response: EndpointResponse, responseHeaders: Response
  */
 export function signingKeysUnavailable(): Response {
   return Response.json(
-    { error: 'server_error', error_description: 'Failed to load signing key' },
+    { error: 'server_error', error_description: SIGNING_KEYS_UNAVAILABLE_DESCRIPTION },
     { status: 503 },
   );
 }
@@ -234,4 +241,28 @@ export function errorPagePath(error: string, errorDescription?: string): string 
  */
 export function redirectToErrorPage(error: string, errorDescription?: string): Response {
   return NextResponse.redirect(new URL(errorPagePath(error, errorDescription), config.issuer), 303);
+}
+
+/**
+ * ステップが返した画面のエラーで、OP のエラー画面へ 303 でリダイレクトする。
+ *
+ * エラーコードにはエラーの `code` を使い、説明には `errorDescription` を、なければ `error`（メッセージ）を使う。
+ * ログインのステップが返すエラー（`LoginError`）のように、クライアントへ返さずに OP にとどめるエラーに使う。
+ */
+export function redirectToErrorPageFor(error: { code: string; error: string; errorDescription?: string }): Response {
+  return redirectToErrorPage(error.code, error.errorDescription ?? error.error);
+}
+
+/**
+ * `location` へリダイレクトし、Cookie を設定する。
+ *
+ * ステータスコードは `status` で、渡さなければ 303 である。
+ * `cookies` の値ごとに `Set-Cookie` ヘッダーを一つ付ける。
+ */
+export function redirectWithCookies(location: URL, cookies: readonly string[], status = 303): Response {
+  const response = NextResponse.redirect(location, status);
+  for (const cookie of cookies) {
+    response.headers.append('Set-Cookie', cookie);
+  }
+  return response;
 }

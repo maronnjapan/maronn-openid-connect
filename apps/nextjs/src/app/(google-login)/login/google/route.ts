@@ -19,41 +19,16 @@ import { notFound } from 'next/navigation';
 import { NextResponse } from 'next/server';
 import { AuthTransactionError, buildTransactionPath, getAuthTransaction } from '@maronn-openid-connect/core';
 import {
-  getDefaultGoogleIdTokenVerifier,
   GoogleLoginError,
   handleGoogleLoginRedirect,
   resolveGoogleLoginSubject,
-  type GoogleAccountResolver,
-  type GoogleIdTokenPayload,
-  type GoogleIdTokenVerifier,
 } from '@maronn-openid-connect/google-login';
 import { readFormFields, redirectToErrorPage } from '../../../_oidc-provider/http';
-import { config, stores } from '../../../_oidc-provider/provider';
+import { assembledDependencies, config, stores } from '../../../_oidc-provider/provider';
 import { startSession } from '../../../login/session';
-import {
-  createGoogleLoginNonceStore,
-  googleAccountToFederatedIdentity,
-} from '../../../_oidc-provider/features/google-login/store';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-
-/**
- * Verifies the ID token Google posts: google-auth-library
- * (OAuth2Client.verifyIdToken) with a process-wide certificate cache. Replace
- * it for tests or a proxied environment.
- */
-const googleIdTokenVerifier: GoogleIdTokenVerifier = getDefaultGoogleIdTokenVerifier();
-
-/**
- * Maps a verified Google account to the OP subject: just-in-time provisioning
- * through the user store (userStore.linkFederatedIdentity), keyed by the
- * Google sub.
- */
-const googleAccountResolver: GoogleAccountResolver = {
-  resolveSubject: async (account: GoogleIdTokenPayload) =>
-    (await stores.userStore.linkFederatedIdentity(googleAccountToFederatedIdentity(account))).sub,
-};
 
 /**
  * ID トークンでログインし、同意画面へリダイレクトする。
@@ -80,13 +55,15 @@ export async function POST(request: Request): Promise<Response> {
       params: await readFormFields(request),
       cookieHeader: request.headers.get('Cookie'),
       clientId: googleLogin.clientId,
-      verifier: googleIdTokenVerifier,
-      nonceStore: createGoogleLoginNonceStore(stores.upstreamLoginStore),
+      // The verifier, the nonce store and the account resolver the feature puts
+      // into the dependencies (features/google-login/feature.ts).
+      verifier: assembledDependencies.googleIdTokenVerifier,
+      nonceStore: assembledDependencies.googleLoginNonceStore,
       hostedDomain: googleLogin.hostedDomain,
       requireVerifiedEmail: googleLogin.requireVerifiedEmail,
     });
     transactionId = login.transactionId;
-    subject = await resolveGoogleLoginSubject(login.account, googleAccountResolver);
+    subject = await resolveGoogleLoginSubject(login.account, assembledDependencies.googleAccountResolver);
   } catch (error) {
     // `nonce` を検証するまでは、どのトランザクションの POST なのか OP には分からない。
     // そのため、失敗したときはクライアントにリダイレクトせず、OP のエラーページで終える。

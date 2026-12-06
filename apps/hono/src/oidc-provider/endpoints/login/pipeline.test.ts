@@ -63,6 +63,7 @@ describe('submitLogin', () => {
 
       expect(await submitLogin(deps, request, submission())).toEqual({
         kind: 'error',
+        code: 'cross_origin_request',
         error: 'This form can only be submitted from the authorization server itself.',
         statusCode: 403,
       });
@@ -79,7 +80,7 @@ describe('submitLogin', () => {
       const before = db.transactions.get('auth_txn:' + TRANSACTION_ID);
 
       expect(await submitLogin(deps, request, { ...submission('wrong-password'), transactionId })).toEqual({
-        kind: 'error', error: 'Invalid authorization transaction.', statusCode: 400,
+        kind: 'error', code: 'invalid_transaction_binding', error: 'Invalid authorization transaction.', statusCode: 400,
       });
       expect(db.transactions.get('auth_txn:' + TRANSACTION_ID)).toEqual(before);
       expect(db.browserSessions.size).toBe(0);
@@ -91,6 +92,7 @@ describe('submitLogin', () => {
 
       expect(await submitLogin(deps, request, submission('correct-password', 'csrf-of-another-transaction'))).toEqual({
         kind: 'error',
+        code: 'invalid_csrf_token',
         error: 'Invalid CSRF token.',
         statusCode: 403,
       });

@@ -56,6 +56,7 @@ export async function verifyGoogleLoginCallback(
     if (!(error instanceof GoogleLoginError)) throw error;
     return {
       kind: 'error',
+      code: error.code,
       error: error.code,
       errorDescription: error.message,
       statusCode: error.httpStatusCode,

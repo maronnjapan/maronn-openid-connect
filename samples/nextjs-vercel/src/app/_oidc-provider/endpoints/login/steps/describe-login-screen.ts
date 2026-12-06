@@ -1,0 +1,53 @@
+import type { AuthTransaction } from '@maronn-openid-connect/core';
+import { resolveClientDisplay } from '../../../client-display';
+import type { ProviderDependencies } from '../../../dependencies';
+import { features } from '../../../features/enabled';
+import { loginMethodsOf } from '../../../features/feature';
+import type { LoginMethodDescription } from '../login-method';
+import type { LoginScreen } from '../screen';
+import { step } from '../../step';
+
+export const meta = step({
+  id: 'describe-login-screen',
+  endpoint: 'login',
+  kind: 'transform',
+  label: 'ログイン画面の表示内容を組み立てる',
+  spec: 'OIDC Core 1.0 §3.1.2.1 (login_hint) / OIDC Dynamic Client Registration 1.0 §2',
+  function: 'describeLoginScreen',
+  consumes: ['transaction'],
+  produces: ['screen'],
+  removable: false,
+});
+
+/**
+ * ログインフォームに表示する内容を返す。
+ *
+ * 内容は、トランザクションの `csrf_token` と `login_hint`、認可を求めるクライアントの表示、機能が加えるほかのログイン方法（Google でのログインなど）の表示内容である（OIDC Core 1.0 §3.1.2.1）。
+ * クライアントの表示は、`clientResolver` で引いたクライアントの `client_name`、`logo_uri`、`policy_uri`、`tos_uri`、`client_uri` で、表示してよい URL だけに絞る（client-display.ts の `resolveClientDisplay()`、OIDC Dynamic Client Registration 1.0 §2 / §9.1）。
+ * ログイン方法はそれぞれ、このトランザクション向けの表示内容を、依存から組み立てて返す（`describe()`）。
+ * 設定されていないログイン方法は何も返さないので、表示に含めない。
+ * 表示内容は、縁のログイン画面が、それぞれのログイン方法のビューで描画する。
+ * ログイン画面を表示するときと、ログインに失敗してフォームをもう一度表示するときに呼ぶ。
+ *
+ * @spec OIDC Core 1.0 §3.1.2.1
+ * @spec OIDC Dynamic Client Registration 1.0 §2
+ */
+export async function describeLoginScreen(
+  deps: ProviderDependencies,
+  transactionId: string,
+  transaction: AuthTransaction,
+): Promise<LoginScreen> {
+  const loginMethods: LoginMethodDescription[] = [];
+  for (const method of loginMethodsOf(features)) {
+    const view = await method.describe(deps, { transactionId, transaction });
+    if (view !== undefined) loginMethods.push({ id: method.id, view });
+  }
+  return {
+    kind: 'screen',
+    transactionId,
+    csrfToken: transaction.csrfToken,
+    loginHint: transaction.loginHint,
+    client: await resolveClientDisplay(deps.clientResolver, deps.config, transaction.clientId),
+    loginMethods,
+  };
+}

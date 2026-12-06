@@ -1,6 +1,7 @@
 /**
  * What the login screen shows and what its form submits, and the outcomes the
- * login steps report to page.tsx.
+ * login steps report to the edge, which turns them into a screen or a
+ * redirect.
  */
 
 import { AuthTransactionError } from '@maronn-openid-connect/core';
@@ -36,15 +37,24 @@ export interface LoginScreen {
 /** A failure the OP shows on its own error page (never redirected to the client). */
 export interface LoginError {
   kind: 'error';
+  /**
+   * The error code: the code of the AuthTransactionError of core
+   * (invalid_transaction_binding, transaction_not_found, invalid_csrf_token,
+   * ...), or cross_origin_request for a form posted from another origin. An
+   * error page that names the error by its code shows it with the message
+   * (the oidc-error page of Next.js).
+   */
+  code: string;
+  /** What the error page of Hono, Express and Fastify shows: the message, or the code when errorDescription has the message. */
   error: string;
   errorDescription?: string;
   statusCode: number;
 }
 
-/** What POST /login decided; page.tsx turns it into HTTP. */
+/** What the POST of the login form decided; the edge turns it into HTTP. */
 export type LoginOutcome =
   | LoginError
-  /** handleLoginFailure() locked the transaction: no further attempt is accepted (429). */
+  /** handleLoginFailure() locked the transaction: no further attempt is accepted. */
   | { kind: 'locked_out' }
   /** Wrong credentials: show the form again with the attempts left. */
   | { kind: 'invalid_credentials'; screen: LoginScreen; remainingAttempts: number }
@@ -63,7 +73,7 @@ export interface LoginSubmission {
 /**
  * トランザクションのエラーを、画面に出すエラーに変える。
  *
- * ステータスコードには、エラーの `httpStatusCode` を使う。
+ * エラーコードにはエラーの `code` を、ステータスコードにはエラーの `httpStatusCode` を使う。
  * トランザクションが見つからないとき（すでに終わったものを含む）と期限切れのときは 400、`csrf_token` がトランザクションのものでないときは 403 になる。
  *
  * このエラーは OP のエラーページに表示し、クライアントの `redirect_uri` へはリダイレクトしない。
@@ -73,5 +83,5 @@ export interface LoginSubmission {
  */
 export function transactionErrorOutcome(error: unknown): LoginError {
   if (!(error instanceof AuthTransactionError)) throw error;
-  return { kind: 'error', error: error.message, statusCode: error.httpStatusCode };
+  return { kind: 'error', code: error.code, error: error.message, statusCode: error.httpStatusCode };
 }

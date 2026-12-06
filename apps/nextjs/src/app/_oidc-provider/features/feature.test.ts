@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { featureContextInput } from '../../../test-support/dependencies';
 import type { AuthorizationResponseModeHandler } from '../../authorize/response-mode';
-import type { LoginMethod } from '../../login/login-method';
 import { createProviderConfig } from '../config';
 import {
   applyContextOf,
@@ -15,6 +14,7 @@ import {
   supportedResponseTypesOf,
   tokenGrantsOf,
   type Feature,
+  type FeatureLoginMethod,
 } from './feature';
 
 const ISSUER = 'https://op.example.com';
@@ -27,8 +27,8 @@ function responseMode(name: string): AuthorizationResponseModeHandler {
   };
 }
 
-function loginMethod(id: string): LoginMethod {
-  return { id, render: async () => undefined };
+function loginMethod(id: string): FeatureLoginMethod {
+  return { id, describe: async () => undefined, render: () => null };
 }
 
 describe('defineFeature', () => {

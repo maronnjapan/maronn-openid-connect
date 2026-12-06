@@ -131,20 +131,22 @@ UI を変える場所は、変えたい範囲で選びます。
 
 ### Next.js
 
-Next.js では、App Router の機能をそのまま使ったコードを `--output`（例: `./src/app`）へ生成します。共通のルーターや独自のコンテキストは挟まず、エンドポイントごとの Route Handler にその処理を上から順に書いています。`/token` の挙動を知りたければ `token/route.ts` だけを読めば済みます。`/authorize`、`/token`、`/userinfo`、`/introspect`、`/par`、`/register`、Discovery の `route.ts` は、ステップごとに Hono / Express / Fastify と同じ `// [step-id] ラベル — 仕様` の印が付き、隣の `endpoint.ts` がステップの並びと、各ステップが読み書きする値を記述します。
+Next.js では、App Router の機能をそのまま使ったコードを `--output`（例: `./src/app`）へ生成します。共通のルーターや独自のコンテキストは挟まず、エンドポイントごとの Route Handler にその処理を上から順に書いています。`/token` の挙動を知りたければ `token/route.ts` だけを読めば済みます。隣に `endpoint.ts` を置いた `route.ts` は、ステップごとに Hono / Express / Fastify と同じ `// [step-id] ラベル — 仕様` の印が付き、`endpoint.ts` がステップの並びと、各ステップが読み書きする値を記述します。`/authorize` と同意の判断を除くこれらのブロックは、Hono の生成物と同じステップのファイル（`_oidc-provider/endpoints/<endpoint>/steps/`、機能のものは `_oidc-provider/features/<feature-id>/endpoints/<endpoint>/steps/`）を呼びます。
 
 ```
 src/app/
 ├── _oidc-provider/           # 全エンドポイントが共有する部品（private folder なのでルーティングされない）
 │   ├── provider.ts           # 設定・クライアント・署名鍵・ストアの組み立て。プロジェクトへ組み込むときに編集する場所
-│   ├── http.ts               # CORS・キャッシュ禁止の JSON 応答・パラメータ重複の検出・エラーページへのリダイレクトなど、Route Handler と Server Action 共通の部品
-│   ├── transaction.ts        # ログイン・同意が続ける認可トランザクションを Cookie から取得（無ければ notFound()）し、フォームの送信元を確かめる
+│   ├── http.ts               # CORS・キャッシュ禁止の JSON 応答・パラメータ重複の検出・エラーページへのリダイレクトなど、Route Handler とページ共通の部品
+│   ├── transaction.ts        # 同意画面が続ける認可トランザクションを Cookie から取得する（無ければ notFound()）
 │   ├── error-view.tsx        # エラー画面の共通レイアウト（oidc-error・not-found・error の各画面が使う）
 │   ├── html.ts               # Route Handler が返す画面（device、CIBA、RP-Initiated Logout）の HTML 応答
 │   ├── config.ts / store.ts / resolvers.ts / scopes.ts / cookies.ts  # 他のフレームワークと共通の設定型・ストアの契約・resolver・スコープポリシー・Cookie
 │   ├── development.ts        # 試用のための開発用ユーザー（testuser / otheruser）と registerDevelopmentUsers()
 │   ├── shared.ts             # Next.js のモジュールの層をまたいで値を 1 つにする shared()
-│   ├── endpoint.ts           # authorize、token、userinfo、introspect、par、register、Discovery の route.ts の隣の endpoint.ts が使う、ステップの並びの記述
+│   ├── endpoint.ts           # route.ts の隣の endpoint.ts が使う、ステップの並びの記述（defineEndpoint()）
+│   ├── dependencies.ts       # ステップに渡す依存（ProviderDependencies）の型。provider.ts の dependencies() が組み立てる
+│   ├── endpoints/            # Hono の生成物と同じステップ（endpoints/<endpoint>/steps/）
 │   ├── features/             # 機能の設定やストアなど、ルート以外のコード（features/<feature-id>/）と、機能が OP に足すもの（フック）の定義（feature.ts）、有効な機能の一覧（enabled.ts）
 │   └── db/                   # クライアント、ユーザー、認可コード、トークンなどの保存先。--db 無しはプロセスのメモリ、--db 付きはテーブル定義（sql）かキーの一覧（kv）とストア（instance.ts だけは利用者が書く）
 ├── authorize/route.ts        # GET|POST /authorize（検証パイプラインをこのファイルに直接書いている）
@@ -155,9 +157,9 @@ src/app/
 ├── .well-known/openid-configuration/route.ts
 ├── .well-known/jwks.json/route.ts
 ├── login/page.tsx            # ログイン画面（React Server Component）
-├── login/actions.ts          # ログインの Server Action
-├── login/session.ts          # OP セッションの開始（パスワードログインと Google ログインで共有）
-├── login/login-method.ts     # 機能がログイン画面にパスワードフォームと並べるログイン手段の型
+├── login/submit/route.ts     # ログインフォームの POST を受ける Route Handler
+├── login/request.ts          # ページの headers() と searchParams、フォームの値をステップの入力にする
+├── login/session.ts          # OP セッションの開始（Google ログインのコールバックが使う）
 ├── login/not-found.tsx       # トランザクションが無いとき（notFound()）の画面。HTTP 404
 ├── login/error.tsx           # 想定外の例外のときの画面（error boundary）
 ├── consent/page.tsx          # 同意画面
@@ -166,7 +168,7 @@ src/app/
 └── oidc-error/page.tsx       # クライアントへ返してはいけないエラーの表示先
 ```
 
-各 `route.ts` は `GET` / `POST` / `OPTIONS` などの HTTP メソッドを自分で export します。ログイン画面と同意画面は React のページなので、見た目は `page.tsx` を書き換えます。判断はログインが Server Action の `login/actions.ts`、同意が Route Handler の `consent/decision/route.ts` にあります。同意だけ Route Handler にしているのは、`form_post` の認可レスポンスが HTML のページで、Server Action はリダイレクトしか返せないためです。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要があります。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は各ディレクトリの `screens.ts`）として生成します。
+各 `route.ts` は `GET` / `POST` / `OPTIONS` などの HTTP メソッドを自分で export します。ログイン画面と同意画面は React のページなので、見た目は `page.tsx` を書き換えます。判断はどちらも Route Handler にあり、ログインは `login/submit/route.ts`、同意は `consent/decision/route.ts` です。同意の判断を Server Action にしないのは、`form_post` の認可レスポンスが HTML のページで、Server Action はリダイレクトしか返せないためです。ログイン画面は、ログインの Route Handler と同じステップ（`load-transaction`、`describe-login-screen`）で描く内容を決めます。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要があります。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は各ディレクトリの `screens.ts`）として生成します。
 
 `tsc` で生成物を型検査するときは、`tsconfig.json` の `include` に `.well-known` のディレクトリを名指ししてください（出力先が `./src/app` なら `"src/app/.well-known/**/*.ts"`）。TypeScript の `**` はドットで始まるディレクトリに入らないので、`src/**/*.ts` だけでは Discovery と JWKS の Route Handler が型検査から漏れます。
 
@@ -174,9 +176,10 @@ src/app/
 
 OP がブラウザを止める場面は、Next.js の機能で表します。
 
-- 進行中の認可リクエストが無い（トランザクション Cookie が無い、または Cookie が指すトランザクションが不明・完了済み・期限切れ）: ページとログインの Server Action が `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示します。同意の判断を受ける Route Handler は、`oidc-error/page.tsx` へ 303 で送ります。どちらの場合も、利用者はクライアントからやり直すしかありません
+- 進行中の認可リクエストが無い（トランザクション Cookie が無い、または Cookie が指すトランザクションが不明・完了済み・期限切れ）: ページが `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示します。ログインフォームと同意の判断を受ける Route Handler は、`oidc-error/page.tsx` へ 303 で送ります。どちらの場合も、利用者はクライアントからやり直すしかありません
 - クライアントへ返してはいけないエラー（OIDC Core 1.0 §3.1.2.2。未登録の `redirect_uri`、CSRF トークンの不一致、ログイン試行回数の上限、判断を含まない同意の POST、Google ログインのコールバックの失敗など）: `redirect()` で `oidc-error/page.tsx` へ送ります。Route Handler からは 303 でリダイレクトします
 - 想定外の例外（ストアの障害など）: `error.tsx`（error boundary）が表示します。本番の Next.js はエラーメッセージをブラウザへ渡さないので、画面にはサーバーログと突き合わせられる `digest` だけを出します
+- 署名鍵を読み込めない: Route Handler は 503 の `server_error` で応答し、ログイン画面はその場でエラー画面を描きます。鍵を使わない処理も止めるのは、Hono / Express / Fastify と同じです
 
 これらの画面はどれも `_oidc-provider/error-view.tsx` の `ErrorView` で描くので、見た目はそこを書き換えれば揃って変わります。device / CIBA / RP-Initiated Logout の画面のエラーは、ステータスコード（403 / 429 など）を保つため、画面と同じく `_oidc-provider/html.ts` の HTML で返します。
 
@@ -388,7 +391,7 @@ Cookie・`csrf_token`・送信元チェックは、それぞれ別の脅威を�
 | サブドメインが被害者のブラウザに自分のトランザクションの Cookie を設定する（Cookie tossing） | `__Host-` プレフィックス（ブラウザがサブドメインからの設定を拒否）、送信元チェック（設定できても、その Cookie と `csrf_token` を使った POST を拒否） |
 | Cookie の値そのものの盗難 | HttpOnly・Secure・URL に載せないこと。盗んだ本人が自分のブラウザで OP の画面を使う場合、OP 側だけでは防げない |
 
-送信元チェックは、`Sec-Fetch-Site` があれば `same-origin` と `none`（リロードなど利用者自身の操作）だけを通し、無ければ `Origin` が issuer のオリジンと一致することを求めます。どちらのヘッダーも無いリクエスト（curl などブラウザ以外）は通し、Cookie と `csrf_token` で判定します。Google が送ってくる `POST /login/google` はクロスサイトの POST なので対象外で、Google の `g_csrf_token` と nonce で守っています。Next.js の Server Action は Next.js 自身も `Origin` と `Host` を照合しますが、生成コードは issuer と比べる同じチェックをログインの Server Action の先頭でも行います。同意の判断を受ける Route Handler には Next.js の照合が無いので、このチェックだけが送信元を確かめます。
+送信元チェックは、`Sec-Fetch-Site` があれば `same-origin` と `none`（リロードなど利用者自身の操作）だけを通し、無ければ `Origin` が issuer のオリジンと一致することを求めます。どちらのヘッダーも無いリクエスト（curl などブラウザ以外）は通し、Cookie と `csrf_token` で判定します。Google が送ってくる `POST /login/google` はクロスサイトの POST なので対象外で、Google の `g_csrf_token` と nonce で守っています。Next.js の生成物では、ログインフォームと同意の判断を受ける Route Handler の先頭でこのチェックを行います。Route Handler には、Server Action のような Next.js 自身の `Origin` と `Host` の照合が無いので、このチェックだけが送信元を確かめます。
 
 URL にトランザクションを示すものがなくても、ログイン・同意画面はリロードできます。Cookie は同意の結果を返すまで（最長でトランザクションの有効期限の 10 分）残るので、リロードは同じ Cookie を付けた GET になり、同じトランザクションのフォーム（同じ `csrf_token`）がもう一度表示されます。Next.js はパスワードの誤りもフォームへのリダイレクトで返すので、その後のリロードも送信のやり直しになりません。
 

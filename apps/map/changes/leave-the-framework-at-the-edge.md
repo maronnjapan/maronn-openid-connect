@@ -2116,6 +2116,7 @@ Google でのログインのコールバックも、同じ関数を、隣の `re
 <!-- 届く先: hono:login -->
 トランザクションのストアを依存から読み、トランザクションの Cookie と URL の `transaction_id` を、マッパー（`transactionReferenceOf()`）が取り出した値で受け取る。
 URL の `transaction_id` は、今まで core の `getTransactionIdFromUrl()` で URL から読んでいた。取り出した値の一覧から同じ規則（一つだけで空でないときに限る）で選ぶ `urlTransactionIdOf()` に代わったので、`getTransactionIdFromUrl()` はこの根から届かなくなる。照合と、拒否するときのエラーは変わらない。
+Cookie が無いときのエラーには、ID が一致しないときと同じコード `invalid_transaction_binding` を付けた。同じステップを呼ぶ Next.js のログインが、エラーページへのリダイレクトにコードを使うためで、Hono などの画面とステータスは変わらない。
 
 ## loadTransactionById <!-- hono:oidc-provider/endpoints/login/steps/load-transaction.ts#loadTransactionById -->
 
@@ -2140,6 +2141,7 @@ URL の `transaction_id` の値の一覧から、照合に使う値を選ぶ。�
 <!-- 自動要約: 宣言を `rejectCrossOriginFormPost(c)` から `rejectCrossOriginFormPost(deps, input)` に変えた / `isSameOriginFormPost()` の呼び出し: 引数 `input` を足した / `isSameOriginFormPost()` の呼び出し: 引数 `deps.config.issuer` を足した / `isSameOriginFormPost()` の呼び出し: 引数 `{ origin: c.req.header('Origin') ?? nul…` を消した / `isSameOriginFormPost()` の呼び出し: 引数 `c.get('config').issuer` を消した / JSDoc を変えた -->
 <!-- 届く先: hono:login -->
 `Origin` と `Sec-Fetch-Site` を、マッパー（`formPostOriginOf()`）が取り出した値で受け取り、比べる `issuer` を依存の `config`（同じオブジェクト）から読む。判定（`isSameOriginFormPost()`）と、403 のエラーは変わらない。
+拒否するときのエラーには、コード `cross_origin_request`（`cookies.ts` の `CROSS_ORIGIN_FORM_POST_ERROR`）も入れた。同じステップを呼ぶ Next.js のログインが、このコードで OP のエラーページへリダイレクトする。Hono などの画面に出す説明と 403 は変わらない。
 
 ## loginMethodsOf <!-- hono:oidc-provider/features/feature.ts#loginMethodsOf -->
 
@@ -2180,3 +2182,174 @@ Google でのログインのコールバックの `[discard-session-for-fresh-lo
 <!-- 自動要約: oidc-provider/features/google-login/login-method.tsx から移した / 宣言を `buildGoogleSignIn(c, transactionId, transaction)` から `buildGoogleSignIn(deps, transactionId, transaction)` に変えた / 処理 `const { config } = deps`: 式を書き換えた / 処理 `const googleLogin = config.googleLogin`: `: GoogleLoginConfig | undefined` を消した / `issueGoogleLoginNonce()` の呼び出し: 引数の `c` を `deps` に変えた / `issueGoogleLoginNonce()` の呼び出し: 引数の `get('googleLoginNonceStore')` を `googleLoginNonceStore` に変えた -->
 <!-- 届く先: なし -->
 `login-method.tsx`（縁）から、共有の `sign-in.ts` に移した。設定と `nonce` のストアを、リクエストコンテキストの代わりに依存の `config` と `googleLoginNonceStore`（同じオブジェクト）から読む。組み立てる属性と、発行する `nonce` は変わらない。`login-method.tsx` の `googleLoginMethod` は、`describe()` でこの関数の結果を返し、`render()` でボタンを描く。
+
+## transactionErrorOutcome <!-- hono:oidc-provider/endpoints/login/screen.ts#transactionErrorOutcome -->
+
+<!-- 自動要約: `LoginError.statusCode` の実装: `code:` を足した / `LoginError.statusCode` の実装: `.code, error` を足した / JSDoc を変えた -->
+<!-- 届く先: hono:login, hono:login-google -->
+ログインのエラー（`LoginError`）に、トランザクションのエラーのコード（`error.code`）を `code` として足した。Next.js のログインは同じステップを呼び、このコードで OP のエラーページ（`/oidc-error?error=…`）へリダイレクトするので、コードが要る。Hono、Express、Fastify のエラー画面は今までどおり `error`（説明）と `statusCode` で描くので、応答は変わらない。
+
+## verifyGoogleLoginCallback <!-- hono:oidc-provider/features/google-login/endpoints/login-google/steps/verify-google-callback.ts#verifyGoogleLoginCallback -->
+
+<!-- 自動要約: `return { kind, code, error, errorDescription, … }`: `code:` を足した / `return { kind, code, error, errorDescription, … }`: `.code, error` を足した -->
+<!-- 届く先: hono:login-google -->
+`LoginError` の `code` が必須になったので、Google のコールバックのエラーにも `GoogleLoginError` のコード（`error.code`）を入れた。`error` には今までどおり同じコードが入るので、Hono などのエラー画面の表示とステータスは変わらない。
+
+## POST <!-- nextjs:app/(google-login)/login/google/route.ts#POST -->
+
+<!-- 自動要約: `handleGoogleLoginRedirect()` の呼び出し: 引数の `assembledDependencies.` を足した / `handleGoogleLoginRedirect()` の呼び出し: 引数の `createGoogleLoginNonceStore(stores.upst…` を `assembledDependencies.googleLoginNonceS…` に変えた / `createGoogleLoginNonceStore()` の呼び出し を消した / `resolveGoogleLoginSubject()` の呼び出し: 引数の `assembledDependencies.` を足した -->
+<!-- 届く先: nextjs:login-google -->
+ID トークンの検証器、nonce のストア、Google アカウントの解決を、このファイルの定数とリクエストごとに作るストアから、google-login の機能の `context` のフックが依存に入れたもの（`provider.ts` の `assembledDependencies`）に変えた。ログイン画面の `describe-login-screen` のステップが同じ nonce のストアを依存から読んで nonce を発行するので、発行と消費が同じ依存を通る。
+どれも今までと同じもの（プロセスに一つの `getDefaultGoogleIdTokenVerifier()`、`db/` の `upstreamLoginStore` の上の nonce のストア、`userStore.linkFederatedIdentity()` による JIT 登録）なので、応答は変わらない。新しい `route.test.ts` を、変更前の API に合わせて変更前のルートでも動かし、同じ結果になることを確かめた。
+
+## formPostOriginOf <!-- nextjs:app/_oidc-provider/endpoints/login/request.ts#formPostOriginOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のマッパー。`[reject-cross-origin-post]` のブロックで、今までと同じく `Origin` と `Sec-Fetch-Site` のヘッダーを読む。フォームはまだ読まない。
+
+## sessionCookieOf <!-- nextjs:app/_oidc-provider/endpoints/login/request.ts#sessionCookieOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のマッパー。`[discard-session-for-fresh-login]` のブロックで、OP のセッションの Cookie を `Cookie` のヘッダーから読む。今までは `login/session.ts` の `startSession()` が `cookies()` で同じ Cookie を読んでいた。
+
+## transactionReferenceOf <!-- nextjs:app/_oidc-provider/endpoints/login/request.ts#transactionReferenceOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のマッパー。フォームの送信先の `[load-transaction]` のブロックで、今までと同じく、トランザクションの Cookie と URL の `transaction_id` を `Request` から読む。
+
+## transactionErrorOutcome <!-- nextjs:app/_oidc-provider/endpoints/login/screen.ts#transactionErrorOutcome -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のファイルにある関数。トランザクションのエラー（`AuthTransactionError`）を、コード（`code`）、説明（`error`）、ステータスを持つ `LoginError` にする。Next.js のブロックは、今までと同じコードと説明で OP のエラーページへリダイレクトする（`redirectToErrorPageFor()`）。
+
+## authenticateEndUser <!-- nextjs:app/_oidc-provider/endpoints/login/steps/authenticate-user.ts#authenticateEndUser -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のステップ。`[authenticate-user]` のブロックで、今までと同じく `userStore.authenticate()` でユーザー名とパスワードを確かめる。ストアは依存（同じオブジェクト）から読む。
+
+## discardSessionForFreshLogin <!-- nextjs:app/_oidc-provider/endpoints/login/steps/discard-session-for-fresh-login.ts#discardSessionForFreshLogin -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のステップ。`prompt` に `login` か `select_account` があるとき、このトランザクションの認証セッションと、Cookie が指す OP のセッションを削除する（OIDC Core 1.0 §3.1.2.1）。今までは `startSession()` が同じことをしていた。
+
+## establishBrowserSession <!-- nextjs:app/_oidc-provider/endpoints/login/steps/establish-session.ts#establishBrowserSession -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のステップ。新しいセッション ID と認証時刻で、ブラウザの OP のセッションを保存する。今までは `startSession()` が同じことをしていた。
+
+## handOffToConsent <!-- nextjs:app/_oidc-provider/endpoints/login/steps/hand-off-to-consent.ts#handOffToConsent -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のステップ。サブジェクト、認証時刻、セッション ID を同意のステップへの認証セッションとして保存し、OP のセッションの Cookie（`buildSessionCookie()`）を返す。Cookie の属性（`HttpOnly`、`Secure`、`SameSite=Lax`、`Path=/`）は、今まで `startSession()` が `cookies().set()` で付けていたものと同じである。
+
+## loadTransaction <!-- nextjs:app/_oidc-provider/endpoints/login/steps/load-transaction.ts#loadTransaction -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のステップ。ログイン画面とフォームの送信先の、両方の `[load-transaction]` のブロックが呼ぶ。Cookie、URL、フォームの `transaction_id` が同じトランザクションを指すときだけ読み込み、そうでなければエラーを返す。ページはそのエラーで今までどおり `notFound()`（404）を、送信先は OP のエラーページへの 303 を返す。
+トランザクションの Cookie が無いときのエラーには、今までと同じコード `invalid_transaction_binding` を付けた。送信先のエラーページの説明だけが、Hono と同じ文言になる。
+
+## loadTransactionById <!-- nextjs:app/_oidc-provider/endpoints/login/steps/load-transaction.ts#loadTransactionById -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のステップにある関数。`loadTransaction()` が、Cookie から読んだ ID でトランザクションを読み込むのに使う。トランザクションが無いか期限切れなら、コード付きのエラーを返す。
+
+## urlTransactionIdOf <!-- nextjs:app/_oidc-provider/endpoints/login/steps/load-transaction.ts#urlTransactionIdOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のステップにある関数。URL の `transaction_id` の値の一覧から、一つだけで空でないときにその値を返す。core の `getTransactionIdFromUrl()` と同じ規則で、ページの `searchParams` の値（二つ以上なら配列）にも使える。
+
+## recordLoginFailure <!-- nextjs:app/_oidc-provider/endpoints/login/steps/record-login-failure.ts#recordLoginFailure -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のステップ。失敗を 1 回数え、試行回数を使い切ればトランザクションを削除する。今まで呼んでいた core の `handleLoginFailure()` と同じ判断で、ブロックは今までどおり、残りがあれば残りの回数を添えてフォームへ、なければ OP のエラーページへ 303 でリダイレクトする。
+
+## rejectCrossOriginFormPost <!-- nextjs:app/_oidc-provider/endpoints/login/steps/reject-cross-origin-post.ts#rejectCrossOriginFormPost -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のステップ。拒否するときのエラーに、今まで送信先がエラーページへのリダイレクトに使っていたコード `cross_origin_request`（`cookies.ts` の `CROSS_ORIGIN_FORM_POST_ERROR`）を入れた。Next.js の送信先は、今までと同じコードと説明（`CROSS_ORIGIN_FORM_POST_MESSAGE`）で OP のエラーページへリダイレクトする。
+
+## validateLoginCsrfToken <!-- nextjs:app/_oidc-provider/endpoints/login/steps/validate-csrf-token.ts#validateLoginCsrfToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+Hono と同じ内容の共有のステップ。`csrf_token` が一致しなければ、トランザクションのエラーをコード付きの `LoginError` にして返す（`transactionErrorOutcome()`）。送信先は、今までと同じコードと説明で OP のエラーページへリダイレクトする。
+
+## redirectToErrorPageFor <!-- nextjs:app/_oidc-provider/http.ts#redirectToErrorPageFor -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+ステップが返したエラー（`LoginError`）で OP のエラーページへ 303 でリダイレクトする。コードを `error` に、説明（`errorDescription` があればそれ、なければ `error`）を `error_description` に入れる。今までブロックごとに書いていた `redirectToErrorPage(error.code, error.message)` を一つにした。
+
+## redirectWithCookies <!-- nextjs:app/_oidc-provider/http.ts#redirectWithCookies -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+ステップが返した `Set-Cookie` の値を付けて、303 でリダイレクトする。ログインの `[hand-off-to-consent]` が返す OP のセッションの Cookie を、そのまま付けるのに使う。
+
+## signingKeysUnavailable <!-- nextjs:app/_oidc-provider/http.ts#signingKeysUnavailable -->
+
+<!-- 自動要約: `return Response.json({ error, error_description }…`: 引数の `'Failed to load signing key'` を `SIGNING_KEYS_UNAVAILABLE_DESCRIPTION` に変えた -->
+<!-- 届く先: nextjs:authorize -->
+説明の文字列を `SIGNING_KEYS_UNAVAILABLE_DESCRIPTION` に出した。署名鍵を読み込めないとき、ログイン画面は 503 を返せないのでエラー画面を描く。その説明を Route Handler の 503 と同じ文言にするためで、応答は変わらない。
+
+## loginSubmissionOf <!-- nextjs:app/login/request.ts#loginSubmissionOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+ログインフォームの値を、ステップの入力（`LoginSubmission`）にするマッパー。値を取り出すだけで判断はしない。`transaction_id` が無いか二つ以上あれば空文字列にするので、今までどおり `[load-transaction]` の照合に失敗し、OP のエラーページへ送る。ほかの値は、今までの `String(form.get(…) ?? '')` と同じである。
+
+## submitLogin <!-- nextjs:app/login/submit/route.ts#submitLogin -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login -->
+ログインフォームの送信先のブロックを、Hono のパイプラインと同じ並びとマーカーで、共有のステップを呼ぶ形にした。依存とリクエストを受け取り、ステップの結果を今までと同じリダイレクトにする。フォームは、今までどおり送信元を確かめた後に一度だけ読む。
+セッションは、`startSession()` と `cookies()` の代わりに `[discard-session-for-fresh-login]`、`[establish-session]`、`[hand-off-to-consent]` のステップが確立し、OP のセッションの Cookie を `Set-Cookie` で付ける（属性は今までと同じ）。トランザクションの Cookie が無いときの OP のエラーページの説明は、Hono と同じ文言になる（コードは今までどおり `invalid_transaction_binding`）。
+
+## describeLoginScreen <!-- nextjs:app/_oidc-provider/endpoints/login/steps/describe-login-screen.ts#describeLoginScreen -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono と同じ内容の共有のステップ。ログイン画面の `[describe-login-screen]` のブロックが呼び、`csrf_token`、`login_hint`、クライアントの表示、機能のログイン方法の表示内容を返す。今までページが自分で組み立てていた内容と同じで、Google でのログインの nonce も、今までどおり画面を描くたびに一度ずつ発行する。
+
+## loginMethodsOf <!-- nextjs:app/_oidc-provider/features/feature.ts#loginMethodsOf -->
+
+<!-- 自動要約: app/_oidc-provider/feature.ts から移した / 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: なし -->
+返すログイン方法の型を、Hono などと同じ `describe()` と、ページが描く `render(view)` を持つ `FeatureLoginMethod` にした。ログイン画面のステップは `describe()` を、ページは `render()` を呼ぶ。
+
+## buildGoogleSignIn <!-- nextjs:app/_oidc-provider/features/google-login/sign-in.ts#buildGoogleSignIn -->
+
+<!-- 自動要約: app/_oidc-provider/features/google-login/login-method.tsx から移した / 宣言を `buildGoogleSignIn(input)` から `buildGoogleSignIn(deps, transactionId, transaction)` に変えた / 処理 `const { config } = deps`: `transactionId, transaction,` を消した / 処理 `const { config } = deps`: `, stores` を消した / 処理 `const { config } = deps`: `input` を `deps` に変えた / `issueGoogleLoginNonce()` の呼び出し を足した -->
+<!-- 届く先: なし -->
+`login-method.tsx`（描画）から、Hono と同じ内容の共有の `sign-in.ts` に移した。設定と nonce のストアを、引数の `config` と `stores` の代わりに依存から読む。nonce のストアは google-login の機能の `context` のフックが入れたもので、今まで `stores.upstreamLoginStore` からその場で作っていたものと同じレコードを読み書きする。組み立てる属性と nonce の有効期限は変わらない。
+
+## renderLoginMethods <!-- nextjs:app/login/page.tsx#renderLoginMethods -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+`describe-login-screen` のステップが返した各ログイン方法の表示内容を、同じ `id` の方法の `render()` で描く。並びは変えない。今まで各方法の `render()` が表示内容の組み立てと描画を一度にしていたものを、Hono の `page.tsx` の `renderLoginMethods()` と同じく描画だけにした。
+
+## transactionReferenceOfPage <!-- nextjs:app/login/request.ts#transactionReferenceOfPage -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+ページの `headers()` と `searchParams` から、`[load-transaction]` のステップの入力（トランザクションの Cookie と、URL の `transaction_id` の一覧）を取り出すマッパー。ページは `Request` を持たないので、Route Handler の `transactionReferenceOf()` の代わりに使う。`transaction_id` が二つ以上あれば一覧のまま渡すので、今までどおり照合に失敗して 404 になる。
+
+## POST <!-- nextjs:app/login/submit/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined`: `!user` を `deps === undefined` に変えた / `return signingKeysUnavailable()` を足した / ステップ「Keep the transaction ID when retrying the same form.」 を消した / `return submitLogin(deps, request)` を足した / ステップ「Check the browser's origin before loading any transaction.」 を消した -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、`submitLogin()` に渡す。署名鍵を読み込めないときは、フォームを読む前に 503 の `server_error`（`signingKeysUnavailable()`）で応答する。今までは鍵を読まずに続けていた。鍵を読み込んでから応答するのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。

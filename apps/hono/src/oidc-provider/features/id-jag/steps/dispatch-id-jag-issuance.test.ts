@@ -7,7 +7,7 @@ import {
 } from '@maronn-openid-connect/experimental/id-jag';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeJwt } from '../../../../test-support/extensions.js';
-import { providerContext, TEST_ISSUER } from '../../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import { rs256Key } from '../../../../test-support/keys.js';
 import { TokenEndpointError, type TokenRequestBody } from '../../../endpoints/token/response.js';
 import { idJagConfig } from '../config.js';
@@ -65,14 +65,13 @@ async function failureOf(promise: Promise<unknown>): Promise<TokenEndpointError>
 
 describe('issueIdJag', () => {
   it('should leave a request that does not ask for an ID-JAG to the next step', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const plainExchange = await issueIdJag(
-      c,
+    const plainExchange = await issueIdJag(deps,
       issuanceRequest({ requested_token_type: 'urn:ietf:params:oauth:token-type:access_token' }),
       client,
     );
-    const authorizationCode = await issueIdJag(c, { grant_type: 'authorization_code' } as TokenRequestBody, client);
+    const authorizationCode = await issueIdJag(deps, { grant_type: 'authorization_code' } as TokenRequestBody, client);
 
     expect([plainExchange, authorizationCode]).toEqual([undefined, undefined]);
   });
@@ -80,14 +79,14 @@ describe('issueIdJag', () => {
   // ID-JAG draft §4.3.4 / RFC 8693 §2.2.1: token_type N_A, never cached (RFC 6749 §5.1).
   it('should answer a signed ID-JAG for the audience in a no-store token response', async () => {
     idJagConfig.allowedAudiences = [PEER_AS];
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
     const subjectToken = await idToken({ auth_time: NOW - 60, acr: 'urn:acr:pwd', amr: ['pwd'] });
 
-    const response = await issueIdJag(c, issuanceRequest({ subject_token: subjectToken, scope: 'calendar.read' }), client);
+    const response = await issueIdJag(deps, issuanceRequest({ subject_token: subjectToken, scope: 'calendar.read' }), client);
 
-    const { access_token: idJag, ...body } = (await response!.json()) as Record<string, unknown>;
+    const { access_token: idJag, ...body } = response!.body as Record<string, unknown>;
     expect(response!.status).toBe(200);
-    expect([response!.headers.get('Cache-Control'), response!.headers.get('Pragma')]).toEqual(['no-store', 'no-cache']);
+    expect([response!.headers?.['Cache-Control'], response!.headers?.['Pragma']]).toEqual(['no-store', 'no-cache']);
     expect(body).toEqual({ issued_token_type: ID_JAG_TOKEN_TYPE, token_type: 'N_A', expires_in: 300, scope: 'calendar.read' });
     // ID-JAG draft §3.1: the claims of the grant, signed with this OP's RS256 key.
     expect(decodeJwt(idJag as string)).toEqual({
@@ -111,12 +110,12 @@ describe('issueIdJag', () => {
   // ID-JAG draft §4.3.3: the subject_token must be an ID Token this OP issued to the authenticated client.
   it('should reject an ID Token issued to another client or signed by another key with invalid_request', async () => {
     idJagConfig.allowedAudiences = [PEER_AS];
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
     const otherKey = await rs256Key('not-the-provider-key');
 
-    const otherClient = await failureOf(issueIdJag(c, issuanceRequest({ subject_token: await idToken({ aud: 'rp-2' }) }), client));
+    const otherClient = await failureOf(issueIdJag(deps, issuanceRequest({ subject_token: await idToken({ aud: 'rp-2' }) }), client));
     expect(otherClient).toBeInstanceOf(TokenEndpointError);
-    const otherSigner = await failureOf(issueIdJag(c, issuanceRequest({ subject_token: await idToken({}, otherKey) }), client));
+    const otherSigner = await failureOf(issueIdJag(deps, issuanceRequest({ subject_token: await idToken({}, otherKey) }), client));
     expect(otherSigner).toBeInstanceOf(TokenEndpointError);
 
     const expected = { status: 400, body: { error: 'invalid_request', error_description: 'The provided subject_token is not valid' } };
@@ -124,9 +123,9 @@ describe('issueIdJag', () => {
   });
 
   it('should reject an audience that is not in allowedAudiences with invalid_target', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const error = await failureOf(issueIdJag(c, issuanceRequest({ subject_token: await idToken() }), client));
+    const error = await failureOf(issueIdJag(deps, issuanceRequest({ subject_token: await idToken() }), client));
     expect(error).toBeInstanceOf(TokenEndpointError);
 
     expect(error.response).toEqual({
@@ -137,10 +136,10 @@ describe('issueIdJag', () => {
 
   it('should reject a client that is not registered for the token-exchange grant with unauthorized_client', async () => {
     idJagConfig.allowedAudiences = [PEER_AS];
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
     const codeOnlyClient: TokenClientInfo = { ...client, grantTypes: ['authorization_code'] };
 
-    const error = await failureOf(issueIdJag(c, issuanceRequest({ subject_token: await idToken() }), codeOnlyClient));
+    const error = await failureOf(issueIdJag(deps, issuanceRequest({ subject_token: await idToken() }), codeOnlyClient));
     expect(error).toBeInstanceOf(TokenEndpointError);
 
     expect(error.response).toEqual({
@@ -154,10 +153,10 @@ describe('issueIdJag', () => {
 
   it('should answer server_error when no RS256 signing key is registered', async () => {
     idJagConfig.allowedAudiences = [PEER_AS];
-    const { c } = await providerContext();
-    c.set('signingKeys', []);
+    const { deps } = await providerDependencies();
+    deps.signingKeys = [];
 
-    const error = await failureOf(issueIdJag(c, issuanceRequest({ subject_token: await idToken() }), client));
+    const error = await failureOf(issueIdJag(deps, issuanceRequest({ subject_token: await idToken() }), client));
     expect(error).toBeInstanceOf(TokenEndpointError);
 
     expect(error.response).toEqual({
@@ -169,7 +168,7 @@ describe('issueIdJag', () => {
   // ID-JAG draft §4.3 (MAY): a refresh token of this OP stands in for the ID Token while its login session lives.
   it('should accept a refresh token as the subject while its login session lives, and refuse it after logout', async () => {
     idJagConfig.allowedAudiences = [PEER_AS];
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW - 60 });
     await stores.refreshTokenStore.set('rt-1', {
       subject: 'alice',
@@ -184,10 +183,10 @@ describe('issueIdJag', () => {
     });
     const request = issuanceRequest({ subject_token: 'rt-1', subject_token_type: TOKEN_TYPE_REFRESH_TOKEN });
 
-    const response = await issueIdJag(c, request, client);
-    const { access_token: idJag } = (await response!.json()) as { access_token: string };
+    const response = await issueIdJag(deps, request, client);
+    const { access_token: idJag } = response!.body as { access_token: string };
     await stores.browserSessionStore.delete('session-1');
-    const afterLogout = await failureOf(issueIdJag(c, request, client));
+    const afterLogout = await failureOf(issueIdJag(deps, request, client));
     expect(afterLogout).toBeInstanceOf(TokenEndpointError);
 
     expect(decodeJwt(idJag).payload).toMatchObject({ sub: 'alice', auth_time: NOW - 60 });
@@ -200,10 +199,10 @@ describe('issueIdJag', () => {
   it('should reject a refresh token subject with invalid_request when allowRefreshTokenSubjects is off', async () => {
     idJagConfig.allowedAudiences = [PEER_AS];
     idJagConfig.allowRefreshTokenSubjects = false;
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
     const error = await failureOf(
-      issueIdJag(c, issuanceRequest({ subject_token: 'rt-1', subject_token_type: TOKEN_TYPE_REFRESH_TOKEN }), client),
+      issueIdJag(deps, issuanceRequest({ subject_token: 'rt-1', subject_token_type: TOKEN_TYPE_REFRESH_TOKEN }), client),
     );
     expect(error).toBeInstanceOf(TokenEndpointError);
 
@@ -215,12 +214,11 @@ describe('issueIdJag', () => {
 
   it('should reject an actor_token with invalid_request while allowActorTokens is off', async () => {
     idJagConfig.allowedAudiences = [PEER_AS];
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
     const subjectToken = await idToken();
 
     const error = await failureOf(
-      issueIdJag(
-        c,
+      issueIdJag(deps,
         issuanceRequest({ subject_token: subjectToken, actor_token: subjectToken, actor_token_type: TOKEN_TYPE_ID_TOKEN }),
         client,
       ),
@@ -237,10 +235,9 @@ describe('issueIdJag', () => {
   it('should record the actor of an ID Token actor_token as the act claim when allowActorTokens is on', async () => {
     idJagConfig.allowedAudiences = [PEER_AS];
     idJagConfig.allowActorTokens = true;
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const response = await issueIdJag(
-      c,
+    const response = await issueIdJag(deps,
       issuanceRequest({
         subject_token: await idToken(),
         actor_token: await idToken({ sub: 'agent-1' }),
@@ -249,7 +246,7 @@ describe('issueIdJag', () => {
       client,
     );
 
-    const { access_token: idJag } = (await response!.json()) as { access_token: string };
+    const { access_token: idJag } = response!.body as { access_token: string };
     expect(decodeJwt(idJag).payload).toMatchObject({ sub: 'alice', act: { sub: 'agent-1' } });
   });
 });

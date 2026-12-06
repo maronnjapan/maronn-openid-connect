@@ -19,6 +19,8 @@ import {
   tokenTypeOf,
   type TokenBinding,
 } from '../../../token-binding.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
+import type { EndpointResponse } from '../../../endpoints/response.js';
 import { type TokenRequestBody, TokenEndpointError } from '../../../endpoints/token/response.js';
 import { respondToken } from '../../../endpoints/token/steps/respond.js';
 import { resolveTrustedIdentityProviders } from '../config.js';
@@ -65,16 +67,16 @@ export const meta = step({
  * @throws {TokenEndpointError} 400 の `invalid_grant`、`invalid_request`、`invalid_scope`、`unauthorized_client`: ID-JAG やリクエストが検証を通らないとき
  */
 export async function redeemIdJag(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'accessTokenStore' | 'signingKeys'>,
   params: TokenRequestBody,
   tokenClient: TokenClientInfo,
   binding?: TokenBinding,
-): Promise<Response | undefined> {
+): Promise<EndpointResponse | undefined> {
   if (params.grant_type !== JWT_BEARER_GRANT_TYPE) return undefined;
 
   try {
-    const accessTokenStore = c.get('accessTokenStore');
-    const idJagRedemptionConfig = c.get('config');
+    const accessTokenStore = deps.accessTokenStore;
+    const idJagRedemptionConfig = deps.config;
     const idJagIdentityProviders = await resolveTrustedIdentityProviders();
 
     const idJagGrant = await processIdJagRedemptionRequest({
@@ -86,7 +88,7 @@ export async function redeemIdJag(
     });
 
     // 登録した最初の鍵で、新しいトークンに署名する（`SigningKeyProvider` の約束）。
-    const idJagAccessTokenSigningKey: SigningKey = c.get('signingKeys')[0];
+    const idJagAccessTokenSigningKey: SigningKey = deps.signingKeys[0];
     const idJagTokenIssuer: AccessTokenIssuer =
       idJagRedemptionConfig.accessTokenFormat === 'opaque'
         ? createOpaqueAccessTokenIssuer()
@@ -146,7 +148,7 @@ export async function redeemIdJag(
     };
     await accessTokenStore.set(idJagAccessToken, idJagAccessTokenMetadata);
 
-    return respondToken(c, {
+    return respondToken({
       status: 200,
       body: {
         access_token: idJagAccessToken,

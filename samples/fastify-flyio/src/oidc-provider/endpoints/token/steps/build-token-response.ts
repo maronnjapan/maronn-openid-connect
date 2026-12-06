@@ -1,4 +1,5 @@
 import type { ValidatedTokenRequest } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { tokenTypeOf, type TokenBinding } from '../../../token-binding.js';
 import type { TokenEndpointResponse } from '../response.js';
 import { step } from '../../step.js';
@@ -27,7 +28,7 @@ export const meta = step({
  * @spec RFC 9449 §5
  */
 export function buildTokenResponse(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config'>,
   input: {
     accessToken: string;
     idToken: string | undefined;
@@ -38,7 +39,7 @@ export function buildTokenResponse(
   },
 ): TokenEndpointResponse {
   const { accessToken, idToken, refreshToken, validatedRequest, binding } = input;
-  const config = c.get('config');
+  const config = deps.config;
   return {
     status: 200,
     body: {

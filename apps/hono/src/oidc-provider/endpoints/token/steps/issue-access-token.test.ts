@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, providerContext } from '../../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../../test-support/context.js';
 import {
   CLIENT_ID,
   NOW,
@@ -26,9 +26,9 @@ describe('issueAccessToken', () => {
   describe('JWT format', () => {
     // RFC 9068 §2.1: typ is at+jwt, signed with the key the JWKS publishes.
     it('should sign an at+jwt access token with the signing key and its kid', async () => {
-      const { c, signingKey } = await providerContext();
+      const { deps, signingKey } = await providerDependencies();
 
-      const { accessToken } = await issueAccessToken(c, {
+      const { accessToken } = await issueAccessToken(deps, {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest(),
@@ -42,9 +42,9 @@ describe('issueAccessToken', () => {
 
     // RFC 9068 §2.2 / §2.2.1: iss, sub, aud, exp, iat, jti, scope, client_id and acr.
     it('should put the claims of RFC 9068 and the acr into the payload it signs and returns', async () => {
-      const { c, signingKey } = await providerContext({ options: { config: { accessTokenExpiresIn: 600 } } });
+      const { deps, signingKey } = await providerDependencies({ options: { config: { accessTokenExpiresIn: 600 } } });
 
-      const { accessToken, accessTokenPayload } = await issueAccessToken(c, {
+      const { accessToken, accessTokenPayload } = await issueAccessToken(deps, {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest({ scope: ['openid', 'profile'] }),
@@ -68,9 +68,9 @@ describe('issueAccessToken', () => {
     });
 
     it('should leave the acr claim out when the authentication has no acr', async () => {
-      const { c, signingKey } = await providerContext();
+      const { deps, signingKey } = await providerDependencies();
 
-      const { accessToken } = await issueAccessToken(c, {
+      const { accessToken } = await issueAccessToken(deps, {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest(),
@@ -85,9 +85,9 @@ describe('issueAccessToken', () => {
   describe('Token binding', () => {
     // RFC 9449 §6.1 / RFC 7800 §3.1: a bound access token carries the confirmation of the key.
     it('should put the cnf of the binding into the payload it signs and returns', async () => {
-      const { c, signingKey } = await providerContext();
+      const { deps, signingKey } = await providerDependencies();
 
-      const { accessToken, accessTokenPayload } = await issueAccessToken(c, {
+      const { accessToken, accessTokenPayload } = await issueAccessToken(deps, {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest(),
@@ -113,9 +113,9 @@ describe('issueAccessToken', () => {
     });
 
     it('should leave the cnf claim out of a token without a binding', async () => {
-      const { c, signingKey } = await providerContext();
+      const { deps, signingKey } = await providerDependencies();
 
-      const { accessToken, accessTokenPayload } = await issueAccessToken(c, {
+      const { accessToken, accessTokenPayload } = await issueAccessToken(deps, {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest(),
@@ -131,9 +131,9 @@ describe('issueAccessToken', () => {
   describe('Audience', () => {
     // RFC 9068 §3: aud is never empty; the UserInfo endpoint is always a member, the resource follows.
     it('should return the UserInfo endpoint followed by the requested resource as the audience', async () => {
-      const { c, signingKey } = await providerContext();
+      const { deps, signingKey } = await providerDependencies();
 
-      const { accessToken, audience } = await issueAccessToken(c, {
+      const { accessToken, audience } = await issueAccessToken(deps, {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest({ audience: ['https://rs.example.com'] }),
@@ -147,9 +147,9 @@ describe('issueAccessToken', () => {
 
     // OAuth 2.1 §4.3.1: a refresh keeps the stored audience, which already holds the UserInfo endpoint.
     it('should keep the stored audience of a refresh token grant without repeating the UserInfo endpoint', async () => {
-      const { c, signingKey } = await providerContext();
+      const { deps, signingKey } = await providerDependencies();
 
-      const { audience } = await issueAccessToken(c, {
+      const { audience } = await issueAccessToken(deps, {
         signingKey,
         subject: SUBJECT,
         validatedRequest: refreshTokenRequest({ audience: [USERINFO_ENDPOINT, 'https://rs.example.com'] }),
@@ -163,9 +163,9 @@ describe('issueAccessToken', () => {
 
   describe('Opaque format', () => {
     it('should mint a 43-character opaque token when accessTokenFormat is opaque', async () => {
-      const { c, signingKey } = await providerContext({ options: { config: { accessTokenFormat: 'opaque' } } });
+      const { deps, signingKey } = await providerDependencies({ options: { config: { accessTokenFormat: 'opaque' } } });
 
-      const { accessToken } = await issueAccessToken(c, {
+      const { accessToken } = await issueAccessToken(deps, {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest(),

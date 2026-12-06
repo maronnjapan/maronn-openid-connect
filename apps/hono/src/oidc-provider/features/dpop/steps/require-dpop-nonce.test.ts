@@ -134,6 +134,21 @@ describe('requireTokenDpopNonce', () => {
     expect(retry.headers.get('DPoP-Nonce')).not.toBe(nonce);
   });
 
+  // RFC 9449 §8.2: a grant a feature answers returns its response early, and that response carries the next nonce too.
+  it('should give the next nonce with the token response of a grant a feature answers', async () => {
+    const { exchangeCode } = await provider(undefined, { grantTypes: ['client_credentials'] });
+    const key = await dpopKey();
+    const first = await exchangeCode({ DPoP: await tokenProof(key) }, { grant_type: 'client_credentials' });
+    const nonce = first.headers.get('DPoP-Nonce') ?? '';
+
+    const retry = await exchangeCode({ DPoP: await tokenProof(key, { nonce }) }, { grant_type: 'client_credentials' });
+
+    expect(retry.status).toBe(200);
+    expect(((await retry.json()) as TokenBody).token_type).toBe('DPoP');
+    expect(retry.headers.get('DPoP-Nonce')).toMatch(NONCE_FORM);
+    expect(retry.headers.get('DPoP-Nonce')).not.toBe(nonce);
+  });
+
   // The nonce is checked before client authentication, so the retry can send the same client assertion.
   it('should not use up the client assertion of a request rejected for its nonce', async () => {
     const clientKey = await rs256Key('dpop-nonce-pkjwt-key');

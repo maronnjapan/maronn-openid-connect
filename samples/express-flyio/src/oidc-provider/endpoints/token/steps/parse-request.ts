@@ -44,7 +44,21 @@ function isFormUrlEncoded(contentType: string): boolean {
 }
 
 /**
- * ボディと `Authorization` ヘッダーを読み取って返す。
+ * トークンリクエストから、このステップが読む値。
+ *
+ * 縁のマッパー（endpoints/token/request.ts の `tokenRequestOf()`）が、加工しない値を入れる。
+ */
+export interface TokenRequestInput {
+  /** `Content-Type` ヘッダーの値。無ければ null。 */
+  contentType: string | null;
+  /** `Authorization` ヘッダーの値。無ければ null。 */
+  authorization: string | null;
+  /** ボディ。読めなかったときは null。 */
+  body: string | null;
+}
+
+/**
+ * ボディをフォームのパラメータにし、`Authorization` ヘッダーと一緒に返す。
  *
  * ボディはフォームの形式（`application/x-www-form-urlencoded`）として読み、パラメータの名前と値の組にして返す。
  * `Authorization` ヘッダーがなければ、空文字列を返す。
@@ -54,27 +68,30 @@ function isFormUrlEncoded(contentType: string): boolean {
  * - 同じパラメータが繰り返されている。
  * - `grant_type` がない。
  *
+ * @throws {TokenEndpointError} 400 の `invalid_request`: 上のリクエストのとき
+ * @throws {Error} ボディを読めなかったとき（500 の `server_error` で応答する）
  * @spec RFC 6749 §4.1.3
  * @spec RFC 6749 §3.2
  * @spec OIDC Core 1.0 §3.1.3.1
  */
-export async function parseTokenRequest(
-  c: any,
-): Promise<{ params: TokenRequestBody; authorization: string }> {
+export function parseTokenRequest(
+  input: TokenRequestInput,
+): { params: TokenRequestBody; authorization: string } {
   // ボディが `application/x-www-form-urlencoded` でなければ（`multipart/form-data` や `application/json` など）、解析する前に `invalid_request` で拒否する（RFC 6749 §4.1.3、OIDC Core 1.0 §3.1.3.1）。
   // 解析する前に拒否するので、フォームでないボディがトークンのパラメータとして使われることはない。
-  const contentType = c.req.header('Content-Type') ?? '';
-  if (!isFormUrlEncoded(contentType)) {
+  if (!isFormUrlEncoded(input.contentType ?? '')) {
     throw new TokenEndpointError({
       status: 400,
       body: { error: 'invalid_request', error_description: 'Token requests must use application/x-www-form-urlencoded' },
     });
   }
+  if (input.body === null) {
+    throw new Error('The body of the token request could not be read');
+  }
 
   // 同じパラメータが繰り返されていたら、`invalid_request` で拒否する（RFC 6749 §3.2）。
-  // `parseBody()` は繰り返された値をエラーにせず最後の一つだけを残すので、生のボディを `URLSearchParams` で順に読み、重複した名前を見つける。
-  const rawBody = await c.req.text();
-  const searchParams = new URLSearchParams(rawBody);
+  // `URLSearchParams` は繰り返された値をエラーにしないので、生のボディを順に読み、重複した名前を見つける。
+  const searchParams = new URLSearchParams(input.body);
   const rawParams: Record<string, string> = {};
   const seen = new Set<string>();
   let duplicateKey: string | undefined;
@@ -86,7 +103,7 @@ export async function parseTokenRequest(
     seen.add(key);
     rawParams[key] = value;
   }
-  const authorization = c.req.header('Authorization') ?? '';
+  const authorization = input.authorization ?? '';
 
   if (duplicateKey !== undefined) {
     throw new TokenEndpointError({

@@ -1,25 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { contextOf, formPost, requestTo } from '../../../../test-support/context.js';
 import { TokenEndpointError } from '../response.js';
-import { parseTokenRequest } from './parse-request.js';
+import { parseTokenRequest, type TokenRequestInput } from './parse-request.js';
 
-function rawPost(body: string, contentType: string): Request {
-  return requestTo('/token', { method: 'POST', headers: { 'Content-Type': contentType }, body });
+const FORM = 'application/x-www-form-urlencoded';
+
+/** What the mapper reads from a form POST with the fields. */
+function formInput(fields: Record<string, string>, authorization: string | null = null): TokenRequestInput {
+  return { contentType: FORM, authorization, body: new URLSearchParams(fields).toString() };
 }
 
 describe('parseTokenRequest', () => {
   describe('Form body', () => {
     // RFC 6749 §4.1.3 / §2.3.1: the form fields and the Authorization header.
-    it('should return every form field as params and the Authorization header as it was sent', async () => {
-      const c = contextOf(
-        formPost(
-          '/token',
-          { grant_type: 'authorization_code', code: 'code-1', redirect_uri: 'https://rp.example.com/callback' },
-          { Authorization: 'Basic Y2xpZW50LTE6c2VjcmV0' },
-        ),
+    it('should return every form field as params and the Authorization header as it was sent', () => {
+      const input = formInput(
+        { grant_type: 'authorization_code', code: 'code-1', redirect_uri: 'https://rp.example.com/callback' },
+        'Basic Y2xpZW50LTE6c2VjcmV0',
       );
 
-      await expect(parseTokenRequest(c)).resolves.toEqual({
+      expect(parseTokenRequest(input)).toEqual({
         params: {
           grant_type: 'authorization_code',
           code: 'code-1',
@@ -29,67 +28,91 @@ describe('parseTokenRequest', () => {
       });
     });
 
-    it('should return an empty authorization when the request has no Authorization header', async () => {
-      const c = contextOf(formPost('/token', { grant_type: 'refresh_token', refresh_token: 'rt-1' }));
-
-      await expect(parseTokenRequest(c)).resolves.toEqual({
+    it('should return an empty authorization when the request has no Authorization header', () => {
+      expect(parseTokenRequest(formInput({ grant_type: 'refresh_token', refresh_token: 'rt-1' }))).toEqual({
         params: { grant_type: 'refresh_token', refresh_token: 'rt-1' },
         authorization: '',
       });
     });
 
     // RFC 9110 §8.3.1: media types are case-insensitive and may carry parameters.
-    it('should accept a form Content-Type written in another case with a charset parameter', async () => {
-      const c = contextOf(rawPost('grant_type=authorization_code', 'Application/X-WWW-Form-URLEncoded; charset=UTF-8'));
+    it('should accept a form Content-Type written in another case with a charset parameter', () => {
+      const input: TokenRequestInput = {
+        contentType: 'Application/X-WWW-Form-URLEncoded; charset=UTF-8',
+        authorization: null,
+        body: 'grant_type=authorization_code',
+      };
 
-      await expect(parseTokenRequest(c)).resolves.toEqual({
-        params: { grant_type: 'authorization_code' },
-        authorization: '',
-      });
+      expect(parseTokenRequest(input)).toEqual({ params: { grant_type: 'authorization_code' }, authorization: '' });
     });
   });
 
   describe('Malformed requests', () => {
     // RFC 6749 §4.1.3 / OIDC Core 1.0 §3.1.3.1: the body MUST be application/x-www-form-urlencoded.
-    it('should reject a JSON body with 400 invalid_request', async () => {
-      const c = contextOf(rawPost('{"grant_type":"authorization_code"}', 'application/json'));
+    it('should reject a JSON body with 400 invalid_request', () => {
+      const input: TokenRequestInput = {
+        contentType: 'application/json',
+        authorization: null,
+        body: '{"grant_type":"authorization_code"}',
+      };
 
-      const parsing = parseTokenRequest(c);
+      const parsing = () => parseTokenRequest(input);
 
-      await expect(parsing).rejects.toBeInstanceOf(TokenEndpointError);
-      await expect(parsing).rejects.toMatchObject({
-        response: {
-          status: 400,
-          body: {
-            error: 'invalid_request',
-            error_description: 'Token requests must use application/x-www-form-urlencoded',
+      expect(parsing).toThrow(TokenEndpointError);
+      expect(parsing).toThrow(
+        expect.objectContaining({
+          response: {
+            status: 400,
+            body: {
+              error: 'invalid_request',
+              error_description: 'Token requests must use application/x-www-form-urlencoded',
+            },
           },
-        },
-      });
+        }),
+      );
+    });
+
+    // RFC 6749 §4.1.3: the Content-Type is checked before the body, even one that could not be read.
+    it('should reject a request without a Content-Type with 400 invalid_request, whatever its body', () => {
+      const parsing = () => parseTokenRequest({ contentType: null, authorization: null, body: null });
+
+      expect(parsing).toThrow(
+        expect.objectContaining({ response: expect.objectContaining({ status: 400 }) }),
+      );
     });
 
     // RFC 6749 §3.2: request parameters MUST NOT be included more than once.
-    it('should reject a repeated parameter with 400 invalid_request naming the parameter', async () => {
-      const c = contextOf(rawPost('grant_type=authorization_code&code=a&code=b', 'application/x-www-form-urlencoded'));
+    it('should reject a repeated parameter with 400 invalid_request naming the parameter', () => {
+      const input: TokenRequestInput = { contentType: FORM, authorization: null, body: 'grant_type=authorization_code&code=a&code=b' };
 
-      await expect(parseTokenRequest(c)).rejects.toMatchObject({
-        response: {
-          status: 400,
-          body: { error: 'invalid_request', error_description: 'Parameter "code" must not be repeated' },
-        },
-      });
+      expect(() => parseTokenRequest(input)).toThrow(
+        expect.objectContaining({
+          response: {
+            status: 400,
+            body: { error: 'invalid_request', error_description: 'Parameter "code" must not be repeated' },
+          },
+        }),
+      );
     });
 
     // RFC 6749 §4.1.3: grant_type is REQUIRED.
-    it('should reject a form without grant_type with 400 invalid_request', async () => {
-      const c = contextOf(formPost('/token', { code: 'code-1' }));
+    it('should reject a form without grant_type with 400 invalid_request', () => {
+      expect(() => parseTokenRequest(formInput({ code: 'code-1' }))).toThrow(
+        expect.objectContaining({
+          response: {
+            status: 400,
+            body: { error: 'invalid_request', error_description: 'Missing required parameter: grant_type' },
+          },
+        }),
+      );
+    });
 
-      await expect(parseTokenRequest(c)).rejects.toMatchObject({
-        response: {
-          status: 400,
-          body: { error: 'invalid_request', error_description: 'Missing required parameter: grant_type' },
-        },
-      });
+    // RFC 6749 §5.2: a body the OP could not read is its own failure, answered with server_error.
+    it('should throw an Error that is not a TokenEndpointError for a form body that could not be read', () => {
+      const parsing = () => parseTokenRequest({ contentType: FORM, authorization: null, body: null });
+
+      expect(parsing).toThrow(Error);
+      expect(parsing).not.toThrow(TokenEndpointError);
     });
   });
 });

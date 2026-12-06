@@ -4,6 +4,7 @@ import {
   TokenError,
   TokenErrorCode,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { refreshTokenRecordOf, type TokenBinding } from '../../../token-binding.js';
 import type { RefreshTokenDecision } from './decide-refresh-token-issuance.js';
 import { step } from '../../../endpoints/step.js';
@@ -41,7 +42,7 @@ export const meta = step({
  * @spec RFC 9449 §5
  */
 export async function issueRefreshToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'refreshTokenStore'>,
   input: {
     decision: RefreshTokenDecision;
     subject: string;
@@ -59,8 +60,8 @@ export async function issueRefreshToken(
   const { decision, subject, authTime, nonce, validatedRequest, issuedAt, audience, acr, amr, binding } = input;
   if (!decision.issueRefreshToken) return undefined;
 
-  const refreshTokenStore = c.get('refreshTokenStore');
-  const config = c.get('config');
+  const refreshTokenStore = deps.refreshTokenStore;
+  const config = deps.config;
   const refreshToken = generateRandomString(32);
 
   // `authTime` がなければ、リフレッシュトークンを発行せずに `invalid_grant` で拒否する。

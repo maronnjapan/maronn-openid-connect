@@ -1,10 +1,10 @@
 import {
   resolveAcrAmr,
-  type AcrResolver,
   type ValidatedTokenRequest,
   selectPreferredAcr,
   selectRequestedAcrValues,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { step } from '../../step.js';
 
 export const meta = step({
@@ -35,7 +35,7 @@ export const meta = step({
  * @spec OIDC Core 1.0 §12.1
  */
 export async function resolveTokenAcrAmr(
-  c: any,
+  deps: Pick<ProviderDependencies, 'acrResolver'>,
   input: { subject: string; validatedRequest: ValidatedTokenRequest },
 ): Promise<{ acr: string | undefined; amr: string[] | undefined }> {
   const { subject, validatedRequest } = input;
@@ -46,7 +46,7 @@ export async function resolveTokenAcrAmr(
   // クライアントが要求した `acr` の値（優先する順に空白で区切った文字列）を取り出す。
   const requestedAcrValues = selectRequestedAcrValues(validatedRequest.acrValues, validatedRequest.claims);
 
-  const acrResolver = c.get('acrResolver') as AcrResolver | undefined;
+  const acrResolver = deps.acrResolver;
   if (acrResolver !== undefined) {
     const { acr, amr } = await resolveAcrAmr({
       subject,

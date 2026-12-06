@@ -159,15 +159,6 @@ token を依存の上で動かす前に、下の helper を先に移す。
 依存の組み立てが ID トークンの署名鍵を必ず入れ、`idTokenHintJwks()` が鍵の集合を必ず返すようになったので、鍵が無いときの分岐（`jwksProvider is not configured`）は起きなくなり、消した。
 その分岐だけを確かめていたテストも消し、鍵の集合を読めないときのテストは `jwksProvider` をオプションで渡す形に変えた。
 
-## authenticateTokenClient <!-- hono:oidc-provider/endpoints/token/steps/authenticate-client.ts#authenticateTokenClient -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
-<!-- 届く先: hono:token -->
-共有の `verifyPresentedClientCredential()` が依存を受け取るようになったので、トークンエンドポイントを依存の上で動かすまでの間、`dependenciesOf(c)` で渡す。
-
-<!-- 関連するテスト（153）: should authenticate a client_secret_basic client and return its registration and client_id / should authenticate a client_secret_post client from the client_id and client_secret of the body / should authenticate a public client registered with none from its client_id / should reject a request without client credentials with invalid_client / should reject an unregistered client_id with invalid_client / should reject a wrong client_secret with invalid_client / should reject client_secret_post from a client registered only for client_secret_basic with invalid_client / should reject a client_secret in both the Authorization header and the body with invalid_request / should answer 405 with Allow: POST for GET /token / should answer the preflight of /token with the protected policy ほか 143。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: クライアントの認証の結果は変わらないので、既存のテストは移す前と同じ結果を返すことの確かめに使う。
-
 ## authenticateCibaClient <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/authenticate-client.ts#authenticateCibaClient -->
 
 <!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
@@ -222,16 +213,6 @@ nonce を作る前に拒否する二つの場合（`DPoP` ヘッダーの形が�
 <!-- 関連するテスト（67）: should add the DPoP challenge to a request that does not use the DPoP scheme, and leave its token to the Bearer step / should answer a request without a token with the Bearer and the DPoP challenge, neither with an error / should answer an unknown Bearer token with the error in the Bearer challenge and the DPoP challenge without it / should answer a Bearer token sent in the header and in the form body with the error in the Bearer challenge alone / should reject a token sent in a %s and a %s Authorization field with 400 and the error in both challenges / should answer a DPoP-bound token presented with the DPoP scheme and a proof of its key / should read the DPoP scheme in any letter case / should accept the DPoP scheme on a form POST, with the proof bound to POST / should reject the DPoP scheme without a proof, with the error in the DPoP challenge / should reject a proof with %s ほか 57。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: UserInfo の応答は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
 
-## requireTokenDpopNonce <!-- hono:oidc-provider/features/dpop/steps/require-dpop-nonce.ts#requireTokenDpopNonce -->
-
-<!-- 自動要約: 処理 `const responseHeaders = {}` を足した / `requireDpopNonce()` を `c.set()` に置き換えた / `c.set()` の呼び出し: 引数 `'dpopNonceCheckedAt'` を足した / `c.set()` の呼び出し: 引数 `await requireDpopNonce(dependenciesOf(c…` を足した / `c.set()` の呼び出し: 引数 `c` を消した / `c.set()` の呼び出し: 引数 `server` を消した -->
-<!-- 届く先: hono:token -->
-`requireDpopNonce()` が次の nonce をレスポンスヘッダーに入れ、受け付けた時刻を返すようになったので、トークンエンドポイントを依存の上で動かすまでの間、その二つをリクエストコンテキストに写す。
-nonce は拒否するときも付くよう、`finally` で写す。
-
-<!-- 関連するテスト（145）: should answer 405 with Allow: POST for GET /token / should answer the preflight of /token with the protected policy / should serve the token endpoint of the provider / should bring the method enforcement of the provider onto its paths / should exchange the code for an access token, an ID Token and a refresh token / should exchange a code without the openid scope for an access token without an ID Token / should reject a replayed code with invalid_grant and revoke the tokens issued from it / should answer a wrong client_secret with 401 invalid_client and leave the code unused / should answer an access token whose subject is the client / should issue a token the UserInfo endpoint refuses with insufficient_scope ほか 135。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: トークンエンドポイントの応答（`DPoP-Nonce` の有無を含む）は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
-
 ## requirePushedDpopNonce <!-- hono:oidc-provider/features/dpop/steps/require-pushed-dpop-nonce.ts#requirePushedDpopNonce -->
 
 <!-- 自動要約: 処理 `const responseHeaders = {}` を足した / 例外の捕捉 を足した / `await requireDpopNonce()` の呼び出し を消した / JSDoc を変えた -->
@@ -241,25 +222,6 @@ nonce は拒否するときも付くよう、`finally` で写す。
 
 <!-- 関連するテスト（40）: should store the pushed request with the key of the DPoP proof as its dpop_jkt / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request / should accept a pushed dpop_jkt of the key of the DPoP proof / should replace an empty pushed dpop_jkt with the key of the DPoP proof / should reject a pushed dpop_jkt of another key than the DPoP proof, and store nothing / should reject a DPoP proof made for another endpoint, and store nothing / should reject a pushed request with two DPoP headers / should reject a pushed dpop_jkt that is not a thumbprint, and store nothing / should reject a pushed dpop_jkt that is not a thumbprint before it checks the DPoP proof, and remember no jti / should remember no jti of a good proof sent with a pushed request that fails client authentication ほか 30。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: PAR の応答（`DPoP-Nonce` の有無を含む）は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
-
-## verifyDpopTokenRequest <!-- hono:oidc-provider/features/dpop/steps/verify-dpop-proof.ts#verifyDpopTokenRequest -->
-
-<!-- 自動要約: `verifyDpopRequestProof()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
-<!-- 届く先: hono:token -->
-`verifyDpopRequestProof()` が依存を受け取るようになったので、トークンエンドポイントを依存の上で動かすまでの間、`dependenciesOf(c)` で渡す。
-
-<!-- 関連するテスト（146）: should answer the authorization code request of Figure 5 with a DPoP access token and a refresh token bound to the key of Figure 9 / should answer the refresh request of Figure 7 with a DPoP access token and a rotated refresh token bound to the key of Figure 9 / should keep issuing Bearer tokens to a request without a DPoP proof / should bind an opaque access token through its stored record / should leave the refresh token of a confidential client unbound / should bind the access token of the client_credentials grant / should hand the binding to the step of every grant a feature answers, and none to the ID-JAG issuance / should hand a public client the binding of its refresh token too / should reject a %s request without a DPoP proof before any grant step, and leave the code and the refresh token unused / should answer a %s request with a DPoP proof with a DPoP access token ほか 136。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: トークンエンドポイントの応答は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
-
-## issueIdJag <!-- hono:oidc-provider/features/id-jag/steps/dispatch-id-jag-issuance.ts#issueIdJag -->
-
-<!-- 自動要約: `idTokenHintJwks()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した / 条件 `idJagJwks === undefined` を消した -->
-<!-- 届く先: hono:token -->
-`idTokenHintJwks()` に依存を渡す。
-`idTokenHintJwks()` が鍵の集合を必ず返すようになったので、鍵が無いときに投げる分岐は消した。
-
-<!-- 関連するテスト（155）: should leave a request that does not ask for an ID-JAG to the next step / should answer a signed ID-JAG for the audience in a no-store token response / should reject an ID Token issued to another client or signed by another key with invalid_request / should reject an audience that is not in allowedAudiences with invalid_target / should reject a client that is not registered for the token-exchange grant with unauthorized_client / should answer server_error when no RS256 signing key is registered / should accept a refresh token as the subject while its login session lives, and refuse it after logout / should reject a refresh token subject with invalid_request when allowRefreshTokenSubjects is off / should reject an actor_token with invalid_request while allowActorTokens is off / should record the actor of an ID Token actor_token as the act claim when allowActorTokens is on ほか 145。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 消した分岐を確かめるテストは無く、ID-JAG の応答は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
 
 ## authenticateIntrospectionClient <!-- hono:oidc-provider/features/introspection/endpoints/introspection/steps/authenticate-client.ts#authenticateIntrospectionClient -->
 
@@ -320,3 +282,216 @@ nonce は拒否するときも付くよう、`finally` で写す。
 
 <!-- 関連するテスト（184）: should answer 405 with Allow: POST for GET /token / should answer 405 with the methods of a subpath a feature registered / should answer the preflight of /token with the protected policy / should serve the token endpoint of the provider / should bring the method enforcement of the provider onto its paths / should redirect to the login screen of the issuer with the transaction cookie / should build the screen URL on the issuer rather than on the host of the request / should accept the authorization request as a form POST / should redirect to the consent screen with the transaction cookie when the signed-in End-User has not consented / should redirect the browser back to the client with the authorization code ほか 174。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: `id_token_hint` を検証するエンドポイントのテストは、移す前と同じ鍵で検証することの確かめに使う。
+
+## token <!-- hono:oidc-provider/endpoints/token/pipeline.ts#token -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:token -->
+トークンエンドポイントのブロックを、依存とリクエストを受け取り応答の記述を返す関数に移す。
+ルートは `dependenciesOf()`、`c.req.raw` と、ハンドラーが持つ `responseHeaders` を渡し、返った記述を `sendResponse()` でルーターのレスポンスにするだけになる。
+dpop の機能の二つのブロックは、`DPoP-Nonce` を `responseHeaders` に入れ、nonce を受け付けた時刻を `dpopNonceCheckedAt` として後のブロックに渡す。リクエストコンテキストには何も入れない。
+ブロックの並び、マーカー、機能のグラントが応答したら後のブロックを通らない形は変えない。
+地図の根は、ブロックを持つこの関数になる。ルートの登録の行は根の外に出るので、理由付きの追えない配線として残る。
+
+## tokenRequestOf <!-- hono:oidc-provider/endpoints/token/request.ts#tokenRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:token -->
+トークンリクエストから、ステップが読む値（`Content-Type`、`Authorization`、ボディ）を Web 標準の `Request` で取り出すマッパーを足す。
+ボディはここで一度だけ読み、`Content-Type` を確かめる前に読む。Hono の `c.req.text()` のキャッシュは通らないので、前のミドルウェアがボディを読んでいると `null` になり、`parseTokenRequest()` が 500 の `server_error` にする。
+投げずに生の値を返し、確かめるのはステップに任せる。
+
+## buildTokenResponse <!-- hono:oidc-provider/endpoints/token/steps/build-token-response.ts#buildTokenResponse -->
+
+<!-- 自動要約: 宣言を `buildTokenResponse(c, input)` から `buildTokenResponse(deps, input)` に変えた / 処理 `const config = deps.config`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`）だけを受け取る。
+トークンレスポンスのボディの中身は変えない。
+
+## issueAccessToken <!-- hono:oidc-provider/endpoints/token/steps/issue-access-token.ts#issueAccessToken -->
+
+<!-- 自動要約: 宣言を `issueAccessToken(c, input)` から `issueAccessToken(deps, input)` に変えた / 処理 `const config = deps.config`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`）だけを受け取る。
+発行するアクセストークンのクレームと有効期間は変えない。
+
+## issueIdToken <!-- hono:oidc-provider/endpoints/token/steps/issue-id-token.ts#issueIdToken -->
+
+<!-- 自動要約: 宣言を `issueIdToken(c, input)` から `issueIdToken(deps, input)` に変えた / 処理 `const config = deps.config`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`）だけを受け取る。
+ID トークンを発行する条件とクレームは変えない。
+
+## parseTokenRequest <!-- hono:oidc-provider/endpoints/token/steps/parse-request.ts#parseTokenRequest -->
+
+<!-- 自動要約: 宣言を `parseTokenRequest(c)` から `parseTokenRequest(input)` に変えた / 条件 `!isFormUrlEncoded(input.contentType ?? '')`: `input.` を足した / 条件 `!isFormUrlEncoded(input.contentType ?? '')`: `?? ''` を足した / `isFormUrlEncoded()` の呼び出し: 引数の `input.` を足した / `isFormUrlEncoded()` の呼び出し: 引数の `?? ''` を足した / 条件 `input.body === null` を足した（失敗で抜ける） -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストを受け取らず、マッパー（`tokenRequestOf()`）が取り出した値を受け取る同期の関数にする。
+`Content-Type` を最初に確かめる順は変えない。ボディを読めなかったとき（`null`）は、投げて 500 の `server_error` にする。
+ボディの解析、重複したパラメーターと `grant_type` を確かめる内容は変えない。
+
+## persistAccessToken <!-- hono:oidc-provider/endpoints/token/steps/persist-access-token.ts#persistAccessToken -->
+
+<!-- 自動要約: 宣言を `persistAccessToken(c, input)` から `persistAccessToken(deps, input)` に変えた / 処理 `const accessTokenStore = deps.accessTokenStore`: 式を書き換えた / 処理 `const config = deps.config`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`、`accessTokenStore`）だけを受け取る。
+保存するレコードの中身は変えない。
+
+## resolveTokenAcrAmr <!-- hono:oidc-provider/endpoints/token/steps/resolve-acr-amr.ts#resolveTokenAcrAmr -->
+
+<!-- 自動要約: 宣言を `resolveTokenAcrAmr(c, input)` から `resolveTokenAcrAmr(deps, input)` に変えた / 処理 `const acrResolver = deps.acrResolver`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`acrResolver`）だけを受け取る。
+`acr` と `amr` を決める規則（`acrResolver` が無いときの扱いを含む）は変えない。
+
+## resolveTokenSubject <!-- hono:oidc-provider/endpoints/token/steps/resolve-subject.ts#resolveTokenSubject -->
+
+<!-- 自動要約: 宣言を `resolveTokenSubject(c, validatedRequest)` から `resolveTokenSubject(deps, validatedRequest)` に変えた / 処理 `const authCodeStore = deps.authCodeStore`: 式を書き換えた / `()` の呼び出し: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`authCodeStore`）だけを受け取る。
+`AuthorizationCodeStorage.get()` の型は `subject` と `authTime` を持たない core の `AuthorizationCodeInfo` だが、認可のステップが保存するのはその二つを持つ `AuthorizationCodeData` である。`c.get()` の `any` で隠れていた食い違いが依存の型で表に出たので、読む値の型をこのステップの中で示す。ストレージの型は広げない。
+サブジェクト、`auth_time`、`nonce` を取り出す順と値は変えない。
+
+## respondTokenError <!-- hono:oidc-provider/endpoints/token/steps/respond-error.ts#respondTokenError -->
+
+<!-- 自動要約: 宣言を `respondTokenError(c, error)` から `respondTokenError(error)` に変えた / `return respondToken(error.response)`: 引数 `c` を消した / `respondToken()` の呼び出し: 引数 `c` を消した（3 箇所） / `return respondToken({ status, body, headers })`: 引数 `c` を消した / `return respondToken({ status, body })`: 引数 `c` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:token -->
+フレームワークのレスポンスを作らず、OAuth のエラーレスポンスを記述として返す。
+投げられた値ごとのステータス、ボディ、`WWW-Authenticate` と、キャッシュさせないヘッダーは変えない。
+
+## respondToken <!-- hono:oidc-provider/endpoints/token/steps/respond.ts#respondToken -->
+
+<!-- 自動要約: 宣言を `respondToken(c, response)` から `respondToken(response)` に変えた / `return { ...response, headers }`: 式を書き換えた / 処理 `c.header('Cache-Control', 'no-store')` を消した / 処理 `c.header('Pragma', 'no-cache')` を消した / 繰り返し `for (const [name, value] of Object.entries(respon…` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:token -->
+フレームワークのレスポンスを作らず、`Cache-Control: no-store` と `Pragma: no-cache` を付けた記述を返す。
+レスポンスが指定したヘッダーが同じ名前なら優先する順は変えない。レスポンスにするのは縁の `sendResponse()` で、CORS のミドルウェアが付けたヘッダーも残る。
+
+## selectTokenSigningKeys <!-- hono:oidc-provider/endpoints/token/steps/select-signing-keys.ts#selectTokenSigningKeys -->
+
+<!-- 自動要約: 宣言を `selectTokenSigningKeys(c, authenticatedClientId)` から `selectTokenSigningKeys(deps, authenticatedClientId)` に変えた / 処理 `const tokenClientResolver = deps.tokenClientResol…`: 式を書き換えた / 処理 `const signingKey = deps.signingKeys[0]`: `c` を `deps` に変えた / 処理 `const signingKey = deps.signingKeys[0]`: `get('signingKeys')` を `signingKeys` に変えた / 処理 `const idTokenSigningKeys = deps.idTokenSigningKeys`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`tokenClientResolver`、`signingKeys`、`idTokenSigningKeys`）だけを受け取る。
+クライアントが登録した `id_token_signed_response_alg` で ID トークンの署名鍵を選ぶ規則は変えない。
+
+## validateAuthorizationCodeGrant <!-- hono:oidc-provider/endpoints/token/steps/validate-authorization-code-grant.ts#validateAuthorizationCodeGrant -->
+
+<!-- 自動要約: 宣言を `validateAuthorizationCodeGrant(c, params, authenticatedClientId)` から `validateAuthorizationCodeGrant(deps, params, authenticatedClientId)` に変えた / 処理 `const authorizationCodeResolver = deps.authCodeRe…`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`authCodeResolver`）だけを受け取る。
+認可コードを確かめる内容と順序は変えない。
+
+## redeemCibaRequest <!-- hono:oidc-provider/features/ciba/steps/dispatch-ciba.ts#redeemCibaRequest -->
+
+<!-- 自動要約: 宣言を `redeemCibaRequest(c, params, tokenClient, authenticatedClientId, binding)` から `redeemCibaRequest(deps, params, tokenClient, authenticatedClientId, binding)` に変えた / 処理 `const tokenClientResolver = deps.tokenClientResol…`: 式を書き換えた / 処理 `const accessTokenStore = deps.accessTokenStore`: 式を書き換えた / 処理 `const cibaStore = deps.cibaAuthenticationRequestS…`: 式を書き換えた / 処理 `const cibaConfig = deps.config`: 式を書き換えた / 処理 `const cibaSigningKey = deps.signingKeys[0]`: `c` を `deps` に変えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（CIBA のストアと、トークンの発行と保存に使う依存）だけを受け取る。
+応答をフレームワークのレスポンスで返さず、`respondToken()` の記述（`EndpointResponse`）で返す。`auth_req_id` を引き換える条件と応答の中身は変えない。
+
+## issueClientCredentialsToken <!-- hono:oidc-provider/features/client-credentials/steps/dispatch-client-credentials.ts#issueClientCredentialsToken -->
+
+<!-- 自動要約: 宣言を `issueClientCredentialsToken(c, params, tokenClient, binding)` から `issueClientCredentialsToken(deps, params, tokenClient, binding)` に変えた / 処理 `const config = deps.config`: 式を書き換えた / 処理 `const accessTokenStore = deps.accessTokenStore`: 式を書き換えた / 処理 `const signingKey = deps.signingKeys[0]`: `c` を `deps` に変えた / 処理 `const signingKey = deps.signingKeys[0]`: `get('signingKeys')` を `signingKeys` に変えた / `return respondToken({ status, body })`: 引数 `c` を消した -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`、`accessTokenStore`、`signingKeys`）だけを受け取る。
+応答をフレームワークのレスポンスで返さず、`respondToken()` の記述（`EndpointResponse`）で返す。発行するトークンと応答の中身は変えない。
+
+## redeemDeviceCode <!-- hono:oidc-provider/features/device-authorization-grant/steps/dispatch-device-code.ts#redeemDeviceCode -->
+
+<!-- 自動要約: 宣言を `redeemDeviceCode(c, params, tokenClient, authenticatedClientId, binding)` から `redeemDeviceCode(deps, params, tokenClient, authenticatedClientId, binding)` に変えた / 処理 `const tokenClientResolver = deps.tokenClientResol…`: 式を書き換えた / 処理 `const accessTokenStore = deps.accessTokenStore`: 式を書き換えた / 処理 `const deviceStore = deps.deviceAuthorizationStore`: 式を書き換えた / 処理 `const deviceConfig = deps.config`: 式を書き換えた / 処理 `const deviceSigningKey = deps.signingKeys[0]`: `c` を `deps` に変えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（デバイス認可のストアと、トークンの発行と保存に使う依存）だけを受け取る。
+応答をフレームワークのレスポンスで返さず、`respondToken()` の記述（`EndpointResponse`）で返す。`device_code` を引き換える条件と応答の中身は変えない。
+
+## dpopProofOf <!-- hono:oidc-provider/features/dpop/request.ts#dpopProofOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:token -->
+DPoP の機能のステップが読む値（リクエストのメソッドと `DPoP` ヘッダーの値）を、Web 標準の `Request` から取り出すマッパーを足す。
+ヘッダーが二つあるときは、`Headers` がカンマでつないだ一つの値をそのまま渡し、一つの proof でないとして拒否するのはステップに任せる。
+
+## boundGrantRecordOf <!-- hono:oidc-provider/features/dpop/steps/validate-dpop-grant-binding.ts#boundGrantRecordOf -->
+
+<!-- 自動要約: 宣言を `boundGrantRecordOf(c, params)` から `boundGrantRecordOf(deps, params)` に変えた / `return (await deps.authCodeStore.get(params.code)…`: `c` を `deps` に変えた / `return (await deps.authCodeStore.get(params.code)…`: `get('authCodeStore')` を `authCodeStore` に変えた / `deps.authCodeStore.get()` の呼び出し: `c` を `deps` に変えた / `deps.authCodeStore.get()` の呼び出し: `get('authCodeStore')` を `authCodeStore` に変えた / `return (await deps.refreshTokenStore.get(params.r…`: `c` を `deps` に変えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`authCodeStore`、`refreshTokenStore`）だけを受け取る。
+認可コードかリフレッシュトークンのレコードを読む条件は変えない。
+
+## validateDpopGrantBinding <!-- hono:oidc-provider/features/dpop/steps/validate-dpop-grant-binding.ts#validateDpopGrantBinding -->
+
+<!-- 自動要約: 宣言を `validateDpopGrantBinding(c, params, authenticatedClientId, dpopJkt)` から `validateDpopGrantBinding(deps, params, authenticatedClientId, dpopJkt)` に変えた / `boundGrantRecordOf()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`authCodeStore`、`refreshTokenStore`）だけを受け取り、`boundGrantRecordOf()` に渡す。
+束縛した鍵を確かめる内容と、確かめずに後のステップに任せる場合は変えない。
+
+## redeemIdJag <!-- hono:oidc-provider/features/id-jag/steps/dispatch-id-jag-redemption.ts#redeemIdJag -->
+
+<!-- 自動要約: 宣言を `redeemIdJag(c, params, tokenClient, binding)` から `redeemIdJag(deps, params, tokenClient, binding)` に変えた / 処理 `const accessTokenStore = deps.accessTokenStore`: 式を書き換えた / 処理 `const idJagRedemptionConfig = deps.config`: 式を書き換えた / 処理 `const idJagAccessTokenSigningKey = deps.signingKe…`: `c` を `deps` に変えた / 処理 `const idJagAccessTokenSigningKey = deps.signingKe…`: `get('signingKeys')` を `signingKeys` に変えた / `return respondToken({ status, body })`: 引数 `c` を消した -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`、`accessTokenStore`、`signingKeys`）だけを受け取る。
+応答をフレームワークのレスポンスで返さず、`respondToken()` の記述（`EndpointResponse`）で返す。ID-JAG を引き換える条件と応答の中身は変えない。
+
+## decideRefreshTokenIssuance <!-- hono:oidc-provider/features/refresh-token/steps/decide-refresh-token-issuance.ts#decideRefreshTokenIssuance -->
+
+<!-- 自動要約: 宣言を `decideRefreshTokenIssuance(c, tokenClient, validatedRequest)` から `decideRefreshTokenIssuance(deps, tokenClient, validatedRequest)` に変えた / 処理 `const config = deps.config`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`）だけを受け取る。
+リフレッシュトークンを発行するかの判断は変えない。
+
+## issueRefreshToken <!-- hono:oidc-provider/features/refresh-token/steps/issue-refresh-token.ts#issueRefreshToken -->
+
+<!-- 自動要約: 宣言を `issueRefreshToken(c, input)` から `issueRefreshToken(deps, input)` に変えた / 処理 `const refreshTokenStore = deps.refreshTokenStore`: 式を書き換えた / 処理 `const config = deps.config`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`、`refreshTokenStore`）だけを受け取る。
+発行して保存するリフレッシュトークンの中身は変えない。
+
+## revokeRotatedRefreshToken <!-- hono:oidc-provider/features/refresh-token/steps/revoke-rotated-refresh-token.ts#revokeRotatedRefreshToken -->
+
+<!-- 自動要約: 宣言を `revokeRotatedRefreshToken(c, params, validatedRequest)` から `revokeRotatedRefreshToken(deps, params, validatedRequest)` に変えた / 条件 `!deps.config.refreshTokenRotationEnabled`: 式を書き換えた / 処理 `const refreshTokenResolver = deps.refreshTokenRes…`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`、`refreshTokenResolver`）だけを受け取る。
+ローテーションが有効なときに古いリフレッシュトークンを失効させる振る舞いは変えない。
+
+## validateRefreshTokenGrant <!-- hono:oidc-provider/features/refresh-token/steps/validate-refresh-token-grant.ts#validateRefreshTokenGrant -->
+
+<!-- 自動要約: 宣言を `validateRefreshTokenGrant(c, params, authenticatedClientId, grantType)` から `validateRefreshTokenGrant(deps, params, authenticatedClientId, grantType)` に変えた / 処理 `const refreshTokenResolver = deps.refreshTokenRes…`: 式を書き換えた / 処理 `const authenticationSessionResolver = deps.authen…`: 式を書き換えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`refreshTokenResolver`、`authenticationSessionResolver`）だけを受け取る。
+リフレッシュトークンを確かめる内容と順序は変えない。
+
+## exchangeToken <!-- hono:oidc-provider/features/token-exchange/steps/dispatch-token-exchange.ts#exchangeToken -->
+
+<!-- 自動要約: 宣言を `exchangeToken(c, params, tokenClient, binding)` から `exchangeToken(deps, params, tokenClient, binding)` に変えた / 処理 `const accessTokenResolver = deps.accessTokenResol…`: 式を書き換えた / 処理 `const accessTokenStore = deps.accessTokenStore`: 式を書き換えた / 処理 `const exchangeConfig = deps.config`: 式を書き換えた / 処理 `const exchangeSigningKey = deps.signingKeys[0]`: `c` を `deps` に変えた / 処理 `const exchangeSigningKey = deps.signingKeys[0]`: `get('signingKeys')` を `signingKeys` に変えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`、`accessTokenResolver`、`accessTokenStore`、`signingKeys`）だけを受け取る。
+応答をフレームワークのレスポンスで返さず、`respondToken()` の記述（`EndpointResponse`）で返す。トークン交換の条件と応答の中身は変えない。
+
+## authenticateTokenClient <!-- hono:oidc-provider/endpoints/token/steps/authenticate-client.ts#authenticateTokenClient -->
+
+<!-- 自動要約: 宣言を `authenticateTokenClient(c, params, authorization)` から `authenticateTokenClient(deps, params, authorization)` に変えた / 処理 `const tokenClientResolver = deps.tokenClientResol…`: 式を書き換えた / `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（クライアントの認証の依存と `tokenClientResolver`）だけを受け取り、共有の `verifyPresentedClientCredential()` にそのまま渡す。
+クライアントを認証する内容と順序は変えない。
+
+## requireTokenDpopNonce <!-- hono:oidc-provider/features/dpop/steps/require-dpop-nonce.ts#requireTokenDpopNonce -->
+
+<!-- 自動要約: 宣言を `requireTokenDpopNonce(c)` から `requireTokenDpopNonce(deps, input, responseHeaders)` に変えた / `authorizationServerNonceOf()` の呼び出し: 引数の 式を書き換えた / `return undefined`: `undefined` を足した / `return await requireDpopNonce(deps, input.proof, …` を足した / `await requireDpopNonce()` の呼び出し を消した / 処理 `終わり` を消した -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、依存と、マッパー（`dpopProofOf()`）が取り出した `DPoP` ヘッダーの値を受け取る。
+次の nonce は、ハンドラーが持つ `responseHeaders` の `DPoP-Nonce` に入れるので、拒否するときのレスポンスにも付く。
+nonce を受け付けた時刻は、リクエストコンテキストに入れず戻り値で返し、パイプラインが `verifyDpopTokenRequest()` に渡す。
+`dpopNonceRequiredAtAuthorizationServer` が無いときに何もしない振る舞いと、nonce を求める条件は変えない。
+
+## verifyDpopTokenRequest <!-- hono:oidc-provider/features/dpop/steps/verify-dpop-proof.ts#verifyDpopTokenRequest -->
+
+<!-- 自動要約: 宣言を `verifyDpopTokenRequest(c, tokenClient)` から `verifyDpopTokenRequest(deps, input, tokenClient, dpopNonceCheckedAt)` に変えた / `readDpopProofHeader()` の呼び出し: 引数の 式を書き換えた / `verifyDpopRequestProof()` の呼び出し: 引数 `deps` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `{ method: input.method, path: '/token',…` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `c` を消した / `verifyDpopRequestProof()` の呼び出し: 引数 `{ method: c.req.method, path: '/token',…` を消した -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、依存と、マッパー（`dpopProofOf()`）が取り出したメソッドと `DPoP` ヘッダーの値と、前のブロックが返した `dpopNonceCheckedAt` を受け取る。
+認証の前に受け付けた nonce をその時刻で確かめるので、クライアントの認証の間に古くなったとして拒否しない振る舞いは変えない。
+proof を確かめる内容と、トークンを束縛する鍵を決める規則も変えない。
+
+## issueIdJag <!-- hono:oidc-provider/features/id-jag/steps/dispatch-id-jag-issuance.ts#issueIdJag -->
+
+<!-- 自動要約: 宣言を `issueIdJag(c, params, tokenClient)` から `issueIdJag(deps, params, tokenClient)` に変えた / 処理 `const idJagIssuanceConfig = deps.config`: 式を書き換えた / 処理 `const idJagSigningKeys = deps.signingKeys`: 式を書き換えた / `idTokenHintJwks()` の呼び出し: 引数の `c` を `deps` に変えた / `processIdJagIssuanceRequest()` の呼び出し: 引数の 式を書き換えた / `return respondToken({ status, body })`: 引数 `c` を消した -->
+<!-- 届く先: hono:token -->
+リクエストコンテキストではなく、使う依存（`config`、署名鍵、`id_token` を確かめる鍵を読む依存）だけを受け取る。
+応答をフレームワークのレスポンスで返さず、`respondToken()` の記述（`EndpointResponse`）で返す。
+`idTokenHintJwks()` が鍵の集合を必ず返すようになったので、鍵が無いときに投げる分岐は要らない。ID-JAG を発行する条件と応答の中身は変えない。

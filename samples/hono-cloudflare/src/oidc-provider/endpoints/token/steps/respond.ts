@@ -14,19 +14,18 @@ export const meta = step({
 });
 
 /**
- * レスポンスを、キャッシュさせない JSON で返す。
+ * レスポンスに、キャッシュさせないヘッダーを付けて返す。
  *
- * `Cache-Control: no-store` と `Pragma: no-cache` と、レスポンスに指定されたヘッダーを付け、ボディを JSON にしてそのステータスコードで返す。
+ * `Cache-Control: no-store` と `Pragma: no-cache` を付け、レスポンスに指定されたヘッダーはその後ろに残す（同じ名前ならレスポンスの値になる）。
  * トークンレスポンスもエラーレスポンスも、キャッシュさせてはならない（MUST NOT）ためである。
+ * ボディは、縁が JSON にしてそのステータスコードで返す（endpoints/handler.ts の `sendResponse()`）。
  *
  * @spec RFC 6749 §5.1
  * @spec RFC 6749 §5.2
  */
-export function respondToken(c: any, response: TokenEndpointResponse): Response {
-  c.header('Cache-Control', 'no-store');
-  c.header('Pragma', 'no-cache');
-  for (const [name, value] of Object.entries(response.headers ?? {})) {
-    c.header(name, value);
-  }
-  return c.json(response.body, response.status);
+export function respondToken(response: TokenEndpointResponse): TokenEndpointResponse {
+  return {
+    ...response,
+    headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache', ...response.headers },
+  };
 }

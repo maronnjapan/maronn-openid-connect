@@ -22,6 +22,10 @@ export const endpoint = defineEndpoint({
   group: { id: 'authorization-code', label: '認可コードフロー' },
   spec: 'OIDC Core 1.0 §3.1.3',
   rearrangeable: true,
+  // Defined before the first step: the headers a step puts on whatever
+  // response the request gets (the DPoP-Nonce of the dpop feature), which the
+  // handler declares and puts on the response.
+  initial: ['responseHeaders'],
   steps: [
     'parse-request',
     'authenticate-client',

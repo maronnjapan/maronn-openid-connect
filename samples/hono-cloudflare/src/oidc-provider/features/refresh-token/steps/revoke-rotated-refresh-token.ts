@@ -1,4 +1,5 @@
 import type { TokenRequestParams, ValidatedTokenRequest } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { step } from '../../../endpoints/step.js';
 
 export const meta = step({
@@ -30,14 +31,14 @@ export const meta = step({
  * @spec RFC 6749 §6
  */
 export async function revokeRotatedRefreshToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'refreshTokenResolver'>,
   params: TokenRequestParams,
   validatedRequest: ValidatedTokenRequest,
 ): Promise<void> {
   if (validatedRequest.grantType !== 'refresh_token' || !params.refresh_token) return;
   // ローテーションしない設定では、提示されたリフレッシュトークンを使用済みにしない。
   // 新しいリフレッシュトークンを発行しないことは、`decide-refresh-token-issuance` ステップが同じ設定を読んで決める。
-  if (!c.get('config').refreshTokenRotationEnabled) return;
-  const refreshTokenResolver = c.get('refreshTokenResolver');
+  if (!deps.config.refreshTokenRotationEnabled) return;
+  const refreshTokenResolver = deps.refreshTokenResolver;
   await refreshTokenResolver.revokeRefreshToken(params.refresh_token);
 }

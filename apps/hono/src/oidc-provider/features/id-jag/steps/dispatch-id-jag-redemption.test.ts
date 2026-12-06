@@ -5,7 +5,7 @@ import {
   TOKEN_EXCHANGE_GRANT_TYPE,
 } from '@maronn-openid-connect/experimental/id-jag';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { providerContext, TEST_ISSUER } from '../../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import { decodeJwt, signTestJwt } from '../../../../test-support/extensions.js';
 import { rs256Key } from '../../../../test-support/keys.js';
 import { TokenEndpointError, type TokenRequestBody } from '../../../endpoints/token/response.js';
@@ -82,25 +82,25 @@ async function failureOf(promise: Promise<unknown>): Promise<TokenEndpointError>
 
 describe('redeemIdJag', () => {
   it('should leave a request of another grant to the next step', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const authorizationCode = await redeemIdJag(c, { grant_type: 'authorization_code' } as TokenRequestBody, client);
-    const tokenExchange = await redeemIdJag(c, { grant_type: TOKEN_EXCHANGE_GRANT_TYPE } as TokenRequestBody, client);
+    const authorizationCode = await redeemIdJag(deps, { grant_type: 'authorization_code' } as TokenRequestBody, client);
+    const tokenExchange = await redeemIdJag(deps, { grant_type: TOKEN_EXCHANGE_GRANT_TYPE } as TokenRequestBody, client);
 
     expect([authorizationCode, tokenExchange]).toEqual([undefined, undefined]);
   });
 
   // ID-JAG draft §4.4 / RFC 7523 §2.1: this OP issues its own access token; no ID Token, no refresh token.
   it('should issue a bearer access token for an ID-JAG of a trusted identity provider and store its record', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     const assertion = await idJag(await trustPartnerIdp());
 
-    const response = await redeemIdJag(c, redemptionRequest(assertion), client);
+    const response = await redeemIdJag(deps, redemptionRequest(assertion), client);
 
-    const { access_token: accessToken, ...body } = (await response!.json()) as Record<string, unknown>;
+    const { access_token: accessToken, ...body } = response!.body as Record<string, unknown>;
     const record = await stores.accessTokenStore.get(accessToken as string);
     expect(response!.status).toBe(200);
-    expect(response!.headers.get('Cache-Control')).toBe('no-store');
+    expect(response!.headers?.['Cache-Control']).toBe('no-store');
     // ID-JAG draft §4.4.3: offline_access is dropped, since no refresh token is issued.
     expect(body).toEqual({ token_type: 'Bearer', expires_in: 3600, scope: 'calendar.read' });
     expect(record).toEqual({
@@ -128,12 +128,12 @@ describe('redeemIdJag', () => {
   // RFC 9449 §5 / §6.1: a binding of the dpop extension puts its cnf into the access token and its record,
   // and answers its token_type. No refresh token is issued (ID-JAG draft §4.4.3), so refreshTokenCnf binds nothing.
   it('should bind the access token to the key of the binding', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     const assertion = await idJag(await trustPartnerIdp());
 
-    const response = await redeemIdJag(c, redemptionRequest(assertion), client, BINDING);
+    const response = await redeemIdJag(deps, redemptionRequest(assertion), client, BINDING);
 
-    const { access_token: accessToken, ...body } = (await response!.json()) as Record<string, unknown>;
+    const { access_token: accessToken, ...body } = response!.body as Record<string, unknown>;
     const record = await stores.accessTokenStore.get(accessToken as string);
     expect(response!.status).toBe(200);
     expect(body).toEqual({ token_type: 'DPoP', expires_in: 3600, scope: 'calendar.read' });
@@ -161,11 +161,11 @@ describe('redeemIdJag', () => {
   });
 
   it('should give each redemption of the same ID-JAG a grant of its own', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     const assertion = await idJag(await trustPartnerIdp());
 
-    const first = (await (await redeemIdJag(c, redemptionRequest(assertion), client))!.json()) as { access_token: string };
-    const second = (await (await redeemIdJag(c, redemptionRequest(assertion), client))!.json()) as { access_token: string };
+    const first = (await redeemIdJag(deps, redemptionRequest(assertion), client))!.body as { access_token: string };
+    const second = (await redeemIdJag(deps, redemptionRequest(assertion), client))!.body as { access_token: string };
 
     const grantIds = [
       (await stores.accessTokenStore.get(first.access_token))!.grantId,
@@ -176,15 +176,15 @@ describe('redeemIdJag', () => {
 
   // RFC 8707: the resource of the ID-JAG joins the audience. RFC 8693 §4.1: act is preserved.
   it('should add the resource of the ID-JAG to the audience and keep its act claim on the token and the record', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     const assertion = await idJag(await trustPartnerIdp(), {
       resource: 'https://api.example.com',
       act: { sub: 'agent-1' },
     });
 
-    const response = await redeemIdJag(c, redemptionRequest(assertion), client);
+    const response = await redeemIdJag(deps, redemptionRequest(assertion), client);
 
-    const { access_token: accessToken } = (await response!.json()) as { access_token: string };
+    const { access_token: accessToken } = response!.body as { access_token: string };
     expect(await stores.accessTokenStore.get(accessToken)).toMatchObject({
       audience: [USERINFO, 'https://api.example.com'],
       act: { sub: 'agent-1' },
@@ -196,27 +196,27 @@ describe('redeemIdJag', () => {
   });
 
   it('should issue an opaque access token when accessTokenFormat is opaque', async () => {
-    const { c, stores } = await providerContext({ options: { config: { accessTokenFormat: 'opaque' } } });
+    const { deps, stores } = await providerDependencies({ options: { config: { accessTokenFormat: 'opaque' } } });
     const assertion = await idJag(await trustPartnerIdp());
 
-    const response = await redeemIdJag(c, redemptionRequest(assertion), client);
+    const response = await redeemIdJag(deps, redemptionRequest(assertion), client);
 
-    const { access_token: accessToken } = (await response!.json()) as { access_token: string };
+    const { access_token: accessToken } = response!.body as { access_token: string };
     expect(accessToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(await stores.accessTokenStore.get(accessToken)).toMatchObject({ sub: 'alice@partner', scope: ['calendar.read'] });
   });
 
   // ID-JAG draft §9.4: an untrusted issuer and a bad signature are answered alike, so the trust list stays private.
   it('should reject an ID-JAG of an untrusted issuer and one with a bad signature alike with invalid_grant', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
     const partnerKey = await trustPartnerIdp();
     const strangerKey = await rs256Key('stranger-key');
 
     const untrusted = await failureOf(
-      redeemIdJag(c, redemptionRequest(await idJag(partnerKey, { iss: 'https://idp.stranger.example' })), client),
+      redeemIdJag(deps, redemptionRequest(await idJag(partnerKey, { iss: 'https://idp.stranger.example' })), client),
     );
     expect(untrusted).toBeInstanceOf(TokenEndpointError);
-    const badSignature = await failureOf(redeemIdJag(c, redemptionRequest(await idJag(strangerKey)), client));
+    const badSignature = await failureOf(redeemIdJag(deps, redemptionRequest(await idJag(strangerKey)), client));
     expect(badSignature).toBeInstanceOf(TokenEndpointError);
 
     const expected = { status: 400, body: { error: 'invalid_grant', error_description: ASSERTION_UNTRUSTED_DESCRIPTION } };
@@ -224,21 +224,21 @@ describe('redeemIdJag', () => {
   });
 
   it('should reject every ID-JAG while no identity provider is trusted', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
     const assertion = await idJag(await rs256Key('partner-idp-key'));
 
-    const error = await failureOf(redeemIdJag(c, redemptionRequest(assertion), client));
+    const error = await failureOf(redeemIdJag(deps, redemptionRequest(assertion), client));
     expect(error).toBeInstanceOf(TokenEndpointError);
 
     expect(error.response.body).toEqual({ error: 'invalid_grant', error_description: ASSERTION_UNTRUSTED_DESCRIPTION });
   });
 
   it('should reject a client that is not registered for the jwt-bearer grant with unauthorized_client', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
     const assertion = await idJag(await trustPartnerIdp());
 
     const error = await failureOf(
-      redeemIdJag(c, redemptionRequest(assertion), { ...client, grantTypes: ['authorization_code'] }),
+      redeemIdJag(deps, redemptionRequest(assertion), { ...client, grantTypes: ['authorization_code'] }),
     );
     expect(error).toBeInstanceOf(TokenEndpointError);
 

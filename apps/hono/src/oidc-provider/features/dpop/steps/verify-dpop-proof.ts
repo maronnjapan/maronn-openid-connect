@@ -1,11 +1,10 @@
 import { isPublicTokenClient, type TokenClientInfo } from '@maronn-openid-connect/core';
 import { DPOP_TOKEN_TYPE, type TokenBinding } from '../../../token-binding.js';
-import { dependenciesOf } from '../../../endpoints/handler.js';
 import { step } from '../../../endpoints/step.js';
 import { buildDpopConfirmation, dpopBoundAccessTokensOf, requireDpopProofForClient, selectDpopRefreshTokenJkt } from '../binding.js';
 import { tokenEndpointErrorOf } from '../error-responses.js';
-import { readDpopProofHeader, verifyDpopRequestProof } from '../proof.js';
-import { authorizationServerNonceOf, dpopNonceCheckedAtOf } from '../server-nonce.js';
+import { readDpopProofHeader, verifyDpopRequestProof, type DpopProofDependencies, type DpopProofInput } from '../proof.js';
+import { authorizationServerNonceOf } from '../server-nonce.js';
 
 export const meta = step({
   id: 'verify-dpop-proof',
@@ -15,7 +14,7 @@ export const meta = step({
   label: 'DPoP proof を検証し、トークンを束縛する鍵を決める',
   spec: 'RFC 9449 §4.3 / §5 / §5.2',
   function: 'verifyDpopTokenRequest',
-  consumes: ['tokenClient'],
+  consumes: ['tokenClient', 'dpopNonceCheckedAt'],
   produces: ['dpopJkt', 'tokenBinding'],
   removable: false,
   after: ['authenticate-client'],
@@ -29,7 +28,7 @@ export const meta = step({
  * ただし、`dpop_bound_access_tokens` を登録したクライアント（`dpopBoundAccessTokensOf()`）の、`DPoP` ヘッダーの無いリクエストは拒否する（RFC 9449 §5.2 の MUST）。
  * `DPoP` ヘッダーがあれば、DPoP proof を検査し（`htm` は POST、`htu` は issuer の `/token`）、その鍵の JWK Thumbprint を `dpopJkt` に、その鍵への束縛を `tokenBinding` に入れて返す。
  * 設定の `dpopNonceRequiredAtAuthorizationServer` が true なら、DPoP proof の `nonce` が認可サーバーの最近発行した nonce であることも、署名と一緒に確かめる（RFC 9449 §8 / §11.3）。
- * 認証の前のブロック（`requireTokenDpopNonce()`）が `nonce` を受け付けていれば、そのときの時刻で確かめる（`dpopNonceCheckedAtOf()`）ので、そこで受け付けた `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
+ * 認証の前のブロック（`requireTokenDpopNonce()`）が `nonce` を受け付けていれば、そのブロックが返した時刻（`dpopNonceCheckedAt`）で確かめるので、そこで受け付けた `nonce` を、クライアントの認証の間に古くなったとして拒否することはない。
  * 返す `tokenBinding` は、アクセストークンの `cnf.jkt` をその鍵の JWK Thumbprint にし、`token_type` を `DPoP` にする（RFC 9449 §5 / §6.1）。
  * パブリッククライアントには、リフレッシュトークンも同じ鍵に束縛する `refreshTokenCnf` を持たせる（RFC 9449 §5 の MUST）。
  * コンフィデンシャルクライアントのリフレッシュトークンは、クライアント認証で送り手が限られているので束縛しない。
@@ -44,22 +43,24 @@ export const meta = step({
  * @throws {Error} 設定の `dpopProofMaxAgeSeconds` か `dpopProofLeewaySeconds` が 0 以上の有限の数でないとき（設定の誤り。500 の `server_error` で応答する）
  */
 export async function verifyDpopTokenRequest(
-  c: any,
+  deps: DpopProofDependencies,
+  input: DpopProofInput,
   tokenClient: TokenClientInfo,
+  dpopNonceCheckedAt: number | undefined,
 ): Promise<{ dpopJkt: string | undefined; tokenBinding: TokenBinding | undefined }> {
   try {
     // `DPoP` ヘッダーは一つだけでなければならない（RFC 9449 §4.3）。
-    const proof = readDpopProofHeader(c.req.header('DPoP'));
+    const proof = readDpopProofHeader(input.proof);
 
     // `dpop_bound_access_tokens` を登録したクライアントは、常に DPoP を使う（RFC 9449 §5.2）。
     requireDpopProofForClient(dpopBoundAccessTokensOf(tokenClient), proof);
     if (proof === undefined) return { dpopJkt: undefined, tokenBinding: undefined };
 
-    const dpopJkt = await verifyDpopRequestProof(dependenciesOf(c), proof, {
-      method: c.req.method,
+    const dpopJkt = await verifyDpopRequestProof(deps, proof, {
+      method: input.method,
       path: '/token',
-      nonceServer: authorizationServerNonceOf(c.get('config')),
-      nonceCheckedAt: dpopNonceCheckedAtOf(c),
+      nonceServer: authorizationServerNonceOf(deps.config),
+      nonceCheckedAt: dpopNonceCheckedAt,
     });
 
     // パブリッククライアントのリフレッシュトークンは、DPoP proof の鍵に束縛する（RFC 9449 §5）。

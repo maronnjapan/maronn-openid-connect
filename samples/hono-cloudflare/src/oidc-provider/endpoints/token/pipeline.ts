@@ -9,6 +9,14 @@ import { issueRefreshToken } from '../../features/refresh-token/steps/issue-refr
 import { revokeRotatedRefreshToken } from '../../features/refresh-token/steps/revoke-rotated-refresh-token.js';
 import { validateRefreshTokenGrant } from '../../features/refresh-token/steps/validate-refresh-token-grant.js';
 import { exchangeToken } from '../../features/token-exchange/steps/dispatch-token-exchange.js';
+import {
+  dependenciesOf,
+  sendResponse,
+  type EndpointResponse,
+  type ProviderDependencies,
+  type ResponseHeaders,
+} from '../handler.js';
+import { tokenRequestOf } from './request.js';
 import { authenticateTokenClient } from './steps/authenticate-client.js';
 import { buildTokenResponse } from './steps/build-token-response.js';
 import { issueAccessToken } from './steps/issue-access-token.js';
@@ -36,6 +44,12 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * that feature, and its step is in features/<id>/. A step that throws ends in
  * respondTokenError().
  *
+ * The blocks take the dependencies of the request (deps) and the values the
+ * mappers read from the Web standard Request (request.ts, and the request.ts
+ * of a feature), and return the response as a description; the route turns
+ * it into the response of the router (endpoints/handler.ts), with the
+ * headers a block put into responseHeaders.
+ *
  * With the dpop extension, the (feature: dpop) blocks after client
  * authentication check the DPoP proof, reject a request without one from a
  * client registered with dpop_bound_access_tokens, decide the key the tokens
@@ -55,75 +69,85 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
 export const tokenApp = new Hono<{ Variables: Record<string, any> }>();
 
 tokenApp.post('/', async (c) => {
+  const responseHeaders: ResponseHeaders = {};
+  return sendResponse(c, await token(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
+});
+
+/**
+ * トークンリクエストを処理し、トークンレスポンスか OAuth のエラーレスポンスを返す。
+ *
+ * どのレスポンスにも付けるヘッダー（dpop の機能の `DPoP-Nonce`）は、ブロックが `responseHeaders` に入れる。
+ */
+async function token(deps: ProviderDependencies, request: Request, _responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
   try {
     // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
-    const { params, authorization } = await parseTokenRequest(c);
+    const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));
 
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
-    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(c, params, authorization);
+    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization);
 
     const tokenBinding = undefined;
 
     // [dispatch-client-credentials] (feature: client-credentials) client_credentials グラントに応答する — RFC 6749 §4.4 / OAuth 2.1 §4.2
-    const clientCredentialsResponse = await issueClientCredentialsToken(c, params, tokenClient, tokenBinding);
+    const clientCredentialsResponse = await issueClientCredentialsToken(deps, params, tokenClient, tokenBinding);
     if (clientCredentialsResponse) return clientCredentialsResponse;
 
     // [dispatch-id-jag-issuance] (feature: id-jag) ID-JAG を発行する（Cross-App Access） — ID-JAG draft §4.3
-    const idJagIssuance = await issueIdJag(c, params, tokenClient);
+    const idJagIssuance = await issueIdJag(deps, params, tokenClient);
     if (idJagIssuance) return idJagIssuance;
 
     // [dispatch-id-jag-redemption] (feature: id-jag) jwt-bearer グラントで ID-JAG を引き換える — ID-JAG draft §4.4 / RFC 7523 §2.1
-    const idJagRedemption = await redeemIdJag(c, params, tokenClient, tokenBinding);
+    const idJagRedemption = await redeemIdJag(deps, params, tokenClient, tokenBinding);
     if (idJagRedemption) return idJagRedemption;
 
     // [dispatch-token-exchange] (feature: token-exchange) トークン交換 — RFC 8693 §2.1
-    const exchanged = await exchangeToken(c, params, tokenClient, tokenBinding);
+    const exchanged = await exchangeToken(deps, params, tokenClient, tokenBinding);
     if (exchanged) return exchanged;
 
     // [dispatch-device-code] (feature: device-authorization-grant) device_code を引き換える — RFC 8628 §3.4 / §3.5
-    const deviceGrantResponse = await redeemDeviceCode(c, params, tokenClient, authenticatedClientId, tokenBinding);
+    const deviceGrantResponse = await redeemDeviceCode(deps, params, tokenClient, authenticatedClientId, tokenBinding);
     if (deviceGrantResponse) return deviceGrantResponse;
 
     // [dispatch-ciba] (feature: ciba) auth_req_id を引き換える（CIBA） — CIBA Core 1.0 §10.1 / §11
-    const cibaGrantResponse = await redeemCibaRequest(c, params, tokenClient, authenticatedClientId, tokenBinding);
+    const cibaGrantResponse = await redeemCibaRequest(deps, params, tokenClient, authenticatedClientId, tokenBinding);
     if (cibaGrantResponse) return cibaGrantResponse;
 
     // [validate-grant-type] grant_type を検証する — RFC 6749 §5.2
     const grantType = validateTokenGrantType(params, tokenClient);
 
     // [validate-refresh-token-grant] (feature: refresh-token) refresh_token グラントを検証する — OAuth 2.1 §4.3.1 / RFC 6749 §6
-    const refreshTokenRequest = await validateRefreshTokenGrant(c, params, authenticatedClientId, grantType);
+    const refreshTokenRequest = await validateRefreshTokenGrant(deps, params, authenticatedClientId, grantType);
 
     // [validate-authorization-code-grant] authorization_code グラントを検証する — OAuth 2.1 §4.1.2 / RFC 7636 / OIDC Core 1.0 §3.1.3.2
     const validatedRequest =
-      refreshTokenRequest ?? (await validateAuthorizationCodeGrant(c, params, authenticatedClientId));
+      refreshTokenRequest ?? (await validateAuthorizationCodeGrant(deps, params, authenticatedClientId));
 
     // [select-signing-keys] 署名鍵を選ぶ — OIDC Dynamic Client Registration 1.0 §2 (id_token_signed_response_alg)
-    const { signingKey, idTokenSigningKey } = await selectTokenSigningKeys(c, authenticatedClientId);
+    const { signingKey, idTokenSigningKey } = await selectTokenSigningKeys(deps, authenticatedClientId);
 
     // [resolve-subject] サブジェクト、auth_time、nonce を取り出す — OIDC Core 1.0 §12.2
-    const { subject, authTime, nonce } = await resolveTokenSubject(c, validatedRequest);
+    const { subject, authTime, nonce } = await resolveTokenSubject(deps, validatedRequest);
 
     // [decide-refresh-token-issuance] (feature: refresh-token) リフレッシュトークンを発行するか決める — OIDC Core 1.0 §11 / RFC 9700 §4.14
-    const refreshTokenDecision = decideRefreshTokenIssuance(c, tokenClient, validatedRequest);
+    const refreshTokenDecision = decideRefreshTokenIssuance(deps, tokenClient, validatedRequest);
 
     // [resolve-acr-amr] トークンに含める acr と amr を決める — OIDC Core 1.0 §3.1.2.1 / §12.1 / RFC 9068 §2.2.1
-    const { acr, amr } = await resolveTokenAcrAmr(c, { subject, validatedRequest });
+    const { acr, amr } = await resolveTokenAcrAmr(deps, { subject, validatedRequest });
 
     // [issue-access-token] アクセストークンを発行する — RFC 9068 §2.2 / §2.2.1 / §3
     // One timestamp for the whole response so the issued tokens and the stored
     // token metadata agree on iat / exp.
     const issuedAt = Math.floor(Date.now() / 1000);
-    const { accessToken, accessTokenPayload, audience } = await issueAccessToken(c, { signingKey, subject, validatedRequest, issuedAt, acr, binding: tokenBinding });
+    const { accessToken, accessTokenPayload, audience } = await issueAccessToken(deps, { signingKey, subject, validatedRequest, issuedAt, acr, binding: tokenBinding });
 
     // [issue-id-token] ID トークンを発行する — OIDC Core 1.0 §3.1.3.6 / §12.1
-    const idToken = await issueIdToken(c, { idTokenSigningKey, accessToken, subject, authTime, nonce, validatedRequest, issuedAt, acr, amr });
+    const idToken = await issueIdToken(deps, { idTokenSigningKey, accessToken, subject, authTime, nonce, validatedRequest, issuedAt, acr, amr });
 
     // [persist-access-token] アクセストークンのレコードを保存する — RFC 7662 §2.2 / OIDC Core 1.0 §5.5 / RFC 9470 §6.2
-    await persistAccessToken(c, { accessToken, accessTokenPayload, subject, validatedRequest, issuedAt, audience, acr, binding: tokenBinding });
+    await persistAccessToken(deps, { accessToken, accessTokenPayload, subject, validatedRequest, issuedAt, audience, acr, binding: tokenBinding });
 
     // [issue-refresh-token] (feature: refresh-token) リフレッシュトークンを発行して保存する — OAuth 2.1 §4.3.1 / §6.1
-    const refreshToken = await issueRefreshToken(c, {
+    const refreshToken = await issueRefreshToken(deps, {
       decision: refreshTokenDecision,
       subject,
       authTime,
@@ -137,14 +161,14 @@ tokenApp.post('/', async (c) => {
     });
 
     // [revoke-rotated-refresh-token] (feature: refresh-token) 古いリフレッシュトークンを失効させる — OAuth 2.1 §4.3.1
-    await revokeRotatedRefreshToken(c, params, validatedRequest);
+    await revokeRotatedRefreshToken(deps, params, validatedRequest);
 
     // [build-token-response] トークンレスポンスのボディを組み立てる — OIDC Core 1.0 §3.1.3.3 / RFC 6749 §5.1
-    const tokenResponse = buildTokenResponse(c, { accessToken, idToken, refreshToken, validatedRequest, binding: tokenBinding });
+    const tokenResponse = buildTokenResponse(deps, { accessToken, idToken, refreshToken, validatedRequest, binding: tokenBinding });
 
     // [respond] 応答する（no-store） — RFC 6749 §5.1
-    return respondToken(c, tokenResponse);
+    return respondToken(tokenResponse);
   } catch (error) {
-    return respondTokenError(c, error);
+    return respondTokenError(error);
   }
-});
+}

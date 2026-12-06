@@ -12,7 +12,6 @@ import {
   generateIdToken,
   resolveAcrAmr,
   generateRandomString,
-  type AcrResolver,
 } from '@maronn-openid-connect/core';
 import type { RegisteredClient } from '../../../config.js';
 import { CIBA_GRANT_TYPE, CibaGrantError, processCibaGrant } from '@maronn-openid-connect/experimental/ciba';
@@ -23,6 +22,8 @@ import {
   tokenTypeOf,
   type TokenBinding,
 } from '../../../token-binding.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
+import type { EndpointResponse } from '../../../endpoints/response.js';
 import { type TokenRequestBody, TokenEndpointError } from '../../../endpoints/token/response.js';
 import { respondToken } from '../../../endpoints/token/steps/respond.js';
 import { step } from '../../../endpoints/step.js';
@@ -66,18 +67,28 @@ export const meta = step({
  * @throws {TokenEndpointError} `server_error`: クライアントの `alg` に合う ID トークンの署名鍵がないとき（ステータスは 500）。
  */
 export async function redeemCibaRequest(
-  c: any,
+  deps: Pick<
+    ProviderDependencies,
+    | 'config'
+    | 'signingKeys'
+    | 'idTokenSigningKeys'
+    | 'tokenClientResolver'
+    | 'accessTokenStore'
+    | 'refreshTokenStore'
+    | 'acrResolver'
+    | 'cibaAuthenticationRequestStore'
+  >,
   params: TokenRequestBody,
   tokenClient: TokenClientInfo,
   authenticatedClientId: string,
   binding?: TokenBinding,
-): Promise<Response | undefined> {
+): Promise<EndpointResponse | undefined> {
   if (params.grant_type !== CIBA_GRANT_TYPE) return undefined;
 
   try {
-    const tokenClientResolver = c.get('tokenClientResolver');
-    const accessTokenStore = c.get('accessTokenStore');
-    const cibaStore = c.get('cibaAuthenticationRequestStore');
+    const tokenClientResolver = deps.tokenClientResolver;
+    const accessTokenStore = deps.accessTokenStore;
+    const cibaStore = deps.cibaAuthenticationRequestStore;
 
     // `auth_req_id` のリクエストの状態を判定し、承認済みならトークンの発行に必要な値を受け取る（CIBA §11 の状態機械）。
     // 承認済み以外では `CibaGrantError`（`authorization_pending`、`slow_down`、`access_denied`、`expired_token`、`invalid_request`、`invalid_grant`、`unauthorized_client`）が投げられる。
@@ -87,16 +98,16 @@ export async function redeemCibaRequest(
       store: cibaStore,
     });
 
-    const cibaConfig = c.get('config');
+    const cibaConfig = deps.config;
     // 新しいトークンには、登録された最初の鍵で署名する（`SigningKeyProvider` の契約）。
-    const cibaSigningKey: SigningKey = c.get('signingKeys')[0];
+    const cibaSigningKey: SigningKey = deps.signingKeys[0];
     const cibaPrivateKey = cibaSigningKey.privateKey;
     const cibaKeyId = cibaSigningKey.keyId;
     // ID トークンの署名鍵は、標準のグラントと同じ規則で選ぶ。
     // 登録された ID トークン用の鍵のうち、`alg` がクライアントの `id_token_signed_response_alg` と一致するものを使う（OIDC Dynamic Client Registration 1.0 §2）。
     // 鍵の集合の最初の鍵を使うと、ES256 で登録したクライアントに RS256 の ID トークンを渡すことになり、クライアントはそれを拒否する。
     // `at_hash` も誤ったアルゴリズムで計算してしまう。
-    const cibaIdTokenSigningKeys = (c.get('idTokenSigningKeys') as SigningKey[] | undefined) ?? [];
+    const cibaIdTokenSigningKeys = deps.idTokenSigningKeys;
     const cibaRegisteredClient = (await tokenClientResolver.findClient(
       authenticatedClientId,
     )) as RegisteredClient | null;
@@ -151,7 +162,7 @@ export async function redeemCibaRequest(
     // 認可コードがないので、`c_hash` も含めない。
     // ポーリングモードでは CIBA 固有のクレームも加えない（§10.3.1 の `auth_req_id` クレームは、プッシュモードでトークンを配信するメッセージのものである）。
     const cibaAtHash = await computeAtHash(cibaAccessToken, cibaIdTokenPrivateKey);
-    const cibaAcrResolver = c.get('acrResolver') as AcrResolver | undefined;
+    const cibaAcrResolver = deps.acrResolver;
     const { acr: cibaAcr, amr: cibaAmr } = await resolveAcrAmr({
       subject: cibaGrant.subject,
       clientId: cibaGrant.clientId,
@@ -198,7 +209,7 @@ export async function redeemCibaRequest(
       ? generateRandomString(32)
       : undefined;
     if (cibaRefreshToken) {
-      const cibaRefreshTokenStore = c.get('refreshTokenStore');
+      const cibaRefreshTokenStore = deps.refreshTokenStore;
       await cibaRefreshTokenStore.set(cibaRefreshToken, {
         subject: cibaGrant.subject,
         clientId: cibaGrant.clientId,
@@ -223,7 +234,7 @@ export async function redeemCibaRequest(
       });
     }
 
-    return respondToken(c, {
+    return respondToken({
       status: 200,
       body: {
         access_token: cibaAccessToken,

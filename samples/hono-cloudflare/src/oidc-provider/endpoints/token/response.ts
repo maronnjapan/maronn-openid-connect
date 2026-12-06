@@ -3,6 +3,7 @@
  * with a fixed response.
  */
 import type { TokenRequestParams } from '@maronn-openid-connect/core';
+import type { EndpointResponse } from '../response.js';
 
 /**
  * The form parameters of a token request: the fields OIDC Core / OAuth 2.1
@@ -11,13 +12,12 @@ import type { TokenRequestParams } from '@maronn-openid-connect/core';
  */
 export type TokenRequestBody = TokenRequestParams & Record<string, string>;
 
-/** What the token endpoint answers; respondToken() turns it into HTTP. */
-export interface TokenEndpointResponse {
-  status: number;
-  body: object;
-  /** Headers beside the no-store pair every answer carries (e.g. WWW-Authenticate). */
-  headers?: Record<string, string>;
-}
+/**
+ * What the token endpoint answers: always a JSON body, with the headers
+ * beside the no-store pair every answer carries (e.g. WWW-Authenticate).
+ * respondToken() adds that pair.
+ */
+export type TokenEndpointResponse = EndpointResponse & { body: object };
 
 /**
  * A failure a step answers with a fixed response: a malformed request (400)

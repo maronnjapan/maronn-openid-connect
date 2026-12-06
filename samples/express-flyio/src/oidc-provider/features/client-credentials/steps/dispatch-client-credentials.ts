@@ -22,6 +22,8 @@ import {
   tokenTypeOf,
   type TokenBinding,
 } from '../../../token-binding.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
+import type { EndpointResponse } from '../../../endpoints/response.js';
 import type { TokenRequestBody } from '../../../endpoints/token/response.js';
 import { respondToken } from '../../../endpoints/token/steps/respond.js';
 import { findUnsupportedScopes } from '../../../scopes.js';
@@ -71,15 +73,15 @@ export const meta = step({
  * @throws {TokenError} `invalid_target`: 許可されていないオーディエンスを要求したとき
  */
 export async function issueClientCredentialsToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'accessTokenStore' | 'signingKeys'>,
   params: TokenRequestBody,
   tokenClient: TokenClientInfo,
   binding?: TokenBinding,
-): Promise<Response | undefined> {
+): Promise<EndpointResponse | undefined> {
   if (params.grant_type !== CLIENT_CREDENTIALS_GRANT_TYPE) return undefined;
 
-  const config = c.get('config');
-  const accessTokenStore = c.get('accessTokenStore');
+  const config = deps.config;
+  const accessTokenStore = deps.accessTokenStore;
 
   // クライアントが `grant_types` に `client_credentials` を登録していることを確かめる（RFC 6749 §5.2）。
   // 登録していないクライアントの既定値は `["authorization_code"]` である（RFC 7591 §2）。
@@ -135,7 +137,7 @@ export async function issueClientCredentialsToken(
       ? createOpaqueAccessTokenIssuer()
       : createJwtAccessTokenIssuer();
   // 新しいトークンには、登録された鍵のうち最初の鍵で署名する（`SigningKeyProvider` の決まり）。
-  const signingKey: SigningKey = c.get('signingKeys')[0];
+  const signingKey: SigningKey = deps.signingKeys[0];
 
   // 発行時刻をレスポンス全体で一つにし、発行したトークンと保存するレコードで `iat` と `exp` を一致させる。
   const issuedAt = Math.floor(Date.now() / 1000);
@@ -180,7 +182,7 @@ export async function issueClientCredentialsToken(
   // 200 でトークンレスポンスを返す。
   // `access_token`、`token_type`、`expires_in` と、発行したスコープがあれば `scope` を入れ、リフレッシュトークンと ID トークンは入れない（RFC 6749 §4.4.3）。
   // 鍵に束縛したトークンの `token_type` は、束縛の `token_type`（DPoP なら `DPoP`）にする（RFC 9449 §5）。
-  return respondToken(c, {
+  return respondToken({
     status: 200,
     body: {
       ...buildClientCredentialsTokenResponse({

@@ -1,7 +1,7 @@
 import type { AccessTokenInfo, TokenClientInfo } from '@maronn-openid-connect/core';
 import { TOKEN_EXCHANGE_GRANT_TYPE, TOKEN_TYPE_ACCESS_TOKEN } from '@maronn-openid-connect/experimental/token-exchange';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { providerContext, TEST_ISSUER } from '../../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import { decodeJwt } from '../../../../test-support/extensions.js';
 import { TokenEndpointError, type TokenRequestBody } from '../../../endpoints/token/response.js';
 import type { TokenBinding } from '../../../token-binding.js';
@@ -69,22 +69,22 @@ async function failureOf(promise: Promise<unknown>): Promise<TokenEndpointError>
 
 describe('exchangeToken', () => {
   it('should leave a request of another grant to the next step', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    expect(await exchangeToken(c, { grant_type: 'authorization_code' } as TokenRequestBody, client)).toBeUndefined();
+    expect(await exchangeToken(deps, { grant_type: 'authorization_code' } as TokenRequestBody, client)).toBeUndefined();
   });
 
   // RFC 8693 §2.2.1 / §1.1: the exchanged token acts as the same subject, bound to the requesting client.
   it('should exchange an access token for a new one of the same subject and grant, bound to the requesting client', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     await stores.accessTokenStore.set('subject-at', subjectToken());
 
-    const response = await exchangeToken(c, exchangeRequest(), client);
+    const response = await exchangeToken(deps, exchangeRequest(), client);
 
-    const { access_token: accessToken, ...body } = (await response!.json()) as Record<string, unknown>;
+    const { access_token: accessToken, ...body } = response!.body as Record<string, unknown>;
     const record = await stores.accessTokenStore.get(accessToken as string);
     expect(response!.status).toBe(200);
-    expect(response!.headers.get('Cache-Control')).toBe('no-store');
+    expect(response!.headers?.['Cache-Control']).toBe('no-store');
     expect(body).toEqual({
       issued_token_type: TOKEN_TYPE_ACCESS_TOKEN,
       token_type: 'Bearer',
@@ -113,12 +113,12 @@ describe('exchangeToken', () => {
   // RFC 9449 §5 / §6.1: a binding of the dpop extension puts its cnf into the exchanged access token
   // and its record, and answers its token_type.
   it('should bind the exchanged access token to the key of the binding', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     await stores.accessTokenStore.set('subject-at', subjectToken());
 
-    const response = await exchangeToken(c, exchangeRequest(), client, BINDING);
+    const response = await exchangeToken(deps, exchangeRequest(), client, BINDING);
 
-    const { access_token: accessToken, ...body } = (await response!.json()) as Record<string, unknown>;
+    const { access_token: accessToken, ...body } = response!.body as Record<string, unknown>;
     const record = await stores.accessTokenStore.get(accessToken as string);
     expect(response!.status).toBe(200);
     expect(body).toEqual({
@@ -151,32 +151,32 @@ describe('exchangeToken', () => {
 
   // The token_type of the binding replaces the Bearer of the exchange response, so the members keep their order.
   it('should answer the members of the exchange response in the order of a Bearer response', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     await stores.accessTokenStore.set('subject-at', subjectToken());
 
-    const bearer = await exchangeToken(c, exchangeRequest(), client);
-    const bound = await exchangeToken(c, exchangeRequest(), client, BINDING);
+    const bearer = await exchangeToken(deps, exchangeRequest(), client);
+    const bound = await exchangeToken(deps, exchangeRequest(), client, BINDING);
 
-    const bearerMembers = Object.keys((await bearer!.json()) as object);
+    const bearerMembers = Object.keys(bearer!.body as object);
     expect(bearerMembers).toEqual(['access_token', 'issued_token_type', 'token_type', 'expires_in', 'scope']);
-    expect(Object.keys((await bound!.json()) as object)).toEqual(bearerMembers);
+    expect(Object.keys(bound!.body as object)).toEqual(bearerMembers);
   });
 
   // RFC 8693 §2.1: a narrower scope and a lifetime no longer than the subject token's.
   it('should narrow the scope to the request and cap the lifetime at what the subject token has left', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     await stores.accessTokenStore.set('subject-at', subjectToken({ expiresAt: NOW + 120 }));
 
-    const response = await exchangeToken(c, exchangeRequest({ scope: 'openid' }), client);
+    const response = await exchangeToken(deps, exchangeRequest({ scope: 'openid' }), client);
 
-    expect(await response!.json()).toMatchObject({ expires_in: 120, scope: 'openid' });
+    expect(response!.body).toMatchObject({ expires_in: 120, scope: 'openid' });
   });
 
   it('should reject an audience while allowedTargets is empty with invalid_target', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     await stores.accessTokenStore.set('subject-at', subjectToken());
 
-    const error = await failureOf(exchangeToken(c, exchangeRequest({ audience: 'https://api.example.com' }), client));
+    const error = await failureOf(exchangeToken(deps, exchangeRequest({ audience: 'https://api.example.com' }), client));
     expect(error).toBeInstanceOf(TokenEndpointError);
 
     expect(error.response).toEqual({
@@ -187,37 +187,36 @@ describe('exchangeToken', () => {
 
   it('should issue the token for an audience listed in allowedTargets, the UserInfo endpoint kept first', async () => {
     tokenExchangeConfig.allowedTargets = ['https://api.example.com'];
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     await stores.accessTokenStore.set('subject-at', subjectToken());
 
-    const response = await exchangeToken(c, exchangeRequest({ audience: 'https://api.example.com' }), client);
+    const response = await exchangeToken(deps, exchangeRequest({ audience: 'https://api.example.com' }), client);
 
-    const { access_token: accessToken } = (await response!.json()) as { access_token: string };
+    const { access_token: accessToken } = response!.body as { access_token: string };
     expect((await stores.accessTokenStore.get(accessToken))!.audience).toEqual([USERINFO, 'https://api.example.com']);
   });
 
   // RFC 8693 §4.1: a delegation records the actor in the act claim.
   it('should record the subject of the actor_token as the act claim of a delegation', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     await stores.accessTokenStore.set('subject-at', subjectToken());
     await stores.accessTokenStore.set('actor-at', subjectToken({ sub: 'agent-1', clientId: 'service-1' }));
 
-    const response = await exchangeToken(
-      c,
+    const response = await exchangeToken(deps,
       exchangeRequest({ actor_token: 'actor-at', actor_token_type: TOKEN_TYPE_ACCESS_TOKEN }),
       client,
     );
 
-    const { access_token: accessToken } = (await response!.json()) as { access_token: string };
+    const { access_token: accessToken } = response!.body as { access_token: string };
     expect(await stores.accessTokenStore.get(accessToken)).toMatchObject({ sub: 'alice', act: { sub: 'agent-1' } });
     expect(decodeJwt(accessToken).payload).toMatchObject({ sub: 'alice', act: { sub: 'agent-1' } });
   });
 
   // RFC 8693 §2.2.2: an unknown or expired subject_token is invalid_request, without telling which.
   it('should reject a subject_token this OP does not know with invalid_request', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const error = await failureOf(exchangeToken(c, exchangeRequest(), client));
+    const error = await failureOf(exchangeToken(deps, exchangeRequest(), client));
     expect(error).toBeInstanceOf(TokenEndpointError);
 
     expect(error.response).toEqual({
@@ -227,10 +226,10 @@ describe('exchangeToken', () => {
   });
 
   it('should reject a public client with unauthorized_client', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     await stores.accessTokenStore.set('subject-at', subjectToken());
 
-    const error = await failureOf(exchangeToken(c, exchangeRequest(), { ...client, tokenEndpointAuthMethods: ['none'] }));
+    const error = await failureOf(exchangeToken(deps, exchangeRequest(), { ...client, tokenEndpointAuthMethods: ['none'] }));
     expect(error).toBeInstanceOf(TokenEndpointError);
 
     expect(error.response).toEqual({

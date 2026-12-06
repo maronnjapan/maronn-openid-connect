@@ -1,8 +1,11 @@
 import {
+  type AuthorizationCodeData,
+  type AuthorizationCodeInfo,
   type ValidatedTokenRequest,
   TokenError,
   TokenErrorCode,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { step } from '../../step.js';
 
 export const meta = step({
@@ -28,12 +31,15 @@ export const meta = step({
  * @spec OIDC Core 1.0 §12.2
  */
 export async function resolveTokenSubject(
-  c: any,
+  deps: Pick<ProviderDependencies, 'authCodeStore'>,
   validatedRequest: ValidatedTokenRequest,
 ): Promise<{ subject: string; authTime: number | undefined; nonce: string | undefined }> {
   if (validatedRequest.grantType === 'authorization_code') {
-    const authCodeStore = c.get('authCodeStore');
-    const authCode = await authCodeStore.get(validatedRequest.code);
+    const authCodeStore = deps.authCodeStore;
+    // 認可エンドポイントは、core の `AuthorizationCodeInfo` の項目に加えて、ログインしたサブジェクトと認証時刻も保存する（`createAuthorizationCode()` が作る `AuthorizationCodeData`）。
+    const authCode = (await authCodeStore.get(validatedRequest.code)) as
+      | (AuthorizationCodeInfo & Partial<Pick<AuthorizationCodeData, 'subject' | 'authTime'>>)
+      | undefined;
     if (!authCode?.subject || !authCode.authTime) {
       throw new TokenError(
         TokenErrorCode.InvalidGrant,

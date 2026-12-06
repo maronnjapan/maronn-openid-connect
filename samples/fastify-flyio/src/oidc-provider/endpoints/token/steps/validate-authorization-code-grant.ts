@@ -10,6 +10,7 @@ import {
   buildValidatedAuthorizationCodeRequest,
   type ValidatedAuthorizationCodeRequest,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { step } from '../../step.js';
 
 export const meta = step({
@@ -39,11 +40,11 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.3.2
  */
 export async function validateAuthorizationCodeGrant(
-  c: any,
+  deps: Pick<ProviderDependencies, 'authCodeResolver'>,
   params: TokenRequestParams,
   authenticatedClientId: string,
 ): Promise<ValidatedAuthorizationCodeRequest> {
-  const authorizationCodeResolver = c.get('authCodeResolver');
+  const authorizationCodeResolver = deps.authCodeResolver;
 
   // `code` パラメータがあることを確かめ、提示された認可コードのレコードをストアから取得する。
   const { code, authorizationCode } = await resolveAuthorizationCode(

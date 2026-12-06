@@ -1,3 +1,4 @@
+import type { ProviderDependencies } from '../../../dependencies.js';
 import type { TokenRequestBody } from '../../../endpoints/token/response.js';
 import { step } from '../../../endpoints/step.js';
 import { readDpopJkt, validateDpopBoundGrant } from '../binding.js';
@@ -36,12 +37,12 @@ export const meta = step({
  * @throws {TokenEndpointError} 400 の `invalid_grant`: 束縛した鍵の DPoP proof がないとき
  */
 export async function validateDpopGrantBinding(
-  c: any,
+  deps: Pick<ProviderDependencies, 'authCodeStore' | 'refreshTokenStore'>,
   params: TokenRequestBody,
   authenticatedClientId: string,
   dpopJkt: string | undefined,
 ): Promise<void> {
-  const record = await boundGrantRecordOf(c, params);
+  const record = await boundGrantRecordOf(deps, params);
   if (record === undefined || record.used || record.clientId !== authenticatedClientId) return;
   try {
     validateDpopBoundGrant(readDpopJkt(record), dpopJkt);
@@ -57,14 +58,14 @@ export async function validateDpopGrantBinding(
  * ほかのグラントと、見つからないものには `undefined` を返す。
  */
 async function boundGrantRecordOf(
-  c: any,
+  deps: Pick<ProviderDependencies, 'authCodeStore' | 'refreshTokenStore'>,
   params: TokenRequestBody,
 ): Promise<{ used: boolean; clientId: string } | undefined> {
   if (params.grant_type === 'authorization_code' && typeof params.code === 'string') {
-    return (await c.get('authCodeStore').get(params.code)) ?? undefined;
+    return (await deps.authCodeStore.get(params.code)) ?? undefined;
   }
   if (params.grant_type === 'refresh_token' && typeof params.refresh_token === 'string') {
-    return (await c.get('refreshTokenStore').get(params.refresh_token)) ?? undefined;
+    return (await deps.refreshTokenStore.get(params.refresh_token)) ?? undefined;
   }
   return undefined;
 }

@@ -1,16 +1,17 @@
 ---
 title: "DPoP の束縛と証明書束縛の両方を登録しようとしたとき"
 description: dpop_bound_access_tokens と tls_client_certificate_bound_access_tokens の両方を true にしたクライアントの登録に、OP が何をするか。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - RFC 8705 §3.4
   - RFC 9449 §5.2
+agreed: { on: 2026-12-06, how: individual, where: chat, timing: before, chose: 案 A（登録を拒否する） }
 ---
 
 ## したこと
 
-まだ合意していません。次の提案（比べた案の案 A）を載せています。
+まだ実装していません。合意した振る舞いを書いています。
 
 `dpop_bound_access_tokens: true` と `tls_client_certificate_bound_access_tokens: true` の両方を持つクライアントの登録を拒否します。動的クライアント登録（`POST /register`）では、400 の `invalid_client_metadata` を返します。
 
@@ -41,12 +42,12 @@ specs:
 
 ## 確かめ方
 
-- まだ実装していないので、テストはありません。合意の後、証明書束縛と DPoP の併用を実装する PR で、両方を `true` にした登録を拒否するテストを足します。
+- まだ実装していないので、テストはありません。証明書束縛と DPoP の併用を実装する PR で、両方を `true` にした登録を拒否するテストを足します。
 - OIDF Conformance Suite の FAPI 2.0 のプランは、クライアントを試験者が前もって登録するので、この登録を検査しません。
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-06：会話で個別に「案 A（登録を拒否する）」で合意した。dpop_bound_access_tokens と tls_client_certificate_bound_access_tokens の両方を true にした登録は拒否してよい、登録時の拒否のほうがわかりやすい、と言った。
 
 ## 経緯
 

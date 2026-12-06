@@ -25,6 +25,7 @@ describe('testFileOf', () => {
       'tests/features/token/client-authentication.feature',
       'packages/cli/src/__tests__/cli.test.ts',
       '.github/scripts/verify-ci-gate.test.mjs',
+      'apps/ledger/scripts/lint-ledger.test.mjs',
       'tests/conformance/run.test.mjs',
       'packages/core/src/client-auth.ts',
     ];
@@ -36,6 +37,7 @@ describe('testFileOf', () => {
       ['features', 'features', undefined],
       ['cli', 'tool', undefined],
       ['scripts', 'tool', undefined],
+      ['ledger', 'tool', undefined],
       undefined,
       undefined,
     ]);

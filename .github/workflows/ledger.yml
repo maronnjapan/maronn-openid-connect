@@ -104,6 +104,29 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != ''
         run: node .github/scripts/map-preview.mjs deploy --app apps/ledger
 
+      # 置いた台帳が読めることを確かめる。台帳の読み方と、対応の一つのページが、サイトの題を持つページとして返ること。
+      # Preview は置いてから URL が引けるまで少しかかることがあるので、しばらく待つ。
+      - name: Check the deployed ledger
+        id: check
+        if: steps.preview.outputs.url != '' || steps.production.outputs.url != ''
+        env:
+          URL: ${{ steps.preview.outputs.url || steps.production.outputs.url }}
+        run: |
+          set -euo pipefail
+          base="${URL%/}"
+          work="$(basename "$(dirname "$(ls apps/ledger/src/content/docs/*/index.md | head -n 1)")")"
+          for path in / "/$work/"; do
+            for attempt in $(seq 1 12); do
+              if curl -fsS "$base$path" -o page.html && grep -q '対応の台帳' page.html; then
+                echo "$base$path answers the ledger."
+                continue 2
+              fi
+              sleep 5
+            done
+            echo "::error::$base$path does not answer the ledger."
+            exit 1
+          done
+
       - name: Comment the Preview on the pull request
         if: ${{ !cancelled() && steps.pull.outputs.open == 'true' }}
         uses: actions/github-script@v9
@@ -111,13 +134,16 @@ jobs:
           PREVIEW_URL: ${{ steps.preview.outputs.url }}
           PREVIEW_NOTE: ${{ steps.preview.outputs.note }}
           PREVIEW_OUTCOME: ${{ steps.preview.outcome }}
+          CHECK_OUTCOME: ${{ steps.check.outcome }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         with:
           script: |
             const marker = '<!-- ledger-preview -->';
-            const { PREVIEW_URL: url, PREVIEW_NOTE: note, PREVIEW_OUTCOME: outcome, RUN_URL: run, HEAD_SHA: sha } = process.env;
-            const state = url
+            const { PREVIEW_URL: url, PREVIEW_NOTE: note, PREVIEW_OUTCOME: outcome, CHECK_OUTCOME: check, RUN_URL: run, HEAD_SHA: sha } = process.env;
+            const state = url && check === 'failure'
+              ? `この PR の台帳を ${url} に置きましたが、ページが返りませんでした（${note}）。Run のログを確かめてください。`
+              : url
               ? `この PR の台帳は ${url} で読めます（${note}）。push のたびに更新し、PR を閉じると消します。`
               : outcome === 'skipped'
                 ? 'このランには Cloudflare のシークレットが無いので、プレビューを作っていません。ビルドした台帳は artifact `ledger` にあります。'

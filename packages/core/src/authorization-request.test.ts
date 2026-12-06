@@ -22,6 +22,7 @@ import {
   resolveClientForAuthorization,
   validateRegisteredRedirectUris,
   resolveRequestObjectParams,
+  mergeRequestObjectParams,
   resolveAuthorizationRedirectUri,
   rejectUnsupportedRequestParams,
   validateRequestObjectConsistency,
@@ -472,6 +473,42 @@ describe('validateRegisteredRedirectUris', () => {
   });
 });
 
+// OIDC Core 1.0 §6.3.3: the parameters of the request are the Request Object
+// claims over the query parameters, response_mode (§3.1.2.1) included, so the
+// features that pick the response mode read the Request Object's value.
+describe('mergeRequestObjectParams', () => {
+  describe('response_mode', () => {
+    it('should take the response_mode of the request object over the one of the query', () => {
+      const merged = mergeRequestObjectParams(
+        { client_id: 'ro-client', response_type: 'code', response_mode: 'fragment' },
+        { response_mode: 'form_post' },
+      );
+
+      expect(merged.response_mode).toBe('form_post');
+    });
+
+    it('should add the response_mode of the request object to a query without one', () => {
+      const merged = mergeRequestObjectParams(
+        { client_id: 'ro-client', response_type: 'code' },
+        { response_mode: 'query.jwt' },
+      );
+
+      expect(merged).toEqual({ client_id: 'ro-client', response_type: 'code', response_mode: 'query.jwt' });
+    });
+
+    // A response_mode names one mode: an array or an object is not a value of it.
+    it('should keep the response_mode of the query when the claim is an array or an object', () => {
+      const query: AuthorizationRequestParams = { client_id: 'ro-client', response_type: 'code', response_mode: 'fragment' };
+
+      const fromArray = mergeRequestObjectParams(query, { response_mode: ['form_post'] });
+      const fromObject = mergeRequestObjectParams(query, { response_mode: { mode: 'form_post' } });
+
+      expect(fromArray.response_mode).toBe('fragment');
+      expect(fromObject.response_mode).toBe('fragment');
+    });
+  });
+});
+
 // OIDC Core 1.0 §6.1 (Passing a Request Object by Value): the OP accepts a signed
 // JWS Request Object whose claims are the Authorization Request parameters. The
 // signature is verified against the client's registered JWKS and the request
@@ -549,6 +586,29 @@ describe('resolveRequestObjectParams', () => {
         state: 'ro-state',
         nonce: 'ro-nonce',
       });
+    });
+
+    it('should let the response_mode of a request object supersede the one of the query', async () => {
+      // OIDC Core 1.0 §6.3.3: response_mode is a request parameter like the others,
+      // so the request object value is the one the response mode is chosen from.
+      const request = await buildSignedRequestObject(
+        {
+          response_type: 'code',
+          client_id: 'ro-client',
+          redirect_uri: REDIRECT_URI,
+          scope: 'openid',
+          response_mode: 'form_post',
+        },
+        rsaKeyPair.privateKey,
+        roKid,
+      );
+
+      const { effectiveParams } = await resolveRequestObjectParams(
+        roQueryParams({ request, response_mode: 'fragment' }),
+        { loadJwks: keysOf(roJwks) },
+      );
+
+      expect(effectiveParams.response_mode).toBe('form_post');
     });
   });
 

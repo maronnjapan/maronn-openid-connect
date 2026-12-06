@@ -1,5 +1,6 @@
 import { DEVICE_CODE_GRANT_TYPE } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { defineFeature } from '../feature';
+import { deviceAuthorizationStore } from './store';
 
 /**
  * OAuth 2.0 Device Authorization Grant (RFC 8628):
@@ -13,5 +14,7 @@ export const deviceAuthorizationGrant = defineFeature({
   discovery: (issuer) => ({
     device_authorization_endpoint: `${issuer}/device_authorization`,
   }),
+  // The device authorizations its steps read (dependencies.ts).
+  context: { deviceAuthorizationStore },
   token: { grants: [DEVICE_CODE_GRANT_TYPE] },
 });

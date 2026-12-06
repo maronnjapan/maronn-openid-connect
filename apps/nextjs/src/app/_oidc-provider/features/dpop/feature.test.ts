@@ -74,6 +74,25 @@ describe('dpop', () => {
     expect([loaded.config?.dpopNonceRequiredAtResourceServer, loaded.config?.dpopNonceRequiredAtAuthorizationServer]).toEqual([required, false]);
   });
 
+  // RFC 9449 §8 / §9: every instance signs its nonces with the same secret, so each accepts the others'.
+  it('should put the secret of OIDC_DPOP_NONCE_SECRET in the dependencies when provider.ts assembles them', () => {
+    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', 'a-secret-of-at-least-thirty-two-bytes');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    expect(dpop.context()).toEqual({ dpopNonceSecret: 'a-secret-of-at-least-thirty-two-bytes' });
+  });
+
+  it('should leave the secret undefined without OIDC_DPOP_NONCE_SECRET, so each instance uses a random key of its own', () => {
+    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', undefined);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    expect(dpop.context()).toEqual({ dpopNonceSecret: undefined });
+  });
+
   // RFC 9449 §4.1 / §7.1 / §8: a browser sends the DPoP header, reads the challenges of a
   // failure and the nonce the server provides.
   it('should let browsers send the DPoP header and read WWW-Authenticate and DPoP-Nonce', () => {

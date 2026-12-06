@@ -1,11 +1,11 @@
-import type { ClientKeyResolver, ClientResolver, TokenClientResolver } from '@maronn-openid-connect/core';
 import { describe, expect, it } from 'vitest';
+import { featureContextInput } from '../../../test-support/dependencies';
 import type { AuthorizationResponseModeHandler } from '../../authorize/response-mode';
 import type { LoginMethod } from '../../login/login-method';
 import { createProviderConfig } from '../config';
 import {
+  applyContextOf,
   configOf,
-  contextOf,
   corsHeadersOf,
   defineFeature,
   discoveryOf,
@@ -14,27 +14,10 @@ import {
   responseTypesOf,
   tokenGrantsOf,
   type Feature,
-  type ProviderContext,
 } from './feature';
 
 const ISSUER = 'https://op.example.com';
 const config = createProviderConfig({ issuer: ISSUER });
-
-/** A client resolver that knows one client, named after the resolver. */
-function clientResolver(name: string): ClientResolver & TokenClientResolver {
-  return {
-    async findClient(clientId: string) {
-      return clientId === name ? { clientId, redirectUris: [] } : null;
-    },
-  };
-}
-
-/** A ClientKeyResolver for the tests of the context hook, which hands out no key. */
-const keyResolver: ClientKeyResolver = {
-  async findClientKeys() {
-    return { keys: [] };
-  },
-};
 
 function responseMode(name: string): AuthorizationResponseModeHandler {
   return {
@@ -148,53 +131,50 @@ describe('configOf', () => {
   });
 });
 
-describe('contextOf', () => {
-  it('should apply the context hooks in the order of the features, each one given the values built so far', () => {
-    const base = clientResolver('base');
-    const replaced = clientResolver('replaced');
-    const seen: ProviderContext['clientResolver'][] = [];
+describe('applyContextOf', () => {
+  it('should add the dependencies of the features in their order, a later feature reading and replacing earlier ones', async () => {
+    const input = await featureContextInput();
+    const fetchOfA = (async () => new Response('a')) as typeof fetch;
+    const fetchOfB = (async () => new Response('b')) as typeof fetch;
+    const keysOfA = { keys: [] };
+    const seen: { outboundFetch?: typeof fetch } = {};
     const features = [
-      defineFeature({
-        id: 'a',
-        context: (provider) => {
-          seen.push(provider.clientResolver);
-          return { clientResolver: replaced };
-        },
-      }),
+      defineFeature({ id: 'a', context: { outboundFetch: fetchOfA, jwksProvider: () => keysOfA } }),
       defineFeature({ id: 'without-context' }),
       defineFeature({
         id: 'b',
-        context: (provider) => {
-          seen.push(provider.clientResolver);
-          return {};
+        context: ({ deps }) => {
+          seen.outboundFetch = deps.outboundFetch;
+          return { outboundFetch: fetchOfB };
         },
       }),
     ];
 
-    const context = contextOf(features, { clientResolver: base, clientKeyResolver: keyResolver });
+    const deps = applyContextOf(features, input);
 
-    expect(seen).toHaveLength(2);
-    expect(seen[0]).toBe(base);
-    expect(seen[1]).toBe(replaced);
-    expect(context.clientResolver).toBe(replaced);
+    expect(seen.outboundFetch).toBe(fetchOfA);
+    expect(deps.outboundFetch).toBe(fetchOfB);
+    expect(deps.jwksProvider?.()).toBe(keysOfA);
+    expect(deps.config).toBe(input.deps.config);
   });
 
-  it('should return the values it is given when no feature has a context hook', () => {
-    const base = clientResolver('base');
+  it('should return the dependencies it is given when no feature has a context hook', async () => {
+    const input = await featureContextInput();
 
-    const context = contextOf([defineFeature({ id: 'a' })], { clientResolver: base, clientKeyResolver: keyResolver });
+    const deps = applyContextOf([defineFeature({ id: 'a' })], input);
 
-    expect(context.clientResolver).toBe(base);
+    expect(deps).toEqual(input.deps);
   });
 
-  it('should leave the values it is given unchanged', () => {
-    const base = clientResolver('base');
-    const provider: ProviderContext = { clientResolver: base, clientKeyResolver: keyResolver };
-    const features = [defineFeature({ id: 'a', context: () => ({ clientResolver: clientResolver('replaced') }) })];
+  it('should leave the dependencies it is given unchanged', async () => {
+    const input = await featureContextInput();
+    const outboundFetch = input.deps.outboundFetch;
+    const features = [defineFeature({ id: 'a', context: { outboundFetch: (async () => new Response()) as typeof fetch } })];
 
-    contextOf(features, provider);
+    const deps = applyContextOf(features, input);
 
-    expect(provider.clientResolver).toBe(base);
+    expect(deps).not.toBe(input.deps);
+    expect(input.deps.outboundFetch).toBe(outboundFetch);
   });
 });
 

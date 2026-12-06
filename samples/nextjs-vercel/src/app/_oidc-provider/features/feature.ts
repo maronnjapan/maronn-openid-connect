@@ -3,8 +3,8 @@
  *
  * Each directory under _oidc-provider/features/ is one feature, and its
  * feature.ts describes it with defineFeature(): the discovery metadata it
- * advertises, the defaults it adds to the provider settings, the values of
- * provider.ts it replaces, the grants it answers at the token endpoint, the
+ * advertises, the defaults it adds to the provider settings, the dependencies
+ * it adds for its steps, the grants it answers at the token endpoint, the
  * response types it answers at /authorize besides code, the response modes it
  * restores at /consent, the login methods it shows on the login page and the
  * headers it lets browser-based clients send to and read from the endpoints
@@ -21,22 +21,36 @@
  * blocks that name it in the route.ts files and the lines of its steps in the
  * endpoint.ts beside them.
  */
-import type {
-  AuthorizationResponseType,
-  ClientKeyResolver,
-  ClientResolver,
-  TokenClientResolver,
-} from '@maronn-openid-connect/core';
+import type { AuthorizationResponseType } from '@maronn-openid-connect/core';
 import type { AuthorizationResponseModeHandler } from '../../authorize/response-mode';
 import type { LoginMethod } from '../../login/login-method';
 import type { ProviderConfig } from '../config';
+import type { BaseProviderDependencies, ProviderDependencies } from '../dependencies';
 
-/** The values provider.ts builds once that a feature may replace (the context hook). */
-export interface ProviderContext {
-  clientResolver: ClientResolver & TokenClientResolver;
-  /** The public keys of the clients by purpose (core's ClientKeyResolver). */
-  clientKeyResolver: ClientKeyResolver;
+/** The signing keys of the dependencies, which provider.ts loads for each request (dependencies()). */
+export type SigningKeyDependency = 'signingKeys' | 'idTokenSigningKeys' | 'userinfoSigningKeys';
+
+/** The dependencies provider.ts assembles once, when it is loaded: all of them but the signing keys. */
+export type AssembledDependencies = Omit<ProviderDependencies, SigningKeyDependency>;
+
+/** What a context hook can read while provider.ts assembles the dependencies. */
+export interface FeatureContextInput {
+  /**
+   * The dependencies assembled so far, without the signing keys: those of
+   * every provider, and the ones the features before this one added or
+   * replaced.
+   */
+  deps: Omit<BaseProviderDependencies, SigningKeyDependency> & Partial<AssembledDependencies>;
 }
+
+/**
+ * The dependencies a feature adds for its own steps (declared in its
+ * dependencies.ts). provider.ts reads it once, when it is loaded; a value it
+ * returns under a name the provider already has replaces that value.
+ */
+export type FeatureContext =
+  | Readonly<Partial<AssembledDependencies>>
+  | ((input: FeatureContextInput) => Partial<AssembledDependencies>);
 
 export interface Feature {
   /** The id of --enable / --disable. */
@@ -49,8 +63,7 @@ export interface Feature {
   readonly discovery?: (issuer: string, config: ProviderConfig) => Record<string, unknown>;
   /** Defaults of the provider settings, applied over the defaults of config.ts. */
   readonly config?: Partial<ProviderConfig>;
-  /** Replaces values of provider.ts, given the ones built so far. */
-  readonly context?: (provider: ProviderContext) => Partial<ProviderContext>;
+  readonly context?: FeatureContext;
   readonly token?: {
     /**
      * The grant_type values the feature answers at the token endpoint. The
@@ -134,16 +147,23 @@ export function configOf(features: readonly Feature[]): Partial<ProviderConfig> 
 }
 
 /**
- * 機能のフックで置き換えた `provider.ts` の値を返す。
+ * 機能が加える依存を足した依存を返す。
  *
- * 一覧の順に各機能の `context` を、それまでに置き換えた値を渡して呼び、返った値で上書きする。
- * `context` のない機能は何も変えない。
+ * 機能の順に `context` を読み、関数なら、そこまでに組み立てた依存を `input.deps` に入れて呼び、返った値を依存に重ねる。
+ * 後の機能が同じ名前の値を返すと、前の値は上書きされる。
+ * 受け取った `input.deps` は書き換えず、新しいオブジェクトを返す。
  */
-export function contextOf(features: readonly Feature[], provider: ProviderContext): ProviderContext {
-  return features.reduce<ProviderContext>(
-    (current, feature) => ({ ...current, ...feature.context?.(current) }),
-    provider,
-  );
+export function applyContextOf(features: readonly Feature[], input: FeatureContextInput): AssembledDependencies {
+  let deps = input.deps;
+  for (const feature of features) {
+    const context = feature.context;
+    if (context === undefined) continue;
+    const values = typeof context === 'function' ? context({ ...input, deps }) : context;
+    deps = { ...deps, ...values };
+  }
+  // 各機能は、自分の依存（features/<id>/dependencies.ts で宣言したもの）を `context` で入れる。
+  // どの機能の値がそろったかは型では確かめられないので、ここで機能の分も含めた依存として扱う。
+  return deps as AssembledDependencies;
 }
 
 /**

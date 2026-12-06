@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clientCors, corsPreflight, readBearerToken, setResponseHeader, withCors, type CorsPolicy } from './http';
+import { requestTo } from '../../test-support/context';
+import { clientCors, corsPreflight, readBearerToken, setResponseHeader, toResponse, withCors, type CorsPolicy } from './http';
 
 describe('readBearerToken', () => {
   // RFC 6750 §2.1
@@ -19,6 +20,54 @@ describe('readBearerToken', () => {
 
   it('should read no token from another scheme, a scheme without a token, or an empty header', () => {
     expect(['Basic dXNlcjpwYXNz', 'Bearer', 'Bearertoken-1', ''].map(readBearerToken)).toEqual(['', '', '', '']);
+  });
+});
+
+describe('toResponse', () => {
+  it('should answer a JSON body with the status and the headers of the response', async () => {
+    const response = toResponse({ status: 400, body: { error: 'invalid_request' }, headers: { 'Cache-Control': 'no-store' } });
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('Content-Type')).toMatch(/^application\/json/);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual({ error: 'invalid_request' });
+  });
+
+  // OIDC Core 1.0 §5.3.2: a signed UserInfo response is the JWT itself.
+  it('should answer a text body as it is, with the Content-Type of the response', async () => {
+    const response = toResponse({ status: 200, text: 'header.payload.signature', headers: { 'Content-Type': 'application/jwt' } });
+
+    expect(response.headers.get('Content-Type')).toBe('application/jwt');
+    expect(await response.text()).toBe('header.payload.signature');
+  });
+
+  it('should answer without a body when the response has none', async () => {
+    const response = toResponse({ status: 302, headers: { Location: 'https://rp.example.com/cb' } });
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get('Location')).toBe('https://rp.example.com/cb');
+    expect(await response.text()).toBe('');
+  });
+
+  // RFC 9449 §8: a step puts the DPoP-Nonce on whatever response the request gets.
+  it('should put the response headers of the Route Handler over those of the response, whatever their case', () => {
+    const response = toResponse(
+      { status: 400, body: { error: 'use_dpop_nonce' }, headers: { 'dpop-nonce': 'from-the-response' } },
+      { 'DPoP-Nonce': 'from-the-handler' },
+    );
+
+    expect(response.headers.get('DPoP-Nonce')).toBe('from-the-handler');
+  });
+
+  // withCors() copies the response the Route Handler answers with.
+  it('should keep the response headers of the Route Handler when withCors() adds the CORS headers', () => {
+    const request = requestTo('/token', { method: 'POST', headers: { Origin: 'https://rp.example.com' } });
+    const policy: CorsPolicy = { ...clientCors, origins: ['https://rp.example.com'] };
+
+    const response = withCors(request, policy, toResponse({ status: 200, body: { ok: true } }, { 'DPoP-Nonce': 'nonce-1' }));
+
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://rp.example.com');
+    expect(response.headers.get('DPoP-Nonce')).toBe('nonce-1');
   });
 });
 

@@ -5,9 +5,12 @@
  * - CORS: the back-channel endpoints may be called from client applications in
  *   the browser; discovery and JWKS are public. Each Route Handler exports an
  *   OPTIONS handler (corsPreflight) and wraps its answers with withCors.
- * - A block of a Route Handler that has a header for whatever response the
- *   request gets sets it with setResponseHeader, and withCors puts it on the
- *   answer (as c.header() does in the Hono template).
+ * - The steps describe their answer (EndpointResponse of
+ *   endpoints/response.ts), and toResponse() turns it into the Response of the
+ *   Route Handler, with the headers the steps decided for whatever response
+ *   the request gets (ResponseHeaders, such as DPoP-Nonce).
+ * - A block of a Route Handler that does not call the steps yet sets such a
+ *   header with setResponseHeader, and withCors puts it on the answer.
  * - Responses that carry credentials are never cached (RFC 6749 §5.1 / §5.2).
  * - OAuth request parameters must not be repeated (RFC 6749 §3.1 / §3.2), which
  *   Object.fromEntries(searchParams) would hide by keeping only the last value.
@@ -15,6 +18,7 @@
  *   (app/oidc-error): errorPagePath() / redirectToErrorPage().
  */
 import { NextResponse } from 'next/server';
+import type { EndpointResponse, ResponseHeaders } from './endpoints/response';
 import { corsHeadersOf } from './features/feature';
 import { features } from './features/enabled';
 import { config, corsOrigins } from './provider';
@@ -132,6 +136,24 @@ function allowedOrigin(
   if (typeof allowed === 'string') return allowed;
   if (requestOrigin && allowed.includes(requestOrigin)) return requestOrigin;
   return undefined;
+}
+
+/**
+ * ステップが返した応答の記述を、Route Handler のレスポンスにして返す。
+ *
+ * 記述のヘッダーを付けてから、Route Handler が持つ `responseHeaders` を付ける。
+ * 同じ名前のヘッダーは、大文字と小文字の違いを問わず `responseHeaders` の値になる。
+ * 本文は、`text` があればそのまま、`body` があれば JSON にし、どちらもなければ本文なしにする。
+ * Hono、Express、Fastify の OP で同じことをするのは、endpoints/handler.ts の `sendResponse()` である。
+ */
+export function toResponse(response: EndpointResponse, responseHeaders: ResponseHeaders = {}): Response {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(responseHeaders)) {
+    headers.set(name, value);
+  }
+  if (response.text !== undefined) return new Response(response.text, { status: response.status, headers });
+  if (response.body !== undefined) return Response.json(response.body, { status: response.status, headers });
+  return new Response(null, { status: response.status, headers });
 }
 
 /**

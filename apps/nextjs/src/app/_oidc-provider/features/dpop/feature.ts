@@ -54,7 +54,7 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * discovery and lets browsers send the DPoP header and read the DPoP-Nonce
  * header.
  *
- * This file and config.ts are loaded with the feature list (features.ts),
+ * This file and config.ts are loaded with the feature list (enabled.ts),
  * which provider.ts, config.ts and http.ts import, so they import neither
  * provider.ts nor http.ts. The same holds for the modules config.ts imports
  * (jwk.ts, base64url.ts and errors.ts). proof.ts reads provider.ts,
@@ -89,4 +89,7 @@ export const dpop = defineFeature({
   // reads the challenges of a failure in WWW-Authenticate (RFC 9449 §7.1) and
   // the nonce to put in its next proof in DPoP-Nonce (RFC 9449 §8 / §9).
   cors: { allowHeaders: ['DPoP'], exposeHeaders: ['WWW-Authenticate', 'DPoP-Nonce'] },
+  // RFC 9449 §8 / §9: the secret the nonces are signed with (dependencies.ts),
+  // the environment variable OIDC_DPOP_NONCE_SECRET of every instance.
+  context: () => ({ dpopNonceSecret: process.env.OIDC_DPOP_NONCE_SECRET }),
 });

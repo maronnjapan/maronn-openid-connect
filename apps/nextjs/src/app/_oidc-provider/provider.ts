@@ -1,11 +1,14 @@
 /**
  * The OpenID Provider's configuration and the dependencies its endpoints share.
  *
- * Every Route Handler, page and Server Action imports what it needs from here:
- * the provider config, the registered clients, the stores, the resolvers built
- * over them and the signing keys. This is the file to edit when wiring the OP
- * into a project — read clients from a database, load fixed signing keys, swap
- * the storage backend, decide acr / amr.
+ * Every Route Handler, page and Server Action gets them from here: the
+ * provider config, the registered clients, the stores, the resolvers built
+ * over them and the signing keys. dependencies() returns them as one object
+ * (ProviderDependencies of dependencies.ts), which a Route Handler passes to
+ * every step it calls; the Route Handlers that do not take it yet import the
+ * values below one by one. This is the file to edit when wiring the OP into a
+ * project — read clients from a database, load fixed signing keys, swap the
+ * storage backend, decide acr / amr.
  *
  * Everything below is created when a module first imports this file. Next.js
  * bundles Route Handlers apart from pages and Server Actions and loads this
@@ -27,9 +30,11 @@ import {
   type AccessTokenIssuer,
   type AcrResolver,
   type ClientKeyResolver,
+  type ClientResolver,
   type JwkSet,
   type SigningKey,
   type SigningKeyProvider,
+  type TokenClientResolver,
 } from '@maronn-openid-connect/core';
 import { withRegisteredClientJwksUri } from './client-jwks-uri';
 import { createProviderConfig, type ProviderConfig } from './config';
@@ -39,7 +44,8 @@ import {
   createDatabase,
   createProviderStores,
 } from './db';
-import { contextOf } from './features/feature';
+import type { ProviderDependencies } from './dependencies';
+import { applyContextOf } from './features/feature';
 import { features } from './features/enabled';
 import { createStoreResolvers } from './resolvers';
 
@@ -102,26 +108,6 @@ function secondsFromEnvironment<Name extends keyof ProviderConfig>(
 const database = createDatabase();
 
 /**
- * What the features may replace (their context hook): the registered
- * clients, the client records of db/ put there with registerClient()
- * (db/clients.ts), and their public keys.
- */
-const context = contextOf(features, {
-  clientResolver: createClientResolver(database),
-  clientKeyResolver: createClientKeyResolver(database),
-});
-
-/** Registered clients. */
-export const clientResolver = context.clientResolver;
-
-/**
- * The base public keys of the registered clients, including the feature
- * hooks' additions. Endpoints call getClientKeyResolver() to add jwks_uri
- * lookup explicitly when using these keys.
- */
-export const clientKeyResolver: ClientKeyResolver = context.clientKeyResolver;
-
-/**
  * The fetch the OP sends its requests to URLs a client registered or sent
  * with: the jwks_uri of the clients (RFC 7591 §2, client-jwks-uri.ts), and
  * the request_uri of an authorization request (OIDC Core 1.0 §6.2, the
@@ -131,22 +117,6 @@ export const clientKeyResolver: ClientKeyResolver = context.clientKeyResolver;
  * addresses its name resolves to.
  */
 export const outboundFetch: typeof fetch | undefined = undefined;
-
-/**
- * クライアントの鍵を、登録された `jwks_uri` も使って読むリゾルバを返す。
- *
- * 初期化の副作用として包まず、エンドポイントが明示的に呼ぶので、設定と core まで型で辿れる。
- * 機能が組み立てたリゾルバと、その時点の設定を使う。
- * `jwks_uri` の取得には `outboundFetch` を使う。
- */
-export function getClientKeyResolver(): ClientKeyResolver {
-  return withRegisteredClientJwksUri(
-    config,
-    () => context.clientResolver,
-    clientKeyResolver,
-    outboundFetch === undefined ? {} : { fetch: outboundFetch },
-  );
-}
 
 /** The stores of the authorization flows, on the same database. */
 export const stores = createProviderStores(database);
@@ -187,6 +157,94 @@ export async function acrResolver({ requestedAcrValues }: Parameters<AcrResolver
   const acr = selectPreferredAcr(requestedAcrValues);
   if (acr === undefined) return undefined;
   return { acr, amr: ['pwd'] };
+}
+
+/** The clients of db/, put there with registerClient() (db/clients.ts): every lookup of a client, the token endpoint's included. */
+const registeredClients = createClientResolver(database);
+
+/**
+ * The dependencies of the provider apart from its signing keys, assembled
+ * once: the values above, and the ones the enabled features add or replace
+ * (their context hook in features/<id>/feature.ts). dependencies() adds the
+ * signing keys of a request.
+ */
+const assembledDependencies = applyContextOf(features, {
+  deps: {
+    config,
+    clientResolver: registeredClients,
+    tokenClientResolver: registeredClients,
+    clientKeyResolver: createClientKeyResolver(database),
+    outboundFetch,
+    stores,
+    transactionStore: stores.transactionStore,
+    authCodeStore: stores.authCodeStore,
+    accessTokenStore: stores.accessTokenStore,
+    refreshTokenStore: stores.refreshTokenStore,
+    authSessionStore: stores.authSessionStore,
+    browserSessionStore: stores.browserSessionStore,
+    userStore: stores.userStore,
+    // The jti values of the private_key_jwt client assertions the OP accepted (client-auth.ts, OIDC Core 1.0 §9).
+    clientAssertionJtiStore: stores.clientAssertionJtiStore,
+    authCodeResolver: resolvers.authorizationCodeResolver,
+    accessTokenResolver: resolvers.accessTokenResolver,
+    userClaimsResolver: resolvers.userClaimsResolver,
+    refreshTokenResolver: resolvers.refreshTokenResolver,
+    authenticationSessionResolver: resolvers.authenticationSessionResolver,
+    acrResolver,
+    sessionResolver: resolvers.sessionResolver,
+    consentResolver: resolvers.consentResolver,
+  },
+});
+
+/**
+ * The registered clients, with the feature hooks' additions, for the Route
+ * Handlers and pages that do not take the dependencies yet. The resolver of
+ * db/ answers both kinds of lookup, and the features wrap
+ * clientResolver and tokenClientResolver alike, so this one answers the
+ * token endpoint's too.
+ */
+export const clientResolver = assembledDependencies.clientResolver as ClientResolver & TokenClientResolver;
+
+/**
+ * The base public keys of the registered clients, including the feature
+ * hooks' additions. Endpoints call getClientKeyResolver() to add jwks_uri
+ * lookup explicitly when using these keys.
+ */
+export const clientKeyResolver: ClientKeyResolver = assembledDependencies.clientKeyResolver;
+
+/**
+ * クライアントの鍵を、登録された `jwks_uri` も使って読むリゾルバを返す。
+ *
+ * 初期化の副作用として包まず、エンドポイントが明示的に呼ぶので、設定と core まで型で辿れる。
+ * 機能が組み立てたリゾルバと、その時点の設定を使う。
+ * `jwks_uri` の取得には `outboundFetch` を使う。
+ */
+export function getClientKeyResolver(): ClientKeyResolver {
+  return withRegisteredClientJwksUri(
+    config,
+    () => assembledDependencies.clientResolver,
+    clientKeyResolver,
+    outboundFetch === undefined ? {} : { fetch: outboundFetch },
+  );
+}
+
+/**
+ * リクエストの依存を返す。署名鍵を読み込めなければ `undefined` を返す。
+ *
+ * 依存は、このファイルが読み込まれたときに一度だけ組み立てた依存（設定、ストア、リゾルバ、有効な機能が加える依存）に、リクエストごとに `loadSigningKeys()` で読み込む用途ごとの署名鍵を足したものである。
+ * 署名鍵を読み込めないとき、または読み込んだ集合が `validateSigningKeySet()` の検証に通らないときは `undefined` を返す。
+ * Route Handler はそのとき 503 の `server_error`（http.ts の `signingKeysUnavailable()`）で応答し、ページはエラー画面を描画する。
+ * 鍵を使わないエンドポイントも止めるのは、Hono、Express、Fastify の OP（app.ts の `setRequestContext()`）と同じである。
+ */
+export async function dependencies(): Promise<ProviderDependencies | undefined> {
+  const keys = await loadSigningKeys().catch(() => undefined);
+  if (keys === undefined) return undefined;
+  return {
+    ...assembledDependencies,
+    signingKeys: keys.general,
+    idTokenSigningKeys: keys.idToken,
+    userinfoSigningKeys: keys.userinfo,
+  };
 }
 
 // --- Signing keys -------------------------------------------------------------

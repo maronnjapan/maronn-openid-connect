@@ -11,8 +11,9 @@ export const dynamicClientRegistration = defineFeature({
   // OIDC Discovery 1.0 §3: registration_endpoint.
   discovery: (issuer) => ({ registration_endpoint: `${issuer}/register` }),
   // Dynamically registered clients, and their keys, resolve after the clients of db/.
-  context: ({ clientResolver, clientKeyResolver }) => ({
-    clientResolver: withDynamicallyRegisteredClients(clientResolver),
-    clientKeyResolver: withDynamicallyRegisteredClientKeys(clientKeyResolver),
+  context: ({ deps }) => ({
+    clientResolver: withDynamicallyRegisteredClients(deps.clientResolver),
+    tokenClientResolver: withDynamicallyRegisteredClients(deps.tokenClientResolver),
+    clientKeyResolver: withDynamicallyRegisteredClientKeys(deps.clientKeyResolver),
   }),
 });

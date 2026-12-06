@@ -3,9 +3,9 @@
  * each purpose, the stores and the resolvers built over them, and the values
  * the enabled features add.
  *
- * The edge assembles them for each request (setRequestContext() of app.ts in
- * Hono, Express and Fastify; provider.ts in Next.js), and a handler passes the
- * same object to every step it calls. A step names the part it reads with
+ * The edge assembles them (setRequestContext() of app.ts, for each request,
+ * in Hono, Express and Fastify; dependencies() of provider.ts in Next.js), and
+ * a handler passes the same object to every step it calls. A step names the part it reads with
  * `Pick<ProviderDependencies, ...>`, so the compiler checks what it takes, and
  * a test passes only that part.
  *

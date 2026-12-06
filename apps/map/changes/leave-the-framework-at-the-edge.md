@@ -495,3 +495,45 @@ proof を確かめる内容と、トークンを束縛する鍵を決める規�
 リクエストコンテキストではなく、使う依存（`config`、署名鍵、`id_token` を確かめる鍵を読む依存）だけを受け取る。
 応答をフレームワークのレスポンスで返さず、`respondToken()` の記述（`EndpointResponse`）で返す。
 `idTokenHintJwks()` が鍵の集合を必ず返すようになったので、鍵が無いときに投げる分岐は要らない。ID-JAG を発行する条件と応答の中身は変えない。
+
+## backchannelAuthentication <!-- nextjs:app/(ciba)/backchannel_authentication/route.ts#backchannelAuthentication -->
+
+<!-- 自動要約: `processBackchannelAuthenticationRequest()` の呼び出し: 引数 `{ params, client: client as CibaClientI…` を足した / `processBackchannelAuthenticationRequest()` の呼び出し: 引数 `}` を足した / `processBackchannelAuthenticationRequest()` の呼び出し: 引数 `{ params, client: client as CibaClientI…` を消した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+`resolveCibaUser()` が、ユーザーストアを `provider.ts` から読む代わりに依存（`deps.userStore`）で受け取るようになったので、まだ依存を受け取らないこの Route Handler は `provider.ts` の `stores` を渡す。応答は変わらない。
+
+<!-- 関連するテスト（3）: should answer authorization_pending while the user has not decided / should reject an auth_req_id presented by a different client / should authenticate a client assertion at the backchannel authentication endpoint。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: `login_hint` からユーザーを特定する振る舞いは変わらず、`stores` を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。`resolveCibaUser()` の新しい引数は `features/ciba/user.test.ts` と `features/ciba/feature.test.ts` で確かめる。
+
+## getClientKeyResolver <!-- nextjs:app/_oidc-provider/provider.ts#getClientKeyResolver -->
+
+<!-- 自動要約: `return withRegisteredClientJwksUri(config, (…) =>…`: 引数の `context` を `assembledDependencies` に変えた / `> …, …)()` の呼び出し: 引数の `context` を `assembledDependencies` に変えた -->
+<!-- 届く先: nextjs:authorize, nextjs:token, nextjs:introspection, nextjs:revocation, nextjs:par, nextjs:device-authorization, nextjs:backchannel-authentication -->
+機能の context フックが、`provider.ts` の値（`ProviderContext`）の代わりに組み立て中の依存を受け取る形になったので、機能が広げたクライアントのリゾルバを、`contextOf()` の結果ではなく組み立てた依存（`assembledDependencies`）から読む。`dynamic-client-registration` が広げたリゾルバを読むことは変わらない。
+
+<!-- 関連するテスト（199）: should describe an active access token that is not bound to a key as a Bearer token / should describe the key and the token_type of an access token bound to a key / should sign the key and the token_type of an access token bound to a key into the JWT response / should describe a refresh token bound to a key without its key / should answer { active: false } for a token the provider never issued / should answer 201 with a request_uri and its lifetime that may not be cached / should store the pushed parameters with the client_id of the authenticated client under the request_uri / should store the parameters without the client_secret of a client that sent it in the body / should store the parameters of a public client that sent only its client_id / should store the parameters without the client assertion of a private_key_jwt client ほか 189。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: リゾルバの出どころが変わっただけで、`jwks_uri` の鍵を返す振る舞いは変わらない。動的に登録したクライアントの解決は `features/dynamic-client-registration/feature.test.ts` で、`jwks_uri` の鍵は `client-jwks-uri.test.ts` と各ルートのテストで確かめる。
+
+## resolveCibaUser <!-- nextjs:app/_oidc-provider/features/ciba/user.ts#resolveCibaUser -->
+
+<!-- 自動要約: 宣言を `resolveCibaUser(loginHint)` から `resolveCibaUser(deps, loginHint)` に変えた / `stores.userStore.getClaims()` を `deps.userStore.getClaims()` に置き換えた / JSDoc を変えた -->
+<!-- 届く先: なし -->
+`ciba` の context フックが、この関数を `cibaUserResolver` として依存に入れる（Hono の `cibaUserResolver` と同じ値）。機能の一覧は `provider.ts` に読み込まれるので、このファイルが `provider.ts` を import すると循環する。そこで `stores` を import せず、ユーザーストアを依存（`deps.userStore`）で受け取る。ヒントをユーザー名として読む既定の振る舞いは変えない。
+
+## applyContextOf <!-- nextjs:app/_oidc-provider/features/feature.ts#applyContextOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Next.js の `provider.ts` が、Hono と同じ型の依存（`ProviderDependencies`）を組み立てるための関数。機能の context フックを、Hono と同じく組み立て中の依存を受け取り、機能の依存を返す形にした。Next.js では `provider.ts` を読み込んだときに一度だけ呼び、署名鍵はリクエストごとに `dependencies()` が足す。`dynamic-client-registration` は `clientResolver` と `tokenClientResolver` を広げる。`ciba`、`device-authorization-grant`、`dpop` は自分の依存を入れる。
+
+## toResponse <!-- nextjs:app/_oidc-provider/http.ts#toResponse -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+共有のステップが返す応答の記述（`EndpointResponse`）を、Next.js の Route Handler のレスポンスにする縁の関数。Hono の `sendResponse()` と同じく、記述のヘッダーの後に `responseHeaders`（`DPoP-Nonce` など）を重ねる。移したエンドポイントから使う。
+
+## dependencies <!-- nextjs:app/_oidc-provider/provider.ts#dependencies -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Next.js の Route Handler とページが、Hono と同じ型の依存を受け取って共有のステップへ渡すための関数。署名鍵の読み込み（今の `[load-signing-keys]` のブロック）を依存の組み立てに移した。読み込めなければ `undefined` を返すので、Route Handler は 503（`signingKeysUnavailable()`）で、ページはエラー画面で止める。移したエンドポイントから使う。まだ移していない Route Handler は、モジュール変数を読み続ける。

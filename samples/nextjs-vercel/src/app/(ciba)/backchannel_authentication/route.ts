@@ -32,7 +32,7 @@ import {
 } from '@maronn-openid-connect/core';
 import { verifyPresentedClientCredential } from '../../_oidc-provider/client-auth';
 import { cibaAuthenticationRequestStore } from '../../_oidc-provider/features/ciba/store';
-import { clientResolver } from '../../_oidc-provider/provider';
+import { clientResolver, stores } from '../../_oidc-provider/provider';
 import { resolveCibaUser } from '../../_oidc-provider/features/ciba/user';
 import { tokenGrantsOf } from '../../_oidc-provider/features/feature';
 import { features } from '../../_oidc-provider/features/enabled';
@@ -153,7 +153,7 @@ async function backchannelAuthentication(request: Request): Promise<Response> {
       store: cibaAuthenticationRequestStore,
       config: cibaConfig,
       refreshTokenFeatureEnabled: tokenGrantsOf(features).includes('refresh_token'),
-      resolveUser: resolveCibaUser,
+      resolveUser: (loginHint) => resolveCibaUser(stores, loginHint),
     });
 
     // `auth_req_id`（有効な間はトークンの取得に使える値）と `login_hint`（個人情報。CIBA §15）は、ログに出さない。

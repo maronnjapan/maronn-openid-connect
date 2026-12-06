@@ -419,15 +419,6 @@ proof を確かめる内容と、トークンを束縛する鍵を決める規�
 応答をフレームワークのレスポンスで返さず、`respondToken()` の記述（`EndpointResponse`）で返す。
 `idTokenHintJwks()` が鍵の集合を必ず返すようになったので、鍵が無いときに投げる分岐は要らない。ID-JAG を発行する条件と応答の中身は変えない。
 
-## backchannelAuthentication <!-- nextjs:app/(ciba)/backchannel_authentication/route.ts#backchannelAuthentication -->
-
-<!-- 自動要約: `processBackchannelAuthenticationRequest()` の呼び出し: 引数 `{ params, client: client as CibaClientI…` を足した / `processBackchannelAuthenticationRequest()` の呼び出し: 引数 `}` を足した / `processBackchannelAuthenticationRequest()` の呼び出し: 引数 `{ params, client: client as CibaClientI…` を消した -->
-<!-- 届く先: nextjs:backchannel-authentication -->
-`resolveCibaUser()` が、ユーザーストアを `provider.ts` から読む代わりに依存（`deps.userStore`）で受け取るようになったので、まだ依存を受け取らないこの Route Handler は `provider.ts` の `stores` を渡す。クライアントの認証（`verifyPresentedClientCredential()`）も依存を受け取る形になったので、`provider.ts` の `assembledDependencies`（署名鍵を除いた依存）を渡す。応答は変わらない。
-
-<!-- 関連するテスト（3）: should answer authorization_pending while the user has not decided / should reject an auth_req_id presented by a different client / should authenticate a client assertion at the backchannel authentication endpoint。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: `login_hint` からユーザーを特定する振る舞いは変わらず、`stores` を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。`resolveCibaUser()` の新しい引数は `features/ciba/user.test.ts` と `features/ciba/feature.test.ts` で確かめる。
-
 ## resolveCibaUser <!-- nextjs:app/_oidc-provider/features/ciba/user.ts#resolveCibaUser -->
 
 <!-- 自動要約: 宣言を `resolveCibaUser(loginHint)` から `resolveCibaUser(deps, loginHint)` に変えた / `stores.userStore.getClaims()` を `deps.userStore.getClaims()` に置き換えた / JSDoc を変えた -->
@@ -1185,7 +1176,7 @@ Hono と同じ内容の共有のステップ。今までの `[build-response]` �
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:introspection -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（CIBA と認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（認可エンドポイント）が使うので残す。
 
 ## parseIntrospectionRequest <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/parse-request.ts#parseIntrospectionRequest -->
 
@@ -1336,7 +1327,7 @@ Hono と同じ内容の共有のステップ。今までの処理と同じ順に
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:revocation -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（CIBA と認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（認可エンドポイント）が使うので残す。
 
 ## parseRevocationRequest <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/parse-request.ts#parseRevocationRequest -->
 
@@ -1520,7 +1511,7 @@ Hono と同じ内容の共有のステップ。今までのブロックと同じ
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:par -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（CIBA と認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（認可エンドポイント）が使うので残す。
 
 ## parsePushedAuthorizationRequest <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/parse-request.ts#parsePushedAuthorizationRequest -->
 
@@ -1681,7 +1672,7 @@ Hono と同じ内容の共有のステップ。今までのブロックと同じ
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:device-authorization -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（CIBA と認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（認可エンドポイント）が使うので残す。
 
 ## parseDeviceAuthorizationRequest <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/parse-request.ts#parseDeviceAuthorizationRequest -->
 
@@ -1758,6 +1749,7 @@ Hono と同じ内容の共有のステップ。今までのブロックと同じ
 <!-- 届く先: hono:backchannel-authentication -->
 リクエストコンテキストではなく、使う依存（`cibaAuthenticationRequestStore` と `cibaUserResolver`）だけを受け取る。どちらも ciba の機能の `context` のフックが依存に足すもので、今まで `c.get()` で読んでいたものと同じである。`createApp()` か `applyOidc()` に渡した `cibaUserResolver` も、今までどおり既定の処理の代わりに使われる。
 検証の順序、保存するレコード、返すボディは変えない。
+このファイルは Next.js の OP と共有するので、JSDoc の、`login_hint` からユーザーを特定する処理を差し替える方法に、Next.js では `features/ciba/user.ts` の `resolveCibaUser()` を書き換えることを足し、Hono の置き場所だけを指していた既定の処理の場所の注記を外した。
 
 ## parseBackchannelAuthenticationRequest <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/parse-request.ts#parseBackchannelAuthenticationRequest -->
 
@@ -1780,3 +1772,77 @@ Hono と同じ内容の共有のステップ。今までのブロックと同じ
 <!-- 届く先: hono:backchannel-authentication -->
 フレームワークのレスポンスを作らず、`auth_req_id` を含むボディを、キャッシュさせないヘッダーを付けた 200 の記述として返す。
 リクエストコンテキストを使わなくなったので、受け取るのはボディだけになる。ボディの内容は変えない。
+
+## backchannelAuthentication <!-- nextjs:app/(ciba)/backchannel_authentication/route.ts#backchannelAuthentication -->
+
+<!-- 自動要約: 宣言を `backchannelAuthentication(request)` から `backchannelAuthentication(deps, request)` に変えた / ステップ「バックチャネル認証リクエストを解析する」 を足した / ステップ「クライアントを認証する」 を足した / ステップ「要求されたスコープを登録内容と照合する」 を足した / ステップ「login_hint のユーザーで保留リクエストを作る」 を足した / ステップ「auth_req_id で応答する（no-store）」 を足した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+バックチャネル認証エンドポイントのブロックを、Hono のパイプラインと同じ並びとマーカーで、共有のステップを呼ぶ形にした。依存とリクエストを受け取り、応答の記述を返す。リクエストの値はマッパー（`backchannelAuthenticationRequestOf()`）で取り出してステップに渡し、ブロックの間の値は戻り値で受け渡す。
+今まで `try` の外にあった `Content-Type` の確認、ボディの読み取り、繰り返したパラメータの確認も、`[parse-request]` のブロックとして `try` の中に入る。ボディを読めないリクエストは、Next.js の既定の 500 ではなく、キャッシュさせない 500 の `server_error` の JSON になる。それ以外の応答（ステータス、ボディ、`WWW-Authenticate`、no-store）は変わらない。
+クライアントは `provider.ts` の `clientResolver` の代わりに依存の `tokenClientResolver` から探し、`login_hint` のユーザーは依存の `cibaUserResolver`（ciba の機能の `context` のフックが入れる `resolveCibaUser(deps, …)`）で特定する。ユーザーストアは、今まで渡していた `provider.ts` の `stores` と同じオブジェクトである。
+
+## backchannelAuthenticationRequestOf <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/request.ts#backchannelAuthenticationRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+Hono の `features/ciba/endpoints/backchannel-authentication/request.ts` と同じ内容の共有のマッパー（import の拡張子だけが違う）。`backchannelAuthentication()` が受け取った `Request` から、ステップが読む `Content-Type`、`Authorization` とボディを取り出す。ボディは一度だけ読み、読めなければ `null` を返す。
+今までの処理は `Content-Type` を確かめてからボディを読んだが、これからは確かめる前に読む。フォームでないボディは読めても読めなくても、今までどおり 400 の `invalid_request` になる。
+
+## noStore <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/response.ts#noStore -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+Hono と同じ内容の共有のファイルにある関数。応答の記述に、今までの `noStoreJson()` と `oauthError()` が付けていた `Cache-Control: no-store` と `Pragma: no-cache` を足して返す。
+今までの `oauthError()` はキャッシュのヘッダーを渡されたヘッダーの後に設定したが、`noStore()` は記述のヘッダーを優先する。このエンドポイントの応答にキャッシュのヘッダーを指定するものはないので、付くヘッダーは変わらない。
+
+## authenticateCibaClient <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/authenticate-client.ts#authenticateCibaClient -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じ core の関数を同じ順に呼び、提示された資格情報を取り出し、クライアントを探して、認証の方式と資格情報を確かめる。
+クライアントは、`provider.ts` の `clientResolver` の代わりに依存の `tokenClientResolver` から探す。どちらも登録済みのクライアントを dynamic-client-registration の機能のフックで包んだもので、同じクライアントを返す。`verifyPresentedClientCredential()` には、`assembledDependencies` の代わりに依存を渡す。
+
+## createBackchannelAuthenticationRequest <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/create-request.ts#createBackchannelAuthenticationRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じく、experimental パッケージの `processBackchannelAuthenticationRequest()` でリクエストを検証し、保留中のレコードを保存する。有効期間とポーリングの間隔は、今までどおり `cibaConfig` から読む。
+ストアは、ルートが読み込んでいた `features/ciba/store.ts` の `cibaAuthenticationRequestStore` の代わりに、ciba の機能の `context` が依存に足したもの（`cibaAuthenticationRequestStore`）を読む。どちらも同じオブジェクトである。`login_hint` のユーザーは、依存の `cibaUserResolver` で特定する。Next.js では、このフックが `resolveCibaUser()` を依存とともに呼ぶので、ヒントをユーザー名として読む振る舞いも、ユーザーを探すストアも変わらない。
+
+## isFormUrlEncoded <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/parse-request.ts#isFormUrlEncoded -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（認可エンドポイント）が使うので残す。
+
+## parseBackchannelAuthenticationRequest <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/parse-request.ts#parseBackchannelAuthenticationRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+Hono と同じ内容の共有のステップ。今までの処理と同じく、`Content-Type` がフォームの形式でなければ 400 の `invalid_request` にし、同じ名前のパラメータが繰り返されていれば、最初に繰り返された名前を出して 400 の `invalid_request` にする。応答を返す代わりに `BackchannelAuthenticationEndpointError` を投げ、`[respond-error]` のブロックに返させる。
+ボディを読めなかったとき（`null`）は投げて、500 の `server_error` にする。
+
+## respondBackchannelAuthenticationError <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/respond-error.ts#respondBackchannelAuthenticationError -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+Hono と同じ内容の共有のステップ。今までの `catch` の処理と同じく、`BackchannelAuthenticationError` はそのステータス、`error`、`error_description` で、`TokenError` はそれに `WWW-Authenticate` を加えて、ほかの値は 500 の `server_error` で、キャッシュさせない応答の記述にする。`parseBackchannelAuthenticationRequest()` が投げる `BackchannelAuthenticationEndpointError` は、その記述（400 の `invalid_request`）を返す。
+
+## respondBackchannelAuthentication <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/respond.ts#respondBackchannelAuthentication -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+Hono と同じ内容の共有のステップ。今までの `noStoreJson(response)` と同じボディとヘッダーの、200 の記述を返す。レスポンスにするのは `POST` の `toResponse()` である。
+
+## validateCibaClientScope <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/validate-client-scope.ts#validateCibaClientScope -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:backchannel-authentication -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じ順に、OP が宣言していないスコープ（`offline_access` を除く）と、クライアントが登録していないスコープを、`/authorize` と同じ規則で拒否する。未知のスコープを含むリクエストをストアに保存しないよう、保留中のリクエストを作るより前に確かめることも変わらない。
+
+## POST <!-- nextjs:app/(ciba)/backchannel_authentication/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return withCors(request, clientCors, …)`: 引数の 式を書き換えた / `backchannelAuthentication()` の呼び出し: 引数 `deps` を足した / `toResponse()` の呼び出し を足した / `withCors()` の呼び出し: 引数の 式を書き換えた -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、`backchannelAuthentication()` に渡す。返った応答の記述を `toResponse()` でレスポンスにし、今までどおり `clientCors` のヘッダーを付ける。
+署名鍵を読み込めないときは、503 の `server_error`（`signingKeysUnavailable()`）で応答するようになる。今までのバックチャネル認証エンドポイントは、鍵を読まずに応答していた。鍵を使わないエンドポイントも止めるのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。

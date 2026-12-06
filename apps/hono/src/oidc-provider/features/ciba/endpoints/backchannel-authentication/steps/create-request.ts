@@ -28,8 +28,8 @@ export const meta = step({
  * すべて通ると、状態が `pending` のレコードを依存のストア（`cibaAuthenticationRequestStore`）に保存し、成功レスポンスのボディ（`auth_req_id`、`expires_in`、`interval`）を返す。
  *
  * `login_hint` からユーザーを特定する処理（依存の `cibaUserResolver`）は、OP を導入する側が差し替える箇所である。
- * 既定の処理（`features/ciba/feature.ts` のコンテキストの項目）は、ヒントをユーザーストアのユーザー名として扱う。
- * メールアドレス、電話番号、独自の ID でユーザーを特定するには、`createApp()` か `applyOidc()` に `cibaUserResolver` を渡す。
+ * 既定の処理は、ヒントをユーザーストアのユーザー名として扱う。
+ * メールアドレス、電話番号、独自の ID でユーザーを特定するには、Hono、Express、Fastify では `createApp()` か `applyOidc()` に `cibaUserResolver` を渡し、Next.js では `features/ciba/user.ts` の `resolveCibaUser()` を書き換える。
  *
  * `auth_req_id`（有効な間はトークンの取得に使える値）と `login_hint`（個人情報。CIBA §15）は、ログに出さない。
  *

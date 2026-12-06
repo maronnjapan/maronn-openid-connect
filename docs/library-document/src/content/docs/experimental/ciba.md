@@ -79,7 +79,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/ciba/steps/dispatch-ciba.ts` | トークンエンドポイントの CIBA grant の処理と CIBA §11 のエラー応答。`endpoints/token/pipeline.ts` の `(feature: ciba)` のブロックから呼ばれる |
 | `features/ciba/feature.ts` | 2 つのルート（`/backchannel_authentication` と、`/login`・`/approve` を下に持つ `/ciba`）、`backchannel_authentication_endpoint` / `backchannel_token_delivery_modes_supported` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアと `login_hint` リゾルバの配線 |
 
-Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Handler（`backchannel_authentication/route.ts`、`ciba/route.ts`、`ciba/login/route.ts`、`ciba/approve/route.ts`、描画は `ciba/screens.ts`）で、設定・ストア・grant の処理は `_oidc-provider/features/ciba/` にあります。
+Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Handler（`backchannel_authentication/route.ts`、`ciba/route.ts`、`ciba/login/route.ts`、`ciba/approve/route.ts`、描画は `ciba/screens.ts`）で、設定・ストア・grant の処理は `_oidc-provider/features/ciba/` にあります。`backchannel_authentication/route.ts` のブロックは、Hono などと同じステップ（`_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/`）を同じ順に呼びます。
 
 ## 設定
 
@@ -98,7 +98,7 @@ export const cibaConfig = {
 };
 ```
 
-`login_hint` からユーザーを解決する方法は差し替えられます。既定はヒントをユーザーストアのユーザー名として引く実装で、`createApp` の `cibaUserResolver` オプションでメールアドレスや電話番号による解決に置き換えられます。
+`login_hint` からユーザーを解決する方法は差し替えられます。既定はヒントをユーザーストアのユーザー名として引く実装で、`createApp` の `cibaUserResolver` オプションでメールアドレスや電話番号による解決に置き換えられます。Next.js では、`_oidc-provider/features/ciba/user.ts` の `resolveCibaUser()` を書き換えます。
 
 ```typescript
 createApp({

@@ -138,36 +138,6 @@ export function toResponse(response: EndpointResponse, responseHeaders: Response
 }
 
 /**
- * キャッシュを禁じるヘッダー付きの JSON で応答する。
- *
- * `init` のヘッダーに `Cache-Control: no-store` と `Pragma: no-cache` を加え、`body` を JSON にして返す。
- * トークンレスポンスやイントロスペクションのレスポンスなど、認証情報を含むレスポンスに使う（RFC 6749 §5.1、§5.2）。
- */
-export function noStoreJson(body: unknown, init: ResponseInit = {}): Response {
-  const headers = new Headers(init.headers);
-  headers.set('Cache-Control', 'no-store');
-  headers.set('Pragma', 'no-cache');
-  return Response.json(body, { ...init, headers });
-}
-
-/**
- * キャッシュされない OAuth のエラーレスポンスを返す。
- *
- * ボディは `error` と `error_description` の JSON で、ステータスコードは `status`（既定は 400）である。
- * `noStoreJson()` で返すので、キャッシュを禁じるヘッダーが付く。
- *
- * @spec RFC 6749 §5.2
- */
-export function oauthError(
-  error: string,
-  errorDescription: string | undefined,
-  status = 400,
-  headers?: HeadersInit,
-): Response {
-  return noStoreJson({ error, error_description: errorDescription }, { status, headers });
-}
-
-/**
  * 署名鍵を使えないときの 503 のエラーレスポンスを返す。
  *
  * ボディは `server_error` のエラーの JSON である。

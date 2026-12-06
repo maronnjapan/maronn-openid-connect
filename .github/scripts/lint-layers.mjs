@@ -8,7 +8,9 @@
  *   - the edge: the routing and the handlers (pipeline.ts and page.ts of
  *     Hono, route.ts and the Server Actions of Next.js, endpoint.ts), the
  *     mappers of the request (request.ts), the responses and the views
- *     (*.tsx, pages/ of Hono, http.ts and html.ts of Next.js), and the
+ *     (*.tsx, pages/ of Hono, http.ts and html.ts of Next.js, and the
+ *     screens.ts of the screens a Next.js Route Handler answers with in HTML,
+ *     since Next.js renders no React from a Route Handler), and the
  *     assembly of the app and of the dependencies (app.ts, apply.ts, cors.ts,
  *     endpoints/handler.ts, provider.ts, the connections of db/, the feature
  *     registry). It may use Hono and Next.js.
@@ -116,7 +118,8 @@ export function layerOf(path, source = '') {
   if (path.startsWith(`${NEXTJS_ROOT}/`)) {
     const name = posix.basename(path);
     if (name === 'request.ts') return { tree: 'nextjs', layer: 'mapper' };
-    const edge = path.endsWith('.tsx') || name === 'route.ts' || name === 'endpoint.ts' || USE_SERVER.test(source);
+    const edge =
+      path.endsWith('.tsx') || name === 'route.ts' || name === 'endpoint.ts' || name === 'screens.ts' || USE_SERVER.test(source);
     return { tree: 'nextjs', layer: edge ? 'edge' : 'shared' };
   }
   return undefined;

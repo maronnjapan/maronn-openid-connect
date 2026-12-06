@@ -69,18 +69,31 @@ describe('the layers of the two trees', () => {
       counterpart: `${HONO}/features/dpop/nonce.ts`,
     });
     assert.deepEqual(
-      ['provider.ts', 'http.ts', 'html.ts', 'error-view.tsx', 'endpoint.ts', 'db/sql/instance.ts', 'endpoints/token/request.ts']
+      ['provider.ts', 'http.ts', 'html.ts', 'error-view.tsx', 'endpoint.ts', 'db/sql/instance.ts', 'endpoints/token/request.ts', 'endpoints/login/screen.ts']
         .map((rel) => layerOf(`${NEXTJS}/_oidc-provider/${rel}`).layer),
-      ['edge', 'edge', 'edge', 'edge', 'edge', 'edge', 'mapper'],
+      ['edge', 'edge', 'edge', 'edge', 'edge', 'edge', 'mapper', 'shared'],
     );
     assert.deepEqual(layerOf(`${NEXTJS}/token/route.ts`), { tree: 'nextjs', layer: 'edge' });
     assert.deepEqual(
-      ['token/endpoint.ts', 'consent/page.tsx', 'login/error.tsx', '(ciba)/ciba/screens.ts', 'login/session.ts', 'login/request.ts']
+      ['token/endpoint.ts', 'consent/page.tsx', 'login/error.tsx', 'login/session.ts', 'login/request.ts']
         .map((rel) => layerOf(`${NEXTJS}/${rel}`).layer),
-      ['edge', 'edge', 'edge', 'shared', 'shared', 'mapper'],
+      ['edge', 'edge', 'edge', 'shared', 'mapper'],
     );
     assert.equal(layerOf(`${NEXTJS}/login/actions.ts`, "// The login form.\n'use server';\nexport async function submit() {}").layer, 'edge');
     assert.equal(layerOf(`${NEXTJS}/login/actions.ts`, "export const label = 'use server';").layer, 'shared');
+  });
+
+  // Next.js renders no React from a Route Handler: the screens a Route Handler answers with are the HTML of screens.ts, the views of Next.js.
+  it('reads the screens of the Route Handlers as the edge, and a screens.ts of the shared roots as the shared side', () => {
+    assert.deepEqual(
+      ['(ciba)/ciba/screens.ts', '(device-authorization-grant)/device/screens.ts', '(rp-initiated-logout)/logout/screens.ts']
+        .map((rel) => layerOf(`${NEXTJS}/${rel}`)),
+      Array.from({ length: 3 }, () => ({ tree: 'nextjs', layer: 'edge' })),
+    );
+    assert.deepEqual(
+      [`${HONO}/features/ciba/screens.ts`, `${NEXTJS}/_oidc-provider/features/ciba/screens.ts`].map((path) => layerOf(path).layer),
+      ['shared', 'shared'],
+    );
   });
 
   it('leaves tests, test helpers, declarations and the files outside the two trees alone', () => {

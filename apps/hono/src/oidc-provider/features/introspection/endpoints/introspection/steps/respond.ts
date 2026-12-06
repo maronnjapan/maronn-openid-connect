@@ -15,21 +15,15 @@ export const meta = step({
 });
 
 /**
- * レスポンスを、キャッシュさせずに返す。
+ * レスポンスに、キャッシュさせないヘッダーを付けて返す。
  *
- * `Cache-Control: no-store` と `Pragma: no-cache` と、レスポンスに指定されたヘッダーを付ける（RFC 7662 §2.2）。
- * `text` があればそれをそのままボディにして返し（RFC 9701 の署名付き JWT）、なければ `body` を JSON にして返す。
+ * `Cache-Control: no-store` と `Pragma: no-cache` を付け、レスポンスに指定されたヘッダーはその後ろに残す（同じ名前ならレスポンスの値になる。RFC 7662 §2.2）。
+ * `text` があれば、縁がそれをそのままボディにして返し（RFC 9701 の署名付き JWT）、なければ `body` を JSON にして返す（`body` もなければ空のオブジェクト）。
  *
  * @spec RFC 7662 §2.2
  */
-export function respondIntrospection(c: any, response: IntrospectionEndpointResponse): Response {
-  c.header('Cache-Control', 'no-store');
-  c.header('Pragma', 'no-cache');
-  for (const [name, value] of Object.entries(response.headers ?? {})) {
-    c.header(name, value);
-  }
-  if (response.text !== undefined) {
-    return c.body(response.text, response.status);
-  }
-  return c.json(response.body ?? {}, response.status);
+export function respondIntrospection(response: IntrospectionEndpointResponse): IntrospectionEndpointResponse {
+  const headers = { 'Cache-Control': 'no-store', Pragma: 'no-cache', ...response.headers };
+  if (response.text !== undefined) return { ...response, headers };
+  return { ...response, body: response.body ?? {}, headers };
 }

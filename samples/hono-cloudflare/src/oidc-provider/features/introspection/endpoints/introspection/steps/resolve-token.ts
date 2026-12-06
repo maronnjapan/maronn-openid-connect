@@ -4,6 +4,7 @@ import {
   resolveIntrospectionToken,
   type ResolvedIntrospectionToken,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -31,12 +32,12 @@ export const meta = step({
  * @spec RFC 7662 §2.1
  */
 export async function resolveIntrospectedToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'introspectionAccessTokenResolver' | 'introspectionRefreshTokenResolver'>,
   params: Record<string, string>,
   authenticatedClientId: string,
 ): Promise<ResolvedIntrospectionToken | null> {
-  const accessTokenResolver = c.get('introspectionAccessTokenResolver');
-  const refreshTokenResolver = c.get('introspectionRefreshTokenResolver');
+  const accessTokenResolver = deps.introspectionAccessTokenResolver;
+  const refreshTokenResolver = deps.introspectionRefreshTokenResolver;
 
   // `token` パラメータは必須で、なければ `invalid_request` にする（RFC 7662 §2.1）。
   const token = requireIntrospectionToken({

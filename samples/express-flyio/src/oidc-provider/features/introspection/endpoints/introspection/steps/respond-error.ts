@@ -1,5 +1,5 @@
 import { IntrospectionError, TokenError } from '@maronn-openid-connect/core';
-import { IntrospectionEndpointError } from '../response.js';
+import { IntrospectionEndpointError, type IntrospectionEndpointResponse } from '../response.js';
 import { respondIntrospection } from './respond.js';
 import { step } from '../../../../../endpoints/step.js';
 
@@ -17,7 +17,7 @@ export const meta = step({
 });
 
 /**
- * ステップの失敗に、OAuth のエラーレスポンスで応答する。
+ * ステップの失敗を、OAuth のエラーレスポンスにして返す。
  *
  * 投げられた値によって、次のように応答する。
  * - `IntrospectionEndpointError`: ステップが決めたレスポンス（400 の不正なリクエスト）をそのまま返す。
@@ -29,16 +29,16 @@ export const meta = step({
  * @spec RFC 7662 §2.3
  * @spec RFC 6749 §5.2
  */
-export function respondIntrospectionError(c: any, error: unknown): Response {
+export function respondIntrospectionError(error: unknown): IntrospectionEndpointResponse {
   if (error instanceof IntrospectionEndpointError) {
-    return respondIntrospection(c, error.response);
+    return respondIntrospection(error.response);
   }
   if (error instanceof TokenError || error instanceof IntrospectionError) {
-    return respondIntrospection(c, {
+    return respondIntrospection({
       status: error.statusCode,
       body: { error: error.error, error_description: error.errorDescription },
       headers: error.wwwAuthenticate ? { 'WWW-Authenticate': error.wwwAuthenticate } : undefined,
     });
   }
-  return respondIntrospection(c, { status: 500, body: { error: 'server_error' } });
+  return respondIntrospection({ status: 500, body: { error: 'server_error' } });
 }

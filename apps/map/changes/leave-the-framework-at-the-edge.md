@@ -215,16 +215,6 @@ nonce を作る前に拒否する二つの場合（`DPoP` ヘッダーの形が�
 <!-- 関連するテスト（40）: should store the pushed request with the key of the DPoP proof as its dpop_jkt / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request / should accept a pushed dpop_jkt of the key of the DPoP proof / should replace an empty pushed dpop_jkt with the key of the DPoP proof / should reject a pushed dpop_jkt of another key than the DPoP proof, and store nothing / should reject a DPoP proof made for another endpoint, and store nothing / should reject a pushed request with two DPoP headers / should reject a pushed dpop_jkt that is not a thumbprint, and store nothing / should reject a pushed dpop_jkt that is not a thumbprint before it checks the DPoP proof, and remember no jti / should remember no jti of a good proof sent with a pushed request that fails client authentication ほか 30。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: PAR の応答（`DPoP-Nonce` の有無を含む）は変わらないので、既存のテストは移す前と同じ応答を返すことの確かめに使う。
 
-## authenticateIntrospectionClient <!-- hono:oidc-provider/features/introspection/endpoints/introspection/steps/authenticate-client.ts#authenticateIntrospectionClient -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
-<!-- 届く先: hono:introspection -->
-共有の `verifyPresentedClientCredential()` が依存を受け取るようになったので、`dependenciesOf(c)` で渡す。
-このエンドポイントのステップを依存の上に移すまでの、移行の形である。
-
-<!-- 関連するテスト（28）: should return the client_id of a client authenticated with client_secret_basic / should return the client_id of a client authenticated with client_secret_post / should reject a wrong client_secret with invalid_client / should reject an unknown client with invalid_client / should reject the Basic header combined with a client_secret in the body with invalid_request / should return the client_id of a client authenticated with a client assertion for the introspection endpoint / should reject a client assertion for the token endpoint with invalid_client / should reject a client registered with none with invalid_client / should apply corsOrigins to an endpoint a feature registered as protected / should mount the endpoints of the enabled features ほか 18。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: クライアントの認証の結果は変わらないので、既存のテストは移す前と同じ結果を返すことの確かめに使う。
-
 ## authenticatePushingClient <!-- hono:oidc-provider/features/par/endpoints/par/steps/authenticate-client.ts#authenticatePushingClient -->
 
 <!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
@@ -1201,3 +1191,75 @@ UserInfo エンドポイントのブロックを、Hono のパイプラインと
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: なし -->
 `GET` と `POST` が同じことをするので、一つにまとめた縁の関数。依存を `dependencies()` で受け取り、署名鍵を読み込めなければ、今までの `[load-signing-keys]` のブロックと同じ 503（`signingKeysUnavailable()`）で応答する。読み込めれば `responseHeaders` を用意して `userinfo()` を呼び、返った応答の記述を `toResponse()` でレスポンスにして、ステップが入れたヘッダー（`DPoP-Nonce`）を付ける。
+
+## introspect <!-- hono:oidc-provider/features/introspection/endpoints/introspection/pipeline.ts#introspect -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:introspection -->
+イントロスペクションエンドポイントのブロックを、依存とリクエストを受け取り応答の記述を返す関数に移す。
+ルートは `dependenciesOf()` と `c.req.raw` を渡し、返った記述を `sendResponse()` でルーターのレスポンスにするだけになる。どの応答にも付けるヘッダーは無いので、`responseHeaders` は持たない。
+jwt-introspection-response の機能のブロックは、`Accept` ヘッダーをそのマッパー（`introspectionJwtRequestOf()`）で受け取り、署名付きの JWT の記述を返す。
+ブロックの並び、マーカー、機能のブロックが応答したら後のブロックを通らない形は変えない。
+地図の根は、ブロックを持つこの関数になる。ルートの登録の行は根の外に出るので、理由付きの追えない配線として残る。
+
+<!-- 関連するテスト（20）: should apply corsOrigins to an endpoint a feature registered as protected / should mount the endpoints of the enabled features / should issue a token the introspection endpoint reports active for the client / should report the cnf and the token_type DPoP of a bound access token / should report a Bearer access token without cnf / should describe an active access token to an authenticated confidential client / should answer { active: false } for a token the provider never issued / should answer a signed JWT when the caller accepts application/token-introspection+jwt / should describe the key and the token_type of an access token bound to a key / should sign the key and the token_type of an access token bound to a key into the JWT response ほか 10。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: イントロスペクションの応答（ステータス、ボディ、署名付きの JWT、`WWW-Authenticate`、no-store）は変わらないので、アプリを通す既存のテストは移す前と同じ応答を返すことの確かめに使う。ステップを直接呼ぶテストは新しい引数に合わせて直し、二つのマッパーのテスト（request.test.ts）を足した。
+
+## introspectionRequestOf <!-- hono:oidc-provider/features/introspection/endpoints/introspection/request.ts#introspectionRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:introspection -->
+イントロスペクションリクエストから、ステップが読む値（`Content-Type`、`Authorization`、ボディ）を Web 標準の `Request` で取り出すマッパーを足す。
+ボディはここで一度だけ読み、`Content-Type` を確かめる前に読む。Hono の `c.req.text()` のキャッシュは通らないので、前のミドルウェアがボディを読んでいると `null` になり、`parseIntrospectionRequest()` が 500 の `server_error` にする。
+投げずに生の値を返し、確かめるのはステップに任せる。
+
+## parseIntrospectionRequest <!-- hono:oidc-provider/features/introspection/endpoints/introspection/steps/parse-request.ts#parseIntrospectionRequest -->
+
+<!-- 自動要約: 宣言を `parseIntrospectionRequest(c)` から `parseIntrospectionRequest(input)` に変えた / 条件 `!isFormUrlEncoded(input.contentType ?? '')`: 式を書き換えた / `isFormUrlEncoded()` の呼び出し: 引数の 式を書き換えた / 条件 `input.body === null` を足した（失敗で抜ける） / 処理 `const params = Object.fromEntries(new URLSearchPa…`: 引数の 式を書き換えた / `return { params, authorization }`: `: input.authorization ?? ''` を足した -->
+<!-- 届く先: hono:introspection -->
+リクエストコンテキストを受け取らず、マッパー（`introspectionRequestOf()`）が取り出した値を受け取る同期の関数にする。
+`Content-Type` を最初に確かめる順は変えない。ボディを読めなかったとき（`null`）は、移す前に `c.req.text()` が投げたときと同じく、投げて 500 の `server_error` にする。
+ボディの解析（繰り返したパラメーターは最後の値）は変えない。値を文字列にし直す処理は、`URLSearchParams` の値がもともと文字列なので除いた。
+
+## resolveIntrospectedToken <!-- hono:oidc-provider/features/introspection/endpoints/introspection/steps/resolve-token.ts#resolveIntrospectedToken -->
+
+<!-- 自動要約: 宣言を `resolveIntrospectedToken(c, params, authenticatedClientId)` から `resolveIntrospectedToken(deps, params, authenticatedClientId)` に変えた / 処理 `const accessTokenResolver = deps.introspectionAcc…`: 式を書き換えた / 処理 `const refreshTokenResolver = deps.introspectionRe…`: 式を書き換えた -->
+<!-- 届く先: hono:introspection -->
+リクエストコンテキストではなく、使う依存（`introspectionAccessTokenResolver`、`introspectionRefreshTokenResolver`）だけを受け取る。どちらも introspection の機能が依存に足すリゾルバで、今まで `c.get()` で読んでいたものと同じである。
+`token` と認証の確認、`token_type_hint` で探す順は変えない。
+
+## respondIntrospectionError <!-- hono:oidc-provider/features/introspection/endpoints/introspection/steps/respond-error.ts#respondIntrospectionError -->
+
+<!-- 自動要約: 宣言を `respondIntrospectionError(c, error)` から `respondIntrospectionError(error)` に変えた / `return respondIntrospection(error.response)`: 引数 `c` を消した / `respondIntrospection()` の呼び出し: 引数 `c` を消した（3 箇所） / `return respondIntrospection({ status, body, heade…`: 引数 `c` を消した / `return respondIntrospection({ status, body })`: 引数 `c` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:introspection -->
+フレームワークのレスポンスを作らず、OAuth のエラーレスポンスを記述として返す。
+投げられた値ごとのステータス、ボディ、`WWW-Authenticate` と、キャッシュさせないヘッダーは変えない。
+
+## respondIntrospection <!-- hono:oidc-provider/features/introspection/endpoints/introspection/steps/respond.ts#respondIntrospection -->
+
+<!-- 自動要約: 宣言を `respondIntrospection(c, response)` から `respondIntrospection(response)` に変えた / 処理 `const headers = { Cache-Control, Pragma, ...respo…`: 式を書き換えた / `return { ...response, headers }`: 式を書き換えた / `return { ...response, body, headers }`: 式を書き換えた / 処理 `c.header('Pragma', 'no-cache')` を消した / 繰り返し `for (const [name, value] of Object.entries(respon…` を消した -->
+<!-- 届く先: hono:introspection -->
+フレームワークのレスポンスを作らず、`Cache-Control: no-store` と `Pragma: no-cache` を付けた記述を返す。
+レスポンスが指定したヘッダーが同じ名前なら優先する順、`text` のボディ（署名付きの JWT）をそのまま返すこと、ボディが無いときの空のオブジェクトは変えない。レスポンスにするのは縁の `sendResponse()` で、CORS のミドルウェアが付けたヘッダーも残る。
+
+## introspectionJwtRequestOf <!-- hono:oidc-provider/features/jwt-introspection-response/request.ts#introspectionJwtRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:introspection -->
+jwt-introspection-response の機能のステップが読む値（`Accept` ヘッダーの値）を、Web 標準の `Request` から取り出すマッパーを足す。
+この機能を外すと、CLI はブロックと一緒にこのファイルの import も消す。署名付きの JWT を求めているかどうかを確かめるのは、ステップに任せる。
+
+## signIntrospectionResponse <!-- hono:oidc-provider/features/jwt-introspection-response/steps/sign-response.ts#signIntrospectionResponse -->
+
+<!-- 自動要約: 宣言を `signIntrospectionResponse(c, introspection, authenticatedClientId)` から `signIntrospectionResponse(deps, input, introspection, authenticatedClientId)` に変えた / 条件 `!acceptsIntrospectionJwt(input.accept ?? undefine…`: 式を書き換えた / `acceptsIntrospectionJwt()` の呼び出し: 引数の 式を書き換えた / `selectSigningKeyByAlg()` の呼び出し: 引数の `introspectionSigningKeys` を `deps.signingKeys` に変えた / `createIntrospectionResponseJwt()` の呼び出し: 引数の `c` を `deps` に変えた / `createIntrospectionResponseJwt()` の呼び出し: 引数の `get('config')` を `config` に変えた -->
+<!-- 届く先: hono:introspection -->
+リクエストコンテキストではなく、使う依存（`config`、`signingKeys`）と、マッパーが取り出した `Accept` の値を受け取る。
+応答をフレームワークのレスポンスで返さず、`respondIntrospection()` の記述で返す。
+依存の `signingKeys` は必ず配列なので、`c.get()` の値が無いときの `?? []` は要らなくなる。JWT にする内容、呼び出し元に見せる範囲、RS256 の鍵を選ぶことと、鍵が無いときに投げることは変えない。
+
+## authenticateIntrospectionClient <!-- hono:oidc-provider/features/introspection/endpoints/introspection/steps/authenticate-client.ts#authenticateIntrospectionClient -->
+
+<!-- 自動要約: 宣言を `authenticateIntrospectionClient(c, params, authorization)` から `authenticateIntrospectionClient(deps, params, authorization)` に変えた / 処理 `const tokenClientResolver = deps.tokenClientResol…`: 式を書き換えた / `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:introspection -->
+リクエストコンテキストではなく、使う依存（クライアントの認証の依存と `tokenClientResolver`）だけを受け取り、共有の `verifyPresentedClientCredential()` にそのまま渡す。
+前の変更で `dependenciesOf(c)` で渡していた、移行の形を終える。クライアントを認証する内容と順序、パブリッククライアントを拒む確認は変えない。

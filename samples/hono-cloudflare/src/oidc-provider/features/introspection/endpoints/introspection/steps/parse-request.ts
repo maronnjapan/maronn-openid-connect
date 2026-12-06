@@ -24,28 +24,42 @@ function isFormUrlEncoded(contentType: string): boolean {
 }
 
 /**
- * ボディと `Authorization` ヘッダーを読み取って返す。
+ * イントロスペクションリクエストから、このステップが読む値。
+ *
+ * 縁のマッパー（request.ts の `introspectionRequestOf()`）が、加工しない値を入れる。
+ */
+export interface IntrospectionRequestInput {
+  /** `Content-Type` ヘッダーの値。無ければ null。 */
+  contentType: string | null;
+  /** `Authorization` ヘッダーの値。無ければ null。 */
+  authorization: string | null;
+  /** ボディ。読めなかったときは null。 */
+  body: string | null;
+}
+
+/**
+ * ボディをフォームのパラメータにし、`Authorization` ヘッダーと一緒に返す。
  *
  * ボディはフォームの形式（`application/x-www-form-urlencoded`）として読み、パラメータの名前と値の組にして返す。
  * 同じパラメータが繰り返されていたときは、最後の値を使う。
  * `Authorization` ヘッダーがなければ、空文字列を返す。
- * ボディが `application/x-www-form-urlencoded` でなければ、`IntrospectionEndpointError`（400、`invalid_request`）を投げる（RFC 7662 §2.1）。
  *
+ * @throws {IntrospectionEndpointError} 400 の `invalid_request`: ボディが `application/x-www-form-urlencoded` でないとき（RFC 7662 §2.1）
+ * @throws {Error} ボディを読めなかったとき（500 の `server_error` で応答する）
  * @spec RFC 7662 §2.1
  */
-export async function parseIntrospectionRequest(
-  c: any,
-): Promise<{ params: Record<string, string>; authorization: string }> {
-  if (!isFormUrlEncoded(c.req.header('Content-Type') ?? '')) {
+export function parseIntrospectionRequest(
+  input: IntrospectionRequestInput,
+): { params: Record<string, string>; authorization: string } {
+  if (!isFormUrlEncoded(input.contentType ?? '')) {
     throw new IntrospectionEndpointError({
       status: 400,
       body: { error: 'invalid_request', error_description: 'Content-Type must be application/x-www-form-urlencoded' },
     });
   }
-  const body = Object.fromEntries(new URLSearchParams(await c.req.text()));
-  const authorization = c.req.header('Authorization') ?? '';
-  const params = Object.fromEntries(
-    Object.entries(body).map(([k, v]) => [k, String(v)]),
-  );
-  return { params, authorization };
+  if (input.body === null) {
+    throw new Error('The body of the introspection request could not be read');
+  }
+  const params = Object.fromEntries(new URLSearchParams(input.body));
+  return { params, authorization: input.authorization ?? '' };
 }

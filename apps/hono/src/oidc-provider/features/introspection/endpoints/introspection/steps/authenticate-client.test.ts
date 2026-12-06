@@ -1,32 +1,32 @@
 import { IntrospectionError, TokenError, type Jwk } from '@maronn-openid-connect/core';
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER, providerContext } from '../../../../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../../../../test-support/context.js';
 import { basicAuthorization, signRs256Jwt } from '../../../../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../../../../test-support/keys.js';
 import { registerClient } from '../../../../../db/memory/clients.js';
 import { authenticateIntrospectionClient } from './authenticate-client.js';
 
-async function contextWithClients() {
-  const context = await providerContext();
-  await registerClient(context.db, {
+async function dependenciesWithClients() {
+  const dependencies = await providerDependencies();
+  await registerClient(dependencies.db, {
     clientId: 'resource-server',
     clientSecret: 'rs-secret',
     redirectUris: [],
     tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post'],
   });
-  await registerClient(context.db, {
+  await registerClient(dependencies.db, {
     clientId: 'public-client',
     redirectUris: ['https://rp.example.com/callback'],
     tokenEndpointAuthMethods: ['none'],
   });
   const key = await rs256Key('introspection-pkjwt-key');
-  await registerClient(context.db, {
+  await registerClient(dependencies.db, {
     clientId: 'pkjwt-resource-server',
     redirectUris: [],
     tokenEndpointAuthMethods: ['private_key_jwt'],
     keys: { private_key_jwt: { keys: [{ ...(key.publicJwk as Jwk), kid: key.keyId }] } },
   });
-  return { ...context, key };
+  return { ...dependencies, key };
 }
 
 const JWT_BEARER = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
@@ -45,19 +45,19 @@ function assertionClaims(jti: string, aud: string): Record<string, unknown> {
 describe('authenticateIntrospectionClient', () => {
   describe('Confidential Clients', () => {
     it('should return the client_id of a client authenticated with client_secret_basic', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await dependenciesWithClients();
 
       expect(
-        await authenticateIntrospectionClient(c, { token: 't' }, basicAuthorization('resource-server', 'rs-secret')),
+        await authenticateIntrospectionClient(deps, { token: 't' }, basicAuthorization('resource-server', 'rs-secret')),
       ).toBe('resource-server');
     });
 
     it('should return the client_id of a client authenticated with client_secret_post', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await dependenciesWithClients();
 
       expect(
         await authenticateIntrospectionClient(
-          c,
+          deps,
           { token: 't', client_id: 'resource-server', client_secret: 'rs-secret' },
           '',
         ),
@@ -65,10 +65,10 @@ describe('authenticateIntrospectionClient', () => {
     });
 
     it('should reject a wrong client_secret with invalid_client', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await dependenciesWithClients();
 
       const authenticating = authenticateIntrospectionClient(
-        c,
+        deps,
         { token: 't' },
         basicAuthorization('resource-server', 'wrong'),
       );
@@ -81,20 +81,20 @@ describe('authenticateIntrospectionClient', () => {
     });
 
     it('should reject an unknown client with invalid_client', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await dependenciesWithClients();
 
       await expect(
-        authenticateIntrospectionClient(c, { token: 't' }, basicAuthorization('nobody', 'secret')),
+        authenticateIntrospectionClient(deps, { token: 't' }, basicAuthorization('nobody', 'secret')),
       ).rejects.toMatchObject({ error: 'invalid_client', errorDescription: 'Client authentication failed' });
     });
 
     // OAuth 2.1 §2.3: one authentication method per request.
     it('should reject the Basic header combined with a client_secret in the body with invalid_request', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await dependenciesWithClients();
 
       await expect(
         authenticateIntrospectionClient(
-          c,
+          deps,
           { token: 't', client_secret: 'rs-secret' },
           basicAuthorization('resource-server', 'rs-secret'),
         ),
@@ -105,17 +105,17 @@ describe('authenticateIntrospectionClient', () => {
   // OIDC Core 1.0 §9 / RFC 7523 §3: the introspection endpoint authenticates as the token endpoint does.
   describe('private_key_jwt', () => {
     it('should return the client_id of a client authenticated with a client assertion for the introspection endpoint', async () => {
-      const { c, key } = await contextWithClients();
+      const { deps, key } = await dependenciesWithClients();
       const assertion = await signRs256Jwt(assertionClaims('introspect-jti-1', `${TEST_ISSUER}/introspect`), key);
 
-      expect(await authenticateIntrospectionClient(c, assertionParams(assertion), '')).toBe('pkjwt-resource-server');
+      expect(await authenticateIntrospectionClient(deps, assertionParams(assertion), '')).toBe('pkjwt-resource-server');
     });
 
     it('should reject a client assertion for the token endpoint with invalid_client', async () => {
-      const { c, key } = await contextWithClients();
+      const { deps, key } = await dependenciesWithClients();
       const assertion = await signRs256Jwt(assertionClaims('introspect-jti-2', `${TEST_ISSUER}/token`), key);
 
-      await expect(authenticateIntrospectionClient(c, assertionParams(assertion), '')).rejects.toMatchObject({
+      await expect(authenticateIntrospectionClient(deps, assertionParams(assertion), '')).rejects.toMatchObject({
         error: 'invalid_client',
       });
     });
@@ -124,9 +124,9 @@ describe('authenticateIntrospectionClient', () => {
   describe('Public Clients', () => {
     // RFC 7662 §2.1 / RFC 9701 §5: a public client_id alone is not authentication.
     it('should reject a client registered with none with invalid_client', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await dependenciesWithClients();
 
-      const authenticating = authenticateIntrospectionClient(c, { token: 't', client_id: 'public-client' }, '');
+      const authenticating = authenticateIntrospectionClient(deps, { token: 't', client_id: 'public-client' }, '');
 
       await expect(authenticating).rejects.toBeInstanceOf(IntrospectionError);
       await expect(authenticating).rejects.toMatchObject({

@@ -24,8 +24,8 @@
  * the response: requireRequestDpopNonce() and provideDpopNonce() take the
  * request for that, and dpopNonceCheckedAtOf() gives the second
  * requireRequestDpopNonce() accepted the nonce of a request at. Since this
- * file imports http.ts, only token.ts, par.ts and userinfo.ts import it (see
- * feature.ts).
+ * file imports http.ts, only the steps of the token endpoint (steps/), par.ts
+ * and userinfo.ts import it (see feature.ts).
  */
 import type { ProviderConfig } from '../../config';
 import type { ProviderDependencies } from '../../dependencies';
@@ -132,7 +132,7 @@ export async function requireDpopNonce(
 /**
  * `request` の `DPoP` ヘッダーの DPoP proof の `nonce` を {@link requireDpopNonce} で確かめ、次の nonce を `request` へのレスポンスに預けて、受け付けた時刻を `request` に結びつけて覚える。
  *
- * 依存を引数で受け取るように移していない Route Handler のブロック（トークンエンドポイントと PAR エンドポイントの、クライアントの認証の前のブロック）が使う。
+ * 依存を引数で受け取るように移していない Route Handler のブロック（PAR エンドポイントの、クライアントの認証の前のブロック）が使う。
  * `requireDpopNonce()` が入れた次の nonce（`DPoP-Nonce`）は、拒否するときも含め `setResponseHeader()` で設定し、Route Handler の `withCors()` が付けるので、この後でブロックが返すどのレスポンスにも付く。
  * 受け付けた時刻は、クライアントの認証の後の DPoP proof の検査が {@link dpopNonceCheckedAtOf} で読む。
  * `DPoP` ヘッダーが無ければ、何もしない。

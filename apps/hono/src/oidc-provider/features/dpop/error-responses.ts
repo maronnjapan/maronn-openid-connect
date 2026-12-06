@@ -3,8 +3,8 @@
  * the failures of the DPoP checks (DpopError of errors.ts), and the UserInfo
  * error of a request that sends its access token with both Bearer and DPoP.
  *
- * Kept apart from errors.ts, as in the Next.js template: the checks import
- * errors.ts alone, and only the steps need the endpoint responses.
+ * Kept apart from errors.ts: the checks import errors.ts alone, and only the
+ * steps need the endpoint responses.
  */
 import { TokenEndpointError } from '../../endpoints/token/response.js';
 import { UserInfoEndpointError } from '../../endpoints/userinfo/response.js';

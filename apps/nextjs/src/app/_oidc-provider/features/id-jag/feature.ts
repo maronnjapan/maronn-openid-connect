@@ -4,7 +4,7 @@ import { defineFeature } from '../feature';
 /**
  * Identity Assertion Authorization Grant / Cross-App Access (ID-JAG): the
  * (feature: id-jag) blocks of the token endpoint issue an ID-JAG on token
- * exchange and redeem one on the jwt-bearer grant (grant.ts).
+ * exchange and redeem one on the jwt-bearer grant (steps/dispatch-id-jag-*.ts).
  */
 export const idJag = defineFeature({
   id: 'id-jag',

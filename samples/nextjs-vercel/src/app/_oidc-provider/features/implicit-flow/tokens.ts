@@ -4,15 +4,16 @@
  * an access token too, in place of a code. There is no code to exchange and
  * no refresh token (RFC 6749 §4.2.2).
  *
- * The tokens are made the way token/route.ts makes those of a code: the same
- * signing keys, acr / amr (acrResolver of provider.ts), audience and
- * lifetimes, and the access token is stored for the UserInfo, introspection
- * and revocation endpoints. What the Implicit Flow adds: nonce is always in
- * the ID Token (§3.2.2.10), at_hash binds it to the access token when there
- * is one, and for response_type=id_token, which issues no access token for
- * the UserInfo endpoint, the ID Token carries the claims of the scope values
- * (§5.4). With either response type it carries the claims that the id_token
- * member of the claims parameter requests (§5.5).
+ * The tokens are made the way the token endpoint makes those of a code
+ * (endpoints/token/steps/): the same signing keys, acr / amr (acrResolver of
+ * provider.ts), audience and lifetimes, and the access token is stored for
+ * the UserInfo, introspection and revocation endpoints. What the Implicit
+ * Flow adds: nonce is always in the ID Token (§3.2.2.10), at_hash binds it
+ * to the access token when there is one, and for response_type=id_token,
+ * which issues no access token for the UserInfo endpoint, the ID Token
+ * carries the claims of the scope values (§5.4). With either response type
+ * it carries the claims that the id_token member of the claims parameter
+ * requests (§5.5).
  */
 import {
   applyRequestedIdTokenClaims,
@@ -90,7 +91,7 @@ export async function issueImplicitTokens(input: ImplicitTokensInput): Promise<I
   // レスポンス全体で一つの時刻を使い、トークンと保存するレコードの `iat` と `exp` を揃える。
   const issuedAt = Math.floor(Date.now() / 1000);
 
-  // ID トークンの署名鍵として、クライアントが `id_token_signed_response_alg` に登録した `alg`（未登録なら RS256）の鍵を、`token/route.ts` と同じく選ぶ（OIDC Dynamic Client Registration 1.0 §2）。
+  // ID トークンの署名鍵として、クライアントが `id_token_signed_response_alg` に登録した `alg`（未登録なら RS256）の鍵を、`endpoints/token/` の `select-signing-keys` ステップと同じく選ぶ（OIDC Dynamic Client Registration 1.0 §2）。
   const client = (await clientResolver.findClient(responseParams.clientId)) as RegisteredClient | null;
   const idTokenAlg = client?.idTokenSignedResponseAlg;
   const idTokenKey = selectIdTokenSigningKey(keys, idTokenAlg);
@@ -158,7 +159,7 @@ export async function issueImplicitTokens(input: ImplicitTokensInput): Promise<I
     responseParams.claims,
   );
 
-  // 独自のクレームを ID トークンに加えるときは、`token/route.ts` の `issue-id-token` のブロックと同じく、ここに書く。
+  // 独自のクレームを ID トークンに加えるときは、`endpoints/token/` の `issue-id-token` ステップと同じく、ここに書く。
 
   const idToken = await generateIdToken({
     payload: idTokenPayload,
@@ -185,7 +186,7 @@ export async function issueImplicitTokens(input: ImplicitTokensInput): Promise<I
 /**
  * アクセストークンを発行し、レコードを保存して返す。
  *
- * `token/route.ts` の `issue-access-token` と `persist-access-token` のブロックが認可コードに対して行うのと同じ方法で、発行と保存をする（RFC 9068 §2.2、RFC 7662 §2.2）。
+ * `endpoints/token/` の `issue-access-token` ステップと `persist-access-token` ステップが認可コードに対して行うのと同じ方法で、発行と保存をする（RFC 9068 §2.2、RFC 7662 §2.2）。
  * アクセストークンの形式は `config.accessTokenFormat` に従い、JWT か不透明な文字列になる。
  * `response_type=id_token token` のアクセストークンのほか、`hybrid-flow` 機能も、この関数を使い、認可コードと一緒に返すアクセストークンを認可コードと同じグラントで発行する。
  *

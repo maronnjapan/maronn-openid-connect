@@ -1,6 +1,7 @@
 /**
  * EXPERIMENTAL — OAuth 2.0 Token Exchange settings (RFC 8693), kept apart
- * from grant.ts so the app can set them before the first request.
+ * from the step (steps/dispatch-token-exchange.ts) so the app can set them
+ * before the first request.
  */
 import { shared } from '../../shared';
 

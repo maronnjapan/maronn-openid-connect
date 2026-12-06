@@ -12,29 +12,30 @@ import { defineEndpoint } from '../_oidc-provider/endpoint';
  * 署名鍵を読み込めないときは、503 で応答する。
  *
  * ここに並べるのは、`route.ts` のトークンエンドポイントのステップである。
+ * 読む値と決める値は、各ステップの `meta`（`_oidc-provider/endpoints/token/steps/` と、機能の `steps/`）と同じである。
+ * `responseHeaders` は、どのステップより前に `POST` が用意する。
  *
  * @spec OIDC Core 1.0 §3.1.3
  */
 export const endpoint = defineEndpoint({
   path: '/token',
   steps: [
-    { id: 'load-signing-keys', consumes: [], produces: ['keys'] },
-    { id: 'parse-request', consumes: [], produces: ['params'] },
-    { id: 'authenticate-client', consumes: ['params'], produces: ['tokenClient', 'authenticatedClientId'] },
-    { id: 'dispatch-client-credentials', feature: 'client-credentials', consumes: ['params', 'tokenClient', 'keys', 'tokenBinding'], produces: [] },
-    { id: 'dispatch-device-code', feature: 'device-authorization-grant', consumes: ['params', 'tokenClient', 'keys', 'tokenBinding'], produces: [] },
-    { id: 'dispatch-ciba', feature: 'ciba', consumes: ['params', 'tokenClient', 'keys', 'tokenBinding'], produces: [] },
+    { id: 'parse-request', consumes: [], produces: ['params', 'authorization'] },
+    { id: 'authenticate-client', consumes: ['params', 'authorization'], produces: ['tokenClient', 'authenticatedClientId'] },
+    { id: 'dispatch-client-credentials', feature: 'client-credentials', consumes: ['params', 'tokenClient', 'tokenBinding'], produces: [] },
+    { id: 'dispatch-device-code', feature: 'device-authorization-grant', consumes: ['params', 'tokenClient', 'authenticatedClientId', 'tokenBinding'], produces: [] },
+    { id: 'dispatch-ciba', feature: 'ciba', consumes: ['params', 'tokenClient', 'authenticatedClientId', 'tokenBinding'], produces: [] },
     { id: 'validate-grant-type', consumes: ['params', 'tokenClient'], produces: ['grantType'] },
     { id: 'validate-refresh-token-grant', feature: 'refresh-token', consumes: ['params', 'authenticatedClientId', 'grantType'], produces: ['refreshTokenRequest'] },
-    { id: 'validate-authorization-code-grant', consumes: ['refreshTokenRequest', 'params', 'authenticatedClientId'], produces: ['validatedRequest'] },
-    { id: 'select-signing-keys', consumes: ['tokenClient', 'keys'], produces: ['idTokenKey'] },
-    { id: 'resolve-subject', consumes: ['validatedRequest'], produces: ['subject', 'authTime', 'nonce', 'effectiveAudience'] },
+    { id: 'validate-authorization-code-grant', consumes: ['params', 'authenticatedClientId', 'grantType', 'refreshTokenRequest'], produces: ['validatedRequest'] },
+    { id: 'select-signing-keys', consumes: ['authenticatedClientId'], produces: ['signingKey', 'idTokenSigningKey'] },
+    { id: 'resolve-subject', consumes: ['validatedRequest'], produces: ['subject', 'authTime', 'nonce'] },
     { id: 'decide-refresh-token-issuance', feature: 'refresh-token', consumes: ['tokenClient', 'validatedRequest'], produces: ['refreshTokenDecision'] },
     { id: 'resolve-acr-amr', consumes: ['subject', 'validatedRequest'], produces: ['acr', 'amr'] },
-    { id: 'issue-access-token', consumes: ['subject', 'validatedRequest', 'effectiveAudience', 'acr', 'keys', 'tokenBinding'], produces: ['issuedAt', 'accessTokenPayload', 'accessToken'] },
-    { id: 'issue-id-token', consumes: ['accessToken', 'idTokenKey', 'subject', 'validatedRequest', 'issuedAt', 'nonce', 'authTime', 'acr', 'amr'], produces: ['idToken'] },
-    { id: 'persist-access-token', consumes: ['accessToken', 'accessTokenPayload', 'subject', 'validatedRequest', 'issuedAt', 'effectiveAudience', 'acr', 'tokenBinding'], produces: [] },
-    { id: 'issue-refresh-token', feature: 'refresh-token', consumes: ['refreshTokenDecision', 'subject', 'authTime', 'nonce', 'validatedRequest', 'issuedAt', 'effectiveAudience', 'acr', 'amr', 'tokenBinding'], produces: ['refreshToken'] },
+    { id: 'issue-access-token', consumes: ['signingKey', 'subject', 'validatedRequest', 'acr', 'tokenBinding'], produces: ['issuedAt', 'accessToken', 'accessTokenPayload', 'audience'] },
+    { id: 'issue-id-token', consumes: ['idTokenSigningKey', 'accessToken', 'subject', 'authTime', 'nonce', 'validatedRequest', 'issuedAt', 'acr', 'amr'], produces: ['idToken'] },
+    { id: 'persist-access-token', consumes: ['accessToken', 'accessTokenPayload', 'subject', 'validatedRequest', 'issuedAt', 'audience', 'acr', 'tokenBinding'], produces: [] },
+    { id: 'issue-refresh-token', feature: 'refresh-token', consumes: ['refreshTokenDecision', 'subject', 'authTime', 'nonce', 'validatedRequest', 'issuedAt', 'audience', 'acr', 'amr', 'tokenBinding'], produces: ['refreshToken'] },
     { id: 'revoke-rotated-refresh-token', feature: 'refresh-token', consumes: ['params', 'validatedRequest'], produces: [] },
     { id: 'build-token-response', consumes: ['accessToken', 'idToken', 'refreshToken', 'validatedRequest', 'tokenBinding'], produces: ['tokenResponse'] },
     { id: 'respond', consumes: ['tokenResponse'], produces: [] },

@@ -4,7 +4,8 @@ import './config';
 
 /**
  * The client credentials grant (RFC 6749 §4.4 / OAuth 2.1 §4.2), answered by
- * the (feature: client-credentials) block of the token endpoint (grant.ts): a
+ * the (feature: client-credentials) block of the token endpoint
+ * (steps/dispatch-client-credentials.ts): a
  * confidential client that registered the grant gets an access token for
  * itself, without an End-User. The token carries the client_id as its sub
  * (RFC 9068 §2.2), only scopes the client registered, never openid or

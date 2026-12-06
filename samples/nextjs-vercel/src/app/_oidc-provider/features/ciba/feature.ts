@@ -6,7 +6,8 @@ import { resolveCibaUser } from './user';
 /**
  * Client-Initiated Backchannel Authentication (CIBA Core 1.0, poll mode):
  * app/(ciba)/ (backchannel_authentication and the authentication device
- * pages), and the (feature: ciba) block of the token endpoint (grant.ts).
+ * pages), and the (feature: ciba) block of the token endpoint
+ * (steps/dispatch-ciba.ts).
  */
 export const ciba = defineFeature({
   id: 'ciba',

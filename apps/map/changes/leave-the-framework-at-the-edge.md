@@ -835,3 +835,231 @@ DPoP proof の検査（`verifyDpopRequestProof()`）が依存を受け取る形�
 <!-- 自動要約: `processIdJagIssuanceRequest()` の呼び出し: 引数の `keys` を `{ ...assembledDependencies, idTokenSign…` に変えた / `idTokenHintJwks()` の呼び出し を `idTokenHintJwks()` の呼び出し に置き換えた -->
 <!-- 届く先: なし -->
 `endSession` と同じく、`subject_token` を検証する JWK Set を共有の `idTokenHintJwks()` から得る。`assembledDependencies` に、このリクエストで読み込んだ ID トークンの署名鍵を足して渡す。トークンエンドポイントが共有のステップに移るまでのつなぎで、振る舞いは変わらない。
+
+## tokenRequestOf <!-- nextjs:app/_oidc-provider/endpoints/token/request.ts#tokenRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono の `endpoints/token/request.ts` と同じ内容の共有のマッパー（import の拡張子だけが違う）。`POST` が受け取った `Request` から、ステップが読む `Content-Type`、`Authorization` とボディを取り出す。ボディは一度だけ読み、読めなければ `null` を返す。今までのブロックはボディを読めないと `token()` の外まで投げ、Next.js の既定の 500 になっていた。これからは `parseTokenRequest()` が、Hono と同じキャッシュさせない 500 の `server_error`（JSON）にする。
+
+## authenticateTokenClient <!-- nextjs:app/_oidc-provider/endpoints/token/steps/authenticate-client.ts#authenticateTokenClient -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono の `endpoints/token/steps/authenticate-client.ts` と同じ内容の共有のステップ（import の拡張子だけが違う）。今までの `[authenticate-client]` のブロックと同じ core の関数を同じ順に呼び、クライアントを依存の `tokenClientResolver` で引く。ブロックが使っていた `provider.ts` の `clientResolver` も、同じ `registeredClients` に機能のフックを同じく掛けたものなので、見つかるクライアントは変わらない。
+
+## buildTokenResponse <!-- nextjs:app/_oidc-provider/endpoints/token/steps/build-token-response.ts#buildTokenResponse -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `[build-token-response]` のブロックと同じボディを、依存の `config` から組み立てる。
+
+## issueAccessToken <!-- nextjs:app/_oidc-provider/endpoints/token/steps/issue-access-token.ts#issueAccessToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `[issue-access-token]` のブロックと同じペイロードと `aud` で、アクセストークンを発行する。発行の方式は、`provider.ts` の `accessTokenIssuer` ではなく、依存の `config.accessTokenFormat` からリクエストごとに選ぶ。`accessTokenIssuer` も同じ設定から選んでいたので、発行するトークンは変わらない。生成した後で `accessTokenIssuer` を差し替えていた利用者への移し方は、changeset に書いた。
+
+## issueIdToken <!-- nextjs:app/_oidc-provider/endpoints/token/steps/issue-id-token.ts#issueIdToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `[issue-id-token]` のブロックと同じ条件とクレームで、ID トークンを発行する。ID トークンに独自のクレームを加える場所も、ブロックからこのステップに移る。
+
+## isFormUrlEncoded <!-- nextjs:app/_oidc-provider/endpoints/token/steps/parse-request.ts#isFormUrlEncoded -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler が使うので残す。
+
+## isTokenRequestParams <!-- nextjs:app/_oidc-provider/endpoints/token/steps/parse-request.ts#isTokenRequestParams -->
+
+<!-- 自動要約: app/token/route.ts から移した / 宣言（引数か戻り値の型）を変えた / 処理 `const p = params as Record<string, unknown>` を足した / `return typeof p['grant_type'] === 'string'`: 式を書き換えた -->
+<!-- 届く先: nextjs:token -->
+`app/token/route.ts` から、Hono と同じ内容の共有のステップのファイルに移した。`grant_type` が文字列かを確かめる内容は変わらない（変数に置いてから読むだけである）。
+
+## parseTokenRequest <!-- nextjs:app/_oidc-provider/endpoints/token/steps/parse-request.ts#parseTokenRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `[parse-request]` のブロックと同じ順に、`Content-Type`、重複したパラメーター、`grant_type` を確かめる。同じ 400 の `invalid_request` を、応答を返す代わりに `TokenEndpointError` を投げて `[respond-error]` のブロックに返させる。ボディを読めなかったとき（`null`）は投げて、500 の `server_error` にする。
+
+## persistAccessToken <!-- nextjs:app/_oidc-provider/endpoints/token/steps/persist-access-token.ts#persistAccessToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `[persist-access-token]` のブロックと同じレコードを、依存の `accessTokenStore` に保存する。
+
+## resolveTokenAcrAmr <!-- nextjs:app/_oidc-provider/endpoints/token/steps/resolve-acr-amr.ts#resolveTokenAcrAmr -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `[resolve-acr-amr]` のブロックと同じ規則で `acr` と `amr` を決める。`acrResolver` は `provider.ts` のモジュール変数ではなく依存から読むが、依存に入るのは同じリゾルバである。
+
+## resolveTokenSubject <!-- nextjs:app/_oidc-provider/endpoints/token/steps/resolve-subject.ts#resolveTokenSubject -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `[resolve-subject]` のブロックと同じく、認可コードのレコードかリフレッシュトークンから、サブジェクト、`auth_time`、`nonce` を取り出す。
+
+## respondTokenError <!-- nextjs:app/_oidc-provider/endpoints/token/steps/respond-error.ts#respondTokenError -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `[respond-error]` のブロックが `oauthError()` で返していたのと同じステータス、ボディ、`WWW-Authenticate` を、キャッシュさせない応答の記述で返す。ステップが投げる `TokenEndpointError`（今までブロックや `grant.ts` が応答で返していた失敗）には、その応答をそのまま返す。
+
+## respondToken <!-- nextjs:app/_oidc-provider/endpoints/token/steps/respond.ts#respondToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `noStoreJson()` と同じく、`Cache-Control: no-store` と `Pragma: no-cache` を付けた応答の記述を返す。レスポンスにするのは `POST` の `toResponse()` である。
+
+## selectTokenSigningKeys <!-- nextjs:app/_oidc-provider/endpoints/token/steps/select-signing-keys.ts#selectTokenSigningKeys -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `[select-signing-keys]` のブロックと同じく、クライアントの `id_token_signed_response_alg` の鍵を ID トークンの署名鍵に選び、無ければ 500 の `server_error` にする。クライアントは認証のときに得たものを使わず、依存の `tokenClientResolver` で引き直す。同じリゾルバなので、選ぶ鍵は変わらない。
+
+## validateAuthorizationCodeGrant <!-- nextjs:app/_oidc-provider/endpoints/token/steps/validate-authorization-code-grant.ts#validateAuthorizationCodeGrant -->
+
+<!-- 自動要約: app/token/route.ts から移した / 宣言を `validateAuthorizationCodeGrant(params, authenticatedClientId)` から `validateAuthorizationCodeGrant(deps, params, authenticatedClientId)` に変えた / 処理 `const authorizationCodeResolver = deps.authCodeRe…` を足した -->
+<!-- 届く先: nextjs:token -->
+`app/token/route.ts` から、Hono と同じ内容の共有のステップに移した。`provider.ts` の `resolvers` の代わりに、依存の `authCodeResolver` を受け取る。認可コードを確かめる内容と順序は変わらない。
+
+## validateTokenGrantType <!-- nextjs:app/_oidc-provider/endpoints/token/steps/validate-grant-type.ts#validateTokenGrantType -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップ。今までの `[validate-grant-type]` のブロックと同じく、OP が扱う `grant_type`（`authorization_code` と、機能が加えたグラント）と、クライアントに許したグラントを確かめる。
+
+## redeemCibaRequest <!-- nextjs:app/_oidc-provider/features/ciba/steps/dispatch-ciba.ts#redeemCibaRequest -->
+
+<!-- 自動要約: app/_oidc-provider/features/ciba/grant.ts から移した / 宣言を `redeemCibaRequest(params, client, keys, binding)` から `redeemCibaRequest(deps, params, tokenClient, authenticatedClientId, binding)` に変えた / 条件 `params.grant_type !== CIBA_GRANT_TYPE`: 式を書き換えた / `return undefined`: 式を書き換えた / `oauthError()` の呼び出し を消した / `ResolveAcrAmrInput.acrResolver`、`EndpointResponse.status` の実装 を足した -->
+<!-- 届く先: nextjs:token -->
+削除した `features/ciba/grant.ts` から、Hono と同じ内容の共有のステップに移した。`dispatchCiba()` と一つになり、`grant_type` が CIBA のものでなければ `undefined` を返す。署名鍵、ストア、`acrResolver` を依存から読み、応答を `respondToken()` の記述で返す。`CibaGrantError` と、ID トークンの署名鍵が無いときの 500 は、応答で返す代わりに `TokenEndpointError` を投げ、`[respond-error]` のブロックが同じステータスとボディにする。ID トークンの鍵を選ぶクライアントは `tokenClientResolver` で引き直すが、同じクライアントになる。
+
+## issueClientCredentialsToken <!-- nextjs:app/_oidc-provider/features/client-credentials/steps/dispatch-client-credentials.ts#issueClientCredentialsToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップで、削除した `features/client-credentials/grant.ts` の `dispatchClientCredentials()` に代わる。確かめる内容、発行するトークン、応答の中身は変わらない。設定、ストア、署名鍵を依存から読み、応答を `respondToken()` の記述で返す。アクセストークンの方式は、`issueAccessToken()` と同じく `config.accessTokenFormat` から選ぶ。
+
+## redeemDeviceCode <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/steps/dispatch-device-code.ts#redeemDeviceCode -->
+
+<!-- 自動要約: app/_oidc-provider/features/device-authorization-grant/grant.ts から移した / 宣言を `redeemDeviceCode(params, client, keys, binding)` から `redeemDeviceCode(deps, params, tokenClient, authenticatedClientId, binding)` に変えた / 条件 `params.grant_type !== DEVICE_CODE_GRANT_TYPE`: 式を書き換えた / `return undefined`: 式を書き換えた / `oauthError()` の呼び出し を消した / `ResolveAcrAmrInput.acrResolver`、`EndpointResponse.status` の実装 を足した -->
+<!-- 届く先: nextjs:token -->
+削除した `features/device-authorization-grant/grant.ts` から、Hono と同じ内容の共有のステップに移した。`dispatchDeviceCode()` と一つになり、`grant_type` が `device_code` のものでなければ `undefined` を返す。署名鍵、ストア、`acrResolver` を依存から読み、応答を `respondToken()` の記述で返す。`DeviceAuthorizationError` と、ID トークンの署名鍵が無いときの 500 は、応答で返す代わりに `TokenEndpointError` を投げ、`[respond-error]` のブロックが同じステータスとボディにする。
+
+## tokenEndpointErrorOf <!-- nextjs:app/_oidc-provider/features/dpop/error-responses.ts#tokenEndpointErrorOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ関数を足し、`tokenEndpointRejectionOf()` を消した。トークンエンドポイントでの DPoP の検査の失敗を、400 のレスポンスを返す代わりに、同じボディの `TokenEndpointError` にする。DPoP の機能のステップがこれを投げ、`[respond-error]` のブロックが応答にする。どの失敗を 400 にするかは変わらない。
+
+## dpopProofOf <!-- nextjs:app/_oidc-provider/features/dpop/request.ts#dpopProofOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のマッパー。DPoP の機能のステップが読むリクエストのメソッドと `DPoP` ヘッダーの値を、`Request` から取り出す。
+
+## requireTokenDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/steps/require-dpop-nonce.ts#requireTokenDpopNonce -->
+
+<!-- 自動要約: app/_oidc-provider/features/dpop/token.ts から移した / 宣言を `requireTokenDpopNonce(request)` から `requireTokenDpopNonce(deps, input, responseHeaders)` に変えた / `authorizationServerNonceOf()` の呼び出し: 引数の `deps.` を足した / `return await requireDpopNonce(deps, input.proof, …`: 式を書き換えた / `requireDpopNonce()` の呼び出し を足した / `await requireDpopNonce()` の呼び出し を消した -->
+<!-- 届く先: nextjs:token -->
+削除した `features/dpop/token.ts` から、Hono と同じ内容の共有のステップに移した。次の nonce は、`setResponseHeader()` で `Request` に預ける代わりに、`POST` が用意した `responseHeaders` の `DPoP-Nonce` に入れ、`toResponse()` が拒否も含めた後のどの応答にも付ける。受け付けた時刻は `WeakMap` に覚えずに戻り値で返し、`token()` が `verifyDpopTokenRequest()` に渡す。拒否は、応答を返す代わりに `tokenEndpointErrorOf()` のエラーを投げる。nonce を求める条件と、nonce を付けない二つの応答（形の不正な `DPoP` ヘッダーの 400 と、短い秘密の 500）は変わらない。
+
+## boundGrantRecordOf <!-- nextjs:app/_oidc-provider/features/dpop/steps/validate-dpop-grant-binding.ts#boundGrantRecordOf -->
+
+<!-- 自動要約: app/_oidc-provider/features/dpop/token.ts から移した / 宣言を `boundGrantRecordOf(params)` から `boundGrantRecordOf(deps, params)` に変えた / `return (await deps.authCodeStore.get(params.code)…`: `stores` を `deps` に変えた / `stores.authCodeStore.get()` を `deps.authCodeStore.get()` に置き換えた / `return (await deps.refreshTokenStore.get(params.r…`: `stores` を `deps` に変えた / `stores.refreshTokenStore.get()` を `deps.refreshTokenStore.get()` に置き換えた -->
+<!-- 届く先: nextjs:token -->
+削除した `features/dpop/token.ts` から、Hono と同じ内容の共有のステップのファイルに移した。`provider.ts` の `stores` の代わりに、依存の `authCodeStore` と `refreshTokenStore` を読む。読む条件は変わらない。
+
+## validateDpopGrantBinding <!-- nextjs:app/_oidc-provider/features/dpop/steps/validate-dpop-grant-binding.ts#validateDpopGrantBinding -->
+
+<!-- 自動要約: app/_oidc-provider/features/dpop/token.ts から移した / 宣言を `validateDpopGrantBinding(params, authenticatedClientId, dpopJkt)` から `validateDpopGrantBinding(deps, params, authenticatedClientId, dpopJkt)` に変えた / `boundGrantRecordOf()` の呼び出し を `boundGrantRecordOf()` の呼び出し に置き換えた / `return`: `undefined` を消した / `return undefined` を消した / `throw tokenEndpointErrorOf(…)` を足した -->
+<!-- 届く先: nextjs:token -->
+削除した `features/dpop/token.ts` から、Hono と同じ内容の共有のステップに移した。依存を受け取って `boundGrantRecordOf()` に渡す。束縛した鍵の DPoP proof が無いときは、400 の応答を返す代わりに `tokenEndpointErrorOf()` のエラーを投げ、`[respond-error]` のブロックが同じ応答にする。確かめる内容は変わらない。
+
+## verifyDpopTokenRequest <!-- nextjs:app/_oidc-provider/features/dpop/steps/verify-dpop-proof.ts#verifyDpopTokenRequest -->
+
+<!-- 自動要約: app/_oidc-provider/features/dpop/token.ts から移した / 宣言を `verifyDpopTokenRequest(request, tokenClient)` から `verifyDpopTokenRequest(deps, input, tokenClient, dpopNonceCheckedAt)` に変えた / `readDpopProofHeader()` の呼び出し: 引数の 式を書き換えた / `verifyDpopRequestProof()` の呼び出し: 引数 `deps` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `{ method: input.method, path: '/token',…` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `{ method: request.method, path: '/token…` を消した -->
+<!-- 届く先: nextjs:token -->
+削除した `features/dpop/token.ts` から、Hono と同じ内容の共有のステップに移した。`Request` の代わりに、マッパー（`dpopProofOf()`）が取り出したメソッドと `DPoP` ヘッダーの値と、`requireTokenDpopNonce()` が返した `dpopNonceCheckedAt` を受け取る。今まで `dpopNonceCheckedAtOf(request)` で読んでいたのと同じ時刻なので、認証の前に受け付けた nonce を、認証の間に古くなったとして拒否しない振る舞いは変わらない。拒否は `dpopRejection` で返す代わりに投げる。proof を確かめる内容と、トークンを束縛する鍵の決め方は変わらない。
+
+## resolveTrustedIdentityProviders <!-- nextjs:app/_oidc-provider/features/id-jag/config.ts#resolveTrustedIdentityProviders -->
+
+<!-- 自動要約: app/_oidc-provider/features/id-jag/grant.ts から移した / 宣言（引数か戻り値の型）を変えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:token -->
+削除した `features/id-jag/grant.ts` から、Hono と同じく `features/id-jag/config.ts` に移し、ID-JAG を引き換える共有のステップが呼べるように export した。JSDoc に `@spec` を足しただけで、鍵の取得とキャッシュの振る舞いは変わらない。
+
+## issueIdJag <!-- nextjs:app/_oidc-provider/features/id-jag/steps/dispatch-id-jag-issuance.ts#issueIdJag -->
+
+<!-- 自動要約: app/_oidc-provider/features/id-jag/grant.ts から移した / 宣言を `issueIdJag(params, client, keys)` から `issueIdJag(deps, params, tokenClient)` に変えた / 条件 `!matchesIdJagIssuanceRequest(params)` を足した（早期リターン） / 処理 `const idJagIssuanceConfig = deps.config` を足した / 処理 `const idJagSigningKeys = deps.signingKeys` を足した / 処理 `let idJagSigningKey` を足した -->
+<!-- 届く先: nextjs:token -->
+削除した `features/id-jag/grant.ts` から、Hono と同じ内容の共有のステップに移した。`dispatchIdJagIssuance()` と一つになり、ID-JAG を発行するリクエストでなければ、`rejectTokenExchangeWithoutFeature()` を通して `undefined` を返す。設定、署名鍵、`subject_token` を確かめる鍵を依存から読み、応答を `respondToken()` の記述で返す。`IdJagError` と、RS256 の鍵が無いときの 500 は、応答で返す代わりに `TokenEndpointError` を投げる。ステータスとボディは変わらない。
+
+## rejectTokenExchangeWithoutFeature <!-- nextjs:app/_oidc-provider/features/id-jag/steps/dispatch-id-jag-issuance.ts#rejectTokenExchangeWithoutFeature -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:token -->
+Hono と同じ内容の共有のステップのファイルにある関数。今までの `dispatchIdJagIssuance()` の分岐と同じく、`token-exchange` の機能が無いときに、ID-JAG 以外の `requested_token_type` を求めたトークン交換を 400 の `invalid_request` で拒否する。応答を返す代わりに `TokenEndpointError` を投げる。
+
+## redeemIdJag <!-- nextjs:app/_oidc-provider/features/id-jag/steps/dispatch-id-jag-redemption.ts#redeemIdJag -->
+
+<!-- 自動要約: app/_oidc-provider/features/id-jag/grant.ts から移した / 宣言を `redeemIdJag(params, client, keys, binding)` から `redeemIdJag(deps, params, tokenClient, binding)` に変えた / 条件 `params.grant_type !== JWT_BEARER_GRANT_TYPE` を足した（早期リターン） / `EndpointResponse.status` の実装 を足した / `processIdJagRedemptionRequest()` の呼び出し を消した / `buildAccessTokenAudience()` の呼び出し を消した -->
+<!-- 届く先: nextjs:token -->
+削除した `features/id-jag/grant.ts` から、Hono と同じ内容の共有のステップに移した。`dispatchIdJagRedemption()` と一つになり、`grant_type` が `jwt-bearer` のものでなければ `undefined` を返す。設定、ストア、署名鍵を依存から読み、応答を `respondToken()` の記述で返す。`IdJagError` は、同じステータスとボディの `TokenEndpointError` にして投げる。ID-JAG を引き換える条件と応答の中身は変わらない。
+
+## decideRefreshTokenIssuance <!-- nextjs:app/_oidc-provider/features/refresh-token/steps/decide-refresh-token-issuance.ts#decideRefreshTokenIssuance -->
+
+<!-- 自動要約: app/_oidc-provider/features/refresh-token/token.ts から移した / 宣言を `decideRefreshTokenIssuance(tokenClient, validatedRequest)` から `decideRefreshTokenIssuance(deps, tokenClient, validatedRequest)` に変えた / 処理 `const config = deps.config` を足した -->
+<!-- 届く先: nextjs:token -->
+削除した `features/refresh-token/token.ts` から、Hono と同じ内容の共有のステップに移した。`provider.ts` の `config` の代わりに、依存の `config` を読む。リフレッシュトークンを発行するかの判断は変わらない。
+
+## issueRefreshToken <!-- nextjs:app/_oidc-provider/features/refresh-token/steps/issue-refresh-token.ts#issueRefreshToken -->
+
+<!-- 自動要約: app/_oidc-provider/features/refresh-token/token.ts から移した / 宣言を `issueRefreshToken(input)` から `issueRefreshToken(deps, input)` に変えた / 処理 `const refreshTokenStore = deps.refreshTokenStore` を足した / 処理 `const config = deps.config` を足した / `generateRandomString()` の呼び出し を足した / 処理 `const refreshTokenExpiresAt = originalIssuedAt + …` を足した -->
+<!-- 届く先: nextjs:token -->
+削除した `features/refresh-token/token.ts` から、Hono と同じ内容の共有のステップに移した。依存の `config` と `refreshTokenStore` を読む。保存する値は変わらない。`refresh_token` グラントの `acr` と `amr` は、保存済みの値をこのステップで選ぶ。今までもブロックの `resolveAcrAmr()` が同じ値を返していた。
+
+## revokeRotatedRefreshToken <!-- nextjs:app/_oidc-provider/features/refresh-token/steps/revoke-rotated-refresh-token.ts#revokeRotatedRefreshToken -->
+
+<!-- 自動要約: app/_oidc-provider/features/refresh-token/token.ts から移した / 宣言を `revokeRotatedRefreshToken(params, validatedRequest)` から `revokeRotatedRefreshToken(deps, params, validatedRequest)` に変えた / 条件 `!deps.config.refreshTokenRotationEnabled`: `deps.` を足した / 処理 `const refreshTokenResolver = deps.refreshTokenRes…` を足した / `resolvers.refreshTokenResolver.revokeRe…()` を `refreshTokenResolver.revokeRefreshToken()` に置き換えた -->
+<!-- 届く先: nextjs:token -->
+削除した `features/refresh-token/token.ts` から、Hono と同じ内容の共有のステップに移した。依存の `config` と `refreshTokenResolver` を読む。ローテーションが有効なときに古いリフレッシュトークンを失効させる振る舞いは変わらない。
+
+## validateRefreshTokenGrant <!-- nextjs:app/_oidc-provider/features/refresh-token/steps/validate-refresh-token-grant.ts#validateRefreshTokenGrant -->
+
+<!-- 自動要約: app/_oidc-provider/features/refresh-token/token.ts から移した / 宣言を `validateRefreshTokenGrant(params, authenticatedClientId, grantType)` から `validateRefreshTokenGrant(deps, params, authenticatedClientId, grantType)` に変えた / 処理 `const refreshTokenResolver = deps.refreshTokenRes…`: 式を書き換えた / 処理 `const authenticationSessionResolver = deps.authen…` を足した / JSDoc を変えた -->
+<!-- 届く先: nextjs:token -->
+削除した `features/refresh-token/token.ts` から、Hono と同じ内容の共有のステップに移した。依存の `refreshTokenResolver` と `authenticationSessionResolver` を読む。リフレッシュトークンを確かめる内容と順序は変わらない。
+
+## exchangeToken <!-- nextjs:app/_oidc-provider/features/token-exchange/steps/dispatch-token-exchange.ts#exchangeToken -->
+
+<!-- 自動要約: app/_oidc-provider/features/token-exchange/grant.ts から移した / 宣言を `exchangeToken(params, client, keys, binding)` から `exchangeToken(deps, params, tokenClient, binding)` に変えた / 条件 `params.grant_type !== TOKEN_EXCHANGE_GRANT_TYPE` を足した（早期リターン） / `EndpointResponse.status` の実装 を足した / `processTokenExchangeRequest()` の呼び出し を消した / `buildAccessTokenAudience()` の呼び出し を消した -->
+<!-- 届く先: nextjs:token -->
+削除した `features/token-exchange/grant.ts` から、Hono と同じ内容の共有のステップに移した。`dispatchTokenExchange()` と一つになり、`grant_type` がトークン交換のものでなければ `undefined` を返す。設定、`accessTokenResolver`、ストア、署名鍵を依存から読み、応答を `respondToken()` の記述で返す。`TokenExchangeError` は、同じステータスとボディの `TokenEndpointError` にして投げる。
+
+## POST <!-- nextjs:app/token/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / 処理 `const responseHeaders = {}` を足した / `token()` の呼び出し を足した / `return withCors(request, clientCors, …)`: 引数の 式を書き換えた / `token()` の呼び出し を `toResponse()` の呼び出し に置き換えた -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、署名鍵を読み込めなければ、今までの `[load-signing-keys]` のブロックと同じ 503（`signingKeysUnavailable()`）で応答する。読み込めれば `responseHeaders` を用意して `token()` を呼び、返った応答の記述を `toResponse()` でレスポンスにして、ステップが入れたヘッダー（`DPoP-Nonce`）を付ける。どちらにも、今までどおり `clientCors` のヘッダーを付ける。
+
+## issueHybridIdToken <!-- nextjs:app/_oidc-provider/features/hybrid-flow/tokens.ts#issueHybridIdToken -->
+
+<!-- 自動要約: コメントや書き方だけを変えた（木は同じ） -->
+<!-- 届く先: nextjs:authorize, nextjs:consent -->
+コメントだけを変えた。トークンエンドポイントが ID トークンを発行し、独自のクレームを加える場所が `token/route.ts` のブロックから共有のステップ（`endpoints/token/` の `issue-id-token`）に移ったので、参照先を Hono と同じ書き方に直した。
+
+## issueHybridTokens <!-- nextjs:app/_oidc-provider/features/hybrid-flow/tokens.ts#issueHybridTokens -->
+
+<!-- 自動要約: コメントや書き方だけを変えた（木は同じ） -->
+<!-- 届く先: nextjs:authorize, nextjs:consent -->
+コメントだけを変えた。ID トークンの署名鍵を選ぶ処理が `token/route.ts` のブロックから共有のステップ（`endpoints/token/` の `select-signing-keys`）に移ったので、参照先を Hono と同じ書き方に直した。
+
+## issueImplicitTokens <!-- nextjs:app/_oidc-provider/features/implicit-flow/tokens.ts#issueImplicitTokens -->
+
+<!-- 自動要約: コメントや書き方だけを変えた（木は同じ） -->
+<!-- 届く先: nextjs:authorize, nextjs:consent -->
+コメントだけを変えた。トークンエンドポイントの署名鍵の選び方と、ID トークンに独自のクレームを加える場所が、`token/route.ts` のブロックから共有のステップ（`endpoints/token/` の `select-signing-keys` と `issue-id-token`）に移ったので、参照先を Hono と同じ書き方に直した。

@@ -1,54 +1,41 @@
-import { UserInfoError, UserInfoErrorCode } from '@maronn-openid-connect/core';
+import { TokenError, TokenErrorCode, UserInfoError, UserInfoErrorCode } from '@maronn-openid-connect/core';
 import { describe, expect, it } from 'vitest';
 
+import { TokenEndpointError } from '../../endpoints/token/response';
 import { BEARER_CHALLENGE, UserInfoEndpointError, userInfoChallengeHeader } from '../../../userinfo/response';
-import { ambiguousUserInfoRequestError, tokenEndpointRejectionOf, userInfoEndpointErrorOf } from './error-responses';
+import { ambiguousUserInfoRequestError, tokenEndpointErrorOf, userInfoEndpointErrorOf } from './error-responses';
 import { DpopError } from './errors';
 
-describe('tokenEndpointRejectionOf', () => {
-  // RFC 9449 §5 / RFC 6749 §5.2: an invalid DPoP proof is a 400 OAuth error response, never cached.
-  it('should turn a failure of the DPoP checks into an uncacheable 400 error response', async () => {
-    const response = tokenEndpointRejectionOf(new DpopError('invalid_dpop_proof', 'The DPoP proof has already been used'));
+describe('tokenEndpointErrorOf', () => {
+  // RFC 9449 §5 / RFC 6749 §5.2: an invalid DPoP proof is a 400 OAuth error response.
+  it('should turn a failure of the DPoP checks into a 400 error response of the token endpoint', () => {
+    const error = tokenEndpointErrorOf(new DpopError('invalid_dpop_proof', 'The DPoP proof has already been used'));
 
-    expect({
-      status: response?.status,
-      cacheControl: response?.headers.get('Cache-Control'),
-      pragma: response?.headers.get('Pragma'),
-      body: await response?.json(),
-    }).toEqual({
+    expect(error).toBeInstanceOf(TokenEndpointError);
+    expect((error as TokenEndpointError).response).toEqual({
       status: 400,
-      cacheControl: 'no-store',
-      pragma: 'no-cache',
       body: { error: 'invalid_dpop_proof', error_description: 'The DPoP proof has already been used' },
     });
   });
 
   // RFC 9449 §5 / §10: a code or refresh token bound to another key is a 400 invalid_grant.
-  it('should answer the invalid_grant of a grant bound to a DPoP key with an uncacheable 400 error response', async () => {
-    const response = tokenEndpointRejectionOf(new DpopError('invalid_grant', 'The DPoP proof key does not match the key the grant is bound to'));
+  it('should turn the invalid_grant of a grant bound to a DPoP key into a 400 error response of the token endpoint', () => {
+    const error = tokenEndpointErrorOf(new DpopError('invalid_grant', 'The DPoP proof key does not match the key the grant is bound to'));
 
-    expect({
-      status: response?.status,
-      cacheControl: response?.headers.get('Cache-Control'),
-      body: await response?.json(),
-    }).toEqual({
+    expect(error).toBeInstanceOf(TokenEndpointError);
+    expect((error as TokenEndpointError).response).toEqual({
       status: 400,
-      cacheControl: 'no-store',
       body: { error: 'invalid_grant', error_description: 'The DPoP proof key does not match the key the grant is bound to' },
     });
   });
 
   // RFC 6749 §5.2: invalid_request is also an error code of the token endpoint.
-  it('should answer the invalid_request of a DPoP check with an uncacheable 400 error response', async () => {
-    const response = tokenEndpointRejectionOf(new DpopError('invalid_request', 'Multiple access token methods are not allowed'));
+  it('should turn the invalid_request of a DPoP check into a 400 error response of the token endpoint', () => {
+    const error = tokenEndpointErrorOf(new DpopError('invalid_request', 'Multiple access token methods are not allowed'));
 
-    expect({
-      status: response?.status,
-      cacheControl: response?.headers.get('Cache-Control'),
-      body: await response?.json(),
-    }).toEqual({
+    expect(error).toBeInstanceOf(TokenEndpointError);
+    expect((error as TokenEndpointError).response).toEqual({
       status: 400,
-      cacheControl: 'no-store',
       body: { error: 'invalid_request', error_description: 'Multiple access token methods are not allowed' },
     });
   });
@@ -56,9 +43,10 @@ describe('tokenEndpointRejectionOf', () => {
   // RFC 6750 §3.1: invalid_token is an error of a protected resource, never of the token endpoint.
   it.each([
     ['the invalid_token of a protected resource', new DpopError('invalid_token', 'The access token is bound to a different DPoP key')],
+    ['a TokenError', new TokenError(TokenErrorCode.InvalidGrant, 'The code has expired')],
     ['an Error of a misconfiguration', new Error('The iat window of the DPoP proof checks must be non-negative finite numbers')],
-  ])('should leave %s to the caller', (_name, error) => {
-    expect(tokenEndpointRejectionOf(error)).toBeUndefined();
+  ])('should return %s as it is', (_name, error) => {
+    expect(tokenEndpointErrorOf(error)).toBe(error);
   });
 });
 

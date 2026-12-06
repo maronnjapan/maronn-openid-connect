@@ -4,7 +4,8 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
 /**
  * EXTENSION (dpop) — OAuth 2.0 Demonstrating Proof of Possession (RFC 9449).
  * The token endpoint checks the DPoP proof of a request (the
- * [verify-dpop-proof] block of token/route.ts, which calls ./token.ts) and
+ * [verify-dpop-proof] block of token/route.ts, which calls
+ * ./steps/verify-dpop-proof.ts) and
  * binds the access token it issues, and the refresh token of a public client,
  * to the key of the proof (cnf.jkt, token_type DPoP); the
  * [validate-dpop-grant-binding] block after it lets a code or refresh token
@@ -31,7 +32,8 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * variable OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1), the
  * [require-dpop-nonce] block of token/route.ts and the
  * [require-pushed-dpop-nonce] block of (par)/par/route.ts, before client
- * authentication (./token.ts and ./par.ts, which call ./server-nonce.ts),
+ * authentication (./steps/require-dpop-nonce.ts and ./par.ts, which call
+ * ./server-nonce.ts),
  * give every response from then on to a request with a DPoP header a new
  * nonce of the authorization server (DPoP-Nonce), except the 400
  * invalid_dpop_proof for a DPoP header with two values, an empty value or
@@ -57,10 +59,11 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * This file and config.ts are loaded with the feature list (enabled.ts),
  * which provider.ts, config.ts and http.ts import, so they import neither
  * provider.ts nor http.ts. The same holds for the modules config.ts imports
- * (jwk.ts, base64url.ts and errors.ts). error-responses.ts and
- * server-nonce.ts import http.ts, and token.ts, par.ts and userinfo.ts read
- * provider.ts and import both, so no file the feature list loads imports
- * them: token/route.ts, userinfo/route.ts and (par)/par/route.ts do. proof.ts
+ * (jwk.ts, base64url.ts and errors.ts). server-nonce.ts imports http.ts,
+ * and the steps of the token endpoint (steps/), par.ts and userinfo.ts
+ * import it with error-responses.ts (par.ts and userinfo.ts also read
+ * provider.ts), so no file the feature list loads imports them:
+ * token/route.ts, userinfo/route.ts and (par)/par/route.ts do. proof.ts
  * takes the dependencies and imports neither. nonce.ts imports base64url.ts
  * and shared.ts only; only proof.ts and server-nonce.ts import it. register.ts imports nothing;
  * only (dynamic-client-registration)/register/route.ts imports it.

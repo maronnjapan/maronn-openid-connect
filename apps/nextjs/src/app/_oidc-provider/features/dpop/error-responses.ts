@@ -3,30 +3,32 @@
  * the failures of the DPoP checks (DpopError of errors.ts), and the UserInfo
  * error of a request that sends its access token with both Bearer and DPoP.
  *
- * Kept apart from errors.ts because it imports http.ts: errors.ts is loaded
- * with the feature list (config.ts imports jwk.ts, which throws DpopError), and
- * http.ts reads the feature list when it is loaded (see feature.ts).
+ * Kept apart from errors.ts: the checks import errors.ts alone, and only the
+ * steps need the endpoint responses.
  */
+import { TokenEndpointError } from '../../endpoints/token/response';
 import { UserInfoEndpointError } from '../../../userinfo/response';
-import { oauthError } from '../../http';
 import { isDpopError } from './errors';
 
 /**
- * トークンエンドポイントでの DPoP の検査の失敗を、キャッシュさせない 400 の OAuth のエラーレスポンスにして返す。
+ * トークンエンドポイントでの DPoP の検査の失敗を、400 の OAuth のエラーレスポンスにして返す。
  *
  * `invalid_dpop_proof`（DPoP proof の不備）と `invalid_grant`（鍵に束縛した認可コードかリフレッシュトークンに、その鍵の DPoP proof が無い）は、どちらも 400 で応答する（RFC 9449 §5、RFC 6749 §5.2）。
  * `use_dpop_nonce`（DPoP proof に、認可サーバーが最近発行した nonce が無い）も 400 で応答する（RFC 9449 §8）。
  * RFC 6749 §5.2 のコードでもある `invalid_request` も 400 で応答する。
- * `invalid_token` は保護されたリソースだけが返すコード（RFC 6750 §3.1）なので、トークンエンドポイントのレスポンスにしない。
- * それと DPoP の失敗でないエラーには `undefined` を返し、呼び出し側がそのまま投げ直す。
+ * `invalid_token` は保護されたリソースだけが返すコード（RFC 6750 §3.1）なので、トークンエンドポイントのエラーにしない。
+ * それと DPoP の失敗でないエラーは、そのまま返す。
  *
  * @spec RFC 9449 §5
  * @spec RFC 9449 §8
  * @spec RFC 6749 §5.2
  */
-export function tokenEndpointRejectionOf(error: unknown): Response | undefined {
-  if (!isDpopError(error) || error.error === 'invalid_token') return undefined;
-  return oauthError(error.error, error.errorDescription, 400);
+export function tokenEndpointErrorOf(error: unknown): unknown {
+  if (!isDpopError(error) || error.error === 'invalid_token') return error;
+  return new TokenEndpointError({
+    status: 400,
+    body: { error: error.error, error_description: error.errorDescription },
+  });
 }
 
 /** PAR エンドポイントが 400 で応答する DPoP の検査のエラーコード。 */

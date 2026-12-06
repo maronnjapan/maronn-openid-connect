@@ -1,4 +1,4 @@
-import { createOpaqueAccessTokenIssuer, type AuthorizationCodeData, type Jwk } from '@maronn-openid-connect/core';
+import { type AuthorizationCodeData, type Jwk } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context';
 import { createSqliteDatabase } from '../../../../test-support/databases';
@@ -11,39 +11,43 @@ import { POST as token } from '../../../token/route';
 import type { ClientRegistration } from '../../config';
 import { createDatabase, registerClient } from '../../db';
 import { createClientResolver as createSqlClientResolver, registerClient as registerSqlClient } from '../../db/sql/clients';
-import { accessTokenIssuer, assembledDependencies, clientKeyResolver, clientResolver, config, stores } from '../../provider';
-import { dispatchCiba } from '../ciba/grant';
-import { dispatchClientCredentials } from '../client-credentials/grant';
-import { dispatchDeviceCode } from '../device-authorization-grant/grant';
-import { dispatchIdJagIssuance, dispatchIdJagRedemption } from '../id-jag/grant';
-import { dispatchTokenExchange } from '../token-exchange/grant';
-import { validateDpopGrantBinding, verifyDpopTokenRequest } from './token';
+import { TokenEndpointError } from '../../endpoints/token/response';
+import { assembledDependencies, clientKeyResolver, config, stores } from '../../provider';
+import { redeemCibaRequest } from '../ciba/steps/dispatch-ciba';
+import { issueClientCredentialsToken } from '../client-credentials/steps/dispatch-client-credentials';
+import { redeemDeviceCode } from '../device-authorization-grant/steps/dispatch-device-code';
+import { issueIdJag } from '../id-jag/steps/dispatch-id-jag-issuance';
+import { redeemIdJag } from '../id-jag/steps/dispatch-id-jag-redemption';
+import { exchangeToken } from '../token-exchange/steps/dispatch-token-exchange';
+import { dpopProofOf } from './request';
+import { validateDpopGrantBinding } from './steps/validate-dpop-grant-binding';
+import { verifyDpopTokenRequest } from './steps/verify-dpop-proof';
 
-// The blocks of the grants a feature answers, as spies that run the block: the
+// The steps of the grants a feature answers, as spies that run the step: the
 // tests check what the token route hands them.
-vi.mock('../client-credentials/grant', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../client-credentials/grant')>();
-  return { ...original, dispatchClientCredentials: vi.fn(original.dispatchClientCredentials) };
+vi.mock('../client-credentials/steps/dispatch-client-credentials', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../client-credentials/steps/dispatch-client-credentials')>();
+  return { ...original, issueClientCredentialsToken: vi.fn(original.issueClientCredentialsToken) };
 });
-vi.mock('../id-jag/grant', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../id-jag/grant')>();
-  return {
-    ...original,
-    dispatchIdJagIssuance: vi.fn(original.dispatchIdJagIssuance),
-    dispatchIdJagRedemption: vi.fn(original.dispatchIdJagRedemption),
-  };
+vi.mock('../id-jag/steps/dispatch-id-jag-issuance', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../id-jag/steps/dispatch-id-jag-issuance')>();
+  return { ...original, issueIdJag: vi.fn(original.issueIdJag) };
 });
-vi.mock('../token-exchange/grant', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../token-exchange/grant')>();
-  return { ...original, dispatchTokenExchange: vi.fn(original.dispatchTokenExchange) };
+vi.mock('../id-jag/steps/dispatch-id-jag-redemption', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../id-jag/steps/dispatch-id-jag-redemption')>();
+  return { ...original, redeemIdJag: vi.fn(original.redeemIdJag) };
 });
-vi.mock('../device-authorization-grant/grant', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../device-authorization-grant/grant')>();
-  return { ...original, dispatchDeviceCode: vi.fn(original.dispatchDeviceCode) };
+vi.mock('../token-exchange/steps/dispatch-token-exchange', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../token-exchange/steps/dispatch-token-exchange')>();
+  return { ...original, exchangeToken: vi.fn(original.exchangeToken) };
 });
-vi.mock('../ciba/grant', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../ciba/grant')>();
-  return { ...original, dispatchCiba: vi.fn(original.dispatchCiba) };
+vi.mock('../device-authorization-grant/steps/dispatch-device-code', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../device-authorization-grant/steps/dispatch-device-code')>();
+  return { ...original, redeemDeviceCode: vi.fn(original.redeemDeviceCode) };
+});
+vi.mock('../ciba/steps/dispatch-ciba', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../ciba/steps/dispatch-ciba')>();
+  return { ...original, redeemCibaRequest: vi.fn(original.redeemCibaRequest) };
 });
 
 // provider.ts keeps its clients and stores in the key-value store of db/ (in
@@ -88,6 +92,7 @@ const RFC9449_CODE_CHALLENGE = 'HtPJkE32DJkowXxFcEC5nnFXgv1Z97Cn_krX96qwH0E';
 const SAVED_DPOP_NONCE_SECRET = assembledDependencies.dpopNonceSecret;
 const SAVED_CONFIG = {
   issuer: config.issuer,
+  accessTokenFormat: config.accessTokenFormat,
   dpopSigningAlgValuesSupported: config.dpopSigningAlgValuesSupported,
   dpopProofMaxAgeSeconds: config.dpopProofMaxAgeSeconds,
   dpopNonceRequiredAtAuthorizationServer: config.dpopNonceRequiredAtAuthorizationServer,
@@ -565,7 +570,9 @@ describe('verifyDpopTokenRequest', () => {
   it('should decide no binding for a request without a DPoP header', async () => {
     const request = new Request(TOKEN_ENDPOINT, { method: 'POST' });
 
-    expect(await verifyDpopTokenRequest(request, { clientId: 'dpop-public-client', tokenEndpointAuthMethods: ['none'] })).toEqual({
+    expect(
+      await verifyDpopTokenRequest(assembledDependencies, dpopProofOf(request), { clientId: 'dpop-public-client', tokenEndpointAuthMethods: ['none'] }, undefined),
+    ).toEqual({
       dpopJkt: undefined,
       tokenBinding: undefined,
     });
@@ -582,10 +589,9 @@ describe('verifyDpopTokenRequest', () => {
     expect(await stores.accessTokenStore.get(body.access_token)).not.toHaveProperty('tokenType');
   });
 
-  // provider.ts picks the issuer from config.accessTokenFormat when it loads, so the test swaps in the opaque one.
+  // The token steps pick the issuer from config.accessTokenFormat of the dependencies on each request.
   it('should bind an opaque access token through its stored record', async () => {
-    const issue = vi.spyOn(accessTokenIssuer, 'issue').mockImplementation(createOpaqueAccessTokenIssuer().issue);
-    onTestFinished(() => issue.mockRestore());
+    config.accessTokenFormat = 'opaque';
     const key = await dpopKey();
     const { exchangeCode } = await provider();
 
@@ -621,7 +627,7 @@ describe('verifyDpopTokenRequest', () => {
     expect(await stores.accessTokenStore.get(body.access_token)).toMatchObject({ cnf: { jkt: key.jkt }, tokenType: 'DPoP' });
   });
 
-  // The route runs every dispatch before validateGrantTypeSupported; each returns nothing for a grant it does not answer.
+  // The route runs every dispatch step before validate-grant-type; each returns nothing for a grant it does not answer.
   it('should hand the binding to the block of every grant a feature answers, and none to the ID-JAG issuance', async () => {
     const key = await dpopKey();
     const { exchangeCode } = await provider();
@@ -630,12 +636,12 @@ describe('verifyDpopTokenRequest', () => {
 
     const binding = { cnf: { jkt: key.jkt }, tokenType: 'DPoP' };
     expect({
-      clientCredentials: vi.mocked(dispatchClientCredentials).mock.calls[0]?.[3],
-      idJagIssuance: vi.mocked(dispatchIdJagIssuance).mock.calls[0]?.length,
-      idJagRedemption: vi.mocked(dispatchIdJagRedemption).mock.calls[0]?.[3],
-      tokenExchange: vi.mocked(dispatchTokenExchange).mock.calls[0]?.[3],
-      deviceCode: vi.mocked(dispatchDeviceCode).mock.calls[0]?.[3],
-      ciba: vi.mocked(dispatchCiba).mock.calls[0]?.[3],
+      clientCredentials: vi.mocked(issueClientCredentialsToken).mock.calls[0]?.[3],
+      idJagIssuance: vi.mocked(issueIdJag).mock.calls[0]?.length,
+      idJagRedemption: vi.mocked(redeemIdJag).mock.calls[0]?.[3],
+      tokenExchange: vi.mocked(exchangeToken).mock.calls[0]?.[3],
+      deviceCode: vi.mocked(redeemDeviceCode).mock.calls[0]?.[4],
+      ciba: vi.mocked(redeemCibaRequest).mock.calls[0]?.[4],
     }).toEqual({
       clientCredentials: binding,
       idJagIssuance: 3,
@@ -655,8 +661,8 @@ describe('verifyDpopTokenRequest', () => {
 
     const binding = { cnf: { jkt: key.jkt }, tokenType: 'DPoP', refreshTokenCnf: { jkt: key.jkt } };
     expect({
-      deviceCode: vi.mocked(dispatchDeviceCode).mock.calls[0]?.[3],
-      ciba: vi.mocked(dispatchCiba).mock.calls[0]?.[3],
+      deviceCode: vi.mocked(redeemDeviceCode).mock.calls[0]?.[4],
+      ciba: vi.mocked(redeemCibaRequest).mock.calls[0]?.[4],
     }).toEqual({ deviceCode: binding, ciba: binding });
   });
 
@@ -696,7 +702,7 @@ describe('verifyDpopTokenRequest', () => {
         expect(response.status).toBe(400);
         expect(response.headers.get('Cache-Control')).toBe('no-store');
         expect(await response.json()).toEqual(BOUND_CLIENT_ERROR);
-        expect(vi.mocked(dispatchClientCredentials)).not.toHaveBeenCalled();
+        expect(vi.mocked(issueClientCredentialsToken)).not.toHaveBeenCalled();
         expect((await stores.authCodeStore.get(code))?.used).toBe(false);
         expect((await stores.refreshTokenStore.get(refreshToken))?.used).toBe(false);
       },
@@ -804,7 +810,7 @@ describe('verifyDpopTokenRequest', () => {
     });
 
     // The SQL database keeps the member, which has no column, in the payload of the client (db/sql/clients.ts).
-    // provider.ts reads the key-value database, so the test points its client resolver at an SQL database.
+    // provider.ts reads the key-value database, so the test points the token client resolver of its dependencies at an SQL database.
     it('should keep dpopBoundAccessTokens of a client registered in the SQL database, and require a proof of the client', async () => {
       const sql = createSqliteDatabase();
       const clientId = unique('dpop-sql-client');
@@ -817,7 +823,9 @@ describe('verifyDpopTokenRequest', () => {
         scope: ['api:read'],
         dpopBoundAccessTokens: true,
       });
-      const findClient = vi.spyOn(clientResolver, 'findClient').mockImplementation(createSqlClientResolver(sql).findClient);
+      const findClient = vi
+        .spyOn(assembledDependencies.tokenClientResolver, 'findClient')
+        .mockImplementation(createSqlClientResolver(sql).findClient);
       onTestFinished(() => findClient.mockRestore());
       const post = (headers: Record<string, string> = {}) =>
         token(
@@ -967,9 +975,17 @@ describe('verifyDpopTokenRequest', () => {
     config.dpopNonceRequiredAtAuthorizationServer = required;
     const request = new Request(TOKEN_ENDPOINT, { method: 'POST', headers: { DPoP: await tokenProof(await dpopKey()) } });
 
-    const { dpopRejection } = await verifyDpopTokenRequest(request, { clientId: 'dpop-nonce-client', tokenEndpointAuthMethods: ['client_secret_basic'] });
+    const outcome = await verifyDpopTokenRequest(
+      assembledDependencies,
+      dpopProofOf(request),
+      { clientId: 'dpop-nonce-client', tokenEndpointAuthMethods: ['client_secret_basic'] },
+      undefined,
+    ).then(
+      () => undefined,
+      (error: unknown) => (error instanceof TokenEndpointError ? [error.response.status, error.response.body] : error),
+    );
 
-    expect(dpopRejection === undefined ? undefined : [dpopRejection.status, await dpopRejection.json()]).toEqual(rejection);
+    expect(outcome).toEqual(rejection);
   });
 });
 
@@ -979,7 +995,7 @@ describe('validateDpopGrantBinding', () => {
     const { clientId, code, refreshToken } = await provider({ publicClient: true, boundKey: key });
     const params = { grant_type: 'client_credentials', code, refresh_token: refreshToken };
 
-    expect(await validateDpopGrantBinding(params, clientId, undefined)).toBeUndefined();
+    expect(await validateDpopGrantBinding(assembledDependencies, params, clientId, undefined)).toBeUndefined();
   });
 
   // RFC 9449 §10: a code bound to a key is exchanged only with a proof of that key.

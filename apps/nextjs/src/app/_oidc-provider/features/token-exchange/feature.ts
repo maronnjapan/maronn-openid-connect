@@ -3,7 +3,8 @@ import { defineFeature } from '../feature';
 
 /**
  * OAuth 2.0 Token Exchange (RFC 8693), answered by the (feature:
- * token-exchange) block of the token endpoint (grant.ts).
+ * token-exchange) block of the token endpoint
+ * (steps/dispatch-token-exchange.ts).
  */
 export const tokenExchange = defineFeature({
   id: 'token-exchange',

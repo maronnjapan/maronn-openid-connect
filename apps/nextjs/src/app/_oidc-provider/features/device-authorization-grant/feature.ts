@@ -6,7 +6,7 @@ import { deviceAuthorizationStore } from './store';
  * OAuth 2.0 Device Authorization Grant (RFC 8628):
  * app/(device-authorization-grant)/ (device_authorization and the device
  * verification pages), and the (feature: device-authorization-grant) block of
- * the token endpoint (grant.ts).
+ * the token endpoint (steps/dispatch-device-code.ts).
  */
 export const deviceAuthorizationGrant = defineFeature({
   id: 'device-authorization-grant',

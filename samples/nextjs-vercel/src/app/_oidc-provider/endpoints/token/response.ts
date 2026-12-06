@@ -1,0 +1,33 @@
+/**
+ * What the token endpoint reads and answers, and the failure a step answers
+ * with a fixed response.
+ */
+import type { TokenRequestParams } from '@maronn-openid-connect/core';
+import type { EndpointResponse } from '../response';
+
+/**
+ * The form parameters of a token request: the fields OIDC Core / OAuth 2.1
+ * name, plus every other field the client posted (the experimental grants
+ * read their own parameters from it).
+ */
+export type TokenRequestBody = TokenRequestParams & Record<string, string>;
+
+/**
+ * What the token endpoint answers: always a JSON body, with the headers
+ * beside the no-store pair every answer carries (e.g. WWW-Authenticate).
+ * respondToken() adds that pair.
+ */
+export type TokenEndpointResponse = EndpointResponse & { body: object };
+
+/**
+ * A failure a step answers with a fixed response: a malformed request (400)
+ * or a server configuration problem (500). respondTokenError() sends the
+ * response as it is.
+ */
+export class TokenEndpointError extends Error {
+  constructor(readonly response: TokenEndpointResponse) {
+    const details = response.body as { error?: unknown; error_description?: unknown };
+    super(String(details.error_description ?? details.error ?? 'token endpoint error'));
+    this.name = 'TokenEndpointError';
+  }
+}

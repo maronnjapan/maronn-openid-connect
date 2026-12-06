@@ -22,8 +22,9 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * authorize/route.ts, which calls ./authorize.ts) and binds the code issued
  * for it to that key.
  * With par, the PAR endpoint checks the DPoP proof of a pushed request (the
- * [bind-pushed-dpop-key] block of (par)/par/route.ts, which calls ./par.ts)
- * and pushes the request with the key of the proof as its dpop_jkt.
+ * [bind-pushed-dpop-key] block of (par)/par/route.ts, which calls
+ * ./steps/bind-pushed-dpop-key.ts) and pushes the request with the key of
+ * the proof as its dpop_jkt.
  * With dynamic-client-registration, the client registration endpoint
  * registers dpop_bound_access_tokens (the [validate-dpop-client-metadata]
  * block of (dynamic-client-registration)/register/route.ts, which calls
@@ -33,8 +34,8 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * variable OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1), the
  * [require-dpop-nonce] block of token/route.ts and the
  * [require-pushed-dpop-nonce] block of (par)/par/route.ts, before client
- * authentication (./steps/require-dpop-nonce.ts and ./par.ts, which call
- * ./server-nonce.ts),
+ * authentication (./steps/require-dpop-nonce.ts and
+ * ./steps/require-pushed-dpop-nonce.ts, which call ./server-nonce.ts),
  * give every response from then on to a request with a DPoP header a new
  * nonce of the authorization server (DPoP-Nonce), except the 400
  * invalid_dpop_proof for a DPoP header with two values, an empty value or
@@ -61,11 +62,11 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * This file and config.ts are loaded with the feature list (enabled.ts),
  * which provider.ts, config.ts and http.ts import, so they import neither
  * provider.ts nor http.ts. The same holds for the modules config.ts imports
- * (jwk.ts, base64url.ts and errors.ts). server-nonce.ts imports http.ts,
- * and the steps of the token and UserInfo endpoints (steps/) and par.ts
- * import it with error-responses.ts (par.ts also reads provider.ts), so no
- * file the feature list loads imports them: token/route.ts,
- * userinfo/route.ts and (par)/par/route.ts do. proof.ts
+ * (jwk.ts, base64url.ts and errors.ts). The steps of the token, UserInfo
+ * and PAR endpoints (steps/) take the dependencies, as server-nonce.ts does,
+ * and import server-nonce.ts and error-responses.ts: none of them imports
+ * provider.ts or http.ts, and no file the feature list loads imports them:
+ * token/route.ts, userinfo/route.ts and (par)/par/route.ts do. proof.ts
  * takes the dependencies and imports neither. nonce.ts imports base64url.ts
  * and shared.ts only; only proof.ts and server-nonce.ts import it. register.ts imports nothing;
  * only (dynamic-client-registration)/register/route.ts imports it.

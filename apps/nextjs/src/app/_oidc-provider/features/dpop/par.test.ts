@@ -14,8 +14,9 @@ import { assembledDependencies, clientKeyResolver, config, stores } from '../../
 import { parStore } from '../par/store';
 import { DpopError } from './errors';
 import type { DpopPublicJwk } from './jwk';
-import { bindPushedDpopKey } from './par';
 import { verifyDpopRequestProof } from './proof';
+import { dpopProofOf } from './request';
+import { bindPushedDpopKey } from './steps/bind-pushed-dpop-key';
 
 // The proof checks as a spy that runs them, so a test can make them fail with
 // a code they never throw at the PAR endpoint.
@@ -379,11 +380,12 @@ describe('bindPushedDpopKey', () => {
 
   it('should return the pushed parameters with dpop_jkt set to the key of the proof, or nothing without a DPoP header', async () => {
     const pushedParams = { client_id: CLIENT_ID, response_type: 'code' };
-    const proof = await parProof(await clientKey());
+    const withProof = new Request(PAR_ENDPOINT, { method: 'POST', headers: { DPoP: await parProof(await clientKey()) } });
+    const withoutProof = new Request(PAR_ENDPOINT, { method: 'POST' });
 
     expect([
-      await bindPushedDpopKey(new Request(PAR_ENDPOINT, { method: 'POST', headers: { DPoP: proof } }), pushedParams),
-      await bindPushedDpopKey(new Request(PAR_ENDPOINT, { method: 'POST' }), pushedParams),
+      await bindPushedDpopKey(assembledDependencies, dpopProofOf(withProof), pushedParams, undefined),
+      await bindPushedDpopKey(assembledDependencies, dpopProofOf(withoutProof), pushedParams, undefined),
     ]).toEqual([{ dpopBoundParams: { client_id: CLIENT_ID, response_type: 'code', dpop_jkt: CLIENT_JKT } }, {}]);
   });
 
@@ -391,14 +393,15 @@ describe('bindPushedDpopKey', () => {
   // authentication checks the nonce again with the signature, and answers use_dpop_nonce as PAR answers its errors.
   it('should answer use_dpop_nonce to a proof without a nonce when dpopNonceRequiredAtAuthorizationServer is true', async () => {
     config.dpopNonceRequiredAtAuthorizationServer = true;
-    const proof = await parProof(await clientKey());
+    const request = new Request(PAR_ENDPOINT, { method: 'POST', headers: { DPoP: await parProof(await clientKey()) } });
 
-    const { dpopRejection } = await bindPushedDpopKey(new Request(PAR_ENDPOINT, { method: 'POST', headers: { DPoP: proof } }), { client_id: CLIENT_ID });
+    const { dpopRejection } = await bindPushedDpopKey(assembledDependencies, dpopProofOf(request), { client_id: CLIENT_ID }, undefined);
 
-    expect(await answerOf(dpopRejection as Response)).toEqual([
-      400,
-      { error: 'use_dpop_nonce', error_description: 'Authorization server requires nonce in DPoP proof' },
-    ]);
+    expect(dpopRejection).toEqual({
+      status: 400,
+      body: { error: 'use_dpop_nonce', error_description: 'Authorization server requires nonce in DPoP proof' },
+      headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
+    });
   });
 });
 

@@ -18,24 +18,12 @@
  * and its proof check requires one, for the server resourceServerNonceOf()
  * returns. Both functions throw for a secret shorter than 32 bytes before
  * they put a nonce on the response.
- *
- * The Route Handlers and blocks not yet on the dependencies put the nonce on
- * the answer with setResponseHeader() of http.ts, which withCors() puts on
- * the response: requireRequestDpopNonce() takes the request for that, and
- * dpopNonceCheckedAtOf() gives the second requireRequestDpopNonce() accepted
- * the nonce of a request at. Since this file imports http.ts, only the steps
- * of the token and UserInfo endpoints (steps/) and par.ts import it (see
- * feature.ts).
  */
 import type { ProviderConfig } from '../../config';
 import type { ProviderDependencies } from '../../dependencies';
 import type { ResponseHeaders } from '../../endpoints/response';
-import { setResponseHeader } from '../../http';
 import { dpopNonceKeyOf, issueDpopNonce, type DpopNonceScope, type DpopNonceServer } from './nonce';
 import { decodeDpopProof, readDpopProofHeader, validateDpopProofNonce } from './proof';
-
-/** The second requireRequestDpopNonce() accepted the nonce of each request at, kept with the request object and gone with it. */
-const dpopNonceCheckedAtByRequest = new WeakMap<Request, number>();
 
 /**
  * 設定が認可サーバーに DPoP の nonce を求めるなら、nonce を発行して確かめるサーバーの役割（`'authorization-server'`）を返す。
@@ -132,43 +120,4 @@ export async function requireDpopNonce(
   const { claims } = decodeDpopProof(proof);
   await validateDpopProofNonce(claims, key, scope, { now, lifetimeSeconds: config.dpopNonceLifetimeSeconds });
   return now;
-}
-
-/**
- * `request` の `DPoP` ヘッダーの DPoP proof の `nonce` を {@link requireDpopNonce} で確かめ、次の nonce を `request` へのレスポンスに預けて、受け付けた時刻を `request` に結びつけて覚える。
- *
- * 依存を引数で受け取るように移していない Route Handler のブロック（PAR エンドポイントの、クライアントの認証の前のブロック）が使う。
- * `requireDpopNonce()` が入れた次の nonce（`DPoP-Nonce`）は、拒否するときも含め `setResponseHeader()` で設定し、Route Handler の `withCors()` が付けるので、この後でブロックが返すどのレスポンスにも付く。
- * 受け付けた時刻は、クライアントの認証の後の DPoP proof の検査が {@link dpopNonceCheckedAtOf} で読む。
- * `DPoP` ヘッダーが無ければ、何もしない。
- *
- * @spec RFC 9449 §8
- * @spec RFC 9449 §8.2
- * @spec RFC 9449 §11.3
- * @throws {DpopError} `use_dpop_nonce`: DPoP proof の `nonce` を受け付けないとき
- * @throws {DpopError} `invalid_dpop_proof`: `DPoP` ヘッダーが一つの DPoP proof の形でないとき
- * @throws {Error} 秘密が 32 バイトより短いとき、設定の `dpopNonceLifetimeSeconds` が 0 以上の有限の数でないとき（設定の誤り）
- */
-export async function requireRequestDpopNonce(deps: DpopNonceDependencies, request: Request, server: DpopNonceServer): Promise<void> {
-  const responseHeaders: ResponseHeaders = {};
-  try {
-    const checkedAt = await requireDpopNonce(deps, request.headers.get('DPoP'), server, responseHeaders);
-    if (checkedAt !== undefined) dpopNonceCheckedAtByRequest.set(request, checkedAt);
-  } finally {
-    for (const [name, value] of Object.entries(responseHeaders)) setResponseHeader(request, name, value);
-  }
-}
-
-/**
- * `request` の DPoP proof の `nonce` を {@link requireRequestDpopNonce} が受け付けた時刻（Unix epoch 秒）を返す。
- *
- * 受け付けていなければ（呼ばれていない、`DPoP` ヘッダーが無い、`nonce` を拒否した）`undefined` を返す。
- * クライアントの認証の後の DPoP proof の検査は、この時刻を `DpopProofTarget.nonceCheckedAt` に渡し、認証の前と同じ時刻で `nonce` を確かめる。
- * 二つの検査の時刻が違うと、認証の前に受け付けた `nonce` を、認証の間に古くなったとして後で拒否し、そのときには `private_key_jwt` のクライアントアサーションの `jti` を消費しているので、クライアントは同じクライアントアサーションでやり直せないためである。
- * 時刻はリクエストのオブジェクトをキーにした `WeakMap` に置くので、ほかのリクエストに混ざらず、リクエストが終われば残らない。
- *
- * @spec RFC 9449 §8
- */
-export function dpopNonceCheckedAtOf(request: Request): number | undefined {
-  return dpopNonceCheckedAtByRequest.get(request);
 }

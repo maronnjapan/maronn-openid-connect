@@ -1,4 +1,4 @@
-import type { Jwk } from '@maronn-openid-connect/core';
+import type { Jwk, SigningKeyProvider } from '@maronn-openid-connect/core';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, requestTo } from '../../../test-support/context';
@@ -59,6 +59,11 @@ beforeAll(async () => {
 });
 
 afterEach(() => vi.restoreAllMocks());
+
+/** The provider of the signing keys provider.ts loads for each request (kept on globalThis). */
+function signingKeyProvider(): SigningKeyProvider {
+  return (globalThis as typeof globalThis & { __oidcSigningKeyProvider: SigningKeyProvider }).__oidcSigningKeyProvider;
+}
 
 /** A POST of body to /par as a form, with the headers. */
 function postToPar(body: string, headers: Record<string, string> = {}): Request {
@@ -274,6 +279,36 @@ describe('POST /par', () => {
       const answer = await answerOf(await POST(pushedRequest()));
 
       expect(answer).toEqual({ status: 500, cache: ['no-cache, no-store', 'no-cache'], body: { error: 'server_error' } });
+    });
+
+    // A body the OP cannot read is its own failure, answered like every other one: JSON, never cached.
+    it('should answer 500 server_error, never cached, when the body cannot be read', async () => {
+      const body = new ReadableStream({
+        start(controller) {
+          controller.error(new Error('the connection was reset'));
+        },
+      });
+      const request = new Request(`${TEST_ISSUER}/par`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...basicCredentials() },
+        body,
+        duplex: 'half',
+      } as RequestInit);
+
+      const answer = await answerOf(await POST(request));
+
+      expect(answer).toEqual({ status: 500, cache: ['no-cache, no-store', 'no-cache'], body: { error: 'server_error' } });
+    });
+
+    // Like the other endpoints of every framework, the endpoint stops when the signing keys cannot be loaded.
+    it('should answer 503 server_error with the CORS headers when the signing keys cannot be loaded', async () => {
+      vi.spyOn(signingKeyProvider(), 'getSigningKeys').mockRejectedValue(new Error('the key store is down'));
+
+      const response = await POST(pushedRequest());
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe(TEST_ISSUER);
+      expect(await response.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
     });
   });
 });

@@ -6,6 +6,7 @@
  * Kept apart from errors.ts: the checks import errors.ts alone, and only the
  * steps need the endpoint responses.
  */
+import type { EndpointResponse } from '../../endpoints/response';
 import { TokenEndpointError } from '../../endpoints/token/response';
 import { UserInfoEndpointError } from '../../endpoints/userinfo/response';
 import { isDpopError } from './errors';
@@ -35,21 +36,24 @@ export function tokenEndpointErrorOf(error: unknown): unknown {
 const PAR_DPOP_ERROR_CODES: readonly string[] = ['invalid_dpop_proof', 'invalid_request', 'use_dpop_nonce'];
 
 /**
- * PAR エンドポイントでの DPoP の検査の失敗を、キャッシュさせない 400 の JSON のエラーレスポンスにして返す。
+ * PAR エンドポイントでの DPoP の検査の失敗を、キャッシュさせない 400 の JSON のエラーレスポンスの記述にして返す。
  *
  * `invalid_dpop_proof`（DPoP proof の不備と、プッシュした `dpop_jkt` が DPoP proof の鍵と違うこと）、`invalid_request`（`dpop_jkt` が JWK Thumbprint の形でない）、`use_dpop_nonce`（DPoP proof に、認可サーバーが最近発行した nonce が無い）を、PAR のエラーと同じ形（RFC 9126 §2.3）の 400 の JSON（`no-cache, no-store`）にする。
  * それ以外のコード（トークンエンドポイントだけの `invalid_grant`、保護されたリソースだけの `invalid_token`）と、DPoP の失敗でないエラーには `undefined` を返し、呼び出し側がそのまま投げ直す（PAR エンドポイントは 500 の `server_error` で応答する）。
+ * 記述をレスポンスにするのは縁（Hono、Express、Fastify では endpoints/handler.ts の `sendResponse()`、Next.js では Route Handler の `toResponse()`）なので、CORS のヘッダーと、ブロックが `responseHeaders` に入れた `DPoP-Nonce` ヘッダーも付く。
+ * DPoP の機能は PAR の機能なしでも生成されるので、PAR の機能の型（`ParEndpointResponse`）ではなく、どのエンドポイントにも共通の `EndpointResponse` を返す。
  *
  * @spec RFC 9449 §8
  * @spec RFC 9449 §10.1
  * @spec RFC 9126 §2.3
  */
-export function parEndpointRejectionOf(error: unknown): Response | undefined {
+export function parEndpointRejectionOf(error: unknown): EndpointResponse | undefined {
   if (!isDpopError(error) || !PAR_DPOP_ERROR_CODES.includes(error.error)) return undefined;
-  return Response.json(
-    { error: error.error, error_description: error.errorDescription },
-    { status: 400, headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' } },
-  );
+  return {
+    status: 400,
+    body: { error: error.error, error_description: error.errorDescription },
+    headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
+  };
 }
 
 /**

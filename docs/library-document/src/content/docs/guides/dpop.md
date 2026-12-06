@@ -359,7 +359,7 @@ ALTER TABLE clients ADD COLUMN payload TEXT;
 ```
 
 - `dpop` のブロックは、トークン、UserInfo、認可、PAR、動的クライアント登録のエンドポイントのパイプライン（Next.js は Route Handler）に入る。それらを手で直した生成物は、`--dry-run` で上書きするファイルを確かめ、別のディレクトリに生成した `(feature: dpop)` のブロックを取り込む。nonce を求める設定にする前に、`require-dpop-nonce` と `require-pushed-dpop-nonce` のブロックがあることを確かめる。無いまま求めると、DPoP のリクエストが `DPoP-Nonce` の無い `use_dpop_nonce` で拒否され、クライアントはやり直せない
-- Next.js の nonce は、`_oidc-provider/http.ts` の `setResponseHeader()` で付け、`withCors()` がレスポンスに入れる。自分で直した `http.ts` を使っているなら、`dpop` のファイルを使う前に、生成し直した `http.ts` からこの二つを取り込む
+- Next.js の nonce は、ブロックが `responseHeaders` に入れ、Route Handler が `_oidc-provider/http.ts` の `toResponse()` でレスポンスに入れる。自分で直した `http.ts` を使っているなら、`dpop` のファイルを使う前に、生成し直した `http.ts` から `toResponse()` を取り込む
 
 ## 制限と注意点
 

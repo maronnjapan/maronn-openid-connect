@@ -1,0 +1,57 @@
+import { rejectForbiddenParParams, resolveParClient, toParError } from '@maronn-openid-connect/experimental/par';
+import { verifyPresentedClientCredential, type ClientAuthDependencies } from '../../../../../client-auth';
+import type { ProviderDependencies } from '../../../../../dependencies';
+import { step } from '../../../../../endpoints/step';
+
+export const meta = step({
+  id: 'authenticate-client',
+  endpoint: 'par',
+  feature: 'par',
+  kind: 'validate',
+  label: 'プッシュしたクライアントを認証する',
+  spec: 'RFC 9126 §2.1',
+  function: 'authenticatePushingClient',
+  consumes: ['params', 'authorization'],
+  produces: ['clientId', 'pushedParams'],
+  removable: false,
+});
+
+/**
+ * クライアントを認証し、その ID とパラメータを返す。
+ *
+ * 認証の前に、プッシュされた認可リクエストに含めてはならないパラメータ（`request_uri` と `request`）を拒否する。
+ * クライアントの認証は、トークンエンドポイントとまったく同じ規則で行う（パブリッククライアントは `client_id` だけを送る）。
+ * experimental の `resolveParClient()` がクライアントと認証方式を決め、提示された認証情報は、ほかのエンドポイントと同じ `verifyPresentedClientCredential()`（client-auth.ts）で確かめる。
+ * `private_key_jwt` のクライアントアサーションの `aud` には、このエンドポイントの URL か issuer を求める。
+ * 認証の失敗（core の `TokenError`）は、`toParError()` で `ParError` にする。
+ * 認証に使ったクライアントアサーション（`client_assertion_type` と `client_assertion`）は、プッシュするパラメータに残さない。
+ *
+ * `client_id` は認可リクエストの必須のパラメータなので、検証の前に、返すパラメータの `client_id` を認証したクライアントの ID に置き換える。
+ *
+ * @spec RFC 9126 §2.1
+ * @throws {ParError} `invalid_request`: `request_uri` か `request` を含むとき、または認証情報の送り方が正しくないとき
+ * @throws {ParError} `invalid_client`: クライアントの認証に失敗したとき
+ */
+export async function authenticatePushingClient(
+  deps: ClientAuthDependencies & Pick<ProviderDependencies, 'clientResolver'>,
+  params: Record<string, string>,
+  authorization: string,
+): Promise<{ clientId: string; pushedParams: Record<string, string> }> {
+  const clientResolver = deps.clientResolver;
+
+  // `request_uri` か `request` を含むリクエストを、`invalid_request` で拒否する。
+  // `request_uri` はプッシュしてはならず（RFC 9126 §2.1 の MUST NOT）、`request` パラメータ（リクエストオブジェクトとの併用、RFC 9126 §3）にはこの生成された OP が対応していない。
+  rejectForbiddenParParams(params);
+
+  const { client, presented } = await resolveParClient({ params, authorizationHeader: authorization, clientResolver });
+  try {
+    await verifyPresentedClientCredential(deps, client, presented, '/par');
+  } catch (error) {
+    throw toParError(error);
+  }
+  const clientId = presented.clientId;
+
+  // クライアントアサーションは認証に使い終えた認証情報なので、保存するパラメータから除く。
+  const { client_assertion_type: _assertionType, client_assertion: _assertion, ...requestParams } = params;
+  return { clientId, pushedParams: { ...requestParams, client_id: clientId } };
+}

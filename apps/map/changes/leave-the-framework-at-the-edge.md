@@ -608,15 +608,6 @@ Hono の `endpoints/step.ts` と同じ内容の共有のファイル。共有の
 <!-- 関連するテスト（6）: should answer authorization_pending while the user has not decided / should refuse the verification steps without the browser binding cookie / should answer a device authorization request without the openid scope / should refuse a device authorization request without scope with invalid_scope / should reject a device_code presented by a different client / should authenticate a client assertion at the device authorization endpoint。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
 
-## pushAuthorizationRequest <!-- nextjs:app/(par)/par/route.ts#pushAuthorizationRequest -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
-<!-- 届く先: nextjs:par -->
-`deviceAuthorization` と同じく、クライアントの認証に `provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
-
-<!-- 関連するテスト（47）: should answer 201 with a request_uri and its lifetime that may not be cached / should store the pushed parameters with the client_id of the authenticated client under the request_uri / should store the parameters without the client_secret of a client that sent it in the body / should store the parameters of a public client that sent only its client_id / should store the parameters without the client assertion of a private_key_jwt client / should let the authorization endpoint use the request_uri once / should answer 400 invalid_request to a body that is not a form / should answer 400 invalid_request to a repeated parameter / should answer 400 invalid_request to a pushed request_uri / should answer 400 invalid_request to a pushed request parameter ほか 37。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
-
 ## verifyPresentedClientCredential <!-- nextjs:app/_oidc-provider/client-auth.ts#verifyPresentedClientCredential -->
 
 <!-- 自動要約: 宣言を `verifyPresentedClientCredential(client, presented, endpointPath)` から `verifyPresentedClientCredential(deps, client, presented, endpointPath)` に変えた / `await verifyPrivateKeyJwtAssertion()` の呼び出し: 引数 `deps` を足した -->
@@ -669,7 +660,7 @@ Hono の `features/dpop/proof.ts` と同じ内容の共有のファイルにし�
 
 <!-- 自動要約: 宣言を `requireDpopNonce(request, server)` から `requireDpopNonce(deps, dpopHeader, server, responseHeaders)` に変えた / `readDpopProofHeader()` の呼び出し: 引数の 式を書き換えた / `return undefined`: `undefined` を足した / 処理 `const config = deps.config` を足した / `dpopNonceKeyOf()` の呼び出し: 引数の `process.env` を `deps` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた -->
 <!-- 届く先: nextjs:token, nextjs:par -->
-Hono と同じ形にした。依存、`DPoP` ヘッダーの値、nonce のサーバー、レスポンスヘッダーを受け取り、次の nonce をレスポンスヘッダーの `DPoP-Nonce` に入れて、nonce を受け付けた時刻を返す。リクエストに結びつけて覚えるのは、まだ依存を受け取らないブロックのための `requireRequestDpopNonce()` に移した。nonce を作る順序、拒否する前に次の nonce を入れること、秘密が短いときに nonce を入れずに投げることは変わらない。
+Hono と同じ形にした。依存、`DPoP` ヘッダーの値、nonce のサーバー、レスポンスヘッダーを受け取り、次の nonce をレスポンスヘッダーの `DPoP-Nonce` に入れて、nonce を受け付けた時刻を返す。受け付けた時刻はリクエストに結びつけて覚えず、戻り値で返す。トークンと PAR のブロックは、それを後のブロックに引数で渡す。nonce を作る順序、拒否する前に次の nonce を入れること、秘密が短いときに nonce を入れずに投げることは変わらない。
 
 ## resourceServerNonceOf <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#resourceServerNonceOf -->
 
@@ -922,24 +913,6 @@ Hono と同じ内容の共有のステップのファイルにある関数。今
 <!-- 自動要約: コメントや書き方だけを変えた（木は同じ） -->
 <!-- 届く先: nextjs:authorize, nextjs:consent -->
 コメントだけを変えた。トークンエンドポイントの署名鍵の選び方と、ID トークンに独自のクレームを加える場所が、`token/route.ts` のブロックから共有のステップ（`endpoints/token/` の `select-signing-keys` と `issue-id-token`）に移ったので、参照先を Hono と同じ書き方に直した。
-
-## bindPushedDpopKey <!-- nextjs:app/_oidc-provider/features/dpop/par.ts#bindPushedDpopKey -->
-
-<!-- 自動要約: `verifyDpopRequestProof()` の呼び出し: 引数 `assembledDependencies` を足した -->
-<!-- 届く先: nextjs:par -->
-DPoP proof の検査（`verifyDpopRequestProof()`）が依存を受け取る形になったので、まだ依存を受け取らない PAR のブロックは `provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
-
-## requirePushedDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/par.ts#requirePushedDpopNonce -->
-
-<!-- 自動要約: `await requireDpopNonce()` の呼び出し を `await requireRequestDpopNonce()` の呼び出し に置き換えた / JSDoc を変えた -->
-<!-- 届く先: nextjs:par -->
-nonce の検査を、`request` を受け取る `requireRequestDpopNonce()` に `provider.ts` の `assembledDependencies` を渡して呼ぶ。PAR のエンドポイントが共有のステップに移るまでのつなぎで、振る舞いは変わらない。
-
-## requireRequestDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#requireRequestDpopNonce -->
-
-<!-- 自動要約: 関数を足した -->
-<!-- 届く先: nextjs:par -->
-まだ依存を受け取らない PAR のブロックのために、`request` を受け取って共有の `requireDpopNonce()` を呼ぶ関数を足した。`requireDpopNonce()` がレスポンスヘッダーに入れた次の nonce を、拒否するときも含め `setResponseHeader()` でレスポンスに預け、受け付けた時刻を `dpopNonceCheckedAtOf(request)` が読む `WeakMap` に覚える。今までの `requireDpopNonce(request, server)` がしていたことを、共有の関数の外に分けただけで、振る舞いは変わらない。トークンエンドポイントは共有のステップ（`requireTokenDpopNonce()`）で nonce を確かめるので、これを使わない。PAR のブロックが共有のステップに移れば消す。
 
 ## token <!-- nextjs:app/token/route.ts#token -->
 
@@ -1241,7 +1214,7 @@ Hono と同じ内容の共有のステップ。今までの `[build-response]` �
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:introspection -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（失効、PAR など）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（デバイス認可、CIBA、認可エンドポイント）が使うので残す。
 
 ## parseIntrospectionRequest <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/parse-request.ts#parseIntrospectionRequest -->
 
@@ -1392,7 +1365,7 @@ Hono と同じ内容の共有のステップ。今までの処理と同じ順に
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:revocation -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（PAR、デバイス認可など）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（デバイス認可、CIBA、認可エンドポイント）が使うので残す。
 
 ## parseRevocationRequest <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/parse-request.ts#parseRevocationRequest -->
 
@@ -1522,3 +1495,104 @@ PAR エンドポイントのブロックを、依存とリクエストと `respo
 次の nonce（`DPoP-Nonce`）は、コンテキストに写さず `responseHeaders` に入れたままにし、縁の `sendResponse()` がこの後のどのレスポンスにも付ける。拒否したレスポンスにも、500 の `server_error` にも付くことは今までと同じである。
 `nonce` を受け付けた時刻はコンテキストに入れず、`dpopNonceCheckedAt` として返し、クライアントの認証の後のブロックに引数で渡す。
 拒否するときの `dpopNonceRejection` は応答の記述になる。秘密が 32 バイトより短いときに nonce を作る前に投げる順序は変えない。
+
+## pushAuthorizationRequest <!-- nextjs:app/(par)/par/route.ts#pushAuthorizationRequest -->
+
+<!-- 自動要約: 宣言を `pushAuthorizationRequest(request)` から `pushAuthorizationRequest(deps, request, responseHeaders)` に変えた / ステップ「プッシュされた認可リクエストを解析する」 を足した / `requirePushedDpopNonce()` の呼び出し を `requirePushedDpopNonce()` の呼び出し に置き換えた / `dpopProofOf()` の呼び出し を足した（2 箇所） / `rejectForbiddenParParams()` の呼び出し を `authenticatePushingClient()` の呼び出し に置き換えた / `resolveParClient()` の呼び出し を消した -->
+<!-- 届く先: nextjs:par -->
+PAR エンドポイントのブロックを、Hono のパイプラインと同じ並びとマーカーで、共有のステップを呼ぶ形にした。依存とリクエストと `responseHeaders` を受け取り、応答の記述を返す。リクエストの値はマッパー（`pushedAuthorizationRequestOf()` と dpop の機能の `dpopProofOf()`）で取り出してステップに渡し、ブロックの間の値は戻り値で受け渡す。
+今まで `try` の外にあった `Content-Type` の確認、ボディの読み取り、繰り返したパラメータの確認も、`[parse-request]` のブロックとして `try` の中に入る。ボディを読めないリクエストは、Next.js の既定の 500 ではなく、キャッシュさせない 500 の `server_error`（JSON）になる。ほかの応答（ステータス、ボディ、`WWW-Authenticate`、`DPoP-Nonce`、no-cache）は変わらない。
+dpop の機能の nonce を受け付けた時刻は、`Request` に結びつけた `WeakMap` で持ち回らず、前のブロックが返した `dpopNonceCheckedAt` を後のブロックに引数で渡す。
+署名を一行に書くのは、dpop の機能なしで生成したときに、CLI が読まれなくなった `responseHeaders` を `_responseHeaders` にするためである（CLI の `markUnreadParameters()` は一行の署名だけを読む）。
+根から届く core の関数は、Hono の PAR エンドポイントと同じになる。
+
+## parEndpointRejectionOf <!-- nextjs:app/_oidc-provider/features/dpop/error-responses.ts#parEndpointRejectionOf -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / `return { status, body, headers }`: 式を書き換えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:par -->
+Hono と同じ内容の共有のファイルにした（import の拡張子だけが違う）。DPoP の検査の失敗を、`Response` ではなく、キャッシュさせない 400 の応答の記述にして返す。ヘッダー、ボディ、ステータスは変わらない。
+記述をレスポンスにするのは Route Handler の `toResponse()` なので、`clientCors` のヘッダーと、ブロックが `responseHeaders` に入れた `DPoP-Nonce` も今までどおり付く。
+DPoP の機能は PAR の機能なしでも生成されるので、PAR の機能の `ParEndpointResponse` ではなく、共通の `EndpointResponse` を返す。
+
+## bindPushedDpopKey <!-- nextjs:app/_oidc-provider/features/dpop/steps/bind-pushed-dpop-key.ts#bindPushedDpopKey -->
+
+<!-- 自動要約: app/_oidc-provider/features/dpop/par.ts から移した / 宣言を `bindPushedDpopKey(request, pushedParams)` から `bindPushedDpopKey(deps, input, pushedParams, dpopNonceCheckedAt)` に変えた / `readDpopProofHeader()` の呼び出し: 引数の 式を書き換えた / `verifyDpopRequestProof()` の呼び出し: 引数 `deps` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `{ method: input.method, path: '/par', n…` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `{ method: request.method, path: '/par',…` を消した -->
+<!-- 届く先: nextjs:par -->
+削除した `features/dpop/par.ts` から、Hono と同じ内容の共有のステップに移した。`Request` の代わりに、依存（`DpopProofDependencies`）と、マッパー（`dpopProofOf()`）が取り出したメソッドと `DPoP` ヘッダーを受け取る。
+`nonce` を確かめる時刻は、`dpopNonceCheckedAtOf(request)` で `WeakMap` から読む代わりに、前のブロック（`requirePushedDpopNonce()`）が返した `dpopNonceCheckedAt` を引数で受け取る。
+拒否するときの `dpopRejection` は応答の記述になる。検査の順序、受け付ける DPoP proof、拒否するときの `error` は変わらない。
+
+## requirePushedDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/steps/require-pushed-dpop-nonce.ts#requirePushedDpopNonce -->
+
+<!-- 自動要約: app/_oidc-provider/features/dpop/par.ts から移した / 宣言を `requirePushedDpopNonce(request)` から `requirePushedDpopNonce(deps, input, responseHeaders)` に変えた / `authorizationServerNonceOf()` の呼び出し: 引数の `deps.` を足した / `return {}`: `undefined` を `{}` に変えた / `return { dpopNonceCheckedAt }`: 式を書き換えた / `requireDpopNonce()` の呼び出し を足した -->
+<!-- 届く先: nextjs:par -->
+削除した `features/dpop/par.ts` から、Hono と同じ内容の共有のステップに移した。`Request` の代わりに、依存（`DpopNonceDependencies`）、マッパーが取り出した `DPoP` ヘッダー、`POST` が用意した `responseHeaders` を受け取り、共有の `requireDpopNonce()` を直接呼ぶ。
+次の nonce（`DPoP-Nonce`）は、`setResponseHeader()` で `Request` に預ける代わりに `responseHeaders` に入れ、`toResponse()` がこの後のどの応答にも付ける。拒否した応答にも、500 の `server_error` にも付くことは今までと同じである。
+`nonce` を受け付けた時刻は `WeakMap` に覚えず、`dpopNonceCheckedAt` として返す。拒否するときの `dpopNonceRejection` は応答の記述になる。
+
+## pushedAuthorizationRequestOf <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/request.ts#pushedAuthorizationRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:par -->
+Hono の `features/par/endpoints/par/request.ts` と同じ内容の共有のマッパー（import の拡張子だけが違う）。`pushAuthorizationRequest()` が受け取った `Request` から、ステップが読む `Content-Type`、`Authorization` とボディを取り出す。ボディは一度だけ読み、読めなければ `null` を返す。
+今までの処理は `Content-Type` を確かめてからボディを読んだが、これからは確かめる前に読む。応答は変わらない。
+今までの処理はボディを読めないと `pushAuthorizationRequest()` の外まで投げ、Next.js の既定の 500 になっていた。これからは `parsePushedAuthorizationRequest()` が、Hono と同じキャッシュさせない 500 の `server_error`（JSON）にする。
+
+## authenticatePushingClient <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/authenticate-client.ts#authenticatePushingClient -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:par -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じ順に、禁止したパラメータ（`request_uri` と `request`）を拒否し、クライアントを探して、提示された資格情報を確かめる。クライアントアサーションを除き、`client_id` を認証したクライアントの ID にしたパラメータを返す。
+クライアントは、`provider.ts` の `clientResolver` の代わりに依存の `clientResolver` から探す。どちらも同じオブジェクトである。`verifyPresentedClientCredential()` には、`assembledDependencies` の代わりに依存を渡す。
+
+## isFormUrlEncoded <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/parse-request.ts#isFormUrlEncoded -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:par -->
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（デバイス認可、CIBA、認可エンドポイント）が使うので残す。
+
+## parsePushedAuthorizationRequest <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/parse-request.ts#parsePushedAuthorizationRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:par -->
+Hono と同じ内容の共有のステップ。今までの処理と同じく、`Content-Type` がフォームの形式でなければ 400 の `invalid_request` にし、同じ名前のパラメータが繰り返されていれば、最初に繰り返された名前を出して 400 の `invalid_request` にする。応答を返す代わりに `ParEndpointError` を投げ、`[respond-error]` のブロックに返させる。
+ボディを読めなかったとき（`null`）は投げて、500 の `server_error` にする。
+
+## respondParError <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/respond-error.ts#respondParError -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:par -->
+Hono と同じ内容の共有のステップ。今までの `catch` の処理と同じく、`ParError` はそのステータス、`error`、`error_description`、`WWW-Authenticate` で、ほかの値は 500 の `server_error` で、キャッシュさせない応答の記述にする。`parsePushedAuthorizationRequest()` が投げる `ParEndpointError` は、その記述（400 の `invalid_request`）を返す。
+
+## respondPar <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/respond.ts#respondPar -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:par -->
+Hono と同じ内容の共有のステップ。今までの `parJson()` と同じく、応答の記述に `Cache-Control: no-cache, no-store` と `Pragma: no-cache` を足して返す。レスポンスにするのは `POST` の `toResponse()` である。
+
+## storePushedRequest <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/store-request.ts#storePushedRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:par -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じく、新しい `request_uri` でパラメータを保存し、`request_uri` と `expires_in` を入れた 201 の記述を返す。有効期間は今までどおり `parConfig.expiresInSeconds` である。
+ストアは、ルートが読み込んでいた `features/par/store.ts` の `parStore` の代わりに、par の機能の `context` が依存に足したもの（`parStore`）を読む。どちらも同じオブジェクトである。
+
+## validatePushedRequest <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/validate-request.ts#validatePushedRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:par -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じく、認可エンドポイントと同じ規則でパラメータを検証し、PKCE と `openid` の設定に従う。クライアントのリゾルバと設定は、`provider.ts` のモジュール変数の代わりに依存から読む。どちらも同じオブジェクトである。
+
+## withCors <!-- nextjs:app/_oidc-provider/http.ts#withCors -->
+
+<!-- 自動要約: 処理 `responseHeadersByRequest.get(request)?.forEach((……` を消した / JSDoc を変えた -->
+<!-- 届く先: nextjs:device-authorization, nextjs:backchannel-authentication -->
+`setResponseHeader()` が `Request` に預けたヘッダーを足す処理を消し、`corsHeaders()` が作る CORS のヘッダーを付けるだけにした。ヘッダーを預けていたのはトークン、UserInfo、PAR の DPoP の nonce で、どれも `responseHeaders` に入れて `toResponse()` が付ける形に移った。PAR が最後の使い手だったので、`setResponseHeader()` と `WeakMap` も消した。
+CORS のヘッダーの付け方は変わらない。
+
+## POST <!-- nextjs:app/(par)/par/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / 処理 `const responseHeaders = {}` を足した / `pushAuthorizationRequest()` の呼び出し を足した / `return withCors(request, clientCors, …)`: 引数の 式を書き換えた / `pushAuthorizationRequest()` の呼び出し を `toResponse()` の呼び出し に置き換えた -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、`responseHeaders` を用意して `pushAuthorizationRequest()` に渡す。返った応答の記述を `toResponse()` でレスポンスにし、ブロックが `responseHeaders` に入れたヘッダー（dpop の機能の `DPoP-Nonce`）も付けて、今までどおり `clientCors` のヘッダーを付ける。
+署名鍵を読み込めないときは、503 の `server_error`（`signingKeysUnavailable()`）で応答するようになる。今までの PAR エンドポイントは、鍵を読まずに応答していた。鍵を使わないエンドポイントも止めるのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。

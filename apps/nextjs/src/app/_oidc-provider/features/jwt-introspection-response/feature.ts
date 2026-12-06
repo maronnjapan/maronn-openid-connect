@@ -2,8 +2,9 @@ import { defineFeature } from '../feature';
 
 /**
  * JWT Response for Token Introspection (RFC 9701): the (feature:
- * jwt-introspection-response) block of the introspection endpoint answers a
- * caller that asks for application/token-introspection+jwt with a signed JWT.
+ * jwt-introspection-response) block of the introspection endpoint
+ * (steps/sign-response.ts) answers a caller that asks for
+ * application/token-introspection+jwt with a signed JWT.
  */
 export const jwtIntrospectionResponse = defineFeature({
   id: 'jwt-introspection-response',

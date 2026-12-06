@@ -647,15 +647,6 @@ Hono の `endpoints/step.ts` と同じ内容の共有のファイル。共有の
 <!-- 関連するテスト（6）: should answer authorization_pending while the user has not decided / should refuse the verification steps without the browser binding cookie / should answer a device authorization request without the openid scope / should refuse a device authorization request without scope with invalid_scope / should reject a device_code presented by a different client / should authenticate a client assertion at the device authorization endpoint。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
 
-## introspect <!-- nextjs:app/(introspection)/introspect/route.ts#introspect -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
-<!-- 届く先: nextjs:introspection -->
-`deviceAuthorization` と同じく、クライアントの認証に `provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
-
-<!-- 関連するテスト（13）: should describe an active access token that is not bound to a key as a Bearer token / should describe the key and the token_type of an access token bound to a key / should sign the key and the token_type of an access token bound to a key into the JWT response / should describe a refresh token bound to a key without its key / should answer { active: false } for a token the provider never issued / should report the cnf and the token_type DPoP of a bound access token / should report a Bearer access token without cnf / should carry the most preferred requested acr in the ID Token, the access token and introspection / should keep the acr of the first authentication when the tokens are refreshed / should leave acr out of the tokens when the request has no acr_values ほか 3。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
-
 ## pushAuthorizationRequest <!-- nextjs:app/(par)/par/route.ts#pushAuthorizationRequest -->
 
 <!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
@@ -1263,3 +1254,83 @@ jwt-introspection-response の機能のステップが読む値（`Accept` ヘ�
 <!-- 届く先: hono:introspection -->
 リクエストコンテキストではなく、使う依存（クライアントの認証の依存と `tokenClientResolver`）だけを受け取り、共有の `verifyPresentedClientCredential()` にそのまま渡す。
 前の変更で `dependenciesOf(c)` で渡していた、移行の形を終える。クライアントを認証する内容と順序、パブリッククライアントを拒む確認は変えない。
+
+## introspect <!-- nextjs:app/(introspection)/introspect/route.ts#introspect -->
+
+<!-- 自動要約: 宣言を `introspect(request)` から `introspect(deps, request)` に変えた / ステップ「イントロスペクションリクエストを解析する」 を足した / `extractClientCredentials()` の呼び出し を `authenticateIntrospectionClient()` の呼び出し に置き換えた / `resolveAuthenticatedTokenClient()` の呼び出し を消した / `validateClientAuthMethod()` の呼び出し を消した / `await verifyPresentedClientCredential()` の呼び出し を消した -->
+<!-- 届く先: nextjs:introspection -->
+イントロスペクションエンドポイントのブロックを、Hono のパイプラインと同じ marker と並びで共有のステップを呼ぶ形にした関数。依存とリクエストを受け取り、応答の記述を返す。リクエストの値はマッパー（`introspectionRequestOf()`、`introspectionJwtRequestOf()`）で取り出してステップに渡し、ブロックの間の値は戻り値で受け渡す。ステップが投げたエラーは `[respond-error]` のブロックが OAuth のエラーレスポンスにする。
+jwt-introspection-response の機能のブロックの id は、Hono と同じ `sign-response` になる（今までは `respond-jwt`）。機能のブロックが応答したら後のブロックを通らない形は変わらない。
+今まで `try` の外にあった `[parse-request]` のブロックも `try` の中に入る。ボディを読めないリクエストは、Next.js の既定の 500 ではなく、キャッシュさせない 500 の `server_error`（JSON）になる。
+`[load-signing-keys]` のブロックは、依存の組み立て（`provider.ts` の `dependencies()`）に移った。署名鍵の検証は `POST` が呼ぶ `dependencies()` の中で行うので、このエンドポイントの根からは届かなくなる。トークンエンドポイントと同じく、根から届く core の関数は Hono のイントロスペクションエンドポイントと同じになる。
+
+## introspectionRequestOf <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/request.ts#introspectionRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:introspection -->
+Hono の `features/introspection/endpoints/introspection/request.ts` と同じ内容の共有のマッパー（import の拡張子だけが違う）。`introspect()` が受け取った `Request` から、ステップが読む `Content-Type`、`Authorization` とボディを取り出す。ボディは一度だけ読み、読めなければ `null` を返す。
+今までのブロックは `Content-Type` を確かめてからボディを読んだが、これからは確かめる前に読む。応答は変わらない。
+今までのブロックはボディを読めないと `introspect()` の外まで投げ、Next.js の既定の 500 になっていた。これからは `parseIntrospectionRequest()` が、Hono と同じキャッシュさせない 500 の `server_error`（JSON）にする。
+
+## authenticateIntrospectionClient <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/authenticate-client.ts#authenticateIntrospectionClient -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:introspection -->
+Hono と同じ内容の共有のステップ。今までの `[authenticate-client]` のブロックと同じ順に、資格情報を取り出し、クライアントを探し、認証方式と資格情報を確かめ、パブリッククライアントを拒む。
+クライアントは、`provider.ts` の `clientResolver` の代わりに依存の `tokenClientResolver` から探す。どちらも `db/` の登録済みのクライアント（`registeredClients`）に機能のフックが手を加えたもので、同じクライアントを返す。`verifyPresentedClientCredential()` には、`assembledDependencies` の代わりに依存を渡す。
+
+## describeIntrospectedToken <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/build-response.ts#describeIntrospectedToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:introspection -->
+Hono と同じ内容の共有のステップ。今までの `[build-response]` のブロックと同じく、有効なトークンにはその内容を、そうでなければ `{ active: false }` だけを返す。鍵に束縛したアクセストークンには、今までどおり `withTokenBinding()` で `cnf` と `token_type` を足す。
+
+## isFormUrlEncoded <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/parse-request.ts#isFormUrlEncoded -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:introspection -->
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（失効、PAR など）が使うので残す。
+
+## parseIntrospectionRequest <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/parse-request.ts#parseIntrospectionRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:introspection -->
+Hono と同じ内容の共有のステップ。今までの `[parse-request]` のブロックと同じく、`Content-Type` がフォームの形式でなければ 400 の `invalid_request` にする。応答を返す代わりに `IntrospectionEndpointError` を投げ、`[respond-error]` のブロックに返させる。ボディを読めなかったとき（`null`）は投げて、500 の `server_error` にする。同じパラメーターを繰り返したときに最後の値を使うのは、今までの `Object.fromEntries()` と同じである。
+
+## resolveIntrospectedToken <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/resolve-token.ts#resolveIntrospectedToken -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:introspection -->
+Hono と同じ内容の共有のステップ。今までの `[resolve-token]` のブロックと同じ順に、`token` と呼び出し元の認証を確かめ、`token_type_hint` の順でトークンを探す。
+リゾルバは、ルートのモジュール変数（`createIntrospectionResolvers(stores)`）の代わりに、introspection の機能の `context` のフックが依存に足したもの（`introspectionAccessTokenResolver`、`introspectionRefreshTokenResolver`）を読む。フックは同じ `stores` からリゾルバを作る。
+
+## respondIntrospectionError <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/respond-error.ts#respondIntrospectionError -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:introspection -->
+Hono と同じ内容の共有のステップ。今までの `[respond-error]` のブロックと同じく、`TokenError` と `IntrospectionError` はそのステータス、`error`、`error_description`、`WWW-Authenticate` で、ほかの値は 500 の `server_error` で、キャッシュさせない応答の記述にする。`parseIntrospectionRequest()` が投げる `IntrospectionEndpointError` は、そのレスポンス（400 の `invalid_request`）をそのまま返す。
+
+## respondIntrospection <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/respond.ts#respondIntrospection -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:introspection -->
+Hono と同じ内容の共有のステップ。今までの `noStoreJson()` と同じく、`Cache-Control: no-store` と `Pragma: no-cache` を付けた応答の記述を返す（JSON のボディが無ければ空のオブジェクトにし、署名付きの JWT は `text` のまま返す）。レスポンスにするのは `POST` の `toResponse()` である。
+
+## introspectionJwtRequestOf <!-- nextjs:app/_oidc-provider/features/jwt-introspection-response/request.ts#introspectionJwtRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:introspection -->
+Hono の `features/jwt-introspection-response/request.ts` と同じ内容の共有のマッパー（import の拡張子だけが違う）。jwt-introspection-response の機能のステップが読む `Accept` ヘッダーの値を取り出す。今までの `respond.ts` は、`Request` を受け取って自分で `Accept` を読んでいた。この機能を外すと、CLI はブロックと一緒にこのファイルの import も消す。
+
+## signIntrospectionResponse <!-- nextjs:app/_oidc-provider/features/jwt-introspection-response/steps/sign-response.ts#signIntrospectionResponse -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:introspection -->
+消した `features/jwt-introspection-response/respond.ts` の `respondIntrospectionJwt()` の代わりの、Hono と同じ内容の共有のステップ。`request`、`provider.ts` の `config`、`[load-signing-keys]` のブロックの鍵の代わりに、依存（`config`、`signingKeys`）とマッパーが取り出した `Accept` の値を受け取る。依存の `signingKeys` は、今までと同じ汎用の鍵の集合（`loadSigningKeys()` の `general`）である。
+JWT にする内容、呼び出し元に見せる範囲、RS256 の鍵を選ぶこと、応答のヘッダー（メディアタイプとキャッシュさせないヘッダー）は変わらない。
+
+## POST <!-- nextjs:app/(introspection)/introspect/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return withCors(request, clientCors, …)`: 引数の 式を書き換えた / `introspect()` の呼び出し: 引数 `deps` を足した / `toResponse()` の呼び出し を足した / `withCors()` の呼び出し: 引数の 式を書き換えた -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、署名鍵を読み込めなければ、今までの `[load-signing-keys]` のブロックと同じ 503（`signingKeysUnavailable()`）で応答する。読み込めれば `introspect()` を呼び、返った応答の記述を `toResponse()` でレスポンスにする。どちらにも、今までどおり `clientCors` のヘッダーを付ける。どの応答にも付けるヘッダーは無いので、トークンエンドポイントと違い `responseHeaders` は用意しない。

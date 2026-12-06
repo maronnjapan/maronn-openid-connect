@@ -8,19 +8,19 @@ import { defineEndpoint } from '../../_oidc-provider/endpoint';
  * 署名鍵を読み込めないときは、503 で応答する。
  *
  * ここに並べるのは、`route.ts` のイントロスペクションエンドポイントのステップである。
+ * 読む値と決める値は、各ステップの `meta`（`_oidc-provider/features/introspection/endpoints/introspection/steps/` と、機能の `steps/`）と同じである。
  *
  * @spec RFC 7662 §2
  */
 export const endpoint = defineEndpoint({
   path: '/introspect',
   steps: [
-    { id: 'load-signing-keys', consumes: [], produces: ['keys'] },
-    { id: 'parse-request', consumes: [], produces: ['params'] },
-    { id: 'authenticate-client', consumes: ['params'], produces: ['authenticatedClientId'] },
+    { id: 'parse-request', consumes: [], produces: ['params', 'authorization'] },
+    { id: 'authenticate-client', consumes: ['params', 'authorization'], produces: ['authenticatedClientId'] },
     { id: 'resolve-token', consumes: ['params', 'authenticatedClientId'], produces: ['resolved'] },
-    { id: 'build-response', consumes: ['resolved'], produces: ['response'] },
-    { id: 'respond-jwt', feature: 'jwt-introspection-response', consumes: ['response', 'authenticatedClientId', 'keys'], produces: [] },
-    { id: 'respond', consumes: ['response'], produces: [] },
+    { id: 'build-response', consumes: ['resolved'], produces: ['introspection'] },
+    { id: 'sign-response', feature: 'jwt-introspection-response', consumes: ['introspection', 'authenticatedClientId'], produces: [] },
+    { id: 'respond', consumes: ['introspection'], produces: [] },
     { id: 'respond-error', consumes: [], produces: [] },
   ],
 });

@@ -1,6 +1,11 @@
 import { defineFeature } from '../feature';
+import './dependencies';
+import { createIntrospectionResolvers } from './resolvers';
 
-/** Token Introspection (RFC 7662): app/(introspection)/introspect/route.ts. */
+/**
+ * OAuth 2.0 Token Introspection (RFC 7662): app/(introspection)/introspect/,
+ * whose blocks call the steps of endpoints/introspection/steps/.
+ */
 export const introspection = defineFeature({
   id: 'introspection',
   // RFC 8414: the endpoint requires confidential client authentication.
@@ -10,4 +15,6 @@ export const introspection = defineFeature({
     // RFC 8414 §2: the algs of private_key_jwt (OIDC Core 1.0 §9), the same as the token endpoint's.
     introspection_endpoint_auth_signing_alg_values_supported: [...config.tokenEndpointAuthSigningAlgValuesSupported],
   }),
+  // The access and refresh tokens its steps look a presented token up in (dependencies.ts).
+  context: ({ deps }) => createIntrospectionResolvers(deps.stores),
 });

@@ -142,10 +142,18 @@ describe('renderFunction', () => {
     const text = renderFunction(map, catalog, functionOf(catalog, 'validateClientAuthMethod'), { depth: 1, callers: false, everything });
     expect(text).toContain('validateClientAuthMethod()  core client-auth.ts');
     expect(text).toContain('⇐ called by step [authenticate-client] of POST /token  (every provider)');
+    expect(text).toContain('⇐ called by step [authenticate-client] of POST /introspect  (--disable introspection)');
     expect(text).toContain('⇐ called by step [authenticate-client] of POST /backchannel_authentication  (--enable ciba)');
-    expect(text).toContain('⇐ called by block [authenticate-client] of POST /introspect  (--disable introspection)  [nextjs (introspection)/introspect/route.ts]');
     expect(text).toContain('├─ selectRegisteredClientAuthMethods()');
     expect(text).not.toContain('Called by');
+  });
+
+  // The blocks of a Route Handler are not functions: the step function a block calls is used by the block.
+  it('should show the block of a Next.js Route Handler that calls the function', () => {
+    const card = functionOf(catalog, 'nextjs:authenticateIntrospectionClient');
+    const text = renderFunction(map, catalog, card, { depth: 1, callers: false, everything });
+    expect(text).toContain('authenticateIntrospectionClient()  nextjs app/_oidc-provider/features/introspection/endpoints/introspection/steps/authenticate-client.ts');
+    expect(text).toContain('⇐ called by block [authenticate-client] of POST /introspect  (--disable introspection)  [nextjs (introspection)/introspect/route.ts]');
   });
 
   it('should climb the callers up to the steps with --callers', () => {

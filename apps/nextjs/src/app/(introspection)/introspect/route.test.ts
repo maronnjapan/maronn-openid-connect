@@ -1,4 +1,5 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import type { SigningKeyProvider } from '@maronn-openid-connect/core';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../test-support/context';
 import { accessTokenInfo, refreshTokenInfo } from '../../../test-support/fixtures';
 import { decodeJwt } from '../../../test-support/jwt';
@@ -23,6 +24,15 @@ beforeAll(async () => {
     tokenEndpointAuthMethods: ['client_secret_basic'],
   });
 });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** The provider of the signing keys provider.ts loads for each request (kept on globalThis). */
+function signingKeyProvider(): SigningKeyProvider {
+  return (globalThis as typeof globalThis & { __oidcSigningKeyProvider: SigningKeyProvider }).__oidcSigningKeyProvider;
+}
 
 /** A POST of the fields to /introspect as a form, authenticated as the resource server with client_secret_basic, with the headers. */
 function introspect(fields: Record<string, string>, headers: Record<string, string> = {}): Request {
@@ -115,5 +125,41 @@ describe('POST /introspect', () => {
     const response = await POST(introspect({ token: 'introspect-route-unknown' }));
 
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 200, body: { active: false } });
+  });
+
+  // A body the OP cannot read is its own failure, answered like every other one: JSON, never cached.
+  it('should answer 500 server_error, never cached, when the body cannot be read', async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.error(new Error('the connection was reset'));
+      },
+    });
+    const request = new Request(`${TEST_ISSUER}/introspect`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Authorization: `Basic ${btoa(`${CLIENT_ID}:${CLIENT_SECRET}`)}`,
+      },
+      body,
+      duplex: 'half',
+    } as RequestInit);
+
+    const response = await POST(request);
+
+    expect({ status: response.status, cacheControl: response.headers.get('Cache-Control'), body: await response.json() }).toEqual({
+      status: 500,
+      cacheControl: 'no-store',
+      body: { error: 'server_error' },
+    });
+  });
+
+  it('should answer 503 server_error with the CORS headers when the signing keys cannot be loaded', async () => {
+    vi.spyOn(signingKeyProvider(), 'getSigningKeys').mockRejectedValue(new Error('the key store is down'));
+
+    const response = await POST(introspect({ token: 'introspect-route-unknown' }));
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(TEST_ISSUER);
+    expect(await response.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
   });
 });

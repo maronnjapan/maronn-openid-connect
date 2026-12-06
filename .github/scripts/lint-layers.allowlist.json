@@ -104,13 +104,11 @@
     "apps/nextjs/src/app/_oidc-provider/features/hybrid-flow/consent.ts",
     "apps/nextjs/src/app/_oidc-provider/features/implicit-flow/authorize.ts",
     "apps/nextjs/src/app/_oidc-provider/features/implicit-flow/consent.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/jwt-introspection-response/respond.ts",
     "apps/nextjs/src/app/_oidc-provider/resolvers.ts",
     "apps/nextjs/src/app/_oidc-provider/store.ts",
     "apps/nextjs/src/app/authorize/response-mode.ts"
   ],
   "steps-differ": [
-    "apps/nextjs/src/app/(introspection)/introspect/endpoint.ts",
     "apps/nextjs/src/app/authorize/endpoint.ts"
   ],
   "shared-file-differs": [

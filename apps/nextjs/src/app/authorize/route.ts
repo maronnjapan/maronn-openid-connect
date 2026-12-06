@@ -58,10 +58,11 @@ import { resolvePushedAuthorizationRequest } from '../_oidc-provider/features/pa
 import { fetchRequestUri, resolveRequestObject } from '../_oidc-provider/features/request-object/authorize';
 import { supportedResponseTypesOf, tokenGrantsOf } from '../_oidc-provider/features/feature';
 import { features } from '../_oidc-provider/features/enabled';
+import { idTokenHintJwks } from '../_oidc-provider/id-token-hint-jwks';
 import {
+  assembledDependencies,
   clientResolver,
   config,
-  idTokenHintJwks,
   loadSigningKeys,
   resolvers,
   stores,
@@ -359,7 +360,7 @@ async function authorize(request: NextRequest, parsed: UniqueParams): Promise<Re
         const verified = await validateIdTokenHint(transaction.idTokenHint, {
           expectedIss: issuer,
           expectedAud: transaction.clientId,
-          jwks: await idTokenHintJwks(keys),
+          jwks: await idTokenHintJwks({ ...assembledDependencies, idTokenSigningKeys: keys.idToken }),
         });
         verifiedHintSubject = verified.sub;
       } catch (hintError) {

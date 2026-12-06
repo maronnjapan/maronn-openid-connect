@@ -26,12 +26,10 @@ import {
   createOpaqueAccessTokenIssuer,
   selectPreferredAcr,
   selectSigningKeyByAlg,
-  signingKeysToJwkSet,
   type AccessTokenIssuer,
   type AcrResolver,
   type ClientKeyResolver,
   type ClientResolver,
-  type JwkSet,
   type SigningKey,
   type SigningKeyProvider,
   type TokenClientResolver,
@@ -293,17 +291,6 @@ export async function loadSigningKeys(): Promise<ProviderSigningKeys> {
   validateSigningKeySet(idToken, true);
   validateSigningKeySet(userinfo);
   return { general, idToken, userinfo };
-}
-
-/**
- * `id_token_hint` を検証する JWK Set を返す。
- *
- * OP 自身の ID トークンの署名鍵から作るので、OP が発行した ID トークンなら `id_token_hint` として受け付けられる。
- *
- * @spec OIDC Core 1.0 §3.1.2.2
- */
-export function idTokenHintJwks(keys: ProviderSigningKeys): Promise<JwkSet> {
-  return signingKeysToJwkSet(keys.idToken);
 }
 
 /**

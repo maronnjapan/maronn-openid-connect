@@ -33,9 +33,10 @@ import {
 } from '@maronn-openid-connect/experimental/rp-initiated-logout';
 import { IdTokenHintError, generateRandomString, validateIdTokenHint } from '@maronn-openid-connect/core';
 import { readFormFields } from '../../_oidc-provider/http';
+import { idTokenHintJwks } from '../../_oidc-provider/id-token-hint-jwks';
 import {
+  assembledDependencies,
   config,
-  idTokenHintJwks,
   loadSigningKeys,
   stores,
 } from '../../_oidc-provider/provider';
@@ -106,7 +107,7 @@ async function endSession(request: Request, params: URLSearchParams): Promise<Re
         verifiedHint = await validateIdTokenHint(endSessionRequest.idTokenHint, {
           expectedIss: config.issuer,
           expectedAud: expectedAudience,
-          jwks: await idTokenHintJwks(await loadSigningKeys()),
+          jwks: await idTokenHintJwks({ ...assembledDependencies, idTokenSigningKeys: (await loadSigningKeys()).idToken }),
         });
       } catch (error) {
         // 期限切れ、改ざん、ほかの発行者のヒントは、エラーとして報告しない。

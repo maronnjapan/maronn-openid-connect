@@ -32,10 +32,11 @@ import {
   type IdJagAccessTokenInfo,
   type IdJagTrustedIdentityProvider,
 } from '@maronn-openid-connect/experimental/id-jag';
+import { idTokenHintJwks } from '../../id-token-hint-jwks';
 import {
   accessTokenIssuer,
+  assembledDependencies,
   config,
-  idTokenHintJwks,
   resolvers,
   stores,
   type ProviderSigningKeys,
@@ -83,7 +84,7 @@ export async function issueIdJag(
     issuer: config.issuer,
     // `subject_token` は、`id_token_hint` と同じ JWKS（この OP の ID トークンの署名鍵）で検証する。
     // アサーションのオーディエンスが認証したクライアントであることも求められ（ID-JAG draft §4.3.3）、それは `processIdJagIssuanceRequest()` が確かめる。
-    jwks: await idTokenHintJwks(keys),
+    jwks: await idTokenHintJwks({ ...assembledDependencies, idTokenSigningKeys: keys.idToken }),
     signingKey,
     allowedAudiences: idJagConfig.allowedAudiences,
     allowedScopes: idJagConfig.allowedScopes,

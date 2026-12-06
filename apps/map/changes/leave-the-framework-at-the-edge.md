@@ -630,9 +630,10 @@ Hono の登録簿と同じ名前と結果の関数。共有のステップ（`bu
 <!-- 自動要約: `validateResponseType()` の呼び出し: 引数の 式を書き換えた / `responseTypesOf()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
 <!-- 届く先: nextjs:authorize -->
 OP が応答するレスポンスタイプの一覧を、自分で並べていた `['code', ...responseTypesOf(features)]` の代わりに、Hono と同じ `supportedResponseTypesOf(features)` から得る。値は変わらない。
+`id_token_hint` を検証する JWK Set は、`provider.ts` の `idTokenHintJwks(keys)` の代わりに、Hono と同じ共有の `id-token-hint-jwks.ts` の `idTokenHintJwks()` に、`assembledDependencies` と読み込んだ ID トークンの署名鍵を渡して得る。返す JWK Set は変わらない。
 
 <!-- 関連するテスト（36）: should let the authorization endpoint use the request_uri once / should redirect invalid_request with the state for a dpop_jkt that is not a thumbprint, and store no transaction / should keep the confirmation in the transaction the login and consent screens continue / should store the transaction of a request without dpop_jkt, or with an empty one, without cnf / should bind the transaction to the dpop_jkt of the signed Request Object, not to the one of the query / should bind the transaction to the dpop_jkt pushed to the PAR endpoint / should bind the code issued for SSO with prior consent to dpop_jkt / should bind the code the consent screen issues from the transaction of the request / should exchange the code only with a proof of the key of dpop_jkt (RFC 9449 Figure 5) / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request ほか 26。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 受け付けるレスポンスタイプの一覧は変わらないので、既存のルートのテストがそのまま確かめる。一覧そのものは `features/feature.test.ts` の `supportedResponseTypesOf` のテストで確かめる。
+テストを変えない理由: 受け付けるレスポンスタイプの一覧と、`id_token_hint` を検証する JWK Set は変わらないので、既存のルートのテストがそのまま確かめる。一覧そのものは `features/feature.test.ts` の `supportedResponseTypesOf` のテストで確かめる。
 
 ## GET <!-- nextjs:app/.well-known/jwks.json/route.ts#GET -->
 
@@ -810,3 +811,27 @@ DPoP proof の検査（`verifyDpopRequestProof()`）が依存を受け取る形�
 <!-- 自動要約: `await provideDpopNonce()` の呼び出し: 引数 `assembledDependencies` を足した / `verifyDpopRequestProof()` の呼び出し: 引数 `assembledDependencies` を足した -->
 <!-- 届く先: nextjs:userinfo -->
 次の nonce を渡す `provideDpopNonce()` と DPoP proof の検査に、`provider.ts` の `assembledDependencies` を渡す。UserInfo エンドポイントが依存を受け取るまでのつなぎで、振る舞いは変わらない。
+
+## endSession <!-- nextjs:app/(rp-initiated-logout)/logout/route.ts#endSession -->
+
+<!-- 自動要約: `validateIdTokenHint()` の呼び出し: 引数の 式を書き換えた / `idTokenHintJwks()` の呼び出し を `idTokenHintJwks()` の呼び出し に置き換えた -->
+<!-- 届く先: nextjs:logout -->
+`id_token_hint` を検証する JWK Set を、`provider.ts` の `idTokenHintJwks(keys)` の代わりに、共有の `id-token-hint-jwks.ts` の `idTokenHintJwks()` から得る。まだ依存を受け取らないこの Route Handler は、`assembledDependencies` に読み込んだ ID トークンの署名鍵を足して渡す。鍵の読み込みに失敗すれば今までどおり投げ直す。振る舞いは変わらない。
+
+<!-- 関連するテスト（2）: should log out through the RP link and return with state, ending SSO / should require an explicit confirmation when no hint is presented。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 検証に使う JWK Set は変わらないので、`id_token_hint` を送る既存のログアウトのテストがそのまま確かめる。
+
+## idTokenHintJwks <!-- nextjs:app/_oidc-provider/id-token-hint-jwks.ts#idTokenHintJwks -->
+
+<!-- 自動要約: app/_oidc-provider/provider.ts から移した / 宣言を `idTokenHintJwks(keys)` から `idTokenHintJwks(deps)` に変えた / 条件 `deps.jwksProvider !== undefined` を足した（早期リターン） / `return signingKeysToJwkSet(deps.idTokenSigningKey…`: 引数の `keys` を `deps` に変えた / `return signingKeysToJwkSet(deps.idTokenSigningKey…`: 引数の `idToken` を `idTokenSigningKeys` に変えた / `signingKeysToJwkSet()` の呼び出し: 引数の `keys` を `deps` に変えた -->
+<!-- 届く先: nextjs:authorize, nextjs:logout -->
+`provider.ts` から、Hono と同じ内容の共有のファイル `id-token-hint-jwks.ts` へ移した（import の拡張子だけが違う）。署名鍵の集合の代わりに依存を受け取り、依存に `jwksProvider` があればその JWK Set を、無ければ ID トークンの署名鍵の公開鍵を返す。トークンエンドポイントの共有の ID-JAG のステップが、両方のツリーで同じ関数を呼べるようにするためである。Next.js の依存は `jwksProvider` を組み立てないので、返す JWK Set は今までと同じである。
+
+<!-- 関連するテスト（38）: should let the authorization endpoint use the request_uri once / should redirect invalid_request with the state for a dpop_jkt that is not a thumbprint, and store no transaction / should keep the confirmation in the transaction the login and consent screens continue / should store the transaction of a request without dpop_jkt, or with an empty one, without cnf / should bind the transaction to the dpop_jkt of the signed Request Object, not to the one of the query / should bind the transaction to the dpop_jkt pushed to the PAR endpoint / should bind the code issued for SSO with prior consent to dpop_jkt / should bind the code the consent screen issues from the transaction of the request / should exchange the code only with a proof of the key of dpop_jkt (RFC 9449 Figure 5) / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request ほか 28。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 返す JWK Set は変わらないので、`id_token_hint` を送る認可とログアウトのテストと、ID-JAG の発行のテストがそのまま確かめる。Hono にもこの関数だけのテストはなく、使うエンドポイントのテストで確かめている。
+
+## issueIdJag <!-- nextjs:app/_oidc-provider/features/id-jag/grant.ts#issueIdJag -->
+
+<!-- 自動要約: `processIdJagIssuanceRequest()` の呼び出し: 引数の `keys` を `{ ...assembledDependencies, idTokenSign…` に変えた / `idTokenHintJwks()` の呼び出し を `idTokenHintJwks()` の呼び出し に置き換えた -->
+<!-- 届く先: なし -->
+`endSession` と同じく、`subject_token` を検証する JWK Set を共有の `idTokenHintJwks()` から得る。`assembledDependencies` に、このリクエストで読み込んだ ID トークンの署名鍵を足して渡す。トークンエンドポイントが共有のステップに移るまでのつなぎで、振る舞いは変わらない。

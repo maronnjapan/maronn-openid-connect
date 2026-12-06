@@ -9,15 +9,18 @@
  * submitDeviceUserCode(), submitDeviceLogin() and submitDeviceDecision() —
  * match the code, mint the browser binding, check the credentials and record
  * the decision, and report what happened as an outcome (one box each of
- * `maronn-oidc graph --detail steps --endpoint device`). This file turns each
- * outcome into a screen, with the cookies the outcome carries. To customize
- * the device UI, edit this file or the views in ../../views.tsx; the steps
- * never have to change.
+ * `maronn-oidc graph --detail steps --endpoint device`). This file passes them
+ * the dependencies of the request, the Cookie header deviceCookiesOf() of
+ * request.ts reads from the Request and the fields of the form it reads
+ * itself, and turns each outcome into a screen, with the cookies the outcome
+ * carries. To customize the device UI, edit this file or the views in
+ * ../../views.tsx; the steps never have to change.
  *
  * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { Hono } from 'hono';
 import { INVALID_USER_CODE_MESSAGE } from '@maronn-openid-connect/experimental/device-authorization-grant';
+import { dependenciesOf } from '../../../../endpoints/handler.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
 import { withCookies } from '../../../../pages/respond.js';
 import { renderView } from '../../../../views.js';
@@ -29,6 +32,7 @@ import {
   type DeviceVerificationPageParams,
 } from '../../views.js';
 import type { DeviceOutcome } from './outcome.js';
+import { deviceCookiesOf } from './request.js';
 import { submitDeviceDecision } from './steps/submit-decision.js';
 import { submitDeviceLogin } from './steps/submit-login.js';
 import { submitDeviceUserCode } from './steps/submit-user-code.js';
@@ -173,13 +177,16 @@ devicePage.get('/', (c) =>
 /** User code submission - POST (RFC 8628 §3.3) */
 devicePage.post('/', async (c) => {
   const body = await c.req.parseBody();
-  return respond(c, await submitDeviceUserCode(c, String(body['user_code'] ?? '')));
+  return respond(
+    c,
+    await submitDeviceUserCode(dependenciesOf(c), deviceCookiesOf(c.req.raw), String(body['user_code'] ?? '')),
+  );
 });
 
 /** Device login - POST (RFC 8628 §3.3) */
 devicePage.post('/login', async (c) => {
   const body = await c.req.parseBody();
-  return respond(c, await submitDeviceLogin(c, {
+  return respond(c, await submitDeviceLogin(dependenciesOf(c), deviceCookiesOf(c.req.raw), {
     userCode: String(body['user_code'] ?? ''),
     csrfToken: String(body['csrf_token'] ?? ''),
     username: String(body['username'] ?? ''),
@@ -190,7 +197,7 @@ devicePage.post('/login', async (c) => {
 /** Approve or deny - POST (RFC 8628 §3.3) */
 devicePage.post('/approve', async (c) => {
   const body = await c.req.parseBody();
-  return respond(c, await submitDeviceDecision(c, {
+  return respond(c, await submitDeviceDecision(dependenciesOf(c), deviceCookiesOf(c.req.raw), {
     userCode: String(body['user_code'] ?? ''),
     csrfToken: String(body['csrf_token'] ?? ''),
     decision: String(body['decision'] ?? ''),

@@ -15,7 +15,9 @@
  * The three steps of steps/ are the three state-changing steps of that UI.
  * None of them builds a Response: each returns an outcome (which screen comes
  * next, with which cookies), and page.tsx — which also owns GET /device and
- * the POST routes — turns it into HTTP.
+ * the POST routes — turns it into HTTP. The steps take the dependencies they
+ * use and the values the mappers of request.ts read from the Web standard
+ * Request (or page.tsx from the form), never the request context of a router.
  *
  * ## Why every step here demands a binding cookie
  *
@@ -34,6 +36,16 @@ import {
   DeviceVerificationError,
   type DeviceAuthorizationRecord,
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
+
+/**
+ * What the steps read from the request (deviceCookiesOf() of request.ts): the
+ * Cookie header, which carries the OP's session cookie and the binding cookie
+ * of the user_code.
+ */
+export interface DeviceCookieInput {
+  /** The Cookie header of the request; null when absent. */
+  cookie: string | null;
+}
 
 /** What a verification step decided; page.tsx turns it into the next screen. */
 export type DeviceOutcome =

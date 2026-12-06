@@ -6,8 +6,14 @@ import {
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { buildClearedDeviceBindingCookie, parseDeviceBindingSecret } from '../../../cookies.js';
 import { parseSessionId } from '../../../../../cookies.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { resolveGrantableScopes } from '../../../../../scopes.js';
-import { type DeviceOutcome, type DeviceDecisionSubmission, verificationFailure } from '../outcome.js';
+import {
+  type DeviceCookieInput,
+  type DeviceDecisionSubmission,
+  type DeviceOutcome,
+  verificationFailure,
+} from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -29,6 +35,7 @@ export const meta = step({
  *
  * `POST /device/approve` の処理である。
  * デバイスの承認と拒否を決めるステップなので、OP のセッション、バインディング Cookie、`csrf_token` の 3 つをすべて求める。
+ * OP のセッションの Cookie とバインディング Cookie は、ブラウザが送った `Cookie` ヘッダー（`browser`）から読む。
  * `user_code` が保留中のレコードに一致しなければ `invalid_user_code`、OP のセッションがなければ `session_required` の結果を返す。
  * バインディング Cookie か `csrf_token` がないか一致しなければ、`error`（403）の結果を返す。
  *
@@ -41,22 +48,21 @@ export const meta = step({
  * @spec RFC 8628 §3.3
  */
 export async function submitDeviceDecision(
-  c: any,
+  deps: Pick<ProviderDependencies, 'deviceAuthorizationStore' | 'browserSessionStore' | 'consentResolver'>,
+  browser: DeviceCookieInput,
   input: DeviceDecisionSubmission,
 ): Promise<DeviceOutcome> {
   const { userCode: submittedUserCode, csrfToken, decision } = input;
 
-  const deviceStore = c.get('deviceAuthorizationStore');
-  const browserSessionStore = c.get('browserSessionStore');
-  const consentResolver = c.get('consentResolver');
+  const deviceStore = deps.deviceAuthorizationStore;
 
   const record = await findPendingRecordByUserCode(submittedUserCode, deviceStore);
   if (!record) {
     return { kind: 'invalid_user_code', userCode: submittedUserCode };
   }
 
-  const sessionId = parseSessionId(c.req.header('Cookie') ?? null);
-  const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
+  const sessionId = parseSessionId(browser.cookie);
+  const session = sessionId ? await deps.browserSessionStore.get(sessionId) : undefined;
   if (!session) {
     return { kind: 'session_required' };
   }
@@ -65,7 +71,7 @@ export async function submitDeviceDecision(
   try {
     await validateVerificationBinding(
       record,
-      parseDeviceBindingSecret(c.req.header('Cookie') ?? null, record.userCode),
+      parseDeviceBindingSecret(browser.cookie, record.userCode),
     );
 
     if (decision === 'approve') {
@@ -91,12 +97,14 @@ export async function submitDeviceDecision(
 
       // `/consent` と同じように同意を記録し、このクライアントの後の認可コードフローで同意画面を省けるようにする（OIDC Core 1.0 §3.1.2.4）。
       // グラントも記録し、その同意を取り消せばこれらのトークンも失効するようにする。
-      await consentResolver?.recordConsent?.(
-        approved.subject,
+      await deps.consentResolver.recordConsent?.(
+        session.subject,
         approved.clientId,
         approved.approvedScope ?? approved.scope,
       );
-      await consentResolver?.recordGrant?.(approved.subject, approved.clientId, approved.grantId);
+      if (approved.grantId) {
+        await deps.consentResolver.recordGrant?.(session.subject, approved.clientId, approved.grantId);
+      }
       return { kind: 'completed', approved: true, clientId: approved.clientId, cookies: [clearCookie] };
     }
 

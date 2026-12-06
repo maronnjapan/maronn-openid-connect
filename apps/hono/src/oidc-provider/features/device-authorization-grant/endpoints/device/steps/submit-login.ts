@@ -6,12 +6,17 @@ import {
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { generateRandomString } from '@maronn-openid-connect/core';
 import { buildSessionCookie } from '../../../../../cookies.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { parseDeviceBindingSecret } from '../../../cookies.js';
 import { deviceAuthorizationConfig } from '../../../config.js';
 import { resolveGrantableScopes } from '../../../../../scopes.js';
-import { type DeviceOutcome, type DeviceLoginSubmission, verificationFailure } from '../outcome.js';
+import {
+  type DeviceCookieInput,
+  type DeviceLoginSubmission,
+  type DeviceOutcome,
+  verificationFailure,
+} from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
-import type { UserStorage } from '../../../../../store.js';
 
 export const meta = step({
   id: 'submit-login',
@@ -30,7 +35,7 @@ export const meta = step({
  * エンドユーザーをログインさせ、承認画面の結果を返す。
  *
  * `POST /device/login` の処理で、`user_code`、バインディング Cookie、`csrf_token`、認証情報（ユーザー名とパスワード）の順に確かめる。
- * バインディング Cookie は、このブラウザが `user_code` を送信したブラウザであることを示す。
+ * バインディング Cookie は、このブラウザが `user_code` を送信したブラウザであることを示し、ブラウザが送った `Cookie` ヘッダー（`browser`）から読む。
  * 偽造された POST で被害者のブラウザに OP のセッションが作られるのを防ぐため、認証情報より前に確かめる。
  *
  * `user_code` が保留中のレコードに一致しなければ `invalid_user_code`、バインディング Cookie か `csrf_token` がないか一致しなければ `error`（403）の結果を返す。
@@ -40,12 +45,14 @@ export const meta = step({
  *
  * @spec RFC 8628 §3.3
  */
-export async function submitDeviceLogin(c: any, input: DeviceLoginSubmission): Promise<DeviceOutcome> {
+export async function submitDeviceLogin(
+  deps: Pick<ProviderDependencies, 'deviceAuthorizationStore' | 'browserSessionStore' | 'userStore'>,
+  browser: DeviceCookieInput,
+  input: DeviceLoginSubmission,
+): Promise<DeviceOutcome> {
   const { userCode: submittedUserCode, csrfToken, username, password } = input;
 
-  const deviceStore = c.get('deviceAuthorizationStore');
-  const browserSessionStore = c.get('browserSessionStore');
-  const userStore: UserStorage = c.get('userStore');
+  const deviceStore = deps.deviceAuthorizationStore;
 
   const record = await findPendingRecordByUserCode(submittedUserCode, deviceStore);
   if (!record) {
@@ -55,7 +62,7 @@ export async function submitDeviceLogin(c: any, input: DeviceLoginSubmission): P
   try {
     await validateVerificationBinding(
       record,
-      parseDeviceBindingSecret(c.req.header('Cookie') ?? null, record.userCode),
+      parseDeviceBindingSecret(browser.cookie, record.userCode),
     );
     validateVerificationCsrfToken(record, csrfToken);
   } catch (error) {
@@ -64,7 +71,7 @@ export async function submitDeviceLogin(c: any, input: DeviceLoginSubmission): P
 
   // ユーザー名とパスワードでエンドユーザーを認証する。
   // 独自の認証（LDAP、WebAuthn、上流の IdP など）に替えるときは、この呼び出しだけを差し替えればよく、前後の処理は変えずに済む。
-  const user = await userStore.authenticate(username, password);
+  const user = await deps.userStore.authenticate(username, password);
   if (!user) {
     // 失敗の回数をレコードに記録し、上限に達したらレコードを拒否の状態にする。
     // 回数の制限は、レコードごとにしかかからない。
@@ -89,7 +96,7 @@ export async function submitDeviceLogin(c: any, input: DeviceLoginSubmission): P
 
   const authTime = Math.floor(Date.now() / 1000);
   const sessionId = generateRandomString(32);
-  await browserSessionStore.set(sessionId, { subject: user.sub, authTime });
+  await deps.browserSessionStore.set(sessionId, { subject: user.sub, authTime });
 
   // 承認画面に、新しい OP のセッションの Cookie を付ける。
   // 承認の送信でも、ブラウザはバインディング Cookie をもう一度提示する必要がある。

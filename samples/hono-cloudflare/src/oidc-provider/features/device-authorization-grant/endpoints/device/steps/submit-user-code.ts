@@ -1,8 +1,9 @@
 import { findPendingRecordByUserCode, issueVerificationBinding } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { buildDeviceBindingCookie } from '../../../cookies.js';
 import { parseSessionId } from '../../../../../cookies.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { resolveGrantableScopes } from '../../../../../scopes.js';
-import { type DeviceOutcome, remainingTtlSeconds } from '../outcome.js';
+import { type DeviceCookieInput, type DeviceOutcome, remainingTtlSeconds } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -25,15 +26,19 @@ export const meta = step({
  * `submittedUserCode` が保留中のレコードに一致しなければ、`invalid_user_code` の結果を返す。
  * 一致すれば、バインディングの秘密の値と CSRF トークンを作り直してレコードに保存し、秘密の値をバインディング Cookie にしてこのブラウザに渡す。
  * OP のセッションがあれば承認画面（`approval`）の結果を、なければログインフォーム（`login`）の結果を、どちらもバインディング Cookie を付けて返す。
+ * OP のセッションは、ブラウザが送った `Cookie` ヘッダー（`browser`）にあるセッションの Cookie から読む。
  *
  * バインディング Cookie を作るのはこのステップだけなので、`csrf_token` を最初に渡すのもこのステップである。
  * 後のステップ（ログインと承認）は、どれもこの Cookie を求める。
  *
  * @spec RFC 8628 §3.3
  */
-export async function submitDeviceUserCode(c: any, submittedUserCode: string): Promise<DeviceOutcome> {
-  const deviceStore = c.get('deviceAuthorizationStore');
-  const browserSessionStore = c.get('browserSessionStore');
+export async function submitDeviceUserCode(
+  deps: Pick<ProviderDependencies, 'deviceAuthorizationStore' | 'browserSessionStore'>,
+  browser: DeviceCookieInput,
+  submittedUserCode: string,
+): Promise<DeviceOutcome> {
+  const deviceStore = deps.deviceAuthorizationStore;
 
   const record = await findPendingRecordByUserCode(submittedUserCode, deviceStore);
   if (!record) {
@@ -50,8 +55,8 @@ export async function submitDeviceUserCode(c: any, submittedUserCode: string): P
     remainingTtlSeconds(record),
   );
 
-  const sessionId = parseSessionId(c.req.header('Cookie') ?? null);
-  const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
+  const sessionId = parseSessionId(browser.cookie);
+  const session = sessionId ? await deps.browserSessionStore.get(sessionId) : undefined;
   if (session) {
     return {
       kind: 'approval',

@@ -2812,3 +2812,37 @@ Hono などと同じステップを `_oidc-provider/` の同じパスに置い�
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: なし -->
 Hono などと同じステップを置いた。`/logout/approve` の Route Handler に書いていた照合と削除と同じことをし、応答の代わりに結果を返す。
+
+## device <!-- endpoint:device -->
+
+<!-- 自動要約: `return respond(…)`: 引数の `c` を `dependenciesOf(c)` に変えた（3 箇所） / `return respond(…)`: 引数の `deviceCookiesOf(c.req.raw),` を足した（3 箇所） / `dependenciesOf()` の呼び出し を足した（3 箇所） / `deviceCookiesOf()` の呼び出し を足した（3 箇所） / `submitDeviceUserCode()` の呼び出し: 引数 `dependenciesOf(c)` を足した / `submitDeviceUserCode()` の呼び出し: 引数 `deviceCookiesOf(c.req.raw)` を足した -->
+<!-- 届く先: hono:device -->
+`/device` の 3 つの POST（`POST /device`、`POST /device/login`、`POST /device/approve`）が、ステップにリクエストコンテキスト `c` を渡す代わりに、`dependenciesOf(c)` の依存と、マッパー（`request.ts`）の `deviceCookiesOf()` が `c.req.raw` から取り出した `Cookie` ヘッダーを渡す。フォームは、今までどおりルーターのボディの解析で読む。応答は変わらない。
+
+<!-- 関連するテスト（14）: should mount the endpoints of the enabled features / should serve the endpoints of the enabled features / should render the code entry form pre-filled with the user_code of the query / should answer an unknown code with 400 and the reason-free message / should answer a matching code with the sign-in form and the binding cookie / should answer 401 with the error page without an OP session / should answer 403 with the error page when the OP session holds no binding cookie / should answer 429 once the last allowed attempt failed / should walk a browser through code entry, sign-in and approval to the completed screen / should hand OPTIONS $path to the provider ほか 4。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 応答は変わらないので、`page.tsx` を通すテスト（`page.test.tsx`、API と E2E のテスト）は変えず、移す前と同じ応答を返すことの確かめに使う。`page.test.tsx` が渡す自前のデバイスのストアは、テストの道具（`mountPage()`）がリクエストの依存にも重ねるようにした。ステップに渡す値は、ステップを直接呼ぶテスト（`steps/*.test.ts`）と、マッパーのテスト（`request.test.ts`）で確かめる。
+
+## deviceCookiesOf <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device/request.ts#deviceCookiesOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:device -->
+今まで 3 つのステップが `c.req.header('Cookie')` で読んでいた `Cookie` ヘッダーを取り出す。OP のセッションの Cookie と `user_code` のバインディング Cookie は、ステップがこのヘッダーから読む。ヘッダーが無いときに `null` を返すのも、今までの `?? null` と同じである。
+
+## submitDeviceDecision <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-decision.ts#submitDeviceDecision -->
+
+<!-- 自動要約: 宣言を `submitDeviceDecision(c, input)` から `submitDeviceDecision(deps, browser, input)` に変えた / 処理 `const deviceStore = deps.deviceAuthorizationStore`: 式を書き換えた / `parseSessionId()` の呼び出し: 引数の 式を書き換えた / 条件 `sessionId`: `deps.` を足した / `browserSessionStore.get()` を `deps.browserSessionStore.get()` に置き換えた / `await validateVerificationBinding()` の呼び出し: 引数の 式を書き換えた -->
+<!-- 届く先: hono:device -->
+ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`deviceAuthorizationStore`、`browserSessionStore`、`consentResolver`）と、ブラウザが送った `Cookie` ヘッダー（`deviceCookiesOf()`）、承認フォームの値を受け取る。Next.js の `/device/approve` の Route Handler からも同じステップを呼べるようにするためである。
+同意とグラントを記録するときのサブジェクトには、承認したレコードのサブジェクトの代わりに、OP のセッションのサブジェクトを渡す。`approveDeviceAuthorization()` がレコードに書くのと同じ値で、依存に型が付いたので、型の上で必ずある方を使う。グラント ID は承認で必ず作られるが、型の上では無いこともあるので、あるときだけ記録する（Next.js の Route Handler と同じ書き方）。照合、レコードの更新、記録する同意とグラント、返す結果は変わらない。
+
+## submitDeviceLogin <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-login.ts#submitDeviceLogin -->
+
+<!-- 自動要約: 宣言を `submitDeviceLogin(c, input)` から `submitDeviceLogin(deps, browser, input)` に変えた / 処理 `const deviceStore = deps.deviceAuthorizationStore`: 式を書き換えた / `await validateVerificationBinding()` の呼び出し: 引数の 式を書き換えた / `parseDeviceBindingSecret()` の呼び出し: 引数の 式を書き換えた / `userStore.authenticate()` を `deps.userStore.authenticate()` に置き換えた / `browserSessionStore.set()` を `deps.browserSessionStore.set()` に置き換えた -->
+<!-- 届く先: hono:device -->
+ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`deviceAuthorizationStore`、`browserSessionStore`、`userStore`）と、ブラウザが送った `Cookie` ヘッダー（`deviceCookiesOf()`）、ログインフォームの値を受け取る。Next.js の `/device/login` の Route Handler からも同じステップを呼べるようにするためである。確かめる順序（`user_code`、バインディング Cookie、`csrf_token`、認証情報）、失敗の回数の記録、作るセッション、返す結果は変わらない。
+
+## submitDeviceUserCode <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-user-code.ts#submitDeviceUserCode -->
+
+<!-- 自動要約: 宣言を `submitDeviceUserCode(c, submittedUserCode)` から `submitDeviceUserCode(deps, browser, submittedUserCode)` に変えた / 処理 `const deviceStore = deps.deviceAuthorizationStore`: 式を書き換えた / `parseSessionId()` の呼び出し: 引数の 式を書き換えた / 条件 `sessionId`: `deps.` を足した / `browserSessionStore.get()` を `deps.browserSessionStore.get()` に置き換えた / 処理 `const browserSessionStore = c.get('browserSession…` を消した -->
+<!-- 届く先: hono:device -->
+ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`deviceAuthorizationStore`、`browserSessionStore`）と、ブラウザが送った `Cookie` ヘッダー（`deviceCookiesOf()`）、フォームの `user_code` を受け取る。Next.js の `POST /device` の Route Handler からも同じステップを呼べるようにするためである。照合、作り直すバインディング、返す結果は変わらない。

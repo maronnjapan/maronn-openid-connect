@@ -467,10 +467,12 @@ OP が応答する `response_type` の一覧（`code` と、機能が応答す�
 
 ## registerClient <!-- nextjs:app/(dynamic-client-registration)/register/route.ts#registerClient -->
 
-<!-- 自動要約: ステップ「ボディを読む前にヘッダーを確かめる」 を足した / 条件 `!isJson(request.headers.get('Content-Type') ?? '')` を消した / 処理 `const declaredLength = Number(request.headers.get…` を消した / 条件 `Number.isFinite(declaredLength) && declaredLength > config.maxRegistr…` を消した / `['code', ...responseTypesOf()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
+<!-- 自動要約: 宣言を `registerClient(request)` から `registerClient(deps, request)` に変えた / ステップ「登録してよいリクエストか確かめる」 を足した / ステップ「ボディを読む前にヘッダーを確かめる」 を足した / `loadSigningKeys()` の呼び出し を `parseRegistrationRequest()` の呼び出し に置き換えた / `registrationBodyOf()` の呼び出し を足した / 条件 `!isJson(request.headers.get('Content-Type') ?? '')` を消した -->
 <!-- 届く先: nextjs:register -->
-受け付ける `response_types` を、自分で並べていた `['code', ...responseTypesOf(features)]` の代わりに、Hono と同じ `supportedResponseTypesOf(features)` から得る。値は変わらない。
-Hono のパイプラインにステップ `[check-request-headers]` を足したので、`Content-Type` と `Content-Length` で拒否する処理を `[parse-request]` のブロックから分け、同じ名前のブロックにした。処理と順序は変えず、マーカーを足しただけなので、応答は変わらない。`endpoint.ts` のステップの並びも Hono と同じにする（層の lint の `steps-differ`）。
+クライアント登録エンドポイントのブロックを、Hono のパイプラインと同じ並びとマーカーで、共有のステップを呼ぶ形にした。依存とリクエストを受け取り、応答の記述を返す。リクエストの値は、各ブロックが自分のステップの読む分だけをマッパー（`initialAccessTokenOf()`、`registrationHeadersOf()`、`registrationBodyOf()`）で取り出すので、ヘッダーで拒否するリクエストのボディは今までどおり読まない。
+今まで `try` の外にあった `[verify-initial-access-token]` のブロックも `try` の中に入り、401 はステップが投げて `[respond-error]` のブロックが返す。ステータス、`WWW-Authenticate`、キャッシュのヘッダーは変わらない。設定の `verifyInitialAccessToken` が投げたときは、Next.js の既定の 500 ではなく、ほかのステップが投げたときと同じ応答（登録のエラーなら 400、それ以外はキャッシュさせない 500 の `server_error`）になる。
+署名鍵は `[parse-request]` のブロックで読み込まず、`POST` が `dependencies()` で依存とともに読み込む。ID トークンと UserInfo の鍵は、今までの `loadSigningKeys()` と同じ集合である。設定とストアは、dynamic-client-registration の機能の `context` のフックが依存に入れた、今までと同じオブジェクトを読む。
+ブロックの中で鍵を読み込まなくなったので、署名鍵の検証（`validateSigningKeySet()` から呼ぶ core の関数）は根から届かなくなり、根から届く core の関数は Hono の登録エンドポイントと同じになる。
 
 ## publishJwks <!-- nextjs:app/.well-known/jwks.json/route.ts#publishJwks -->
 
@@ -1948,3 +1950,98 @@ Next.js の同じ関数と同じ形で、Next.js に移すときに同じファ�
 <!-- 届く先: hono:register -->
 リクエストコンテキストではなく、使う依存（`dynamicClientRegistrationConfig`）だけを受け取る。今まで `c.get()` で読んでいたものと同じ設定である。
 ソフトウェアステートメントを求める条件と、適用の仕方は変えない。
+
+## registerDpopClientMetadata <!-- nextjs:app/_oidc-provider/features/dpop/steps/validate-dpop-client-metadata.ts#registerDpopClientMetadata -->
+
+<!-- 自動要約: app/_oidc-provider/features/dpop/register.ts から移した / `return { dpopRejection }`: 式を書き換えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:register -->
+`features/dpop/register.ts` の関数を、Hono と同じ内容の共有のステップに移した（import の拡張子だけが違う）。`dpop_bound_access_tokens` が真偽値でないときの拒否は、`Response` の代わりに、同じステータス、ボディ、キャッシュのヘッダーの記述で返す。ブロックはその記述をそのまま返し、`POST` の `toResponse()` がレスポンスにして `withCors()` が CORS のヘッダーを付けるので、応答は変わらない。登録する値と拒否する値も変えない。
+
+## initialAccessTokenOf <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/request.ts#initialAccessTokenOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のマッパー。`[verify-initial-access-token]` のブロックで、今までと同じく `Authorization` のヘッダーを読む。ボディは読まない。
+
+## registrationBodyOf <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/request.ts#registrationBodyOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のマッパー。今までの `request.text()` と同じく、ヘッダーを確かめた後の `[parse-request]` のブロックでボディを一度だけ読む。読めなければ投げる代わりに `null` を返し、`parseRegistrationRequest()` が投げるので、今までどおりキャッシュさせない 500 の `server_error` になる。
+
+## registrationHeadersOf <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/request.ts#registrationHeadersOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のマッパー。`[check-request-headers]` のブロックで、今までと同じく `Content-Type` と `Content-Length` を読む。ボディは読まない。
+
+## noStore <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/response.ts#noStore -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のファイルにある関数。応答の記述に、今までの `registrationJson()` と `registration401()` が付けていた `Cache-Control: no-store` と `Pragma: no-cache` を足して返す。ステップが指定したヘッダー（401 の `WWW-Authenticate`）は残すので、付くヘッダーは変わらない。
+
+## checkRegistrationRequestHeaders <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/check-request-headers.ts#checkRegistrationRequestHeaders -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のステップ。今までの `[check-request-headers]` のブロックと同じ順に、`Content-Type` が `application/json` でないリクエストと、`Content-Length` が `maxRegistrationBodyBytes` を超えるリクエストを、ボディを読まずに 400 の `invalid_client_metadata` にする。応答を返す代わりに `RegistrationEndpointError` を投げ、`[respond-error]` のブロックが同じ応答を返す。
+
+## parseRegistrationRequest <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/parse-request.ts#parseRegistrationRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じく、`parseClientRegistrationBody()` でボディの大きさと JSON の形を確かめ、`software_statement` をほかのメタデータから分ける。ボディを読めなかったとき（`null`）は投げて、今までどおり 500 の `server_error` にする。
+署名鍵の読み込みは、このブロックから `POST` の `dependencies()` に移った。
+
+## respondRegistrationError <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/respond-error.ts#respondRegistrationError -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のステップ。今までの `catch` の処理と同じく、登録のエラーは形で見分けて 400 の `error` と `error_description` に、ほかの値は 500 の `server_error` にし、キャッシュさせない記述で返す。ステップが投げる `RegistrationEndpointError`（ヘッダーの確認の 400、初期アクセストークンの 401、登録数の上限の 429）には、その記述を返す。どれも今まで各ブロックが返していた応答と同じである。
+
+## respondRegistration <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/respond.ts#respondRegistration -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のステップ。今までの `registrationJson(…, 201)` と同じボディとヘッダーの、201 の記述を返す。レスポンスにするのは `POST` の `toResponse()` である。
+
+## inventoryCapError <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/store-client.ts#inventoryCapError -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のステップのファイルにある関数。今までの二つの `registrationJson(…, 429)` と同じ、固定のボディの 429 の `too_many_registrations` を、投げるエラーとして作る。`Retry-After` を付けないことも変わらない。
+
+## storeRegisteredClient <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/store-client.ts#storeRegisteredClient -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のステップ。今までの `[store-client]` のブロックと同じく、保存の前と後で登録数を数え、`client_secret` をハッシュにしてから `toClientRegistration()` のレコードを保存し、同時の登録で上限を超えたらこの登録を削除して 429 にする。
+ストアと設定は、ルートが読み込んでいた `dynamicClientStore` と `dynamicClientRegistrationConfig` の代わりに、dynamic-client-registration の機能の `context` のフックが依存に入れたものを読む。どちらも同じオブジェクトである。
+
+## validateRegistrationMetadata <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.ts#validateRegistrationMetadata -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のステップ。今までの `[validate-metadata]` のブロックと同じ選択肢で `validateClientMetadata()` を呼び、`buildRegisteredClient()` でクライアントを作る。補助の関数（`registrableGrantTypes()` など）も、ルートから同じ内容のまま同じファイルに移った。
+登録できる署名アルゴリズムは、ブロックで読み込んだ鍵の代わりに、依存の `idTokenSigningKeys` と `userinfoSigningKeys` から得る。どちらも `loadSigningKeys()` が返すのと同じ集合なので、受け付ける値は変わらない。プロバイダーの設定も、依存の `config`（`provider.ts` の `config` と同じオブジェクト）から読む。
+
+## verifyRegistrationAccess <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/verify-initial-access-token.ts#verifyRegistrationAccess -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:register -->
+Hono と同じ内容の共有のステップ。今までの `[verify-initial-access-token]` のブロックと同じく、設定に `verifyInitialAccessToken` がなければ通し、`Bearer` トークンがなければエラーコードのない 401、設定の関数が拒否したら `invalid_token` の 401 にする。応答を返す代わりに、同じヘッダーの記述を持つ `RegistrationEndpointError` を投げる。
+設定は依存の `dynamicClientRegistrationConfig`（ルートが読み込んでいたのと同じオブジェクト）から読む。
+
+## resolveRegistrationMetadata <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/verify-software-statement.ts#resolveRegistrationMetadata -->
+
+<!-- 自動要約: app/(dynamic-client-registration)/register/route.ts から移した / 宣言を `resolveRegistrationMetadata(config, registration)` から `resolveRegistrationMetadata(deps, registration)` に変えた / 処理 `const config = deps.dynamicClientRegistrationConf…` を足した -->
+<!-- 届く先: nextjs:register -->
+ルートの関数を、Hono と同じ内容の共有のステップに移した。設定を引数で受け取る代わりに、依存の `dynamicClientRegistrationConfig`（同じオブジェクト）から読む。ソフトウェアステートメントを求める条件と、適用の仕方は変えない。
+
+## POST <!-- nextjs:app/(dynamic-client-registration)/register/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return withCors(request, clientCors, …)`: 引数の 式を書き換えた / `registerClient()` の呼び出し: 引数 `deps` を足した / `toResponse()` の呼び出し を足した / `withCors()` の呼び出し: 引数の 式を書き換えた -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、`registerClient()` に渡す。返った応答の記述を `toResponse()` でレスポンスにし、今までどおり `clientCors` のヘッダーを付ける。
+署名鍵を読み込めないときは、リクエストを確かめる前に 503 の `server_error`（`signingKeysUnavailable()`）で応答する。今までは `[parse-request]` のブロックで鍵を読み込んだので、初期アクセストークンの 401 と、`Content-Type` と `Content-Length` の 400 が先に返っていた。鍵を読み込んでから応答するのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。

@@ -6,7 +6,7 @@ import {
   type DynamicClientRegistrationConfig,
 } from '../dynamic-client-registration/config';
 import { dynamicClientStore } from '../dynamic-client-registration/store';
-import { registerDpopClientMetadata } from './register';
+import { registerDpopClientMetadata } from './steps/validate-dpop-client-metadata';
 
 // The dynamically registered clients live in one store for the whole process
 // (features/dynamic-client-registration/store.ts), and
@@ -180,5 +180,14 @@ describe('registerDpopClientMetadata', () => {
     });
     expect(client).toEqual({ clientId: 'dcr-1', metadata: { redirect_uris: [REDIRECT_URI] } });
     expect(metadata).toEqual({ redirect_uris: [REDIRECT_URI], dpop_bound_access_tokens: true });
+  });
+
+  // RFC 7591 §3.2.2: the refusal has the form of the registration errors, and like them it is never cached.
+  it('should describe the refusal of a value that is not a boolean as a 400 invalid_client_metadata, never cached', () => {
+    const client = { clientId: 'dcr-1', metadata: { redirect_uris: [REDIRECT_URI] } };
+
+    expect(registerDpopClientMetadata({ redirect_uris: [REDIRECT_URI], dpop_bound_access_tokens: 'true' }, client)).toEqual({
+      dpopRejection: { status: 400, headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' }, body: NOT_A_BOOLEAN },
+    });
   });
 });

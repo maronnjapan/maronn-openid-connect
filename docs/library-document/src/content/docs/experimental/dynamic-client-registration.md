@@ -211,7 +211,9 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/dynamic-client-registration/store.ts` | 動的登録クライアントの in-memory ストア、保存するレコードの組み立て、設定済みのクライアント解決と鍵解決へ合成する `withDynamicallyRegisteredClients()` / `withDynamicallyRegisteredClientKeys()` |
 | `features/dynamic-client-registration/feature.ts` | `/register` のルート、`registration_endpoint` メタデータ、リクエストのコンテキストでのクライアント解決と鍵解決への合成 |
 
-Next.js では、`(dynamic-client-registration)/register/route.ts` がエンドポイント（ステップの並びは隣の `endpoint.ts`）で、設定とストアは `_oidc-provider/features/dynamic-client-registration/` にあります。
+Next.js では、`(dynamic-client-registration)/register/route.ts` がエンドポイント（ステップの並びは隣の `endpoint.ts`）です。
+そのブロックは、Hono などと同じステップ（`_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/`）を同じ順に呼びます。
+設定とストアは `_oidc-provider/features/dynamic-client-registration/` にあります。
 
 ## 受理するメタデータ
 

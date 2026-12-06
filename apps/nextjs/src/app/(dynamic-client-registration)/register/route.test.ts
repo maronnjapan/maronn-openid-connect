@@ -8,7 +8,11 @@ import {
   type DynamicClientRegistrationConfig,
 } from '../../_oidc-provider/features/dynamic-client-registration/config';
 import { dynamicClientStore } from '../../_oidc-provider/features/dynamic-client-registration/store';
-import { POST, registrableGrantTypes, registrableScopes } from './route';
+import {
+  registrableGrantTypes,
+  registrableScopes,
+} from '../../_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata';
+import { POST } from './route';
 
 const REDIRECT_URIS = ['https://rp.example.com/callback'];
 const defaults: DynamicClientRegistrationConfig = { ...dynamicClientRegistrationConfig };
@@ -345,28 +349,67 @@ describe('POST /register', () => {
     expect(await response.json()).toEqual({ error: 'invalid_client_metadata', error_description: 'request body must be a JSON object' });
   });
 
-  // The signing keys are loaded once the media type and the declared length passed, before the body is read.
-  it('should answer 503 when the signing keys cannot be loaded, after the media type and declared length checks and before reading the body', async () => {
+  // Like the other endpoints of every framework, the endpoint stops when the signing keys cannot be loaded,
+  // before it checks the request: neither the initial access token nor the headers answer first, and the
+  // body is not read.
+  it('should answer 503 with the CORS headers when the signing keys cannot be loaded, before it checks the request or reads the body', async () => {
     failToLoadSigningKeys();
+    configure({ verifyInitialAccessToken: () => true });
     const request = new Request(`${TEST_ISSUER}/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'text/plain', Origin: TEST_ISSUER },
       body: JSON.stringify({ redirect_uris: REDIRECT_URIS }),
     });
     const text = vi.spyOn(request, 'text');
 
-    const otherMediaType = await register({ redirect_uris: REDIRECT_URIS }, { 'Content-Type': 'text/plain' });
-    const tooLong = await register(
-      { redirect_uris: REDIRECT_URIS },
-      { 'Content-Length': String(dynamicClientRegistrationConfig.maxRegistrationBodyBytes + 1) },
-    );
-    const json = await POST(request);
+    const response = await POST(request);
 
-    expect(otherMediaType.status).toBe(400);
-    expect(tooLong.status).toBe(400);
-    expect(json.status).toBe(503);
-    expect(await json.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
+    expect(response.status).toBe(503);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(TEST_ISSUER);
+    expect(await response.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
     expect(text).not.toHaveBeenCalled();
+  });
+
+  // A body the OP cannot read is its own failure, answered like every other one: JSON, never cached.
+  it('should answer 500 server_error, never cached, when the body cannot be read', async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.error(new Error('the connection was reset'));
+      },
+    });
+
+    const response = await POST(
+      new Request(`${TEST_ISSUER}/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        duplex: 'half',
+      } as RequestInit),
+    );
+
+    expect({ status: response.status, cacheControl: response.headers.get('Cache-Control'), body: await response.json() }).toEqual({
+      status: 500,
+      cacheControl: 'no-store',
+      body: { error: 'server_error' },
+    });
+  });
+
+  // The verifier of the config is the application's code: when it throws, the endpoint answers like any
+  // other failure of its own, instead of leaving the error to Next.js.
+  it('should answer 500 server_error, never cached, when the verifyInitialAccessToken of the config throws', async () => {
+    configure({
+      verifyInitialAccessToken: () => {
+        throw new Error('the token service is down');
+      },
+    });
+
+    const response = await register({ redirect_uris: REDIRECT_URIS }, { Authorization: 'Bearer initial-token' });
+
+    expect({ status: response.status, cacheControl: response.headers.get('Cache-Control'), body: await response.json() }).toEqual({
+      status: 500,
+      cacheControl: 'no-store',
+      body: { error: 'server_error' },
+    });
   });
 
   it('should answer an unexpected failure of the store with an uncacheable 500 server_error', async () => {

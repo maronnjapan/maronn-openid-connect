@@ -342,7 +342,7 @@ dpop を無効にして生成すると、`features/dpop/` とこれらのブロ�
 - DPoP proof の鍵を、クライアントが登録した鍵に限る: `proof.ts` の `verifyDpopRequestProof()` で、`ClientKeyResolver` の `dpop` の用途の鍵と照らし合わせる
 - リフレッシュトークンを束縛するクライアントを変える: `binding.ts` の `selectDpopRefreshTokenJkt()`
 - nonce を求める条件を変える: `server-nonce.ts` の `authorizationServerNonceOf()` / `resourceServerNonceOf()`。nonce の形は `nonce.ts`
-- エラーの応答を変える: トークンエンドポイント、PAR エンドポイント、UserInfo エンドポイントは `error-responses.ts`。認可エンドポイントは `validateDpopJktParameter()`（Hono / Express / Fastify は `steps/validate-dpop-jkt.ts`、Next.js は `authorize.ts`）、動的クライアント登録は `registerDpopClientMetadata()`（`steps/validate-dpop-client-metadata.ts`、Next.js は `register.ts`）が応答を作る
+- エラーの応答を変える: トークンエンドポイント、PAR エンドポイント、UserInfo エンドポイントは `error-responses.ts`。認可エンドポイントは `validateDpopJktParameter()`（Hono / Express / Fastify は `steps/validate-dpop-jkt.ts`、Next.js は `authorize.ts`）、動的クライアント登録は `registerDpopClientMetadata()`（`steps/validate-dpop-client-metadata.ts`）が応答を作る
 
 ## 運用の注意
 

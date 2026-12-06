@@ -1,4 +1,4 @@
-import { noStore } from '../response.js';
+import { noStore, type RevocationEndpointResponse } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -15,7 +15,7 @@ export const meta = step({
 });
 
 /**
- * ボディが空の 200 で応答する。
+ * ボディが空の 200 を返す。
  *
  * トークンを失効させたときも、トークンが見つからなかったときも、同じレスポンスを返す（RFC 7009 §2.2）。
  * 同じにするので、クライアントはレスポンスの違いから、どのトークンの値が存在するかを探れない。
@@ -23,7 +23,6 @@ export const meta = step({
  *
  * @spec RFC 7009 §2.2
  */
-export function respondRevocation(c: any): Response {
-  noStore(c);
-  return c.body(null, 200);
+export function respondRevocation(): RevocationEndpointResponse {
+  return noStore({ status: 200 });
 }

@@ -1,5 +1,5 @@
 import { RevocationError, TokenError } from '@maronn-openid-connect/core';
-import { RevocationEndpointError, noStore } from '../response.js';
+import { RevocationEndpointError, noStore, type RevocationEndpointResponse } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 
 export const meta = step({
@@ -16,7 +16,7 @@ export const meta = step({
 });
 
 /**
- * ステップの失敗に、OAuth のエラーレスポンスで応答する。
+ * ステップの失敗を、OAuth のエラーレスポンスにして返す。
  *
  * 投げられた値によって、次のように応答する。
  * - `RevocationEndpointError`: ステップが決めたレスポンス（400 の不正なリクエスト）を、そのヘッダーとともにそのまま返す。
@@ -28,20 +28,16 @@ export const meta = step({
  * @spec RFC 7009 §2.2.1
  * @spec RFC 6749 §5.2
  */
-export function respondRevocationError(c: any, error: unknown): Response {
-  noStore(c);
+export function respondRevocationError(error: unknown): RevocationEndpointResponse {
   if (error instanceof RevocationEndpointError) {
-    for (const [name, value] of Object.entries(error.response.headers ?? {})) {
-      c.header(name, value);
-    }
-    return c.json(error.response.body, error.response.status);
+    return noStore(error.response);
   }
   if (error instanceof TokenError || error instanceof RevocationError) {
-    if (error.wwwAuthenticate) c.header('WWW-Authenticate', error.wwwAuthenticate);
-    return c.json(
-      { error: error.error, error_description: error.errorDescription },
-      error.statusCode,
-    );
+    return noStore({
+      status: error.statusCode,
+      body: { error: error.error, error_description: error.errorDescription },
+      headers: error.wwwAuthenticate ? { 'WWW-Authenticate': error.wwwAuthenticate } : undefined,
+    });
   }
-  return c.json({ error: 'server_error' }, 500);
+  return noStore({ status: 500, body: { error: 'server_error' } });
 }

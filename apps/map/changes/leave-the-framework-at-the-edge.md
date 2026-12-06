@@ -234,16 +234,6 @@ nonce を作る前に拒否する二つの場合（`DPoP` ヘッダーの形が�
 テストは、`outboundFetch` を組み立ての後に `c.set()` で差し替えず、オプションで渡す形に変えた。
 ステップが読む依存は、組み立てのときに決まるためである。
 
-## authenticateRevocationClient <!-- hono:oidc-provider/features/revocation/endpoints/revocation/steps/authenticate-client.ts#authenticateRevocationClient -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
-<!-- 届く先: hono:revocation -->
-共有の `verifyPresentedClientCredential()` が依存を受け取るようになったので、`dependenciesOf(c)` で渡す。
-このエンドポイントのステップを依存の上に移すまでの、移行の形である。
-
-<!-- 関連するテスト（16）: should return the client_id of a client authenticated with client_secret_basic / should return the client_id of a client authenticated with client_secret_post / should reject a wrong client_secret with invalid_client / should reject a confidential client that presents only its client_id with invalid_client / should return the client_id of a client authenticated with a client assertion for the revocation endpoint / should reject a client assertion for the token endpoint with invalid_client / should return the client_id of a public client that presents only its client_id / should reject a public client that presents a client_secret with invalid_client / should revoke a refresh token with the access tokens of its grant and answer 200 with an empty body / should answer 200 for a token the provider never issued ほか 6。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: クライアントの認証の結果は変わらないので、既存のテストは移す前と同じ結果を返すことの確かめに使う。
-
 ## processEndSessionRequest <!-- hono:oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts#processEndSessionRequest -->
 
 <!-- 自動要約: `idTokenHintJwks()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した / 条件 `jwks === undefined` を消した -->
@@ -1334,3 +1324,74 @@ JWT にする内容、呼び出し元に見せる範囲、RS256 の鍵を選ぶ�
 <!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return withCors(request, clientCors, …)`: 引数の 式を書き換えた / `introspect()` の呼び出し: 引数 `deps` を足した / `toResponse()` の呼び出し を足した / `withCors()` の呼び出し: 引数の 式を書き換えた -->
 <!-- 届く先: なし -->
 依存を `dependencies()` で受け取り、署名鍵を読み込めなければ、今までの `[load-signing-keys]` のブロックと同じ 503（`signingKeysUnavailable()`）で応答する。読み込めれば `introspect()` を呼び、返った応答の記述を `toResponse()` でレスポンスにする。どちらにも、今までどおり `clientCors` のヘッダーを付ける。どの応答にも付けるヘッダーは無いので、トークンエンドポイントと違い `responseHeaders` は用意しない。
+
+## revoke <!-- hono:oidc-provider/features/revocation/endpoints/revocation/pipeline.ts#revoke -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:revocation -->
+失効エンドポイントのブロックを、依存とリクエストを受け取り応答の記述を返す関数に移す。
+ルートは `dependenciesOf()` と `c.req.raw` を渡し、返った記述を `sendResponse()` でルーターのレスポンスにするだけになる。どの応答にも付けるヘッダーは無いので、`responseHeaders` は持たない。
+ブロックの並び、マーカー、ステップが投げたら `respondRevocationError()` で応答する形は変えない。
+地図の根は、ブロックを持つこの関数になる。ルートの登録の行は根の外に出るので、理由付きの追えない配線として残る。
+
+<!-- 関連するテスト（8）: should revoke a refresh token with the access tokens of its grant and answer 200 with an empty body / should answer 200 for a token the provider never issued / should let a public client revoke its own token with its client_id / should answer 400 invalid_grant for a token issued to another client / should answer 401 invalid_client with a Basic challenge for a wrong client_secret / should hand OPTIONS $path to the provider / should hand OPTIONS $path to the provider / should authenticate a client assertion at the revocation endpoint。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 失効の応答（ステータス、空のボディ、エラーのボディ、`WWW-Authenticate`、no-store）は変わらないので、アプリを通す既存のテストは移す前と同じ応答を返すことの確かめに使う。ステップを直接呼ぶテストは新しい引数に合わせて直し、マッパーのテスト（request.test.ts）と `noStore()` のテスト（response.test.ts）を足した。
+
+## revocationRequestOf <!-- hono:oidc-provider/features/revocation/endpoints/revocation/request.ts#revocationRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:revocation -->
+失効リクエストから、ステップが読む値（`Content-Type`、`Authorization`、ボディ）を Web 標準の `Request` で取り出すマッパーを足す。
+ボディはここで一度だけ読み、`Content-Type` を確かめる前に読む。Hono の `c.req.text()` のキャッシュは通らないので、前のミドルウェアがボディを読んでいると `null` になり、`parseRevocationRequest()` が 500 の `server_error` にする。
+投げずに生の値を返し、確かめるのはステップに任せる。
+
+## parseRevocationRequest <!-- hono:oidc-provider/features/revocation/endpoints/revocation/steps/parse-request.ts#parseRevocationRequest -->
+
+<!-- 自動要約: 宣言を `parseRevocationRequest(c)` から `parseRevocationRequest(input)` に変えた / 条件 `!isFormUrlEncoded(input.contentType ?? '')`: 式を書き換えた / `isFormUrlEncoded()` の呼び出し: 引数の 式を書き換えた / 条件 `input.body === null` を足した（失敗で抜ける） / 処理 `const params = Object.fromEntries(new URLSearchPa…`: 引数の 式を書き換えた / `return { params, authorization }`: `: input.authorization ?? ''` を足した -->
+<!-- 届く先: hono:revocation -->
+リクエストコンテキストを受け取らず、マッパー（`revocationRequestOf()`）が取り出した値を受け取る同期の関数にする。
+`Content-Type` を最初に確かめる順は変えない。ボディを読めなかったとき（`null`）は、移す前に `c.req.text()` が投げたときと同じく、投げて 500 の `server_error` にする。
+ボディの解析（繰り返したパラメーターは最後の値）は変えない。値を文字列にし直す処理は、`URLSearchParams` の値がもともと文字列なので除いた。
+
+## resolveRevocationTokenTarget <!-- hono:oidc-provider/features/revocation/endpoints/revocation/steps/resolve-token.ts#resolveRevocationTokenTarget -->
+
+<!-- 自動要約: 宣言を `resolveRevocationTokenTarget(c, params, authenticatedClientId)` から `resolveRevocationTokenTarget(deps, params, authenticatedClientId)` に変えた / 処理 `const resolvers = deps.revocationResolvers`: 式を書き換えた -->
+<!-- 届く先: hono:revocation -->
+リクエストコンテキストではなく、使う依存（`revocationResolvers`）だけを受け取る。revocation の機能が依存に足すリゾルバで、今まで `c.get()` で読んでいたものと同じである。
+`token` と呼び出し元の確認、`token_type_hint` で探す順は変えない。
+
+## respondRevocationError <!-- hono:oidc-provider/features/revocation/endpoints/revocation/steps/respond-error.ts#respondRevocationError -->
+
+<!-- 自動要約: 宣言を `respondRevocationError(c, error)` から `respondRevocationError(error)` に変えた / `return noStore(error.response)`: `c.json()` を `noStore()` に置き換えた / `return noStore(error.response)`: 引数 `error.response` を足した / `return noStore(error.response)`: 引数 `error.response.body` を消した / `return noStore(error.response)`: 引数 `error.response.status` を消した / `noStore()` の呼び出し を足した（2 箇所） -->
+<!-- 届く先: hono:revocation -->
+フレームワークのレスポンスを作らず、OAuth のエラーレスポンスを記述として返す。
+投げられた値ごとのステータス、ボディ、`WWW-Authenticate` と、キャッシュさせないヘッダーは変えない。`RevocationEndpointError` が指定したヘッダーを、キャッシュさせないヘッダーより優先することも変えない。
+
+## respondRevocation <!-- hono:oidc-provider/features/revocation/endpoints/revocation/steps/respond.ts#respondRevocation -->
+
+<!-- 自動要約: 宣言を `respondRevocation(c)` から `respondRevocation()` に変えた / `return noStore({ status })`: `c.body()` を `noStore()` に置き換えた / `return noStore({ status })`: 引数 `{ status: 200 }` を足した / `return noStore({ status })`: 引数 `null` を消した / `return noStore({ status })`: 引数 `200` を消した / `noStore()` の呼び出し を足した -->
+<!-- 届く先: hono:revocation -->
+フレームワークのレスポンスを作らず、ボディの無い 200 に `noStore()` でキャッシュさせないヘッダーを付けた記述を返す。
+レスポンスにするのは縁の `sendResponse()` で、ボディの無い記述は今までと同じ空のボディの 200 になる。CORS のミドルウェアが付けたヘッダーも残る。
+
+## revokeToken <!-- hono:oidc-provider/features/revocation/endpoints/revocation/steps/revoke-token.ts#revokeToken -->
+
+<!-- 自動要約: 宣言を `revokeToken(c, token, resolved, authenticatedClientId)` から `revokeToken(deps, token, resolved, authenticatedClientId)` に変えた / 処理 `const resolvers = deps.revocationResolvers`: 式を書き換えた -->
+<!-- 届く先: hono:revocation -->
+リクエストコンテキストではなく、使う依存（`revocationResolvers`）だけを受け取る。
+ほかのクライアントのトークンを拒むこと、見つからないトークンでは何もしないこと、リフレッシュトークンを失効させたら同じグラントのアクセストークンも失効させることは変えない。
+
+## authenticateRevocationClient <!-- hono:oidc-provider/features/revocation/endpoints/revocation/steps/authenticate-client.ts#authenticateRevocationClient -->
+
+<!-- 自動要約: 宣言を `authenticateRevocationClient(c, params, authorization)` から `authenticateRevocationClient(deps, params, authorization)` に変えた / 処理 `const tokenClientResolver = deps.tokenClientResol…`: 式を書き換えた / `await verifyPresentedClientCredential()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:revocation -->
+リクエストコンテキストではなく、使う依存（クライアントの認証の依存と `tokenClientResolver`）だけを受け取り、共有の `verifyPresentedClientCredential()` にそのまま渡す。
+前の変更で `dependenciesOf(c)` で渡していた、移行の形を終える。クライアントを認証する内容と順序、パブリッククライアントを `client_id` だけで通すことは変えない。
+
+## noStore <!-- hono:oidc-provider/features/revocation/endpoints/revocation/response.ts#noStore -->
+
+<!-- 自動要約: 宣言を `noStore(c)` から `noStore(response)` に変えた / `return { ...response, headers }` を足した / 処理 `c.header('Cache-Control', 'no-store')` を消した / 処理 `c.header('Pragma', 'no-cache')` を消した / 処理 `終わり` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:revocation -->
+リクエストコンテキストにヘッダーを設定せず、応答の記述に `Cache-Control: no-store` と `Pragma: no-cache` を足して返す。
+レスポンスが指定したヘッダーを同じ名前なら優先するのは、今まで `noStore(c)` の後に `c.header()` でヘッダーを設定していた順と同じである。
+CIBA とデバイス認可のエンドポイントの `response.ts` にも同じ名前の関数があり、それぞれのエンドポイントを移すときに同じ形にする。

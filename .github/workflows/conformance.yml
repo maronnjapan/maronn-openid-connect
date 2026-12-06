@@ -14,6 +14,9 @@ on:
           - hybrid
           - dynamic
           - config
+          - formpost-basic
+          - formpost-implicit
+          - formpost-hybrid
       sample_app:
         description: "Sample OP app to test"
         required: false

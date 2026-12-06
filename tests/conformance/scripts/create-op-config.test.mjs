@@ -9,6 +9,9 @@ import {
   BASIC_OP_TEST_PLAN,
   CONFIG_OP_TEST_PLAN,
   DYNAMIC_OP_TEST_PLAN,
+  FORMPOST_BASIC_OP_TEST_PLAN,
+  FORMPOST_HYBRID_OP_TEST_PLAN,
+  FORMPOST_IMPLICIT_OP_TEST_PLAN,
   HYBRID_OP_TEST_PLAN,
   IMPLICIT_OP_TEST_PLAN,
   opTestPlan,
@@ -311,7 +314,9 @@ describe('createOpConformanceArtifacts', () => {
       assert.throws(
         () => createOpConformanceArtifacts({ plan: 'fapi' }),
         {
-          message: 'Unsupported CONFORMANCE_PLAN "fapi". Expected one of: basic, implicit, hybrid, dynamic, config',
+          message:
+            'Unsupported CONFORMANCE_PLAN "fapi". Expected one of: basic, implicit, hybrid, dynamic, config, ' +
+            'formpost-basic, formpost-implicit, formpost-hybrid',
         },
       );
     });
@@ -383,6 +388,53 @@ describe('createOpConformanceArtifacts', () => {
       });
     });
   });
+
+  describe('OIDF Form Post OP static client configuration', () => {
+    // The suite runs the modules of the Basic OP, Implicit OP and Hybrid OP
+    // plans with response_mode=form_post and changes no other variant
+    // (AbstractFormPostTestPlan), so each Form Post OP plan needs the static
+    // clients of the plan whose modules it runs, registered for its own alias.
+    const options = {
+      opIssuer: 'https://op-tls:3443',
+      suiteBaseUrl: 'https://conformance-nginx:8443',
+      sampleApp: 'hono-cloudflare',
+    };
+
+    for (const [plan, basePlan, displayName] of [
+      ['formpost-basic', 'basic', 'Form Post Basic OP'],
+      ['formpost-implicit', 'implicit', 'Form Post Implicit OP'],
+      ['formpost-hybrid', 'hybrid', 'Form Post Hybrid OP'],
+    ]) {
+      it(`should register the static clients of the ${basePlan} plan for the callback of the ${plan} plan`, () => {
+        const artifacts = createOpConformanceArtifacts({ ...options, plan });
+        const baseArtifacts = createOpConformanceArtifacts({ ...options, plan: basePlan });
+        const callbackUri = `https://conformance-nginx:8443/test/a/maronn-${plan}-op/callback`;
+
+        assert.deepEqual(
+          artifacts.clients,
+          baseArtifacts.clients.map((client) => ({
+            ...client,
+            redirectUris: [callbackUri, `${callbackUri}?dummy1=lorem&dummy2=ipsum`],
+          })),
+        );
+      });
+
+      it(`should configure the suite clients of the ${basePlan} plan under the alias of the ${plan} plan`, () => {
+        const artifacts = createOpConformanceArtifacts({ ...options, plan });
+        const baseArtifacts = createOpConformanceArtifacts({ ...options, plan: basePlan });
+
+        assert.deepEqual(artifacts.config, {
+          ...baseArtifacts.config,
+          alias: `maronn-${plan}-op`,
+          description: `maronn-openid-connect ${displayName} certification check for the Hono Cloudflare sample`,
+        });
+      });
+
+      it(`should expect no skipped module in the ${plan} plan`, () => {
+        assert.deepEqual(createOpConformanceArtifacts({ ...options, plan }).expectedSkips, []);
+      });
+    }
+  });
 });
 
 describe('writeOpConformanceArtifacts', () => {
@@ -426,10 +478,10 @@ describe('run-suite-runner.sh', () => {
 
 describe('run-op.sh', () => {
   describe('sample OP startup environment', () => {
-    // The Basic OP and Hybrid OP plans have modules that exchange an
-    // authorization code without PKCE (README); the Implicit OP plan issues no
-    // authorization code.
-    it('should enable non-PKCE authorization code flow for the Basic OP and Hybrid OP plans only', () => {
+    // The Basic OP and Hybrid OP plans, and the Form Post OP plans that run
+    // their modules, have modules that exchange an authorization code without
+    // PKCE (README); the Implicit OP plans issue no authorization code.
+    it('should enable non-PKCE authorization code flow for the plans that exchange a code without PKCE only', () => {
       const runScript = readFileSync(join(scriptDir, 'run-op.sh'), 'utf8');
       const compose = readFileSync(join(scriptDir, '../docker-compose.yml'), 'utf8');
 
@@ -438,6 +490,9 @@ describe('run-op.sh', () => {
       assert.match(runScript, /\n  hybrid\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1\n/);
       assert.match(runScript, /\n  dynamic\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1\n/);
       assert.match(runScript, /\n  config\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=0\n/);
+      assert.match(runScript, /\n  formpost-basic\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1\n/);
+      assert.match(runScript, /\n  formpost-implicit\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=0\n/);
+      assert.match(runScript, /\n  formpost-hybrid\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1\n/);
       assert.match(
         runScript,
         /export OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW="\$\{OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW:-\$\{DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW\}\}"/,
@@ -743,6 +798,61 @@ describe('opTestPlan', () => {
         'identity_chaining_requested_token_types_supported',
         'authorization_grant_profiles_supported',
       ]);
+    });
+  });
+
+  describe('Form Post OP plans', () => {
+    // server_metadata and client_registration are left to the tester, as in
+    // the Basic OP, Implicit OP and Hybrid OP plans whose modules they run.
+    it('should run every module of each plan when the manual review ones are kept', () => {
+      assert.equal(
+        FORMPOST_BASIC_OP_TEST_PLAN,
+        'oidcc-formpost-basic-certification-test-plan[server_metadata=discovery][client_registration=static_client]',
+      );
+      assert.equal(
+        FORMPOST_IMPLICIT_OP_TEST_PLAN,
+        'oidcc-formpost-implicit-certification-test-plan[server_metadata=discovery][client_registration=static_client]',
+      );
+      assert.equal(
+        FORMPOST_HYBRID_OP_TEST_PLAN,
+        'oidcc-formpost-hybrid-certification-test-plan[server_metadata=discovery][client_registration=static_client]',
+      );
+      assert.equal(opTestPlan({ plan: 'formpost-basic' }), FORMPOST_BASIC_OP_TEST_PLAN);
+      assert.equal(opTestPlan({ plan: 'formpost-implicit' }), FORMPOST_IMPLICIT_OP_TEST_PLAN);
+      assert.equal(opTestPlan({ plan: 'formpost-hybrid' }), FORMPOST_HYBRID_OP_TEST_PLAN);
+    });
+
+    // The plans have the modules of the plans they run with
+    // response_mode=form_post, so a run selects the same modules, each once for
+    // each response type it runs with, and leaves out the same manual review
+    // ones.
+    it('should select the automated modules of the plan whose modules each one runs when the manual review ones are skipped', () => {
+      for (const [plan, basePlan] of [
+        ['formpost-basic', 'basic'],
+        ['formpost-implicit', 'implicit'],
+        ['formpost-hybrid', 'hybrid'],
+      ]) {
+        const selection = (testPlan) => testPlan.slice(testPlan.indexOf(':') + 1);
+        const automated = opTestPlan({ plan, skipManualReview: true });
+
+        assert.equal(automated.startsWith(`oidcc-${plan}-certification-test-plan[`), true);
+        assert.equal(selection(automated), selection(opTestPlan({ plan: basePlan, skipManualReview: true })));
+        for (const module of ['oidcc-prompt-login', 'oidcc-max-age-1', 'oidcc-ensure-registered-redirect-uri']) {
+          assert.equal(selection(automated).split(',').includes(module), false);
+        }
+      }
+    });
+
+    it('should write the suite configuration of the plan under the name of the plan', async () => {
+      const outDir = await mkdtemp(join(tmpdir(), 'maronn-conformance-'));
+      try {
+        const written = await writeOpConformanceArtifacts({ plan: 'formpost-hybrid', outDir });
+
+        assert.equal(written.paths.configPath, join(outDir, 'formpost-hybrid-op-config.json'));
+        assert.equal(await readFile(join(outDir, 'test-plan.txt'), 'utf8'), `${FORMPOST_HYBRID_OP_TEST_PLAN}\n`);
+      } finally {
+        await rm(outDir, { recursive: true, force: true });
+      }
     });
   });
 });

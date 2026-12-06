@@ -505,15 +505,6 @@ proof を確かめる内容と、トークンを束縛する鍵を決める規�
 <!-- 関連するテスト（3）: should answer authorization_pending while the user has not decided / should reject an auth_req_id presented by a different client / should authenticate a client assertion at the backchannel authentication endpoint。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: `login_hint` からユーザーを特定する振る舞いは変わらず、`stores` を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。`resolveCibaUser()` の新しい引数は `features/ciba/user.test.ts` と `features/ciba/feature.test.ts` で確かめる。
 
-## getClientKeyResolver <!-- nextjs:app/_oidc-provider/provider.ts#getClientKeyResolver -->
-
-<!-- 自動要約: `return withRegisteredClientJwksUri(config, (…) =>…`: 引数の `context` を `assembledDependencies` に変えた / `> …, …)()` の呼び出し: 引数の `context` を `assembledDependencies` に変えた -->
-<!-- 届く先: nextjs:authorize, nextjs:token, nextjs:introspection, nextjs:revocation, nextjs:par, nextjs:device-authorization, nextjs:backchannel-authentication -->
-機能の context フックが、`provider.ts` の値（`ProviderContext`）の代わりに組み立て中の依存を受け取る形になったので、機能が広げたクライアントのリゾルバを、`contextOf()` の結果ではなく組み立てた依存（`assembledDependencies`）から読む。`dynamic-client-registration` が広げたリゾルバを読むことは変わらない。
-
-<!-- 関連するテスト（199）: should describe an active access token that is not bound to a key as a Bearer token / should describe the key and the token_type of an access token bound to a key / should sign the key and the token_type of an access token bound to a key into the JWT response / should describe a refresh token bound to a key without its key / should answer { active: false } for a token the provider never issued / should answer 201 with a request_uri and its lifetime that may not be cached / should store the pushed parameters with the client_id of the authenticated client under the request_uri / should store the parameters without the client_secret of a client that sent it in the body / should store the parameters of a public client that sent only its client_id / should store the parameters without the client assertion of a private_key_jwt client ほか 189。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: リゾルバの出どころが変わっただけで、`jwks_uri` の鍵を返す振る舞いは変わらない。動的に登録したクライアントの解決は `features/dynamic-client-registration/feature.test.ts` で、`jwks_uri` の鍵は `client-jwks-uri.test.ts` と各ルートのテストで確かめる。
-
 ## resolveCibaUser <!-- nextjs:app/_oidc-provider/features/ciba/user.ts#resolveCibaUser -->
 
 <!-- 自動要約: 宣言を `resolveCibaUser(loginHint)` から `resolveCibaUser(deps, loginHint)` に変えた / `stores.userStore.getClaims()` を `deps.userStore.getClaims()` に置き換えた / JSDoc を変えた -->
@@ -737,27 +728,6 @@ Hono と同じ内容の共有のファイルにし、設定とクライアント
 <!-- 関連するテスト（48）: should return a copy of the query parameters without reading keys when there is no request parameter / should overlay the claims of a Request Object signed with a registered key / should reject a Request Object signed with a key the client did not register / should reject a signed Request Object of a client that registered no request_object keys / should verify a Request Object with the keys of the jwks_uri of the client / should fetch the jwks_uri again for the kid of a key the client added / should reject a Request Object with a fixed message when the jwks_uri cannot be retrieved / should accept an ES256 Request Object of a client that registered ES256 / should reject an RS256 Request Object of a client that registered ES256 without fetching keys / should reject an alg left out of requestObjectSigningAlgValuesSupported ほか 38。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: 検証の振る舞いは変わらないので、既存のテスト（リクエストオブジェクトと `jwks_uri` のテスト）がそのまま確かめる。
 
-## token <!-- nextjs:app/token/route.ts#token -->
-
-<!-- 自動要約: `await verifyPresentedClientCredential()` の呼び出し: 引数 `assembledDependencies` を足した -->
-<!-- 届く先: nextjs:token -->
-`deviceAuthorization` と同じく、クライアントの認証に `provider.ts` の `assembledDependencies` を渡す。この Route Handler は、トークンエンドポイントを共有のステップに移すときに `dependencies()` の依存を渡す形になる。振る舞いは変わらない。
-
-<!-- 関連するテスト（117）: should allow the request headers the features name on the endpoints clients call directly / should exchange the code only with a proof of the key of dpop_jkt (RFC 9449 Figure 5) / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request / should answer a DPoP proof without a nonce with use_dpop_nonce and a nonce to use, and leave the code unused / should issue DPoP tokens to the retry with the nonce it gave, with the next nonce / should not use up the client assertion of a request rejected for its nonce / should not reject for its age, once the client is authenticated, a nonce it accepted before / should reject before client authentication a nonce past its lifetime, and accept the retry with the same assertion / should check the nonce before the client is authenticated / should reject a proof whose typ is not dpop+jwt before the client is authenticated, with the nonce to use ほか 107。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 認証の振る舞いは変わらず、依存を渡す形にしただけなので、既存のルートのテストがそのまま確かめる。依存を受け取る認証そのものは `client-auth.test.ts` で確かめる。
-
-## bindPushedDpopKey <!-- nextjs:app/_oidc-provider/features/dpop/par.ts#bindPushedDpopKey -->
-
-<!-- 自動要約: `verifyDpopRequestProof()` の呼び出し: 引数 `assembledDependencies` を足した -->
-<!-- 届く先: nextjs:par -->
-`verifyDpopTokenRequest` と同じく、DPoP proof の検査に `provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
-
-## requirePushedDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/par.ts#requirePushedDpopNonce -->
-
-<!-- 自動要約: `await requireDpopNonce()` の呼び出し を `await requireRequestDpopNonce()` の呼び出し に置き換えた / JSDoc を変えた -->
-<!-- 届く先: nextjs:par -->
-`requireTokenDpopNonce` と同じく、`requireRequestDpopNonce()` に `provider.ts` の `assembledDependencies` を渡して nonce を確かめる。振る舞いは変わらない。
-
 ## verifyDpopRequestProof <!-- nextjs:app/_oidc-provider/features/dpop/proof.ts#verifyDpopRequestProof -->
 
 <!-- 自動要約: 宣言を `verifyDpopRequestProof(proof, target)` から `verifyDpopRequestProof(deps, proof, target)` に変えた / 処理 `const config = deps.config` を足した / `await validateDpopProofNonce()` の呼び出し: 引数の `process.env` を `deps` に変えた / `await validateDpopProofNonce()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `process.env` を `deps` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた -->
@@ -782,29 +752,11 @@ Hono の `features/dpop/proof.ts` と同じ内容の共有のファイルにし�
 <!-- 届く先: nextjs:token, nextjs:par -->
 Hono と同じ形にした。依存、`DPoP` ヘッダーの値、nonce のサーバー、レスポンスヘッダーを受け取り、次の nonce をレスポンスヘッダーの `DPoP-Nonce` に入れて、nonce を受け付けた時刻を返す。リクエストに結びつけて覚えるのは、まだ依存を受け取らないブロックのための `requireRequestDpopNonce()` に移した。nonce を作る順序、拒否する前に次の nonce を入れること、秘密が短いときに nonce を入れずに投げることは変わらない。
 
-## requireRequestDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#requireRequestDpopNonce -->
-
-<!-- 自動要約: 関数を足した -->
-<!-- 届く先: nextjs:token, nextjs:par -->
-まだ依存を受け取らないトークンと PAR のブロックのために、`request` を受け取って共有の `requireDpopNonce()` を呼ぶ関数を足した。`requireDpopNonce()` がレスポンスヘッダーに入れた次の nonce を、拒否するときも含め `setResponseHeader()` でレスポンスに預け、受け付けた時刻を `dpopNonceCheckedAtOf(request)` が読む `WeakMap` に覚える。今までの `requireDpopNonce(request, server)` がしていたことを、共有の関数の外に分けただけで、振る舞いは変わらない。トークンと PAR のブロックが共有のステップに移れば消す。
-
 ## resourceServerNonceOf <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#resourceServerNonceOf -->
 
 <!-- 自動要約: 宣言を `resourceServerNonceOf(settings)` から `resourceServerNonceOf(config)` に変えた / `return config.dpopNonceRequiredAtResourceServer ?…`: `settings` を `config` に変えた -->
 <!-- 届く先: nextjs:userinfo -->
 `authorizationServerNonceOf` と同じく、引数の名前を Hono と同じ `config` にした。振る舞いは変わらない。
-
-## requireTokenDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/token.ts#requireTokenDpopNonce -->
-
-<!-- 自動要約: `await requireDpopNonce()` の呼び出し を `await requireRequestDpopNonce()` の呼び出し に置き換えた / JSDoc を変えた -->
-<!-- 届く先: nextjs:token -->
-nonce の検査を、`request` を受け取る `requireRequestDpopNonce()` に `provider.ts` の `assembledDependencies` を渡して呼ぶ。トークンエンドポイントが共有のステップに移るまでのつなぎで、振る舞いは変わらない。
-
-## verifyDpopTokenRequest <!-- nextjs:app/_oidc-provider/features/dpop/token.ts#verifyDpopTokenRequest -->
-
-<!-- 自動要約: `verifyDpopRequestProof()` の呼び出し: 引数 `assembledDependencies` を足した -->
-<!-- 届く先: nextjs:token -->
-DPoP proof の検査（`verifyDpopRequestProof()`）が依存を受け取る形になったので、`provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
 
 ## readDpopUserInfoRequest <!-- nextjs:app/_oidc-provider/features/dpop/userinfo.ts#readDpopUserInfoRequest -->
 
@@ -829,12 +781,6 @@ DPoP proof の検査（`verifyDpopRequestProof()`）が依存を受け取る形�
 
 <!-- 関連するテスト（38）: should let the authorization endpoint use the request_uri once / should redirect invalid_request with the state for a dpop_jkt that is not a thumbprint, and store no transaction / should keep the confirmation in the transaction the login and consent screens continue / should store the transaction of a request without dpop_jkt, or with an empty one, without cnf / should bind the transaction to the dpop_jkt of the signed Request Object, not to the one of the query / should bind the transaction to the dpop_jkt pushed to the PAR endpoint / should bind the code issued for SSO with prior consent to dpop_jkt / should bind the code the consent screen issues from the transaction of the request / should exchange the code only with a proof of the key of dpop_jkt (RFC 9449 Figure 5) / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request ほか 28。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: 返す JWK Set は変わらないので、`id_token_hint` を送る認可とログアウトのテストと、ID-JAG の発行のテストがそのまま確かめる。Hono にもこの関数だけのテストはなく、使うエンドポイントのテストで確かめている。
-
-## issueIdJag <!-- nextjs:app/_oidc-provider/features/id-jag/grant.ts#issueIdJag -->
-
-<!-- 自動要約: `processIdJagIssuanceRequest()` の呼び出し: 引数の `keys` を `{ ...assembledDependencies, idTokenSign…` に変えた / `idTokenHintJwks()` の呼び出し を `idTokenHintJwks()` の呼び出し に置き換えた -->
-<!-- 届く先: なし -->
-`endSession` と同じく、`subject_token` を検証する JWK Set を共有の `idTokenHintJwks()` から得る。`assembledDependencies` に、このリクエストで読み込んだ ID トークンの署名鍵を足して渡す。トークンエンドポイントが共有のステップに移るまでのつなぎで、振る舞いは変わらない。
 
 ## tokenRequestOf <!-- nextjs:app/_oidc-provider/endpoints/token/request.ts#tokenRequestOf -->
 
@@ -1063,3 +1009,27 @@ Hono と同じ内容の共有のステップのファイルにある関数。今
 <!-- 自動要約: コメントや書き方だけを変えた（木は同じ） -->
 <!-- 届く先: nextjs:authorize, nextjs:consent -->
 コメントだけを変えた。トークンエンドポイントの署名鍵の選び方と、ID トークンに独自のクレームを加える場所が、`token/route.ts` のブロックから共有のステップ（`endpoints/token/` の `select-signing-keys` と `issue-id-token`）に移ったので、参照先を Hono と同じ書き方に直した。
+
+## bindPushedDpopKey <!-- nextjs:app/_oidc-provider/features/dpop/par.ts#bindPushedDpopKey -->
+
+<!-- 自動要約: `verifyDpopRequestProof()` の呼び出し: 引数 `assembledDependencies` を足した -->
+<!-- 届く先: nextjs:par -->
+DPoP proof の検査（`verifyDpopRequestProof()`）が依存を受け取る形になったので、まだ依存を受け取らない PAR のブロックは `provider.ts` の `assembledDependencies` を渡す。振る舞いは変わらない。
+
+## requirePushedDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/par.ts#requirePushedDpopNonce -->
+
+<!-- 自動要約: `await requireDpopNonce()` の呼び出し を `await requireRequestDpopNonce()` の呼び出し に置き換えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:par -->
+nonce の検査を、`request` を受け取る `requireRequestDpopNonce()` に `provider.ts` の `assembledDependencies` を渡して呼ぶ。PAR のエンドポイントが共有のステップに移るまでのつなぎで、振る舞いは変わらない。
+
+## requireRequestDpopNonce <!-- nextjs:app/_oidc-provider/features/dpop/server-nonce.ts#requireRequestDpopNonce -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:par -->
+まだ依存を受け取らない PAR のブロックのために、`request` を受け取って共有の `requireDpopNonce()` を呼ぶ関数を足した。`requireDpopNonce()` がレスポンスヘッダーに入れた次の nonce を、拒否するときも含め `setResponseHeader()` でレスポンスに預け、受け付けた時刻を `dpopNonceCheckedAtOf(request)` が読む `WeakMap` に覚える。今までの `requireDpopNonce(request, server)` がしていたことを、共有の関数の外に分けただけで、振る舞いは変わらない。トークンエンドポイントは共有のステップ（`requireTokenDpopNonce()`）で nonce を確かめるので、これを使わない。PAR のブロックが共有のステップに移れば消す。
+
+## token <!-- nextjs:app/token/route.ts#token -->
+
+<!-- 自動要約: 宣言を `token(request)` から `token(deps, request, responseHeaders)` に変えた / ステップ「トークンリクエストを解析する」 を足した / `requireTokenDpopNonce()` の呼び出し を `requireTokenDpopNonce()` の呼び出し に置き換えた / `dpopProofOf()` の呼び出し を足した（2 箇所） / 条件 `dpopNonceRejection` を消した / `extractClientCredentials()` の呼び出し を `authenticateTokenClient()` の呼び出し に置き換えた -->
+<!-- 届く先: nextjs:token -->
+トークンエンドポイントのブロックを、Hono のパイプラインと同じ marker と並びで共有のステップを呼ぶ形にした関数。依存、リクエスト、`POST` が用意した `responseHeaders` を受け取り、応答の記述を返す。リクエストの値はマッパー（`tokenRequestOf()`、`dpopProofOf()`）で取り出してステップに渡し、ブロックの間の値は戻り値で受け渡す。ステップが投げたエラーは `[respond-error]` のブロックが OAuth のエラーレスポンスにする。機能のグラントのブロックが応答したら後のブロックを通らない形は変わらない。`[load-signing-keys]` のブロックは、依存の組み立て（`provider.ts` の `dependencies()`）に移った。署名鍵の検証（`validateSigningKeySet()` から呼ぶ core の `assertKeyStrength()` など）は `POST` が呼ぶ `dependencies()` の中で行うので、このエンドポイントの根からは届かなくなる。ディスカバリーと同じく、鍵をアプリのミドルウェアで読む Hono と同じで、根から届く core の関数は Hono のトークンエンドポイントと同じになる。

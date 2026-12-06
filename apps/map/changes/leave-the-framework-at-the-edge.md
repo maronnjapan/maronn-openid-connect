@@ -3,6 +3,7 @@
 ステップと helper が Hono の `c` を受け取らず、依存のオブジェクトとリクエストから取り出した値を引数で受け取り、応答の記述を返す形へ移す。
 フレームワークを知っているのは縁（ルートの登録、`setRequestContext()`、`dependenciesOf()`、`sendResponse()`、リクエストのマッパー）だけにし、Next.js が同じステップを呼べるようにする。
 設計と比較した案は apps/map/docs/design-framework-independence.md に置く。
+共有側がフレームワークを持ち込まないことと、Hono と Next.js が同じステップと同じファイルを使うことは `.github/scripts/lint-layers.mjs` が検査する。移していないファイルは `.github/scripts/lint-layers.allowlist.json` に載せ、移すたびに外す。
 
 ## createBaseProviderDependencies <!-- hono:oidc-provider/app.ts#createBaseProviderDependencies -->
 

@@ -33,7 +33,7 @@ description: OIDC Provider や地図解析の実装・PR をレビューする�
 
 共通資料の形の棚卸しを使い、各候補に call/実装の橋/配線診断、または対象外の理由が対応することを確かめる。件数だけ、題材の名前だけ、inspect スクリプトの表示フィルタだけで網羅としない。`uncovered` と型 API の失敗が無視されていないか調べる。
 
-Hono と Next.js の対応、feature のオン・オフ、owner block の削除、import 境界、CLI の生成を確認する。samples が手編集ではなく現在の CLI から生成されたものか、matrix が対象の構成を検証しているか調べる。
+Hono と Next.js の対応、feature のオン・オフ、owner block の削除、import 境界、CLI の生成を確認する。共有側がフレームワークを持ち込まず両方のツリーで同じ内容か（`.github/scripts/lint-layers.mjs`）、その許可リストに項目が増えていないかも見る。samples が手編集ではなく現在の CLI から生成されたものか、matrix が対象の構成を検証しているか調べる。
 
 関数宣言・JSDoc・step marker、意図を書く変更メモ、破壊的変更の changeset を確認する。新しい規則に機械的検査があるか、到達先を手で列挙する負担が持ち込まれていないか調べる。
 

@@ -208,14 +208,19 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 
 ## 検査と規則
 
-新しい lint（AST。`pnpm run lint`）で次を検査する。
+`.github/scripts/lint-layers.mjs`（AST。`pnpm run lint`）で次を検査する。
 
 1. 共有側のファイルは `hono*` / `next*` を import しない。
-2. 共有側の関数は、`any` のコンテキスト、`Context`、`WebContext`、`NextRequest`、`Request`、`Response`、`Headers`、`FormData` を引数にも戻り値にも持たない。
+2. 共有側の関数は、`any` のコンテキスト、`Context`、`WebContext`、`NextRequest`、`NextResponse`、`Request`、`Response`、`Headers`、`FormData` を引数にも戻り値にも持たない。
 3. マッパー（`request.ts`）は `throw` を書かず、型以外を import しない。
 4. Next.js に移したエンドポイントは、step id の並びが Hono と Next.js で一致し、共有側のファイルが両方のツリーで一致する。
 
-未移行のファイルは許可リストに載せる。違反がなくなったファイルが載ったままなら失敗にし、許可リストは減る方向にしか動かない。
+どのファイルが縁かはパスで決まる。ハンドラー（Hono の `pipeline.ts`・`page.ts`、Next.js の `route.ts` と Server Action）、`endpoint.ts`、マッパー（`request.ts`）、画面と応答（`*.tsx`、Hono の `pages/`、Next.js の `http.ts`・`html.ts`）、組み立て（Hono の `app.ts`・`apply.ts`・`cors.ts`・`endpoints/handler.ts`、Next.js の `provider.ts`、`db/` の接続、機能の登録の `feature.ts`・`enabled.ts`）が縁で、ほかは共有側である。
+Next.js の `_oidc-provider/` の外にあっても、縁でないファイル（`login/session.ts`、`authorize/response-mode.ts` など）は共有側として検査し、横展開（「進め方」の 4）で `_oidc-provider/` の共有のファイルか縁に移す。
+検査は引数と戻り値に書かれた型の名前を読むので、別名の型や、別に宣言したインターフェイスのプロパティに入れた `Request` は見ない。
+送信側の `fetch` の応答を引数に取る関数（クライアントの `jwks_uri` を読むところ）は core に置き、共有側は `fetch` を渡すだけにする。
+
+未移行のファイルは `.github/scripts/lint-layers.allowlist.json` に規則ごとに載せる。違反がなくなったファイルが載ったままなら失敗にし、許可リストは減る方向にしか動かない。
 規則と理由は [design-change-trail-and-decision-cases.md](design-change-trail-and-decision-cases.md) の「貢献者に課す規則」に書く。
 既存の lint の変更は、Hono の pipeline が import してよいものに `endpoints/handler` を足す 1 点だけである。
 

@@ -100,7 +100,7 @@ export function pendingCibaRecord(
 
 /**
  * An ID Token the provider of the tests issued (signed with the key of
- * keys.ts that providerContext() and mountPage() use), to present as
+ * keys.ts that providerDependencies() and mountPage() use), to present as
  * id_token_hint.
  */
 export async function signIdToken(input: {

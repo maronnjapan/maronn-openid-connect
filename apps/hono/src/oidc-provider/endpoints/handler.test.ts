@@ -1,7 +1,8 @@
-import { Hono } from 'hono';
+import { Context, Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
-import { contextOf, providerContext, requestTo, TEST_ISSUER } from '../../test-support/context.js';
+import { requestTo, TEST_ISSUER, testProvider } from '../../test-support/context.js';
 import { WebRouter } from '../../web/web-router.js';
+import { setRequestContext, type OidcProviderOptions } from '../app.js';
 import { createCorsMiddleware } from '../cors.js';
 import { dependenciesOf, edgeOf, sendResponse, type EndpointResponse, type ResponseHeaders } from './handler.js';
 
@@ -11,6 +12,17 @@ const CORS = {
   allowHeaders: ['Content-Type'],
   maxAge: 600,
 };
+
+/**
+ * A context of a request to the test issuer, set up by setRequestContext()
+ * with the options of the tests under those passed in.
+ */
+async function setUpContext(options: Partial<OidcProviderOptions> = {}): Promise<Context> {
+  const c = new Context(requestTo('/'));
+  const failure = await setRequestContext(c, (await testProvider({ options })).options);
+  if (failure) throw new Error(`setRequestContext failed with ${failure.status}`);
+  return c;
+}
 
 /** A Hono app that answers POST / with the response, through the CORS middleware of the provider. */
 function honoAppAnswering(response: EndpointResponse, responseHeaders?: ResponseHeaders): Hono {
@@ -93,7 +105,7 @@ describe('sendResponse', () => {
 
 describe('dependenciesOf', () => {
   it('should return the dependencies setRequestContext() assembled for the request', async () => {
-    const { c } = await providerContext();
+    const c = await setUpContext();
 
     const deps = dependenciesOf(c);
 
@@ -102,14 +114,14 @@ describe('dependenciesOf', () => {
   });
 
   it('should throw when the request did not go through setRequestContext()', () => {
-    expect(() => dependenciesOf(contextOf(requestTo('/')))).toThrow(/setRequestContext\(\)/);
+    expect(() => dependenciesOf(new Context(requestTo('/')))).toThrow(/setRequestContext\(\)/);
   });
 });
 
 describe('edgeOf', () => {
   it('should return the edge setRequestContext() put in for the request', async () => {
     const customSessionRequestInputOf = vi.fn((_request: Request) => ({}));
-    const { c } = await providerContext({ options: { customSessionRequestInputOf } });
+    const c = await setUpContext({ customSessionRequestInputOf });
 
     const edge = edgeOf(c);
 
@@ -118,7 +130,7 @@ describe('edgeOf', () => {
   });
 
   it('should throw when the request did not go through setRequestContext()', () => {
-    expect(() => edgeOf(contextOf(requestTo('/')))).toThrow(
+    expect(() => edgeOf(new Context(requestTo('/')))).toThrow(
       'The provider edge is not set: run setRequestContext() of app.ts before the endpoint',
     );
   });

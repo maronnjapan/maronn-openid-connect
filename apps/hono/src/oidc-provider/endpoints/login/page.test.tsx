@@ -1,6 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { contextOf, formPost, requestTo } from '../../../test-support/context.js';
+import { formPost, requestTo, viewsContext } from '../../../test-support/context.js';
 import {
   CSRF_TOKEN,
   providerApp,
@@ -32,7 +32,7 @@ function loginPost(password: string): Request {
 
 describe('renderLoginPage', () => {
   it('should render the default login view with the csrf_token', async () => {
-    const response = renderLoginPage(contextOf(), {
+    const response = renderLoginPage(viewsContext(), {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       client: { clientId: 'client-1' },
@@ -45,7 +45,7 @@ describe('renderLoginPage', () => {
   it('should render the login view of the request context', async () => {
     const views = createViews({ loginPage: (params: LoginPageParams) => <form>{params.csrfToken}</form> });
 
-    const response = renderLoginPage(contextOf(undefined, { views }), {
+    const response = renderLoginPage(viewsContext(views), {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       client: { clientId: 'client-1' },

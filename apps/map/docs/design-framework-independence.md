@@ -195,7 +195,7 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
   base が `c.get()` を使う間に消すと、変更前の側で、`c.get()` から取り出したストアとリゾルバのメンバーへの呼び出しの行き先が分からなくなる（この時点で 39 の関数の 53 の行き先）。
   すると、変更の地図は `deps.x.method()` の呼び出しを置き換えではなく追加と数え、到達の前後の比較もその分だけ弱まる。
   消す PR では、消す前と後の地図で、関数の木が上の 3 件のほかは同じことを確かめる。
-- ステップのテストは、依存のオブジェクトと値を直接渡す。`contextOf()` / `providerContext()` は、インメモリ DB の上に依存を組み立てる `providerDependencies()` に置き換える。`app.request()` を通す既存のテストと E2E は変えず、振る舞いが変わっていないことの確認に使う。
+- ステップのテストは、依存のオブジェクトと値を直接渡す。`contextOf()` / `providerContext()` は、インメモリ DB の上に依存を組み立てる `providerDependencies()` に置き換える。コンテキストを読むのは縁だけなので、画面のテストは `setRequestContext()` と同じくビューだけを入れたコンテキスト（`viewsContext()`）で描き、`setRequestContext()` と `dependenciesOf()` のテストは Hono の `Context` をその場で作る。`app.request()` を通す既存のテストと E2E は変えず、振る舞いが変わっていないことの確認に使う。
 
 ## 型付きの依存と、地図の到達
 

@@ -1,6 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { contextOf } from '../../test-support/context.js';
+import { viewsContext } from '../../test-support/context.js';
 import { createViews, type FormPostPageParams } from '../views.js';
 import { respondToClient } from './authorization-response.js';
 
@@ -10,7 +10,7 @@ describe('respondToClient', () => {
   describe('Redirect', () => {
     it('should redirect the browser to the location with the cookies attached', () => {
       const response = respondToClient(
-        contextOf(),
+        viewsContext(),
         { method: 'redirect', location: 'https://rp.example.com/callback?code=code-1' },
         [TRANSACTION_COOKIE],
       );
@@ -25,7 +25,7 @@ describe('respondToClient', () => {
     // OAuth 2.0 Form Post Response Mode §2 / Appendix A.
     it('should answer 200 with the form page, forbid storing it and attach the cookies', async () => {
       const response = respondToClient(
-        contextOf(),
+        viewsContext(),
         { method: 'form_post', action: 'https://rp.example.com/callback', fields: { code: 'code-1' } },
         [TRANSACTION_COOKIE],
       );
@@ -47,7 +47,7 @@ describe('respondToClient', () => {
         ),
       });
 
-      const response = respondToClient(contextOf(undefined, { views }), {
+      const response = respondToClient(viewsContext(views), {
         method: 'form_post',
         action: 'https://rp.example.com/callback',
         fields: { code: 'code-1', iss: 'https://op.example.com' },

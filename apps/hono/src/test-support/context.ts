@@ -1,15 +1,17 @@
 /**
- * The dependencies and the request contexts of the tests of the steps.
+ * The dependencies of the tests of the steps, and the request context of the
+ * tests of the screens.
  *
  * providerDependencies() assembles the dependencies the way app.ts assembles
  * them for every request (createProviderDependencies()), on an in-memory
  * database of its own, so a step runs against the same stores, resolvers and
  * settings it has in the running provider. featureContextInput() is what the
- * context hook of the first feature reads.
+ * context hook of the first feature reads, and testProvider() the options
+ * both are assembled from, which the tests of setRequestContext() pass it.
  *
- * contextOf() is a bare Hono context with the given values set, and
- * providerContext() a context set up the way setRequestContext() sets one up,
- * for the steps that still read the request context.
+ * The steps take no request context; only the edge reads one. viewsContext()
+ * is the context the screens of the edge render with: it carries the views,
+ * as setRequestContext() puts them in.
  */
 import { Context } from 'hono';
 import type { SigningKey } from '@maronn-openid-connect/core';
@@ -17,7 +19,6 @@ import {
   createBaseProviderDependencies,
   createProviderDependencies,
   loadSigningKeys,
-  setRequestContext,
   type OidcProviderOptions,
 } from '../oidc-provider/app.js';
 import { createClientKeyResolver, createClientResolver } from '../oidc-provider/db/memory/clients.js';
@@ -26,6 +27,7 @@ import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
 import type { ProviderDependencies } from '../oidc-provider/dependencies.js';
 import type { FeatureContextInput } from '../oidc-provider/features/feature.js';
 import type { ProviderStores } from '../oidc-provider/store.js';
+import { createViews, type Views } from '../oidc-provider/views.js';
 import { rs256Key, staticKeyProvider } from './keys.js';
 
 /** The issuer of the provider the tests run. */
@@ -45,18 +47,19 @@ export function formPost(path: string, fields: Record<string, string>, headers: 
   });
 }
 
-/** A Hono context for the request, with the given values set. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function contextOf(request: Request = requestTo('/'), values: Record<string, unknown> = {}): any {
-  const c = new Context(request);
-  for (const [name, value] of Object.entries(values)) {
-    c.set(name as never, value as never);
-  }
+/**
+ * A Hono context of a request to the test issuer that carries the views of
+ * the screens, as setRequestContext() puts them in: the views passed in over
+ * the defaults.
+ */
+export function viewsContext(views: Partial<Views> = {}): Context {
+  const c = new Context(requestTo('/'));
+  c.set('views', createViews(views));
   return c;
 }
 
-/** What the tests set the provider up with: the database, its stores and the signing key. */
-interface TestProvider {
+/** What the tests set the provider up with: the database, its stores, the signing key and the options. */
+export interface TestProvider {
   db: MemoryDatabase;
   stores: ProviderStores;
   signingKey: SigningKey;
@@ -68,7 +71,9 @@ interface TestProvider {
  * (or the one passed in): the test issuer, an RS256 key, and the stores and
  * client resolvers of the database, under the options passed in.
  */
-async function testProvider(input: { db?: MemoryDatabase; options?: Partial<OidcProviderOptions> }): Promise<TestProvider> {
+export async function testProvider(
+  input: { db?: MemoryDatabase; options?: Partial<OidcProviderOptions> } = {},
+): Promise<TestProvider> {
   const db = input.db ?? createEmptyDatabase();
   const stores = createProviderStores(db);
   const signingKey = await rs256Key();
@@ -120,30 +125,4 @@ export async function featureContextInput(
   const { db, stores, options } = await testProvider(input);
   const deps = await createBaseProviderDependencies(options, await loadSigningKeys(options), undefined);
   return { deps, options, stores, db };
-}
-
-export interface ProviderContext {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  c: any;
-  db: MemoryDatabase;
-  stores: ProviderStores;
-  signingKey: SigningKey;
-}
-
-/**
- * A context set up as app.ts sets up a request to the provider, on a new
- * in-memory database (or the one passed in).
- */
-export async function providerContext(
-  input: {
-    request?: Request;
-    db?: MemoryDatabase;
-    options?: Partial<OidcProviderOptions>;
-  } = {},
-): Promise<ProviderContext> {
-  const { db, stores, signingKey, options } = await testProvider(input);
-  const c = contextOf(input.request ?? requestTo('/'));
-  const failure = await setRequestContext(c, options);
-  if (failure) throw new Error(`setRequestContext failed with ${failure.status}`);
-  return { c, db, stores, signingKey };
 }

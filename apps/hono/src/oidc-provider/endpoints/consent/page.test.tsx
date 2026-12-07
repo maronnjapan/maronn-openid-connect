@@ -1,6 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { contextOf, formPost, requestTo } from '../../../test-support/context.js';
+import { formPost, requestTo, viewsContext } from '../../../test-support/context.js';
 import {
   CSRF_TOKEN,
   TRANSACTION_ID,
@@ -33,7 +33,7 @@ function consentPost(action: string): Request {
 
 describe('renderConsentPage', () => {
   it('should render the default consent view', async () => {
-    const response = renderConsentPage(contextOf(), {
+    const response = renderConsentPage(viewsContext(), {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       scopes: ['openid'],
@@ -53,7 +53,7 @@ describe('renderConsentPage', () => {
       ),
     });
 
-    const response = renderConsentPage(contextOf(undefined, { views }), {
+    const response = renderConsentPage(viewsContext(views), {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       scopes: ['openid', 'email'],

@@ -1,7 +1,8 @@
 /** @jsxImportSource hono/jsx */
 import type { GoogleSignInAttributes } from '@maronn-openid-connect/google-login/sign-in';
+import { Context } from 'hono';
 import { describe, expect, it } from 'vitest';
-import { contextOf, providerContext } from '../../../test-support/context.js';
+import { requestTo, viewsContext } from '../../../test-support/context.js';
 import { htmlOf } from '../../../test-support/extensions.js';
 import { googleViews, type GoogleSignInParams } from './views.js';
 
@@ -19,9 +20,7 @@ function customButton(params: GoogleSignInParams) {
 
 describe('googleViews', () => {
   it('should render the GIS script, the g_id_onload configuration and the button by default, escaping the values', async () => {
-    const { c } = await providerContext();
-
-    const html = await htmlOf(googleViews(c).googleSignInButton({ googleSignIn }));
+    const html = await htmlOf(googleViews(viewsContext()).googleSignInButton({ googleSignIn }));
 
     expect(html).toBe(
       '<hr/><section aria-label="Sign in with Google">' +
@@ -32,15 +31,13 @@ describe('googleViews', () => {
     );
   });
 
-  it('should use the button the views option replaced', async () => {
-    const { c } = await providerContext({ options: { views: { googleSignInButton: customButton } } });
-
-    expect(googleViews(c).googleSignInButton).toBe(customButton);
+  it('should use the button the views option replaced', () => {
+    expect(googleViews(viewsContext({ googleSignInButton: customButton })).googleSignInButton).toBe(customButton);
   });
 
-  it('should fall back to the default button when the context has no views', async () => {
-    const { c } = await providerContext();
+  it('should fall back to the default button when the context has no views', () => {
+    const bare = new Context(requestTo('/'));
 
-    expect(googleViews(contextOf()).googleSignInButton).toBe(googleViews(c).googleSignInButton);
+    expect(googleViews(bare).googleSignInButton).toBe(googleViews(viewsContext()).googleSignInButton);
   });
 });

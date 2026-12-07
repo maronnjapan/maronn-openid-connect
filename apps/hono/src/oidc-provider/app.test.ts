@@ -1,5 +1,6 @@
+import { Context } from 'hono';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { contextOf, formPost, providerContext, providerDependencies, requestTo, TEST_ISSUER } from '../test-support/context.js';
+import { formPost, providerDependencies, requestTo, TEST_ISSUER, testProvider } from '../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../test-support/keys.js';
 import { es256Key, providerApp } from '../test-support/screens.js';
 import {
@@ -19,6 +20,17 @@ import { dependenciesOf, edgeOf } from './endpoints/handler.js';
 import type { CustomSessionRequestInput } from './session.js';
 
 const RP_ORIGIN = 'https://rp.example.com';
+
+/**
+ * A context of a request to the test issuer, set up by setRequestContext()
+ * with the options of the tests under those passed in.
+ */
+async function setUpContext(options: Partial<OidcProviderOptions> = {}): Promise<Context> {
+  const c = new Context(requestTo('/'));
+  const failure = await setRequestContext(c, (await testProvider({ options })).options);
+  if (failure) throw new Error(`setRequestContext failed with ${failure.status}`);
+  return c;
+}
 
 function preflight(path: string, origin: string): Request {
   return requestTo(path, {
@@ -202,7 +214,7 @@ describe('createApp', () => {
 describe('setRequestContext', () => {
   // The handlers take the dependencies with dependenciesOf(c); none of them is put under its own name.
   it('should put the dependencies of the request under provider, and none of them under its own name', async () => {
-    const { c } = await providerContext();
+    const c = await setUpContext();
     const deps = c.get('provider');
 
     expect(deps.config.issuer).toBe(TEST_ISSUER);
@@ -210,7 +222,7 @@ describe('setRequestContext', () => {
   });
 
   it('should answer 503 server_error and put nothing into the context when the signing keys cannot be loaded', async () => {
-    const c = contextOf();
+    const c = new Context(requestTo('/'));
 
     const response = await setRequestContext(c, {
       signingKeyProvider: { getSigningKeys: async () => Promise.reject(new Error('unavailable')) },
@@ -226,14 +238,14 @@ describe('setRequestContext', () => {
   // edge.ts: the functions of the app that take the Request stay out of the dependencies the steps take.
   it('should put the edge under providerEdge, apart from the dependencies, with the customSessionRequestInputOf passed in', async () => {
     const customSessionRequestInputOf = vi.fn((_request: Request) => ({}));
-    const { c } = await providerContext({ options: { customSessionRequestInputOf } });
+    const c = await setUpContext({ customSessionRequestInputOf });
 
     expect(edgeOf(c)).toEqual({ customSessionRequestInputOf });
     expect(dependenciesOf(c)).not.toHaveProperty('customSessionRequestInputOf');
   });
 
   it('should put an edge that takes nothing out of the request when no customSessionRequestInputOf is passed', async () => {
-    const { c } = await providerContext();
+    const c = await setUpContext();
 
     expect(edgeOf(c).customSessionRequestInputOf(requestTo('/authorize', { headers: { Cookie: 'session_id=sid-1' } }))).toEqual({});
   });
@@ -245,7 +257,7 @@ describe('setRequestContext', () => {
       const db = createEmptyDatabase();
       await registerClient(db, { clientId: 'rp-uri', redirectUris: ['https://rp.example.com/cb'], jwksUri });
       await registerClient(db, { clientId: 'rp-plain', redirectUris: ['https://rp.example.com/cb'] });
-      const c = contextOf();
+      const c = new Context(requestTo('/'));
       await setRequestContext(c, {
         signingKeyProvider: staticKeyProvider(await rs256Key()),
         clientResolver: createClientResolver(db),

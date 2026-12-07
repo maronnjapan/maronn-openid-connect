@@ -1,13 +1,13 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { contextOf } from '../../../test-support/context.js';
+import { viewsContext } from '../../../test-support/context.js';
 import { renderView } from '../../views.js';
 import { cibaViews } from './views.js';
 
 describe('cibaViews', () => {
   describe('Default views', () => {
     it('should render the sign-in form with the login transaction id, csrf_token and the attempts left', async () => {
-      const views = cibaViews(contextOf());
+      const views = cibaViews(viewsContext());
 
       const html = await renderView(
         <views.cibaLoginPage loginTransactionId="txn-1" csrfToken="csrf-1" error="Invalid credentials" remainingAttempts={2} />,
@@ -20,7 +20,7 @@ describe('cibaViews', () => {
     });
 
     it('should say there is nothing to review when no request is pending', async () => {
-      const views = cibaViews(contextOf());
+      const views = cibaViews(viewsContext());
 
       const html = await renderView(<views.cibaPendingRequestsPage requests={[]} />).text();
 
@@ -30,7 +30,7 @@ describe('cibaViews', () => {
 
     // CIBA Core 1.0 §7.1: binding_message is client-supplied text shown for comparison.
     it('should render each pending request with its scopes, expiry and an escaped binding_message', async () => {
-      const views = cibaViews(contextOf());
+      const views = cibaViews(viewsContext());
 
       const html = await renderView(
         <views.cibaPendingRequestsPage
@@ -56,7 +56,7 @@ describe('cibaViews', () => {
     });
 
     it('should render the completed screen for an approval', async () => {
-      const views = cibaViews(contextOf());
+      const views = cibaViews(viewsContext());
 
       const html = await renderView(<views.cibaCompletedPage approved={true} clientId="call-center" />).text();
 
@@ -65,7 +65,7 @@ describe('cibaViews', () => {
   });
 
   it('should use a view the app replaced and the defaults for the others', async () => {
-    const views = cibaViews(contextOf(undefined, { views: { cibaLoginPage: () => <p>custom login</p> } }));
+    const views = cibaViews(viewsContext({ cibaLoginPage: () => <p>custom login</p> }));
 
     expect(await renderView(<views.cibaLoginPage loginTransactionId="txn-1" csrfToken="csrf-1" />).text()).toBe(
       '<p>custom login</p>',

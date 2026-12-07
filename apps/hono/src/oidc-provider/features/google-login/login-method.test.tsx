@@ -1,6 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { contextOf, providerDependencies } from '../../../test-support/context.js';
+import { providerDependencies, viewsContext } from '../../../test-support/context.js';
 import { htmlOf, storeTransaction } from '../../../test-support/extensions.js';
 import type { GoogleLoginConfig } from './config.js';
 import { googleLoginMethod } from './login-method.js';
@@ -42,7 +42,7 @@ describe('googleLoginMethod', () => {
   });
 
   it('should render the Sign in with Google button with the attributes it described', async () => {
-    const html = await htmlOf(googleLoginMethod.render(contextOf(), ATTRIBUTES));
+    const html = await htmlOf(googleLoginMethod.render(viewsContext(), ATTRIBUTES));
 
     expect(html).toBe(
       '<hr/><section aria-label="Sign in with Google">' +
@@ -55,8 +55,8 @@ describe('googleLoginMethod', () => {
 
   // The views option of createApp() / applyOidc() replaces the button (views.tsx of the feature).
   it('should render the button with the googleSignInButton view of the request', async () => {
-    const c = contextOf(undefined, {
-      views: { googleSignInButton: ({ googleSignIn }: { googleSignIn: typeof ATTRIBUTES }) => <p>{googleSignIn['data-nonce']}</p> },
+    const c = viewsContext({
+      googleSignInButton: ({ googleSignIn }: { googleSignIn: typeof ATTRIBUTES }) => <p>{googleSignIn['data-nonce']}</p>,
     });
 
     expect(await htmlOf(googleLoginMethod.render(c, ATTRIBUTES))).toBe('<p>nonce-1</p>');

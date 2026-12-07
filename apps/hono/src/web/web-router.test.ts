@@ -6,16 +6,16 @@ const ORIGIN = 'https://op.example.com';
 /** A router that answers GET and POST on /token with the method it was called with. */
 function tokenRouter(): WebRouter {
   const router = new WebRouter();
-  router.get('/token', (c) => c.text('GET token'));
-  router.post('/token', (c) => c.text('POST token'));
+  router.get('/token', (c) => c.body('GET token'));
+  router.post('/token', (c) => c.body('POST token'));
   return router;
 }
 
 /** A router whose only route answers GET / with name. */
 function namedRouter(name: string): WebRouter {
   const router = new WebRouter();
-  router.get('/', (c) => c.text(name));
-  router.post('/', (c) => c.text(name));
+  router.get('/', (c) => c.body(name));
+  router.post('/', (c) => c.body(name));
   return router;
 }
 
@@ -36,7 +36,7 @@ describe('WebRouter', () => {
 
     it('should resolve a path given to request() against http://localhost', async () => {
       const router = new WebRouter();
-      router.get('/where', (c) => c.text(c.req.url));
+      router.get('/where', (c) => c.body(c.req.url));
 
       const response = await router.request('/where?x=1');
 
@@ -57,7 +57,7 @@ describe('WebRouter', () => {
 
     it('should match a route registered without a leading slash', async () => {
       const router = new WebRouter();
-      router.get('status', (c) => c.text('up'));
+      router.get('status', (c) => c.body('up'));
 
       expect(await (await router.request('/status')).text()).toBe('up');
     });
@@ -100,7 +100,7 @@ describe('WebRouter', () => {
 
     it('should answer HEAD on a path without a GET route with 405', async () => {
       const router = new WebRouter();
-      router.post('/token', (c) => c.text('POST token'));
+      router.post('/token', (c) => c.body('POST token'));
 
       const response = await router.request('/token', { method: 'HEAD' });
 
@@ -119,7 +119,7 @@ describe('WebRouter', () => {
 
     it('should hand the path below the prefix to the mounted router', async () => {
       const device = new WebRouter();
-      device.post('/login', (c) => c.text('device login'));
+      device.post('/login', (c) => c.body('device login'));
       const app = new WebRouter();
       app.route('/device', device);
 
@@ -191,7 +191,7 @@ describe('WebRouter', () => {
       });
       router.get('/', (c) => {
         calls.push('handler');
-        return c.text('ok');
+        return c.body('ok');
       });
 
       await router.request('/');
@@ -204,7 +204,7 @@ describe('WebRouter', () => {
       router.use('*', async (_c, next) => {
         await next();
       });
-      router.get('/', (c) => c.text('from handler', 201));
+      router.get('/', (c) => c.body('from handler', 201));
 
       const response = await router.request('/');
 
@@ -222,7 +222,7 @@ describe('WebRouter', () => {
       });
       router.get('/', (c) => {
         calls.push('handler');
-        return c.text('ok');
+        return c.body('ok');
       });
 
       const response = await router.request('/');
@@ -236,9 +236,9 @@ describe('WebRouter', () => {
       const router = new WebRouter();
       router.use('*', async (c, next) => {
         await next();
-        return c.text('replaced', 202);
+        return c.body('replaced', 202);
       });
-      router.get('/', (c) => c.text('original'));
+      router.get('/', (c) => c.body('original'));
 
       const response = await router.request('/');
 
@@ -249,7 +249,7 @@ describe('WebRouter', () => {
     it('should answer 204 with no body when a middleware neither calls next nor returns a response', async () => {
       const router = new WebRouter();
       router.use('*', () => undefined);
-      router.get('/', (c) => c.text('unreached'));
+      router.get('/', (c) => c.body('unreached'));
 
       const response = await router.request('/');
 
@@ -264,9 +264,9 @@ describe('WebRouter', () => {
         seen.push(new URL(c.req.url).pathname);
         await next();
       });
-      router.get('/device', (c) => c.text('device'));
-      router.get('/device/login', (c) => c.text('device login'));
-      router.get('/devices', (c) => c.text('devices'));
+      router.get('/device', (c) => c.body('device'));
+      router.get('/device/login', (c) => c.body('device login'));
+      router.get('/devices', (c) => c.body('devices'));
 
       await router.request('/device');
       await router.request('/device/login');
@@ -282,9 +282,9 @@ describe('WebRouter', () => {
         seen.push(new URL(c.req.url).pathname);
         await next();
       });
-      router.get('/device', (c) => c.text('device'));
-      router.get('/device/login', (c) => c.text('device login'));
-      router.get('/devices', (c) => c.text('devices'));
+      router.get('/device', (c) => c.body('device'));
+      router.get('/device/login', (c) => c.body('device login'));
+      router.get('/devices', (c) => c.body('devices'));
 
       await router.request('/device');
       await router.request('/device/login');
@@ -316,7 +316,7 @@ describe('WebRouter', () => {
       });
       child.get('/', (c) => {
         calls.push('handler');
-        return c.text('ok');
+        return c.body('ok');
       });
       const app = new WebRouter();
       app.use('*', async (_c, next) => {
@@ -373,26 +373,6 @@ describe('WebContext', () => {
     });
   });
 
-  describe('text', () => {
-    it('should answer with the text as text/plain in UTF-8', async () => {
-      const response = context().text('hello', 418);
-
-      expect(response.status).toBe(418);
-      expect(response.headers.get('Content-Type')).toBe('text/plain; charset=UTF-8');
-      expect(await response.text()).toBe('hello');
-    });
-  });
-
-  describe('html', () => {
-    it('should answer with the markup as text/html in UTF-8', async () => {
-      const response = context().html('<h1>Login</h1>');
-
-      expect(response.status).toBe(200);
-      expect(response.headers.get('Content-Type')).toBe('text/html; charset=UTF-8');
-      expect(await response.text()).toBe('<h1>Login</h1>');
-    });
-  });
-
   describe('body', () => {
     // RFC 9110 §15.3.5
     it('should answer 204 with no body and no Content-Type for a null body', async () => {
@@ -411,28 +391,13 @@ describe('WebContext', () => {
     });
   });
 
-  describe('redirect', () => {
-    // RFC 9110 §15.4.3 / §10.2.2
-    it('should answer 302 with the URL in Location and no body', () => {
-      const response = context().redirect(`${ORIGIN}/login`);
-
-      expect(response.status).toBe(302);
-      expect(response.headers.get('Location')).toBe('https://op.example.com/login');
-      expect(response.body).toBeNull();
-    });
-
-    it('should answer with the given redirect status', () => {
-      expect(context().redirect(`${ORIGIN}/consent`, 303).status).toBe(303);
-    });
-  });
-
   describe('header', () => {
     it('should put a staged header on every response built afterwards', () => {
       const c = context();
       c.header('Cache-Control', 'no-store');
 
       expect(c.json({}).headers.get('Cache-Control')).toBe('no-store');
-      expect(c.redirect(`${ORIGIN}/`).headers.get('Cache-Control')).toBe('no-store');
+      expect(c.body(null, 204).headers.get('Cache-Control')).toBe('no-store');
     });
 
     it('should replace the earlier value of a header staged twice', () => {
@@ -440,12 +405,12 @@ describe('WebContext', () => {
       c.header('Vary', 'Accept');
       c.header('Vary', 'Origin');
 
-      expect(c.text('ok').headers.get('Vary')).toBe('Origin');
+      expect(c.body('ok').headers.get('Vary')).toBe('Origin');
     });
 
     it('should leave a response already built unchanged by a header staged later', () => {
       const c = context();
-      const response = c.text('ok');
+      const response = c.body('ok');
       c.header('Cache-Control', 'no-store');
 
       expect(response.headers.get('Cache-Control')).toBeNull();
@@ -507,14 +472,6 @@ describe('WebRequest', () => {
 
     it('should return undefined for a query parameter the URL does not carry', () => {
       expect(new WebRequest(new Request(`${ORIGIN}/authorize`)).query('state')).toBeUndefined();
-    });
-  });
-
-  describe('text', () => {
-    it('should return the raw body', async () => {
-      const request = formRequest('application/x-www-form-urlencoded', 'grant_type=authorization_code&code=a%2Bb');
-
-      expect(await request.text()).toBe('grant_type=authorization_code&code=a%2Bb');
     });
   });
 

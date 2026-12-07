@@ -5,9 +5,14 @@
  * The endpoints of the provider are written against Hono. For Express and
  * Fastify the CLI puts this router in Hono's place: the endpoints only use the
  * part of Hono's API it provides (use, route, get, post, and the c.req,
- * c.json, c.header, c.set and c.get of the context), so the same code runs on
- * it. apply.ts hands every request of the provider's paths from the framework
- * to this router through node-adapter.ts.
+ * c.json, c.body, c.header, c.set and c.get of the context), so the same code
+ * runs on it. apply.ts hands every request of the provider's paths from the
+ * framework to this router through node-adapter.ts.
+ *
+ * The context has nothing else of Hono's: the provider builds its responses
+ * in sendResponse() (endpoints/handler.ts) from those members, so a new use
+ * of another member fails the type check of the Express and Fastify output
+ * instead of a request.
  */
 export type WebHandler = (c: WebContext) => Response | Promise<Response>;
 export type WebMiddleware = (
@@ -48,10 +53,6 @@ export class WebRequest {
 
   query(name: string): string | undefined {
     return new URL(this.raw.url).searchParams.get(name) ?? undefined;
-  }
-
-  text(): Promise<string> {
-    return this.raw.text();
   }
 
   async parseBody(): Promise<Record<string, string | File>> {
@@ -107,30 +108,8 @@ export class WebContext {
     return new Response(JSON.stringify(data), { status, headers });
   }
 
-  text(data: string, status = 200): Response {
-    const headers = this.headersForResponse();
-    if (!headers.has('Content-Type')) {
-      headers.set('Content-Type', 'text/plain; charset=UTF-8');
-    }
-    return new Response(data, { status, headers });
-  }
-
-  html(data: string, status = 200): Response {
-    const headers = this.headersForResponse();
-    if (!headers.has('Content-Type')) {
-      headers.set('Content-Type', 'text/html; charset=UTF-8');
-    }
-    return new Response(data, { status, headers });
-  }
-
   body(data: BodyInit | null, status = 200): Response {
     return new Response(data, { status, headers: this.headersForResponse() });
-  }
-
-  redirect(url: string, status = 302): Response {
-    const headers = this.headersForResponse();
-    headers.set('Location', url);
-    return new Response(null, { status, headers });
   }
 
   private headersForResponse(): Headers {

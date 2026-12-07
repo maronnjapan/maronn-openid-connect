@@ -4,9 +4,10 @@
  * Every Route Handler, page and Server Action gets them from here: the
  * provider config, the registered clients, the stores, the resolvers built
  * over them and the signing keys. dependencies() returns them as one object
- * (ProviderDependencies of dependencies.ts), which a Route Handler passes to
- * every step it calls; the Route Handlers that do not take it yet import the
- * values below one by one. This is the file to edit when wiring the OP into a
+ * (ProviderDependencies of dependencies.ts), which the Route Handlers and
+ * pages pass to the steps they call. http.ts imports two of the values below
+ * by name: corsOrigins for CORS, and config for the issuer the URL of the
+ * error page is built on. This is the file to edit when wiring the OP into a
  * project — read clients from a database, load fixed signing keys, swap the
  * storage backend, decide acr / amr.
  *
@@ -22,11 +23,7 @@ import {
   assertKeyStrength,
   assertKidStrategyConsistent,
   createCachedSigningKeyProvider,
-  createJwtAccessTokenIssuer,
-  createOpaqueAccessTokenIssuer,
   selectPreferredAcr,
-  selectSigningKeyByAlg,
-  type AccessTokenIssuer,
   type AcrResolver,
   type ClientKeyResolver,
   type ClientResolver,
@@ -124,16 +121,6 @@ export const stores = createProviderStores(database);
 export const resolvers = createStoreResolvers(stores);
 
 /**
- * How access tokens are minted (config.accessTokenFormat): self-contained JWTs
- * (RFC 9068) by default, or opaque strings resource servers check through
- * introspection — the better fit when a token must be revocable at once.
- */
-export const accessTokenIssuer: AccessTokenIssuer =
-  config.accessTokenFormat === 'opaque'
-    ? createOpaqueAccessTokenIssuer()
-    : createJwtAccessTokenIssuer();
-
-/**
  * Origins allowed to call the back-channel endpoints from a browser (CORS):
  * OIDC_CORS_ORIGINS, or the issuer itself. Discovery and JWKS are public.
  */
@@ -190,11 +177,6 @@ const registeredClients = createClientResolver(database);
  * once: the values above, and the ones the enabled features add or replace
  * (their context hook in features/<id>/feature.ts). dependencies() adds the
  * signing keys of a request.
- *
- * The Route Handlers and pages that do not take the dependencies of
- * dependencies() yet pass these to the helpers that take dependencies
- * (client-auth.ts, client-jwks-uri.ts), so they keep answering when the
- * signing keys cannot be loaded, as they do now.
  */
 export const assembledDependencies: AssembledDependencies = applyContextOf(features, {
   deps: {
@@ -225,11 +207,10 @@ export const assembledDependencies: AssembledDependencies = applyContextOf(featu
 });
 
 /**
- * The registered clients, with the feature hooks' additions, for the Route
- * Handlers and pages that do not take the dependencies yet. The resolver of
- * db/ answers both kinds of lookup, and the features wrap
- * clientResolver and tokenClientResolver alike, so this one answers the
- * token endpoint's too.
+ * The registered clients, with the feature hooks' additions: the
+ * clientResolver of the dependencies. The resolver of db/ answers both kinds
+ * of lookup, and the features wrap clientResolver and tokenClientResolver
+ * alike, so this one answers the token endpoint's too.
  */
 export const clientResolver = assembledDependencies.clientResolver as ClientResolver & TokenClientResolver;
 
@@ -317,27 +298,6 @@ export async function loadSigningKeys(): Promise<ProviderSigningKeys> {
   validateSigningKeySet(idToken, true);
   validateSigningKeySet(userinfo);
   return { general, idToken, userinfo };
-}
-
-/**
- * クライアントの ID トークンに署名する鍵を返す。
- *
- * ID トークンの鍵の集合のうち、アルゴリズムが `alg`（クライアントが登録した `id_token_signed_response_alg`）と同じ鍵を返す。
- * 同じアルゴリズムの鍵が複数あるとき（ローテーションの途中など）は、集合で前にある鍵を返す。
- * `alg` が `undefined` なら RS256 の鍵を返す（OIDC Dynamic Client Registration 1.0 §2）。
- * 集合の最初の鍵をそのまま使わないのは、ES256 を登録したクライアントに RS256 の ID トークンを渡し、`at_hash` を誤ったアルゴリズムで計算してしまうからである。
- * そのアルゴリズムの鍵が登録されていなければ `undefined` を返す。
- * これはサーバーの設定の誤りである。
- */
-export function selectIdTokenSigningKey(
-  keys: ProviderSigningKeys,
-  alg: string | undefined,
-): SigningKey | undefined {
-  try {
-    return selectSigningKeyByAlg(keys.idToken, alg);
-  } catch {
-    return undefined;
-  }
 }
 
 /**

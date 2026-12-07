@@ -1,4 +1,4 @@
-import { AuthorizationError, type AuthorizationRequestParams, type Jwk } from '@maronn-openid-connect/core';
+import type { Jwk } from '@maronn-openid-connect/core';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, requestTo } from '../../../../test-support/context';
@@ -12,7 +12,6 @@ import { POST as token } from '../../../token/route';
 import { SESSION_COOKIE_NAME } from '../../cookies';
 import { createDatabase, registerClient } from '../../db';
 import { config, stores } from '../../provider';
-import { validateDpopJktParameter } from './authorize';
 
 // provider.ts keeps its clients and stores in the key-value store of db/ (in
 // memory for the tests, vitest.config.ts) for the whole file, so the tests
@@ -128,50 +127,9 @@ async function confirmationOfIssuedCode(response: Response): Promise<unknown> {
   return stored === null || stored === undefined ? stored : 'cnf' in stored ? stored['cnf'] : 'none';
 }
 
-/** The error the call throws, or undefined. */
-function errorOf(run: () => unknown): unknown {
-  try {
-    run();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
-}
-
+// The [validate-dpop-jkt] block of authorize/route.ts calls the shared step
+// features/dpop/steps/validate-dpop-jkt.ts, whose own tests are in the Hono tree.
 describe('validateDpopJktParameter', () => {
-  const request = { redirectUri: REDIRECT_URI, state: STATE };
-
-  // RFC 9449 §10 / RFC 6749 §3.1: an empty parameter is the same as no parameter.
-  it('should return the confirmation of dpop_jkt, and nothing without it or for an empty one', () => {
-    expect([
-      validateDpopJktParameter(request, { client_id: CLIENT_ID, dpop_jkt: JKT } as AuthorizationRequestParams, undefined),
-      validateDpopJktParameter(request, { client_id: CLIENT_ID }, undefined),
-      validateDpopJktParameter(request, { client_id: CLIENT_ID, dpop_jkt: '' } as AuthorizationRequestParams, undefined),
-    ]).toEqual([{ jkt: JKT }, undefined, undefined]);
-  });
-
-  // OIDC Core 1.0 §6.1: core does not copy dpop_jkt from the Request Object into the parameters.
-  it('should take dpop_jkt from the Request Object over the query, and from the query when the Request Object has none', () => {
-    const query = { client_id: CLIENT_ID, dpop_jkt: RFC9449_JKT } as AuthorizationRequestParams;
-
-    expect([
-      validateDpopJktParameter(request, query, { dpop_jkt: JKT }),
-      validateDpopJktParameter(request, { client_id: CLIENT_ID }, { dpop_jkt: JKT }),
-      validateDpopJktParameter(request, query, { scope: 'openid' }),
-    ]).toEqual([{ jkt: JKT }, { jkt: JKT }, { jkt: RFC9449_JKT }]);
-  });
-
-  // RFC 9449 §10: dpop_jkt is a JWK Thumbprint; anything else is an invalid request.
-  it.each([
-    ['a value that is not a thumbprint', { client_id: CLIENT_ID, dpop_jkt: 'not-a-thumbprint' }, undefined],
-    ['a Request Object claim that is not a string', { client_id: CLIENT_ID, dpop_jkt: JKT }, { dpop_jkt: 42 }],
-  ])('should throw an invalid_request the client is redirected to for %s', (_name, params, requestObjectClaims) => {
-    const error = errorOf(() => validateDpopJktParameter(request, params as AuthorizationRequestParams, requestObjectClaims));
-
-    expect(error).toBeInstanceOf(AuthorizationError);
-    expect(error).toMatchObject({ error: 'invalid_request', errorDescription: INVALID_DPOP_JKT, redirectUri: REDIRECT_URI, state: STATE });
-  });
-
   describe('Authorization request with dpop_jkt', () => {
     it('should redirect invalid_request with the state for a dpop_jkt that is not a thumbprint, and store no transaction', async () => {
       const put = vi.spyOn(stores.transactionStore, 'put');

@@ -1,5 +1,5 @@
-import { HYBRID_RESPONSE_TYPES } from '@maronn-openid-connect/core';
 import { defineFeature } from '../feature';
+import { hybridResponseTypeHandler } from './response-type';
 
 /**
  * Hybrid Flow (OIDC Core 1.0 §3.3): response_type=code id_token, code token
@@ -8,16 +8,17 @@ import { defineFeature } from '../feature';
  * fragment of the redirect URI. The client then exchanges the code at the
  * token endpoint as in the Authorization Code Flow (§3.3.3).
  *
- * - authorize.responseTypes: the authorization endpoint accepts the three
- *   response types and discovery advertises them.
- * - The (feature: hybrid-flow) blocks of authorize/route.ts keep the tokens
- *   out of the query, require nonce when an ID Token is returned from the
- *   authorization endpoint (code id_token, code id_token token), and return
- *   the code with the tokens for a request that needs no screen (prompt=none,
- *   SSO). The block of consent/decision/route.ts does the same after the
- *   consent screen. The fragment response mode itself comes from the
- *   implicit-flow feature, which this feature requires, together with the
- *   way it issues the tokens.
+ * - The validate-hybrid-request block of authorize/route.ts keeps the tokens
+ *   out of the query and requires nonce when an ID Token is returned from the
+ *   authorization endpoint (code id_token, code id_token token). The fragment
+ *   response mode itself comes from the implicit-flow feature (its
+ *   resolve-fragment-response-mode block), which this feature requires,
+ *   together with the way it issues the tokens.
+ * - authorize.responseTypes: validate-request accepts the three response
+ *   types, discovery advertises them, and issue-authorization-code hands a
+ *   request that needs no screen (prompt=none, SSO) to this feature, which
+ *   returns the code with the tokens. After the consent screen, the
+ *   issue-hybrid-response block of consent/decision/route.ts does the same.
  * - The code, the access token of the authorization endpoint and the tokens
  *   the token endpoint later issues for the code belong to one grant: a code
  *   replay or a withdrawn consent revokes them together.
@@ -30,7 +31,7 @@ import { defineFeature } from '../feature';
 export const hybridFlow = defineFeature({
   id: 'hybrid-flow',
   authorize: {
-    responseTypes: HYBRID_RESPONSE_TYPES,
+    responseTypes: [hybridResponseTypeHandler],
   },
   discovery: () => ({
     // OIDC Dynamic Client Registration 1.0 §2 pairs the hybrid response types

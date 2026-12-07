@@ -2,6 +2,7 @@ import type { AuthTransaction } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLIENT_ID,
+  CODE_CHALLENGE,
   NONCE,
   RECORDED_RESPONSE,
   recordingResponseMode,
@@ -18,6 +19,7 @@ import { providerDependencies, TEST_ISSUER } from '../../../test-support/context
 import { decodeJwt } from '../../../test-support/token.js';
 import type { OidcProviderOptions } from '../../app.js';
 import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode.js';
+import type { GrantAwareConsentResolver } from '../../resolvers.js';
 import { hybridResponseTypeHandler } from './response-type.js';
 
 const NOW_SECONDS = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
@@ -151,6 +153,38 @@ describe('hybridResponseTypeHandler', () => {
       const [accessToken] = [...db.accessTokens.values()];
       expect(accessToken?.grantId).toBe(code?.grantId);
       expect(db.consentGrants.get(SUBJECT)?.get(CLIENT_ID)).toEqual(new Set([code?.grantId]));
+    });
+
+    it('should hand the consent resolver the grant once, with the End-User and the client', async () => {
+      const recordGrant = vi.fn(async (_subject: string, _clientId: string, _grantId: string) => {});
+      const consentResolver: GrantAwareConsentResolver = { hasConsent: async () => true, recordGrant };
+
+      const { db } = await respond('code id_token token', { options: { consentResolver } });
+
+      const [code] = [...db.codes.values()];
+      expect(recordGrant.mock.calls).toEqual([[SUBJECT, CLIENT_ID, code?.grantId]]);
+    });
+
+    // OAuth 2.1 §4.1.3 / OIDC Core 1.0 §3.3.3: the code carries the request, the
+    // End-User and the OP session to the token endpoint, which checks it once.
+    it('should store the code with the request, the End-User and the session, not yet used', async () => {
+      const { db, outcome } = await respond('code id_token token');
+
+      expect([...db.codes.values()]).toEqual([
+        expect.objectContaining({
+          code: fragmentOf(outcome).params['code'],
+          clientId: CLIENT_ID,
+          redirectUri: REDIRECT_URI,
+          scope: ['openid', 'profile'],
+          subject: SUBJECT,
+          nonce: NONCE,
+          codeChallenge: CODE_CHALLENGE,
+          codeChallengeMethod: 'S256',
+          authTime: AUTH_TIME,
+          sessionId: SESSION_ID,
+          used: false,
+        }),
+      ]);
     });
 
     it('should answer without recording a grant when the consent resolver does not record grants', async () => {

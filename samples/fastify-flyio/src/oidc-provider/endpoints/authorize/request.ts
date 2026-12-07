@@ -4,7 +4,7 @@
  *
  * A mapper takes the Web standard Request and returns the raw values the
  * input type of a step names; the step checks them. The same mapper serves
- * Hono (c.req.raw), Express and Fastify.
+ * Hono (c.req.raw), Express, Fastify and the Route Handler of Next.js.
  */
 import type { ProviderEdge } from '../../edge.js';
 import type { SessionRequestInput } from '../../session.js';

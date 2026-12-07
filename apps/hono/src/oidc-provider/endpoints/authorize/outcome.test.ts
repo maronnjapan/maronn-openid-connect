@@ -59,6 +59,15 @@ describe('buildErrorResponse', () => {
       });
     });
 
+    // RFC 6749 §3.1: a parameter sent without a value is treated as omitted, so
+    // the response does not return an empty state.
+    it('should leave out state when the request sent it empty', async () => {
+      expect(await buildErrorResponse(undefined, REDIRECT_URI, 'access_denied', '', undefined, TEST_ISSUER)).toEqual({
+        method: 'redirect',
+        location: 'https://rp.example.com/callback?error=access_denied&iss=https%3A%2F%2Fop.example.com',
+      });
+    });
+
     // RFC 6749 §5.2: error_description is limited to %x20-21 / %x23-5B / %x5D-7E.
     it('should replace characters outside the RFC 6749 error_description set with ?', async () => {
       const response = await buildErrorResponse(undefined, REDIRECT_URI, 'invalid_request', undefined, 'bad "value"\n\\', TEST_ISSUER);
@@ -96,6 +105,17 @@ describe('buildSuccessResponse', () => {
     // RFC 9207 §2: iss is part of every authorization response, with or without state.
     it('should leave out state but still append iss when the request had no state', async () => {
       const response = await buildSuccessResponse(undefined, REDIRECT_URI, 'code-1', undefined, TEST_ISSUER);
+
+      expect(response).toEqual({
+        method: 'redirect',
+        location: 'https://rp.example.com/callback?code=code-1&iss=https%3A%2F%2Fop.example.com',
+      });
+    });
+
+    // RFC 6749 §3.1: a parameter sent without a value is treated as omitted, so
+    // the response does not return an empty state.
+    it('should leave out state but still append iss when the request sent it empty', async () => {
+      const response = await buildSuccessResponse(undefined, REDIRECT_URI, 'code-1', '', TEST_ISSUER);
 
       expect(response).toEqual({
         method: 'redirect',

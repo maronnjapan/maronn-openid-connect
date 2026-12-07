@@ -414,7 +414,7 @@ Next.js の `provider.ts` が、Hono と同じ型の依存（`ProviderDependenci
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: なし -->
-Next.js の Route Handler とページが、Hono と同じ型の依存を受け取って共有のステップへ渡すための関数。署名鍵の読み込み（今の `[load-signing-keys]` のブロック）を依存の組み立てに移した。読み込めなければ `undefined` を返すので、Route Handler は 503（`signingKeysUnavailable()`）で、ページはエラー画面で止める。移したエンドポイントから使う。まだ移していない Route Handler は、モジュール変数を読み続ける。
+Next.js の Route Handler とページが、Hono と同じ型の依存を受け取って共有のステップへ渡すための関数。署名鍵の読み込み（今の `[load-signing-keys]` のブロック）を依存の組み立てに移した。読み込めなければ `undefined` を返すので、Route Handler は 503（`signingKeysUnavailable()`）で、ページはエラー画面で止める。どの Route Handler とページも、この関数で依存を受け取る。
 
 ## validateRegistrationMetadata <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.ts#validateRegistrationMetadata -->
 
@@ -549,15 +549,6 @@ Hono の `client-auth.ts` と同じ内容の共有のファイルにした（imp
 <!-- 届く先: nextjs:authorize, nextjs:token, nextjs:introspection, nextjs:revocation, nextjs:par, nextjs:device-authorization, nextjs:backchannel-authentication -->
 Hono と同じ内容の共有のファイルにし、設定とクライアントのリゾルバを依存で受け取る。今までは作ったリゾルバが鍵を求められるたびに設定の用途を読み直していたが、Hono と同じく作ったときに読む。どのエンドポイントも使うたびに `getClientKeyResolver(deps)` で作り直すので、その時点の設定が効くことは変わらない。`jwks_uri` の鍵のキャッシュは、`shared()` の代わりに Hono と同じ `globalThis.__oidcClientJwksUriCache` に置く。どのモジュールの層からも同じキャッシュを使う。
 
-## resolveRequestObject <!-- nextjs:app/_oidc-provider/features/request-object/authorize.ts#resolveRequestObject -->
-
-<!-- 自動要約: `getClientKeyResolver()` の呼び出し を `getClientKeyResolver()` の呼び出し に置き換えた -->
-<!-- 届く先: nextjs:authorize -->
-リクエストオブジェクトの署名を検証する鍵のリゾルバを、`provider.ts` の `getClientKeyResolver()` の代わりに、`client-jwks-uri.ts` の `getClientKeyResolver(assembledDependencies)` から得る。返すリゾルバは同じである。
-
-<!-- 関連するテスト（48）: should return a copy of the query parameters without reading keys when there is no request parameter / should overlay the claims of a Request Object signed with a registered key / should reject a Request Object signed with a key the client did not register / should reject a signed Request Object of a client that registered no request_object keys / should verify a Request Object with the keys of the jwks_uri of the client / should fetch the jwks_uri again for the kid of a key the client added / should reject a Request Object with a fixed message when the jwks_uri cannot be retrieved / should accept an ES256 Request Object of a client that registered ES256 / should reject an RS256 Request Object of a client that registered ES256 without fetching keys / should reject an alg left out of requestObjectSigningAlgValuesSupported ほか 38。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 検証の振る舞いは変わらないので、既存のテスト（リクエストオブジェクトと `jwks_uri` のテスト）がそのまま確かめる。
-
 ## verifyDpopRequestProof <!-- nextjs:app/_oidc-provider/features/dpop/proof.ts#verifyDpopRequestProof -->
 
 <!-- 自動要約: 宣言を `verifyDpopRequestProof(proof, target)` から `verifyDpopRequestProof(deps, proof, target)` に変えた / 処理 `const config = deps.config` を足した / `await validateDpopProofNonce()` の呼び出し: 引数の `process.env` を `deps` に変えた / `await validateDpopProofNonce()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `process.env` を `deps` に変えた / `dpopNonceKeyOf()` の呼び出し: 引数の `OIDC_DPOP_NONCE_SECRET` を `dpopNonceSecret` に変えた -->
@@ -634,7 +625,7 @@ Hono と同じ内容の共有のステップ。今までの `[issue-id-token]` �
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:token -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、認可エンドポイントを共有のステップに移したときに、使う Route Handler が無くなったので消した。
 
 ## isTokenRequestParams <!-- nextjs:app/_oidc-provider/endpoints/token/steps/parse-request.ts#isTokenRequestParams -->
 
@@ -1128,7 +1119,7 @@ Hono と同じ内容の共有のステップ。今までの `[build-response]` �
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:introspection -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、認可エンドポイントを共有のステップに移したときに、使う Route Handler が無くなったので消した。
 
 ## parseIntrospectionRequest <!-- nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/steps/parse-request.ts#parseIntrospectionRequest -->
 
@@ -1279,7 +1270,7 @@ Hono と同じ内容の共有のステップ。今までの処理と同じ順に
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:revocation -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、認可エンドポイントを共有のステップに移したときに、使う Route Handler が無くなったので消した。
 
 ## parseRevocationRequest <!-- nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/steps/parse-request.ts#parseRevocationRequest -->
 
@@ -1463,7 +1454,7 @@ Hono と同じ内容の共有のステップ。今までのブロックと同じ
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:par -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、認可エンドポイントを共有のステップに移したときに、使う Route Handler が無くなったので消した。
 
 ## parsePushedAuthorizationRequest <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/parse-request.ts#parsePushedAuthorizationRequest -->
 
@@ -1624,7 +1615,7 @@ Hono と同じ内容の共有のステップ。今までのブロックと同じ
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:device-authorization -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、認可エンドポイントを共有のステップに移したときに、使う Route Handler が無くなったので消した。
 
 ## parseDeviceAuthorizationRequest <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/parse-request.ts#parseDeviceAuthorizationRequest -->
 
@@ -1765,7 +1756,7 @@ Hono と同じ内容の共有のステップ。今までのブロックと同じ
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:backchannel-authentication -->
-Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、まだ移していないほかの Route Handler（認可エンドポイント）が使うので残す。
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `isFormUrlEncoded(request)` と同じ比べ方を、マッパーが取り出した `Content-Type` の値に対してする。`http.ts` の関数は、認可エンドポイントを共有のステップに移したときに、使う Route Handler が無くなったので消した。
 
 ## parseBackchannelAuthenticationRequest <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/parse-request.ts#parseBackchannelAuthenticationRequest -->
 
@@ -1886,7 +1877,7 @@ Hono の `c.req.text()` のキャッシュは通らないので、前のミド�
 <!-- 自動要約: 宣言（引数か戻り値の型）を変えた / `return […]`: `(keys ?? [])` を `keys` に変えた / 繰り返し `keys.map(…)`: 式を書き換えた / JSDoc を変えた -->
 <!-- 届く先: hono:register -->
 鍵の集合を `undefined` でも受け付けていたのは、`c.get()` の値に型が無かったためである。依存の `idTokenSigningKeys` と `userinfoSigningKeys` は必ず鍵の配列なので、`?? []` を外し、引数を読み取り専用の配列にした。
-Next.js の同じ関数と同じ形で、Next.js に移すときに同じファイルを共有できる。返す値は変わらない。
+Next.js の同じ関数と同じ形なので、両方のツリーが同じファイルを共有する。返す値は変わらない。
 
 <!-- 関連するテスト（55）: should register dpop_bound_access_tokens true, keep it with the stored client and return it in the 201 response / should register dpop_bound_access_tokens %s as false and return it / should refuse dpop_bound_access_tokens that is %s with an uncacheable 400 invalid_client_metadata, and store nothing / should answer the other metadata errors first / should refuse an invalid dpop_bound_access_tokens before it checks the inventory cap / should register the value of the software statement over the plain value / should check the value a customClientMetadata validator registered in place of the value of the request / should check the value of the request when the customClientMetadata validator registered nothing / should keep the CORS headers on a refused dpop_bound_access_tokens / should require a proof of a client registered through POST /register with dpop_bound_access_tokens true ほか 45。どれかを変えるか、変えない理由を次の行に書く -->
 テストを変えない理由: 返すアルゴリズムは変わらないので、登録できる署名アルゴリズムを確かめる既存のテスト（`validate-metadata.test.ts` の should bound the signed response algs to the algs of the provider signing keys など）と、アプリを通す登録のテストがそのまま確かめる。
@@ -2486,7 +2477,7 @@ RS256 の鍵を、リクエストコンテキストの `signingKeys` の代わ�
 
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:consent -->
-Hono と同じ内容の共有のファイルにある関数。同意の判断が、レスポンスモードを保存していないトランザクションに返す認可レスポンス（パラメータと `iss` をリダイレクト URI のクエリに付けたリダイレクト）を作る。今まで `app/authorize/response-mode.ts` の `authorizationResponseOf()` が作っていたものと同じだが、Hono と同じく、値が空文字列のパラメータも入れない（今までは `undefined` だけを除いていた）。`/authorize` がクエリで返す応答は、今までどおり `route.ts` の `redirectToClient()` が作るので変わらない。
+Hono と同じ内容の共有のファイルにある関数。同意の判断が、レスポンスモードを保存していないトランザクションに返す認可レスポンス（パラメータと `iss` をリダイレクト URI のクエリに付けたリダイレクト）を作る。今まで `app/authorize/response-mode.ts` の `authorizationResponseOf()` が作っていたものと同じだが、Hono と同じく、値が空文字列のパラメータも入れない（今までは `undefined` だけを除いていた）。`/authorize` も、共有のステップ（`outcome.ts` の `buildSuccessResponse()` と `buildErrorResponse()`）を通して、この関数でクエリの認可レスポンスを作る。そのため、空の `state`（`state=`）を送ったリクエストには、`state` を付けずに応答するようになる。値の無いパラメータは送られなかったものとして扱う（RFC 6749 §3.1）。
 
 ## restoreResponseMode <!-- nextjs:app/_oidc-provider/endpoints/authorize/response-mode.ts#restoreResponseMode -->
 
@@ -2580,23 +2571,11 @@ Hono と同じ内容の共有のステップ。`[validate-decision]` のブロ�
 <!-- 届く先: nextjs:authorize, nextjs:consent -->
 Hono と同じ内容にした。フォームに入れるパラメータから、`undefined` に加えて空文字列の値も除く（Hono と同じ規則）。`/authorize` と同意の判断の両方が `form_post` で返す応答に効くが、今まで空の値のフィールドとして送っていたパラメータが、フォームに入らなくなるだけである。機能のレスポンスモードの `restore()` は、依存を受け取って同期で返す形になる。
 
-## issueHybridResponse <!-- nextjs:app/_oidc-provider/features/hybrid-flow/authorize.ts#issueHybridResponse -->
-
-<!-- 自動要約: `loadSigningKeys()` の呼び出し を `dependencies()` の呼び出し に置き換えた / 条件 `deps === undefined` を足した（失敗で抜ける） / `issueHybridTokens()` の呼び出し: 引数 `deps` を足した / `issueHybridTokens()` の呼び出し: 引数 `{ responseType: transaction.responseTyp…` を足した / `issueHybridTokens()` の呼び出し: 引数 `{ responseType: transaction.responseTyp…` を消した / JSDoc を変えた -->
-<!-- 届く先: nextjs:authorize -->
-トークンを発行する `issueHybridTokens()` が、署名鍵の代わりに依存を受け取る形（Hono と同じ `tokens.ts`）になったので、`loadSigningKeys()` の代わりに `dependencies()` で依存を取り出して渡す。鍵を読めないときは、今までと同じく、トランザクションを終える前に例外を投げる。発行するトークンと応答は変わらない。`/authorize` を共有のステップに移すときに、依存を引数で受け取る形にする。
-
 ## issueHybridConsentResponse <!-- nextjs:app/_oidc-provider/features/hybrid-flow/steps/issue-hybrid-response.ts#issueHybridConsentResponse -->
 
 <!-- 自動要約: app/_oidc-provider/features/hybrid-flow/consent.ts から移した / 宣言を `issueHybridConsentResponse(input)` から `issueHybridConsentResponse(deps, input)` に変えた / 処理 `const { transactionId, transaction, session, issu…`: `, issuer` を足した / 条件 `restoreResponseMode(deps, transaction as ResponseModeTransa…`: `input.responseMode` を `restoreResponseMode(deps, transaction a…` に変えた / 条件 `restoreResponseMode(deps, transaction as ResponseModeTransa…`: `: config.issuer` を消した / `restoreResponseMode()` の呼び出し を足した -->
 <!-- 届く先: nextjs:consent -->
 `features/hybrid-flow/consent.ts` から、Hono と同じ内容の共有のステップに移した。`[issue-hybrid-response]` のブロックが呼び、依存を受け取って、応答の代わりに結果（`ConsentOutcome`）を返す。レスポンスモードは、今まで `route.ts` が戻して渡していたものを、ステップ自身がトランザクションから戻す。発行する認可コードとトークン、返す認可レスポンスは今までと同じである。署名鍵を読めないときのエラーページへのリダイレクトは、依存の組み立てで先に 503 で止まるので無くなった。
-
-## issueImplicitResponse <!-- nextjs:app/_oidc-provider/features/implicit-flow/authorize.ts#issueImplicitResponse -->
-
-<!-- 自動要約: `loadSigningKeys()` の呼び出し を `dependencies()` の呼び出し に置き換えた / 条件 `deps === undefined` を足した（失敗で抜ける） / `issueImplicitTokens()` の呼び出し: 引数 `deps` を足した / `issueImplicitTokens()` の呼び出し: 引数 `{ responseType: transaction.responseTyp…` を足した / `issueImplicitTokens()` の呼び出し: 引数 `{ responseType: transaction.responseTyp…` を消した / JSDoc を変えた -->
-<!-- 届く先: nextjs:authorize -->
-トークンを発行する `issueImplicitTokens()` が、署名鍵の代わりに依存を受け取る形（Hono と同じ `tokens.ts`）になったので、`loadSigningKeys()` の代わりに `dependencies()` で依存を取り出して渡す。鍵を読めないときは、今までと同じく、トランザクションを終える前に例外を投げる。発行するトークンと応答は変わらない。`/authorize` を共有のステップに移すときに、依存を引数で受け取る形にする。
 
 ## issueImplicitConsentResponse <!-- nextjs:app/_oidc-provider/features/implicit-flow/steps/issue-implicit-response.ts#issueImplicitConsentResponse -->
 
@@ -2622,23 +2601,11 @@ Hono と同じ内容にした。フォームに入れるパラメータから、
 <!-- 届く先: nextjs:authorize, nextjs:consent -->
 `tokens.ts` を Hono と同じ内容にしたので、Hono の同じ関数が Next.js にも入った。ID トークンとアクセストークンの署名鍵を、呼び出し側が渡していた `keys` の代わりに、依存の `idTokenSigningKeys` と `signingKeys` から選ぶ。依存の鍵は `loadSigningKeys()` と同じ用途ごとの鍵なので、選ぶ鍵は変わらない。
 
-## resolveJarmResponseContext <!-- nextjs:app/_oidc-provider/features/jarm/authorize.ts#resolveJarmResponseContext -->
-
-<!-- 自動要約: `return jarmResponseMode({ issuer, clientId, signi…`: 引数の `keys` を `{ signingKeys: keys.general }` に変えた / `selectJarmSigningKey()` の呼び出し: 引数の 式を書き換えた / `jarmResponseMode()` の呼び出し: 引数の `keys` を `{ signingKeys: keys.general }` に変えた -->
-<!-- 届く先: nextjs:authorize -->
-`selectJarmSigningKey()` が依存（`signingKeys`）を受け取る形になったので、`/authorize` が読み込んだ鍵のうち汎用の鍵（`keys.general`）を、その形で渡す。選ぶ RS256 の鍵と、鍵が無いときのエラーは変わらない。`/authorize` を共有のステップに移すときに、依存をそのまま渡す形にする。
-
 ## selectJarmSigningKey <!-- nextjs:app/_oidc-provider/features/jarm/response-mode.ts#selectJarmSigningKey -->
 
 <!-- 自動要約: 宣言を `selectJarmSigningKey(keys)` から `selectJarmSigningKey(deps)` に変えた / `return selectSigningKeyByAlg(deps.signingKeys, 'R…`: 引数の `keys` を `deps` に変えた / `return selectSigningKeyByAlg(deps.signingKeys, 'R…`: 引数の `general` を `signingKeys` に変えた / `selectSigningKeyByAlg()` の呼び出し: 引数の `keys` を `deps` に変えた / `selectSigningKeyByAlg()` の呼び出し: 引数の `general` を `signingKeys` に変えた / JSDoc を変えた -->
 <!-- 届く先: nextjs:authorize -->
-Hono と同じ内容にした。RS256 の鍵を、読み込んだ鍵の集合（`keys.general`）の代わりに、依存の `signingKeys`（同じ汎用の鍵）から選ぶ。同意の判断は依存を、`/authorize` は読み込んだ汎用の鍵を同じ形で渡すので、選ぶ鍵と、RS256 の鍵がないときに投げるエラーは変わらない。
-
-## redirectToClient <!-- nextjs:app/authorize/route.ts#redirectToClient -->
-
-<!-- 自動要約: 条件 `responseMode` を足した（早期リターン） / 処理 `const url = new URL(redirectUri)` を足した / 繰り返し `for (const [name, value] of Object.entries(parame…` を足した / 処理 `url.searchParams.set('iss', config.issuer)` を足した / `return respondToClient({ method, location })`: 引数の 式を書き換えた / `authorizationResponseOf()` の呼び出し を `respondToClient()` の呼び出し に置き換えた -->
-<!-- 届く先: nextjs:authorize -->
-`authorizationResponseOf()` があった `app/authorize/response-mode.ts` を消したので、クエリの認可レスポンス（パラメータと `iss`）をこの関数で組み立て、`_oidc-provider/http.ts` に移した `respondToClient()` で返す。`undefined` でないパラメータをすべて入れる規則は今までと同じなので、`/authorize` の応答は変わらない（同意の判断の `plainQueryResponse()` と違い、空文字列の値も入れる）。`/authorize` を共有のステップに移すときに、Hono の形に揃える。
+Hono と同じ内容にした。RS256 の鍵を、読み込んだ鍵の集合（`keys.general`）の代わりに、依存の `signingKeys`（同じ汎用の鍵）から選ぶ。同意の判断も `/authorize` も依存を渡すので、選ぶ鍵と、RS256 の鍵がないときに投げるエラーは変わらない。
 
 ## respondTo <!-- nextjs:app/consent/decision/route.ts#respondTo -->
 
@@ -3073,6 +3040,7 @@ Hono と同じ内容の共有のステップ。今までルートが続けて呼
 <!-- 届く先: hono:authorize -->
 ステップに、リクエストコンテキスト `c` の代わりに依存（`deps`）と、リクエストから取り出した値を渡す。`page.ts` が、依存、Web 標準の `Request`、縁だけが使う利用者の関数（`ProviderEdge`）を渡す。認可リクエストの HTTP の値は `request.ts` の `authorizationHttpRequestOf()` が、OP のセッションを探す値は `sessionRequestInputOf()` が取り出す。
 セッションを探す値は、`prompt=none` と SSO のブロックの中でそれぞれ取り出す。どちらも外せるブロックなので、フロー文書で両方を外すと `edge` は読まれない引数になり、生成で `_edge` になる。ステップの順序、ブロックの目印、`catch` がリクエストの求めたレスポンスモードでエラーを返すことは変えない。
+`prompt=none` と SSO のブロックは、認可コードを発行するステップの Promise を `await` してから返す。今までは待たずに `try` の中から返していたので、発行の失敗が `catch` に届かず、パイプラインの外へ投げられていた（`main` からあった誤り）。そのため、クライアントが登録した `alg` の ID トークンの署名鍵が無いインプリシットフローとハイブリッドフローのリクエストは、`server_error` をフラグメントに入れたリダイレクトではなく、フレームワークの 500 になっていた。これからは、ほかのステップの失敗と同じく `authorizationErrorOutcome()` が結果に変える。
 
 ## authorizationHttpRequestOf <!-- hono:oidc-provider/endpoints/authorize/request.ts#authorizationHttpRequestOf -->
 
@@ -3119,6 +3087,7 @@ Hono と同じ内容の共有のステップ。今までルートが続けて呼
 <!-- 自動要約: 宣言を `parseAuthorizationRequestParams(c)` から `parseAuthorizationRequestParams(input)` に変えた / 条件 `input.method === 'POST'`: `c.req` を `input` に変えた / 処理 `const contentType = input.contentType ?? ''`: 式を書き換えた / 条件 `input.body === null` を足した（失敗で抜ける） / `return collectUniqueParams(new URLSearchParams(in…`: 引数の `raw` を `input.body` に変えた / `collectUniqueParams()` の呼び出し: 引数の `raw` を `input.body` に変えた -->
 <!-- 届く先: hono:authorize -->
 `parseAuthorizationRequest` と同じく、取り出した値からパラメータを読む。`POST` の `Content-Type` が違えば、ボディが読めなくても今までどおり null を返し（`bad_request` になる）、`Content-Type` が合うのにボディが null なら例外を投げる。`GET` と `HEAD` は今までどおり URL のクエリから読む。
+`Content-Type` は、メディアタイプが `application/x-www-form-urlencoded` と一致するか（`isFormUrlEncoded()`）で確かめる。今までは、その名前で始まるかだけを確かめていた。
 
 ## resolveAuthorizationClient <!-- hono:oidc-provider/endpoints/authorize/steps/resolve-client.ts#resolveAuthorizationClient -->
 
@@ -3196,14 +3165,6 @@ OP が応答するレスポンスタイプの一覧を、`endpoints/authorize/re
 <!-- 届く先: nextjs:authorize -->
 Hono と同じ内容の共有のファイルなので、`sessionResolver` は同じく、リクエストから取り出した値（`SessionRequestInput`）の `cookie` から `session_id` を読む。読む Cookie と返すセッションは変わらない。
 
-## authorize <!-- nextjs:app/authorize/route.ts#authorize -->
-
-<!-- 自動要約: `validateResponseType()` の呼び出し: 引数の 式を書き換えた / `responseTypesOf()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた / `validateIdTokenHint()` の呼び出し: 引数の `keys` を `{ ...assembledDependencies, idTokenSign…` に変えた / `idTokenHintJwks()` の呼び出し を `idTokenHintJwks()` の呼び出し に置き換えた / `resolvePromptNoneSession()` の呼び出し: 引数の 式を書き換えた / `sessionResolver.resolve()` の呼び出し: 引数の 式を書き換えた -->
-<!-- 届く先: nextjs:authorize -->
-OP が応答するレスポンスタイプの一覧を、自分で並べていた `['code', ...responseTypesOf(features)]` の代わりに、Hono と同じ `supportedResponseTypesOf(features)` から得る。値は変わらない。
-`id_token_hint` を検証する JWK Set は、`provider.ts` の `idTokenHintJwks(keys)` の代わりに、Hono と同じ共有の `id-token-hint-jwks.ts` の `idTokenHintJwks()` に、`assembledDependencies` と読み込んだ ID トークンの署名鍵を渡して得る。返す JWK Set は変わらない。
-`sessionResolver` と `resolvePromptNoneSession()` に、`Request` の代わりに `Cookie` ヘッダーの値（`{ cookie }`）を渡す。共有の `resolvers.ts` のリゾルバが `SessionRequestInput` を受け取るようになったためで、Next.js の認可エンドポイントを共有のステップに移すまでの形である。
-
 ## createApp <!-- hono:oidc-provider/app.ts#createApp -->
 
 <!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
@@ -3249,3 +3210,225 @@ OP が応答するレスポンスタイプの一覧を、自分で並べてい�
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: なし -->
 `setRequestContext()` が依存の隣に入れた縁の値（`ProviderEdge`）を、リクエストのコンテキストから取り出す。`Request` を受け取る利用者の関数を、ステップに渡す依存に入れないための入れ物である。入っていなければ組み立ての誤りなので、`dependenciesOf()` と同じく例外を投げる。
+
+## isFormUrlEncoded <!-- hono:oidc-provider/endpoints/authorize/steps/parse-request.ts#isFormUrlEncoded -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:authorize -->
+`POST /authorize` の `Content-Type` を、ほかのエンドポイントの解析のステップと同じく、メディアタイプが `application/x-www-form-urlencoded` と一致するかで確かめる。今までの前方一致（`startsWith()`）は、`application/x-www-form-urlencodedx` のような別のメディアタイプや、2 つの `Content-Type` ヘッダーを並べた値も通していた（`main` からあった誤り）。大文字と小文字、前後の空白、`; charset=UTF-8` のようなパラメータは今までどおり無視する。Next.js の今までの `POST()`（`http.ts` の `isFormUrlEncoded()`）も一致で比べていた。
+
+## buildErrorResponse <!-- nextjs:app/_oidc-provider/endpoints/authorize/outcome.ts#buildErrorResponse -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のファイルにある関数。エラーの認可レスポンスを、リクエストが求めたレスポンスモード（JARM、`form_post`、フラグメント）か、無ければクエリ（`plainQueryResponse()`）で組み立てる。今までの `route.ts` の `errorRedirect()` と `redirectToClient()` に当たる。`error_description` から使えない文字を除くことは同じだが、クエリには値が空文字列のパラメータ（空の `state`）を入れない（RFC 6749 §3.1。同意の判断と Hono と同じ）。
+
+## buildSuccessResponse <!-- nextjs:app/_oidc-provider/endpoints/authorize/outcome.ts#buildSuccessResponse -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のファイルにある関数。認可コードの認可レスポンスを、リクエストが求めたレスポンスモードか、無ければクエリで組み立てる。今までの `route.ts` の `successRedirect()` に当たる。クエリには、値が空文字列のパラメータ（空の `state`）を入れなくなる（RFC 6749 §3.1）。
+
+## isAuthorizationRequestParams <!-- nextjs:app/_oidc-provider/endpoints/authorize/outcome.ts#isAuthorizationRequestParams -->
+
+<!-- 自動要約: app/authorize/route.ts から移した / 宣言（引数か戻り値の型）を変えた / 処理 `const p = params as Record<string, unknown>` を足した / `return typeof p['client_id'] === 'string'`: 式を書き換えた -->
+<!-- 届く先: nextjs:authorize -->
+`app/authorize/route.ts` から、Hono と同じ内容の共有のファイルに移した。`client_id` が文字列かを確かめる内容は変わらない（変数に置いてから読むだけである）。`parse-request` のステップと、PAR の `resolve-pushed-request` のステップが使う。
+
+## authorizationHttpRequestOf <!-- nextjs:app/_oidc-provider/endpoints/authorize/request.ts#authorizationHttpRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono の `endpoints/authorize/request.ts` と同じ内容の共有のマッパー（import の拡張子だけが違う）。`GET` と `POST` が受け取った `Request` から、`parse-request` のステップが読む HTTP メソッド、URL、`Content-Type` と `POST` のボディを取り出す。ボディは一度だけ読み、読めなければ `null` を返す。今までの `POST()` は `Content-Type` を確かめてからボディを読み、読めなければ Next.js の既定の 500 になっていた。これからは `Content-Type` を確かめる前に読み、読めなかったフォームの `POST` は 500 の `server_error`（JSON）になる。
+
+## sessionRequestInputOf <!-- nextjs:app/_oidc-provider/endpoints/authorize/request.ts#sessionRequestInputOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のマッパー。`prompt=none` と SSO のブロックが、OP のセッションを探す値（`SessionRequestInput`）を取り出すのに使う。`edge` の `customSessionRequestInputOf()` が返す値に `Cookie` ヘッダーの値（`cookie`）を重ねるので、アプリの関数は `cookie` を置き換えられない。生成したままの `customSessionRequestInputOf()` は空のオブジェクトを返すので、リゾルバが受け取る値は今までと同じ `{ cookie }` である。
+
+## responseTypeHandlerOf <!-- nextjs:app/_oidc-provider/endpoints/authorize/response-type.ts#responseTypeHandlerOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のファイルにある関数。認可コードを発行するステップが、機能が応答する `response_type`（インプリシットフローとハイブリッドフロー）のハンドラを、有効な機能の `authorize.responseTypes` から探す。今までの `route.ts` は、`response_type` を見て implicit-flow と hybrid-flow の `authorize.ts` の関数を直接呼んでいた。
+
+## completePromptNoneRequest <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/authenticate-silently.ts#completePromptNoneRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `[authenticate-silently]` のブロックと同じ条件と順序で、セッション、`id_token_hint`、`max_age` と同意を確かめ、当たればトランザクションを削除して同じエラー（`login_required`、`consent_required`、`server_error`）を返す。セッションを探す値は、`Request` の代わりに `sessionRequestInputOf()` が取り出した値（`SessionRequestInput`）で受け取る。
+
+## continueToLogin <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/continue-to-login.ts#continueToLogin -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `[continue-to-login]` のブロックと同じく、トランザクションの Cookie を付けてログイン画面へ進む結果を返す。画面の URL は、`route.ts` の `respond()` が `config.issuer` から作る。
+
+## createAuthorizationTransaction <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/create-transaction.ts#createAuthorizationTransaction -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `[create-transaction]` のブロックと同じキー、有効期間、`cnf`、レスポンスモードの名前でトランザクションを保存する。ストアは依存の `transactionStore`（同じ `stores.transactionStore`）である。
+
+## issueAuthorizationCodeResponse <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/issue-authorization-code.ts#issueAuthorizationCodeResponse -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までのブロックと同じ順に、トランザクションを削除し、認可コードを保存し（束縛の `cnf` を引き継ぐ）、グラントを記録する。インプリシットフローとハイブリッドフローの `response_type` には、`responseTypeHandlerOf()` で探した機能のハンドラの結果を返す。そのハンドラは、`/authorize` の初めに読み込んだ署名鍵（依存）で署名し、鍵を読み込み直さない。`route.ts` の `prompt=none` と SSO のブロックは、このステップを `await` してから返すので、発行の失敗も `[respond-error]` の結果になる。
+
+## collectUniqueParams <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/parse-request.ts#collectUniqueParams -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップのファイルにある関数。`http.ts` の `uniqueParams()` と同じ方法で、繰り返されたパラメータを見つける（`http.ts` の関数は消した）。
+
+## isFormUrlEncoded <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/parse-request.ts#isFormUrlEncoded -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップのファイルにある関数。今までの `POST()` が使った `http.ts` の `isFormUrlEncoded()` と同じく、メディアタイプが `application/x-www-form-urlencoded` と一致するかで確かめる（`http.ts` の関数は消した）。Hono の同じ関数も、前方一致からこの比べ方に直した。
+
+## parseAuthorizationRequest <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/parse-request.ts#parseAuthorizationRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `GET()` と `POST()` と同じ順に、`POST` の `Content-Type`、繰り返されたパラメータ、`client_id` を確かめ、同じ 400 の `invalid_request` を `bad_request` の結果で返す。`route.ts` の `respond()` が、今までと同じ JSON にする。
+
+## parseAuthorizationRequestParams <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/parse-request.ts#parseAuthorizationRequestParams -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップのファイルにある関数。`POST` はボディから、それ以外は URL のクエリからパラメータを読む。`Content-Type` が合うのにボディが読めなかったとき（`null`）は例外を投げ、`[respond-error]` が `server_error` にする。
+
+## resolveAuthorizationClient <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/resolve-client.ts#resolveAuthorizationClient -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `[resolve-client]` のブロックと同じ確かめ方で、依存の `clientResolver`（同じリゾルバ）からクライアントを引き、登録済みのリダイレクト URI の設定の誤りを確かめる。ここで投げるエラーは、今までと同じく OP で応答する。
+
+## resolveRedirectTarget <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/resolve-redirect-uri.ts#resolveRedirectTarget -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `[resolve-redirect-uri]` のブロックと同じく `redirect_uri` を確かめ、エラーの返し先（`redirect_uri` と `state`）を決める。
+
+## authorizationErrorOutcome <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/respond-error.ts#authorizationErrorOutcome -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `catch` と同じく、`redirect_uri` のある `AuthorizationError` はクライアントへのエラーの認可レスポンス、無いものは OP で応答するエラー、それ以外の例外は `server_error` の結果にする。`route.ts` の `respond()` が、今までと同じリダイレクト、OP のエラーページへの 303 か 400 の JSON、500 の JSON にする。
+
+## reuseExistingSession <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/reuse-session.ts#reuseExistingSession -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `[reuse-session]` のブロックと同じ条件で OP のセッションを再利用し、同意済みならセッションを返し（認可コードの発行へ進む）、そうでなければトランザクションの Cookie を付けて同意画面へ進む結果を返す。セッションを探す値は `SessionRequestInput` で受け取る。
+
+## rejectCombinedPromptNone <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/validate-prompt-combination.ts#rejectCombinedPromptNone -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `[validate-prompt-combination]` のブロックと同じく、ほかの値と並んだ `prompt=none` には、トランザクションを削除してから `invalid_request` のエラーの認可レスポンスを返す。
+
+## validateAuthorizationRequestParams <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/validate-request.ts#validateAuthorizationRequestParams -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `[validate-request]` のブロックと同じ core の検証を同じ順に呼び、続くステップが読む検証済みのリクエスト（`validatedRequest`）を返す。応答するレスポンスタイプは `supportedResponseTypesOf(features)` から、設定は依存の `config` から読む（どちらも同じ値）。
+
+## verifyIdTokenHint <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/verify-id-token-hint.ts#verifyIdTokenHint -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のステップ。今までの `[verify-id-token-hint]` のブロックと同じく、`prompt` によらず `id_token_hint` を検証し、失敗すればトランザクションを削除して `login_required` のエラーの認可レスポンスを返す。検証に使う JWK Set は依存から作る（同じ鍵）。
+
+## validateDpopJktParameter <!-- nextjs:app/_oidc-provider/features/dpop/steps/validate-dpop-jkt.ts#validateDpopJktParameter -->
+
+<!-- 自動要約: app/_oidc-provider/features/dpop/authorize.ts から移した / 宣言を `validateDpopJktParameter(request, requestParams, requestObjectClaims)` から `validateDpopJktParameter(validatedRequest, params, requestObjectClaims)` に変えた / 処理 `const value = requestObjectClaims !== undefined &…`: `requestParams` を `params` に変えた / `throw AuthorizationError(invalid_request)`: 引数 `validatedRequest.redirectUri` を足した / `throw AuthorizationError(invalid_request)`: 引数 `validatedRequest.state` を足した / `throw AuthorizationError(invalid_request)`: 引数 `request.redirectUri` を消した -->
+<!-- 届く先: nextjs:authorize -->
+`features/dpop/authorize.ts` から、Hono と同じ内容の共有のステップに移した。`[validate-dpop-jkt]` のブロックが呼ぶ。エラーの返し先を、ブロックが組み立てていた値の代わりに、検証済みのリクエスト（`validatedRequest`）の `redirectUri` と `state` から読む。値は同じなので、確かめる内容とエラーは変わらない。
+
+## responseTypesOf <!-- nextjs:app/_oidc-provider/features/feature.ts#responseTypesOf -->
+
+<!-- 自動要約: app/_oidc-provider/feature.ts から移した / 宣言（引数か戻り値の型）を変えた / `return features.flatMap((…) => …)`: 式を書き換えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:discovery, nextjs:authorize, nextjs:register -->
+機能の `authorize.responseTypes` が、`response_type` の名前の代わりにハンドラ（`AuthorizationResponseTypeHandler`）を持つようになったので、ハンドラの `names` を並べて返す。implicit-flow と hybrid-flow のハンドラは今までと同じ定数（`IMPLICIT_RESPONSE_TYPES` と `HYBRID_RESPONSE_TYPES`）を持つので、返す名前と順序は変わらない。discovery の `response_types_supported` と、クライアント登録が受け付ける値も変わらない。
+
+## validateHybridRequest <!-- nextjs:app/_oidc-provider/features/hybrid-flow/steps/validate-hybrid-request.ts#validateHybridRequest -->
+
+<!-- 自動要約: app/_oidc-provider/features/hybrid-flow/authorize.ts から移した / 宣言を `validateHybridRequest(request, params, responseMode)` から `validateHybridRequest(validatedRequest, params, responseMode)` に変えた / 条件 `!isHybridResponseType(validatedRequest.responseTy…`: `request` を `validatedRequest` に変えた / `isHybridResponseType()` の呼び出し: 引数の `request` を `validatedRequest` に変えた / 処理 `const { redirectUri, state } = validatedRequest`: `request` を `validatedRequest` に変えた / `requireHybridNonce()` の呼び出し: 引数 `validatedRequest.responseType` を足した -->
+<!-- 届く先: nextjs:authorize -->
+`features/hybrid-flow/authorize.ts` から、Hono と同じ内容の共有のステップに移した。`[validate-hybrid-request]` のブロックが呼ぶ。レスポンスタイプとエラーの返し先を、検証済みのリクエスト（`validatedRequest`）から読む。同じ値なので、確かめる内容とエラーは変わらない。
+
+## validateImplicitRequest <!-- nextjs:app/_oidc-provider/features/implicit-flow/steps/validate-implicit-request.ts#validateImplicitRequest -->
+
+<!-- 自動要約: app/_oidc-provider/features/implicit-flow/authorize.ts から移した / 宣言を `validateImplicitRequest(request, params, client, responseMode)` から `validateImplicitRequest(validatedRequest, params, client, responseMode)` に変えた / 条件 `!isImplicitResponseType(validatedRequest.response…`: `request` を `validatedRequest` に変えた / `isImplicitResponseType()` の呼び出し: 引数の `request` を `validatedRequest` に変えた / 処理 `const { redirectUri, state } = validatedRequest`: `request` を `validatedRequest` に変えた / `requireNonce()` の呼び出し: 引数の `request` を `validatedRequest` に変えた -->
+<!-- 届く先: nextjs:authorize -->
+`features/implicit-flow/authorize.ts` から、Hono と同じ内容の共有のステップに移した。`[validate-implicit-request]` のブロックが呼ぶ。レスポンスタイプ、`nonce` とエラーの返し先を、検証済みのリクエスト（`validatedRequest`）から読む。同じ値なので、確かめる内容とエラーは変わらない。
+
+## resolveJarmResponseContext <!-- nextjs:app/_oidc-provider/features/jarm/steps/resolve-jarm-response-mode.ts#resolveJarmResponseContext -->
+
+<!-- 自動要約: app/_oidc-provider/features/jarm/authorize.ts から移した / 宣言を `resolveJarmResponseContext(params, client, redirectUri, state, issuer, keys)` から `resolveJarmResponseContext(deps, params, client, redirectUri, state, issuer)` に変えた / `return jarmResponseMode({ issuer, clientId, signi…`: 引数の `keys` を `deps` に変えた / `selectJarmSigningKey()` の呼び出し: 引数の `keys` を `deps` に変えた / `jarmResponseMode()` の呼び出し: 引数の `keys` を `deps` に変えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:authorize -->
+`features/jarm/authorize.ts` から、Hono と同じ内容の共有のステップに移した。`[resolve-jarm-response-mode]` のブロックが呼ぶ。署名鍵を、`route.ts` が読み込んだ鍵の代わりに依存の `signingKeys`（同じ汎用の鍵）から選ぶので、選ぶ RS256 の鍵と、鍵が無いときのエラーは変わらない。
+
+## resolvePushedAuthorizationRequest <!-- nextjs:app/_oidc-provider/features/par/steps/resolve-pushed-request.ts#resolvePushedAuthorizationRequest -->
+
+<!-- 自動要約: app/_oidc-provider/features/par/authorize.ts から移した / 宣言を `resolvePushedAuthorizationRequest(params)` から `resolvePushedAuthorizationRequest(deps, params)` に変えた / `resolvePushedRequestUri()` の呼び出し: 引数の `deps.` を足した / 条件 `!isAuthorizationRequestParams(pushedParams)`: 式を書き換えた / `isAuthorizationRequestParams()` の呼び出し を足した / `return pushedParams`: `as AuthorizationRequestInput` を消した -->
+<!-- 届く先: nextjs:authorize -->
+`features/par/authorize.ts` から、Hono と同じ内容の共有のステップに移した。`[resolve-pushed-request]` のブロックが呼ぶ。プッシュされたリクエストを、モジュール変数の代わりに依存の `parStore`（同じストア）から取り出し、`client_id` があるかを `isAuthorizationRequestParams()` で確かめる。確かめる内容とエラーは変わらない。
+
+## fetchRequestUri <!-- nextjs:app/_oidc-provider/features/request-object/steps/fetch-request-uri.ts#fetchRequestUri -->
+
+<!-- 自動要約: app/_oidc-provider/features/request-object/authorize.ts から移した / 宣言を `fetchRequestUri(params, client)` から `fetchRequestUri(deps, params, client)` に変えた / 処理 `const { config, outboundFetch } = deps` を足した / `return resolved as AuthorizationRequestInput`: `Params` を `AuthorizationRequestInput` に変えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:authorize -->
+`features/request-object/authorize.ts` から、Hono と同じ内容の共有のステップに移した。`[fetch-request-uri]` のブロックが呼ぶ。設定と `outboundFetch` を、モジュール変数の代わりに依存から読む（同じ値）。取得する URL、制限とエラーは変わらない。
+
+## resolveRequestObject <!-- nextjs:app/_oidc-provider/features/request-object/steps/resolve-request-object.ts#resolveRequestObject -->
+
+<!-- 自動要約: app/_oidc-provider/features/request-object/authorize.ts から移した / 宣言を `resolveRequestObject(params, client)` から `resolveRequestObject(deps, params, client)` に変えた / 処理 `const { config } = deps` を足した / `getClientKeyResolver()` の呼び出し を `getClientKeyResolver()` の呼び出し に置き換えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:authorize -->
+`features/request-object/authorize.ts` から、Hono と同じ内容の共有のステップに移した。`[resolve-request-object]` のブロックが呼ぶ。設定と、署名を検証する鍵のリゾルバ（`getClientKeyResolver(deps)`）を依存から得る。`jwks_uri` の鍵のキャッシュはプロセスに一つなので、リクエストごとの依存を渡してもキャッシュは変わらない。
+
+## customSessionRequestInputOf <!-- nextjs:app/_oidc-provider/provider.ts#customSessionRequestInputOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono の `createApp()` のオプション `customSessionRequestInputOf` に当たる、Next.js の生成コードの関数。`SessionRequestInput` に項目を足したら、その値を `Request` から取り出して返す。生成したままでは空のオブジェクトを返すので、セッションを探す値は今までと同じ `Cookie` ヘッダーだけである。`prompt=none` と SSO のブロックがどちらも呼ぶので、`prompt=none` でないリクエストでは 2 回呼ばれる。ボディを読まず、例外を投げないようにする（JSDoc に書いた）。
+
+## GET <!-- nextjs:app/authorize/route.ts#GET -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / `return handleAuthorizationRequest(request)`: `authorize()` を `handleAuthorizationRequest()` に置き換えた / `return handleAuthorizationRequest(request)`: 引数 `uniqueParams(request.nextUrl.searchPara…` を消した / `uniqueParams()` の呼び出し を `handleAuthorizationRequest()` の呼び出し に置き換えた / `authorize()` の呼び出し を消した -->
+<!-- 届く先: なし -->
+`handleAuthorizationRequest()` に渡すだけにした。パラメータは、今までのように `GET()` が読んで `authorize()` に渡す代わりに、共有の `parse-request` のステップが `Request` から読む。
+
+## POST <!-- nextjs:app/authorize/route.ts#POST -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / `return handleAuthorizationRequest(request)`: `authorize()` を `handleAuthorizationRequest()` に置き換えた / `return handleAuthorizationRequest(request)`: 引数 `uniqueParams(new URLSearchParams(await …` を消した / `uniqueParams()` の呼び出し を `handleAuthorizationRequest()` の呼び出し に置き換えた / `authorize()` の呼び出し を消した / 条件 `!isFormUrlEncoded(request)` を消した -->
+<!-- 届く先: なし -->
+`GET()` と同じく `handleAuthorizationRequest()` に渡すだけにした。`Content-Type` の確認とボディの読み込みは、共有のマッパーと `parse-request` のステップが行う。依存を先に受け取るので、署名鍵を読み込めないときは、`Content-Type` が違うリクエストにも 503 で応答する（changeset に書いた）。
+
+## handleAuthorizationRequest <!-- nextjs:app/authorize/route.ts#handleAuthorizationRequest -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+`GET` と `POST` の縁。`provider.ts` の `dependencies()` で依存を受け取り（読み込めなければ 503）、`authorize(deps, request, edge)` の結果を `respond()` で HTTP の応答にする。Hono の `page.ts` の `handleAuthorizationRequest()` に当たる。
+
+## respond <!-- nextjs:app/authorize/route.ts#respond -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono の `page.ts` の `respond()` に当たる縁の関数。結果の種類ごとに、今までの `route.ts` と同じ応答にする。`bad_request` は 400 の JSON、認可レスポンスは `respondToClient()`、ログイン画面と同意画面へはトランザクションの Cookie を付けた 302、OP で応答するエラーは `Accept` が JSON を含めば 400 の JSON、そうでなければ OP のエラーページへの 303、それ以外は 500 の `server_error` の JSON である。
+
+## screenUrl <!-- nextjs:app/authorize/route.ts#screenUrl -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono の `page.ts` の `screenUrl()` と同じく、ログイン画面と同意画面の URL を、リクエストの URL ではなく依存の `config.issuer` から作る。送信者が `Host` ヘッダーでリダイレクト先のオリジンを選べないようにするためである（RFC 9700 §2.1）。今までの `route.ts` も `config.issuer` から作っていた。
+
+## authorize <!-- nextjs:app/authorize/route.ts#authorize -->
+
+<!-- 自動要約: 宣言を `authorize(request, parsed)` から `authorize(deps, request, edge)` に変えた / 処理 `let responseMode` を足した / 処理 `const issuer = deps.config.issuer` を足した / ステップ「認可リクエストを解析する」 を足した / `resolvePushedAuthorizationRequest()` の呼び出し を `resolvePushedAuthorizationRequest()` の呼び出し に置き換えた / `resolveClientForAuthorization()` の呼び出し を `resolveAuthorizationClient()` の呼び出し に置き換えた -->
+<!-- 届く先: nextjs:authorize -->
+Next.js の認可エンドポイントを、Hono の `processAuthorizationRequest()` と同じブロックで動かす。ブロックは同じ目印を同じ順に並べ、共有のステップ（`_oidc-provider/endpoints/authorize/steps/` と各機能の `steps/`）を呼ぶ。今までこの関数の中にあった処理は、そのステップに移した。リクエストの値は `request.ts` のマッパーで取り出し、結果（`AuthorizationOutcome`）を返して、応答は `respond()` が作る。`prompt=none` と SSO のブロックは、認可コードを発行するステップを `await` してから返す。待たずに返すと、発行の失敗が `catch`（`[respond-error]`）に届かないためである。応答の違い（署名鍵を読み込めないときの 503、ボディを読めないフォームの `POST` への 500 の JSON、空の `state` を返さないこと）は changeset に書いた。

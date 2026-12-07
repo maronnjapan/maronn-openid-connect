@@ -8,6 +8,7 @@ OP のセッションを探す `sessionResolver` は、`Request` の代わりに
 
 - `createApp()` / `applyOidc()` に独自の `sessionResolver` を渡している場合は、`Request` の `Cookie` ヘッダーの代わりに `input.cookie` を読むように書き換える。
 - `Cookie` ヘッダーのほかの値でもセッションを探すときは、`declare module` で `SessionRequestInput` に項目を足し、その値を `Request` から取り出す関数を新しいオプション `customSessionRequestInputOf` に渡す。項目を足したのにこのオプションを渡さなければ、`createApp()` / `applyOidc()` の呼び出しが型検査で落ちる。そのため、`createApp()` と `setRequestContext()` は `OidcProviderOptions` に代えて `CreateAppOptions` を受け取り、`ApplyOidcOptions` も同じ型になる。
+- `customSessionRequestInputOf` は、`prompt=none` のブロックと SSO のブロックがそれぞれ呼ぶので、`prompt=none` でないリクエストでは 2 回呼ばれる。リクエストから値を取り出して返すだけにし、ボディを読まず、例外を投げない。投げると、クライアントへのエラーレスポンスではなく、OP 上の 500 の `server_error` で応答する。
 - 取り出す関数は、新しいファイル `edge.ts` の `ProviderEdge` に入る。`Request` を受け取る関数なので、ステップに渡す依存には入れない。`setRequestContext()` が依存の隣に入れ、認可エンドポイントが `edgeOf()`（`endpoints/handler.ts`）で読む。
 - 依存の型が `sessionResolver` と `consentResolver` を必ず持つので、`prompt=none` と SSO のステップから、リゾルバが無いときの分岐を消す。`createApp()` はどちらも既定のリゾルバで埋めるので、この分岐には届かなかった。
 

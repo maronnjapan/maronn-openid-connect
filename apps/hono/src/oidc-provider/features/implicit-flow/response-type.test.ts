@@ -17,6 +17,7 @@ import { providerDependencies, TEST_ISSUER } from '../../../test-support/context
 import { decodeJwt } from '../../../test-support/token.js';
 import type { OidcProviderOptions } from '../../app.js';
 import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode.js';
+import type { GrantAwareConsentResolver } from '../../resolvers.js';
 import { implicitResponseTypeHandler } from './response-type.js';
 
 const NOW_SECONDS = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
@@ -123,6 +124,16 @@ describe('implicitResponseTypeHandler', () => {
 
       const [record] = [...db.accessTokens.values()];
       expect(db.consentGrants.get(SUBJECT)?.get(CLIENT_ID)).toEqual(new Set([record?.grantId]));
+    });
+
+    it('should hand the consent resolver the grant of the access token once, with the End-User and the client', async () => {
+      const recordGrant = vi.fn(async (_subject: string, _clientId: string, _grantId: string) => {});
+      const consentResolver: GrantAwareConsentResolver = { hasConsent: async () => true, recordGrant };
+
+      const { db } = await respond('id_token token', { options: { consentResolver } });
+
+      const [accessToken] = [...db.accessTokens.values()];
+      expect(recordGrant.mock.calls).toEqual([[SUBJECT, CLIENT_ID, accessToken?.grantId]]);
     });
 
     it('should answer without recording a grant when the consent resolver does not record grants', async () => {

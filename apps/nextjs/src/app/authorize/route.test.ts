@@ -269,6 +269,19 @@ describe('/authorize', () => {
       expect(await stores.authCodeStore.get(answer.params['code'] ?? '')).toMatchObject({ clientId: CLIENT_ID, subject: SUBJECT, cnf });
     });
 
+    // RFC 6749 §3.1: a parameter sent without a value is treated as omitted, so
+    // the authorization response does not return an empty state.
+    it.each(silentFlows('empty-state'))('should leave out state when the request sent it empty, for %s', async (_flow, params, sessionId) => {
+      const cookie = await signedIn(sessionId);
+
+      const response = await GET(authorizeRequest(authorizationParams({ ...params, state: '' }), { headers: { Cookie: cookie } }));
+
+      const location = new URL(response.headers.get('Location') ?? '');
+      expect(response.status).toBe(302);
+      expect(location.origin + location.pathname).toBe(REDIRECT_URI);
+      expect(Object.fromEntries(location.searchParams)).toEqual({ code: expect.stringMatching(RANDOM_VALUE), iss: TEST_ISSUER });
+    });
+
     // OAuth 2.0 Form Post Response Mode §2 / Appendix A
     it('should answer response_mode=form_post with the form that posts the code to the client', async () => {
       const cookie = await signedIn('authorize-route-session-form-post');
@@ -324,6 +337,24 @@ describe('/authorize', () => {
       });
     });
 
+    // OIDC Core 1.0 §13.2: the parameters of a POST are in its body; one read before the
+    // route (here, by the test) cannot be read again.
+    it('should answer a form POST whose body cannot be read with 500 and server_error JSON, and store no transaction', async () => {
+      const request = new NextRequest(requestTo('/authorize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(authorizationParams()).toString(),
+      }));
+      await request.text();
+      const put = vi.spyOn(stores.transactionStore, 'put');
+
+      const response = await POST(request);
+
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: 'server_error' });
+      expect(put).not.toHaveBeenCalled();
+    });
+
     // RFC 6749 §3.1: request parameters must not be repeated.
     it('should answer a repeated parameter with 400 and the OAuth error JSON', async () => {
       const response = await GET(
@@ -374,6 +405,20 @@ describe('/authorize', () => {
         error: 'login_required',
         error_description: expect.any(String),
         state: 'state-1',
+        iss: TEST_ISSUER,
+      });
+    });
+
+    // RFC 6749 §3.1: a parameter sent without a value is treated as omitted, so
+    // the error response does not return an empty state.
+    it('should leave out state when the request sent it empty, for prompt=none without a session', async () => {
+      const response = await GET(authorizeRequest(authorizationParams({ prompt: 'none', state: '' })));
+
+      const location = new URL(response.headers.get('Location') ?? '');
+      expect(response.status).toBe(302);
+      expect(Object.fromEntries(location.searchParams)).toEqual({
+        error: 'login_required',
+        error_description: expect.any(String),
         iss: TEST_ISSUER,
       });
     });

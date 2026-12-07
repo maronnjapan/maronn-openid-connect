@@ -1,6 +1,21 @@
 import type { AuthorizationRequestParams } from '@maronn-openid-connect/core';
-import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode';
-import { createFormPostResponseMode, FORM_POST_RESPONSE_MODE_NAME } from './response-mode';
+import type { AuthorizationResponseMode } from '../../../endpoints/authorize/response-mode';
+import { step } from '../../../endpoints/step';
+import { createFormPostResponseMode, FORM_POST_RESPONSE_MODE_NAME } from '../response-mode';
+
+export const meta = step({
+  id: 'resolve-form-post-response-mode',
+  endpoint: 'authorize',
+  feature: 'form-post-response-mode',
+  kind: 'resolve',
+  label: 'response_mode=form_post を解釈する',
+  spec: 'OAuth 2.0 Form Post Response Mode §2',
+  function: 'resolveFormPostResponseContext',
+  consumes: ['params', 'effectiveParams', 'issuer'],
+  optional: ['effectiveParams'],
+  produces: ['responseMode'],
+  removable: false,
+});
 
 /**
  * `response_mode=form_post` ならそのモードを返す。
@@ -10,7 +25,7 @@ import { createFormPostResponseMode, FORM_POST_RESPONSE_MODE_NAME } from './resp
  * そのときのレスポンスモードは、ほかの機能が決めるか、パラメータをクエリに付ける通常のレスポンスになる。
  *
  * リクエストオブジェクトの `response_mode` は判定に使われない。
- * ルートハンドラはリクエストオブジェクトのクレームでクエリの値を上書きしたパラメータを渡すが（OIDC Core 1.0 §6.1）、core の `mergeRequestObjectParams()` が上書きするパラメータに `response_mode` は含まれないためである。
+ * パイプラインはリクエストオブジェクトのクレームでクエリの値を上書きしたパラメータを渡すが（OIDC Core 1.0 §6.1）、core の `mergeRequestObjectParams()` が上書きするパラメータに `response_mode` は含まれないためである。
  *
  * @spec OAuth 2.0 Form Post Response Mode §2
  */

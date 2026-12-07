@@ -1,6 +1,6 @@
-import { IMPLICIT_RESPONSE_TYPES } from '@maronn-openid-connect/core';
 import { defineFeature } from '../feature';
 import { FRAGMENT_RESPONSE_MODE_NAME, fragmentResponseModeHandler } from './response-mode';
+import { implicitResponseTypeHandler } from './response-type';
 
 /**
  * Implicit Flow (OIDC Core 1.0 §3.2): response_type=id_token token and
@@ -8,14 +8,15 @@ import { FRAGMENT_RESPONSE_MODE_NAME, fragmentResponseModeHandler } from './resp
  * from the authorization endpoint itself, in the fragment of the redirect
  * URI, without a code, the token endpoint or a refresh token.
  *
- * - authorize.responseTypes: the authorization endpoint accepts the two
- *   response types and discovery advertises them.
- * - The (feature: implicit-flow) blocks of authorize/route.ts answer such a
- *   request in the fragment (or in form_post when it asks for it), require
- *   nonce, keep the tokens out of the query, check the redirect_uri, and
- *   return the tokens in place of the code for a request that needs no screen
- *   (prompt=none, SSO). The block of consent/decision/route.ts does the same
- *   after the consent screen.
+ * - The resolve-fragment-response-mode block of authorize/route.ts answers
+ *   such a request in the fragment (or in form_post when it asks for it), and
+ *   the validate-implicit-request block requires nonce, keeps the tokens out
+ *   of the query and checks the redirect_uri.
+ * - authorize.responseTypes: validate-request accepts the two response types,
+ *   discovery advertises them, and issue-authorization-code hands a request
+ *   that needs no screen (prompt=none, SSO) to this feature, which returns the
+ *   tokens in place of the code. After the consent screen, the
+ *   issue-implicit-response block of consent/decision/route.ts does the same.
  *
  * A client uses the Implicit Flow only once it registers the response types
  * (responseTypes: ['id_token token', 'id_token']); every other client keeps
@@ -26,7 +27,7 @@ import { FRAGMENT_RESPONSE_MODE_NAME, fragmentResponseModeHandler } from './resp
 export const implicitFlow = defineFeature({
   id: 'implicit-flow',
   authorize: {
-    responseTypes: IMPLICIT_RESPONSE_TYPES,
+    responseTypes: [implicitResponseTypeHandler],
     responseModes: [fragmentResponseModeHandler],
   },
   discovery: () => ({

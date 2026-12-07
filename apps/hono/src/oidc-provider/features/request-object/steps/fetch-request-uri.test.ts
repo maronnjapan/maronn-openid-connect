@@ -1,5 +1,5 @@
 import { AuthorizationError } from '@maronn-openid-connect/core';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
 import type { ProviderConfig, RegisteredClient } from '../../../config.js';
 import type { AuthorizationRequestInput } from '../../../endpoints/authorize/outcome.js';
@@ -23,6 +23,10 @@ async function dependenciesFetching(response: () => Response, config: Partial<Pr
 }
 
 describe('fetchRequestUri', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('should return the parameters as they are without fetching when there is no request_uri', async () => {
     const { deps, fetch } = await dependenciesFetching(() => new Response(JWT));
     const params = paramsWith();
@@ -37,6 +41,19 @@ describe('fetchRequestUri', () => {
 
     const resolved = await fetchRequestUri(deps, paramsWith(REQUEST_URI), client);
 
+    expect(resolved).toEqual({ ...QUERY, request: JWT });
+    expect(fetch.mock.calls.map(([input]) => input)).toEqual(['https://rp.example.com/request-objects/1']);
+  });
+
+  // Without outboundFetch, core fetches with the fetch of the runtime (globalThis.fetch).
+  it('should fetch the request_uri with the fetch of the runtime when no outboundFetch is given', async () => {
+    const fetch = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => new Response(JWT, { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const { deps } = await providerDependencies();
+
+    const resolved = await fetchRequestUri(deps, paramsWith(REQUEST_URI), client);
+
+    expect(deps.outboundFetch).toBeUndefined();
     expect(resolved).toEqual({ ...QUERY, request: JWT });
     expect(fetch.mock.calls.map(([input]) => input)).toEqual(['https://rp.example.com/request-objects/1']);
   });

@@ -24,6 +24,7 @@
 import type { ReactNode } from 'react';
 import type { AuthorizationResponseType } from '@maronn-openid-connect/core';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode';
+import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type';
 import type { ProviderConfig } from '../config';
 import type { BaseProviderDependencies, ProviderDependencies } from '../dependencies';
 import type { LoginMethod } from '../endpoints/login/login-method';
@@ -91,13 +92,15 @@ export interface Feature {
      */
     readonly responseModes?: readonly AuthorizationResponseModeHandler[];
     /**
-     * The response_type values the feature answers besides code (OIDC Core
-     * 1.0 §3), as core's normalizeResponseType() writes them: the
-     * authorization endpoint accepts them and discovery advertises them
-     * (response_types_supported). The feature answers them in its blocks of
-     * authorize/route.ts and consent/decision/route.ts.
+     * Response types the feature answers besides code (OIDC Core 1.0 §3):
+     * validate-request accepts them, discovery advertises them
+     * (response_types_supported), and the issue-authorization-code step of
+     * /authorize hands an authenticated request of one of them (prompt=none,
+     * or SSO with prior consent) to the handler instead of issuing a code.
+     * After the consent screen, the feature answers them in its block of
+     * consent/decision/route.ts.
      */
-    readonly responseTypes?: readonly AuthorizationResponseType[];
+    readonly responseTypes?: readonly AuthorizationResponseTypeHandler[];
   };
   /** Ways to sign in that the login page offers next to the password form. */
   readonly loginMethods?: readonly FeatureLoginMethod[];
@@ -197,24 +200,24 @@ export function responseModesOf(features: readonly Feature[]): AuthorizationResp
 }
 
 /**
- * `code` 以外の `response_type` の値を重複なく返す。
+ * `code` 以外の `response_type` のハンドラを返す。
  *
- * 機能が受け付ける値を、機能の順に集める。
+ * 機能が加えるハンドラを、機能の順に並べる。
  */
-export function responseTypesOf(features: readonly Feature[]): AuthorizationResponseType[] {
-  return [...new Set(features.flatMap((feature) => feature.authorize?.responseTypes ?? []))];
+export function responseTypesOf(features: readonly Feature[]): AuthorizationResponseTypeHandler[] {
+  return features.flatMap((feature) => feature.authorize?.responseTypes ?? []);
 }
 
 /**
  * OP が応答する `response_type` の値を返す。
  *
- * 値は、どの OP も応答する `code` と、機能が応答する値を機能の順に並べたもので、同じ値は一度だけ含める。
+ * 値は、どの OP も応答する `code` と、機能のハンドラが応答する値を機能の順に並べたもので、同じ値は一度だけ含める。
  * 認可リクエストの検証、動的クライアント登録のメタデータの検証、ディスカバリーの `response_types_supported` に使う。
  *
  * @spec OIDC Core 1.0 §3
  */
 export function supportedResponseTypesOf(features: readonly Feature[]): AuthorizationResponseType[] {
-  return [...new Set<AuthorizationResponseType>(['code', ...responseTypesOf(features)])];
+  return [...new Set<AuthorizationResponseType>(['code', ...responseTypesOf(features).flatMap((handler) => handler.names)])];
 }
 
 /**

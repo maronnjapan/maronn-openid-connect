@@ -15,7 +15,7 @@ import type { SessionResolver } from '@maronn-openid-connect/core';
  * 既定は `Cookie` ヘッダーだけで、既定のリゾルバ（resolvers.ts）も、その `session_id` だけを読む。
  * ほかの値でもセッションを探すときは、次の 3 つで値を足す。
  * 1. `declare module` で、この型に項目を足す。
- * 2. その値を `Request` から取り出す関数（`customSessionRequestInputOf`）を、縁に渡す。
+ * 2. その値を `Request` から取り出す関数（`customSessionRequestInputOf`）を、縁に渡す（Hono は `createApp()` / `applyOidc()` のオプション、Next.js は provider.ts の同じ名前の関数）。
  * 3. その値を読むリゾルバを、`sessionResolver` に渡す。
  *
  * 項目を足したのに取り出す関数を渡さなければ、型検査で落ちる。

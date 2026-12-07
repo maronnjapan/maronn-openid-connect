@@ -10,8 +10,6 @@
  *   Route Handler, with the headers the steps decided for whatever response
  *   the request gets (ResponseHeaders, such as DPoP-Nonce).
  * - Responses that carry credentials are never cached (RFC 6749 §5.1 / §5.2).
- * - OAuth request parameters must not be repeated (RFC 6749 §3.1 / §3.2), which
- *   Object.fromEntries(searchParams) would hide by keeping only the last value.
  * - An error that must not reach the client ends on the OP's error page
  *   (app/oidc-error): errorPagePath() / redirectToErrorPage().
  * - The authorization response of /authorize and /consent reaches the client
@@ -174,42 +172,6 @@ export function signingKeysUnavailable(): Response {
  */
 export function readBearerToken(authorizationHeader: string): string {
   return /^Bearer +(.*)$/i.exec(authorizationHeader)?.[1] ?? '';
-}
-
-/**
- * ボディが URL エンコードのフォームなら true を返す。
- *
- * `Content-Type` のメディアタイプが `application/x-www-form-urlencoded` であるかを確かめる。
- * メディアタイプは大文字と小文字を区別せず、`; charset=UTF-8` のようなパラメータが付くこともあるので、小文字にしてパラメータを除いてから比べる（RFC 9110 §8.3.1）。
- */
-export function isFormUrlEncoded(request: Request): boolean {
-  const [mediaType = ''] = (request.headers.get('Content-Type') ?? '').toLowerCase().split(';');
-  return mediaType.trim() === 'application/x-www-form-urlencoded';
-}
-
-/** Request parameters, and the first name that was repeated (if any). */
-export interface UniqueParams {
-  params: Record<string, string>;
-  duplicateKey?: string;
-}
-
-/**
- * パラメータを集め、名前の重複があればその名前も返す。
- *
- * 最初に重複した名前で集めるのをやめ、それまでに集めたパラメータと、その名前（`duplicateKey`）を返す。
- * OAuth のリクエストでは、同じ名前のパラメータを繰り返してはならない（RFC 6749 §3.1、§3.2）。
- */
-export function uniqueParams(searchParams: URLSearchParams): UniqueParams {
-  const params: Record<string, string> = {};
-  const seen = new Set<string>();
-  for (const [key, value] of searchParams) {
-    if (seen.has(key)) {
-      return { params, duplicateKey: key };
-    }
-    seen.add(key);
-    params[key] = value;
-  }
-  return { params };
 }
 
 /**

@@ -2,8 +2,6 @@
   "shared-imports-framework": [],
   "shared-signature-framework": [
     "apps/hono/src/oidc-provider/store.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/hybrid-flow/authorize.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/implicit-flow/authorize.ts",
     "apps/nextjs/src/app/_oidc-provider/store.ts"
   ],
   "steps-differ": [],

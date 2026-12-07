@@ -3183,16 +3183,6 @@ Hono と同じ内容の共有のファイルなので、`sessionResolver` は同
 <!-- 届く先: なし -->
 `createApp()` / `applyOidc()` のオプションから縁の値（`ProviderEdge`）を作る。`customSessionRequestInputOf` が無ければ、空のオブジェクトを返す関数を入れる。`SessionRequestInput` に項目を足していなければ、それがそのまま足した値になる。
 
-## setRequestContext <!-- hono:oidc-provider/app.ts#setRequestContext -->
-
-<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / 処理 `let signingKeys`: `SigningKey[]` を `ProviderSigningKeys` に変えた / `options.signingKeyProvider.getSigningKeys()` の呼び出し を `loadSigningKeys()` の呼び出し に置き換えた / 処理 `const idProvider = options.idTokenSigningKeyProvi…` を消した / `idProvider.getSigningKeys()` の呼び出し を消した / 処理 `const uiProvider = options.userinfoSigningKeyProv…` を消した -->
-<!-- 届く先: なし -->
-組み立てを `createProviderDependencies()` に任せ、結果を `c.set('provider', …)` で一つにまとめて入れる。
-依存を引数で受け取るように移していないステップのため、移し終えるまで同じ値を名前ごとにも入れる。
-署名鍵を読めないときに何も入れずに 503 を返す振る舞いは変えない。
-依存の隣に、縁だけが使う値（`ProviderEdge`）を `c.set('providerEdge', …)` で入れる。`Request` を受け取る利用者の関数（`customSessionRequestInputOf`）を、共有のステップに渡す依存に入れないためである。
-`OidcProviderOptions` の代わりに `CreateAppOptions` を受け取る。`SessionRequestInput` に項目を足したのに、それを取り出す `customSessionRequestInputOf` を渡さない呼び出しを、型検査で落とすためである。
-
 ## handleAuthorizationRequest <!-- hono:oidc-provider/endpoints/authorize/page.ts#handleAuthorizationRequest -->
 
 <!-- 自動要約: `return respond(…)`: 引数の 式を書き換えた / `dependenciesOf()` の呼び出し を足した / `edgeOf()` の呼び出し を足した / `processAuthorizationRequest()` の呼び出し: 引数 `dependenciesOf(c)` を足した / `processAuthorizationRequest()` の呼び出し: 引数 `c.req.raw` を足した / `processAuthorizationRequest()` の呼び出し: 引数 `edgeOf(c)` を足した -->
@@ -3438,3 +3428,13 @@ Next.js の認可エンドポイントを、Hono の `processAuthorizationReques
 <!-- 自動要約: 宣言を `consentScreenUrl(c, transactionId)` から `consentScreenUrl(deps, transactionId)` に変えた / `return new URL(…).toString()`: `deps.` を足した / 処理 `const config = c.get('config')` を消した -->
 <!-- 届く先: なし -->
 ログインの後に移る同意画面の URL を、リクエストコンテキストに一つずつ入れた値（`c.get('config')`）ではなく、依存の `config` から作る。依存の値を `c.get()` で読む本番のコードはここが最後で、`setRequestContext()` が依存の値を一つずつ `c.set()` で入れるのをやめる前に移した。`POST /login` と Google でのログインのコールバックは、ステップに渡したのと同じ依存（`dependenciesOf(c)`）を渡す。URL は今までどおり設定の `issuer` から作り、リクエストの URL（`Host` ヘッダー）は使わない（RFC 9700 §2.1）。関数がリクエストを受け取らなくなったので、別のホストに送ったログインでも `issuer` の同意画面へリダイレクトすることは、`POST /login` のテストで確かめる。
+
+## setRequestContext <!-- hono:oidc-provider/app.ts#setRequestContext -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / 処理 `let signingKeys`: `SigningKey[]` を `ProviderSigningKeys` に変えた / `options.signingKeyProvider.getSigningKeys()` の呼び出し を `loadSigningKeys()` の呼び出し に置き換えた / 処理 `const idProvider = options.idTokenSigningKeyProvi…` を消した / `idProvider.getSigningKeys()` の呼び出し を消した / 処理 `const uiProvider = options.userinfoSigningKeyProv…` を消した -->
+<!-- 届く先: なし -->
+組み立てを `createProviderDependencies()` に任せ、結果を `c.set('provider', …)` で一つにまとめて入れる。
+依存の値は、今までのように名前ごとには入れない。ステップと画面は依存を引数で受け取り、ハンドラーは `dependenciesOf(c)` で取り出すので、名前ごとの値を `c.get()` で読むコードは残っていない。生成した後のコードが `c.get('config')` のように名前で読んでいたら、依存から読むよう書き換える（changeset に書いた）。
+署名鍵を読めないときに何も入れずに 503 を返す振る舞いは変えない。
+依存の隣に、縁だけが使う値（`ProviderEdge`）を `c.set('providerEdge', …)` で入れる。`Request` を受け取る利用者の関数（`customSessionRequestInputOf`）を、共有のステップに渡す依存に入れないためである。
+`OidcProviderOptions` の代わりに `CreateAppOptions` を受け取る。`SessionRequestInput` に項目を足したのに、それを取り出す `customSessionRequestInputOf` を渡さない呼び出しを、型検査で落とすためである。

@@ -99,7 +99,6 @@ describe('dependenciesOf', () => {
 
     expect(deps).toBe(c.get('provider'));
     expect(deps.config.issuer).toBe(TEST_ISSUER);
-    expect(deps.userStore).toBe(c.get('userStore'));
   });
 
   it('should throw when the request did not go through setRequestContext()', () => {

@@ -200,14 +200,13 @@ describe('createApp', () => {
 });
 
 describe('setRequestContext', () => {
-  it('should put the dependencies of the request under provider, and each of them under its own name', async () => {
+  // The handlers take the dependencies with dependenciesOf(c); none of them is put under its own name.
+  it('should put the dependencies of the request under provider, and none of them under its own name', async () => {
     const { c } = await providerContext();
     const deps = c.get('provider');
 
     expect(deps.config.issuer).toBe(TEST_ISSUER);
-    expect(c.get('config')).toBe(deps.config);
-    expect(c.get('tokenClientResolver')).toBe(deps.tokenClientResolver);
-    expect(c.get('parStore')).toBe(deps.parStore);
+    expect([c.get('config'), c.get('tokenClientResolver'), c.get('parStore')]).toEqual([undefined, undefined, undefined]);
   });
 
   it('should answer 503 server_error and put nothing into the context when the signing keys cannot be loaded', async () => {

@@ -346,7 +346,6 @@ export function createApp(options: CreateAppOptions): Hono<{ Variables: Record<s
  * エンドポイントのハンドラーは `dependenciesOf(c)`（endpoints/handler.ts）で取り出し、同じ依存をどのステップにも渡す。
  * 縁だけが使う値（`ProviderEdge`。`Request` を受け取る利用者の関数）は依存に入れず、`c.set('providerEdge', …)` で別に入れる。
  * 画面の部品（ビュー）は依存に入れず、`c.set('views', …)` で別に入れる。
- * 依存を引数で受け取るように移していないステップのために、依存の値を一つずつ `c.set()` でも入れる。
  *
  * 署名鍵を読み込めないとき、または読み込んだ集合が `validateSigningKeySet()` の検証に通らないときは、何も入れずに `server_error` の 503 のレスポンスを返す。
  * 呼び出し側は、そのレスポンスで応答する。
@@ -366,39 +365,6 @@ export async function setRequestContext(c: any, options: CreateAppOptions): Prom
   // 既定のビューを、オプションで渡された画面（ログイン、同意、エラー、機能の画面）で上書きしたものを入れる。
   c.set('views', createViews(options.views));
 
-  // 依存を引数で受け取るように移していないステップは、`c.get()` で一つずつ読む。
-  // 移し終えるまで、組み立てた依存の値（機能が加えたものを含む）を同じ名前でも入れる。
-  for (const [name, value] of Object.entries(deps)) {
-    c.set(name, value);
-  }
-  // 地図（packages/map-analysis の `readContextKeys()`）は、名前を書いた `c.set()` から `c.get()` の値の型を読む。
-  // 移し終えるまで、どの OP にもある依存は名前を書いて入れ直す。
-  c.set('signingKeys', deps.signingKeys);
-  c.set('idTokenSigningKeys', deps.idTokenSigningKeys);
-  c.set('userinfoSigningKeys', deps.userinfoSigningKeys);
-  c.set('config', deps.config);
-  c.set('clientResolver', deps.clientResolver);
-  c.set('tokenClientResolver', deps.tokenClientResolver);
-  c.set('clientKeyResolver', deps.clientKeyResolver);
-  c.set('outboundFetch', deps.outboundFetch);
-  c.set('stores', deps.stores);
-  c.set('transactionStore', deps.transactionStore);
-  c.set('authCodeStore', deps.authCodeStore);
-  c.set('accessTokenStore', deps.accessTokenStore);
-  c.set('refreshTokenStore', deps.refreshTokenStore);
-  c.set('authSessionStore', deps.authSessionStore);
-  c.set('browserSessionStore', deps.browserSessionStore);
-  c.set('userStore', deps.userStore);
-  c.set('clientAssertionJtiStore', deps.clientAssertionJtiStore);
-  c.set('authCodeResolver', deps.authCodeResolver);
-  c.set('accessTokenResolver', deps.accessTokenResolver);
-  c.set('userClaimsResolver', deps.userClaimsResolver);
-  c.set('refreshTokenResolver', deps.refreshTokenResolver);
-  c.set('authenticationSessionResolver', deps.authenticationSessionResolver);
-  c.set('acrResolver', deps.acrResolver);
-  c.set('jwksProvider', deps.jwksProvider);
-  c.set('sessionResolver', deps.sessionResolver);
-  c.set('consentResolver', deps.consentResolver);
   return undefined;
 }
 

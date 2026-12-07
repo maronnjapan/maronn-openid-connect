@@ -137,8 +137,7 @@ export function decodeJwtPayload(jwt: string): Record<string, unknown> {
  * An app that serves page under path, each request set up as createApp()
  * sets it up (setRequestContext()) on db, with values put over the
  * dependencies of the request afterwards (a store of the test's own, for
- * one). The values also go over the context, for the screens that still read
- * it there.
+ * one).
  */
 export function mountPage(
   path: string,
@@ -160,11 +159,7 @@ export function mountPage(
       config: { issuer: TEST_ISSUER, ...input.options?.config },
     });
     if (failure) return failure;
-    const values = input.values ?? {};
-    c.set('provider', { ...c.get('provider'), ...values });
-    for (const [name, value] of Object.entries(values)) {
-      c.set(name, value);
-    }
+    c.set('provider', { ...c.get('provider'), ...input.values });
     await next();
   });
   app.route(path, page);

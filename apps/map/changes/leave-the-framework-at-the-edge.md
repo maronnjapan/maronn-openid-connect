@@ -3432,3 +3432,9 @@ Hono の `page.ts` の `screenUrl()` と同じく、ログイン画面と同意�
 <!-- 自動要約: 宣言を `authorize(request, parsed)` から `authorize(deps, request, edge)` に変えた / 処理 `let responseMode` を足した / 処理 `const issuer = deps.config.issuer` を足した / ステップ「認可リクエストを解析する」 を足した / `resolvePushedAuthorizationRequest()` の呼び出し を `resolvePushedAuthorizationRequest()` の呼び出し に置き換えた / `resolveClientForAuthorization()` の呼び出し を `resolveAuthorizationClient()` の呼び出し に置き換えた -->
 <!-- 届く先: nextjs:authorize -->
 Next.js の認可エンドポイントを、Hono の `processAuthorizationRequest()` と同じブロックで動かす。ブロックは同じ目印を同じ順に並べ、共有のステップ（`_oidc-provider/endpoints/authorize/steps/` と各機能の `steps/`）を呼ぶ。今までこの関数の中にあった処理は、そのステップに移した。リクエストの値は `request.ts` のマッパーで取り出し、結果（`AuthorizationOutcome`）を返して、応答は `respond()` が作る。`prompt=none` と SSO のブロックは、認可コードを発行するステップを `await` してから返す。待たずに返すと、発行の失敗が `catch`（`[respond-error]`）に届かないためである。応答の違い（署名鍵を読み込めないときの 503、ボディを読めないフォームの `POST` への 500 の JSON、空の `state` を返さないこと）は changeset に書いた。
+
+## consentScreenUrl <!-- hono:oidc-provider/endpoints/login/page.tsx#consentScreenUrl -->
+
+<!-- 自動要約: 宣言を `consentScreenUrl(c, transactionId)` から `consentScreenUrl(deps, transactionId)` に変えた / `return new URL(…).toString()`: `deps.` を足した / 処理 `const config = c.get('config')` を消した -->
+<!-- 届く先: なし -->
+ログインの後に移る同意画面の URL を、リクエストコンテキストに一つずつ入れた値（`c.get('config')`）ではなく、依存の `config` から作る。依存の値を `c.get()` で読む本番のコードはここが最後で、`setRequestContext()` が依存の値を一つずつ `c.set()` で入れるのをやめる前に移した。`POST /login` と Google でのログインのコールバックは、ステップに渡したのと同じ依存（`dependenciesOf(c)`）を渡す。URL は今までどおり設定の `issuer` から作り、リクエストの URL（`Host` ヘッダー）は使わない（RFC 9700 §2.1）。関数がリクエストを受け取らなくなったので、別のホストに送ったログインでも `issuer` の同意画面へリダイレクトすることは、`POST /login` のテストで確かめる。

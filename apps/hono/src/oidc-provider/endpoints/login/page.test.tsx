@@ -56,13 +56,10 @@ describe('renderLoginPage', () => {
 });
 
 describe('consentScreenUrl', () => {
-  // RFC 9700 §2.1: the redirect origin never comes from the Host header of the request.
-  it('should build the consent URL on config.issuer, not on the request URL', () => {
-    const c = contextOf(new Request('https://attacker.example.com/login'), {
-      config: createProviderConfig({ issuer: 'https://op.example.com' }),
-    });
+  it('should build the consent URL with the transaction ID on config.issuer', () => {
+    const config = createProviderConfig({ issuer: 'https://op.example.com' });
 
-    expect(consentScreenUrl(c, 'txn-1')).toBe('https://op.example.com/consent?transaction_id=txn-1');
+    expect(consentScreenUrl({ config }, 'txn-1')).toBe('https://op.example.com/consent?transaction_id=txn-1');
   });
 });
 
@@ -115,6 +112,31 @@ describe('loginPage', () => {
       expect(response.headers.getSetCookie()).toEqual([
         `session_id=${sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/`,
       ]);
+    });
+
+    // RFC 9700 §2.1: the redirect origin never comes from the Host header of the request.
+    it('should redirect to the consent screen of the issuer for a request sent to another host', async () => {
+      const { app } = await setUp();
+
+      const response = await app.request(
+        new Request('https://attacker.example.com/login?transaction_id=txn-1', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Cookie: transactionCookie(),
+            'Sec-Fetch-Site': 'same-origin',
+          },
+          body: new URLSearchParams({
+            transaction_id: 'txn-1',
+            csrf_token: CSRF_TOKEN,
+            username: 'alice',
+            password: 'correct-password',
+          }).toString(),
+        }),
+      );
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toBe('https://op.example.com/consent?transaction_id=txn-1');
     });
 
     it('should show the form again with the failure and the attempts left', async () => {

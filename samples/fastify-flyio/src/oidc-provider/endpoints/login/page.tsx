@@ -7,6 +7,7 @@
  */
 import { WebRouter } from '../../web-router.js';
 import { buildTransactionPath } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../dependencies.js';
 import { features } from '../../features/enabled.js';
 import { loginMethodsOf } from '../../features/feature.js';
 import { renderErrorPage } from '../../pages/errors.js';
@@ -77,9 +78,8 @@ function renderLoginMethods(c: any, descriptions: readonly LoginMethodDescriptio
  * @spec OIDC Discovery 1.0 §3
  * @spec RFC 9700 §2.1
  */
-export function consentScreenUrl(c: any, transactionId: string): string {
-  const config = c.get('config');
-  return new URL(buildTransactionPath('/consent', transactionId), config.issuer).toString();
+export function consentScreenUrl(deps: Pick<ProviderDependencies, 'config'>, transactionId: string): string {
+  return new URL(buildTransactionPath('/consent', transactionId), deps.config.issuer).toString();
 }
 
 /**
@@ -97,8 +97,9 @@ loginPage.get('/', async (c) => {
  * Submits the login form and shows the next screen.
  */
 loginPage.post('/', async (c) => {
+  const deps = dependenciesOf(c);
   const body = await c.req.parseBody();
-  const outcome = await submitLogin(dependenciesOf(c), c.req.raw, {
+  const outcome = await submitLogin(deps, c.req.raw, {
     transactionId: String(body['transaction_id'] ?? ''),
     csrfToken: String(body['csrf_token'] ?? ''),
     username: String(body['username'] ?? ''),
@@ -121,5 +122,5 @@ loginPage.post('/', async (c) => {
     });
   }
   // Signed in: set the OP session cookie and continue to the consent step.
-  return redirectWithCookies(consentScreenUrl(c, outcome.transactionId), outcome.cookies);
+  return redirectWithCookies(consentScreenUrl(deps, outcome.transactionId), outcome.cookies);
 });

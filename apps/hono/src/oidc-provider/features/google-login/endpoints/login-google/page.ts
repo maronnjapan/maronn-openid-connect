@@ -33,7 +33,7 @@ loginGooglePage.post('/', async (c) => {
     csrfToken: textOf(body[GOOGLE_CSRF_TOKEN_PARAM]),
   });
   if (outcome.kind === 'error') return renderErrorPage(c, outcome);
-  return redirectWithCookies(consentScreenUrl(c, outcome.transactionId), outcome.cookies);
+  return redirectWithCookies(consentScreenUrl(deps, outcome.transactionId), outcome.cookies);
 });
 
 /**

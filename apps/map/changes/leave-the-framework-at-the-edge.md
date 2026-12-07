@@ -2976,3 +2976,84 @@ Hono などと同じステップを置いた。`/device/login` の Route Handler
 <!-- 自動要約: 宣言を `submitCibaLogin(c, input)` から `submitCibaLogin(deps, browser, input)` に変えた / 処理 `const loginTransactionStore = deps.cibaLoginTrans…`: 式を書き換えた / `validateCibaLoginSubmission()` の呼び出し: 引数の `c.req` を `browser` に変えた / `validateCibaLoginSubmission()` の呼び出し: 引数の `header('Cookie') ?? null` を `cookie` に変えた / `parseCibaLoginBindingSecret()` の呼び出し: 引数の 式を書き換えた / `userStore.authenticate()` を `deps.userStore.authenticate()` に置き換えた -->
 <!-- 届く先: hono:ciba -->
 ステップが、リクエストコンテキスト `c` の代わりに、使う依存（`browserSessionStore`、`cibaLoginTransactionStore`、`userStore`、`cibaAuthenticationRequestStore`）と、ブラウザが送った `Cookie` ヘッダー（`cibaCookiesOf()`）、ログインフォームの値を受け取る。Next.js の `/ciba/login` の Route Handler からも同じステップを呼べるようにするためである。確かめる順序（バインディング Cookie、`csrf_token`、認証情報）、失敗の回数の記録、作るセッション、返す結果は変わらない。
+
+## GET <!-- nextjs:app/(ciba)/ciba/route.ts#GET -->
+
+<!-- 自動要約: `parseSessionId()` の呼び出し を `dependencies()` の呼び出し に置き換えた / 条件 `deps === undefined`: `session` を `deps === undefined` に変えた / `return signingKeysUnavailable()`: `pendingRequestsScreen()` を `signingKeysUnavailable()` に置き換えた / `return signingKeysUnavailable()`: 引数 `session.subject` を消した / `pendingRequestsScreen()` の呼び出し を `signingKeysUnavailable()` の呼び出し に置き換えた / `return respondToCiba(…)`: `loginScreen()` を `respondToCiba()` に置き換えた -->
+<!-- 届く先: nextjs:ciba -->
+`GET /ciba` の判断（OP のセッションがあれば一覧、なければログイントランザクションを作ってログインフォーム）を、Route Handler に書いていた処理の代わりに、Hono などと同じステップ `prepareCibaDevice()` に任せる。Route Handler は `dependencies()` の依存と、`cibaCookiesOf()` が取り出した `Cookie` ヘッダーを渡し、結果を `respondToCiba()` が画面にする。
+署名鍵を読めないときは、トランザクションを作らずに 503 の `server_error` で応答する。Hono / Express / Fastify は、ルーターに入る前の `setRequestContext()` で同じ応答をしているので、それに揃えた。ログインフォームと一覧は鍵を使わないが、鍵を読めない OP は、どのエンドポイントも止める。ほかの応答（ログインフォーム、一覧、バインディング Cookie）と、作り直す `csrf_token` は、書き換え前のコードと並べて同じであることを確かめた。
+
+## completedScreen <!-- nextjs:app/(ciba)/ciba/screens.ts#completedScreen -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: nextjs:ciba -->
+画面を返すのが `respondToCiba()` だけになったので、export をやめた。HTML は変わらない。
+
+## loginScreen <!-- nextjs:app/(ciba)/ciba/screens.ts#loginScreen -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: nextjs:ciba -->
+画面を返すのが `respondToCiba()` だけになったので、export をやめた。HTML は変わらない。
+
+## pendingRequestsScreen <!-- nextjs:app/(ciba)/ciba/screens.ts#pendingRequestsScreen -->
+
+<!-- 自動要約: 宣言を `pendingRequestsScreen(subject, cookies)` から `pendingRequestsScreen(requests, cookies)` に変えた / 繰り返し `const requestListHtml = requests .map((…) => …).j…`: `scope` を `scopes` に変えた / 繰り返し `const requestListHtml = requests .map((…) => …).j…`: `` <section> <p>Client <strong>${escapeH…` を `` <section> <p>Client <strong>${escapeH…` に変えた / 繰り返し `const scopeListHtml = request.scopes .map((…) => …`: `scope` を `scopes` に変えた / `return `…``: `` <section> <p>Client <strong>${escapeH…` を `` <section> <p>Client <strong>${escapeH…` に変えた / `escapeHtml()` の呼び出し: 引数の `?? ''` を消した -->
+<!-- 届く先: nextjs:ciba -->
+一覧の画面が、ストアを読む代わりに、ステップが `listPendingRequests()` で作った一覧（`CibaPendingRequest`）を受け取って描くだけになった。保留中のリクエストを取り出し、`csrf_token` を作り直して保存し、スコープを `resolveGrantableScopes()` で絞るのは、今まで画面がしていたことと同じで、それをステップの側でする。設計の文書（`apps/map/docs/design-framework-independence.md`）が、`screens.ts` にはストアを読む処理を置かないと決めたためである。
+描くのは、絞ったスコープ（`scopes`）、ステップが数えた残りの秒数（`expiresInSeconds`）、作り直した `csrf_token` で、HTML は変わらない。ストアを読まなくなったので、関数は `async` でなくなり、export もやめた。
+
+## respondToCiba <!-- nextjs:app/(ciba)/ciba/screens.ts#respondToCiba -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:ciba -->
+ステップの結果（`CibaOutcome`）を、Hono の `page.tsx` の `respond()` と同じ対応で、ログインフォーム、保留中の一覧、完了画面、OP のエラーページにし、結果の Cookie を付ける。3 つの Route Handler が同じ変換を使うので、Route Handler の隣の `screens.ts` に置いた（`route.ts` は HTTP のハンドラーとセグメントの設定しか export できない）。今まで `verificationFailureScreen()` が画面にしていた検証の失敗は、ステップの `verificationFailure()` が `error` の結果にし、ここでエラーページにする。エラーページの文言とステータスは、今までの Route Handler と同じである。
+
+## listPendingRequests <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/outcome.ts#listPendingRequests -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:ciba -->
+Hono などと同じ関数を `_oidc-provider/` の同じパスに置いた。今まで `screens.ts` の `pendingRequestsScreen()` がしていた、保留中のリクエストの取り出し、`csrf_token` の作り直し、スコープの絞り込みを、画面の代わりにここでする。ストアは、今まで使っていた `cibaAuthenticationRequestStore` と同じものを、依存から受け取る。
+
+## cibaCookiesOf <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/request.ts#cibaCookiesOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:ciba -->
+Hono などと同じマッパーを置いた。今まで 3 つの Route Handler が `request.headers.get('Cookie')` で読んでいた `Cookie` ヘッダーを取り出す。
+
+## prepareCibaDevice <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device.ts#prepareCibaDevice -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:ciba -->
+Hono などと同じステップを `_oidc-provider/` の同じパスに置いた。`GET /ciba` の Route Handler に書いていたセッションの確かめ、一覧の作成、ログイントランザクションとバインディング Cookie の発行と同じことをし、応答の代わりに結果を返す。ストアは、今まで使っていた `stores` と CIBA のストアと同じものを、依存から受け取る。
+
+## POST <!-- nextjs:app/(ciba)/ciba/approve/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return respondToCiba(…)` を足した / 処理 `const authReqId = String(form.get('auth_req_id') …` を消した / 処理 `const csrfToken = String(form.get('csrf_token') ?…` を消した / 処理 `const decision = String(form.get('decision') ?? '…` を消した -->
+<!-- 届く先: なし -->
+`POST /ciba/approve` の確認と決定の記録を、Route Handler に書いていた処理の代わりに、Hono などと同じステップ `submitCibaDecision()` に任せる。Route Handler は依存、`Cookie` ヘッダー、承認フォームの値を渡し、結果を `respondToCiba()` が画面にする。署名鍵を読めないときは、フォームを読まずに 503 の `server_error` で応答する。ほかの応答、リクエストの更新、同意とグラントの記録は、書き換え前のコードと並べて同じであることを確かめた。
+
+## POST <!-- nextjs:app/(ciba)/ciba/login/route.ts#POST -->
+
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / `return respondToCiba(…)`: `pendingRequestsScreen()` を `respondToCiba()` に置き換えた / `return respondToCiba(…)`: 引数 `await submitCibaLogin(deps, cibaCookies…` を足した / `return respondToCiba(…)`: 引数 `user.sub` を消した / `return respondToCiba(…)`: 引数 `[ buildSessionCookie(sessionId), buildC…` を消した -->
+<!-- 届く先: なし -->
+`POST /ciba/login` の確認とログインを、Route Handler に書いていた処理の代わりに、Hono などと同じステップ `submitCibaLogin()` に任せる。Route Handler は依存、`Cookie` ヘッダー、ログインフォームの値を渡し、結果を `respondToCiba()` が画面にする。署名鍵を読めないときは、フォームを読まずに 503 の `server_error` で応答する。ほかの応答、失敗の回数の記録、保存するセッションは、書き換え前のコードと並べて同じであることを確かめた。
+
+## verificationFailure <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/outcome.ts#verificationFailure -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono などと同じ関数を置いた。今まで `screens.ts` の `verificationFailureScreen()` がしていたことのうち、どの失敗をどのステータスにするかをここで決め、エラーページにするのは `respondToCiba()` に任せる。
+
+## submitCibaDecision <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/steps/submit-decision.ts#submitCibaDecision -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono などと同じステップを置いた。`/ciba/approve` の Route Handler に書いていた確認、承認か拒否の記録、スコープの絞り込み、同意とグラントの記録と同じことをし、応答の代わりに結果を返す。同意とグラントは、今までと同じく OP のセッションのサブジェクトと、このステップが作ったグラント ID で記録する。
+グラントの記録は、今までの `resolvers.consentResolver.recordGrant(…)` の代わりに、依存の `consentResolver` の `recordGrant?.(…)` を呼ぶ。依存の `consentResolver` は `provider.ts` の `resolvers.consentResolver` と同じもので、`recordGrant` を持つので、記録は変わらない。`recordGrant` を持たないリゾルバに差し替えたときは、今までは例外になったが、これからは記録を飛ばす（Hono などと同じ）。
+
+## submitCibaLogin <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/steps/submit-login.ts#submitCibaLogin -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono などと同じステップを置いた。`/ciba/login` の Route Handler に書いていた確認、失敗の回数の記録、セッションの保存、一覧の作成と同じことをし、応答の代わりに結果を返す。失敗の回数の上限は、今までどおり `cibaConfig.maxLoginAttempts` から読む。

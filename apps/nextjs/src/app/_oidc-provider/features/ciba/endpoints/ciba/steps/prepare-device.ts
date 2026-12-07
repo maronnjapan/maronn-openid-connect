@@ -1,0 +1,50 @@
+import { createCibaLoginTransaction } from '@maronn-openid-connect/experimental/ciba';
+import { buildCibaLoginBindingCookie } from '../../../cookies';
+import { parseSessionId } from '../../../../../cookies';
+import type { ProviderDependencies } from '../../../../../dependencies';
+import { type CibaCookieInput, type CibaOutcome, remainingSeconds, listPendingRequests } from '../outcome';
+import { step } from '../../../../../endpoints/step';
+
+export const meta = step({
+  id: 'prepare-device',
+  endpoint: 'ciba',
+  feature: 'ciba',
+  kind: 'resolve',
+  label: '保留中のリクエストを並べるか、ログインを始める',
+  function: 'prepareCibaDevice',
+  consumes: [],
+  produces: ['loginTransaction'],
+  removable: false,
+});
+
+/**
+ * 保留中の一覧か、ログインフォームを出す結果を返す。
+ *
+ * `GET /ciba` の処理である。
+ * ブラウザが送った `Cookie` ヘッダー（`browser`）が示す OP のセッションがストアにあれば、そのユーザー宛ての保留中のリクエストを `listPendingRequests()` で取得し、`pending_requests` の結果を返す。
+ * セッションがなければ、ログイントランザクションを作ってストアに保存し、フォームに埋め込むトランザクション ID と CSRF トークン、バインディング Cookie を持つ `login` の結果を返す。
+ * ログインフォームの送信（`POST /ciba/login`）には、このバインディング Cookie が必要である。
+ */
+export async function prepareCibaDevice(
+  deps: Pick<ProviderDependencies, 'browserSessionStore' | 'cibaLoginTransactionStore' | 'cibaAuthenticationRequestStore'>,
+  browser: CibaCookieInput,
+): Promise<CibaOutcome> {
+  const sessionId = parseSessionId(browser.cookie);
+  const session = sessionId ? await deps.browserSessionStore.get(sessionId) : undefined;
+  if (session) {
+    return { kind: 'pending_requests', requests: await listPendingRequests(deps, session.subject), cookies: [] };
+  }
+
+  const { record, bindingSecret } = await createCibaLoginTransaction(deps.cibaLoginTransactionStore);
+  const cookie = buildCibaLoginBindingCookie(
+    record.id,
+    bindingSecret,
+    remainingSeconds(record.expiresAt),
+  );
+  return {
+    kind: 'login',
+    loginTransactionId: record.id,
+    csrfToken: record.csrfToken,
+    cookies: [cookie],
+  };
+}

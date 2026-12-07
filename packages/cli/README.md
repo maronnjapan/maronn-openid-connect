@@ -664,7 +664,7 @@ export async function resolveGrantableScopes(
 | `endpoints/authorize/steps/reuse-session.ts` / `endpoints/authorize/steps/authenticate-silently.ts` | SSO fast path と `prompt=none`（同意画面を出さずに付与する経路）。どちらも**保存済み同意を引く前**に適用する。絞る前の scope で同意を探すと、そのユーザーが持てないスコープをキーに検索することになり永久に一致しない |
 | `features/device-authorization-grant/endpoints/device/steps/` / `features/ciba/endpoints/ciba/` | device / CIBA の承認ステップ（該当機能を有効にした場合） |
 
-Next.js では、同意画面と同意の判断（`consent/page.tsx` と `consent/decision/route.ts`）は Hono と同じステップ（`_oidc-provider/endpoints/consent/steps/`）が、device の承認は Hono と同じステップ（`_oidc-provider/features/device-authorization-grant/endpoints/device/steps/`）が呼び、`authorize/route.ts` と `(ciba)/ciba/` の下のファイルは、同じ場面で直接呼ぶ。
+Next.js では、同意画面と同意の判断（`consent/page.tsx` と `consent/decision/route.ts`）は Hono と同じステップ（`_oidc-provider/endpoints/consent/steps/`）が、device の承認は Hono と同じステップ（`_oidc-provider/features/device-authorization-grant/endpoints/device/steps/`）が、CIBA の一覧と承認は Hono と同じステップ（`_oidc-provider/features/ciba/endpoints/ciba/`）が呼び、`authorize/route.ts` は、同じ場面で直接呼ぶ。
 
 落としたスコープはリクエストを失敗させず、付与スコープを狭めるだけになる（RFC 6749 §3.3 は要求より狭いスコープの発行を認めており、トークンレスポンスの `scope` に実際の付与内容が載る）。リクエストごと拒否したい場合は、呼び出し元で throw する。
 

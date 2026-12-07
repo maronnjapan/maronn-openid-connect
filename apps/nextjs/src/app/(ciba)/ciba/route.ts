@@ -7,14 +7,18 @@
  * addressed to you (client, scopes, binding_message), approve or deny. The
  * consumption device learns the outcome only by polling the token endpoint.
  *
+ * The step, prepareCibaDevice() of
+ * _oidc-provider/features/ciba/endpoints/ciba/steps/, is the one the routers
+ * of Hono, Express and Fastify call; respondToCiba() of ./screens.ts turns its
+ * outcome into the next screen.
+ *
  * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
-import { createCibaLoginTransaction } from '@maronn-openid-connect/experimental/ciba';
-import { cibaLoginTransactionStore } from '../../_oidc-provider/features/ciba/store';
-import { stores } from '../../_oidc-provider/provider';
-import { buildCibaLoginBindingCookie } from '../../_oidc-provider/features/ciba/cookies';
-import { parseSessionId } from '../../_oidc-provider/cookies';
-import { loginScreen, pendingRequestsScreen, remainingSeconds } from './screens';
+import { cibaCookiesOf } from '../../_oidc-provider/features/ciba/endpoints/ciba/request';
+import { prepareCibaDevice } from '../../_oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device';
+import { signingKeysUnavailable } from '../../_oidc-provider/http';
+import { dependencies } from '../../_oidc-provider/provider';
+import { respondToCiba } from './screens';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -23,23 +27,19 @@ export const runtime = 'nodejs';
  * 保留中の一覧か、ログインフォームを返す。
  *
  * `GET /ciba` の処理である。
+ * 決めるのは Hono などと同じステップ `prepareCibaDevice()` で、その結果を `respondToCiba()` が画面にする。
  * `Cookie` ヘッダーが示す OP のセッションがストアにあれば、そのユーザー宛ての保留中のリクエストの一覧を返す。
  * セッションがなければ、ログイントランザクションを作ってストアに保存し、そのログインフォームを、このブラウザに結び付けるバインディング Cookie を付けて返す。
+ * 署名鍵を読めないときは、トランザクションを作らずに 503 の `server_error` で応答する。
  *
  * 隠しフィールドの `csrf_token` だけでは、ログイン CSRF を防げない。
  * 攻撃者は自分で開いたフォームから、有効なトランザクション ID と `csrf_token` の組を手に入れられるためである。
  * そこで、フォームの送信にはこのブラウザのバインディング Cookie も求める（`_oidc-provider/features/ciba/cookies.ts` の `buildCibaLoginBindingCookie()` を参照）。
+ *
+ * @spec CIBA Core 1.0 §7.1
  */
 export async function GET(request: Request): Promise<Response> {
-  const sessionId = parseSessionId(request.headers.get('Cookie'));
-  const session = sessionId ? await stores.browserSessionStore.get(sessionId) : undefined;
-  if (session) {
-    return pendingRequestsScreen(session.subject);
-  }
-
-  const { record, bindingSecret } = await createCibaLoginTransaction(cibaLoginTransactionStore);
-  return loginScreen(
-    { loginTransactionId: record.id, csrfToken: record.csrfToken },
-    [buildCibaLoginBindingCookie(record.id, bindingSecret, remainingSeconds(record.expiresAt))],
-  );
+  const deps = await dependencies();
+  if (deps === undefined) return signingKeysUnavailable();
+  return respondToCiba(await prepareCibaDevice(deps, cibaCookiesOf(request)));
 }

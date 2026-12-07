@@ -13,7 +13,8 @@
  *   1–100) before new ones are refused — the flood defense for the approval
  *   screen (the role §7.1.2's unsupported user_code would otherwise play).
  * - maxLoginAttempts: failed /ciba logins allowed per login transaction before
- *   it is discarded. Per-transaction only — see the notes in the UI route.
+ *   it is discarded. Per-transaction only — see submitCibaLogin() in
+ *   endpoints/ciba/steps/submit-login.ts.
  */
 export const cibaConfig = {
   authReqIdExpiresIn: 120,

@@ -531,7 +531,7 @@ export async function resolveGrantableScopes(
 | `endpoints/authorize/steps/authenticate-silently.ts` / `reuse-session.ts` | SSO fast path と `prompt=none`（同意画面を出さずに付与する経路） |
 | `features/device-authorization-grant/endpoints/device/steps/` / `features/ciba/endpoints/ciba/` | device / CIBA の承認ステップ（該当機能を有効にした場合） |
 
-Next.js では、同意画面と同意の判断（`consent/page.tsx` / `consent/decision/route.ts`）は Hono と同じステップ（`_oidc-provider/endpoints/consent/steps/`）から、device の承認は Hono と同じステップ（`_oidc-provider/features/device-authorization-grant/endpoints/device/steps/`）から、`authorize/route.ts` と CIBA の Route Handler からは直接呼ばれます。
+Next.js では、同意画面と同意の判断（`consent/page.tsx` / `consent/decision/route.ts`）は Hono と同じステップ（`_oidc-provider/endpoints/consent/steps/`）から、device の承認は Hono と同じステップ（`_oidc-provider/features/device-authorization-grant/endpoints/device/steps/`）から、CIBA の一覧と承認は Hono と同じステップ（`_oidc-provider/features/ciba/endpoints/ciba/`）から、`authorize/route.ts` からは直接呼ばれます。
 
 SSO と `prompt=none` では、**保存済み同意を引く前**にポリシーを適用します。絞る前の scope で同意を探すと、そのユーザーが持てないスコープをキーに検索することになり、いつまでも一致しないためです。
 

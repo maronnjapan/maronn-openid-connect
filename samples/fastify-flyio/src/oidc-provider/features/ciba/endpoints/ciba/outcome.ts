@@ -18,9 +18,10 @@
  * The three steps of steps/ are the three steps of that UI. None of them
  * builds a Response: each returns an outcome (which screen comes next, with
  * which cookies), and the edge turns it into HTTP: page.tsx, which owns the
- * GET and POST routes. The steps take the dependencies they use and the
- * values the mappers of request.ts read from the Web standard Request (or the
- * handler from the form), never the request context of a router.
+ * GET and POST routes, or respondToCiba() of the screens.ts of Next.js. The
+ * steps take the dependencies they use and the values the mappers of
+ * request.ts read from the Web standard Request (or the handler from the
+ * form), never the request context of a router.
  *
  * ## Why the login form demands a binding cookie
  *

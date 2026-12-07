@@ -4,12 +4,13 @@
  *
  * A mapper takes the Web standard Request and returns the raw values the
  * input of a step names; the step checks them. The same mapper serves Hono
- * (c.req.raw), Express and Fastify.
+ * (c.req.raw), Express, Fastify and the Route Handlers of Next.js.
  *
  * The forms are not read here: the handler reads the body (page.tsx with the
- * body parser of its router), and passes its fields as the
- * CibaLoginSubmission (POST /ciba/login) or the CibaDecisionSubmission (POST
- * /ciba/approve) of outcome.ts.
+ * body parser of its router, a Route Handler of Next.js with
+ * readFormFields()), and passes its fields as the CibaLoginSubmission (POST
+ * /ciba/login) or the CibaDecisionSubmission (POST /ciba/approve) of
+ * outcome.ts.
  */
 import type { CibaCookieInput } from './outcome.js';
 

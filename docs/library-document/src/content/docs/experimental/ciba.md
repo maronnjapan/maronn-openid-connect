@@ -81,6 +81,9 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/ciba/feature.ts` | 2 つのルート（`/backchannel_authentication` と、`/login`・`/approve` を下に持つ `/ciba`）、`backchannel_authentication_endpoint` / `backchannel_token_delivery_modes_supported` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアと `login_hint` リゾルバの配線 |
 
 Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Handler（`backchannel_authentication/route.ts`、`ciba/route.ts`、`ciba/login/route.ts`、`ciba/approve/route.ts`、描画は `ciba/screens.ts`）で、設定・ストア・grant の処理は `_oidc-provider/features/ciba/` にあります。`backchannel_authentication/route.ts` のブロックは、Hono などと同じステップ（`_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/`）を同じ順に呼びます。
+認証デバイス UI の `ciba/route.ts`、`ciba/login/route.ts`、`ciba/approve/route.ts` は、Hono / Express / Fastify と同じステップとマッパーを `_oidc-provider/features/ciba/endpoints/ciba/` から呼び、フォームは Route Handler が読みます。
+ステップの結果は、`ciba/screens.ts` の `respondToCiba()` が画面とエラーページにし、Cookie を付けます（UI カスタマイズはここ）。
+署名鍵を読めないときは、認証デバイス UI の 3 つのルート（`GET /ciba` を含む）が、どれも要求を処理せずに 503 の `server_error` で応答します（Hono / Express / Fastify と同じ）。
 
 ## 設定
 
@@ -227,6 +230,18 @@ const grant = await processCibaGrant({ params, client, store });
 | `expired_token` | `auth_req_id` の期限切れ（レコードは削除される） |
 | `access_denied` | ユーザーが拒否した（レコードは削除され、再ポーリングは `invalid_grant`） |
 | `invalid_grant` | `auth_req_id` が不明・使用済み・別クライアント宛て（すべて同じ文言） |
+
+認証デバイス UI（`/ciba`）:
+
+| 条件 | HTTP | 応答 |
+|---|---|---|
+| ログインのバインディング Cookie 不在・不一致、`csrf_token` 不一致、トランザクションが不明・期限切れ | 403 | エラーページ（すべて同じ文言） |
+| 資格情報が誤り | 200 | ログインフォーム再表示（残り試行回数付き） |
+| ログイン失敗が上限超過 | 429 | エラーページ（ログイントランザクションは削除される） |
+| `/ciba/approve` に OP セッションなし | 401 | エラーページ |
+| `decision` が `approve` でも `deny` でもない | 400 | エラーページ |
+| 認証リクエストが不明・期限切れ・決定済み・別のユーザー宛て、`csrf_token` 不一致 | 403 | エラーページ（すべて同じ文言） |
+| 署名鍵を読み込めない | 503 | `server_error` の JSON（`GET /ciba` を含む。Hono / Express / Fastify / Next.js 共通） |
 
 ## セキュリティ上の注意
 

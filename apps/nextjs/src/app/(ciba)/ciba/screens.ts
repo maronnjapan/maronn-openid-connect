@@ -2,13 +2,55 @@
  * EXPERIMENTAL — the screens of the CIBA authentication device UI
  * (CIBA Core 1.0 §7.1).
  *
+ * The steps of _oidc-provider/features/ciba/endpoints/ciba/ decide what comes
+ * next and return it as an outcome; respondToCiba() turns that outcome into
+ * the Response of the Route Handlers of GET /ciba, POST /ciba/login and POST
+ * /ciba/approve: a screen or the OP's error page, with the cookies the
+ * outcome carries.
+ *
  * Restyle the UI here. Keep the form actions, field names and decision values:
  * the Route Handlers next to this file read exactly those.
  */
-import { CibaVerificationError, listPendingCibaRequests } from '@maronn-openid-connect/experimental/ciba';
-import { cibaAuthenticationRequestStore } from '../../_oidc-provider/features/ciba/store';
 import { errorPage, escapeHtml, htmlResponse } from '../../_oidc-provider/html';
-import { resolveGrantableScopes } from '../../_oidc-provider/scopes';
+import type { CibaOutcome, CibaPendingRequest } from '../../_oidc-provider/features/ciba/endpoints/ciba/outcome';
+
+/**
+ * 認証デバイスの UI の結果を HTTP レスポンスにして返す。
+ *
+ * 結果の種類（`kind`）ごとに、次のように応答する。
+ * - `error`: OP のエラーページを、結果のステータスコードで返す。
+ * - `session_required`: ログインし直すよう求める OP のエラーページを 401 で返す。
+ * - `invalid_decision`: `decision` が `approve` でも `deny` でもないことを示す OP のエラーページを 400 で返す。
+ * - `locked_out`: 試行回数が多すぎることを示す OP のエラーページを 429 で返す。
+ * - `login`: ログインフォームを、結果の Cookie を付けて返す。
+ * - `invalid_credentials`: エラーと残りの試行回数を添えたログインフォームを返す。
+ * - `pending_requests`: 保留中のリクエストの一覧を、結果の Cookie を付けて返す。
+ * - `completed`: 完了画面を返す。
+ *
+ * @spec CIBA Core 1.0 §7.1
+ */
+export function respondToCiba(outcome: CibaOutcome): Response {
+  if (outcome.kind === 'error') return errorPage(outcome.error, outcome.statusCode);
+  if (outcome.kind === 'session_required') return errorPage('Sign in again to review this request', 401);
+  if (outcome.kind === 'invalid_decision') return errorPage('invalid_request', 400, 'decision must be approve or deny');
+  if (outcome.kind === 'locked_out') {
+    // ログイントランザクションは削除されたので、このフォームからは再試行できない。
+    return errorPage('Too many login attempts', 429);
+  }
+  if (outcome.kind === 'login') {
+    return loginScreen({ loginTransactionId: outcome.loginTransactionId, csrfToken: outcome.csrfToken }, outcome.cookies);
+  }
+  if (outcome.kind === 'invalid_credentials') {
+    return loginScreen({
+      loginTransactionId: outcome.loginTransactionId,
+      csrfToken: outcome.csrfToken,
+      error: 'Invalid credentials',
+      remainingAttempts: outcome.remainingAttempts,
+    });
+  }
+  if (outcome.kind === 'pending_requests') return pendingRequestsScreen(outcome.requests, outcome.cookies);
+  return completedScreen({ approved: outcome.approved, clientId: outcome.clientId });
+}
 
 /**
  * 認証デバイスのログインフォームを HTML で返す。
@@ -17,7 +59,7 @@ import { resolveGrantableScopes } from '../../_oidc-provider/scopes';
  * `params.error` があれば、フォームの上にエラーと、`remainingAttempts` があれば残りの試行回数を表示する。
  * `cookies`（ログイントランザクションのバインディング Cookie など）は、`Set-Cookie` ヘッダーとして付ける。
  */
-export function loginScreen(
+function loginScreen(
   params: { loginTransactionId: string; csrfToken: string; error?: string; remainingAttempts?: number },
   cookies: readonly string[] = [],
 ): Response {
@@ -58,9 +100,9 @@ export function loginScreen(
 /**
  * 保留中のリクエストの一覧を HTML で返す。
  *
- * `subject` 宛ての保留中のリクエストをストアから取得し、レコードごとに CSRF トークンを作り直して保存してから、一覧を描画する。
+ * `requests` は、ステップが `listPendingRequests()` で作った一覧である。
+ * リクエストごとに、許可できるスコープ、残りの秒数、新しく作り直した `csrf_token` を持つ。
  * CSRF トークンを渡すのはこの一覧だけで、一覧を返すのは OP のセッションがあるとき（ログインした直後を含む）だけである。
- * スコープは、このエンドユーザーに許可できるものだけに絞って表示する。
  * リクエストがなければ、保留中のリクエストがないことだけを表示する。
  * `cookies` は、`Set-Cookie` ヘッダーとして付ける。
  *
@@ -70,18 +112,7 @@ export function loginScreen(
  *
  * @spec CIBA Core 1.0 §7.1
  */
-export async function pendingRequestsScreen(
-  subject: string,
-  cookies: readonly string[] = [],
-): Promise<Response> {
-  const pending = await listPendingCibaRequests({ subject, store: cibaAuthenticationRequestStore });
-  const requests = await Promise.all(
-    pending.map(async (record) => ({
-      ...record,
-      // このエンドユーザーが実際に許可できるスコープだけを表示する（`scopes.ts`）。
-      scope: await resolveGrantableScopes(record.scope, subject),
-    })),
-  );
+function pendingRequestsScreen(requests: readonly CibaPendingRequest[], cookies: readonly string[] = []): Response {
   if (requests.length === 0) {
     return htmlResponse(
       `<!DOCTYPE html>
@@ -98,7 +129,7 @@ export async function pendingRequestsScreen(
 
   const requestListHtml = requests
     .map((request) => {
-      const scopeListHtml = request.scope
+      const scopeListHtml = request.scopes
         .map((scope) => `      <li>${escapeHtml(scope)}</li>`)
         .join('\n');
       const bindingMessageHtml = request.bindingMessage
@@ -109,10 +140,10 @@ export async function pendingRequestsScreen(
     <ul>
 ${scopeListHtml}
     </ul>
-${bindingMessageHtml}    <p>This request expires in ${remainingSeconds(request.expiresAt)} seconds.</p>
+${bindingMessageHtml}    <p>This request expires in ${request.expiresInSeconds} seconds.</p>
     <form method="POST" action="/ciba/approve">
       <input type="hidden" name="auth_req_id" value="${escapeHtml(request.authReqId)}" />
-      <input type="hidden" name="csrf_token" value="${escapeHtml(request.csrfToken ?? '')}" />
+      <input type="hidden" name="csrf_token" value="${escapeHtml(request.csrfToken)}" />
       <button type="submit" name="decision" value="approve">Approve</button>
       <button type="submit" name="decision" value="deny">Deny</button>
     </form>
@@ -139,7 +170,7 @@ ${requestListHtml}
  *
  * エンドユーザーがクライアントを承認したか拒否したかと、このページを閉じてデバイスに戻ってよいことを表示する。
  */
-export function completedScreen(params: { approved: boolean; clientId: string }): Response {
+function completedScreen(params: { approved: boolean; clientId: string }): Response {
   const outcome = params.approved
     ? `<p>You approved <strong>${escapeHtml(params.clientId)}</strong>.</p>`
     : `<p>You denied <strong>${escapeHtml(params.clientId)}</strong>.</p>`;
@@ -152,27 +183,4 @@ ${outcome}
   <p>You can close this page and go back to your device.</p>
 </body>
 </html>`);
-}
-
-/**
- * 検証の失敗を、OP のエラーページで応答する。
- *
- * `CibaVerificationError`（ログイントランザクションか認証リクエストの検証の失敗）なら、そのメッセージとステータスコード（403）で OP のエラーページを返す。
- * それ以外のエラーは、そのまま投げ直す。
- */
-export function verificationFailureScreen(error: unknown): Response {
-  if (error instanceof CibaVerificationError) {
-    return errorPage(error.message, error.statusCode);
-  }
-  throw error;
-}
-
-/**
- * 有効期限（`expiresAt`）までの残りの秒数を返す。
- *
- * 1 秒未満の端数は切り上げ、期限を過ぎていれば 0 を返す。
- * 保留中のリクエストの残り時間の表示と、バインディング Cookie の `Max-Age` に使う。
- */
-export function remainingSeconds(expiresAt: Date): number {
-  return Math.max(0, Math.ceil((expiresAt.getTime() - Date.now()) / 1000));
 }

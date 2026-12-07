@@ -11,8 +11,9 @@ import { createMapKvDatabase } from './test-support/databases';
 
 // registerDevelopmentData() writes to the key-value store of db/ (in memory
 // for the tests, vitest.config.ts), which lives for the whole file, so every
-// test registers clients of its own. The feature settings are shared()
-// objects: each test starts from the defaults of the code.
+// test registers clients of its own. The feature settings are kept on
+// globalThis (the config.ts of each feature), one object for the process: each
+// test starts from the defaults of the code.
 
 const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 const ID_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:id_token';

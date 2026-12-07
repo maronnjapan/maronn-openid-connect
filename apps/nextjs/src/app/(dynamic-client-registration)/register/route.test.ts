@@ -22,8 +22,10 @@ const providerDefaults = {
   requestObjectSigningAlgValuesSupported: providerConfig.requestObjectSigningAlgValuesSupported,
 };
 
-// dynamicClientRegistrationConfig is a shared() object, and config of
-// provider.ts one for the process: every test puts the settings it changed back.
+// dynamicClientRegistrationConfig is kept on globalThis
+// (features/dynamic-client-registration/config.ts) and config is a module-level
+// object of provider.ts, each one for the process: every test puts the settings
+// it changed back.
 afterEach(() => {
   Object.assign(dynamicClientRegistrationConfig, defaults);
   Object.assign(providerConfig, providerDefaults);

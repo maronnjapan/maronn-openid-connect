@@ -188,7 +188,13 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 - `dependenciesOf()`、`edgeOf()`、`sendResponse()` は Express / Fastify でも動く必要があるので、引数を構造的な型で受け、`Hono` から `WebRouter` への置換だけで済む形にする。最後に `WebContext` の Hono 互換のメソッドを、縁が使う分だけに減らす。
 - 地図の根の決め方は変えない。解析は、marker のブロックを持つ関数をエンドポイントの根にする。ブロックを名前付きの関数へ移したエンドポイントは、その関数が根になる（userinfo の `handler`、authorize の `processAuthorizationRequest`、Next.js のディスカバリーの `providerMetadata()` と同じ形）。根の木にステップのブロックが並ぶので、/token のグラントの選択肢のように、根の木を読む表示と検査はそのまま使える。
 - ルートの登録（`app.get('/', (c) => sendResponse(c, …))`）は根の外に出るので、名前で渡す登録（userinfo、authorize）と同じく、理由付きの追えない配線として地図に残る。配線の監査（scripts/check-wiring-audit.mjs）では、移したエンドポイントごとに「追えた」が 1 つ減り、「追えない」が 1 つ増える。登録を根に含める解析（framework の入口を含む解析）は、根の木からブロックが外れるので採らない。
-- `deps.x.method()` は型の付いたメンバー呼び出しになるので、`c.get('x')` の型不明の診断はなくなる見込みである。PR ごとに `MAP_BASE=origin/main pnpm run build:map` で前後を比べ、各エンドポイントの根から core への到達が減らないことを確かめる。`readContextKeys` と手書きの `calls` は、無くても同じ結果になることを確かめてから最後に消す。
+- `deps.x.method()` は型の付いたメンバー呼び出しになるので、`c.get('x')` の型不明の診断はなくなる見込みである。PR ごとに `MAP_BASE=origin/main pnpm run build:map` で前後を比べ、各エンドポイントの根から core への到達が減らないことを確かめる。手書きの `calls` は、地図の辺ではなく CLI のフロー文書が読むだけだったので、片付けで消した。
+- `readContextKeys` は、`c.get()` が main から無くなった後の PR で消す。
+  片付けの時点で消して地図を作り直すと、今のコードの地図は、`headers.get('content-length')` のような `.get()` の呼び出しを `c.get()` と取り違えていた誤った診断（core の `fetchClientJwkSet`、`resolveClientJwksTtlSeconds`、`fetchRequestObjectByReference`）が消えるほかは変わらなかった。
+  ただし、PR の地図は base の木も head の解析で読む。
+  base が `c.get()` を使う間に消すと、変更前の側で、`c.get()` から取り出したストアとリゾルバのメンバーへの呼び出しの行き先が分からなくなる（この時点で 39 の関数の 53 の行き先）。
+  すると、変更の地図は `deps.x.method()` の呼び出しを置き換えではなく追加と数え、到達の前後の比較もその分だけ弱まる。
+  消す PR では、消す前と後の地図で、関数の木が上の 3 件のほかは同じことを確かめる。
 - ステップのテストは、依存のオブジェクトと値を直接渡す。`contextOf()` / `providerContext()` は、インメモリ DB の上に依存を組み立てる `providerDependencies()` に置き換える。`app.request()` を通す既存のテストと E2E は変えず、振る舞いが変わっていないことの確認に使う。
 
 ## 型付きの依存と、地図の到達
@@ -242,7 +248,7 @@ Next.js の `_oidc-provider/` の外にあっても、縁でないファイル�
 2. 実証: discovery と jwks、token の base、token の機能ブロック（dpop と dispatch の 6 種）、Next.js の同じ 3 エンドポイント。ここで CLI matrix と地図の前後の比較を通し、形を確定する
 3. 検査: 上の lint、許可リスト、規則の文書
 4. 横展開（下から上へ）: 複数のエンドポイントが使う helper、API、画面、authorize と core の `SessionResolver`
-5. 片付け: 個別の `c.set()`、`readContextKeys`、手書きの `calls`、`WebContext` の余分なメソッド、Next.js の `WeakMap`、テスト支援の `contextOf()` を消し、許可リストを空にする
+5. 片付け: 個別の `c.set()`、手書きの `calls`、`WebContext` の余分なメソッド、Next.js の `WeakMap`、テスト支援の `contextOf()` を消し、許可リストを空にする。`readContextKeys` は、片付けが main に入った後の PR で消す（「CLI、地図、テスト」を参照）
 
 ## 挙動が変わる点
 

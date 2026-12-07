@@ -209,6 +209,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/dynamic-client-registration/endpoints/register/` | 登録エンドポイント（`POST /register`）。`pipeline.ts` がステップ（`steps/`）を順に呼ぶ |
 | `features/dynamic-client-registration/config.ts` | 設定オブジェクト `dynamicClientRegistrationConfig`、オプションを設定に重ねる `mergeDynamicClientRegistrationConfig()`、アプリが起動するところで設定をその場で広げる `extendDynamicClientRegistrationConfig()`、`RegisteredClient.registrationMetadata` の宣言 |
 | `features/dynamic-client-registration/store.ts` | 動的登録クライアントの in-memory ストア、保存するレコードの組み立て、設定済みのクライアント解決と鍵解決へ合成する `withDynamicallyRegisteredClients()` / `withDynamicallyRegisteredClientKeys()` |
+| `features/dynamic-client-registration/dependencies.ts` | ステップに渡す依存（`ProviderDependencies`）に、動的登録クライアントのストア `dynamicClientStore` と設定 `dynamicClientRegistrationConfig` を足す型の宣言 |
 | `features/dynamic-client-registration/feature.ts` | `/register` のルート、`registration_endpoint` メタデータ、`createApp` / `applyOidc` に足す `dynamicClientRegistration` オプションと、それを重ねた設定、依存のクライアント解決と鍵解決への合成 |
 
 Next.js では、`(dynamic-client-registration)/register/route.ts` がエンドポイント（ステップの並びは隣の `endpoint.ts`）です。

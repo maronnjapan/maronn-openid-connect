@@ -2,16 +2,19 @@
  * A minimal router on the Fetch API, for the Express and Fastify output of
  * `maronn-oidc generate`.
  *
- * The endpoints of the provider are written against Hono. For Express and
- * Fastify the CLI puts this router in Hono's place: the endpoints only use the
+ * The edge of the provider (app.ts, cors.ts, endpoints/handler.ts, the
+ * pipeline.ts and page.ts(x) of the endpoints, pages/ and the views) is
+ * written against Hono; the steps under it take no context. For Express and
+ * Fastify the CLI puts this router in Hono's place: the edge only uses the
  * part of Hono's API it provides (use, route, get, post, and the c.req,
  * c.json, c.body, c.header, c.set and c.get of the context), so the same code
  * runs on it. apply.ts hands every request of the provider's paths from the
  * framework to this router through node-adapter.ts.
  *
- * The context has nothing else of Hono's: the provider builds its responses
- * in sendResponse() (endpoints/handler.ts) from those members, so a new use
- * of another member fails the type check of the Express and Fastify output
+ * The context has nothing else of Hono's: the edge builds its responses from
+ * those members (sendResponse() of endpoints/handler.ts) or as a Response of
+ * its own (renderView() of views.tsx, pages/respond.ts), so a new use of
+ * another member fails the type check of the Express and Fastify output
  * instead of a request.
  */
 export type WebHandler = (c: WebContext) => Response | Promise<Response>;
@@ -90,8 +93,8 @@ export class WebContext {
     this.variables.set(key, value);
   }
 
-  // Mirrors Hono's loose context variable API, so the provider's code, written
-  // against Hono, runs on this router without a cast at every c.get() call.
+  // Returns any, as c.get() of Hono<{ Variables: Record<string, any> }> does:
+  // the CLI puts this router in place of that type.
   get(key: string): any {
     return this.variables.get(key);
   }

@@ -29,7 +29,8 @@ apps/hono/src（テストを除く）を正規表現で数えた概算である�
 - 処理の途中で付けるレスポンスヘッダーは `DPoP-Nonce` だけ、リクエストの中で `c.set` で持ち回る値は `dpopNonceCheckedAt` だけだった。
 - Express と Fastify の出力は、Hono のコンテキストをまねた `WebContext`（web/web-router.ts）へ `Hono` を文字列で置き換えて作っている。
 - Next.js は同じ処理を `route.ts` に直接書いていて、Hono と同じ相対パスのファイルでも内容が一致するのは一部だけだった。
-- `c` が `any` なので、地図は `readContextKeys`（`c.set` の値から型を復元する）とステップの手書きの `calls` で型を補っていた。
+- `c` が `any` なので、地図は `readContextKeys`（`c.set` の値から型を復元する）で型を補っていた。
+- CLI のフロー文書は、`c.get()` の値のメソッドの呼び出しを、ステップの `meta` に手書きした `calls`（`'consentResolver.recordConsent'` など）で補っていた。
 
 ## 依存の渡し方
 
@@ -63,7 +64,7 @@ export async function selectTokenSigningKeys(
 - 署名鍵を読めないときは、どちらも組み立ての段階で止める。止める範囲は Hono に揃える（「決めたこと」の 2）。
 - 機能の `context` フックは、`c` の代わりに「そこまでに組み立てた依存」を受け取る。
 - DB の接続（`db/<kind>/instance.ts`、`createDatabase()`）と `storage` オプションは、実行環境の値が要るので縁に残す。
-- 移行が終わるまでは、個別の `c.set()` も残す。下の helper を先に直したときは、未移行の呼び出し元が `dependenciesOf(c)` で渡す。
+- 移行の間は、個別の `c.set()` も残した。下の helper を先に直したときは、未移行の呼び出し元が `dependenciesOf(c)` で渡した。個別の `c.set()` は、片付け（「進め方」の 5）で消した。
 
 ## リクエストの値の取り出し
 
@@ -174,7 +175,7 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 - `[load-signing-keys]` のブロックは組み立てに移り、Hono と並びが揃う。
 - 署名鍵を読めないときは、Hono と同じく、鍵を使わないエンドポイントも止める。Route Handler は 503（本文も Hono と同じ）で、ページ（login、consent）は HTTP のステータスを選べないので `error-view.tsx` のエラー画面を描画して止める。
 - `setResponseHeader()`（`WeakMap`）は `responseHeaders` に置き換える。CORS は今の `withCors()` のままにする。
-- `next/*` を import してよいのは、`route.ts`、ページ、Server Action、`provider.ts`、`http.ts`、ページ用のマッパーに限る。
+- `next/*` を import してよいのは縁のファイル（`route.ts`、ページとビューの `*.tsx`、Server Action、`provider.ts`、`http.ts` など、lint-layers が縁とするもの）に限り、ページ用のマッパーは型だけを import する。
 
 ## core
 
@@ -185,10 +186,10 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 ## CLI、地図、テスト
 
 - CLI のブロックの編集は marker、step の `produces`、endpoint の `initial` で動いており、`c` の形には依存しない。名前付きの関数の中にブロックを置く形は userinfo に前例がある。
-- `dependenciesOf()`、`edgeOf()`、`sendResponse()` は Express / Fastify でも動く必要があるので、引数を構造的な型で受け、`Hono` から `WebRouter` への置換だけで済む形にする。最後に `WebContext` の Hono 互換のメソッドを、縁が使う分だけに減らす。
-- 地図の根の決め方は変えない。解析は、marker のブロックを持つ関数をエンドポイントの根にする。ブロックを名前付きの関数へ移したエンドポイントは、その関数が根になる（userinfo の `handler`、authorize の `processAuthorizationRequest`、Next.js のディスカバリーの `providerMetadata()` と同じ形）。根の木にステップのブロックが並ぶので、/token のグラントの選択肢のように、根の木を読む表示と検査はそのまま使える。
+- `dependenciesOf()`、`edgeOf()`、`sendResponse()` は Express / Fastify でも動く必要があるので、引数を構造的な型で受け、`Hono` から `WebRouter` への置換だけで済む形にする。`WebContext` の Hono 互換のメソッドは、片付け（「進め方」の 5）で、縁が使う分だけに減らした。
+- 地図の根の決め方は変えない。解析は、marker のブロックを持つ関数をエンドポイントの根にする。ブロックを名前付きの関数へ移したエンドポイントは、その関数が根になる（Hono の userinfo の `userinfo()` と authorize の `processAuthorizationRequest()`、Next.js のディスカバリーの `discovery()` など）。根の木にステップのブロックが並ぶので、/token のグラントの選択肢のように、根の木を読む表示と検査はそのまま使える。
 - ルートの登録（`app.get('/', (c) => sendResponse(c, …))`）は根の外に出るので、名前で渡す登録（userinfo、authorize）と同じく、理由付きの追えない配線として地図に残る。配線の監査（scripts/check-wiring-audit.mjs）では、移したエンドポイントごとに「追えた」が 1 つ減り、「追えない」が 1 つ増える。登録を根に含める解析（framework の入口を含む解析）は、根の木からブロックが外れるので採らない。
-- `deps.x.method()` は型の付いたメンバー呼び出しになるので、`c.get('x')` の型不明の診断はなくなる見込みである。PR ごとに `MAP_BASE=origin/main pnpm run build:map` で前後を比べ、各エンドポイントの根から core への到達が減らないことを確かめる。手書きの `calls` は、地図の辺ではなく CLI のフロー文書が読むだけだったので、片付けで消した。
+- `deps.x.method()` は型の付いたメンバー呼び出しになり、`c.get('x')` で読んでいた値の型不明の診断はなくなった。PR ごとに `MAP_BASE=origin/main pnpm run build:map` で前後を比べ、各エンドポイントの根から core への到達が減らないことを確かめる。手書きの `calls` は、地図の辺ではなく CLI のフロー文書が読むだけだったので、片付けで消した。
 - `readContextKeys` は、`c.get()` が main から無くなった後の PR で消す。
   片付けの時点で消して地図を作り直すと、今のコードの地図は、`headers.get('content-length')` のような `.get()` の呼び出しを `c.get()` と取り違えていた誤った診断（core の `fetchClientJwkSet`、`resolveClientJwksTtlSeconds`、`fetchRequestObjectByReference`）が消えるほかは変わらなかった。
   ただし、PR の地図は base の木も head の解析で読む。
@@ -226,18 +227,21 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 1. 共有側のファイルは `hono*` / `next*` を import しない。
 2. 共有側の関数は、`any` のコンテキスト、`Context`、`WebContext`、`NextRequest`、`NextResponse`、`Request`、`Response`、`Headers`、`FormData` を引数にも戻り値にも持たない。
 3. マッパー（`request.ts`）は `throw` を書かず、型以外を import しない。
-4. Next.js に移したエンドポイントは、step id の並びが Hono と Next.js で一致し、共有側のファイルが両方のツリーで一致する。
+4. 両方のツリーにあるエンドポイント（`endpoint.ts` の `path` で対応させる）は、step id の並びが Hono と Next.js で一致する。両方のツリーの同じパスにある共有側のファイルとマッパーは、内容が一致する（相対 import の `.js` の差は除く）。
 
 どのファイルが縁かはパスで決まる。ハンドラー（Hono の `pipeline.ts`・`page.ts`、Next.js の `route.ts` と Server Action）、`endpoint.ts`、マッパー（`request.ts`）、画面と応答（`*.tsx`、Hono の `pages/`、Next.js の `http.ts`・`html.ts` と、Route Handler が HTML で返す画面の `screens.ts`）、組み立て（Hono の `app.ts`・`apply.ts`・`cors.ts`・`endpoints/handler.ts`、Next.js の `provider.ts`、`db/` の接続、機能の登録の `feature.ts`・`enabled.ts`、`Request` を受け取る利用者の関数を持つ `edge.ts`）が縁で、ほかは共有側である。
 Next.js は Route Handler から React を描画しないので、Route Handler が返す画面（device、CIBA、RP-Initiated Logout）は `screens.ts` が HTML で描き、Hono の `views.tsx` と `page.tsx` の応答に当たる縁として扱う。
 `screens.ts` は、ステップが返した結果を画面と応答にするだけにし、ストアを読むなどの処理はステップに置く（CIBA の保留中の一覧は、ステップが `listPendingRequests()` で作り、`screens.ts` の `pendingRequestsScreen()` は受け取った一覧を描くだけである）。
-Next.js の `_oidc-provider/` の外にあっても、縁でないファイルは共有側として検査し、横展開（「進め方」の 4）で `_oidc-provider/` の共有のファイルか縁に移す（`authorize/response-mode.ts` は同意画面の横展開で `_oidc-provider/endpoints/authorize/response-mode.ts` に移した。`cookies()` で OP のセッションを始めていた `login/session.ts` は、Google でのログインの横展開で、コールバックがログインのステップを呼ぶようになって消した）。
+Next.js の `_oidc-provider/` の外にあっても、縁でないファイルは共有側として検査し、横展開（「進め方」の 4）で `_oidc-provider/` の共有のファイルか縁に移した（`authorize/response-mode.ts` は同意画面の横展開で `_oidc-provider/endpoints/authorize/response-mode.ts` に移した。`cookies()` で OP のセッションを始めていた `login/session.ts` は、Google でのログインの横展開で、コールバックがログインのステップを呼ぶようになって消した）。
 検査は引数と戻り値に書かれた型の名前を読むので、別名の型や、別に宣言したインターフェイスのプロパティに入れた `Request` は見ない。
 送信側の `fetch` の応答を引数に取る関数（クライアントの `jwks_uri` を読むところ）は core に置き、共有側は `fetch` を渡すだけにする。
 
-未移行のファイルは `.github/scripts/lint-layers.allowlist.json` に規則ごとに載せる。違反がなくなったファイルが載ったままなら失敗にし、許可リストは減る方向にしか動かない。
+移行の間は、未移行のファイルを `.github/scripts/lint-layers.allowlist.json` に規則ごとに載せた。違反がなくなったファイルが載ったままなら失敗にするので、許可リストは減る方向にしか動かない。許可リストは片付け（「進め方」の 5）で空になった。新しい違反は載せずに直す。
 規則と理由は [design-change-trail-and-decision-cases.md](design-change-trail-and-decision-cases.md) の「貢献者に課す規則」に書く。
-既存の lint の変更は、Hono の pipeline が import してよいものに `endpoints/handler` を足す 1 点だけである。
+既存の lint は次のように変えた。
+
+- `lint-import-boundaries.mjs`: Hono の pipeline が import してよいものに `endpoints/handler` を足した。Next.js の機能の一覧を `_oidc-provider/features/enabled.ts` に移したので、一覧が機能の `feature.ts` を import してよい規則もそのパスに当てた。Next.js の `endpoint.ts` と `route.ts` の marker の照合から、自分の marker を持たない `calledFrom` のステップを外した。
+- `lint-function-docs.mjs`: ステップの手書きの `calls` を消したので、それを検査する `step-calls` の規則も消した。
 
 ## 進め方
 
@@ -248,17 +252,17 @@ Next.js の `_oidc-provider/` の外にあっても、縁でないファイル�
 2. 実証: discovery と jwks、token の base、token の機能ブロック（dpop と dispatch の 6 種）、Next.js の同じ 3 エンドポイント。ここで CLI matrix と地図の前後の比較を通し、形を確定する
 3. 検査: 上の lint、許可リスト、規則の文書
 4. 横展開（下から上へ）: 複数のエンドポイントが使う helper、API、画面、authorize と core の `SessionResolver`
-5. 片付け: 個別の `c.set()`、手書きの `calls`、`WebContext` の余分なメソッド、Next.js の `WeakMap`、テスト支援の `contextOf()` を消し、許可リストを空にする。`readContextKeys` は、片付けが main に入った後の PR で消す（「CLI、地図、テスト」を参照）
+5. 片付け: 個別の `c.set()`、手書きの `calls`、`WebContext` の余分なメソッド、Next.js の `WeakMap`、テスト支援の `contextOf()` / `providerContext()` を消し、許可リストを空にする。`readContextKeys` は、片付けが main に入った後の PR で消す（「CLI、地図、テスト」を参照）
 
 ## 挙動が変わる点
 
 1. Content-Type で拒否するリクエストでも、本文を先に読む。応答は変わらない。dynamic-client-registration は除く（`[check-request-headers]` が本文より前に拒否する）。
 2. 本文は `Request` から直接 1 回だけ読むので、Hono の `c.req.text()` のキャッシュを通らない。provider の前段に本文を読むミドルウェアを置く構成では読めなくなる。
 3. dynamic-client-registration に step（`[check-request-headers]`）が 1 つ増え、生成コードの marker と graph に出る。応答と、本文を読む前に拒否する順序は変わらない。
-4. Next.js では、署名鍵を読めないとき、鍵を使わないエンドポイント（login、consent、revoke、PAR、device、CIBA など）も止まる（Hono と同じ）。Route Handler は 503 を返し、ページはエラー画面を描画する（ステータスは 503 にならない）。移したエンドポイントから順に揃う。
+4. Next.js では、署名鍵を読めないとき、鍵を使わないエンドポイント（login、consent、revoke、PAR、device、CIBA など）も止まる（Hono と同じ）。Route Handler は 503 を返し、ページはエラー画面を描画する（ステータスは 503 にならない）。
 5. `sessionResolver` オプションが受け取る値が、`Request` から `SessionRequestInput` に変わる。生成コードに独自のリゾルバを渡している利用者に影響する。
 6. 機能の `context` フックの入力が変わる。
-7. 型が付くので、今は `any` に隠れている型の不整合が出る可能性がある。
+7. 型が付くので、`any` に隠れていた型の不整合が出る可能性がある。
 
 ## 決めたこと
 

@@ -90,16 +90,16 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/id-jag/feature.ts` | 両 URN の grant の登録（`grant_types_supported` にも載る）と、draft §7 の 2 つのメタデータ |
 
 2 つの分岐は、`endpoints/token/pipeline.ts` の `(feature: id-jag)` のブロックから呼ばれます。
-Next.js では、`token/route.ts` の同じブロックから `_oidc-provider/features/id-jag/`（`grant.ts` と `config.ts`）が呼ばれます。
+Next.js では、`token/route.ts` の同じブロックから、Hono などと同じステップ（`_oidc-provider/features/id-jag/steps/` の `dispatch-id-jag-issuance.ts` と `dispatch-id-jag-redemption.ts`）が呼ばれます。
 
 **新しいエンドポイントは増えません。** 既存のトークンエンドポイントに分岐が 2 つ加わるだけです。
 
 ## 設定
 
-生成された `features/id-jag/config.ts`（Next.js は `_oidc-provider/features/id-jag/config.ts`）が `idJagConfig` を export します。
+生成された `features/id-jag/config.ts`（Next.js は `_oidc-provider/features/id-jag/config.ts`）が `idJagConfig` を export します。値は同じファイルの `idJagConfigDefaults` にあり、このオブジェクトが `idJagConfig` として `globalThis` に置かれます。値を変えるときは `idJagConfigDefaults` を編集します。
 
 ```typescript
-export const idJagConfig = {
+const idJagConfigDefaults = {
   // 発行側: ID-JAG を発行してよいリソース AS の issuer。デフォルトは空（fail safe）
   allowedAudiences: [] as string[],
   // ID-JAG の有効期間（秒）。短命にして再発行で回す前提
@@ -119,6 +119,8 @@ export const idJagConfig = {
   // 受領側: 信頼する IdP。jwks（インライン）か jwksUri（取得して 300 秒キャッシュ）
   trustedIdentityProviders: [] as Array<{ issuer: string; jwksUri?: string; jwks?: JwkSet }>,
 };
+
+export const idJagConfig = (configRegistry.__oidcIdJagConfig ??= idJagConfigDefaults);
 ```
 
 どちらの許可リストも空のままでは、ID-JAG は 1 枚も発行されず 1 枚も受理されません。

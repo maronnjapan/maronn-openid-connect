@@ -76,7 +76,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/token-exchange/config.ts` | 設定値 `tokenExchangeConfig` |
 | `features/token-exchange/feature.ts` | 交換 URN の grant の登録（トークンエンドポイントが受け付け、`grant_types_supported` にも載る） |
 
-Next.js では、`token/route.ts` の `(feature: token-exchange)` のブロックから `_oidc-provider/features/token-exchange/`（`grant.ts` と `config.ts`）が呼ばれます。
+Next.js では、`token/route.ts` の `(feature: token-exchange)` のブロックから、Hono などと同じステップ（`_oidc-provider/features/token-exchange/steps/dispatch-token-exchange.ts`）が呼ばれます。
 
 **新しいエンドポイントは増えません。** 既存のトークンエンドポイントに分岐が 1 つ加わるだけです。
 
@@ -86,14 +86,16 @@ Next.js では、`token/route.ts` の `(feature: token-exchange)` のブロッ�
 
 ```typescript
 // features/token-exchange/config.ts
-export const tokenExchangeConfig = {
+const tokenExchangeConfigDefaults = {
   allowedTargets: [] as string[],
 };
+
+export const tokenExchangeConfig = (configRegistry.__oidcTokenExchangeConfig ??= tokenExchangeConfigDefaults);
 ```
 
 ```typescript
-// 内部サービス 2 つへの交換を許可する例
-export const tokenExchangeConfig = {
+// 内部サービス 2 つへの交換を許可する例（tokenExchangeConfigDefaults を書き換える）
+const tokenExchangeConfigDefaults = {
   allowedTargets: [
     'internal-billing-api',
     'https://internal.example.com/orders',

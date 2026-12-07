@@ -71,22 +71,25 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/par/config.ts` | 設定値 `parConfig` |
 | `features/par/store.ts` | `InMemoryPushedAuthorizationRequestStore` と `parStore` シングルトン |
 | `features/par/steps/resolve-pushed-request.ts` | 認可エンドポイントで `request_uri` を展開するステップ。`endpoints/authorize/pipeline.ts` の `(feature: par)` のブロックから呼ばれる |
-| `features/par/feature.ts` | `/par` のルート（POST のみ、トークンエンドポイントと同じ CORS）、`pushed_authorization_request_endpoint` の広告、リクエストのコンテキストへの `parStore` の追加 |
+| `features/par/dependencies.ts` | ステップに渡す依存（`ProviderDependencies`）に `parStore` を足す型の宣言 |
+| `features/par/feature.ts` | `/par` のルート（POST のみ、トークンエンドポイントと同じ CORS）、`pushed_authorization_request_endpoint` の広告、ステップに渡す依存（`ProviderDependencies`）への `parStore` の追加（`context` フック） |
 
 Next.js では、`(par)/par/route.ts` がエンドポイントで、設定とストアは `_oidc-provider/features/par/` にあります。
 
 ## 設定
 
-`features/par/config.ts`（Next.js は `_oidc-provider/features/par/config.ts`）の `parConfig` を編集します。認可エンドポイントもここを参照します。
+`features/par/config.ts`（Next.js は `_oidc-provider/features/par/config.ts`）の `parConfigDefaults` を編集します。このオブジェクトが `parConfig` として `globalThis` に置かれ、認可エンドポイントもそれを参照します。
 
 ```typescript
-export const parConfig = {
+const parConfigDefaults = {
   // request_uri の有効期間（秒）。RFC 9126 §2.2 の推奨レンジは 5〜600。
   // 範囲外の値はモジュール読み込み時に RangeError で失敗します。
   expiresInSeconds: 60,
   // true にすると、PAR を経由しない認可リクエストを invalid_request で拒否します（RFC 9126 §5）。
   requirePushedAuthorizationRequests: false,
 };
+
+export const parConfig = (configRegistry.__oidcParConfig ??= parConfigDefaults);
 ```
 
 ## フロー

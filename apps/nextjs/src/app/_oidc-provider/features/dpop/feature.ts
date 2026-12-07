@@ -70,8 +70,9 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * takes the dependencies and imports neither. nonce.ts imports base64url.ts
  * only; only proof.ts and server-nonce.ts import it. Nor does
  * steps/validate-dpop-client-metadata.ts import provider.ts or http.ts; only
- * the client registration endpoint imports it
- * ((dynamic-client-registration)/register/route.ts and endpoint.ts).
+ * the Route Handler of client registration imports it
+ * ((dynamic-client-registration)/register/route.ts; its endpoint.ts names the
+ * step by id).
  */
 export const dpop = defineFeature({
   id: 'dpop',

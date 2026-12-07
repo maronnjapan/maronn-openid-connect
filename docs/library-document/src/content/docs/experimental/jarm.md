@@ -83,14 +83,16 @@ Next.js では、同じ役割を `_oidc-provider/features/jarm/` の同じファ
 
 ## 設定
 
-`features/jarm/config.ts`（Next.js は `_oidc-provider/features/jarm/config.ts`）の `jarmConfig` を編集します。認可エンドポイントと consent エンドポイントの両方がここを参照します。
+`features/jarm/config.ts`（Next.js は `_oidc-provider/features/jarm/config.ts`）の `jarmConfigDefaults` を編集します。このオブジェクトが `jarmConfig` として `globalThis` に置かれ、認可エンドポイントと consent エンドポイントの両方がそれを参照します。
 
 ```typescript
-export const jarmConfig = {
+const jarmConfigDefaults = {
   // 応答 JWT の exp までの秒数。JARM §2.1 は最大 10 分を RECOMMENDED としており、
   // 5〜600 秒の範囲外はモジュール読み込み時にエラーで失敗します。
   jarmResponseLifetimeSeconds: 60,
 };
+
+export const jarmConfig = (configRegistry.__oidcJarmConfig ??= jarmConfigDefaults);
 ```
 
 変更できない項目は次のとおりです。

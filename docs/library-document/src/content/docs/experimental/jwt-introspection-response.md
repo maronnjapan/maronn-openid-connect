@@ -75,9 +75,10 @@ pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
 | ファイル | 内容 |
 |---|---|
 | `features/jwt-introspection-response/steps/sign-response.ts` | 応答構築後の `Accept` 判定と、JWT 応答への分岐（audience 制限 → RS256 鍵の選択 → 署名）。`features/introspection/endpoints/introspection/pipeline.ts` の `(feature: jwt-introspection-response)` のブロックから呼ばれる |
+| `features/jwt-introspection-response/request.ts` | ステップが読む `Accept` ヘッダーを Web 標準の `Request` から取り出すマッパー（`introspectionJwtRequestOf()`） |
 | `features/jwt-introspection-response/feature.ts` | `introspection_signing_alg_values_supported: ['RS256']` の広告 |
 
-Next.js では、`(introspection)/introspect/route.ts` の `(feature: jwt-introspection-response)` のブロックから `_oidc-provider/features/jwt-introspection-response/respond.ts` が呼ばれます。
+Next.js では、`(introspection)/introspect/route.ts` の `(feature: jwt-introspection-response)` のブロックが、Hono などと同じステップとマッパー（`_oidc-provider/features/jwt-introspection-response/` の `steps/sign-response.ts` と `request.ts`）を呼びます。
 
 新しいエンドポイント・画面・ストア契約はありません。
 設定値もありません（署名 alg は RS256 固定、応答 JWT は `exp` を持たないため寿命設定も不要です）。

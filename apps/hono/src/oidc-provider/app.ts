@@ -45,8 +45,10 @@ import { createViews, type Views } from './views.js';
 export type CorsOrigins = string | string[];
 
 /**
- * Stores per request: the request context of the router in (`c`, to read the
- * bindings of the runtime), the stores of that request out.
+ * Stores per request: the request context of the router in (`c`), the stores
+ * of that request out. In the Hono output `c` is Hono's Context, whose c.env
+ * holds the bindings of Cloudflare Workers; the Express and Fastify output
+ * passes the WebContext of web-router.ts, which has c.req but no c.env.
  */
 export type ProviderStoresFactory = (context: Context) => Awaitable<ProviderStores>;
 

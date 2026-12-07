@@ -22,11 +22,11 @@
  *   module read in its own file); a test of a table (`it.each(PATHS)`) sends
  *   the requests of each row, its parameters bound to the row's values
  *   (tableRows); a request sent to an app whose URL has no fixed part has
- *   the path ''. A Request only built for a context
- *   (`contextOf(requestTo('/token'))`) is no request, nor a `fetch()` the
- *   file mocks. A request that reaches no endpoint says why (`route`: a
- *   route the test registers itself, a route of the app, a path known at
- *   run time).
+ *   the path ''. A Request only built for a mapper
+ *   (`userInfoRequestOf(requestTo('/userinfo'))`) is no request, nor a
+ *   `fetch()` the file mocks. A request that reaches no endpoint says why
+ *   (`route`: a route the test registers itself, a route of the app, a path
+ *   known at run time).
  * - Its subjects are the functions of the catalog its describe blocks name
  *   (through the imports of the file, by the types: `describe` names the
  *   function as the README asks), the functions of the catalog its body
@@ -650,9 +650,10 @@ function declaredAround(name: string, at: Node): boolean {
  * `unknown`. A `fetch(url)` of the file's own (a parameter, a mock it
  * declares) or of a file that stubs the global fetch sends nothing; neither
  * does a Request built and not handed to an app
- * (`contextOf(requestTo('/token'))`). Its endpoint is the endpoint its path
- * is, unless the test registers a route of its own on the path (ownRoutes:
- * the route `own`); a path no endpoint has is a route of the app (`app`).
+ * (`userInfoRequestOf(requestTo('/userinfo'))`). Its endpoint is the
+ * endpoint its path is, unless the test registers a route of its own on the
+ * path (ownRoutes: the route `own`); a path no endpoint has is a route of the
+ * app (`app`).
  */
 function requestsOf(file: SourceFile, body: Node, scope: FileScope, options: CodeReadOptions, imported: ReadonlyMap<string, string | undefined>): { requests: RequestShape[]; routes: string[] } {
   const requests: RequestShape[] = [];

@@ -77,7 +77,9 @@ export interface FlowStep {
    * The functions of the catalog the step calls, by id, in the order of the
    * first call: read from the source of the step's function (or of the
    * Route Handler block, for Next.js), not written by hand. The functions a
-   * feature contributes to the step (contribute()) are appended.
+   * feature contributes to the step (contribute()) are appended. The flow of
+   * the Next.js output keeps only the calls of the step's block
+   * (annotateFlowModules of modules.ts).
    */
   calls: string[];
   /** Pipeline values the step reads: the arrows that come in. */
@@ -172,8 +174,9 @@ export interface FlowEndpoint {
   /** Generated module that holds the logic; set by the framework generator. */
   module?: string;
   /**
-   * Values the pipeline has before its first step runs (read from the request
-   * context, such as the issuer), so steps may consume them.
+   * Values the pipeline has before its first step runs, so steps may consume
+   * them: taken from the dependencies (the issuer) or, through a mapper, from
+   * the request (userInfoRequest), or declared by the handler (responseHeaders).
    */
   initial?: string[];
   steps: FlowStep[];

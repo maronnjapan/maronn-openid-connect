@@ -1,8 +1,8 @@
 /**
  * EXPERIMENTAL — CIBA settings (CIBA Core 1.0).
  *
- * Read by the backchannel authentication endpoint, the authentication device
- * UI (/ciba) and the CIBA grant of the token endpoint.
+ * Read by the backchannel authentication endpoint and the authentication
+ * device UI (/ciba).
  *
  * - authReqIdExpiresIn: §7.3 expires_in, in seconds (range 30–600). Keep it
  *   short: it is the window the user has to approve, and the window in which a

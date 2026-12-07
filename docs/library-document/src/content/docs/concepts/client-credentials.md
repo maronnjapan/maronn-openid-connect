@@ -105,7 +105,7 @@ applyOidc(app, {
 });
 ```
 
-クライアントごとに発行先を絞りたい場合は、生成された `features/client-credentials/steps/dispatch-client-credentials.ts`（Next.js は `_oidc-provider/features/client-credentials/grant.ts`）の `resolveClientCredentialsAudience()` の後に、独自の確認を足します。
+クライアントごとに発行先を絞りたい場合は、生成された `features/client-credentials/steps/dispatch-client-credentials.ts`（Next.js は `_oidc-provider/features/client-credentials/steps/dispatch-client-credentials.ts`）の `resolveClientCredentialsAudience()` の後に、独自の確認を足します。
 
 ## Errors
 

@@ -1265,7 +1265,7 @@ E のエンドポイントは `routes` にも足す（[①-5-f](#-5-f-テスト�
 
 | 書き方 | 数えない理由 |
 |---|---|
-| `contextOf(requestTo('/token'))` のように `Request` を作るだけ | A から F のどの形にも当たらない |
+| `userInfoRequestOf(requestTo('/userinfo'))` のように `Request` を作るだけ | A から F のどの形にも当たらない |
 | `const fetch = vi.fn(...)` の後の `fetch(url)`、引数の `fetch` | 囲むスコープが `fetch` を宣言している（`declaredAround`） |
 | `vi.spyOn(globalThis, 'fetch')` のあるファイルの `fetch(url)` | ファイルが大域の `fetch` を差し替えている（`stubsGlobalFetch`） |
 

@@ -8,6 +8,12 @@
  *
  * Nothing is guessed from a name. A call on a value read by a key no
  * `c.set()` types is untraceable, and the map says so.
+ *
+ * The steps of the provider take their stores and resolvers as typed
+ * dependencies (`deps.transactionStore`), not by key from the request
+ * context. The keys are still read until the steps of main do the same: the
+ * map of a pull request reads its base with this analysis
+ * (apps/map/docs/design-framework-independence.md).
  */
 import { relative } from 'node:path';
 import type { CallTarget, MemberDoc } from './model.js';

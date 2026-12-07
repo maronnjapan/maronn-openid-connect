@@ -35,7 +35,8 @@
  *   - shared-file-differs: a shared file or a mapper at the same path in both
  *     trees has the same content, apart from the .js of relative imports
  *
- * lint-layers.allowlist.json lists, by rule, the files not migrated yet. A
+ * lint-layers.allowlist.json lists, by rule, the files allowed to break that
+ * rule. The list is empty: fix a new violation instead of listing it. A
  * listed file that keeps to its rule fails the lint too, so the list only
  * shrinks. Test files are not checked.
  *
@@ -51,7 +52,7 @@ const { API } = await import(pathToFileURL(require.resolve('typescript/unstable/
 const { SyntaxKind } = await import(pathToFileURL(require.resolve('typescript/unstable/ast')).href);
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** The list of the files not migrated yet, from the repository root. */
+/** The path of the allowlist (the files allowed to break a rule, by rule), from the repository root. */
 export const ALLOWLIST_PATH = '.github/scripts/lint-layers.allowlist.json';
 
 /** The rules an entry of the allowlist may name. */

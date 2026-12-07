@@ -3,9 +3,10 @@
  * driver or ORM, through the two methods of SqlDatabase (database.ts).
  *
  * provider.ts reads the provider's data through these functions, and so does
- * the code that sets the provider up (registering clients and users, as
- * register() of instrumentation.ts does). You write one file, db/instance.ts:
- * createDatabase() returns your database.
+ * the code that sets the provider up: register() of instrumentation.ts
+ * registers the clients and users (the CLI does not generate
+ * instrumentation.ts). To connect the database, you write one file,
+ * db/instance.ts: createDatabase() returns your database.
  */
 import type { SqlDatabase } from './database';
 import { createDatabase as createInstanceDatabase } from './instance';

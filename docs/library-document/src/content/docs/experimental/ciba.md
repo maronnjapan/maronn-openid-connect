@@ -78,6 +78,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/ciba/store.ts` / `features/ciba/cookies.ts` | CIBA ストアのシングルトン（実体は experimental の in-memory 実装）と、ログイン用バインディング Cookie のヘルパー |
 | `features/ciba/config.ts` | 設定値 `cibaConfig` と、`RegisteredClient` への `backchannelTokenDeliveryMode` の追加 |
 | `features/ciba/steps/dispatch-ciba.ts` | トークンエンドポイントの CIBA grant の処理と CIBA §11 のエラー応答。`endpoints/token/pipeline.ts` の `(feature: ciba)` のブロックから呼ばれる |
+| `features/ciba/dependencies.ts` | ステップに渡す依存（`ProviderDependencies`）に、2 つのストア（`cibaAuthenticationRequestStore`、`cibaLoginTransactionStore`）と `login_hint` リゾルバ `cibaUserResolver` を足す型の宣言 |
 | `features/ciba/feature.ts` | 2 つのルート（`/backchannel_authentication` と、`/login`・`/approve` を下に持つ `/ciba`）、`backchannel_authentication_endpoint` / `backchannel_token_delivery_modes_supported` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアと `login_hint` リゾルバの配線、`createApp` / `applyOidc` への `cibaUserResolver` オプションの追加 |
 
 Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Handler（`backchannel_authentication/route.ts`、`ciba/route.ts`、`ciba/login/route.ts`、`ciba/approve/route.ts`、描画は `ciba/screens.ts`）で、設定・ストア・grant の処理は `_oidc-provider/features/ciba/` にあります。`backchannel_authentication/route.ts` のブロックは、Hono などと同じステップ（`_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/`）を同じ順に呼びます。
@@ -87,10 +88,10 @@ Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Han
 
 ## 設定
 
-`features/ciba/config.ts`（Next.js は `_oidc-provider/features/ciba/config.ts`）の `cibaConfig` を編集します。認証デバイス UI とトークンエンドポイントの CIBA grant もここを参照します。範囲外の値はモジュール読み込み時にエラーになります。
+`features/ciba/config.ts`（Next.js は `_oidc-provider/features/ciba/config.ts`）の `cibaConfigDefaults` を編集します。このオブジェクトが `cibaConfig` として `globalThis` に置かれ、バックチャネル認証エンドポイントと認証デバイス UI がそれを参照します。範囲外の値はモジュール読み込み時にエラーになります。
 
 ```typescript
-export const cibaConfig = {
+const cibaConfigDefaults = {
   // §7.3 expires_in（秒、30–600）。ユーザーが承認するまでの待ち時間の上限。
   authReqIdExpiresIn: 120,
   // §7.3 interval（秒、1–60）。slow_down のたびにレコード側の間隔が +5 される。
@@ -100,6 +101,8 @@ export const cibaConfig = {
   // ログイントランザクション単位のログイン失敗上限。超過するとそのフォームは使えなくなる。
   maxLoginAttempts: 5,
 };
+
+export const cibaConfig = (configRegistry.__oidcCibaConfig ??= cibaConfigDefaults);
 ```
 
 `login_hint` からユーザーを解決する方法は差し替えられます。既定はヒントをユーザーストアのユーザー名として引く実装で、`createApp` の `cibaUserResolver` オプションでメールアドレスや電話番号による解決に置き換えられます。Next.js では、`_oidc-provider/features/ciba/user.ts` の `resolveCibaUser()` を書き換えます。

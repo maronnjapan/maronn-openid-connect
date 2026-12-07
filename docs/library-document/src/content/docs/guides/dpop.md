@@ -321,6 +321,7 @@ DPoP のコードは、Hono / Express / Fastify では `features/dpop/`、Next.j
 | `config.ts` | `ProviderConfig` に足す設定と既定値（`dpopConfigDefaults`）、受け付ける alg（`dpopSigningAlgsOf()`）、`RegisteredClient` に足す `dpopBoundAccessTokens` |
 | `dependencies.ts` | ステップに渡す依存（`ProviderDependencies`）に足す、nonce の秘密 `dpopNonceSecret` |
 | `feature.ts` | 機能の登録。設定の既定値、Discovery の `dpop_signing_alg_values_supported`、CORS に加えるヘッダー、依存に入れる nonce の秘密（Hono / Express / Fastify では `createApp` / `applyOidc` に足す `dpopNonceSecret` オプション。Next.js では、nonce を求める二つの設定と nonce の秘密を環境変数から読む） |
+| `request.ts` | ステップが読む HTTP メソッドと `DPoP` ヘッダーの値を、Web 標準の `Request` から取り出すマッパー（`dpopProofOf()`） |
 | `steps/` | パイプライン（Next.js は Route Handler）のステップ。トークンエンドポイントの `require-dpop-nonce`、`verify-dpop-proof`、`validate-dpop-grant-binding`、UserInfo エンドポイントの `read-dpop-access-token`、`verify-dpop-access-token`、認可エンドポイントの `validate-dpop-jkt`、PAR の `require-pushed-dpop-nonce`、`bind-pushed-dpop-key`、動的クライアント登録の `validate-dpop-client-metadata` |
 
 ステップは、各エンドポイントのパイプライン（Next.js は Route Handler）の `(feature: dpop)` の印が付いたブロックから呼ばれます。どのステップがどこに入るかは、次のコマンドで確かめられます。

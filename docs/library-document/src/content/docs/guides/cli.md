@@ -108,7 +108,7 @@ oidc-provider/
 
 Next.js は App Router のファイル規約に沿った別の構成になります（[Next.js](#nextjs) を参照）。
 
-機能ごとのコードは `features/<feature-id>/` にまとまっています。機能のエンドポイント（`features/par/endpoints/par/` など）、設定（`features/par/config.ts` の `parConfig` など）、ストア、画面がこのディレクトリにあり、`features/<feature-id>/feature.ts` がその機能の OP に足すもの（ルート、discovery のメタデータ、リクエストのコンテキストに入れる値、設定の既定値、トークンエンドポイントの grant、同意で戻す応答モード、ログイン画面のログイン手段）を宣言します。標準のエンドポイントの中で動く機能のステップは、パイプラインの `// [step-id] (feature: <feature-id>) ラベル — 仕様` の印が付いたブロックから呼ばれます。無効にした機能のディレクトリは出力されず、パイプラインからもその機能のブロックと import が消えます。各エンドポイントの `endpoint.ts` からも、その機能のステップの行とそのステップに出入りする矢印の行が消えます。
+機能ごとのコードは `features/<feature-id>/` にまとまっています。機能のエンドポイント（`features/par/endpoints/par/` など）、設定（`features/par/config.ts` の `parConfig` など）、ストア、画面がこのディレクトリにあり、`features/<feature-id>/feature.ts` がその機能の OP に足すもの（ルート、discovery のメタデータ、ステップに渡す依存（`ProviderDependencies`）に加える値、設定の既定値、トークンエンドポイントの grant、`/authorize` が `code` のほかに答える `response_type`、同意で戻す応答モード、ログイン画面のログイン手段、保護されたエンドポイントの CORS に加えるヘッダー）を宣言します。標準のエンドポイントの中で動く機能のステップは、パイプラインの `// [step-id] (feature: <feature-id>) ラベル — 仕様` の印が付いたブロックから呼ばれます。無効にした機能のディレクトリは出力されず、パイプラインからもその機能のブロックと import が消えます。各エンドポイントの `endpoint.ts` からも、その機能のステップの行とそのステップに出入りする矢印の行が消えます。
 
 ### Screen Routes (page.tsx) and Logic (pipeline.ts / steps/)
 
@@ -132,7 +132,7 @@ UI を変える場所は、変えたい範囲で選びます。
 
 ### Next.js
 
-Next.js では、App Router の機能をそのまま使ったコードを `--output`（例: `./src/app`）へ生成します。共通のルーターや独自のコンテキストは挟まず、エンドポイントごとの Route Handler にその処理を上から順に書いています。`/token` の挙動を知りたければ `token/route.ts` だけを読めば済みます。隣に `endpoint.ts` を置いた `route.ts` は、ステップごとに Hono / Express / Fastify と同じ `// [step-id] ラベル — 仕様` の印が付き、`endpoint.ts` がステップの並びと、各ステップが読み書きする値を記述します。`/authorize` を除くこれらのブロックは、Hono の生成物と同じステップのファイル（`_oidc-provider/endpoints/<endpoint>/steps/`、機能のものは `_oidc-provider/features/<feature-id>/endpoints/<endpoint>/steps/`）を呼びます。
+Next.js では、App Router の機能をそのまま使ったコードを `--output`（例: `./src/app`）へ生成します。共通のルーターや独自のコンテキストは挟まず、エンドポイントごとの Route Handler が、Hono の生成物と同じステップのファイルを呼びます。ステップは `_oidc-provider/endpoints/<endpoint>/steps/` にあり、機能のステップは `_oidc-provider/features/<feature-id>/steps/` と `_oidc-provider/features/<feature-id>/endpoints/<endpoint>/steps/` にあります。隣に `endpoint.ts` を置いた `route.ts` は、ステップごとに Hono / Express / Fastify と同じ `// [step-id] ラベル — 仕様` の印が付いたブロックを持ち、`endpoint.ts` がステップの並びと、各ステップが読み書きする値を記述します。`/token` の挙動を知りたければ、`token/route.ts` を上から読み、各ブロックが呼ぶステップのファイルを開いてください。
 
 ```
 src/app/
@@ -317,29 +317,36 @@ flowchart LR
 
 ### 図の箱と生成コードの対応
 
-`--detail steps` の箱は、生成コードの export 関数と 1 対 1 で対応します。箱にはステップの名前（ステップのファイルの `meta` が持つ `label`）、関数名、根拠になる仕様の節が書かれ、生成コードでは、ステップ ID と、箱と同じ名前と仕様の節が、呼び出しの手前のコメント（`// [step-id] Label — Spec`）になります。関数はステップ ID と同じ名前のファイル（`[parse-request]` なら `endpoints/token/steps/parse-request.ts`）にあり、`(feature: <feature-id>)` の印が付いたステップは `features/<feature-id>/steps/` にあります。たとえば `endpoints/token/pipeline.ts` のハンドラーは次の形です。
+`--detail steps` の箱は、生成コードの export 関数と 1 対 1 で対応します。箱にはステップの名前（ステップのファイルの `meta` が持つ `label`）、関数名、根拠になる仕様の節が書かれ、生成コードでは、ステップ ID と、箱と同じ名前と仕様の節が、呼び出しの手前のコメント（`// [step-id] Label — Spec`）になります。関数はステップ ID と同じ名前のファイル（`[parse-request]` なら `endpoints/token/steps/parse-request.ts`）にあり、`(feature: <feature-id>)` の印が付いたステップは `features/<feature-id>/steps/` にあります。たとえば既定の機能構成では、`endpoints/token/pipeline.ts` は次の形です。ルートのハンドラーは、依存（`dependenciesOf(c)`）と Web 標準の `Request`（`c.req.raw`）を `token()` に渡し、`token()` が返す応答の記述（`EndpointResponse`）を `sendResponse()` でレスポンスにします。ステップを呼ぶブロックは `token()` にあり、`token()` はルーターのコンテキスト（`c`）を受け取りません。
 
 ```typescript
 tokenApp.post('/', async (c) => {
+  const responseHeaders: ResponseHeaders = {};
+  return sendResponse(c, await token(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
+});
+
+async function token(deps: ProviderDependencies, request: Request, _responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
   try {
     // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
-    const { params, authorization } = await parseTokenRequest(c);
+    const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));
 
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
-    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(c, params, authorization);
+    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization);
 
-    // ...（grant の検証、鍵の選択、subject の解決、トークンの発行と保存）
+    // ...（機能が答える grant への応答、grant の検証、鍵の選択、subject の解決、トークンの発行と保存）
 
     // [build-token-response] トークンレスポンスのボディを組み立てる — OIDC Core 1.0 §3.1.3.3 / RFC 6749 §5.1
-    const tokenResponse = buildTokenResponse(c, { accessToken, idToken, refreshToken, validatedRequest });
+    const tokenResponse = buildTokenResponse(deps, { accessToken, idToken, refreshToken, validatedRequest, binding: tokenBinding });
 
     // [respond] 応答する（no-store） — RFC 6749 §5.1
-    return respondToken(c, tokenResponse);
+    return respondToken(tokenResponse);
   } catch (error) {
-    return respondTokenError(c, error);
+    return respondTokenError(error);
   }
-});
+}
 ```
+
+`token()` の中で `responseHeaders` を読むのは、`dpop` の機能のブロックだけです。そのため、`dpop` を有効にしない既定の機能構成では、`token()` の引数の名前は `_responseHeaders` になります。
 
 API のエンドポイント（`/authorize`、`/token`、`/userinfo`、`/introspect`、`/revoke`、Discovery、JWKS、experimental の `/par`、`/register`、`/device_authorization`、`/backchannel_authentication`）は、この「関数を順に呼ぶ」形で生成されます。画面のエンドポイント（`/login`、`/login/google`、`/consent`、`/device`、`/ciba`、`/logout`）も箱ごとに関数を持ちますが、GET と POST の流れが順番を決めているため、`prepareLogin()` / `submitLogin()` のような入口の関数がそれらを決まった順で呼びます。
 
@@ -367,7 +374,7 @@ maronn-oidc generate hono --flow op-flow.json -o ./oidc-provider
 - 必須のエンドポイント（`authorize` / `token` など）を外す。機能で増えたエンドポイント（`introspection` など）は、`features` のその機能を false にし、エンドポイントとステップも文書から外します
 - `--flow` と `--enable` / `--disable` / `--scope` / `--db` を同時に指定する。文書が機能構成を持っているためです
 
-並べ替えたステップは、Hono / Express / Fastify の生成コードでパイプラインのブロックの並びとして反映されます。Next.js は App Router の Route Handler に処理を直接書く構成のため、`steps` を変えた文書を渡すとエラーになり、エンドポイントと機能の変更だけを受け付けます。
+並べ替えたステップは、Hono / Express / Fastify の生成コードでパイプラインのブロックの並びとして反映されます。Next.js の生成物は、文書の `steps` に従って `route.ts` のブロックを並べ替えたり外したりすることに、まだ対応していません。そのため、`steps` を変えた文書を渡すとエラーになり、エンドポイントと機能の変更だけを受け付けます。
 
 フロー文書は、図を UI 上で編集して（箱をドラッグ&ドロップで並べ替えて）生成する、という使い方のための入出力です。CLI だけで使うときは、`graph --format json` の出力を手で編集してください。
 
@@ -537,7 +544,7 @@ SSO と `prompt=none` では、**保存済み同意を引く前**にポリシー
 
 落としたスコープはリクエストを失敗させず、付与スコープを狭めます。RFC 6749 §3.3 が要求より狭いスコープの発行を認めており、トークンレスポンスの `scope` に実際の付与内容が載ります。リクエストごと拒否したい場合は、呼び出し元で throw してください。
 
-なお、カスタムスコープに対応する UserInfo クレームはありません（OIDC Core 1.0 §5.4 が定義するのは profile / email / address / phone のみ）。独自クレームを返す場合は `endpoints/userinfo/steps/resolve-claims.ts`（Next.js は `userinfo/route.ts`）を編集してください。
+なお、カスタムスコープに対応する UserInfo クレームはありません（OIDC Core 1.0 §5.4 が定義するのは profile / email / address / phone のみ）。独自クレームを返す場合は `endpoints/userinfo/steps/resolve-claims.ts`（Next.js は `_oidc-provider/endpoints/userinfo/steps/resolve-claims.ts`）を編集してください。
 
 ## Authentication Context (acr_values)
 
@@ -720,7 +727,7 @@ core の `createClientKeyResolver()` に、client_id からそのクライアン
 `clientKeyResolver` の既定は `registerClient()` が `db/` に入れた鍵を返すので、渡さなければ自前のクライアントの鍵は見つかりません。
 
 鍵の保存先を変えるときは、`ClientKeyResolver` を実装して差し替えます。
-Hono / Express / Fastify は `createApp` / `applyOidc` の `clientKeyResolver` オプションに渡し、Next.js は `_oidc-provider/provider.ts` の `clientKeyResolver` を書き換えます。
+Hono / Express / Fastify は `createApp` / `applyOidc` の `clientKeyResolver` オプションに渡し、Next.js は `_oidc-provider/provider.ts` の `assembledDependencies` に入れる `clientKeyResolver`（既定は `createClientKeyResolver(database)`）を書き換えます。
 鍵の追加や削除がすぐ効くように、実装は呼ばれるたびに保存先を読んでください。
 
 `--db sql` と `--db kv` の `registerClient()` は、渡したクライアント（`ClientRegistration`）の `keys` の鍵を、それぞれの用途で DB に足します。
@@ -783,7 +790,10 @@ Hono / Express / Fastify は `createApp` / `applyOidc` の `outboundFetch` オ�
 理由（取得先のホスト、応答のステータス、タイムアウトなど）は OP のログ（`console.warn`）に出します。
 
 `clientKeyResolver` に自前の resolver を渡したときも、生成 OP はそれを包み、`jwksUri` を持つクライアントの対象の用途では `jwks_uri` の鍵を返します。
-それ以外のクライアントと用途は、渡した resolver が答えます（Next.js の `provider.ts` も同じく、機能の context フックを通った resolver を包みます）。
+それ以外のクライアントと用途は、渡した resolver が答えます。
+包むのは `client-jwks-uri.ts` の `getClientKeyResolver()` で、機能の `context` フックを通った後の依存の `clientKeyResolver` を包みます。
+`getClientKeyResolver()` を呼ぶのは、署名付き Request Object と private_key_jwt のクライアントアサーションを検証する処理です。
+Next.js の `_oidc-provider/client-jwks-uri.ts` も同じなので、`provider.ts` で書き換えた `clientKeyResolver` も同じく包まれます。
 core を直接使うときは、`withClientJwksUriKeys()` で同じことができます（[core の Client Keys](../core/#client-keys) を参照）。
 
 ## request_uri
@@ -871,7 +881,7 @@ Next.js の `--db kv` だけは例外で、`instance.ts` は生成したまま�
 呼ぶ時機はフレームワークによって異なります。
 
 - **Hono / Express / Fastify**：リクエストごとに、そのリクエストのコンテキスト（Express と Fastify は `web-router.ts` の `WebContext`）を渡して呼ぶ。Hono なら Cloudflare D1 のバインディング（`c.env.DB`）や環境変数をそこから読める。Express と Fastify の `WebContext` は `c.env` を持たないので、設定は `process.env` から読む。リクエストをまたいで使う接続（PostgreSQL のプールや SQLite のファイル）は、モジュールの変数に置く。`instance.ts` が未実装なら、最初のリクエストがエラーになる
-- **Next.js**：`_oidc-provider/db/index.ts` の `createDatabase()` が返すデータベースごとに、最初の読み書きのときに 1 回だけ呼ぶので、`next build` の時点では呼ばない（`instance.ts` がモジュールの読み込み時に接続しない限り、ビルドに DB は要らない）。`provider.ts` は Next.js のモジュールの層（Route Handler、Server Action）ごとにデータベースを作り、`instrumentation.ts` で `createDatabase()` を呼べばそのぶんも作られるので、接続（PostgreSQL のプールや SQLite のファイル）は生成した `instance.ts` の例と同じく `globalThis` に置く
+- **Next.js**：`_oidc-provider/db/index.ts` の `createDatabase()` が返すデータベースごとに、最初の読み書きのときに 1 回だけ呼ぶので、`next build` の時点では呼ばない（`instance.ts` がモジュールの読み込み時に接続しない限り、ビルドに DB は要らない）。`provider.ts` は Next.js のモジュールの層（Route Handler、ページ・Server Action）ごとにデータベースを作り、`instrumentation.ts` で `createDatabase()` を呼べばそのぶんも作られるので、接続（PostgreSQL のプールや SQLite のファイル）は生成した `instance.ts` の例と同じく `globalThis` に置く
 
 ### SQL のテーブル（--db sql）
 

@@ -85,7 +85,7 @@ await registerDevelopmentUsers(createDatabase());
 
 ### Next.js の場合
 
-Next.js は `app` ディレクトリへ直接生成します。生成物は App Router の Route Handler・ページ・Server Action そのものなので、組み込みの作業はありません。
+Next.js は `app` ディレクトリへ直接生成します。生成物は App Router の Route Handler とページそのものなので、組み込みの作業はありません。
 
 ```bash
 pnpm dlx @maronn-openid-connect/cli generate nextjs --output ./src/app

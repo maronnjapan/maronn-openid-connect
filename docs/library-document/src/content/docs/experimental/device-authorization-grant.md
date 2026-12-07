@@ -77,6 +77,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/device-authorization-grant/store.ts` / `cookies.ts` | `InMemoryDeviceAuthorizationStore` と `deviceAuthorizationStore` シングルトン、バインディング Cookie のヘルパー |
 | `features/device-authorization-grant/config.ts` | 設定値 `deviceAuthorizationConfig` |
 | `features/device-authorization-grant/steps/dispatch-device-code.ts` | トークンエンドポイントの `device_code` grant の処理と RFC 8628 §3.5 のエラー応答。`endpoints/token/pipeline.ts` の `(feature: device-authorization-grant)` のブロックから呼ばれる |
+| `features/device-authorization-grant/dependencies.ts` | ステップに渡す依存（`ProviderDependencies`）に `deviceAuthorizationStore` を足す型の宣言 |
 | `features/device-authorization-grant/feature.ts` | 2 つのルート（`/device_authorization` と、`/login`・`/approve` を下に持つ `/device`）、`device_authorization_endpoint` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアの配線 |
 
 Next.js では、エンドポイントと画面は `(device-authorization-grant)/` の下の Route Handler（`device_authorization/route.ts`、`device/route.ts`、`device/login/route.ts`、`device/approve/route.ts`、描画は `device/screens.ts`）で、設定・ストア・grant の処理は `_oidc-provider/features/device-authorization-grant/` にあります。`device_authorization/route.ts` のブロックは、Hono などと同じステップ（`_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/`）を同じ順に呼びます。
@@ -86,10 +87,10 @@ Next.js では、エンドポイントと画面は `(device-authorization-grant)
 
 ## 設定
 
-`features/device-authorization-grant/config.ts`（Next.js は `_oidc-provider/features/device-authorization-grant/config.ts`）の `deviceAuthorizationConfig` を編集します。デバイス認可エンドポイントと検証 UI がここを参照します。
+`features/device-authorization-grant/config.ts`（Next.js は `_oidc-provider/features/device-authorization-grant/config.ts`）の `deviceAuthorizationConfigDefaults` を編集します。このオブジェクトが `deviceAuthorizationConfig` として `globalThis` に置かれ、デバイス認可エンドポイントと検証 UI がそれを参照します。
 
 ```typescript
-export const deviceAuthorizationConfig = {
+const deviceAuthorizationConfigDefaults = {
   // §3.2 expires_in（秒）。user_code が推測・フィッシングされ得る窓なので短く保つ。
   deviceCodeExpiresIn: 600,
   // §3.2 interval（秒）。slow_down のたびにレコード側の間隔が +5 される。
@@ -97,6 +98,9 @@ export const deviceAuthorizationConfig = {
   // レコード単位のログイン失敗上限。超過するとそのレコードは denied になる。
   maxLoginAttempts: 5,
 };
+
+export const deviceAuthorizationConfig = (configRegistry.__oidcDeviceAuthorizationConfig ??=
+  deviceAuthorizationConfigDefaults);
 ```
 
 `user_code` の文字種（base-20）と長さ（8 文字）は**設定値ではありません**。この 2 つがエントロピーの根拠なので、設定ミスで弱められないよう experimental 側の定数にしてあります。

@@ -3,10 +3,16 @@
  *
  * A mapper takes the Web standard Request and returns the raw values the
  * input type of a step names; the step checks them. The same mapper serves
- * Hono (c.req.raw), Express and Fastify.
+ * Hono (c.req.raw), Express, Fastify and the Route Handler of Next.js
+ * (app/consent/decision/route.ts). The consent page of Next.js has no
+ * Request: transactionReferenceOfPage() of app/consent/request.ts takes the
+ * values of transactionReferenceOf() out of the page's request headers and
+ * query.
  *
- * The fields of the form are not read here: page.tsx reads the body with the
- * body parser of its router and passes them as the ConsentSubmission of
+ * The fields of the form are not read here: the handler reads the body
+ * (page.tsx with the body parser of its router, the Route Handler of Next.js
+ * with readFormFields() of http.ts and consentSubmissionOf() of
+ * app/consent/request.ts) and passes them as the ConsentSubmission of
  * screen.ts.
  */
 import type { TransactionReferenceInput } from './steps/load-transaction.js';

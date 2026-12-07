@@ -85,13 +85,12 @@ const googleSignIn = buildGoogleSignInAttributes({ clientId, loginUri, nonce, lo
 
 ## 生成されるもの
 
-| 生成物 | 内容 |
-|---|---|
 Hono / Express / Fastify では、この機能のコードはすべて `features/google-login/` にあります。
 
 | 生成物 | 内容 |
 |---|---|
 | `features/google-login/config.ts` | `GoogleLoginConfig` と、`ProviderConfig` に足す `googleLogin` |
+| `features/google-login/dependencies.ts` | ステップに渡す依存（`ProviderDependencies`）に、nonce ストア `googleLoginNonceStore`、ID トークンの検証器 `googleIdTokenVerifier`、Google アカウントの解決 `googleAccountResolver` を足す型の宣言 |
 | `features/google-login/feature.ts` | `POST /login/google` のルート、ログイン画面に足すログイン手段、リクエストごとに使う nonce ストア、ID トークンの検証器、Google アカウントの解決（既定は JIT 登録）と、検証器と解決を差し替える、`createApp` / `applyOidc` に足す `googleIdTokenVerifier` と `googleAccountResolver` のオプション |
 | `features/google-login/sign-in.ts` | `buildGoogleSignIn()` が、認証トランザクションに束縛した nonce を発行してボタンの設定（`g_id_onload` の属性）を組み立てる（`GET /login` とログイン失敗時の再表示の両方で使う） |
 | `features/google-login/login-method.tsx` | ログイン画面に足す Google ボタン。`describe()` が `buildGoogleSignIn()` でボタンの設定を返し、`render()` が `views.tsx` の `googleSignInButton` で描く |

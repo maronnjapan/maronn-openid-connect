@@ -1,6 +1,10 @@
 import { defineFeature } from '../feature.js';
 import './dependencies.js';
-import { dynamicClientRegistrationConfig, extendDynamicClientRegistrationConfig } from './config.js';
+import {
+  dynamicClientRegistrationConfig,
+  mergeDynamicClientRegistrationConfig,
+  type DynamicClientRegistrationConfig,
+} from './config.js';
 import { registerApp } from './endpoints/register/pipeline.js';
 import {
   dynamicClientStore,
@@ -28,10 +32,31 @@ export const dynamicClientRegistration = defineFeature({
   discovery: (issuer) => ({ registration_endpoint: `${issuer}/register` }),
   context: ({ deps, options }) => ({
     dynamicClientStore,
-    dynamicClientRegistrationConfig: extendDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, options.dynamicClientRegistration),
+    // The settings of config.ts with the dynamicClientRegistration option
+    // (declared at the end of this file) laid over them.
+    dynamicClientRegistrationConfig: mergeDynamicClientRegistrationConfig(
+      dynamicClientRegistrationConfig,
+      options.dynamicClientRegistration,
+    ),
     // Dynamically registered clients, and their keys, resolve after the configured clients.
     clientResolver: withDynamicallyRegisteredClients(deps.clientResolver),
     tokenClientResolver: withDynamicallyRegisteredClients(deps.tokenClientResolver),
     clientKeyResolver: withDynamicallyRegisteredClientKeys(deps.clientKeyResolver),
   }),
 });
+
+declare module '../../app.js' {
+  interface OidcProviderOptions {
+    /**
+     * EXPERIMENTAL (RFC 7591): extend the dynamic client registration
+     * settings (dynamicClientRegistrationConfig in
+     * features/dynamic-client-registration/config.ts) per deployment — for
+     * example from environment variables — without editing the generated
+     * file (mergeDynamicClientRegistrationConfig). The lists and the custom
+     * metadata table gain the given values, the scalar settings and the
+     * verifier functions (verifyInitialAccessToken, verifySoftwareStatement)
+     * replace the generated ones, and an unset field keeps them.
+     */
+    dynamicClientRegistration?: Partial<DynamicClientRegistrationConfig>;
+  }
+}

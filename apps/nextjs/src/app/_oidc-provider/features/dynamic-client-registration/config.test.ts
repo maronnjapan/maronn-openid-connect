@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dynamicClientRegistrationConfig, extendDynamicClientRegistrationConfig } from './config';
+import {
+  dynamicClientRegistrationConfig,
+  extendDynamicClientRegistrationConfig,
+  mergeDynamicClientRegistrationConfig,
+} from './config';
 
 describe('dynamicClientRegistrationConfig', () => {
   // RFC 7591 §3.1 (SHOULD allow open registration), §3.1.1 (a server without
@@ -14,9 +18,9 @@ describe('dynamicClientRegistrationConfig', () => {
   });
 
   // RFC 7591 §2: the values a client may register as generated — the methods
-  // the Route Handlers verify (private_key_jwt of OIDC Core 1.0 §9 included),
-  // the grants of the code flow and the Implicit Flow, no metadata beyond the
-  // standard fields.
+  // the authenticate-client steps verify (private_key_jwt of OIDC Core 1.0 §9
+  // included), the grants of the code flow and the Implicit Flow, no metadata
+  // beyond the standard fields.
   it('should allow the four auth methods the OP verifies, the code and implicit grants, and no custom metadata', () => {
     expect(dynamicClientRegistrationConfig).toMatchObject({
       tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'],
@@ -40,6 +44,69 @@ describe('dynamicClientRegistrationConfig', () => {
     const reloaded = await import('./config');
 
     expect(reloaded.dynamicClientRegistrationConfig).toBe(dynamicClientRegistrationConfig);
+  });
+});
+
+describe('mergeDynamicClientRegistrationConfig', () => {
+  it('should return the defaults unchanged when nothing is added', () => {
+    expect(mergeDynamicClientRegistrationConfig(dynamicClientRegistrationConfig)).toEqual(dynamicClientRegistrationConfig);
+    expect(mergeDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, {})).toEqual(dynamicClientRegistrationConfig);
+  });
+
+  // A deployment adds what it allows beside the generated defaults, instead of repeating them.
+  it('should add the given values to the lists and the table, each once', () => {
+    const tenant = () => undefined;
+    const config = mergeDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, {
+      tokenEndpointAuthMethods: ['private_key_jwt', 'none', 'tls_client_auth'],
+      grantTypes: ['urn:ietf:params:oauth:grant-type:device_code'],
+      jwksPurposes: ['dpop', 'my-purpose'],
+      customClientMetadata: { tenant_id: tenant },
+    });
+
+    expect(config).toMatchObject({
+      tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none', 'tls_client_auth'],
+      grantTypes: ['authorization_code', 'refresh_token', 'implicit', 'urn:ietf:params:oauth:grant-type:device_code'],
+      jwksPurposes: ['request_object', 'private_key_jwt', 'dpop', 'my-purpose'],
+      customClientMetadata: { tenant_id: tenant },
+    });
+  });
+
+  it('should replace the scalar settings, set the verifier functions, and keep the defaults for an undefined field', () => {
+    const verifyInitialAccessToken = async () => true;
+    const config = mergeDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, {
+      maxRegistrationBodyBytes: 4096,
+      maxRegisteredClients: undefined,
+      verifyInitialAccessToken,
+    });
+
+    expect(config).toMatchObject({ maxRegistrationBodyBytes: 4096, maxRegisteredClients: 100, verifyInitialAccessToken });
+    expect(config.verifySoftwareStatement).toBeUndefined();
+  });
+
+  // UC-6: a deployment that does not want the OP to fetch registered URLs turns jwks_uri off.
+  it('should replace acceptJwksUri', () => {
+    const config = mergeDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, { acceptJwksUri: false });
+
+    expect(config.acceptJwksUri).toBe(false);
+  });
+
+  it('should replace a validator with the same name', () => {
+    const replaced = () => 'replaced';
+    const base = mergeDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, {
+      customClientMetadata: { tenant_id: () => 'original' },
+    });
+
+    const config = mergeDynamicClientRegistrationConfig(base, { customClientMetadata: { tenant_id: replaced } });
+
+    expect(config.customClientMetadata).toEqual({ tenant_id: replaced });
+  });
+
+  it('should leave the defaults it was given unchanged', () => {
+    const base = { ...dynamicClientRegistrationConfig, tokenEndpointAuthMethods: ['none'] };
+
+    mergeDynamicClientRegistrationConfig(base, { tokenEndpointAuthMethods: ['private_key_jwt'] });
+
+    expect(base.tokenEndpointAuthMethods).toEqual(['none']);
   });
 });
 
@@ -104,5 +171,16 @@ describe('extendDynamicClientRegistrationConfig', () => {
     extendDynamicClientRegistrationConfig({ customClientMetadata: { tenant_id: replaced } });
 
     expect(dynamicClientRegistrationConfig.customClientMetadata).toEqual({ tenant_id: replaced });
+  });
+
+  // Where the app starts, the settings change in place: a copy of the module
+  // loaded again (the module layers of Next.js) reads the extended settings.
+  it('should change the settings a copy of the module loaded again reads', async () => {
+    extendDynamicClientRegistrationConfig({ maxRegisteredClients: 10 });
+    vi.resetModules();
+
+    const reloaded = await import('./config');
+
+    expect(reloaded.dynamicClientRegistrationConfig.maxRegisteredClients).toBe(10);
   });
 });

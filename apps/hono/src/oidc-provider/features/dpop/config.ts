@@ -2,8 +2,9 @@
  * EXTENSION (dpop): the settings of OAuth 2.0 Demonstrating Proof of
  * Possession (RFC 9449), added to ProviderConfig (config.ts), and their
  * defaults (dpopConfigDefaults), to be laid over the defaults of config.ts;
- * the client metadata of DPoP, added to RegisteredClient; and the secret of
- * the DPoP nonces, added to OidcProviderOptions (app.ts).
+ * and the client metadata of DPoP, added to RegisteredClient. The secret the
+ * DPoP nonces are signed with is a dependency of the steps (dpopNonceSecret
+ * of dependencies.ts), which feature.ts puts in.
  */
 import type { ProviderConfig } from '../../config.js';
 import { isSupportedDpopSigningAlg, SUPPORTED_DPOP_SIGNING_ALGS, type DpopSigningAlg } from './jwk.js';
@@ -58,7 +59,9 @@ declare module '../../config.js' {
      * authorization server did not provide within dpopNonceLifetimeSeconds,
      * is rejected with use_dpop_nonce (400).
      * false: no DPoP-Nonce header is sent, and the nonce claim of a proof is
-     * not checked. Its default is dpopConfigDefaults (false).
+     * not checked. Its default is dpopConfigDefaults (false); in Next.js, the
+     * dpop feature (feature.ts) sets it to true when the environment variable
+     * OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER is 1.
      */
     dpopNonceRequiredAtAuthorizationServer: boolean;
     /**
@@ -74,7 +77,9 @@ declare module '../../config.js' {
      * nonce of the authorization server included), is rejected with
      * use_dpop_nonce (401, with the error in the DPoP challenge). false: no
      * DPoP-Nonce header is sent, and the nonce claim of a proof is not
-     * checked. Its default is dpopConfigDefaults (false).
+     * checked. Its default is dpopConfigDefaults (false); in Next.js, the
+     * dpop feature (feature.ts) sets it to true when the environment variable
+     * OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER is 1.
      */
     dpopNonceRequiredAtResourceServer: boolean;
   }
@@ -91,21 +96,6 @@ declare module '../../config.js' {
      * as dpop_bound_access_tokens in registrationMetadata instead.
      */
     dpopBoundAccessTokens?: boolean;
-  }
-}
-
-declare module '../../app.js' {
-  interface OidcProviderOptions {
-    /**
-     * EXTENSION (dpop): the secret the DPoP nonces of this OP are signed with
-     * (HMAC-SHA256, nonce.ts), at least 32 bytes of UTF-8. Give every
-     * instance of the provider the same secret, so that each accepts the
-     * nonces of the others. Left out, each instance makes a random key of its
-     * own (each isolate on Workers; each Node.js process of Hono, Express or
-     * Fastify), which the other instances and the instance after a restart do
-     * not have: only a single long-lived instance accepts its nonces then.
-     */
-    dpopNonceSecret?: string;
   }
 }
 

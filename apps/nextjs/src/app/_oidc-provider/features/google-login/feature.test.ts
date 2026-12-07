@@ -1,9 +1,9 @@
 import { getDefaultGoogleIdTokenVerifier } from '@maronn-openid-connect/google-login';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMapKvDatabase } from '../../../../test-support/databases';
 import { featureContextInput } from '../../../../test-support/dependencies';
 import { createProviderStores } from '../../db/kv/stores';
-import { googleLogin } from './feature';
+import { googleLogin, readGoogleLoginConfig } from './feature';
 import { googleLoginMethod } from './login-method';
 
 /** The context hook of the feature over the stores of a database of the test. */
@@ -59,5 +59,45 @@ describe('googleLogin', () => {
       expect(again).toBe(subject);
       expect(await createProviderStores(db).userStore.getClaims(subject ?? '')).toMatchObject({ sub: subject });
     });
+  });
+});
+
+describe('readGoogleLoginConfig', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('should return undefined without GOOGLE_CLIENT_ID', () => {
+    vi.stubEnv('GOOGLE_CLIENT_ID', undefined);
+    vi.stubEnv('GOOGLE_HOSTED_DOMAIN', 'example.com');
+
+    expect(readGoogleLoginConfig()).toBeUndefined();
+  });
+
+  it('should return undefined for an empty GOOGLE_CLIENT_ID', () => {
+    vi.stubEnv('GOOGLE_CLIENT_ID', '');
+
+    expect(readGoogleLoginConfig()).toBeUndefined();
+  });
+
+  it('should read the client ID of GOOGLE_CLIENT_ID', () => {
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'google-client-id');
+    vi.stubEnv('GOOGLE_HOSTED_DOMAIN', undefined);
+
+    expect(readGoogleLoginConfig()).toEqual({ clientId: 'google-client-id' });
+  });
+
+  it('should read the hosted domain of GOOGLE_HOSTED_DOMAIN with the client ID', () => {
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'google-client-id');
+    vi.stubEnv('GOOGLE_HOSTED_DOMAIN', 'example.com');
+
+    expect(readGoogleLoginConfig()).toEqual({ clientId: 'google-client-id', hostedDomain: 'example.com' });
+  });
+
+  it('should leave out an empty GOOGLE_HOSTED_DOMAIN', () => {
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'google-client-id');
+    vi.stubEnv('GOOGLE_HOSTED_DOMAIN', '');
+
+    expect(readGoogleLoginConfig()).toEqual({ clientId: 'google-client-id' });
   });
 });

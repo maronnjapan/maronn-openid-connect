@@ -36,7 +36,8 @@ export const ciba = defineFeature({
     cibaAuthenticationRequestStore,
     cibaLoginTransactionStore,
     // CIBA Core 1.0 §7.1: login_hint → subject. The default treats the hint as
-    // a username of the user store; pass cibaUserResolver to replace it.
+    // a username of the user store; the cibaUserResolver option (declared at
+    // the end of this file) replaces it.
     cibaUserResolver:
       options.cibaUserResolver ??
       (async (loginHint: string) => {
@@ -46,3 +47,16 @@ export const ciba = defineFeature({
   }),
   token: { grants: [CIBA_GRANT_TYPE] },
 });
+
+declare module '../../app.js' {
+  interface OidcProviderOptions {
+    /**
+     * EXPERIMENTAL (CIBA Core 1.0 §7.1): resolve a login_hint to the subject the
+     * authentication request is for. Defaults to treating the hint as a username
+     * of the configured user store. Return null when no user matches.
+     */
+    cibaUserResolver?: (
+      loginHint: string,
+    ) => Promise<{ subject: string } | null> | { subject: string } | null;
+  }
+}

@@ -1,7 +1,7 @@
 import { hashClientSecret } from '@maronn-openid-connect/core';
 import type { DynamicallyRegisteredClient } from '@maronn-openid-connect/experimental/dynamic-client-registration';
 import { describe, expect, it } from 'vitest';
-import { dynamicClientRegistrationConfig, extendDynamicClientRegistrationConfig } from '../../../config.js';
+import { dynamicClientRegistrationConfig, mergeDynamicClientRegistrationConfig } from '../../../config.js';
 import { InMemoryDynamicallyRegisteredClientStore } from '../../../store.js';
 import { RegistrationEndpointError } from '../response.js';
 import { storeRegisteredClient } from './store-client.js';
@@ -32,7 +32,7 @@ function registeredClient(clientId: string, overrides: Partial<DynamicallyRegist
 function registrationDependencies(maxRegisteredClients: number) {
   const store = new InMemoryDynamicallyRegisteredClientStore();
   const deps = {
-    dynamicClientRegistrationConfig: extendDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, { maxRegisteredClients }),
+    dynamicClientRegistrationConfig: mergeDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, { maxRegisteredClients }),
     dynamicClientStore: store,
   };
   return { deps, store };

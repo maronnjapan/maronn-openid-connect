@@ -215,7 +215,7 @@ Next.js は Route Handler とページ・Server Action（と `instrumentation.ts
 | `OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER` | `1` でトークンエンドポイントと PAR エンドポイントが DPoP proof に nonce を求める（`dpop` 有効時。`dpopNonceRequiredAtAuthorizationServer`） |
 | `OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER` | `1` で UserInfo エンドポイントが DPoP スキームのリクエストの DPoP proof に nonce を求める（`dpop` 有効時。`dpopNonceRequiredAtResourceServer`） |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | `--db kv` で生成した `_oidc-provider/db/instance.ts` が使う Upstash Redis。未指定ならローカル SQLite（`OIDC_SQLITE_PATH`、既定 `.data/oidc.sqlite`）。Vercel では指定が必要 |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_HOSTED_DOMAIN` | Sign in with Google（`google-login` 有効時。`_oidc-provider/features/google-login/config.ts` が読む） |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_HOSTED_DOMAIN` | Sign in with Google（`google-login` 有効時。`_oidc-provider/features/google-login/feature.ts` が読む） |
 
 クライアントとユーザーは環境変数からは読みません。`_oidc-provider/db` の `registerClient()` と `registerUser()`（開発用ユーザーは `development.ts` の `registerDevelopmentUsers()`）で登録します。起動時に 1 回だけ動く `instrumentation.ts` の `register()` から呼ぶのが手軽です（[クライアントとユーザーの登録](#クライアントとユーザーの登録) を参照）。`--db` 無しの生成物はデータをプロセスのメモリに置くので、Vercel のように複数のインスタンスで動かすときは `--db kv` で生成します。
 

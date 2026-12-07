@@ -3464,3 +3464,27 @@ Next.js の認可エンドポイントを、Hono の `processAuthorizationReques
 <!-- 自動要約: `return (keyRegistry.__oidcDpopNonceKey ??= import…`: `shared` を消した / `return (keyRegistry.__oidcDpopNonceKey ??= import…`: `'dpopNonceKey', () =>` を `keyRegistry.__oidcDpopNonceKey ??=` に変えた / `return (keyRegistry.__oidcDpopNonceKey ??= import…`: `,` を足した / 条件 `keyRegistry.__oidcDpopNonceKey` を足した / `> …)()` の呼び出し を消した / JSDoc を変えた -->
 <!-- 届く先: nextjs:token, nextjs:userinfo, nextjs:par -->
 秘密を設定しないときの鍵を、`shared('dpopNonceKey', …)` の代わりに `globalThis.__oidcDpopNonceKey` に直接置くようにした。Next.js だけにあった `shared()`（shared.ts）を消し、nonce.ts を Hono と同じ中身の共有ファイルにするためである。置き場所が `globalThis` であることは変わらないので、モジュールの層ごとに読み込んでも、開発サーバーが読み込み直しても、同じプロセスでは同じ鍵を使う。鍵を最初の呼び出しで作ることも変わらない。
+
+## extendDynamicClientRegistrationConfig <!-- hono:oidc-provider/features/dynamic-client-registration/config.ts#extendDynamicClientRegistrationConfig -->
+
+<!-- 自動要約: 宣言を `extendDynamicClientRegistrationConfig(base, additions)` から `extendDynamicClientRegistrationConfig(additions)` に変えた / `Object.assign()` の呼び出し を足した / 処理 `終わり` を足した / 処理 `const { tokenEndpointAuthMethods, grantTypes, jwk…` を消した / 処理 `const config = { ...base }` を消した / 繰り返し `for (const [name, value] of Object.entries(replac…` を消した -->
+<!-- 届く先: なし -->
+Hono の `extendDynamicClientRegistrationConfig(base, additions)` は新しい設定を返す関数で、Next.js の同じ名前の関数はプロセスの設定をその場で書き換える関数だった。同じ名前で引数も振る舞いも違っていたので、config.ts を両方の生成コードで同じ共有ファイルにするとき、どちらかにそろえる必要があった。新しい設定を返す処理は `mergeDynamicClientRegistrationConfig()` に移し、この名前は Next.js と同じく、`globalThis` に置いたプロセスに 1 つの設定を書き換える関数にした。Next.js の利用者が `instrumentation.ts` から呼ぶ名前と使い方を変えないためである。`createApp()` / `applyOidc()` の `dynamicClientRegistration` オプションは今までどおり feature.ts が重ねるので、Hono・Express・Fastify で影響を受けるのは、生成した後のコードでこの関数を直接呼んでいた場合だけである（changeset に書き換え方を書いた）。
+
+## mergeDynamicClientRegistrationConfig <!-- hono:oidc-provider/features/dynamic-client-registration/config.ts#mergeDynamicClientRegistrationConfig -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+Hono の旧 `extendDynamicClientRegistrationConfig(base, additions)` の中身を、名前を変えて移した。振る舞いは変わらない（`base` を書き換えず、一覧と表には重複なく追加し、ほかの項目は `undefined` でない値で置き換える）。feature.ts の `context` が、`createApp()` / `applyOidc()` の `dynamicClientRegistration` オプションを、依存を組み立てるたびにこれで設定に重ねる。
+
+## extendDynamicClientRegistrationConfig <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/config.ts#extendDynamicClientRegistrationConfig -->
+
+<!-- 自動要約: `Object.assign()` の呼び出し を足した / 処理 `const { tokenEndpointAuthMethods, grantTypes, jwk…` を消した / 処理 `const config = dynamicClientRegistrationConfig` を消した / 繰り返し `for (const [name, value] of Object.entries(replac…` を消した / 処理 `config.tokenEndpointAuthMethods = […]` を消した / 処理 `config.grantTypes = […]` を消した -->
+<!-- 届く先: なし -->
+重ね方を `mergeDynamicClientRegistrationConfig()` に任せ、その結果を `Object.assign()` でプロセスの設定に写すようにした。追加と置き換えの規則を一か所に置き、config.ts を Hono と同じ共有ファイルにするためである。振る舞いは変わらない。今までどおり `dynamicClientRegistrationConfig` のオブジェクトをその場で書き換え、アプリが起動するところ（`instrumentation.ts`）で呼ぶ。
+
+## mergeDynamicClientRegistrationConfig <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/config.ts#mergeDynamicClientRegistrationConfig -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+config.ts が Hono と同じ共有ファイルになったので、Hono で `createApp()` / `applyOidc()` のオプションを重ねる関数が Next.js にも入った。Next.js では `extendDynamicClientRegistrationConfig()` がこれを使う。

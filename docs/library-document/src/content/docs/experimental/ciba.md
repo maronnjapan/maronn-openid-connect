@@ -76,9 +76,9 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/ciba/endpoints/ciba/request.ts` | ステップが読む `Cookie` ヘッダー（OP のセッションの Cookie とログイン用バインディング Cookie を運ぶ）を Web 標準の `Request` から取り出すマッパー。フォームは `page.tsx` が読む |
 | `features/ciba/views.tsx` | `cibaLoginPage` / `cibaPendingRequestsPage` / `cibaCompletedPage` の view（`views` オプションで差し替え可能） |
 | `features/ciba/store.ts` / `features/ciba/cookies.ts` | CIBA ストアのシングルトン（実体は experimental の in-memory 実装）と、ログイン用バインディング Cookie のヘルパー |
-| `features/ciba/config.ts` | 設定値 `cibaConfig`、`RegisteredClient` への `backchannelTokenDeliveryMode` の追加、`createApp` / `applyOidc` への `cibaUserResolver` オプションの追加 |
+| `features/ciba/config.ts` | 設定値 `cibaConfig` と、`RegisteredClient` への `backchannelTokenDeliveryMode` の追加 |
 | `features/ciba/steps/dispatch-ciba.ts` | トークンエンドポイントの CIBA grant の処理と CIBA §11 のエラー応答。`endpoints/token/pipeline.ts` の `(feature: ciba)` のブロックから呼ばれる |
-| `features/ciba/feature.ts` | 2 つのルート（`/backchannel_authentication` と、`/login`・`/approve` を下に持つ `/ciba`）、`backchannel_authentication_endpoint` / `backchannel_token_delivery_modes_supported` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアと `login_hint` リゾルバの配線 |
+| `features/ciba/feature.ts` | 2 つのルート（`/backchannel_authentication` と、`/login`・`/approve` を下に持つ `/ciba`）、`backchannel_authentication_endpoint` / `backchannel_token_delivery_modes_supported` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアと `login_hint` リゾルバの配線、`createApp` / `applyOidc` への `cibaUserResolver` オプションの追加 |
 
 Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Handler（`backchannel_authentication/route.ts`、`ciba/route.ts`、`ciba/login/route.ts`、`ciba/approve/route.ts`、描画は `ciba/screens.ts`）で、設定・ストア・grant の処理は `_oidc-provider/features/ciba/` にあります。`backchannel_authentication/route.ts` のブロックは、Hono などと同じステップ（`_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/`）を同じ順に呼びます。
 認証デバイス UI の `ciba/route.ts`、`ciba/login/route.ts`、`ciba/approve/route.ts` は、Hono / Express / Fastify と同じステップとマッパーを `_oidc-provider/features/ciba/endpoints/ciba/` から呼び、フォームは Route Handler が読みます。

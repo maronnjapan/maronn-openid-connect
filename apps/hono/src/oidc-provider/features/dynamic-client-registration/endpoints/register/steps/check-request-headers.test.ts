@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dynamicClientRegistrationConfig,
-  extendDynamicClientRegistrationConfig,
+  mergeDynamicClientRegistrationConfig,
   type DynamicClientRegistrationConfig,
 } from '../../../config.js';
 import { RegistrationEndpointError } from '../response.js';
@@ -9,7 +9,7 @@ import { checkRegistrationRequestHeaders } from './check-request-headers.js';
 
 /** The dependencies the step reads: the registration settings, with the given changes. */
 function registrationDependencies(settings: Partial<DynamicClientRegistrationConfig> = {}) {
-  return { dynamicClientRegistrationConfig: extendDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, settings) };
+  return { dynamicClientRegistrationConfig: mergeDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, settings) };
 }
 
 /** The RegistrationEndpointError the step fails with, or undefined when it lets the request through. */

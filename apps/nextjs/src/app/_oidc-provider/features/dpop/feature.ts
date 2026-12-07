@@ -97,8 +97,14 @@ export const dpop = defineFeature({
   // reads the challenges of a failure in WWW-Authenticate (RFC 9449 §7.1) and
   // the nonce to put in its next proof in DPoP-Nonce (RFC 9449 §8 / §9).
   cors: { allowHeaders: ['DPoP'], exposeHeaders: ['WWW-Authenticate', 'DPoP-Nonce'] },
-  // RFC 9449 §8 / §9: the secret the nonces are signed with (dependencies.ts),
-  // the environment variable OIDC_DPOP_NONCE_SECRET of every instance, read
-  // once, when provider.ts assembles the dependencies.
+  // RFC 9449 §8 / §9: the secret the nonces are signed with (HMAC-SHA256,
+  // nonce.ts; dpopNonceSecret of dependencies.ts) is the environment variable
+  // OIDC_DPOP_NONCE_SECRET, at least 32 bytes of UTF-8, read once, when
+  // provider.ts assembles the dependencies. Give every instance of the
+  // provider the same secret, so that each accepts the nonces of the others.
+  // Left out, each instance makes a random key of its own (each Node.js
+  // process of next start, each instance of a serverless function), which the
+  // other instances and the instance after a restart do not have: only a
+  // single long-lived instance accepts its nonces then.
   context: () => ({ dpopNonceSecret: process.env.OIDC_DPOP_NONCE_SECRET }),
 });

@@ -43,19 +43,6 @@ if (cibaConfig.maxPendingPerSubject < 1 || cibaConfig.maxPendingPerSubject > 100
   throw new Error('cibaConfig.maxPendingPerSubject must be between 1 and 100');
 }
 
-declare module '../../app.js' {
-  interface OidcProviderOptions {
-    /**
-     * EXPERIMENTAL (CIBA Core 1.0 §7.1): resolve a login_hint to the subject the
-     * authentication request is for. Defaults to treating the hint as a username
-     * of the configured user store. Return null when no user matches.
-     */
-    cibaUserResolver?: (
-      loginHint: string,
-    ) => Promise<{ subject: string } | null> | { subject: string } | null;
-  }
-}
-
 declare module '../../config.js' {
   interface RegisteredClient {
     /**

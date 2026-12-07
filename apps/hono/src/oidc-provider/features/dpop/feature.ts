@@ -65,12 +65,27 @@ export const dpop = defineFeature({
     const algs = dpopSigningAlgsOf(config);
     return algs.length === 0 ? {} : { dpop_signing_alg_values_supported: [...algs] };
   },
-  // The secret of the DPoP nonces (OidcProviderOptions.dpopNonceSecret of
-  // ./config.ts), read by server-nonce.ts (the nonces the token, PAR and
-  // UserInfo endpoints give) and by the nonce check of proof.ts.
+  // The secret of the DPoP nonces (the dpopNonceSecret option, declared at
+  // the end of this file), read by server-nonce.ts (the nonces the token, PAR
+  // and UserInfo endpoints give) and by the nonce check of proof.ts.
   context: ({ options }) => ({ dpopNonceSecret: options.dpopNonceSecret }),
   // A browser-based client sends its proof in the DPoP header (RFC 9449 §4.1),
   // reads the challenges of a failure in WWW-Authenticate (RFC 9449 §7.1) and
   // the nonce to put in its next proof in DPoP-Nonce (RFC 9449 §8 / §9).
   cors: { allowHeaders: ['DPoP'], exposeHeaders: ['WWW-Authenticate', 'DPoP-Nonce'] },
 });
+
+declare module '../../app.js' {
+  interface OidcProviderOptions {
+    /**
+     * EXTENSION (dpop): the secret the DPoP nonces of this OP are signed with
+     * (HMAC-SHA256, nonce.ts), at least 32 bytes of UTF-8. Give every
+     * instance of the provider the same secret, so that each accepts the
+     * nonces of the others. Left out, each instance makes a random key of its
+     * own (each isolate on Workers; each Node.js process of Hono, Express or
+     * Fastify), which the other instances and the instance after a restart do
+     * not have: only a single long-lived instance accepts its nonces then.
+     */
+    dpopNonceSecret?: string;
+  }
+}

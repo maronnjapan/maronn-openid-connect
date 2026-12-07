@@ -2,10 +2,5 @@
   "shared-imports-framework": [],
   "shared-signature-framework": [],
   "steps-differ": [],
-  "shared-file-differs": [
-    "apps/nextjs/src/app/_oidc-provider/features/ciba/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/dpop/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/dynamic-client-registration/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/google-login/config.ts"
-  ]
+  "shared-file-differs": []
 }

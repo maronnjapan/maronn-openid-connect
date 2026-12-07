@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dynamicClientRegistrationConfig,
-  extendDynamicClientRegistrationConfig,
+  mergeDynamicClientRegistrationConfig,
   type DynamicClientRegistrationConfig,
 } from '../../../config.js';
 import { parseRegistrationRequest } from './parse-request.js';
@@ -10,7 +10,7 @@ const BODY = '{"redirect_uris":["https://rp.example.com/callback"]}';
 
 /** The dependencies the step reads: the registration settings, with the given changes. */
 function registrationDependencies(settings: Partial<DynamicClientRegistrationConfig> = {}) {
-  return { dynamicClientRegistrationConfig: extendDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, settings) };
+  return { dynamicClientRegistrationConfig: mergeDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, settings) };
 }
 
 describe('parseRegistrationRequest', () => {

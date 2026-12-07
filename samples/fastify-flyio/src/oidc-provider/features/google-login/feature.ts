@@ -1,6 +1,8 @@
 import {
   getDefaultGoogleIdTokenVerifier,
+  type GoogleAccountResolver,
   type GoogleIdTokenPayload,
+  type GoogleIdTokenVerifier,
 } from '@maronn-openid-connect/google-login';
 import { defineFeature } from '../feature.js';
 import './config.js';
@@ -18,6 +20,8 @@ import { createGoogleLoginNonceStore, googleAccountToFederatedIdentity } from '.
 export const googleLogin = defineFeature({
   id: 'google-login',
   routes: [{ path: '/login/google', app: loginGooglePage, methods: ['POST'] }],
+  // The googleIdTokenVerifier and googleAccountResolver options are declared
+  // at the end of this file.
   context: ({ deps, options, stores }) => ({
     googleLoginNonceStore: createGoogleLoginNonceStore(stores.upstreamLoginStore),
     googleIdTokenVerifier: options.googleIdTokenVerifier ?? getDefaultGoogleIdTokenVerifier(),
@@ -29,3 +33,21 @@ export const googleLogin = defineFeature({
   }),
   loginMethods: [googleLoginMethod],
 });
+
+declare module '../../app.js' {
+  interface OidcProviderOptions {
+    /**
+     * EXTENSION (google-login): verifier for the ID token Google posts to
+     * /login/google. Defaults to google-auth-library (OAuth2Client.verifyIdToken)
+     * with a process-wide certificate cache; inject a custom one for tests or a
+     * proxied environment.
+     */
+    googleIdTokenVerifier?: GoogleIdTokenVerifier;
+    /**
+     * EXTENSION (google-login): map a verified Google account to the OP subject.
+     * Defaults to just-in-time provisioning through the user store
+     * (userStore.linkFederatedIdentity), keyed by the Google `sub`.
+     */
+    googleAccountResolver?: GoogleAccountResolver;
+  }
+}

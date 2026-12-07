@@ -52,8 +52,8 @@ export type ProviderStoresFactory = (context: Context) => Awaitable<ProviderStor
 
 /**
  * The options of createApp() and applyOidc(). A feature adds the options it
- * takes to this interface from its directory (`declare module '../../app.js'`)
- * and reads them in its context hook.
+ * takes to this interface from its feature.ts (`declare module
+ * '../../app.js'`) and reads them in its context hook.
  */
 export interface OidcProviderOptions {
   config?: Partial<ProviderConfig>;

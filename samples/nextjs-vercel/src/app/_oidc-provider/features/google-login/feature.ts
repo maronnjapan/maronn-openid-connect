@@ -1,6 +1,6 @@
 import { getDefaultGoogleIdTokenVerifier, type GoogleIdTokenPayload } from '@maronn-openid-connect/google-login';
 import { defineFeature } from '../feature';
-import { readGoogleLoginConfig } from './config';
+import type { GoogleLoginConfig } from './config';
 import './dependencies';
 import { googleLoginMethod } from './login-method';
 import { createGoogleLoginNonceStore, googleAccountToFederatedIdentity } from './store';
@@ -34,3 +34,16 @@ export const googleLogin = defineFeature({
   }),
   loginMethods: [googleLoginMethod],
 });
+
+/**
+ * 環境変数から「Google でログイン」の設定を読んで返す。
+ *
+ * クライアント ID は `GOOGLE_CLIENT_ID` から読み、`GOOGLE_CLIENT_ID` がなければ `undefined` を返す。
+ * `GOOGLE_HOSTED_DOMAIN` があれば `hostedDomain` に入れ、そのドメインの組織のアカウントだけを受け入れるようにする。
+ */
+export function readGoogleLoginConfig(): GoogleLoginConfig | undefined {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId) return undefined;
+  const hostedDomain = process.env.GOOGLE_HOSTED_DOMAIN;
+  return hostedDomain ? { clientId, hostedDomain } : { clientId };
+}

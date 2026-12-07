@@ -32,16 +32,3 @@ declare module '../../config' {
     googleLogin?: GoogleLoginConfig;
   }
 }
-
-/**
- * 環境変数から「Google でログイン」の設定を読んで返す。
- *
- * クライアント ID は `GOOGLE_CLIENT_ID` から読み、`GOOGLE_CLIENT_ID` がなければ `undefined` を返す。
- * `GOOGLE_HOSTED_DOMAIN` があれば `hostedDomain` に入れ、そのドメインの組織のアカウントだけを受け入れるようにする。
- */
-export function readGoogleLoginConfig(): GoogleLoginConfig | undefined {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  if (!clientId) return undefined;
-  const hostedDomain = process.env.GOOGLE_HOSTED_DOMAIN;
-  return hostedDomain ? { clientId, hostedDomain } : { clientId };
-}

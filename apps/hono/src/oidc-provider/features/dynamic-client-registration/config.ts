@@ -30,10 +30,14 @@ export type SoftwareStatementVerifier = (
 ) => Promise<VerifiedSoftwareStatement> | VerifiedSoftwareStatement;
 
 /**
- * Dynamic client registration settings. The dynamicClientRegistration option of
- * createApp() / applyOidc() extends these defaults (feature.ts,
- * extendDynamicClientRegistrationConfig below), so change them here or per
- * deployment there — the verifier functions included.
+ * EXPERIMENTAL — Dynamic Client Registration settings (RFC 7591), read by the
+ * steps of the registration endpoint (POST /register). Change the values of
+ * dynamicClientRegistrationConfig below, or extend them per deployment
+ * without editing this file, the verifier functions included: with the
+ * dynamicClientRegistration option of createApp() / applyOidc() (app.ts),
+ * which feature.ts lays over them (mergeDynamicClientRegistrationConfig()),
+ * or with extendDynamicClientRegistrationConfig() where the app starts (in
+ * Next.js, instrumentation.ts).
  *
  * - maxRegisteredClients: inventory cap on dynamic registrations
  *   (RFC 7591 §5 DoS consideration). The cap answers 429, not
@@ -130,17 +134,17 @@ export const dynamicClientRegistrationConfig: DynamicClientRegistrationConfig =
   });
 
 /**
- * `base` に `additions` を反映した新しい設定を返す。
+ * `base` に `additions` を重ねた新しい設定を返す。
  *
- * `base` には生成された既定の設定を、`additions` には `createApp()` か `applyOidc()` の `dynamicClientRegistration` オプションを渡す。
  * `base` は書き換えない。
+ * `app.ts` の `createApp()` / `applyOidc()` の `dynamicClientRegistration` オプションは、`feature.ts` がこの関数で `dynamicClientRegistrationConfig` に重ねる。
  *
  * 一覧と表は置き換えずに追加するので、デプロイごとの設定は、生成されたコードが許す値を繰り返し書かずに広げられる。
  * `tokenEndpointAuthMethods`、`grantTypes`、`jwksPurposes` には指定した値を重複なく加え、`customClientMetadata` には指定した検証関数を加える（生成された検証関数と同じ名前なら、生成されたほうを置き換える）。
  * それ以外の項目（数値の設定と検証関数）は指定した値で置き換え、省いた項目と `undefined` の項目は `base` の値のまま残す。
- * 生成された一覧から値を除くときや、上で設定した検証関数を外すときは、config.ts を直接編集する。
+ * 生成された一覧から値を除くときや、上で設定した検証関数を外すときは、このファイルの `dynamicClientRegistrationConfig` を直接編集する。
  */
-export function extendDynamicClientRegistrationConfig(
+export function mergeDynamicClientRegistrationConfig(
   base: DynamicClientRegistrationConfig,
   additions: Partial<DynamicClientRegistrationConfig> = {},
 ): DynamicClientRegistrationConfig {
@@ -156,20 +160,19 @@ export function extendDynamicClientRegistrationConfig(
   return config;
 }
 
-declare module '../../app.js' {
-  interface OidcProviderOptions {
-    /**
-     * EXPERIMENTAL (RFC 7591): extend the dynamic client registration
-     * settings (dynamicClientRegistrationConfig in
-     * features/dynamic-client-registration/config.ts) per deployment — for
-     * example from environment variables — without editing the generated
-     * file (extendDynamicClientRegistrationConfig). The lists and the custom
-     * metadata table gain the given values, the scalar settings and the
-     * verifier functions (verifyInitialAccessToken, verifySoftwareStatement)
-     * replace the generated ones, and an unset field keeps them.
-     */
-    dynamicClientRegistration?: Partial<DynamicClientRegistrationConfig>;
-  }
+/**
+ * このプロセスの設定に `additions` を重ねる。
+ *
+ * アプリが起動するところ（Next.js では `instrumentation.ts`）で呼ぶ。
+ * `dynamicClientRegistrationConfig` のオブジェクトをその場で書き換え、何も返さない。
+ * このオブジェクトは `globalThis` に置いたプロセスで 1 つのものなので、書き換えた値はどのリクエストの処理にも届く。
+ * 追加と置き換えの規則は `mergeDynamicClientRegistrationConfig()` と同じである。
+ */
+export function extendDynamicClientRegistrationConfig(additions: Partial<DynamicClientRegistrationConfig>): void {
+  Object.assign(
+    dynamicClientRegistrationConfig,
+    mergeDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, additions),
+  );
 }
 
 declare module '../../config.js' {

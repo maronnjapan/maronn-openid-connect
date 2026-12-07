@@ -14,7 +14,10 @@ export type { KvDatabase as Database } from './database.js';
 /**
  * The database of a request: createDatabase() of db/instance.ts, called with
  * the request context. An instance.ts whose createDatabase() takes no
- * argument (one database for the process) fits too.
+ * argument (one database for the process) fits too. Where it reads the
+ * context (the bindings of c.env on Cloudflare Workers), register clients and
+ * users (registerClient(), registerUser()) where a request context is at
+ * hand, with createDatabase(c).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const createDatabase: (c?: any) => KvDatabase = createInstanceDatabase;

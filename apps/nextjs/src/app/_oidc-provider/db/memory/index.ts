@@ -4,7 +4,8 @@
  * data in a database instead; the functions below keep their names.
  *
  * provider.ts reads the provider's data through these functions, and so does
- * the code that sets the provider up (registering clients and users).
+ * the code that sets the provider up (registering clients and users, as
+ * register() of instrumentation.ts does).
  */
 export { createDatabase } from './database';
 export type { MemoryDatabase as Database } from './database';

@@ -98,8 +98,10 @@ export interface ProviderConfig {
    * loopback, private and link-local addresses. For development only: by
    * default the OP fetches https URLs of public hosts only, so a jwks_uri
    * cannot make it reach into its own network (RFC 8725 §3.10). The names a
-   * DNS host resolves to are not checked; pass outboundFetch (app.ts) to send
-   * the fetches through an egress proxy that does.
+   * DNS host resolves to are not checked; give the provider an outboundFetch
+   * that sends the fetches through an egress proxy that does (the
+   * outboundFetch option of createApp() / applyOidc() in app.ts; outboundFetch
+   * in provider.ts in Next.js).
    */
   allowInsecureClientJwksUri: boolean;
   /**
@@ -213,8 +215,8 @@ const baseProviderConfig = {
 /**
  * 既定値に上書きを重ねた OP の設定を返す。
  *
- * このファイルの既定値、有効な機能の既定値、アプリが渡す `overrides` の順に重ね、後のものが前のものを上書きする。
- * 本番の環境では、`overrides` の値を環境変数、KV、D1 など、プロジェクトが管理する設定から読むようにする。
+ * このファイルの既定値、有効な機能の既定値、縁が渡す `overrides`（`app.ts` の `createApp()` / `applyOidc()` の `config` オプション、Next.js では `provider.ts`）の順に重ね、後のものが前のものを上書きする。
+ * 本番の環境では、`overrides` の値を環境変数など、プロジェクトが管理する設定から読むようにする。
  */
 export function createProviderConfig(
   overrides: Partial<ProviderConfig> = {},
@@ -263,9 +265,9 @@ export function createProviderConfig(
  * (ClientRegistration.keys below, kept by registerClient() of db/).
  *
  * jwksUri (RFC 7591 §2 / OIDC Dynamic Client Registration 1.0 §2 — client
- * metadata `jwks_uri`): the URL of the client's JWK Set. The ClientKeyResolver
- * of app.ts fetches the keys of the purposes of clientJwksUriPurposes from it
- * (client-jwks-uri.ts), so the client rotates its keys there without the OP
+ * metadata `jwks_uri`): the URL of the client's JWK Set. The OP fetches the
+ * keys of the purposes of clientJwksUriPurposes from it (getClientKeyResolver()
+ * of client-jwks-uri.ts), so the client rotates its keys there without the OP
  * changing anything. A client registers either jwksUri or keys, never both.
  *
  * requestObjectSigningAlg (OIDC Dynamic Client Registration 1.0 §2 — client
@@ -290,8 +292,8 @@ export function createProviderConfig(
  * clientName, clientUri, logoUri, policyUri and tosUri (OIDC Dynamic Client
  * Registration 1.0 §2 — client metadata `client_name`, `client_uri`,
  * `logo_uri`, `policy_uri` and `tos_uri`): what the login and consent screens
- * show the End-User about the client (views.tsx), in place of the bare
- * client_id.
+ * show the End-User about the client (client-display.ts), in place of the
+ * bare client_id.
  *
  * A feature that reads client metadata of its own adds it to this interface
  * from its directory (`declare module '../../config.js'` in features/<id>/),

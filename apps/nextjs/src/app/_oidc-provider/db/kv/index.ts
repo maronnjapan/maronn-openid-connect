@@ -3,8 +3,9 @@
  * Redis or Upstash, through the four methods of KvDatabase (database.ts).
  *
  * provider.ts reads the provider's data through these functions, and so does
- * the code that sets the provider up (registering clients and users). You write
- * one file, db/instance.ts: createDatabase() returns your store.
+ * the code that sets the provider up (registering clients and users, as
+ * register() of instrumentation.ts does). You write one file, db/instance.ts:
+ * createDatabase() returns your store.
  */
 import type { KvDatabase } from './database';
 import { createDatabase as createInstanceDatabase } from './instance';

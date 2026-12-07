@@ -1,6 +1,6 @@
 /**
- * The setting of the refresh-token feature. createProviderConfig() of
- * config.ts takes its default from feature.ts.
+ * The setting of the refresh-token feature, added to ProviderConfig
+ * (config.ts). Its default is in feature.ts.
  */
 declare module '../../config' {
   interface ProviderConfig {

@@ -3446,3 +3446,9 @@ Next.js の認可エンドポイントを、Hono の `processAuthorizationReques
 <!-- 自動要約: 宣言（引数か戻り値の型）を変えた / JSDoc を変えた -->
 <!-- 届く先: なし -->
 ステップの説明から手書きの `calls` を消し、`StepMeta` からも `calls` を消した。ステップが依存から呼ぶ resolver や store のメソッドは型の付いた呼び出しになり、地図はステップのソースからたどれるので、手で並べる必要がなくなった。`calls` を型から消すだけでは、`step<const M extends StepMeta>(meta: M)` は型引数の推論で余分な項目を受け入れてしまう。そのため引数の型を `M & Record<Exclude<keyof M, keyof StepMeta>, never>` にして、`StepMeta` に無い項目（`calls` や書き損じた項目名）を型検査で落とす。実行時には何もしないので、振る舞いは変わらない。
+
+## createDatabase <!-- nextjs:app/_oidc-provider/db/memory/database.ts#createDatabase -->
+
+<!-- 自動要約: 宣言を `createDatabase()` から `createDatabase(_c)` に変えた / JSDoc を変えた -->
+<!-- 届く先: なし -->
+メモリのデータベースは共有ファイルなので、両方のツリーで同じ中身にした（lint-layers の shared-file-differs）。Hono の縁は、ほかの種類のデータベースと同じようにリクエストコンテキストを渡して呼ぶので、Hono に合わせて使わない引数を一つ受け取る形にした。Next.js の縁は今までどおり引数なしで呼ぶ。説明も、どのフレームワークでも当てはまる文にした。

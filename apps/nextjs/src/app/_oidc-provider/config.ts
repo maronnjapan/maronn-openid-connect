@@ -63,10 +63,12 @@ export interface ProviderConfig {
   authorizationCodeTtl: number;
   /**
    * OpenID Foundation Basic OP static-client conformance 互換モード。
-   * false の場合はOAuth 2.1方針としてPKCE(S256)を必須にする。true の場合でも
-   * core 側は明示的な confidential client の完全な非PKCE requestだけを許可し、
-   * 不正なPKCE値やpublic clientの非PKCE requestは拒否する。
-   * 既定は true で、pkce 機能（features/pkce/）が false にする。
+   * true の場合、core は明示的な confidential client の完全な非 PKCE request だけを
+   * 許可し、不正な PKCE 値や public client の非 PKCE request は拒否する。
+   * false の場合は OAuth 2.1 方針として PKCE(S256) を必須にする。
+   *
+   * The pkce feature (features/pkce/) sets the default to false. A provider
+   * generated with --disable pkce keeps the default of this file, true.
    */
   allowNonPkceAuthorizationCodeFlow: boolean;
   /**
@@ -96,8 +98,10 @@ export interface ProviderConfig {
    * loopback, private and link-local addresses. For development only: by
    * default the OP fetches https URLs of public hosts only, so a jwks_uri
    * cannot make it reach into its own network (RFC 8725 §3.10). The names a
-   * DNS host resolves to are not checked; set outboundFetch in provider.ts to
-   * send the fetches through an egress proxy that does.
+   * DNS host resolves to are not checked; give the provider an outboundFetch
+   * that sends the fetches through an egress proxy that does (the
+   * outboundFetch option of createApp() / applyOidc() in app.ts; outboundFetch
+   * in provider.ts in Next.js).
    */
   allowInsecureClientJwksUri: boolean;
   /**
@@ -211,7 +215,8 @@ const baseProviderConfig = {
 /**
  * 既定値に上書きを重ねた OP の設定を返す。
  *
- * このファイルの既定値、有効な機能の既定値、`provider.ts` が渡す `overrides` の順に重ね、後のものが前のものを上書きする。
+ * このファイルの既定値、有効な機能の既定値、縁が渡す `overrides`（`app.ts` の `createApp()` / `applyOidc()` の `config` オプション、Next.js では `provider.ts`）の順に重ね、後のものが前のものを上書きする。
+ * 本番の環境では、`overrides` の値を環境変数など、プロジェクトが管理する設定から読むようにする。
  */
 export function createProviderConfig(
   overrides: Partial<ProviderConfig> = {},
@@ -260,11 +265,10 @@ export function createProviderConfig(
  * (ClientRegistration.keys below, kept by registerClient() of db/).
  *
  * jwksUri (RFC 7591 §2 / OIDC Dynamic Client Registration 1.0 §2 — client
- * metadata `jwks_uri`): the URL of the client's JWK Set. The ClientKeyResolver
- * of provider.ts fetches the keys of the purposes of clientJwksUriPurposes
- * from it (client-jwks-uri.ts), so the client rotates its keys there without
- * the OP changing anything. A client registers either jwksUri or keys, never
- * both.
+ * metadata `jwks_uri`): the URL of the client's JWK Set. The OP fetches the
+ * keys of the purposes of clientJwksUriPurposes from it (getClientKeyResolver()
+ * of client-jwks-uri.ts), so the client rotates its keys there without the OP
+ * changing anything. A client registers either jwksUri or keys, never both.
  *
  * requestObjectSigningAlg (OIDC Dynamic Client Registration 1.0 §2 — client
  * metadata `request_object_signing_alg`): every Request Object of the client
@@ -287,13 +291,13 @@ export function createProviderConfig(
  *
  * clientName, clientUri, logoUri, policyUri and tosUri (OIDC Dynamic Client
  * Registration 1.0 §2 — client metadata `client_name`, `client_uri`,
- * `logo_uri`, `policy_uri` and `tos_uri`): what the login and consent pages
- * show the End-User about the client (app/login/page.tsx,
- * app/consent/page.tsx), in place of the bare client_id.
+ * `logo_uri`, `policy_uri` and `tos_uri`): what the login and consent screens
+ * show the End-User about the client (client-display.ts), in place of the
+ * bare client_id.
  *
  * A feature that reads client metadata of its own adds it to this interface
- * from its directory (`declare module '../../config'` in features/<id>/), so
- * removing the feature removes the field. registerClient() of the SQL and
+ * from its directory (`declare module '../../config'` in features/<id>/),
+ * so removing the feature removes the field. registerClient() of the SQL and
  * key-value databases keeps such a field, as every member without a column of
  * its own, in the payload of the client (db/sql/clients.ts, db/kv/clients.ts).
  */

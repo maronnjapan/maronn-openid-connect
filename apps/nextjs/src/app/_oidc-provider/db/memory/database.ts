@@ -80,8 +80,9 @@ const registry = globalThis as typeof globalThis & { __oidcMemoryDatabase?: Memo
  * このプロセスのメモリ上のデータベースを返す。
  *
  * 最初の呼び出しで空のデータベースを作って `globalThis` に置き、以後はどの呼び出しにも同じデータベースを返す。
- * そのため、Next.js がこのモジュールを層ごと（ルートハンドラ、サーバーアクションなど）に読み込んでも、どの層も同じデータベースを使う。
+ * そのため、フレームワークがこのモジュールを二度以上読み込んでも（Next.js が層ごとに読み込むとき、開発サーバーが読み込み直すときなど）、どのモジュールも同じデータベースを使う。
+ * 引数は使わない。縁はほかの種類のデータベースと同じように、リクエストコンテキストを渡して呼んでもよい。
  */
-export function createDatabase(): MemoryDatabase {
+export function createDatabase(_c?: unknown): MemoryDatabase {
   return (registry.__oidcMemoryDatabase ??= createEmptyDatabase());
 }

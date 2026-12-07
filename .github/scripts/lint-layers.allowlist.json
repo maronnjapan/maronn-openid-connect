@@ -3,14 +3,7 @@
   "shared-signature-framework": [],
   "steps-differ": [],
   "shared-file-differs": [
-    "apps/nextjs/src/app/_oidc-provider/client-display.ts",
-    "apps/nextjs/src/app/_oidc-provider/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/db/kv/clients.ts",
-    "apps/nextjs/src/app/_oidc-provider/db/memory/database.ts",
-    "apps/nextjs/src/app/_oidc-provider/db/sql/clients.ts",
-    "apps/nextjs/src/app/_oidc-provider/db/sql/schema.ts",
     "apps/nextjs/src/app/_oidc-provider/features/ciba/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/client-credentials/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/device-authorization-grant/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dpop/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dpop/nonce.ts",
@@ -19,8 +12,6 @@
     "apps/nextjs/src/app/_oidc-provider/features/id-jag/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/jarm/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/par/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/refresh-token/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/request-object/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/rp-initiated-logout/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/token-exchange/config.ts"
   ]

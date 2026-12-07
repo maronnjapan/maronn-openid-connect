@@ -2,15 +2,16 @@
  * What the login and consent pages show the End-User about the client asking
  * for the authorization: its client_name (the client_id without one), its
  * logo_uri as an image, and its policy_uri and tos_uri as links (OIDC Dynamic
- * Client Registration 1.0 §2, where the OP SHOULD display them).
- * app/login/page.tsx and app/consent/page.tsx resolve it for the client of the
- * transaction, and client-summary.tsx renders it.
+ * Client Registration 1.0 §2, where the OP SHOULD display them). The
+ * describe-login-screen and describe-consent-screen steps put it on their
+ * screens, and the edge renders it (views.tsx; client-summary.tsx in
+ * Next.js).
  *
  * Only https URLs are shown (config.allowInsecureClientDisplayUris lets http
  * through for development), and with config.requireClientDisplayUriHostMatch
  * the logo_uri and policy_uri only when their host is the host of one of the
- * client's redirect_uris (§9.1). React escapes every value it puts into an
- * attribute.
+ * client's redirect_uris (§9.1). The screens escape every value they put into
+ * an attribute.
  */
 import type { ClientResolver } from '@maronn-openid-connect/core';
 import type { ProviderConfig, RegisteredClient } from './config';

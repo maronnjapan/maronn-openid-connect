@@ -1,9 +1,10 @@
 {
   // The driver of apps/nextjs and the code of the app it imports, with the JSX
   // and strictness settings of apps/nextjs/tsconfig.json. The config.ts of the
-  // features add their client metadata to the ClientRegistration of the app
-  // (declare module), so they are part of the program though nothing imports
-  // them all.
+  // features add their client metadata to the ClientRegistration of the app,
+  // and their dependencies.ts add what they put in the dependencies to
+  // ProviderDependencies (declare module), so both are part of the program
+  // though nothing imports them all.
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
@@ -26,5 +27,9 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["support/drivers/nextjs.ts", "../../apps/nextjs/src/app/_oidc-provider/features/*/config.ts"]
+  "include": [
+    "support/drivers/nextjs.ts",
+    "../../apps/nextjs/src/app/_oidc-provider/features/*/config.ts",
+    "../../apps/nextjs/src/app/_oidc-provider/features/*/dependencies.ts"
+  ]
 }

@@ -16,6 +16,7 @@
  * sit. /consent runs a block of the feature itself.
  */
 import type { AuthorizationResponseType, AuthTransaction, SessionInfo } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../dependencies.js';
 import { features } from '../../features/enabled.js';
 import { responseTypesOf } from '../../features/feature.js';
 import type { AuthorizationOutcome } from './outcome.js';
@@ -37,9 +38,10 @@ export interface AuthorizationResponseTypeHandler {
   readonly names: readonly AuthorizationResponseType[];
   /**
    * Finish the transaction and answer the request with what the response type
-   * returns, in place of the authorization code.
+   * returns, in place of the authorization code. It takes the dependencies of
+   * the request, as the step that hands the request over does.
    */
-  respond(c: any, input: AuthorizationResponseInput): Promise<AuthorizationOutcome>;
+  respond(deps: ProviderDependencies, input: AuthorizationResponseInput): Promise<AuthorizationOutcome>;
 }
 
 /**

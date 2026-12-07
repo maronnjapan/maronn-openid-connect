@@ -16,7 +16,7 @@ import {
   TRANSACTION_ID,
   transactionOf,
 } from '../../../../test-support/authorize.js';
-import { providerContext, TEST_ISSUER } from '../../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { issueAuthorizationCodeResponse } from './issue-authorization-code.js';
 
@@ -32,17 +32,17 @@ async function issue(
     transaction?: AuthTransaction;
   } = {},
 ) {
-  const context = await providerContext({ options: input.options });
+  const provider = await providerDependencies({ options: input.options });
   const transaction = input.transaction ?? transactionOf({ scope: 'openid profile' });
-  await storeTransaction(context.stores, transaction);
-  const outcome = await issueAuthorizationCodeResponse(context.c, {
+  await storeTransaction(provider.stores, transaction);
+  const outcome = await issueAuthorizationCodeResponse(provider.deps, {
     transactionId: TRANSACTION_ID,
     transaction,
     session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID },
     issuer: TEST_ISSUER,
     responseMode: input.responseMode,
   });
-  return { ...context, outcome };
+  return { ...provider, outcome };
 }
 
 describe('issueAuthorizationCodeResponse', () => {
@@ -82,11 +82,11 @@ describe('issueAuthorizationCodeResponse', () => {
   // tokens from the feature in place of a code.
   describe('Response types of the features', () => {
     it('should hand a transaction of response_type=id_token to the Implicit Flow, which answers in the fragment without a code', async () => {
-      const { c, db, stores } = await providerContext();
+      const { deps, db, stores } = await providerDependencies();
       const transaction = transactionOf({ responseType: 'id_token' });
       await storeTransaction(stores, transaction);
 
-      const outcome = await issueAuthorizationCodeResponse(c, {
+      const outcome = await issueAuthorizationCodeResponse(deps, {
         transactionId: TRANSACTION_ID,
         transaction,
         session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID },
@@ -107,11 +107,11 @@ describe('issueAuthorizationCodeResponse', () => {
 
     // OIDC Core 1.0 §3.3.2.5: the Hybrid Flow returns the code together with the tokens.
     it('should hand a transaction of response_type=code id_token token to the Hybrid Flow, which answers with the code and the tokens in the fragment', async () => {
-      const { c, db, stores } = await providerContext();
+      const { deps, db, stores } = await providerDependencies();
       const transaction = transactionOf({ responseType: 'code id_token token' });
       await storeTransaction(stores, transaction);
 
-      const outcome = await issueAuthorizationCodeResponse(c, {
+      const outcome = await issueAuthorizationCodeResponse(deps, {
         transactionId: TRANSACTION_ID,
         transaction,
         session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID },

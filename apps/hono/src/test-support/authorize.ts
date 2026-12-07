@@ -1,8 +1,9 @@
 /**
  * Fixtures for the tests of the authorization endpoint (endpoints/authorize/):
  * a registered client, a valid authorization request, a validated request and
- * the transaction made from it, a signed-in browser, an id_token_hint, and a
- * response mode that records what it was asked to carry.
+ * the transaction made from it, a signed-in browser, an id_token_hint, a
+ * response mode that records what it was asked to carry, and the edge of a
+ * provider that looks the OP session up by the Cookie header alone.
  */
 import {
   createAuthTransaction,
@@ -16,6 +17,7 @@ import { vi } from 'vitest';
 import type { ClientRegistration } from '../oidc-provider/config.js';
 import { registerClient } from '../oidc-provider/db/memory/clients.js';
 import type { MemoryDatabase } from '../oidc-provider/db/memory/database.js';
+import type { ProviderEdge } from '../oidc-provider/edge.js';
 import type {
   AuthorizationResponse,
   AuthorizationResponseMode,
@@ -34,6 +36,15 @@ export const SUBJECT = 'alice';
 
 /** RFC 7636 Appendix B: the S256 code_challenge of its example code_verifier. */
 export const CODE_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+
+/**
+ * The edge of a provider that looks the OP session up by the Cookie header
+ * alone: nothing was added to SessionRequestInput, so it takes nothing else
+ * out of the request (providerEdgeOf() of app.ts without the option).
+ */
+export function defaultEdge(): ProviderEdge {
+  return { customSessionRequestInputOf: () => ({}) };
+}
 
 /** Register the test client (a confidential client with one redirect_uri) with the given changes. */
 export function registerTestClient(

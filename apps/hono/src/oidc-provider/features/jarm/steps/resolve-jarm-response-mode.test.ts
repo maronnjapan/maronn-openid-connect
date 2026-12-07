@@ -1,6 +1,6 @@
 import { AuthorizationError, type AuthorizationRequestParams, type ClientInfo } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, providerContext } from '../../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../../test-support/context.js';
 import { locationOf } from '../../../../test-support/authorize.js';
 import { decodeJwt } from '../../../../test-support/feature-endpoints.js';
 import { resolveJarmResponseContext } from './resolve-jarm-response-mode.js';
@@ -10,6 +10,7 @@ const REDIRECT_URI = 'https://rp.example.com/callback';
 const NOW_SECONDS = 1767225600;
 const client: ClientInfo = { clientId: 'client-1', redirectUris: [REDIRECT_URI] };
 
+/** The authorization request parameters of client-1 for the response type, with the response_mode when one is given. */
 function paramsWith(responseMode?: string, responseType = 'code'): AuthorizationRequestParams {
   return {
     client_id: 'client-1',
@@ -18,10 +19,10 @@ function paramsWith(responseMode?: string, responseType = 'code'): Authorization
   } as AuthorizationRequestParams;
 }
 
-/** A request context whose dependencies hold an RS256 signing key (that of the test provider). */
-async function contextWithKeys() {
-  const { c } = await providerContext();
-  return c;
+/** The dependencies of the test provider, which hold its RS256 signing key. */
+async function dependenciesWithKeys() {
+  const { deps } = await providerDependencies();
+  return deps;
 }
 
 describe('resolveJarmResponseContext', () => {
@@ -35,18 +36,18 @@ describe('resolveJarmResponseContext', () => {
 
   describe('Plain Responses', () => {
     it('should answer in the plain query response when response_mode is absent', async () => {
-      const c = await contextWithKeys();
+      const deps = await dependenciesWithKeys();
 
-      expect(resolveJarmResponseContext(c, paramsWith(), client, REDIRECT_URI, 'state-1', TEST_ISSUER)).toBeUndefined();
+      expect(resolveJarmResponseContext(deps, paramsWith(), client, REDIRECT_URI, 'state-1', TEST_ISSUER)).toBeUndefined();
     });
 
     // JARM extends only the .jwt values; form_post is left to the Form Post
     // Response Mode (the step after this one in the pipeline).
     it('should answer in no JARM response mode for response_mode=form_post', async () => {
-      const c = await contextWithKeys();
+      const deps = await dependenciesWithKeys();
 
       expect(
-        resolveJarmResponseContext(c, paramsWith('form_post'), client, REDIRECT_URI, 'state-1', TEST_ISSUER),
+        resolveJarmResponseContext(deps, paramsWith('form_post'), client, REDIRECT_URI, 'state-1', TEST_ISSUER),
       ).toBeUndefined();
     });
   });
@@ -54,9 +55,9 @@ describe('resolveJarmResponseContext', () => {
   describe('JWT Responses', () => {
     // JARM §2.3.1.
     it('should answer in query.jwt for response_mode=query.jwt, signed for the client and issuer', async () => {
-      const c = await contextWithKeys();
+      const deps = await dependenciesWithKeys();
 
-      const mode = resolveJarmResponseContext(c, paramsWith('query.jwt'), client, REDIRECT_URI, 'state-1', TEST_ISSUER);
+      const mode = resolveJarmResponseContext(deps, paramsWith('query.jwt'), client, REDIRECT_URI, 'state-1', TEST_ISSUER);
       const redirectResponse = await mode!.respond(REDIRECT_URI, { code: 'code-1' });
       expect(redirectResponse).toMatchObject({ method: 'redirect', location: expect.any(String) });
       const location = new URL(locationOf(redirectResponse));
@@ -72,19 +73,19 @@ describe('resolveJarmResponseContext', () => {
 
     // JARM §2.3.4: for response_type=code, jwt means query.jwt.
     it('should answer in query.jwt for the jwt shorthand', async () => {
-      const c = await contextWithKeys();
+      const deps = await dependenciesWithKeys();
 
-      const mode = resolveJarmResponseContext(c, paramsWith('jwt'), client, REDIRECT_URI, 'state-1', TEST_ISSUER);
+      const mode = resolveJarmResponseContext(deps, paramsWith('jwt'), client, REDIRECT_URI, 'state-1', TEST_ISSUER);
 
       expect(mode?.name).toBe('query.jwt');
     });
 
     // JARM §2.3.2 / §2.3.3 are not implemented: the rejection is a redirectable error.
     it('should reject response_mode=fragment.jwt with a redirectable invalid_request', async () => {
-      const c = await contextWithKeys();
+      const deps = await dependenciesWithKeys();
 
       const resolving = () =>
-        resolveJarmResponseContext(c, paramsWith('fragment.jwt'), client, REDIRECT_URI, 'state-1', TEST_ISSUER);
+        resolveJarmResponseContext(deps, paramsWith('fragment.jwt'), client, REDIRECT_URI, 'state-1', TEST_ISSUER);
 
       expect(resolving).toThrow(AuthorizationError);
       expect(resolving).toThrow(
@@ -103,7 +104,7 @@ describe('resolveJarmResponseContext', () => {
     // id_token (unencrypted), and §2.3.4 answers jwt for them with
     // fragment.jwt: the Implicit Flow refuses those modes in the fragment.
     it('should leave every JWT response mode of id_token and id_token token to the feature of the response type', async () => {
-      const c = await contextWithKeys();
+      const deps = await dependenciesWithKeys();
 
       const modes = [
         ['query.jwt', 'id_token'],
@@ -111,7 +112,7 @@ describe('resolveJarmResponseContext', () => {
         ['fragment.jwt', 'token id_token'],
         ['jwt', 'token'],
       ].map(([responseMode, responseType]) =>
-        resolveJarmResponseContext(c, paramsWith(responseMode, responseType), client, REDIRECT_URI, 'state-1', TEST_ISSUER),
+        resolveJarmResponseContext(deps, paramsWith(responseMode, responseType), client, REDIRECT_URI, 'state-1', TEST_ISSUER),
       );
 
       expect(modes).toEqual([undefined, undefined, undefined, undefined]);

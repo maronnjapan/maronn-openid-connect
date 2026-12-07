@@ -13,7 +13,8 @@
  *     since Next.js renders no React from a Route Handler), and the
  *     assembly of the app and of the dependencies (app.ts, apply.ts, cors.ts,
  *     endpoints/handler.ts, provider.ts, the connections of db/, the feature
- *     registry). It may use Hono and Next.js.
+ *     registry, and edge.ts: the functions of the app that take the Request,
+ *     which stay out of the dependencies). It may use Hono and Next.js.
  *   - the shared side: every other file (the steps, the functions under them,
  *     the logic of the features, the stores and the resolvers). Hono and
  *     Next.js run the same files, at the same path under oidc-provider/ and
@@ -61,8 +62,8 @@ export const RULES = [
 const HONO_ROOT = 'apps/hono/src/oidc-provider';
 const NEXTJS_ROOT = 'apps/nextjs/src/app';
 const NEXTJS_SHARED_ROOT = `${NEXTJS_ROOT}/_oidc-provider`;
-/** The edge modules both trees have, by their path under the shared root. */
-const COMMON_EDGE = new Set(['db/index.ts', 'features/feature.ts', 'features/enabled.ts']);
+/** The edge modules of either tree, by the same path under its shared root. */
+const COMMON_EDGE = new Set(['db/index.ts', 'edge.ts', 'features/feature.ts', 'features/enabled.ts']);
 /** The edge modules of the Hono tree. */
 const HONO_EDGE = new Set(['app.ts', 'apply.ts', 'cors.ts', 'endpoints/handler.ts']);
 /** The edge modules of _oidc-provider/ in Next.js. */

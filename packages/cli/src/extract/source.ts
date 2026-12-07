@@ -53,12 +53,49 @@ function bindingNames(clause: string): string[] {
     const namespace = /^\*\s+as\s+([\w$]+)$/.exec(part);
     names.push(namespace?.[1] ?? part);
   }
-  for (const entry of (named?.[1] ?? '').split(',').map((value) => value.trim()).filter(Boolean)) {
-    const withoutType = entry.replace(/^type\s+/, '');
-    const alias = /\s+as\s+([\w$]+)$/.exec(withoutType);
-    names.push(alias?.[1] ?? withoutType);
+  for (const entry of namedEntries(named?.[1] ?? '')) {
+    names.push(namedBinding(entry));
   }
   return names;
+}
+
+/** The entries between the braces of a named import (`type A`, `b as c`, ...), without the commas. */
+function namedEntries(inside: string): string[] {
+  return inside.split(',').map((value) => value.trim()).filter(Boolean);
+}
+
+/** The local name an entry of a named import binds: the alias after `as`, else the imported name. */
+function namedBinding(entry: string): string {
+  const withoutType = entry.replace(/^type\s+/, '');
+  const alias = /\s+as\s+([\w$]+)$/.exec(withoutType);
+  return alias?.[1] ?? withoutType;
+}
+
+/**
+ * Drop from the named imports the entries whose local name keep() rejects,
+ * in each import that still binds a name keep() accepts. An import none of
+ * whose names are kept is left for removeImports() to remove whole, and a
+ * default or namespace binding is left as it is. A named list on one line
+ * stays on one line; a list over several lines keeps one entry per line.
+ */
+export function removeImportedNames(source: string, keep: (name: string) => boolean): string {
+  let result = source;
+  for (const declaration of parseImports(source).reverse()) {
+    if (declaration.names.every(keep) || !declaration.names.some(keep)) continue;
+    const text = result.slice(declaration.start, declaration.end);
+    const replaced = text.replace(/(,[ \t]*)?\{([^}]*)\}/, (whole, comma: string | undefined, inside: string) => {
+      const kept = namedEntries(inside).filter((entry) => keep(namedBinding(entry)));
+      if (kept.length === namedEntries(inside).length) return whole;
+      // Only a default or namespace binding is left: `a, { b }` becomes `a`.
+      if (kept.length === 0) return comma === undefined ? '{}' : '';
+      const list = inside.includes('\n')
+        ? `{\n${kept.map((entry) => `${/\n([ \t]*)\S/.exec(inside)?.[1] ?? '  '}${entry},`).join('\n')}\n}`
+        : `{ ${kept.join(', ')} }`;
+      return `${comma ?? ''}${list}`;
+    });
+    result = result.slice(0, declaration.start) + replaced + result.slice(declaration.end);
+  }
+  return result;
 }
 
 /** Remove the declarations the predicate selects, whole lines included. */

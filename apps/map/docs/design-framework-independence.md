@@ -120,6 +120,11 @@ Cookie 以外の値でセッションを探す利用者は、次の 3 つで値�
 項目を足したのに取り出す関数を渡していなければ、型検査で落ちる。
 `cookie` は利用者の関数の値で上書きできない（既定のリゾルバが読む値を保つため）。
 
+`SessionRequestInput` は共有側の `session.ts` に置き、取り出す関数は縁の `edge.ts` の `ProviderEdge` に置く。
+取り出す関数は `Request` を受け取るので、ステップに渡す依存（`ProviderDependencies`）には入れない。
+Hono は `setRequestContext()` が依存の隣に `ProviderEdge` を入れ、`/authorize` の `page.ts` が `edgeOf(c)` で取り出して処理本体に渡す。
+処理本体のブロックは、マッパー（`endpoints/authorize/request.ts` の `sessionRequestInputOf()`）で、利用者の関数の値の後に `Cookie` ヘッダーを入れた値を作り、ステップに渡す。
+
 ## レスポンス
 
 - ステップは `Response` を作らず、記述（`EndpointResponse`。`status`、`headers`、`body` か `text`）を返す。
@@ -216,7 +221,7 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 3. マッパー（`request.ts`）は `throw` を書かず、型以外を import しない。
 4. Next.js に移したエンドポイントは、step id の並びが Hono と Next.js で一致し、共有側のファイルが両方のツリーで一致する。
 
-どのファイルが縁かはパスで決まる。ハンドラー（Hono の `pipeline.ts`・`page.ts`、Next.js の `route.ts` と Server Action）、`endpoint.ts`、マッパー（`request.ts`）、画面と応答（`*.tsx`、Hono の `pages/`、Next.js の `http.ts`・`html.ts` と、Route Handler が HTML で返す画面の `screens.ts`）、組み立て（Hono の `app.ts`・`apply.ts`・`cors.ts`・`endpoints/handler.ts`、Next.js の `provider.ts`、`db/` の接続、機能の登録の `feature.ts`・`enabled.ts`）が縁で、ほかは共有側である。
+どのファイルが縁かはパスで決まる。ハンドラー（Hono の `pipeline.ts`・`page.ts`、Next.js の `route.ts` と Server Action）、`endpoint.ts`、マッパー（`request.ts`）、画面と応答（`*.tsx`、Hono の `pages/`、Next.js の `http.ts`・`html.ts` と、Route Handler が HTML で返す画面の `screens.ts`）、組み立て（Hono の `app.ts`・`apply.ts`・`cors.ts`・`endpoints/handler.ts`、Next.js の `provider.ts`、`db/` の接続、機能の登録の `feature.ts`・`enabled.ts`、`Request` を受け取る利用者の関数を持つ `edge.ts`）が縁で、ほかは共有側である。
 Next.js は Route Handler から React を描画しないので、Route Handler が返す画面（device、CIBA、RP-Initiated Logout）は `screens.ts` が HTML で描き、Hono の `views.tsx` と `page.tsx` の応答に当たる縁として扱う。
 `screens.ts` は、ステップが返した結果を画面と応答にするだけにし、ストアを読むなどの処理はステップに置く（CIBA の保留中の一覧は、ステップが `listPendingRequests()` で作り、`screens.ts` の `pendingRequestsScreen()` は受け取った一覧を描くだけである）。
 Next.js の `_oidc-provider/` の外にあっても、縁でないファイルは共有側として検査し、横展開（「進め方」の 4）で `_oidc-provider/` の共有のファイルか縁に移す（`authorize/response-mode.ts` は同意画面の横展開で `_oidc-provider/endpoints/authorize/response-mode.ts` に移した。`cookies()` で OP のセッションを始めていた `login/session.ts` は、Google でのログインの横展開で、コールバックがログインのステップを呼ぶようになって消した）。

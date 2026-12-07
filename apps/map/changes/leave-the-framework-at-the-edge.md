@@ -33,14 +33,6 @@ Next.js の `provider.ts` も同じ型を返せるよう、組み立てを `c.se
 リクエストコンテキストの型を `any` で受けず、縁から渡される不透明な値として扱う。
 `storage` の関数と `createDatabase()` に渡すだけで、中は読まない。
 
-## setRequestContext <!-- hono:oidc-provider/app.ts#setRequestContext -->
-
-<!-- 自動要約: 処理 `let signingKeys`: `SigningKey[]` を `ProviderSigningKeys` に変えた / `options.signingKeyProvider.getSigningKeys()` の呼び出し を `loadSigningKeys()` の呼び出し に置き換えた / 処理 `const idProvider = options.idTokenSigningKeyProvi…` を消した / `idProvider.getSigningKeys()` の呼び出し を消した / 処理 `const uiProvider = options.userinfoSigningKeyProv…` を消した / `uiProvider.getSigningKeys()` の呼び出し を消した -->
-<!-- 届く先: なし -->
-組み立てを `createProviderDependencies()` に任せ、結果を `c.set('provider', …)` で一つにまとめて入れる。
-依存を引数で受け取るように移していないステップのため、移し終えるまで同じ値を名前ごとにも入れる。
-署名鍵を読めないときに何も入れずに 503 を返す振る舞いは変えない。
-
 ## dependenciesOf <!-- hono:oidc-provider/endpoints/handler.ts#dependenciesOf -->
 
 <!-- 自動要約: 関数を足した -->
@@ -151,15 +143,6 @@ token を依存の上で動かす前に、下の helper を先に移す。
 クライアントを、鍵を求められたときに依存の `clientResolver` で探す。
 依存の組み立てが機能の値を先に重ねるので、呼ばれた時点の値を `c.get()` で読んでいたときと同じクライアントを見る。
 
-## verifyIdTokenHint <!-- hono:oidc-provider/endpoints/authorize/steps/verify-id-token-hint.ts#verifyIdTokenHint -->
-
-<!-- 自動要約: `idTokenHintJwks()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した / 条件 `jwks === undefined` を消した / JSDoc を変えた -->
-<!-- 届く先: hono:authorize -->
-`idTokenHintJwks()` に依存を渡す。
-このステップはまだ `c` を受け取るので、`dependenciesOf(c)` で渡す。
-依存の組み立てが ID トークンの署名鍵を必ず入れ、`idTokenHintJwks()` が鍵の集合を必ず返すようになったので、鍵が無いときの分岐（`jwksProvider is not configured`）は起きなくなり、消した。
-その分岐だけを確かめていたテストも消し、鍵の集合を読めないときのテストは `jwksProvider` をオプションで渡す形に変えた。
-
 ## verifyDpopRequestProof <!-- hono:oidc-provider/features/dpop/proof.ts#verifyDpopRequestProof -->
 
 <!-- 自動要約: 宣言を `verifyDpopRequestProof(c, proof, target)` から `verifyDpopRequestProof(deps, proof, target)` に変えた / 処理 `const config = deps.config`: 式を書き換えた / `await validateDpopProofNonce()` の呼び出し: 引数の 式を書き換えた / `dpopNonceKeyOf()` の呼び出し: 引数の 式を書き換えた / `await consumeDpopProofJti()` の呼び出し: 引数の 式を書き換えた / JSDoc を変えた -->
@@ -175,15 +158,6 @@ token、PAR、UserInfo の DPoP proof の検査が共有する関数を、使う
 `nonce` を受け付けた時刻もリクエストコンテキストに入れず、戻り値で返す。
 後の DPoP proof の検査がその時刻を引数で受け取れば、リクエストの中で値を持ち回る `c.set()` が要らなくなる。
 nonce を作る前に拒否する二つの場合（`DPoP` ヘッダーの形が違う、秘密が短い）に nonce を付けない順序は変えない。
-
-## resolveRequestObject <!-- hono:oidc-provider/features/request-object/steps/resolve-request-object.ts#resolveRequestObject -->
-
-<!-- 自動要約: `getClientKeyResolver()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した -->
-<!-- 届く先: hono:authorize -->
-`getClientKeyResolver()` に依存を渡す。
-このステップはまだ `c` を受け取るので、`dependenciesOf(c)` で渡す。
-テストは、`outboundFetch` を組み立ての後に `c.set()` で差し替えず、オプションで渡す形に変えた。
-ステップが読む依存は、組み立てのときに決まるためである。
 
 ## processEndSessionRequest <!-- hono:oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts#processEndSessionRequest -->
 
@@ -442,15 +416,6 @@ Next.js の `provider.ts` が、Hono と同じ型の依存（`ProviderDependenci
 <!-- 届く先: なし -->
 Next.js の Route Handler とページが、Hono と同じ型の依存を受け取って共有のステップへ渡すための関数。署名鍵の読み込み（今の `[load-signing-keys]` のブロック）を依存の組み立てに移した。読み込めなければ `undefined` を返すので、Route Handler は 503（`signingKeysUnavailable()`）で、ページはエラー画面で止める。移したエンドポイントから使う。まだ移していない Route Handler は、モジュール変数を読み続ける。
 
-## validateAuthorizationRequestParams <!-- hono:oidc-provider/endpoints/authorize/steps/validate-request.ts#validateAuthorizationRequestParams -->
-
-<!-- 自動要約: `validateResponseType()` の呼び出し: 引数の `supportedResponseTypes` を `supportedResponseTypesOf` に変えた / `validateResponseType()` の呼び出し: 引数の `features` を足した / `supportedResponseTypes()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
-<!-- 届く先: hono:authorize -->
-OP が応答するレスポンスタイプの一覧を、`endpoints/authorize/response-type.ts` の `supportedResponseTypes()` の代わりに、機能の登録簿の `supportedResponseTypesOf(features)` から得る。ディスカバリーの `build-metadata` のステップを Next.js と同じ内容で共有するために、一覧を求める関数を、両方のツリーにある `features/feature.ts` へ移した。一覧（`code` と、機能が応答するレスポンスタイプ）は変わらない。
-
-<!-- 関連するテスト（64）: should assemble the validated request from every parameter of the request / should accept a scope without openid as an OAuth 2.0 request / should set redirectUriExplicit to false when the request left redirect_uri out / should read the parameters of the Request Object overlay instead of the query / should reject the request parameter with request_not_supported when there is no Request Object overlay / should reject a request of a confidential client without code_challenge with invalid_request / should reject a scope without openid with invalid_scope when requireOpenIdScope is set / should reject a request without scope with invalid_scope / should reject a response type other than code without openid with invalid_scope / should reject a scope the client is not registered for with invalid_scope ほか 54。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 受け付けるレスポンスタイプの一覧は変わらず、一覧を求める関数の置き場所が変わっただけなので、既存のテストがそのまま確かめる。一覧そのものは `features/feature.test.ts` の `supportedResponseTypesOf` のテストで確かめる。
-
 ## validateRegistrationMetadata <!-- hono:oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.ts#validateRegistrationMetadata -->
 
 <!-- 自動要約: 宣言を `validateRegistrationMetadata(c, metadata)` から `validateRegistrationMetadata(deps, metadata)` に変えた / 処理 `const config = deps.dynamicClientRegistrationConf…`: 式を書き換えた / 処理 `const providerConfig = deps.config`: 式を書き換えた / `supportedResponseTypes()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた / `validateClientMetadata()` の呼び出し: 引数の 式を書き換えた / `signingAlgsOf()` の呼び出し: 引数の 式を書き換えた（2 箇所） -->
@@ -526,16 +491,6 @@ Hono と同じ内容の共有のステップ。今までと同じく、`Cache-Co
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:discovery, nextjs:authorize, nextjs:register -->
 Hono の登録簿と同じ名前と結果の関数。共有のステップ（`build-metadata`）が両方のツリーで同じ import になるように足した。Next.js の認可リクエストの検証と動的クライアント登録も、自分で並べていた `['code', ...responseTypesOf(features)]` の代わりにこれを使う。
-
-## authorize <!-- nextjs:app/authorize/route.ts#authorize -->
-
-<!-- 自動要約: `validateResponseType()` の呼び出し: 引数の 式を書き換えた / `responseTypesOf()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
-<!-- 届く先: nextjs:authorize -->
-OP が応答するレスポンスタイプの一覧を、自分で並べていた `['code', ...responseTypesOf(features)]` の代わりに、Hono と同じ `supportedResponseTypesOf(features)` から得る。値は変わらない。
-`id_token_hint` を検証する JWK Set は、`provider.ts` の `idTokenHintJwks(keys)` の代わりに、Hono と同じ共有の `id-token-hint-jwks.ts` の `idTokenHintJwks()` に、`assembledDependencies` と読み込んだ ID トークンの署名鍵を渡して得る。返す JWK Set は変わらない。
-
-<!-- 関連するテスト（36）: should let the authorization endpoint use the request_uri once / should redirect invalid_request with the state for a dpop_jkt that is not a thumbprint, and store no transaction / should keep the confirmation in the transaction the login and consent screens continue / should store the transaction of a request without dpop_jkt, or with an empty one, without cnf / should bind the transaction to the dpop_jkt of the signed Request Object, not to the one of the query / should bind the transaction to the dpop_jkt pushed to the PAR endpoint / should bind the code issued for SSO with prior consent to dpop_jkt / should bind the code the consent screen issues from the transaction of the request / should exchange the code only with a proof of the key of dpop_jkt (RFC 9449 Figure 5) / should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request ほか 26。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 受け付けるレスポンスタイプの一覧と、`id_token_hint` を検証する JWK Set は変わらないので、既存のルートのテストがそのまま確かめる。一覧そのものは `features/feature.test.ts` の `supportedResponseTypesOf` のテストで確かめる。
 
 ## GET <!-- nextjs:app/.well-known/jwks.json/route.ts#GET -->
 
@@ -2527,15 +2482,6 @@ URL の `transaction_id` の値の一覧から、照合に使う値を選ぶ。�
 <!-- 届く先: hono:authorize -->
 RS256 の鍵を、リクエストコンテキストの `signingKeys` の代わりに、依存の `signingKeys`（同じ配列）から選ぶ。依存の組み立てが署名鍵を必ず配列で入れるので、`?? []` は外した。選ぶ鍵と、RS256 の鍵がないときに投げるエラーは変わらない。
 
-## resolveJarmResponseContext <!-- hono:oidc-provider/features/jarm/steps/resolve-jarm-response-mode.ts#resolveJarmResponseContext -->
-
-<!-- 自動要約: `return jarmResponseMode({ issuer, clientId, signi…`: 引数の `c` を `dependenciesOf(c)` に変えた / `dependenciesOf()` の呼び出し を足した / `selectJarmSigningKey()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / `jarmResponseMode()` の呼び出し: 引数の `c` を `dependenciesOf(c)` に変えた / JSDoc を変えた -->
-<!-- 届く先: hono:authorize -->
-`selectJarmSigningKey()` が依存を受け取るようになったので、`dependenciesOf(c)` で受け取った依存を渡す。このステップは `/authorize` を移すまで `c` を受け取る。返すレスポンスモードと、署名に使う鍵は変わらない。
-
-<!-- 関連するテスト（49）: should answer in the plain query response when response_mode is absent / should answer in no JARM response mode for response_mode=form_post / should answer in query.jwt for response_mode=query.jwt, signed for the client and issuer / should answer in query.jwt for the jwt shorthand / should reject response_mode=fragment.jwt with a redirectable invalid_request / should leave every JWT response mode of id_token and id_token token to the feature of the response type / should redirect to the login screen of the issuer with the transaction cookie / should build the screen URL on the issuer rather than on the host of the request / should accept the authorization request as a form POST / should redirect to the consent screen with the transaction cookie when the signed-in End-User has not consented ほか 39。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: テストの準備（`contextWithKeys()`）を、依存の入ったコンテキストを作る `providerContext()` に変えた。返すレスポンスモードと JWT は変わらないので、各テストの期待は変えない。
-
 ## plainQueryResponse <!-- nextjs:app/_oidc-provider/endpoints/authorize/response-mode.ts#plainQueryResponse -->
 
 <!-- 自動要約: 関数を足した -->
@@ -3120,3 +3066,186 @@ Hono と同じ内容の共有のステップ。今までルートが続けて呼
 <!-- 届く先: hono:authorize, nextjs:authorize -->
 `SessionResolver` に、セッションを探すために渡す値の型の型引数 `TInput`（既定は `Request`）を足したので、同じ型引数を受け取り、受け取った値をそのまま `sessionResolver.resolve()` に渡す形にした。認可エンドポイントのステップが、受信した `Request` の代わりにリクエストから取り出した値（`Cookie` ヘッダーの値）を渡せるようにするためで、設計の文書（`apps/map/docs/design-framework-independence.md` の「セッションを探す値」）で決めた。
 既定の型引数が今までの型なので、今までどおり `Request` を渡す呼び出し（生成コードの認可エンドポイントを含む）は、型も振る舞いも変わらない。第 3 引数の名前が `request` から `input` に変わっただけである。
+
+## processAuthorizationRequest <!-- hono:oidc-provider/endpoints/authorize/pipeline.ts#processAuthorizationRequest -->
+
+<!-- 自動要約: 宣言を `processAuthorizationRequest(c)` から `processAuthorizationRequest(deps, request, edge)` に変えた / 処理 `const issuer = deps.config.issuer`: `c` を `deps` に変えた / 処理 `const issuer = deps.config.issuer`: `get('config')` を `config` に変えた / `parseAuthorizationRequest()` の呼び出し: 引数の 式を書き換えた / `authorizationHttpRequestOf()` の呼び出し を足した / `resolvePushedAuthorizationRequest()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:authorize -->
+ステップに、リクエストコンテキスト `c` の代わりに依存（`deps`）と、リクエストから取り出した値を渡す。`page.ts` が、依存、Web 標準の `Request`、縁だけが使う利用者の関数（`ProviderEdge`）を渡す。認可リクエストの HTTP の値は `request.ts` の `authorizationHttpRequestOf()` が、OP のセッションを探す値は `sessionRequestInputOf()` が取り出す。
+セッションを探す値は、`prompt=none` と SSO のブロックの中でそれぞれ取り出す。どちらも外せるブロックなので、フロー文書で両方を外すと `edge` は読まれない引数になり、生成で `_edge` になる。ステップの順序、ブロックの目印、`catch` がリクエストの求めたレスポンスモードでエラーを返すことは変えない。
+
+## authorizationHttpRequestOf <!-- hono:oidc-provider/endpoints/authorize/request.ts#authorizationHttpRequestOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:authorize -->
+認可リクエストの解析（`[parse-request]`）が読む値（HTTP メソッド、URL、`Content-Type` ヘッダー、`POST` のボディ）を `Request` から取り出すマッパー。ステップに `Request` を渡さないために足した。
+ボディは `POST` のときだけ、`Content-Type` を確かめる前に一度だけ読む（設計の文書の「本文を読む位置」）。Hono の `c.req.text()` のキャッシュを通らないので、OP の前段でミドルウェアがボディを読み終えていると読めない。そのときは null を入れ、`parseAuthorizationRequest()` が投げる例外で `server_error`（500）になる。
+
+## sessionRequestInputOf <!-- hono:oidc-provider/endpoints/authorize/request.ts#sessionRequestInputOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:authorize -->
+`prompt=none` と SSO のステップが `sessionResolver` に渡す値（`SessionRequestInput`）を作るマッパー。セッションのリゾルバに `Request` を渡さないために足した（設計の文書の「セッションを探す値」）。
+`Cookie` ヘッダーのほかは、利用者が `customSessionRequestInputOf` で取り出した値を使う。`cookie` は利用者の値の後に入れるので、利用者の関数が `cookie` を返しても、既定のリゾルバが読む値は変わらない。ボディは読まない。
+
+## completePromptNoneRequest <!-- hono:oidc-provider/endpoints/authorize/steps/authenticate-silently.ts#completePromptNoneRequest -->
+
+<!-- 自動要約: 宣言を `completePromptNoneRequest(c, input)` から `completePromptNoneRequest(deps, input, sessionRequest)` に変えた / 処理 `const errorResponse = (…) => …`: 式を書き換えた / `resolvePromptNoneSession()` の呼び出し: 引数 `deps.sessionResolver` を足した / `resolvePromptNoneSession()` の呼び出し: 引数 `sessionRequest` を足した / `resolvePromptNoneSession()` の呼び出し: 引数 `sessionResolver` を消した / `resolvePromptNoneSession()` の呼び出し: 引数 `c.req.raw` を消した -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、使う依存（`transactionStore`、`sessionResolver`、`consentResolver`）と、マッパーが取り出したセッションを探す値（`SessionRequestInput`）を受け取る。core の `resolvePromptNoneSession()` には、`Request` の代わりにその値を渡す。
+依存の型がどちらのリゾルバも必ず持ち、`createApp()` が既定のリゾルバで埋めるので、リゾルバが無いときの分岐（`login_required` と `consent_required`）には届かなくなり、消した。その分岐だけを確かめていたテストも消した。ほかの判定と返す結果は変えない。
+
+## createAuthorizationTransaction <!-- hono:oidc-provider/endpoints/authorize/steps/create-transaction.ts#createAuthorizationTransaction -->
+
+<!-- 自動要約: 宣言を `createAuthorizationTransaction(c, validatedRequest, responseMode, codeConfirmat…` から `createAuthorizationTransaction(deps, validatedRequest, responseMode, codeConfir…` に変えた / 処理 `const stored = responseMode ? { ...transaction, r…` を足した / `transactionStore.put()` を `deps.transactionStore.put()` に置き換えた / `await deps.transactionStore.put()` の呼び出し: 引数の 式を書き換えた / 処理 `const transactionStore = c.get('transactionStore')` を消した -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、使う依存（`transactionStore`）だけを受け取る。ストアに型が付いたので、`responseMode` を足したトランザクションを、それを持てる型（`ResponseModeTransaction`）の値にしてから保存する。保存する値と返す値は変わらない。
+
+## issueAuthorizationCodeResponse <!-- hono:oidc-provider/endpoints/authorize/steps/issue-authorization-code.ts#issueAuthorizationCodeResponse -->
+
+<!-- 自動要約: 宣言を `issueAuthorizationCodeResponse(c, input)` から `issueAuthorizationCodeResponse(deps, input)` に変えた / `return responseType.respond(deps, input)`: 引数の `c` を `deps` に変えた / `responseType.respond()` の呼び出し: 引数の `c` を `deps` に変えた / `completeAuthTransaction()` の呼び出し: 引数の `deps.` を足した / `createAuthorizationCode()` の呼び出し: 引数の `deps.` を足した / `authCodeStore.set()` を `deps.authCodeStore.set()` に置き換えた -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに依存を受け取り、機能が応答するレスポンスタイプの `respond()` にも依存を渡す。トランザクションを消してから認可コードを保存し、グラントを記録する順序と、返す認可レスポンスは変えない。
+
+## parseAuthorizationRequest <!-- hono:oidc-provider/endpoints/authorize/steps/parse-request.ts#parseAuthorizationRequest -->
+
+<!-- 自動要約: 宣言を `parseAuthorizationRequest(c)` から `parseAuthorizationRequest(input)` に変えた / `parseAuthorizationRequestParams()` の呼び出し: 引数の `c` を `input` に変えた / JSDoc を変えた -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、マッパーが取り出した値（`AuthorizationHttpRequestInput`）を受け取る、同期の関数にした。返す結果（3 つの `bad_request` とパラメータ）は変えない。
+ボディはマッパーが先に読むので、`Content-Type` で拒否するリクエストも、ボディを読んでから拒否する。応答は変わらない。読めなかったボディ（null）は例外にし、今までボディを読めなかったときと同じく `server_error` で終わらせる。
+
+## parseAuthorizationRequestParams <!-- hono:oidc-provider/endpoints/authorize/steps/parse-request.ts#parseAuthorizationRequestParams -->
+
+<!-- 自動要約: 宣言を `parseAuthorizationRequestParams(c)` から `parseAuthorizationRequestParams(input)` に変えた / 条件 `input.method === 'POST'`: `c.req` を `input` に変えた / 処理 `const contentType = input.contentType ?? ''`: 式を書き換えた / 条件 `input.body === null` を足した（失敗で抜ける） / `return collectUniqueParams(new URLSearchParams(in…`: 引数の `raw` を `input.body` に変えた / `collectUniqueParams()` の呼び出し: 引数の `raw` を `input.body` に変えた -->
+<!-- 届く先: hono:authorize -->
+`parseAuthorizationRequest` と同じく、取り出した値からパラメータを読む。`POST` の `Content-Type` が違えば、ボディが読めなくても今までどおり null を返し（`bad_request` になる）、`Content-Type` が合うのにボディが null なら例外を投げる。`GET` と `HEAD` は今までどおり URL のクエリから読む。
+
+## resolveAuthorizationClient <!-- hono:oidc-provider/endpoints/authorize/steps/resolve-client.ts#resolveAuthorizationClient -->
+
+<!-- 自動要約: 宣言を `resolveAuthorizationClient(c, params)` から `resolveAuthorizationClient(deps, params)` に変えた / `resolveClientForAuthorization()` の呼び出し: 引数の `deps.` を足した / 処理 `const clientResolver = c.get('clientResolver')` を消した -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、使う依存（`clientResolver`）だけを受け取る。`c.get('clientResolver')` で読んでいたのと同じ値で、クライアントを特定する手順と投げるエラーは変えない。
+
+## authorizationErrorOutcome <!-- hono:oidc-provider/endpoints/authorize/steps/respond-error.ts#authorizationErrorOutcome -->
+
+<!-- 自動要約: 宣言を `authorizationErrorOutcome(c, error, responseMode)` から `authorizationErrorOutcome(deps, error, responseMode)` に変えた / `return { kind, response }`: `c` を `deps` に変えた / `return { kind, response }`: `get('config')` を `config` に変えた / `buildErrorResponse()` の呼び出し: 引数の 式を書き換えた -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、使う依存（`config`）だけを受け取る。エラーの認可レスポンスに付ける `iss` は、今までと同じ設定の issuer である。例外を結果に変える規則は変えない。
+
+## reuseExistingSession <!-- hono:oidc-provider/endpoints/authorize/steps/reuse-session.ts#reuseExistingSession -->
+
+<!-- 自動要約: 宣言を `reuseExistingSession(c, input)` から `reuseExistingSession(deps, input, sessionRequest)` に変えた / `sessionResolver.resolve()` を `deps.sessionResolver.resolve()` に置き換えた / `deps.sessionResolver.resolve()` の呼び出し: 引数の 式を書き換えた / 条件 `!promptValues.includes('consent')`: `consentResolver !== undefined &&` を消した / 条件 `!promptValues.includes('consent')`: `deps.` を足した / `consentResolver.hasConsent()` を `deps.consentResolver.hasConsent()` に置き換えた -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、使う依存（`sessionResolver`、`consentResolver`、`authSessionStore`）と、セッションを探す値（`SessionRequestInput`）を受け取る。
+`completePromptNoneRequest` と同じ理由で、セッションのリゾルバが無いときの分岐と、同意のリゾルバが無いときに同意画面へ進める条件を消した。どちらのリゾルバも必ずあるので、判定と返す結果は変わらない。
+
+## rejectCombinedPromptNone <!-- hono:oidc-provider/endpoints/authorize/steps/validate-prompt-combination.ts#rejectCombinedPromptNone -->
+
+<!-- 自動要約: 宣言を `rejectCombinedPromptNone(c, promptValues, transactionId, transaction, issuer, r…` から `rejectCombinedPromptNone(deps, promptValues, transactionId, transaction, issuer…` に変えた / `transactionStore.delete()` を `deps.transactionStore.delete()` に置き換えた / 処理 `const transactionStore = c.get('transactionStore')` を消した -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、使う依存（`transactionStore`）だけを受け取る。拒否するときにトランザクションを消すことと、返すエラーは変えない。
+
+## validateAuthorizationRequestParams <!-- hono:oidc-provider/endpoints/authorize/steps/validate-request.ts#validateAuthorizationRequestParams -->
+
+<!-- 自動要約: 宣言を `validateAuthorizationRequestParams(c, input)` から `validateAuthorizationRequestParams(deps, input)` に変えた / 処理 `const { config } = deps`: 式を書き換えた / `validateResponseType()` の呼び出し: 引数の `supportedResponseTypes` を `supportedResponseTypesOf` に変えた / `validateResponseType()` の呼び出し: 引数の `features` を足した / `supportedResponseTypes()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた -->
+<!-- 届く先: hono:authorize -->
+OP が応答するレスポンスタイプの一覧を、`endpoints/authorize/response-type.ts` の `supportedResponseTypes()` の代わりに、機能の登録簿の `supportedResponseTypesOf(features)` から得る。ディスカバリーの `build-metadata` のステップを Next.js と同じ内容で共有するために、一覧を求める関数を、両方のツリーにある `features/feature.ts` へ移した。一覧（`code` と、機能が応答するレスポンスタイプ）は変わらない。
+ステップは `c` の代わりに、使う依存（`config`）だけを受け取る。検証する内容と順序は変えない。
+
+## verifyIdTokenHint <!-- hono:oidc-provider/endpoints/authorize/steps/verify-id-token-hint.ts#verifyIdTokenHint -->
+
+<!-- 自動要約: 宣言を `verifyIdTokenHint(c, transactionId, transaction, issuer, responseMode)` から `verifyIdTokenHint(deps, transactionId, transaction, issuer, responseMode)` に変えた / `idTokenHintJwks()` の呼び出し: 引数の `c` を `deps` に変えた / 条件 `jwks === undefined` を消した / `transactionStore.delete()` を `deps.transactionStore.delete()` に置き換えた / 処理 `const transactionStore = c.get('transactionStore')` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、使う依存（`transactionStore`、`jwksProvider`、`idTokenSigningKeys`）だけを受け取り、`idTokenHintJwks()` に依存を渡す。
+依存の組み立てが ID トークンの署名鍵を必ず入れ、`idTokenHintJwks()` が鍵の集合を必ず返すようになったので、鍵が無いときの分岐（`jwksProvider is not configured`）は起きなくなり、消した。その分岐だけを確かめていたテストも消し、鍵の集合を読めないときのテストは `jwksProvider` をオプションで渡す形に変えた。
+
+## resolveJarmResponseContext <!-- hono:oidc-provider/features/jarm/steps/resolve-jarm-response-mode.ts#resolveJarmResponseContext -->
+
+<!-- 自動要約: 宣言を `resolveJarmResponseContext(c, params, client, redirectUri, state, issuer)` から `resolveJarmResponseContext(deps, params, client, redirectUri, state, issuer)` に変えた / `return jarmResponseMode({ issuer, clientId, signi…`: 引数の `c` を `deps` に変えた / `selectJarmSigningKey()` の呼び出し: 引数の `c` を `deps` に変えた / `jarmResponseMode()` の呼び出し: 引数の `c` を `deps` に変えた / JSDoc を変えた -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、使う依存（`signingKeys`）だけを受け取り、依存を受け取るようになった `selectJarmSigningKey()` にそのまま渡す。返すレスポンスモードと、署名に使う鍵は変わらない。
+
+## resolvePushedAuthorizationRequest <!-- hono:oidc-provider/features/par/steps/resolve-pushed-request.ts#resolvePushedAuthorizationRequest -->
+
+<!-- 自動要約: 宣言を `resolvePushedAuthorizationRequest(c, params)` から `resolvePushedAuthorizationRequest(deps, params)` に変えた / `resolvePushedRequestUri()` の呼び出し: 引数の `deps.` を足した / 処理 `const parStore = c.get('parStore')` を消した -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、使う依存（`parStore`）だけを受け取る。プッシュしたリクエストを一度だけ展開することと、拒否するときのエラーは変えない。
+
+## fetchRequestUri <!-- hono:oidc-provider/features/request-object/steps/fetch-request-uri.ts#fetchRequestUri -->
+
+<!-- 自動要約: 宣言を `fetchRequestUri(c, params, client)` から `fetchRequestUri(deps, params, client)` に変えた / 処理 `const { config, outboundFetch } = deps`: 式を書き換えた / 処理 `const outboundFetch = c.get('outboundFetch')` を消した -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、使う依存（`config`、`outboundFetch`）だけを受け取る。テストは、`outboundFetch` を組み立ての後に `c.set()` で差し替えず、依存に入れて渡す形に変えた。取得の条件と拒否は変えない。
+
+## resolveRequestObject <!-- hono:oidc-provider/features/request-object/steps/resolve-request-object.ts#resolveRequestObject -->
+
+<!-- 自動要約: 宣言を `resolveRequestObject(c, params, client)` から `resolveRequestObject(deps, params, client)` に変えた / 処理 `const { config } = deps`: 式を書き換えた / `getClientKeyResolver()` の呼び出し: 引数の `c` を `deps` に変えた -->
+<!-- 届く先: hono:authorize -->
+`c` の代わりに、クライアントの鍵を読む依存（`ClientKeyResolverDependencies`）を受け取り、`getClientKeyResolver()` にそのまま渡す。
+テストは、`outboundFetch` を組み立ての後に `c.set()` で差し替えず、オプションで渡す形に変えた。ステップが読む依存は、組み立てのときに決まるためである。検証の内容と順序は変えない。
+
+## createStoreResolvers <!-- hono:oidc-provider/resolvers.ts#createStoreResolvers -->
+
+<!-- 自動要約: `SessionResolver.resolve` の実装: 式を書き換えた / JSDoc を変えた -->
+<!-- 届く先: hono:authorize -->
+`sessionResolver` が、`Request` の代わりにリクエストから取り出した値（`SessionRequestInput`）を受け取り、その `cookie` から `session_id` を読む。セッションを探す共有のステップに `Request` を渡さないためである（設計の文書の「セッションを探す値」）。読む Cookie と返すセッションは変わらない。
+
+## createStoreResolvers <!-- nextjs:app/_oidc-provider/resolvers.ts#createStoreResolvers -->
+
+<!-- 自動要約: `SessionResolver.resolve` の実装: 式を書き換えた / JSDoc を変えた -->
+<!-- 届く先: nextjs:authorize -->
+Hono と同じ内容の共有のファイルなので、`sessionResolver` は同じく、リクエストから取り出した値（`SessionRequestInput`）の `cookie` から `session_id` を読む。読む Cookie と返すセッションは変わらない。
+
+## authorize <!-- nextjs:app/authorize/route.ts#authorize -->
+
+<!-- 自動要約: `validateResponseType()` の呼び出し: 引数の 式を書き換えた / `responseTypesOf()` の呼び出し を `supportedResponseTypesOf()` の呼び出し に置き換えた / `validateIdTokenHint()` の呼び出し: 引数の `keys` を `{ ...assembledDependencies, idTokenSign…` に変えた / `idTokenHintJwks()` の呼び出し を `idTokenHintJwks()` の呼び出し に置き換えた / `resolvePromptNoneSession()` の呼び出し: 引数の 式を書き換えた / `sessionResolver.resolve()` の呼び出し: 引数の 式を書き換えた -->
+<!-- 届く先: nextjs:authorize -->
+OP が応答するレスポンスタイプの一覧を、自分で並べていた `['code', ...responseTypesOf(features)]` の代わりに、Hono と同じ `supportedResponseTypesOf(features)` から得る。値は変わらない。
+`id_token_hint` を検証する JWK Set は、`provider.ts` の `idTokenHintJwks(keys)` の代わりに、Hono と同じ共有の `id-token-hint-jwks.ts` の `idTokenHintJwks()` に、`assembledDependencies` と読み込んだ ID トークンの署名鍵を渡して得る。返す JWK Set は変わらない。
+`sessionResolver` と `resolvePromptNoneSession()` に、`Request` の代わりに `Cookie` ヘッダーの値（`{ cookie }`）を渡す。共有の `resolvers.ts` のリゾルバが `SessionRequestInput` を受け取るようになったためで、Next.js の認可エンドポイントを共有のステップに移すまでの形である。
+
+## createApp <!-- hono:oidc-provider/app.ts#createApp -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた -->
+<!-- 届く先: なし -->
+オプションの型を `CreateAppOptions` にした。`SessionRequestInput` に項目を足したのに `customSessionRequestInputOf` を渡さない呼び出しを、型検査で落とすためである。`OidcProviderOptions` は機能が広げるインターフェースのまま残す。組み立てる OP は変わらない。
+
+## noCustomSessionRequestInput <!-- hono:oidc-provider/app.ts#noCustomSessionRequestInput -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+`SessionRequestInput` に項目を足していないときの、値を取り出す関数の既定。項目を足すと `customSessionRequestInputOf` はオプションの型で必須になるので、項目があるのにこの関数が使われることはない。
+
+## providerEdgeOf <!-- hono:oidc-provider/app.ts#providerEdgeOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+`createApp()` / `applyOidc()` のオプションから縁の値（`ProviderEdge`）を作る。`customSessionRequestInputOf` が無ければ、空のオブジェクトを返す関数を入れる。`SessionRequestInput` に項目を足していなければ、それがそのまま足した値になる。
+
+## setRequestContext <!-- hono:oidc-provider/app.ts#setRequestContext -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / 処理 `let signingKeys`: `SigningKey[]` を `ProviderSigningKeys` に変えた / `options.signingKeyProvider.getSigningKeys()` の呼び出し を `loadSigningKeys()` の呼び出し に置き換えた / 処理 `const idProvider = options.idTokenSigningKeyProvi…` を消した / `idProvider.getSigningKeys()` の呼び出し を消した / 処理 `const uiProvider = options.userinfoSigningKeyProv…` を消した -->
+<!-- 届く先: なし -->
+組み立てを `createProviderDependencies()` に任せ、結果を `c.set('provider', …)` で一つにまとめて入れる。
+依存を引数で受け取るように移していないステップのため、移し終えるまで同じ値を名前ごとにも入れる。
+署名鍵を読めないときに何も入れずに 503 を返す振る舞いは変えない。
+依存の隣に、縁だけが使う値（`ProviderEdge`）を `c.set('providerEdge', …)` で入れる。`Request` を受け取る利用者の関数（`customSessionRequestInputOf`）を、共有のステップに渡す依存に入れないためである。
+`OidcProviderOptions` の代わりに `CreateAppOptions` を受け取る。`SessionRequestInput` に項目を足したのに、それを取り出す `customSessionRequestInputOf` を渡さない呼び出しを、型検査で落とすためである。
+
+## handleAuthorizationRequest <!-- hono:oidc-provider/endpoints/authorize/page.ts#handleAuthorizationRequest -->
+
+<!-- 自動要約: `return respond(…)`: 引数の 式を書き換えた / `dependenciesOf()` の呼び出し を足した / `edgeOf()` の呼び出し を足した / `processAuthorizationRequest()` の呼び出し: 引数 `dependenciesOf(c)` を足した / `processAuthorizationRequest()` の呼び出し: 引数 `c.req.raw` を足した / `processAuthorizationRequest()` の呼び出し: 引数 `edgeOf(c)` を足した -->
+<!-- 届く先: なし -->
+パイプラインに、`c` の代わりに依存（`dependenciesOf(c)`）、Web 標準の `Request`（`c.req.raw`）、縁の値（`edgeOf(c)`）を渡す。結果を HTTP のレスポンスにする `respond()` は変えない。
+
+## screenUrl <!-- hono:oidc-provider/endpoints/authorize/page.ts#screenUrl -->
+
+<!-- 自動要約: `dependenciesOf()` の呼び出し を足した / 処理 `const config = c.get('config')` を消した -->
+<!-- 届く先: なし -->
+ログイン画面と同意画面の URL を作る issuer を、`c.get('config')` の代わりに依存の設定から読む。値は同じである。
+
+## edgeOf <!-- hono:oidc-provider/endpoints/handler.ts#edgeOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+`setRequestContext()` が依存の隣に入れた縁の値（`ProviderEdge`）を、リクエストのコンテキストから取り出す。`Request` を受け取る利用者の関数を、ステップに渡す依存に入れないための入れ物である。入っていなければ組み立ての誤りなので、`dependenciesOf()` と同じく例外を投げる。

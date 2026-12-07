@@ -14,6 +14,22 @@ export const meta = step({
 });
 
 /**
+ * 認可リクエストから、このステップが読む値。
+ *
+ * 縁のマッパー（request.ts の `authorizationHttpRequestOf()`）が、加工しない値を入れる。
+ */
+export interface AuthorizationHttpRequestInput {
+  /** HTTP メソッド。`POST` ならパラメータをボディから、それ以外ならクエリから読む。 */
+  method: string;
+  /** リクエストの URL。`POST` でなければ、パラメータはこのクエリにある。 */
+  url: string;
+  /** `Content-Type` ヘッダーの値。無ければ null。 */
+  contentType: string | null;
+  /** `POST` のボディ。読めなかったときは null。`POST` でなければ読まないので null。 */
+  body: string | null;
+}
+
+/**
  * パラメータを集め、重複した名前があればそれも返す。
  *
  * 認可リクエストでは、同じパラメータを繰り返せない（OIDC Core 1.0 §3.1.2.1、RFC 6749 §3.1）。
@@ -42,24 +58,27 @@ function collectUniqueParams(
  * `POST` の `Content-Type` が `application/x-www-form-urlencoded` で始まらなければ、`null` を返す。
  * 重複した名前は、`collectUniqueParams()` が `duplicateKey` に入れて返す。
  *
+ * @throws {Error} `POST` のボディを読めなかったとき
  * @spec OIDC Core 1.0 §3.1.2.1
  * @spec OIDC Core 1.0 §13.2
  */
-async function parseAuthorizationRequestParams(
-  c: any,
-): Promise<{ params: Record<string, string>; duplicateKey?: string } | null> {
-  if (c.req.method === 'POST') {
-    const contentType = c.req.header('Content-Type') ?? '';
+function parseAuthorizationRequestParams(
+  input: AuthorizationHttpRequestInput,
+): { params: Record<string, string>; duplicateKey?: string } | null {
+  if (input.method === 'POST') {
+    const contentType = input.contentType ?? '';
     // `POST` は `application/x-www-form-urlencoded` で送る必要があるので、そうでなければ `null` を返す（OIDC Core 1.0 §13.2）。
     if (!contentType.toLowerCase().split(';')[0].trim().startsWith('application/x-www-form-urlencoded')) {
       return null;
     }
-    // 重複した名前を `URLSearchParams` で見つけられるよう、ボディをそのまま文字列で読む。
-    // `parseBody()` は、重複した名前を黙って一つにまとめてしまう。
-    const raw = await c.req.text();
-    return collectUniqueParams(new URLSearchParams(raw));
+    if (input.body === null) {
+      throw new Error('The body of the authorization request could not be read');
+    }
+    // 重複した名前を見つけられるよう、ボディを文字列のまま `URLSearchParams` で順にたどる。
+    // フォームを名前ごとにまとめる読み方は、重複した名前を黙って一つにしてしまう。
+    return collectUniqueParams(new URLSearchParams(input.body));
   }
-  return collectUniqueParams(new URL(c.req.url).searchParams);
+  return collectUniqueParams(new URL(input.url).searchParams);
 }
 
 /**
@@ -72,14 +91,15 @@ async function parseAuthorizationRequestParams(
  *
  * まだトランザクションが無いので、これらには画面ではなく JSON の OAuth のエラーレスポンスで応答する。
  *
+ * @throws {Error} `POST` のボディを読めなかったとき（パイプラインが `server_error` の結果にする）
  * @spec OIDC Core 1.0 §3.1.2.1
  * @spec OIDC Core 1.0 §13.2
  * @spec RFC 6749 §3.1
  */
-export async function parseAuthorizationRequest(
-  c: any,
-): Promise<{ params: AuthorizationRequestInput } | AuthorizationOutcome> {
-  const parsed = await parseAuthorizationRequestParams(c);
+export function parseAuthorizationRequest(
+  input: AuthorizationHttpRequestInput,
+): { params: AuthorizationRequestInput } | AuthorizationOutcome {
+  const parsed = parseAuthorizationRequestParams(input);
 
   if (parsed === null) {
     return { kind: 'bad_request', error: 'invalid_request', errorDescription: 'Authorization POST requests must use application/x-www-form-urlencoded' };

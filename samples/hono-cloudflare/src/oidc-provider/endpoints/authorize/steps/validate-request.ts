@@ -21,6 +21,7 @@ import {
   responseTypeIncludes,
   type ValidatedAuthorizationRequest,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { features } from '../../../features/enabled.js';
 import { supportedResponseTypesOf, tokenGrantsOf } from '../../../features/feature.js';
 import { findUnsupportedScopes } from '../../../scopes.js';
@@ -61,7 +62,7 @@ export const meta = step({
  * @spec RFC 6749 §3.3
  */
 export async function validateAuthorizationRequestParams(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config'>,
   input: {
     /** The parameters as sent (OAuth query parameters). */
     params: AuthorizationRequestInput;
@@ -80,7 +81,7 @@ export async function validateAuthorizationRequestParams(
 ): Promise<ValidatedAuthorizationRequest> {
   const { params, requestObjectClaims, client, redirectUri, state } = input;
   const effectiveParams = input.effectiveParams ?? params;
-  const config = c.get('config');
+  const { config } = deps;
 
   // `registration` には対応していないので拒否する（OIDC Core 1.0 §6.3）。
   // `request` は、前のステップでリクエストオブジェクトを処理したとき（`effectiveParams` があるとき）だけ通し、それ以外は拒否する。

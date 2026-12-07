@@ -5,20 +5,26 @@ import {
   authorizePath,
   CLIENT_ID,
   CODE_CHALLENGE,
+  defaultEdge,
   idTokenHintFor,
   jwtClaimsOf,
   NONCE,
   REDIRECT_URI,
   registerTestClient,
+  SESSION_ID,
   signIn,
   STATE,
   SUBJECT,
 } from '../../../test-support/authorize.js';
-import { providerContext, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
+import { formPost, providerDependencies, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
 import { rs256Key } from '../../../test-support/keys.js';
 import type { OidcProviderOptions } from '../../app.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
+import type { ProviderEdge } from '../../edge.js';
+import { createStoreResolvers } from '../../resolvers.js';
+import type { CustomSessionRequestInput, ProviderSessionResolver, SessionRequestInput } from '../../session.js';
+import type { ProviderStores } from '../../store.js';
 import { processAuthorizationRequest } from './pipeline.js';
 
 /** A database with the test client registered, and stores on it to set up sessions and consent. */
@@ -28,15 +34,15 @@ async function providerWithClient() {
   return { db, stores: createProviderStores(db) };
 }
 
-/** Run the authorization request through the pipeline as the provider does for GET /authorize. */
+/** Run the authorization request through the pipeline as the provider does for GET /authorize, with the default edge unless one is given. */
 async function authorize(
   db: MemoryDatabase,
   params: Record<string, string>,
-  input: { cookie?: string; options?: Partial<OidcProviderOptions> } = {},
+  input: { cookie?: string; options?: Partial<OidcProviderOptions>; edge?: ProviderEdge } = {},
 ) {
   const headers: Record<string, string> = input.cookie === undefined ? {} : { Cookie: input.cookie };
-  const { c } = await providerContext({ db, request: requestTo(authorizePath(params), { headers }), options: input.options });
-  return processAuthorizationRequest(c);
+  const { deps } = await providerDependencies({ db, options: input.options });
+  return processAuthorizationRequest(deps, requestTo(authorizePath(params), { headers }), input.edge ?? defaultEdge());
 }
 
 /** The ids of the stored transactions. */
@@ -85,6 +91,26 @@ function fragmentRedirectOf(outcome: unknown): { target: string; params: Record<
   return { target: url.origin + url.pathname + url.search, params: Object.fromEntries(new URLSearchParams(url.hash.slice(1))) };
 }
 
+/** A session resolver that looks the browser session up as the default one does (resolvers.ts), and the inputs it was given, in order. */
+function recordingSessionResolver(stores: ProviderStores): { sessionResolver: ProviderSessionResolver; inputs: SessionRequestInput[] } {
+  const inputs: SessionRequestInput[] = [];
+  const storeSessionResolver = createStoreResolvers(stores).sessionResolver;
+  return {
+    sessionResolver: {
+      resolve(input) {
+        inputs.push(input);
+        return storeSessionResolver.resolve(input);
+      },
+    },
+    inputs,
+  };
+}
+
+/** An edge whose customSessionRequestInputOf returns the values, as the edge of an app that added them to SessionRequestInput does. */
+function edgeReturning(values: CustomSessionRequestInput & Record<string, string>): ProviderEdge {
+  return { customSessionRequestInputOf: () => values };
+}
+
 describe('processAuthorizationRequest', () => {
   describe('Interactive authentication', () => {
     // OIDC Core 1.0 §3.1.2.3: without a session the End-User authenticates on the login screen.
@@ -119,6 +145,29 @@ describe('processAuthorizationRequest', () => {
 
       expect(outcome).toEqual({ kind: 'login', transactionId: transactionIdsOf(db)[0], cookies: [transactionCookie(transactionIdsOf(db)[0]!)] });
       expect(db.codes.size).toBe(0);
+    });
+
+    // OIDC Core 1.0 §3.1.2.1: the Authorization Endpoint supports POST too, with the
+    // parameters form-serialized in the body (§13.2).
+    it('should store the transaction of a form POST and continue on the login screen with its cookie, as for GET', async () => {
+      const { db } = await providerWithClient();
+      const { deps } = await providerDependencies({ db });
+
+      const outcome = await processAuthorizationRequest(deps, formPost('/authorize', authorizationParams()), defaultEdge());
+
+      const [transactionId] = transactionIdsOf(db);
+      expect(outcome).toEqual({ kind: 'login', transactionId, cookies: [transactionCookie(transactionId!)] });
+      expect(db.transactions.get('auth_txn:' + transactionId)?.value).toMatchObject({
+        clientId: CLIENT_ID,
+        redirectUri: REDIRECT_URI,
+        redirectUriExplicit: true,
+        responseType: 'code',
+        scope: 'openid',
+        state: STATE,
+        nonce: NONCE,
+        codeChallenge: CODE_CHALLENGE,
+        codeChallengeMethod: 'S256',
+      });
     });
   });
 
@@ -310,6 +359,40 @@ describe('processAuthorizationRequest', () => {
         iss: TEST_ISSUER,
         aud: CLIENT_ID,
       });
+    });
+  });
+
+  // The session steps (prompt=none and SSO) look the OP session up by the values the edge
+  // takes out of the request (SessionRequestInput of session.ts): what the app's
+  // customSessionRequestInputOf takes out, and the Cookie header, which it cannot replace.
+  describe('Session lookup', () => {
+    const lookups: Array<[string, Record<string, string>]> = [
+      ['prompt=none', authorizationParams({ prompt: 'none' })],
+      ['SSO', authorizationParams()],
+    ];
+
+    it.each(lookups)('should hand the session resolver the values the edge takes out of the request with the Cookie header for %s', async (_flow, params) => {
+      const { db, stores } = await providerWithClient();
+      const cookie = await signIn(stores);
+      await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
+      const { sessionResolver, inputs } = recordingSessionResolver(stores);
+
+      await authorize(db, params, { cookie, options: { sessionResolver }, edge: edgeReturning({ tenant: 'acme' }) });
+
+      expect(inputs).toEqual([{ tenant: 'acme', cookie }]);
+      expect([...db.codes.values()]).toMatchObject([{ subject: SUBJECT, sessionId: SESSION_ID }]);
+    });
+
+    it.each(lookups)('should hand the session resolver the Cookie header, not a cookie the edge returns, for %s', async (_flow, params) => {
+      const { db, stores } = await providerWithClient();
+      const cookie = await signIn(stores);
+      await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
+      const { sessionResolver, inputs } = recordingSessionResolver(stores);
+
+      await authorize(db, params, { cookie, options: { sessionResolver }, edge: edgeReturning({ cookie: 'session_id=forged' }) });
+
+      expect(inputs).toEqual([{ cookie }]);
+      expect([...db.codes.values()]).toMatchObject([{ subject: SUBJECT, sessionId: SESSION_ID }]);
     });
   });
 
@@ -734,6 +817,18 @@ describe('processAuthorizationRequest', () => {
       };
 
       expect(await authorize(db, authorizationParams(), { options: { clientResolver } })).toEqual({ kind: 'server_error' });
+    });
+
+    // OIDC Core 1.0 §13.2: the parameters of a POST are in its body; one read before the
+    // endpoint (here, by the test) cannot be read again.
+    it('should answer server_error for a POST whose body cannot be read and store no transaction', async () => {
+      const { db } = await providerWithClient();
+      const { deps } = await providerDependencies({ db });
+      const request = formPost('/authorize', authorizationParams());
+      await request.text();
+
+      expect(await processAuthorizationRequest(deps, request, defaultEdge())).toEqual({ kind: 'server_error' });
+      expect(db.transactions.size).toBe(0);
     });
   });
 });

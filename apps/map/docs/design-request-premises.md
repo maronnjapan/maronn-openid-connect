@@ -65,7 +65,7 @@
 - リクエストの例は、コードの道筋（ケース）を選んだ後に出る。記録した 246 リクエストのうち、ケースに結べたのは 151 件である。631 ケースのうち例があるのは 64 ケースで、hono の `/authorize` は 56 ケース中 6 ケース、`/token` は 135 ケース中 10 ケースである
 - 例の「② ステップ」は、通ったステップを同じ重さで並べる。「ログイン画面へ進む」のケースの例は 18 ステップで、17 個が `ran`、最後の 1 個が `answered` である。PAR や Request Object のステップが何もせずに次へ進んだことは、区別されない
 - 記録されるのは、hono のアプリに `app.request(...)` で送ったリクエストである。`GET /authorize` は 15 件ある
-- リクエストの単位の振る舞いを最も多く確かめているのは、処理本体を直接呼ぶテストである。hono の `/authorize` では、HTTP で送る `page.test.ts` が 10 件、`processAuthorizationRequest(c)` を直接呼ぶ `pipeline.test.ts` が 38 件ある。後者はカタログでは `processAuthorizationRequest` のユニットテストで、リクエストは記録されない
+- リクエストの単位の振る舞いを最も多く確かめているのは、処理本体を直接呼ぶテストである。hono の `/authorize` では、HTTP で送る `page.test.ts` が 11 件、`processAuthorizationRequest(deps, request, edge)` を直接呼ぶ `pipeline.test.ts` が 44 件ある。後者はカタログでは `processAuthorizationRequest` のユニットテストで、リクエストは記録されない
 - テストの数は、hono が API 203 とユニット 1,573、Next.js が API 23 とユニット 756、E2E が 158 である
 - PR #205（DPoP）のコメントは、関数 154 個の表（40 行で打ち切り）、関数の外の変更があるファイルの列挙、エンドポイントごとの追加テストと関連関数の列挙からなる。discovery のテスト 1 件の期待値の変更だけで、数千字の差分が本文に入っている
 - コメントは、コード 1 行あたり `apps/hono/src/oidc-provider` で 0.64 行、`packages/core/src` で 0.82 行ある（テストを除く。大半は JSDoc で、行内の `//` は 0.10 行と 0.05 行）。変更メモ（`apps/map/changes/`）は 13 ファイルで 1,458 行ある
@@ -187,7 +187,7 @@ it('should expand a pushed request_uri into the pushed parameters', async () => 
 ```
 
 代表にできるのは、そのエンドポイントの処理本体を走らせるテストである。
-HTTP で送るテスト（`app.request(...)`）でも、処理本体を直接呼ぶテスト（`processAuthorizationRequest(c)`）でもよい。
+HTTP で送るテスト（`app.request(...)`）でも、処理本体を直接呼ぶテスト（`processAuthorizationRequest(deps, request, edge)`）でもよい。
 応答まで出せるので、両方あるときは HTTP で送るテストを代表にする。
 
 - 一つのテストが同じエンドポイントの処理本体を何度も走らせるときは、最後の一回を採る。準備が先に来るからである。別の回を採るときは `// @premise authorize/par-used #2` と番号を書く
@@ -229,8 +229,8 @@ HTTP で送るテスト（`app.request(...)`）でも、処理本体を直接呼
 ### 足りないもの
 
 記録されるのは、`app.request(...)` で送ったリクエストだけである。
-`processAuthorizationRequest(c)` のように処理本体を直接呼ぶテストは記録されない。
-hono の `/authorize` では、記録のある `page.test.ts` が 10 件、記録の無い `pipeline.test.ts` が 38 件で、インプリシット、ハイブリッド、`prompt=none`、`form_post` の振る舞いは後者にある。
+`processAuthorizationRequest(deps, request, edge)` のように処理本体を直接呼ぶテストは記録されない。
+hono の `/authorize` では、記録のある `page.test.ts` が 11 件、記録の無い `pipeline.test.ts` が 44 件で、インプリシット、ハイブリッド、`prompt=none`、`form_post` の振る舞いは後者にある。
 このままでは、想定リクエストの多くに代表のテストが付かない。
 
 ### 足すもの：処理本体を直接呼ぶ実行

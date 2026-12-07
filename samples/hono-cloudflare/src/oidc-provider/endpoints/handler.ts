@@ -8,16 +8,19 @@
  * blocks, and turns the EndpointResponse that function returns into the
  * response of the router (sendResponse()). The function with the blocks never
  * sees the context, so Next.js calls the same steps, and a test calls them
- * without a framework.
+ * without a framework. The handler of /authorize also passes the functions of
+ * the app that take the Request (edgeOf(), ProviderEdge of edge.ts).
  *
  * The context is typed by its shape (RouterContext), not as the Context of
  * Hono: the Express and Fastify code the CLI generates passes the WebContext
  * of web/web-router.ts to the same functions, unchanged.
  */
 import type { ProviderDependencies } from '../dependencies.js';
+import type { ProviderEdge } from '../edge.js';
 import type { EndpointResponse, ResponseHeaders } from './response.js';
 
 export type { ProviderDependencies } from '../dependencies.js';
+export type { ProviderEdge } from '../edge.js';
 export type { EndpointResponse, ResponseHeaders } from './response.js';
 
 /** What the edge reads from and writes to the request context of a router (Hono's Context, the WebContext). */
@@ -41,6 +44,21 @@ export function dependenciesOf(c: Pick<RouterContext, 'get'>): ProviderDependenc
     throw new Error('The provider dependencies are not set: run setRequestContext() of app.ts before the endpoint');
   }
   return deps as ProviderDependencies;
+}
+
+/**
+ * 縁だけが使う値（`Request` を受け取る利用者の関数）を返す。
+ *
+ * `setRequestContext()`（app.ts）が依存とは別に `c.set('providerEdge', …)` で入れたものである。
+ *
+ * @throws {Error} 値が入っていないとき（`setRequestContext()` を通らずにハンドラーを呼んだとき）。
+ */
+export function edgeOf(c: Pick<RouterContext, 'get'>): ProviderEdge {
+  const edge = c.get('providerEdge');
+  if (edge === undefined) {
+    throw new Error('The provider edge is not set: run setRequestContext() of app.ts before the endpoint');
+  }
+  return edge as ProviderEdge;
 }
 
 /**

@@ -91,6 +91,7 @@ oidc-provider/
 ├── scopes.ts             # スコープポリシー（--scope で宣言したスコープと、ユーザーごとの絞り込み）
 ├── store.ts              # ストアの契約（ProviderStores）。実装は db/ にある
 ├── resolvers.ts          # ストアの上に作る、認可コード、トークン、セッション、同意の resolver
+├── session.ts / edge.ts  # OP のセッションを探すためにリクエストから取り出す値の型（SessionRequestInput）と、Request を受け取る利用者の関数の型（ProviderEdge）
 ├── cookies.ts / cors.ts  # セッションとトランザクションの Cookie、フォームの送信元チェック、CORS
 ├── development.ts        # 試用のための開発用ユーザー（testuser / otheruser）と registerDevelopmentUsers()
 ├── views.tsx             # ログイン / 同意 / エラー画面のデフォルトの JSX コンポーネント（hono/jsx）
@@ -140,7 +141,7 @@ src/app/
 │   ├── http.ts               # CORS・キャッシュ禁止の JSON 応答・パラメータ重複の検出・エラーページへのリダイレクトなど、Route Handler とページ共通の部品
 │   ├── error-view.tsx        # エラー画面の共通レイアウト（oidc-error・not-found・error の各画面が使う）
 │   ├── html.ts               # Route Handler が返す画面（device、CIBA、RP-Initiated Logout）の HTML 応答
-│   ├── config.ts / store.ts / resolvers.ts / scopes.ts / cookies.ts  # 他のフレームワークと共通の設定型・ストアの契約・resolver・スコープポリシー・Cookie
+│   ├── config.ts / store.ts / resolvers.ts / session.ts / scopes.ts / cookies.ts  # 他のフレームワークと共通の設定型・ストアの契約・resolver・セッションを探す値の型・スコープポリシー・Cookie
 │   ├── development.ts        # 試用のための開発用ユーザー（testuser / otheruser）と registerDevelopmentUsers()
 │   ├── shared.ts             # Next.js のモジュールの層をまたいで値を 1 つにする shared()
 │   ├── endpoint.ts           # route.ts の隣の endpoint.ts が使う、ステップの並びの記述（defineEndpoint()）
@@ -557,6 +558,50 @@ Next.js の生成物では、`_oidc-provider/provider.ts` の `acrResolver` が�
 
 要求された値をそのまま acr にした場合、その acr は OP が実際に行った認証を表すとは限りません。
 ログインの方式に合った acr を返すときは、`acrResolver` を渡してください（Next.js では書き換えてください）。
+
+## OP Session (sessionResolver)
+
+`/authorize` は、`prompt=none` のリクエスト（`[authenticate-silently]`）と SSO（`[reuse-session]`）で、ブラウザがログイン中の OP のセッションを `sessionResolver` で探します。
+`sessionResolver` が受け取るのはリクエスト（`Request`）ではなく、エンドポイントがリクエストから取り出した値（`session.ts` の `SessionRequestInput`）です。
+既定の値は `Cookie` ヘッダー（`cookie`）だけで、既定のリゾルバ（`resolvers.ts` の `sessionResolver`）は、その `session_id` Cookie が指す、OP が保存したブラウザのセッションを返します。
+
+Hono / Express / Fastify の生成物では、`createApp` / `applyOidc` の `sessionResolver` オプションでリゾルバを差し替えられます。
+`Cookie` ヘッダーのほかの値でもセッションを探すときは、次の 3 つで値を足します。
+
+1. `declare module` で、`SessionRequestInput` に項目を足す
+2. その値を `Request` から取り出す関数を、`customSessionRequestInputOf` オプションに渡す
+3. その値を読むリゾルバを、`sessionResolver` オプションに渡す
+
+```ts
+// oidc-provider/ の隣に置く、型検査の対象のファイル（session-input.ts など）
+export {};
+
+declare module './oidc-provider/session.js' {
+  interface SessionRequestInput {
+    deviceId: string | null;
+  }
+}
+```
+
+```ts
+applyOidc(app, {
+  customSessionRequestInputOf: (request) => ({ deviceId: request.headers.get('X-Device-Id') }),
+  sessionResolver: {
+    async resolve({ cookie, deviceId }) {
+      // cookie と deviceId から探した OP のセッション。無ければ null
+      return findSession(cookie, deviceId);
+    },
+  },
+});
+```
+
+項目を足したのに `customSessionRequestInputOf` を渡さなければ、`createApp` / `applyOidc` の呼び出しが型検査で落ちます。
+`customSessionRequestInputOf` が `cookie` を返しても使わず、`sessionResolver` には常に `Cookie` ヘッダーの値が渡ります。
+`prompt=none` のブロックと SSO のブロックは、それぞれのステップの前に、`prompt` の値によらずこの関数を呼びます。そのため、`prompt=none` でないリクエストでは 2 回呼ばれます。
+リクエストから値を取り出して返すだけにし、ボディは読まないでください（`POST /authorize` のボディは、エンドポイントが先に読んでいます）。
+例外も投げないでください。投げると、OP はクライアントへエラーを返さず、500 の `server_error` で応答します。
+
+Next.js の生成物では、`_oidc-provider/resolvers.ts` の `sessionResolver` が同じ `SessionRequestInput` を受け取り、`authorize/route.ts` が `Cookie` ヘッダーの値を渡します。
 
 ## Client Authentication Methods
 

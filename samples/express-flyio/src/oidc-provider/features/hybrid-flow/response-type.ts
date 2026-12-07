@@ -9,7 +9,6 @@
  */
 import { completeAuthTransaction, HYBRID_RESPONSE_TYPES } from '@maronn-openid-connect/core';
 import type { AuthorizationResponseTypeHandler } from '../../endpoints/authorize/response-type.js';
-import { dependenciesOf } from '../../endpoints/handler.js';
 import { contribute } from '../../endpoints/step.js';
 import { createFragmentResponseMode } from '../implicit-flow/response-mode.js';
 import { confirmationOf } from '../../token-binding.js';
@@ -30,9 +29,7 @@ export const contribution = contribute({
 
 export const hybridResponseTypeHandler: AuthorizationResponseTypeHandler = {
   names: HYBRID_RESPONSE_TYPES,
-  async respond(c, { transactionId, transaction, session, issuer, responseMode }) {
-    const deps = dependenciesOf(c);
-
+  async respond(deps, { transactionId, transaction, session, issuer, responseMode }) {
     // transaction.scope is what authenticate-silently / reuse-session left
     // after the scope policy (resolveGrantableScopes in scopes.ts), and the
     // offline_access policy was applied when the request was validated: the

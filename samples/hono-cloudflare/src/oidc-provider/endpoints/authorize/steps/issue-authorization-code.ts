@@ -4,6 +4,7 @@ import {
   completeAuthTransaction,
   createAuthorizationCode,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { confirmationRecordOf } from '../../../token-binding.js';
 import { type AuthorizationOutcome, buildSuccessResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
@@ -44,7 +45,7 @@ export const meta = step({
  * @spec RFC 9449 §10
  */
 export async function issueAuthorizationCodeResponse(
-  c: any,
+  deps: ProviderDependencies,
   input: {
     transactionId: string;
     transaction: AuthTransaction;
@@ -58,12 +59,7 @@ export async function issueAuthorizationCodeResponse(
   // 機能が応答するレスポンスタイプ（インプリシットフローの `id_token` や `id_token token` など、OIDC Core 1.0 §3.2）なら、その機能のハンドラの結果を返す。
   // ハンドラは、その機能の `feature.ts` の `authorize.responseTypes` に登録したものである。
   const responseType = responseTypeHandlerOf(transaction.responseType);
-  if (responseType) return responseType.respond(c, input);
-
-  const transactionStore = c.get('transactionStore');
-  const authCodeStore = c.get('authCodeStore');
-  const consentResolver = c.get('consentResolver');
-  const config = c.get('config');
+  if (responseType) return responseType.respond(deps, input);
 
   const grantedScope = transaction.scope.split(' ').filter(Boolean);
 
@@ -72,7 +68,7 @@ export async function issueAuthorizationCodeResponse(
   const responseParams = await completeAuthTransaction(
     transactionId,
     transaction,
-    transactionStore,
+    deps.transactionStore,
   );
   const authCodeData = await createAuthorizationCode({
     authorizationResponse: { ...responseParams, scope: grantedScope },
@@ -82,12 +78,12 @@ export async function issueAuthorizationCodeResponse(
     // セッションが終わると、そのリフレッシュトークンは `invalid_grant` になる。
     sessionId: session.sessionId,
     // 認可コードの有効期間は `ProviderConfig` の `authorizationCodeTtl` で設定でき、既定は 300 秒である（OIDC Core 1.0 §3.1.3.1）。
-    ttlSeconds: config.authorizationCodeTtl,
+    ttlSeconds: deps.config.authorizationCodeTtl,
   });
   // 認可リクエストを鍵に束縛したとき（DPoP の `dpop_jkt`、RFC 9449 §10）は、トランザクションの `cnf` を認可コードのレコードに引き継ぐ。
   // DPoP の機能が、トークンエンドポイントでこの `cnf` と DPoP proof の鍵を照らし合わせられるようにするためである。
-  await authCodeStore.set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf(transaction) });
-  await consentResolver?.recordGrant?.(
+  await deps.authCodeStore.set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf(transaction) });
+  await deps.consentResolver.recordGrant?.(
     session.subject,
     transaction.clientId,
     authCodeData.grantId,

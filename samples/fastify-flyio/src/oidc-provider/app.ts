@@ -8,7 +8,6 @@ import {
   type ClientResolver,
   type ConsentResolver,
   type JwkSet,
-  type SessionResolver,
   type SigningKey,
   type SigningKeyProvider,
   type TokenClientResolver,
@@ -16,6 +15,7 @@ import {
 import { createProviderConfig, type ProviderConfig } from './config.js';
 import { createCorsMiddleware } from './cors.js';
 import type { BaseProviderDependencies, ProviderDependencies } from './dependencies.js';
+import type { ProviderEdge } from './edge.js';
 import {
   createClientKeyResolver,
   createClientResolver,
@@ -32,6 +32,7 @@ import { userinfoApp } from './endpoints/userinfo/pipeline.js';
 import { features } from './features/enabled.js';
 import { applyContextOf, corsHeadersOf, routesOf, type FeatureRoute } from './features/feature.js';
 import { createStoreResolvers } from './resolvers.js';
+import type { CustomSessionRequestInput, ProviderSessionResolver } from './session.js';
 import type { ProviderStores, ProviderStoresFactory } from './store.js';
 import { createViews, type Views } from './views.js';
 
@@ -101,8 +102,28 @@ export interface OidcProviderOptions {
    * Session resolver used for SSO / prompt=none / max_age
    * (OIDC Core 1.0 Section 3.1.2.1 / 3.1.2.3).
    * Defaults to the cookie-based browser session resolver in resolvers.ts.
+   *
+   * It receives the values the edge took out of the request
+   * (SessionRequestInput of session.ts: the Cookie header, and what
+   * customSessionRequestInputOf takes out), not the Request.
    */
-  sessionResolver?: SessionResolver;
+  sessionResolver?: ProviderSessionResolver;
+  /**
+   * Takes the values you added to SessionRequestInput (session.ts) besides
+   * cookie out of the request, for a sessionResolver that looks the OP
+   * session up by more than the Cookie header. Required once
+   * SessionRequestInput has such a field (CreateAppOptions); without one,
+   * leave it out.
+   *
+   * The prompt=none block and the SSO block of /authorize each call it
+   * before their step, whatever the prompt, so it runs twice for a request
+   * without prompt=none. Only take the values out of the request and return
+   * them: do not read the body (the endpoint has read it already), and do not
+   * throw (a throw is answered on the OP with a 500 server_error, not with an
+   * error response to the client). A cookie it returns is ignored: the
+   * session resolver always gets the Cookie header.
+   */
+  customSessionRequestInputOf?: (request: Request) => CustomSessionRequestInput;
   /**
    * Consent resolver used by prompt=none to confirm prior consent without UI
    * (OIDC Core 1.0 Section 3.1.2.1).
@@ -142,6 +163,24 @@ export interface OidcProviderOptions {
    */
   views?: Partial<Views>;
 }
+
+/**
+ * customSessionRequestInputOf as createApp() and applyOidc() take it:
+ * required when the values added to SessionRequestInput besides cookie
+ * (TCustom) have a field, optional otherwise.
+ */
+export type CustomSessionRequestInputOption<TCustom = CustomSessionRequestInput> = [keyof TCustom] extends [never]
+  ? unknown
+  : Required<Pick<OidcProviderOptions, 'customSessionRequestInputOf'>>;
+
+/**
+ * The options createApp() and applyOidc() take: OidcProviderOptions, with
+ * customSessionRequestInputOf required once SessionRequestInput (session.ts)
+ * has a field besides cookie, so a field nothing takes out of the request
+ * fails the type check. OidcProviderOptions itself stays an interface the
+ * features widen.
+ */
+export type CreateAppOptions = OidcProviderOptions & CustomSessionRequestInputOption;
 
 /**
  * 署名鍵の集合を検証し、使えない集合なら例外を投げる。
@@ -233,7 +272,7 @@ function endpointMethods(routes: readonly FeatureRoute[]): Map<string, readonly 
  * HTTP メソッドの検査とリクエストコンテキストの設定は、OP のパスとその下のパスにだけ適用する。
  * そのため、`applyOidc()` のあとにアプリが加えたルートには影響しない。
  */
-export function createApp(options: OidcProviderOptions): WebRouter {
+export function createApp(options: CreateAppOptions): WebRouter {
   // 呼び出すたびに新しいルーターを作る。
   // インスタンスをモジュールの最上位に置くと、2 回目以降の `createApp()` が、ルートの確定したマッチャーを使い回すうえ、最初の呼び出しのミドルウェアとオプションも引き継いでしまう。
   const app = new WebRouter();
@@ -305,6 +344,7 @@ export function createApp(options: OidcProviderOptions): WebRouter {
  *
  * `createProviderDependencies()` で組み立てた依存を、`c.set('provider', deps)` で一つのオブジェクトとして入れる。
  * エンドポイントのハンドラーは `dependenciesOf(c)`（endpoints/handler.ts）で取り出し、同じ依存をどのステップにも渡す。
+ * 縁だけが使う値（`ProviderEdge`。`Request` を受け取る利用者の関数）は依存に入れず、`c.set('providerEdge', …)` で別に入れる。
  * 画面の部品（ビュー）は依存に入れず、`c.set('views', …)` で別に入れる。
  * 依存を引数で受け取るように移していないステップのために、依存の値を一つずつ `c.set()` でも入れる。
  *
@@ -312,7 +352,7 @@ export function createApp(options: OidcProviderOptions): WebRouter {
  * 呼び出し側は、そのレスポンスで応答する。
  * それ以外のときは `undefined` を返す。
  */
-export async function setRequestContext(c: any, options: OidcProviderOptions): Promise<Response | undefined> {
+export async function setRequestContext(c: any, options: CreateAppOptions): Promise<Response | undefined> {
   let signingKeys: ProviderSigningKeys;
   try {
     signingKeys = await loadSigningKeys(options);
@@ -321,6 +361,8 @@ export async function setRequestContext(c: any, options: OidcProviderOptions): P
   }
   const deps = await createProviderDependencies(options, signingKeys, c);
   c.set('provider', deps);
+  // `Request` を受け取る利用者の関数は、依存とは別に入れる（ハンドラーは `edgeOf(c)` で取り出す）。
+  c.set('providerEdge', providerEdgeOf(options));
   // 既定のビューを、オプションで渡された画面（ログイン、同意、エラー、機能の画面）で上書きしたものを入れる。
   c.set('views', createViews(options.views));
 
@@ -358,6 +400,27 @@ export async function setRequestContext(c: any, options: OidcProviderOptions): P
   c.set('sessionResolver', deps.sessionResolver);
   c.set('consentResolver', deps.consentResolver);
   return undefined;
+}
+
+/**
+ * 縁だけが使う値（`ProviderEdge`）を返す。
+ *
+ * `customSessionRequestInputOf` が渡されていれば、それを入れる。
+ * 渡されていなければ、空のオブジェクトを返す関数を入れる。
+ */
+export function providerEdgeOf(options: CreateAppOptions): ProviderEdge {
+  return { customSessionRequestInputOf: options.customSessionRequestInputOf ?? noCustomSessionRequestInput };
+}
+
+/**
+ * セッションを探す値に利用者が足した値として、空のオブジェクトを返す。
+ *
+ * `SessionRequestInput` に項目を足すと `customSessionRequestInputOf` は必須になる（`CreateAppOptions`）ので、これを使うのは、足した項目が無いときだけである。
+ */
+function noCustomSessionRequestInput(): CustomSessionRequestInput {
+  // 足した項目が無ければ、空のオブジェクトがそのままこの型の値になる。
+  // 項目を足したときは使わないが、型は足した項目を求めるので、型を指定して返す。
+  return {} as CustomSessionRequestInput;
 }
 
 /** The signing keys of each purpose, loaded and checked (loadSigningKeys()). */

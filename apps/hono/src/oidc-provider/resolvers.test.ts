@@ -1,6 +1,5 @@
 import type { AccessTokenInfo, AuthorizationCodeInfo, RefreshTokenInfo } from '@maronn-openid-connect/core';
 import { describe, expect, it } from 'vitest';
-import { requestTo } from '../test-support/context.js';
 import { createEmptyDatabase } from './db/memory/database.js';
 import { createProviderStores } from './db/memory/stores.js';
 import { registerUser } from './db/memory/users.js';
@@ -132,30 +131,45 @@ describe('createStoreResolvers', () => {
   });
 
   // OIDC Core 1.0 §3.1.2.1 / §3.1.2.3: the browser session behind SSO, prompt=none and max_age.
+  // The resolver gets the values the edge took out of the request (SessionRequestInput), not the Request.
   describe('sessionResolver', () => {
     it('should resolve the browser session of the session_id cookie with its session id', async () => {
       const { stores, resolvers } = setUp();
       await stores.browserSessionStore.set('sid-1', { subject: 'alice', authTime: 1700000000 });
-      const request = requestTo('/authorize', { headers: { Cookie: 'session_id=sid-1' } });
 
-      expect(await resolvers.sessionResolver.resolve(request)).toEqual({
+      expect(await resolvers.sessionResolver.resolve({ cookie: 'session_id=sid-1' })).toEqual({
         subject: 'alice',
         authTime: 1700000000,
         sessionId: 'sid-1',
       });
     });
 
-    it('should return null for a request without a session cookie', async () => {
+    it('should find the session_id cookie among the other cookies of the Cookie header', async () => {
+      const { stores, resolvers } = setUp();
+      await stores.browserSessionStore.set('sid-1', { subject: 'alice', authTime: 1700000000 });
+
+      expect(await resolvers.sessionResolver.resolve({ cookie: 'theme=dark; session_id=sid-1' })).toMatchObject({
+        subject: 'alice',
+        sessionId: 'sid-1',
+      });
+    });
+
+    it('should return null for a request without a Cookie header', async () => {
       const { resolvers } = setUp();
 
-      expect(await resolvers.sessionResolver.resolve(requestTo('/authorize'))).toBeNull();
+      expect(await resolvers.sessionResolver.resolve({ cookie: null })).toBeNull();
+    });
+
+    it('should return null for a Cookie header without a session cookie', async () => {
+      const { resolvers } = setUp();
+
+      expect(await resolvers.sessionResolver.resolve({ cookie: 'theme=dark' })).toBeNull();
     });
 
     it('should return null for a session id that has no session', async () => {
       const { resolvers } = setUp();
-      const request = requestTo('/authorize', { headers: { Cookie: 'session_id=ended' } });
 
-      expect(await resolvers.sessionResolver.resolve(request)).toBeNull();
+      expect(await resolvers.sessionResolver.resolve({ cookie: 'session_id=ended' })).toBeNull();
     });
   });
 

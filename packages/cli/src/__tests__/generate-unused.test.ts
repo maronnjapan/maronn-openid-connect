@@ -17,6 +17,56 @@ describe('dropUnusedImports', () => {
 
     expect(dropUnusedImports(source)).toBe(source.replace("import { removed } from './removed.js';\n", ''));
   });
+
+  // The mapper of /authorize serves the parse block, which stays, and the prompt=none and SSO blocks, which a flow can remove.
+  it('should drop only the names nothing reads from an import whose other names are still read', () => {
+    const source = [
+      "import { authorizationHttpRequestOf, sessionRequestInputOf } from './request.js';",
+      '',
+      'export async function process(request: Request) {',
+      '  return authorizationHttpRequestOf(request);',
+      '}',
+      '',
+    ].join('\n');
+
+    expect(dropUnusedImports(source)).toBe(
+      source.replace(
+        "import { authorizationHttpRequestOf, sessionRequestInputOf } from './request.js';",
+        "import { authorizationHttpRequestOf } from './request.js';",
+      ),
+    );
+  });
+
+  it('should keep one entry per line, the type modifiers and the aliases of a named list over several lines', () => {
+    const source = [
+      'import {',
+      '  type ProviderEdge,',
+      '  sessionRequestInputOf as sessionOf,',
+      '  authorizationHttpRequestOf as httpOf,',
+      "} from './request.js';",
+      "import fallback, { unread } from './fallback.js';",
+      '',
+      'export function process(request: Request, edge: ProviderEdge) {',
+      '  return [httpOf(request), fallback(edge)];',
+      '}',
+      '',
+    ].join('\n');
+
+    expect(dropUnusedImports(source)).toBe(
+      [
+        'import {',
+        '  type ProviderEdge,',
+        '  authorizationHttpRequestOf as httpOf,',
+        "} from './request.js';",
+        "import fallback from './fallback.js';",
+        '',
+        'export function process(request: Request, edge: ProviderEdge) {',
+        '  return [httpOf(request), fallback(edge)];',
+        '}',
+        '',
+      ].join('\n'),
+    );
+  });
 });
 
 describe('dropUnusedBindings', () => {

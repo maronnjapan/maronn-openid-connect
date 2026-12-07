@@ -3,8 +3,8 @@ import {
   validateIdTokenHint,
   IdTokenHintError,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { idTokenHintJwks } from '../../../id-token-hint-jwks.js';
-import { dependenciesOf } from '../../handler.js';
 import { type AuthorizationOutcome, buildErrorResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { step } from '../../step.js';
@@ -39,16 +39,15 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.2.1
  */
 export async function verifyIdTokenHint(
-  c: any,
+  deps: Pick<ProviderDependencies, 'transactionStore' | 'jwksProvider' | 'idTokenSigningKeys'>,
   transactionId: string,
   transaction: AuthTransaction,
   issuer: string,
   responseMode: AuthorizationResponseMode | undefined,
 ): Promise<{ verifiedHintSubject: string | undefined } | AuthorizationOutcome> {
   if (transaction.idTokenHint === undefined) return { verifiedHintSubject: undefined };
-  const transactionStore = c.get('transactionStore');
   try {
-    const jwks = await idTokenHintJwks(dependenciesOf(c));
+    const jwks = await idTokenHintJwks(deps);
     const verified = await validateIdTokenHint(transaction.idTokenHint, {
       expectedIss: issuer,
       expectedAud: transaction.clientId,
@@ -56,7 +55,7 @@ export async function verifyIdTokenHint(
     });
     return { verifiedHintSubject: verified.sub };
   } catch (hintError) {
-    await transactionStore.delete('auth_txn:' + transactionId);
+    await deps.transactionStore.delete('auth_txn:' + transactionId);
     const code = hintError instanceof IdTokenHintError ? hintError.error : 'login_required';
     return {
       kind: 'authorization_response',

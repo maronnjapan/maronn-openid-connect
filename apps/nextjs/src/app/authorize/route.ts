@@ -380,7 +380,8 @@ async function authorize(request: NextRequest, parsed: UniqueParams): Promise<Re
 
         // 有効なセッションを取得し、無ければ `login_required` を投げる。
         // `prompt=none` ではログイン画面を出せないためである（OIDC Core 1.0 §3.1.2.1）。
-        session = await resolvePromptNoneSession(transaction, sessionResolver, request);
+        // セッションは、リクエストから取り出した `Cookie` ヘッダーで探す（`SessionRequestInput`）。
+        session = await resolvePromptNoneSession(transaction, sessionResolver, { cookie: request.headers.get('Cookie') });
 
         // `id_token_hint` のサブジェクトがセッションのサブジェクトと違えば、`login_required` を投げる。
         // `verifiedHintSubject` は、`prompt` によらない前のブロックで検証済みなので、ここでは一致だけを確かめる。
@@ -426,7 +427,7 @@ async function authorize(request: NextRequest, parsed: UniqueParams): Promise<Re
     // `prompt=login` と `prompt=select_account` では、必ず認証し直させるので再利用しない。
     // `max_age` があれば、セッションの認証時刻がそれより新しいことも求める（同 §3.1.2.1）。
     if (!promptValues.includes('login') && !promptValues.includes('select_account')) {
-      const existingSession = await sessionResolver.resolve(request);
+      const existingSession = await sessionResolver.resolve({ cookie: request.headers.get('Cookie') });
       const sessionIsFresh =
         existingSession !== null &&
         (transaction.maxAge === undefined ||

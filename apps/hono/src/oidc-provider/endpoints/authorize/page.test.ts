@@ -97,6 +97,31 @@ describe('authorizePage', () => {
     });
   });
 
+  // createApp() puts the function that takes the values an app added to
+  // SessionRequestInput out of the request on the edge, and the SSO block looks
+  // the OP session up by those values and the Cookie header.
+  describe('Session of the OP', () => {
+    it('should look the session up by the values customSessionRequestInputOf takes out of the request and by the Cookie header', async () => {
+      const lookups: unknown[] = [];
+      const app = await providerApp(await databaseWithClient(), {
+        customSessionRequestInputOf: (request) => ({ tenant: request.headers.get('X-Tenant') }),
+        sessionResolver: {
+          async resolve(input): Promise<null> {
+            lookups.push(input);
+            return null;
+          },
+        },
+      });
+
+      const response = await app.request(
+        requestTo(authorizePath(authorizationParams()), { headers: { Cookie: 'session_id=sid-1', 'X-Tenant': 'acme' } }),
+      );
+
+      expect(response.status).toBe(302);
+      expect(lookups).toEqual([{ tenant: 'acme', cookie: 'session_id=sid-1' }]);
+    });
+  });
+
   describe('Authorization response', () => {
     it('should redirect the browser back to the client with the authorization code', async () => {
       const db = await databaseWithClient();

@@ -100,6 +100,8 @@ oidc-provider/
 ├── config.ts             # ProviderConfig の型と既定値、クライアントの型（RegisteredClient / ClientRegistration）
 ├── store.ts              # ストアの契約 ProviderStores の型（実装は db/stores.ts）
 ├── resolvers.ts          # ストアの上に作る core の resolver（認可コード、トークン、セッション、同意）
+├── session.ts            # OP のセッションを探すためにリクエストから取り出す値の型（SessionRequestInput）
+├── edge.ts               # Request を受け取る利用者の関数の型（ProviderEdge）。ステップに渡す依存とは分けて、エンドポイントの縁だけが使う
 ├── cookies.ts            # セッション Cookie とトランザクション Cookie、フォームの送信元の確認
 ├── cors.ts               # CORS のミドルウェア
 ├── scopes.ts             # スコープポリシー（--scope の値と、ユーザーごとの絞り込み）
@@ -209,7 +211,7 @@ UI を変える場所は、変えたい範囲で選ぶ。
 
 エンドポイントのパイプラインの中で動く処理は、フックではなく `pipeline.ts` の所有者付きブロックとして書かれている。ブロックのマーカーは `// [step-id] (feature: <id>) Label — Spec` で、そのステップのファイルは `features/<id>/` の下にある。たとえば `endpoints/token/pipeline.ts` には refresh-token の 4 つのブロックがあり、`features/refresh-token/steps/` のステップを呼ぶ。
 
-`generate` は、無効な機能のディレクトリを写さず、`features/enabled.ts` からその import と一覧の行を消し、パイプラインからその機能のブロックとその import を、`endpoint.ts` からその機能のステップの行とそのステップに出入りする矢印の行を取り除く。取り除いたブロックが作っていた値を後のステップが読むなら、その値は `const <name> = undefined;` として残る（どの値かはステップの `meta` の `produces` で決まる）。読む側が無くなった変数の束縛も外す。たとえば `--disable refresh-token` の `endpoints/token/pipeline.ts` は次の形になる。
+`generate` は、無効な機能のディレクトリを写さず、`features/enabled.ts` からその import と一覧の行を消し、パイプラインからその機能のブロックとその import を、`endpoint.ts` からその機能のステップの行とそのステップに出入りする矢印の行を取り除く。取り除いたブロックが作っていた値を後のステップが読むなら、その値は `const <name> = undefined;` として残る（どの値かはステップの `meta` の `produces` で決まる）。読む側が無くなった変数の束縛と、import の名前も外す（同じ import のほかの名前は残す）。たとえば `--disable refresh-token` の `endpoints/token/pipeline.ts` は次の形になる。
 
 ```typescript
     // [validate-grant-type] Validate grant_type — RFC 6749 §5.2
@@ -407,7 +409,7 @@ Next.js では、`apps/nextjs/src/app/` の App Router のコードを `--output
 src/app/
 ├── _oidc-provider/                 # 全エンドポイントが共有する部品（private folder なのでルーティングされない）
 │   ├── provider.ts                 # 設定、クライアントと鍵の resolver、ストア、署名鍵、acrResolver の組み立て。プロジェクトへ組み込むときに編集する場所
-│   ├── config.ts / store.ts / resolvers.ts / cookies.ts / scopes.ts / development.ts  # Hono の生成物の同名のファイルと同じ役割
+│   ├── config.ts / store.ts / resolvers.ts / session.ts / cookies.ts / scopes.ts / development.ts  # Hono の生成物の同名のファイルと同じ役割
 │   ├── features/feature.ts         # 機能が使うフックの型と defineFeature()
 │   ├── features/enabled.ts         # 有効な機能の一覧（CLI が書く）
 │   ├── features/<id>/              # 機能のコード。設定（config.ts）、ストア（store.ts）、Route Handler のブロックから呼ぶ関数
@@ -688,6 +690,50 @@ Next.js の生成物では、`_oidc-provider/provider.ts` の `acrResolver` が�
 
 要求された値をそのまま acr にした場合、その acr は OP が実際に行った認証を表すとは限らない。
 ログインの方式に合った acr を返すときは、`acrResolver` を渡す（Next.js では書き換える）。
+
+## OP のセッション（sessionResolver）
+
+`/authorize` は、`prompt=none` のリクエスト（`[authenticate-silently]`）と SSO（`[reuse-session]`）で、ブラウザがログイン中の OP のセッションを `sessionResolver` で探す。
+`sessionResolver` が受け取るのはリクエスト（`Request`）ではなく、エンドポイントがリクエストから取り出した値（`session.ts` の `SessionRequestInput`）である。
+既定の値は `Cookie` ヘッダー（`cookie`）だけで、既定のリゾルバ（`resolvers.ts` の `sessionResolver`）は、その `session_id` Cookie が指す、OP が保存したブラウザのセッションを返す。
+
+Hono / Express / Fastify の生成物では、`createApp` / `applyOidc` の `sessionResolver` オプションでリゾルバを差し替えられる。
+`Cookie` ヘッダーのほかの値でもセッションを探すときは、次の 3 つで値を足す。
+
+1. `declare module` で、`SessionRequestInput` に項目を足す
+2. その値を `Request` から取り出す関数を、`customSessionRequestInputOf` オプションに渡す
+3. その値を読むリゾルバを、`sessionResolver` オプションに渡す
+
+```ts
+// oidc-provider/ の隣に置く、型検査の対象のファイル（session-input.ts など）
+export {};
+
+declare module './oidc-provider/session.js' {
+  interface SessionRequestInput {
+    deviceId: string | null;
+  }
+}
+```
+
+```ts
+applyOidc(app, {
+  customSessionRequestInputOf: (request) => ({ deviceId: request.headers.get('X-Device-Id') }),
+  sessionResolver: {
+    async resolve({ cookie, deviceId }) {
+      // cookie と deviceId から探した OP のセッション。無ければ null
+      return findSession(cookie, deviceId);
+    },
+  },
+});
+```
+
+項目を足したのに `customSessionRequestInputOf` を渡さなければ、`createApp` / `applyOidc` の呼び出しが型検査で落ちる。
+`customSessionRequestInputOf` が `cookie` を返しても使わず、`sessionResolver` には常に `Cookie` ヘッダーの値が渡る。
+`prompt=none` のブロックと SSO のブロックは、それぞれのステップの前に、`prompt` の値によらずこの関数を呼ぶ。そのため、`prompt=none` でないリクエストでは 2 回呼ばれる。
+リクエストから値を取り出して返すだけにし、ボディは読まない（`POST /authorize` のボディは、エンドポイントが先に読んでいる）。
+例外も投げない。投げると、OP はクライアントへエラーを返さず、500 の `server_error` で応答する。
+
+Next.js の生成物では、`_oidc-provider/resolvers.ts` の `sessionResolver` が同じ `SessionRequestInput` を受け取り、`authorize/route.ts` が `Cookie` ヘッダーの値を渡す。
 
 ## クライアント認証の方式
 

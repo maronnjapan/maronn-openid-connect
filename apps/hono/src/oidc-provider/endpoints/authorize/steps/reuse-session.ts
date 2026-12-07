@@ -4,7 +4,9 @@ import {
   type SessionInfo,
 } from '@maronn-openid-connect/core';
 import { buildTransactionCookie } from '../../../cookies.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { resolveGrantableScopes } from '../../../scopes.js';
+import type { SessionRequestInput } from '../../../session.js';
 import type { AuthorizationOutcome } from '../outcome.js';
 import { step } from '../../step.js';
 
@@ -27,10 +29,11 @@ export const meta = step({
  * ログイン画面を出さずに、OP の有効なセッションを再利用する（SSO）。
  * 次のどれかに当たるときは再利用せず、`undefined` を返す（パイプラインはログイン画面へ進む）。
  * - `prompt` に `login` か `select_account` がある（必ず認証し直させる）。
- * - セッションリゾルバが無い、または有効なセッションが無い。
+ * - 有効なセッションが無い。
  * - `max_age` があり、セッションの認証時刻がそれより古い（OIDC Core 1.0 §3.1.2.1）。
  * - セッションのエンドユーザーが `id_token_hint` の指すエンドユーザーと違う（OIDC Core 1.0 §3.1.2.1）。
  *
+ * セッションは、縁がリクエストから取り出した値（`sessionRequest`。既定は `Cookie` ヘッダー）から、セッションのリゾルバが探す。
  * 再利用するときは、要求されたスコープを、このエンドユーザーに許すスコープだけに絞る。
  * `prompt=consent` でなく、エンドユーザーが絞った後のスコープにこのクライアントへすでに同意していれば、セッションを返す（パイプラインは認可コードを発行する）。
  * そうでなければ、認証済みのサブジェクトを `authSessionStore` に保存し、トランザクションの Cookie を付けて同意画面へ移る結果を返す。
@@ -39,7 +42,7 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.2.3
  */
 export async function reuseExistingSession(
-  c: any,
+  deps: Pick<ProviderDependencies, 'sessionResolver' | 'consentResolver' | 'authSessionStore'>,
   input: {
     promptValues: string[];
     transactionId: string;
@@ -47,13 +50,12 @@ export async function reuseExistingSession(
     transactionTtlSeconds: number;
     verifiedHintSubject: string | undefined;
   },
+  sessionRequest: SessionRequestInput,
 ): Promise<{ session: SessionInfo } | AuthorizationOutcome | undefined> {
   const { promptValues, transactionId, transaction, transactionTtlSeconds, verifiedHintSubject } = input;
   if (promptValues.includes('login') || promptValues.includes('select_account')) return undefined;
-  const sessionResolver = c.get('sessionResolver');
-  if (!sessionResolver) return undefined;
 
-  const existingSession = await sessionResolver.resolve(c.req.raw);
+  const existingSession = await deps.sessionResolver.resolve(sessionRequest);
   const sessionIsFresh =
     existingSession !== null &&
     (transaction.maxAge === undefined ||
@@ -66,10 +68,6 @@ export async function reuseExistingSession(
     (existingSession !== null && verifiedHintSubject === existingSession.subject);
   if (!existingSession || !sessionIsFresh || !hintMatchesSession) return undefined;
 
-  // `prompt=consent` なら、同意画面を必ず表示し直す（OIDC Core 1.0 §3.1.2.1）。
-  // そうでなく、ユーザーが要求されたスコープ（またはそれを含むスコープ）にこのクライアントへすでに同意していれば、同意画面を飛ばして認可コードを発行する。
-  const consentResolver = c.get('consentResolver');
-
   // 下の同意の照会より前に、スコープのポリシーで `transaction.scope` を、このエンドユーザーに許すスコープだけに絞る。
   // 得られないスコープを含めたまま照会すると、同意済みと判定されないためである（`prompt=none` のときと同じ理由）。
   // 絞った値はストアに書き戻さず、この処理の中でだけ使う。
@@ -79,10 +77,11 @@ export async function reuseExistingSession(
     existingSession.subject,
   )).join(' ');
   const requestedScopes = transaction.scope.split(' ').filter(Boolean);
+  // `prompt=consent` なら、同意画面を必ず表示し直す（OIDC Core 1.0 §3.1.2.1）。
+  // そうでなく、ユーザーが要求されたスコープ（またはそれを含むスコープ）にこのクライアントへすでに同意していれば、同意画面を飛ばして認可コードを発行する。
   const consentAlreadyGranted =
     !promptValues.includes('consent') &&
-    consentResolver !== undefined &&
-    (await consentResolver.hasConsent(
+    (await deps.consentResolver.hasConsent(
       existingSession.subject,
       transaction.clientId,
       requestedScopes,
@@ -91,8 +90,7 @@ export async function reuseExistingSession(
     return { session: existingSession };
   }
 
-  const authSessionStore = c.get('authSessionStore');
-  await authSessionStore.set(transactionId, {
+  await deps.authSessionStore.set(transactionId, {
     subject: existingSession.subject,
     authTime: existingSession.authTime,
     // 同意画面を経由しても、オンラインのリフレッシュトークンを結び付けるセッションが分かるよう、同意画面へ渡す値にセッション ID も入れる。

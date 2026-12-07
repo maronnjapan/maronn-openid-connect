@@ -33,6 +33,8 @@ describe('the layers of the two trees', () => {
       'endpoints/handler.ts',
       'pages/respond.ts',
       'app.ts',
+      'edge.ts',
+      'session.ts',
       'db/index.ts',
       'db/kv/instance.ts',
       'db/kv/clients.ts',
@@ -51,6 +53,8 @@ describe('the layers of the two trees', () => {
       'endpoints/handler.ts': 'edge',
       'pages/respond.ts': 'edge',
       'app.ts': 'edge',
+      'edge.ts': 'edge',
+      'session.ts': 'shared',
       'db/index.ts': 'edge',
       'db/kv/instance.ts': 'edge',
       'db/kv/clients.ts': 'shared',
@@ -69,9 +73,9 @@ describe('the layers of the two trees', () => {
       counterpart: `${HONO}/features/dpop/nonce.ts`,
     });
     assert.deepEqual(
-      ['provider.ts', 'http.ts', 'html.ts', 'error-view.tsx', 'endpoint.ts', 'db/sql/instance.ts', 'endpoints/token/request.ts', 'endpoints/login/screen.ts']
+      ['provider.ts', 'http.ts', 'html.ts', 'error-view.tsx', 'endpoint.ts', 'db/sql/instance.ts', 'edge.ts', 'endpoints/token/request.ts', 'endpoints/login/screen.ts']
         .map((rel) => layerOf(`${NEXTJS}/_oidc-provider/${rel}`).layer),
-      ['edge', 'edge', 'edge', 'edge', 'edge', 'edge', 'mapper', 'shared'],
+      ['edge', 'edge', 'edge', 'edge', 'edge', 'edge', 'edge', 'mapper', 'shared'],
     );
     assert.deepEqual(layerOf(`${NEXTJS}/token/route.ts`), { tree: 'nextjs', layer: 'edge' });
     assert.deepEqual(

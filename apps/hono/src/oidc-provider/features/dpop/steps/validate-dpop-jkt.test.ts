@@ -7,6 +7,7 @@ import {
   SUBJECT,
   authorizationParams,
   authorizePath,
+  defaultEdge,
   registerTestClient,
   signIn,
   validatedRequestOf,
@@ -14,7 +15,6 @@ import {
 import {
   TEST_ISSUER,
   formPost,
-  providerContext,
   providerDependencies,
   requestTo,
 } from '../../../../test-support/context.js';
@@ -65,8 +65,8 @@ async function databaseWithClient(): Promise<MemoryDatabase> {
 /** Answer an authorization request of the parameters on the database, from a browser with the cookie when given. */
 async function authorize(db: MemoryDatabase, params: Record<string, string>, cookie?: string) {
   const headers: Record<string, string> = cookie === undefined ? {} : { Cookie: cookie };
-  const { c } = await providerContext({ db, request: requestTo(authorizePath(params), { headers }) });
-  return processAuthorizationRequest(c);
+  const { deps } = await providerDependencies({ db });
+  return processAuthorizationRequest(deps, requestTo(authorizePath(params), { headers }), defaultEdge());
 }
 
 /** The cnf of every transaction stored in the database ('none' for a transaction without one). */
@@ -199,7 +199,7 @@ describe('validateDpopJktParameter', () => {
     // RFC 9449 §10: the code issued at /authorize (SSO) carries the key to the token endpoint.
     it('should bind the code issued for SSO with prior consent to dpop_jkt', async () => {
       const db = await databaseWithClient();
-      const { stores } = await providerContext({ db });
+      const { stores } = await providerDependencies({ db });
       const cookie = await signIn(stores);
       await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
 

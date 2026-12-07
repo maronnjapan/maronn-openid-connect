@@ -1,7 +1,7 @@
 import type { Hono } from 'hono';
-import { createApp, type OidcProviderOptions } from './app.js';
+import { createApp, type CreateAppOptions } from './app.js';
 
-export type ApplyOidcOptions = OidcProviderOptions;
+export type ApplyOidcOptions = CreateAppOptions;
 
 /**
  * 既存の Hono のアプリに OP のルートを組み込む。

@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { contextOf, providerContext, requestTo, TEST_ISSUER } from '../../test-support/context.js';
 import { WebRouter } from '../../web/web-router.js';
 import { createCorsMiddleware } from '../cors.js';
-import { dependenciesOf, sendResponse, type EndpointResponse, type ResponseHeaders } from './handler.js';
+import { dependenciesOf, edgeOf, sendResponse, type EndpointResponse, type ResponseHeaders } from './handler.js';
 
 const CORS = {
   origins: ['https://rp.example.com'],
@@ -104,5 +104,23 @@ describe('dependenciesOf', () => {
 
   it('should throw when the request did not go through setRequestContext()', () => {
     expect(() => dependenciesOf(contextOf(requestTo('/')))).toThrow(/setRequestContext\(\)/);
+  });
+});
+
+describe('edgeOf', () => {
+  it('should return the edge setRequestContext() put in for the request', async () => {
+    const customSessionRequestInputOf = vi.fn((_request: Request) => ({}));
+    const { c } = await providerContext({ options: { customSessionRequestInputOf } });
+
+    const edge = edgeOf(c);
+
+    expect(edge).toBe(c.get('providerEdge'));
+    expect(edge.customSessionRequestInputOf).toBe(customSessionRequestInputOf);
+  });
+
+  it('should throw when the request did not go through setRequestContext()', () => {
+    expect(() => edgeOf(contextOf(requestTo('/')))).toThrow(
+      'The provider edge is not set: run setRequestContext() of app.ts before the endpoint',
+    );
   });
 });

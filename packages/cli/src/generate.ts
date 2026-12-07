@@ -38,6 +38,7 @@ import {
   parseOwnerBlocks,
   type OwnerBlock,
   relativeSpecifier,
+  removeImportedNames,
   removeImports,
   removeOwnerBlocks,
   resolveRelative,
@@ -521,13 +522,19 @@ export function reorderOwnerBlocks(source: string, order: readonly string[]): st
   return lines.join('\n');
 }
 
-/** Remove the imports whose bound names the module no longer reads. */
+/**
+ * Remove the imports whose bound names the module no longer reads, and the
+ * names it no longer reads from an import whose other names it still reads
+ * (the mapper of /authorize serves both a block that can be removed and one
+ * that cannot).
+ */
 export function dropUnusedImports(source: string): string {
   const read = identifiersIn(withoutImports(source));
-  return removeImports(
+  const pruned = removeImports(
     source,
     (declaration) => declaration.names.length > 0 && declaration.names.every((name) => !read.has(name)),
   );
+  return removeImportedNames(pruned, (name) => read.has(name));
 }
 
 function endpointOfPipeline(rootPath: string, catalog: SourceCatalog) {

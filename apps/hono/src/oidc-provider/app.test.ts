@@ -1,12 +1,22 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { contextOf, formPost, providerContext, providerDependencies, requestTo, TEST_ISSUER } from '../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../test-support/keys.js';
 import { es256Key, providerApp } from '../test-support/screens.js';
-import { loadSigningKeys, providerRoutes, setRequestContext, validateSigningKeySet } from './app.js';
+import {
+  loadSigningKeys,
+  providerEdgeOf,
+  providerRoutes,
+  setRequestContext,
+  validateSigningKeySet,
+  type CreateAppOptions,
+  type CustomSessionRequestInputOption,
+  type OidcProviderOptions,
+} from './app.js';
 import { getClientKeyResolver } from './client-jwks-uri.js';
 import { createClientResolver, registerClient } from './db/memory/clients.js';
 import { createEmptyDatabase } from './db/memory/database.js';
-import { dependenciesOf } from './endpoints/handler.js';
+import { dependenciesOf, edgeOf } from './endpoints/handler.js';
+import type { CustomSessionRequestInput } from './session.js';
 
 const RP_ORIGIN = 'https://rp.example.com';
 
@@ -211,6 +221,22 @@ describe('setRequestContext', () => {
     expect(response?.status).toBe(503);
     expect(await response?.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
     expect(c.get('provider')).toBeUndefined();
+    expect(c.get('providerEdge')).toBeUndefined();
+  });
+
+  // edge.ts: the functions of the app that take the Request stay out of the dependencies the steps take.
+  it('should put the edge under providerEdge, apart from the dependencies, with the customSessionRequestInputOf passed in', async () => {
+    const customSessionRequestInputOf = vi.fn((_request: Request) => ({}));
+    const { c } = await providerContext({ options: { customSessionRequestInputOf } });
+
+    expect(edgeOf(c)).toEqual({ customSessionRequestInputOf });
+    expect(dependenciesOf(c)).not.toHaveProperty('customSessionRequestInputOf');
+  });
+
+  it('should put an edge that takes nothing out of the request when no customSessionRequestInputOf is passed', async () => {
+    const { c } = await providerContext();
+
+    expect(edgeOf(c).customSessionRequestInputOf(requestTo('/authorize', { headers: { Cookie: 'session_id=sid-1' } }))).toEqual({});
   });
 
   // RFC 7591 §2: the ClientKeyResolver hands out the keys of a client's jwks_uri,
@@ -277,6 +303,39 @@ describe('setRequestContext', () => {
       expect(clientKeyResolver.findClientKeys).toHaveBeenCalledWith('rp-plain', 'request_object', undefined);
       expect(outboundFetch).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('providerEdgeOf', () => {
+  it('should return an edge whose function takes nothing out of the request when no customSessionRequestInputOf is passed', async () => {
+    const edge = providerEdgeOf({ signingKeyProvider: staticKeyProvider(await rs256Key()) });
+
+    expect(edge.customSessionRequestInputOf(requestTo('/authorize', { headers: { Cookie: 'session_id=sid-1' } }))).toEqual({});
+  });
+
+  it('should return an edge that holds the customSessionRequestInputOf passed in', async () => {
+    const customSessionRequestInputOf = vi.fn((_request: Request) => ({}));
+
+    const edge = providerEdgeOf({ signingKeyProvider: staticKeyProvider(await rs256Key()), customSessionRequestInputOf });
+
+    expect(edge.customSessionRequestInputOf).toBe(customSessionRequestInputOf);
+  });
+});
+
+// session.ts: a field added to SessionRequestInput besides cookie fails the type check of
+// createApp() and applyOidc() until customSessionRequestInputOf takes it out of the request.
+// expectTypeOf is checked by tsc (pnpm run typecheck), not when the test runs.
+describe('CustomSessionRequestInputOption', () => {
+  it('should leave customSessionRequestInputOf optional while SessionRequestInput has no field besides cookie', () => {
+    expectTypeOf<CustomSessionRequestInputOption>().toBeUnknown();
+    expectTypeOf<CustomSessionRequestInputOption<CustomSessionRequestInput>>().toBeUnknown();
+    expectTypeOf<CreateAppOptions>().toEqualTypeOf<OidcProviderOptions>();
+  });
+
+  it('should require customSessionRequestInputOf once SessionRequestInput has a field besides cookie', () => {
+    expectTypeOf<CustomSessionRequestInputOption<{ tenant: string }>>().toEqualTypeOf<
+      Required<Pick<OidcProviderOptions, 'customSessionRequestInputOf'>>
+    >();
   });
 });
 

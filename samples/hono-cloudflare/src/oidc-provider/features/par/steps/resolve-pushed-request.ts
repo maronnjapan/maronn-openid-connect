@@ -4,6 +4,7 @@ import {
   assertPushedRequestUsed,
   resolvePushedRequestUri,
 } from '@maronn-openid-connect/experimental/par';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { parConfig } from '../config.js';
 import { type AuthorizationRequestInput, isAuthorizationRequestParams } from '../../../endpoints/authorize/outcome.js';
 import { step } from '../../../endpoints/step.js';
@@ -43,16 +44,15 @@ export const meta = step({
  * @throws {AuthorizationError} `invalid_request`: PAR を必須にしていて、URN の `request_uri` がないとき
  */
 export async function resolvePushedAuthorizationRequest(
-  c: any,
+  deps: Pick<ProviderDependencies, 'parStore'>,
   params: AuthorizationRequestInput,
 ): Promise<AuthorizationRequestInput> {
-  const parStore = c.get('parStore');
   try {
     // `requirePushedAuthorizationRequests` が true なら、`/par` を通っていない認可リクエストをすぐに拒否する（RFC 9126 §5）。
     if (parConfig.requirePushedAuthorizationRequests) {
       assertPushedRequestUsed(params);
     }
-    const pushedParams = await resolvePushedRequestUri({ params, store: parStore });
+    const pushedParams = await resolvePushedRequestUri({ params, store: deps.parStore });
     if (pushedParams === null) return params;
     if (!isAuthorizationRequestParams(pushedParams)) {
       // 取り出したパラメータに `client_id` がなければ、`invalid_request_uri` を投げる。

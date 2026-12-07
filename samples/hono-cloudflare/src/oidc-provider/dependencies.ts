@@ -25,13 +25,13 @@ import type {
   ConsentResolver,
   JwkSet,
   RefreshTokenResolver,
-  SessionResolver,
   SigningKey,
   TokenClientResolver,
   UserClaimsResolver,
 } from '@maronn-openid-connect/core';
 import type { ProviderConfig } from './config.js';
 import type { GrantAwareConsentResolver } from './resolvers.js';
+import type { ProviderSessionResolver } from './session.js';
 import type {
   AccessTokenStorage,
   AuthSessionStorage,
@@ -103,8 +103,13 @@ export interface BaseProviderDependencies {
    * it, the OP's own ID Token signing keys verify it.
    */
   jwksProvider?: () => Promise<JwkSet> | JwkSet;
-  /** The browser session of a request, for SSO, prompt=none and max_age (OIDC Core 1.0 §3.1.2.1 / §3.1.2.3). */
-  sessionResolver: SessionResolver;
+  /**
+   * The browser session of a request, for SSO, prompt=none and max_age (OIDC
+   * Core 1.0 §3.1.2.1 / §3.1.2.3). It looks the session up by the values the
+   * edge took out of the request (SessionRequestInput of session.ts), never by
+   * the Request itself.
+   */
+  sessionResolver: ProviderSessionResolver;
   /**
    * The consent a user gave a client, which prompt=none confirms without UI
    * (OIDC Core 1.0 §3.1.2.1). The default one also records the grants issued

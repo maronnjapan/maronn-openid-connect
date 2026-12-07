@@ -52,10 +52,23 @@ function collectUniqueParams(
 }
 
 /**
+ * `Content-Type` のメディアタイプが `application/x-www-form-urlencoded` なら true を返す。
+ *
+ * メディアタイプは大文字と小文字を区別せず（RFC 9110 §8.3.1）、`; charset=UTF-8` のようなパラメータが付くことがあるので、値を小文字にし、最初の `;` から後ろを捨て、前後の空白を除いてから比べる。
+ * `application/x-www-form-urlencodedx` のように、その名前で始まるだけのメディアタイプは別のものなので、一致とみなさない。
+ *
+ * @spec OIDC Core 1.0 §13.2
+ */
+function isFormUrlEncoded(contentType: string): boolean {
+  const [mediaType = ''] = contentType.toLowerCase().split(';');
+  return mediaType.trim() === 'application/x-www-form-urlencoded';
+}
+
+/**
  * クエリかボディからパラメータを読み取って返す。
  *
  * `POST` ならボディから、それ以外（`GET`）ならクエリから読み取る。
- * `POST` の `Content-Type` が `application/x-www-form-urlencoded` で始まらなければ、`null` を返す。
+ * `POST` の `Content-Type` のメディアタイプが `application/x-www-form-urlencoded` でなければ、`null` を返す。
  * 重複した名前は、`collectUniqueParams()` が `duplicateKey` に入れて返す。
  *
  * @throws {Error} `POST` のボディを読めなかったとき
@@ -66,9 +79,8 @@ function parseAuthorizationRequestParams(
   input: AuthorizationHttpRequestInput,
 ): { params: Record<string, string>; duplicateKey?: string } | null {
   if (input.method === 'POST') {
-    const contentType = input.contentType ?? '';
     // `POST` は `application/x-www-form-urlencoded` で送る必要があるので、そうでなければ `null` を返す（OIDC Core 1.0 §13.2）。
-    if (!contentType.toLowerCase().split(';')[0].trim().startsWith('application/x-www-form-urlencoded')) {
+    if (!isFormUrlEncoded(input.contentType ?? '')) {
       return null;
     }
     if (input.body === null) {

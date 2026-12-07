@@ -110,14 +110,16 @@ export async function processAuthorizationRequest(deps: ProviderDependencies, re
     const silent = await completePromptNoneRequest(deps, { promptValues, transactionId, transaction, verifiedHintSubject, issuer, responseMode }, sessionRequestInputOf(request, edge));
     if (silent !== undefined) {
       if ('kind' in silent) return silent;
-      return issueAuthorizationCodeResponse(deps, { transactionId, transaction, session: silent.session, issuer, responseMode });
+      // 発行を `await` で待ってから返す（SSO のブロックも同じ）。
+      // `await` せずに Promise を返すと、発行の失敗が `catch` に届かず、エラーの認可レスポンスにならない。
+      return await issueAuthorizationCodeResponse(deps, { transactionId, transaction, session: silent.session, issuer, responseMode });
     }
 
     // [reuse-session] SSO: 有効な OP のセッションを再利用する — OIDC Core 1.0 §3.1.2.3
     const sso = await reuseExistingSession(deps, { promptValues, transactionId, transaction, transactionTtlSeconds, verifiedHintSubject }, sessionRequestInputOf(request, edge));
     if (sso !== undefined) {
       if ('kind' in sso) return sso;
-      return issueAuthorizationCodeResponse(deps, { transactionId, transaction, session: sso.session, issuer, responseMode });
+      return await issueAuthorizationCodeResponse(deps, { transactionId, transaction, session: sso.session, issuer, responseMode });
     }
 
     // [continue-to-login] ログイン画面へ進む — OIDC Core 1.0 §3.1.2.3

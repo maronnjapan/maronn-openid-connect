@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   authorizationParams,
   authorizationRedirectOf,
@@ -89,6 +89,18 @@ function hybridParams(overrides: Record<string, string> = {}): Record<string, st
 function fragmentRedirectOf(outcome: unknown): { target: string; params: Record<string, string> } {
   const url = new URL((outcome as { response: { location: string } }).response.location);
   return { target: url.origin + url.pathname + url.search, params: Object.fromEntries(new URLSearchParams(url.hash.slice(1))) };
+}
+
+/**
+ * The request as prompt=none and as a plain request, the two ways a signed-in End-User
+ * who consented gets the authorization response without a screen
+ * (authenticate-silently and reuse-session), each with the name of the way.
+ */
+function silentFlows(params: Record<string, string>): Array<[string, Record<string, string>]> {
+  return [
+    ['prompt=none', { ...params, prompt: 'none' }],
+    ['SSO', params],
+  ];
 }
 
 /** A session resolver that looks the browser session up as the default one does (resolvers.ts), and the inputs it was given, in order. */
@@ -477,6 +489,32 @@ describe('processAuthorizationRequest', () => {
       expect(db.transactions.size).toBe(0);
     });
 
+    // OIDC Dynamic Client Registration 1.0 §2 / OIDC Core 1.0 §3.2.2.6: when no ID
+    // Token signing key has the alg the client registered, the request gets
+    // server_error in the fragment, as an error of any step after the
+    // redirect_uri is confirmed does.
+    it.each(silentFlows(implicitParams({ response_type: 'id_token' })))('should redirect server_error in the fragment when no ID Token signing key has the alg the client registered for %s', async (_flow, params) => {
+      const db = createEmptyDatabase();
+      await registerTestClient(db, { grantTypes: ['implicit'], responseTypes: ['id_token'], idTokenSignedResponseAlg: 'ES256' });
+      const stores = createProviderStores(db);
+      const cookie = await signIn(stores);
+      await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
+
+      const outcome = await authorize(db, params, { cookie });
+
+      expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
+      expect(fragmentRedirectOf(outcome)).toEqual({
+        target: REDIRECT_URI,
+        params: {
+          error: 'server_error',
+          error_description: 'No ID Token signing key registered for alg ES256',
+          state: STATE,
+          iss: TEST_ISSUER,
+        },
+      });
+      expect(db.transactions.size).toBe(0);
+    });
+
     // OIDC Core 1.0 §3.2.2.6: errors go back in the fragment too.
     it('should redirect login_required in the fragment for prompt=none without a session', async () => {
       const { db } = await providerWithImplicitClient();
@@ -817,6 +855,21 @@ describe('processAuthorizationRequest', () => {
       };
 
       expect(await authorize(db, authorizationParams(), { options: { clientResolver } })).toEqual({ kind: 'server_error' });
+    });
+
+    // OIDC Core 1.0 §3.1.2.6: a failure while the code is issued for a request that
+    // needs no screen ends in respond-error, as a failure of any other step does.
+    it.each(silentFlows(authorizationParams()))('should answer server_error when storing the code fails with an unexpected error for %s', async (_flow, params) => {
+      const { db, stores } = await providerWithClient();
+      const cookie = await signIn(stores);
+      await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
+      const { deps } = await providerDependencies({ db });
+      vi.spyOn(deps.authCodeStore, 'set').mockRejectedValueOnce(new Error('code store is unavailable'));
+
+      const outcome = await processAuthorizationRequest(deps, requestTo(authorizePath(params), { headers: { Cookie: cookie } }), defaultEdge());
+
+      expect(outcome).toEqual({ kind: 'server_error' });
+      expect(db.codes.size).toBe(0);
     });
 
     // OIDC Core 1.0 §13.2: the parameters of a POST are in its body; one read before the

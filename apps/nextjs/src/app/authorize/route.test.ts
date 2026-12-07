@@ -21,6 +21,11 @@ vi.mock('@maronn-openid-connect/core', async (importOriginal) => {
 const CLIENT_ID = 'authorize-route-client';
 const REDIRECT_URI = 'https://rp.example.com/callback';
 const SUBJECT = 'authorize-route-user';
+/**
+ * A client of the Implicit Flow that registered ES256 for its ID Tokens
+ * (id_token_signed_response_alg), an alg no ID Token signing key of the tests has.
+ */
+const ES256_IMPLICIT_CLIENT_ID = 'authorize-route-es256-implicit-client';
 /** An End-User who has not consented to anything for the client. */
 const NEW_SUBJECT = 'authorize-route-new-user';
 /** RFC 7636 Appendix B: the S256 code_challenge of its example code_verifier. */
@@ -32,6 +37,14 @@ const RANDOM_VALUE = /^[A-Za-z0-9_-]{43}$/;
 beforeAll(async () => {
   await registerClient(createDatabase(), { clientId: CLIENT_ID, redirectUris: [REDIRECT_URI] });
   await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
+  await registerClient(createDatabase(), {
+    clientId: ES256_IMPLICIT_CLIENT_ID,
+    redirectUris: [REDIRECT_URI],
+    grantTypes: ['implicit'],
+    responseTypes: ['id_token'],
+    idTokenSignedResponseAlg: 'ES256',
+  });
+  await stores.consentStore.grant(SUBJECT, ES256_IMPLICIT_CLIENT_ID, ['openid']);
 });
 
 beforeEach(() => {
@@ -67,6 +80,19 @@ function authorizeRequest(params: Record<string, string>, init?: RequestInit): N
 async function signedIn(sessionId: string, subject: string = SUBJECT): Promise<string> {
   await stores.browserSessionStore.set(sessionId, { subject, authTime: NOW - 30 });
   return `${SESSION_COOKIE_NAME}=${sessionId}`;
+}
+
+/**
+ * The two ways a signed-in End-User who consented gets the authorization
+ * response without a screen (the [authenticate-silently] and [reuse-session]
+ * blocks): the name of the way, the parameters it adds to the request, and a
+ * session of its own for the test.
+ */
+function silentFlows(test: string): Array<[string, Record<string, string>, string]> {
+  return [
+    ['prompt=none', { prompt: 'none' }, `authorize-route-${test}-prompt-none`],
+    ['SSO', {}, `authorize-route-${test}-sso`],
+  ];
 }
 
 /** The ID of the transaction the response sets the cookie of. */
@@ -359,6 +385,50 @@ describe('/authorize', () => {
 
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({ error: 'server_error' });
+    });
+
+    // OIDC Core 1.0 §3.1.2.6: a failure while the code is issued for a request
+    // that needs no screen is answered as a failure of any other block is.
+    it.each(silentFlows('code-store-failure'))('should answer 500 and server_error JSON when storing the code fails for %s', async (_flow, params, sessionId) => {
+      const cookie = await signedIn(sessionId);
+      vi.spyOn(stores.authCodeStore, 'set').mockRejectedValueOnce(new Error('code store is unavailable'));
+
+      const response = await GET(authorizeRequest(authorizationParams(params), { headers: { Cookie: cookie } }));
+
+      expect(response.status).toBe(500);
+      expect(await response.json()).toEqual({ error: 'server_error' });
+    });
+
+    // OIDC Dynamic Client Registration 1.0 §2 / OIDC Core 1.0 §3.2.2.6: without an
+    // ID Token signing key of the alg the client registered, the request gets
+    // server_error in the fragment, as an error of any block after the
+    // redirect_uri is confirmed does.
+    it.each(silentFlows('missing-id-token-key'))('should return server_error to the client in the fragment when no ID Token signing key has the alg the client registered for %s', async (_flow, params, sessionId) => {
+      const cookie = await signedIn(sessionId);
+      const request = authorizeRequest(
+        {
+          response_type: 'id_token',
+          client_id: ES256_IMPLICIT_CLIENT_ID,
+          redirect_uri: REDIRECT_URI,
+          scope: 'openid',
+          state: 'state-1',
+          nonce: 'nonce-1',
+          ...params,
+        },
+        { headers: { Cookie: cookie } },
+      );
+
+      const response = await GET(request);
+
+      const location = new URL(response.headers.get('Location') ?? '');
+      expect(response.status).toBe(302);
+      expect(location.origin + location.pathname + location.search).toBe(REDIRECT_URI);
+      expect(Object.fromEntries(new URLSearchParams(location.hash.slice(1)))).toEqual({
+        error: 'server_error',
+        error_description: 'No ID Token signing key registered for alg ES256',
+        state: 'state-1',
+        iss: TEST_ISSUER,
+      });
     });
   });
 });

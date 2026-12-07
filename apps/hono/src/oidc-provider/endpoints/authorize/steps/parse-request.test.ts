@@ -64,6 +64,35 @@ describe('parseAuthorizationRequest', () => {
       });
     });
 
+    // OIDC Core 1.0 §13.2: a POST is a form. A media type that only starts with
+    // the name of the form type is another media type, and so is the list of two
+    // Content-Type headers.
+    it.each([
+      'application/x-www-form-urlencodedx',
+      'application/x-www-form-urlencoded+json',
+      'application/x-www-form-urlencoded charset=UTF-8',
+      'application/x-www-form-urlencoded, application/json',
+    ])('should return bad_request for a POST whose media type only starts with the form type: %s', (contentType) => {
+      const input: AuthorizationHttpRequestInput = { method: 'POST', url: AUTHORIZE_URL, contentType, body: 'client_id=client-1' };
+
+      expect(parseAuthorizationRequest(input)).toEqual({
+        kind: 'bad_request',
+        error: 'invalid_request',
+        errorDescription: 'Authorization POST requests must use application/x-www-form-urlencoded',
+      });
+    });
+
+    // RFC 9110 §8.3.1: the media type is compared without regard to letter case,
+    // and the whitespace around it and its parameters are not part of it.
+    it.each([
+      'Application/X-WWW-Form-Urlencoded',
+      ' application/x-www-form-urlencoded ; charset=UTF-8',
+    ])('should return the form fields of a POST whose media type is the form type in another letter case or with whitespace: %s', (contentType) => {
+      const input: AuthorizationHttpRequestInput = { method: 'POST', url: AUTHORIZE_URL, contentType, body: 'client_id=client-1&scope=openid' };
+
+      expect(parseAuthorizationRequest(input)).toEqual({ params: { client_id: 'client-1', scope: 'openid' } });
+    });
+
     // RFC 6749 §4.1.2.1: a form body the OP could not read is an unexpected
     // condition of the OP, not a fault of the request. The step throws an Error
     // that is not an AuthorizationError, which the pipeline answers with

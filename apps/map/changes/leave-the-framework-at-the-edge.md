@@ -2150,13 +2150,10 @@ URL の `transaction_id` の値の一覧から、照合に使う値を選ぶ。�
 
 ## completeGoogleLogin <!-- hono:oidc-provider/features/google-login/endpoints/login-google/pipeline.ts#completeGoogleLogin -->
 
-<!-- 自動要約: `dependenciesOf()` の呼び出し を足した / 処理 `const { config } = deps`: 式を書き換えた / `loadTransactionById()` の呼び出し: 引数の `c` を `deps` に変えた / `await discardSessionForFreshLogin()` の呼び出し: 引数 `deps` を足した / `await discardSessionForFreshLogin()` の呼び出し: 引数 `sessionCookieOf(c.req.raw)` を足した / `await discardSessionForFreshLogin()` の呼び出し: 引数 `c` を消した -->
+<!-- 自動要約: 宣言を `completeGoogleLogin(c)` から `completeGoogleLogin(deps, googleLogin, request, submission)` に変えた / `verifyGoogleLoginCallback()` の呼び出し: 引数 `deps` を足した / `verifyGoogleLoginCallback()` の呼び出し: 引数 `googleLogin` を足した / `verifyGoogleLoginCallback()` の呼び出し: 引数 `googleCallbackCookiesOf(request)` を足した / `verifyGoogleLoginCallback()` の呼び出し: 引数 `submission` を足した / `verifyGoogleLoginCallback()` の呼び出し: 引数 `c` を消した -->
 <!-- 届く先: hono:login-google -->
-パスワードによるログインと共有するステップ（`loadTransactionById()`、`discardSessionForFreshLogin()`、`establishBrowserSession()`、`handOffToConsent()`）が依存を受け取るようになったので、`dependenciesOf(c)` で受け取った依存を渡す。破棄するセッションの `Cookie` は、隣の `request.ts` のマッパー（`sessionCookieOf()`）で取り出す。`config` も同じ依存から読む（リクエストコンテキストの `config` と同じオブジェクト）。
-`[verify-google-callback]` のブロックは、このエンドポイントを移すまで、`c` を渡したままにする。結果は変わらない。
-
-<!-- 関連するテスト（9）: should report not_configured while config.googleLogin is not set / should establish the browser session and hand the subject off to the consent step / should report the error of the callback check and establish no session / should report an error when the transaction of the nonce is gone / should discard the existing browser session for prompt=login / should hand OPTIONS $path to the provider / should hand POST /login/google to the google-login endpoint rather than to /login / should hand OPTIONS $path to the provider / should hand POST /login/google to the google-login endpoint。どれかを変えるか、変えない理由を次の行に書く -->
-テストを変えない理由: 同じステップを依存とマッパーの値で呼ぶようにしただけで、結果は変わらない。セッションの確立と同意のステップへの引き継ぎ、`prompt=login` で Cookie が指すセッションを破棄すること、トランザクションがないときのエラーは、今のテスト（`pipeline.test.ts`）がそのまま確かめている。
+パスワードによるログインと共有するステップ（`loadTransactionById()`、`discardSessionForFreshLogin()`、`establishBrowserSession()`、`handOffToConsent()`）と同じく、`[verify-google-callback]` のステップも依存と値を受け取るようになったので、パイプラインはリクエストコンテキストを受け取らず、依存、Google でのログインの設定、`Request`、`page.ts` が読んだフォームの値（`GoogleCallbackSubmission`）を受け取る。`Cookie` ヘッダーは、隣の `request.ts` のマッパー（`googleCallbackCookiesOf()`、`sessionCookieOf()`）で取り出す。
+`config.googleLogin` が未設定なら 404 にする確認は、このパイプラインから `page.ts` に移した。フォームを読むのが `page.ts` になったので、確認をパイプラインに残すと、未設定のときもフォームを先に読むことになり、壊れた multipart の POST への応答が 404 から 500 に変わってしまう。`page.ts` が確認してからフォームを読むので、確認とフォームを読む順は今までと同じで、応答は変わらない。そのため、結果の型（`GoogleLoginOutcome`）から `not_configured` を除き、設定は確認した `page.ts` が引数で渡す。
 
 ## sessionCookieOf <!-- hono:oidc-provider/features/google-login/endpoints/login-google/request.ts#sessionCookieOf -->
 
@@ -2190,9 +2187,11 @@ Google でのログインのコールバックの `[discard-session-for-fresh-lo
 
 ## verifyGoogleLoginCallback <!-- hono:oidc-provider/features/google-login/endpoints/login-google/steps/verify-google-callback.ts#verifyGoogleLoginCallback -->
 
-<!-- 自動要約: `return { kind, code, error, errorDescription, … }`: `code:` を足した / `return { kind, code, error, errorDescription, … }`: `.code, error` を足した -->
+<!-- 自動要約: 宣言を `verifyGoogleLoginCallback(c, googleLogin)` から `verifyGoogleLoginCallback(deps, googleLogin, browser, submission)` に変えた / `handleGoogleLoginRedirect()` の呼び出し: 引数の 式を書き換えた / `resolveGoogleLoginSubject()` の呼び出し: 引数の `accountResolver` を `deps.googleAccountResolver` に変えた / `return { kind, code, error, errorDescription, … }`: `code:` を足した / `return { kind, code, error, errorDescription, … }`: `.code, error` を足した / 処理 `const nonceStore = c.get('googleLoginNonceStore')` を消した -->
 <!-- 届く先: hono:login-google -->
-`LoginError` の `code` が必須になったので、Google のコールバックのエラーにも `GoogleLoginError` のコード（`error.code`）を入れた。`error` には今までどおり同じコードが入るので、Hono などのエラー画面の表示とステータスは変わらない。
+検証器、`nonce` のストア、アカウントのリゾルバを、リクエストコンテキストの代わりに依存（同じオブジェクト）から使い、`Cookie` ヘッダーとフォームの値（`credential` と `g_csrf_token`）を引数で受け取る。ボディは自分では読まない。フォームの値は、パッケージのパラメータ名（`GOOGLE_CREDENTIAL_PARAM`、`GOOGLE_CSRF_TOKEN_PARAM`）で `handleGoogleLoginRedirect()` に渡すので、照合と検証の順は変わらない。`select_by` は渡さなくなったが、このステップは今までも使っていない（`handleGoogleLoginRedirect()` の結果の `selectBy` を読まない）。
+値がないときと文字列でないときは `undefined` を受け取り、今までの `readGoogleLoginParam()` と同じく、ないものとして `missing_credential` か `csrf_token_missing_in_body` で拒否する。
+`LoginError` の `code` が必須になったので、エラーにも `GoogleLoginError` のコード（`error.code`）を入れた。`error` には今までどおり同じコードが入るので、Hono などのエラー画面の表示とステータスは変わらない。
 
 ## POST <!-- nextjs:app/(google-login)/login/google/route.ts#POST -->
 
@@ -3057,3 +3056,15 @@ Hono などと同じステップを置いた。`/ciba/approve` の Route Handler
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: なし -->
 Hono などと同じステップを置いた。`/ciba/login` の Route Handler に書いていた確認、失敗の回数の記録、セッションの保存、一覧の作成と同じことをし、応答の代わりに結果を返す。失敗の回数の上限は、今までどおり `cibaConfig.maxLoginAttempts` から読む。
+
+## googleCallbackCookiesOf <!-- hono:oidc-provider/features/google-login/endpoints/login-google/request.ts#googleCallbackCookiesOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:login-google -->
+`[verify-google-callback]` のブロックで、今までステップが `c.req.header('Cookie')` で読んでいた `Cookie` ヘッダーを取り出す。ヘッダーが運ぶ `g_csrf_token` の Cookie を、ステップがボディの `g_csrf_token` と照合する（ダブルサブミット Cookie）。ないときは、今までと同じく `null` にする。ボディは読まない。
+
+## textOf <!-- hono:oidc-provider/features/google-login/endpoints/login-google/page.ts#textOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: なし -->
+`page.ts` がルーターのボディの解析で読んだフォームの値を、検証のステップに渡す形にする。文字列でない値（ファイルのパート）は `undefined` にして、今までの `readGoogleLoginParam()` と同じく、ないものとして扱う。ログインのフォームのように `String(value ?? '')` にすると、ファイルの `credential` が `[object File]` という文字列になり、今までの `missing_credential`（400）が ID トークンの検証の失敗（`invalid_id_token`、401）に変わってしまう。

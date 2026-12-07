@@ -1,7 +1,7 @@
 /**
  * The discard-session-for-fresh-login step of the login endpoint, run by the Google login callback
- * as well (pipeline.ts). The function is the login endpoint's own; this file
- * describes it as a box of the login-google endpoint.
+ * as well, in every framework. The function is the login endpoint's own; this
+ * file describes it as a box of the login-google endpoint.
  */
 import { step } from '../../../../../endpoints/step.js';
 

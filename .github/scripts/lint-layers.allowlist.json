@@ -14,7 +14,6 @@
     "apps/hono/src/oidc-provider/endpoints/authorize/steps/validate-prompt-combination.ts",
     "apps/hono/src/oidc-provider/endpoints/authorize/steps/validate-request.ts",
     "apps/hono/src/oidc-provider/endpoints/authorize/steps/verify-id-token-hint.ts",
-    "apps/hono/src/oidc-provider/features/google-login/endpoints/login-google/steps/verify-google-callback.ts",
     "apps/hono/src/oidc-provider/features/jarm/steps/resolve-jarm-response-mode.ts",
     "apps/hono/src/oidc-provider/features/par/steps/resolve-pushed-request.ts",
     "apps/hono/src/oidc-provider/features/request-object/steps/fetch-request-uri.ts",

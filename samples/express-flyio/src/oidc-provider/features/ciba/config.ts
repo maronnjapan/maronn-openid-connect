@@ -16,12 +16,20 @@
  *   it is discarded. Per-transaction only — see submitCibaLogin() in
  *   endpoints/ciba/steps/submit-login.ts.
  */
-export const cibaConfig = {
+const cibaConfigDefaults = {
   authReqIdExpiresIn: 120,
   pollingInterval: 5,
   maxPendingPerSubject: 10,
   maxLoginAttempts: 5,
 };
+
+// Kept on globalThis so every module that reads the settings gets the same
+// object, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers): what the app sets where it starts reaches
+// every request.
+const configRegistry = globalThis as typeof globalThis & { __oidcCibaConfig?: typeof cibaConfigDefaults };
+
+export const cibaConfig = (configRegistry.__oidcCibaConfig ??= cibaConfigDefaults);
 
 // Fail fast on a config edit that leaves the documented ranges: a typo here
 // weakens either the approval-screen flood cap or the polling contract.

@@ -1,8 +1,8 @@
 /**
  * EXPERIMENTAL — CIBA settings (CIBA Core 1.0).
  *
- * Read by the backchannel authentication endpoint and the authentication device
- * UI (/ciba).
+ * Read by the backchannel authentication endpoint, the authentication device
+ * UI (/ciba) and the CIBA grant of the token endpoint.
  *
  * - authReqIdExpiresIn: §7.3 expires_in, in seconds (range 30–600). Keep it
  *   short: it is the window the user has to approve, and the window in which a
@@ -16,14 +16,20 @@
  *   it is discarded. Per-transaction only — see submitCibaLogin() in
  *   endpoints/ciba/steps/submit-login.ts.
  */
-import { shared } from '../../shared';
-
-export const cibaConfig = shared('cibaConfig', () => ({
+const cibaConfigDefaults = {
   authReqIdExpiresIn: 120,
   pollingInterval: 5,
   maxPendingPerSubject: 10,
   maxLoginAttempts: 5,
-}));
+};
+
+// Kept on globalThis so every module that reads the settings gets the same
+// object, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers): what the app sets where it starts reaches
+// every request.
+const configRegistry = globalThis as typeof globalThis & { __oidcCibaConfig?: typeof cibaConfigDefaults };
+
+export const cibaConfig = (configRegistry.__oidcCibaConfig ??= cibaConfigDefaults);
 
 // Fail fast on a config edit that leaves the documented ranges: a typo here
 // weakens either the approval-screen flood cap or the polling contract.

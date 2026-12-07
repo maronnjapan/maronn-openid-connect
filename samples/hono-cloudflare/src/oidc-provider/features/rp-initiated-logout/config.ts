@@ -9,6 +9,17 @@
  * (fail-closed). The default is empty, so no logout redirect happens until
  * you register one here.
  */
-export const rpInitiatedLogoutConfig = {
+const rpInitiatedLogoutConfigDefaults = {
   postLogoutRedirectUris: {} as Record<string, string[]>,
 };
+
+// Kept on globalThis so every module that reads the settings gets the same
+// object, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers): what the app sets where it starts reaches
+// every request.
+const configRegistry = globalThis as typeof globalThis & {
+  __oidcRpInitiatedLogoutConfig?: typeof rpInitiatedLogoutConfigDefaults;
+};
+
+export const rpInitiatedLogoutConfig = (configRegistry.__oidcRpInitiatedLogoutConfig ??=
+  rpInitiatedLogoutConfigDefaults);

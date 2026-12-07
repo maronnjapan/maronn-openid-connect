@@ -4,8 +4,9 @@
  * defaults) and the development users in the key-value store of
  * app/_oidc-provider/db/, and the feature settings the environment names.
  *
- * The feature settings are shared() objects, the same in instrumentation.ts as
- * in the Route Handlers, so what is set here reaches every request.
+ * The feature settings are kept on globalThis (the config.ts of each
+ * feature), the same objects in instrumentation.ts as in the Route Handlers,
+ * so what is set here reaches every request.
  */
 import { createDatabase, createProviderStores, registerClient } from './app/_oidc-provider/db';
 import { registerDevelopmentUsers } from './app/_oidc-provider/development';

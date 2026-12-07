@@ -1,8 +1,7 @@
 /**
  * EXPERIMENTAL — Device Authorization Grant settings (RFC 8628).
  *
- * Read by the device authorization endpoint, the verification UI (/device),
- * and the device_code grant of the token endpoint.
+ * Read by the device authorization endpoint and the verification UI (/device).
  *
  * - deviceCodeExpiresIn: §3.2 expires_in, in seconds. Keep it short: it is the
  *   window in which a user_code can be guessed (§5.1) or phished (§5.4).
@@ -12,12 +11,23 @@
  *   denied. Per-record only — see submitDeviceLogin() in
  *   endpoints/device/steps/submit-login.ts.
  *
- * Not configurable: the user_code charset (RFC 8628 §6.1 base-20) and length (8).
- * They carry the entropy claim, so they are constants in the experimental
+ * Not configurable: the user_code charset (RFC 8628 §6.1 base-20) and length
+ * (8). They carry the entropy claim, so they are constants in the experimental
  * package rather than something a config typo can weaken.
  */
-export const deviceAuthorizationConfig = {
+const deviceAuthorizationConfigDefaults = {
   deviceCodeExpiresIn: 600,
   pollInterval: 5,
   maxLoginAttempts: 5,
 };
+
+// Kept on globalThis so every module that reads the settings gets the same
+// object, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers): what the app sets where it starts reaches
+// every request.
+const configRegistry = globalThis as typeof globalThis & {
+  __oidcDeviceAuthorizationConfig?: typeof deviceAuthorizationConfigDefaults;
+};
+
+export const deviceAuthorizationConfig = (configRegistry.__oidcDeviceAuthorizationConfig ??=
+  deviceAuthorizationConfigDefaults);

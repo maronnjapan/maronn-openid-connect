@@ -4,15 +4,8 @@
   "steps-differ": [],
   "shared-file-differs": [
     "apps/nextjs/src/app/_oidc-provider/features/ciba/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/device-authorization-grant/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dpop/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/dpop/nonce.ts",
     "apps/nextjs/src/app/_oidc-provider/features/dynamic-client-registration/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/google-login/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/id-jag/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/jarm/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/par/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/rp-initiated-logout/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/token-exchange/config.ts"
+    "apps/nextjs/src/app/_oidc-provider/features/google-login/config.ts"
   ]
 }

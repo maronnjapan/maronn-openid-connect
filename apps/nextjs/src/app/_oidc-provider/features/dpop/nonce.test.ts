@@ -52,25 +52,26 @@ describe('dpopNonceKeyOf', () => {
     await expect(dpopNonceKeyOf('a'.repeat(32))).resolves.toBeDefined();
   });
 
-  it('should make one key for the process when no secret is set, which is not the key of a secret', async () => {
-    const processKey = await dpopNonceKeyOf(undefined);
+  it('should make one key for the instance when no secret is set, which is not the key of a secret', async () => {
+    const instanceKey = await dpopNonceKeyOf(undefined);
 
-    expect(await dpopNonceKeyOf(undefined)).toBe(processKey);
-    await expect(verifyDpopNonce(processKey, AUTHORIZATION_SERVER_NONCE, AUTHORIZATION_SERVER, { now: NOW, lifetimeSeconds: 120 })).resolves.toBe(
+    expect(await dpopNonceKeyOf(undefined)).toBe(instanceKey);
+    await expect(verifyDpopNonce(instanceKey, AUTHORIZATION_SERVER_NONCE, AUTHORIZATION_SERVER, { now: NOW, lifetimeSeconds: 120 })).resolves.toBe(
       false,
     );
   });
 
-  // Next.js loads a module once per module layer, and again when the dev server
-  // reloads it: every copy of the module uses the key the first one made.
+  // Kept on globalThis: a framework may load a module more than once (the
+  // module layers of Next.js, dev-mode reloads), and every copy of the module
+  // uses the key the first one made.
   it('should give the key made without a secret to a copy of the module loaded again', async () => {
-    const processKey = await dpopNonceKeyOf(undefined);
+    const instanceKey = await dpopNonceKeyOf(undefined);
     vi.resetModules();
 
     const reloaded = await import('./nonce');
 
     expect(reloaded.dpopNonceKeyOf).not.toBe(dpopNonceKeyOf);
-    expect(await reloaded.dpopNonceKeyOf(undefined)).toBe(processKey);
+    expect(await reloaded.dpopNonceKeyOf(undefined)).toBe(instanceKey);
   });
 });
 

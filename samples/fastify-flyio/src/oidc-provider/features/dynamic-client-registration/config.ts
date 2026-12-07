@@ -108,17 +108,26 @@ export interface DynamicClientRegistrationConfig {
   customClientMetadata: Readonly<Record<string, CustomClientMetadataValidator>>;
 }
 
-export const dynamicClientRegistrationConfig: DynamicClientRegistrationConfig = {
-  maxRegisteredClients: 100,
-  maxRegistrationBodyBytes: 16384,
-  tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'],
-  grantTypes: ['authorization_code', 'refresh_token', 'implicit'],
-  jwksPurposes: ['request_object', 'private_key_jwt', 'dpop'],
-  acceptJwksUri: true,
-  verifyInitialAccessToken: undefined,
-  verifySoftwareStatement: undefined,
-  customClientMetadata: {},
+// Kept on globalThis so every module that reads the settings gets the same
+// object, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers): what the app sets where it starts reaches
+// every request.
+const configRegistry = globalThis as typeof globalThis & {
+  __oidcDynamicClientRegistrationConfig?: DynamicClientRegistrationConfig;
 };
+
+export const dynamicClientRegistrationConfig: DynamicClientRegistrationConfig =
+  (configRegistry.__oidcDynamicClientRegistrationConfig ??= {
+    maxRegisteredClients: 100,
+    maxRegistrationBodyBytes: 16384,
+    tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'],
+    grantTypes: ['authorization_code', 'refresh_token', 'implicit'],
+    jwksPurposes: ['request_object', 'private_key_jwt', 'dpop'],
+    acceptJwksUri: true,
+    verifyInitialAccessToken: undefined,
+    verifySoftwareStatement: undefined,
+    customClientMetadata: {},
+  });
 
 /**
  * `base` に `additions` を反映した新しい設定を返す。

@@ -1,13 +1,13 @@
 /**
  * EXPERIMENTAL — JWT Secured Authorization Response Mode (JARM).
  *
- * This module was generated because the OP was created with `--enable jarm`.
+ * This feature was generated because the OP was created with `--enable jarm`.
  * It is backed by @maronn-openid-connect/experimental, whose API is NOT stable: it may
  * change in a breaking way between releases. Do not build production code on it
  * without pinning the version.
  *
- * Imported by the authorize and consent routes, so keep all three in sync when
- * changing these settings.
+ * Read by the response mode of this feature (response-mode.ts), which the
+ * authorize and consent endpoints answer in.
  *
  * - jarmResponseLifetimeSeconds: how long the response JWT stays valid (its
  *   `exp` claim). JARM Section 2.1 RECOMMENDs a maximum lifetime of 10 minutes,
@@ -22,10 +22,17 @@
  * returns tokens, such as the Implicit Flow's, is never JWT-secured here).
  */
 import { assertJarmLifetimeSeconds } from '@maronn-openid-connect/experimental/jarm';
-import { shared } from '../../shared';
 
-export const jarmConfig = shared('jarmConfig', () => ({
+const jarmConfigDefaults = {
   jarmResponseLifetimeSeconds: 60,
-}));
+};
+
+// Kept on globalThis so every module that reads the settings gets the same
+// object, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers): what the app sets where it starts reaches
+// every request.
+const configRegistry = globalThis as typeof globalThis & { __oidcJarmConfig?: typeof jarmConfigDefaults };
+
+export const jarmConfig = (configRegistry.__oidcJarmConfig ??= jarmConfigDefaults);
 
 assertJarmLifetimeSeconds(jarmConfig.jarmResponseLifetimeSeconds);

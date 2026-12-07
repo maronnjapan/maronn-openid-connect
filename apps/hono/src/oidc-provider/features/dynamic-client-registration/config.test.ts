@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { dynamicClientRegistrationConfig, extendDynamicClientRegistrationConfig } from './config.js';
 
 describe('dynamicClientRegistrationConfig', () => {
@@ -29,6 +29,17 @@ describe('dynamicClientRegistrationConfig', () => {
   // D-19 / RFC 7591 §2: jwks_uri is registrable as generated.
   it('should accept jwks_uri by default', () => {
     expect(dynamicClientRegistrationConfig.acceptJwksUri).toBe(true);
+  });
+
+  // Kept on globalThis: a copy of the module loaded again (the module layers
+  // of Next.js, dev-mode reloads) reads the settings the app set where it
+  // starts.
+  it('should give a copy of the module loaded again the same settings', async () => {
+    vi.resetModules();
+
+    const reloaded = await import('./config.js');
+
+    expect(reloaded.dynamicClientRegistrationConfig).toBe(dynamicClientRegistrationConfig);
   });
 });
 

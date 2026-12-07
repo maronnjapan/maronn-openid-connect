@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dynamicClientRegistrationConfig, extendDynamicClientRegistrationConfig } from './config';
 
 describe('dynamicClientRegistrationConfig', () => {
@@ -30,11 +30,22 @@ describe('dynamicClientRegistrationConfig', () => {
   it('should accept jwks_uri by default', () => {
     expect(dynamicClientRegistrationConfig.acceptJwksUri).toBe(true);
   });
+
+  // Kept on globalThis: a copy of the module loaded again (the module layers
+  // of Next.js, dev-mode reloads) reads the settings the app set where it
+  // starts.
+  it('should give a copy of the module loaded again the same settings', async () => {
+    vi.resetModules();
+
+    const reloaded = await import('./config');
+
+    expect(reloaded.dynamicClientRegistrationConfig).toBe(dynamicClientRegistrationConfig);
+  });
 });
 
 describe('extendDynamicClientRegistrationConfig', () => {
-  // dynamicClientRegistrationConfig is a shared() object: every test puts the
-  // settings it changed back.
+  // dynamicClientRegistrationConfig is the one object of the process (kept on
+  // globalThis): every test puts the settings it changed back.
   const defaults = { ...dynamicClientRegistrationConfig };
 
   afterEach(() => {

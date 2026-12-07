@@ -15,10 +15,19 @@
  * (8). They carry the entropy claim, so they are constants in the experimental
  * package rather than something a config typo can weaken.
  */
-import { shared } from '../../shared';
-
-export const deviceAuthorizationConfig = shared('deviceAuthorizationConfig', () => ({
+const deviceAuthorizationConfigDefaults = {
   deviceCodeExpiresIn: 600,
   pollInterval: 5,
   maxLoginAttempts: 5,
-}));
+};
+
+// Kept on globalThis so every module that reads the settings gets the same
+// object, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers): what the app sets where it starts reaches
+// every request.
+const configRegistry = globalThis as typeof globalThis & {
+  __oidcDeviceAuthorizationConfig?: typeof deviceAuthorizationConfigDefaults;
+};
+
+export const deviceAuthorizationConfig = (configRegistry.__oidcDeviceAuthorizationConfig ??=
+  deviceAuthorizationConfigDefaults);

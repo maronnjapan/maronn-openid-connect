@@ -23,8 +23,16 @@
  */
 import { assertJarmLifetimeSeconds } from '@maronn-openid-connect/experimental/jarm';
 
-export const jarmConfig = {
+const jarmConfigDefaults = {
   jarmResponseLifetimeSeconds: 60,
 };
+
+// Kept on globalThis so every module that reads the settings gets the same
+// object, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers): what the app sets where it starts reaches
+// every request.
+const configRegistry = globalThis as typeof globalThis & { __oidcJarmConfig?: typeof jarmConfigDefaults };
+
+export const jarmConfig = (configRegistry.__oidcJarmConfig ??= jarmConfigDefaults);
 
 assertJarmLifetimeSeconds(jarmConfig.jarmResponseLifetimeSeconds);

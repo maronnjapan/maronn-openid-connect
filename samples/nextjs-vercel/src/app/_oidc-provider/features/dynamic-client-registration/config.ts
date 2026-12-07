@@ -72,7 +72,6 @@ import type {
   CustomClientMetadataValidator,
   VerifiedSoftwareStatement,
 } from '@maronn-openid-connect/experimental/dynamic-client-registration';
-import { shared } from '../../shared';
 
 /**
  * Decides whether a registration request may register, from the Bearer token
@@ -112,9 +111,16 @@ export interface DynamicClientRegistrationConfig {
   customClientMetadata: Readonly<Record<string, CustomClientMetadataValidator>>;
 }
 
-export const dynamicClientRegistrationConfig = shared<DynamicClientRegistrationConfig>(
-  'dynamicClientRegistrationConfig',
-  () => ({
+// Kept on globalThis so every module that reads the settings gets the same
+// object, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers): what the app sets where it starts reaches
+// every request.
+const configRegistry = globalThis as typeof globalThis & {
+  __oidcDynamicClientRegistrationConfig?: DynamicClientRegistrationConfig;
+};
+
+export const dynamicClientRegistrationConfig: DynamicClientRegistrationConfig =
+  (configRegistry.__oidcDynamicClientRegistrationConfig ??= {
     maxRegisteredClients: 100,
     maxRegistrationBodyBytes: 16384,
     tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'],
@@ -124,8 +130,7 @@ export const dynamicClientRegistrationConfig = shared<DynamicClientRegistrationC
     verifyInitialAccessToken: undefined,
     verifySoftwareStatement: undefined,
     customClientMetadata: {},
-  }),
-);
+  });
 
 declare module '../../config' {
   interface RegisteredClient {
@@ -145,7 +150,7 @@ declare module '../../config' {
  *
  * アプリの起動時（instrumentation.ts）に呼ぶ。
  * `dynamicClientRegistrationConfig` のオブジェクトをその場で書き換え、何も返さない。
- * このオブジェクトはプロセスで 1 つ（`shared()`）なので、書き換えた値はルートハンドラにも反映される。
+ * このオブジェクトは `globalThis` に置いたプロセスで 1 つのものなので、書き換えた値はルートハンドラにも反映される。
  *
  * 一覧と表は置き換えずに追加するので、デプロイごとの設定は、生成されたコードが許す値を繰り返し書かずに広げられる。
  * `tokenEndpointAuthMethods`、`grantTypes`、`jwksPurposes` には指定した値を重複なく加え、`customClientMetadata` には指定した検証関数を加える（生成された検証関数と同じ名前なら、生成されたほうを置き換える）。

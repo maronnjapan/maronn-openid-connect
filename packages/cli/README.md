@@ -414,7 +414,6 @@ src/app/
 │   ├── features/feature.ts         # 機能が使うフックの型と defineFeature()
 │   ├── features/enabled.ts         # 有効な機能の一覧（CLI が書く）
 │   ├── features/<id>/              # 機能のコード。設定（config.ts）、ストア（store.ts）、Route Handler のブロックから呼ぶ関数
-│   ├── shared.ts                   # shared()：モジュール層をまたいで、プロセスに 1 つの値を持つ
 │   ├── endpoint.ts                 # route.ts の隣の endpoint.ts が使う defineEndpoint() の型
 │   ├── dependencies.ts             # ステップに渡す依存（ProviderDependencies）の型。provider.ts の dependencies() が組み立てる
 │   ├── endpoints/                  # Hono の生成物と同じステップ（endpoints/<endpoint>/steps/）
@@ -489,9 +488,9 @@ OP がブラウザを止める場面は、Next.js の機能で表す。
 
 これらの画面はどれも `_oidc-provider/error-view.tsx` の `ErrorView` で描くので、見た目はそこを書き換えれば揃って変わる。device / CIBA / RP-Initiated Logout の画面のエラーは、ステータスコード（403 / 429 など）を保つため、画面と同じく `_oidc-provider/html.ts` の HTML で返す。
 
-### モジュール層をまたぐ値（shared()）
+### モジュール層をまたぐ値（globalThis）
 
-Next.js は、モジュールをモジュール層（Route Handler、ページと Server Action、`instrumentation.ts`）ごとに読み込む。モジュールの先頭で作った値は層ごとに別のものになるので、`instrumentation.ts` で書き換えた設定が Route Handler に届かない。そのため、機能の設定（`_oidc-provider/features/<id>/config.ts` の `parConfig` など）は `_oidc-provider/shared.ts` の `shared()` で作り、名前ごとに `globalThis` に 1 つだけ持つ。層をまたいで同じものを使う必要がある署名鍵（`provider.ts`）、メモリ上の `db/`（`db/database.ts`）、`--db kv` の `instance.ts` が開くストア、実験的機能のストア（`_oidc-provider/features/<id>/store.ts`）も `globalThis` に置いている。
+Next.js は、モジュールをモジュール層（Route Handler、ページと Server Action、`instrumentation.ts`）ごとに読み込む。モジュールの先頭で作った値は層ごとに別のものになるので、`instrumentation.ts` で書き換えた設定が Route Handler に届かない。そのため、機能の設定（`_oidc-provider/features/<id>/config.ts` の `parConfig` など）は、設定ごとの名前（`__oidcParConfig` など）で `globalThis` に 1 つだけ持つ。最初に読み込んだ層が作ったものを、ほかの層も使う。層をまたいで同じものを使う必要がある署名鍵（`provider.ts`）、メモリ上の `db/`（`db/database.ts`）、`--db kv` の `instance.ts` が開くストア、実験的機能のストア（`_oidc-provider/features/<id>/store.ts`）、`jwks_uri` の鍵のキャッシュ（`client-jwks-uri.ts`）、秘密を設定しないときの DPoP の nonce の鍵（`features/dpop/nonce.ts`）も `globalThis` に置いている。これらは Hono、Express、Fastify の生成コードと同じ共有のファイルで、そちらでも `globalThis` に置く。
 
 ### クライアントとユーザーの登録（instrumentation.ts）
 

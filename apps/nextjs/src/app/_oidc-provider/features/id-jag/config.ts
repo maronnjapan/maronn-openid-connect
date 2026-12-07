@@ -1,19 +1,19 @@
 /**
- * EXPERIMENTAL — Cross-App Access (ID-JAG) settings, and the keys of the
- * identity providers they trust, kept apart from the steps (steps/) so the
- * app can set them (instrumentation.ts) before the first request.
+ * EXPERIMENTAL — Cross-App Access (XAA) / ID-JAG settings
+ * (draft-ietf-oauth-identity-assertion-authz-grant-04), and the keys of the
+ * identity providers they trust, kept apart from the steps (steps/) so the app
+ * can set them before the first request.
  */
-import { type JwkSet } from '@maronn-openid-connect/core';
+import type { JwkSet } from '@maronn-openid-connect/core';
 import {
   TOKEN_TYPE_ID_TOKEN,
   resolveIdJagActor,
   type IdJagActorTokenResolver,
   type IdJagTrustedIdentityProvider,
 } from '@maronn-openid-connect/experimental/id-jag';
-import { shared } from '../../shared';
 
 /**
- * Cross-App Access settings.
+ * Cross-App Access settings (idJagConfig below).
  *
  * Issuing side (this OP as the IdP, draft §4.3):
  * - allowedAudiences: resource authorization server issuers this IdP may issue
@@ -68,7 +68,7 @@ async function defaultIdJagActorTokenResolver({
     : null;
 }
 
-export const idJagConfig = shared('idJagConfig', () => ({
+const idJagConfigDefaults = {
   allowedAudiences: [] as string[],
   idJagLifetimeSeconds: 300,
   allowedScopes: undefined as string[] | undefined,
@@ -76,7 +76,15 @@ export const idJagConfig = shared('idJagConfig', () => ({
   allowActorTokens: false,
   actorTokenResolver: defaultIdJagActorTokenResolver as IdJagActorTokenResolver | undefined,
   trustedIdentityProviders: [] as Array<{ issuer: string; jwksUri?: string; jwks?: JwkSet }>,
-}));
+};
+
+// Kept on globalThis so every module that reads the settings gets the same
+// object, also where a framework loads a module more than once (dev-mode hot
+// reloads, separate module layers): what the app sets where it starts reaches
+// every request.
+const configRegistry = globalThis as typeof globalThis & { __oidcIdJagConfig?: typeof idJagConfigDefaults };
+
+export const idJagConfig = (configRegistry.__oidcIdJagConfig ??= idJagConfigDefaults);
 
 /**
  * EXPERIMENTAL — jwks_uri cache for trusted identity providers.

@@ -14,8 +14,8 @@ export const dynamicClientRegistration = defineFeature({
   discovery: (issuer) => ({ registration_endpoint: `${issuer}/register` }),
   context: ({ deps }) => ({
     // The store and the settings its steps read (dependencies.ts). The settings
-    // are the one object of the process (shared() in config.ts), so what
-    // extendDynamicClientRegistrationConfig() changes where the app starts
+    // are the one object of the process (kept on globalThis in config.ts), so
+    // what extendDynamicClientRegistrationConfig() changes where the app starts
     // reaches the steps too.
     dynamicClientStore,
     dynamicClientRegistrationConfig,

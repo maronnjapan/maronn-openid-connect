@@ -49,8 +49,10 @@ const DPOP_NONCE_FUTURE_SKEW_SECONDS = 5;
 /** nonce の秘密の最小のバイト数（HMAC-SHA256 の出力の長さ、RFC 2104 §3）。 */
 const MIN_DPOP_NONCE_SECRET_BYTES = 32;
 
-/** 秘密を設定しないときに使う、このインスタンス（Workers では isolate、Node.js ではプロセス）で作った鍵。 */
-let instanceDpopNonceKey: Promise<CryptoKey> | undefined;
+// The key made when no secret is set, kept on globalThis so every module that
+// asks for it gets the same one, also where a framework loads a module more
+// than once (dev-mode hot reloads, separate module layers).
+const keyRegistry = globalThis as typeof globalThis & { __oidcDpopNonceKey?: Promise<CryptoKey> };
 
 /** 最後に秘密から作った鍵と、その秘密。 */
 let configuredDpopNonceKey: { secret: string; key: Promise<CryptoKey> } | undefined;
@@ -60,8 +62,9 @@ let configuredDpopNonceKey: { secret: string; key: Promise<CryptoKey> } | undefi
  *
  * `secret` があれば、その UTF-8 のバイト列を HMAC-SHA256 の鍵にする。
  * 同じ秘密を持つインスタンスは、互いが発行した nonce を受け付ける。
- * `secret` が無ければ、このインスタンス（Workers では isolate、Node.js ではプロセス）で初めて呼ばれたときに 32 バイトの乱数から鍵を作り、以後はその鍵を返す。
- * その鍵はどこにも保存しないので、ほかのインスタンスや、再起動した後のインスタンスは、その鍵の nonce を受け付けない（`OidcProviderOptions.dpopNonceSecret` の JSDoc を参照）。
+ * `secret` が無ければ、このインスタンス（Workers では isolate、Node.js ではプロセス、サーバーレスの関数ではそのインスタンス）で初めて呼ばれたときに 32 バイトの乱数から鍵を作り、以後はその鍵を返す。
+ * その鍵は `globalThis` に置くので、フレームワークがこのモジュールを二度以上読み込んでも（Next.js が層ごとに読み込むとき、開発サーバーが読み込み直すときなど）、同じインスタンスの中では同じ鍵である。
+ * その鍵はどこにも保存しないので、ほかのインスタンスや、再起動した後のインスタンスは、その鍵の nonce を受け付けない（依存の `dpopNonceSecret` の説明を参照。features/dpop/dependencies.ts）。
  *
  * @spec RFC 9449 §8
  * @spec RFC 2104 §3
@@ -69,8 +72,9 @@ let configuredDpopNonceKey: { secret: string; key: Promise<CryptoKey> } | undefi
  */
 export async function dpopNonceKeyOf(secret: string | undefined): Promise<CryptoKey> {
   if (secret === undefined) {
-    instanceDpopNonceKey ??= importDpopNonceKey(crypto.getRandomValues(new Uint8Array(MIN_DPOP_NONCE_SECRET_BYTES)));
-    return instanceDpopNonceKey;
+    return (keyRegistry.__oidcDpopNonceKey ??= importDpopNonceKey(
+      crypto.getRandomValues(new Uint8Array(MIN_DPOP_NONCE_SECRET_BYTES)),
+    ));
   }
   if (configuredDpopNonceKey?.secret !== secret) {
     const bytes = new TextEncoder().encode(secret);

@@ -60,6 +60,19 @@ describe('dpopNonceKeyOf', () => {
       false,
     );
   });
+
+  // Kept on globalThis: a framework may load a module more than once (the
+  // module layers of Next.js, dev-mode reloads), and every copy of the module
+  // uses the key the first one made.
+  it('should give the key made without a secret to a copy of the module loaded again', async () => {
+    const instanceKey = await dpopNonceKeyOf(undefined);
+    vi.resetModules();
+
+    const reloaded = await import('./nonce.js');
+
+    expect(reloaded.dpopNonceKeyOf).not.toBe(dpopNonceKeyOf);
+    expect(await reloaded.dpopNonceKeyOf(undefined)).toBe(instanceKey);
+  });
 });
 
 describe('issueDpopNonce', () => {

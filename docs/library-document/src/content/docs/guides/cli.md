@@ -144,7 +144,6 @@ src/app/
 │   ├── config.ts / store.ts / resolvers.ts / session.ts / scopes.ts / cookies.ts  # 他のフレームワークと共通の設定型・ストアの契約・resolver・セッションを探す値の型・スコープポリシー・Cookie
 │   ├── edge.ts               # Request を受け取る利用者の関数の型（ProviderEdge）。provider.ts の edge が持ち、authorize/route.ts がブロックに渡す
 │   ├── development.ts        # 試用のための開発用ユーザー（testuser / otheruser）と registerDevelopmentUsers()
-│   ├── shared.ts             # Next.js のモジュールの層をまたいで値を 1 つにする shared()
 │   ├── endpoint.ts           # route.ts の隣の endpoint.ts が使う、ステップの並びの記述（defineEndpoint()）
 │   ├── dependencies.ts       # ステップに渡す依存（ProviderDependencies）の型。provider.ts の dependencies() が組み立てる
 │   ├── endpoints/            # Hono の生成物と同じステップ（endpoints/<endpoint>/steps/）
@@ -203,7 +202,7 @@ const nextConfig = {
 export default nextConfig;
 ```
 
-Next.js は Route Handler とページ・Server Action（と `instrumentation.ts`）を別々のモジュール層にバンドルします。どの層からも同じインスタンスを参照する必要がある署名鍵、データ、機能の設定は、`globalThis` に保持しています（署名鍵は `provider.ts`、`--db` 無しのデータは `_oidc-provider/db/database.ts`、機能の設定は `shared.ts` の `shared()`）。そのため、`instrumentation.ts` で書き換えた機能の設定もリクエストに届きます。
+Next.js は Route Handler とページ・Server Action（と `instrumentation.ts`）を別々のモジュール層にバンドルします。どの層からも同じインスタンスを参照する必要がある署名鍵、データ、機能の設定は、`globalThis` に保持しています（署名鍵は `provider.ts`、`--db` 無しのデータは `_oidc-provider/db/database.ts`、機能の設定は `_oidc-provider/features/<id>/config.ts`）。そのため、`instrumentation.ts` で書き換えた機能の設定もリクエストに届きます。
 
 設定は環境変数から読みます。
 

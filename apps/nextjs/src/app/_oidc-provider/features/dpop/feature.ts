@@ -28,8 +28,8 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * With dynamic-client-registration, the client registration endpoint
  * registers dpop_bound_access_tokens (the [validate-dpop-client-metadata]
  * block of (dynamic-client-registration)/register/route.ts, which calls
- * ./register.ts), which the [verify-dpop-proof] block reads from the
- * registered metadata.
+ * ./steps/validate-dpop-client-metadata.ts), which the [verify-dpop-proof]
+ * block reads from the registered metadata.
  * With dpopNonceRequiredAtAuthorizationServer (./config.ts; the environment
  * variable OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1), the
  * [require-dpop-nonce] block of token/route.ts and the
@@ -68,8 +68,10 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * provider.ts or http.ts, and no file the feature list loads imports them:
  * token/route.ts, userinfo/route.ts and (par)/par/route.ts do. proof.ts
  * takes the dependencies and imports neither. nonce.ts imports base64url.ts
- * and shared.ts only; only proof.ts and server-nonce.ts import it. register.ts imports nothing;
- * only (dynamic-client-registration)/register/route.ts imports it.
+ * only; only proof.ts and server-nonce.ts import it. Nor does
+ * steps/validate-dpop-client-metadata.ts import provider.ts or http.ts; only
+ * the client registration endpoint imports it
+ * ((dynamic-client-registration)/register/route.ts and endpoint.ts).
  */
 export const dpop = defineFeature({
   id: 'dpop',

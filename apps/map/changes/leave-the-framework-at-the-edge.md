@@ -3452,3 +3452,15 @@ Next.js の認可エンドポイントを、Hono の `processAuthorizationReques
 <!-- 自動要約: 宣言を `createDatabase()` から `createDatabase(_c)` に変えた / JSDoc を変えた -->
 <!-- 届く先: なし -->
 メモリのデータベースは共有ファイルなので、両方のツリーで同じ中身にした（lint-layers の shared-file-differs）。Hono の縁は、ほかの種類のデータベースと同じようにリクエストコンテキストを渡して呼ぶので、Hono に合わせて使わない引数を一つ受け取る形にした。Next.js の縁は今までどおり引数なしで呼ぶ。説明も、どのフレームワークでも当てはまる文にした。
+
+## dpopNonceKeyOf <!-- hono:oidc-provider/features/dpop/nonce.ts#dpopNonceKeyOf -->
+
+<!-- 自動要約: `return (keyRegistry.__oidcDpopNonceKey ??= import…`: 式を書き換えた / 条件 `keyRegistry.__oidcDpopNonceKey` を足した / 条件 `instanceDpopNonceKey` を消した / JSDoc を変えた -->
+<!-- 届く先: hono:token, hono:userinfo, hono:par -->
+秘密を設定しないときの鍵を、モジュールの変数ではなく `globalThis.__oidcDpopNonceKey` に置くようにした。nonce.ts は共有ファイルなので両方のツリーで同じ中身にし、Next.js がモジュールを層ごとに読み込んでも同じ鍵を使うための置き場所（今までの Next.js の `shared()`）に、Hono もそろえた。鍵は今までどおり最初の呼び出しで作るので、乱数を作れるのはリクエストの中だけの Cloudflare Workers でも、モジュールを読み込んだときには作らない。Hono では一つのモジュールを一度だけ読み込むので、振る舞いは変わらない。モジュールを読み込み直しても同じ鍵を使うことは、nonce.test.ts の読み込み直しのテストで確かめる。
+
+## dpopNonceKeyOf <!-- nextjs:app/_oidc-provider/features/dpop/nonce.ts#dpopNonceKeyOf -->
+
+<!-- 自動要約: `return (keyRegistry.__oidcDpopNonceKey ??= import…`: `shared` を消した / `return (keyRegistry.__oidcDpopNonceKey ??= import…`: `'dpopNonceKey', () =>` を `keyRegistry.__oidcDpopNonceKey ??=` に変えた / `return (keyRegistry.__oidcDpopNonceKey ??= import…`: `,` を足した / 条件 `keyRegistry.__oidcDpopNonceKey` を足した / `> …)()` の呼び出し を消した / JSDoc を変えた -->
+<!-- 届く先: nextjs:token, nextjs:userinfo, nextjs:par -->
+秘密を設定しないときの鍵を、`shared('dpopNonceKey', …)` の代わりに `globalThis.__oidcDpopNonceKey` に直接置くようにした。Next.js だけにあった `shared()`（shared.ts）を消し、nonce.ts を Hono と同じ中身の共有ファイルにするためである。置き場所が `globalThis` であることは変わらないので、モジュールの層ごとに読み込んでも、開発サーバーが読み込み直しても、同じプロセスでは同じ鍵を使う。鍵を最初の呼び出しで作ることも変わらない。

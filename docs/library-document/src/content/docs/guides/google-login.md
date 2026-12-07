@@ -98,7 +98,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/google-login/views.tsx` | Google ボタンの view `googleSignInButton`。既定ではパスワードフォームの下に GIS の 3 要素（スクリプト / `g_id_onload` / `g_id_signin`）を書き出す。UI は生成コード側にあるので、見た目や配置は自由に変えられる |
 | `features/google-login/endpoints/login-google/` | `POST /login/google`。`page.ts` は、`config.googleLogin` が未設定ならフォームを読まずに 404 を返し、設定されていればフォームの `credential` と `g_csrf_token` を読んで、`pipeline.ts` の `completeGoogleLogin()` に依存、設定、リクエストと一緒に渡す。`completeGoogleLogin()` は ID トークンを検証し、パスワードログインと同じ手順でセッションを確立する（Response は作らない）。`page.ts` がその結果（セッション確立 → `/consent` へ、失敗ならエラー画面）を HTTP に変換する。ステップ（`steps/`）は、依存と、`request.ts` のマッパーが `Request` から取り出した `Cookie` ヘッダー、`page.ts` が読んだフォームの値を受け取る |
 | `features/google-login/store.ts` | nonce → `transaction_id` を記録する nonce ストア（`createGoogleLoginNonceStore()`）を、`db/` のストアの `upstreamLoginStore` の上に作る。Google ユーザーは `db/` の `userStore.linkFederatedIdentity()` が登録する。`--db sql` では、nonce は `upstream_auth_requests`、Google ユーザーは `users` と `federated_identities`（Google アカウントとユーザーの対応）に保存する。`--db kv` では、同じ名前のキー（`upstream_auth_request:`、`user:`、`federated_identity:`）に保存する |
-| Next.js | `(google-login)/login/google/route.ts`（Node.js ランタイム）と `_oidc-provider/features/google-login/`。`config.ts` が環境変数を読み、`sign-in.ts` と `store.ts` は Hono と同じ。`login-method.tsx` の `describe()` が `buildGoogleSignIn()` でボタンの設定を返し、`render()` が `<div {...googleSignIn} />` と `next/script` で Google ボタンを描く（`dangerouslySetInnerHTML` は使わない）。nonce ストア、ID トークンの検証器、Google アカウントの解決は、`feature.ts` の `context` が依存に加え、ログイン画面とコールバックが使う |
+| Next.js | `(google-login)/login/google/route.ts`（Node.js ランタイム）と `_oidc-provider/features/google-login/`。`config.ts` が環境変数を読み、`sign-in.ts` と `store.ts` は Hono と同じ。`login-method.tsx` の `describe()` が `buildGoogleSignIn()` でボタンの設定を返し、`render()` が `<div {...googleSignIn} />` と `next/script` で Google ボタンを描く（`dangerouslySetInnerHTML` は使わない）。nonce ストア、ID トークンの検証器、Google アカウントの解決は、`feature.ts` の `context` が依存に加え、ログイン画面とコールバックが使う。コールバックの `route.ts` は、Hono と同じステップ（`_oidc-provider/features/google-login/endpoints/login-google/steps/`）を同じ順に呼ぶ。ステップの並びは同じディレクトリの `endpoint.ts` にあり、フォームの `credential` と `g_csrf_token` は同じディレクトリの `request.ts` が取り出す |
 
 Hono / Express / Fastify のメソッドガード（`app.ts`）には `POST /login/google` が登録され、それ以外のメソッドは 405 になります。
 
@@ -122,7 +122,7 @@ Google の POST には `credential` と `g_csrf_token` しか入らず、`login_
 
 失敗は `GoogleLoginError` の `httpStatusCode` でエラーページを返します（CSRF・nonce 不正・`credential` 欠落は 400、ID トークン検証失敗は 401、`hd` / `email_verified` 不一致は 403、Google の公開鍵を取得できない場合は 503）。nonce を検証するまで誰のトランザクションか分からないため、失敗をクライアントへリダイレクトすることはありません。
 
-Next.js の `login/google/route.ts` は、失敗したコールバックを OP のエラーページ（`oidc-error/page.tsx`）へ 303 でリダイレクトし、`GoogleLoginError` の `code` と `message` を表示します。Route Handler からは React のページを描画できないため、ステータスコードではなくエラーページへの遷移で失敗を伝えます。`config.googleLogin` が未設定のときは `notFound()` で 404 を返します。
+Next.js の `login/google/route.ts` は、失敗したコールバックを OP のエラーページ（`oidc-error/page.tsx`）へ 303 でリダイレクトし、`GoogleLoginError` の `code` と `message` を表示します。Route Handler からは React のページを描画できないため、ステータスコードではなくエラーページへの遷移で失敗を伝えます。署名鍵を読み込めないときは、ほかのエンドポイントと同じく、フォームを読む前に 503 の `server_error` を返します。`config.googleLogin` が未設定のときは、フォームを読まずに `notFound()` で 404 を返します。
 
 ## ユーザーの扱い
 

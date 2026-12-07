@@ -2195,10 +2195,16 @@ Google でのログインのコールバックの `[discard-session-for-fresh-lo
 
 ## POST <!-- nextjs:app/(google-login)/login/google/route.ts#POST -->
 
-<!-- 自動要約: `handleGoogleLoginRedirect()` の呼び出し: 引数の `assembledDependencies.` を足した / `handleGoogleLoginRedirect()` の呼び出し: 引数の `createGoogleLoginNonceStore(stores.upst…` を `assembledDependencies.googleLoginNonceS…` に変えた / `createGoogleLoginNonceStore()` の呼び出し を消した / `resolveGoogleLoginSubject()` の呼び出し: 引数の `assembledDependencies.` を足した -->
-<!-- 届く先: nextjs:login-google -->
-ID トークンの検証器、nonce のストア、Google アカウントの解決を、このファイルの定数とリクエストごとに作るストアから、google-login の機能の `context` のフックが依存に入れたもの（`provider.ts` の `assembledDependencies`）に変えた。ログイン画面の `describe-login-screen` のステップが同じ nonce のストアを依存から読んで nonce を発行するので、発行と消費が同じ依存を通る。
-どれも今までと同じもの（プロセスに一つの `getDefaultGoogleIdTokenVerifier()`、`db/` の `upstreamLoginStore` の上の nonce のストア、`userStore.linkFederatedIdentity()` による JIT 登録）なので、応答は変わらない。新しい `route.test.ts` を、変更前の API に合わせて変更前のルートでも動かし、同じ結果になることを確かめた。
+<!-- 自動要約: `dependencies()` の呼び出し を足した / 条件 `deps === undefined` を足した（早期リターン） / 処理 `const { googleLogin } = deps.config`: 式を書き換えた / `return completeGoogleLogin(deps, googleLogin, req…`: `NextResponse.redirect()` を `completeGoogleLogin()` に置き換えた / `return completeGoogleLogin(deps, googleLogin, req…`: 引数 `deps` を足した / `return completeGoogleLogin(deps, googleLogin, req…`: 引数 `googleLogin` を足した -->
+<!-- 届く先: なし -->
+依存を `dependencies()` で受け取り、`config.googleLogin` が設定されていれば `completeGoogleLogin()` に渡す。`config.googleLogin` は、モジュールの `config` の代わりに依存の設定（同じオブジェクト）から読む。
+署名鍵を読み込めないときは、フォームを読む前に 503 の `server_error`（`signingKeysUnavailable()`）で応答する。今までは鍵を読まずに続けていた。鍵を読み込んでから応答するのは Hono、Express、Fastify の OP と同じで、設計の文書（`apps/map/docs/design-framework-independence.md`）で決めた範囲である。そのため `config.googleLogin` が未設定でも、鍵を読めなければ 404 より先に 503 を返す（Hono なども同じ順である）。鍵を読めて未設定のときは、今までどおりフォームを読まずに 404 で応答する。
+
+## startSession <!-- nextjs:app/login/session.ts#startSession -->
+
+<!-- 自動要約: 関数を消した -->
+<!-- 届く先: なし -->
+Google でのログインのコールバックが OP のセッションを始めるのに使っていた関数を、ファイル（`login/session.ts`）ごと消した。ほかに使うところは無かった。コールバックは、ログインフォームの送信先と同じステップ（`discard-session-for-fresh-login`、`establish-session`、`hand-off-to-consent`）でセッションを確立し、`cookies()` の代わりに `Set-Cookie` で Cookie を付ける。`login/session.ts` は google-login を有効にしていない生成コードにも入っていたので、生成し直すとどの Next.js の生成コードからも無くなる。
 
 ## formPostOriginOf <!-- nextjs:app/_oidc-provider/endpoints/login/request.ts#formPostOriginOf -->
 
@@ -3068,3 +3074,42 @@ Hono などと同じステップを置いた。`/ciba/login` の Route Handler �
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: なし -->
 `page.ts` がルーターのボディの解析で読んだフォームの値を、検証のステップに渡す形にする。文字列でない値（ファイルのパート）は `undefined` にして、今までの `readGoogleLoginParam()` と同じく、ないものとして扱う。ログインのフォームのように `String(value ?? '')` にすると、ファイルの `credential` が `[object File]` という文字列になり、今までの `missing_credential`（400）が ID トークンの検証の失敗（`invalid_id_token`、401）に変わってしまう。
+
+## googleCallbackSubmissionOf <!-- nextjs:app/(google-login)/login/google/request.ts#googleCallbackSubmissionOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login-google -->
+Next.js のルートの縁のマッパー。`readFormFields()` で読んだフォームから、検証のステップが読む `credential` と `g_csrf_token` を取り出す。Hono では `page.ts` がルーターのボディの解析で同じ値を読む。
+今までのルートはフォームをそのまま `handleGoogleLoginRedirect()` に渡していた。そこでの扱いと同じく、欄の最初の値を使い、文字列でない値（ファイルのパート）は無いものとする。
+
+## textOf <!-- nextjs:app/(google-login)/login/google/request.ts#textOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login-google -->
+`googleCallbackSubmissionOf()` が使う。欄の値が文字列でなければ `undefined` にする。`String()` で文字列に直すと、ファイルの `credential` が欠落（`missing_credential`）ではなく不正な ID トークン（`invalid_id_token`）として扱われ、エラーページに出るコードが今までと変わるので、型で分ける。
+
+## completeGoogleLogin <!-- nextjs:app/(google-login)/login/google/route.ts#completeGoogleLogin -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login-google -->
+Google でのログインのコールバックのブロックを、Hono のパイプライン（`completeGoogleLogin()`）と同じ並びとマーカーで、共有のステップを呼ぶ形にした。後ろの 4 つはログインのステップそのものである。依存、`config.googleLogin`、リクエストを受け取り、ステップの結果を今までと同じリダイレクト（失敗は OP のエラーページへの 303、成功は同意画面への 302）にする。
+セッションは、`login/session.ts` の `startSession()` と `cookies()` の代わりに `[discard-session-for-fresh-login]`、`[establish-session]`、`[hand-off-to-consent]` のステップが確立し、OP のセッションの Cookie を `Set-Cookie` で付ける（属性は今までと同じで、属性の順序と `SameSite` の値の大文字と小文字だけが変わる）。`startSession()` を使っていたのはこのルートだけだったので、`login/session.ts` は消した。`prompt=login` などで破棄するセッションの ID は、ログインフォームの送信先と同じく、`cookies()` の代わりに `Cookie` ヘッダーの最初の `session_id` の値をそのまま読む。`session_id` を重ねて送ったときと、パーセントエンコードした値のときだけ、破棄するセッションが今までと違いうる。
+書き換え前のルートと新しいルートに同じリクエストを送り、27 の場面（未設定、URL エンコードと multipart の成功、重複した欄、ファイルの欄、JSON、壊れた multipart、欄と Cookie の欠落、CSRF の不一致、検証器の拒否と例外、ID トークンの nonce の欠落と未知の nonce、`hd` と `email_verified`、アカウントの解決の失敗、トランザクションの消失と期限切れ、`prompt` とセッションの組み合わせ、同じアカウントの再ログイン）で、ステータス、`Location`、Cookie の属性、保存するセッションと認証セッション、ユーザーの登録、nonce の消費、検証器の呼び出しが同じになることを確かめた。
+
+## googleCallbackCookiesOf <!-- nextjs:app/_oidc-provider/features/google-login/endpoints/login-google/request.ts#googleCallbackCookiesOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login-google -->
+Hono と同じ内容の共有のマッパー。`[verify-google-callback]` のブロックで、`g_csrf_token` の Cookie を含む `Cookie` ヘッダーを読む。今までのルートも、`Cookie` ヘッダーをそのまま `handleGoogleLoginRedirect()` に渡していた。
+
+## sessionCookieOf <!-- nextjs:app/_oidc-provider/features/google-login/endpoints/login-google/request.ts#sessionCookieOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login-google -->
+Hono と同じ内容の共有のマッパー。`[discard-session-for-fresh-login]` のブロックで、OP のセッションの Cookie を `Cookie` ヘッダーから読む。今までは `login/session.ts` の `startSession()` が `cookies()` で同じ Cookie を読んでいた。
+
+## verifyGoogleLoginCallback <!-- nextjs:app/_oidc-provider/features/google-login/endpoints/login-google/steps/verify-google-callback.ts#verifyGoogleLoginCallback -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:login-google -->
+Hono と同じ内容の共有のステップ。今までルートが続けて呼んでいた `handleGoogleLoginRedirect()` と `resolveGoogleLoginSubject()` を、依存（nonce のストア、ID トークンの検証器、Google アカウントの解決）、設定、`Cookie` ヘッダー、フォームの値で呼ぶ。`GoogleLoginError` は、ルートが OP のエラーページへ 303 でリダイレクトするエラーにする。ページに出すコードと説明は今までと同じ（`code` と `message`）である。

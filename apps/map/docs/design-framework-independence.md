@@ -219,7 +219,7 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 どのファイルが縁かはパスで決まる。ハンドラー（Hono の `pipeline.ts`・`page.ts`、Next.js の `route.ts` と Server Action）、`endpoint.ts`、マッパー（`request.ts`）、画面と応答（`*.tsx`、Hono の `pages/`、Next.js の `http.ts`・`html.ts` と、Route Handler が HTML で返す画面の `screens.ts`）、組み立て（Hono の `app.ts`・`apply.ts`・`cors.ts`・`endpoints/handler.ts`、Next.js の `provider.ts`、`db/` の接続、機能の登録の `feature.ts`・`enabled.ts`）が縁で、ほかは共有側である。
 Next.js は Route Handler から React を描画しないので、Route Handler が返す画面（device、CIBA、RP-Initiated Logout）は `screens.ts` が HTML で描き、Hono の `views.tsx` と `page.tsx` の応答に当たる縁として扱う。
 `screens.ts` は、ステップが返した結果を画面と応答にするだけにし、ストアを読むなどの処理はステップに置く（CIBA の保留中の一覧は、ステップが `listPendingRequests()` で作り、`screens.ts` の `pendingRequestsScreen()` は受け取った一覧を描くだけである）。
-Next.js の `_oidc-provider/` の外にあっても、縁でないファイル（`login/session.ts` など）は共有側として検査し、横展開（「進め方」の 4）で `_oidc-provider/` の共有のファイルか縁に移す（`authorize/response-mode.ts` は同意画面の横展開で `_oidc-provider/endpoints/authorize/response-mode.ts` に移した）。
+Next.js の `_oidc-provider/` の外にあっても、縁でないファイルは共有側として検査し、横展開（「進め方」の 4）で `_oidc-provider/` の共有のファイルか縁に移す（`authorize/response-mode.ts` は同意画面の横展開で `_oidc-provider/endpoints/authorize/response-mode.ts` に移した。`cookies()` で OP のセッションを始めていた `login/session.ts` は、Google でのログインの横展開で、コールバックがログインのステップを呼ぶようになって消した）。
 検査は引数と戻り値に書かれた型の名前を読むので、別名の型や、別に宣言したインターフェイスのプロパティに入れた `Request` は見ない。
 送信側の `fetch` の応答を引数に取る関数（クライアントの `jwks_uri` を読むところ）は core に置き、共有側は `fetch` を渡すだけにする。
 

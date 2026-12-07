@@ -428,7 +428,6 @@ src/app/
 ├── login/page.tsx                  # ログイン画面（React Server Component）
 ├── login/submit/route.ts / endpoint.ts  # ログインフォームの POST を受ける Route Handler
 ├── login/request.ts                # ページの headers() と searchParams、フォームの値をステップの入力にする
-├── login/session.ts                # OP セッションの開始（Google ログインのコールバックが使う）
 ├── login/not-found.tsx             # トランザクションが無いとき（notFound()）の画面。HTTP 404
 ├── login/error.tsx                 # 想定外の例外のときの画面（error boundary）
 ├── consent/page.tsx                # 同意画面

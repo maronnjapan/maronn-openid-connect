@@ -1,7 +1,5 @@
 {
-  "shared-imports-framework": [
-    "apps/nextjs/src/app/login/session.ts"
-  ],
+  "shared-imports-framework": [],
   "shared-signature-framework": [
     "apps/hono/src/oidc-provider/endpoints/authorize/response-type.ts",
     "apps/hono/src/oidc-provider/endpoints/authorize/steps/authenticate-silently.ts",

@@ -24,8 +24,8 @@ export interface BuildOpFlowOptions {
   catalog?: SourceCatalog;
   /**
    * The function catalog the calls of the steps are read from (default: the
-   * one of the repository, or the baked one of the published package). An
-   * empty catalog leaves every step without calls.
+   * one of the repository, or the baked one of the published package). It
+   * must have every function a feature contributes to a step.
    */
   functions?: FunctionCatalog;
 }
@@ -110,6 +110,9 @@ export function buildOpFlow(options: BuildOpFlowOptions): OpFlow {
   };
 }
 
+/** A step of the catalog, with the bare names of the functions the enabled features contribute to it. */
+type ContributedStep = StepMeta & { file: string; contributedCalls?: string[] };
+
 function buildEndpoint(
   meta: EndpointMeta & { file: string },
   catalog: SourceCatalog,
@@ -117,7 +120,7 @@ function buildEndpoint(
   functions: FunctionCatalog,
   where: ProviderSource,
 ): FlowEndpoint {
-  const listed: (StepMeta & { file: string })[] = meta.steps
+  const listed: ContributedStep[] = meta.steps
     .map((id) => catalog.steps.find((step) => step.endpoint === meta.id && step.id === id))
     .filter((step): step is StepMeta & { file: string } => step !== undefined && isOn(step.feature))
     .map((step) => withContributions(step, catalog, isOn))
@@ -148,45 +151,48 @@ function buildEndpoint(
 }
 
 /** A step with what the enabled features contribute to it (contribute() of a feature). */
-function withContributions<S extends StepMeta>(step: S, catalog: SourceCatalog, isOn: (feature: string | undefined) => boolean): S {
+function withContributions(
+  step: StepMeta & { file: string },
+  catalog: SourceCatalog,
+  isOn: (feature: string | undefined) => boolean,
+): ContributedStep {
   const contributions = catalog.contributions.filter(
     (contribution) =>
       contribution.endpoint === step.endpoint && contribution.step === step.id && isOn(contribution.feature),
   );
   if (contributions.length === 0) return step;
-  const calls = [...(step.calls ?? []), ...contributions.flatMap((contribution) => contribution.calls ?? [])];
+  const contributedCalls = contributions.flatMap((contribution) => contribution.calls ?? []);
   const consumes = [...step.consumes];
   for (const name of contributions.flatMap((contribution) => contribution.consumes ?? [])) {
     if (!consumes.includes(name)) consumes.unshift(name);
   }
   const specs = contributions.flatMap((contribution) => (contribution.spec === undefined ? [] : [contribution.spec]));
   const spec = specs.length === 0 ? step.spec : [step.spec, ...specs].filter((part) => part !== undefined).join(' / ');
-  return { ...step, calls, consumes, ...(spec === undefined ? {} : { spec }) };
+  return { ...step, contributedCalls, consumes, ...(spec === undefined ? {} : { spec }) };
 }
 
 /**
  * The box of a step. Its calls are the ones the source of its function shows
  * (the card of the function catalog), then the functions the features
- * contribute; a name the catalog does not resolve, or a method of a resolver
- * (`consentResolver.recordGrant`), is a dynamic call.
+ * contribute. Throws when the catalog has no single function of a contributed
+ * name.
  */
-function toFlowStep(step: StepMeta & { file: string }, functions: FunctionCatalog, where: ProviderSource): FlowStep {
+function toFlowStep(step: ContributedStep, functions: FunctionCatalog, where: ProviderSource): FlowStep {
   const functionId = stepFunctionId(step, where);
   const card = functions.functions[functionId];
   const calls = [...(card?.calls ?? [])];
-  const dynamicCalls: string[] = [];
-  for (const name of step.calls ?? []) {
-    const target = name.includes('.') ? undefined : resolveContributedName(name, functions, where);
-    if (target !== undefined) {
-      if (!calls.includes(target.id)) calls.push(target.id);
-    } else if (!dynamicCalls.includes(name)) {
-      dynamicCalls.push(name);
+  for (const name of step.contributedCalls ?? []) {
+    const target = resolveContributedName(name, functions, where);
+    if (target === undefined) {
+      throw new Error(
+        `A feature contributes "${name}" to step "${step.id}" of endpoint "${step.endpoint}", but the function catalog has no single function of that name`,
+      );
     }
+    if (!calls.includes(target.id)) calls.push(target.id);
   }
   return {
     ...(card === undefined ? {} : { functionId }),
     calls,
-    ...(dynamicCalls.length === 0 ? {} : { dynamicCalls }),
     consumes: [...step.consumes],
     produces: [...step.produces],
     removable: step.removable,
@@ -204,9 +210,9 @@ function toFlowStep(step: StepMeta & { file: string }, functions: FunctionCatalo
 }
 
 /**
- * The card a bare name of a step meta or a contribution refers to: a function
- * of the provider's own source first (a feature's module), else one of a
- * library; a name of another app source, or an ambiguous one, is not resolved.
+ * The card a bare name of a contribution refers to: a function of the
+ * provider's own source first (a feature's module), else one of a library; a
+ * name of another app source, or an ambiguous one, is not resolved.
  */
 function resolveContributedName(name: string, functions: FunctionCatalog, where: ProviderSource): FunctionCard | undefined {
   const candidates = findFunctions(functions, name).filter((card) => card.exported);

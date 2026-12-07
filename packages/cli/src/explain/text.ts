@@ -29,12 +29,10 @@ function stepTitle(step: FlowStep): string {
   return `[${step.id}]${feature} ${step.label}${step.spec === undefined ? '' : ` — ${step.spec}`}`;
 }
 
-/** The bare names of the calls of a step, the dynamic ones marked. */
+/** The bare names of the calls of a step. */
 function callNames(step: FlowStep, functions: Record<string, FunctionCard>): string {
   const names = step.calls.map((id) => functions[id]?.name ?? id);
-  const dynamic = (step.dynamicCalls ?? []).map((name) => `${name} (dynamic)`);
-  const all = [...names, ...dynamic];
-  return all.length === 0 ? '—' : all.join(', ');
+  return names.length === 0 ? '—' : names.join(', ');
 }
 
 /**
@@ -172,11 +170,10 @@ export function renderStep(map: OpMap, endpoint: FlowEndpoint, step: FlowStep, d
   } else {
     lines.push(`${step.function}()  (a block of ${step.module ?? 'the Route Handler'}, not a function of its own)`);
   }
-  if (step.calls.length === 0 && (step.dynamicCalls ?? []).length === 0) {
+  if (step.calls.length === 0) {
     lines.push('   calls no function of the catalog');
   } else {
     lines.push(...renderCallTree(step.calls, map.functions, depth));
-    for (const name of step.dynamicCalls ?? []) lines.push(`└─ ${name}  (dynamic: a method of a resolver or a store, or a hook)`);
   }
   return `${lines.join('\n')}\n`;
 }

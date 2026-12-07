@@ -10,7 +10,6 @@ export const meta = step({
   label: '同意とグラントを記録する',
   spec: 'OIDC Core 1.0 §3.1.2.4',
   function: 'recordConsentDecision',
-  calls: ['consentResolver.recordConsent', 'consentResolver.recordGrant'],
   consumes: ['transactionId', 'transaction', 'session', 'authCodeData', 'grantedScope'],
   produces: [],
   removable: false,

@@ -18,12 +18,12 @@
  * declare functions with `function`, not as arrow constants, so the text is
  * enough.
  *
- * A call the text does not show — a method of a resolver or a store the
- * request context holds, a hook a feature registers — is not in a card. The
- * step meta lists those in its `calls`. The flow inside a function (its
- * branches, and the calls of the members) is read with the TypeScript
- * compiler by the map of the repository (packages/map-analysis), which the
- * published CLI does not need.
+ * A call the text does not show as a call of a function — a method of a
+ * resolver or a store of the dependencies, a hook a feature registers — is
+ * not in a card. A feature names the functions its hook calls with
+ * contribute(). The flow inside a function (its branches, and the calls of
+ * the members) is read with the TypeScript compiler by the map of the
+ * repository (packages/map-analysis), which the published CLI does not need.
  */
 import { posix } from 'node:path';
 import { codeOf, type StepKind } from './meta.js';

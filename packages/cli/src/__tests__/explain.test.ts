@@ -97,9 +97,9 @@ describe('renderEndpoint', () => {
     expect(text).toMatch(/2\. \[authenticate-client\][^\n]*\n\s+authenticateTokenClient\(\)[^\n]*\n[^\n]*\n\s+calls: extractClientCredentials, resolveAuthenticatedTokenClient, validateClientAuthMethod, verifyPresentedClientCredential/);
   });
 
-  it('should mark the dynamic calls of a step', () => {
+  it('should list a function a feature contributes to a step among the calls of the step', () => {
     const text = renderEndpoint(map, endpointOf(flow, 'consent'));
-    expect(text).toContain('consentResolver.recordConsent (dynamic)');
+    expect(text).toMatch(/\[build-authorization-response\][^\n]*\n[^\n]*\n[^\n]*\n\s+calls: [^\n]*\bbuildFragmentResponseUrl\n/);
   });
 });
 

@@ -18,7 +18,6 @@ export const meta = step({
   label: '認可コードを発行し、認可レスポンスを組み立てる',
   spec: 'OIDC Core 1.0 §3.1.2.5 / RFC 9207 §2',
   function: 'issueAuthorizationCodeResponse',
-  calls: ['consentResolver.recordGrant'],
   consumes: ['transactionId', 'transaction', 'session', 'issuer', 'responseMode'],
   optional: ['responseMode'],
   produces: [],

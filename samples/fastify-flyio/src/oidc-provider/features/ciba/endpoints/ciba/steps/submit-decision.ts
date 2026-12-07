@@ -19,7 +19,6 @@ export const meta = step({
   label: '保留中のリクエストを承認または拒否する',
   spec: 'CIBA Core 1.0 §7.1 (authentication device)',
   function: 'submitCibaDecision',
-  calls: ['consentResolver.recordConsent', 'consentResolver.recordGrant'],
   consumes: ['session'],
   produces: [],
   removable: false,

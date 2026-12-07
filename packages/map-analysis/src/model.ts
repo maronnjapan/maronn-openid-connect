@@ -37,7 +37,6 @@ export interface FlowStep {
   /** The card of the step's function; absent for Next.js, whose step is a block of a Route Handler. */
   functionId?: string;
   calls: string[];
-  dynamicCalls?: string[];
   consumes: string[];
   produces: string[];
   /** The OidcFeatureConfig key of the feature that adds the step (refreshToken); absent for every provider. */

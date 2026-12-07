@@ -375,7 +375,7 @@ explain が表示する関数の情報は**関数カタログ**から来る。CL
 木から求めた呼び先は、カタログの `calls` と呼び元に一致することをそのパッケージのテストで確かめる。
 カタログが関数の範囲と呼び出しを読むときは、文字列、コメント、正規表現リテラル、テンプレートリテラルを見分けるトークナイザー（`src/extract/tokens.ts`）を使う。
 
-ステップの `calls` は手で書かない。ステップの関数のソースから読む（フロー文書 version 2 の `calls` はカードの id、`functionId` がステップの関数のカード）。ソースに呼び出しとして現れないもの（`c.get('consentResolver')` のメソッドなど）だけ、ステップの `meta` の `calls` に `'consentResolver.recordConsent'` の形で書き、フロー文書では `dynamicCalls` になる。機能が `contribute()` で足す `calls` はフック経由の呼び出しなので、これまでどおり名前で書く。
+ステップの `calls` は手で書かない。ステップの関数のソースから読む（フロー文書 version 2 の `calls` はカードの id、`functionId` がステップの関数のカード）。ステップの `meta` に `calls` は無く、書くと `step()` の型検査で落ちる。ステップが依存から呼ぶ resolver や store のメソッド（`deps.consentResolver.recordConsent()` など）はカタログの関数ではないので `calls` に入らず、地図が依存の型からインターフェースのメンバーへたどる。機能が `contribute()` で足す `calls` はフック経由の呼び出しなので、これまでどおり名前で書く。その名前がカタログの関数 1 つに決まらなければ、フローを組み立てる `graph` や `explain` が失敗する。
 
 ### 関数コメントの規約
 

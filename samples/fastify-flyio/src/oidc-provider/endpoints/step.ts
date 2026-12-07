@@ -9,8 +9,9 @@
  * the diagram is always one function of the code.
  *
  * The values a step reads and defines are the local names of the pipeline
- * (`params`, `client`, `validatedRequest`, ...). The request context `c` is
- * available to every step and is not listed.
+ * (`params`, `client`, `validatedRequest`, ...). The dependencies of the
+ * request (`deps`, ProviderDependencies of dependencies.ts) are available to
+ * every step and are not listed.
  */
 
 /**
@@ -51,13 +52,6 @@ export interface StepMeta {
   readonly spec?: string;
   /** The exported function of the step. */
   readonly function: string;
-  /**
-   * Calls the source of the step does not show as a call of a function: a
-   * method of a resolver or a store the request context holds
-   * (`'consentResolver.recordConsent'`). The functions the step calls are read
-   * from its source by `maronn-oidc explain`, and are not listed here.
-   */
-  readonly calls?: readonly string[];
   /** The pipeline values the step reads. */
   readonly consumes: readonly string[];
   /**
@@ -94,8 +88,9 @@ export interface StepMeta {
  *
  * 実行時には何もしない。
  * 引数が `StepMeta` の形であることは、TypeScript の型検査で確かめる。
+ * `StepMeta` に無い項目（呼び出しを手で並べる `calls` など）も型検査で落ちる。
  */
-export function step<const M extends StepMeta>(meta: M): M {
+export function step<const M extends StepMeta>(meta: M & Record<Exclude<keyof M, keyof StepMeta>, never>): M {
   return meta;
 }
 
@@ -181,7 +176,10 @@ export interface EndpointMeta {
    * whose steps are fixed entry points.
    */
   readonly rearrangeable: boolean;
-  /** Values the pipeline has before its first step (read from the context). */
+  /**
+   * Values the pipeline has before its first step: the handler makes them, or
+   * takes them from the dependencies or (with a mapper) from the request.
+   */
   readonly initial?: readonly string[];
   /**
    * The steps of the endpoint in the order of the diagram, those of the

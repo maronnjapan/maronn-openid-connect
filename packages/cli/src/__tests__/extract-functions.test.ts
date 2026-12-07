@@ -64,7 +64,7 @@ import { verifySecretHash, buildHeader } from '@maronn-openid-connect/core';
 import { readCookie } from '../../../cookies.js';
 import { step } from '../../step.js';
 
-export const meta = step({ id: 'authenticate-client', function: 'authenticateClient', calls: ['resolver.find'] });
+export const meta = step({ id: 'authenticate-client', function: 'authenticateClient' });
 
 /**
  * Authenticate the client.

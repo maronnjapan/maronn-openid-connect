@@ -80,13 +80,6 @@ export interface FlowStep {
    * feature contributes to the step (contribute()) are appended.
    */
   calls: string[];
-  /**
-   * Calls the source does not show as a call of a function of the catalog: a
-   * method of a resolver or a store the request context holds
-   * (`consentResolver.recordConsent`), or a hook a feature registers. Listed
-   * by the step meta (its `calls`) and by the contributions of the features.
-   */
-  dynamicCalls?: string[];
   /** Pipeline values the step reads: the arrows that come in. */
   consumes: string[];
   /** Pipeline values the step defines: the arrows that go out. */

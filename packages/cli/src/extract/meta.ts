@@ -30,8 +30,6 @@ export interface StepMeta {
   label: string;
   spec?: string;
   function: string;
-  /** Calls the source does not show (`'consentResolver.recordConsent'`); the functions called are read from the source. */
-  calls?: string[];
   consumes: string[];
   optional?: string[];
   produces: string[];

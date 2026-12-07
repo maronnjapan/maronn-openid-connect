@@ -19,10 +19,6 @@
  *     pipelines (`summary-numbering`)
  *   - a specification is named with `@spec` tags, not as a line of the text
  *     that holds nothing else (`spec-tag`)
- *   - the `calls` of a step meta (step({...})) lists only what the source does
- *     not show as a call of a function: a method of a resolver or a store
- *     (`consentResolver.recordConsent`). A bare function name is read from the
- *     source and must not be listed (`step-calls`)
  *
  * Test files are not checked.
  *
@@ -153,18 +149,6 @@ export function* lintSource({ path, source }) {
     for (const candidate of text) {
       if (isSpecOnlyLine(candidate)) {
         yield { path, line, rule: 'spec-tag', message: `the JSDoc of ${name}() names a specification on a line of its own ("${candidate.trim()}"): write it as @spec ${candidate.trim()}` };
-      }
-    }
-  }
-  if (/(^|\/)steps\/[^/]+\.tsx?$/.test(path)) {
-    const meta = /\bstep\(\s*\{[\s\S]*?\n\}\)/.exec(source);
-    const calls = meta && /\bcalls:\s*\[([^\]]*)\]/.exec(meta[0]);
-    if (calls) {
-      for (const entry of calls[1].match(/'[^']*'/g) ?? []) {
-        const name = entry.slice(1, -1);
-        if (!name.includes('.')) {
-          yield { path, line: lineOf(source, meta.index + calls.index), rule: 'step-calls', message: `calls lists "${name}", a function the source shows: it is read from the source, so leave it out (calls is for methods of a resolver or a store, like 'consentResolver.recordConsent')` };
-        }
       }
     }
   }

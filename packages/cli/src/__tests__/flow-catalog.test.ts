@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_FEATURES, type OidcFeatureConfig } from '../registry.js';
-import { buildOpFlow, edgesForSteps } from '../flow/build.js';
+import { buildOpFlow, edgesForSteps, providerCatalog } from '../flow/build.js';
 import { resolveFlowSelection } from '../flow/flow-file.js';
 
 const ALL_FEATURES: OidcFeatureConfig = {
@@ -475,6 +475,32 @@ describe('buildOpFlow', () => {
         flow.endpoints.find((e) => e.id === 'authorize')?.steps.find((s) => s.id === 'validate-request')?.calls;
       expect(calls(without)?.includes('hono:oidc-provider/scopes.ts#findUnsupportedScopes')).toBe(true);
       expect(calls(withScopes)?.includes('hono:oidc-provider/scopes.ts#findUnsupportedScopes')).toBe(true);
+    });
+  });
+
+  describe('contributions', () => {
+    const callsOf = (flow: ReturnType<typeof buildOpFlow>, endpointId: string, stepId: string) =>
+      flow.endpoints.find((e) => e.id === endpointId)?.steps.find((s) => s.id === stepId)?.calls;
+
+    it('should append the function an enabled feature contributes to the calls of the step, and leave it out while the feature is off', () => {
+      const on = buildOpFlow({ features: DEFAULT_FEATURES });
+      const off = buildOpFlow({ features: { ...DEFAULT_FEATURES, implicitFlow: false, hybridFlow: false } });
+      expect(callsOf(on, 'consent', 'build-authorization-response')?.at(-1)).toBe('core:implicit-flow.ts#buildFragmentResponseUrl');
+      expect(callsOf(off, 'consent', 'build-authorization-response')).not.toContain('core:implicit-flow.ts#buildFragmentResponseUrl');
+    });
+
+    it('should throw when the function catalog has no single function of a contributed name', () => {
+      const catalog = providerCatalog();
+      const broken = {
+        ...catalog,
+        contributions: [
+          ...catalog.contributions,
+          { endpoint: 'consent', step: 'record-consent', feature: 'implicit-flow', calls: ['noSuchFunction'], file: 'features/x.ts' },
+        ],
+      };
+      expect(() => buildOpFlow({ features: DEFAULT_FEATURES, catalog: broken })).toThrow(
+        'A feature contributes "noSuchFunction" to step "record-consent" of endpoint "consent", but the function catalog has no single function of that name',
+      );
     });
   });
 

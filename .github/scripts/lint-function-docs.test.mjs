@@ -60,18 +60,6 @@ describe('lintSource', () => {
       assert.deepEqual(rules('packages/core/src/a.ts', '/**\n * Verify the secret in constant time (RFC 6749 §10.10 asks for it).\n *\n * @spec OAuth 2.1 §7.4.1\n */\nexport function verify(): void {}\n'), []);
     });
   });
-
-  describe('step-calls', () => {
-    it('should report a bare function name in the calls of a step meta', () => {
-      const source = "/** The step. */\nexport const meta = step({\n  id: 'x',\n  calls: ['verifyClientSecret', 'consentResolver.recordGrant'],\n  produces: [],\n});\n\n/** Do it. */\nexport function doIt(): void {}\n";
-      assert.deepEqual(rules('apps/hono/src/oidc-provider/endpoints/token/steps/x.ts', source), ['step-calls']);
-    });
-
-    it('should accept calls that are methods of a resolver', () => {
-      const source = "export const meta = step({\n  id: 'x',\n  calls: ['consentResolver.recordGrant'],\n});\n\n/** Do it. */\nexport function doIt(): void {}\n";
-      assert.deepEqual(rules('apps/hono/src/oidc-provider/endpoints/token/steps/x.ts', source), []);
-    });
-  });
 });
 
 describe('isSpecOnlyLine', () => {

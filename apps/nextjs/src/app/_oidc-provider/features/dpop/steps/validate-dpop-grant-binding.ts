@@ -12,7 +12,6 @@ export const meta = step({
   label: '認可コードとリフレッシュトークンを束縛した鍵を確かめる',
   spec: 'RFC 9449 §5 / §10',
   function: 'validateDpopGrantBinding',
-  calls: ['authCodeStore.get', 'refreshTokenStore.get'],
   consumes: ['params', 'authenticatedClientId', 'dpopJkt'],
   produces: [],
   removable: false,

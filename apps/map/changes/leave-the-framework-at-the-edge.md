@@ -3438,3 +3438,9 @@ Next.js の認可エンドポイントを、Hono の `processAuthorizationReques
 署名鍵を読めないときに何も入れずに 503 を返す振る舞いは変えない。
 依存の隣に、縁だけが使う値（`ProviderEdge`）を `c.set('providerEdge', …)` で入れる。`Request` を受け取る利用者の関数（`customSessionRequestInputOf`）を、共有のステップに渡す依存に入れないためである。
 `OidcProviderOptions` の代わりに `CreateAppOptions` を受け取る。`SessionRequestInput` に項目を足したのに、それを取り出す `customSessionRequestInputOf` を渡さない呼び出しを、型検査で落とすためである。
+
+## step <!-- hono:oidc-provider/endpoints/step.ts#step -->
+
+<!-- 自動要約: 宣言（引数か戻り値の型）を変えた / JSDoc を変えた -->
+<!-- 届く先: なし -->
+ステップの説明から手書きの `calls` を消し、`StepMeta` からも `calls` を消した。ステップが依存から呼ぶ resolver や store のメソッドは型の付いた呼び出しになり、地図はステップのソースからたどれるので、手で並べる必要がなくなった。`calls` を型から消すだけでは、`step<const M extends StepMeta>(meta: M)` は型引数の推論で余分な項目を受け入れてしまう。そのため引数の型を `M & Record<Exclude<keyof M, keyof StepMeta>, never>` にして、`StepMeta` に無い項目（`calls` や書き損じた項目名）を型検査で落とす。実行時には何もしないので、振る舞いは変わらない。

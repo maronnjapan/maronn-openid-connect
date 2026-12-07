@@ -7,7 +7,6 @@ export const meta = step({
   kind: 'validate',
   label: '認証情報を確かめる',
   function: 'authenticateEndUser',
-  calls: ['userStore.authenticate'],
   consumes: ['username', 'password'],
   produces: ['user'],
   removable: false,

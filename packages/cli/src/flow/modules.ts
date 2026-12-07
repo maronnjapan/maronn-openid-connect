@@ -67,7 +67,7 @@ export function annotateFlowModules(
         ...endpoint,
         module,
         steps: endpoint.steps.map((step) => {
-          const { functionId: _functionId, dynamicCalls: _dynamicCalls, ...rest } = step;
+          const { functionId: _functionId, ...rest } = step;
           const blockStep: FlowStep = { ...rest, calls: [...(calls[step.id] ?? [])], module };
           return blockStep;
         }),

@@ -90,9 +90,12 @@ describe('resolveRequestObject', () => {
       clientKeyResolver: { findClientKeys },
     };
 
-    const resolved = await resolveRequestObject(deps, paramsWith(), client);
+    const params = paramsWith();
+
+    const resolved = await resolveRequestObject(deps, params, client);
 
     expect(resolved).toEqual({ effectiveParams: QUERY });
+    expect(resolved.effectiveParams).not.toBe(params);
     expect(findClientKeys).not.toHaveBeenCalled();
   });
 
@@ -116,6 +119,16 @@ describe('resolveRequestObject', () => {
       },
       requestObjectClaims: CLAIMS,
     });
+  });
+
+  // RFC 7515 §4.1.4: the kid of the header names the key, so a resolver can look for that key.
+  it('should look for the request_object keys of the client with the kid of the Request Object', async () => {
+    const { deps, clientKey } = await dependenciesWithClient();
+    const findClientKeys = vi.spyOn(deps.clientKeyResolver, 'findClientKeys');
+
+    await resolveRequestObject(deps, paramsWith(await signRs256Jwt(CLAIMS, clientKey)), client);
+
+    expect(findClientKeys).toHaveBeenCalledWith('ro-client', 'request_object', { kid: 'ro-client-key' });
   });
 
   // OIDC Core 1.0 §6.3: an unverifiable Request Object is invalid_request_object,
@@ -268,8 +281,18 @@ describe('resolveRequestObject', () => {
 
       const resolved = await resolveRequestObject(deps, paramsWith(request), client);
 
-      expect(resolved.requestObjectClaims).toEqual(CLAIMS);
-      expect(resolved.effectiveParams).toMatchObject({ scope: 'openid profile', state: 'ro-state', nonce: 'nonce-1' });
+      expect(resolved).toEqual({
+        effectiveParams: {
+          client_id: 'ro-client',
+          response_type: 'code',
+          redirect_uri: REDIRECT_URI,
+          scope: 'openid profile',
+          state: 'ro-state',
+          nonce: 'nonce-1',
+          request,
+        },
+        requestObjectClaims: CLAIMS,
+      });
     });
   });
 });

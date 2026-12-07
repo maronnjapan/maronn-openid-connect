@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createProviderConfig } from '../../config';
 import { discoveryOf, responseModesOf, responseTypesOf, tokenGrantsOf } from '../feature';
 import { hybridFlow } from './feature';
+import { hybridResponseTypeHandler } from './response-type';
 
 describe('hybridFlow', () => {
   // OIDC Discovery 1.0 §3: grant_types_supported (OIDC Dynamic Client
@@ -22,9 +23,10 @@ describe('hybridFlow', () => {
     });
   });
 
-  // OIDC Core 1.0 §3.3.1.1: the response types the authorization endpoint accepts.
+  // OIDC Core 1.0 §3.3.1.1: the response types the feature answers.
   it('should answer response_type=code id_token, code token and code id_token token', () => {
-    expect(responseTypesOf([hybridFlow])).toEqual(['code id_token', 'code token', 'code id_token token']);
+    expect(responseTypesOf([hybridFlow])).toEqual([hybridResponseTypeHandler]);
+    expect(hybridResponseTypeHandler.names).toEqual(['code id_token', 'code token', 'code id_token token']);
   });
 
   // The fragment response mode is the implicit-flow feature's, which this one requires.

@@ -42,9 +42,11 @@ import {
   createProviderStores,
 } from './db';
 import type { ProviderDependencies } from './dependencies';
+import type { ProviderEdge } from './edge';
 import { applyContextOf, type AssembledDependencies } from './features/feature';
 import { features } from './features/enabled';
 import { createStoreResolvers } from './resolvers';
+import type { CustomSessionRequestInput } from './session';
 
 /**
  * Provider configuration. OIDC_ISSUER must be the exact public URL of this app:
@@ -155,6 +157,30 @@ export async function acrResolver({ requestedAcrValues }: Parameters<AcrResolver
   if (acr === undefined) return undefined;
   return { acr, amr: ['pwd'] };
 }
+
+/**
+ * リクエストから、`SessionRequestInput`（session.ts）に `cookie` のほかに足した値を取り出して返す。
+ *
+ * The OP session of a request is looked up by the Cookie header (OIDC Core
+ * 1.0 §3.1.2.1 / §3.1.2.3). To look it up by more, add a field to
+ * SessionRequestInput with declare module, return its value here, and read it
+ * in the sessionResolver of resolvers.ts. As generated nothing is added, so it
+ * returns an empty object; once a field is added, it fails the type check
+ * until it returns that value.
+ *
+ * The prompt=none block and the SSO block of /authorize each call it before
+ * their step, whatever the prompt, so it runs twice for a request without
+ * prompt=none. Only take the values out of the request: do not read the body
+ * (the endpoint has read it already), and do not throw (a throw is answered
+ * on the OP with a 500 server_error, not with an error response to the
+ * client). The session resolver always gets the Cookie header as cookie.
+ */
+export function customSessionRequestInputOf(_request: Request): CustomSessionRequestInput {
+  return {};
+}
+
+/** The functions of the app that take the incoming Request (edge.ts); app/authorize/route.ts passes them to its blocks. */
+export const edge: ProviderEdge = { customSessionRequestInputOf };
 
 /** The clients of db/, put there with registerClient() (db/clients.ts): every lookup of a client, the token endpoint's included. */
 const registeredClients = createClientResolver(database);

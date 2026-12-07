@@ -6,9 +6,7 @@
     "apps/nextjs/src/app/_oidc-provider/features/implicit-flow/authorize.ts",
     "apps/nextjs/src/app/_oidc-provider/store.ts"
   ],
-  "steps-differ": [
-    "apps/nextjs/src/app/authorize/endpoint.ts"
-  ],
+  "steps-differ": [],
   "shared-file-differs": [
     "apps/nextjs/src/app/_oidc-provider/client-display.ts",
     "apps/nextjs/src/app/_oidc-provider/config.ts",

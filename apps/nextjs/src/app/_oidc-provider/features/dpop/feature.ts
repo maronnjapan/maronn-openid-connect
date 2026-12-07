@@ -19,8 +19,8 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config';
  * a proof of its key, never as a Bearer token ([verify-dpop-access-token],
  * ./steps/verify-dpop-access-token.ts). The authorization
  * endpoint reads the dpop_jkt of a request (the [validate-dpop-jkt] block of
- * authorize/route.ts, which calls ./authorize.ts) and binds the code issued
- * for it to that key.
+ * authorize/route.ts, which calls ./steps/validate-dpop-jkt.ts) and binds the
+ * code issued for it to that key.
  * With par, the PAR endpoint checks the DPoP proof of a pushed request (the
  * [bind-pushed-dpop-key] block of (par)/par/route.ts, which calls
  * ./steps/bind-pushed-dpop-key.ts) and pushes the request with the key of

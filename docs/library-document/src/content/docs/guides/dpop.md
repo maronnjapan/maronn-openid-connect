@@ -320,8 +320,7 @@ DPoP のコードは、Hono / Express / Fastify では `features/dpop/`、Next.j
 | `error-responses.ts` | `DpopError` を、トークンエンドポイントと PAR エンドポイントの OAuth のエラーと、UserInfo エンドポイントのチャレンジ付きのエラーにする関数 |
 | `config.ts` | `ProviderConfig` に足す設定と既定値（`dpopConfigDefaults`）、受け付ける alg（`dpopSigningAlgsOf()`）、`RegisteredClient` に足す `dpopBoundAccessTokens`。Hono / Express / Fastify では `OidcProviderOptions` に足す `dpopNonceSecret` も |
 | `feature.ts` | 機能の登録。設定の既定値、Discovery の `dpop_signing_alg_values_supported`、CORS に加えるヘッダー（Hono / Express / Fastify では nonce の秘密をリクエストのコンテキストに入れる） |
-| `steps/`（Hono / Express / Fastify） | パイプラインのステップ。トークンエンドポイントの `require-dpop-nonce`、`verify-dpop-proof`、`validate-dpop-grant-binding`、UserInfo エンドポイントの `read-dpop-access-token`、`verify-dpop-access-token`、認可エンドポイントの `validate-dpop-jkt`、PAR の `require-pushed-dpop-nonce`、`bind-pushed-dpop-key`、動的クライアント登録の `validate-dpop-client-metadata` |
-| `token.ts`、`userinfo.ts`、`authorize.ts`、`par.ts`、`register.ts`（Next.js） | Route Handler の同じ名前のブロックから呼ぶ関数（`steps/` の代わり） |
+| `steps/` | パイプライン（Next.js は Route Handler）のステップ。トークンエンドポイントの `require-dpop-nonce`、`verify-dpop-proof`、`validate-dpop-grant-binding`、UserInfo エンドポイントの `read-dpop-access-token`、`verify-dpop-access-token`、認可エンドポイントの `validate-dpop-jkt`、PAR の `require-pushed-dpop-nonce`、`bind-pushed-dpop-key`、動的クライアント登録の `validate-dpop-client-metadata` |
 
 ステップは、各エンドポイントのパイプライン（Next.js は Route Handler）の `(feature: dpop)` の印が付いたブロックから呼ばれます。どのステップがどこに入るかは、次のコマンドで確かめられます。
 
@@ -329,7 +328,7 @@ DPoP のコードは、Hono / Express / Fastify では `features/dpop/`、Next.j
 maronn-oidc graph hono --enable dpop,par --detail steps --endpoint token,userinfo,par
 ```
 
-PAR と動的クライアント登録のためのファイル（Hono / Express / Fastify の `steps/require-pushed-dpop-nonce.ts`、`steps/bind-pushed-dpop-key.ts`、`steps/validate-dpop-client-metadata.ts`、Next.js の `par.ts`、`register.ts`）は、`par` や `dynamic-client-registration` を有効にしなくても生成されます。そのときは、どこからも呼ばれません。
+PAR と動的クライアント登録のためのステップ（`steps/require-pushed-dpop-nonce.ts`、`steps/bind-pushed-dpop-key.ts`、`steps/validate-dpop-client-metadata.ts`）は、`par` や `dynamic-client-registration` を有効にしなくても生成されます。そのときは、どこからも呼ばれません。
 
 dpop を無効にして生成すると、`features/dpop/` とこれらのブロックは消えます。トークンを鍵に束縛する口（`token-binding.ts` の `TokenBinding`）と、UserInfo エンドポイントのチャレンジを並べる仕組みは機能を知らない形で本体にあり、束縛が無ければ Bearer トークンを発行し、Bearer のチャレンジだけを返します。
 
@@ -342,7 +341,7 @@ dpop を無効にして生成すると、`features/dpop/` とこれらのブロ�
 - DPoP proof の鍵を、クライアントが登録した鍵に限る: `proof.ts` の `verifyDpopRequestProof()` で、`ClientKeyResolver` の `dpop` の用途の鍵と照らし合わせる
 - リフレッシュトークンを束縛するクライアントを変える: `binding.ts` の `selectDpopRefreshTokenJkt()`
 - nonce を求める条件を変える: `server-nonce.ts` の `authorizationServerNonceOf()` / `resourceServerNonceOf()`。nonce の形は `nonce.ts`
-- エラーの応答を変える: トークンエンドポイント、PAR エンドポイント、UserInfo エンドポイントは `error-responses.ts`。認可エンドポイントは `validateDpopJktParameter()`（Hono / Express / Fastify は `steps/validate-dpop-jkt.ts`、Next.js は `authorize.ts`）、動的クライアント登録は `registerDpopClientMetadata()`（`steps/validate-dpop-client-metadata.ts`）が応答を作る
+- エラーの応答を変える: トークンエンドポイント、PAR エンドポイント、UserInfo エンドポイントは `error-responses.ts`。認可エンドポイントは `validateDpopJktParameter()`（`steps/validate-dpop-jkt.ts`）、動的クライアント登録は `registerDpopClientMetadata()`（`steps/validate-dpop-client-metadata.ts`）が応答を作る
 
 ## 運用の注意
 

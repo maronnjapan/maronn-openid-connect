@@ -2,7 +2,8 @@
  * What an endpoint.ts beside a route.ts says about its Route Handler: the
  * steps it runs, in order, as its marker lines name them
  * (`// [step-id] Label — Spec`, `// [step-id] (feature: <id>) Label — Spec`),
- * and the values each step reads and defines.
+ * and the values each step reads and defines. A step that runs inside the
+ * blocks of other steps has no marker of its own and names them (calledFrom).
  *
  * `maronn-oidc generate` reads it when it removes the block of a disabled
  * feature: a value the block defined that a later step still reads is left as
@@ -18,6 +19,12 @@ export interface EndpointStep {
   readonly consumes: readonly string[];
   /** The values the step defines (or assigns). */
   readonly produces: readonly string[];
+  /**
+   * The steps whose blocks call this step, when it has no block of its own
+   * (the code issuance of /authorize, which the prompt=none and SSO blocks
+   * call). The lint leaves it out when it compares the steps with the markers.
+   */
+  readonly calledFrom?: readonly string[];
 }
 
 export interface EndpointMeta {

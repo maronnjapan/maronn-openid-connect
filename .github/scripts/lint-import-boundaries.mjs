@@ -431,7 +431,9 @@ function listSourceFiles(directory) {
 /**
  * Next.js: the endpoint.ts beside a route.ts with marker lines lists its steps
  * (the CLI reads it to remove the blocks of a disabled feature), so it names
- * the same steps, with the same features, in the same order.
+ * the same steps, with the same features, in the same order. A step it lists
+ * with calledFrom runs inside the blocks of those steps and has no marker of
+ * its own, so it is left out of the comparison.
  */
 export function lintEndpointMeta({ path, routeSource, endpointSource }) {
   const markers = parseOwnerBlocks(routeSource).map(({ id, feature }) => ({ id, feature }));
@@ -440,10 +442,9 @@ export function lintEndpointMeta({ path, routeSource, endpointSource }) {
   if (endpointSource === undefined) {
     return [{ path, line: 1, rule: 'endpoint-meta-missing', message: `${endpointPath} must list the steps of the markers of this route.ts` }];
   }
-  const steps = [...endpointSource.matchAll(/\{ id: '([a-z0-9-]+)'(?:, feature: '([a-z0-9-]+)')?/g)].map((match) => ({
-    id: match[1],
-    feature: match[2],
-  }));
+  const steps = [...endpointSource.matchAll(/\{ id: '([a-z0-9-]+)'(?:, feature: '([a-z0-9-]+)')?([^}]*)\}/g)]
+    .filter((match) => !/\bcalledFrom:/.test(match[3]))
+    .map((match) => ({ id: match[1], feature: match[2] }));
   const describe = (list) => list.map(({ id, feature }) => (feature ? `${id} (${feature})` : id)).join(', ');
   if (describe(steps) === describe(markers)) return [];
   return [

@@ -632,6 +632,31 @@ describe('lintEndpointMeta', () => {
     ]);
   });
 
+  // A step called from inside the blocks of other steps (the code issuance of /authorize) has no block of its own.
+  it('should accept a step called from other blocks without a marker of its own', () => {
+    const steps = endpointSource([
+      "    { id: 'parse-request', consumes: [], produces: ['params'] },",
+      "    { id: 'dispatch-ciba', feature: 'ciba', consumes: ['params'], produces: [] },",
+      "    { id: 'issue-code', consumes: [], produces: [], calledFrom: ['dispatch-ciba'] },",
+      "    { id: 'respond', consumes: [], produces: [] },",
+    ]);
+
+    assert.deepEqual(lintEndpointMeta({ path: 'token/route.ts', routeSource, endpointSource: steps }), []);
+  });
+
+  it('should reject a step without calledFrom that has no marker', () => {
+    const steps = endpointSource([
+      "    { id: 'parse-request', consumes: [], produces: ['params'] },",
+      "    { id: 'dispatch-ciba', feature: 'ciba', consumes: ['params'], produces: [] },",
+      "    { id: 'issue-code', consumes: [], produces: [] },",
+      "    { id: 'respond', consumes: [], produces: [] },",
+    ]);
+
+    assert.deepEqual(rulesOf(lintEndpointMeta({ path: 'token/route.ts', routeSource, endpointSource: steps })), [
+      'endpoint-meta-mismatch',
+    ]);
+  });
+
   it('should reject a route.ts with markers and no endpoint.ts beside it', () => {
     assert.deepEqual(rulesOf(lintEndpointMeta({ path: 'token/route.ts', routeSource, endpointSource: undefined })), [
       'endpoint-meta-missing',

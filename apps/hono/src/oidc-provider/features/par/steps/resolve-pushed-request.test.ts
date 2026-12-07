@@ -1,6 +1,6 @@
 import { AuthorizationError } from '@maronn-openid-connect/core';
 import { PAR_REQUEST_URI_PREFIX } from '@maronn-openid-connect/experimental/par';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthorizationRequestInput } from '../../../endpoints/authorize/outcome.js';
 import { parConfig } from '../config.js';
 import { InMemoryPushedAuthorizationRequestStore } from '../store.js';
@@ -21,13 +21,14 @@ function dependenciesWithStore() {
   return { deps: { parStore }, parStore };
 }
 
-/** Save a pushed request as the par endpoint does, and return its request_uri. */
+/** Save a pushed request of client-1 as the par endpoint does (the given parameters, PUSHED_PARAMS by default), and return its request_uri. */
 async function push(
   parStore: InMemoryPushedAuthorizationRequestStore,
   expiresAt = new Date(Date.now() + 60_000),
+  params: Record<string, string> = PUSHED_PARAMS,
 ): Promise<string> {
   const requestUri = PAR_REQUEST_URI_PREFIX + crypto.randomUUID();
-  await parStore.save({ requestUri, clientId: 'client-1', params: { ...PUSHED_PARAMS }, createdAt: new Date(), expiresAt });
+  await parStore.save({ requestUri, clientId: 'client-1', params: { ...params }, createdAt: new Date(), expiresAt });
   return requestUri;
 }
 
@@ -68,6 +69,38 @@ describe('resolvePushedAuthorizationRequest', () => {
       expect(resolved).toEqual(PUSHED_PARAMS);
     });
 
+    // RFC 9126 §4: the query parameters other than client_id and request_uri are not merged in.
+    it('should answer the pushed parameters only, not the other query parameters', async () => {
+      const { deps, parStore } = dependenciesWithStore();
+      const requestUri = await push(parStore);
+
+      const resolved = await resolvePushedAuthorizationRequest(
+        deps,
+        authorizationParams({ client_id: 'client-1', request_uri: requestUri, scope: 'openid profile', state: 'query-state' }),
+      );
+
+      expect(resolved).toEqual(PUSHED_PARAMS);
+    });
+
+    // RFC 9126 §4 / RFC 6749 §4.1.2.1: without a resolved request there is no verified
+    // redirect_uri, so the error stays on the OP (no redirectUri).
+    it('should reject a request_uri that was never pushed with a non-redirectable invalid_request_uri', async () => {
+      const { deps } = dependenciesWithStore();
+
+      const resolving = resolvePushedAuthorizationRequest(
+        deps,
+        authorizationParams({ client_id: 'client-1', request_uri: `${PAR_REQUEST_URI_PREFIX}unknown` }),
+      );
+
+      await expect(resolving).rejects.toBeInstanceOf(AuthorizationError);
+      await expect(resolving).rejects.toMatchObject({
+        error: 'invalid_request_uri',
+        errorDescription: OPAQUE_FAILURE,
+        redirectUri: undefined,
+        redirectable: false,
+      });
+    });
+
     // RFC 9126 §7.3: a request_uri is single use. Without a resolved request there
     // is no verified redirect_uri, so the error stays on the OP (no redirectUri).
     it('should reject a request_uri that was already used with a non-redirectable invalid_request_uri', async () => {
@@ -104,6 +137,29 @@ describe('resolvePushedAuthorizationRequest', () => {
       await expect(
         resolvePushedAuthorizationRequest(deps, authorizationParams({ client_id: 'client-1', request_uri: requestUri })),
       ).rejects.toMatchObject({ error: 'invalid_request_uri', errorDescription: OPAQUE_FAILURE, redirectable: false });
+    });
+
+    it('should reject a pushed request whose parameters lack client_id with the same invalid_request_uri', async () => {
+      const { deps, parStore } = dependenciesWithStore();
+      const { client_id: _clientId, ...withoutClientId } = PUSHED_PARAMS;
+      const requestUri = await push(parStore, undefined, withoutClientId);
+
+      await expect(
+        resolvePushedAuthorizationRequest(deps, authorizationParams({ client_id: 'client-1', request_uri: requestUri })),
+      ).rejects.toMatchObject({ error: 'invalid_request_uri', errorDescription: OPAQUE_FAILURE, redirectable: false });
+    });
+
+    it('should pass on an error of the store that is not a request_uri failure', async () => {
+      const { deps, parStore } = dependenciesWithStore();
+      const failure = new Error('store unavailable');
+      vi.spyOn(parStore, 'consume').mockRejectedValueOnce(failure);
+
+      await expect(
+        resolvePushedAuthorizationRequest(
+          deps,
+          authorizationParams({ client_id: 'client-1', request_uri: `${PAR_REQUEST_URI_PREFIX}any` }),
+        ),
+      ).rejects.toBe(failure);
     });
   });
 

@@ -138,10 +138,11 @@ Next.js では、App Router の機能をそのまま使ったコードを `--out
 src/app/
 ├── _oidc-provider/           # 全エンドポイントが共有する部品（private folder なのでルーティングされない）
 │   ├── provider.ts           # 設定・クライアント・署名鍵・ストアの組み立て。プロジェクトへ組み込むときに編集する場所
-│   ├── http.ts               # CORS・キャッシュ禁止の JSON 応答・パラメータ重複の検出・エラーページへのリダイレクトなど、Route Handler とページ共通の部品
+│   ├── http.ts               # CORS・キャッシュ禁止の JSON 応答・エラーページへのリダイレクト・認可レスポンスの応答など、Route Handler とページ共通の部品
 │   ├── error-view.tsx        # エラー画面の共通レイアウト（oidc-error・not-found・error の各画面が使う）
 │   ├── html.ts               # Route Handler が返す画面（device、CIBA、RP-Initiated Logout）の HTML 応答
 │   ├── config.ts / store.ts / resolvers.ts / session.ts / scopes.ts / cookies.ts  # 他のフレームワークと共通の設定型・ストアの契約・resolver・セッションを探す値の型・スコープポリシー・Cookie
+│   ├── edge.ts               # Request を受け取る利用者の関数の型（ProviderEdge）。provider.ts の edge が持ち、authorize/route.ts がブロックに渡す
 │   ├── development.ts        # 試用のための開発用ユーザー（testuser / otheruser）と registerDevelopmentUsers()
 │   ├── shared.ts             # Next.js のモジュールの層をまたいで値を 1 つにする shared()
 │   ├── endpoint.ts           # route.ts の隣の endpoint.ts が使う、ステップの並びの記述（defineEndpoint()）
@@ -149,7 +150,7 @@ src/app/
 │   ├── endpoints/            # Hono の生成物と同じステップ（endpoints/<endpoint>/steps/）
 │   ├── features/             # 機能の設定やストアなど、ルート以外のコード（features/<feature-id>/）と、機能が OP に足すもの（フック）の定義（feature.ts）、有効な機能の一覧（enabled.ts）
 │   └── db/                   # クライアント、ユーザー、認可コード、トークンなどの保存先。--db 無しはプロセスのメモリ、--db 付きはテーブル定義（sql）かキーの一覧（kv）とストア（instance.ts だけは利用者が書く）
-├── authorize/route.ts        # GET|POST /authorize（検証パイプラインをこのファイルに直接書いている）
+├── authorize/route.ts        # GET|POST /authorize（Hono の生成物と同じステップを、ブロックごとに順に呼ぶ）
 ├── token/route.ts            # POST /token
 ├── userinfo/route.ts         # GET|POST /userinfo
 ├── (introspection)/introspect/route.ts  # POST /introspect（introspection 有効時）
@@ -531,7 +532,7 @@ export async function resolveGrantableScopes(
 | `endpoints/authorize/steps/authenticate-silently.ts` / `reuse-session.ts` | SSO fast path と `prompt=none`（同意画面を出さずに付与する経路） |
 | `features/device-authorization-grant/endpoints/device/steps/` / `features/ciba/endpoints/ciba/` | device / CIBA の承認ステップ（該当機能を有効にした場合） |
 
-Next.js では、同意画面と同意の判断（`consent/page.tsx` / `consent/decision/route.ts`）は Hono と同じステップ（`_oidc-provider/endpoints/consent/steps/`）から、device の承認は Hono と同じステップ（`_oidc-provider/features/device-authorization-grant/endpoints/device/steps/`）から、CIBA の一覧と承認は Hono と同じステップ（`_oidc-provider/features/ciba/endpoints/ciba/`）から、`authorize/route.ts` からは直接呼ばれます。
+Next.js でも、同じステップから呼ばれます。SSO と `prompt=none`（`authorize/route.ts`）は `_oidc-provider/endpoints/authorize/steps/` の、同意画面と同意の判断（`consent/page.tsx` / `consent/decision/route.ts`）は `_oidc-provider/endpoints/consent/steps/` の、device の承認は `_oidc-provider/features/device-authorization-grant/endpoints/device/steps/` の、CIBA の一覧と承認は `_oidc-provider/features/ciba/endpoints/ciba/` のステップです。
 
 SSO と `prompt=none` では、**保存済み同意を引く前**にポリシーを適用します。絞る前の scope で同意を探すと、そのユーザーが持てないスコープをキーに検索することになり、いつまでも一致しないためです。
 
@@ -601,7 +602,12 @@ applyOidc(app, {
 リクエストから値を取り出して返すだけにし、ボディは読まないでください（`POST /authorize` のボディは、エンドポイントが先に読んでいます）。
 例外も投げないでください。投げると、OP はクライアントへエラーを返さず、500 の `server_error` で応答します。
 
-Next.js の生成物では、`_oidc-provider/resolvers.ts` の `sessionResolver` が同じ `SessionRequestInput` を受け取り、`authorize/route.ts` が `Cookie` ヘッダーの値を渡します。
+Next.js の生成物でも、`_oidc-provider/resolvers.ts` の `sessionResolver` が同じ `SessionRequestInput` を受け取ります。
+`authorize/route.ts` のブロックは、`_oidc-provider/provider.ts` の `customSessionRequestInputOf` が返す値に `Cookie` ヘッダーの値を加えて渡します。
+生成したままの `customSessionRequestInputOf` は空のオブジェクトを返します。
+値を足すときは、`declare module` で `_oidc-provider/session.ts` の `SessionRequestInput` に項目を足し、`provider.ts` の `customSessionRequestInputOf` でその値を返し、`resolvers.ts` の `sessionResolver` でその値を読みます。
+項目を足すと、`customSessionRequestInputOf` がその値を返すまで型検査で落ちます。
+この関数にも、上と同じ注意（2 回呼ばれる、ボディを読まない、例外を投げない）があります。
 
 ## Client Authentication Methods
 

@@ -3,6 +3,7 @@ import { createProviderConfig } from '../../config';
 import { discoveryOf, responseModesOf, responseTypesOf, tokenGrantsOf } from '../feature';
 import { implicitFlow } from './feature';
 import { fragmentResponseModeHandler } from './response-mode';
+import { implicitResponseTypeHandler } from './response-type';
 
 describe('implicitFlow', () => {
   // OIDC Discovery 1.0 §3: response_modes_supported and grant_types_supported.
@@ -21,9 +22,10 @@ describe('implicitFlow', () => {
     });
   });
 
-  // OIDC Core 1.0 §3.2.2.1: the response types the authorization endpoint accepts.
+  // OIDC Core 1.0 §3.2.2.1: the response types the feature answers.
   it('should answer response_type=id_token and id_token token', () => {
-    expect(responseTypesOf([implicitFlow])).toEqual(['id_token', 'id_token token']);
+    expect(responseTypesOf([implicitFlow])).toEqual([implicitResponseTypeHandler]);
+    expect(implicitResponseTypeHandler.names).toEqual(['id_token', 'id_token token']);
   });
 
   // The consent decision answers in the fragment the transaction stored.

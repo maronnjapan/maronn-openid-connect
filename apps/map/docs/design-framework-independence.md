@@ -123,6 +123,7 @@ Cookie 以外の値でセッションを探す利用者は、次の 3 つで値�
 `SessionRequestInput` は共有側の `session.ts` に置き、取り出す関数は縁の `edge.ts` の `ProviderEdge` に置く。
 取り出す関数は `Request` を受け取るので、ステップに渡す依存（`ProviderDependencies`）には入れない。
 Hono は `setRequestContext()` が依存の隣に `ProviderEdge` を入れ、`/authorize` の `page.ts` が `edgeOf(c)` で取り出して処理本体に渡す。
+Next.js は `provider.ts` の `edge` が `ProviderEdge` を持ち、`authorize/route.ts` の Route Handler が `dependencies()` の依存と一緒に処理本体（`authorize()`）に渡す。
 処理本体のブロックは、マッパー（`endpoints/authorize/request.ts` の `sessionRequestInputOf()`）で、利用者の関数の値の後に `Cookie` ヘッダーを入れた値を作り、ステップに渡す。
 
 ## レスポンス

@@ -410,6 +410,7 @@ src/app/
 ├── _oidc-provider/                 # 全エンドポイントが共有する部品（private folder なのでルーティングされない）
 │   ├── provider.ts                 # 設定、クライアントと鍵の resolver、ストア、署名鍵、acrResolver の組み立て。プロジェクトへ組み込むときに編集する場所
 │   ├── config.ts / store.ts / resolvers.ts / session.ts / cookies.ts / scopes.ts / development.ts  # Hono の生成物の同名のファイルと同じ役割
+│   ├── edge.ts                     # Request を受け取る利用者の関数の型（ProviderEdge）。provider.ts の edge が持ち、authorize/route.ts がブロックに渡す
 │   ├── features/feature.ts         # 機能が使うフックの型と defineFeature()
 │   ├── features/enabled.ts         # 有効な機能の一覧（CLI が書く）
 │   ├── features/<id>/              # 機能のコード。設定（config.ts）、ストア（store.ts）、Route Handler のブロックから呼ぶ関数
@@ -417,11 +418,11 @@ src/app/
 │   ├── endpoint.ts                 # route.ts の隣の endpoint.ts が使う defineEndpoint() の型
 │   ├── dependencies.ts             # ステップに渡す依存（ProviderDependencies）の型。provider.ts の dependencies() が組み立てる
 │   ├── endpoints/                  # Hono の生成物と同じステップ（endpoints/<endpoint>/steps/）
-│   ├── http.ts                     # CORS、キャッシュ禁止の JSON 応答、パラメータ重複の検出、エラーページへのリダイレクトなど、Route Handler とページ共通の部品
+│   ├── http.ts                     # CORS、キャッシュ禁止の JSON 応答、エラーページへのリダイレクト、認可レスポンスの応答など、Route Handler とページ共通の部品
 │   ├── html.ts                     # Route Handler が返す画面（device / CIBA / RP-Initiated Logout）の HTML 応答
 │   ├── error-view.tsx              # エラー画面の共通レイアウト（oidc-error、not-found、error の各画面が使う）
 │   └── db/                         # データの読み書き。--db 無しはメモリ（instance.ts は --db sql / kv のときだけ生成する）
-├── authorize/route.ts              # GET|POST /authorize（検証パイプラインをこのファイルに直接書いている）
+├── authorize/route.ts              # GET|POST /authorize（Hono の生成物と同じステップを、ブロックごとに順に呼ぶ）
 ├── authorize/endpoint.ts           # route.ts のブロックの一覧（ステップ ID、機能、読む値と作る値）
 ├── token/route.ts / endpoint.ts    # POST /token
 ├── userinfo/route.ts / endpoint.ts # GET|POST /userinfo（応答の型は userinfo/response.ts）
@@ -471,7 +472,7 @@ export default nextConfig;
 
 機能のエンドポイントは、機能 ID を名前にしたルートグループ `(<feature-id>)/` に入る。ルートグループの名前は URL に現れないので、`(introspection)/introspect/route.ts` は `POST /introspect` に、`(google-login)/login/google/route.ts` は `POST /login/google` になる。実験的機能と拡張機能のルートグループは `(par)`、`(device-authorization-grant)`、`(ciba)`、`(rp-initiated-logout)`、`(dynamic-client-registration)`、`(google-login)` で、`generate` は有効な機能のルートグループと `_oidc-provider/features/<id>/` だけを写す。
 
-機能がどの OP にもある処理に入る方法は 2 つある。1 つは `_oidc-provider/features/feature.ts` のフックで、`discovery`、`config`、`context`（`provider.ts` が作る `clientResolver` の置き換え）、`token.grants`、`authorize.responseModes`、`authorize.responseTypes`（`code` のほかに答える `response_type` の名前）、`loginMethods`、`cors`（`http.ts` の `clientCors` に加えるヘッダー）がある。エンドポイントはルートグループの Route Handler になるので、Hono の生成物の `routes` に当たるフックは無い。もう 1 つは Route Handler の中の所有者付きブロックである。`authorize/route.ts`、`consent/decision/route.ts`、`login/submit/route.ts`、`token/route.ts`、`userinfo/route.ts`、`.well-known/openid-configuration/route.ts`、`.well-known/jwks.json/route.ts` と、機能の API エンドポイントの `route.ts`（`(introspection)/introspect/`、`(revocation)/revoke/`、`(par)/par/`、`(dynamic-client-registration)/register/`、`(device-authorization-grant)/device_authorization/`、`(ciba)/backchannel_authentication/`）の処理は、マーカーコメント（`// [step-id] Label — Spec`、機能のブロックは `// [step-id] (feature: <id>) Label — Spec`）で区切られ、隣の `endpoint.ts` が `defineEndpoint()` でブロックごとのステップ ID、機能、読む値と作る値（`consumes` / `produces`）を並べる。Implicit Flow のトークンは、`authorize/route.ts` の `issueAuthorizationResponse()`（`prompt=none` と同意済みの SSO が認可コードを発行する関数）と `consent/decision/route.ts` にある `implicit-flow` のブロックが、認可コードの代わりに返す。Hybrid Flow の認可コードとトークンは、同じ 2 か所にある `hybrid-flow` のブロックが返す。
+機能がどの OP にもある処理に入る方法は 2 つある。1 つは `_oidc-provider/features/feature.ts` のフックで、`discovery`、`config`、`context`（`provider.ts` が作る `clientResolver` の置き換え）、`token.grants`、`authorize.responseModes`、`authorize.responseTypes`（`code` のほかに答える `response_type` と、その応答を作るハンドラ）、`loginMethods`、`cors`（`http.ts` の `clientCors` に加えるヘッダー）がある。エンドポイントはルートグループの Route Handler になるので、Hono の生成物の `routes` に当たるフックは無い。もう 1 つは Route Handler の中の所有者付きブロックである。`authorize/route.ts`、`consent/decision/route.ts`、`login/submit/route.ts`、`token/route.ts`、`userinfo/route.ts`、`.well-known/openid-configuration/route.ts`、`.well-known/jwks.json/route.ts` と、機能の API エンドポイントの `route.ts`（`(introspection)/introspect/`、`(revocation)/revoke/`、`(par)/par/`、`(dynamic-client-registration)/register/`、`(device-authorization-grant)/device_authorization/`、`(ciba)/backchannel_authentication/`）の処理は、マーカーコメント（`// [step-id] Label — Spec`、機能のブロックは `// [step-id] (feature: <id>) Label — Spec`）で区切られ、隣の `endpoint.ts` が `defineEndpoint()` でブロックごとのステップ ID、機能、読む値と作る値（`consumes` / `produces`）を並べる。Implicit Flow のトークンは、`/authorize` では `prompt=none` と同意済みの SSO で認可コードを発行するステップ（`issue-authorization-code`）が `authorize.responseTypes` のハンドラ（`features/implicit-flow/response-type.ts`）を呼んで、`consent/decision/route.ts` では `implicit-flow` のブロックが、認可コードの代わりに返す。Hybrid Flow の認可コードとトークンは、同じ 2 か所で `hybrid-flow` のハンドラとブロックが返す。
 
 `generate` は、無効な機能のブロックとその import を `route.ts` から取り除き、そのブロックが作っていた値を後のブロックが読むなら、`endpoint.ts` の `produces` から決めた名前で `const <name> = undefined;` を残す。`endpoint.ts` からも、無効な機能のステップの行を消す。生成した後で機能を手で外すときは、`_oidc-provider/features/enabled.ts` にあるその機能の import の行と一覧の行、`_oidc-provider/features/<id>/`、ルートグループ `(<id>)/` に加えて、Route Handler にあるその機能のブロックも消す。
 
@@ -617,7 +618,7 @@ pnpm add hono @maronn-openid-connect/core
 | `error-responses.ts` | `DpopError` から作る、トークンエンドポイント、PAR エンドポイント、UserInfo エンドポイントのエラーレスポンス |
 | `config.ts` | `ProviderConfig`、`RegisteredClient`（と Hono・Express・Fastify では `OidcProviderOptions`）に足す設定と既定値 |
 | `feature.ts` | 機能の登録（設定の既定値、Discovery の `dpop_signing_alg_values_supported`、CORS の `DPoP`、`WWW-Authenticate`、`DPoP-Nonce`） |
-| `steps/`（Next.js は `token.ts`、`userinfo.ts`、`authorize.ts`、`par.ts`、`register.ts`） | トークン、UserInfo、認可、PAR、動的クライアント登録の各エンドポイントで、上のファイルの検査を呼ぶステップ。PAR と動的クライアント登録のものは、その機能を有効にしなくても生成され、そのときはどこからも呼ばれない |
+| `steps/` | トークン、UserInfo、認可、PAR、動的クライアント登録の各エンドポイントで、上のファイルの検査を呼ぶステップ。PAR と動的クライアント登録のものは、その機能を有効にしなくても生成され、そのときはどこからも呼ばれない |
 
 エンドポイントごとの動き、設定、クライアントのメタデータ、運用の注意、既存の生成物に足すときの移行、制限は [DPoP（拡張）のガイド](../../docs/library-document/src/content/docs/guides/dpop.md) を参照。
 
@@ -665,7 +666,7 @@ export async function resolveGrantableScopes(
 | `endpoints/authorize/steps/reuse-session.ts` / `endpoints/authorize/steps/authenticate-silently.ts` | SSO fast path と `prompt=none`（同意画面を出さずに付与する経路）。どちらも**保存済み同意を引く前**に適用する。絞る前の scope で同意を探すと、そのユーザーが持てないスコープをキーに検索することになり永久に一致しない |
 | `features/device-authorization-grant/endpoints/device/steps/` / `features/ciba/endpoints/ciba/` | device / CIBA の承認ステップ（該当機能を有効にした場合） |
 
-Next.js では、同意画面と同意の判断（`consent/page.tsx` と `consent/decision/route.ts`）は Hono と同じステップ（`_oidc-provider/endpoints/consent/steps/`）が、device の承認は Hono と同じステップ（`_oidc-provider/features/device-authorization-grant/endpoints/device/steps/`）が、CIBA の一覧と承認は Hono と同じステップ（`_oidc-provider/features/ciba/endpoints/ciba/`）が呼び、`authorize/route.ts` は、同じ場面で直接呼ぶ。
+Next.js でも、同じステップが呼ぶ。SSO と `prompt=none`（`authorize/route.ts`）は `_oidc-provider/endpoints/authorize/steps/` の、同意画面と同意の判断（`consent/page.tsx` と `consent/decision/route.ts`）は `_oidc-provider/endpoints/consent/steps/` の、device の承認は `_oidc-provider/features/device-authorization-grant/endpoints/device/steps/` の、CIBA の一覧と承認は `_oidc-provider/features/ciba/endpoints/ciba/` のステップである。
 
 落としたスコープはリクエストを失敗させず、付与スコープを狭めるだけになる（RFC 6749 §3.3 は要求より狭いスコープの発行を認めており、トークンレスポンスの `scope` に実際の付与内容が載る）。リクエストごと拒否したい場合は、呼び出し元で throw する。
 
@@ -733,7 +734,12 @@ applyOidc(app, {
 リクエストから値を取り出して返すだけにし、ボディは読まない（`POST /authorize` のボディは、エンドポイントが先に読んでいる）。
 例外も投げない。投げると、OP はクライアントへエラーを返さず、500 の `server_error` で応答する。
 
-Next.js の生成物では、`_oidc-provider/resolvers.ts` の `sessionResolver` が同じ `SessionRequestInput` を受け取り、`authorize/route.ts` が `Cookie` ヘッダーの値を渡す。
+Next.js の生成物でも、`_oidc-provider/resolvers.ts` の `sessionResolver` が同じ `SessionRequestInput` を受け取る。
+`authorize/route.ts` のブロックは、`_oidc-provider/provider.ts` の `customSessionRequestInputOf` が返す値に `Cookie` ヘッダーの値を加えて渡す。
+生成したままの `customSessionRequestInputOf` は空のオブジェクトを返す。
+値を足すときは、`declare module` で `_oidc-provider/session.ts` の `SessionRequestInput` に項目を足し、`provider.ts` の `customSessionRequestInputOf` でその値を返し、`resolvers.ts` の `sessionResolver` でその値を読む。
+項目を足すと、`customSessionRequestInputOf` がその値を返すまで型検査で落ちる。
+この関数にも、上と同じ注意（2 回呼ばれる、ボディを読まない、例外を投げない）がある。
 
 ## クライアント認証の方式
 

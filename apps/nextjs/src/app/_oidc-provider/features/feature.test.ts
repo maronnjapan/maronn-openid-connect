@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { featureContextInput } from '../../../test-support/dependencies';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode';
+import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type';
 import { createProviderConfig } from '../config';
 import {
   applyContextOf,
@@ -16,6 +17,7 @@ import {
   type Feature,
   type FeatureLoginMethod,
 } from './feature';
+import { features as enabledFeatures } from './enabled';
 
 const ISSUER = 'https://op.example.com';
 const config = createProviderConfig({ issuer: ISSUER });
@@ -25,6 +27,10 @@ function responseMode(name: string): AuthorizationResponseModeHandler {
     names: [name],
     restore: () => ({ name, respond: async (redirectUri) => ({ method: 'redirect', location: redirectUri }) }),
   };
+}
+
+function responseType(names: AuthorizationResponseTypeHandler['names']): AuthorizationResponseTypeHandler {
+  return { names, respond: async () => ({ kind: 'server_error' }) };
 }
 
 function loginMethod(id: string): FeatureLoginMethod {
@@ -226,14 +232,16 @@ describe('responseModesOf', () => {
 });
 
 describe('responseTypesOf', () => {
-  it('should list each response type once, in the order the features name them', () => {
+  it('should list the response types of every feature in the order of the features', () => {
+    const idToken = responseType(['id_token']);
+    const idTokenToken = responseType(['id_token token']);
     const features = [
-      defineFeature({ id: 'a', authorize: { responseTypes: ['id_token'] } }),
+      defineFeature({ id: 'a', authorize: { responseTypes: [idToken] } }),
       defineFeature({ id: 'b', authorize: { responseModes: [responseMode('fragment')] } }),
-      defineFeature({ id: 'c', authorize: { responseTypes: ['id_token token', 'id_token'] } }),
+      defineFeature({ id: 'c', authorize: { responseTypes: [idTokenToken] } }),
     ];
 
-    expect(responseTypesOf(features)).toEqual(['id_token', 'id_token token']);
+    expect(responseTypesOf(features)).toEqual([idToken, idTokenToken]);
   });
 
   it('should return no response type when no feature answers one', () => {
@@ -245,9 +253,9 @@ describe('supportedResponseTypesOf', () => {
   // OIDC Core 1.0 §3: code, which every provider answers, then the response types of the features.
   it('should list code, then each response type of the features once, in the order of the features', () => {
     const features = [
-      defineFeature({ id: 'a', authorize: { responseTypes: ['id_token', 'id_token token'] } }),
+      defineFeature({ id: 'a', authorize: { responseTypes: [responseType(['id_token', 'id_token token'])] } }),
       defineFeature({ id: 'b' }),
-      defineFeature({ id: 'c', authorize: { responseTypes: ['code id_token', 'id_token'] } }),
+      defineFeature({ id: 'c', authorize: { responseTypes: [responseType(['code id_token', 'id_token'])] } }),
     ];
 
     expect(supportedResponseTypesOf(features)).toEqual(['code', 'id_token', 'id_token token', 'code id_token']);
@@ -255,6 +263,18 @@ describe('supportedResponseTypesOf', () => {
 
   it('should list code alone when no feature answers another response type', () => {
     expect(supportedResponseTypesOf([defineFeature({ id: 'a' })])).toEqual(['code']);
+  });
+
+  // OIDC Discovery 1.0 §3: the response types this provider advertises.
+  it('should list code and the response types of the Implicit Flow and of the Hybrid Flow for the enabled features', () => {
+    expect(supportedResponseTypesOf(enabledFeatures)).toEqual([
+      'code',
+      'id_token',
+      'id_token token',
+      'code id_token',
+      'code token',
+      'code id_token token',
+    ]);
   });
 });
 

@@ -2,7 +2,8 @@ import { AuthorizationError, type AuthorizationRequestParams, type ClientInfo } 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, providerDependencies } from '../../../../test-support/context.js';
 import { locationOf } from '../../../../test-support/authorize.js';
-import { decodeJwt } from '../../../../test-support/feature-endpoints.js';
+import { decodeJwt, es256Key, verifyRs256Jwt } from '../../../../test-support/feature-endpoints.js';
+import { rs256Key } from '../../../../test-support/keys.js';
 import { resolveJarmResponseContext } from './resolve-jarm-response-mode.js';
 
 const REDIRECT_URI = 'https://rp.example.com/callback';
@@ -50,6 +51,17 @@ describe('resolveJarmResponseContext', () => {
         resolveJarmResponseContext(deps, paramsWith('form_post'), client, REDIRECT_URI, 'state-1', TEST_ISSUER),
       ).toBeUndefined();
     });
+
+    // JARM adds meaning to the .jwt values only, and response_mode values are case-sensitive.
+    it('should answer in no JARM response mode for response_mode values outside the .jwt family', async () => {
+      const deps = await dependenciesWithKeys();
+
+      const modes = ['query', 'fragment', 'form_post', 'Query.JWT'].map((responseMode) =>
+        resolveJarmResponseContext(deps, paramsWith(responseMode), client, REDIRECT_URI, 'state-1', TEST_ISSUER),
+      );
+
+      expect(modes).toEqual([undefined, undefined, undefined, undefined]);
+    });
   });
 
   describe('JWT Responses', () => {
@@ -69,6 +81,27 @@ describe('resolveJarmResponseContext', () => {
         aud: 'client-1',
         exp: NOW_SECONDS + 60,
       });
+    });
+
+    // JARM §4: the response JWT is signed with RS256, so the key of that alg is used whatever comes first.
+    it('should sign the response JWT with the RS256 key when an ES256 key comes first', async () => {
+      const signingKey = await rs256Key();
+
+      const mode = resolveJarmResponseContext(
+        { signingKeys: [await es256Key(), signingKey] },
+        paramsWith('query.jwt'),
+        client,
+        REDIRECT_URI,
+        'state-1',
+        TEST_ISSUER,
+      );
+      const jwt = new URL(locationOf(await mode!.respond(REDIRECT_URI, { code: 'code-1', state: 'state-1' }))).searchParams.get('response') ?? '';
+
+      expect(decodeJwt(jwt)).toEqual({
+        header: { alg: 'RS256', kid: 'test-rs256-key' },
+        payload: { code: 'code-1', state: 'state-1', iss: TEST_ISSUER, aud: 'client-1', exp: NOW_SECONDS + 60 },
+      });
+      expect(await verifyRs256Jwt(jwt, signingKey.publicJwk)).toBe(true);
     });
 
     // JARM §2.3.4: for response_type=code, jwt means query.jwt.
@@ -94,6 +127,24 @@ describe('resolveJarmResponseContext', () => {
           errorDescription: 'response_mode fragment.jwt is not supported',
           redirectUri: REDIRECT_URI,
           state: 'state-1',
+        }),
+      );
+    });
+
+    // JARM §2.3.3 is not implemented either.
+    it('should reject response_mode=form_post.jwt with the same invalid_request', async () => {
+      const deps = await dependenciesWithKeys();
+
+      const resolving = () =>
+        resolveJarmResponseContext(deps, paramsWith('form_post.jwt'), client, REDIRECT_URI, undefined, TEST_ISSUER);
+
+      expect(resolving).toThrow(AuthorizationError);
+      expect(resolving).toThrow(
+        expect.objectContaining({
+          error: 'invalid_request',
+          errorDescription: 'response_mode form_post.jwt is not supported',
+          redirectUri: REDIRECT_URI,
+          state: undefined,
         }),
       );
     });

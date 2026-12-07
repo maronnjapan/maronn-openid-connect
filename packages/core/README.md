@@ -204,6 +204,7 @@ ID Token hint の各関数を組み合わせる場合は、上表の順に検証
 トークン、認可コード、再認証の時刻は Unix epoch 秒、認証トランザクションの関数（`buildAuthTransaction`、`validateAuthTransactionExpiration`、`computeAuthTransactionTtlSeconds`）はミリ秒で指定する。
 
 注入インターフェースの例: `ClientResolver`（クライアント情報）、`ClientKeyResolver`（クライアントの公開鍵）、`ClientAssertionJtiStore`（使用済みのクライアントアサーションの `jti`）、`AuthorizationCodeResolver` / `RefreshTokenResolver` / `AccessTokenResolver`（トークン引き当て）、`SessionResolver` / `ConsentResolver`（セッション・同意状態）、`AuthTransactionStore`（認証トランザクション）、`SigningKeyProvider`（署名鍵）。
+`SessionResolver` は、セッションを探すために `resolve()` が受け取る値の型を型引数で選べる（`SessionResolver<TInput = Request>`）。既定は受信した `Request` で、リクエストから取り出した値（`Cookie` ヘッダーの値など）だけを渡すアプリはその型を指定する。`resolvePromptNoneSession` は、受け取った値をそのまま `resolve()` に渡す。
 
 実際の配線例は [`@maronn-openid-connect/cli`](../cli) が生成するコード、および本リポジトリの `samples/*` を参照。
 

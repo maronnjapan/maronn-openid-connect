@@ -100,6 +100,22 @@ describe('resolvePromptNoneSession', () => {
     expect(error?.redirectUri).toBe('https://client.example.com/cb');
     expect(error?.state).toBe('state-1');
   });
+
+  // An app may pass the values it took out of the request instead of the Request itself.
+  it('should hand the resolver the input it is given, of the type the resolver takes', async () => {
+    const inputs: { cookie: string | null }[] = [];
+    const resolver: SessionResolver<{ cookie: string | null }> = {
+      resolve: async (input) => {
+        inputs.push(input);
+        return defaultSession;
+      },
+    };
+
+    const result = await resolvePromptNoneSession(createTransaction(), resolver, { cookie: 'session_id=s-1' });
+
+    expect(result).toEqual(defaultSession);
+    expect(inputs).toEqual([{ cookie: 'session_id=s-1' }]);
+  });
 });
 
 describe('validatePromptNoneIdTokenHint', () => {

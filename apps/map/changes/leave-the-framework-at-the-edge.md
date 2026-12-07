@@ -3113,3 +3113,10 @@ Hono と同じ内容の共有のマッパー。`[discard-session-for-fresh-login
 <!-- 自動要約: 関数を足した -->
 <!-- 届く先: nextjs:login-google -->
 Hono と同じ内容の共有のステップ。今までルートが続けて呼んでいた `handleGoogleLoginRedirect()` と `resolveGoogleLoginSubject()` を、依存（nonce のストア、ID トークンの検証器、Google アカウントの解決）、設定、`Cookie` ヘッダー、フォームの値で呼ぶ。`GoogleLoginError` は、ルートが OP のエラーページへ 303 でリダイレクトするエラーにする。ページに出すコードと説明は今までと同じ（`code` と `message`）である。
+
+## resolvePromptNoneSession <!-- core:auth-transaction.ts#resolvePromptNoneSession -->
+
+<!-- 自動要約: 宣言を `resolvePromptNoneSession(transaction, sessionResolver, request)` から `resolvePromptNoneSession(transaction, sessionResolver, input)` に変えた / `return requirePromptNoneSession(…)`: 引数の `request` を `input` に変えた / `sessionResolver.resolve()` の呼び出し: 引数の `request` を `input` に変えた / `requirePromptNoneSession()` の呼び出し: 引数の `request` を `input` に変えた / JSDoc を変えた -->
+<!-- 届く先: hono:authorize, nextjs:authorize -->
+`SessionResolver` に、セッションを探すために渡す値の型の型引数 `TInput`（既定は `Request`）を足したので、同じ型引数を受け取り、受け取った値をそのまま `sessionResolver.resolve()` に渡す形にした。認可エンドポイントのステップが、受信した `Request` の代わりにリクエストから取り出した値（`Cookie` ヘッダーの値）を渡せるようにするためで、設計の文書（`apps/map/docs/design-framework-independence.md` の「セッションを探す値」）で決めた。
+既定の型引数が今までの型なので、今までどおり `Request` を渡す呼び出し（生成コードの認可エンドポイントを含む）は、型も振る舞いも変わらない。第 3 引数の名前が `request` から `input` に変わっただけである。

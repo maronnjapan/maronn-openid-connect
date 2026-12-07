@@ -32,6 +32,8 @@ Next.js の `provider.ts` も同じ型を返せるよう、組み立てを `c.se
 <!-- 届く先: なし -->
 リクエストコンテキストの型を `any` で受けず、縁から渡される不透明な値として扱う。
 `storage` の関数と `createDatabase()` に渡すだけで、中は読まない。
+`storage` の関数の型（`ProviderStoresFactory`）は、共有の `store.ts` から縁の `app.ts` へ移し、引数をルーターのリクエストコンテキスト（`Context`）にした。共有のファイルの型が、フレームワークの値を `any` で受けないためである。
+テストは依存だけを組み立てるときにリクエストコンテキストを渡さないので、ここでは `unknown` のまま受け取り、関数を呼ぶときに `Context` として渡す。
 
 ## dependenciesOf <!-- hono:oidc-provider/endpoints/handler.ts#dependenciesOf -->
 

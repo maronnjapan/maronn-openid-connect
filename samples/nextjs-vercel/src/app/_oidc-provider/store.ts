@@ -4,8 +4,9 @@
  *
  * db/ implements it. The provider is generated with one kind of database
  * (--db): db/memory keeps everything in this process, db/sql in SQL tables,
- * db/kv in a key-value store. To keep the data elsewhere, set stores in
- * provider.ts to your own ProviderStores.
+ * db/kv in a key-value store. To keep the data elsewhere, give the provider
+ * your own ProviderStores: the storage option of createApp() / applyOidc()
+ * (app.ts), or stores in provider.ts (Next.js).
  *
  * The stores of transactions, authorization codes, access tokens and refresh
  * tokens keep the members of the records they are given and give them back,
@@ -291,7 +292,3 @@ export interface ProviderStores {
   upstreamLoginStore: UpstreamLoginStorage;
   clientAssertionJtiStore: ClientAssertionJtiStorage;
 }
-
-/** Stores per request: the request context in, the stores of that request out. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type ProviderStoresFactory = (context: any) => Awaitable<ProviderStores>;

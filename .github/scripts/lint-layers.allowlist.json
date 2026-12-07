@@ -1,9 +1,6 @@
 {
   "shared-imports-framework": [],
-  "shared-signature-framework": [
-    "apps/hono/src/oidc-provider/store.ts",
-    "apps/nextjs/src/app/_oidc-provider/store.ts"
-  ],
+  "shared-signature-framework": [],
   "steps-differ": [],
   "shared-file-differs": [
     "apps/nextjs/src/app/_oidc-provider/client-display.ts",
@@ -25,7 +22,6 @@
     "apps/nextjs/src/app/_oidc-provider/features/refresh-token/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/request-object/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/rp-initiated-logout/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/features/token-exchange/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/store.ts"
+    "apps/nextjs/src/app/_oidc-provider/features/token-exchange/config.ts"
   ]
 }

@@ -1,4 +1,5 @@
 import { WebRouter } from './web-router.js';
+import type { WebContext as Context } from './web-router.js';
 import {
   assertHasRs256Key,
   assertKeyStrength,
@@ -33,7 +34,7 @@ import { features } from './features/enabled.js';
 import { applyContextOf, corsHeadersOf, routesOf, type FeatureRoute } from './features/feature.js';
 import { createStoreResolvers } from './resolvers.js';
 import type { CustomSessionRequestInput, ProviderSessionResolver } from './session.js';
-import type { ProviderStores, ProviderStoresFactory } from './store.js';
+import type { Awaitable, ProviderStores } from './store.js';
 import { createViews, type Views } from './views.js';
 
 /**
@@ -42,6 +43,12 @@ import { createViews, type Views } from './views.js';
  * - browser-based クライアントで Authorization ヘッダや form body を使う場合は許可必須 (OAuth 2.1 §4.2)
  */
 export type CorsOrigins = string | string[];
+
+/**
+ * Stores per request: the request context of the router in (`c`, to read the
+ * bindings of the runtime), the stores of that request out.
+ */
+export type ProviderStoresFactory = (context: Context) => Awaitable<ProviderStores>;
 
 /**
  * The options of createApp() and applyOidc(). A feature adds the options it
@@ -488,11 +495,12 @@ export async function createBaseProviderDependencies(
  *
  * `storage` オプションがストアそのものならそれを返し、関数ならリクエストコンテキストを渡して呼んだ結果を返す。
  * オプションがなければ、`createDatabase()` でリクエストのデータベースを作り、その上に `db/` のストアを作って返す。
+ * `context` は `setRequestContext()` が渡すルーターのリクエストコンテキストで、テストが依存だけを組み立てるときは無い。
  */
 async function resolveProviderStores(
   storage: OidcProviderOptions['storage'],
   context: unknown,
 ): Promise<ProviderStores> {
   if (!storage) return createProviderStores(createDatabase(context));
-  return typeof storage === 'function' ? storage(context) : storage;
+  return typeof storage === 'function' ? storage(context as Context) : storage;
 }

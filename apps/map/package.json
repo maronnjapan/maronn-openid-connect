@@ -33,7 +33,7 @@
     "@maronn-openid-connect/map-analysis": "workspace:*",
     "@maronn-openid-connect/test-catalog": "workspace:*",
     "@maronn-openid-connect/test-reach": "workspace:*",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

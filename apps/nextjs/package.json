@@ -19,7 +19,7 @@
   "devDependencies": {
     "@maronn-openid-connect/test-reach": "workspace:*",
     "@types/node": "^26.6.6",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-istanbul": "5.1.2",
     "google-auth-library": "^11.3.4",

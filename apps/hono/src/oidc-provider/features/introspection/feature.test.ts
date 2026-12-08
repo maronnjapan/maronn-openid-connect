@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER, contextOf } from '../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../test-support/context.js';
 import { accessTokenInfo, refreshTokenInfo } from '../../../test-support/feature-endpoints.js';
 import { rs256Key, staticKeyProvider } from '../../../test-support/keys.js';
 import { createProviderConfig } from '../../config.js';
@@ -31,22 +31,21 @@ describe('introspection', () => {
   });
 
   describe('context', () => {
-    it('should put resolvers over the stores of the request into the context', async () => {
+    it('should add resolvers over the stores of the request to the dependencies', async () => {
       const stores = createProviderStores(createEmptyDatabase());
       const accessToken = accessTokenInfo();
       const refreshToken = refreshTokenInfo();
       await stores.accessTokenStore.set('at-1', accessToken);
       await stores.refreshTokenStore.set('rt-1', refreshToken);
-      const c = contextOf();
 
-      await applyContextOf([introspection], {
-        c,
+      const deps = await applyContextOf([introspection], {
+        deps: (await providerDependencies()).deps,
         options: { signingKeyProvider: staticKeyProvider(await rs256Key()) },
         stores,
       });
 
-      expect(await c.get('introspectionAccessTokenResolver').findAccessToken('at-1')).toEqual(accessToken);
-      expect(await c.get('introspectionRefreshTokenResolver').resolve('rt-1')).toEqual(refreshToken);
+      expect(await deps.introspectionAccessTokenResolver.findAccessToken('at-1')).toEqual(accessToken);
+      expect(await deps.introspectionRefreshTokenResolver.resolve('rt-1')).toEqual(refreshToken);
     });
   });
 

@@ -1,10 +1,8 @@
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
-import { contextOf } from '../../test-support/context.js';
+import { providerDependencies } from '../../test-support/context.js';
 import { staticKeyProvider } from '../../test-support/keys.js';
 import { createProviderConfig } from '../config.js';
-import { createEmptyDatabase } from '../db/memory/database.js';
-import { createProviderStores } from '../db/memory/stores.js';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode.js';
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
@@ -26,13 +24,10 @@ import {
 const ISSUER = 'https://op.example.com';
 const config = createProviderConfig({ issuer: ISSUER });
 
-/** A context hook input on a bare context with the given values. */
-function contextInput(values: Record<string, unknown> = {}): FeatureContextInput {
-  return {
-    c: contextOf(undefined, values),
-    options: { signingKeyProvider: staticKeyProvider() },
-    stores: createProviderStores(createEmptyDatabase()),
-  };
+/** A context hook input with the dependencies of every provider on a new in-memory database. */
+async function contextInput(): Promise<FeatureContextInput> {
+  const { deps, stores } = await providerDependencies();
+  return { deps, options: { signingKeyProvider: staticKeyProvider() }, stores };
 }
 
 function responseMode(name: string): AuthorizationResponseModeHandler {
@@ -151,50 +146,70 @@ describe('discoveryOf', () => {
 });
 
 describe('applyContextOf', () => {
-  it('should set the values of the features in their order, a later feature reading and replacing earlier ones', async () => {
-    const input = contextInput({ clientResolver: 'base' });
+  it('should lay the values of the features over the dependencies in their order, a later feature reading and replacing earlier ones', async () => {
+    const input = await contextInput();
+    const fromA = async () => new Response('a');
+    const fromB = async () => new Response('b');
+    let seenByB: typeof fetch | undefined;
     const features = [
-      defineFeature({ id: 'a', context: { first: 1, shared: 'from-a' } }),
+      defineFeature({ id: 'a', context: { outboundFetch: fromA, jwksProvider: () => ({ keys: [] }) } }),
       defineFeature({ id: 'without-context' }),
       defineFeature({
         id: 'b',
-        context: ({ c }) => ({
-          seenShared: c.get('shared'),
-          shared: 'from-b',
-          clientResolver: `${c.get('clientResolver')}+b`,
-        }),
+        context: ({ deps }) => {
+          seenByB = deps.outboundFetch;
+          return { outboundFetch: fromB };
+        },
+      }),
+    ];
+
+    const deps = await applyContextOf(features, input);
+
+    expect(seenByB).toBe(fromA);
+    expect(deps.outboundFetch).toBe(fromB);
+    expect(deps.jwksProvider?.()).toEqual({ keys: [] });
+  });
+
+  it('should keep the dependencies no feature replaces, and leave the given dependencies as they are', async () => {
+    const input = await contextInput();
+    const replaced = async () => new Response('replaced');
+    const features = [defineFeature({ id: 'a', context: { outboundFetch: replaced } })];
+
+    const deps = await applyContextOf(features, input);
+
+    expect(deps.config).toBe(input.deps.config);
+    expect(deps.transactionStore).toBe(input.deps.transactionStore);
+    expect(input.deps.outboundFetch).toBeUndefined();
+  });
+
+  it('should await a context hook that returns a promise', async () => {
+    const input = await contextInput();
+    const later = async () => new Response('later');
+    const features = [defineFeature({ id: 'a', context: async () => ({ outboundFetch: later }) })];
+
+    const deps = await applyContextOf(features, input);
+
+    expect(deps.outboundFetch).toBe(later);
+  });
+
+  it('should pass the options and the stores to a context hook', async () => {
+    const input = await contextInput();
+    const seen: Partial<FeatureContextInput> = {};
+    const features = [
+      defineFeature({
+        id: 'a',
+        context: ({ options, stores }) => {
+          seen.options = options;
+          seen.stores = stores;
+          return {};
+        },
       }),
     ];
 
     await applyContextOf(features, input);
 
-    expect({
-      first: input.c.get('first'),
-      seenShared: input.c.get('seenShared'),
-      shared: input.c.get('shared'),
-      clientResolver: input.c.get('clientResolver'),
-    }).toEqual({ first: 1, seenShared: 'from-a', shared: 'from-b', clientResolver: 'base+b' });
-  });
-
-  it('should await a context hook that returns a promise', async () => {
-    const input = contextInput();
-    const features = [defineFeature({ id: 'a', context: async () => ({ loaded: 'later' }) })];
-
-    await applyContextOf(features, input);
-
-    expect(input.c.get('loaded')).toBe('later');
-  });
-
-  it('should pass the options and the stores to a context hook', async () => {
-    const input = contextInput();
-    const features = [
-      defineFeature({ id: 'a', context: ({ options, stores }) => ({ options, stores }) }),
-    ];
-
-    await applyContextOf(features, input);
-
-    expect(input.c.get('options')).toBe(input.options);
-    expect(input.c.get('stores')).toBe(input.stores);
+    expect(seen.options).toBe(input.options);
+    expect(seen.stores).toBe(input.stores);
   });
 });
 

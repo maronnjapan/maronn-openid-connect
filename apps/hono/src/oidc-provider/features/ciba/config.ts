@@ -15,6 +15,8 @@
  * - maxLoginAttempts: failed /ciba logins allowed per login transaction before
  *   it is discarded. Per-transaction only — see the notes in the UI route.
  */
+import type { CibaUserResolver } from './dependencies.js';
+
 export const cibaConfig = {
   authReqIdExpiresIn: 120,
   pollingInterval: 5,
@@ -41,9 +43,7 @@ declare module '../../app.js' {
      * authentication request is for. Defaults to treating the hint as a username
      * of the configured user store. Return null when no user matches.
      */
-    cibaUserResolver?: (
-      loginHint: string,
-    ) => Promise<{ subject: string } | null> | { subject: string } | null;
+    cibaUserResolver?: CibaUserResolver;
   }
 }
 

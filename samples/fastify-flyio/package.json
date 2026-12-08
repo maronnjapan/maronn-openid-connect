@@ -23,7 +23,7 @@
     "@maronn-openid-connect/cli": "workspace:*",
     "@types/node": "^26.6.6",
     "esbuild": "^0.28.2",
-    "fastify": "^5.12.2",
+    "fastify": "^5.12.8",
     "google-auth-library": "^11.3.4",
     "typescript": "^7.0.2"
   }

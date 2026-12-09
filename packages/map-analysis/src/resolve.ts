@@ -1,22 +1,20 @@
 /**
  * What the calls of a file reach, by the types: the function of the catalog
- * a name refers to (through imports, re-exports and aliases), the member of
- * an interface of the roots a method call reaches (through the declared type
- * of its receiver), and, for a value read from the request context of Hono by
- * a string key (`c.get('transactionStore')`), the type the provider put under
- * that key (`c.set('transactionStore', stores.transactionStore)`).
+ * a name refers to (through imports, re-exports and aliases) and the member
+ * of an interface of the roots a method call reaches (through the declared
+ * type of its receiver).
  *
- * Nothing is guessed from a name. A call on a value read by a key no
- * `c.set()` types is untraceable, and the map says so.
+ * Nothing is guessed from a name. A value read from a request context by a
+ * string key (`c.get('transactionStore')`) has no type the analysis can
+ * follow: a call on it is untraceable, and the map says so. The provider
+ * hands its steps typed dependencies instead (`deps.transactionStore`), which
+ * resolve like any other typed receiver.
  */
 import { relative } from 'node:path';
 import type { CallTarget, MemberDoc } from './model.js';
 import { moduleOf, type AnalysisRoot } from './roots.js';
-import { SyntaxKind, isAlias, type Checker, type Node, type Project, type SourceFile, type TsSymbol, type TsType } from './ts.js';
+import { SyntaxKind, isAlias, type Checker, type Node, type Project, type TsSymbol } from './ts.js';
 import { any, is, isFunctionLike, lineAt, nameOf, stringOf, unwrap, walk } from './ast.js';
-
-/** The types the request context holds by key (`transactionStore` → TransactionStorage), read from the `c.set()` of a project. */
-export type ContextKeys = ReadonlyMap<string, TsType[]>;
 
 /** What resolve() found in one file. */
 export interface FileResolution {
@@ -55,7 +53,6 @@ export class Resolver {
   constructor(
     private readonly project: Project,
     private readonly options: ResolverOptions,
-    private readonly contextKeys: ContextKeys = new Map(),
   ) {}
 
   private get checker(): Checker {
@@ -179,28 +176,11 @@ export class Resolver {
     return undefined;
   }
 
-  /** The member a method call on a value read from the request context reaches, or why it cannot be told. */
+  /** Why a method call on a value read from the request context by a key reaches nothing the types tell. */
   private contextMember(receiver: Node, method: string): CallTarget | undefined {
     const read = this.contextRead(receiver);
     if (read === undefined) return undefined;
-    const types = this.contextKeys.get(read.key);
-    if (types === undefined || types.length === 0) return { kind: 'untraceable', why: `c.get('${read.key}') の型が分からない`, method };
-    for (let type of types) {
-      let found = true;
-      for (const property of read.path) {
-        const symbol = this.checker.getPropertyOfType(type, property);
-        const next = symbol === undefined ? undefined : this.checker.getTypeOfSymbol(symbol);
-        if (next === undefined) {
-          found = false;
-          break;
-        }
-        type = this.checker.getNonNullableType(next) ?? next;
-      }
-      if (!found) continue;
-      const member = this.memberOf(this.checker.getPropertyOfType(type, method));
-      if (member !== undefined) return { kind: 'member', id: member };
-    }
-    return { kind: 'untraceable', why: `c.get('${read.key}') の ${[...read.path, method].join('.')} がどの型のメンバーか分からない`, method };
+    return { kind: 'untraceable', why: `c.get('${read.key}') の型が分からない`, method };
   }
 
   /** The function a name defined in the same file refers to, when it is not a function of the catalog: a `const f = () => ...`, a nested function. */
@@ -457,42 +437,6 @@ export class Resolver {
     }
     return result;
   }
-}
-
-/**
- * The types the request context holds by key: every `c.set('<key>', value)`
- * of the files, on a receiver the types do not know (the context of Hono is
- * `any` in the provider), with the type of the value.
- */
-export function readContextKeys(project: Project, files: readonly SourceFile[]): Map<string, TsType[]> {
-  const sets: Array<{ key: string; value: Node; receiver: Node }> = [];
-  for (const file of files) {
-    walk(file, (node) => {
-      if (!is(node, SyntaxKind.CallExpression)) return true;
-      const callee = unwrap(node['expression'] as Node);
-      const args = node['arguments'] as Node[];
-      if (!is(callee, SyntaxKind.PropertyAccessExpression) || nameOf(callee['name']) !== 'set' || args.length !== 2) return true;
-      const key = stringOf(args[0]);
-      if (key !== undefined && args[1] !== undefined) sets.push({ key, value: args[1], receiver: callee['expression'] as Node });
-      return true;
-    });
-  }
-  const keys = new Map<string, TsType[]>();
-  if (sets.length === 0) return keys;
-  const receivers = project.checker.getTypeAtLocation(sets.map((set) => set.receiver));
-  const values = project.checker.getTypeAtLocation(sets.map((set) => set.value));
-  sets.forEach((set, index) => {
-    const receiver = receivers[index];
-    const value = values[index];
-    if (value === undefined || receiver === undefined) return;
-    // A Map or a Headers has a type; the context of Hono here is any.
-    if (!receiver.isIntrinsicType() || (receiver as { intrinsicName?: string }).intrinsicName !== 'any') return;
-    if (value.isIntrinsicType()) return;
-    const list = keys.get(set.key) ?? [];
-    list.push(value);
-    keys.set(set.key, list);
-  });
-  return keys;
 }
 
 /** Whether a node is inside a function-like node below `top` (its code does not run where it is written). */

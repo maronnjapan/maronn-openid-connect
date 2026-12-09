@@ -12,7 +12,7 @@ import type { FlowEndpoint, MemberDoc, StepMark, TreeNode, WiringEntry } from '.
 import { moduleOf, overlayConfigs, overlayOf, pathOf, type AnalysisRoot } from './roots.js';
 import { Compiler, SyntaxKind, type Node, type Overlay, type SourceFile } from './ts.js';
 import { any, endLine, is, isFunctionLike, lineAt, nameOf, startLine, stringOf, unwrap, walk } from './ast.js';
-import { Resolver, readContextKeys, type ContextKeys } from './resolve.js';
+import { Resolver } from './resolve.js';
 import { buildTree, place, signatureOf, type BuiltTree, type FrameInput } from './tree.js';
 import { shorten } from './words.js';
 import { scanWiring } from './wiring.js';
@@ -230,19 +230,11 @@ export function readRevision(input: RevisionInput): Revision {
     };
     const paragraph = (text: string) => input.joinLinesFlat((text.split(/\n\s*\n/)[0] ?? '').split('\n'));
     const resolvers = new Map<string, Resolver>();
-    const contextKeys = new Map<string, ContextKeys>();
     const resolverOf = (root: AnalysisRoot): Resolver => {
       const known = resolvers.get(root.project);
       if (known !== undefined) return known;
       const project = compiler.project(overlayOf(repository, root));
-      if (!contextKeys.has(root.project)) {
-        // The context of Hono: every file of the roots compiled with this project.
-        const projectFiles = [...files.entries()]
-          .filter(([name]) => roots.find((candidate) => candidate.name === name)?.project === root.project && roots.find((candidate) => candidate.name === name)?.library === undefined)
-          .flatMap(([name, modules]) => modules.map((module) => fileOf(name, module)).filter((file): file is SourceFile => file !== undefined));
-        contextKeys.set(root.project, projectFiles.length === 0 ? new Map() : readContextKeys(project, projectFiles));
-      }
-      const resolver = new Resolver(project, { repository, roots, isFunction: () => true, paragraph }, contextKeys.get(root.project));
+      const resolver = new Resolver(project, { repository, roots, isFunction: () => true, paragraph });
       resolvers.set(root.project, resolver);
       return resolver;
     };

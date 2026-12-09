@@ -8,9 +8,9 @@ import type { FlowEndpoint, FlowStep, FunctionEntry, MapData, MapFeature, OpFlow
 /** A function of the catalog as the index has it. */
 type FunctionCard = FunctionEntry;
 
-/** The OidcFeatureConfig key of a feature id: refresh-token → refreshToken. */
+/** The OidcFeatureConfig key of a feature id: refresh-token → refreshToken, wag-draft-02 → wagDraft02. */
 export function featureKey(id: string): string {
-  return id.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
+  return id.replace(/-([a-z0-9])/g, (_match, letter: string) => letter.toUpperCase());
 }
 
 /** The feature a step or an endpoint names, by its key (refreshToken) or its id (refresh-token). */

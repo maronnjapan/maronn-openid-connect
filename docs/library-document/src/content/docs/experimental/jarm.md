@@ -79,7 +79,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/jarm/response-mode.ts` | 応答 JWT を組んで `response` パラメータだけを付けたリダイレクト先を作る応答モードと、同意エンドポイントが記録済みのモードを戻すためのハンドラー |
 | `features/jarm/feature.ts` | 同意エンドポイントへの応答モードの登録、`response_modes_supported` の拡張と `authorization_signing_alg_values_supported` の広告 |
 
-Next.js では、同じ役割を `_oidc-provider/features/jarm/`（設定、`authorize/route.ts` から呼ばれる `authorize.ts`、応答モード、機能の宣言）が担います。同意の判断を受けるのも Route Handler（`consent/decision/route.ts`）なので、同意画面を経由する応答も `/.well-known/jwks.json` が公開する鍵で署名した JARM 応答になります。
+Next.js では、`_oidc-provider/features/jarm/` に同じファイルがあり、`authorize/route.ts` の `(feature: jarm)` のブロックが同じステップを呼びます。同意の判断を受けるのも Route Handler（`consent/decision/route.ts`）なので、同意画面を経由する応答も `/.well-known/jwks.json` が公開する鍵で署名した JARM 応答になります。
 
 ## 設定
 

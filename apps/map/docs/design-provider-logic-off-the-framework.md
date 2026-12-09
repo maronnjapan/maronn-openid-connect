@@ -38,9 +38,10 @@ Hono のツリー（`apps/hono/src/oidc-provider`）の縁は次のとおりで�
 | `features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts` | 機能のフックとルートの登録 |
 | `db/index.ts`、`db/<kind>/index.ts`、`db/<kind>/instance.ts` | DB の接続（実行環境の値が要る） |
 
-Next.js のツリー（`apps/nextjs/src/app`）では、`_oidc-provider/` の外（Route Handler、ページ、Server Action）がすべて縁である。
+Next.js のツリー（`apps/nextjs/src/app`）では、`_oidc-provider/` の外（Route Handler、ページ、その両方が呼ぶ `pipeline.ts`、画面の `screens.ts`、エンドポイントの meta の `endpoint.ts`）がすべて縁である。
 `_oidc-provider/` の下には、Hono と同じ相対パスに同じ層のファイルを置く。
-そこでの縁は、`provider.ts`（依存の組み立て）、`http.ts`（レスポンスと CORS）、ページ用のマッパー（`page-request.ts`）である。
+そこでの縁は、Hono と同じパスの縁（`app.ts`、`edge.ts`、`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`、`pages/`、`*.tsx`、`db/` の接続）に、Next.js だけの `provider.ts`（オプションと実行環境の値）、`http.ts`（レスポンスと CORS）、ページ用のマッパー（`pages/page-request.ts`）を足したものである。
+Next.js はファイルの置き場所でルートを決めるので、ルーターは無く、`route.ts` と `page.tsx` の一つひとつが入口になる。
 
 ## 依存の渡し方
 
@@ -65,6 +66,11 @@ Hono は `setRequestContext()`（`app.ts`）が一つのオブジェクトを組
 `Request` を受け取る利用者の関数を持つ値（`ProviderEdge`）は、`ProviderDependencies` に入れずに `c.set('providerEdge', edge)` へ分けて置き、`edgeOf(c)` で取り出す。
 機能の `context` フックは、`c` の代わりに「そこまでに組み立てた依存」を受け取る。
 署名鍵を読めないときは、組み立ての段階で止める（Hono は provider のすべてのパスで 503 を返す）。
+
+Next.js にはリクエストごとのコンテキストが無いので、`provider.ts` の `dependencies()` が同じ `createProviderDependencies()`（`app.ts`）でリクエストごとの依存を組み立てて返し、Route Handler とページがそれをステップへ渡す。
+`ProviderEdge` は `provider.ts` の `edge` で、認可エンドポイントの Route Handler だけが import する。
+`_oidc-provider/` の下の共有のファイルは、`provider.ts` を import しない。
+署名鍵を読めないとき、`dependencies()` は `undefined` を返す。
 
 ## リクエストの値の取り出し
 
@@ -99,7 +105,8 @@ export async function tokenRequestOf(request: Request): Promise<TokenRequestInpu
 検証、依存の参照、`throw` は書かない。
 メディアタイプの正規化、Bearer の切り出し、Cookie の解析、重複したパラメータの検査、どのエラーで応答するかの決定は、ステップがする。
 既定の組は Web 標準の `Request` 用を一つだけ書き、Hono（`c.req.raw`）、Express、Fastify、Next.js の Route Handler で使い回す。
-`Request` を持たない Next.js のページと Server Action は、`cookies()` / `headers()` / `searchParams` / `FormData` から同じ型を返すマッパーを別に書く。
+`Request` を持たない Next.js のページは、`headers()` と `searchParams` から同じ型を返すマッパー（`pages/page-request.ts` の `transactionReferenceOf()`）を別に持つ。
+フォームを受け取るのは Route Handler（`login/submit/route.ts`、`consent/decision/route.ts` など）なので、フォームの値は `Request` 用のマッパーが読む。
 
 本文を読むのは 1 リクエストに 1 回である。
 二つのブロックが同じ本文を見る場合（userinfo の Bearer のステップと dpop のステップ）は、先に一度取り出してローカル変数で渡す。
@@ -159,9 +166,26 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 }
 ```
 
+```ts
+// token/route.ts（Next.js の縁）
+export async function POST(request: Request): Promise<Response> {
+  const deps = await dependencies();
+  if (!deps) return withCors(request, clientCors, signingKeysUnavailable());
+  const responseHeaders: ResponseHeaders = {};
+  const response = await token(deps, request, responseHeaders);
+  return withCors(request, clientCors, toResponse(response, responseHeaders));
+}
+
+/** トークンエンドポイントのステップを順に呼び、レスポンスの記述を返す（本文は Hono の `token()` と同じ）。 */
+async function token(deps: ProviderDependencies, request: Request, responseHeaders: ResponseHeaders): Promise<EndpointResponse> { … }
+```
+
 Hono を知っているのは、登録の数行と `dependenciesOf()` / `edgeOf()` / `sendResponse()` だけである。
 この三つは、コンテキストのうち使う部分だけを構造的な型で受けるので、Express と Fastify の出力（`WebRouter`）でも同じコードが動く。
 ブロックを持つ関数は `request` をマッパーへ渡すだけなので、Hono と Next.js で本文が同じになり、フレームワークなしでテストできる。
+Next.js を知っているのは、`GET` / `POST` の数行と `dependencies()` / `toResponse()` / `withCors()` だけである。
+ログインと同意は、ページと Route Handler の両方が同じステップを呼ぶので、ブロックを持つ関数を `login/pipeline.ts` と `consent/pipeline.ts` に置き、ページは `transactionReferenceOf()` の値を、Route Handler は `Request` のマッパーの値を渡す。
+機能の画面（CIBA、デバイス、ログアウト）は、Route Handler がステップの結果を受け取り、隣の `screens.ts` の `respond()` が画面にする。
 authorize のブロックを持つ関数だけは `ProviderEdge` も受け取り、`sessionRequestInputOf(request, edge)` に渡す。
 step id と marker は変えていない。
 
@@ -171,10 +195,18 @@ step id と marker は変えていない。
 2. **署名鍵を読めないときに止める範囲**。Hono に揃える。Next.js も組み立ての段階で鍵を読み、鍵を使わないエンドポイントも止める。Route Handler は `signingKeysUnavailable()` の 503 で応答し、ページは HTTP のステータスを選べないので `error-view.tsx` のエラー画面を描画して止める。
 3. **dynamic-client-registration**。ヘッダーで確かめるステップ `[check-request-headers]` を分け、step を一つ足す。
 4. **共有側のファイルの一本化**。今回は考えない。二つのツリーに同じ内容を置き、lint で一致を検査するところまでにする。
+5. **機能のフック**。Next.js の `_oidc-provider/features/feature.ts` と `features/enabled.ts` を Hono と同じ相対パスに置き、ルートの登録を除いた同じ名前のフック（`discoveryOf()`、`tokenGrantsOf()`、`applyContextOf()` など）を持たせる。共有のステップは、どちらのツリーでも同じ import で機能のフックを読める。
+6. **モジュール直下の状態**。`shared()`（`shared.ts`。`globalThis` に名前を付けて置く）を共有のファイルにし、二つのツリーで同じ置き方にする。機能の設定のオブジェクト（`features/<id>/config.ts`）と、DPoP のインスタンスごとのノンスの鍵がこれを使う。依存（`ProviderDependencies`）へ移す案は、アプリが起動時に設定を書き換える今の使い方（`extend…Config()`）を変えるので採らなかった。
+7. **Next.js の依存の組み立て**。`_oidc-provider/app.ts` に Hono と同じ `OidcProviderOptions` と `createProviderDependencies()` を置き、`provider.ts` は利用者が編集するオプションと実行環境の値だけを持つ。
+8. **Next.js のレスポンス**。記述から `Response` を作るのは `http.ts` の `toResponse()` だけにし、`Request` をキーにした `WeakMap`（`setResponseHeader()`）は消した。CORS は `withCors()` のままである。
+9. **エンドポイントの meta**。Next.js の `route.ts` / `pipeline.ts` の隣に、Hono と同じ内容の `endpoint.ts` を置く（import の行だけが違う）。lint が、内容が同じこと（`endpoint-differs`）、対応するファイルがあること（`endpoint-missing`）、marker の並びが同じこと（`step-order`）を検査する。
+10. **環境変数**。環境変数の既定を読むのは縁である。Next.js では `provider.ts` と `features/<id>/feature.ts` が読み（`OIDC_DPOP_NONCE_SECRET`、`readGoogleLoginConfig()`）、共有のファイルは読まない。
+11. **テストの置き場所**。共有のファイルのテストは Hono のツリーに置く。Next.js のツリーには、縁（Route Handler、`http.ts`、`provider.ts` の形）のテストと、Next.js の小さな test-support で動く共有のファイルのテストを残す。同じ内容のファイルを二度テストしない。
+12. **CLI のフロー**。フレームワークのフローとカタログは、そのフレームワークのソースから作る。Next.js のステップも関数になったので、Route Handler のブロックを切り出す仕組み（`<root>.blocks.json`）を消し、どのルートにも `<root>.catalog.json` を焼き込む。`maronn-oidc generate nextjs --flow` は、ステップの並べ替えと取り外しを生成コードに反映する。
 
 ## 採らなかった案
 
-- **API 系のブロックを持つ関数を、一つの共有ファイルにまとめる**。本文は Hono と Next.js で同じになるが、CLI のブロック編集と地図の根は「Hono は `pipeline.ts`、Next.js は `route.ts`」を前提にしている。ステップが揃った後の別の判断にする。
+- **API 系のブロックを持つ関数を、一つの共有ファイルにまとめる**。本文は Hono と Next.js で同じになるが、CLI のブロック編集と地図の根は「Hono は `pipeline.ts`、Next.js は `route.ts`（ログインと同意は `pipeline.ts`）」を前提にしている。ステップが揃った今も、別の判断として残す。
 - **Next.js 側を Hono のツリーから生成する**。一致の検査までにし、進めるかは別に決める。
 - **全ヘッダーを入れた独自のリクエストオブジェクトを作って、ステップへ渡す**。ステップの中で取り出す形に戻り、何を読むかがシグネチャから消える。
 - **セッションのリゾルバに `Request` を渡す道を残す**。Cookie 以外の値は、上の手順で足す。
@@ -194,36 +226,31 @@ step id と marker は変えていない。
 1. Content-Type で拒否するリクエストでも、本文を先に読む。応答は変わらない。dynamic-client-registration は除く（`[check-request-headers]` が本文より前に拒否する）。
 2. 本文は `Request` から直接 1 回だけ読むので、Hono の `c.req.text()` のキャッシュを通らない。provider の前段に本文を読むミドルウェアを置く構成では読めなくなる。必要になったら、Hono 用のマッパーだけを `c.req` 経由の組に差し替える。
 3. dynamic-client-registration に step（`[check-request-headers]`）が一つ増え、生成コードの marker と graph に出る。
-4. Next.js では、署名鍵を読めないとき、鍵を使わないエンドポイントも止まる（移行した Route Handler とページから順に揃う）。
+4. Next.js では、署名鍵を読めないとき、鍵を使わないエンドポイントも止まる。Route Handler は、どのステップよりも前に 503 を返す（登録エンドポイントは、メディアタイプと長さを確かめる前に 503 を返す）。
 5. `sessionResolver` オプションが受け取る値が、`Request` から `SessionRequestInput` に変わる。生成コードに独自のリゾルバを渡している利用者に影響する。
 6. 機能の `context` フックの入力が、`c` から「そこまでに組み立てた依存」に変わる。
 7. Express と Fastify の `WebContext` から、縁が使わない Hono 互換のメソッド（`c.req.text()`、`c.req.parseBody()`、`c.text()`、`c.html()`、`c.redirect()`）が無くなる。
+8. Next.js では、ログイン、同意、トランザクションのエラーで `/oidc-error` へ移すときの文言が、共有のステップが返すものになる。
+9. Next.js では、フォームの隠しフィールドの `transaction_id` が繰り返されたとき、最後の値を読む（Hono と同じマッパー）。
+10. Next.js の生成コードの配置が変わる（`_oidc-provider/features/enabled.ts`、`_oidc-provider/endpoints/`、各ルートの `endpoint.ts`、`login/pipeline.ts`、`consent/pipeline.ts`）。`maronn-oidc graph nextjs --format json` と `explain nextjs` は、ステップの `module` にステップのファイルを、`functionId` にそのステップの関数を出す。
 
 ## 検査
 
 規則は lint（`.github/scripts/lint-provider-layers.mjs`、`pnpm run lint`）が検査する。
 規則と理由は [design-change-trail-and-decision-cases.md](design-change-trail-and-decision-cases.md) の「貢献者に課す規則」に書いた。
-まだ規則を満たさないファイルは `.github/scripts/provider-layers-allowlist.json` に載り、違反がなくなったファイルが載ったままなら検査が落ちる。
+規則を満たさないファイルを見逃す許可リスト（`.github/scripts/provider-layers-allowlist.json`）は空である。
+新しく載せたファイルは、違反がなくなっても載ったままなら検査が落ちる。
 
 ## 進み具合
 
-Hono のツリーは、すべてのエンドポイントと機能がこの形になっていて、許可リストに Hono の共有側のファイルは無い。
+Hono のツリーと Next.js のツリーは、すべてのエンドポイントと機能がこの形になっていて、許可リストは空である。
 Express と Fastify の出力は、Hono のツリーから今までどおり作る。
 
-Next.js のツリーは、まだこの形になっていない。
-`route.ts` はブロックを直接書いたままで、`_oidc-provider/` の下のファイルは Hono の共有側と別の内容である。
-先に揃えたのは、セッションのリゾルバが受け取る値だけである（`session.ts` と `resolvers.ts` は Hono と同じ内容で、`authorize/route.ts` は `sessionRequestInputOf(request, edge)` を渡し、`provider.ts` が既定の `customSessionRequestInputOf()` を持つ）。
-許可リストに載っているのは、この未移行の分である。
+Next.js のツリーについて、lint が確かめることは次のとおりである。
 
-- `shared-file-missing`、`shared-file-differs`、`shared-file-unpaired`：Hono の共有側のファイルが Next.js に無い、内容が違う、Next.js にだけある
-- `framework-type`、`framework-import`：`_oidc-provider/` の下の関数が `Request` / `Response` を受け渡す、`next/*` を import する
-- `step-order`：Hono の `pipeline.ts` と step id の並びが違う、または対応する `endpoint.ts` 付きの Route Handler が無い
+- `shared-file-missing`、`shared-file-differs`、`shared-file-unpaired`：Hono の共有側のファイルが、Next.js の同じ相対パスに、同じ内容である
+- `framework-type`、`framework-import`、`context-parameter`：`_oidc-provider/` の下の共有の関数が、`Request` / `Response` を受け渡さず、`next/*` を import しない
+- `endpoint-missing`、`endpoint-differs`、`step-order`：Hono の `endpoint.ts` ごとに、同じ内容の `endpoint.ts` を持つ `route.ts` か `pipeline.ts` があり、step id の並びが同じである
 
-Next.js を移すときは、`provider.ts` が `ProviderDependencies` と `ProviderEdge` を返すようにし、`route.ts` のブロックを Hono と同じステップ関数の呼び出しに変え、`setResponseHeader()`（`WeakMap`）を `responseHeaders` に置き換える。
-移したファイルは、許可リストから消す。
-
-移す前に決めることが二つある。
-どちらも、共有側のファイルを二つのツリーで同じ内容にするために要る。
-
-- **機能のフック**。共有側のステップは `features/feature.ts` のフック（`discoveryOf()`、`tokenGrantsOf()` など）と `features/enabled.ts` を import する。Next.js は別の形のフック（`_oidc-provider/feature.ts`、`features.ts`）を持つので、同じ相対パスに、ルートの登録を除いた同じ名前のフックを置く必要がある。ディスカバリーのステップもここを通るので、Next.js では「依存とレスポンスだけの最小の例」が単独では成り立たない。
-- **モジュール直下の状態**。Next.js は Route Handler とページ・Server Action でモジュールを別々に読み込むので、Next.js のツリーは、共有したい状態を `shared()`（`globalThis`）に置いている（`features/dpop/nonce.ts` の鍵、`features/jarm/config.ts` などの設定）。Hono のツリーの同じファイルはモジュール変数に置く。同じ内容にするには、状態を依存（`ProviderDependencies`）へ移すか、両方のツリーで同じ置き方にする。
+残っているのは、「採らなかった案」に挙げた二つ（ブロックを持つ関数の一本化、Next.js のツリーの生成）と、ステップの meta に手で書いた `calls` である。
+`calls` は `maronn-oidc explain` の出力に出るので、消すかどうかは別に決める。

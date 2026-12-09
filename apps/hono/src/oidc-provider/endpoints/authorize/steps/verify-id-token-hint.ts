@@ -7,6 +7,7 @@ import { idTokenHintJwks } from '../../../id-token-hint-jwks.js';
 import { type AuthorizationOutcome, buildErrorResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'verify-id-token-hint',
@@ -38,16 +39,16 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.2.1
  */
 export async function verifyIdTokenHint(
-  c: any,
+  deps: Pick<ProviderDependencies, 'transactionStore' | 'jwksProvider' | 'idTokenSigningKeys'>,
   transactionId: string,
   transaction: AuthTransaction,
   issuer: string,
   responseMode: AuthorizationResponseMode | undefined,
 ): Promise<{ verifiedHintSubject: string | undefined } | AuthorizationOutcome> {
   if (transaction.idTokenHint === undefined) return { verifiedHintSubject: undefined };
-  const transactionStore = c.get('transactionStore');
+  const transactionStore = deps.transactionStore;
   try {
-    const jwks = await idTokenHintJwks(c);
+    const jwks = await idTokenHintJwks(deps);
     if (jwks === undefined) {
       // 検証鍵が無ければ、`login_required` で拒否する。
       await transactionStore.delete('auth_txn:' + transactionId);

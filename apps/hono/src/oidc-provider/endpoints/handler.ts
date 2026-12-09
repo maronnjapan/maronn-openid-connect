@@ -2,7 +2,8 @@
  * What a handler of the provider needs from the framework, in one place.
  *
  * A pipeline registers its handler with the router, takes the dependencies
- * out of the request context (dependenciesOf()), runs its steps with them
+ * out of the request context (dependenciesOf(); the authorization endpoint
+ * also takes the values of the edge, edgeOf()), runs its steps with them
  * and the values of the Request, and turns the EndpointResponse the steps
  * return into the response of the framework (sendResponse()). These are the
  * only places a pipeline touches the request context: the steps and
@@ -14,17 +15,27 @@
  * Fastify output.
  */
 import type { ProviderDependencies } from '../dependencies.js';
+import type { ProviderEdge } from '../edge.js';
 import type { EndpointResponse, ResponseHeaders } from './response.js';
 
 export type { ProviderDependencies } from '../dependencies.js';
+export type { ProviderEdge } from '../edge.js';
 export type { EndpointResponse, ResponseHeaders } from './response.js';
 
 /** The request context key setRequestContext() (app.ts) puts the dependencies under. */
 export const PROVIDER_DEPENDENCIES_KEY = 'provider';
 
+/** The request context key setRequestContext() (app.ts) puts the values of the edge under. */
+export const PROVIDER_EDGE_KEY = 'providerEdge';
+
 /** The part of the request context dependenciesOf() reads. */
 export interface DependenciesContext {
   get(key: typeof PROVIDER_DEPENDENCIES_KEY): unknown;
+}
+
+/** The part of the request context edgeOf() reads. */
+export interface EdgeContext {
+  get(key: typeof PROVIDER_EDGE_KEY): unknown;
 }
 
 /** The part of the request context sendResponse() writes the response with. */
@@ -45,6 +56,16 @@ export interface ResponseContext {
  */
 export function dependenciesOf(c: DependenciesContext): ProviderDependencies {
   return c.get(PROVIDER_DEPENDENCIES_KEY) as ProviderDependencies;
+}
+
+/**
+ * リクエストコンテキストから、縁に置く値を取り出して返す。
+ *
+ * 返すのは、`setRequestContext()`（`app.ts`）が依存とは別に入れたオブジェクトである（`edge.ts`）。
+ * リクエストを読む関数を持つので、ステップには渡さず、縁のマッパーにだけ渡す。
+ */
+export function edgeOf(c: EdgeContext): ProviderEdge {
+  return c.get(PROVIDER_EDGE_KEY) as ProviderEdge;
 }
 
 /**

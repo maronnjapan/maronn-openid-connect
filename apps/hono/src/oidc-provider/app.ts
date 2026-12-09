@@ -8,7 +8,6 @@ import {
   type ClientResolver,
   type ConsentResolver,
   type JwkSet,
-  type SessionResolver,
   type SigningKey,
   type SigningKeyProvider,
   type TokenClientResolver,
@@ -16,6 +15,7 @@ import {
 import { createProviderConfig, type ProviderConfig } from './config.js';
 import { createCorsMiddleware } from './cors.js';
 import type { BaseProviderDependencies, ProviderDependencies } from './dependencies.js';
+import type { ProviderEdge, SessionRequestInputOption } from './edge.js';
 import {
   createClientKeyResolver,
   createClientResolver,
@@ -25,7 +25,7 @@ import {
 import { authorizePage } from './endpoints/authorize/page.js';
 import { consentPage } from './endpoints/consent/page.js';
 import { discoveryApp } from './endpoints/discovery/pipeline.js';
-import { PROVIDER_DEPENDENCIES_KEY } from './endpoints/handler.js';
+import { PROVIDER_DEPENDENCIES_KEY, PROVIDER_EDGE_KEY } from './endpoints/handler.js';
 import { jwksApp } from './endpoints/jwks/pipeline.js';
 import { loginPage } from './endpoints/login/page.js';
 import { tokenApp } from './endpoints/token/pipeline.js';
@@ -33,6 +33,7 @@ import { userinfoApp } from './endpoints/userinfo/pipeline.js';
 import { features } from './features/enabled.js';
 import { applyContextOf, corsHeadersOf, routesOf, type FeatureRoute } from './features/feature.js';
 import { createStoreResolvers } from './resolvers.js';
+import type { ProviderSessionResolver } from './session.js';
 import type { ProviderStores, ProviderStoresFactory } from './store.js';
 import { createViews, type Views } from './views.js';
 
@@ -100,10 +101,20 @@ export interface OidcProviderOptions {
   outboundFetch?: typeof fetch;
   /**
    * Session resolver used for SSO / prompt=none / max_age
-   * (OIDC Core 1.0 Section 3.1.2.1 / 3.1.2.3).
+   * (OIDC Core 1.0 Section 3.1.2.1 / 3.1.2.3). It takes the values the edge
+   * took out of the request (SessionRequestInput, session.ts: the Cookie
+   * header and what the app added), not the request itself.
    * Defaults to the cookie-based browser session resolver in resolvers.ts.
    */
-  sessionResolver?: SessionResolver;
+  sessionResolver?: ProviderSessionResolver;
+  /**
+   * Takes the members an app added to SessionRequestInput (session.ts) out of
+   * the request, for the session resolver. Not needed until a member is
+   * added; from then on the type of createApp() / applyOidc() requires it
+   * (SessionRequestInputOption, edge.ts). The Cookie header is always passed
+   * to the resolver, without this function.
+   */
+  customSessionRequestInputOf?: ProviderEdge['customSessionRequestInputOf'];
   /**
    * Consent resolver used by prompt=none to confirm prior consent without UI
    * (OIDC Core 1.0 Section 3.1.2.1).
@@ -143,6 +154,13 @@ export interface OidcProviderOptions {
    */
   views?: Partial<Views>;
 }
+
+/**
+ * The argument of createApp() and applyOidc(): the options, with
+ * customSessionRequestInputOf required once the app has added a member to
+ * SessionRequestInput (session.ts).
+ */
+export type OidcProviderAppOptions = OidcProviderOptions & SessionRequestInputOption;
 
 /**
  * 署名鍵の集合を検証し、使えない集合なら例外を投げる。
@@ -234,7 +252,7 @@ function endpointMethods(routes: readonly FeatureRoute[]): Map<string, readonly 
  * HTTP メソッドの検査とリクエストコンテキストの設定は、OP のパスとその下のパスにだけ適用する。
  * そのため、`applyOidc()` のあとにアプリが加えたルートには影響しない。
  */
-export function createApp(options: OidcProviderOptions): Hono<{ Variables: Record<string, any> }> {
+export function createApp(options: OidcProviderAppOptions): Hono<{ Variables: Record<string, any> }> {
   // 呼び出すたびに新しいルーターを作る。
   // インスタンスをモジュールの最上位に置くと、2 回目以降の `createApp()` が、ルートの確定したマッチャーを使い回すうえ、最初の呼び出しのミドルウェアとオプションも引き継いでしまう。
   const app = new Hono<{ Variables: Record<string, any> }>();
@@ -410,11 +428,32 @@ export async function createProviderDependencies(
 }
 
 /**
+ * 縁に置く値（`edge.ts` の `ProviderEdge`）を、オプションから組み立てて返す。
+ *
+ * `customSessionRequestInputOf` は、オプションで渡されていればそれを使う。
+ * 渡されていなければ、空のオブジェクトを返す関数を使う。
+ * アプリが `SessionRequestInput` に値を足していないあいだは、取り出す値がないためである。
+ */
+export function createProviderEdge(options: Pick<OidcProviderOptions, 'customSessionRequestInputOf'>): ProviderEdge {
+  return { customSessionRequestInputOf: options.customSessionRequestInputOf ?? emptySessionRequestInput };
+}
+
+/**
+ * アプリが `SessionRequestInput` に足した値がないときの、空の値を返す。
+ *
+ * 型の上では、足した値があるときは `customSessionRequestInputOf` が必須になる（`edge.ts` の `SessionRequestInputOption`）ので、この関数は足した値がないときにだけ使われる。
+ */
+function emptySessionRequestInput(): ReturnType<ProviderEdge['customSessionRequestInputOf']> {
+  return {} as ReturnType<ProviderEdge['customSessionRequestInputOf']>;
+}
+
+/**
  * エンドポイント用の値をリクエストコンテキストに入れる。
  *
  * OP の依存を `createProviderDependencies()` で一つのオブジェクトに組み立て、`c.set('provider', …)` で入れる。
  * ハンドラーは `dependenciesOf()`（`endpoints/handler.ts`）でそれを取り出し、ステップに渡す。
  * ストアとクライアントのリゾルバは、オプションで渡されていればそれを、なければリクエストのデータベース（`db/`）のものを使う。
+ * リクエストを読む関数を持つ縁の値（`createProviderEdge()`）は、依存とは別に `c.set('providerEdge', …)` で入れ、ハンドラーは `edgeOf()` で取り出す。
  * ビューは画面の部品なので依存には入れず、`c.set('views', …)` で入れる。
  * 依存を `c.get('<キー>')` で一つずつ読む未移行のステップのために、依存の各項目も同じ名前で入れる。
  *
@@ -438,6 +477,7 @@ export async function setRequestContext(c: any, options: OidcProviderOptions): P
   });
 
   c.set(PROVIDER_DEPENDENCIES_KEY, deps);
+  c.set(PROVIDER_EDGE_KEY, createProviderEdge(options));
   // 依存を `c.get('<キー>')` で読むステップが残っているあいだは、各項目を同じ名前でも入れる。
   for (const [name, value] of Object.entries(deps)) {
     c.set(name, value);

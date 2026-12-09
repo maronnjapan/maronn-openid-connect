@@ -2,6 +2,7 @@ import { AuthorizationError } from '@maronn-openid-connect/core';
 import { type AuthorizationOutcome, buildErrorResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'respond-error',
@@ -31,7 +32,7 @@ export const meta = step({
  * `response_mode` を読み取る前に投げたエラー（未知のクライアント、対応していない JWT のモードなど）では `responseMode` が `undefined` なので、そのエラーはレスポンスモードを使わずに返す。
  */
 export async function authorizationErrorOutcome(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config'>,
   error: unknown,
   responseMode: AuthorizationResponseMode | undefined,
 ): Promise<AuthorizationOutcome> {
@@ -45,7 +46,7 @@ export async function authorizationErrorOutcome(
           error.error,
           error.state,
           error.errorDescription,
-          c.get('config').issuer,
+          deps.config.issuer,
         ),
       };
     }

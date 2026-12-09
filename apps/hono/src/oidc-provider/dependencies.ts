@@ -31,13 +31,13 @@ import type {
   ConsentResolver,
   JwkSet,
   RefreshTokenResolver,
-  SessionResolver,
   SigningKey,
   TokenClientResolver,
   UserClaimsResolver,
 } from '@maronn-openid-connect/core';
 import type { ProviderConfig } from './config.js';
 import type { GrantAwareConsentResolver } from './resolvers.js';
+import type { ProviderSessionResolver } from './session.js';
 import type {
   AccessTokenStorage,
   AuthSessionStorage,
@@ -106,7 +106,7 @@ export interface BaseProviderDependencies {
    */
   jwksProvider: (() => Promise<JwkSet> | JwkSet) | undefined;
   /** Finds the OP session of a browser, for SSO, prompt=none and max_age. */
-  sessionResolver: SessionResolver;
+  sessionResolver: ProviderSessionResolver;
   /**
    * Prior consent, for prompt=none and SSO. A resolver that also records the
    * grants issued under a consent (GrantAwareConsentResolver, the default

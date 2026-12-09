@@ -63,9 +63,11 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * after the request is parsed answers a Workload Authorization Grant
  * (draft-carleton-workload-authz-grant-02: a jwt-bearer assertion of typ
  * oauth-wag+jwt). It comes before client authentication because that grant
- * requires none and no client is registered per Agent; it authenticates the
- * client itself only when the request presents client credentials. Its
- * access tokens are Bearer tokens, with or without the dpop extension.
+ * requires none and no client is registered per Agent. It leaves a request
+ * that presents client credentials to client authentication, and the
+ * (feature: wag-draft-02) block right after it answers the grant of a
+ * request that passed. The access tokens of both blocks are Bearer tokens,
+ * with or without the dpop extension.
  */
 export const tokenApp = new Hono<{ Variables: Record<string, any> }>();
 

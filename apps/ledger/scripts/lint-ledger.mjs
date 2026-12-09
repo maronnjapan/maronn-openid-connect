@@ -99,6 +99,7 @@ const TEST_SEPARATOR = ' › ';
  */
 export const SPEC_FILES = {
   'OIDC Core 1.0': 'openid-connect-core-1_0.txt',
+  'WAG draft-02': 'draft-carleton-workload-authz-grant-02.txt',
 };
 
 /** The file name of the copy of a spec, or undefined when no copy can be named. */

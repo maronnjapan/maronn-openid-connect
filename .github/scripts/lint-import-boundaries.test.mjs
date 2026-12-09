@@ -349,6 +349,32 @@ describe('lintSource', () => {
       assert.deepEqual(lint('features/par/endpoints/par/pipeline.ts', source), []);
     });
 
+    it('should allow a feature pipeline to import the mappers of its feature', () => {
+      const source = pipeline(
+        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          "import { pushedAuthorizationRequestOf } from '../../request.js';",
+          "import { fail } from './steps/respond-error.js';",
+          "import { respond } from './steps/respond.js';",
+        ],
+      );
+
+      assert.deepEqual(lint('features/par/endpoints/par/pipeline.ts', source), []);
+    });
+
+    it('should reject a feature pipeline that imports another module of its feature', () => {
+      const source = pipeline(
+        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          "import { parConfig } from '../../config.js';",
+          "import { fail } from './steps/respond-error.js';",
+          "import { respond } from './steps/respond.js';",
+        ],
+      );
+
+      assert.deepEqual(rulesOf(lint('features/par/endpoints/par/pipeline.ts', source)), ['pipeline-import-not-allowed']);
+    });
+
     it('should reject a pipeline that imports another base module of endpoints/', () => {
       const source = pipeline(
         ['    // [respond] Respond', '    return respond(c);'],

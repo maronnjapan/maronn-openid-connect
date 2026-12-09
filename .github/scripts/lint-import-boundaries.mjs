@@ -46,6 +46,8 @@ const RESTRICTED_PACKAGES = ['@maronn-openid-connect/experimental', '@maronn-ope
 const FRAMEWORK_PACKAGES = ['hono', 'next', 'next/server', 'next/headers', 'next/navigation'];
 // The edge module every Hono pipeline shares, relative to the provider root.
 const HANDLER_MODULE = 'endpoints/handler.js';
+// The module of a feature that takes the values of a request out for its steps.
+const MAPPER_MODULE = 'request.js';
 
 /**
  * The owner of a file, by its path relative to the extraction root:
@@ -356,14 +358,17 @@ function lintPipeline({ path, source, layout, owner, imports }) {
     // dependencies from the framework context and sends the response a
     // pipeline describes.
     const handler = target === HANDLER_MODULE;
+    // The mappers of a feature are in features/<id>/request.ts, one module
+    // for all its endpoints, so its pipelines import them from two levels up.
+    const ownMappers = owner.kind === 'feature' && target === `features/${owner.id}/${MAPPER_MODULE}`;
     if (
       layout === 'hono' &&
-      !(beside || ownSteps || handler || feature !== undefined || FRAMEWORK_PACKAGES.includes(specifier))
+      !(beside || ownSteps || handler || ownMappers || feature !== undefined || FRAMEWORK_PACKAGES.includes(specifier))
     ) {
       report(
         line,
         'pipeline-import-not-allowed',
-        `a pipeline imports only its steps, the modules beside it, endpoints/handler, the framework and feature directories; import ${specifier} in a step`,
+        `a pipeline imports only its steps, the modules beside it, endpoints/handler, the mappers of its feature, the framework and feature directories; import ${specifier} in a step`,
       );
     }
     for (const name of names) origins.set(name, { feature, line });

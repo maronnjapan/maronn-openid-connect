@@ -39,6 +39,10 @@
     "./token-exchange": {
       "types": "./dist/token-exchange/index.d.ts",
       "import": "./dist/token-exchange/index.js"
+    },
+    "./wag-draft-02": {
+      "types": "./dist/wag-draft-02/index.d.ts",
+      "import": "./dist/wag-draft-02/index.js"
     }
   },
   "files": [

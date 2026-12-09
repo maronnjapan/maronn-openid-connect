@@ -1,79 +1,56 @@
-import { NextResponse } from 'next/server';
-import {
-  AuthTransactionError,
-  AuthTransactionErrorCode,
-  buildTransactionPath,
-  getAuthTransaction,
-  getTransactionIdFromUrl,
-  handleLoginFailure,
-  validateCsrfToken,
-  validateTransactionId,
-} from '@maronn-openid-connect/core';
-import { readFormFields, redirectToErrorPage } from '../../_oidc-provider/http';
-import { config, stores } from '../../_oidc-provider/provider';
-import {
-  CROSS_ORIGIN_FORM_POST_MESSAGE,
-  isSameOriginFormPost,
-  parseTransactionId,
-} from '../../_oidc-provider/cookies';
-import { startSession } from '../session';
+/**
+ * Login submission: the Route Handler the login form of login/page.tsx posts
+ * to. It holds no OIDC logic: submitLogin() (../pipeline.ts) checks the form,
+ * authenticates the End-User and establishes the OP session, and reports what
+ * happened as an outcome; this file turns the outcome into a redirect.
+ */
+import { AuthTransactionErrorCode, buildTransactionPath } from '@maronn-openid-connect/core';
+import { loginSubmissionOf } from '../../_oidc-provider/endpoints/login/request';
+import { redirectToErrorPage, signingKeysUnavailable } from '../../_oidc-provider/http';
+import { redirectWithCookies } from '../../_oidc-provider/pages/respond';
+import { dependencies } from '../../_oidc-provider/provider';
+import { submitLogin } from '../pipeline';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
-/** Authenticate a form only when its cookie, URL and hidden transaction IDs match and its CSRF token is valid, then continue to consent. */
+/**
+ * ログインフォームの送信を処理し、次の画面へリダイレクトする。
+ *
+ * `POST /login/submit` のルートハンドラである。
+ * 認証に成功すると、OP のセッションの Cookie を付けて `/consent` へ 303 でリダイレクトする。
+ * 認証情報が誤っていて試行回数が残っていれば、`error=invalid_credentials` と残りの回数（`remaining`）を付けて `/login` へ 303 でリダイレクトし、フォームを再表示させる。
+ * 試行回数を使い切ったとき、フォームが別オリジンから送られたとき、トランザクションが見つからないか期限切れのとき、`csrf_token` が一致しないときは、OP のエラー画面へ 303 でリダイレクトする。
+ * URL はどれも、リクエストの URL ではなく設定の `issuer` から作る（OIDC Discovery 1.0 §3、RFC 9700 §2.1）。
+ *
+ * 署名鍵を使えないときは、ステップを呼ばずに 503 の `server_error` で応答する。
+ */
 export async function POST(request: Request): Promise<Response> {
-  // [reject-cross-origin-post] Check the browser's origin before loading any transaction.
-  const sameOrigin = isSameOriginFormPost(
-    { origin: request.headers.get('Origin'), secFetchSite: request.headers.get('Sec-Fetch-Site') },
-    config.issuer,
-  );
-  if (!sameOrigin) return redirectToErrorPage('cross_origin_request', CROSS_ORIGIN_FORM_POST_MESSAGE);
+  const deps = await dependencies();
+  if (!deps) return signingKeysUnavailable();
+  const issuer = deps.config.issuer;
 
-  // [load-transaction] All three references must name the same live transaction.
-  const form = await readFormFields(request);
-  const transactionId = parseTransactionId(request.headers.get('Cookie'));
-  let transaction;
-  try {
-    validateTransactionId(transactionId, [
-      getTransactionIdFromUrl(request.url),
-      form.getAll('transaction_id').length === 1 ? form.get('transaction_id') : undefined,
-    ]);
-    transaction = await getAuthTransaction(transactionId, stores.transactionStore);
-  } catch (error) {
-    if (error instanceof AuthTransactionError) return redirectToErrorPage(error.code, error.message);
-    throw error;
+  const outcome = await submitLogin(deps, await loginSubmissionOf(request));
+
+  if (outcome.kind === 'error') return redirectToErrorPage(issuer, outcome.error, outcome.errorDescription);
+  if (outcome.kind === 'locked_out') {
+    return redirectToErrorPage(
+      issuer,
+      AuthTransactionErrorCode.MaxAttemptsExceeded,
+      'Too many login attempts. Start again from the application.',
+    );
   }
-
-  // [validate-csrf-token] Verify the token before credentials, failure counters or sessions change.
-  try {
-    validateCsrfToken(transaction, String(form.get('csrf_token') ?? ''));
-  } catch (error) {
-    if (error instanceof AuthTransactionError) return redirectToErrorPage(error.code, error.message);
-    throw error;
-  }
-
-  // [authenticate-user] Authenticate against the configured user store.
-  const user = await stores.userStore.authenticate(
-    String(form.get('username') ?? ''),
-    String(form.get('password') ?? ''),
-  );
-  if (!user) {
-    // [record-login-failure] Keep the transaction ID when retrying the same form.
-    const failure = await handleLoginFailure(transactionId, transaction, stores.transactionStore);
-    if (!failure.canRetry) {
-      return redirectToErrorPage(
-        AuthTransactionErrorCode.MaxAttemptsExceeded,
-        'Too many login attempts. Start again from the application.',
-      );
-    }
-    const retry = new URL(buildTransactionPath('/login', transactionId), config.issuer);
+  if (outcome.kind === 'invalid_credentials') {
+    // The same form again, with the failure shown: the login page reads both from the query.
+    const retry = new URL(buildTransactionPath('/login', outcome.screen.transactionId), issuer);
     retry.searchParams.set('error', 'invalid_credentials');
-    retry.searchParams.set('remaining', String(failure.maxAttempts - failure.failedAttempts));
-    return NextResponse.redirect(retry, 303);
+    retry.searchParams.set('remaining', String(outcome.remainingAttempts));
+    return redirectWithCookies(retry.toString(), [], 303);
   }
-
-  // [establish-session] Start the browser session and hand it to this transaction's consent step.
-  await startSession(transactionId, transaction, user.sub);
-  return NextResponse.redirect(new URL(buildTransactionPath('/consent', transactionId), config.issuer), 303);
+  // Signed in: set the OP session cookie and continue to the consent step.
+  return redirectWithCookies(
+    new URL(buildTransactionPath('/consent', outcome.transactionId), issuer).toString(),
+    outcome.cookies,
+    303,
+  );
 }

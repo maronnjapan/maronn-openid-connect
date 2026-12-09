@@ -1,11 +1,42 @@
 /**
  * EXPERIMENTAL — the RP-Initiated Logout screens (RP-Initiated Logout 1.0 §2).
  *
- * Restyle the UI here. The confirmation form must keep posting csrf_token to
- * /logout/approve: it is paired with the HttpOnly cookie the end_session
- * endpoint mints.
+ * The Route Handlers next to this file hold no logic: the steps of
+ * _oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/ report
+ * what happened as an outcome, and respond() below turns each outcome into
+ * HTTP, with the cookies the outcome carries. Restyle the UI here. The
+ * confirmation form must keep posting csrf_token to /logout/approve: it is
+ * paired with the HttpOnly cookie the logic mints.
  */
-import { escapeHtml, htmlResponse } from '../../_oidc-provider/html';
+import type { LogoutOutcome } from '../../_oidc-provider/features/rp-initiated-logout/endpoints/logout/outcome';
+import { errorPage, escapeHtml, htmlResponse } from '../../_oidc-provider/pages/html';
+import { redirectWithCookies } from '../../_oidc-provider/pages/respond';
+
+/**
+ * ログアウトの結果を HTTP レスポンスにして返す。
+ *
+ * 結果の種類ごとに、次のように応答する。
+ * - `invalid_confirmation`: OP のエラーページを 400 で返す。
+ * - `confirmation`: 確認画面を、結果の Cookie を付けて返す。
+ * - `redirect`: 結果の `location` へ、結果の Cookie を付けて 302 でリダイレクトする。
+ * - `completed`: 完了画面を、結果の Cookie を付けて返す。
+ */
+export function respond(outcome: LogoutOutcome): Response {
+  if (outcome.kind === 'invalid_confirmation') {
+    // 偽造された、リプレイされた、または期限切れの確認であり、何も削除していない。
+    // ブラウザに見せる画面なので、OAuth のエラーの JSON ではなくエラーページで応答する。
+    return errorPage('Invalid logout confirmation', 400);
+  }
+  if (outcome.kind === 'confirmation') {
+    return confirmationScreen(outcome.csrfToken, outcome.cookies);
+  }
+  if (outcome.kind === 'redirect') {
+    // 登録済みの `post_logout_redirect_uri` へリダイレクトする（RP-Initiated Logout 1.0 §3）。
+    // `state` はすでに付いている。
+    return redirectWithCookies(outcome.location, outcome.cookies);
+  }
+  return completedScreen(outcome.cookies);
+}
 
 /**
  * ログアウトの確認画面の HTML を、Cookie を付けて返す。

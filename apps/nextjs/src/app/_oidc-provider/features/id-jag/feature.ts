@@ -1,10 +1,18 @@
 import { JWT_BEARER_GRANT_TYPE, TOKEN_EXCHANGE_GRANT_TYPE } from '@maronn-openid-connect/experimental/id-jag';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
 /**
- * Identity Assertion Authorization Grant / Cross-App Access (ID-JAG): the
- * (feature: id-jag) blocks of the token endpoint issue an ID-JAG on token
- * exchange and redeem one on the jwt-bearer grant (grant.ts).
+ * EXPERIMENTAL — Cross-App Access / Identity Assertion Authorization Grant
+ * (draft-ietf-oauth-identity-assertion-authz-grant-04): the token endpoint
+ * issues ID-JAGs on the token-exchange grant (requested_token_type id-jag)
+ * and redeems the ID-JAGs of trusted identity providers on the jwt-bearer
+ * grant, in the dispatch-id-jag-* blocks of token/route.ts.
+ * Both trust lists are empty by default (config.ts), so nothing is issued
+ * or accepted until you configure them.
+ *
+ * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
+ * may change in a breaking way between releases. The underlying
+ * specification is an IETF draft and may itself change.
  */
 export const idJag = defineFeature({
   id: 'id-jag',

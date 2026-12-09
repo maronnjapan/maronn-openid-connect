@@ -76,7 +76,7 @@ export const dynamicClientStore: DynamicallyRegisteredClientStore =
 /**
  * 登録したクライアントから保存用のレコードを作る。
  *
- * レコードには、OP が読むフィールド（db/ の `registerClient()` が受け取るもの。`jwksUri` と `requestObjectSigningAlg` も含む）、`jwks` の公開鍵を `jwksPurposes` のすべての用途に割り当てたもの（`keys`）、プロジェクト独自のコードが読むための登録したメタデータ（`RegisteredClient.registrationMetadata`）を入れる。
+ * レコードには、OP が読むフィールド（db/ の `registerClient()` が受け取るもの。`jwksUri`、`requestObjectSigningAlg`、`tokenEndpointAuthSigningAlg`、`requestUris`、画面に表示する `clientName` などのメタデータも含む）、`jwks` の公開鍵を `jwksPurposes` のすべての用途に割り当てたもの（`keys`）、プロジェクト独自のコードが読むための登録したメタデータ（`RegisteredClient.registrationMetadata`）を入れる。
  * `client_secret` は平文では入れず、`clientSecretHash` に渡されたハッシュだけを入れる。
  *
  * experimental パッケージは、認証方式と署名アルゴリズムを文字列の型で表す。
@@ -176,8 +176,8 @@ export function withDynamicallyRegisteredClients<
  * どちらにもないクライアントや、鍵のない用途には、空の鍵の集合を返す（core の `ClientKeyResolver` の約束どおり）。
  *
  * 手がかり（`hint`。検証する JWS の `kid`）は、そのまま `base` に渡す。
- * `jwksUri` を持つクライアントの `jwks_uri` の鍵は、使うエンドポイントが呼ぶ provider.ts の `getClientKeyResolver()` が、このリゾルバの外側に加える。
- * 動的に登録したクライアントも、この機能が広げた `clientResolver` で見つかるので、同じく `jwks_uri` の鍵が返る。
+ * `jwks_uri` の鍵は、使うエンドポイントが呼ぶ `getClientKeyResolver()` が、このリゾルバの外側に加える。
+ * そのリゾルバは、この機能が広げた `clientResolver` でクライアントを探すので、動的に登録したものも同じ扱いになる。
  *
  * 実験的な機能（RFC 7591）である。
  */

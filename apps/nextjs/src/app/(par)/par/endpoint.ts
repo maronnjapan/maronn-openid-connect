@@ -1,4 +1,4 @@
-import { defineEndpoint } from '../../_oidc-provider/endpoint';
+import { defineEndpoint } from '../../_oidc-provider/endpoints/step';
 
 /**
  * 認証したクライアントが送った認可リクエストのパラメータを、認可エンドポイントと同じ規則で検証して保存する。
@@ -10,20 +10,38 @@ import { defineEndpoint } from '../../_oidc-provider/endpoint';
  * そのときも、`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへの 400 の `invalid_dpop_proof` と、nonce の秘密が 32 バイトより短いときの 500 には、nonce を付けない。
  *
  * 実験的な機能で、`--enable par` を指定したときに生成される。
- * ここに並べるのは、`route.ts` の PAR エンドポイントのステップである。
  *
  * @spec RFC 9126 §2
  */
 export const endpoint = defineEndpoint({
+  id: 'par',
+  order: 110,
+  label: 'PAR エンドポイント',
   path: '/par',
+  methods: ['POST'],
+  layer: 'api',
+  group: { id: 'pushed-authorization', label: 'PAR（RFC 9126）' },
+  spec: 'RFC 9126 §2',
+  feature: 'par',
+  rearrangeable: true,
+  // Defined before the first step: the request the block function takes (the mappers of request.ts read it),
+  // and the response headers the handler holds (a step writes DPoP-Nonce to them).
+  initial: ['request', 'responseHeaders'],
   steps: [
-    { id: 'parse-request', consumes: [], produces: ['params'] },
-    { id: 'require-pushed-dpop-nonce', feature: 'dpop', consumes: [], produces: ['dpopNonceRejection'] },
-    { id: 'authenticate-client', consumes: ['params'], produces: ['clientId', 'pushedParams'] },
-    { id: 'bind-pushed-dpop-key', feature: 'dpop', consumes: ['pushedParams'], produces: ['dpopBoundParams', 'dpopRejection'] },
-    { id: 'validate-request', consumes: ['pushedParams', 'dpopBoundParams'], produces: [] },
-    { id: 'store-request', consumes: ['clientId', 'pushedParams', 'dpopBoundParams'], produces: ['parResponse'] },
-    { id: 'respond', consumes: ['parResponse'], produces: [] },
-    { id: 'respond-error', consumes: [], produces: [] },
+    'parse-request',
+    'require-pushed-dpop-nonce',
+    'authenticate-client',
+    'bind-pushed-dpop-key',
+    'validate-request',
+    'store-request',
+    'respond',
+    'respond-error',
+  ],
+  errorStep: 'respond-error',
+  edges: {
+    chain: true,
+  },
+  journeys: [
+    { from: 'par', to: 'authorize', label: 'request_uri', kind: 'flow', order: 10 },
   ],
 });

@@ -1,95 +1,142 @@
-import { signJwt, type Jwk, type TokenClientInfo } from '@maronn-openid-connect/core';
-import { describe, expect, it } from 'vitest';
+import { TokenError, signJwt, type Jwk, type SigningKey, type TokenClientInfo } from '@maronn-openid-connect/core';
+import { describe, expect, it, vi } from 'vitest';
+import { TEST_ISSUER, providerDependencies } from '../../test-support/context';
 import { signRs256Jwt } from '../../test-support/jwt';
 import { rs256Key } from '../../test-support/keys';
 import { verifyPresentedClientCredential, verifyPrivateKeyJwtAssertion } from './client-auth';
-import { createDatabase, registerClient } from './db';
+import { registerClient } from './db/memory/clients';
 
-// provider.ts keeps its clients and stores in the key-value store of db/ (in
-// memory for the tests, vitest.config.ts) for the whole file, so every test
-// registers a client of its own.
+const CLIENT: TokenClientInfo = { clientId: 'pkjwt-client', tokenEndpointAuthMethods: ['private_key_jwt'] };
 
-const ISSUER = 'https://op.example.com';
-
-let clientCount = 0;
 let jtiCount = 0;
 
-/** Registers a private_key_jwt client whose key is `keyId` and returns it. */
-async function privateKeyJwtClient(keyId: string): Promise<{ client: TokenClientInfo; key: Awaited<ReturnType<typeof rs256Key>> }> {
-  clientCount += 1;
-  const key = await rs256Key(keyId);
-  const client: TokenClientInfo = { clientId: `pkjwt-client-${clientCount}`, tokenEndpointAuthMethods: ['private_key_jwt'] };
-  await registerClient(createDatabase(), {
-    ...client,
+/** The claims of a client assertion for the token endpoint (OIDC Core 1.0 §9), each with a jti of its own. */
+function assertionClaims(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    iss: 'pkjwt-client',
+    sub: 'pkjwt-client',
+    aud: `${TEST_ISSUER}/token`,
+    exp: now + 60,
+    iat: now,
+    jti: `jti-${(jtiCount += 1)}`,
+    ...overrides,
+  };
+}
+
+/** A provider with pkjwt-client, whose private_key_jwt key is `key`. */
+async function contextWithClient(key: SigningKey) {
+  const context = await providerDependencies();
+  await registerClient(context.db, {
+    ...CLIENT,
     redirectUris: ['https://rp.example.com/callback'],
     keys: { private_key_jwt: { keys: [{ ...(key.publicJwk as Jwk), kid: key.keyId }] } },
   });
-  return { client, key };
-}
-
-/** The claims of a client assertion of `clientId` (OIDC Core 1.0 §9), each with a jti of its own. */
-function assertionClaims(clientId: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
-  const now = Math.floor(Date.now() / 1000);
-  jtiCount += 1;
-  return { iss: clientId, sub: clientId, aud: `${ISSUER}/token`, exp: now + 60, iat: now, jti: `jti-${jtiCount}`, ...overrides };
+  return context;
 }
 
 describe('verifyPrivateKeyJwtAssertion', () => {
+  // OIDC Core 1.0 §9: aud is the token endpoint URL.
   it('should accept an assertion signed with the registered key for the token endpoint', async () => {
-    const { client, key } = await privateKeyJwtClient('next-pkjwt-key-1');
+    const key = await rs256Key('pkjwt-key-1');
+    const { deps } = await contextWithClient(key);
 
-    await expect(
-      verifyPrivateKeyJwtAssertion(client, await signRs256Jwt(assertionClaims(client.clientId), key), '/token'),
-    ).resolves.toBeUndefined();
+    await expect(verifyPrivateKeyJwtAssertion(deps, CLIENT, await signRs256Jwt(assertionClaims(), key), '/token')).resolves.toBeUndefined();
   });
 
   // RFC 7523 §3: the issuer identifies the authorization server too.
   it('should accept an assertion whose aud is the issuer', async () => {
-    const { client, key } = await privateKeyJwtClient('next-pkjwt-key-1');
-    const assertion = await signRs256Jwt(assertionClaims(client.clientId, { aud: ISSUER }), key);
+    const key = await rs256Key('pkjwt-key-1');
+    const { deps } = await contextWithClient(key);
+    const assertion = await signRs256Jwt(assertionClaims({ aud: TEST_ISSUER }), key);
 
-    await expect(verifyPrivateKeyJwtAssertion(client, assertion, '/revoke')).resolves.toBeUndefined();
+    await expect(verifyPrivateKeyJwtAssertion(deps, CLIENT, assertion, '/introspect')).resolves.toBeUndefined();
+  });
+
+  it('should reject an assertion whose aud is another endpoint of the OP', async () => {
+    const key = await rs256Key('pkjwt-key-1');
+    const { deps } = await contextWithClient(key);
+    const assertion = await signRs256Jwt(assertionClaims({ aud: `${TEST_ISSUER}/revoke` }), key);
+
+    await expect(verifyPrivateKeyJwtAssertion(deps, CLIENT, assertion, '/token')).rejects.toMatchObject({
+      error: 'invalid_client',
+      errorDescription: 'client_assertion aud does not identify this authorization server',
+    });
   });
 
   // RFC 7523 §3: a replayed assertion is rejected.
   it('should reject the second use of the same assertion', async () => {
-    const { client, key } = await privateKeyJwtClient('next-pkjwt-key-1');
-    const assertion = await signRs256Jwt(assertionClaims(client.clientId), key);
-    await verifyPrivateKeyJwtAssertion(client, assertion, '/token');
+    const key = await rs256Key('pkjwt-key-1');
+    const { deps } = await contextWithClient(key);
+    const assertion = await signRs256Jwt(assertionClaims(), key);
+    await verifyPrivateKeyJwtAssertion(deps, CLIENT, assertion, '/token');
 
-    await expect(verifyPrivateKeyJwtAssertion(client, assertion, '/token')).rejects.toMatchObject({
+    await expect(verifyPrivateKeyJwtAssertion(deps, CLIENT, assertion, '/token')).rejects.toMatchObject({
       error: 'invalid_client',
       errorDescription: 'client_assertion has already been used',
     });
   });
 
   it('should reject an assertion signed with another key under the kid of the registered key', async () => {
-    const { client } = await privateKeyJwtClient('next-pkjwt-key-1');
-    const attacker = await rs256Key('next-pkjwt-attacker-key');
-    const assertion = await signJwt({ alg: 'RS256', kid: 'next-pkjwt-key-1' }, assertionClaims(client.clientId), attacker.privateKey);
+    const { deps } = await contextWithClient(await rs256Key('pkjwt-key-1'));
+    const attacker = await rs256Key('pkjwt-attacker-key');
+    const assertion = await signJwt({ alg: 'RS256', kid: 'pkjwt-key-1' }, assertionClaims(), attacker.privateKey);
 
-    await expect(verifyPrivateKeyJwtAssertion(client, assertion, '/token')).rejects.toMatchObject({
+    await expect(verifyPrivateKeyJwtAssertion(deps, CLIENT, assertion, '/token')).rejects.toMatchObject({
       error: 'invalid_client',
       errorDescription: 'client_assertion signature verification failed',
+    });
+  });
+
+  // OIDC Dynamic Client Registration 1.0 §2: token_endpoint_auth_signing_alg.
+  it('should reject an alg other than the registered token_endpoint_auth_signing_alg before reading keys', async () => {
+    const key = await rs256Key('pkjwt-key-1');
+    const { deps } = await contextWithClient(key);
+    const findClientKeys = vi.spyOn(deps.clientKeyResolver, 'findClientKeys');
+
+    await expect(
+      verifyPrivateKeyJwtAssertion(deps, { ...CLIENT, tokenEndpointAuthSigningAlg: 'ES256' }, await signRs256Jwt(assertionClaims(), key), '/token'),
+    ).rejects.toMatchObject({
+      error: 'invalid_client',
+      errorDescription: 'client_assertion alg does not match the registered token_endpoint_auth_signing_alg',
+    });
+    expect(findClientKeys).not.toHaveBeenCalled();
+  });
+
+  it('should reject an alg the OP does not accept', async () => {
+    const key = await rs256Key('pkjwt-key-1');
+    const { deps } = await providerDependencies({ options: { config: { tokenEndpointAuthSigningAlgValuesSupported: ['ES256'] } } });
+
+    await expect(verifyPrivateKeyJwtAssertion(deps, CLIENT, await signRs256Jwt(assertionClaims(), key), '/token')).rejects.toMatchObject({
+      error: 'invalid_client',
+      errorDescription: 'unsupported client_assertion signing alg: RS256',
     });
   });
 });
 
 describe('verifyPresentedClientCredential', () => {
   it('should verify the assertion of a private_key_jwt credential', async () => {
-    const { client, key } = await privateKeyJwtClient('next-pkjwt-key-1');
-    const clientAssertion = await signRs256Jwt(assertionClaims(client.clientId), key);
+    const key = await rs256Key('pkjwt-key-1');
+    const { deps } = await contextWithClient(key);
+    const clientAssertion = await signRs256Jwt(assertionClaims(), key);
 
     await expect(
-      verifyPresentedClientCredential(client, { clientId: client.clientId, clientAssertion, method: 'private_key_jwt' }, '/token'),
+      verifyPresentedClientCredential(deps, CLIENT, { clientId: 'pkjwt-client', clientAssertion, method: 'private_key_jwt' }, '/token'),
     ).resolves.toBeUndefined();
   });
 
-  it('should compare the secret of a client_secret_post credential', async () => {
-    const client: TokenClientInfo = { clientId: 'secret-client', clientSecret: 's3cret', tokenEndpointAuthMethods: ['client_secret_post'] };
+  it('should compare the secret of a client_secret_basic credential', async () => {
+    const { deps } = await providerDependencies();
+    const client: TokenClientInfo = { clientId: 'secret-client', clientSecret: 's3cret', tokenEndpointAuthMethods: ['client_secret_basic'] };
 
-    await expect(
-      verifyPresentedClientCredential(client, { clientId: 'secret-client', clientSecret: 'wrong', method: 'client_secret_post' }, '/token'),
-    ).rejects.toMatchObject({ error: 'invalid_client', errorDescription: 'Client authentication failed' });
+    const verifying = verifyPresentedClientCredential(
+      deps,
+      client,
+      { clientId: 'secret-client', clientSecret: 'wrong', method: 'client_secret_basic' },
+      '/token',
+    );
+
+    await expect(verifying).rejects.toBeInstanceOf(TokenError);
+    await expect(verifying).rejects.toMatchObject({ error: 'invalid_client', errorDescription: 'Client authentication failed' });
   });
 });

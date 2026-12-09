@@ -17,11 +17,14 @@
  * (`next/script`, `next/server`). The next package has no exports map, so its
  * bundler and Vite resolve them as CommonJS does; the ESM resolver of Node does
  * not, and the driver adds a resolve hook that tries the `.js` file, once per
- * process (resolveNextSubpaths()).
+ * process (resolveNextSubpaths()). The hook has to be there before a module
+ * that reaches those imports is resolved, so the driver imports such modules
+ * inside openDriver(), after the hook: the provider, the Route Handlers, and
+ * test-support/context.ts, which builds the dependencies of the provider
+ * (app.ts) and so reaches the view of every feature.
  */
 import { registerHooks } from 'node:module';
 import { createMapKvDatabase } from '../../../../apps/nextjs/src/test-support/databases';
-import { TEST_ISSUER } from '../../../../apps/nextjs/src/test-support/context';
 import type { KvDatabase } from '../../../../apps/nextjs/src/app/_oidc-provider/db/kv/database';
 import type { InProcessDriver } from './driver.js';
 
@@ -35,7 +38,8 @@ let current: KvDatabase | undefined;
 /** Opens the Route Handlers of apps/nextjs on a new in-memory store. */
 export async function openDriver(): Promise<InProcessDriver> {
   resolveNextSubpaths();
-  installScenarioStore();
+  const { TEST_ISSUER } = await import('../../../../apps/nextjs/src/test-support/context');
+  installScenarioStore(TEST_ISSUER);
   const store = createMapKvDatabase();
   current = store;
   const { stores } = await import('../../../../apps/nextjs/src/app/_oidc-provider/provider');
@@ -130,13 +134,13 @@ function isRoute(pathname: string): pathname is keyof typeof ROUTES {
  *
  * @throws {Error} when the provider has already opened another store in this process
  */
-function installScenarioStore(): void {
+function installScenarioStore(issuer: string): void {
   const registry = globalThis as typeof globalThis & {
     __oidcKvDatabase?: KvDatabase;
     __oidcScenarioStoreInstalled?: boolean;
   };
   if (registry.__oidcKvDatabase === undefined) {
-    process.env.OIDC_ISSUER = TEST_ISSUER;
+    process.env.OIDC_ISSUER = issuer;
     process.env.OIDC_SQLITE_PATH = ':memory:';
     registry.__oidcKvDatabase = {
       get: (key) => scenarioStore().get(key),

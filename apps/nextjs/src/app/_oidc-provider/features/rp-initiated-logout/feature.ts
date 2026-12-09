@@ -1,6 +1,13 @@
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 
-/** RP-Initiated Logout 1.0: app/(rp-initiated-logout)/logout/. */
+/**
+ * EXPERIMENTAL — OpenID Connect RP-Initiated Logout 1.0: the end session
+ * endpoint GET|POST /logout and its confirmation POST /logout/approve.
+ * Settings (the registered post_logout_redirect_uri values) are in config.ts.
+ *
+ * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
+ * may change in a breaking way between releases.
+ */
 export const rpInitiatedLogout = defineFeature({
   id: 'rp-initiated-logout',
   // RP-Initiated Logout 1.0 §2.1 metadata.

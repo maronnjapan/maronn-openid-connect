@@ -3,12 +3,8 @@
  * DPoP proofs it signs (RFC 9449 §4.2), and the thumbprint the provider
  * computes from them. The ath of a proof is computed here, not with
  * computeDpopAccessTokenHash() of proof.ts, so the tests of proof.ts compare
- * it with a computation of their own. It also keeps these helpers from
- * loading provider.ts, which proof.ts imports. It also slows down a client key
- * lookup, for the nonce checks before and after client authentication.
+ * it with a computation of their own.
  */
-import type { ClientKeyResolver } from '@maronn-openid-connect/core';
-import { onTestFinished, vi } from 'vitest';
 import { encodeBase64Url } from '../app/_oidc-provider/features/dpop/base64url';
 import { computeJwkThumbprint, type DpopPublicJwk, type DpopSigningAlg } from '../app/_oidc-provider/features/dpop/jwk';
 
@@ -118,18 +114,4 @@ export async function dpopProof(
     if (claims[name] === undefined) delete claims[name];
   }
   return signDpopProof(key, claims);
-}
-
-/**
- * Makes resolver read the keys of a client after moving the fake clock of the
- * test (vi.useFakeTimers) seconds forward, until the test ends: a client
- * authentication that takes that long, as a jwks_uri fetch may.
- */
-export function slowDownClientKeyLookup(resolver: ClientKeyResolver, seconds: number): void {
-  const findClientKeys = resolver.findClientKeys.bind(resolver);
-  const lookup = vi.spyOn(resolver, 'findClientKeys').mockImplementation(async (clientId, purpose, hint) => {
-    vi.setSystemTime(Date.now() + seconds * 1000);
-    return findClientKeys(clientId, purpose, hint);
-  });
-  onTestFinished(() => lookup.mockRestore());
 }

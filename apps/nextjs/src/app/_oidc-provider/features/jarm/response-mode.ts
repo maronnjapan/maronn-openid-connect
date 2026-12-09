@@ -1,18 +1,34 @@
 /**
- * The JWT Secured Authorization Response Mode (JARM §2.3.1): the parameters of
- * the authorization response become claims of one signed JWT in the `response`
- * parameter of the redirect, and no plain parameter is added. The JWT's iss
- * claim identifies the issuer (RFC 9700 §2.1 accepts JARM for that).
+ * EXPERIMENTAL — the JWT Secured Authorization Response Mode, as the
+ * authorization endpoint answers in it.
+ *
+ * The authorization response parameters (code and state, or the error
+ * members) become claims of one signed JWT, delivered as the single `response`
+ * query parameter (JARM §2.3.1). The JWT's iss claim identifies the issuer, so
+ * no plain iss parameter is added.
  */
 import { selectSigningKeyByAlg, type SigningKey } from '@maronn-openid-connect/core';
 import { buildJarmRedirectUrl, createJarmResponseJwt } from '@maronn-openid-connect/experimental/jarm';
 import type {
   AuthorizationResponseMode,
   AuthorizationResponseModeHandler,
-} from '../../../authorize/response-mode';
-import type { ProviderSigningKeys } from '../../provider';
+} from '../../endpoints/authorize/response-mode';
+import { contribute } from '../../endpoints/step';
 import { jarmConfig } from './config';
+import type { ProviderDependencies } from '../../dependencies';
 
+/**
+ * What JARM adds to the build-authorization-response box of the consent
+ * endpoint: the response it restores can be the signed JWT of JARM §2.3.1.
+ */
+export const contribution = contribute({
+  endpoint: 'consent',
+  step: 'build-authorization-response',
+  feature: 'jarm',
+  spec: 'JARM §2.3.1',
+});
+
+/** The name the transaction stores: the query.jwt mode (its `jwt` shorthand is answered the same way). */
 export const JARM_RESPONSE_MODE_NAME = 'query.jwt';
 
 /**
@@ -54,21 +70,24 @@ export function jarmResponseMode(input: {
  *
  * この OP は、JARM のレスポンスの JWT にすべて RS256 で署名する（JARM §3）。
  * RS256 は `authorization_signed_response_alg` を登録していないクライアントの既定で、ディスカバリーの `authorization_signing_alg_values_supported` も `['RS256']` である。
- * 汎用の鍵の集合（`keys.general`）の先頭が RS256 とは限らないので、`alg` で選ぶ。
+ * 汎用の鍵の集合の先頭が RS256 とは限らないので、`alg` で選ぶ。
  * `SigningKeyProvider` は、RS256 と ES256 の鍵の集合で ES256 の鍵を先頭に置いてもよいからである。
  * 選んだ鍵の公開鍵は、同じ `kid` で `/.well-known/jwks.json` に公開されている。
  *
  * @throws {Error} RS256 の鍵が登録されていないとき（`selectSigningKeyByAlg()`）。
- *   ルートハンドラはこれを `server_error`（設定の誤り）として返すので、検証できない認可レスポンスを返すことはない。
+ *   エンドポイントはこれを `server_error`（設定の誤り）として返すので、検証できない認可レスポンスを返すことはない。
  */
-export function selectJarmSigningKey(keys: ProviderSigningKeys): SigningKey {
-  return selectSigningKeyByAlg(keys.general, 'RS256');
+export function selectJarmSigningKey(deps: Pick<ProviderDependencies, 'signingKeys'>): SigningKey {
+  return selectSigningKeyByAlg(deps.signingKeys, 'RS256');
 }
 
-/** /consent answers in query.jwt for a transaction whose authorization request asked for it. */
+/**
+ * The JARM response mode of a stored transaction: /consent answers in it when
+ * the authorization request asked for response_mode=query.jwt (JARM §2.3).
+ */
 export const jarmResponseModeHandler: AuthorizationResponseModeHandler = {
   names: [JARM_RESPONSE_MODE_NAME],
-  async restore({ clientId, issuer, loadSigningKeys }) {
-    return jarmResponseMode({ issuer, clientId, signingKey: selectJarmSigningKey(await loadSigningKeys()) });
+  restore(deps, { clientId, issuer }) {
+    return jarmResponseMode({ issuer, clientId, signingKey: selectJarmSigningKey(deps) });
   },
 };

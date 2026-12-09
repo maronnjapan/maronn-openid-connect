@@ -1,10 +1,40 @@
+import type {
+  CustomClientMetadataValidator,
+  VerifiedSoftwareStatement,
+} from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import { shared } from '../../shared';
+
 /**
- * EXPERIMENTAL — Dynamic Client Registration settings (RFC 7591).
- *
- * Read by the registration endpoint (register/route.ts), so it lives in its
- * own module. Change the values here, or extend this object where the app
- * starts (instrumentation.ts) with extendDynamicClientRegistrationConfig()
- * below, as dev-data.ts does for the environment variables.
+ * Decides whether a registration request may register, from the Bearer token
+ * of its Authorization header (OIDC Dynamic Client Registration 1.0 §3; RFC
+ * 6750 §2.1). true accepts the request; false answers 401 with
+ * error="invalid_token" (RFC 6750 §3.1). A request without a Bearer token is
+ * answered 401 with a bare challenge before this function runs.
+ */
+export type InitialAccessTokenVerifier = (
+  token: string,
+  config: DynamicClientRegistrationConfig,
+) => Promise<boolean> | boolean;
+
+/**
+ * Verifies a software_statement (RFC 7591 §2.3) and returns the metadata it
+ * asserts, which the register endpoint applies over the plain JSON values
+ * (RFC 7591 §3.1.1). Throw ClientRegistrationError with
+ * invalid_software_statement or unapproved_software_statement to reject it
+ * (§3.2.2). RFC 7591 leaves the trust criteria to the server, so this function
+ * alone decides them: which issuers it accepts, how it verifies the signature,
+ * which claims it reads. Nothing in the generated code examines the statement.
+ */
+export type SoftwareStatementVerifier = (
+  softwareStatement: string,
+  config: DynamicClientRegistrationConfig,
+) => Promise<VerifiedSoftwareStatement> | VerifiedSoftwareStatement;
+
+/**
+ * Dynamic client registration settings. The dynamicClientRegistration option of
+ * createApp() / applyOidc() extends these defaults (feature.ts,
+ * extendDynamicClientRegistrationConfig below), so change them here or per
+ * deployment there — the verifier functions included.
  *
  * - maxRegisteredClients: inventory cap on dynamic registrations
  *   (RFC 7591 §5 DoS consideration). The cap answers 429, not
@@ -12,13 +42,12 @@
  *   metadata-retry loop must not be invited.
  * - maxRegistrationBodyBytes: request body limit in UTF-8 bytes.
  * - tokenEndpointAuthMethods: the token_endpoint_auth_method values a client may
- *   register (RFC 7591 §2): the four the Route Handlers verify (client-auth.ts)
- *   as generated. Add another method here once token/route.ts verifies it. A
- *   method outside client_secret_basic / client_secret_post /
- *   client_secret_jwt registers a confidential client without a
- *   client_secret; a private_key_jwt client registers jwks or jwks_uri, and
- *   its keys serve the private_key_jwt purpose of jwksPurposes (OIDC Core 1.0
- *   §9).
+ *   register (RFC 7591 §2): the four the authenticate-client steps verify
+ *   (client-auth.ts) as generated. Add another method here once those steps
+ *   verify it. A method outside client_secret_basic / client_secret_post /
+ *   client_secret_jwt registers a confidential client without a client_secret;
+ *   a private_key_jwt client registers jwks or jwks_uri, and its keys serve
+ *   the private_key_jwt purpose of jwksPurposes (OIDC Core 1.0 §9).
  * - grantTypes: the grant_type values a client may register, among those this
  *   provider answers (authorization_code, the grants of the generated features,
  *   implicit while a feature answers a token or id_token response type). A
@@ -68,38 +97,6 @@
  *       return value;
  *     },
  */
-import type {
-  CustomClientMetadataValidator,
-  VerifiedSoftwareStatement,
-} from '@maronn-openid-connect/experimental/dynamic-client-registration';
-import { shared } from '../../shared';
-
-/**
- * Decides whether a registration request may register, from the Bearer token
- * of its Authorization header (OIDC Dynamic Client Registration 1.0 §3; RFC
- * 6750 §2.1). true accepts the request; false answers 401 with
- * error="invalid_token" (RFC 6750 §3.1). A request without a Bearer token is
- * answered 401 with a bare challenge before this function runs.
- */
-export type InitialAccessTokenVerifier = (
-  token: string,
-  config: DynamicClientRegistrationConfig,
-) => Promise<boolean> | boolean;
-
-/**
- * Verifies a software_statement (RFC 7591 §2.3) and returns the metadata it
- * asserts, which the register endpoint applies over the plain JSON values
- * (RFC 7591 §3.1.1). Throw ClientRegistrationError with
- * invalid_software_statement or unapproved_software_statement to reject it
- * (§3.2.2). RFC 7591 leaves the trust criteria to the server, so this function
- * alone decides them: which issuers it accepts, how it verifies the signature,
- * which claims it reads. Nothing in the generated code examines the statement.
- */
-export type SoftwareStatementVerifier = (
-  softwareStatement: string,
-  config: DynamicClientRegistrationConfig,
-) => Promise<VerifiedSoftwareStatement> | VerifiedSoftwareStatement;
-
 export interface DynamicClientRegistrationConfig {
   maxRegisteredClients: number;
   maxRegistrationBodyBytes: number;
@@ -127,6 +124,49 @@ export const dynamicClientRegistrationConfig = shared<DynamicClientRegistrationC
   }),
 );
 
+/**
+ * `base` に `additions` を反映した新しい設定を返す。
+ *
+ * `base` には生成された既定の設定を、`additions` には `createApp()` か `applyOidc()` の `dynamicClientRegistration` オプションを渡す。
+ * `base` は書き換えない。
+ *
+ * 一覧と表は置き換えずに追加するので、デプロイごとの設定は、生成されたコードが許す値を繰り返し書かずに広げられる。
+ * `tokenEndpointAuthMethods`、`grantTypes`、`jwksPurposes` には指定した値を重複なく加え、`customClientMetadata` には指定した検証関数を加える（生成された検証関数と同じ名前なら、生成されたほうを置き換える）。
+ * それ以外の項目（数値の設定と検証関数）は指定した値で置き換え、省いた項目と `undefined` の項目は `base` の値のまま残す。
+ * 生成された一覧から値を除くときや、上で設定した検証関数を外すときは、config.ts を直接編集する。
+ */
+export function extendDynamicClientRegistrationConfig(
+  base: DynamicClientRegistrationConfig,
+  additions: Partial<DynamicClientRegistrationConfig> = {},
+): DynamicClientRegistrationConfig {
+  const { tokenEndpointAuthMethods, grantTypes, jwksPurposes, customClientMetadata: customMetadata, ...replaced } = additions;
+  const config: DynamicClientRegistrationConfig = { ...base };
+  for (const [name, value] of Object.entries(replaced)) {
+    if (value !== undefined) (config as unknown as Record<string, unknown>)[name] = value;
+  }
+  config.tokenEndpointAuthMethods = [...new Set([...base.tokenEndpointAuthMethods, ...(tokenEndpointAuthMethods ?? [])])];
+  config.grantTypes = [...new Set([...base.grantTypes, ...(grantTypes ?? [])])];
+  config.jwksPurposes = [...new Set([...base.jwksPurposes, ...(jwksPurposes ?? [])])];
+  config.customClientMetadata = { ...base.customClientMetadata, ...customMetadata };
+  return config;
+}
+
+declare module '../../app' {
+  interface OidcProviderOptions {
+    /**
+     * EXPERIMENTAL (RFC 7591): extend the dynamic client registration
+     * settings (dynamicClientRegistrationConfig in
+     * features/dynamic-client-registration/config.ts) per deployment — for
+     * example from environment variables — without editing the generated
+     * file (extendDynamicClientRegistrationConfig). The lists and the custom
+     * metadata table gain the given values, the scalar settings and the
+     * verifier functions (verifyInitialAccessToken, verifySoftwareStatement)
+     * replace the generated ones, and an unset field keeps them.
+     */
+    dynamicClientRegistration?: Partial<DynamicClientRegistrationConfig>;
+  }
+}
+
 declare module '../../config' {
   interface RegisteredClient {
     /**
@@ -138,28 +178,4 @@ declare module '../../config' {
      */
     registrationMetadata?: Readonly<Record<string, unknown>>;
   }
-}
-
-/**
- * このプロセスの設定に `additions` を反映する。
- *
- * アプリの起動時（instrumentation.ts）に呼ぶ。
- * `dynamicClientRegistrationConfig` のオブジェクトをその場で書き換え、何も返さない。
- * このオブジェクトはプロセスで 1 つ（`shared()`）なので、書き換えた値はルートハンドラにも反映される。
- *
- * 一覧と表は置き換えずに追加するので、デプロイごとの設定は、生成されたコードが許す値を繰り返し書かずに広げられる。
- * `tokenEndpointAuthMethods`、`grantTypes`、`jwksPurposes` には指定した値を重複なく加え、`customClientMetadata` には指定した検証関数を加える（生成された検証関数と同じ名前なら、生成されたほうを置き換える）。
- * それ以外の項目（数値の設定と検証関数）は指定した値で置き換え、省いた項目と `undefined` の項目はいまの値のまま残す。
- * 生成された一覧から値を除くときや、上で設定した検証関数を外すときは、このファイルの `dynamicClientRegistrationConfig` を直接編集する。
- */
-export function extendDynamicClientRegistrationConfig(additions: Partial<DynamicClientRegistrationConfig>): void {
-  const { tokenEndpointAuthMethods, grantTypes, jwksPurposes, customClientMetadata: customMetadata, ...replaced } = additions;
-  const config = dynamicClientRegistrationConfig;
-  for (const [name, value] of Object.entries(replaced)) {
-    if (value !== undefined) (config as unknown as Record<string, unknown>)[name] = value;
-  }
-  config.tokenEndpointAuthMethods = [...new Set([...config.tokenEndpointAuthMethods, ...(tokenEndpointAuthMethods ?? [])])];
-  config.grantTypes = [...new Set([...config.grantTypes, ...(grantTypes ?? [])])];
-  config.jwksPurposes = [...new Set([...config.jwksPurposes, ...(jwksPurposes ?? [])])];
-  config.customClientMetadata = { ...config.customClientMetadata, ...customMetadata };
 }

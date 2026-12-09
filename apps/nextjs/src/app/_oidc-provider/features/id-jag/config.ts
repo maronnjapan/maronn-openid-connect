@@ -1,17 +1,15 @@
-/**
- * EXPERIMENTAL — Cross-App Access (ID-JAG) settings, kept apart from grant.ts
- * so the app can set them (instrumentation.ts) before the first request.
- */
-import { type JwkSet } from '@maronn-openid-connect/core';
+import type { JwkSet } from '@maronn-openid-connect/core';
 import {
   TOKEN_TYPE_ID_TOKEN,
   resolveIdJagActor,
   type IdJagActorTokenResolver,
+  type IdJagTrustedIdentityProvider,
 } from '@maronn-openid-connect/experimental/id-jag';
 import { shared } from '../../shared';
 
 /**
- * Cross-App Access settings.
+ * EXPERIMENTAL — Cross-App Access (XAA) / ID-JAG settings
+ * (draft-ietf-oauth-identity-assertion-authz-grant-04).
  *
  * Issuing side (this OP as the IdP, draft §4.3):
  * - allowedAudiences: resource authorization server issuers this IdP may issue
@@ -75,3 +73,56 @@ export const idJagConfig = shared('idJagConfig', () => ({
   actorTokenResolver: defaultIdJagActorTokenResolver as IdJagActorTokenResolver | undefined,
   trustedIdentityProviders: [] as Array<{ issuer: string; jwksUri?: string; jwks?: JwkSet }>,
 }));
+
+/**
+ * EXPERIMENTAL — jwks_uri cache for trusted identity providers.
+ *
+ * A fetched JWKS is reused for 300 seconds, so a signing-key rotation at the
+ * IdP can take up to that long to be picked up (a verification that fails
+ * within the window is answered as an untrusted assertion). The fetch target
+ * comes exclusively from the static idJagConfig above — never from request or
+ * assertion content — which is what keeps this endpoint SSRF-free.
+ */
+const idJagJwksCache = new Map<string, { jwks: JwkSet; expiresAt: number }>();
+const ID_JAG_JWKS_CACHE_TTL_MS = 300_000;
+
+/**
+ * 信頼する ID プロバイダと、その検証用の鍵を返す。
+ *
+ * `idJagConfig.trustedIdentityProviders` の項目ごとに、`jwks` があればそれを、なければ `jwksUri` から取得した JWKS を、その ID プロバイダの ID-JAG を検証する鍵として返す。
+ * 取得した JWKS は、300 秒のあいだキャッシュして使い回す。
+ * `jwks` も `jwksUri` もない項目は、一覧から除く。
+ * 取得に失敗したときや、成功以外のステータスコードが返ったときは例外を投げ、トークンエンドポイントは 500 の `server_error` で応答する。
+ *
+ * @spec ID-JAG draft §4.3
+ */
+export async function resolveTrustedIdentityProviders(): Promise<IdJagTrustedIdentityProvider[]> {
+  const resolved: IdJagTrustedIdentityProvider[] = [];
+  for (const entry of idJagConfig.trustedIdentityProviders) {
+    if (entry.jwks !== undefined) {
+      resolved.push({ issuer: entry.issuer, jwks: entry.jwks });
+      continue;
+    }
+    if (entry.jwksUri === undefined) {
+      // `jwks` も `jwksUri` もない項目は何も検証できないので、一覧から除く。
+      // その発行者のアサーションは、信頼しない発行者のものとして、固定の説明で拒否される。
+      continue;
+    }
+    const cached = idJagJwksCache.get(entry.jwksUri);
+    if (cached !== undefined && cached.expiresAt > Date.now()) {
+      resolved.push({ issuer: entry.issuer, jwks: cached.jwks });
+      continue;
+    }
+    // `jwksUri` から JWKS を取得し、失敗したら例外をそのまま投げる（トークンエンドポイントが `server_error` で応答する）。
+    // アサーションはまだ評価していないので、`server_error` が実態に合う。
+    // `invalid_grant` にすると、この OP 側の障害をクライアントの誤りとして伝えてしまう。
+    const response = await fetch(entry.jwksUri);
+    if (!response.ok) {
+      throw new Error(`Fetching the JWKS of trusted IdP ${entry.issuer} failed with status ${response.status}`);
+    }
+    const jwks = (await response.json()) as JwkSet;
+    idJagJwksCache.set(entry.jwksUri, { jwks, expiresAt: Date.now() + ID_JAG_JWKS_CACHE_TTL_MS });
+    resolved.push({ issuer: entry.issuer, jwks });
+  }
+  return resolved;
+}

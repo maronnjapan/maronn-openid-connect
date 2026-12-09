@@ -1,22 +1,12 @@
-import type { ClientKeyResolver, ClientResolver, TokenClientResolver } from '@maronn-openid-connect/core';
-import { describe, expect, it, vi } from 'vitest';
-import { createMapKvDatabase } from '../../../../test-support/databases';
-import { createClientKeyResolver, createClientResolver, registerClient } from '../../db/kv/clients';
+import { describe, expect, it } from 'vitest';
+import { providerDependencies } from '../../../../test-support/context';
+import { registerClient } from '../../db/memory/clients';
+import { createEmptyDatabase } from '../../db/memory/database';
+import { dynamicClientRegistrationConfig } from './config';
 import { dynamicClientRegistration } from './feature';
 import { dynamicClientStore } from './store';
 
 const RSA_KEY = { kty: 'RSA', use: 'sig', alg: 'RS256', kid: 'dynamic-key', n: 'AQAB', e: 'AQAB' };
-
-// dynamicClientStore lives on globalThis for the whole file, so every test
-// registers clients with ids of its own.
-
-/** The context hook of the feature over the resolvers of a db/. */
-function contextOver(db: ReturnType<typeof createMapKvDatabase>) {
-  return dynamicClientRegistration.context({
-    clientResolver: createClientResolver(db),
-    clientKeyResolver: createClientKeyResolver(db),
-  });
-}
 
 describe('dynamicClientRegistration', () => {
   // OIDC Discovery 1.0 §3: registration_endpoint.
@@ -27,54 +17,51 @@ describe('dynamicClientRegistration', () => {
   });
 
   describe('context', () => {
-    it('should resolve a client of db/ through the resolver it wraps', async () => {
-      const db = createMapKvDatabase();
+    it('should extend the defaults of config.ts with the dynamicClientRegistration option: scalars and policy functions replaced, lists added to', async () => {
+      const verifyInitialAccessToken = async () => true;
+      const { deps } = await providerDependencies({
+        options: {
+          dynamicClientRegistration: {
+            maxRegisteredClients: 5,
+            verifyInitialAccessToken,
+            tokenEndpointAuthMethods: ['tls_client_auth'],
+          },
+        },
+      });
+
+      expect(deps.dynamicClientRegistrationConfig).toEqual({
+        ...dynamicClientRegistrationConfig,
+        maxRegisteredClients: 5,
+        verifyInitialAccessToken,
+        tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none', 'tls_client_auth'],
+      });
+      expect(deps.dynamicClientStore).toBe(dynamicClientStore);
+    });
+
+    it('should resolve a dynamically registered client after the configured clients, for /authorize and /token', async () => {
+      const db = createEmptyDatabase();
       await registerClient(db, { clientId: 'static-rp', redirectUris: ['https://static.example.com/cb'] });
+      await dynamicClientStore.save({ clientId: 'dcr-feature-test', redirectUris: ['https://dynamic.example.com/cb'] });
+      const { deps } = await providerDependencies({ db });
 
-      const { clientResolver } = contextOver(db);
+      const found = await Promise.all([
+        deps.clientResolver.findClient('static-rp'),
+        deps.clientResolver.findClient('dcr-feature-test'),
+        deps.tokenClientResolver.findClient('dcr-feature-test'),
+      ]);
 
-      expect(await clientResolver?.findClient('static-rp')).toEqual({
-        clientId: 'static-rp',
-        clientType: 'confidential',
-        redirectUris: ['https://static.example.com/cb'],
-      });
-    });
-
-    // RFC 7591 §3.2.1: a client registered at /register is usable at once.
-    it('should resolve a dynamically registered client that db/ does not have', async () => {
-      await dynamicClientStore.save({ clientId: 'dcr-feature-dynamic', redirectUris: ['https://dynamic.example.com/cb'] });
-
-      const { clientResolver } = contextOver(createMapKvDatabase());
-
-      expect(await clientResolver?.findClient('dcr-feature-dynamic')).toEqual({
-        clientId: 'dcr-feature-dynamic',
-        redirectUris: ['https://dynamic.example.com/cb'],
-      });
-    });
-
-    it('should resolve the client of db/ when a dynamic registration has the same client_id', async () => {
-      const db = createMapKvDatabase();
-      await registerClient(db, { clientId: 'dcr-feature-shadowed', redirectUris: ['https://static.example.com/cb'] });
-      await dynamicClientStore.save({ clientId: 'dcr-feature-shadowed', redirectUris: ['https://attacker.example.com/cb'] });
-
-      const { clientResolver } = contextOver(db);
-
-      expect(await clientResolver?.findClient('dcr-feature-shadowed')).toMatchObject({
-        redirectUris: ['https://static.example.com/cb'],
-      });
-    });
-
-    it('should return null for a client_id neither db/ nor the dynamic registrations know', async () => {
-      const { clientResolver } = contextOver(createMapKvDatabase());
-
-      expect(await clientResolver?.findClient('dcr-feature-unknown')).toBeNull();
+      expect(found).toEqual([
+        { clientId: 'static-rp', redirectUris: ['https://static.example.com/cb'] },
+        { clientId: 'dcr-feature-test', redirectUris: ['https://dynamic.example.com/cb'] },
+        { clientId: 'dcr-feature-test', redirectUris: ['https://dynamic.example.com/cb'] },
+      ]);
     });
 
     // RFC 7591 §2 jwks: the keys of a registration reach the processes that verify with them.
-    it('should resolve the keys of a dynamic registration after those of db/', async () => {
-      const db = createMapKvDatabase();
+    it('should resolve the keys of a dynamic registration after those of the configured clients', async () => {
+      const db = createEmptyDatabase();
       await registerClient(db, {
-        clientId: 'dcr-feature-static-keys',
+        clientId: 'static-rp',
         redirectUris: ['https://static.example.com/cb'],
         keys: { request_object: { keys: [{ ...RSA_KEY, kid: 'static-key' }] } },
       });
@@ -83,28 +70,15 @@ describe('dynamicClientRegistration', () => {
         redirectUris: ['https://dynamic.example.com/cb'],
         keys: { request_object: { keys: [RSA_KEY] } },
       });
+      const { deps } = await providerDependencies({ db });
 
-      const { clientKeyResolver } = contextOver(db);
+      const found = await Promise.all([
+        deps.clientKeyResolver.findClientKeys('static-rp', 'request_object'),
+        deps.clientKeyResolver.findClientKeys('dcr-feature-keys', 'request_object'),
+        deps.clientKeyResolver.findClientKeys('dcr-feature-keys', 'dpop'),
+      ]);
 
-      expect(await clientKeyResolver?.findClientKeys('dcr-feature-static-keys', 'request_object')).toEqual({
-        keys: [{ ...RSA_KEY, kid: 'static-key' }],
-      });
-      expect(await clientKeyResolver?.findClientKeys('dcr-feature-keys', 'request_object')).toEqual({ keys: [RSA_KEY] });
-      expect(await clientKeyResolver?.findClientKeys('dcr-feature-keys', 'dpop')).toEqual({ keys: [] });
-    });
-
-    it('should keep the other members of the resolver it wraps, asking that resolver first and leaving it unchanged', async () => {
-      const findClient = vi.fn(async () => null);
-      const extra = vi.fn();
-      const base = { findClient, extra } as unknown as ClientResolver & TokenClientResolver;
-      const keyResolver: ClientKeyResolver = { async findClientKeys() { return { keys: [] }; } };
-
-      const { clientResolver } = dynamicClientRegistration.context({ clientResolver: base, clientKeyResolver: keyResolver });
-      await clientResolver?.findClient('dcr-feature-asked');
-
-      expect((clientResolver as unknown as { extra: unknown }).extra).toBe(extra);
-      expect(base.findClient).toBe(findClient);
-      expect(findClient).toHaveBeenCalledWith('dcr-feature-asked');
+      expect(found).toEqual([{ keys: [{ ...RSA_KEY, kid: 'static-key' }] }, { keys: [RSA_KEY] }, { keys: [] }]);
     });
   });
 });

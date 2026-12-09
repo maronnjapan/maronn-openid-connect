@@ -1,9 +1,10 @@
 /**
  * Records the tests of the stores and resolvers start from.
  */
-import type { AccessTokenInfo, RefreshTokenInfo } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo, AuthTransaction, RefreshTokenInfo } from '@maronn-openid-connect/core';
 import type { CibaAuthenticationRequestRecord } from '@maronn-openid-connect/experimental/ciba';
 import type { DeviceAuthorizationRecord } from '@maronn-openid-connect/experimental/device-authorization-grant';
+import type { ProviderStores } from '../app/_oidc-provider/store';
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 
@@ -73,4 +74,30 @@ export function refreshTokenInfo(overrides: Partial<RefreshTokenInfo> = {}): Ref
     authTime: now,
     ...overrides,
   };
+}
+
+/**
+ * Store an authorization transaction under transactionId, the way /authorize
+ * stores it (core's 'auth_txn:' key), open for ten minutes.
+ */
+export async function storeTransaction(
+  stores: ProviderStores,
+  transactionId: string,
+  overrides: Partial<AuthTransaction> = {},
+): Promise<AuthTransaction> {
+  const now = Date.now();
+  const transaction: AuthTransaction = {
+    clientId: 'rp-1',
+    redirectUri: 'https://rp.example.com/callback',
+    redirectUriExplicit: true,
+    responseType: 'code',
+    scope: 'openid',
+    csrfToken: `csrf-${transactionId}`,
+    createdAt: now,
+    expiresAt: now + 600_000,
+    failedAttempts: 0,
+    ...overrides,
+  };
+  await stores.transactionStore.put(`auth_txn:${transactionId}`, transaction, 600);
+  return transaction;
 }

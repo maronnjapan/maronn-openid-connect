@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createProviderConfig } from '../../config';
-import { tokenGrantsOf } from '../../feature';
+import { tokenGrantsOf } from '../feature';
 import { clientCredentials } from './feature';
 
 describe('clientCredentials', () => {

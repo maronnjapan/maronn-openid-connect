@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { providerDependencies } from '../../../../test-support/context';
 import { dpopKey, dpopProof, generateDpopKey, signDpopProof } from '../../../../test-support/dpop';
 
-import { config, stores } from '../../provider';
 import { dpopConfigDefaults } from './config';
 import { DpopError } from './errors';
 import { computeJwkThumbprint, validateDpopProofJwk, SUPPORTED_DPOP_SIGNING_ALGS } from './jwk';
@@ -81,18 +81,9 @@ function errorOf(run: () => unknown): DpopError | undefined {
   return undefined;
 }
 
-/** The settings of provider.ts the tests of verifyDpopRequestProof() change, as they were. */
-const SAVED_CONFIG = {
-  issuer: config.issuer,
-  dpopSigningAlgValuesSupported: config.dpopSigningAlgValuesSupported,
-  dpopProofMaxAgeSeconds: config.dpopProofMaxAgeSeconds,
-  dpopProofLeewaySeconds: config.dpopProofLeewaySeconds,
-  dpopNonceLifetimeSeconds: config.dpopNonceLifetimeSeconds,
-};
-
-/** Give the config of provider.ts the DPoP settings, laid over their defaults. */
-function configureDpop(settings: Partial<typeof SAVED_CONFIG> = {}): void {
-  Object.assign(config, dpopConfigDefaults, settings);
+/** A provider context whose config has the DPoP settings, laid over their defaults, with the other options given. */
+function dpopContext(config: Record<string, unknown> = {}, options: { dpopNonceSecret?: string } = {}) {
+  return providerDependencies({ options: { ...options, config: { ...dpopConfigDefaults, ...config } } });
 }
 
 describe('readDpopProofHeader', () => {
@@ -101,12 +92,12 @@ describe('readDpopProofHeader', () => {
   });
 
   it('should return the single JWT of the header', () => {
-    expect(readDpopProofHeader('a.b.c')).toBe('a.b.c');
+    expect(readDpopProofHeader('a.b.deps')).toBe('a.b.deps');
   });
 
   // RFC 9449 §4.3: not more than one DPoP header.
   it('should reject two DPoP headers, which Fetch joins with a comma', () => {
-    const error = errorOf(() => readDpopProofHeader('a.b.c, d.e.f'));
+    const error = errorOf(() => readDpopProofHeader('a.b.deps, d.e.f'));
 
     expect(error).toBeInstanceOf(DpopError);
     expect(error?.error).toBe('invalid_dpop_proof');
@@ -156,7 +147,7 @@ describe('decodeDpopProof', () => {
   });
 
   it.each([
-    ['a JWE (five segments)', 'a.b.c.d.e'],
+    ['a JWE (five segments)', 'a.b.deps.d.e'],
     ['a JWT without a signature', 'eyJ0eXAiOiJkcG9wK2p3dCJ9.eyJqdGkiOiIxIn0.'],
     ['a header that is not JSON', 'bm90LWpzb24.eyJqdGkiOiIxIn0.c2ln'],
     ['a header that is a JSON array', 'W10.eyJqdGkiOiIxIn0.c2ln'],
@@ -474,23 +465,25 @@ describe('verifyDpopRequestProof', () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    vi.restoreAllMocks();
-    vi.unstubAllEnvs();
-    Object.assign(config, SAVED_CONFIG);
+  });
+
+  it('should return the JWK Thumbprint of the key of the DPoP proof of RFC 9449 §4.1 and remember its jti', async () => {
+    const { deps, db } = await dpopContext({ issuer: 'https://server.example.com' });
+
+    const jkt = await verifyDpopRequestProof(deps, RFC9449_PROOF, { method: 'POST', path: '/token' });
+
+    expect(jkt).toBe('0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I');
+    expect([...db.clientAssertionJtis]).toEqual([
+      ['["dpop","0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I","6gdsmDuMRXiFyz6lOi9YiulId6ZPDwT9qEDzRPpWHWU"]', 1562262737],
+    ]);
   });
 
   // RFC 9449 §11.1: the same proof is not accepted twice.
-  it('should return the JWK Thumbprint of the key of the DPoP proof of RFC 9449 §4.1, remember its jti and reject it sent again', async () => {
-    configureDpop({ issuer: 'https://server.example.com' });
-    const consume = vi.spyOn(stores.clientAssertionJtiStore, 'consume');
+  it('should reject the same DPoP proof sent again', async () => {
+    const { deps } = await dpopContext({ issuer: 'https://server.example.com' });
+    await verifyDpopRequestProof(deps, RFC9449_PROOF, { method: 'POST', path: '/token' });
 
-    const jkt = await verifyDpopRequestProof(RFC9449_PROOF, { method: 'POST', path: '/token' });
-
-    expect(jkt).toBe('0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I');
-    expect(consume.mock.calls).toEqual([
-      ['["dpop","0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I","6gdsmDuMRXiFyz6lOi9YiulId6ZPDwT9qEDzRPpWHWU"]', 1562262737],
-    ]);
-    await expect(verifyDpopRequestProof(RFC9449_PROOF, { method: 'POST', path: '/token' })).rejects.toMatchObject({
+    await expect(verifyDpopRequestProof(deps, RFC9449_PROOF, { method: 'POST', path: '/token' })).rejects.toMatchObject({
       error: 'invalid_dpop_proof',
       errorDescription: 'The DPoP proof has already been used',
     });
@@ -501,43 +494,44 @@ describe('verifyDpopRequestProof', () => {
     ['the URI the metadata builds from the issuer', 'https://op.example.com//token'],
   ])('should accept, for an issuer that ends with a slash, a htu of %s', async (_name, htu) => {
     const key = await dpopKey();
-    configureDpop({ issuer: 'https://op.example.com/' });
+    const { deps } = await dpopContext({ issuer: 'https://op.example.com/' });
 
-    await expect(verifyDpopRequestProof(await dpopProof(key, { htm: 'POST', htu }), { method: 'POST', path: '/token' })).resolves.toBe(key.jkt);
+    await expect(verifyDpopRequestProof(deps, await dpopProof(key, { htm: 'POST', htu }), { method: 'POST', path: '/token' })).resolves.toBe(
+      key.jkt,
+    );
   });
 
   it('should check the ath of the access token sent with the proof', async () => {
     const key = await dpopKey();
-    configureDpop();
+    const { deps } = await dpopContext();
     const target = { method: 'GET', path: '/userinfo', accessToken: 'token-1' };
     const forToken1 = await dpopProof(key, { htm: 'GET', htu: 'https://op.example.com/userinfo', accessToken: 'token-1' });
     const forToken2 = await dpopProof(key, { htm: 'GET', htu: 'https://op.example.com/userinfo', accessToken: 'token-2' });
 
-    await expect(verifyDpopRequestProof(forToken1, target)).resolves.toBe(key.jkt);
-    await expect(verifyDpopRequestProof(forToken2, target)).rejects.toMatchObject({
+    await expect(verifyDpopRequestProof(deps, forToken1, target)).resolves.toBe(key.jkt);
+    await expect(verifyDpopRequestProof(deps, forToken2, target)).rejects.toMatchObject({
       errorDescription: 'The DPoP proof ath claim does not match the access token',
     });
   });
 
   it('should reject a DPoP proof for another endpoint', async () => {
     const key = await dpopKey();
-    configureDpop();
+    const { deps } = await dpopContext();
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/par' })).rejects.toMatchObject({
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/par' })).rejects.toMatchObject({
       errorDescription: 'The DPoP proof htu claim does not match the request URI',
     });
   });
 
   // RFC 9449 §4.3: only an alg the OP accepts; a rejected proof does not use up its jti.
   it('should reject an alg the config leaves out, without remembering the jti', async () => {
-    configureDpop({ issuer: 'https://server.example.com', dpopSigningAlgValuesSupported: ['PS256'] });
-    const consume = vi.spyOn(stores.clientAssertionJtiStore, 'consume');
+    const { deps, db } = await dpopContext({ issuer: 'https://server.example.com', dpopSigningAlgValuesSupported: ['PS256'] });
 
-    await expect(verifyDpopRequestProof(RFC9449_PROOF, { method: 'POST', path: '/token' })).rejects.toMatchObject({
+    await expect(verifyDpopRequestProof(deps, RFC9449_PROOF, { method: 'POST', path: '/token' })).rejects.toMatchObject({
       errorDescription: 'The DPoP proof alg is not supported',
     });
-    expect(consume).not.toHaveBeenCalled();
+    expect(db.clientAssertionJtis.size).toBe(0);
   });
 
   // RFC 9449 §11.1: a proof that names the jwk of a client but is signed with
@@ -546,28 +540,28 @@ describe('verifyDpopRequestProof', () => {
   it('should not remember the jti of a proof whose signature does not verify with its jwk', async () => {
     const client = await dpopKey();
     const attacker = await generateDpopKey('ES256');
-    configureDpop();
-    const consume = vi.spyOn(stores.clientAssertionJtiStore, 'consume');
-    const claims = { jti: `jti-of-the-client-${crypto.randomUUID()}`, htm: 'POST', htu: 'https://op.example.com/token', iat: RFC9449_IAT };
+    const { deps, db } = await dpopContext();
+    const claims = { jti: 'jti-of-the-client', htm: 'POST', htu: 'https://op.example.com/token', iat: RFC9449_IAT };
     const forged = await signDpopProof(attacker, claims, { jwk: client.publicJwk });
 
-    await expect(verifyDpopRequestProof(forged, { method: 'POST', path: '/token' })).rejects.toMatchObject({
+    await expect(verifyDpopRequestProof(deps, forged, { method: 'POST', path: '/token' })).rejects.toMatchObject({
       errorDescription: 'The DPoP proof signature is invalid',
     });
-    expect(consume).not.toHaveBeenCalled();
-    await expect(verifyDpopRequestProof(await signDpopProof(client, claims), { method: 'POST', path: '/token' })).resolves.toBe(client.jkt);
+    expect(db.clientAssertionJtis.size).toBe(0);
+    await expect(verifyDpopRequestProof(deps, await signDpopProof(client, claims), { method: 'POST', path: '/token' })).resolves.toBe(
+      client.jkt,
+    );
   });
 
   it('should not remember the jti of a proof whose ath is not the hash of the access token', async () => {
     const key = await dpopKey();
-    configureDpop();
-    const consume = vi.spyOn(stores.clientAssertionJtiStore, 'consume');
+    const { deps, db } = await dpopContext();
     const proof = await dpopProof(key, { htm: 'GET', htu: 'https://op.example.com/userinfo', accessToken: 'token-2' });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'GET', path: '/userinfo', accessToken: 'token-1' })).rejects.toMatchObject({
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'GET', path: '/userinfo', accessToken: 'token-1' })).rejects.toMatchObject({
       errorDescription: 'The DPoP proof ath claim does not match the access token',
     });
-    expect(consume).not.toHaveBeenCalled();
+    expect(db.clientAssertionJtis.size).toBe(0);
   });
 
   it.each([
@@ -575,73 +569,67 @@ describe('verifyDpopRequestProof', () => {
     ['a dpopProofLeewaySeconds that is NaN', { dpopProofLeewaySeconds: Number.NaN }],
   ])('should throw, without remembering the jti, when the config has %s', async (_name, settings) => {
     const key = await dpopKey();
-    configureDpop(settings);
-    const consume = vi.spyOn(stores.clientAssertionJtiStore, 'consume');
+    const { deps, db } = await dpopContext(settings);
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { iat: RFC9449_IAT - 1_000_000 });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/token' })).rejects.toThrow(INVALID_WINDOW_MESSAGE);
-    expect(consume).not.toHaveBeenCalled();
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token' })).rejects.toThrow(INVALID_WINDOW_MESSAGE);
+    expect(db.clientAssertionJtis.size).toBe(0);
   });
 
   it('should accept a DPoP proof within the window of the config', async () => {
     const key = await dpopKey();
-    configureDpop({ dpopProofMaxAgeSeconds: 10, dpopProofLeewaySeconds: 5 });
+    const { deps } = await dpopContext({ dpopProofMaxAgeSeconds: 10, dpopProofLeewaySeconds: 5 });
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { iat: RFC9449_IAT - 15 });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/token' })).resolves.toBe(key.jkt);
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token' })).resolves.toBe(key.jkt);
   });
 
   it('should reject a DPoP proof older than the window of the config', async () => {
     const key = await dpopKey();
-    configureDpop({ dpopProofMaxAgeSeconds: 10, dpopProofLeewaySeconds: 5 });
+    const { deps } = await dpopContext({ dpopProofMaxAgeSeconds: 10, dpopProofLeewaySeconds: 5 });
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { iat: RFC9449_IAT - 16 });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/token' })).rejects.toMatchObject({
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token' })).rejects.toMatchObject({
       errorDescription: 'The DPoP proof iat claim is not within the acceptable window',
     });
   });
 
   it('should give the JWK Thumbprint of the key that signed a PS256 proof', async () => {
     const key = await generateDpopKey('PS256');
-    configureDpop();
-    const proof = await signDpopProof(key, { jti: `jti-ps256-${crypto.randomUUID()}`, htm: 'POST', htu: 'https://op.example.com/token', iat: RFC9449_IAT });
+    const { deps } = await dpopContext();
+    const proof = await signDpopProof(key, { jti: 'jti-ps256', htm: 'POST', htu: 'https://op.example.com/token', iat: RFC9449_IAT });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/token' })).resolves.toBe(await computeJwkThumbprint(key.publicJwk));
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token' })).resolves.toBe(await computeJwkThumbprint(key.publicJwk));
   });
 
   // RFC 9449 §8 / §11.3: where the authorization server requires a nonce, a proof without one is rejected, and its jti is not used up.
   it('should require a nonce of the authorization server, without remembering the jti of a proof that has none', async () => {
     const key = await dpopKey();
-    configureDpop();
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
-    const consume = vi.spyOn(stores.clientAssertionJtiStore, 'consume');
+    const { deps, db } = await dpopContext({}, { dpopNonceSecret: NONCE_SECRET });
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' })).rejects.toMatchObject({
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' })).rejects.toMatchObject({
       error: 'use_dpop_nonce',
       errorDescription: 'Authorization server requires nonce in DPoP proof',
     });
-    expect(consume).not.toHaveBeenCalled();
+    expect(db.clientAssertionJtis.size).toBe(0);
   });
 
-  it('should accept a nonce of the authorization server made with the secret of OIDC_DPOP_NONCE_SECRET, and remember the jti', async () => {
+  it('should accept a nonce of the authorization server made with the secret of the options, and remember the jti', async () => {
     const key = await dpopKey();
-    configureDpop();
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
-    const consume = vi.spyOn(stores.clientAssertionJtiStore, 'consume');
+    const { deps, db } = await dpopContext({}, { dpopNonceSecret: NONCE_SECRET });
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: AUTHORIZATION_SERVER_NONCE });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' })).resolves.toBe(key.jkt);
-    expect(consume).toHaveBeenCalledTimes(1);
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' })).resolves.toBe(key.jkt);
+    expect(db.clientAssertionJtis.size).toBe(1);
   });
 
-  it('should reject a nonce made with another secret than the one of OIDC_DPOP_NONCE_SECRET', async () => {
+  it('should reject a nonce made with another secret than the one of the options', async () => {
     const key = await dpopKey();
-    configureDpop();
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', 'another-dpop-nonce-secret-of-the-tests');
+    const { deps } = await dpopContext({}, { dpopNonceSecret: 'another-dpop-nonce-secret-of-the-tests' });
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: AUTHORIZATION_SERVER_NONCE });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' })).rejects.toMatchObject({
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' })).rejects.toMatchObject({
       error: 'use_dpop_nonce',
       errorDescription: 'The DPoP proof nonce is not a nonce the authorization server recently provided',
     });
@@ -650,11 +638,10 @@ describe('verifyDpopRequestProof', () => {
   // RFC 9449 §9: a nonce is accepted only by the server that issued it.
   it('should reject the nonce of the resource server at the authorization server', async () => {
     const key = await dpopKey();
-    configureDpop();
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
+    const { deps } = await dpopContext({}, { dpopNonceSecret: NONCE_SECRET });
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: RESOURCE_SERVER_NONCE });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' })).rejects.toMatchObject({
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' })).rejects.toMatchObject({
       error: 'use_dpop_nonce',
       errorDescription: 'The DPoP proof nonce is not a nonce the authorization server recently provided',
     });
@@ -666,19 +653,17 @@ describe('verifyDpopRequestProof', () => {
     ['the nonce of the authorization server', { nonce: AUTHORIZATION_SERVER_NONCE }, 'The DPoP proof nonce is not a nonce the resource server recently provided'],
   ])('should reject a proof with %s where the resource server requires a nonce', async (_name, overrides, errorDescription) => {
     const key = await dpopKey();
-    configureDpop();
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
+    const { deps } = await dpopContext({}, { dpopNonceSecret: NONCE_SECRET });
     const proof = await dpopProof(key, { htm: 'GET', htu: 'https://op.example.com/userinfo', accessToken: 'token-1' }, overrides);
 
     await expect(
-      verifyDpopRequestProof(proof, { method: 'GET', path: '/userinfo', accessToken: 'token-1', nonceServer: 'resource-server' }),
+      verifyDpopRequestProof(deps, proof, { method: 'GET', path: '/userinfo', accessToken: 'token-1', nonceServer: 'resource-server' }),
     ).rejects.toMatchObject({ error: 'use_dpop_nonce', errorDescription });
   });
 
   it('should accept the nonce of the resource server at a protected resource', async () => {
     const key = await dpopKey();
-    configureDpop();
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
+    const { deps } = await dpopContext({}, { dpopNonceSecret: NONCE_SECRET });
     const proof = await dpopProof(
       key,
       { htm: 'GET', htu: 'https://op.example.com/userinfo', accessToken: 'token-1' },
@@ -686,7 +671,7 @@ describe('verifyDpopRequestProof', () => {
     );
 
     await expect(
-      verifyDpopRequestProof(proof, { method: 'GET', path: '/userinfo', accessToken: 'token-1', nonceServer: 'resource-server' }),
+      verifyDpopRequestProof(deps, proof, { method: 'GET', path: '/userinfo', accessToken: 'token-1', nonceServer: 'resource-server' }),
     ).resolves.toBe(key.jkt);
   });
 
@@ -696,11 +681,10 @@ describe('verifyDpopRequestProof', () => {
   ])('should, with a dpopNonceLifetimeSeconds of %i, %s a nonce at %i', async (lifetime, outcome, now) => {
     vi.setSystemTime(now * 1000);
     const key = await dpopKey();
-    configureDpop({ dpopNonceLifetimeSeconds: lifetime });
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
+    const { deps } = await dpopContext({ dpopNonceLifetimeSeconds: lifetime }, { dpopNonceSecret: NONCE_SECRET });
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: AUTHORIZATION_SERVER_NONCE });
 
-    const verified = verifyDpopRequestProof(proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' });
+    const verified = verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' });
 
     await (outcome === 'accept'
       ? expect(verified).resolves.toBe(key.jkt)
@@ -718,11 +702,10 @@ describe('verifyDpopRequestProof', () => {
   ])('should %s a nonce checked at the nonceCheckedAt %i instead of now', async (outcome, nonceCheckedAt) => {
     vi.setSystemTime((RFC9449_IAT + 200) * 1000);
     const key = await dpopKey();
-    configureDpop();
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
+    const { deps } = await dpopContext({}, { dpopNonceSecret: NONCE_SECRET });
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: AUTHORIZATION_SERVER_NONCE });
 
-    const verified = verifyDpopRequestProof(proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server', nonceCheckedAt });
+    const verified = verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server', nonceCheckedAt });
 
     await (outcome === 'accept'
       ? expect(verified).resolves.toBe(key.jkt)
@@ -735,64 +718,58 @@ describe('verifyDpopRequestProof', () => {
   // RFC 9449 §8: the client retries with the nonce; the jti of the rejected proof was not used up.
   it('should accept a proof made again with a nonce and the jti of a proof rejected for having none', async () => {
     const key = await dpopKey();
-    configureDpop();
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
-    const consume = vi.spyOn(stores.clientAssertionJtiStore, 'consume');
-    const claims = { jti: `jti-retried-with-a-nonce-${crypto.randomUUID()}`, htm: 'POST', htu: 'https://op.example.com/token', iat: RFC9449_IAT };
+    const { deps, db } = await dpopContext({}, { dpopNonceSecret: NONCE_SECRET });
+    const claims = { jti: 'jti-retried-with-a-nonce', htm: 'POST', htu: 'https://op.example.com/token', iat: RFC9449_IAT };
     const target = { method: 'POST', path: '/token', nonceServer: 'authorization-server' } as const;
 
-    await expect(verifyDpopRequestProof(await signDpopProof(key, claims), target)).rejects.toMatchObject({ error: 'use_dpop_nonce' });
-    await expect(verifyDpopRequestProof(await signDpopProof(key, { ...claims, nonce: AUTHORIZATION_SERVER_NONCE }), target)).resolves.toBe(
+    await expect(verifyDpopRequestProof(deps, await signDpopProof(key, claims), target)).rejects.toMatchObject({ error: 'use_dpop_nonce' });
+    await expect(verifyDpopRequestProof(deps, await signDpopProof(key, { ...claims, nonce: AUTHORIZATION_SERVER_NONCE }), target)).resolves.toBe(
       key.jkt,
     );
-    expect(consume).toHaveBeenCalledTimes(1);
+    expect(db.clientAssertionJtis.size).toBe(1);
   });
 
-  // Without a secret, the nonces are made with a key of this process.
-  it('should check the nonce with the key of the process when OIDC_DPOP_NONCE_SECRET is not set', async () => {
+  // Without a secret, the nonces are made with a key of this instance (an isolate on Workers, a process on Node.js).
+  it('should check the nonce with the key of the instance when the options have no secret', async () => {
     const key = await dpopKey();
-    configureDpop();
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', undefined);
+    const { deps } = await dpopContext();
     const target = { method: 'POST', path: '/token', nonceServer: 'authorization-server' } as const;
-    const processNonce = await issueDpopNonce(
+    const instanceNonce = await issueDpopNonce(
       await dpopNonceKeyOf(undefined),
       { server: 'authorization-server', issuer: 'https://op.example.com' },
       RFC9449_IAT,
     );
 
     await expect(
-      verifyDpopRequestProof(await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: AUTHORIZATION_SERVER_NONCE }), target),
+      verifyDpopRequestProof(deps, await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: AUTHORIZATION_SERVER_NONCE }), target),
     ).rejects.toMatchObject({ error: 'use_dpop_nonce' });
     await expect(
-      verifyDpopRequestProof(await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: processNonce }), target),
+      verifyDpopRequestProof(deps, await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: instanceNonce }), target),
     ).resolves.toBe(key.jkt);
   });
 
   it('should leave the nonce claim unchecked where the endpoint requires no nonce', async () => {
     const key = await dpopKey();
-    configureDpop();
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', NONCE_SECRET);
+    const { deps } = await dpopContext({}, { dpopNonceSecret: NONCE_SECRET });
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: 'not-a-nonce-of-this-server' });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/token' })).resolves.toBe(key.jkt);
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token' })).resolves.toBe(key.jkt);
   });
 
   it.each([
-    ['a secret shorter than 32 bytes', {}, 'a'.repeat(31), SHORT_SECRET_MESSAGE],
+    ['a secret shorter than 32 bytes', {}, { dpopNonceSecret: 'a'.repeat(31) }, SHORT_SECRET_MESSAGE],
     [
       'a dpopNonceLifetimeSeconds that is NaN',
       { dpopNonceLifetimeSeconds: Number.NaN },
-      NONCE_SECRET,
+      { dpopNonceSecret: NONCE_SECRET },
       'The lifetime of the DPoP nonces (dpopNonceLifetimeSeconds) must be a non-negative finite number',
     ],
-  ])('should throw, without remembering the jti, when a nonce is required with %s', async (_name, settings, secret, message) => {
+  ])('should throw, without remembering the jti, when a nonce is required with %s', async (_name, config, options, message) => {
     const key = await dpopKey();
-    configureDpop(settings);
-    vi.stubEnv('OIDC_DPOP_NONCE_SECRET', secret);
-    const consume = vi.spyOn(stores.clientAssertionJtiStore, 'consume');
+    const { deps, db } = await dpopContext(config, options);
     const proof = await dpopProof(key, { htm: 'POST', htu: 'https://op.example.com/token' }, { nonce: AUTHORIZATION_SERVER_NONCE });
 
-    await expect(verifyDpopRequestProof(proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' })).rejects.toThrow(message);
-    expect(consume).not.toHaveBeenCalled();
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'POST', path: '/token', nonceServer: 'authorization-server' })).rejects.toThrow(message);
+    expect(db.clientAssertionJtis.size).toBe(0);
   });
 });

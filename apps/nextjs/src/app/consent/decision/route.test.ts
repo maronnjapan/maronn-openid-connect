@@ -70,7 +70,8 @@ describe('POST', () => {
     const response = await POST(request);
 
     expect(response.status).toBe(303);
-    expect(new URL(response.headers.get('Location')!).searchParams.get('error')).toBe('invalid_transaction_binding');
+    expect(new URL(response.headers.get('Location')!).pathname).toBe('/oidc-error');
+    expect(new URL(response.headers.get('Location')!).searchParams.get('error')).toBe('Invalid authorization transaction.');
     expect(read).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
     expect(removeSession).not.toHaveBeenCalled();

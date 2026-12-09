@@ -4,8 +4,8 @@
  * an access token too, in place of a code. There is no code to exchange and
  * no refresh token (RFC 6749 §4.2.2).
  *
- * The tokens are made the way token/route.ts makes those of a code: the same
- * signing keys, acr / amr (acrResolver of provider.ts), audience and
+ * The tokens are made the way the token endpoint makes those of a code
+ * (endpoints/token/steps/): the same signing keys, acr / amr, audience and
  * lifetimes, and the access token is stored for the UserInfo, introspection
  * and revocation endpoints. What the Implicit Flow adds: nonce is always in
  * the ID Token (§3.2.2.10), at_hash binds it to the access token when there
@@ -23,25 +23,23 @@ import {
   buildIdTokenPayload,
   buildImplicitResponseParameters,
   computeAtHash,
+  createJwtAccessTokenIssuer,
+  createOpaqueAccessTokenIssuer,
   generateIdToken,
   generateRandomString,
   resolveAcrAmr,
   responseTypeIncludes,
   returnsScopeClaimsInIdToken,
+  selectPreferredAcr,
+  selectRequestedAcrValues,
+  selectSigningKeyByAlg,
+  type AcrResolver,
   type AuthorizationResponseParams,
   type SigningKey,
+  type UserClaims,
 } from '@maronn-openid-connect/core';
-import type { RegisteredClient } from '../../config';
-import {
-  accessTokenIssuer,
-  acrResolver,
-  clientResolver,
-  config,
-  resolvers,
-  selectIdTokenSigningKey,
-  stores,
-  type ProviderSigningKeys,
-} from '../../provider';
+import type { ProviderConfig, RegisteredClient } from '../../config';
+import type { ProviderDependencies } from '../../dependencies';
 
 /** What the Implicit Flow issues tokens for: an authenticated, consented request. */
 export interface ImplicitTokensInput {
@@ -56,7 +54,6 @@ export interface ImplicitTokensInput {
   session: { subject: string; authTime: number };
   /** The scope the End-User granted, after the scope policy (scopes.ts). */
   grantedScope: string[];
-  keys: ProviderSigningKeys;
 }
 
 export interface ImplicitTokens {
@@ -72,6 +69,9 @@ export interface ImplicitTokens {
   grantId: string;
 }
 
+/** {@link issueImplicitTokens} が読む依存。 */
+export type IssueImplicitTokensDependencies = Pick<ProviderDependencies, 'config' | 'userClaimsResolver' | 'transactionStore' | 'signingKeys' | 'clientResolver' | 'idTokenSigningKeys' | 'acrResolver' | 'accessTokenStore'>;
+
 /**
  * トークンを発行し、認可レスポンスのパラメータを返す。
  *
@@ -84,40 +84,25 @@ export interface ImplicitTokens {
  * @throws {AuthorizationError} `server_error`: クライアントが登録した `alg` の ID トークンの署名鍵がないとき。
  *   このエラーは、リクエストのほかのエラーと同じくクライアントへリダイレクトで返る。
  */
-export async function issueImplicitTokens(input: ImplicitTokensInput): Promise<ImplicitTokens> {
-  const { responseType, responseParams, session, grantedScope, keys } = input;
+export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies, input: ImplicitTokensInput): Promise<ImplicitTokens> {
+  const { responseType, responseParams, session, grantedScope } = input;
+  const config: ProviderConfig = deps.config;
   const grantId = generateRandomString(32);
   // レスポンス全体で一つの時刻を使い、トークンと保存するレコードの `iat` と `exp` を揃える。
   const issuedAt = Math.floor(Date.now() / 1000);
 
-  // ID トークンの署名鍵として、クライアントが `id_token_signed_response_alg` に登録した `alg`（未登録なら RS256）の鍵を、`token/route.ts` と同じく選ぶ（OIDC Dynamic Client Registration 1.0 §2）。
-  const client = (await clientResolver.findClient(responseParams.clientId)) as RegisteredClient | null;
-  const idTokenAlg = client?.idTokenSignedResponseAlg;
-  const idTokenKey = selectIdTokenSigningKey(keys, idTokenAlg);
-  if (!idTokenKey) {
-    throw new AuthorizationError(
-      AuthorizationErrorCode.ServerError,
-      // `error_description` には二重引用符を含められないので、`alg` を引用符で囲まずに書く（RFC 6749 §4.1.2.1）。
-      `No ID Token signing key registered for alg ${idTokenAlg ?? 'RS256'}`,
-      responseParams.redirectUri,
-      responseParams.state,
-    );
-  }
-
-  // トークンに含める `acr` と `amr` を、認可コードのときと同じく `acrResolver`（`provider.ts`）で決める。
-  // `acrResolver` が要求に応えられるよう、`acr_values` と `claims` パラメータを渡す。
-  const { acr, amr } = await resolveAcrAmr({
+  const { signingKey, idTokenSigningKey } = await selectImplicitSigningKeys(deps, responseParams);
+  const { acr, amr } = await resolveImplicitAcrAmr(deps, {
     subject: session.subject,
     clientId: responseParams.clientId,
-    acrResolver,
-    requestedAcrValues: responseParams.acrValues,
+    acrValues: responseParams.acrValues,
     claims: responseParams.claims,
   });
 
   // `response_type=id_token token` では、ID トークンと一緒に返すアクセストークンを発行する。
   const accessToken = responseTypeIncludes(responseType, 'token')
-    ? await issueImplicitAccessToken({
-      signingKey: keys.general[0],
+    ? await issueImplicitAccessToken(deps, {
+      signingKey,
       subject: session.subject,
       responseParams,
       grantedScope,
@@ -132,7 +117,7 @@ export async function issueImplicitTokens(input: ImplicitTokensInput): Promise<I
   // `claims` パラメータの `id_token` で要求されたクレームは、レスポンスタイプによらず ID トークンに含める（OIDC Core 1.0 §5.5）。
   const scopeClaimsInIdToken = returnsScopeClaimsInIdToken(responseType);
   const userClaims = scopeClaimsInIdToken || responseParams.claims?.id_token !== undefined
-    ? (await resolvers.userClaimsResolver.findUserClaims(session.subject)) ?? undefined
+    ? ((await deps.userClaimsResolver.findUserClaims(session.subject)) as UserClaims | null) ?? undefined
     : undefined;
 
   const idTokenPayload = applyRequestedIdTokenClaims(
@@ -145,9 +130,9 @@ export async function issueImplicitTokens(input: ImplicitTokensInput): Promise<I
       issuedAt,
       // アクセストークンを一緒に返すときは、必須の `at_hash` を付ける（OIDC Core 1.0 §3.2.2.10）。
       // `at_hash` は、ID トークンの署名鍵の `alg` に対応するハッシュ関数で求める（OIDC Core 1.0 §3.1.3.6）。
-      atHash: accessToken === undefined ? undefined : await computeAtHash(accessToken, idTokenKey.privateKey),
+      atHash: accessToken === undefined ? undefined : await computeAtHash(accessToken, idTokenSigningKey.privateKey),
       // リクエストの `nonce` を入れる。
-      // このフローでは `nonce` が必須であり（OIDC Core 1.0 §3.2.2.10）、リクエストにあることは `validateImplicitRequest()` で確かめてある。
+      // このフローでは `nonce` が必須であり（OIDC Core 1.0 §3.2.2.10）、リクエストにあることは `validate-implicit-request` ステップで確かめてある。
       nonce: responseParams.nonce,
       authTime: session.authTime,
       acr,
@@ -158,16 +143,16 @@ export async function issueImplicitTokens(input: ImplicitTokensInput): Promise<I
     responseParams.claims,
   );
 
-  // 独自のクレームを ID トークンに加えるときは、`token/route.ts` の `issue-id-token` のブロックと同じく、ここに書く。
+  // 独自のクレームを ID トークンに加えるときは、`endpoints/token/` の `issue-id-token` ステップと同じく、ここに書く。
 
   const idToken = await generateIdToken({
     payload: idTokenPayload,
-    privateKey: idTokenKey.privateKey,
-    keyId: idTokenKey.keyId,
+    privateKey: idTokenSigningKey.privateKey,
+    keyId: idTokenSigningKey.keyId,
   });
 
   if (responseParams.transactionId !== undefined) {
-    await stores.transactionStore.recordTokenIssued?.(responseParams.transactionId);
+    await deps.transactionStore.recordTokenIssued?.(responseParams.transactionId);
   }
 
   return {
@@ -183,25 +168,90 @@ export async function issueImplicitTokens(input: ImplicitTokensInput): Promise<I
 }
 
 /**
+ * アクセストークンと ID トークンの署名鍵を選んで返す。
+ *
+ * `endpoints/token/` の `select-signing-keys` ステップと同じ方法で選ぶ。
+ * アクセストークンには、汎用の署名鍵の先頭を使う。
+ * ID トークンには、クライアントが `id_token_signed_response_alg` に登録した `alg`（未登録なら RS256）の鍵を、ID トークンの署名鍵から選ぶ（OIDC Dynamic Client Registration 1.0 §2）。
+ *
+ * @throws {AuthorizationError} `server_error`: その `alg` の ID トークンの署名鍵が登録されていないとき。
+ */
+export async function selectImplicitSigningKeys(
+  deps: Pick<ProviderDependencies, 'signingKeys' | 'clientResolver' | 'idTokenSigningKeys'>,
+  responseParams: Pick<AuthorizationResponseParams, 'clientId' | 'redirectUri' | 'state'>,
+): Promise<{ signingKey: SigningKey; idTokenSigningKey: SigningKey }> {
+  const signingKey: SigningKey = deps.signingKeys[0];
+  const client = (await deps.clientResolver.findClient(responseParams.clientId)) as RegisteredClient | null;
+  const requestedAlg = client?.idTokenSignedResponseAlg;
+  try {
+    const idTokenSigningKey = selectSigningKeyByAlg((deps.idTokenSigningKeys as SigningKey[] | undefined) ?? [], requestedAlg);
+    return { signingKey, idTokenSigningKey };
+  } catch {
+    throw new AuthorizationError(
+      AuthorizationErrorCode.ServerError,
+      // `error_description` には二重引用符を含められないので、`alg` を引用符で囲まずに書く（RFC 6749 §4.1.2.1）。
+      `No ID Token signing key registered for alg ${requestedAlg ?? 'RS256'}`,
+      responseParams.redirectUri,
+      responseParams.state,
+    );
+  }
+}
+
+/**
+ * トークンに含める `acr` と `amr` を決めて返す。
+ *
+ * `endpoints/token/` の `resolve-acr-amr` ステップが認可コードに対して行うのと同じ方法で決める。
+ * 要求された `acr` の値は `acr_values` から取り、なければ `claims.id_token.acr.values` から取る（OIDC Core 1.0 §5.5.1.1）。
+ * アプリが `acrResolver` を設定していれば、要求された値を渡し、返った `acr` と `amr` を使う。
+ * `acrResolver` がなければ、要求された値のうち最も優先する値（先頭の値）を `acr` にし、`amr` は含めない。
+ */
+export async function resolveImplicitAcrAmr(
+  deps: Pick<ProviderDependencies, 'acrResolver'>,
+  input: {
+    subject: string;
+    clientId: string;
+    acrValues: AuthorizationResponseParams['acrValues'];
+    claims: AuthorizationResponseParams['claims'];
+  },
+): Promise<{ acr: string | undefined; amr: string[] | undefined }> {
+  const requestedAcrValues = selectRequestedAcrValues(input.acrValues, input.claims);
+  const acrResolver = deps.acrResolver as AcrResolver | undefined;
+  if (acrResolver !== undefined) {
+    const { acr, amr } = await resolveAcrAmr({
+      subject: input.subject,
+      clientId: input.clientId,
+      requestedAcrValues,
+      acrResolver,
+    });
+    return { acr, amr };
+  }
+  return { acr: selectPreferredAcr(requestedAcrValues), amr: undefined };
+}
+
+/**
  * アクセストークンを発行し、レコードを保存して返す。
  *
- * `token/route.ts` の `issue-access-token` と `persist-access-token` のブロックが認可コードに対して行うのと同じ方法で、発行と保存をする（RFC 9068 §2.2、RFC 7662 §2.2）。
+ * `endpoints/token/` の `issue-access-token` ステップと `persist-access-token` ステップが認可コードに対して行うのと同じ方法で、発行と保存をする（RFC 9068 §2.2、RFC 7662 §2.2）。
  * アクセストークンの形式は `config.accessTokenFormat` に従い、JWT か不透明な文字列になる。
  * `response_type=id_token token` のアクセストークンのほか、`hybrid-flow` 機能も、この関数を使い、認可コードと一緒に返すアクセストークンを認可コードと同じグラントで発行する。
  *
  * レコードには、発行のもとになったトランザクションの ID（`transactionId`）も記録する。
  * インプリシットフローには、トランザクションを指す認可コードがないためである。
  */
-export async function issueImplicitAccessToken(input: {
-  signingKey: SigningKey;
-  subject: string;
-  responseParams: AuthorizationResponseParams;
-  grantedScope: string[];
-  grantId: string;
-  issuedAt: number;
-  acr: string | undefined;
-}): Promise<string> {
+export async function issueImplicitAccessToken(
+  deps: Pick<ProviderDependencies, 'config' | 'accessTokenStore'>,
+  input: {
+    signingKey: SigningKey;
+    subject: string;
+    responseParams: AuthorizationResponseParams;
+    grantedScope: string[];
+    grantId: string;
+    issuedAt: number;
+    acr: string | undefined;
+  },
+): Promise<string> {
   const { signingKey, subject, responseParams, grantedScope, grantId, issuedAt, acr } = input;
+  const config: ProviderConfig = deps.config;
 
   // `aud` には OP 自身の UserInfo エンドポイントを必ず含め、要求されたオーディエンスをその後ろに加える（RFC 9068 §3、core の `buildAccessTokenAudience()`）。
   const audience = buildAccessTokenAudience({
@@ -219,14 +269,15 @@ export async function issueImplicitAccessToken(input: {
     issuedAt,
     acr,
   });
-  // `config.accessTokenFormat`（`provider.ts`）に従い、JWT か不透明な文字列のアクセストークンを発行する。
+  const accessTokenIssuer =
+    config.accessTokenFormat === 'opaque' ? createOpaqueAccessTokenIssuer() : createJwtAccessTokenIssuer();
   const accessToken = await accessTokenIssuer.issue({
     payload: accessTokenPayload,
     privateKey: signingKey.privateKey,
     keyId: signingKey.keyId,
   });
 
-  await stores.accessTokenStore.set(accessToken, {
+  await deps.accessTokenStore.set(accessToken, {
     sub: subject,
     clientId: responseParams.clientId,
     scope: grantedScope,

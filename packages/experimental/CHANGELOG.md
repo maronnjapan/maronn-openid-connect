@@ -1,5 +1,12 @@
 # @maronn-openid-connect/experimental
 
+## 0.0.20
+
+### Patch Changes
+
+- df0db0a: core 0.12.1（リクエストオブジェクトの `response_mode` を使う修正）と組み合わせてビルド・テストするパッケージとして、core の peerDependencies の下限を `>=0.12.1 <1.0.0` に上げる。リリース契約に従い、experimental と google-login の互換性情報を同時に公開する。
+- ae4ad91: core 0.13.0（`SessionResolver` と `resolvePromptNoneSession()` の型引数）と組み合わせてビルド・テストするパッケージとして、core の peerDependencies の下限を `>=0.13.0 <1.0.0` に上げる。リリース契約に従い、experimental と google-login の互換性情報を core と同時に公開する。
+
 ## 0.0.19
 
 ### Patch Changes

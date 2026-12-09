@@ -1,5 +1,318 @@
 # @maronn-openid-connect/cli
 
+## 0.18.0
+
+### Minor Changes
+
+- f56cb81: 生成コードの機能のフックに `cors` を足す。機能が `defineFeature({ cors: { allowHeaders, exposeHeaders } })` で挙げたヘッダーを、保護されたエンドポイントの CORS が OP 自身のヘッダーの後ろに加える。`allowHeaders` はブラウザのクライアントに送らせるリクエストヘッダーとして `Access-Control-Allow-Headers` に、`exposeHeaders` は読ませるレスポンスヘッダーとして `Access-Control-Expose-Headers` に入る。対象は Hono、Express、Fastify ではトークンエンドポイント、UserInfo エンドポイントと `cors: 'protected'` で登録したルート、Next.js では `_oidc-provider/http.ts` の `clientCors` を使う Route Handler で、ディスカバリーと JWKS には入らない。
+  
+  あわせて、Hono の `createCorsMiddleware()` の `CorsOptions` と Next.js の `CorsPolicy` に `exposeHeaders` を足す。省くか空にすると `Access-Control-Expose-Headers` を付けない。
+  
+  今の機能はどれも `cors` を使わないので、生成した OP の CORS のヘッダーは変わらない。後のリリースで DPoP の機能が、`DPoP` リクエストヘッダーと、`WWW-Authenticate` などのレスポンスヘッダーをこのフックで挙げる。
+- e1846b2: `--db sql` と `--db kv` の生成コードが、列（KV ではクライアントのレコードの項目）の無いクライアントのメタデータを捨てずに保存し、クライアントを読むときにそのまま返すようにする。後の段で加える DPoP（RFC 9449）の機能が `RegisteredClient` に足すクライアントメタデータ `dpop_bound_access_tokens`（RFC 9449 §5.2）を、どのデータベースでも登録どおりに読めるようにするためである。
+  
+  - `--db sql` の `schema.sql` の `clients` に、NULL を許す `payload TEXT` 列を足す。`registerClient()` は、`defaultMaxAge`、`idTokenSignedResponseAlg`、`userinfoSignedResponseAlg` や、ciba の `backchannelTokenDeliveryMode` のように機能が `RegisteredClient` に足すメタデータを、この列に `RegisteredClient` のメンバーの名前をキーにした JSON のオブジェクト（`{"defaultMaxAge":300}` など）で書き、`findClient()` はそれを `RegisteredClient` に戻す。列のあるメタデータは今までどおり列に書き、列に値があれば `payload` の同じ名前のメンバーより列を優先する。`INSERT` 文などで直に書いた `payload` が JSON のオブジェクトでなければ、`findClient()` はそのクライアントを読むときに、`client_id` を含むエラーを投げる（`client_jwks` の行と同じ）。
+  - `--db kv` のクライアントのレコード（`ClientRecord`）に、省略できる `payload` を足す。中身と読み方は `--db sql` と同じで、残すメタデータが無ければ書かない。
+  - `clientSecret` と公開鍵（`keys`）は `payload` に入れない。JSON で表せない値（関数など）は残らない。
+  
+  これまで `--db sql` と `--db kv` では、上のメタデータを登録しても既定値で動いていた（`default_max_age` による再認証をしない、ID トークンを RS256 で署名する、など）。今後は、こうした列の無いメタデータも、memory のデータベースと同じく登録どおりに効く。起動のたびに `registerClient()` でこうしたメタデータを登録している場合は、新しい生成コードで最初に登録したときから、その値が効く。たとえば `idTokenSignedResponseAlg: 'ES256'` のクライアントは、ES256 の ID トークンの署名鍵が無ければ、RS256 で署名する代わりに `server_error` になる。ciba の `backchannelTokenDeliveryMode` を `ping` か `push` で登録したクライアントは、これまで poll として通っていたが、この OP は poll しか扱わないので、バックチャネル認証リクエストが `unauthorized_client` で拒否されるようになる。列のあるメタデータだけで登録したクライアントは、前と変わらない。
+  
+  `schema.sql` は `CREATE TABLE IF NOT EXISTS` なので、以前の CLI で作った `--db sql` のデータベースに実行し直しても `payload` 列は増えない。新しい生成コードでクライアントを登録したり読んだりする前に、次の文で列を足す。列が無いままだと、クライアントを読む SQL 文が失敗する。
+  
+  ```sql
+  ALTER TABLE clients ADD COLUMN payload TEXT;
+  ```
+  
+  列を足しただけのクライアントは `payload` が NULL なので、これまでどおり読まれる。列の無いメタデータを持たせるには、`registerClient()` で登録し直す。`--db kv` は移行が要らない。`payload` の無い既存のレコードは、これまでどおり読まれる。
+- 53052cd: 拡張機能に `dpop`（OAuth 2.0 Demonstrating Proof of Possession、RFC 9449）を加え、`maronn-oidc generate <framework> --enable dpop` で生成できるようにする。既定は無効で、`--enable dpop` を付けない生成物は変わらない（`.maronn-openid-connect.json` の `features` に `"dpop": false` が増えるだけ）。
+  
+  DPoP は、このリリースから後のリリースにかけて段階的に組み上げる。まずトークンエンドポイントが DPoP proof を検査してアクセストークンをその鍵に束縛し、続いてリフレッシュトークン、UserInfo エンドポイント、認可エンドポイントの `dpop_jkt`、PAR、`dpop_bound_access_tokens`、サーバーが発行する nonce を足していく。このリリースの `--enable dpop` が生成するのは次のものだけで、どのエンドポイントもまだ DPoP proof を検査しないので、トークンはすべて Bearer のまま発行される。ディスカバリーも、DPoP に対応していることを示す `dpop_signing_alg_values_supported`（RFC 9449 §5.1）をまだ返さない。トークンエンドポイントが DPoP proof を検査するリリースで返し始める。
+  
+  - `features/dpop/`（Next.js は `_oidc-provider/features/dpop/`）に、DPoP proof の検査（`proof.ts`、`jwk.ts`、`htu.ts`）と、その設定を生成する。設定は `ProviderConfig` の `dpopSigningAlgValuesSupported`（DPoP proof の署名に受け付ける alg。既定は `jwk.ts` が検証できるすべての非対称の alg）、`dpopProofMaxAgeSeconds`、`dpopProofLeewaySeconds`（DPoP proof の `iat` の範囲。既定はどちらも 60 秒）である。どのファイルも Web Crypto だけを使い、core のほかに package を読み込まないので、インストールするものは増えず、エッジのランタイムでも動く。
+  - クライアントが直接呼ぶエンドポイント（トークン、UserInfo、イントロスペクション、PAR など）の CORS が、`Access-Control-Allow-Headers` に `DPoP` を加え、`Access-Control-Expose-Headers` に `WWW-Authenticate` を出す。
+  
+  あわせて、CLI の拡張機能の定義を「上流の ID プロバイダーを package で取り込むもの」から「実験的ではない、任意で足す機能」に改め、`--help` と README に `dpop` を載せる。`generate` と `setup` が出す拡張機能の案内は、有効にした拡張機能ごとに出す（`--enable dpop` だけのときに Google でログインの案内は出ない）。
+- 2579615: `--enable dpop` で生成したトークンエンドポイントが、DPoP proof（RFC 9449）を検査し、発行するアクセストークンをその鍵に束縛するようにする。
+  
+  - クライアントがトークンリクエストの `DPoP` ヘッダーで DPoP proof を送ると、クライアントの認証の後で proof を検査し（`htm` は POST、`htu` は issuer の `/token`、`iat`、`jti` の再利用、alg と署名）、アクセストークンをその鍵に束縛する。JWT のアクセストークンには `cnf.jkt`（鍵の JWK Thumbprint）が入り、保存するアクセストークンのレコードには `cnf` と `tokenType` が残り、トークンレスポンスの `token_type` は `DPoP` になる。イントロスペクションは、このトークンを `cnf` と `token_type: "DPoP"` で報告する。
+  - 束縛は、認可コード、リフレッシュトークン、機能が答えるグラント（client_credentials、トークン交換、ID-JAG の引き換え、デバイス認可、CIBA）のどれでも同じに行う。ID-JAG を発行するトークン交換は、ID-JAG がアクセストークンではないので束縛しない。
+  - 受け付けない DPoP proof（形式、alg、署名、`htm`、`htu`、`iat`、`jti` のどれかが合わない、使用済み、`DPoP` ヘッダーが複数ある）には、キャッシュさせない 400 の `invalid_dpop_proof`（理由を書いた `error_description` 付き）で応答する。設定の `dpopProofMaxAgeSeconds` か `dpopProofLeewaySeconds` が 0 以上の有限の数でないときは、500 の `server_error` で応答する。
+  - `DPoP` ヘッダーの無いリクエストのトークンとレスポンスは、これまでと同じ Bearer である。
+  - ディスカバリーが `dpop_signing_alg_values_supported`（RFC 9449 §5.1）を返し始める。値は設定の `dpopSigningAlgValuesSupported` のうち検査が検証できる alg で、一つも無ければ項目ごと返さない。
+  - 生成コードには、Hono（Express、Fastify を含む）のトークンエンドポイントのパイプラインに `[verify-dpop-proof]` のステップ（`features/dpop/steps/verify-dpop-proof.ts`）が、Next.js の `token/route.ts` に同じ名前のブロック（`_oidc-provider/features/dpop/token.ts` を呼ぶ）が加わる。
+  
+  この段階では、次のことはまだ行わない。後のリリースで加える。
+  
+  - パブリッククライアントのリフレッシュトークンを鍵に束縛すること（RFC 9449 §5 の MUST）と、束縛した認可コードとリフレッシュトークンを提示されたときに同じ鍵の DPoP proof を求めること。
+  - UserInfo エンドポイントの `Authorization: DPoP`。それまで UserInfo エンドポイントは、鍵に束縛したアクセストークンも Bearer として受け付ける（RFC 9449 §7.2 は、束縛したトークンを Bearer として受け付けてはならないとしている）。
+  - `dpop_bound_access_tokens` と、サーバーが発行する nonce。
+  
+  `dpop` を有効にしない生成物は、トークンエンドポイントのコードの形だけが変わり、振る舞いは変わらない。パイプラインとルートには `const tokenBinding = undefined;` が入り、それを発行のステップや dispatch へ渡す（束縛の無い値なので、トークンとレスポンスは前と同じ）。Next.js の `token/route.ts` は、アクセストークンのペイロード、保存するレコード、`token_type` を `token-binding.ts` の関数で組み立てるようになる。トークンエンドポイントのパイプライン（Hono、Express、Fastify の `endpoints/token/pipeline.ts`）か Next.js の `token/route.ts` に手を加えている場合は、生成し直したあと、その変更を新しい形に移す。
+- 49b22ad: `--enable dpop` で生成したトークンエンドポイントが、パブリッククライアントのリフレッシュトークンを DPoP proof（RFC 9449）の鍵に束縛し、鍵に束縛した認可コードとリフレッシュトークンには同じ鍵の DPoP proof を求めるようにする。
+  
+  - パブリッククライアント（登録した認証方式が `none`）が DPoP proof を送ったトークンリクエストでは、発行するリフレッシュトークンもアクセストークンと同じ鍵に束縛し、保存するリフレッシュトークンのレコードに `cnf.jkt` を残す（RFC 9449 §5 の MUST）。認可コード、リフレッシュトークン、デバイス認可、CIBA のどのグラントで発行するリフレッシュトークンも同じである。束縛していないリフレッシュトークンを DPoP proof 付きでリフレッシュしたときも、新しいリフレッシュトークンをその鍵に束縛する。
+  - コンフィデンシャルクライアントのリフレッシュトークンは、これまでどおり束縛しない。クライアント認証で送り手が限られているためである（RFC 9449 §5）。
+  - 鍵に束縛したリフレッシュトークンと認可コード（レコードの `cnf.jkt`）を提示するトークンリクエストは、同じ鍵の DPoP proof を送らなければならない。DPoP proof が無いか別の鍵の DPoP proof なら、キャッシュさせない 400 の `invalid_grant`（理由を書いた `error_description` 付き）で応答し、認可コードを使用済みにせず、リフレッシュトークンもローテーションしない（RFC 9449 §5 / §10）。使用済みのもの、別のクライアントのもの、見つからないものは、これまでどおりグラントの検証が `invalid_grant` で拒否する。
+  - 束縛の無い認可コードとリフレッシュトークン、`DPoP` ヘッダーの無いリクエストのトークンとレスポンスは、これまでと同じである。
+  - 生成コードには、Hono（Express、Fastify を含む）のトークンエンドポイントのパイプラインに `[validate-dpop-grant-binding]` のステップ（`features/dpop/steps/validate-dpop-grant-binding.ts`）が、Next.js の `token/route.ts` に同じ名前のブロック（`_oidc-provider/features/dpop/token.ts` の `validateDpopGrantBinding()`）が加わる。`[verify-dpop-proof]` のステップは認証したクライアントを受け取り、DPoP proof の鍵の JWK Thumbprint も返すようになった（Hono は `verifyDpopTokenRequest(c, tokenClient)` が `{ dpopJkt, tokenBinding }` を、Next.js は `verifyDpopTokenRequest(request, tokenClient)` が `{ dpopJkt, tokenBinding, dpopRejection? }` を返す）。
+  
+  この段階の生成 OP は、まだ認可コードを鍵に束縛しない。認可リクエストの `dpop_jkt`（RFC 9449 §10）と PAR の `DPoP` ヘッダーは、後のリリースで加える。それまで認可コードの照合が効くのは、認可トランザクションに `cnf` を入れるよう手を加えた場合だけである。UserInfo エンドポイントの `Authorization: DPoP`、`dpop_bound_access_tokens`、サーバーが発行する nonce も後のリリースである。
+  
+  `dpop` を有効にしない生成物は、トークンエンドポイントのコメントだけが変わる。トークンエンドポイントのパイプライン（Hono、Express、Fastify の `endpoints/token/pipeline.ts`）か Next.js の `token/route.ts` に手を加えている場合は、生成し直したあと、その変更を新しい形に移す。
+- c2bf0b0: `--enable dpop` で生成した UserInfo エンドポイントが、DPoP（RFC 9449）の認証スキームで提示したアクセストークンを受け付け、DPoP の鍵に束縛したアクセストークンを Bearer としては受け付けないようにする。
+  
+  - `Authorization: DPoP <アクセストークン>` と、`DPoP` ヘッダーの DPoP proof を送ったリクエストでは、DPoP proof を検査し（`htm` はリクエストのメソッド、`htu` は issuer の `/userinfo`、`ath` はそのアクセストークンのハッシュ。RFC 9449 §4.3 / §7）、アクセストークンがその鍵に束縛されている（保存したレコードの `cnf.jkt` が DPoP proof の鍵の JWK Thumbprint と同じ）ときだけクレームを返す（RFC 9449 §7.1）。
+  - DPoP proof が無いか受け付けないときは 401 の `invalid_dpop_proof`、アクセストークンが DPoP proof の鍵に束縛されていない（束縛が無い、別の鍵）ときは 401 の `invalid_token` で応答する。`Authorization: DPoP` の値が一つの token68 でない（`DPoP` だけ、空白やコンマを含む値）ときと、フォームのボディの `access_token` も送ったときは 400 の `invalid_request` で応答する（RFC 9449 §7.1、RFC 6750 §2 / §3.1）。どれも理由を書いた `error_description` 付きで、キャッシュさせない。
+  - DPoP スキームで提示したリクエストの失敗には、`WWW-Authenticate` の `Bearer realm="UserInfo"` の後ろに、受け付ける alg を並べた DPoP のチャレンジ（`DPoP algs="ES256 …"`）を足し、エラーの情報はそのチャレンジに入れる（RFC 9449 §7.1 / §7.2）。期限切れのトークンや `openid` スコープの無いトークンなど、トークンを取得した後の失敗も同じである。`algs` は、`dpopSigningAlgValuesSupported` のうち検査できる alg で、Discovery の `dpop_signing_alg_values_supported` と同じである。
+  - DPoP の鍵に束縛したアクセストークンを Bearer（`Authorization: Bearer` か、フォームのボディの `access_token`）で提示したリクエストは、401 の `invalid_token` で拒否する（RFC 9449 §7.2 の MUST）。Bearer で提示したので、エラーの情報は Bearer のチャレンジに入る。トークンを束縛した鍵の照らし合わせ（この項と上の項の `invalid_token`）は、期限、`openid` スコープ、`aud` の検査の後に行うので、それらに通らないトークンへの答えはこれまでと同じエラー（`openid` スコープが無ければ 403 の `insufficient_scope`）である。
+  - `Authorization: DPoP` を送らないリクエストのうち、DPoP の鍵に束縛していないアクセストークンを Bearer で提示したものと、アクセストークンを提示しないものへの答えは、`WWW-Authenticate` が `Bearer realm="UserInfo"` だけなのも含めて、これまでと同じである。
+  - 生成コードには、Hono（Express、Fastify を含む）の UserInfo エンドポイントのパイプラインに `[read-dpop-access-token]`（`features/dpop/steps/read-dpop-access-token.ts` の `readDpopUserInfoRequest(c, challenges)`）と `[verify-dpop-access-token]`（`features/dpop/steps/verify-dpop-access-token.ts` の `verifyDpopUserInfoAccess(tokenInfo, dpopJkt)`）のステップが、Next.js の `userinfo/route.ts` に同じ名前のブロック（`_oidc-provider/features/dpop/userinfo.ts` の `readDpopUserInfoRequest(request, challenges)` と `verifyDpopUserInfoAccess(tokenInfo, dpopJkt)`）が加わる。どちらも、保護されたリソースの検査を集めた `features/dpop/resource.ts` を呼ぶ。DPoP の検査のエラーコード（`DpopErrorCode`）に `invalid_token` と `invalid_request` が加わる。
+  
+  この段階で止めたリリースは、RFC 9449 の MUST のうち、認可コードの鍵への束縛をまだ満たさない。認可リクエストの `dpop_jkt` を読まないので、トークンリクエストの DPoP proof の鍵がそれと違っても拒否しない（§10）。`par` と一緒に有効にしても、PAR の `dpop_jkt` と `DPoP` ヘッダーを受け付けない（§10.1）。どちらも後のリリースで加える。`dpop_bound_access_tokens`（§5.2）、サーバーが発行する nonce（§8 / §9）、認証情報の無いリクエストと Bearer のトークンの失敗にも DPoP のチャレンジを並べること（§7.2 の RECOMMENDED）も後のリリースである。
+  
+  `dpop` を有効にしない生成物は、UserInfo エンドポイントの `[parse-access-token]` の前に `const dpopAccessToken = undefined;` が入り、アクセストークンを `dpopAccessToken ?? (await …)` で決めるようになる（答えは変わらない）。UserInfo エンドポイントのパイプライン（Hono、Express、Fastify の `endpoints/userinfo/pipeline.ts`）か Next.js の `userinfo/route.ts` に手を加えている場合は、生成し直したあと、その変更を新しい形に移す。
+- b0b6ee1: `--enable dpop` で生成した UserInfo エンドポイントが、失敗の応答の `WWW-Authenticate` に、Bearer のチャレンジと並べて DPoP のチャレンジを返すようにする（RFC 9449 §7.2 の RECOMMENDED）。
+  
+  - チャレンジを付けて答えるどの失敗にも、`Bearer realm="UserInfo"` の後ろに、受け付ける alg を並べた DPoP のチャレンジ（`DPoP algs="ES256 …"`）を並べる。エラーの情報（`error` と `error_description`）は、トークンを提示したスキームのチャレンジだけが伝える。
+    - アクセストークンを提示しないリクエスト（Bearer でも DPoP でもない `Authorization` を含む）: `Bearer realm="UserInfo", DPoP algs="…"`（どちらもエラーを伝えない。RFC 9449 Figure 17）。
+    - Bearer（`Authorization: Bearer` かフォームのボディの `access_token`）で提示したトークンの失敗: `Bearer realm="UserInfo", error="…", error_description="…", DPoP algs="…"`（RFC 9449 Figure 18）。DPoP の鍵に束縛したアクセストークンを Bearer で提示したときの 401 の `invalid_token` も、この形である。
+    - DPoP スキームで提示したトークンの失敗は、これまでどおり `Bearer realm="UserInfo", DPoP algs="…", error="…", error_description="…"` である。
+    - ステータスと JSON のボディは変わらない。読めないボディの 400 と、サーバーの誤りの 500 / 503 には、これまでどおりチャレンジを付けない。`WWW-Authenticate` を一つのチャレンジとして読むクライアントは、コンマで並んだ複数のチャレンジを読めるようにする（RFC 9110 §11.6.1）。
+  - Bearer と DPoP の両方でアクセストークンを送ったリクエストは、400 の `invalid_request`（`Multiple access token methods are not allowed`）で拒否し、両方のチャレンジにエラーの情報を入れる（RFC 9449 Figure 19）。
+    - `Authorization` のフィールドを Bearer と DPoP の二つ送ったリクエスト（Fetch の `Headers` は一つの値にコンマでつなぐ）。これまでは、`Bearer X, DPoP X` は 401 の `invalid_token`、`DPoP X, Bearer X` は DPoP のチャレンジだけがエラーを伝える 400 だった。
+    - `Authorization: DPoP` とフォームのボディの `access_token` の両方で送ったリクエスト。400 の `invalid_request` は変わらず、これまで DPoP のチャレンジだけに入れていたエラーを、Bearer のチャレンジにも入れる。`Authorization: DPoP` にトークンが無いか、token68 でない値のときも同じである（これまでは、DPoP のチャレンジだけがその形の誤りを伝える 400 だった）。
+    - Bearer のヘッダーとフォームのボディの両方で送ったリクエストは、どちらも Bearer の方法なので、これまでどおり Bearer のチャレンジだけがエラーを伝える。
+    - 二つの `Authorization` を検出できるのは、ランタイムが二つの値をつないで渡すとき（Cloudflare Workers、`@hono/node-server`）である。Node.js の `http` モジュールは二つ目の `Authorization` を捨てるので、そのヘッダーから `Request` を作るランタイム（生成する Express と Fastify のアダプタ、`runtime = 'nodejs'` で動く Next.js の UserInfo のルートなど）では、最初のフィールドのスキームのリクエストとして答える。
+  - 生成コードでは、`readDpopUserInfoRequest()`（Hono、Express、Fastify では `[read-dpop-access-token]` のステップの `features/dpop/steps/read-dpop-access-token.ts`、Next.js では `userinfo/route.ts` の `[read-dpop-access-token]` のブロックが呼ぶ `_oidc-provider/features/dpop/userinfo.ts`）が DPoP のチャレンジを先に足し、`features/dpop/resource.ts` の `namesBearerAndDpopSchemes(authorizationHeader)` と `features/dpop/error-responses.ts` の `ambiguousUserInfoRequestError()` で両方のスキームのリクエストを拒否する。ステップのラベルは「DPoP のチャレンジを並べ、DPoP スキームのアクセストークンを読んで DPoP proof を検証する」になる。
+  
+  この段階で止めたリリースも、RFC 9449 の MUST のうち、認可コードの鍵への束縛をまだ満たさない。認可リクエストの `dpop_jkt` を読まないので、トークンリクエストの DPoP proof の鍵がそれと違っても拒否しない（§10）。`par` と一緒に有効にしても、PAR の `dpop_jkt` と `DPoP` ヘッダーを受け付けない（§10.1）。どちらも後のリリースで加える。`dpop_bound_access_tokens`（§5.2）と、サーバーが発行する nonce（§8 / §9）も後のリリースである。
+  
+  `dpop` を有効にしない生成物は、UserInfo エンドポイントのパイプライン（Hono、Express、Fastify の `endpoints/userinfo/pipeline.ts`）と Next.js の `userinfo/route.ts` の先頭のコメントだけが変わり、答えは変わらない（`WWW-Authenticate` も `Bearer realm="UserInfo"` のチャレンジだけのままである）。
+- 9b923f4: `--enable dpop` で生成した認可エンドポイントが、認可リクエストの `dpop_jkt`（DPoP の鍵の JWK Thumbprint、RFC 9449 §10）を読み、そこから発行する認可コードをその鍵に束縛するようにする。
+  
+  - `dpop_jkt` を付けた認可リクエストから発行した認可コード（SSO、同意画面、ハイブリッドフローのどれでも）は、トークンエンドポイントで、同じ鍵の DPoP proof を送った交換だけが使える。DPoP proof が無い交換と別の鍵の交換は 400 の `invalid_grant` で拒否する（RFC 9449 §10 の MUST）。拒否した交換では、認可コードを使用済みにしない。
+  - `dpop_jkt` は、クエリ（`POST` ではボディ）、検証した Request Object、`par` と一緒に有効にしたときは PAR のボディで送ったパラメータのどれからでも読む。Request Object に `dpop_jkt` があれば、クエリの値より優先する（OIDC Core 1.0 §6.1）。
+  - 値は、SHA-256 の JWK Thumbprint を正規の base64url にした 43 文字でなければならない。それ以外の値は、`state` と `iss` を付けた `invalid_request`（`dpop_jkt must be a base64url SHA-256 JWK Thumbprint`）でクライアントへリダイレクトする。空の値は省略と同じに扱う（RFC 6749 §3.1）。
+  - `dpop_jkt` の無い認可リクエストへの答えは、これまでと同じである。
+  - 生成コードには、Hono（Express、Fastify を含む）の認可エンドポイントのパイプラインに `[validate-dpop-jkt]` のステップ（`features/dpop/steps/validate-dpop-jkt.ts` の `validateDpopJktParameter(validatedRequest, params, requestObjectClaims)`）が、Next.js の `authorize/route.ts` に同じ名前のブロック（`_oidc-provider/features/dpop/authorize.ts` の `validateDpopJktParameter(request, requestParams, requestObjectClaims)`）が加わる。どちらも、`features/dpop/binding.ts` の `parseDpopJkt(value)` で値を確かめる。
+  
+  この段階で止めたリリースは、RFC 9449 の MUST のうち、PAR の `DPoP` ヘッダーをまだ満たさない。`par` と一緒に有効にしても、PAR のリクエストの `DPoP` ヘッダーの DPoP proof を検査せず、その鍵に認可コードを束縛しない（§10.1）。また、PAR のボディの形の正しくない `dpop_jkt` を PAR エンドポイントは受け付け、認可エンドポイントで `invalid_request` になる（プッシュしたリクエストを認可エンドポイントと同じに検証する RFC 9126 §2.1 に、`dpop_jkt` だけまだ合わない）。どちらも後のリリースで加える。`dpop_bound_access_tokens`（§5.2）と、サーバーが発行する nonce（§8 / §9）も後のリリースである。
+  
+  `dpop` を有効にしない生成物は、認可エンドポイントの `[create-transaction]` の前に `const codeConfirmation = undefined;` が入り、トランザクションを作る処理に渡すようになる（Hono、Express、Fastify では `createAuthorizationTransaction()` の 4 番目の引数、Next.js では `createAuthTransaction()` の結果に重ねる `confirmationRecordOf({ cnf: codeConfirmation })`。答えは変わらない）。認可エンドポイントのパイプライン（Hono、Express、Fastify の `endpoints/authorize/pipeline.ts`）か Next.js の `authorize/route.ts` に手を加えている場合は、生成し直したあと、その変更を新しい形に移す。
+- ca48a64: `--enable dpop` を `--enable par` と一緒に指定して生成した PAR エンドポイントが、リクエストの `DPoP` ヘッダーの DPoP proof を検査し、その鍵の JWK Thumbprint をプッシュした認可リクエストの `dpop_jkt` として保存するようにする（RFC 9449 §10.1）。
+  
+  - `DPoP` ヘッダーを付けて PAR でプッシュした認可リクエストの `request_uri` から発行した認可コードは、トークンエンドポイントで、同じ鍵の DPoP proof を送った交換だけが使える。DPoP proof の無い交換と別の鍵の交換は 400 の `invalid_grant` で拒否する（RFC 9449 §10.1 の MUST）。
+  - DPoP proof は、`htm` をリクエストのメソッド、`htu` を issuer の `/par` にして、トークンエンドポイントと同じに検査する。受け付けない DPoP proof（`htu` の違い、二つの `DPoP` ヘッダー、使い終えた `jti` など）は 400 の `invalid_dpop_proof`（理由を書いた `error_description` 付き、`Cache-Control: no-cache, no-store`）で拒否し、リクエストを保存しない。クライアントの認証に失敗したリクエストの DPoP proof は検査せず、その `jti` も覚えない。
+  - ボディの `dpop_jkt` と `DPoP` ヘッダーの両方を送ったリクエストは、同じ鍵なら受け付け、違えば 400 の `invalid_dpop_proof`（`dpop_jkt does not match the key of the DPoP proof`）で拒否する（RFC 9449 §10.1 の MUST）。
+  - PAR エンドポイントは、プッシュした `dpop_jkt` の形も認可エンドポイントと同じに確かめ、JWK Thumbprint の形でない値を 400 の `invalid_request`（`dpop_jkt must be a base64url SHA-256 JWK Thumbprint`）で拒否する（RFC 9126 §2.1）。これまでは 201 で受け付け、認可エンドポイントで `invalid_request` になっていた。空の値は省略と同じに扱い、`DPoP` ヘッダーがあればその鍵で置き換える。
+  - `DPoP` ヘッダーの無いリクエストは、これまでどおり、ボディの `dpop_jkt`（あれば）ごとそのまま保存する。
+  - 生成コードには、Hono（Express、Fastify を含む）の PAR エンドポイントのパイプライン（`features/par/endpoints/par/pipeline.ts`）に `[bind-pushed-dpop-key]` のステップ（`features/dpop/steps/bind-pushed-dpop-key.ts` の `bindPushedDpopKey(c, pushedParams)`）が、Next.js の `(par)/par/route.ts` に同じ名前のブロック（`_oidc-provider/features/dpop/par.ts` の `bindPushedDpopKey(request, pushedParams)`）が加わる。鍵の照らし合わせは `features/dpop/binding.ts` の `resolvePushedDpopJkt(dpopJkt, proofJkt)` が行う。`dpop` を有効にして `par` を有効にしない生成物にも、`bindPushedDpopKey` の二つのファイルは入るが、PAR エンドポイントがないので、どこからも呼ばれない。
+  
+  これで、RFC 9449 §10.1 の二つの方法（ボディの `dpop_jkt` と `DPoP` ヘッダー）の両方を受け付け、鍵が違うリクエストを拒否する。クライアントのメタデータ `dpop_bound_access_tokens`（§5.2）と、サーバーが発行する nonce（§8 / §9）は後のリリースで加える。
+  
+  `dpop` を有効にしない生成物（`par` を有効にしたもの）は、PAR エンドポイントのクライアントの認証の後に `const dpopBoundParams = undefined;` が入り、検証と保存に `dpopBoundParams ?? pushedParams` を渡すようになる（答えは変わらない）。PAR エンドポイントのパイプライン（Hono、Express、Fastify の `features/par/endpoints/par/pipeline.ts`）か Next.js の `(par)/par/route.ts` に手を加えている場合は、生成し直したあと、その変更を新しい形に移す。
+- b3d2eea: `--enable dpop` で生成したトークンエンドポイントが、クライアントのメタデータ `dpop_bound_access_tokens`（RFC 9449 §5.2）を `true` で登録したクライアントの、`DPoP` ヘッダーの無いトークンリクエストを拒否するようにする（RFC 9449 §5.2 の MUST）。
+  
+  - クライアントは、`registerClient()` に `dpopBoundAccessTokens: true` を渡して登録する（`features/dpop/config.ts` が `RegisteredClient` に足すメンバー）。メモリ、SQL、KV のどのデータベースにも残る。SQL と KV では、列や項目の無いメタデータとしてクライアントの `payload` に入るので、`clients.payload` 列を足していない `--db sql` のデータベースでは、先に `ALTER TABLE clients ADD COLUMN payload TEXT;` を実行する。
+  - そのクライアントの `DPoP` ヘッダーの無いトークンリクエストは、キャッシュさせない 400 の `invalid_dpop_proof`（`This client must send a DPoP proof with every token request`）で拒否する。クライアントの認証の直後、どのグラントよりも先に確かめるので、認可コード、リフレッシュトークン、client_credentials、デバイス認可、CIBA、トークン交換、ID-JAG のどのグラントも同じで、拒否したリクエストでは認可コードを使用済みにせず、リフレッシュトークンもローテーションしない。クライアントの認証に失敗したリクエストは、これまでどおり 401 の `invalid_client` である。
+  - エラーコードは RFC 9449 §5.2 が決めていないので、DPoP proof の失敗と同じ `invalid_dpop_proof` にした。
+  - DPoP proof を送ったリクエストは、これまでどおり DPoP proof を検査し、トークンをその鍵に束縛する。`dpopBoundAccessTokens` を省いたクライアントと `false` のクライアントには、これまでどおり DPoP proof の無いリクエストにも Bearer トークンを発行する。`true` 以外の値（文字列の `"true"` など）は `false` として扱う。
+  - 動的クライアント登録で登録したクライアントは、登録したメタデータ（`registrationMetadata`）の `dpop_bound_access_tokens` を読む。動的クライアント登録がこの値を検証して登録するのは後のリリースで、それまでは、動的クライアント登録の設定の `customClientMetadata` に `dpop_bound_access_tokens` の検証関数を足した場合だけ、登録したメタデータに残る。
+  - 生成コードには、`features/dpop/binding.ts`（Next.js は `_oidc-provider/features/dpop/binding.ts`）に `dpopBoundAccessTokensOf(client)` と `requireDpopProofForClient(dpopBoundAccessTokens, proof)` が加わり、トークンエンドポイントの `[verify-dpop-proof]` のステップ（Hono の `verifyDpopTokenRequest(c, tokenClient)`、Next.js の `verifyDpopTokenRequest(request, tokenClient)`）がこれらを呼ぶ。`verifyDpopTokenRequest` の引数と戻り値の形は変わらない。
+  
+  `dpop_bound_access_tokens` を登録したクライアントでも、認可エンドポイントが返すアクセストークン（Implicit Flow の `id_token token`、Hybrid Flow の `code token` など）は Bearer のままである。RFC 9449 §5.2 の要件はトークンリクエストに対するものだからである。サーバーが発行する nonce（§8 / §9）は後のリリースで加える。
+  
+  `dpop` を有効にしない生成物は、トークンエンドポイントのコメントだけが変わる。
+- 846756f: `--enable dpop` と `--enable dynamic-client-registration` を一緒に指定して生成したクライアント登録エンドポイント（`POST /register`）が、クライアントメタデータ `dpop_bound_access_tokens`（RFC 9449 §5.2）を検証して登録し、201 のレスポンスで返すようにする。
+  
+  - 値は真偽値で、省略すると `false` を登録して返す。そのため `dpop` を有効にした OP では、この値を送らない登録の 201 のボディにも `"dpop_bound_access_tokens": false` が加わる。
+  - 真偽値でない値（文字列の `"true"`、数、`null` など）は、何も保存せずに、キャッシュさせない 400 の `invalid_client_metadata`（`dpop_bound_access_tokens must be a boolean`）で拒否する。ほかのメタデータの誤りは先に答え、登録数の上限（429）より先にこの誤りを答える。
+  - `true` で登録したクライアントは、登録したメタデータ（`registrationMetadata`）にこの値を持つので、トークンエンドポイントは、そのクライアントの `DPoP` ヘッダーの無いトークンリクエストを 400 の `invalid_dpop_proof` で拒否する。これまで、動的クライアント登録はこの値を理解しないメタデータとして捨てていた。
+  - ソフトウェアステートメントの値は、平文の値より優先する。動的クライアント登録の設定の `customClientMetadata` に `dpop_bound_access_tokens` の検証関数を置いている場合は、その関数が返した値（`undefined` を返したときはリクエストの値）を検証して登録するので、すべての動的登録クライアントを `true` にする関数などはそのまま使える。その関数が真偽値でない値を返すと、登録は 400 の `invalid_client_metadata` になる。
+  - 生成コードには、`features/dpop/steps/validate-dpop-client-metadata.ts`（Next.js は `_oidc-provider/features/dpop/register.ts`）の `registerDpopClientMetadata()` が加わり、登録エンドポイントの `[validate-dpop-client-metadata]` ブロックがこれを呼ぶ。このファイルは、`dynamic-client-registration` を有効にしない OP にも生成されるが、どこからも呼ばれない。
+  
+  Next.js の生成物では、`(dynamic-client-registration)/register/route.ts` の処理を Hono のパイプラインと同じステップのブロックに分け、隣に `endpoint.ts` を加える（答えは変わらない）。`route.ts` に手を加えている場合は、生成し直したあと、その変更を新しいブロックへ移す。
+  
+  `dpop` を有効にしない生成物では、登録への答えは変わらない。生成コードは、上の Next.js のブロックの分割のほか、Hono、Express、Fastify の `features/dynamic-client-registration/endpoints/register/pipeline.ts` と Next.js の `route.ts` に `const dpopClient = undefined;` とそれを渡す引数が加わり、コメントとステップのメタデータが変わる。サーバーが発行する nonce（§8 / §9）は後のリリースで加える。
+- ad6c730: `--enable dpop` で生成する DPoP の機能に、サーバーが発行する DPoP の nonce（RFC 9449 §8 / §9）を作って確かめる仕組みを加える。このリリースでは、どのエンドポイントも nonce を求めず、`DPoP-Nonce` ヘッダーも返さないので、OP の応答は変わらない。
+  
+  - `features/dpop/nonce.ts`（Next.js は `_oidc-provider/features/dpop/nonce.ts`）が加わる。nonce はサーバーに状態を持たず、発行した時刻と 12 バイトの乱数に、秘密の鍵での HMAC-SHA256（発行したサーバーの役割と issuer も入れる）を付けたもので、`issueDpopNonce()` が作り、`verifyDpopNonce()` が確かめる。データベースのテーブルやキーは増えない。認可サーバーの nonce は保護されたリソースで受け付けず、保護されたリソースの nonce は認可サーバーで受け付けない。
+  - `features/dpop/proof.ts` の `verifyDpopRequestProof()` の `target`（`DpopProofTarget`）に、省略できる `nonceServer`（`'authorization-server'` か `'resource-server'`）が加わる。渡すと、DPoP proof の `nonce` がそのサーバーの最近の nonce であることを、`jti` を消費する前に確かめ（`validateDpopProofNonce()`）、無いか受け付けないときは `use_dpop_nonce` の `DpopError` を投げる。省略すれば、これまでどおり `nonce` は確かめない。DPoP の検査のエラーコード（`DpopErrorCode`）に `use_dpop_nonce` が加わる。
+  - 設定 `ProviderConfig.dpopNonceLifetimeSeconds`（nonce を発行から受け付ける秒数）が加わり、dpop の機能が既定の 120 を与える。
+  - nonce の秘密は、Hono、Express、Fastify では `createApp()` / `applyOidc()` に渡す `OidcProviderOptions.dpopNonceSecret`（省略できる）で、dpop の機能がリクエストごとにリクエストコンテキストの `dpopNonceSecret` に入れる。Next.js では環境変数 `OIDC_DPOP_NONCE_SECRET` である。どちらも UTF-8 で 32 バイト以上にし、複数のインスタンスで動かすときはすべてに同じ秘密を与える。秘密が無ければ、インスタンスごと（Workers の Hono では isolate ごと、Node.js の Hono、Express、Fastify ではプロセスごと、Next.js では `next start` のプロセスかサーバーレスの関数のインスタンスごと）に乱数の鍵を作るので、その nonce は、発行したインスタンスのほかと、再起動した後のインスタンスでは受け付けられない。
+  - 秘密が 32 バイトより短いときと、`dpopNonceLifetimeSeconds` が 0 以上の有限の数でないときは、nonce を確かめるときに `Error` を投げる（設定の誤り）。
+  
+  nonce を求めるかどうかの設定と、トークンエンドポイント、PAR エンドポイント、UserInfo エンドポイントが nonce を求めて `DPoP-Nonce` ヘッダーで渡すこと（RFC 9449 §8 / §9）は、後のリリースで加える。nonce を使うかどうかはサーバーが選べる（RFC 9449 §8 / §9 の MAY）ので、nonce を求めないことは RFC 9449 に反しない。
+  
+  `dpop` を有効にしない生成物は変わらない。
+- 61f10c2: `--enable dpop` で生成する OP の認可サーバー（トークンエンドポイントと PAR エンドポイント）が、設定すれば DPoP proof にサーバーの nonce を求めるようにする（RFC 9449 §8）。
+  
+  - 設定 `ProviderConfig.dpopNonceRequiredAtAuthorizationServer` が加わる（既定は `false`）。Next.js では環境変数 `OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER` を `1` にすると `true` になる。
+  - `true` のとき、トークンエンドポイントと PAR エンドポイントは、`DPoP` ヘッダーのあるリクエストには、リクエストを解析した後のどのレスポンス（200・201 もエラーも）にも、次の DPoP proof に入れる nonce を `DPoP-Nonce` ヘッダーで一つ付ける（解析が先に答える 400 の `invalid_request` と、`DPoP` ヘッダーが二つあるか値が空か空白を含むときの 400 の `invalid_dpop_proof` には付けない）。DPoP proof に `nonce` が無いか、認可サーバーが `dpopNonceLifetimeSeconds` 秒（既定は 120）の間に発行した nonce でなければ、400 の `use_dpop_nonce` で拒否する（`error_description` は、無いときは `Authorization server requires nonce in DPoP proof`）。保護されたリソースの nonce は受け付けない。二つのエンドポイントは同じ認可サーバーなので、どちらで渡した nonce もどちらでも使える。
+  - nonce は、クライアントの認証の前のブロック（`[require-dpop-nonce]`、PAR では `[require-pushed-dpop-nonce]`）が、DPoP proof を署名を確かめずに分解し、そのクレームを読んで確かめる。そのため、nonce で拒否したリクエストの `private_key_jwt` のクライアントアサーションは消費されず、クライアントは同じクライアントアサーションでやり直せる。DPoP proof の署名とほかのクレームは、これまでどおりクライアントの認証の後で確かめ、そこでも nonce を署名と一緒に確かめ直す。
+  - `true` のときに変わるエラーの順: `DPoP` ヘッダーが一つの DPoP proof の形でないリクエスト（二つある、値が空か空白を含む、JWS のコンパクト形式でない、JOSE ヘッダーの `typ` が `dpop+jwt` でない、`alg` か `jwk` が無い、`crit` がある）は 400 の `invalid_dpop_proof` で、nonce の無い DPoP proof を送ったリクエストは 400 の `use_dpop_nonce` で、クライアントの認証の検査より前に答える。クライアントの認証に失敗するリクエストにも、401 の `invalid_client` ではなくこれらで答える。PAR エンドポイントでは、`request_uri` か `request` をプッシュしたリクエストにも、400 の `invalid_request` ではなくこれらで答える（この拒否はクライアントの認証のブロックにあるため）。
+  - PAR エンドポイントは、クライアントの認証の後の DPoP proof の検査が `use_dpop_nonce` を投げたときも 400 で答える（PAR のエラーと同じ形で `no-cache, no-store`）。
+  - `false` のとき（既定）は、`DPoP-Nonce` を返さず、DPoP proof の `nonce` クレームも確かめないので、トークンと PAR の応答は、下に書く CORS の `Access-Control-Expose-Headers` のほかはこれまでと同じである。`DPoP` ヘッダーの無いリクエストには、設定によらず nonce を渡さず、求めもしない。
+  - 秘密は、Hono、Express、Fastify では `createApp()` / `applyOidc()` の `dpopNonceSecret`、Next.js では環境変数 `OIDC_DPOP_NONCE_SECRET` で与え、複数のインスタンスで動かすときはすべてに同じ秘密（32 バイト以上）を与える。秘密が無いと、インスタンスごと（Workers の Hono では isolate ごと、Node.js の Hono、Express、Fastify ではプロセスごと、Next.js では `next start` のプロセスかサーバーレスの関数のインスタンスごと）の鍵で nonce を作るので、ほかのインスタンスに届いたやり直しは、また `use_dpop_nonce` で拒否される。`true` で秘密が 32 バイトより短いときは、`DPoP` ヘッダーのあるリクエストに 500 の `server_error` で答える。
+  
+  生成コードの変更:
+  
+  - dpop の機能を有効にすると、クライアントが直接呼ぶエンドポイント（トークン、UserInfo、PAR など）の CORS の `Access-Control-Expose-Headers` が `WWW-Authenticate,DPoP-Nonce` になる（これまでは `WWW-Authenticate`）。設定によらず、DPoP を使わないリクエストへのレスポンスでも変わる。
+  - `features/dpop/server-nonce.ts`（`requireDpopNonce()`、`authorizationServerNonceOf()`）、`features/dpop/steps/require-dpop-nonce.ts`（`requireTokenDpopNonce()`）、`features/dpop/steps/require-pushed-dpop-nonce.ts`（`requirePushedDpopNonce()`）が加わる。Next.js では `_oidc-provider/features/dpop/server-nonce.ts` が加わり、`token.ts` に `requireTokenDpopNonce()`、`par.ts` に `requirePushedDpopNonce()` が加わる。`error-responses.ts` に、PAR エンドポイントの DPoP の失敗を 400 の JSON にする `parEndpointRejectionOf()` が加わり、`bindPushedDpopKey()` もそれを使う。PAR のファイルは、par の機能が無くても生成されるが、どこからも呼ばれない。
+  - Next.js の `_oidc-provider/http.ts` に、ブロックがレスポンスに付けるヘッダーを預ける `setResponseHeader()` が加わり、`withCors()` が、同じリクエストへのレスポンスにそれを付ける。dpop を有効にしない生成物にも入るが、何も預けなければレスポンスは変わらない。`http.ts` を書き換えて使っている OP は、新しく生成した dpop の機能のファイルを使う前に、`setResponseHeader()` と、`withCors()` でそれを付ける行を写す（無いと `server-nonce.ts` がコンパイルできない）。
+  - トークンエンドポイントと PAR エンドポイントの先頭のコメント、`endpoint.ts` の JSDoc（Next.js はルートの JSDoc も）に、nonce のブロックの説明が加わる。dpop を有効にしない生成物では、変わるのはこのコメントと `http.ts` だけである。
+  - 生成したトークンエンドポイント（Hono 系の `endpoints/token/pipeline.ts`、Next.js の `token/route.ts` と `token/endpoint.ts`）や PAR エンドポイントを書き換えて使っていて、nonce のブロックを足さずに `dpopNonceRequiredAtAuthorizationServer` を `true` にすると、nonce を渡さないまま DPoP proof の検査が nonce を求め、DPoP のリクエストがすべて `use_dpop_nonce` で拒否される。設定を `true` にする前に、新しく生成したエンドポイントからブロックを写す。
+  
+  保護されたリソース（UserInfo エンドポイント）は、まだ nonce を求めない（RFC 9449 §9）。nonce を使うかどうかはサーバーが選べる（RFC 9449 §8 / §9 の MAY）ので、これは RFC 9449 に反しない。
+- e8d5c47: `--enable dpop` で生成する OP の保護されたリソース（UserInfo エンドポイント）が、設定すれば DPoP proof にサーバーの nonce を求めるようにする（RFC 9449 §9）。
+  
+  - 設定 `ProviderConfig.dpopNonceRequiredAtResourceServer` が加わる（既定は `false`）。Next.js では環境変数 `OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER` を `1` にすると `true` になる。
+  - `true` のとき、UserInfo エンドポイントは、`Authorization: DPoP` でアクセストークンを提示したリクエストには、そのスキームを読んだ後のどのレスポンス（200 もエラーも）にも、次の DPoP proof に入れる nonce を `DPoP-Nonce` ヘッダーで一つ付ける（`Authorization` に Bearer と DPoP を並べたリクエストへの 400、Next.js で署名鍵を読み込めないときの 503、秘密が 32 バイトより短いときの 500 には付けない）。`DPoP` ヘッダーの無い DPoP スキームのリクエストへの 401 の `invalid_dpop_proof` にも付ける。
+  - DPoP proof に `nonce` が無いか、保護されたリソースが `dpopNonceLifetimeSeconds` 秒（既定は 120）の間に発行した nonce でなければ、401 の `use_dpop_nonce` で拒否し、エラーは `DPoP` のチャレンジが伝える（`nonce` が無いときは `WWW-Authenticate: Bearer realm="UserInfo", DPoP algs="…", error="use_dpop_nonce", error_description="Resource server requires nonce in DPoP proof"`）。nonce は、DPoP proof の検査が署名と `htm`・`htu`・`iat` を確かめた後、`ath` の前に確かめ、nonce で拒否した DPoP proof の `jti` は覚えない。
+  - 保護されたリソースの nonce と認可サーバー（トークンエンドポイントと PAR エンドポイント）の nonce は別のもので、UserInfo エンドポイントは認可サーバーの nonce を、認可サーバーは UserInfo エンドポイントの nonce を受け付けない。
+  - Bearer で提示したリクエストとトークンの無いリクエストには、設定によらず nonce を渡さず、求めもしない。
+  - `false` のとき（既定）は、`DPoP-Nonce` を返さず、DPoP proof の `nonce` クレームも確かめないので、UserInfo の応答はこれまでと同じである。
+  - 秘密は認可サーバーの nonce と同じもの（Hono、Express、Fastify では `createApp()` / `applyOidc()` の `dpopNonceSecret`、Next.js では環境変数 `OIDC_DPOP_NONCE_SECRET`）を使う。複数のインスタンスで動かすときはすべてに同じ秘密（32 バイト以上）を与える。秘密が無いと、インスタンスごと（Workers の Hono では isolate ごと、Node.js の Hono、Express、Fastify ではプロセスごと、Next.js では `next start` のプロセスかサーバーレスの関数のインスタンスごと）の鍵で nonce を作るので、ほかのインスタンスに届いたやり直しは、また `use_dpop_nonce` で拒否される。
+  
+  生成コードの変更:
+  
+  - `features/dpop/server-nonce.ts`（Next.js は `_oidc-provider/features/dpop/server-nonce.ts`）に、nonce をレスポンスに付ける `provideDpopNonce()` と、設定が保護されたリソースに nonce を求めるときにその役割を返す `resourceServerNonceOf()` が加わり、UserInfo エンドポイントの dpop の処理（`readDpopUserInfoRequest()`）がそれを使う。Next.js では `_oidc-provider/features/dpop/userinfo.ts` が `server-nonce.ts` を読むようになる。
+  - nonce の処理は dpop の機能のファイルの中にあるので、生成した UserInfo エンドポイントを書き換えて使っていても、`[read-dpop-access-token]` のブロックが残っていれば、ブロックを写さずに設定を `true` にできる。
+  - UserInfo エンドポイントのコメント（Hono 系はパイプラインの先頭のコメントと `endpoint.ts` の JSDoc、Next.js は `route.ts` の先頭のコメントと JSDoc と `endpoint.ts` の JSDoc）に nonce の説明が加わり、`[read-dpop-access-token]` のブロックの見出しに RFC 9449 §9 が加わる。dpop を有効にしない生成物で変わるのは、このコメントだけである。
+- d06bedd: 生成する OP で、ステップとその下の関数が、フレームワークのコンテキスト（`c`）と Web 標準の `Request` / `Response` を受け取らない形にした。
+  フレームワークに触れるのは「縁」（ルーティング、ハンドラー、リクエストの値の取り出し、レスポンスの組み立て、画面の描画、依存の組み立て）だけになり、ステップはフレームワークなしで呼べる。
+  Hono、Express、Fastify、Next.js のどの生成物でも、ステップとその下のファイルは同じ内容になる。
+  Next.js 向けの生成物は、ファイルの配置が大きく変わる（下の「Next.js の生成物」）。
+  
+  エンドポイントの応答は変わらない。変わるのは次の点である。
+  
+  - **セッションのリゾルバ（`sessionResolver`）が受け取る値**。`resolve()` の引数が、`Request` から `SessionRequestInput`（`session.ts`。既定は `{ cookie: string | null }`）に変わる。独自のリゾルバを渡している場合は、`request.headers.get('Cookie')` の代わりに `input.cookie` を読む。Cookie 以外の値でセッションを探すときは、`declare module` で `SessionRequestInput` に項目を足し、その値を `Request` から取り出す関数を渡す。Hono、Express、Fastify では `createApp()` / `applyOidc()` の `customSessionRequestInputOf` オプションで、項目を足すと型の上で必須になる。Next.js では `_oidc-provider/provider.ts` の `customSessionRequestInputOf()` で、既定は空のオブジェクトを返し、項目を足すとその `return` が型検査で落ちる。`@maronn-openid-connect/core` は、型引数（`SessionResolver<TInput>`）を持つ版が要る。
+  - **機能の `context` フック**。リクエストコンテキスト（`c`）の代わりに、そこまでに組み立てた依存（`ProviderDependencies`）を受け取る。
+  - **本文を読む位置**。本文は `Request` から直接 1 回だけ読み、`Content-Type` で拒否するリクエストでも先に本文を読む（応答は変わらない）。Hono の `c.req.text()` のキャッシュを通らないので、OP の前段に本文を読むミドルウェアを置く構成では本文を読めなくなる。そのときは、縁のマッパー（`request.ts`）を `c.req` 経由のものに差し替える。
+  - **`POST /register`（`dynamic-client-registration`）のステップ**。ヘッダーで確かめる `[check-request-headers]`（メディアタイプと `Content-Length` の上限、RFC 7591 §3.1）が `[parse-request]` の前に加わる。本文を読む前に拒否する順序と応答は変わらない。`graph` の出力にステップが 1 つ増える。
+  - **Express と Fastify の `WebContext`**（`web/web-router.ts`）。縁が使わない Hono 互換のメソッド（`c.req.text()`、`c.req.parseBody()`、`c.text()`、`c.html()`、`c.redirect()`）が無くなる。残るのは `c.req.raw` / `method` / `url` / `header()` / `query()`、`c.json()`、`c.body()`、`c.header()`、`c.set()`、`c.get()` である。
+  
+  生成コードの形（Hono、Express、Fastify）:
+  
+  - `dependencies.ts` の `ProviderDependencies` が、設定、署名鍵、ストア、リゾルバなどの依存の型である。ステップは使う分だけを `Pick` で受け取り、`app.ts` の `setRequestContext()` が 1 つのオブジェクトに組み立てて、リクエストコンテキストの `provider` に置く。`c.get('config')` のような個別のキーは無くなる。ハンドラーは `endpoints/handler.ts` の `dependenciesOf(c)` で取り出す。
+  - リクエストの値は、縁のマッパー（pipeline の隣の `request.ts`、機能は `features/<id>/request.ts`）が `Request` から取り出し、ステップは取り出し済みの値の型（たとえば `TokenRequestInput`）を受け取る。
+  - ステップは `Response` を作らず、レスポンスの記述（`endpoints/response.ts` の `EndpointResponse`）を返す。`endpoints/handler.ts` の `sendResponse()` が、フレームワークのレスポンスにする。`DPoP-Nonce` は、ハンドラーが持つ `responseHeaders` にステップが書き、成功、失敗、途中で返す応答のどれにも付く。
+  - 縁だけが使う値（`customSessionRequestInputOf`）は `edge.ts` の `ProviderEdge` で、authorize のハンドラーだけが `edgeOf(c)` で取り出す。`storage` オプションに渡せる関数の型 `ProviderStoresFactory` は、`store.ts` から `edge.ts` に移る。
+  - step id と marker は、`[check-request-headers]` が加わるほかは変わらない。機能を外す・並べ替える（`--flow`）ときに、外したブロックだけが読んでいた引数（`request`、`responseHeaders`、`edge`）は、ブロックを持つ関数とその呼び出しから消える。
+  
+  Next.js の生成物:
+  
+  - **配置**。`_oidc-provider/endpoints/` と `_oidc-provider/features/<id>/` に、Hono の生成物と同じ内容のステップ（`steps/`）、マッパー（`request.ts`）、レスポンスの記述を置く。Route Handler（`route.ts`）は、同じファイルのブロックを持つ関数でステップを順に呼び、その隣の `endpoint.ts` がステップの並びを持つ。ログインと同意は、ページと Route Handler の両方が呼ぶ `login/pipeline.ts` と `consent/pipeline.ts` がステップを呼ぶ。Route Handler にブロックとして書いていた処理と、`features/<id>/authorize.ts`、`token.ts`、`grant.ts` などの Next.js だけのヘルパーは無くなる。
+  - **動いたファイル**。有効な機能の一覧は `_oidc-provider/features.ts` から `_oidc-provider/features/enabled.ts` へ、機能のフックの型は `_oidc-provider/feature.ts` から `_oidc-provider/features/feature.ts` へ、画面の HTML は `_oidc-provider/html.ts` から `_oidc-provider/pages/html.ts` へ移る。`_oidc-provider/app.ts`（オプションの型と依存の組み立て）、`dependencies.ts`、`session.ts`、`edge.ts`、`pages/` が加わり、`_oidc-provider/endpoint.ts`、`transaction.ts`、`authorize/response-mode.ts`、`userinfo/response.ts`、`login/session.ts`、`login/login-method.ts` は無くなる。`_oidc-provider/store.ts` からは、使っていなかった型 `ProviderStoresFactory` が消える。
+  - **`provider.ts`**。オプション（`options: OidcProviderOptions`）と実行環境の値（署名鍵、ストア、クライアント）を持ち、`dependencies()` がリクエストごとの依存（`ProviderDependencies`）を返す。Route Handler とページはそれをステップへ渡し、`_oidc-provider/` の下のステップは `provider.ts` を import しない。`provider.ts` を書き換えていた場合は、新しい `provider.ts` に設定を移す。
+  - **レスポンス**。ステップが返したレスポンスの記述を、`http.ts` の `toResponse()` が `Response` にする。`DPoP-Nonce` は、Route Handler が持つ `responseHeaders` にステップが書く（`setResponseHeader()` は無くなる）。CORS は今までどおり `withCors()` が付ける。
+  - **署名鍵を読み込めないとき**。どのエンドポイントも、ステップを呼ぶ前に止まる。Route Handler は 503 の `server_error` で応答し、ログインと同意のページはエラー画面を描く。これまでは、署名鍵を使うエンドポイントだけが止まっていた。`POST /register` は、メディアタイプと長さを確かめる前に 503 を返す。
+  - **エラー画面の文言とフォームの値**。ログイン、同意、トランザクションのエラーで `/oidc-error` へ移すときの `error_description` は、共有のステップが返すもの（Hono の生成物と同じ）になる。フォームの隠しフィールドの `transaction_id` が繰り返されたときは、最後の値を読む。
+  - **環境変数**。`OIDC_DPOP_NONCE_SECRET` は `_oidc-provider/features/dpop/feature.ts` が、Google ログインの設定（`readGoogleLoginConfig()`）は `_oidc-provider/features/google-login/feature.ts` が読む。変数の名前と意味は変わらない。
+  - **`--flow`**。`maronn-oidc generate nextjs --flow <file>` が、ステップの並べ替えと取り外しを生成コードに反映する。これまでは、Next.js でステップを変えたフロー文書を拒否していた。
+  - **`graph` と `explain`**。`maronn-oidc graph nextjs --format json` は、ステップの `module` にステップのファイル（`_oidc-provider/endpoints/token/steps/parse-request.ts` など）を、`functionId` にそのステップの関数を出す。ログインと同意のエンドポイントの `module` は `login/pipeline.ts` と `consent/pipeline.ts` になる。`explain nextjs` も、ステップの関数を Next.js のツリーのパスで示す。
+- a70805f: `refresh-token` 機能の生成コードに、リフレッシュトークンをローテーションするかを決める設定 `refreshTokenRotationEnabled` を加える。既定は `true` で、生成物の振る舞いはこれまでと変わらない。
+  
+  - `true`（既定）: これまでどおり、`refresh_token` グラントのたびに新しいリフレッシュトークンを発行し、提示されたものを使用済みにする。使用済みのものが再び提示されたら、同じグラントのトークンを失効させて `invalid_grant` で拒否する（OAuth 2.1 §4.3.1 / RFC 9700 §4.14.2）。
+  - `false`: `refresh_token` グラントでは新しいリフレッシュトークンを発行せず、トークンレスポンスに `refresh_token` を入れない。提示されたリフレッシュトークンを使用済みにしないので、クライアントは同じものを使い続ける（RFC 6749 §6）。認可コードなど、ほかのグラントでの発行は変わらない。有効期限（`refreshTokenAbsoluteLifetime`）と、online refresh token のログインセッションへの束縛も変わらない。
+  - `false` にしても、送信者制約の無いパブリッククライアントへの発行は止めない（RFC 9700 §4.14.2 は、パブリッククライアントのリフレッシュトークンを、送信者制約かローテーションのどちらかで守ることを求めている）。どちらにするかは、生成した OP を使うプロジェクトが決める。
+  - 設定は、Hono（Express、Fastify を含む）は `createApp()` / `applyOidc()` に渡す `config` で、Next.js は `_oidc-provider/provider.ts` の `createProviderConfig()` に渡す値で変える。生成コードには、宣言を置く `features/refresh-token/config.ts`（Next.js は `_oidc-provider/features/refresh-token/config.ts`）が加わる。`[decide-refresh-token-issuance]` と `[revoke-rotated-refresh-token]` のステップ（Next.js は `decideRefreshTokenIssuance()` と `revokeRotatedRefreshToken()`）がこの設定を読む。
+  
+  `refresh-token` を有効にしない生成物は変わらない。
+
+### Patch Changes
+
+- 4d7239f: `generate` が、外した機能のブロック（`--flow` で外したステップを含む）を消した後に残すコードを、テンプレートリテラルの `${…}` の中で読む名前まで数えて決めるようにする。これまではテンプレートリテラルを丸ごと読み飛ばしていたので、`${…}` の中でだけ読む import や値を使われていないとみなして消し、生成物がコンパイルできなくなるおそれがあった。テンプレートリテラルや文字列リテラルの中の `//`（`https://${host}` や `'https://example.com'` など）をコメントとみなして、その行の残りを読み飛ばすこともなくなる。今のテンプレートから生成するコードは、どの機能の組み合わせでも変わらない。
+- de95538: `generate nextjs` が出力する discovery の Route Handler（`.well-known/openid-configuration/route.ts`）から、`_oidc-provider/scopes.ts` に無い `SUPPORTED_SCOPES` の import を消す。値はどこでも読んでいなかったので、応答は変わらない。TypeScript の `**` はドットで始まるディレクトリに入らないので、`tsconfig.json` の `include` が `src/**/*.ts` だけだと `.well-known` の Route Handler は型検査されず、この誤りは `tsc` のエラーにならないまま残っていた。生成した Next.js のプロジェクトで `.well-known` も型検査する `include` の書き方を、README の「Next.js の生成物」に足した。
+- 3a4892b: Next.js の生成コードの UserInfo の Route Handler（`userinfo/route.ts`）を、目印（`// [step-id] …`）の付いたステップのブロックに分ける。署名鍵を読み込む `[load-signing-keys]` はほかの Next.js の Route Handler と共通のブロックで、`[parse-access-token]`、`[resolve-access-token]`、`[resolve-claims]`、`[build-response]`、`[respond]`、`[respond-error]` は Hono の UserInfo のパイプラインと同じステップである。あわせて、ステップを並べた `userinfo/endpoint.ts` と、応答の型（`UserInfoEndpointResponse`、`UserInfoEndpointError`）を置く `userinfo/response.ts` を生成する。
+  
+  署名付きの UserInfo を作っていた `signedUserInfo()` は、JSON か署名付き JWT かを決める `buildUserInfoResponse()` に入る。トークンの読み取りは `parseBearerAccessToken()`、応答は `respondUserInfo()` と `respondUserInfoError()` が受け持つ。
+  `userinfo/route.ts` に手を加えている場合は、生成し直したあと、その変更を新しいブロックへ移す。
+  
+  UserInfo エンドポイントの応答（ステータス、ボディ、`WWW-Authenticate`、キャッシュのヘッダー）は変わらない。
+- 2cdcbc8: 生成コードの UserInfo エンドポイントが、失敗の `WWW-Authenticate` を、受け付ける認証スキームごとのチャレンジを並べて組み立てるようにする。Hono（Express、Fastify を含む）と Next.js の両方が同じ形になる。
+  
+  - `userinfo/response.ts` に、チャレンジの型（`UserInfoChallenge`、`UserInfoChallenges`、`UserInfoChallengeError`）、`Bearer realm="UserInfo"` の `BEARER_CHALLENGE`、値を組み立てる `userInfoChallengeHeader()` を足す。
+  - パイプライン（Next.js では `userinfo()`）は、最初のステップの前でチャレンジの一覧 `challenges` を宣言し、`respondUserInfoError()` に渡す。自分のスキームを受け付ける処理は、この一覧にチャレンジを足せる。
+  - エラーの情報は、トークンを提示したスキームのチャレンジだけが伝える。トークンがないときはどのチャレンジも伝えず、どのスキームで提示したのか決められないとき（`everyScheme`）はどのチャレンジも伝える（RFC 9449 §7.2）。ヘッダーとフォームのボディの両方でトークンを送ったときは、どちらも Bearer の方法なので、`Bearer` のチャレンジが伝える。
+  - `UserInfoEndpointError` は、`WWW-Authenticate` の文字列の代わりに、チャレンジにどう載せるか（`'without-error'` か、エラーの情報）を二つ目の引数で受け取る。`respondUserInfoError()` は三つ目（Next.js では二つ目）の引数に `challenges` を取る。
+  - ステップ `respond-error` の名前（Hono のステップの説明と Next.js の目印）は「受け付ける認証スキームのチャレンジで応答する」になる。
+  
+  受け付けるのは今は `Bearer` だけなので、UserInfo エンドポイントの応答（ステータス、ボディ、`WWW-Authenticate`、キャッシュのヘッダー）は変わらない。
+  二つ目の引数を渡さない `UserInfoEndpointError` は、これまでどおりレスポンスのヘッダーのまま応答するので、`WWW-Authenticate` を直接書いた独自のエラーはそのまま動く。受け付けるスキームのチャレンジを並べたいときは、二つ目の引数に移す。その値は引用符の中にそのまま入るので、RFC 6749 §5.2 で使える文字（`"` と `\` を含まない）だけにする。
+- 57abb4a: Next.js の生成コードの PAR の Route Handler（`--enable par` のときの `(par)/par/route.ts`）を、目印（`// [step-id] …`）の付いたステップのブロックに分ける。ブロックは Hono の PAR のパイプラインと同じステップ（`[parse-request]`、`[authenticate-client]`、`[validate-request]`、`[store-request]`、`[respond]`、`[respond-error]`）で、ステップを並べた `(par)/par/endpoint.ts` もあわせて生成する。`[respond]` のブロックが読む値の名前は `response` から `parResponse` に変わる。
+  `(par)/par/route.ts` に手を加えている場合は、生成し直したあと、その変更を新しいブロックへ移す。
+  
+  PAR エンドポイントの応答（ステータス、ボディ、`WWW-Authenticate`、キャッシュのヘッダー）と保存するパラメータは変わらない。
+- 67ae8ea: 生成コードに、トークンを鍵に束縛するための本体のモジュール `token-binding.ts`（Hono では `oidc-provider/token-binding.ts`、Next.js では `app/_oidc-provider/token-binding.ts`）を足す。後の段で加える DPoP（RFC 9449）の機能が、トークンを DPoP proof の鍵に束縛するときに使う。
+  
+  - `TokenBinding`（アクセストークンの確認 `cnf`、`tokenType`、パブリッククライアントのリフレッシュトークンの `refreshTokenCnf`）と、そこから値を決める `tokenTypeOf()`、`accessTokenClaimsOf()`、`accessTokenRecordOf()`、`refreshTokenRecordOf()` を足す。束縛が無ければ `Bearer` と空のオブジェクトを返す。
+  - Hono（Express、Fastify を含む）のトークンエンドポイントのステップ `issueAccessToken()`、`persistAccessToken()`、`buildTokenResponse()` と、リフレッシュトークンの `issueRefreshToken()`（Next.js の `features/refresh-token/token.ts` も）は、省略できる入力 `binding` を受け取る。渡すと、アクセストークンに `cnf` が入り、保存するアクセストークンのレコードに `cnf` と `tokenType` が、リフレッシュトークンのレコードに `refreshTokenCnf` が `cnf` として残り、トークンレスポンスの `token_type` が束縛の `tokenType` になる。ステップの説明の入力には、省略できる `tokenBinding` が加わる。
+  
+  今はどのパイプラインも Route Handler も `binding` を渡さないので、トークンエンドポイントの応答、発行するアクセストークン、保存するレコードは変わらない。
+  `buildTokenResponse()` の戻り値の型（`TokenEndpointResponse`）も変わらない。
+- aa2c3d5: 生成コードの、機能が答えるグラントの dispatch が、トークンを鍵に束縛する省略できる入力 `binding`（`token-binding.ts` の `TokenBinding`）を受け取るようにする。後の段で加える DPoP（RFC 9449）の機能が、`client_credentials`、デバイス認可、CIBA、トークン交換、ID-JAG の引き換えで発行するトークンを、DPoP proof の鍵に束縛するときに使う（RFC 9449 §5 は、グラントの種類によらずアクセストークンを束縛するとしている）。
+  
+  - Hono（Express、Fastify を含む）のステップ `issueClientCredentialsToken()`、`redeemDeviceCode()`、`redeemCibaRequest()`、`exchangeToken()`、`redeemIdJag()` は、最後の引数に `binding` を受け取る。ステップの説明の入力には、省略できる `tokenBinding` が加わる。
+  - Next.js の `dispatchClientCredentials()`、`dispatchDeviceCode()`、`redeemDeviceCode()`、`dispatchCiba()`、`redeemCibaRequest()`、`dispatchTokenExchange()`、`exchangeToken()`、`dispatchIdJagRedemption()`、`redeemIdJag()` も、最後の引数に `binding` を受け取る。
+  - `binding` を渡すと、アクセストークンに `cnf` が入り、保存するアクセストークンのレコードに `cnf` と `tokenType` が残り、レスポンスの `token_type` が束縛の `tokenType` になる。デバイス認可と CIBA は、束縛が `refreshTokenCnf` を持つときだけ、リフレッシュトークンのレコードにもそれを `cnf` として残す。
+  
+  今はどのパイプラインも Route Handler も `binding` を渡さないので、これらのグラントの応答、発行するアクセストークン、保存するレコードは変わらない。
+  `client_credentials` とトークン交換のレスポンスは、core が組み立てたレスポンスの `token_type` を上書きする形にしたので、レスポンスのメンバーとその順番も変わらない。
+- 1d36a5b: 生成コードのイントロスペクションエンドポイントが、鍵に束縛したアクセストークンを、保存したレコードの確認（`cnf`）と `token_type` を付けて報告するようにする（RFC 9449 §6.2）。後の段で加える DPoP（RFC 9449）の機能が束縛したトークンを、不透明な文字列のトークンを受け取るリソースサーバーがイントロスペクションで確かめられるようにするためである。
+  
+  - 本体のモジュール `token-binding.ts` に、レコードの `cnf` を読む `confirmationOf()` と、有効なアクセストークンのイントロスペクションのレスポンスに `cnf` と `token_type` を加える `withTokenBinding()`、トークンの種類の値 `DPOP_TOKEN_TYPE`（`DPoP`）を足す。
+  - `cnf` が DPoP の確認のメソッド `jkt` を持てば、`token_type` はレコードの `tokenType` によらず `DPoP` にする。ほかの確認のメソッドでは、レコードの `tokenType` が文字列ならそれを、そうでなければ前と同じ `token_type` を返す。
+  - Hono（Express、Fastify を含む）の `describeIntrospectedToken()` と、Next.js の `(introspection)/introspect/route.ts` の `[build-response]` のブロックが、有効なアクセストークンのレスポンスを `withTokenBinding()` に通す。`jwt-introspection-response` 機能の署名付きの応答にも、同じ `cnf` と `token_type` が入る。リフレッシュトークンのレスポンスは変えない。
+  
+  今はどのパイプラインも Route Handler もトークンを束縛しないので、`cnf` の無いレコードのイントロスペクションの答え（メンバーとその順番）は変わらない。
+  独自のコードでアクセストークンのレコードに `cnf` を保存している場合は、そのトークンのイントロスペクションの答えに `cnf` が加わる。
+- 019a813: 生成コードが、認可リクエストを鍵に束縛したとき、その確認（`cnf`）を認可トランザクションから、そこから発行する認可コードのレコードへ引き継ぐようにする（RFC 9449 §10）。後の段で加える DPoP（RFC 9449）の機能が、認可リクエストの `dpop_jkt` の鍵をトランザクションに入れ、トークンエンドポイントで認可コードの鍵と DPoP proof の鍵を照らし合わせられるようにするためである。
+  
+  - 本体のモジュール `token-binding.ts` に、レコードの `cnf` を別のレコードへ展開できる形で返す `confirmationRecordOf()` を足す。`cnf` が無いか JSON のオブジェクトでなければ、空のオブジェクトを返す。
+  - Hono（Express、Fastify を含む）の認可エンドポイントのステップ `createAuthorizationTransaction()` は、省略できる 4 つ目の入力 `codeConfirmation` を受け取り、渡されたときはそれを `cnf` としてトランザクションに入れる。ステップの説明の入力には、省略できる `codeConfirmation` が加わる。
+  - 認可コードを発行するところ（Hono の `issueAuthorizationCodeResponse()` と `issueConsentedAuthorizationCode()`、Next.js の `authorize/route.ts` と `consent/decision/route.ts`、両方の `hybrid-flow` 機能）は、トランザクションの `cnf` を認可コードのレコードに入れる。`hybrid-flow` 機能の `issueHybridTokens()` は、そのための省略できる入力 `codeConfirmation` を受け取る。
+  
+  今はどのブロックもトランザクションに `cnf` を入れないので、トランザクションと認可コードのレコード、認可レスポンスは変わらない。
+  独自のコードでトランザクションに `cnf` を保存している場合は、そのトランザクションから発行する認可コードのレコードにも `cnf` が入る。トークンエンドポイントはまだ認可コードの `cnf` を確かめないので、そうした認可コードも今までどおり DPoP proof なしで交換できる。
+- 393e63f: CLI の README の拡張機能 `dpop` の説明に、生成する `features/dpop/`（Next.js は `_oidc-provider/features/dpop/`）のファイルの一覧と、設定で変えられない方針（受け付ける alg と鍵の形、`htu` の比べ方、束縛の規則、nonce の形、エラーの応答など）を直す場所と、DPoP（拡張）のガイドへの案内を足した。
+  
+  `--db sql` の `client_assertion_jtis` テーブルと、`--db kv` の `client_assertion_jti:<hash>` のキーの説明に、`dpop` を有効にすると、受け付けた DPoP proof（鍵と `jti` から作ったハッシュ）もその DPoP proof を受け付ける最後の秒まで入ることを書いた。これまでの生成物も同じ動きで、説明が足りなかった。
+  
+  生成されるコードと、生成した OP の動きは変わらない。
+- 9456456: `--flow` で読むフロー文書の検査が、生成したパイプラインで実行されなくなる並びと、DPoP（RFC 9449）の検査を飛ばす並びを拒否するようになった。どちらも、ステップの並びを変えた文書の話である。`generate` でその並びに従うのは Hono、Express、Fastify の生成物だが、検査は文書を読むときに行うので、`maronn-oidc graph --flow` も、フレームワークを指定しないときや `nextjs` を指定したときを含めて、同じ文書をエラーで拒否し、図を描かない。
+  
+  - 応答するステップ（`kind` が `respond` のステップ。`respond` や `/authorize` の `continue-to-login`）より後にステップを置いた文書を、`endpoint "<エンドポイント>": step "<ステップ>" must come before step "<応答するステップ>", which answers the request` のエラーで拒否し、何も書き込まない。これまで `generate` は受け付け、そのステップのブロックをパイプラインの `return` の後に置いたため、そのステップは実行されなかった。たとえば `/revoke` の `revoke-token` を `respond` の後に置いた文書から生成した OP は、トークンを失効させずに 200 で応答するものになっていた。失敗の応答を返すステップ（`respond-error`）と、ほかのステップが呼ぶステップ（`/authorize` の `issue-authorization-code`）は、どこに置いても実行されるかどうかが変わらないので、この検査の対象にしない。
+  - `dpop` を有効にした文書では、UserInfo エンドポイントの `verify-dpop-access-token` を `resolve-claims` より前に、トークンエンドポイントの `verify-dpop-proof` を `dispatch-id-jag-issuance`（`id-jag`）より前に置くことを求める。これまでは、`verify-dpop-access-token` を `respond` の後に置いた文書を受け付け、そこから生成した OP は、DPoP の鍵に束縛したアクセストークンを Bearer として提示されても、別の鍵の DPoP proof と一緒に提示されても受け付けるものになっていた（RFC 9449 §7.1 / §7.2 の MUST に反する）。`dispatch-id-jag-issuance` を `verify-dpop-proof` より前に置いた文書も受け付け、そこから生成した OP は、ID-JAG を求めるトークン交換の `DPoP` ヘッダーを検査せず、`dpop_bound_access_tokens` を登録したクライアントが `DPoP` ヘッダーを付けずに求めても ID-JAG を発行するものになっていた（RFC 9449 §5 / §5.2 の MUST に反する）。ほかの機能のグラントのステップは、`verify-dpop-proof` が決める束縛（`tokenBinding`）を読むので、これまでもその後に置くことを求めていた。
+  - 出力が変わるのは `dpop` を有効にしたときだけで、変わるのは二つのステップの `before` である。Hono、Express、Fastify の生成物では、`features/dpop/steps/verify-dpop-access-token.ts` の `meta` に `before: ['resolve-claims']` が、`features/dpop/steps/verify-dpop-proof.ts` の `meta` の `before` に `'dispatch-id-jag-issuance'` が加わる。`maronn-oidc graph --format json` が書く文書でも、どのフレームワーク（`nextjs` を含む）でも、この二つのステップの `before` が同じように変わる。`'dispatch-id-jag-issuance'` は `id-jag` を有効にしないときも加わり、そのときは文書に無いステップの名前として検査で無視される（`dispatch-id-jag-issuance` の `before` の `'dispatch-token-exchange'` と同じ扱い）。生成した OP の動きは変わらない。Next.js の生成コードには、この変更は入らない。
+  - `maronn-oidc --help` と CLI の README のフロー文書の説明に、応答するステップより後にステップを置けないことを足した。
+  
+  `dpop` を有効にしないときは、`maronn-oidc graph --format json` が書く文書も、その文書をそのまま使って生成するときと、コマンドラインの機能フラグだけで生成するときの出力も、これまでと同じである。`dpop` を有効にしたときも、変わるのは上の二つの `before` だけである。応答するステップより後にステップを置いた文書を使っていた場合は、そのステップを応答するステップより前に移す。Next.js の生成物は、ステップの並びを変えた文書をもともと受け付けないので、生成できる文書は変わらない。
+- bf98d30: `--enable dpop` で生成する OP で、認可サーバーが DPoP の nonce を求めるとき（`dpopNonceRequiredAtAuthorizationServer: true`。Next.js は環境変数 `OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1`）、トークンエンドポイントと PAR エンドポイントが、クライアントの認証の前に受け付けた nonce を、認証の後で古いとして拒否しないようにした（RFC 9449 §8）。
+  
+  - nonce は、クライアントの認証の前のブロック（`[require-dpop-nonce]`、PAR では `[require-pushed-dpop-nonce]`）と、認証の後の DPoP proof の検査（`[verify-dpop-proof]`、PAR では `[bind-pushed-dpop-key]`）の二か所で確かめる。これまでは二つの検査がそれぞれ今の時刻を読んだので、受け付ける期間（`dpopNonceLifetimeSeconds`）の最後の秒にある nonce は、認証の前の検査を通り、認証が秒をまたぐと（`jwks_uri` から鍵を取るなど）認証の後の検査で 400 の `use_dpop_nonce` になった。そのときには `private_key_jwt` のクライアントアサーションの `jti` を使っているので、同じクライアントアサーションでやり直すと 401 の `invalid_client` になった。
+  - この版から、認証の後の検査は、認証の前の検査が nonce を受け付けた時刻で nonce を確かめる。そのようなリクエストは、nonce では拒否されず、後の検査の答えを受け取る（ほかに誤りが無ければトークンレスポンス、PAR エンドポイントは 201）。生成したパイプラインでは nonce で拒否するのは認証の前の検査だけになり、nonce で拒否したリクエストのクライアントアサーションは使用済みにならない（DPoP のガイドと CLI の README が言うとおり、同じクライアントアサーションでやり直せる）。
+  - 応答が変わるのは、設定が `true` で、認証の前の検査を通った nonce が認証の間に期間を過ぎたリクエストだけである。設定が `false`（既定）のとき、`DPoP` ヘッダーの無いリクエスト、UserInfo エンドポイントの応答は変わらない。DPoP proof の `iat` は、これまでどおり認証の後の時刻で確かめる。
+  
+  生成コードの変更（`dpop` を有効にしたときだけ。有効にしない生成物は変わらない）:
+  
+  - `features/dpop/server-nonce.ts`（Next.js は `_oidc-provider/features/dpop/server-nonce.ts`）の `requireDpopNonce()` が、nonce を受け付けた時刻を覚えるようになり、それを返す `dpopNonceCheckedAtOf()` が加わる。時刻は、Hono、Express、Fastify ではリクエストコンテキストの `dpopNonceCheckedAt` に、Next.js ではリクエストのオブジェクトをキーにした `WeakMap` に置く。
+  - `features/dpop/proof.ts` の `DpopProofTarget` に、nonce を確かめる時刻 `nonceCheckedAt?: number` が加わる。渡さなければ、これまでどおり今の時刻で確かめる。トークンエンドポイントの `verifyDpopTokenRequest()` と PAR エンドポイントの `bindPushedDpopKey()` が、`dpopNonceCheckedAtOf()` の時刻を渡す。
+  - パイプライン、Route Handler、ステップの meta（id と並び。`graph` の出力）は変わらない。ステップのファイルで変わるのは、`features/dpop/steps/verify-dpop-proof.ts` と `features/dpop/steps/bind-pushed-dpop-key.ts` の関数と、`steps/require-dpop-nonce.ts` と `steps/require-pushed-dpop-nonce.ts` の JSDoc である（Next.js では、同じ関数と JSDoc が `_oidc-provider/features/dpop/token.ts` と `par.ts` にある）。認証の前のブロックを除いて書き換えたパイプラインでは、認証の後の検査がこれまでどおり今の時刻で nonce を確かめる。
+- 9a4d8e3: DPoP の nonce と、自前のストアが保つレコードの項目についての説明を、生成コードの動きに合わせて正確にしました。
+  生成コードの動きは変わりません。変わるのは、生成するファイルのコメントと JSDoc、`--help` と `generate` / `setup` の後に出す `dpop` の案内、README です。
+  
+  - `dpopNonceRequiredAtAuthorizationServer: true` のトークンエンドポイントと PAR エンドポイントについて、`DPoP-Nonce` を付けないレスポンスを書きました。`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへの 400 の `invalid_dpop_proof` と、nonce の秘密が 32 バイトより短いときの 500 です。これまでの説明は、`DPoP` ヘッダーのあるリクエストへのどのレスポンスにも nonce が付くと読めました。UserInfo エンドポイント（`dpopNonceRequiredAtResourceServer: true`）の説明にも、秘密が短いときの 500 には nonce が付かないことを足しました。
+  - `store.ts` のストアの契約、`db/stores.ts` の先頭のコメント、README の「stores.ts を書き換えるときに保つ動き」に、トランザクション、認可コード、アクセストークン、リフレッシュトークンのストアは、受け取ったレコードの項目を、型に無いものも含めて保存して返すことを書きました（認可コードとアクセストークンの `transactionId` は、トランザクションの状態の記録に使う値なので返さなくてよい）。型に無い項目の一つが鍵への束縛の確認 `cnf` で、これを落とすストアでは、`dpop` で鍵に束縛した認可コードとリフレッシュトークンが DPoP proof 無しで使え、束縛したアクセストークンが Bearer トークンとして通ります。自前の `ProviderStores` を使っている場合や `stores.ts` を書き直した場合は、これらのレコードの `cnf` を保存して返しているかを確かめてください。
+- 7afe149: リクエストオブジェクト（`request`、`request_uri`）の中の `response_mode` で認可レスポンスを返すようにする。OIDC Core 1.0 §6.3.3 は、リクエストオブジェクトとクエリの両方にあるパラメータにはリクエストオブジェクトの値を使うと定めているが、`mergeRequestObjectParams()` が上書きするパラメータに `response_mode` が無く、クエリの値しか使っていなかった。0.14.0 の `form-post-response-mode` の変更履歴は「`response_mode` は Request Object の中にあっても読む」と書いていたが、そのとおりには動いていなかった。
+  
+  - 検証できたリクエストオブジェクトに `response_mode` があれば、クエリの値より優先して使う。`form_post`、フラグメント（`implicit-flow`）、JARM の `query.jwt` と `jwt`（`--enable jarm`）のどれも同じである。
+  - リクエストオブジェクトを検証した後に見つけたエラー（`prompt=none` の `login_required`、`response_type` か `client_id` がクエリと違うときの `invalid_request` など）も、そのモードで返る。
+  - 検証できないリクエストオブジェクトのエラー（`invalid_request_object` など）は、これまでどおりリダイレクトせずに OP のエラー画面か JSON で返し、どのレスポンスモードも使わない。
+  - 生成コードは、レスポンスモードを決める関数（Hono、Express、Fastify の `resolveFormPostResponseContext()`、`resolveJarmResponseContext()`、`resolveFragmentResponseContext()`、Next.js の同じ名前の関数）の JSDoc だけが変わる。振る舞いは、生成物が使う `@maronn-openid-connect/core` を新しい版にすると変わる。
+  
+  `response_mode` をリクエストオブジェクトに置かないクライアントへの応答は変わらない。リクエストオブジェクトに `response_mode` を置くクライアントへの応答は、クエリの値か response type の既定のモードから、リクエストオブジェクトの値のモードに変わる。
+
 ## 0.17.0
 
 ### Minor Changes

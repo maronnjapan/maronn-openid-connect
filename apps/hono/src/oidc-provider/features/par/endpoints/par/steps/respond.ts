@@ -1,5 +1,6 @@
 import type { ParEndpointResponse } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { EndpointResponse } from '../../../../../endpoints/response.js';
 
 export const meta = step({
   id: 'respond',
@@ -21,11 +22,10 @@ export const meta = step({
  *
  * @spec RFC 9126 §2.2
  */
-export function respondPar(c: any, response: ParEndpointResponse): Response {
-  c.header('Cache-Control', 'no-cache, no-store');
-  c.header('Pragma', 'no-cache');
-  for (const [name, value] of Object.entries(response.headers ?? {})) {
-    c.header(name, value);
-  }
-  return c.json(response.body, response.status);
+export function respondPar(response: ParEndpointResponse): EndpointResponse {
+  return {
+    status: response.status,
+    body: response.body,
+    headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache', ...response.headers },
+  };
 }

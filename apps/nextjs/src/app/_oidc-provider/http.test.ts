@@ -1,24 +1,85 @@
 import { describe, expect, it } from 'vitest';
-import { clientCors, corsPreflight, readBearerToken, setResponseHeader, withCors, type CorsPolicy } from './http';
+import {
+  clientCors,
+  corsPreflight,
+  errorPagePath,
+  redirectToErrorPage,
+  signingKeysUnavailable,
+  toResponse,
+  withCors,
+  type CorsPolicy,
+} from './http';
 
-describe('readBearerToken', () => {
-  // RFC 6750 §2.1
-  it('should read the token of the Bearer scheme', () => {
-    expect(readBearerToken('Bearer token-1')).toBe('token-1');
+describe('toResponse', () => {
+  it('should answer a body as JSON with the status and the headers of the description', async () => {
+    const response = toResponse({ status: 400, body: { error: 'invalid_request' }, headers: { 'Cache-Control': 'no-store' } });
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('Content-Type')).toContain('application/json');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.json()).toEqual({ error: 'invalid_request' });
   });
 
-  // RFC 7235 §2.1: the authentication scheme is case-insensitive; the token is kept verbatim.
-  it('should match the scheme case-insensitively and keep the token as it is', () => {
-    expect(readBearerToken('bEaReR Token-ABC')).toBe('Token-ABC');
+  // A signed UserInfo response or a JWT introspection response: the text as it is, with its own Content-Type.
+  it('should answer a text as it is, without making it JSON', async () => {
+    const response = toResponse({ status: 200, text: 'header.payload.signature', headers: { 'Content-Type': 'application/jwt' } });
+
+    expect(response.headers.get('Content-Type')).toBe('application/jwt');
+    expect(await response.text()).toBe('header.payload.signature');
   });
 
-  // RFC 6750 §2.1: credentials = "Bearer" 1*SP b64token — one or more spaces follow the scheme.
-  it('should read the token after several spaces following the scheme', () => {
-    expect(readBearerToken('Bearer   token-1')).toBe('token-1');
+  // RFC 7009 §2.2: a revocation answers 200 with an empty body.
+  it('should answer no body for a description without body and text', async () => {
+    const response = toResponse({ status: 200 });
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('');
   });
 
-  it('should read no token from another scheme, a scheme without a token, or an empty header', () => {
-    expect(['Basic dXNlcjpwYXNz', 'Bearer', 'Bearertoken-1', ''].map(readBearerToken)).toEqual(['', '', '', '']);
+  // A step sets a header for whatever answer the request gets (DPoP-Nonce, RFC 9449 §8).
+  it('should put the headers the steps wrote on the answer, the header of the description winning for the same name', () => {
+    const response = toResponse(
+      { status: 401, body: { error: 'invalid_token' }, headers: { 'X-Example': 'of-the-description' } },
+      { 'DPoP-Nonce': 'nonce-1', 'X-Example': 'of-a-step' },
+    );
+
+    expect(response.headers.get('DPoP-Nonce')).toBe('nonce-1');
+    expect(response.headers.get('X-Example')).toBe('of-the-description');
+  });
+});
+
+describe('signingKeysUnavailable', () => {
+  it('should answer 503 with server_error', async () => {
+    const response = signingKeysUnavailable();
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
+  });
+});
+
+describe('errorPagePath', () => {
+  it('should build the path of the error page with the error, and the description when there is one', () => {
+    expect([errorPagePath('invalid_request'), errorPagePath('invalid_request', 'Unknown client')]).toEqual([
+      '/oidc-error?error=invalid_request',
+      '/oidc-error?error=invalid_request&error_description=Unknown+client',
+    ]);
+  });
+});
+
+describe('redirectToErrorPage', () => {
+  // OIDC Discovery 1.0 §3: the URL is built on the issuer, never on the URL of the request.
+  it('should redirect with 303 to the error page on the issuer, with the cookies it is given', () => {
+    const response = redirectToErrorPage('https://op.example.com', 'access_denied', 'No session', ['a=1; Path=/', 'b=2; Path=/']);
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('Location')).toBe('https://op.example.com/oidc-error?error=access_denied&error_description=No+session');
+    expect(response.headers.getSetCookie()).toEqual(['a=1; Path=/', 'b=2; Path=/']);
+  });
+
+  it('should set no cookie when it is given none', () => {
+    const response = redirectToErrorPage('https://op.example.com', 'invalid_request');
+
+    expect(response.headers.getSetCookie()).toEqual([]);
   });
 });
 
@@ -65,24 +126,7 @@ describe('withCors', () => {
     expect(await response.text()).toBe('{}');
   });
 
-  // A block sets a header for whatever answer the request gets, as c.header() does in the Hono template.
-  it('should put the headers set for the request on its answer, the last value of a name, and none on the answer of another request', () => {
-    const policy: CorsPolicy = { origins: '*', allowMethods: ['POST'], allowHeaders: ['Content-Type'], maxAge: 600 };
-    const request = new Request('https://op.example.com/token', { method: 'POST' });
-    const other = new Request('https://op.example.com/token', { method: 'POST' });
-    setResponseHeader(request, 'X-Example-Nonce', 'first');
-    setResponseHeader(request, 'X-Example-Nonce', 'second');
-    setResponseHeader(request, 'X-Example-Other', 'other');
-
-    const answers = [withCors(request, policy, new Response(null, { status: 400 })), withCors(other, policy, new Response(null, { status: 200 }))];
-
-    expect(answers.map((answer) => [answer.status, answer.headers.get('X-Example-Nonce'), answer.headers.get('X-Example-Other')])).toEqual([
-      [400, 'second', 'other'],
-      [200, null, null],
-    ]);
-  });
-
-  it('should leave the answer of a request without headers set as it was', () => {
+  it('should add only the CORS headers to the answer', () => {
     const policy: CorsPolicy = { origins: '*', allowMethods: ['POST'], allowHeaders: ['Content-Type'], maxAge: 600 };
     const answer = new Response('{}', { status: 200, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'application/json' } });
 
@@ -95,7 +139,7 @@ describe('withCors', () => {
 describe('clientCors', () => {
   // The dpop extension lets a browser send its DPoP proof (RFC 9449 §4.1), read the
   // challenges of a failure (RFC 9449 §7.1) and the nonce the server provides
-  // (RFC 9449 §8), through the cors hook of feature.ts.
+  // (RFC 9449 §8), through the cors hook of features/feature.ts.
   it('should add the headers of the enabled features to the endpoints clients call directly', () => {
     const response = withCors(new Request('https://op.example.com/token', { method: 'POST' }), clientCors, new Response(null, { status: 401 }));
 

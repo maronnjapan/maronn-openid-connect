@@ -23,6 +23,8 @@ export const endpoint = defineEndpoint({
   spec: 'RFC 8628 §3.3',
   feature: 'device-authorization-grant',
   rearrangeable: false,
+  // Defined before the first step: the values the page took out of the request (request.ts of the feature).
+  initial: ['input'],
   steps: [
     'submit-user-code',
     'submit-login',

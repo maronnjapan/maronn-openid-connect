@@ -510,14 +510,17 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   };
 
   // Where the diagram is: the root, then the call of each frame opened on the way to the frame in focus.
+  // The root of an endpoint's trace reads as the endpoint (`POST /token`, as the start of the flow view's chart),
+  // whether its frame is an endpoint body or the function that holds the blocks of the endpoint (`token()`).
+  const rootName = endpoint?.name;
   const crumbs = useMemo(() => {
     const keys = focusKey === '' ? [] : focusKey.split('.').map((_, index, parts) => parts.slice(0, index + 1).join('.'));
     const nameOf = (id: string | undefined) => {
       const entry = id === undefined ? undefined : entryOf(data, id);
       return entry === undefined ? (id ?? '') : 'endpoint' in entry ? entry.name : `${entry.name}()`;
     };
-    return [{ key: '', label: nameOf(rootId) }, ...keys.map((key) => ({ key, label: nameOf(known.get(key)) }))];
-  }, [focusKey, known, data, rootId]);
+    return [{ key: '', label: rootName ?? nameOf(rootId) }, ...keys.map((key) => ({ key, label: nameOf(known.get(key)) }))];
+  }, [focusKey, known, data, rootId, rootName]);
   // The crumbs between the root and the frame in focus fold into one `…` when they would not fit: all of them on a phone, all but the frame above the focus on a screen four deep or more.
   const keep = mobile ? 2 : 3;
   const folded = crumbs.length > keep ? crumbs.slice(1, mobile ? -1 : -2) : [];

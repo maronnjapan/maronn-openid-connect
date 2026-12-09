@@ -100,7 +100,7 @@ export function pendingCibaRecord(
 
 /**
  * An ID Token the provider of the tests issued (signed with the key of
- * keys.ts that providerContext() and mountPage() use), to present as
+ * keys.ts that providerDependencies() and mountPage() use), to present as
  * id_token_hint.
  */
 export async function signIdToken(input: {
@@ -158,6 +158,8 @@ export function mountPage(
       config: { issuer: TEST_ISSUER, ...input.options?.config },
     });
     if (failure) return failure;
+    // The values replace the dependencies of the same name too, for the steps that take the dependencies.
+    Object.assign(c.get('provider'), input.values);
     for (const [name, value] of Object.entries(input.values ?? {})) {
       c.set(name, value);
     }

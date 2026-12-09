@@ -13,6 +13,8 @@
  * outcome only by polling the token endpoint — there is no push channel.
  *
  * The three steps of steps/ are the three state-changing steps of that UI.
+ * None of them reads a Request: each takes the dependencies and the values
+ * the mappers of ../../request.ts took out of it (the submission types below).
  * None of them builds a Response: each returns an outcome (which screen comes
  * next, with which cookies), and page.tsx — which also owns GET /device and
  * the POST routes — turns it into HTTP.
@@ -64,17 +66,47 @@ export type DeviceOutcome =
   /** The decision is recorded; cookies clears the binding. */
   | { kind: 'completed'; approved: boolean; clientId: string; cookies: string[] };
 
-/** The fields of the sign-in form. */
-export interface DeviceLoginSubmission {
+/**
+ * What POST /device reads from the request: the cookies of the browser and
+ * the field of the code entry form (request.ts of the feature). A field the
+ * form did not send is the empty string.
+ */
+export interface DeviceUserCodeSubmission {
+  /** The value of the Cookie header (the OP session cookie is read from it), or null without one. */
+  cookie: string | null;
+  /** The user_code field as the End-User typed it; the step matches it whatever its case and separators. */
   userCode: string;
+}
+
+/**
+ * What POST /device/login reads from the request: the cookies of the browser
+ * and the fields of the sign-in form (request.ts of the feature). A field the
+ * form did not send is the empty string.
+ */
+export interface DeviceLoginSubmission {
+  /** The value of the Cookie header (the binding cookie is read from it), or null without one. */
+  cookie: string | null;
+  /** The hidden user_code field: the code this sign-in belongs to. */
+  userCode: string;
+  /** The hidden csrf_token field, checked against the record after the binding cookie. */
   csrfToken: string;
+  /** The username field. */
   username: string;
+  /** The password field. */
   password: string;
 }
 
-/** The fields of the approve / deny form. */
+/**
+ * What POST /device/approve reads from the request: the cookies of the
+ * browser and the fields of the approve / deny form (request.ts of the
+ * feature). A field the form did not send is the empty string.
+ */
 export interface DeviceDecisionSubmission {
+  /** The value of the Cookie header (the OP session and the binding cookie are read from it), or null without one. */
+  cookie: string | null;
+  /** The hidden user_code field: the code this decision is for. */
   userCode: string;
+  /** The hidden csrf_token field, checked against the record after the binding cookie. */
   csrfToken: string;
   /** 'approve' or anything else (treated as deny). */
   decision: string;

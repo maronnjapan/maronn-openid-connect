@@ -1,4 +1,5 @@
 import { WebRouter } from '../../web-router.js';
+import { dependenciesOf, sendResponse, type EndpointResponse, type ProviderDependencies } from '../handler.js';
 import { collectPublishedKeys } from './steps/collect-public-keys.js';
 import { buildJwksDocument } from './steps/export-jwks.js';
 import { respondJwks } from './steps/respond.js';
@@ -12,19 +13,22 @@ import { respondJwks } from './steps/respond.js';
  */
 export const jwksApp = new WebRouter();
 
-jwksApp.get('/', async (c) => {
+jwksApp.get('/', async (c) => sendResponse(c, await serveJwks(dependenciesOf(c))));
+
+/** JWKS のステップを順に呼び、公開鍵の JWK Set を返すレスポンスの記述を返す。 */
+async function serveJwks(deps: ProviderDependencies): Promise<EndpointResponse> {
   try {
     // [collect-public-keys] 登録済みの署名鍵をすべて集める
-    const keys = collectPublishedKeys(c);
+    const keys = collectPublishedKeys(deps);
 
     // [export-jwks] 公開鍵を JWK Set にまとめる — RFC 7517 §5
     const jwks = await buildJwksDocument(keys);
 
     // [respond] キャッシュ可能な JWK Set で応答する
-    return respondJwks(c, jwks);
+    return respondJwks(jwks);
   } catch {
     // An empty key set (or a key that cannot be exported) is a configuration
     // problem of the OP, never the caller's.
-    return c.json({ error: 'server_error' }, 500);
+    return { status: 500, body: { error: 'server_error' } };
   }
-});
+}

@@ -5,13 +5,13 @@ import { OPTIONS as tokenOptions } from '../token/route';
 import { GET as userinfoGet, OPTIONS as userinfoOptions } from '../userinfo/route';
 
 // The features of this file: the enabled ones and one more that names CORS
-// headers through the cors hook of feature.ts, so that the tests see what
+// headers through the cors hook of features/feature.ts, so that the tests see what
 // http.ts makes of them. Of the enabled ones, dpop names DPoP,
 // WWW-Authenticate and DPoP-Nonce, so the headers of the extra feature come
 // after them, and WWW-Authenticate, which both name, comes once.
-vi.mock('./features', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./features')>();
-  const { defineFeature } = await import('./feature');
+vi.mock('./features/enabled', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./features/enabled')>();
+  const { defineFeature } = await import('./features/feature');
   const corsExample = defineFeature({
     id: 'cors-example',
     cors: { allowHeaders: ['X-Example-Proof'], exposeHeaders: ['WWW-Authenticate', 'X-Example-Nonce'] },

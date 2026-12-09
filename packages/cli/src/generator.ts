@@ -48,17 +48,6 @@ export function generate(options: GenerateOptions): GenerateResult {
     endpointOrder,
   } = options;
 
-  // Next.js keeps the order of its Route Handlers: a flow document can not
-  // rearrange or drop their steps.
-  const rearranged = Object.keys(steps);
-  if (framework === 'nextjs' && rearranged.length > 0) {
-    throw new Error(
-      'The Next.js output does not follow a rearranged step order yet ' +
-        `(endpoint ${rearranged.map((id) => `"${id}"`).join(', ')}). ` +
-        'Remove the steps changes from the flow document, or generate for hono, express or fastify',
-    );
-  }
-
   if (extractableFrameworks().includes(framework)) {
     const files = extractProvider({
       framework,

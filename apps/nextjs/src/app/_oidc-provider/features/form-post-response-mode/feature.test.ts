@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createProviderConfig } from '../../config';
-import { discoveryOf, responseModesOf } from '../../feature';
+import { discoveryOf, responseModesOf } from '../feature';
 import { formPostResponseMode } from './feature';
 import { formPostResponseModeHandler } from './response-mode';
 

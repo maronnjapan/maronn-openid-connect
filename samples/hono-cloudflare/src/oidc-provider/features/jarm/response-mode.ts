@@ -15,6 +15,7 @@ import type {
 } from '../../endpoints/authorize/response-mode.js';
 import { contribute } from '../../endpoints/step.js';
 import { jarmConfig } from './config.js';
+import type { ProviderDependencies } from '../../dependencies.js';
 
 /**
  * What JARM adds to the build-authorization-response box of the consent
@@ -76,9 +77,8 @@ export function jarmResponseMode(input: {
  * @throws {Error} RS256 の鍵が登録されていないとき（`selectSigningKeyByAlg()`）。
  *   エンドポイントはこれを `server_error`（設定の誤り）として返すので、検証できない認可レスポンスを返すことはない。
  */
-export function selectJarmSigningKey(c: any): SigningKey {
-  const jarmSigningKeys = (c.get('signingKeys') as SigningKey[] | undefined) ?? [];
-  return selectSigningKeyByAlg(jarmSigningKeys, 'RS256');
+export function selectJarmSigningKey(deps: Pick<ProviderDependencies, 'signingKeys'>): SigningKey {
+  return selectSigningKeyByAlg(deps.signingKeys, 'RS256');
 }
 
 /**
@@ -87,7 +87,7 @@ export function selectJarmSigningKey(c: any): SigningKey {
  */
 export const jarmResponseModeHandler: AuthorizationResponseModeHandler = {
   names: [JARM_RESPONSE_MODE_NAME],
-  restore(c, { clientId, issuer }) {
-    return jarmResponseMode({ issuer, clientId, signingKey: selectJarmSigningKey(c) });
+  restore(deps, { clientId, issuer }) {
+    return jarmResponseMode({ issuer, clientId, signingKey: selectJarmSigningKey(deps) });
   },
 };

@@ -7,6 +7,7 @@ import {
 import { parConfig } from '../config.js';
 import { type AuthorizationRequestInput, isAuthorizationRequestParams } from '../../../endpoints/authorize/outcome.js';
 import { step } from '../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'resolve-pushed-request',
@@ -43,10 +44,10 @@ export const meta = step({
  * @throws {AuthorizationError} `invalid_request`: PAR を必須にしていて、URN の `request_uri` がないとき
  */
 export async function resolvePushedAuthorizationRequest(
-  c: any,
+  deps: Pick<ProviderDependencies, 'parStore'>,
   params: AuthorizationRequestInput,
 ): Promise<AuthorizationRequestInput> {
-  const parStore = c.get('parStore');
+  const parStore = deps.parStore;
   try {
     // `requirePushedAuthorizationRequests` が true なら、`/par` を通っていない認可リクエストをすぐに拒否する（RFC 9126 §5）。
     if (parConfig.requirePushedAuthorizationRequests) {

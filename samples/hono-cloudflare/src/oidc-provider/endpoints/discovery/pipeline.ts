@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { dependenciesOf, sendResponse, type EndpointResponse, type ProviderDependencies } from '../handler.js';
 import { buildDiscoveryMetadata } from './steps/build-metadata.js';
 import { collectAdvertisedSigningKeys } from './steps/collect-signing-algorithms.js';
 import { respondDiscovery } from './steps/respond.js';
@@ -12,13 +13,16 @@ import { respondDiscovery } from './steps/respond.js';
  */
 export const discoveryApp = new Hono<{ Variables: Record<string, any> }>();
 
-discoveryApp.get('/', (c) => {
+discoveryApp.get('/', (c) => sendResponse(c, discovery(dependenciesOf(c))));
+
+/** ディスカバリーのステップを順に呼び、OP のメタデータを返すレスポンスの記述を返す。 */
+function discovery(deps: ProviderDependencies): EndpointResponse {
   // [collect-signing-algorithms] 公開する署名アルゴリズムを集める — OIDC Core 1.0 §15.1 / §5.3.2
-  const { idTokenSigningKeys, userinfoSigningAlgValues } = collectAdvertisedSigningKeys(c);
+  const { idTokenSigningKeys, userinfoSigningAlgValues } = collectAdvertisedSigningKeys(deps);
 
   // [build-metadata] OP のメタデータを組み立てる — OIDC Discovery 1.0 §3 / RFC 8414
-  const metadata = buildDiscoveryMetadata(c, { idTokenSigningKeys, userinfoSigningAlgValues });
+  const metadata = buildDiscoveryMetadata(deps, { idTokenSigningKeys, userinfoSigningAlgValues });
 
   // [respond] キャッシュ可能な JSON で応答する — RFC 8414 §3.2
-  return respondDiscovery(c, metadata);
-});
+  return respondDiscovery(metadata);
+}

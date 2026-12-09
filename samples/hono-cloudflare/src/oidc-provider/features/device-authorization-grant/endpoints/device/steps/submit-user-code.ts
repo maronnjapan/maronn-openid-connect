@@ -2,8 +2,9 @@ import { findPendingRecordByUserCode, issueVerificationBinding } from '@maronn-o
 import { buildDeviceBindingCookie } from '../../../cookies.js';
 import { parseSessionId } from '../../../../../cookies.js';
 import { resolveGrantableScopes } from '../../../../../scopes.js';
-import { type DeviceOutcome, remainingTtlSeconds } from '../outcome.js';
+import { type DeviceOutcome, type DeviceUserCodeSubmission, remainingTtlSeconds } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'submit-user-code',
@@ -13,7 +14,7 @@ export const meta = step({
   label: 'user_code を照合し、このブラウザを結び付ける',
   spec: 'RFC 8628 §3.3',
   function: 'submitDeviceUserCode',
-  consumes: [],
+  consumes: ['input'],
   produces: ['record', 'bindingCookie'],
   removable: false,
 });
@@ -22,18 +23,24 @@ export const meta = step({
  * ユーザーコードを照合し、ログインか承認の結果を返す。
  *
  * `POST /device` の処理である。
- * `submittedUserCode` が保留中のレコードに一致しなければ、`invalid_user_code` の結果を返す。
+ * ストアは依存（`deps`）から、フォームの `user_code` と `Cookie` ヘッダーの値は `input`（request.ts の `deviceUserCodeSubmissionOf()`）から受け取る。
+ * `input.userCode` が保留中のレコードに一致しなければ、`invalid_user_code` の結果を返す。
  * 一致すれば、バインディングの秘密の値と CSRF トークンを作り直してレコードに保存し、秘密の値をバインディング Cookie にしてこのブラウザに渡す。
- * OP のセッションがあれば承認画面（`approval`）の結果を、なければログインフォーム（`login`）の結果を、どちらもバインディング Cookie を付けて返す。
+ * `input.cookie` が指す OP のセッションがあれば承認画面（`approval`）の結果を、なければログインフォーム（`login`）の結果を、どちらもバインディング Cookie を付けて返す。
  *
  * バインディング Cookie を作るのはこのステップだけなので、`csrf_token` を最初に渡すのもこのステップである。
  * 後のステップ（ログインと承認）は、どれもこの Cookie を求める。
  *
  * @spec RFC 8628 §3.3
  */
-export async function submitDeviceUserCode(c: any, submittedUserCode: string): Promise<DeviceOutcome> {
-  const deviceStore = c.get('deviceAuthorizationStore');
-  const browserSessionStore = c.get('browserSessionStore');
+export async function submitDeviceUserCode(
+  deps: Pick<ProviderDependencies, 'deviceAuthorizationStore' | 'browserSessionStore'>,
+  input: DeviceUserCodeSubmission,
+): Promise<DeviceOutcome> {
+  const { userCode: submittedUserCode } = input;
+
+  const deviceStore = deps.deviceAuthorizationStore;
+  const browserSessionStore = deps.browserSessionStore;
 
   const record = await findPendingRecordByUserCode(submittedUserCode, deviceStore);
   if (!record) {
@@ -50,7 +57,7 @@ export async function submitDeviceUserCode(c: any, submittedUserCode: string): P
     remainingTtlSeconds(record),
   );
 
-  const sessionId = parseSessionId(c.req.header('Cookie') ?? null);
+  const sessionId = parseSessionId(input.cookie);
   const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
   if (session) {
     return {

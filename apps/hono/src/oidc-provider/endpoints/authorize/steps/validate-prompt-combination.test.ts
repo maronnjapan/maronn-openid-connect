@@ -8,7 +8,7 @@ import {
   TRANSACTION_ID,
   transactionOf,
 } from '../../../../test-support/authorize.js';
-import { providerContext, TEST_ISSUER } from '../../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import { rejectCombinedPromptNone } from './validate-prompt-combination.js';
 
 describe('rejectCombinedPromptNone', () => {
@@ -17,21 +17,21 @@ describe('rejectCombinedPromptNone', () => {
     ['values without none', ['login', 'consent']],
     ['no prompt', []],
   ])('should return undefined and keep the transaction for %s', async (_label, promptValues) => {
-    const { c, db, stores } = await providerContext();
+    const { deps, db, stores } = await providerDependencies();
     const transaction = transactionOf();
     await storeTransaction(stores, transaction);
 
-    expect(await rejectCombinedPromptNone(c, promptValues, TRANSACTION_ID, transaction, TEST_ISSUER, undefined)).toBeUndefined();
+    expect(await rejectCombinedPromptNone(deps, promptValues, TRANSACTION_ID, transaction, TEST_ISSUER, undefined)).toBeUndefined();
     expect(db.transactions.has('auth_txn:' + TRANSACTION_ID)).toBe(true);
   });
 
   // OIDC Core 1.0 §3.1.2.1: none MUST NOT be combined with any other value.
   it('should redirect invalid_request with the state and iss and drop the transaction when none is combined with login', async () => {
-    const { c, db, stores } = await providerContext();
+    const { deps, db, stores } = await providerDependencies();
     const transaction = transactionOf();
     await storeTransaction(stores, transaction);
 
-    const outcome = await rejectCombinedPromptNone(c, ['none', 'login'], TRANSACTION_ID, transaction, TEST_ISSUER, undefined);
+    const outcome = await rejectCombinedPromptNone(deps, ['none', 'login'], TRANSACTION_ID, transaction, TEST_ISSUER, undefined);
 
     expect(outcome).toEqual({
       kind: 'authorization_response',
@@ -47,12 +47,12 @@ describe('rejectCombinedPromptNone', () => {
   });
 
   it('should answer in the response mode the request asked for', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
     const transaction = transactionOf();
     await storeTransaction(stores, transaction);
     const { responseMode, respond } = recordingResponseMode();
 
-    const outcome = await rejectCombinedPromptNone(c, ['none', 'consent'], TRANSACTION_ID, transaction, TEST_ISSUER, responseMode);
+    const outcome = await rejectCombinedPromptNone(deps, ['none', 'consent'], TRANSACTION_ID, transaction, TEST_ISSUER, responseMode);
 
     expect(outcome).toEqual({ kind: 'authorization_response', response: RECORDED_RESPONSE });
     expect(respond.mock.calls).toEqual([

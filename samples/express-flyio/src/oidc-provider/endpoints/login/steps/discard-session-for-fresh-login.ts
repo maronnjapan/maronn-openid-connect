@@ -1,5 +1,6 @@
 import type { AuthTransaction } from '@maronn-openid-connect/core';
-import { parseSessionId } from '../../../cookies.js';
+import { parseSessionId, type TransactionReference } from '../../../cookies.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { step } from '../../step.js';
 
 export const meta = step({
@@ -9,7 +10,7 @@ export const meta = step({
   label: 'prompt=login: 既存のセッションを破棄する',
   spec: 'OIDC Core 1.0 §3.1.2.1',
   function: 'discardSessionForFreshLogin',
-  consumes: ['transactionId', 'transaction'],
+  consumes: ['input', 'transactionId', 'transaction'],
   produces: [],
   removable: false,
 });
@@ -25,15 +26,16 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.2.1
  */
 export async function discardSessionForFreshLogin(
-  c: any,
+  deps: Pick<ProviderDependencies, 'authSessionStore' | 'browserSessionStore'>,
+  reference: Pick<TransactionReference, 'cookie'>,
   transactionId: string,
   transaction: AuthTransaction,
 ): Promise<void> {
   const promptValues = transaction.prompt?.trim().split(/\s+/).filter(Boolean) ?? [];
   if (!promptValues.includes('login') && !promptValues.includes('select_account')) return;
-  const authSessionStore = c.get('authSessionStore');
-  const browserSessionStore = c.get('browserSessionStore');
+  const authSessionStore = deps.authSessionStore;
+  const browserSessionStore = deps.browserSessionStore;
   await authSessionStore.delete(transactionId);
-  const existingSessionId = parseSessionId(c.req.header('Cookie') ?? null);
+  const existingSessionId = parseSessionId(reference.cookie);
   if (existingSessionId) await browserSessionStore.delete(existingSessionId);
 }

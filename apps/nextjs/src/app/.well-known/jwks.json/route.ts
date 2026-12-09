@@ -1,31 +1,32 @@
 /**
- * JWKS endpoint: the public keys every OP-signed token is verified with.
+ * JWKS endpoint (API layer).
+ * Serves the public keys used to verify token signatures.
  *
- * All three key sets are published (general, ID Token, UserInfo) including
- * rotated-out keys, so tokens signed before a rotation keep verifying until
- * they expire. A kid appears once; of the keys without a kid only the newest
- * one (the first, since a set lists its newest key first) is published.
+ * Each block below calls one step of the endpoint (steps/), one box of
+ * `maronn-oidc graph --detail steps --endpoint jwks`.
  */
-import { exportJwks, extractAlgorithmParamsFromJwk, type SigningKey } from '@maronn-openid-connect/core';
-import { loadSigningKeys } from '../../_oidc-provider/provider';
-import {
-  corsPreflight,
-  publicCors,
-  signingKeysUnavailable,
-  withCors,
-} from '../../_oidc-provider/http';
+import { collectPublishedKeys } from '../../_oidc-provider/endpoints/jwks/steps/collect-public-keys';
+import { buildJwksDocument } from '../../_oidc-provider/endpoints/jwks/steps/export-jwks';
+import { respondJwks } from '../../_oidc-provider/endpoints/jwks/steps/respond';
+import type { ProviderDependencies } from '../../_oidc-provider/dependencies';
+import type { EndpointResponse } from '../../_oidc-provider/endpoints/response';
+import { corsPreflight, publicCors, signingKeysUnavailable, toResponse, withCors } from '../../_oidc-provider/http';
+import { dependencies } from '../../_oidc-provider/provider';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 /**
- * JWK Set に CORS のヘッダーを付けて応答する。
+ * `GET /.well-known/jwks.json` に、`serveJwks()` が返すレスポンスの記述から作ったレスポンスで応答する。
  *
- * GET `/.well-known/jwks.json` に、`jwks()` のレスポンスで応答する。
- * 付けるのは `publicCors` のヘッダーなので、どのオリジンからも読める。
+ * 依存は `dependencies()`（`provider.ts`）でリクエストごとに組み立てる。
+ * 署名鍵を使えないときは、ステップを呼ばずに 503 の `server_error` で応答する。
+ * どの応答にも、`publicCors` の CORS のヘッダーを付けるので、どのオリジンからも読める。
  */
 export async function GET(request: Request): Promise<Response> {
-  return withCors(request, publicCors, await jwks());
+  const deps = await dependencies();
+  if (!deps) return withCors(request, publicCors, signingKeysUnavailable());
+  return withCors(request, publicCors, toResponse(await serveJwks(deps)));
 }
 
 /**
@@ -37,55 +38,20 @@ export function OPTIONS(request: Request): Response {
   return corsPreflight(request, publicCors);
 }
 
-/**
- * すべての署名鍵の公開鍵の JWK Set で応答する。
- *
- * 汎用、ID トークン用、UserInfo 用の鍵の集合をこの順につなぎ、同じ `kid` の鍵は 1 つだけ含める（`publishedKeys()`）。
- * 各鍵の公開 JWK を検証用の鍵として読み込み直し、`use`、`alg`、`kid` を付けた JWK にする（core の `exportJwks()`）。
- * レスポンスは 1 時間キャッシュしてよい（`Cache-Control: public, max-age=3600`）。
- * 署名鍵を読み込めないときは、503 の `server_error` で応答する。
- *
- * 鍵を入れ替えた後も集合に残した鍵は公開し続けるので、その鍵で署名したトークンも検証できる。
- * `kid` のない鍵は、最も新しいものだけを公開する。
- */
-async function jwks(): Promise<Response> {
-  const keys = await loadSigningKeys().catch(() => null);
-  if (!keys) return signingKeysUnavailable();
+/** JWKS のステップを順に呼び、公開鍵の JWK Set を返すレスポンスの記述を返す。 */
+async function serveJwks(deps: ProviderDependencies): Promise<EndpointResponse> {
+  try {
+    // [collect-public-keys] 登録済みの署名鍵をすべて集める
+    const keys = collectPublishedKeys(deps);
 
-  const published = publishedKeys([
-    ...keys.general,
-    ...keys.idToken,
-    ...keys.userinfo,
-  ]);
-  const entries = await Promise.all(
-    published.map(async (key) => ({
-      publicKey: await crypto.subtle.importKey(
-        'jwk',
-        key.publicJwk,
-        extractAlgorithmParamsFromJwk(key.publicJwk),
-        true,
-        ['verify'],
-      ),
-      keyId: key.keyId,
-    })),
-  );
+    // [export-jwks] 公開鍵を JWK Set にまとめる — RFC 7517 §5
+    const jwks = await buildJwksDocument(keys);
 
-  return Response.json(await exportJwks(entries), {
-    headers: { 'Cache-Control': 'public, max-age=3600' },
-  });
-}
-
-/**
- * `kid` ごとに最初の鍵だけを残した配列を返す。
- *
- * `kid` のない鍵は 1 つの `kid` として扱うので、そのうち最初の鍵だけを残す。
- * 鍵の集合は新しい鍵から並ぶので、残るのは最も新しい鍵である。
- */
-function publishedKeys(candidates: readonly SigningKey[]): SigningKey[] {
-  const seenKids = new Set<string>();
-  return candidates.filter((key) => {
-    if (seenKids.has(key.keyId)) return false;
-    seenKids.add(key.keyId);
-    return true;
-  });
+    // [respond] キャッシュ可能な JWK Set で応答する
+    return respondJwks(jwks);
+  } catch {
+    // An empty key set (or a key that cannot be exported) is a configuration
+    // problem of the OP, never the caller's.
+    return { status: 500, body: { error: 'server_error' } };
+  }
 }

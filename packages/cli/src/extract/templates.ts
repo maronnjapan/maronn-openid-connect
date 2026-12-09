@@ -10,7 +10,6 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readRouteBlockCalls, type RouteBlockCalls } from './blocks.js';
 import { analyzeFunctions, type FunctionCatalog, type FunctionProject, type FunctionRoot } from './functions.js';
 import { buildSourceCatalog, type SourceCatalog } from './meta.js';
 
@@ -171,9 +170,7 @@ let cachedProject: FunctionProject | undefined;
 
 /**
  * The function project of the repository, or of the baked catalog in the
- * published package (which answers no `callsIn`: the Route Handler blocks of
- * Next.js are baked with the catalog, see collect.ts; nor a span, which needs
- * the sources).
+ * published package (which answers no span: that needs the sources).
  */
 export function functionProject(packageRoot = PACKAGE_ROOT): FunctionProject {
   if (cachedProject !== undefined) return cachedProject;
@@ -190,10 +187,6 @@ export function functionProject(packageRoot = PACKAGE_ROOT): FunctionProject {
   const catalog = JSON.parse(readFileSync(baked, 'utf-8')) as FunctionCatalog;
   cachedProject = {
     catalog,
-    callsIn: () => {
-      throw new Error('The published package has no sources to read calls from');
-    },
-    enclosingBody: () => undefined,
     spanOf: () => undefined,
   };
   return cachedProject;
@@ -202,27 +195,4 @@ export function functionProject(packageRoot = PACKAGE_ROOT): FunctionProject {
 /** The function catalog (see functionProject). */
 export function readFunctionCatalog(packageRoot = PACKAGE_ROOT): FunctionCatalog {
   return functionProject(packageRoot).catalog;
-}
-
-/**
- * The calls of the Route Handler blocks of a nextjs-layout framework
- * (blocks.ts): read from the sources in the repository, or from the baked
- * templates/<source>/<root>.blocks.json in the published package.
- */
-export function readFrameworkBlockCalls(framework: string, packageRoot = PACKAGE_ROOT): RouteBlockCalls {
-  const definition = readExtractionDefinition(packageRoot);
-  const entry = definition.frameworks[framework];
-  if (!entry) throw new Error(`extract.json has no framework "${framework}"`);
-  if (entry.layout !== 'nextjs') return {};
-  const source = definition.sources[entry.source];
-  const inRepository = source !== undefined && existsSync(join(packageRoot, source.directory));
-  if (inRepository) {
-    const files = readSourceFiles(entry.source, definition, packageRoot);
-    return readRouteBlockCalls(functionProject(packageRoot), entry.source, entry.root, files);
-  }
-  const baked = join(packageRoot, 'templates', entry.source, `${entry.root}.blocks.json`);
-  if (!existsSync(baked)) {
-    throw new Error(`The block calls of "${framework}" are missing: run pnpm run build in packages/cli (${baked})`);
-  }
-  return JSON.parse(readFileSync(baked, 'utf-8')) as RouteBlockCalls;
 }

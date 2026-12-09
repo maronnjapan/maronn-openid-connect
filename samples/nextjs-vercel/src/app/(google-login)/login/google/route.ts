@@ -3,8 +3,11 @@
  *
  * Sign in with Google (redirect mode) posts the ID token here once the user
  * picks an account. A Route Handler rather than a Server Action: the POST comes
- * from Google's page and carries no Server Action id. After the callback checks
- * it continues exactly like a password login: same session, same consent step.
+ * from Google's page and carries no Server Action id. completeGoogleLogin()
+ * below checks it and establishes the OP session exactly like a password
+ * login — the last steps are the login endpoint's own — and reports the
+ * outcome; POST turns it into HTTP. Each block calls one step (one box of
+ * `maronn-oidc graph --detail steps --endpoint login-google`).
  *
  * The transaction cookie does not come along: Google's POST is a cross-site
  * navigation, so the browser withholds SameSite=Lax cookies. The single-use
@@ -16,92 +19,86 @@
  * every error that must not reach a client.
  */
 import { notFound } from 'next/navigation';
-import { NextResponse } from 'next/server';
-import { AuthTransactionError, buildTransactionPath, getAuthTransaction } from '@maronn-openid-connect/core';
-import {
-  getDefaultGoogleIdTokenVerifier,
-  GoogleLoginError,
-  handleGoogleLoginRedirect,
-  resolveGoogleLoginSubject,
-  type GoogleAccountResolver,
-  type GoogleIdTokenPayload,
-  type GoogleIdTokenVerifier,
-} from '@maronn-openid-connect/google-login';
-import { readFormFields, redirectToErrorPage } from '../../../_oidc-provider/http';
-import { config, stores } from '../../../_oidc-provider/provider';
-import { startSession } from '../../../login/session';
-import {
-  createGoogleLoginNonceStore,
-  googleAccountToFederatedIdentity,
-} from '../../../_oidc-provider/features/google-login/store';
+import { buildTransactionPath } from '@maronn-openid-connect/core';
+import type { GoogleLoginCallbackInput, GoogleLoginOutcome } from '../../../_oidc-provider/features/google-login/endpoints/login-google/outcome';
+import { discardSessionForFreshLogin } from '../../../_oidc-provider/features/google-login/endpoints/login-google/steps/discard-session-for-fresh-login';
+import { establishBrowserSession } from '../../../_oidc-provider/features/google-login/endpoints/login-google/steps/establish-session';
+import { handOffToConsent } from '../../../_oidc-provider/features/google-login/endpoints/login-google/steps/hand-off-to-consent';
+import { loadTransactionById } from '../../../_oidc-provider/features/google-login/endpoints/login-google/steps/load-transaction';
+import { verifyGoogleLoginCallback } from '../../../_oidc-provider/features/google-login/endpoints/login-google/steps/verify-google-callback';
+import type { ProviderDependencies } from '../../../_oidc-provider/dependencies';
+import { googleLoginCallbackOf } from '../../../_oidc-provider/features/google-login/request';
+import { redirectToErrorPage, signingKeysUnavailable } from '../../../_oidc-provider/http';
+import { redirectWithCookies } from '../../../_oidc-provider/pages/respond';
+import { dependencies } from '../../../_oidc-provider/provider';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 /**
- * Verifies the ID token Google posts: google-auth-library
- * (OAuth2Client.verifyIdToken) with a process-wide certificate cache. Replace
- * it for tests or a proxied environment.
- */
-const googleIdTokenVerifier: GoogleIdTokenVerifier = getDefaultGoogleIdTokenVerifier();
-
-/**
- * Maps a verified Google account to the OP subject: just-in-time provisioning
- * through the user store (userStore.linkFederatedIdentity), keyed by the
- * Google sub.
- */
-const googleAccountResolver: GoogleAccountResolver = {
-  resolveSubject: async (account: GoogleIdTokenPayload) =>
-    (await stores.userStore.linkFederatedIdentity(googleAccountToFederatedIdentity(account))).sub,
-};
-
-/**
  * ID トークンでログインし、同意画面へリダイレクトする。
  *
  * `POST /login/google` のルートハンドラで、「Google でログイン」を終えたブラウザから ID トークンが POST で届く。
- * ID トークンと `nonce` を検証して Google アカウントに対応する OP のユーザーを特定し（初回のログインならユーザーを作る）、`nonce` を発行したトランザクションのために OP のセッションを始めて、`/consent` へ 302 でリダイレクトする。
- * `prompt` に `login` か `select_account` があれば、セッションを始める前に既存のセッションを破棄する。
- *
- * 検証（CSRF の Cookie、ID トークン、`nonce`、設定したときは `hd` と `email_verified`）に失敗したときと、トランザクションがないか期限切れのときは、OP のエラーページへ 303 でリダイレクトする。
+ * `completeGoogleLogin()` の結果が `authenticated` なら、OP のセッションの Cookie を付けて `/consent` へ 302 でリダイレクトする。
+ * 検証（CSRF の Cookie、ID トークン、`nonce`、設定したときは `hd` と `email_verified`）に失敗したときと、トランザクションがないか期限切れのときは、OP のエラー画面へ 303 でリダイレクトする。
  * `config.googleLogin` が設定されていなければ 404 で応答する。
+ * URL はどれも、リクエストの URL ではなく設定の `issuer` から作る（OIDC Discovery 1.0 §3、RFC 9700 §2.1）。
+ *
+ * 署名鍵を使えないときは、ステップを呼ばずに 503 の `server_error` で応答する。
  */
 export async function POST(request: Request): Promise<Response> {
-  const googleLogin = config.googleLogin;
+  const deps = await dependencies();
+  if (!deps) return signingKeysUnavailable();
+  const issuer = deps.config.issuer;
+
+  const outcome = await completeGoogleLogin(deps, await googleLoginCallbackOf(request));
   // `config.googleLogin` がなければ Google でのログインは始まらないので、このコールバックはないものとして 404 で応答する。
-  if (!googleLogin) notFound();
+  if (outcome.kind === 'not_configured') notFound();
+  if (outcome.kind === 'error') return redirectToErrorPage(issuer, outcome.error, outcome.errorDescription);
+  return redirectWithCookies(
+    new URL(buildTransactionPath('/consent', outcome.transactionId), issuer).toString(),
+    outcome.cookies,
+  );
+}
 
-  let transactionId: string;
-  let subject: string;
-  try {
-    // Cookie とボディの `g_csrf_token` の照合、ID トークンの検証、`nonce` によるトランザクションの特定を、この順に行う。
-    // 照合を検証より先に行うのは、サーバー側で ID トークンを検証する手順を示した Google のドキュメントに従うためである。
-    // `nonce` を最後に使うのは、検証を通らないトークンでレコードが消費されないようにするためである。
-    const login = await handleGoogleLoginRedirect({
-      params: await readFormFields(request),
-      cookieHeader: request.headers.get('Cookie'),
-      clientId: googleLogin.clientId,
-      verifier: googleIdTokenVerifier,
-      nonceStore: createGoogleLoginNonceStore(stores.upstreamLoginStore),
-      hostedDomain: googleLogin.hostedDomain,
-      requireVerifiedEmail: googleLogin.requireVerifiedEmail,
-    });
-    transactionId = login.transactionId;
-    subject = await resolveGoogleLoginSubject(login.account, googleAccountResolver);
-  } catch (error) {
-    // `nonce` を検証するまでは、どのトランザクションの POST なのか OP には分からない。
-    // そのため、失敗したときはクライアントにリダイレクトせず、OP のエラーページで終える。
-    if (!(error instanceof GoogleLoginError)) throw error;
-    return redirectToErrorPage(error.code, error.message);
+/**
+ * ステップを順に実行し、ログインの結果を返す。
+ *
+ * `POST /login/google` の処理である。
+ * Google の ID トークンと `nonce` を検証してアカウントに対応する OP のユーザーを特定し、`nonce` を発行したトランザクションを読み込んで、OP のセッションを確立し、同意のステップに引き継ぐ。
+ * `prompt` に `login` か `select_account` があれば、セッションを確立する前に既存のセッションを破棄する。
+ * トランザクションの読み込みから同意のステップへの引き継ぎまでは、パスワードによるログイン（`POST /login`）と同じ関数を使う。
+ *
+ * 成功すると、セッションの Cookie を付けた `authenticated` を返す。
+ * 検証かトランザクションの読み込みに失敗すると、そのステップが返したエラーを返し、セッションは作らない。
+ * `config.googleLogin` が設定されていなければ、何もせずに `not_configured` を返す。
+ * `POST` のハンドラがこの結果を、同意画面へのリダイレクトかエラー画面へのリダイレクトにして応答する。
+ */
+async function completeGoogleLogin(
+  deps: ProviderDependencies,
+  input: GoogleLoginCallbackInput,
+): Promise<GoogleLoginOutcome> {
+  const config = deps.config;
+  if (!config.googleLogin) {
+    return { kind: 'not_configured' };
   }
 
-  let transaction;
-  try {
-    transaction = await getAuthTransaction(transactionId, stores.transactionStore);
-  } catch (error) {
-    if (!(error instanceof AuthTransactionError)) throw error;
-    return redirectToErrorPage(error.code, error.message);
-  }
+  // [verify-google-callback] Google の ID トークンと nonce を検証する
+  const verified = await verifyGoogleLoginCallback(deps, input, config.googleLogin);
+  if ('kind' in verified) return verified;
+  const { transactionId, subject } = verified;
 
-  await startSession(transactionId, transaction, subject);
-  return NextResponse.redirect(new URL(buildTransactionPath('/consent', transactionId), config.issuer), 302);
+  // [load-transaction] nonce を発行したトランザクションを読み込む
+  const loaded = await loadTransactionById(deps, transactionId);
+  if ('kind' in loaded) return loaded;
+  const { transaction } = loaded;
+
+  // [discard-session-for-fresh-login] prompt=login: 既存のセッションを破棄する — OIDC Core 1.0 §3.1.2.1
+  await discardSessionForFreshLogin(deps, input, transactionId, transaction);
+
+  // [establish-session] ブラウザに OP のセッションを確立する — OIDC Core 1.0 §3.1.2.3
+  const { sessionId, authTime } = await establishBrowserSession(deps, subject);
+
+  // [hand-off-to-consent] 認証したサブジェクトを同意のために保存する
+  return handOffToConsent(deps, transactionId, subject, sessionId, authTime);
 }

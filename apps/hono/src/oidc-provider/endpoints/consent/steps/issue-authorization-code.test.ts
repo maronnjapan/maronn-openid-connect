@@ -1,6 +1,6 @@
 import type { AuthTransaction } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { providerContext } from '../../../../test-support/context.js';
+import { providerDependencies } from '../../../../test-support/context.js';
 import {
   REDIRECT_URI,
   TRANSACTION_ID,
@@ -18,7 +18,7 @@ async function setUp(input: { authorizationCodeTtl?: number; scope?: string; cnf
   const db = createEmptyDatabase();
   const sample = sampleTransaction({ scope: input.scope ?? 'openid profile', nonce: 'nonce-1', codeChallenge: 'challenge-1', codeChallengeMethod: 'S256' });
   const transaction = await storeTransaction(db, input.cnf === undefined ? sample : ({ ...sample, cnf: input.cnf } as AuthTransaction));
-  const { c } = await providerContext({
+  const { deps } = await providerDependencies({
     db,
     options: {
       config: {
@@ -27,7 +27,7 @@ async function setUp(input: { authorizationCodeTtl?: number; scope?: string; cnf
       },
     },
   });
-  return { c, db, transaction };
+  return { deps, db, transaction };
 }
 
 describe('issueConsentedAuthorizationCode', () => {
@@ -41,9 +41,9 @@ describe('issueConsentedAuthorizationCode', () => {
 
   // OIDC Core 1.0 §3.1.2.5 / §3.1.3.1
   it('should store a code bound to the End-User, the session and the request', async () => {
-    const { c, db, transaction } = await setUp();
+    const { deps, db, transaction } = await setUp();
 
-    const { authCodeData } = await issueConsentedAuthorizationCode(c, TRANSACTION_ID, transaction, session);
+    const { authCodeData } = await issueConsentedAuthorizationCode(deps, TRANSACTION_ID, transaction, session);
 
     expect(db.codes.get(authCodeData.code)).toEqual({
       code: authCodeData.code,
@@ -69,35 +69,35 @@ describe('issueConsentedAuthorizationCode', () => {
   // of the transaction to the token endpoint.
   it('should carry the confirmation of the transaction into the stored code', async () => {
     const cnf = { jkt: 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs' };
-    const { c, db, transaction } = await setUp({ cnf });
+    const { deps, db, transaction } = await setUp({ cnf });
 
-    const { authCodeData } = await issueConsentedAuthorizationCode(c, TRANSACTION_ID, transaction, session);
+    const { authCodeData } = await issueConsentedAuthorizationCode(deps, TRANSACTION_ID, transaction, session);
 
     expect(db.codes.get(authCodeData.code)).toEqual({ ...authCodeData, cnf });
     expect(authCodeData).not.toHaveProperty('cnf');
   });
 
   it('should finish the transaction so that it cannot issue a second code', async () => {
-    const { c, db, transaction } = await setUp();
+    const { deps, db, transaction } = await setUp();
 
-    await issueConsentedAuthorizationCode(c, TRANSACTION_ID, transaction, session);
+    await issueConsentedAuthorizationCode(deps, TRANSACTION_ID, transaction, session);
 
     expect(db.transactions.has('auth_txn:' + TRANSACTION_ID)).toBe(false);
   });
 
   it('should return the response parameters of the request and the granted scope', async () => {
-    const { c, transaction } = await setUp();
+    const { deps, transaction } = await setUp();
 
-    const { responseParams, grantedScope } = await issueConsentedAuthorizationCode(c, TRANSACTION_ID, transaction, session);
+    const { responseParams, grantedScope } = await issueConsentedAuthorizationCode(deps, TRANSACTION_ID, transaction, session);
 
     expect(responseParams).toMatchObject({ redirectUri: REDIRECT_URI, state: 'state-1', clientId: 'client-1' });
     expect(grantedScope).toEqual(['openid', 'profile']);
   });
 
   it('should let the code live for config.authorizationCodeTtl seconds', async () => {
-    const { c, transaction } = await setUp({ authorizationCodeTtl: 60 });
+    const { deps, transaction } = await setUp({ authorizationCodeTtl: 60 });
 
-    const { authCodeData } = await issueConsentedAuthorizationCode(c, TRANSACTION_ID, transaction, session);
+    const { authCodeData } = await issueConsentedAuthorizationCode(deps, TRANSACTION_ID, transaction, session);
 
     expect(authCodeData.expiresAt).toBe(NOW_SECONDS + 60);
   });
@@ -112,10 +112,10 @@ describe('issueConsentedAuthorizationCode', () => {
 
     // RFC 6749 §3.3: a scope the End-User cannot hold narrows the grant instead of failing it.
     it('should issue the code for the scopes the End-User may be granted', async () => {
-      const { c, transaction } = await setUp({ scope: 'openid reports.read' });
+      const { deps, transaction } = await setUp({ scope: 'openid reports.read' });
 
       const { authCodeData, grantedScope } = await issueConsentedAuthorizationCode(
-        c,
+        deps,
         TRANSACTION_ID,
         transaction,
         session,

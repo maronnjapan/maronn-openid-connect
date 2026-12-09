@@ -30,6 +30,8 @@ import {
 import { type TokenRequestBody, TokenEndpointError } from '../../../endpoints/token/response.js';
 import { respondToken } from '../../../endpoints/token/steps/respond.js';
 import { step } from '../../../endpoints/step.js';
+import type { EndpointResponse } from '../../../endpoints/response.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'dispatch-device-code',
@@ -45,6 +47,19 @@ export const meta = step({
   removable: false,
   before: ['validate-grant-type'],
 });
+
+/** {@link redeemDeviceCode} が読む依存。 */
+export type RedeemDeviceCodeDependencies = Pick<
+  ProviderDependencies,
+  | 'tokenClientResolver'
+  | 'accessTokenStore'
+  | 'deviceAuthorizationStore'
+  | 'config'
+  | 'signingKeys'
+  | 'idTokenSigningKeys'
+  | 'acrResolver'
+  | 'refreshTokenStore'
+>;
 
 /**
  * グラントタイプがデバイスコードならトークンで応答する。
@@ -70,18 +85,18 @@ export const meta = step({
  * @throws {TokenEndpointError} `server_error`: クライアントの `alg` に合う ID トークンの署名鍵がないとき（ステータスは 500）。
  */
 export async function redeemDeviceCode(
-  c: any,
+  deps: RedeemDeviceCodeDependencies,
   params: TokenRequestBody,
   tokenClient: TokenClientInfo,
   authenticatedClientId: string,
   binding?: TokenBinding,
-): Promise<Response | undefined> {
+): Promise<EndpointResponse | undefined> {
   if (params.grant_type !== DEVICE_CODE_GRANT_TYPE) return undefined;
 
   try {
-    const tokenClientResolver = c.get('tokenClientResolver');
-    const accessTokenStore = c.get('accessTokenStore');
-    const deviceStore = c.get('deviceAuthorizationStore');
+    const tokenClientResolver = deps.tokenClientResolver;
+    const accessTokenStore = deps.accessTokenStore;
+    const deviceStore = deps.deviceAuthorizationStore;
 
     // `device_code` のレコードの状態を判定し、承認済みならトークンの発行に必要な値を受け取る（RFC 8628 §3.5 の状態機械）。
     // 承認済み以外では `DeviceAuthorizationError`（`authorization_pending`、`slow_down`、`access_denied`、`expired_token` と、§3.4 の `invalid_request`、`invalid_grant`、`unauthorized_client`）が投げられる。
@@ -91,16 +106,16 @@ export async function redeemDeviceCode(
       store: deviceStore,
     });
 
-    const deviceConfig = c.get('config');
+    const deviceConfig = deps.config;
     // 新しいトークンには、登録された最初の鍵で署名する（`SigningKeyProvider` の契約）。
-    const deviceSigningKey: SigningKey = c.get('signingKeys')[0];
+    const deviceSigningKey: SigningKey = deps.signingKeys[0];
     const devicePrivateKey = deviceSigningKey.privateKey;
     const deviceKeyId = deviceSigningKey.keyId;
     // ID トークンの署名鍵は、標準のグラントと同じ規則で選ぶ。
     // 登録された ID トークン用の鍵のうち、`alg` がクライアントの `id_token_signed_response_alg` と一致するものを使う（OIDC Dynamic Client Registration 1.0 §2）。
     // 鍵の集合の最初の鍵を使うと、ES256 で登録したクライアントに RS256 の ID トークンを渡すことになり、クライアントはそれを拒否する。
     // `at_hash` も誤ったアルゴリズムで計算してしまう。
-    const deviceIdTokenSigningKeys = (c.get('idTokenSigningKeys') as SigningKey[] | undefined) ?? [];
+    const deviceIdTokenSigningKeys = (deps.idTokenSigningKeys as SigningKey[] | undefined) ?? [];
     const deviceRegisteredClient = (await tokenClientResolver.findClient(
       authenticatedClientId,
     )) as RegisteredClient | null;
@@ -149,7 +164,7 @@ export async function redeemDeviceCode(
       keyId: deviceKeyId,
     });
 
-    const deviceAcrResolver = c.get('acrResolver') as AcrResolver | undefined;
+    const deviceAcrResolver = deps.acrResolver as AcrResolver | undefined;
     const { acr: deviceAcr, amr: deviceAmr } = await resolveAcrAmr({
       subject: deviceGrant.subject,
       clientId: deviceGrant.clientId,
@@ -205,7 +220,7 @@ export async function redeemDeviceCode(
       ? generateRandomString(32)
       : undefined;
     if (deviceRefreshToken) {
-      const deviceRefreshTokenStore = c.get('refreshTokenStore');
+      const deviceRefreshTokenStore = deps.refreshTokenStore;
       await deviceRefreshTokenStore.set(deviceRefreshToken, {
         subject: deviceGrant.subject,
         clientId: deviceGrant.clientId,
@@ -230,7 +245,7 @@ export async function redeemDeviceCode(
       });
     }
 
-    return respondToken(c, {
+    return respondToken({
       status: 200,
       body: {
         access_token: deviceAccessToken,

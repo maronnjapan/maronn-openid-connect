@@ -122,11 +122,12 @@ describe('renderStep', () => {
     expect(text).toContain('reads: params, authorization   defines: tokenClient, authenticatedClientId');
   });
 
-  it('should show the block of a Next.js Route Handler with the calls of the block', () => {
-    const next = annotateFlowModules(buildOpFlow({ features: DEFAULT_FEATURES }), 'nextjs');
+  it('should draw the function of a step of the Next.js source for the Next.js flow', () => {
+    const next = annotateFlowModules(buildOpFlow({ features: DEFAULT_FEATURES, framework: 'nextjs' }), 'nextjs');
     const nextMap = buildOpMap({ flow: next, functions: catalog, frameworks: FRAMEWORKS, framework: 'nextjs' });
     const text = renderStep(nextMap, endpointOf(next, 'token'), stepOf(endpointOf(next, 'token'), 'authenticate-client'), 1);
-    expect(text).toContain('(a block of token/route.ts, not a function of its own)');
+    expect(text).toContain('module: _oidc-provider/endpoints/token/steps/authenticate-client.ts');
+    expect(text).toContain('authenticateTokenClient()  nextjs app/_oidc-provider/endpoints/token/steps/authenticate-client.ts');
     expect(text).toContain('├─ extractClientCredentials()  core client-auth.ts');
   });
 });
@@ -134,7 +135,7 @@ describe('renderStep', () => {
 describe('renderFunction', () => {
   const everything = [
     { flow: buildOpFlow({ features: EVERYTHING }) },
-    { flow: annotateFlowModules(buildOpFlow({ features: EVERYTHING }), 'nextjs'), framework: 'nextjs' },
+    { flow: annotateFlowModules(buildOpFlow({ features: EVERYTHING, framework: 'nextjs' }), 'nextjs'), framework: 'nextjs' },
   ];
 
   it('should show the card, its calls and the steps of every feature that use it', () => {
@@ -142,7 +143,9 @@ describe('renderFunction', () => {
     expect(text).toContain('validateClientAuthMethod()  core client-auth.ts');
     expect(text).toContain('⇐ called by step [authenticate-client] of POST /token  (every provider)');
     expect(text).toContain('⇐ called by step [authenticate-client] of POST /backchannel_authentication  (--enable ciba)');
-    expect(text).toContain('⇐ called by block [authenticate-client] of POST /token  (every provider)  [nextjs token/route.ts]');
+    expect(text).toContain(
+      '⇐ called by step [authenticate-client] of POST /token  (every provider)  [nextjs _oidc-provider/endpoints/token/steps/authenticate-client.ts]',
+    );
     expect(text).toContain('├─ selectRegisteredClientAuthMethods()');
     expect(text).not.toContain('Called by');
   });

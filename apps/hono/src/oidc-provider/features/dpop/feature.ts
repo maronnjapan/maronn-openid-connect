@@ -1,5 +1,6 @@
 import { defineFeature } from '../feature.js';
 import { dpopConfigDefaults, dpopSigningAlgsOf } from './config.js';
+import './dependencies.js';
 
 /**
  * EXTENSION (dpop) — OAuth 2.0 Demonstrating Proof of Possession (RFC 9449).
@@ -50,8 +51,8 @@ import { dpopConfigDefaults, dpopSigningAlgsOf } from './config.js';
  * policy changes. proof.ts also checks the nonce of a proof (nonce.ts) for an
  * endpoint that passes the server whose nonce it requires. The feature adds
  * the defaults of the DPoP settings (dpopConfigDefaults of ./config.ts) to
- * the defaults of ProviderConfig, puts the secret of the DPoP nonces into the
- * request context, advertises the algs of the checks in discovery and lets
+ * the defaults of ProviderConfig, adds the secret of the DPoP nonces to the
+ * dependencies of the provider, advertises the algs of the checks in discovery and lets
  * browsers send the DPoP header and read the DPoP-Nonce header.
  */
 export const dpop = defineFeature({

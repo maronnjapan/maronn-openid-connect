@@ -4,8 +4,9 @@ import {
   validateClientAuthMethod,
   type TokenClientInfo,
 } from '@maronn-openid-connect/core';
-import { verifyPresentedClientCredential } from '../../../../../client-auth.js';
+import { verifyPresentedClientCredential, type VerifyPresentedClientCredentialDependencies } from '../../../../../client-auth.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'authenticate-client',
@@ -31,11 +32,11 @@ export const meta = step({
  * @spec CIBA Core 1.0 §7.1
  */
 export async function authenticateCibaClient(
-  c: any,
+  deps: Pick<ProviderDependencies, 'tokenClientResolver'> & VerifyPresentedClientCredentialDependencies,
   params: Record<string, string>,
   authorization: string,
 ): Promise<TokenClientInfo> {
-  const tokenClientResolver = c.get('tokenClientResolver');
+  const tokenClientResolver = deps.tokenClientResolver;
   const presentedCredentials = extractClientCredentials({
     params,
     authorizationHeader: authorization,
@@ -45,6 +46,6 @@ export async function authenticateCibaClient(
     tokenClientResolver,
   );
   validateClientAuthMethod(client, presentedCredentials);
-  await verifyPresentedClientCredential(c, client, presentedCredentials, '/backchannel_authentication');
+  await verifyPresentedClientCredential(deps, client, presentedCredentials, '/backchannel_authentication');
   return client;
 }

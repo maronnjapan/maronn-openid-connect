@@ -1,13 +1,13 @@
 /**
  * EXPERIMENTAL — JWT Secured Authorization Response Mode (JARM).
  *
- * This module was generated because the OP was created with `--enable jarm`.
+ * This feature was generated because the OP was created with `--enable jarm`.
  * It is backed by @maronn-openid-connect/experimental, whose API is NOT stable: it may
  * change in a breaking way between releases. Do not build production code on it
  * without pinning the version.
  *
- * Imported by the authorize and consent routes, so keep all three in sync when
- * changing these settings.
+ * Read by the response mode of this feature (response-mode.ts), which the
+ * authorize and consent endpoints answer in.
  *
  * - jarmResponseLifetimeSeconds: how long the response JWT stays valid (its
  *   `exp` claim). JARM Section 2.1 RECOMMENDs a maximum lifetime of 10 minutes,

@@ -1,4 +1,5 @@
-import { isSameOriginFormPost, CROSS_ORIGIN_FORM_POST_MESSAGE } from '../../../cookies.js';
+import { isSameOriginFormPost, CROSS_ORIGIN_FORM_POST_MESSAGE, type FormPostOrigin } from '../../../cookies.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import type { ConsentError } from '../screen.js';
 import { step } from '../../step.js';
 
@@ -8,7 +9,7 @@ export const meta = step({
   kind: 'validate',
   label: '別オリジンからのフォーム POST を拒否する',
   function: 'rejectCrossOriginFormPost',
-  consumes: [],
+  consumes: ['input'],
   produces: [],
   removable: false,
 });
@@ -20,10 +21,10 @@ export const meta = step({
  * OP 自身のページから送られたと判定したときは `undefined` を返す。
  * エラーは OP のエラーページに表示し、クライアントへはリダイレクトしない。
  */
-export function rejectCrossOriginFormPost(c: any): ConsentError | undefined {
-  const sameOrigin = isSameOriginFormPost(
-    { origin: c.req.header('Origin') ?? null, secFetchSite: c.req.header('Sec-Fetch-Site') ?? null },
-    c.get('config').issuer,
-  );
+export function rejectCrossOriginFormPost(
+  deps: Pick<ProviderDependencies, 'config'>,
+  origin: FormPostOrigin,
+): ConsentError | undefined {
+  const sameOrigin = isSameOriginFormPost(origin, deps.config.issuer);
   return sameOrigin ? undefined : { kind: 'error', error: CROSS_ORIGIN_FORM_POST_MESSAGE, statusCode: 403 };
 }

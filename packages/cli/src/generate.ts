@@ -10,17 +10,18 @@
  *    into the db directory, whose index.ts is the one of that kind. A
  *    feature owns features/<id>/** in the hono layout, and its route group
  *    (<id>)/** and _oidc-provider/features/<id>/** in the Next.js layout.
- * 3. Render the feature list (features/enabled.ts; _oidc-provider/features.ts)
- *    with the lines of the enabled features, and the custom scopes of
- *    scopes.ts. The manifest is written by the caller.
+ * 3. Render the feature list (features/enabled.ts;
+ *    _oidc-provider/features/enabled.ts) with the lines of the enabled
+ *    features, and the custom scopes of scopes.ts. The manifest is written by
+ *    the caller.
  * 4. Remove the owner blocks of the disabled features and their imports from
- *    the pipelines (pipeline.ts; route.ts). A value such a block defined that
- *    later code still reads becomes `const <name> = undefined;` (from the
- *    produces of its step: the step meta of the catalog, or the endpoint.ts
- *    beside a route.ts), and a value nothing reads any more loses its binding.
- *    The endpoint.ts files lose the steps of the disabled features (and, in
- *    the hono layout, the steps a flow document leaves out) with the edges to
- *    and from them, and list the steps in the order of the flow document.
+ *    the files that hold the blocks (pipeline.ts; in the Next.js layout a
+ *    route.ts too). A value such a block defined that later code still reads
+ *    becomes `const <name> = undefined;` (from the produces of its step: the
+ *    step meta of the catalog), and a value nothing reads any more loses its
+ *    binding. The endpoint.ts files lose the steps of the disabled features
+ *    (and the steps a flow document leaves out) with the edges to and from
+ *    them, and list the steps in the order of the flow document.
  * 5. Move the relative imports to the output layout and point
  *    @maronn-openid-connect/core at the package name of the run. Express and
  *    Fastify also get Hono replaced with the WebRouter (web.ts).
@@ -33,6 +34,7 @@ import { evaluateLiteral, literalArgumentOf, type SourceCatalog } from './extrac
 import {
   identifiersIn,
   mapSpecifiers,
+  maskLiterals,
   parseImports,
   parseOwnerBlocks,
   type OwnerBlock,
@@ -97,10 +99,19 @@ function ownerWithin(segments: readonly string[]): Owner {
   return { kind: 'base' };
 }
 
+/**
+ * Whether a path under the extraction root holds the owner blocks of an
+ * endpoint: its pipeline.ts, or in the Next.js layout its Route Handler too
+ * (the blocks of an API endpoint sit in the route.ts beside its endpoint.ts).
+ */
+function holdsBlocks(rootPath: string, layout: Layout): boolean {
+  return layout === 'nextjs' ? /(^|\/)(?:pipeline|route)\.ts$/.test(rootPath) : /(^|\/)pipeline\.ts$/.test(rootPath);
+}
+
 /** Where the files the generator renders or moves sit in a layout. */
 function layoutPaths(layout: Layout): { featureList: string; scopes: string; db: string } {
   return layout === 'nextjs'
-    ? { featureList: '_oidc-provider/features.ts', scopes: '_oidc-provider/scopes.ts', db: '_oidc-provider/db' }
+    ? { featureList: '_oidc-provider/features/enabled.ts', scopes: '_oidc-provider/scopes.ts', db: '_oidc-provider/db' }
     : { featureList: 'features/enabled.ts', scopes: 'scopes.ts', db: 'db' };
 }
 
@@ -114,11 +125,7 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
     );
   }
   const sourceFiles = options.sourceFiles ?? readSourceFiles(framework.source, definition);
-  // The step meta of the hono layout; a Next.js route.ts has its endpoint.ts.
-  const catalog: SourceCatalog =
-    framework.layout === 'hono'
-      ? readSourceCatalog(framework.source, framework.root, sourceFiles, definition)
-      : { files: [], steps: [], endpoints: [], contributions: [] };
+  const catalog: SourceCatalog = readSourceCatalog(framework.source, framework.root, sourceFiles, definition);
   const enabled = new Set(enabledFeatureIds(options.features));
   const dbKind = options.db ?? 'memory';
   const paths = layoutPaths(framework.layout);
@@ -133,25 +140,20 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
 
     if (rootPath === paths.featureList) content = renderEnabledFeatures(content, enabled);
     if (rootPath === paths.scopes) content = renderCustomScopes(content, options.scopes ?? []);
-    if (framework.layout === 'nextjs' && rootPath !== undefined && /(^|\/)route\.ts$/.test(rootPath)) {
-      const endpointSource = sourceFiles.get(posix.join(posix.dirname(sourcePath), 'endpoint.ts'));
-      content = transformRouteHandler(content, enabled, endpointSource);
-    }
-    if (framework.layout === 'nextjs' && rootPath !== undefined && /(^|\/)endpoint\.ts$/.test(rootPath)) {
-      content = withoutDisabledSteps(content, enabled);
-    }
-    if (framework.layout === 'hono' && rootPath !== undefined && /(^|\/)endpoint\.ts$/.test(rootPath)) {
+    if (rootPath !== undefined && /(^|\/)endpoint\.ts$/.test(rootPath)) {
       content = endpointForOutput(content, rootPath, catalog, enabled, options.steps);
     }
-    if (framework.layout === 'hono' && rootPath !== undefined && /(^|\/)pipeline\.ts$/.test(rootPath)) {
-      const endpoint = endpointOfPipeline(rootPath, catalog);
-      content = transformPipeline(
-        content,
-        rootPath,
-        enabled,
-        catalog,
-        endpoint === undefined ? undefined : options.steps?.[endpoint.id],
-      );
+    if (rootPath !== undefined && holdsBlocks(rootPath, framework.layout)) {
+      content = transformPipeline(content, rootPath, enabled, catalog, keptStepsOf(rootPath, catalog, options.steps));
+    }
+    if (rootPath !== undefined) {
+      // A page or a handler that calls the functions of a pipeline stops passing what they no longer take.
+      for (const pipelineRoot of importedPipelines(sourcePath, content, framework.root, known)) {
+        const pipelineSource = sourceFiles.get(`${framework.root}/${pipelineRoot}`) ?? '';
+        const pipeline = transformPipeline(pipelineSource, pipelineRoot, enabled, catalog, keptStepsOf(pipelineRoot, catalog, options.steps));
+        const dropped = droppedParameters(pipelineSource, pipeline);
+        if (dropped.size > 0) content = dropUnusedImports(dropArguments(content, dropped));
+      }
     }
     content = removeImports(content, (declaration) => {
       const target = resolveRelative(sourcePath, declaration.specifier, known);
@@ -190,6 +192,29 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
   return dropUnreachableSteps(files, options.steps ?? {}, catalog).sort((a, b) =>
     a.path.localeCompare(b.path),
   );
+}
+
+/** The step ids a flow document keeps for the endpoint of a file of blocks, in order; undefined without a rearrangement. */
+function keptStepsOf(
+  rootPath: string,
+  catalog: SourceCatalog,
+  steps: Readonly<Record<string, readonly string[]>> | undefined,
+): readonly string[] | undefined {
+  const endpoint = endpointOfPipeline(rootPath, catalog);
+  return endpoint === undefined ? undefined : steps?.[endpoint.id];
+}
+
+/**
+ * The pipeline.ts files a module imports, by path under the extraction root:
+ * the page beside a pipeline, and in the Next.js layout the Route Handler
+ * that calls its functions (login/submit/route.ts).
+ */
+function importedPipelines(sourcePath: string, source: string, root: string, known: ReadonlySet<string>): string[] {
+  const prefix = `${root}/`;
+  return parseImports(source)
+    .map((declaration) => resolveRelative(sourcePath, declaration.specifier, known))
+    .filter((target): target is string => target !== undefined && target.startsWith(prefix) && /(^|\/)pipeline\.ts$/.test(target))
+    .map((target) => target.slice(prefix.length));
 }
 
 /**
@@ -293,13 +318,15 @@ export function renderCustomScopes(source: string, scopes: readonly string[]): s
 }
 
 /**
- * A pipeline without the owner blocks of the disabled features and, with a
- * flow document, without the steps it leaves out and in the order it lists
- * (keep: the step ids of the endpoint, in order). The values a removed block
+ * A file of blocks (a pipeline.ts, or a route.ts of the Next.js layout)
+ * without the owner blocks of the disabled features and, with a flow
+ * document, without the steps it leaves out and in the order it lists (keep:
+ * the step ids of the endpoint, in order). The values a removed block
  * defined (its step's produces) that the code left still reads become
  * `const <name> = undefined;`, unless the endpoint has them before its first
- * step (initial) or a remaining step defines them. Then the bindings and the
- * imports nothing reads any more are dropped.
+ * step (initial) or a remaining step defines them. Then the bindings, the
+ * parameters of the block function (with the arguments its callers in the
+ * file pass for them) and the imports nothing reads any more are dropped.
  */
 export function transformPipeline(
   source: string,
@@ -317,45 +344,7 @@ export function transformPipeline(
   let result = removeBlocks(source, isRemoved, produces, new Set(endpoint?.initial ?? []));
   if (keep !== undefined) result = reorderOwnerBlocks(result, keep);
   if (result === source) return source;
-  return dropUnusedImports(dropUnusedBindings(result));
-}
-
-/**
- * A Next.js route.ts without the owner blocks of the disabled features. The
- * produces of each step come from the endpoint.ts beside it
- * (defineEndpoint({ steps: [{ id, produces }] })).
- */
-export function transformRouteHandler(
-  source: string,
-  enabled: ReadonlySet<string>,
-  endpointSource: string | undefined,
-): string {
-  const isRemoved = (block: OwnerBlock) => block.feature !== undefined && !enabled.has(block.feature);
-  if (!parseOwnerBlocks(source).some(isRemoved)) return source;
-  if (endpointSource === undefined) {
-    throw new Error('A route.ts with owner blocks needs the endpoint.ts beside it that lists its steps');
-  }
-  const result = removeBlocks(source, isRemoved, routeStepProduces(endpointSource), new Set());
-  return dropUnusedImports(dropUnusedBindings(result));
-}
-
-/** The produces of each step of an endpoint.ts of the Next.js layout. */
-function routeStepProduces(endpointSource: string): Map<string, readonly string[]> {
-  const literal = literalArgumentOf(endpointSource, 'defineEndpoint');
-  if (literal === undefined) throw new Error('endpoint.ts has no defineEndpoint({ ... }) to read the steps from');
-  const meta = evaluateLiteral(literal) as { steps?: { id: string; produces?: string[] }[] };
-  return new Map((meta.steps ?? []).map((step) => [step.id, step.produces ?? []]));
-}
-
-/** An endpoint.ts of the Next.js layout without the step lines of the disabled features. */
-export function withoutDisabledSteps(source: string, enabled: ReadonlySet<string>): string {
-  return source
-    .split('\n')
-    .filter((line) => {
-      const feature = /^\s*\{ id: '[a-z0-9-]+', feature: '([a-z0-9-]+)'/.exec(line)?.[1];
-      return feature === undefined || enabled.has(feature);
-    })
-    .join('\n');
+  return dropUnusedImports(dropUnusedParameters(dropUnusedBindings(result)));
 }
 
 /**
@@ -397,7 +386,7 @@ function inStepOrder(source: string, order: readonly string[]): string {
 }
 
 /**
- * An endpoint.ts of the hono layout without the given steps: their lines in
+ * An endpoint.ts without the given steps: their lines in
  * `steps` and the edges that start or end at them (one per line, as the apps
  * write them). A fork at a removed step spans lines and is refused. The
  * journeys name endpoints, not steps, and are kept.
@@ -520,13 +509,50 @@ export function reorderOwnerBlocks(source: string, order: readonly string[]): st
   return lines.join('\n');
 }
 
-/** Remove the imports whose bound names the module no longer reads. */
+/**
+ * Remove the imports whose bound names the module no longer reads, and from
+ * an import that still binds a name the module reads, the names of its braces
+ * it does not.
+ */
 export function dropUnusedImports(source: string): string {
   const read = identifiersIn(withoutImports(source));
   return removeImports(
-    source,
+    withoutUnreadImportNames(source, read),
     (declaration) => declaration.names.length > 0 && declaration.names.every((name) => !read.has(name)),
   );
+}
+
+/**
+ * The module with the names the braces of its imports bind and nothing reads
+ * taken out, for the imports that keep another name. An import all of whose
+ * names are unread is left as it is (dropUnusedImports() removes it whole).
+ */
+function withoutUnreadImportNames(source: string, read: ReadonlySet<string>): string {
+  let result = source;
+  for (const declaration of parseImports(source).reverse()) {
+    if (declaration.names.length === 0 || declaration.names.every((name) => !read.has(name))) continue;
+    const text = source.slice(declaration.start, declaration.end);
+    const braces = /\{([^}]*)\}/.exec(text);
+    if (!braces) continue;
+    const entries = (braces[1] ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
+    const kept = entries.filter((entry) => read.has(importedLocalName(entry)));
+    if (kept.length === entries.length) continue;
+    const multiline = (braces[1] ?? '').includes('\n');
+    const clause =
+      kept.length === 0 ? '' : multiline ? `{\n${kept.map((entry) => `  ${entry},`).join('\n')}\n}` : `{ ${kept.join(', ')} }`;
+    const before = text.slice(0, braces.index);
+    const after = text.slice(braces.index + braces[0].length);
+    // Without names in the braces, the default import before them stays alone: `import a, {} from` → `import a from`.
+    const rewritten = kept.length === 0 ? before.replace(/,\s*$/, ' ') + after.replace(/^\s*/, '') : before + clause + after;
+    result = result.slice(0, declaration.start) + rewritten + result.slice(declaration.end);
+  }
+  return result;
+}
+
+/** The local name an entry of the braces of an import binds (`type a`, `a as b`). */
+function importedLocalName(entry: string): string {
+  const withoutType = entry.replace(/^type\s+/, '');
+  return /\s+as\s+([\w$]+)$/.exec(withoutType)?.[1] ?? withoutType;
 }
 
 function endpointOfPipeline(rootPath: string, catalog: SourceCatalog) {
@@ -567,4 +593,236 @@ export function dropUnusedBindings(source: string): string {
 function isReadElsewhere(lines: readonly string[], declarationLine: number, name: string): boolean {
   const others = lines.filter((_line, index) => index !== declarationLine).join('\n');
   return identifiersIn(others).has(name);
+}
+
+/** A bracketed list of a module: its offsets and its entries (parameters or arguments), split at the top level. */
+interface BracketedList {
+  /** Offset of the opening bracket. */
+  open: number;
+  /** Offset of the closing bracket. */
+  close: number;
+  entries: string[];
+}
+
+const OPENERS: Readonly<Record<string, string>> = { '(': ')', '[': ']', '{': '}' };
+
+/** The offset of the bracket that closes the one at open, on code whose literals are masked; -1 when nothing closes it. */
+function closingBracket(masked: string, open: number): number {
+  const stack: string[] = [];
+  for (let index = open; index < masked.length; index += 1) {
+    const char = masked[index] as string;
+    if (OPENERS[char] !== undefined) {
+      stack.push(OPENERS[char] as string);
+    } else if (char === stack[stack.length - 1]) {
+      stack.pop();
+      if (stack.length === 0) return index;
+    }
+  }
+  return -1;
+}
+
+/**
+ * The list between the parenthesis at open and the one that closes it, with
+ * its entries split at the commas outside every bracket (the angle brackets
+ * of a type too) and trimmed. A trailing comma adds no entry.
+ */
+function bracketedList(source: string, masked: string, open: number): BracketedList | undefined {
+  const close = closingBracket(masked, open);
+  if (close === -1) return undefined;
+  const entries: string[] = [];
+  let depth = 0;
+  let start = open + 1;
+  for (let index = open + 1; index < close; index += 1) {
+    const char = masked[index] as string;
+    // The > of an arrow (=>) closes no angle bracket.
+    if ('([{<'.includes(char)) depth += 1;
+    else if (')]}'.includes(char) || (char === '>' && masked[index - 1] !== '=')) depth -= 1;
+    else if (char === ',' && depth === 0) {
+      entries.push(source.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  const last = source.slice(start, close).trim();
+  if (last !== '') entries.push(last);
+  return { open, close, entries };
+}
+
+/** The list written again with the entries to keep, on one line or one entry per line as it was. */
+function renderList(source: string, list: BracketedList, keep: (index: number) => boolean): string {
+  const kept = list.entries.filter((_entry, index) => keep(index));
+  const inside = source.slice(list.open + 1, list.close);
+  if (kept.length === 0) return '';
+  if (!inside.includes('\n')) return kept.join(', ');
+  const entryIndent = /\n([ \t]*)\S/.exec(inside)?.[1] ?? '';
+  const closeIndent = /\n([ \t]*)$/.exec(inside)?.[1] ?? '';
+  return `\n${kept.map((entry) => `${entryIndent}${entry},`).join('\n')}\n${closeIndent}`;
+}
+
+/** The name a parameter binds; undefined for a destructured one. */
+function parameterName(parameter: string): string | undefined {
+  return /^([A-Za-z_$][\w$]*)\s*(?:[?:=]|$)/.exec(parameter)?.[1];
+}
+
+/** A module-level function of a module: its name, its parameters and its body. */
+interface FunctionDeclaration {
+  name: string;
+  parameters: BracketedList;
+  /** Offsets of the braces of the body. */
+  bodyOpen: number;
+  bodyClose: number;
+}
+
+/** The module-level function declarations of a module (`function name(...) { ... }` at the start of a line). */
+function functionDeclarations(source: string): FunctionDeclaration[] {
+  const masked = maskLiterals(source);
+  const declarations: FunctionDeclaration[] = [];
+  for (const match of masked.matchAll(/^(?:export )?(?:async )?function ([A-Za-z_$][\w$]*)\(/gm)) {
+    const parameters = bracketedList(source, masked, match.index + match[0].length - 1);
+    if (!parameters) continue;
+    const bodyOpen = bodyStart(masked, parameters.close + 1);
+    const bodyClose = bodyOpen === -1 ? -1 : closingBracket(masked, bodyOpen);
+    if (bodyClose === -1) continue;
+    declarations.push({ name: match[1] as string, parameters, bodyOpen, bodyClose });
+  }
+  return declarations;
+}
+
+/**
+ * The offset of the brace that opens the body of a function, from the end of
+ * its parameters: the first one outside the brackets of the return type that
+ * does not open a type literal (one that follows `:`, `|`, `&`, `<` or `,`).
+ */
+function bodyStart(masked: string, from: number): number {
+  let depth = 0;
+  for (let index = from; index < masked.length; index += 1) {
+    const char = masked[index] as string;
+    if (char === '{' && depth === 0) {
+      const before = masked.slice(from, index).trimEnd();
+      if (!/[:|&<,]$/.test(before)) return index;
+      const close = closingBracket(masked, index);
+      if (close === -1) return -1;
+      index = close;
+    } else if ('([<'.includes(char)) {
+      depth += 1;
+    } else if (')]'.includes(char) || (char === '>' && masked[index - 1] !== '=')) {
+      depth -= 1;
+    }
+  }
+  return -1;
+}
+
+/** The calls of a function in a module (not its declaration), in source order. */
+function callsOf(source: string, name: string): BracketedList[] {
+  const masked = maskLiterals(source);
+  const calls: BracketedList[] = [];
+  for (const match of masked.matchAll(new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\(`, 'g'))) {
+    if (/function\s+$/.test(masked.slice(0, match.index))) continue;
+    const call = bracketedList(source, masked, match.index + match[0].length - 1);
+    if (call) calls.push(call);
+  }
+  return calls;
+}
+
+/**
+ * Drop the parameters of the block function of a pipeline that nothing reads
+ * (a removed owner block was their only reader), with the argument each call
+ * in the module passes for them. A value the handler declared only to pass
+ * it (`const responseHeaders: ResponseHeaders = {};`) and that is then read
+ * once more, as the last argument of sendResponse() (toResponse() in a Route
+ * Handler), goes too. Only a
+ * function whose body holds owner blocks is touched. Without this, a project
+ * built with noUnusedParameters would reject the output.
+ */
+export function dropUnusedParameters(source: string): string {
+  let result = source;
+  for (const name of functionDeclarations(source).map((declaration) => declaration.name)) {
+    const declaration = functionDeclarations(result).find((candidate) => candidate.name === name);
+    if (!declaration) continue;
+    const body = result.slice(declaration.bodyOpen, declaration.bodyClose + 1);
+    if (!/^[ \t]*\/\/ \[[\w-]+\]/m.test(body)) continue;
+    const read = identifiersIn(body);
+    const unread = declaration.parameters.entries
+      .map((parameter, index) => ({ name: parameterName(parameter), index }))
+      .filter((parameter) => parameter.name !== undefined && !read.has(parameter.name))
+      .map((parameter) => parameter.index);
+    if (unread.length === 0) continue;
+    const passed = callsOf(result, name).flatMap((call) => unread.map((index) => call.entries[index] ?? ''));
+    result = dropArguments(result, new Map([[name, unread]]));
+    const parameters = (functionDeclarations(result).find((candidate) => candidate.name === name) as FunctionDeclaration)
+      .parameters;
+    result =
+      result.slice(0, parameters.open + 1) +
+      renderList(result, parameters, (index) => !unread.includes(index)) +
+      result.slice(parameters.close);
+    for (const argument of new Set(passed)) result = withoutHandedOnValue(result, argument);
+  }
+  return result;
+}
+
+/**
+ * The parameters a transformation took from the functions of a module: the
+ * positions, in the parameters of before, of the names after no longer has.
+ * A function without a dropped parameter is left out.
+ */
+export function droppedParameters(before: string, after: string): Map<string, number[]> {
+  const dropped = new Map<string, number[]>();
+  const remaining = new Map(functionDeclarations(after).map((declaration) => [declaration.name, declaration]));
+  for (const declaration of functionDeclarations(before)) {
+    const names = new Set((remaining.get(declaration.name)?.parameters.entries ?? []).map(parameterName));
+    if (!remaining.has(declaration.name)) continue;
+    const indices = declaration.parameters.entries
+      .map((parameter, index) => ({ name: parameterName(parameter), index }))
+      .filter((parameter) => parameter.name !== undefined && !names.has(parameter.name))
+      .map((parameter) => parameter.index);
+    if (indices.length > 0) dropped.set(declaration.name, indices);
+  }
+  return dropped;
+}
+
+/**
+ * The module without the arguments its calls pass at the given positions of
+ * the given functions (the parameters dropUnusedParameters() took from them).
+ */
+export function dropArguments(source: string, dropped: ReadonlyMap<string, readonly number[]>): string {
+  let result = source;
+  for (const [name, indices] of dropped) {
+    for (const call of callsOf(result, name).reverse()) {
+      result =
+        result.slice(0, call.open + 1) + renderList(result, call, (index) => !indices.includes(index)) + result.slice(call.close);
+    }
+  }
+  return result;
+}
+
+/**
+ * The module without a value a handler declared empty only to hand it on,
+ * when one read of it is left and that read is the last argument of
+ * sendResponse() or toResponse(): the declaration (`const name: Type = {};`)
+ * and that argument go. Any other expression, or a name read elsewhere,
+ * stays. Where the module as a whole does not fit (two Route Handlers, each
+ * with a value of that name), each module-level function is looked at on its
+ * own.
+ */
+function withoutHandedOnValue(source: string, name: string): string {
+  if (!/^[A-Za-z_$][\w$]*$/.test(name)) return source;
+  const whole = withoutHandedOnValueIn(source, name);
+  if (whole !== source) return whole;
+  let result = source;
+  // From the last function up, so the offsets of the ones before it stay valid.
+  for (const declaration of functionDeclarations(source).reverse()) {
+    const body = result.slice(declaration.bodyOpen, declaration.bodyClose + 1);
+    result = result.slice(0, declaration.bodyOpen) + withoutHandedOnValueIn(body, name) + result.slice(declaration.bodyClose + 1);
+  }
+  return result;
+}
+
+/** The code without the value of that name, when the code declares it empty and reads it once, to hand it on. */
+function withoutHandedOnValueIn(code: string, name: string): string {
+  const declaration = new RegExp(`^[ \\t]*const ${name}(?:: [^=\\n]+)? = \\{\\};\\r?\\n`, 'm').exec(code);
+  if (!declaration) return code;
+  const reads = maskLiterals(code).match(new RegExp(`(?<![\\w$.])${name}(?![\\w$])`, 'g')) ?? [];
+  const handedOn = new RegExp(`((?:sendResponse|toResponse)\\([^\\n]*),\\s*${name}\\)`).exec(code);
+  if (reads.length !== 2 || !handedOn) return code;
+  const withoutArgument = code.slice(0, handedOn.index) + (handedOn[1] as string) + ')' + code.slice(handedOn.index + handedOn[0].length);
+  return withoutArgument.replace(declaration[0], '');
 }

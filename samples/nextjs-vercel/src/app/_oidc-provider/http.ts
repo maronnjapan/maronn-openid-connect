@@ -1,23 +1,24 @@
 /**
- * Request and response helpers shared by the OP's Route Handlers and Server
- * Actions.
+ * What a Route Handler of the OP needs to answer: the response of the
+ * framework, and CORS.
  *
+ * - The steps return the description of a response (EndpointResponse,
+ *   endpoints/response.ts) and never build a Response; toResponse() turns the
+ *   description into one, with the headers the steps wrote for whatever
+ *   response the request gets (responseHeaders: DPoP-Nonce, ...).
  * - CORS: the back-channel endpoints may be called from client applications in
  *   the browser; discovery and JWKS are public. Each Route Handler exports an
  *   OPTIONS handler (corsPreflight) and wraps its answers with withCors.
- * - A block of a Route Handler that has a header for whatever response the
- *   request gets sets it with setResponseHeader, and withCors puts it on the
- *   answer (as c.header() does in the Hono template).
- * - Responses that carry credentials are never cached (RFC 6749 §5.1 / §5.2).
- * - OAuth request parameters must not be repeated (RFC 6749 §3.1 / §3.2), which
- *   Object.fromEntries(searchParams) would hide by keeping only the last value.
+ * - A Route Handler answers signingKeysUnavailable() when provider.ts could
+ *   not build the dependencies of the request.
  * - An error that must not reach the client ends on the OP's error page
  *   (app/oidc-error): errorPagePath() / redirectToErrorPage().
  */
 import { NextResponse } from 'next/server';
-import { corsHeadersOf } from './feature';
-import { features } from './features';
-import { config, corsOrigins } from './provider';
+import type { EndpointResponse, ResponseHeaders } from './endpoints/response';
+import { features } from './features/enabled';
+import { corsHeadersOf } from './features/feature';
+import { corsOrigins } from './provider';
 
 export interface CorsPolicy {
   origins: string | readonly string[];
@@ -29,15 +30,15 @@ export interface CorsPolicy {
 }
 
 // The headers the enabled features add to clientCors (the cors hook of
-// feature.ts). Reading features.ts here makes no import cycle: no feature.ts
-// imports this module or provider.ts, so the list is complete when clientCors
-// is built.
+// features/feature.ts). Reading features/enabled.ts here makes no import
+// cycle: no feature.ts imports this module or provider.ts, so the list is
+// complete when clientCors is built.
 const featureCorsHeaders = corsHeadersOf(features);
 
 /**
  * Endpoints client applications call directly (token, userinfo, introspect,
  * revoke, ...): only the origins configured in provider.ts. The enabled
- * features add headers of their own (the cors hook of feature.ts).
+ * features add headers of their own (the cors hook of features/feature.ts).
  */
 export const clientCors: CorsPolicy = {
   origins: corsOrigins,
@@ -56,6 +57,26 @@ export const publicCors: CorsPolicy = {
 };
 
 /**
+ * レスポンスの記述から、レスポンスを作って返す。
+ *
+ * ヘッダーは `responseHeaders`（途中のステップが決めたもの。`DPoP-Nonce` など）、`response.headers` の順に付けるので、同じ名前なら `response.headers` の値になる。
+ * ボディは、`text` があればそのまま、なければ `body` を JSON にし、どちらもなければ空にする。
+ */
+export function toResponse(response: EndpointResponse, responseHeaders: ResponseHeaders = {}): Response {
+  const headers = new Headers(responseHeaders);
+  for (const [name, value] of Object.entries(response.headers ?? {})) {
+    headers.set(name, value);
+  }
+  if (response.text !== undefined) {
+    return new Response(response.text, { status: response.status, headers });
+  }
+  if (response.body === undefined) {
+    return new Response(null, { status: response.status, headers });
+  }
+  return Response.json(response.body, { status: response.status, headers });
+}
+
+/**
  * CORS のプリフライトに、ボディなしの 204 で応答する。
  *
  * 応答には、`policy` から `corsHeaders()` が作る CORS のヘッダーを付ける。
@@ -64,30 +85,13 @@ export function corsPreflight(request: Request, policy: CorsPolicy): Response {
   return new Response(null, { status: 204, headers: corsHeaders(request, policy) });
 }
 
-/** The headers setResponseHeader() set for each request, until withCors() answers it. */
-const responseHeadersByRequest = new WeakMap<Request, Headers>();
-
-/**
- * `request` へのレスポンスに付けるヘッダーを設定する。
- *
- * Route Handler のブロックが、どこで応答するかによらずレスポンスに付けるヘッダー（DPoP の機能の `DPoP-Nonce` など）を設定する。
- * `withCors()` が、同じ `request` へのレスポンスにこのヘッダーを付ける。
- * 同じ名前を二度設定すると、後の値だけが残る。
- */
-export function setResponseHeader(request: Request, name: string, value: string): void {
-  const headers = responseHeadersByRequest.get(request) ?? new Headers();
-  headers.set(name, value);
-  responseHeadersByRequest.set(request, headers);
-}
-
 /**
  * レスポンスに `policy` の CORS のヘッダーを付けて返す。
  *
- * ボディ、ステータス、ヘッダーを写した新しいレスポンスを作り、`setResponseHeader()` が `request` に設定したヘッダーと、`corsHeaders()` が作る CORS のヘッダーで上書きする。
+ * ボディ、ステータス、ヘッダーを写した新しいレスポンスを作り、`corsHeaders()` が作る CORS のヘッダーで上書きする。
  */
 export function withCors(request: Request, policy: CorsPolicy, response: Response): Response {
   const headers = new Headers(response.headers);
-  responseHeadersByRequest.get(request)?.forEach((value, name) => headers.set(name, value));
   corsHeaders(request, policy).forEach((value, name) => headers.set(name, value));
   return new Response(response.body, {
     status: response.status,
@@ -135,36 +139,6 @@ function allowedOrigin(
 }
 
 /**
- * キャッシュを禁じるヘッダー付きの JSON で応答する。
- *
- * `init` のヘッダーに `Cache-Control: no-store` と `Pragma: no-cache` を加え、`body` を JSON にして返す。
- * トークンレスポンスやイントロスペクションのレスポンスなど、認証情報を含むレスポンスに使う（RFC 6749 §5.1、§5.2）。
- */
-export function noStoreJson(body: unknown, init: ResponseInit = {}): Response {
-  const headers = new Headers(init.headers);
-  headers.set('Cache-Control', 'no-store');
-  headers.set('Pragma', 'no-cache');
-  return Response.json(body, { ...init, headers });
-}
-
-/**
- * キャッシュされない OAuth のエラーレスポンスを返す。
- *
- * ボディは `error` と `error_description` の JSON で、ステータスコードは `status`（既定は 400）である。
- * `noStoreJson()` で返すので、キャッシュを禁じるヘッダーが付く。
- *
- * @spec RFC 6749 §5.2
- */
-export function oauthError(
-  error: string,
-  errorDescription: string | undefined,
-  status = 400,
-  headers?: HeadersInit,
-): Response {
-  return noStoreJson({ error, error_description: errorDescription }, { status, headers });
-}
-
-/**
  * 署名鍵を使えないときの 503 のエラーレスポンスを返す。
  *
  * ボディは `server_error` のエラーの JSON である。
@@ -178,73 +152,10 @@ export function signingKeysUnavailable(): Response {
 }
 
 /**
- * `Authorization` ヘッダの値から Bearer のトークンを返す。
- *
- * スキームは大文字と小文字を区別せずに照合し（RFC 7235 §2.1）、スキームの後ろの空白はいくつあってもすべて飛ばす（`"Bearer" 1*SP b64token`）。
- * トークンの値は変えずにそのまま返す。
- * Bearer 以外のスキームや、トークンの無い値には空文字を返す。
- *
- * @spec RFC 6750 §2.1
- */
-export function readBearerToken(authorizationHeader: string): string {
-  return /^Bearer +(.*)$/i.exec(authorizationHeader)?.[1] ?? '';
-}
-
-/**
- * ボディが URL エンコードのフォームなら true を返す。
- *
- * `Content-Type` のメディアタイプが `application/x-www-form-urlencoded` であるかを確かめる。
- * メディアタイプは大文字と小文字を区別せず、`; charset=UTF-8` のようなパラメータが付くこともあるので、小文字にしてパラメータを除いてから比べる（RFC 9110 §8.3.1）。
- */
-export function isFormUrlEncoded(request: Request): boolean {
-  const [mediaType = ''] = (request.headers.get('Content-Type') ?? '').toLowerCase().split(';');
-  return mediaType.trim() === 'application/x-www-form-urlencoded';
-}
-
-/** Request parameters, and the first name that was repeated (if any). */
-export interface UniqueParams {
-  params: Record<string, string>;
-  duplicateKey?: string;
-}
-
-/**
- * パラメータを集め、名前の重複があればその名前も返す。
- *
- * 最初に重複した名前で集めるのをやめ、それまでに集めたパラメータと、その名前（`duplicateKey`）を返す。
- * OAuth のリクエストでは、同じ名前のパラメータを繰り返してはならない（RFC 6749 §3.1、§3.2）。
- */
-export function uniqueParams(searchParams: URLSearchParams): UniqueParams {
-  const params: Record<string, string> = {};
-  const seen = new Set<string>();
-  for (const [key, value] of searchParams) {
-    if (seen.has(key)) {
-      return { params, duplicateKey: key };
-    }
-    seen.add(key);
-    params[key] = value;
-  }
-  return { params };
-}
-
-/**
- * フォームの POST のフィールドを読み取って返す。
- *
- * URL エンコードと `multipart/form-data` のボディを読む。
- * どちらでもないボディには空の `FormData` を返すので、どのフィールドもないものとして扱われる。
- */
-export async function readFormFields(request: Request): Promise<FormData> {
-  try {
-    return await request.formData();
-  } catch {
-    return new FormData();
-  }
-}
-
-/**
  * エラーをクエリに入れたエラー画面のパスを返す。
  *
  * 返すのは OP のエラー画面（`app/oidc-error`）の `/oidc-error?error=…` の形のパスで、`errorDescription` があれば `error_description` も入れる。
- * クライアントへ返さずに OP にとどめるエラーに使い、ページとサーバーアクションは `redirect()` でブラウザをこのパスへ移す。
+ * クライアントへ返さずに OP にとどめるエラーに使い、ページは `redirect()` でブラウザをこのパスへ移す。
  */
 export function errorPagePath(error: string, errorDescription?: string): string {
   const query = new URLSearchParams({ error });
@@ -257,8 +168,18 @@ export function errorPagePath(error: string, errorDescription?: string): string 
  *
  * ルートハンドラから使う。
  * 303 なので、POST のあとでもブラウザはエラー画面を GET で取得する。
- * URL は設定の `issuer` の上に組み立て、リクエストの URL は使わない（OIDC Discovery 1.0 §3）。
+ * URL は `issuer`（設定の `issuer`）の上に組み立て、リクエストの URL は使わない（OIDC Discovery 1.0 §3）。
+ * `cookies` の値ごとに `Set-Cookie` ヘッダーを一つ付ける。
  */
-export function redirectToErrorPage(error: string, errorDescription?: string): Response {
-  return NextResponse.redirect(new URL(errorPagePath(error, errorDescription), config.issuer), 303);
+export function redirectToErrorPage(
+  issuer: string,
+  error: string,
+  errorDescription?: string,
+  cookies: readonly string[] = [],
+): Response {
+  const response = NextResponse.redirect(new URL(errorPagePath(error, errorDescription), issuer), 303);
+  for (const cookie of cookies) {
+    response.headers.append('Set-Cookie', cookie);
+  }
+  return response;
 }

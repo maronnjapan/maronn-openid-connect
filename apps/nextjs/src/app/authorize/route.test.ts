@@ -5,7 +5,8 @@ import { TEST_ISSUER, requestTo } from '../../test-support/context';
 import { decodeJwt, unsignedJwt } from '../../test-support/jwt';
 import { SESSION_COOKIE_NAME } from '../_oidc-provider/cookies';
 import { createDatabase, registerClient } from '../_oidc-provider/db';
-import { config, stores } from '../_oidc-provider/provider';
+import { options, stores } from '../_oidc-provider/provider';
+import { createStoreResolvers } from '../_oidc-provider/resolvers';
 import { GET } from './route';
 
 // createAuthTransaction() keeps what core does; a test can add members to the
@@ -40,7 +41,21 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  delete options.sessionResolver;
 });
+
+/**
+ * Make provider.ts look the browser session up through a spy over the default
+ * session resolver (the sessionResolver option), until the test ends, and
+ * return the spy.
+ */
+function spyOnSessionResolver() {
+  const { sessionResolver } = createStoreResolvers(stores);
+  const resolve = vi.fn(sessionResolver.resolve.bind(sessionResolver));
+  options.sessionResolver = { ...sessionResolver, resolve };
+  return resolve;
+}
 
 /**
  * Send an authorization request of the client from a browser signed in with the
@@ -152,11 +167,47 @@ describe('GET /authorize', () => {
   // OIDC Core 1.0 §6.3.3: the parameters of a Request Object supersede those
   // of the query, and response_mode (§3.1.2.1) is one of them. The blocks of
   // the response mode features read the parameters the route assembled from both.
+  // OIDC Core 1.0 §3.1.2.1 / §3.1.2.3: the route looks the browser session up
+  // with the values it took out of the request (SessionRequestInput,
+  // session.ts), never with the request itself.
+  describe('Session resolver', () => {
+    it('should hand the session resolver the Cookie header of the request for SSO', async () => {
+      const resolve = spyOnSessionResolver();
+
+      await authorizeWithSession('authorize-route-session-sso');
+
+      expect(resolve.mock.calls).toEqual([[{ cookie: `${SESSION_COOKIE_NAME}=authorize-route-session-sso` }]]);
+    });
+
+    it('should hand the session resolver the Cookie header of the request for prompt=none', async () => {
+      await stores.browserSessionStore.set('authorize-route-session-none', { subject: SUBJECT, authTime: NOW - 30 });
+      const resolve = spyOnSessionResolver();
+
+      const response = await GET(new NextRequest(requestTo(`/authorize?${authorizationQuery({ prompt: 'none' })}`, {
+        headers: { Cookie: `${SESSION_COOKIE_NAME}=authorize-route-session-none; other=1` },
+      })));
+
+      expect([response.status, resolve.mock.calls]).toEqual([
+        302,
+        [[{ cookie: `${SESSION_COOKIE_NAME}=authorize-route-session-none; other=1` }]],
+      ]);
+    });
+
+    it('should hand the session resolver a null cookie for a request without a Cookie header', async () => {
+      const resolve = spyOnSessionResolver();
+
+      await GET(new NextRequest(requestTo(`/authorize?${authorizationQuery()}`)));
+
+      expect(resolve.mock.calls).toEqual([[{ cookie: null }]]);
+    });
+  });
+
   describe('response_mode in the Request Object', () => {
-    const allowUnsignedRequestObject = config.allowUnsignedRequestObject;
+    // The settings provider.ts builds the config of every request from.
+    const settings = options.config!;
 
     afterEach(() => {
-      config.allowUnsignedRequestObject = allowUnsignedRequestObject;
+      delete settings.allowUnsignedRequestObject;
     });
 
     const LOGIN_REQUIRED = {
@@ -167,7 +218,7 @@ describe('GET /authorize', () => {
     };
 
     it('should post login_required when only the request object asks for form_post', async () => {
-      config.allowUnsignedRequestObject = true;
+      settings.allowUnsignedRequestObject = true;
       const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'form_post' });
 
       const response = await GET(new NextRequest(requestTo(`/authorize?${authorizationQuery({ prompt: 'none', request })}`)));
@@ -177,7 +228,7 @@ describe('GET /authorize', () => {
 
     // JARM §2.3.1 / §2.1: query.jwt in the Request Object, as any other response_mode.
     it('should answer in the JARM response JWT when only the request object asks for query.jwt', async () => {
-      config.allowUnsignedRequestObject = true;
+      settings.allowUnsignedRequestObject = true;
       const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'query.jwt' });
 
       const response = await GET(new NextRequest(requestTo(`/authorize?${authorizationQuery({ prompt: 'none', request })}`)));
@@ -193,7 +244,7 @@ describe('GET /authorize', () => {
     // the response_mode of a Request Object it cannot verify, so the error stays
     // on the OP, whatever response_mode the query asks for.
     it('should keep a request object it cannot verify on the OP instead of answering in the response_mode it asks for', async () => {
-      config.allowUnsignedRequestObject = false;
+      settings.allowUnsignedRequestObject = false;
       const request = unsignedJwt({ client_id: CLIENT_ID, response_type: 'code', response_mode: 'form_post' });
 
       const response = await GET(new NextRequest(requestTo(`/authorize?${authorizationQuery({ response_mode: 'form_post', request })}`, {

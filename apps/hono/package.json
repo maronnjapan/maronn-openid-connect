@@ -9,7 +9,7 @@
     "build": "pnpm --filter @maronn-openid-connect/core --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login run build && tsc --noEmit",
     "start": "tsx src/server.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p type-tests/session-request-input/tsconfig.json"
   },
   "dependencies": {
     "@maronn-openid-connect/core": "workspace:*",

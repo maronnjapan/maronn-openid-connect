@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { contextOf } from '../../../../test-support/context.js';
 import { rs256Key } from '../../../../test-support/keys.js';
 import { es256Key } from '../../../../test-support/screens.js';
 import { createProviderConfig } from '../../../config.js';
@@ -8,8 +7,8 @@ import { buildDiscoveryMetadata } from './build-metadata.js';
 const ISSUER = 'https://op.example.com';
 
 async function metadataFor(input: { userinfoSigningAlgValues?: string[] } = {}) {
-  const c = contextOf(undefined, { config: createProviderConfig({ issuer: ISSUER }) });
-  return buildDiscoveryMetadata(c, {
+  const deps = { config: createProviderConfig({ issuer: ISSUER }) };
+  return buildDiscoveryMetadata(deps, {
     idTokenSigningKeys: [(await rs256Key()).privateKey, (await es256Key()).privateKey],
     userinfoSigningAlgValues: input.userinfoSigningAlgValues ?? ['RS256'],
   });
@@ -124,9 +123,9 @@ describe('buildDiscoveryMetadata', () => {
   });
 
   it('should reject an empty ID Token key set', () => {
-    const c = contextOf(undefined, { config: createProviderConfig({ issuer: ISSUER }) });
+    const deps = { config: createProviderConfig({ issuer: ISSUER }) };
 
-    expect(() => buildDiscoveryMetadata(c, { idTokenSigningKeys: [], userinfoSigningAlgValues: [] })).toThrow(
+    expect(() => buildDiscoveryMetadata(deps, { idTokenSigningKeys: [], userinfoSigningAlgValues: [] })).toThrow(
       'idTokenSigningKeys must not be empty',
     );
   });

@@ -1,7 +1,8 @@
-import { getAuthTransaction, getTransactionIdFromUrl, validateTransactionId, type AuthTransaction } from '@maronn-openid-connect/core';
-import { parseTransactionId } from '../../../cookies.js';
+import { getAuthTransaction, validateTransactionId, type AuthTransaction } from '@maronn-openid-connect/core';
+import { parseTransactionId, urlTransactionIdOf, type TransactionReference } from '../../../cookies.js';
 import { type LoginError, transactionErrorOutcome } from '../screen.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'load-transaction',
@@ -10,7 +11,7 @@ export const meta = step({
   label: 'Cookie が指すトランザクションを読み込む',
   spec: 'OIDC Core 1.0 §3.1.2.3',
   function: 'loadTransaction',
-  consumes: [],
+  consumes: ['input'],
   produces: ['transactionId', 'transaction'],
   removable: false,
 });
@@ -19,16 +20,18 @@ export const meta = step({
  * Return the cookie transaction only when the URL and any submitted IDs match.
  *
  * トランザクションの ID は、`/authorize` が設定したトランザクションの Cookie（cookies.ts の `buildTransactionCookie()`）から読み、トランザクションはストアから読み込む（`loadTransactionById()`）。
+ * Cookie の値と、URL のクエリにある `transaction_id` の値は、`reference` で受け取る。
  * Cookie がないとき、トランザクションが見つからないとき（すでに終わったものを含む）、期限切れのときは、代わりに表示するエラー（ステータスコード 400）を返す。
  *
  * @throws ストアの読み込みで `AuthTransactionError` 以外のエラーが起きたときは、それをそのまま投げる。
  * @spec OIDC Core 1.0 §3.1.2.3
  */
 export async function loadTransaction(
-  c: any,
+  deps: Pick<ProviderDependencies, 'transactionStore'>,
+  reference: TransactionReference,
   submittedTransactionIds: readonly unknown[] = [],
 ): Promise<{ transactionId: string; transaction: AuthTransaction } | LoginError> {
-  const transactionId = parseTransactionId(c.req.header('Cookie') ?? null);
+  const transactionId = parseTransactionId(reference.cookie);
   if (!transactionId) {
     return {
       kind: 'error',
@@ -37,11 +40,11 @@ export async function loadTransaction(
     };
   }
   try {
-    validateTransactionId(transactionId, [getTransactionIdFromUrl(c.req.url), ...submittedTransactionIds]);
+    validateTransactionId(transactionId, [urlTransactionIdOf(reference), ...submittedTransactionIds]);
   } catch (error) {
     return transactionErrorOutcome(error);
   }
-  const loaded = await loadTransactionById(c, transactionId);
+  const loaded = await loadTransactionById(deps, transactionId);
   if ('kind' in loaded) return loaded;
   return { transactionId, transaction: loaded.transaction };
 }
@@ -55,10 +58,10 @@ export async function loadTransaction(
  * @throws ストアの読み込みで `AuthTransactionError` 以外のエラーが起きたときは、それをそのまま投げる。
  */
 export async function loadTransactionById(
-  c: any,
+  deps: Pick<ProviderDependencies, 'transactionStore'>,
   transactionId: string,
 ): Promise<{ transaction: AuthTransaction } | LoginError> {
-  const transactionStore = c.get('transactionStore');
+  const transactionStore = deps.transactionStore;
   try {
     return { transaction: await getAuthTransaction(transactionId, transactionStore) };
   } catch (error) {

@@ -24,6 +24,8 @@ import { type TokenRequestBody, TokenEndpointError } from '../../../endpoints/to
 import { respondToken } from '../../../endpoints/token/steps/respond.js';
 import { tokenExchangeConfig } from '../config.js';
 import { step } from '../../../endpoints/step.js';
+import type { EndpointResponse } from '../../../endpoints/response.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'dispatch-token-exchange',
@@ -62,19 +64,19 @@ export const meta = step({
  * @throws {TokenEndpointError} 400 の `invalid_request`、`invalid_target`、`invalid_scope`、`unauthorized_client`: トークン交換のリクエストが検証を通らないとき
  */
 export async function exchangeToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'accessTokenResolver' | 'accessTokenStore' | 'config' | 'signingKeys'>,
   params: TokenRequestBody,
   tokenClient: TokenClientInfo,
   binding?: TokenBinding,
-): Promise<Response | undefined> {
+): Promise<EndpointResponse | undefined> {
   if (params.grant_type !== TOKEN_EXCHANGE_GRANT_TYPE) return undefined;
 
   try {
-    const accessTokenResolver = c.get('accessTokenResolver');
-    const accessTokenStore = c.get('accessTokenStore');
-    const exchangeConfig = c.get('config');
+    const accessTokenResolver = deps.accessTokenResolver;
+    const accessTokenStore = deps.accessTokenStore;
+    const exchangeConfig = deps.config;
     // 登録した最初の鍵で、新しいトークンに署名する（`SigningKeyProvider` の約束）。
-    const exchangeSigningKey: SigningKey = c.get('signingKeys')[0];
+    const exchangeSigningKey: SigningKey = deps.signingKeys[0];
     const exchangeIssuer: AccessTokenIssuer =
       exchangeConfig.accessTokenFormat === 'opaque'
         ? createOpaqueAccessTokenIssuer()
@@ -149,7 +151,7 @@ export async function exchangeToken(
 
     // 200 でトークン交換のレスポンスを返す。
     // `access_token`、`issued_token_type`、`token_type` は必須で（RFC 8693 §2.2.1）、ここでは `expires_in` と `scope` も必ず含める。
-    return respondToken(c, {
+    return respondToken({
       status: 200,
       body: {
         ...buildTokenExchangeResponse({

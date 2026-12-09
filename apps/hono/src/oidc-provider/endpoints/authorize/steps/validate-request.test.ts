@@ -8,7 +8,7 @@ import {
   REDIRECT_URI,
   STATE,
 } from '../../../../test-support/authorize.js';
-import { providerContext } from '../../../../test-support/context.js';
+import { providerDependencies } from '../../../../test-support/context.js';
 import type { ProviderConfig } from '../../../config.js';
 import { findUnsupportedScopes } from '../../../scopes.js';
 import type { AuthorizationRequestInput } from '../outcome.js';
@@ -39,8 +39,8 @@ async function validate(
     config?: Partial<ProviderConfig>;
   } = {},
 ) {
-  const { c } = await providerContext({ options: { config: input.config } });
-  return validateAuthorizationRequestParams(c, {
+  const { deps } = await providerDependencies({ options: { config: input.config } });
+  return validateAuthorizationRequestParams(deps, {
     params,
     effectiveParams: input.effectiveParams,
     requestObjectClaims: input.requestObjectClaims,

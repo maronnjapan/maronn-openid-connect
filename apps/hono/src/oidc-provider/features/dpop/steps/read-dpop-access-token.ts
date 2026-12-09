@@ -3,7 +3,7 @@ import { step } from '../../../endpoints/step.js';
 import { dpopSigningAlgsOf } from '../config.js';
 import { ambiguousUserInfoRequestError, userInfoEndpointErrorOf } from '../error-responses.js';
 import { DpopError } from '../errors.js';
-import { readDpopProofHeader, verifyDpopRequestProof } from '../proof.js';
+import { readDpopProofHeader, verifyDpopRequestProof, type DpopProofInput } from '../proof.js';
 import {
   DPOP_AUTHENTICATION_SCHEME,
   dpopChallengeOf,
@@ -12,6 +12,9 @@ import {
   validateDpopCredentials,
 } from '../resource.js';
 import { provideDpopNonce, resourceServerNonceOf } from '../server-nonce.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
+import type { ResponseHeaders } from '../../../endpoints/response.js';
+import type { UserInfoRequestInput } from '../../../endpoints/userinfo/steps/parse-access-token.js';
 
 export const meta = step({
   id: 'read-dpop-access-token',
@@ -21,7 +24,7 @@ export const meta = step({
   label: 'DPoP のチャレンジを並べ、DPoP スキームのアクセストークンを読んで DPoP proof を検証する',
   spec: 'RFC 9449 §7.1 / §7.2 / §4.3 / §9',
   function: 'readDpopUserInfoRequest',
-  consumes: ['challenges'],
+  consumes: ['request', 'responseHeaders', 'userInfoRequest', 'challenges'],
   produces: ['dpopAccessToken', 'dpopJkt'],
   removable: false,
   before: ['parse-access-token'],
@@ -30,6 +33,7 @@ export const meta = step({
 /**
  * `Authorization: DPoP` で提示されたアクセストークンを読み、一緒に送られた DPoP proof を検証して、トークンとその鍵の JWK Thumbprint を返す。
  *
+ * `input` はハンドラがリクエストから一度だけ取り出した値（`userInfoRequestOf()`）、`proofInput` は `DPoP` ヘッダーの値とメソッド（`dpopProofOf()`）である。
  * どのリクエストでも、まず `challenges` に、受け付ける alg（`algs`）を並べた DPoP のチャレンジを足す。
  * このステップと後のステップの失敗は、Bearer のチャレンジと並べてこのチャレンジを返す（RFC 9449 §7.1 / §7.2）。
  * Bearer と DPoP の両方でトークンを送ったリクエストは、400 の `invalid_request` で拒否し、どちらのチャレンジにもエラーの情報を入れる（RFC 9449 §7.2 Figure 19）。
@@ -45,7 +49,7 @@ export const meta = step({
  * - DPoP proof が正しい（`htm` はリクエストのメソッド、`htu` は issuer の `/userinfo`、`ath` はアクセストークンのハッシュ。RFC 9449 §4.3）
  * - 設定が保護されたリソースに nonce を求める（`dpopNonceRequiredAtResourceServer`）なら、DPoP proof の `nonce` が、保護されたリソースが `dpopNonceLifetimeSeconds` 秒の間に発行した nonce である（RFC 9449 §9。認可サーバーの nonce は受け付けない）
  *
- * 設定が保護されたリソースに nonce を求めるときは、これらを確かめる前に、保護されたリソースが今発行した nonce を `DPoP-Nonce` ヘッダーでレスポンスに付ける（`provideDpopNonce()`）。
+ * 設定が保護されたリソースに nonce を求めるときは、これらを確かめる前に、保護されたリソースが今発行した nonce を `DPoP-Nonce` ヘッダーでレスポンスに付ける（`provideDpopNonce()` が、ハンドラの持つ `responseHeaders` に書く）。
  * そのため、DPoP スキームのリクエストへの、ここから後のどのレスポンス（成功も、このステップと後のステップの失敗も）にも、次の DPoP proof に入れる nonce が付く（RFC 9449 §8.2 / §9）。
  * トークンがその鍵に束縛されていることは、トークンを取得した後のステップ（`verifyDpopUserInfoAccess()`）が確かめる。
  *
@@ -62,12 +66,15 @@ export const meta = step({
  * @throws {Error} 設定の `dpopProofMaxAgeSeconds` か `dpopProofLeewaySeconds` が 0 以上の有限の数でないとき、設定が nonce を求め、秘密が 32 バイトより短いか `dpopNonceLifetimeSeconds` が 0 以上の有限の数でないとき（設定の誤り。500 の `server_error` で応答する）
  */
 export async function readDpopUserInfoRequest(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'dpopNonceSecret' | 'clientAssertionJtiStore'>,
+  input: UserInfoRequestInput,
+  proofInput: DpopProofInput,
   challenges: UserInfoChallenges,
+  responseHeaders: ResponseHeaders,
 ): Promise<{ dpopAccessToken: string | undefined; dpopJkt: string | undefined }> {
   // DPoP スキームも受け付けることを、Bearer で提示したリクエストやトークンのないリクエストの失敗にも示す（RFC 9449 §7.2 Figure 17 / 18）。
-  challenges.offered.push(dpopChallengeOf(dpopSigningAlgsOf(c.get('config'))));
-  const authorization = c.req.header('Authorization');
+  challenges.offered.push(dpopChallengeOf(dpopSigningAlgsOf(deps.config)));
+  const authorization = input.authorization ?? undefined;
   if (namesBearerAndDpopSchemes(authorization)) {
     // どちらのスキームで認証しようとしたのか決まらない（RFC 9449 §7.2 Figure 19）。
     throw ambiguousUserInfoRequestError();
@@ -78,20 +85,20 @@ export async function readDpopUserInfoRequest(
   // DPoP スキームで提示したリクエストの失敗は、DPoP のチャレンジがエラーの情報を伝える（RFC 9449 §7.2）。
   challenges.scheme = DPOP_AUTHENTICATION_SCHEME;
   // 設定が保護されたリソースに nonce を求めるなら、このリクエストへのこれから後のどのレスポンスにも、次の DPoP proof に入れる nonce を付ける（RFC 9449 §9 / §8.2）。
-  const nonceServer = resourceServerNonceOf(c.get('config'));
-  if (nonceServer !== undefined) await provideDpopNonce(c, nonceServer);
+  const nonceServer = resourceServerNonceOf(deps.config);
+  if (nonceServer !== undefined) await provideDpopNonce(deps, nonceServer, responseHeaders);
   try {
-    if (await formBodyHasAccessToken(c)) {
+    if (formBodyHasAccessToken(input)) {
       // フォームのボディのトークンは Bearer の方法（RFC 6750 §2.2）なので、DPoP の credentials の形によらず、二つのスキームでトークンを送ったことになる。
       throw ambiguousUserInfoRequestError();
     }
     const accessToken = validateDpopCredentials(credentials);
     // `DPoP` ヘッダーは一つだけでなければならない（RFC 9449 §4.3）。
-    const proof = readDpopProofHeader(c.req.header('DPoP'));
+    const proof = readDpopProofHeader(proofInput.dpop);
     if (proof === undefined) {
       throw new DpopError('invalid_dpop_proof', 'A DPoP proof is required with the DPoP authorization scheme');
     }
-    const dpopJkt = await verifyDpopRequestProof(c, proof, { method: c.req.method, path: '/userinfo', accessToken, nonceServer });
+    const dpopJkt = await verifyDpopRequestProof(deps, proof, { method: proofInput.method, path: '/userinfo', accessToken, nonceServer });
     return { dpopAccessToken: accessToken, dpopJkt };
   } catch (error) {
     throw userInfoEndpointErrorOf(error);
@@ -103,20 +110,17 @@ export async function readDpopUserInfoRequest(
  *
  * メディアタイプが `application/x-www-form-urlencoded` の POST だけを読む。
  * パラメータを繰り返したボディ（RFC 6750 §3.1 の `invalid_request`）も、値のどれかが空でなければ、二つ目のトークンを送ったとみなす。
- * DPoP スキームのリクエストでは Bearer のステップがボディを読まないので、ボディを読むのはこの一回だけである。
+ * ボディは、ハンドラがリクエストから一度だけ取り出した文字列である（`userInfoRequestOf()`）。
  *
  * @spec RFC 6750 §2.2
- * @throws {UserInfoEndpointError} ボディを読めないとき（チャレンジの付かない 400 の `invalid_request`。Bearer のステップと同じ）
+ * @throws {UserInfoEndpointError} ボディを読めなかったとき（チャレンジの付かない 400 の `invalid_request`。Bearer のステップと同じ）
  */
-async function formBodyHasAccessToken(c: any): Promise<boolean> {
-  if (c.req.method !== 'POST') return false;
-  const mediaType = (c.req.header('Content-Type') ?? '').toLowerCase().split(';')[0]?.trim() ?? '';
+function formBodyHasAccessToken(input: UserInfoRequestInput): boolean {
+  if (input.method !== 'POST') return false;
+  const mediaType = (input.contentType ?? '').toLowerCase().split(';')[0]?.trim() ?? '';
   if (mediaType !== 'application/x-www-form-urlencoded') return false;
-  let body: string;
-  try {
-    body = await c.req.text();
-  } catch {
+  if (input.body === null) {
     throw new UserInfoEndpointError({ status: 400, body: { error: 'invalid_request' } });
   }
-  return new URLSearchParams(body).getAll('access_token').some((value) => value !== '');
+  return new URLSearchParams(input.body).getAll('access_token').some((value) => value !== '');
 }

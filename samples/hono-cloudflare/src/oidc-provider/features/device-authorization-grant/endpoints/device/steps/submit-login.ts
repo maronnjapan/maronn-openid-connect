@@ -12,6 +12,7 @@ import { resolveGrantableScopes } from '../../../../../scopes.js';
 import { type DeviceOutcome, type DeviceLoginSubmission, verificationFailure } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
 import type { UserStorage } from '../../../../../store.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'submit-login',
@@ -21,7 +22,7 @@ export const meta = step({
   label: 'このブラウザでエンドユーザーをログインさせる',
   spec: 'RFC 8628 §3.3',
   function: 'submitDeviceLogin',
-  consumes: ['record', 'bindingCookie'],
+  consumes: ['input', 'record', 'bindingCookie'],
   produces: ['session'],
   removable: false,
 });
@@ -30,6 +31,7 @@ export const meta = step({
  * エンドユーザーをログインさせ、承認画面の結果を返す。
  *
  * `POST /device/login` の処理で、`user_code`、バインディング Cookie、`csrf_token`、認証情報（ユーザー名とパスワード）の順に確かめる。
+ * ストアは依存（`deps`）から、フォームのフィールドと `Cookie` ヘッダーの値は `input`（request.ts の `deviceLoginSubmissionOf()`）から受け取る。
  * バインディング Cookie は、このブラウザが `user_code` を送信したブラウザであることを示す。
  * 偽造された POST で被害者のブラウザに OP のセッションが作られるのを防ぐため、認証情報より前に確かめる。
  *
@@ -40,12 +42,15 @@ export const meta = step({
  *
  * @spec RFC 8628 §3.3
  */
-export async function submitDeviceLogin(c: any, input: DeviceLoginSubmission): Promise<DeviceOutcome> {
+export async function submitDeviceLogin(
+  deps: Pick<ProviderDependencies, 'deviceAuthorizationStore' | 'browserSessionStore' | 'userStore'>,
+  input: DeviceLoginSubmission,
+): Promise<DeviceOutcome> {
   const { userCode: submittedUserCode, csrfToken, username, password } = input;
 
-  const deviceStore = c.get('deviceAuthorizationStore');
-  const browserSessionStore = c.get('browserSessionStore');
-  const userStore: UserStorage = c.get('userStore');
+  const deviceStore = deps.deviceAuthorizationStore;
+  const browserSessionStore = deps.browserSessionStore;
+  const userStore: UserStorage = deps.userStore;
 
   const record = await findPendingRecordByUserCode(submittedUserCode, deviceStore);
   if (!record) {
@@ -55,7 +60,7 @@ export async function submitDeviceLogin(c: any, input: DeviceLoginSubmission): P
   try {
     await validateVerificationBinding(
       record,
-      parseDeviceBindingSecret(c.req.header('Cookie') ?? null, record.userCode),
+      parseDeviceBindingSecret(input.cookie, record.userCode),
     );
     validateVerificationCsrfToken(record, csrfToken);
   } catch (error) {

@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { contextOf, formPost, requestTo, TEST_ISSUER } from '../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../test-support/keys.js';
 import { es256Key, providerApp } from '../test-support/screens.js';
-import { providerRoutes, setRequestContext, validateSigningKeySet } from './app.js';
+import { createProviderEdge, providerRoutes, setRequestContext, validateSigningKeySet } from './app.js';
 import { getClientKeyResolver } from './client-jwks-uri.js';
 import { createClientResolver, registerClient } from './db/memory/clients.js';
 import { createEmptyDatabase } from './db/memory/database.js';
+import { dependenciesOf, edgeOf } from './endpoints/handler.js';
 
 const RP_ORIGIN = 'https://rp.example.com';
 
@@ -188,7 +189,79 @@ describe('createApp', () => {
   });
 });
 
+describe('createProviderEdge', () => {
+  it('should read the request with the customSessionRequestInputOf passed in', () => {
+    const customSessionRequestInputOf = (request: Request) => ({ forwardedUser: request.headers.get('X-Forwarded-User') });
+    const edge = createProviderEdge({ customSessionRequestInputOf });
+
+    expect(edge.customSessionRequestInputOf(requestTo('/authorize', { headers: { 'X-Forwarded-User': 'alice' } }))).toEqual({
+      forwardedUser: 'alice',
+    });
+  });
+
+  // An app that added no member to SessionRequestInput has nothing to take out of the request.
+  it('should return an empty object for every request when no customSessionRequestInputOf is passed in', () => {
+    const edge = createProviderEdge({});
+
+    expect(edge.customSessionRequestInputOf(requestTo('/authorize', { headers: { Cookie: 'session_id=1' } }))).toEqual({});
+  });
+});
+
 describe('setRequestContext', () => {
+  describe('Values of the request context', () => {
+    async function contextSetUp(options: Record<string, unknown> = {}) {
+      const c = contextOf();
+      const failure = await setRequestContext(c, {
+        signingKeyProvider: staticKeyProvider(await rs256Key()),
+        config: { issuer: TEST_ISSUER },
+        ...options,
+      });
+      return { c, failure };
+    }
+
+    it('should put the dependencies of the provider into the request context', async () => {
+      const { c, failure } = await contextSetUp();
+
+      expect(failure).toBeUndefined();
+      expect(dependenciesOf(c).config.issuer).toBe(TEST_ISSUER);
+    });
+
+    it('should put the edge that reads the request with the customSessionRequestInputOf option', async () => {
+      const customSessionRequestInputOf = () => ({});
+      const { c } = await contextSetUp({ customSessionRequestInputOf });
+
+      expect(edgeOf(c).customSessionRequestInputOf).toBe(customSessionRequestInputOf);
+    });
+
+    it('should put the views, with the ones the views option replaced', async () => {
+      const loginPage = () => 'custom login';
+      const { c } = await contextSetUp({ views: { loginPage } });
+
+      expect(c.get('views').loginPage).toBe(loginPage);
+    });
+
+    // The steps take the dependencies as one object: a single dependency is not a value of the context.
+    it('should not put a dependency into the request context under its own name', async () => {
+      const { c } = await contextSetUp();
+
+      expect([c.get('config'), c.get('transactionStore'), c.get('signingKeys')]).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('should answer 503 server_error and put nothing when the signing keys cannot be loaded', async () => {
+      const { c, failure } = await contextSetUp({
+        signingKeyProvider: {
+          getSigningKeys: async () => {
+            throw new Error('KMS is unavailable');
+          },
+        },
+      });
+
+      expect(failure?.status).toBe(503);
+      expect(await failure?.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
+      expect(c.get('provider')).toBeUndefined();
+    });
+  });
+
   // RFC 7591 §2: the ClientKeyResolver hands out the keys of a client's jwks_uri,
   // whether it is the one of db/ or one passed in.
   describe('ClientKeyResolver', () => {
@@ -214,7 +287,7 @@ describe('setRequestContext', () => {
       );
       const c = await contextWithJwksUriClient('https://default-resolver.example.com/jwks.json', { outboundFetch });
 
-      const jwks = await getClientKeyResolver(c).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
+      const jwks = await getClientKeyResolver(dependenciesOf(c)).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
 
       expect(jwks).toEqual({ keys: [{ ...jwk, use: 'sig', alg: 'RS256' }] });
       expect(outboundFetch.mock.calls.map(([input]) => input)).toEqual(['https://default-resolver.example.com/jwks.json']);
@@ -234,7 +307,7 @@ describe('setRequestContext', () => {
         outboundFetch,
       });
 
-      const jwks = await getClientKeyResolver(c).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
+      const jwks = await getClientKeyResolver(dependenciesOf(c)).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
 
       expect(jwks).toEqual({ keys: [{ ...jwk, use: 'sig', alg: 'RS256' }] });
       expect(outboundFetch.mock.calls.map(([input]) => input)).toEqual(['https://own-resolver.example.com/jwks.json']);
@@ -249,7 +322,7 @@ describe('setRequestContext', () => {
         outboundFetch,
       });
 
-      expect(await getClientKeyResolver(c).findClientKeys('rp-plain', 'request_object')).toEqual({ keys: [] });
+      expect(await getClientKeyResolver(dependenciesOf(c)).findClientKeys('rp-plain', 'request_object')).toEqual({ keys: [] });
       expect(clientKeyResolver.findClientKeys).toHaveBeenCalledWith('rp-plain', 'request_object', undefined);
       expect(outboundFetch).not.toHaveBeenCalled();
     });

@@ -23,8 +23,11 @@ export const endpoint = defineEndpoint({
   spec: 'RFC 7591 §3',
   feature: 'dynamic-client-registration',
   rearrangeable: true,
+  // Defined before the first step: the request the block function takes (the mappers of request.ts read it).
+  initial: ['request'],
   steps: [
     'verify-initial-access-token',
+    'check-request-headers',
     'parse-request',
     'verify-software-statement',
     'validate-metadata',

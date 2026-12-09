@@ -5,6 +5,7 @@ import {
   type IdJagActorTokenResolver,
   type IdJagTrustedIdentityProvider,
 } from '@maronn-openid-connect/experimental/id-jag';
+import { shared } from '../../shared.js';
 
 /**
  * EXPERIMENTAL — Cross-App Access (XAA) / ID-JAG settings
@@ -63,7 +64,7 @@ async function defaultIdJagActorTokenResolver({
     : null;
 }
 
-export const idJagConfig = {
+export const idJagConfig = shared('idJagConfig', () => ({
   allowedAudiences: [] as string[],
   idJagLifetimeSeconds: 300,
   allowedScopes: undefined as string[] | undefined,
@@ -71,7 +72,7 @@ export const idJagConfig = {
   allowActorTokens: false,
   actorTokenResolver: defaultIdJagActorTokenResolver as IdJagActorTokenResolver | undefined,
   trustedIdentityProviders: [] as Array<{ issuer: string; jwksUri?: string; jwks?: JwkSet }>,
-};
+}));
 
 /**
  * EXPERIMENTAL — jwks_uri cache for trusted identity providers.

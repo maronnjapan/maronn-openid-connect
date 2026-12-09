@@ -245,9 +245,10 @@ Flow documents (graph / --flow): \`maronn-oidc graph --format json\` describes t
   together with its endpoints and steps, or redraw the document with
   graph --enable <id> (or --disable <id>) --format json, which gets all of
   them right. Screen endpoints (login, login-google, consent, device, ciba,
-  logout) have a fixed sequence of steps. The generated pipelines follow a
-  rearranged step order for hono, express and fastify; the Next.js output
-  keeps its own layout and accepts endpoint and feature changes only.
+  logout) have a fixed sequence of steps. The generated code follows a
+  rearranged step order for every framework: the blocks of a pipeline.ts
+  (hono, express, fastify) or of a Route Handler (nextjs) are left out and
+  put in the order of the document.
 
 Database (--db sql | --db kv): the provider keeps its clients, users,
   authorization transactions, codes, tokens, sessions and consent in your
@@ -520,6 +521,7 @@ function resolveOpFlow(inputs: GenerationInputs, framework: string | undefined):
     features: inputs.features,
     scopes: inputs.scopes,
     ...(inputs.db === undefined ? {} : { db: inputs.db }),
+    ...(framework === undefined ? {} : { framework }),
   });
   const flow = inputs.flow === undefined ? catalog : applyFlowSelection(catalog, inputs.flow);
   return framework === undefined ? flow : annotateFlowModules(flow, framework);
@@ -675,8 +677,8 @@ function runExplain(parsed: ParsedArgs): void {
       const card = functionOf(functions, target.name);
       const inputs = { features: everyFeature(), scopes: [], db: undefined, flow: undefined };
       // Where the function is used, whatever the configuration: the steps of the
-      // hono source (every framework but Next.js generates them) and, without a
-      // framework, the blocks of the Next.js Route Handlers too.
+      // framework's source (the hono source without one) and, without a
+      // framework, the steps of the Next.js source too.
       const everything: { flow: OpFlow; framework?: string }[] = [
         { flow: resolveOpFlow(inputs, framework), ...(framework === undefined ? {} : { framework }) },
         ...(framework === undefined ? [{ flow: resolveOpFlow(inputs, 'nextjs'), framework: 'nextjs' }] : []),

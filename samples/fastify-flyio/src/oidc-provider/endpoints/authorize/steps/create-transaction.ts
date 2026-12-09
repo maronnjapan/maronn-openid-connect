@@ -5,9 +5,10 @@ import {
   generateRandomString,
 } from '@maronn-openid-connect/core';
 import type { AuthorizationTransaction } from '../outcome.js';
-import type { AuthorizationResponseMode } from '../response-mode.js';
+import type { AuthorizationResponseMode, ResponseModeTransaction } from '../response-mode.js';
 import { confirmationRecordOf } from '../../../token-binding.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'create-transaction',
@@ -41,12 +42,12 @@ export const meta = step({
  * @spec RFC 9449 §10
  */
 export async function createAuthorizationTransaction(
-  c: any,
+  deps: Pick<ProviderDependencies, 'transactionStore'>,
   validatedRequest: ValidatedAuthorizationRequest,
   responseMode: AuthorizationResponseMode | undefined,
   codeConfirmation?: Readonly<Record<string, string>>,
 ): Promise<AuthorizationTransaction> {
-  const transactionStore = c.get('transactionStore');
+  const transactionStore = deps.transactionStore;
   const csrfToken = await generateRandomString(32);
   const transaction: AuthTransaction = {
     ...createAuthTransaction(validatedRequest, csrfToken),
@@ -55,10 +56,8 @@ export async function createAuthorizationTransaction(
   const transactionId = await generateRandomString(32);
 
   const transactionTtlSeconds = 10 * 60; // 有効期間は 10 分。
-  await transactionStore.put(
-    'auth_txn:' + transactionId,
-    responseMode ? { ...transaction, responseMode: responseMode.name } : transaction,
-    transactionTtlSeconds,
-  );
+  // レスポンスモードの名前もトランザクションに保存し、/consent が同じモードで応答できるようにする。
+  const stored: ResponseModeTransaction = responseMode ? { ...transaction, responseMode: responseMode.name } : transaction;
+  await transactionStore.put('auth_txn:' + transactionId, stored, transactionTtlSeconds);
   return { transactionId, transaction, transactionTtlSeconds };
 }

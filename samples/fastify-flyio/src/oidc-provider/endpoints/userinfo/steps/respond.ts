@@ -1,5 +1,6 @@
 import type { UserInfoEndpointResponse } from '../response.js';
 import { step } from '../../step.js';
+import type { EndpointResponse } from '../../response.js';
 
 export const meta = step({
   id: 'respond',
@@ -24,14 +25,10 @@ export const meta = step({
  * @spec RFC 6750 §5.2
  * @spec OIDC Core 1.0 §16.4
  */
-export function respondUserInfo(c: any, response: UserInfoEndpointResponse): Response {
-  c.header('Cache-Control', 'no-store');
-  c.header('Pragma', 'no-cache');
-  for (const [name, value] of Object.entries(response.headers ?? {})) {
-    c.header(name, value);
-  }
+export function respondUserInfo(response: UserInfoEndpointResponse): EndpointResponse {
+  const headers = { 'Cache-Control': 'no-store', Pragma: 'no-cache', ...response.headers };
   if (response.text !== undefined) {
-    return c.body(response.text, response.status);
+    return { status: response.status, text: response.text, headers };
   }
-  return c.json(response.body ?? {}, response.status);
+  return { status: response.status, body: response.body ?? {}, headers };
 }

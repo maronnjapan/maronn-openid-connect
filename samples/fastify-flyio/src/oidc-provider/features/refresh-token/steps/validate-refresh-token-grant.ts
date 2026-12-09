@@ -11,6 +11,7 @@ import {
   type ValidatedRefreshTokenRequest,
 } from '@maronn-openid-connect/core';
 import { step } from '../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'validate-refresh-token-grant',
@@ -38,16 +39,16 @@ export const meta = step({
  * @spec RFC 6749 §6
  */
 export async function validateRefreshTokenGrant(
-  c: any,
+  deps: Pick<ProviderDependencies, 'refreshTokenResolver' | 'authenticationSessionResolver'>,
   params: TokenRequestParams,
   authenticatedClientId: string,
   grantType: string,
 ): Promise<ValidatedRefreshTokenRequest | undefined> {
   if (grantType !== 'refresh_token') return undefined;
-  const refreshTokenResolver = c.get('refreshTokenResolver');
-  // オンラインのリフレッシュトークンを結び付けたセッションを `sessionId` から取得するリゾルバを、リクエストコンテキストから取り出す。
+  const refreshTokenResolver = deps.refreshTokenResolver;
+  // オンラインのリフレッシュトークンを結び付けたセッションを `sessionId` から取得するリゾルバを、依存から取り出す。
   // このリゾルバを差し替えると、セッションが続いているかどうかの判定を差し替えられる。
-  const authenticationSessionResolver = c.get('authenticationSessionResolver');
+  const authenticationSessionResolver = deps.authenticationSessionResolver;
 
   // `refresh_token` パラメータがあることを確かめ、提示されたリフレッシュトークンのレコード（保存したグラントの情報）をストアから取得する。
   const { refreshTokenInfo } = await resolveRefreshToken(

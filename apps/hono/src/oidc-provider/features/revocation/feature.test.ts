@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER, contextOf } from '../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../test-support/context.js';
 import { accessTokenInfo } from '../../../test-support/feature-endpoints.js';
 import { rs256Key, staticKeyProvider } from '../../../test-support/keys.js';
 import { createProviderConfig } from '../../config.js';
@@ -29,19 +29,18 @@ describe('revocation', () => {
   });
 
   describe('context', () => {
-    it('should put revocation resolvers over the stores of the request into the context', async () => {
+    it('should add revocation resolvers over the stores of the request to the dependencies', async () => {
       const db = createEmptyDatabase();
       const stores = createProviderStores(db);
       const accessToken = accessTokenInfo();
       await stores.accessTokenStore.set('at-1', accessToken);
-      const c = contextOf();
 
-      await applyContextOf([revocation], {
-        c,
+      const deps = await applyContextOf([revocation], {
+        deps: (await providerDependencies()).deps,
         options: { signingKeyProvider: staticKeyProvider(await rs256Key()) },
         stores,
       });
-      const resolvers = c.get('revocationResolvers');
+      const resolvers = deps.revocationResolvers;
 
       expect(await resolvers.findAccessToken('at-1')).toEqual(accessToken);
       await resolvers.revokeAccessToken('at-1');

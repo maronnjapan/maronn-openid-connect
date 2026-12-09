@@ -1,3 +1,4 @@
+import type { EndpointResponse } from '../../response.js';
 import type { TokenEndpointResponse } from '../response.js';
 import { step } from '../../step.js';
 
@@ -22,11 +23,10 @@ export const meta = step({
  * @spec RFC 6749 §5.1
  * @spec RFC 6749 §5.2
  */
-export function respondToken(c: any, response: TokenEndpointResponse): Response {
-  c.header('Cache-Control', 'no-store');
-  c.header('Pragma', 'no-cache');
-  for (const [name, value] of Object.entries(response.headers ?? {})) {
-    c.header(name, value);
-  }
-  return c.json(response.body, response.status);
+export function respondToken(response: TokenEndpointResponse): EndpointResponse {
+  return {
+    status: response.status,
+    body: response.body,
+    headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache', ...response.headers },
+  };
 }

@@ -1,4 +1,11 @@
 import { Hono } from 'hono';
+import {
+  dependenciesOf,
+  sendResponse,
+  type EndpointResponse,
+  type ProviderDependencies,
+} from '../../../../endpoints/handler.js';
+import { pushedAuthorizationRequestOf } from '../../request.js';
 import { authenticatePushingClient } from './steps/authenticate-client.js';
 import { parsePushedAuthorizationRequest } from './steps/parse-request.js';
 import { respondParError } from './steps/respond-error.js';
@@ -43,24 +50,33 @@ import { validatePushedRequest } from './steps/validate-request.js';
 export const parApp = new Hono<{ Variables: Record<string, any> }>();
 
 parApp.post('/', async (c) => {
+  return sendResponse(c, await pushAuthorizationRequest(dependenciesOf(c), c.req.raw));
+});
+
+/**
+ * PAR エンドポイントのステップを順に呼び、`request_uri` を返す 201 のレスポンスかエラーレスポンスの記述を返す。
+ *
+ * `responseHeaders` は、どの応答にも付けるヘッダーをステップが書く入れ物である（機能のブロックが `DPoP-Nonce` を書く）。
+ */
+async function pushAuthorizationRequest(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
   try {
     // [parse-request] プッシュされた認可リクエストを解析する — RFC 9126 §2.1 / RFC 6749 §3.1
-    const { params, authorization } = await parsePushedAuthorizationRequest(c);
+    const { params, authorization } = parsePushedAuthorizationRequest(await pushedAuthorizationRequestOf(request));
 
     // [authenticate-client] プッシュしたクライアントを認証する — RFC 9126 §2.1
-    const { clientId, pushedParams } = await authenticatePushingClient(c, params, authorization);
+    const { clientId, pushedParams } = await authenticatePushingClient(deps, params, authorization);
 
     const dpopBoundParams = undefined;
 
     // [validate-request] /authorize と同じ規則でリクエストを検証する — RFC 9126 §2.1
-    await validatePushedRequest(c, dpopBoundParams ?? pushedParams);
+    await validatePushedRequest(deps, dpopBoundParams ?? pushedParams);
 
     // [store-request] 新しい request_uri でリクエストを保存する — RFC 9126 §2.2 / §7.1
-    const parResponse = await storePushedRequest(c, clientId, dpopBoundParams ?? pushedParams);
+    const parResponse = await storePushedRequest(deps, clientId, dpopBoundParams ?? pushedParams);
 
     // [respond] 201 で応答する（no-store） — RFC 9126 §2.2
-    return respondPar(c, parResponse);
+    return respondPar(parResponse);
   } catch (error) {
-    return respondParError(c, error);
+    return respondParError(error);
   }
-});
+}

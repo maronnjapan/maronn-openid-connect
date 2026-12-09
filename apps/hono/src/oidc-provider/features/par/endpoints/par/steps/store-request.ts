@@ -5,6 +5,7 @@ import {
 import type { ParEndpointResponse } from '../response.js';
 import { parConfig } from '../../../config.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'store-request',
@@ -31,11 +32,11 @@ export const meta = step({
  * @spec RFC 9126 §7.1
  */
 export async function storePushedRequest(
-  c: any,
+  deps: Pick<ProviderDependencies, 'parStore'>,
   clientId: string,
   pushedParams: Record<string, string>,
 ): Promise<ParEndpointResponse> {
-  const parStore = c.get('parStore');
+  const parStore = deps.parStore;
   const record = await createPushedAuthorizationRecord({
     clientId,
     params: pushedParams,

@@ -7,7 +7,9 @@ import {
   requiresReauthentication,
   type SessionInfo,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { resolveGrantableScopes } from '../../../scopes.js';
+import type { SessionRequestInput } from '../../../session.js';
 import { type AuthorizationOutcome, buildErrorResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { step } from '../../step.js';
@@ -19,7 +21,7 @@ export const meta = step({
   label: 'prompt=none: 画面を出さずに認証する',
   spec: 'OIDC Core 1.0 §3.1.2.1',
   function: 'completePromptNoneRequest',
-  consumes: ['promptValues', 'transactionId', 'transaction', 'verifiedHintSubject', 'issuer', 'responseMode'],
+  consumes: ['request', 'edge', 'promptValues', 'transactionId', 'transaction', 'verifiedHintSubject', 'issuer', 'responseMode'],
   optional: ['responseMode'],
   produces: ['session'],
   removable: true,
@@ -32,17 +34,19 @@ export const meta = step({
  *
  * `prompt=none` のリクエストには、ログイン画面も同意画面も出せない。
  * そのため、次のどれかに当たると、トランザクションを削除し、エラーの認可レスポンスを返す。
- * - `login_required`: セッションリゾルバが無い、有効なセッションが無い、`id_token_hint` のエンドユーザーがセッションと違う、またはセッションが `max_age` より古い。
- * - `consent_required`: 同意リゾルバが無い、または要求されたスコープに同意していない。
+ * - `login_required`: 有効なセッションが無い、`id_token_hint` のエンドユーザーがセッションと違う、またはセッションが `max_age` より古い。
+ * - `consent_required`: 要求されたスコープに同意していない。
  * - `server_error`: 確認の途中で、それ以外の例外が起きた。
  *
+ * セッションは、リクエストから取り出した値 `sessionRequest` をセッションリゾルバに渡して探す。
  * 同意を照会する前に、`transaction.scope` を、このエンドユーザーに許すスコープだけに絞る。
  * どれにも当たらなければ、認可コードを発行するためのセッションを返す。
  *
  * @spec OIDC Core 1.0 §3.1.2.1
  */
 export async function completePromptNoneRequest(
-  c: any,
+  deps: Pick<ProviderDependencies, 'transactionStore' | 'sessionResolver' | 'consentResolver'>,
+  sessionRequest: SessionRequestInput,
   input: {
     promptValues: string[];
     transactionId: string;
@@ -55,9 +59,9 @@ export async function completePromptNoneRequest(
   const { promptValues, transactionId, transaction, verifiedHintSubject, issuer, responseMode } = input;
   if (!promptValues.includes('none')) return undefined;
 
-  const transactionStore = c.get('transactionStore');
-  const sessionResolver = c.get('sessionResolver');
-  const consentResolver = c.get('consentResolver');
+  const transactionStore = deps.transactionStore;
+  const sessionResolver = deps.sessionResolver;
+  const consentResolver = deps.consentResolver;
   const errorResponse = async (error: string, description: string): Promise<AuthorizationOutcome> => {
     await transactionStore.delete('auth_txn:' + transactionId);
     return {
@@ -65,17 +69,6 @@ export async function completePromptNoneRequest(
       response: await buildErrorResponse(responseMode, transaction.redirectUri, error, transaction.state, description, issuer),
     };
   };
-
-  // セッションリゾルバが無ければセッションを確かめられないので、`login_required` を返す。
-  if (!sessionResolver) {
-    return errorResponse('login_required', 'sessionResolver is not configured; cannot satisfy prompt=none');
-  }
-
-  // 同意リゾルバが無ければ同意を確かめられないので、`consent_required` を返す。
-  // `prompt=none` では同意画面を出せないためである（OIDC Core 1.0 §3.1.2.1）。
-  if (!consentResolver) {
-    return errorResponse('consent_required', 'consentResolver is not configured; cannot satisfy prompt=none');
-  }
 
   let session: SessionInfo;
   try {
@@ -86,7 +79,7 @@ export async function completePromptNoneRequest(
 
     // 有効なセッションを取得し、無ければ `login_required` を投げる。
     // `prompt=none` ではログイン画面を出せないためである（OIDC Core 1.0 §3.1.2.1）。
-    session = await resolvePromptNoneSession(transaction, sessionResolver, c.req.raw);
+    session = await resolvePromptNoneSession(transaction, sessionResolver, sessionRequest);
 
     // `id_token_hint` のサブジェクトがセッションのサブジェクトと違えば、`login_required` を投げる。
     // `verifiedHintSubject` は、`prompt` によらない前のステップで検証済みなので、ここでは一致だけを確かめる。

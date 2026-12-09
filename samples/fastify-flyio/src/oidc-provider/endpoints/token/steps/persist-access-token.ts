@@ -1,6 +1,7 @@
 import type { ValidatedTokenRequest } from '@maronn-openid-connect/core';
 import { accessTokenRecordOf, type TokenBinding } from '../../../token-binding.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'persist-access-token',
@@ -32,7 +33,7 @@ export const meta = step({
  * @spec RFC 9449 §6.2
  */
 export async function persistAccessToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'accessTokenStore' | 'config'>,
   input: {
     accessToken: string;
     accessTokenPayload: { jti?: string };
@@ -46,8 +47,8 @@ export async function persistAccessToken(
   },
 ): Promise<void> {
   const { accessToken, accessTokenPayload, subject, validatedRequest, issuedAt, audience, acr, binding } = input;
-  const accessTokenStore = c.get('accessTokenStore');
-  const config = c.get('config');
+  const accessTokenStore = deps.accessTokenStore;
+  const config = deps.config;
 
   await accessTokenStore.set(accessToken, {
     sub: subject,

@@ -15,7 +15,7 @@ export const meta = step({
   label: 'prompt=login: 既存のセッションを破棄する',
   spec: 'OIDC Core 1.0 §3.1.2.1',
   function: 'discardSessionForFreshLogin',
-  consumes: ['transactionId', 'transaction'],
+  consumes: ['input', 'transactionId', 'transaction'],
   produces: [],
   removable: false,
 });

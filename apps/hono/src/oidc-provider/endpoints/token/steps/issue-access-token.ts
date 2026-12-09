@@ -9,6 +9,7 @@ import {
 } from '@maronn-openid-connect/core';
 import { accessTokenClaimsOf, type TokenBinding } from '../../../token-binding.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'issue-access-token',
@@ -37,7 +38,7 @@ export const meta = step({
  * @spec RFC 9449 §6.1
  */
 export async function issueAccessToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config'>,
   input: {
     signingKey: SigningKey;
     subject: string;
@@ -51,7 +52,7 @@ export async function issueAccessToken(
   },
 ): Promise<{ accessToken: string; accessTokenPayload: { jti?: string }; audience: string[] }> {
   const { signingKey, subject, validatedRequest, issuedAt, acr, binding } = input;
-  const config = c.get('config');
+  const config = deps.config;
 
   // 設定の `accessTokenFormat` に従って、アクセストークンの発行方式を選ぶ（既定は JWT）。
   // トークンをすぐに失効させたいときは、不透明な文字列の形式を勧める。

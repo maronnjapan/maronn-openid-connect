@@ -4,6 +4,7 @@ import {
   clientAllowsRefreshTokenGrant,
 } from '@maronn-openid-connect/core';
 import { step } from '../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'decide-refresh-token-issuance',
@@ -43,11 +44,11 @@ export interface RefreshTokenDecision {
  * @spec RFC 6749 §6
  */
 export function decideRefreshTokenIssuance(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config'>,
   tokenClient: TokenClientInfo,
   validatedRequest: ValidatedTokenRequest,
 ): RefreshTokenDecision {
-  const config = c.get('config');
+  const config = deps.config;
 
   // クライアントが `grant_types` に `refresh_token` を登録しているかを確かめ、登録していなければリフレッシュトークンを発行しない。
   // `grant_types` の既定値は `["authorization_code"]` である（RFC 7591 §2、OIDC Dynamic Client Registration 1.0 §2）。

@@ -1,6 +1,6 @@
 import type { AccessTokenInfo } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, formPost, providerContext, requestTo } from '../../../../test-support/context.js';
+import { TEST_ISSUER, formPost, providerDependencies, requestTo } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof, type DpopKey } from '../../../../test-support/dpop.js';
 import { providerApp } from '../../../../test-support/screens.js';
 import type { ProviderConfig } from '../../../config.js';
@@ -92,9 +92,15 @@ describe('readDpopUserInfoRequest', () => {
   // RFC 6750 §2.1 / RFC 9449 §7.2: a Bearer request is left to the Bearer step, whose failures also offer the DPoP scheme.
   it('should add the DPoP challenge to a request that does not use the DPoP scheme, and leave its token to the Bearer step', async () => {
     const challenges: UserInfoChallenges = { offered: [BEARER_CHALLENGE], scheme: 'Bearer' };
-    const { c } = await providerContext({ request: requestTo('/userinfo', { headers: { Authorization: 'Bearer token-1' } }) });
+    const { deps } = await providerDependencies();
 
-    const read = await readDpopUserInfoRequest(c, challenges);
+    const read = await readDpopUserInfoRequest(
+      deps,
+      { method: 'GET', authorization: 'Bearer token-1', contentType: null, body: '' },
+      { dpop: null, method: 'GET' },
+      challenges,
+      {},
+    );
 
     expect([read, challenges]).toEqual([
       { dpopAccessToken: undefined, dpopJkt: undefined },

@@ -14,10 +14,10 @@
  * applyOidc(app, { signingKeyProvider: yourProvider, config: { issuer: 'https://op.example.com' } });
  */
 import type { Express, NextFunction, Request, Response } from 'express';
-import { createApp, providerRoutes, type OidcProviderOptions } from '../../oidc-provider/app.js';
+import { createApp, providerRoutes, type OidcProviderAppOptions } from '../../oidc-provider/app.js';
 import { toWebRequest, writeWebResponse } from '../node-adapter.js';
 
-export type ApplyOidcOptions = OidcProviderOptions;
+export type ApplyOidcOptions = OidcProviderAppOptions;
 
 /**
  * 既存の Express のアプリに OP を組み込む。

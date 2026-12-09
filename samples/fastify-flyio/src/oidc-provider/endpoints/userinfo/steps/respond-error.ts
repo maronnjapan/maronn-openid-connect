@@ -2,6 +2,7 @@ import { UserInfoError } from '@maronn-openid-connect/core';
 import { UserInfoEndpointError, userInfoChallengeHeader, type UserInfoChallenges } from '../response.js';
 import { respondUserInfo } from './respond.js';
 import { step } from '../../step.js';
+import type { EndpointResponse } from '../../response.js';
 
 export const meta = step({
   id: 'respond-error',
@@ -30,18 +31,18 @@ export const meta = step({
  * @spec RFC 6750 §3
  * @spec RFC 9449 §7.2
  */
-export function respondUserInfoError(c: any, error: unknown, challenges: UserInfoChallenges): Response {
+export function respondUserInfoError(error: unknown, challenges: UserInfoChallenges): EndpointResponse {
   if (error instanceof UserInfoEndpointError) {
     if (error.challenge === undefined) {
-      return respondUserInfo(c, error.response);
+      return respondUserInfo(error.response);
     }
-    return respondUserInfo(c, {
+    return respondUserInfo({
       ...error.response,
       headers: { ...error.response.headers, 'WWW-Authenticate': userInfoChallengeHeader(challenges, error.challenge) },
     });
   }
   if (error instanceof UserInfoError) {
-    return respondUserInfo(c, {
+    return respondUserInfo({
       status: error.statusCode,
       body: { error: error.error, error_description: error.errorDescription },
       headers: {
@@ -52,5 +53,5 @@ export function respondUserInfoError(c: any, error: unknown, challenges: UserInf
       },
     });
   }
-  return respondUserInfo(c, { status: 500, body: { error: 'server_error' } });
+  return respondUserInfo({ status: 500, body: { error: 'server_error' } });
 }

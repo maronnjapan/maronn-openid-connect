@@ -5,6 +5,7 @@ import {
   assertChangesetCoversChangedPackages,
   findChangedPublishablePackages,
   isReleaseRelevantPath,
+  readDiffPaths,
   selectExtractedSources,
   selectPublishablePackages,
 } from './verify-changeset-coverage.mjs';
@@ -259,5 +260,50 @@ describe('assertChangesetCoversChangedPackages', () => {
       },
       { message: /pnpm changeset/ },
     );
+  });
+});
+
+describe('readDiffPaths', () => {
+  it('should ask git for the NUL-separated names of the paths changed from the base to HEAD', () => {
+    const calls = [];
+    readDiffPaths({
+      baseSha: 'abc123',
+      diffFilter: 'd',
+      git: (args) => {
+        calls.push(args);
+        return '';
+      },
+    });
+    assert.deepEqual(calls, [['diff', '--name-only', '-z', '--diff-filter=d', 'abc123...HEAD', '--']]);
+  });
+
+  it('should narrow the diff to the pathspec it is given', () => {
+    const calls = [];
+    readDiffPaths({
+      baseSha: 'abc123',
+      diffFilter: 'A',
+      pathspec: ['.changeset'],
+      git: (args) => {
+        calls.push(args);
+        return '';
+      },
+    });
+    assert.deepEqual(calls, [['diff', '--name-only', '-z', '--diff-filter=A', 'abc123...HEAD', '--', '.changeset']]);
+  });
+
+  it('should return every path of the output, also one with a space or a line break in its name', () => {
+    assert.deepEqual(
+      readDiffPaths({ baseSha: 'abc123', diffFilter: 'd', git: () => 'packages/cli/src/index.ts\0docs/a b.md\0docs/line\nbreak.md\0' }),
+      ['packages/cli/src/index.ts', 'docs/a b.md', 'docs/line\nbreak.md'],
+    );
+  });
+
+  it('should return no path when nothing changed', () => {
+    assert.deepEqual(readDiffPaths({ baseSha: 'abc123', diffFilter: 'd', git: () => '' }), []);
+  });
+
+  it('should return a list far longer than one environment variable can hold', () => {
+    const paths = Array.from({ length: 5000 }, (_, index) => `apps/nextjs/src/app/_oidc-provider/endpoints/file-${index}.ts`);
+    assert.deepEqual(readDiffPaths({ baseSha: 'abc123', diffFilter: 'd', git: () => `${paths.join('\0')}\0` }), paths);
   });
 });

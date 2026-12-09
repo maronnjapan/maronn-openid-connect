@@ -2,27 +2,29 @@ import type { SigningKeyProvider } from '@maronn-openid-connect/core';
 import { ClientRegistrationError } from '@maronn-openid-connect/experimental/dynamic-client-registration';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../test-support/context';
-import { config as providerConfig } from '../../_oidc-provider/provider';
 import {
   dynamicClientRegistrationConfig,
   type DynamicClientRegistrationConfig,
 } from '../../_oidc-provider/features/dynamic-client-registration/config';
 import { dynamicClientStore } from '../../_oidc-provider/features/dynamic-client-registration/store';
-import { POST, registrableGrantTypes, registrableScopes } from './route';
+import { options } from '../../_oidc-provider/provider';
+import { POST } from './route';
 
 const REDIRECT_URIS = ['https://rp.example.com/callback'];
 const defaults: DynamicClientRegistrationConfig = { ...dynamicClientRegistrationConfig };
-const providerDefaults = {
-  allowInsecureClientJwksUri: providerConfig.allowInsecureClientJwksUri,
-  allowUnsignedRequestObject: providerConfig.allowUnsignedRequestObject,
-  requestObjectSigningAlgValuesSupported: providerConfig.requestObjectSigningAlgValuesSupported,
-};
+/** The settings provider.ts builds the config of every request from. */
+const providerSettings = options.config!;
+const providerDefaults = { ...providerSettings };
 
-// dynamicClientRegistrationConfig is a shared() object, and config of
-// provider.ts one for the process: every test puts the settings it changed back.
+// dynamicClientRegistrationConfig is a shared() object, and the settings of
+// provider.ts are one object for the process: every test puts the settings it
+// changed back.
 afterEach(() => {
   Object.assign(dynamicClientRegistrationConfig, defaults);
-  Object.assign(providerConfig, providerDefaults);
+  for (const name of Object.keys(providerSettings)) {
+    delete (providerSettings as Record<string, unknown>)[name];
+  }
+  Object.assign(providerSettings, providerDefaults);
   vi.restoreAllMocks();
 });
 
@@ -152,7 +154,7 @@ describe('POST /register', () => {
   it('should refuse a loopback http jwks_uri unless allowInsecureClientJwksUri is on', async () => {
     const metadata = { redirect_uris: REDIRECT_URIS, jwks_uri: 'http://127.0.0.1:3020/jwks.json' };
     const refused = await register(metadata);
-    providerConfig.allowInsecureClientJwksUri = true;
+    providerSettings.allowInsecureClientJwksUri = true;
     const accepted = await register(metadata);
 
     expect(refused.status).toBe(400);
@@ -163,7 +165,7 @@ describe('POST /register', () => {
   // The algs of request_object_signing_alg are those discovery advertises.
   it('should accept request_object_signing_alg none once unsigned Request Objects are accepted', async () => {
     const refused = await register({ redirect_uris: REDIRECT_URIS, request_object_signing_alg: 'none' });
-    providerConfig.allowUnsignedRequestObject = true;
+    providerSettings.allowUnsignedRequestObject = true;
     const accepted = await register({ redirect_uris: REDIRECT_URIS, request_object_signing_alg: 'none' });
 
     expect(refused.status).toBe(400);
@@ -345,8 +347,8 @@ describe('POST /register', () => {
     expect(await response.json()).toEqual({ error: 'invalid_client_metadata', error_description: 'request body must be a JSON object' });
   });
 
-  // The signing keys are loaded once the media type and the declared length passed, before the body is read.
-  it('should answer 503 when the signing keys cannot be loaded, after the media type and declared length checks and before reading the body', async () => {
+  // provider.ts builds the dependencies, the signing keys among them, before any step runs.
+  it('should answer 503 when the signing keys cannot be loaded, before checking the media type or the declared length and before reading the body', async () => {
     failToLoadSigningKeys();
     const request = new Request(`${TEST_ISSUER}/register`, {
       method: 'POST',
@@ -362,8 +364,8 @@ describe('POST /register', () => {
     );
     const json = await POST(request);
 
-    expect(otherMediaType.status).toBe(400);
-    expect(tooLong.status).toBe(400);
+    expect(otherMediaType.status).toBe(503);
+    expect(tooLong.status).toBe(503);
     expect(json.status).toBe(503);
     expect(await json.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
     expect(text).not.toHaveBeenCalled();
@@ -393,29 +395,5 @@ describe('POST /register', () => {
     expect(await response.json()).toEqual({ error: 'too_many_registrations', error_description: 'registration limit reached' });
     expect(remove).toHaveBeenCalledWith(save.mock.calls[0]?.[0].clientId);
     expect(await dynamicClientStore.get(save.mock.calls[0]?.[0].clientId ?? '')).toBeUndefined();
-  });
-});
-
-describe('registrableGrantTypes', () => {
-  // The provider answers authorization_code, the token grants of its features
-  // and, while a feature answers an implicit response type, implicit.
-  it('should keep the configured grants this provider answers, in the configured order', () => {
-    expect(
-      registrableGrantTypes(
-        ['implicit', 'authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:device_code', 'password'],
-        ['code', 'id_token'],
-      ),
-    ).toEqual(['implicit', 'authorization_code', 'refresh_token', 'urn:ietf:params:oauth:grant-type:device_code']);
-  });
-
-  it('should leave implicit out while no response type returns a token or an id_token', () => {
-    expect(registrableGrantTypes(['authorization_code', 'implicit'], ['code'])).toEqual(['authorization_code']);
-  });
-});
-
-describe('registrableScopes', () => {
-  // scopes.ts declares no custom scope in apps/nextjs, so any value registers.
-  it('should return undefined while no custom scope is declared', () => {
-    expect(registrableScopes()).toBeUndefined();
   });
 });

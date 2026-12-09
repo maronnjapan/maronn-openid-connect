@@ -210,7 +210,7 @@ export function identifiersIn(code: string): Set<string> {
  * code after it is read: a name missed would let the generator drop what is
  * still read. Regex literals are not told apart otherwise.
  */
-function codeWithoutLiterals(code: string): string {
+function codeWithoutLiterals(code: string, keepLength = false): string {
   let result = '';
   // The brace depth at which each open `${` of a template literal started.
   const substitutions: number[] = [];
@@ -244,11 +244,21 @@ function codeWithoutLiterals(code: string): string {
       result += char;
       index += 1;
     } else {
-      result += ' ';
+      result += keepLength ? code.slice(index, end).replace(/[^\n]/g, ' ') : ' ';
       index = end;
     }
   }
   return result;
+}
+
+/**
+ * The code with its comments, its string literals and the text of its
+ * template literals replaced by spaces, character for character: an offset
+ * in the result is the same offset in the code. Brackets can be matched on
+ * it without a bracket of a string or a comment getting in the way.
+ */
+export function maskLiterals(code: string): string {
+  return codeWithoutLiterals(code, true);
 }
 
 /**

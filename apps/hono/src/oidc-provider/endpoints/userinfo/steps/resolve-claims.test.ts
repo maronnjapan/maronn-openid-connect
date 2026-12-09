@@ -1,6 +1,6 @@
 import type { AccessTokenInfo } from '@maronn-openid-connect/core';
 import { describe, expect, it } from 'vitest';
-import { providerContext } from '../../../../test-support/context.js';
+import { providerDependencies } from '../../../../test-support/context.js';
 import { registerUser } from '../../../db/memory/users.js';
 import { resolveUserInfoResponseClaims } from './resolve-claims.js';
 
@@ -9,7 +9,7 @@ function tokenInfo(overrides: Partial<AccessTokenInfo> = {}): AccessTokenInfo {
 }
 
 async function contextWithAlice() {
-  const { c, db } = await providerContext();
+  const { deps, db } = await providerDependencies();
   await registerUser(db, {
     sub: 'alice',
     name: 'Alice Example',
@@ -17,15 +17,15 @@ async function contextWithAlice() {
     email_verified: true,
     phone_number: '+81-3-0000-0000',
   });
-  return c;
+  return deps;
 }
 
 describe('resolveUserInfoResponseClaims', () => {
   // OIDC Core 1.0 §5.4: the email scope releases email and email_verified.
   it('should return sub and the claims of the granted scopes only', async () => {
-    const c = await contextWithAlice();
+    const deps = await contextWithAlice();
 
-    expect(await resolveUserInfoResponseClaims(c, tokenInfo({ scope: ['openid', 'email'] }))).toEqual({
+    expect(await resolveUserInfoResponseClaims(deps, tokenInfo({ scope: ['openid', 'email'] }))).toEqual({
       sub: 'alice',
       email: 'alice@example.com',
       email_verified: true,
@@ -34,10 +34,10 @@ describe('resolveUserInfoResponseClaims', () => {
 
   // OIDC Core 1.0 §5.5: claims.userinfo members are returned independently of scope.
   it('should add the individually requested claims stored with the token', async () => {
-    const c = await contextWithAlice();
+    const deps = await contextWithAlice();
 
     const claims = await resolveUserInfoResponseClaims(
-      c,
+      deps,
       tokenInfo({ claims: { userinfo: { name: null, phone_number: { essential: true } } } }),
     );
 
@@ -46,10 +46,10 @@ describe('resolveUserInfoResponseClaims', () => {
 
   // OIDC Core 1.0 §5.5.1: a claim whose value does not match the requested value is omitted.
   it('should omit a requested claim whose value does not match the requested value', async () => {
-    const c = await contextWithAlice();
+    const deps = await contextWithAlice();
 
     const claims = await resolveUserInfoResponseClaims(
-      c,
+      deps,
       tokenInfo({ claims: { userinfo: { name: { value: 'Someone Else' } } } }),
     );
 
@@ -57,9 +57,9 @@ describe('resolveUserInfoResponseClaims', () => {
   });
 
   it('should reject a token whose subject has no user with invalid_token', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    await expect(resolveUserInfoResponseClaims(c, tokenInfo({ sub: 'deleted-user' }))).rejects.toMatchObject({
+    await expect(resolveUserInfoResponseClaims(deps, tokenInfo({ sub: 'deleted-user' }))).rejects.toMatchObject({
       error: 'invalid_token',
       errorDescription: 'User not found for the given access token',
     });

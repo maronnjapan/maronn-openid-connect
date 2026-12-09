@@ -15,12 +15,15 @@
  * - maxLoginAttempts: failed /ciba logins allowed per login transaction before
  *   it is discarded. Per-transaction only — see the notes in the UI route.
  */
-export const cibaConfig = {
+import type { CibaUserResolver } from './dependencies.js';
+import { shared } from '../../shared.js';
+
+export const cibaConfig = shared('cibaConfig', () => ({
   authReqIdExpiresIn: 120,
   pollingInterval: 5,
   maxPendingPerSubject: 10,
   maxLoginAttempts: 5,
-};
+}));
 
 // Fail fast on a config edit that leaves the documented ranges: a typo here
 // weakens either the approval-screen flood cap or the polling contract.
@@ -41,9 +44,7 @@ declare module '../../app.js' {
      * authentication request is for. Defaults to treating the hint as a username
      * of the configured user store. Return null when no user matches.
      */
-    cibaUserResolver?: (
-      loginHint: string,
-    ) => Promise<{ subject: string } | null> | { subject: string } | null;
+    cibaUserResolver?: CibaUserResolver;
   }
 }
 

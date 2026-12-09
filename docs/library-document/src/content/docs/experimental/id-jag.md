@@ -90,7 +90,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/id-jag/feature.ts` | 両 URN の grant の登録（`grant_types_supported` にも載る）と、draft §7 の 2 つのメタデータ |
 
 2 つの分岐は、`endpoints/token/pipeline.ts` の `(feature: id-jag)` のブロックから呼ばれます。
-Next.js では、`token/route.ts` の同じブロックから `_oidc-provider/features/id-jag/`（`grant.ts` と `config.ts`）が呼ばれます。
+Next.js では、`token/route.ts` の同じブロックから、`_oidc-provider/features/id-jag/` の同じファイルが呼ばれます。
 
 **新しいエンドポイントは増えません。** 既存のトークンエンドポイントに分岐が 2 つ加わるだけです。
 

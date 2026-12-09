@@ -1,5 +1,5 @@
 import { buildProviderMetadata } from '@maronn-openid-connect/core';
-import type { ProviderConfig } from '../../../config.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { features } from '../../../features/enabled.js';
 import { discoveryOf, tokenGrantsOf } from '../../../features/feature.js';
 import { ADVERTISED_SCOPES } from '../../../scopes.js';
@@ -30,11 +30,11 @@ export const meta = step({
  * @spec RFC 8414
  */
 export function buildDiscoveryMetadata(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config'>,
   input: { idTokenSigningKeys: CryptoKey[]; userinfoSigningAlgValues: string[] },
 ): Record<string, unknown> {
   const { idTokenSigningKeys, userinfoSigningAlgValues } = input;
-  const config: ProviderConfig = c.get('config');
+  const { config } = deps;
   const issuer = config.issuer;
 
   const metadata = buildProviderMetadata({

@@ -3,7 +3,7 @@
  *
  * Each directory under features/ is one feature, and its feature.ts describes
  * it with defineFeature(): the routes it serves, the discovery metadata it
- * advertises, the values it puts into the request context, the defaults it
+ * advertises, the dependencies it adds for its own steps, the defaults it
  * adds to the provider settings, the grants it answers at the token
  * endpoint, the response types it answers at /authorize besides code, the
  * response modes it restores at /consent, the login methods it shows on the
@@ -24,9 +24,11 @@
 import type { Hono } from 'hono';
 import type { OidcProviderOptions } from '../app.js';
 import type { ProviderConfig } from '../config.js';
+import type { BaseProviderDependencies, ProviderDependencies } from '../dependencies.js';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode.js';
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
+import type { LoginMethodView } from '../endpoints/login/login-method-view.js';
 import type { ProviderStores } from '../store.js';
 
 /** An endpoint a feature serves, mounted by app.ts. */
@@ -46,23 +48,28 @@ export interface FeatureRoute {
   cors?: 'protected';
 }
 
-/** What a context hook can read while the provider sets up a request. */
+/** What a context hook can read while the provider builds its dependencies. */
 export interface FeatureContextInput {
-  /** The request context, with every value the provider and the features before this one set. */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  c: any;
+  /**
+   * The dependencies of every provider, built so far: the values of the
+   * provider, with what the features before this one replaced. The values the
+   * other features add for their own steps are not part of it.
+   */
+  deps: BaseProviderDependencies;
   options: OidcProviderOptions;
   stores: ProviderStores;
 }
 
 /**
- * The values a feature puts into the request context (c.set) for its own
- * steps. A function runs for every request; a value it returns under a name
- * the provider already set replaces that value.
+ * The dependencies a feature adds for its own steps (the members it declared
+ * on ProviderDependencies, `declare module '../../dependencies.js'`). A
+ * function runs when the provider builds its dependencies, once per request;
+ * a value it returns under a name the provider already has replaces that
+ * value.
  */
 export type FeatureContext =
-  | Readonly<Record<string, unknown>>
-  | ((input: FeatureContextInput) => Record<string, unknown> | Promise<Record<string, unknown>>);
+  | Readonly<Partial<ProviderDependencies>>
+  | ((input: FeatureContextInput) => Partial<ProviderDependencies> | Promise<Partial<ProviderDependencies>>);
 
 export interface Feature {
   /** The id of --enable / --disable. */
@@ -102,6 +109,8 @@ export interface Feature {
   };
   /** Ways to sign in that the login page offers next to the password form. */
   readonly loginMethods?: readonly LoginMethod[];
+  /** How the login page shows the loginMethods, matched to them by id. */
+  readonly loginMethodViews?: readonly LoginMethodView[];
   /**
    * Headers of the CORS policy of the protected endpoints (the token endpoint,
    * UserInfo and the routes with cors: 'protected'), besides the provider's
@@ -160,23 +169,27 @@ export function discoveryOf(
 }
 
 /**
- * 機能が加える値をリクエストコンテキストに入れる。
+ * OP の依存に、機能が加える値を重ねて返す。
  *
- * 機能の順に `context` を読み、関数ならリクエストごとに `input` を渡して呼び、返った値を `c.set()` で入れる。
- * 後の機能が同じ名前の値を入れると、前の値は上書きされる。
+ * 機能の順に `context` を読み、関数なら、そこまでに組み立てた依存を `input.deps` に入れて呼び、返った値を重ねる。
+ * 後の機能が同じ名前の値を返すと、前の値は上書きされる。
+ * 受け取った `input.deps` は書き換えず、新しいオブジェクトを返す。
+ *
+ * 返す型は、すべての機能の値が入った `ProviderDependencies` である。
+ * 機能が自分で宣言した項目をフックで返していることまでは、ここでは確かめない。
  */
 export async function applyContextOf(
   features: readonly Feature[],
   input: FeatureContextInput,
-): Promise<void> {
+): Promise<ProviderDependencies> {
+  let deps: BaseProviderDependencies = input.deps;
   for (const feature of features) {
     const context = feature.context;
     if (context === undefined) continue;
-    const values = typeof context === 'function' ? await context(input) : context;
-    for (const [name, value] of Object.entries(values)) {
-      input.c.set(name, value);
-    }
+    const values = typeof context === 'function' ? await context({ ...input, deps }) : context;
+    deps = { ...deps, ...values };
   }
+  return deps as ProviderDependencies;
 }
 
 /**
@@ -239,4 +252,13 @@ export function corsHeadersOf(features: readonly Feature[]): { allowHeaders: str
  */
 export function loginMethodsOf(features: readonly Feature[]): LoginMethod[] {
   return features.flatMap((feature) => feature.loginMethods ?? []);
+}
+
+/**
+ * 機能が加えるログイン方法の描画を返す。
+ *
+ * ログイン画面は、ログイン方法が返した値を、`id` が同じ描画で表示する。
+ */
+export function loginMethodViewsOf(features: readonly Feature[]): LoginMethodView[] {
+  return features.flatMap((feature) => feature.loginMethodViews ?? []);
 }

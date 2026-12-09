@@ -1,7 +1,6 @@
 import type { TokenClientInfo } from '@maronn-openid-connect/core';
 import { DeviceAuthorizationError } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { describe, expect, it } from 'vitest';
-import { contextOf, requestTo } from '../../../../../../test-support/context.js';
 import { createProviderConfig, type ProviderConfig } from '../../../../../config.js';
 import { validateDeviceAuthorizationRequest } from './validate-request.js';
 
@@ -13,7 +12,7 @@ function clientWith(overrides: Partial<TokenClientInfo> = {}): TokenClientInfo {
 
 /** A request context with the settings of the provider (the defaults, unless overridden). */
 function contextWith(config: Partial<ProviderConfig> = {}) {
-  return contextOf(requestTo('/device_authorization'), { config: createProviderConfig(config) });
+  return { config: createProviderConfig(config) };
 }
 
 /** A provider that accepts OpenID Connect requests only (requireOpenIdScope). */

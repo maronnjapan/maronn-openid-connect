@@ -1,11 +1,17 @@
 import { DEVICE_CODE_GRANT_TYPE } from '@maronn-openid-connect/experimental/device-authorization-grant';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
+import './dependencies';
+import { deviceAuthorizationStore } from './store';
 
 /**
- * OAuth 2.0 Device Authorization Grant (RFC 8628):
- * app/(device-authorization-grant)/ (device_authorization and the device
- * verification pages), and the (feature: device-authorization-grant) block of
- * the token endpoint (grant.ts).
+ * EXPERIMENTAL — OAuth 2.0 Device Authorization Grant (RFC 8628): POST
+ * /device_authorization, the verification screens under /device, and the
+ * dispatch-device-code block of token/route.ts, which answers the
+ * urn:ietf:params:oauth:grant-type:device_code grant. Settings are in
+ * config.ts.
+ *
+ * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
+ * may change in a breaking way between releases.
  */
 export const deviceAuthorizationGrant = defineFeature({
   id: 'device-authorization-grant',
@@ -13,5 +19,6 @@ export const deviceAuthorizationGrant = defineFeature({
   discovery: (issuer) => ({
     device_authorization_endpoint: `${issuer}/device_authorization`,
   }),
+  context: { deviceAuthorizationStore },
   token: { grants: [DEVICE_CODE_GRANT_TYPE] },
 });

@@ -20,10 +20,10 @@
  * await applyOidc(app, { signingKeyProvider: yourProvider, config: { issuer: 'https://op.example.com' } });
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods } from 'fastify';
-import { createApp, providerRoutes, type OidcProviderOptions } from '../../oidc-provider/app.js';
+import { createApp, providerRoutes, type OidcProviderAppOptions } from '../../oidc-provider/app.js';
 import { toWebRequest } from '../node-adapter.js';
 
-export type ApplyOidcOptions = OidcProviderOptions;
+export type ApplyOidcOptions = OidcProviderAppOptions;
 
 /** The methods every provider path is registered for; the provider answers 405 to those it does not serve. */
 const METHODS: HTTPMethods[] = ['DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'POST', 'PUT'];

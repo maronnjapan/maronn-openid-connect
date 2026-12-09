@@ -186,12 +186,14 @@ export function createClientKeyResolver(db: KvDatabase): ClientKeyResolver {
  * レコードに項目を持たないメタデータ（`defaultMaxAge`、`idTokenSignedResponseAlg`、`userinfoSignedResponseAlg` や、機能が `RegisteredClient` に足すメンバー）は、レコードの `payload` に書き（{@link otherMetadataOf}）、なければ `payload` を書かない。
  * クライアントは `jwksUri` と `keys` のどちらか一方だけを登録する（RFC 7591 §2）。
  *
- * セットアップ用のスクリプトや起動時の処理（`instrumentation.ts` の `register()`）から、`db/` のデータベース（`db/index.ts` の `createDatabase()` が返すもの）と `ClientRegistration`（`config.ts`）を渡して呼ぶ。
+ * セットアップ用のスクリプトや起動時の処理から、`db/` のデータベース（`db/index.ts` の `createDatabase()` が返すもの）と `ClientRegistration`（`config.ts`）を渡して呼ぶ。
  *
  * @throws {Error} `jwksUri` が `http` か `https` の絶対 URL でないとき、または `jwksUri` と `keys` を両方持つとき（何も書き込まずに投げる）
  * @throws {Error} `clientType` が `public` でなく、`tokenEndpointAuthMethods` に `none` とほかの方式を並べたとき
  * @example
  * ```ts
+ * // instance.ts がリクエストコンテキストを読むとき（Hono の出力では c.env の Upstash の URL とトークン）は、
+ * // コンテキストのある場所で createDatabase(c) と呼ぶ
  * const db = createDatabase();
  * await registerClient(db, {
  *   clientId: 'my-client',

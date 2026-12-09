@@ -1,7 +1,6 @@
 import {
   type IntrospectionResponse,
   selectSigningKeyByAlg,
-  type SigningKey,
 } from '@maronn-openid-connect/core';
 import {
   TOKEN_INTROSPECTION_JWT_MEDIA_TYPE,
@@ -11,6 +10,8 @@ import {
 } from '@maronn-openid-connect/experimental/jwt-introspection-response';
 import { respondIntrospection } from '../../introspection/endpoints/introspection/steps/respond.js';
 import { step } from '../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
+import type { EndpointResponse } from '../../../endpoints/response.js';
 
 export const meta = step({
   id: 'sign-response',
@@ -20,7 +21,7 @@ export const meta = step({
   label: '求められたら署名付き JWT で応答する',
   spec: 'RFC 9701 §4 / §5',
   function: 'signIntrospectionResponse',
-  consumes: ['introspection', 'authenticatedClientId'],
+  consumes: ['request', 'introspection', 'authenticatedClientId'],
   produces: [],
   removable: false,
   after: ['build-response'],
@@ -41,11 +42,12 @@ export const meta = step({
  * @spec RFC 9701 §5
  */
 export async function signIntrospectionResponse(
-  c: any,
+  deps: Pick<ProviderDependencies, 'signingKeys' | 'config'>,
+  accept: string | null,
   introspection: IntrospectionResponse,
   authenticatedClientId: string,
-): Promise<Response | undefined> {
-  if (!acceptsIntrospectionJwt(c.req.header('Accept'))) return undefined;
+): Promise<EndpointResponse | undefined> {
+  if (!acceptsIntrospectionJwt(accept ?? undefined)) return undefined;
 
   // 署名付きの JWT にする前に、レスポンスのメンバーを、認証した呼び出し元に見せてよいものに絞る（RFC 9701 §3、§5）。
   // 呼び出し元が、トークンの発行先のクライアントでも `aud` に含まれるものでもなければ、登録されていないトークンと区別できない `{ active: false }` にする。
@@ -57,16 +59,15 @@ export async function signIntrospectionResponse(
   // 汎用の鍵の集合の最初の鍵が RS256 とは限らない（`SigningKeyProvider` は、RS256 と ES256 の集合で ES256 の鍵を先に置いてもよい）ので、集合から `alg` で鍵を選ぶ。
   // その鍵の公開鍵は、同じ `kid` で `/.well-known/jwks.json` に公開されている。
   // RS256 の鍵が登録されていなければ `selectSigningKeyByAlg()` が例外を投げ、検証できないレスポンスを返す代わりに、設定の誤りとして `server_error` で応答することになる。
-  const introspectionSigningKeys = (c.get('signingKeys') as SigningKey[] | undefined) ?? [];
-  const introspectionSigningKey = selectSigningKeyByAlg(introspectionSigningKeys, 'RS256');
+  const introspectionSigningKey = selectSigningKeyByAlg(deps.signingKeys, 'RS256');
   const responseJwt = await createIntrospectionResponseJwt({
-    issuer: c.get('config').issuer,
+    issuer: deps.config.issuer,
     audience: authenticatedClientId,
     introspection: restrictedResponse,
     signingKey: introspectionSigningKey,
   });
   // 成功のレスポンスは JWS のコンパクト形式の文字列そのもので、専用のメディアタイプ（`application/token-introspection+jwt`）で返す（RFC 9701 §5）。
-  return respondIntrospection(c, {
+  return respondIntrospection({
     status: 200,
     text: responseJwt,
     headers: { 'Content-Type': TOKEN_INTROSPECTION_JWT_MEDIA_TYPE },

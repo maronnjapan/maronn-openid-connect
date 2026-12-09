@@ -1,5 +1,6 @@
-import { getAuthTransaction, getTransactionIdFromUrl, validateTransactionId, type AuthTransaction } from '@maronn-openid-connect/core';
-import { parseTransactionId } from '../../../cookies.js';
+import { getAuthTransaction, validateTransactionId, type AuthTransaction } from '@maronn-openid-connect/core';
+import { parseTransactionId, urlTransactionIdOf, type TransactionReference } from '../../../cookies.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { type ConsentError, transactionErrorOutcome } from '../screen.js';
 import { step } from '../../step.js';
 
@@ -10,7 +11,7 @@ export const meta = step({
   label: 'Cookie が指すトランザクションを読み込む',
   spec: 'OIDC Core 1.0 §3.1.2.4',
   function: 'loadTransaction',
-  consumes: [],
+  consumes: ['input'],
   produces: ['transactionId', 'transaction'],
   removable: false,
 });
@@ -25,10 +26,11 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.2.4
  */
 export async function loadTransaction(
-  c: any,
+  deps: Pick<ProviderDependencies, 'transactionStore'>,
+  reference: TransactionReference,
   submittedTransactionIds: readonly unknown[] = [],
 ): Promise<{ transactionId: string; transaction: AuthTransaction } | ConsentError> {
-  const transactionId = parseTransactionId(c.req.header('Cookie') ?? null);
+  const transactionId = parseTransactionId(reference.cookie);
   if (!transactionId) {
     return {
       kind: 'error',
@@ -36,9 +38,9 @@ export async function loadTransaction(
       statusCode: 400,
     };
   }
-  const transactionStore = c.get('transactionStore');
+  const transactionStore = deps.transactionStore;
   try {
-    validateTransactionId(transactionId, [getTransactionIdFromUrl(c.req.url), ...submittedTransactionIds]);
+    validateTransactionId(transactionId, [urlTransactionIdOf(reference), ...submittedTransactionIds]);
     return { transactionId, transaction: await getAuthTransaction(transactionId, transactionStore) };
   } catch (error) {
     return transactionErrorOutcome(error);

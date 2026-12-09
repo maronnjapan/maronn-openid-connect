@@ -13,7 +13,7 @@ import {
   TRANSACTION_ID,
   transactionOf,
 } from '../../../test-support/authorize.js';
-import { providerContext, TEST_ISSUER } from '../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../test-support/context.js';
 import { decodeJwt } from '../../../test-support/token.js';
 import type { OidcProviderOptions } from '../../app.js';
 import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode.js';
@@ -27,11 +27,11 @@ async function respond(
   responseType: 'id_token token' | 'id_token',
   input: { options?: Partial<OidcProviderOptions>; responseMode?: AuthorizationResponseMode; scope?: string } = {},
 ) {
-  const context = await providerContext({ options: input.options });
+  const context = await providerDependencies({ options: input.options });
   await registerTestClient(context.db);
   const transaction = transactionOf({ responseType, scope: input.scope ?? 'openid profile' });
   await storeTransaction(context.stores, transaction);
-  const outcome = await implicitResponseTypeHandler.respond(context.c, {
+  const outcome = await implicitResponseTypeHandler.respond(context.deps, {
     transactionId: TRANSACTION_ID,
     transaction,
     session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID },

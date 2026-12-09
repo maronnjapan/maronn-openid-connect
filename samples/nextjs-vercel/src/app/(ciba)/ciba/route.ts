@@ -7,14 +7,17 @@
  * addressed to you (client, scopes, binding_message), approve or deny. The
  * consumption device learns the outcome only by polling the token endpoint.
  *
+ * The handler holds no logic: the prepare-device step decides what to show
+ * and reports it as an outcome, and respond() (screens.ts) turns the outcome
+ * into a screen.
+ *
  * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
-import { createCibaLoginTransaction } from '@maronn-openid-connect/experimental/ciba';
-import { cibaLoginTransactionStore } from '../../_oidc-provider/features/ciba/store';
-import { stores } from '../../_oidc-provider/provider';
-import { buildCibaLoginBindingCookie } from '../../_oidc-provider/features/ciba/cookies';
-import { parseSessionId } from '../../_oidc-provider/cookies';
-import { loginScreen, pendingRequestsScreen, remainingSeconds } from './screens';
+import { prepareCibaDevice } from '../../_oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device';
+import { cibaDeviceRequestOf } from '../../_oidc-provider/features/ciba/request';
+import { signingKeysUnavailable } from '../../_oidc-provider/http';
+import { dependencies } from '../../_oidc-provider/provider';
+import { respond } from './screens';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -23,23 +26,14 @@ export const runtime = 'nodejs';
  * 保留中の一覧か、ログインフォームを返す。
  *
  * `GET /ciba` の処理である。
- * `Cookie` ヘッダーが示す OP のセッションがストアにあれば、そのユーザー宛ての保留中のリクエストの一覧を返す。
- * セッションがなければ、ログイントランザクションを作ってストアに保存し、そのログインフォームを、このブラウザに結び付けるバインディング Cookie を付けて返す。
+ * OP のセッションがあれば、そのユーザー宛ての保留中のリクエストの一覧を返す。
+ * セッションがなければ、ログインフォームを、このブラウザに結び付けるバインディング Cookie を付けて返す。
+ * どちらにするかは `prepareCibaDevice()` が決め、`respond()` がその結果を画面にする。
  *
- * 隠しフィールドの `csrf_token` だけでは、ログイン CSRF を防げない。
- * 攻撃者は自分で開いたフォームから、有効なトランザクション ID と `csrf_token` の組を手に入れられるためである。
- * そこで、フォームの送信にはこのブラウザのバインディング Cookie も求める（`_oidc-provider/features/ciba/cookies.ts` の `buildCibaLoginBindingCookie()` を参照）。
+ * 署名鍵を使えないときは、ステップを呼ばずに 503 の `server_error` で応答する。
  */
 export async function GET(request: Request): Promise<Response> {
-  const sessionId = parseSessionId(request.headers.get('Cookie'));
-  const session = sessionId ? await stores.browserSessionStore.get(sessionId) : undefined;
-  if (session) {
-    return pendingRequestsScreen(session.subject);
-  }
-
-  const { record, bindingSecret } = await createCibaLoginTransaction(cibaLoginTransactionStore);
-  return loginScreen(
-    { loginTransactionId: record.id, csrfToken: record.csrfToken },
-    [buildCibaLoginBindingCookie(record.id, bindingSecret, remainingSeconds(record.expiresAt))],
-  );
+  const deps = await dependencies();
+  if (!deps) return signingKeysUnavailable();
+  return respond(await prepareCibaDevice(deps, cibaDeviceRequestOf(request)));
 }

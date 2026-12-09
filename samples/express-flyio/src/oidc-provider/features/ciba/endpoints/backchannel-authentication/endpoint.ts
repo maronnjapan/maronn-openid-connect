@@ -21,6 +21,8 @@ export const endpoint = defineEndpoint({
   spec: 'CIBA Core 1.0 §7',
   feature: 'ciba',
   rearrangeable: true,
+  // Defined before the first step: the request the block function takes (the mappers of request.ts read it).
+  initial: ['request'],
   steps: [
     'parse-request',
     'authenticate-client',

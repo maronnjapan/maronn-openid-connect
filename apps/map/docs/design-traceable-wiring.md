@@ -8,7 +8,7 @@ CLI の `extract.json` は core・experimental・google-login・hono・nextjs �
 
 apps/map は同じカタログを受け取るが、実行トレースの根は Hono の handler/pipeline 本体、Next.js の Route Handler/Server Action である。`createApp` や `setRequestContext`、module initializer は自動では根にならない。根を決めるのは `packages/map-analysis/src/analyze.ts`、解析するファイルと package exports の source への付替えは `roots.ts` である。
 
-`resolve.ts` は TypeScript の symbol から import・alias・re-export を解決し、receiver の型から interface/type/class のメンバーを引く。Hono の any context は literal-key `c.set()` の値の型を集めて補う。ただし型は、どの factory が値を作ったか、どの middleware がどの順に実行されるかを証明しない。
+`resolve.ts` は TypeScript の symbol から import・alias・re-export を解決し、receiver の型から interface/type/class のメンバーを引く。Hono の any context から `c.get('<キー>')` で読んだ値のメソッドは、型が分からない呼び出しとして理由付きで残す（以前は literal-key の `c.set()` の値の型を集めて補っていた。後の「型付きの依存との関係」を参照）。型は、どの factory が値を作ったか、どの middleware がどの順に実行されるかを証明しない。
 
 object literal の callable property は contextual type のメンバーの実装として `FlowTree.implements` に載る。`impact.ts` は実際の call node とメンバー実装が呼ぶものを結び、endpoint からの経路と必要な feature を求める。アプリの実装はそのアプリの source にだけ効く。この結び付けは interface 単位の保守的な近似であり、同じ型の実装のうちどの instance が選ばれるかまでは証明しない。
 
@@ -38,6 +38,17 @@ object literal の callable property は contextual type のメンバーの実�
 題材は (b1) により endpoint 側が `getClientKeyResolver` を呼ぶ。context/provider には元の adapter と設定・fetch の選択を置き、振る舞いは helper が組み立てる。キャッシュは引き続きプロセスで共有する。既定の認証や JWKS 変換を context の匿名 closure に隠す形も同じ方針で整理する。公開 callable の実体は `function` 宣言に揃える。
 
 残る feature context hook、middleware、module initializer、任意の callback は、無理に実行トレースへ混ぜない。(a3) は型で分かる callback/member を結び、分からない配線を `map.json.wiring` に場所・種類・コード・理由付きで残す。画面の「追えない配線」と PR のデータから確認できる。これは unknown をゼロと答える代わりに境界を出すもので、解析が正確な到達先を計算できたという意味ではない。
+
+## 型付きの依存との関係
+
+上の表の (b2)「context 全体を型付き DI にする」は、単独では採らないとした。型を付けても、地図が値の構築元まで届くわけではないからである。
+
+その後、OP のロジックをフレームワークから引きはがすために、(b2) と同じ形を別の目的で採った（[design-provider-logic-off-the-framework.md](design-provider-logic-off-the-framework.md)）。ステップとその下の関数は、リクエストコンテキストの代わりに型の付いた依存（`ProviderDependencies` の `Pick`）を受け取る。目的はフレームワークからの分離で、到達の証明ではない。この二つを混同しないために、次を決めておく。
+
+- 型付きの依存を、到達の根拠にしない。`deps.clientResolver.findClient()` の型から分かるのは、呼び出しが `ClientResolver` のメンバーであることまでで、どの実装がその値に入っているかは分からない。地図は今までどおり、メンバーの実装への橋（`implements`、(a3)）と、エンドポイントが呼ぶ helper（(b1)）で構築元への到達を確かめる。
+- 依存を組み立てる関数（Hono の `setRequestContext()` と `createProviderDependencies()`、Next.js の `provider.ts`）は、今までどおり実行トレースの根にしない。機能の `context` フックも「追えない配線」に残る。
+- 型が付いた結果として変わったのは、解析の補いが一つ要らなくなったことだけである。`resolve.ts` は、`c.set('<キー>', 値)` の値の型を集めて `c.get('<キー>')` の型を復元していた（`readContextKeys`）。依存を一つのオブジェクトで渡す形にした後は、コンテキストからキーで読むのは縁（`dependenciesOf()`、`edgeOf()`、`views`）だけになったので、この復元を消した。消す前と後で、地図のデータ（関数 1340、エンドポイントの本体 8、メンバー 221、配線の診断 1052、追えない呼び出し 21）と、live OP での 148 ケースの照合は同じだった。キーで読んだ値のメソッドを呼ぶコードが新しく入れば、型が分からない呼び出しとして理由付きで残る。
+- ステップの meta と機能の `contribute()` に手で書く `calls`（11 か所）は消していない。消しても、地図の実行トレース、メンバー、配線の診断、148 ケースの照合は同じだった。変わるのは CLI のフロー文書だけで、7 つのステップの `dynamicCalls`（`consentResolver.recordGrant` など）と、機能がフックで足す 4 つの関数（`issueImplicitTokens` など）がステップの `calls` から消え、`maronn-oidc explain` の出力から落ちる。公開する CLI はコンパイラを使わずにソースの文字列から関数カタログを作るので（`packages/cli/src/extract/functions.ts`）、メンバーの呼び出しとフック経由の呼び出しを読めない。手書きの `calls` は地図の補いではなく、CLI の `explain` の入力として残す。到達の根拠にはしない。
 
 ## 継続して確かめる
 

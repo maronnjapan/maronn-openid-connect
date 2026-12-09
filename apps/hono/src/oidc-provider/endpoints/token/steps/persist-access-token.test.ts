@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, providerContext } from '../../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../../test-support/context.js';
 import {
   CLIENT_ID,
   NOW,
@@ -24,9 +24,9 @@ describe('persistAccessToken', () => {
 
   // RFC 7662 §2.2 / OIDC Core 1.0 §5.5: the record introspection and UserInfo read.
   it('should store the access token record with the claims request of an authorization_code grant', async () => {
-    const { c, stores } = await providerContext({ options: { config: { accessTokenExpiresIn: 600 } } });
+    const { deps, stores } = await providerDependencies({ options: { config: { accessTokenExpiresIn: 600 } } });
 
-    await persistAccessToken(c, {
+    await persistAccessToken(deps, {
       accessToken: 'at-1',
       accessTokenPayload: { jti: 'jti-1' },
       subject: SUBJECT,
@@ -54,9 +54,9 @@ describe('persistAccessToken', () => {
 
   // OIDC Core 1.0 §5.5: a refresh has no authorization request, so there is no claims request to keep.
   it('should store no claims request for a refresh_token grant', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
 
-    await persistAccessToken(c, {
+    await persistAccessToken(deps, {
       accessToken: 'at-2',
       accessTokenPayload: { jti: 'jti-2' },
       subject: SUBJECT,
@@ -82,9 +82,9 @@ describe('persistAccessToken', () => {
 
   // RFC 9449 §6.2: the record keeps the confirmation and the token_type, which an opaque token does not carry itself.
   it('should store the cnf and the token_type of the binding with the record of a bound token', async () => {
-    const { c, stores } = await providerContext();
+    const { deps, stores } = await providerDependencies();
 
-    await persistAccessToken(c, {
+    await persistAccessToken(deps, {
       accessToken: 'at-3',
       accessTokenPayload: { jti: 'jti-3' },
       subject: SUBJECT,

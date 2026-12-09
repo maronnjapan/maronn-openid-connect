@@ -16,6 +16,8 @@ import { respondToken } from '../../../endpoints/token/steps/respond.js';
 import { idJagConfig } from '../config.js';
 import { step } from '../../../endpoints/step.js';
 import { idTokenHintJwks } from '../../../id-token-hint-jwks.js';
+import type { EndpointResponse } from '../../../endpoints/response.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'dispatch-id-jag-issuance',
@@ -30,6 +32,17 @@ export const meta = step({
   removable: false,
   before: ['dispatch-token-exchange', 'validate-grant-type'],
 });
+
+/** {@link issueIdJag} が読む依存。 */
+export type IssueIdJagDependencies = Pick<
+  ProviderDependencies,
+  | 'config'
+  | 'signingKeys'
+  | 'refreshTokenResolver'
+  | 'authenticationSessionResolver'
+  | 'jwksProvider'
+  | 'idTokenSigningKeys'
+>;
 
 /**
  * トークン交換で求められた ID-JAG を発行して応答する。
@@ -52,20 +65,20 @@ export const meta = step({
  * @throws {TokenEndpointError} 500 の `server_error`: RS256 の署名鍵が登録されていないとき
  */
 export async function issueIdJag(
-  c: any,
+  deps: IssueIdJagDependencies,
   params: TokenRequestBody,
   tokenClient: TokenClientInfo,
-): Promise<Response | undefined> {
+): Promise<EndpointResponse | undefined> {
   if (!matchesIdJagIssuanceRequest(params)) {
     rejectTokenExchangeWithoutFeature(params, features.some((feature) => feature.id === 'token-exchange'));
     return undefined;
   }
 
   try {
-    const idJagIssuanceConfig = c.get('config');
+    const idJagIssuanceConfig = deps.config;
     // 登録した RS256 の鍵で ID-JAG に署名し、相手の認可サーバーがこの OP の JWKS エンドポイントで検証できるようにする。
     // 鍵の選び方は JARM と同じで、RS256 に固定する（鍵の集合の最初の鍵は、別のアルゴリズムのことがある）。
-    const idJagSigningKeys = (c.get('signingKeys') as SigningKey[] | undefined) ?? [];
+    const idJagSigningKeys = (deps.signingKeys as SigningKey[] | undefined) ?? [];
     let idJagSigningKey: SigningKey;
     try {
       idJagSigningKey = selectSigningKeyByAlg(idJagSigningKeys, 'RS256');
@@ -77,8 +90,7 @@ export async function issueIdJag(
     }
     // `subject_token` は、`id_token_hint` と同じ JWKS（この OP の ID トークンの署名鍵）で検証する。
     // アサーションのオーディエンスが認証したクライアントであることも求められ（ID-JAG draft §4.3.3）、それは `processIdJagIssuanceRequest()` が確かめる。
-    const idJagJwks = await idTokenHintJwks(c);
-    if (idJagJwks === undefined) throw new Error('ID Token verification keys are not configured');
+    const idJagJwks = await idTokenHintJwks(deps);
 
     const idJagIssuanceResponse = await processIdJagIssuanceRequest({
       params,
@@ -97,8 +109,8 @@ export async function issueIdJag(
         : { actorTokenResolver: idJagConfig.actorTokenResolver }),
       ...(idJagConfig.allowRefreshTokenSubjects
         ? {
-            refreshTokenResolver: c.get('refreshTokenResolver'),
-            authenticationSessionResolver: c.get('authenticationSessionResolver'),
+            refreshTokenResolver: deps.refreshTokenResolver,
+            authenticationSessionResolver: deps.authenticationSessionResolver,
           }
         : {}),
     });
@@ -106,7 +118,7 @@ export async function issueIdJag(
     // 200 で ID-JAG を返す（トークンレスポンスはキャッシュさせてはならないので、`respondToken()` がキャッシュを禁止する。RFC 6749 §5.1）。
     // ID-JAG そのものは保存しない。
     // ID-JAG は署名付きで自己完結したグラントで、相手の認可サーバーが署名と `exp` で検証するためである。
-    return respondToken(c, { status: 200, body: idJagIssuanceResponse });
+    return respondToken({ status: 200, body: idJagIssuanceResponse });
   } catch (error) {
     // `IdJagError` を、RFC 6749 §5.2 の形の 400 のエラーにして投げる。
     // ID-JAG のエラーは常に 400 である。

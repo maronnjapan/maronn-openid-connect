@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { recordingResponseMode } from '../../../test-support/authorize.js';
-import { TEST_ISSUER, contextOf } from '../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../test-support/context.js';
 import {
   createFragmentResponseMode,
   fragmentResponseModeHandler,
@@ -71,7 +71,8 @@ describe('fragmentResponseModeHandler', () => {
   });
 
   it('should restore a mode that adds the iss of the stored issuer', async () => {
-    const mode = fragmentResponseModeHandler.restore(contextOf(), {
+    const { deps } = await providerDependencies();
+    const mode = fragmentResponseModeHandler.restore(deps, {
       name: 'fragment',
       clientId: 'stored-client',
       issuer: 'https://issuer.example.com',

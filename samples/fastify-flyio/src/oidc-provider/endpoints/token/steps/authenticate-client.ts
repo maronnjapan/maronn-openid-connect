@@ -4,9 +4,10 @@ import {
   validateClientAuthMethod,
   type TokenClientInfo,
 } from '@maronn-openid-connect/core';
-import { verifyPresentedClientCredential } from '../../../client-auth.js';
+import { verifyPresentedClientCredential, type VerifyPresentedClientCredentialDependencies } from '../../../client-auth.js';
 import type { TokenRequestBody } from '../response.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'authenticate-client',
@@ -35,11 +36,11 @@ export const meta = step({
  * @spec RFC 7523 §3
  */
 export async function authenticateTokenClient(
-  c: any,
+  deps: Pick<ProviderDependencies, 'tokenClientResolver'> & VerifyPresentedClientCredentialDependencies,
   params: TokenRequestBody,
   authorization: string,
 ): Promise<{ tokenClient: TokenClientInfo; authenticatedClientId: string }> {
-  const tokenClientResolver = c.get('tokenClientResolver');
+  const tokenClientResolver = deps.tokenClientResolver;
 
   // 提示された認証情報と、実際に使われた認証方式を読み取る。
   const presentedCredentials = extractClientCredentials({
@@ -58,7 +59,7 @@ export async function authenticateTokenClient(
   validateClientAuthMethod(tokenClient, presentedCredentials);
 
   // `client_secret` を定数時間で比較するか、`private_key_jwt` のクライアントアサーションを検証する（OAuth 2.1 §7.4.1、OIDC Core 1.0 §9）。
-  await verifyPresentedClientCredential(c, tokenClient, presentedCredentials, '/token');
+  await verifyPresentedClientCredential(deps, tokenClient, presentedCredentials, '/token');
 
   return { tokenClient, authenticatedClientId: presentedCredentials.clientId };
 }

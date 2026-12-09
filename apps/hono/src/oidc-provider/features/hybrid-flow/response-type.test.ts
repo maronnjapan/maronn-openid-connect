@@ -14,7 +14,7 @@ import {
   TRANSACTION_ID,
   transactionOf,
 } from '../../../test-support/authorize.js';
-import { providerContext, TEST_ISSUER } from '../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../test-support/context.js';
 import { decodeJwt } from '../../../test-support/token.js';
 import type { OidcProviderOptions } from '../../app.js';
 import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode.js';
@@ -33,12 +33,12 @@ async function respond(
     cnf?: Record<string, string>;
   } = {},
 ) {
-  const context = await providerContext({ options: input.options });
+  const context = await providerDependencies({ options: input.options });
   await registerTestClient(context.db);
   const made = transactionOf({ responseType, scope: input.scope ?? 'openid profile' });
   const transaction = input.cnf === undefined ? made : ({ ...made, cnf: input.cnf } as AuthTransaction);
   await storeTransaction(context.stores, transaction);
-  const outcome = await hybridResponseTypeHandler.respond(context.c, {
+  const outcome = await hybridResponseTypeHandler.respond(context.deps, {
     transactionId: TRANSACTION_ID,
     transaction,
     session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID },

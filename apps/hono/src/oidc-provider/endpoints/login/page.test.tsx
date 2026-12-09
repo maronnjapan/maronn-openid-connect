@@ -12,6 +12,7 @@ import { createProviderConfig } from '../../config.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { registerUser } from '../../db/memory/users.js';
 import { createViews, type LoginPageParams } from '../../views.js';
+import { PROVIDER_DEPENDENCIES_KEY } from '../handler.js';
 import { consentScreenUrl, renderLoginPage } from './page.js';
 
 /** The provider app with alice and a transaction this browser is in. */
@@ -59,7 +60,7 @@ describe('consentScreenUrl', () => {
   // RFC 9700 §2.1: the redirect origin never comes from the Host header of the request.
   it('should build the consent URL on config.issuer, not on the request URL', () => {
     const c = contextOf(new Request('https://attacker.example.com/login'), {
-      config: createProviderConfig({ issuer: 'https://op.example.com' }),
+      [PROVIDER_DEPENDENCIES_KEY]: { config: createProviderConfig({ issuer: 'https://op.example.com' }) },
     });
 
     expect(consentScreenUrl(c, 'txn-1')).toBe('https://op.example.com/consent?transaction_id=txn-1');

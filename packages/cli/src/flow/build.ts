@@ -20,7 +20,14 @@ export interface BuildOpFlowOptions {
   scopes?: string[];
   /** --db kind (default: none, the in-memory stores). */
   db?: DbKind;
-  /** The catalog to build from (default: the one of the hono app). */
+  /**
+   * The framework whose source the steps and their functions are read from
+   * (default: hono). The endpoints and steps are the same for every
+   * framework; the functions of the steps are the ones of its own source
+   * (apps/nextjs for nextjs, apps/hono for the others).
+   */
+  framework?: string;
+  /** The catalog to build from (default: the one of the framework's source). */
   catalog?: SourceCatalog;
   /**
    * The function catalog the calls of the steps are read from (default: the
@@ -30,11 +37,11 @@ export interface BuildOpFlowOptions {
   functions?: FunctionCatalog;
 }
 
-/** Where the steps of the provider are extracted from: the source name and its root (extract.json, hono). */
+/** Where the steps of a framework are extracted from: the source name and its root (extract.json). */
 export interface ProviderSource {
-  /** The name of the source, the root of the function ids of the steps (hono). */
+  /** The name of the source, the root of the function ids of the steps (hono, nextjs). */
   source: string;
-  /** The directory under the source the steps are relative to (oidc-provider). */
+  /** The directory under the source the steps are relative to (oidc-provider, app). */
   root: string;
   /** Every app source of extract.json (hono, nextjs): the roots that are not libraries. */
   sources: string[];
@@ -53,25 +60,36 @@ export const FLOW_STEP_KINDS: readonly FlowStepKind[] = [
   'respond',
 ];
 
-let defaultCatalog: SourceCatalog | undefined;
+/** The framework whose source describes the provider when none is named. */
+const DEFAULT_FRAMEWORK = 'hono';
 
-/** The source of the hono framework in extract.json. */
-export function providerSource(): ProviderSource {
+const catalogs = new Map<string, SourceCatalog>();
+
+/** The source of a framework in extract.json (default: hono). */
+export function providerSource(framework = DEFAULT_FRAMEWORK): ProviderSource {
   const definition = readExtractionDefinition();
-  const framework = definition.frameworks['hono'];
-  if (!framework) throw new Error('extract.json has no hono framework');
-  return { source: framework.source, root: framework.root, sources: Object.keys(definition.sources) };
+  const entry = definition.frameworks[framework];
+  if (!entry) throw new Error(`extract.json has no ${framework} framework`);
+  return { source: entry.source, root: entry.root, sources: Object.keys(definition.sources) };
 }
 
-/** The catalog of the hono app, the one every framework's diagram is drawn from. */
-export function providerCatalog(): SourceCatalog {
-  if (defaultCatalog === undefined) {
+/**
+ * The catalog of the source of a framework (default: hono). The steps and
+ * endpoints of every source are the same (the shared files and the
+ * endpoint.ts files are kept equal by lint-provider-layers); the catalogs
+ * differ in where the files are.
+ */
+export function providerCatalog(framework = DEFAULT_FRAMEWORK): SourceCatalog {
+  const { source, root } = providerSource(framework);
+  const key = `${source}:${root}`;
+  let catalog = catalogs.get(key);
+  if (catalog === undefined) {
     const definition = readExtractionDefinition();
-    const { source, root } = providerSource();
     const files = readSourceFiles(source, definition);
-    defaultCatalog = readSourceCatalog(source, root, files, definition);
+    catalog = readSourceCatalog(source, root, files, definition);
+    catalogs.set(key, catalog);
   }
-  return defaultCatalog;
+  return catalog;
 }
 
 /** The id of the card of a step's function in the function catalog. */
@@ -84,9 +102,9 @@ export function stepFunctionId(step: { file: string; function: string }, where: 
  * the order of their descriptions, with their steps and arrows.
  */
 export function buildOpFlow(options: BuildOpFlowOptions): OpFlow {
-  const catalog = options.catalog ?? providerCatalog();
+  const catalog = options.catalog ?? providerCatalog(options.framework);
   const functions = options.functions ?? readFunctionCatalog();
-  const where = providerSource();
+  const where = providerSource(options.framework);
   const enabled = new Set(enabledFeatureIds(options.features));
   const isOn = (feature: string | undefined) => feature === undefined || enabled.has(feature);
   const endpoints = catalog.endpoints

@@ -7,6 +7,7 @@ import {
 } from '../../authorize/response-mode.js';
 import type { ConsentOutcome } from '../screen.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'build-authorization-response',
@@ -35,13 +36,13 @@ export const meta = step({
  * @spec RFC 9207 §2
  */
 export async function buildConsentRedirect(
-  c: any,
+  deps: ProviderDependencies,
   transaction: AuthTransaction,
   redirectUri: string,
   parameters: Record<string, string | undefined>,
   issuer: string,
 ): Promise<ConsentOutcome> {
-  const responseMode = restoreResponseMode(c, transaction as ResponseModeTransaction);
+  const responseMode = restoreResponseMode(deps, transaction as ResponseModeTransaction);
   const response = responseMode
     ? await responseMode.respond(redirectUri, parameters)
     : plainQueryResponse(redirectUri, parameters, issuer);

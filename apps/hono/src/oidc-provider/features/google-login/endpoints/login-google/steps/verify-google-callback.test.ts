@@ -6,8 +6,9 @@ import {
   type GoogleIdTokenVerifier,
 } from '@maronn-openid-connect/google-login';
 import { describe, expect, it, vi } from 'vitest';
-import { formPost, providerContext } from '../../../../../../test-support/context.js';
+import { providerDependencies } from '../../../../../../test-support/context.js';
 import type { GoogleLoginConfig } from '../../../config.js';
+import type { GoogleLoginCallbackInput } from '../outcome.js';
 import { verifyGoogleLoginCallback } from './verify-google-callback.js';
 
 const googleLogin: GoogleLoginConfig = { clientId: 'google-client-id' };
@@ -35,39 +36,40 @@ function fakeVerifier(payload: GoogleIdTokenPayload = account()) {
 }
 
 /**
- * The context of the Google callback POST (redirect mode: credential and
+ * The values of the Google callback POST (redirect mode: credential and
  * g_csrf_token in the body, g_csrf_token in a cookie), with nonce-1 issued
  * for txn-1.
  */
-async function callbackContext(input: {
+async function callback(input: {
   verifier?: GoogleIdTokenVerifier;
   accountResolver?: GoogleAccountResolver;
   fields?: Record<string, string>;
   cookie?: string;
 } = {}) {
-  const context = await providerContext({
-    request: formPost(
-      '/login/google',
-      input.fields ?? { credential: 'google-id-token', g_csrf_token: 'csrf-1' },
-      { Cookie: input.cookie ?? 'g_csrf_token=csrf-1' },
-    ),
+  const provider = await providerDependencies({
     options: {
       googleIdTokenVerifier: input.verifier ?? fakeVerifier(),
       ...(input.accountResolver ? { googleAccountResolver: input.accountResolver } : {}),
     },
   });
-  await context.c
-    .get('googleLoginNonceStore')
-    .put('google_login_nonce:nonce-1', { transactionId: 'txn-1', expiresAt: Date.now() + 600_000 }, 600);
-  return context;
+  await provider.deps.googleLoginNonceStore.put(
+    'google_login_nonce:nonce-1',
+    { transactionId: 'txn-1', expiresAt: Date.now() + 600_000 },
+    600,
+  );
+  const request: GoogleLoginCallbackInput = {
+    cookie: input.cookie ?? 'g_csrf_token=csrf-1',
+    params: input.fields ?? { credential: 'google-id-token', g_csrf_token: 'csrf-1' },
+  };
+  return { ...provider, request };
 }
 
 describe('verifyGoogleLoginCallback', () => {
   it('should return the transaction of the nonce and the subject of a user provisioned for the account', async () => {
     const verifier = fakeVerifier();
-    const { c, db } = await callbackContext({ verifier });
+    const { deps, request, db } = await callback({ verifier });
 
-    const verified = await verifyGoogleLoginCallback(c, googleLogin);
+    const verified = await verifyGoogleLoginCallback(deps, request, googleLogin);
 
     expect(verified).toEqual({ transactionId: 'txn-1', subject: expect.stringMatching(UUID) });
     const { subject } = verified as { subject: string };
@@ -79,10 +81,10 @@ describe('verifyGoogleLoginCallback', () => {
 
   // The nonce is single-use: replaying the same ID token finds no login attempt.
   it('should use the nonce up, so a replayed ID token is refused with login_nonce_not_found', async () => {
-    const { c } = await callbackContext();
+    const { deps, request } = await callback();
 
-    await verifyGoogleLoginCallback(c, googleLogin);
-    const replay = await verifyGoogleLoginCallback(c, googleLogin);
+    await verifyGoogleLoginCallback(deps, request, googleLogin);
+    const replay = await verifyGoogleLoginCallback(deps, request, googleLogin);
 
     expect(replay).toEqual({
       kind: 'error',
@@ -96,9 +98,9 @@ describe('verifyGoogleLoginCallback', () => {
   // Double Submit Cookie, checked before the ID token is looked at.
   it('should refuse a callback without the g_csrf_token cookie before verifying the ID token', async () => {
     const verifier = fakeVerifier();
-    const { c } = await callbackContext({ verifier, cookie: 'other=1' });
+    const { deps, request } = await callback({ verifier, cookie: 'other=1' });
 
-    expect(await verifyGoogleLoginCallback(c, googleLogin)).toEqual({
+    expect(await verifyGoogleLoginCallback(deps, request, googleLogin)).toEqual({
       kind: 'error',
       error: 'csrf_token_missing_in_cookie',
       errorDescription: 'No CSRF token in Cookie.',
@@ -113,9 +115,9 @@ describe('verifyGoogleLoginCallback', () => {
         throw new GoogleLoginError(GoogleLoginErrorCode.InvalidIdToken, 'Token used too late');
       }),
     };
-    const { c } = await callbackContext({ verifier });
+    const { deps, request } = await callback({ verifier });
 
-    expect(await verifyGoogleLoginCallback(c, googleLogin)).toEqual({
+    expect(await verifyGoogleLoginCallback(deps, request, googleLogin)).toEqual({
       kind: 'error',
       error: 'invalid_id_token',
       errorDescription: 'Token used too late',
@@ -124,9 +126,9 @@ describe('verifyGoogleLoginCallback', () => {
   });
 
   it('should refuse an account outside the configured hosted domain with 403', async () => {
-    const { c } = await callbackContext();
+    const { deps, request } = await callback();
 
-    expect(await verifyGoogleLoginCallback(c, { ...googleLogin, hostedDomain: 'example.com' })).toEqual({
+    expect(await verifyGoogleLoginCallback(deps, request, { ...googleLogin, hostedDomain: 'example.com' })).toEqual({
       kind: 'error',
       error: 'invalid_hosted_domain',
       errorDescription: 'ID token hd does not match the allowed hosted domain',
@@ -135,9 +137,9 @@ describe('verifyGoogleLoginCallback', () => {
   });
 
   it('should refuse an unverified email with 403 when requireVerifiedEmail is set', async () => {
-    const { c } = await callbackContext({ verifier: fakeVerifier(account({ email_verified: false })) });
+    const { deps, request } = await callback({ verifier: fakeVerifier(account({ email_verified: false })) });
 
-    expect(await verifyGoogleLoginCallback(c, { ...googleLogin, requireVerifiedEmail: true })).toEqual({
+    expect(await verifyGoogleLoginCallback(deps, request, { ...googleLogin, requireVerifiedEmail: true })).toEqual({
       kind: 'error',
       error: 'email_not_verified',
       errorDescription: 'ID token email is not verified',
@@ -146,9 +148,9 @@ describe('verifyGoogleLoginCallback', () => {
   });
 
   it('should refuse an account the injected resolver links to no user with account_not_linked', async () => {
-    const { c } = await callbackContext({ accountResolver: { resolveSubject: async () => null } });
+    const { deps, request } = await callback({ accountResolver: { resolveSubject: async () => null } });
 
-    expect(await verifyGoogleLoginCallback(c, googleLogin)).toEqual({
+    expect(await verifyGoogleLoginCallback(deps, request, googleLogin)).toEqual({
       kind: 'error',
       error: 'account_not_linked',
       errorDescription: 'This Google account is not linked to a user of this provider.',
@@ -163,8 +165,8 @@ describe('verifyGoogleLoginCallback', () => {
         throw outage;
       }),
     };
-    const { c } = await callbackContext({ verifier });
+    const { deps, request } = await callback({ verifier });
 
-    await expect(verifyGoogleLoginCallback(c, googleLogin)).rejects.toBe(outage);
+    await expect(verifyGoogleLoginCallback(deps, request, googleLogin)).rejects.toBe(outage);
   });
 });

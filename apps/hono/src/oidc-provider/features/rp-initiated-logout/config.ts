@@ -9,6 +9,8 @@
  * (fail-closed). The default is empty, so no logout redirect happens until
  * you register one here.
  */
-export const rpInitiatedLogoutConfig = {
+import { shared } from '../../shared.js';
+
+export const rpInitiatedLogoutConfig = shared('rpInitiatedLogoutConfig', () => ({
   postLogoutRedirectUris: {} as Record<string, string[]>,
-};
+}));

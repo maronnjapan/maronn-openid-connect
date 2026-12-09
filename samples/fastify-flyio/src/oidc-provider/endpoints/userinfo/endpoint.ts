@@ -20,10 +20,12 @@ export const endpoint = defineEndpoint({
   group: { id: 'authorization-code', label: '認可コードフロー' },
   spec: 'OIDC Core 1.0 §5.3',
   rearrangeable: true,
-  // Defined before the first step: the challenges of the schemes the
+  // Defined before the first step: the request and the headers of every
+  // answer (the parameters of userinfo()), the challenges of the schemes the
   // endpoint accepts (Bearer, and those of the features), so the error step
-  // can read them whichever step failed.
-  initial: ['challenges'],
+  // can read them whichever step failed, and the values of the request, read
+  // once for the steps that share its body.
+  initial: ['request', 'responseHeaders', 'challenges', 'userInfoRequest'],
   steps: [
     'parse-access-token',
     'resolve-access-token',

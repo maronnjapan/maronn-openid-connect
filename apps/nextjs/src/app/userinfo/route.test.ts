@@ -4,7 +4,8 @@ import { TEST_ISSUER, requestTo } from '../../test-support/context';
 import { accessTokenInfo } from '../../test-support/fixtures';
 import { decodeJwt, verifyRs256Jwt } from '../../test-support/jwt';
 import { createDatabase, registerClient, registerUser } from '../_oidc-provider/db';
-import { clientResolver, loadSigningKeys, resolvers, stores } from '../_oidc-provider/provider';
+import { loadSigningKeys } from '../_oidc-provider/app';
+import { options, stores } from '../_oidc-provider/provider';
 import { GET, POST } from './route';
 
 // provider.ts keeps its clients, users and stores in the key-value store of
@@ -69,19 +70,21 @@ function formPost(fields: Record<string, string>, headers: Record<string, string
   });
 }
 
-/** Make the client of the tokens one that registered userinfo_signed_response_alg alg. */
-function registerUserinfoSigningAlg(alg: string): void {
-  const findClient = clientResolver.findClient.bind(clientResolver);
-  vi.spyOn(clientResolver, 'findClient').mockImplementation(async (id: string) => {
-    const client = await findClient(id);
-    return client === null ? null : { ...client, userinfoSignedResponseAlg: alg };
+/** Register a client of its own that registered userinfo_signed_response_alg alg, and return its client_id. */
+async function registerUserinfoSigningAlg(alg: 'RS256' | 'ES256'): Promise<string> {
+  const clientId = `${CLIENT_ID}-signed-${alg}`;
+  await registerClient(createDatabase(), {
+    clientId,
+    redirectUris: ['https://rp.example.com/callback'],
+    grantTypes: ['authorization_code'],
+    tokenEndpointAuthMethods: ['none'],
+    userinfoSignedResponseAlg: alg,
   });
+  return clientId;
 }
 
-/** Make the client of the tokens one that is no longer registered. */
-function unregisterClient(): void {
-  vi.spyOn(clientResolver, 'findClient').mockResolvedValue(null);
-}
+/** The client_id of a client that is no longer registered. */
+const UNREGISTERED_CLIENT_ID = 'userinfo-route-unregistered-client';
 
 /** Make the signing key provider that provider.ts keeps on globalThis fail to load the keys. */
 function failToLoadSigningKeys(): void {
@@ -89,9 +92,9 @@ function failToLoadSigningKeys(): void {
   vi.spyOn(registry.__oidcSigningKeyProvider, 'getSigningKeys').mockRejectedValue(new Error('the key store is down'));
 }
 
-/** Make the access token resolver find an expired record of the client and the End-User, and return its token. */
+/** Make the access token store hold an expired record of the client and the End-User, and return its token. */
 function resolveExpiredToken(): string {
-  vi.spyOn(resolvers.accessTokenResolver, 'findAccessToken').mockResolvedValue(
+  vi.spyOn(stores.accessTokenStore, 'get').mockResolvedValue(
     accessTokenInfo({
       sub: SUBJECT,
       scope: ['openid', 'email'],
@@ -166,8 +169,8 @@ describe('userinfo', () => {
 
   // OIDC Core 1.0 §5.3.2: a client that registered userinfo_signed_response_alg gets a JWT signed with that alg.
   it('should answer a signed JWT for a client that registered userinfo_signed_response_alg', async () => {
-    registerUserinfoSigningAlg('RS256');
-    const accessToken = await storeToken();
+    const clientId = await registerUserinfoSigningAlg('RS256');
+    const accessToken = await storeToken({ clientId });
 
     const response = await GET(bearerGet(accessToken));
 
@@ -176,17 +179,16 @@ describe('userinfo', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(response.headers.get('Pragma')).toBe('no-cache');
     const jwt = await response.text();
-    const [signingKey] = (await loadSigningKeys()).userinfo;
+    const [signingKey] = (await loadSigningKeys(options)).userinfoSigningKeys;
     expect(decodeJwt(jwt)).toMatchObject({
       header: { alg: 'RS256', typ: 'JWT', kid: signingKey.keyId },
-      payload: { iss: TEST_ISSUER, aud: CLIENT_ID, sub: SUBJECT, email: 'alice@example.com' },
+      payload: { iss: TEST_ISSUER, aud: clientId, sub: SUBJECT, email: 'alice@example.com' },
     });
     expect(await verifyRs256Jwt(jwt, signingKey.publicJwk)).toBe(true);
   });
 
   it('should answer JSON when the client of the token is no longer registered', async () => {
-    unregisterClient();
-    const accessToken = await storeToken();
+    const accessToken = await storeToken({ clientId: UNREGISTERED_CLIENT_ID });
 
     const response = await GET(bearerGet(accessToken));
 
@@ -201,8 +203,8 @@ describe('userinfo', () => {
   });
 
   it('should answer server_error naming the alg when no UserInfo key has the registered alg', async () => {
-    registerUserinfoSigningAlg('ES256');
-    const accessToken = await storeToken();
+    const clientId = await registerUserinfoSigningAlg('ES256');
+    const accessToken = await storeToken({ clientId });
 
     const response = await GET(bearerGet(accessToken));
 
@@ -344,7 +346,7 @@ describe('userinfo', () => {
   });
 
   it('should answer any other failure with 500 server_error and no challenge', async () => {
-    vi.spyOn(resolvers.accessTokenResolver, 'findAccessToken').mockRejectedValue(new Error('the store is down'));
+    vi.spyOn(stores.accessTokenStore, 'get').mockRejectedValue(new Error('the store is down'));
 
     const response = await GET(bearerGet('userinfo-route-any-token'));
 

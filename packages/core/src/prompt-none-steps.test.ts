@@ -100,6 +100,34 @@ describe('resolvePromptNoneSession', () => {
     expect(error?.redirectUri).toBe('https://client.example.com/cb');
     expect(error?.state).toBe('state-1');
   });
+
+  it('should hand the resolver the request it was given', async () => {
+    const received: Request[] = [];
+    const sessionResolver: SessionResolver = {
+      resolve: async (request) => {
+        received.push(request);
+        return defaultSession;
+      },
+    };
+
+    await resolvePromptNoneSession(createTransaction(), sessionResolver, REQUEST);
+
+    expect(received).toEqual([REQUEST]);
+  });
+
+  it('should hand a resolver of plain values the values it was given, without a Request', async () => {
+    const received: { cookie: string | null }[] = [];
+    const sessionResolver: SessionResolver<{ cookie: string | null }> = {
+      resolve: async (input) => {
+        received.push(input);
+        return input.cookie === 'session_id=s-1' ? defaultSession : null;
+      },
+    };
+
+    const result = await resolvePromptNoneSession(createTransaction(), sessionResolver, { cookie: 'session_id=s-1' });
+
+    expect({ result, received }).toEqual({ result: defaultSession, received: [{ cookie: 'session_id=s-1' }] });
+  });
 });
 
 describe('validatePromptNoneIdTokenHint', () => {

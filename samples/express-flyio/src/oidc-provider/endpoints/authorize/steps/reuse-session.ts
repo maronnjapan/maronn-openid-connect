@@ -4,7 +4,9 @@ import {
   type SessionInfo,
 } from '@maronn-openid-connect/core';
 import { buildTransactionCookie } from '../../../cookies.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { resolveGrantableScopes } from '../../../scopes.js';
+import type { SessionRequestInput } from '../../../session.js';
 import type { AuthorizationOutcome } from '../outcome.js';
 import { step } from '../../step.js';
 
@@ -16,7 +18,7 @@ export const meta = step({
   spec: 'OIDC Core 1.0 §3.1.2.3',
   function: 'reuseExistingSession',
   calls: ['consentResolver.hasConsent'],
-  consumes: ['promptValues', 'transactionId', 'transaction', 'transactionTtlSeconds', 'verifiedHintSubject'],
+  consumes: ['request', 'edge', 'promptValues', 'transactionId', 'transaction', 'transactionTtlSeconds', 'verifiedHintSubject'],
   produces: ['session'],
   removable: true,
 });
@@ -27,7 +29,7 @@ export const meta = step({
  * ログイン画面を出さずに、OP の有効なセッションを再利用する（SSO）。
  * 次のどれかに当たるときは再利用せず、`undefined` を返す（パイプラインはログイン画面へ進む）。
  * - `prompt` に `login` か `select_account` がある（必ず認証し直させる）。
- * - セッションリゾルバが無い、または有効なセッションが無い。
+ * - 有効なセッションが無い（セッションは、リクエストから取り出した値 `sessionRequest` をセッションリゾルバに渡して探す）。
  * - `max_age` があり、セッションの認証時刻がそれより古い（OIDC Core 1.0 §3.1.2.1）。
  * - セッションのエンドユーザーが `id_token_hint` の指すエンドユーザーと違う（OIDC Core 1.0 §3.1.2.1）。
  *
@@ -39,7 +41,8 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.2.3
  */
 export async function reuseExistingSession(
-  c: any,
+  deps: Pick<ProviderDependencies, 'sessionResolver' | 'consentResolver' | 'authSessionStore'>,
+  sessionRequest: SessionRequestInput,
   input: {
     promptValues: string[];
     transactionId: string;
@@ -50,10 +53,9 @@ export async function reuseExistingSession(
 ): Promise<{ session: SessionInfo } | AuthorizationOutcome | undefined> {
   const { promptValues, transactionId, transaction, transactionTtlSeconds, verifiedHintSubject } = input;
   if (promptValues.includes('login') || promptValues.includes('select_account')) return undefined;
-  const sessionResolver = c.get('sessionResolver');
-  if (!sessionResolver) return undefined;
+  const sessionResolver = deps.sessionResolver;
 
-  const existingSession = await sessionResolver.resolve(c.req.raw);
+  const existingSession = await sessionResolver.resolve(sessionRequest);
   const sessionIsFresh =
     existingSession !== null &&
     (transaction.maxAge === undefined ||
@@ -68,7 +70,7 @@ export async function reuseExistingSession(
 
   // `prompt=consent` なら、同意画面を必ず表示し直す（OIDC Core 1.0 §3.1.2.1）。
   // そうでなく、ユーザーが要求されたスコープ（またはそれを含むスコープ）にこのクライアントへすでに同意していれば、同意画面を飛ばして認可コードを発行する。
-  const consentResolver = c.get('consentResolver');
+  const consentResolver = deps.consentResolver;
 
   // 下の同意の照会より前に、スコープのポリシーで `transaction.scope` を、このエンドユーザーに許すスコープだけに絞る。
   // 得られないスコープを含めたまま照会すると、同意済みと判定されないためである（`prompt=none` のときと同じ理由）。
@@ -81,7 +83,6 @@ export async function reuseExistingSession(
   const requestedScopes = transaction.scope.split(' ').filter(Boolean);
   const consentAlreadyGranted =
     !promptValues.includes('consent') &&
-    consentResolver !== undefined &&
     (await consentResolver.hasConsent(
       existingSession.subject,
       transaction.clientId,
@@ -91,7 +92,7 @@ export async function reuseExistingSession(
     return { session: existingSession };
   }
 
-  const authSessionStore = c.get('authSessionStore');
+  const authSessionStore = deps.authSessionStore;
   await authSessionStore.set(transactionId, {
     subject: existingSession.subject,
     authTime: existingSession.authTime,

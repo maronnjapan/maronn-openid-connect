@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, providerContext } from '../../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../../test-support/context.js';
 import {
   AUTH_TIME,
   CLIENT_ID,
@@ -25,10 +25,10 @@ describe('issueRefreshToken', () => {
   });
 
   it('should issue and store nothing when the decision is not to issue a refresh token', async () => {
-    const { c, db } = await providerContext();
+    const { deps, db } = await providerDependencies();
 
     await expect(
-      issueRefreshToken(c, {
+      issueRefreshToken(deps, {
         decision: { grantHasOfflineAccess: false, boundSessionId: undefined, issueRefreshToken: false },
         subject: SUBJECT,
         authTime: AUTH_TIME,
@@ -46,9 +46,9 @@ describe('issueRefreshToken', () => {
   describe('authorization_code grant', () => {
     // OAuth 2.1 §6.1: the absolute lifetime counts from this first issuance.
     it('should store a refresh token whose absolute lifetime starts at this issuance', async () => {
-      const { c, stores } = await providerContext({ options: { config: { refreshTokenAbsoluteLifetime: 86400 } } });
+      const { deps, stores } = await providerDependencies({ options: { config: { refreshTokenAbsoluteLifetime: 86400 } } });
 
-      const refreshToken = await issueRefreshToken(c, {
+      const refreshToken = await issueRefreshToken(deps, {
         decision: offline,
         subject: SUBJECT,
         authTime: AUTH_TIME,
@@ -82,9 +82,9 @@ describe('issueRefreshToken', () => {
 
     // OIDC Core 1.0 §11: an online refresh token is bound to the login session.
     it('should store the login session the decision binds an online refresh token to', async () => {
-      const { c, stores } = await providerContext();
+      const { deps, stores } = await providerDependencies();
 
-      const refreshToken = await issueRefreshToken(c, {
+      const refreshToken = await issueRefreshToken(deps, {
         decision: { grantHasOfflineAccess: false, boundSessionId: 'session-1', issueRefreshToken: true },
         subject: SUBJECT,
         authTime: AUTH_TIME,
@@ -103,10 +103,10 @@ describe('issueRefreshToken', () => {
     });
 
     it('should reject with invalid_grant when the authentication has no auth_time', async () => {
-      const { c, db } = await providerContext();
+      const { deps, db } = await providerDependencies();
 
       await expect(
-        issueRefreshToken(c, {
+        issueRefreshToken(deps, {
           decision: offline,
           subject: SUBJECT,
           authTime: undefined,
@@ -125,9 +125,9 @@ describe('issueRefreshToken', () => {
   describe('refresh_token grant', () => {
     // OAuth 2.1 §6.1 / OIDC Core 1.0 §12.1: rotation keeps the first issuance and the first authentication.
     it('should carry the originalIssuedAt, acr, amr and azp of the presented refresh token', async () => {
-      const { c, stores } = await providerContext({ options: { config: { refreshTokenAbsoluteLifetime: 86400 } } });
+      const { deps, stores } = await providerDependencies({ options: { config: { refreshTokenAbsoluteLifetime: 86400 } } });
 
-      const refreshToken = await issueRefreshToken(c, {
+      const refreshToken = await issueRefreshToken(deps, {
         decision: offline,
         subject: SUBJECT,
         authTime: AUTH_TIME,
@@ -164,9 +164,9 @@ describe('issueRefreshToken', () => {
 
     // RFC 6749 §6: the narrowed scope of one refresh does not take offline_access from the grant.
     it('should keep offline_access in the stored scope when the narrowed request scope left it out', async () => {
-      const { c, stores } = await providerContext();
+      const { deps, stores } = await providerDependencies();
 
-      const refreshToken = await issueRefreshToken(c, {
+      const refreshToken = await issueRefreshToken(deps, {
         decision: offline,
         subject: SUBJECT,
         authTime: AUTH_TIME,
@@ -185,9 +185,9 @@ describe('issueRefreshToken', () => {
   describe('Token binding', () => {
     // RFC 9449 §5: the refresh token of a public client is bound to the key of the DPoP proof.
     it('should store the refreshTokenCnf of the binding as the cnf of the refresh token', async () => {
-      const { c, stores } = await providerContext();
+      const { deps, stores } = await providerDependencies();
 
-      const refreshToken = await issueRefreshToken(c, {
+      const refreshToken = await issueRefreshToken(deps, {
         decision: offline,
         subject: SUBJECT,
         authTime: AUTH_TIME,
@@ -218,9 +218,9 @@ describe('issueRefreshToken', () => {
 
     // RFC 9449 §5: a confidential client's refresh token stays unbound even when its access token is bound.
     it('should store no cnf when the binding binds only the access token', async () => {
-      const { c, stores } = await providerContext();
+      const { deps, stores } = await providerDependencies();
 
-      const refreshToken = await issueRefreshToken(c, {
+      const refreshToken = await issueRefreshToken(deps, {
         decision: offline,
         subject: SUBJECT,
         authTime: AUTH_TIME,

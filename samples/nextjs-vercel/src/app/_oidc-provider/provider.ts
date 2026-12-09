@@ -1,79 +1,121 @@
 /**
- * The OpenID Provider's configuration and the dependencies its endpoints share.
+ * The wiring of the OpenID Provider: its options and the dependencies its
+ * endpoints run with.
  *
- * Every Route Handler, page and Server Action imports what it needs from here:
- * the provider config, the registered clients, the stores, the resolvers built
- * over them and the signing keys. This is the file to edit when wiring the OP
- * into a project — read clients from a database, load fixed signing keys, swap
- * the storage backend, decide acr / amr.
+ * This is the file to edit when wiring the OP into a project — read clients
+ * from a database, load fixed signing keys, swap the storage backend, decide
+ * acr / amr. Every Route Handler, page and Server Action calls dependencies()
+ * for the dependencies of its request (ProviderDependencies, dependencies.ts)
+ * and passes that object to the steps; nothing below them imports this file.
  *
- * Everything below is created when a module first imports this file. Next.js
- * bundles Route Handlers apart from pages and Server Actions and loads this
- * file once for each, so what has to be the same instance for both is kept on
- * globalThis: the signing key here, and the store under the database in db/
- * (db/database.ts without --db, db/instance.ts with --db kv; with --db sql,
- * keep the connection there on globalThis).
+ * Next.js bundles Route Handlers apart from pages and Server Actions and
+ * loads this file once for each, so what has to be the same instance for both
+ * is kept on globalThis: the signing key here, the store under the database
+ * in db/ (db/database.ts without --db, db/instance.ts with --db kv; with
+ * --db sql, keep the connection there on globalThis) and the settings an app
+ * replaces when it starts (shared(), shared.ts).
  */
 import {
-  assertHasRs256Key,
-  assertKeyStrength,
-  assertKidStrategyConsistent,
   createCachedSigningKeyProvider,
-  createJwtAccessTokenIssuer,
-  createOpaqueAccessTokenIssuer,
   selectPreferredAcr,
-  selectSigningKeyByAlg,
-  signingKeysToJwkSet,
-  type AccessTokenIssuer,
   type AcrResolver,
-  type ClientKeyResolver,
-  type JwkSet,
   type SigningKey,
   type SigningKeyProvider,
 } from '@maronn-openid-connect/core';
-import { withRegisteredClientJwksUri } from './client-jwks-uri';
-import { createProviderConfig, type ProviderConfig } from './config';
+import {
+  createProviderDependencies,
+  loadSigningKeys,
+  type OidcProviderOptions,
+  type ProviderSigningKeys,
+} from './app';
+import type { ProviderConfig } from './config';
 import {
   createClientKeyResolver,
   createClientResolver,
   createDatabase,
   createProviderStores,
 } from './db';
-import { contextOf } from './feature';
-import { features } from './features';
-import { createStoreResolvers } from './resolvers';
+import type { ProviderDependencies } from './dependencies';
+import type { ProviderEdge } from './edge';
+import type { CustomSessionRequestInput } from './session';
 
 /**
- * Provider configuration. OIDC_ISSUER must be the exact public URL of this app:
- * it is the iss of every token, and the origin every URL the OP builds for
- * itself is based on (OIDC Discovery 1.0 §3). The enabled features add their
- * own settings and defaults (createProviderConfig() in config.ts).
+ * The public URL of this app. OIDC_ISSUER must be exactly that URL: it is the
+ * iss of every token, and the origin every URL the OP builds for itself is
+ * based on (OIDC Discovery 1.0 §3).
+ */
+const issuer = process.env.OIDC_ISSUER ?? process.env.ISSUER ?? 'http://localhost:3000';
+
+// --- Signing keys -------------------------------------------------------------
+//
+// The key below is generated when the server starts, so issued tokens stop
+// verifying after a restart and separate instances never share a key. Load
+// fixed keys (an environment secret, a KMS, a JWKS file) for anything beyond
+// local testing.
+
+const signingKeyRegistry = globalThis as typeof globalThis & {
+  __oidcSigningKeyProvider?: SigningKeyProvider;
+};
+
+/**
+ * General-purpose signing keys: access tokens, and every other JWT the OP signs
+ * besides ID Tokens and UserInfo responses. Kept on globalThis so a Server
+ * Action signs with the same key the JWKS Route Handler publishes. A project
+ * may put its own provider there before the first request (register() of
+ * instrumentation.ts), as samples/nextjs-vercel does to rotate the key while
+ * the server runs (OIDC Core 1.0 §10.1.1): put the new key first, keep the old
+ * ones after it, and call invalidate() of createCachedSigningKeyProvider().
+ */
+const signingKeyProvider: SigningKeyProvider = (signingKeyRegistry.__oidcSigningKeyProvider ??=
+  createCachedSigningKeyProvider(createEphemeralRs256KeyProvider(), 60_000));
+
+/**
+ * The options of the provider (OidcProviderOptions, app.ts). The enabled
+ * features add options of their own to that type, and defaults of their own
+ * to the settings (createProviderConfig() in config.ts).
  *
- * The jwks_uri of the clients (RFC 7591 §2): OIDC_ALLOW_INSECURE_CLIENT_JWKS_URI=1
- * lets a jwks_uri use http and loopback or private addresses (development
- * only), and OIDC_CLIENT_JWKS_URI_CACHE_TTL_SECONDS /
+ * config — the jwks_uri of the clients (RFC 7591 §2):
+ * OIDC_ALLOW_INSECURE_CLIENT_JWKS_URI=1 lets a jwks_uri use http and loopback
+ * or private addresses (development only), and
+ * OIDC_CLIENT_JWKS_URI_CACHE_TTL_SECONDS /
  * OIDC_CLIENT_JWKS_URI_REFETCH_INTERVAL_SECONDS replace how long keys without
  * max-age are kept and how often an unknown kid fetches the jwks_uri again
  * (0: every time).
  *
- * OAuth 2.0 beside OpenID Connect: OIDC_REQUIRE_OPENID_SCOPE=1 makes the
- * provider answer OpenID Connect requests only, so an authorization request
- * whose scope has no openid is invalid_scope (OIDC Core 1.0 §3.1.2.1). Left
- * unset, such a request is accepted as an OAuth 2.0 request (§3.1.2.2).
- * The other settings of config.ts keep their defaults.
+ * config — OAuth 2.0 beside OpenID Connect: OIDC_REQUIRE_OPENID_SCOPE=1 makes
+ * the provider answer OpenID Connect requests only, so an authorization
+ * request whose scope has no openid is invalid_scope (OIDC Core 1.0
+ * §3.1.2.1). Left unset, such a request is accepted as an OAuth 2.0 request
+ * (§3.1.2.2). The other settings of config.ts keep their defaults.
+ *
+ * signingKeyProvider — set idTokenSigningKeyProvider /
+ * userinfoSigningKeyProvider beside it to sign ID Tokens or UserInfo
+ * responses (OIDC Core 1.0 §5.3.2) with dedicated keys.
+ *
+ * To read the clients from somewhere else than db/, set clientResolver (and
+ * clientKeyResolver); to send the fetches of the OP (the jwks_uri of a
+ * client, a request_uri) through an egress proxy, set outboundFetch; to find
+ * the browser session by another value of the request than the Cookie
+ * header, add a member to SessionRequestInput (session.ts), take it out in
+ * customSessionRequestInputOf() below and set sessionResolver to a resolver
+ * that reads it.
  */
-export const config: ProviderConfig = createProviderConfig({
-  issuer: process.env.OIDC_ISSUER ?? process.env.ISSUER ?? 'http://localhost:3000',
-  accessTokenExpiresIn: 3600,
-  idTokenExpiresIn: 3600,
-  refreshTokenAbsoluteLifetime: 7776000,
-  accessTokenFormat: 'jwt',
-  authorizationCodeTtl: 300,
-  allowInsecureClientJwksUri: process.env.OIDC_ALLOW_INSECURE_CLIENT_JWKS_URI === '1',
-  requireOpenIdScope: process.env.OIDC_REQUIRE_OPENID_SCOPE === '1',
-  ...secondsFromEnvironment('clientJwksUriCacheTtlSeconds', 'OIDC_CLIENT_JWKS_URI_CACHE_TTL_SECONDS'),
-  ...secondsFromEnvironment('clientJwksUriRefetchIntervalSeconds', 'OIDC_CLIENT_JWKS_URI_REFETCH_INTERVAL_SECONDS'),
-});
+export const options: OidcProviderOptions = {
+  config: {
+    issuer,
+    accessTokenExpiresIn: 3600,
+    idTokenExpiresIn: 3600,
+    refreshTokenAbsoluteLifetime: 7776000,
+    accessTokenFormat: 'jwt',
+    authorizationCodeTtl: 300,
+    allowInsecureClientJwksUri: process.env.OIDC_ALLOW_INSECURE_CLIENT_JWKS_URI === '1',
+    requireOpenIdScope: process.env.OIDC_REQUIRE_OPENID_SCOPE === '1',
+    ...secondsFromEnvironment('clientJwksUriCacheTtlSeconds', 'OIDC_CLIENT_JWKS_URI_CACHE_TTL_SECONDS'),
+    ...secondsFromEnvironment('clientJwksUriRefetchIntervalSeconds', 'OIDC_CLIENT_JWKS_URI_REFETCH_INTERVAL_SECONDS'),
+  },
+  signingKeyProvider,
+  acrResolver,
+};
 
 /**
  * 環境変数 `variable` の値（0 を含む 0 以上の整数）を、設定の `field` の秒数にしたオブジェクトを返し、整数でなければ `Error` を投げる。
@@ -101,74 +143,62 @@ function secondsFromEnvironment<Name extends keyof ProviderConfig>(
  */
 const database = createDatabase();
 
-/**
- * What the features may replace (their context hook): the registered
- * clients, the client records of db/ put there with registerClient()
- * (db/clients.ts), and their public keys.
- */
-const context = contextOf(features, {
-  clientResolver: createClientResolver(database),
-  clientKeyResolver: createClientKeyResolver(database),
-});
-
-/** Registered clients. */
-export const clientResolver = context.clientResolver;
-
-/**
- * The base public keys of the registered clients, including the feature
- * hooks' additions. Endpoints call getClientKeyResolver() to add jwks_uri
- * lookup explicitly when using these keys.
- */
-export const clientKeyResolver: ClientKeyResolver = context.clientKeyResolver;
-
-/**
- * The fetch the OP sends its requests to URLs a client registered or sent
- * with: the jwks_uri of the clients (RFC 7591 §2, client-jwks-uri.ts), and
- * the request_uri of an authorization request (OIDC Core 1.0 §6.2, the
- * request-object feature). undefined uses globalThis.fetch. Set it to a fetch
- * that goes through an egress proxy to keep the fetches away from the
- * networks of the OP: the destination checks see the host of a URL, not the
- * addresses its name resolves to.
- */
-export const outboundFetch: typeof fetch | undefined = undefined;
-
-/**
- * クライアントの鍵を、登録された `jwks_uri` も使って読むリゾルバを返す。
- *
- * 初期化の副作用として包まず、エンドポイントが明示的に呼ぶので、設定と core まで型で辿れる。
- * 機能が組み立てたリゾルバと、その時点の設定を使う。
- * `jwks_uri` の取得には `outboundFetch` を使う。
- */
-export function getClientKeyResolver(): ClientKeyResolver {
-  return withRegisteredClientJwksUri(
-    config,
-    () => context.clientResolver,
-    clientKeyResolver,
-    outboundFetch === undefined ? {} : { fetch: outboundFetch },
-  );
-}
-
-/** The stores of the authorization flows, on the same database. */
+/** The stores of the authorization flows, on that database. */
 export const stores = createProviderStores(database);
 
-/** The resolvers core reads authorization codes, tokens, sessions and consent through. */
-export const resolvers = createStoreResolvers(stores);
+/**
+ * このリクエストの OP の依存を組み立てて返し、署名鍵を使えなければ `undefined` を返す。
+ *
+ * 用途ごとの署名鍵の集合を `loadSigningKeys()`（`app.ts`）で読み込み、`createProviderDependencies()` に、`options`、ストア、`db/` のクライアントと一緒に渡す。
+ * クライアントとその鍵は、`options` にリゾルバがあればそれを、なければ `db/` のものを使う。
+ * ルートハンドラ、ページ、サーバーアクションは、リクエストごとにこれを一度だけ呼び、返ったオブジェクトをステップに渡す。
+ *
+ * 署名鍵を読み込めないとき、または読み込んだ集合が署名に使えないとき（空の集合、強度の足りない鍵、区別できない `kid`、RS256 の鍵がない ID トークンの集合）は `undefined` を返す。
+ * 鍵を使わないエンドポイントも、そのときは処理を始めない。
+ * ルートハンドラは `signingKeysUnavailable()`（`http.ts`）の 503 で応答し、ページはエラー画面を描画する。
+ * それ以外の失敗（機能の `context` フックが投げたときなど）は、そのまま伝わる。
+ *
+ * @spec OIDC Core 1.0 §10.1
+ */
+export async function dependencies(): Promise<ProviderDependencies | undefined> {
+  let signingKeys: ProviderSigningKeys;
+  try {
+    signingKeys = await loadSigningKeys(options);
+  } catch {
+    return undefined;
+  }
+  return createProviderDependencies(options, {
+    ...signingKeys,
+    stores,
+    clientResolver: options.clientResolver ?? createClientResolver(database),
+    clientKeyResolver: options.clientKeyResolver ?? createClientKeyResolver(database),
+  });
+}
 
 /**
- * How access tokens are minted (config.accessTokenFormat): self-contained JWTs
- * (RFC 9068) by default, or opaque strings resource servers check through
- * introspection — the better fit when a token must be revocable at once.
+ * `Cookie` ヘッダーのほかにアプリが `SessionRequestInput`（session.ts）へ足した値を、リクエストから取り出して返す。
+ *
+ * 足した値が無いので、空のオブジェクトを返す。
+ * `declare module` で `SessionRequestInput` に項目を足すと、この `return` が型検査で落ちる。
+ * そのときは、足した項目をここでリクエストから取り出して返す。
+ * 値を取り出して返すだけにし、検証や、ストアの参照は書かない（それはリゾルバがする）。同期の関数にする。
+ * `Cookie` ヘッダーの値は、この関数によらず、必ずリゾルバへ渡る。
  */
-export const accessTokenIssuer: AccessTokenIssuer =
-  config.accessTokenFormat === 'opaque'
-    ? createOpaqueAccessTokenIssuer()
-    : createJwtAccessTokenIssuer();
+export function customSessionRequestInputOf(_request: Request): CustomSessionRequestInput {
+  return {};
+}
+
+/**
+ * The values only the edge uses (edge.ts): the mapper of the authorization
+ * endpoint builds what the session resolver reads with them.
+ */
+export const edge: ProviderEdge = { customSessionRequestInputOf };
 
 /**
  * Origins allowed to call the back-channel endpoints from a browser (CORS):
  * OIDC_CORS_ORIGINS, or the issuer itself. Discovery and JWKS are public.
  */
-export const corsOrigins: string | readonly string[] = process.env.OIDC_CORS_ORIGINS ?? config.issuer;
+export const corsOrigins: string | readonly string[] = process.env.OIDC_CORS_ORIGINS ?? issuer;
 
 /**
  * 要求された acr_values の最優先の値と pwd の amr を返し、要求がなければ undefined を返す。
@@ -187,126 +217,6 @@ export async function acrResolver({ requestedAcrValues }: Parameters<AcrResolver
   const acr = selectPreferredAcr(requestedAcrValues);
   if (acr === undefined) return undefined;
   return { acr, amr: ['pwd'] };
-}
-
-// --- Signing keys -------------------------------------------------------------
-//
-// The key below is generated when the server starts, so issued tokens stop
-// verifying after a restart and separate instances never share a key. Load
-// fixed keys (an environment secret, a KMS, a JWKS file) for anything beyond
-// local testing.
-
-const signingKeyRegistry = globalThis as typeof globalThis & {
-  __oidcSigningKeyProvider?: SigningKeyProvider;
-};
-
-/**
- * General-purpose signing keys: access tokens, and every other JWT the OP signs
- * besides ID Tokens and UserInfo responses. Kept on globalThis so a Server
- * Action signs with the same key the JWKS Route Handler publishes. A project
- * may put its own provider there before the first request (register() of
- * instrumentation.ts), as samples/nextjs-vercel does to rotate the key while
- * the server runs (OIDC Core 1.0 §10.1.1): put the new key first, keep the old
- * ones after it, and call invalidate() of createCachedSigningKeyProvider().
- */
-const signingKeyProvider: SigningKeyProvider = (signingKeyRegistry.__oidcSigningKeyProvider ??=
-  createCachedSigningKeyProvider(createEphemeralRs256KeyProvider(), 60_000));
-
-/** ID Token signing keys. Point this at another provider to sign ID Tokens with dedicated keys. */
-const idTokenSigningKeyProvider: SigningKeyProvider = signingKeyProvider;
-
-/** UserInfo response signing keys (OIDC Core 1.0 §5.3.2, userinfo_signed_response_alg). */
-const userinfoSigningKeyProvider: SigningKeyProvider = signingKeyProvider;
-
-/**
- * A registered signing key set. The first key signs new tokens; the keys after
- * it stay published for verification — rotated-out keys until the tokens they
- * signed expire, or keys of another alg picked per client.
- */
-export type SigningKeySet = [SigningKey, ...SigningKey[]];
-
-export interface ProviderSigningKeys {
-  general: SigningKeySet;
-  idToken: SigningKeySet;
-  userinfo: SigningKeySet;
-}
-
-/**
- * 用途ごとの署名鍵の集合を読み込み、検証して返す。
- *
- * 返すのは、汎用（`general`）、ID トークン用（`idToken`）、UserInfo 用（`userinfo`）の三つの集合である。
- * 署名に使えない集合（空の集合、強度の足りない鍵、区別できない `kid`、RS256 の鍵がない ID トークンの集合）があると、`validateSigningKeySet()` の投げる `Error` がそのまま伝わる（OIDC Core 1.0 §15.1）。
- * エンドポイントは、これが投げると 503 で応答する。
- */
-export async function loadSigningKeys(): Promise<ProviderSigningKeys> {
-  const general = await signingKeyProvider.getSigningKeys();
-  const idToken = await idTokenSigningKeyProvider.getSigningKeys();
-  const userinfo = await userinfoSigningKeyProvider.getSigningKeys();
-  validateSigningKeySet(general);
-  validateSigningKeySet(idToken, true);
-  validateSigningKeySet(userinfo);
-  return { general, idToken, userinfo };
-}
-
-/**
- * `id_token_hint` を検証する JWK Set を返す。
- *
- * OP 自身の ID トークンの署名鍵から作るので、OP が発行した ID トークンなら `id_token_hint` として受け付けられる。
- *
- * @spec OIDC Core 1.0 §3.1.2.2
- */
-export function idTokenHintJwks(keys: ProviderSigningKeys): Promise<JwkSet> {
-  return signingKeysToJwkSet(keys.idToken);
-}
-
-/**
- * クライアントの ID トークンに署名する鍵を返す。
- *
- * ID トークンの鍵の集合のうち、アルゴリズムが `alg`（クライアントが登録した `id_token_signed_response_alg`）と同じ鍵を返す。
- * 同じアルゴリズムの鍵が複数あるとき（ローテーションの途中など）は、集合で前にある鍵を返す。
- * `alg` が `undefined` なら RS256 の鍵を返す（OIDC Dynamic Client Registration 1.0 §2）。
- * 集合の最初の鍵をそのまま使わないのは、ES256 を登録したクライアントに RS256 の ID トークンを渡し、`at_hash` を誤ったアルゴリズムで計算してしまうからである。
- * そのアルゴリズムの鍵が登録されていなければ `undefined` を返す。
- * これはサーバーの設定の誤りである。
- */
-export function selectIdTokenSigningKey(
-  keys: ProviderSigningKeys,
-  alg: string | undefined,
-): SigningKey | undefined {
-  try {
-    return selectSigningKeyByAlg(keys.idToken, alg);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * 署名鍵の集合を検証し、使えない集合なら例外を投げる。
- *
- * 次のどれかに当てはまると `Error` を投げる。
- * - 鍵が一つもない。
- * - 強度の足りない鍵がある（鍵長が 2048 ビット未満の RSA の鍵、楕円曲線が P-256、P-384、P-521 のどれでもない EC の鍵、RSA と EC 以外の鍵）。
- * - 鍵が二つ以上あるのに、`kid` が空の鍵か、`kid` が重複する鍵がある（RFC 7517 §4.5）。
- * - `requireRs256` が `true` なのに、RS256 の鍵がない（OIDC Core 1.0 §15.1）。
- *
- * 投げずに戻れば、型の上でも `keys` は空でない `SigningKeySet` として扱われる。
- *
- * @spec OIDC Core 1.0 §10.1
- */
-export function validateSigningKeySet(
-  keys: readonly SigningKey[],
-  requireRs256 = false,
-): asserts keys is SigningKeySet {
-  // 鍵が一つもなければ投げる。
-  // 新しいトークンには集合の最初の鍵で署名するので、鍵が少なくとも一つ要る。
-  if (keys.length === 0) {
-    throw new Error('Signing key set must contain at least one key');
-  }
-  assertKeyStrength(keys);
-  assertKidStrategyConsistent(keys);
-  if (requireRs256) {
-    assertHasRs256Key(keys.map((key) => key.privateKey));
-  }
 }
 
 /**

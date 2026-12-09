@@ -7,6 +7,7 @@ import {
   isSameOriginFormPost,
   parseSessionId,
   parseTransactionId,
+  urlTransactionIdOf,
 } from './cookies.js';
 
 const ISSUER = 'https://op.example.com';
@@ -70,6 +71,25 @@ describe('parseTransactionId', () => {
 
   it('should return undefined when the Cookie header is missing', () => {
     expect(parseTransactionId(null)).toBeUndefined();
+  });
+});
+
+describe('urlTransactionIdOf', () => {
+  it('should return the transaction_id the URL carries once', () => {
+    expect(urlTransactionIdOf({ urlTransactionIds: ['txn-1'] })).toBe('txn-1');
+  });
+
+  it('should return undefined when the URL carries no transaction_id', () => {
+    expect(urlTransactionIdOf({ urlTransactionIds: [] })).toBeUndefined();
+  });
+
+  it('should return undefined for an empty transaction_id', () => {
+    expect(urlTransactionIdOf({ urlTransactionIds: [''] })).toBeUndefined();
+  });
+
+  // A repeated parameter names no single transaction: the caller treats it as a URL without one.
+  it('should return undefined when the URL repeats transaction_id', () => {
+    expect(urlTransactionIdOf({ urlTransactionIds: ['txn-1', 'txn-1'] })).toBeUndefined();
   });
 });
 

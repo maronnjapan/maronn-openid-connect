@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
+import { dependenciesOf } from '../../../../endpoints/handler.js';
 import { consentScreenUrl } from '../../../../endpoints/login/page.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
 import { redirectWithCookies } from '../../../../pages/respond.js';
+import { googleLoginCallbackOf } from '../../request.js';
 import { completeGoogleLogin } from './pipeline.js';
 
 /**
@@ -14,7 +16,7 @@ import { completeGoogleLogin } from './pipeline.js';
 export const loginGooglePage = new Hono<{ Variables: Record<string, any> }>();
 
 loginGooglePage.post('/', async (c) => {
-  const outcome = await completeGoogleLogin(c);
+  const outcome = await completeGoogleLogin(dependenciesOf(c), await googleLoginCallbackOf(c.req.raw));
   if (outcome.kind === 'not_configured') {
     return renderErrorPage(c, {
       error: 'not_found',

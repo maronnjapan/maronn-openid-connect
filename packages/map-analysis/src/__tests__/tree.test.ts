@@ -341,6 +341,11 @@ export function createAuditedResolver(inner: ConsentResolver): ConsentResolver {
     async recordConsent(subject: string) { void subject; },
   };
 }
+export async function fromDependencies(deps: Stores) {
+  const consentResolver = deps.consentResolver;
+  await consentResolver.recordConsent?.('s');
+  return deps.consentResolver.hasConsent('s');
+}
 `;
   let members: Fixture;
   beforeAll(() => {
@@ -353,9 +358,16 @@ export function createAuditedResolver(inner: ConsentResolver): ConsentResolver {
     expect(members.revision.members.get('lib:a.ts#ConsentResolver.hasConsent')?.summary).toBe('Whether the user consented.');
   });
 
-  it('should read a value of the request context by the type c.set() puts under its key, and say when it cannot', () => {
-    const nodes = members.tree('fromContext').tree.nodes;
+  it('should resolve a method of a dependency read off a typed object, through a local name too', () => {
+    const nodes = members.tree('fromDependencies').tree.nodes;
     expect(nodes[1]?.target).toEqual({ kind: 'member', id: 'lib:a.ts#ConsentResolver.recordConsent' });
+    expect(nodes[2]?.pre?.[0]?.target).toEqual({ kind: 'member', id: 'lib:a.ts#ConsentResolver.hasConsent' });
+  });
+
+  // The type c.set() put under a key is not followed: the provider hands its steps typed dependencies.
+  it('should say that a method of a value read from the request context by a key cannot be traced', () => {
+    const nodes = members.tree('fromContext').tree.nodes;
+    expect(nodes[1]?.target).toEqual({ kind: 'untraceable', why: "c.get('consentResolver') の型が分からない", method: 'recordConsent' });
     expect(nodes[3]?.target).toEqual({ kind: 'untraceable', why: "c.get('somethingElse') の型が分からない", method: 'run' });
     // A call of the framework on the context is no node.
     expect(nodes[4]?.kind).toBe('action');

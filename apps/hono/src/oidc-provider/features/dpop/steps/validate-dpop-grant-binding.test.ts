@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, contextOf, requestTo } from '../../../../test-support/context.js';
+import { TEST_ISSUER } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof, type DpopKey } from '../../../../test-support/dpop.js';
 import { rs256Key, staticKeyProvider } from '../../../../test-support/keys.js';
 import {
@@ -79,10 +79,10 @@ describe('validateDpopGrantBinding', () => {
   it('should leave a bound code or refresh token sent with another grant unchecked', async () => {
     const key = await dpopKey();
     const { stores } = await provider(key);
-    const c = contextOf(requestTo('/token'), { authCodeStore: stores.authCodeStore, refreshTokenStore: stores.refreshTokenStore });
+    const deps = { authCodeStore: stores.authCodeStore, refreshTokenStore: stores.refreshTokenStore };
     const params = { grant_type: 'client_credentials', code: 'code-1', refresh_token: 'refresh-1' };
 
-    await expect(validateDpopGrantBinding(c, params, CLIENT_ID, undefined)).resolves.toBeUndefined();
+    await expect(validateDpopGrantBinding(deps, params, CLIENT_ID, undefined)).resolves.toBeUndefined();
   });
 
   // RFC 9449 §10: a code bound to a key is exchanged only with a proof of that key.

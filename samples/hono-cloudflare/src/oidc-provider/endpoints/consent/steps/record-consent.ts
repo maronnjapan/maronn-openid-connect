@@ -1,6 +1,7 @@
 import type { AuthTransaction, AuthorizationCodeData } from '@maronn-openid-connect/core';
 import type { AuthSessionInfo } from '../../../store.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'record-consent',
@@ -30,7 +31,7 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.2.4
  */
 export async function recordConsentDecision(
-  c: any,
+  deps: Pick<ProviderDependencies, 'authSessionStore' | 'consentResolver'>,
   transactionId: string,
   transaction: AuthTransaction,
   session: AuthSessionInfo,
@@ -38,8 +39,8 @@ export async function recordConsentDecision(
   grant: Pick<AuthorizationCodeData, 'grantId'>,
   grantedScope: string[],
 ): Promise<void> {
-  const authSessionStore = c.get('authSessionStore');
-  const consentResolver = c.get('consentResolver');
+  const authSessionStore = deps.authSessionStore;
+  const consentResolver = deps.consentResolver;
   await consentResolver.recordConsent?.(session.subject, transaction.clientId, grantedScope);
   await consentResolver.recordGrant?.(
     session.subject,

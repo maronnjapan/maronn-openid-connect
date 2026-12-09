@@ -13,16 +13,18 @@ import {
   TRANSACTION_ID,
   transactionOf,
 } from '../../../../test-support/authorize.js';
-import { providerContext, requestTo, TEST_ISSUER } from '../../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
+import type { SessionRequestInput } from '../../../session.js';
 import { completePromptNoneRequest } from './authenticate-silently.js';
 
-/** A request from the browser that holds the session cookie, with the transaction stored. */
-async function silentContext(transaction: AuthTransaction = transactionOf()) {
-  const context = await providerContext({
-    request: requestTo('/authorize', { headers: { Cookie: 'session_id=' + SESSION_ID } }),
-  });
-  await storeTransaction(context.stores, transaction);
-  return { ...context, transaction };
+/** What the session resolver reads from a request of the browser that holds the session cookie. */
+const SESSION_REQUEST: SessionRequestInput = { cookie: 'session_id=' + SESSION_ID };
+
+/** The dependencies of a provider with the transaction stored. */
+async function silentDependencies(transaction: AuthTransaction = transactionOf()) {
+  const provider = await providerDependencies();
+  await storeTransaction(provider.stores, transaction);
+  return { ...provider, transaction };
 }
 
 function inputOf(transaction: AuthTransaction, overrides: { promptValues?: string[]; verifiedHintSubject?: string } = {}) {
@@ -44,22 +46,22 @@ function errorRedirect(error: string, description: string) {
 
 describe('completePromptNoneRequest', () => {
   it('should return undefined when the request does not ask for prompt=none', async () => {
-    const { c, stores, transaction } = await silentContext();
+    const { deps, stores, transaction } = await silentDependencies();
     await signIn(stores);
     await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
 
-    expect(await completePromptNoneRequest(c, inputOf(transaction, { promptValues: ['login'] }))).toBeUndefined();
+    expect(await completePromptNoneRequest(deps, SESSION_REQUEST, inputOf(transaction, { promptValues: ['login'] }))).toBeUndefined();
   });
 
   describe('Silent authentication', () => {
     // OIDC Core 1.0 §3.1.2.1: prompt=none succeeds only with an active session and prior consent.
     it('should return the active session when the End-User consented to every requested scope', async () => {
       const authTime = secondsAgo(30);
-      const { c, db, stores, transaction } = await silentContext();
+      const { deps, db, stores, transaction } = await silentDependencies();
       await signIn(stores, { authTime });
       await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
 
-      expect(await completePromptNoneRequest(c, inputOf(transaction))).toEqual({
+      expect(await completePromptNoneRequest(deps, SESSION_REQUEST, inputOf(transaction))).toEqual({
         session: { subject: SUBJECT, authTime, sessionId: SESSION_ID },
       });
       // The issue-authorization-code step consumes the transaction afterwards.
@@ -68,9 +70,9 @@ describe('completePromptNoneRequest', () => {
 
     // OIDC Core 1.0 §3.1.2.1: the OP MUST NOT show a login screen for prompt=none.
     it('should redirect login_required and drop the transaction when no session is active', async () => {
-      const { c, db, transaction } = await silentContext();
+      const { deps, db, transaction } = await silentDependencies();
 
-      const outcome = await completePromptNoneRequest(c, inputOf(transaction));
+      const outcome = await completePromptNoneRequest(deps, SESSION_REQUEST, inputOf(transaction));
 
       expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
       expect(authorizationRedirectOf(outcome)).toEqual(
@@ -81,11 +83,11 @@ describe('completePromptNoneRequest', () => {
 
     // OIDC Core 1.0 §3.1.2.1: the OP MUST NOT show a consent screen for prompt=none.
     it('should redirect consent_required when the End-User has not consented to the requested scopes', async () => {
-      const { c, db, stores, transaction } = await silentContext(transactionOf({ scope: 'openid profile' }));
+      const { deps, db, stores, transaction } = await silentDependencies(transactionOf({ scope: 'openid profile' }));
       await signIn(stores);
       await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
 
-      const outcome = await completePromptNoneRequest(c, inputOf(transaction));
+      const outcome = await completePromptNoneRequest(deps, SESSION_REQUEST, inputOf(transaction));
 
       expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
       expect(authorizationRedirectOf(outcome)).toEqual(
@@ -97,10 +99,10 @@ describe('completePromptNoneRequest', () => {
     // OIDC Core 1.0 §3.1.2.1: the hint is checked before consent, so the
     // consent of another End-User is never looked up (there is none here).
     it('should redirect login_required when id_token_hint names another End-User than the session', async () => {
-      const { c, stores, transaction } = await silentContext();
+      const { deps, stores, transaction } = await silentDependencies();
       await signIn(stores);
 
-      const outcome = await completePromptNoneRequest(c, inputOf(transaction, { verifiedHintSubject: 'bob' }));
+      const outcome = await completePromptNoneRequest(deps, SESSION_REQUEST, inputOf(transaction, { verifiedHintSubject: 'bob' }));
 
       expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
       expect(authorizationRedirectOf(outcome)).toEqual(
@@ -110,11 +112,11 @@ describe('completePromptNoneRequest', () => {
 
     // OIDC Core 1.0 §3.1.2.1: max_age cannot trigger re-authentication under prompt=none.
     it('should redirect login_required when the session is older than max_age', async () => {
-      const { c, stores, transaction } = await silentContext(transactionOf({ maxAge: 60 }));
+      const { deps, stores, transaction } = await silentDependencies(transactionOf({ maxAge: 60 }));
       await signIn(stores, { authTime: secondsAgo(3600) });
       await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
 
-      const outcome = await completePromptNoneRequest(c, inputOf(transaction));
+      const outcome = await completePromptNoneRequest(deps, SESSION_REQUEST, inputOf(transaction));
 
       expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
       expect(authorizationRedirectOf(outcome)).toEqual(
@@ -123,44 +125,44 @@ describe('completePromptNoneRequest', () => {
     });
 
     it('should redirect server_error with the failure message when the session lookup fails', async () => {
-      const { c, transaction } = await silentContext();
-      c.set('sessionResolver', {
-        async resolve() {
+      const { deps, transaction } = await silentDependencies();
+      const sessionResolver = {
+        async resolve(): Promise<never> {
           throw new Error('session store is unavailable');
         },
-      });
+      };
 
-      const outcome = await completePromptNoneRequest(c, inputOf(transaction));
+      const outcome = await completePromptNoneRequest({ ...deps, sessionResolver }, SESSION_REQUEST, inputOf(transaction));
 
       expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
       expect(authorizationRedirectOf(outcome)).toEqual(errorRedirect('server_error', 'session store is unavailable'));
     });
   });
 
-  describe('Missing resolvers', () => {
-    it('should redirect login_required when no session resolver is configured', async () => {
-      const { c, transaction } = await silentContext();
-      c.set('sessionResolver', undefined);
+  // The resolver takes the values the edge took out of the request (session.ts), not the request.
+  describe('Values of the request', () => {
+    it('should redirect login_required for a request without the session cookie', async () => {
+      const { deps, stores, transaction } = await silentDependencies();
+      await signIn(stores);
 
-      const outcome = await completePromptNoneRequest(c, inputOf(transaction));
+      const outcome = await completePromptNoneRequest(deps, { cookie: null }, inputOf(transaction));
 
-      expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
-      expect(authorizationRedirectOf(outcome)).toEqual(
-        errorRedirect('login_required', 'sessionResolver is not configured; cannot satisfy prompt=none'),
-      );
+      expect(authorizationRedirectOf(outcome).params).toMatchObject({ error: 'login_required' });
     });
 
-    it('should redirect consent_required when no consent resolver is configured', async () => {
-      const { c, stores, transaction } = await silentContext();
-      await signIn(stores);
-      c.set('consentResolver', undefined);
+    it('should hand the session resolver the values of the request it was given', async () => {
+      const { deps, transaction } = await silentDependencies();
+      const received: SessionRequestInput[] = [];
+      const sessionResolver = {
+        async resolve(input: SessionRequestInput) {
+          received.push(input);
+          return null;
+        },
+      };
 
-      const outcome = await completePromptNoneRequest(c, inputOf(transaction));
+      await completePromptNoneRequest({ ...deps, sessionResolver }, SESSION_REQUEST, inputOf(transaction));
 
-      expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
-      expect(authorizationRedirectOf(outcome)).toEqual(
-        errorRedirect('consent_required', 'consentResolver is not configured; cannot satisfy prompt=none'),
-      );
+      expect(received).toEqual([SESSION_REQUEST]);
     });
   });
 });

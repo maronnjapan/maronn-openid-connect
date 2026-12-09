@@ -76,7 +76,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/token-exchange/config.ts` | 設定値 `tokenExchangeConfig` |
 | `features/token-exchange/feature.ts` | 交換 URN の grant の登録（トークンエンドポイントが受け付け、`grant_types_supported` にも載る） |
 
-Next.js では、`token/route.ts` の `(feature: token-exchange)` のブロックから `_oidc-provider/features/token-exchange/`（`grant.ts` と `config.ts`）が呼ばれます。
+Next.js では、`token/route.ts` の `(feature: token-exchange)` のブロックから、`_oidc-provider/features/token-exchange/` の同じファイルが呼ばれます。
 
 **新しいエンドポイントは増えません。** 既存のトークンエンドポイントに分岐が 1 つ加わるだけです。
 

@@ -18,6 +18,8 @@ export const endpoint = defineEndpoint({
   group: { id: 'authorization-code', label: '認可コードフロー' },
   spec: 'OIDC Core 1.0 §3.1.2.3',
   rearrangeable: false,
+  // Defined before the first step: the values the page took out of the request (request.ts).
+  initial: ['input'],
   steps: [
     'load-transaction',
     'describe-login-screen',

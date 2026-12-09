@@ -14,10 +14,10 @@ import {
   STATE,
   SUBJECT,
 } from '../../../test-support/authorize.js';
-import { providerContext, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
+import { providerDependencies, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
 import { unsignedJwt } from '../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../test-support/keys.js';
-import type { OidcProviderOptions } from '../../app.js';
+import { createProviderEdge, type OidcProviderOptions } from '../../app.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { processAuthorizationRequest } from './pipeline.js';
@@ -36,8 +36,12 @@ async function authorize(
   input: { cookie?: string; options?: Partial<OidcProviderOptions> } = {},
 ) {
   const headers: Record<string, string> = input.cookie === undefined ? {} : { Cookie: input.cookie };
-  const { c } = await providerContext({ db, request: requestTo(authorizePath(params), { headers }), options: input.options });
-  return processAuthorizationRequest(c);
+  const { deps } = await providerDependencies({ db, options: input.options });
+  return processAuthorizationRequest(
+    deps,
+    requestTo(authorizePath(params), { headers }),
+    createProviderEdge(input.options ?? {}),
+  );
 }
 
 /** The ids of the stored transactions. */

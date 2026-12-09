@@ -6,6 +6,7 @@ import {
 import type { ProviderConfig, RegisteredClient } from '../../../config.js';
 import type { AuthorizationRequestInput } from '../../../endpoints/authorize/outcome.js';
 import { step } from '../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'fetch-request-uri',
@@ -42,15 +43,15 @@ export const meta = step({
  * @throws {AuthorizationError} `invalid_request_uri`: 登録されていない `request_uri` のとき（`requireRequestUriRegistration`）、または取得できないとき
  */
 export async function fetchRequestUri(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'outboundFetch'>,
   params: AuthorizationRequestInput,
   client: RegisteredClient,
 ): Promise<AuthorizationRequestInput> {
-  const config: ProviderConfig = c.get('config');
+  const config: ProviderConfig = deps.config;
   if (params.request_uri === undefined || !config.requestUriParameterSupported) {
     return params;
   }
-  const outboundFetch: typeof fetch | undefined = c.get('outboundFetch');
+  const outboundFetch: typeof fetch | undefined = deps.outboundFetch;
   const resolved = await resolveRequestUriParams(params, {
     ...(config.requireRequestUriRegistration ? { registeredRequestUris: client.requestUris ?? [] } : {}),
     async load(uri) {

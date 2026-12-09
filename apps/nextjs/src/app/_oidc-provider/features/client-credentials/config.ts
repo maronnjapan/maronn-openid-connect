@@ -1,6 +1,6 @@
 /**
- * The setting of the client-credentials feature. createProviderConfig() of
- * config.ts takes its default from feature.ts.
+ * The setting of the client-credentials feature, added to ProviderConfig
+ * (config.ts). Its default is in feature.ts.
  */
 declare module '../../config' {
   interface ProviderConfig {

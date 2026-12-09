@@ -4,6 +4,8 @@ import {
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { noStore } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
+import type { EndpointResponse } from '../../../../../endpoints/response.js';
 
 export const meta = step({
   id: 'respond',
@@ -27,8 +29,9 @@ export const meta = step({
  * @spec RFC 8628 §3.2
  * @spec RFC 6749 §5.1
  */
-export function respondDeviceAuthorization(c: any, record: DeviceAuthorizationRecord): Response {
-  const config = c.get('config');
-  noStore(c);
-  return c.json(buildDeviceAuthorizationResponse(record, config.issuer));
+export function respondDeviceAuthorization(
+  deps: Pick<ProviderDependencies, 'config'>,
+  record: DeviceAuthorizationRecord,
+): EndpointResponse {
+  return noStore({ status: 200, body: buildDeviceAuthorizationResponse(record, deps.config.issuer) });
 }

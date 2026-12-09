@@ -2,6 +2,7 @@ import type { AuthTransaction } from '@maronn-openid-connect/core';
 import { type AuthorizationOutcome, buildErrorResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'validate-prompt-combination',
@@ -28,7 +29,7 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.2.1
  */
 export async function rejectCombinedPromptNone(
-  c: any,
+  deps: Pick<ProviderDependencies, 'transactionStore'>,
   promptValues: string[],
   transactionId: string,
   transaction: AuthTransaction,
@@ -36,7 +37,7 @@ export async function rejectCombinedPromptNone(
   responseMode: AuthorizationResponseMode | undefined,
 ): Promise<AuthorizationOutcome | undefined> {
   if (!(promptValues.includes('none') && promptValues.length > 1)) return undefined;
-  const transactionStore = c.get('transactionStore');
+  const transactionStore = deps.transactionStore;
   await transactionStore.delete('auth_txn:' + transactionId);
   return {
     kind: 'authorization_response',

@@ -9,8 +9,12 @@
  * the diagram is always one function of the code.
  *
  * The values a step reads and defines are the local names of the pipeline
- * (`params`, `client`, `validatedRequest`, ...). The request context `c` is
- * available to every step and is not listed.
+ * (`params`, `client`, `validatedRequest`, ...), the parameters of the
+ * function that holds the blocks among them: the Web-standard `request` a
+ * block hands to a mapper (request.ts) and the `responseHeaders` a step
+ * writes a header of every answer to. Those parameters are `initial` values
+ * of the endpoint. The dependencies `deps` (dependencies.ts) are available to
+ * every step and are not listed.
  */
 
 /**
@@ -53,7 +57,7 @@ export interface StepMeta {
   readonly function: string;
   /**
    * Calls the source of the step does not show as a call of a function: a
-   * method of a resolver or a store the request context holds
+   * method of a resolver or a store among the dependencies
    * (`'consentResolver.recordConsent'`). The functions the step calls are read
    * from its source by `maronn-oidc explain`, and are not listed here.
    */
@@ -181,7 +185,11 @@ export interface EndpointMeta {
    * whose steps are fixed entry points.
    */
   readonly rearrangeable: boolean;
-  /** Values the pipeline has before its first step (read from the context). */
+  /**
+   * Values the pipeline has before its first step: the parameters of the
+   * function that holds the blocks (`request`, `responseHeaders`) and the
+   * locals it declares before the first block.
+   */
   readonly initial?: readonly string[];
   /**
    * The steps of the endpoint in the order of the diagram, those of the

@@ -68,8 +68,9 @@ private な workspace パッケージで、それぞれ単体で起動できま�
 
 `apps/nextjs`（`@maronn-openid-connect/app-nextjs`）は Next.js（App Router）の OP で、`pnpm --filter @maronn-openid-connect/app-nextjs dev` で `next dev` が起動し、`src/instrumentation.ts` が開発用のクライアントとユーザーを登録します。
 `src/app/` が CLI の抽出範囲で、App Router の作法のまま書いています。
-機能のルートはその機能の route group `(<feature-id>)/` に、ルートを持たない機能のロジックは `_oidc-provider/features/<id>/` に置き、`_oidc-provider/features.ts` が有効な機能を列挙します。
-所有者付きブロックを持つ `route.ts` の隣には、ステップの一覧を書いた `endpoint.ts` を置きます。
+機能のルートはその機能の route group `(<feature-id>)/` に、ステップと機能のロジックは `_oidc-provider/endpoints/` と `_oidc-provider/features/<id>/` に置き、`_oidc-provider/features/enabled.ts` が有効な機能を列挙します。
+`_oidc-provider/` の下のステップとその下のファイルは、apps/hono の同じ相対パスのファイルと同じ内容です（`pnpm run lint` が確かめます）。
+所有者付きブロックを持つ `route.ts`（ログインと同意は `pipeline.ts`）の隣には、ステップの一覧を書いた `endpoint.ts` を置きます。
 DB は apps/hono と同じ `_oidc-provider/db/{memory,sql,kv}/` で、このアプリは `--db kv`（ローカルは node:sqlite）で動きます。
 
 生成コードを直すときは、この二つのアプリの実コードと隣のテストを直します。

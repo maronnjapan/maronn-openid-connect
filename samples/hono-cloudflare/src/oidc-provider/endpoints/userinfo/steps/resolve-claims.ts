@@ -6,6 +6,7 @@ import {
   type UserInfoResponse,
 } from '@maronn-openid-connect/core';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'resolve-claims',
@@ -29,10 +30,10 @@ export const meta = step({
  * @spec OIDC Core 1.0 §5.5
  */
 export async function resolveUserInfoResponseClaims(
-  c: any,
+  deps: Pick<ProviderDependencies, 'userClaimsResolver'>,
   tokenInfo: AccessTokenInfo,
 ): Promise<UserInfoResponse> {
-  const userClaimsResolver = c.get('userClaimsResolver');
+  const userClaimsResolver = deps.userClaimsResolver;
 
   // トークンのサブジェクトについて、保存されているすべてのクレームを読み込む。
   const userClaims = await resolveUserInfoClaims(tokenInfo, userClaimsResolver);

@@ -9,7 +9,10 @@
  */
 import { createDatabase, createProviderStores, registerClient } from './app/_oidc-provider/db';
 import { registerDevelopmentUsers } from './app/_oidc-provider/development';
-import { extendDynamicClientRegistrationConfig } from './app/_oidc-provider/features/dynamic-client-registration/config';
+import {
+  dynamicClientRegistrationConfig,
+  extendDynamicClientRegistrationConfig,
+} from './app/_oidc-provider/features/dynamic-client-registration/config';
 import { idJagConfig } from './app/_oidc-provider/features/id-jag/config';
 import { rpInitiatedLogoutConfig } from './app/_oidc-provider/features/rp-initiated-logout/config';
 import {
@@ -42,7 +45,12 @@ export function applyFeatureSettings(env: Environment, db: ReturnType<typeof cre
   if (postLogoutRedirectUris) {
     rpInitiatedLogoutConfig.postLogoutRedirectUris = postLogoutRedirectUris;
   }
-  extendDynamicClientRegistrationConfig(readDynamicClientRegistration(env));
+  // The settings are a shared() object the feature reads at every request,
+  // so the settings of the environment are written into that object.
+  Object.assign(
+    dynamicClientRegistrationConfig,
+    extendDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, readDynamicClientRegistration(env)),
+  );
 
   const crossAppAccess = readCrossAppAccess(env);
   if (crossAppAccess.allowedAudiences.length > 0) {

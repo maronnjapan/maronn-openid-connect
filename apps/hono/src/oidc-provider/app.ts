@@ -8,13 +8,14 @@ import {
   type ClientResolver,
   type ConsentResolver,
   type JwkSet,
-  type SessionResolver,
   type SigningKey,
   type SigningKeyProvider,
   type TokenClientResolver,
 } from '@maronn-openid-connect/core';
 import { createProviderConfig, type ProviderConfig } from './config.js';
 import { createCorsMiddleware } from './cors.js';
+import type { BaseProviderDependencies, ProviderDependencies } from './dependencies.js';
+import type { ProviderEdge, ProviderStoresFactory, SessionRequestInputOption } from './edge.js';
 import {
   createClientKeyResolver,
   createClientResolver,
@@ -24,6 +25,7 @@ import {
 import { authorizePage } from './endpoints/authorize/page.js';
 import { consentPage } from './endpoints/consent/page.js';
 import { discoveryApp } from './endpoints/discovery/pipeline.js';
+import { PROVIDER_DEPENDENCIES_KEY, PROVIDER_EDGE_KEY } from './endpoints/handler.js';
 import { jwksApp } from './endpoints/jwks/pipeline.js';
 import { loginPage } from './endpoints/login/page.js';
 import { tokenApp } from './endpoints/token/pipeline.js';
@@ -31,7 +33,8 @@ import { userinfoApp } from './endpoints/userinfo/pipeline.js';
 import { features } from './features/enabled.js';
 import { applyContextOf, corsHeadersOf, routesOf, type FeatureRoute } from './features/feature.js';
 import { createStoreResolvers } from './resolvers.js';
-import type { ProviderStores, ProviderStoresFactory } from './store.js';
+import type { ProviderSessionResolver } from './session.js';
+import type { ProviderStores } from './store.js';
 import { createViews, type Views } from './views.js';
 
 /**
@@ -98,10 +101,20 @@ export interface OidcProviderOptions {
   outboundFetch?: typeof fetch;
   /**
    * Session resolver used for SSO / prompt=none / max_age
-   * (OIDC Core 1.0 Section 3.1.2.1 / 3.1.2.3).
+   * (OIDC Core 1.0 Section 3.1.2.1 / 3.1.2.3). It takes the values the edge
+   * took out of the request (SessionRequestInput, session.ts: the Cookie
+   * header and what the app added), not the request itself.
    * Defaults to the cookie-based browser session resolver in resolvers.ts.
    */
-  sessionResolver?: SessionResolver;
+  sessionResolver?: ProviderSessionResolver;
+  /**
+   * Takes the members an app added to SessionRequestInput (session.ts) out of
+   * the request, for the session resolver. Not needed until a member is
+   * added; from then on the type of createApp() / applyOidc() requires it
+   * (SessionRequestInputOption, edge.ts). The Cookie header is always passed
+   * to the resolver, without this function.
+   */
+  customSessionRequestInputOf?: ProviderEdge['customSessionRequestInputOf'];
   /**
    * Consent resolver used by prompt=none to confirm prior consent without UI
    * (OIDC Core 1.0 Section 3.1.2.1).
@@ -141,6 +154,13 @@ export interface OidcProviderOptions {
    */
   views?: Partial<Views>;
 }
+
+/**
+ * The argument of createApp() and applyOidc(): the options, with
+ * customSessionRequestInputOf required once the app has added a member to
+ * SessionRequestInput (session.ts).
+ */
+export type OidcProviderAppOptions = OidcProviderOptions & SessionRequestInputOption;
 
 /**
  * 署名鍵の集合を検証し、使えない集合なら例外を投げる。
@@ -232,7 +252,7 @@ function endpointMethods(routes: readonly FeatureRoute[]): Map<string, readonly 
  * HTTP メソッドの検査とリクエストコンテキストの設定は、OP のパスとその下のパスにだけ適用する。
  * そのため、`applyOidc()` のあとにアプリが加えたルートには影響しない。
  */
-export function createApp(options: OidcProviderOptions): Hono<{ Variables: Record<string, any> }> {
+export function createApp(options: OidcProviderAppOptions): Hono<{ Variables: Record<string, any> }> {
   // 呼び出すたびに新しいルーターを作る。
   // インスタンスをモジュールの最上位に置くと、2 回目以降の `createApp()` が、ルートの確定したマッチャーを使い回すうえ、最初の呼び出しのミドルウェアとオプションも引き継いでしまう。
   const app = new Hono<{ Variables: Record<string, any> }>();
@@ -299,84 +319,167 @@ export function createApp(options: OidcProviderOptions): Hono<{ Variables: Recor
   return app;
 }
 
+/** The registered signing key sets of the provider, by what they sign. */
+export interface ProviderSigningKeys {
+  signingKeys: SigningKey[];
+  idTokenSigningKeys: SigningKey[];
+  userinfoSigningKeys: SigningKey[];
+}
+
+/**
+ * The values of a request that need the execution environment (the database
+ * connection of db/, the `storage` option), which the edge builds and hands
+ * to createProviderDependencies().
+ */
+export interface ProviderRuntime extends ProviderSigningKeys {
+  /** The stores of the request: the `storage` option, or the stores of db/. */
+  stores: ProviderStores;
+  /** The registered clients: the `clientResolver` option, or the clients of db/. */
+  clientResolver: ClientResolver;
+  /** The public keys of the clients: the `clientKeyResolver` option, or the keys of db/. */
+  clientKeyResolver: ClientKeyResolver;
+}
+
+/**
+ * 用途ごとの署名鍵の集合を読み込み、検証して返す。
+ *
+ * 返すのは、汎用（`signingKeys`）、ID トークン用（`idTokenSigningKeys`）、UserInfo 用（`userinfoSigningKeys`）の三つの集合である。
+ * 用途ごとのプロバイダが渡されていなければ、代わりに `signingKeyProvider` を使う。
+ * プロバイダが投げたとき、または読み込んだ集合が `validateSigningKeySet()` の検証に通らないときは、その `Error` がそのまま伝わる。
+ *
+ * @spec OIDC Core 1.0 §10.1
+ */
+export async function loadSigningKeys(options: OidcProviderOptions): Promise<ProviderSigningKeys> {
+  // 各プロバイダは、登録した鍵の集合を返す。
+  // 新しいトークンには集合の最初の鍵で署名し、すべての鍵を JWKS エンドポイントで公開するので、ローテーションで外した鍵や別のアルゴリズムの鍵の署名も検証できる。
+  const signingKeys = await options.signingKeyProvider.getSigningKeys();
+  // 用途ごとのプロバイダが渡されていなければ、代わりに `signingKeyProvider` を使う。
+  const idProvider = options.idTokenSigningKeyProvider ?? options.signingKeyProvider;
+  const idTokenSigningKeys = await idProvider.getSigningKeys();
+  const uiProvider = options.userinfoSigningKeyProvider ?? options.signingKeyProvider;
+  const userinfoSigningKeys = await uiProvider.getSigningKeys();
+  validateSigningKeySet(signingKeys);
+  validateSigningKeySet(idTokenSigningKeys, true);
+  validateSigningKeySet(userinfoSigningKeys);
+  return { signingKeys, idTokenSigningKeys, userinfoSigningKeys };
+}
+
+/**
+ * OP の依存を一つのオブジェクトに組み立てて返す。
+ *
+ * 入れるのは、設定、用途ごとの署名鍵の集合、ストア、ストアの上に作ったリゾルバ、クライアントのリゾルバ、各機能の `context` フックが返す値などである。
+ * オプションでリゾルバが渡されていれば、既定のものの代わりにそれを使う。
+ * クライアントの鍵のリゾルバはそのまま入れ、`jwks_uri` の扱いはエンドポイントが呼ぶ `getClientKeyResolver()` に置く。
+ * 既定の認証と ID トークンの検証鍵も、使う側で型のあるストアと署名鍵から読む。
+ *
+ * 実行環境の値が要るもの（署名鍵、ストア、`db/` のクライアント）は `runtime` で受け取るので、この関数はリクエストコンテキストを読まない。
+ * ビューは画面の部品なので、ここには入れない。
+ */
+export async function createProviderDependencies(
+  options: OidcProviderOptions,
+  runtime: ProviderRuntime,
+): Promise<ProviderDependencies> {
+  const { stores, clientResolver } = runtime;
+  const storeResolvers = createStoreResolvers(stores);
+
+  const deps: BaseProviderDependencies = {
+    // 用途ごとに、登録された鍵の集合を入れる。
+    signingKeys: runtime.signingKeys,
+    idTokenSigningKeys: runtime.idTokenSigningKeys,
+    userinfoSigningKeys: runtime.userinfoSigningKeys,
+
+    config: createProviderConfig(options.config),
+    clientResolver,
+    // `tokenClientResolver` が渡されていなければ、`clientResolver` をクライアント認証にも使う。
+    // `db/` のリゾルバは両方のインターフェースを満たす。`clientResolver` だけを渡すアプリも、認証に使う情報を含むクライアントを返す。
+    tokenClientResolver: options.tokenClientResolver ?? (clientResolver as ClientResolver & TokenClientResolver),
+    clientKeyResolver: runtime.clientKeyResolver,
+    outboundFetch: options.outboundFetch,
+    stores,
+    transactionStore: stores.transactionStore,
+    authCodeStore: stores.authCodeStore,
+    accessTokenStore: stores.accessTokenStore,
+    refreshTokenStore: stores.refreshTokenStore,
+    authSessionStore: stores.authSessionStore,
+    browserSessionStore: stores.browserSessionStore,
+    userStore: stores.userStore,
+    // private_key_jwt のクライアントアサーションの使用済みの `jti`（client-auth.ts。OIDC Core 1.0 §9）。
+    clientAssertionJtiStore: stores.clientAssertionJtiStore,
+    authCodeResolver: storeResolvers.authorizationCodeResolver,
+    accessTokenResolver: storeResolvers.accessTokenResolver,
+    userClaimsResolver: storeResolvers.userClaimsResolver,
+    refreshTokenResolver: storeResolvers.refreshTokenResolver,
+    authenticationSessionResolver: storeResolvers.authenticationSessionResolver,
+
+    // `acrResolver` が渡されていれば入れる。
+    // 渡されていなければ、トークンエンドポイントは、要求された `acr_values` のうち最も優先されるものをトークンに入れる。
+    ...(options.acrResolver ? { acrResolver: options.acrResolver } : {}),
+    // `id_token_hint` を検証する JWKS のプロバイダを入れる。
+    // 渡されていなければ OP 自身の ID トークンの署名鍵を使うので、OP が発行した ID トークンを `id_token_hint` として検証できる（OIDC Core 1.0 §3.1.2.2）。
+    jwksProvider: options.jwksProvider,
+    // セッションと同意のリゾルバを入れる。
+    // 渡されていなければ、Cookie のセッションとストアの同意を読む既定のリゾルバを使うので、設定しなくても `prompt=none`、`max_age`、SSO が動く（OIDC Core 1.0 §3.1.2.1、§3.1.2.3）。
+    sessionResolver: options.sessionResolver ?? storeResolvers.sessionResolver,
+    consentResolver: options.consentResolver ?? storeResolvers.consentResolver,
+  };
+
+  // 各機能が自分のステップのために加える値を、`features/enabled.ts` の順に重ねる。
+  return applyContextOf(features, { deps, options, stores });
+}
+
+/**
+ * 縁に置く値（`edge.ts` の `ProviderEdge`）を、オプションから組み立てて返す。
+ *
+ * `customSessionRequestInputOf` は、オプションで渡されていればそれを使う。
+ * 渡されていなければ、空のオブジェクトを返す関数を使う。
+ * アプリが `SessionRequestInput` に値を足していないあいだは、取り出す値がないためである。
+ */
+export function createProviderEdge(options: Pick<OidcProviderOptions, 'customSessionRequestInputOf'>): ProviderEdge {
+  return { customSessionRequestInputOf: options.customSessionRequestInputOf ?? emptySessionRequestInput };
+}
+
+/**
+ * アプリが `SessionRequestInput` に足した値がないときの、空の値を返す。
+ *
+ * 型の上では、足した値があるときは `customSessionRequestInputOf` が必須になる（`edge.ts` の `SessionRequestInputOption`）ので、この関数は足した値がないときにだけ使われる。
+ */
+function emptySessionRequestInput(): ReturnType<ProviderEdge['customSessionRequestInputOf']> {
+  return {} as ReturnType<ProviderEdge['customSessionRequestInputOf']>;
+}
+
 /**
  * エンドポイント用の値をリクエストコンテキストに入れる。
  *
- * `c.set()` で入れるのは、設定、用途ごとの署名鍵の集合、ストア、ストアの上に作ったリゾルバ、クライアントのリゾルバ、ビュー、各機能のコンテキストのフックが返す値などである。
- * オプションでリゾルバやストアが渡されていれば、`db/` のものの代わりにそれを使う。
- * クライアントの鍵のリゾルバはそのまま入れ、`jwks_uri` の扱いはエンドポイントが呼ぶ `getClientKeyResolver()` に置く。
- * 既定の認証と ID トークンの検証鍵も、使う側で型のあるストアと署名鍵から読む。
+ * OP の依存を `createProviderDependencies()` で一つのオブジェクトに組み立て、`c.set('provider', …)` で入れる。
+ * ハンドラーは `dependenciesOf()`（`endpoints/handler.ts`）でそれを取り出し、ステップに渡す。
+ * ストアとクライアントのリゾルバは、オプションで渡されていればそれを、なければリクエストのデータベース（`db/`）のものを使う。
+ * リクエストを読む関数を持つ縁の値（`createProviderEdge()`）は、依存とは別に `c.set('providerEdge', …)` で入れ、ハンドラーは `edgeOf()` で取り出す。
+ * ビューは画面の部品なので依存には入れず、`c.set('views', …)` で入れる。
+ * リクエストコンテキストに入れるのはこの三つだけで、依存の項目を一つずつは入れない。
  *
  * 署名鍵を読み込めないとき、または読み込んだ集合が `validateSigningKeySet()` の検証に通らないときは、何も入れずに `server_error` の 503 のレスポンスを返す。
  * 呼び出し側は、そのレスポンスで応答する。
  * それ以外のときは `undefined` を返す。
  */
 export async function setRequestContext(c: any, options: OidcProviderOptions): Promise<Response | undefined> {
-  // 各プロバイダは、登録した鍵の集合を返す。
-  // 新しいトークンには集合の最初の鍵で署名し、すべての鍵を JWKS エンドポイントで公開するので、ローテーションで外した鍵や別のアルゴリズムの鍵の署名も検証できる。
-  let signingKeys: SigningKey[];
-  let idTokenSigningKeys: SigningKey[];
-  let userinfoSigningKeys: SigningKey[];
+  let signingKeys: ProviderSigningKeys;
   try {
-    signingKeys = await options.signingKeyProvider.getSigningKeys();
-    // 用途ごとのプロバイダが渡されていなければ、代わりに `signingKeyProvider` を使う。
-    const idProvider = options.idTokenSigningKeyProvider ?? options.signingKeyProvider;
-    idTokenSigningKeys = await idProvider.getSigningKeys();
-    const uiProvider = options.userinfoSigningKeyProvider ?? options.signingKeyProvider;
-    userinfoSigningKeys = await uiProvider.getSigningKeys();
-    validateSigningKeySet(signingKeys);
-    validateSigningKeySet(idTokenSigningKeys, true);
-    validateSigningKeySet(userinfoSigningKeys);
+    signingKeys = await loadSigningKeys(options);
   } catch {
     return c.json({ error: 'server_error', error_description: 'Failed to load signing key' }, 503);
   }
   const stores = await resolveProviderStores(options.storage, c);
-  const storeResolvers = createStoreResolvers(stores);
-  const clientResolver = options.clientResolver ?? createClientResolver(createDatabase(c));
+  const deps = await createProviderDependencies(options, {
+    ...signingKeys,
+    stores,
+    clientResolver: options.clientResolver ?? createClientResolver(createDatabase(c)),
+    clientKeyResolver: options.clientKeyResolver ?? createClientKeyResolver(createDatabase(c)),
+  });
 
-  // 用途ごとに、登録された鍵の集合を入れる。
-  c.set('signingKeys', signingKeys);
-  c.set('idTokenSigningKeys', idTokenSigningKeys);
-  c.set('userinfoSigningKeys', userinfoSigningKeys);
-
-  c.set('config', createProviderConfig(options.config));
-  c.set('clientResolver', clientResolver);
-  c.set('tokenClientResolver', options.tokenClientResolver ?? clientResolver);
-  c.set('clientKeyResolver', options.clientKeyResolver ?? createClientKeyResolver(createDatabase(c)));
-  c.set('outboundFetch', options.outboundFetch);
-  c.set('stores', stores);
-  c.set('transactionStore', stores.transactionStore);
-  c.set('authCodeStore', stores.authCodeStore);
-  c.set('accessTokenStore', stores.accessTokenStore);
-  c.set('refreshTokenStore', stores.refreshTokenStore);
-  c.set('authSessionStore', stores.authSessionStore);
-  c.set('browserSessionStore', stores.browserSessionStore);
-  c.set('userStore', stores.userStore);
-  // private_key_jwt のクライアントアサーションの使用済みの `jti`（client-auth.ts。OIDC Core 1.0 §9）。
-  c.set('clientAssertionJtiStore', stores.clientAssertionJtiStore);
-  c.set('authCodeResolver', storeResolvers.authorizationCodeResolver);
-  c.set('accessTokenResolver', storeResolvers.accessTokenResolver);
-  c.set('userClaimsResolver', storeResolvers.userClaimsResolver);
-  c.set('refreshTokenResolver', storeResolvers.refreshTokenResolver);
-  c.set('authenticationSessionResolver', storeResolvers.authenticationSessionResolver);
-
-  // `acrResolver` が渡されていれば入れる。
-  // 渡されていなければ、トークンエンドポイントは、要求された `acr_values` のうち最も優先されるものをトークンに入れる。
-  if (options.acrResolver) {
-    c.set('acrResolver', options.acrResolver);
-  }
-  // `id_token_hint` を検証する JWKS のプロバイダを入れる。
-  // 渡されていなければ OP 自身の ID トークンの署名鍵を使うので、OP が発行した ID トークンを `id_token_hint` として検証できる（OIDC Core 1.0 §3.1.2.2）。
-  c.set('jwksProvider', options.jwksProvider);
-  // セッションと同意のリゾルバを入れる。
-  // 渡されていなければ、Cookie のセッションとストアの同意を読む既定のリゾルバを使うので、設定しなくても `prompt=none`、`max_age`、SSO が動く（OIDC Core 1.0 §3.1.2.1、§3.1.2.3）。
-  c.set('sessionResolver', options.sessionResolver ?? storeResolvers.sessionResolver);
-  c.set('consentResolver', options.consentResolver ?? storeResolvers.consentResolver);
+  c.set(PROVIDER_DEPENDENCIES_KEY, deps);
+  c.set(PROVIDER_EDGE_KEY, createProviderEdge(options));
   // 既定のビューを、オプションで渡された画面（ログイン、同意、エラー、機能の画面）で上書きしたものを入れる。
   c.set('views', createViews(options.views));
-
-  // 各機能が自分のステップのために加える値を、`features/enabled.ts` の順に入れる。
-  await applyContextOf(features, { c, options, stores });
   return undefined;
 }
 

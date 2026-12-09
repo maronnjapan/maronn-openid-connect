@@ -170,7 +170,7 @@ export function renderStep(map: OpMap, endpoint: FlowEndpoint, step: FlowStep, d
     if (card.spec !== undefined) lines.push(`   spec: ${card.spec.join(', ')}`);
     if (card.throws !== undefined) lines.push(`   throws: ${card.throws.join(', ')}`);
   } else {
-    lines.push(`${step.function}()  (a block of ${step.module ?? 'the Route Handler'}, not a function of its own)`);
+    lines.push(`${step.function}()  (not in the function catalog)`);
   }
   if (step.calls.length === 0 && (step.dynamicCalls ?? []).length === 0) {
     lines.push('   calls no function of the catalog');
@@ -183,8 +183,7 @@ export function renderStep(map: OpMap, endpoint: FlowEndpoint, step: FlowStep, d
 
 /** The step a card is used by, as one line: `⇐ step [id] of METHOD /path (flag)`. */
 function useLine(map: OpMap, use: StepUse): string {
-  const what = use.framework === 'nextjs' ? 'block' : 'step';
-  const how = use.as === 'function' ? `the function of ${what}` : `called by ${what}`;
+  const how = use.as === 'function' ? 'the function of step' : 'called by step';
   const where = use.framework === undefined ? '' : `  [${use.framework}${use.step.module === undefined ? '' : ` ${use.step.module}`}]`;
   return `⇐ ${how} [${use.step.id}] of ${methods(use.endpoint)} ${use.endpoint.path}  (${flagOf(map, (use.step.feature ?? use.endpoint.feature) as string | undefined)})${where}`;
 }
@@ -235,8 +234,8 @@ export interface RenderFunctionOptions {
   /**
    * The flows with every feature, to say which step of which feature uses the
    * function: the one of the map's framework (or of the hono source), and the
-   * Next.js one when no framework was given, since its blocks call functions
-   * of their own.
+   * Next.js one when no framework was given, since its steps are the functions
+   * of its own source.
    */
   everything: { flow: OpFlow; framework?: string }[];
 }

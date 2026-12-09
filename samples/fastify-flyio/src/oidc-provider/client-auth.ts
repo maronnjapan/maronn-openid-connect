@@ -26,9 +26,13 @@ import {
   type PresentedClientCredentials,
   type TokenClientInfo,
 } from '@maronn-openid-connect/core';
-import { getClientKeyResolver } from './client-jwks-uri.js';
+import { getClientKeyResolver, type GetClientKeyResolverDependencies } from './client-jwks-uri.js';
 import type { ProviderConfig } from './config.js';
 import type { ClientAssertionJtiStorage } from './store.js';
+import type { ProviderDependencies } from './dependencies.js';
+
+/** {@link verifyPresentedClientCredential} が読む依存。 */
+export type VerifyPresentedClientCredentialDependencies = VerifyPrivateKeyJwtAssertionDependencies;
 
 /**
  * クライアントが提示した認証情報を、使われた認証方式に応じて確かめる。
@@ -44,18 +48,21 @@ import type { ClientAssertionJtiStorage } from './store.js';
  * @throws {TokenError} `invalid_client`: シークレットが一致しないとき、またはアサーションを検証できないか使用済みのとき
  */
 export async function verifyPresentedClientCredential(
-  c: any,
+  deps: VerifyPresentedClientCredentialDependencies,
   client: TokenClientInfo,
   presented: PresentedClientCredentials,
   endpointPath: string,
 ): Promise<void> {
   if (presented.method === 'private_key_jwt') {
-    await verifyPrivateKeyJwtAssertion(c, client, presented.clientAssertion ?? '', endpointPath);
+    await verifyPrivateKeyJwtAssertion(deps, client, presented.clientAssertion ?? '', endpointPath);
     return;
   }
   // `client_secret` を定数時間で比較する（OAuth 2.1 §7.4.1）。
   await verifyClientSecret(client, presented.clientSecret);
 }
+
+/** {@link verifyPrivateKeyJwtAssertion} が読む依存。 */
+export type VerifyPrivateKeyJwtAssertionDependencies = Pick<ProviderDependencies, 'config' | 'clientAssertionJtiStore'> & GetClientKeyResolverDependencies;
 
 /**
  * `private_key_jwt` のクライアントアサーションを検証し、`jti` を消費する。
@@ -76,13 +83,13 @@ export async function verifyPresentedClientCredential(
  * @throws {TokenError} `invalid_client`: アサーションの形式、`alg`、クレーム、鍵、署名のどれかが正しくないとき、`jwks_uri` から鍵を取得できないとき、または使用済みのとき
  */
 export async function verifyPrivateKeyJwtAssertion(
-  c: any,
+  deps: VerifyPrivateKeyJwtAssertionDependencies,
   client: TokenClientInfo,
   clientAssertion: string,
   endpointPath: string,
 ): Promise<void> {
-  const config: ProviderConfig = c.get('config');
-  const jtiStore: ClientAssertionJtiStorage = c.get('clientAssertionJtiStore');
+  const config: ProviderConfig = deps.config;
+  const jtiStore: ClientAssertionJtiStorage = deps.clientAssertionJtiStore;
 
   // JWS のコンパクト形式を分解し、`alg` を確かめる。
   const decoded = decodeClientAssertion(clientAssertion);
@@ -100,7 +107,7 @@ export async function verifyPrivateKeyJwtAssertion(
   });
 
   // クライアントが `private_key_jwt` の用途に登録した鍵（`jwks_uri` を含む）で署名を検証する。
-  const jwks = await loadClientAssertionKeys(getClientKeyResolver(c), client.clientId, decoded.kid);
+  const jwks = await loadClientAssertionKeys(getClientKeyResolver(deps), client.clientId, decoded.kid);
   await verifyClientAssertionSignature(decoded, jwks);
 
   // 同じアサーションの再利用を拒否する（RFC 7523 §3）。

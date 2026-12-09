@@ -1,12 +1,17 @@
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 import './config';
 
 /**
- * The refresh_token grant (OAuth 2.1 §4.3), offline_access (OIDC Core 1.0 §11)
- * and refresh token rotation. The token endpoint calls it in its
- * (feature: refresh-token) blocks. With refreshTokenRotationEnabled
- * (./config.ts) false, the refresh_token grant issues no new refresh token
- * and leaves the presented one usable.
+ * Refresh tokens (OAuth 2.1 §4.3 / §6, OIDC Core 1.0 §11 / §12).
+ *
+ * The token endpoint accepts the refresh_token grant, and issues, rotates and
+ * revokes refresh tokens in the blocks of token/route.ts that
+ * name this feature. offline_access is advertised, and the authorization
+ * endpoint grants it (with prompt=consent) only because this feature answers
+ * the refresh_token grant. Without the feature the grant is rejected with
+ * unsupported_grant_type and offline_access is never granted.
+ * With refreshTokenRotationEnabled (./config.ts) false, the refresh_token
+ * grant issues no new refresh token and leaves the presented one usable.
  */
 export const refreshToken = defineFeature({
   id: 'refresh-token',

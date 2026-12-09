@@ -84,7 +84,7 @@ export async function loadCli(cliDist: string): Promise<Cli> {
   const flows: Cli['flows'] = {};
   let shared: { commands: MapCommand[]; features: MapFeature[] } | undefined;
   for (const framework of frameworks) {
-    const flow = annotateFlowModules(buildOpFlow({ features }), framework);
+    const flow = annotateFlowModules(buildOpFlow({ features, framework }), framework);
     const map = buildOpMap({ flow, framework, functions: project.catalog, frameworks });
     flows[framework] = map.flow;
     shared ??= { commands: map.commands, features: map.features };

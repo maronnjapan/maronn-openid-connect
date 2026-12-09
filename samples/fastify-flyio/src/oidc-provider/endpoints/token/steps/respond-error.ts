@@ -1,4 +1,5 @@
 import { TokenError } from '@maronn-openid-connect/core';
+import type { EndpointResponse } from '../../response.js';
 import { TokenEndpointError } from '../response.js';
 import { respondToken } from './respond.js';
 import { step } from '../../step.js';
@@ -29,19 +30,19 @@ export const meta = step({
  * @spec RFC 6750 §3
  * @spec OAuth 2.1 §5.2
  */
-export function respondTokenError(c: any, error: unknown): Response {
+export function respondTokenError(error: unknown): EndpointResponse {
   // ステップがレスポンス全体を決めたエラー（不正なリクエスト、サーバーの設定の誤り、機能が扱うグラントのエラー）には、そのレスポンスをそのまま返す。
   if (error instanceof TokenEndpointError) {
-    return respondToken(c, error.response);
+    return respondToken(error.response);
   }
   if (error instanceof TokenError) {
     // 401 のレスポンスには `WWW-Authenticate` ヘッダーを付ける（RFC 6750 §3、OAuth 2.1 §5.2）。
-    return respondToken(c, {
+    return respondToken({
       status: error.statusCode,
       body: { error: error.error, error_description: error.errorDescription },
       headers: error.wwwAuthenticate ? { 'WWW-Authenticate': error.wwwAuthenticate } : undefined,
     });
   }
   // それ以外のエラーには 500 の `server_error` で応答し、このレスポンスもキャッシュさせない（RFC 6749 §5.2）。
-  return respondToken(c, { status: 500, body: { error: 'server_error' } });
+  return respondToken({ status: 500, body: { error: 'server_error' } });
 }

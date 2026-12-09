@@ -1,5 +1,5 @@
 import { raw } from 'hono/html';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   authorizationParams,
   authorizePath,
@@ -14,6 +14,7 @@ import { createApp, type OidcProviderOptions } from '../../app.js';
 import { createClientKeyResolver, createClientResolver } from '../../db/memory/clients.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
+import type { ProviderSessionResolver } from '../../session.js';
 
 /**
  * The provider app on the database, with an error view that prints what it
@@ -94,6 +95,58 @@ describe('authorizePage', () => {
       expect(response.status).toBe(302);
       expect(response.headers.get('Location')).toBe(`https://op.example.com/consent?transaction_id=${(response.headers.get('Set-Cookie') ?? '').split(';')[0]?.split('=')[1]}`);
       expect(response.headers.getSetCookie()).toEqual([transactionCookieOf(db)]);
+    });
+  });
+
+  // The session resolver takes the values of the request the edge read for it, never the request itself.
+  describe('Session resolver', () => {
+    it('should hand the Cookie header of the request to the sessionResolver passed in', async () => {
+      const db = await databaseWithClient();
+      const resolve = vi.fn<ProviderSessionResolver['resolve']>(async () => null);
+      const app = await providerApp(db, { sessionResolver: { resolve } });
+
+      await app.request(requestTo(authorizePath(authorizationParams()), { headers: { Cookie: 'app_session=abc' } }));
+
+      expect(resolve).toHaveBeenCalledWith({ cookie: 'app_session=abc' });
+    });
+
+    it('should hand over a null cookie for a request without a Cookie header', async () => {
+      const db = await databaseWithClient();
+      const resolve = vi.fn<ProviderSessionResolver['resolve']>(async () => null);
+      const app = await providerApp(db, { sessionResolver: { resolve } });
+
+      await app.request(requestTo(authorizePath(authorizationParams())));
+
+      expect(resolve).toHaveBeenCalledWith({ cookie: null });
+    });
+
+    it('should add what customSessionRequestInputOf takes out of the request', async () => {
+      const db = await databaseWithClient();
+      const resolve = vi.fn<ProviderSessionResolver['resolve']>(async () => null);
+      const app = await providerApp(db, {
+        sessionResolver: { resolve },
+        customSessionRequestInputOf: (request) => ({ forwardedUser: request.headers.get('X-Forwarded-User') }),
+      });
+
+      await app.request(
+        requestTo(authorizePath(authorizationParams()), {
+          headers: { Cookie: 'app_session=abc', 'X-Forwarded-User': 'alice' },
+        }),
+      );
+
+      expect(resolve).toHaveBeenCalledWith({ forwardedUser: 'alice', cookie: 'app_session=abc' });
+    });
+
+    it('should sign the End-User in with the session the sessionResolver returns', async () => {
+      const db = await databaseWithClient();
+      const app = await providerApp(db, {
+        sessionResolver: { resolve: async () => ({ subject: SUBJECT, authTime: Math.floor(Date.now() / 1000) - 10 }) },
+      });
+
+      const response = await app.request(requestTo(authorizePath(authorizationParams())));
+
+      expect(response.status).toBe(302);
+      expect(new URL(response.headers.get('Location') ?? '').pathname).toBe('/consent');
     });
   });
 

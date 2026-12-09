@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { providerContext, TEST_ISSUER } from '../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../test-support/context.js';
 import { createProviderConfig } from '../../config.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { registerUser } from '../../db/memory/users.js';
@@ -39,32 +39,32 @@ describe('ciba', () => {
 
   describe('context', () => {
     it('should put both CIBA stores into the request context', async () => {
-      const { c } = await providerContext();
+      const { deps } = await providerDependencies();
 
-      expect(c.get('cibaAuthenticationRequestStore')).toBe(cibaAuthenticationRequestStore);
-      expect(c.get('cibaLoginTransactionStore')).toBe(cibaLoginTransactionStore);
+      expect(deps.cibaAuthenticationRequestStore).toBe(cibaAuthenticationRequestStore);
+      expect(deps.cibaLoginTransactionStore).toBe(cibaLoginTransactionStore);
     });
 
     // CIBA Core 1.0 §7.1: by default the login_hint is a username of the user store.
     it('should resolve a login_hint naming a user of the user store to that subject by default', async () => {
       const db = createEmptyDatabase();
       await registerUser(db, { sub: 'alice' });
-      const { c } = await providerContext({ db });
+      const { deps } = await providerDependencies({ db });
 
-      expect(await c.get('cibaUserResolver')('alice')).toEqual({ subject: 'alice' });
+      expect(await deps.cibaUserResolver('alice')).toEqual({ subject: 'alice' });
     });
 
     it('should resolve a login_hint naming no user to null by default', async () => {
-      const { c } = await providerContext();
+      const { deps } = await providerDependencies();
 
-      expect(await c.get('cibaUserResolver')('nobody')).toBeNull();
+      expect(await deps.cibaUserResolver('nobody')).toBeNull();
     });
 
     it('should use the cibaUserResolver option instead of the default', async () => {
       const cibaUserResolver = (loginHint: string) => ({ subject: 'by-email:' + loginHint });
-      const { c } = await providerContext({ options: { cibaUserResolver } });
+      const { deps } = await providerDependencies({ options: { cibaUserResolver } });
 
-      expect(c.get('cibaUserResolver')).toBe(cibaUserResolver);
+      expect(deps.cibaUserResolver).toBe(cibaUserResolver);
     });
   });
 });

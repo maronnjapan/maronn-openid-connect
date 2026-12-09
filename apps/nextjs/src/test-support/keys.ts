@@ -2,8 +2,7 @@
  * Signing keys for the tests: generated once per key id and reused, because
  * an RSA key pair takes a moment to generate.
  */
-import type { SigningKey } from '@maronn-openid-connect/core';
-import type { ProviderSigningKeys, SigningKeySet } from '../app/_oidc-provider/provider';
+import type { SigningKey, SigningKeyProvider } from '@maronn-openid-connect/core';
 
 const rs256Keys = new Map<string, Promise<SigningKey>>();
 const es256Keys = new Map<string, Promise<SigningKey>>();
@@ -33,9 +32,13 @@ export function es256Key(keyId = 'test-es256-key'): Promise<SigningKey> {
   return key;
 }
 
-/** The signing keys of provider.ts with the same key set for every purpose. */
-export function providerSigningKeys(...keys: SigningKeySet): ProviderSigningKeys {
-  return { general: keys, idToken: keys, userinfo: keys };
+/** A SigningKeyProvider that returns the given keys. */
+export function staticKeyProvider(...signingKeys: SigningKey[]): SigningKeyProvider {
+  return {
+    async getSigningKeys() {
+      return signingKeys;
+    },
+  };
 }
 
 async function generateKey(

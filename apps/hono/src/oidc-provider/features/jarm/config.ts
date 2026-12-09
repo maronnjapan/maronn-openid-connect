@@ -22,9 +22,10 @@
  * returns tokens, such as the Implicit Flow's, is never JWT-secured here).
  */
 import { assertJarmLifetimeSeconds } from '@maronn-openid-connect/experimental/jarm';
+import { shared } from '../../shared.js';
 
-export const jarmConfig = {
+export const jarmConfig = shared('jarmConfig', () => ({
   jarmResponseLifetimeSeconds: 60,
-};
+}));
 
 assertJarmLifetimeSeconds(jarmConfig.jarmResponseLifetimeSeconds);

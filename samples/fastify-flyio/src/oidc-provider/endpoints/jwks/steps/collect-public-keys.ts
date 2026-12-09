@@ -1,4 +1,5 @@
 import type { SigningKey } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { step } from '../../step.js';
 
 export const meta = step({
@@ -15,15 +16,12 @@ export const meta = step({
 /**
  * 登録したすべての署名鍵を集めて返す。
  *
- * 用途ごとの鍵の集合（リクエストコンテキストの `signingKeys`、`idTokenSigningKeys`、`userinfoSigningKeys`）を、この順につないで返す。
- * 設定されていない集合は空として扱う。
+ * 用途ごとの鍵の集合（OP の依存の `signingKeys`、`idTokenSigningKeys`、`userinfoSigningKeys`）を、この順につないで返す。
  *
  * 入れ替えで使わなくなった鍵も含めてすべて公開するので、その鍵で署名したトークンは、有効期限が切れるまで検証できる。
  */
-export function collectPublishedKeys(c: any): SigningKey[] {
-  return [
-    ...((c.get('signingKeys') as SigningKey[] | undefined) ?? []),
-    ...((c.get('idTokenSigningKeys') as SigningKey[] | undefined) ?? []),
-    ...((c.get('userinfoSigningKeys') as SigningKey[] | undefined) ?? []),
-  ];
+export function collectPublishedKeys(
+  deps: Pick<ProviderDependencies, 'signingKeys' | 'idTokenSigningKeys' | 'userinfoSigningKeys'>,
+): SigningKey[] {
+  return [...deps.signingKeys, ...deps.idTokenSigningKeys, ...deps.userinfoSigningKeys];
 }

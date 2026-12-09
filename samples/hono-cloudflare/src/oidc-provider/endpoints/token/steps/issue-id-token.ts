@@ -6,6 +6,7 @@ import {
   type ValidatedTokenRequest,
 } from '@maronn-openid-connect/core';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'issue-id-token',
@@ -31,7 +32,7 @@ export const meta = step({
  * @spec OIDC Core 1.0 §12.1
  */
 export async function issueIdToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config'>,
   input: {
     idTokenSigningKey: SigningKey;
     accessToken: string;
@@ -45,7 +46,7 @@ export async function issueIdToken(
   },
 ): Promise<string | undefined> {
   const { idTokenSigningKey, accessToken, subject, authTime, nonce, validatedRequest, issuedAt, acr, amr } = input;
-  const config = c.get('config');
+  const config = deps.config;
 
   // ID トークンは、スコープに `openid` があるときだけ発行する。
   // `refresh_token` グラントでも ID トークンを返してよく（MAY）、返すときは最初の認証と同じ `auth_time`、`acr`、`amr` で発行し直す（OIDC Core 1.0 §12、§12.1）。

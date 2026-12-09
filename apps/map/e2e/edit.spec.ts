@@ -55,7 +55,7 @@ test.describe('the flow follows the request as the reader edits it', () => {
     await test.step('the prepared request: previewed at once, through the success way, nothing sent', async () => {
       await expect(previewLine(page)).toContainText('（地図の OP の今の状態のコピーで動かしました。OP の状態は変えていません）');
       await expect(responseLine(page)).toContainText('200 OK');
-      await expect(previewReplayLine(page)).toContainText('終わり方: return respondToken(c, tokenResponse)');
+      await expect(previewReplayLine(page)).toContainText('終わり方: return respondToken(tokenResponse)');
       await expect(flowNode(page, 'アクセストークンを発行する')).toHaveAccessibleName(AHEAD);
       await expect(page.getByRole('combobox', { name: 'コードの道筋' })).toHaveValue('run');
       await expect(exchangeLine(page)).toHaveCount(0);
@@ -85,7 +85,7 @@ test.describe('the flow follows the request as the reader edits it', () => {
 
     await test.step('the code_verifier written back: the success way again, the code still unused', async () => {
       await formValue(page, 'code_verifier').fill(verifier);
-      await expect(previewReplayLine(page)).toContainText('終わり方: return respondToken(c, tokenResponse)');
+      await expect(previewReplayLine(page)).toContainText('終わり方: return respondToken(tokenResponse)');
       await expect(responseLine(page)).toContainText('200 OK');
       await expect(partingNote(page)).toHaveCount(0);
       await expect(flowNode(page, 'アクセストークンを発行する')).toHaveAccessibleName(AHEAD);
@@ -97,7 +97,7 @@ test.describe('the flow follows the request as the reader edits it', () => {
       await runButton(page).click();
       await expect(exchangeLine(page)).toContainText('地図から送った');
       await expect(responseLine(page)).toContainText('200 OK');
-      await expect(replayLine(page)).toContainText('終わり方: return respondToken(c, tokenResponse)');
+      await expect(replayLine(page)).toContainText('終わり方: return respondToken(tokenResponse)');
       await expect(previewLine(page)).toHaveCount(0);
       await expect(mismatchWarning(page)).toHaveCount(0);
       const sent = await exchangeIds(request, workspace);

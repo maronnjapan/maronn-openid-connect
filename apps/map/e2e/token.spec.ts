@@ -18,7 +18,7 @@ test.describe('the flow of the token endpoint', () => {
       await runButton(page).click();
       await expect(responseLine(page)).toContainText('200 OK');
       await expect(requestPanel(page).getByText('✓ ステータスと OAuth のエラーは期待どおり')).toBeVisible();
-      await expect(replayLine(page)).toContainText('終わり方: return respondToken(c, tokenResponse)');
+      await expect(replayLine(page)).toContainText('終わり方: return respondToken(tokenResponse)');
       await expect(mismatchWarning(page)).toHaveCount(0);
     });
 

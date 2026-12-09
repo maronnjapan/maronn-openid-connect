@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { CLIENT_ID, jwtClaimsOf, locationOf, redirectOf, REDIRECT_URI, transactionOf } from '../../../test-support/authorize.js';
-import { providerContext, TEST_ISSUER } from '../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../test-support/context.js';
 import { plainQueryResponse, restoreResponseMode } from './response-mode.js';
 
 describe('restoreResponseMode', () => {
   it('should return undefined for a transaction stored without a response mode', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    expect(restoreResponseMode(c, transactionOf())).toBeUndefined();
+    expect(restoreResponseMode(deps, transactionOf())).toBeUndefined();
   });
 
   // JARM §2.3.1: the restored mode carries the parameters in one signed `response` JWT.
   it('should restore the JARM response mode of a transaction stored with query.jwt', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const responseMode = restoreResponseMode(c, { ...transactionOf(), responseMode: 'query.jwt' });
+    const responseMode = restoreResponseMode(deps, { ...transactionOf(), responseMode: 'query.jwt' });
     const redirectResponse = await responseMode!.respond(REDIRECT_URI, { code: 'code-1', state: 'state-1' });
     expect(redirectResponse).toMatchObject({ method: 'redirect', location: expect.any(String) });
     const location = locationOf(redirectResponse);
@@ -33,9 +33,9 @@ describe('restoreResponseMode', () => {
 
   // Form Post Response Mode §2: the restored mode posts the parameters and iss.
   it('should restore the Form Post Response Mode of a transaction stored with form_post', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const responseMode = restoreResponseMode(c, { ...transactionOf(), responseMode: 'form_post' });
+    const responseMode = restoreResponseMode(deps, { ...transactionOf(), responseMode: 'form_post' });
 
     expect(responseMode!.name).toBe('form_post');
     expect(await responseMode!.respond(REDIRECT_URI, { code: 'code-1', state: 'state-1' })).toEqual({
@@ -46,9 +46,9 @@ describe('restoreResponseMode', () => {
   });
 
   it('should throw for a response mode no enabled feature answers in', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    expect(() => restoreResponseMode(c, { ...transactionOf(), responseMode: 'form_post.jwt' })).toThrow(
+    expect(() => restoreResponseMode(deps, { ...transactionOf(), responseMode: 'form_post.jwt' })).toThrow(
       'No enabled feature answers in the response mode "form_post.jwt"',
     );
   });

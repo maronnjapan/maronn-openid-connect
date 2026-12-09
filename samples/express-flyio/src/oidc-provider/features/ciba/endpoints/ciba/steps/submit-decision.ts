@@ -4,6 +4,7 @@ import { parseSessionId } from '../../../../../cookies.js';
 import { resolveGrantableScopes } from '../../../../../scopes.js';
 import { type CibaOutcome, type CibaDecisionSubmission, verificationFailure } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'submit-decision',
@@ -14,7 +15,7 @@ export const meta = step({
   spec: 'CIBA Core 1.0 §7.1 (authentication device)',
   function: 'submitCibaDecision',
   calls: ['consentResolver.recordConsent', 'consentResolver.recordGrant'],
-  consumes: ['session'],
+  consumes: ['input', 'session'],
   produces: [],
   removable: false,
 });
@@ -23,6 +24,7 @@ export const meta = step({
  * 承認か拒否をリクエストに記録し、完了の結果を返す。
  *
  * `POST /ciba/approve` の処理である。
+ * ストアと同意のリゾルバは依存（`deps`）から、`Cookie` ヘッダーの値とフォームのフィールドは `input`（`request.ts` の `cibaDecisionSubmissionOf()`）から受け取る。
  * 認証リクエストの承認と拒否を決めるステップなので、リクエストの宛先と同じユーザーの OP のセッションと、セッションがあるときにだけ一覧で渡すリクエストごとの `csrf_token` の両方を求める。
  * OP のセッションがなければ `session_required`、`decision` が `approve` でも `deny` でもなければ `invalid_decision` の結果を返す。
  * リクエストが見つからない、期限切れ、決定済み、別のユーザー宛て、`csrf_token` が一致しない、のどれかに当たると、`error`（403）の結果を返す。
@@ -34,14 +36,17 @@ export const meta = step({
  *
  * @spec CIBA Core 1.0 §7.1
  */
-export async function submitCibaDecision(c: any, input: CibaDecisionSubmission): Promise<CibaOutcome> {
+export async function submitCibaDecision(
+  deps: Pick<ProviderDependencies, 'browserSessionStore' | 'cibaAuthenticationRequestStore' | 'consentResolver'>,
+  input: CibaDecisionSubmission,
+): Promise<CibaOutcome> {
   const { authReqId, csrfToken, decision } = input;
 
-  const browserSessionStore = c.get('browserSessionStore');
-  const cibaStore = c.get('cibaAuthenticationRequestStore');
-  const consentResolver = c.get('consentResolver');
+  const browserSessionStore = deps.browserSessionStore;
+  const cibaStore = deps.cibaAuthenticationRequestStore;
+  const consentResolver = deps.consentResolver;
 
-  const sessionId = parseSessionId(c.req.header('Cookie') ?? null);
+  const sessionId = parseSessionId(input.cookie);
   const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
   if (!session) {
     return { kind: 'session_required' };
@@ -55,12 +60,13 @@ export async function submitCibaDecision(c: any, input: CibaDecisionSubmission):
     if (decision === 'approve') {
       // リクエストを承認し、トークンエンドポイントが読む `auth_time`、スコープ、新しい `grantId` を記録する。
       // `subject` と `csrf_token` の検証は、`approveCibaRequest()` の中で行う。
+      const grantId = generateRandomString(32);
       const approved = await approveCibaRequest({
         authReqId,
         subject: session.subject,
         csrfToken,
         authTime: session.authTime,
-        grantId: generateRandomString(32),
+        grantId,
         store: cibaStore,
       });
       // 承認したスコープに、スコープの方針を適用する。
@@ -80,7 +86,8 @@ export async function submitCibaDecision(c: any, input: CibaDecisionSubmission):
         approved.clientId,
         approved.approvedScope ?? approved.scope,
       );
-      await consentResolver?.recordGrant?.(approved.subject, approved.clientId, approved.grantId);
+      // グラント ID には、`approveCibaRequest()` に渡してレコードに記録したものと同じ値を渡す（レコードの型では `grantId` を省略できる）。
+      await consentResolver?.recordGrant?.(approved.subject, approved.clientId, grantId);
       return { kind: 'completed', approved: true, clientId: approved.clientId };
     }
 

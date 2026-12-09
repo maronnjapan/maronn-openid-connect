@@ -29,9 +29,9 @@ export const contribution = contribute({
 
 export const hybridResponseTypeHandler: AuthorizationResponseTypeHandler = {
   names: HYBRID_RESPONSE_TYPES,
-  async respond(c, { transactionId, transaction, session, issuer, responseMode }) {
-    const transactionStore = c.get('transactionStore');
-    const consentResolver = c.get('consentResolver');
+  async respond(deps, { transactionId, transaction, session, issuer, responseMode }) {
+    const transactionStore = deps.transactionStore;
+    const consentResolver = deps.consentResolver;
 
     // transaction.scope is what authenticate-silently / reuse-session left
     // after the scope policy (resolveGrantableScopes in scopes.ts), and the
@@ -41,7 +41,7 @@ export const hybridResponseTypeHandler: AuthorizationResponseTypeHandler = {
 
     // One-time use: the transaction is finished before anything is issued.
     const responseParams = await completeAuthTransaction(transactionId, transaction, transactionStore);
-    const { parameters, grantId } = await issueHybridTokens(c, {
+    const { parameters, grantId } = await issueHybridTokens(deps, {
       responseType: transaction.responseType,
       responseParams,
       session,

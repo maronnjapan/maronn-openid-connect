@@ -5,7 +5,8 @@
 
 import { AuthTransactionError } from '@maronn-openid-connect/core';
 import type { ClientDisplay } from '../../client-display.js';
-import type { ViewResult } from '../../views.js';
+import type { FormPostOrigin, TransactionReference } from '../../cookies.js';
+import type { LoginMethodDisplay } from './login-method.js';
 
 /** What the login form needs: prepared for GET /login and again after a failed attempt. */
 export interface LoginScreen {
@@ -27,9 +28,10 @@ export interface LoginScreen {
   client: ClientDisplay;
   /**
    * The other ways to sign in the features offer (loginMethods of
-   * features/feature.ts), rendered for this transaction.
+   * features/feature.ts): the values each shows for this transaction. The
+   * page renders them (loginMethodViews of features/feature.ts).
    */
-  loginMethods: ViewResult[];
+  loginMethods: LoginMethodDisplay[];
 }
 
 /** A failure the OP shows on its own error page (never redirected to the client). */
@@ -50,8 +52,15 @@ export type LoginOutcome =
   /** Signed in: the OP session cookie(s) to set, then continue to the consent step. */
   | { kind: 'authenticated'; transactionId: string; cookies: string[] };
 
-/** The fields of the login form. */
-export interface LoginSubmission {
+/** What GET /login reads from the request: which transaction the browser points at. */
+export type LoginRequestInput = TransactionReference;
+
+/**
+ * What POST /login reads from the request: which transaction the browser
+ * points at, where the form was sent from, and the fields of the login form.
+ * A field the form did not send is the empty string.
+ */
+export interface LoginSubmission extends TransactionReference, FormPostOrigin {
   transactionId: string;
   /** The stored CSRF token, required as the hidden csrf_token field. */
   csrfToken: string;

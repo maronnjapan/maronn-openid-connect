@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextOf } from '../../../../../test-support/context.js';
-import { RegistrationEndpointError, sendRegistrationResponse } from './response.js';
+import { RegistrationEndpointError, registrationResponseOf } from './response.js';
 
 describe('RegistrationEndpointError', () => {
   it('should take its message from error_description, else from error, else a fixed text', () => {
@@ -14,28 +13,25 @@ describe('RegistrationEndpointError', () => {
   });
 });
 
-describe('sendRegistrationResponse', () => {
-  it('should send a JSON body with its status, the no-store pair and the extra headers', async () => {
-    const response = sendRegistrationResponse(contextOf(), {
+describe('registrationResponseOf', () => {
+  it('should describe a JSON body with its status, the no-store pair and the extra headers', () => {
+    const response = registrationResponseOf({
       status: 400,
       body: { error: 'invalid_redirect_uri' },
       headers: { 'X-Example': 'yes' },
     });
 
-    expect(response.status).toBe(400);
-    expect([
-      response.headers.get('Cache-Control'),
-      response.headers.get('Pragma'),
-      response.headers.get('X-Example'),
-    ]).toEqual(['no-store', 'no-cache', 'yes']);
-    expect(await response.json()).toEqual({ error: 'invalid_redirect_uri' });
+    expect(response).toEqual({
+      status: 400,
+      body: { error: 'invalid_redirect_uri' },
+      headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache', 'X-Example': 'yes' },
+    });
   });
 
-  it('should send no body when the body is null', async () => {
-    const response = sendRegistrationResponse(contextOf(), { status: 401, body: null });
+  // A description without `body` and `text` is a response without a body (sendResponse() of handler.ts).
+  it('should describe no body when the body is null', () => {
+    const response = registrationResponseOf({ status: 401, body: null });
 
-    expect(response.status).toBe(401);
-    expect(response.headers.get('Content-Type')).toBeNull();
-    expect(await response.text()).toBe('');
+    expect(response).toStrictEqual({ status: 401, headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache' } });
   });
 });

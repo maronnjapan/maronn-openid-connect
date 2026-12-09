@@ -8,7 +8,6 @@ import {
   specReferencesOf,
   type FunctionRoot,
 } from '../extract/functions.js';
-import { readRouteBlockCalls, readRouteBlocks } from '../extract/blocks.js';
 import { readFunctionCatalog } from '../extract/templates.js';
 
 const CORE_SOURCE = `
@@ -241,26 +240,6 @@ describe('FunctionProject.spanOf', () => {
 
   it('should give nothing for an unknown id', () => {
     expect(project.spanOf('core:secret.ts#missing')).toBeUndefined();
-  });
-});
-
-describe('readRouteBlockCalls', () => {
-  it('should read the marker lines of a Route Handler with their feature', () => {
-    expect(readRouteBlocks(APP_ROUTE).map(({ id, feature }) => ({ id, feature }))).toEqual([
-      { id: 'parse-request', feature: undefined },
-      { id: 'authenticate-client', feature: 'refresh-token' },
-    ]);
-  });
-
-  it('should give each block the calls between its marker and the next, ending with the handler', () => {
-    const project = analyzeFunctions(roots());
-    const files = roots()[2]?.files as ReadonlyMap<string, string>;
-    expect(readRouteBlockCalls(project, 'nextjs', 'app', files)).toEqual({
-      'token/route.ts': {
-        'parse-request': ['nextjs:app/_oidc-provider/cookies.ts#readCookie'],
-        'authenticate-client': ['core:secret.ts#verifySecretHash'],
-      },
-    });
   });
 });
 

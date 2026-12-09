@@ -3,6 +3,7 @@ import { resolveClientDisplay } from '../../../client-display.js';
 import { resolveGrantableScopes } from '../../../scopes.js';
 import type { ConsentScreen } from '../screen.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'describe-consent-screen',
@@ -26,7 +27,7 @@ export const meta = step({
  * @spec OIDC Dynamic Client Registration 1.0 §2
  */
 export async function describeConsentScreen(
-  c: any,
+  deps: Pick<ProviderDependencies, 'authSessionStore' | 'clientResolver' | 'config'>,
   transactionId: string,
   transaction: AuthTransaction,
 ): Promise<ConsentScreen> {
@@ -34,7 +35,7 @@ export async function describeConsentScreen(
   // サブジェクトは、`/login`（SSO でログイン画面を省いたときは `/authorize`）がこのトランザクションのために保存した認証セッションから読む。
   // 認証セッションがなければ絞り込みに使うサブジェクトがないので、要求されたスコープをそのまま表示する。
   // その場合は、`submitConsent()` が同じ認証セッションの欠落で処理を止める。
-  const authSessionStore = c.get('authSessionStore');
+  const authSessionStore = deps.authSessionStore;
   const consentSession = await authSessionStore.get(transactionId);
   const requestedScopes = transaction.scope.split(' ').filter(Boolean);
   const displayedScopes = consentSession
@@ -46,6 +47,6 @@ export async function describeConsentScreen(
     transactionId,
     csrfToken: transaction.csrfToken,
     scopes: displayedScopes,
-    client: await resolveClientDisplay(c.get('clientResolver'), c.get('config'), transaction.clientId),
+    client: await resolveClientDisplay(deps.clientResolver, deps.config, transaction.clientId),
   };
 }

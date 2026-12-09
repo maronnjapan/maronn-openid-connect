@@ -4,11 +4,11 @@
 
 Hono、Express、Fastify 向けに生成する OP で、ステップとその下の関数が、フレームワークのコンテキスト（`c`）と Web 標準の `Request` / `Response` を受け取らない形にした。
 フレームワークに触れるのは「縁」（ルーティング、ハンドラー、リクエストの値の取り出し、レスポンスの組み立て、画面の描画、依存の組み立て）だけになり、ステップはフレームワークなしで呼べる。
-Next.js 向けの生成物は、この版では変わらない（`_oidc-provider/store.ts` から、使っていなかった型 `ProviderStoresFactory` が消えるだけである）。
+Next.js 向けの生成物は、Route Handler の中身はこの版では変わらず、セッションのリゾルバが受け取る値だけが同じ形に変わる（下の 1 点目）。`_oidc-provider/store.ts` からは、使っていなかった型 `ProviderStoresFactory` が消える。
 
 エンドポイントの応答は変わらない。変わるのは次の点である。
 
-- **`sessionResolver` オプションが受け取る値**。`resolve()` の引数が、`Request` から `SessionRequestInput`（`session.ts`。既定は `{ cookie: string | null }`）に変わる。独自のリゾルバを渡している場合は、`request.headers.get('Cookie')` の代わりに `input.cookie` を読む。Cookie 以外の値でセッションを探すときは、`declare module` で `SessionRequestInput` に項目を足し、その値を `Request` から取り出す関数を `createApp()` / `applyOidc()` の `customSessionRequestInputOf` オプションで渡す。項目を足すと、このオプションは型の上で必須になる。`@maronn-openid-connect/core` は、型引数（`SessionResolver<TInput>`）を持つ版が要る。
+- **セッションのリゾルバ（`sessionResolver`）が受け取る値**。`resolve()` の引数が、`Request` から `SessionRequestInput`（`session.ts`。既定は `{ cookie: string | null }`）に変わる。独自のリゾルバを渡している場合は、`request.headers.get('Cookie')` の代わりに `input.cookie` を読む。Cookie 以外の値でセッションを探すときは、`declare module` で `SessionRequestInput` に項目を足し、その値を `Request` から取り出す関数を渡す。Hono、Express、Fastify では `createApp()` / `applyOidc()` の `customSessionRequestInputOf` オプションで、項目を足すと型の上で必須になる。Next.js では `_oidc-provider/provider.ts` の `customSessionRequestInputOf()` で、既定は空のオブジェクトを返し、項目を足すとその `return` が型検査で落ちる。Next.js の生成物には `_oidc-provider/session.ts` と `_oidc-provider/edge.ts` が加わり、`authorize/route.ts` はリゾルバに `Request` を渡さなくなる。`@maronn-openid-connect/core` は、型引数（`SessionResolver<TInput>`）を持つ版が要る。
 - **機能の `context` フック**。リクエストコンテキスト（`c`）の代わりに、そこまでに組み立てた依存（`ProviderDependencies`）を受け取る。
 - **本文を読む位置**。本文は `Request` から直接 1 回だけ読み、`Content-Type` で拒否するリクエストでも先に本文を読む（応答は変わらない）。Hono の `c.req.text()` のキャッシュを通らないので、OP の前段に本文を読むミドルウェアを置く構成では本文を読めなくなる。そのときは、縁のマッパー（`request.ts`）を `c.req` 経由のものに差し替える。
 - **`POST /register`（`dynamic-client-registration`）のステップ**。ヘッダーで確かめる `[check-request-headers]`（メディアタイプと `Content-Length` の上限、RFC 7591 §3.1）が `[parse-request]` の前に加わる。本文を読む前に拒否する順序と応答は変わらない。`graph` の出力にステップが 1 つ増える。

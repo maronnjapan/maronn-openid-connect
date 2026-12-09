@@ -39,9 +39,11 @@ import {
   createDatabase,
   createProviderStores,
 } from './db';
+import type { ProviderEdge } from './edge';
 import { contextOf } from './feature';
 import { features } from './features';
 import { createStoreResolvers } from './resolvers';
+import type { CustomSessionRequestInput } from './session';
 
 /**
  * Provider configuration. OIDC_ISSUER must be the exact public URL of this app:
@@ -151,8 +153,31 @@ export function getClientKeyResolver(): ClientKeyResolver {
 /** The stores of the authorization flows, on the same database. */
 export const stores = createProviderStores(database);
 
-/** The resolvers core reads authorization codes, tokens, sessions and consent through. */
+/**
+ * The resolvers core reads authorization codes, tokens, sessions and consent
+ * through. The session resolver finds the browser session from the values of
+ * SessionRequestInput (session.ts): the Cookie header by default. To find it
+ * by another value of the request, add a member to SessionRequestInput, take
+ * it out in customSessionRequestInputOf() below and replace
+ * resolvers.sessionResolver with a resolver that reads it.
+ */
 export const resolvers = createStoreResolvers(stores);
+
+/**
+ * `Cookie` ヘッダーのほかにアプリが `SessionRequestInput`（session.ts）へ足した値を、リクエストから取り出して返す。
+ *
+ * 足した値が無いので、空のオブジェクトを返す。
+ * `declare module` で `SessionRequestInput` に項目を足すと、この `return` が型検査で落ちる。
+ * そのときは、足した項目をここでリクエストから取り出して返す。
+ * 値を取り出して返すだけにし、検証や、ストアの参照は書かない（それはリゾルバがする）。同期の関数にする。
+ * `Cookie` ヘッダーの値は、この関数によらず、必ずリゾルバへ渡る。
+ */
+export function customSessionRequestInputOf(_request: Request): CustomSessionRequestInput {
+  return {};
+}
+
+/** The values only the edge uses (edge.ts): the authorization endpoint builds what the session resolver reads with them. */
+export const edge: ProviderEdge = { customSessionRequestInputOf };
 
 /**
  * How access tokens are minted (config.accessTokenFormat): self-contained JWTs

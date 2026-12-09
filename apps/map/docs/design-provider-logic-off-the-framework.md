@@ -212,6 +212,7 @@ Express と Fastify の出力は、Hono のツリーから今までどおり作�
 
 Next.js のツリーは、まだこの形になっていない。
 `route.ts` はブロックを直接書いたままで、`_oidc-provider/` の下のファイルは Hono の共有側と別の内容である。
+先に揃えたのは、セッションのリゾルバが受け取る値だけである（`session.ts` と `resolvers.ts` は Hono と同じ内容で、`authorize/route.ts` は `sessionRequestInputOf(request, edge)` を渡し、`provider.ts` が既定の `customSessionRequestInputOf()` を持つ）。
 許可リストに載っているのは、この未移行の分である。
 
 - `shared-file-missing`、`shared-file-differs`、`shared-file-unpaired`：Hono の共有側のファイルが Next.js に無い、内容が違う、Next.js にだけある
@@ -220,3 +221,9 @@ Next.js のツリーは、まだこの形になっていない。
 
 Next.js を移すときは、`provider.ts` が `ProviderDependencies` と `ProviderEdge` を返すようにし、`route.ts` のブロックを Hono と同じステップ関数の呼び出しに変え、`setResponseHeader()`（`WeakMap`）を `responseHeaders` に置き換える。
 移したファイルは、許可リストから消す。
+
+移す前に決めることが二つある。
+どちらも、共有側のファイルを二つのツリーで同じ内容にするために要る。
+
+- **機能のフック**。共有側のステップは `features/feature.ts` のフック（`discoveryOf()`、`tokenGrantsOf()` など）と `features/enabled.ts` を import する。Next.js は別の形のフック（`_oidc-provider/feature.ts`、`features.ts`）を持つので、同じ相対パスに、ルートの登録を除いた同じ名前のフックを置く必要がある。ディスカバリーのステップもここを通るので、Next.js では「依存とレスポンスだけの最小の例」が単独では成り立たない。
+- **モジュール直下の状態**。Next.js は Route Handler とページ・Server Action でモジュールを別々に読み込むので、Next.js のツリーは、共有したい状態を `shared()`（`globalThis`）に置いている（`features/dpop/nonce.ts` の鍵、`features/jarm/config.ts` などの設定）。Hono のツリーの同じファイルはモジュール変数に置く。同じ内容にするには、状態を依存（`ProviderDependencies`）へ移すか、両方のツリーで同じ置き方にする。

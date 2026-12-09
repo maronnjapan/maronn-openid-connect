@@ -52,6 +52,24 @@ POST で `Content-Type` がフォームなのにボディが `null`（マッパ�
 既定のセッションのリゾルバが、`Request` ではなく `SessionRequestInput` の `cookie` からセッション ID を読む。
 アプリが自分で渡す `sessionResolver` も同じ値を受け取る（生成されたコードの互換性が変わる点）。
 
+## createStoreResolvers <!-- nextjs:app/_oidc-provider/resolvers.ts#createStoreResolvers -->
+
+Next.js の既定のセッションのリゾルバも、`Request` ではなく `SessionRequestInput` の `cookie` からセッション ID を読む。
+`sessionResolver` が受け取る値を、どのフレームワークの生成コードでも同じにするためである。
+`resolvers.ts` と `session.ts` は、Hono のツリーと同じ内容のファイルになった。
+
+## sessionRequestInputOf <!-- nextjs:app/_oidc-provider/edge.ts#sessionRequestInputOf -->
+
+Next.js の認可エンドポイントが、セッションのリゾルバへ渡す値をリクエストから取り出す。
+`Cookie` ヘッダーの値は OP が入れ、ほかの値は `provider.ts` の `customSessionRequestInputOf()` が足す（既定は何も足さない）。
+Hono の `endpoints/authorize/request.ts` の同じ名前のマッパーに当たる。
+Next.js の認可のステップを共有のファイルに移すまでは、縁の `edge.ts` に置く。
+
+## authorize <!-- nextjs:app/authorize/route.ts#authorize -->
+
+`[authenticate-silently]` と `[reuse-session]` のブロックが、セッションのリゾルバに `Request` を渡さず、`sessionRequestInputOf(request, edge)` の値を渡す。
+ブロックの並びと応答は変わらない。
+
 ## idTokenHintJwks <!-- hono:oidc-provider/id-token-hint-jwks.ts#idTokenHintJwks -->
 
 ID トークンの署名鍵は依存の組み立てで必ず読み込まれるので、検証鍵が無いことはない。

@@ -18,8 +18,7 @@
     "apps/nextjs/src/app/_oidc-provider/features/implicit-flow/consent.ts",
     "apps/nextjs/src/app/_oidc-provider/features/jwt-introspection-response/respond.ts",
     "apps/nextjs/src/app/_oidc-provider/features/token-exchange/grant.ts",
-    "apps/nextjs/src/app/_oidc-provider/html.ts",
-    "apps/nextjs/src/app/_oidc-provider/resolvers.ts"
+    "apps/nextjs/src/app/_oidc-provider/html.ts"
   ],
   "shared-file-differs": [
     "apps/nextjs/src/app/_oidc-provider/client-auth.ts",
@@ -55,9 +54,7 @@
     "apps/nextjs/src/app/_oidc-provider/features/request-object/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/rp-initiated-logout/config.ts",
     "apps/nextjs/src/app/_oidc-provider/features/token-exchange/config.ts",
-    "apps/nextjs/src/app/_oidc-provider/resolvers.ts",
-    "apps/nextjs/src/app/_oidc-provider/scopes.ts",
-    "apps/nextjs/src/app/_oidc-provider/store.ts"
+    "apps/nextjs/src/app/_oidc-provider/scopes.ts"
   ],
   "shared-file-missing": [
     "apps/nextjs/src/app/_oidc-provider/dependencies.ts",
@@ -244,8 +241,7 @@
     "apps/nextjs/src/app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts",
     "apps/nextjs/src/app/_oidc-provider/features/rp-initiated-logout/request.ts",
     "apps/nextjs/src/app/_oidc-provider/features/token-exchange/steps/dispatch-token-exchange.ts",
-    "apps/nextjs/src/app/_oidc-provider/id-token-hint-jwks.ts",
-    "apps/nextjs/src/app/_oidc-provider/session.ts"
+    "apps/nextjs/src/app/_oidc-provider/id-token-hint-jwks.ts"
   ],
   "shared-file-unpaired": [
     "apps/nextjs/src/app/_oidc-provider/feature.ts",

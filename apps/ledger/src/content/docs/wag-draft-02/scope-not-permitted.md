@@ -12,11 +12,11 @@ tests:
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › resolveWagDraft02Scope › should reject a scope the policy does not permit with invalid_scope for the administrator'
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › resolveWagDraft02Scope › should return no scope when neither the assertion nor the request names one'
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › resolveWagDraft02Scope › should reject a requested scope when the assertion asserts none'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Permissions › should reject a scope the policy does not permit with invalid_scope'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Permissions › should reject an Agent whose claims map to no permission'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Permissions › should narrow the asserted scopes to the scope parameter'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Permissions › should reject a scope parameter the assertion does not assert with invalid_scope'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Access token › should issue an access token without a scope when neither the assertion nor the request names one'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Permissions › should reject a scope the policy does not permit with invalid_scope'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Permissions › should reject an Agent whose claims map to no permission'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Permissions › should narrow the asserted scopes to the scope parameter'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Permissions › should reject a scope parameter the assertion does not assert with invalid_scope'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Access token › should issue an access token without a scope when neither the assertion nor the request names one'
 agreed: { on: 2026-12-10, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
@@ -51,7 +51,7 @@ agreed: { on: 2026-12-10, how: individual, where: chat, timing: before, chose: �
 
 ## 確かめ方
 
-experimental パッケージのテストと、apps/hono の `redeemWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じステップのファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
+experimental パッケージのテストと、apps/hono の `redeemPresentedWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
 
 ## 合意
 

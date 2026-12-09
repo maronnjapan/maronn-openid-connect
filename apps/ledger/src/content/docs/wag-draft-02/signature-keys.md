@@ -20,8 +20,8 @@ tests:
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/config.test.ts › resolveWagDraft02IssuerKeys › should fail for a registration without keys'
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/config.test.ts › resolveWagDraft02IssuerKeys › should fail when the JWK Set cannot be fetched'
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/config.test.ts › resolveWagDraft02IssuerKeys › should fail when the response is not a JWK Set'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Assertion › should reject an assertion signed with a key that is not registered for its issuer'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Assertion › should reject an assertion that carries its own key'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Assertion › should reject an assertion signed with a key that is not registered for its issuer'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Assertion › should reject an assertion that carries its own key'
 ---
 
 ## したこと
@@ -44,7 +44,7 @@ tests:
 
 ## 確かめ方
 
-experimental パッケージのテストと、apps/hono の `redeemWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じステップのファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
+experimental パッケージのテストと、apps/hono の `redeemPresentedWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
 
 ## 合意
 

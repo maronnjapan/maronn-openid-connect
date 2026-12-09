@@ -25,9 +25,9 @@ tests:
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › matchWagDraft02Registration › should reject an assertion that matches no registration with invalid_grant for the administrator'
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › matchWagDraft02Registration › should reject an assertion without iss with invalid_grant for the platform'
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › matchWagDraft02Registration › should refuse to choose when an assertion matches more than one registration'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Registration › should reject every assertion with invalid_grant while no Workload Identity Provider is registered'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Registration › should match the registration by the tenant claim when registrations share an issuer'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Registration › should fail as a server error when two registrations of one issuer could match the same assertion'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Registration › should reject every assertion with invalid_grant while no Workload Identity Provider is registered'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Registration › should match the registration by the tenant claim when registrations share an issuer'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Registration › should fail as a server error when two registrations of one issuer could match the same assertion'
   - 'apps/hono/src/oidc-provider/endpoints/token/pipeline.test.ts › tokenApp › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should answer invalid_grant in the OAuth error format to an assertion of an issuer that is not registered'
 ---
 
@@ -64,7 +64,7 @@ tests:
 
 ## 確かめ方
 
-experimental パッケージのテストと、apps/hono の `redeemWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じステップのファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
+experimental パッケージのテストと、apps/hono の `redeemPresentedWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
 
 ## 合意
 

@@ -8,8 +8,8 @@ specs:
 tests:
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › validateWagDraft02Claims › should accept any nickname without reading it'
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › omitWagDraft02Nickname › should hand the policy every claim but the nickname'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Permissions › should hand the policy the claims of the assertion without the nickname'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Permissions › should issue the same token whatever the nickname is'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Permissions › should hand the policy the claims of the assertion without the nickname'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Permissions › should issue the same token whatever the nickname is'
 ---
 
 ## したこと
@@ -35,7 +35,7 @@ tests:
 
 ## 確かめ方
 
-experimental パッケージのテストと、apps/hono の `redeemWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じステップのファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
+experimental パッケージのテストと、apps/hono の `redeemPresentedWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
 
 ## 合意
 

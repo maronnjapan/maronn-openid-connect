@@ -9,11 +9,11 @@ tests:
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › decodeWagDraft02Assertion › should reject a typ other than oauth-wag+jwt with invalid_grant for the platform'
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › decodeWagDraft02Assertion › should reject a missing typ'
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Routing › should leave a request of another grant to the next step'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Routing › should leave a jwt-bearer assertion of another typ to the feature that answers jwt-bearer'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Routing › should leave a jwt-bearer request without an assertion to the feature that answers jwt-bearer'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Routing › should reject a jwt-bearer assertion of another typ when no other feature answers jwt-bearer'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Routing › should reject a jwt-bearer request without an assertion when no other feature answers jwt-bearer'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Routing › should answer an assertion whose typ is application/OAUTH-WAG+JWT'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Routing › should leave a jwt-bearer assertion of another typ to the feature that answers jwt-bearer'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Routing › should leave a jwt-bearer request without an assertion to the feature that answers jwt-bearer'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Routing › should reject a jwt-bearer assertion of another typ when no other feature answers jwt-bearer'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Routing › should reject a jwt-bearer request without an assertion when no other feature answers jwt-bearer'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Routing › should answer an assertion whose typ is application/OAUTH-WAG+JWT'
   - 'apps/hono/src/oidc-provider/endpoints/token/pipeline.test.ts › tokenApp › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should leave a jwt-bearer assertion of another typ to client authentication and the id-jag feature'
   - 'apps/nextjs/src/app/token/route.test.ts › POST /token › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should leave a jwt-bearer assertion of another typ to client authentication and the id-jag feature'
 agreed: { on: 2026-12-10, how: individual, where: chat, timing: before, chose: 案 A }
@@ -42,7 +42,7 @@ WAG のアサーションとして受け付けてはならないことは決ま�
 
 ## 確かめ方
 
-apps/hono の `redeemWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じステップのファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
+apps/hono の `redeemPresentedWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
 
 ## 合意
 

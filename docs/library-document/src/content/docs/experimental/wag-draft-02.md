@@ -43,7 +43,7 @@ Agent                 Workload Identity Provider        認可サーバー（生
 | WAG draft-02 §7 | `invalid_grant` / `invalid_scope` / `invalid_target`、誰が対処すべきかで始まる `error_description`、`error_uri` |
 | WAG draft-02 §8 | メタデータ（`authorization_grant_profiles_supported` に `urn:ietf:params:oauth:grant-profile:wag`、`grant_types_supported` に jwt-bearer の URN） |
 | WAG draft-02 §10 | `nickname` を認可の判断にも、トークンにも、レコードにも使わない |
-| RFC 7523 §3.1 | リクエストがクライアントの資格情報を送ったときは検証する |
+| RFC 7523 §3.1 | リクエストがクライアントの資格情報を送ったときは、ほかのグラントと同じ手順で検証する。正しくなければ 401 の `invalid_client` で拒否し、正しければ WAG を引き換える |
 | RFC 8707 | `resource` を必須にしている（draft-02 §5 が認める拒否）。アクセストークンの `aud` は、その 1 つのリソースだけ |
 | 鍵の場所を Workload Identity Provider のメタデータから見つけること（draft-02 §6.1） | **非対応**（鍵は登録の `jwks` か `jwksUri` で与える） |
 | `jti` による再提示の拒否（draft-02 §9 の MAY） | **非対応**（有効期間のあいだ、同じアサーションを何度でも提示できる） |
@@ -77,18 +77,24 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 
 | ファイル | 内容 |
 |---|---|
-| `features/wag-draft-02/steps/dispatch-wag-draft-02.ts` | WAG の引き換え（`redeemWagDraft02`）と、`WagDraft02Error` のエラー応答 |
+| `features/wag-draft-02/redemption.ts` | WAG の引き換え（`redeemPresentedWagDraft02`）と、`WagDraft02Error` のエラー応答 |
+| `features/wag-draft-02/steps/dispatch-wag-draft-02.ts` | クライアントの資格情報を送らないリクエストの WAG を引き換えるステップ（`redeemWagDraft02`） |
+| `features/wag-draft-02/steps/dispatch-authenticated-wag-draft-02.ts` | クライアントの資格情報を送り、認証を通ったリクエストの WAG を引き換えるステップ（`redeemAuthenticatedWagDraft02`） |
 | `features/wag-draft-02/config.ts` | 設定値 `wagDraft02Config` と、登録の鍵（JWK Set）を取得するヘルパ |
 | `features/wag-draft-02/feature.ts` | jwt-bearer の URN の登録（`grant_types_supported` にも載る）と、draft-02 §8 のメタデータ |
 
-引き換えは、`endpoints/token/pipeline.ts` の `(feature: wag-draft-02)` のブロックから呼ばれます。
-このブロックは、リクエストを読んだ直後、クライアントの認証より前にあります。WAG のリクエストにはクライアント認証が要らないためです。
+引き換えは、`endpoints/token/pipeline.ts` の、2 つの `(feature: wag-draft-02)` のブロックから呼ばれます。
+
+- `[dispatch-wag-draft-02]` は、リクエストを読んだ直後、クライアントの認証より前にあります。WAG のリクエストにはクライアント認証が要らないためです。クライアントの資格情報（`Authorization: Basic`、`client_secret`、`client_assertion`）を送ったリクエストには、ここでは応答しません。
+- `[dispatch-authenticated-wag-draft-02]` は、クライアントの認証のすぐ後にあります。資格情報を送り、認証を通ったリクエストの WAG を引き換えます。
+
+どちらのブロックも、同じ検証をして、同じアクセストークンを発行します。認証したクライアントは、トークンに現れません。
 Next.js では、`token/route.ts` の同じブロックから、`_oidc-provider/features/wag-draft-02/` の同じファイルが呼ばれます。
 
-**新しいエンドポイントは増えません。** 既存のトークンエンドポイントに分岐が 1 つ加わるだけです。
+**新しいエンドポイントは増えません。** 既存のトークンエンドポイントに分岐が 2 つ加わるだけです。
 
 検証の各段は `@maronn-openid-connect/experimental/wag-draft-02` の独立した関数（`matchWagDraft02Registration`、`verifyWagDraft02Signature`、`validateWagDraft02Claims`、`resolveWagDraft02Resource`、`resolveWagDraft02Scope` など）で、生成コードがそれを順に呼びます。
-段を差し替えたり、間に独自の確認を挟んだりするときは、生成された `dispatch-wag-draft-02.ts` を編集します。
+段を差し替えたり、間に独自の確認を挟んだりするときは、生成された `redemption.ts` を編集します。
 
 ## 設定
 
@@ -137,7 +143,8 @@ wagDraft02Config.registrations.push({
 ## 使い方
 
 Agent は、Workload Identity Provider から受け取った WAG を、トークンエンドポイントへ提示します。
-クライアントの資格情報は送りません。
+クライアントの資格情報は要りません。
+送ったときは、認可サーバーがほかのグラントと同じ手順で検証してから、WAG を引き換えます。
 
 ```bash
 curl -s -X POST https://as.example.com/token \
@@ -198,7 +205,7 @@ WAG は次の形の JWT です。
 - `jwksUri` から取得した JWK Set は 300 秒キャッシュします。Workload Identity Provider が鍵を入れ替えてから、最長でその時間だけ反映が遅れます。
 - `jti` は覚えません。同じアサーションは、有効期間のあいだ何度でも提示できます。Workload Identity Provider が WAG を短命にすることが前提です。
 - Agent の一覧、数の上限、Agent ごとの停止の画面はありません。イントロスペクションと失効のエンドポイントは、`<登録の id>:<sub>` で Agent を表すレコードを読みます。
-- アクセストークンは `Bearer` です。DPoP の鍵に束縛しません。
+- アクセストークンは `Bearer` です。DPoP の鍵に束縛せず、DPoP proof も検証しません。ただし、拡張機能 `dpop` を有効にしていて、リクエストが `DPoP` ヘッダーとクライアントの資格情報の両方を送ったときは、クライアントの認証の前にある `dpop` のブロックが、ヘッダーの形と nonce を確かめます。
 - アクセストークンの `aud` に入るリソースは 1 つです。複数のリソースを使う Agent は、リソースごとにアクセストークンを取ります。
 
 ## 関連資料

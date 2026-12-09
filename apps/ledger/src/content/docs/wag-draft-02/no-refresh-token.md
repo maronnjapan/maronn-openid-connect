@@ -5,8 +5,8 @@ assessment: spec-defined
 specs:
   - WAG draft-02 §5
 tests:
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Access token › should issue neither a refresh token nor an ID Token, even for offline_access and openid'
-  - 'apps/hono/src/oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02.test.ts › redeemWagDraft02 › Access token › should issue a bearer access token for an Agent seen for the first time and store its record'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Access token › should issue neither a refresh token nor an ID Token, even for offline_access and openid'
+  - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Access token › should issue a bearer access token for an Agent seen for the first time and store its record'
 ---
 
 ## したこと
@@ -26,7 +26,7 @@ Agent は、アクセストークンの期限が切れたら、Workload Identity
 
 ## 確かめ方
 
-apps/hono の `redeemWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じステップのファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
+apps/hono の `redeemPresentedWagDraft02()` のテスト（先頭の `tests` 欄）で確かめています。apps/nextjs は同じファイルを使います。OIDF Conformance Suite には、WAG の検査がありません。
 
 ## 合意
 

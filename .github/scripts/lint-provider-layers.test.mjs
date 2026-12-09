@@ -313,14 +313,34 @@ describe('the two trees', () => {
     assert.deepEqual(lintTrees(hono, nextjs), []);
   });
 
-  it('reports the first step that differs, a missing step and an endpoint without a Route Handler', () => {
+  it('reads the steps of a screen from the pipeline.ts beside its endpoint.ts, not from a Route Handler', () => {
+    const hono = new Map([
+      ['endpoints/login/endpoint.ts', endpoint('/login')],
+      ['endpoints/login/pipeline.ts', pipeline(['load-transaction', 'authenticate-user'])],
+    ]);
+    const nextjs = new Map([
+      ['login/endpoint.ts', endpoint('/login')],
+      ['login/pipeline.ts', pipeline(['load-transaction', 'authenticate-user'])],
+      ['login/route.ts', pipeline(['something-else'])],
+    ]);
+    assert.deepEqual(lintTrees(hono, nextjs), []);
+  });
+
+  it('accepts an endpoint.ts that differs only in the line that imports defineEndpoint', () => {
+    const hono = new Map([['features/ciba/endpoints/ciba/endpoint.ts', `import { defineEndpoint } from '../../../../endpoints/step.js';\n${endpoint('/ciba')}`]]);
+    const nextjs = new Map([
+      ['(ciba)/ciba/endpoint.ts', `import { defineEndpoint } from '../../_oidc-provider/endpoints/step';\n${endpoint('/ciba')}`],
+      ['(ciba)/ciba/route.ts', 'export function GET() {}\n'],
+    ]);
+    assert.deepEqual(lintTrees(hono, nextjs), []);
+  });
+
+  it('reports the first step that differs and a missing step', () => {
     const hono = new Map([
       ['endpoints/token/endpoint.ts', endpoint('/token')],
       ['endpoints/token/pipeline.ts', pipeline(['parse-request', 'authenticate-client'])],
       ['endpoints/userinfo/endpoint.ts', endpoint('/userinfo')],
       ['endpoints/userinfo/pipeline.ts', pipeline(['read-token', 'respond'])],
-      ['endpoints/jwks/endpoint.ts', endpoint('/jwks')],
-      ['endpoints/jwks/pipeline.ts', pipeline(['respond'])],
     ]);
     const nextjs = new Map([
       ['token/endpoint.ts', endpoint('/token')],
@@ -333,7 +353,29 @@ describe('the two trees', () => {
       [
         { path: `${HONO}/endpoints/token/pipeline.ts`, rule: 'step-order', step: 'step 1 is [parse-request] in Hono and [load-signing-keys] in Next.js' },
         { path: `${HONO}/endpoints/userinfo/pipeline.ts`, rule: 'step-order', step: 'step 2 is [respond] in Hono and [(none)] in Next.js' },
-        { path: `${HONO}/endpoints/jwks/pipeline.ts`, rule: 'step-order', step: undefined },
+      ],
+    );
+  });
+
+  it('reports an endpoint the Next.js tree does not serve, and an endpoint.ts with another content', () => {
+    const hono = new Map([
+      ['endpoints/jwks/endpoint.ts', endpoint('/jwks')],
+      ['endpoints/jwks/pipeline.ts', pipeline(['respond'])],
+      ['features/ciba/endpoints/ciba/endpoint.ts', endpoint('/ciba')],
+      ['endpoints/token/endpoint.ts', endpoint('/token')],
+    ]);
+    const nextjs = new Map([
+      // An endpoint.ts without a route.ts or a pipeline.ts beside it serves nothing.
+      ['jwks/endpoint.ts', endpoint('/jwks')],
+      ['token/endpoint.ts', endpoint('/token').replace("id: 'x'", "id: 'y'")],
+      ['token/route.ts', ''],
+    ]);
+    assert.deepEqual(
+      lintTrees(hono, nextjs).map(({ path, rule }) => ({ path, rule })),
+      [
+        { path: `${HONO}/endpoints/jwks/endpoint.ts`, rule: 'endpoint-missing' },
+        { path: `${HONO}/features/ciba/endpoints/ciba/endpoint.ts`, rule: 'endpoint-missing' },
+        { path: `${NEXTJS}/token/endpoint.ts`, rule: 'endpoint-differs' },
       ],
     );
   });

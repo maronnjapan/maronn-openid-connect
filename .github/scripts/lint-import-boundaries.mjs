@@ -15,16 +15,18 @@
  *   - a db kind imports no feature and no other db kind
  *   - features/<a>/ imports features/<b>/ only when the registry entry of a
  *     lists b in requires (packages/cli/src/registry.ts)
- *   - a pipeline (pipeline.ts; route.ts in Next.js) uses an identifier
+ *   - a pipeline (pipeline.ts; in Next.js also route.ts) uses an identifier
  *     imported from features/<id>/ only in the owner blocks of that feature
- *     (`// [step-id] (feature: <id>) ...`)
+ *     (`// [step-id] (feature: <id>) ...`), and an owner block of a feature
+ *     uses no identifier imported from elsewhere
  *   - in hono, a pipeline imports only its own steps, the modules beside it,
- *     the framework and feature directories, and an owner block of a feature
- *     uses no identifier imported from elsewhere. A Next.js route.ts keeps the
- *     imports of App Router code (core, the modules of _oidc-provider/)
+ *     the framework and feature directories. A Next.js route.ts or
+ *     pipeline.ts keeps the imports of App Router code (the modules of
+ *     _oidc-provider/, the pages beside it)
  *
- * A Next.js route.ts with marker lines has an endpoint.ts beside it that
- * lists the same steps (lintEndpointMeta).
+ * That the endpoint.ts beside a Next.js route.ts or pipeline.ts lists the
+ * steps of its marker lines is checked by lint-provider-layers.mjs, which
+ * compares both with the Hono tree.
  *
  * Test files are not extracted and are not checked.
  *
@@ -156,19 +158,24 @@ function isTestFile(path) {
   return /\.test\.tsx?$/.test(path);
 }
 
+/**
+ * Whether a file holds the blocks of an endpoint: a pipeline.ts, and in
+ * Next.js also a Route Handler (the screens of Next.js keep their blocks in
+ * a pipeline.ts that a page and a Route Handler share).
+ */
 function isPipeline(path, layout) {
   const name = posix.basename(path);
-  return layout === 'nextjs' ? name === 'route.ts' : name === 'pipeline.ts';
+  return name === 'pipeline.ts' || (layout === 'nextjs' && name === 'route.ts');
 }
 
 /**
- * features/enabled.ts (Next.js: _oidc-provider/features.ts) is the list the
- * CLI renders: it imports the feature.ts of every enabled feature, and nothing
- * else of them.
+ * features/enabled.ts (Next.js: _oidc-provider/features/enabled.ts) is the
+ * list the CLI renders: it imports the feature.ts of every enabled feature,
+ * and nothing else of them.
  */
 function isFeatureListEntry(path, target, layout) {
   if (layout === 'nextjs') {
-    return path === '_oidc-provider/features.ts' && /^_oidc-provider\/features\/[a-z0-9-]+\/feature(\.(js|ts))?$/.test(target);
+    return path === '_oidc-provider/features/enabled.ts' && /^_oidc-provider\/features\/[a-z0-9-]+\/feature(\.(js|ts))?$/.test(target);
   }
   return path === 'features/enabled.ts' && /^features\/[a-z0-9-]+\/feature\.(js|ts)$/.test(target);
 }
@@ -390,7 +397,7 @@ function lintPipeline({ path, source, layout, owner, imports }) {
           `${name} comes from features/${origin.feature}/ but is used in the block [${block.id}]${block.feature ? ` of ${block.feature}` : ''}`,
         );
       }
-      if (layout === 'hono' && block.feature !== undefined && origin.feature === undefined) {
+      if (block.feature !== undefined && origin.feature === undefined) {
         report(
           block.startLine,
           'feature-block-uses-base-import',
@@ -437,34 +444,6 @@ function listSourceFiles(directory) {
 }
 
 /** The violations of every extraction root that exists under repositoryRoot. */
-/**
- * Next.js: the endpoint.ts beside a route.ts with marker lines lists its steps
- * (the CLI reads it to remove the blocks of a disabled feature), so it names
- * the same steps, with the same features, in the same order.
- */
-export function lintEndpointMeta({ path, routeSource, endpointSource }) {
-  const markers = parseOwnerBlocks(routeSource).map(({ id, feature }) => ({ id, feature }));
-  if (markers.length === 0) return [];
-  const endpointPath = posix.join(posix.dirname(path), 'endpoint.ts');
-  if (endpointSource === undefined) {
-    return [{ path, line: 1, rule: 'endpoint-meta-missing', message: `${endpointPath} must list the steps of the markers of this route.ts` }];
-  }
-  const steps = [...endpointSource.matchAll(/\{ id: '([a-z0-9-]+)'(?:, feature: '([a-z0-9-]+)')?/g)].map((match) => ({
-    id: match[1],
-    feature: match[2],
-  }));
-  const describe = (list) => list.map(({ id, feature }) => (feature ? `${id} (${feature})` : id)).join(', ');
-  if (describe(steps) === describe(markers)) return [];
-  return [
-    {
-      path: endpointPath,
-      line: 1,
-      rule: 'endpoint-meta-mismatch',
-      message: `the steps [${describe(steps)}] differ from the markers of route.ts [${describe(markers)}]`,
-    },
-  ];
-}
-
 export function lintRepository(repositoryRoot) {
   const requires = readRequires(readFileSync(join(repositoryRoot, REGISTRY_PATH), 'utf8'));
   const violations = [];
@@ -474,18 +453,7 @@ export function lintRepository(repositoryRoot) {
     for (const file of listSourceFiles(directory)) {
       const path = relative(directory, file).split('\\').join('/');
       const source = readFileSync(file, 'utf8');
-      const found = [...lintSource({ path, source, layout, requires })];
-      if (layout === 'nextjs' && !isTestFile(path) && posix.basename(path) === 'route.ts') {
-        const endpointFile = join(dirname(file), 'endpoint.ts');
-        found.push(
-          ...lintEndpointMeta({
-            path,
-            routeSource: source,
-            endpointSource: existsSync(endpointFile) ? readFileSync(endpointFile, 'utf8') : undefined,
-          }),
-        );
-      }
-      for (const violation of found) {
+      for (const violation of lintSource({ path, source, layout, requires })) {
         violations.push({ ...violation, path: `${root}/${violation.path}` });
       }
     }

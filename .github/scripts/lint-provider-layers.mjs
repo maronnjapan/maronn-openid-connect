@@ -22,13 +22,20 @@
  *   4. the shared files and the mappers are the same in the Hono tree and
  *      under `_oidc-provider/` of the Next.js tree, apart from the extension
  *      of their relative imports (`shared-file-missing`,
- *      `shared-file-differs`, `shared-file-unpaired`), and the step ids of an
- *      endpoint come in the same order in the Hono pipeline and in the
- *      Next.js Route Handler (`step-order`)
+ *      `shared-file-differs`, `shared-file-unpaired`)
+ *   5. every endpoint of the Hono tree is an endpoint of the Next.js tree:
+ *      an endpoint.ts with the same `path` sits beside the Next.js file that
+ *      holds its blocks (`endpoint-missing`) and reads the same apart from
+ *      the line that imports defineEndpoint (`endpoint-differs`), and the
+ *      step ids of the marker lines come in the same order in the Hono
+ *      pipeline and in that Next.js file (`step-order`). The Next.js file is
+ *      the Route Handler (route.ts), or the pipeline.ts of a screen whose
+ *      blocks a page and a Route Handler share.
  *
- * A file that does not keep a rule yet is listed in
- * provider-layers-allowlist.json, by rule. An entry whose file keeps the rule
- * is an error too (`allowlist-stale`), so the list only shrinks.
+ * Every file keeps the rules: provider-layers-allowlist.json is empty. It is
+ * read by rule ({ rule: [path, ...] }) so that a rule can be added before
+ * every file keeps it; an entry whose file keeps the rule is an error too
+ * (`allowlist-stale`), so the list only shrinks.
  *
  * Test files are not extracted and are not checked.
  *
@@ -75,8 +82,9 @@ const NEXTJS_EDGE_FILES = new Set(['provider.ts', 'http.ts']);
 
 /**
  * The base names of the edge in both trees: the handlers, the screens, and
- * the meta of an endpoint, which sits beside its handler (pipeline.ts in
- * Hono, route.ts in Next.js) and lists the steps of that handler.
+ * the meta of an endpoint, which sits beside the file that holds its blocks
+ * (pipeline.ts in Hono, route.ts or pipeline.ts in Next.js) and lists the
+ * steps of that file.
  */
 const EDGE_BASENAMES = new Set(['pipeline.ts', 'page.ts', 'endpoint.ts']);
 
@@ -336,9 +344,14 @@ function endpointPathOf(source) {
   return /defineEndpoint\(\{[\s\S]*?\bpath:\s*'([^']+)'/.exec(source)?.[1];
 }
 
+/** An endpoint.ts without the line that imports defineEndpoint: the only line that differs between the trees. */
+function endpointMetaOf(source) {
+  return source.replace(/^import \{ defineEndpoint \} from '[^']*';\n/m, '');
+}
+
 /**
- * The violations of rule 4: `hono` and `nextjs` map the paths of the non-test
- * files of each tree (relative to the tree) to their source.
+ * The violations of rules 4 and 5: `hono` and `nextjs` map the paths of the
+ * non-test files of each tree (relative to the tree) to their source.
  */
 export function lintTrees(hono, nextjs) {
   const violations = [];
@@ -360,29 +373,37 @@ export function lintTrees(hono, nextjs) {
     if (hono.has(inner) && paired(honoLayerOf(inner))) continue;
     violations.push({ path: `${NEXTJS_ROOT}/${path}`, line: 1, rule: 'shared-file-unpaired', message: `has no shared file at ${HONO_ROOT}/${inner}: a shared file lives in both trees, and what only Next.js needs belongs to its edge (a Route Handler, a page, provider.ts, http.ts)` });
   }
-  const routes = new Map();
+  // The endpoints of the Next.js tree, by their path: the endpoint.ts and the
+  // file beside it that holds the blocks (the pipeline.ts of a screen, or
+  // else the Route Handler).
+  const endpoints = new Map();
   for (const [path, source] of nextjs) {
     if (posix.basename(path) !== 'endpoint.ts' || path.startsWith(`${NEXTJS_PROVIDER}/`)) continue;
     const endpointPath = endpointPathOf(source);
-    const route = `${posix.dirname(path)}/route.ts`;
-    if (endpointPath !== undefined && nextjs.has(route)) routes.set(endpointPath, route);
+    const directory = posix.dirname(path);
+    const blocks = [`${directory}/pipeline.ts`, `${directory}/route.ts`].find((file) => nextjs.has(file));
+    if (endpointPath !== undefined && blocks !== undefined) endpoints.set(endpointPath, { meta: path, blocks });
   }
   for (const [path, source] of hono) {
-    if (posix.basename(path) !== 'pipeline.ts') continue;
-    const ids = markerIdsOf(source);
-    const endpointPath = endpointPathOf(hono.get(`${posix.dirname(path)}/endpoint.ts`) ?? '');
-    if (ids.length === 0 || endpointPath === undefined) continue;
-    const pipelinePath = `${HONO_ROOT}/${path}`;
-    const route = routes.get(endpointPath);
-    if (route === undefined) {
-      violations.push({ path: pipelinePath, line: 1, rule: 'step-order', message: `has no Next.js Route Handler with an endpoint.ts for ${endpointPath}: the steps of an endpoint are the same, in the same order, in both trees` });
+    if (posix.basename(path) !== 'endpoint.ts') continue;
+    const endpointPath = endpointPathOf(source);
+    if (endpointPath === undefined) continue;
+    const twin = endpoints.get(endpointPath);
+    if (twin === undefined) {
+      violations.push({ path: `${HONO_ROOT}/${path}`, line: 1, rule: 'endpoint-missing', message: `has no endpoint.ts for ${endpointPath} beside a route.ts or a pipeline.ts of the Next.js tree: an endpoint is served, with the same steps, in both trees` });
       continue;
     }
-    const others = markerIdsOf(nextjs.get(route));
+    if (endpointMetaOf(nextjs.get(twin.meta)) !== endpointMetaOf(source)) {
+      violations.push({ path: `${NEXTJS_ROOT}/${twin.meta}`, line: 1, rule: 'endpoint-differs', message: `differs from ${HONO_ROOT}/${path}: the meta of an endpoint is the same in both trees (apart from the line that imports defineEndpoint)` });
+    }
+    const pipeline = `${posix.dirname(path)}/pipeline.ts`;
+    const ids = markerIdsOf(hono.get(pipeline) ?? '');
+    if (ids.length === 0) continue;
+    const others = markerIdsOf(nextjs.get(twin.blocks));
     const at = ids.findIndex((id, index) => others[index] !== id);
     if (at !== -1 || others.length !== ids.length) {
       const index = at === -1 ? ids.length : at;
-      violations.push({ path: pipelinePath, line: 1, rule: 'step-order', message: `and ${NEXTJS_ROOT}/${route} list different steps for ${endpointPath}: step ${index + 1} is [${ids[index] ?? '(none)'}] in Hono and [${others[index] ?? '(none)'}] in Next.js` });
+      violations.push({ path: `${HONO_ROOT}/${pipeline}`, line: 1, rule: 'step-order', message: `and ${NEXTJS_ROOT}/${twin.blocks} list different steps for ${endpointPath}: step ${index + 1} is [${ids[index] ?? '(none)'}] in Hono and [${others[index] ?? '(none)'}] in Next.js` });
     }
   }
   return violations;

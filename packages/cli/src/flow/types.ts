@@ -65,19 +65,19 @@ export interface FlowStep {
   kind: FlowStepKind;
   /** Specification section(s) the step implements, when there is one. */
   spec?: string;
-  /** Name of the generated function (hono / express / fastify output). */
+  /** Name of the generated function. */
   function: string;
   /**
    * The card of that function in the function catalog (`<root>:<module>#<name>`,
-   * see extract/functions.ts); absent for the Next.js output, whose step is a
-   * block of a Route Handler and not a function.
+   * see extract/functions.ts), in the source of the flow's framework (hono, or
+   * nextjs for the Next.js output); absent when the catalog has no card for it.
    */
   functionId?: string;
   /**
    * The functions of the catalog the step calls, by id, in the order of the
-   * first call: read from the source of the step's function (or of the
-   * Route Handler block, for Next.js), not written by hand. The functions a
-   * feature contributes to the step (contribute()) are appended.
+   * first call: read from the source of the step's function, not written by
+   * hand. The functions a feature contributes to the step (contribute()) are
+   * appended.
    */
   calls: string[];
   /**

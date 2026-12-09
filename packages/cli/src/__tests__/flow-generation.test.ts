@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_FEATURES } from '../registry.js';
 import { generate } from '../generator.js';
+import { buildOpFlow } from '../flow/build.js';
 import { extractProvider, withoutStepsOf } from '../generate.js';
 import type { ExtractionDefinition } from '../extract/templates.js';
 
@@ -327,17 +328,14 @@ describe('withoutStepsOf', () => {
 });
 
 describe('generate', () => {
-  it('should refuse a rearranged step order for the Next.js output', () => {
-    expect(() =>
-      generate({
-        framework: 'nextjs',
-        outputDir: 'out',
-        features: DEFAULT_FEATURES,
-        steps: { token: ['parse-request'] },
-      }),
-    ).toThrow(
-      'The Next.js output does not follow a rearranged step order yet (endpoint "token"). ' +
-        'Remove the steps changes from the flow document, or generate for hono, express or fastify',
-    );
+  it('should leave a step a flow document left out of the Route Handler of the Next.js output', () => {
+    const token = buildOpFlow({ features: DEFAULT_FEATURES }).endpoints.find((endpoint) => endpoint.id === 'token');
+    const kept = (token?.steps ?? []).map((step) => step.id).filter((id) => id !== 'resolve-acr-amr');
+    const { files } = generate({ framework: 'nextjs', outputDir: 'out', features: DEFAULT_FEATURES, steps: { token: kept } });
+    const route = files.find((file) => file.path === 'token/route.ts')?.content ?? '';
+
+    expect(route).toContain('// [resolve-subject]');
+    expect(route).not.toContain('// [resolve-acr-amr]');
+    expect(files.map((file) => file.path)).not.toContain('_oidc-provider/endpoints/token/steps/resolve-acr-amr.ts');
   });
 });

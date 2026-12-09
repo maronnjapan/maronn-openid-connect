@@ -11,9 +11,9 @@
  * Combinations: the default, everything off, each feature alone (with what
  * it requires), every feature on, --db sql / --db kv, custom scopes, for
  * hono, express, fastify and nextjs; and two --flow documents (a reordered
- * token endpoint; every removable step left out) for hono, express and
- * fastify (the Next.js output refuses a rearranged step order). The Next.js
- * combinations are checked with the JSX of React and the types of Next.js.
+ * token endpoint; every removable step left out) for each of them. The
+ * Next.js combinations are checked with the JSX of React and the types of
+ * Next.js.
  *
  * Usage: node scripts/test-matrix.mjs   (pnpm --filter @maronn-openid-connect/cli test:matrix)
  */
@@ -89,7 +89,7 @@ function combinationsOf(framework) {
     combinations.set(`only-${entry.id}`, { features: withFeature(allOff(), entry.id) });
   }
   const everything = Object.fromEntries(FEATURE_CONFIG_KEYS.map((key) => [key, true]));
-  const flowDocuments = framework === 'nextjs' ? [] : [['default', { ...DEFAULT_FEATURES }], ['all', everything]];
+  const flowDocuments = [['default', { ...DEFAULT_FEATURES }], ['all', everything]];
   for (const [name, features] of flowDocuments) {
     const { reordered, minimal } = flowSteps(features);
     combinations.set(`flow-reordered-${name}`, { features, steps: reordered });

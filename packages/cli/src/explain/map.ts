@@ -145,7 +145,7 @@ export interface StepUse {
   step: FlowStep;
   /** 'function': the card is the step's own function; 'call': the step's code calls it. */
   as: 'function' | 'call';
-  /** The framework whose flow the use was found in (its steps are blocks for nextjs); absent for the source flow. */
+  /** The framework whose flow the use was found in; absent for the flow of the hono source. */
   framework?: string;
 }
 

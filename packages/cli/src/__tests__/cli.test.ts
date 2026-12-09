@@ -496,13 +496,13 @@ describe('run', () => {
       expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.dpop).toBe(true);
     });
 
-    it('should generate the DPoP proof checks into _oidc-provider/features/dpop/ and list dpop last in features.ts for Next.js', () => {
+    it('should generate the DPoP proof checks into _oidc-provider/features/dpop/ and list dpop last in features/enabled.ts for Next.js', () => {
       const outputDir = generatedInto(['nextjs', '--enable', 'dpop']);
       const providerDir = join(outputDir, '_oidc-provider');
-      const list = readFileSync(join(providerDir, 'features.ts'), 'utf-8');
+      const list = readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8');
 
       expect(['feature.ts', 'config.ts', 'proof.ts'].filter((file) => !existsSync(join(providerDir, 'features', 'dpop', file)))).toEqual([]);
-      expect(list).toContain("import { dpop } from './features/dpop/feature';\n");
+      expect(list).toContain("import { dpop } from './dpop/feature';\n");
       expect(list.endsWith('  dpop,\n];\n')).toBe(true);
     });
 
@@ -518,7 +518,7 @@ describe('run', () => {
       const providerDir = join(generatedInto(['nextjs']), '_oidc-provider');
 
       expect(existsSync(join(providerDir, 'features', 'dpop'))).toBe(false);
-      expect(readFileSync(join(providerDir, 'features.ts'), 'utf-8')).not.toContain('dpop');
+      expect(readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8')).not.toContain('dpop');
     });
   });
 
@@ -813,14 +813,20 @@ describe('run', () => {
       expect(token?.steps[0]?.module).toBe('endpoints/token/steps/parse-request.ts');
     });
 
-    it('should name the App Router module for nextjs', () => {
+    it('should name the App Router module of an endpoint and the file of a step for nextjs', () => {
       const stdout = captureStdout();
       run(['graph', 'nextjs', '--format', 'json']);
-      const document = JSON.parse(stdout.output()) as { endpoints: { id: string; module?: string }[] };
+      const document = JSON.parse(stdout.output()) as {
+        endpoints: { id: string; module?: string; steps: { module?: string; functionId?: string }[] }[];
+      };
       stdout.restore();
-      expect(document.endpoints.find((e) => e.id === 'discovery')?.module).toBe(
-        '.well-known/openid-configuration/route.ts',
+      const discovery = document.endpoints.find((e) => e.id === 'discovery');
+      expect(discovery?.module).toBe('.well-known/openid-configuration/route.ts');
+      expect(discovery?.steps[0]?.module).toBe('_oidc-provider/endpoints/discovery/steps/collect-signing-algorithms.ts');
+      expect(discovery?.steps[0]?.functionId).toBe(
+        'nextjs:app/_oidc-provider/endpoints/discovery/steps/collect-signing-algorithms.ts#collectAdvertisedSigningKeys',
       );
+      expect(document.endpoints.find((e) => e.id === 'login')?.module).toBe('login/pipeline.ts');
     });
 
     it('should draw the steps of one endpoint with --detail steps --endpoint', () => {
@@ -1013,22 +1019,20 @@ describe('run', () => {
       vi.restoreAllMocks();
     });
 
-    it('should refuse a rearranged step order for the Next.js output', () => {
+    it('should leave a step the document left out of the Route Handler of the Next.js output', () => {
       const file = writeFlowDocument('op.flow.json', (document) => {
         const authorize = document.endpoints.find((e: { id: string }) => e.id === 'authorize');
         authorize.steps = authorize.steps.filter((s: { id: string }) => s.id !== 'verify-id-token-hint');
       });
       const outputDir = join(testDir, 'app');
       vi.spyOn(console, 'log').mockImplementation(() => {});
-      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       run(['generate', 'nextjs', '-o', outputDir, '--flow', file]);
-      expect(errorSpy).toHaveBeenCalledWith(
-        'Error: The Next.js output does not follow a rearranged step order yet (endpoint "authorize"). Remove the steps changes from the flow document, or generate for hono, express or fastify',
-      );
-      expect(process.exitCode).toBe(1);
-      expect(existsSync(outputDir)).toBe(false);
+      const route = readFileSync(join(outputDir, 'authorize', 'route.ts'), 'utf-8');
+      expect(route).toContain('// [parse-request]');
+      expect(route).not.toContain('// [verify-id-token-hint]');
+      expect(readFileSync(join(outputDir, 'authorize', 'endpoint.ts'), 'utf-8')).not.toContain("'verify-id-token-hint'");
+      expect(existsSync(join(outputDir, '_oidc-provider', 'endpoints', 'authorize', 'steps', 'verify-id-token-hint.ts'))).toBe(false);
       vi.restoreAllMocks();
-      process.exitCode = undefined;
     });
 
     it('should error without writing anything when the document is invalid', () => {
@@ -1195,9 +1199,11 @@ describe('run explain', () => {
     expect(explain(['token/authenticate-client']).stdout).toContain('validateSingleClientAuthMethod()');
   });
 
-  it('should take the framework before or after the target and name the Next.js block', () => {
-    expect(explain(['nextjs', 'token/authenticate-client']).stdout).toContain('a block of token/route.ts');
-    expect(explain(['token/authenticate-client', 'nextjs']).stdout).toContain('a block of token/route.ts');
+  it('should take the framework before or after the target and name the step function of the Next.js source', () => {
+    const stepFunction = 'authenticateTokenClient()  nextjs app/_oidc-provider/endpoints/token/steps/authenticate-client.ts';
+
+    expect(explain(['nextjs', 'token/authenticate-client']).stdout).toContain(stepFunction);
+    expect(explain(['token/authenticate-client', 'nextjs']).stdout).toContain(stepFunction);
   });
 
   it('should show a function and, with --callers, the steps and flags it is reached from', () => {

@@ -79,13 +79,6 @@ export interface FunctionRoot {
 export interface FunctionProject {
   catalog: FunctionCatalog;
   /**
-   * The functions of the catalog the code of a file calls between two offsets,
-   * by id, in order of the first call (a block of a Route Handler, for one).
-   */
-  callsIn(root: string, path: string, start: number, end: number): string[];
-  /** The top-level function declaration of a file whose body holds an offset, with the body's range. */
-  enclosingBody(root: string, path: string, offset: number): { start: number; end: number } | undefined;
-  /**
    * The lines the function of a card takes in its file: its JSDoc, its
    * declaration and its body (the map of a pull request compares them with
    * the base to tell which functions the pull request changed). Undefined for
@@ -478,21 +471,6 @@ class Project implements FunctionProject {
     }
     for (const card of Object.values(this.catalog.functions)) card.calledBy.sort();
     this.catalog.functions = Object.fromEntries(Object.entries(this.catalog.functions).sort(([a], [b]) => compare(a, b)));
-  }
-
-  callsIn(root: string, path: string, start: number, end: number): string[] {
-    const file = this.files.get(root)?.get(path);
-    if (!file) throw new Error(`No file "${path}" in root "${root}"`);
-    return this.resolveCalls(file, start, end, undefined);
-  }
-
-  enclosingBody(root: string, path: string, offset: number): { start: number; end: number } | undefined {
-    const file = this.files.get(root)?.get(path);
-    if (!file) return undefined;
-    for (const declaration of file.declarations) {
-      if (declaration.body && declaration.body.start <= offset && offset < declaration.body.end) return declaration.body;
-    }
-    return undefined;
   }
 
   spanOf(id: string): FunctionSpan | undefined {

@@ -5,8 +5,9 @@ import {
   dropUnusedImports,
   dropUnusedParameters,
   droppedParameters,
-  transformRouteHandler,
+  transformPipeline,
 } from '../generate.js';
+import type { SourceCatalog } from '../extract/meta.js';
 
 // The generator drops what a removed owner block was the only reader of. A name read only inside `${…}`
 // is still read: dropping it would leave the output without the import or the value it needs.
@@ -75,7 +76,7 @@ describe('dropUnusedBindings', () => {
   });
 });
 
-describe('transformRouteHandler', () => {
+describe('transformPipeline', () => {
   it('should leave undefined the value of a removed block that a later block reads only inside a template expression', () => {
     const route = [
       'export async function POST(request: Request) {',
@@ -83,27 +84,51 @@ describe('transformRouteHandler', () => {
       '  const host = new URL(request.url).host;',
       '',
       '  // [respond] Respond',
-      '  return Response.json({ issuer: `https://${host}` });',
+      '  return Response.json({ issuer: `https://${host}`, method: request.method });',
       '}',
       '',
     ].join('\n');
-    const endpoint = [
-      'export const endpoint = defineEndpoint({',
-      '  steps: [',
-      "    { id: 'read-host', feature: 'demo', consumes: [], produces: ['host'] },",
-      "    { id: 'respond', consumes: ['host'], produces: [] },",
-      '  ],',
-      '});',
-      '',
-    ].join('\n');
+    const catalog: SourceCatalog = {
+      files: [],
+      steps: [
+        {
+          id: 'read-host',
+          endpoint: 'demo',
+          feature: 'demo',
+          kind: 'parse',
+          label: 'Read the host',
+          function: 'readHost',
+          consumes: [],
+          produces: ['host'],
+          removable: true,
+          file: '_oidc-provider/features/demo/steps/read-host.ts',
+        },
+      ],
+      endpoints: [
+        {
+          id: 'demo',
+          order: 1,
+          label: 'Demo',
+          path: '/demo',
+          methods: ['POST'],
+          layer: 'api',
+          group: { id: 'demo', label: 'Demo' },
+          rearrangeable: false,
+          steps: ['read-host', 'respond'],
+          edges: { chain: true },
+          file: 'demo/endpoint.ts',
+        },
+      ],
+      contributions: [],
+    };
 
-    expect(transformRouteHandler(route, new Set(), endpoint)).toBe(
+    expect(transformPipeline(route, 'demo/route.ts', new Set(), catalog)).toBe(
       [
         'export async function POST(request: Request) {',
         '  const host = undefined;',
         '',
         '  // [respond] Respond',
-        '  return Response.json({ issuer: `https://${host}` });',
+        '  return Response.json({ issuer: `https://${host}`, method: request.method });',
         '}',
         '',
       ].join('\n'),
@@ -198,6 +223,49 @@ describe('dropUnusedParameters', () => {
         'async function register(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {',
         '  // [parse-request] Parse the request',
         '  return parse(deps, request);',
+        '}',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  // A Route Handler hands the value on to toResponse(); GET and POST each declare one of their own.
+  it('should drop the value each Route Handler only handed on to toResponse()', () => {
+    const route = [
+      'export async function GET(request: Request): Promise<Response> {',
+      '  const responseHeaders: ResponseHeaders = {};',
+      '  const response = await userinfo(deps, request, responseHeaders);',
+      '  return withCors(request, clientCors, toResponse(response, responseHeaders));',
+      '}',
+      '',
+      'export async function POST(request: Request): Promise<Response> {',
+      '  const responseHeaders: ResponseHeaders = {};',
+      '  const response = await userinfo(deps, request, responseHeaders);',
+      '  return withCors(request, clientCors, toResponse(response, responseHeaders));',
+      '}',
+      '',
+      'async function userinfo(deps: ProviderDependencies, request: Request, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {',
+      '  // [respond] Respond',
+      '  return respond(deps, request);',
+      '}',
+      '',
+    ].join('\n');
+
+    expect(dropUnusedParameters(route)).toBe(
+      [
+        'export async function GET(request: Request): Promise<Response> {',
+        '  const response = await userinfo(deps, request);',
+        '  return withCors(request, clientCors, toResponse(response));',
+        '}',
+        '',
+        'export async function POST(request: Request): Promise<Response> {',
+        '  const response = await userinfo(deps, request);',
+        '  return withCors(request, clientCors, toResponse(response));',
+        '}',
+        '',
+        'async function userinfo(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {',
+        '  // [respond] Respond',
+        '  return respond(deps, request);',
         '}',
         '',
       ].join('\n'),

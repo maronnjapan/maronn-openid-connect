@@ -112,7 +112,7 @@ flowchart LR
 |---|---|
 | `build` | `core`、`experimental`、`google-login`、`cli`、`map-analysis`、`test-catalog` の `build` |
 | `build:map` | `cli` の `build` → `map-analysis` の `build` → `test-catalog` の `build` → `map` の `build` |
-| `lint` | `lint-import-boundaries.mjs` → `lint-function-docs.mjs` → `lint-function-forms.mjs` → `lint-e2e-fixtures.mjs` → `lint-features.mjs` → `lint-steps.mjs` → `lint-tests.mjs` → `test-steps` の `lint` |
+| `lint` | `lint-import-boundaries.mjs` → `lint-provider-layers.mjs` → `lint-function-docs.mjs` → `lint-function-forms.mjs` → `lint-e2e-fixtures.mjs` → `lint-features.mjs` → `lint-steps.mjs` → `lint-tests.mjs` → `test-steps` の `lint` |
 | `test:ci` | `test:ci-gate` → `test:supply-chain` → `test:release-contract` → `packages/*` の `test` → `apps/*` の `test` → `e2e` の `test:unit` → `cli` の `test:matrix` → `test:conformance` |
 | `test:features` | `test-steps` の `test` |
 | `test:e2e` | `e2e` の `test:e2e` |

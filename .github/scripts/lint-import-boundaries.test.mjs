@@ -323,6 +323,45 @@ describe('lintSource', () => {
       assert.deepEqual(rulesOf(lint('endpoints/token/pipeline.ts', source)), ['pipeline-import-not-allowed']);
     });
 
+    it('should allow a base pipeline to import endpoints/handler', () => {
+      const source = pipeline(
+        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          "import { dependenciesOf, sendResponse } from '../handler.js';",
+          "import { fail } from './steps/respond-error.js';",
+          "import { respond } from './steps/respond.js';",
+        ],
+      );
+
+      assert.deepEqual(lint('endpoints/token/pipeline.ts', source), []);
+    });
+
+    it('should allow a feature pipeline to import endpoints/handler', () => {
+      const source = pipeline(
+        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          "import { dependenciesOf, sendResponse } from '../../../../endpoints/handler.js';",
+          "import { fail } from './steps/respond-error.js';",
+          "import { respond } from './steps/respond.js';",
+        ],
+      );
+
+      assert.deepEqual(lint('features/par/endpoints/par/pipeline.ts', source), []);
+    });
+
+    it('should reject a pipeline that imports another base module of endpoints/', () => {
+      const source = pipeline(
+        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          "import { step } from '../step.js';",
+          "import { fail } from './steps/respond-error.js';",
+          "import { respond } from './steps/respond.js';",
+        ],
+      );
+
+      assert.deepEqual(rulesOf(lint('endpoints/token/pipeline.ts', source)), ['pipeline-import-not-allowed']);
+    });
+
     it('should count a feature import read inside a template expression outside its block as a use', () => {
       const source = pipeline(
         ['    // [respond] Respond', '    return respond(c, `request_uri=${expand(c)}`);'],

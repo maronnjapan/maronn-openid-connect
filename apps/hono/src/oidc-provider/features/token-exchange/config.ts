@@ -7,6 +7,8 @@
  *   invalid_target, and only scope-narrowing / lifetime-shortening exchanges
  *   succeed. Add the identifiers of your downstream services here.
  */
-export const tokenExchangeConfig = {
+import { shared } from '../../shared.js';
+
+export const tokenExchangeConfig = shared('tokenExchangeConfig', () => ({
   allowedTargets: [] as string[],
-};
+}));

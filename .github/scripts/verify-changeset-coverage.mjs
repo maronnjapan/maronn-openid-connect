@@ -28,7 +28,14 @@
  * - changeset: **この PR で追加された** `.changeset/*.md` だけを見る。
  *   main に溜まっている既存 changeset を数えると、前の PR の changeset が
  *   今回の変更の CHANGELOG 記載を肩代わりしてしまい、変更履歴が欠ける。
+ *
+ * 【変更ファイルの受け取り方】
+ * base の SHA（環境変数 `BASE_SHA`）だけを受け取り、変更ファイルと追加された changeset は
+ * このスクリプトが `git diff` から読む。一覧そのものを環境変数で受け取らないのは、Linux が
+ * 1 つの環境変数に 128 KiB までしか許さず、変更ファイルが千数百を超える PR では git も node も
+ * 起動できなくなるからである（`Argument list too long`）。
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, normalize } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -134,26 +141,44 @@ function readAddedChangesets(repositoryRoot, addedChangesetPaths) {
   }));
 }
 
-/** 改行区切りの環境変数を、空行を除いたパス配列にする */
-function parsePathList(value) {
-  return (value ?? '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+/** リポジトリのルートで git を実行し、標準出力を返す。 */
+function runGit(repositoryRoot, args) {
+  return execFileSync('git', args, { cwd: repositoryRoot, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+}
+
+/**
+ * base から HEAD までに変わったパスを git から読む。
+ *
+ * `git diff --name-only -z --diff-filter=<filter> <base>...HEAD -- <pathspec>` を実行する。
+ * `-z` はパスを NUL で区切り、空白や非 ASCII の文字を含むパスも引用符なしでそのまま返す。
+ * base が空（PR でないラン）のときの `...HEAD` は HEAD 同士の比較で、変更なしになる。
+ *
+ * @param {object} input
+ * @param {string} input.baseSha 比べる base のコミット。
+ * @param {string} input.diffFilter `--diff-filter` の値（`d` は削除以外、`A` は追加だけ）。
+ * @param {readonly string[]} [input.pathspec] 絞り込むパス。
+ * @param {(args: string[]) => string} input.git git を実行して標準出力を返す関数。
+ * @returns {string[]} 変わったパス（リポジトリのルートからの相対パス）。
+ */
+export function readDiffPaths({ baseSha, diffFilter, pathspec = [], git }) {
+  const output = git(['diff', '--name-only', '-z', `--diff-filter=${diffFilter}`, `${baseSha}...HEAD`, '--', ...pathspec]);
+  return output.split('\0').filter((path) => path.length > 0);
 }
 
 function verifyChangesetCoverage() {
   const repositoryRoot = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
+  const baseSha = process.env.BASE_SHA ?? '';
+  const git = (args) => runGit(repositoryRoot, args);
 
   const packages = readPublishablePackages(repositoryRoot);
   const changedPackages = findChangedPublishablePackages(
-    parsePathList(process.env.CHANGED_FILES),
+    readDiffPaths({ baseSha, diffFilter: 'd', git }),
     packages,
   );
 
   const addedChangesets = readAddedChangesets(
     repositoryRoot,
-    parsePathList(process.env.ADDED_CHANGESETS).filter((file) => !file.endsWith('/README.md')),
+    readDiffPaths({ baseSha, diffFilter: 'A', pathspec: ['.changeset'], git }).filter((file) => !file.endsWith('/README.md')),
   );
 
   assertChangesetCoversChangedPackages({ changedPackages, addedChangesets });

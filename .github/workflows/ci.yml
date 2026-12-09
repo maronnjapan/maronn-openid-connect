@@ -70,13 +70,12 @@ jobs:
 
       # 依存インストールは不要（Node 標準 API だけで動く）
       # base はその PR の base の SHA なので、積み重ねた PR では前の PR のブランチからの差分だけを見る。
+      # 変更ファイルの一覧はスクリプトが git diff から読む。一覧を環境変数で渡すと、変更ファイルが
+      # 千数百を超える PR で 1 つの環境変数の上限（128 KiB）を超え、git も node も起動できなくなる。
       - name: Verify changeset coverage
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          CHANGED_FILES="$(git diff --name-only --diff-filter=d "$BASE_SHA"...HEAD)" \
-          ADDED_CHANGESETS="$(git diff --name-only --diff-filter=A "$BASE_SHA"...HEAD -- .changeset)" \
-          node .github/scripts/verify-changeset-coverage.mjs
+        run: node .github/scripts/verify-changeset-coverage.mjs
 
   dependency-audit:
     runs-on: ubuntu-latest

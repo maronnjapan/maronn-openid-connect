@@ -9,7 +9,7 @@ import {
   type ProviderDependencies,
   type ResponseHeaders,
 } from '../../../../endpoints/handler.js';
-import { pushedAuthorizationRequestOf } from './request.js';
+import { pushedAuthorizationRequestOf } from '../../request.js';
 import { authenticatePushingClient } from './steps/authenticate-client.js';
 import { parsePushedAuthorizationRequest } from './steps/parse-request.js';
 import { respondParError } from './steps/respond-error.js';

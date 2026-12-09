@@ -1,41 +1,41 @@
 import { describe, expect, it } from 'vitest';
-import { formPost, requestTo } from '../../../../../test-support/context.js';
-import { revocationRequestOf } from './request.js';
+import { formPost, requestTo } from '../../../test-support/context.js';
+import { introspectionRequestOf } from './request.js';
 
-describe('revocationRequestOf', () => {
+describe('introspectionRequestOf', () => {
   it('should return the Content-Type and Authorization headers and the body as text', async () => {
     const request = formPost(
-      '/revoke',
-      { token: 'token-1', token_type_hint: 'refresh_token' },
+      '/introspect',
+      { token: 'token-1', token_type_hint: 'access_token' },
       { Authorization: 'Basic abc' },
     );
 
-    expect(await revocationRequestOf(request)).toEqual({
+    expect(await introspectionRequestOf(request)).toEqual({
       contentType: 'application/x-www-form-urlencoded',
       authorization: 'Basic abc',
-      body: 'token=token-1&token_type_hint=refresh_token',
+      body: 'token=token-1&token_type_hint=access_token',
     });
   });
 
   it('should return null for a header the request does not have', async () => {
-    const request = requestTo('/revoke', { method: 'POST' });
+    const request = requestTo('/introspect', { method: 'POST' });
 
-    expect(await revocationRequestOf(request)).toEqual({
+    expect(await introspectionRequestOf(request)).toEqual({
       contentType: null,
       authorization: null,
       body: '',
     });
   });
 
-  // The mapper does not check the values: parseRevocationRequest() rejects a body that is not a form.
+  // The mapper does not check the values: parseIntrospectionRequest() rejects a body that is not a form.
   it('should return a body that is not a form as it was sent', async () => {
-    const request = requestTo('/revoke', {
+    const request = requestTo('/introspect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{"token":"token-1"}',
     });
 
-    expect(await revocationRequestOf(request)).toEqual({
+    expect(await introspectionRequestOf(request)).toEqual({
       contentType: 'application/json',
       authorization: null,
       body: '{"token":"token-1"}',
@@ -43,10 +43,10 @@ describe('revocationRequestOf', () => {
   });
 
   it('should return a null body when the body cannot be read', async () => {
-    const request = formPost('/revoke', { token: 'token-1' });
+    const request = formPost('/introspect', { token: 'token-1' });
     await request.text();
 
-    expect(await revocationRequestOf(request)).toEqual({
+    expect(await introspectionRequestOf(request)).toEqual({
       contentType: 'application/x-www-form-urlencoded',
       authorization: null,
       body: null,

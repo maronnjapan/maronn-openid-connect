@@ -5,7 +5,7 @@ import {
   type EndpointResponse,
   type ProviderDependencies,
 } from '../../../../endpoints/handler.js';
-import { revocationRequestOf } from './request.js';
+import { revocationRequestOf } from '../../request.js';
 import { authenticateRevocationClient } from './steps/authenticate-client.js';
 import { parseRevocationRequest } from './steps/parse-request.js';
 import { resolveRevocationTokenTarget } from './steps/resolve-token.js';

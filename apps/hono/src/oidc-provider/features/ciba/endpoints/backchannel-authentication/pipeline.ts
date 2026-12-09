@@ -5,7 +5,7 @@ import {
   type EndpointResponse,
   type ProviderDependencies,
 } from '../../../../endpoints/handler.js';
-import { backchannelAuthenticationRequestOf } from './request.js';
+import { backchannelAuthenticationRequestOf } from '../../request.js';
 import { authenticateCibaClient } from './steps/authenticate-client.js';
 import { createBackchannelAuthenticationRequest } from './steps/create-request.js';
 import { parseBackchannelAuthenticationRequest } from './steps/parse-request.js';

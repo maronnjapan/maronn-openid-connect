@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requestTo } from '../../../../../test-support/context.js';
+import { requestTo } from '../../../test-support/context.js';
 import { registrationRequestBodyOf, registrationRequestHeadersOf } from './request.js';
 
 const BODY = '{"redirect_uris":["https://rp.example.com/callback"]}';

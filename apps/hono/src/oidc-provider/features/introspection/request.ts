@@ -3,9 +3,9 @@
  *
  * A mapper only takes the values out of the Web-standard Request: it does not
  * check them, reads no dependency and never throws. The steps check the
- * values (steps/parse-request.ts).
+ * values (endpoints/introspection/steps/parse-request.ts).
  */
-import type { IntrospectionRequestInput } from './steps/parse-request.js';
+import type { IntrospectionRequestInput } from './endpoints/introspection/steps/parse-request.js';
 
 /**
  * イントロスペクションリクエストから、`Content-Type` と `Authorization` のヘッダーの値と、ボディの文字列を取り出す。

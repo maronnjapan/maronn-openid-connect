@@ -4,12 +4,13 @@
  *
  * A mapper only takes the values out of the Web-standard Request: it does not
  * check them, reads no dependency and never throws. The steps check the
- * values (steps/check-request-headers.ts, steps/parse-request.ts).
+ * values (endpoints/register/steps/check-request-headers.ts,
+ * endpoints/register/steps/parse-request.ts).
  *
  * The headers and the body have a mapper each, so the handler reads the body
  * only after the step that checks the headers let the request through.
  */
-import type { RegistrationRequestHeaders } from './steps/check-request-headers.js';
+import type { RegistrationRequestHeaders } from './endpoints/register/steps/check-request-headers.js';
 
 /**
  * 登録リクエストから、`Authorization`、`Content-Type`、`Content-Length` のヘッダーの値を取り出す。

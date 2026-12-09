@@ -1,17 +1,33 @@
 /**
- * EXPERIMENTAL — the values the device verification screens read from a
- * request (the mappers of the device-authorization-grant feature's screens).
- * They only take values out: checking them is the work of the steps of
- * endpoints/device/steps/.
+ * EXPERIMENTAL — the values the endpoints of the device-authorization-grant
+ * feature read from a request (the mappers of the device authorization
+ * endpoint and of the device verification screens).
  *
- * The mapper of the device authorization endpoint is beside its pipeline
- * (endpoints/device-authorization/request.ts).
+ * A mapper only takes the values out of the Web-standard Request: it does not
+ * check them, reads no dependency and never throws. The steps check the
+ * values (endpoints/device-authorization/steps/parse-request.ts and
+ * endpoints/device/steps/).
  */
+import type { DeviceAuthorizationRequestInput } from './endpoints/device-authorization/steps/parse-request.js';
 import type {
   DeviceDecisionSubmission,
   DeviceLoginSubmission,
   DeviceUserCodeSubmission,
 } from './endpoints/device/outcome.js';
+
+/**
+ * デバイス認可リクエストから、`Content-Type` と `Authorization` のヘッダーの値と、ボディの文字列を取り出す。
+ *
+ * ボディは一度だけ読む。
+ * 読めなかったときは、ボディを `null` にする。
+ */
+export async function deviceAuthorizationRequestOf(request: Request): Promise<DeviceAuthorizationRequestInput> {
+  return {
+    contentType: request.headers.get('Content-Type'),
+    authorization: request.headers.get('Authorization'),
+    body: await request.text().catch(() => null),
+  };
+}
 
 /**
  * POST `/device` のリクエストから、ユーザーコードの送信の値を取り出して返す。

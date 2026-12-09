@@ -5,7 +5,7 @@ import {
   type EndpointResponse,
   type ProviderDependencies,
 } from '../../../../endpoints/handler.js';
-import { deviceAuthorizationRequestOf } from './request.js';
+import { deviceAuthorizationRequestOf } from '../../request.js';
 import { authenticateDeviceClient } from './steps/authenticate-client.js';
 import { issueDeviceCodes } from './steps/issue-device-code.js';
 import { parseDeviceAuthorizationRequest } from './steps/parse-request.js';

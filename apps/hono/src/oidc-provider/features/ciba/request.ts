@@ -1,16 +1,33 @@
 /**
- * EXPERIMENTAL — the values the CIBA authentication device screens read from
- * a request (the mappers of the ciba feature's screens). They only take values
- * out: checking them is the work of the steps of endpoints/ciba/steps/.
+ * EXPERIMENTAL — the values the endpoints of the ciba feature read from a
+ * request (the mappers of the backchannel authentication endpoint and of the
+ * authentication device screens).
  *
- * The mapper of the backchannel authentication endpoint is beside its
- * pipeline (endpoints/backchannel-authentication/request.ts).
+ * A mapper only takes the values out of the Web-standard Request: it does not
+ * check them, reads no dependency and never throws. The steps check the
+ * values (endpoints/backchannel-authentication/steps/parse-request.ts and
+ * endpoints/ciba/steps/).
  */
+import type { BackchannelAuthenticationRequestInput } from './endpoints/backchannel-authentication/steps/parse-request.js';
 import type {
   CibaDecisionSubmission,
   CibaDeviceRequestInput,
   CibaLoginSubmission,
 } from './endpoints/ciba/outcome.js';
+
+/**
+ * バックチャネル認証リクエストから、`Content-Type` と `Authorization` のヘッダーの値と、ボディの文字列を取り出す。
+ *
+ * ボディは一度だけ読む。
+ * 読めなかったときは、ボディを `null` にする。
+ */
+export async function backchannelAuthenticationRequestOf(request: Request): Promise<BackchannelAuthenticationRequestInput> {
+  return {
+    contentType: request.headers.get('Content-Type'),
+    authorization: request.headers.get('Authorization'),
+    body: await request.text().catch(() => null),
+  };
+}
 
 /**
  * GET `/ciba` のリクエストから、認証デバイスの画面の表示に使う値を取り出して返す。

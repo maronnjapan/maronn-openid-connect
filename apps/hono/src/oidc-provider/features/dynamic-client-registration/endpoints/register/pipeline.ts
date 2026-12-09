@@ -6,7 +6,7 @@ import {
   type EndpointResponse,
   type ProviderDependencies,
 } from '../../../../endpoints/handler.js';
-import { registrationRequestBodyOf, registrationRequestHeadersOf } from './request.js';
+import { registrationRequestBodyOf, registrationRequestHeadersOf } from '../../request.js';
 import { checkRegistrationRequestHeaders } from './steps/check-request-headers.js';
 import { parseRegistrationRequest } from './steps/parse-request.js';
 import { respondRegistrationError } from './steps/respond-error.js';

@@ -7,7 +7,7 @@ import {
   type EndpointResponse,
   type ProviderDependencies,
 } from '../../../../endpoints/handler.js';
-import { introspectionRequestOf } from './request.js';
+import { introspectionRequestOf } from '../../request.js';
 import { authenticateIntrospectionClient } from './steps/authenticate-client.js';
 import { describeIntrospectedToken } from './steps/build-response.js';
 import { parseIntrospectionRequest } from './steps/parse-request.js';

@@ -16,13 +16,14 @@
  *   it is discarded. Per-transaction only — see the notes in the UI route.
  */
 import type { CibaUserResolver } from './dependencies.js';
+import { shared } from '../../shared.js';
 
-export const cibaConfig = {
+export const cibaConfig = shared('cibaConfig', () => ({
   authReqIdExpiresIn: 120,
   pollingInterval: 5,
   maxPendingPerSubject: 10,
   maxLoginAttempts: 5,
-};
+}));
 
 // Fail fast on a config edit that leaves the documented ranges: a typo here
 // weakens either the approval-screen flood cap or the polling contract.

@@ -1,14 +1,18 @@
 import { DEFAULT_REQUEST_URI_OPTIONS, SUPPORTED_REQUEST_OBJECT_SIGNING_ALGS } from '@maronn-openid-connect/core';
-import { defineFeature } from '../../feature';
+import { defineFeature } from '../feature';
 import './config';
 
 /**
- * Signed Request Objects passed by value (OIDC Core 1.0 §6.1) and by reference
- * (request_uri, §6.2). The authorization endpoint calls them in its
- * (feature: request-object) blocks: fetch-request-uri puts the Request Object
- * of a request_uri that is a URL into request, and resolve-request-object
- * verifies it. A client that registered request_object_signing_alg has its
- * Request Objects signed with that alg only (OIDC Core 1.0 §6.3.2).
+ * Request Objects passed by value, the request parameter of the
+ * authorization request (OIDC Core 1.0 §6.1 / §6.3.2), and by reference, the
+ * request_uri parameter (§6.2). The fetch-request-uri block of
+ * authorize/route.ts fetches the Request Object of a request_uri
+ * that is a URL and puts it into request; the resolve-request-object block
+ * then verifies it against the keys the client registered for request_object
+ * (or publishes at its jwks_uri) and overlays its claims. A client that
+ * registered request_object_signing_alg has its Request Objects signed with
+ * that alg only. Without the feature the request parameter is rejected with
+ * request_not_supported and request_uri with request_uri_not_supported.
  */
 export const requestObject = defineFeature({
   id: 'request-object',

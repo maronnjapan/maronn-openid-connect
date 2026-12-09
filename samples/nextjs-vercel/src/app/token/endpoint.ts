@@ -1,4 +1,4 @@
-import { defineEndpoint } from '../_oidc-provider/endpoint';
+import { defineEndpoint } from '../_oidc-provider/endpoints/step';
 
 /**
  * クライアントを認証し、提示されたグラント（認可コード、リフレッシュトークン、有効にした機能が扱うグラント）を検証して、トークンレスポンスで応答する。
@@ -9,35 +9,62 @@ import { defineEndpoint } from '../_oidc-provider/endpoint';
  * DPoP の機能があり、設定が認可サーバーに DPoP の nonce を求めるときは、`DPoP` ヘッダーのあるリクエストには、リクエストを解析した後のどのレスポンスにも次の nonce（`DPoP-Nonce`）を付け、認可サーバーが最近発行した nonce の無い DPoP proof を 400 の `use_dpop_nonce` で拒否する。
  * そのときも、`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへの 400 の `invalid_dpop_proof` と、nonce の秘密が 32 バイトより短いときの 500 には、nonce を付けない。
  * 失敗したときは OAuth のエラーレスポンスで応答し、トークンレスポンスにもエラーレスポンスにも `Cache-Control: no-store` を付ける。
- * 署名鍵を読み込めないときは、503 で応答する。
- *
- * ここに並べるのは、`route.ts` のトークンエンドポイントのステップである。
  *
  * @spec OIDC Core 1.0 §3.1.3
  */
 export const endpoint = defineEndpoint({
+  id: 'token',
+  order: 70,
+  label: 'トークンエンドポイント',
   path: '/token',
+  methods: ['POST'],
+  layer: 'api',
+  group: { id: 'authorization-code', label: '認可コードフロー' },
+  spec: 'OIDC Core 1.0 §3.1.3',
+  rearrangeable: true,
+  // The parameters of token(): the request the blocks hand to the mappers,
+  // and the headers of every answer (a block of a feature writes DPoP-Nonce).
+  initial: ['request', 'responseHeaders'],
   steps: [
-    { id: 'load-signing-keys', consumes: [], produces: ['keys'] },
-    { id: 'parse-request', consumes: [], produces: ['params'] },
-    { id: 'authenticate-client', consumes: ['params'], produces: ['tokenClient', 'authenticatedClientId'] },
-    { id: 'dispatch-client-credentials', feature: 'client-credentials', consumes: ['params', 'tokenClient', 'keys', 'tokenBinding'], produces: [] },
-    { id: 'dispatch-device-code', feature: 'device-authorization-grant', consumes: ['params', 'tokenClient', 'keys', 'tokenBinding'], produces: [] },
-    { id: 'dispatch-ciba', feature: 'ciba', consumes: ['params', 'tokenClient', 'keys', 'tokenBinding'], produces: [] },
-    { id: 'validate-grant-type', consumes: ['params', 'tokenClient'], produces: ['grantType'] },
-    { id: 'validate-refresh-token-grant', feature: 'refresh-token', consumes: ['params', 'authenticatedClientId', 'grantType'], produces: ['refreshTokenRequest'] },
-    { id: 'validate-authorization-code-grant', consumes: ['refreshTokenRequest', 'params', 'authenticatedClientId'], produces: ['validatedRequest'] },
-    { id: 'select-signing-keys', consumes: ['tokenClient', 'keys'], produces: ['idTokenKey'] },
-    { id: 'resolve-subject', consumes: ['validatedRequest'], produces: ['subject', 'authTime', 'nonce', 'effectiveAudience'] },
-    { id: 'decide-refresh-token-issuance', feature: 'refresh-token', consumes: ['tokenClient', 'validatedRequest'], produces: ['refreshTokenDecision'] },
-    { id: 'resolve-acr-amr', consumes: ['subject', 'validatedRequest'], produces: ['acr', 'amr'] },
-    { id: 'issue-access-token', consumes: ['subject', 'validatedRequest', 'effectiveAudience', 'acr', 'keys', 'tokenBinding'], produces: ['issuedAt', 'accessTokenPayload', 'accessToken'] },
-    { id: 'issue-id-token', consumes: ['accessToken', 'idTokenKey', 'subject', 'validatedRequest', 'issuedAt', 'nonce', 'authTime', 'acr', 'amr'], produces: ['idToken'] },
-    { id: 'persist-access-token', consumes: ['accessToken', 'accessTokenPayload', 'subject', 'validatedRequest', 'issuedAt', 'effectiveAudience', 'acr', 'tokenBinding'], produces: [] },
-    { id: 'issue-refresh-token', feature: 'refresh-token', consumes: ['refreshTokenDecision', 'subject', 'authTime', 'nonce', 'validatedRequest', 'issuedAt', 'effectiveAudience', 'acr', 'amr', 'tokenBinding'], produces: ['refreshToken'] },
-    { id: 'revoke-rotated-refresh-token', feature: 'refresh-token', consumes: ['params', 'validatedRequest'], produces: [] },
-    { id: 'build-token-response', consumes: ['accessToken', 'idToken', 'refreshToken', 'validatedRequest', 'tokenBinding'], produces: ['tokenResponse'] },
-    { id: 'respond', consumes: ['tokenResponse'], produces: [] },
-    { id: 'respond-error', consumes: [], produces: [] },
+    'parse-request',
+    'authenticate-client',
+    'dispatch-client-credentials',
+    'dispatch-device-code',
+    'dispatch-ciba',
+    'validate-grant-type',
+    'validate-refresh-token-grant',
+    'validate-authorization-code-grant',
+    'select-signing-keys',
+    'resolve-subject',
+    'decide-refresh-token-issuance',
+    'resolve-acr-amr',
+    'issue-access-token',
+    'issue-id-token',
+    'persist-access-token',
+    'issue-refresh-token',
+    'revoke-rotated-refresh-token',
+    'build-token-response',
+    'respond',
+    'respond-error',
+  ],
+  errorStep: 'respond-error',
+  // The grant is validated by the step of its grant_type: the chain goes from
+  // validate-grant-type through the step of each grant it forks to. A grant a
+  // feature answers itself (a dispatch step of that feature) goes straight to
+  // respond.
+  edges: {
+    chain: true,
+    forks: [
+      { at: 'validate-grant-type', branches: [
+        { step: 'validate-authorization-code-grant', label: 'authorization_code' },
+        { step: 'validate-refresh-token-grant', label: 'refresh_token' },
+      ] },
+    ],
+    fromKind: [
+      { kind: 'dispatch', to: 'respond', label: '応答済み' },
+    ],
+  },
+  journeys: [
+    { from: 'token', to: 'userinfo', label: 'access_token', kind: 'flow', order: 100 },
   ],
 });

@@ -1,4 +1,4 @@
-import { defineEndpoint } from '../../_oidc-provider/endpoint';
+import { defineEndpoint } from '../../_oidc-provider/endpoints/step';
 
 /**
  * OP のメタデータを JSON で返す。
@@ -6,15 +6,25 @@ import { defineEndpoint } from '../../_oidc-provider/endpoint';
  *
  * 有効な機能は、それぞれのエンドポイントや対応する値をメタデータに加える。
  * レスポンスは 1 時間キャッシュしてよい（`Cache-Control: public, max-age=3600`）。
- * 署名鍵を読み込めないときは、503 の `server_error` で応答する。
  *
  * @spec OIDC Discovery 1.0 §4
  */
 export const endpoint = defineEndpoint({
+  id: 'discovery',
+  order: 10,
+  label: 'ディスカバリー',
   path: '/.well-known/openid-configuration',
+  methods: ['GET'],
+  layer: 'metadata',
+  group: { id: 'metadata', label: 'メタデータ' },
+  spec: 'OIDC Discovery 1.0 §4',
+  rearrangeable: true,
   steps: [
-    { id: 'load-signing-keys', consumes: [], produces: ['keys'] },
-    { id: 'build-metadata', consumes: ['keys'], produces: ['issuer', 'metadata'] },
-    { id: 'respond', consumes: ['metadata', 'issuer'], produces: [] },
+    'collect-signing-algorithms',
+    'build-metadata',
+    'respond',
   ],
+  edges: {
+    chain: true,
+  },
 });

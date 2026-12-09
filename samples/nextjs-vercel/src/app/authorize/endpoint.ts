@@ -1,40 +1,64 @@
-import { defineEndpoint } from '../_oidc-provider/endpoint';
+import { defineEndpoint } from '../_oidc-provider/endpoints/step';
 
 /**
  * 認可リクエストを検証し、トランザクションとして保存してから、画面が要るかどうかで応答を分ける。
  * 画面が要らないとき（`prompt=none` でセッションと同意がそろっているとき、または有効なセッションのエンドユーザーが要求されたスコープにすでに同意しているとき）は、すぐに認可レスポンスでクライアントに応答する。
  * 画面が要るときは、トランザクションの Cookie を付けて、ログイン画面か同意画面へリダイレクトする。
- * エラーになったときは、`redirect_uri` を確かめた後ならエラーの認可レスポンスでクライアントに応答し、確かめる前なら OP のエラー画面へリダイレクトする（`Accept` ヘッダーで JSON を求める呼び出し元には 400 の JSON で応答する）。
- * `POST` の `Content-Type` の誤り、パラメータの重複、`client_id` の欠落には 400 の JSON で、署名鍵を読み込めなければ 503 で応答する。
- *
- * ここに並べたステップは、`route.ts` の中のブロックである。
+ * エラーになったときは、`redirect_uri` を確かめた後ならエラーの認可レスポンスでクライアントに応答し、確かめる前なら OP のエラー画面（`Accept` ヘッダーで JSON を求める呼び出し元には 400 の JSON）で応答する。
+ * `POST` の `Content-Type` の誤り、パラメータの重複、`client_id` の欠落には、400 の JSON で応答する。
  *
  * @spec OIDC Core 1.0 §3.1.2
  */
 export const endpoint = defineEndpoint({
+  id: 'authorize',
+  order: 30,
+  label: '認可エンドポイント',
   path: '/authorize',
+  methods: ['GET', 'POST'],
+  layer: 'browser',
+  group: { id: 'authorization-code', label: '認可コードフロー' },
+  spec: 'OIDC Core 1.0 §3.1.2',
+  rearrangeable: true,
+  // Defined before the first step: the request and the values of the edge the
+  // block function takes (the mappers of request.ts read them), and the
+  // issuer of the provider. The response mode is declared there too
+  // (undefined unless a step of a feature, such as JARM's, form_post's or the
+  // Implicit Flow's fragment, which the Hybrid Flow shares, sets it), so the
+  // error step can read it whichever step failed.
+  initial: ['request', 'edge', 'issuer'],
   steps: [
-    { id: 'load-signing-keys', consumes: [], produces: ['keys'] },
-    { id: 'parse-request', consumes: [], produces: ['params', 'responseMode', 'issuer'] },
-    { id: 'resolve-client', consumes: ['params'], produces: ['client'] },
-    { id: 'fetch-request-uri', feature: 'request-object', consumes: ['params', 'client'], produces: ['params'] },
-    { id: 'resolve-request-object', feature: 'request-object', consumes: ['params', 'client'], produces: ['effectiveParams', 'requestObjectClaims'] },
-    { id: 'resolve-redirect-uri', consumes: ['effectiveParams', 'params', 'client'], produces: ['requestParams', 'redirectUri', 'state'] },
-    { id: 'resolve-form-post-response-mode', feature: 'form-post-response-mode', consumes: ['requestParams', 'issuer'], produces: ['responseMode'] },
-    { id: 'resolve-fragment-response-mode', feature: 'implicit-flow', consumes: ['requestParams', 'issuer'], produces: ['responseMode'] },
-    { id: 'validate-request', consumes: ['params', 'requestParams', 'effectiveParams', 'requestObjectClaims', 'client', 'redirectUri', 'state'], produces: ['validatedRequest'] },
-    { id: 'validate-implicit-request', feature: 'implicit-flow', consumes: ['validatedRequest', 'requestParams', 'client', 'responseMode'], produces: [] },
-    { id: 'validate-hybrid-request', feature: 'hybrid-flow', consumes: ['validatedRequest', 'requestParams', 'responseMode'], produces: [] },
-    { id: 'create-transaction', consumes: ['validatedRequest', 'responseMode', 'codeConfirmation'], produces: ['transactionId', 'transaction', 'transactionTtlSeconds'] },
-    { id: 'validate-prompt-combination', consumes: ['transaction', 'transactionId', 'responseMode'], produces: ['promptValues'] },
-    { id: 'verify-id-token-hint', consumes: ['transaction', 'transactionId', 'issuer', 'keys', 'responseMode'], produces: ['verifiedHintSubject'] },
-    { id: 'authenticate-silently', consumes: ['promptValues', 'transaction', 'transactionId', 'verifiedHintSubject', 'responseMode'], produces: [] },
-    { id: 'reuse-session', consumes: ['promptValues', 'transaction', 'transactionId', 'transactionTtlSeconds', 'verifiedHintSubject', 'responseMode'], produces: [] },
-    { id: 'continue-to-login', consumes: ['transactionId', 'transactionTtlSeconds'], produces: [] },
-    { id: 'respond-error', consumes: ['responseMode'], produces: [] },
-    // issueAuthorizationResponse(), which authenticate-silently and reuse-session call.
-    { id: 'issue-implicit-response', feature: 'implicit-flow', consumes: ['transactionId', 'transaction', 'session', 'responseMode'], produces: [] },
-    { id: 'issue-hybrid-response', feature: 'hybrid-flow', consumes: ['transactionId', 'transaction', 'session', 'responseMode'], produces: [] },
-    { id: 'issue-authorization-code', consumes: ['transactionId', 'transaction', 'session', 'responseMode'], produces: [] },
+    'parse-request',
+    'resolve-client',
+    'fetch-request-uri',
+    'resolve-request-object',
+    'resolve-redirect-uri',
+    'resolve-form-post-response-mode',
+    'resolve-fragment-response-mode',
+    'validate-request',
+    'validate-implicit-request',
+    'validate-hybrid-request',
+    'create-transaction',
+    'validate-prompt-combination',
+    'verify-id-token-hint',
+    'authenticate-silently',
+    'reuse-session',
+    'issue-authorization-code',
+    'continue-to-login',
+    'respond-error',
+  ],
+  errorStep: 'respond-error',
+  edges: {
+    chain: true,
+    off: ['issue-authorization-code'],
+    extra: [
+      { from: 'authenticate-silently', to: 'issue-authorization-code', label: 'セッションと同意あり', kind: 'branch' },
+      { from: 'reuse-session', to: 'issue-authorization-code', label: 'セッションと過去の同意あり', kind: 'branch' },
+      { from: 'reuse-session', to: 'continue-to-login', label: '同意画面へ', kind: 'branch' },
+    ],
+  },
+  journeys: [
+    { from: 'authorize', to: 'login', label: 'ログインが必要', kind: 'flow', order: 30 },
+    { from: 'authorize', to: 'consent', label: 'SSO: 同意が必要', kind: 'flow', order: 40 },
+    { from: 'authorize', to: 'token', label: 'code（prompt=none / SSO）', kind: 'flow', order: 50 },
   ],
 });

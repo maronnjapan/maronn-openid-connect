@@ -1,15 +1,65 @@
 /**
  * EXPERIMENTAL — the screens of the device verification UI (RFC 8628 §3.3).
  *
- * Restyle the UI here. Keep the form actions, field names and decision values:
- * the Route Handlers next to this file read exactly those.
+ * The Route Handlers next to this file hold no logic: the steps of
+ * _oidc-provider/features/device-authorization-grant/endpoints/device/steps/
+ * report what happened as an outcome, and respond() below turns each outcome
+ * into a screen, with the cookies the outcome carries. Restyle the UI here.
+ * Keep the form actions, field names and decision values: the mappers of the
+ * feature (_oidc-provider/features/device-authorization-grant/request.ts)
+ * read exactly those.
  */
-import {
-  DeviceAuthorizationError,
-  DeviceVerificationError,
-  INVALID_USER_CODE_MESSAGE,
-} from '@maronn-openid-connect/experimental/device-authorization-grant';
-import { errorPage, escapeHtml, htmlResponse } from '../../_oidc-provider/html';
+import { INVALID_USER_CODE_MESSAGE } from '@maronn-openid-connect/experimental/device-authorization-grant';
+import type { DeviceOutcome } from '../../_oidc-provider/features/device-authorization-grant/endpoints/device/outcome';
+import { errorPage, escapeHtml, htmlResponse } from '../../_oidc-provider/pages/html';
+
+/**
+ * ステップの結果に応じた画面で応答する。
+ *
+ * 結果の種類（`kind`）ごとに、次の画面を返す。
+ * - `invalid_user_code`: 照合に失敗した旨を添えた 400 の入力フォーム
+ * - `error`: 結果のステータスコードの OP のエラーページ
+ * - `session_required`: ログインし直すよう求める 401 のエラーページ
+ * - `locked_out`: 試行回数が多すぎることを示す 429 のエラーページ
+ * - `login`: ログインフォーム（結果の Cookie を設定する）
+ * - `invalid_credentials`: エラーと残りの試行回数を添えたログインフォーム
+ * - `approval`: 承認と拒否の画面（結果の Cookie を設定する）
+ * - `completed`: 完了画面（結果の Cookie を設定する）
+ */
+export function respond(outcome: DeviceOutcome): Response {
+  if (outcome.kind === 'invalid_user_code') return invalidUserCodeScreen(outcome.userCode);
+  if (outcome.kind === 'error') return errorPage(outcome.error, outcome.statusCode);
+  if (outcome.kind === 'session_required') {
+    return errorPage('Sign in again to approve this device', 401);
+  }
+  if (outcome.kind === 'locked_out') {
+    // レコードは拒否の状態になったので、デバイスは次のポーリングで `access_denied` を受け取る。
+    return errorPage('Too many login attempts', 429);
+  }
+  if (outcome.kind === 'login') {
+    return loginScreen({ userCode: outcome.userCode, csrfToken: outcome.csrfToken }, outcome.cookies);
+  }
+  if (outcome.kind === 'invalid_credentials') {
+    return loginScreen({
+      userCode: outcome.userCode,
+      csrfToken: outcome.csrfToken,
+      error: 'Invalid credentials',
+      remainingAttempts: outcome.remainingAttempts,
+    });
+  }
+  if (outcome.kind === 'approval') {
+    return approvalScreen(
+      {
+        userCode: outcome.userCode,
+        csrfToken: outcome.csrfToken,
+        clientId: outcome.clientId,
+        scopes: outcome.scopes,
+      },
+      outcome.cookies,
+    );
+  }
+  return completedScreen({ approved: outcome.approved, clientId: outcome.clientId }, outcome.cookies);
+}
 
 /**
  * ユーザーコードの入力フォームを HTML で返す。
@@ -168,21 +218,4 @@ ${outcome}
 </html>`,
     { cookies },
   );
-}
-
-/**
- * 検証の失敗を、OP のエラーページで応答する。
- *
- * `DeviceVerificationError`（バインディング Cookie か CSRF トークンの検証の失敗）なら、そのメッセージとステータスコード（403）で OP のエラーページを返す。
- * `DeviceAuthorizationError`（承認か拒否の前にレコードが決定済みになっていたとき）なら、その説明（`errorDescription`）で 400 のエラーページを返す。
- * それ以外のエラーは、そのまま投げ直す。
- */
-export function verificationFailureScreen(error: unknown): Response {
-  if (error instanceof DeviceVerificationError) {
-    return errorPage(error.message, error.statusCode);
-  }
-  if (error instanceof DeviceAuthorizationError) {
-    return errorPage(error.errorDescription, 400);
-  }
-  throw error;
 }

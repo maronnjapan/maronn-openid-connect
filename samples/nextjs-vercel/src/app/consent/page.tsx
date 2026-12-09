@@ -1,9 +1,10 @@
+import { notFound } from 'next/navigation';
 import { buildTransactionPath } from '@maronn-openid-connect/core';
-import { resolveClientDisplay } from '../_oidc-provider/client-display';
 import { ClientSummary, clientDisplayName } from '../_oidc-provider/client-summary';
-import { clientResolver, config, stores } from '../_oidc-provider/provider';
-import { resolveGrantableScopes } from '../_oidc-provider/scopes';
-import { requireTransaction } from '../_oidc-provider/transaction';
+import { ErrorView } from '../_oidc-provider/error-view';
+import { transactionReferenceOf } from '../_oidc-provider/pages/page-request';
+import { dependencies } from '../_oidc-provider/provider';
+import { prepareConsent } from './pipeline';
 
 // The page renders the transaction named by this browser's transaction cookie,
 // so it must always render dynamically (never from a static cache). No cache
@@ -18,47 +19,48 @@ export const dynamic = 'force-dynamic';
  * Preserve transaction_id in the action URL and hidden field, and csrf_token in
  * its hidden field: the submit handler requires all references to match.
  *
- * It shows the client asking for the authorization by its client_name, logo
- * and policy links (OIDC Dynamic Client Registration 1.0 §2,
- * client-summary.tsx), or its client_id when it registered no name.
+ * The page holds no OIDC logic: prepareConsent() (pipeline.ts) finds the
+ * transaction through the transaction cookie and returns what the form
+ * shows — the scopes THIS End-User can actually grant, and the client asking
+ * for the authorization by its client_name, logo and policy links (OIDC
+ * Dynamic Client Registration 1.0 §2, client-summary.tsx), or its client_id
+ * when it registered no name. A transaction this browser may not continue
+ * ends on the not-found screen of the page (not-found.tsx).
+ *
+ * When the signing keys cannot be loaded the page renders the error screen
+ * instead, as every endpoint of the OP stops then. A page cannot choose its
+ * status code, so the status is not 503.
  */
 export default async function ConsentPage({ searchParams }: { searchParams: Promise<{ transaction_id?: string | string[] }> }) {
-  const { transaction_id } = await searchParams;
-  const { transactionId, transaction } = await requireTransaction(transaction_id);
+  const query = await searchParams;
+  const deps = await dependencies();
+  if (!deps) return <ErrorView error="server_error" description="Failed to load signing key" />;
 
-  // Show only what THIS End-User can actually grant (resolveGrantableScopes in
-  // scopes.ts). The subject comes from the login step's hand-off; without one
-  // the request is shown as-is, and the decision handler stops on the same missing
-  // session.
-  const requestedScopes = transaction.scope.split(' ').filter(Boolean);
-  const consentSession = await stores.authSessionStore.get(transactionId);
-  const scopes = consentSession
-    ? await resolveGrantableScopes(requestedScopes, consentSession.subject)
-    : requestedScopes;
-  // The client as the page shows it (OIDC Dynamic Client Registration 1.0 §2).
-  const client = await resolveClientDisplay(clientResolver, config, transaction.clientId);
+  const screen = await prepareConsent(deps, await transactionReferenceOf(query));
+  if (screen.kind === 'error') notFound();
 
   return (
     <main>
       <h1>Authorize Application</h1>
-      <ClientSummary client={client}>
-        Client <strong>{clientDisplayName(client)}</strong> is requesting access to the following
+      <ClientSummary client={screen.client}>
+        Client <strong>{clientDisplayName(screen.client)}</strong> is requesting access to the following
         scopes:
       </ClientSummary>
       <ul>
-        {scopes.map((scope) => (
+        {screen.scopes.map((scope) => (
           <li key={scope}>{scope}</li>
         ))}
       </ul>
       {/*
         The submit buttons carry the authorization decision (OIDC Core 1.0
-        §3.1.2.4). decision/route.ts accepts exactly 'approve' and 'deny' and rejects
-        everything else, so keep both values when customizing this markup:
-        renaming 'approve' makes every approval fail with an error page.
+        §3.1.2.4). The validate-decision step accepts exactly 'approve' and
+        'deny' and rejects everything else, so keep both values when
+        customizing this markup: renaming 'approve' makes every approval fail
+        with an error page.
       */}
-      <form method="post" action={buildTransactionPath('/consent/decision', transactionId)}>
-        <input type="hidden" name="transaction_id" value={transactionId} />
-        <input type="hidden" name="csrf_token" value={transaction.csrfToken} />
+      <form method="post" action={buildTransactionPath('/consent/decision', screen.transactionId)}>
+        <input type="hidden" name="transaction_id" value={screen.transactionId} />
+        <input type="hidden" name="csrf_token" value={screen.csrfToken} />
         <button type="submit" name="action" value="approve">
           Approve
         </button>

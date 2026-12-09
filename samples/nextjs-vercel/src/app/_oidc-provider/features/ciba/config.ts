@@ -1,8 +1,8 @@
 /**
  * EXPERIMENTAL — CIBA settings (CIBA Core 1.0).
  *
- * Read by the backchannel authentication endpoint and the authentication device
- * UI (/ciba).
+ * Read by the backchannel authentication endpoint, the authentication device
+ * UI (/ciba) and the CIBA grant of the token endpoint.
  *
  * - authReqIdExpiresIn: §7.3 expires_in, in seconds (range 30–600). Keep it
  *   short: it is the window the user has to approve, and the window in which a
@@ -13,8 +13,9 @@
  *   1–100) before new ones are refused — the flood defense for the approval
  *   screen (the role §7.1.2's unsupported user_code would otherwise play).
  * - maxLoginAttempts: failed /ciba logins allowed per login transaction before
- *   it is discarded. Per-transaction only — see ciba/login/route.ts.
+ *   it is discarded. Per-transaction only — see the notes in the UI route.
  */
+import type { CibaUserResolver } from './dependencies';
 import { shared } from '../../shared';
 
 export const cibaConfig = shared('cibaConfig', () => ({
@@ -34,6 +35,17 @@ if (cibaConfig.pollingInterval < 1 || cibaConfig.pollingInterval > 60) {
 }
 if (cibaConfig.maxPendingPerSubject < 1 || cibaConfig.maxPendingPerSubject > 100) {
   throw new Error('cibaConfig.maxPendingPerSubject must be between 1 and 100');
+}
+
+declare module '../../app' {
+  interface OidcProviderOptions {
+    /**
+     * EXPERIMENTAL (CIBA Core 1.0 §7.1): resolve a login_hint to the subject the
+     * authentication request is for. Defaults to treating the hint as a username
+     * of the configured user store. Return null when no user matches.
+     */
+    cibaUserResolver?: CibaUserResolver;
+  }
 }
 
 declare module '../../config' {

@@ -1,4 +1,4 @@
-import { defineEndpoint } from '../../_oidc-provider/endpoint';
+import { defineEndpoint } from '../../_oidc-provider/endpoints/step';
 
 /**
  * クライアントが JSON で送ったメタデータを検証してクライアントを登録し、201 で `client_id` と登録したすべてのメタデータを返す。
@@ -7,22 +7,39 @@ import { defineEndpoint } from '../../_oidc-provider/endpoint';
  * DPoP の機能があれば、`dpop_bound_access_tokens`（真偽値。省略すると `false`）も検証して登録し、レスポンスで返す。
  *
  * 初期アクセストークンがないか拒否されたときは 401、ボディやメタデータの誤りとソフトウェアステートメントの拒否には 400、登録数が上限に達したときは 429 で応答する。
- * 署名鍵を読み込めないときは、503 で応答する。
  *
  * 実験的な機能で、`--enable dynamic-client-registration` を指定したときに生成される。
- * ここに並べるのは、`route.ts` のクライアント登録エンドポイントのステップである。
  *
  * @spec RFC 7591 §3
  */
 export const endpoint = defineEndpoint({
+  id: 'register',
+  order: 120,
+  label: 'クライアント登録エンドポイント',
   path: '/register',
+  methods: ['POST'],
+  layer: 'api',
+  group: { id: 'client-registration', label: '動的クライアント登録（RFC 7591）' },
+  spec: 'RFC 7591 §3',
+  feature: 'dynamic-client-registration',
+  rearrangeable: true,
+  // Defined before the first step: the request the block function takes (the mappers of request.ts read it).
+  initial: ['request'],
   steps: [
-    { id: 'verify-initial-access-token', consumes: [], produces: [] },
-    { id: 'parse-request', consumes: [], produces: ['keys', 'registration'] },
-    { id: 'verify-software-statement', consumes: ['registration'], produces: ['metadata'] },
-    { id: 'validate-metadata', consumes: ['metadata', 'keys'], produces: ['client'] },
-    { id: 'store-client', consumes: ['client', 'dpopClient'], produces: [] },
-    { id: 'respond', consumes: ['client', 'dpopClient'], produces: [] },
-    { id: 'respond-error', consumes: [], produces: [] },
+    'verify-initial-access-token',
+    'check-request-headers',
+    'parse-request',
+    'verify-software-statement',
+    'validate-metadata',
+    'store-client',
+    'respond',
+    'respond-error',
+  ],
+  errorStep: 'respond-error',
+  edges: {
+    chain: true,
+  },
+  journeys: [
+    { from: 'register', to: 'authorize', label: 'client_id', kind: 'flow', order: 20 },
   ],
 });

@@ -15,8 +15,10 @@
  * They carry the entropy claim, so they are constants in the experimental
  * package rather than something a config typo can weaken.
  */
-export const deviceAuthorizationConfig = {
+import { shared } from '../../shared.js';
+
+export const deviceAuthorizationConfig = shared('deviceAuthorizationConfig', () => ({
   deviceCodeExpiresIn: 600,
   pollInterval: 5,
   maxLoginAttempts: 5,
-};
+}));

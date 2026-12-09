@@ -2,6 +2,7 @@ import type {
   CustomClientMetadataValidator,
   VerifiedSoftwareStatement,
 } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import { shared } from '../../shared.js';
 
 /**
  * Decides whether a registration request may register, from the Bearer token
@@ -108,17 +109,20 @@ export interface DynamicClientRegistrationConfig {
   customClientMetadata: Readonly<Record<string, CustomClientMetadataValidator>>;
 }
 
-export const dynamicClientRegistrationConfig: DynamicClientRegistrationConfig = {
-  maxRegisteredClients: 100,
-  maxRegistrationBodyBytes: 16384,
-  tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'],
-  grantTypes: ['authorization_code', 'refresh_token', 'implicit'],
-  jwksPurposes: ['request_object', 'private_key_jwt', 'dpop'],
-  acceptJwksUri: true,
-  verifyInitialAccessToken: undefined,
-  verifySoftwareStatement: undefined,
-  customClientMetadata: {},
-};
+export const dynamicClientRegistrationConfig = shared<DynamicClientRegistrationConfig>(
+  'dynamicClientRegistrationConfig',
+  () => ({
+    maxRegisteredClients: 100,
+    maxRegistrationBodyBytes: 16384,
+    tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'],
+    grantTypes: ['authorization_code', 'refresh_token', 'implicit'],
+    jwksPurposes: ['request_object', 'private_key_jwt', 'dpop'],
+    acceptJwksUri: true,
+    verifyInitialAccessToken: undefined,
+    verifySoftwareStatement: undefined,
+    customClientMetadata: {},
+  }),
+);
 
 /**
  * `base` に `additions` を反映した新しい設定を返す。

@@ -1,3 +1,8 @@
+import type {
+  GoogleAccountResolver,
+  GoogleIdTokenVerifier,
+} from '@maronn-openid-connect/google-login';
+
 /**
  * EXTENSION (google-login): Sign in with Google (Google Identity Services,
  * redirect mode) as a login method. See @maronn-openid-connect/google-login.
@@ -33,15 +38,20 @@ declare module '../../config' {
   }
 }
 
-/**
- * 環境変数から「Google でログイン」の設定を読んで返す。
- *
- * クライアント ID は `GOOGLE_CLIENT_ID` から読み、`GOOGLE_CLIENT_ID` がなければ `undefined` を返す。
- * `GOOGLE_HOSTED_DOMAIN` があれば `hostedDomain` に入れ、そのドメインの組織のアカウントだけを受け入れるようにする。
- */
-export function readGoogleLoginConfig(): GoogleLoginConfig | undefined {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  if (!clientId) return undefined;
-  const hostedDomain = process.env.GOOGLE_HOSTED_DOMAIN;
-  return hostedDomain ? { clientId, hostedDomain } : { clientId };
+declare module '../../app' {
+  interface OidcProviderOptions {
+    /**
+     * EXTENSION (google-login): verifier for the ID token Google posts to
+     * /login/google. Defaults to google-auth-library (OAuth2Client.verifyIdToken)
+     * with a process-wide certificate cache; inject a custom one for tests or a
+     * proxied environment.
+     */
+    googleIdTokenVerifier?: GoogleIdTokenVerifier;
+    /**
+     * EXTENSION (google-login): map a verified Google account to the OP subject.
+     * Defaults to just-in-time provisioning through the user store
+     * (userStore.linkFederatedIdentity), keyed by the Google `sub`.
+     */
+    googleAccountResolver?: GoogleAccountResolver;
+  }
 }

@@ -15,7 +15,7 @@ import {
 import { createProviderConfig, type ProviderConfig } from './config.js';
 import { createCorsMiddleware } from './cors.js';
 import type { BaseProviderDependencies, ProviderDependencies } from './dependencies.js';
-import type { ProviderEdge, SessionRequestInputOption } from './edge.js';
+import type { ProviderEdge, ProviderStoresFactory, SessionRequestInputOption } from './edge.js';
 import {
   createClientKeyResolver,
   createClientResolver,
@@ -34,7 +34,7 @@ import { features } from './features/enabled.js';
 import { applyContextOf, corsHeadersOf, routesOf, type FeatureRoute } from './features/feature.js';
 import { createStoreResolvers } from './resolvers.js';
 import type { ProviderSessionResolver } from './session.js';
-import type { ProviderStores, ProviderStoresFactory } from './store.js';
+import type { ProviderStores } from './store.js';
 import { createViews, type Views } from './views.js';
 
 /**

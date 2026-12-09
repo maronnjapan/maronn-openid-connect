@@ -9,6 +9,7 @@
  * what the session resolver reads.
  */
 import type { CustomSessionRequestInput } from './session.js';
+import type { Awaitable, ProviderStores } from './store.js';
 
 export interface ProviderEdge {
   /**
@@ -26,3 +27,12 @@ export interface ProviderEdge {
 export type SessionRequestInputOption = keyof CustomSessionRequestInput extends never
   ? unknown
   : { customSessionRequestInputOf: ProviderEdge['customSessionRequestInputOf'] };
+
+/**
+ * The stores of a request, built from the request context of the framework:
+ * the function form of the `storage` option of createApp() / applyOidc().
+ * It reads the values of the runtime (a binding, a connection), so it stays
+ * at the edge and the steps only see the stores it returns.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type ProviderStoresFactory = (context: any) => Awaitable<ProviderStores>;

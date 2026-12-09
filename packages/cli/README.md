@@ -1100,7 +1100,7 @@ applyOidc(app, {
 });
 ```
 
-`storage` には、`ProviderStores` のほか、リクエストのコンテキストを受け取って `ProviderStores` を返す関数（`store.ts` の `ProviderStoresFactory`）も渡せる。本リポジトリの `samples/*` はどれも `--db` で生成しており、`db/instance.ts` の実例を参照できる（`samples/nextjs-vercel` は `--db kv` で Upstash Redis とローカルの node:sqlite、ほかは `--db sql` で node:sqlite と Cloudflare D1）。
+`storage` には、`ProviderStores` のほか、リクエストのコンテキストを受け取って `ProviderStores` を返す関数（`edge.ts` の `ProviderStoresFactory`）も渡せる。本リポジトリの `samples/*` はどれも `--db` で生成しており、`db/instance.ts` の実例を参照できる（`samples/nextjs-vercel` は `--db kv` で Upstash Redis とローカルの node:sqlite、ほかは `--db sql` で node:sqlite と Cloudflare D1）。
 
 ## ライセンス
 

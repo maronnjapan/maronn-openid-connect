@@ -58,6 +58,14 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * Two of those responses carry no nonce: the 400 invalid_dpop_proof for a
  * DPoP header with two values, an empty value or whitespace, and the 500 for
  * a nonce secret shorter than 32 bytes.
+ *
+ * With the wag-draft-02 feature, the (feature: wag-draft-02) block right
+ * after the request is parsed answers a Workload Authorization Grant
+ * (draft-carleton-workload-authz-grant-02: a jwt-bearer assertion of typ
+ * oauth-wag+jwt). It comes before client authentication because that grant
+ * requires none and no client is registered per Agent; it authenticates the
+ * client itself only when the request presents client credentials. Its
+ * access tokens are Bearer tokens, with or without the dpop extension.
  */
 export const tokenApp = new Hono<{ Variables: Record<string, any> }>();
 

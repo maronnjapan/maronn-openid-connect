@@ -28,15 +28,22 @@ export interface SessionInfo {
   sessionId?: string;
 }
 
-export interface SessionResolver {
+/**
+ * ログイン中の OP のセッションを探すリゾルバ。
+ *
+ * `TInput` は、セッションを探すのに使う値の型である。
+ * 指定しなければ Web 標準の `Request` になる。
+ * フレームワークの外でも同じリゾルバを使えるようにするには、リクエストから取り出した値だけの型（`Cookie` ヘッダーの値など）を指定する。
+ */
+export interface SessionResolver<TInput = Request> {
   /**
    * ログイン中の OP のセッションを探して返す。
    *
-   * セッションは、リクエストの Cookie などから探す。
+   * セッションは、`input`（リクエスト、またはリクエストから取り出した Cookie などの値）から探す。
    * 返す値は、ログインしているエンドユーザーのサブジェクト、認証時刻、セッションの ID（任意）である。
    * セッションがないとき、または終了しているときは `null` を返す。
    */
-  resolve(request: Request): Promise<SessionInfo | null>;
+  resolve(input: TInput): Promise<SessionInfo | null>;
 }
 
 /**
@@ -452,17 +459,17 @@ export async function handleLoginFailure(
  * @spec OIDC Core 1.0 §3.1.2.1
  * @param transaction トランザクション（エラーのリダイレクト先と `state` に使う）。
  * @param sessionResolver セッションを取得するリゾルバ。
- * @param request 元の HTTP リクエスト（Cookie や JWT からセッションを探すのに使う）。
+ * @param input リゾルバに渡す値。リゾルバの型引数を指定しなければ元の HTTP リクエストで、指定すればリクエストから取り出した値（Cookie など）である。
  * @returns ログイン中のセッション。
  * @throws {AuthorizationError} `login_required`: ログイン中のセッションがないとき。
  */
-export async function resolvePromptNoneSession(
+export async function resolvePromptNoneSession<TInput = Request>(
   transaction: Pick<AuthTransaction, 'redirectUri' | 'state'>,
-  sessionResolver: SessionResolver,
-  request: Request,
+  sessionResolver: SessionResolver<TInput>,
+  input: TInput,
 ): Promise<SessionInfo> {
   return requirePromptNoneSession(
-    await sessionResolver.resolve(request),
+    await sessionResolver.resolve(input),
     transaction.redirectUri,
     transaction.state,
   );

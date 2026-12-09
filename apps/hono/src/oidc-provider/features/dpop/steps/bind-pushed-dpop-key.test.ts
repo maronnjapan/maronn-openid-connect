@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SUBJECT, signIn } from '../../../../test-support/authorize.js';
-import { TEST_ISSUER, formPost, providerContext, requestTo } from '../../../../test-support/context.js';
+import { TEST_ISSUER, formPost, providerDependencies, requestTo } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof, type DpopKey } from '../../../../test-support/dpop.js';
 import { TEST_CODE_CHALLENGE, basicAuthorization, providerApp } from '../../../../test-support/feature-endpoints.js';
 import { decodeJwt } from '../../../../test-support/token.js';
@@ -285,7 +285,7 @@ describe('bindPushedDpopKey', () => {
     ]);
   });
 
-  // The rejection is built through the context, so the CORS middleware's headers stay on it.
+  // The step returns the description of the rejection and the handler answers with it, so the CORS middleware's headers stay on it.
   it('should keep the CORS headers on a rejected DPoP proof', async () => {
     const { app } = await appWithClient();
 
@@ -322,10 +322,12 @@ describe('bindPushedDpopKey', () => {
   it('should return the pushed parameters with dpop_jkt set to the key of the proof, or nothing without a DPoP header', async () => {
     const pushedParams = { client_id: CLIENT_ID, response_type: 'code' };
     const proof = await parProof(await clientKey());
-    const withProof = await providerContext({ request: new Request(PAR_ENDPOINT, { method: 'POST', headers: { DPoP: proof } }) });
-    const withoutProof = await providerContext({ request: new Request(PAR_ENDPOINT, { method: 'POST' }) });
+    const { deps } = await providerDependencies();
 
-    expect([await bindPushedDpopKey(withProof.c, pushedParams), await bindPushedDpopKey(withoutProof.c, pushedParams)]).toEqual([
+    const withProof = await bindPushedDpopKey(deps, { dpop: proof, method: 'POST' }, pushedParams, undefined);
+    const withoutProof = await bindPushedDpopKey(deps, { dpop: null, method: 'POST' }, pushedParams, undefined);
+
+    expect([withProof, withoutProof]).toEqual([
       { dpopBoundParams: { client_id: CLIENT_ID, response_type: 'code', dpop_jkt: CLIENT_JKT } },
       {},
     ]);
@@ -335,16 +337,14 @@ describe('bindPushedDpopKey', () => {
   // authentication checks the nonce again with the signature, and answers use_dpop_nonce as PAR answers its errors.
   it('should answer use_dpop_nonce to a proof without a nonce when dpopNonceRequiredAtAuthorizationServer is true', async () => {
     const proof = await parProof(await clientKey());
-    const { c } = await providerContext({
-      request: new Request(PAR_ENDPOINT, { method: 'POST', headers: { DPoP: proof } }),
-      options: { config: { dpopNonceRequiredAtAuthorizationServer: true } },
+    const { deps } = await providerDependencies({ options: { config: { dpopNonceRequiredAtAuthorizationServer: true } } });
+
+    const { dpopRejection } = await bindPushedDpopKey(deps, { dpop: proof, method: 'POST' }, { client_id: CLIENT_ID }, undefined);
+
+    expect(dpopRejection).toEqual({
+      status: 400,
+      body: { error: 'use_dpop_nonce', error_description: 'Authorization server requires nonce in DPoP proof' },
+      headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
     });
-
-    const { dpopRejection } = await bindPushedDpopKey(c, { client_id: CLIENT_ID });
-
-    expect(await answerOf(dpopRejection as Response)).toEqual([
-      400,
-      { error: 'use_dpop_nonce', error_description: 'Authorization server requires nonce in DPoP proof' },
-    ]);
   });
 });

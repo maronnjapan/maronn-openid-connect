@@ -4,6 +4,7 @@ import { step } from '../../../../../endpoints/step.js';
 import { features } from '../../../../enabled.js';
 import { tokenGrantsOf } from '../../../../feature.js';
 import { cibaConfig } from '../../../config.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'create-request',
@@ -38,12 +39,12 @@ export const meta = step({
  * @throws {BackchannelAuthenticationError} `invalid_request`、`invalid_scope`、`invalid_binding_message`、`unknown_user_id`、`unauthorized_client`: リクエストかクライアントが検証を満たさないとき。
  */
 export async function createBackchannelAuthenticationRequest(
-  c: any,
+  deps: Pick<ProviderDependencies, 'cibaAuthenticationRequestStore' | 'cibaUserResolver'>,
   params: Record<string, string>,
   client: TokenClientInfo,
 ): Promise<object> {
-  const cibaStore = c.get('cibaAuthenticationRequestStore');
-  const resolveUser = c.get('cibaUserResolver');
+  const cibaStore = deps.cibaAuthenticationRequestStore;
+  const resolveUser = deps.cibaUserResolver;
   return processBackchannelAuthenticationRequest({
     params,
     client: client as CibaClientInfo,

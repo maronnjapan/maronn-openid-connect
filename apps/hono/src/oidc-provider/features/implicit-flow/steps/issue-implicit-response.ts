@@ -17,6 +17,7 @@ import { resolveGrantableScopes } from '../../../scopes.js';
 import type { AuthSessionInfo } from '../../../store.js';
 import { implicitResponseModeOf } from '../response-mode.js';
 import { issueImplicitTokens } from '../tokens.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'issue-implicit-response',
@@ -48,7 +49,7 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.2.2.5
  */
 export async function issueImplicitConsentResponse(
-  c: any,
+  deps: ProviderDependencies,
   input: {
     transactionId: string;
     transaction: AuthTransaction;
@@ -60,7 +61,7 @@ export async function issueImplicitConsentResponse(
   if (!isImplicitResponseType(transaction.responseType)) return undefined;
 
   const responseMode = implicitResponseModeOf(
-    restoreResponseMode(c, transaction as ResponseModeTransaction),
+    restoreResponseMode(deps, transaction as ResponseModeTransaction),
     issuer,
   );
   const answer = async (parameters: AuthorizationResponseParameters): Promise<ConsentOutcome> => ({
@@ -70,7 +71,7 @@ export async function issueImplicitConsentResponse(
     cookies: [buildClearedTransactionCookie()],
   });
 
-  const responseParams = await completeAuthTransaction(transactionId, transaction, c.get('transactionStore'));
+  const responseParams = await completeAuthTransaction(transactionId, transaction, deps.transactionStore);
   // 要求されたスコープを、このエンドユーザーに与えてよいものに絞る（`scopes.ts` の `resolveGrantableScopes()`）。
   // `issue-authorization-code` ステップが認可コードに対して行うのと同じ絞り込みである。
   // 取り除いたスコープはグラントに含めず、レスポンスの `scope` で実際のスコープを伝える（RFC 6749 §3.3）。
@@ -81,7 +82,7 @@ export async function issueImplicitConsentResponse(
 
   let issued;
   try {
-    issued = await issueImplicitTokens(c, {
+    issued = await issueImplicitTokens(deps, {
       responseType: transaction.responseType,
       responseParams,
       session,
@@ -94,6 +95,6 @@ export async function issueImplicitConsentResponse(
 
   // 同意とグラントを記録し、ログインのステップから引き継いだ情報を削除する。
   // 認可コードを発行したあとに `record-consent` ステップが行うのと同じ処理である。
-  await recordConsentDecision(c, transactionId, transaction, session, issued, grantedScope);
+  await recordConsentDecision(deps, transactionId, transaction, session, issued, grantedScope);
   return answer(issued.parameters);
 }

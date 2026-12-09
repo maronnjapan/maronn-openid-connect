@@ -177,7 +177,7 @@ describe('registerDpopClientMetadata', () => {
     expect(trueStored?.registrationMetadata).toEqual({ ...REGISTERED_DEFAULTS, dpop_bound_access_tokens: true });
   });
 
-  // The refusal is built through the context, so the CORS middleware's headers stay on it.
+  // The step returns the description of the refusal and the handler answers with it, so the CORS middleware's headers stay on it.
   it('should keep the CORS headers on a refused dpop_bound_access_tokens', async () => {
     const app = await providerApp();
 
@@ -191,7 +191,7 @@ describe('registerDpopClientMetadata', () => {
     const metadata = { redirect_uris: [REDIRECT_URI], dpop_bound_access_tokens: true };
     const client = { clientId: 'dcr-1', metadata: { redirect_uris: [REDIRECT_URI] } };
 
-    const registration = registerDpopClientMetadata(undefined, metadata, client);
+    const registration = registerDpopClientMetadata(metadata, client);
 
     expect(registration).toEqual({
       dpopClient: { clientId: 'dcr-1', metadata: { redirect_uris: [REDIRECT_URI], dpop_bound_access_tokens: true } },

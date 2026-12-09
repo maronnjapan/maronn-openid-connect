@@ -28,6 +28,15 @@ import { DpopError } from './errors.js';
 import { normalizeDpopHtu } from './htu.js';
 import { computeJwkThumbprint, isSupportedDpopSigningAlg, validateDpopProofJwk, verifyJwsSignature, type DpopPublicJwk } from './jwk.js';
 import { dpopNonceKeyOf, verifyDpopNonce, type DpopNonceScope, type DpopNonceServer, type DpopNoncePolicy } from './nonce.js';
+import type { ProviderDependencies } from '../../dependencies.js';
+
+/** リクエストから取り出した、DPoP proof の検査が読む、まだ検証していない値（`dpopProofOf()`、request.ts）。 */
+export interface DpopProofInput {
+  /** `DPoP` ヘッダーの値。無ければ `null`。フィールドを二つ送ったリクエストでは、コンマでつないだ値になる。 */
+  dpop: string | null;
+  /** リクエストのメソッド。 */
+  method: string;
+}
 
 /** The request a DPoP proof was sent with. */
 export interface DpopProofTarget {
@@ -47,7 +56,7 @@ export interface DpopProofTarget {
   /**
    * The second (Unix epoch) an earlier check of the same request accepted
    * the nonce of the proof at, before client authentication
-   * (dpopNonceCheckedAtOf() of server-nonce.ts). The nonce is checked at this
+   * (requireDpopNonce() of server-nonce.ts returns it). The nonce is checked at this
    * second instead of now, so both checks give the same answer for a nonce
    * that ages out in between. Left out, the nonce is checked at now.
    */
@@ -62,7 +71,7 @@ export interface DpopProofTarget {
  * 2. `alg` が設定の `dpopSigningAlgValuesSupported` のうちこの実装が検証できるものであることを確かめる（`validateDpopProofAlg()`）
  * 3. `jwk` が `alg` の公開鍵であることを確かめ、その鍵で署名を検証する（`validateDpopProofJwk()`、`verifyDpopProofSignature()`）
  * 4. `jti`、`htm`、`htu`、`iat` を確かめる（`validateDpopProofClaims()`）。`htu` は、プロキシの後ろでもクライアントが見る URL と比べられるよう、リクエストの URL ではなく issuer とエンドポイントのパスから組み立てる（`endpointUrisOf()`）。`iat` の範囲は設定の `dpopProofMaxAgeSeconds` と `dpopProofLeewaySeconds` で決まる
- * 5. `target.nonceServer` があれば、`nonce` がそのサーバーの最近発行した nonce であることを確かめる（`validateDpopProofNonce()`）。`target.nonceCheckedAt` があれば、今ではなくその時刻で確かめる。nonce の鍵は `OidcProviderOptions.dpopNonceSecret` の秘密（dpop の機能がリクエストコンテキストの `dpopNonceSecret` に入れる）から作り（`dpopNonceKeyOf()`）、受け付ける期間は設定の `dpopNonceLifetimeSeconds` で決まる
+ * 5. `target.nonceServer` があれば、`nonce` がそのサーバーの最近発行した nonce であることを確かめる（`validateDpopProofNonce()`）。`target.nonceCheckedAt` があれば、今ではなくその時刻で確かめる。nonce の鍵は `OidcProviderOptions.dpopNonceSecret` の秘密（dpop の機能が依存の `dpopNonceSecret` に入れる）から作り（`dpopNonceKeyOf()`）、受け付ける期間は設定の `dpopNonceLifetimeSeconds` で決まる
  * 6. 保護されたリソースへのリクエストでは、`ath` がアクセストークンのハッシュであることを確かめる（`validateDpopProofAccessTokenHash()`）
  * 7. `jti` を消費し、同じ DPoP proof の再利用を拒否する（`consumeDpopProofJti()`）
  *
@@ -78,8 +87,8 @@ export interface DpopProofTarget {
  * @throws {DpopError} `use_dpop_nonce`: `target.nonceServer` があり、`nonce` がそのサーバーの最近発行した nonce でないとき
  * @throws {Error} 設定の `dpopProofMaxAgeSeconds` か `dpopProofLeewaySeconds` が 0 以上の有限の数でないとき、nonce を確かめるのに秘密が 32 バイトより短いか `dpopNonceLifetimeSeconds` が 0 以上の有限の数でないとき（設定の誤り）
  */
-export async function verifyDpopRequestProof(c: any, proof: string, target: DpopProofTarget): Promise<string> {
-  const config: ProviderConfig = c.get('config');
+export async function verifyDpopRequestProof(deps: Pick<ProviderDependencies, 'config' | 'dpopNonceSecret' | 'clientAssertionJtiStore'>, proof: string, target: DpopProofTarget): Promise<string> {
+  const config: ProviderConfig = deps.config;
   const decoded = decodeDpopProof(proof);
   validateDpopProofAlg(decoded.alg, dpopSigningAlgsOf(config));
   const jwk = validateDpopProofJwk(decoded.jwk, decoded.alg);
@@ -95,7 +104,7 @@ export async function verifyDpopRequestProof(c: any, proof: string, target: Dpop
   if (target.nonceServer !== undefined) {
     await validateDpopProofNonce(
       decoded.claims,
-      await dpopNonceKeyOf(c.get('dpopNonceSecret')),
+      await dpopNonceKeyOf(deps.dpopNonceSecret),
       { server: target.nonceServer, issuer: config.issuer },
       { now: target.nonceCheckedAt ?? now, lifetimeSeconds: config.dpopNonceLifetimeSeconds },
     );
@@ -105,7 +114,7 @@ export async function verifyDpopRequestProof(c: any, proof: string, target: Dpop
   }
   const jkt = await computeJwkThumbprint(jwk);
   // 署名とクレームを確かめた後で消費する。検証できない DPoP proof の `jti` を覚えると、正しいクライアントの `jti` を先に使わせる妨害ができるためである。
-  await consumeDpopProofJti(c.get('clientAssertionJtiStore'), { jkt, jti: claims.jti, replayWindowEndsAt: claims.replayWindowEndsAt });
+  await consumeDpopProofJti(deps.clientAssertionJtiStore, { jkt, jti: claims.jti, replayWindowEndsAt: claims.replayWindowEndsAt });
   return jkt;
 }
 

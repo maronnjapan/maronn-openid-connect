@@ -5,10 +5,12 @@ import { dpopKey, dpopProof, signDpopProof, slowClientKeyResolver, type DpopKey 
 import { TEST_CODE_CHALLENGE, basicAuthorization, providerApp, signRs256Jwt } from '../../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../../test-support/keys.js';
 import { NOW } from '../../../../test-support/token.js';
-import type { ClientRegistration } from '../../../config.js';
+import { createProviderConfig, type ClientRegistration, type ProviderConfig } from '../../../config.js';
 import { createClientKeyResolver, registerClient } from '../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
+import type { ResponseHeaders } from '../../../endpoints/response.js';
 import { parStore } from '../../par/store.js';
+import { requirePushedDpopNonce } from './require-pushed-dpop-nonce.js';
 
 const CLIENT_ID = 'par-nonce-client';
 const CLIENT_SECRET = 'par-nonce-secret';
@@ -106,6 +108,15 @@ async function parProof(overrides: Record<string, unknown> = {}, key?: DpopKey):
 /** The status and the JSON body of a response. */
 async function answerOf(response: Response): Promise<[number, unknown]> {
   return [response.status, await response.json()];
+}
+
+/**
+ * The dependencies of the step: the settings of the provider of TEST_ISSUER
+ * with those of config (by default, the authorization server requires its
+ * nonces), and the secret of the DPoP nonces of the tests.
+ */
+function depsWith(config: Partial<ProviderConfig> = { dpopNonceRequiredAtAuthorizationServer: true }) {
+  return { config: createProviderConfig({ issuer: TEST_ISSUER, ...config }), dpopNonceSecret: NONCE_SECRET };
 }
 
 describe('requirePushedDpopNonce', () => {
@@ -297,5 +308,58 @@ describe('requirePushedDpopNonce', () => {
     const response = await app.request(pushedRequest({ DPoP: await parProof() }));
 
     expect([...(await answerOf(response)), response.headers.has('DPoP-Nonce')]).toEqual([500, { error: 'server_error' }, false]);
+  });
+
+  // The step with the values the handler passes it: the dependencies, the DPoP header of the request, and
+  // the response headers of the request, which the handler puts on whatever response the request ends in.
+  describe('the second it returns and the response headers it writes', () => {
+    // The block after client authentication (bindPushedDpopKey()) checks the nonce at the second returned
+    // here: the second of this check, not the one the nonce was issued at.
+    it('should return the second it accepted the nonce at, and write the nonce to use next', async () => {
+      const input = { dpop: await parProof({ nonce: AUTHORIZATION_SERVER_NONCE_AT_NOW }) };
+      const responseHeaders: ResponseHeaders = {};
+      vi.setSystemTime((NOW + 30) * 1000);
+
+      const outcome = await requirePushedDpopNonce(depsWith(), input, responseHeaders);
+
+      expect(outcome).toEqual({ dpopNonceCheckedAt: NOW + 30 });
+      expect(responseHeaders).toEqual({ 'DPoP-Nonce': expect.stringMatching(NONCE_FORM) });
+    });
+
+    // RFC 9449 §8 Figure 20 / RFC 9126 §2.3: the rejection is described as PAR answers its errors, and the
+    // nonce to use is written before it.
+    it('should return the description of a 400 use_dpop_nonce for a proof without a nonce, with the nonce to use written', async () => {
+      const input = { dpop: await parProof() };
+      const responseHeaders: ResponseHeaders = {};
+
+      const outcome = await requirePushedDpopNonce(depsWith(), input, responseHeaders);
+
+      expect(outcome).toEqual({
+        dpopNonceRejection: {
+          status: 400,
+          body: { error: 'use_dpop_nonce', error_description: NONCE_REQUIRED },
+          headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
+        },
+      });
+      expect(responseHeaders).toEqual({ 'DPoP-Nonce': expect.stringMatching(NONCE_FORM) });
+    });
+
+    it('should return no second and no rejection, and write no header, for a request without a DPoP header', async () => {
+      const responseHeaders: ResponseHeaders = {};
+
+      const outcome = await requirePushedDpopNonce(depsWith(), { dpop: null }, responseHeaders);
+
+      expect([outcome.dpopNonceCheckedAt, outcome.dpopNonceRejection, responseHeaders]).toEqual([undefined, undefined, {}]);
+    });
+
+    // RFC 9449 §11.3: a server that provides no nonce requires none.
+    it('should return no second and no rejection, and write no header, when dpopNonceRequiredAtAuthorizationServer is false', async () => {
+      const input = { dpop: await parProof() };
+      const responseHeaders: ResponseHeaders = {};
+
+      const outcome = await requirePushedDpopNonce(depsWith({ dpopNonceRequiredAtAuthorizationServer: false }), input, responseHeaders);
+
+      expect([outcome.dpopNonceCheckedAt, outcome.dpopNonceRejection, responseHeaders]).toEqual([undefined, undefined, {}]);
+    });
   });
 });

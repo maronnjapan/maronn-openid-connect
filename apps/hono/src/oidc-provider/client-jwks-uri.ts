@@ -23,6 +23,7 @@ import {
   type ClientKeyResolver,
 } from '@maronn-openid-connect/core';
 import type { ClientRegistration, ProviderConfig, RegisteredClient } from './config.js';
+import type { ProviderDependencies } from './dependencies.js';
 
 // Kept on globalThis so every module that asks for the cache gets the same
 // one, also where a framework loads a module more than once (dev-mode hot
@@ -32,15 +33,18 @@ const registry = globalThis as typeof globalThis & { __oidcClientJwksUriCache?: 
 /** The keys of the jwks_uri this process fetched, by jwks_uri. */
 export const clientJwksUriCache: ClientJwksUriCache = (registry.__oidcClientJwksUriCache ??= createClientJwksUriCache());
 
+/** {@link getClientKeyResolver} が読む依存。 */
+export type GetClientKeyResolverDependencies = Pick<ProviderDependencies, 'clientKeyResolver' | 'outboundFetch' | 'config' | 'clientResolver'>;
+
 /**
  * リクエストのクライアントの鍵を、登録された `jwks_uri` も使って読むリゾルバを返す。
  *
  * 配線をエンドポイントから呼ぶ関数に置き、コンテキストには設定と素のリゾルバだけを持たせる。
  * 機能のコンテキストフックが置き換えたリゾルバも、呼ばれた時点のものを使う。
  */
-export function getClientKeyResolver(c: any): ClientKeyResolver {
-  const base: ClientKeyResolver = c.get('clientKeyResolver');
-  return withRegisteredClientJwksUri(c, base, { fetch: c.get('outboundFetch') });
+export function getClientKeyResolver(deps: GetClientKeyResolverDependencies): ClientKeyResolver {
+  const base: ClientKeyResolver = deps.clientKeyResolver;
+  return withRegisteredClientJwksUri(deps, base, { fetch: deps.outboundFetch });
 }
 
 /**
@@ -62,17 +66,17 @@ export function getClientKeyResolver(c: any): ClientKeyResolver {
  * @spec OIDC Core 1.0 §10.1.1
  */
 export function withRegisteredClientJwksUri(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'clientResolver'>,
   base: ClientKeyResolver,
   options: { fetch?: typeof fetch; cache?: ClientJwksUriCache } = {},
 ): ClientKeyResolver {
-  const config: ProviderConfig = c.get('config');
+  const config: ProviderConfig = deps.config;
   const cache = options.cache ?? clientJwksUriCache;
   const loadOptions = clientJwksUriLoadOptionsOf(config, options.fetch);
   return withClientJwksUriKeys(base, {
     purposes: config.clientJwksUriPurposes,
     async findJwksUri(clientId) {
-      const client = (await c.get('clientResolver').findClient(clientId)) as RegisteredClient | null;
+      const client = (await deps.clientResolver.findClient(clientId)) as RegisteredClient | null;
       return client?.jwksUri;
     },
     async load(uri, hint) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, providerContext } from '../../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../../test-support/context.js';
 import { createMapKvDatabase, createSqliteDatabase } from '../../../../test-support/databases.js';
 import { dpopKey, dpopProof, type DpopKey } from '../../../../test-support/dpop.js';
 import { rs256Key, staticKeyProvider } from '../../../../test-support/keys.js';
@@ -604,12 +604,14 @@ describe('verifyDpopTokenRequest', () => {
     [false, undefined],
   ])('should check the nonce of the proof when dpopNonceRequiredAtAuthorizationServer is %s', async (required, response) => {
     const proof = await tokenProof(await dpopKey());
-    const { c } = await providerContext({
-      request: new Request(TOKEN_ENDPOINT, { method: 'POST', headers: { DPoP: proof } }),
-      options: { config: { dpopNonceRequiredAtAuthorizationServer: required } },
-    });
+    const { deps } = await providerDependencies({ options: { config: { dpopNonceRequiredAtAuthorizationServer: required } } });
 
-    const outcome = await verifyDpopTokenRequest(c, { clientId: CLIENT_ID, tokenEndpointAuthMethods: ['client_secret_basic'] }).then(
+    const outcome = await verifyDpopTokenRequest(
+      deps,
+      { dpop: proof, method: 'POST' },
+      { clientId: CLIENT_ID, tokenEndpointAuthMethods: ['client_secret_basic'] },
+      undefined,
+    ).then(
       () => undefined,
       (error: { response: unknown }) => error.response,
     );

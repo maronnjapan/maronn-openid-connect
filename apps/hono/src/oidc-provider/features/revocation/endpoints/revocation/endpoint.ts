@@ -19,6 +19,8 @@ export const endpoint = defineEndpoint({
   spec: 'RFC 7009 §2',
   feature: 'revocation',
   rearrangeable: true,
+  // Defined before the first step: the request the block function takes (the mappers of request.ts read it).
+  initial: ['request'],
   steps: [
     'parse-request',
     'authenticate-client',

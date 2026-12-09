@@ -5,6 +5,7 @@ import {
   type ResolvedRevocationToken,
 } from '@maronn-openid-connect/core';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'resolve-token',
@@ -32,11 +33,11 @@ export const meta = step({
  * @spec RFC 7009 §2.1
  */
 export async function resolveRevocationTokenTarget(
-  c: any,
+  deps: Pick<ProviderDependencies, 'revocationResolvers'>,
   params: Record<string, string>,
   authenticatedClientId: string,
 ): Promise<{ token: string; resolved: ResolvedRevocationToken | null }> {
-  const resolvers = c.get('revocationResolvers');
+  const resolvers = deps.revocationResolvers;
 
   // `token` パラメータは必須で、なければ `invalid_request` にする（RFC 7009 §2.1）。
   const token = requireRevocationToken({

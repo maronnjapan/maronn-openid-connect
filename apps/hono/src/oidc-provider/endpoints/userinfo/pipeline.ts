@@ -1,6 +1,15 @@
 import { Hono } from 'hono';
+import { dpopProofOf } from '../../features/dpop/request.js';
 import { readDpopUserInfoRequest } from '../../features/dpop/steps/read-dpop-access-token.js';
 import { verifyDpopUserInfoAccess } from '../../features/dpop/steps/verify-dpop-access-token.js';
+import {
+  dependenciesOf,
+  sendResponse,
+  type EndpointResponse,
+  type ProviderDependencies,
+  type ResponseHeaders,
+} from '../handler.js';
+import { userInfoRequestOf } from './request.js';
 import { BEARER_CHALLENGE, type UserInfoChallenges } from './response.js';
 import { buildUserInfoResponse } from './steps/build-response.js';
 import { parseUserInfoRequest } from './steps/parse-access-token.js';
@@ -34,38 +43,51 @@ import { respondUserInfo } from './steps/respond.js';
  */
 export const userinfoApp = new Hono<{ Variables: Record<string, any> }>();
 
-/** アクセストークンを検証し、開示できる UserInfo を JSON か署名付き JWT で返す。 */
-async function handler(c: any): Promise<Response> {
+userinfoApp.get('/', async (c) => {
+  const responseHeaders: ResponseHeaders = {};
+  return sendResponse(c, await userinfo(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
+});
+
+userinfoApp.post('/', async (c) => {
+  const responseHeaders: ResponseHeaders = {};
+  return sendResponse(c, await userinfo(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
+});
+
+/**
+ * UserInfo エンドポイントのステップを順に呼び、開示できる UserInfo（JSON か署名付き JWT）かエラーのレスポンスの記述を返す。
+ *
+ * `responseHeaders` は、どの応答にも付けるヘッダーをステップが書く入れ物である（機能のブロックが `DPoP-Nonce` を書く）。
+ */
+async function userinfo(deps: ProviderDependencies, request: Request, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
   // 失敗の応答に並べるチャレンジ（`WWW-Authenticate`）。受け付ける認証スキームごとに一つで、機能を有効にしなければ Bearer だけである（RFC 6750 §3）。
   // 自分のスキームを受け付ける機能のブロックは、そのチャレンジを足し、リクエストがそのスキームでトークンを提示したら `scheme` を書き換える（RFC 9449 §7.2）。
   // どのステップが失敗しても `catch` で読めるよう、`try` の前で宣言する。
   const challenges: UserInfoChallenges = { offered: [BEARER_CHALLENGE], scheme: BEARER_CHALLENGE.scheme };
+  // リクエストの値は、Bearer のステップと、別のスキームのトークンを読む機能のブロックが使うので、ここで一度だけ取り出す（ボディを読むのは一回だけである）。
+  const userInfoRequest = await userInfoRequestOf(request);
   try {
     // [read-dpop-access-token] (feature: dpop) DPoP のチャレンジを並べ、DPoP スキームのアクセストークンを読んで DPoP proof を検証する — RFC 9449 §7.1 / §7.2 / §4.3 / §9
-    const { dpopAccessToken, dpopJkt } = await readDpopUserInfoRequest(c, challenges);
+    const { dpopAccessToken, dpopJkt } = await readDpopUserInfoRequest(deps, userInfoRequest, dpopProofOf(request), challenges, responseHeaders);
 
     // [parse-access-token] Bearer トークンを読み取る — RFC 6750 §2.1 / §2.2
     // 機能のブロックが別のスキームのトークンを読んだ（`dpopAccessToken`）ときは、そのトークンを使う。
-    const accessToken = dpopAccessToken ?? (await parseUserInfoRequest(c));
+    const accessToken = dpopAccessToken ?? parseUserInfoRequest(userInfoRequest);
 
     // [resolve-access-token] アクセストークンを取得して検証する — OIDC Core 1.0 §5.3.1 / RFC 6750 §3.1 / RFC 9068 §4
-    const tokenInfo = await resolveUserInfoToken(c, accessToken);
+    const tokenInfo = await resolveUserInfoToken(deps, accessToken);
 
     // [verify-dpop-access-token] (feature: dpop) トークンを束縛した鍵と提示の仕方を照らし合わせる — RFC 9449 §7.1 / §7.2
     verifyDpopUserInfoAccess(tokenInfo, dpopJkt);
 
     // [resolve-claims] トークンで開示できるクレームを決める — OIDC Core 1.0 §5.4 / §5.5
-    const claims = await resolveUserInfoResponseClaims(c, tokenInfo);
+    const claims = await resolveUserInfoResponseClaims(deps, tokenInfo);
 
     // [build-response] レスポンスを組み立てる（JSON か署名付き JWT） — OIDC Core 1.0 §5.3.2
-    const userInfoResponse = await buildUserInfoResponse(c, tokenInfo, claims);
+    const userInfoResponse = await buildUserInfoResponse(deps, tokenInfo, claims);
 
     // [respond] 応答する（no-store） — RFC 6750 §5.2
-    return respondUserInfo(c, userInfoResponse);
+    return respondUserInfo(userInfoResponse);
   } catch (error) {
-    return respondUserInfoError(c, error, challenges);
+    return respondUserInfoError(error, challenges);
   }
 }
-
-userinfoApp.get('/', handler);
-userinfoApp.post('/', handler);

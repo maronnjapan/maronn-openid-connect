@@ -1,6 +1,6 @@
 import { TokenError, type TokenClientInfo } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { providerContext, TEST_ISSUER } from '../../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import { decodeJwt } from '../../../../test-support/extensions.js';
 import type { ProviderConfig } from '../../../config.js';
 import type { TokenRequestBody } from '../../../endpoints/token/response.js';
@@ -48,8 +48,9 @@ function request(fields: Record<string, string> = {}): TokenRequestBody {
   return { grant_type: 'client_credentials', ...fields } as TokenRequestBody;
 }
 
-function context(config: Partial<ProviderConfig> = {}) {
-  return providerContext({ options: { config } });
+/** The dependencies of a provider with the given settings, on a database of its own. */
+function dependencies(config: Partial<ProviderConfig> = {}) {
+  return providerDependencies({ options: { config } });
 }
 
 /** The TokenError the step fails with. */
@@ -63,35 +64,34 @@ async function failureOf(promise: Promise<unknown>): Promise<TokenError> {
 
 describe('issueClientCredentialsToken', () => {
   it('should leave a request of another grant to the next step', async () => {
-    const { c } = await context();
+    const { deps } = await dependencies();
 
     expect(
-      await issueClientCredentialsToken(c, { grant_type: 'authorization_code' } as TokenRequestBody, client),
+      await issueClientCredentialsToken(deps, { grant_type: 'authorization_code' } as TokenRequestBody, client),
     ).toBeUndefined();
   });
 
   describe('Token response', () => {
     // RFC 6749 §4.4.3 / §5.1: access_token, token_type, expires_in and scope; no refresh_token.
     it('should answer an access token for the requested scope without a refresh token or an ID Token', async () => {
-      const { c } = await context();
+      const { deps } = await dependencies();
 
-      const response = await issueClientCredentialsToken(c, request({ scope: 'reports.read' }), client);
+      const response = await issueClientCredentialsToken(deps, request({ scope: 'reports.read' }), client);
 
-      const { access_token: accessToken, ...body } = (await response!.json()) as Record<string, unknown>;
+      const { access_token: accessToken, ...body } = response!.body as Record<string, unknown>;
       expect(response!.status).toBe(200);
-      expect(response!.headers.get('Cache-Control')).toBe('no-store');
-      expect(response!.headers.get('Pragma')).toBe('no-cache');
+      expect(response!.headers).toMatchObject({ 'Cache-Control': 'no-store', Pragma: 'no-cache' });
       expect(typeof accessToken).toBe('string');
       expect(body).toEqual({ token_type: 'Bearer', expires_in: 3600, scope: 'reports.read' });
     });
 
     // RFC 9068 §2.2: the sub of a token no resource owner is involved in names the client.
     it('should issue a JWT whose sub and client_id are the client and whose aud is the issuer', async () => {
-      const { c } = await context();
+      const { deps } = await dependencies();
 
-      const response = await issueClientCredentialsToken(c, request({ scope: 'reports.read' }), client);
+      const response = await issueClientCredentialsToken(deps, request({ scope: 'reports.read' }), client);
 
-      const { access_token: accessToken } = (await response!.json()) as { access_token: string };
+      const { access_token: accessToken } = response!.body as { access_token: string };
       const { header, payload } = decodeJwt(accessToken);
       expect(header).toMatchObject({ alg: 'RS256', typ: 'at+jwt' });
       expect(payload).toEqual({
@@ -109,11 +109,11 @@ describe('issueClientCredentialsToken', () => {
 
     // RFC 7662 §2.2: the record the introspection and revocation endpoints read.
     it('should store the record of the access token without a grant id', async () => {
-      const { c, stores } = await context();
+      const { deps, stores } = await dependencies();
 
-      const response = await issueClientCredentialsToken(c, request({ scope: 'reports.read' }), client);
+      const response = await issueClientCredentialsToken(deps, request({ scope: 'reports.read' }), client);
 
-      const { access_token: accessToken } = (await response!.json()) as { access_token: string };
+      const { access_token: accessToken } = response!.body as { access_token: string };
       expect(await stores.accessTokenStore.get(accessToken)).toEqual({
         sub: 'service-1',
         clientId: 'service-1',
@@ -128,11 +128,11 @@ describe('issueClientCredentialsToken', () => {
     });
 
     it('should issue an opaque token when accessTokenFormat is opaque', async () => {
-      const { c, stores } = await context({ accessTokenFormat: 'opaque' });
+      const { deps, stores } = await dependencies({ accessTokenFormat: 'opaque' });
 
-      const response = await issueClientCredentialsToken(c, request(), client);
+      const response = await issueClientCredentialsToken(deps, request(), client);
 
-      const { access_token: accessToken } = (await response!.json()) as { access_token: string };
+      const { access_token: accessToken } = response!.body as { access_token: string };
       expect(accessToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(await stores.accessTokenStore.get(accessToken)).toMatchObject({ sub: 'service-1', clientId: 'service-1' });
     });
@@ -141,10 +141,10 @@ describe('issueClientCredentialsToken', () => {
   describe('Client', () => {
     // RFC 7591 §2: grant_types defaults to ["authorization_code"].
     it('should reject a client that did not register the grant with unauthorized_client', async () => {
-      const { c, db } = await context();
+      const { deps, db } = await dependencies();
 
       const error = await failureOf(
-        issueClientCredentialsToken(c, request(), { ...client, grantTypes: ['authorization_code'] }),
+        issueClientCredentialsToken(deps, request(), { ...client, grantTypes: ['authorization_code'] }),
       );
 
       expect(error).toBeInstanceOf(TokenError);
@@ -158,10 +158,10 @@ describe('issueClientCredentialsToken', () => {
 
     // RFC 6749 §4.4: the grant MUST only be used by confidential clients.
     it('should reject a public client with unauthorized_client', async () => {
-      const { c, db } = await context();
+      const { deps, db } = await dependencies();
 
       const error = await failureOf(
-        issueClientCredentialsToken(c, request(), { ...client, tokenEndpointAuthMethods: ['none'] }),
+        issueClientCredentialsToken(deps, request(), { ...client, tokenEndpointAuthMethods: ['none'] }),
       );
 
       expect(error).toBeInstanceOf(TokenError);
@@ -176,20 +176,20 @@ describe('issueClientCredentialsToken', () => {
   describe('Scope', () => {
     // RFC 6749 §3.3: a request without scope gets the pre-defined default, the scopes the client registered.
     it('should issue every registered scope when the request names none', async () => {
-      const { c } = await context();
+      const { deps } = await dependencies();
 
-      const response = await issueClientCredentialsToken(c, request(), client);
+      const response = await issueClientCredentialsToken(deps, request(), client);
 
-      expect(await response!.json()).toMatchObject({ scope: 'reports.read reports.write' });
+      expect(response!.body).toMatchObject({ scope: 'reports.read reports.write' });
     });
 
     it('should leave scope out of the response and the token for a client without registered scopes', async () => {
-      const { c, stores } = await context();
+      const { deps, stores } = await dependencies();
       const { scope: _scope, ...withoutScope } = client;
 
-      const response = await issueClientCredentialsToken(c, request(), withoutScope);
+      const response = await issueClientCredentialsToken(deps, request(), withoutScope);
 
-      const { access_token: accessToken, ...body } = (await response!.json()) as Record<string, unknown>;
+      const { access_token: accessToken, ...body } = response!.body as Record<string, unknown>;
       expect(body).toEqual({ token_type: 'Bearer', expires_in: 3600 });
       expect(decodeJwt(accessToken as string).payload).not.toHaveProperty('scope');
       expect((await stores.accessTokenStore.get(accessToken as string))!.scope).toEqual([]);
@@ -197,9 +197,9 @@ describe('issueClientCredentialsToken', () => {
 
     // RFC 7591 §2: no End-User consents here, so only the registered scopes are issued.
     it('should reject a scope the client did not register with invalid_scope', async () => {
-      const { c, db } = await context();
+      const { deps, db } = await dependencies();
 
-      const error = await failureOf(issueClientCredentialsToken(c, request({ scope: 'reports.read admin' }), client));
+      const error = await failureOf(issueClientCredentialsToken(deps, request({ scope: 'reports.read admin' }), client));
 
       expect(error).toBeInstanceOf(TokenError);
       expect(error).toMatchObject({
@@ -211,10 +211,10 @@ describe('issueClientCredentialsToken', () => {
     });
 
     it('should reject every requested scope of a client without registered scopes with invalid_scope', async () => {
-      const { c } = await context();
+      const { deps } = await dependencies();
       const { scope: _scope, ...withoutScope } = client;
 
-      const error = await failureOf(issueClientCredentialsToken(c, request({ scope: 'reports.read' }), withoutScope));
+      const error = await failureOf(issueClientCredentialsToken(deps, request({ scope: 'reports.read' }), withoutScope));
 
       expect(error).toBeInstanceOf(TokenError);
       expect(error).toMatchObject({ error: 'invalid_scope' });
@@ -222,10 +222,10 @@ describe('issueClientCredentialsToken', () => {
 
     // OIDC Core 1.0 §3.1.2.1: openid stands for the authentication of an End-User.
     it('should reject openid with invalid_scope even when the client registered it', async () => {
-      const { c } = await context();
+      const { deps } = await dependencies();
 
       const error = await failureOf(
-        issueClientCredentialsToken(c, request({ scope: 'openid reports.read' }), {
+        issueClientCredentialsToken(deps, request({ scope: 'openid reports.read' }), {
           ...client,
           scope: ['openid', 'reports.read'],
         }),
@@ -239,22 +239,22 @@ describe('issueClientCredentialsToken', () => {
     });
 
     it('should leave openid and offline_access out of the default scope', async () => {
-      const { c } = await context();
+      const { deps } = await dependencies();
 
-      const response = await issueClientCredentialsToken(c, request(), {
+      const response = await issueClientCredentialsToken(deps, request(), {
         ...client,
         scope: ['openid', 'offline_access', 'reports.read'],
       });
 
-      expect(await response!.json()).toMatchObject({ scope: 'reports.read' });
+      expect(response!.body).toMatchObject({ scope: 'reports.read' });
     });
 
     // RFC 6749 §3.3: a scope the provider did not declare (scopes.ts) is refused, as at /authorize.
     it('should reject a scope the provider does not accept with invalid_scope', async () => {
       vi.mocked(findUnsupportedScopes).mockReturnValueOnce(['reports.write']);
-      const { c } = await context();
+      const { deps } = await dependencies();
 
-      const error = await failureOf(issueClientCredentialsToken(c, request(), client));
+      const error = await failureOf(issueClientCredentialsToken(deps, request(), client));
 
       expect(error).toBeInstanceOf(TokenError);
       expect(error).toMatchObject({ error: 'invalid_scope', errorDescription: 'Unsupported scope: reports.write' });
@@ -265,9 +265,9 @@ describe('issueClientCredentialsToken', () => {
   describe('Audience', () => {
     // RFC 8707 §2: fail safe, no resource may be named until clientCredentialsAllowedAudiences lists it.
     it('should reject an audience while no audience is allowed with invalid_target', async () => {
-      const { c, db } = await context();
+      const { deps, db } = await dependencies();
 
-      const error = await failureOf(issueClientCredentialsToken(c, request({ audience: API }), client));
+      const error = await failureOf(issueClientCredentialsToken(deps, request({ audience: API }), client));
 
       expect(error).toBeInstanceOf(TokenError);
       expect(error).toMatchObject({
@@ -280,20 +280,20 @@ describe('issueClientCredentialsToken', () => {
 
     // RFC 9068 §3: the token names the resource server it is for, and not the UserInfo endpoint it cannot be used at.
     it('should issue the token for an allowed audience only', async () => {
-      const { c, stores } = await context({ clientCredentialsAllowedAudiences: [API] });
+      const { deps, stores } = await dependencies({ clientCredentialsAllowedAudiences: [API] });
 
-      const response = await issueClientCredentialsToken(c, request({ audience: API }), client);
+      const response = await issueClientCredentialsToken(deps, request({ audience: API }), client);
 
-      const { access_token: accessToken } = (await response!.json()) as { access_token: string };
+      const { access_token: accessToken } = response!.body as { access_token: string };
       expect(decodeJwt(accessToken).payload['aud']).toEqual([API]);
       expect((await stores.accessTokenStore.get(accessToken))!.audience).toEqual([API]);
     });
 
     it('should reject an audience that is not among the allowed ones with invalid_target', async () => {
-      const { c } = await context({ clientCredentialsAllowedAudiences: [API] });
+      const { deps } = await dependencies({ clientCredentialsAllowedAudiences: [API] });
 
       const error = await failureOf(
-        issueClientCredentialsToken(c, request({ audience: `${API} https://other.example.com` }), client),
+        issueClientCredentialsToken(deps, request({ audience: `${API} https://other.example.com` }), client),
       );
 
       expect(error).toBeInstanceOf(TokenError);
@@ -309,13 +309,13 @@ describe('issueClientCredentialsToken', () => {
   describe('Token binding', () => {
     // The grant issues no refresh token (RFC 6749 §4.4.3), so the refreshTokenCnf of the binding binds nothing.
     it('should bind the access token to the key of the binding', async () => {
-      const { c, stores } = await context();
+      const { deps, stores } = await dependencies();
 
-      const response = await issueClientCredentialsToken(c, request({ scope: 'reports.read' }), client, BINDING);
+      const response = await issueClientCredentialsToken(deps, request({ scope: 'reports.read' }), client, BINDING);
 
-      const { access_token: accessToken, ...body } = (await response!.json()) as Record<string, unknown>;
+      const { access_token: accessToken, ...body } = response!.body as Record<string, unknown>;
       expect(response!.status).toBe(200);
-      expect(response!.headers.get('Cache-Control')).toBe('no-store');
+      expect(response!.headers).toMatchObject({ 'Cache-Control': 'no-store' });
       expect(body).toEqual({ token_type: 'DPoP', expires_in: 3600, scope: 'reports.read' });
       expect(decodeJwt(accessToken as string).payload).toMatchObject({
         sub: 'service-1',
@@ -339,11 +339,11 @@ describe('issueClientCredentialsToken', () => {
 
     // RFC 9449 §6.2: an opaque token carries no claim, so its record is what the introspection endpoint reports.
     it('should keep the cnf and the token_type of an opaque token in its record', async () => {
-      const { c, stores } = await context({ accessTokenFormat: 'opaque' });
+      const { deps, stores } = await dependencies({ accessTokenFormat: 'opaque' });
 
-      const response = await issueClientCredentialsToken(c, request(), client, BINDING);
+      const response = await issueClientCredentialsToken(deps, request(), client, BINDING);
 
-      const { access_token: accessToken } = (await response!.json()) as { access_token: string };
+      const { access_token: accessToken } = response!.body as { access_token: string };
       expect(accessToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
       expect(await stores.accessTokenStore.get(accessToken)).toMatchObject({
         sub: 'service-1',
@@ -354,14 +354,14 @@ describe('issueClientCredentialsToken', () => {
 
     // The token_type of the binding replaces the Bearer of core's response, so the members keep their order.
     it('should answer the members of the token response in the order of a Bearer response', async () => {
-      const { c } = await context();
+      const { deps } = await dependencies();
 
-      const bearer = await issueClientCredentialsToken(c, request(), client);
-      const bound = await issueClientCredentialsToken(c, request(), client, BINDING);
+      const bearer = await issueClientCredentialsToken(deps, request(), client);
+      const bound = await issueClientCredentialsToken(deps, request(), client, BINDING);
 
-      const bearerMembers = Object.keys((await bearer!.json()) as object);
+      const bearerMembers = Object.keys(bearer!.body!);
       expect(bearerMembers).toEqual(['access_token', 'token_type', 'expires_in', 'scope']);
-      expect(Object.keys((await bound!.json()) as object)).toEqual(bearerMembers);
+      expect(Object.keys(bound!.body!)).toEqual(bearerMembers);
     });
   });
 });

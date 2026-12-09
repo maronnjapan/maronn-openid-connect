@@ -9,6 +9,7 @@ import { resolveJarmResponseMode } from '@maronn-openid-connect/experimental/jar
 import type { AuthorizationResponseMode } from '../../../endpoints/authorize/response-mode.js';
 import { step } from '../../../endpoints/step.js';
 import { jarmResponseMode, selectJarmSigningKey } from '../response-mode.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'resolve-jarm-response-mode',
@@ -50,7 +51,7 @@ export const meta = step({
  * @spec JARM §2.3
  */
 export function resolveJarmResponseContext(
-  c: any,
+  deps: Pick<ProviderDependencies, 'signingKeys'>,
   params: AuthorizationRequestParams,
   client: ClientInfo,
   redirectUri: string,
@@ -72,5 +73,5 @@ export function resolveJarmResponseContext(
     );
   }
   if (jarmResolution.kind !== 'jarm') return undefined;
-  return jarmResponseMode({ issuer, clientId: client.clientId, signingKey: selectJarmSigningKey(c) });
+  return jarmResponseMode({ issuer, clientId: client.clientId, signingKey: selectJarmSigningKey(deps) });
 }

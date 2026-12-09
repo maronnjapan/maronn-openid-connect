@@ -6,6 +6,7 @@
  * Kept apart from errors.ts, as in the Next.js template: the checks import
  * errors.ts alone, and only the steps need the endpoint responses.
  */
+import type { EndpointResponse } from '../../endpoints/response.js';
 import { TokenEndpointError } from '../../endpoints/token/response.js';
 import { UserInfoEndpointError } from '../../endpoints/userinfo/response.js';
 import { isDpopError } from './errors.js';
@@ -35,21 +36,23 @@ export function tokenEndpointErrorOf(error: unknown): unknown {
 const PAR_DPOP_ERROR_CODES: readonly string[] = ['invalid_dpop_proof', 'invalid_request', 'use_dpop_nonce'];
 
 /**
- * PAR エンドポイントでの DPoP の検査の失敗を、キャッシュさせない 400 の JSON のエラーレスポンスにして返す。
+ * PAR エンドポイントでの DPoP の検査の失敗を、キャッシュさせない 400 の JSON のエラーレスポンスの記述にして返す。
  *
  * `invalid_dpop_proof`（DPoP proof の不備と、プッシュした `dpop_jkt` が DPoP proof の鍵と違うこと）、`invalid_request`（`dpop_jkt` が JWK Thumbprint の形でない）、`use_dpop_nonce`（DPoP proof に、認可サーバーが最近発行した nonce が無い）を、PAR のエラーと同じ形（RFC 9126 §2.3）の 400 の JSON（`no-cache, no-store`）にする。
  * それ以外のコード（トークンエンドポイントだけの `invalid_grant`、保護されたリソースだけの `invalid_token`）と、DPoP の失敗でないエラーには `undefined` を返し、呼び出し側がそのまま投げ直す（PAR エンドポイントは 500 の `server_error` で応答する）。
- * レスポンスはコンテキストで組み立てるので、CORS のミドルウェアが付けたヘッダーと、先に付けた `DPoP-Nonce` ヘッダーも残る。
+ * 返すのはレスポンスの記述で、ハンドラがレスポンスにするときに、CORS のミドルウェアが付けたヘッダーと、先に `responseHeaders` に書いた `DPoP-Nonce` ヘッダーも付く。
  *
  * @spec RFC 9449 §8
  * @spec RFC 9449 §10.1
  * @spec RFC 9126 §2.3
  */
-export function parEndpointRejectionOf(c: any, error: unknown): Response | undefined {
+export function parEndpointRejectionOf(error: unknown): EndpointResponse | undefined {
   if (!isDpopError(error) || !PAR_DPOP_ERROR_CODES.includes(error.error)) return undefined;
-  c.header('Cache-Control', 'no-cache, no-store');
-  c.header('Pragma', 'no-cache');
-  return c.json({ error: error.error, error_description: error.errorDescription }, 400);
+  return {
+    status: 400,
+    body: { error: error.error, error_description: error.errorDescription },
+    headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
+  };
 }
 
 /**

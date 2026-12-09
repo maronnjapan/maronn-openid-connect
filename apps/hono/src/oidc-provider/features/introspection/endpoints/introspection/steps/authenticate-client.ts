@@ -4,8 +4,9 @@ import {
   validateClientAuthMethod,
   requireConfidentialIntrospectionCaller,
 } from '@maronn-openid-connect/core';
-import { verifyPresentedClientCredential } from '../../../../../client-auth.js';
+import { verifyPresentedClientCredential, type VerifyPresentedClientCredentialDependencies } from '../../../../../client-auth.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'authenticate-client',
@@ -36,11 +37,11 @@ export const meta = step({
  * @spec RFC 9701 §5
  */
 export async function authenticateIntrospectionClient(
-  c: any,
+  deps: Pick<ProviderDependencies, 'tokenClientResolver'> & VerifyPresentedClientCredentialDependencies,
   params: Record<string, string>,
   authorization: string,
 ): Promise<string> {
-  const tokenClientResolver = c.get('tokenClientResolver');
+  const tokenClientResolver = deps.tokenClientResolver;
   const presentedCredentials = extractClientCredentials({
     params,
     authorizationHeader: authorization,
@@ -50,7 +51,7 @@ export async function authenticateIntrospectionClient(
     tokenClientResolver,
   );
   validateClientAuthMethod(introspectingClient, presentedCredentials);
-  await verifyPresentedClientCredential(c, introspectingClient, presentedCredentials, '/introspect');
+  await verifyPresentedClientCredential(deps, introspectingClient, presentedCredentials, '/introspect');
   requireConfidentialIntrospectionCaller(introspectingClient);
   return presentedCredentials.clientId;
 }

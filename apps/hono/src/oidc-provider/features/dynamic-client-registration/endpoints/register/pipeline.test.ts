@@ -40,6 +40,30 @@ function register(app: Awaited<ReturnType<typeof providerApp>>, metadata: unknow
   });
 }
 
+/**
+ * A POST /register whose body is a stream, with `body.read` telling whether
+ * anything asked the stream for the body.
+ *
+ * Send it with app.fetch(): in a measured run (MARONN_REACH=1) the recorder
+ * of app.request() reads the body from a clone before the app answers.
+ */
+function streamedRegistration(headers: Record<string, string>) {
+  const body = { read: false };
+  const stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        body.read = true;
+        controller.enqueue(new TextEncoder().encode(JSON.stringify({ redirect_uris: ['https://rp.example.com/callback'] })));
+        controller.close();
+      },
+    },
+    // No queue of its own: the stream asks for the body only once something reads it.
+    { highWaterMark: 0 },
+  );
+  const request = new Request(`${TEST_ISSUER}/register`, { method: 'POST', headers, body: stream, duplex: 'half' } as RequestInit);
+  return { request, body };
+}
+
 describe('registerApp', () => {
   // RFC 7591 §3.1 / §3.2.1: the registration answer, then the issued client_id works on /authorize right away.
   // The app generates every feature, so dpop registers dpop_bound_access_tokens with its default (RFC 9449 §5.2).
@@ -353,6 +377,35 @@ describe('registerApp', () => {
       error_description:
         'response_types must be a non-empty array containing only code, id_token, id_token token, code id_token, code token, code id_token token',
     });
+  });
+
+  // RFC 7591 §3.1: the media type and the declared size are checked on the
+  // headers, before the body is read, so a request they refuse costs no read
+  // of its body. The accepted request shows the stream does record a read.
+  it('should refuse another media type and a declared size over the limit with 400 without reading the body', async () => {
+    const app = await providerApp({ dynamicClientRegistration: { maxRegistrationBodyBytes: 128 } });
+    const otherMediaType = streamedRegistration({ 'Content-Type': 'text/plain' });
+    const overTheLimit = streamedRegistration({ 'Content-Type': 'application/json', 'Content-Length': '129' });
+    const accepted = streamedRegistration({ 'Content-Type': 'application/json' });
+
+    const refusedMediaType = await app.fetch(otherMediaType.request);
+    const refusedLength = await app.fetch(overTheLimit.request);
+    const registered = await app.fetch(accepted.request);
+
+    expect(refusedMediaType.status).toBe(400);
+    expect(await refusedMediaType.json()).toEqual({
+      error: 'invalid_client_metadata',
+      error_description: 'registration requests must use application/json',
+    });
+    expect(otherMediaType.body.read).toBe(false);
+    expect(refusedLength.status).toBe(400);
+    expect(await refusedLength.json()).toEqual({
+      error: 'invalid_client_metadata',
+      error_description: 'request body must not exceed the configured maximum size',
+    });
+    expect(overTheLimit.body.read).toBe(false);
+    expect(registered.status).toBe(201);
+    expect(accepted.body.read).toBe(true);
   });
 
   it('should answer another method than POST with 405', async () => {

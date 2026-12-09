@@ -79,12 +79,33 @@ export async function providerDependencies(
   return { deps, db, stores, signingKey };
 }
 
-/** A Hono context for the request, with the given values set. */
+/**
+ * A Hono context for the request, with the given values set.
+ *
+ * While the steps move from the request context to the dependencies, the
+ * values are also the dependencies of the context (dependenciesOf()) and
+ * properties of the context itself, so a test that still passes the context
+ * to a step that now takes the dependencies keeps running.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function contextOf(request: Request = requestTo('/'), values: Record<string, unknown> = {}): any {
-  const c = new Context(request);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const c: any = new Context(request);
+  const set = c.set.bind(c);
+  // A value a test sets later reaches the dependencies and the property too.
+  c.set = (name: string, value: unknown): void => {
+    set(name, value);
+    if (name === 'provider') {
+      Object.assign(c, value);
+      return;
+    }
+    const deps = c.get('provider');
+    if (deps !== undefined) deps[name] = value;
+    c[name] = value;
+  };
+  c.set('provider', {});
   for (const [name, value] of Object.entries(values)) {
-    c.set(name as never, value as never);
+    c.set(name, value);
   }
   return c;
 }

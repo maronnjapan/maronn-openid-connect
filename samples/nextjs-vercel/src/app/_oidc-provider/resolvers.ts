@@ -15,11 +15,11 @@ import type {
   RefreshTokenInfo,
   RefreshTokenResolver,
   SessionInfo,
-  SessionResolver,
   UserClaims,
   UserClaimsResolver,
 } from '@maronn-openid-connect/core';
 import { parseSessionId } from './cookies';
+import type { ProviderSessionResolver, SessionRequestInput } from './session';
 import type { ProviderStores } from './store';
 
 /** A ConsentResolver that also records the grants issued under a consent. */
@@ -38,11 +38,11 @@ export type StoreResolvers = ReturnType<typeof createStoreResolvers>;
  * ストアの上に core のリゾルバを作って返す。
  *
  * 返すのは、認可コード、アクセストークン、リフレッシュトークン、ユーザーのクレーム、セッション、同意の各リゾルバと、`revokeConsentAndTokens()` である。
- * どのルートハンドラも、core が定めた同じインターフェースを通してストアを読み書きする。
+ * どのエンドポイントも、core が定めた同じインターフェースを通してストアを読み書きする。
  *
  * - 認可コードとリフレッシュトークンを失効させるとき（`revokeAuthorizationCode`、`revokeRefreshToken`）は、レコードを消さずに使用済みにする（`consume()`）。
  * - `revokeTokensByGrantId` は、そのグラントのアクセストークンとリフレッシュトークンをすべて失効させる。
- * - ブラウザのセッションは、`sessionResolver` がリクエストの `Cookie` ヘッダーの `session_id` から読み、`authenticationSessionResolver` が保存したセッション ID から読む。
+ * - ブラウザのセッションは、`sessionResolver` がリクエストから取り出した `Cookie` ヘッダーの値（`SessionRequestInput.cookie`、session.ts）の `session_id` から読み、`authenticationSessionResolver` が保存したセッション ID から読む。
  * - 同意を取り消すとき（`revokeConsent` と `revokeConsentAndTokens()`）は、同意を消し、その同意に記録したグラントのトークンも失効させる。
  */
 export function createStoreResolvers(stores: ProviderStores) {
@@ -93,9 +93,9 @@ export function createStoreResolvers(stores: ProviderStores) {
     },
   };
 
-  const sessionResolver: SessionResolver = {
-    async resolve(request: Request): Promise<SessionInfo | null> {
-      const sessionId = parseSessionId(request.headers.get('Cookie'));
+  const sessionResolver: ProviderSessionResolver = {
+    async resolve(input: SessionRequestInput): Promise<SessionInfo | null> {
+      const sessionId = parseSessionId(input.cookie);
       if (!sessionId) return null;
       const session = await browserSessionStore.get(sessionId);
       if (!session) return null;

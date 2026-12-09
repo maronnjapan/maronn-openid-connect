@@ -4,8 +4,10 @@
  *
  * db/ implements it. The provider is generated with one kind of database
  * (--db): db/memory keeps everything in this process, db/sql in SQL tables,
- * db/kv in a key-value store. Pass your own ProviderStores through the
- * storage option of createApp() / applyOidc() to keep the data elsewhere.
+ * db/kv in a key-value store. To keep the data elsewhere, hand the provider
+ * your own ProviderStores where it assembles its dependencies: the storage
+ * option of createApp() / applyOidc(), or `stores` of provider.ts in the
+ * Next.js output.
  *
  * The stores of transactions, authorization codes, access tokens and refresh
  * tokens keep the members of the records they are given and give them back,

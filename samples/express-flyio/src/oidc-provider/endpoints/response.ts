@@ -3,7 +3,8 @@
  *
  * A step does not build a Response: it returns this description, and the
  * handler of each framework turns it into the response of that framework
- * (Hono: sendResponse() of handler.ts; Next.js: toResponse() of http.ts).
+ * with one function (sendResponse() of handler.ts in the Hono, Express and
+ * Fastify output).
  * A step that fails throws, and the respond-error step of its endpoint
  * returns the description of the failure.
  */

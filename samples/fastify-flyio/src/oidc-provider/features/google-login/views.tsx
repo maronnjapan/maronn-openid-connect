@@ -12,6 +12,7 @@ import {
   GOOGLE_GSI_CLIENT_SCRIPT_URL,
   type GoogleSignInAttributes,
 } from '@maronn-openid-connect/google-login/sign-in';
+import type { LoginMethodView } from '../../endpoints/login/login-method-view.js';
 import type { Views } from '../../views.js';
 
 export interface GoogleSignInParams {
@@ -70,3 +71,12 @@ export function googleViews(c: any): Required<Pick<Views, 'googleSignInButton'>>
     googleSignInButton: views.googleSignInButton ?? defaultGoogleSignInButton,
   };
 }
+
+/** How the login page shows googleLoginMethod (login-method.ts): the "Sign in with Google" button. */
+export const googleLoginMethodView: LoginMethodView<GoogleSignInAttributes> = {
+  id: 'google',
+  render(c, googleSignIn) {
+    const views = googleViews(c);
+    return <views.googleSignInButton googleSignIn={googleSignIn} />;
+  },
+};

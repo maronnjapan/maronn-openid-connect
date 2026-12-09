@@ -22,6 +22,8 @@ export const endpoint = defineEndpoint({
   spec: 'CIBA Core 1.0 §7.1',
   feature: 'ciba',
   rearrangeable: false,
+  // Defined before the first step: the values the page took out of the request (request.ts of the feature).
+  initial: ['input'],
   steps: [
     'prepare-device',
     'submit-login',

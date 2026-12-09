@@ -2,6 +2,7 @@ import { selectSigningKeyByAlg, type SigningKey } from '@maronn-openid-connect/c
 import type { RegisteredClient } from '../../../config.js';
 import { TokenEndpointError } from '../response.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'select-signing-keys',
@@ -25,17 +26,17 @@ export const meta = step({
  * @spec OIDC Dynamic Client Registration 1.0 §2
  */
 export async function selectTokenSigningKeys(
-  c: any,
+  deps: Pick<ProviderDependencies, 'tokenClientResolver' | 'signingKeys' | 'idTokenSigningKeys'>,
   authenticatedClientId: string,
 ): Promise<{ signingKey: SigningKey; idTokenSigningKey: SigningKey }> {
-  const tokenClientResolver = c.get('tokenClientResolver');
+  const tokenClientResolver = deps.tokenClientResolver;
   // 新しいトークンには、登録された鍵のうち最初の鍵で署名する（`SigningKeyProvider` の決まり）。
-  const signingKey: SigningKey = c.get('signingKeys')[0];
+  const signingKey: SigningKey = deps.signingKeys[0];
 
   // ID トークンの署名鍵として、`alg` がクライアントの `id_token_signed_response_alg` と一致する鍵を選ぶ（OIDC Dynamic Client Registration 1.0 §2）。
   // - `id_token_signed_response_alg` を登録していないクライアントには、仕様の既定の RS256 を使う。
   // - その `alg` の鍵が登録されていなければ、サーバーの設定の誤り（`server_error`）にする。
-  const idTokenSigningKeys = (c.get('idTokenSigningKeys') as SigningKey[] | undefined) ?? [];
+  const idTokenSigningKeys = (deps.idTokenSigningKeys as SigningKey[] | undefined) ?? [];
   const registeredClient = (await tokenClientResolver.findClient(authenticatedClientId)) as
     | RegisteredClient
     | null;

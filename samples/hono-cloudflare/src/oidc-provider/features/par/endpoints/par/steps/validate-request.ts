@@ -1,5 +1,6 @@
 import { validatePushedAuthorizationParams } from '@maronn-openid-connect/experimental/par';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'validate-request',
@@ -26,9 +27,9 @@ export const meta = step({
  * @spec RFC 9126 §2.1
  * @throws {ParError} `invalid_request`、`invalid_scope`、`unauthorized_client`、`unsupported_response_type`: 認可エンドポイントが拒否するパラメータがあるとき
  */
-export async function validatePushedRequest(c: any, pushedParams: Record<string, string>): Promise<void> {
-  const clientResolver = c.get('clientResolver');
-  const config = c.get('config');
+export async function validatePushedRequest(deps: Pick<ProviderDependencies, 'clientResolver' | 'config'>, pushedParams: Record<string, string>): Promise<void> {
+  const clientResolver = deps.clientResolver;
+  const config = deps.config;
   await validatePushedAuthorizationParams(pushedParams, clientResolver, {
     allowNonPkceAuthorizationCodeFlow: config.allowNonPkceAuthorizationCodeFlow,
     requireOpenIdScope: config.requireOpenIdScope,

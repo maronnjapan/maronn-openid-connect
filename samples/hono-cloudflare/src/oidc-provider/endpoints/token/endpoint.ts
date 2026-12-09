@@ -22,6 +22,9 @@ export const endpoint = defineEndpoint({
   group: { id: 'authorization-code', label: '認可コードフロー' },
   spec: 'OIDC Core 1.0 §3.1.3',
   rearrangeable: true,
+  // The parameters of token(): the request the blocks hand to the mappers,
+  // and the headers of every answer (a block of a feature writes DPoP-Nonce).
+  initial: ['request', 'responseHeaders'],
   steps: [
     'parse-request',
     'authenticate-client',

@@ -11,6 +11,7 @@ import { CUSTOM_SCOPES, STANDARD_SCOPES } from '../../../../../scopes.js';
 import { features } from '../../../../enabled.js';
 import { discoveryOf, tokenGrantsOf } from '../../../../feature.js';
 import type { DynamicClientRegistrationConfig } from '../../../config.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'validate-metadata',
@@ -24,6 +25,15 @@ export const meta = step({
   produces: ['client'],
   removable: false,
 });
+
+/** {@link validateRegistrationMetadata} が読む依存。 */
+export type ValidateRegistrationMetadataDependencies = Pick<
+  ProviderDependencies,
+  | 'dynamicClientRegistrationConfig'
+  | 'config'
+  | 'idTokenSigningKeys'
+  | 'userinfoSigningKeys'
+>;
 
 /**
  * メタデータを検証し、登録するクライアントを作って返す。
@@ -56,11 +66,11 @@ export const meta = step({
  * @throws {ClientRegistrationError} `invalid_redirect_uri` か `invalid_client_metadata`: メタデータが検証を通らないとき
  */
 export function validateRegistrationMetadata(
-  c: any,
+  deps: ValidateRegistrationMetadataDependencies,
   metadata: Record<string, unknown>,
 ): DynamicallyRegisteredClient {
-  const config: DynamicClientRegistrationConfig = c.get('dynamicClientRegistrationConfig');
-  const providerConfig: ProviderConfig = c.get('config');
+  const config: DynamicClientRegistrationConfig = deps.dynamicClientRegistrationConfig;
+  const providerConfig: ProviderConfig = deps.config;
   const responseTypes = supportedResponseTypes();
   const requestObjectSigningAlgs = registrableRequestObjectSigningAlgs(providerConfig);
   const requestUris = requestUriRegistrationPolicyOf(providerConfig);
@@ -69,8 +79,8 @@ export function validateRegistrationMetadata(
     grantTypes: registrableGrantTypes(config.grantTypes, responseTypes),
     responseTypes,
     scopes: registrableScopes(),
-    idTokenSigningAlgValuesSupported: signingAlgsOf(c.get('idTokenSigningKeys')),
-    userinfoSigningAlgValuesSupported: signingAlgsOf(c.get('userinfoSigningKeys')),
+    idTokenSigningAlgValuesSupported: signingAlgsOf(deps.idTokenSigningKeys),
+    userinfoSigningAlgValuesSupported: signingAlgsOf(deps.userinfoSigningKeys),
     acceptJwksUri: config.acceptJwksUri,
     allowInsecureJwksUri: providerConfig.allowInsecureClientJwksUri,
     ...(requestObjectSigningAlgs === undefined

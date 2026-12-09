@@ -39,6 +39,7 @@ import {
   type UserClaims,
 } from '@maronn-openid-connect/core';
 import type { ProviderConfig, RegisteredClient } from '../../config.js';
+import type { ProviderDependencies } from '../../dependencies.js';
 
 /** What the Implicit Flow issues tokens for: an authenticated, consented request. */
 export interface ImplicitTokensInput {
@@ -68,6 +69,9 @@ export interface ImplicitTokens {
   grantId: string;
 }
 
+/** {@link issueImplicitTokens} が読む依存。 */
+export type IssueImplicitTokensDependencies = Pick<ProviderDependencies, 'config' | 'userClaimsResolver' | 'transactionStore' | 'signingKeys' | 'clientResolver' | 'idTokenSigningKeys' | 'acrResolver' | 'accessTokenStore'>;
+
 /**
  * トークンを発行し、認可レスポンスのパラメータを返す。
  *
@@ -80,15 +84,15 @@ export interface ImplicitTokens {
  * @throws {AuthorizationError} `server_error`: クライアントが登録した `alg` の ID トークンの署名鍵がないとき。
  *   このエラーは、リクエストのほかのエラーと同じくクライアントへリダイレクトで返る。
  */
-export async function issueImplicitTokens(c: any, input: ImplicitTokensInput): Promise<ImplicitTokens> {
+export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies, input: ImplicitTokensInput): Promise<ImplicitTokens> {
   const { responseType, responseParams, session, grantedScope } = input;
-  const config: ProviderConfig = c.get('config');
+  const config: ProviderConfig = deps.config;
   const grantId = generateRandomString(32);
   // レスポンス全体で一つの時刻を使い、トークンと保存するレコードの `iat` と `exp` を揃える。
   const issuedAt = Math.floor(Date.now() / 1000);
 
-  const { signingKey, idTokenSigningKey } = await selectImplicitSigningKeys(c, responseParams);
-  const { acr, amr } = await resolveImplicitAcrAmr(c, {
+  const { signingKey, idTokenSigningKey } = await selectImplicitSigningKeys(deps, responseParams);
+  const { acr, amr } = await resolveImplicitAcrAmr(deps, {
     subject: session.subject,
     clientId: responseParams.clientId,
     acrValues: responseParams.acrValues,
@@ -97,7 +101,7 @@ export async function issueImplicitTokens(c: any, input: ImplicitTokensInput): P
 
   // `response_type=id_token token` では、ID トークンと一緒に返すアクセストークンを発行する。
   const accessToken = responseTypeIncludes(responseType, 'token')
-    ? await issueImplicitAccessToken(c, {
+    ? await issueImplicitAccessToken(deps, {
       signingKey,
       subject: session.subject,
       responseParams,
@@ -113,7 +117,7 @@ export async function issueImplicitTokens(c: any, input: ImplicitTokensInput): P
   // `claims` パラメータの `id_token` で要求されたクレームは、レスポンスタイプによらず ID トークンに含める（OIDC Core 1.0 §5.5）。
   const scopeClaimsInIdToken = returnsScopeClaimsInIdToken(responseType);
   const userClaims = scopeClaimsInIdToken || responseParams.claims?.id_token !== undefined
-    ? ((await c.get('userClaimsResolver').findUserClaims(session.subject)) as UserClaims | null) ?? undefined
+    ? ((await deps.userClaimsResolver.findUserClaims(session.subject)) as UserClaims | null) ?? undefined
     : undefined;
 
   const idTokenPayload = applyRequestedIdTokenClaims(
@@ -148,7 +152,7 @@ export async function issueImplicitTokens(c: any, input: ImplicitTokensInput): P
   });
 
   if (responseParams.transactionId !== undefined) {
-    await c.get('transactionStore').recordTokenIssued?.(responseParams.transactionId);
+    await deps.transactionStore.recordTokenIssued?.(responseParams.transactionId);
   }
 
   return {
@@ -173,14 +177,14 @@ export async function issueImplicitTokens(c: any, input: ImplicitTokensInput): P
  * @throws {AuthorizationError} `server_error`: その `alg` の ID トークンの署名鍵が登録されていないとき。
  */
 export async function selectImplicitSigningKeys(
-  c: any,
+  deps: Pick<ProviderDependencies, 'signingKeys' | 'clientResolver' | 'idTokenSigningKeys'>,
   responseParams: Pick<AuthorizationResponseParams, 'clientId' | 'redirectUri' | 'state'>,
 ): Promise<{ signingKey: SigningKey; idTokenSigningKey: SigningKey }> {
-  const signingKey: SigningKey = c.get('signingKeys')[0];
-  const client = (await c.get('clientResolver').findClient(responseParams.clientId)) as RegisteredClient | null;
+  const signingKey: SigningKey = deps.signingKeys[0];
+  const client = (await deps.clientResolver.findClient(responseParams.clientId)) as RegisteredClient | null;
   const requestedAlg = client?.idTokenSignedResponseAlg;
   try {
-    const idTokenSigningKey = selectSigningKeyByAlg((c.get('idTokenSigningKeys') as SigningKey[] | undefined) ?? [], requestedAlg);
+    const idTokenSigningKey = selectSigningKeyByAlg((deps.idTokenSigningKeys as SigningKey[] | undefined) ?? [], requestedAlg);
     return { signingKey, idTokenSigningKey };
   } catch {
     throw new AuthorizationError(
@@ -202,7 +206,7 @@ export async function selectImplicitSigningKeys(
  * `acrResolver` がなければ、要求された値のうち最も優先する値（先頭の値）を `acr` にし、`amr` は含めない。
  */
 export async function resolveImplicitAcrAmr(
-  c: any,
+  deps: Pick<ProviderDependencies, 'acrResolver'>,
   input: {
     subject: string;
     clientId: string;
@@ -211,7 +215,7 @@ export async function resolveImplicitAcrAmr(
   },
 ): Promise<{ acr: string | undefined; amr: string[] | undefined }> {
   const requestedAcrValues = selectRequestedAcrValues(input.acrValues, input.claims);
-  const acrResolver = c.get('acrResolver') as AcrResolver | undefined;
+  const acrResolver = deps.acrResolver as AcrResolver | undefined;
   if (acrResolver !== undefined) {
     const { acr, amr } = await resolveAcrAmr({
       subject: input.subject,
@@ -235,7 +239,7 @@ export async function resolveImplicitAcrAmr(
  * インプリシットフローには、トランザクションを指す認可コードがないためである。
  */
 export async function issueImplicitAccessToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'accessTokenStore'>,
   input: {
     signingKey: SigningKey;
     subject: string;
@@ -247,7 +251,7 @@ export async function issueImplicitAccessToken(
   },
 ): Promise<string> {
   const { signingKey, subject, responseParams, grantedScope, grantId, issuedAt, acr } = input;
-  const config: ProviderConfig = c.get('config');
+  const config: ProviderConfig = deps.config;
 
   // `aud` には OP 自身の UserInfo エンドポイントを必ず含め、要求されたオーディエンスをその後ろに加える（RFC 9068 §3、core の `buildAccessTokenAudience()`）。
   const audience = buildAccessTokenAudience({
@@ -273,7 +277,7 @@ export async function issueImplicitAccessToken(
     keyId: signingKey.keyId,
   });
 
-  await c.get('accessTokenStore').set(accessToken, {
+  await deps.accessTokenStore.set(accessToken, {
     sub: subject,
     clientId: responseParams.clientId,
     scope: grantedScope,

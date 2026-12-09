@@ -9,6 +9,7 @@ import { findUnsupportedScopes } from '../../../../../scopes.js';
 import { features } from '../../../../enabled.js';
 import { tokenGrantsOf } from '../../../../feature.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'validate-request',
@@ -43,11 +44,11 @@ export const meta = step({
  * @throws {DeviceAuthorizationError} `unauthorized_client`、`invalid_request`、`invalid_scope`: 上の検証のどれかを満たさないとき。
  */
 export function validateDeviceAuthorizationRequest(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config'>,
   params: Record<string, string>,
   client: TokenClientInfo,
 ): string[] {
-  const config = c.get('config');
+  const config = deps.config;
 
   // クライアントがデバイス認可グラントを登録していることを確かめる（RFC 6749 §5.2）。
   validateDeviceGrantAllowed(client);

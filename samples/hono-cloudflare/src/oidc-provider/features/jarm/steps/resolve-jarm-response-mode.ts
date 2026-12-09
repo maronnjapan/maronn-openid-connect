@@ -9,6 +9,7 @@ import { resolveJarmResponseMode } from '@maronn-openid-connect/experimental/jar
 import type { AuthorizationResponseMode } from '../../../endpoints/authorize/response-mode.js';
 import { step } from '../../../endpoints/step.js';
 import { jarmResponseMode, selectJarmSigningKey } from '../response-mode.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'resolve-jarm-response-mode',
@@ -27,7 +28,7 @@ export const meta = step({
  * `response_mode=query.jwt` ならそのモードを返す。
  *
  * 省略形の `jwt` も `query.jwt` と同じに扱う（JARM §2.3.4）。
- * 返すモードは、`selectJarmSigningKey()` がリクエストコンテキストの汎用の署名鍵から選んだ RS256 の鍵で署名する。
+ * 返すモードは、`selectJarmSigningKey()` が依存の汎用の署名鍵（`signingKeys`）から選んだ RS256 の鍵で署名する。
  * `.jwt` で終わるほかの値（`fragment.jwt`、`form_post.jwt` など）には `invalid_request` を投げる。
  * `.jwt` で終わらない値のときと指定がないときは、JARM としては何もせずに `undefined` を返す。
  * そのときのレスポンスモードは、ほかの機能が決めるか、パラメータをクエリに付ける通常のレスポンスになる。
@@ -50,7 +51,7 @@ export const meta = step({
  * @spec JARM §2.3
  */
 export function resolveJarmResponseContext(
-  c: any,
+  deps: Pick<ProviderDependencies, 'signingKeys'>,
   params: AuthorizationRequestParams,
   client: ClientInfo,
   redirectUri: string,
@@ -72,5 +73,5 @@ export function resolveJarmResponseContext(
     );
   }
   if (jarmResolution.kind !== 'jarm') return undefined;
-  return jarmResponseMode({ issuer, clientId: client.clientId, signingKey: selectJarmSigningKey(c) });
+  return jarmResponseMode({ issuer, clientId: client.clientId, signingKey: selectJarmSigningKey(deps) });
 }

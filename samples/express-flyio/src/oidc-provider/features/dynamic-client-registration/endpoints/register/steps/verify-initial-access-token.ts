@@ -1,6 +1,8 @@
 import { readBearerToken } from '@maronn-openid-connect/experimental/dynamic-client-registration';
 import { RegistrationEndpointError } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
+import type { RegistrationRequestHeaders } from './check-request-headers.js';
 
 export const meta = step({
   id: 'verify-initial-access-token',
@@ -10,7 +12,7 @@ export const meta = step({
   label: '登録してよいリクエストか確かめる',
   spec: 'OIDC Dynamic Client Registration 1.0 §3 / RFC 6750 §3.1',
   function: 'verifyRegistrationAccess',
-  consumes: [],
+  consumes: ['request'],
   produces: [],
   removable: false,
 });
@@ -30,10 +32,13 @@ export const meta = step({
  * @spec RFC 6750 §3.1
  * @throws {RegistrationEndpointError} ボディなしの 401: `Bearer` トークンがないとき、または設定の関数がトークンを拒否したとき
  */
-export async function verifyRegistrationAccess(c: any): Promise<void> {
-  const config = c.get('dynamicClientRegistrationConfig');
+export async function verifyRegistrationAccess(
+  deps: Pick<ProviderDependencies, 'dynamicClientRegistrationConfig'>,
+  input: Pick<RegistrationRequestHeaders, 'authorization'>,
+): Promise<void> {
+  const config = deps.dynamicClientRegistrationConfig;
   if (config.verifyInitialAccessToken === undefined) return;
-  const token = readBearerToken(c.req.header('Authorization'));
+  const token = readBearerToken(input.authorization ?? undefined);
   if (token === undefined) {
     throw new RegistrationEndpointError({ status: 401, body: null, headers: { 'WWW-Authenticate': 'Bearer' } });
   }

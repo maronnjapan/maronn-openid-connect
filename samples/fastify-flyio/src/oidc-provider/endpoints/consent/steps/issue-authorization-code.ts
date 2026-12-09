@@ -8,6 +8,7 @@ import type { AuthSessionInfo } from '../../../store.js';
 import { resolveGrantableScopes } from '../../../scopes.js';
 import type { ConsentedAuthorization } from '../screen.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'issue-authorization-code',
@@ -37,14 +38,14 @@ export const meta = step({
  * @spec RFC 9449 §10
  */
 export async function issueConsentedAuthorizationCode(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'transactionStore' | 'authCodeStore'>,
   transactionId: string,
   transaction: AuthTransaction,
   session: AuthSessionInfo,
 ): Promise<ConsentedAuthorization> {
-  const config = c.get('config');
-  const transactionStore = c.get('transactionStore');
-  const authCodeStore = c.get('authCodeStore');
+  const config = deps.config;
+  const transactionStore = deps.transactionStore;
+  const authCodeStore = deps.authCodeStore;
   const responseParams = await completeAuthTransaction(transactionId, transaction, transactionStore);
   // スコープの方針（エンドユーザーごとの絞り込みを書く scopes.ts の `resolveGrantableScopes()`）を適用する。
   // スコープを外しても、リクエストを失敗にはせず、許可するスコープを狭めるだけである。

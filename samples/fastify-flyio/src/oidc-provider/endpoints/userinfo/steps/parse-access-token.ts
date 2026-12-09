@@ -8,11 +8,23 @@ export const meta = step({
   label: 'Bearer トークンを読み取る',
   spec: 'RFC 6750 §2.1 / §2.2',
   function: 'parseUserInfoRequest',
-  consumes: ['dpopAccessToken'],
+  consumes: ['userInfoRequest', 'dpopAccessToken'],
   optional: ['dpopAccessToken'],
   produces: ['accessToken'],
   removable: false,
 });
+
+/** UserInfo リクエストから取り出した、まだ検証していない値（`userInfoRequestOf()`、request.ts）。 */
+export interface UserInfoRequestInput {
+  /** リクエストのメソッド。 */
+  method: string;
+  /** `Authorization` ヘッダーの値。無ければ `null`。 */
+  authorization: string | null;
+  /** `Content-Type` ヘッダーの値。無ければ `null`。 */
+  contentType: string | null;
+  /** ボディの文字列。読めなかったときは `null`。 */
+  body: string | null;
+}
 
 /**
  * リクエストからアクセストークンを読み取って返す。
@@ -28,27 +40,25 @@ export const meta = step({
  * @throws {UserInfoEndpointError} 二つの方法を同時に使ったとき（400 の `invalid_request` で、`Bearer` のチャレンジがそのエラーを伝える、RFC 9449 §7.2）。
  * @throws {UserInfoEndpointError} ヘッダーやボディを読めないとき（チャレンジの付かない 400 の `invalid_request`）。
  */
-export async function parseUserInfoRequest(c: any): Promise<string> {
-  let headerToken = '';
+export function parseUserInfoRequest(input: UserInfoRequestInput): string {
+  const headerToken = readBearerToken(input.authorization ?? '');
   let bodyToken = '';
-  try {
-    headerToken = readBearerToken(c.req.header('Authorization') ?? '');
-
-    if (c.req.method === 'POST') {
-      const contentType = c.req.header('Content-Type') ?? '';
-      const mediaType = contentType.toLowerCase().split(';')[0]?.trim() ?? '';
-      if (mediaType === 'application/x-www-form-urlencoded') {
-        // メディアタイプを正規化したうえで、フォームのボディをここで解析する。
-        // Hono の `parseBody()` は、`Content-Type` の書き方によっては大文字と小文字を区別して振り分けるためである。
-        const body = Object.fromEntries(new URLSearchParams(await c.req.text()));
-        const candidate = body['access_token'];
-        if (typeof candidate === 'string') {
-          bodyToken = candidate;
-        }
+  if (input.method === 'POST') {
+    const contentType = input.contentType ?? '';
+    const mediaType = contentType.toLowerCase().split(';')[0]?.trim() ?? '';
+    if (mediaType === 'application/x-www-form-urlencoded') {
+      // ボディを読めなかったリクエストは、チャレンジを付けずに拒否する。
+      if (input.body === null) {
+        throw new UserInfoEndpointError({ status: 400, body: { error: 'invalid_request' } });
+      }
+      // メディアタイプを正規化したうえで、フォームのボディをここで解析する。
+      // `Content-Type` の書き方（大文字と小文字、パラメータ）によらず、同じボディを同じように読むためである。
+      const body = Object.fromEntries(new URLSearchParams(input.body));
+      const candidate = body['access_token'];
+      if (typeof candidate === 'string') {
+        bodyToken = candidate;
       }
     }
-  } catch {
-    throw new UserInfoEndpointError({ status: 400, body: { error: 'invalid_request' } });
   }
 
   const methodCount = (headerToken ? 1 : 0) + (bodyToken ? 1 : 0);

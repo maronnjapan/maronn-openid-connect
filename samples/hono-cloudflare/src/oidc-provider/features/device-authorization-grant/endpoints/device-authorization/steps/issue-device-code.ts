@@ -5,6 +5,7 @@ import {
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { step } from '../../../../../endpoints/step.js';
 import { deviceAuthorizationConfig } from '../../../config.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'issue-device-code',
@@ -35,11 +36,11 @@ export const meta = step({
  * @spec RFC 8628 §5.2
  */
 export async function issueDeviceCodes(
-  c: any,
+  deps: Pick<ProviderDependencies, 'deviceAuthorizationStore'>,
   client: TokenClientInfo,
   scope: string[],
 ): Promise<DeviceAuthorizationRecord> {
-  const deviceStore = c.get('deviceAuthorizationStore');
+  const deviceStore = deps.deviceAuthorizationStore;
   return createDeviceAuthorizationRecord({
     clientId: client.clientId,
     scope,

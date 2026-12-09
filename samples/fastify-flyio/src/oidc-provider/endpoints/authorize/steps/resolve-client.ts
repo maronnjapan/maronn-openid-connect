@@ -5,6 +5,7 @@ import {
 } from '@maronn-openid-connect/core';
 import type { AuthorizationRequestInput } from '../outcome.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'resolve-client',
@@ -34,10 +35,10 @@ export const meta = step({
  * @spec RFC 8252 §8
  */
 export async function resolveAuthorizationClient(
-  c: any,
+  deps: Pick<ProviderDependencies, 'clientResolver'>,
   params: AuthorizationRequestInput,
 ): Promise<ClientInfo> {
-  const clientResolver = c.get('clientResolver');
+  const clientResolver = deps.clientResolver;
   const client = await resolveClientForAuthorization(params, clientResolver);
   validateRegisteredRedirectUris(client.redirectUris);
   return client;

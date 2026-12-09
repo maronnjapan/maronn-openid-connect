@@ -1,5 +1,6 @@
 import { noStore } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { EndpointResponse } from '../../../../../endpoints/response.js';
 
 export const meta = step({
   id: 'respond',
@@ -23,7 +24,6 @@ export const meta = step({
  *
  * @spec RFC 7009 §2.2
  */
-export function respondRevocation(c: any): Response {
-  noStore(c);
-  return c.body(null, 200);
+export function respondRevocation(): EndpointResponse {
+  return noStore({ status: 200 });
 }

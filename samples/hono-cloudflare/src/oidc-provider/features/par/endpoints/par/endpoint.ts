@@ -24,6 +24,9 @@ export const endpoint = defineEndpoint({
   spec: 'RFC 9126 §2',
   feature: 'par',
   rearrangeable: true,
+  // Defined before the first step: the request the block function takes (the mappers of request.ts read it),
+  // and the response headers the handler holds (a step writes DPoP-Nonce to them).
+  initial: ['request', 'responseHeaders'],
   steps: [
     'parse-request',
     'authenticate-client',

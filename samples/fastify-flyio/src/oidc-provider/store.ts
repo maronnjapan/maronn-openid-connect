@@ -291,7 +291,3 @@ export interface ProviderStores {
   upstreamLoginStore: UpstreamLoginStorage;
   clientAssertionJtiStore: ClientAssertionJtiStorage;
 }
-
-/** Stores per request: the request context in, the stores of that request out. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type ProviderStoresFactory = (context: any) => Awaitable<ProviderStores>;

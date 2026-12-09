@@ -6,6 +6,7 @@ import {
   type AccessTokenInfo,
 } from '@maronn-openid-connect/core';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'resolve-access-token',
@@ -31,8 +32,8 @@ export const meta = step({
  * @spec RFC 6750 §3.1
  * @spec RFC 9068 §4
  */
-export async function resolveUserInfoToken(c: any, accessToken: string): Promise<AccessTokenInfo> {
-  const accessTokenResolver = c.get('accessTokenResolver');
+export async function resolveUserInfoToken(deps: Pick<ProviderDependencies, 'accessTokenResolver' | 'config'>, accessToken: string): Promise<AccessTokenInfo> {
+  const accessTokenResolver = deps.accessTokenResolver;
 
   // 提示されたアクセストークンの情報を取得し、登録されていなければ `invalid_token` のエラーを投げる（OIDC Core 1.0 §5.3.1）。
   const tokenInfo = await resolveUserInfoAccessToken(accessToken, accessTokenResolver);
@@ -46,7 +47,7 @@ export async function resolveUserInfoToken(c: any, accessToken: string): Promise
   // アクセストークンの `aud` に、この UserInfo エンドポイントが含まれることを確かめる（RFC 9068 §4）。
   // トークンエンドポイントは常に `aud` に UserInfo エンドポイントの URL を入れる（`buildAccessTokenAudience`）ので、JWT のトークンでも中身を読めない不透明なトークンでも、既定でこの確認を行う。
   // 確認をやめるときは、第 2 引数に `undefined` を渡す。
-  validateUserInfoAudience(tokenInfo, `${c.get('config').issuer}/userinfo`);
+  validateUserInfoAudience(tokenInfo, `${deps.config.issuer}/userinfo`);
 
   return tokenInfo;
 }

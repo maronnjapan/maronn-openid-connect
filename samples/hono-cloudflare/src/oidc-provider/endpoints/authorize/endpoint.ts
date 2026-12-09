@@ -19,12 +19,13 @@ export const endpoint = defineEndpoint({
   group: { id: 'authorization-code', label: '認可コードフロー' },
   spec: 'OIDC Core 1.0 §3.1.2',
   rearrangeable: true,
-  // Defined before the first step: the issuer of the provider. The response
-  // mode is declared there too (undefined unless a step of a feature, such as
-  // JARM's, form_post's or the Implicit Flow's fragment, which the Hybrid
-  // Flow shares, sets it), so the error step can read it whichever step
-  // failed.
-  initial: ['issuer'],
+  // Defined before the first step: the request and the values of the edge the
+  // block function takes (the mappers of request.ts read them), and the
+  // issuer of the provider. The response mode is declared there too
+  // (undefined unless a step of a feature, such as JARM's, form_post's or the
+  // Implicit Flow's fragment, which the Hybrid Flow shares, sets it), so the
+  // error step can read it whichever step failed.
+  initial: ['request', 'edge', 'issuer'],
   steps: [
     'parse-request',
     'resolve-pushed-request',

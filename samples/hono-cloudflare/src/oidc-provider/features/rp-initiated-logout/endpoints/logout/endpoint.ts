@@ -20,6 +20,8 @@ export const endpoint = defineEndpoint({
   spec: 'RP-Initiated Logout 1.0 §2',
   feature: 'rp-initiated-logout',
   rearrangeable: false,
+  // Defined before the first step: the values the page took out of the request (request.ts of the feature).
+  initial: ['input'],
   steps: [
     'process-end-session-request',
     'approve-logout',

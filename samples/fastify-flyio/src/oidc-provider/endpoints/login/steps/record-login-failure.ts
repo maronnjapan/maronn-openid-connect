@@ -1,5 +1,6 @@
 import { handleLoginFailure, type AuthTransaction } from '@maronn-openid-connect/core';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'record-login-failure',
@@ -20,11 +21,11 @@ export const meta = step({
  * 削除したトランザクションでは、以後のログインを受け付けない。
  */
 export async function recordLoginFailure(
-  c: any,
+  deps: Pick<ProviderDependencies, 'transactionStore'>,
   transactionId: string,
   transaction: AuthTransaction,
 ): Promise<{ canRetry: boolean; remainingAttempts: number }> {
-  const transactionStore = c.get('transactionStore');
+  const transactionStore = deps.transactionStore;
   const failure = await handleLoginFailure(transactionId, transaction, transactionStore);
   return {
     canRetry: failure.canRetry,

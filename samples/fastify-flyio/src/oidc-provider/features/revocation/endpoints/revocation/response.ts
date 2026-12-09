@@ -3,6 +3,8 @@
  * fixed response.
  */
 
+import type { EndpointResponse } from '../../../../endpoints/response.js';
+
 /** What the revocation endpoint answers on a failure; respondRevocationError() turns it into HTTP. */
 export interface RevocationEndpointResponse {
   status: number;
@@ -20,13 +22,13 @@ export class RevocationEndpointError extends Error {
 }
 
 /**
- * レスポンスにキャッシュを禁じるヘッダーを設定する。
+ * レスポンスの記述に、キャッシュを禁じるヘッダーを足して返す。
  *
- * リクエストコンテキストに `Cache-Control: no-store` と `Pragma: no-cache` を設定し、失効エンドポイントのレスポンスをキャッシュさせない。
+ * `Cache-Control: no-store` と `Pragma: no-cache` を足すので、失効エンドポイントのレスポンスはキャッシュされない。
+ * 記述がすでに持つヘッダーは、そのまま残す。
  *
  * @spec RFC 7009 §2.2
  */
-export function noStore(c: any): void {
-  c.header('Cache-Control', 'no-store');
-  c.header('Pragma', 'no-cache');
+export function noStore(response: EndpointResponse): EndpointResponse {
+  return { ...response, headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache', ...response.headers } };
 }

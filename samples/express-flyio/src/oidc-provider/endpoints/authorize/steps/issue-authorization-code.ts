@@ -4,6 +4,7 @@ import {
   completeAuthTransaction,
   createAuthorizationCode,
 } from '@maronn-openid-connect/core';
+import type { ProviderDependencies } from '../../../dependencies.js';
 import { confirmationRecordOf } from '../../../token-binding.js';
 import { type AuthorizationOutcome, buildSuccessResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
@@ -44,7 +45,7 @@ export const meta = step({
  * @spec RFC 9449 §10
  */
 export async function issueAuthorizationCodeResponse(
-  c: any,
+  deps: ProviderDependencies,
   input: {
     transactionId: string;
     transaction: AuthTransaction;
@@ -58,12 +59,12 @@ export async function issueAuthorizationCodeResponse(
   // 機能が応答するレスポンスタイプ（インプリシットフローの `id_token` や `id_token token` など、OIDC Core 1.0 §3.2）なら、その機能のハンドラの結果を返す。
   // ハンドラは、その機能の `feature.ts` の `authorize.responseTypes` に登録したものである。
   const responseType = responseTypeHandlerOf(transaction.responseType);
-  if (responseType) return responseType.respond(c, input);
+  if (responseType) return responseType.respond(deps, input);
 
-  const transactionStore = c.get('transactionStore');
-  const authCodeStore = c.get('authCodeStore');
-  const consentResolver = c.get('consentResolver');
-  const config = c.get('config');
+  const transactionStore = deps.transactionStore;
+  const authCodeStore = deps.authCodeStore;
+  const consentResolver = deps.consentResolver;
+  const config = deps.config;
 
   const grantedScope = transaction.scope.split(' ').filter(Boolean);
 

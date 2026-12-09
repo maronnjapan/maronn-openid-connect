@@ -27,6 +27,7 @@ import { findUnsupportedScopes } from '../../../scopes.js';
 import type { AuthorizationRequestInput } from '../outcome.js';
 import { supportedResponseTypes } from '../response-type.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'validate-request',
@@ -62,7 +63,7 @@ export const meta = step({
  * @spec RFC 6749 §3.3
  */
 export async function validateAuthorizationRequestParams(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config'>,
   input: {
     /** The parameters as sent (OAuth query parameters). */
     params: AuthorizationRequestInput;
@@ -81,7 +82,7 @@ export async function validateAuthorizationRequestParams(
 ): Promise<ValidatedAuthorizationRequest> {
   const { params, requestObjectClaims, client, redirectUri, state } = input;
   const effectiveParams = input.effectiveParams ?? params;
-  const config = c.get('config');
+  const config = deps.config;
 
   // `registration` には対応していないので拒否する（OIDC Core 1.0 §6.3）。
   // `request` は、前のステップでリクエストオブジェクトを処理したとき（`effectiveParams` があるとき）だけ通し、それ以外は拒否する。

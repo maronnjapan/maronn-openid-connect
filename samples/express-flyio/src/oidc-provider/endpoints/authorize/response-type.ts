@@ -18,6 +18,7 @@
 import type { AuthorizationResponseType, AuthTransaction, SessionInfo } from '@maronn-openid-connect/core';
 import { features } from '../../features/enabled.js';
 import { responseTypesOf } from '../../features/feature.js';
+import type { ProviderDependencies } from '../../dependencies.js';
 import type { AuthorizationOutcome } from './outcome.js';
 import type { AuthorizationResponseMode } from './response-mode.js';
 
@@ -39,7 +40,7 @@ export interface AuthorizationResponseTypeHandler {
    * Finish the transaction and answer the request with what the response type
    * returns, in place of the authorization code.
    */
-  respond(c: any, input: AuthorizationResponseInput): Promise<AuthorizationOutcome>;
+  respond(deps: ProviderDependencies, input: AuthorizationResponseInput): Promise<AuthorizationOutcome>;
 }
 
 /**

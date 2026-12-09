@@ -18,6 +18,8 @@ export const endpoint = defineEndpoint({
   group: { id: 'google-login', label: 'Google でログイン（拡張）' },
   feature: 'google-login',
   rearrangeable: false,
+  // Defined before the first step: the values the page took out of the request (request.ts).
+  initial: ['input'],
   steps: [
     'verify-google-callback',
     'load-transaction',

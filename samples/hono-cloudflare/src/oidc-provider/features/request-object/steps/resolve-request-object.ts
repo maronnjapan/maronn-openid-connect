@@ -2,10 +2,11 @@ import {
   resolveRequestObjectParams,
   type ResolvedRequestObjectParams,
 } from '@maronn-openid-connect/core';
-import { getClientKeyResolver } from '../../../client-jwks-uri.js';
+import { getClientKeyResolver, type GetClientKeyResolverDependencies } from '../../../client-jwks-uri.js';
 import type { RegisteredClient } from '../../../config.js';
 import type { AuthorizationRequestInput } from '../../../endpoints/authorize/outcome.js';
 import { step } from '../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'resolve-request-object',
@@ -41,12 +42,12 @@ export const meta = step({
  * @spec OIDC Core 1.0 §10.1.1
  */
 export async function resolveRequestObject(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config'> & GetClientKeyResolverDependencies,
   params: AuthorizationRequestInput,
   client: RegisteredClient,
 ): Promise<ResolvedRequestObjectParams> {
-  const config = c.get('config');
-  const clientKeyResolver = getClientKeyResolver(c);
+  const config = deps.config;
+  const clientKeyResolver = getClientKeyResolver(deps);
   // 鍵は、resolveRequestObjectParams() がヘッダーの `alg` を確かめた後でだけ読む（loadJwks）。
   // そのため、検証しないリクエストオブジェクトのために鍵や `jwks_uri` を読むことはない。
   return resolveRequestObjectParams(params, {

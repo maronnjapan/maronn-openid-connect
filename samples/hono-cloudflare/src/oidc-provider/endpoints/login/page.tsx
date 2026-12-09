@@ -7,10 +7,15 @@
  */
 import { Hono } from 'hono';
 import { buildTransactionPath } from '@maronn-openid-connect/core';
+import { features } from '../../features/enabled.js';
+import { loginMethodViewsOf } from '../../features/feature.js';
 import { renderErrorPage } from '../../pages/errors.js';
 import { redirectWithCookies } from '../../pages/respond.js';
-import { defaultViews, renderView, type LoginPageParams, type Views } from '../../views.js';
+import { defaultViews, renderView, type LoginPageParams, type ViewResult, type Views } from '../../views.js';
+import { dependenciesOf } from '../handler.js';
+import type { LoginMethodDisplay } from './login-method.js';
 import { prepareLogin, submitLogin } from './pipeline.js';
+import { loginRequestOf, loginSubmissionOf } from './request.js';
 import type { LoginScreen } from './screen.js';
 
 export const loginPage = new Hono<{ Variables: Record<string, any> }>();
@@ -34,8 +39,9 @@ export function renderLoginPage(c: any, params: LoginPageParams): Response {
  * ログイン画面の内容を、ビューのパラメータに変えて返す。
  *
  * ログインのビューに既定より多くの値が必要なときは、ここに加える。
+ * 機能が加えるログイン方法は、ここで描画する（`renderLoginMethods()`）。
  */
-function loginPageParams(screen: LoginScreen): LoginPageParams {
+function loginPageParams(c: any, screen: LoginScreen): LoginPageParams {
   return {
     transactionId: screen.transactionId,
     csrfToken: screen.csrfToken,
@@ -44,8 +50,21 @@ function loginPageParams(screen: LoginScreen): LoginPageParams {
     // 認可を求めるクライアントの名前、ロゴ、ポリシーと利用規約のリンクを渡す（OIDC Dynamic Client Registration 1.0 §2）。
     client: screen.client,
     // 機能が加える、ほかのログイン方法（Google でのログインなど）の表示を渡す。
-    loginMethods: screen.loginMethods,
+    loginMethods: renderLoginMethods(c, screen.loginMethods),
   };
+}
+
+/**
+ * 機能が加えるログイン方法の値を、ログイン画面に置く表示に描画して返す。
+ *
+ * 値は `id` が同じ描画（features/feature.ts の `loginMethodViews`）に渡す。
+ * 描画のないログイン方法は表示しない。
+ */
+function renderLoginMethods(c: any, loginMethods: LoginMethodDisplay[]): ViewResult[] {
+  const views = loginMethodViewsOf(features);
+  return loginMethods.flatMap(({ id, display }) =>
+    views.filter((view) => view.id === id).map((view) => view.render(c, display)),
+  );
 }
 
 /**
@@ -59,7 +78,7 @@ function loginPageParams(screen: LoginScreen): LoginPageParams {
  * @spec RFC 9700 §2.1
  */
 export function consentScreenUrl(c: any, transactionId: string): string {
-  const config = c.get('config');
+  const config = dependenciesOf(c).config;
   return new URL(buildTransactionPath('/consent', transactionId), config.issuer).toString();
 }
 
@@ -68,9 +87,9 @@ export function consentScreenUrl(c: any, transactionId: string): string {
  * Displays the login form for the transaction in this browser's cookie.
  */
 loginPage.get('/', async (c) => {
-  const screen = await prepareLogin(c);
+  const screen = await prepareLogin(dependenciesOf(c), loginRequestOf(c.req.raw));
   if (screen.kind === 'error') return renderErrorPage(c, screen);
-  return renderLoginPage(c, loginPageParams(screen));
+  return renderLoginPage(c, loginPageParams(c, screen));
 });
 
 /**
@@ -78,13 +97,7 @@ loginPage.get('/', async (c) => {
  * Submits the login form and shows the next screen.
  */
 loginPage.post('/', async (c) => {
-  const body = await c.req.parseBody();
-  const outcome = await submitLogin(c, {
-    transactionId: String(body['transaction_id'] ?? ''),
-    csrfToken: String(body['csrf_token'] ?? ''),
-    username: String(body['username'] ?? ''),
-    password: String(body['password'] ?? ''),
-  });
+  const outcome = await submitLogin(dependenciesOf(c), await loginSubmissionOf(c.req.raw));
 
   if (outcome.kind === 'error') return renderErrorPage(c, outcome);
   if (outcome.kind === 'locked_out') {
@@ -96,7 +109,7 @@ loginPage.post('/', async (c) => {
   if (outcome.kind === 'invalid_credentials') {
     // The same form again, with the failure shown.
     return renderLoginPage(c, {
-      ...loginPageParams(outcome.screen),
+      ...loginPageParams(c, outcome.screen),
       error: 'Invalid credentials',
       remainingAttempts: outcome.remainingAttempts,
     });

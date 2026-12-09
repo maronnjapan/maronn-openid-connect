@@ -16,6 +16,7 @@
  */
 import type { AuthTransaction } from '@maronn-openid-connect/core';
 import { features } from '../../features/enabled.js';
+import type { ProviderDependencies } from '../../dependencies.js';
 import { responseModesOf } from '../../features/feature.js';
 
 /** The parameters of an authorization response (RFC 6749 §4.1.2 / §4.1.2.1). */
@@ -44,7 +45,7 @@ export interface AuthorizationResponseMode {
 export interface AuthorizationResponseModeHandler {
   /** The names (AuthorizationResponseMode.name) it restores. */
   readonly names: readonly string[];
-  restore(c: any, input: { name: string; clientId: string; issuer: string }): AuthorizationResponseMode;
+  restore(deps: ProviderDependencies, input: { name: string; clientId: string; issuer: string }): AuthorizationResponseMode;
 }
 
 /** The transaction as stored: the name of its response mode, when it is not the plain query. */
@@ -61,7 +62,7 @@ export type ResponseModeTransaction = AuthTransaction & { responseMode?: string 
  *   認可エンドポイントでは、この例外は `server_error` の応答になる。
  */
 export function restoreResponseMode(
-  c: any,
+  deps: ProviderDependencies,
   transaction: ResponseModeTransaction,
 ): AuthorizationResponseMode | undefined {
   const name = transaction.responseMode;
@@ -70,7 +71,7 @@ export function restoreResponseMode(
   if (handler === undefined) {
     throw new Error(`No enabled feature answers in the response mode "${name}"`);
   }
-  return handler.restore(c, { name, clientId: transaction.clientId, issuer: c.get('config').issuer });
+  return handler.restore(deps, { name, clientId: transaction.clientId, issuer: deps.config.issuer });
 }
 
 /**

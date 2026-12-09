@@ -5,6 +5,7 @@ import {
   revokeGrantAccessTokens,
 } from '@maronn-openid-connect/core';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'revoke-token',
@@ -31,13 +32,13 @@ export const meta = step({
  * @spec RFC 7009 §2.2
  */
 export async function revokeToken(
-  c: any,
+  deps: Pick<ProviderDependencies, 'revocationResolvers'>,
   token: string,
   resolved: ResolvedRevocationToken | null,
   authenticatedClientId: string,
 ): Promise<void> {
   if (resolved === null) return;
-  const resolvers = c.get('revocationResolvers');
+  const resolvers = deps.revocationResolvers;
 
   // ほかのクライアントに発行されたトークンなら、`invalid_grant` で拒否する（RFC 7009 §2.1）。
   validateRevocationTokenClient(resolved, authenticatedClientId);

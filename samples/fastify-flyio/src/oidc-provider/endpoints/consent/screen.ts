@@ -10,6 +10,7 @@ import {
 } from '@maronn-openid-connect/core';
 import type { ClientDisplay } from '../../client-display.js';
 import type { AuthorizationResponse } from '../authorize/response-mode.js';
+import type { FormPostOrigin, TransactionReference } from '../../cookies.js';
 
 /** What the consent form needs, prepared for GET /consent. */
 export interface ConsentScreen {
@@ -50,8 +51,15 @@ export type ConsentOutcome =
   /** Approved or denied: the authorization response for the client, in the response mode the request asked for. */
   | { kind: 'authorization_response'; response: AuthorizationResponse; cookies: string[] };
 
-/** The fields of the consent form. */
-export interface ConsentSubmission {
+/** What GET /consent reads from the request: which transaction the browser points at. */
+export type ConsentRequestInput = TransactionReference;
+
+/**
+ * What POST /consent reads from the request: which transaction the browser
+ * points at, where the form was sent from, and the fields of the consent
+ * form. A field the form did not send is the empty string.
+ */
+export interface ConsentSubmission extends TransactionReference, FormPostOrigin {
   transactionId: string;
   /** The stored CSRF token, required as the hidden csrf_token field. */
   csrfToken: string;

@@ -4,8 +4,9 @@ import {
   validateClientAuthMethod,
   type TokenClientInfo,
 } from '@maronn-openid-connect/core';
-import { verifyPresentedClientCredential } from '../../../../../client-auth.js';
+import { verifyPresentedClientCredential, type VerifyPresentedClientCredentialDependencies } from '../../../../../client-auth.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'authenticate-client',
@@ -32,11 +33,11 @@ export const meta = step({
  * @spec RFC 6749 §3.2.1
  */
 export async function authenticateDeviceClient(
-  c: any,
+  deps: Pick<ProviderDependencies, 'tokenClientResolver'> & VerifyPresentedClientCredentialDependencies,
   params: Record<string, string>,
   authorization: string,
 ): Promise<TokenClientInfo> {
-  const tokenClientResolver = c.get('tokenClientResolver');
+  const tokenClientResolver = deps.tokenClientResolver;
   const presentedCredentials = extractClientCredentials({
     params,
     authorizationHeader: authorization,
@@ -46,6 +47,6 @@ export async function authenticateDeviceClient(
     tokenClientResolver,
   );
   validateClientAuthMethod(client, presentedCredentials);
-  await verifyPresentedClientCredential(c, client, presentedCredentials, '/device_authorization');
+  await verifyPresentedClientCredential(deps, client, presentedCredentials, '/device_authorization');
   return client;
 }

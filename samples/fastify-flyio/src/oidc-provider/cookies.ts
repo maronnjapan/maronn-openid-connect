@@ -100,6 +100,34 @@ export function parseTransactionId(cookieHeader: string | null): string | undefi
   return undefined;
 }
 
+/** フォームの送信元を示す、ブラウザが付けるヘッダーの値。 */
+export interface FormPostOrigin {
+  /** `Origin` ヘッダーの値。ヘッダーがなければ `null`。 */
+  origin: string | null;
+  /** `Sec-Fetch-Site` ヘッダーの値。ヘッダーがなければ `null`。 */
+  secFetchSite: string | null;
+}
+
+/** ブラウザがどのトランザクションを指しているかを示す、リクエストの値。 */
+export interface TransactionReference {
+  /** `Cookie` ヘッダーの値。ヘッダーがなければ `null`。 */
+  cookie: string | null;
+  /** URL のクエリにある `transaction_id` の値のすべて。 */
+  urlTransactionIds: readonly string[];
+}
+
+/**
+ * URL のクエリにある `transaction_id` の値から、照合に使う一つの値を返す。
+ *
+ * 値がちょうど一つで、空でないときだけ、その値を返す。
+ * 値がないとき、空のとき、繰り返されているときは `undefined` を返す。
+ * 呼び出し側は、これを Cookie のトランザクション ID と照合する（core の `validateTransactionId()`）。
+ */
+export function urlTransactionIdOf(reference: Pick<TransactionReference, 'urlTransactionIds'>): string | undefined {
+  const values = reference.urlTransactionIds;
+  return values.length === 1 ? values[0] || undefined : undefined;
+}
+
 /**
  * OP 自身のページから送られた POST なら true を返す。
  *
@@ -121,10 +149,7 @@ export function parseTransactionId(cookieHeader: string | null): string | undefi
  * 比較には設定の `issuer` を使い、リクエストの URL は使わない。
  * 実行環境によってはリクエストの URL を `Host` ヘッダーから求めるので、送り手がその値を変えられるからである。
  */
-export function isSameOriginFormPost(
-  headers: { origin: string | null; secFetchSite: string | null },
-  issuer: string,
-): boolean {
+export function isSameOriginFormPost(headers: FormPostOrigin, issuer: string): boolean {
   if (headers.secFetchSite !== null) {
     return headers.secFetchSite === 'same-origin' || headers.secFetchSite === 'none';
   }

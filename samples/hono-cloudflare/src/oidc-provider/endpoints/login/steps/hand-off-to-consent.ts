@@ -1,5 +1,6 @@
 import { buildSessionCookie } from '../../../cookies.js';
 import { step } from '../../step.js';
+import type { ProviderDependencies } from '../../../dependencies.js';
 
 export const meta = step({
   id: 'hand-off-to-consent',
@@ -22,13 +23,13 @@ export const meta = step({
  * 同意のステップが発行する認可コードがこのセッションを引き継ぐので、ログアウトするとそのリフレッシュトークンも使えなくなる。
  */
 export async function handOffToConsent(
-  c: any,
+  deps: Pick<ProviderDependencies, 'authSessionStore'>,
   transactionId: string,
   subject: string,
   sessionId: string,
   authTime: number,
 ): Promise<{ kind: 'authenticated'; transactionId: string; cookies: string[] }> {
-  const authSessionStore = c.get('authSessionStore');
+  const authSessionStore = deps.authSessionStore;
   await authSessionStore.set(transactionId, { subject, authTime, sessionId });
   return { kind: 'authenticated', transactionId, cookies: [buildSessionCookie(sessionId)] };
 }

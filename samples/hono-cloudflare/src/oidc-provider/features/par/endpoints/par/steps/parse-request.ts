@@ -10,7 +10,7 @@ export const meta = step({
   label: 'プッシュされた認可リクエストを解析する',
   spec: 'RFC 9126 §2.1 / RFC 6749 §3.1',
   function: 'parsePushedAuthorizationRequest',
-  consumes: [],
+  consumes: ['request'],
   produces: ['params', 'authorization'],
   removable: false,
 });
@@ -28,6 +28,16 @@ function isFormUrlEncoded(contentType: string): boolean {
   return mediaType.trim() === 'application/x-www-form-urlencoded';
 }
 
+/** プッシュされた認可リクエストから取り出した、まだ検証していない値（`pushedAuthorizationRequestOf()`、request.ts）。 */
+export interface PushedAuthorizationRequestInput {
+  /** `Content-Type` ヘッダーの値。無ければ `null`。 */
+  contentType: string | null;
+  /** `Authorization` ヘッダーの値。無ければ `null`。 */
+  authorization: string | null;
+  /** ボディの文字列。読めなかったときは `null`。 */
+  body: string | null;
+}
+
 /**
  * パラメータと `Authorization` ヘッダーの値を返す。
  *
@@ -38,11 +48,10 @@ function isFormUrlEncoded(contentType: string): boolean {
  * @spec RFC 9126 §2.1
  * @spec RFC 6749 §3.1
  * @throws {ParEndpointError} 400 の `invalid_request`: ボディがフォームの形式でないとき、または同じパラメータが繰り返されたとき
+ * @throws {Error} ボディを読めなかったとき（500 の `server_error` で応答する）
  */
-export async function parsePushedAuthorizationRequest(
-  c: any,
-): Promise<{ params: Record<string, string>; authorization: string }> {
-  const contentType = c.req.header('Content-Type') ?? '';
+export function parsePushedAuthorizationRequest(input: PushedAuthorizationRequestInput): { params: Record<string, string>; authorization: string } {
+  const contentType = input.contentType ?? '';
   if (!isFormUrlEncoded(contentType)) {
     throw new ParEndpointError({
       status: 400,
@@ -50,9 +59,10 @@ export async function parsePushedAuthorizationRequest(
     });
   }
 
+  if (input.body === null) throw new Error('The body of the pushed authorization request could not be read');
   // 生のボディを読み、`URLSearchParams` で順にたどって、繰り返されたパラメータを見つける。
   // リクエストのパラメータは繰り返してはならない（RFC 6749 §3.1）ので、最後の値だけを黙って残す読み方はしない。
-  const rawBody = await c.req.text();
+  const rawBody = input.body;
   const params: Record<string, string> = {};
   const seen = new Set<string>();
   let duplicateKey: string | undefined;
@@ -72,6 +82,6 @@ export async function parsePushedAuthorizationRequest(
     });
   }
 
-  const authorization = c.req.header('Authorization') ?? '';
+  const authorization = input.authorization ?? '';
   return { params, authorization };
 }

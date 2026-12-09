@@ -2,6 +2,7 @@ import { TokenError } from '@maronn-openid-connect/core';
 import { BackchannelAuthenticationError } from '@maronn-openid-connect/experimental/ciba';
 import { BackchannelAuthenticationEndpointError, noStore } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { EndpointResponse } from '../../../../../endpoints/response.js';
 
 export const meta = step({
   id: 'respond-error',
@@ -29,22 +30,19 @@ export const meta = step({
  * @spec CIBA Core 1.0 §13
  * @spec RFC 6749 §5.2
  */
-export function respondBackchannelAuthenticationError(c: any, error: unknown): Response {
-  noStore(c);
+export function respondBackchannelAuthenticationError(error: unknown): EndpointResponse {
   if (error instanceof BackchannelAuthenticationEndpointError) {
-    for (const [name, value] of Object.entries(error.response.headers ?? {})) {
-      c.header(name, value);
-    }
-    return c.json(error.response.body, error.response.status);
+    return noStore(error.response);
   }
   if (error instanceof BackchannelAuthenticationError) {
-    return c.json({ error: error.code, error_description: error.errorDescription }, error.statusCode);
+    return noStore({ status: error.statusCode, body: { error: error.code, error_description: error.errorDescription } });
   }
   if (error instanceof TokenError) {
-    if (error.wwwAuthenticate) {
-      c.header('WWW-Authenticate', error.wwwAuthenticate);
-    }
-    return c.json({ error: error.error, error_description: error.errorDescription }, error.statusCode);
+    return noStore({
+      status: error.statusCode,
+      body: { error: error.error, error_description: error.errorDescription },
+      headers: error.wwwAuthenticate ? { 'WWW-Authenticate': error.wwwAuthenticate } : undefined,
+    });
   }
-  return c.json({ error: 'server_error' }, 500);
+  return noStore({ status: 500, body: { error: 'server_error' } });
 }

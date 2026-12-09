@@ -1,4 +1,11 @@
 import { WebRouter } from '../../../../web-router.js';
+import {
+  dependenciesOf,
+  sendResponse,
+  type EndpointResponse,
+  type ProviderDependencies,
+} from '../../../../endpoints/handler.js';
+import { deviceAuthorizationRequestOf } from '../../request.js';
 import { authenticateDeviceClient } from './steps/authenticate-client.js';
 import { issueDeviceCodes } from './steps/issue-device-code.js';
 import { parseDeviceAuthorizationRequest } from './steps/parse-request.js';
@@ -30,23 +37,28 @@ import { validateDeviceAuthorizationRequest } from './steps/validate-request.js'
  */
 export const deviceAuthorizationApp = new WebRouter();
 
-deviceAuthorizationApp.post('/', async (c) => {
+deviceAuthorizationApp.post('/', async (c) => sendResponse(c, await authorizeDevice(dependenciesOf(c), c.req.raw)));
+
+/**
+ * デバイス認可エンドポイントのステップを順に呼び、デバイス認可レスポンスかエラーレスポンスの記述を返す。
+ */
+async function authorizeDevice(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
   try {
     // [parse-request] デバイス認可リクエストを解析する — RFC 8628 §3.1
-    const { params, authorization } = await parseDeviceAuthorizationRequest(c);
+    const { params, authorization } = parseDeviceAuthorizationRequest(await deviceAuthorizationRequestOf(request));
 
     // [authenticate-client] クライアントを認証する — RFC 8628 §3.1 / RFC 6749 §3.2.1
-    const client = await authenticateDeviceClient(c, params, authorization);
+    const client = await authenticateDeviceClient(deps, params, authorization);
 
     // [validate-request] 登録済みのグラントとスコープを検証する — RFC 8628 §3.1 / RFC 7591 §2 / OIDC Core 1.0 §11
-    const scope = validateDeviceAuthorizationRequest(c, params, client);
+    const scope = validateDeviceAuthorizationRequest(deps, params, client);
 
     // [issue-device-code] device_code と user_code を発行する — RFC 8628 §3.2 / §5.2
-    const record = await issueDeviceCodes(c, client, scope);
+    const record = await issueDeviceCodes(deps, client, scope);
 
     // [respond] デバイス認可レスポンスで応答する（no-store） — RFC 8628 §3.2
-    return respondDeviceAuthorization(c, record);
+    return respondDeviceAuthorization(deps, record);
   } catch (error) {
-    return respondDeviceAuthorizationError(c, error);
+    return respondDeviceAuthorizationError(error);
   }
-});
+}

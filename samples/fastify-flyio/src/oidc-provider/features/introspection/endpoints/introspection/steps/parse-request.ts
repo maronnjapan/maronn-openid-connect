@@ -9,7 +9,7 @@ export const meta = step({
   label: 'イントロスペクションリクエストを解析する',
   spec: 'RFC 7662 §2.1',
   function: 'parseIntrospectionRequest',
-  consumes: [],
+  consumes: ['request'],
   produces: ['params', 'authorization'],
   removable: false,
 });
@@ -23,6 +23,16 @@ function isFormUrlEncoded(contentType: string): boolean {
   return contentType.toLowerCase().split(';')[0]?.trim() === 'application/x-www-form-urlencoded';
 }
 
+/** イントロスペクションリクエストから取り出した、まだ検証していない値（`introspectionRequestOf()`、request.ts）。 */
+export interface IntrospectionRequestInput {
+  /** `Content-Type` ヘッダーの値。無ければ `null`。 */
+  contentType: string | null;
+  /** `Authorization` ヘッダーの値。無ければ `null`。 */
+  authorization: string | null;
+  /** ボディの文字列。読めなかったときは `null`。 */
+  body: string | null;
+}
+
 /**
  * ボディと `Authorization` ヘッダーを読み取って返す。
  *
@@ -32,18 +42,18 @@ function isFormUrlEncoded(contentType: string): boolean {
  * ボディが `application/x-www-form-urlencoded` でなければ、`IntrospectionEndpointError`（400、`invalid_request`）を投げる（RFC 7662 §2.1）。
  *
  * @spec RFC 7662 §2.1
+ * @throws {Error} ボディを読めなかったとき（500 の `server_error` で応答する）
  */
-export async function parseIntrospectionRequest(
-  c: any,
-): Promise<{ params: Record<string, string>; authorization: string }> {
-  if (!isFormUrlEncoded(c.req.header('Content-Type') ?? '')) {
+export function parseIntrospectionRequest(input: IntrospectionRequestInput): { params: Record<string, string>; authorization: string } {
+  if (!isFormUrlEncoded(input.contentType ?? '')) {
     throw new IntrospectionEndpointError({
       status: 400,
       body: { error: 'invalid_request', error_description: 'Content-Type must be application/x-www-form-urlencoded' },
     });
   }
-  const body = Object.fromEntries(new URLSearchParams(await c.req.text()));
-  const authorization = c.req.header('Authorization') ?? '';
+  if (input.body === null) throw new Error('The body of the introspection request could not be read');
+  const body = Object.fromEntries(new URLSearchParams(input.body));
+  const authorization = input.authorization ?? '';
   const params = Object.fromEntries(
     Object.entries(body).map(([k, v]) => [k, String(v)]),
   );

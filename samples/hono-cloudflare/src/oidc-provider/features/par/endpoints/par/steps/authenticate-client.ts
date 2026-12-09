@@ -1,6 +1,7 @@
 import { rejectForbiddenParParams, resolveParClient, toParError } from '@maronn-openid-connect/experimental/par';
-import { verifyPresentedClientCredential } from '../../../../../client-auth.js';
+import { verifyPresentedClientCredential, type VerifyPresentedClientCredentialDependencies } from '../../../../../client-auth.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'authenticate-client',
@@ -32,11 +33,11 @@ export const meta = step({
  * @throws {ParError} `invalid_client`: クライアントの認証に失敗したとき
  */
 export async function authenticatePushingClient(
-  c: any,
+  deps: Pick<ProviderDependencies, 'clientResolver'> & VerifyPresentedClientCredentialDependencies,
   params: Record<string, string>,
   authorization: string,
 ): Promise<{ clientId: string; pushedParams: Record<string, string> }> {
-  const clientResolver = c.get('clientResolver');
+  const clientResolver = deps.clientResolver;
 
   // `request_uri` か `request` を含むリクエストを、`invalid_request` で拒否する。
   // `request_uri` はプッシュしてはならず（RFC 9126 §2.1 の MUST NOT）、`request` パラメータ（リクエストオブジェクトとの併用、RFC 9126 §3）にはこの生成された OP が対応していない。
@@ -44,7 +45,7 @@ export async function authenticatePushingClient(
 
   const { client, presented } = await resolveParClient({ params, authorizationHeader: authorization, clientResolver });
   try {
-    await verifyPresentedClientCredential(c, client, presented, '/par');
+    await verifyPresentedClientCredential(deps, client, presented, '/par');
   } catch (error) {
     throw toParError(error);
   }

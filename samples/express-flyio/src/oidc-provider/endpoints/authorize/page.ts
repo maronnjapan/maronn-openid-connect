@@ -14,6 +14,7 @@ import { buildTransactionPath } from '@maronn-openid-connect/core';
 import { respondToClient } from '../../pages/authorization-response.js';
 import { renderAuthorizationErrorPage } from '../../pages/errors.js';
 import { redirectWithCookies } from '../../pages/respond.js';
+import { dependenciesOf, edgeOf } from '../handler.js';
 import type { AuthorizationOutcome } from './outcome.js';
 import { processAuthorizationRequest } from './pipeline.js';
 
@@ -31,7 +32,7 @@ export const authorizePage = new WebRouter();
  * そのため、生成されたルートは、オリジンの下のパスに組み込む構成に対応していない。
  */
 function screenUrl(c: any, path: '/login' | '/consent', transactionId: string): string {
-  const config = c.get('config');
+  const config = dependenciesOf(c).config;
   return new URL(buildTransactionPath(path, transactionId), config.issuer).toString();
 }
 
@@ -76,7 +77,7 @@ function respond(c: any, outcome: AuthorizationOutcome): Response {
 
 /** 認可リクエストを処理し、結果を HTTP レスポンスにして返す。 */
 async function handleAuthorizationRequest(c: any): Promise<Response> {
-  return respond(c, await processAuthorizationRequest(c));
+  return respond(c, await processAuthorizationRequest(dependenciesOf(c), c.req.raw, edgeOf(c)));
 }
 
 // OIDC Core 1.0 Section 3.1.2.1: Authorization Endpoint must support both GET and POST.

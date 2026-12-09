@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { providerContext } from '../../../test-support/context.js';
+import { providerDependencies } from '../../../test-support/context.js';
 import { createProviderConfig } from '../../config.js';
 import { configOf, corsHeadersOf, discoveryOf } from '../feature.js';
 import { dpop } from './feature.js';
@@ -44,9 +44,9 @@ describe('dpop', () => {
     ['the secret of the options', { dpopNonceSecret: 'dpop-nonce-secret-for-the-unit-tests-0001' }, 'dpop-nonce-secret-for-the-unit-tests-0001'],
     ['no secret when the options have none', {}, undefined],
   ])('should put into the request context %s', async (_name, options, secret) => {
-    const { c } = await providerContext({ options });
+    const { deps } = await providerDependencies({ options });
 
-    expect(c.get('dpopNonceSecret')).toBe(secret);
+    expect(deps.dpopNonceSecret).toBe(secret);
   });
 
   // RFC 9449 §4.1 / §7.1 / §8: a browser sends the DPoP header, reads the challenges of a

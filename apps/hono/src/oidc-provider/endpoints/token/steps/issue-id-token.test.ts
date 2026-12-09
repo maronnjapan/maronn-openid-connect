@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, providerContext } from '../../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../../test-support/context.js';
 import { rs256Key } from '../../../../test-support/keys.js';
 import {
   AUTH_TIME,
@@ -28,10 +28,10 @@ describe('issueIdToken', () => {
 
   // OIDC Core 1.0 §3.1.2.1: an ID Token is issued only for an OpenID Connect request (openid scope).
   it('should issue no ID Token when the grant has no openid scope', async () => {
-    const { c, signingKey } = await providerContext();
+    const { deps, signingKey } = await providerDependencies();
 
     await expect(
-      issueIdToken(c, {
+      issueIdToken(deps, {
         idTokenSigningKey: signingKey,
         accessToken: ACCESS_TOKEN,
         subject: SUBJECT,
@@ -47,10 +47,10 @@ describe('issueIdToken', () => {
 
   // OIDC Core 1.0 §2 / §3.1.3.7: a JWT signed with the ID Token key, typ JWT and its kid.
   it('should sign the ID Token with the ID Token signing key and its kid', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
     const idTokenSigningKey = await rs256Key('id-token-key');
 
-    const idToken = await issueIdToken(c, {
+    const idToken = await issueIdToken(deps, {
       idTokenSigningKey,
       accessToken: ACCESS_TOKEN,
       subject: SUBJECT,
@@ -68,9 +68,9 @@ describe('issueIdToken', () => {
 
   // OIDC Core 1.0 §2 / §3.1.3.6: iss, sub, aud, exp, iat, at_hash, nonce, auth_time, acr, amr.
   it('should put the claims of the authentication and the at_hash of the access token into the payload', async () => {
-    const { c, signingKey } = await providerContext({ options: { config: { idTokenExpiresIn: 900 } } });
+    const { deps, signingKey } = await providerDependencies({ options: { config: { idTokenExpiresIn: 900 } } });
 
-    const idToken = await issueIdToken(c, {
+    const idToken = await issueIdToken(deps, {
       idTokenSigningKey: signingKey,
       accessToken: ACCESS_TOKEN,
       subject: SUBJECT,
@@ -99,9 +99,9 @@ describe('issueIdToken', () => {
 
   // OIDC Core 1.0 §12.1 / §12.2: a refresh re-issues the ID Token without the nonce.
   it('should leave nonce, acr and amr out of the ID Token of a refresh without them', async () => {
-    const { c, signingKey } = await providerContext();
+    const { deps, signingKey } = await providerDependencies();
 
-    const idToken = await issueIdToken(c, {
+    const idToken = await issueIdToken(deps, {
       idTokenSigningKey: signingKey,
       accessToken: ACCESS_TOKEN,
       subject: SUBJECT,

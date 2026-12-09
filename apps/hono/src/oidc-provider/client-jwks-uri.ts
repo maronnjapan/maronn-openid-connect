@@ -39,8 +39,8 @@ export type GetClientKeyResolverDependencies = Pick<ProviderDependencies, 'clien
 /**
  * リクエストのクライアントの鍵を、登録された `jwks_uri` も使って読むリゾルバを返す。
  *
- * 配線をエンドポイントから呼ぶ関数に置き、コンテキストには設定と素のリゾルバだけを持たせる。
- * 機能のコンテキストフックが置き換えたリゾルバも、呼ばれた時点のものを使う。
+ * 配線をエンドポイントから呼ぶ関数に置き、依存には設定と素のリゾルバだけを持たせる。
+ * 機能の `context` フックが置き換えたリゾルバも、渡された依存にあるものを使う。
  */
 export function getClientKeyResolver(deps: GetClientKeyResolverDependencies): ClientKeyResolver {
   const base: ClientKeyResolver = deps.clientKeyResolver;
@@ -53,9 +53,9 @@ export function getClientKeyResolver(deps: GetClientKeyResolverDependencies): Cl
  * それらの用途では、`base` がそのクライアントに持つ鍵は読まない。
  * ほかのクライアントと用途には、`base` の鍵を返す。
  *
- * クライアントは、鍵を求められたときに、そのときのリクエストコンテキストの `clientResolver` で探す。
+ * クライアントは、鍵を求められたときに、渡された依存の `clientResolver` で探す。
  * 機能が置いた `clientResolver`（動的クライアント登録は自分のクライアントを足す）も含まれる。
- * 設定は、app.ts がこのリゾルバより先に置くコンテキストの `config` から読む。
+ * 設定は、渡された依存の `config` から読む。
  *
  * 使えない `jwks_uri`（宛先の方針で拒否した、応答しない、JWK Set 以外を返した）は、ホストと理由を `console.warn` に書き、エラーをそのまま呼び出し側へ投げる。
  * リクエストオブジェクトは、理由を含まない固定の `error_description` で拒否される。

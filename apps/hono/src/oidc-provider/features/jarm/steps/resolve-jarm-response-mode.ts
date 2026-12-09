@@ -28,7 +28,7 @@ export const meta = step({
  * `response_mode=query.jwt` ならそのモードを返す。
  *
  * 省略形の `jwt` も `query.jwt` と同じに扱う（JARM §2.3.4）。
- * 返すモードは、`selectJarmSigningKey()` がリクエストコンテキストの汎用の署名鍵から選んだ RS256 の鍵で署名する。
+ * 返すモードは、`selectJarmSigningKey()` が依存の汎用の署名鍵（`signingKeys`）から選んだ RS256 の鍵で署名する。
  * `.jwt` で終わるほかの値（`fragment.jwt`、`form_post.jwt` など）には `invalid_request` を投げる。
  * `.jwt` で終わらない値のときと指定がないときは、JARM としては何もせずに `undefined` を返す。
  * そのときのレスポンスモードは、ほかの機能が決めるか、パラメータをクエリに付ける通常のレスポンスになる。

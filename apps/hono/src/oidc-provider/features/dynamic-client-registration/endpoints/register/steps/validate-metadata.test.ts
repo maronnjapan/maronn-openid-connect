@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { providerContext } from '../../../../../../test-support/context.js';
+import { providerDependencies } from '../../../../../../test-support/context.js';
 import { registrableGrantTypes, registrableScopes, validateRegistrationMetadata } from './validate-metadata.js';
 
 /** 2026-01-01T00:00:00Z: every test runs on this clock. */
@@ -21,9 +21,9 @@ describe('validateRegistrationMetadata', () => {
   // RFC 7591 §2 and OIDC Dynamic Client Registration 1.0 §2: the defaults of
   // the metadata the client left out, registered so the response carries them (§3.2).
   it('should build a confidential client with a new client_id, a secret and the RFC 7591 defaults', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const client = validateRegistrationMetadata(c, { redirect_uris: REDIRECT_URIS });
+    const client = validateRegistrationMetadata(deps, { redirect_uris: REDIRECT_URIS });
 
     expect(client).toEqual({
       clientId: expect.stringMatching(CLIENT_ID),
@@ -48,9 +48,9 @@ describe('validateRegistrationMetadata', () => {
 
   // RFC 6749 §2.1: a client with token_endpoint_auth_method none is public and gets no secret.
   it('should build a public client without a secret for token_endpoint_auth_method none', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const client = validateRegistrationMetadata(c, {
+    const client = validateRegistrationMetadata(deps, {
       redirect_uris: ['http://127.0.0.1:8080/callback'],
       token_endpoint_auth_method: 'none',
       grant_types: ['refresh_token', 'authorization_code'],
@@ -84,9 +84,9 @@ describe('validateRegistrationMetadata', () => {
 
   // OIDC Dynamic Client Registration 1.0 §2: the response types of the generated features are registrable.
   it('should accept the response types this provider answers', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const client = validateRegistrationMetadata(c, {
+    const client = validateRegistrationMetadata(deps, {
       redirect_uris: REDIRECT_URIS,
       grant_types: ['authorization_code', 'implicit'],
       response_types: ['code', 'code id_token token'],
@@ -96,13 +96,13 @@ describe('validateRegistrationMetadata', () => {
   });
 
   it('should bound the signed response algs to the algs of the provider signing keys', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const accepted = validateRegistrationMetadata(c, { redirect_uris: REDIRECT_URIS, id_token_signed_response_alg: 'RS256' });
+    const accepted = validateRegistrationMetadata(deps, { redirect_uris: REDIRECT_URIS, id_token_signed_response_alg: 'RS256' });
 
     expect(accepted.idTokenSignedResponseAlg).toBe('RS256');
     expect(() =>
-      validateRegistrationMetadata(c, { redirect_uris: REDIRECT_URIS, userinfo_signed_response_alg: 'ES256' }),
+      validateRegistrationMetadata(deps, { redirect_uris: REDIRECT_URIS, userinfo_signed_response_alg: 'ES256' }),
     ).toThrow(
       expect.objectContaining({
         name: 'ClientRegistrationError',
@@ -114,9 +114,9 @@ describe('validateRegistrationMetadata', () => {
 
   // OIDC Core 1.0 §9: a private_key_jwt client registers its keys.
   it('should build a confidential client without a secret for private_key_jwt', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const client = validateRegistrationMetadata(c, {
+    const client = validateRegistrationMetadata(deps, {
       redirect_uris: REDIRECT_URIS,
       token_endpoint_auth_method: 'private_key_jwt',
       jwks_uri: 'https://rp.example.com/jwks.json',
@@ -130,10 +130,10 @@ describe('validateRegistrationMetadata', () => {
   });
 
   it('should reject a private_key_jwt registration without keys', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
     expect(() =>
-      validateRegistrationMetadata(c, { redirect_uris: REDIRECT_URIS, token_endpoint_auth_method: 'private_key_jwt' }),
+      validateRegistrationMetadata(deps, { redirect_uris: REDIRECT_URIS, token_endpoint_auth_method: 'private_key_jwt' }),
     ).toThrow(
       expect.objectContaining({
         name: 'ClientRegistrationError',
@@ -144,11 +144,11 @@ describe('validateRegistrationMetadata', () => {
   });
 
   it('should bound the auth methods to those of the registration settings', async () => {
-    const { c } = await providerContext({
+    const { deps } = await providerDependencies({
       options: { dynamicClientRegistration: { tokenEndpointAuthMethods: ['client_secret_basic', 'private_key_jwt'] } },
     });
 
-    const client = validateRegistrationMetadata(c, {
+    const client = validateRegistrationMetadata(deps, {
       redirect_uris: REDIRECT_URIS,
       token_endpoint_auth_method: 'private_key_jwt',
       jwks_uri: 'https://rp.example.com/jwks.json',
@@ -160,11 +160,11 @@ describe('validateRegistrationMetadata', () => {
   });
 
   it('should run the custom metadata validators of the registration settings', async () => {
-    const { c } = await providerContext({
+    const { deps } = await providerDependencies({
       options: { dynamicClientRegistration: { customClientMetadata: { tier: (value) => value ?? 'free' } } },
     });
 
-    const client = validateRegistrationMetadata(c, { redirect_uris: REDIRECT_URIS });
+    const client = validateRegistrationMetadata(deps, { redirect_uris: REDIRECT_URIS });
 
     expect(client.metadata['tier']).toBe('free');
   });
@@ -172,9 +172,9 @@ describe('validateRegistrationMetadata', () => {
   // UC-3 / UC-9: RFC 7591 §2 jwks_uri and OIDC Dynamic Client Registration 1.0 §2
   // request_object_signing_alg.
   it('should register a jwks_uri and a request_object_signing_alg', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    const client = validateRegistrationMetadata(c, {
+    const client = validateRegistrationMetadata(deps, {
       redirect_uris: REDIRECT_URIS,
       jwks_uri: 'https://rp.example.com/jwks.json',
       request_object_signing_alg: 'ES256',
@@ -188,9 +188,9 @@ describe('validateRegistrationMetadata', () => {
   });
 
   it('should ignore jwks_uri when the registration settings turn acceptJwksUri off', async () => {
-    const { c } = await providerContext({ options: { dynamicClientRegistration: { acceptJwksUri: false } } });
+    const { deps } = await providerDependencies({ options: { dynamicClientRegistration: { acceptJwksUri: false } } });
 
-    const client = validateRegistrationMetadata(c, { redirect_uris: REDIRECT_URIS, jwks_uri: 'https://rp.example.com/jwks.json' });
+    const client = validateRegistrationMetadata(deps, { redirect_uris: REDIRECT_URIS, jwks_uri: 'https://rp.example.com/jwks.json' });
 
     expect(Object.hasOwn(client, 'jwksUri')).toBe(false);
     expect(Object.hasOwn(client.metadata, 'jwks_uri')).toBe(false);
@@ -198,21 +198,21 @@ describe('validateRegistrationMetadata', () => {
 
   // UC-11 / UC-7: allowInsecureClientJwksUri decides the destinations a jwks_uri may name.
   it('should reject a loopback http jwks_uri unless allowInsecureClientJwksUri is on', async () => {
-    const strict = await providerContext();
-    const development = await providerContext({ options: { config: { allowInsecureClientJwksUri: true } } });
+    const strict = await providerDependencies();
+    const development = await providerDependencies({ options: { config: { allowInsecureClientJwksUri: true } } });
     const metadata = { redirect_uris: REDIRECT_URIS, jwks_uri: 'http://127.0.0.1:3020/jwks.json' };
 
-    expect(() => validateRegistrationMetadata(strict.c, metadata)).toThrow(
+    expect(() => validateRegistrationMetadata(strict.deps, metadata)).toThrow(
       expect.objectContaining({ name: 'ClientRegistrationError', error: 'invalid_client_metadata' }),
     );
-    expect(validateRegistrationMetadata(development.c, metadata).jwksUri).toBe('http://127.0.0.1:3020/jwks.json');
+    expect(validateRegistrationMetadata(development.deps, metadata).jwksUri).toBe('http://127.0.0.1:3020/jwks.json');
   });
 
   // UC-12: request_object_signing_alg is bounded by what discovery advertises.
   it('should bound request_object_signing_alg to the algs discovery advertises', async () => {
-    const { c } = await providerContext({ options: { config: { requestObjectSigningAlgValuesSupported: ['RS256'] } } });
+    const { deps } = await providerDependencies({ options: { config: { requestObjectSigningAlgValuesSupported: ['RS256'] } } });
 
-    expect(() => validateRegistrationMetadata(c, { redirect_uris: REDIRECT_URIS, request_object_signing_alg: 'ES256' })).toThrow(
+    expect(() => validateRegistrationMetadata(deps, { redirect_uris: REDIRECT_URIS, request_object_signing_alg: 'ES256' })).toThrow(
       expect.objectContaining({
         name: 'ClientRegistrationError',
         error: 'invalid_client_metadata',
@@ -222,21 +222,21 @@ describe('validateRegistrationMetadata', () => {
   });
 
   it('should accept request_object_signing_alg none once unsigned Request Objects are accepted', async () => {
-    const strict = await providerContext();
-    const lenient = await providerContext({ options: { config: { allowUnsignedRequestObject: true } } });
+    const strict = await providerDependencies();
+    const lenient = await providerDependencies({ options: { config: { allowUnsignedRequestObject: true } } });
     const metadata = { redirect_uris: REDIRECT_URIS, request_object_signing_alg: 'none' };
 
-    expect(() => validateRegistrationMetadata(strict.c, metadata)).toThrow(
+    expect(() => validateRegistrationMetadata(strict.deps, metadata)).toThrow(
       expect.objectContaining({ name: 'ClientRegistrationError', error: 'invalid_client_metadata' }),
     );
-    expect(validateRegistrationMetadata(lenient.c, metadata).requestObjectSigningAlg).toBe('none');
+    expect(validateRegistrationMetadata(lenient.deps, metadata).requestObjectSigningAlg).toBe('none');
   });
 
   // RFC 7591 §3.2.2: invalid_redirect_uri, without echoing the URI.
   it('should reject a plain-http redirect URI that is not a loopback with invalid_redirect_uri', async () => {
-    const { c } = await providerContext();
+    const { deps } = await providerDependencies();
 
-    expect(() => validateRegistrationMetadata(c, { redirect_uris: ['http://rp.example.com/callback'] })).toThrow(
+    expect(() => validateRegistrationMetadata(deps, { redirect_uris: ['http://rp.example.com/callback'] })).toThrow(
       expect.objectContaining({
         name: 'ClientRegistrationError',
         error: 'invalid_redirect_uri',

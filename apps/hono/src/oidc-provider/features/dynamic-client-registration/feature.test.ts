@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { providerContext } from '../../../test-support/context.js';
+import { providerDependencies } from '../../../test-support/context.js';
 import { registerClient } from '../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { dynamicClientRegistrationConfig } from './config.js';
@@ -27,7 +27,7 @@ describe('dynamicClientRegistration', () => {
   describe('context', () => {
     it('should extend the defaults of config.ts with the dynamicClientRegistration option: scalars and policy functions replaced, lists added to', async () => {
       const verifyInitialAccessToken = async () => true;
-      const { c } = await providerContext({
+      const { deps } = await providerDependencies({
         options: {
           dynamicClientRegistration: {
             maxRegisteredClients: 5,
@@ -37,25 +37,25 @@ describe('dynamicClientRegistration', () => {
         },
       });
 
-      expect(c.get('dynamicClientRegistrationConfig')).toEqual({
+      expect(deps.dynamicClientRegistrationConfig).toEqual({
         ...dynamicClientRegistrationConfig,
         maxRegisteredClients: 5,
         verifyInitialAccessToken,
         tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none', 'tls_client_auth'],
       });
-      expect(c.get('dynamicClientStore')).toBe(dynamicClientStore);
+      expect(deps.dynamicClientStore).toBe(dynamicClientStore);
     });
 
     it('should resolve a dynamically registered client after the configured clients, for /authorize and /token', async () => {
       const db = createEmptyDatabase();
       await registerClient(db, { clientId: 'static-rp', redirectUris: ['https://static.example.com/cb'] });
       await dynamicClientStore.save({ clientId: 'dcr-feature-test', redirectUris: ['https://dynamic.example.com/cb'] });
-      const { c } = await providerContext({ db });
+      const { deps } = await providerDependencies({ db });
 
       const found = await Promise.all([
-        c.get('clientResolver').findClient('static-rp'),
-        c.get('clientResolver').findClient('dcr-feature-test'),
-        c.get('tokenClientResolver').findClient('dcr-feature-test'),
+        deps.clientResolver.findClient('static-rp'),
+        deps.clientResolver.findClient('dcr-feature-test'),
+        deps.tokenClientResolver.findClient('dcr-feature-test'),
       ]);
 
       expect(found).toEqual([
@@ -78,12 +78,12 @@ describe('dynamicClientRegistration', () => {
         redirectUris: ['https://dynamic.example.com/cb'],
         keys: { request_object: { keys: [RSA_KEY] } },
       });
-      const { c } = await providerContext({ db });
+      const { deps } = await providerDependencies({ db });
 
       const found = await Promise.all([
-        c.get('clientKeyResolver').findClientKeys('static-rp', 'request_object'),
-        c.get('clientKeyResolver').findClientKeys('dcr-feature-keys', 'request_object'),
-        c.get('clientKeyResolver').findClientKeys('dcr-feature-keys', 'dpop'),
+        deps.clientKeyResolver.findClientKeys('static-rp', 'request_object'),
+        deps.clientKeyResolver.findClientKeys('dcr-feature-keys', 'request_object'),
+        deps.clientKeyResolver.findClientKeys('dcr-feature-keys', 'dpop'),
       ]);
 
       expect(found).toEqual([{ keys: [{ ...RSA_KEY, kid: 'static-key' }] }, { keys: [RSA_KEY] }, { keys: [] }]);

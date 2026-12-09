@@ -1,5 +1,5 @@
 /**
- * The dependencies and request contexts the tests of the steps run with.
+ * The dependencies and request contexts the tests run with.
  *
  * providerDependencies() builds the dependencies of the provider the way
  * app.ts builds them for every request (createProviderDependencies()), on an
@@ -7,18 +7,11 @@
  * resolvers and settings it has in the running provider. A test of a step
  * passes it those dependencies and the values of the request directly.
  *
- * contextOf() and providerContext() are for the code that still reads the
- * request context: a bare Hono context with the given values set, and one set
- * up as setRequestContext() sets up a request.
+ * contextOf() is for the tests of the edge, which takes a Hono context.
  */
 import { Context } from 'hono';
 import type { SigningKey } from '@maronn-openid-connect/core';
-import {
-  createProviderDependencies,
-  loadSigningKeys,
-  setRequestContext,
-  type OidcProviderOptions,
-} from '../oidc-provider/app.js';
+import { createProviderDependencies, loadSigningKeys, type OidcProviderOptions } from '../oidc-provider/app.js';
 import { createClientKeyResolver, createClientResolver } from '../oidc-provider/db/memory/clients.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../oidc-provider/db/memory/database.js';
 import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
@@ -54,7 +47,8 @@ export interface ProviderTestDependencies {
 /**
  * The dependencies of the provider as app.ts builds them for a request, on a
  * new in-memory database (or the one passed in). The stores, the clients and
- * the client keys are those of that database unless the options replace them.
+ * the client keys are those of that database unless the options replace them
+ * (a `storage` option that is a function is not called: there is no request).
  */
 export async function providerDependencies(
   input: {
@@ -63,7 +57,8 @@ export async function providerDependencies(
   } = {},
 ): Promise<ProviderTestDependencies> {
   const db = input.db ?? createEmptyDatabase();
-  const stores = createProviderStores(db);
+  const storage = input.options?.storage;
+  const stores = typeof storage === 'object' ? storage : createProviderStores(db);
   const signingKey = await rs256Key();
   const options: OidcProviderOptions = {
     signingKeyProvider: staticKeyProvider(signingKey),
@@ -80,67 +75,17 @@ export async function providerDependencies(
 }
 
 /**
- * A Hono context for the request, with the given values set.
+ * A Hono context for the request, with the given values set (`c.set()`).
  *
- * While the steps move from the request context to the dependencies, the
- * values are also the dependencies of the context (dependenciesOf()) and
- * properties of the context itself, so a test that still passes the context
- * to a step that now takes the dependencies keeps running.
+ * It is for the tests of the edge: the code that renders a screen or reads
+ * what setRequestContext() put into the request context.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function contextOf(request: Request = requestTo('/'), values: Record<string, unknown> = {}): any {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const c: any = new Context(request);
-  const set = c.set.bind(c);
-  // A value a test sets later reaches the dependencies and the property too.
-  c.set = (name: string, value: unknown): void => {
-    set(name, value);
-    if (name === 'provider') {
-      Object.assign(c, value);
-      return;
-    }
-    const deps = c.get('provider');
-    if (deps !== undefined) deps[name] = value;
-    c[name] = value;
-  };
-  c.set('provider', {});
   for (const [name, value] of Object.entries(values)) {
     c.set(name, value);
   }
   return c;
-}
-
-export interface ProviderContext {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  c: any;
-  db: MemoryDatabase;
-  stores: ProviderStores;
-  signingKey: SigningKey;
-}
-
-/**
- * A context set up as app.ts sets up a request to the provider, on a new
- * in-memory database (or the one passed in).
- */
-export async function providerContext(
-  input: {
-    request?: Request;
-    db?: MemoryDatabase;
-    options?: Partial<OidcProviderOptions>;
-  } = {},
-): Promise<ProviderContext> {
-  const db = input.db ?? createEmptyDatabase();
-  const stores = createProviderStores(db);
-  const signingKey = await rs256Key();
-  const c = contextOf(input.request ?? requestTo('/'));
-  const failure = await setRequestContext(c, {
-    signingKeyProvider: staticKeyProvider(signingKey),
-    storage: stores,
-    clientResolver: createClientResolver(db),
-    clientKeyResolver: createClientKeyResolver(db),
-    ...input.options,
-    config: { issuer: TEST_ISSUER, ...input.options?.config },
-  });
-  if (failure) throw new Error(`setRequestContext failed with ${failure.status}`);
-  return { c, db, stores, signingKey };
 }

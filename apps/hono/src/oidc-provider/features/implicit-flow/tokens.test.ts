@@ -9,7 +9,7 @@ import {
   TRANSACTION_ID,
   registerTestClient,
 } from '../../../test-support/authorize.js';
-import { TEST_ISSUER, providerContext } from '../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../test-support/context.js';
 import { decodeJwt, leftHalfSha256, NOW, verifiesWith } from '../../../test-support/token.js';
 import type { OidcProviderOptions } from '../../app.js';
 import type { ClientRegistration } from '../../config.js';
@@ -46,10 +46,10 @@ async function issue(
     client?: Partial<ClientRegistration>;
   } = {},
 ) {
-  const context = await providerContext({ options: input.options });
+  const context = await providerDependencies({ options: input.options });
   await registerTestClient(context.db, input.client);
   await registerUser(context.db, { sub: SUBJECT, name: 'Alice', email: 'alice@example.com' });
-  const issued = await issueImplicitTokens(context.c, {
+  const issued = await issueImplicitTokens(context.deps, {
     responseType,
     responseParams: responseParamsOf(input.responseParams),
     session: { subject: SUBJECT, authTime: AUTH_TIME },
@@ -245,10 +245,10 @@ describe('issueImplicitTokens', () => {
     });
 
     it('should issue the ID Token without user claims when the End-User has none', async () => {
-      const { c, db } = await providerContext();
+      const { deps, db } = await providerDependencies();
       await registerTestClient(db);
 
-      const { parameters } = await issueImplicitTokens(c, {
+      const { parameters } = await issueImplicitTokens(deps, {
         responseType: 'id_token',
         responseParams: responseParamsOf(),
         session: { subject: 'unknown-user', authTime: AUTH_TIME },

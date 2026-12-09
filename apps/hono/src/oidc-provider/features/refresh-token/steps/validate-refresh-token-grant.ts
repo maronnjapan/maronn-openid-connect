@@ -46,7 +46,7 @@ export async function validateRefreshTokenGrant(
 ): Promise<ValidatedRefreshTokenRequest | undefined> {
   if (grantType !== 'refresh_token') return undefined;
   const refreshTokenResolver = deps.refreshTokenResolver;
-  // オンラインのリフレッシュトークンを結び付けたセッションを `sessionId` から取得するリゾルバを、リクエストコンテキストから取り出す。
+  // オンラインのリフレッシュトークンを結び付けたセッションを `sessionId` から取得するリゾルバを、依存から取り出す。
   // このリゾルバを差し替えると、セッションが続いているかどうかの判定を差し替えられる。
   const authenticationSessionResolver = deps.authenticationSessionResolver;
 

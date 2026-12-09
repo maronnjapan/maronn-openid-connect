@@ -78,8 +78,7 @@ export function jarmResponseMode(input: {
  *   エンドポイントはこれを `server_error`（設定の誤り）として返すので、検証できない認可レスポンスを返すことはない。
  */
 export function selectJarmSigningKey(deps: Pick<ProviderDependencies, 'signingKeys'>): SigningKey {
-  const jarmSigningKeys = (deps.signingKeys as SigningKey[] | undefined) ?? [];
-  return selectSigningKeyByAlg(jarmSigningKeys, 'RS256');
+  return selectSigningKeyByAlg(deps.signingKeys, 'RS256');
 }
 
 /**

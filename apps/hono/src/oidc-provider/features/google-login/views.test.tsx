@@ -1,7 +1,7 @@
 /** @jsxImportSource hono/jsx */
 import type { GoogleSignInAttributes } from '@maronn-openid-connect/google-login/sign-in';
 import { describe, expect, it } from 'vitest';
-import { contextOf, providerContext } from '../../../test-support/context.js';
+import { contextOf } from '../../../test-support/context.js';
 import { htmlOf } from '../../../test-support/extensions.js';
 import { googleLoginMethodView, googleViews, type GoogleSignInParams } from './views.js';
 
@@ -19,7 +19,7 @@ function customButton(params: GoogleSignInParams) {
 
 describe('googleViews', () => {
   it('should render the GIS script, the g_id_onload configuration and the button by default, escaping the values', async () => {
-    const { c } = await providerContext();
+    const c = contextOf(undefined, { views: {} });
 
     const html = await htmlOf(googleViews(c).googleSignInButton({ googleSignIn }));
 
@@ -32,14 +32,14 @@ describe('googleViews', () => {
     );
   });
 
-  it('should use the button the views option replaced', async () => {
-    const { c } = await providerContext({ options: { views: { googleSignInButton: customButton } } });
+  it('should use the button the views option replaced', () => {
+    const c = contextOf(undefined, { views: { googleSignInButton: customButton } });
 
     expect(googleViews(c).googleSignInButton).toBe(customButton);
   });
 
-  it('should fall back to the default button when the context has no views', async () => {
-    const { c } = await providerContext();
+  it('should fall back to the default button when the context has no views', () => {
+    const c = contextOf(undefined, { views: {} });
 
     expect(googleViews(contextOf()).googleSignInButton).toBe(googleViews(c).googleSignInButton);
   });
@@ -52,7 +52,7 @@ describe('googleLoginMethodView', () => {
   });
 
   it('should render the Sign in with Google button with the attributes it is given', async () => {
-    const { c } = await providerContext();
+    const c = contextOf(undefined, { views: {} });
 
     const html = await htmlOf(googleLoginMethodView.render(c, googleSignIn));
 
@@ -66,7 +66,7 @@ describe('googleLoginMethodView', () => {
   });
 
   it('should render with the button the views option replaced', async () => {
-    const { c } = await providerContext({ options: { views: { googleSignInButton: customButton } } });
+    const c = contextOf(undefined, { views: { googleSignInButton: customButton } });
 
     const html = await htmlOf(googleLoginMethodView.render(c, googleSignIn));
 

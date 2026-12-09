@@ -91,7 +91,6 @@ export async function issueIdJag(
     // `subject_token` は、`id_token_hint` と同じ JWKS（この OP の ID トークンの署名鍵）で検証する。
     // アサーションのオーディエンスが認証したクライアントであることも求められ（ID-JAG draft §4.3.3）、それは `processIdJagIssuanceRequest()` が確かめる。
     const idJagJwks = await idTokenHintJwks(deps);
-    if (idJagJwks === undefined) throw new Error('ID Token verification keys are not configured');
 
     const idJagIssuanceResponse = await processIdJagIssuanceRequest({
       params,

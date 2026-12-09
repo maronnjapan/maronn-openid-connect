@@ -367,7 +367,7 @@ export async function loadSigningKeys(options: OidcProviderOptions): Promise<Pro
 /**
  * OP の依存を一つのオブジェクトに組み立てて返す。
  *
- * 入れるのは、設定、用途ごとの署名鍵の集合、ストア、ストアの上に作ったリゾルバ、クライアントのリゾルバ、各機能のコンテキストのフックが返す値などである。
+ * 入れるのは、設定、用途ごとの署名鍵の集合、ストア、ストアの上に作ったリゾルバ、クライアントのリゾルバ、各機能の `context` フックが返す値などである。
  * オプションでリゾルバが渡されていれば、既定のものの代わりにそれを使う。
  * クライアントの鍵のリゾルバはそのまま入れ、`jwks_uri` の扱いはエンドポイントが呼ぶ `getClientKeyResolver()` に置く。
  * 既定の認証と ID トークンの検証鍵も、使う側で型のあるストアと署名鍵から読む。
@@ -455,7 +455,7 @@ function emptySessionRequestInput(): ReturnType<ProviderEdge['customSessionReque
  * ストアとクライアントのリゾルバは、オプションで渡されていればそれを、なければリクエストのデータベース（`db/`）のものを使う。
  * リクエストを読む関数を持つ縁の値（`createProviderEdge()`）は、依存とは別に `c.set('providerEdge', …)` で入れ、ハンドラーは `edgeOf()` で取り出す。
  * ビューは画面の部品なので依存には入れず、`c.set('views', …)` で入れる。
- * 依存を `c.get('<キー>')` で一つずつ読む未移行のステップのために、依存の各項目も同じ名前で入れる。
+ * リクエストコンテキストに入れるのはこの三つだけで、依存の項目を一つずつは入れない。
  *
  * 署名鍵を読み込めないとき、または読み込んだ集合が `validateSigningKeySet()` の検証に通らないときは、何も入れずに `server_error` の 503 のレスポンスを返す。
  * 呼び出し側は、そのレスポンスで応答する。
@@ -478,10 +478,6 @@ export async function setRequestContext(c: any, options: OidcProviderOptions): P
 
   c.set(PROVIDER_DEPENDENCIES_KEY, deps);
   c.set(PROVIDER_EDGE_KEY, createProviderEdge(options));
-  // 依存を `c.get('<キー>')` で読むステップが残っているあいだは、各項目を同じ名前でも入れる。
-  for (const [name, value] of Object.entries(deps)) {
-    c.set(name, value);
-  }
   // 既定のビューを、オプションで渡された画面（ログイン、同意、エラー、機能の画面）で上書きしたものを入れる。
   c.set('views', createViews(options.views));
   return undefined;

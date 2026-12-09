@@ -1,6 +1,6 @@
 import { TokenError, type Jwk } from '@maronn-openid-connect/core';
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER, providerContext } from '../../../../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../../../../test-support/context.js';
 import { signRs256Jwt } from '../../../../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../../../../test-support/keys.js';
 import { registerClient } from '../../../../../db/memory/clients.js';
@@ -28,7 +28,7 @@ async function contextWithClients() {
     grantTypes: [DEVICE_GRANT],
     tokenEndpointAuthMethods: ['none'],
   });
-  return (await providerContext({ db })).c;
+  return (await providerDependencies({ db })).deps;
 }
 
 const JWT_BEARER = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
@@ -44,7 +44,7 @@ async function contextWithKeyClient() {
     tokenEndpointAuthMethods: ['private_key_jwt'],
     keys: { private_key_jwt: { keys: [{ ...(key.publicJwk as Jwk), kid: key.keyId }] } },
   });
-  return { c: (await providerContext({ db })).c, key };
+  return { deps: (await providerDependencies({ db })).deps, key };
 }
 
 /** The parameters of a device authorization request authenticated with a client assertion of pkjwt-device. */
@@ -61,9 +61,9 @@ function assertionClaims(jti: string, aud: string): Record<string, unknown> {
 describe('authenticateDeviceClient', () => {
   // RFC 8628 §3.1: the client authentication of RFC 6749 §3.2.1 applies.
   it('should return the registered client for a valid client_secret_basic secret', async () => {
-    const c = await contextWithClients();
+    const deps = await contextWithClients();
 
-    const client = await authenticateDeviceClient(c, {}, basic('confidential-device', 'device-secret'));
+    const client = await authenticateDeviceClient(deps, {}, basic('confidential-device', 'device-secret'));
 
     expect(client).toMatchObject({
       clientId: 'confidential-device',
@@ -74,17 +74,17 @@ describe('authenticateDeviceClient', () => {
 
   // RFC 6749 §2.1: a public client identifies itself with client_id alone.
   it('should return a public client that presents only its client_id', async () => {
-    const c = await contextWithClients();
+    const deps = await contextWithClients();
 
-    const client = await authenticateDeviceClient(c, { client_id: 'public-device' }, '');
+    const client = await authenticateDeviceClient(deps, { client_id: 'public-device' }, '');
 
     expect(client).toMatchObject({ clientId: 'public-device', tokenEndpointAuthMethods: ['none'] });
   });
 
   it('should reject a wrong secret with invalid_client and status 401', async () => {
-    const c = await contextWithClients();
+    const deps = await contextWithClients();
 
-    const error = await authenticateDeviceClient(c, {}, basic('confidential-device', 'wrong')).catch(
+    const error = await authenticateDeviceClient(deps, {}, basic('confidential-device', 'wrong')).catch(
       (caught: unknown) => caught,
     );
 
@@ -93,9 +93,9 @@ describe('authenticateDeviceClient', () => {
   });
 
   it('should reject an unknown client_id with invalid_client', async () => {
-    const c = await contextWithClients();
+    const deps = await contextWithClients();
 
-    await expect(authenticateDeviceClient(c, { client_id: 'unknown-device' }, '')).rejects.toMatchObject({
+    await expect(authenticateDeviceClient(deps, { client_id: 'unknown-device' }, '')).rejects.toMatchObject({
       error: 'invalid_client',
       errorDescription: 'Client authentication failed',
     });
@@ -103,30 +103,30 @@ describe('authenticateDeviceClient', () => {
 
   // OIDC Core 1.0 §9: a method the client did not register is refused (no downgrade).
   it('should reject client_secret_post for a client registered only for client_secret_basic', async () => {
-    const c = await contextWithClients();
+    const deps = await contextWithClients();
 
     await expect(
-      authenticateDeviceClient(c, { client_id: 'confidential-device', client_secret: 'device-secret' }, ''),
+      authenticateDeviceClient(deps, { client_id: 'confidential-device', client_secret: 'device-secret' }, ''),
     ).rejects.toMatchObject({ error: 'invalid_client' });
   });
 
   // RFC 8628 §3.1 / OIDC Core 1.0 §9: a private_key_jwt client authenticates with an assertion for this endpoint.
   describe('private_key_jwt', () => {
     it('should return the registered client for a client assertion for the device authorization endpoint', async () => {
-      const { c, key } = await contextWithKeyClient();
+      const { deps, key } = await contextWithKeyClient();
       const assertion = await signRs256Jwt(assertionClaims('device-jti-1', `${TEST_ISSUER}/device_authorization`), key);
 
-      expect(await authenticateDeviceClient(c, assertionParams(assertion), '')).toMatchObject({
+      expect(await authenticateDeviceClient(deps, assertionParams(assertion), '')).toMatchObject({
         clientId: 'pkjwt-device',
         tokenEndpointAuthMethods: ['private_key_jwt'],
       });
     });
 
     it('should reject a client assertion for the token endpoint with invalid_client', async () => {
-      const { c, key } = await contextWithKeyClient();
+      const { deps, key } = await contextWithKeyClient();
       const assertion = await signRs256Jwt(assertionClaims('device-jti-2', `${TEST_ISSUER}/token`), key);
 
-      await expect(authenticateDeviceClient(c, assertionParams(assertion), '')).rejects.toMatchObject({
+      await expect(authenticateDeviceClient(deps, assertionParams(assertion), '')).rejects.toMatchObject({
         error: 'invalid_client',
       });
     });

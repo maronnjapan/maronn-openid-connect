@@ -1,13 +1,13 @@
 import { TokenError, type Jwk } from '@maronn-openid-connect/core';
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER, providerContext } from '../../../../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../../../../test-support/context.js';
 import { basicAuthorization, signRs256Jwt } from '../../../../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../../../../test-support/keys.js';
 import { registerClient } from '../../../../../db/memory/clients.js';
 import { authenticateRevocationClient } from './authenticate-client.js';
 
 async function contextWithClients() {
-  const context = await providerContext();
+  const context = await providerDependencies();
   await registerClient(context.db, {
     clientId: 'confidential-client',
     clientSecret: 'secret-1',
@@ -45,19 +45,19 @@ function assertionClaims(jti: string, aud: string): Record<string, unknown> {
 describe('authenticateRevocationClient', () => {
   describe('Confidential Clients', () => {
     it('should return the client_id of a client authenticated with client_secret_basic', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await contextWithClients();
 
       expect(
-        await authenticateRevocationClient(c, { token: 't' }, basicAuthorization('confidential-client', 'secret-1')),
+        await authenticateRevocationClient(deps, { token: 't' }, basicAuthorization('confidential-client', 'secret-1')),
       ).toBe('confidential-client');
     });
 
     it('should return the client_id of a client authenticated with client_secret_post', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await contextWithClients();
 
       expect(
         await authenticateRevocationClient(
-          c,
+          deps,
           { token: 't', client_id: 'confidential-client', client_secret: 'secret-1' },
           '',
         ),
@@ -65,10 +65,10 @@ describe('authenticateRevocationClient', () => {
     });
 
     it('should reject a wrong client_secret with invalid_client', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await contextWithClients();
 
       const authenticating = authenticateRevocationClient(
-        c,
+        deps,
         { token: 't' },
         basicAuthorization('confidential-client', 'wrong'),
       );
@@ -81,10 +81,10 @@ describe('authenticateRevocationClient', () => {
     });
 
     it('should reject a confidential client that presents only its client_id with invalid_client', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await contextWithClients();
 
       await expect(
-        authenticateRevocationClient(c, { token: 't', client_id: 'confidential-client' }, ''),
+        authenticateRevocationClient(deps, { token: 't', client_id: 'confidential-client' }, ''),
       ).rejects.toMatchObject({ error: 'invalid_client', errorDescription: 'Client authentication required' });
     });
   });
@@ -92,17 +92,17 @@ describe('authenticateRevocationClient', () => {
   // OIDC Core 1.0 §9 / RFC 7523 §3: the revocation endpoint authenticates as the token endpoint does.
   describe('private_key_jwt', () => {
     it('should return the client_id of a client authenticated with a client assertion for the revocation endpoint', async () => {
-      const { c, key } = await contextWithClients();
+      const { deps, key } = await contextWithClients();
       const assertion = await signRs256Jwt(assertionClaims('revoke-jti-1', `${TEST_ISSUER}/revoke`), key);
 
-      expect(await authenticateRevocationClient(c, assertionParams(assertion), '')).toBe('pkjwt-client');
+      expect(await authenticateRevocationClient(deps, assertionParams(assertion), '')).toBe('pkjwt-client');
     });
 
     it('should reject a client assertion for the token endpoint with invalid_client', async () => {
-      const { c, key } = await contextWithClients();
+      const { deps, key } = await contextWithClients();
       const assertion = await signRs256Jwt(assertionClaims('revoke-jti-2', `${TEST_ISSUER}/token`), key);
 
-      await expect(authenticateRevocationClient(c, assertionParams(assertion), '')).rejects.toMatchObject({
+      await expect(authenticateRevocationClient(deps, assertionParams(assertion), '')).rejects.toMatchObject({
         error: 'invalid_client',
       });
     });
@@ -111,19 +111,19 @@ describe('authenticateRevocationClient', () => {
   describe('Public Clients', () => {
     // RFC 7009 §2.1: a public client identifies itself with its client_id.
     it('should return the client_id of a public client that presents only its client_id', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await contextWithClients();
 
-      expect(await authenticateRevocationClient(c, { token: 't', client_id: 'public-client' }, '')).toBe(
+      expect(await authenticateRevocationClient(deps, { token: 't', client_id: 'public-client' }, '')).toBe(
         'public-client',
       );
     });
 
     // OIDC Core 1.0 §9: a public client presenting a secret is not its registered method.
     it('should reject a public client that presents a client_secret with invalid_client', async () => {
-      const { c } = await contextWithClients();
+      const { deps } = await contextWithClients();
 
       await expect(
-        authenticateRevocationClient(c, { token: 't', client_id: 'public-client', client_secret: 'x' }, ''),
+        authenticateRevocationClient(deps, { token: 't', client_id: 'public-client', client_secret: 'x' }, ''),
       ).rejects.toMatchObject({
         error: 'invalid_client',
         errorDescription: 'Client authentication method is not registered for the client',

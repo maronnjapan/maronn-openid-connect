@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, contextOf } from '../../../test-support/context.js';
+import { providerDependencies, TEST_ISSUER } from '../../../test-support/context.js';
 import { locationOf } from '../../../test-support/authorize.js';
 import { decodeJwt, es256Key, verifyRs256Jwt } from '../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../test-support/keys.js';
@@ -83,19 +83,19 @@ describe('selectJarmSigningKey', () => {
   // JARM §3: the response JWT is RS256, whichever key comes first in the set.
   it('should pick the RS256 key when an ES256 key comes first', async () => {
     const rs256 = await rs256Key();
-    const c = contextOf(undefined, { signingKeys: [await es256Key(), rs256] });
+    const deps = { signingKeys: [await es256Key(), rs256] };
 
-    expect(selectJarmSigningKey(c)).toBe(rs256);
+    expect(selectJarmSigningKey(deps)).toBe(rs256);
   });
 
   it('should throw when no RS256 key is registered', async () => {
-    const c = contextOf(undefined, { signingKeys: [await es256Key()] });
+    const deps = { signingKeys: [await es256Key()] };
 
-    expect(() => selectJarmSigningKey(c)).toThrow('No signing key registered for alg "RS256"');
+    expect(() => selectJarmSigningKey(deps)).toThrow('No signing key registered for alg "RS256"');
   });
 
-  it('should throw when the context has no signing keys', () => {
-    expect(() => selectJarmSigningKey(contextOf())).toThrow('No signing keys available');
+  it('should throw when there is no signing key', () => {
+    expect(() => selectJarmSigningKey({ signingKeys: [] })).toThrow('No signing keys available');
   });
 });
 
@@ -108,10 +108,9 @@ describe('jarmResponseModeHandler', () => {
 
   // JARM §2.3: /consent answers in the mode the stored transaction asked for.
   it('should restore a mode that signs for the stored client and issuer', async () => {
-    const signingKey = await rs256Key();
-    const c = contextOf(undefined, { signingKeys: [signingKey] });
+    const { deps, signingKey } = await providerDependencies();
 
-    const mode = jarmResponseModeHandler.restore(c, {
+    const mode = jarmResponseModeHandler.restore(deps, {
       name: 'query.jwt',
       clientId: 'stored-client',
       issuer: 'https://issuer.example.com',

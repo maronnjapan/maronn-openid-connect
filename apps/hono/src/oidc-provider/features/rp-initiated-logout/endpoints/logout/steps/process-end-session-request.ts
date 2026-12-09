@@ -74,7 +74,6 @@ export async function processEndSessionRequest(
     if (expectedAudience !== null) {
       try {
         const jwks = await idTokenHintJwks(deps);
-        if (jwks === undefined) throw new Error('ID Token verification keys are not configured');
         verifiedHint = await validateIdTokenHint(request.idTokenHint, {
           expectedIss: config.issuer,
           expectedAud: expectedAudience,

@@ -2,7 +2,16 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { contextOf, providerDependencies, requestTo } from '../../test-support/context.js';
 import { createCorsMiddleware } from '../cors.js';
-import { PROVIDER_DEPENDENCIES_KEY, dependenciesOf, sendResponse, type EndpointResponse, type ResponseHeaders } from './handler.js';
+import {
+  PROVIDER_DEPENDENCIES_KEY,
+  PROVIDER_EDGE_KEY,
+  dependenciesOf,
+  edgeOf,
+  sendResponse,
+  type EndpointResponse,
+  type ProviderEdge,
+  type ResponseHeaders,
+} from './handler.js';
 
 /** An app whose only route answers with the given description and step headers, behind the CORS middleware. */
 function appAnswering(response: EndpointResponse, responseHeaders?: ResponseHeaders): Hono {
@@ -36,6 +45,15 @@ describe('dependenciesOf', () => {
     const c = contextOf(undefined, { [PROVIDER_DEPENDENCIES_KEY]: deps });
 
     expect(dependenciesOf(c)).toBe(deps);
+  });
+});
+
+describe('edgeOf', () => {
+  it('should return the edge setRequestContext() put into the request context', () => {
+    const edge: ProviderEdge = { customSessionRequestInputOf: () => ({}) };
+    const c = contextOf(undefined, { [PROVIDER_EDGE_KEY]: edge });
+
+    expect(edgeOf(c)).toBe(edge);
   });
 });
 

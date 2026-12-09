@@ -86,6 +86,8 @@ ID トークンの署名鍵は依存の組み立てで必ず読み込まれる�
 OP の依存を、リクエストコンテキストを読まずに一つのオブジェクトに組み立てる。
 実行環境の値（署名鍵、ストア、`db/` のクライアント）は引数で受け取るので、テストも同じ関数で同じ依存を作れる。
 
+テストを変えない理由: この関数を名指すテストは無い。ステップのテストは `providerDependencies()`（`test-support/context.ts`）を通して、アプリへリクエストを送るテストは `setRequestContext()` を通して、この関数が組み立てた依存で動く。組み立てた依存の中身は、依存を受け取る形に直したそれらのテストが確かめている。
+
 ## loadSigningKeys <!-- hono:oidc-provider/app.ts#loadSigningKeys -->
 
 署名鍵の読み込みと検証を `setRequestContext()` から切り出した。
@@ -348,6 +350,8 @@ Route Handler は `dependencies()` で依存を、マッパーでリクエスト
 Next.js のステップと `endpoint.ts` が記述を持つので、CLI と地図は、Next.js のフローを Next.js のソースから組み立てる。
 `idTokenHintJwks()` は、コンテキストの代わりに依存（署名鍵）を受け取る。
 
+テストを変えない理由: 応答は変えていない。`idTokenHintJwks()` の振る舞いは、Hono のツリーの同じ内容のファイルのテスト（`id-token-hint-jwks.test.ts`）が確かめている。`step()`、`contribute()`、`defineEndpoint()` は、受け取った記述をそのまま返す関数で、記述が Hono のツリーと同じであることを `lint-provider-layers.mjs`（`endpoint-differs`、`step-order`）が確かめる。
+
 ## verifyPresentedClientCredential, verifyPrivateKeyJwtAssertion, getClientKeyResolver, withRegisteredClientJwksUri, isSameOriginFormPost, urlTransactionIdOf <!-- nextjs:app/_oidc-provider/client-auth.ts#verifyPresentedClientCredential nextjs:app/_oidc-provider/client-auth.ts#verifyPrivateKeyJwtAssertion nextjs:app/_oidc-provider/client-jwks-uri.ts#getClientKeyResolver nextjs:app/_oidc-provider/client-jwks-uri.ts#withRegisteredClientJwksUri nextjs:app/_oidc-provider/cookies.ts#isSameOriginFormPost nextjs:app/_oidc-provider/cookies.ts#urlTransactionIdOf -->
 
 クライアント認証、クライアントの鍵の取得、Cookie の照合を、Hono のツリーと同じ内容のファイルにした。
@@ -404,6 +408,8 @@ Hono のツリーの同じパスのファイルと同じ内容で、同じであ
 依存（`deps`）とマッパーが取り出した値を受け取り、`Request` も `next/headers` も読まない。
 レスポンスを作る関数は、`Response` ではなくレスポンスの記述を返す。
 
+テストを変えない理由: 署名鍵を読み込めるときの応答は変えていない。Next.js の `userinfo/route.test.ts` は新しい形に合わせて直してあり、関数ごとの振る舞いは、Hono のツリーの同じ内容のファイルのテスト（`endpoints/userinfo/` の下）が確かめている。
+
 ## noStore, authenticateCibaClient, createBackchannelAuthenticationRequest, isFormUrlEncoded, parseBackchannelAuthenticationRequest, respondBackchannelAuthenticationError, respondBackchannelAuthentication, validateCibaClientScope, listPendingRequests, prepareCibaDevice, backchannelAuthenticationRequestOf, cibaDeviceRequestOf, redeemCibaRequest, verificationFailure <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/response.ts#noStore nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/authenticate-client.ts#authenticateCibaClient nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/create-request.ts#createBackchannelAuthenticationRequest nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/parse-request.ts#isFormUrlEncoded nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/parse-request.ts#parseBackchannelAuthenticationRequest nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/respond-error.ts#respondBackchannelAuthenticationError nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/respond.ts#respondBackchannelAuthentication nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/validate-client-scope.ts#validateCibaClientScope nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/outcome.ts#listPendingRequests nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device.ts#prepareCibaDevice nextjs:app/_oidc-provider/features/ciba/request.ts#backchannelAuthenticationRequestOf nextjs:app/_oidc-provider/features/ciba/request.ts#cibaDeviceRequestOf nextjs:app/_oidc-provider/features/ciba/steps/dispatch-ciba.ts#redeemCibaRequest nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/outcome.ts#verificationFailure -->
 
 CIBAの機能の、バックチャネル認証エンドポイントと認証デバイスの画面のステップ、マッパー、`grant_type` の振り分けである。機能の Route Handler のブロックと Next.js だけのヘルパーに書いていた処理を置き換えた。
@@ -448,6 +454,8 @@ Hono のツリーの同じパスのファイルと同じ内容で、同じであ
 依存（`deps`）とマッパーが取り出した値を受け取り、`Request` も `next/headers` も読まない。
 登録エンドポイントは、ボディを読む前にヘッダーを確かめる `[check-request-headers]` のステップを持つ（Hono と同じ）。
 `extendDynamicClientRegistrationConfig()` が書き換える設定のオブジェクトは、`shared()` で `globalThis` に置く（Route Handler とページがこのモジュールを別々に読み込んでも、同じ設定を使う）。
+
+テストを変えない理由: 署名鍵を読み込めるときの応答は変えていない。Next.js の `register/route.test.ts` は新しい形に合わせて直してあり、関数ごとの振る舞いは、Hono のツリーの同じ内容のファイルのテスト（`features/dynamic-client-registration/` の下）が確かめている。
 
 ## createFormPostResponseMode <!-- nextjs:app/_oidc-provider/features/form-post-response-mode/response-mode.ts#createFormPostResponseMode -->
 

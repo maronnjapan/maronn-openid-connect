@@ -15,10 +15,11 @@
  * outcome only by polling the token endpoint — there is no push channel in
  * poll mode.
  *
- * The three steps of steps/ are the three steps of that UI. None of them
- * builds a Response: each returns an outcome (which screen comes next, with
- * which cookies), and page.tsx — which owns the GET and POST routes — turns it
- * into HTTP.
+ * The three steps of steps/ are the three steps of that UI. Each takes the
+ * dependencies and the values of the request (the mappers of ../../request.ts
+ * take them out), and none of them builds a Response: each returns an outcome
+ * (which screen comes next, with which cookies), and page.tsx — which owns the
+ * GET and POST routes — turns it into HTTP.
  *
  * ## Why the login form demands a binding cookie
  *
@@ -39,6 +40,7 @@
  */
 import { CibaVerificationError, listPendingCibaRequests } from '@maronn-openid-connect/experimental/ciba';
 import { resolveGrantableScopes } from '../../../../scopes.js';
+import type { ProviderDependencies } from '../../../../dependencies.js';
 
 /** One pending backchannel authentication request, as the approval screen shows it. */
 export interface CibaPendingRequest {
@@ -78,19 +80,39 @@ export type CibaOutcome =
   /** The decision is recorded. */
   | { kind: 'completed'; approved: boolean; clientId: string };
 
-/** The fields of the sign-in form. */
-export interface CibaLoginSubmission {
+/** What GET /ciba reads from the request: the cookies of the browser. */
+export interface CibaDeviceRequestInput {
+  /** The value of the Cookie header; null when the request has none. */
+  cookie: string | null;
+}
+
+/**
+ * What POST /ciba/login reads from the request: the cookies of the browser and
+ * the fields of the sign-in form. A field the form did not send is the empty
+ * string.
+ */
+export interface CibaLoginSubmission extends CibaDeviceRequestInput {
+  /** The hidden login_transaction_id field: the login transaction the form was rendered for. */
   loginTransactionId: string;
+  /** The hidden csrf_token field: the CSRF token of that login transaction. */
   csrfToken: string;
+  /** The username field. */
   username: string;
+  /** The password field. */
   password: string;
 }
 
-/** The fields of the approve / deny form. */
-export interface CibaDecisionSubmission {
+/**
+ * What POST /ciba/approve reads from the request: the cookies of the browser
+ * and the fields of the approve / deny form. A field the form did not send is
+ * the empty string.
+ */
+export interface CibaDecisionSubmission extends CibaDeviceRequestInput {
+  /** The hidden auth_req_id field: the request the decision is for. */
   authReqId: string;
+  /** The hidden csrf_token field: the per-record CSRF token the listing issued. */
   csrfToken: string;
-  /** 'approve' or 'deny'. */
+  /** The decision field: 'approve' or 'deny'. */
   decision: string;
 }
 
@@ -124,8 +146,11 @@ export function remainingSeconds(expiresAt: Date): number {
  * スコープは、`resolveGrantableScopes()`（`scopes.ts`）でこのエンドユーザーに許可できるものだけに絞る。
  * CSRF トークンを渡すのはこの一覧だけで、一覧を返すのは OP のセッションがあるとき（ログインした直後を含む）だけである。
  */
-export async function listPendingRequests(c: any, subject: string): Promise<CibaPendingRequest[]> {
-  const cibaStore = c.get('cibaAuthenticationRequestStore');
+export async function listPendingRequests(
+  deps: Pick<ProviderDependencies, 'cibaAuthenticationRequestStore'>,
+  subject: string,
+): Promise<CibaPendingRequest[]> {
+  const cibaStore = deps.cibaAuthenticationRequestStore;
   const pending = await listPendingCibaRequests({ subject, store: cibaStore });
   return Promise.all(
     pending.map(async (record) => ({

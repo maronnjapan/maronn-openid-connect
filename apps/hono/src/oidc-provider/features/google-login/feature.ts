@@ -8,11 +8,12 @@ import './dependencies.js';
 import { loginGooglePage } from './endpoints/login-google/page.js';
 import { googleLoginMethod } from './login-method.js';
 import { createGoogleLoginNonceStore, googleAccountToFederatedIdentity } from './store.js';
+import { googleLoginMethodView } from './views.js';
 
 /**
  * EXTENSION (google-login) — Sign in with Google (Google Identity Services,
- * redirect mode) as a login method: the button on the login page and its
- * callback, POST /login/google. It stays off until config.googleLogin (the
+ * redirect mode) as a login method: the button on the login page (its values
+ * and its view) and its callback, POST /login/google. It stays off until config.googleLogin (the
  * Google OAuth client ID) is set. See @maronn-openid-connect/google-login.
  */
 export const googleLogin = defineFeature({
@@ -28,4 +29,5 @@ export const googleLogin = defineFeature({
     },
   }),
   loginMethods: [googleLoginMethod],
+  loginMethodViews: [googleLoginMethodView],
 });

@@ -49,3 +49,34 @@ export type LogoutOutcome =
   | { kind: 'redirect'; location: string; cookies: string[] }
   /** Logged out; no registered redirect applied, so show the completed screen. */
   | { kind: 'completed'; cookies: string[] };
+
+/** One parameter of a logout request, as it was sent: its name and its value. */
+export interface EndSessionParameter {
+  /** パラメータの名前。 */
+  name: string;
+  /** パラメータの値。 */
+  value: string;
+}
+
+/**
+ * What GET|POST /logout reads from the request (request.ts of the feature):
+ * the cookies of the browser and the parameters of the logout request.
+ */
+export interface EndSessionRequestInput {
+  /** `Cookie` ヘッダーの値。ヘッダーがなければ `null`。 */
+  cookie: string | null;
+  /**
+   * ログアウトのリクエストのパラメータ。
+   * GET では、URL のクエリにあるパラメータのすべてを送られた順に入れる（同じ名前が複数あれば、その数だけ入る）。
+   * POST では、フォームの本文にある文字列のフィールドを入れる（同じ名前が複数あれば、最後の値だけが入る）。
+   */
+  parameters: readonly EndSessionParameter[];
+}
+
+/** What POST /logout/approve reads from the request (request.ts of the feature). */
+export interface LogoutApprovalInput {
+  /** `Cookie` ヘッダーの値。ヘッダーがなければ `null`。 */
+  cookie: string | null;
+  /** フォームの `csrf_token` の値。フォームがこのフィールドを送らなければ空文字列。 */
+  csrfToken: string;
+}

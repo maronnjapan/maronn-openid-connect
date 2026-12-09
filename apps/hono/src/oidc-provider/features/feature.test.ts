@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { raw } from 'hono/html';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../test-support/context.js';
 import { staticKeyProvider } from '../../test-support/keys.js';
@@ -6,12 +7,14 @@ import { createProviderConfig } from '../config.js';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode.js';
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
+import type { LoginMethodView } from '../endpoints/login/login-method-view.js';
 import {
   applyContextOf,
   configOf,
   corsHeadersOf,
   defineFeature,
   discoveryOf,
+  loginMethodViewsOf,
   loginMethodsOf,
   responseModesOf,
   responseTypesOf,
@@ -42,7 +45,11 @@ function responseType(names: AuthorizationResponseTypeHandler['names']): Authori
 }
 
 function loginMethod(id: string): LoginMethod {
-  return { id, render: async () => undefined };
+  return { id, describe: async () => undefined };
+}
+
+function loginMethodView(id: string): LoginMethodView {
+  return { id, render: () => raw(`<button>${id}</button>`) };
 }
 
 describe('defineFeature', () => {
@@ -288,6 +295,20 @@ describe('loginMethodsOf', () => {
     ];
 
     expect(loginMethodsOf(features)).toEqual([google, passkey]);
+  });
+});
+
+describe('loginMethodViewsOf', () => {
+  it('should list the login method views of every feature in the order of the features', () => {
+    const google = loginMethodView('google');
+    const passkey = loginMethodView('passkey');
+    const features = [
+      defineFeature({ id: 'a', loginMethods: [loginMethod('google')], loginMethodViews: [google] }),
+      defineFeature({ id: 'b' }),
+      defineFeature({ id: 'c', loginMethodViews: [passkey] }),
+    ];
+
+    expect(loginMethodViewsOf(features)).toEqual([google, passkey]);
   });
 });
 

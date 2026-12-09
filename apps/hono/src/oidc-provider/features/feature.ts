@@ -28,6 +28,7 @@ import type { BaseProviderDependencies, ProviderDependencies } from '../dependen
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode.js';
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
+import type { LoginMethodView } from '../endpoints/login/login-method-view.js';
 import type { ProviderStores } from '../store.js';
 
 /** An endpoint a feature serves, mounted by app.ts. */
@@ -108,6 +109,8 @@ export interface Feature {
   };
   /** Ways to sign in that the login page offers next to the password form. */
   readonly loginMethods?: readonly LoginMethod[];
+  /** How the login page shows the loginMethods, matched to them by id. */
+  readonly loginMethodViews?: readonly LoginMethodView[];
   /**
    * Headers of the CORS policy of the protected endpoints (the token endpoint,
    * UserInfo and the routes with cors: 'protected'), besides the provider's
@@ -249,4 +252,13 @@ export function corsHeadersOf(features: readonly Feature[]): { allowHeaders: str
  */
 export function loginMethodsOf(features: readonly Feature[]): LoginMethod[] {
   return features.flatMap((feature) => feature.loginMethods ?? []);
+}
+
+/**
+ * 機能が加えるログイン方法の描画を返す。
+ *
+ * ログイン画面は、ログイン方法が返した値を、`id` が同じ描画で表示する。
+ */
+export function loginMethodViewsOf(features: readonly Feature[]): LoginMethodView[] {
+  return features.flatMap((feature) => feature.loginMethodViews ?? []);
 }

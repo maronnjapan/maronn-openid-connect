@@ -1,30 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { providerContext } from '../../../test-support/context.js';
-import { htmlOf, storeTransaction } from '../../../test-support/extensions.js';
+import { providerDependencies } from '../../../test-support/context.js';
+import { storeTransaction } from '../../../test-support/extensions.js';
 import type { GoogleLoginConfig } from './config.js';
 import { buildGoogleSignIn, googleLoginMethod } from './login-method.js';
 
 const NONCE = /^[A-Za-z0-9_-]{43}$/;
 
-async function loginPageContext(googleLogin?: GoogleLoginConfig) {
-  const context = await providerContext({ options: { config: googleLogin ? { googleLogin } : {} } });
-  const transaction = await storeTransaction(context.stores, 'txn-1', { loginHint: 'alice@gmail.com' });
-  return { ...context, transaction };
+/** The dependencies of a provider with the Google login configuration, and a stored transaction of the login page. */
+async function loginPageDependencies(googleLogin?: GoogleLoginConfig) {
+  const provider = await providerDependencies({ options: { config: googleLogin ? { googleLogin } : {} } });
+  const transaction = await storeTransaction(provider.stores, 'txn-1', { loginHint: 'alice@gmail.com' });
+  return { ...provider, transaction };
 }
 
 describe('buildGoogleSignIn', () => {
   it('should build nothing and issue no nonce while config.googleLogin is not set', async () => {
-    const { c, db, transaction } = await loginPageContext();
+    const { deps, db, transaction } = await loginPageDependencies();
 
-    expect(await buildGoogleSignIn(c, 'txn-1', transaction)).toBeUndefined();
+    expect(await buildGoogleSignIn(deps, 'txn-1', transaction)).toBeUndefined();
     expect(db.upstreamLogins.size).toBe(0);
   });
 
   // GIS redirect mode: the nonce Google echoes in the ID token leads the callback back to this transaction.
   it('should build the redirect-mode attributes with a new nonce bound to the transaction', async () => {
-    const { c, db, transaction } = await loginPageContext({ clientId: 'google-client-id', hostedDomain: 'example.com' });
+    const { deps, db, transaction } = await loginPageDependencies({ clientId: 'google-client-id', hostedDomain: 'example.com' });
 
-    const attributes = await buildGoogleSignIn(c, 'txn-1', transaction);
+    const attributes = await buildGoogleSignIn(deps, 'txn-1', transaction);
 
     const nonce = attributes!['data-nonce'];
     expect(attributes).toEqual({
@@ -43,9 +44,9 @@ describe('buildGoogleSignIn', () => {
   });
 
   it('should leave data-hd out when several hosted domains are allowed', async () => {
-    const { c, transaction } = await loginPageContext({ clientId: 'google-client-id', hostedDomain: ['a.example', 'b.example'] });
+    const { deps, transaction } = await loginPageDependencies({ clientId: 'google-client-id', hostedDomain: ['a.example', 'b.example'] });
 
-    const attributes = await buildGoogleSignIn(c, 'txn-1', transaction);
+    const attributes = await buildGoogleSignIn(deps, 'txn-1', transaction);
 
     expect(Object.keys(attributes!)).toEqual([
       'id',
@@ -58,10 +59,10 @@ describe('buildGoogleSignIn', () => {
   });
 
   it('should replace the nonce of an earlier rendering of the same transaction', async () => {
-    const { c, db, transaction } = await loginPageContext({ clientId: 'google-client-id' });
+    const { deps, db, transaction } = await loginPageDependencies({ clientId: 'google-client-id' });
 
-    await buildGoogleSignIn(c, 'txn-1', transaction);
-    const latest = await buildGoogleSignIn(c, 'txn-1', transaction);
+    await buildGoogleSignIn(deps, 'txn-1', transaction);
+    const latest = await buildGoogleSignIn(deps, 'txn-1', transaction);
 
     expect([...db.upstreamLogins.keys()]).toEqual([latest!['data-nonce']]);
   });
@@ -72,24 +73,26 @@ describe('googleLoginMethod', () => {
     expect(googleLoginMethod.id).toBe('google');
   });
 
-  it('should render nothing while config.googleLogin is not set', async () => {
-    const { c, transaction } = await loginPageContext();
+  it('should describe nothing while config.googleLogin is not set', async () => {
+    const { deps, transaction } = await loginPageDependencies();
 
-    expect(await googleLoginMethod.render(c, { transactionId: 'txn-1', transaction })).toBeUndefined();
+    expect(await googleLoginMethod.describe(deps, { transactionId: 'txn-1', transaction })).toBeUndefined();
   });
 
-  it('should render the Sign in with Google button with the attributes of the transaction', async () => {
-    const { c, db, transaction } = await loginPageContext({ clientId: 'google-client-id' });
+  // The login page renders these values with googleLoginMethodView (views.tsx); the method itself reads no view.
+  it('should describe the GIS attributes of the transaction', async () => {
+    const { deps, db, transaction } = await loginPageDependencies({ clientId: 'google-client-id' });
 
-    const html = await htmlOf((await googleLoginMethod.render(c, { transactionId: 'txn-1', transaction }))!);
+    const display = await googleLoginMethod.describe(deps, { transactionId: 'txn-1', transaction });
 
     const [nonce] = [...db.upstreamLogins.keys()];
-    expect(html).toBe(
-      '<hr/><section aria-label="Sign in with Google">' +
-        '<script src="https://accounts.google.com/gsi/client" async=""></script>' +
-        '<div id="g_id_onload" data-client_id="google-client-id" data-ux_mode="redirect" ' +
-        `data-login_uri="https://op.example.com/login/google" data-nonce="${nonce}" data-login_hint="alice@gmail.com"></div>` +
-        '<div class="g_id_signin" data-type="standard"></div></section>',
-    );
+    expect(display).toEqual({
+      id: 'g_id_onload',
+      'data-client_id': 'google-client-id',
+      'data-ux_mode': 'redirect',
+      'data-login_uri': 'https://op.example.com/login/google',
+      'data-nonce': nonce,
+      'data-login_hint': 'alice@gmail.com',
+    });
   });
 });

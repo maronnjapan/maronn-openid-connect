@@ -11,10 +11,11 @@ import {
 } from '@maronn-openid-connect/core';
 import { buildClearedSessionCookie, parseSessionId } from '../../../../../cookies.js';
 import { buildLogoutConfirmationCookie } from '../../../cookies.js';
-import type { LogoutOutcome } from '../outcome.js';
+import type { EndSessionRequestInput, LogoutOutcome } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
 import { rpInitiatedLogoutConfig } from '../../../config.js';
 import { idTokenHintJwks } from '../../../../../id-token-hint-jwks.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'process-end-session-request',
@@ -24,7 +25,7 @@ export const meta = step({
   label: 'id_token_hint を検証し、確認の要否を決める',
   spec: 'RP-Initiated Logout 1.0 §2 / §3',
   function: 'processEndSessionRequest',
-  consumes: [],
+  consumes: ['input'],
   produces: ['confirmation'],
   removable: false,
 });
@@ -41,20 +42,29 @@ export const meta = step({
  * `POST /logout/approve` は承認のあとにこのリダイレクト先を使う。
  *
  * GET と POST はパラメータの読み取り元が違うだけなので、この関数を共有する。
+ * パラメータと `Cookie` ヘッダーの値は `input` から、設定、セッションのストア、ヒントを検証する鍵は依存（`deps`）から受け取る。
+ * `input` に同じ名前のパラメータが複数あるときは、最初の値を使う（`parseEndSessionRequest()`）。
  * ヒントを検証する鍵の集合を取得できなかったときは、確認画面に回さずにエラーをそのまま投げる。
  *
  * @spec RP-Initiated Logout 1.0 §2
  * @spec RP-Initiated Logout 1.0 §3
  */
-export async function processEndSessionRequest(c: any, params: URLSearchParams): Promise<LogoutOutcome> {
-  const browserSessionStore = c.get('browserSessionStore');
-  const config = c.get('config');
-  const request = parseEndSessionRequest(params);
+export async function processEndSessionRequest(
+  deps: Pick<ProviderDependencies, 'config' | 'browserSessionStore' | 'jwksProvider' | 'idTokenSigningKeys'>,
+  input: EndSessionRequestInput,
+): Promise<LogoutOutcome> {
+  const browserSessionStore = deps.browserSessionStore;
+  const config = deps.config;
+  // `parseEndSessionRequest()` は `URLSearchParams` を受け取るので、`input` のパラメータを送られた順のまま移す。
+  // 同じ名前のパラメータが複数あるときに最初の値を選ぶのは、`parseEndSessionRequest()` である。
+  const request = parseEndSessionRequest(
+    new URLSearchParams(input.parameters.map(({ name, value }) => [name, value])),
+  );
   // `logout_hint` と `ui_locales` は受け付けるが使わない（どちらも任意のパラメータ。RP-Initiated Logout 1.0 §2）。
   // `logout_hint` はエンドユーザーを特定しうるので、解析したあとは読まず、ログにも出さない。
   // `id_token_hint` の値そのものもログに出さない。
 
-  // ヒントの署名、`iss`、`aud`、`exp` などを、ほかの場所で `id_token_hint` を検証するのと同じ鍵の集合（リクエストコンテキストの `jwksProvider`）で検証する（RP-Initiated Logout 1.0 §2）。
+  // ヒントの署名、`iss`、`aud`、`exp` などを、ほかの場所で `id_token_hint` を検証するのと同じ鍵の集合（依存の `jwksProvider`。なければ OP の ID トークンの署名鍵）で検証する（RP-Initiated Logout 1.0 §2）。
   // 期待するオーディエンスは、`client_id` パラメータがあればその値、なければヒントのペイロードから検証せずに取り出した値である。
   // 取り出した値を信頼できるのは、そのあとの `validateIdTokenHint()` を通ってからである。
   let verifiedHint: { sub: string; [key: string]: unknown } | null = null;
@@ -63,7 +73,7 @@ export async function processEndSessionRequest(c: any, params: URLSearchParams):
     expectedAudience = request.clientId ?? extractIdTokenHintAudience(request.idTokenHint);
     if (expectedAudience !== null) {
       try {
-        const jwks = await idTokenHintJwks(c);
+        const jwks = await idTokenHintJwks(deps);
         if (jwks === undefined) throw new Error('ID Token verification keys are not configured');
         verifiedHint = await validateIdTokenHint(request.idTokenHint, {
           expectedIss: config.issuer,
@@ -81,7 +91,7 @@ export async function processEndSessionRequest(c: any, params: URLSearchParams):
     }
   }
 
-  const sessionId = parseSessionId(c.req.header('Cookie') ?? null);
+  const sessionId = parseSessionId(input.cookie);
   const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
 
   const decision = decideLogoutFlow({

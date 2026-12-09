@@ -1,4 +1,5 @@
-import type { GoogleLoginOutcome } from './outcome.js';
+import type { ProviderDependencies } from '../../../../endpoints/handler.js';
+import type { GoogleLoginCallbackInput, GoogleLoginOutcome } from './outcome.js';
 import { discardSessionForFreshLogin } from './steps/discard-session-for-fresh-login.js';
 import { establishBrowserSession } from './steps/establish-session.js';
 import { handOffToConsent } from './steps/hand-off-to-consent.js';
@@ -31,28 +32,31 @@ export type { GoogleLoginOutcome } from './outcome.js';
  * `config.googleLogin` が設定されていなければ、何もせずに `not_configured` を返す。
  * `page.ts` がこの結果を、同意画面へのリダイレクトかエラーページにして応答する。
  */
-export async function completeGoogleLogin(c: any): Promise<GoogleLoginOutcome> {
-  const config = c.get('config');
+export async function completeGoogleLogin(
+  deps: ProviderDependencies,
+  input: GoogleLoginCallbackInput,
+): Promise<GoogleLoginOutcome> {
+  const config = deps.config;
   if (!config.googleLogin) {
     return { kind: 'not_configured' };
   }
 
   // [verify-google-callback] Google の ID トークンと nonce を検証する
-  const verified = await verifyGoogleLoginCallback(c, config.googleLogin);
+  const verified = await verifyGoogleLoginCallback(deps, input, config.googleLogin);
   if ('kind' in verified) return verified;
   const { transactionId, subject } = verified;
 
   // [load-transaction] nonce を発行したトランザクションを読み込む
-  const loaded = await loadTransactionById(c, transactionId);
+  const loaded = await loadTransactionById(deps, transactionId);
   if ('kind' in loaded) return loaded;
   const { transaction } = loaded;
 
   // [discard-session-for-fresh-login] prompt=login: 既存のセッションを破棄する — OIDC Core 1.0 §3.1.2.1
-  await discardSessionForFreshLogin(c, transactionId, transaction);
+  await discardSessionForFreshLogin(deps, input, transactionId, transaction);
 
   // [establish-session] ブラウザに OP のセッションを確立する — OIDC Core 1.0 §3.1.2.3
-  const { sessionId, authTime } = await establishBrowserSession(c, subject);
+  const { sessionId, authTime } = await establishBrowserSession(deps, subject);
 
   // [hand-off-to-consent] 認証したサブジェクトを同意のために保存する
-  return handOffToConsent(c, transactionId, subject, sessionId, authTime);
+  return handOffToConsent(deps, transactionId, subject, sessionId, authTime);
 }

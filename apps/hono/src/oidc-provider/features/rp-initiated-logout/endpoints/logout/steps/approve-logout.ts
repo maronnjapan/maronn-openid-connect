@@ -1,7 +1,8 @@
 import { buildClearedLogoutConfirmationCookie, parseLogoutConfirmation } from '../../../cookies.js';
 import { buildClearedSessionCookie, parseSessionId } from '../../../../../cookies.js';
-import type { LogoutOutcome } from '../outcome.js';
+import type { LogoutApprovalInput, LogoutOutcome } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
+import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
   id: 'approve-logout',
@@ -11,7 +12,7 @@ export const meta = step({
   label: '確認済み: セッションを終える',
   spec: 'RP-Initiated Logout 1.0 §2',
   function: 'approveLogout',
-  consumes: ['confirmation'],
+  consumes: ['input', 'confirmation'],
   produces: [],
   removable: false,
 });
@@ -20,6 +21,7 @@ export const meta = step({
  * 確認画面の承認を検証し、セッションを削除する。
  *
  * `POST /logout/approve` の処理である。
+ * `Cookie` ヘッダーの値とフォームの `csrf_token` は `input` から、セッションのストアは依存（`deps`）から受け取る。
  * 確認画面を見たブラウザからの承認だけを受け付けるため、確認の Cookie（`HttpOnly`）のシークレットとフォームの `csrf_token` が一致することを確かめ、どちらか一方だけでは受け付けない。
  * 一致しなければ、何も削除せずに `invalid_confirmation` を返す。
  *
@@ -30,10 +32,14 @@ export const meta = step({
  * @spec RP-Initiated Logout 1.0 §2
  * @spec RP-Initiated Logout 1.0 §3
  */
-export async function approveLogout(c: any, csrfToken: string): Promise<LogoutOutcome> {
-  const browserSessionStore = c.get('browserSessionStore');
+export async function approveLogout(
+  deps: Pick<ProviderDependencies, 'browserSessionStore'>,
+  input: LogoutApprovalInput,
+): Promise<LogoutOutcome> {
+  const browserSessionStore = deps.browserSessionStore;
+  const csrfToken = input.csrfToken;
 
-  const confirmation = parseLogoutConfirmation(c.req.header('Cookie') ?? null);
+  const confirmation = parseLogoutConfirmation(input.cookie);
   if (confirmation === null || csrfToken === '' || confirmation.csrfSecret !== csrfToken) {
     // 偽造された、リプレイされた、または期限切れの確認なので、何も削除しない。
     return { kind: 'invalid_confirmation' };
@@ -42,7 +48,7 @@ export async function approveLogout(c: any, csrfToken: string): Promise<LogoutOu
   // エンドユーザーが明示的に承認した（RP-Initiated Logout 1.0 §2）。
   // セッションがすでにないときは削除するものがないが、結果はセッションがあるときと変えない。
   // 結果を変えると、確認の手順からセッションがあったかどうかが分かってしまうためである。
-  const sessionId = parseSessionId(c.req.header('Cookie') ?? null);
+  const sessionId = parseSessionId(input.cookie);
   if (sessionId) {
     await browserSessionStore.delete(sessionId);
   }

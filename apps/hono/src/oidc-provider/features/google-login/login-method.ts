@@ -1,4 +1,3 @@
-/** @jsxImportSource hono/jsx */
 import type { AuthTransaction } from '@maronn-openid-connect/core';
 import { issueGoogleLoginNonce } from '@maronn-openid-connect/google-login';
 import {
@@ -7,8 +6,8 @@ import {
 } from '@maronn-openid-connect/google-login/sign-in';
 import type { LoginMethod } from '../../endpoints/login/login-method.js';
 import { contribute } from '../../endpoints/step.js';
+import type { ProviderDependencies } from '../../dependencies.js';
 import type { GoogleLoginConfig } from './config.js';
-import { googleViews } from './views.js';
 
 /**
  * What this method adds to the describe-login-screen box of the login
@@ -27,24 +26,23 @@ export const contribution = contribute({
  *
  * 返すのは、ログイン画面の `g_id_onload` 要素に付ける属性である。
  * `config.googleLogin` が設定されていなければ、`nonce` を発行せずに `undefined` を返す。
- * 設定と `nonce` のストアは、リクエストコンテキストから取り出す。
  *
  * ログインフォームを描画するたびに、このトランザクションに対応付けた新しい `nonce` を発行する。
  * リダイレクトモードの POST にはトランザクションを示す値がほかにないので、`login_uri` の処理（`endpoints/login-google/`）は、Google が ID トークンに入れて返すこの `nonce` から認可リクエストを特定する。
  * `hostedDomain` が一つの文字列のときだけ、アカウントの選択をそのドメインに絞る（`data-hd`）。
  */
 export async function buildGoogleSignIn(
-  c: any,
+  deps: Pick<ProviderDependencies, 'config' | 'googleLoginNonceStore'>,
   transactionId: string,
   transaction: AuthTransaction,
 ): Promise<GoogleSignInAttributes | undefined> {
-  const config = c.get('config');
+  const config = deps.config;
   const googleLogin: GoogleLoginConfig | undefined = config.googleLogin;
   if (!googleLogin) return undefined;
   const nonce = await issueGoogleLoginNonce({
     transactionId,
     expiresAt: transaction.expiresAt,
-    store: c.get('googleLoginNonceStore'),
+    store: deps.googleLoginNonceStore,
   });
   return buildGoogleSignInAttributes({
     clientId: googleLogin.clientId,
@@ -59,13 +57,14 @@ export async function buildGoogleSignIn(
   });
 }
 
-/** The "Sign in with Google" button of the login page; nothing until config.googleLogin is set. */
-export const googleLoginMethod: LoginMethod = {
+/**
+ * "Sign in with Google" on the login page: the GIS configuration the button
+ * needs for this transaction; nothing until config.googleLogin is set. The
+ * page renders it with googleLoginMethodView (views.tsx).
+ */
+export const googleLoginMethod: LoginMethod<GoogleSignInAttributes> = {
   id: 'google',
-  async render(c, { transactionId, transaction }) {
-    const googleSignIn = await buildGoogleSignIn(c, transactionId, transaction);
-    if (!googleSignIn) return undefined;
-    const views = googleViews(c);
-    return <views.googleSignInButton googleSignIn={googleSignIn} />;
+  describe(deps, { transactionId, transaction }) {
+    return buildGoogleSignIn(deps, transactionId, transaction);
   },
 };

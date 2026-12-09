@@ -19,9 +19,10 @@ test.describe('the flow goes where the reader asks', () => {
     await expect(shownFrames(page)).not.toContainText('()');
 
     await test.step('中に入る in the scene: the chart is the function\'s, and the playback is at its first scene', async () => {
+      // The first call of the first scene: the mapper that takes the values of the request out of it.
       await sceneShown(page).getByRole('button', { name: '中に入る ▸' }).first().click();
-      await expect(shownFrames(page)).toContainText('parseTokenRequest()');
-      await expect(sceneShown(page)).toContainText('↳ parseTokenRequest()');
+      await expect(shownFrames(page)).toContainText('tokenRequestOf()');
+      await expect(sceneShown(page)).toContainText('↳ tokenRequestOf()');
     });
 
     await test.step('the crumb of the endpoint: back to the scene the request was in it', async () => {

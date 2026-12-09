@@ -3,6 +3,7 @@ title: "Workload Authorization Grant（draft-02）を実験的な機能として
 description: プラットフォームの Workload Identity Provider が署名した Workload Authorization Grant を、jwt-bearer グラントで受け付けてアクセストークンを発行する実験的な機能を足した対応の、全体と実装の計画。
 status: implemented
 started: 2026-12-10
+prs: [304]
 ---
 
 ## したこと

@@ -22,6 +22,7 @@ import { tokenExchange } from './token-exchange/feature.js';
 import { jarm } from './jarm/feature.js';
 import { deviceAuthorizationGrant } from './device-authorization-grant/feature.js';
 import { idJag } from './id-jag/feature.js';
+import { wagDraft02 } from './wag-draft-02/feature.js';
 import { ciba } from './ciba/feature.js';
 import { jwtIntrospectionResponse } from './jwt-introspection-response/feature.js';
 import { rpInitiatedLogout } from './rp-initiated-logout/feature.js';
@@ -44,6 +45,7 @@ export const features: readonly Feature[] = [
   jarm,
   deviceAuthorizationGrant,
   idJag,
+  wagDraft02,
   ciba,
   jwtIntrospectionResponse,
   rpInitiatedLogout,

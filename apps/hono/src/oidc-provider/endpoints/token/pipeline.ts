@@ -13,6 +13,7 @@ import { issueRefreshToken } from '../../features/refresh-token/steps/issue-refr
 import { revokeRotatedRefreshToken } from '../../features/refresh-token/steps/revoke-rotated-refresh-token.js';
 import { validateRefreshTokenGrant } from '../../features/refresh-token/steps/validate-refresh-token-grant.js';
 import { exchangeToken } from '../../features/token-exchange/steps/dispatch-token-exchange.js';
+import { redeemWagDraft02 } from '../../features/wag-draft-02/steps/dispatch-wag-draft-02.js';
 import {
   dependenciesOf,
   sendResponse,
@@ -63,6 +64,14 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * Two of those responses carry no nonce: the 400 invalid_dpop_proof for a
  * DPoP header with two values, an empty value or whitespace, and the 500 for
  * a nonce secret shorter than 32 bytes.
+ *
+ * With the wag-draft-02 feature, the (feature: wag-draft-02) block right
+ * after the request is parsed answers a Workload Authorization Grant
+ * (draft-carleton-workload-authz-grant-02: a jwt-bearer assertion of typ
+ * oauth-wag+jwt). It comes before client authentication because that grant
+ * requires none and no client is registered per Agent; it authenticates the
+ * client itself only when the request presents client credentials. Its
+ * access tokens are Bearer tokens, with or without the dpop extension.
  */
 export const tokenApp = new Hono<{ Variables: Record<string, any> }>();
 
@@ -80,6 +89,10 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
   try {
     // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
     const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));
+
+    // [dispatch-wag-draft-02] (feature: wag-draft-02) jwt-bearer グラントで Workload Authorization Grant を引き換える — WAG draft-02 §5 / §6.1 / RFC 7523 §2.1
+    const wagDraft02Redemption = await redeemWagDraft02(deps, params, authorization);
+    if (wagDraft02Redemption) return wagDraft02Redemption;
 
     // [require-dpop-nonce] (feature: dpop) DPoP proof に認可サーバーの nonce を求め、次の nonce を渡す — RFC 9449 §8 / §8.2 / §11.3
     const dpopNonceCheckedAt = await requireTokenDpopNonce(deps, dpopProofOf(request), responseHeaders);

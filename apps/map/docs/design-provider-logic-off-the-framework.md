@@ -118,6 +118,7 @@ Cookie 以外の値でセッションを探したい利用者は、次の三つ�
 3. その値を読むリゾルバを `sessionResolver` に渡す。
 
 項目を足したのに取り出す関数を渡していなければ、型検査で落ちる（`edge.ts` の `SessionRequestInputOption`。`keyof CustomSessionRequestInput` が空でないときだけ、オプションが必須になる）。
+これは型のテストで確かめている（`apps/hono/type-tests/session-request-input/`。項目を足した別のプログラムとして `pnpm typecheck` がコンパイルし、関数を渡さない `createApp()` / `applyOidc()` が通ると落ちる）。
 `cookie` は利用者の関数の値で上書きできない（`sessionRequestInputOf()` がスプレッドの後に置く）。
 core は、`SessionResolver<TInput = Request>` と `resolvePromptNoneSession<TInput>()` に型引数を足して、これを受け取れるようにした。
 

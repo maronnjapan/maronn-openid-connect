@@ -1,0 +1,7 @@
+{
+  // A program of its own: augment.ts adds a member to SessionRequestInput,
+  // which must not reach the provider the rest of the app compiles.
+  "extends": "../../tsconfig.json",
+  "include": ["./*.ts"],
+  "exclude": []
+}

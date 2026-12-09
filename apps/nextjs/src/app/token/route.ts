@@ -31,9 +31,11 @@
  * after the request is parsed answers a Workload Authorization Grant
  * (draft-carleton-workload-authz-grant-02: a jwt-bearer assertion of typ
  * oauth-wag+jwt). It comes before client authentication because that grant
- * requires none and no client is registered per Agent; it authenticates the
- * client itself only when the request presents client credentials. Its
- * access tokens are Bearer tokens, with or without the dpop extension.
+ * requires none and no client is registered per Agent. It leaves a request
+ * that presents client credentials to client authentication, and the
+ * (feature: wag-draft-02) block right after it answers the grant of a
+ * request that passed. The access tokens of both blocks are Bearer tokens,
+ * with or without the dpop extension.
  */
 import { redeemCibaRequest } from '../_oidc-provider/features/ciba/steps/dispatch-ciba';
 import { issueClientCredentialsToken } from '../_oidc-provider/features/client-credentials/steps/dispatch-client-credentials';
@@ -49,6 +51,7 @@ import { issueRefreshToken } from '../_oidc-provider/features/refresh-token/step
 import { revokeRotatedRefreshToken } from '../_oidc-provider/features/refresh-token/steps/revoke-rotated-refresh-token';
 import { validateRefreshTokenGrant } from '../_oidc-provider/features/refresh-token/steps/validate-refresh-token-grant';
 import { exchangeToken } from '../_oidc-provider/features/token-exchange/steps/dispatch-token-exchange';
+import { redeemAuthenticatedWagDraft02 } from '../_oidc-provider/features/wag-draft-02/steps/dispatch-authenticated-wag-draft-02';
 import { redeemWagDraft02 } from '../_oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02';
 import { tokenRequestOf } from '../_oidc-provider/endpoints/token/request';
 import { authenticateTokenClient } from '../_oidc-provider/endpoints/token/steps/authenticate-client';
@@ -115,6 +118,10 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
     const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization);
+
+    // [dispatch-authenticated-wag-draft-02] (feature: wag-draft-02) クライアントを認証したリクエストの Workload Authorization Grant を引き換える — WAG draft-02 §5 / RFC 7523 §3.1
+    const authenticatedWagDraft02Redemption = await redeemAuthenticatedWagDraft02(deps, params);
+    if (authenticatedWagDraft02Redemption) return authenticatedWagDraft02Redemption;
 
     // [verify-dpop-proof] (feature: dpop) DPoP proof を検証し、トークンを束縛する鍵を決める — RFC 9449 §4.3 / §5 / §5.2
     const { dpopJkt, tokenBinding } = await verifyDpopTokenRequest(deps, dpopProofOf(request), tokenClient, dpopNonceCheckedAt);

@@ -1,22 +1,34 @@
 import { signJwt, type Jwk } from '@maronn-openid-connect/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_ISSUER, formPost } from '../../test-support/context';
 import { decodeJwt } from '../../test-support/jwt';
 import { rs256Key } from '../../test-support/keys';
+import { createDatabase, registerClient } from '../_oidc-provider/db';
 import { wagDraft02Config } from '../_oidc-provider/features/wag-draft-02/config';
 import { stores } from '../_oidc-provider/provider';
 import { POST } from './route';
 
 // provider.ts keeps its stores in the key-value store of db/ (in memory for
 // the tests, vitest.config.ts) for the whole file. The tests below cover the
-// (feature: wag-draft-02) block of the route, which answers before client
-// authentication; the steps of the other grants are tested in apps/hono, whose
-// step files are the same.
+// (feature: wag-draft-02) blocks of the route, which answer before client
+// authentication and right after it; the steps of the other grants are tested
+// in apps/hono, whose step files are the same.
 
 const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const WIDP = 'https://acme.agents.platform.example';
 const RESOURCE = 'https://tickets.saas.example';
+const CLIENT_ID = 'token-route-client';
+const CLIENT_SECRET = 'token-route-secret';
 const wagDefaults = { ...wagDraft02Config };
+
+beforeAll(async () => {
+  await registerClient(createDatabase(), {
+    clientId: CLIENT_ID,
+    clientSecret: CLIENT_SECRET,
+    redirectUris: [],
+    tokenEndpointAuthMethods: ['client_secret_basic'],
+  });
+});
 
 afterEach(() => {
   Object.assign(wagDraft02Config, wagDefaults);
@@ -53,7 +65,8 @@ async function wagOf(claims: Record<string, unknown> = {}, typ = 'oauth-wag+jwt'
 
 describe('POST /token', () => {
   // WAG draft-02 §5: the wag-draft-02 feature answers the jwt-bearer grant of a Workload
-  // Authorization Grant before client authentication.
+  // Authorization Grant before client authentication, and right after it for a request that
+  // presents client credentials.
   describe('jwt-bearer grant of a Workload Authorization Grant (wag-draft-02)', () => {
     // WAG draft-02 §5: the Agent MAY make the token request without client authentication.
     it('should answer an access token for the Agent to a request without client authentication', async () => {
@@ -119,6 +132,43 @@ describe('POST /token', () => {
           '/token',
           { grant_type: JWT_BEARER, assertion, resource: RESOURCE },
           { Authorization: `Basic ${btoa('token-route-unknown-client:secret')}` },
+        ),
+      );
+
+      expect(response.status).toBe(401);
+      expect(((await response.json()) as { error: string }).error).toBe('invalid_client');
+    });
+
+    // WAG draft-02 §4 / §5: the token names the Agent, not the client that authenticated. The grant types the
+    // client registered are not consulted: no client is registered per Agent.
+    it('should answer an access token for the Agent to a Workload Authorization Grant sent with valid client credentials', async () => {
+      const assertion = await wagOf();
+
+      const response = await POST(
+        formPost(
+          '/token',
+          { grant_type: JWT_BEARER, assertion, resource: RESOURCE },
+          { Authorization: `Basic ${btoa(`${CLIENT_ID}:${CLIENT_SECRET}`)}` },
+        ),
+      );
+      const { access_token: accessToken, token_type: tokenType } = (await response.json()) as {
+        access_token: string;
+        token_type: string;
+      };
+
+      expect(response.status).toBe(200);
+      expect(tokenType).toBe('Bearer');
+      expect(decodeJwt(accessToken).payload).toMatchObject({ sub: 'acme:agent/7f3d9as3', client_id: 'acme:agent/7f3d9as3' });
+    });
+
+    it('should answer 401 invalid_client to a Workload Authorization Grant sent with a wrong client secret', async () => {
+      const assertion = await wagOf();
+
+      const response = await POST(
+        formPost(
+          '/token',
+          { grant_type: JWT_BEARER, assertion, resource: RESOURCE },
+          { Authorization: `Basic ${btoa(`${CLIENT_ID}:wrong-secret`)}` },
         ),
       );
 

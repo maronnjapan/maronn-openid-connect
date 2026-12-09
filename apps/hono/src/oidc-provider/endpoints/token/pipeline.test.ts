@@ -431,7 +431,8 @@ describe('tokenApp', () => {
   });
 
   // WAG draft-02 §5: the wag-draft-02 feature answers the jwt-bearer grant of a Workload
-  // Authorization Grant before client authentication.
+  // Authorization Grant before client authentication, and right after it for a request that
+  // presents client credentials.
   describe('jwt-bearer grant of a Workload Authorization Grant (wag-draft-02)', () => {
     const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
     const WIDP = 'https://acme.agents.platform.example';
@@ -511,6 +512,31 @@ describe('tokenApp', () => {
 
       expect(response.status).toBe(401);
       expect(((await response.json()) as { error: string }).error).toBe('invalid_client');
+    });
+
+    // WAG draft-02 §4 / §5: the token names the Agent, not the client that authenticated. The grant types the
+    // client registered are not consulted: no client is registered per Agent.
+    it('should answer an access token for the Agent to a Workload Authorization Grant sent with valid client credentials', async () => {
+      const { post } = await provider(['openid']);
+      const assertion = await wagOf();
+
+      const response = await post({ grant_type: JWT_BEARER, assertion, resource: RESOURCE });
+      const { access_token: accessToken, ...body } = (await response.json()) as TokenResponseBody;
+
+      expect(response.status).toBe(200);
+      expect(body).toEqual({ token_type: 'Bearer', expires_in: 360, scope: 'tickets:read' });
+      expect(decodeJwt(accessToken).payload).toMatchObject({ sub: 'acme:agent/7f3d9as3', client_id: 'acme:agent/7f3d9as3' });
+    });
+
+    // WAG draft-02 §7: a request that passed client authentication gets the same error of the grant.
+    it('should answer invalid_grant to a Workload Authorization Grant of an issuer that is not registered, sent with valid client credentials', async () => {
+      const { post } = await provider(['openid']);
+      const assertion = await wagOf({ iss: 'https://unknown.platform.example' });
+
+      const response = await post({ grant_type: JWT_BEARER, assertion, resource: RESOURCE });
+
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as { error: string }).error).toBe('invalid_grant');
     });
 
     // The ID-JAG uses the same grant type: its assertion goes on to client authentication and the id-jag feature.

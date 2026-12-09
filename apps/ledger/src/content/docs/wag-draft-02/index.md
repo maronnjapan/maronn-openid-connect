@@ -39,7 +39,7 @@ Agent を動かすプラットフォームは、一つの利用者の環境に�
 15. **台帳の検査が、WAG のドラフトと RFC 7523 の引用も確かめるようにする。** 仕様の写しに二つのテキストを足し、`lint-ledger` の `SPEC_FILES` に `WAG draft-02` を足します。
 16. **テストを足す。** experimental の関数ごとのテスト、apps/hono の機能・設定・ステップのテスト、Hono のトークンエンドポイントと Next.js の `POST /token` のテスト（`apps/nextjs/src/app/token/route.test.ts` を新しく足します）、CLI の機能の一覧と feature-id の変換のテストを足します。E2E（Playwright）と BDD のシナリオは足しません。WAG にはブラウザの画面がなく、リクエストからレスポンスまでをエンドポイントのテストで確かめられるからです。地図の「リクエストを動かす」シナリオ（`packages/test-catalog` と `packages/live-op` の `scenarios/token.ts`）にも、WAG のリクエストは足しません。シナリオには Workload Identity Provider の鍵と登録が要り、いまのシナリオの前提（クライアントとユーザー）では表せないからです。
 17. **ドキュメントを足す。** `docs/library-document` の実験的な機能に `wag-draft-02` のページを足し、機能の一覧とサイドバーに挙げます。experimental の README の機能の表にも挙げます。
-18. **リリース。** cli は minor の changeset で出します。experimental の changeset は書きません。`packages/experimental/src` の変更には、main への push で CI が patch の changeset を自動で作る決まりだからです（`.changeset/README.md`）。core は変えません。
+18. **リリース。** cli は minor、experimental は patch の changeset で出します。experimental のバージョンは、変更の内容によらず patch で上げる決まりです（`RELEASE.md`）。core は変えません。
 19. **しないこと。**
     - 発行者のメタデータ（RFC 8414、OIDC Discovery）から `jwks_uri` を探すことはしません。§6.1 が挙げる三つの渡し方のうち、直接書いた JWK Set と JWK Set の URL の二つで登録できるからです。
     - アクセストークンを DPoP の鍵に束縛しません。`dpop` の機能を一緒に有効にしても、WAG で発行するトークンは Bearer です。所持の証明は、ドラフトの未決の課題（§9）です。

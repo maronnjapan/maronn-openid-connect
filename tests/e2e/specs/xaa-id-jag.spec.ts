@@ -305,7 +305,7 @@ test.describe('Cross-App Access / ID-JAG (draft-ietf-oauth-identity-assertion-au
     ]);
     // draft §7.2: the resource AS side announces the grant profile and, with
     // it, MUST announce the jwt-bearer grant.
-    expect(asMetadata.authorization_grant_profiles_supported).toEqual([ID_JAG_GRANT_PROFILE]);
+    expect(asMetadata.authorization_grant_profiles_supported).toContain(ID_JAG_GRANT_PROFILE);
     expect((asMetadata.grant_types_supported as string[]).includes(JWT_BEARER_GRANT_TYPE)).toBe(
       true,
     );

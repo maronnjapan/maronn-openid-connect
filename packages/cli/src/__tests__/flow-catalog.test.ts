@@ -184,12 +184,14 @@ describe('buildOpFlow', () => {
     it('should place the grant dispatches of the features between client authentication and grant_type validation', () => {
       const flow = buildOpFlow({ features: ALL_FEATURES });
       const token = flow.endpoints.find((e) => e.id === 'token');
-      expect(token?.steps.slice(0, 13).map((s) => s.id)).toEqual([
+      expect(token?.steps.slice(0, 14).map((s) => s.id)).toEqual([
         'parse-request',
         // WAG draft-02 §5: the grant needs no client authentication, so its dispatch comes before it.
         'dispatch-wag-draft-02',
         'require-dpop-nonce',
         'authenticate-client',
+        // RFC 7523 §3.1: the grant of a request that presents client credentials is answered once they are validated.
+        'dispatch-authenticated-wag-draft-02',
         'verify-dpop-proof',
         'validate-dpop-grant-binding',
         'dispatch-client-credentials',

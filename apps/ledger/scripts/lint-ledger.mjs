@@ -95,10 +95,12 @@ const TEST_SEPARATOR = ' › ';
 
 /**
  * The copies of the specs that are not RFCs, by the name the records give them
- * (`OIDC Core 1.0 §6.3.3`). Each is the text version its publisher serves.
+ * (`OIDC Core 1.0 §6.3.3`). Each is the text version its publisher serves, or,
+ * where the publisher serves none, the Markdown source it serves (`.md`).
  */
 export const SPEC_FILES = {
   'OIDC Core 1.0': 'openid-connect-core-1_0.txt',
+  'FAPI 2.0 Security Profile': 'fapi-security-profile-2_0-final.md',
 };
 
 /** The file name of the copy of a spec, or undefined when no copy can be named. */
@@ -137,14 +139,64 @@ function headingNumber(line) {
   return /^((?:\d+|[A-Z])(?:\.\d+)*)\.\s+\S/.exec(line)?.[1];
 }
 
-/** The text of a section and its subsections, or undefined when the copy has no such heading. */
-export function sectionText(lines, number) {
-  const start = lines.findIndex((line) => headingNumber(line) === number);
+/**
+ * The number of the section each line of a Markdown spec source heads, or undefined.
+ *
+ * The copy is the mmark source of the spec. Its headings carry no number:
+ * xml2rfc numbers them by their depth, in order, from `{mainmatter}` on. The
+ * headings before it (`.# Abstract`) have no number, and the top-level
+ * headings after `{backmatter}` are the appendices A, B and so on. A source
+ * without `{mainmatter}` is numbered from its first heading.
+ */
+export function markdownHeadingNumbers(lines) {
+  const counters = [];
+  let numbered = !lines.some((line) => line.trim() === '{mainmatter}');
+  let appendix = false;
+  let fenced = false;
+  return lines.map((line) => {
+    if (/^(```|~~~)/.test(line)) fenced = !fenced;
+    if (fenced) return undefined;
+    if (line.trim() === '{mainmatter}') numbered = true;
+    if (line.trim() === '{backmatter}') {
+      appendix = true;
+      counters.length = 0;
+    }
+    const depth = numbered ? /^(#{1,6})\s+\S/.exec(line)?.[1].length : undefined;
+    if (depth === undefined) return undefined;
+    counters.length = depth;
+    for (let at = 0; at < depth; at += 1) counters[at] ??= 0;
+    counters[depth - 1] += 1;
+    const [first, ...rest] = counters;
+    return [appendix ? String.fromCharCode(64 + first) : first, ...rest].join('.');
+  });
+}
+
+/**
+ * The lines of the copy of a spec and the number of the section each line
+ * heads, by the form of the copy: paged plain text, or Markdown (`.md`).
+ */
+export function specSections(file, text) {
+  if (file.endsWith('.md')) {
+    const lines = text.split(/\r?\n/);
+    return { lines, numbers: markdownHeadingNumbers(lines) };
+  }
+  const lines = specLines(text);
+  return { lines, numbers: lines.map(headingNumber) };
+}
+
+/**
+ * The text of a section and its subsections, or undefined when the copy has no such heading.
+ *
+ * `numbers` holds the number of the section each line heads; by default the
+ * numbers the headings of a plain-text copy carry.
+ */
+export function sectionText(lines, number, numbers = lines.map(headingNumber)) {
+  const start = numbers.indexOf(number);
   if (start < 0) return undefined;
   const inside = (other) => other === number || other.startsWith(`${number}.`);
   let end = start + 1;
   while (end < lines.length) {
-    const other = headingNumber(lines[end]);
+    const other = numbers[end];
     if (other !== undefined && !inside(other)) break;
     end += 1;
   }
@@ -403,8 +455,8 @@ function lintQuotations(quotations, specs, context, report, specsLine) {
       report(line, 'spec-copy-missing', `${SPECS_ROOT} has no copy of ${name}${file ? ` (${file})` : ''}`);
       continue;
     }
-    const lines = specLines(copy);
-    const scope = section === undefined ? lines.join('\n') : sectionText(lines, section);
+    const { lines, numbers } = specSections(file, copy);
+    const scope = section === undefined ? lines.join('\n') : sectionText(lines, section, numbers);
     if (scope === undefined) {
       report(line, 'quote-not-in-spec', `${name} has no section ${section}`);
     } else if (!normalize(scope).includes(normalize(text))) {

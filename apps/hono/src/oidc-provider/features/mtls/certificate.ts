@@ -1,0 +1,101 @@
+/**
+ * EXTENSION (mtls): the client certificate of a request, as the OP receives
+ * it from the TLS terminating reverse proxy in front of it.
+ *
+ * The OP does not terminate TLS and does not verify certificates: the proof
+ * of possession of the private key, the validation of the chain and the
+ * revocation checks belong to the TLS terminator and to whoever configures it
+ * (RFC 8705 §6.5). The OP only reads the certificate the terminator hands
+ * over with each request.
+ *
+ * As generated, the certificate is read from the Client-Cert header of
+ * RFC 9440 only. Run the OP behind a trusted terminator that removes or
+ * overwrites the Client-Cert header a client sent (RFC 9440 §4): the OP
+ * believes the header. For a terminator that hands the certificate over
+ * another way, change mtlsRequestOf() (request.ts) and
+ * readClientCertificate() below.
+ */
+
+/** The values of a request the checks of mutual TLS read (request.ts takes them out). */
+export interface MtlsRequestInput {
+  /** The value of the Client-Cert header (RFC 9440 §2.2), or null without one. */
+  readonly clientCert: string | null;
+  /** The value of the DPoP header (RFC 9449 §4.1), or null without one: only whether it is there is read. */
+  readonly dpop: string | null;
+}
+
+/** The client certificate of a request. A request without a certificate has no value at all. */
+export interface ClientCertificate {
+  /**
+   * The SHA-256 of the DER of the certificate, base64url without padding:
+   * the value of the x5t#S256 confirmation method (RFC 8705 §3.1). Always
+   * present, for a self-signed certificate as for any other.
+   */
+  readonly x5tS256: string;
+  /**
+   * Whether the TLS terminator validated the chain of the certificate
+   * against its trusted certificate authorities. The reader of the
+   * Client-Cert header always says false, because RFC 9440 has no way to
+   * tell; only tls_client_auth reads it (RFC 8705 §2.1).
+   */
+  readonly chainVerified: boolean;
+}
+
+/** A Byte Sequence of Structured Field Values (RFC 8941 §3.3.5): base64 between two colons. */
+const BYTE_SEQUENCE = /^:([A-Za-z0-9+/]*={0,2}):$/;
+
+/**
+ * リクエストの値から、クライアント証明書の値を読んで返す。
+ *
+ * `Client-Cert` ヘッダー（RFC 9440 §2.2）の値は、証明書の DER を base64 にして両側をコロンで囲んだものである。
+ * その DER の SHA-256 を、パディングのない base64url にして `x5tS256` に入れる（RFC 8705 §3.1）。
+ * `chainVerified` は常に `false` にする。RFC 9440 には、TLS 終端がチェーンを検証したかどうかを伝える方法が無いためである。
+ * ヘッダーが無いとき、値がこの形でないとき（二つの値を並べたもの、base64 として読めないもの、中身が空のもの）は、証明書が無いものとして `undefined` を返す。
+ * 証明書の中身（X.509）は解析せず、署名もチェーンも検証しない。
+ *
+ * @spec RFC 9440 §2.1
+ * @spec RFC 9440 §2.2
+ * @spec RFC 8705 §3.1
+ */
+export async function readClientCertificate(input: MtlsRequestInput): Promise<ClientCertificate | undefined> {
+  const der = decodeClientCertHeader(input.clientCert);
+  if (der === undefined) return undefined;
+  return { x5tS256: await certificateThumbprintOf(der), chainVerified: false };
+}
+
+/**
+ * `Client-Cert` ヘッダーの値から、証明書の DER を取り出して返す。
+ *
+ * 値は、base64 を両側のコロンで囲んだ一つの Byte Sequence でなければならない（RFC 9440 §2.1）。
+ * 前後の空白は無視する。
+ * ヘッダーが無いとき（`null`）、この形でないとき、base64 として読めないとき、復号した中身が空のときは `undefined` を返す。
+ *
+ * @spec RFC 9440 §2.1
+ * @spec RFC 8941 §3.3.5
+ */
+export function decodeClientCertHeader(value: string | null): Uint8Array<ArrayBuffer> | undefined {
+  const match = BYTE_SEQUENCE.exec((value ?? '').trim());
+  if (match === null || match[1] === undefined) return undefined;
+  let binary: string;
+  try {
+    binary = atob(match[1]);
+  } catch {
+    return undefined;
+  }
+  if (binary === '') return undefined;
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
+/**
+ * 証明書の DER の SHA-256 を、パディングのない base64url にして返す。
+ *
+ * 返す値は、証明書束縛のアクセストークンの `cnf` の `x5t#S256` の値で、改行も空白も含まない。
+ *
+ * @spec RFC 8705 §3.1
+ */
+export async function certificateThumbprintOf(der: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', der));
+  let binary = '';
+  for (const byte of digest) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}

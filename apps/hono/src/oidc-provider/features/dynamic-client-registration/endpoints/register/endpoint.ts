@@ -32,6 +32,7 @@ export const endpoint = defineEndpoint({
     'verify-software-statement',
     'validate-metadata',
     'validate-dpop-client-metadata',
+    'validate-mtls-client-metadata',
     'store-client',
     'respond',
     'respond-error',

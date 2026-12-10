@@ -71,6 +71,21 @@ const EXTENSION_NOTES: Record<ExtensionFeatureName, string> = {
     'every instance the same secret of at least 32 bytes (the dpopNonceSecret option of createApp() /\n' +
     'applyOidc(); OIDC_DPOP_NONCE_SECRET for Next.js): without one, an instance accepts only its own\n' +
     'nonces, and a shorter one turns every response that would carry a nonce into a 500 without one.\n',
+  mtls:
+    'mtls: the reading of the client certificate and the binding of tokens to it are generated into\n' +
+    'features/mtls/ (_oidc-provider/features/mtls/ for Next.js), with no package to install, so change\n' +
+    'the policy there. The OP does not terminate TLS and does not verify certificates: run it behind\n' +
+    'a TLS terminating reverse proxy that puts the client certificate of the handshake in the\n' +
+    'Client-Cert header (RFC 9440) and removes or overwrites that header when a client sent it. Where\n' +
+    'the certificate arrives another way, change mtlsRequestOf() (request.ts) and\n' +
+    'readClientCertificate() (certificate.ts). A client opts in by registering\n' +
+    'tlsClientCertificateBoundAccessTokens: true (tls_client_certificate_bound_access_tokens, which\n' +
+    'POST /register of dynamic-client-registration also registers, false when omitted): its access\n' +
+    'tokens are then bound to the certificate of the token request (cnf x5t#S256, token_type Bearer),\n' +
+    'a token request without a certificate or with a DPoP proof is rejected (invalid_request), and the\n' +
+    'UserInfo endpoint takes the token only with that certificate. The tokens of any other client are\n' +
+    'not bound to a certificate. Set mtlsEndpointAliases of the config to publish\n' +
+    'mtls_endpoint_aliases.\n',
 };
 
 /** The step that registers the clients and users the generated OP starts without. */
@@ -223,6 +238,25 @@ Extension features (disabled by default): ${extensionFeatures}
   too.
   Enable with:
   --enable dpop
+  mtls: OAuth 2.0 Mutual-TLS certificate-bound access tokens (RFC 8705).
+  Generates the reading of the client certificate and the binding of tokens to
+  it into features/mtls/ (_oidc-provider/features/mtls/ for Next.js) with no
+  package beside core, so change the policy there. The OP does not terminate
+  TLS and does not verify certificates: run it behind a TLS terminating
+  reverse proxy that puts the client certificate in the Client-Cert header
+  (RFC 9440) and removes or overwrites that header when a client sent it. The
+  token endpoint binds the access tokens of a client registered with
+  tlsClientCertificateBoundAccessTokens: true
+  (tls_client_certificate_bound_access_tokens, which POST /register of
+  dynamic-client-registration also registers, false when omitted) to the
+  certificate of the token request (cnf x5t#S256, token_type Bearer), and
+  rejects a token request of such a client without a certificate or with a
+  DPoP proof (invalid_request). The UserInfo endpoint takes a
+  certificate-bound token only with that certificate. Set mtlsEndpointAliases
+  of the config to publish mtls_endpoint_aliases. Web Crypto only, so it runs
+  on edge runtimes too.
+  Enable with:
+  --enable mtls
 
 Custom scopes (none declared by default): the standard scopes (openid, profile,
   email, address, phone, offline_access) are always handled by the generated

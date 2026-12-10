@@ -22,6 +22,7 @@
  * nonce の失敗は `use_dpop_nonce` の、ほかの失敗は `invalid_dpop_proof` の `DpopError` になる（RFC 9449 §5 / §7.1 / §8 / §9）。
  */
 import type { ProviderConfig } from '../../config.js';
+import { mtlsEndpointAliasOf } from '../../mtls-endpoint-aliases.js';
 import { decodeBase64Url, encodeBase64Url } from './base64url.js';
 import { dpopSigningAlgsOf } from './config.js';
 import { DpopError } from './errors.js';
@@ -96,7 +97,7 @@ export async function verifyDpopRequestProof(deps: Pick<ProviderDependencies, 'c
   const now = Math.floor(Date.now() / 1000);
   const claims = validateDpopProofClaims(decoded.claims, {
     method: target.method,
-    uris: endpointUrisOf(config.issuer, target.path),
+    uris: endpointUrisOf(config, target.path),
     now,
     maxAgeSeconds: config.dpopProofMaxAgeSeconds,
     leewaySeconds: config.dpopProofLeewaySeconds,
@@ -441,11 +442,18 @@ export async function consumeDpopProofJti(
  * OP のメタデータはエンドポイントの URL を issuer にパスをつないで作るので、`/` で終わる issuer（`https://op.example.com/`）では、パスの `/` が重なる（`https://op.example.com//token`）。
  * そのときは、メタデータのとおりの URI と、`/` を重ねない URI（`https://op.example.com/token`）の両方を返す。
  * メタデータのとおりに送るクライアントも、エンドポイントのパスのとおりに送るクライアントも、同じエンドポイントへの `htu` として受け付けるためである。
+ * そのエンドポイントに mTLS 用の別名（設定の `mtlsEndpointAliases`、RFC 8705 §5）があれば、別名の URL も返す。mTLS のクライアントは、別名の URL へリクエストを送るためである。
+ *
+ * @spec RFC 9449 §4.3
+ * @spec RFC 8705 §5
  */
-function endpointUrisOf(issuer: string, path: string): string[] {
+function endpointUrisOf(config: Pick<ProviderConfig, 'issuer' | 'mtlsEndpointAliases'>, path: string): string[] {
+  const issuer = config.issuer;
+  const alias = mtlsEndpointAliasOf(config, path);
+  const aliases = alias === undefined ? [] : [alias];
   const advertised = `${issuer}${path}`;
-  if (!issuer.endsWith('/') || !path.startsWith('/')) return [advertised];
-  return [advertised, `${issuer.slice(0, -1)}${path}`];
+  if (!issuer.endsWith('/') || !path.startsWith('/')) return [advertised, ...aliases];
+  return [advertised, `${issuer.slice(0, -1)}${path}`, ...aliases];
 }
 
 /**

@@ -1,0 +1,144 @@
+import type { AuthorizationCodeData } from '@maronn-openid-connect/core';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TEST_ISSUER, formPost } from '../../test-support/context';
+import { dpopKey, dpopProof } from '../../test-support/dpop';
+import { decodeJwt } from '../../test-support/jwt';
+import { RFC9440_CERTIFICATE, RFC9440_CERTIFICATE_THUMBPRINT, clientCertHeader } from '../../test-support/mtls';
+import { createDatabase, registerClient } from '../_oidc-provider/db';
+import { stores } from '../_oidc-provider/provider';
+import { POST } from './route';
+
+// provider.ts keeps its clients and stores in the key-value store of db/ (in
+// memory for the tests, vitest.config.ts) for the whole file, so every test
+// stores an authorization code of its own.
+
+/** 2026-01-01T00:00:00Z in Unix seconds: the clock of the tests. */
+const NOW = 1767225600;
+const TOKEN_ENDPOINT = `${TEST_ISSUER}/token`;
+const REDIRECT_URI = 'https://rp.example.com/callback';
+const CLIENT_SECRET = 'token-route-secret-value';
+/** A client registered for certificate-bound access tokens (RFC 8705 §3.4). */
+const CERTIFICATE_BOUND_CLIENT = 'token-route-certificate-bound-client';
+/** A client that registered no binding. */
+const PLAIN_CLIENT = 'token-route-plain-client';
+// RFC 7636 §4.1 / §4.2: a 46-character verifier and its S256 challenge.
+const CODE_VERIFIER = 'verifier-0123456789-abcdefghijklmnopqrstuvwxyz';
+const CODE_CHALLENGE = 'P2z9-HISyfGmQCy3zRro9mnHlNQpSqpAR_U0x5EiBdU';
+
+interface TokenBody {
+  access_token: string;
+  token_type: string;
+  error?: string;
+}
+
+beforeAll(async () => {
+  for (const [clientId, members] of [
+    [CERTIFICATE_BOUND_CLIENT, { tlsClientCertificateBoundAccessTokens: true }],
+    [PLAIN_CLIENT, {}],
+  ] as const) {
+    await registerClient(createDatabase(), {
+      clientId,
+      clientSecret: CLIENT_SECRET,
+      redirectUris: [REDIRECT_URI],
+      grantTypes: ['authorization_code'],
+      tokenEndpointAuthMethods: ['client_secret_basic'],
+      ...members,
+    });
+  }
+});
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW * 1000);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+let sequence = 0;
+
+/** Store an authorization code of its own for the client and return the token request that redeems it, with the headers. */
+async function codeRequest(clientId: string, headers: Record<string, string> = {}): Promise<Request> {
+  sequence += 1;
+  const code = `token-route-code-${sequence}`;
+  // The record as the consent route stores it: core's AuthorizationCodeData, with the user and the time of the authentication.
+  const issued: AuthorizationCodeData = {
+    code,
+    grantId: `token-route-grant-${sequence}`,
+    clientId,
+    redirectUri: REDIRECT_URI,
+    redirectUriExplicit: true,
+    scope: ['openid'],
+    subject: 'token-route-alice',
+    used: false,
+    expiresAt: NOW + 300,
+    authTime: NOW - 600,
+    codeChallenge: CODE_CHALLENGE,
+    codeChallengeMethod: 'S256',
+  };
+  await stores.authCodeStore.set(code, issued);
+  return formPost(
+    '/token',
+    { grant_type: 'authorization_code', code, redirect_uri: REDIRECT_URI, code_verifier: CODE_VERIFIER },
+    { Authorization: `Basic ${btoa(`${clientId}:${CLIENT_SECRET}`)}`, ...headers },
+  );
+}
+
+/** The status and the JSON body of a response. */
+async function answerOf(response: Response): Promise<[number, TokenBody]> {
+  return [response.status, (await response.json()) as TokenBody];
+}
+
+// RFC 8705 §3 / §3.1 / §3.4: the (feature: mtls) block binds the tokens of a client registered for it to its certificate.
+describe('POST /token of a client registered for certificate-bound access tokens', () => {
+  it('should issue a Bearer access token whose cnf is the x5t#S256 of the certificate of the request', async () => {
+    const request = await codeRequest(CERTIFICATE_BOUND_CLIENT, { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) });
+
+    const [status, body] = await answerOf(await POST(request));
+
+    expect(status).toBe(200);
+    expect(body.token_type).toBe('Bearer');
+    expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT });
+    expect(await stores.accessTokenStore.get(body.access_token)).toMatchObject({
+      cnf: { 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT },
+    });
+  });
+
+  it('should reject a request without a client certificate as invalid_request', async () => {
+    const [status, body] = await answerOf(await POST(await codeRequest(CERTIFICATE_BOUND_CLIENT)));
+
+    expect([status, body.error]).toEqual([400, 'invalid_request']);
+  });
+
+  it('should reject a request with a DPoP proof as invalid_request', async () => {
+    const proof = await dpopProof(await dpopKey(), { htm: 'POST', htu: TOKEN_ENDPOINT });
+    const request = await codeRequest(CERTIFICATE_BOUND_CLIENT, { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE), DPoP: proof });
+
+    const [status, body] = await answerOf(await POST(request));
+
+    expect([status, body.error]).toEqual([400, 'invalid_request']);
+  });
+});
+
+describe('POST /token of a client that registered no binding', () => {
+  it('should issue an unbound Bearer token to a request that presents a certificate', async () => {
+    const request = await codeRequest(PLAIN_CLIENT, { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) });
+
+    const [status, body] = await answerOf(await POST(request));
+
+    expect([status, body.token_type]).toEqual([200, 'Bearer']);
+    expect(decodeJwt(body.access_token).payload).not.toHaveProperty('cnf');
+  });
+
+  it('should bind the token of a request with a certificate and a DPoP proof to the DPoP key alone', async () => {
+    const key = await dpopKey();
+    const proof = await dpopProof(key, { htm: 'POST', htu: TOKEN_ENDPOINT });
+    const request = await codeRequest(PLAIN_CLIENT, { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE), DPoP: proof });
+
+    const [status, body] = await answerOf(await POST(request));
+
+    expect([status, body.token_type]).toEqual([200, 'DPoP']);
+    expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ jkt: key.jkt });
+  });
+});

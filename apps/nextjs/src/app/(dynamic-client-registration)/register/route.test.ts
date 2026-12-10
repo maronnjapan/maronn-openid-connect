@@ -71,6 +71,8 @@ describe('POST /register', () => {
       scope: 'openid profile',
       id_token_signed_response_alg: 'RS256',
       dpop_bound_access_tokens: false,
+      // The mtls feature registers its default too (RFC 8705 §3.4).
+      tls_client_certificate_bound_access_tokens: false,
     });
   });
 

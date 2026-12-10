@@ -20,10 +20,17 @@
  * protected resource (DPoP-Nonce) and rejects a proof without a nonce it
  * recently provided (use_dpop_nonce, RFC 9449 §9). The 500 for a nonce secret
  * shorter than 32 bytes carries no nonce.
+ *
+ * With the mtls extension, the (feature: mtls) block after the token is
+ * resolved lets a token bound to a client certificate (cnf x5t#S256) be used
+ * only by a request that presents that certificate: any other request is
+ * answered with 401 invalid_token (RFC 8705 §3).
  */
 import { dpopProofOf } from '../_oidc-provider/features/dpop/request';
 import { readDpopUserInfoRequest } from '../_oidc-provider/features/dpop/steps/read-dpop-access-token';
 import { verifyDpopUserInfoAccess } from '../_oidc-provider/features/dpop/steps/verify-dpop-access-token';
+import { mtlsRequestOf } from '../_oidc-provider/features/mtls/request';
+import { verifyCertificateBoundUserInfoAccess } from '../_oidc-provider/features/mtls/steps/verify-certificate-bound-access-token';
 import { userInfoRequestOf } from '../_oidc-provider/endpoints/userinfo/request';
 import { BEARER_CHALLENGE, type UserInfoChallenges } from '../_oidc-provider/endpoints/userinfo/response';
 import { buildUserInfoResponse } from '../_oidc-provider/endpoints/userinfo/steps/build-response';
@@ -104,6 +111,9 @@ async function userinfo(deps: ProviderDependencies, request: Request, responseHe
 
     // [verify-dpop-access-token] (feature: dpop) トークンを束縛した鍵と提示の仕方を照らし合わせる — RFC 9449 §7.1 / §7.2
     verifyDpopUserInfoAccess(tokenInfo, dpopJkt);
+
+    // [verify-certificate-bound-access-token] (feature: mtls) トークンを束縛した証明書と提示された証明書を照らし合わせる — RFC 8705 §3
+    await verifyCertificateBoundUserInfoAccess(tokenInfo, mtlsRequestOf(request));
 
     // [resolve-claims] トークンで開示できるクレームを決める — OIDC Core 1.0 §5.4 / §5.5
     const claims = await resolveUserInfoResponseClaims(deps, tokenInfo);

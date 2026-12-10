@@ -104,6 +104,7 @@ describe('registerApp', () => {
       client_name: 'Example RP',
       id_token_signed_response_alg: 'RS256',
       dpop_bound_access_tokens: false,
+      tls_client_certificate_bound_access_tokens: false,
     });
     expect(authorize.status).toBe(302);
     expect(authorize.headers.get('Location')).toBe(`${TEST_ISSUER}/login?transaction_id=${authorize.headers.getSetCookie()[0]?.split(';')[0]?.split('=')[1]}`);

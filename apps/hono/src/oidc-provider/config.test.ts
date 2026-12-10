@@ -33,6 +33,11 @@ describe('createProviderConfig', () => {
       clientJwksUriPurposes: ['request_object', 'private_key_jwt', 'dpop'],
       // OIDC Core 1.0 §9: private_key_jwt assertions signed with the asymmetric algs core verifies.
       tokenEndpointAuthSigningAlgValuesSupported: ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512'],
+      // RFC 8705 §5: no alias of an endpoint for clients of mutual TLS.
+      mtlsEndpointAliases: {},
+      requireIssuerAsClientAssertionAudience: false,
+      requireSenderConstrainedAccessTokens: false,
+      requireConfidentialClients: false,
       // OIDC Dynamic Client Registration 1.0 §2 / §9.1: the client's URLs shown on https only.
       allowInsecureClientDisplayUris: false,
       requireClientDisplayUriHostMatch: false,

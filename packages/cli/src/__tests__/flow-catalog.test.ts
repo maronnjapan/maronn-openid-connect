@@ -24,6 +24,7 @@ const ALL_FEATURES: OidcFeatureConfig = {
   dynamicClientRegistration: true,
   googleLogin: true,
   dpop: true,
+  mtls: true,
 };
 
 describe('buildOpFlow', () => {
@@ -140,6 +141,7 @@ describe('buildOpFlow', () => {
       expect(token?.steps.map((s) => s.id)).toEqual([
         'parse-request',
         'authenticate-client',
+        'require-sender-constraint',
         'dispatch-client-credentials',
         'validate-grant-type',
         'validate-refresh-token-grant',
@@ -165,6 +167,7 @@ describe('buildOpFlow', () => {
       expect(token?.steps.map((s) => s.id)).toEqual([
         'parse-request',
         'authenticate-client',
+        'require-sender-constraint',
         'dispatch-client-credentials',
         'validate-grant-type',
         'validate-authorization-code-grant',
@@ -183,12 +186,14 @@ describe('buildOpFlow', () => {
     it('should place the grant dispatches of the features between client authentication and grant_type validation', () => {
       const flow = buildOpFlow({ features: ALL_FEATURES });
       const token = flow.endpoints.find((e) => e.id === 'token');
-      expect(token?.steps.slice(0, 12).map((s) => s.id)).toEqual([
+      expect(token?.steps.slice(0, 14).map((s) => s.id)).toEqual([
         'parse-request',
         'require-dpop-nonce',
         'authenticate-client',
+        'bind-client-certificate',
         'verify-dpop-proof',
         'validate-dpop-grant-binding',
+        'require-sender-constraint',
         'dispatch-client-credentials',
         'dispatch-id-jag-issuance',
         'dispatch-id-jag-redemption',
@@ -208,13 +213,46 @@ describe('buildOpFlow', () => {
     it('should require the DPoP nonce before client authentication, and check the DPoP proof and the key of a bound grant right after it, when dpop is enabled', () => {
       const flow = buildOpFlow({ features: { ...DEFAULT_FEATURES, dpop: true } });
       const token = flow.endpoints.find((e) => e.id === 'token');
-      expect(token?.steps.slice(0, 6).map((s) => s.id)).toEqual([
+      expect(token?.steps.slice(0, 7).map((s) => s.id)).toEqual([
         'parse-request',
         'require-dpop-nonce',
         'authenticate-client',
         'verify-dpop-proof',
         'validate-dpop-grant-binding',
+        'require-sender-constraint',
         'dispatch-client-credentials',
+      ]);
+    });
+
+    // RFC 8705 §3: the certificate of a client registered for certificate-bound tokens decides the
+    // binding right after client authentication, before the DPoP proof and before the first grant.
+    // FAPI 2.0 Security Profile §5.3.2.1: the check that a binding was decided follows the blocks that decide it.
+    it('should bind the client certificate right after client authentication, before the DPoP proof, when mtls and dpop are enabled', () => {
+      const flow = buildOpFlow({ features: { ...DEFAULT_FEATURES, dpop: true, mtls: true } });
+      const token = flow.endpoints.find((e) => e.id === 'token');
+      expect(token?.steps.slice(0, 8).map((s) => s.id)).toEqual([
+        'parse-request',
+        'require-dpop-nonce',
+        'authenticate-client',
+        'bind-client-certificate',
+        'verify-dpop-proof',
+        'validate-dpop-grant-binding',
+        'require-sender-constraint',
+        'dispatch-client-credentials',
+      ]);
+    });
+
+    it('should check the certificate of a bound access token after the token is resolved at the UserInfo endpoint when mtls is enabled', () => {
+      const flow = buildOpFlow({ features: { ...DEFAULT_FEATURES, mtls: true } });
+      const userinfo = flow.endpoints.find((e) => e.id === 'userinfo');
+      expect(userinfo?.steps.map((s) => s.id)).toEqual([
+        'parse-access-token',
+        'resolve-access-token',
+        'verify-certificate-bound-access-token',
+        'resolve-claims',
+        'build-response',
+        'respond',
+        'respond-error',
       ]);
     });
 

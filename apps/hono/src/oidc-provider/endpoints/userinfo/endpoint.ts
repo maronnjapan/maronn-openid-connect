@@ -31,6 +31,7 @@ export const endpoint = defineEndpoint({
     'parse-access-token',
     'resolve-access-token',
     'verify-dpop-access-token',
+    'verify-certificate-bound-access-token',
     'resolve-claims',
     'build-response',
     'respond',

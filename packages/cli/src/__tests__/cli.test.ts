@@ -71,7 +71,7 @@ describe('run', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     run(['generate', 'hono', '-o', join(testDir, 'unused'), '--disable', 'unknown-feature']);
     expect(consoleSpy).toHaveBeenCalledWith(
-      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow. Experimental features (disabled by default): par, token-exchange, jarm, device-authorization-grant, id-jag, ciba, jwt-introspection-response, rp-initiated-logout, dynamic-client-registration. Extension features (disabled by default): google-login, dpop',
+      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow. Experimental features (disabled by default): par, token-exchange, jarm, device-authorization-grant, id-jag, ciba, jwt-introspection-response, rp-initiated-logout, dynamic-client-registration. Extension features (disabled by default): google-login, dpop, mtls',
     );
     expect(process.exitCode).toBe(1);
     vi.restoreAllMocks();
@@ -522,6 +522,65 @@ describe('run', () => {
     });
   });
 
+  // EXTENSION (RFC 8705): the files --enable mtls writes, and the default output without them.
+  describe('--enable mtls', () => {
+    function generatedInto(args: string[]): string {
+      const outputDir = join(testDir, 'oidc-provider');
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      run(['generate', ...args, '-o', outputDir]);
+      vi.restoreAllMocks();
+      return outputDir;
+    }
+
+    it('should generate the certificate checks into features/mtls/, wire their blocks and list mtls last in features/enabled.ts', () => {
+      const outputDir = generatedInto(['hono', '--enable', 'mtls']);
+      const enabled = readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8');
+      const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
+      const userinfoPipeline = readFileSync(join(outputDir, 'endpoints', 'userinfo', 'pipeline.ts'), 'utf-8');
+
+      expect(['feature.ts', 'config.ts', 'certificate.ts', 'binding.ts'].filter((file) => !existsSync(join(outputDir, 'features', 'mtls', file)))).toEqual([]);
+      expect(enabled).toContain("import { mtls } from './mtls/feature.js';\n");
+      expect(enabled.endsWith('  mtls,\n];\n')).toBe(true);
+      expect(tokenPipeline).toContain('tokenBinding ??= await bindClientCertificate(mtlsRequestOf(request), tokenClient);');
+      expect(userinfoPipeline).toContain('await verifyCertificateBoundUserInfoAccess(tokenInfo, mtlsRequestOf(request));');
+      expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.mtls).toBe(true);
+    });
+
+    it('should generate the certificate checks into _oidc-provider/features/mtls/ and wire their blocks for Next.js', () => {
+      const outputDir = generatedInto(['nextjs', '--enable', 'mtls']);
+      const providerDir = join(outputDir, '_oidc-provider');
+      const list = readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8');
+
+      expect(['feature.ts', 'config.ts', 'certificate.ts', 'binding.ts'].filter((file) => !existsSync(join(providerDir, 'features', 'mtls', file)))).toEqual([]);
+      expect(list).toContain("import { mtls } from './mtls/feature';\n");
+      expect(readFileSync(join(outputDir, 'token', 'route.ts'), 'utf-8')).toContain(
+        'tokenBinding ??= await bindClientCertificate(mtlsRequestOf(request), tokenClient);',
+      );
+    });
+
+    it('should leave features/mtls/ and its blocks out by default, and keep the token binding declared', () => {
+      const outputDir = generatedInto(['hono']);
+      const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
+
+      expect(existsSync(join(outputDir, 'features', 'mtls'))).toBe(false);
+      expect(readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8')).not.toContain('mtls');
+      expect(tokenPipeline).not.toContain('bindClientCertificate');
+      expect(tokenPipeline).toContain('let tokenBinding: TokenBinding | undefined;');
+      expect(tokenPipeline).toContain('requireSenderConstraint(deps, tokenBinding);');
+      expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.mtls).toBe(false);
+    });
+
+    // With both, the certificate of a registered client decides the binding before the DPoP proof.
+    it('should place the block of mtls before the block of dpop when both are enabled', () => {
+      const outputDir = generatedInto(['hono', '--enable', 'dpop', '--enable', 'mtls']);
+      const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
+
+      expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeGreaterThan(0);
+      expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeLessThan(tokenPipeline.indexOf('[verify-dpop-proof]'));
+      expect(tokenPipeline).toContain('tokenBinding ??= dpopTokenBinding;');
+    });
+  });
+
   describe('install guidance', () => {
     function guidanceOf(args: string[]): string {
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -672,7 +731,7 @@ describe('run', () => {
     });
 
     it('should list dpop among the extension features', () => {
-      expect(helpText()).toContain('Extension features (disabled by default): google-login, dpop');
+      expect(helpText()).toContain('Extension features (disabled by default): google-login, dpop, mtls');
     });
 
     // schema.sql and keys.ts carry the Sign in with Google records for every feature set.

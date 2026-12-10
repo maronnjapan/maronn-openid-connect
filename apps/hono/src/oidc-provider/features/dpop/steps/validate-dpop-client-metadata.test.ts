@@ -21,6 +21,8 @@ const REGISTERED_DEFAULTS = {
   response_types: ['code'],
   application_type: 'web',
   id_token_signed_response_alg: 'RS256',
+  // The block of the mtls feature after this one registers its own default (RFC 8705 §3.4).
+  tls_client_certificate_bound_access_tokens: false,
 };
 const NOT_A_BOOLEAN = {
   error: 'invalid_client_metadata',

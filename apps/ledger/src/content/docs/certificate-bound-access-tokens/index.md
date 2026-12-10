@@ -1,0 +1,44 @@
+---
+title: "クライアント証明書を受け取り、アクセストークンを証明書に束縛する"
+description: mTLS（RFC 8705）の機能を足し、クライアント証明書の値を受け取って、アクセストークンをその証明書に束縛する対応の、全体と実装の計画。
+status: proposed
+started: 2026-12-10
+---
+
+## したこと
+
+まだ実装していません。計画を載せています。
+
+mTLS（RFC 8705）の機能 `mtls` を足します。機能を有効にした OP は、TLS 終端から渡されたクライアント証明書の値を受け取り、証明書束縛を登録したクライアントのアクセストークンをその証明書に束縛し、UserInfo エンドポイントで束縛を確かめます。mTLS 用のエンドポイントの別名（`mtls_endpoint_aliases`）にも対応します。機能は既定で無効です。
+
+## 背景
+
+FAPI 2.0 の認定を MTLS の組み合わせでも取れるようにする一連の対応の、2 番目です（1 番目は [FAPI 2.0 の土台](../fapi-2-0-foundation/)）。FAPI 2.0 は、アクセストークンの送信者制約に DPoP か mTLS を求めます。いまの OP が持つのは DPoP だけです。
+
+この対応は、証明書でクライアントを認証しません。クライアント認証は、後の対応（[self_signed_tls_client_auth](../self-signed-tls-client-auth/)、[tls_client_auth](../tls-client-auth/)）で足します。証明書束縛とクライアント認証は、互いに独立に使えます（RFC 8705 §4）。
+
+## 実装の計画
+
+1. **機能 `mtls` を、拡張の段に足す。** CLI の機能の一覧（`packages/cli/src/registry.ts`）に `mtls` を足し、`--enable mtls` で生成します。段は DPoP と同じ「拡張」で、コードはすべて生成する OP の `features/mtls/`（Next.js は `_oidc-provider/features/mtls/`）に置き、Web Crypto だけを使います。証明書の受け取り方と照合は利用者が環境に合わせて書き換えるものなので、パッケージの中に置かず、生成するコードに置きます。既定では生成しません。
+2. **クライアント証明書の値を受け取る。** リクエストから値を取り出す関数（`features/mtls/request.ts` の `mtlsRequestOf()`）が `Client-Cert` ヘッダーを取り出し、`features/mtls/certificate.ts` の `readClientCertificate()` が RFC 9440 の形（証明書の DER を base64 にして両側をコロンで囲んだもの）を読んで、証明書の値（`x5tS256`、`chainVerified`）を返します。ヘッダーが無いとき、形が正しくないときは、証明書なしとして扱います。ほかの環境の利用者は、この二つの関数を書き換えます。振る舞いは、ケース [クライアント証明書の値を受け取るとき](./client-certificate-source/) で合意しています。
+3. **トークンを束縛する値を、機能のブロックが順に決める形にする。** トークンエンドポイントのパイプライン（Hono の `endpoints/token/pipeline.ts`、Next.js の `token/route.ts`）は、束縛（`tokenBinding`）を DPoP のブロックの結果として受け取っていました。これを、パイプラインの先頭で宣言した変数に、機能のブロックが `??=` で入れる形に変えます。認可エンドポイントが `responseMode` を決めるのと同じ形です。mTLS のブロックを DPoP のブロックの前に置き、mTLS が決めなかったときだけ DPoP が決めます。機能どうしは互いを import しません。
+4. **証明書束縛を登録したクライアントのトークンを、証明書に束縛する。** mTLS のブロック（`[bind-client-certificate]`、`features/mtls/steps/bind-client-certificate.ts`）を、クライアント認証の後、DPoP のブロックの前に置きます。束縛の表し方は、ケース [証明書束縛を登録したクライアントが証明書を提示してトークンを求めたとき](./certificate-bound-access-token-issued/) に記録しました。トークンの発行と保存、イントロスペクションは、DPoP のために作った束縛の受け渡し（`token-binding.ts`）をそのまま使うので、変えません。
+5. **証明書束縛を登録したクライアントが証明書を提示しなかったときは拒否する。** 同じブロックが、クライアント認証の後に `invalid_request` で拒否します。ケース [証明書束縛を登録したクライアントが証明書を提示しなかったとき](./certificate-bound-client-without-certificate/) で合意しています。
+6. **証明書束縛を登録したクライアントが DPoP proof を送ったときは拒否する。** 同じブロックが、`DPoP` ヘッダーがあるかどうかを自分で読み、あれば `invalid_request` で拒否します。DPoP の機能を import しないので、DPoP の機能を持たない OP でも同じに動きます。ケース [証明書束縛を登録したクライアントが DPoP proof を送ったとき](./certificate-bound-client-with-dpop-proof/) で合意しています。
+7. **証明書束縛を登録していないクライアントのトークンは、証明書に束縛しない。** mTLS のブロックは何も決めず、DPoP のブロックがこれまでどおり決めます。ケース [証明書束縛を登録していないクライアントが証明書を提示したとき](./certificate-from-client-without-binding-registration/) で合意しています。
+8. **UserInfo エンドポイントで束縛を確かめる。** UserInfo のパイプラインに mTLS のブロック（`[verify-certificate-bound-access-token]`）を足し、アクセストークンを取得した後に、束縛した証明書と提示された証明書を比べます。振る舞いは、ケース [証明書束縛のアクセストークンが、束縛した証明書なしで使われたとき](./certificate-bound-access-token-without-its-certificate/) に記録しました。
+9. **クライアントのメタデータを足す。** `RegisteredClient` に `tlsClientCertificateBoundAccessTokens` を足します。動的クライアント登録は、`tls_client_certificate_bound_access_tokens` を真偽値として受け取り、登録したメタデータに残します（登録のパイプラインの mTLS のブロック `[validate-mtls-client-metadata]`）。DPoP の束縛と両方を `true` にした登録は拒否します。ケース [DPoP の束縛と証明書束縛の両方を登録しようとしたとき](./both-sender-constraints/) で合意しています。
+10. **パブリッククライアントのリフレッシュトークンの束縛は、合意してから実装する。** RFC 8705 §4 が SHOULD とする振る舞いで、方針のまとめには無かったので、ケース [証明書束縛を登録したパブリッククライアントにリフレッシュトークンを発行するとき](./certificate-bound-refresh-token-of-public-client/) に提案として載せました。合意するまでは、リフレッシュトークンを束縛しません。
+11. **`mtls_endpoint_aliases` に対応する。** 設定 `mtlsEndpointAliases`（メタデータの名前から別名の URL への対応、既定は空）を足します。機能がディスカバリに出し、DPoP proof の `htu` の検査と、クライアントアサーションの `aud` の検査が、別名の URL も受け付けます。ケース [mTLS 用のエンドポイントを別のホストに置くとき](./mtls-endpoint-aliases/) で合意しています。
+12. **テストを足す。** 機能の関数とステップのテストを Hono に、証明書の読み取りなど共有するモジュールのテストを Hono と Next.js の両方に足します。トークンエンドポイントと UserInfo エンドポイントは、パイプラインを通したテストで確かめます。
+13. **CLI、サンプル、ドキュメント。** CLI のテストと機能の組み合わせのテストに `mtls` を足し、ライブラリのドキュメントに機能の使い方を書きます。samples は CLI から再生成します。
+14. **しないこと。** OP は TLS を終端せず、証明書も検証しません。nginx など RFC 9440 の形を出せない TLS 終端のための変換は、この対応では作りません。適合性テストへの FAPI 2.0 のプランの追加は、[FAPI 2.0 の土台](../fapi-2-0-foundation/) で行います。
+
+## 合意
+
+人の確認はまだです。選ぶ余地があるケースだけを実装の前に相談し、ほかは実装してから人が確認します。
+
+## 経緯
+
+- mTLS（RFC 8705）の実装方針を決めたブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、6 つのケースの記録を書いた。
+- mTLS の実装を始めたブランチで、この対応の記録を作り、6 つのケースの記録をこの対応の下へ移し、3 つのケースを足した。

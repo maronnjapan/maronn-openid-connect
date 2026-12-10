@@ -1,0 +1,60 @@
+---
+title: "tls_client_auth のクライアントの証明書が、チェーンを検証済みと伝えられなかったとき"
+description: PKI の方法で認証するクライアントについて、証明書のチェーンを検証済みかどうかを、OP がどこから知り、どう扱うか。
+status: agreed
+assessment: needs-choice
+specs:
+  - RFC 8705 §2.1
+  - RFC 9440 §2.4
+agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A（既定は false） }
+---
+
+## したこと
+
+まだ実装していません。合意した振る舞いを書いています。
+
+`tls_client_auth` を登録したクライアントは、受け取った証明書の値の `chainVerified` が `true` のときだけ、認証を進めます。`false` なら、証明書の SAN が登録と一致していても、`invalid_client` で拒否します（RFC 8705 §2）。
+
+OP は証明書のチェーンを自分では検証しません。`chainVerified` は、証明書の値を OP に渡す側（TLS 終端の結果を読む関数）が決め、OP はその値を信頼します。
+
+既定の読み取り（RFC 9440 の `Client-Cert` ヘッダー。[クライアント証明書の値を受け取るとき](../../certificate-bound-access-tokens/client-certificate-source/)）は、`chainVerified` を常に `false` にします。そのため、既定のままでは `tls_client_auth` のクライアントは認証できません。`tls_client_auth` を使う利用者は、読み取りの関数を書き換え、TLS 終端がチェーンを検証できたときに `true` を返すようにします。
+
+`self_signed_tls_client_auth` と証明書束縛は `chainVerified` を使わないので、既定の読み取りのままで動きます。
+
+## 根拠
+
+> It relies on a validated
+> certificate chain [RFC5280] and a single subject distinguished name
+> (DN) or a single subject alternative name (SAN) to authenticate the
+> client.
+>
+> — RFC 8705 §2.1
+
+> A TTRP negotiates the use of a mutually authenticated TLS connection
+> with the client, such as is described in [TLS] or [TLS1.2], and
+> validates the client certificate per its policy and trusted
+> certificate authorities.
+>
+> — RFC 9440 §2.4
+
+RFC 8705 §2.1 は、PKI の方法が検証済みのチェーンに頼ると定めています。一方で RFC 9440 は、TLS 終端が検証の結果を OP に伝える方法を定めていません。§2.4 は、TLS 終端が「自分の方針と信頼する CA」で検証してから証明書を渡すとしていますが、その方針がチェーンの検証を含むかどうかは構成によります（自己署名の証明書も通す構成があります）。そのため、既定の読み取りが `chainVerified` に何を入れるかに選ぶ余地があります。
+
+## 比べた案
+
+- **案 A（推奨）**：既定は `false`。TLS 終端がチェーンを検証することを利用者が自分で確かめ、読み取りの関数を書き換えるまで、`tls_client_auth` は通らない。設定を誤っても、検証していない証明書で認証されることがない。`tls_client_auth` を使う利用者には、書き換えの手間がある。
+- **案 B**：既定は `true`。RFC 9440 §2.4 の前提をそのまま信じ、ヘッダーで届いた証明書を検証済みとして扱う。`tls_client_auth` が既定のままで動く。自己署名の証明書も通す TLS 終端の後ろでは、登録と同じ SAN を持つ自己署名の証明書で認証できてしまう。
+
+## 確かめ方
+
+- まだ実装していないので、テストはありません。`tls_client_auth` を実装する PR で、`chainVerified` が `false` の証明書を SAN が一致していても `invalid_client` で拒否すること、既定の読み取りが `chainVerified` を `false` にすることのテストを足します。
+- OIDF Conformance Suite の FAPI 2.0 のプランは、クライアント認証が MTLS の組み合わせを `self_signed_tls_client_auth` だけでも通せるので、認定にこの振る舞いは要りません。
+
+## 合意
+
+- 2026-12-10：会話でまとめて「案 A（既定は false）」で合意した。mTLS の実装方針のまとめを示し、この方針をもとに実装したいと言った。まとめには、合意したこととして次が書かれていた。chainVerified が true のときだけ認証を進める。既定の読み取りは常に false を返し、使う利用者は読み取りの関数を書き換える。
+
+## 経緯
+
+- mTLS（RFC 8705）の実装方針を決めたブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、この記録を書いた。そのブランチの記録には、次の合意が書かれていた。
+  - 2026-12-06：会話で個別に「案 A（既定は false）」で合意した。chainVerified に何を入れるかは false でいい、と答えた。
+- mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。

@@ -15,6 +15,7 @@
     "config-op": "bash scripts/run-op.sh config",
     "formpost-basic-op": "bash scripts/run-op.sh formpost-basic",
     "formpost-implicit-op": "bash scripts/run-op.sh formpost-implicit",
-    "formpost-hybrid-op": "bash scripts/run-op.sh formpost-hybrid"
+    "formpost-hybrid-op": "bash scripts/run-op.sh formpost-hybrid",
+    "fapi2-op": "bash scripts/run-op.sh fapi2"
   }
 }

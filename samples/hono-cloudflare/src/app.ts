@@ -12,6 +12,7 @@ import { createProviderStores, registerClient, type Database } from './oidc-prov
 import { createDatabase, d1Database } from './oidc-provider/db/instance.js';
 import { registerDevelopmentUsers } from './oidc-provider/development.js';
 import { idJagConfig } from './oidc-provider/features/id-jag/config.js';
+import { parConfig } from './oidc-provider/features/par/config.js';
 import { rpInitiatedLogoutConfig } from './oidc-provider/features/rp-initiated-logout/config.js';
 
 interface Bindings {
@@ -34,6 +35,7 @@ interface Bindings {
   OIDC_ALLOW_INSECURE_REQUEST_URI?: string;
   OIDC_REQUIRE_REQUEST_URI_REGISTRATION?: string;
   OIDC_SIGNING_KEY_ROTATION_TOKEN?: string;
+  OIDC_FAPI2_SECURITY_PROFILE?: string;
 }
 
 const bindings = env as Bindings;
@@ -143,6 +145,30 @@ const requestUri = {
   requireRequestUriRegistration: bindings.OIDC_REQUIRE_REQUEST_URI_REGISTRATION === '1',
 };
 
+// FAPI 2.0 Security Profile §5.3.2.1 / §5.3.2.2: OIDC_FAPI2_SECURITY_PROFILE=1
+// runs the sample as an authorization server of the profile (the conformance
+// run of the FAPI 2.0 plan sets it; tests/conformance/README.md). It turns on
+// the three settings of the generated OP the profile rests on (client
+// assertions whose aud is the issuer string only, sender-constrained access
+// tokens only, confidential clients only), accepts only authorization requests
+// pushed to /par (RFC 9126 §5), keeps an authorization code for 60 seconds,
+// and stops rotating refresh tokens. The profile also wants ID Tokens signed
+// with PS256, ES256 or EdDSA (§5.4), so an ES256 key is generated beside the
+// RS256 one; a client gets it by registering idTokenSignedResponseAlg ES256.
+// With the var unset nothing changes.
+const fapi2SecurityProfile = bindings.OIDC_FAPI2_SECURITY_PROFILE === '1';
+if (fapi2SecurityProfile) {
+  parConfig.requirePushedAuthorizationRequests = true;
+}
+const fapi2SecurityProfileConfig = fapi2SecurityProfile
+  ? {
+      requireIssuerAsClientAssertionAudience: true,
+      requireSenderConstrainedAccessTokens: true,
+      requireConfidentialClients: true,
+      refreshTokenRotationEnabled: false,
+    }
+  : {};
+
 // OIDC Core 1.0 §10.1.1: the signing key is generated when the isolate starts,
 // and POST /operator/signing-keys/rotate (below) rotates it while the sample
 // runs: a new key with a kid of its own signs from the next request on, and
@@ -152,7 +178,10 @@ const requestUri = {
 // production). The keys live in the isolate: wrangler dev runs one, and a
 // deployment that runs several keeps its keys in a store all of them read.
 const signingKeyId = bindings.OIDC_SIGNING_KEY_ID || 'hono-cloudflare-rs256-key';
-const signingKeys: Array<Promise<SigningKey>> = [generateSigningKey(signingKeyId)];
+const signingKeys: Array<Promise<SigningKey>> = [
+  generateSigningKey(signingKeyId),
+  ...(fapi2SecurityProfile ? [generateEs256SigningKey(`${signingKeyId}-es256`)] : []),
+];
 const signingKeyProvider = createCachedSigningKeyProvider(
   { getSigningKeys: () => Promise.all(signingKeys) },
   60_000,
@@ -210,13 +239,14 @@ applyOidc(app, {
     idTokenExpiresIn: 3600,
     refreshTokenAbsoluteLifetime: 7776000,
     accessTokenFormat: 'jwt',
-    authorizationCodeTtl: 300,
+    authorizationCodeTtl: fapi2SecurityProfile ? 60 : 300,
     allowNonPkceAuthorizationCodeFlow:
       bindings.OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW === '1',
     allowUnsignedRequestObject:
       bindings.OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT === '1',
     ...clientJwksUri,
     ...requestUri,
+    ...fapi2SecurityProfileConfig,
   },
   signingKeyProvider,
   // The generated app keeps its data in the SQL tables of db/ (--db), on the
@@ -273,6 +303,27 @@ async function generateSigningKey(keyId: string): Promise<SigningKey> {
     kid?: string;
   };
   publicJwk.alg = 'RS256';
+  publicJwk.use = 'sig';
+  publicJwk.kid = keyId;
+  return { privateKey: keyPair.privateKey, publicJwk, keyId };
+}
+
+/**
+ * Generates an ES256 key (ECDSA with P-256 and SHA-256), which signs the ID
+ * Tokens of the clients that registered idTokenSignedResponseAlg ES256.
+ */
+async function generateEs256SigningKey(keyId: string): Promise<SigningKey> {
+  const keyPair = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  ) as CryptoKeyPair;
+  const publicJwk = await crypto.subtle.exportKey('jwk', keyPair.publicKey) as JsonWebKey & {
+    alg?: string;
+    use?: string;
+    kid?: string;
+  };
+  publicJwk.alg = 'ES256';
   publicJwk.use = 'sig';
   publicJwk.kid = keyId;
   return { privateKey: keyPair.privateKey, publicJwk, keyId };

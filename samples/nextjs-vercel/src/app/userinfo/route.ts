@@ -20,6 +20,11 @@
  * protected resource (DPoP-Nonce) and rejects a proof without a nonce it
  * recently provided (use_dpop_nonce, RFC 9449 §9). The 500 for a nonce secret
  * shorter than 32 bytes carries no nonce.
+ *
+ * With the mtls extension, the (feature: mtls) block after the token is
+ * resolved lets a token bound to a client certificate (cnf x5t#S256) be used
+ * only by a request that presents that certificate: any other request is
+ * answered with 401 invalid_token (RFC 8705 §3).
  */
 import { userInfoRequestOf } from '../_oidc-provider/endpoints/userinfo/request';
 import { BEARER_CHALLENGE, type UserInfoChallenges } from '../_oidc-provider/endpoints/userinfo/response';

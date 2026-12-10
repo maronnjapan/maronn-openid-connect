@@ -1,5 +1,5 @@
 {
-  "cliVersion": "0.17.0",
+  "cliVersion": "0.18.0",
   "framework": "hono",
   "features": {
     "pkce": true,
@@ -21,7 +21,8 @@
     "rpInitiatedLogout": true,
     "dynamicClientRegistration": true,
     "googleLogin": false,
-    "dpop": false
+    "dpop": true,
+    "mtls": false
   },
   "scopes": [],
   "db": "sql",

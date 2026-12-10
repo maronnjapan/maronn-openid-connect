@@ -29,7 +29,9 @@ export const endpoint = defineEndpoint({
   initial: ['request', 'responseHeaders'],
   steps: [
     'parse-request',
+    'require-pushed-dpop-nonce',
     'authenticate-client',
+    'bind-pushed-dpop-key',
     'validate-request',
     'store-request',
     'respond',

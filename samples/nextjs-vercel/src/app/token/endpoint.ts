@@ -8,6 +8,7 @@ import { defineEndpoint } from '../_oidc-provider/endpoints/step';
  * DPoP の機能があれば、`dpop_bound_access_tokens` を登録したクライアントは、DPoP proof を送ったリクエストでだけトークンを得られる。
  * DPoP の機能があり、設定が認可サーバーに DPoP の nonce を求めるときは、`DPoP` ヘッダーのあるリクエストには、リクエストを解析した後のどのレスポンスにも次の nonce（`DPoP-Nonce`）を付け、認可サーバーが最近発行した nonce の無い DPoP proof を 400 の `use_dpop_nonce` で拒否する。
  * そのときも、`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへの 400 の `invalid_dpop_proof` と、nonce の秘密が 32 バイトより短いときの 500 には、nonce を付けない。
+ * 設定が送信者制約のあるアクセストークンだけを発行するよう求めるとき（`requireSenderConstrainedAccessTokens`）は、DPoP の鍵にもクライアント証明書にも束縛できないリクエストを 400 の `invalid_request` で拒否する。
  * 失敗したときは OAuth のエラーレスポンスで応答し、トークンレスポンスにもエラーレスポンスにも `Cache-Control: no-store` を付ける。
  *
  * @spec OIDC Core 1.0 §3.1.3
@@ -28,6 +29,7 @@ export const endpoint = defineEndpoint({
   steps: [
     'parse-request',
     'authenticate-client',
+    'require-sender-constraint',
     'dispatch-client-credentials',
     'dispatch-device-code',
     'dispatch-ciba',

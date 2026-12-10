@@ -5,6 +5,7 @@ import {
   type DynamicallyRegisteredClient,
 } from '@maronn-openid-connect/experimental/dynamic-client-registration';
 import type { ProviderConfig } from '../../../../../config';
+import { acceptedClientAuthMethods } from '../../../../../confidential-clients';
 import { supportedResponseTypes } from '../../../../../endpoints/authorize/response-type';
 import { step } from '../../../../../endpoints/step';
 import { CUSTOM_SCOPES, STANDARD_SCOPES } from '../../../../../scopes';
@@ -45,9 +46,9 @@ export type ValidateRegistrationMetadataDependencies = Pick<
  * アプリケーションの種類ごとの `redirect_uris` の制約と、`grant_types` と `response_types` の整合（RFC 7591 §2.1）も確かめる。
  *
  * 受け付ける値は、この OP が応答できるものに限る。
- * - `token_endpoint_auth_method`: 登録の設定の認証方式
+ * - `token_endpoint_auth_method`: 登録の設定の認証方式。プロバイダーの設定の `requireConfidentialClients` が `true` のときは、`none` を除く
  * - `grant_types`: 設定のグラントタイプのうち、この OP が応答するもの（`authorization_code`、生成された機能がトークンエンドポイントで応答するグラントタイプ、機能が `token` か `id_token` を含むレスポンスタイプに応答するときの `implicit`）
- * - `response_types`: `code` と生成された機能のレスポンスタイプ（ディスカバリーが公開するものと同じ）
+ * - `response_types`: `code` と生成された機能のレスポンスタイプ（ディスカバリーが公開するものと同じ。プロバイダーの設定の `requireSenderConstrainedAccessTokens` が `true` のときは、`token` を含むものを除く）
  * - `scope`: scopes.ts に独自のスコープを宣言するまではどの値でもよく、宣言したあとは標準のスコープと宣言したスコープ
  * - `id_token_signed_response_alg` と `userinfo_signed_response_alg`: 登録した署名鍵のアルゴリズム（ディスカバリーが公開するものと同じ）
  * - `jwks_uri`: 登録の設定の `acceptJwksUri` が有効なあいだ、宛先をプロバイダーの設定の `allowInsecureClientJwksUri` に照らして検査し、登録する（RFC 7591 §2）。ここでは取得しない
@@ -71,11 +72,12 @@ export function validateRegistrationMetadata(
 ): DynamicallyRegisteredClient {
   const config: DynamicClientRegistrationConfig = deps.dynamicClientRegistrationConfig;
   const providerConfig: ProviderConfig = deps.config;
-  const responseTypes = supportedResponseTypes();
+  const responseTypes = supportedResponseTypes(providerConfig);
   const requestObjectSigningAlgs = registrableRequestObjectSigningAlgs(providerConfig);
   const requestUris = requestUriRegistrationPolicyOf(providerConfig);
   const validated = validateClientMetadata(metadata, {
-    tokenEndpointAuthMethods: config.tokenEndpointAuthMethods,
+    // 機密クライアントだけを受ける設定（`requireConfidentialClients`）では、`none` の登録を受け付けない（FAPI 2.0 Security Profile §5.3.2.1）。
+    tokenEndpointAuthMethods: acceptedClientAuthMethods(providerConfig, config.tokenEndpointAuthMethods),
     grantTypes: registrableGrantTypes(config.grantTypes, responseTypes),
     responseTypes,
     scopes: registrableScopes(),

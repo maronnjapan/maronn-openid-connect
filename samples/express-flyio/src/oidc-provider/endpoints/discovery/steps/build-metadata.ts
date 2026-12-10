@@ -1,4 +1,5 @@
 import { buildProviderMetadata } from '@maronn-openid-connect/core';
+import { acceptedClientAuthMethods } from '../../../confidential-clients.js';
 import type { ProviderDependencies } from '../../../dependencies.js';
 import { features } from '../../../features/enabled.js';
 import { discoveryOf, tokenGrantsOf } from '../../../features/feature.js';
@@ -44,7 +45,8 @@ export function buildDiscoveryMetadata(
     jwksUri: `${issuer}/.well-known/jwks.json`,
     // `code` と、機能が扱うレスポンスタイプ（その機能の feature.ts の `authorize.responseTypes`）を並べる。
     // インプリシットフローは `id_token` と `id_token token` を、ハイブリッドフローは `code id_token`、`code token`、`code id_token token` を加える。
-    responseTypesSupported: supportedResponseTypes(),
+    // 送信者制約のないトークンを発行しない設定（`requireSenderConstrainedAccessTokens`）では、`token` を含むレスポンスタイプを除く。
+    responseTypesSupported: supportedResponseTypes(config),
     // 認可コードフローは、認可レスポンスをクエリで返す（OAuth 2.0 Multiple Response Type Encoding Practices §2.1、OIDC Discovery 1.0 §3）。
     // ほかのレスポンスモード（インプリシットフローとハイブリッドフローのフラグメント、`form_post`、JARM）で応答する機能は、そのモードをこの一覧に加える。
     responseModesSupported: ['query'],
@@ -97,12 +99,13 @@ export function buildDiscoveryMetadata(
     grantTypesSupported: ['authorization_code', ...tokenGrantsOf(features)],
     // `none` は、トークンエンドポイントがパブリッククライアント（`client_secret` を持たないクライアント）を受け付けることを示す（RFC 6749 §2.1、OAuth 2.1 §2.4）。
     // `private_key_jwt` は、クライアントの秘密鍵で署名したクライアントアサーションによる認証である（OIDC Core 1.0 §9、client-auth.ts）。
-    tokenEndpointAuthMethodsSupported: [
+    // 機密クライアントだけを受ける設定（`requireConfidentialClients`）では、`none` を除く（FAPI 2.0 Security Profile §5.3.2.1）。
+    tokenEndpointAuthMethodsSupported: acceptedClientAuthMethods(config, [
       'client_secret_basic',
       'client_secret_post',
       'private_key_jwt',
       'none',
-    ],
+    ]),
     // `private_key_jwt` を公開するときに必要な項目である（OIDC Discovery 1.0 §3、RFC 8414 §2）。
     // `none` は含めない。
     tokenEndpointAuthSigningAlgValuesSupported: [...config.tokenEndpointAuthSigningAlgValuesSupported],

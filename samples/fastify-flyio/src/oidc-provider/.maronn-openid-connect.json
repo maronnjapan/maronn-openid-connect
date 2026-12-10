@@ -1,5 +1,5 @@
 {
-  "cliVersion": "0.17.0",
+  "cliVersion": "0.18.0",
   "framework": "fastify",
   "features": {
     "pkce": true,
@@ -21,7 +21,8 @@
     "rpInitiatedLogout": false,
     "dynamicClientRegistration": true,
     "googleLogin": true,
-    "dpop": false
+    "dpop": false,
+    "mtls": false
   },
   "scopes": [],
   "db": "sql",

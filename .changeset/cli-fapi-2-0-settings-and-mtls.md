@@ -3,7 +3,7 @@
 ---
 
 生成する OP に、FAPI 2.0 Security Profile の認可サーバーに要る 3 つの設定と、mTLS（RFC 8705）の証明書束縛のアクセストークンと証明書によるクライアント認証（`self_signed_tls_client_auth` と `tls_client_auth`）を足す拡張機能 `mtls` を加えた。
-どの設定も既定は `false`、`mtls` は既定で無効なので、設定も `--enable mtls` もしない OP の応答は変わらない。
+どの設定も既定は `false`、`mtls` は既定で無効である。設定も `--enable mtls` もしない OP で変わるのは、登録した JWK の `x5c` を残すこと（動的クライアント登録のレスポンスの `jwks` にも出る）と、鍵の用途の既定値に `self_signed_tls_client_auth` が増えることだけである。
 生成コードは `@maronn-openid-connect/core` 0.14.0 以上を使う。
 
 **`ProviderConfig` の設定（FAPI 2.0 Security Profile §5.3.2.1）**

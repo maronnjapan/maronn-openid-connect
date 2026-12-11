@@ -42,7 +42,13 @@ core までの型の経路、feature のオン・オフ、owner block の削除�
 
 PR の base を指定して再び `build:map` を行い、同じ読み取り方で修正前後を比べる。対象の処理への道筋、必要な feature、interface の実装の橋、同型の全候補が追えるか理由付き未解決かを実データで示す。通常ビルドだけで PR の reach を検証したことにしない。
 
-共通資料と repository が求める lint、typecheck、package/app tests、CLI matrix を実行する。解析を変える場合は、直接呼出し・interface 実装・callback 登録と実行・匿名契約・型不明の context・初期化を区別する意味のある検査を用意する。モデルを変えたら表示と出力検査も更新する。
+共通資料と repository が求める lint、typecheck、package/app tests、CLI matrix を実行する。
+
+PR を出す前、および PR に push する前に、`pnpm run test:map-job` を通す。CI の `map` ジョブだけが落とす検査を、手元で同じコマンドで走らせるものである。テストごとの到達を計り直し（`work/test-reports`）、base と比べた地図をビルドして、変更の説明と関連するテストを検査し、地図の型検査・テスト・E2E を走らせる。lint、typecheck、`pnpm test` は到達を計らず、地図もビルドしないので、これらが通っても `map` ジョブは落ち得る。PR の base が `main` でなければ `--base origin/<base>` を渡す。落ちた段を直した後は `--from <段>` で続きから走らせる。計測の後にテストか実装を変えたら、`--from measure` で計り直す。使い方と CI との違い（OP の E2E の到達は `--e2e` を付けたときだけ計る、など）は `.github/scripts/map-job.mjs` の先頭にある。
+
+関連するテストの検査が落ちたら、その関数を通るテストを足すか変える。テストを変えないと判断したときだけ、変更メモのその関数の節に `テストを変えない理由:` を書く。検査を通すためにテストを飛ばさない。変えた覚えのない多数の関数が一度に落ちるときは、変更ではなく計測か解析を疑い、落ちた関数の到達（`work/test-reports/reach/`）を読む。
+
+解析を変える場合は、直接呼出し・interface 実装・callback 登録と実行・匿名契約・型不明の context・初期化を区別する意味のある検査を用意する。モデルを変えたら表示と出力検査も更新する。
 
 検査が通った後は、新しい変更や未解決の懸念がない限り同じ検査を繰り返さない。失敗・未実行・環境制限を報告から落とさない。
 

@@ -59,6 +59,14 @@ pnpm --filter "./apps/*" test
 pnpm --filter @maronn-openid-connect/cli test:matrix
 ```
 
+```sh
+pnpm run test:map-job
+```
+
+`pnpm run test:map-job`（`.github/scripts/map-job.mjs`）は、CI の `map` ジョブだけが落とす検査を、手元で CI と同じコマンドで走らせる。段は `build`（ライブラリのビルド）、`measure`（`MARONN_REACH=1` でテストごとの到達を `work/test-reports` に計る）、`map`（`MAP_BASE`、`MAP_HISTORY_BASE`、`MAP_TEST_REPORTS` を渡した `build:map`。変更の説明と、関連するテストの検査を含む）、`map-checks`（地図の型検査とテスト）、`map-e2e`（地図の E2E）である。`--base <ref>` で比べる先を、`--from <段>` と `--to <段>` で走らせる範囲を選ぶ。`--e2e` を付けると OP の E2E の到達も計る。付けないとき、到達の無い E2E のテストはリクエストするエンドポイントで関連を決めるので、E2E のテストだけを関連するテストにした変更は CI のほうが厳しく見る。地図の E2E は Playwright の Chromium を使い、その版を落とせない機械では `MAP_E2E_CHROMIUM` に機械にある Chromium の実行ファイルを渡す。段のコマンドが `ci.yml` と同じであることは `pnpm run test:ci-gate` が確かめる。
+
+`MAP_TEST_REPORTS` を渡さない `build:map` は、計った到達を使わない。関連するテストを、テストがリクエストするエンドポイントだけで決めるので、CI より緩い。PR の検査の根拠にするのは、計った報告を渡したビルドである。
+
 必要な検査は変更範囲と repository の規則から決める。ソースを変えた検査を、その変更前の成功だけで代用しない。成功・失敗・未実行・環境で実行不可を分け、失敗した出力と原因を残す。ローカルの成功を GitHub Actions の成功や、ブラウザ E2E・外部 OIDF 実環境テストの成功として報告しない。
 
 OP のコードは、フレームワークに触れてよい「縁」（`pipeline.ts`、`page.ts(x)`、マッパーの `request.ts`、`app.ts`、Next.js の `route.ts` と `provider.ts` など）と、触れない「共有」（ステップ、その下の関数、機能のロジック、ストア、リゾルバ）に分かれる。共有側の関数は、フレームワークのコンテキストも `Request` / `Response` / `Headers` / `FormData` も受け取らず、型の付いた依存（`ProviderDependencies` の `Pick`）と取り出し済みの値を受け取り、値かレスポンスの記述（`EndpointResponse`）を返す。共有側のファイルは Hono と Next.js の二つのツリーに同じ内容で置き、エンドポイントの `endpoint.ts` と step id の並びも揃える。`node .github/scripts/lint-provider-layers.mjs` が検査する。許可リスト（`.github/scripts/provider-layers-allowlist.json`）は空で、新しいファイルを足して通さない。層の定義は `apps/map/docs/design-provider-logic-off-the-framework.md` にある。

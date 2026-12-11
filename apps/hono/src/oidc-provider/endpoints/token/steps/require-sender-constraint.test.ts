@@ -166,10 +166,10 @@ describe('requireSenderConstraint', () => {
       ['a binding and the setting on', true, binding],
       ['a binding and the setting off', false, binding],
       ['no binding and the setting off', false, undefined],
-    ])('should accept %s', (_name, required, tokenBinding) => {
+    ])('should return the binding it was given for %s', (_name, required, tokenBinding) => {
       const deps = { config: { requireSenderConstrainedAccessTokens: required } as ProviderConfig };
 
-      expect(() => requireSenderConstraint(deps, tokenBinding)).not.toThrow();
+      expect(requireSenderConstraint(deps, tokenBinding)).toBe(tokenBinding);
     });
   });
 });

@@ -19,7 +19,7 @@ export const meta = step({
   spec: 'RFC 8705 §3 / §3.1 / §3.4',
   function: 'bindClientCertificate',
   consumes: ['request', 'tokenClient'],
-  produces: ['tokenBinding'],
+  produces: ['certificateTokenBinding'],
   removable: false,
   after: ['authenticate-client'],
   before: ['verify-dpop-proof', 'dispatch-client-credentials', 'dispatch-id-jag-issuance', 'validate-grant-type'],

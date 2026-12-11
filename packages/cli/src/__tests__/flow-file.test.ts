@@ -437,7 +437,8 @@ describe('resolveFlowSelection', () => {
       ]);
     });
 
-    // FAPI 2.0 Security Profile §5.3.2.1: the check that the tokens are sender-constrained stays before every grant that issues an access token.
+    // FAPI 2.0 Security Profile §5.3.2.1: the check that the tokens are sender-constrained stays before every grant
+    // that issues an access token. Such a grant reads the binding the check hands on, so it cannot come first.
     it('should reject moving the sender constraint check after a grant that issues an access token', () => {
       const doc = document();
       const token = endpointOf(doc, 'token');
@@ -445,7 +446,20 @@ describe('resolveFlowSelection', () => {
       ids.splice(ids.indexOf('dispatch-client-credentials') + 1, 0, 'require-sender-constraint');
       (token as unknown as { steps: string[] }).steps = ids;
       expect(() => resolveFlowSelection(doc)).toThrow(
-        'endpoint "token": step "require-sender-constraint" must come before step "dispatch-client-credentials"',
+        'endpoint "token": step "dispatch-client-credentials" reads "tokenBinding", which no earlier step produces (produced by "require-sender-constraint")',
+      );
+    });
+
+    // The bound of the check itself: without a grant a feature answers, nothing before the validation of the grant
+    // type reads the binding, and the check still stays before it.
+    it('should reject moving the sender constraint check after the validation of the grant type', () => {
+      const doc = document({ features: { ...DEFAULT_FEATURES, clientCredentials: false } });
+      const token = endpointOf(doc, 'token');
+      const ids = token.steps.map((s) => s.id).filter((id) => id !== 'require-sender-constraint');
+      ids.splice(ids.indexOf('validate-grant-type') + 1, 0, 'require-sender-constraint');
+      (token as unknown as { steps: string[] }).steps = ids;
+      expect(() => resolveFlowSelection(doc)).toThrow(
+        'endpoint "token": step "require-sender-constraint" must come before step "validate-grant-type"',
       );
     });
 

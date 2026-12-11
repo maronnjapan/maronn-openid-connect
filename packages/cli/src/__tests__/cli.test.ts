@@ -545,7 +545,7 @@ describe('run', () => {
       ).toEqual([]);
       expect(enabled).toContain("import { mtls } from './mtls/feature.js';\n");
       expect(enabled.endsWith('  mtls,\n];\n')).toBe(true);
-      expect(tokenPipeline).toContain('tokenBinding ??= await bindClientCertificate(mtlsRequestOf(request), tokenClient);');
+      expect(tokenPipeline).toContain('const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);');
       expect(userinfoPipeline).toContain('await verifyCertificateBoundUserInfoAccess(tokenInfo, mtlsRequestOf(request));');
       expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.mtls).toBe(true);
     });
@@ -562,11 +562,12 @@ describe('run', () => {
       ).toEqual([]);
       expect(list).toContain("import { mtls } from './mtls/feature';\n");
       expect(readFileSync(join(outputDir, 'token', 'route.ts'), 'utf-8')).toContain(
-        'tokenBinding ??= await bindClientCertificate(mtlsRequestOf(request), tokenClient);',
+        'const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);',
       );
     });
 
-    it('should leave features/mtls/ and its blocks out by default, and keep the token binding declared', () => {
+    // Without the features that bind tokens their blocks leave no binding, and the tokens are Bearer tokens.
+    it('should leave features/mtls/ and its blocks out by default, and decide the token binding from no binding', () => {
       const outputDir = generatedInto(['hono']);
       const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
 
@@ -574,8 +575,9 @@ describe('run', () => {
       expect(readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8')).not.toContain('mtls');
       expect(tokenPipeline).not.toContain('bindClientCertificate');
       expect(tokenPipeline).not.toContain('authenticateMtlsTokenClient');
-      expect(tokenPipeline).toContain('let tokenBinding: TokenBinding | undefined;');
-      expect(tokenPipeline).toContain('requireSenderConstraint(deps, tokenBinding);');
+      expect(tokenPipeline).toContain('const certificateTokenBinding = undefined;');
+      expect(tokenPipeline).toContain('const dpopTokenBinding = undefined;');
+      expect(tokenPipeline).toContain('const tokenBinding = requireSenderConstraint(deps, certificateTokenBinding ?? dpopTokenBinding);');
       expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.mtls).toBe(false);
     });
 
@@ -638,7 +640,7 @@ describe('run', () => {
 
       expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeGreaterThan(0);
       expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeLessThan(tokenPipeline.indexOf('[verify-dpop-proof]'));
-      expect(tokenPipeline).toContain('tokenBinding ??= dpopTokenBinding;');
+      expect(tokenPipeline).toContain('const tokenBinding = requireSenderConstraint(deps, certificateTokenBinding ?? dpopTokenBinding);');
     });
   });
 

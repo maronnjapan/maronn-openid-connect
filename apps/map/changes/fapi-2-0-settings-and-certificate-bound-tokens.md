@@ -91,7 +91,9 @@ FAPI 2.0 Security Profile の認可サーバーとして OP を動かすのに�
 
 ## requireSenderConstraint <!-- hono:oidc-provider/endpoints/token/steps/require-sender-constraint.ts#requireSenderConstraint nextjs:app/_oidc-provider/endpoints/token/steps/require-sender-constraint.ts#requireSenderConstraint -->
 
-`requireSenderConstrainedAccessTokens` が `true` のときに、束縛の決まらなかったトークンリクエストを `invalid_request` で拒否するステップを足した。
+`requireSenderConstrainedAccessTokens` が `true` のときに、束縛の決まらなかったトークンリクエストを `invalid_request` で拒否するステップを足した。拒否しなければ、受け取った束縛をそのまま返す。
+
+- 返した値が、発行するトークンの束縛（`tokenBinding`）になる。トークンエンドポイントは、束縛を決めるブロックの値のうち先のものをこのステップに渡し、戻り値を後のステップへ渡す。束縛を確かめるステップが束縛を渡すので、確かめる前の値を読むグラントを前に置けない（`--flow` の並べ替えは、読む値をつくるステップが前に無い並びを拒否する）
 
 - 機能のステップではなく、トークンエンドポイントのステップにした。束縛を決める機能は二つ（`mtls` と `dpop`）あり、どちらの機能にも属さない検査だからである
 - 束縛を決めるブロックの後、どのグラントよりも前に置いたので、機能が答えるグラント（client_credentials、トークン交換、デバイスコード、CIBA）にも効く
@@ -102,18 +104,20 @@ FAPI 2.0 Security Profile の認可サーバーとして OP を動かすのに�
 
 ## token <!-- hono:oidc-provider/endpoints/token/pipeline.ts#token nextjs:app/token/route.ts#token -->
 
-発行するトークンの束縛（`tokenBinding`）を、DPoP のブロックが作る値から、束縛を決めるブロックが順に埋める変数に変えた。そのうえで、`mtls` のブロックと `[require-sender-constraint]` を足した。
+発行するトークンの束縛（`tokenBinding`）を、DPoP のブロックが作る値から、束縛を決めるブロックの値のうち先のものに変えた。そのうえで、`mtls` のブロックと `[require-sender-constraint]` を足した。
 
-- 束縛を決める機能が二つになったので、`let tokenBinding` を先に宣言し、各ブロックが `??=` で埋める。先に決めたブロックが勝ち、後のブロックは変えない
+- 束縛を決める機能が二つになったので、ブロックごとに値を受け取る（`mtls` のブロックの `certificateTokenBinding`、DPoP のブロックの `dpopTokenBinding`）。`[require-sender-constraint]` のブロックが `certificateTokenBinding ?? dpopTokenBinding` を確かめて、`tokenBinding` として返す。先に決めたブロックが勝つ
+- はじめは、`try` の前に `let tokenBinding` を宣言し、各ブロックが `??=` で埋める形にした。この形では、ステップを呼ばない文がパイプラインの先頭に立ち、地図の流れの最初の場面が、中に入れる呼び出しの無い場面になった（地図の E2E がここで落ちた）。ほかのブロックと同じ、ステップの戻り値を `const` で受け取る形に直した
+- 機能を持たない生成物では、消えたブロックの値を後のブロックが読むので、CLI が `const certificateTokenBinding = undefined;` と `const dpopTokenBinding = undefined;` を置く
 - 並びは、クライアントの認証、`[bind-client-certificate]`、DPoP のブロック、`[require-sender-constraint]`、グラントの順である。証明書束縛を登録したクライアントが `DPoP` ヘッダーを送ったリクエストは、DPoP proof を検査する前に `mtls` のブロックが拒否する
 - どちらの束縛も登録していないクライアントが証明書と DPoP proof の両方を提示したときは、`mtls` のブロックが何も決めないので、DPoP の鍵に束縛される。証明書だけを提示したときは束縛されない
-- `mtls` も `dpop` も無い OP では、`tokenBinding` は `undefined` のままで、発行されるのは前と同じ Bearer トークンである
+- `mtls` も `dpop` も無い OP では、`tokenBinding` は `undefined` で、発行されるのは前と同じ Bearer トークンである
 
 ## verifyDpopTokenRequest <!-- hono:oidc-provider/features/dpop/steps/verify-dpop-proof.ts#verifyDpopTokenRequest nextjs:app/_oidc-provider/features/dpop/steps/verify-dpop-proof.ts#verifyDpopTokenRequest -->
 
 返す値の名前を `tokenBinding` から `dpopTokenBinding` に変えた。
 
-- トークンエンドポイントの `tokenBinding` は、複数の機能が埋める変数になった。このステップが返すのは「DPoP の機能が決めた束縛」なので、名前で区別する
+- トークンエンドポイントの `tokenBinding` は、複数の機能の値から選ぶ値になった。このステップが返すのは「DPoP の機能が決めた束縛」なので、名前で区別する。ステップのメタの `produces` も `dpopTokenBinding` にした
 - 検査の中身と返す束縛の値は変えていない
 
 ## endpointUrisOf <!-- hono:oidc-provider/features/dpop/proof.ts#endpointUrisOf nextjs:app/_oidc-provider/features/dpop/proof.ts#endpointUrisOf -->
@@ -261,6 +265,7 @@ DPoP proof の `htu` に、そのエンドポイントの mTLS 用の別名の U
 
 トークンエンドポイントの `mtls` のステップとして足した。証明書束縛を登録したクライアントのリクエストを確かめ、束縛の値を返す。
 
+- トークンエンドポイントは、戻り値を `certificateTokenBinding` で受け取る（ステップのメタの `produces`）。発行するトークンの束縛（`tokenBinding`）にするのは、`[require-sender-constraint]` のブロックである
 - 登録していないクライアントには `undefined` を返し、何も確かめない。束縛は後のブロック（DPoP の機能）がこれまでどおり決める
 - 確かめる順は、`DPoP` ヘッダーが無いこと、証明書があること、である。両方を欠いたリクエストには、`DPoP` ヘッダーのエラーを先に返す
 - どのグラントよりも前に実行するので、client_credentials などのトークンも同じ証明書に束縛する

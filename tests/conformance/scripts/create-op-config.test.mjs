@@ -962,11 +962,11 @@ describe('opTestPlan', () => {
       ]);
     });
 
-    // The OP of the run rejects a token request without a DPoP proof with
-    // invalid_request (requireSenderConstrainedAccessTokens), which
-    // fapi2-security-profile-final-ensure-holder-of-key-required accepts; a
-    // client that registered dpop_bound_access_tokens would get
-    // invalid_dpop_proof, which it does not.
+    // The run checks the setting of the OP, not the registration of a
+    // client: without dpop_bound_access_tokens, a token request without a
+    // DPoP proof is rejected by requireSenderConstrainedAccessTokens alone
+    // (invalid_request), which is what
+    // fapi2-security-profile-final-ensure-holder-of-key-required then sees.
     it('should not register dpop_bound_access_tokens on the clients', () => {
       const artifacts = createOpConformanceArtifacts({ plan: 'fapi2' });
 

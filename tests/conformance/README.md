@@ -229,9 +229,10 @@ Suite は、この秘密鍵でクライアントアサーションに署名し�
 `resource.resourceUrl` は UserInfo エンドポイントです。
 
 クライアントに `dpop_bound_access_tokens` は登録しません。
-`fapi2-security-profile-final-ensure-holder-of-key-required` は、DPoP proof の無いトークンリクエストへのエラーとして `invalid_request` と `invalid_grant` だけを受け付けます（Suite の `CheckTokenEndpointReturnedInvalidGrantOrRequestError`）。
-OP は、`requireSenderConstrainedAccessTokens` で `invalid_request` を返します。
-`dpop_bound_access_tokens` を登録したクライアントには `invalid_dpop_proof` を返すので、登録するとこの module が失敗します。
+クライアントごとの登録ではなく、OP の設定（`requireSenderConstrainedAccessTokens`）が束縛の無いトークンリクエストを拒否することを、この実行で確かめるためです。
+`fapi2-security-profile-final-ensure-holder-of-key-required` は、DPoP proof の無いトークンリクエストへのエラーとして、400 の `invalid_request`、`invalid_grant`、`invalid_dpop_proof` を受け付けます（Suite の `CheckTokenEndpointReturnedInvalidRequestGrantOrDPopProofError`）。
+OP は、この設定で `invalid_request` を返します。
+`dpop_bound_access_tokens` を登録したクライアントには `invalid_dpop_proof` を返し、これも module が受け付けるエラーです。
 
 ### module
 

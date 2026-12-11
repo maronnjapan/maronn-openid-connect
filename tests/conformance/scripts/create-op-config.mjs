@@ -569,12 +569,15 @@ export const FAPI2_CLIENT_PUBLIC_JWKS = FAPI2_CLIENT_PRIVATE_JWKS.map(({ d: _d, 
  * signed with ES256. client2 is the client the plan checks the binding of
  * codes, request_uris and refresh tokens against.
  *
- * dpop_bound_access_tokens is not registered: the OP of the run issues only
- * sender-constrained access tokens (requireSenderConstrainedAccessTokens), so
- * it answers a token request without a DPoP proof with invalid_request, one of
- * the two errors fapi2-security-profile-final-ensure-holder-of-key-required
- * accepts (the other is invalid_grant). A client that registered
- * dpop_bound_access_tokens gets invalid_dpop_proof, which the module fails.
+ * dpop_bound_access_tokens is not registered, so the run checks the setting
+ * of the OP rather than the registration of a client: the OP of the run
+ * issues only sender-constrained access tokens
+ * (requireSenderConstrainedAccessTokens) and answers a token request without
+ * a DPoP proof with invalid_request.
+ * fapi2-security-profile-final-ensure-holder-of-key-required accepts
+ * invalid_request, invalid_grant and invalid_dpop_proof (each with 400), so
+ * a client that registered dpop_bound_access_tokens, which gets
+ * invalid_dpop_proof, would pass it too.
  */
 const FAPI2_OP_CLIENTS = [
   {

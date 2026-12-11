@@ -6,6 +6,7 @@ assessment: spec-defined
 specs:
   - RFC 8705 §2.1
   - RFC 8705 §2.1.2
+focus: [register, refuse, rejected]
 tests:
   - 'apps/hono/src/oidc-provider/features/mtls/steps/validate-mtls-client-metadata.test.ts › registerMtlsClientMetadata for a client of tls_client_auth › should refuse a registration with %s with an uncacheable 400 invalid_client_metadata, and store nothing'
   - 'apps/hono/src/oidc-provider/features/mtls/steps/validate-mtls-client-metadata.test.ts › registerMtlsClientMetadata for a client of tls_client_auth › should refuse a subject that is %s'
@@ -18,7 +19,41 @@ tests:
   - 'apps/hono/src/oidc-provider/features/mtls/subject.test.ts › presentsRegisteredSubject › should return false for a client that registered two subjects, although the certificate has both'
   - 'apps/hono/src/oidc-provider/features/mtls/steps/authenticate-mtls-client.test.ts › POST /token with tls_client_auth › should answer invalid_client to a client %s'
   - 'apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts › POST /register of a client of tls_client_auth › should refuse a registration with %s'
+prs: [305]
 ---
+
+## このページを読む目的
+
+`tls_client_auth` のクライアントが、主体をちょうど一つ登録していないときに、OP が何をするかを決めたページです。
+[親の方針](../) の動的クライアント登録のステップは、主体のメタデータが一つも無い登録と、二つ以上ある登録を拒否します。
+設定やデータベースに登録したクライアントは、登録のときには検査されず、認証のときに通りません。
+その扱いが、RFC 8705 の条文からどう決まるかを示します。
+
+## 判断してほしいこと
+
+このケースは、仕様が決めていて選ぶ余地が無いと見立て、合意を待たずに実装しました。
+人の確認はまだです。
+条文の読み方と実装が合っているかを、次の点で確かめてください。
+
+- RFC 8705 §2.1.2 の「ちょうど一つを使わなければならない」から、動的クライアント登録が、主体のメタデータが一つも無い登録と二つ以上ある登録を、400 の `invalid_client_metadata` で拒否すること。
+- 設定やデータベースに登録したクライアントが、主体をちょうど一つ持たないときは、登録のときではなく、認証のときに `invalid_client`（401）で拒否すること。
+
+次の点は、実装のときに足したものです。
+これでよいかも見てください。
+
+- 主体の値が空でない文字列でない登録と、`tls_client_auth_san_ip` が IP アドレスとして読めない登録も、400 の `invalid_client_metadata` で拒否する。
+- `token_endpoint_auth_method` が `tls_client_auth` でない登録では、主体のメタデータを読まず、登録に残さない。
+
+## いま見ているところ
+
+図の最初の分かれ道「登録する主体は、SAN の 4 種類のどれか一つか」と「登録を拒否する」、それに、認証の流れの終わりの「結果を渡さない」です。
+この検討は、親の方針の `registeredSubjectMetadataOf()` から出てきました。
+この関数は、`tls_client_auth` の登録の 4 つのメタデータを一つずつ検証し、検証を通った値がちょうど一つでなければ、登録できない理由を返します。
+ステップは、その理由を、400 の `invalid_client_metadata` のレスポンスにします。
+設定やデータベースに登録したクライアントは、このステップを通りません。
+そのクライアントの主体は、認証のときに `registeredCertificateSubjectOf()` が読みます。
+この関数は、値を持つ種類がちょうど一つでなければ主体を返さないので、照合の結果が無いまま、図の「結果を渡さない」へ進みます。
+コードは、方針 [チェーンの検証の結果と SAN を、登録した主体と照合する](../../match-subject/) が示しています。
 
 ## したこと
 
@@ -33,10 +68,24 @@ tests:
 
 ## 根拠
 
+実装しているのは、`tls_client_auth` のクライアントの主体が、ちょうど一つであることを確かめる検査です。
+検査は、動的クライアント登録のときと、認証のときの 2 か所にあります。
+これを決めるには、仕様で 2 つのことを確かめる必要がありました。
+一つのクライアントに使う主体はいくつなのか、クライアントは主体をどう登録するのか、の 2 つです。
+
+**なぜこの条文を引くか**：まず、一つのクライアントの認証に使う主体が、いくつなのかを確かめます。
+PKI の方法を定める §2.1 が、これを書いています。
+
 > Only one subject name value of any type is used for each
 > client.
 >
 > — RFC 8705 §2.1
+
+**この条文から決まること**：クライアントごとに使う主体の値は、種類を問わず、一つだけです。
+二つ以上の主体を登録して、そのどれかと一致すればよい、という照合はしません。
+
+**なぜこの条文を引くか**：次に、クライアントが主体をどう登録するのかを確かめます。
+主体のメタデータと、その使い方を定めるのは §2.1.2 です。
 
 > A client using the
 > "tls_client_auth" authentication method MUST use exactly one of the
@@ -46,17 +95,13 @@ tests:
 >
 > — RFC 8705 §2.1.2
 
-RFC 8705 は、クライアントごとの主体を一つだけとし、メタデータをちょうど一つ使うことを MUST で定めています。一つも無ければ照合する値が無く、二つ以上あればどれを期待するかが決まらないので、どちらも認証を成功させられません。選ぶ余地はありません。
+**この条文から決まること**：`tls_client_auth` のクライアントは、主体のメタデータのうち、ちょうど一つを使わなければなりません（MUST）。
+そのメタデータが、認可サーバーが証明書に期待する主体の値を表します。
 
-## 実装
-
-登録のときは動的クライアント登録のブロック `[validate-mtls-client-metadata]` が、認証のときは主体を読む関数が、主体がちょうど一つであることを確かめます。
-
-- `apps/hono/src/oidc-provider/features/mtls/steps/validate-mtls-client-metadata.ts` の `registeredSubjectMetadataOf()` が、`token_endpoint_auth_method` が `tls_client_auth` の登録で、4 つのメタデータの値を検証します。空でない文字列でない値と、`parseIpAddress()` が読めない `tls_client_auth_san_ip` には、登録できない理由を返します。検証を通った値が一つも無いとき、二つ以上あるときも、理由を返します。ちょうど一つなら、その値を登録するメタデータとして返します。
-- 同じファイルの `registerMtlsClientMetadata()` が、理由があれば 400 の `invalid_client_metadata` のレスポンスにし、無ければ主体のメタデータを `client.metadata` に同じ名前で入れます。ほかの認証方式の登録では、主体のメタデータを入れません（`apps/hono/src/oidc-provider/features/mtls/steps/validate-mtls-client-metadata.ts`）。
-- `apps/hono/src/oidc-provider/features/mtls/subject.ts` の `registeredCertificateSubjectOf()` が、認証のときに、クライアントの `RegisteredClient` のメンバーと、登録したメタデータ（`registrationMetadata`）から主体を集めます。値を持つ種類がちょうど一つでないときと、その値が空でない文字列でないときは、`undefined` を返します。
-- 同じファイルの `presentsRegisteredSubject()` が、主体が `undefined` のクライアントに `false` を返すので、証明書がどの値と一致していても認証されません（`apps/hono/src/oidc-provider/features/mtls/subject.ts`）。
-- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls/subject.ts` と `apps/nextjs/src/app/_oidc-provider/features/mtls/steps/validate-mtls-client-metadata.ts` に持ちます。
+2 つを合わせて読みます。
+RFC 8705 は、クライアントごとの主体を一つだけとし、メタデータをちょうど一つ使うことを MUST で定めています。
+一つも無ければ照合する値が無く、二つ以上あればどれを期待するかが決まらないので、どちらも認証を成功させられません。
+選ぶ余地はありません。
 
 ## 確かめ方
 
@@ -72,4 +117,4 @@ RFC 8705 は、クライアントごとの主体を一つだけとし、メタ�
 
 - mTLS の実装を始めたブランチで、この記録を足した。
 - 同じブランチで実装した。実装のときに、値の形（空でない文字列、IP アドレスとして読めること）の検査と、ほかの認証方式の登録では主体のメタデータを読まないことを足した。
-- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。
+- 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、この記録を実装方針「主体のメタデータを登録する」の下へ移し、読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、合意は変えていない。

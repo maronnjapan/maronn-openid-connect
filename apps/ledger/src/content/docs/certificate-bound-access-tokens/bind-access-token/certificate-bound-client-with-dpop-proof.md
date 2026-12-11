@@ -6,11 +6,42 @@ assessment: needs-choice
 specs:
   - RFC 8705 §3.4
   - RFC 9449 §5
+focus: [noDpop, tokenError]
 tests:
   - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client registered for certificate-bound access tokens › should reject a token request with a DPoP proof %s as invalid_request'
   - 'apps/nextjs/src/app/token/route.test.ts › POST /token of a client registered for certificate-bound access tokens › should reject a request with a DPoP proof as invalid_request'
 agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A（invalid_request で拒否する） }
+prs: [305]
 ---
+
+## このページを読む目的
+
+証明書束縛を登録したクライアントが、DPoP proof を付けてトークンを求めたときに、OP が何をするかを決めたページです。
+この対応で、OP は、トークンを束縛する方法を、証明書と DPoP の 2 つ持つことになりました。
+登録は証明書、リクエストは DPoP、という食い違いをどう扱うかが、ここで決まります。
+どちらの仕様もこの組み合わせを書いていないので、人と合意して決めました。
+
+## 判断してほしいこと
+
+このケースは、実装の前に「案 A（invalid_request で拒否する）」で合意しています。
+読み返して、次の点が合意したときの理解と合っているかを確かめてください。
+
+- 証明書束縛を登録したクライアントの、DPoP proof ありのトークンリクエストは、400 の `invalid_request` で拒否する。
+- クライアント証明書を一緒に提示していても、提示していなくても拒否する。
+
+次の点は、合意の節に書いた言葉には無く、実装で決めたことです。
+この扱いでよいかも確かめてください。
+
+- `DPoP` ヘッダーは、あるかどうかだけを見る。DPoP proof として正しいかは確かめない。
+- DPoP の機能を持たない OP でも、同じに拒否する。
+- 証明書も無いリクエストには、`DPoP` ヘッダーのエラーを先に返す。
+
+## いま見ているところ
+
+図の「DPoP ヘッダーが無いか」の分かれ道と、その先の「400 invalid_request を返す」です。
+[方針 2](../) の `bindClientCertificate()` は、証明書束縛を登録したクライアントのリクエストで、証明書を読む前に `rejectDpopProofOfCertificateBoundClient()` を呼びます。
+この関数は、`DPoP` ヘッダーの値が `null` でなければ、`invalid_request` のエラーを投げます。
+このケースは、その拒否を決めた検討です。
 
 ## したこと
 
@@ -22,6 +53,12 @@ agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A�
 
 ## 根拠
 
+実装しているのは、証明書束縛を登録したクライアントの、`DPoP` ヘッダーのあるトークンリクエストへの応答です。
+これを決めるには、証明書束縛と DPoP のそれぞれの仕様が、この組み合わせをどう扱うとしているかを確かめる必要がありました。
+
+**なぜこの条文を引くか**：まず、証明書束縛を登録することが、何を意味するかを確かめます。
+クライアントのメタデータを定めるのは、RFC 8705 §3.4 です。
+
 > tls_client_certificate_bound_access_tokens
 >    OPTIONAL.  Boolean value used to indicate the client's intention
 >    to use mutual-TLS client certificate-bound access tokens.  If
@@ -29,29 +66,32 @@ agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A�
 >
 > — RFC 8705 §3.4
 
+**この条文から決まること**：このメタデータは、証明書束縛のトークンを使うという、クライアントの意思を表します。
+その意思を表したクライアントが DPoP proof を送ったときの扱いは、書かれていません。
+
+**なぜこの条文を引くか**：次に、DPoP の側が、認可サーバーに DPoP への束縛を求めているかを確かめます。
+DPoP のアクセストークンのリクエストを定めるのは、RFC 9449 §5 です。
+
 > An authorization server MAY elect to issue access tokens that are not
 > DPoP bound, which is signaled to the client with a value of Bearer in
 > the token_type parameter of the access token response per [RFC6750].
 >
 > — RFC 9449 §5
 
-RFC 8705 と RFC 9449 のどちらも、証明書束縛を登録したクライアントが DPoP proof を送ったときの扱いを書いていません。RFC 9449 §5 は、DPoP proof を受け取っても DPoP に束縛しないトークンを発行してよいとしているので、DPoP proof を使わずに証明書へ束縛する道もあります。そのため、選ぶ余地があります。
+**この条文から決まること**：認可サーバーは、DPoP に束縛しないアクセストークンを発行することを選べます（MAY）。
+そのときは、`token_type` を `Bearer` にして、クライアントに知らせます。
+DPoP proof を受け取っても DPoP に束縛しないトークンを発行してよいので、DPoP proof を使わずに証明書へ束縛する道もあります。
+証明書束縛を登録したクライアントについての決まりは、この条文にもありません。
+
+2 つの条文を合わせて読んでも、証明書束縛を登録したクライアントが DPoP proof を送ったときの扱いは決まりません。
+RFC 8705 と RFC 9449 のどちらも、その扱いを書いていないからです。
+そのため、選ぶ余地があります。
 
 ## 比べた案
 
 - **案 A（推奨）**：`invalid_request` で拒否する。登録と提示が食い違うことを、クライアントがすぐに知る。DPoP のつもりで送ったクライアントに、`token_type` が `Bearer` の証明書束縛のトークンが届く食い違いが起きない。DPoP proof を常に送るクライアントは、証明書束縛を登録できない。
 - **案 B**：DPoP proof を使わず、証明書に束縛する。RFC 9449 §5 が認める扱いで、どちらも送るクライアントがそのまま動く。使わない DPoP proof を検証するかどうかを決める必要があり、クライアントは設定の誤りに気づきにくい。
 - **案 C**：証明書と DPoP の鍵の両方に束縛する（`cnf` に `x5t#S256` と `jkt`）。UserInfo などの保護リソースが両方を確かめる必要があり、`token_type` の扱いも複雑になる。FAPI 2.0 は一方だけを求める。
-
-## 実装
-
-トークンエンドポイントのブロック `[bind-client-certificate]` が、証明書を読む前に拒否します。
-
-- `apps/hono/src/oidc-provider/features/mtls/request.ts` の `mtlsRequestOf()` が、`DPoP` ヘッダーの値を取り出します。ヘッダーが無ければ `null` にします。DPoP の機能のファイルは import しません。
-- `apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.ts` の `bindClientCertificate()` が、証明書束縛を登録したクライアントのリクエストで、最初に `rejectDpopProofOfCertificateBoundClient()` を呼びます。証明書があるかどうかは、その後に確かめます。
-- `apps/hono/src/oidc-provider/features/mtls/binding.ts` の `rejectDpopProofOfCertificateBoundClient()` が、値が `null` でなければ `invalid_request` の `MtlsError` を投げます。値の中身は読みません。
-- `apps/hono/src/oidc-provider/features/mtls/error-responses.ts` の `tokenEndpointErrorOf()` が、それを 400 の `TokenEndpointError` に変えます。
-- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls` に持ち、`apps/nextjs/src/app/token/route.ts` の同じブロックから呼びます。
 
 ## 確かめ方
 
@@ -69,4 +109,4 @@ RFC 8705 と RFC 9449 のどちらも、証明書束縛を登録したクライ�
   - 2026-12-06：会話で個別に「案 A（invalid_request で拒否する）」で合意した。DPoP との併用ルールをメモの表のとおりにし、拒否は invalid_request で返す案に、「書いていることはそれでよい」と答えた。メモの表は、証明書束縛を登録したクライアントの DPoP proof 付きのリクエストを、証明書の有無によらず拒否としている。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - DPoP proof を送ったリクエストの拒否を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
-- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。
+- 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、この記録を実装方針「トークンエンドポイントで、アクセストークンを証明書に束縛する」の下へ移し、読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。

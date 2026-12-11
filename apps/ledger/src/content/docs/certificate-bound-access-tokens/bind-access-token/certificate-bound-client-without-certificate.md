@@ -6,24 +6,59 @@ assessment: needs-choice
 specs:
   - RFC 8705 §3.4
   - RFC 6749 §5.2
+focus: [hasCert, tokenError]
 tests:
   - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client registered for certificate-bound access tokens › should reject a token request with %s as invalid_request, and issue nothing'
   - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client registered for certificate-bound access tokens › should answer a failed client authentication before the missing certificate'
   - 'apps/nextjs/src/app/token/route.test.ts › POST /token of a client registered for certificate-bound access tokens › should reject a request without a client certificate as invalid_request'
 agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A（拒否する）、エラーコードは invalid_request }
+prs: [305]
 ---
+
+## このページを読む目的
+
+証明書束縛を登録したクライアントが、証明書を提示せずにトークンを求めたときに、OP が何をするかを決めたページです。
+束縛を登録したクライアントに、束縛していないトークンを発行してよいかどうかが、ここで決まります。
+RFC 8705 は、エラーを返すか発行するかを認可サーバーに任せているので、人と合意して決めました。
+
+## 判断してほしいこと
+
+このケースは、実装の前に「案 A（拒否する）、エラーコードは invalid_request」で合意しています。
+読み返して、次の点が合意したときの理解と合っているかを確かめてください。
+
+- 証明書束縛を登録したクライアントの、証明書なしのトークンリクエストは、トークンを発行せずに拒否する。束縛していないトークンは発行しない。
+- 拒否は、400 の `invalid_request` で返す。
+
+合意の言葉は「証明書なしのリクエスト」です。
+実装は、形の正しくない `Client-Cert` ヘッダーのリクエストも、証明書の値を受け取れなかったリクエストとして、同じに拒否します。
+この読み方でよいかも確かめてください。
+
+## いま見ているところ
+
+図の「証明書の値を受け取れたか」の分かれ道と、その先の「400 invalid_request を返す」です。
+[方針 2](../) の `bindClientCertificate()` は、証明書束縛を登録したクライアントのリクエストで、読み取りの関数が返した値を `requireClientCertificate()` に渡します。
+`requireClientCertificate()` は、値が `undefined` のときに `invalid_request` のエラーを投げ、ステップがそれを 400 の応答に変えます。
+この確認は、クライアント認証と、`DPoP` ヘッダーの確認の後にあります。
+このケースは、その拒否と、エラーコードを決めた検討です。
 
 ## したこと
 
 `tls_client_certificate_bound_access_tokens: true` を登録したクライアントのトークンリクエストに、クライアント証明書の値が無ければ、トークンを発行せず、400 の `invalid_request` で拒否します。束縛していないトークン（Bearer）は発行しません。
 
-クライアント証明書の値が無いとは、OP がそのリクエストについて証明書の値を受け取れなかったことです。受け取り方は [クライアント証明書の値を受け取るとき](../client-certificate-source/) に書いています。
+クライアント証明書の値が無いとは、OP がそのリクエストについて証明書の値を受け取れなかったことです。受け取り方は [クライアント証明書の値を受け取るとき](../../client-certificate/client-certificate-source/) に書いています。
 
 この確認はクライアント認証の後に行います。`tls_client_auth` か `self_signed_tls_client_auth` で認証するクライアントが証明書を提示しなければ、その前にクライアント認証が `invalid_client` で失敗します（RFC 8705 §2）。そのため、この記録が当てはまるのは、`private_key_jwt` などほかの方法で認証するクライアントと、パブリッククライアントです。
 
 クライアントが DPoP proof を送ったときは、[証明書束縛を登録したクライアントが DPoP proof を送ったとき](../certificate-bound-client-with-dpop-proof/) で扱います。
 
 ## 根拠
+
+実装しているのは、証明書束縛を登録したクライアントの、証明書の値が無いトークンリクエストへの応答です。
+これを決めるには、仕様で 2 つのことを確かめる必要がありました。
+このリクエストを拒否すると決まっているかと、拒否するときのエラーコードが決まっているかです。
+
+**なぜこの条文を引くか**：まず、束縛を使う意思を登録したクライアントが、証明書なしでトークンを求めたときの扱いを確かめます。
+クライアントのメタデータ `tls_client_certificate_bound_access_tokens` を定める §3.4 に、この場合の注記があります。
 
 > tls_client_certificate_bound_access_tokens
 >    OPTIONAL.  Boolean value used to indicate the client's intention
@@ -38,6 +73,13 @@ agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A�
 >
 > — RFC 8705 §3.4
 
+**この条文から決まること**：クライアントは、このメタデータで、証明書束縛のトークンを使う意思を表します。
+その意思を表したクライアントが、mTLS でない接続でトークンを求めたときに、エラーを返すか、束縛していないトークンを発行するかは、認可サーバーの裁量です。
+エラーを返すときのエラーコードは、書かれていません。
+
+**なぜこの条文を引くか**：次に、拒否するときに使えるエラーコードを確かめます。
+トークンエンドポイントのエラーレスポンスのコードを定めるのは、RFC 6749 §5.2 です。
+
 > invalid_request
 >       The request is missing a required parameter, includes an
 >       unsupported parameter value (other than grant type),
@@ -47,7 +89,11 @@ agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A�
 >
 > — RFC 6749 §5.2
 
-RFC 8705 §3.4 は、エラーを返すか、束縛していないトークンを発行するかを認可サーバーの裁量としています。エラーを返すときのエラーコードも決めていません。そのため、拒否するかどうかと、エラーコードの両方に選ぶ余地があります。
+**この条文から決まること**：`invalid_request` は、必要なパラメータが欠けているリクエストや、そのほかの形の正しくないリクエストを表すコードです。
+RFC 8705 はエラーコードを決めていないので、証明書の無いリクエストにこのコードを使うかどうかは、この条文からも決まりません。
+
+2 つの条文を合わせて読むと、RFC 8705 §3.4 は、エラーを返すか、束縛していないトークンを発行するかを認可サーバーの裁量としていて、エラーコードも決めていません。
+そのため、拒否するかどうかと、エラーコードの両方に選ぶ余地があります。
 
 ## 比べた案
 
@@ -61,16 +107,6 @@ RFC 8705 §3.4 は、エラーを返すか、束縛していないトークン�
 - **`invalid_request`（推奨）**：リクエストに必要なもの（証明書）が欠けていることを表す。クライアント認証は成功しているので `invalid_client` は合わず、グラント自体は有効なので `invalid_grant` も合わない。
 - **`invalid_grant`**：グラントは有効なので、意味が合わない。
 - **`invalid_client`**：クライアント認証に失敗したことを表すコードなので、ほかの方法で認証に成功したクライアントには合わない。
-
-## 実装
-
-トークンエンドポイントのブロック `[bind-client-certificate]` が、クライアント認証の後に拒否します。
-
-- `apps/hono/src/oidc-provider/endpoints/token/pipeline.ts` が、このブロックを、クライアント認証のブロック `[authenticate-client]` の後、どのグラントよりも前に置きます。
-- `apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.ts` の `bindClientCertificate()` が、証明書束縛を登録したクライアントのリクエストで、`readClientCertificate()` の返す値を `requireClientCertificate()` に渡します。
-- `apps/hono/src/oidc-provider/features/mtls/binding.ts` の `requireClientCertificate()` が、証明書の値が `undefined` のときに、`invalid_request` の `MtlsError` を投げます。
-- `apps/hono/src/oidc-provider/features/mtls/error-responses.ts` の `tokenEndpointErrorOf()` が、それを 400 の `TokenEndpointError` に変えます。束縛を返さずに投げるので、トークンは発行されません。
-- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls` に持ち、`apps/nextjs/src/app/token/route.ts` の同じブロックから呼びます。
 
 ## 確かめ方
 
@@ -88,4 +124,4 @@ RFC 8705 §3.4 は、エラーを返すか、束縛していないトークン�
   - 2026-12-06：会話で個別に「案 A（拒否する）、エラーコードは invalid_request」で合意した。DPoP との併用ルールをメモの表のとおりにし、拒否は invalid_request で返す案に、「書いていることはそれでよい」と答えた。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - 証明書の無いリクエストの拒否を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
-- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。
+- 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、この記録を実装方針「トークンエンドポイントで、アクセストークンを証明書に束縛する」の下へ移し、読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { lintLedger, lintRepository, markdownHeadingNumbers, normalize, sectionText, specFileOf, specLines, specSections } from './lint-ledger.mjs';
+import { lintLedger, lintRepository, markdownHeadingNumbers, namedUnder, normalize, repositoryPathOf, saysWhatWasBuilt, sectionText, specFileOf, specLines, specSections } from './lint-ledger.mjs';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const WORK_PATH = 'apps/ledger/src/content/docs/code-reuse/index.md';
@@ -118,8 +118,17 @@ const MMARK = [
   'Thanks to everyone.',
 ].join('\n');
 
+/** The files of the repository the records name: a test, the two modules it tests, and their directory. */
+const FILES = {
+  'packages/core/src/a.test.ts': "describe('reuse', () => { it('rejects it', () => {}) })",
+  'packages/core/src/a.ts': 'export function rejectReusedCode() {}\n',
+  'packages/core/src/b.ts': 'export function revokeTokensOfGrant() {}\n',
+};
+const DIRECTORIES = ['packages/core/src'];
+
 const CONTEXT = {
-  fileText: (file) => (file === 'packages/core/src/a.test.ts' ? "describe('reuse', () => { it('rejects it', () => {}) })" : undefined),
+  exists: (file) => file in FILES || DIRECTORIES.includes(file),
+  fileText: (file) => FILES[file],
   specText: (file) => (file === 'rfc9999.txt' ? RFC : undefined),
   conformanceText: 'oidcc-codereuse,oidcc-codereuse-30seconds',
 };
@@ -155,6 +164,10 @@ const WORK_BODY = `## したこと
 
 1. core が、使用済みの認可コードを拒否する。${PLAN_LINK}
 
+## 実装
+
+\`packages/core/src/a.ts\` の \`rejectReusedCode()\` が、使用済みの認可コードを拒否する。
+
 ## 合意
 
 人の確認はまだです。
@@ -174,6 +187,10 @@ const BODY = `## したこと
 > deny the request.
 >
 > — RFC 9999 §1
+
+## 実装
+
+\`packages/core/src/a.ts\` の \`rejectReusedCode()\` が拒否する。
 
 ## 確かめ方
 
@@ -298,7 +315,7 @@ describe('lintLedger', () => {
     });
 
     it('requires a case that needs a choice to be agreed before it is built', () => {
-      const body = BODY.replace('## 確かめ方', '## 比べた案\n\n- 案 A\n\n## 確かめ方');
+      const body = BODY.replace('## 実装', '## 比べた案\n\n- 案 A\n\n## 実装');
       const fields = { assessment: 'needs-choice', status: 'implemented', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
       assert.deepEqual(rules(record(fields, body)), ['agreed']);
     });
@@ -326,7 +343,7 @@ describe('lintLedger', () => {
     });
 
     it('requires the option chosen when the case needed a choice', () => {
-      const body = BODY.replace('## 確かめ方', '## 比べた案\n\n- 案 A\n\n## 確かめ方');
+      const body = BODY.replace('## 実装', '## 比べた案\n\n- 案 A\n\n## 実装');
       const agreed = record({ assessment: 'needs-choice', status: 'agreed', agreed: '{ on: 2026-12-06, how: individual, where: chat, timing: before }' }, body);
       assert.deepEqual(rules(agreed), ['chose']);
       assert.deepEqual(rules(agreed.replace('timing: before }', 'timing: before, chose: 案 A }')), []);
@@ -425,6 +442,78 @@ describe('lintLedger', () => {
     });
   });
 
+  describe('implementation', () => {
+    const IMPLEMENTED = { status: 'implemented', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
+    const WRITTEN = '`packages/core/src/a.ts` の `rejectReusedCode()` が拒否する。';
+    /** The rules an implemented case breaks when ## 実装 says the given text. */
+    const implementationRules = (text) => rules(record(IMPLEMENTED, BODY.replace(WRITTEN, text)));
+
+    it('accepts an implemented case that names the file and the function that do it', () => {
+      assert.deepEqual(implementationRules(WRITTEN), []);
+    });
+
+    it('requires an implemented record to say what was built in place of the words of the template', () => {
+      assert.deepEqual(implementationRules('まだ実装していません。'), ['implementation-missing']);
+      assert.deepEqual(implementationRules(`まだ実装していません。${WRITTEN}`), ['implementation-missing']);
+      assert.deepEqual(workRules(work({ status: 'implemented' }, WORK_BODY.replace(/`packages[^\n]+/, 'まだ実装していません。'))), ['implementation-missing']);
+    });
+
+    it('requires an implemented record to name a file or a directory of the repository', () => {
+      assert.deepEqual(implementationRules('core の関数が拒否する。'), ['implementation-missing']);
+      assert.deepEqual(implementationRules('`a.ts` の関数が拒否する。'), ['implementation-missing']);
+      assert.deepEqual(implementationRules('`packages/core/src` の関数が拒否する。'), []);
+    });
+
+    it('lets a record that is not built yet keep the words of the template, or say what is built so far', () => {
+      assert.deepEqual(rules(record({}, BODY.replace(WRITTEN, 'まだ実装していません。'))), []);
+      assert.deepEqual(rules(record({}, BODY.replace(WRITTEN, '`packages/core/src/gone.ts` に置く予定。'))), []);
+    });
+
+    it('requires the heading on every record, built or not', () => {
+      assert.deepEqual(rules(record({}, BODY.replace(`## 実装\n\n${WRITTEN}\n\n`, ''))), ['headings']);
+      assert.deepEqual(rules(record(IMPLEMENTED, BODY.replace(`## 実装\n\n${WRITTEN}\n\n`, ''))), ['headings']);
+    });
+
+    it('rejects a path that is not in the repository', () => {
+      assert.deepEqual(implementationRules(`${WRITTEN}\n\`packages/core/src/gone.ts\` も変えた。`), ['implementation-file-not-found']);
+      assert.deepEqual(implementationRules('`packages/core/src/gone.ts` が拒否する。'), ['implementation-file-not-found', 'implementation-missing']);
+    });
+
+    it('rejects a function that is not in the file its line names', () => {
+      assert.deepEqual(implementationRules('`packages/core/src/a.ts` の `rejectUsedCode()` が拒否する。'), ['implementation-function-not-found']);
+      assert.deepEqual(implementationRules(`${WRITTEN}\n\`packages/core/src/b.ts\` の \`rejectReusedCode()\` が失効させる。`), ['implementation-function-not-found']);
+    });
+
+    it('looks for a function on a line without a file in every file the section names', () => {
+      assert.deepEqual(implementationRules(`${WRITTEN}\n\n- \`packages/core/src/b.ts\`\n- 失効は \`revokeTokensOfGrant()\` がする。`), []);
+      assert.deepEqual(implementationRules(`${WRITTEN}\n\n失効は \`revokeTokens()\` がする。`), ['implementation-function-not-found']);
+    });
+
+    it('takes a function on a line that names several files as found when one of them has it', () => {
+      assert.deepEqual(implementationRules('`packages/core/src/a.ts`（と `packages/core/src/b.ts`）の `revokeTokensOfGrant()` が失効させる。'), []);
+    });
+
+    it('looks for a function beside a directory in the files the section names', () => {
+      assert.deepEqual(implementationRules('`packages/core/src` の `rejectReusedCode()` が拒否する。'), ['implementation-function-not-found']);
+      assert.deepEqual(implementationRules(`${WRITTEN}\n\`packages/core/src\` の \`rejectReusedCode()\` が拒否する。`), []);
+    });
+
+    it('reads no path and no function inside a code fence', () => {
+      assert.deepEqual(implementationRules(`${WRITTEN}\n\n\`\`\`ts\nconst gone = \`packages/core/src/gone.ts\`; \`gone()\`\n\`\`\``), []);
+    });
+
+    it('reports the line of what it does not find', () => {
+      const violations = lintLedger(
+        [{ path: WORK_PATH, source: work() }, { path: PATH, source: record(IMPLEMENTED, BODY.replace(WRITTEN, `${WRITTEN}\n\`packages/core/src/gone.ts\` も変えた。`)) }],
+        CONTEXT,
+      );
+      const source = record(IMPLEMENTED, BODY).split('\n');
+      assert.deepEqual(violations.map(({ line, message }) => ({ line, message })), [
+        { line: source.indexOf(WRITTEN) + 2, message: '"packages/core/src/gone.ts" under ## 実装 is not a file or a directory of the repository' },
+      ]);
+    });
+  });
+
   it('rejects a case that still has a TODO left by ledger:case', () => {
     assert.deepEqual(rules(record({}, BODY.replace('拒否する。', 'TODO: OP が何をするかを書く。'))), ['todo']);
   });
@@ -490,6 +579,41 @@ describe('reading a spec copy', () => {
   it('compares words regardless of line breaks', () => {
     assert.equal(normalize('a  b\n   c'), 'a b c');
     assert.equal(normalize('client-\n   side'), 'client-side');
+  });
+});
+
+describe('reading ## 実装', () => {
+  it('takes a code span as a path when it starts with a top-level directory of the repository', () => {
+    assert.equal(repositoryPathOf('apps/hono/src/a.ts'), 'apps/hono/src/a.ts');
+    assert.equal(repositoryPathOf('./packages/core/src/'), 'packages/core/src');
+    assert.equal(repositoryPathOf('.github/scripts/map-job.mjs'), '.github/scripts/map-job.mjs');
+  });
+
+  it('takes a file name, a top-level directory alone, a placeholder or a pattern for no path', () => {
+    assert.equal(repositoryPathOf('a.ts'), undefined);
+    assert.equal(repositoryPathOf('features/mtls/request.ts'), undefined);
+    assert.equal(repositoryPathOf('packages'), undefined);
+    assert.equal(repositoryPathOf('apps/hono/src/<name>.ts'), undefined);
+    assert.equal(repositoryPathOf('apps/*/src/a.ts'), undefined);
+    assert.equal(repositoryPathOf('apps/hono/src/{a,b}.ts'), undefined);
+    assert.equal(repositoryPathOf('pnpm run lint apps/hono'), undefined);
+  });
+
+  it('names the paths and the functions of each line of a section', () => {
+    const section = { line: 10, lines: ['', '`apps/hono/src/a.ts` の `issue()` と `revoke()`。', '文章だけの行。', '`config.issuer` と `issue(x)` は関数の名前ではない。', '- `revoke()`'] };
+    assert.deepEqual(namedUnder(section), [
+      { line: 12, paths: ['apps/hono/src/a.ts'], functions: ['issue', 'revoke'] },
+      { line: 15, paths: [], functions: ['revoke'] },
+    ]);
+  });
+
+  it('says whether a body says what was built', () => {
+    const body = (text) => `## したこと\n\nする。\n\n## 実装\n\n${text}\n\n## 確かめ方\n\nテスト。\n`;
+    assert.equal(saysWhatWasBuilt(body('`apps/hono/src/a.ts` の `issue()` が発行する。')), true);
+    assert.equal(saysWhatWasBuilt(body('まだ実装していません。')), false);
+    assert.equal(saysWhatWasBuilt(body('まだ実装していません。`apps/hono/src/a.ts` に置く。')), false);
+    assert.equal(saysWhatWasBuilt(body('`issue()` が発行する。')), false);
+    assert.equal(saysWhatWasBuilt('## したこと\n\nする。\n'), false);
   });
 });
 

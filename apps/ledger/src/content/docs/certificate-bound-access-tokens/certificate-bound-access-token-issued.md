@@ -70,6 +70,20 @@ tests:
 
 束縛の表し方（`cnf` の `x5t#S256`）、その値の作り方、イントロスペクションでの返し方、サーバーのメタデータは、RFC 8705 が一つに決めています。この OP のアクセストークンは JWT で、保存したレコードからイントロスペクションに応えるので、§3 が挙げる二つの伝え方の両方に、仕様の形のまま従います。選ぶ余地があるのは、束縛するかどうかを何で決めるかで、それは別のケース（証明書を提示しなかったとき、DPoP proof を送ったとき、登録が無いとき）に記録しています。
 
+## 実装
+
+トークンエンドポイントのブロック `[bind-client-certificate]` が束縛を決め、発行と保存のステップが、その束縛をトークンに入れます。
+
+- `apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.ts` の `bindClientCertificate()` が、`tlsClientCertificateBoundAccessTokensOf()` で登録を確かめ、`readClientCertificate()` で証明書の値を読み、`buildCertificateConfirmation()` で `cnf`（`{ "x5t#S256": "<値>" }`）を作って、`token_type` が `Bearer` の束縛を返します。リフレッシュトークンを束縛する値（`refreshTokenCnf`）は返しません。
+- `apps/hono/src/oidc-provider/features/mtls/certificate.ts` の `certificateThumbprintOf()` が、証明書の DER の SHA-256 を、パディングのない base64url にします。
+- `apps/hono/src/oidc-provider/endpoints/token/pipeline.ts` が、このブロックをクライアント認証の後、どのグラントよりも前に置き、返った束縛を、機能が答えるグラント（client_credentials、トークン交換、デバイスコード、CIBA）のステップと、認可コードとリフレッシュトークンのグラントの発行のステップへ渡します。
+- `apps/hono/src/oidc-provider/endpoints/token/steps/issue-access-token.ts` が、`accessTokenClaimsOf()` の返す `cnf` を、署名する前のアクセストークンのペイロードに入れます。
+- `apps/hono/src/oidc-provider/endpoints/token/steps/persist-access-token.ts` が、`accessTokenRecordOf()` の返す `cnf` と `tokenType` を、保存するアクセストークンのレコードに入れます。
+- `apps/hono/src/oidc-provider/features/introspection/endpoints/introspection/steps/build-response.ts` が、`withTokenBinding()` で、保存したレコードの `cnf` をイントロスペクションのレスポンスに加えます。
+- 3 つの関数は `apps/hono/src/oidc-provider/token-binding.ts` にあります。DPoP のために作ってあったもので、変えていません。
+- `apps/hono/src/oidc-provider/features/mtls/feature.ts` が、ディスカバリのメタデータに `tls_client_certificate_bound_access_tokens: true` を足します。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls` に持ち、`apps/nextjs/src/app/token/route.ts` の同じブロックから呼びます。
+
 ## 確かめ方
 
 - apps/hono の `bind-client-certificate.test.ts`（先頭の `tests` 欄）で、トークンエンドポイントへリクエストを送り、`cnf` の `x5t#S256` が証明書の SHA-256 であること、`token_type` が `Bearer` であること、保存したレコードに同じ `cnf` があること、リフレッシュと client_credentials のアクセストークンも束縛すること、イントロスペクションが `cnf` と `token_type` の `Bearer` を返すことを確かめています。機能のテストで、ディスカバリが `tls_client_certificate_bound_access_tokens: true` を出すことを確かめています。
@@ -84,3 +98,4 @@ tests:
 
 - mTLS の実装を始めたブランチで、この記録を足した。
 - 証明書束縛のアクセストークンの発行を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

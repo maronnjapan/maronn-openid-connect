@@ -55,6 +55,17 @@ agreed: { on: 2026-12-06, how: individual, where: chat, timing: after, chose: �
 - **案 A（推奨・いまの実装）**：リダイレクトせず、OP のエラー画面か JSON で返す。検証できないリクエストの値で、ブラウザをどこかへ送ることがない。失うもの：クライアントはエラーをリダイレクトで受け取れず、エンドユーザーが OP の画面でエラーを見る。
 - **案 B**：クエリに `redirect_uri` があり、クライアントの登録と一致すれば、クエリの `response_mode`（無ければ response type の既定のモード）で、`invalid_request_object` をリダイレクトで返す。§3.1.2.6 に沿い、クライアントがエラーを受け取れる。失うもの：検証できなかったリクエストの値（`redirect_uri`、`response_mode`、`state`）でリダイレクトする。`redirect_uri` や `response_mode` をリクエストオブジェクトにだけ置くクライアント（OIDF Conformance Suite もそうする）には、エラーを返せないか、求めたのと違うモードで返る。
 
+## 実装
+
+リクエストオブジェクトを取得するステップと検証するステップが、リダイレクト先を持たないエラーを投げ、エラーを結果に変えるステップが、それを OP で返す結果にします。この対応では、コードを変えていません。
+
+- `apps/hono/src/oidc-provider/features/request-object/steps/fetch-request-uri.ts` の `fetchRequestUri()` が、`request_uri` が登録されていないときと取得できないときに `invalid_request_uri` を、`request` と `request_uri` の両方があるときに `invalid_request` を投げます。
+- `apps/hono/src/oidc-provider/features/request-object/steps/resolve-request-object.ts` の `resolveRequestObject()` が、形式、`alg`、鍵、署名のどれかが正しくないリクエストオブジェクトに、`invalid_request_object` を投げます。検証は `packages/core/src/authorization-request.ts` の `resolveRequestObjectParams()` が行います。
+- どのエラーも、リダイレクト先（`redirectUri`）を持たない `AuthorizationError` です。
+- `apps/hono/src/oidc-provider/endpoints/authorize/pipeline.ts` の `processAuthorizationRequest()` では、この二つのステップが、レスポンスモードを決めるステップより前にあります。そのため、エラーを投げた時点で、レスポンスモード（`responseMode`）はまだ決まっていません。
+- `apps/hono/src/oidc-provider/endpoints/authorize/steps/respond-error.ts` の `authorizationErrorOutcome()` が、リダイレクト先を持たないエラーを、OP で応答する結果にします。ブラウザにはエラー画面を、`Accept: application/json` の呼び出し元には JSON を返します。
+- Next.js は、`apps/nextjs/src/app/authorize/route.ts` が同じ順で呼びます。
+
 ## 確かめ方
 
 - packages/core のテスト（先頭の `tests` 欄）で、解析できないリクエストオブジェクトに、リダイレクト先も `state` も持たない `invalid_request_object` を投げることを確かめています。
@@ -69,3 +80,4 @@ agreed: { on: 2026-12-06, how: individual, where: chat, timing: after, chose: �
 
 - リクエストオブジェクトの `response_mode` を使うようにした PR で、台帳より前から実装していた振る舞いを記録した。
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

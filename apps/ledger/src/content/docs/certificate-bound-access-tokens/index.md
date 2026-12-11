@@ -34,6 +34,29 @@ FAPI 2.0 の認定を MTLS の組み合わせでも取れるようにする一�
 13. **CLI、サンプル、ドキュメント。** CLI のテストと機能の組み合わせのテストに `mtls` を足し、CLI の README とライブラリのドキュメントに機能の使い方を書きました。samples は CLI から再生成しました。どのサンプルも `mtls` を有効にしていないので、サンプルに増えたのは、設定と、機能に属さない共有のファイル（`mtls-endpoint-aliases.ts` など）だけです。
 14. **しないこと。** OP は TLS を終端せず、証明書も検証しません。nginx など RFC 9440 の形を出せない TLS 終端のための変換は、この対応では作りません。適合性テストへの FAPI 2.0 のプランの追加は、[FAPI 2.0 の土台](../fapi-2-0-foundation/) で行いました（private_key_jwt + DPoP の組み合わせ）。MTLS の組み合わせのプランは、クライアント認証の対応の後に足します。core は変えていません。
 
+## 実装
+
+機能のコードは、Hono では `apps/hono/src/oidc-provider/features/mtls` に、Next.js では `apps/nextjs/src/app/_oidc-provider/features/mtls` に、同じファイル名と同じ関数名で置きました。下は Hono のパスで書きます。ケースごとの実装は、それぞれのケースの記録の「実装」に書いています。
+
+- 機能の定義：`apps/hono/src/oidc-provider/features/mtls/feature.ts` が機能 `mtls` を定義し、ディスカバリのメタデータに `tls_client_certificate_bound_access_tokens: true` と `mtls_endpoint_aliases` を足します。
+- CLI：`packages/cli/src/registry.ts` の機能の一覧に `mtls` を足しました。`--enable mtls` を付けない生成物では、`packages/cli/src/generate.ts` が、消えたブロックの値の代わりに `const certificateTokenBinding = undefined;` を置きます。
+- リクエストの値の取り出し：`apps/hono/src/oidc-provider/features/mtls/request.ts` の `mtlsRequestOf()` が、`Client-Cert` と `DPoP` のヘッダーを取り出します。
+- 証明書の値の読み取り：`apps/hono/src/oidc-provider/features/mtls/certificate.ts` の `readClientCertificate()` が、`decodeClientCertHeader()` で証明書の DER を取り出し、`certificateThumbprintOf()` でその SHA-256（`x5tS256`）を求めます。
+- 束縛の検査の関数：`apps/hono/src/oidc-provider/features/mtls/binding.ts` に、登録を読む `tlsClientCertificateBoundAccessTokensOf()`、`DPoP` ヘッダーのあるリクエストを拒否する `rejectDpopProofOfCertificateBoundClient()`、証明書の無いリクエストを拒否する `requireClientCertificate()`、`cnf` の値を作る `buildCertificateConfirmation()`、レコードの `cnf` から束縛した証明書を読む `readCertificateThumbprint()`、提示された証明書と比べる `validateCertificateBoundAccessToken()` を置きました。
+- 検査の失敗：`apps/hono/src/oidc-provider/features/mtls/errors.ts` の `MtlsError` で表します。`apps/hono/src/oidc-provider/features/mtls/error-responses.ts` の `tokenEndpointErrorOf()` と `userInfoEndpointErrorOf()` が、それをエンドポイントのエラーに変えます。
+- トークンエンドポイント：`apps/hono/src/oidc-provider/endpoints/token/pipeline.ts` の、クライアント認証のブロックの後、DPoP のブロックの前に、ブロック `[bind-client-certificate]` を足しました。ステップは `apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.ts` の `bindClientCertificate()` で、束縛（`certificateTokenBinding`）か `undefined` を返します。
+- 束縛の受け渡し：同じパイプラインが、`certificateTokenBinding ?? dpopTokenBinding` を `apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.ts` の `requireSenderConstraint()` に渡し、返った値（`tokenBinding`）を、発行と保存のステップへ渡します。
+- DPoP のステップ：`apps/hono/src/oidc-provider/features/dpop/steps/verify-dpop-proof.ts` の `verifyDpopTokenRequest()` が返す値の名前を、`tokenBinding` から `dpopTokenBinding` に変えました。
+- トークンへの反映：`apps/hono/src/oidc-provider/token-binding.ts` の `accessTokenClaimsOf()`（JWT の `cnf`）、`accessTokenRecordOf()`（保存するレコードの `cnf`）、`tokenTypeOf()`（`token_type`）、`withTokenBinding()`（イントロスペクションの `cnf`）が、束縛をトークンに入れます。DPoP のために作ってあったモジュールで、この対応では変えていません。
+- UserInfo エンドポイント：`apps/hono/src/oidc-provider/endpoints/userinfo/pipeline.ts` の、アクセストークンを取得した後に、ブロック `[verify-certificate-bound-access-token]` を足しました。ステップは `apps/hono/src/oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.ts` の `verifyCertificateBoundUserInfoAccess()` です。
+- 動的クライアント登録：`apps/hono/src/oidc-provider/features/dynamic-client-registration/endpoints/register/pipeline.ts` に、ブロック `[validate-mtls-client-metadata]` を足しました。ステップは `apps/hono/src/oidc-provider/features/mtls/steps/validate-mtls-client-metadata.ts` の `registerMtlsClientMetadata()` です。
+- クライアントの登録：`apps/hono/src/oidc-provider/features/mtls/config.ts` が、`RegisteredClient` にメンバー `tlsClientCertificateBoundAccessTokens` を足します。保存先のスキーマは変えていません。このメンバーは、SQL では `clients.payload` に、KV ではレコードの `payload` に入ります（`apps/hono/src/oidc-provider/db/sql/clients.ts`、`apps/hono/src/oidc-provider/db/kv/clients.ts`）。
+- エンドポイントの別名：`apps/hono/src/oidc-provider/config.ts` に設定 `mtlsEndpointAliases`（既定は空）を足し、`apps/hono/src/oidc-provider/mtls-endpoint-aliases.ts` に `publishedMtlsEndpointAliases()` と `mtlsEndpointAliasOf()` を置きました。
+- Next.js：同じブロックを、`apps/nextjs/src/app/token/route.ts`、`apps/nextjs/src/app/userinfo/route.ts`、`apps/nextjs/src/app/(dynamic-client-registration)/register/route.ts` に足しました。
+- ドキュメントとリリース：使い方を `docs/library-document/src/content/docs/guides/mtls.md` と `packages/cli/README.md` に書き、changeset を `.changeset/cli-fapi-2-0-settings-and-mtls.md` に置きました。
+
+パブリッククライアントのリフレッシュトークンの束縛（計画の項目 10）は、まだ実装していません。
+
 ## 合意
 
 人の確認はまだです。選ぶ余地があるケースだけを実装の前に相談し、ほかは実装してから人が確認します。
@@ -44,3 +67,4 @@ FAPI 2.0 の認定を MTLS の組み合わせでも取れるようにする一�
 - mTLS の実装を始めたブランチで、この対応の記録を作り、6 つのケースの記録をこの対応の下へ移し、3 つのケースを足した。
 - 証明書の値の受け取り、証明書束縛のアクセストークンの発行と UserInfo での検査、動的クライアント登録のメタデータ、`mtls_endpoint_aliases` を実装した。パブリッククライアントのリフレッシュトークンの束縛は、人の選択を待っている。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - PR の CI で、地図の E2E（トークンエンドポイントの流れの最初の場面から呼び出しの中へ入るテスト）が落ちた。トークンエンドポイントの先頭に置いた `let tokenBinding` が、最初の場面になっていたためである。束縛の受け渡しを、計画の 3 に書いた `const` の形に直した。OP の応答は変えていない。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

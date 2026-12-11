@@ -60,6 +60,17 @@ RFC 8705 §5 は、mTLS の振る舞いを mTLS のクライアントだけに�
 - **案 B**：対応しない。一つのホストで証明書を任意に求める。OP の変更は要らないが、そのホストにつなぐブラウザにも証明書の要求が届き、証明書を選ぶ画面が出ることがある。
 - **案 C**：別名のホストの TLS の終端まで OP が受け持つ。構成は一か所で済むが、OP がフレームワークとデプロイ環境に依存する。
 
+## 実装
+
+別名は OP の設定に置き、ディスカバリに出す関数と、別名の URL を受け付ける関数を、機能に属さない共有のモジュールに置きました。
+
+- `apps/hono/src/oidc-provider/config.ts` に、設定 `mtlsEndpointAliases`（メタデータの名前から別名の URL への対応、既定は空のオブジェクト）を足しました。
+- `apps/hono/src/oidc-provider/mtls-endpoint-aliases.ts` の `publishedMtlsEndpointAliases()` が、設定のうち、クライアントが直接呼ぶエンドポイント（`MTLS_ALIAS_ENDPOINT_PATHS` の名前）の別名だけを返します。同じファイルの `mtlsEndpointAliasOf()` が、issuer の下のパス（`/token` など）から、そのエンドポイントの別名の URL を返します。
+- `apps/hono/src/oidc-provider/features/mtls/feature.ts` が、`publishedMtlsEndpointAliases()` の返す値が空でなければ、ディスカバリのメタデータの `mtls_endpoint_aliases` に出します。
+- `apps/hono/src/oidc-provider/client-auth.ts` の `clientAssertionAudiencesOf()` が、`mtlsEndpointAliasOf()` で、呼ばれたエンドポイントの別名の URL を、クライアントアサーションの `aud` に受け付ける値に加えます。設定 `requireIssuerAsClientAssertionAudience` が `true` のときは加えません。
+- `apps/hono/src/oidc-provider/features/dpop/proof.ts` の `endpointUrisOf()` が、`mtlsEndpointAliasOf()` で、呼ばれたエンドポイントの別名の URL を、DPoP proof の `htu` に受け付ける値に加えます。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/mtls-endpoint-aliases.ts`、`apps/nextjs/src/app/_oidc-provider/client-auth.ts`、`apps/nextjs/src/app/_oidc-provider/features/dpop/proof.ts` に持ちます。
+
 ## 確かめ方
 
 - apps/hono のテスト（先頭の `tests` 欄）で、設定した別名がディスカバリに出ること、設定しなければ出ないこと、認可エンドポイントの別名を含まないこと、別名の URL を `htu` に持つ DPoP proof と、別名の URL を `aud` に持つクライアントアサーションを受け付けること、別のエンドポイントの別名を拒否すること、issuer だけを受け付ける設定では別名の `aud` を拒否することを確かめています。
@@ -76,3 +87,4 @@ RFC 8705 §5 は、mTLS の振る舞いを mTLS のクライアントだけに�
   - 2026-12-06：会話で個別に「案 A（対応する）」で合意した。mtls_endpoint_aliases は OSS に対応したい、と言った。OP がするのは、設定した別名をディスカバリに出すことと、URL を前提にした確認で別名の URL も受けることの二つ、という案に、「書いていることに同意」と答えた。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - `mtls_endpoint_aliases` を実装した。別名の設定は OP の設定に置き、クライアントアサーションの `aud` も別名を受け付けるようにした。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

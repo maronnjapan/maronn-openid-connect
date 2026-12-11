@@ -54,6 +54,17 @@ RFC 8705 §2.1 は、PKI の方法が検証済みのチェーンに頼ると定�
 - **案 A（推奨）**：既定は `false`。TLS 終端がチェーンを検証することを利用者が自分で確かめ、読み取りの関数を書き換えるまで、`tls_client_auth` は通らない。設定を誤っても、検証していない証明書で認証されることがない。`tls_client_auth` を使う利用者には、書き換えの手間がある。
 - **案 B**：既定は `true`。RFC 9440 §2.4 の前提をそのまま信じ、ヘッダーで届いた証明書を検証済みとして扱う。`tls_client_auth` が既定のままで動く。自己署名の証明書も通す TLS 終端の後ろでは、登録と同じ SAN を持つ自己署名の証明書で認証できてしまう。
 
+## 実装
+
+チェーンを検証済みかどうかは、証明書の値のメンバー `chainVerified` で受け取り、SAN を比べる前に確かめます。
+
+- `apps/hono/src/oidc-provider/features/mtls/certificate.ts` の `ClientCertificate` が `chainVerified` を持ちます。同じファイルの `readClientCertificate()` は、常に `false` を入れます。`tls_client_auth` を使う利用者が書き換える関数です。
+- `apps/hono/src/oidc-provider/features/mtls/subject.ts` の `presentsRegisteredSubject()` が、最初に `chainVerified` が `true` かを確かめ、`true` でなければ、SAN を読まずに `false` を返します。
+- `apps/hono/src/oidc-provider/features/mtls/client-auth.ts` の `authenticateMtlsClient()` は、そのときに結果を返さないので、`packages/core/src/client-auth.ts` の `validateClientAuthMethod()` が `invalid_client` で拒否します。自己署名の照合（`presentsRegisteredCertificate()`）は `chainVerified` を読みません。
+- `apps/hono/src/oidc-provider/features/mtls/feature.ts` は、読み取りの関数が書き換えられたかどうかを見ずに、`token_endpoint_auth_methods_supported` に `tls_client_auth` を足します。
+- 書き換え方は、`docs/library-document/src/content/docs/guides/mtls.md` に書きました。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls/certificate.ts` と `apps/nextjs/src/app/_oidc-provider/features/mtls/subject.ts` に持ちます。
+
 ## 確かめ方
 
 - `chainVerified` が `false` の証明書を、SAN が登録と一致していても認証しないことを、関数のテストで確かめました。既定の読み取りが `chainVerified` を `false` にすることも確かめました。
@@ -71,3 +82,4 @@ RFC 8705 §2.1 は、PKI の方法が検証済みのチェーンに頼ると定�
   - 2026-12-06：会話で個別に「案 A（既定は false）」で合意した。chainVerified に何を入れるかは false でいい、と答えた。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - 同じブランチで実装した。実装のときに、ディスカバリには読み取りを書き換えていない OP でも `tls_client_auth` が出ることを足した。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

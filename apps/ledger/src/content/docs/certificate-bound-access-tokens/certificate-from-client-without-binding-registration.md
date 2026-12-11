@@ -51,6 +51,16 @@ RFC 8705 §3.4 は、証明書束縛のトークンを使う意思をクライ�
 - **案 A（推奨）**：束縛しない。証明書の提示は TLS の層のことで、束縛の意思表示にならない。mTLS でクライアント認証し、トークンは DPoP の鍵に束縛する組み合わせ（FAPI 2.0 の認定の一つ）がそのまま動く。証明書に束縛したいクライアントは、メタデータの登録が要る。
 - **案 B**：証明書を提示したら、登録が無くても証明書に束縛する。登録の手間が無い。mTLS で認証し、証明書を使わない経路でトークンを使うクライアントが、トークンを使えなくなる。DPoP proof も一緒に送られたときに、どちらに束縛するかを別に決める必要がある。
 
+## 実装
+
+トークンエンドポイントのブロック `[bind-client-certificate]` が、登録していないクライアントには何も決めず、束縛を DPoP のブロックに任せます。
+
+- `apps/hono/src/oidc-provider/features/mtls/binding.ts` の `tlsClientCertificateBoundAccessTokensOf()` が、クライアントの `tlsClientCertificateBoundAccessTokens` か、動的クライアント登録のメタデータ（`registrationMetadata`）の `tls_client_certificate_bound_access_tokens` が真偽値の `true` のときだけ、`true` を返します。
+- `apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.ts` の `bindClientCertificate()` が、それが `false` のクライアントには、証明書も `DPoP` ヘッダーも読まずに `undefined` を返します。
+- `apps/hono/src/oidc-provider/endpoints/token/pipeline.ts` が、`certificateTokenBinding ?? dpopTokenBinding` で、mTLS のブロックが決めなかったときに DPoP のブロック（`verifyDpopTokenRequest()`）の値を使います。どちらも決めなければ `Bearer` のトークンを発行します。
+- 証明書は、クライアント認証のブロック（`apps/hono/src/oidc-provider/features/mtls/steps/authenticate-mtls-client.ts` の `authenticateMtlsTokenClient()`）が、束縛とは別に読みます。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls` に持ち、`apps/nextjs/src/app/token/route.ts` の同じブロックから呼びます。
+
 ## 確かめ方
 
 - apps/hono の `bind-client-certificate.test.ts`（先頭の `tests` 欄）で、登録の無いクライアントが証明書だけを提示したときに `cnf` の無い `Bearer` のトークンを発行すること、証明書と DPoP proof を提示したときに `cnf.jkt` だけを持つ `DPoP` のトークンを発行すること、証明書を提示しないときにこれまでどおり発行することを確かめています。
@@ -67,3 +77,4 @@ RFC 8705 §3.4 は、証明書束縛のトークンを使う意思をクライ�
   - 2026-12-06：会話で個別に「案 A（束縛しない）」で合意した。登録の無いクライアントが証明書だけを出したときは束縛しない案と、メモの表（証明書と DPoP proof の両方なら DPoP の鍵に束縛し、証明書はクライアント認証にだけ使う）に、「書いていることはそれでよい」と答えた。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - 登録していないクライアントのトークンを証明書に束縛しない形で実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

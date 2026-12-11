@@ -62,6 +62,16 @@ RFC 8705 §3.4 は、エラーを返すか、束縛していないトークン�
 - **`invalid_grant`**：グラントは有効なので、意味が合わない。
 - **`invalid_client`**：クライアント認証に失敗したことを表すコードなので、ほかの方法で認証に成功したクライアントには合わない。
 
+## 実装
+
+トークンエンドポイントのブロック `[bind-client-certificate]` が、クライアント認証の後に拒否します。
+
+- `apps/hono/src/oidc-provider/endpoints/token/pipeline.ts` が、このブロックを、クライアント認証のブロック `[authenticate-client]` の後、どのグラントよりも前に置きます。
+- `apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.ts` の `bindClientCertificate()` が、証明書束縛を登録したクライアントのリクエストで、`readClientCertificate()` の返す値を `requireClientCertificate()` に渡します。
+- `apps/hono/src/oidc-provider/features/mtls/binding.ts` の `requireClientCertificate()` が、証明書の値が `undefined` のときに、`invalid_request` の `MtlsError` を投げます。
+- `apps/hono/src/oidc-provider/features/mtls/error-responses.ts` の `tokenEndpointErrorOf()` が、それを 400 の `TokenEndpointError` に変えます。束縛を返さずに投げるので、トークンは発行されません。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls` に持ち、`apps/nextjs/src/app/token/route.ts` の同じブロックから呼びます。
+
 ## 確かめ方
 
 - apps/hono の `bind-client-certificate.test.ts`（先頭の `tests` 欄）で、証明書束縛を登録したクライアントの、`Client-Cert` ヘッダーの無いリクエストと、読めない `Client-Cert` ヘッダーのリクエストを 400 の `invalid_request` で拒否し、認可コードを使用済みにしないこと、クライアントの認証に失敗したリクエストには `invalid_client` を先に返すことを確かめています。
@@ -78,3 +88,4 @@ RFC 8705 §3.4 は、エラーを返すか、束縛していないトークン�
   - 2026-12-06：会話で個別に「案 A（拒否する）、エラーコードは invalid_request」で合意した。DPoP との併用ルールをメモの表のとおりにし、拒否は invalid_request で返す案に、「書いていることはそれでよい」と答えた。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - 証明書の無いリクエストの拒否を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

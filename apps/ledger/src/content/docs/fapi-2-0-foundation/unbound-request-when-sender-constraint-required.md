@@ -55,6 +55,17 @@ FAPI 2.0 は送信者制約のあるトークンだけを発行することを�
 - **案 B**：拒否を `invalid_dpop_proof` にする。`dpop_bound_access_tokens` を登録したクライアントのいまの拒否と同じコードになる。証明書束縛を使うクライアントには合わず、クライアント認証が private_key_jwt で束縛が MTLS の組み合わせでは、Conformance Suite が受け付けない。
 - **案 C**：設定を作らず、クライアントごとの登録（`dpop_bound_access_tokens`、`tls_client_certificate_bound_access_tokens`）だけで縛る。OP の変更が要らない。登録を忘れたクライアントには束縛の無いトークンを発行するので、OP として「発行しない」と言えない。
 
+## 実装
+
+トークンエンドポイントのブロック `[require-sender-constraint]` が、束縛を決める二つのブロックの後、どのグラントよりも前に確かめます。
+
+- `apps/hono/src/oidc-provider/config.ts` に、設定 `requireSenderConstrainedAccessTokens`（既定は `false`）を足しました。
+- `apps/hono/src/oidc-provider/endpoints/token/pipeline.ts` が、mTLS のブロックの値と DPoP のブロックの値のうち、先に決まったほう（`certificateTokenBinding ?? dpopTokenBinding`）を `requireSenderConstraint()` に渡し、返った値（`tokenBinding`）を、後のすべてのグラントのステップへ渡します。
+- `apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.ts` の `requireSenderConstraint()` が、設定が `true` で値が `undefined` のときに、400 の `invalid_request` を投げます。それ以外は、受け取った値をそのまま返します。
+- 束縛を決めるのは、`apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.ts` の `bindClientCertificate()` と、`apps/hono/src/oidc-provider/features/dpop/steps/verify-dpop-proof.ts` の `verifyDpopTokenRequest()` です。どちらの機能も持たない生成物では、`packages/cli/src/generate.ts` が二つの値を `undefined` の定数にします。
+- UserInfo エンドポイントは変えていません。設定を読むのは発行の側だけです。
+- Next.js は、同じステップを `apps/nextjs/src/app/_oidc-provider/endpoints/token/steps/require-sender-constraint.ts` に持ち、`apps/nextjs/src/app/token/route.ts` の同じブロックから呼びます。
+
 ## 確かめ方
 
 - apps/hono の `require-sender-constraint.test.ts`（先頭の `tests` 欄）で、`true` のときに、束縛の無い認可コードのリクエストを 400 の `invalid_request` で拒否して認可コードを使用済みにしないこと、束縛の無い client_credentials のリクエストを拒否すること、DPoP proof のあるリクエストと、証明書束縛を登録したクライアントの証明書のあるリクエストにトークンを発行すること、`false` のときにこれまでどおり `Bearer` のトークンを発行することを確かめています。
@@ -71,3 +82,4 @@ FAPI 2.0 は送信者制約のあるトークンだけを発行することを�
 - FAPI 2.0 の土台になる設定を提案したブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、この記録を書いた。実装はまだ無い。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。提案の中身は変えていない。
 - 設定 `requireSenderConstrainedAccessTokens` のトークンエンドポイントの検査（`[require-sender-constraint]`）を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

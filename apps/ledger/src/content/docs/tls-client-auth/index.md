@@ -33,6 +33,21 @@ OP は証明書のチェーンを自分では検証しません（[クライア�
 10. **リリース。** core は変えていません（認証の方法 `tls_client_auth` は、自己署名の対応で core に足してあります）。cli は、土台の対応と同じ changeset に書き足しました。
 11. **しないこと。** 主体の DN での照合、証明書の失効の確認、チェーンの検証はしません。DNS 名のワイルドカードの展開と、大文字と小文字を無視した比較もしません。
 
+## 実装
+
+SAN の読み取りと照合は、機能 `mtls`（Hono は `apps/hono/src/oidc-provider/features/mtls`、Next.js は `apps/nextjs/src/app/_oidc-provider/features/mtls`）に足しました。パイプラインのブロックは、[自己署名の対応](../self-signed-tls-client-auth/) で足したものをそのまま使い、数も順序も変えていません。下は Hono のパスで書きます。
+
+- 証明書の値：`apps/hono/src/oidc-provider/features/mtls/certificate.ts` の `ClientCertificate` に、省略できるメンバー `der` を足しました。同じファイルの `readClientCertificate()` が、`Client-Cert` ヘッダーから取り出した DER を入れ、`chainVerified` を `false` にします。
+- SAN の読み取り：`apps/hono/src/oidc-provider/features/mtls/x509.ts` の `readSubjectAlternativeNames()` が、証明書の DER を SAN の拡張（OID 2.5.29.17）まで辿り、4 種類の項目を返します。同じファイルの `sameBytes()` が、IP アドレスのバイト列を比べます。
+- 主体の照合：`apps/hono/src/oidc-provider/features/mtls/subject.ts` の `presentsRegisteredSubject()`、`registeredCertificateSubjectOf()`、`matchesRegisteredSubject()`、`parseIpAddress()`。メタデータの名前と `RegisteredClient` のメンバーの対応は、同じファイルの `CERTIFICATE_SUBJECT_METADATA` です。
+- 認証への組み込み：`apps/hono/src/oidc-provider/features/mtls/client-auth.ts` の `authenticateMtlsClient()` が、登録した方法に `tls_client_auth` があるときに `presentsRegisteredSubject()` を呼びます。自己署名の照合より先に確かめます。
+- クライアントの登録：`apps/hono/src/oidc-provider/features/mtls/config.ts` が、`RegisteredClient` に `tlsClientAuthSanDns`、`tlsClientAuthSanUri`、`tlsClientAuthSanIp`、`tlsClientAuthSanEmail` を足します。
+- 動的クライアント登録：`apps/hono/src/oidc-provider/features/mtls/steps/validate-mtls-client-metadata.ts` の `registerMtlsClientMetadata()` が、`registeredSubjectMetadataOf()` で主体のメタデータを検証し、登録するメタデータに入れます。ブロックは `apps/hono/src/oidc-provider/features/dynamic-client-registration/endpoints/register/pipeline.ts` の `[validate-mtls-client-metadata]` です。
+- 登録を受け付ける設定：`apps/hono/src/oidc-provider/features/dynamic-client-registration/config.ts` の `tokenEndpointAuthMethods` に `tls_client_auth` を挙げた OP でだけ、この方法の登録を受け付けます。既定には足していません。
+- 保存するデータ：スキーマは変えていません。主体の 4 つのメンバーは、SQL では `clients.payload` に、KV ではレコードの `payload` に入ります（`apps/hono/src/oidc-provider/db/sql/clients.ts`、`apps/hono/src/oidc-provider/db/kv/clients.ts`）。動的クライアント登録のクライアントは、登録したメタデータ（`registrationMetadata`）に持ちます。
+- ディスカバリ：`apps/hono/src/oidc-provider/features/mtls/feature.ts` が、`token_endpoint_auth_methods_supported` に `tls_client_auth` を足します。
+- ドキュメント：読み取りの関数の書き換え方を、`docs/library-document/src/content/docs/guides/mtls.md` に書きました。
+
 ## 合意
 
 人の確認はまだです。選ぶ余地があるケースだけを実装の前に相談し、ほかは実装してから人が確認します。
@@ -42,3 +57,4 @@ OP は証明書のチェーンを自分では検証しません（[クライア�
 - mTLS（RFC 8705）の実装方針を決めたブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、2 つのケースの記録を書いた。
 - mTLS の実装を始めたブランチで、この対応の記録を作り、2 つのケースの記録をこの対応の下へ移し、2 つのケースを足した。
 - 同じブランチで実装した。実装のときに、計画に次を足した。証明書の値に DER（`der`）を足すこと、保存先を変えないこと、動的クライアント登録の設定、リリース。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

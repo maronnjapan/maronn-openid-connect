@@ -34,6 +34,15 @@ JARM の機能（実験的）が有効なとき、検証できたリクエスト
 - **案 A（推奨）**：JARM も、リクエストオブジェクトの `response_mode` を使う。core が上書きするパラメータに `response_mode` を足すだけで、`form_post`、`fragment`、`query.jwt` がどれも §6.3.3 の同じ規則に従う。JARM の主な使い道の FAPI 1.0 Advanced では、OP は署名付きのリクエストオブジェクトの中のパラメータだけを使うので、そうしたクライアントにも JARM で応答できる。失うもの：リクエストオブジェクトに `query.jwt` を置いたリクエストへの応答が、通常のクエリから JWT に変わる。
 - **案 B**：`.jwt` で終わる値だけは、リクエストオブジェクトから使わない。JARM の振る舞いは変わらない。失うもの：§6.3.3 に例外ができ、JARM の判定の前にリクエストオブジェクトの値を除く処理が要る。
 
+## 実装
+
+JARM のステップも、リクエストオブジェクトで上書きした後のパラメータを読みます。JARM のための例外は置いていません。
+
+- `packages/core/src/authorization-request.ts` の `mergeRequestObjectParams()` が、クエリの `response_mode` をリクエストオブジェクトの値で上書きします（[response_mode がリクエストオブジェクトにあるとき](../response-mode-in-request-object/) と同じ関数です）。
+- `apps/hono/src/oidc-provider/endpoints/authorize/pipeline.ts` の `processAuthorizationRequest()` が、上書きした後のパラメータ（`effectiveParams`）を、ブロック `[resolve-jarm-response-mode]` の `resolveJarmResponseContext()` に渡します。`form_post` とフラグメントのブロックより前にあります。
+- `apps/hono/src/oidc-provider/features/jarm/steps/resolve-jarm-response-mode.ts` の `resolveJarmResponseContext()` が、受け取ったパラメータの `response_mode` が `query.jwt` か `jwt` のときに、JARM のレスポンスモードを返します。判定の規則（トークンを返すレスポンスタイプでは JARM で応答しない、実装していない JWT のモードは `invalid_request`）は変えていません。
+- Next.js は、同じステップを `apps/nextjs/src/app/_oidc-provider/features/jarm/steps/resolve-jarm-response-mode.ts` に持ち、`apps/nextjs/src/app/authorize/route.ts` の同じブロックから呼びます。
+
 ## 確かめ方
 
 - apps/hono の認可エンドポイントのテスト（先頭の `tests` 欄）で、リクエストオブジェクトの中だけに `response_mode=query.jwt` を置いた `prompt=none` のリクエストに、`login_required` を JARM の JWT で返すことを確かめています。
@@ -48,3 +57,4 @@ JARM の機能（実験的）が有効なとき、検証できたリクエスト
 
 - リクエストオブジェクトの `response_mode` を使うようにした PR で、この記録を足した。core が上書きするパラメータに `response_mode` を足すと JARM の判定にも効くので、実装の前に合意を取った。
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

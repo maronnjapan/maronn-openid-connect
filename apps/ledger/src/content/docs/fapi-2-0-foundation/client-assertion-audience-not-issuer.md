@@ -48,6 +48,18 @@ OIDC Core 1.0 §9 は `aud` をトークンエンドポイントの URL にす�
 - **案 B**：設定を作らず、常に issuer の文字列だけを受け付ける。`aud` を別のエンドポイントに使い回す攻撃への対策が、すべての OP に効く。トークンエンドポイントの URL を `aud` に入れるクライアントが認証できなくなる破壊的な変更で、OpenID Connect の適合性テストにも響く。
 - **案 C**：`true` のときも、issuer だけを入れた 1 要素の配列は受け付ける。配列で送るクライアントに応えられる。FAPI 2.0 の「文字列として」に合わない。
 
+## 実装
+
+クライアントアサーションを検証する関数が、設定を読んで、`aud` に受け付ける値を絞ります。
+
+- `apps/hono/src/oidc-provider/config.ts` に、設定 `requireIssuerAsClientAssertionAudience`（既定は `false`）を足しました。
+- `apps/hono/src/oidc-provider/client-auth.ts` の `verifyPrivateKeyJwtAssertion()` が、アサーションを分解した後、クレームを検証する前に `requireStringAudienceWhenIssuerOnly()` を呼びます。
+- 同じファイルの `requireStringAudienceWhenIssuerOnly()` が、設定が `true` で `aud` が文字列でないときに、`invalid_client` を投げます。issuer だけを入れた配列も拒否します（`apps/hono/src/oidc-provider/client-auth.ts`）。
+- 同じファイルの `clientAssertionAudiencesOf()` が、設定が `true` のときは issuer だけを、`false` のときは、呼ばれたエンドポイントの URL、issuer、そのエンドポイントの mTLS 用の別名の URL を返します（`apps/hono/src/oidc-provider/client-auth.ts`）。
+- `packages/core/src/client-assertion.ts` の `validateClientAssertionClaims()` が、`aud` を、渡された値と照らし合わせます。core は変えていません。
+- 6 つのエンドポイントのクライアント認証のステップは、どれも `apps/hono/src/oidc-provider/client-auth.ts` の `verifyPresentedClientCredential()` を通るので、設定は同じように効きます。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/client-auth.ts` に持ちます。
+
 ## 確かめ方
 
 - apps/hono と apps/nextjs の `client-auth.test.ts`（先頭の `tests` 欄）で、`true` のときに、issuer の文字列を受け付けること、トークンエンドポイントの URL、PAR エンドポイントの URL、別のエンドポイントの URL、issuer だけを入れた配列、issuer とほかの値を入れた配列を `invalid_client` で拒否すること、`false` のときにこれまでどおり受け付けることを確かめています。
@@ -63,3 +75,4 @@ OIDC Core 1.0 §9 は `aud` をトークンエンドポイントの URL にす�
 - FAPI 2.0 の土台になる設定を提案したブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、この記録を書いた。実装はまだ無い。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。提案の中身は変えていない。
 - 設定 `requireIssuerAsClientAssertionAudience` を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

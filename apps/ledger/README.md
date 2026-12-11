@@ -14,8 +14,8 @@ OP に加えた対応ごとに、何をしたか、なぜ、どう実装した�
 
 | 場所 | 中身 |
 | --- | --- |
-| `src/content/docs/<対応>/index.md` | 対応の記録（したこと、背景、実装の計画） |
-| `src/content/docs/<対応>/<ケース>.md` | ケースの記録（振る舞い、根拠、比べた案、確かめ方） |
+| `src/content/docs/<対応>/index.md` | 対応の記録（したこと、背景、実装の計画、実装） |
+| `src/content/docs/<対応>/<ケース>.md` | ケースの記録（振る舞い、根拠、比べた案、実装、確かめ方） |
 | `src/content/docs/index.mdx` | 台帳の読み方と一覧。記録ではない |
 | `src/content.config.ts` | 記録の欄 |
 | `src/components/` | 記録のページの題の下に出す状態とケースの一覧（`PageTitle.astro`）、台帳の一覧（`LedgerList.astro`） |

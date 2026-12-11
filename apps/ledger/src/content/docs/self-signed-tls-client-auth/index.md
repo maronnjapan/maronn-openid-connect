@@ -29,6 +29,29 @@ FAPI 2.0 の認定を MTLS の組み合わせでも取れるようにする一�
 10. **リリース。** core を minor で上げ（`ClientAuthMethod` の値が増え、`Jwk` に `x5c` が増えます）、リリース契約に従って experimental と google-login の core の peer の下限を上げました。cli は、土台の対応と同じ changeset に書き足しました。
 11. **しないこと。** `x5c[0]` の公開鍵と、JWK のほかのメンバーの一致は確かめません。チェーンも検証しません。OIDF Conformance Suite の FAPI 2.0 のプランを MTLS の組み合わせで実行する設定は、この対応では足していません。
 
+## 実装
+
+照合のコードは機能 `mtls`（Hono は `apps/hono/src/oidc-provider/features/mtls`、Next.js は `apps/nextjs/src/app/_oidc-provider/features/mtls`）に、認証の方法の定義は core に置きました。下は Hono のパスで書きます。照合の中身は、ケース [self_signed_tls_client_auth のクライアントが証明書を提示したとき](./self-signed-certificate/) の「実装」にあります。
+
+- core の認証の方法：`packages/core/src/token-request.ts` の `ClientAuthMethod` に `tls_client_auth` と `self_signed_tls_client_auth` を足しました。
+- core のクライアント認証：`packages/core/src/client-auth.ts` の `extractClientCredentials()` が、証明書での認証の結果（`mutualTls`）を受け取り、ほかの認証情報の無いリクエストで、その方法を使われた方法として返します。同じファイルの `validateClientAuthMethod()` が、mTLS の方法だけを登録したクライアントの、結果の無いリクエストを `invalid_client` で拒否します。
+- 照合の関数：`apps/hono/src/oidc-provider/features/mtls/client-auth.ts` の `authenticateMtlsClient()`、`presentsRegisteredCertificate()`、`matchesRegisteredCertificate()`、`registeredCertificateThumbprintOf()`。
+- トークンエンドポイント：`apps/hono/src/oidc-provider/endpoints/token/pipeline.ts` の `[authenticate-client]` の前に、ブロック `[authenticate-mtls-client]` を足しました。ステップは `apps/hono/src/oidc-provider/features/mtls/steps/authenticate-mtls-client.ts` の `authenticateMtlsTokenClient()` です。
+- PAR：`apps/hono/src/oidc-provider/features/par/endpoints/par/pipeline.ts` に `[authenticate-mtls-pushing-client]`（`apps/hono/src/oidc-provider/features/mtls/steps/authenticate-mtls-pushing-client.ts` の `authenticateMtlsPushingClient()`）。
+- イントロスペクション：`apps/hono/src/oidc-provider/features/introspection/endpoints/introspection/pipeline.ts` に `[authenticate-mtls-introspection-client]`（`apps/hono/src/oidc-provider/features/mtls/steps/authenticate-mtls-introspection-client.ts` の `authenticateMtlsIntrospectionClient()`）。
+- リボケーション：`apps/hono/src/oidc-provider/features/revocation/endpoints/revocation/pipeline.ts` に `[authenticate-mtls-revocation-client]`（`apps/hono/src/oidc-provider/features/mtls/steps/authenticate-mtls-revocation-client.ts` の `authenticateMtlsRevocationClient()`）。
+- デバイス認可：`apps/hono/src/oidc-provider/features/device-authorization-grant/endpoints/device-authorization/pipeline.ts` に `[authenticate-mtls-device-client]`（`apps/hono/src/oidc-provider/features/mtls/steps/authenticate-mtls-device-client.ts` の `authenticateMtlsDeviceClient()`）。
+- CIBA：`apps/hono/src/oidc-provider/features/ciba/endpoints/backchannel-authentication/pipeline.ts` に `[authenticate-mtls-ciba-client]`（`apps/hono/src/oidc-provider/features/mtls/steps/authenticate-mtls-ciba-client.ts` の `authenticateMtlsCibaClient()`）。
+- クライアント認証のステップ：`apps/hono/src/oidc-provider/endpoints/token/steps/authenticate-client.ts` の `authenticateTokenClient()` が、ブロックの結果（`mutualTls`）を受け取って core へ渡します。ほかの 5 つのエンドポイントの `authenticate-client.ts` も同じに変えました。
+- PAR のクライアントの解決：`packages/experimental/src/par/par-request.ts` の `resolveParClient()` が、`mutualTls` を受け取って core へ渡します。
+- 証明書の登録（`x5c`）：`packages/core/src/jwks.ts` の `Jwk` に `x5c` を足し、`packages/core/src/client-jwks-uri.ts` の `parseClientJwkSet()` と、`packages/experimental/src/dynamic-client-registration/metadata-values.ts` の `validateJwk()` が、`x5c` を残すようにしました。
+- 設定：`apps/hono/src/oidc-provider/config.ts` の `clientJwksUriPurposes` の既定と、`apps/hono/src/oidc-provider/features/dynamic-client-registration/config.ts` の `jwksPurposes` の既定に、用途 `self_signed_tls_client_auth` を足しました。
+- 保存するデータ（SQL）：`apps/hono/src/oidc-provider/db/sql/schema.ts` と `apps/hono/src/oidc-provider/db/sql/schema.sql` の `client_auths.client_auth_type` の CHECK 制約に、二つの方法を足しました。`apps/hono/src/oidc-provider/db/sql/clients.ts` は、`isSecretClientAuthType()` でシークレットを持つ方法を見分け、mTLS の方法の行には `client_secrets` の行を作りません。
+- 保存するデータ（KV）：`apps/hono/src/oidc-provider/db/kv/clients.ts` が、mTLS の方法を、シークレットを持たない `client_auths` のエントリーとして読み書きします。
+- ディスカバリ：`apps/hono/src/oidc-provider/features/mtls/feature.ts` が、`token_endpoint_auth_methods_supported` に `self_signed_tls_client_auth` を足します。
+- Next.js：同じブロックを、`apps/nextjs/src/app/token/route.ts`、`apps/nextjs/src/app/(par)/par/route.ts`、`apps/nextjs/src/app/(introspection)/introspect/route.ts`、`apps/nextjs/src/app/(revocation)/revoke/route.ts`、`apps/nextjs/src/app/(device-authorization-grant)/device_authorization/route.ts`、`apps/nextjs/src/app/(ciba)/backchannel_authentication/route.ts` に足しました。
+- リリース：core の変更は `.changeset/core-mutual-tls-client-auth.md` に、peer の下限の変更は `.changeset/core-0-14-0-peer-compatibility.md` に書きました。
+
 ## 合意
 
 人の確認はまだです。選ぶ余地があるケースだけを実装の前に相談し、ほかは実装してから人が確認します。
@@ -38,3 +61,4 @@ FAPI 2.0 の認定を MTLS の組み合わせでも取れるようにする一�
 - mTLS（RFC 8705）の実装方針を決めたブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、ケースの記録を書いた。
 - mTLS の実装を始めたブランチで、この対応の記録を作り、ケースの記録をこの対応の下へ移した。
 - `self_signed_tls_client_auth` を実装した。計画には無かった、証明書を登録する鍵の用途（項目 4）と保存先の変更（項目 7）を足した。関数ごとの意図は、変更メモ `apps/map/changes/self-signed-tls-client-auth.md` にある。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

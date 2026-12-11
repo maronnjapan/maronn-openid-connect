@@ -36,6 +36,16 @@ UserInfo エンドポイントは、提示されたアクセストークンが�
 
 確かめること、一致しないときのステータスとエラーコードを、RFC 8705 §3 が MUST で決めています。選ぶ余地はありません。
 
+## 実装
+
+UserInfo エンドポイントのブロック `[verify-certificate-bound-access-token]` が、アクセストークンをストアから取得した後に確かめます。
+
+- `apps/hono/src/oidc-provider/endpoints/userinfo/pipeline.ts` が、このブロックで `verifyCertificateBoundUserInfoAccess()` を呼びます。
+- `apps/hono/src/oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.ts` の `verifyCertificateBoundUserInfoAccess()` が、`readCertificateThumbprint()` で保存したレコードの `cnf` の `x5t#S256` を読みます。値が無ければ、証明書を読まずに戻ります。値があれば、`readClientCertificate()` の返す証明書を `validateCertificateBoundAccessToken()` に渡します。
+- `apps/hono/src/oidc-provider/features/mtls/binding.ts` の `validateCertificateBoundAccessToken()` が、証明書が無いときと、証明書の `x5tS256` が違うときに、`invalid_token` の `MtlsError` を投げます。
+- `apps/hono/src/oidc-provider/features/mtls/error-responses.ts` の `userInfoEndpointErrorOf()` が、それを 401 の `UserInfoEndpointError` に変えます。`WWW-Authenticate` のチャレンジは、UserInfo エンドポイントのエラーのステップが、ほかの `invalid_token` と同じに付けます。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls` に持ち、`apps/nextjs/src/app/userinfo/route.ts` の同じブロックから呼びます。
+
 ## 確かめ方
 
 - apps/hono の `verify-certificate-bound-access-token.test.ts`（先頭の `tests` 欄）で、UserInfo エンドポイントへリクエストを送り、束縛した証明書と一緒なら応答すること、証明書なしと別の証明書を 401 の `invalid_token`（`Bearer` のチャレンジに `error="invalid_token"`）で拒否すること、束縛していないトークンと DPoP のトークンをこれまでどおり扱うことを確かめています。
@@ -50,3 +60,4 @@ UserInfo エンドポイントは、提示されたアクセストークンが�
 
 - mTLS の実装を始めたブランチで、この記録を足した。
 - UserInfo エンドポイントの束縛の検査を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

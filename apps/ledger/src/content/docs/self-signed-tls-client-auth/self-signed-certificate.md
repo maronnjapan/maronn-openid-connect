@@ -88,6 +88,21 @@ RFC 8705 §2.2 は、提示された証明書が登録した証明書のどれ�
 - **案 A（推奨）**：確かめず、一致しているものとして扱う。mTLS の認証は証明書どうしを比べるだけで、JWK のほかのメンバーを使わない（RFC 8705 §2.2.2）ので、食い違っていても認証の強さは変わらない。証明書の解析が要らない。
 - **案 B**：登録のときに確かめ、食い違う JWK を拒否する。RFC 7517 §4.7 に合わない JWK を早く知らせられる。証明書の解析が要る。
 
+## 実装
+
+クライアント認証の前のブロック（トークンエンドポイントでは `[authenticate-mtls-client]`）が証明書を登録と照合し、その結果を、次のクライアント認証のステップが core へ渡します。
+
+- `apps/hono/src/oidc-provider/features/mtls/steps/authenticate-mtls-client.ts` の `authenticateMtlsTokenClient()` が、リクエストの `client_id` と証明書の値を `authenticateMtlsClient()` に渡します。ほかの 5 つのエンドポイントのステップ（`apps/hono/src/oidc-provider/features/mtls/steps` の `authenticate-mtls-*.ts`）も、同じ関数を呼びます。
+- `apps/hono/src/oidc-provider/features/mtls/client-auth.ts` の `authenticateMtlsClient()` が、`client_id` でクライアントを引き、登録した方法に `self_signed_tls_client_auth` があれば、`readClientCertificate()` の返す証明書の `x5tS256` を `presentsRegisteredCertificate()` に渡します。`client_id` が無い、クライアントが無い、証明書が無い、照合に合わない、のどれかなら、エラーを投げずに `undefined` を返します。`chainVerified` は読みません。
+- 同じファイルの `presentsRegisteredCertificate()` が、`getClientKeyResolver()` で、用途 `self_signed_tls_client_auth` に登録した JWK を読みます。どれとも一致しなければ、証明書の SHA-256 を `kid` の手がかりにしてもう一度読み、`jwks_uri` を取り直させます（`apps/hono/src/oidc-provider/features/mtls/client-auth.ts`）。
+- 同じファイルの `matchesRegisteredCertificate()` が、JWK ごとに `registeredCertificateThumbprintOf()` で `x5c[0]` の SHA-256 を求め、提示された証明書の `x5tS256` と同じ文字列かを比べます。`x5c` の無い JWK と、`x5c[0]` を base64 として読めない JWK は飛ばします（`apps/hono/src/oidc-provider/features/mtls/client-auth.ts`）。
+- `apps/hono/src/oidc-provider/client-jwks-uri.ts` の `getClientKeyResolver()` が、設定 `clientJwksUriPurposes` にこの用途があるクライアントの `jwks_uri` の鍵を返します。取り直す間隔は、設定 `clientJwksUriRefetchIntervalSeconds` で抑えます。
+- `apps/hono/src/oidc-provider/endpoints/token/steps/authenticate-client.ts` の `authenticateTokenClient()` が、ブロックの結果を core の `extractClientCredentials()` に渡します。
+- `packages/core/src/client-auth.ts` の `extractClientCredentials()` が、ほかの認証情報の無いリクエストで、結果の方法を使われた方法にします。結果が無ければ方法は `none` になり、同じファイルの `validateClientAuthMethod()` が、登録した方法と合わないので `invalid_client` で拒否します。
+- `apps/hono/src/oidc-provider/client-auth.ts` の `verifyPresentedClientCredential()` は、使われた方法が mTLS の方法のときは、シークレットもアサーションも確かめません。照合は済んでいるためです。
+- 登録した JWK の `x5c` は、`packages/core/src/client-jwks-uri.ts` の `parseClientJwkSet()`（`jwks_uri` から取得した JWK）と、`packages/experimental/src/dynamic-client-registration/metadata-values.ts` の `validateJwk()`（動的クライアント登録の JWK）が残します。base64 の文字列の空でない配列だけを残します。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls/client-auth.ts` に持ち、`apps/nextjs/src/app/token/route.ts` などの同じブロックから呼びます。
+
 ## 確かめ方
 
 - 照合の関数のテスト（`features/mtls/client-auth.test.ts`）が、登録した `x5c[0]` と同じ証明書で認証できること、二つ登録したうちの二つ目でも認証できること、別の証明書、証明書なし、`x5c` の無い登録では認証しないこと、チェーンを誰も検証していない証明書でも認証すること、`x5c` の二つ目の証明書とは一致としないこと、証明書の鍵が JWK の鍵と違っても一致とすることを確かめます。
@@ -105,3 +120,4 @@ RFC 8705 §2.2 は、提示された証明書が登録した証明書のどれ�
   - 2026-12-06：会話で個別に「照合は案 A（x5c[0] の SHA-256 で比べる）、鍵の一致は案 A（確かめない）」で合意した。x5c[0] の SHA-256 で照合する対応は「それでよい」と答えた。鍵の一致はこの OSS ではサポートせず、一致したものとして扱う、と言った。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - 合意した振る舞いを実装し、テストを足した。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

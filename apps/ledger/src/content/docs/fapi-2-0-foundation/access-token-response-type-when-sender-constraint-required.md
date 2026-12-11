@@ -47,6 +47,16 @@ FAPI 2.0 は送信者制約のあるトークンだけを発行することを�
 - **案 B**：設定はトークンエンドポイントだけを縛り、認可エンドポイントは変えない。実装が小さい。インプリシットフローやハイブリッドフローの機能を有効にしたまま設定を `true` にすると、束縛の無いアクセストークンが出続ける。利用者が、これらの機能を自分で外す必要がある。
 - **案 C**：設定が `true` なら、`code` 以外の `response_type` をすべて拒否する。FAPI 2.0 の「`response_type` は `code`」の要求もまとめて満たせる。送信者制約とは別の要求まで一つの設定に入り、個別の設定として使いにくい。
 
+## 実装
+
+OP が答える `response_type` の一覧を返す関数が設定を読み、その一覧を読む三か所が、同じように拒否します。
+
+- `apps/hono/src/oidc-provider/endpoints/authorize/response-type.ts` の `supportedResponseTypes()` が、設定 `requireSenderConstrainedAccessTokens` が `true` のときに、`code` と機能が答える `response_type` の一覧から、`token` を含むものを落とします。
+- `apps/hono/src/oidc-provider/endpoints/authorize/steps/validate-request.ts` の `validateAuthorizationRequestParams()` が、その一覧に無い `response_type` の認可リクエストを、`unsupported_response_type` で拒否します。
+- `apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.ts` の `buildDiscoveryMetadata()` が、その一覧を `response_types_supported` に出します。
+- `apps/hono/src/oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.ts` の `validateRegistrationMetadata()` が、その一覧に無い `response_types` の登録を、400 の `invalid_client_metadata` で拒否します。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/endpoints/authorize/response-type.ts` に持ちます。
+
 ## 確かめ方
 
 - apps/hono の `validate-request.test.ts`、ディスカバリのテスト、動的クライアント登録のテスト（先頭の `tests` 欄）で、`true` のときに、`token` を含む 3 つの `response_type` を `unsupported_response_type` で拒否してクライアントへ返すこと、`code`、`id_token`、`code id_token` を受け付けること、ディスカバリの `response_types_supported` に出さないこと、登録を拒否すること、`false` のときにこれまでどおり受け付けることを確かめています。
@@ -63,3 +73,4 @@ FAPI 2.0 は送信者制約のあるトークンだけを発行することを�
 - FAPI 2.0 の土台になる設定を提案したブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、この記録を書いた。実装はまだ無い。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。提案の中身は変えていない。
 - 設定 `requireSenderConstrainedAccessTokens` が `true` のときに、OP が答える `response_type` の一覧から `token` を含むものを落とす形で実装した。一覧を共有する動的クライアント登録も、同じ `response_types` を拒否する。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

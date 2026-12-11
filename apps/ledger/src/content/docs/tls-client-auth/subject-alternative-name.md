@@ -91,6 +91,19 @@ SAN の項目のうち、ASCII でない文字を含むものと、4 バイト�
 
 RFC 8705 §2.1 は、証明書の主体が、登録した一つの主体と一致したときに認証が成功すると定めています。§2.1.2 は、SAN のメタデータを「証明書の SAN の項目の値」そのものとして定め、IP アドレスだけはバイナリで比べると定めています。一致しないときのエラーコードは §2 が決めています。DN と違って書き方の違いを吸収する規則は要らず、選ぶ余地はありません。SAN を先に作ることは、[証明書の主体を DN で登録しようとしたとき](../subject-dn/) で合意しています。
 
+## 実装
+
+クライアント認証の前のブロック（トークンエンドポイントでは `[authenticate-mtls-client]`）が、証明書の SAN を登録と照合します。
+
+- `apps/hono/src/oidc-provider/features/mtls/client-auth.ts` の `authenticateMtlsClient()` が、`client_id` でクライアントを引き、登録した方法に `tls_client_auth` があれば、`presentsRegisteredSubject()` を呼びます。一致すれば、方法 `tls_client_auth` の結果を返します。一致しなければ、`self_signed_tls_client_auth` も登録しているクライアントに限り、続けて `presentsRegisteredCertificate()` で登録した証明書と比べます。
+- `apps/hono/src/oidc-provider/features/mtls/subject.ts` の `presentsRegisteredSubject()` が、`chainVerified`、登録した主体（`registeredCertificateSubjectOf()`）、証明書の `der` の順に確かめ、`readSubjectAlternativeNames()` の返す SAN を `matchesRegisteredSubject()` に渡します。
+- 同じファイルの `matchesRegisteredSubject()` が、登録と同じ種類の項目だけを比べます。DNS、URI、メールアドレスは文字列が完全に同じかを、IP アドレスは `parseIpAddress()` で直したバイト列と証明書のバイト列が同じか（`sameBytes()`）を比べます（`apps/hono/src/oidc-provider/features/mtls/subject.ts`）。
+- 同じファイルの `parseIpAddress()` が、IPv4 のドット区切りと IPv6 のコロン区切り（`::` の省略と、末尾を IPv4 の形で書く書き方を含む）を、4 バイトか 16 バイトに直します（`apps/hono/src/oidc-provider/features/mtls/subject.ts`）。
+- `apps/hono/src/oidc-provider/features/mtls/x509.ts` の `readSubjectAlternativeNames()` が、証明書の DER から、SAN の拡張の dNSName、uniformResourceIdentifier、iPAddress、rfc822Name を読みます。DER として辿れない証明書、SAN の拡張が無い証明書、二つ持つ証明書には、どの種類も空の値を返します。ASCII でない項目と、4 バイトでも 16 バイトでもない iPAddress は読み飛ばします。
+- `apps/hono/src/oidc-provider/features/mtls/certificate.ts` の `readClientCertificate()` が、証明書の DER を `der` に入れて渡します。
+- 一致しなかったリクエストは、ブロックが結果を返さないので、`packages/core/src/client-auth.ts` の `validateClientAuthMethod()` が `invalid_client` で拒否します。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls/subject.ts` と `apps/nextjs/src/app/_oidc-provider/features/mtls/x509.ts` に持ちます。
+
 ## 確かめ方
 
 - 関数のテスト（Hono）で、4 種類の SAN のそれぞれで、登録と同じ値を持つ証明書で認証できること、値が違う証明書、同じ値を別の種類の項目に持つ証明書、証明書なしで認証できないことを確かめました。IP アドレスは、書き方の違う同じアドレス（IPv6 の省略形、大文字）で一致することも確かめました。
@@ -107,3 +120,4 @@ RFC 8705 §2.1 は、証明書の主体が、登録した一つの主体と一�
 
 - mTLS の実装を始めたブランチで、この記録を足した。
 - 同じブランチで実装した。実装のときに、次を足した。SAN は OP が証明書の DER から読むこと、読めない証明書と SAN の拡張を二つ持つ証明書の扱い、別の種類の項目とは比べないこと、`self_signed_tls_client_auth` と両方を登録したクライアントの扱い。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

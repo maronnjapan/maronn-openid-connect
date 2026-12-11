@@ -39,6 +39,22 @@ mTLS（RFC 8705）のクライアント認証と証明書束縛を足し、FAPI 
 7. **ドキュメントと変更メモ。** CLI の README とライブラリのドキュメントに 3 つの設定を書き、関数ごとの意図を変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` に書きました。
 8. **しないこと。** リフレッシュトークンのローテーションに猶予は作りません。適合性テストは、ローテーションなし（`refreshTokenRotationEnabled: false`）で実行します。core は変えていません。
 
+## 実装
+
+3 つの設定は OP の設定（`ProviderConfig`）に置き、それを読む関数を、機能に属さない共有のファイルに置きました。Hono は `apps/hono/src/oidc-provider`、Next.js は `apps/nextjs/src/app/_oidc-provider` の下の、同じファイル名と同じ関数名です。下は Hono のパスで書きます。ケースごとの実装は、それぞれのケースの記録の「実装」に書いています。
+
+- 設定：`apps/hono/src/oidc-provider/config.ts` に、`requireIssuerAsClientAssertionAudience`、`requireSenderConstrainedAccessTokens`、`requireConfidentialClients` を足しました。既定はどれも `false` です。
+- クライアントアサーションの `aud`：`apps/hono/src/oidc-provider/client-auth.ts` の `verifyPrivateKeyJwtAssertion()` が、`requireStringAudienceWhenIssuerOnly()` と `clientAssertionAudiencesOf()` を呼びます。
+- 束縛の無いトークンリクエスト：`apps/hono/src/oidc-provider/endpoints/token/pipeline.ts` に、ブロック `[require-sender-constraint]` を足しました。ステップは `apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.ts` の `requireSenderConstraint()` です。
+- アクセストークンを返す `response_type`：`apps/hono/src/oidc-provider/endpoints/authorize/response-type.ts` の `supportedResponseTypes()` が、設定が `true` のときに `token` を含むものを落とします。
+- 機密クライアントだけを受ける設定：`apps/hono/src/oidc-provider/confidential-clients.ts` に `acceptedClientAuthMethods()` と `isPublicClientRejected()` を置き、`apps/hono/src/oidc-provider/client-auth.ts` に `rejectPublicClient()` を足しました。
+- 一覧を読む場所：ディスカバリ（`apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.ts` の `buildDiscoveryMetadata()`）、認可リクエストの検証（`apps/hono/src/oidc-provider/endpoints/authorize/steps/validate-request.ts` の `validateAuthorizationRequestParams()`）、動的クライアント登録の検証（`apps/hono/src/oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.ts` の `validateRegistrationMetadata()`）。
+- Next.js：`apps/nextjs/src/app/_oidc-provider/client-auth.ts`、`apps/nextjs/src/app/_oidc-provider/confidential-clients.ts`、`apps/nextjs/src/app/_oidc-provider/endpoints/authorize/response-type.ts`、`apps/nextjs/src/app/_oidc-provider/endpoints/token/steps/require-sender-constraint.ts` に同じ関数を置き、`apps/nextjs/src/app/token/route.ts` に同じブロックを足しました。
+- 適合性テストのプラン：`tests/conformance/scripts/create-op-config.mjs` に、プラン `fapi2`（`FAPI2_OP_TEST_PLAN`）と、そのモジュールの一覧を足しました。`tests/conformance/scripts/run-op.sh` が、このプランのときだけ、サンプルの OP に `OIDC_FAPI2_SECURITY_PROFILE=1` を渡します。
+- 適合性テストの TLS 終端とワークフロー：`tests/conformance/nginx/op-tls.conf` の TLS 1.2 の暗号スイートを 4 つに絞り、`.github/workflows/conformance.yml` にプランを足しました。手順と、まだ実行していないことは `tests/conformance/README.md` に書きました。
+- サンプル：`samples/hono-cloudflare/src/app.ts` が、環境変数 `OIDC_FAPI2_SECURITY_PROFILE` が `1` のときに、PAR の必須、3 つの設定、ES256 の署名鍵、60 秒の認可コード、リフレッシュトークンのローテーションなしを有効にします。
+- ドキュメントと変更メモ：`docs/library-document/src/content/docs/guides/fapi-2-0.md`、`packages/cli/README.md`、`apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md`。changeset は `.changeset/cli-fapi-2-0-settings-and-mtls.md` です。
+
 ## 合意
 
 人の確認はまだです。選ぶ余地がある 4 つのケースは、2026-12-10 に会話でまとめて合意しました（それぞれのケースの記録にあります）。プランを動かす OP（計画の項目 5）は、合意として記録していません。
@@ -49,3 +65,4 @@ mTLS（RFC 8705）のクライアント認証と証明書束縛を足し、FAPI 
 - mTLS の実装を始めたブランチで、この対応の記録を作り、4 つのケースの記録をこの対応の下へ移した。実装はまだ無い。
 - 4 つのケースに合意を得て、3 つの設定を実装し、適合性テストに FAPI 2.0 のプランを足した。プランはまだ実行していない。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - PR の CI で地図の E2E が落ちたので、トークンエンドポイントの束縛の受け渡しを直した（[証明書束縛の対応](../certificate-bound-access-tokens/) の経緯）。`[require-sender-constraint]` のステップが、確かめた束縛を返すようになった。拒否する条件と応答は変えていない。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

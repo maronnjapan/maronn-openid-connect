@@ -23,6 +23,16 @@ prs: [293]
 3. **エンドポイントから呼ぶ。** Hono と Next.js のトークンエンドポイントの `validateAuthorizationCodeGrant()` が、認可コードをストアから取得した直後に `validateAuthorizationCodeUnused()` を呼びます。CLI が生成する OP のリゾルバは `revokeTokensByGrantId()` を実装しているので、生成した OP は失効まで行います。
 4. **失効をどこまで必須にするかは、まだ決めていない。** いまのままにするか、失効を必須にするか、失効をやめるかを、ケース [認可コードが 2 回使われたとき](./authorization-code-used-twice/) で比べています。合意するまでは、いまの実装を変えません。
 
+## 実装
+
+実装は台帳より前からあり、この対応では変えていません。いまのコードは、次の場所にあります。
+
+- 使用済みの認可コードの拒否と失効：`packages/core/src/authorization-code-grant.ts` の `validateAuthorizationCodeUnused()`。
+- 認可コードを使用済みにする：`packages/core/src/authorization-code-grant.ts` の `consumeAuthorizationCode()`。
+- リゾルバの約束：`packages/core/src/token-request.ts` の `AuthorizationCodeResolver` が、`revokeAuthorizationCode` と、任意の `revokeTokensByGrantId` を定めます。
+- エンドポイントからの呼び出し：`apps/hono/src/oidc-provider/endpoints/token/steps/validate-authorization-code-grant.ts` の `validateAuthorizationCodeGrant()`。Next.js は `apps/nextjs/src/app/_oidc-provider/endpoints/token/steps/validate-authorization-code-grant.ts` の同じ関数です。
+- 生成する OP のリゾルバ：`apps/hono/src/oidc-provider/resolvers.ts` が、`revokeAuthorizationCode` と `revokeTokensByGrantId` を実装します。
+
 ## 合意
 
 人の確認はまだです。選ぶ余地があるケースは、まだ合意していません。
@@ -32,3 +42,4 @@ prs: [293]
 - 台帳を始めた PR #293 で、台帳より前から実装していた振る舞いを、ケース「認可コードが 2 回使われたとき」として載せた。
 - 台帳を対応とケースの二段にした PR #296 で、この記録を、いまのコードから書き起こした。ケースの記録は、`token/` からこの対応の下へ移した。実装は変えていない。
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

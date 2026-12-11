@@ -73,6 +73,18 @@ RFC 8705 §6.5 は、TLS 終端から証明書の情報をどう渡すかを範�
 - **案 B**：主な環境（nginx、Cloudflare Workers、Node.js の https サーバー）の読み取りを OSS が持つ。その環境の利用者は、書き換えずに使える。環境ごとの仕様の変更と、検証の結果の読み方を OSS が追い続けることになる。
 - **案 C**：OP が TLS を終端し、証明書も検証する。TLS 終端の構成が要らない。フレームワークとデプロイ環境に強く依存し、証明書の検証という難しい処理を OSS が持つことになる。
 
+## 実装
+
+証明書の値の受け取りは、機能 `mtls` の二つの関数に置きました。利用者が自分の環境に合わせて書き換える場所です。
+
+- `apps/hono/src/oidc-provider/features/mtls/request.ts` の `mtlsRequestOf()` が、リクエストから `Client-Cert` ヘッダーの値を取り出します。値は確かめず、無ければ `null` にします。
+- `apps/hono/src/oidc-provider/features/mtls/certificate.ts` の `readClientCertificate()` が、その値から証明書の値（`ClientCertificate`。`x5tS256`、`chainVerified`、`der`）を作ります。`chainVerified` は常に `false` にし、ヘッダーを読めなければ `undefined` を返します。
+- 同じファイルの `decodeClientCertHeader()` が、両側をコロンで囲んだ base64 を DER に直します。前後の空白は無視し、二つの値を並べたもの、base64 として読めないもの、中身が空のものには `undefined` を返します（`apps/hono/src/oidc-provider/features/mtls/certificate.ts`）。
+- 同じファイルの `certificateThumbprintOf()` が、Web Crypto で DER の SHA-256 を求め、パディングのない base64url にします（`apps/hono/src/oidc-provider/features/mtls/certificate.ts`）。
+- 証明書の値を読むのは、トークンの束縛（`apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.ts`）、UserInfo の検査（`apps/hono/src/oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.ts`）、クライアントの認証（`apps/hono/src/oidc-provider/features/mtls/client-auth.ts`）で、どれも `readClientCertificate()` を呼びます。
+- Next.js は、同じ二つのファイルを `apps/nextjs/src/app/_oidc-provider/features/mtls/request.ts` と `apps/nextjs/src/app/_oidc-provider/features/mtls/certificate.ts` に持ちます。
+- 書き換え方は、`docs/library-document/src/content/docs/guides/mtls.md` に書きました。
+
 ## 確かめ方
 
 - apps/hono と apps/nextjs の `features/mtls/certificate.test.ts`（先頭の `tests` 欄）で、RFC 9440 の図 2 の `Client-Cert` ヘッダーから `x5tS256` を求めること、自己署名の証明書でも同じに求めること、`chainVerified` が常に `false` であること、ヘッダーが無いときと形が正しくないときに証明書なしとして扱うことを確かめています。
@@ -91,3 +103,4 @@ RFC 8705 §6.5 は、TLS 終端から証明書の情報をどう渡すかを範�
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - 証明書の値の受け取りを実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - [tls_client_auth の対応](../../tls-client-auth/) を実装したときに、読み取りの関数が返す値に `der` を足した。合意した値の形（`x5tS256` と `chainVerified`）は変えていない。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

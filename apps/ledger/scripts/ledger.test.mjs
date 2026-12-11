@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { appendToSection, markAgreed, markBuilt, markConfirmed, markObjected, newCase, newWork, parseArguments, planCase, run, standing, today } from './ledger.mjs';
-import { LEDGER_ROOT, lintLedger } from './lint-ledger.mjs';
+import { LEDGER_ROOT, NOT_IMPLEMENTED, lintLedger } from './lint-ledger.mjs';
 
 const WORK = newWork({ title: '使用済みの認可コードを拒否する', started: '2026-12-06' });
 const CHOICE = newCase({ title: '認可コードが 2 回使われたとき', assessment: 'needs-choice', specs: ['RFC 6749 §4.1.2'] });
@@ -22,17 +22,30 @@ function headings(source) {
 
 /** The section of a record under a heading, without the heading. */
 function section(source, heading) {
-  const start = source.indexOf(`## ${heading}`);
+  // The line of the heading, whole: ## 実装 is not the start of ## 実装の計画.
+  const start = source.indexOf(`## ${heading}\n`);
   const end = source.indexOf('\n## ', start + 1);
   return source.slice(start + heading.length + 4, end < 0 ? undefined : end).trim();
 }
 
+/** What Claude writes under ## 実装 once a record is built: the file by its path, and the function. */
+const IMPLEMENTATION = '`apps/hono/src/oidc-provider/features/dpop/nonce.ts` の `issueDpopNonce()` が、nonce の値を作ります。';
+
+/** A record whose ## 実装 says what was built, in place of the words of the template. */
+function written(source, implementation = IMPLEMENTATION) {
+  return source.replace(NOT_IMPLEMENTED, implementation);
+}
+
 /** A case built and implemented without an agreement, as ledger:built leaves a spec-defined case. */
-const BUILT = markBuilt(SPEC_DEFINED);
+const BUILT = markBuilt(written(SPEC_DEFINED));
 
 describe('newWork', () => {
-  it('writes the headings of a work: what is done, why, and the plan of how', () => {
-    assert.deepEqual(headings(WORK), ['## したこと', '## 背景', '## 実装の計画', '## 合意', '## 経緯']);
+  it('writes the headings of a work: what is done, why, the plan of how, and what was built', () => {
+    assert.deepEqual(headings(WORK), ['## したこと', '## 背景', '## 実装の計画', '## 実装', '## 合意', '## 経緯']);
+  });
+
+  it('says under ## 実装 that the work is not built yet', () => {
+    assert.equal(section(WORK, '実装'), 'まだ実装していません。');
   });
 
   it('starts proposed on the day given, and says nobody has confirmed it yet', () => {
@@ -54,8 +67,13 @@ describe('newWork', () => {
 
 describe('newCase', () => {
   it('writes every heading, and 比べた案 only for a case that needs a choice', () => {
-    assert.deepEqual(headings(CHOICE), ['## したこと', '## 根拠', '## 比べた案', '## 確かめ方', '## 合意', '## 経緯']);
-    assert.deepEqual(headings(SPEC_DEFINED), ['## したこと', '## 根拠', '## 確かめ方', '## 合意', '## 経緯']);
+    assert.deepEqual(headings(CHOICE), ['## したこと', '## 根拠', '## 比べた案', '## 実装', '## 確かめ方', '## 合意', '## 経緯']);
+    assert.deepEqual(headings(SPEC_DEFINED), ['## したこと', '## 根拠', '## 実装', '## 確かめ方', '## 合意', '## 経緯']);
+  });
+
+  it('says under ## 実装 that the case is not built yet', () => {
+    assert.equal(section(CHOICE, '実装'), 'まだ実装していません。');
+    assert.equal(section(SPEC_DEFINED, '実装'), 'まだ実装していません。');
   });
 
   it('starts proposed, with a quotation to fill for every spec', () => {
@@ -98,7 +116,7 @@ describe('markBuilt', () => {
   });
 
   it('builds a work before anyone agrees, leaving it unconfirmed', () => {
-    const built = markBuilt(WORK, 'work');
+    const built = markBuilt(written(WORK), 'work');
     assert.ok(frontMatter(built).includes('status: implemented'));
     assert.ok(!built.includes('agreed:'));
   });
@@ -109,9 +127,28 @@ describe('markBuilt', () => {
 
   it('builds an agreed case, keeping its agreement', () => {
     const agreed = markAgreed(CHOICE, { how: 'individual', where: 'chat', chose: '案 A', said: '案 A でよい', on: '2026-12-06' });
-    const built = markBuilt(agreed);
+    const built = markBuilt(written(agreed));
     assert.ok(frontMatter(built).includes('status: implemented'));
     assert.ok(frontMatter(built).includes('agreed: { on: 2026-12-06, how: individual, where: chat, timing: before, chose: 案 A }'));
+  });
+
+  it('keeps what ## 実装 says', () => {
+    assert.equal(section(BUILT, '実装'), IMPLEMENTATION);
+  });
+
+  it('refuses a record whose ## 実装 still says it is not built', () => {
+    assert.throws(() => markBuilt(SPEC_DEFINED), /^Error: Say under ## 実装 what was built, in place of "まだ実装していません。", before the record is marked built: /);
+    assert.throws(() => markBuilt(WORK, 'work'), /Say under ## 実装 what was built/);
+    assert.throws(() => markBuilt(written(SPEC_DEFINED, `まだ実装していません。${IMPLEMENTATION}`)), /Say under ## 実装 what was built/);
+  });
+
+  it('refuses a record whose ## 実装 names no file of the repository', () => {
+    assert.throws(() => markBuilt(written(SPEC_DEFINED, '`issueDpopNonce()` が nonce の値を作ります。')), /Say under ## 実装 what was built/);
+    assert.throws(() => markBuilt(written(SPEC_DEFINED, 'DPoP の機能の関数が nonce の値を作ります。')), /Say under ## 実装 what was built/);
+  });
+
+  it('refuses a record without ## 実装', () => {
+    assert.throws(() => markBuilt(SPEC_DEFINED.replace('## 実装\n\nまだ実装していません。\n\n', '')), /Say under ## 実装 what was built/);
   });
 
   it('refuses a record that is implemented already', () => {
@@ -126,8 +163,13 @@ describe('markAgreed', () => {
     assert.equal(section(agreed, '合意'), '- 2026-12-06：会話で個別に「案 A」で合意した。案 A でよい。');
   });
 
+  it('refuses an agreement made after building while ## 実装 does not say what was built', () => {
+    const options = { how: 'bulk', where: 'board', chose: '案 B', said: 'まとめて', built: true, on: '2026-12-06' };
+    assert.throws(() => markAgreed(CHOICE, options), /Say under ## 実装 what was built/);
+  });
+
   it('marks an agreement made after building implemented, with timing after', () => {
-    const agreed = markAgreed(CHOICE, { how: 'bulk', where: 'board', chose: '案 B', said: 'まとめて', built: true, on: '2026-12-06' });
+    const agreed = markAgreed(written(CHOICE), { how: 'bulk', where: 'board', chose: '案 B', said: 'まとめて', built: true, on: '2026-12-06' });
     assert.ok(frontMatter(agreed).includes('status: implemented'));
     assert.ok(frontMatter(agreed).includes('agreed: { on: 2026-12-06, how: bulk, where: board, timing: after, chose: 案 B }'));
     assert.match(section(agreed, '合意'), /実装の後に、合意ボードでまとめて「案 B」で合意した/);
@@ -161,7 +203,7 @@ describe('markConfirmed', () => {
   });
 
   it('confirms a work a person read after it was built', () => {
-    const confirmed = markConfirmed(markBuilt(WORK, 'work'), { how: 'individual', where: 'chat', said: '計画を読んだ。よい', on: '2026-12-08' });
+    const confirmed = markConfirmed(markBuilt(written(WORK), 'work'), { how: 'individual', where: 'chat', said: '計画を読んだ。よい', on: '2026-12-08' });
     assert.equal(section(confirmed, '合意'), '- 2026-12-08：実装の後に、会話で個別に確認した。計画を読んだ。よい');
   });
 
@@ -182,7 +224,7 @@ describe('markObjected', () => {
   });
 
   it('sends a work back to discussing when a person asks about a part of its plan, and builds it again once answered', () => {
-    const objected = markObjected(markBuilt(WORK, 'work'), { said: '計画の 2：なぜ定数を関数の中へ移したのか', on: '2026-12-09' });
+    const objected = markObjected(markBuilt(written(WORK), 'work'), { said: '計画の 2：なぜ定数を関数の中へ移したのか', on: '2026-12-09' });
     assert.ok(frontMatter(objected).includes('status: discussing'));
     assert.equal(section(objected, '合意'), '- 2026-12-09：気になる点が返された。計画の 2：なぜ定数を関数の中へ移したのか');
     assert.ok(frontMatter(markBuilt(objected, 'work')).includes('status: implemented'));
@@ -237,12 +279,20 @@ describe('run', () => {
   const root = mkdtempSync(join(tmpdir(), 'ledger-'));
   after(() => rmSync(root, { recursive: true, force: true }));
   const read = (name) => readFileSync(join(root, LEDGER_ROOT, name), 'utf8');
+  /** Write under ## 実装 of records what was built, as Claude does before ledger:built. */
+  const build = (names, at = root) => {
+    for (const name of names) {
+      const file = join(at, LEDGER_ROOT, name);
+      writeFileSync(file, written(readFileSync(file, 'utf8')));
+    }
+  };
   const confirmation = ['--how', 'bulk', '--where', 'chat', '--said', '全部見た', '--on', '2026-12-08'];
 
   it('starts a work, and refuses a case whose work is not started', () => {
     assert.throws(() => run('case', ['dpop-nonce/nonce-value', '--title', 'x', '--assessment', 'spec-defined', '--spec', 'RFC 9449 §8'], root), /No work dpop-nonce: start it with pnpm ledger:work dpop-nonce/);
     const said = run('work', ['dpop-nonce', '--title', 'DPoP の nonce を返す', '--on', '2026-12-06'], root);
     assert.match(said[0], /Wrote apps\/ledger\/src\/content\/docs\/dpop-nonce\/index\.md/);
+    assert.equal(said[1], 'Once it is built, say under ## 実装 what was built, then run pnpm ledger:built dpop-nonce.');
     assert.throws(() => run('work', ['dpop-nonce', '--title', 'x'], root), /exists already/);
     assert.throws(() => run('work', ['DPoP nonce', '--title', 'x'], root), /lower-case words joined by hyphens/);
   });
@@ -251,6 +301,7 @@ describe('run', () => {
     const said = run('case', ['dpop-nonce/nonce-value', '--title', 'nonce の値を作るとき', '--assessment', 'spec-defined', '--spec', 'RFC 9449 §8'], root);
     assert.match(said[0], /Wrote apps\/ledger\/src\/content\/docs\/dpop-nonce\/nonce-value\.md/);
     assert.match(said[1], /Added the case to ## 実装の計画 of apps\/ledger\/src\/content\/docs\/dpop-nonce\/index\.md/);
+    assert.equal(said[2], 'Once it is built, say under ## 実装 of the case which code does it, then run pnpm ledger:built dpop-nonce/nonce-value.');
     assert.match(read('dpop-nonce/index.md'), /- TODO: \[nonce の値を作るとき\]\(\.\/nonce-value\/\) をどう実装するかを書く。/);
     assert.throws(() => run('case', ['dpop-nonce/nonce-value', '--title', 'x', '--assessment', 'spec-defined', '--spec', 'RFC 1 §1'], root), /exists already/);
     assert.throws(() => run('case', ['dpop-nonce', '--title', 'x', '--assessment', 'spec-defined', '--spec', 'RFC 1 §1'], root), /Name the case <work>\/<case>/);
@@ -262,8 +313,20 @@ describe('run', () => {
     assert.equal(read('dpop-nonce/index.md'), before);
   });
 
+  it('marks no record built while one of them does not say what was built, and names it', () => {
+    build(['dpop-nonce/index.md']);
+    const before = read('dpop-nonce/index.md');
+    assert.throws(
+      () => run('built', ['dpop-nonce', 'dpop-nonce/nonce-value'], root),
+      /^Error: apps\/ledger\/src\/content\/docs\/dpop-nonce\/nonce-value\.md: Say under ## 実装 what was built/,
+    );
+    assert.equal(read('dpop-nonce/index.md'), before);
+    assert.throws(() => run('built', ['dpop-nonce/nonce-value'], root), /^Error: Say under ## 実装 what was built/);
+  });
+
   it('lists the works with their cases and what waits for a person', () => {
     run('case', ['dpop-nonce/nonce-reuse', '--title', 'nonce が再び使われたとき', '--assessment', 'needs-choice', '--spec', 'RFC 9449 §8'], root);
+    build(['dpop-nonce/nonce-value.md']);
     run('built', ['dpop-nonce', 'dpop-nonce/nonce-value'], root);
     assert.deepEqual(run('list', [], root), [
       'dpop-nonce: DPoP の nonce を返す (2026-12-06) — implemented, waits for confirmation',
@@ -289,6 +352,7 @@ describe('run', () => {
 
   it('confirms every unconfirmed record of the ledger at once', () => {
     run('work', ['par', '--title', 'PAR を受け付ける', '--on', '2026-12-07'], root);
+    build(['par/index.md']);
     run('built', ['par'], root);
     run('object', ['dpop-nonce/nonce-value', '--said', '乱数の長さが足りない', '--on', '2026-12-09'], root);
     run('built', ['dpop-nonce/nonce-value'], root);
@@ -306,12 +370,14 @@ describe('run', () => {
       run('work', ['par', '--title', 'PAR を受け付ける', '--on', '2026-12-07'], other);
       run('case', ['par/request-uri', '--title', 'request_uri を返すとき', '--assessment', 'spec-defined', '--spec', 'RFC 9126 §2.2'], other);
       run('case', ['par/expired-uri', '--title', 'request_uri の期限が切れたとき', '--assessment', 'needs-choice', '--spec', 'RFC 9126 §2.2'], other);
+      build(['par/index.md'], other);
       assert.deepEqual(run('built', ['par'], other), [
         'Updated apps/ledger/src/content/docs/par/index.md.',
         'The case par/request-uri is not built yet: run pnpm ledger:built par/request-uri once it is.',
       ]);
       run('work', ['jarm', '--title', 'JARM で応答する', '--on', '2026-12-08'], other);
       run('case', ['jarm/signed-response', '--title', '応答に署名するとき', '--assessment', 'spec-defined', '--spec', 'RFC 9126 §2.2'], other);
+      build(['jarm/index.md', 'jarm/signed-response.md'], other);
       assert.deepEqual(run('built', ['jarm', 'jarm/signed-response'], other), [
         'Updated apps/ledger/src/content/docs/jarm/index.md.',
         'Updated apps/ledger/src/content/docs/jarm/signed-response.md.',

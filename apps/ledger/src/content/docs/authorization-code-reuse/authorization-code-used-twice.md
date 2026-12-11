@@ -38,6 +38,16 @@ conformance:
 - **案 B**：拒否し、失効を必須にする。`revokeTokensByGrantId` をストアの必須のメソッドにする。漏れた認可コードで発行したトークンが残ることはなくなるが、ストアを自作する利用者の手間が増える。
 - **案 C**：拒否だけをし、失効はしない。ストアは簡単になるが、SHOULD に従わない。
 
+## 実装
+
+提案（案 A）は、いまのコードの振る舞いです。この記録のために変えたコードはありません。
+
+- `apps/hono/src/oidc-provider/endpoints/token/steps/validate-authorization-code-grant.ts` の `validateAuthorizationCodeGrant()` が、認可コードをストアから取得した直後に `validateAuthorizationCodeUnused()` を呼び、新しいトークンを発行する前に `consumeAuthorizationCode()` を呼びます。
+- `packages/core/src/authorization-code-grant.ts` の `validateAuthorizationCodeUnused()` が、使用済みの認可コードに `invalid_grant` を投げます。投げる前に、リゾルバに `revokeTokensByGrantId` があれば、認可コードのグラント ID を渡して呼びます。無ければ、失効させずに投げます。
+- 同じファイルの `consumeAuthorizationCode()` が、リゾルバの `revokeAuthorizationCode` を呼びます（`packages/core/src/authorization-code-grant.ts`）。
+- `apps/hono/src/oidc-provider/resolvers.ts` のリゾルバが、`revokeAuthorizationCode` でレコードを消さずに使用済みにし、`revokeTokensByGrantId` で、そのグラントのアクセストークンとリフレッシュトークンを失効させます。
+- Next.js は、同じステップを `apps/nextjs/src/app/_oidc-provider/endpoints/token/steps/validate-authorization-code-grant.ts` に持ちます。
+
 ## 確かめ方
 
 - packages/core のテスト（先頭の `tests` 欄）で、失効を呼ぶこと、失効の後も `invalid_grant` で拒否すること、`revokeTokensByGrantId` がなくても拒否することを確かめています。
@@ -51,3 +61,4 @@ conformance:
 
 - 台帳を始めた PR で、台帳より前から実装していた振る舞いを、提案中として載せた。失効のさせ方に選ぶ余地があるので、合意を待つ。合意すると `agreed.timing` は `after`（実装の後に合意）になる。
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

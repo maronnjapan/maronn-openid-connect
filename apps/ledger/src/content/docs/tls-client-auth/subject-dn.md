@@ -51,6 +51,16 @@ RFC 8705 §2.1.2 の MUST は、クライアントに「五つのうち一つだ
 - **案 B**：DN も最初から対応し、RFC 4517 の distinguishedNameMatch に沿って比べる。DN で登録するクライアントに応えられる。属性の順序、大文字と小文字、空白、文字列の符号化の違いを吸収する規則を OSS が持つことになる。
 - **案 C**：DN も最初から対応し、文字列の完全一致で比べる。実装は小さい。TLS 終端が出す DN の書き方（属性の順序や区切り）が登録と少し違うだけで認証に失敗し、§2.1 が求める「決まった扱い」にならない。
 
+## 実装
+
+DN を持つ登録は、動的クライアント登録のブロック `[validate-mtls-client-metadata]` が拒否します。認証の側には、DN を読むコードを置いていません。
+
+- `apps/hono/src/oidc-provider/features/mtls/steps/validate-mtls-client-metadata.ts` の `registeredSubjectMetadataOf()` が、`token_endpoint_auth_method` が `tls_client_auth` の登録で、`tls_client_auth_subject_dn` があれば、SAN のメタデータを数える前に、登録できない理由を返します。ほかの認証方式の登録では、何も読まずに空のメタデータを返します。
+- 同じファイルの `registerMtlsClientMetadata()` が、その理由を、400 の `invalid_client_metadata` のレスポンスにします。拒否した登録は保存しません（`apps/hono/src/oidc-provider/features/mtls/steps/validate-mtls-client-metadata.ts`）。
+- `apps/hono/src/oidc-provider/features/mtls/subject.ts` の `registeredCertificateSubjectOf()` は、`CERTIFICATE_SUBJECT_METADATA` の 4 種類の SAN だけを読みます。DN の種類はこの一覧に無いので、登録したメタデータに `tls_client_auth_subject_dn` があっても、主体として読みません。
+- `apps/hono/src/oidc-provider/features/mtls/config.ts` が `RegisteredClient` に足すメンバーは、SAN の 4 つだけです。DN のメンバーは足していません。
+- Next.js は、同じステップを `apps/nextjs/src/app/_oidc-provider/features/mtls/steps/validate-mtls-client-metadata.ts` に持ち、`apps/nextjs/src/app/(dynamic-client-registration)/register/route.ts` の同じブロックから呼びます。
+
 ## 確かめ方
 
 - 動的クライアント登録へのリクエストで、`tls_client_auth_subject_dn` を持つ登録を、それだけのときも SAN のメタデータと一緒のときも、400 の `invalid_client_metadata` で拒否し、何も保存しないことを確かめました（Hono。Next.js は DN だけの登録）。
@@ -67,3 +77,4 @@ RFC 8705 §2.1.2 の MUST は、クライアントに「五つのうち一つだ
   - 2026-12-06：会話で個別に「案 A（SAN を先に作り、DN は後に回す）」で合意した。SAN での照合を先に作り、DN は認定の後に回して、それまで DN での登録は拒否する案に、「DN は仕様上必須でないなら後回しにしてよい」と答えた。RFC 8705 が認可サーバーに DN の対応を求めていないことは、根拠の節に書いた。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - 同じブランチで実装した。実装のときに、ほかの認証方式の登録では `tls_client_auth_subject_dn` を読まないことを足した。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

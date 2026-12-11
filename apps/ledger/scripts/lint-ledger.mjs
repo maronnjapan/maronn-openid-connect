@@ -3,8 +3,9 @@
  * and whether a person agreed to it before it was built or confirmed it after.
  *
  * The ledger has two levels. A work (対応) is the frame: what was done, why,
- * and the plan of how it is implemented. Its cases (ケース) say, one by one,
- * what the OP does, on which clause of a spec, and how a person agreed.
+ * the plan of how it is implemented and, once built, what was built. Its cases
+ * (ケース) say, one by one, what the OP does, on which clause of a spec, which
+ * code does it, and how a person agreed.
  *
  * Only a case that needs a choice (`needs-choice`) is agreed before it is
  * built. A work, and a case the spec leaves no choice in (`spec-defined`), may
@@ -38,6 +39,16 @@
  *     (`todo`)
  *   - the plan of a work (## 実装の計画) links every case of the work
  *     (`case-not-planned`), so the plan says how each case is implemented
+ *   - an implemented record says under ## 実装 what was built to do it: the
+ *     section no longer starts with the words of the template
+ *     (まだ実装していません。) and names at least one file or directory of
+ *     the repository by its path, in backticks (`implementation-missing`);
+ *     every path it names exists (`implementation-file-not-found`); and every
+ *     function it names, written `name()`, is in a file its line names, or,
+ *     when the line names no file, in a file the section names
+ *     (`implementation-function-not-found`). A record that is not built yet
+ *     keeps the heading, with the words of the template or with what is
+ *     built so far
  *   - under 根拠 of a case, every quotation ends with `— <spec> §<section>`
  *     naming one of the `specs` (`quote-source`), every spec is quoted
  *     (`spec-not-quoted`), the repository keeps a copy of the spec
@@ -82,11 +93,17 @@ const FIELDS = {
 };
 const AGREED_FIELDS = new Set(['on', 'how', 'where', 'timing', 'chose']);
 const HEADINGS = {
-  work: ['したこと', '背景', '実装の計画', '合意', '経緯'],
-  case: ['したこと', '根拠', '比べた案', '確かめ方', '合意', '経緯'],
+  work: ['したこと', '背景', '実装の計画', '実装', '合意', '経緯'],
+  case: ['したこと', '根拠', '比べた案', '実装', '確かめ方', '合意', '経緯'],
 };
 /** The heading of a work under which it says how it is implemented, case by case. */
 export const PLAN_HEADING = '実装の計画';
+/** The heading of a record under which it says what was built to do it, by the files and the functions. */
+export const IMPLEMENTATION_HEADING = '実装';
+/** What ## 実装 starts with until the record is built; the templates of ledger.mjs write it. */
+export const NOT_IMPLEMENTED = 'まだ実装していません。';
+/** The top-level directories of the repository: a path in backticks under ## 実装 starts with one of them. */
+const REPOSITORY_DIRECTORIES = ['apps', 'packages', 'tests', 'docs', 'samples', 'skills', '.github', '.changeset'];
 const CHOICE_ONLY_HEADING = '比べた案';
 const SPEC_REFERENCE = /^([^§]+?)(?: §((?:\d+|[A-Z])(?:\.\d+)*))?$/;
 const SOURCE_LINE = /^— (.+)$/;
@@ -291,6 +308,108 @@ function linkedPages(text) {
   return pages;
 }
 
+/**
+ * The path of the repository an inline code span is, or undefined: it starts
+ * with a top-level directory of the repository and has no placeholder or
+ * pattern (`<name>`, `*`, `{a,b}`, `…`).
+ */
+export function repositoryPathOf(code) {
+  const path = code.replace(/^\.\//, '').replace(/\/$/, '');
+  if (/[\s<>*{}…]/.test(path)) return undefined;
+  const [top, ...rest] = path.split('/');
+  return REPOSITORY_DIRECTORIES.includes(top) && rest.length > 0 ? path : undefined;
+}
+
+/**
+ * What a section names in backticks, line by line, outside code fences: the
+ * paths of the repository (`apps/hono/src/a.ts`) and the functions
+ * (`rejectReusedCode()`), with the line of each.
+ */
+export function namedUnder(section) {
+  const named = [];
+  let fenced = false;
+  section.lines.forEach((text, at) => {
+    if (/^\s*(```|~~~)/.test(text)) {
+      fenced = !fenced;
+      return;
+    }
+    if (fenced) return;
+    const paths = [];
+    const functions = [];
+    for (const [, code] of text.matchAll(/`([^`]+)`/g)) {
+      const path = repositoryPathOf(code);
+      const called = /^([A-Za-z_$][\w$]*)\(\)$/.exec(code)?.[1];
+      if (path !== undefined) paths.push(path);
+      else if (called !== undefined) functions.push(called);
+    }
+    if (paths.length > 0 || functions.length > 0) named.push({ line: section.line + 1 + at, paths, functions });
+  });
+  return named;
+}
+
+/** Whether a section still starts with the words the template wrote under ## 実装. */
+function startsUnwritten(section) {
+  return (section.lines.find((text) => text.trim()) ?? '').startsWith(NOT_IMPLEMENTED);
+}
+
+/**
+ * Whether the body of a record says under ## 実装 what was built: the section
+ * no longer starts with the words of the template, and names a path of the
+ * repository. ledger.mjs asks before it marks a record built; whether the
+ * paths exist and hold the functions is for the lint, which reads the files.
+ */
+export function saysWhatWasBuilt(body) {
+  const section = sectionUnder(body, 1, IMPLEMENTATION_HEADING);
+  if (!section || startsUnwritten(section)) return false;
+  return namedUnder(section).some(({ paths }) => paths.length > 0);
+}
+
+/** Whether a source has a name as a whole word. */
+function hasWord(source, name) {
+  return new RegExp(`(^|[^\\w$])${name.replace(/[$]/g, '\\$&')}([^\\w$]|$)`).test(source);
+}
+
+/**
+ * Report what ## 実装 of an implemented record does not hold: a file or a
+ * directory of the repository in place of the words of the template, files
+ * that exist, and functions that are in the files named with them.
+ *
+ * A function is looked for as a whole word in the text of the files, so the
+ * file that defines it and a file that calls it both count: the rule keeps a
+ * record from naming a function that was renamed or removed, and a path that
+ * moved.
+ */
+function lintImplementation(kind, parts, context, report) {
+  const section = sectionUnder(parts.body, parts.bodyLine, IMPLEMENTATION_HEADING);
+  // Without the heading, `headings` reports the record.
+  if (!section) return;
+  const named = namedUnder(section);
+  const existing = new Set();
+  for (const { line, paths } of named) {
+    for (const path of paths) {
+      if (context.exists(path)) existing.add(path);
+      else report(line, 'implementation-file-not-found', `"${path}" under ## ${IMPLEMENTATION_HEADING} is not a file or a directory of the repository`);
+    }
+  }
+  if (existing.size === 0 || startsUnwritten(section)) {
+    report(section.line, 'implementation-missing', `An implemented ${kind} says under ## ${IMPLEMENTATION_HEADING} what was built to do it, in place of "${NOT_IMPLEMENTED}": name each file by its path from the root of the repository in backticks, and each function as \`name()\``);
+    return;
+  }
+  const texts = (paths) => paths.map((path) => context.fileText(path)).filter((text) => text !== undefined);
+  const everywhere = texts([...existing]);
+  for (const { line, paths, functions } of named) {
+    const beside = texts(paths);
+    const scope = beside.length > 0 ? beside : everywhere;
+    for (const name of functions) {
+      if (!scope.some((text) => hasWord(text, name))) {
+        report(line, 'implementation-function-not-found', beside.length > 0
+          ? `"${name}()" is in none of the files its line names: name the file that defines it on the same line`
+          : `"${name}()" is in none of the files ## ${IMPLEMENTATION_HEADING} names: name the file that defines it on the same line`);
+      }
+    }
+  }
+}
+
 /** Whether a test file names a describe or test block with this exact title. */
 function namesBlock(source, title) {
   return [`'${title}'`, `"${title}"`, `\`${title}\``].some((literal) => source.includes(literal));
@@ -360,6 +479,7 @@ function lintRecord({ path, source }, context) {
 
   if (kind === 'work') lintWork({ source, parts, cases: context.casesOf(place.work) }, line, report);
   else lintCase({ data, parts }, context, line, report);
+  if (data.status === 'implemented') lintImplementation(kind, parts, context, report);
   return violations;
 }
 
@@ -513,6 +633,7 @@ export function lintRepository(repositoryRoot) {
     : [];
   const read = (path) => (existsSync(path) && statSync(path).isFile() ? readFileSync(path, 'utf8') : undefined);
   const context = {
+    exists: (file) => existsSync(join(repositoryRoot, file)),
     fileText: (file) => read(join(repositoryRoot, file)),
     specText: (file) => read(join(repositoryRoot, SPECS_ROOT, file)),
     conformanceText: allText(join(repositoryRoot, CONFORMANCE_ROOT)),

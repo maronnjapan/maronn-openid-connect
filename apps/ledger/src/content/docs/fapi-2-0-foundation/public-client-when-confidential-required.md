@@ -67,6 +67,18 @@ FAPI 2.0 は機密クライアントだけに対応することを求めます�
 - **案 B**：`true` のときも、登録だけを断り、登録済みのパブリッククライアントは動かし続ける。移行の間もクライアントが止まらない。設定を有効にしても、パブリッククライアントが残る。
 - **案 C**：設定を作らず、動的クライアント登録の設定（`tokenEndpointAuthMethods`）から `none` を外す運用にする。OP の変更が要らない。静的に登録したパブリッククライアントは防げず、ディスカバリにも `none` が残る。
 
+## 実装
+
+設定を読む関数を `confidential-clients.ts` にまとめ、登録、ディスカバリ、クライアント認証、認可エンドポイントが、それぞれ呼びます。
+
+- `apps/hono/src/oidc-provider/config.ts` に、設定 `requireConfidentialClients`（既定は `false`）を足しました。
+- `apps/hono/src/oidc-provider/confidential-clients.ts` の `acceptedClientAuthMethods()` が、設定が `true` のときに、認証方式の一覧から `none` を除きます。同じファイルの `isPublicClientRejected()` が、設定が `true` で、クライアントの `clientType` が `public` か、登録した認証方式に `none` があるときに、`true` を返します。
+- 登録：`apps/hono/src/oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.ts` の `validateRegistrationMetadata()` が、`acceptedClientAuthMethods()` の返す一覧だけを `token_endpoint_auth_method` に受け付けます。
+- ディスカバリ：`apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.ts` の `buildDiscoveryMetadata()` が、`acceptedClientAuthMethods()` の返す一覧を `token_endpoint_auth_methods_supported` に出します。
+- クライアントを認証するエンドポイント：`apps/hono/src/oidc-provider/client-auth.ts` の `verifyPresentedClientCredential()` が `rejectPublicClient()` を呼び、設定が `true` で、使われた認証方式が `none` のリクエストに、`invalid_client` を投げます。6 つのエンドポイントのクライアント認証のステップは、どれもこの関数を通ります。
+- 認可エンドポイント：`apps/hono/src/oidc-provider/endpoints/authorize/steps/validate-request.ts` の `validateAuthorizationRequestParams()` が、`redirect_uri` を確かめた後に `isPublicClientRejected()` を呼び、`unauthorized_client` をクライアントへリダイレクトで返します。
+- Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/confidential-clients.ts` と `apps/nextjs/src/app/_oidc-provider/client-auth.ts` に持ちます。
+
 ## 確かめ方
 
 - apps/hono のテスト（先頭の `tests` 欄）で、`true` のときに、`none` の登録を 400 の `invalid_client_metadata` で拒否すること、ディスカバリに `none` を出さないこと、登録済みのパブリッククライアントを、クライアントを認証するエンドポイントで `invalid_client`、認可エンドポイントで `unauthorized_client`（クライアントへ返すエラー）で拒否すること、`false` のときにこれまでどおり受け付けることを確かめています。
@@ -83,3 +95,4 @@ FAPI 2.0 は機密クライアントだけに対応することを求めます�
 - FAPI 2.0 の土台になる設定を提案したブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、この記録を書いた。実装はまだ無い。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。提案の中身は変えていない。
 - 設定 `requireConfidentialClients` を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

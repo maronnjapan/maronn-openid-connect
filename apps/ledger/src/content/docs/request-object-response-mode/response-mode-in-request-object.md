@@ -57,6 +57,16 @@ conformance:
 
 `response_mode` は認可リクエストのパラメータの一つです（§3.1.2.1）。§6.3.3 は、リクエストオブジェクトとクエリを合わせた集合を使い、両方にあるパラメータにはリクエストオブジェクトの値を使うと MUST で定めています。パラメータによる例外は書かれていないので、選ぶ余地はありません。合わせた集合で通常どおり検証するので、検証で見つけたエラーも、その集合の `response_mode` で返します。
 
+## 実装
+
+core がクエリの `response_mode` をリクエストオブジェクトの値で上書きし、レスポンスモードを決めるステップが、上書きした後の値を読みます。
+
+- `packages/core/src/authorization-request.ts` の `mergeRequestObjectParams()` が、上書きするパラメータの一覧に `response_mode` を持ちます。クレームの値が文字列ならそのまま使い、数値と真偽値は文字列に直し、配列とオブジェクトは無視します。クレームに無ければ、クエリの値が残ります。
+- `apps/hono/src/oidc-provider/features/request-object/steps/resolve-request-object.ts` の `resolveRequestObject()` が、検証できたリクエストオブジェクトで上書きしたパラメータ（`effectiveParams`）を返します。
+- `apps/hono/src/oidc-provider/endpoints/authorize/pipeline.ts` の `processAuthorizationRequest()` が、`redirect_uri` を確かめた後に、`effectiveParams` を `resolveFormPostResponseContext()` と `resolveFragmentResponseContext()` に渡し、決まったレスポンスモード（`responseMode`）を、後のステップと、エラーを結果に変える `authorizationErrorOutcome()` に渡します。そのため、検証の後に見つけたエラーも同じモードで返ります。
+- `apps/hono/src/oidc-provider/features/form-post-response-mode/steps/resolve-form-post-response-mode.ts` の `resolveFormPostResponseContext()` が `form_post` を、`apps/hono/src/oidc-provider/features/implicit-flow/steps/resolve-fragment-response-mode.ts` の `resolveFragmentResponseContext()` がフラグメントを決めます。どちらも、受け取ったパラメータの `response_mode` だけを読みます。
+- Next.js は、`apps/nextjs/src/app/authorize/route.ts` が同じ順で呼びます。
+
 ## 確かめ方
 
 - packages/core のテスト（先頭の `tests` 欄）で、`mergeRequestObjectParams()` がリクエストオブジェクトの `response_mode` でクエリの値を上書きすること、クエリに無い値を足すこと、配列やオブジェクトの値を無視することを確かめています。
@@ -72,3 +82,4 @@ conformance:
 
 - リクエストオブジェクトの `response_mode` を使うようにした PR で、この記録を足した。それまでの OP は、core の `mergeRequestObjectParams()` が上書きするパラメータに `response_mode` が無く、リクエストオブジェクトの値を無視していた。
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
+- 台帳の記録に「実装」の節を足した PR #305 で、この記録の「実装」を、いまのコードから書いた。コードは変えていない。

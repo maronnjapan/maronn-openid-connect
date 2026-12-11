@@ -280,6 +280,7 @@ flowchart LR
 | `includeTaskLocation` | `true` | 報告を書く |
 | `reporters` | 既定のレポーター（`configDefaults.reporters`）、`vitest-reporter.js`、`junit` の順 | 報告を書く |
 | `setupFiles` | `vitest-setup.js` の絶対パス。<br>`exchanges` を渡したときは、その後ろに、`exchanges` をパッケージのディレクトリから解いた絶対パス | 計る |
+| `fsModuleCache` | `false`（下の「計るときのモジュールのキャッシュ」） | 計る |
 | `coverage` | 下の表 | 計る |
 
 やり取りの一覧をテストごとに空にし、`meta` に置くのは到達の setup ファイルで、記録の setup ファイルは一覧に足すものを入れるだけである（[②-3-d](#-3-d-http-のやり取り)）。
@@ -306,12 +307,31 @@ flowchart LR
 |---|---|
 | `enabled` | `true` |
 | `provider` | `'istanbul'` |
+| `instrumenter` | `sourceMappedInstrumenter`（下の「入力のソースマップを残す計数の入れ方」） |
 | `include` | `roots` のディレクトリごとの `<パッケージからの相対パス>/**/*.{js,jsx,ts,tsx,mjs,mts}`（相対パスが空なら `.`） |
 | `exclude` | `**/node_modules/**`、`**/dist/**`、`**/*.d.ts`、`**/*.test.*`、`**/*.spec.*`、`**/test-helpers.ts`、`**/test-support/**` |
 | `allowExternal` | `true`（`../core/src` のような、パッケージの外のディレクトリも含める） |
 | `reporter` | `[['lcovonly', { file: 'lcov.info', projectRoot: <リポジトリ> }]]`（lcov のパスをリポジトリからにする） |
 | `reportsDirectory` | `<報告>/coverage/vitest/<名前>` |
 | `reportOnFailure` | `true`（テストが落ちても lcov を書く） |
+
+#### 入力のソースマップを残す計数の入れ方
+
+Istanbul が計数のオブジェクトに書く位置は、Vite が変換した後のコードの座標である。
+setup ファイルと記録はワーカーの中で計数を読むので、元のソースの行へ戻すための入力のソースマップ（`inputSourceMap`）が、ワーカーの中の計数のオブジェクトに要る（[②-3-b](#-3-b-元の位置)）。
+
+Vitest 5.1.2 の istanbul のプロバイダーは、入力のソースマップを計数のオブジェクトに入れず（`createInstrumenter` の `inputSourceMap: false`）、本体のプロセスに持つ。
+そのままでは、ワーカーが書く位置は変換後のコードの行になる。Vite が落としたコメントと型の行の分だけ、元の行より小さくなる。
+
+そこで計るときは、`coverage.instrumenter` に `sourceMappedInstrumenter` を渡す。
+`@vitest/istanbul-lib-instrument` の `createInstrumenter` を、プロバイダーが自分の計数に使うのと同じオプション（`produceSourceMap: true`、`autoWrap: false`、`esModules: true`、`compact: false`、`ignoreLines: true`、`combineSourceMaps: false`）と、Vitest が渡す実行時のオプション（計数を置くグローバルなど）で呼び、`inputSourceMap` だけを `true` にする。
+`packages/test-reach` は、そのために `@vitest/istanbul-lib-instrument` を devDependency に持つ。
+
+#### 計るときのモジュールのキャッシュ
+
+Vitest は、変換したモジュールをディスク（`node_modules/.vitest-cache`）に残し、次の実行で使う（`fsModuleCache`、既定は `true`）。
+キャッシュの鍵は計数のプロバイダーの名前と版を含むが、`instrumenter` は含まない。
+計る実行がほかの実行の残したモジュール（入力のソースマップを持たない計数）を読まないように、また自分のモジュールをほかの実行に残さないように、計るときは `fsModuleCache` を `false` にする。
 
 ### ②-2-b パッケージごとのディレクトリ
 
@@ -327,14 +347,14 @@ flowchart LR
 `exchanges` を渡すのは `apps/hono` だけで、値は `./src/test-support/record-exchanges.ts` である（[②-3-d](#-3-d-http-のやり取り)）。
 
 アプリとパッケージのテストは、エイリアスでほかのパッケージの `src` を読むので、そのディレクトリも計る。
-計る 5 パッケージは、devDependency に `@vitest/coverage-istanbul`（5.0.5）を持つ。
+計る 5 パッケージは、devDependency に `@vitest/coverage-istanbul` を持つ。
 
 `core`、`experimental`、`google-login` は、自前の `coverage`（`provider: 'v8'`）を先に書いている。
 `testReports()` を `test` の最後に広げるので、計るときはその `coverage` を丸ごと置き換える。
 
 実装：
 
-- `packages/test-reach/src/vitest.js`：`testReports`、`packageDirectory`、`workspaceRoot`、`packageName`
+- `packages/test-reach/src/vitest.js`：`testReports`、`sourceMappedInstrumenter`、`packageDirectory`、`workspaceRoot`、`packageName`
 - `packages/*/vitest.config.ts`
 - `apps/*/vitest.config.ts`
 - `packages/test-reach/vitest.config.js`
@@ -490,7 +510,8 @@ setup ファイルも `coverage.js` も `exchanges.js` も、`node:fs` と `node
 | 作るとき | `super({ outputFile, filterMeta })` の `filterMeta` で、JSON の報告に `meta.reach` と `meta.exchanges` を入れない |
 | `onInit` | `reachFile` と `exchangesFile` のあるものを、親のディレクトリを作って空のファイルにする |
 | `onCoverage` | 何もせず、JSON の報告に計数の表を入れない（lcov が持つ） |
-| `onTestCaseResult` | `reachFile` があり、`meta.reach` が配列なら、`rawReachOf` の一行を足す。<br>`exchangesFile` があり、`meta.exchanges` が空でない配列なら、`rawExchangesOf` の一行を足す（[②-3-d](#-3-d-http-のやり取り)） |
+| `onTestCaseResult` | `reachFile` があり、`meta.reach` が配列なら、`rawReachOf` の一行を足し、その行の関数を元のソースと照らす（下の「到達とソースの照合」）。<br>`exchangesFile` があり、`meta.exchanges` が空でない配列なら、`rawExchangesOf` の一行を足す（[②-3-d](#-3-d-http-のやり取り)） |
+| `onTestRunEnd` | `JsonReporter` の報告を書いた後、照合に落ちた関数が一つでもあれば、エラーを投げて実行を失敗させる |
 
 `rawReachOf(testCase, reached, root)` は、到達の行を次のように作る。
 
@@ -515,6 +536,26 @@ setup ファイルも `coverage.js` も `exchanges.js` も、`node:fs` と `node
 Istanbul は、オブジェクトやクラスのメソッドを `(anonymous_5)` のような名前で数える。
 setup ファイルは、この形の名前を落とす。
 ③ は、その行を含む最も内側のフレームに引く。
+
+#### 到達とソースの照合
+
+③ は到達の行を、名前ではなく位置でフレームに引く。
+位置が元のソースの行に戻っていないと、テストは別の関数に結び付くか、どの関数にも結び付かない。
+どちらも実行は成功したまま進み、PR の「関連するテスト」の検査が、テストを足した関数を「関連するテストが無い」と数えて落ちる。
+Vitest を 5.1.2 に上げたときに、入力のソースマップがワーカーから消えて、この形で壊れた。
+
+そこでレポーターは、到達の行を書くたびに、名前のある関数を元のソースと照らす（`misplacedFunctions`）。
+Istanbul が名前を付ける関数の位置は、その名前の位置である。その行に名前が単語として無い関数を、照合に落ちたものとする。ソースを読めないとき、行がソースの終わりより後のときも落とす。
+名前の無い関数は照らさない。
+
+実行の終わりに、落ちた関数が一つでもあれば、件数と最初の 5 件を書いたエラーを投げる（`reachOutOfStep`）。
+Vitest はレポーターのエラーを未処理のエラーとして表示し、0 でない終了コードで終わる。
+計る実行（CI の `test` ジョブの `pnpm run test:ci`）がその場で落ちるので、依存の更新で計測が壊れたときは、その更新の PR で分かる。
+
+| 関数 | すること |
+|---|---|
+| `misplacedFunctions(functions, linesOf)` | 到達の行の関数のうち、名前があり、その行のソースに名前が無いもの |
+| `reachOutOfStep(misplaced)` | 落ちた関数があるときのエラー（無ければ `undefined`） |
 
 ### ②-3-d HTTP のやり取り
 

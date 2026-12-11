@@ -604,7 +604,7 @@ API のうち 51 枚は、行き先が `own` か `app` だけで、エンドポ�
 
 - パッケージ `@maronn-openid-connect/test-reach`（`packages/test-reach/src`）と、各 `vitest.config.ts` の `testReports`
 - `apps/hono/src/test-support/record-exchanges.ts` と、`apps/hono/vitest.config.ts` の `testReports` の `exchanges`
-- 計る 5 パッケージの devDependencies の `@vitest/coverage-istanbul`（`5.0.5`）
+- 計る 5 パッケージの devDependencies の `@vitest/coverage-istanbul`（Vitest と同じ版）と、`packages/test-reach` の devDependencies の `@vitest/istanbul-lib-instrument`（入力のソースマップを残す計数の入れ方、[②-2-a](02-measure.md#-2-a-返すもの)）
 - `apps/hono/src/server.ts`、`apps/nextjs/src/instrumentation.ts`、`apps/nextjs/next.config.mjs`
 - `tests/e2e/fixtures.ts`、`tests/e2e/reach`、spec の `test` の import 先、`tests/e2e/playwright.config.ts` のレポーターと `reachRun` と `reachEnv`
 - `tests/e2e/package.json` の `test:unit` と、ルートの `test:ci` のその項

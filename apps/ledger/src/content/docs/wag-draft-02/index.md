@@ -12,6 +12,8 @@ Workload Authorization Grant（WAG、`draft-carleton-workload-authz-grant-02`）
 
 Agent ごとのクライアントの登録は要りません。管理者が Workload Identity Provider を一度登録すれば、その発行者が名指しした Agent は、初めてのアサーションでアクセストークンを得ます。何を許可するかは、登録ごとの方針（`permissions`）が、アサーションのクレームから決めます。
 
+地図のフローでは、地図の OP に登録したデモの Workload Identity Provider の WAG で、引き換えと、拒否される場合を試せます。
+
 仕様は IETF の個人ドラフトの第 2 版で、変わりうるものです。機能、パッケージの入口、関数、設定の名前のすべてに `wag-draft-02`（`WagDraft02`）を入れ、どの版に従っているかが名前から分かるようにしています。既定では無効で、登録の一覧も空です。
 
 ## 背景
@@ -37,7 +39,7 @@ Agent を動かすプラットフォームは、一つの利用者の環境に�
 13. **CLI に機能を足す。** `packages/cli/src/registry.ts` に、実験的な機能 `wag-draft-02`（`OidcFeatureConfig.wagDraft02`、既定は無効）を足します。四つのフレームワークと二つのランタイムで生成できます。feature-id を設定のキーに直す変換（`featureKeyOf()` と、地図・テストの一覧にある同じ変換の計 5 か所）は、ハイフンの後ろの英字だけを読んでいたので、`wag-draft-02` を `wagDraft-02` にしていました。数字も読むように直し、`wagDraft02` になるようにします。これまでの feature-id の変換結果は変わりません。サンプル（`samples/`）は再生成しますが、`wag-draft-02` は有効にしません。サンプルのメタデータは OIDF Conformance Suite の実行の前提になっているからです。
 14. **`@spec` で `WAG draft-02` を名指しできるようにする。** `.github/scripts/lint-function-docs.mjs` と `packages/cli/src/extract/functions.ts` の、仕様の名前の正規表現に `WAG draft-02` を足します。
 15. **台帳の検査が、WAG のドラフトと RFC 7523 の引用も確かめるようにする。** 仕様の写しに二つのテキストを足し、`lint-ledger` の `SPEC_FILES` に `WAG draft-02` を足します。
-16. **テストを足す。** experimental の関数ごとのテスト、apps/hono の機能・設定・引き換え・二つのステップのテスト、Hono のトークンエンドポイントと Next.js の `POST /token` のテスト（`apps/nextjs/src/app/token/route.test.ts` を新しく足します）、CLI の機能の一覧と feature-id の変換のテストを足します。E2E（Playwright）と BDD のシナリオは足しません。WAG にはブラウザの画面がなく、リクエストからレスポンスまでをエンドポイントのテストで確かめられるからです。テストが共有する登録とアサーションの組み立ては、`apps/hono/src/test-support/wag-draft-02.ts` に置きます。既存の E2E のうち、`authorization_grant_profiles_supported` が ID-JAG のプロファイルだけであることを確かめていた検査（`tests/e2e/specs/xaa-id-jag.spec.ts`）は、ID-JAG のプロファイルを含むことを確かめる形に直します。全機能を有効にした apps/hono と apps/nextjs では、WAG のプロファイルも並ぶからです。地図の「リクエストを動かす」シナリオ（`packages/test-catalog` と `packages/live-op` の `scenarios/token.ts`）にも、WAG のリクエストは足しません。シナリオには Workload Identity Provider の鍵と登録が要り、いまのシナリオの前提（クライアントとユーザー）では表せないからです。
+16. **テストと地図のケースを足す。** experimental の関数ごとのテスト、apps/hono の機能・設定・引き換え・二つのステップのテスト、Hono のトークンエンドポイントと Next.js の `POST /token` のテスト（`apps/nextjs/src/app/token/route.test.ts` を新しく足します）、CLI の機能の一覧と feature-id の変換のテストを足します。E2E（Playwright）と BDD のシナリオは足しません。WAG にはブラウザの画面がなく、リクエストからレスポンスまでをエンドポイントのテストで確かめられるからです。テストが共有する登録とアサーションの組み立ては、`apps/hono/src/test-support/wag-draft-02.ts` に置きます。既存の E2E のうち、`authorization_grant_profiles_supported` が ID-JAG のプロファイルだけであることを確かめていた検査（`tests/e2e/specs/xaa-id-jag.spec.ts`）は、ID-JAG のプロファイルを含むことを確かめる形に直します。全機能を有効にした apps/hono と apps/nextjs では、WAG のプロファイルも並ぶからです。地図のフローの想定リクエスト（`packages/test-catalog` と `packages/live-op` の `scenarios/token.ts`）には、WAG のケースを 7 件足します。引き換えが成功するケースを、クライアント認証のないリクエストとクライアントの資格情報を付けたリクエストの二つ、拒否するケースを、登録のない Workload Identity Provider、期限切れの WAG、`resource` のないリクエスト、方針が許可していないリソースとスコープの五つです。ケースには Workload Identity Provider の登録と鍵が要ります。地図の OP は apps/hono を環境変数で設定して動くので、apps/hono の `settings.ts` に、登録を JSON の配列で読む `WAG_DRAFT_02_REGISTRATIONS_JSON` を足し、`app.ts` がそれを `wagDraft02Config.registrations` に入れます。環境変数には関数を書けないので、この変数で書ける方針は、どの Agent にも同じスコープとリソースを許可する形（`permissions: { scopes, resources }`）だけです。クレームを読む方針は、これまでどおりコードで書きます。地図の OP（`packages/live-op/src/seed.ts`）は、§5.1 の例の Workload Identity Provider（`https://acme.agents.platform.example`）を、このリポジトリに公開したデモの鍵で登録し、ケースはその鍵で WAG に署名します。apps/nextjs の設定には、この変数を足しません。地図の OP は apps/hono だけで動くからです。地図の README と地図の OP の設計文書にも、WAG のケースと登録を書きます。
 17. **ドキュメントを足す。** `docs/library-document` の実験的な機能に `wag-draft-02` のページを足し、機能の一覧とサイドバーに挙げます。experimental の README の機能の表にも挙げます。
 18. **リリース。** cli は minor、experimental は patch の changeset で出します。experimental のバージョンは、変更の内容によらず patch で上げる決まりです（`RELEASE.md`）。core は変えません。
 19. **しないこと。**
@@ -54,3 +56,4 @@ Agent を動かすプラットフォームは、一つの利用者の環境に�
 ## 経緯
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録とケースの記録を足した。関数ごとの意図は、変更メモ `apps/map/changes/wag-draft-02.md` に書いた。
+- 同じ PR で、人の依頼を受けて、地図のフローで WAG のケースを試せるようにした（計画の 16）。地図の OP が Workload Identity Provider を登録できるよう、apps/hono に `WAG_DRAFT_02_REGISTRATIONS_JSON` を足した。

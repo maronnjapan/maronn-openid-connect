@@ -12,7 +12,7 @@ CLI 生成 OP が公開するエンドポイントです（core を直接使う�
 | パス | 役割 | 準拠仕様 |
 |---|---|---|
 | `/authorize` | 認可エンドポイント | OIDC Core 1.0 §3.1.2 / OAuth 2.1 §4.1 |
-| `/token` | トークンエンドポイント（拡張機能 `dpop` 有効時は DPoP proof を検査し、トークンを鍵に束縛する。拡張機能 `mtls` 有効時は、`self_signed_tls_client_auth` を登録したクライアントをクライアント証明書で認証し、証明書束縛を登録したクライアントのトークンをクライアント証明書に束縛する） | OIDC Core 1.0 §3.1.3 / OAuth 2.1 §3.2 / RFC 9449 §5 |
+| `/token` | トークンエンドポイント（拡張機能 `dpop` 有効時は DPoP proof を検査し、トークンを鍵に束縛する。拡張機能 `mtls` 有効時は、`self_signed_tls_client_auth` か `tls_client_auth` を登録したクライアントをクライアント証明書で認証し、証明書束縛を登録したクライアントのトークンをクライアント証明書に束縛する） | OIDC Core 1.0 §3.1.3 / OAuth 2.1 §3.2 / RFC 9449 §5 |
 | `/userinfo` | UserInfo エンドポイント（拡張機能 `dpop` 有効時は `Authorization: DPoP` も受け付ける。拡張機能 `mtls` 有効時は、証明書に束縛したトークンを同じ証明書のリクエストにだけ使わせる） | OIDC Core 1.0 §5.3 / RFC 9449 §7 |
 | `/login`, `/consent` | ログイン・同意画面（差し替え可能なデフォルト UI 付き） | — |
 | `/login/google` | Sign in with Google の `login_uri`（拡張機能 `google-login` 有効時のみ生成） | Google Identity Services |

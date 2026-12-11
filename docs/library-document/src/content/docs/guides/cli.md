@@ -484,7 +484,7 @@ pnpm add @maronn-openid-connect/core @maronn-openid-connect/google-login
 |---|---|---|---|
 | `google-login` | 無効 | ログイン画面に「Google でログイン」（Sign in with Google、redirect mode）を追加し、Google が ID トークンを POST する `POST /login/google` を生成する。検証は Google 公式の `google-auth-library` に委ねる | `@maronn-openid-connect/google-login`（Node.js 22 以上限定） |
 | `dpop` | 無効 | DPoP（RFC 9449）。トークンエンドポイントが `DPoP` ヘッダーの DPoP proof を検査し、アクセストークン（パブリッククライアントにはリフレッシュトークンも）をその鍵に束縛する（`token_type` は `DPoP`）。UserInfo エンドポイントは、束縛したトークンを `Authorization: DPoP` と同じ鍵の DPoP proof でだけ受け付ける。認可リクエストの `dpop_jkt` と、`par` を有効にしたときの PAR のリクエストの DPoP proof の鍵は、認可コードを鍵に束縛する。`dpop_bound_access_tokens` を登録したクライアントには、どのトークンリクエストにも DPoP proof を求める（`dynamic-client-registration` を有効にすると、`POST /register` でも登録できる）。`dpopNonceRequiredAtAuthorizationServer` と `dpopNonceRequiredAtResourceServer` で、サーバーが発行する nonce（`DPoP-Nonce`）を DPoP proof に求められる | なし（生成コードの `features/dpop/`。Web Crypto だけで動き、エッジランタイムでも動く） |
-| `mtls` | 無効 | mTLS（RFC 8705）の証明書束縛のアクセストークンと、自己署名証明書によるクライアント認証（`self_signed_tls_client_auth`）。OP の前の TLS 終端が `Client-Cert` ヘッダー（RFC 9440）で渡すクライアント証明書を読み、`tlsClientCertificateBoundAccessTokens: true` で登録したクライアントのアクセストークンをその証明書に束縛する（`cnf` の `x5t#S256`、`token_type` は `Bearer`）。UserInfo エンドポイントは、束縛したトークンを同じ証明書のリクエストにだけ使わせる。Discovery に `tls_client_certificate_bound_access_tokens` と、設定した `mtls_endpoint_aliases` を出す。クライアントを認証するエンドポイントは、`tokenEndpointAuthMethods` に `self_signed_tls_client_auth` を登録したクライアントを、リクエストの証明書と、クライアントが登録した証明書（鍵の `x5c`）を比べて認証する。OP は TLS を終端せず、証明書を検証しない。認証局が発行した証明書によるクライアント認証（`tls_client_auth`）には対応していない | なし。生成コードの `features/mtls/` にすべて入る |
+| `mtls` | 無効 | mTLS（RFC 8705）の証明書束縛のアクセストークンと、証明書によるクライアント認証（`self_signed_tls_client_auth` と `tls_client_auth`）。OP の前の TLS 終端が `Client-Cert` ヘッダー（RFC 9440）で渡すクライアント証明書を読み、`tlsClientCertificateBoundAccessTokens: true` で登録したクライアントのアクセストークンをその証明書に束縛する（`cnf` の `x5t#S256`、`token_type` は `Bearer`）。UserInfo エンドポイントは、束縛したトークンを同じ証明書のリクエストにだけ使わせる。Discovery に `tls_client_certificate_bound_access_tokens` と、設定した `mtls_endpoint_aliases` を出す。クライアントを認証するエンドポイントは、`tokenEndpointAuthMethods` に `self_signed_tls_client_auth` を登録したクライアントを、リクエストの証明書と、クライアントが登録した証明書（鍵の `x5c`）を比べて認証する。`tls_client_auth` を登録したクライアントは、チェーンを検証済みと伝えられた証明書の SAN を、登録した主体（`tlsClientAuthSanDns` などのどれか一つ）と比べて認証する。生成したままでは検証済みと伝わらないので、使うには `readClientCertificate()` を書き換える。主体の DN での登録には対応していない。OP は TLS を終端せず、証明書を検証しない | なし。生成コードの `features/mtls/` にすべて入る |
 
 `google-login` は、有効化しても `config.googleLogin` を渡すまでボタンは表示されません。設定手順・生成物・ユーザーの扱いは [Google ログイン（拡張）](../google-login/) を参照してください。
 
@@ -580,7 +580,7 @@ Next.js の生成物では、`_oidc-provider/provider.ts` の `acrResolver` が�
 ## Client Authentication Methods
 
 生成 OP は、client_secret_basic、client_secret_post、private_key_jwt（OIDC Core 1.0 §9）と、public client の `none` を受け付けます。
-`--enable mtls` を付けた生成 OP は、self_signed_tls_client_auth（RFC 8705 §2.2）も受け付けます（[mTLS（拡張）](../mtls/)）。
+`--enable mtls` を付けた生成 OP は、self_signed_tls_client_auth（RFC 8705 §2.2）と tls_client_auth（§2.1）も受け付けます（[mTLS（拡張）](../mtls/)）。
 1 つのクライアントに、client_secret_basic と client_secret_post の両方を登録できます。
 登録する方式は、クライアントの `tokenEndpointAuthMethods`（core の `TokenClientInfo`）に一覧で書きます。
 省略すると RFC 7591 §2 の既定どおり `['client_secret_basic']` になり、`['none']` は public client を表します。

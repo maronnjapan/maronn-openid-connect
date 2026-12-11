@@ -5,13 +5,14 @@ description: CLI の --enable mtls で、クライアント証明書によるク
 
 `--enable mtls` は、生成される OP に OAuth 2.0 Mutual-TLS（[RFC 8705](https://www.rfc-editor.org/rfc/rfc8705)）を足す**拡張機能**です。既定では無効です。
 
-いま対応しているのは、次の三つです。
+対応しているのは、次の四つです。
 
 - 自己署名証明書でクライアントを認証すること（RFC 8705 §2.2 の `self_signed_tls_client_auth`）
+- 認証局が発行した証明書でクライアントを認証すること（§2.1 の `tls_client_auth`）。証明書の SAN（subject alternative name）を、登録した主体と比べます。主体の DN での登録には対応していません
 - アクセストークンをクライアント証明書に束縛すること（§3）
 - mTLS 用のエンドポイントの別名（§5）
 
-認証局が発行した証明書でクライアントを認証すること（§2.1 の `tls_client_auth`）には、まだ対応していません。
+`tls_client_auth` は、生成したままでは誰も認証しません。TLS 終端がチェーンを検証したことを OP に伝える読み取りを、あなたが書く必要があります（[認証局が発行した証明書でクライアントを認証する](#認証局が発行した証明書でクライアントを認証するtls_client_auth)）。
 
 コードはすべて生成コードの `features/mtls/`（Next.js は `_oidc-provider/features/mtls/`）に入り、Web Crypto だけで動きます。
 
@@ -47,7 +48,8 @@ TLS 終端が証明書を別の方法で渡す環境では、生成コードの�
 | 項目 | 内容 |
 |---|---|
 | `x5tS256` | 証明書の DER の SHA-256 を、パディングのない base64url にした値。証明書があるときは必ず入れる |
-| `chainVerified` | TLS 終端がチェーンを検証したか。既定の関数は常に `false` を返す（RFC 9440 には伝える方法がない）。いまの OP に、この値を読む処理はない（`self_signed_tls_client_auth` は、チェーンを検証していない証明書も受け付ける） |
+| `chainVerified` | TLS 終端がチェーンを検証したか。既定の関数は常に `false` を返す（RFC 9440 には伝える方法がない）。読むのは `tls_client_auth` だけで、`true` の証明書だけを認証に使う。`self_signed_tls_client_auth` と証明書束縛は読まない |
+| `der` | 証明書の DER（`Uint8Array`）。省略できる。読むのは `tls_client_auth` だけで、ここから SAN を読む。無いと、`tls_client_auth` のクライアントは認証できない |
 
 nginx が渡す URL エンコードした PEM、Cloudflare Workers の `request.cf.tlsClientAuth`、Node.js の TLS ソケットなどのための読み取りは、OP に入っていません。
 
@@ -55,7 +57,9 @@ nginx が渡す URL エンコードした PEM、Cloudflare Workers の `request.
 
 | RFC 8705 | 生成 OP での対応 |
 |---|---|
-| §2.1 PKI による mTLS のクライアント認証（`tls_client_auth`） | 対応していない |
+| §2.1 PKI による mTLS のクライアント認証（`tls_client_auth`） | クライアントを認証するエンドポイントが、チェーンを検証済みと伝えられた証明書の SAN を、クライアントが登録した主体と比べる。チェーンは OP が検証しない |
+| §2.1.1 認可サーバーのメタデータ | Discovery の `token_endpoint_auth_methods_supported` に `tls_client_auth` |
+| §2.1.2 クライアントのメタデータ | `token_endpoint_auth_method` の `tls_client_auth` と、主体を表す `tls_client_auth_san_dns`、`tls_client_auth_san_uri`、`tls_client_auth_san_ip`、`tls_client_auth_san_email` のどれか一つ。`tls_client_auth_subject_dn` には対応していない |
 | §2.2 自己署名証明書による mTLS のクライアント認証（`self_signed_tls_client_auth`） | クライアントを認証するエンドポイントが、リクエストの証明書を、クライアントが登録した証明書（鍵の `x5c`）と比べる |
 | §2.2.1 認可サーバーのメタデータ | Discovery の `token_endpoint_auth_methods_supported` に `self_signed_tls_client_auth` |
 | §2.2.2 クライアントのメタデータ | `token_endpoint_auth_method` の `self_signed_tls_client_auth` と、証明書を `x5c` に持つ `jwks` か `jwks_uri` |
@@ -155,9 +159,83 @@ pnpm add hono @maronn-openid-connect/core
 | `client_id` がない | 401 の `invalid_client` |
 | `client_secret` やクライアントアサーションも送っている | その方式で認証する。クライアントがその方式を登録していなければ 401 の `invalid_client` |
 
-`self_signed_tls_client_auth` を登録していないクライアントは、証明書を提示しても、証明書では認証されません。
+`self_signed_tls_client_auth` も `tls_client_auth` も登録していないクライアントは、証明書を提示しても、証明書では認証されません。
 
 証明書で認証しただけでは、トークンは証明書に束縛されません。束縛するには、`tlsClientCertificateBoundAccessTokens: true` も登録します。両方を登録したクライアントのトークンは、認証に使った証明書に束縛されます。
+
+## 認証局が発行した証明書でクライアントを認証する（tls_client_auth）
+
+`tokenEndpointAuthMethods` に `tls_client_auth` を登録したクライアントは、認証局が発行した証明書で認証します（RFC 8705 §2.1）。証明書そのものは登録しません。登録するのは、証明書に入っているはずの主体です。証明書を更新しても、主体が同じなら登録を変えずに済みます。
+
+### 生成したままでは認証できません
+
+この方式は、証明書のチェーンが検証済みであることに頼ります。OP はチェーンを検証しないので、検証したかどうかを TLS 終端から聞く必要があります。ところが、既定の受け取り方（RFC 9440 の `Client-Cert` ヘッダー）には、それを伝える方法がありません。
+
+そのため、`readClientCertificate()` は `chainVerified` に常に `false` を返し、`tls_client_auth` のクライアントは、主体が合っていても 401 の `invalid_client` になります。使うには、`readClientCertificate()`（`features/mtls/certificate.ts`）を、TLS 終端がチェーンを検証できた証明書にだけ `true` を返すように書き換えます。
+
+TLS 終端が、信頼する認証局までのチェーンを検証できない証明書のハンドシェイクを必ず拒否する構成（nginx なら `ssl_verify_client on`）なら、OP に届く証明書はどれも検証済みなので、こう書けます。
+
+```typescript
+export async function readClientCertificate(input: MtlsRequestInput): Promise<ClientCertificate | undefined> {
+  const der = decodeClientCertHeader(input.clientCert);
+  if (der === undefined) return undefined;
+  // この TLS 終端は、チェーンを検証できない証明書のハンドシェイクを拒否する
+  return { x5tS256: await certificateThumbprintOf(der), chainVerified: true, der };
+}
+```
+
+:::caution
+自己署名証明書も通す構成の TLS 終端（nginx の `ssl_verify_client optional_no_ca` など）の後ろで、すべての証明書に `true` を返さないでください。登録と同じ SAN を持つ証明書は誰でも作れるので、その証明書で認証できてしまいます。
+:::
+
+`self_signed_tls_client_auth` のクライアントと同じ TLS 終端で受けるときは、終端は自己署名証明書も通すことになります。その場合は、検証の結果を証明書ごとに OP へ渡します。たとえば nginx の `$ssl_client_verify` を、クライアントが偽れないヘッダーで渡します。OP の側では、`MtlsRequestInput` にその値のメンバーを足し、`mtlsRequestOf()`（`features/mtls/request.ts`）でヘッダーから取り出して、検証に成功した証明書にだけ `true` を返します。
+
+### 主体を登録する
+
+主体は、証明書の SAN の値を、次のどれか一つで登録します（RFC 8705 §2.1.2）。
+
+| `RegisteredClient` のメンバー | クライアントメタデータ | 比べる SAN の項目 | 例 |
+|---|---|---|---|
+| `tlsClientAuthSanDns` | `tls_client_auth_san_dns` | `dNSName` | `client.example.com` |
+| `tlsClientAuthSanUri` | `tls_client_auth_san_uri` | `uniformResourceIdentifier` | `https://client.example.com/id` |
+| `tlsClientAuthSanIp` | `tls_client_auth_san_ip` | `iPAddress` | `192.0.2.10`、`2001:db8::1` |
+| `tlsClientAuthSanEmail` | `tls_client_auth_san_email` | `rfc822Name` | `client@example.com` |
+
+```typescript
+{
+  clientId: 'my-client',
+  redirectUris: ['https://client.example.com/callback'],
+  tokenEndpointAuthMethods: ['tls_client_auth'],
+  tlsClientAuthSanDns: 'client.example.com',
+}
+```
+
+登録する主体は、ちょうど一つです。一つも登録していないクライアントと、二つ以上を登録したクライアントは、認証できません。
+
+主体の DN（`tls_client_auth_subject_dn`）での登録には対応していません。DN は、属性の順序や文字の書き方の違いを吸収して比べる必要があり（RFC 8705 §2.1）、その規則を OP は持っていません。
+
+### OP が確かめること
+
+クライアントは、リクエストの `client_id` パラメータで自分を名乗ります。OP は、次の順に確かめます。
+
+1. `readClientCertificate()` が、証明書の `chainVerified` に `true` を返した。
+2. 証明書の SAN のうち、登録と同じ種類の項目のどれかが、登録した値と同じである。
+
+値の比べ方は、次のとおりです。
+
+- DNS 名、URI、メールアドレスは、文字列が完全に同じときだけ、同じとします。大文字と小文字の違いも、違う値として扱います。ワイルドカード（`*.example.com`）を展開して比べることはしません。
+- IP アドレスは、登録した文字列をバイト列に直して、証明書の値と比べます。IPv6 の省略の仕方が違っても、同じアドレスなら同じとします。
+- 同じ文字列が別の種類の項目にあっても、同じとしません。`tlsClientAuthSanDns` は `dNSName` とだけ比べます。
+
+どの確認にも通らなければ、401 の `invalid_client` です。OP が確かめないことは、次のとおりです。
+
+- 証明書のチェーン、期限、失効、発行者。これは TLS 終端が確かめます。OP が証明書から読むのは SAN だけです。
+- 主体の DN と、SAN のほかの種類の項目（`otherName` など）。
+- クライアントが証明書の秘密鍵を持っていること。これは TLS のハンドシェイクで TLS 終端が確かめます。
+
+どの認証局が発行した証明書でも、TLS 終端が通し、SAN が登録と同じなら、認証に通ります。TLS 終端が信頼する認証局は、クライアントの主体を偽った証明書を発行しないものだけにしてください。
+
+`tls_client_auth` と `self_signed_tls_client_auth` の両方を登録したクライアントは、どちらかの確認に通れば認証されます。
 
 ## エンドポイントごとの動き
 
@@ -193,7 +271,9 @@ pnpm add hono @maronn-openid-connect/core
 
 ### Discovery
 
-`tls_client_certificate_bound_access_tokens: true` を返し、`token_endpoint_auth_methods_supported` に `self_signed_tls_client_auth` を加えます。設定に別名があれば、`mtls_endpoint_aliases` も返します。
+`tls_client_certificate_bound_access_tokens: true` を返し、`token_endpoint_auth_methods_supported` に `tls_client_auth` と `self_signed_tls_client_auth` を加えます。設定に別名があれば、`mtls_endpoint_aliases` も返します。
+
+`tls_client_auth` は、`readClientCertificate()` を書き換えていない OP でも広告されます。使わないなら、`features/mtls/feature.ts` の一覧から外してください。
 
 `introspection_endpoint_auth_methods_supported` と `revocation_endpoint_auth_methods_supported` には加えません。この二つのエンドポイントも証明書でクライアントを認証しますが、メタデータの一覧は、それぞれの機能が出すもののままです。
 
@@ -206,23 +286,31 @@ pnpm add hono @maronn-openid-connect/core
 - 値が真偽値でない（文字列の `"true"` など）
 - `dpop_bound_access_tokens` と両方が `true` である
 
-`token_endpoint_auth_method` の `self_signed_tls_client_auth` は、既定では登録できません。登録できるようにするには、動的クライアント登録の設定の `tokenEndpointAuthMethods` に足します。Hono、Express、Fastify では、`applyOidc` のオプションで足せます。
+`token_endpoint_auth_method` の `self_signed_tls_client_auth` と `tls_client_auth` は、既定では登録できません。登録できるようにするには、動的クライアント登録の設定の `tokenEndpointAuthMethods` に足します。Hono、Express、Fastify では、`applyOidc` のオプションで足せます。
 
 ```typescript
 applyOidc(app, {
   // ...
   dynamicClientRegistration: {
     // 既定の client_secret_basic / client_secret_post / private_key_jwt / none に加わる
-    tokenEndpointAuthMethods: ['self_signed_tls_client_auth'],
+    tokenEndpointAuthMethods: ['self_signed_tls_client_auth', 'tls_client_auth'],
   },
 });
 ```
 
 Next.js での足し方は、[動的クライアント登録の設定](../../experimental/dynamic-client-registration/#設定)にあります。
 
-足すと、クライアントは証明書を `jwks` の鍵の `x5c` か `jwks_uri` で登録できます。`jwks` の鍵は、用途 `self_signed_tls_client_auth` にも割り当てられます（設定 `jwksPurposes` の既定値）。
+`self_signed_tls_client_auth` を足すと、クライアントは証明書を `jwks` の鍵の `x5c` か `jwks_uri` で登録できます。`jwks` の鍵は、用途 `self_signed_tls_client_auth` にも割り当てられます（設定 `jwksPurposes` の既定値）。
 
 OP は、`self_signed_tls_client_auth` の登録に証明書（`x5c` のある鍵）が入っているかどうかを確かめません。証明書を登録しなかったクライアントは、登録はできますが、認証できません。
+
+`tls_client_auth` を足すと、クライアントは主体を `tls_client_auth_san_dns`、`tls_client_auth_san_uri`、`tls_client_auth_san_ip`、`tls_client_auth_san_email` のどれか一つで登録できます。登録した値は、201 のレスポンスで返します。`token_endpoint_auth_method` が `tls_client_auth` の登録のうち、次のものは 400 の `invalid_client_metadata` で拒否します。
+
+- 四つのメタデータが一つも無い、または二つ以上ある
+- 値が空でない文字列でない。`tls_client_auth_san_ip` は、IPv4 か IPv6 のアドレスとして読めない
+- `tls_client_auth_subject_dn` がある（ほかのメタデータがあっても拒否する）
+
+ほかの認証方式のクライアントがこれらのメタデータを送っても、読みません。知らないメタデータと同じに扱い、登録に残しません。
 
 ## DPoP と一緒に使うとき
 
@@ -272,6 +360,8 @@ OP がすることは、二つです。
 | `certificate.ts` | `Client-Cert` ヘッダーの読み取りと、証明書の SHA-256 |
 | `binding.ts` | トークンの証明書への束縛（`cnf` の `x5t#S256`、登録の読み取り、提示された証明書との照合） |
 | `client-auth.ts` | 証明書によるクライアント認証（登録した証明書の読み取りと、提示された証明書との照合） |
+| `subject.ts` | `tls_client_auth` のクライアントが登録した主体の読み取りと、証明書の SAN との照合（IP アドレスの読み取りを含む） |
+| `x509.ts` | 証明書の DER から SAN を読む。証明書のほかの部分は読まず、署名も検証しない |
 | `errors.ts`、`error-responses.ts` | 検査の失敗（`MtlsError`）と、トークンエンドポイント、UserInfo エンドポイントのエラーレスポンス |
 | `config.ts` | `RegisteredClient` に足すメタデータ |
 | `feature.ts` | 機能の登録（Discovery のメタデータ） |
@@ -281,7 +371,7 @@ OP がすることは、二つです。
 
 ## 前の CLI で作った SQL のデータベース
 
-`--db sql` の `client_auths.client_auth_type` の CHECK には、`self_signed_tls_client_auth` と `tls_client_auth` が加わりました。`schema.sql` の文は `CREATE TABLE IF NOT EXISTS` なので、前の CLI で作ったデータベースに実行し直しても、CHECK は古いままです。そのデータベースに `self_signed_tls_client_auth` のクライアントを登録すると、`client_auths` への INSERT が CHECK で失敗します。
+`--db sql` の `client_auths.client_auth_type` の CHECK には、`self_signed_tls_client_auth` と `tls_client_auth` が加わりました。`schema.sql` の文は `CREATE TABLE IF NOT EXISTS` なので、前の CLI で作ったデータベースに実行し直しても、CHECK は古いままです。そのデータベースに `self_signed_tls_client_auth` か `tls_client_auth` のクライアントを登録すると、`client_auths` への INSERT が CHECK で失敗します。
 
 登録する前に、`client_auths` と `client_secrets` を作り直します。OP を止めてから、次の順で実行してください。
 
@@ -307,11 +397,11 @@ DROP TABLE client_secrets_copy;
 
 ## 制限と注意点
 
-- 認証局が発行した証明書でクライアントを認証する `tls_client_auth` には対応していません。証明書で認証できるのは、証明書そのものを登録した `self_signed_tls_client_auth` のクライアントだけです。
+- `tls_client_auth` は、`readClientCertificate()` を書き換えるまで、誰も認証しません。主体の DN での登録にも対応していません。
 - 束縛だけを登録したクライアントは、`client_secret_basic` や `private_key_jwt` など、ほかの方式で認証します。
 - 証明書で認証するクライアントの `client_id` は、リクエストのパラメータで受け取ります。証明書だけから、クライアントを探すことはしません。
 - リフレッシュトークンを証明書に束縛しません。パブリッククライアントのリフレッシュトークンは、漏れると、証明書を持たない者にも使えます（RFC 8705 §4 は束縛を SHOULD としています）。パブリッククライアントで使うときは、リフレッシュトークンのローテーションを有効のままにしてください。
 - OP が束縛を確かめるのは、UserInfo エンドポイントだけです。あなたのリソースサーバーは、アクセストークンの `cnf` の `x5t#S256`（JWT か、イントロスペクションのレスポンス）と、リクエストの証明書の SHA-256 を、自分で比べてください。
-- OP は証明書の中身（発行者、主体、期限）を読みません。有効でない証明書を弾くのは、TLS 終端です。
-- `--db sql` と `--db kv` は、`tlsClientCertificateBoundAccessTokens` をクライアントの `payload` に保存します。
-- `--db sql` は、`self_signed_tls_client_auth` を `client_auths` の行に、証明書を持つ鍵を `client_jwks` の行（`purpose` は `self_signed_tls_client_auth`）に保存します。`--db kv` は、クライアントのレコードの `client_auths` と、`client_jwks:<client_id>:self_signed_tls_client_auth` のキーに保存します。
+- OP が証明書の中身から読むのは、`tls_client_auth` のための SAN だけです。発行者、主体の DN、期限は読みません。有効でない証明書を弾くのは、TLS 終端です。
+- `--db sql` と `--db kv` は、`tlsClientCertificateBoundAccessTokens` と、主体の四つのメンバー（`tlsClientAuthSanDns` など）を、クライアントの `payload` に保存します。
+- `--db sql` は、`self_signed_tls_client_auth` と `tls_client_auth` を `client_auths` の行に、証明書を持つ鍵を `client_jwks` の行（`purpose` は `self_signed_tls_client_auth`）に保存します。`--db kv` は、クライアントのレコードの `client_auths` と、`client_jwks:<client_id>:self_signed_tls_client_auth` のキーに保存します。

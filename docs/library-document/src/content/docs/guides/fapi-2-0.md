@@ -75,7 +75,7 @@ FAPI 2.0 Security Profile の認可サーバーには、三つの設定のほか
 | PAR を必須にする（§5.3.2.2） | `--enable par` で生成し、`parConfig.requirePushedAuthorizationRequests` を `true` にする |
 | PKCE の S256 を必須にする（§5.3.2.2） | 既定（`pkce` 機能）。`allowNonPkceAuthorizationCodeFlow` を `true` にしない |
 | 送信者制約に DPoP か mTLS を使う（§5.3.2.1） | `--enable dpop` か `--enable mtls` で生成する |
-| クライアント認証に `private_key_jwt` か mTLS を使う（§5.3.2.1） | クライアントを `private_key_jwt` で登録する。mTLS のクライアント認証には、まだ対応していない |
+| クライアント認証に `private_key_jwt` か mTLS を使う（§5.3.2.1） | クライアントを `private_key_jwt` で登録する。mTLS を使うなら、`--enable mtls` で生成し、クライアントを `self_signed_tls_client_auth` か `tls_client_auth` で登録する（[mTLS（拡張）](../mtls/)） |
 | 署名に PS256、ES256、EdDSA を使う（§5.4） | ES256 の署名鍵を `signingKeyProvider` に足し、クライアントの `idTokenSignedResponseAlg` を `ES256` にする。クライアントの鍵とクライアントアサーションも ES256 にする |
 | 認可コードの有効期間を 60 秒以下にする（§5.3.2.1） | `authorizationCodeTtl` を `60` 以下にする |
 | リフレッシュトークンをローテーションしない（§5.3.2.1） | `refreshTokenRotationEnabled` を `false` にする（`refresh-token` 機能。既定は `true`） |

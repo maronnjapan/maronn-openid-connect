@@ -89,7 +89,7 @@ pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
 |---|---|---|
 | `maxRegisteredClients` | `100` | 動的登録クライアントの総数上限。超過時は `429` |
 | `maxRegistrationBodyBytes` | `16384` | リクエストボディの上限（UTF-8 バイト長） |
-| `tokenEndpointAuthMethods` | `client_secret_basic` / `client_secret_post` / `private_key_jwt` / `none` | 登録できる `token_endpoint_auth_method`。トークンエンドポイントにほかの認証を足したら、ここにも足します。`--enable mtls` の `self_signed_tls_client_auth` も、ここに足すと登録できます |
+| `tokenEndpointAuthMethods` | `client_secret_basic` / `client_secret_post` / `private_key_jwt` / `none` | 登録できる `token_endpoint_auth_method`。トークンエンドポイントにほかの認証を足したら、ここにも足します。`--enable mtls` の `self_signed_tls_client_auth` と `tls_client_auth` も、ここに足すと登録できます（`tls_client_auth` の登録には、主体のメタデータが一つ要ります。[mTLS（拡張）](../../guides/mtls/)） |
 | `grantTypes` | `authorization_code` / `refresh_token` / `implicit` | 登録できる `grant_type`。OP が答える grant（`authorization_code`、生成した機能の grant、implicit-flow があるときの `implicit`）に絞られます。Token Exchange や CIBA の URN を足すと、動的登録クライアントにもその grant を許します |
 | `jwksPurposes` | `request_object` / `private_key_jwt` / `dpop` / `self_signed_tls_client_auth` | 登録された `jwks` の鍵を `ClientKeyResolver` のどの用途に置くか。`self_signed_tls_client_auth` は、`--enable mtls` の OP が、鍵の `x5c` からクライアントの証明書を読む用途です |
 | `acceptJwksUri` | `true` | `jwks_uri` を登録するか。`false` にすると `jwks_uri` を理解しないメタデータとして無視し、オープン登録の受け口が、外部の URL を OP に取得させる経路にならなくなります。experimental の `validateClientMetadata()` の `acceptJwksUri` オプションも既定は `true` です |

@@ -484,10 +484,25 @@ pnpm add @maronn-openid-connect/core @maronn-openid-connect/google-login
 |---|---|---|---|
 | `google-login` | 無効 | ログイン画面に「Google でログイン」（Sign in with Google、redirect mode）を追加し、Google が ID トークンを POST する `POST /login/google` を生成する。検証は Google 公式の `google-auth-library` に委ねる | `@maronn-openid-connect/google-login`（Node.js 22 以上限定） |
 | `dpop` | 無効 | DPoP（RFC 9449）。トークンエンドポイントが `DPoP` ヘッダーの DPoP proof を検査し、アクセストークン（パブリッククライアントにはリフレッシュトークンも）をその鍵に束縛する（`token_type` は `DPoP`）。UserInfo エンドポイントは、束縛したトークンを `Authorization: DPoP` と同じ鍵の DPoP proof でだけ受け付ける。認可リクエストの `dpop_jkt` と、`par` を有効にしたときの PAR のリクエストの DPoP proof の鍵は、認可コードを鍵に束縛する。`dpop_bound_access_tokens` を登録したクライアントには、どのトークンリクエストにも DPoP proof を求める（`dynamic-client-registration` を有効にすると、`POST /register` でも登録できる）。`dpopNonceRequiredAtAuthorizationServer` と `dpopNonceRequiredAtResourceServer` で、サーバーが発行する nonce（`DPoP-Nonce`）を DPoP proof に求められる | なし（生成コードの `features/dpop/`。Web Crypto だけで動き、エッジランタイムでも動く） |
+| `mtls` | 無効 | mTLS（RFC 8705）の証明書束縛のアクセストークン。OP の前の TLS 終端が `Client-Cert` ヘッダー（RFC 9440）で渡すクライアント証明書を読み、`tlsClientCertificateBoundAccessTokens: true` で登録したクライアントのアクセストークンをその証明書に束縛する（`cnf` の `x5t#S256`、`token_type` は `Bearer`）。UserInfo エンドポイントは、束縛したトークンを同じ証明書のリクエストにだけ使わせる。Discovery に `tls_client_certificate_bound_access_tokens` と、設定した `mtls_endpoint_aliases` を出す。OP は TLS を終端せず、証明書を検証しない。証明書によるクライアント認証には対応していない | なし。生成コードの `features/mtls/` にすべて入る |
 
 `google-login` は、有効化しても `config.googleLogin` を渡すまでボタンは表示されません。設定手順・生成物・ユーザーの扱いは [Google ログイン（拡張）](../google-login/) を参照してください。
 
 `dpop` を有効にしても、`DPoP` ヘッダーを送らないクライアントには、これまでどおり Bearer トークンを発行します（`dpop_bound_access_tokens` を登録したクライアントを除く）。エンドポイントごとの動き、設定（nonce の秘密を含む）、クライアントのメタデータ、生成されるファイルと方針の変え方、既存の生成物に足すときの移行、制限は [DPoP（拡張）](../dpop/) を参照してください。
+
+`mtls` を有効にしても、`tlsClientCertificateBoundAccessTokens` を登録していないクライアントのトークンは、証明書に束縛しません。OP は `Client-Cert` ヘッダーを信じるので、クライアントが送った同じ名前のヘッダーを消すか上書きする TLS 終端の後ろに置いてください。証明書の受け取り方、エンドポイントごとの動き、DPoP と一緒に使うときの規則、エンドポイントの別名、制限は [mTLS（拡張）](../mtls/) を参照してください。
+
+### FAPI 2.0 Security Profile の設定
+
+FAPI 2.0 Security Profile が認可サーバーに求める振る舞いのうち 3 つを、既定では無効の設定として持っています。
+
+| 設定（`ProviderConfig`） | `true` にしたときの動き |
+|---|---|
+| `requireIssuerAsClientAssertionAudience` | クライアントアサーションの `aud` に、issuer の文字列だけを受け付ける |
+| `requireSenderConstrainedAccessTokens` | 鍵にも証明書にも束縛できないアクセストークンを発行しない（`dpop` か `mtls` が要る） |
+| `requireConfidentialClients` | パブリッククライアントを受け付けない |
+
+それぞれの動き、あわせて要る設定、制限は [FAPI 2.0 Security Profile の設定](../fapi-2-0/) を参照してください。
 
 ## Custom Scopes
 
@@ -1096,7 +1111,7 @@ Sign in with Google のユーザーはパスワードを持たず、Google の `
 
 トランザクション、認可コード、アクセストークン、リフレッシュトークンのストアは、受け取ったレコードの項目を、`store.ts` の型に無いものも含めて保存し、そのまま返します（`--db sql` と `--db kv` は、専用の列や項目の無い値を `payload` に JSON で持ちます）。
 例外は認可コードとアクセストークンの `transactionId` です。レコードがどのトランザクションから来たかをストアに伝える値で、ストアはトランザクションの状態の記録に使い、返さなくてかまいません（`--db sql` と `--db kv` は返しません）。
-型に無い項目の一つが、鍵への束縛の確認 `cnf`（`token-binding.ts`）です。`dpop` の束縛の検査はこれを読み、`cnf` の無いレコードを束縛の無いものとして扱います。
+型に無い項目の一つが、鍵や証明書への束縛の確認 `cnf`（`token-binding.ts`）です。`dpop` と `mtls` の束縛の検査はこれを読み、`cnf` の無いレコードを束縛の無いものとして扱います。
 `cnf` を落とすストアでは、鍵に束縛した認可コードとリフレッシュトークンが DPoP proof 無しで使え、鍵に束縛したアクセストークンが Bearer トークンとして通ります。
 `stores.ts` を書き直すときも、自前の `ProviderStores` を使うときも同じです。
 

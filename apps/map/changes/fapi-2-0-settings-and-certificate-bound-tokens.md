@@ -34,7 +34,6 @@ FAPI 2.0 Security Profile の認可サーバーとして OP を動かすのに�
 `aud` の検査の前に `requireStringAudienceWhenIssuerOnly()` を呼び、受け付ける値を `clientAssertionAudiencesOf()` から取るようにした。
 
 - 署名の検証の後、クレームの検査の前に置いた。署名を検証できないアサーションの `aud` の形で応答を変えないためである
-- `private_key_jwt` と `client_secret_jwt` の両方がこの関数を通るので、設定はどちらのアサーションにも効く
 - 6 つのエンドポイント（トークン、イントロスペクション、失効、PAR、デバイス認可、CIBA）が同じ関数を通るので、エンドポイントごとの抜けは無い
 
 ## rejectPublicClient <!-- hono:oidc-provider/client-auth.ts#rejectPublicClient nextjs:app/_oidc-provider/client-auth.ts#rejectPublicClient -->

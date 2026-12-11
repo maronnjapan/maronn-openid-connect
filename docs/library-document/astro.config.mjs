@@ -51,6 +51,8 @@ export default defineConfig({
             { label: 'Using core', slug: 'guides/core' },
             { label: 'Google ログイン（拡張）', slug: 'guides/google-login' },
             { label: 'DPoP（拡張）', slug: 'guides/dpop' },
+            { label: 'mTLS（拡張）', slug: 'guides/mtls' },
+            { label: 'FAPI 2.0 Security Profile の設定', slug: 'guides/fapi-2-0' },
           ],
         },
         {

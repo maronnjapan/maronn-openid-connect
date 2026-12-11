@@ -1,74 +1,165 @@
 ---
 /**
- * ページの題。対応の台帳の記録では、題の下に、状態と、人の合意や確認を日本語で出す。
- * 対応の記録には、始めた日と、その対応のケースの一覧を出す。
- * ケースの記録には、Claude の見立てと、属する対応へのリンクを出す。
+ * ページの題。対応の台帳の記録では、題の上下に「いまどこを見ているか」を出す。
+ *
+ * - 題の上：台帳の中の位置（対応 › 実装方針 › ケース）。どの対応の、どの部分のページかが分かる。
+ * - 題の下：状態と、人の合意や確認。記録の進み具合（計画 → 実装 → 人の確認）と、いま人に求めていること。
+ * - その下：その対応のページの地図。対応、実装方針、ケースを読む順に並べ、いまのページに印を付ける。
+ *
+ * どのページでも、本文の図を描くスクリプト（src/scripts/diagrams.ts）を読み込む。
  */
-import { getCollection, getEntry } from 'astro:content';
+import { getCollection } from 'astro:content';
 import Default from '@astrojs/starlight/components/PageTitle.astro';
-import { ASSESSMENT, agreementText, dateText, ledgerKind, stateText, statusText, workIdOf } from './ledger';
+import { ASSESSMENT, KIND, agreementText, dateText, ledgerKind, ledgerTreeOf, nextText, planIdOf, stateText, statusText, stepsOf, workIdOf } from './ledger';
+import type { LedgerKind } from './ledger';
 
 const { entry } = Astro.locals.starlightRoute;
 const { status, assessment, agreed, started } = entry.data;
 const kind = status ? ledgerKind(entry.id) : undefined;
 const unconfirmed = status === 'implemented' && !agreed;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const work = kind === 'case' ? await getEntry('docs', workIdOf(entry.id)) : undefined;
-const cases =
-  kind === 'work'
-    ? (await getCollection('docs', ({ id }) => id.startsWith(`${entry.id}/`))).sort((a, b) => a.id.localeCompare(b.id))
-    : [];
+const href = (id: string) => `${base}/${id}/`;
+
+// 地図は、読む順を台帳の木から、状態を記録の欄から作る。
+const entries = kind ? await getCollection('docs') : [];
+const work = ledgerTreeOf(entries).find(({ id }) => id === workIdOf(entry.id));
+const records = new Map(entries.map((record) => [record.id, record.data]));
+const stateOf = (id: string, recordKind: LedgerKind) => {
+  const data = records.get(id);
+  return data ? stateText(data, recordKind) : '';
+};
+const plan = kind === 'work' ? undefined : work?.plans.find(({ id }) => id === planIdOf(entry.id));
+const crumbs = [
+  ...(work && kind !== 'work' ? [{ kind: 'work' as const, id: work.id, title: work.title }] : []),
+  ...(plan && kind === 'case' ? [{ kind: 'plan' as const, id: plan.id, title: plan.title }] : []),
+];
+const pages = work ? 1 + work.plans.reduce((count, { cases }) => count + 1 + cases.length, 0) : 0;
 ---
 
+{
+  kind && (
+    <nav class="ledger-crumbs" aria-label="台帳の中の位置">
+      <a href={`${base}/`}>対応の台帳</a>
+      {crumbs.map((crumb) => (
+        <span>
+          <span aria-hidden="true">›</span>
+          <span class="ledger-kind">{KIND[crumb.kind]}</span>
+          <a href={href(crumb.id)}>{crumb.title}</a>
+        </span>
+      ))}
+      <span>
+        <span aria-hidden="true">›</span>
+        <span class="ledger-kind ledger-here">{KIND[kind]}（このページ）</span>
+      </span>
+    </nav>
+  )
+}
 <Default />
 {
   kind && status && (
-    <p class="ledger-status">
-      <span class="ledger-chip">{statusText(status, kind)}</span>
-      {agreed && <span>{agreementText(agreed, assessment)}</span>}
-      {unconfirmed && <span class="ledger-chip ledger-open">人の確認：まだ</span>}
-      {kind === 'case' && assessment && <span>Claude の見立て：{ASSESSMENT[assessment]}</span>}
-      {kind === 'work' && started && <span>始めた日：{dateText(started)}</span>}
-    </p>
-  )
-}
-{
-  work && (
-    <p class="ledger-work">
-      対応：<a href={`${base}/${work.id}/`}>{work.data.title}</a>
-    </p>
-  )
-}
-{
-  kind === 'work' && (
-    <div class="ledger-cases">
-      <p>この対応のケース（{cases.length} 件）</p>
-      {cases.length > 0 && (
-        <ul>
-          {cases.map(({ id, data }) => (
-            <li>
-              <a href={`${base}/${id}/`}>{data.title}</a>
-              <span>
-                {data.assessment && `${ASSESSMENT[data.assessment]}・`}
-                {stateText(data, 'case')}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div class="ledger-state">
+      <p class="ledger-status">
+        <span class="ledger-chip">{statusText(status, kind)}</span>
+        {agreed && <span>{agreementText(agreed, assessment)}</span>}
+        {unconfirmed && <span class="ledger-chip ledger-open">人の確認：まだ</span>}
+        {kind === 'case' && assessment && <span>Claude の見立て：{ASSESSMENT[assessment]}</span>}
+        {kind === 'work' && started && <span>始めた日：{dateText(started)}</span>}
+      </p>
+      <ol class="ledger-steps" aria-label="この記録の進み具合">
+        {stepsOf(entry.data, kind).map(({ label, state }) => (
+          <li class={`ledger-step-${state}`} aria-current={state === 'now' ? 'step' : undefined}>
+            {label}
+          </li>
+        ))}
+      </ol>
+      <p class="ledger-next">{nextText(entry.data, kind)}</p>
     </div>
   )
 }
+{
+  kind && work && (
+    <details class="ledger-map" open>
+      <summary>この対応の地図（{pages} ページ。読む順に並んでいます）</summary>
+      <ul>
+        <li class:list={{ 'ledger-current': entry.id === work.id }}>
+          <span class="ledger-kind">{KIND.work}</span>
+          <a href={href(work.id)} aria-current={entry.id === work.id ? 'page' : undefined}>
+            {work.title}
+          </a>
+          <span class="ledger-note">{stateOf(work.id, 'work')}</span>
+          <ul>
+            {work.plans.map((item, index) => (
+              <li class:list={{ 'ledger-current': entry.id === item.id }}>
+                <span class="ledger-kind">方針 {index + 1}</span>
+                <a href={href(item.id)} aria-current={entry.id === item.id ? 'page' : undefined}>
+                  {item.title}
+                </a>
+                <span class="ledger-note">{stateOf(item.id, 'plan')}</span>
+                {item.cases.length > 0 && (
+                  <ul>
+                    {item.cases.map((record) => (
+                      <li class:list={{ 'ledger-current': entry.id === record.id }}>
+                        <span class="ledger-kind">{KIND.case}</span>
+                        <a href={href(record.id)} aria-current={entry.id === record.id ? 'page' : undefined}>
+                          {record.title}
+                        </a>
+                        <span class="ledger-note">
+                          {record.assessment && `${ASSESSMENT[record.assessment as keyof typeof ASSESSMENT] ?? record.assessment}・`}
+                          {stateOf(record.id, 'case')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        </li>
+      </ul>
+    </details>
+  )
+}
+
+<script>
+  import '../scripts/diagrams.ts';
+</script>
 
 <style>
+  .ledger-crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.4rem;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+  }
+  .ledger-crumbs > span {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: baseline;
+  }
+  .ledger-kind {
+    padding: 0 0.4rem;
+    border: 1px solid var(--sl-color-gray-4);
+    border-radius: 0.25rem;
+    font-size: var(--sl-text-xs);
+    white-space: nowrap;
+    color: var(--sl-color-gray-2);
+  }
+  .ledger-here {
+    border-color: var(--sl-color-accent);
+    color: var(--sl-color-white);
+    font-weight: 600;
+  }
+  .ledger-state {
+    margin-top: 0.75rem;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+  }
   .ledger-status {
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem 1rem;
     align-items: center;
-    margin-top: 0.5rem;
-    font-size: var(--sl-text-sm);
-    color: var(--sl-color-gray-2);
   }
   .ledger-chip {
     padding: 0.1rem 0.6rem;
@@ -79,17 +170,94 @@ const cases =
   .ledger-open {
     border-style: dashed;
   }
-  .ledger-work,
-  .ledger-cases {
+  .ledger-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0;
+    margin: 0.6rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ledger-steps li {
+    padding: 0.1rem 0.75rem;
+    border: 1px solid var(--sl-color-gray-5);
+    color: var(--sl-color-gray-3);
+  }
+  .ledger-steps li + li {
+    margin-inline-start: 1.25rem;
+    position: relative;
+  }
+  .ledger-steps li + li::before {
+    content: '→';
+    position: absolute;
+    inset-inline-start: -1.15rem;
+    color: var(--sl-color-gray-3);
+  }
+  .ledger-steps .ledger-step-done {
+    border-color: var(--sl-color-gray-3);
+    color: var(--sl-color-white);
+  }
+  .ledger-steps .ledger-step-done::after {
+    content: ' ✓';
+  }
+  .ledger-steps .ledger-step-now {
+    border: 2px solid var(--sl-color-accent);
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+    font-weight: 600;
+  }
+  .ledger-next {
+    margin-top: 0.4rem;
+  }
+  .ledger-map {
     margin-top: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.25rem;
     font-size: var(--sl-text-sm);
     color: var(--sl-color-gray-2);
   }
-  .ledger-cases ul {
-    margin: 0.25rem 0 0;
-    padding-inline-start: 1.25rem;
+  .ledger-map summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--sl-color-white);
   }
-  .ledger-cases li span {
-    display: block;
+  .ledger-map ul {
+    margin: 0.25rem 0 0;
+    padding-inline-start: 1.1rem;
+    list-style: none;
+  }
+  .ledger-map > ul {
+    padding-inline-start: 0;
+  }
+  .ledger-map li {
+    margin-top: 0.25rem;
+  }
+  .ledger-map .ledger-kind {
+    margin-inline-end: 0.4rem;
+  }
+  .ledger-map .ledger-note {
+    margin-inline-start: 0.4rem;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+  .ledger-current > a {
+    font-weight: 700;
+    color: var(--sl-color-white);
+    text-decoration: none;
+  }
+  .ledger-current > a::after {
+    content: '← いまここ';
+    margin-inline-start: 0.5rem;
+    padding: 0 0.4rem;
+    border-radius: 0.25rem;
+    background: var(--sl-color-accent);
+    font-size: var(--sl-text-xs);
+    font-weight: 600;
+    color: var(--sl-color-black);
+  }
+  .ledger-current > .ledger-kind {
+    border-color: var(--sl-color-accent);
+    color: var(--sl-color-white);
   }
 </style>

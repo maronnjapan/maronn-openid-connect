@@ -42,6 +42,7 @@
         "build:map": "pnpm --filter @maronn-openid-connect/cli build && pnpm --filter @maronn-openid-connect/map-analysis build && pnpm --filter @maronn-openid-connect/test-catalog build && pnpm --filter @maronn-openid-connect/live-op build && pnpm --filter @maronn-openid-connect/map build",
         "map:history": "node apps/map/scripts/history.mjs",
         "ledger:work": "node apps/ledger/scripts/ledger.mjs work",
+        "ledger:plan": "node apps/ledger/scripts/ledger.mjs plan",
         "ledger:case": "node apps/ledger/scripts/ledger.mjs case",
         "ledger:built": "node apps/ledger/scripts/ledger.mjs built",
         "ledger:agree": "node apps/ledger/scripts/ledger.mjs agree",

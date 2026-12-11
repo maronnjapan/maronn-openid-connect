@@ -1,33 +1,42 @@
 ---
 /**
- * 対応の台帳の一覧。人の手を待っている記録を先に出し、続けて対応ごとに、そのケースと状態を並べる。
- * 相談せずに実装した対応とケースを、人が後から読んで確かめる入口にする。
+ * 対応の台帳の一覧。人の手を待っている記録を先に出し、続けて対応ごとに、実装方針とケースを読む順に並べる。
+ * 相談せずに実装した記録を、人が後から読んで確かめる入口にする。
  */
 import { getCollection } from 'astro:content';
-import { ASSESSMENT, dateText, ledgerKind, stateText, waitsForAgreement, waitsForConfirmation, workIdOf } from './ledger';
+import { ASSESSMENT, KIND, dateText, ledgerKind, ledgerTreeOf, planIdOf, stateText, waitsForAgreement, waitsForConfirmation, workIdOf } from './ledger';
+import type { LedgerKind } from './ledger';
 
-const records = (await getCollection('docs', ({ id, data }) => ledgerKind(id) !== undefined && data.status !== undefined)).sort(
-  (a, b) => a.id.localeCompare(b.id),
-);
+const records = await getCollection('docs', ({ id, data }) => ledgerKind(id) !== undefined && data.status !== undefined);
+const byId = new Map(records.map((record) => [record.id, record]));
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const href = (id: string) => `${base}/${id}/`;
-const isWork = (id: string) => ledgerKind(id) === 'work';
-// 新しい対応を上に並べる。
-const works = records
-  .filter(({ id }) => isWork(id))
-  .sort((a, b) => (b.data.started?.getTime() ?? 0) - (a.data.started?.getTime() ?? 0));
-const casesOf = (workId: string) => records.filter(({ id }) => !isWork(id) && workIdOf(id) === workId);
-const workTitle = (id: string) => works.find((work) => work.id === workIdOf(id))?.data.title;
+// 読む順（新しい対応から、対応、実装方針、ケースの順）は、台帳の木から取る。
+const works = ledgerTreeOf(records);
+const order = works.flatMap((work) => [work.id, ...work.plans.flatMap((plan) => [plan.id, ...plan.cases.map(({ id }) => id)])]);
+const ordered = order.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+const titleOf = (id: string) => byId.get(id)?.data.title;
+const state = (id: string, kind: LedgerKind) => {
+  const record = byId.get(id);
+  return record ? stateText(record.data, kind) : '';
+};
+/** 記録が台帳のどこにあるか。対応の題と、ケースなら実装方針の題を並べる。 */
+const whereOf = (id: string) => {
+  const kind = ledgerKind(id);
+  if (kind === 'work') return '';
+  const work = `対応：${titleOf(workIdOf(id)) ?? workIdOf(id)}`;
+  return kind === 'plan' ? work : `${work} › 実装方針：${titleOf(planIdOf(id)) ?? planIdOf(id)}`;
+};
 const waiting = [
   {
     title: '人の合意を待つもの',
-    note: '選ぶ余地があるケースと、気になる点が返された記録です。合意するまで、Claude はその部分を実装しません。',
-    items: records.filter(({ data }) => waitsForAgreement(data)),
+    note: '選ぶ余地があるケースと、気になる点が返された記録です。合意するまで、Claude はその部分を実装しません。ケースのページの「比べた案」を読んで、案を選んでください。',
+    items: ordered.filter(({ data }) => waitsForAgreement(data)),
   },
   {
     title: '人の確認を待つもの',
-    note: '相談せずに実装した対応とケースです。読んで気になる部分があれば、直させられます。',
-    items: records.filter(({ data }) => waitsForConfirmation(data)),
+    note: '相談せずに実装した対応、実装方針、ケースです。読んで気になる部分があれば、直させられます。対応のページから読むと、全体から細部へ順に進めます。',
+    items: ordered.filter(({ data }) => waitsForConfirmation(data)),
   },
 ];
 ---
@@ -45,9 +54,9 @@ const waiting = [
         <ul>
           {items.map(({ id, data }) => (
             <li>
-              {isWork(id) ? '対応：' : 'ケース：'}
+              <span class="ledger-kind">{KIND[ledgerKind(id)!]}</span>
               <a href={href(id)}>{data.title}</a>
-              {!isWork(id) && workTitle(id) && <span class="ledger-note">（対応：{workTitle(id)}）</span>}
+              {whereOf(id) && <span class="ledger-note">{whereOf(id)}</span>}
             </li>
           ))}
         </ul>
@@ -58,7 +67,7 @@ const waiting = [
 
 <section class="ledger-group">
   <h3>対応ごとの記録（{works.length} 件）</h3>
-  <p>新しい対応から順に並べています。対応の下に、そのケースと状態を出しています。</p>
+  <p>新しい対応から順に並べています。対応の下に、実装方針と、その方針のケースを、読む順に出しています。</p>
   {
     works.length === 0 ? (
       <p>ありません。</p>
@@ -66,19 +75,33 @@ const waiting = [
       <ul>
         {works.map((work) => (
           <li>
-            <a href={href(work.id)}>{work.data.title}</a>
+            <span class="ledger-kind">{KIND.work}</span>
+            <a href={href(work.id)}>{work.title}</a>
             <span class="ledger-note">
-              {work.data.started && `${dateText(work.data.started)}・`}
-              {stateText(work.data, 'work')}
+              {byId.get(work.id)?.data.started && `${dateText(byId.get(work.id)!.data.started!)}・`}
+              {state(work.id, 'work')}
             </span>
+            {work.description && <span class="ledger-note">{work.description}</span>}
             <ul>
-              {casesOf(work.id).map(({ id, data }) => (
+              {work.plans.map((plan, index) => (
                 <li>
-                  <a href={href(id)}>{data.title}</a>
-                  <span class="ledger-note">
-                    {data.assessment && `${ASSESSMENT[data.assessment]}・`}
-                    {stateText(data, 'case')}
-                  </span>
+                  <span class="ledger-kind">方針 {index + 1}</span>
+                  <a href={href(plan.id)}>{plan.title}</a>
+                  <span class="ledger-note">{state(plan.id, 'plan')}</span>
+                  {plan.cases.length > 0 && (
+                    <ul>
+                      {plan.cases.map((record) => (
+                        <li>
+                          <span class="ledger-kind">{KIND.case}</span>
+                          <a href={href(record.id)}>{record.title}</a>
+                          <span class="ledger-note">
+                            {byId.get(record.id)?.data.assessment && `${ASSESSMENT[byId.get(record.id)!.data.assessment!]}・`}
+                            {state(record.id, 'case')}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>
@@ -92,6 +115,15 @@ const waiting = [
 <style>
   .ledger-group h3 {
     font-size: var(--sl-text-h4);
+  }
+  .ledger-kind {
+    margin-inline-end: 0.4rem;
+    padding: 0 0.4rem;
+    border: 1px solid var(--sl-color-gray-4);
+    border-radius: 0.25rem;
+    font-size: var(--sl-text-xs);
+    white-space: nowrap;
+    color: var(--sl-color-gray-2);
   }
   .ledger-note {
     display: block;

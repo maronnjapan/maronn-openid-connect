@@ -16,7 +16,7 @@ export const meta = step({
   spec: 'RFC 9449 §4.3 / §5 / §5.2',
   function: 'verifyDpopTokenRequest',
   consumes: ['request', 'tokenClient', 'dpopNonceCheckedAt'],
-  produces: ['dpopJkt', 'tokenBinding'],
+  produces: ['dpopJkt', 'dpopTokenBinding'],
   removable: false,
   after: ['authenticate-client'],
   before: ['dispatch-id-jag-issuance', 'validate-grant-type'],

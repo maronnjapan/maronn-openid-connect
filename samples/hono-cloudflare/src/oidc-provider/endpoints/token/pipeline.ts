@@ -19,7 +19,6 @@ import {
   type EndpointResponse,
   type ProviderDependencies,
   type ResponseHeaders,
-  type TokenBinding,
 } from '../handler.js';
 import { tokenRequestOf } from './request.js';
 import { authenticateTokenClient } from './steps/authenticate-client.js';
@@ -51,12 +50,13 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * respondTokenError().
  *
  * The blocks of the features that bind tokens, after client authentication,
- * decide what the tokens are bound to (tokenBinding, token-binding.ts): the
- * first of them that decides wins, and every grant below then binds the
- * access token it issues to it. Without a binding the tokens are Bearer
- * tokens, unless config.requireSenderConstrainedAccessTokens is set: the
- * [require-sender-constraint] block then rejects the request (FAPI 2.0
- * Security Profile §5.3.2.1).
+ * each decide a binding or none (certificateTokenBinding, dpopTokenBinding).
+ * The [require-sender-constraint] block takes the first of them that decided
+ * as what the tokens are bound to (tokenBinding, token-binding.ts), and every
+ * grant below then binds the access token it issues to it. Without a binding
+ * the tokens are Bearer tokens, unless
+ * config.requireSenderConstrainedAccessTokens is set: that block then rejects
+ * the request (FAPI 2.0 Security Profile §5.3.2.1).
  * With the mtls extension, the (feature: mtls) block before client
  * authentication compares the client certificate of the request with the
  * certificates of a client registered with self_signed_tls_client_auth, or
@@ -94,9 +94,6 @@ tokenApp.post('/', async (c) => {
  * `responseHeaders` は、どの応答にも付けるヘッダーをステップが書く入れ物である（機能のブロックが `DPoP-Nonce` を書く）。
  */
 async function token(deps: ProviderDependencies, request: Request, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
-  // 発行するトークンを束縛する値（token-binding.ts）。束縛の方法を持つ機能のブロックが、クライアントの認証の後に順に決める。
-  // 先のブロックが決めていれば、後のブロックは変えない。どのブロックも決めなければ、Bearer トークンを発行する。
-  let tokenBinding: TokenBinding | undefined;
   try {
     // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
     const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));
@@ -109,15 +106,18 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
     const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
 
+    const certificateTokenBinding = undefined;
+
     // [verify-dpop-proof] (feature: dpop) DPoP proof を検証し、トークンを束縛する鍵を決める — RFC 9449 §4.3 / §5 / §5.2
     const { dpopJkt, dpopTokenBinding } = await verifyDpopTokenRequest(deps, dpopProofOf(request), tokenClient, dpopNonceCheckedAt);
-    tokenBinding ??= dpopTokenBinding;
 
     // [validate-dpop-grant-binding] (feature: dpop) 認可コードとリフレッシュトークンを束縛した鍵を確かめる — RFC 9449 §5 / §10
     await validateDpopGrantBinding(deps, params, authenticatedClientId, dpopJkt);
 
     // [require-sender-constraint] 送信者制約のないトークンの発行を断る — FAPI 2.0 Security Profile §5.3.2.1 / RFC 6749 §5.2
-    requireSenderConstraint(deps, tokenBinding);
+    // 発行するトークンを束縛する値（token-binding.ts）は、束縛の方法を持つ機能のブロックのうち、先に決めたものの値である。
+    // どのブロックも決めなければ undefined で、Bearer トークンを発行する。
+    const tokenBinding = requireSenderConstraint(deps, certificateTokenBinding ?? dpopTokenBinding);
 
     // [dispatch-client-credentials] (feature: client-credentials) client_credentials グラントに応答する — RFC 6749 §4.4 / OAuth 2.1 §4.2
     const clientCredentialsResponse = await issueClientCredentialsToken(deps, params, tokenClient, tokenBinding);

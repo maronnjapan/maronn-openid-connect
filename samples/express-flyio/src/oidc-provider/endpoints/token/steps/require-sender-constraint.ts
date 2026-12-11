@@ -10,9 +10,9 @@ export const meta = step({
   label: '送信者制約のないトークンの発行を断る',
   spec: 'FAPI 2.0 Security Profile §5.3.2.1 / RFC 6749 §5.2',
   function: 'requireSenderConstraint',
-  consumes: ['tokenBinding'],
-  optional: ['tokenBinding'],
-  produces: [],
+  consumes: ['certificateTokenBinding', 'dpopTokenBinding'],
+  optional: ['certificateTokenBinding', 'dpopTokenBinding'],
+  produces: ['tokenBinding'],
   // The block does nothing while the setting is off, so there is no reason to
   // leave it out; without it the setting would not hold at the token endpoint.
   removable: false,
@@ -31,10 +31,13 @@ export const meta = step({
 });
 
 /**
- * 送信者制約のないアクセストークンを発行しない設定のときに、束縛の決まらなかったトークンリクエストを拒否する。
+ * 送信者制約のないアクセストークンを発行しない設定のときに、束縛の決まらなかったトークンリクエストを拒否し、拒否しなければ、受け取った束縛をそのまま返す。
  *
- * 設定の `requireSenderConstrainedAccessTokens` が `false`（既定）のときは、何も確かめない。束縛の無いリクエストには、`Bearer` のトークンを発行する。
- * `true` のときは、発行するトークンを束縛する値（`tokenBinding`）を、どの機能のブロックも決めなかったリクエストを拒否する。
+ * 受け取る `tokenBinding` は、束縛の方法を持つ機能のブロックが決めた値のうち、トークンエンドポイントが先のものを選んだ値である（どのブロックも決めなければ `undefined`）。
+ * 返した値を、トークンエンドポイントは、発行するトークンを束縛する値として、後のステップへ渡す。
+ *
+ * 設定の `requireSenderConstrainedAccessTokens` が `false`（既定）のときは、何も確かめない。束縛の無いリクエストには `undefined` を返し、`Bearer` のトークンを発行する。
+ * `true` のときは、発行するトークンを束縛する値を、どの機能のブロックも決めなかったリクエストを拒否する。
  * 束縛を決めるのは、クライアント証明書に束縛する mtls の機能と、DPoP の鍵に束縛する dpop の機能である。
  * どちらの機能も持たない OP では、`tokenBinding` はいつも `undefined` なので、設定を `true` にするとトークンを発行できない。
  *
@@ -49,12 +52,12 @@ export const meta = step({
 export function requireSenderConstraint(
   deps: Pick<ProviderDependencies, 'config'>,
   tokenBinding: TokenBinding | undefined,
-): void {
-  if (!deps.config.requireSenderConstrainedAccessTokens) return;
-  if (tokenBinding === undefined) {
+): TokenBinding | undefined {
+  if (deps.config.requireSenderConstrainedAccessTokens && tokenBinding === undefined) {
     throw new TokenError(
       TokenErrorCode.InvalidRequest,
       'This authorization server issues only sender-constrained access tokens: send a DPoP proof or use a client certificate',
     );
   }
+  return tokenBinding;
 }

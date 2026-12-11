@@ -1,15 +1,20 @@
 ---
 title: "証明書束縛のアクセストークンが、束縛した証明書なしで使われたとき"
 description: 証明書に束縛したアクセストークンが、証明書なしで、または別の証明書と一緒に UserInfo エンドポイントに提示されたときに、OP が何をするか。
-status: proposed
+status: implemented
 assessment: spec-defined
 specs:
   - RFC 8705 §3
+tests:
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.test.ts › verifyCertificateBoundUserInfoAccess › should answer the request that presents the certificate the token is bound to'
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.test.ts › verifyCertificateBoundUserInfoAccess › should reject a certificate-bound token presented with %s with 401 invalid_token'
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.test.ts › verifyCertificateBoundUserInfoAccess › should answer a request with a token that is not bound to a certificate, %s'
+  - 'apps/nextjs/src/app/userinfo/route.test.ts › GET /userinfo with a certificate-bound access token › should answer the request that presents the certificate the token is bound to'
+  - 'apps/nextjs/src/app/userinfo/route.test.ts › GET /userinfo with a certificate-bound access token › should reject the token presented with %s with 401 invalid_token'
+  - 'apps/nextjs/src/app/userinfo/route.test.ts › GET /userinfo with a certificate-bound access token › should answer a token that is not bound to a certificate, with or without a certificate'
 ---
 
 ## したこと
-
-まだ実装していません。実装する振る舞いを書いています。
 
 UserInfo エンドポイントは、提示されたアクセストークンが証明書に束縛されていれば（保存したレコードの `cnf` に `x5t#S256` があれば）、リクエストのクライアント証明書の SHA-256（`x5tS256`）がその値と同じであることを確かめます。
 
@@ -33,8 +38,9 @@ UserInfo エンドポイントは、提示されたアクセストークンが�
 
 ## 確かめ方
 
-- まだ実装していないので、テストはありません。実装したら、UserInfo エンドポイントのテストで、束縛した証明書と一緒なら応答すること、証明書なしと別の証明書を 401 の `invalid_token` で拒否すること、束縛していないトークンをこれまでどおり受け付けることを確かめます。
-- OIDF Conformance Suite の FAPI 2.0 のプランは、送信者制約が MTLS の組み合わせで、別の証明書でのリソースへのアクセスが拒否されることを検査します。このプランは、まだ tests/conformance で実行していません。
+- apps/hono の `verify-certificate-bound-access-token.test.ts`（先頭の `tests` 欄）で、UserInfo エンドポイントへリクエストを送り、束縛した証明書と一緒なら応答すること、証明書なしと別の証明書を 401 の `invalid_token`（`Bearer` のチャレンジに `error="invalid_token"`）で拒否すること、束縛していないトークンと DPoP のトークンをこれまでどおり扱うことを確かめています。
+- apps/nextjs の UserInfo エンドポイントのテスト（`userinfo/route.test.ts`）でも、同じことを確かめています。
+- OIDF Conformance Suite の FAPI 2.0 のプランは、送信者制約が MTLS の組み合わせで、別の証明書でのリソースへのアクセスが拒否されることを検査します。このプランの MTLS の組み合わせは、tests/conformance にまだ足していません（足したのは private_key_jwt + DPoP の組み合わせだけです）。
 
 ## 合意
 
@@ -43,3 +49,4 @@ UserInfo エンドポイントは、提示されたアクセストークンが�
 ## 経緯
 
 - mTLS の実装を始めたブランチで、この記録を足した。
+- UserInfo エンドポイントの束縛の検査を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。

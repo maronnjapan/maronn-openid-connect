@@ -1,17 +1,21 @@
 ---
 title: "証明書束縛を登録していないクライアントが証明書を提示したとき"
 description: tls_client_certificate_bound_access_tokens を登録していないクライアントが、クライアント証明書を提示してトークンを求めたときに、OP がトークンを何に束縛するか。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - RFC 8705 §3.4
   - RFC 8705 §4
+tests:
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client that did not register certificate-bound access tokens › should issue an unbound Bearer token to a request that presents a certificate'
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client that did not register certificate-bound access tokens › should bind the token of a request with a certificate and a DPoP proof to the DPoP key alone'
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client that did not register certificate-bound access tokens › should issue an unbound Bearer token to a request without a certificate'
+  - 'apps/nextjs/src/app/token/route.test.ts › POST /token of a client that registered no binding › should issue an unbound Bearer token to a request that presents a certificate'
+  - 'apps/nextjs/src/app/token/route.test.ts › POST /token of a client that registered no binding › should bind the token of a request with a certificate and a DPoP proof to the DPoP key alone'
 agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A（束縛しない） }
 ---
 
 ## したこと
-
-まだ実装していません。合意した振る舞いを書いています。
 
 `tls_client_certificate_bound_access_tokens` を登録していない（省略したか `false` の）クライアントがクライアント証明書を提示しても、アクセストークンを証明書に束縛しません。トークンを何に束縛するかは、これまでと同じく DPoP proof で決まります。
 
@@ -23,6 +27,8 @@ agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A�
 `dpop_bound_access_tokens: true` を登録したクライアントは、これまでと同じく DPoP proof が無ければ拒否します（RFC 9449 §5.2）。証明書を提示していても変わりません。
 
 証明書に束縛するのは、`tls_client_certificate_bound_access_tokens: true` を登録したクライアントだけです。
+
+送信者制約のないトークンを発行しない設定（[束縛の無いトークンリクエストが届いたとき](../../fapi-2-0-foundation/unbound-request-when-sender-constraint-required/)）の OP では、登録していないクライアントが証明書だけを提示したリクエストは、束縛が決まらないので `invalid_request` で拒否されます。
 
 ## 根拠
 
@@ -47,8 +53,9 @@ RFC 8705 §3.4 は、証明書束縛のトークンを使う意思をクライ�
 
 ## 確かめ方
 
-- まだ実装していないので、テストはありません。証明書束縛と DPoP の併用を実装する PR で、トークンエンドポイントのテストに、登録の無いクライアントが証明書だけを提示したときに `cnf` の無い `Bearer` のトークンを発行すること、証明書と DPoP proof を提示したときに `cnf.jkt` だけを持つ `DPoP` のトークンを発行することを足します。
-- OIDF Conformance Suite の FAPI 2.0 のプランで、クライアント認証が MTLS、送信者制約が DPoP の組み合わせは、証明書と DPoP proof の両方を提示して DPoP に束縛したトークンを受け取ります。このプランは、まだ tests/conformance で実行していません。
+- apps/hono の `bind-client-certificate.test.ts`（先頭の `tests` 欄）で、登録の無いクライアントが証明書だけを提示したときに `cnf` の無い `Bearer` のトークンを発行すること、証明書と DPoP proof を提示したときに `cnf.jkt` だけを持つ `DPoP` のトークンを発行すること、証明書を提示しないときにこれまでどおり発行することを確かめています。
+- apps/nextjs のトークンエンドポイントのテストでも、同じ二つの発行を確かめています。
+- OIDF Conformance Suite の FAPI 2.0 のプランで、クライアント認証が MTLS、送信者制約が DPoP の組み合わせは、証明書と DPoP proof の両方を提示して DPoP に束縛したトークンを受け取ります。このプランの MTLS の組み合わせは、tests/conformance にまだ足していません（足したのは private_key_jwt + DPoP の組み合わせだけです）。
 
 ## 合意
 
@@ -59,3 +66,4 @@ RFC 8705 §3.4 は、証明書束縛のトークンを使う意思をクライ�
 - mTLS（RFC 8705）の実装方針を決めたブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、この記録を書いた。そのブランチの記録には、次の合意が書かれていた。
   - 2026-12-06：会話で個別に「案 A（束縛しない）」で合意した。登録の無いクライアントが証明書だけを出したときは束縛しない案と、メモの表（証明書と DPoP proof の両方なら DPoP の鍵に束縛し、証明書はクライアント認証にだけ使う）に、「書いていることはそれでよい」と答えた。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
+- 登録していないクライアントのトークンを証明書に束縛しない形で実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。

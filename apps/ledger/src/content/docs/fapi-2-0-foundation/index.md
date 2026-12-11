@@ -1,15 +1,19 @@
 ---
 title: "FAPI 2.0 の土台になる 3 つの設定を足す"
-description: FAPI 2.0 Security Profile が認可サーバーに求める 3 つの要求を、既定では無効の設定として足し、適合性テストに FAPI 2.0 のプランを足す対応の、全体と実装の計画。
-status: proposed
+description: FAPI 2.0 Security Profile が認可サーバーに求める 3 つの要求を、既定では無効の設定として足し、適合性テストに FAPI 2.0 のプランを足した対応の、全体と実装の計画。
+status: implemented
 started: 2026-12-10
 ---
 
 ## したこと
 
-まだ実装していません。計画と、提案中のケースを載せています。
+FAPI 2.0 Security Profile が認可サーバーに求める振る舞いのうち、OP に無かった 3 つを、設定で有効にできるようにしました。どの設定も既定は `false` で、設定しない OP の動きは変えていません。
 
-FAPI 2.0 Security Profile が認可サーバーに求める振る舞いのうち、いまの OP に無い 3 つを、設定で有効にできるようにします。どの設定も既定は `false` で、設定しない OP の動きは変えません。あわせて、適合性テスト（tests/conformance）に FAPI 2.0 のプランを足し、まず private_key_jwt + DPoP の組み合わせで通します。
+- `requireIssuerAsClientAssertionAudience`：クライアントアサーションの `aud` に、issuer の文字列だけを受け付けます。
+- `requireSenderConstrainedAccessTokens`：束縛の決まらないトークンリクエストと、認可エンドポイントからアクセストークンを返す `response_type` を拒否します。
+- `requireConfidentialClients`：パブリッククライアントを、登録でも、登録済みのクライアントのリクエストでも受け付けません。
+
+あわせて、適合性テスト（tests/conformance）に FAPI 2.0 のプラン（private_key_jwt + DPoP）を足し、`samples/hono-cloudflare` を、環境変数一つで FAPI 2.0 の設定の OP として起動できるようにしました。このプランは、この実装ではまだ Suite で実行していません。
 
 ## 背景
 
@@ -19,20 +23,28 @@ mTLS（RFC 8705）のクライアント認証と証明書束縛を足し、FAPI 
 
 ## 実装の計画
 
-4 つのケースはどれも選ぶ余地があり、まだ合意していません。合意するまで、この対応の項目は実装しません。
+4 つのケースはどれも選ぶ余地があり、2026-12-10 に会話で合意してから実装しました。
 
-1. **クライアントアサーションの `aud` を issuer の文字列に限る設定を足す。** 設定 `requireIssuerAsClientAssertionAudience`（既定は `false`）を `ProviderConfig` に足し、クライアントアサーションを検証する関数（Hono と Next.js の `verifyPrivateKeyJwtAssertion()`）が、`true` のときに core の `aud` の検査へ issuer だけを渡し、配列を拒否するようにします。振る舞いは、ケース [クライアントアサーションの aud が issuer の文字列でなかったとき](./client-assertion-audience-not-issuer/) に提案として載せています。
-2. **送信者制約のないアクセストークンを発行しない設定を足す。** 設定 `requireSenderConstrainedAccessTokens`（既定は `false`）を足し、トークンエンドポイントが、束縛（`tokenBinding`）の決まらなかったリクエストを拒否するようにします。振る舞いは、ケース [束縛の無いトークンリクエストが届いたとき](./unbound-request-when-sender-constraint-required/) に提案として載せています。
-3. **同じ設定で、認可エンドポイントからアクセストークンを返す `response_type` を断る。** 振る舞いは、ケース [認可エンドポイントでアクセストークンを返す response_type が届いたとき](./access-token-response-type-when-sender-constraint-required/) に提案として載せています。
-4. **機密クライアントだけを受ける設定を足す。** 設定 `requireConfidentialClients`（既定は `false`）を足し、登録、ディスカバリ、登録済みのパブリッククライアントのリクエストの三か所で断ります。振る舞いは、ケース [パブリッククライアントが使おうとしたとき](./public-client-when-confidential-required/) に提案として載せています。
-5. **適合性テストに FAPI 2.0 のプランを足す。** tests/conformance に `fapi2-security-profile-final-test-plan` を足し、まず private_key_jwt + DPoP で実行します。プランを動かす OP は、`samples/hono-cloudflare` に `--enable dpop` を足して使う案を提案しています。これも、まだ決まっていません。
-6. **しないこと。** リフレッシュトークンのローテーションに猶予は作りません。適合性テストは、ローテーションなしで実行します。
+1. **クライアントアサーションの `aud` を issuer の文字列に限る設定を足した。** 設定 `requireIssuerAsClientAssertionAudience`（既定は `false`）を `ProviderConfig` に足しました。クライアントアサーションを検証する関数（Hono と Next.js の `verifyPrivateKeyJwtAssertion()`）が、`true` のときに core の `aud` の検査へ issuer だけを渡し（`clientAssertionAudiencesOf()`）、その前に配列の `aud` を拒否します（`requireStringAudienceWhenIssuerOnly()`）。core の `validateClientAssertionClaims()` は、受け付ける値を一つでも含む配列を通すので、配列の拒否はアプリの側に置きました。core を変えないので、設定が `false` の OP と、core を直接使う利用者の振る舞いは変わりません。振る舞いは、ケース [クライアントアサーションの aud が issuer の文字列でなかったとき](./client-assertion-audience-not-issuer/) にあります。
+2. **送信者制約のないアクセストークンを発行しない設定を足した。** 設定 `requireSenderConstrainedAccessTokens`（既定は `false`）を足し、トークンエンドポイントに、束縛（`tokenBinding`）の決まらなかったリクエストを拒否するステップ `[require-sender-constraint]` を足しました。束縛を決める機能が二つ（dpop と mtls）あるので、どちらの機能にも属さないトークンエンドポイントのステップにし、束縛を決めるブロックの後、どのグラントよりも前に置きました。そのために、トークンエンドポイントの `tokenBinding` を、DPoP のブロックが作る値から、束縛を決めるブロックが順に埋める変数に変えています。既定の並びでは ID-JAG の発行（アクセストークンを発行しないグラント）よりも前にあるので、束縛の無いそのリクエストも拒否します。振る舞いは、ケース [束縛の無いトークンリクエストが届いたとき](./unbound-request-when-sender-constraint-required/) にあります。
+3. **同じ設定で、認可エンドポイントからアクセストークンを返す `response_type` を断るようにした。** OP が答える `response_type` の一覧（`supportedResponseTypes()`）から、設定が `true` のときに `token` を含むものを落としました。この一覧は、ディスカバリ、認可リクエストの検証、動的クライアント登録の検証が共有しているので、動的クライアント登録も `token` を含む `response_types` の登録を拒否します。登録の拒否は提案に書いていなかった点です。振る舞いは、ケース [認可エンドポイントでアクセストークンを返す response_type が届いたとき](./access-token-response-type-when-sender-constraint-required/) にあります。
+4. **機密クライアントだけを受ける設定を足した。** 設定 `requireConfidentialClients`（既定は `false`）を足し、登録（`acceptedClientAuthMethods()`）、ディスカバリ（同じ関数）、クライアントを認証する 6 つのエンドポイント（`rejectPublicClient()`）、認可エンドポイント（`isPublicClientRejected()`）で断ります。振る舞いは、ケース [パブリッククライアントが使おうとしたとき](./public-client-when-confidential-required/) にあります。
+5. **適合性テストに FAPI 2.0 のプランを足した。** tests/conformance に、プラン `fapi2`（`fapi2-security-profile-final-test-plan`、private_key_jwt + DPoP、plain FAPI、OpenID Connect）を足しました。設定を作るスクリプト、実行のスクリプト、ワークフロー（`conformance.yml`）、README を変えています。
+   - プランを動かす OP は `samples/hono-cloudflare` です。`--enable dpop` を足して生成し直し、環境変数 `OIDC_FAPI2_SECURITY_PROFILE=1` で、PAR の必須、3 つの設定、ES256 の署名鍵、60 秒の認可コード、リフレッシュトークンのローテーションなしをまとめて有効にします。人の返事「フロントも DPoP を出して使うようにして」を、このサンプルを `--enable dpop` で生成して FAPI のプランに使う、と読んで進めました。この読みは、人にまだ確かめていません。
+   - プランのクライアントには `dpop_bound_access_tokens` を登録していません。束縛の無いトークンリクエストを、クライアントの登録ではなく、設定 `requireSenderConstrainedAccessTokens` が拒否することを検査させるためです。
+   - OP の前の TLS 終端（`tests/conformance/nginx/op-tls.conf`）の TLS 1.2 の暗号スイートを、プランが検査する BCP 195 の 4 つに絞りました。この変更は、ほかのプランの実行にも効きます。
+   - 53 のモジュールのうち、Suite がスキップするものが 2、スクリーンショットの提出が要るものが 4、ログインの画面で人が拒否するものが 1 あります。OP は PAR の `request_uri` を、認可エンドポイントに最初に来たときに使用済みにします。FAPI 2.0 Security Profile §5.3.2.2 の注 3 は、認可の完了まで使えることを勧めているので、`par-ensure-reused-request-uri-prior-to-auth-completion-succeeds` は警告になる見込みです。この振る舞いは、この対応では変えていません。
+   - **このプランは、この実装ではまだ Suite で実行していません。** 作業した環境で Docker が動かなかったためです。2026-12-10 に、FAPI 2.0 の設定で起動したサンプルに HTTP でリクエストを送り、PAR、private_key_jwt、DPoP の一連の流れと、3 つの設定の拒否を確かめました。最初の CI の実行で確かめることは、`tests/conformance/README.md` の「FAPI 2.0 Security Profile OP（未実行）」に書いています。
+6. **サンプルを生成し直した。** 4 つのサンプルを CLI で生成し直しました。`samples/hono-cloudflare` は `--enable dpop` を足したので、`features/dpop/` が増えています。
+7. **ドキュメントと変更メモ。** CLI の README とライブラリのドキュメントに 3 つの設定を書き、関数ごとの意図を変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` に書きました。
+8. **しないこと。** リフレッシュトークンのローテーションに猶予は作りません。適合性テストは、ローテーションなし（`refreshTokenRotationEnabled: false`）で実行します。core は変えていません。
 
 ## 合意
 
-人の確認はまだです。選ぶ余地がある 4 つのケースと、プランを動かす OP は、まだ合意していません。
+人の確認はまだです。選ぶ余地がある 4 つのケースは、2026-12-10 に会話でまとめて合意しました（それぞれのケースの記録にあります）。プランを動かす OP（計画の項目 5）は、合意として記録していません。
 
 ## 経緯
 
 - FAPI 2.0 の土台になる設定を提案したブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、4 つのケースの記録を書いた。
 - mTLS の実装を始めたブランチで、この対応の記録を作り、4 つのケースの記録をこの対応の下へ移した。実装はまだ無い。
+- 4 つのケースに合意を得て、3 つの設定を実装し、適合性テストに FAPI 2.0 のプランを足した。プランはまだ実行していない。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。

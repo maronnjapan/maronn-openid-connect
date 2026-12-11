@@ -1,21 +1,24 @@
 ---
 title: "証明書束縛を登録したクライアントが DPoP proof を送ったとき"
 description: tls_client_certificate_bound_access_tokens を登録したクライアントのトークンリクエストに DPoP proof があるときに、OP が何をするか。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - RFC 8705 §3.4
   - RFC 9449 §5
+tests:
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client registered for certificate-bound access tokens › should reject a token request with a DPoP proof %s as invalid_request'
+  - 'apps/nextjs/src/app/token/route.test.ts › POST /token of a client registered for certificate-bound access tokens › should reject a request with a DPoP proof as invalid_request'
 agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A（invalid_request で拒否する） }
 ---
 
 ## したこと
 
-まだ実装していません。合意した振る舞いを書いています。
-
 `tls_client_certificate_bound_access_tokens: true` を登録したクライアントのトークンリクエストに `DPoP` ヘッダーがあれば、トークンを発行せず、400 の `invalid_request` で拒否します。クライアント証明書を一緒に提示していても、提示していなくても拒否します。
 
 一つのトークンには一つの束縛だけを付け、どちらに束縛するかはクライアントの登録で決めます。提示が登録と合わないリクエストは拒否します。
+
+`DPoP` ヘッダーは、あるかどうかだけを見ます。値は読まず、DPoP proof として正しいかも確かめません。DPoP の機能を持たない OP でも、同じに拒否します。証明書も無いリクエストには、`DPoP` ヘッダーのエラーを先に返します。
 
 ## 根拠
 
@@ -42,7 +45,8 @@ RFC 8705 と RFC 9449 のどちらも、証明書束縛を登録したクライ�
 
 ## 確かめ方
 
-- まだ実装していないので、テストはありません。証明書束縛と DPoP の併用を実装する PR で、トークンエンドポイントのテストに、証明書束縛を登録したクライアントの DPoP proof 付きのリクエストを、証明書のあるときも無いときも `invalid_request` で拒否することを足します。
+- apps/hono の `bind-client-certificate.test.ts`（先頭の `tests` 欄）で、証明書束縛を登録したクライアントの DPoP proof 付きのリクエストを、証明書のあるときも無いときも 400 の `invalid_request` で拒否することを確かめています。
+- apps/nextjs のトークンエンドポイントのテストでも、同じ拒否を確かめています。
 - OIDF Conformance Suite の FAPI 2.0 のプランは、1 回の実行で送信者制約を MTLS か DPoP の一方だけにするので、この組み合わせを検査しません。
 
 ## 合意
@@ -54,3 +58,4 @@ RFC 8705 と RFC 9449 のどちらも、証明書束縛を登録したクライ�
 - mTLS（RFC 8705）の実装方針を決めたブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、この記録を書いた。そのブランチの記録には、次の合意が書かれていた。
   - 2026-12-06：会話で個別に「案 A（invalid_request で拒否する）」で合意した。DPoP との併用ルールをメモの表のとおりにし、拒否は invalid_request で返す案に、「書いていることはそれでよい」と答えた。メモの表は、証明書束縛を登録したクライアントの DPoP proof 付きのリクエストを、証明書の有無によらず拒否としている。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
+- DPoP proof を送ったリクエストの拒否を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。

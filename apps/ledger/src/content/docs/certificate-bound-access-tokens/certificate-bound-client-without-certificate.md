@@ -1,17 +1,19 @@
 ---
 title: "証明書束縛を登録したクライアントが証明書を提示しなかったとき"
 description: tls_client_certificate_bound_access_tokens を登録したクライアントのトークンリクエストにクライアント証明書が無いときに、OP が何をするか。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - RFC 8705 §3.4
   - RFC 6749 §5.2
+tests:
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client registered for certificate-bound access tokens › should reject a token request with %s as invalid_request, and issue nothing'
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client registered for certificate-bound access tokens › should answer a failed client authentication before the missing certificate'
+  - 'apps/nextjs/src/app/token/route.test.ts › POST /token of a client registered for certificate-bound access tokens › should reject a request without a client certificate as invalid_request'
 agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A（拒否する）、エラーコードは invalid_request }
 ---
 
 ## したこと
-
-まだ実装していません。合意した振る舞いを書いています。
 
 `tls_client_certificate_bound_access_tokens: true` を登録したクライアントのトークンリクエストに、クライアント証明書の値が無ければ、トークンを発行せず、400 の `invalid_request` で拒否します。束縛していないトークン（Bearer）は発行しません。
 
@@ -62,8 +64,9 @@ RFC 8705 §3.4 は、エラーを返すか、束縛していないトークン�
 
 ## 確かめ方
 
-- まだ実装していないので、テストはありません。証明書束縛を実装する PR で、トークンエンドポイントのテストに、証明書の値が無いリクエストを `invalid_request` で拒否することを足します。
-- OIDF Conformance Suite の FAPI 2.0 のプラン（`fapi2-security-profile-final-test-plan`）は、送信者制約が MTLS のとき、`fapi2-security-profile-final-ensure-holder-of-key-required` で、証明書の無いトークンリクエストが TLS の切断か 4xx で終わることを検査します。`private_key_jwt` で認証するクライアントには、`invalid_request`、`invalid_grant`、`invalid_client` のどれかを認めます。このプランは、まだ tests/conformance で実行していません。
+- apps/hono の `bind-client-certificate.test.ts`（先頭の `tests` 欄）で、証明書束縛を登録したクライアントの、`Client-Cert` ヘッダーの無いリクエストと、読めない `Client-Cert` ヘッダーのリクエストを 400 の `invalid_request` で拒否し、認可コードを使用済みにしないこと、クライアントの認証に失敗したリクエストには `invalid_client` を先に返すことを確かめています。
+- apps/nextjs のトークンエンドポイントのテストでも、証明書の無いリクエストの拒否を確かめています。
+- OIDF Conformance Suite の FAPI 2.0 のプラン（`fapi2-security-profile-final-test-plan`）は、送信者制約が MTLS のとき、`fapi2-security-profile-final-ensure-holder-of-key-required` で、証明書の無いトークンリクエストが TLS の切断か 4xx で終わることを検査します。`private_key_jwt` で認証するクライアントには、`invalid_request`、`invalid_grant`、`invalid_client` のどれかを認めます。このプランの MTLS の組み合わせは、tests/conformance にまだ足していません（足したのは private_key_jwt + DPoP の組み合わせだけです）。
 
 ## 合意
 
@@ -74,3 +77,4 @@ RFC 8705 §3.4 は、エラーを返すか、束縛していないトークン�
 - mTLS（RFC 8705）の実装方針を決めたブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、この記録を書いた。そのブランチの記録には、次の合意が書かれていた。
   - 2026-12-06：会話で個別に「案 A（拒否する）、エラーコードは invalid_request」で合意した。DPoP との併用ルールをメモの表のとおりにし、拒否は invalid_request で返す案に、「書いていることはそれでよい」と答えた。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
+- 証明書の無いリクエストの拒否を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。

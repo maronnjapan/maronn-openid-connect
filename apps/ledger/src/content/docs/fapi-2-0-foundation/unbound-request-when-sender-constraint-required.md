@@ -1,18 +1,27 @@
 ---
 title: "送信者制約のないトークンを発行しない設定の OP に、束縛の無いトークンリクエストが届いたとき"
 description: 送信者制約のないアクセストークンを発行しない設定にした OP が、DPoP の鍵にもクライアント証明書にも束縛できないトークンリクエストに何をするか。
-status: proposed
+status: implemented
 assessment: needs-choice
 specs:
   - FAPI 2.0 Security Profile §5.3.2.1
   - RFC 6749 §5.2
+tests:
+  - 'apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.test.ts › requireSenderConstraint › when only sender-constrained access tokens are issued › should reject a token request that binds its tokens to nothing as invalid_request, and leave the code unused'
+  - 'apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.test.ts › requireSenderConstraint › when only sender-constrained access tokens are issued › should reject an unbound request of the client_credentials grant'
+  - 'apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.test.ts › requireSenderConstraint › when only sender-constrained access tokens are issued › should issue a DPoP-bound access token to a request with a DPoP proof'
+  - 'apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.test.ts › requireSenderConstraint › when only sender-constrained access tokens are issued › should issue a certificate-bound access token to a client registered for certificate-bound access tokens'
+  - 'apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.test.ts › requireSenderConstraint › should issue an unbound Bearer token while the setting is off'
+  - 'apps/nextjs/src/app/token/route.test.ts › POST /token when only sender-constrained access tokens are issued › should reject a request that binds its tokens to nothing as invalid_request'
+  - 'apps/nextjs/src/app/token/route.test.ts › POST /token when only sender-constrained access tokens are issued › should issue a DPoP-bound access token to a request with a DPoP proof'
+conformance:
+  - fapi2-security-profile-final-ensure-holder-of-key-required
+agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A }
 ---
 
 ## したこと
 
-まだ合意していません。次の提案（比べた案の案 A）を載せています。
-
-設定 `requireSenderConstrainedAccessTokens` を足します。既定は `false` です。
+設定 `requireSenderConstrainedAccessTokens` を足しました。既定は `false` です。
 
 - `false`（既定）：これまでと同じです。束縛の無いリクエストには、束縛の無い（`Bearer` の）アクセストークンを発行します。
 - `true`：トークンエンドポイントは、発行するアクセストークンを DPoP の鍵にもクライアント証明書にも束縛できないリクエストを、400 の `invalid_request` で拒否します。グラントの種類によらず、トークンエンドポイントが発行するすべてのアクセストークンに効きます。
@@ -20,6 +29,8 @@ specs:
 設定が縛るのは発行だけです。設定を `true` にする前に発行した束縛の無いアクセストークンは、期限が切れるまで UserInfo エンドポイントで使えます。
 
 束縛の方法（DPoP、証明書束縛）を一つも持たない OP でこの設定を `true` にすると、トークンを発行できません。
+
+検査は、クライアントの認証と、束縛を決めるブロック（証明書束縛、DPoP）の後、どのグラントよりも前に行います。クライアントの認証に失敗したリクエストには、これまでどおり `invalid_client` を先に返します。証明書束縛を登録していないクライアントが証明書だけを提示したリクエストは、束縛が決まらないので拒否します。既定の並びでは、ID-JAG の発行（アクセストークンを発行しないグラント）の束縛の無いリクエストも拒否します。
 
 ## 根拠
 
@@ -46,14 +57,17 @@ FAPI 2.0 は送信者制約のあるトークンだけを発行することを�
 
 ## 確かめ方
 
-- まだ実装していないので、テストはありません。実装する PR で、`true` のときに DPoP proof の無いトークンリクエストを `invalid_request` で拒否すること、DPoP proof のあるリクエストにトークンを発行すること、`false` のときにこれまでどおり `Bearer` のトークンを発行することのテストを足します。
-- OIDF Conformance Suite の FAPI 2.0 のプランは、`fapi2-security-profile-final-ensure-holder-of-key-required` で、束縛の無いトークンリクエストが拒否されることを検査します。2026-12-06 に、このプランを手元で 1 回実行しました（main と同じコードの Hono のアプリ、クライアント認証は private_key_jwt、送信者制約は DPoP）。クライアントを `dpop_bound_access_tokens: true` で登録していたので、このモジュールは設定が無くても通りました。tests/conformance には、まだこのプランを足していません。
+- apps/hono の `require-sender-constraint.test.ts`（先頭の `tests` 欄）で、`true` のときに、束縛の無い認可コードのリクエストを 400 の `invalid_request` で拒否して認可コードを使用済みにしないこと、束縛の無い client_credentials のリクエストを拒否すること、DPoP proof のあるリクエストと、証明書束縛を登録したクライアントの証明書のあるリクエストにトークンを発行すること、`false` のときにこれまでどおり `Bearer` のトークンを発行することを確かめています。
+- apps/nextjs のトークンエンドポイントのテスト（`token/route.test.ts`）でも、`true` のときの拒否と、DPoP proof のあるリクエストへの発行を確かめています。
+- 2026-12-10 に、FAPI 2.0 の設定で起動した `samples/hono-cloudflare` に HTTP でリクエストを送り、DPoP proof の無いリフレッシュのリクエストを 400 の `invalid_request` で拒否し、DPoP proof のあるリクエストに `DPoP` のトークンを発行することを確かめました。
+- OIDF Conformance Suite の FAPI 2.0 のプランは、`fapi2-security-profile-final-ensure-holder-of-key-required` で、束縛の無いトークンリクエストが拒否されることを検査します。DPoP のときにこのモジュールが受け付けるエラーは、400 の `invalid_request`、`invalid_grant`、`invalid_dpop_proof` です（Suite の master、2026-12-09 のソースで確かめた）。このプランを tests/conformance に足しましたが、この実装ではまだ実行していません。プランのクライアントには `dpop_bound_access_tokens` を登録せず、この設定の拒否を検査させます。2026-12-06 に、設定の無い main と同じコードで 1 回実行したときは、クライアントを `dpop_bound_access_tokens: true` で登録していたので、このモジュールは設定が無くても通りました。
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-10：会話でまとめて「案 A」で合意した。確認したいことへの返事として、「送信者制約も書いてくれた内容でいい」と言った。提案（案 A：個別の設定、既定は false、true のときは束縛できないトークンリクエストを invalid_request で拒否し、発行済みの Bearer のトークンは期限まで使える）のままにする。
 
 ## 経緯
 
 - FAPI 2.0 の土台になる設定を提案したブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、この記録を書いた。実装はまだ無い。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。提案の中身は変えていない。
+- 設定 `requireSenderConstrainedAccessTokens` のトークンエンドポイントの検査（`[require-sender-constraint]`）を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。

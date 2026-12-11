@@ -1,20 +1,29 @@
 ---
 title: "機密クライアントだけを受ける設定の OP を、パブリッククライアントが使おうとしたとき"
 description: 機密クライアントだけを受ける設定にした OP が、パブリッククライアントの登録と、登録済みのパブリッククライアントのリクエストに何をするか。
-status: proposed
+status: implemented
 assessment: needs-choice
 specs:
   - FAPI 2.0 Security Profile §5.3.2.1
   - RFC 6749 §2.1
   - RFC 6749 §5.2
   - RFC 6749 §4.1.2.1
+tests:
+  - 'apps/hono/src/oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.test.ts › should refuse a registration with token_endpoint_auth_method none as invalid_client_metadata when only confidential clients are supported'
+  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryApp › should leave none out of token_endpoint_auth_methods_supported when only confidential clients are supported'
+  - 'apps/hono/src/oidc-provider/client-auth.test.ts › a public client at an endpoint that authenticates clients › should be rejected with invalid_client when only confidential clients are supported'
+  - 'apps/hono/src/oidc-provider/endpoints/authorize/steps/validate-request.test.ts › validateAuthorizationRequestParams › a public client when only confidential clients are supported › should reject the request of a client %s with unauthorized_client, to be returned to the client'
+  - 'apps/hono/src/oidc-provider/endpoints/authorize/steps/validate-request.test.ts › validateAuthorizationRequestParams › a public client when only confidential clients are supported › should accept the request of a public client while the setting is off'
+  - 'apps/hono/src/oidc-provider/confidential-clients.test.ts › isPublicClientRejected › should say a client %s is rejected when only confidential clients are supported'
+  - 'apps/nextjs/src/app/_oidc-provider/client-auth.test.ts › a public client at an endpoint that authenticates clients › should be rejected with invalid_client when only confidential clients are supported'
+  - 'apps/nextjs/src/app/_oidc-provider/endpoints/authorize/steps/validate-request.test.ts › validateAuthorizationRequestParams › a public client when only confidential clients are supported › should reject the request of a client %s with unauthorized_client, to be returned to the client'
+  - 'apps/nextjs/src/app/_oidc-provider/endpoints/discovery/steps/build-metadata.test.ts › buildDiscoveryMetadata › token_endpoint_auth_methods_supported › should leave none out when only confidential clients are supported'
+agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A }
 ---
 
 ## したこと
 
-まだ合意していません。次の提案（比べた案の案 A）を載せています。
-
-設定 `requireConfidentialClients` を足します。既定は `false` です。パブリッククライアントは、`token_endpoint_auth_method` が `none` のクライアントです。
+設定 `requireConfidentialClients` を足しました。既定は `false` です。パブリッククライアントは、`token_endpoint_auth_method` が `none` のクライアントです。認可エンドポイントでは、登録した認証方式に `none` があるクライアントと、`clientType` が `public` のクライアントを、パブリッククライアントとして扱います。認証方式を登録していないクライアントは、既定の `client_secret_basic` のクライアントなので、拒否しません。
 
 - `false`（既定）：これまでと同じです。パブリッククライアントを受け付けます。
 - `true`：パブリッククライアントを、次の三か所で受け付けません。
@@ -60,14 +69,17 @@ FAPI 2.0 は機密クライアントだけに対応することを求めます�
 
 ## 確かめ方
 
-- まだ実装していないので、テストはありません。実装する PR で、`true` のときに `none` の登録を `invalid_client_metadata` で拒否すること、ディスカバリに `none` を出さないこと、登録済みのパブリッククライアントをトークンエンドポイントで `invalid_client`、認可エンドポイントで `unauthorized_client` で拒否すること、`false` のときにこれまでどおり受け付けることのテストを足します。
+- apps/hono のテスト（先頭の `tests` 欄）で、`true` のときに、`none` の登録を 400 の `invalid_client_metadata` で拒否すること、ディスカバリに `none` を出さないこと、登録済みのパブリッククライアントを、クライアントを認証するエンドポイントで `invalid_client`、認可エンドポイントで `unauthorized_client`（クライアントへ返すエラー）で拒否すること、`false` のときにこれまでどおり受け付けることを確かめています。
+- apps/nextjs の `client-auth.test.ts` と、認可リクエストの検証とディスカバリのステップのテストでも、同じ拒否を確かめています。
+- 2026-12-10 に、FAPI 2.0 の設定で起動した `samples/hono-cloudflare` のディスカバリの `token_endpoint_auth_methods_supported` に `none` が無いことを確かめました。
 - OIDF Conformance Suite の FAPI 2.0 のプランは、機密クライアントだけを使うので、パブリッククライアントの拒否を検査しません。
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-10：会話でまとめて「案 A」で合意した。確認したいことへの返事として、「機密クライアントも書いてくれた内容でよい」と言った。提案（案 A：個別の設定、既定は false、true のときは none の登録を拒否し、ディスカバリから none を外し、登録済みのパブリッククライアントをトークンなどでは invalid_client、認可エンドポイントでは unauthorized_client で拒否する）のままにする。
 
 ## 経緯
 
 - FAPI 2.0 の土台になる設定を提案したブランチ（`ccr-0b253c83-vqm8lg`、マージしていない）で、この記録を書いた。実装はまだ無い。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。提案の中身は変えていない。
+- 設定 `requireConfidentialClients` を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。

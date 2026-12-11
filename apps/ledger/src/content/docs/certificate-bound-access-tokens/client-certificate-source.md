@@ -1,22 +1,31 @@
 ---
 title: "クライアント証明書の値を受け取るとき"
 description: mTLS のクライアント認証と証明書束縛に使うクライアント証明書の値を、OP がどこから受け取り、何を自分で確かめないか。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - RFC 8705 §6.5
   - RFC 9440 §2.2
   - RFC 9440 §4
+tests:
+  - 'apps/hono/src/oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should read the certificate of the Client-Cert header of RFC 9440 Figure 2 and give the SHA-256 of its DER as x5tS256'
+  - 'apps/hono/src/oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should give the SHA-256 of a self-signed certificate as x5tS256'
+  - 'apps/hono/src/oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should never say the chain was verified'
+  - 'apps/hono/src/oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should give no certificate when the request has no Client-Cert header'
+  - 'apps/hono/src/oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should give no certificate when the Client-Cert header is %s'
+  - 'apps/nextjs/src/app/_oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should read the certificate of the Client-Cert header of RFC 9440 Figure 2 and give the SHA-256 of its DER as x5tS256'
+  - 'apps/nextjs/src/app/_oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should give no certificate when the Client-Cert header is %s'
+  - 'packages/cli/src/__tests__/cli.test.ts › --enable mtls › should leave features/mtls/ and its blocks out by default, and keep the token binding declared'
 agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A（RFC 9440 の Client-Cert ヘッダーだけを既定にする） }
 ---
 
 ## したこと
 
-まだ実装していません。合意した振る舞いを書いています。
-
 OP は TLS を終端せず、クライアント証明書も検証しません。TLS 終端（リバースプロキシやロードバランサーなど）がハンドシェイクで受け取った証明書の値を、リクエストごとに受け取ります。秘密鍵を持っていることの確認、チェーンの検証、失効の確認は、TLS 終端と、それを構成する利用者の責任です。
 
-既定の受け取り方は、RFC 9440 の `Client-Cert` ヘッダーです。値は、証明書の DER を base64 にして両側をコロンで囲んだものです。生成するコードの読み取りの関数がこのヘッダーを読み、証明書の SHA-256（`x5tS256`）を求めます。
+既定の受け取り方は、RFC 9440 の `Client-Cert` ヘッダーです。値は、証明書の DER を base64 にして両側をコロンで囲んだものです。生成するコードの読み取りの関数（`features/mtls/request.ts` の `mtlsRequestOf()` と、`features/mtls/certificate.ts` の `readClientCertificate()`）がこのヘッダーを読み、証明書の SHA-256（`x5tS256`）を求めます。ヘッダーが無いとき、値がこの形でないとき（二つの値を並べたもの、base64 として読めないもの、中身が空のもの）は、エラーにせず、証明書が無いものとして扱います。証明書の中身（X.509）は解析しません。
+
+読み取りの関数は、TLS 終端がチェーンを検証したかどうか（`chainVerified`）も返します。RFC 9440 にはそれを伝える方法が無いので、既定の関数は常に `false` を返します（[tls_client_auth のクライアントの証明書が、チェーンを検証済みと伝えられなかったとき](../../tls-client-auth/unverified-chain/)）。この対応では、この値を読む処理はありません。
 
 読み取りの関数が返す値は、証明書があるときは `x5tS256` を必ず持ちます。`x5tS256` は、自己署名かどうかに関わらず、提示された証明書そのものの SHA-256 で、トークンの束縛と自己署名の証明書の照合に使います。証明書が無いときは、値そのものがありません。
 
@@ -64,8 +73,9 @@ RFC 8705 §6.5 は、TLS 終端から証明書の情報をどう渡すかを範�
 
 ## 確かめ方
 
-- まだ実装していないので、テストはありません。証明書の値の受け取りを実装する PR で、`Client-Cert` ヘッダーから `x5tS256` を求めること、ヘッダーが無いときと形が正しくないときに証明書なしとして扱うこと、機能を有効にしない OP がヘッダーを読まないことのテストを足します。
-- OIDF Conformance Suite は、クライアント証明書を TLS のハンドシェイクで送ります。tests/conformance の TLS 終端が、それを `Client-Cert` ヘッダーに入れて OP へ渡す構成にします。
+- apps/hono と apps/nextjs の `features/mtls/certificate.test.ts`（先頭の `tests` 欄）で、RFC 9440 の図 2 の `Client-Cert` ヘッダーから `x5tS256` を求めること、自己署名の証明書でも同じに求めること、`chainVerified` が常に `false` であること、ヘッダーが無いときと形が正しくないときに証明書なしとして扱うことを確かめています。
+- CLI のテストで、`--enable mtls` を付けずに生成した OP に `features/mtls/` とそのブロックが無いこと（ヘッダーを読む処理が生成されないこと）を確かめています。
+- OIDF Conformance Suite は、クライアント証明書を TLS のハンドシェイクで送ります。tests/conformance の TLS 終端（nginx）がそれを `Client-Cert` ヘッダーに入れて OP へ渡す構成は、まだ作っていません。MTLS の組み合わせのプランを足すときに作ります。
 
 ## 合意
 
@@ -77,3 +87,4 @@ RFC 8705 §6.5 は、TLS 終端から証明書の情報をどう渡すかを範�
   - 2026-12-06：会話で個別に「案 A（RFC 9440 の Client-Cert ヘッダーだけを既定にする）」で合意した。証明書の検証などの取り扱いはこの OSS では考えたくない、RFC で取り決めを行っている取得方法をデフォルトにし、書き換えをしてもらう前提にする、と言った。RFC 9440 の Client-Cert ヘッダーだけを既定にする案に、「書いていることに同意」と答えた。
   - 2026-12-06：会話で、証明書の値の形について、証明書があるときは x5tS256 も必須にしてよい、と言った。
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
+- 証明書の値の受け取りを実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。

@@ -1,18 +1,24 @@
 ---
 title: "証明書束縛を登録したクライアントが証明書を提示してトークンを求めたとき"
 description: tls_client_certificate_bound_access_tokens を登録したクライアントがクライアント証明書を提示したときに、OP がアクセストークンをどう証明書に束縛し、どこに表すか。
-status: proposed
+status: implemented
 assessment: spec-defined
 specs:
   - RFC 8705 §3
   - RFC 8705 §3.1
   - RFC 8705 §3.2
   - RFC 8705 §3.3
+tests:
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client registered for certificate-bound access tokens › should issue an access token whose cnf is the x5t#S256 of the certificate of the request, as a Bearer token'
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client registered for certificate-bound access tokens › should bind the access token of a refresh to the certificate of the refresh request'
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client registered for certificate-bound access tokens › should bind the access token of the client_credentials grant'
+  - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › introspection of an access token bound to a certificate at the token endpoint › should report the cnf x5t#S256 and the token_type Bearer of a certificate-bound access token'
+  - 'apps/hono/src/oidc-provider/features/mtls/feature.test.ts › mtls › should advertise tls_client_certificate_bound_access_tokens, and no aliases when the settings name none'
+  - 'apps/nextjs/src/app/token/route.test.ts › POST /token of a client registered for certificate-bound access tokens › should issue a Bearer access token whose cnf is the x5t#S256 of the certificate of the request'
+  - 'apps/nextjs/src/app/_oidc-provider/features/mtls/feature.test.ts › mtls › should advertise tls_client_certificate_bound_access_tokens, and no aliases when the settings name none'
 ---
 
 ## したこと
-
-まだ実装していません。実装する振る舞いを書いています。
 
 `tls_client_certificate_bound_access_tokens: true` を登録したクライアントが、クライアント証明書を提示してトークンを求めたら、発行するアクセストークンをその証明書に束縛します。
 
@@ -21,6 +27,7 @@ specs:
 - 保存するアクセストークンのレコードにも同じ `cnf` を残し、イントロスペクションのレスポンスの最上位に `cnf` として返します。
 - トークンレスポンスの `token_type` は `Bearer` のままです。RFC 8705 は新しい `token_type` を定めていません。
 - 束縛は、トークンエンドポイントが発行するすべてのグラントのアクセストークンに付けます。リフレッシュトークンで新しいアクセストークンを求めたときは、そのリクエストで提示された証明書に束縛します。
+- リフレッシュトークンは証明書に束縛しません。パブリッククライアントのリフレッシュトークンを束縛するかは、[証明書束縛を登録したパブリッククライアントにリフレッシュトークンを発行するとき](../certificate-bound-refresh-token-of-public-client/) で人の選択を待っています。
 - 機能を有効にした OP は、ディスカバリのメタデータに `tls_client_certificate_bound_access_tokens: true` を出します。
 
 束縛するのは、クライアントの登録が `true` のときだけです（[証明書束縛を登録していないクライアントが証明書を提示したとき](../certificate-from-client-without-binding-registration/)）。
@@ -65,8 +72,9 @@ specs:
 
 ## 確かめ方
 
-- まだ実装していないので、テストはありません。実装したら、トークンエンドポイントのテストで、`cnf` の `x5t#S256` が証明書の SHA-256 であること、`token_type` が `Bearer` であること、イントロスペクションが `cnf` を返すこと、ディスカバリがメタデータを出すことを確かめます。
-- OIDF Conformance Suite の FAPI 2.0 のプランは、送信者制約が MTLS の組み合わせで、アクセストークンが証明書に束縛されていることを検査します。このプランは、まだ tests/conformance で実行していません。
+- apps/hono の `bind-client-certificate.test.ts`（先頭の `tests` 欄）で、トークンエンドポイントへリクエストを送り、`cnf` の `x5t#S256` が証明書の SHA-256 であること、`token_type` が `Bearer` であること、保存したレコードに同じ `cnf` があること、リフレッシュと client_credentials のアクセストークンも束縛すること、イントロスペクションが `cnf` と `token_type` の `Bearer` を返すことを確かめています。機能のテストで、ディスカバリが `tls_client_certificate_bound_access_tokens: true` を出すことを確かめています。
+- apps/nextjs のトークンエンドポイントのテスト（`token/route.test.ts`）でも、束縛したトークンの発行を確かめています。
+- OIDF Conformance Suite の FAPI 2.0 のプランは、送信者制約が MTLS の組み合わせで、アクセストークンが証明書に束縛されていることを検査します。このプランの MTLS の組み合わせは、tests/conformance にまだ足していません（足したのは private_key_jwt + DPoP の組み合わせだけです）。
 
 ## 合意
 
@@ -75,3 +83,4 @@ specs:
 ## 経緯
 
 - mTLS の実装を始めたブランチで、この記録を足した。
+- 証明書束縛のアクセストークンの発行を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。

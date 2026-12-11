@@ -599,7 +599,7 @@ FAPI 2.0 Security Profile の認可サーバーには、このほかに PAR の�
 拡張機能は、OP に任意で足す機能のカテゴリで、既定では無効。`--enable` で名前を挙げたときだけ生成する。実験的機能（`@maronn-openid-connect/experimental`）と違い、API が不安定なことを理由に分けたものではない。
 `google-login` はログイン手段を足す。core が意図して持たないもの（上流の ID プロバイダーと、その公式クライアントライブラリ）を取り込むので、実装は専用の package にあり、有効にしたときだけ import される。
 `dpop` は DPoP（RFC 9449）を足す。package を持たず、コードはすべて生成コードの `features/dpop/`（Next.js は `_oidc-provider/features/dpop/`）に入る。
-`mtls` は mTLS（RFC 8705）の証明書束縛のアクセストークンを足す。package を持たず、コードはすべて生成コードの `features/mtls/`（Next.js は `_oidc-provider/features/mtls/`）に入る。
+`mtls` は mTLS（RFC 8705）の証明書束縛のアクセストークンと、自己署名証明書によるクライアント認証を足す。package を持たず、コードはすべて生成コードの `features/mtls/`（Next.js は `_oidc-provider/features/mtls/`）に入る。
 
 ```bash
 maronn-oidc generate express --enable google-login
@@ -617,7 +617,7 @@ pnpm add hono @maronn-openid-connect/core
 |---|---|---|---|
 | `google-login` | 無効 | ログイン画面に「Google でログイン」（Google Identity Services の redirect mode）を追加し、Google が ID トークンを POST する `POST /login/google` を生成する。ID トークンの検証は Google 公式の `google-auth-library` に委ね、CSRF（`g_csrf_token` の Double Submit Cookie）、nonce による認証トランザクションへの束縛、Google ユーザーの JIT 登録を生成コードが行う（初めてのログインでランダムな ID のユーザーを作り、Google の sub を Federated_identity として記録する。`--db` 無しは `db/` のメモリ、`--db sql` は `federated_identities` テーブル、`--db kv` は `federated_identity:` のキーに入る） | `@maronn-openid-connect/google-login`（Node.js 22 以上限定。Cloudflare Workers などのエッジでは動かない） |
 | `dpop` | 無効 | OAuth 2.0 Demonstrating Proof of Possession（DPoP、RFC 9449）。DPoP proof の検査（`features/dpop/proof.ts`）と、その設定（`ProviderConfig.dpopSigningAlgValuesSupported`、`dpopProofMaxAgeSeconds`、`dpopProofLeewaySeconds`、`dpopNonceLifetimeSeconds`、`dpopNonceRequiredAtAuthorizationServer`、`dpopNonceRequiredAtResourceServer`）を生成する。トークンエンドポイントは、`DPoP` ヘッダーで DPoP proof を送ったトークンリクエストの proof を検査し、どのグラントでもアクセストークンをその鍵に束縛する（`cnf.jkt`、`token_type` は `DPoP`。受け付けない proof には 400 の `invalid_dpop_proof`）。パブリッククライアントのリフレッシュトークンも同じ鍵に束縛し、鍵に束縛したリフレッシュトークンと認可コード（レコードの `cnf.jkt`）は、同じ鍵の DPoP proof を送ったリクエストだけが使える（無い・別の鍵なら 400 の `invalid_grant`）。認可エンドポイントは、認可リクエストの `dpop_jkt`（鍵の JWK Thumbprint、RFC 9449 §10）を、発行する認可コードを束縛する鍵として読む（クエリ、Request Object、PAR でプッシュしたパラメータのどれからでもよく、Request Object の値がクエリより優先する。JWK Thumbprint の形でない値は、クライアントへリダイレクトする `invalid_request` で拒否する）。`par` と一緒に有効にすると、PAR エンドポイントは `DPoP` ヘッダーの DPoP proof を検査し（受け付けない proof には 400 の `invalid_dpop_proof`）、その鍵の JWK Thumbprint を `dpop_jkt` としてプッシュしたリクエストに入れる（RFC 9449 §10.1）。プッシュした `dpop_jkt` が DPoP proof の鍵と違えば 400 の `invalid_dpop_proof`、JWK Thumbprint の形でなければ 400 の `invalid_request` で拒否する。`DPoP` ヘッダーの無いリクエストのトークンは Bearer のまま。ただし、`dpopBoundAccessTokens: true`（クライアントメタデータの `dpop_bound_access_tokens`、RFC 9449 §5.2）で登録したクライアントの `DPoP` ヘッダーの無いトークンリクエストは、どのグラントでも 400 の `invalid_dpop_proof` で拒否する。`dynamic-client-registration` と一緒に有効にすると、`POST /register` は `dpop_bound_access_tokens`（真偽値。省略すると `false`）を検証して登録し、201 で返す（真偽値でなければ 400 の `invalid_client_metadata`。`customClientMetadata` に同じ名前の検証関数を置くと、その関数が返した値を検証して登録する）。トークンエンドポイントは、そのクライアントの登録したメタデータ（`registrationMetadata`）の値を読む。`dpopNonceRequiredAtAuthorizationServer: true`（Next.js は環境変数 `OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1`）にすると、トークンエンドポイントと PAR エンドポイントは、`DPoP` ヘッダーのあるリクエストへのレスポンス（リクエストを解析した後の成功とエラー。`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへの 400 の `invalid_dpop_proof` と、nonce の秘密が 32 バイトより短いときの 500 を除く）に次の DPoP proof に入れる nonce を `DPoP-Nonce` ヘッダーで付け、認可サーバーが `dpopNonceLifetimeSeconds` 秒（既定は 120）の間に発行した nonce の無い DPoP proof を 400 の `use_dpop_nonce` で拒否する（RFC 9449 §8。クライアントの認証の前に確かめるので、拒否したリクエストの `private_key_jwt` のクライアントアサーションはやり直しにも使える）。`dpopNonceRequiredAtResourceServer: true`（Next.js は環境変数 `OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1`）にすると、UserInfo エンドポイントは、DPoP スキーム（`Authorization: DPoP`）のリクエストへのレスポンス（そのスキームを読んだ後の成功とエラー。nonce の秘密が 32 バイトより短いときの 500 を除く）に、保護されたリソースの次の nonce を `DPoP-Nonce` ヘッダーで付け、保護されたリソースが `dpopNonceLifetimeSeconds` 秒の間に発行した nonce の無い DPoP proof を、401 の `use_dpop_nonce`（エラーは `DPoP` のチャレンジが伝える）で拒否する（RFC 9449 §9）。認可サーバーと保護されたリソースの nonce は別のもので、互いの nonce を受け付けない。nonce は秘密の鍵の HMAC で作り、状態を保存しない。秘密（32 バイト以上）は、Hono・Express・Fastify では `createApp()` / `applyOidc()` の `dpopNonceSecret`、Next.js では環境変数 `OIDC_DPOP_NONCE_SECRET` で渡し、どのインスタンスにも同じ値を渡す。渡さなければ、インスタンス（Cloudflare Workers の Hono では isolate、Node.js の Hono・Express・Fastify と `next start` の Next.js ではプロセス、サーバーレス関数の Next.js ではその関数のインスタンス）ごとに乱数の鍵を作るので、ほかのインスタンスや再起動した後のインスタンスは、その nonce を受け付けない。Discovery は `dpop_signing_alg_values_supported` を返し、クライアントが直接呼ぶエンドポイント（トークン、UserInfo など）の CORS は `DPoP` ヘッダーを許し、`WWW-Authenticate` と `DPoP-Nonce` を読ませる。UserInfo エンドポイントは、`Authorization: DPoP` で提示したアクセストークンを、`ath` を入れた同じ鍵の DPoP proof と一緒のときだけ受け付け（受け付けない proof には 401 の `invalid_dpop_proof`、鍵の違うトークンには 401 の `invalid_token`）、鍵に束縛したアクセストークンを Bearer として提示されたら 401 の `invalid_token` で拒否する。UserInfo の失敗の応答は、`Bearer realm="UserInfo"` のチャレンジに `DPoP algs="…"` のチャレンジを並べ（エラーはトークンを提示したスキームのチャレンジが伝える）、Bearer と DPoP の両方でトークンを送ったリクエストは、両方のチャレンジにエラーを入れた 400 の `invalid_request` で拒否する（`Authorization` の二つのフィールドは、二つ目を捨てる Node.js の `http` モジュールの上で動く Express、Fastify、Next.js では最初のフィールドだけが届くので、そのスキームのリクエストとして答える） | なし。生成コードの `features/dpop/` にすべて入る（Web Crypto だけで動くので、エッジランタイムでも動く） |
-| `mtls` | 無効 | OAuth 2.0 Mutual-TLS（RFC 8705）の証明書束縛のアクセストークン。OP は TLS を終端せず、証明書を検証しない。OP の前の TLS 終端がハンドシェイクで受け取ったクライアント証明書を、RFC 9440 の `Client-Cert` ヘッダーから読み（`features/mtls/request.ts` と `features/mtls/certificate.ts`。ヘッダーが無いか読めなければ、証明書が無いものとして扱う）、その DER の SHA-256 を求める。トークンエンドポイントは、`tlsClientCertificateBoundAccessTokens: true`（クライアントメタデータの `tls_client_certificate_bound_access_tokens`、RFC 8705 §3.4）で登録したクライアントのトークンリクエストを、クライアントの認証の後に確かめ、どのグラントでもアクセストークンをその証明書に束縛する（JWT のアクセストークンと保存するレコードの `cnf` の `x5t#S256`。`token_type` は `Bearer` のまま）。そのクライアントの、証明書の無いリクエストと `DPoP` ヘッダーのあるリクエストは、400 の `invalid_request` で拒否する。登録していないクライアントのトークンは、証明書を提示していても証明書に束縛しない（`dpop` も有効なら、DPoP proof を送ったリクエストのトークンは DPoP の鍵に束縛する）。リフレッシュトークンは証明書に束縛しない。UserInfo エンドポイントは、証明書に束縛したアクセストークンを、同じ証明書を提示したリクエストにだけ使わせる（証明書が無いか別の証明書なら 401 の `invalid_token`）。イントロスペクションは、束縛したアクセストークンに `cnf` を返す。`dynamic-client-registration` と一緒に有効にすると、`POST /register` は `tls_client_certificate_bound_access_tokens`（真偽値。省略すると `false`）を検証して登録し、201 で返す（真偽値でないとき、`dpop_bound_access_tokens` と両方が `true` のときは 400 の `invalid_client_metadata`）。Discovery は `tls_client_certificate_bound_access_tokens: true` と、`ProviderConfig.mtlsEndpointAliases` に設定した別名（`mtls_endpoint_aliases`、RFC 8705 §5。クライアントが直接呼ぶエンドポイントのものだけ）を返す。証明書によるクライアント認証（`tls_client_auth`、`self_signed_tls_client_auth`）には対応していない | なし。生成コードの `features/mtls/` にすべて入る（Web Crypto だけで動くので、エッジランタイムでも動く） |
+| `mtls` | 無効 | OAuth 2.0 Mutual-TLS（RFC 8705）の証明書束縛のアクセストークンと、自己署名証明書によるクライアント認証（`self_signed_tls_client_auth`）。OP は TLS を終端せず、証明書を検証しない。OP の前の TLS 終端がハンドシェイクで受け取ったクライアント証明書を、RFC 9440 の `Client-Cert` ヘッダーから読み（`features/mtls/request.ts` と `features/mtls/certificate.ts`。ヘッダーが無いか読めなければ、証明書が無いものとして扱う）、その DER の SHA-256 を求める。トークンエンドポイントは、`tlsClientCertificateBoundAccessTokens: true`（クライアントメタデータの `tls_client_certificate_bound_access_tokens`、RFC 8705 §3.4）で登録したクライアントのトークンリクエストを、クライアントの認証の後に確かめ、どのグラントでもアクセストークンをその証明書に束縛する（JWT のアクセストークンと保存するレコードの `cnf` の `x5t#S256`。`token_type` は `Bearer` のまま）。そのクライアントの、証明書の無いリクエストと `DPoP` ヘッダーのあるリクエストは、400 の `invalid_request` で拒否する。登録していないクライアントのトークンは、証明書を提示していても証明書に束縛しない（`dpop` も有効なら、DPoP proof を送ったリクエストのトークンは DPoP の鍵に束縛する）。リフレッシュトークンは証明書に束縛しない。UserInfo エンドポイントは、証明書に束縛したアクセストークンを、同じ証明書を提示したリクエストにだけ使わせる（証明書が無いか別の証明書なら 401 の `invalid_token`）。イントロスペクションは、束縛したアクセストークンに `cnf` を返す。`dynamic-client-registration` と一緒に有効にすると、`POST /register` は `tls_client_certificate_bound_access_tokens`（真偽値。省略すると `false`）を検証して登録し、201 で返す（真偽値でないとき、`dpop_bound_access_tokens` と両方が `true` のときは 400 の `invalid_client_metadata`）。Discovery は `tls_client_certificate_bound_access_tokens: true` と、`ProviderConfig.mtlsEndpointAliases` に設定した別名（`mtls_endpoint_aliases`、RFC 8705 §5。クライアントが直接呼ぶエンドポイントのものだけ）を返す。クライアントを認証するエンドポイント（トークン、PAR、イントロスペクション、リボケーション、デバイス認可、CIBA のバックチャネル認証）は、`tokenEndpointAuthMethods` に `self_signed_tls_client_auth` を登録したクライアントを、リクエストの証明書で認証する（RFC 8705 §2.2）。クライアントは `client_id` で自分を名乗り、OP は証明書の SHA-256 を、クライアントが登録した証明書（用途 `self_signed_tls_client_auth` の鍵の `x5c` の先頭、または `jwks_uri` の鍵の `x5c` の先頭）の SHA-256 と比べる（証明書が無いか、どれとも一致しなければ 401 の `invalid_client`）。Discovery の `token_endpoint_auth_methods_supported` に `self_signed_tls_client_auth` を加える。認証局が発行した証明書によるクライアント認証（`tls_client_auth`）には対応していない | なし。生成コードの `features/mtls/` にすべて入る（Web Crypto だけで動くので、エッジランタイムでも動く） |
 
 `google-login` は、有効化しても `config.googleLogin` を渡すまでボタンは表示されず、`/login/google` は 404 を返す。設定は `ProviderConfig.googleLogin = { clientId, hostedDomain?, requireVerifiedEmail? }` で、Google Cloud コンソールの OAuth クライアントには `<issuer>/login/google` を「承認済みのリダイレクト URI」に、ログイン画面のオリジンを「承認済みの JavaScript 生成元」に登録する。生成される Next.js では `_oidc-provider/features/google-login/feature.ts` の `readGoogleLoginConfig()` が、本リポジトリの Express と Fastify の samples では `src/app.ts` が、`GOOGLE_CLIENT_ID` / `GOOGLE_HOSTED_DOMAIN` からこれを読む。詳細は [`@maronn-openid-connect/google-login` の README](../google-login/README.md) を参照。
 
@@ -649,14 +649,15 @@ pnpm add hono @maronn-openid-connect/core
 | `request.ts` | リクエストから、検査が読む値（`Client-Cert` ヘッダーの値、`DPoP` ヘッダーがあるか）を取り出す |
 | `certificate.ts` | `Client-Cert` ヘッダーの読み取り（RFC 9440 §2.1）と、証明書の DER の SHA-256（`x5tS256`）。`chainVerified` は常に `false` で、いまの OP に読む処理は無い |
 | `binding.ts` | トークンの証明書への束縛（`cnf` の `x5t#S256`、`tls_client_certificate_bound_access_tokens` の読み取り、提示された証明書との照合） |
+| `client-auth.ts` | 証明書によるクライアント認証（`self_signed_tls_client_auth`。登録した証明書の読み取りと、提示された証明書との照合） |
 | `errors.ts` | 検査の失敗（`MtlsError`） |
 | `error-responses.ts` | `MtlsError` から作る、トークンエンドポイントと UserInfo エンドポイントのエラーレスポンス |
 | `config.ts` | `RegisteredClient` に足すメタデータ（`tlsClientCertificateBoundAccessTokens`） |
-| `feature.ts` | 機能の登録（Discovery の `tls_client_certificate_bound_access_tokens` と `mtls_endpoint_aliases`） |
-| `steps/` | トークン、UserInfo、動的クライアント登録の各エンドポイントで、上のファイルの検査を呼ぶステップ。動的クライアント登録のものは、その機能を有効にしなくても生成され、そのときはどこからも呼ばれない |
+| `feature.ts` | 機能の登録（Discovery の `tls_client_certificate_bound_access_tokens`、`token_endpoint_auth_methods_supported` の `self_signed_tls_client_auth`、`mtls_endpoint_aliases`） |
+| `steps/` | トークン、UserInfo、動的クライアント登録と、クライアントを認証する各エンドポイントで、上のファイルの検査を呼ぶステップ。有効にしていない機能のエンドポイントのものも生成され、そのときはどこからも呼ばれない |
 
 `mtlsEndpointAliases` は `mtls` の機能ではなく OP の設定（`ProviderConfig`）にある。`mtls` を有効にしていない OP でも、設定に別名を書けば、クライアントアサーションの `aud` と DPoP proof の `htu` の検査は、そのエンドポイントの別名の URL を受け付ける（Discovery には出ない）。
-証明書の受け取り方、DPoP と一緒に使うときの規則、エンドポイントの別名、制限は [mTLS（拡張）のガイド](../../docs/library-document/src/content/docs/guides/mtls.md) を参照。
+証明書の受け取り方、証明書でクライアントを認証するための登録、DPoP と一緒に使うときの規則、エンドポイントの別名、制限は [mTLS（拡張）のガイド](../../docs/library-document/src/content/docs/guides/mtls.md) を参照。
 
 ## カスタムスコープ（--scope）
 
@@ -731,6 +732,7 @@ Next.js の生成物では、`_oidc-provider/provider.ts` の `acrResolver` が�
 ## クライアント認証の方式
 
 生成 OP は、client_secret_basic、client_secret_post、private_key_jwt（OIDC Core 1.0 §9）と、public client の `none` を受け付ける。
+`--enable mtls` を付けた生成 OP は、self_signed_tls_client_auth（RFC 8705 §2.2）も受け付ける（[拡張機能](#拡張機能--enable-google-login--dpop--mtls)）。
 1 つのクライアントに、client_secret_basic と client_secret_post の両方を登録できる。
 登録する方式は、クライアントの `tokenEndpointAuthMethods`（core の `TokenClientInfo`）に一覧で書く。
 省略すると RFC 7591 §2 の既定どおり `['client_secret_basic']` になり、`['none']` は public client を表す。
@@ -765,6 +767,7 @@ OP は private_key_jwt のクライアントアサーション（RFC 7523 §3）
 用途は文字列で、DB の側にも CHECK を付けていないので、ほかの処理の用途も同じ形で登録できる。
 たとえば、DPoP（RFC 9449）の proof を、登録した鍵で署名したものに限る処理なら、`dpop` の用途で鍵を登録し、その処理から `findClientKeys(clientId, 'dpop')` を呼ぶ。
 生成 OP は `request_object` と `private_key_jwt` 以外の用途の鍵を読む処理を持たない。`--enable dpop` で生成する DPoP proof の検査も、DPoP proof の `jwk` ヘッダーの鍵で署名を検証するので、`dpop` の用途の鍵は読まない。
+`--enable mtls` を付けた生成 OP だけは、`self_signed_tls_client_auth` の用途の鍵も読む。読むのは鍵そのものではなく、鍵の `x5c`（RFC 7517 §4.7）の先頭にある証明書で、リクエストのクライアント証明書と比べる。
 
 OP は、クライアントの鍵を発行する機能も、公開鍵を登録する API や画面も持たない。
 鍵の組はクライアントが自分で作り、運用者が公開鍵を DB に書き込む。
@@ -896,7 +899,7 @@ export function createDatabase(): SqlDatabase {
 | テーブル | 保存するもの |
 |---|---|
 | `clients` | 登録クライアント（`id` が client_id、`name` が `client_name`）。`is_deleted` を立てたクライアントは OP から見えなくなる。クライアントに 1 つしかない登録メタデータ（`jwks_uri`、`request_object_signing_alg`、`token_endpoint_auth_signing_alg`、`logo_uri`、`policy_uri`、`tos_uri`、`client_uri`）も列に持ち、登録していない値は NULL になる。列の無いメタデータ（`default_max_age`、ID トークンと UserInfo の署名アルゴリズム、機能が `RegisteredClient` に足すメタデータ）は、`RegisteredClient` のメンバーの名前をキーにした JSON のオブジェクト（`{"defaultMaxAge":300,"idTokenSignedResponseAlg":"ES256"}` など）で `payload` 列に持ち、無ければ NULL になる |
-| `client_auths`、`client_secrets` | クライアント認証の方式（client_secret_basic / client_secret_post / private_key_jwt。1 つのクライアントにいくつでも登録できる）と、client_secret_basic と client_secret_post のシークレットのハッシュ。private_key_jwt の行はシークレットを持たない |
+| `client_auths`、`client_secrets` | クライアント認証の方式（client_secret_basic / client_secret_post / private_key_jwt / tls_client_auth / self_signed_tls_client_auth。1 つのクライアントにいくつでも登録できる）と、client_secret_basic と client_secret_post のシークレットのハッシュ。private_key_jwt の行と、証明書で認証する 2 つの方式の行はシークレットを持たない |
 | `client_jwks` | クライアントの公開鍵。1 行が 1 つの用途（`purpose`）と JWK 1 つを持ち、生成 OP は `request_object` の用途の鍵で署名付き Request Object を、`private_key_jwt` の用途の鍵でクライアントアサーションを検証する（[クライアントの公開鍵](#クライアントの公開鍵)を参照） |
 | `client_redirect_uris`、`client_grant_types`、`client_response_types`、`client_scopes` | リダイレクト URI、使ってよい grant type と response type、要求してよいスコープ |
 | `client_request_uris` | クライアントが登録した `request_uris`（OIDC Core 1.0 §6.2） |
@@ -934,6 +937,29 @@ ALTER TABLE clients ADD COLUMN payload TEXT;
 
 列を足しただけの行は `payload` が NULL なので、そのクライアントはこれまでどおり列の値だけで読まれる。
 列の無いメタデータを持たせるには、`registerClient()` で登録し直す。
+
+`client_auths.client_auth_type` の CHECK には、`tls_client_auth` と `self_signed_tls_client_auth` が後から加わった。
+この 2 つが加わる前の CLI で作ったデータベースは、`schema.sql` を実行し直しても CHECK が古いままなので、この 2 つの方式のクライアントを登録すると `client_auths` への INSERT が失敗する。
+そのデータベースでは、登録する前に OP を止め、`client_auths` と `client_secrets` を次の順で作り直す。
+
+```sql
+CREATE TABLE client_auths_copy AS SELECT * FROM client_auths;
+CREATE TABLE client_secrets_copy AS SELECT * FROM client_secrets;
+DROP TABLE client_secrets;
+DROP TABLE client_auths;
+```
+
+ここで新しい `schema.sql` を実行し直し、2 つのテーブルを新しい CHECK で作る。続けて行を戻す。
+
+```sql
+INSERT INTO client_auths (id, client_id, client_auth_type) SELECT id, client_id, client_auth_type FROM client_auths_copy;
+INSERT INTO client_secrets (id, client_auth_type, secret) SELECT id, client_auth_type, secret FROM client_secrets_copy;
+DROP TABLE client_auths_copy;
+DROP TABLE client_secrets_copy;
+```
+
+この手順は SQLite で確かめた。Cloudflare D1 と PostgreSQL では確かめていないので、先にデータベースの控えを取る。
+この 2 つの方式のクライアントを登録しないなら、作り直さなくてよい。`--db kv` のクライアントのレコードには、移行は要らない。
 
 `client_response_types` は列ではなくテーブルなので、そのテーブルが加わる前の CLI で作ったデータベースでも、`schema.sql` を実行し直せば作られる。
 行の無いクライアントは、これまでどおり `response_type=code` だけを使える。

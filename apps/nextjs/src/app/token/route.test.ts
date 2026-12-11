@@ -5,12 +5,15 @@ import { dpopKey, dpopProof } from '../../test-support/dpop';
 import { decodeJwt } from '../../test-support/jwt';
 import {
   OTHER_CERTIFICATE,
+  OTHER_CERTIFICATE_THUMBPRINT,
   RFC9440_CERTIFICATE,
   RFC9440_CERTIFICATE_THUMBPRINT,
   clientCertHeader,
+  pkiCertificateClient,
   selfSignedCertificateClient,
 } from '../../test-support/mtls';
 import { createDatabase, registerClient } from '../_oidc-provider/db';
+import * as certificateReader from '../_oidc-provider/features/mtls/certificate';
 import { options, stores } from '../_oidc-provider/provider';
 import { POST } from './route';
 
@@ -31,6 +34,12 @@ const PLAIN_CLIENT = 'token-route-plain-client';
 const SELF_SIGNED_CLIENT = 'token-route-self-signed-client';
 /** The same, also registered for certificate-bound access tokens. */
 const SELF_SIGNED_BOUND_CLIENT = 'token-route-self-signed-bound-client';
+/** A client registered for tls_client_auth with a dNSName of OTHER_CERTIFICATE as its subject (RFC 8705 §2.1). */
+const PKI_CLIENT = 'token-route-pki-client';
+/** The same with a URI as its subject, also registered for certificate-bound access tokens. */
+const PKI_BOUND_CLIENT = 'token-route-pki-bound-client';
+/** A client registered for tls_client_auth with a subject OTHER_CERTIFICATE does not have. */
+const PKI_OTHER_SUBJECT_CLIENT = 'token-route-pki-other-subject-client';
 // RFC 7636 §4.1 / §4.2: a 46-character verifier and its S256 challenge.
 const CODE_VERIFIER = 'verifier-0123456789-abcdefghijklmnopqrstuvwxyz';
 const CODE_CHALLENGE = 'P2z9-HISyfGmQCy3zRro9mnHlNQpSqpAR_U0x5EiBdU';
@@ -71,6 +80,19 @@ beforeAll(async () => {
   }
 });
 
+beforeAll(async () => {
+  for (const [clientId, subject, members] of [
+    [PKI_CLIENT, { tlsClientAuthSanDns: 'client.example.com' }, {}],
+    [PKI_BOUND_CLIENT, { tlsClientAuthSanUri: 'https://client.example.com/id' }, { tlsClientCertificateBoundAccessTokens: true }],
+    [PKI_OTHER_SUBJECT_CLIENT, { tlsClientAuthSanDns: 'other.example.com' }, {}],
+  ] as const) {
+    await registerClient(
+      createDatabase(),
+      pkiCertificateClient(subject, { clientId, redirectUris: [REDIRECT_URI], grantTypes: ['authorization_code'], ...members }),
+    );
+  }
+});
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW * 1000);
@@ -78,6 +100,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 let sequence = 0;
@@ -269,5 +292,61 @@ describe('POST /token of a client registered for self_signed_tls_client_auth', (
     const [status, body] = await answerOf(await POST(await certificateCodeRequest(PLAIN_CLIENT, CERTIFICATE_HEADER)));
 
     expect([status, body.error]).toEqual([401, 'invalid_client']);
+  });
+});
+
+// RFC 8705 §2 / §2.1: the same block authenticates a client of tls_client_auth by the subject of a validated certificate.
+describe('POST /token of a client registered for tls_client_auth', () => {
+  const CERTIFICATE_HEADER = { 'Client-Cert': clientCertHeader(OTHER_CERTIFICATE) };
+
+  /**
+   * Stand in for a TLS terminator that validates the chain of every client
+   * certificate: readClientCertificate() says chainVerified true, as a
+   * project that uses tls_client_auth changes it to.
+   */
+  function validateEveryChain(): void {
+    const read = certificateReader.readClientCertificate;
+    vi.spyOn(certificateReader, 'readClientCertificate').mockImplementation(async (input) => {
+      const certificate = await read(input);
+      return certificate === undefined ? undefined : { ...certificate, chainVerified: true };
+    });
+  }
+
+  it('should exchange the code of a client whose registered subject is a name of the validated certificate, without binding the token', async () => {
+    validateEveryChain();
+
+    const [status, body] = await answerOf(await POST(await certificateCodeRequest(PKI_CLIENT, CERTIFICATE_HEADER)));
+
+    expect([status, body.token_type]).toEqual([200, 'Bearer']);
+    expect(decodeJwt(body.access_token).payload['client_id']).toBe(PKI_CLIENT);
+    expect(decodeJwt(body.access_token).payload).not.toHaveProperty('cnf');
+  });
+
+  // RFC 8705 §2.1: the method relies on a validated chain. The reader of the Client-Cert header never says the chain was validated.
+  it('should answer 401 invalid_client as generated, although the certificate has the registered subject', async () => {
+    const [status, body] = await answerOf(await POST(await certificateCodeRequest(PKI_CLIENT, CERTIFICATE_HEADER)));
+
+    expect([status, body.error]).toEqual([401, 'invalid_client']);
+  });
+
+  it.each([
+    ['whose validated certificate does not have the registered subject', PKI_OTHER_SUBJECT_CLIENT, CERTIFICATE_HEADER],
+    ['that presents no certificate', PKI_CLIENT, {}],
+  ])('should answer 401 invalid_client to a client %s', async (_name, clientId, headers) => {
+    validateEveryChain();
+
+    const [status, body] = await answerOf(await POST(await certificateCodeRequest(clientId, headers)));
+
+    expect([status, body.error]).toEqual([401, 'invalid_client']);
+  });
+
+  // RFC 8705 §3: the certificate that authenticated the client is the one its token is bound to.
+  it('should bind the token to the certificate of a client also registered for certificate-bound access tokens', async () => {
+    validateEveryChain();
+
+    const [status, body] = await answerOf(await POST(await certificateCodeRequest(PKI_BOUND_CLIENT, CERTIFICATE_HEADER)));
+
+    expect(status).toBe(200);
+    expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ 'x5t#S256': OTHER_CERTIFICATE_THUMBPRINT });
   });
 });

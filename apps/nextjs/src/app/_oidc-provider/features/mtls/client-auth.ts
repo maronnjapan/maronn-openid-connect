@@ -16,6 +16,16 @@
  * not check that the key of the certificate is the key the other members of
  * the JWK represent.
  *
+ * A client registered with tls_client_auth (RFC 8705 §2.1) authenticates
+ * with a certificate a certificate authority issued. It registers the one
+ * subject alternative name the OP is to expect in the certificate
+ * (tlsClientAuthSanDns … of RegisteredClient, config.ts). The OP compares
+ * the names of the presented certificate with it, and only when the reader
+ * of the certificate says the TLS terminator validated the chain
+ * (chainVerified): subject.ts. As generated the reader says false, so
+ * tls_client_auth authenticates no client until readClientCertificate()
+ * (certificate.ts) is changed.
+ *
  * The blocks before the authenticate-client steps call
  * authenticateMtlsClient() and hand its result to the step, which gives it to
  * extractClientCredentials() of core. Core takes the method of the result as
@@ -34,6 +44,10 @@ import {
 import { getClientKeyResolver, type GetClientKeyResolverDependencies } from '../../client-jwks-uri';
 import type { ProviderDependencies } from '../../dependencies';
 import { certificateThumbprintOf, readClientCertificate, type MtlsRequestInput } from './certificate';
+import { presentsRegisteredSubject } from './subject';
+
+/** The token_endpoint_auth_method of a client that authenticates with a certificate a certificate authority issued (RFC 8705 §2.1.1). */
+export const TLS_CLIENT_AUTH_METHOD = 'tls_client_auth';
 
 /** The token_endpoint_auth_method of a client that authenticates with a self-signed certificate (RFC 8705 §2.2.1). */
 export const SELF_SIGNED_TLS_CLIENT_AUTH_METHOD = 'self_signed_tls_client_auth';
@@ -52,18 +66,24 @@ export type AuthenticateMtlsClientDependencies = Pick<ProviderDependencies, 'tok
 /**
  * リクエストのクライアント証明書で、`clientId` のクライアントを認証し、認証できたときだけその結果を返す。
  *
+ * クライアントが登録した方式ごとに、証明書を登録と照らし合わせる。
+ * - `tls_client_auth`（RFC 8705 §2.1）: TLS 終端がチェーンを検証したと伝えられた証明書の SAN が、クライアントの登録した主体と同じとき（`presentsRegisteredSubject()`、subject.ts）
+ * - `self_signed_tls_client_auth`（RFC 8705 §2.2）: 提示された証明書が、クライアントの登録した証明書のどれかと同じとき（{@link presentsRegisteredCertificate}）。チェーンの検証の結果（`chainVerified`）は読まない
+ * 両方を登録したクライアントは、`tls_client_auth` を先に確かめる（`jwks_uri` を取得せずに済む）。返す結果の `method` は、認証できた方式である。
+ *
  * 次のどれかに当たるときは、認証せずに `undefined` を返す。エラーは投げない。
  * - `clientId` が無いか空である。証明書で認証するクライアントは、リクエストの `client_id` で自分を示す（RFC 8705 §2）。
  * - `clientId` のクライアントが登録されていない。
- * - クライアントが `self_signed_tls_client_auth` を登録していない。
+ * - クライアントが `tls_client_auth` も `self_signed_tls_client_auth` も登録していない。
  * - リクエストからクライアント証明書の値を受け取れない（`readClientCertificate()`）。
- * - 提示された証明書が、クライアントの登録した証明書のどれとも同じでない（{@link presentsRegisteredCertificate}）。
+ * - 提示された証明書が、登録したどの方式の照合にも合わない。
  *
  * `undefined` を返したリクエストを拒否するかどうかは、後のクライアント認証のステップが決める。
  * 証明書で認証する方式だけを登録したクライアントのリクエストは、ほかの認証情報を持たないので、core の `validateClientAuthMethod()` が `invalid_client` で拒否する。
  * `private_key_jwt` なども登録したクライアントは、その方式の認証情報を送れば、証明書が無くても認証できる。
  *
  * @spec RFC 8705 §2
+ * @spec RFC 8705 §2.1
  * @spec RFC 8705 §2.2
  * @throws {Error} クライアントの登録が `none` をほかの方式と並べているとき（core の `selectRegisteredClientAuthMethods()`）
  */
@@ -75,13 +95,20 @@ export async function authenticateMtlsClient(
   if (clientId === undefined || clientId === '') return undefined;
   const client = await deps.tokenClientResolver.findClient(clientId);
   if (client === null) return undefined;
-  if (!selectRegisteredClientAuthMethods(client).includes(SELF_SIGNED_TLS_CLIENT_AUTH_METHOD)) return undefined;
+  const methods = selectRegisteredClientAuthMethods(client);
+  const pki = methods.includes(TLS_CLIENT_AUTH_METHOD);
+  const selfSigned = methods.includes(SELF_SIGNED_TLS_CLIENT_AUTH_METHOD);
+  if (!pki && !selfSigned) return undefined;
 
   const certificate = await readClientCertificate(input);
   if (certificate === undefined) return undefined;
 
+  // 認証局が発行した証明書は、チェーンが検証済みで、SAN が登録した主体と同じかどうかを確かめる（RFC 8705 §2.1）。
+  if (pki && presentsRegisteredSubject(client, certificate)) {
+    return { clientId, method: TLS_CLIENT_AUTH_METHOD };
+  }
   // 自己署名の証明書は、登録した証明書と同じものかどうかだけを確かめる。チェーンの検証の結果（`chainVerified`）は読まない（RFC 8705 §2.2）。
-  if (await presentsRegisteredCertificate(deps, clientId, certificate.x5tS256)) {
+  if (selfSigned && (await presentsRegisteredCertificate(deps, clientId, certificate.x5tS256))) {
     return { clientId, method: SELF_SIGNED_TLS_CLIENT_AUTH_METHOD };
   }
   return undefined;

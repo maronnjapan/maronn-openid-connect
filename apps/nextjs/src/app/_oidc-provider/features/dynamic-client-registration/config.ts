@@ -51,7 +51,9 @@ export type SoftwareStatementVerifier = (
  *   mtls extension, add self_signed_tls_client_auth to let a client register
  *   the method (RFC 8705 §2.2): its certificates are the x5c of the keys of
  *   its jwks or jwks_uri, which serve the self_signed_tls_client_auth purpose
- *   of jwksPurposes.
+ *   of jwksPurposes. Add tls_client_auth to let a client register that method
+ *   with one subject of its certificate (tls_client_auth_san_dns, _uri, _ip or
+ *   _email, RFC 8705 §2.1.2).
  * - grantTypes: the grant_type values a client may register, among those this
  *   provider answers (authorization_code, the grants of the generated features,
  *   implicit while a feature answers a token or id_token response type). A

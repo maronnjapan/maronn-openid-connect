@@ -66,3 +66,22 @@ export function selfSignedCertificateClient(
     ...overrides,
   };
 }
+
+/** The client_id of pkiCertificateClient(). */
+export const PKI_CERTIFICATE_CLIENT_ID = 'mtls-pki-client-1';
+
+/**
+ * A confidential client registered with tls_client_auth (RFC 8705 §2.1) and
+ * the subject given: the tlsClientAuthSan… members a test names. It has no
+ * client_secret and no keys.
+ */
+export function pkiCertificateClient(subject: Partial<ClientRegistration>, overrides: Partial<ClientRegistration> = {}): ClientRegistration {
+  return {
+    clientId: PKI_CERTIFICATE_CLIENT_ID,
+    redirectUris: ['https://client.example.com/callback'],
+    grantTypes: ['authorization_code', 'refresh_token'],
+    tokenEndpointAuthMethods: ['tls_client_auth'],
+    ...subject,
+    ...overrides,
+  };
+}

@@ -13,7 +13,14 @@ describe('readClientCertificate', () => {
   it('should read the certificate of the Client-Cert header of RFC 9440 Figure 2 and give the SHA-256 of its DER as x5tS256', async () => {
     const certificate = await readClientCertificate({ clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: null });
 
-    expect(certificate).toEqual({ x5tS256: RFC9440_CERTIFICATE_THUMBPRINT, chainVerified: false });
+    expect(certificate?.x5tS256).toBe(RFC9440_CERTIFICATE_THUMBPRINT);
+  });
+
+  // RFC 8705 §2.1: tls_client_auth reads the subject alternative names from the certificate itself.
+  it('should give the DER of the certificate as der', async () => {
+    const certificate = await readClientCertificate({ clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: null });
+
+    expect(certificate?.der).toEqual(Uint8Array.from(atob(RFC9440_CERTIFICATE), (char) => char.charCodeAt(0)));
   });
 
   // The x5tS256 is of the certificate itself, self-signed or not.

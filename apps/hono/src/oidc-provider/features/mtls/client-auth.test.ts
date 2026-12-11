@@ -1,20 +1,24 @@
 import { ClientJwksUriError, type ClientKeyResolver, type JwkSet } from '@maronn-openid-connect/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies } from '../../../test-support/context.js';
 import {
   OTHER_CERTIFICATE,
   OTHER_CERTIFICATE_THUMBPRINT,
+  PKI_CERTIFICATE_CLIENT_ID,
   RFC9440_CERTIFICATE,
   RFC9440_CERTIFICATE_THUMBPRINT,
   SELF_SIGNED_CERTIFICATE_CLIENT_ID,
   certificateJwk,
   clientCertHeader,
+  pkiCertificateClient,
   selfSignedCertificateClient,
 } from '../../../test-support/mtls.js';
 import { registerClient } from '../../db/memory/clients.js';
+import * as certificateReader from './certificate.js';
 import {
   SELF_SIGNED_CERTIFICATE_KEY_PURPOSE,
   SELF_SIGNED_TLS_CLIENT_AUTH_METHOD,
+  TLS_CLIENT_AUTH_METHOD,
   authenticateMtlsClient,
   matchesRegisteredCertificate,
   presentsRegisteredCertificate,
@@ -22,6 +26,23 @@ import {
 } from './client-auth.js';
 
 const CLIENT_ID = SELF_SIGNED_CERTIFICATE_CLIENT_ID;
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/**
+ * Stand in for a TLS terminator that validates the chain of every client
+ * certificate: readClientCertificate() says chainVerified true, as a project
+ * that uses tls_client_auth changes it to.
+ */
+function validateEveryChain(): void {
+  const read = certificateReader.readClientCertificate;
+  vi.spyOn(certificateReader, 'readClientCertificate').mockImplementation(async (input) => {
+    const certificate = await read(input);
+    return certificate === undefined ? undefined : { ...certificate, chainVerified: true };
+  });
+}
 
 /** The values of a request that presents the certificate (DER in base64) in its Client-Cert header. */
 function requestWith(certificate: string) {
@@ -44,6 +65,13 @@ describe('SELF_SIGNED_TLS_CLIENT_AUTH_METHOD', () => {
   // RFC 8705 §2.2.1: the token_endpoint_auth_method value.
   it('should be the registered token_endpoint_auth_method value', () => {
     expect(SELF_SIGNED_TLS_CLIENT_AUTH_METHOD).toBe('self_signed_tls_client_auth');
+  });
+});
+
+describe('TLS_CLIENT_AUTH_METHOD', () => {
+  // RFC 8705 §2.1.1: the token_endpoint_auth_method value.
+  it('should be the registered token_endpoint_auth_method value', () => {
+    expect(TLS_CLIENT_AUTH_METHOD).toBe('tls_client_auth');
   });
 });
 
@@ -214,6 +242,131 @@ describe('authenticateMtlsClient', () => {
     );
 
     expect(mutualTls).toEqual({ clientId: 'resolved-client', method: 'self_signed_tls_client_auth' });
+  });
+});
+
+describe('authenticateMtlsClient of a client registered with tls_client_auth', () => {
+  const PKI_CLIENT_ID = PKI_CERTIFICATE_CLIENT_ID;
+
+  // RFC 8705 §2.1 / §2.1.2: authenticated when a subject alternative name of a validated certificate is the registered subject.
+  it.each([
+    ['tlsClientAuthSanDns', { tlsClientAuthSanDns: 'client.example.com' }],
+    ['tlsClientAuthSanUri', { tlsClientAuthSanUri: 'https://client.example.com/id' }],
+    ['tlsClientAuthSanIp', { tlsClientAuthSanIp: '192.0.2.10' }],
+    ['tlsClientAuthSanIp in another spelling of the IPv6 address', { tlsClientAuthSanIp: '2001:DB8:0:0:0:0:0:1' }],
+    ['tlsClientAuthSanEmail', { tlsClientAuthSanEmail: 'client@example.com' }],
+  ])('should authenticate a client whose %s is a name of the validated certificate', async (_name, subject) => {
+    validateEveryChain();
+    const { deps, db } = await providerDependencies();
+    await registerClient(db, pkiCertificateClient(subject));
+
+    const mutualTls = await authenticateMtlsClient(deps, requestWith(OTHER_CERTIFICATE), PKI_CLIENT_ID);
+
+    expect(mutualTls).toEqual({ clientId: PKI_CLIENT_ID, method: 'tls_client_auth' });
+  });
+
+  // RFC 8705 §2.1: the method relies on a validated chain, and the reader of the Client-Cert header cannot tell.
+  it('should give no authentication with the reader as generated, although the certificate has the registered subject', async () => {
+    const { deps, db } = await providerDependencies();
+    await registerClient(db, pkiCertificateClient({ tlsClientAuthSanDns: 'client.example.com' }));
+
+    const mutualTls = await authenticateMtlsClient(deps, requestWith(OTHER_CERTIFICATE), PKI_CLIENT_ID);
+
+    expect(mutualTls).toBeUndefined();
+  });
+
+  it.each([
+    ['a subject the certificate does not have', { tlsClientAuthSanDns: 'other.example.com' }],
+    ['the value of a name of another kind', { tlsClientAuthSanDns: 'client@example.com' }],
+    ['no subject', {}],
+    ['two subjects the certificate both has', { tlsClientAuthSanDns: 'client.example.com', tlsClientAuthSanEmail: 'client@example.com' }],
+  ])('should give no authentication for a validated certificate when the client registered %s', async (_name, subject) => {
+    validateEveryChain();
+    const { deps, db } = await providerDependencies();
+    await registerClient(db, pkiCertificateClient(subject));
+
+    const mutualTls = await authenticateMtlsClient(deps, requestWith(OTHER_CERTIFICATE), PKI_CLIENT_ID);
+
+    expect(mutualTls).toBeUndefined();
+  });
+
+  it('should give no authentication for a request without a client certificate', async () => {
+    validateEveryChain();
+    const { deps, db } = await providerDependencies();
+    await registerClient(db, pkiCertificateClient({ tlsClientAuthSanDns: 'client.example.com' }));
+
+    const mutualTls = await authenticateMtlsClient(deps, { clientCert: null, dpop: null }, PKI_CLIENT_ID);
+
+    expect(mutualTls).toBeUndefined();
+  });
+
+  // The subject is compared only for a client that registered the method.
+  it('should give no authentication for a client that has a subject and did not register tls_client_auth', async () => {
+    validateEveryChain();
+    const { deps, db } = await providerDependencies();
+    await registerClient(
+      db,
+      pkiCertificateClient({ tlsClientAuthSanDns: 'client.example.com' }, { clientSecret: 'client-secret-value', tokenEndpointAuthMethods: ['client_secret_basic'] }),
+    );
+
+    const mutualTls = await authenticateMtlsClient(deps, requestWith(OTHER_CERTIFICATE), PKI_CLIENT_ID);
+
+    expect(mutualTls).toBeUndefined();
+  });
+
+  // RFC 8705 §2.2: a registered certificate authenticates a client of self_signed_tls_client_auth, not one of tls_client_auth.
+  it('should give no authentication for a certificate the client registered in x5c when its chain was not validated', async () => {
+    const { deps, db } = await providerDependencies();
+    await registerClient(
+      db,
+      pkiCertificateClient(
+        { tlsClientAuthSanDns: 'client.example.com' },
+        { keys: { self_signed_tls_client_auth: { keys: [certificateJwk(OTHER_CERTIFICATE)] } } },
+      ),
+    );
+
+    const mutualTls = await authenticateMtlsClient(deps, requestWith(OTHER_CERTIFICATE), PKI_CLIENT_ID);
+
+    expect(mutualTls).toBeUndefined();
+  });
+
+  describe('registered next to self_signed_tls_client_auth', () => {
+    const both = () =>
+      pkiCertificateClient(
+        { tlsClientAuthSanDns: 'client.example.com' },
+        {
+          tokenEndpointAuthMethods: ['tls_client_auth', 'self_signed_tls_client_auth'],
+          keys: { self_signed_tls_client_auth: { keys: [certificateJwk(RFC9440_CERTIFICATE)] } },
+        },
+      );
+
+    it('should authenticate with tls_client_auth for a validated certificate with the registered subject', async () => {
+      validateEveryChain();
+      const { deps, db } = await providerDependencies();
+      await registerClient(db, both());
+
+      const mutualTls = await authenticateMtlsClient(deps, requestWith(OTHER_CERTIFICATE), PKI_CLIENT_ID);
+
+      expect(mutualTls).toEqual({ clientId: PKI_CLIENT_ID, method: 'tls_client_auth' });
+    });
+
+    it('should authenticate with self_signed_tls_client_auth for the registered certificate, whose subject is another', async () => {
+      const { deps, db } = await providerDependencies();
+      await registerClient(db, both());
+
+      const mutualTls = await authenticateMtlsClient(deps, requestWith(RFC9440_CERTIFICATE), PKI_CLIENT_ID);
+
+      expect(mutualTls).toEqual({ clientId: PKI_CLIENT_ID, method: 'self_signed_tls_client_auth' });
+    });
+
+    it('should give no authentication for a certificate that is neither registered nor validated', async () => {
+      const { deps, db } = await providerDependencies();
+      await registerClient(db, both());
+
+      const mutualTls = await authenticateMtlsClient(deps, requestWith(OTHER_CERTIFICATE), PKI_CLIENT_ID);
+
+      expect(mutualTls).toBeUndefined();
+    });
   });
 });
 

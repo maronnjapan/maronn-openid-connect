@@ -39,9 +39,10 @@ import { validateDeviceAuthorizationRequest } from './steps/validate-request.js'
  *
  * With the mtls extension, the (feature: mtls) block before client
  * authentication compares the client certificate of the request with the
- * certificates of a client registered with self_signed_tls_client_auth, and
+ * certificates of a client registered with self_signed_tls_client_auth, or
+ * with the subject of a client registered with tls_client_auth, and
  * [authenticate-client] takes its result as the authentication of the client
- * (RFC 8705 §2.2).
+ * (RFC 8705 §2.1 / §2.2).
  */
 export const deviceAuthorizationApp = new Hono<{ Variables: Record<string, any> }>();
 
@@ -55,7 +56,7 @@ async function authorizeDevice(deps: ProviderDependencies, request: Request): Pr
     // [parse-request] デバイス認可リクエストを解析する — RFC 8628 §3.1
     const { params, authorization } = parseDeviceAuthorizationRequest(await deviceAuthorizationRequestOf(request));
 
-    // [authenticate-mtls-device-client] (feature: mtls) クライアント証明書でクライアントを認証する — RFC 8705 §2 / §2.2
+    // [authenticate-mtls-device-client] (feature: mtls) クライアント証明書でクライアントを認証する — RFC 8705 §2 / §2.1 / §2.2
     const mutualTls = await authenticateMtlsDeviceClient(deps, mtlsRequestOf(request), params);
 
     // [authenticate-client] クライアントを認証する — RFC 8628 §3.1 / RFC 6749 §3.2.1

@@ -20,9 +20,10 @@
  * Security Profile §5.3.2.1).
  * With the mtls extension, the (feature: mtls) block before client
  * authentication compares the client certificate of the request with the
- * certificates of a client registered with self_signed_tls_client_auth, and
+ * certificates of a client registered with self_signed_tls_client_auth, or
+ * with the subject of a client registered with tls_client_auth, and
  * [authenticate-client] takes its result as the authentication of the client
- * (RFC 8705 §2.2). The (feature: mtls) block after client authentication
+ * (RFC 8705 §2.1 / §2.2). The (feature: mtls) block after client authentication
  * binds the tokens of a
  * client registered with tls_client_certificate_bound_access_tokens to the
  * client certificate of the request, and rejects a request of such a client
@@ -122,7 +123,7 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
     // [require-dpop-nonce] (feature: dpop) DPoP proof に認可サーバーの nonce を求め、次の nonce を渡す — RFC 9449 §8 / §8.2 / §11.3
     const dpopNonceCheckedAt = await requireTokenDpopNonce(deps, dpopProofOf(request), responseHeaders);
 
-    // [authenticate-mtls-client] (feature: mtls) クライアント証明書でクライアントを認証する — RFC 8705 §2 / §2.2
+    // [authenticate-mtls-client] (feature: mtls) クライアント証明書でクライアントを認証する — RFC 8705 §2 / §2.1 / §2.2
     const mutualTls = await authenticateMtlsTokenClient(deps, mtlsRequestOf(request), params);
 
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9

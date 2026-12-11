@@ -24,7 +24,7 @@ describe('buildDiscoveryMetadata', () => {
       expect(metadata.token_endpoint_auth_methods_supported).toContain('none');
     });
 
-    // RFC 8705 §2.2.1: the mtls feature adds self_signed_tls_client_auth to the methods of the base.
+    // RFC 8705 §2.1.1 / §2.2.1: the mtls feature adds tls_client_auth and self_signed_tls_client_auth to the methods of the base.
     it('should leave none out when only confidential clients are supported', async () => {
       const metadata = await metadataFor({ requireConfidentialClients: true });
 
@@ -32,6 +32,7 @@ describe('buildDiscoveryMetadata', () => {
         'client_secret_basic',
         'client_secret_post',
         'private_key_jwt',
+        'tls_client_auth',
         'self_signed_tls_client_auth',
       ]);
     });

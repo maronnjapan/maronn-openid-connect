@@ -399,3 +399,77 @@ describe('POST /register', () => {
     expect(await dynamicClientStore.get(save.mock.calls[0]?.[0].clientId ?? '')).toBeUndefined();
   });
 });
+
+// RFC 8705 §2.1.2: the (feature: mtls) block registers the subject of a client of tls_client_auth.
+describe('POST /register of a client of tls_client_auth', () => {
+  const SUBJECT_NAMES = 'tls_client_auth_san_dns, tls_client_auth_san_uri, tls_client_auth_san_ip, tls_client_auth_san_email';
+
+  /** Let the registration settings accept tls_client_auth, as a project that uses the method adds it. */
+  function acceptTlsClientAuth(): void {
+    configure({ tokenEndpointAuthMethods: [...defaults.tokenEndpointAuthMethods, 'tls_client_auth'] });
+  }
+
+  it('should register the one subject, keep it with the stored client and return it, without a client_secret', async () => {
+    acceptTlsClientAuth();
+
+    const response = await register({
+      redirect_uris: REDIRECT_URIS,
+      token_endpoint_auth_method: 'tls_client_auth',
+      tls_client_auth_san_dns: 'client.example.com',
+    });
+    const body = (await response.json()) as Record<string, unknown>;
+    const stored = await dynamicClientStore.get(String(body['client_id']));
+
+    expect(response.status).toBe(201);
+    expect([body['token_endpoint_auth_method'], body['tls_client_auth_san_dns'], body['client_secret']]).toEqual([
+      'tls_client_auth',
+      'client.example.com',
+      undefined,
+    ]);
+    expect(stored?.registrationMetadata).toMatchObject({ tls_client_auth_san_dns: 'client.example.com' });
+  });
+
+  // RFC 8705 §2.1.2: "MUST use exactly one of the below metadata parameters".
+  it.each([
+    ['no subject', {}],
+    ['two subjects', { tls_client_auth_san_dns: 'client.example.com', tls_client_auth_san_ip: '192.0.2.10' }],
+  ])('should refuse a registration with %s', async (_name, members) => {
+    acceptTlsClientAuth();
+
+    const response = await register({ redirect_uris: REDIRECT_URIS, token_endpoint_auth_method: 'tls_client_auth', ...members });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'invalid_client_metadata',
+      error_description: `A client of tls_client_auth must register exactly one of ${SUBJECT_NAMES}`,
+    });
+  });
+
+  // The subject distinguished name is not compared, so a client registered with it could not authenticate.
+  it('should refuse a registration with tls_client_auth_subject_dn', async () => {
+    acceptTlsClientAuth();
+
+    const response = await register({
+      redirect_uris: REDIRECT_URIS,
+      token_endpoint_auth_method: 'tls_client_auth',
+      tls_client_auth_subject_dn: 'CN=client.example.com,O=Example Inc.,C=JP',
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'invalid_client_metadata',
+      error_description: `tls_client_auth_subject_dn is not supported: register one of ${SUBJECT_NAMES}`,
+    });
+  });
+
+  it('should refuse tls_client_auth while the registration settings do not name it', async () => {
+    const response = await register({
+      redirect_uris: REDIRECT_URIS,
+      token_endpoint_auth_method: 'tls_client_auth',
+      tls_client_auth_san_dns: 'client.example.com',
+    });
+
+    expect(response.status).toBe(400);
+    expect(((await response.json()) as { error: string }).error).toBe('invalid_client_metadata');
+  });
+});

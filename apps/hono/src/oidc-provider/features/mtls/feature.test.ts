@@ -12,7 +12,7 @@ describe('mtls', () => {
 
     expect(discoveryOf([mtls], {}, ISSUER, config)).toEqual({
       tls_client_certificate_bound_access_tokens: true,
-      token_endpoint_auth_methods_supported: ['self_signed_tls_client_auth'],
+      token_endpoint_auth_methods_supported: ['tls_client_auth', 'self_signed_tls_client_auth'],
     });
   });
 
@@ -20,11 +20,18 @@ describe('mtls', () => {
   it('should advertise self_signed_tls_client_auth as a client authentication method of the token endpoint', () => {
     const config = createProviderConfig({ issuer: ISSUER });
 
-    expect(discoveryOf([mtls], {}, ISSUER, config)['token_endpoint_auth_methods_supported']).toEqual(['self_signed_tls_client_auth']);
+    expect(discoveryOf([mtls], {}, ISSUER, config)['token_endpoint_auth_methods_supported']).toContain('self_signed_tls_client_auth');
+  });
+
+  // RFC 8705 §2.1.1: tls_client_auth, a client authentication method of the token endpoint.
+  it('should advertise tls_client_auth as a client authentication method of the token endpoint', () => {
+    const config = createProviderConfig({ issuer: ISSUER });
+
+    expect(discoveryOf([mtls], {}, ISSUER, config)['token_endpoint_auth_methods_supported']).toContain('tls_client_auth');
   });
 
   // RFC 8414 §2: the method joins the methods the OP already advertises, each listed once.
-  it('should add self_signed_tls_client_auth to the client authentication methods already advertised', () => {
+  it('should add the two methods of mutual TLS to the client authentication methods already advertised', () => {
     const config = createProviderConfig({ issuer: ISSUER });
     const metadata = { token_endpoint_auth_methods_supported: ['client_secret_basic', 'private_key_jwt', 'self_signed_tls_client_auth'] };
 
@@ -32,6 +39,7 @@ describe('mtls', () => {
       'client_secret_basic',
       'private_key_jwt',
       'self_signed_tls_client_auth',
+      'tls_client_auth',
     ]);
   });
 
@@ -44,7 +52,7 @@ describe('mtls', () => {
 
     expect(discoveryOf([mtls], {}, ISSUER, config)).toEqual({
       tls_client_certificate_bound_access_tokens: true,
-      token_endpoint_auth_methods_supported: ['self_signed_tls_client_auth'],
+      token_endpoint_auth_methods_supported: ['tls_client_auth', 'self_signed_tls_client_auth'],
       mtls_endpoint_aliases: { token_endpoint: 'https://mtls.op.example.com/token', userinfo_endpoint: 'https://mtls.op.example.com/userinfo' },
     });
   });

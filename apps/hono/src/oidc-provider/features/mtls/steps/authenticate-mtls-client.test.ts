@@ -3,16 +3,20 @@ import { TEST_ISSUER, formPost, providerDependencies } from '../../../../test-su
 import { providerApp } from '../../../../test-support/feature-endpoints.js';
 import {
   OTHER_CERTIFICATE,
+  OTHER_CERTIFICATE_THUMBPRINT,
+  PKI_CERTIFICATE_CLIENT_ID,
   RFC9440_CERTIFICATE,
   RFC9440_CERTIFICATE_THUMBPRINT,
   SELF_SIGNED_CERTIFICATE_CLIENT_ID,
   clientCertHeader,
+  pkiCertificateClient,
   selfSignedCertificateClient,
 } from '../../../../test-support/mtls.js';
 import { NOW, REDIRECT_URI, basicAuthorization, decodeJwt, storedAuthorizationCode } from '../../../../test-support/token.js';
 import type { ClientRegistration } from '../../../config.js';
 import { registerClient } from '../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
+import * as certificateReader from '../certificate.js';
 import { authenticateMtlsTokenClient } from './authenticate-mtls-client.js';
 
 // RFC 7636 §4.1 / §4.2: a 46-character verifier and its S256 challenge.
@@ -293,5 +297,123 @@ describe('POST /token with self_signed_tls_client_auth', () => {
 
     expect(status).toBe(401);
     expect(body.error).toBe('invalid_client');
+  });
+});
+
+describe('POST /token with tls_client_auth', () => {
+  const OTHER_CERTIFICATE_HEADER = { 'Client-Cert': clientCertHeader(OTHER_CERTIFICATE) };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW * 1000);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * Stand in for a TLS terminator that validates the chain of every client
+   * certificate: readClientCertificate() says chainVerified true, as a
+   * project that uses tls_client_auth changes it to.
+   */
+  function validateEveryChain(): void {
+    const read = certificateReader.readClientCertificate;
+    vi.spyOn(certificateReader, 'readClientCertificate').mockImplementation(async (input) => {
+      const certificate = await read(input);
+      return certificate === undefined ? undefined : { ...certificate, chainVerified: true };
+    });
+  }
+
+  /**
+   * The provider on an in-memory database, with a client registered for
+   * tls_client_auth with the subject given, and code-1 stored for it.
+   */
+  async function providerWithPkiClient(subject: Partial<ClientRegistration>, client: Partial<ClientRegistration> = {}) {
+    const db = createEmptyDatabase();
+    await registerClient(db, pkiCertificateClient(subject, { redirectUris: [REDIRECT_URI], ...client }));
+    const { app, stores } = await providerApp(db);
+    await stores.authCodeStore.set(
+      'code-1',
+      storedAuthorizationCode({
+        clientId: PKI_CERTIFICATE_CLIENT_ID,
+        scope: ['openid'],
+        codeChallenge: CODE_CHALLENGE,
+        codeChallengeMethod: 'S256',
+      }),
+    );
+    const exchangeCode = (headers: Record<string, string> = {}) =>
+      app.request(
+        formPost(
+          '/token',
+          {
+            grant_type: 'authorization_code',
+            code: 'code-1',
+            redirect_uri: REDIRECT_URI,
+            code_verifier: CODE_VERIFIER,
+            client_id: PKI_CERTIFICATE_CLIENT_ID,
+          },
+          headers,
+        ),
+      );
+    return { stores, exchangeCode };
+  }
+
+  // RFC 8705 §2.1: the subject of a certificate with a validated chain authenticates the client named by client_id.
+  it('should exchange the code of a client whose registered subject is a name of the validated certificate', async () => {
+    validateEveryChain();
+    const { exchangeCode } = await providerWithPkiClient({ tlsClientAuthSanDns: 'client.example.com' });
+
+    const [status, body] = await answerOf(await exchangeCode(OTHER_CERTIFICATE_HEADER));
+
+    expect(status).toBe(200);
+    expect(decodeJwt(body.access_token).payload['client_id']).toBe(PKI_CERTIFICATE_CLIENT_ID);
+    expect(decodeJwt(body.access_token).payload).not.toHaveProperty('cnf');
+  });
+
+  // RFC 8705 §2.1: the method relies on a validated chain. The reader of the Client-Cert header never says the chain was validated.
+  it('should answer invalid_client as generated, although the certificate has the registered subject, and keep the code unused', async () => {
+    const { stores, exchangeCode } = await providerWithPkiClient({ tlsClientAuthSanDns: 'client.example.com' });
+
+    const [status, body] = await answerOf(await exchangeCode(OTHER_CERTIFICATE_HEADER));
+
+    expect(status).toBe(401);
+    expect(body.error).toBe('invalid_client');
+    expect((await stores.authCodeStore.get('code-1'))?.used).toBe(false);
+  });
+
+  // RFC 8705 §2: a certificate that does not match what is expected for the client_id fails the authentication.
+  it.each<[string, Partial<ClientRegistration>, Record<string, string>]>([
+    ['whose validated certificate does not have the registered subject', { tlsClientAuthSanDns: 'other.example.com' }, OTHER_CERTIFICATE_HEADER],
+    ['that presents no certificate', { tlsClientAuthSanDns: 'client.example.com' }, {}],
+    ['that registered no subject', {}, OTHER_CERTIFICATE_HEADER],
+    [
+      'that registered two subjects',
+      { tlsClientAuthSanDns: 'client.example.com', tlsClientAuthSanEmail: 'client@example.com' },
+      OTHER_CERTIFICATE_HEADER,
+    ],
+  ])('should answer invalid_client to a client %s', async (_name, subject, headers) => {
+    validateEveryChain();
+    const { exchangeCode } = await providerWithPkiClient(subject);
+
+    const [status, body] = await answerOf(await exchangeCode(headers));
+
+    expect(status).toBe(401);
+    expect(body.error).toBe('invalid_client');
+  });
+
+  // RFC 8705 §3: a client registered for certificate-bound access tokens gets its token bound to the certificate that authenticated it.
+  it('should bind the token to the certificate of a client registered for certificate-bound access tokens', async () => {
+    validateEveryChain();
+    const { exchangeCode } = await providerWithPkiClient(
+      { tlsClientAuthSanUri: 'https://client.example.com/id' },
+      { tlsClientCertificateBoundAccessTokens: true },
+    );
+
+    const [status, body] = await answerOf(await exchangeCode(OTHER_CERTIFICATE_HEADER));
+
+    expect(status).toBe(200);
+    expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ 'x5t#S256': OTHER_CERTIFICATE_THUMBPRINT });
   });
 });

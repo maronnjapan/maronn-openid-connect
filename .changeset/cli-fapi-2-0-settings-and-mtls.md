@@ -2,7 +2,7 @@
 '@maronn-openid-connect/cli': minor
 ---
 
-生成する OP に、FAPI 2.0 Security Profile の認可サーバーに要る 3 つの設定と、mTLS（RFC 8705）の証明書束縛のアクセストークンと証明書によるクライアント認証（`self_signed_tls_client_auth`）を足す拡張機能 `mtls` を加えた。
+生成する OP に、FAPI 2.0 Security Profile の認可サーバーに要る 3 つの設定と、mTLS（RFC 8705）の証明書束縛のアクセストークンと証明書によるクライアント認証（`self_signed_tls_client_auth` と `tls_client_auth`）を足す拡張機能 `mtls` を加えた。
 どの設定も既定は `false`、`mtls` は既定で無効なので、設定も `--enable mtls` もしない OP の応答は変わらない。
 生成コードは `@maronn-openid-connect/core` 0.14.0 以上を使う。
 
@@ -22,8 +22,11 @@
 - クライアントを認証するエンドポイント（トークン、PAR、イントロスペクション、リボケーション、デバイス認可、CIBA のバックチャネル認証）は、`tokenEndpointAuthMethods` に `self_signed_tls_client_auth` を登録したクライアントを、リクエストのクライアント証明書で認証する（RFC 8705 §2.2）。クライアントは `client_id` で自分を名乗り、OP は提示された証明書の SHA-256 を、クライアントが登録した証明書（用途 `self_signed_tls_client_auth` の鍵の `x5c` の先頭、または `jwks_uri` の鍵の `x5c` の先頭）の SHA-256 と比べる。証明書が無いか、登録したどれとも一致しなければ 401 の `invalid_client` で拒否する。証明書の鍵が JWK の鍵と同じかどうかは確かめない。
 - `jwks_uri` で証明書を登録したクライアントが証明書を入れ替えたときは、キャッシュした鍵に一致する証明書が無ければ、`jwks_uri` を取り直してからもう一度比べる（取り直しの間隔は `clientJwksUriRefetchIntervalSeconds` に従う）。
 - `dynamic-client-registration` は、`jwks` の鍵の `x5c` を登録に残す。`self_signed_tls_client_auth` を `token_endpoint_auth_method` として登録できるようにするには、動的クライアント登録の設定の `tokenEndpointAuthMethods` に足す（既定では受け付けない）。
-- Discovery は `tls_client_certificate_bound_access_tokens: true` と `mtls_endpoint_aliases` を返し、`token_endpoint_auth_methods_supported` に `self_signed_tls_client_auth` を加える。`introspection_endpoint_auth_methods_supported` と `revocation_endpoint_auth_methods_supported` には加えない。
-- 認証局が発行した証明書によるクライアント認証（`tls_client_auth`）には、この版では対応していない。
+- 同じエンドポイントは、`tokenEndpointAuthMethods` に `tls_client_auth` を登録したクライアントを、認証局が発行した証明書で認証する（RFC 8705 §2.1）。OP は、`readClientCertificate()` が `chainVerified: true` を返した証明書の SAN を、クライアントが登録した主体と比べる。主体は `tlsClientAuthSanDns`、`tlsClientAuthSanUri`、`tlsClientAuthSanIp`、`tlsClientAuthSanEmail`（クライアントメタデータの `tls_client_auth_san_dns` など、§2.1.2）のどれか一つで登録する。DNS 名、URI、メールアドレスは文字列が完全に同じときだけ、IP アドレスはバイト列が同じときだけ、同じとする。主体が一つも無いか二つ以上あるクライアント、チェーンを検証済みと伝えられていない証明書、SAN が登録と違う証明書は、401 の `invalid_client` で拒否する。
+- 生成したままの `readClientCertificate()`（`features/mtls/certificate.ts`）は、`chainVerified` に常に `false` を返す（RFC 9440 の `Client-Cert` ヘッダーには、チェーンを検証したかを伝える方法が無い）。そのため、`tls_client_auth` のクライアントは、この関数を、TLS 終端がチェーンを検証できた証明書にだけ `true` を返すように書き換えるまで、認証できない。関数が返す値に、証明書の DER（`der`、省略できる）が加わった。SAN はここから読む。
+- 主体の DN（`tls_client_auth_subject_dn`）での登録には対応していない。
+- `dynamic-client-registration` で `tls_client_auth` を `token_endpoint_auth_method` として登録できるようにするには、設定の `tokenEndpointAuthMethods` に足す（既定では受け付けない）。足すと、`POST /register` は主体のメタデータを検証して登録し、201 で返す。主体が一つも無い、二つ以上ある、値が空でない文字列でない、`tls_client_auth_san_ip` が IP アドレスとして読めない、`tls_client_auth_subject_dn` がある登録は、400 の `invalid_client_metadata` で拒否する。ほかの認証方式の登録では、これらのメタデータを読まない。
+- Discovery は `tls_client_certificate_bound_access_tokens: true` と `mtls_endpoint_aliases` を返し、`token_endpoint_auth_methods_supported` に `tls_client_auth` と `self_signed_tls_client_auth` を加える。`introspection_endpoint_auth_methods_supported` と `revocation_endpoint_auth_methods_supported` には加えない。
 
 **設定とデータベース**
 
@@ -34,6 +37,7 @@
 
 - トークンエンドポイントのパイプラインに、`[require-sender-constraint]`（`endpoints/token/steps/require-sender-constraint.ts`）が加わる。`mtls` を有効にすると、クライアントの認証の後に `[bind-client-certificate]`、UserInfo に `[verify-certificate-bound-access-token]`、動的クライアント登録に `[validate-mtls-client-metadata]` が加わる。
 - `mtls` を有効にすると、クライアントを認証する 6 つのエンドポイントのパイプラインで、`[authenticate-client]` の前に `[authenticate-mtls-…-client]`（`features/mtls/steps/authenticate-mtls-*.ts`）が加わる。`[authenticate-client]` のステップは、その結果（`mutualTls`）を最後の引数で受け取る。`mtls` を有効にしない生成コードでは、その値は `undefined` である。
+- `mtls` を有効にすると、`features/mtls/` に、主体を照合する `subject.ts` と、証明書の DER から SAN を読む `x509.ts` も生成される。
 - `confidential-clients.ts` と `mtls-endpoint-aliases.ts` が加わり、`client-auth.ts` がこれらを読む。
 
 使い方は README の「FAPI 2.0 Security Profile の設定」と「拡張機能」、ドキュメントの mTLS と FAPI 2.0 Security Profile のガイドにある。

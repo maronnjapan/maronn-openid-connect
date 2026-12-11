@@ -14,6 +14,14 @@
  * believes the header. For a terminator that hands the certificate over
  * another way, change mtlsRequestOf() (request.ts) and
  * readClientCertificate() below.
+ *
+ * tls_client_auth (RFC 8705 §2.1) authenticates a client only with a
+ * certificate whose chain the terminator validated. RFC 9440 has no way to
+ * say so, and a terminator may be configured to hand over certificates it
+ * did not validate, so readClientCertificate() says chainVerified false. To
+ * use tls_client_auth, make sure the terminator rejects or marks a
+ * certificate whose chain it could not validate, and change
+ * readClientCertificate() to say true for the validated ones.
  */
 
 /** The values of a request the checks of mutual TLS read (request.ts takes them out). */
@@ -39,6 +47,13 @@ export interface ClientCertificate {
    * tell; only tls_client_auth reads it (RFC 8705 §2.1).
    */
   readonly chainVerified: boolean;
+  /**
+   * The DER of the certificate, when the terminator hands the certificate
+   * itself over. Only tls_client_auth reads it, for the subject alternative
+   * names of the certificate (x509.ts): without it, no client authenticates
+   * with tls_client_auth.
+   */
+  readonly der?: Uint8Array;
 }
 
 /** A Byte Sequence of Structured Field Values (RFC 8941 §3.3.5): base64 between two colons. */
@@ -48,8 +63,9 @@ const BYTE_SEQUENCE = /^:([A-Za-z0-9+/]*={0,2}):$/;
  * リクエストの値から、クライアント証明書の値を読んで返す。
  *
  * `Client-Cert` ヘッダー（RFC 9440 §2.2）の値は、証明書の DER を base64 にして両側をコロンで囲んだものである。
- * その DER の SHA-256 を、パディングのない base64url にして `x5tS256` に入れる（RFC 8705 §3.1）。
+ * その DER の SHA-256 を、パディングのない base64url にして `x5tS256` に入れ（RFC 8705 §3.1）、DER そのものを `der` に入れる。
  * `chainVerified` は常に `false` にする。RFC 9440 には、TLS 終端がチェーンを検証したかどうかを伝える方法が無いためである。
+ * そのため、この関数のままでは `tls_client_auth` のクライアントは認証できない（subject.ts）。チェーンを検証する TLS 終端の後ろで `tls_client_auth` を使うときは、検証できた証明書にだけ `true` を返すように書き換える。
  * ヘッダーが無いとき、値がこの形でないとき（二つの値を並べたもの、base64 として読めないもの、中身が空のもの）は、証明書が無いものとして `undefined` を返す。
  * 証明書の中身（X.509）は解析せず、署名もチェーンも検証しない。
  *
@@ -60,7 +76,7 @@ const BYTE_SEQUENCE = /^:([A-Za-z0-9+/]*={0,2}):$/;
 export async function readClientCertificate(input: MtlsRequestInput): Promise<ClientCertificate | undefined> {
   const der = decodeClientCertHeader(input.clientCert);
   if (der === undefined) return undefined;
-  return { x5tS256: await certificateThumbprintOf(der), chainVerified: false };
+  return { x5tS256: await certificateThumbprintOf(der), chainVerified: false, der };
 }
 
 /**

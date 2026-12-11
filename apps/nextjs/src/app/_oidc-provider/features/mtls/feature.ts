@@ -1,6 +1,6 @@
 import { defineFeature } from '../feature';
 import { publishedMtlsEndpointAliases } from '../../mtls-endpoint-aliases';
-import { SELF_SIGNED_TLS_CLIENT_AUTH_METHOD } from './client-auth';
+import { SELF_SIGNED_TLS_CLIENT_AUTH_METHOD, TLS_CLIENT_AUTH_METHOD } from './client-auth';
 import './config';
 
 /**
@@ -26,6 +26,15 @@ import './config';
  * client-auth.ts) and hands the result to [authenticate-client]. A request
  * that authenticates no other way and whose certificate matches none is
  * rejected by [authenticate-client] with invalid_client.
+ * The same block authenticates a client registered with tls_client_auth
+ * (RFC 8705 §2.1): a subject alternative name of the certificate (x509.ts)
+ * is compared with the one the client registered (tlsClientAuthSanDns …,
+ * ./config.ts; subject.ts), and only for a certificate whose chain the TLS
+ * terminator validated (chainVerified of the certificate). The reader of the
+ * Client-Cert header says false, so as generated tls_client_auth
+ * authenticates no client: change readClientCertificate() (certificate.ts)
+ * for a terminator that validates the chain. The subject distinguished name
+ * (tls_client_auth_subject_dn) is not supported.
  * The token endpoint binds the access tokens of a client registered with
  * tlsClientCertificateBoundAccessTokens
  * (tls_client_certificate_bound_access_tokens, ./config.ts) to the client
@@ -46,12 +55,16 @@ import './config';
  * (dynamic-client-registration)/register/route.ts, whose step is
  * steps/validate-mtls-client-metadata.ts) and rejects a registration
  * that sets it together with dpop_bound_access_tokens.
- * A registration that names self_signed_tls_client_auth is accepted once
- * the method is added to the tokenEndpointAuthMethods of the settings of
- * dynamic client registration
- * (features/dynamic-client-registration/config.ts).
+ * A registration that names self_signed_tls_client_auth or tls_client_auth
+ * is accepted once the method is added to the tokenEndpointAuthMethods of
+ * the settings of dynamic client registration
+ * (features/dynamic-client-registration/config.ts). The same block registers
+ * the subject of a client of tls_client_auth (exactly one of
+ * tls_client_auth_san_dns, tls_client_auth_san_uri, tls_client_auth_san_ip
+ * and tls_client_auth_san_email) and refuses a registration of such a client
+ * with none, with more than one, or with tls_client_auth_subject_dn.
  * The feature advertises tls_client_certificate_bound_access_tokens, the
- * method self_signed_tls_client_auth for the token endpoint
+ * methods tls_client_auth and self_signed_tls_client_auth for the token endpoint
  * (token_endpoint_auth_methods_supported; the lists of the introspection and
  * revocation endpoints are left as their features publish them, although the
  * two endpoints authenticate the same way) and the aliases of the endpoints
@@ -62,16 +75,17 @@ import './config';
  */
 export const mtls = defineFeature({
   id: 'mtls',
-  // RFC 8705 §3.3: the OP issues certificate-bound access tokens. §2.2.1: the
-  // token endpoint authenticates clients with self_signed_tls_client_auth,
-  // added to the methods the OP advertises (token_endpoint_auth_methods_supported).
+  // RFC 8705 §3.3: the OP issues certificate-bound access tokens. §2.1.1 and
+  // §2.2.1: the token endpoint authenticates clients with tls_client_auth and
+  // self_signed_tls_client_auth, added to the methods the OP advertises
+  // (token_endpoint_auth_methods_supported).
   // §5: the aliases of the endpoints a client of mutual TLS calls, left out
   // when the settings name none.
   discovery: (_issuer, config) => {
     const aliases = publishedMtlsEndpointAliases(config);
     return {
       tls_client_certificate_bound_access_tokens: true,
-      token_endpoint_auth_methods_supported: [SELF_SIGNED_TLS_CLIENT_AUTH_METHOD],
+      token_endpoint_auth_methods_supported: [TLS_CLIENT_AUTH_METHOD, SELF_SIGNED_TLS_CLIENT_AUTH_METHOD],
       ...(Object.keys(aliases).length === 0 ? {} : { mtls_endpoint_aliases: aliases }),
     };
   },

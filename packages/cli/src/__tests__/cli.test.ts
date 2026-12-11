@@ -539,7 +539,7 @@ describe('run', () => {
       const userinfoPipeline = readFileSync(join(outputDir, 'endpoints', 'userinfo', 'pipeline.ts'), 'utf-8');
 
       expect(
-        ['feature.ts', 'config.ts', 'certificate.ts', 'binding.ts', 'client-auth.ts'].filter(
+        ['feature.ts', 'config.ts', 'certificate.ts', 'binding.ts', 'client-auth.ts', 'subject.ts', 'x509.ts'].filter(
           (file) => !existsSync(join(outputDir, 'features', 'mtls', file)),
         ),
       ).toEqual([]);
@@ -555,7 +555,11 @@ describe('run', () => {
       const providerDir = join(outputDir, '_oidc-provider');
       const list = readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8');
 
-      expect(['feature.ts', 'config.ts', 'certificate.ts', 'binding.ts'].filter((file) => !existsSync(join(providerDir, 'features', 'mtls', file)))).toEqual([]);
+      expect(
+        ['feature.ts', 'config.ts', 'certificate.ts', 'binding.ts', 'client-auth.ts', 'subject.ts', 'x509.ts'].filter(
+          (file) => !existsSync(join(providerDir, 'features', 'mtls', file)),
+        ),
+      ).toEqual([]);
       expect(list).toContain("import { mtls } from './mtls/feature';\n");
       expect(readFileSync(join(outputDir, 'token', 'route.ts'), 'utf-8')).toContain(
         'tokenBinding ??= await bindClientCertificate(mtlsRequestOf(request), tokenClient);',

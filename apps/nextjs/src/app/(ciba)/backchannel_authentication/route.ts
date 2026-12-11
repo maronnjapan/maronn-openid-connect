@@ -24,9 +24,10 @@
  *
  * With the mtls extension, the (feature: mtls) block before client
  * authentication compares the client certificate of the request with the
- * certificates of a client registered with self_signed_tls_client_auth, and
+ * certificates of a client registered with self_signed_tls_client_auth, or
+ * with the subject of a client registered with tls_client_auth, and
  * [authenticate-client] takes its result as the authentication of the client
- * (RFC 8705 §2.2).
+ * (RFC 8705 §2.1 / §2.2).
  */
 import { mtlsRequestOf } from '../../_oidc-provider/features/mtls/request';
 import { authenticateMtlsCibaClient } from '../../_oidc-provider/features/mtls/steps/authenticate-mtls-ciba-client';
@@ -75,7 +76,7 @@ async function requestBackchannelAuthentication(deps: ProviderDependencies, requ
     // [parse-request] バックチャネル認証リクエストを解析する — CIBA Core 1.0 §7.1
     const { params, authorization } = parseBackchannelAuthenticationRequest(await backchannelAuthenticationRequestOf(request));
 
-    // [authenticate-mtls-ciba-client] (feature: mtls) クライアント証明書でクライアントを認証する — RFC 8705 §2 / §2.2
+    // [authenticate-mtls-ciba-client] (feature: mtls) クライアント証明書でクライアントを認証する — RFC 8705 §2 / §2.1 / §2.2
     const mutualTls = await authenticateMtlsCibaClient(deps, mtlsRequestOf(request), params);
 
     // [authenticate-client] クライアントを認証する — CIBA Core 1.0 §7.1

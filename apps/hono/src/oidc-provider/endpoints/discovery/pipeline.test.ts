@@ -80,8 +80,15 @@ describe('discoveryApp', () => {
         'urn:openid:params:grant-type:ciba',
         'implicit',
       ],
-      // RFC 8705 §2.2.1: the mtls feature adds self_signed_tls_client_auth.
-      token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none', 'self_signed_tls_client_auth'],
+      // RFC 8705 §2.1.1 / §2.2.1: the mtls feature adds tls_client_auth and self_signed_tls_client_auth.
+      token_endpoint_auth_methods_supported: [
+        'client_secret_basic',
+        'client_secret_post',
+        'private_key_jwt',
+        'none',
+        'tls_client_auth',
+        'self_signed_tls_client_auth',
+      ],
       token_endpoint_auth_signing_alg_values_supported: ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512'],
       response_modes_supported: ['query', 'form_post', 'fragment', 'query.jwt', 'jwt'],
       claims_parameter_supported: true,
@@ -160,6 +167,7 @@ describe('discoveryApp', () => {
       'client_secret_post',
       'private_key_jwt',
       'none',
+      'tls_client_auth',
       'self_signed_tls_client_auth',
     ]);
     expect(metadata['response_types_supported']).toContain('code id_token token');
@@ -174,6 +182,7 @@ describe('discoveryApp', () => {
       'client_secret_basic',
       'client_secret_post',
       'private_key_jwt',
+      'tls_client_auth',
       'self_signed_tls_client_auth',
     ]);
   });

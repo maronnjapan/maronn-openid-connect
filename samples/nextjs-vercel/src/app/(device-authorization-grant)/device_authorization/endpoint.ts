@@ -4,6 +4,7 @@ import { defineEndpoint } from '../../_oidc-provider/endpoints/step';
  * デバイスからデバイス認可リクエストを受け付け、`device_code`、`user_code`、検証用の URI を JSON で返す。
  * クライアントを認証し、グラントタイプの登録とスコープを検証してから、保留中のレコードを保存する。
  * エンドユーザーは別のデバイスのブラウザで検証用の URI（`/device`）を開いてユーザーコードを入力し、デバイスは `device_code` でトークンエンドポイントをポーリングする。
+ * mTLS の機能があれば、`self_signed_tls_client_auth` を登録したクライアントを、リクエストのクライアント証明書で認証する（証明書が登録したものと一致しなければ 401 の `invalid_client`）。
  * 検証に失敗すると、OAuth のエラーレスポンスを返す。
  *
  * 実験的な機能であり、`--enable device-authorization-grant` を付けて生成したときだけ作られる。

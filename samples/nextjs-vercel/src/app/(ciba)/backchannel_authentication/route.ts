@@ -21,6 +21,12 @@
  * shared memory between instances. The in-band defenses are mandatory client
  * authentication, the fixed unknown_user_id wording, and the per-subject
  * pending-request cap (cibaConfig in config.ts).
+ *
+ * With the mtls extension, the (feature: mtls) block before client
+ * authentication compares the client certificate of the request with the
+ * certificates of a client registered with self_signed_tls_client_auth, and
+ * [authenticate-client] takes its result as the authentication of the client
+ * (RFC 8705 §2.2).
  */
 import { backchannelAuthenticationRequestOf } from '../../_oidc-provider/features/ciba/request';
 import { authenticateCibaClient } from '../../_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/authenticate-client';
@@ -67,8 +73,10 @@ async function requestBackchannelAuthentication(deps: ProviderDependencies, requ
     // [parse-request] バックチャネル認証リクエストを解析する — CIBA Core 1.0 §7.1
     const { params, authorization } = parseBackchannelAuthenticationRequest(await backchannelAuthenticationRequestOf(request));
 
+    const mutualTls = undefined;
+
     // [authenticate-client] クライアントを認証する — CIBA Core 1.0 §7.1
-    const client = await authenticateCibaClient(deps, params, authorization);
+    const client = await authenticateCibaClient(deps, params, authorization, mutualTls);
 
     // [validate-client-scope] 要求されたスコープを登録内容と照合する — RFC 7591 §2 / RFC 6749 §3.3
     validateCibaClientScope(params, client);

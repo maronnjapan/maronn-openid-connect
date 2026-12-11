@@ -28,6 +28,12 @@ import { revokeToken } from './steps/revoke-token.js';
  * with client_id only (RFC 7009 §2.1).
  * Always returns 200 OK with no body for both "revoked" and "not found" cases
  * to prevent client side-channels (RFC 7009 Section 2.2).
+ *
+ * With the mtls extension, the (feature: mtls) block before client
+ * authentication compares the client certificate of the request with the
+ * certificates of a client registered with self_signed_tls_client_auth, and
+ * [authenticate-client] takes its result as the authentication of the client
+ * (RFC 8705 §2.2).
  */
 export const revocationApp = new WebRouter();
 
@@ -41,8 +47,10 @@ async function revoke(deps: ProviderDependencies, request: Request): Promise<End
     // [parse-request] 失効リクエストを解析する — RFC 7009 §2.1
     const { params, authorization } = parseRevocationRequest(await revocationRequestOf(request));
 
+    const mutualTls = undefined;
+
     // [authenticate-client] クライアントを認証する — RFC 7009 §2.1 / OAuth 2.1 §2.3
-    const authenticatedClientId = await authenticateRevocationClient(deps, params, authorization);
+    const authenticatedClientId = await authenticateRevocationClient(deps, params, authorization, mutualTls);
 
     // [resolve-token] 提示されたトークンを取得する — RFC 7009 §2.1
     const { token, resolved } = await resolveRevocationTokenTarget(deps, params, authenticatedClientId);

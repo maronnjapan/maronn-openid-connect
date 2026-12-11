@@ -50,6 +50,12 @@ import { validatePushedRequest } from './steps/validate-request.js';
  * deliberately left to the deployment layer (reverse proxy / platform), not
  * implemented here. This endpoint is unauthenticated until the client
  * credentials are checked, so put a rate limit in front of it in production.
+ *
+ * With the mtls extension, the (feature: mtls) block before client
+ * authentication compares the client certificate of the request with the
+ * certificates of a client registered with self_signed_tls_client_auth, and
+ * [authenticate-client] takes its result as the authentication of the client
+ * (RFC 8705 §2.2).
  */
 export const parApp = new Hono<{ Variables: Record<string, any> }>();
 
@@ -72,8 +78,10 @@ async function pushAuthorizationRequest(deps: ProviderDependencies, request: Req
     const { dpopNonceRejection, dpopNonceCheckedAt } = await requirePushedDpopNonce(deps, dpopProofOf(request), responseHeaders);
     if (dpopNonceRejection) return dpopNonceRejection;
 
+    const mutualTls = undefined;
+
     // [authenticate-client] プッシュしたクライアントを認証する — RFC 9126 §2.1
-    const { clientId, pushedParams } = await authenticatePushingClient(deps, params, authorization);
+    const { clientId, pushedParams } = await authenticatePushingClient(deps, params, authorization, mutualTls);
 
     // [bind-pushed-dpop-key] (feature: dpop) プッシュした認可リクエストを DPoP の鍵に束縛する — RFC 9449 §10.1
     const { dpopBoundParams, dpopRejection } = await bindPushedDpopKey(deps, dpopProofOf(request), pushedParams, dpopNonceCheckedAt);

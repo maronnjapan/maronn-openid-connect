@@ -49,7 +49,12 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * tokens, unless config.requireSenderConstrainedAccessTokens is set: the
  * [require-sender-constraint] block then rejects the request (FAPI 2.0
  * Security Profile §5.3.2.1).
- * With the mtls extension, the (feature: mtls) block binds the tokens of a
+ * With the mtls extension, the (feature: mtls) block before client
+ * authentication compares the client certificate of the request with the
+ * certificates of a client registered with self_signed_tls_client_auth, and
+ * [authenticate-client] takes its result as the authentication of the client
+ * (RFC 8705 §2.2). The (feature: mtls) block after client authentication
+ * binds the tokens of a
  * client registered with tls_client_certificate_bound_access_tokens to the
  * client certificate of the request, and rejects a request of such a client
  * without a client certificate, or with a DPoP header.
@@ -86,8 +91,10 @@ async function token(deps: ProviderDependencies, request: Request): Promise<Endp
     // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
     const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));
 
+    const mutualTls = undefined;
+
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
-    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization);
+    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
 
     // [require-sender-constraint] 送信者制約のないトークンの発行を断る — FAPI 2.0 Security Profile §5.3.2.1 / RFC 6749 §5.2
     requireSenderConstraint(deps, tokenBinding);

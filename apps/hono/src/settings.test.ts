@@ -12,6 +12,7 @@ import {
   readRequestUri,
   readServerAddress,
   readSigningKey,
+  readWagDraft02Registrations,
 } from './settings.js';
 
 describe('readServerAddress', () => {
@@ -177,6 +178,42 @@ describe('readCrossAppAccess', () => {
       issuer: 'https://idp.example.com',
       jwksUri: 'https://keys.example.com/jwks',
     });
+  });
+});
+
+// WAG draft-02 §6: the Workload Identity Providers the OP trusts, each with the policy that grants its Agents.
+describe('readWagDraft02Registrations', () => {
+  const registration = {
+    id: 'acme-platform',
+    issuer: 'https://acme.agents.platform.example',
+    jwksUri: 'https://acme.agents.platform.example/jwks.json',
+    permissions: { scopes: ['tickets:read', 'comments:write'], resources: ['https://tickets.saas.example'] },
+  };
+
+  it('should register no Workload Identity Provider when nothing is set', () => {
+    expect(readWagDraft02Registrations({})).toEqual([]);
+  });
+
+  it('should read the registrations with the scopes and the resources of their policies', () => {
+    const env = { WAG_DRAFT_02_REGISTRATIONS_JSON: JSON.stringify([registration]) };
+
+    expect(readWagDraft02Registrations(env)).toEqual([registration]);
+  });
+
+  it('should stop on a value that is not an array of registrations', () => {
+    const env = { WAG_DRAFT_02_REGISTRATIONS_JSON: JSON.stringify(registration) };
+
+    expect(() => readWagDraft02Registrations(env)).toThrow('WAG_DRAFT_02_REGISTRATIONS_JSON must be a JSON array of registrations');
+  });
+
+  it('should stop on a registration without the resources of its policy', () => {
+    const env = {
+      WAG_DRAFT_02_REGISTRATIONS_JSON: JSON.stringify([{ ...registration, permissions: { scopes: ['tickets:read'] } }]),
+    };
+
+    expect(() => readWagDraft02Registrations(env)).toThrow(
+      'WAG_DRAFT_02_REGISTRATIONS_JSON: the registration "acme-platform" must have permissions with the scopes and the resources as arrays of strings',
+    );
   });
 });
 

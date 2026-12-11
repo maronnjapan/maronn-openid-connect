@@ -5,6 +5,13 @@
  * The feature has no setting of its own. The aliases of the endpoints for
  * clients of mutual TLS are mtlsEndpointAliases of ProviderConfig
  * (config.ts): the feature publishes them (feature.ts).
+ *
+ * A client that authenticates with its client certificate registers the
+ * method in tokenEndpointAuthMethods of RegisteredClient (config.ts):
+ * self_signed_tls_client_auth (RFC 8705 §2.2), with its certificates in the
+ * x5c of its keys of the self_signed_tls_client_auth purpose
+ * (ClientRegistration.keys, RFC 7517 §4.7) or of the keys of its jwksUri.
+ * client-auth.ts compares the certificate of a request with them.
  */
 export {};
 

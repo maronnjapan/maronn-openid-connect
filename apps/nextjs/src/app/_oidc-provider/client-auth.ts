@@ -15,6 +15,11 @@
  * replay is rejected. The algs the OP accepts are
  * config.tokenEndpointAuthSigningAlgValuesSupported (config.ts).
  *
+ * A client the caller authenticated with its client certificate (a method of
+ * mutual TLS, RFC 8705 §2) has no credential left to check here: the block of
+ * the mtls feature before the authenticate-client step matched the
+ * certificate, and the step handed its result to extractClientCredentials().
+ *
  * Two settings of FAPI 2.0 Security Profile §5.3.2.1 narrow the check, each
  * off by default: config.requireConfidentialClients rejects a public client
  * (none), and config.requireIssuerAsClientAssertionAudience accepts only the
@@ -25,6 +30,7 @@ import {
   TokenErrorCode,
   consumeClientAssertionJti,
   decodeClientAssertion,
+  isMutualTlsClientAuthMethod,
   loadClientAssertionKeys,
   validateClientAssertionAlg,
   validateClientAssertionClaims,
@@ -48,6 +54,8 @@ export type VerifyPresentedClientCredentialDependencies = VerifyPrivateKeyJwtAss
  *
  * 使われた方式が `private_key_jwt` ならクライアントアサーションを（{@link verifyPrivateKeyJwtAssertion}）、それ以外ならシークレットを core の `verifyClientSecret()` で確かめる。
  * パブリッククライアント（`none`）には確かめるものがないので、`verifyClientSecret()` が何もせずに返る。
+ * 使われた方式が証明書で認証する方式（`tls_client_auth`、`self_signed_tls_client_auth`、RFC 8705 §2）のときも、確かめるものがない。
+ * その方式になるのは、クライアント認証のステップが、証明書を照合した結果を core の `extractClientCredentials()` に渡したときだけである。
  * ただし、設定の `requireConfidentialClients` が `true` のときは、パブリッククライアントを拒否する（{@link rejectPublicClient}）。
  * 使われた方式が登録された方式であることは、呼ぶ前に core の `validateClientAuthMethod()` で確かめておく。
  *
@@ -55,6 +63,7 @@ export type VerifyPresentedClientCredentialDependencies = VerifyPrivateKeyJwtAss
  *
  * @spec OAuth 2.1 §2.3
  * @spec OIDC Core 1.0 §9
+ * @spec RFC 8705 §2
  * @spec FAPI 2.0 Security Profile §5.3.2.1
  * @throws {TokenError} `invalid_client`: シークレットが一致しないとき、アサーションを検証できないか使用済みのとき、または機密クライアントだけを受ける設定でパブリッククライアントが使ったとき
  */
@@ -70,6 +79,8 @@ export async function verifyPresentedClientCredential(
     await verifyPrivateKeyJwtAssertion(deps, client, presented.clientAssertion ?? '', endpointPath);
     return;
   }
+  // 証明書で認証したクライアントの証明書は、呼び出し側が照合を済ませている（RFC 8705 §2）。
+  if (isMutualTlsClientAuthMethod(presented.method)) return;
   // `client_secret` を定数時間で比較する（OAuth 2.1 §7.4.1）。
   await verifyClientSecret(client, presented.clientSecret);
 }

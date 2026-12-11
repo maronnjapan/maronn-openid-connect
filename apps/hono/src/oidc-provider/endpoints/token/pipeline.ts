@@ -7,6 +7,7 @@ import { requireTokenDpopNonce } from '../../features/dpop/steps/require-dpop-no
 import { validateDpopGrantBinding } from '../../features/dpop/steps/validate-dpop-grant-binding.js';
 import { verifyDpopTokenRequest } from '../../features/dpop/steps/verify-dpop-proof.js';
 import { mtlsRequestOf } from '../../features/mtls/request.js';
+import { authenticateMtlsTokenClient } from '../../features/mtls/steps/authenticate-mtls-client.js';
 import { bindClientCertificate } from '../../features/mtls/steps/bind-client-certificate.js';
 import { issueIdJag } from '../../features/id-jag/steps/dispatch-id-jag-issuance.js';
 import { redeemIdJag } from '../../features/id-jag/steps/dispatch-id-jag-redemption.js';
@@ -59,7 +60,12 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * tokens, unless config.requireSenderConstrainedAccessTokens is set: the
  * [require-sender-constraint] block then rejects the request (FAPI 2.0
  * Security Profile §5.3.2.1).
- * With the mtls extension, the (feature: mtls) block binds the tokens of a
+ * With the mtls extension, the (feature: mtls) block before client
+ * authentication compares the client certificate of the request with the
+ * certificates of a client registered with self_signed_tls_client_auth, and
+ * [authenticate-client] takes its result as the authentication of the client
+ * (RFC 8705 §2.2). The (feature: mtls) block after client authentication
+ * binds the tokens of a
  * client registered with tls_client_certificate_bound_access_tokens to the
  * client certificate of the request, and rejects a request of such a client
  * without a client certificate, or with a DPoP header.
@@ -100,8 +106,11 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
     // [require-dpop-nonce] (feature: dpop) DPoP proof に認可サーバーの nonce を求め、次の nonce を渡す — RFC 9449 §8 / §8.2 / §11.3
     const dpopNonceCheckedAt = await requireTokenDpopNonce(deps, dpopProofOf(request), responseHeaders);
 
+    // [authenticate-mtls-client] (feature: mtls) クライアント証明書でクライアントを認証する — RFC 8705 §2 / §2.2
+    const mutualTls = await authenticateMtlsTokenClient(deps, mtlsRequestOf(request), params);
+
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
-    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization);
+    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
 
     // [bind-client-certificate] (feature: mtls) クライアント証明書を確かめ、トークンを束縛する証明書を決める — RFC 8705 §3 / §3.1 / §3.4
     tokenBinding ??= await bindClientCertificate(mtlsRequestOf(request), tokenClient);

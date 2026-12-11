@@ -138,7 +138,10 @@ export interface ProviderConfig {
   /**
    * The ClientKeyResolver purposes the jwks_uri of a client serves: for these,
    * a client with a jwksUri gets the keys of its jwks_uri only. The same as the
-   * jwksPurposes of dynamic client registration by default.
+   * jwksPurposes of dynamic client registration by default:
+   * request_object, private_key_jwt, dpop, and self_signed_tls_client_auth
+   * (the certificates of a client of the mtls extension, in the x5c of the
+   * keys; RFC 8705 §2.2.2).
    */
   clientJwksUriPurposes: readonly string[];
   /**
@@ -257,7 +260,7 @@ const baseProviderConfig = {
   clientJwksUriMaxBytes: 65536,
   clientJwksUriMaxKeys: 32,
   clientJwksUriCacheMaxEntries: 1000,
-  clientJwksUriPurposes: ['request_object', 'private_key_jwt', 'dpop'],
+  clientJwksUriPurposes: ['request_object', 'private_key_jwt', 'dpop', 'self_signed_tls_client_auth'],
   // OIDC Core 1.0 §9: the asymmetric algs core verifies (RFC 7518 §3.3 / §3.4).
   tokenEndpointAuthSigningAlgValuesSupported: [...SUPPORTED_CLIENT_ASSERTION_SIGNING_ALGS],
   // RFC 8705 §5: no alias of an endpoint for clients of mutual TLS.

@@ -79,6 +79,7 @@ describe('storeRegisteredClient', () => {
       request_object: { keys: [RSA_KEY] },
       private_key_jwt: { keys: [RSA_KEY] },
       dpop: { keys: [RSA_KEY] },
+      self_signed_tls_client_auth: { keys: [RSA_KEY] },
     });
   });
 

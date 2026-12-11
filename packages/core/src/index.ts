@@ -203,6 +203,7 @@ export type {
   TokenRequestParams,
   TokenClientInfo,
   ClientAuthMethod,
+  MutualTlsClientAuthMethod,
   TokenClientResolver,
   AuthorizationCodeInfo,
   AuthorizationCodeResolver,
@@ -417,6 +418,9 @@ export {
   extractClientAssertion,
   validateClientAssertionNotCombined,
   resolveClientAssertionClientId,
+  // TLS のクライアント証明書で認証する方式（RFC 8705 §2）。証明書の照合は呼び出し側が行い、その結果を受け取る
+  isMutualTlsClientAuthMethod,
+  selectMutualTlsClientAuthMethod,
 } from './client-auth.js';
 
 export {
@@ -445,6 +449,7 @@ export type {
 
 export type {
   ClientAuthContext,
+  MutualTlsClientAuthentication,
   PresentedClientCredentials,
 } from './client-auth.js';
 
@@ -487,6 +492,7 @@ export {
   DEFAULT_CLIENT_JWKS_URI_OPTIONS,
   validateClientJwksUri,
   parseClientJwkSet,
+  readJwkCertificateChain,
   resolveClientJwksTtlSeconds,
   fetchClientJwkSet,
   createClientJwksUriCache,

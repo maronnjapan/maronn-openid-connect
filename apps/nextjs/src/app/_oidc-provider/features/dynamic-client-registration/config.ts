@@ -47,7 +47,11 @@ export type SoftwareStatementVerifier = (
  *   verify it. A method outside client_secret_basic / client_secret_post /
  *   client_secret_jwt registers a confidential client without a client_secret;
  *   a private_key_jwt client registers jwks or jwks_uri, and its keys serve
- *   the private_key_jwt purpose of jwksPurposes (OIDC Core 1.0 §9).
+ *   the private_key_jwt purpose of jwksPurposes (OIDC Core 1.0 §9). With the
+ *   mtls extension, add self_signed_tls_client_auth to let a client register
+ *   the method (RFC 8705 §2.2): its certificates are the x5c of the keys of
+ *   its jwks or jwks_uri, which serve the self_signed_tls_client_auth purpose
+ *   of jwksPurposes.
  * - grantTypes: the grant_type values a client may register, among those this
  *   provider answers (authorization_code, the grants of the generated features,
  *   implicit while a feature answers a token or id_token response type). A
@@ -57,6 +61,8 @@ export type SoftwareStatementVerifier = (
  * - jwksPurposes: the ClientKeyResolver purposes the jwks of a registration
  *   serves — a registered key verifies signed Request Objects (request_object),
  *   and stands ready for private_key_jwt and DPoP once a project adds them.
+ *   self_signed_tls_client_auth is the purpose the mtls extension reads the
+ *   certificates of a client from (the x5c of the keys, RFC 8705 §2.2.2).
  * - acceptJwksUri: true as generated, which registers a jwks_uri (RFC 7591 §2)
  *   and returns it in the 201 response. The OP checks the URL at registration
  *   (https, no fragment or userinfo, no localhost or loopback, private or
@@ -116,7 +122,7 @@ export const dynamicClientRegistrationConfig = shared<DynamicClientRegistrationC
     maxRegistrationBodyBytes: 16384,
     tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'],
     grantTypes: ['authorization_code', 'refresh_token', 'implicit'],
-    jwksPurposes: ['request_object', 'private_key_jwt', 'dpop'],
+    jwksPurposes: ['request_object', 'private_key_jwt', 'dpop', 'self_signed_tls_client_auth'],
     acceptJwksUri: true,
     verifyInitialAccessToken: undefined,
     verifySoftwareStatement: undefined,

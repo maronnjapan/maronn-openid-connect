@@ -4,6 +4,7 @@ import { defineEndpoint } from '../../_oidc-provider/endpoints/step';
  * 認証したコンフィデンシャルクライアントに、提示されたトークンが有効であるかどうかと、有効ならその内容（`scope`、`client_id`、`sub`、`exp` など）を JSON で返す。
  * 登録されていない、期限切れ、まだ有効になっていない、ローテーションで使用済みになったトークンには、`{ active: false }` だけを返す。
  * クライアントが `application/token-introspection+jwt` を求めたときは、同じ内容を署名付きの JWT で返す（`jwt-introspection-response` 機能）。
+ * mTLS の機能があれば、`self_signed_tls_client_auth` を登録したクライアントを、リクエストのクライアント証明書で認証する（証明書が登録したものと一致しなければ 401 の `invalid_client`）。
  * 失敗したときは OAuth のエラーレスポンスで応答し、イントロスペクションのレスポンスにもエラーレスポンスにも `Cache-Control: no-store` を付ける。
  *
  * @spec RFC 7662 §2
@@ -23,6 +24,7 @@ export const endpoint = defineEndpoint({
   initial: ['request'],
   steps: [
     'parse-request',
+    'authenticate-mtls-introspection-client',
     'authenticate-client',
     'resolve-token',
     'build-response',

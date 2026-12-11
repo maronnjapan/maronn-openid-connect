@@ -3,7 +3,13 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { TEST_ISSUER, formPost } from '../../test-support/context';
 import { dpopKey, dpopProof } from '../../test-support/dpop';
 import { decodeJwt } from '../../test-support/jwt';
-import { RFC9440_CERTIFICATE, RFC9440_CERTIFICATE_THUMBPRINT, clientCertHeader } from '../../test-support/mtls';
+import {
+  OTHER_CERTIFICATE,
+  RFC9440_CERTIFICATE,
+  RFC9440_CERTIFICATE_THUMBPRINT,
+  clientCertHeader,
+  selfSignedCertificateClient,
+} from '../../test-support/mtls';
 import { createDatabase, registerClient } from '../_oidc-provider/db';
 import { options, stores } from '../_oidc-provider/provider';
 import { POST } from './route';
@@ -21,6 +27,10 @@ const CLIENT_SECRET = 'token-route-secret-value';
 const CERTIFICATE_BOUND_CLIENT = 'token-route-certificate-bound-client';
 /** A client that registered no binding. */
 const PLAIN_CLIENT = 'token-route-plain-client';
+/** A client registered for self_signed_tls_client_auth with the certificate of RFC 9440 (RFC 8705 §2.2). */
+const SELF_SIGNED_CLIENT = 'token-route-self-signed-client';
+/** The same, also registered for certificate-bound access tokens. */
+const SELF_SIGNED_BOUND_CLIENT = 'token-route-self-signed-bound-client';
 // RFC 7636 §4.1 / §4.2: a 46-character verifier and its S256 challenge.
 const CODE_VERIFIER = 'verifier-0123456789-abcdefghijklmnopqrstuvwxyz';
 const CODE_CHALLENGE = 'P2z9-HISyfGmQCy3zRro9mnHlNQpSqpAR_U0x5EiBdU';
@@ -45,6 +55,20 @@ beforeAll(async () => {
       ...members,
     });
   }
+  for (const [clientId, members] of [
+    [SELF_SIGNED_CLIENT, {}],
+    [SELF_SIGNED_BOUND_CLIENT, { tlsClientCertificateBoundAccessTokens: true }],
+  ] as const) {
+    await registerClient(
+      createDatabase(),
+      selfSignedCertificateClient([RFC9440_CERTIFICATE], {
+        clientId,
+        redirectUris: [REDIRECT_URI],
+        grantTypes: ['authorization_code'],
+        ...members,
+      }),
+    );
+  }
 });
 
 beforeEach(() => {
@@ -58,8 +82,8 @@ afterEach(() => {
 
 let sequence = 0;
 
-/** Store an authorization code of its own for the client and return the token request that redeems it, with the headers. */
-async function codeRequest(clientId: string, headers: Record<string, string> = {}): Promise<Request> {
+/** Store an authorization code of its own for the client and return it. */
+async function storedCode(clientId: string): Promise<string> {
   sequence += 1;
   const code = `token-route-code-${sequence}`;
   // The record as the consent route stores it: core's AuthorizationCodeData, with the user and the time of the authentication.
@@ -78,10 +102,30 @@ async function codeRequest(clientId: string, headers: Record<string, string> = {
     codeChallengeMethod: 'S256',
   };
   await stores.authCodeStore.set(code, issued);
+  return code;
+}
+
+/** The token request that redeems a new code of the client, which authenticates with its secret, with the headers. */
+async function codeRequest(clientId: string, headers: Record<string, string> = {}): Promise<Request> {
   return formPost(
     '/token',
-    { grant_type: 'authorization_code', code, redirect_uri: REDIRECT_URI, code_verifier: CODE_VERIFIER },
+    { grant_type: 'authorization_code', code: await storedCode(clientId), redirect_uri: REDIRECT_URI, code_verifier: CODE_VERIFIER },
     { Authorization: `Basic ${btoa(`${clientId}:${CLIENT_SECRET}`)}`, ...headers },
+  );
+}
+
+/** The token request that redeems a new code of the client, which names itself with client_id only, with the headers. */
+async function certificateCodeRequest(clientId: string, headers: Record<string, string> = {}): Promise<Request> {
+  return formPost(
+    '/token',
+    {
+      grant_type: 'authorization_code',
+      code: await storedCode(clientId),
+      redirect_uri: REDIRECT_URI,
+      code_verifier: CODE_VERIFIER,
+      client_id: clientId,
+    },
+    headers,
   );
 }
 
@@ -187,5 +231,43 @@ describe('POST /token when only sender-constrained access tokens are issued', ()
 
     expect([status, body.token_type]).toEqual([200, 'Bearer']);
     expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT });
+  });
+});
+
+// RFC 8705 §2 / §2.2: the (feature: mtls) block before client authentication authenticates a client by its certificate.
+describe('POST /token of a client registered for self_signed_tls_client_auth', () => {
+  const CERTIFICATE_HEADER = { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) };
+
+  it('should exchange the code of a client that presents its registered certificate, without binding the token', async () => {
+    const [status, body] = await answerOf(await POST(await certificateCodeRequest(SELF_SIGNED_CLIENT, CERTIFICATE_HEADER)));
+
+    expect([status, body.token_type]).toEqual([200, 'Bearer']);
+    expect(decodeJwt(body.access_token).payload['client_id']).toBe(SELF_SIGNED_CLIENT);
+    expect(decodeJwt(body.access_token).payload).not.toHaveProperty('cnf');
+  });
+
+  // RFC 8705 §3: the certificate that authenticated the client is the one its token is bound to.
+  it('should bind the token to the certificate of a client also registered for certificate-bound access tokens', async () => {
+    const [status, body] = await answerOf(await POST(await certificateCodeRequest(SELF_SIGNED_BOUND_CLIENT, CERTIFICATE_HEADER)));
+
+    expect(status).toBe(200);
+    expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT });
+  });
+
+  // RFC 6749 §5.2: a client that fails to authenticate is answered with invalid_client.
+  it.each([
+    ['without a client certificate', {}],
+    ['with a certificate the client did not register', { 'Client-Cert': clientCertHeader(OTHER_CERTIFICATE) }],
+  ])('should answer 401 invalid_client to a request %s', async (_name, headers) => {
+    const [status, body] = await answerOf(await POST(await certificateCodeRequest(SELF_SIGNED_CLIENT, headers)));
+
+    expect([status, body.error]).toEqual([401, 'invalid_client']);
+  });
+
+  // RFC 6749 §2.1: a certificate does not authenticate a client that registered another method.
+  it('should answer 401 invalid_client to a client_secret_basic client that presents only a certificate', async () => {
+    const [status, body] = await answerOf(await POST(await certificateCodeRequest(PLAIN_CLIENT, CERTIFICATE_HEADER)));
+
+    expect([status, body.error]).toEqual([401, 'invalid_client']);
   });
 });

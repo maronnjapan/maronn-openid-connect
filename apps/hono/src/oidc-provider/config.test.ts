@@ -30,7 +30,7 @@ describe('createProviderConfig', () => {
       clientJwksUriMaxBytes: 65536,
       clientJwksUriMaxKeys: 32,
       clientJwksUriCacheMaxEntries: 1000,
-      clientJwksUriPurposes: ['request_object', 'private_key_jwt', 'dpop'],
+      clientJwksUriPurposes: ['request_object', 'private_key_jwt', 'dpop', 'self_signed_tls_client_auth'],
       // OIDC Core 1.0 §9: private_key_jwt assertions signed with the asymmetric algs core verifies.
       tokenEndpointAuthSigningAlgValuesSupported: ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512'],
       // RFC 8705 §5: no alias of an endpoint for clients of mutual TLS.

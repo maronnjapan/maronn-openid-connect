@@ -795,7 +795,7 @@ describe('validateClientMetadata', () => {
         ...MINIMAL,
         jwks: {
           keys: [
-            { kty: 'RSA', n: 'AQAB', e: 'AQAB', x5c: ['ignored'] },
+            { kty: 'RSA', n: 'AQAB', e: 'AQAB', x5t: 'ignored' },
             { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' },
           ],
         },
@@ -806,6 +806,36 @@ describe('validateClientMetadata', () => {
           { kty: 'EC', use: 'sig', alg: 'ES256', crv: 'P-256', x: 'x', y: 'y' },
         ],
       });
+    });
+
+    // RFC 7517 §4.7 / RFC 8705 §2.2.2: a self-signed certificate client registers its certificates in x5c.
+    it('should keep the x5c of a key when it is an array of base64 certificates', () => {
+      const validated = validateClientMetadata({
+        ...MINIMAL,
+        jwks: {
+          keys: [
+            { kty: 'RSA', n: 'AQAB', e: 'AQAB', x5c: ['MIIBcert+/one==', 'MIIBissuer'] },
+            { kty: 'EC', crv: 'P-256', x: 'x', y: 'y', x5c: ['MIIBec'] },
+          ],
+        },
+      });
+      expect(validated.jwks).toEqual({
+        keys: [
+          { kty: 'RSA', use: 'sig', alg: 'RS256', n: 'AQAB', e: 'AQAB', x5c: ['MIIBcert+/one==', 'MIIBissuer'] },
+          { kty: 'EC', use: 'sig', alg: 'ES256', crv: 'P-256', x: 'x', y: 'y', x5c: ['MIIBec'] },
+        ],
+      });
+      expect(validated.metadata['jwks']).toEqual(validated.jwks);
+    });
+
+    it.each([
+      ['a base64url certificate', ['MIIB-_cert']],
+      ['an empty array', []],
+      ['a certificate that is not a string', [42]],
+      ['a string instead of an array', 'MIIBcert'],
+    ])('should register the key and leave out an x5c that is %s', (_label, x5c) => {
+      const validated = validateClientMetadata({ ...MINIMAL, jwks: { keys: [{ kty: 'RSA', n: 'AQAB', e: 'AQAB', x5c }] } });
+      expect(validated.jwks).toEqual({ keys: [{ kty: 'RSA', use: 'sig', alg: 'RS256', n: 'AQAB', e: 'AQAB' }] });
     });
 
     it('should reject a JWK Set carrying a private key parameter', () => {

@@ -19,7 +19,15 @@
  * instances (Cloudflare Workers and friends), so putting one here would give a
  * false sense of protection. The in-band defenses are the 20^8 user_code
  * entropy, the short TTL, and answering every failed match identically.
+ *
+ * With the mtls extension, the (feature: mtls) block before client
+ * authentication compares the client certificate of the request with the
+ * certificates of a client registered with self_signed_tls_client_auth, and
+ * [authenticate-client] takes its result as the authentication of the client
+ * (RFC 8705 §2.2).
  */
+import { mtlsRequestOf } from '../../_oidc-provider/features/mtls/request';
+import { authenticateMtlsDeviceClient } from '../../_oidc-provider/features/mtls/steps/authenticate-mtls-device-client';
 import { deviceAuthorizationRequestOf } from '../../_oidc-provider/features/device-authorization-grant/request';
 import { authenticateDeviceClient } from '../../_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/authenticate-client';
 import { issueDeviceCodes } from '../../_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/steps/issue-device-code';
@@ -65,8 +73,11 @@ async function authorizeDevice(deps: ProviderDependencies, request: Request): Pr
     // [parse-request] デバイス認可リクエストを解析する — RFC 8628 §3.1
     const { params, authorization } = parseDeviceAuthorizationRequest(await deviceAuthorizationRequestOf(request));
 
+    // [authenticate-mtls-device-client] (feature: mtls) クライアント証明書でクライアントを認証する — RFC 8705 §2 / §2.2
+    const mutualTls = await authenticateMtlsDeviceClient(deps, mtlsRequestOf(request), params);
+
     // [authenticate-client] クライアントを認証する — RFC 8628 §3.1 / RFC 6749 §3.2.1
-    const client = await authenticateDeviceClient(deps, params, authorization);
+    const client = await authenticateDeviceClient(deps, params, authorization, mutualTls);
 
     // [validate-request] 登録済みのグラントとスコープを検証する — RFC 8628 §3.1 / RFC 7591 §2 / OIDC Core 1.0 §11
     const scope = validateDeviceAuthorizationRequest(deps, params, client);

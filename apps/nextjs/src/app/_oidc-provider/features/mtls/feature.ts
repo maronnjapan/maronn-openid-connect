@@ -1,5 +1,6 @@
 import { defineFeature } from '../feature';
 import { publishedMtlsEndpointAliases } from '../../mtls-endpoint-aliases';
+import { SELF_SIGNED_TLS_CLIENT_AUTH_METHOD } from './client-auth';
 import './config';
 
 /**
@@ -13,6 +14,18 @@ import './config';
  * Client-Cert header a client sent (RFC 9440 §4). Where the certificate
  * arrives another way, change mtlsRequestOf() (request.ts) and
  * readClientCertificate() (certificate.ts).
+ * The endpoints that authenticate clients (the token endpoint, and the
+ * endpoints of par, introspection, revocation, device-authorization-grant and
+ * ciba) authenticate a client registered with the token_endpoint_auth_method
+ * self_signed_tls_client_auth (RFC 8705 §2.2) by the client certificate of
+ * its request: the [authenticate-mtls-…-client] block before
+ * [authenticate-client] of each route.ts, whose steps are
+ * steps/authenticate-mtls-*.ts, compares the certificate with the
+ * certificates the client registered (the x5c of its keys of the
+ * self_signed_tls_client_auth purpose, or of the keys of its jwks_uri;
+ * client-auth.ts) and hands the result to [authenticate-client]. A request
+ * that authenticates no other way and whose certificate matches none is
+ * rejected by [authenticate-client] with invalid_client.
  * The token endpoint binds the access tokens of a client registered with
  * tlsClientCertificateBoundAccessTokens
  * (tls_client_certificate_bound_access_tokens, ./config.ts) to the client
@@ -33,21 +46,32 @@ import './config';
  * (dynamic-client-registration)/register/route.ts, whose step is
  * steps/validate-mtls-client-metadata.ts) and rejects a registration
  * that sets it together with dpop_bound_access_tokens.
- * The feature advertises tls_client_certificate_bound_access_tokens and the
- * aliases of the endpoints for clients of mutual TLS (mtls_endpoint_aliases,
+ * A registration that names self_signed_tls_client_auth is accepted once
+ * the method is added to the tokenEndpointAuthMethods of the settings of
+ * dynamic client registration
+ * (features/dynamic-client-registration/config.ts).
+ * The feature advertises tls_client_certificate_bound_access_tokens, the
+ * method self_signed_tls_client_auth for the token endpoint
+ * (token_endpoint_auth_methods_supported; the lists of the introspection and
+ * revocation endpoints are left as their features publish them, although the
+ * two endpoints authenticate the same way) and the aliases of the endpoints
+ * for clients of mutual TLS (mtls_endpoint_aliases,
  * config.mtlsEndpointAliases, ../../mtls-endpoint-aliases.ts) in discovery.
- * The checks it calls are the modules of this directory (certificate.ts and
- * binding.ts), to be changed here when the policy changes.
+ * The checks it calls are the modules of this directory (certificate.ts,
+ * binding.ts and client-auth.ts), to be changed here when the policy changes.
  */
 export const mtls = defineFeature({
   id: 'mtls',
-  // RFC 8705 §3.3: the OP issues certificate-bound access tokens. §5: the
-  // aliases of the endpoints a client of mutual TLS calls, left out when the
-  // settings name none.
+  // RFC 8705 §3.3: the OP issues certificate-bound access tokens. §2.2.1: the
+  // token endpoint authenticates clients with self_signed_tls_client_auth,
+  // added to the methods the OP advertises (token_endpoint_auth_methods_supported).
+  // §5: the aliases of the endpoints a client of mutual TLS calls, left out
+  // when the settings name none.
   discovery: (_issuer, config) => {
     const aliases = publishedMtlsEndpointAliases(config);
     return {
       tls_client_certificate_bound_access_tokens: true,
+      token_endpoint_auth_methods_supported: [SELF_SIGNED_TLS_CLIENT_AUTH_METHOD],
       ...(Object.keys(aliases).length === 0 ? {} : { mtls_endpoint_aliases: aliases }),
     };
   },

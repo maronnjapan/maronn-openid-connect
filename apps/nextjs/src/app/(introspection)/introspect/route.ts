@@ -11,9 +11,17 @@
  * token_endpoint_auth_method 'none' is rejected with invalid_client
  * (RFC 7662 §2.1 / RFC 9701 §5), because a public client_id alone is not
  * authentication. Response is always cache-busting per RFC 7662 Section 2.2.
+ *
+ * With the mtls extension, the (feature: mtls) block before client
+ * authentication compares the client certificate of the request with the
+ * certificates of a client registered with self_signed_tls_client_auth, and
+ * [authenticate-client] takes its result as the authentication of the client
+ * (RFC 8705 §2.2).
  */
 import { introspectionAcceptOf } from '../../_oidc-provider/features/jwt-introspection-response/request';
 import { signIntrospectionResponse } from '../../_oidc-provider/features/jwt-introspection-response/steps/sign-response';
+import { mtlsRequestOf } from '../../_oidc-provider/features/mtls/request';
+import { authenticateMtlsIntrospectionClient } from '../../_oidc-provider/features/mtls/steps/authenticate-mtls-introspection-client';
 import { introspectionRequestOf } from '../../_oidc-provider/features/introspection/request';
 import { authenticateIntrospectionClient } from '../../_oidc-provider/features/introspection/endpoints/introspection/steps/authenticate-client';
 import { describeIntrospectedToken } from '../../_oidc-provider/features/introspection/endpoints/introspection/steps/build-response';
@@ -59,8 +67,11 @@ async function introspect(deps: ProviderDependencies, request: Request): Promise
     // [parse-request] イントロスペクションリクエストを解析する — RFC 7662 §2.1
     const { params, authorization } = parseIntrospectionRequest(await introspectionRequestOf(request));
 
+    // [authenticate-mtls-introspection-client] (feature: mtls) クライアント証明書でクライアントを認証する — RFC 8705 §2 / §2.2
+    const mutualTls = await authenticateMtlsIntrospectionClient(deps, mtlsRequestOf(request), params);
+
     // [authenticate-client] コンフィデンシャルクライアントを認証する — RFC 7662 §2.1 / OAuth 2.1 §2.3
-    const authenticatedClientId = await authenticateIntrospectionClient(deps, params, authorization);
+    const authenticatedClientId = await authenticateIntrospectionClient(deps, params, authorization, mutualTls);
 
     // [resolve-token] 提示されたトークンを取得する — RFC 7662 §2.1
     const resolved = await resolveIntrospectedToken(deps, params, authenticatedClientId);

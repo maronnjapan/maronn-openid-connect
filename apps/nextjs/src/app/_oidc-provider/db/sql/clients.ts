@@ -9,13 +9,15 @@
  *   (tokenEndpointAuthMethods ['none']).
  * - client_auths and client_secrets: the methods the client may authenticate
  *   with (tokenEndpointAuthMethods: client_secret_basic, client_secret_post,
- *   private_key_jwt, or several of them), and the clientSecretHash the
- *   presented secret is checked against whichever secret method the request
- *   uses. A client has one client_secret (RFC 7591 §2), so secret-method rows
- *   of one client with different secrets are a configuration error. A
- *   private_key_jwt row has no secret: the client assertion (OIDC Core 1.0 §9)
- *   is verified with the client_jwks keys of the private_key_jwt purpose, or
- *   the keys of the jwks_uri.
+ *   private_key_jwt, tls_client_auth, self_signed_tls_client_auth, or several
+ *   of them), and the clientSecretHash the presented secret is checked against
+ *   whichever secret method the request uses. A client has one client_secret
+ *   (RFC 7591 §2), so secret-method rows of one client with different secrets
+ *   are a configuration error. A private_key_jwt row has no secret: the client
+ *   assertion (OIDC Core 1.0 §9) is verified with the client_jwks keys of the
+ *   private_key_jwt purpose, or the keys of the jwks_uri. A row of a method of
+ *   mutual TLS (RFC 8705 §2) has no secret either: the mtls extension
+ *   authenticates the client with the client certificate of its request.
  * - client_redirect_uris, client_grant_types and client_scopes: redirectUris,
  *   grantTypes and scope. A request for a scope outside scope is rejected with
  *   invalid_scope (validateClientScope() in core). A client without
@@ -88,7 +90,7 @@ import type { SqlDatabase } from './database';
  *
  * テーブルの値は、次のように `RegisteredClient` に移す。
  * - `clients.client_type` が `public` なら、`tokenEndpointAuthMethods` を `['none']` にする（クライアント認証をしない）。
- * - コンフィデンシャルクライアントなら、`client_auths` の行の方式（`client_secret_basic`、`client_secret_post`、`private_key_jwt`）を `tokenEndpointAuthMethods` に、シークレットの方式の行の `client_secrets` のシークレットがあればそれを `clientSecretHash` にする。
+ * - コンフィデンシャルクライアントなら、`client_auths` の行の方式（`client_secret_basic`、`client_secret_post`、`private_key_jwt`、`tls_client_auth`、`self_signed_tls_client_auth`）を `tokenEndpointAuthMethods` に、シークレットの方式の行の `client_secrets` のシークレットがあればそれを `clientSecretHash` にする。
  * - `client_auths` の行がないコンフィデンシャルクライアントは、既定の `client_secret_basic` のままシークレットを持たないので、認証できない。
  * - `client_redirect_uris` の行は `redirectUris` にする。
  * - `client_grant_types`、`client_scopes`、`client_response_types`、`client_request_uris` の行は、あればそれぞれ `grantTypes`、`scope`、`responseTypes`、`requestUris` にし、なければ設定せずに既定の扱いに任せる。
@@ -175,8 +177,8 @@ export function createClientResolver(db: SqlDatabase): ClientResolver & TokenCli
         registered.tokenEndpointAuthMethods = ['none'];
       } else if (auths.length > 0) {
         registered.tokenEndpointAuthMethods = auths.map((auth) => auth.client_auth_type as ClientAuthType);
-        // `private_key_jwt` の行はシークレットを持たない（OIDC Core 1.0 §9）ので、シークレットの方式の行だけを調べる。
-        const secretAuths = auths.filter((auth) => auth.client_auth_type !== 'private_key_jwt');
+        // `private_key_jwt` の行（OIDC Core 1.0 §9）と、証明書で認証する方式の行（RFC 8705 §2）はシークレットを持たないので、シークレットの方式の行だけを調べる。
+        const secretAuths = auths.filter((auth) => isSecretClientAuthType(auth.client_auth_type));
         if (secretAuths[0]) {
           // クライアントの `client_secret` は、どのシークレットの方式で提示されても一つである（RFC 7591 §2）。
           // そのため、最初の行とシークレットが違う行があれば、設定の誤りとして投げる。
@@ -195,6 +197,21 @@ export function createClientResolver(db: SqlDatabase): ClientResolver & TokenCli
 
 /** The client_auth_type of a client_auths row: every token endpoint auth method but none. */
 type ClientAuthType = Exclude<ClientAuthMethod, 'none'>;
+
+/** The client_auth_type values whose row has a client_secrets row: the methods that present the client_secret. */
+const SECRET_CLIENT_AUTH_TYPES: readonly string[] = ['client_secret_basic', 'client_secret_post'];
+
+/**
+ * `client_auths` の行の方式が、`client_secret` で認証する方式なら true を返す。
+ *
+ * `client_secret_basic` と `client_secret_post` に true を返す。
+ * `private_key_jwt`（OIDC Core 1.0 §9）と、証明書で認証する `tls_client_auth` と `self_signed_tls_client_auth`（RFC 8705 §2）はシークレットを使わないので、false を返す。
+ *
+ * @spec RFC 7591 §2
+ */
+function isSecretClientAuthType(clientAuthType: string): boolean {
+  return SECRET_CLIENT_AUTH_TYPES.includes(clientAuthType);
+}
 
 /**
  * クライアントの公開鍵を用途別に取得するリゾルバを返す。
@@ -270,6 +287,8 @@ function parsePayload(clientId: string, json: string): Record<string, unknown> {
  * `tokenEndpointAuthMethods` のシークレットの方式（`client_secret_basic` と `client_secret_post`）は、それぞれ同じシークレットを持つ `client_auths` と `client_secrets` の行になる。
  * シークレットのないクライアントには、シークレットの方式の行を作らない。
  * `private_key_jwt` は、シークレットを持たない `client_auths` の行になる（OIDC Core 1.0 §9）。
+ * 証明書で認証する方式（`tls_client_auth` と `self_signed_tls_client_auth`、RFC 8705 §2）も、シークレットを持たない `client_auths` の行になる。
+ * この二つの方式が加わる前の CLI で作ったデータベースでは、`client_auths` の CHECK がこの二つを受け付けないので、その行の INSERT が失敗する（テーブルを作り直す。CLI の README を参照）。
  * パブリッククライアントには、`client_auths` の行を作らない。
  * `clientType` がなければ、`tokenEndpointAuthMethods` が `none` のクライアントをパブリッククライアントとして保存する。
  *
@@ -346,10 +365,10 @@ export async function registerClient(db: SqlDatabase, client: ClientRegistration
     clientType === 'confidential'
       ? selectRegisteredClientAuthMethods(client).filter((method): method is ClientAuthType => method !== 'none')
       : [];
-  // シークレットの方式の行はシークレットを持ち、`private_key_jwt` の行はシークレットを持たない（OIDC Core 1.0 §9）。
+  // シークレットの方式の行はシークレットを持ち、`private_key_jwt` の行（OIDC Core 1.0 §9）と、証明書で認証する方式の行（RFC 8705 §2）はシークレットを持たない。
   const auths: Array<{ id: string; method: ClientAuthType; secretHash?: string }> = [];
   for (const method of methods) {
-    if (method === 'private_key_jwt') {
+    if (!isSecretClientAuthType(method)) {
       auths.push({ id: await childRowId(client.clientId, 'client_auths', method), method });
     } else if (secretHash !== undefined) {
       auths.push({ id: await childRowId(client.clientId, 'client_auths', method), method, secretHash });

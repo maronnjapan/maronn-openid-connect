@@ -7,6 +7,9 @@
  * - client_secret_post:  リクエストボディの client_id + client_secret
  * - private_key_jwt:     リクエストボディの client_assertion_type + client_assertion（OIDC Core 1.0 §9 / RFC 7523 §2.2）。
  *                        アサーションの検証は client-assertion.ts の関数が受け持つ
+ * - tls_client_auth / self_signed_tls_client_auth:
+ *                        TLS のクライアント証明書（RFC 8705 §2）。証明書の受け取りと照合は呼び出し側が受け持ち、
+ *                        このモジュールは照合の結果（{@link MutualTlsClientAuthentication}）だけを受け取る
  *
  * OAuth 2.1 Section 2.3: 1リクエストにつき1つの認証方式のみ使用しなければならない。
  */
@@ -14,7 +17,7 @@
 import { CLIENT_ASSERTION_TYPE_JWT_BEARER, decodeClientAssertion } from './client-assertion.js';
 import { sha256, timingSafeEqual } from './crypto-utils.js';
 import { TokenError, TokenErrorCode } from './token-error.js';
-import type { ClientAuthMethod, TokenClientInfo } from './token-request.js';
+import type { ClientAuthMethod, MutualTlsClientAuthMethod, TokenClientInfo } from './token-request.js';
 
 /**
  * クライアント認証コンテキスト
@@ -24,6 +27,39 @@ export interface ClientAuthContext {
   params: Record<string, string | undefined>;
   /** Authorization ヘッダーの値（無ければ空文字） */
   authorizationHeader: string;
+  /**
+   * 呼び出し側が、リクエストの TLS のクライアント証明書でクライアントを認証した結果（RFC 8705 §2）。
+   * 証明書で認証していないリクエストでは省略する。
+   */
+  mutualTls?: MutualTlsClientAuthentication | undefined;
+}
+
+/**
+ * TLS のクライアント証明書で認証を済ませたクライアント（RFC 8705 §2）。
+ *
+ * 呼び出し側が、リクエストの証明書を `clientId` のクライアントの登録と照合し、一致したときだけ作る。
+ * core は証明書を見ないので、この値があることを、そのクライアントが `method` の方式で認証された証拠として扱う。
+ * 照合していない値や、リクエストから読んだだけの値を入れてはならない。
+ */
+export interface MutualTlsClientAuthentication {
+  /** 証明書で認証したクライアントの `client_id` */
+  clientId: string;
+  /** 照合に使った認証方式 */
+  method: MutualTlsClientAuthMethod;
+}
+
+/** TLS のクライアント証明書で認証する方式（RFC 8705 §2）の一覧。 */
+const MUTUAL_TLS_CLIENT_AUTH_METHODS: readonly ClientAuthMethod[] = ['tls_client_auth', 'self_signed_tls_client_auth'];
+
+/**
+ * 認証方式が、TLS のクライアント証明書で認証する方式なら true を返す。
+ *
+ * `tls_client_auth` と `self_signed_tls_client_auth` に true を返す。
+ *
+ * @spec RFC 8705 §2
+ */
+export function isMutualTlsClientAuthMethod(method: ClientAuthMethod): method is MutualTlsClientAuthMethod {
+  return MUTUAL_TLS_CLIENT_AUTH_METHODS.includes(method);
 }
 
 /**
@@ -146,7 +182,12 @@ export interface PresentedClientCredentials {
  * - ボディに `client_assertion_type` と `client_assertion` があれば `private_key_jwt`（OIDC Core 1.0 §9）
  * - `Authorization: Basic` ヘッダーがあれば `client_secret_basic`
  * - ボディに `client_id` と `client_secret` があれば `client_secret_post`
+ * - ボディに `client_id` だけがあり、`context.mutualTls` がその `client_id` のクライアントを証明書で認証していれば、その方式（`tls_client_auth` か `self_signed_tls_client_auth`、RFC 8705 §2）
  * - ボディに `client_id` だけがあれば `none`（パブリッククライアントが自分を示す場合）
+ *
+ * `context.mutualTls` は、呼び出し側が証明書を照合した結果である（{@link MutualTlsClientAuthentication}）。
+ * ほかの認証情報（クライアントアサーション、`Basic` ヘッダー、`client_secret`）を送ったリクエストでは、その認証情報の方式を返し、`mutualTls` は使わない。
+ * `mutualTls` の `clientId` がボディの `client_id` と違うときも使わない（{@link selectMutualTlsClientAuthMethod}）。
  *
  * 1 つのリクエストで使える認証方式は 1 つだけなので、`Basic` ヘッダーとボディの `client_secret` を両方送ったリクエストは拒否する（OAuth 2.1 §2.3）。
  * クライアントアサーションと `Basic` ヘッダーか `client_secret` を一緒に送ったリクエストも、同じ理由で拒否する。
@@ -161,6 +202,7 @@ export interface PresentedClientCredentials {
  * @spec OAuth 2.1 §2.3
  * @spec OIDC Core 1.0 §9
  * @spec RFC 7521 §4.2
+ * @spec RFC 8705 §2
  * @throws {TokenError} `invalid_request`: `Basic` ヘッダーとボディの `client_secret` を両方送ったとき、ボディの `client_id` が `Basic` ヘッダーのクライアント ID と違うとき、クライアントアサーションをほかの認証方式と一緒に送ったとき、`client_assertion_type` と `client_assertion` の一方だけを送ったとき
  * @throws {TokenError} `invalid_client`: `Basic` ヘッダーの値を読み取れないとき、クライアント ID がないとき、`client_assertion_type` が JWT bearer でないとき、`client_id` のないリクエストのアサーションを読めないとき
  */
@@ -231,7 +273,27 @@ export function extractClientCredentials(
     hasClientSecret: clientSecret !== undefined,
   });
 
-  return { clientId: requiredClientId, clientSecret, method };
+  // ほかの認証情報を何も送っていないリクエストで、呼び出し側がこのクライアントを証明書で認証していれば、その方式を使われた方式とする（RFC 8705 §2）。
+  const mutualTlsMethod = method === 'none' ? selectMutualTlsClientAuthMethod(requiredClientId, context.mutualTls) : undefined;
+
+  return { clientId: requiredClientId, clientSecret, method: mutualTlsMethod ?? method };
+}
+
+/**
+ * 証明書で認証した結果が `clientId` のクライアントのものなら、その認証方式を返す。
+ *
+ * `mutualTls` が無いとき、または `mutualTls.clientId` が `clientId` と違うときは `undefined` を返す。
+ * 証明書で認証するクライアントは、リクエストに `client_id` を入れて自分を示す（RFC 8705 §2）。
+ * 別のクライアントの証明書で認証した結果を、リクエストが示したクライアントの認証に使わないために、二つの `client_id` が同じことを確かめる。
+ *
+ * @spec RFC 8705 §2
+ */
+export function selectMutualTlsClientAuthMethod(
+  clientId: string,
+  mutualTls: MutualTlsClientAuthentication | undefined,
+): MutualTlsClientAuthMethod | undefined {
+  if (mutualTls === undefined || mutualTls.clientId !== clientId) return undefined;
+  return mutualTls.method;
 }
 
 /**
@@ -242,12 +304,16 @@ export function extractClientCredentials(
  * 登録が `none`（パブリッククライアント）なら、使われた方式も `none` であること、つまり認証情報を何も提示していないことを求める。
  * 認証情報を提示していれば拒否し、パブリッククライアントをコンフィデンシャルクライアントと取り違えるのを防ぐ。
  *
- * 登録がコンフィデンシャルクライアントの方式なら、`client_secret` の提示を求めたうえで（使われた方式が `private_key_jwt` のときは求めない）、使われた方式が登録された方式のどれかであることを確かめる。
+ * 登録がコンフィデンシャルクライアントの方式なら、`client_secret` の提示を求めたうえで（使われた方式が `private_key_jwt` か、証明書で認証する方式のときは求めない）、使われた方式が登録された方式のどれかであることを確かめる。
  * 登録されていない方式を拒否するのは、認証方式のダウングレードを防ぐためである。
+ *
+ * 証明書で認証する方式（`tls_client_auth`、`self_signed_tls_client_auth`）だけを登録したクライアントのリクエストは、証明書で認証した結果が無ければ、使われた方式が `none` になり、ここで拒否される。
+ * 証明書を照合する呼び出し側を持たない OP でも、そのクライアントは認証されない。
  *
  * @spec OIDC Core 1.0 §9
  * @spec RFC 7591 §2
- * @throws {TokenError} `invalid_client`: 使われた方式が登録されていないとき、またはコンフィデンシャルクライアントが `client_secret` を提示していないとき（`private_key_jwt` を除く）
+ * @spec RFC 8705 §2
+ * @throws {TokenError} `invalid_client`: 使われた方式が登録されていないとき、またはコンフィデンシャルクライアントが `client_secret` を提示していないとき（`private_key_jwt` と、証明書で認証する方式を除く）
  * @throws {Error} 登録で `none` をほかの方式と並べているとき（{@link selectRegisteredClientAuthMethods}）
  */
 export function validateClientAuthMethod(
@@ -271,6 +337,13 @@ export function validateClientAuthMethod(
     return;
   }
 
+  // 証明書で認証する方式も `client_secret` を使わない（RFC 8705 §2）。
+  // 使われた方式が登録されていることだけを確かめる。証明書の照合は、呼び出し側が済ませている（`MutualTlsClientAuthentication`）。
+  if (isMutualTlsClientAuthMethod(presented.method)) {
+    validateClientAuthMethodAllowed(presented.method, registeredMethods);
+    return;
+  }
+
   // コンフィデンシャルクライアントが `client_secret` を提示していなければ `invalid_client` を投げる。
   requireClientSecret(presented.clientSecret);
 
@@ -285,6 +358,7 @@ export function validateClientAuthMethod(
  * `clientSecretHash` が登録されていれば、提示値のハッシュをその値と比べ、`clientSecret` は使わない（{@link verifyClientSecretHash}）。
  * 登録されていなければ、提示値を `clientSecret` と比べる（{@link verifyClientSecretValue}）。
  * どちらの場合も、シークレットを提示しないコンフィデンシャルクライアントは拒否するので、シークレットを持たない `private_key_jwt` のクライアントはこの関数では認証できない（クライアントアサーションの検証が要る。OIDC Core 1.0 §9）。
+ * 証明書で認証するクライアント（RFC 8705 §2）も同じで、証明書で認証したリクエストには、この関数を呼ばない。
  *
  * @spec OAuth 2.1 §7.4.1
  * @spec RFC 6749 §10.10

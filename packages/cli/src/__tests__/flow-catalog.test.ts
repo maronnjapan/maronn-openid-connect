@@ -186,9 +186,10 @@ describe('buildOpFlow', () => {
     it('should place the grant dispatches of the features between client authentication and grant_type validation', () => {
       const flow = buildOpFlow({ features: ALL_FEATURES });
       const token = flow.endpoints.find((e) => e.id === 'token');
-      expect(token?.steps.slice(0, 14).map((s) => s.id)).toEqual([
+      expect(token?.steps.slice(0, 15).map((s) => s.id)).toEqual([
         'parse-request',
         'require-dpop-nonce',
+        'authenticate-mtls-client',
         'authenticate-client',
         'bind-client-certificate',
         'verify-dpop-proof',
@@ -227,12 +228,15 @@ describe('buildOpFlow', () => {
     // RFC 8705 §3: the certificate of a client registered for certificate-bound tokens decides the
     // binding right after client authentication, before the DPoP proof and before the first grant.
     // FAPI 2.0 Security Profile §5.3.2.1: the check that a binding was decided follows the blocks that decide it.
+    // RFC 8705 §2: the certificate of the request is compared with the certificates of the client before
+    // client authentication, which takes the result.
     it('should bind the client certificate right after client authentication, before the DPoP proof, when mtls and dpop are enabled', () => {
       const flow = buildOpFlow({ features: { ...DEFAULT_FEATURES, dpop: true, mtls: true } });
       const token = flow.endpoints.find((e) => e.id === 'token');
-      expect(token?.steps.slice(0, 8).map((s) => s.id)).toEqual([
+      expect(token?.steps.slice(0, 9).map((s) => s.id)).toEqual([
         'parse-request',
         'require-dpop-nonce',
+        'authenticate-mtls-client',
         'authenticate-client',
         'bind-client-certificate',
         'verify-dpop-proof',
@@ -240,6 +244,25 @@ describe('buildOpFlow', () => {
         'require-sender-constraint',
         'dispatch-client-credentials',
       ]);
+    });
+
+    // RFC 8705 §2: every endpoint that authenticates clients compares the certificate right before client authentication.
+    it.each([
+      ['par', 'authenticate-mtls-pushing-client'],
+      ['introspection', 'authenticate-mtls-introspection-client'],
+      ['revocation', 'authenticate-mtls-revocation-client'],
+      ['device-authorization', 'authenticate-mtls-device-client'],
+      ['backchannel-authentication', 'authenticate-mtls-ciba-client'],
+    ])('should authenticate the client by its certificate right before client authentication at the %s endpoint when mtls is enabled', (endpointId, stepId) => {
+      const flow = buildOpFlow({ features: ALL_FEATURES });
+      const steps = flow.endpoints.find((e) => e.id === endpointId)?.steps.map((s) => s.id) ?? [];
+      expect(steps.slice(steps.indexOf(stepId), steps.indexOf(stepId) + 2)).toEqual([stepId, 'authenticate-client']);
+    });
+
+    it('should leave the certificate authentication out of every endpoint when mtls is not enabled', () => {
+      const flow = buildOpFlow({ features: { ...ALL_FEATURES, mtls: false } });
+      const steps = flow.endpoints.flatMap((e) => e.steps.map((s) => s.id));
+      expect(steps.filter((id) => id.startsWith('authenticate-mtls-'))).toEqual([]);
     });
 
     it('should check the certificate of a bound access token after the token is resolved at the UserInfo endpoint when mtls is enabled', () => {

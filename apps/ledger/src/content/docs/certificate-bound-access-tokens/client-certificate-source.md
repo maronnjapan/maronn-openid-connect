@@ -15,7 +15,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should give no certificate when the Client-Cert header is %s'
   - 'apps/nextjs/src/app/_oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should read the certificate of the Client-Cert header of RFC 9440 Figure 2 and give the SHA-256 of its DER as x5tS256'
   - 'apps/nextjs/src/app/_oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should give no certificate when the Client-Cert header is %s'
-  - 'packages/cli/src/__tests__/cli.test.ts › --enable mtls › should leave features/mtls/ and its blocks out by default, and keep the token binding declared'
+  - 'packages/cli/src/__tests__/cli.test.ts › --enable mtls › should leave features/mtls/ and its blocks out by default, and decide the token binding from no binding'
 agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: 案 A（RFC 9440 の Client-Cert ヘッダーだけを既定にする） }
 ---
 

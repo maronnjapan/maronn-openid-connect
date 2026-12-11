@@ -179,6 +179,7 @@ Tab で箱へ移ると、その箱が見える所まで図が動いてカード�
 時計を進めたように、リクエストでない準備は一行ずつ添える。
 「準備し直す」で、準備のリクエストからもう一度送る。
 DPoP のケースは、クライアントのように鍵をその場で作り、準備した時刻で DPoP proof に署名する。OP が DPoP proof を受け付けるのは署名から 2 分までなので、それより後は「準備し直す」で作り直す。
+Workload Authorization Grant（`wag-draft-02`）のケースは、地図の OP が登録した Workload Identity Provider（`https://acme.agents.platform.example`）として、そのデモの鍵（[`packages/live-op/src/demo-keys.ts`](../../packages/live-op/src/demo-keys.ts)）で、準備した時刻に WAG に署名する。WAG の期限は署名から 5 分なので、それより後は「準備し直す」で作り直す。
 
 「地図の OP で試す」を開くと、準備したリクエストが実行欄に入る。
 フローは、そのリクエストを送る前の試算で、通る道筋をすぐに再生する（後の「リクエスト」）。

@@ -25,6 +25,7 @@ OP はページの中で、ビルド時の前提の写しの上で毎回新し�
 `apps/hono/src/app.ts` の `createServerApp(env)` を、そのまま動かす。
 `maronn-oidc generate hono` が出すコード（`oidc-provider/`）を、`apps/hono` がデプロイされるときと同じ配線（`applyOidc` とその options、`settings.ts` が読む環境変数）で使う。
 環境変数は `packages/live-op/src/seed.ts` が作り、クライアントは `OIDC_CLIENTS_JSON` で登録する（ケースが使うクライアントごとに一つ。秘密の値も鍵もこのリポジトリに公開している遊び場の値）。
+Workload Authorization Grant（`wag-draft-02`）のケースが WAG を提示する Workload Identity Provider も、`WAG_DRAFT_02_REGISTRATIONS_JSON` で一つ登録する（その鍵も遊び場の値で、ケースがその秘密鍵で WAG に署名する）。
 署名鍵はワークスペースが作って保ち、`OIDC_SIGNING_KEY_JWK` で渡す。ホストが眠って起き直しても、前に発行したトークンが検証できる。
 
 ### ワークスペース

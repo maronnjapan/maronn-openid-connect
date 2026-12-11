@@ -41,7 +41,7 @@ RFC 8705 §4 は、パブリッククライアントのリフレッシュトー�
 
 まだ実装していません。
 
-合意したら、提案の案をここに書き直します。いまは、`apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.ts` の `bindClientCertificate()` が、リフレッシュトークンを束縛する値（`refreshTokenCnf`）を返さないので、どのクライアントのリフレッシュトークンも証明書に束縛されません。
+合意して実装したら、実装したものをここに書きます。いまは、`apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.ts` の `bindClientCertificate()` が、リフレッシュトークンを束縛する値（`refreshTokenCnf`）を返さないので、どのクライアントのリフレッシュトークンも証明書に束縛されません。
 
 ## 確かめ方
 

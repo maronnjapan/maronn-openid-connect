@@ -43,6 +43,8 @@ async function validate(params: AuthorizationRequestInput, input: { client?: Cli
   const { deps } = await providerDependencies({ options: { config: input.config } });
   return validateAuthorizationRequestParams(deps, {
     params,
+    effectiveParams: undefined,
+    requestObjectClaims: undefined,
     client: input.client ?? client,
     redirectUri: REDIRECT_URI,
     state: STATE,

@@ -5,7 +5,7 @@ import { dpopKey, dpopProof } from '../../test-support/dpop';
 import { decodeJwt } from '../../test-support/jwt';
 import { RFC9440_CERTIFICATE, RFC9440_CERTIFICATE_THUMBPRINT, clientCertHeader } from '../../test-support/mtls';
 import { createDatabase, registerClient } from '../_oidc-provider/db';
-import { stores } from '../_oidc-provider/provider';
+import { options, stores } from '../_oidc-provider/provider';
 import { POST } from './route';
 
 // provider.ts keeps its clients and stores in the key-value store of db/ (in
@@ -140,5 +140,52 @@ describe('POST /token of a client that registered no binding', () => {
 
     expect([status, body.token_type]).toEqual([200, 'DPoP']);
     expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ jkt: key.jkt });
+  });
+});
+
+// FAPI 2.0 Security Profile §5.3.2.1: "shall only issue sender-constrained access tokens".
+// dependencies() (provider.ts) reads the settings of options for each request, so a test sets the setting there.
+describe('POST /token when only sender-constrained access tokens are issued', () => {
+  const settings = options.config;
+
+  beforeEach(() => {
+    options.config = { ...settings, requireSenderConstrainedAccessTokens: true };
+  });
+
+  afterEach(() => {
+    options.config = settings;
+  });
+
+  it('should reject a request that binds its tokens to nothing as invalid_request', async () => {
+    const [status, body] = await answerOf(await POST(await codeRequest(PLAIN_CLIENT)));
+
+    expect([status, body.error]).toEqual([400, 'invalid_request']);
+  });
+
+  it('should reject a request with a certificate from a client that did not register certificate-bound access tokens', async () => {
+    const request = await codeRequest(PLAIN_CLIENT, { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) });
+
+    const [status, body] = await answerOf(await POST(request));
+
+    expect([status, body.error]).toEqual([400, 'invalid_request']);
+  });
+
+  it('should issue a DPoP-bound access token to a request with a DPoP proof', async () => {
+    const key = await dpopKey();
+    const request = await codeRequest(PLAIN_CLIENT, { DPoP: await dpopProof(key, { htm: 'POST', htu: TOKEN_ENDPOINT }) });
+
+    const [status, body] = await answerOf(await POST(request));
+
+    expect([status, body.token_type]).toEqual([200, 'DPoP']);
+    expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ jkt: key.jkt });
+  });
+
+  it('should issue a certificate-bound access token to a client registered for certificate-bound access tokens', async () => {
+    const request = await codeRequest(CERTIFICATE_BOUND_CLIENT, { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) });
+
+    const [status, body] = await answerOf(await POST(request));
+
+    expect([status, body.token_type]).toEqual([200, 'Bearer']);
+    expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT });
   });
 });

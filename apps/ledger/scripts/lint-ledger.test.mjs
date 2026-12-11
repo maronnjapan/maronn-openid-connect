@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { lintLedger, lintRepository, markdownHeadingNumbers, namedUnder, normalize, repositoryPathOf, saysWhatWasBuilt, sectionText, specFileOf, specLines, specSections } from './lint-ledger.mjs';
+import { lintLedger, lintRepository, markdownHeadingNumbers, normalize, sectionText, specFileOf, specLines, specSections } from './lint-ledger.mjs';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const WORK_PATH = 'apps/ledger/src/content/docs/code-reuse/index.md';
-const PATH = 'apps/ledger/src/content/docs/code-reuse/code-used-twice.md';
+const PLAN_PATH = 'apps/ledger/src/content/docs/code-reuse/reject-reuse/index.md';
+const PATH = 'apps/ledger/src/content/docs/code-reuse/reject-reuse/code-used-twice.md';
 
 /** A plain-text RFC of two pages, with the page footer and header between them. */
 const RFC = [
@@ -118,17 +119,8 @@ const MMARK = [
   'Thanks to everyone.',
 ].join('\n');
 
-/** The files of the repository the records name: a test, the two modules it tests, and their directory. */
-const FILES = {
-  'packages/core/src/a.test.ts': "describe('reuse', () => { it('rejects it', () => {}) })",
-  'packages/core/src/a.ts': 'export function rejectReusedCode() {}\n',
-  'packages/core/src/b.ts': 'export function revokeTokensOfGrant() {}\n',
-};
-const DIRECTORIES = ['packages/core/src'];
-
 const CONTEXT = {
-  exists: (file) => file in FILES || DIRECTORIES.includes(file),
-  fileText: (file) => FILES[file],
+  fileText: (file) => (file === 'packages/core/src/a.test.ts' ? "describe('reuse', () => { it('rejects it', () => {}) })" : undefined),
   specText: (file) => (file === 'rfc9999.txt' ? RFC : undefined),
   conformanceText: 'oidcc-codereuse,oidcc-codereuse-30seconds',
 };
@@ -141,18 +133,46 @@ function source(fields, body) {
 
 /** A case whose front matter fields are replaced or removed (undefined) by the given ones. */
 function record(fields = {}, body = BODY) {
-  return source({ title: '認可コードが 2 回使われたとき', status: 'proposed', assessment: 'spec-defined', specs: '[RFC 9999 §1]', ...fields }, body);
+  return source({ title: '認可コードが 2 回使われたとき', description: '使用済みの認可コードが届いたときに、OP が何をするか。', status: 'proposed', assessment: 'spec-defined', specs: '[RFC 9999 §1]', focus: '[unused]', ...fields }, body);
+}
+
+/** A plan whose front matter fields are replaced or removed (undefined) by the given ones. */
+function plan(fields = {}, body = PLAN_BODY) {
+  return source({ title: '使用済みの認可コードを core で拒否する', description: 'core が使用済みの認可コードを拒否する実装。', status: 'proposed', focus: '[unused]', ...fields }, body);
 }
 
 /** A work whose front matter fields are replaced or removed (undefined) by the given ones. */
 function work(fields = {}, body = WORK_BODY) {
-  return source({ title: '使用済みの認可コードを拒否する', status: 'proposed', started: '2026-12-06', ...fields }, body);
+  return source({ title: '使用済みの認可コードを拒否する', description: '使用済みの認可コードを拒否する対応。', status: 'proposed', started: '2026-12-06', ...fields }, body);
 }
 
-/** The link of the plan of the work to its case. */
-const PLAN_LINK = '[認可コードが 2 回使われたとき](./code-used-twice/)';
+/** The link of the work to its plan, and of the plan to its case. */
+const PLAN_LINK = '[使用済みの認可コードを core で拒否する](./reject-reuse/)';
+const CASE_LINK = '[認可コードが 2 回使われたとき](./code-used-twice/)';
 
-const WORK_BODY = `## したこと
+const BRIEF = `## このページを読む目的
+
+何のためのページかを書く。
+
+## 判断してほしいこと
+
+- これでよいか。
+`;
+
+const DIAGRAM = `\`\`\`mermaid
+flowchart TD
+  token["トークンリクエスト"] --> unused["使用済みかを確かめる"]:::changed
+  unused --> issue["トークンを発行する"]
+\`\`\``;
+
+const WORK_BODY = `${BRIEF}
+## 全体像
+
+${DIAGRAM}
+
+使用済みかを確かめる箱を変える。
+
+## したこと
 
 使用済みの認可コードを拒否する。
 
@@ -160,13 +180,9 @@ const WORK_BODY = `## したこと
 
 漏れた認可コードで、トークンを取らせないため。
 
-## 実装の計画
+## 実装方針
 
-1. core が、使用済みの認可コードを拒否する。${PLAN_LINK}
-
-## 実装
-
-\`packages/core/src/a.ts\` の \`rejectReusedCode()\` が、使用済みの認可コードを拒否する。
+1. ${PLAN_LINK}：core が拒否する。
 
 ## 合意
 
@@ -177,20 +193,59 @@ const WORK_BODY = `## したこと
 - 足した。
 `;
 
-const BODY = `## したこと
+const CODE = `\`\`\`ts title="packages/core/src/a.ts"
+export function reject() {}
+\`\`\``;
+
+const PLAN_BODY = `${BRIEF}
+## いま見ているところ
+
+使用済みかを確かめる箱を扱う。
+
+## 実装
+
+core が拒否する。
+
+${CODE}
+
+## 検討事項
+
+- ${CASE_LINK}：拒否するかどうか。
+
+## 合意
+
+人の確認はまだです。
+
+## 経緯
+
+- 足した。
+`;
+
+const LEAD = '使用済みの認可コードを受けたときに、拒否するかどうかを決める必要がある。';
+const WHY = '**なぜこの条文を引くか**：拒否するかどうかを定めている。';
+const WHAT = '**この条文から決まること**：拒否する。';
+
+const BODY = `${BRIEF}
+## いま見ているところ
+
+使用済みかを確かめる箱の中の、拒否するかどうかを扱う。
+
+## したこと
 
 拒否する。
 
 ## 根拠
+
+${LEAD}
+
+${WHY}
 
 > The server MUST
 > deny the request.
 >
 > — RFC 9999 §1
 
-## 実装
-
-\`packages/core/src/a.ts\` の \`rejectReusedCode()\` が拒否する。
+${WHAT}
 
 ## 確かめ方
 
@@ -205,14 +260,24 @@ const BODY = `## したこと
 - 足した。
 `;
 
-/** The rules a case breaks, given its source; it stands beside a work that breaks none. */
-function rules(caseSource, context = CONTEXT, path = PATH) {
-  return lintLedger([{ path: WORK_PATH, source: work() }, { path, source: caseSource }], context).map(({ rule }) => rule);
+/** The rules the records break, each given as [path, source]. */
+function rulesOf(records, context = CONTEXT) {
+  return lintLedger(records.map(([path, text]) => ({ path, source: text })), context).map(({ rule }) => rule);
 }
 
-/** The rules a work breaks, given its source; it has one case, which breaks none. */
+/** The rules a case breaks, given its source; it stands under a work and a plan that break none. */
+function rules(caseSource, context = CONTEXT, path = PATH) {
+  return rulesOf([[WORK_PATH, work()], [PLAN_PATH, plan()], [path, caseSource]], context);
+}
+
+/** The rules a plan breaks, given its source; it has one case, which breaks none. */
+function planRules(planSource) {
+  return rulesOf([[WORK_PATH, work()], [PLAN_PATH, planSource], [PATH, record()]]);
+}
+
+/** The rules a work breaks, given its source; it has one plan with one case, which break none. */
 function workRules(workSource) {
-  return lintLedger([{ path: WORK_PATH, source: workSource }, { path: PATH, source: record() }], CONTEXT).map(({ rule }) => rule);
+  return rulesOf([[WORK_PATH, workSource], [PLAN_PATH, plan()], [PATH, record()]]);
 }
 
 describe('lintLedger', () => {
@@ -243,8 +308,18 @@ describe('lintLedger', () => {
     assert.deepEqual(rules(record({ title: "'It''s reused'" })), []);
   });
 
+  it('requires a description on one line, which the pages that link to the record show', () => {
+    assert.deepEqual(rules(record({ description: undefined })), ['description']);
+    assert.deepEqual(rules(record({ description: '>-\n  使用済みの認可コードが届いたとき' })), ['description']);
+  });
+
+  it('rejects a heading left without text', () => {
+    assert.deepEqual(rules(record({}, BODY.replace('- これでよいか。', ''))), ['empty-section']);
+    assert.deepEqual(workRules(work({}, WORK_BODY.replace('漏れた認可コードで、トークンを取らせないため。', ''))), ['empty-section']);
+  });
+
   describe('works', () => {
-    it('accepts a work that plans its case', () => {
+    it('accepts a work that links its plan', () => {
       assert.deepEqual(workRules(work()), []);
     });
 
@@ -263,24 +338,29 @@ describe('lintLedger', () => {
       assert.deepEqual(workRules(work({ started: '12/6' })), ['started']);
     });
 
-    it('rejects the fields of a case on a work', () => {
-      assert.deepEqual(workRules(work({ assessment: 'spec-defined', specs: '[RFC 9999 §1]' })), ['unknown-field', 'unknown-field']);
+    it('rejects the fields of a plan or a case on a work', () => {
+      assert.deepEqual(workRules(work({ assessment: 'spec-defined', specs: '[RFC 9999 §1]', focus: '[unused]' })), ['unknown-field', 'unknown-field', 'unknown-field']);
     });
 
-    it('requires the headings of a work, in order', () => {
+    it('requires the headings of a work, in order, starting with why to read it and what to judge', () => {
       assert.deepEqual(workRules(work({}, WORK_BODY.replace('## 背景', '## 根拠'))), ['headings']);
-      assert.deepEqual(workRules(work({}, BODY)), ['headings', 'case-not-planned']);
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace(BRIEF, ''))), ['headings']);
     });
 
-    it('requires the plan to link every case of the work', () => {
-      const elsewhere = WORK_BODY.replace(PLAN_LINK, '').replace('- 足した。', '- [ケース](./code-used-twice/) を足した。');
-      assert.deepEqual(workRules(work({}, elsewhere)), ['case-not-planned']);
-      assert.deepEqual(workRules(work({}, WORK_BODY.replace('./code-used-twice/', 'code-used-twice/#したこと'))), []);
-      assert.deepEqual(workRules(work({}, WORK_BODY.replace('./code-used-twice/', '../code-reuse/code-used-twice/'))), ['case-not-planned']);
+    it('requires a diagram of the flow under 全体像, in a mermaid code block', () => {
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace(DIAGRAM, '流れを文章で書いた。'))), ['overview']);
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace('```mermaid', '```text'))), ['overview']);
     });
 
-    it('accepts a work with no case yet', () => {
-      assert.deepEqual(lintLedger([{ path: WORK_PATH, source: work({}, WORK_BODY.replace(PLAN_LINK, '')) }], CONTEXT), []);
+    it('requires at least one plan', () => {
+      assert.deepEqual(rulesOf([[WORK_PATH, work({}, WORK_BODY.replace(PLAN_LINK, '方針'))]]), ['no-plan']);
+    });
+
+    it('requires ## 実装方針 to link every plan of the work', () => {
+      const elsewhere = WORK_BODY.replace(PLAN_LINK, '方針').replace('- 足した。', '- [方針](./reject-reuse/) を足した。');
+      assert.deepEqual(workRules(work({}, elsewhere)), ['plan-not-linked']);
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace('./reject-reuse/', 'reject-reuse/#実装'))), []);
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace('./reject-reuse/', '../code-reuse/reject-reuse/'))), ['plan-not-linked']);
     });
 
     it('rejects a work that still has a TODO left by ledger:work', () => {
@@ -288,19 +368,93 @@ describe('lintLedger', () => {
     });
   });
 
-  describe('layout', () => {
-    it('rejects a case without the record of its work', () => {
-      assert.deepEqual(lintLedger([{ path: PATH, source: record() }], CONTEXT).map(({ rule }) => rule), ['work-missing']);
+  describe('plans', () => {
+    it('accepts a plan that shows its code and links its case', () => {
+      assert.deepEqual(planRules(plan()), []);
     });
 
-    it('rejects a record that is neither a work nor a case beside one', () => {
-      const nested = 'apps/ledger/src/content/docs/code-reuse/token/code-used-twice.md';
-      assert.deepEqual(rules(record(), CONTEXT, nested), ['layout']);
+    it('lets a plan be built before anyone confirms it, and confirmed after', () => {
+      assert.deepEqual(planRules(plan({ status: 'implemented' })), []);
+      assert.deepEqual(planRules(plan({ status: 'implemented', agreed: '{ on: 2026-12-08, how: individual, where: chat, timing: after }' })), []);
+      assert.deepEqual(planRules(plan({ status: 'agreed' })), ['agreed']);
+    });
+
+    it('rejects the fields of a work or a case on a plan', () => {
+      assert.deepEqual(planRules(plan({ started: '2026-12-06', specs: '[RFC 9999 §1]' })), ['unknown-field', 'unknown-field']);
+    });
+
+    it('requires the headings of a plan, in order', () => {
+      assert.deepEqual(planRules(plan({}, PLAN_BODY.replace('## いま見ているところ', '## 前提'))), ['headings']);
+      assert.deepEqual(planRules(plan({}, WORK_BODY)), ['headings', 'code', 'case-not-linked']);
+    });
+
+    it('requires the code under 実装, in a code block that names its file', () => {
+      assert.deepEqual(planRules(plan({}, PLAN_BODY.replace(CODE, 'core の関数を直す。'))), ['code']);
+      assert.deepEqual(planRules(plan({}, PLAN_BODY.replace(' title="packages/core/src/a.ts"', ''))), ['code']);
+      assert.deepEqual(planRules(plan({}, PLAN_BODY.replace(CODE, DIAGRAM.replace('```mermaid', '```mermaid title="flow"')))), ['code']);
+      assert.deepEqual(planRules(plan({}, PLAN_BODY.replace(CODE, '').replace('拒否するかどうか。', `拒否するかどうか。\n\n${CODE}`))), ['code']);
+    });
+
+    it('reads a heading inside a code block as code', () => {
+      const withMarkdown = PLAN_BODY.replace(CODE, '```md title="docs/a.md"\n## 見出し\n```');
+      assert.deepEqual(planRules(plan({}, withMarkdown)), []);
+    });
+
+    it('requires ## 検討事項 to link every case of the plan', () => {
+      const elsewhere = PLAN_BODY.replace(CASE_LINK, 'ケース').replace('- 足した。', '- [ケース](./code-used-twice/) を足した。');
+      assert.deepEqual(planRules(plan({}, elsewhere)), ['case-not-linked']);
+    });
+
+    it('accepts a plan with no case, which says so', () => {
+      const none = PLAN_BODY.replace(`- ${CASE_LINK}：拒否するかどうか。`, 'ありません。振る舞いは変えないため。');
+      assert.deepEqual(rulesOf([[WORK_PATH, work()], [PLAN_PATH, plan({}, none)]]), []);
+    });
+  });
+
+  describe('focus', () => {
+    it('requires a plan and a case to name the nodes of the diagram of the work they deal with', () => {
+      assert.deepEqual(planRules(plan({ focus: undefined })), ['focus']);
+      assert.deepEqual(rules(record({ focus: '[]' })), ['focus']);
+      assert.deepEqual(rules(record({ focus: 'unused' })), ['focus']);
+      assert.deepEqual(rules(record({ focus: '[token, unused]' })), []);
+    });
+
+    it('rejects a node the diagram does not draw', () => {
+      const violations = lintLedger([{ path: WORK_PATH, source: work() }, { path: PLAN_PATH, source: plan({ focus: '[revoke]' }) }], CONTEXT);
+      assert.deepEqual(violations.map(({ rule }) => rule), ['focus']);
+      assert.match(violations[0].message, /"revoke" is not a node of the diagram of the work \(token, unused, issue\)/);
+    });
+
+    it('rejects a focus the diagram cannot read on one line, or a name that is not a node id', () => {
+      assert.deepEqual(rules(record({ focus: '\n  - unused' })), ['focus']);
+      assert.deepEqual(rules(record({ focus: '[check-unused]' })), ['focus']);
+    });
+
+    it('leaves the nodes unchecked when the work draws no diagram, which the work reports', () => {
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace(DIAGRAM, '図はまだない。'))), ['overview']);
+    });
+  });
+
+  describe('layout', () => {
+    it('rejects a plan or a case without the record of its work', () => {
+      assert.deepEqual(rulesOf([[PLAN_PATH, plan({}, PLAN_BODY.replace(CASE_LINK, 'ケース'))]]), ['work-missing']);
+      assert.deepEqual(rulesOf([[PATH, record()]]), ['work-missing', 'plan-missing']);
+    });
+
+    it('rejects a case without the record of its plan', () => {
+      assert.deepEqual(rulesOf([[WORK_PATH, work()], [PATH, record()]]), ['no-plan', 'plan-missing']);
+    });
+
+    it('rejects a record that is neither a work, a plan of one, nor a case of a plan', () => {
+      const beside = 'apps/ledger/src/content/docs/code-reuse/code-used-twice.md';
+      const deep = 'apps/ledger/src/content/docs/code-reuse/reject-reuse/token/code-used-twice.md';
+      assert.deepEqual(rulesOf([[WORK_PATH, work()], [PLAN_PATH, plan({}, PLAN_BODY.replace(CASE_LINK, 'ケース'))], [beside, record()]]), ['layout']);
+      assert.deepEqual(rulesOf([[WORK_PATH, work()], [PLAN_PATH, plan({}, PLAN_BODY.replace(CASE_LINK, 'ケース'))], [deep, record()]]), ['layout']);
     });
 
     it('rejects a name that is not lower-case words joined by hyphens', () => {
-      const named = 'apps/ledger/src/content/docs/code-reuse/Code_Used_Twice.md';
-      assert.deepEqual(rules(record(), CONTEXT, named), ['case-not-planned', 'name']);
+      const named = 'apps/ledger/src/content/docs/code-reuse/reject-reuse/Code_Used_Twice.md';
+      assert.deepEqual(rules(record(), CONTEXT, named), ['case-not-linked', 'name']);
     });
   });
 
@@ -315,7 +469,7 @@ describe('lintLedger', () => {
     });
 
     it('requires a case that needs a choice to be agreed before it is built', () => {
-      const body = BODY.replace('## 実装', '## 比べた案\n\n- 案 A\n\n## 実装');
+      const body = BODY.replace('## 確かめ方', '## 比べた案\n\n- 案 A\n\n## 確かめ方');
       const fields = { assessment: 'needs-choice', status: 'implemented', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
       assert.deepEqual(rules(record(fields, body)), ['agreed']);
     });
@@ -343,7 +497,7 @@ describe('lintLedger', () => {
     });
 
     it('requires the option chosen when the case needed a choice', () => {
-      const body = BODY.replace('## 実装', '## 比べた案\n\n- 案 A\n\n## 実装');
+      const body = BODY.replace('## 確かめ方', '## 比べた案\n\n- 案 A\n\n## 確かめ方');
       const agreed = record({ assessment: 'needs-choice', status: 'agreed', agreed: '{ on: 2026-12-06, how: individual, where: chat, timing: before }' }, body);
       assert.deepEqual(rules(agreed), ['chose']);
       assert.deepEqual(rules(agreed.replace('timing: before }', 'timing: before, chose: 案 A }')), []);
@@ -381,6 +535,11 @@ describe('lintLedger', () => {
     it('rejects headings out of order', () => {
       assert.deepEqual(rules(record({}, BODY.replace('## したこと', '## 経緯の前').replace('## 経緯\n', '## したこと\n'))), ['headings']);
     });
+
+    it('requires a case to start with why to read it and what to judge', () => {
+      assert.deepEqual(rules(record({}, BODY.replace(BRIEF, ''))), ['headings']);
+      assert.deepEqual(rules(record({}, BODY.replace('## 判断してほしいこと', '## 確認'))), ['headings']);
+    });
   });
 
   describe('quotations', () => {
@@ -416,7 +575,7 @@ describe('lintLedger', () => {
 
     it('rejects a quotation that is in the spec but not in the section named', () => {
       const moved = record({ specs: '[RFC 9999 §3]' }, BODY.replace('— RFC 9999 §1', '— RFC 9999 §3'));
-      const violations = lintLedger([{ path: WORK_PATH, source: work() }, { path: PATH, source: moved }], CONTEXT);
+      const violations = lintLedger([{ path: WORK_PATH, source: work() }, { path: PLAN_PATH, source: plan() }, { path: PATH, source: moved }], CONTEXT);
       assert.deepEqual(violations.map(({ rule }) => rule), ['quote-not-in-spec']);
       assert.match(violations[0].message, /not in §3/);
     });
@@ -442,75 +601,30 @@ describe('lintLedger', () => {
     });
   });
 
-  describe('implementation', () => {
-    const IMPLEMENTED = { status: 'implemented', tests: "['packages/core/src/a.test.ts › reuse › rejects it']" };
-    const WRITTEN = '`packages/core/src/a.ts` の `rejectReusedCode()` が拒否する。';
-    /** The rules an implemented case breaks when ## 実装 says the given text. */
-    const implementationRules = (text) => rules(record(IMPLEMENTED, BODY.replace(WRITTEN, text)));
-
-    it('accepts an implemented case that names the file and the function that do it', () => {
-      assert.deepEqual(implementationRules(WRITTEN), []);
+  describe('rationale', () => {
+    it('requires the rationale to say what is implemented and what had to be decided, before the first clause', () => {
+      assert.deepEqual(rules(record({}, BODY.replace(`${LEAD}\n\n`, ''))), ['rationale-lead']);
     });
 
-    it('requires an implemented record to say what was built in place of the words of the template', () => {
-      assert.deepEqual(implementationRules('まだ実装していません。'), ['implementation-missing']);
-      assert.deepEqual(implementationRules(`まだ実装していません。${WRITTEN}`), ['implementation-missing']);
-      assert.deepEqual(workRules(work({ status: 'implemented' }, WORK_BODY.replace(/`packages[^\n]+/, 'まだ実装していません。'))), ['implementation-missing']);
+    it('requires a paragraph above a quotation that says why the clause is quoted', () => {
+      assert.deepEqual(rules(record({}, BODY.replace(`${WHY}\n\n`, ''))), ['quote-unexplained']);
+      assert.deepEqual(rules(record({}, BODY.replace(WHY, '拒否するかどうかを定めている。'))), ['quote-unexplained']);
     });
 
-    it('requires an implemented record to name a file or a directory of the repository', () => {
-      assert.deepEqual(implementationRules('core の関数が拒否する。'), ['implementation-missing']);
-      assert.deepEqual(implementationRules('`a.ts` の関数が拒否する。'), ['implementation-missing']);
-      assert.deepEqual(implementationRules('`packages/core/src` の関数が拒否する。'), []);
+    it('requires a paragraph below a quotation that says what the clause decides', () => {
+      assert.deepEqual(rules(record({}, BODY.replace(`${WHAT}\n\n`, ''))), ['quote-unexplained']);
     });
 
-    it('lets a record that is not built yet keep the words of the template, or say what is built so far', () => {
-      assert.deepEqual(rules(record({}, BODY.replace(WRITTEN, 'まだ実装していません。'))), []);
-      assert.deepEqual(rules(record({}, BODY.replace(WRITTEN, '`packages/core/src/gone.ts` に置く予定。'))), []);
+    it('rejects two quotations with nothing said between them', () => {
+      const second = '> Keep secrets secret.\n>\n> — RFC 9999 §3';
+      const body = BODY.replace(`\n${WHAT}`, `\n${second}\n\n${WHAT}`);
+      assert.deepEqual(rules(record({ specs: '[RFC 9999 §1, RFC 9999 §3]' }, body)), ['quote-unexplained', 'quote-unexplained']);
+      const explained = BODY.replace(`\n${WHAT}`, `\n${WHAT}\n\n${WHY}\n\n${second}\n\n${WHAT}`);
+      assert.deepEqual(rules(record({ specs: '[RFC 9999 §1, RFC 9999 §3]' }, explained)), []);
     });
 
-    it('requires the heading on every record, built or not', () => {
-      assert.deepEqual(rules(record({}, BODY.replace(`## 実装\n\n${WRITTEN}\n\n`, ''))), ['headings']);
-      assert.deepEqual(rules(record(IMPLEMENTED, BODY.replace(`## 実装\n\n${WRITTEN}\n\n`, ''))), ['headings']);
-    });
-
-    it('rejects a path that is not in the repository', () => {
-      assert.deepEqual(implementationRules(`${WRITTEN}\n\`packages/core/src/gone.ts\` も変えた。`), ['implementation-file-not-found']);
-      assert.deepEqual(implementationRules('`packages/core/src/gone.ts` が拒否する。'), ['implementation-file-not-found', 'implementation-missing']);
-    });
-
-    it('rejects a function that is not in the file its line names', () => {
-      assert.deepEqual(implementationRules('`packages/core/src/a.ts` の `rejectUsedCode()` が拒否する。'), ['implementation-function-not-found']);
-      assert.deepEqual(implementationRules(`${WRITTEN}\n\`packages/core/src/b.ts\` の \`rejectReusedCode()\` が失効させる。`), ['implementation-function-not-found']);
-    });
-
-    it('looks for a function on a line without a file in every file the section names', () => {
-      assert.deepEqual(implementationRules(`${WRITTEN}\n\n- \`packages/core/src/b.ts\`\n- 失効は \`revokeTokensOfGrant()\` がする。`), []);
-      assert.deepEqual(implementationRules(`${WRITTEN}\n\n失効は \`revokeTokens()\` がする。`), ['implementation-function-not-found']);
-    });
-
-    it('takes a function on a line that names several files as found when one of them has it', () => {
-      assert.deepEqual(implementationRules('`packages/core/src/a.ts`（と `packages/core/src/b.ts`）の `revokeTokensOfGrant()` が失効させる。'), []);
-    });
-
-    it('looks for a function beside a directory in the files the section names', () => {
-      assert.deepEqual(implementationRules('`packages/core/src` の `rejectReusedCode()` が拒否する。'), ['implementation-function-not-found']);
-      assert.deepEqual(implementationRules(`${WRITTEN}\n\`packages/core/src\` の \`rejectReusedCode()\` が拒否する。`), []);
-    });
-
-    it('reads no path and no function inside a code fence', () => {
-      assert.deepEqual(implementationRules(`${WRITTEN}\n\n\`\`\`ts\nconst gone = \`packages/core/src/gone.ts\`; \`gone()\`\n\`\`\``), []);
-    });
-
-    it('reports the line of what it does not find', () => {
-      const violations = lintLedger(
-        [{ path: WORK_PATH, source: work() }, { path: PATH, source: record(IMPLEMENTED, BODY.replace(WRITTEN, `${WRITTEN}\n\`packages/core/src/gone.ts\` も変えた。`)) }],
-        CONTEXT,
-      );
-      const source = record(IMPLEMENTED, BODY).split('\n');
-      assert.deepEqual(violations.map(({ line, message }) => ({ line, message })), [
-        { line: source.indexOf(WRITTEN) + 2, message: '"packages/core/src/gone.ts" under ## 実装 is not a file or a directory of the repository' },
-      ]);
+    it('accepts explanations of several lines', () => {
+      assert.deepEqual(rules(record({}, BODY.replace(WHY, `${WHY}\n続きの行。`).replace(WHAT, `${WHAT}\n続きの行。`))), []);
     });
   });
 
@@ -582,46 +696,13 @@ describe('reading a spec copy', () => {
   });
 });
 
-describe('reading ## 実装', () => {
-  it('takes a code span as a path when it starts with a top-level directory of the repository', () => {
-    assert.equal(repositoryPathOf('apps/hono/src/a.ts'), 'apps/hono/src/a.ts');
-    assert.equal(repositoryPathOf('./packages/core/src/'), 'packages/core/src');
-    assert.equal(repositoryPathOf('.github/scripts/map-job.mjs'), '.github/scripts/map-job.mjs');
-  });
-
-  it('takes a file name, a top-level directory alone, a placeholder or a pattern for no path', () => {
-    assert.equal(repositoryPathOf('a.ts'), undefined);
-    assert.equal(repositoryPathOf('features/mtls/request.ts'), undefined);
-    assert.equal(repositoryPathOf('packages'), undefined);
-    assert.equal(repositoryPathOf('apps/hono/src/<name>.ts'), undefined);
-    assert.equal(repositoryPathOf('apps/*/src/a.ts'), undefined);
-    assert.equal(repositoryPathOf('apps/hono/src/{a,b}.ts'), undefined);
-    assert.equal(repositoryPathOf('pnpm run lint apps/hono'), undefined);
-  });
-
-  it('names the paths and the functions of each line of a section', () => {
-    const section = { line: 10, lines: ['', '`apps/hono/src/a.ts` の `issue()` と `revoke()`。', '文章だけの行。', '`config.issuer` と `issue(x)` は関数の名前ではない。', '- `revoke()`'] };
-    assert.deepEqual(namedUnder(section), [
-      { line: 12, paths: ['apps/hono/src/a.ts'], functions: ['issue', 'revoke'] },
-      { line: 15, paths: [], functions: ['revoke'] },
-    ]);
-  });
-
-  it('says whether a body says what was built', () => {
-    const body = (text) => `## したこと\n\nする。\n\n## 実装\n\n${text}\n\n## 確かめ方\n\nテスト。\n`;
-    assert.equal(saysWhatWasBuilt(body('`apps/hono/src/a.ts` の `issue()` が発行する。')), true);
-    assert.equal(saysWhatWasBuilt(body('まだ実装していません。')), false);
-    assert.equal(saysWhatWasBuilt(body('まだ実装していません。`apps/hono/src/a.ts` に置く。')), false);
-    assert.equal(saysWhatWasBuilt(body('`issue()` が発行する。')), false);
-    assert.equal(saysWhatWasBuilt('## したこと\n\nする。\n'), false);
-  });
-});
-
 describe('lintRepository', () => {
-  it('finds no violation in the ledger of the repository, which has works with cases', () => {
-    const { records, works, violations } = lintRepository(REPOSITORY_ROOT);
+  it('finds no violation in the ledger of the repository, which has works with plans and cases', () => {
+    const { records, works, plans, cases, violations } = lintRepository(REPOSITORY_ROOT);
     assert.ok(works > 0);
-    assert.ok(records > works);
+    assert.ok(plans >= works);
+    assert.ok(cases > 0);
+    assert.equal(records, works + plans + cases);
     assert.deepEqual(violations, []);
   });
 });

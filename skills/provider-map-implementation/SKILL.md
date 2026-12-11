@@ -33,8 +33,7 @@ core までの型の経路、feature のオン・オフ、owner block の削除�
 - テストの `expect` は必ず `it` のコールバック本体に書く。共通 helper、test-support、`describe`、`beforeEach` / `beforeAll` / `afterEach` / `afterAll` では呼ばない。helper は準備・操作・値の返却に限り、型・エラー・status・redirect 等の検証を呼び出し元へ移す。`expect.any` 等の非対称 matcher も本体内で作る。Playwright の `test` と `playwright-bdd` の登録済み `Given` / `When` / `Then` は、その runner のテスト本体として同じ規則を適用する。`.github/scripts/lint-expect-scope.mjs`（`pnpm run lint`）で helper を含めて全件確認する。
 - 題材だけで終わらず、棚卸しで見つけた同じ切れ目を持つ箇所も同じ方針に揃える。追えないものは理由付きの診断に残す。
 - Hono を変えたら Next.js にも対応させる。`samples/` は手で直さず、CLI をビルドして `pnpm --filter "./samples/*" run generate` で再生成する。sample 固有の DB instance 等の境界を保つ。
-- OP の振る舞いを足す・変えるときは、`skills/ledger/SKILL.md` に従って、対応の台帳に、対応の記録（したこと、背景、実装の計画）と、その中のケースの記録を書く。実装の前に人と合意するのは、選ぶ余地があるケースだけである。
-- 実装したら、対応とケースの記録の「実装」に、その振る舞いのために具体的に何を実装したかを書く。ファイルはリポジトリの最上位からのパスで、関数は `name()` の形でそのファイルと同じ行に書き、パイプラインのブロックの位置、設定、保存するデータも書く。書いてから `pnpm ledger:built` を実行する。関数やファイルの名前を変えたとき、置き場所を移したときは、それを挙げている記録の「実装」も直す（`node apps/ledger/scripts/lint-ledger.mjs` が、無くなった名前を落とす）。
+- OP の振る舞いを足す・変えるときは、`skills/ledger/SKILL.md` に従って、対応の台帳に、対応の記録（したこと、背景、処理の流れの図）、実装方針の記録（どう実装するかとコード）、その中のケースの記録を書く。実装の前に人と合意するのは、選ぶ余地があるケースだけである。
 - `apps/map/changes/` に関数別の意図と背景を書く。何を変えたか・どこへ届くかは地図に計算させる。必要なら `MAP_BASE=<PR の base> pnpm --filter @maronn-openid-connect/map changes:draft` を使う。
 - 新しい規則は lint か地図の出力検査で支え、`apps/map/docs/design-change-trail-and-decision-cases.md` の「貢献者に課す規則」に理由と検査を書く。注意書きだけで維持しない。
 - core の破壊的変更は changeset に記載する。継承した feature の変更と、今回追加した修正の互換性を区別する。

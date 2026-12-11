@@ -20,9 +20,10 @@
  * Security Profile §5.3.2.1).
  * With the mtls extension, the (feature: mtls) block before client
  * authentication compares the client certificate of the request with the
- * certificates of a client registered with self_signed_tls_client_auth, and
+ * certificates of a client registered with self_signed_tls_client_auth, or
+ * with the subject of a client registered with tls_client_auth, and
  * [authenticate-client] takes its result as the authentication of the client
- * (RFC 8705 §2.2). The (feature: mtls) block after client authentication
+ * (RFC 8705 §2.1 / §2.2). The (feature: mtls) block after client authentication
  * binds the tokens of a
  * client registered with tls_client_certificate_bound_access_tokens to the
  * client certificate of the request, and rejects a request of such a client

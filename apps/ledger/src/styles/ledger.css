@@ -1,0 +1,83 @@
+/*
+ * 台帳のページの本文に足す見た目。
+ * 題の下の現在地（パンくず、状態、地図）の見た目は src/components/PageTitle.astro が持つ。
+ */
+
+/* どのページも最初に持つ二つの節（このページを読む目的、判断してほしいこと）を囲む枠。 */
+.sl-markdown-content .ledger-brief {
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-inline-start: 0.35rem solid var(--sl-color-accent);
+  border-radius: 0.25rem;
+  background: var(--sl-color-gray-6);
+}
+.sl-markdown-content .ledger-brief > :first-child {
+  margin-top: 0;
+}
+.sl-markdown-content .ledger-brief .sl-heading-wrapper {
+  margin-top: 1rem;
+}
+.sl-markdown-content .ledger-brief h2 {
+  font-size: var(--sl-text-h5);
+}
+.sl-markdown-content .ledger-brief :is(p, li) {
+  color: var(--sl-color-white);
+}
+
+/* 図。ブラウザが描くまでは、Mermaid のソースが小さな字で見える。 */
+.ledger-figure {
+  margin: 1rem 0 0;
+  padding: 0.75rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.25rem;
+  background: var(--sl-color-bg);
+  overflow-x: auto;
+}
+.ledger-diagram {
+  margin: 0;
+  font-family: var(--__sl-font);
+  font-size: var(--sl-text-xs);
+  color: var(--sl-color-gray-3);
+  white-space: pre-wrap;
+}
+.ledger-diagram[data-drawn='true'] {
+  text-align: center;
+  white-space: normal;
+}
+.ledger-diagram[data-drawn='true'] svg {
+  max-width: 100%;
+  height: auto;
+}
+.ledger-figure figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin-top: 0.5rem;
+  font-size: var(--sl-text-xs);
+  color: var(--sl-color-gray-2);
+}
+.ledger-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.ledger-legend-swatch {
+  display: inline-block;
+  width: 1.1rem;
+  height: 0.8rem;
+  border: 2px solid var(--sl-color-gray-3);
+}
+/* 色は ledger-markdown.mjs が図に付ける色と揃える。 */
+.ledger-legend-changed {
+  border: 3px solid #d97706;
+}
+.ledger-legend-focus {
+  border: 3px solid #b45309;
+  background: #fde68a;
+}
+
+/* サイドバーのケースの行は、属する実装方針の下に字下げして並べる（sidebar.mjs）。 */
+.sidebar-content a.ledger-sidebar-case {
+  margin-inline-start: 1rem;
+  font-size: var(--sl-text-xs);
+}

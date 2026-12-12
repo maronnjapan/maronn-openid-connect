@@ -30,7 +30,10 @@ declare module '../../config' {
      * access tokens: the token endpoint binds every access token of the
      * client to the client certificate of the token request (cnf x5t#S256)
      * and rejects a token request of the client without a client certificate,
-     * or with a DPoP header (invalid_request). Omitted means false: the
+     * or with a DPoP header (invalid_request). When the client is a public
+     * client (none), its refresh token is bound to the same certificate too
+     * (RFC 8705 §4), and a refresh with it is accepted only with that
+     * certificate (invalid_grant otherwise). Omitted means false: the
      * tokens of the client are not bound to a certificate, even when it
      * presents one. Do not set it together with dpopBoundAccessTokens: such a
      * client gets no token. The memory database keeps it with the client,

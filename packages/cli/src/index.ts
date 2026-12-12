@@ -83,7 +83,9 @@ const EXTENSION_NOTES: Record<ExtensionFeatureName, string> = {
     'POST /register of dynamic-client-registration also registers, false when omitted): its access\n' +
     'tokens are then bound to the certificate of the token request (cnf x5t#S256, token_type Bearer),\n' +
     'a token request without a certificate or with a DPoP proof is rejected (invalid_request), and the\n' +
-    'UserInfo endpoint takes the token only with that certificate. The tokens of any other client are\n' +
+    'UserInfo endpoint takes the token only with that certificate. The refresh token of such a client\n' +
+    'is bound to the certificate too when the client is a public client (none): a refresh is then\n' +
+    'accepted only with that certificate (invalid_grant otherwise). The tokens of any other client are\n' +
     'not bound to a certificate. Set mtlsEndpointAliases of the config to publish\n' +
     'mtls_endpoint_aliases.\n',
 };

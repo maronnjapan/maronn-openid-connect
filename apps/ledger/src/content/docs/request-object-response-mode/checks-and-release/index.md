@@ -160,7 +160,7 @@ export const FORMPOST_BASIC_OP_TEST_PLAN =
 台帳の検査（`lint-ledger`）は、記録が引用した条文を、リポジトリに置いた仕様の写しと一字一句照らし合わせます。
 それまでは RFC の写しだけを読めたので、OpenID Foundation のテキスト版を写しに足し、名前から写しのファイルを引けるようにしました。
 
-```js title="apps/ledger/scripts/lint-ledger.mjs"
+```js title="apps/ledger/scripts/lint-ledger.mjs（PR #295 の時点の抜粋）"
 export const SPEC_FILES = {
   'OIDC Core 1.0': 'openid-connect-core-1_0.txt',
 };
@@ -173,6 +173,7 @@ export function specFileOf(name) {
 ```
 
 写しは `apps/ledger/specs/openid-connect-core-1_0.txt` にあります。
+いまは、仕様の名前と写しの対応を `apps/ledger/specs.mjs` の `SPECS` にまとめ、検査と台帳のサイトの両方がそこから引きます。
 
 ### リリース
 
@@ -211,3 +212,4 @@ core の版を上げるので、リリース契約に従い、core と組み合�
 
 - PR #295 で、テスト、Conformance の 3 つのプラン、仕様の写し、changeset を足した。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、対応の「実装の計画」の項目 6 から 9 と、PR #295 の差分から、このページを書き起こした。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 で、仕様の名前と写しの対応が `apps/ledger/specs.mjs` へ移ったので、検査のコードの抜粋を PR #295 の時点のものと明記した。実装は変えていない。

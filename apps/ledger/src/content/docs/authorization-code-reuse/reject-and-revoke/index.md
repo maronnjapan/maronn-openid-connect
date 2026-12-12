@@ -76,6 +76,16 @@ export async function validateAuthorizationCodeUnused(
 失効は、その前の `if` の中にあります。
 リゾルバに `revokeTokensByGrantId()` があるときだけ呼び、無ければ拒否だけをします。
 
+この 2 つの段は、RFC 6749 が認可コードの説明に書いた、次の文にあたります。
+拒否が最後の `validateAuthorizationCodeNotUsed()` に、失効が `if` の中の呼び出しにあたります。
+
+> If an authorization code is used more than
+> once, the authorization server MUST deny the request and SHOULD
+> revoke (when possible) all tokens previously issued based on
+> that authorization code.
+>
+> — RFC 6749 §4.1.2
+
 ### 失効は、リゾルバの任意のメソッドに依る
 
 `revokeTokensByGrantId()` は、リゾルバのインターフェースで任意（`?`）になっています。
@@ -109,7 +119,7 @@ CLI が生成する OP のリゾルバは、このメソッドを実装してい
 
 この方針の下にあるケースは 1 つです。
 
-1. [認可コードが 2 回使われたとき](./authorization-code-used-twice/)：上のコードの `if (authCodeResolver.revokeTokensByGrantId)` にあたる判断です。仕様は、拒否を MUST で、失効を SHOULD で定めています。いまのままにするか、失効を必須にするか、失効をやめるかを比べています。まだ合意していないので、合意するまでは、いまの実装を変えません。
+1. [認可コードが 2 回使われたとき](./authorization-code-used-twice/)：上のコードの `if (authCodeResolver.revokeTokensByGrantId)` にあたる判断です。上に引いた文のとおり、拒否は MUST、失効は SHOULD です。いまのままにするか、失効を必須にするか、失効をやめるかを比べています。まだ合意していないので、合意するまでは、いまの実装を変えません。
 
 ## 合意
 
@@ -120,3 +130,4 @@ CLI が生成する OP のリゾルバは、このメソッドを実装してい
 ## 経緯
 
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、対応の「実装の計画」の項目 2 から 4 と、いまのコードから、このページを書き起こした。実装は台帳より前からあり、変えていない。
+- 根拠に原文を示すようにした PR #307 で、失効と拒否のコードの下に、それが実装する RFC 6749 §4.1.2 の文を引き、検討事項の言い換えをその引用に寄せた。実装は変えていない。

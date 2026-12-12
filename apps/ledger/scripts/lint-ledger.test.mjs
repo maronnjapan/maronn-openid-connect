@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { lintLedger, lintRepository, markdownHeadingNumbers, normalize, sectionText, specFileOf, specLines, specSections } from './lint-ledger.mjs';
+import {
+  lintLedger,
+  lintRepository,
+  markdownHeadingNumbers,
+  normalize,
+  ownSectionText,
+  sectionText,
+  sectionsHolding,
+  specFileOf,
+  specLines,
+  specSections,
+} from './lint-ledger.mjs';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const WORK_PATH = 'apps/ledger/src/content/docs/code-reuse/index.md';
@@ -568,16 +579,23 @@ describe('lintLedger', () => {
       assert.deepEqual(rules(record({ specs: '[FAPI 2.0 Security Profile §2.1.2]' }, elsewhere), context), ['quote-not-in-spec']);
     });
 
-    it('accepts a quotation from a subsection of the section named', () => {
+    it('accepts a quotation that names the subsection holding it', () => {
+      const body = BODY.replace('— RFC 9999 §1', '— RFC 9999 §2.1').replace('The server MUST\n> deny the request.', 'Refresh tokens are long-lived.');
+      assert.deepEqual(rules(record({ specs: '[RFC 9999 §2.1]' }, body)), []);
+    });
+
+    it('rejects a quotation that names a section above the one holding it, so the link goes to the words', () => {
       const body = BODY.replace('— RFC 9999 §1', '— RFC 9999 §2').replace('The server MUST\n> deny the request.', 'Refresh tokens are long-lived.');
-      assert.deepEqual(rules(record({ specs: '[RFC 9999 §2]' }, body)), []);
+      const violations = lintLedger([{ path: WORK_PATH, source: work() }, { path: PLAN_PATH, source: plan() }, { path: PATH, source: record({ specs: '[RFC 9999 §2]' }, body) }], CONTEXT);
+      assert.deepEqual(violations.map(({ rule }) => rule), ['quote-not-in-spec']);
+      assert.match(violations[0].message, /RFC 9999 §2\.1/);
     });
 
     it('rejects a quotation that is in the spec but not in the section named', () => {
       const moved = record({ specs: '[RFC 9999 §3]' }, BODY.replace('— RFC 9999 §1', '— RFC 9999 §3'));
       const violations = lintLedger([{ path: WORK_PATH, source: work() }, { path: PLAN_PATH, source: plan() }, { path: PATH, source: moved }], CONTEXT);
       assert.deepEqual(violations.map(({ rule }) => rule), ['quote-not-in-spec']);
-      assert.match(violations[0].message, /not in §3/);
+      assert.match(violations[0].message, /in RFC 9999 §1, not in the text of §3/);
     });
 
     it('rejects a quotation whose words differ from the spec', () => {
@@ -596,8 +614,51 @@ describe('lintLedger', () => {
     it('rejects a quotation from a spec the repository keeps no copy of', () => {
       const body = BODY.replace('— RFC 9999 §1', '— OIDC Core 1.0 §3.1.3.2');
       assert.deepEqual(rules(record({ specs: '[OIDC Core 1.0 §3.1.3.2]' }, body)), ['spec-copy-missing']);
-      const unnamed = BODY.replace('— RFC 9999 §1', '— JARM §2.3');
-      assert.deepEqual(rules(record({ specs: '[JARM §2.3]' }, unnamed)), ['spec-copy-missing']);
+      const unnamed = BODY.replace('— RFC 9999 §1', '— OAuth 2.1 §4.1.2');
+      assert.deepEqual(rules(record({ specs: '[OAuth 2.1 §4.1.2]' }, unnamed)), ['spec-copy-missing']);
+    });
+
+    it('requires each spec of a case to name a section', () => {
+      assert.deepEqual(rules(record({ specs: '[RFC 9999]' }, BODY.replace('— RFC 9999 §1', '— RFC 9999'))), ['specs', 'quote-source']);
+    });
+  });
+
+  describe('the words of a spec on every page', () => {
+    const QUOTE = '> The server MUST deny the request.\n>\n> — RFC 9999 §1';
+
+    it('checks a quotation outside the rationale word for word, in a work, a plan or a case', () => {
+      const background = (quote) => WORK_BODY.replace('漏れた認可コードで、トークンを取らせないため。', `漏れた認可コードで、トークンを取らせないため。\n\n${quote}`);
+      assert.deepEqual(workRules(work({}, background(QUOTE))), []);
+      assert.deepEqual(workRules(work({}, background(QUOTE.replace('deny', 'refuse')))), ['quote-not-in-spec']);
+      assert.deepEqual(workRules(work({}, background('> The server MUST deny the request.'))), ['quote-source']);
+      assert.deepEqual(planRules(plan({}, PLAN_BODY.replace('core が拒否する。', `core が拒否する。\n\n${QUOTE.replace('§1', '§3')}`))), ['quote-not-in-spec']);
+      assert.deepEqual(rules(record({}, BODY.replace('拒否する。\n', `拒否する。\n\n${QUOTE}\n`))), []);
+    });
+
+    it('leaves the words of a person under ## 合意 as they are', () => {
+      assert.deepEqual(workRules(work({}, WORK_BODY.replace('人の確認はまだです。', '> この形でよい。'))), []);
+    });
+
+    it('rejects text that names a section of a spec without a quotation of it on the page', () => {
+      const named = WORK_BODY.replace('漏れた認可コードで、トークンを取らせないため。', 'RFC 9999 §1 が拒否を定めている。');
+      assert.deepEqual(workRules(work({}, named)), ['spec-not-shown']);
+      assert.deepEqual(workRules(work({}, named.replace('定めている。', `定めている。\n\n${QUOTE}`))), []);
+      assert.deepEqual(workRules(work({}, named.replace('RFC 9999 §1', '§1'))), ['spec-not-shown']);
+      assert.deepEqual(workRules(work({}, named.replace('RFC 9999 §1', 'RFC 9999 §2').replace('定めている。', `定めている。\n\n${QUOTE.replace('The server MUST deny the request.', 'Refresh tokens are long-lived.').replace('§1', '§2.1')}`))), []);
+    });
+
+    it('rejects text that says how strongly a spec requires something without the clause that says it', () => {
+      const strength = WORK_BODY.replace('漏れた認可コードで、トークンを取らせないため。', '仕様は拒否を MUST で定めている。');
+      assert.deepEqual(workRules(work({}, strength)), ['spec-not-shown']);
+      assert.deepEqual(workRules(work({}, strength.replace('定めている。', `定めている。\n\n${QUOTE}`))), []);
+      assert.deepEqual(workRules(work({}, strength.replace('MUST', 'SHOULD').replace('定めている。', `定めている。\n\n${QUOTE}`))), ['spec-not-shown']);
+    });
+
+    it('leaves code, the history and the targets of links alone', () => {
+      const elsewhere = WORK_BODY
+        .replace('漏れた認可コードで、トークンを取らせないため。', '漏れた認可コードで、トークンを取らせないため（`RFC 9999 §1 MUST`）。\n\n```ts title="a.ts"\n// RFC 9999 §2 SHOULD\n```\n\n[認可コード](https://example.com/#§3)を見る。')
+        .replace('- 足した。', '- RFC 9999 §3 の MUST を足した。');
+      assert.deepEqual(workRules(work({}, elsewhere)), []);
     });
   });
 
@@ -634,11 +695,12 @@ describe('lintLedger', () => {
 });
 
 describe('reading a spec copy', () => {
-  it('names the copy of an RFC by its number, and of another spec by SPEC_FILES', () => {
+  it('names the copy of an RFC by its number, and of another spec by the list in specs.mjs', () => {
     assert.equal(specFileOf('RFC 6749'), 'rfc6749.txt');
     assert.equal(specFileOf('OIDC Core 1.0'), 'openid-connect-core-1_0.txt');
     assert.equal(specFileOf('FAPI 2.0 Security Profile'), 'fapi-security-profile-2_0-final.md');
-    assert.equal(specFileOf('JARM'), undefined);
+    assert.equal(specFileOf('JARM'), 'oauth-v2-jarm.txt');
+    assert.equal(specFileOf('OAuth 2.1'), undefined);
   });
 
   it('drops the page footer and header', () => {
@@ -652,6 +714,13 @@ describe('reading a spec copy', () => {
     assert.ok(!lines.some((line) => line.includes('[Page') || line.includes('Example Spec 1.0')));
     assert.ok(lines[0].startsWith('Final'));
     assert.ok(lines.includes('   A page of its own.'));
+  });
+
+  it('finds the sections whose own text holds the words, without their subsections', () => {
+    const lines = specLines(RFC);
+    assert.deepEqual(sectionsHolding(lines, normalize('Refresh tokens are long-lived.')), ['2.1']);
+    assert.doesNotMatch(ownSectionText(lines, '2'), /Refresh tokens/);
+    assert.deepEqual(sectionsHolding(lines, 'nowhere'), []);
   });
 
   it('takes a section up to the next section of the same or a higher level', () => {
@@ -683,6 +752,13 @@ describe('reading a spec copy', () => {
     assert.match(text, /shall require PKCE/);
     assert.doesNotMatch(text, /Clients shall use PKCE/);
     assert.equal(sectionText(lines, '3', numbers), undefined);
+  });
+
+  it('finds the section of a Markdown copy whose own text holds the words', () => {
+    const { lines, numbers } = specSections('example.md', MMARK);
+    assert.deepEqual(sectionsHolding(lines, normalize('shall only issue sender-constrained access tokens;'), numbers), ['2.1.1']);
+    assert.doesNotMatch(ownSectionText(lines, '2.1', numbers), /sender-constrained/);
+    assert.equal(ownSectionText(lines, '3', numbers), undefined);
   });
 
   it('reads a plain-text copy by the numbers its headings carry', () => {

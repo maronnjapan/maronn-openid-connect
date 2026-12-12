@@ -120,7 +120,7 @@ export function newWork({ title, started }) {
     '',
     '## 背景',
     '',
-    'TODO: なぜするかを書く。きっかけ、関わる仕様、いま困っていること。',
+    'TODO: なぜするかを書く。きっかけ、関わる仕様、いま困っていること。仕様の定めに触れるときは、言い換えだけで済ませず、条文の原文を引用し、最後の行を `— RFC 6749 §4.1.2` で閉じる。',
     '',
     `## ${PLANS_HEADING}`,
     '',
@@ -187,7 +187,7 @@ export function newCase({ title, assessment, specs }) {
   const quotes = specs.flatMap((spec) => [
     `${WHY_QUOTED}：TODO 実装のどの部分を決めるために、${spec} を読むのかを書く。`,
     '',
-    `> TODO: ${spec} の条文を、仕様の写しから一字一句そのまま引く。`,
+    `> TODO: ${spec} の条文を、仕様の写しから一字一句そのまま引く。文の途中で切らず、文の全体を引く。`,
     '>',
     `> — ${spec}`,
     '',

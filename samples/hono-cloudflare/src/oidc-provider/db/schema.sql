@@ -57,24 +57,33 @@ CREATE TABLE IF NOT EXISTS clients (
 -- Client_auth: a method the client may authenticate with at the token
 -- endpoint. A public client has none. A confidential client has one row per
 -- method it may use: client_secret_basic, client_secret_post, private_key_jwt,
--- or several of them. The rows of the secret methods carry the client's one
--- secret in client_secrets, because a client has one client_secret (RFC 7591
--- §2). A private_key_jwt row has no secret: its client assertion (OIDC Core
--- 1.0 §9) is verified with the client_jwks keys of the private_key_jwt
--- purpose, or the keys of clients.jwks_uri.
+-- tls_client_auth, self_signed_tls_client_auth, or several of them. The rows
+-- of the secret methods carry the client's one secret in client_secrets,
+-- because a client has one client_secret (RFC 7591 §2). A private_key_jwt row
+-- has no secret: its client assertion (OIDC Core 1.0 §9) is verified with the
+-- client_jwks keys of the private_key_jwt purpose, or the keys of
+-- clients.jwks_uri. The rows of the two methods of mutual TLS (RFC 8705 §2)
+-- have no secret either: the client authenticates with the client certificate
+-- of its request (the mtls extension), a self_signed_tls_client_auth client
+-- with a certificate in the x5c of its client_jwks keys of the
+-- self_signed_tls_client_auth purpose, or of the keys of clients.jwks_uri.
+-- A database created before the two methods of mutual TLS were added keeps
+-- the CHECK without them: create client_auths and client_secrets again to
+-- register such a client (the README of the CLI has the statements).
 CREATE TABLE IF NOT EXISTS client_auths (
   id               TEXT PRIMARY KEY,
   client_id        TEXT NOT NULL REFERENCES clients (id) ON DELETE CASCADE,
   client_auth_type VARCHAR(1000) NOT NULL
-    CHECK (client_auth_type IN ('client_secret_basic', 'client_secret_post', 'private_key_jwt')),
+    CHECK (client_auth_type IN ('client_secret_basic', 'client_secret_post', 'private_key_jwt', 'tls_client_auth', 'self_signed_tls_client_auth')),
   UNIQUE (id, client_auth_type)
 );
 CREATE INDEX IF NOT EXISTS client_auths_client_id_idx ON client_auths (client_id);
 
 -- Client_secret: the secret of a client_secret_basic / client_secret_post
 -- row. client_auth_type is part of the foreign key, so it always equals the
--- type of its client_auths row, and its CHECK keeps a private_key_jwt row from
--- having a secret. secret is the hash from hashClientSecret().
+-- type of its client_auths row, and its CHECK keeps a row of a method without
+-- a secret (private_key_jwt, the methods of mutual TLS) from having one.
+-- secret is the hash from hashClientSecret().
 CREATE TABLE IF NOT EXISTS client_secrets (
   id               TEXT PRIMARY KEY,
   client_auth_type VARCHAR(1000) NOT NULL

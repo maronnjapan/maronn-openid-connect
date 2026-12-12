@@ -108,7 +108,15 @@ describe('buildDiscoveryMetadata', () => {
         authorization_response_iss_parameter_supported: true,
         claims_parameter_supported: true,
         claim_types_supported: ['normal'],
-        token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'],
+        // RFC 8705 §2.1.1 / §2.2.1: the mtls feature adds tls_client_auth and self_signed_tls_client_auth to the methods of the base.
+        token_endpoint_auth_methods_supported: [
+          'client_secret_basic',
+          'client_secret_post',
+          'private_key_jwt',
+          'none',
+          'tls_client_auth',
+          'self_signed_tls_client_auth',
+        ],
         // OIDC Discovery 1.0 §3 / RFC 8414 §2: the algs of private_key_jwt (OIDC Core 1.0 §9), without none.
         token_endpoint_auth_signing_alg_values_supported: ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512'],
       });

@@ -11,6 +11,7 @@ import {
   fetchClientJwkSet,
   isClientJwksUriError,
   parseClientJwkSet,
+  readJwkCertificateChain,
   resolveClientJwksTtlSeconds,
   validateClientJwksUri,
   withClientJwksUriKeys,
@@ -275,6 +276,27 @@ describe('parseClientJwkSet', () => {
     });
   });
 
+  // RFC 7517 §4.7 / RFC 8705 §2.2.2: a self-signed certificate client conveys its certificates in x5c.
+  it('should keep the x5c of a key when it is an array of base64 certificates', () => {
+    const jwks = parseClientJwkSet({
+      keys: [rsaKey({ kid: 'rsa-1', x5c: ['MIIBcert+/one==', 'MIIBissuer'] }), ecKey({ kid: 'ec-1', x5c: ['MIIBec'] })],
+    });
+
+    expect(jwks.keys.map((key) => key.x5c)).toEqual([['MIIBcert+/one==', 'MIIBissuer'], ['MIIBec']]);
+  });
+
+  it.each([
+    ['a base64url certificate', ['MIIB-_cert']],
+    ['an empty array', []],
+    ['an empty certificate', ['']],
+    ['a certificate that is not a string', [42]],
+    ['a string instead of an array', 'MIIBcert'],
+  ])('should keep the key and leave out an x5c that is %s', (_name, x5c) => {
+    const jwks = parseClientJwkSet({ keys: [rsaKey({ kid: 'rsa-1', x5c })] });
+
+    expect(jwks).toEqual({ keys: [{ kty: 'RSA', kid: 'rsa-1', use: 'sig', alg: 'RS256', n: rsaN, e: 'AQAB' }] });
+  });
+
   // D-13 / RFC 8725 §3.1: use and alg are OPTIONAL (RFC 7517 §4.2 / §4.4); the
   // normalized key carries the one alg it may be used with.
   it('should add use sig and the alg of the key when the key has neither', () => {
@@ -393,6 +415,34 @@ describe('parseClientJwkSet', () => {
         new ClientJwksUriError('the jwks_uri JWK Set has more than 1 keys'),
       );
     });
+  });
+});
+
+// RFC 7517 §4.7: x5c is an array of base64 (not base64url) DER certificates.
+describe('readJwkCertificateChain', () => {
+  it('should return a copy of an array of base64 certificates', () => {
+    const x5c = ['MIIBcert+/one==', 'MIIBissuer='];
+
+    const chain = readJwkCertificateChain(x5c);
+
+    expect(chain).toEqual(x5c);
+    expect(chain).not.toBe(x5c);
+  });
+
+  it.each([
+    ['undefined', undefined],
+    ['null', null],
+    ['a string', 'MIIBcert'],
+    ['an object', { 0: 'MIIBcert' }],
+    ['an empty array', []],
+    ['an array with an empty string', ['MIIBcert', '']],
+    ['an array with a number', ['MIIBcert', 1]],
+    ['a base64url certificate', ['MIIB-cert']],
+    ['a certificate with whitespace', ['MIIB cert']],
+    ['a certificate with three padding characters', ['MIIBcert===']],
+    ['a PEM certificate', ['-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----']],
+  ])('should return undefined for %s', (_name, value) => {
+    expect(readJwkCertificateChain(value)).toBeUndefined();
   });
 });
 

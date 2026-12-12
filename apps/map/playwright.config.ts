@@ -14,12 +14,17 @@ import { defineConfig, devices } from '@playwright/test';
  * Durable Objects empty: their storage (`--persist-to`) is under the output
  * directory, which Playwright empties before it starts the Worker. Both are
  * under .wrangler/, which git ignores.
+ *
+ * MAP_E2E_CHROMIUM names the Chromium to launch in place of the one
+ * `playwright install` downloads, for a machine that cannot download that
+ * build but has a Chromium of its own (a container, a sandbox).
  */
 
 const host = '127.0.0.1';
 const port = Number(process.env.MAP_E2E_PORT ?? '8787');
 const baseURL = `http://${host}:${port}`;
 const outputDir = '.wrangler/e2e/test-results';
+const chromium = process.env.MAP_E2E_CHROMIUM;
 
 for (const built of ['dist/index.html', '../../packages/live-op/dist/live-op.js']) {
   if (!existsSync(new URL(built, import.meta.url))) throw new Error(`apps/map/${built} is missing: run pnpm run build:map before the map's E2E tests`);
@@ -56,7 +61,11 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 960 } },
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 960 },
+        ...(chromium ? { launchOptions: { executablePath: chromium } } : {}),
+      },
     },
   ],
 });

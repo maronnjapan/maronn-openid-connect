@@ -27,6 +27,11 @@ export const SPECS = {
     page: 'https://openid.net/specs/openid-financial-api-part-2-1_0.html',
     section: (number) => `rfc.section.${number}`,
   },
+  'FAPI 2.0 Security Profile': {
+    file: 'fapi-security-profile-2_0-final.md',
+    page: 'https://openid.net/specs/fapi-security-profile-2_0-final.html',
+    section: (number) => (/^[A-Z]/.test(number) ? `appendix-${number}` : `section-${number}`),
+  },
   'WAG draft-02': {
     file: 'draft-carleton-workload-authz-grant-02.txt',
     page: 'https://www.ietf.org/archive/id/draft-carleton-workload-authz-grant-02.html',

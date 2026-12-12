@@ -26,6 +26,7 @@ import { ciba } from './ciba/feature.js';
 import { jwtIntrospectionResponse } from './jwt-introspection-response/feature.js';
 import { rpInitiatedLogout } from './rp-initiated-logout/feature.js';
 import { dynamicClientRegistration } from './dynamic-client-registration/feature.js';
+import { dpop } from './dpop/feature.js';
 
 export const features: readonly Feature[] = [
   pkce,
@@ -46,4 +47,5 @@ export const features: readonly Feature[] = [
   jwtIntrospectionResponse,
   rpInitiatedLogout,
   dynamicClientRegistration,
+  dpop,
 ];

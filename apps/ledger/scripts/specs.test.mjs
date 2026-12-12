@@ -30,6 +30,8 @@ describe('specUrlOf', () => {
     assert.equal(specUrlOf('JARM §2.3.1'), 'https://openid.net/specs/oauth-v2-jarm.html#section-2.3.1');
     assert.equal(specUrlOf('JARM §A'), 'https://openid.net/specs/oauth-v2-jarm.html#appendix-A');
     assert.equal(specUrlOf('FAPI 1.0 Advanced §5.2.2'), 'https://openid.net/specs/openid-financial-api-part-2-1_0.html#rfc.section.5.2.2');
+    assert.equal(specUrlOf('FAPI 2.0 Security Profile §5.3.2.1'), 'https://openid.net/specs/fapi-security-profile-2_0-final.html#section-5.3.2.1');
+    assert.equal(specUrlOf('FAPI 2.0 Security Profile §A'), 'https://openid.net/specs/fapi-security-profile-2_0-final.html#appendix-A');
   });
 
   it('returns nothing for a spec it does not know', () => {
@@ -42,6 +44,7 @@ describe('specNameBefore', () => {
     assert.equal(specNameBefore('拒否は RFC 6749 '), 'RFC 6749');
     assert.equal(specNameBefore('検証を定める OIDC Core 1.0 '), 'OIDC Core 1.0');
     assert.equal(specNameBefore('JARM '), 'JARM');
+    assert.equal(specNameBefore('求めるのは FAPI 2.0 Security Profile '), 'FAPI 2.0 Security Profile');
   });
 
   it('returns nothing when the section stands alone', () => {
@@ -52,7 +55,7 @@ describe('specNameBefore', () => {
 
 describe('the copies of the specs', () => {
   const readme = readFileSync(new URL('README.md', SPECS_DIRECTORY), 'utf8');
-  const copies = readdirSync(SPECS_DIRECTORY).filter((file) => file.endsWith('.txt'));
+  const copies = readdirSync(SPECS_DIRECTORY).filter((file) => file.endsWith('.txt') || (file.endsWith('.md') && file !== 'README.md'));
 
   it('keeps a copy of every spec of the list, named in specs/README.md', () => {
     for (const [name, { file }] of Object.entries(SPECS)) {

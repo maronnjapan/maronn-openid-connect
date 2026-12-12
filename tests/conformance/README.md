@@ -5,7 +5,7 @@ OpenID Foundation Conformance Suiteを実行するためのものです。
 
 ## 対象のテストプラン
 
-OpenID Connect Core の認定プランのうち、次の8つを実行できます。
+OpenID Connect Core の認定プランのうち次の8つと、FAPI 2.0 Security Profile のプランを1つ実行できます。
 
 | プラン | コマンド | OIDF テストプラン |
 |---|---|---|
@@ -17,12 +17,14 @@ OpenID Connect Core の認定プランのうち、次の8つを実行できま�
 | Form Post Basic OP | `pnpm run conformance:formpost-basic-op` | `oidcc-formpost-basic-certification-test-plan[server_metadata=discovery][client_registration=static_client]` |
 | Form Post Implicit OP | `pnpm run conformance:formpost-implicit-op` | `oidcc-formpost-implicit-certification-test-plan[server_metadata=discovery][client_registration=static_client]` |
 | Form Post Hybrid OP | `pnpm run conformance:formpost-hybrid-op` | `oidcc-formpost-hybrid-certification-test-plan[server_metadata=discovery][client_registration=static_client]` |
+| FAPI 2.0 Security Profile OP（private_key_jwt + DPoP） | `pnpm run conformance:fapi2-op` | `fapi2-security-profile-final-test-plan[openid=openid_connect][client_auth_type=private_key_jwt][sender_constrain=dpop][fapi_profile=plain_fapi]` |
 
 Basic OP、Implicit OP、Hybrid OP は、選択したサンプルOPが OpenID Connect Conformance Profiles の static client profile を満たすかを確認します。
 Dynamic OP は、Suite が自分でクライアントを動的登録し（RFC 7591）、そのクライアントが private_key_jwt で認証するプロファイルです。
 Config OP は、discovery の文書と JWKS だけを確認します。
 Form Post Basic OP、Form Post Implicit OP、Form Post Hybrid OP は、Basic OP、Implicit OP、Hybrid OP の module を `response_mode=form_post` で実行するプランで、Form Post OP の認定に使います。
 Dynamic OP の認定は、Basic OP、Implicit OP、Config OP への適合を前提とします。
+FAPI 2.0 Security Profile OP は、クライアントが private_key_jwt で認証し、アクセストークンを DPoP の鍵に束縛する組み合わせのプランです（[FAPI 2.0 Security Profile OP](#fapi-20-security-profile-op)）。
 Suite本体は公式のprebuilt Docker imageを使い、公式の `run-test-plan.py` runner scriptで実行します。
 
 ## Implicit OP
@@ -179,6 +181,90 @@ OP は、core の `mergeRequestObjectParams()` が Request Object の値で上�
 Suite は `CheckCallbackHttpMethodIsPost`、`CheckCallbackContentTypeIsFormUrlEncoded`、`ValidateIssIfPresentInAuthorizationResponse`（`code` では `RejectAuthCodeInUrlQuery` も）を FAILURE にし、POST の本文に認可レスポンスが無いので module を INTERRUPTED で止めていました。
 Basic OP、Implicit OP、Hybrid OP のプランでは既定のモードがそのまま正しい応答なので、この違いは表に出ませんでした。
 
+## FAPI 2.0 Security Profile OP
+
+FAPI 2.0 Security Profile のプラン（Suite の `FAPI2SPFinalTestPlan`）を、クライアント認証が private_key_jwt、送信者制約が DPoP の組み合わせで実行します。
+このプランは、まだ Suite で実行していません（[FAPI 2.0 Security Profile OP（未実行）](#fapi-20-security-profile-op未実行)）。
+下の内容は、Suite のソース（`openid/conformance-suite` の master、`dd82c6d9`）を読んで決めたものです。
+
+### バリアント
+
+テストプランの文字列には、試験者が選ぶ `openid`、`client_auth_type`、`sender_constrain`、`fapi_profile` だけを付けます。
+`fapi_request_method=unsigned` と `fapi_response_mode=plain_response` はプラン自身が決めるので、Dynamic OP と同じく、重ねて指定しません。
+`authorization_request_type`（`simple`）と `grant_management`（`disabled`）は、Suite の既定値のままです。
+
+### OP の設定
+
+このプランを動かせるサンプルは、`--enable par` と `--enable dpop` で生成している `hono-cloudflare` だけです。
+ほかのサンプルを選ぶと、`create-op-config.mjs` がエラーにします。
+
+`run-op.sh` は、このプランのときだけ、サンプルOPのコンテナに `OIDC_FAPI2_SECURITY_PROFILE=1` を渡します。
+`samples/hono-cloudflare/src/app.ts` は、この変数が `1` のとき、次のように起動します。
+
+| 設定 | 値 | FAPI 2.0 Security Profile の要求 |
+|---|---|---|
+| `requireIssuerAsClientAssertionAudience` | `true` | クライアントアサーションの `aud` は issuer の文字列だけを受け付ける（§5.3.2.1） |
+| `requireSenderConstrainedAccessTokens` | `true` | 送信者制約のあるアクセストークンだけを発行する（§5.3.2.1） |
+| `requireConfidentialClients` | `true` | 機密クライアントだけを受け付ける（§5.3.2.1） |
+| `parConfig.requirePushedAuthorizationRequests` | `true` | PAR を通した認可リクエストだけを受け付ける（§5.3.2.2） |
+| `authorizationCodeTtl` | `60` | 認可コードの有効期間は 60 秒まで（§5.3.2.1） |
+| `refreshTokenRotationEnabled` | `false` | リフレッシュトークンをローテーションしない（§5.3.2.1） |
+| ID Token の署名鍵 | RS256 の鍵の隣に ES256 の鍵 | PS256、ES256、EdDSA のどれかで署名する（§5.4） |
+
+この変数を設定しないとき（ほかのプラン、E2E、通常の起動）は、どれも変わりません。
+このプランは unsigned の Request Object を送らないので、`OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT` の既定を `0` に、PKCE 無しの認可コードも使わないので、`OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW` の既定を `0` にします。
+
+### クライアント
+
+`create-op-config.mjs` は、OP に次の static client を2つ登録します。
+
+- `clientId`：`oidf-fapi2-client`、`oidf-fapi2-client-2`
+- `tokenEndpointAuthMethods`：`private_key_jwt`。`keys` の `private_key_jwt` の用途に、クライアントごとの ES256 の公開鍵を登録する
+- `tokenEndpointAuthSigningAlg` と `idTokenSignedResponseAlg`：`ES256`
+- `grantTypes`：`authorization_code`、`refresh_token`。`responseTypes`：`code`
+
+Suite の設定の `client` と `client2` には、同じ鍵の秘密鍵（`jwks`）と `dpop_signing_alg: ES256` を書きます。
+Suite は、この秘密鍵でクライアントアサーションに署名し、DPoP の鍵は module ごとに自分で作ります。
+鍵はローカルと CI の Docker の実行だけに使う使い捨てのもので、本番の秘密情報ではありません。
+`resource.resourceUrl` は UserInfo エンドポイントです。
+
+クライアントに `dpop_bound_access_tokens` は登録しません。
+クライアントごとの登録ではなく、OP の設定（`requireSenderConstrainedAccessTokens`）が束縛の無いトークンリクエストを拒否することを、この実行で確かめるためです。
+`fapi2-security-profile-final-ensure-holder-of-key-required` は、DPoP proof の無いトークンリクエストへのエラーとして、400 の `invalid_request`、`invalid_grant`、`invalid_dpop_proof` を受け付けます（Suite の `CheckTokenEndpointReturnedInvalidRequestGrantOrDPopProofError`）。
+OP は、この設定で `invalid_request` を返します。
+`dpop_bound_access_tokens` を登録したクライアントには `invalid_dpop_proof` を返し、これも module が受け付けるエラーです。
+
+### module
+
+この組み合わせに当たる module は53個です（`FAPI2MessageSigningFinalTestPlan.testModules` から、`FAPI2SPFinalTestPlan` が外すものと、`@VariantNotApplicable` と `@VariantApplicableOnly` でこのバリアントに当たらないものを除いた数）。
+
+| 種類 | 数 | module |
+|---|---|---|
+| 自動 | 46 | 下の3種類のほか |
+| 想定どおりの SKIPPED | 2 | `fapi2-security-profile-final-ensure-holder-of-key-required-at-non-alias-token-endpoint`（OP が `mtls_endpoint_aliases` にトークンエンドポイントを出さない）、`fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails`（クライアントの鍵が RSA でない） |
+| screenshot 提出 | 4 | `fapi2-security-profile-final-ensure-unsigned-authorization-request-without-using-par-fails`、`fapi2-security-profile-final-par-attempt-reuse-request_uri`、`fapi2-security-profile-final-par-attempt-to-use-expired-request_uri`、`fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client` |
+| 人がログイン画面で待つ | 1 | `fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds` |
+
+SKIPPED の2つは `expected-skips.json` に書きます。
+screenshot 提出の4つでは、OP がリダイレクトせずに error page を表示します。
+PAR を通していない認可リクエスト（`invalid_request`）と、使用済み、期限切れ、別のクライアントの `request_uri`（`invalid_request_uri`）からは、検証済みの `redirect_uri` が得られないためです（RFC 9126 §4）。
+最後の1つは、同じ `request_uri` で認可エンドポイントを2回開き、1回目ではログインせず、2回目でログインする module です。
+OP は `request_uri` を、認可エンドポイントで最初に受け取ったときに使用済みにするので、2回目は error page になります。
+FAPI 2.0 Security Profile §5.3.2.2 の Note 3 は、`request_uri` を使用済みにするのを認可が終わる時点にすることを勧めていて、Suite はこの module の結果を WARNING にします。
+`CONFORMANCE_SKIP_MANUAL_REVIEW=1` は、この5つを除いた48個を実行します。
+
+`fapi2-security-profile-final-user-rejects-authentication` では、利用者が認可を拒否します。
+`create-op-config.mjs` は、Suite の設定の `override` に、この module だけの browser automation を書きます。
+`otheruser` でログインし、同意画面で Deny を押します。
+OP は、同じクライアントに同意済みの利用者には同意画面を出しません。
+`testuser` は前の module で2つのクライアントに同意しているので、同意したことのない `otheruser` を使います。
+
+### TLS
+
+`fapi2-security-profile-final-ensure-holder-of-key-required` は、OP の各エンドポイントに TLS 1.2 で接続し、BCP 195（RFC 9325 §4.2）が勧める暗号スイートのほかを受け付けると FAILURE にします（FAPI 2.0 Security Profile §5.2.2）。
+そのため `nginx/op-tls.conf` は、TLS 1.2 の暗号スイートを、`ECDHE-ECDSA-AES128-GCM-SHA256`、`ECDHE-RSA-AES128-GCM-SHA256`、`ECDHE-ECDSA-AES256-GCM-SHA384`、`ECDHE-RSA-AES256-GCM-SHA384` の4つに絞っています。
+この設定はどのプランにも掛かります。
+
 ## ローカル実行
 
 ### 前提条件
@@ -223,6 +309,12 @@ pnpm run conformance:formpost-implicit-op
 pnpm run conformance:formpost-hybrid-op
 ```
 
+FAPI 2.0 Security Profile OP のプランは次のコマンドで実行します。
+
+```bash
+pnpm run conformance:fapi2-op
+```
+
 ランナーは公式のprebuilt Conformance Suite imageを使い、サンプルOPをHTTPSリバース
 プロキシの後ろで起動します。そのうえで、SuiteのコールバックURLに合わせたstatic
 client metadata（Dynamic OP と Config OP では空）を生成し、結果ZIPを `tests/conformance/results/` に出力します。
@@ -265,19 +357,20 @@ CONFORMANCE_SAMPLE_APP=nextjs-vercel pnpm run conformance:basic-op
 
 ### 環境変数
 
-- `CONFORMANCE_PLAN`: `basic`、`implicit`、`hybrid`、`dynamic`、`config`、`formpost-basic`、`formpost-implicit`、`formpost-hybrid` のいずれか。`pnpm run conformance:<plan>-op` は、それぞれのプランを `scripts/run-op.sh` の引数で渡します。
-- `CONFORMANCE_SAMPLE_APP`: `hono-cloudflare`, `express-flyio`, `fastify-flyio`, `nextjs-vercel` のいずれか。
+- `CONFORMANCE_PLAN`: `basic`、`implicit`、`hybrid`、`dynamic`、`config`、`formpost-basic`、`formpost-implicit`、`formpost-hybrid`、`fapi2` のいずれか。`pnpm run conformance:<plan>-op` は、それぞれのプランを `scripts/run-op.sh` の引数で渡します。
+- `CONFORMANCE_SAMPLE_APP`: `hono-cloudflare`, `express-flyio`, `fastify-flyio`, `nextjs-vercel` のいずれか。`fapi2` のプランは `hono-cloudflare` だけで実行できます。
 - `CONFORMANCE_SUITE_IMAGE_TAG`: OpenID Foundation image tag。デフォルトは `latest`。
 - `CONFORMANCE_SUITE_REF`: `run-test-plan.py` 用にcloneする `openid/conformance-suite` のGit ref。デフォルトは `master`。
 - `CONFORMANCE_SUITE_PORT`: Conformance Suite HTTPSエンドポイントのhost port。デフォルトは `8443`。
 - `CONFORMANCE_OP_TLS_PORT`: サンプルOP HTTPS proxyのhost port。デフォルトは `3443`。
 - `CONFORMANCE_SKIP_MANUAL_REVIEW`: `1` のとき、manual review が必要な module（下記。Basic OP では3つ、Implicit OP では response type ごとに実行される6個、Hybrid OP では9個、Dynamic OP では screenshot 提出の6個と `oidcc-server-rotate-keys`、Config OP では無し、Form Post OP の3つのプランでは module を実行する元のプランと同じ数）を除いてプランを実行します。CI（`.github/workflows/conformance.yml`）は `1` で実行します。デフォルトはすべての module を実行します。
 - `CONFORMANCE_KEEP_SERVICES=1`: runner終了後もDocker Composeサービスを残す。
-- `CONFORMANCE_ALIAS`: コールバックURLに使うOIDF test alias。デフォルトは `maronn-basic-op`（Implicit OP では `maronn-implicit-op`、Hybrid OP では `maronn-hybrid-op`、Dynamic OP では `maronn-dynamic-op`、Config OP では `maronn-config-op`、Form Post OP の3つのプランでは `maronn-formpost-basic-op`、`maronn-formpost-implicit-op`、`maronn-formpost-hybrid-op`）。
+- `CONFORMANCE_ALIAS`: コールバックURLに使うOIDF test alias。デフォルトは `maronn-basic-op`（Implicit OP では `maronn-implicit-op`、Hybrid OP では `maronn-hybrid-op`、Dynamic OP では `maronn-dynamic-op`、Config OP では `maronn-config-op`、Form Post OP の3つのプランでは `maronn-formpost-basic-op`、`maronn-formpost-implicit-op`、`maronn-formpost-hybrid-op`、FAPI 2.0 Security Profile OP では `maronn-fapi2-op`）。
 - `CONFORMANCE_OP_ISSUER`: Compose内でサンプルOPが使うissuer。デフォルトは `https://op-tls:3443`。
 - `CONFORMANCE_SUITE_BASE_URL`: Compose内でcallback URI生成に使うSuite base URL。デフォルトは `https://conformance-nginx:8443`。
 - `OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW`: サンプルOPのBasic OP互換モード。`pnpm run conformance:basic-op`、`pnpm run conformance:hybrid-op`、`pnpm run conformance:dynamic-op`、`pnpm run conformance:formpost-basic-op`、`pnpm run conformance:formpost-hybrid-op` ではデフォルト `1`、`pnpm run conformance:implicit-op`、`pnpm run conformance:config-op`、`pnpm run conformance:formpost-implicit-op` ではデフォルト `0`。
-- `OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT`: サンプルOPで unsigned（`alg:none`）Request Object を受理し、discovery の `request_object_signing_alg_values_supported` に `none` を広告する互換モード。どのプランでもデフォルト `1`（通常利用と E2E では未設定＝署名必須）。`oidcc-unsigned-request-object-...` / `oidcc-ensure-request-object-with-redirect-uri` / `oidcc-request-uri-unsigned` は OP が unsigned 非対応を広告すると skip されるため、conformance run でのみ有効化する。
+- `OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT`: サンプルOPで unsigned（`alg:none`）Request Object を受理し、discovery の `request_object_signing_alg_values_supported` に `none` を広告する互換モード。`fapi2` のほかのプランではデフォルト `1`、`fapi2` ではデフォルト `0`（通常利用と E2E では未設定＝署名必須）。`oidcc-unsigned-request-object-...` / `oidcc-ensure-request-object-with-redirect-uri` / `oidcc-request-uri-unsigned` は OP が unsigned 非対応を広告すると skip されるため、conformance run でのみ有効化する。
+- `OIDC_FAPI2_SECURITY_PROFILE`: サンプルOP（`hono-cloudflare`）を FAPI 2.0 Security Profile の認可サーバーとして起動する設定。`pnpm run conformance:fapi2-op` ではデフォルト `1`、ほかのプランではデフォルト `0`（[FAPI 2.0 Security Profile OP](#fapi-20-security-profile-op) を参照）。
 - `OIDC_SIGNING_KEY_ROTATION_TOKEN`: サンプルOPの `POST /operator/signing-keys/rotate`（OP の署名鍵のローテーション）を呼ぶ Bearer トークン。デフォルトは `conformance-rotation-token`。この実行のためだけの値で、`oidcc-server-rotate-keys` を人手で進めるときに使う（`manual-review-screenshots.md`）。
 - `NODE_EXTRA_CA_CERTS`: `op` サービスに `docker-compose.yml` が渡す、実行用の CA（`.generated/certs/ca.crt`）。上書きしません。
 
@@ -324,11 +417,11 @@ OIDC Core 1.0 §6.1 / RFC 9101 の Request Object module（`oidcc-ensure-request
 
 実行時設定は以下に生成されます。
 
-- `tests/conformance/.generated/<plan>-op-config.json`（`basic-op-config.json`、`implicit-op-config.json`、`hybrid-op-config.json`、`dynamic-op-config.json`、`config-op-config.json`、`formpost-basic-op-config.json`、`formpost-implicit-op-config.json`、`formpost-hybrid-op-config.json`）
+- `tests/conformance/.generated/<plan>-op-config.json`（`basic-op-config.json`、`implicit-op-config.json`、`hybrid-op-config.json`、`dynamic-op-config.json`、`config-op-config.json`、`formpost-basic-op-config.json`、`formpost-implicit-op-config.json`、`formpost-hybrid-op-config.json`、`fapi2-op-config.json`）
 - `tests/conformance/.generated/oidc-clients.json`
 - `tests/conformance/.generated/metadata.json`
 - `tests/conformance/.generated/test-plan.txt`（`run-test-plan.py` に渡すテストプランの文字列）
-- `tests/conformance/.generated/expected-skips.json`（Suite が SKIPPED にしてよい module。Dynamic OP の3つのほかは空）
+- `tests/conformance/.generated/expected-skips.json`（Suite が SKIPPED にしてよい module。Dynamic OP の3つと FAPI 2.0 Security Profile OP の2つのほかは空）
 - `tests/conformance/.generated/certs/`（実行用の CA と、`op-tls`、`conformance-nginx` の証明書）
 
 実行結果は以下に出力されます。
@@ -371,7 +464,7 @@ GitHub Actions workflowは `.github/workflows/conformance.yml` に定義して�
 
 GitHub Actionsの `OpenID Conformance` workflowを選び、以下を指定して実行します。
 
-- `plan`: `basic`、`implicit`、`hybrid`、`dynamic`、`config`、`formpost-basic`、`formpost-implicit`、`formpost-hybrid` のいずれか。デフォルトは `basic`。
+- `plan`: `basic`、`implicit`、`hybrid`、`dynamic`、`config`、`formpost-basic`、`formpost-implicit`、`formpost-hybrid`、`fapi2` のいずれか。デフォルトは `basic`。`fapi2` は `sample_app` が `hono-cloudflare` のときだけ実行できます。
 - `sample_app`: `hono-cloudflare`, `express-flyio`, `fastify-flyio`, `nextjs-vercel` のいずれか。
 - `suite_image_tag`: OpenID Foundation Conformance Suite image tag。通常は `latest`。
 
@@ -392,7 +485,7 @@ Suiteが失敗した場合でも、以下を `oidf-<plan>-op-conformance` artifa
 Pull Requestに `run-conformance` labelが付いている場合もworkflowを実行します。
 Conformance Suiteは重いので通常のPR経路からは外し、必要な変更に対してmaintainerが
 Basic OP checkを要求できるようにしています。
-このときは Basic OP、Implicit OP、Hybrid OP、Dynamic OP、Config OP と、Form Post OP の3つの、8つのプランを、別々のjob（`basic-op`、`implicit-op`、`hybrid-op`、`dynamic-op`、`config-op`、`formpost-basic-op`、`formpost-implicit-op`、`formpost-hybrid-op`）で実行します。
+このときは Basic OP、Implicit OP、Hybrid OP、Dynamic OP、Config OP、Form Post OP の3つと、FAPI 2.0 Security Profile OP の、9つのプランを、別々のjob（`basic-op`、`implicit-op`、`hybrid-op`、`dynamic-op`、`config-op`、`formpost-basic-op`、`formpost-implicit-op`、`formpost-hybrid-op`、`fapi2-op`）で実行します。
 
 PR triggerの対象pathは以下に限定しています。
 
@@ -636,6 +729,19 @@ OP が Request Object の `response_mode` を使うようにした後（`24bf764
 manual review が必要な module は、CI では `CONFORMANCE_SKIP_MANUAL_REVIEW=1` で除いている。
 ほかの3つのサンプルでは、まだ実行していない。
 
+### FAPI 2.0 Security Profile OP（未実行）
+
+`fapi2` のプランは、tests/conformance の構成では、まだ一度も実行していません。
+この構成を書いた環境では Docker のデーモンが動かず、Suite を起動できなかったためです。
+2026-12-06 に、main と同じコードの OP に、別の構成でこのプランを1回実行しています（private_key_jwt + DPoP、53個の module のうち43個が PASSED）。
+そのときに OP の振る舞いで失敗したのは `fapi2-security-profile-final-ensure-invalid-client-assertions-fail` だけで、`requireIssuerAsClientAssertionAudience` がその失敗に対応します。
+
+最初の CI の実行（`plan: fapi2` の手動実行か、`run-conformance` label を付けた Pull Request）で、次を確かめます。
+
+- 53個の module の分類（自動46、想定どおりの SKIPPED 2、screenshot 提出4、人がログイン画面で待つ1）が、実行の結果と合うこと
+- `fapi2-security-profile-final-test-claims-parameter-identity-claims` が、`testuser` のクレームで WARNING を出さないこと
+- TLS 1.2 の暗号スイートを絞った `op-tls` で、ほかの8つのプランがこれまでどおり通ること
+
 ## 実行時間
 
 - `op` サービスは Discovery に応答するまで healthy にならず、`op-tls` と `runner` は healthy になってから起動します。OP が起動しない場合は、約3分で `docker compose up` が失敗します。
@@ -643,6 +749,7 @@ manual review が必要な module は、CI では `CONFORMANCE_SKIP_MANUAL_REVIE
 - OP のデータは `/tmp` に置きます。`hono-cloudflare` の D1 は `OIDC_D1_PERSIST_PATH`、node:sqlite を使う `express-flyio`、`fastify-flyio`、`nextjs-vercel` のデータベースは `OIDC_SQLITE_PATH` で指定します（既定の `.data/oidc.sqlite` は読み取り専用のリポジトリの中なので、OP が起動しません）。
 - manual review が必要な module は screenshot の提出を待つので、`run-test-plan.py` は1つにつき240秒待ってから打ち切ります。`CONFORMANCE_SKIP_MANUAL_REVIEW=1` はこの待ち時間（Basic OP は3つで約12分、Implicit OP は6つで約24分、Hybrid OP は9つで約36分、Dynamic OP は7つで約28分、Form Post OP の3つのプランは元のプランと同じ）を省きます。`oidcc-server-rotate-keys` は人が Start を押すまで始まらないので、無人の実行では必ず打ち切られます。
 - Dynamic OP の `oidcc-refresh-token-rp-key-rotation` は、Suite がクライアントの鍵を入れ替えてから60秒待つので、1分ほどかかります。
+- FAPI 2.0 Security Profile OP の `fapi2-security-profile-final-ensure-token-endpoint-fails-with-expired-auth-code` は、認可コードの有効期間（60秒）が過ぎるのを待つので、1分ほどかかります。`fapi2-security-profile-final-par-attempt-to-use-expired-request_uri` は `request_uri` の有効期間（60秒）が過ぎるのを待ってから error page を表示させる module で、`CONFORMANCE_SKIP_MANUAL_REVIEW=1` では実行しません。
 - 設定は `alias` を持つので、`run-test-plan.py` は module を並列に実行しません。
 
 ## Manual review が必要な module の扱い

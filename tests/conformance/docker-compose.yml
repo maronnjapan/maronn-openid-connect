@@ -74,6 +74,9 @@ services:
       OIDC_CLIENTS_JSON: ${OIDC_CLIENTS_JSON:?OIDC_CLIENTS_JSON must be generated before running compose}
       OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW: ${OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW:-0}
       OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT: ${OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT:-0}
+      # FAPI 2.0 Security Profile: 1 for the fapi2 plan only (run-op.sh), which
+      # runs hono-cloudflare with the settings of the profile.
+      OIDC_FAPI2_SECURITY_PROFILE: ${OIDC_FAPI2_SECURITY_PROFILE:-0}
       # OIDC Core 1.0 §10.1.1: POST /operator/signing-keys/rotate of the sample
       # (oidcc-server-rotate-keys of the Dynamic OP plan).
       OIDC_SIGNING_KEY_ROTATION_TOKEN: ${OIDC_SIGNING_KEY_ROTATION_TOKEN:-}

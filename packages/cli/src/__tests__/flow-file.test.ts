@@ -220,7 +220,7 @@ describe('resolveFlowSelection', () => {
       const token = endpointOf(doc, 'token');
       (token as unknown as { steps: string[] }).steps = [...token.steps.map((s) => s.id), 'unknown-step'];
       expect(() => resolveFlowSelection(doc)).toThrow(
-        'endpoint "token" has an unknown step "unknown-step". Steps of this endpoint: parse-request, authenticate-client, dispatch-client-credentials, validate-grant-type',
+        'endpoint "token" has an unknown step "unknown-step". Steps of this endpoint: parse-request, authenticate-client, require-sender-constraint, dispatch-client-credentials, validate-grant-type',
       );
     });
 
@@ -287,8 +287,8 @@ describe('resolveFlowSelection', () => {
       const doc = document();
       const token = endpointOf(doc, 'token');
       const ids = token.steps.map((s) => s.id);
-      const [authenticate] = ids.splice(1, 1);
-      ids.splice(2, 0, authenticate as string);
+      const [authenticate] = ids.splice(ids.indexOf('authenticate-client'), 1);
+      ids.splice(ids.indexOf('dispatch-client-credentials') + 1, 0, authenticate as string);
       (token as unknown as { steps: string[] }).steps = ids;
       expect(() => resolveFlowSelection(doc)).toThrow(
         'endpoint "token": step "dispatch-client-credentials" reads "tokenClient", which no earlier step produces (produced by "authenticate-client")',
@@ -427,13 +427,47 @@ describe('resolveFlowSelection', () => {
       const ids = token.steps.map((s) => s.id).filter((id) => id !== 'dispatch-id-jag-issuance');
       ids.splice(ids.indexOf('authenticate-client') + 1, 0, 'dispatch-id-jag-issuance');
       (token as unknown as { steps: string[] }).steps = ids;
-      expect(resolveFlowSelection(doc).steps['token']?.slice(0, 5)).toEqual([
+      expect(resolveFlowSelection(doc).steps['token']?.slice(0, 6)).toEqual([
         'parse-request',
         'authenticate-client',
         'dispatch-id-jag-issuance',
+        'require-sender-constraint',
         'dispatch-client-credentials',
         'dispatch-id-jag-redemption',
       ]);
+    });
+
+    // FAPI 2.0 Security Profile §5.3.2.1: the check that the tokens are sender-constrained stays before every grant
+    // that issues an access token. Such a grant reads the binding the check hands on, so it cannot come first.
+    it('should reject moving the sender constraint check after a grant that issues an access token', () => {
+      const doc = document();
+      const token = endpointOf(doc, 'token');
+      const ids = token.steps.map((s) => s.id).filter((id) => id !== 'require-sender-constraint');
+      ids.splice(ids.indexOf('dispatch-client-credentials') + 1, 0, 'require-sender-constraint');
+      (token as unknown as { steps: string[] }).steps = ids;
+      expect(() => resolveFlowSelection(doc)).toThrow(
+        'endpoint "token": step "dispatch-client-credentials" reads "tokenBinding", which no earlier step produces (produced by "require-sender-constraint")',
+      );
+    });
+
+    // The bound of the check itself: without a grant a feature answers, nothing before the validation of the grant
+    // type reads the binding, and the check still stays before it.
+    it('should reject moving the sender constraint check after the validation of the grant type', () => {
+      const doc = document({ features: { ...DEFAULT_FEATURES, clientCredentials: false } });
+      const token = endpointOf(doc, 'token');
+      const ids = token.steps.map((s) => s.id).filter((id) => id !== 'require-sender-constraint');
+      ids.splice(ids.indexOf('validate-grant-type') + 1, 0, 'require-sender-constraint');
+      (token as unknown as { steps: string[] }).steps = ids;
+      expect(() => resolveFlowSelection(doc)).toThrow(
+        'endpoint "token": step "require-sender-constraint" must come before step "validate-grant-type"',
+      );
+    });
+
+    it('should reject leaving out the sender constraint check', () => {
+      const doc = document();
+      const token = endpointOf(doc, 'token');
+      token.steps = token.steps.filter((s) => s.id !== 'require-sender-constraint');
+      expect(() => resolveFlowSelection(doc)).toThrow('require-sender-constraint');
     });
 
     // RFC 9068 §2.2.1: the access token carries the acr the step resolves, so

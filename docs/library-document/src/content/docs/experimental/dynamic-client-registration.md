@@ -89,9 +89,9 @@ pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
 |---|---|---|
 | `maxRegisteredClients` | `100` | 動的登録クライアントの総数上限。超過時は `429` |
 | `maxRegistrationBodyBytes` | `16384` | リクエストボディの上限（UTF-8 バイト長） |
-| `tokenEndpointAuthMethods` | `client_secret_basic` / `client_secret_post` / `private_key_jwt` / `none` | 登録できる `token_endpoint_auth_method`。トークンエンドポイントにほかの認証を足したら、ここにも足します |
+| `tokenEndpointAuthMethods` | `client_secret_basic` / `client_secret_post` / `private_key_jwt` / `none` | 登録できる `token_endpoint_auth_method`。トークンエンドポイントにほかの認証を足したら、ここにも足します。`--enable mtls` の `self_signed_tls_client_auth` と `tls_client_auth` も、ここに足すと登録できます（`tls_client_auth` の登録には、主体のメタデータが一つ要ります。[mTLS（拡張）](../../guides/mtls/)） |
 | `grantTypes` | `authorization_code` / `refresh_token` / `implicit` | 登録できる `grant_type`。OP が答える grant（`authorization_code`、生成した機能の grant、implicit-flow があるときの `implicit`）に絞られます。Token Exchange や CIBA の URN を足すと、動的登録クライアントにもその grant を許します |
-| `jwksPurposes` | `request_object` / `private_key_jwt` / `dpop` | 登録された `jwks` の鍵を `ClientKeyResolver` のどの用途に置くか |
+| `jwksPurposes` | `request_object` / `private_key_jwt` / `dpop` / `self_signed_tls_client_auth` | 登録された `jwks` の鍵を `ClientKeyResolver` のどの用途に置くか。`self_signed_tls_client_auth` は、`--enable mtls` の OP が、鍵の `x5c` からクライアントの証明書を読む用途です |
 | `acceptJwksUri` | `true` | `jwks_uri` を登録するか。`false` にすると `jwks_uri` を理解しないメタデータとして無視し、オープン登録の受け口が、外部の URL を OP に取得させる経路にならなくなります。experimental の `validateClientMetadata()` の `acceptJwksUri` オプションも既定は `true` です |
 | `verifyInitialAccessToken` | `undefined` | 設定すると `POST /register` に Bearer トークンの提示を要求し、関数がそのトークンで登録の可否を決めます。未設定ならオープン登録（RFC 7591 §3.1 の SHOULD） |
 | `verifySoftwareStatement` | `undefined` | 設定すると `POST /register` に `software_statement` を要求し、関数が検証して主張するメタデータを返します。未設定なら `software_statement` を無視します（RFC 7591 §3.1.1） |
@@ -233,7 +233,7 @@ Next.js では、`(dynamic-client-registration)/register/route.ts` がエンド�
 | `application_type` | `web` か `native`、既定 `web`。`native` は `redirect_uris` をカスタムスキームとループバックの http に限り、`web` で `implicit` を使う登録は https かつ `localhost` 以外に限ります（OIDC Registration 1.0 §2）。省略時も `web` として検査し、`application_type: "web"` を登録して返します |
 | `default_max_age` | 非負整数（秒） |
 | `id_token_signed_response_alg` / `userinfo_signed_response_alg` | OP の署名鍵の alg（discovery の `*_signing_alg_values_supported`）のみ。`id_token_signed_response_alg` は既定 `RS256` で、省略時も登録して返します。`userinfo_signed_response_alg` に既定は無く、省略すると UserInfo は署名しない JSON です |
-| `jwks` | RSA（RS256 / RS384 / RS512）か EC（P-256 / P-384 / P-521）の署名用公開鍵、1 〜 16 件。秘密鍵パラメータを含む鍵は拒否します。`alg` と `use` が無い鍵には既定を補います。`jwks_uri` との併記は拒否します |
+| `jwks` | RSA（RS256 / RS384 / RS512）か EC（P-256 / P-384 / P-521）の署名用公開鍵、1 〜 16 件。秘密鍵パラメータを含む鍵は拒否します。`alg` と `use` が無い鍵には既定を補います。鍵の `x5c`（証明書の DER を base64 にした文字列の、空でない配列）は登録に残し、その形でない `x5c` は鍵から落とします。`jwks_uri` との併記は拒否します |
 | `jwks_uri` | `acceptJwksUri` が `true`（既定）のとき登録します。https の絶対 URL で、フラグメントと userinfo を含まず、`localhost` やループバック・私設・リンクローカルの IP リテラルを指さないものに限ります（生成 OP の `allowInsecureClientJwksUri` が `true` なら http とそれらの宛先も許します）。登録時には取得せず、鍵が必要になったときに生成 OP が取得します（[CLI の jwks_uri](../../guides/cli/#jwks_uri) を参照）。`jwks` との併記は、`acceptJwksUri` によらず拒否します |
 | `request_object_signing_alg` | discovery の `request_object_signing_alg_values_supported` の値のみ（既定は RS256 / RS384 / RS512 / ES256 / ES384 / ES512。`allowUnsignedRequestObject` の OP では `none` も）。登録したクライアントの Request Object は、この alg で署名されたものだけを受け付けます（OIDC Core 1.0 §6.3.2）。`jwks` も登録するときは、この alg で使える鍵が `jwks` に要ります。request-object 機能を外した OP では、理解しないメタデータとして無視します |
 | `request_uris` | discovery が `request_uri_parameter_supported: true` を広告する OP（request-object 機能。既定）でだけ登録します。1 〜 32 件の https の絶対 URL（生成 OP の `allowInsecureRequestUri` が `true` なら http も）で、フラグメントを含んでよい。登録時には取得しません。`requireRequestUriRegistration` の OP は、ここに登録した値と完全一致する `request_uri` だけを取得します（[CLI の request_uri](../../guides/cli/#request_uri) を参照） |

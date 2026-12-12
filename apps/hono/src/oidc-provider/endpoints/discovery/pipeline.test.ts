@@ -80,7 +80,15 @@ describe('discoveryApp', () => {
         'urn:openid:params:grant-type:ciba',
         'implicit',
       ],
-      token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'],
+      // RFC 8705 §2.1.1 / §2.2.1: the mtls feature adds tls_client_auth and self_signed_tls_client_auth.
+      token_endpoint_auth_methods_supported: [
+        'client_secret_basic',
+        'client_secret_post',
+        'private_key_jwt',
+        'none',
+        'tls_client_auth',
+        'self_signed_tls_client_auth',
+      ],
       token_endpoint_auth_signing_alg_values_supported: ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512'],
       response_modes_supported: ['query', 'form_post', 'fragment', 'query.jwt', 'jwt'],
       claims_parameter_supported: true,
@@ -111,6 +119,8 @@ describe('discoveryApp', () => {
       end_session_endpoint: 'https://op.example.com/logout',
       registration_endpoint: 'https://op.example.com/register',
       dpop_signing_alg_values_supported: ['ES256', 'ES384', 'ES512', 'PS256', 'PS384', 'PS512', 'RS256', 'RS384', 'RS512', 'EdDSA'],
+      // RFC 8705 §3.3: the mtls feature issues certificate-bound access tokens.
+      tls_client_certificate_bound_access_tokens: true,
     });
   });
 
@@ -149,5 +159,62 @@ describe('discoveryApp', () => {
       id_token_signing_alg_values_supported: ['RS256', 'ES256'],
       userinfo_signing_alg_values_supported: ['ES256'],
     });
+  });
+  // FAPI 2.0 Security Profile §5.3.2.1: the settings of the profile narrow what the OP advertises.
+  it('should advertise none as a client authentication method and every response type while the settings of FAPI 2.0 are off', async () => {
+    const app = await providerApp(createEmptyDatabase());
+
+    const metadata = (await (await app.request(requestTo(DISCOVERY_PATH))).json()) as Record<string, unknown>;
+
+    expect(metadata['token_endpoint_auth_methods_supported']).toEqual([
+      'client_secret_basic',
+      'client_secret_post',
+      'private_key_jwt',
+      'none',
+      'tls_client_auth',
+      'self_signed_tls_client_auth',
+    ]);
+    expect(metadata['response_types_supported']).toContain('code id_token token');
+  });
+
+  it('should leave none out of token_endpoint_auth_methods_supported when only confidential clients are supported', async () => {
+    const app = await providerApp(createEmptyDatabase(), { config: { requireConfidentialClients: true } });
+
+    const metadata = (await (await app.request(requestTo(DISCOVERY_PATH))).json()) as Record<string, unknown>;
+
+    expect(metadata['token_endpoint_auth_methods_supported']).toEqual([
+      'client_secret_basic',
+      'client_secret_post',
+      'private_key_jwt',
+      'tls_client_auth',
+      'self_signed_tls_client_auth',
+    ]);
+  });
+
+  it('should leave the response types with token out of response_types_supported when only sender-constrained access tokens are issued', async () => {
+    const app = await providerApp(createEmptyDatabase(), { config: { requireSenderConstrainedAccessTokens: true } });
+
+    const metadata = (await (await app.request(requestTo(DISCOVERY_PATH))).json()) as Record<string, unknown>;
+
+    expect(metadata['response_types_supported']).toEqual(['code', 'id_token', 'code id_token']);
+  });
+
+  // RFC 8705 §5: the aliases of the endpoints for clients of mutual TLS, published by the mtls feature.
+  it('should advertise the aliases of the settings in mtls_endpoint_aliases', async () => {
+    const app = await providerApp(createEmptyDatabase(), {
+      config: { mtlsEndpointAliases: { token_endpoint: 'https://mtls.op.example.com/token', authorization_endpoint: 'https://mtls.op.example.com/authorize' } },
+    });
+
+    const metadata = (await (await app.request(requestTo(DISCOVERY_PATH))).json()) as Record<string, unknown>;
+
+    expect(metadata['mtls_endpoint_aliases']).toEqual({ token_endpoint: 'https://mtls.op.example.com/token' });
+  });
+
+  it('should not advertise mtls_endpoint_aliases when the settings name no alias', async () => {
+    const app = await providerApp(createEmptyDatabase());
+
+    const metadata = (await (await app.request(requestTo(DISCOVERY_PATH))).json()) as Record<string, unknown>;
+
+    expect(metadata).not.toHaveProperty('mtls_endpoint_aliases');
   });
 });

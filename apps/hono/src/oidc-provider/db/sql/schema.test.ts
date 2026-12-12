@@ -9,6 +9,25 @@ beforeEach(() => {
   sqlite.exec(SCHEMA_SQL);
 });
 
+/** client_auths and client_secrets as a CLI before the methods of mutual TLS (RFC 8705 §2) created them. */
+const CLIENT_AUTH_TABLES_BEFORE_MUTUAL_TLS = `
+  CREATE TABLE client_auths (
+    id               TEXT PRIMARY KEY,
+    client_id        TEXT NOT NULL REFERENCES clients (id) ON DELETE CASCADE,
+    client_auth_type VARCHAR(1000) NOT NULL
+      CHECK (client_auth_type IN ('client_secret_basic', 'client_secret_post', 'private_key_jwt')),
+    UNIQUE (id, client_auth_type)
+  );
+  CREATE TABLE client_secrets (
+    id               TEXT PRIMARY KEY,
+    client_auth_type VARCHAR(1000) NOT NULL
+      CHECK (client_auth_type IN ('client_secret_basic', 'client_secret_post')),
+    secret           VARCHAR(5000) NOT NULL,
+    FOREIGN KEY (id, client_auth_type)
+      REFERENCES client_auths (id, client_auth_type) ON DELETE CASCADE
+  );
+`;
+
 function tableNames(): string[] {
   const rows = sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{
     name: string;
@@ -169,6 +188,77 @@ describe('SCHEMA_SQL', () => {
       expect(() =>
         sqlite.prepare("INSERT INTO client_secrets (id, client_auth_type, secret) VALUES ('auth-1', 'private_key_jwt', 'hash')").run(),
       ).toThrow('CHECK constraint failed');
+    });
+
+    // RFC 8705 §2: the two methods of mutual TLS are methods of the client, like private_key_jwt.
+    it.each(['tls_client_auth', 'self_signed_tls_client_auth'])('should accept a %s client_auths row', (method) => {
+      insertClient('rp-1');
+      sqlite.prepare("INSERT INTO client_auths (id, client_id, client_auth_type) VALUES ('auth-1', 'rp-1', ?)").run(method);
+
+      expect(sqlite.prepare('SELECT client_id, client_auth_type FROM client_auths').all()).toEqual([
+        { client_id: 'rp-1', client_auth_type: method },
+      ]);
+    });
+
+    // RFC 8705 §2: a client of mutual TLS proves itself with its certificate, not a secret.
+    it.each(['tls_client_auth', 'self_signed_tls_client_auth'])('should reject a client secret for a %s row', (method) => {
+      insertClient('rp-1');
+      sqlite.prepare("INSERT INTO client_auths (id, client_id, client_auth_type) VALUES ('auth-1', 'rp-1', ?)").run(method);
+
+      expect(() =>
+        sqlite.prepare("INSERT INTO client_secrets (id, client_auth_type, secret) VALUES ('auth-1', ?, 'hash')").run(method),
+      ).toThrow('CHECK constraint failed');
+    });
+
+    // packages/cli/README.md: a database created before the methods of mutual TLS creates client_auths and
+    // client_secrets again with these statements, and keeps their rows.
+    it('should accept a method of mutual TLS, with the rows kept, after client_auths and client_secrets are created again', () => {
+      sqlite.exec('DROP TABLE client_secrets; DROP TABLE client_auths;');
+      sqlite.exec(CLIENT_AUTH_TABLES_BEFORE_MUTUAL_TLS);
+      insertClient('rp-1');
+      sqlite.prepare("INSERT INTO client_auths (id, client_id, client_auth_type) VALUES ('auth-1', 'rp-1', 'client_secret_basic')").run();
+      sqlite.prepare("INSERT INTO client_auths (id, client_id, client_auth_type) VALUES ('auth-2', 'rp-1', 'private_key_jwt')").run();
+      sqlite.prepare("INSERT INTO client_secrets (id, client_auth_type, secret) VALUES ('auth-1', 'client_secret_basic', 'hash')").run();
+      const insertMutualTls = (): unknown =>
+        sqlite
+          .prepare("INSERT INTO client_auths (id, client_id, client_auth_type) VALUES ('auth-3', 'rp-1', 'self_signed_tls_client_auth')")
+          .run();
+      const rejectedBefore = ((): string => {
+        try {
+          insertMutualTls();
+          return 'accepted';
+        } catch (error) {
+          return String(error);
+        }
+      })();
+
+      sqlite.exec(`
+        CREATE TABLE client_auths_copy AS SELECT * FROM client_auths;
+        CREATE TABLE client_secrets_copy AS SELECT * FROM client_secrets;
+        DROP TABLE client_secrets;
+        DROP TABLE client_auths;
+      `);
+      sqlite.exec(SCHEMA_SQL);
+      sqlite.exec(`
+        INSERT INTO client_auths (id, client_id, client_auth_type) SELECT id, client_id, client_auth_type FROM client_auths_copy;
+        INSERT INTO client_secrets (id, client_auth_type, secret) SELECT id, client_auth_type, secret FROM client_secrets_copy;
+        DROP TABLE client_auths_copy;
+        DROP TABLE client_secrets_copy;
+      `);
+      insertMutualTls();
+
+      expect(rejectedBefore).toContain('CHECK constraint failed');
+      expect(
+        sqlite
+          .prepare('SELECT a.id, a.client_auth_type, s.secret FROM client_auths a LEFT JOIN client_secrets s ON s.id = a.id ORDER BY a.id')
+          .all(),
+      ).toEqual([
+        { id: 'auth-1', client_auth_type: 'client_secret_basic', secret: 'hash' },
+        { id: 'auth-2', client_auth_type: 'private_key_jwt', secret: null },
+        { id: 'auth-3', client_auth_type: 'self_signed_tls_client_auth', secret: null },
+      ]);
+      expect(tableNames()).not.toContain('client_auths_copy');
+      expect(tableNames()).not.toContain('client_secrets_copy');
     });
 
     it('should reject a client_auth_type the OP does not support', () => {

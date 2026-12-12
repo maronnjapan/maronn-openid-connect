@@ -5,7 +5,7 @@ import { responseTypeHandlerOf, supportedResponseTypes } from './response-type.j
 describe('supportedResponseTypes', () => {
   // OIDC Discovery 1.0 §3: code, then the response types of the enabled features.
   it('should return code followed by the response types of the Implicit Flow and of the Hybrid Flow', () => {
-    expect(supportedResponseTypes()).toEqual([
+    expect(supportedResponseTypes({ requireSenderConstrainedAccessTokens: false })).toEqual([
       'code',
       'id_token',
       'id_token token',
@@ -13,6 +13,11 @@ describe('supportedResponseTypes', () => {
       'code token',
       'code id_token token',
     ]);
+  });
+
+  // FAPI 2.0 Security Profile §5.3.2.1: an access token from the authorization endpoint cannot be sender-constrained.
+  it('should leave out the response types that return an access token when only sender-constrained access tokens are issued', () => {
+    expect(supportedResponseTypes({ requireSenderConstrainedAccessTokens: true })).toEqual(['code', 'id_token', 'code id_token']);
   });
 });
 

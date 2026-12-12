@@ -263,9 +263,12 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
  * - 秘密鍵のメンバー（`d`、`p`、`q`、`dp`、`dq`、`qi`、`oth`、`k`）か `kty: "oct"` を含む鍵が 1 つでもあるとき。OIDC Dynamic Client Registration 1.0 §2 は含めることを禁じており、秘密鍵を公開してしまった RP に気づかせる
  *
  * RSA と EC 以外の鍵、`use` が `sig` 以外の鍵、使える alg を決められない鍵（{@link resolveJwkSigningAlg}）、2048 ビット未満の RSA 鍵、鍵のメンバーを欠く鍵、文字列でない `kid` の鍵、JSON オブジェクトでない要素は、捨てて残りを使う（理解できない JWK は無視する）。
- * 残った鍵は、理解するメンバー（`kty`、`kid`、`use`、`alg`、`n`、`e`、`crv`、`x`、`y`）だけを選び、`use: "sig"` と決めた `alg` を補った新しいオブジェクトにする。
+ * 残った鍵は、理解するメンバー（`kty`、`kid`、`use`、`alg`、`n`、`e`、`crv`、`x`、`y`、`x5c`）だけを選び、`use: "sig"` と決めた `alg` を補った新しいオブジェクトにする。
+ * `x5c`（証明書のチェーン、RFC 7517 §4.7）は、空でない base64 の文字列だけの、空でない配列のときに残し、それ以外の形なら `x5c` だけを捨てて鍵は残す（{@link readJwkCertificateChain}）。
+ * 自己署名の証明書で認証するクライアント（RFC 8705 §2.2.2）は、`jwks_uri` の JWK の `x5c` で証明書を伝える。
  *
  * @spec RFC 7517 §5
+ * @spec RFC 7517 §4.7
  * @spec OIDC Dynamic Client Registration 1.0 §2
  * @spec RFC 7518 §3.3
  * @throws {ClientJwksUriError} 文書が JWK Set でないとき、鍵が多すぎるとき、秘密鍵か対称鍵を含むとき
@@ -303,6 +306,7 @@ function toSigningJwk(entry: Record<string, unknown>): Jwk | undefined {
   if (use !== undefined && use !== 'sig') return undefined;
   if (kid !== undefined && typeof kid !== 'string') return undefined;
   if (alg !== undefined && typeof alg !== 'string') return undefined;
+  const x5c = readJwkCertificateChain(entry['x5c']);
   const common = kid === undefined ? {} : { kid };
 
   if (kty === 'RSA') {
@@ -310,7 +314,7 @@ function toSigningJwk(entry: Record<string, unknown>): Jwk | undefined {
     if (typeof n !== 'string' || typeof e !== 'string') return undefined;
     const signingAlg = resolveJwkSigningAlg({ kty, ...(alg === undefined ? {} : { alg }) });
     if (signingAlg === undefined || !hasRsaModulusOfAtLeast(n, MIN_RSA_MODULUS_BITS)) return undefined;
-    return { kty: 'RSA', ...common, use: 'sig', alg: signingAlg, n, e };
+    return { kty: 'RSA', ...common, use: 'sig', alg: signingAlg, n, e, ...(x5c === undefined ? {} : { x5c }) };
   }
 
   if (kty === 'EC') {
@@ -318,10 +322,33 @@ function toSigningJwk(entry: Record<string, unknown>): Jwk | undefined {
     if (typeof crv !== 'string' || typeof x !== 'string' || typeof y !== 'string') return undefined;
     const signingAlg = resolveJwkSigningAlg({ kty, crv, ...(alg === undefined ? {} : { alg }) });
     if (signingAlg === undefined) return undefined;
-    return { kty: 'EC', ...common, use: 'sig', alg: signingAlg, crv, x, y };
+    return { kty: 'EC', ...common, use: 'sig', alg: signingAlg, crv, x, y, ...(x5c === undefined ? {} : { x5c }) };
   }
 
   return undefined;
+}
+
+/** `x5c` の要素の形: 証明書の DER の base64（RFC 7517 §4.7。base64url ではない）。 */
+const BASE64_CERTIFICATE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/**
+ * JWK の `x5c` の値が証明書のチェーンの形なら、その複製を返し、そうでなければ `undefined` を返す。
+ *
+ * `x5c` は、証明書の DER を base64 にした文字列の配列で、最初の要素がその鍵の証明書である（RFC 7517 §4.7）。
+ * 空でない配列で、どの要素も空でない base64 の文字列（`+` と `/` を使い、末尾に `=` を 2 つまで付けられる）のときだけ、その形とする。
+ * base64url の文字（`-` と `_`）を含む値、文字列でない要素、空の配列、配列でない値には `undefined` を返す。
+ * 証明書の中身（X.509）は解析せず、最初の証明書の鍵が JWK のほかのメンバーの鍵と同じかどうかも確かめない。
+ *
+ * @spec RFC 7517 §4.7
+ */
+export function readJwkCertificateChain(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const chain: string[] = [];
+  for (const certificate of value) {
+    if (typeof certificate !== 'string' || !BASE64_CERTIFICATE.test(certificate)) return undefined;
+    chain.push(certificate);
+  }
+  return chain;
 }
 
 /** base64url の RSA の法 `n` が `bits` ビット以上なら `true` を返し、`n` が base64url でなければ `false` を返す。 */

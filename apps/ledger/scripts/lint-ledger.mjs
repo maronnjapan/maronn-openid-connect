@@ -189,37 +189,92 @@ function headingNumber(line) {
   return /^((?:\d+|[A-Z])(?:\.\d+)*)\.\s+\S/.exec(line)?.[1];
 }
 
-/** The text of a section and its subsections, or undefined when the copy has no such heading. */
-export function sectionText(lines, number) {
-  const start = lines.findIndex((line) => headingNumber(line) === number);
+/**
+ * The number of the section each line of a Markdown spec source heads, or undefined.
+ *
+ * The copy is the mmark source of the spec. Its headings carry no number:
+ * xml2rfc numbers them by their depth, in order, from `{mainmatter}` on. The
+ * headings before it (`.# Abstract`) have no number, and the top-level
+ * headings after `{backmatter}` are the appendices A, B and so on. A source
+ * without `{mainmatter}` is numbered from its first heading.
+ */
+export function markdownHeadingNumbers(lines) {
+  const counters = [];
+  let numbered = !lines.some((line) => line.trim() === '{mainmatter}');
+  let appendix = false;
+  let fenced = false;
+  return lines.map((line) => {
+    if (/^(```|~~~)/.test(line)) fenced = !fenced;
+    if (fenced) return undefined;
+    if (line.trim() === '{mainmatter}') numbered = true;
+    if (line.trim() === '{backmatter}') {
+      appendix = true;
+      counters.length = 0;
+    }
+    const depth = numbered ? /^(#{1,6})\s+\S/.exec(line)?.[1].length : undefined;
+    if (depth === undefined) return undefined;
+    counters.length = depth;
+    for (let at = 0; at < depth; at += 1) counters[at] ??= 0;
+    counters[depth - 1] += 1;
+    const [first, ...rest] = counters;
+    return [appendix ? String.fromCharCode(64 + first) : first, ...rest].join('.');
+  });
+}
+
+/**
+ * The lines of the copy of a spec and the number of the section each line
+ * heads, by the form of the copy: paged plain text, or Markdown (`.md`).
+ */
+export function specSections(file, text) {
+  if (file.endsWith('.md')) {
+    const lines = text.split(/\r?\n/);
+    return { lines, numbers: markdownHeadingNumbers(lines) };
+  }
+  const lines = specLines(text);
+  return { lines, numbers: lines.map(headingNumber) };
+}
+
+/**
+ * The text of a section and its subsections, or undefined when the copy has no such heading.
+ *
+ * `numbers` holds the number of the section each line heads; by default the
+ * numbers the headings of a plain-text copy carry.
+ */
+export function sectionText(lines, number, numbers = lines.map(headingNumber)) {
+  const start = numbers.indexOf(number);
   if (start < 0) return undefined;
   const inside = (other) => other === number || other.startsWith(`${number}.`);
   let end = start + 1;
   while (end < lines.length) {
-    const other = headingNumber(lines[end]);
+    const other = numbers[end];
     if (other !== undefined && !inside(other)) break;
     end += 1;
   }
   return lines.slice(start, end).join('\n');
 }
 
-/** The text of a section without its subsections: from its heading to the next heading of any level. */
-export function ownSectionText(lines, number) {
-  const start = lines.findIndex((line) => headingNumber(line) === number);
+/**
+ * The text of a section without its subsections: from its heading to the next heading of any level.
+ *
+ * `numbers` is as in sectionText.
+ */
+export function ownSectionText(lines, number, numbers = lines.map(headingNumber)) {
+  const start = numbers.indexOf(number);
   if (start < 0) return undefined;
   let end = start + 1;
-  while (end < lines.length && headingNumber(lines[end]) === undefined) end += 1;
+  while (end < lines.length && numbers[end] === undefined) end += 1;
   return lines.slice(start, end).join('\n');
 }
 
 /**
  * The sections of a copy whose own text, without their subsections, holds the
  * words. A quotation names such a section, so the link to the original on the
- * site goes to the words themselves.
+ * site goes to the words themselves. `numbers` is as in sectionText.
  */
-export function sectionsHolding(lines, words) {
-  const numbers = lines.map(headingNumber).filter((number) => number !== undefined);
-  return numbers.filter((number) => normalize(ownSectionText(lines, number)).includes(words));
+export function sectionsHolding(lines, words, numbers = lines.map(headingNumber)) {
+  return numbers
+    .filter((number) => number !== undefined)
+    .filter((number) => normalize(ownSectionText(lines, number, numbers)).includes(words));
 }
 
 /** Text compared word for word: runs of white space are one space, and a line broken after a hyphen is joined. */
@@ -570,9 +625,9 @@ function lintQuotationWords({ line, source, text }, context, report) {
     report(line, 'spec-copy-missing', `${SPECS_ROOT} has no copy of ${name}${file ? ` (${file})` : ''}: add it, and its name to apps/ledger/specs.mjs`);
     return;
   }
-  const lines = specLines(copy);
+  const { lines, numbers } = specSections(file, copy);
   const words = normalize(text);
-  if (sectionText(lines, section) === undefined) {
+  if (sectionText(lines, section, numbers) === undefined) {
     report(line, 'quote-not-in-spec', `${name} has no section ${section}`);
     return;
   }
@@ -580,7 +635,7 @@ function lintQuotationWords({ line, source, text }, context, report) {
     report(line, 'quote-not-in-spec', `The quotation holds no words of ${source} above its source`);
     return;
   }
-  const holding = sectionsHolding(lines, words);
+  const holding = sectionsHolding(lines, words, numbers);
   if (holding.includes(section)) return;
   report(line, 'quote-not-in-spec', holding.length > 0
     ? `The quotation is in ${name} §${holding.join(', §')}, not in the text of §${section} itself: end it with "— ${name} §${holding[0]}"`

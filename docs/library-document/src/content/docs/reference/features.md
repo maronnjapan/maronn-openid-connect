@@ -12,8 +12,8 @@ CLI 生成 OP が公開するエンドポイントです（core を直接使う�
 | パス | 役割 | 準拠仕様 |
 |---|---|---|
 | `/authorize` | 認可エンドポイント | OIDC Core 1.0 §3.1.2 / OAuth 2.1 §4.1 |
-| `/token` | トークンエンドポイント（拡張機能 `dpop` 有効時は DPoP proof を検査し、トークンを鍵に束縛する） | OIDC Core 1.0 §3.1.3 / OAuth 2.1 §3.2 / RFC 9449 §5 |
-| `/userinfo` | UserInfo エンドポイント（拡張機能 `dpop` 有効時は `Authorization: DPoP` も受け付ける） | OIDC Core 1.0 §5.3 / RFC 9449 §7 |
+| `/token` | トークンエンドポイント（拡張機能 `dpop` 有効時は DPoP proof を検査し、トークンを鍵に束縛する。拡張機能 `mtls` 有効時は、`self_signed_tls_client_auth` か `tls_client_auth` を登録したクライアントをクライアント証明書で認証し、証明書束縛を登録したクライアントのトークンをクライアント証明書に束縛する） | OIDC Core 1.0 §3.1.3 / OAuth 2.1 §3.2 / RFC 9449 §5 |
+| `/userinfo` | UserInfo エンドポイント（拡張機能 `dpop` 有効時は `Authorization: DPoP` も受け付ける。拡張機能 `mtls` 有効時は、証明書に束縛したトークンを同じ証明書のリクエストにだけ使わせる） | OIDC Core 1.0 §5.3 / RFC 9449 §7 |
 | `/login`, `/consent` | ログイン・同意画面（差し替え可能なデフォルト UI 付き） | — |
 | `/login/google` | Sign in with Google の `login_uri`（拡張機能 `google-login` 有効時のみ生成） | Google Identity Services |
 | `/.well-known/openid-configuration` | Provider Metadata | OpenID Connect Discovery 1.0 |
@@ -178,6 +178,10 @@ CLI 生成コードの `ProviderConfig` で設定できる項目です。
 | `authorizationCodeTtl` | `300` | 認可コード有効期間（秒） |
 | `allowNonPkceAuthorizationCodeFlow` | `false` | confidential client の非 PKCE フローを許可（conformance 互換モード） |
 | `requireOpenIdScope` | `false` | `true` にすると、`scope` に `openid` のない認可リクエストを `invalid_scope` で拒否する（OpenID Connect のリクエストだけを受け付ける）。既定では OAuth 2.0 のリクエストとして受け付ける |
+| `requireIssuerAsClientAssertionAudience` | `false` | `true` にすると、クライアントアサーションの `aud` に issuer の文字列だけを受け付け、エンドポイントの URL と配列を `invalid_client` で拒否する（FAPI 2.0 Security Profile §5.3.2.1） |
+| `requireSenderConstrainedAccessTokens` | `false` | `true` にすると、DPoP の鍵にもクライアント証明書にも束縛できないトークンリクエストを `invalid_request` で拒否し、`token` を含む `response_type` を受け付けない（FAPI 2.0 Security Profile §5.3.2.1）。拡張機能 `dpop` か `mtls` が無いと、トークンを発行できない。実験的な機能 `wag-draft-02` の Workload Authorization Grant は、トークンが束縛の無い `Bearer` なので、いつも拒否する |
+| `requireConfidentialClients` | `false` | `true` にすると、パブリッククライアント（`none`）を、登録でも、登録済みのクライアントのリクエストでも受け付けない（トークンなどでは `invalid_client`、認可エンドポイントでは `unauthorized_client`）。discovery の `token_endpoint_auth_methods_supported` から `none` を外す（FAPI 2.0 Security Profile §5.3.2.1） |
+| `mtlsEndpointAliases` | `{}` | mTLS のクライアントが呼ぶエンドポイントの別名（メタデータの名前から URL への対応。RFC 8705 §5）。クライアントアサーションの `aud` と DPoP proof の `htu` の検査が別名の URL も受け付け、拡張機能 `mtls` が discovery の `mtls_endpoint_aliases` に出す |
 | `clientCredentialsAllowedAudiences` | `[]` | `client_credentials` グラントの `audience` パラメータで要求できるリソースの一覧（client-credentials 機能）。空なら `audience` の指定をすべて `invalid_target` で拒否する |
 | `allowUnsignedRequestObject` | `false` | 署名なし（`alg: none`）Request Object の互換受理 |
 | `requestObjectSigningAlgValuesSupported` | `['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512']` | 署名付き Request Object に受け付ける alg（request-object 機能） |
@@ -185,7 +189,7 @@ CLI 生成コードの `ProviderConfig` で設定できる項目です。
 | `clientJwksUriCacheTtlSeconds` / `clientJwksUriCacheMinTtlSeconds` / `clientJwksUriCacheMaxTtlSeconds` | `300` / `30` / `300` | `jwks_uri` の鍵を使う期間（`max-age` が無いとき）と、その下限と上限（秒） |
 | `clientJwksUriRefetchIntervalSeconds` | `30` | キャッシュに無い kid で `jwks_uri` を取り直す間隔（秒） |
 | `clientJwksUriTimeoutMs` / `clientJwksUriMaxBytes` / `clientJwksUriMaxKeys` / `clientJwksUriCacheMaxEntries` | `3000` / `65536` / `32` / `1000` | `jwks_uri` の取得のタイムアウト（ミリ秒）、文書の上限（バイト）、鍵の数の上限、キャッシュに持つ `jwks_uri` の数の上限 |
-| `clientJwksUriPurposes` | `['request_object', 'private_key_jwt', 'dpop']` | `jwks_uri` の鍵を返す `ClientKeyResolver` の用途 |
+| `clientJwksUriPurposes` | `['request_object', 'private_key_jwt', 'dpop', 'self_signed_tls_client_auth']` | `jwks_uri` の鍵を返す `ClientKeyResolver` の用途 |
 | `tokenEndpointAuthSigningAlgValuesSupported` | `['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512']` | private_key_jwt のクライアントアサーションに受け付ける alg。discovery の `token_endpoint_auth_signing_alg_values_supported` に広告する。生成 OP は private_key_jwt を必ず広告するので、空にはできない（RFC 8414 §2。空なら core の `buildProviderMetadata` が例外を投げ、`/.well-known/openid-configuration` は 500 になる） |
 | `requestUriParameterSupported` | `true` | URL の `request_uri` を取得する（request-object 機能） |
 | `requireRequestUriRegistration` | `false` | クライアントが登録した `request_uris` だけを取得する（request-object 機能） |

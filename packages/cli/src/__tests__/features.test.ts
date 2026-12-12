@@ -44,7 +44,7 @@ describe('EXPERIMENTAL_FEATURES', () => {
 
 describe('EXTENSION_FEATURES', () => {
   it('should list the extension features in a stable order', () => {
-    expect(EXTENSION_FEATURES).toEqual(['google-login', 'dpop']);
+    expect(EXTENSION_FEATURES).toEqual(['google-login', 'dpop', 'mtls']);
   });
 });
 
@@ -72,6 +72,7 @@ describe('DEFAULT_FEATURES', () => {
       dynamicClientRegistration: false,
       googleLogin: false,
       dpop: false,
+      mtls: false,
     });
   });
 });
@@ -101,6 +102,7 @@ describe('resolveFeatures', () => {
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
+        mtls: false,
       });
     });
   });
@@ -129,6 +131,7 @@ describe('resolveFeatures', () => {
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
+        mtls: false,
       });
     });
 
@@ -157,6 +160,7 @@ describe('resolveFeatures', () => {
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
+        mtls: false,
       });
     });
 
@@ -189,6 +193,7 @@ describe('resolveFeatures', () => {
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
+        mtls: false,
       });
     });
 
@@ -215,6 +220,7 @@ describe('resolveFeatures', () => {
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
+        mtls: false,
       });
     });
 
@@ -234,6 +240,7 @@ describe('resolveFeatures', () => {
             'dynamic-client-registration',
             'google-login',
             'dpop',
+            'mtls',
           ],
         }),
       ).toEqual({
@@ -258,6 +265,7 @@ describe('resolveFeatures', () => {
         dynamicClientRegistration: true,
         googleLogin: true,
         dpop: true,
+        mtls: true,
       });
     });
 
@@ -284,6 +292,7 @@ describe('resolveFeatures', () => {
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
+        mtls: false,
       });
     });
   });

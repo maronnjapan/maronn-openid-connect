@@ -71,7 +71,7 @@ describe('run', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     run(['generate', 'hono', '-o', join(testDir, 'unused'), '--disable', 'unknown-feature']);
     expect(consoleSpy).toHaveBeenCalledWith(
-      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow. Experimental features (disabled by default): par, token-exchange, jarm, device-authorization-grant, id-jag, wag-draft-02, ciba, jwt-introspection-response, rp-initiated-logout, dynamic-client-registration. Extension features (disabled by default): google-login, dpop',
+      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow. Experimental features (disabled by default): par, token-exchange, jarm, device-authorization-grant, id-jag, wag-draft-02, ciba, jwt-introspection-response, rp-initiated-logout, dynamic-client-registration. Extension features (disabled by default): google-login, dpop, mtls',
     );
     expect(process.exitCode).toBe(1);
     vi.restoreAllMocks();
@@ -522,6 +522,133 @@ describe('run', () => {
     });
   });
 
+  // EXTENSION (RFC 8705): the files --enable mtls writes, and the default output without them.
+  describe('--enable mtls', () => {
+    function generatedInto(args: string[]): string {
+      const outputDir = join(testDir, 'oidc-provider');
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      run(['generate', ...args, '-o', outputDir]);
+      vi.restoreAllMocks();
+      return outputDir;
+    }
+
+    it('should generate the certificate checks into features/mtls/, wire their blocks and list mtls last in features/enabled.ts', () => {
+      const outputDir = generatedInto(['hono', '--enable', 'mtls']);
+      const enabled = readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8');
+      const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
+      const userinfoPipeline = readFileSync(join(outputDir, 'endpoints', 'userinfo', 'pipeline.ts'), 'utf-8');
+
+      expect(
+        ['feature.ts', 'config.ts', 'certificate.ts', 'binding.ts', 'client-auth.ts', 'subject.ts', 'x509.ts'].filter(
+          (file) => !existsSync(join(outputDir, 'features', 'mtls', file)),
+        ),
+      ).toEqual([]);
+      expect(enabled).toContain("import { mtls } from './mtls/feature.js';\n");
+      expect(enabled.endsWith('  mtls,\n];\n')).toBe(true);
+      expect(tokenPipeline).toContain('const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);');
+      expect(tokenPipeline).toContain('await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);');
+      expect(userinfoPipeline).toContain('await verifyCertificateBoundUserInfoAccess(tokenInfo, mtlsRequestOf(request));');
+      expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.mtls).toBe(true);
+    });
+
+    it('should generate the certificate checks into _oidc-provider/features/mtls/ and wire their blocks for Next.js', () => {
+      const outputDir = generatedInto(['nextjs', '--enable', 'mtls']);
+      const providerDir = join(outputDir, '_oidc-provider');
+      const list = readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8');
+
+      expect(
+        ['feature.ts', 'config.ts', 'certificate.ts', 'binding.ts', 'client-auth.ts', 'subject.ts', 'x509.ts'].filter(
+          (file) => !existsSync(join(providerDir, 'features', 'mtls', file)),
+        ),
+      ).toEqual([]);
+      expect(list).toContain("import { mtls } from './mtls/feature';\n");
+      const tokenRoute = readFileSync(join(outputDir, 'token', 'route.ts'), 'utf-8');
+      expect(tokenRoute).toContain('const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);');
+      expect(tokenRoute).toContain('await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);');
+    });
+
+    // Without the features that bind tokens their blocks leave no binding, and the tokens are Bearer tokens.
+    it('should leave features/mtls/ and its blocks out by default, and decide the token binding from no binding', () => {
+      const outputDir = generatedInto(['hono']);
+      const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
+
+      expect(existsSync(join(outputDir, 'features', 'mtls'))).toBe(false);
+      expect(readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8')).not.toContain('mtls');
+      expect(tokenPipeline).not.toContain('bindClientCertificate');
+      expect(tokenPipeline).not.toContain('validateCertificateGrantBinding');
+      expect(tokenPipeline).not.toContain('authenticateMtlsTokenClient');
+      expect(tokenPipeline).toContain('const certificateTokenBinding = undefined;');
+      expect(tokenPipeline).toContain('const dpopTokenBinding = undefined;');
+      expect(tokenPipeline).toContain('const tokenBinding = requireSenderConstraint(deps, certificateTokenBinding ?? dpopTokenBinding);');
+      expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.mtls).toBe(false);
+    });
+
+    // RFC 8705 §2: the block that authenticates a client by its certificate hands its result to client authentication.
+    it('should authenticate the client by its certificate before client authentication at every endpoint that authenticates clients', () => {
+      const outputDir = generatedInto([
+        'hono',
+        '--enable',
+        'mtls',
+        '--enable',
+        'par',
+        '--enable',
+        'device-authorization-grant',
+        '--enable',
+        'ciba',
+      ]);
+      const pipelineOf = (...path: string[]): string => readFileSync(join(outputDir, ...path, 'pipeline.ts'), 'utf-8');
+      const pipelines = {
+        token: pipelineOf('endpoints', 'token'),
+        par: pipelineOf('features', 'par', 'endpoints', 'par'),
+        introspection: pipelineOf('features', 'introspection', 'endpoints', 'introspection'),
+        revocation: pipelineOf('features', 'revocation', 'endpoints', 'revocation'),
+        deviceAuthorization: pipelineOf('features', 'device-authorization-grant', 'endpoints', 'device-authorization'),
+        backchannelAuthentication: pipelineOf('features', 'ciba', 'endpoints', 'backchannel-authentication'),
+      };
+
+      expect(pipelines.token).toContain('const mutualTls = await authenticateMtlsTokenClient(deps, mtlsRequestOf(request), params);');
+      expect(pipelines.token).toContain('await authenticateTokenClient(deps, params, authorization, mutualTls);');
+      expect(pipelines.par).toContain('const mutualTls = await authenticateMtlsPushingClient(deps, mtlsRequestOf(request), params);');
+      expect(pipelines.introspection).toContain('const mutualTls = await authenticateMtlsIntrospectionClient(deps, mtlsRequestOf(request), params);');
+      expect(pipelines.revocation).toContain('const mutualTls = await authenticateMtlsRevocationClient(deps, mtlsRequestOf(request), params);');
+      expect(pipelines.deviceAuthorization).toContain('const mutualTls = await authenticateMtlsDeviceClient(deps, mtlsRequestOf(request), params);');
+      expect(pipelines.backchannelAuthentication).toContain('const mutualTls = await authenticateMtlsCibaClient(deps, mtlsRequestOf(request), params);');
+    });
+
+    it('should authenticate the client by its certificate before client authentication in the token route for Next.js', () => {
+      const outputDir = generatedInto(['nextjs', '--enable', 'mtls']);
+      const tokenRoute = readFileSync(join(outputDir, 'token', 'route.ts'), 'utf-8');
+
+      expect(tokenRoute).toContain('const mutualTls = await authenticateMtlsTokenClient(deps, mtlsRequestOf(request), params);');
+      expect(tokenRoute).toContain('await authenticateTokenClient(deps, params, authorization, mutualTls);');
+    });
+
+    // Without mtls no certificate authenticates a client: client authentication gets no result of mutual TLS.
+    it('should hand client authentication no result of mutual TLS by default', () => {
+      const outputDir = generatedInto(['hono', '--enable', 'par']);
+      const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
+      const parPipeline = readFileSync(join(outputDir, 'features', 'par', 'endpoints', 'par', 'pipeline.ts'), 'utf-8');
+
+      expect(tokenPipeline).toContain('const mutualTls = undefined;');
+      expect(tokenPipeline).toContain('await authenticateTokenClient(deps, params, authorization, mutualTls);');
+      expect(parPipeline).toContain('const mutualTls = undefined;');
+      expect(parPipeline).not.toContain('mtlsRequestOf');
+    });
+
+    // With both, the certificate of a registered client decides the binding before the DPoP proof.
+    it('should place the block of mtls before the block of dpop when both are enabled', () => {
+      const outputDir = generatedInto(['hono', '--enable', 'dpop', '--enable', 'mtls']);
+      const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
+
+      expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeGreaterThan(0);
+      expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeLessThan(tokenPipeline.indexOf('[verify-dpop-proof]'));
+      // A refresh token bound to a certificate is refused before the request of a certificate-bound client is checked.
+      expect(tokenPipeline.indexOf('[validate-certificate-grant-binding]')).toBeGreaterThan(tokenPipeline.indexOf('[authenticate-client]'));
+      expect(tokenPipeline.indexOf('[validate-certificate-grant-binding]')).toBeLessThan(tokenPipeline.indexOf('[bind-client-certificate]'));
+      expect(tokenPipeline).toContain('const tokenBinding = requireSenderConstraint(deps, certificateTokenBinding ?? dpopTokenBinding);');
+    });
+  });
+
   describe('install guidance', () => {
     function guidanceOf(args: string[]): string {
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -672,7 +799,7 @@ describe('run', () => {
     });
 
     it('should list dpop among the extension features', () => {
-      expect(helpText()).toContain('Extension features (disabled by default): google-login, dpop');
+      expect(helpText()).toContain('Extension features (disabled by default): google-login, dpop, mtls');
     });
 
     // schema.sql and keys.ts carry the Sign in with Google records for every feature set.

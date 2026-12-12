@@ -71,6 +71,7 @@ export const FEATURE_REGISTRY: readonly FeatureEntry[] = [
   { id: 'dynamic-client-registration', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '動的クライアント登録（RFC 7591）' },
   { id: 'google-login', tier: 'extension', requires: [], packages: ['@maronn-openid-connect/google-login', 'google-auth-library'], frameworks: ALL_FRAMEWORKS, runtimes: ['node'], summary: 'ログイン方法に「Google でログイン」を加える（Node.js 22 以上）' },
   { id: 'dpop', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'DPoP（RFC 9449）: トークンエンドポイントが DPoP proof を検査し、アクセストークンとパブリッククライアントのリフレッシュトークンをその鍵に束縛する。UserInfo は束縛したアクセストークンを DPoP スキームと同じ鍵の proof でだけ受け付ける。認可リクエストの dpop_jkt と、PAR のリクエストの DPoP proof の鍵は、認可コードをその鍵に束縛する。dpop_bound_access_tokens を登録したクライアントには、どのトークンリクエストにも DPoP proof を求める（動的クライアント登録の POST /register でも登録できる）。dpopNonceRequiredAtAuthorizationServer を設定すると、トークンと PAR のエンドポイントは DPoP proof に認可サーバーの nonce を求め、dpopNonceRequiredAtResourceServer を設定すると、UserInfo は DPoP スキームのリクエストの DPoP proof に保護されたリソースの nonce を求める' },
+  { id: 'mtls', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'mTLS（RFC 8705）の証明書束縛のアクセストークン: OP は TLS を終端せず、証明書も検証しない。TLS を終端するリバースプロキシが RFC 9440 の Client-Cert ヘッダーで渡したクライアント証明書を読む。tls_client_certificate_bound_access_tokens を登録したクライアントのアクセストークンを、トークンリクエストのクライアント証明書に束縛し（cnf の x5t#S256、token_type は Bearer）、証明書の無いリクエストと DPoP proof を送ったリクエストを invalid_request で拒否する（動的クライアント登録の POST /register でも登録でき、dpop_bound_access_tokens と両方 true の登録は拒否する）。UserInfo は、束縛したアクセストークンを同じ証明書を提示したリクエストでだけ受け付ける（ほかは 401 の invalid_token）。ディスカバリーは tls_client_certificate_bound_access_tokens と、設定した mtls_endpoint_aliases を公開する' },
 ];
 
 /** The entry of a feature id, or undefined for a name the CLI does not know. */
@@ -224,8 +225,21 @@ export type ExperimentalFeatureName = (typeof EXPERIMENTAL_FEATURES)[number];
  *   endpoint requires when dpopNonceRequiredAtResourceServer is set
  *   (server-nonce.ts), and the DPoP header and the DPoP-Nonce response header
  *   in the CORS of the endpoints clients call directly (token, UserInfo, ...).
+ * - mtls: OAuth 2.0 Mutual-TLS certificate-bound access tokens (RFC 8705 §3).
+ *   All of its code is generated into features/mtls/ (Web Crypto only, so
+ *   edge runtimes too) and imports no package beside core. The OP does not
+ *   terminate TLS and does not verify certificates: the reverse proxy that
+ *   terminates TLS hands the client certificate over in the Client-Cert
+ *   header of RFC 9440 (request.ts, certificate.ts), and must remove or
+ *   overwrite the header a client sent. The token endpoint binds the access
+ *   tokens of a client registered with
+ *   tls_client_certificate_bound_access_tokens
+ *   (RegisteredClient.tlsClientCertificateBoundAccessTokens, which POST
+ *   /register of dynamic-client-registration also registers) to the
+ *   certificate of the token request (cnf x5t#S256), and the UserInfo
+ *   endpoint takes such a token only with that certificate.
  */
-export const EXTENSION_FEATURES = ['google-login', 'dpop'] as const;
+export const EXTENSION_FEATURES = ['google-login', 'dpop', 'mtls'] as const;
 
 export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
 
@@ -384,6 +398,24 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   pushed request that sends one and binds its code to the key of the proof
  *   as if it were its dpop_jkt (§10.1); a pushed dpop_jkt of another key is
  *   invalid_dpop_proof, and one that is not a thumbprint invalid_request.
+ * - mtls: extension, disabled by default. When true, features/mtls/ is
+ *   generated with the reading of the client certificate a TLS terminating
+ *   reverse proxy hands over in the Client-Cert header (RFC 9440 §2) and the
+ *   binding of access tokens to it (RFC 8705 §3). The token endpoint binds
+ *   every access token of a client registered with
+ *   tlsClientCertificateBoundAccessTokens
+ *   (tls_client_certificate_bound_access_tokens, §3.4; with
+ *   dynamic-client-registration, POST /register registers it too, false when
+ *   omitted, and refuses it together with dpop_bound_access_tokens) to the
+ *   certificate of the token request: cnf x5t#S256 in the token and in its
+ *   record, token_type Bearer. A token request of such a client without a
+ *   certificate, or with a DPoP header, is invalid_request. The tokens of
+ *   any other client are not bound to a certificate, even when it presents
+ *   one. The UserInfo endpoint answers a certificate-bound token only to a
+ *   request that presents its certificate (401 invalid_token otherwise).
+ *   Discovery advertises tls_client_certificate_bound_access_tokens (§3.3)
+ *   and the aliases of ProviderConfig.mtlsEndpointAliases
+ *   (mtls_endpoint_aliases, §5).
  */
 export interface OidcFeatureConfig {
   pkce: boolean;
@@ -407,6 +439,7 @@ export interface OidcFeatureConfig {
   dynamicClientRegistration: boolean;
   googleLogin: boolean;
   dpop: boolean;
+  mtls: boolean;
 }
 
 /** Mapping from CLI feature names to OidcFeatureConfig keys. */
@@ -440,6 +473,7 @@ const EXPERIMENTAL_FEATURE_KEYS: Record<ExperimentalFeatureName, keyof OidcFeatu
 const EXTENSION_FEATURE_KEYS: Record<ExtensionFeatureName, keyof OidcFeatureConfig> = {
   'google-login': 'googleLogin',
   dpop: 'dpop',
+  mtls: 'mtls',
 };
 
 /**
@@ -468,6 +502,7 @@ export const DEFAULT_FEATURES: OidcFeatureConfig = {
   dynamicClientRegistration: false,
   googleLogin: false,
   dpop: false,
+  mtls: false,
 };
 
 function isExperimentalFeature(name: string): name is ExperimentalFeatureName {

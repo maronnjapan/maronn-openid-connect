@@ -1,4 +1,4 @@
-import type { InlineConfig } from 'vitest/node';
+import type { CoverageInstrumenter, InlineConfig, InstrumenterOptions } from 'vitest/node';
 
 /** The options of testReports(). */
 export interface TestReportsOptions {
@@ -18,7 +18,13 @@ export interface TestReportsOptions {
 }
 
 /** The part of a Vitest `test` config testReports() returns. */
-export type TestReportsConfig = Pick<InlineConfig, 'includeTaskLocation' | 'reporters' | 'setupFiles' | 'coverage'>;
+export type TestReportsConfig = Pick<InlineConfig, 'includeTaskLocation' | 'reporters' | 'setupFiles' | 'fsModuleCache' | 'coverage'>;
 
 /** The reporters, coverage and setup files of the reports and the reach; an empty object when both are off. */
 export declare function testReports(options: TestReportsOptions): TestReportsConfig;
+
+/**
+ * The instrumenter of a measured run: Istanbul's, with the options Vitest's provider gives its own, but keeping
+ * the input source map on the coverage of each file, which the setup file and the recorder read in the workers.
+ */
+export declare function sourceMappedInstrumenter(options: InstrumenterOptions): CoverageInstrumenter;

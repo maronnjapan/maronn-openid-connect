@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { registerDpopClientMetadata } from '../../../dpop/steps/validate-dpop-client-metadata.js';
 import {
   dependenciesOf,
   sendResponse,
@@ -40,7 +41,16 @@ import { resolveRegistrationMetadata } from './steps/verify-software-statement.j
  * validated registers dpop_bound_access_tokens (RFC 9449 §5.2): a boolean,
  * false when omitted, stored with the client and returned in the 201
  * response; any other value is refused with 400 invalid_client_metadata.
- * Without the block the client is stored and returned as validated.
+ * With the mtls extension, the (feature: mtls) block after it registers
+ * tls_client_certificate_bound_access_tokens the same way (RFC 8705 §3.4),
+ * and refuses a registration that sets it and dpop_bound_access_tokens both
+ * true: one token carries one binding. For a client of tls_client_auth it
+ * also registers the one subject alternative name expected in the
+ * certificate (tls_client_auth_san_dns, tls_client_auth_san_uri,
+ * tls_client_auth_san_ip or tls_client_auth_san_email; RFC 8705 §2.1.2), and
+ * refuses a registration with none, with more than one, or with
+ * tls_client_auth_subject_dn.
+ * Without these blocks the client is stored and returned as validated.
  *
  * NOTE (RFC 7591 §5): per-IP rate limiting is deliberately left to the
  * deployment layer (reverse proxy / platform); this endpoint only enforces the
@@ -75,13 +85,17 @@ async function register(deps: ProviderDependencies, request: Request): Promise<E
     // [validate-metadata] メタデータを検証してクライアントを組み立てる — RFC 7591 §2 / §2.1
     const client = validateRegistrationMetadata(deps, metadata);
 
-    const dpopClient = undefined;
+    // [validate-dpop-client-metadata] (feature: dpop) dpop_bound_access_tokens を検証して登録する — RFC 9449 §5.2 / RFC 7591 §2
+    const { dpopClient, dpopRejection } = registerDpopClientMetadata(metadata, client);
+    if (dpopRejection) return dpopRejection;
+
+    const mtlsClient = undefined;
 
     // [store-client] 登録数の上限を確かめてクライアントを保存する — RFC 7591 §5
-    await storeRegisteredClient(deps, dpopClient ?? client);
+    await storeRegisteredClient(deps, mtlsClient ?? dpopClient ?? client);
 
     // [respond] 201 と登録レスポンスで応答する — RFC 7591 §3.2.1
-    return respondRegistration(dpopClient ?? client);
+    return respondRegistration(mtlsClient ?? dpopClient ?? client);
   } catch (error) {
     return respondRegistrationError(error);
   }

@@ -25,6 +25,7 @@ const ALL_FEATURES: OidcFeatureConfig = {
   dynamicClientRegistration: true,
   googleLogin: true,
   dpop: true,
+  mtls: true,
 };
 
 describe('buildOpFlow', () => {
@@ -141,6 +142,7 @@ describe('buildOpFlow', () => {
       expect(token?.steps.map((s) => s.id)).toEqual([
         'parse-request',
         'authenticate-client',
+        'require-sender-constraint',
         'dispatch-client-credentials',
         'validate-grant-type',
         'validate-refresh-token-grant',
@@ -166,6 +168,7 @@ describe('buildOpFlow', () => {
       expect(token?.steps.map((s) => s.id)).toEqual([
         'parse-request',
         'authenticate-client',
+        'require-sender-constraint',
         'dispatch-client-credentials',
         'validate-grant-type',
         'validate-authorization-code-grant',
@@ -184,16 +187,20 @@ describe('buildOpFlow', () => {
     it('should place the grant dispatches of the features between client authentication and grant_type validation', () => {
       const flow = buildOpFlow({ features: ALL_FEATURES });
       const token = flow.endpoints.find((e) => e.id === 'token');
-      expect(token?.steps.slice(0, 14).map((s) => s.id)).toEqual([
+      expect(token?.steps.slice(0, 18).map((s) => s.id)).toEqual([
         'parse-request',
         // WAG draft-02 §5: the grant needs no client authentication, so its dispatch comes before it.
         'dispatch-wag-draft-02',
         'require-dpop-nonce',
+        'authenticate-mtls-client',
         'authenticate-client',
         // RFC 7523 §3.1: the grant of a request that presents client credentials is answered once they are validated.
         'dispatch-authenticated-wag-draft-02',
+        'validate-certificate-grant-binding',
+        'bind-client-certificate',
         'verify-dpop-proof',
         'validate-dpop-grant-binding',
+        'require-sender-constraint',
         'dispatch-client-credentials',
         'dispatch-id-jag-issuance',
         'dispatch-id-jag-redemption',
@@ -213,13 +220,72 @@ describe('buildOpFlow', () => {
     it('should require the DPoP nonce before client authentication, and check the DPoP proof and the key of a bound grant right after it, when dpop is enabled', () => {
       const flow = buildOpFlow({ features: { ...DEFAULT_FEATURES, dpop: true } });
       const token = flow.endpoints.find((e) => e.id === 'token');
-      expect(token?.steps.slice(0, 6).map((s) => s.id)).toEqual([
+      expect(token?.steps.slice(0, 7).map((s) => s.id)).toEqual([
         'parse-request',
         'require-dpop-nonce',
         'authenticate-client',
         'verify-dpop-proof',
         'validate-dpop-grant-binding',
+        'require-sender-constraint',
         'dispatch-client-credentials',
+      ]);
+    });
+
+    // RFC 8705 §3: the certificate of a client registered for certificate-bound tokens decides the
+    // binding right after client authentication, before the DPoP proof and before the first grant.
+    // RFC 8705 §4: a refresh token bound to a certificate is checked first, so a request that presents
+    // it without its certificate is answered for the refresh token (invalid_grant), and before a grant
+    // validation uses it up.
+    // FAPI 2.0 Security Profile §5.3.2.1: the check that a binding was decided follows the blocks that decide it.
+    // RFC 8705 §2: the certificate of the request is compared with the certificates of the client before
+    // client authentication, which takes the result.
+    it('should check the certificate of a bound refresh token and bind the client certificate right after client authentication, before the DPoP proof, when mtls and dpop are enabled', () => {
+      const flow = buildOpFlow({ features: { ...DEFAULT_FEATURES, dpop: true, mtls: true } });
+      const token = flow.endpoints.find((e) => e.id === 'token');
+      expect(token?.steps.slice(0, 10).map((s) => s.id)).toEqual([
+        'parse-request',
+        'require-dpop-nonce',
+        'authenticate-mtls-client',
+        'authenticate-client',
+        'validate-certificate-grant-binding',
+        'bind-client-certificate',
+        'verify-dpop-proof',
+        'validate-dpop-grant-binding',
+        'require-sender-constraint',
+        'dispatch-client-credentials',
+      ]);
+    });
+
+    // RFC 8705 §2: every endpoint that authenticates clients compares the certificate right before client authentication.
+    it.each([
+      ['par', 'authenticate-mtls-pushing-client'],
+      ['introspection', 'authenticate-mtls-introspection-client'],
+      ['revocation', 'authenticate-mtls-revocation-client'],
+      ['device-authorization', 'authenticate-mtls-device-client'],
+      ['backchannel-authentication', 'authenticate-mtls-ciba-client'],
+    ])('should authenticate the client by its certificate right before client authentication at the %s endpoint when mtls is enabled', (endpointId, stepId) => {
+      const flow = buildOpFlow({ features: ALL_FEATURES });
+      const steps = flow.endpoints.find((e) => e.id === endpointId)?.steps.map((s) => s.id) ?? [];
+      expect(steps.slice(steps.indexOf(stepId), steps.indexOf(stepId) + 2)).toEqual([stepId, 'authenticate-client']);
+    });
+
+    it('should leave the certificate authentication out of every endpoint when mtls is not enabled', () => {
+      const flow = buildOpFlow({ features: { ...ALL_FEATURES, mtls: false } });
+      const steps = flow.endpoints.flatMap((e) => e.steps.map((s) => s.id));
+      expect(steps.filter((id) => id.startsWith('authenticate-mtls-'))).toEqual([]);
+    });
+
+    it('should check the certificate of a bound access token after the token is resolved at the UserInfo endpoint when mtls is enabled', () => {
+      const flow = buildOpFlow({ features: { ...DEFAULT_FEATURES, mtls: true } });
+      const userinfo = flow.endpoints.find((e) => e.id === 'userinfo');
+      expect(userinfo?.steps.map((s) => s.id)).toEqual([
+        'parse-access-token',
+        'resolve-access-token',
+        'verify-certificate-bound-access-token',
+        'resolve-claims',
+        'build-response',
+        'respond',
+        'respond-error',
       ]);
     });
 

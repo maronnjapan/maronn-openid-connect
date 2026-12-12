@@ -197,6 +197,7 @@ WAG は次の形の JWT です。
 | `resource` を登録の方針が許可していない | `invalid_target` | 管理者 |
 | 求めたスコープがアサーションの `scope` クレームにない | `invalid_scope` | プラットフォーム |
 | 求めたスコープを登録の方針が許可していない | `invalid_scope` | 管理者 |
+| OP の設定 `requireSenderConstrainedAccessTokens` が `true` | `invalid_request` | 管理者 |
 | 登録の一覧が検査に落ちる、鍵を取得できない | 500 の `server_error` | （この OP の設定） |
 
 ## 制限事項
@@ -206,6 +207,9 @@ WAG は次の形の JWT です。
 - `jti` は覚えません。同じアサーションは、有効期間のあいだ何度でも提示できます。Workload Identity Provider が WAG を短命にすることが前提です。
 - Agent の一覧、数の上限、Agent ごとの停止の画面はありません。イントロスペクションと失効のエンドポイントは、`<登録の id>:<sub>` で Agent を表すレコードを読みます。
 - アクセストークンは `Bearer` です。DPoP の鍵に束縛せず、DPoP proof も検証しません。ただし、拡張機能 `dpop` を有効にしていて、リクエストが `DPoP` ヘッダーとクライアントの資格情報の両方を送ったときは、クライアントの認証の前にある `dpop` のブロックが、ヘッダーの形と nonce を確かめます。
+- 拡張機能 `mtls` を有効にしていても、アクセストークンをクライアント証明書に束縛しません。証明書束縛（`tls_client_certificate_bound_access_tokens`）を登録したクライアントが資格情報と一緒に WAG を送っても、証明書を求めません。`client_id` とクライアント証明書だけを送ったリクエストは、資格情報を送っていないリクエストとして扱い、証明書を登録と照らしません。
+- 送信者制約のあるアクセストークンだけを発行する設定（[`requireSenderConstrainedAccessTokens`](../../guides/fapi-2-0/)）を `true` にした OP では、WAG を引き換えられません。アサーションを検証する前に、400 の `invalid_request` で拒否します。WAG のアクセストークンが、束縛の無い `Bearer` だからです。
+- 機密クライアントだけを受け付ける設定（`requireConfidentialClients`）は、WAG のリクエストには効きません。WAG のリクエストは、登録したクライアントを名指さないからです。
 - アクセストークンの `aud` に入るリソースは 1 つです。複数のリソースを使う Agent は、リソースごとにアクセストークンを取ります。
 
 ## 関連資料

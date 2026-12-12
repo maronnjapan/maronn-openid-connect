@@ -1,6 +1,7 @@
-import { hashClientSecret, type Jwk } from '@maronn-openid-connect/core';
+import { hashClientSecret, type Jwk, type TokenClientResolver } from '@maronn-openid-connect/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createMapKvDatabase, type MapKvDatabase } from '../../../test-support/databases.js';
+import { certificateJwk, RFC9440_CERTIFICATE } from '../../../test-support/mtls.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from './clients.js';
 import { readRecord, writeRecord } from './database.js';
 import { keys, type ClientJwksRecord, type ClientRecord } from './keys.js';
@@ -8,6 +9,8 @@ import { keys, type ClientJwksRecord, type ClientRecord } from './keys.js';
 const requestObjectKey: Jwk = { kty: 'RSA', use: 'sig', alg: 'RS256', kid: 'ro-1', n: 'AQAB-n', e: 'AQAB' };
 const privateKeyJwtKey: Jwk = { kty: 'EC', use: 'sig', alg: 'ES256', kid: 'pkj-1', crv: 'P-256', x: 'x-1', y: 'y-1' };
 const rotatedKey: Jwk = { kty: 'RSA', use: 'sig', alg: 'RS256', kid: 'ro-2', n: 'AQAB-n2', e: 'AQAB' };
+// RFC 8705 §2.2.2: the key of a certificate, with the certificate (DER in base64) in x5c (RFC 7517 §4.7).
+const certificateKey: Jwk = certificateJwk(RFC9440_CERTIFICATE);
 
 // Metadata without a field of the client record: default_max_age and the ID Token and UserInfo signing algs
 // (OIDC Dynamic Client Registration 1.0 §2), the backchannelTokenDeliveryMode ciba adds to RegisteredClient,
@@ -160,6 +163,57 @@ describe('registerClient', () => {
         }),
       ).rejects.toThrow('tokenEndpointAuthMethods must not list none together with another method');
       expect(db.entries()).toEqual([]);
+    });
+
+    // RFC 8705 §2: a client of mutual TLS authenticates with its client certificate, not a secret.
+    it.each(['tls_client_auth', 'self_signed_tls_client_auth'] as const)(
+      'should save %s as a client_auths entry without a secret',
+      async (method) => {
+        await registerClient(db, {
+          clientId: 'rp-mtls',
+          redirectUris: ['https://rp.example.com/callback'],
+          tokenEndpointAuthMethods: [method],
+        });
+
+        expect((await clientRecord('rp-mtls'))?.client_auths).toEqual([{ client_auth_type: method }]);
+        expect(await createClientResolver(db).findClient('rp-mtls')).toEqual({
+          clientId: 'rp-mtls',
+          clientType: 'confidential',
+          redirectUris: ['https://rp.example.com/callback'],
+          tokenEndpointAuthMethods: [method],
+        });
+      },
+    );
+
+    // RFC 8705 §2.2.2 / RFC 7517 §4.7: the certificate of a self_signed_tls_client_auth client is the x5c of its key.
+    it('should keep the x5c of a key of the self_signed_tls_client_auth purpose', async () => {
+      await registerClient(db, {
+        clientId: 'rp-mtls',
+        redirectUris: ['https://rp.example.com/callback'],
+        tokenEndpointAuthMethods: ['self_signed_tls_client_auth'],
+        keys: { self_signed_tls_client_auth: { keys: [certificateKey] } },
+      });
+
+      expect(await createClientKeyResolver(db).findClientKeys('rp-mtls', 'self_signed_tls_client_auth')).toEqual({
+        keys: [certificateKey],
+      });
+    });
+
+    // RFC 7591 §2: the one client_secret belongs to the secret methods; a method of mutual TLS has none.
+    it('should save a secret method and a method of mutual TLS with the secret on the secret method only', async () => {
+      await registerClient(db, {
+        clientId: 'rp-both',
+        clientSecret: 's3cret',
+        redirectUris: ['https://rp.example.com/callback'],
+        tokenEndpointAuthMethods: ['client_secret_basic', 'self_signed_tls_client_auth'],
+      });
+
+      expect((await clientRecord('rp-both'))?.client_auths).toEqual([
+        { client_auth_type: 'client_secret_basic', secret: await hashClientSecret('s3cret') },
+        { client_auth_type: 'self_signed_tls_client_auth' },
+      ]);
+      const resolver: TokenClientResolver = createClientResolver(db);
+      expect((await resolver.findClient('rp-both'))?.clientSecretHash).toBe(await hashClientSecret('s3cret'));
     });
   });
 

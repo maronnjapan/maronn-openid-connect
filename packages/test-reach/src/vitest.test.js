@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { testReports } from './vitest.js';
+import { sourceMappedInstrumenter, testReports } from './vitest.js';
 import { repositoryRoot } from './env.js';
 
 const CONFIG = new URL('../vitest.config.js', import.meta.url);
@@ -15,6 +15,7 @@ describe('testReports', () => {
     const config = testReports({ root: CONFIG, roots: ['packages/core/src'], env: { MARONN_TEST_REPORTS: '/reports' } });
     expect(config.setupFiles).toBeUndefined();
     expect(config.coverage).toBeUndefined();
+    expect(config.fsModuleCache).toBeUndefined();
     expect(config.includeTaskLocation).toBe(true);
     expect(/** @type {unknown[]} */ (config.reporters).slice(-2)).toEqual([
       [fileURLToPath(new URL('./vitest-reporter.js', import.meta.url)), { outputFile: '/reports/vitest/test-reach.json', repositoryRoot: repositoryRoot() }],
@@ -30,9 +31,11 @@ describe('testReports', () => {
       fileURLToPath(new URL('./vitest-reporter.js', import.meta.url)),
       { outputFile: `${reports}/vitest/demo.json`, repositoryRoot: repositoryRoot(), reachFile: `${reports}/reach/vitest-demo.jsonl` },
     ]);
+    expect(config.fsModuleCache).toBe(false);
     expect(config.coverage).toMatchObject({
       enabled: true,
       provider: 'istanbul',
+      instrumenter: sourceMappedInstrumenter,
       include: ['src/**/*.{js,jsx,ts,tsx,mjs,mts}', '../core/src/**/*.{js,jsx,ts,tsx,mjs,mts}'],
       allowExternal: true,
       reportsDirectory: `${reports}/coverage/vitest/demo`,
@@ -62,5 +65,32 @@ describe('testReports', () => {
     const config = testReports({ root: CONFIG, env: { MARONN_REACH: '1', MARONN_TEST_REPORTS: '/reports' } });
     expect(config.coverage).toBeUndefined();
     expect(config.setupFiles).toBeUndefined();
+  });
+});
+
+describe('sourceMappedInstrumenter', () => {
+  /** The runtime options Vitest's istanbul provider gives a custom instrumenter. */
+  const OPTIONS = { coverageVariable: '__VITEST_COVERAGE__', coverageGlobalScope: 'globalThis', coverageGlobalScopeFunc: false, ignoreClassMethods: [] };
+  // The code Vite gives Istanbul for a source whose function is on line 5, under a comment and a type: line 1.
+  const TRANSFORMED = 'export function greet(name) {\n  return `hello ${name}`;\n}\n';
+  // "AAIA" maps line 1, column 0 of the transformed code to line 5, column 0 of the source.
+  const INPUT_MAP = { version: 3, sources: ['greet.ts'], names: [], mappings: 'AAIA;;' };
+
+  it('should keep the input source map on the coverage of the file it instruments', () => {
+    const instrumenter = sourceMappedInstrumenter(OPTIONS);
+    instrumenter.instrumentSync(TRANSFORMED, '/repo/packages/core/src/greet.ts', INPUT_MAP);
+    expect(instrumenter.lastFileCoverage().inputSourceMap).toMatchObject({ sources: ['greet.ts'], mappings: 'AAIA;;' });
+  });
+
+  it('should put that map into the code the workers run, where the setup file reads it', () => {
+    const instrumenter = sourceMappedInstrumenter(OPTIONS);
+    const instrumented = instrumenter.instrumentSync(TRANSFORMED, '/repo/packages/core/src/greet.ts', INPUT_MAP);
+    expect(instrumented).toContain('inputSourceMap');
+    expect(instrumented).toContain('AAIA;;');
+  });
+
+  it('should count on the global Vitest gives it', () => {
+    const instrumenter = sourceMappedInstrumenter(OPTIONS);
+    expect(instrumenter.instrumentSync(TRANSFORMED, '/repo/packages/core/src/greet.ts', INPUT_MAP)).toContain('__VITEST_COVERAGE__');
   });
 });

@@ -71,6 +71,9 @@ export interface TokenClientInfo {
    * - 空の一覧はどの方式も許さない
    * - `private_key_jwt` のクライアントは、`private_key_jwt` の用途に登録した公開鍵（`ClientKeyResolver`）で
    *   クライアントアサーションの署名を検証する（OIDC Core 1.0 §9）。シークレットは使わない
+   * - `tls_client_auth` と `self_signed_tls_client_auth` のクライアントは、TLS のクライアント証明書で認証する
+   *   （RFC 8705 §2）。シークレットは使わない。証明書の照合は呼び出し側が行い、その結果を
+   *   `extractClientCredentials()` の `mutualTls` で渡す。渡されなければ、このクライアントの認証は失敗する
    */
   tokenEndpointAuthMethods?: readonly ClientAuthMethod[];
   /**
@@ -86,8 +89,25 @@ export interface TokenClientInfo {
  * クライアントに登録できるクライアント認証方式（RFC 7591 §2 の `token_endpoint_auth_method`）。
  * `none` はクライアント認証をしない public client を表す。
  * `private_key_jwt` は、クライアントの秘密鍵で署名した JWT で認証する方式である（OIDC Core 1.0 §9 / RFC 7523 §2.2）。
+ * `tls_client_auth` と `self_signed_tls_client_auth` は、TLS のクライアント証明書で認証する方式である（{@link MutualTlsClientAuthMethod}、RFC 8705 §2）。
  */
-export type ClientAuthMethod = 'client_secret_basic' | 'client_secret_post' | 'private_key_jwt' | 'none';
+export type ClientAuthMethod =
+  | 'client_secret_basic'
+  | 'client_secret_post'
+  | 'private_key_jwt'
+  | MutualTlsClientAuthMethod
+  | 'none';
+
+/**
+ * TLS のクライアント証明書で認証するクライアント認証方式（RFC 8705 §2）。
+ *
+ * - `tls_client_auth`: 認証局が発行した証明書で認証する。証明書のサブジェクトを、クライアントが登録した値と照合する（RFC 8705 §2.1）
+ * - `self_signed_tls_client_auth`: 自己署名の証明書で認証する。提示された証明書を、クライアントが登録した証明書と照合する（RFC 8705 §2.2）
+ *
+ * core は証明書を受け取らず、照合もしない。
+ * TLS の終端から証明書を受け取る方法が環境ごとに違うので、照合は呼び出し側が行い、core はその結果（`MutualTlsClientAuthentication`）だけを受け取る。
+ */
+export type MutualTlsClientAuthMethod = 'tls_client_auth' | 'self_signed_tls_client_auth';
 
 /**
  * クライアント情報を解決するインターフェース

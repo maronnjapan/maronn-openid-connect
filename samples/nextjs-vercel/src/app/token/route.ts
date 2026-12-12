@@ -11,13 +11,31 @@
  * that feature, and its step is in features/<id>/. A step that throws ends in
  * respondTokenError().
  *
- * With the dpop extension, the (feature: dpop) blocks after client
- * authentication check the DPoP proof, reject a request without one from a
- * client registered with dpop_bound_access_tokens, decide the key the tokens
- * are bound to (tokenBinding, token-binding.ts) and reject a code or refresh
- * token bound to a key unless the proof is of that key; every grant below
- * then binds the access token it issues, and the refresh token of a public
- * client, to it. Without a binding the tokens are Bearer tokens. With
+ * The blocks of the features that bind tokens, after client authentication,
+ * each decide a binding or none (certificateTokenBinding, dpopTokenBinding).
+ * The [require-sender-constraint] block takes the first of them that decided
+ * as what the tokens are bound to (tokenBinding, token-binding.ts), and every
+ * grant below then binds the access token it issues to it. Without a binding
+ * the tokens are Bearer tokens, unless
+ * config.requireSenderConstrainedAccessTokens is set: that block then rejects
+ * the request (FAPI 2.0 Security Profile §5.3.2.1).
+ * With the mtls extension, the (feature: mtls) block before client
+ * authentication compares the client certificate of the request with the
+ * certificates of a client registered with self_signed_tls_client_auth, or
+ * with the subject of a client registered with tls_client_auth, and
+ * [authenticate-client] takes its result as the authentication of the client
+ * (RFC 8705 §2.1 / §2.2). The (feature: mtls) blocks after client
+ * authentication reject a refresh token bound to a client certificate unless
+ * the request presents that certificate, bind the access tokens of a client
+ * registered with tls_client_certificate_bound_access_tokens (and the refresh
+ * token of a public one) to the client certificate of the request, and reject
+ * a request of such a client without a client certificate, or with a DPoP
+ * header.
+ * With the dpop extension, the (feature: dpop) blocks check the DPoP proof,
+ * reject a request without one from a client registered with
+ * dpop_bound_access_tokens, bind the tokens to the key of the proof (and the
+ * refresh token of a public client) and reject a code or refresh token bound
+ * to a key unless the proof is of that key. With
  * dpopNonceRequiredAtAuthorizationServer, the (feature: dpop) block before
  * client authentication gives every response from then on to a request with
  * a DPoP header a new nonce of the authorization server (DPoP-Nonce) and
@@ -35,7 +53,9 @@
  * that presents client credentials to client authentication, and the
  * (feature: wag-draft-02) block right after it answers the grant of a
  * request that passed. The access tokens of both blocks are Bearer tokens,
- * with or without the dpop extension.
+ * with or without the dpop and mtls extensions, so both blocks refuse the
+ * grant (invalid_request) while config.requireSenderConstrainedAccessTokens
+ * is set.
  */
 import { redeemCibaRequest } from '../_oidc-provider/features/ciba/steps/dispatch-ciba';
 import { issueClientCredentialsToken } from '../_oidc-provider/features/client-credentials/steps/dispatch-client-credentials';
@@ -50,6 +70,7 @@ import { buildTokenResponse } from '../_oidc-provider/endpoints/token/steps/buil
 import { issueAccessToken } from '../_oidc-provider/endpoints/token/steps/issue-access-token';
 import { issueIdToken } from '../_oidc-provider/endpoints/token/steps/issue-id-token';
 import { parseTokenRequest } from '../_oidc-provider/endpoints/token/steps/parse-request';
+import { requireSenderConstraint } from '../_oidc-provider/endpoints/token/steps/require-sender-constraint';
 import { persistAccessToken } from '../_oidc-provider/endpoints/token/steps/persist-access-token';
 import { resolveTokenAcrAmr } from '../_oidc-provider/endpoints/token/steps/resolve-acr-amr';
 import { resolveTokenSubject } from '../_oidc-provider/endpoints/token/steps/resolve-subject';
@@ -99,10 +120,19 @@ async function token(deps: ProviderDependencies, request: Request): Promise<Endp
     // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
     const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));
 
-    // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
-    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization);
+    const mutualTls = undefined;
 
-    const tokenBinding = undefined;
+    // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
+    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
+
+    const certificateTokenBinding = undefined;
+
+    const dpopTokenBinding = undefined;
+
+    // [require-sender-constraint] 送信者制約のないトークンの発行を断る — FAPI 2.0 Security Profile §5.3.2.1 / RFC 6749 §5.2
+    // 発行するトークンを束縛する値（token-binding.ts）は、束縛の方法を持つ機能のブロックのうち、先に決めたものの値である。
+    // どのブロックも決めなければ undefined で、Bearer トークンを発行する。
+    const tokenBinding = requireSenderConstraint(deps, certificateTokenBinding ?? dpopTokenBinding);
 
     // [dispatch-client-credentials] (feature: client-credentials) client_credentials グラントに応答する — RFC 6749 §4.4 / OAuth 2.1 §4.2
     const clientCredentialsResponse = await issueClientCredentialsToken(deps, params, tokenClient, tokenBinding);

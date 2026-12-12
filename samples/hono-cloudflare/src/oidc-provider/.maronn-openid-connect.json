@@ -22,7 +22,8 @@
     "rpInitiatedLogout": true,
     "dynamicClientRegistration": true,
     "googleLogin": false,
-    "dpop": false
+    "dpop": true,
+    "mtls": false
   },
   "scopes": [],
   "db": "sql",

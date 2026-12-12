@@ -22,7 +22,8 @@
     "rpInitiatedLogout": false,
     "dynamicClientRegistration": true,
     "googleLogin": true,
-    "dpop": false
+    "dpop": false,
+    "mtls": false
   },
   "scopes": [],
   "db": "kv",

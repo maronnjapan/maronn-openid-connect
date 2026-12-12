@@ -9,6 +9,10 @@ import {
   BASIC_OP_TEST_PLAN,
   CONFIG_OP_TEST_PLAN,
   DYNAMIC_OP_TEST_PLAN,
+  FAPI2_CLIENT_PRIVATE_JWKS,
+  FAPI2_CLIENT_PUBLIC_JWKS,
+  FAPI2_OP_MANUAL_REVIEW_MODULES,
+  FAPI2_OP_TEST_PLAN,
   FORMPOST_BASIC_OP_TEST_PLAN,
   FORMPOST_HYBRID_OP_TEST_PLAN,
   FORMPOST_IMPLICIT_OP_TEST_PLAN,
@@ -316,7 +320,7 @@ describe('createOpConformanceArtifacts', () => {
         {
           message:
             'Unsupported CONFORMANCE_PLAN "fapi". Expected one of: basic, implicit, hybrid, dynamic, config, ' +
-            'formpost-basic, formpost-implicit, formpost-hybrid',
+            'formpost-basic, formpost-implicit, formpost-hybrid, fapi2',
         },
       );
     });
@@ -493,6 +497,7 @@ describe('run-op.sh', () => {
       assert.match(runScript, /\n  formpost-basic\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1\n/);
       assert.match(runScript, /\n  formpost-implicit\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=0\n/);
       assert.match(runScript, /\n  formpost-hybrid\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1\n/);
+      assert.match(runScript, /\n  fapi2\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=0\n/);
       assert.match(
         runScript,
         /export OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW="\$\{OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW:-\$\{DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW\}\}"/,
@@ -500,6 +505,38 @@ describe('run-op.sh', () => {
       assert.match(
         compose,
         /OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW: \${OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW:-0}/,
+      );
+    });
+  });
+
+  describe('FAPI 2.0 Security Profile', () => {
+    // FAPI 2.0 Security Profile §5.3.2.1 / §5.3.2.2: only the fapi2 plan runs
+    // the sample as an authorization server of the profile, and it sends no
+    // unsigned Request Object.
+    it('should run the sample with the settings of the profile for the fapi2 plan only', () => {
+      const runScript = readFileSync(join(scriptDir, 'run-op.sh'), 'utf8');
+      const compose = readFileSync(join(scriptDir, '../docker-compose.yml'), 'utf8');
+
+      assert.match(runScript, /\nDEFAULT_FAPI2_SECURITY_PROFILE=0\n/);
+      assert.match(runScript, /\n  fapi2\)\n(?:    .*\n)*?    DEFAULT_FAPI2_SECURITY_PROFILE=1\n/);
+      assert.equal(runScript.match(/DEFAULT_FAPI2_SECURITY_PROFILE=1/g)?.length, 1);
+      assert.match(runScript, /\n  fapi2\)\n(?:    .*\n)*?    DEFAULT_ALLOW_UNSIGNED_REQUEST_OBJECT=0\n/);
+      assert.equal(runScript.match(/DEFAULT_ALLOW_UNSIGNED_REQUEST_OBJECT=0/g)?.length, 1);
+      assert.match(
+        runScript,
+        /export OIDC_FAPI2_SECURITY_PROFILE="\$\{OIDC_FAPI2_SECURITY_PROFILE:-\$\{DEFAULT_FAPI2_SECURITY_PROFILE\}\}"/,
+      );
+      assert.match(compose, /OIDC_FAPI2_SECURITY_PROFILE: \${OIDC_FAPI2_SECURITY_PROFILE:-0}/);
+    });
+
+    // FAPI 2.0 Security Profile §5.2.2: the plan fails a TLS 1.2 endpoint that
+    // accepts a cipher suite BCP 195 does not recommend.
+    it('should offer only the cipher suites of BCP 195 for TLS 1.2 on the proxy of the OP', () => {
+      const proxy = readFileSync(join(scriptDir, '../nginx/op-tls.conf'), 'utf8');
+
+      assert.match(
+        proxy,
+        /ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;/,
       );
     });
   });
@@ -850,6 +887,190 @@ describe('opTestPlan', () => {
 
         assert.equal(written.paths.configPath, join(outDir, 'formpost-hybrid-op-config.json'));
         assert.equal(await readFile(join(outDir, 'test-plan.txt'), 'utf8'), `${FORMPOST_HYBRID_OP_TEST_PLAN}\n`);
+      } finally {
+        await rm(outDir, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe('FAPI 2.0 Security Profile plan', () => {
+    const selection = (testPlan) => testPlan.slice(`${FAPI2_OP_TEST_PLAN}:`.length).split(',');
+
+    // FAPI2SPFinalTestPlan of the conformance suite fixes
+    // fapi_request_method=unsigned and fapi_response_mode=plain_response, and
+    // the suite refuses a plan that sets them again.
+    it('should choose private_key_jwt, DPoP, OpenID Connect and the plain profile, and no variant the plan fixes', () => {
+      assert.equal(
+        FAPI2_OP_TEST_PLAN,
+        'fapi2-security-profile-final-test-plan[openid=openid_connect][client_auth_type=private_key_jwt][sender_constrain=dpop][fapi_profile=plain_fapi]',
+      );
+      assert.equal(opTestPlan({ plan: 'fapi2' }), FAPI2_OP_TEST_PLAN);
+    });
+
+    it('should select the forty-eight automated modules when the manual review ones are skipped', () => {
+      const automated = selection(opTestPlan({ plan: 'fapi2', skipManualReview: true }));
+
+      assert.equal(automated.length, 48);
+      assert.equal(new Set(automated).size, 48);
+      assert.equal(automated[0], 'fapi2-security-profile-final-discovery-end-point-verification');
+      assert.equal(automated.includes('fapi2-security-profile-final-happy-flow'), true);
+      assert.equal(automated.includes('fapi2-security-profile-final-ensure-holder-of-key-required'), true);
+      assert.equal(automated.includes('fapi2-security-profile-final-ensure-invalid-client-assertions-fail'), true);
+      assert.equal(automated.includes('fapi2-security-profile-final-ensure-response-type-token-fails'), true);
+      for (const module of FAPI2_OP_MANUAL_REVIEW_MODULES) {
+        assert.equal(automated.includes(module), false);
+      }
+    });
+
+    it('should leave out the modules that end on an error page of the OP or need a person at the login page', () => {
+      assert.deepEqual(FAPI2_OP_MANUAL_REVIEW_MODULES, [
+        'fapi2-security-profile-final-ensure-unsigned-authorization-request-without-using-par-fails',
+        'fapi2-security-profile-final-par-attempt-reuse-request_uri',
+        'fapi2-security-profile-final-par-attempt-to-use-expired-request_uri',
+        'fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client',
+        'fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds',
+      ]);
+    });
+
+    it('should register two confidential clients that authenticate with private_key_jwt and get ES256 ID Tokens', () => {
+      const artifacts = createOpConformanceArtifacts({ plan: 'fapi2' });
+      const callback = 'https://conformance-nginx:8443/test/a/maronn-fapi2-op/callback';
+
+      assert.deepEqual(artifacts.clients, [
+        {
+          clientId: 'oidf-fapi2-client',
+          redirectUris: [callback, `${callback}?dummy1=lorem&dummy2=ipsum`],
+          clientType: 'confidential',
+          grantTypes: ['authorization_code', 'refresh_token'],
+          tokenEndpointAuthMethods: ['private_key_jwt'],
+          responseTypes: ['code'],
+          keys: { private_key_jwt: { keys: [FAPI2_CLIENT_PUBLIC_JWKS[0]] } },
+          tokenEndpointAuthSigningAlg: 'ES256',
+          idTokenSignedResponseAlg: 'ES256',
+        },
+        {
+          clientId: 'oidf-fapi2-client-2',
+          redirectUris: [callback, `${callback}?dummy1=lorem&dummy2=ipsum`],
+          clientType: 'confidential',
+          grantTypes: ['authorization_code', 'refresh_token'],
+          tokenEndpointAuthMethods: ['private_key_jwt'],
+          responseTypes: ['code'],
+          keys: { private_key_jwt: { keys: [FAPI2_CLIENT_PUBLIC_JWKS[1]] } },
+          tokenEndpointAuthSigningAlg: 'ES256',
+          idTokenSignedResponseAlg: 'ES256',
+        },
+      ]);
+    });
+
+    // The run checks the setting of the OP, not the registration of a
+    // client: without dpop_bound_access_tokens, a token request without a
+    // DPoP proof is rejected by requireSenderConstrainedAccessTokens alone
+    // (invalid_request), which is what
+    // fapi2-security-profile-final-ensure-holder-of-key-required then sees.
+    it('should not register dpop_bound_access_tokens on the clients', () => {
+      const artifacts = createOpConformanceArtifacts({ plan: 'fapi2' });
+
+      for (const client of artifacts.clients) {
+        assert.equal('dpopBoundAccessTokens' in client, false);
+      }
+    });
+
+    it('should register only the public half of each client key on the OP', () => {
+      assert.equal(FAPI2_CLIENT_PUBLIC_JWKS.length, 2);
+      FAPI2_CLIENT_PUBLIC_JWKS.forEach((publicJwk, index) => {
+        const privateJwk = FAPI2_CLIENT_PRIVATE_JWKS[index];
+        assert.equal('d' in publicJwk, false);
+        assert.equal(typeof privateJwk.d, 'string');
+        assert.deepEqual(publicJwk, {
+          kty: 'EC',
+          crv: 'P-256',
+          x: privateJwk.x,
+          y: privateJwk.y,
+          alg: 'ES256',
+          use: 'sig',
+          kid: privateJwk.kid,
+        });
+      });
+      assert.notEqual(FAPI2_CLIENT_PUBLIC_JWKS[0].x, FAPI2_CLIENT_PUBLIC_JWKS[1].x);
+    });
+
+    it('should give the suite the private key of each client, the DPoP algorithm and the UserInfo endpoint as the resource', () => {
+      const { config } = createOpConformanceArtifacts({ plan: 'fapi2' });
+
+      assert.deepEqual(config.client, {
+        client_id: 'oidf-fapi2-client',
+        scope: 'openid',
+        jwks: { keys: [FAPI2_CLIENT_PRIVATE_JWKS[0]] },
+        dpop_signing_alg: 'ES256',
+      });
+      assert.deepEqual(config.client2, {
+        client_id: 'oidf-fapi2-client-2',
+        scope: 'openid',
+        jwks: { keys: [FAPI2_CLIENT_PRIVATE_JWKS[1]] },
+        dpop_signing_alg: 'ES256',
+      });
+      assert.deepEqual(config.resource, { resourceUrl: 'https://op-tls:3443/userinfo' });
+      assert.equal(config.alias, 'maronn-fapi2-op');
+    });
+
+    it('should let the suite accept the id-jag metadata of hono-cloudflare in the discovery module of the plan', () => {
+      const { config } = createOpConformanceArtifacts({ plan: 'fapi2' });
+
+      assert.deepEqual(config.server, {
+        discoveryUrl: 'https://op-tls:3443/.well-known/openid-configuration',
+        allow_unexpected_metadata_fields: [
+          'identity_chaining_requested_token_types_supported',
+          'authorization_grant_profiles_supported',
+        ],
+      });
+    });
+
+    // The OP asks a user who already approved a client nothing, and testuser
+    // approves the clients in the modules before this one.
+    it('should sign in as the other user and deny the consent in the module where the user rejects', () => {
+      const { config } = createOpConformanceArtifacts({ plan: 'fapi2' });
+
+      assert.deepEqual(Object.keys(config.override), ['fapi2-security-profile-final-user-rejects-authentication']);
+      const [automation] = config.override['fapi2-security-profile-final-user-rejects-authentication'].browser;
+      assert.deepEqual(automation.tasks[0].commands[0], ['text', 'name', 'username', 'otheruser', 'optional']);
+      assert.deepEqual(automation.tasks[1].commands, [['click', 'css', 'button[name="action"][value="deny"]']]);
+      assert.deepEqual(config.browser[0].tasks[0].commands[0], ['text', 'name', 'username', 'testuser', 'optional']);
+      assert.deepEqual(config.browser[0].tasks[1].commands, [['click', 'css', 'button[name="action"][value="approve"]']]);
+    });
+
+    it('should keep the configuration of the other plans without a resource and without overrides', () => {
+      const { config } = createOpConformanceArtifacts({ plan: 'basic' });
+
+      assert.equal('resource' in config, false);
+      assert.equal('override' in config, false);
+    });
+
+    it('should expect the suite to skip the module of the mTLS alias and the module of RS256 client assertions', () => {
+      assert.deepEqual(
+        createOpConformanceArtifacts({ plan: 'fapi2' }).expectedSkips.map((skip) => skip['test-name']),
+        [
+          'fapi2-security-profile-final-ensure-holder-of-key-required-at-non-alias-token-endpoint',
+          'fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails',
+        ],
+      );
+    });
+
+    // Only hono-cloudflare is generated with the par and dpop features and
+    // reads OIDC_FAPI2_SECURITY_PROFILE.
+    it('should refuse a sample that cannot run as an authorization server of the profile', () => {
+      assert.throws(
+        () => createOpConformanceArtifacts({ plan: 'fapi2', sampleApp: 'express-flyio' }),
+        { message: 'CONFORMANCE_PLAN "fapi2" runs only on: hono-cloudflare (not on "express-flyio")' },
+      );
+    });
+
+    it('should write the suite configuration of the plan under the name of the plan', async () => {
+      const outDir = await mkdtemp(join(tmpdir(), 'maronn-conformance-'));
+      try {
+        const written = await writeOpConformanceArtifacts({ plan: 'fapi2', outDir });
+
+        assert.equal(written.paths.configPath, join(outDir, 'fapi2-op-config.json'));
+        assert.equal(await readFile(join(outDir, 'test-plan.txt'), 'utf8'), `${FAPI2_OP_TEST_PLAN}\n`);
       } finally {
         await rm(outDir, { recursive: true, force: true });
       }

@@ -56,7 +56,20 @@ const PRIVATE_KEY_JWT_CLIENT: TestClient = {
   tokenEndpointAuthMethods: ['private_key_jwt'],
 };
 
-const TEST_CLIENTS: readonly TestClient[] = [BASIC_CLIENT, POST_CLIENT, PUBLIC_CLIENT, PRIVATE_KEY_JWT_CLIENT];
+const SELF_SIGNED_MTLS_CLIENT: TestClient = {
+  clientId: 'mtls-app',
+  redirectUris: ['https://client.example/cb'],
+  clientType: 'confidential',
+  tokenEndpointAuthMethods: ['self_signed_tls_client_auth'],
+};
+
+const TEST_CLIENTS: readonly TestClient[] = [
+  BASIC_CLIENT,
+  POST_CLIENT,
+  PUBLIC_CLIENT,
+  PRIVATE_KEY_JWT_CLIENT,
+  SELF_SIGNED_MTLS_CLIENT,
+];
 
 function createClientResolver(): ClientResolver & TokenClientResolver {
   return {
@@ -186,6 +199,40 @@ describe('resolveParClient', () => {
         params: validParams({ client_id: 'jwt-app', client_secret: 'secret' }),
         authorizationHeader: '',
         clientResolver: createClientResolver(),
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_client' });
+  });
+
+  // RFC 8705 §2: the caller matched the client certificate and hands the result over.
+  it('should return the method of the certificate authentication the caller hands over', async () => {
+    const { client, presented } = await resolveParClient({
+      params: validParams({ client_id: 'mtls-app' }),
+      authorizationHeader: '',
+      clientResolver: createClientResolver(),
+      mutualTls: { clientId: 'mtls-app', method: 'self_signed_tls_client_auth' },
+    });
+
+    expect(client.clientId).toBe('mtls-app');
+    expect(presented).toEqual({ clientId: 'mtls-app', clientSecret: undefined, method: 'self_signed_tls_client_auth' });
+  });
+
+  it('should reject a request of a certificate client without a certificate authentication with a ParError', async () => {
+    await expect(
+      resolveParClient({
+        params: validParams({ client_id: 'mtls-app' }),
+        authorizationHeader: '',
+        clientResolver: createClientResolver(),
+      }),
+    ).rejects.toMatchObject({ code: 'invalid_client' });
+  });
+
+  it('should reject a certificate authentication of another client with a ParError', async () => {
+    await expect(
+      resolveParClient({
+        params: validParams({ client_id: 'mtls-app' }),
+        authorizationHeader: '',
+        clientResolver: createClientResolver(),
+        mutualTls: { clientId: 'other-app', method: 'self_signed_tls_client_auth' },
       }),
     ).rejects.toMatchObject({ code: 'invalid_client' });
   });

@@ -17,8 +17,10 @@ export const meta = step({
   // leave it out; without it the setting would not hold at the token endpoint.
   removable: false,
   // After every block that decides the binding, before every grant that
-  // issues an access token. The ID-JAG issuance issues no access token, so
-  // --flow may move it before this step.
+  // issues an access token it can bind. The ID-JAG issuance issues no access
+  // token, so --flow may move it before this step. The two blocks of
+  // wag-draft-02 answer before this step with a token that is always a Bearer
+  // token, so the redemption of that feature reads the same setting itself.
   after: ['authenticate-client', 'bind-client-certificate', 'verify-dpop-proof'],
   before: [
     'dispatch-client-credentials',
@@ -41,7 +43,8 @@ export const meta = step({
  * 束縛を決めるのは、クライアント証明書に束縛する mtls の機能と、DPoP の鍵に束縛する dpop の機能である。
  * どちらの機能も持たない OP では、`tokenBinding` はいつも `undefined` なので、設定を `true` にするとトークンを発行できない。
  *
- * どのグラントよりも前に呼ぶので、機能が応答するグラント（client_credentials、トークン交換、デバイスコード、CIBA など）にも効く。
+ * 束縛を受け取るどのグラントよりも前に呼ぶので、機能が応答するグラント（client_credentials、トークン交換、デバイスコード、CIBA など）にも効く。
+ * `wag-draft-02` の機能の二つのブロックだけは、このステップより前で応答する。発行するトークンがいつも束縛の無い `Bearer` なので、その機能の引き換え（`redeemPresentedWagDraft02()`）が同じ設定を読み、`true` のときは拒否する。
  * 既定の並びでは ID-JAG の発行（アクセストークンを発行しないグラント）よりも前にあるので、束縛の無いそのリクエストも拒否する。
  * 設定が縛るのは発行だけで、設定を `true` にする前に発行した束縛の無いアクセストークンは、期限が切れるまで使える。
  *

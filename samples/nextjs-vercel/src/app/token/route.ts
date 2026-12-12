@@ -53,7 +53,9 @@
  * that presents client credentials to client authentication, and the
  * (feature: wag-draft-02) block right after it answers the grant of a
  * request that passed. The access tokens of both blocks are Bearer tokens,
- * with or without the dpop extension.
+ * with or without the dpop and mtls extensions, so both blocks refuse the
+ * grant (invalid_request) while config.requireSenderConstrainedAccessTokens
+ * is set.
  */
 import { redeemCibaRequest } from '../_oidc-provider/features/ciba/steps/dispatch-ciba';
 import { issueClientCredentialsToken } from '../_oidc-provider/features/client-credentials/steps/dispatch-client-credentials';

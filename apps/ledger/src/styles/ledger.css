@@ -81,3 +81,10 @@
   margin-inline-start: 1rem;
   font-size: var(--sl-text-xs);
 }
+
+/* 条文の引用。最後の行の出典は、原文のページの同じ節へのリンクになる（ledger-markdown.mjs）。 */
+.sl-markdown-content .ledger-quote .ledger-quote-source {
+  margin-top: 0.5rem;
+  font-size: var(--sl-text-sm);
+  text-align: end;
+}

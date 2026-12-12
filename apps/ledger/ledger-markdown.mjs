@@ -9,6 +9,8 @@
  *    どのページでも同じ図の上で現在地が分かる。
  * 4. どのページも最初に持つ二つの節（このページを読む目的、判断してほしいこと）を、一つの枠で囲む。
  * 5. 日本語の文と文の間の改行を、空白にしない。記録は一文ごとに改行して書けるので、差分が文の単位になる。
+ * 6. 条文の引用の最後の行（`— RFC 6749 §4.1.2`）を、原文のページの同じ節へのリンクにする（specs.mjs）。
+ *    引用の文言が写しと同じことは scripts/lint-ledger.mjs が確かめるので、読む人はリンクから原文の前後を読める。
  *
  * 図や枠は、HTML の文字列ではなく、要素の名前と属性を持つ節点として足す。Markdown と MDX のどちらでも通る。
  * 対応のページの図と focus を読むのはページを変換するときなので、dev サーバーを動かしたまま対応の図を直したときは、
@@ -17,6 +19,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { specUrlOf } from './specs.mjs';
 import { BRIEF_HEADINGS, FOCUS_HEADING, LEDGER_DIRECTORY, diagramNodes, ledgerTree, overviewOf } from './tree.mjs';
 
 /** 図の中で、この対応が変える箱に付ける class。対応のページが `箱:::changed` と書く。 */
@@ -97,6 +100,22 @@ export function figureNode(source, captions = []) {
   return element('figure', { className: ['ledger-figure', 'not-content'] }, [
     element('pre', { className: ['ledger-diagram'], dataSource: source }, [{ type: 'text', value: source }]),
     ...(captions.length > 0 ? [element('figcaption', {}, captions)] : []),
+  ]);
+}
+
+/** 引用の最後の行の書き方。`— ` の後に出典（`RFC 6749 §4.1.2`）が続く。 */
+const QUOTE_SOURCE = /^—\s+(.+?)\s*$/;
+
+/**
+ * 引用の出典の段落。出典が原文のページの節を指せるなら、出典をそのページへのリンクにする。
+ * 指せない出典（知らない仕様）は文字のまま残す。
+ */
+export function quoteSourceNode(source) {
+  const url = specUrlOf(source);
+  const label = { type: 'text', value: source };
+  return element('p', { className: ['ledger-quote-source'] }, [
+    { type: 'text', value: '— ' },
+    url === undefined ? label : element('a', { href: url, title: `${source} の原文` }, [label]),
   ]);
 }
 
@@ -190,6 +209,16 @@ export function ledgerMarkdown({ base = '/', directory = LEDGER_DIRECTORY } = {}
           ...(isOverview && links.length > 0 ? [LEGEND_LINKS()] : []),
         ];
         ctx.replaceNode(node, figureNode(decorateDiagram(node.value, isOverview ? { links } : {}), captions));
+      },
+
+      // 6: 条文の引用の最後の段落が出典なら、原文の節へのリンクにし、引用に印を付ける。
+      blockquote(node, ctx) {
+        const last = node.children.at(-1);
+        if (node.children.length < 2 || last?.type !== 'paragraph') return;
+        const source = QUOTE_SOURCE.exec(ctx.textContent(last))?.[1];
+        if (source === undefined) return;
+        ctx.replaceNode(last, quoteSourceNode(source));
+        ctx.setField(node, 'data', { ...node.data, hProperties: { ...node.data?.hProperties, className: ['ledger-quote'] } });
       },
 
       // 5: 日本語の文と文の間の改行を除く。

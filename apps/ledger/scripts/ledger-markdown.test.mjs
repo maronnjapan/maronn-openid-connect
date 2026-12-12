@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { markdownToHtml } from 'satteri';
-import { decorateDiagram, figureNode, focusOf, joinJapaneseLines, ledgerMarkdown, placeOfFile, planLinks } from '../ledger-markdown.mjs';
+import { decorateDiagram, figureNode, focusOf, joinJapaneseLines, ledgerMarkdown, placeOfFile, planLinks, quoteSourceNode } from '../ledger-markdown.mjs';
 import { ledgerTree } from '../tree.mjs';
 
 const DIAGRAM = ['flowchart TD', '  request["リクエストを受ける"]', '  merge["パラメータを合わせる"]:::changed', '  mode{"モードを決める"}', '  request --> merge --> mode'].join('\n');
@@ -64,6 +64,21 @@ describe('figureNode', () => {
 
   it('has no caption when there is nothing to explain', () => {
     assert.equal(figureNode(DIAGRAM).children.length, 1);
+  });
+});
+
+describe('quoteSourceNode', () => {
+  it('links the source of a quotation to the section of the original', () => {
+    const [dash, link] = quoteSourceNode('RFC 6749 §4.1.2').children;
+    assert.equal(dash.value, '— ');
+    assert.equal(link.data.hName, 'a');
+    assert.equal(link.data.hProperties.href, 'https://www.rfc-editor.org/rfc/rfc6749.html#section-4.1.2');
+    assert.equal(link.children[0].value, 'RFC 6749 §4.1.2');
+  });
+
+  it('leaves the source as text when it names a spec the ledger does not know', () => {
+    const [, label] = quoteSourceNode('OAuth 2.1 §4.1.2').children;
+    assert.deepEqual(label, { type: 'text', value: 'OAuth 2.1 §4.1.2' });
   });
 });
 
@@ -185,6 +200,17 @@ describe('ledgerMarkdown', () => {
     const [overview, ...others] = diagramsOf(html);
     assert.deepEqual(others, []);
     assert.ok(overview.includes('class merge,mode focus;'));
+  });
+
+  it('links the last line of a quotation of a spec to the original, and leaves other quotations alone', async () => {
+    const markdown = ['> The server MUST', '> deny the request.', '>', '> — OIDC Core 1.0 §6.3.3', '', '> この形でよい。', ''].join('\n');
+    const result = await markdownToHtml(markdown, { mdastPlugins: [ledgerMarkdown({ base: '/ledger/', directory })] });
+    const html = typeof result === 'string' ? result : result.html;
+    const [quote, words] = html.split('</blockquote>');
+    assert.match(quote, /<blockquote class="ledger-quote">/);
+    assert.match(quote, /<p>The server MUST\ndeny the request.<\/p>/);
+    assert.match(quote, /<p class="ledger-quote-source">— <a href="https:\/\/openid\.net\/specs\/openid-connect-core-1_0\.html#rfc\.section\.6\.3\.3"[^>]*>OIDC Core 1\.0 §6\.3\.3<\/a><\/p>/);
+    assert.match(words, /<blockquote>\s*<p>この形でよい。<\/p>/);
   });
 
   it('draws the diagrams of a page that is not a record, without a frame or a focus', async () => {

@@ -181,9 +181,27 @@ Next.js の OP は、同じ関数を `apps/nextjs/src/app/_oidc-provider/mtls-en
 
 ## 検討事項
 
+別名を定める RFC 8705 §5 は、mTLS の振る舞いを別のエンドポイントに分けることと、それを知らせるメタデータを、次のように書いています。
+
+> Authorization servers supporting both clients using mutual TLS and
+> conventional clients MAY chose to isolate the server side mutual-TLS
+> behavior to only clients intending to do mutual TLS, thus avoiding
+> any undesirable effects it might have on conventional clients.
+>
+> — RFC 8705 §5
+
+> mtls_endpoint_aliases
+>    OPTIONAL.  A JSON object containing alternative authorization
+>    server endpoints that, when present, an OAuth client intending to
+>    do mutual TLS uses in preference to the conventional endpoints.
+>
+> — RFC 8705 §5
+
+分けるかどうかは認可サーバーが選べ（MAY）、メタデータ `mtls_endpoint_aliases` は省略できます（OPTIONAL）。
+
 この方針の下にあるケースは 1 つです。
 
-1. [mTLS 用のエンドポイントを別のホストに置くとき](./mtls-endpoint-aliases/)：別名に対応するかどうかと、OP がどこまでを受け持つかを決めたケースです。RFC 8705 §5 は、対応を MAY と OPTIONAL にしています。設定した別名をディスカバリに出し、URL の確認で別名も受ける案に、実装の前に合意しました。
+1. [mTLS 用のエンドポイントを別のホストに置くとき](./mtls-endpoint-aliases/)：別名に対応するかどうかと、OP がどこまでを受け持つかを決めたケースです。上に引いた RFC 8705 §5 は、対応を MAY と OPTIONAL にしています。設定した別名をディスカバリに出し、URL の確認で別名も受ける案に、実装の前に合意しました。
 
 ## 合意
 
@@ -197,3 +215,4 @@ DPoP proof の `htu` と、クライアントアサーションの `aud` の 2 �
 
 - PR #305 で、設定 `mtlsEndpointAliases` と、それを読む関数を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 11 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、検討事項が言い換えていた RFC 8705 §5 の定めに、原文の引用を足した。実装は変えていない。

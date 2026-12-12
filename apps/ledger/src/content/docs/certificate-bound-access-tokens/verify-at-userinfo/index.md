@@ -110,6 +110,19 @@ export function validateCertificateBoundAccessToken(
 `validateCertificateBoundAccessToken()` は、証明書が無いリクエストと、別の証明書を提示したリクエストを、どちらも `invalid_token` で拒否します。
 比べるのは、証明書の SHA-256 の文字列です。
 
+この関数は、証明書束縛のアクセストークンを定める RFC 8705 §3 の、次の文にあたります。
+
+> The protected resource MUST obtain, from its TLS implementation
+> layer, the client certificate used for mutual TLS and MUST verify
+> that the certificate matches the certificate associated with the
+> access token.  If they do not match, the resource access attempt MUST
+> be rejected with an error, per [RFC6750], using an HTTP 401 status
+> code and the "invalid_token" error code.
+>
+> — RFC 8705 §3
+
+保護されたリソースは、リクエストの証明書がアクセストークンに結び付いた証明書と同じかを確かめ、同じでなければ、401 の `invalid_token` で拒否しなければなりません。
+
 束縛した証明書を保存したレコードから読むので、アクセストークンが JWT でなくても確かめられます。
 JWT のクレームを読む形にすると、不透明な文字列のトークンを発行する設定の OP で、束縛を確かめられなくなります。
 
@@ -141,7 +154,7 @@ OP の外のリソースサーバーには、[方針 2](../bind-access-token/) �
 
 この方針の下にあるケースは 1 つです。
 
-1. [証明書束縛のアクセストークンが、束縛した証明書なしで使われたとき](./certificate-bound-access-token-without-its-certificate/)：上の `validateCertificateBoundAccessToken()` の拒否です。確かめることと、401 の `invalid_token` で拒否することは、RFC 8705 §3 が MUST で決めていると見立て、相談せずに実装しました。人の確認はまだです。
+1. [証明書束縛のアクセストークンが、束縛した証明書なしで使われたとき](./certificate-bound-access-token-without-its-certificate/)：上の `validateCertificateBoundAccessToken()` の拒否です。確かめることと、401 の `invalid_token` で拒否することは、上に引いた RFC 8705 §3 が MUST で決めていると見立て、相談せずに実装しました。人の確認はまだです。
 
 ## 合意
 
@@ -153,3 +166,4 @@ OP の外のリソースサーバーには、[方針 2](../bind-access-token/) �
 
 - PR #305 で、ブロック `[verify-certificate-bound-access-token]` を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 8 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、照合の関数の説明に、それが実装する RFC 8705 §3 の原文を引いた。実装は変えていない。

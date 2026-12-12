@@ -215,7 +215,17 @@ PAR だけは、クライアントの解決を experimental のパッケージ�
 
 この方針の下にケースはありません。
 このページのコードが決める振る舞い（証明書で認証できたリクエストを通すこと、できなかったリクエストを `invalid_client` で拒否すること）は、方針 2 のケース [self_signed_tls_client_auth のクライアントが証明書を提示したとき](../match-registered-certificate/self-signed-certificate/) が、照合の仕方と一緒に決めています。
-そのケースは、何を比べて同じ証明書とするかを選び、同じでないときに `invalid_client` を返すことを、RFC 8705 §2 を根拠に記録したものです。
+そのケースは、何を比べて同じ証明書とするかを選び、同じでないときに `invalid_client` を返すことを記録したものです。
+`invalid_client` を返すことは、証明書によるクライアント認証を定める RFC 8705 §2 の、次の文によります。
+
+> If no certificate is presented, or that which is
+> presented doesn't match that which is expected for the given
+> "client_id", the authorization server returns a normal OAuth 2.0
+> error response per Section 5.2 of [RFC6749] with the "invalid_client"
+> error code to indicate failed client authentication.
+>
+> — RFC 8705 §2
+
 core の側は、その結果を受け取って、前からある検査に通すだけなので、ここで新しく決める振る舞いがありません。
 
 型の足し方と、照合を core に置かないことは、OP の振る舞いを変えない実装の判断なので、ケースにせず、上の「実装」に理由を書きました。
@@ -229,3 +239,4 @@ core に照合を置かないこと、`tls_client_auth` を型に一緒に足し
 
 - PR #305 で、core の `ClientAuthMethod` に mTLS の二つの方法を足し、`extractClientCredentials()`、`validateClientAuthMethod()`、experimental の `resolveParClient()` が、証明書で認証した結果（`mutualTls`）を扱うようにした。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 1、2、6 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、検討事項が名指していた RFC 8705 §2 の原文を引いた。実装は変えていない。

@@ -31,6 +31,18 @@ prs: [305]
 **SAN**（subject alternative name）は、証明書の拡張の一つで、DNS 名、URI、IP アドレス、メールアドレスなどで主体を表します。
 **DN**（distinguished name）は、主体を表すもう一つの書き方で、この対応では扱いません。
 
+方法を定める RFC 8705 §2.1 は、チェーンと主体について、次のように書いています。
+
+> The PKI (public key infrastructure) method of mutual-TLS OAuth client
+> authentication adheres to the way in which X.509 certificates are
+> traditionally used for authentication.  It relies on a validated
+> certificate chain [RFC5280] and a single subject distinguished name
+> (DN) or a single subject alternative name (SAN) to authenticate the
+> client.  Only one subject name value of any type is used for each
+> client.
+>
+> — RFC 8705 §2.1
+
 OP は、TLS を終端せず、証明書のチェーンも検証しません。
 OP の前の TLS 終端が受け取った証明書を、**証明書の値**として読みます。
 受け取り方は、対応 [クライアント証明書を受け取り、アクセストークンを証明書に束縛する](../certificate-bound-access-tokens/) が作りました。
@@ -120,3 +132,4 @@ OP は証明書のチェーンを自分では検証しません（[クライア�
 - mTLS の実装を始めたブランチで、この対応の記録を作り、2 つのケースの記録をこの対応の下へ移し、2 つのケースを足した。
 - 同じブランチで実装した。実装のときに、計画に次を足した。証明書の値に DER（`der`）を足すこと、保存先を変えないこと、動的クライアント登録の設定、リリース。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、この記録の「実装の計画」と「実装」を 4 つの実装方針のページに分け、全体像の図を足した。4 つのケースの記録は、扱う実装方針の下へ移した。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、全体像の用語が言い換えていた RFC 8705 §2.1 の定めに、原文の引用を足した。実装は変えていない。

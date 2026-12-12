@@ -30,6 +30,26 @@ prs: [305]
 **証明書の値**は、OP の前の TLS 終端が受け取った証明書を、OP が読んだものです。
 受け取り方は、前の対応 [クライアント証明書を受け取り、アクセストークンを証明書に束縛する](../certificate-bound-access-tokens/) が作りました。
 
+方法と `x5c` は、仕様が次のように定めています。
+方法を定めるのは RFC 8705 §2.2 です。
+
+> This method of mutual-TLS OAuth client authentication is intended to
+> support client authentication using self-signed certificates.  As a
+> prerequisite, the client registers its X.509 certificates (using
+> "jwks" defined in [RFC7591]) or a reference to a trusted source for
+> its X.509 certificates (using "jwks_uri" from [RFC7591]) with the
+> authorization server.
+>
+> — RFC 8705 §2.2
+
+`x5c` を定めるのは、JWK の RFC 7517 §4.7 です。
+
+> The "x5c" (X.509 certificate chain) parameter contains a chain of one
+> or more PKIX certificates [RFC5280].  The certificate chain is
+> represented as a JSON array of certificate value strings.
+>
+> — RFC 7517 §4.7
+
 クライアントを認証する 6 つのエンドポイント（トークン、PAR、イントロスペクション、リボケーション、デバイス認可、CIBA）は、リクエストを次の順に処理します。
 
 ```mermaid
@@ -106,3 +126,4 @@ OIDF Conformance Suite は、ディスカバリの `token_endpoint_auth_methods_
 - mTLS の実装を始めたブランチで、この対応の記録を作り、ケースの記録をこの対応の下へ移した。
 - `self_signed_tls_client_auth` を実装した。はじめの計画には無かった、証明書を登録する鍵の用途（いまは実装方針「証明書を登録と照合するブロックを、クライアント認証の前に置く」にある）と、保存先の変更（実装方針「証明書の登録（JWK の x5c）と、方法の保存先を用意する」にある）を足した。関数ごとの意図は、変更メモ `apps/map/changes/self-signed-tls-client-auth.md` にある。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、この記録の「実装の計画」と「実装」を 4 つの実装方針のページに分け、全体像の図を足した。ケースの記録は、扱う実装方針の下へ移した。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、全体像の用語が言い換えていた RFC 8705 §2.2 と RFC 7517 §4.7 の定めに、原文の引用を足した。実装は変えていない。

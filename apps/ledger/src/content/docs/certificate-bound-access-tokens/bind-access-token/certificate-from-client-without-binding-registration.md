@@ -6,6 +6,7 @@ assessment: needs-choice
 specs:
   - RFC 8705 §3.4
   - RFC 8705 §4
+  - RFC 9449 §5.2
 focus: [bound, dpop, choose]
 tests:
   - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client that did not register certificate-bound access tokens › should issue an unbound Bearer token to a request that presents a certificate'
@@ -89,6 +90,23 @@ mTLS のクライアント認証と束縛の関係を述べているのは、§4
 2 つの条文を合わせて読むと、意思はメタデータで表すと決まっていますが、意思を表していないクライアントの証明書の扱いは決まっていません。
 そのため、証明書の提示だけで束縛するかどうかに選ぶ余地があります。
 
+「したこと」は、このほかに DPoP の条文に触れています。
+
+**なぜこの条文を引くか**：「したこと」に、DPoP の束縛を登録したクライアントは、証明書を提示していても、DPoP proof が無ければ拒否する、と書きました。
+その拒否を定めるのは、DPoP のクライアントのメタデータを定める RFC 9449 §5.2 です。
+
+> dpop_bound_access_tokens:  A boolean value specifying whether the
+>    client always uses DPoP for token requests.  If omitted, the
+>    default value is false.
+>
+> If the value is true, the authorization server MUST reject token
+> requests from the client that do not contain the DPoP header.
+>
+> — RFC 9449 §5.2
+
+**この条文から決まること**：`dpop_bound_access_tokens` を `true` で登録したクライアントのトークンリクエストに `DPoP` ヘッダーが無ければ、認可サーバーは拒否しなければなりません。
+条文は、証明書を提示したリクエストを例外にしていません。
+
 ## 比べた案
 
 - **案 A（推奨）**：束縛しない。証明書の提示は TLS の層のことで、束縛の意思表示にならない。mTLS でクライアント認証し、トークンは DPoP の鍵に束縛する組み合わせ（FAPI 2.0 の認定の一つ）がそのまま動く。証明書に束縛したいクライアントは、メタデータの登録が要る。
@@ -111,3 +129,4 @@ mTLS のクライアント認証と束縛の関係を述べているのは、§4
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - 登録していないクライアントのトークンを証明書に束縛しない形で実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、この記録を実装方針「トークンエンドポイントで、アクセストークンを証明書に束縛する」の下へ移し、読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、「したこと」が触れていた RFC 9449 §5.2 の原文を、根拠に引いた。振る舞いと、比べた案は変えていない。

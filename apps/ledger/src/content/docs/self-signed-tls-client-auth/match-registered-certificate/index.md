@@ -265,9 +265,18 @@ export async function verifyPresentedClientCredential(
 
 ## 検討事項
 
+自己署名の証明書の方法を定める RFC 8705 §2.2 は、認証が成功する条件を、次のように書いています。
+
+> The client is
+> successfully authenticated if the certificate that it presented
+> during the handshake matches one of the certificates configured or
+> registered for that particular client.
+>
+> — RFC 8705 §2.2
+
 この方針の下にあるケースは 1 つです。
 
-1. [self_signed_tls_client_auth のクライアントが証明書を提示したとき](./self-signed-certificate/)：上の「x5c の最初の証明書の SHA-256 を比べる」の振る舞いです。RFC 8705 §2.2 は、提示された証明書が登録した証明書と「一致する」ことを求めますが、何を比べて一致とするかは書いていません。証明書の SHA-256 で比べる案と公開鍵で比べる案、`x5c[0]` の鍵と JWK の鍵の一致を確かめる案と確かめない案を比べ、実装の前に、SHA-256 で比べて鍵の一致は確かめないことで合意しました。
+1. [self_signed_tls_client_auth のクライアントが証明書を提示したとき](./self-signed-certificate/)：上の「x5c の最初の証明書の SHA-256 を比べる」の振る舞いです。上に引いた RFC 8705 §2.2 は、提示された証明書が登録した証明書と「一致する」ことを求めますが、何を比べて一致とするかは書いていません。証明書の SHA-256 で比べる案と公開鍵で比べる案、`x5c[0]` の鍵と JWK の鍵の一致を確かめる案と確かめない案を比べ、実装の前に、SHA-256 で比べて鍵の一致は確かめないことで合意しました。
 
 ブロックの置き場所、エラーを投げずに結果なしで進むこと、鍵の用途、`jwks_uri` の読み直しは、ケースにしていません。
 OP の応答は、このケースが決めたとおり（認証できるか、`invalid_client` か）で、これらはそこへ至る実装の形だからです。
@@ -284,3 +293,4 @@ OP の応答は、このケースが決めたとおり（認証できるか、`i
 - PR #305 で、6 つのエンドポイントに照合のブロックを足し、照合の関数（`authenticateMtlsClient()`、`presentsRegisteredCertificate()`、`matchesRegisteredCertificate()`、`registeredCertificateThumbprintOf()`）を書いた。クライアント認証のステップが、ブロックの結果を core へ渡すようにした。
 - 同じ PR の後の対応（`tls_client_auth`）で、`authenticateMtlsClient()` に、主体を照合する分岐が足された。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 3、4 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、検討事項が言い換えていた RFC 8705 §2.2 の定めに、原文の引用を足した。実装は変えていない。

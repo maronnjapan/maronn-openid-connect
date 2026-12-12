@@ -7,6 +7,7 @@ specs:
   - RFC 8705 §2
   - RFC 8705 §2.1
   - RFC 8705 §2.1.2
+  - RFC 5280 §4.2
 focus: [names, match, authenticated, rejected]
 tests:
   - 'apps/hono/src/oidc-provider/features/mtls/client-auth.test.ts › authenticateMtlsClient of a client registered with tls_client_auth › should authenticate a client whose %s is a name of the validated certificate'
@@ -124,11 +125,15 @@ PKI の方法の成功の条件を定めるのは §2.1 です。
 > The
 > client is successfully authenticated if the subject information in
 > the certificate matches the single expected subject configured or
-> registered for that particular client
+> registered for that particular client (note that a predictable
+> treatment of DN values, such as the distinguishedNameMatch rule from
+> [RFC4517], is needed in comparing the certificate's subject DN to the
+> client's registered DN).
 >
 > — RFC 8705 §2.1
 
 **この条文から決まること**：証明書の主体の情報が、そのクライアントに登録した一つの主体と一致したときに、認証が成功します。
+括弧の中は、DN を比べるときの注意です。この対応は DN を扱いません。
 主体を何で表し、証明書の何と比べるかは、次の §2.1.2 が定めます。
 
 **なぜこの条文を引くか**：登録した値を、証明書の何と比べるのかを確かめます。
@@ -165,6 +170,21 @@ RFC 8705 §2.1 は、証明書の主体が、登録した一つの主体と一�
 DN と違って書き方の違いを吸収する規則は要らず、選ぶ余地はありません。
 SAN の照合を先に作ることは、別のケース [証明書の主体を DN で登録しようとしたとき](../../subject-metadata/subject-dn/) で合意しています。
 
+「したこと」は、このほかに証明書の拡張の条文に触れています。
+
+**なぜこの条文を引くか**：「したこと」に、SAN の拡張を二つ持つ証明書を、SAN を持たないものとして扱う、と書きました。
+証明書の拡張を定める RFC 5280 §4.2 に、同じ拡張の数の定めがあります。
+
+> A certificate MUST NOT include more
+> than one instance of a particular extension.
+>
+> — RFC 5280 §4.2
+
+**この条文から決まること**：証明書は、同じ拡張を二つ以上持ってはなりません。
+SAN の拡張を二つ持つ証明書は、この定めに反しています。
+そのような証明書を受け取った側がどうするかは、この条文に書かれていません。
+OP は、どちらの拡張を読むかで結果が変わらないように、その証明書を認証に使いません。
+
 ## 確かめ方
 
 - 関数のテスト（Hono）で、4 種類の SAN のそれぞれで、登録と同じ値を持つ証明書で認証できること、値が違う証明書、同じ値を別の種類の項目に持つ証明書、証明書なしで認証できないことを確かめました。IP アドレスは、書き方の違う同じアドレス（IPv6 の省略形、大文字）で一致することも確かめました。
@@ -182,3 +202,4 @@ SAN の照合を先に作ることは、別のケース [証明書の主体を D
 - mTLS の実装を始めたブランチで、この記録を足した。
 - 同じブランチで実装した。実装のときに、次を足した。SAN は OP が証明書の DER から読むこと、読めない証明書と SAN の拡張を二つ持つ証明書の扱い、別の種類の項目とは比べないこと、`self_signed_tls_client_auth` と両方を登録したクライアントの扱い。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、この記録を実装方針「チェーンの検証の結果と SAN を、登録した主体と照合する」の下へ移し、読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、合意は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、「したこと」が触れていた RFC 5280 §4.2 の原文を、根拠に引いた。仕様の写しに RFC 5280 を足した。文の途中で切っていた RFC 8705 §2.1 の引用を、文の終わりまで引いた。振る舞いは変えていない。

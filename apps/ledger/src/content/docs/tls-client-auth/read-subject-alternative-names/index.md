@@ -150,7 +150,12 @@ function subjectAltNameOf(der: Uint8Array): readonly DerElement[] | undefined {
 - `subjectAltName` の拡張が無い、または二つ以上ある（`others.length > 0`）。
 - 拡張の値が OCTET STRING でない、またはその中身が一つの SEQUENCE でない。
 
-拡張を二つ以上持つ証明書を読まないのは、RFC 5280 §4.2 が同じ拡張を二つ持つことを禁じていて、どちらを読むかで結果が変わるためです。
+拡張を二つ以上持つ証明書を読まないのは、証明書の拡張を定める RFC 5280 §4.2 が同じ拡張を二つ持つことを禁じていて、どちらを読むかで結果が変わるためです。
+
+> A certificate MUST NOT include more
+> than one instance of a particular extension.
+>
+> — RFC 5280 §4.2
 
 辿るのは SAN の拡張までです。
 署名、有効期限、主体の DN、ほかの拡張は読みません。
@@ -240,7 +245,7 @@ Next.js は、同じ 2 つのファイルを `apps/nextjs/src/app/_oidc-provider
 ## 検討事項
 
 この方針の下にケースはありません。
-提示された証明書の SAN を、登録した主体とどう比べるかは、方針 2 のケースが RFC 8705 §2.1 と §2.1.2 から決めています。
+提示された証明書の SAN を、登録した主体とどう比べるかは、方針 2 のケースが RFC 8705 の条文から決めています。
 このページのコードが決める振る舞い（読めない証明書、SAN の拡張が無い証明書、二つ持つ証明書、ASCII でない項目、4 バイトでも 16 バイトでもない iPAddress を、認証に使わないこと）も、そのケース [tls_client_auth のクライアントが証明書を提示したとき](../match-subject/subject-alternative-name/) が、照合の仕方と一緒に記録しています。
 ここで読んだ SAN は、照合で比べられて初めて OP の応答になるので、読み取りだけを切り出したケースは作りませんでした。
 
@@ -254,3 +259,4 @@ Next.js は、同じ 2 つのファイルを `apps/nextjs/src/app/_oidc-provider
 
 - PR #305 で、証明書の値に `der` を足し、既定の読み取りが `Client-Cert` ヘッダーの DER を入れるようにした。`features/mtls/x509.ts` に、SAN の拡張を読む `readSubjectAlternativeNames()` を書いた。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 2、3 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、拡張を二つ持つ証明書を読まない理由に、RFC 5280 §4.2 の原文を引いた。仕様の写しに RFC 5280 を足した。検討事項は、条文を引いているケースを指すだけにした。実装は変えていない。

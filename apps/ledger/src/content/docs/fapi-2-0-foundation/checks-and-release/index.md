@@ -112,7 +112,18 @@ export const FAPI2_OP_TEST_PLAN =
 
 最後のモジュールは、警告になる見込みです。
 OP は、PAR の `request_uri` を、認可エンドポイントで最初に受け取ったときに使用済みにするので、2 回目はエラーの画面になります。
-FAPI 2.0 Security Profile §5.3.2.2 の注 3 は、`request_uri` を一度だけ使えるようにする認可サーバーに、その確認を、認可のページを読み込む時点ではなく、認可の時点で行うことを勧めています。
+認可コードのフローの要件を定める FAPI 2.0 Security Profile §5.3.2.2 は、注 3 で、この確認の時点について次のように勧めています。
+
+> **NOTE 3**: It is recommended that authorization servers that enforce one-time
+> use of `request_uri` values ensure the enforcement takes place at
+> the point of authorization, not at the point of loading an authorization page.
+> This prevents user software that preloads urls from invalidating the
+> `request_uri`.
+>
+> — FAPI 2.0 Security Profile §5.3.2.2
+
+`request_uri` を一度だけ使えるようにする認可サーバーは、その確認を、認可のページを読み込む時点ではなく、認可の時点で行うことが勧められています。
+OP はページを読み込む時点で使用済みにするので、この勧めに沿っていません。
 この振る舞いは、この対応では変えていません。
 
 プランの手順と、モジュールごとの分類の表は、`tests/conformance/README.md` の「FAPI 2.0 Security Profile OP」に書きました。
@@ -347,3 +358,4 @@ PAR の `request_uri` を使用済みにする時点は、OP の振る舞いで�
 - PR #305 で、適合性テストに FAPI 2.0 のプランを足し、`samples/hono-cloudflare` を FAPI 2.0 の設定で起動できるようにし、4 つのサンプルを生成し直し、ドキュメント、変更メモ、changeset を足した。プランは、まだ Suite で実行していない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 5 から 7 と「実装」から、このページを書き起こした。実装は変えていない。
 - 2026-12-12 に、会話で、サンプルを DPoP で生成してプランに使うという読みを尋ねた。その人は、この話をよく覚えていないと言い、先にリフレッシュトークンの束縛だけを進めるよう求めた。読みは確かめられないままで、合意として記録していない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、`request_uri` を使用済みにする時点の説明に、FAPI 2.0 Security Profile §5.3.2.2 の注 3 の原文を引いた。実装は変えていない。

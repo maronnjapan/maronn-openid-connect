@@ -220,9 +220,28 @@ Next.js の雛形は、同じ 4 つの関数（`verifyPresentedClientCredential(
 
 ## 検討事項
 
+クライアントアサーションの `aud` については、2 つの仕様が違うことを書いています。
+`private_key_jwt` を定める OIDC Core 1.0 §9 は、`aud` のクレームを次のように定めます。
+
+> aud
+>    REQUIRED.  Audience.  The "aud" (audience) Claim.  Value that
+>    identifies the Authorization Server as an intended audience.
+>    The Authorization Server MUST verify that it is an intended
+>    audience for the token.  The Audience SHOULD be the URL of the
+>    Authorization Server's Token Endpoint.
+>
+> — OIDC Core 1.0 §9
+
+認可サーバーの要件を定める FAPI 2.0 Security Profile §5.3.2.1 は、認可サーバーが次のとおりにすると定めます。
+
+> shall only accept its issuer identifier value (as defined in [@RFC8414]) as a string in the
+> `aud` claim received in client authentication assertions;
+>
+> — FAPI 2.0 Security Profile §5.3.2.1
+
 この方針の下にあるケースは 1 つです。
 
-1. [クライアントアサーションの aud が issuer の文字列でなかったとき](./client-assertion-audience-not-issuer/)：上の `clientAssertionAudiencesOf()` と `requireStringAudienceWhenIssuerOnly()` の振る舞いです。OIDC Core 1.0 は `aud` をトークンエンドポイントの URL にすることを SHOULD とし、FAPI 2.0 は issuer の文字列だけを受け付けることを求めます。どちらを既定にするか、配列をどう扱うかを 3 つの案で比べ、実装の前に、個別の設定にして既定を `false` にする案で合意しました。
+1. [クライアントアサーションの aud が issuer の文字列でなかったとき](./client-assertion-audience-not-issuer/)：上の `clientAssertionAudiencesOf()` と `requireStringAudienceWhenIssuerOnly()` の振る舞いです。上に引いたとおり、OIDC Core 1.0 は `aud` をトークンエンドポイントの URL にすることを SHOULD とし、FAPI 2.0 は issuer の文字列だけを受け付けることを求めます。どちらを既定にするか、配列をどう扱うかを 3 つの案で比べ、実装の前に、個別の設定にして既定を `false` にする案で合意しました。
 
 ## 合意
 
@@ -234,3 +253,4 @@ Next.js の雛形は、同じ 4 つの関数（`verifyPresentedClientCredential(
 
 - PR #305 で、設定 `requireIssuerAsClientAssertionAudience` と、`clientAssertionAudiencesOf()`、`requireStringAudienceWhenIssuerOnly()` を足した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 1 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、検討事項が言い換えていた OIDC Core 1.0 §9 と FAPI 2.0 Security Profile §5.3.2.1 の定めに、原文の引用を足した。実装は変えていない。

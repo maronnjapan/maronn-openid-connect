@@ -6,6 +6,7 @@ assessment: needs-choice
 specs:
   - RFC 8705 §4
   - RFC 6749 §5.2
+  - RFC 9449 §5
 focus: [refreshCheck, grantError, bind, refresh]
 tests:
   - 'apps/hono/src/oidc-provider/features/mtls/steps/validate-certificate-grant-binding.test.ts › validateCertificateGrantBinding › a refresh token the token endpoint issued to a public client registered for certificate-bound access tokens › should be stored with the cnf x5t#S256 of the certificate of the token request'
@@ -91,7 +92,8 @@ RFC 8705 は、この束縛を SHOULD とし、束縛の実装の細部を認可
 
 使用済みのリフレッシュトークン、別のクライアントのリフレッシュトークン、見つからないリフレッシュトークンは、このブロックでは確かめません。
 後のグラントの検証が、これまでどおり `invalid_grant` で拒否します。
-使用済みのリフレッシュトークンの再提示では、そのグラントのトークンを失効させる処理（OAuth 2.1 §4.3.1）が先に働くように、ここで先に拒否しないようにしています。
+使用済みのリフレッシュトークンの再提示では、グラントの検証（`[validate-refresh-token-grant]`）がそのグラントのトークンを失効させてから拒否します。
+その失効が働くように、ここで先に拒否しないようにしています。
 
 証明書を確かめるのは、`grant_type` が `refresh_token` のリクエストだけです。
 実験的な機能の ID-JAG の発行は、リフレッシュトークンを `subject_token` として受け取れますが、そのリクエストでは証明書を確かめません。
@@ -141,6 +143,28 @@ DPoP の鍵に束縛したリフレッシュトークンも、ID-JAG の発行�
 RFC 8705 §4 は、パブリッククライアントのリフレッシュトークンの束縛を SHOULD とし、束縛の実装の細部を認可サーバーの裁量としています。
 束縛するかどうかと、束縛に合わないリクエストのエラーコードに、選ぶ余地があります。
 
+「比べた案」は、このほかに DPoP の条文に触れています。
+
+**なぜこの条文を引くか**：「比べた案」に、案 A は、DPoP がパブリッククライアントのリフレッシュトークンを鍵に束縛する扱いと揃う、と書きました。
+その扱いを定めるのは、DPoP のアクセストークンのリクエストを定める RFC 9449 §5 です。
+
+> When an authorization server supporting DPoP issues a refresh token
+> to a public client that presents a valid DPoP proof at the token
+> endpoint, the refresh token MUST be bound to the respective public
+> key.  The binding MUST be validated when the refresh token is later
+> presented to get new access tokens.  As a result, such a client MUST
+> present a DPoP proof for the same key that was used to obtain the
+> refresh token each time that refresh token is used to obtain a new
+> access token.  The implementation details of the binding of the
+> refresh token are at the discretion of the authorization server.
+>
+> — RFC 9449 §5
+
+**この条文から決まること**：DPoP では、パブリッククライアントのリフレッシュトークンを鍵に束縛することと、提示されたときに束縛を確かめることが、MUST です。
+RFC 8705 §4 は、証明書について同じことを SHOULD としています。
+束縛に合わないリクエストに返すエラーコードは、この条文にも書かれていません。
+この OP の DPoP の機能は、そのリクエストを `invalid_grant` で拒否していて、案 A はそれに揃えます。
+
 ## 比べた案
 
 - **案 A（推奨）**：束縛し、合わないリクエストを `invalid_grant` で拒否する。盗まれたリフレッシュトークンを、別の証明書を持つ攻撃者が使えない。DPoP がパブリッククライアントのリフレッシュトークンを鍵に束縛する扱い（RFC 9449 §5）と、エラーコードも含めて揃う。証明書を取り替えたクライアントは、リフレッシュトークンを使えなくなり、認可をやり直す。
@@ -166,3 +190,4 @@ RFC 8705 §4 は、パブリッククライアントのリフレッシュトー�
 - mTLS の実装を始めたブランチで、この記録を足した。方針のまとめには無かったケースで、実装を調べるなかで見つけた。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、この記録を実装方針「トークンエンドポイントで、アクセストークンを証明書に束縛する」の下へ移し、読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。提案、引用、比べた案は変えていない。まだ合意しておらず、実装もしていない。
 - 2026-12-12 に案 A で合意し、その後で実装した。証明書束縛を登録したパブリッククライアントのリフレッシュトークンを証明書に束縛し、束縛したリフレッシュトークンを確かめるブロック `[validate-certificate-grant-binding]` をトークンエンドポイントに足した。この記録の、読む目的、判断してほしいこと、いま見ているところ、したこと、確かめ方を実装に合わせて書き直し、根拠に、エラーコードを確かめる RFC 6749 §5.2 の条文を足した。RFC 8705 §4 の引用と、比べた案は変えていない。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、「比べた案」が触れていた RFC 9449 §5 の原文を、根拠に引いた。「したこと」の、使用済みのリフレッシュトークンの説明は、仕様の節を名指すのをやめ、失効させるステップを名指すようにした。振る舞いと、比べた案は変えていない。

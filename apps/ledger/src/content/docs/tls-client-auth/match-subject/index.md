@@ -101,7 +101,17 @@ export function presentsRegisteredSubject(client: TokenClientInfo, certificate: 
 
 最初に確かめるのは、証明書の値の `chainVerified` です。
 `true` でなければ、主体も SAN も読まずに `false` を返します。
-`tls_client_auth` は、検証済みのチェーンに頼る方法だからです（RFC 8705 §2.1）。
+`tls_client_auth` は、検証済みのチェーンに頼る方法だからです。
+PKI の方法を定める RFC 8705 §2.1 が、次のように書いています。
+
+> It relies on a validated
+> certificate chain [RFC5280] and a single subject distinguished name
+> (DN) or a single subject alternative name (SAN) to authenticate the
+> client.  Only one subject name value of any type is used for each
+> client.
+>
+> — RFC 8705 §2.1
+
 OP はチェーンを自分では検証しないので、証明書の値を渡す側（`readClientCertificate()`）が `true` と伝えた証明書だけを比べます。
 
 既定の読み取りは、常に `false` を返します（方針 1 のコード）。
@@ -161,7 +171,16 @@ export function registeredCertificateSubjectOf(client: TokenClientInfo): Certifi
 この関数は、種類ごとに、メンバーの値を先に読み、無ければ登録したメタデータの値を読みます。
 
 値を持つ種類がちょうど一つでないときと、その値が空でない文字列でないときは、`undefined` を返します。
-RFC 8705 §2.1.2 が、主体をちょうど一つ使うことを求めているためです。
+主体のメタデータを定める RFC 8705 §2.1.2 が、主体をちょうど一つ使うことを求めているためです。
+
+> A client using the
+> "tls_client_auth" authentication method MUST use exactly one of the
+> below metadata parameters to indicate the certificate subject value
+> that the authorization server is to expect when authenticating the
+> respective client.
+>
+> — RFC 8705 §2.1.2
+
 主体の DN（`tls_client_auth_subject_dn`）は、この表に無いので、登録したメタデータにあっても読みません。
 
 ### SAN を、登録した主体と比べる
@@ -185,7 +204,13 @@ export function matchesRegisteredSubject(subject: CertificateSubject, names: Sub
 
 `ip` だけは、文字列ではなくバイト列で比べます。
 登録した文字列を `parseIpAddress()` でバイト列に直し、証明書の `iPAddress` のバイト列と、`features/mtls/x509.ts` の `sameBytes()` で比べます。
-RFC 8705 §2.1.2 が、IP アドレスをバイナリで比べると定めているためです。
+RFC 8705 §2.1.2 が、`tls_client_auth_san_ip` の定義のなかで、IP アドレスをバイナリで比べると定めているためです。
+
+> Per Section 8 of [RFC5952], the
+> IP address comparison of the value in this parameter and the SAN
+> entry in the certificate is to be done in binary format.
+>
+> — RFC 8705 §2.1.2
 
 ### IP アドレスの文字列を、バイト列に直す
 
@@ -249,7 +274,7 @@ Next.js は、同じ関数を `apps/nextjs/src/app/_oidc-provider/features/mtls/
 
 この方針の下にあるケースは 2 つです。
 
-1. [tls_client_auth のクライアントの証明書が、チェーンを検証済みと伝えられなかったとき](./unverified-chain/)：上の `presentsRegisteredSubject()` の最初の行（`chainVerified` の確認）と、既定の読み取りが `chainVerified` に入れる値から出た検討です。RFC 8705 §2.1 は、この方法が検証済みのチェーンに頼ると定めますが、RFC 9440 は、TLS 終端が検証の結果を OP に伝える方法を定めていません。既定の読み取りが `false` を入れる案と `true` を入れる案を比べ、実装の前に、`false` を入れることで合意しました。
+1. [tls_client_auth のクライアントの証明書が、チェーンを検証済みと伝えられなかったとき](./unverified-chain/)：上の `presentsRegisteredSubject()` の最初の行（`chainVerified` の確認）と、既定の読み取りが `chainVerified` に入れる値から出た検討です。上に引いた RFC 8705 §2.1 は、この方法が検証済みのチェーンに頼ると定めますが、RFC 9440 は、TLS 終端が検証の結果を OP に伝える方法を定めていません。既定の読み取りが `false` を入れる案と `true` を入れる案を比べ、実装の前に、`false` を入れることで合意しました。
 2. [tls_client_auth のクライアントが証明書を提示したとき](./subject-alternative-name/)：上の `matchesRegisteredSubject()` と、方針 1 の SAN の読み取りの振る舞いです。SAN の比べ方は RFC 8705 §2.1 と §2.1.2 が決めていて、選ぶ余地が無いと見立てたので、合意を待たずに実装しました。両方の方法を登録したクライアントの扱いも、このケースが記録しています。人の確認はまだです。
 
 主体をちょうど一つ登録していないクライアントを認証しないことは、登録のときの扱いと一緒に、方針 3 のケースが RFC 8705 §2.1.2 から決めています。
@@ -269,3 +294,4 @@ OP の応答は、上のケースが決めたとおり（認証できるか、`i
 
 - PR #305 で、`authenticateMtlsClient()` に `tls_client_auth` の分岐を足し、`features/mtls/subject.ts` に、主体を照合する関数（`presentsRegisteredSubject()`、`registeredCertificateSubjectOf()`、`matchesRegisteredSubject()`、`parseIpAddress()`）を書いた。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 1、4 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、チェーンの確認、主体が一つであること、IP アドレスの比べ方の説明に、それぞれが実装する RFC 8705 §2.1 と §2.1.2 の原文を引いた。実装は変えていない。

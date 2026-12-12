@@ -6,6 +6,8 @@ assessment: needs-choice
 specs:
   - RFC 8705 §3.4
   - RFC 6749 §5.2
+  - RFC 8705 §2
+  - RFC 9449 §5.2
 focus: [hasCert, tokenError]
 tests:
   - 'apps/hono/src/oidc-provider/features/mtls/steps/bind-client-certificate.test.ts › bindClientCertificate › a client registered for certificate-bound access tokens › should reject a token request with %s as invalid_request, and issue nothing'
@@ -104,6 +106,39 @@ RFC 8705 はエラーコードを決めていないので、証明書の無い�
 2 つの条文を合わせて読むと、RFC 8705 §3.4 は、エラーを返すか、束縛していないトークンを発行するかを認可サーバーの裁量としていて、エラーコードも決めていません。
 そのため、拒否するかどうかと、エラーコードの両方に選ぶ余地があります。
 
+「したこと」と「比べた案」は、このほかに 2 つの条文に触れています。
+
+**なぜこの条文を引くか**：「したこと」に、証明書で認証するクライアントが証明書を提示しなければ、この確認の前にクライアント認証が失敗する、と書きました。
+証明書によるクライアント認証の失敗を定めるのは、RFC 8705 §2 です。
+
+> The authorization server MUST enforce the binding
+> between client and certificate, as described in either Section 2.1 or
+> 2.2 below.  If no certificate is presented, or that which is
+> presented doesn't match that which is expected for the given
+> "client_id", the authorization server returns a normal OAuth 2.0
+> error response per Section 5.2 of [RFC6749] with the "invalid_client"
+> error code to indicate failed client authentication.
+>
+> — RFC 8705 §2
+
+**この条文から決まること**：証明書で認証するクライアントが証明書を提示しなければ、認可サーバーは `invalid_client` のエラーを返します。
+そのリクエストは、クライアント認証で終わり、束縛の確認には届きません。
+
+**なぜこの条文を引くか**：「比べた案」に、案 A は、DPoP の束縛を登録したクライアントの扱いと揃う、と書きました。
+その扱いを定めるのは、DPoP のクライアントのメタデータを定める RFC 9449 §5.2 です。
+
+> dpop_bound_access_tokens:  A boolean value specifying whether the
+>    client always uses DPoP for token requests.  If omitted, the
+>    default value is false.
+>
+> If the value is true, the authorization server MUST reject token
+> requests from the client that do not contain the DPoP header.
+>
+> — RFC 9449 §5.2
+
+**この条文から決まること**：`dpop_bound_access_tokens` を `true` で登録したクライアントのトークンリクエストに `DPoP` ヘッダーが無ければ、認可サーバーは拒否しなければなりません。
+証明書束縛のメタデータには、これにあたる定めがありません。上に引いた §3.4 の注記のとおり、認可サーバーの裁量です。
+
 ## 比べた案
 
 拒否するかどうか：
@@ -135,3 +170,4 @@ RFC 8705 はエラーコードを決めていないので、証明書の無い�
 - 証明書の無いリクエストの拒否を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、この記録を実装方針「トークンエンドポイントで、アクセストークンを証明書に束縛する」の下へ移し、読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。
 - 2026-12-12 に、パブリッククライアントのリフレッシュトークンを証明書に束縛するケースが合意されて実装された。証明書に束縛したリフレッシュトークンを証明書なしで提示したリクエストは、この確認より前のブロックが `invalid_grant` で拒否するようになったので、「したこと」にその場合を書き足し、「判断してほしいこと」に、この例外でよいかの問いを足した。この確認のコードと、合意は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、「したこと」と「比べた案」が触れていた RFC 8705 §2 と RFC 9449 §5.2 の原文を、根拠に引いた。振る舞いと、比べた案は変えていない。

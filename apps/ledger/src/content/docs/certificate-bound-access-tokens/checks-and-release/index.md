@@ -28,12 +28,19 @@ prs: [305]
 
 ### 証明書の読み取りは、RFC 9440 の例の証明書で確かめる
 
-`readClientCertificate()` のテストは、RFC 9440 §2.2 の Figure 2 にある `Client-Cert` ヘッダーの証明書を読ませます。
+`readClientCertificate()` のテストは、RFC 9440 が例に載せている `Client-Cert` ヘッダーの証明書を読ませます。
+例は付録 A の Figure 2 にあり、ヘッダーを定める RFC 9440 §2.2 が、次のように指しています。
+
+> Figure 2 in Appendix A has an example of the Client-Cert header
+> field.
+>
+> — RFC 9440 §2.2
+
 返った `x5tS256` が、その証明書の DER の SHA-256 と同じことを確かめます。
 
 ```ts title="apps/hono/src/oidc-provider/features/mtls/certificate.test.ts（抜粋）"
 describe('readClientCertificate', () => {
-  // RFC 9440 §2.2 Figure 2 / RFC 8705 §3.1: the SHA-256 of the DER of the certificate, base64url without padding.
+  // RFC 9440 §2.2 (its example is Figure 2 of Appendix A) / RFC 8705 §3.1: the SHA-256 of the DER of the certificate, base64url without padding.
   it('should read the certificate of the Client-Cert header of RFC 9440 Figure 2 and give the SHA-256 of its DER as x5tS256', async () => {
     const certificate = await readClientCertificate({ clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: null });
 
@@ -198,3 +205,4 @@ core は、この対応では変えていません。
 - PR #305 で、テスト、CLI の機能の一覧、サンプル、ドキュメント、changeset を足した。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 12 から 14 と、PR #305 の差分から、このページを書き起こした。実装は変えていない。
 - 2026-12-12 に、パブリッククライアントのリフレッシュトークンを証明書に束縛するケースが合意されて実装されたので、そのテスト（`validate-certificate-grant-binding.test.ts`、Next.js のルートのテスト、CLI のテスト）を足し、このページに書き足した。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、例の証明書を指す RFC 9440 §2.2 の原文を引いた。これまで「§2.2 の Figure 2」と書いていたが、Figure 2 があるのは付録 A なので、ページの説明と、テストのコメントを直した。テストの中身は変えていない。

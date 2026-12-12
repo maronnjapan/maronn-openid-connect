@@ -315,7 +315,20 @@ DPoP の機能がパブリッククライアントのリフレッシュトーク
 デバイスコードと引き換えにリフレッシュトークンを発行するステップも、同じ関数を呼ぶので、同じに束縛します。
 リフレッシュトークンで新しいトークンを求めたリクエストでは、ローテーションで発行する次のリフレッシュトークンを、そのリクエストの証明書に束縛します。
 
-束縛するかどうかは、RFC 8705 §4 が SHOULD としていて選ぶ余地がありました。
+束縛するかどうかには、選ぶ余地がありました。
+証明書束縛のトークンを使うパブリッククライアントの扱いを述べる RFC 8705 §4 が、リフレッシュトークンの束縛を次のように書いているためです。
+引用の「such a client」は、そのパブリッククライアントを指します。
+
+> When the authorization server issues a
+> refresh token to such a client, it SHOULD also bind the refresh token
+> to the respective certificate and check the binding when the refresh
+> token is presented to get new access tokens.  The implementation
+> details of the binding of the refresh token are at the discretion of
+> the authorization server.
+>
+> — RFC 8705 §4
+
+束縛と、提示されたときの確認は SHOULD で、束縛の実装の細部は認可サーバーの裁量です。
 「検討事項」のケース 5 で、束縛する案に合意してから実装しました。
 
 ### 束縛したリフレッシュトークンは、同じ証明書を提示したリクエストだけが使える
@@ -346,7 +359,7 @@ export async function validateCertificateGrantBinding(
 上から順に、次のことをします。
 
 - `grant_type` が `refresh_token` でないリクエストには、何もしません。ストアも読みません。
-- 提示されたリフレッシュトークンのレコードを読みます。見つからないもの、使用済みのもの、別のクライアントのものは確かめず、後のグラントの検証に任せます。使用済みのリフレッシュトークンの再提示では、グラントの検証が、そのグラントのトークンを失効させてから拒否します（OAuth 2.1 §4.3.1）。ここで先に拒否すると、その失効が働かなくなります。
+- 提示されたリフレッシュトークンのレコードを読みます。見つからないもの、使用済みのもの、別のクライアントのものは確かめず、後のグラントの検証に任せます。使用済みのリフレッシュトークンの再提示では、グラントの検証（`[validate-refresh-token-grant]`）が、そのグラントのトークンを失効させてから拒否します。ここで先に拒否すると、その失効が働かなくなります。
 - レコードの `cnf` から `x5t#S256` を読みます（[方針 3](../verify-at-userinfo/) が UserInfo エンドポイントで使うのと同じ `readCertificateThumbprint()` です）。無ければ、証明書に束縛していないリフレッシュトークンなので、証明書を読まずに終わります。
 - 束縛していれば、リクエストの証明書を読み、次の関数で比べます。
 
@@ -441,7 +454,7 @@ Next.js の OP は、同じ関数を `apps/nextjs/src/app/_oidc-provider/feature
 2. [証明書束縛を登録したクライアントが証明書を提示しなかったとき](./certificate-bound-client-without-certificate/)：`requireClientCertificate()` の拒否です。RFC 8705 は、エラーを返すか束縛していないトークンを発行するかを認可サーバーの裁量としています。`invalid_request` で拒否する案に、実装の前に合意しました。
 3. [証明書束縛を登録したクライアントが DPoP proof を送ったとき](./certificate-bound-client-with-dpop-proof/)：`rejectDpopProofOfCertificateBoundClient()` の拒否です。どちらの仕様もこの組み合わせを書いていません。`invalid_request` で拒否する案に、実装の前に合意しました。
 4. [証明書束縛を登録していないクライアントが証明書を提示したとき](./certificate-from-client-without-binding-registration/)：最初の行で `undefined` を返す分かれ道です。証明書の提示だけでは束縛しない案に、実装の前に合意しました。
-5. [証明書束縛を登録したパブリッククライアントにリフレッシュトークンを発行するとき](./certificate-bound-refresh-token-of-public-client/)：リフレッシュトークンを証明書に束縛するかどうかの検討です。RFC 8705 は SHOULD としています。束縛し、合わないリクエストを `invalid_grant` で拒否する案に、実装の前に合意しました。合意の後に実装で決めた点（ブロックの順序と、登録が変わった後の扱い）は、人の判断を待っています。
+5. [証明書束縛を登録したパブリッククライアントにリフレッシュトークンを発行するとき](./certificate-bound-refresh-token-of-public-client/)：リフレッシュトークンを証明書に束縛するかどうかの検討です。上に引いた RFC 8705 §4 は、束縛を SHOULD としています。束縛し、合わないリクエストを `invalid_grant` で拒否する案に、実装の前に合意しました。合意の後に実装で決めた点（ブロックの順序と、登録が変わった後の扱い）は、人の判断を待っています。
 
 ## 合意
 
@@ -457,3 +470,4 @@ Next.js の OP は、同じ関数を `apps/nextjs/src/app/_oidc-provider/feature
 - 同じ PR の CI で地図の E2E が落ちたので、束縛の受け渡しを、先頭の変数に `??=` で入れる形から、ステップの戻り値を `const` で受け取る形に直した。OP の応答は変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 3 から 7 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
 - 2026-12-12 にケース 5 が案 A で合意されたので、PR #305 で、`bindClientCertificate()` がパブリッククライアントに `refreshTokenCnf` を返すようにし、ブロック `[validate-certificate-grant-binding]` を足した。このページの「リフレッシュトークンは束縛しない」の節を、束縛と確認の 2 つの節に書き直し、コードの抜粋を実装に合わせた。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、リフレッシュトークンの束縛の説明に、それが実装する RFC 8705 §4 の原文を引いた。使用済みのリフレッシュトークンの説明は、仕様の節を名指すのをやめ、失効させるステップを名指すようにした。実装は変えていない。

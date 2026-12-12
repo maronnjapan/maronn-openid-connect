@@ -80,6 +80,20 @@ prs: [305]
 ```
 
 4 つのメンバーは、RFC 8705 §2.1.2 のメタデータ（`tls_client_auth_san_dns`、`tls_client_auth_san_uri`、`tls_client_auth_san_ip`、`tls_client_auth_san_email`）に対応します。
+RFC 8705 §2.1.2 は、メタデータを、次の文に続けて定めています。
+
+> In order to convey the expected subject of the certificate, the
+> following metadata parameters are introduced for the OAuth 2.0
+> Dynamic Client Registration Protocol [RFC7591] in support of the PKI
+> method of mutual-TLS client authentication.  A client using the
+> "tls_client_auth" authentication method MUST use exactly one of the
+> below metadata parameters to indicate the certificate subject value
+> that the authorization server is to expect when authenticating the
+> respective client.
+>
+> — RFC 8705 §2.1.2
+
+この文に続く 5 つのメタデータのうち、主体の DN（`tls_client_auth_subject_dn`）を除く 4 つが、上のメンバーにあたります。
 メンバーとメタデータの名前の対応は、方針 2 の `CERTIFICATE_SUBJECT_METADATA` が持っています。
 
 主体の DN（`tls_client_auth_subject_dn`）のメンバーは、足していません。
@@ -211,7 +225,16 @@ function invalidClientMetadata(description: string): EndpointResponse {
 }
 ```
 
-レスポンスは、動的クライアント登録のエラーと同じ形（RFC 7591 §3.2.2）の、キャッシュを禁止した JSON です。
+レスポンスは、動的クライアント登録のエラーと同じ形の、キャッシュを禁止した JSON です。
+その形を定めるのは、RFC 7591 §3.2.2 です。
+
+> When a registration error condition occurs, the authorization server
+> returns an HTTP 400 status code (unless otherwise specified) with
+> content type "application/json" consisting of a JSON object [RFC7159]
+> describing the error in the response body.
+>
+> — RFC 7591 §3.2.2
+
 動的クライアント登録の機能のエラーの型を使わず、レスポンスの記述を直接返すのは、mTLS の機能が、動的クライアント登録の機能なしでも生成されるためです。
 この関数は、前の対応がこのステップを書いたときのままで、この対応では変えていません。
 
@@ -233,7 +256,7 @@ Next.js は、同じメンバーとステップを `apps/nextjs/src/app/_oidc-pr
 
 この方針の下にあるケースは 2 つです。
 
-1. [tls_client_auth のクライアントが、証明書の主体を一つだけ登録していないとき](./subject-not-exactly-one/)：上の `registeredSubjectMetadataOf()` の、値の形の検査と、ちょうど一つであることの検査の振る舞いです。設定やデータベースに登録したクライアントを認証しないことも、このケースが記録しています。RFC 8705 §2.1 と §2.1.2 が、主体をちょうど一つ使うことを定めていて、選ぶ余地が無いと見立てたので、合意を待たずに実装しました。人の確認はまだです。
+1. [tls_client_auth のクライアントが、証明書の主体を一つだけ登録していないとき](./subject-not-exactly-one/)：上の `registeredSubjectMetadataOf()` の、値の形の検査と、ちょうど一つであることの検査の振る舞いです。設定やデータベースに登録したクライアントを認証しないことも、このケースが記録しています。上に引いた RFC 8705 §2.1.2 が、主体をちょうど一つ使うことを定めていて、選ぶ余地が無いと見立てたので、合意を待たずに実装しました。人の確認はまだです。
 2. [tls_client_auth のクライアントが、証明書の主体を DN で登録しようとしたとき](./subject-dn/)：上の `registeredSubjectMetadataOf()` の最初の検査（`tls_client_auth_subject_dn`）と、DN のメンバーを足していないことから出た検討です。RFC 8705 §2.1.2 は、認可サーバーがどの種類の主体を受け付けるかを書いていません。SAN を先に作って DN を後に回す案と、DN も最初から対応する 2 つの案を比べ、実装の前に、SAN を先に作り、それまで DN での登録を拒否することで合意しました。
 
 検証を前からあるブロックに足したことと、保存先を変えないことは、ケースにしていません。
@@ -250,3 +273,4 @@ OP の応答は、2 つのケースが決めたとおり（登録できるか、
 
 - PR #305 で、`RegisteredClient` に主体の 4 つのメンバーを足し、動的クライアント登録のステップ `registerMtlsClientMetadata()` に、主体のメタデータの検証（`registeredSubjectMetadataOf()`）を足した。保存先は変えなかった。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 5、6、7 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、メンバーの説明に RFC 8705 §2.1.2 の原文を、エラーのレスポンスの説明に RFC 7591 §3.2.2 の原文を引いた。仕様の写しに RFC 7591 を足した。実装は変えていない。

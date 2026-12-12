@@ -16,7 +16,8 @@
 **拡張機能 `mtls`（`--enable mtls`）**
 
 - OP は TLS を終端せず、証明書を検証しない。OP の前の TLS 終端が受け取ったクライアント証明書を、RFC 9440 の `Client-Cert` ヘッダーから読む。ほかの渡し方の環境では、生成コードの `features/mtls/request.ts` を書き換える。
-- トークンエンドポイントは、`tlsClientCertificateBoundAccessTokens: true`（クライアントメタデータの `tls_client_certificate_bound_access_tokens`）で登録したクライアントのアクセストークンを、どのグラントでも提示された証明書に束縛する（`cnf` の `x5t#S256`）。そのクライアントの、証明書の無いリクエストと `DPoP` ヘッダーのあるリクエストは、400 の `invalid_request` で拒否する。登録していないクライアントのトークンは、証明書を提示していても束縛しない。リフレッシュトークンは証明書に束縛しない。
+- トークンエンドポイントは、`tlsClientCertificateBoundAccessTokens: true`（クライアントメタデータの `tls_client_certificate_bound_access_tokens`）で登録したクライアントのアクセストークンを、どのグラントでも提示された証明書に束縛する（`cnf` の `x5t#S256`）。そのクライアントの、証明書の無いリクエストと `DPoP` ヘッダーのあるリクエストは、400 の `invalid_request` で拒否する。登録していないクライアントのトークンは、証明書を提示していても束縛しない。
+- 束縛を登録したクライアントがパブリッククライアント（`tokenEndpointAuthMethods` が `none`）のときは、リフレッシュトークンも同じ証明書に束縛する（RFC 8705 §4。保存するレコードの `cnf` の `x5t#S256`）。証明書に束縛したリフレッシュトークンは、同じ証明書を提示したトークンリクエストだけが使える。証明書の無いリクエストと、別の証明書のリクエストは、400 の `invalid_grant` で拒否し、リフレッシュトークンをローテーションしない。コンフィデンシャルクライアントのリフレッシュトークンは束縛しない。
 - UserInfo エンドポイントは、証明書に束縛したアクセストークンを、同じ証明書を提示したリクエストにだけ使わせる（証明書が無いか別の証明書なら 401 の `invalid_token`）。
 - `dynamic-client-registration` と一緒に有効にすると、`POST /register` は `tls_client_certificate_bound_access_tokens` を検証して登録する。`dpop_bound_access_tokens` と両方が `true` の登録は 400 の `invalid_client_metadata` で拒否する。
 - クライアントを認証するエンドポイント（トークン、PAR、イントロスペクション、リボケーション、デバイス認可、CIBA のバックチャネル認証）は、`tokenEndpointAuthMethods` に `self_signed_tls_client_auth` を登録したクライアントを、リクエストのクライアント証明書で認証する（RFC 8705 §2.2）。クライアントは `client_id` で自分を名乗り、OP は提示された証明書の SHA-256 を、クライアントが登録した証明書（用途 `self_signed_tls_client_auth` の鍵の `x5c` の先頭、または `jwks_uri` の鍵の `x5c` の先頭）の SHA-256 と比べる。証明書が無いか、登録したどれとも一致しなければ 401 の `invalid_client` で拒否する。証明書の鍵が JWK の鍵と同じかどうかは確かめない。

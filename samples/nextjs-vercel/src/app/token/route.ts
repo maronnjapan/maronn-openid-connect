@@ -24,11 +24,13 @@
  * certificates of a client registered with self_signed_tls_client_auth, or
  * with the subject of a client registered with tls_client_auth, and
  * [authenticate-client] takes its result as the authentication of the client
- * (RFC 8705 §2.1 / §2.2). The (feature: mtls) block after client authentication
- * binds the tokens of a
- * client registered with tls_client_certificate_bound_access_tokens to the
- * client certificate of the request, and rejects a request of such a client
- * without a client certificate, or with a DPoP header.
+ * (RFC 8705 §2.1 / §2.2). The (feature: mtls) blocks after client
+ * authentication reject a refresh token bound to a client certificate unless
+ * the request presents that certificate, bind the access tokens of a client
+ * registered with tls_client_certificate_bound_access_tokens (and the refresh
+ * token of a public one) to the client certificate of the request, and reject
+ * a request of such a client without a client certificate, or with a DPoP
+ * header.
  * With the dpop extension, the (feature: dpop) blocks check the DPoP proof,
  * reject a request without one from a client registered with
  * dpop_bound_access_tokens, bind the tokens to the key of the proof (and the

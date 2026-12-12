@@ -19,6 +19,11 @@ describe('isMtlsError', () => {
     expect(isMtlsError(new MtlsError('invalid_request', 'no certificate'))).toBe(true);
   });
 
+  // RFC 8705 §4: a refresh token bound to a certificate, presented without it.
+  it('should recognize the invalid_grant failure of a bound refresh token', () => {
+    expect(isMtlsError({ name: 'MtlsError', error: 'invalid_grant', errorDescription: 'another certificate' })).toBe(true);
+  });
+
   // A copy of the module (a bundle that duplicated it) throws an error of another class.
   it('should recognize the error of another copy of the module by its shape', () => {
     expect(isMtlsError({ name: 'MtlsError', error: 'invalid_token', errorDescription: 'another certificate' })).toBe(true);

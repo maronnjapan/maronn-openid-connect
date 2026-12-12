@@ -546,6 +546,7 @@ describe('run', () => {
       expect(enabled).toContain("import { mtls } from './mtls/feature.js';\n");
       expect(enabled.endsWith('  mtls,\n];\n')).toBe(true);
       expect(tokenPipeline).toContain('const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);');
+      expect(tokenPipeline).toContain('await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);');
       expect(userinfoPipeline).toContain('await verifyCertificateBoundUserInfoAccess(tokenInfo, mtlsRequestOf(request));');
       expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.mtls).toBe(true);
     });
@@ -561,9 +562,9 @@ describe('run', () => {
         ),
       ).toEqual([]);
       expect(list).toContain("import { mtls } from './mtls/feature';\n");
-      expect(readFileSync(join(outputDir, 'token', 'route.ts'), 'utf-8')).toContain(
-        'const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);',
-      );
+      const tokenRoute = readFileSync(join(outputDir, 'token', 'route.ts'), 'utf-8');
+      expect(tokenRoute).toContain('const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);');
+      expect(tokenRoute).toContain('await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);');
     });
 
     // Without the features that bind tokens their blocks leave no binding, and the tokens are Bearer tokens.
@@ -574,6 +575,7 @@ describe('run', () => {
       expect(existsSync(join(outputDir, 'features', 'mtls'))).toBe(false);
       expect(readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8')).not.toContain('mtls');
       expect(tokenPipeline).not.toContain('bindClientCertificate');
+      expect(tokenPipeline).not.toContain('validateCertificateGrantBinding');
       expect(tokenPipeline).not.toContain('authenticateMtlsTokenClient');
       expect(tokenPipeline).toContain('const certificateTokenBinding = undefined;');
       expect(tokenPipeline).toContain('const dpopTokenBinding = undefined;');
@@ -640,6 +642,9 @@ describe('run', () => {
 
       expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeGreaterThan(0);
       expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeLessThan(tokenPipeline.indexOf('[verify-dpop-proof]'));
+      // A refresh token bound to a certificate is refused before the request of a certificate-bound client is checked.
+      expect(tokenPipeline.indexOf('[validate-certificate-grant-binding]')).toBeGreaterThan(tokenPipeline.indexOf('[authenticate-client]'));
+      expect(tokenPipeline.indexOf('[validate-certificate-grant-binding]')).toBeLessThan(tokenPipeline.indexOf('[bind-client-certificate]'));
       expect(tokenPipeline).toContain('const tokenBinding = requireSenderConstraint(deps, certificateTokenBinding ?? dpopTokenBinding);');
     });
   });

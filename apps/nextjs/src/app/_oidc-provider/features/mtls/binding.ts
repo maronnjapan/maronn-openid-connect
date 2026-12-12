@@ -6,6 +6,7 @@
  * 保存するアクセストークンのレコードにも同じ `cnf` を残す（イントロスペクションが返す。RFC 8705 §3.2）。
  * 束縛したアクセストークンは、同じ証明書を提示したリクエストだけが、保護されたリソース（UserInfo エンドポイント）で使える（RFC 8705 §3）。
  * 登録していないクライアントのトークンは、証明書を提示していても束縛しない。
+ * 登録したクライアントがパブリッククライアントなら、リフレッシュトークンも同じ証明書に束縛し、そのリフレッシュトークンは同じ証明書を提示したトークンリクエストだけが使える（RFC 8705 §4）。
  */
 import type { TokenClientInfo } from '@maronn-openid-connect/core';
 import type { RegisteredClient } from '../../config';
@@ -123,5 +124,45 @@ export function validateCertificateBoundAccessToken(
   }
   if (certificate.x5tS256 !== boundThumbprint) {
     throw new MtlsError('invalid_token', 'The access token is bound to a different client certificate');
+  }
+}
+
+/**
+ * 発行するリフレッシュトークンを束縛する証明書の確認（`cnf`）を返す。
+ *
+ * パブリッククライアントのリフレッシュトークンは、アクセストークンと同じ証明書に束縛する（RFC 8705 §4 の SHOULD）。
+ * パブリッククライアントはクライアント認証をしないので、束縛しなければ、盗まれたリフレッシュトークンを別の証明書を持つ者が使えるためである。
+ * コンフィデンシャルクライアントのリフレッシュトークンは、クライアント認証で送り手が限られているので束縛しない（`undefined` を返す）。
+ *
+ * @spec RFC 8705 §4
+ */
+export function selectCertificateRefreshTokenConfirmation(
+  publicClient: boolean,
+  confirmation: CertificateConfirmation,
+): CertificateConfirmation | undefined {
+  return publicClient ? confirmation : undefined;
+}
+
+/**
+ * リフレッシュトークンを束縛した証明書と、トークンリクエストで提示された証明書が同じであることを確かめる。
+ *
+ * 証明書に束縛していないリフレッシュトークン（`boundThumbprint` が `undefined`）には、何も確かめない。
+ * 束縛しているリフレッシュトークンは、証明書が提示されていない、または提示された証明書の SHA-256 が違うリクエストを拒否する。
+ * RFC 8705 はこのときのエラーコードを定めていないので、提示されたグラントが無効であることを表す `invalid_grant` にする（RFC 6749 §5.2）。
+ *
+ * @spec RFC 8705 §4
+ * @spec RFC 6749 §5.2
+ * @throws {MtlsError} `invalid_grant`: 証明書が無いとき、別の証明書のとき
+ */
+export function validateCertificateBoundRefreshToken(
+  boundThumbprint: string | undefined,
+  certificate: ClientCertificate | undefined,
+): void {
+  if (boundThumbprint === undefined) return;
+  if (certificate === undefined) {
+    throw new MtlsError('invalid_grant', 'The refresh token is bound to a client certificate, but no client certificate was presented');
+  }
+  if (certificate.x5tS256 !== boundThumbprint) {
+    throw new MtlsError('invalid_grant', 'The refresh token is bound to a different client certificate');
   }
 }

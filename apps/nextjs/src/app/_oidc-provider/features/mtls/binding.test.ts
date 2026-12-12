@@ -5,8 +5,10 @@ import {
   readCertificateThumbprint,
   rejectDpopProofOfCertificateBoundClient,
   requireClientCertificate,
+  selectCertificateRefreshTokenConfirmation,
   tlsClientCertificateBoundAccessTokensOf,
   validateCertificateBoundAccessToken,
+  validateCertificateBoundRefreshToken,
 } from './binding';
 import { MtlsError } from './errors';
 
@@ -120,5 +122,41 @@ describe('validateCertificateBoundAccessToken', () => {
 
     expect(error).toBeInstanceOf(MtlsError);
     expect((error as MtlsError).error).toBe('invalid_token');
+  });
+});
+
+describe('selectCertificateRefreshTokenConfirmation', () => {
+  // RFC 8705 §4: "it SHOULD also bind the refresh token to the respective certificate".
+  it('should give the confirmation of the certificate for a public client', () => {
+    expect(selectCertificateRefreshTokenConfirmation(true, { 'x5t#S256': THUMBPRINT })).toEqual({ 'x5t#S256': THUMBPRINT });
+  });
+
+  // The refresh token of a confidential client is bound to the client by its authentication.
+  it('should give nothing for a confidential client', () => {
+    expect(selectCertificateRefreshTokenConfirmation(false, { 'x5t#S256': THUMBPRINT })).toBeUndefined();
+  });
+});
+
+describe('validateCertificateBoundRefreshToken', () => {
+  it('should accept the certificate the refresh token is bound to', () => {
+    expect(thrownBy(() => validateCertificateBoundRefreshToken(THUMBPRINT, { x5tS256: THUMBPRINT, chainVerified: false }))).toBeUndefined();
+  });
+
+  it.each([
+    ['without a certificate', undefined],
+    ['with a certificate', { x5tS256: THUMBPRINT, chainVerified: false }],
+  ])('should check nothing for a refresh token that is not bound to a certificate, %s', (_name, certificate) => {
+    expect(thrownBy(() => validateCertificateBoundRefreshToken(undefined, certificate))).toBeUndefined();
+  });
+
+  // RFC 8705 §4: "check the binding when the refresh token is presented to get new access tokens".
+  it.each([
+    ['no certificate', undefined, 'The refresh token is bound to a client certificate, but no client certificate was presented'],
+    ['another certificate', { x5tS256: OTHER_THUMBPRINT, chainVerified: true }, 'The refresh token is bound to a different client certificate'],
+  ])('should reject a bound refresh token presented with %s as invalid_grant', (_name, certificate, description) => {
+    const error = thrownBy(() => validateCertificateBoundRefreshToken(THUMBPRINT, certificate));
+
+    expect(error).toBeInstanceOf(MtlsError);
+    expect([(error as MtlsError).error, (error as MtlsError).errorDescription]).toEqual(['invalid_grant', description]);
   });
 });

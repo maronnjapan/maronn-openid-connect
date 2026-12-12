@@ -186,11 +186,12 @@ describe('buildOpFlow', () => {
     it('should place the grant dispatches of the features between client authentication and grant_type validation', () => {
       const flow = buildOpFlow({ features: ALL_FEATURES });
       const token = flow.endpoints.find((e) => e.id === 'token');
-      expect(token?.steps.slice(0, 15).map((s) => s.id)).toEqual([
+      expect(token?.steps.slice(0, 16).map((s) => s.id)).toEqual([
         'parse-request',
         'require-dpop-nonce',
         'authenticate-mtls-client',
         'authenticate-client',
+        'validate-certificate-grant-binding',
         'bind-client-certificate',
         'verify-dpop-proof',
         'validate-dpop-grant-binding',
@@ -227,17 +228,21 @@ describe('buildOpFlow', () => {
 
     // RFC 8705 §3: the certificate of a client registered for certificate-bound tokens decides the
     // binding right after client authentication, before the DPoP proof and before the first grant.
+    // RFC 8705 §4: a refresh token bound to a certificate is checked first, so a request that presents
+    // it without its certificate is answered for the refresh token (invalid_grant), and before a grant
+    // validation uses it up.
     // FAPI 2.0 Security Profile §5.3.2.1: the check that a binding was decided follows the blocks that decide it.
     // RFC 8705 §2: the certificate of the request is compared with the certificates of the client before
     // client authentication, which takes the result.
-    it('should bind the client certificate right after client authentication, before the DPoP proof, when mtls and dpop are enabled', () => {
+    it('should check the certificate of a bound refresh token and bind the client certificate right after client authentication, before the DPoP proof, when mtls and dpop are enabled', () => {
       const flow = buildOpFlow({ features: { ...DEFAULT_FEATURES, dpop: true, mtls: true } });
       const token = flow.endpoints.find((e) => e.id === 'token');
-      expect(token?.steps.slice(0, 9).map((s) => s.id)).toEqual([
+      expect(token?.steps.slice(0, 10).map((s) => s.id)).toEqual([
         'parse-request',
         'require-dpop-nonce',
         'authenticate-mtls-client',
         'authenticate-client',
+        'validate-certificate-grant-binding',
         'bind-client-certificate',
         'verify-dpop-proof',
         'validate-dpop-grant-binding',

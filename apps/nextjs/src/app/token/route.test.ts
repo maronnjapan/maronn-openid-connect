@@ -30,6 +30,10 @@ const CLIENT_SECRET = 'token-route-secret-value';
 const CERTIFICATE_BOUND_CLIENT = 'token-route-certificate-bound-client';
 /** A client that registered no binding. */
 const PLAIN_CLIENT = 'token-route-plain-client';
+/** A public client (none) registered for certificate-bound access tokens, which may refresh (RFC 8705 §4). */
+const PUBLIC_BOUND_CLIENT = 'token-route-public-certificate-bound-client';
+/** A confidential client registered for certificate-bound access tokens, which may refresh. */
+const REFRESHING_BOUND_CLIENT = 'token-route-refreshing-certificate-bound-client';
 /** A client registered for self_signed_tls_client_auth with the certificate of RFC 9440 (RFC 8705 §2.2). */
 const SELF_SIGNED_CLIENT = 'token-route-self-signed-client';
 /** The same, also registered for certificate-bound access tokens. */
@@ -47,7 +51,9 @@ const CODE_CHALLENGE = 'P2z9-HISyfGmQCy3zRro9mnHlNQpSqpAR_U0x5EiBdU';
 interface TokenBody {
   access_token: string;
   token_type: string;
+  refresh_token?: string;
   error?: string;
+  error_description?: string;
 }
 
 beforeAll(async () => {
@@ -81,6 +87,21 @@ beforeAll(async () => {
 });
 
 beforeAll(async () => {
+  const refreshing = {
+    redirectUris: [REDIRECT_URI],
+    grantTypes: ['authorization_code', 'refresh_token'],
+    tlsClientCertificateBoundAccessTokens: true,
+  };
+  await registerClient(createDatabase(), { ...refreshing, clientId: PUBLIC_BOUND_CLIENT, tokenEndpointAuthMethods: ['none'] });
+  await registerClient(createDatabase(), {
+    ...refreshing,
+    clientId: REFRESHING_BOUND_CLIENT,
+    clientSecret: CLIENT_SECRET,
+    tokenEndpointAuthMethods: ['client_secret_basic'],
+  });
+});
+
+beforeAll(async () => {
   for (const [clientId, subject, members] of [
     [PKI_CLIENT, { tlsClientAuthSanDns: 'client.example.com' }, {}],
     [PKI_BOUND_CLIENT, { tlsClientAuthSanUri: 'https://client.example.com/id' }, { tlsClientCertificateBoundAccessTokens: true }],
@@ -105,8 +126,8 @@ afterEach(() => {
 
 let sequence = 0;
 
-/** Store an authorization code of its own for the client and return it. */
-async function storedCode(clientId: string): Promise<string> {
+/** Store an authorization code of its own for the client, of the scope (openid unless given), and return it. */
+async function storedCode(clientId: string, scope: string[] = ['openid']): Promise<string> {
   sequence += 1;
   const code = `token-route-code-${sequence}`;
   // The record as the consent route stores it: core's AuthorizationCodeData, with the user and the time of the authentication.
@@ -116,7 +137,7 @@ async function storedCode(clientId: string): Promise<string> {
     clientId,
     redirectUri: REDIRECT_URI,
     redirectUriExplicit: true,
-    scope: ['openid'],
+    scope,
     subject: 'token-route-alice',
     used: false,
     expiresAt: NOW + 300,
@@ -157,6 +178,33 @@ async function answerOf(response: Response): Promise<[number, TokenBody]> {
   return [response.status, (await response.json()) as TokenBody];
 }
 
+/**
+ * The refresh token the token endpoint issues to the client for a new code
+ * of the offline_access scope, redeemed with the headers. A confidential
+ * client adds its Authorization header; a public one names itself with
+ * client_id only.
+ */
+async function issuedRefreshToken(clientId: string, headers: Record<string, string>): Promise<string> {
+  const request = formPost(
+    '/token',
+    {
+      grant_type: 'authorization_code',
+      code: await storedCode(clientId, ['openid', 'offline_access']),
+      redirect_uri: REDIRECT_URI,
+      code_verifier: CODE_VERIFIER,
+      client_id: clientId,
+    },
+    headers,
+  );
+  const [, body] = await answerOf(await POST(request));
+  return body.refresh_token as string;
+}
+
+/** The token request of the client that presents the refresh token, with the headers. */
+function refreshRequest(clientId: string, refreshToken: string, headers: Record<string, string> = {}): Request {
+  return formPost('/token', { grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId }, headers);
+}
+
 // RFC 8705 §3 / §3.1 / §3.4: the (feature: mtls) block binds the tokens of a client registered for it to its certificate.
 describe('POST /token of a client registered for certificate-bound access tokens', () => {
   it('should issue a Bearer access token whose cnf is the x5t#S256 of the certificate of the request', async () => {
@@ -185,6 +233,76 @@ describe('POST /token of a client registered for certificate-bound access tokens
     const [status, body] = await answerOf(await POST(request));
 
     expect([status, body.error]).toEqual([400, 'invalid_request']);
+  });
+});
+
+// RFC 8705 §4: the (feature: mtls) blocks bind the refresh token of a public client to its certificate, and check the binding when it is presented.
+describe('POST /token of a public client registered for certificate-bound access tokens', () => {
+  const CERTIFICATE_HEADER = { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) };
+
+  it('should store the refresh token it issues with the cnf x5t#S256 of the certificate of the request', async () => {
+    const refreshToken = await issuedRefreshToken(PUBLIC_BOUND_CLIENT, CERTIFICATE_HEADER);
+
+    expect(await stores.refreshTokenStore.get(refreshToken)).toMatchObject({ cnf: { 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT } });
+  });
+
+  it('should refresh with the same certificate, and bind the access token and the rotated refresh token to it', async () => {
+    const refreshToken = await issuedRefreshToken(PUBLIC_BOUND_CLIENT, CERTIFICATE_HEADER);
+
+    const [status, body] = await answerOf(await POST(refreshRequest(PUBLIC_BOUND_CLIENT, refreshToken, CERTIFICATE_HEADER)));
+
+    expect(status).toBe(200);
+    expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT });
+    expect(await stores.refreshTokenStore.get(body.refresh_token as string)).toMatchObject({
+      cnf: { 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT },
+    });
+  });
+
+  // The block that checks the refresh token runs before the one that rejects a certificate-bound client without a certificate (invalid_request).
+  it.each([
+    ['without a certificate', {}, 'The refresh token is bound to a client certificate, but no client certificate was presented'],
+    ['with another certificate', { 'Client-Cert': clientCertHeader(OTHER_CERTIFICATE) }, 'The refresh token is bound to a different client certificate'],
+  ])('should reject a refresh %s as invalid_grant, and leave the refresh token unused', async (_name, headers, description) => {
+    const refreshToken = await issuedRefreshToken(PUBLIC_BOUND_CLIENT, CERTIFICATE_HEADER);
+
+    const response = await POST(refreshRequest(PUBLIC_BOUND_CLIENT, refreshToken, headers));
+
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await answerOf(response)).toEqual([400, { error: 'invalid_grant', error_description: description }]);
+    expect((await stores.refreshTokenStore.get(refreshToken))?.used).toBe(false);
+  });
+});
+
+// The refresh token of a confidential client is bound to the client by its authentication, not to a certificate.
+describe('POST /token of a confidential client registered for certificate-bound access tokens', () => {
+  const AUTHORIZATION = { Authorization: `Basic ${btoa(`${REFRESHING_BOUND_CLIENT}:${CLIENT_SECRET}`)}` };
+
+  it('should store the refresh token it issues without a cnf', async () => {
+    const refreshToken = await issuedRefreshToken(REFRESHING_BOUND_CLIENT, {
+      ...AUTHORIZATION,
+      'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE),
+    });
+
+    const stored = await stores.refreshTokenStore.get(refreshToken);
+
+    expect(stored).toBeDefined();
+    expect(stored).not.toHaveProperty('cnf');
+  });
+
+  it('should refresh with another certificate, and bind the access token to that certificate', async () => {
+    const refreshToken = await issuedRefreshToken(REFRESHING_BOUND_CLIENT, {
+      ...AUTHORIZATION,
+      'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE),
+    });
+    const request = refreshRequest(REFRESHING_BOUND_CLIENT, refreshToken, {
+      ...AUTHORIZATION,
+      'Client-Cert': clientCertHeader(OTHER_CERTIFICATE),
+    });
+
+    const [status, body] = await answerOf(await POST(request));
+
+    expect(status).toBe(200);
+    expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ 'x5t#S256': OTHER_CERTIFICATE_THUMBPRINT });
   });
 });
 

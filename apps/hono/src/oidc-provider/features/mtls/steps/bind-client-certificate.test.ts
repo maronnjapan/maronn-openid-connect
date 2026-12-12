@@ -112,7 +112,8 @@ describe('bindClientCertificate', () => {
     });
 
     // The refresh token of a confidential client is bound to the client by its authentication, not to a certificate.
-    it('should not bind the refresh token to the certificate', async () => {
+    // (The refresh token of a public client is bound: validate-certificate-grant-binding.test.ts.)
+    it('should not bind the refresh token of a confidential client to the certificate', async () => {
       const { stores, exchangeCode } = await provider(CERTIFICATE_BOUND);
 
       const [, body] = await answerOf(await exchangeCode(CERTIFICATE_HEADER));
@@ -261,12 +262,42 @@ describe('bindClientCertificate', () => {
       expect(binding).toEqual({ cnf: { 'x5t#S256': OTHER_CERTIFICATE_THUMBPRINT }, tokenType: 'Bearer' });
     });
 
+    // RFC 8705 §4: the refresh token of a public client is bound to the same certificate.
+    it('should give a binding that binds the refresh token too for a public client', async () => {
+      const client = tokenClientOf({ ...CERTIFICATE_BOUND, tokenEndpointAuthMethods: ['none'] });
+
+      const binding = await bindClientCertificate({ clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: null }, client);
+
+      expect(binding).toEqual({
+        cnf: { 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT },
+        tokenType: 'Bearer',
+        refreshTokenCnf: { 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT },
+      });
+    });
+
+    it.each([
+      ['a client that registered no method (client_secret_basic)', {}],
+      ['a client of private_key_jwt', { tokenEndpointAuthMethods: ['private_key_jwt'] }],
+    ])('should give a binding that leaves the refresh token unbound for %s', async (_name, members) => {
+      const client = tokenClientOf({ ...CERTIFICATE_BOUND, ...members });
+
+      const binding = await bindClientCertificate({ clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: null }, client);
+
+      expect(binding).not.toHaveProperty('refreshTokenCnf');
+    });
+
     it.each([
       ['a certificate', { clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: null }],
       ['a certificate and a DPoP proof', { clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: 'a.b.c' }],
       ['nothing', { clientCert: null, dpop: null }],
     ])('should give no binding for a client that did not register it, with %s', async (_name, input) => {
       expect(await bindClientCertificate(input, tokenClientOf())).toBeUndefined();
+    });
+
+    it('should give no binding for a public client that did not register it', async () => {
+      const client = tokenClientOf({ tokenEndpointAuthMethods: ['none'] });
+
+      expect(await bindClientCertificate({ clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: null }, client)).toBeUndefined();
     });
 
     it('should throw the 400 error of the token endpoint for a registered client without a certificate', async () => {

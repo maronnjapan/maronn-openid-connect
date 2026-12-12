@@ -6,13 +6,13 @@ import { MtlsError } from './errors';
 
 describe('tokenEndpointErrorOf', () => {
   // RFC 6749 §5.2: 400 with error and error_description.
-  it('should turn an invalid_request failure into the 400 error of the token endpoint', () => {
-    const error = tokenEndpointErrorOf(new MtlsError('invalid_request', 'no certificate'));
+  it.each(['invalid_request', 'invalid_grant'] as const)('should turn an %s failure into the 400 error of the token endpoint', (code) => {
+    const error = tokenEndpointErrorOf(new MtlsError(code, 'no certificate'));
 
     expect(error).toBeInstanceOf(TokenEndpointError);
     expect((error as TokenEndpointError).response).toEqual({
       status: 400,
-      body: { error: 'invalid_request', error_description: 'no certificate' },
+      body: { error: code, error_description: 'no certificate' },
     });
   });
 
@@ -42,8 +42,8 @@ describe('userInfoEndpointErrorOf', () => {
     expect((error as UserInfoEndpointError).challenge).toEqual({ error: 'invalid_token', errorDescription: 'another certificate' });
   });
 
-  it('should leave an invalid_request failure, which only the token endpoint answers, as it is', () => {
-    const failure = new MtlsError('invalid_request', 'no certificate');
+  it.each(['invalid_request', 'invalid_grant'] as const)('should leave an %s failure, which only the token endpoint answers, as it is', (code) => {
+    const failure = new MtlsError(code, 'no certificate');
 
     expect(userInfoEndpointErrorOf(failure)).toBe(failure);
   });

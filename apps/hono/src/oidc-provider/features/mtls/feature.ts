@@ -46,6 +46,14 @@ import './config.js';
  * (invalid_request). The tokens of any other client are not bound to a
  * certificate, even when it presents one: the dpop feature decides their
  * binding as before.
+ * When such a client is a public client (none), the block binds its refresh
+ * token to the same certificate too (RFC 8705 §4): the stored record of the
+ * refresh token keeps the cnf. The [validate-certificate-grant-binding] block
+ * before it (steps/validate-certificate-grant-binding.ts) lets a refresh
+ * token bound to a certificate be used only by a request that presents that
+ * certificate: any other request is rejected with invalid_grant, and the
+ * refresh token is not rotated. The refresh token of a confidential client
+ * is not bound.
  * The UserInfo endpoint lets a certificate-bound token be used only with its
  * certificate (the [verify-certificate-bound-access-token] block of
  * endpoints/userinfo/pipeline.ts): any other request is answered with 401

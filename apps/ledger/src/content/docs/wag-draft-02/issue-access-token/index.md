@@ -63,9 +63,28 @@ export function wagDraft02AgentSubject(registration: WagDraft02Registration, sub
 ```
 
 Agent を表す値は、`<登録の id>:<アサーションの sub>` です。
+Agent Identifier を定める draft-02 §4 は、認可サーバーが Agent のレコードをどう持つかを決めています。
+
+> An Authorization Server MUST associate records
+> for an Agent with its Workload Identity Provider and sub value, never
+> on its sub value alone.
+>
+> — WAG draft-02 §4
+
+登録の `id` を前に付けるのは、レコードを、Workload Identity Provider の登録と `sub` の組に結び付けるためです。
 登録の `id` は `:` を含められないので（方針 2 の `validateWagDraft02Registrations()`）、最初の `:` で必ず二つに分けられます。
 有効期間は、設定の `accessTokenExpiresIn` と、アサーションを受け付けられる残りの時間（`exp` に時刻のずれの許容 60 秒を足した時刻まで）の、短いほうです。
 返す値は 1 秒以上です。
+短いほうに合わせるのは、WAG のトークンリクエストを定める §5 が、次のように定めているからです。
+
+> The Authorization Server MUST NOT
+> issue refresh tokens for this grant and SHOULD NOT issue access
+> tokens that outlive the assertion by a significant period ([RFC7521],
+> Section 4.1).
+>
+> — WAG draft-02 §5
+
+文の後半が有効期間の定めで、前半のリフレッシュトークンは、下の「リフレッシュトークンと ID トークンを入れずに応答する」で扱います。
 
 ### ほかのグラントと同じ形式で発行し、レコードを保存する
 
@@ -115,7 +134,14 @@ Agent を表す値は、`<登録の id>:<アサーションの sub>` です。
 この認可サーバーには、Agent のクライアントの登録がないからです。
 `aud` は、方針 3 で決めたリソースだけにします。
 ほかのグラントと違い、UserInfo エンドポイントは `aud` に入れません。
-draft-02 §5 が、`resource` があるときは `aud` をそのリソースに絞ることを求めている（SHOULD）からです。
+同じ §5 が、`resource` があるときは、アクセストークンの `aud` をそのリソースに絞るよう求めているからです。
+
+> The resource parameter [RFC8707] is
+> RECOMMENDED; an Authorization Server SHOULD restrict the audience of
+> the access token it issues to that resource and MAY refuse a request
+> that lacks it with invalid_target ([RFC8707], Section 2).
+>
+> — WAG draft-02 §5
 
 アクセストークンのストアに、ほかのグラントと同じ形のレコードを保存するので、イントロスペクションと失効のエンドポイントは、WAG のトークンも変えずに扱えます。
 ストアの必須のメソッドは増やしていません。
@@ -139,17 +165,37 @@ draft-02 §5 が、`resource` があるときは `aud` をそのリソースに�
 ```
 
 `respondToken()` は、トークンエンドポイントの `[respond]` と同じ関数で、`Cache-Control: no-store` を付けて応答します。
+リフレッシュトークンを入れないのは、上に引いた §5 の文の前半のとおりです。
 `token_type` は、`dpop` の機能があっても `Bearer` です。
-DPoP の鍵に束縛するかは、ドラフトの未決の課題（§9）なので、この対応ではしません（対応のページの「しないこと」）。
-ID トークンは、エンドユーザーの認証の結果を伝えるもの（OIDC Core 1.0 §2）で、WAG のトークンリクエストにはエンドユーザーの認証がないので発行しません。
+所持の証明は、ドラフトが未決の課題を並べる §9 に挙がっているので、この対応では DPoP の鍵に束縛しません（対応のページの「しないこと」）。
+
+> Proof of possession: the grant is a bearer assertion and no client
+> authentication is required; whether to name a hardening (sender-
+> constrained access tokens, authenticating the presenting instance,
+> or the Platform authenticating as a client) and which, if any, to
+> require.
+>
+> — WAG draft-02 §9
+
+ID トークンは、ID トークンを定める OIDC Core 1.0 §2 のとおり、エンドユーザーの認証の結果を伝えるものです。
+
+> The primary extension that OpenID Connect makes to OAuth 2.0 to
+> enable End-Users to be Authenticated is the ID Token data structure.
+> The ID Token is a security token that contains Claims about the
+> Authentication of an End-User by an Authorization Server when using a
+> Client, and potentially other requested Claims.
+>
+> — OIDC Core 1.0 §2
+
+WAG のトークンリクエストにはエンドユーザーの認証がないので、ID トークンは発行しません。
 
 ## 検討事項
 
 この方針の下にあるケースは 3 つです。
 
-1. [アクセストークンで Agent を表す値](./agent-subject/)：上の「Agent を表す値と有効期間を決める」の、Agent を表す値の検討です。Agent のレコードを `sub` だけに結び付けてはならないことは決まっていますが、トークンに入れる値は書いていないので、`<登録の id>:<sub>` にする案に合意しました。
-2. [WAG で発行するアクセストークンの有効期間](./access-token-lifetime/)：同じ手順の、有効期間の検討です。アサーションより大きく長生きさせないことは SHOULD NOT で、どう短くするかは書いていないので、短いほうに合わせる案に合意しました。
-3. [WAG のトークンレスポンスにリフレッシュトークンを含めない](./no-refresh-token/)：上の「リフレッシュトークンと ID トークンを入れずに応答する」から出てきた検討です。リフレッシュトークンを発行しないことは、仕様が決めています。
+1. [アクセストークンで Agent を表す値](./agent-subject/)：上の「Agent を表す値と有効期間を決める」の、Agent を表す値の検討です。Agent のレコードを `sub` だけに結び付けてはならないことは上に引いた §4 が決めていますが、トークンに入れる値は書いていないので、`<登録の id>:<sub>` にする案に合意しました。
+2. [WAG で発行するアクセストークンの有効期間](./access-token-lifetime/)：同じ手順の、有効期間の検討です。アサーションより大きく長生きさせないことは、上に引いた §5 の文で SHOULD NOT で、どう短くするかは書いていないので、短いほうに合わせる案に合意しました。
+3. [WAG のトークンレスポンスにリフレッシュトークンを含めない](./no-refresh-token/)：上の「リフレッシュトークンと ID トークンを入れずに応答する」から出てきた検討です。リフレッシュトークンを発行しないことは、上に引いた §5 の文が決めています。
 
 ## 合意
 
@@ -161,3 +207,4 @@ core の発行の関数とストアをそのまま使う形と、Bearer で ID �
 
 - PR #304 で、引き換えの関数の発行の部分と、Agent を表す値と有効期間を決める関数を足した。関数ごとの意図は、変更メモ `apps/map/changes/wag-draft-02.md` に書いた。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、対応の「実装の計画」の項目 9 から、このページを書き起こした。実装は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、Agent を表す値、有効期間、`aud`、リフレッシュトークン、DPoP、ID トークンの説明に、それぞれが従う WAG draft-02 §4、§5、§9 と OIDC Core 1.0 §2 の原文を足した。実装は変えていない。

@@ -85,14 +85,16 @@ prs: [304]
 **なぜこの条文を引くか**：最後に、これらに当たるアサーションを、どのエラーコードで拒否するかを確かめます。
 エラーレスポンスを定めるのは §7 です。
 
-> An untrusted
-> Workload Identity Provider or an invalid assertion yields
-> invalid_grant ([RFC7523], Section 3.1)
+> An untrusted Workload Identity Provider or an invalid assertion yields
+> invalid_grant ([RFC7523], Section 3.1); a missing permission yields
+> invalid_scope or invalid_target ([RFC8707]) where a specific scope or
+> resource is refused, otherwise invalid_grant.
 >
 > — WAG draft-02 §7
 
 **この条文から決まること**：信頼していない Workload Identity Provider のアサーションと、正しくないアサーションは、`invalid_grant` です。
 必須のクレームがないアサーションと、期限の切れたアサーションは、正しくないアサーションに当たります。
+文の後半の、許可していない権限を求められたときのエラーコードは、[resource パラメータのないトークンリクエスト](../../grant-permissions/request-without-resource/) と [登録の方針が許可していない scope を求められたとき](../../grant-permissions/scope-not-permitted/) で扱います。
 
 引いた条文を合わせて読むと、必須のクレームと、拒否するときのエラーコードに、選ぶ余地は残りません。
 時刻のずれの幅と、未来の `iat` を拒否することは仕様が書いていないので、「判断してほしいこと」で確かめてもらう点にしました。
@@ -109,3 +111,4 @@ experimental パッケージのテストと、apps/hono の `redeemPresentedWagD
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「アサーションを、experimental の関数で一つずつ検証する」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、合意は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、§7 の引用を、文の途中で切らずに文の全体にした。振る舞いは変えていない。

@@ -58,7 +58,23 @@ prs: [304]
 ```
 
 機能のテストが共有する登録とアサーションの組み立ては、`apps/hono/src/test-support/wag-draft-02.ts` に置きました。
-その登録の方針は、draft-02 §6.2.1 の例のように、`roles` クレームの `databases-team` をチケットのリソースに対応させます。
+その登録の方針は、方針の決め方の例を示す draft-02 §6.2.1 から採りました。
+例では、Workload Identity Provider が、アサーションに `roles` のクレームを入れます。
+
+> The Workload Identity Provider is configured to include a claim
+> such as "roles": ["databases-team"] in its assertions.
+>
+> — WAG draft-02 §6.2.1
+
+チケットの管理サービスは、その役割に、チケットを読むことと、コメントを書くことを対応させます。
+
+> At a ticket tracker, the role is mapped to less than the team
+> itself has: reading tickets, and writing comments on them, in
+> projects associated with the team.
+>
+> — WAG draft-02 §6.2.1
+
+テストの方針も、`roles` クレームに `databases-team` があれば、`tickets:read` と `comments:write` のスコープと、チケットのリソース（`https://tickets.saas.example`）を許可します。
 鍵は登録に直接書き、`jwksUri` は使わないので、テストはネットワークに出ません。
 
 E2E（Playwright）と BDD のシナリオは足していません。
@@ -126,7 +142,17 @@ function applyWagDraft02(env: Environment): void {
 方針の形が違う登録は、半分だけ読まずに、アプリを起動させません。
 それ以外の登録の誤りは、コードで設定した登録と同じく、トークンエンドポイントが確かめます（方針 2）。
 
-地図の OP（`packages/live-op/src/seed.ts`）は、draft-02 §5.1 の例の Workload Identity Provider（`https://acme.agents.platform.example`）を、このリポジトリに公開したデモの鍵で登録し、ケースはその鍵で WAG に署名します。
+地図の OP（`packages/live-op/src/seed.ts`）が登録する Workload Identity Provider は、アサーションの形を定める draft-02 §5.1 の例から採りました。
+
+> The following is a non-normative example of a JWT header and claims
+> set, as the Agent in Section 6.2.1 would present it to the ticket
+> tracker:
+>
+> — WAG draft-02 §5.1
+
+この例のアサーションは、`iss` が `https://acme.agents.platform.example`、`scope` が `tickets:read comments:write` です。
+地図の OP は、この発行者を、このリポジトリに公開したデモの鍵で登録し、この 2 つのスコープとチケットのリソースを許可します。
+ケースは、その鍵で WAG に署名します。
 
 ```ts title="packages/live-op/src/seed.ts（seedWagDraft02Registrations）"
 function seedWagDraft02Registrations(): WagDraft02RegistrationSetting[] {
@@ -156,16 +182,25 @@ apps/nextjs の設定には、この変数を足していません。
 +…|RFC ?\d{4}|JARM|ID-JAG draft|WAG draft-02|FAPI [\d.]+)…
 ```
 
-台帳のケースが WAG のドラフトと RFC 7523 の条文を引用できるように、仕様の写し（`apps/ledger/specs/`）に 2 つのテキストを足し、台帳の検査が写しの名前を引けるようにしました。
+台帳の記録が WAG のドラフトと、RFC 7523、RFC 7515 の条文を引用できるように、仕様の写し（`apps/ledger/specs/`）に 3 つのテキストを足しました。
+RFC は番号から写しを引けるので、写しを置くだけで引用できます。
+WAG のドラフトは、台帳が引く仕様の一覧（`apps/ledger/specs.mjs`）に、記録で書く名前と、写しと、原文のページを足しました。
+台帳の検査はこの一覧から写しを引き、台帳のサイトは引用の出典を原文のページの同じ節へのリンクにします。
 
-```diff lang="js" title="apps/ledger/scripts/lint-ledger.mjs（PR #304 の差分）"
- export const SPEC_FILES = {
-   'OIDC Core 1.0': 'openid-connect-core-1_0.txt',
-+  'WAG draft-02': 'draft-carleton-workload-authz-grant-02.txt',
+```diff lang="js" title="apps/ledger/specs.mjs（PR #304 の差分）"
+     page: 'https://openid.net/specs/openid-financial-api-part-2-1_0.html',
+     section: (number) => `rfc.section.${number}`,
+   },
++  'WAG draft-02': {
++    file: 'draft-carleton-workload-authz-grant-02.txt',
++    page: 'https://www.ietf.org/archive/id/draft-carleton-workload-authz-grant-02.html',
++    section: (number) => (/^[A-Z]/.test(number) ? `appendix-${number}` : `section-${number}`),
++  },
  };
 ```
 
-写しの出典は、`apps/ledger/specs/README.md` に書きました。
+写しの出典と、ドラフトの写しの扱いは、`apps/ledger/specs/README.md` に書きました。
+ドラフトは版ごとに別の仕様として置き、新しい版が出ても、古い版の写しは書き換えません。
 
 ### リリース
 
@@ -203,3 +238,4 @@ cli の changeset（`.changeset/cli-wag-draft-02.md`）には、機能の追加�
 - PR #304 で、テスト、仕様の写し、検査の道具の直し、changeset を足した。
 - 同じ PR で、人の依頼を受けて、地図のフローの WAG のケース 7 件と、apps/hono の `WAG_DRAFT_02_REGISTRATIONS_JSON` を足した。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、対応の「実装の計画」の項目 14 から 16、18 から、このページを書き起こした。実装は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、テストと地図の登録が例として従う WAG draft-02 §6.2.1 と §5.1 の原文を足した。仕様の写しの名前を引く場所が、台帳の検査の `SPEC_FILES` から `apps/ledger/specs.mjs` の `SPECS` に移ったので、WAG のドラフトをそこへ足し直し、差分を差し替えた。RFC 7515 の写しを足した。

@@ -47,7 +47,21 @@ export interface WagDraft02RegistrationConfig extends WagDraft02Registration {
 }
 ```
 
-draft-02 §6.2 の例のように、`roles` のようなクレームから権限を決められます。
+方針の中身は、登録の方針を定める draft-02 §6.2 が、認可サーバーに任せています。
+
+> During Workload Identity Provider registration, the Authorization
+> Server sets local policy for what permissions to assign an access
+> token given in return for a WAG.  This policy MAY involve consulting
+> claims, other than nickname, that the Workload Identity Provider
+> asserts about the Agent in the WAG.  A claim is an assertion by the
+> Workload Identity Provider, meaningful only within the context of
+> that Workload Identity Provider, and an Authorization Server MUST NOT
+> assume that a similarly named value from another Workload Identity
+> Provider means the same thing.
+>
+> — WAG draft-02 §6.2
+
+方針は、`roles` のようなクレームから権限を決められます。
 クレームの意味は Workload Identity Provider ごとに違うので、方針は登録ごとに持ちます。
 どの Agent にも同じ範囲を許可するなら、クレームを読まずに同じ値を返す関数を書けばよいので、静的な一覧と関数の二通りの設定を持つ形は採りませんでした。
 地図の OP のように、環境変数から登録を読むときは、静的な値を返す関数に直して入れます（[方針 7](../checks-and-release/)）。
@@ -76,6 +90,7 @@ export function omitWagDraft02Nickname(claims: WagDraft02Claims): WagDraft02Clai
 }
 ```
 
+上に引いた §6.2 は、方針が見てよいクレームから `nickname` を除いています。
 方針は利用者が書くコードなので、`nickname` を読まないように注意を書くだけでは、読まれることを防げません。
 渡す値から取り除いておけば、方針がどう書かれても、`nickname` が認可の判断に入りません。
 
@@ -102,8 +117,26 @@ export function resolveWagDraft02Resource(options: {
 }
 ```
 
-`resource` がないリクエストは、対処すべき側をプラットフォームにした `invalid_target` で拒否します。
+`resource` パラメータの扱いは、WAG のトークンリクエストを定める §5 にあります。
+
+> The resource parameter [RFC8707] is
+> RECOMMENDED; an Authorization Server SHOULD restrict the audience of
+> the access token it issues to that resource and MAY refuse a request
+> that lacks it with invalid_target ([RFC8707], Section 2).
+>
+> — WAG draft-02 §5
+
+`resource` がないリクエストは、この条文が許すとおり、対処すべき側をプラットフォームにした `invalid_target` で拒否します。
 方針が許可していないリソースは、対処すべき側を管理者にした `invalid_target` で拒否します。
+許可していないリソースやスコープのエラーコードは、エラーレスポンスを定める §7 が決めています。
+
+> An untrusted Workload Identity Provider or an invalid assertion yields
+> invalid_grant ([RFC7523], Section 3.1); a missing permission yields
+> invalid_scope or invalid_target ([RFC8707]) where a specific scope or
+> resource is refused, otherwise invalid_grant.
+>
+> — WAG draft-02 §7
+
 返したリソースは、方針 4 で、アクセストークンの `aud` になります。
 
 ### スコープを決める
@@ -140,6 +173,16 @@ export function resolveWagDraft02Scope(options: {
 }
 ```
 
+アサーションの `scope` クレームは、アサーションのクレームを定める §5.1 にあります。
+
+> scope  OPTIONAL - A space-separated list of scopes ([RFC6749],
+> Section 3.3) the Workload Identity Provider asserts for this
+> request, as in [IDJAG], Section 3.1.  The Authorization Server
+> decides under its own policy which of them to grant, and MAY grant
+> a subset ([IDJAG], Section 4.4.1).
+>
+> — WAG draft-02 §5.1
+
 アサーションの `scope` が、Workload Identity Provider がこのリクエストに主張するスコープです。
 リクエストの `scope` は、その一部に絞るときに使えます。
 求められたスコープに、方針が許可していない値が一つでもあれば拒否し、一部だけを付けて発行することはしません。
@@ -149,9 +192,9 @@ export function resolveWagDraft02Scope(options: {
 
 この方針の下にあるケースは 3 つです。
 
-1. [resource パラメータのないトークンリクエスト](./request-without-resource/)：上の「リソースを決める」から出てきた検討です。`resource` のないリクエストを拒否するかは MAY なので、`invalid_target` で拒否する案に合意しました。
-2. [登録の方針が許可していない scope を求められたとき](./scope-not-permitted/)：上の「スコープを決める」から出てきた検討です。許可している分だけを発行するか、拒否するかは仕様がどちらも認めているので、`invalid_scope` で拒否する案に合意しました。
-3. [アサーションに nickname があるとき](./nickname/)：上の「方針に nickname を渡さない」から出てきた検討です。`nickname` を認可の判断と識別に使ってはならないことは、仕様が決めています。
+1. [resource パラメータのないトークンリクエスト](./request-without-resource/)：上の「リソースを決める」から出てきた検討です。`resource` のないリクエストを拒否するかは、上に引いた §5 で MAY なので、`invalid_target` で拒否する案に合意しました。
+2. [登録の方針が許可していない scope を求められたとき](./scope-not-permitted/)：上の「スコープを決める」から出てきた検討です。上に引いた §5.1 は一部だけの発行を認め、§7 は拒否するときのエラーコードを定めていて、どちらも仕様に沿うので、`invalid_scope` で拒否する案に合意しました。
+3. [アサーションに nickname があるとき](./nickname/)：上の「方針に nickname を渡さない」から出てきた検討です。`nickname` を認可の判断と識別に使ってはならないことは、ケースのページで引く条文が決めています。
 
 ## 合意
 
@@ -163,3 +206,4 @@ export function resolveWagDraft02Scope(options: {
 
 - PR #304 で、方針の型と、リソースとスコープを決める関数を足した。関数ごとの意図は、変更メモ `apps/map/changes/wag-draft-02.md` に書いた。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、対応の「実装の計画」の項目 8 から、このページを書き起こした。実装は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、方針、`nickname`、リソース、スコープの説明に、それぞれが従う §6.2、§5、§7、§5.1 の原文を足した。実装は変えていない。

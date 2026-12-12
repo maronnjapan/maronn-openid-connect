@@ -64,10 +64,27 @@ export class WagDraft02Error extends Error {
 
 エラーコード（`code`）は、`invalid_request`、`invalid_grant`、`invalid_scope`、`invalid_target` のどれかです。
 対処すべき側（`actor`）は、認可サーバーの管理者（`administrator`）か、プラットフォーム（`platform`）です。
-どちらにするかは、エラーを投げる関数が決めます。
+この二つの側と、どちらに当たるかの分け方は、WAG のエラーレスポンスを定める draft-02 §7 の最初の文にあります。
+
+> When a token request fails, the Authorization Server SHOULD indicate
+> in error_description ([RFC6749], Section 5.2) who must act: an
+> administrator of the Authorization Server, if the Workload Identity
+> Provider is not trusted or the Agent holds no permission for the
+> request; or the Platform, if the assertion is invalid.
+>
+> — WAG draft-02 §7
+
+どちらにするかは、エラーを投げる関数が、この分け方で決めます。
 一致する登録がないとき（方針 2）と、方針が許可していないリソースやスコープを求められたとき（方針 3）は管理者、アサーションやリクエストが正しくないときはプラットフォームです。
 
-`error_description` は、対処すべき側の文で始め、core の `sanitizeErrorDescription()` で、RFC 6749 §5.2 が許す文字だけにします。
+`error_description` に使える文字は、OAuth のエラーレスポンスを定める RFC 6749 §5.2 が限っています。
+
+> Values for the "error_description" parameter MUST NOT include
+> characters outside the set %x20-21 / %x23-5B / %x5D-7E.
+>
+> — RFC 6749 §5.2
+
+`error_description` は、対処すべき側の文で始め、core の `sanitizeErrorDescription()` で、この集合の文字だけにします。
 対処すべき側を文字列で組み立てる処理を各関数に散らさず、型の中で一度だけ行うためです。
 
 ### 引き換えの関数が、OAuth のエラーレスポンスにする
@@ -95,6 +112,23 @@ export class WagDraft02Error extends Error {
 ```
 
 `TokenEndpointError` は、トークンエンドポイントのパイプラインが受け取り、ほかのグラントのエラーと同じ形の JSON で、`Cache-Control: no-store` を付けて応答します。
+
+`error_uri` については、§7 が最後の文で書いています。
+
+> When an action can be
+> taken to resolve the issue, the Authorization Server SHOULD include a
+> link in error_uri.
+>
+> — WAG draft-02 §7
+
+一方、セキュリティの考慮を書いた draft-02 §10 は、エラーレスポンスが伝えてしまうことを注意しています。
+
+> Error responses (Section 7) tell any presenter which Workload
+> Identity Providers an Authorization Server trusts, and error_uri
+> hands a link to an unauthenticated presenter.
+>
+> — WAG draft-02 §10
+
 `error_uri` に入れるリンクは、設定の `wagDraft02Config.errorUris` に、管理者向けとプラットフォーム向けに分けて書きます（[方針 2](../verify-assertion/) の `config.ts`）。
 既定では書いていないので、`error_uri` は入りません。
 リンクは、認証していない提示者にも渡るので、入れるかは管理者が決めるようにしました。
@@ -106,7 +140,7 @@ export class WagDraft02Error extends Error {
 
 この方針の下にあるケースは 1 つです。
 
-1. [WAG のトークンリクエストが失敗したときの説明](./error-responses/)：上の 2 つの手順の、説明に何を書くかの検討です。誰が対処すべきかを書くことは SHOULD で、§10 はそうすると信頼している発行者が分かることを注意しているので、書き分ける案に合意しました。
+1. [WAG のトークンリクエストが失敗したときの説明](./error-responses/)：上の 2 つの手順の、説明に何を書くかの検討です。誰が対処すべきかを書くことは、上に引いた §7 では SHOULD で、上に引いた §10 は、そうすると信頼している発行者が分かることを注意しているので、書き分ける案に合意しました。
 
 ## 合意
 
@@ -118,3 +152,4 @@ export class WagDraft02Error extends Error {
 
 - PR #304 で、エラーの型と、引き換えの関数のエラーの扱いを足した。関数ごとの意図は、変更メモ `apps/map/changes/wag-draft-02.md` に書いた。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、対応の「実装の計画」の項目 11 から、このページを書き起こした。実装は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、対処すべき側、`error_description` の文字、`error_uri` の説明に、それぞれが従う WAG draft-02 §7 と §10、RFC 6749 §5.2 の原文を足した。実装は変えていない。

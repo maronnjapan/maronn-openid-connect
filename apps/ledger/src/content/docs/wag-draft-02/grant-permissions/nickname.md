@@ -57,16 +57,21 @@ prs: [304]
 **この条文から決まること**：`nickname` は任意（OPTIONAL）のクレームで、表示のためだけの値です。
 認可の入力にしてはならないことが、ここにも書かれています。
 
-**なぜこの条文を引くか**：§5.1 が参照する §10 は、`nickname` を受け取った認可サーバーがしてはならないことを、より詳しく書いています。
+**なぜこの条文を引くか**：§5.1 が参照する §10 は、`nickname` を受け取った認可サーバーがしてはならないことを、その理由と合わせて、より詳しく書いています。
 
-> It MUST NOT be used
+> The nickname claim is free text set at the Platform: it is not
+> unique, can change, and can imitate another Agent or a person,
+> including with visually similar characters.  It MUST NOT be used
 > in an authorization decision or as an identifier, by the
 > Authorization Server or by any party it passes the nickname to;
+> Section 4 says what identifies an Agent.
 >
 > — WAG draft-02 §10
 
-**この条文から決まること**：認可サーバーは、`nickname` を認可の判断にも、識別子としても使ってはなりません（MUST NOT）。
+**この条文から決まること**：`nickname` は、一意でなく、変わることがあり、ほかの Agent や人になりすませる自由な文字列です。
+そのため、認可サーバーは、`nickname` を認可の判断にも、識別子としても使ってはなりません（MUST NOT）。
 認可サーバーが `nickname` を渡した先も、同じです。
+Agent を識別するのは `nickname` ではなく、Agent Identifier である `sub` です。
 登録の方針は、認可サーバーの認可の判断そのものなので、渡す前に取り除いています。
 発行するトークンとレコードに入れないのは、トークンを受け取るリソースサーバーや、イントロスペクションの呼び出し元に渡さないためです。
 
@@ -84,3 +89,4 @@ experimental パッケージのテストと、apps/hono の `redeemPresentedWagD
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「登録の方針で、Agent に許可するリソースとスコープを決める」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、合意は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、§10 の引用を、文の途中で切らずに、`nickname` の項目の全体にした。振る舞いは変えていない。

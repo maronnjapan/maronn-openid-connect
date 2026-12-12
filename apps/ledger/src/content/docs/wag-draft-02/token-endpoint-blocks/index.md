@@ -59,11 +59,32 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 ```
 
 1 つ目のブロック `[dispatch-wag-draft-02]` は、`[parse-request]` の直後、`[authenticate-client]` より前にあります。
-WAG のトークンリクエストにはクライアント認証が要らず、認可サーバーは Agent ごとのクライアントの登録を求めてはなりません（draft-02 §5）。
+WAG のトークンリクエストを定める draft-02 §5 は、クライアント認証を求めていません。
+
+> An Agent
+> MAY make the token request without client authentication ([RFC7523],
+> Section 3.1), and this specification attaches no meaning to
+> client_id.  An Authorization Server MUST NOT require a client
+> registration per Agent.
+>
+> — WAG draft-02 §5
+
 クライアント認証の後にしかブロックを置かないと、`[authenticate-client]` が資格情報のないリクエストを拒否するので、Agent ごとにクライアントを登録させることになります。
 
 2 つ目のブロック `[dispatch-authenticated-wag-draft-02]` は、`[authenticate-client]` のすぐ後にあります。
-リクエストがクライアントの資格情報を送ったときは、認可サーバーはそれを検証しなければなりません（RFC 7523 §3.1）。
+資格情報を送ったリクエストの扱いは、jwt-bearer グラントの処理を定める RFC 7523 §3.1 にあります。
+
+> JWT authorization grants may be used with or without client
+> authentication or identification.  Whether or not client
+> authentication is needed in conjunction with a JWT authorization
+> grant, as well as the supported types of client authentication, are
+> policy decisions at the discretion of the authorization server.
+> However, if client credentials are present in the request, the
+> authorization server MUST validate them.
+>
+> — RFC 7523 §3.1
+
+リクエストがクライアントの資格情報を送ったときは、認可サーバーはそれを検証しなければなりません。
 その検証は、ほかのグラントと同じ `[authenticate-client]` に任せ、認証を通ったリクエストの WAG を、このブロックが引き換えます。
 
 はじめは、1 つ目のブロックの中から `authenticateTokenClient()` を呼んで資格情報を検証する形にしていました。
@@ -117,7 +138,7 @@ function presentsClientCredentials(params: TokenRequestBody, authorization: stri
 `undefined` を返すと、パイプラインは次のブロックへ進みます。
 資格情報は、`Authorization: Basic` ヘッダー、`client_secret`、`client_assertion` のどれかです。
 `client_id` だけは資格情報に数えないので、`client_id` を付けただけのリクエストも、ここで引き換えます。
-WAG は `client_id` に意味を持たせないからです。
+上に引いた §5 のとおり、WAG は `client_id` に意味を持たせないからです。
 
 ### 2 つ目のブロックは、認証を通ったリクエストに応答する
 
@@ -167,7 +188,35 @@ function readWagDraft02Request(
 
 experimental の `parseWagDraft02Params()` は、`assertion` がないリクエストを `invalid_request` で拒否します。
 `decodeWagDraft02Assertion()` は、アサーションをコンパクト形式の JWS として読み、`typ` が `oauth-wag+jwt` でなければ `invalid_grant` で拒否します。
-`typ` は RFC 7515 §4.1.9 の比べ方で、大文字と小文字を区別せず、`application/` の接頭辞を省いた形と同じに扱います。
+そうしなければならないことは、発行者の鍵と登録の照合を定める draft-02 §6.1 の一文の、最初の MUST です。
+
+> The Authorization Server
+> MUST reject an assertion whose typ header is not oauth-wag+jwt
+> (Section 5.1), comparing as described in [RFC7515], Section 4.1.9,
+> MUST reject an assertion that matches no registration, MUST verify
+> the signature only under a key configured or retrieved for the
+> matched registration's issuer identifier - never under key material
+> or key locations carried in the assertion ([RFC8725], Section 3.8 and
+> [RFC8725], Section 3.10) - and MUST interpret sub and jti only within
+> the scope of the matched registration.
+>
+> — WAG draft-02 §6.1
+
+この文が名指す RFC 7515 §4.1.9 は、`typ` の値の大文字と小文字と、`application/` の接頭辞の扱いを、次のように定めています。
+
+> Per RFC 2045 [RFC2045], all media type values, subtype values, and
+> parameter names are case insensitive.  However, parameter values are
+> case sensitive unless otherwise specified for the specific parameter.
+>
+> — RFC 7515 §4.1.9
+
+> A recipient using the media type value MUST treat it as if
+> "application/" were prepended to any "typ" value not containing a
+> '/'.
+>
+> — RFC 7515 §4.1.9
+
+そこで、`typ` は、大文字と小文字を区別せず、`application/` の接頭辞を省いた形と同じに扱います。
 ここではまだ署名を確かめていないので、読んだヘッダーは、どの機能が処理するかを決めるためにだけ使います。
 
 読めなかったときは、有効にした機能の一覧（`features/enabled.ts`）に、jwt-bearer を受けるほかの機能があるかを見ます。
@@ -204,8 +253,8 @@ experimental の `parseWagDraft02Params()` は、`assertion` がないリクエ�
 
 この方針の下にあるケースは 2 つです。
 
-1. [クライアント認証のない WAG のトークンリクエスト](./request-without-client-authentication/)：上の「パイプラインに、2 つのブロックを足す」から出てきた検討です。資格情報のないリクエストを受け、送った資格情報は検証する、という振る舞いで、どちらも仕様が決めています。
-2. [typ が oauth-wag+jwt でない jwt-bearer のアサーション](./jwt-bearer-routing/)：上の「jwt-bearer を、アサーションの typ で振り分ける」から出てきた検討です。WAG でないアサーションを拒否することは仕様が決めていますが、`id-jag` と一緒に有効にしたときにどう分けるかは書いていないので、`typ` で振り分ける案に合意しました。
+1. [クライアント認証のない WAG のトークンリクエスト](./request-without-client-authentication/)：上の「パイプラインに、2 つのブロックを足す」から出てきた検討です。資格情報のないリクエストを受け、送った資格情報は検証する、という振る舞いで、どちらも上に引いた §5 と RFC 7523 §3.1 が決めています。
+2. [typ が oauth-wag+jwt でない jwt-bearer のアサーション](./jwt-bearer-routing/)：上の「jwt-bearer を、アサーションの typ で振り分ける」から出てきた検討です。WAG でないアサーションを拒否することは上に引いた §6.1 が決めていますが、`id-jag` と一緒に有効にしたときにどう分けるかは書いていないので、`typ` で振り分ける案に合意しました。
 
 ## 合意
 
@@ -217,3 +266,4 @@ experimental の `parseWagDraft02Params()` は、`assertion` がないリクエ�
 
 - PR #304 で、2 つのブロックとステップのファイルを足した。関数ごとの意図は、変更メモ `apps/map/changes/wag-draft-02.md` に書いた。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、対応の「実装の計画」の項目 2 から 4 から、このページを書き起こした。実装は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、ブロックを置く場所と `typ` の確かめ方の説明に、それぞれが従う WAG draft-02 §5 と §6.1、RFC 7523 §3.1、RFC 7515 §4.1.9 の原文を足した。RFC 7515 の写しを `apps/ledger/specs/` に足した。実装は変えていない。

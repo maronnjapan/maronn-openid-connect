@@ -68,13 +68,21 @@ Agent のレコードを何に結び付けなければならないかと、ア�
 **なぜこの条文を引くか**：次に、アサーションの `sub` を解釈する範囲を確かめます。
 §6.1 で、アサーションごとに認可サーバーがしなければならないことを並べた一文の、最後にあります。
 
-> MUST interpret sub and jti only within
+> The Authorization Server
+> MUST reject an assertion whose typ header is not oauth-wag+jwt
+> (Section 5.1), comparing as described in [RFC7515], Section 4.1.9,
+> MUST reject an assertion that matches no registration, MUST verify
+> the signature only under a key configured or retrieved for the
+> matched registration's issuer identifier - never under key material
+> or key locations carried in the assertion ([RFC8725], Section 3.8 and
+> [RFC8725], Section 3.10) - and MUST interpret sub and jti only within
 > the scope of the matched registration.
 >
 > — WAG draft-02 §6.1
 
 **この条文から決まること**：`sub` と `jti` は、一致した登録の範囲でだけ解釈しなければなりません（MUST）。
 別の登録の Agent が同じ `sub` を持っていても、別の Agent です。
+文のほかの部分の、`typ`、登録の照合、署名の鍵は、[アサーションを、experimental の関数で一つずつ検証する](../../verify-assertion/) の下のケースが扱います。
 
 引いた 2 つの条文を合わせて読むと、レコードを Workload Identity Provider と `sub` の組に結び付けることは決まり、その組をアクセストークンにどう表すかに、選ぶ余地が残りました。
 
@@ -95,3 +103,4 @@ apps/hono の `redeemPresentedWagDraft02()` のテスト（先頭の `tests` 欄
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「Agent のアクセストークンを発行する」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、§6.1 の引用を、文の途中で切らずに文の全体にした。振る舞い、比べた案、合意は変えていない。

@@ -121,11 +121,56 @@ Workload Identity Provider、Agent、リソースサーバーの役割は、こ�
 
 この対応でしないことも、5 つ決めました。
 
-- 発行者のメタデータ（RFC 8414、OIDC Discovery）から `jwks_uri` を探すことはしません。§6.1 が挙げる三つの渡し方のうち、直接書いた JWK Set と JWK Set の URL の二つで登録できるからです。
-- アクセストークンを DPoP の鍵に束縛しません。`dpop` の機能を一緒に有効にしても、WAG で発行するトークンは Bearer です。所持の証明は、ドラフトの未決の課題（§9）です。
-- 登録ごとの Agent の数の上限（§10）は持ちません。OP が Agent ごとに持つ状態は、期限のあるアクセストークンのレコードだけだからです。
-- Workload Authorization Grant の発行（Workload Identity Provider の役割、`urn:ietf:params:oauth:token-type:wag`）は実装しません。
-- `aud_tenant` クレームは読みません。§6.3 が求めていないからです。
+1. 発行者のメタデータ（RFC 8414、OIDC Discovery）から `jwks_uri` を探すことはしません。
+2. アクセストークンを DPoP の鍵に束縛しません。`dpop` の機能を一緒に有効にしても、WAG で発行するトークンは Bearer です。
+3. 登録ごとに、Agent の数の上限を持ちません。
+4. Workload Authorization Grant の発行（Workload Identity Provider の役割、`urn:ietf:params:oauth:token-type:wag`）は実装しません。Workload Identity Provider の役割は、この OP の外にあるからです。
+5. `aud_tenant` クレームは読みません。
+
+1 つ目は、発行者の鍵を定める §6.1 が、鍵の渡し方を三つ挙げているからです。
+
+> A Workload Identity Provider may provide its public key via: a JWK
+> Set [RFC7517] entered directly, a JWK Set URL the Authorization
+> Server fetches over HTTPS [RFC9525], or the jwks_uri in metadata the
+> issuer publishes under its issuer identifier ([RFC8414], Section 3 or
+> [OIDC-DISCOVERY]).
+>
+> — WAG draft-02 §6.1
+
+三つのうち、直接書いた JWK Set と JWK Set の URL の二つで登録できるので、三つ目の発行者のメタデータは使いません。
+
+2 つ目の所持の証明は、ドラフトが未決の課題を並べる §9 に挙がっています。
+
+> Proof of possession: the grant is a bearer assertion and no client
+> authentication is required; whether to name a hardening (sender-
+> constrained access tokens, authenticating the presenting instance,
+> or the Platform authenticating as a client) and which, if any, to
+> require.
+>
+> — WAG draft-02 §9
+
+どの形で所持を証明させるかをドラフトが決めていないので、この版では束縛しません。
+
+3 つ目の上限は、セキュリティの考慮を並べる §10 が、できることとして挙げているだけです。
+
+> Agents are accepted on their first assertion, so the set of
+> acceptable Agents grows at the Platform with no action at the
+> Authorization Server, and each new Agent creates state there; an
+> Authorization Server can cap new Agents per Workload Identity
+> Provider registration.
+>
+> — WAG draft-02 §10
+
+この OP が Agent ごとに持つ状態は、期限のあるアクセストークンのレコードだけなので、上限は持ちません。
+
+5 つ目の `aud_tenant` は、マルチテナントを扱う §6.3 が、求めないと書いています。
+
+> A Workload Identity Provider that knows the organization's identifier
+> at the Authorization Server can carry it in the assertion, as the
+> aud_tenant claim of [IDJAG], Section 3.1 does; this document does not
+> require it.
+>
+> — WAG draft-02 §6.3
 
 ## 合意
 
@@ -138,3 +183,4 @@ Workload Identity Provider、Agent、リソースサーバーの役割は、こ�
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR #304 で、この記録とケースの記録を足した。関数ごとの意図は、変更メモ `apps/map/changes/wag-draft-02.md` に書いた。
 - 同じ PR で、人の依頼を受けて、地図のフローで WAG のケースを試せるようにした（方針 7）。地図の OP が Workload Identity Provider を登録できるよう、apps/hono に `WAG_DRAFT_02_REGISTRATIONS_JSON` を足した。
 - 同じ PR に、台帳を対応、実装方針、ケースの三段にした PR #306 の main を取り込んだので、「実装の計画」の 19 項目を 7 つの実装方針のページに分け、全体像の図を足した。15 のケースの記録は、扱う実装方針の下へ移した。実装は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだので、「しないこと」が節の番号だけで示していた §6.1、§9、§10、§6.3 の定めを、原文の引用にした。実装は変えていない。

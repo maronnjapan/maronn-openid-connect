@@ -9,6 +9,7 @@
 | ファイル | 仕様 | 取り出し元 |
 | --- | --- | --- |
 | `rfc6749.txt` | RFC 6749 The OAuth 2.0 Authorization Framework | https://datatracker.ietf.org/doc/html/rfc6749 の本文（改ページは改ページ文字にした） |
+| `rfc7515.txt` | RFC 7515 JSON Web Signature (JWS) | https://www.rfc-editor.org/rfc/rfc7515.txt |
 | `rfc7523.txt` | RFC 7523 JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants | https://www.rfc-editor.org/rfc/rfc7523.txt |
 | `draft-carleton-workload-authz-grant-02.txt` | Workload Authorization Grant（Internet-Draft の第 2 版、2026-11-02）。台帳では `WAG draft-02` と書く | https://www.ietf.org/archive/id/draft-carleton-workload-authz-grant-02.txt |
 | `openid-connect-core-1_0.txt` | OpenID Connect Core 1.0 incorporating errata set 2（2023-12-15）。台帳では `OIDC Core 1.0` と書く | https://openid.net/specs/openid-connect-core-1_0.txt |

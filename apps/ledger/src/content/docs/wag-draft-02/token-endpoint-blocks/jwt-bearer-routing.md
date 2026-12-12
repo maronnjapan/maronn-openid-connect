@@ -5,6 +5,7 @@ status: implemented
 assessment: needs-choice
 specs:
   - WAG draft-02 §6.1
+  - RFC 7515 §4.1.9
 focus: [route, others]
 tests:
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › decodeWagDraft02Assertion › should accept a typ that differs in case or carries the application/ prefix'
@@ -54,8 +55,8 @@ prs: [304]
 ## 根拠
 
 実装しているのは、jwt-bearer グラントのリクエストのうち、どれを WAG として処理するかです。
-これを決めるには、仕様で 2 つのことを確かめる必要がありました。
-WAG として受け付けてはならないアサーションが決まっているかと、同じグラントを使うほかのプロファイルとの分け方が決まっているかです。
+これを決めるには、仕様で 3 つのことを確かめる必要がありました。
+WAG として受け付けてはならないアサーションが決まっているかと、`typ` をどう比べるかと、同じグラントを使うほかのプロファイルとの分け方が決まっているかです。
 
 **なぜこの条文を引くか**：draft-02 §6.1 は、アサーションごとに認可サーバーがしなければならないことを、一文に並べています。
 その最初が、`typ` の確認です。
@@ -63,14 +64,51 @@ WAG として受け付けてはならないアサーションが決まってい�
 > The Authorization Server
 > MUST reject an assertion whose typ header is not oauth-wag+jwt
 > (Section 5.1), comparing as described in [RFC7515], Section 4.1.9,
+> MUST reject an assertion that matches no registration, MUST verify
+> the signature only under a key configured or retrieved for the
+> matched registration's issuer identifier - never under key material
+> or key locations carried in the assertion ([RFC8725], Section 3.8 and
+> [RFC8725], Section 3.10) - and MUST interpret sub and jti only within
+> the scope of the matched registration.
 >
 > — WAG draft-02 §6.1
 
 **この条文から決まること**：`typ` が `oauth-wag+jwt` でないアサーションを、WAG として受け付けてはなりません（MUST）。
-比べ方は RFC 7515 §4.1.9 のとおりで、大文字と小文字を区別せず、`application/` の接頭辞を省いた形と同じに扱います。
+比べ方は、RFC 7515 §4.1.9 に従います。
+文の残りの、登録の照合、署名の鍵、`sub` と `jti` の扱いは、[アサーションを、experimental の関数で一つずつ検証する](../../verify-assertion/) の下のケースが扱います。
 一方、同じ `grant_type` を ID-JAG（`typ` は `oauth-id-jag+jwt`）も使いますが、一つの OP が両方を受けるときにどう分けるかは、draft-02 のどの節も書いていません。
 
-引いた条文からは、WAG として受け付けないアサーションは決まりますが、そのアサーションを jwt-bearer を受けるほかの機能へ渡してよいかは決まりません。
+**なぜこの条文を引くか**：`typ` の比べ方を決めるのは、`typ` ヘッダーを定める RFC 7515 §4.1.9 です。
+一つ目は、大文字と小文字の扱いです。
+
+> Per RFC 2045 [RFC2045], all media type values, subtype values, and
+> parameter names are case insensitive.  However, parameter values are
+> case sensitive unless otherwise specified for the specific parameter.
+>
+> — RFC 7515 §4.1.9
+
+**この条文から決まること**：`typ` の値はメディアタイプなので、大文字と小文字を区別せずに比べます。
+`oauth-wag+jwt` にはパラメータがないので、大文字と小文字を区別する部分は残りません。
+
+**なぜこの条文を引くか**：同じ節の二つ目は、`application/` の接頭辞の扱いです。
+
+> To keep messages compact in common situations, it is RECOMMENDED that
+> producers omit an "application/" prefix of a media type value in a
+> "typ" Header Parameter when no other '/' appears in the media type
+> value.  A recipient using the media type value MUST treat it as if
+> "application/" were prepended to any "typ" value not containing a
+> '/'.  For instance, a "typ" value of "example" SHOULD be used to
+> represent the "application/example" media type, whereas the media
+> type "application/example;part="1/2"" cannot be shortened to
+> "example;part="1/2"".
+>
+> — RFC 7515 §4.1.9
+
+**この条文から決まること**：受け取る側は、`/` を含まない値を、前に `application/` を付けた値として扱わなければなりません（MUST）。
+そこで、`oauth-wag+jwt` と `application/oauth-wag+jwt` を同じ値として扱います。
+比べ方には、選ぶ余地がありません。
+
+引いた条文からは、WAG として受け付けないアサーションと、その見分け方は決まりますが、そのアサーションを jwt-bearer を受けるほかの機能へ渡してよいかは決まりません。
 そこに選ぶ余地がありました。
 
 ## 比べた案
@@ -90,3 +128,4 @@ apps/hono の `redeemPresentedWagDraft02()` のテスト（先頭の `tests` 欄
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「トークンエンドポイントに、クライアント認証の前と後の WAG のブロックを置く」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。したことの、`assertion` がないリクエストを拒否するときのエラーコードの書き方を、実装（`invalid_request`）に合わせて直した。振る舞い、引用、比べた案、合意は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、§6.1 の引用を、文の途中で切らずに文の全体にし、`typ` の比べ方を言い換えていた RFC 7515 §4.1.9 の原文を根拠に足した。振る舞い、比べた案、合意は変えていない。

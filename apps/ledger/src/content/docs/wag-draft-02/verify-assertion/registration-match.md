@@ -6,6 +6,7 @@ assessment: spec-defined
 specs:
   - WAG draft-02 §6.1
   - WAG draft-02 §6.3
+  - WAG draft-02 §7
 focus: [match]
 tests:
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › validateWagDraft02Registrations › should accept registrations with dedicated issuers'
@@ -68,8 +69,8 @@ prs: [304]
 ## 根拠
 
 実装しているのは、アサーションに一致する登録の探し方と、一致しないときの扱いです。
-これを決めるには、仕様で 3 つのことを確かめる必要がありました。
-一致の条件、一致する登録がないときの扱い、登録がクレームを名指ししているときの条件です。
+これを決めるには、仕様で 4 つのことを確かめる必要がありました。
+一致の条件、一致する登録がないときの扱い、そのときのエラーコード、登録がクレームを名指ししているときの条件です。
 
 **なぜこの条文を引くか**：まず、一致の条件を確かめます。
 登録の鍵を定める draft-02 §6.1 は、アサーションごとに、一致する登録を探すことを書いています。
@@ -89,14 +90,33 @@ prs: [304]
 そこで、登録の一覧の形を、引き換えのたびに確かめています。
 
 **なぜこの条文を引くか**：次に、一致する登録がないときの扱いを確かめます。
-同じ §6.1 で、アサーションごとに認可サーバーがしなければならないことを並べた一文の中にあります。
+同じ §6.1 の、上の条文のすぐ後にある一文が、アサーションごとに認可サーバーがしなければならないことを並べています。
 
-> MUST reject an assertion that matches no registration
+> The Authorization Server
+> MUST reject an assertion whose typ header is not oauth-wag+jwt
+> (Section 5.1), comparing as described in [RFC7515], Section 4.1.9,
+> MUST reject an assertion that matches no registration, MUST verify
+> the signature only under a key configured or retrieved for the
+> matched registration's issuer identifier - never under key material
+> or key locations carried in the assertion ([RFC8725], Section 3.8 and
+> [RFC8725], Section 3.10) - and MUST interpret sub and jti only within
+> the scope of the matched registration.
 >
 > — WAG draft-02 §6.1
 
 **この条文から決まること**：一致する登録がないアサーションは、拒否しなければなりません（MUST）。
-エラーコードは、信頼していない Workload Identity Provider のアサーションとして、§7 が定める `invalid_grant` です（§7 の条文は、[必須のクレームが欠けた、または期限の切れたアサーション](../required-claims/) で引いています）。
+文のほかの部分のうち、`typ` は [typ が oauth-wag+jwt でない jwt-bearer のアサーション](../../token-endpoint-blocks/jwt-bearer-routing/) で、署名の鍵は [アサーションの署名を検証する鍵](../signature-keys/) で、`sub` と `jti` の扱いは [アクセストークンで Agent を表す値](../../issue-access-token/agent-subject/) で扱います。
+
+**なぜこの条文を引くか**：拒否するときのエラーコードは、エラーレスポンスを定める §7 にあります。
+
+> An untrusted Workload Identity Provider or an invalid assertion yields
+> invalid_grant ([RFC7523], Section 3.1); a missing permission yields
+> invalid_scope or invalid_target ([RFC8707]) where a specific scope or
+> resource is refused, otherwise invalid_grant.
+>
+> — WAG draft-02 §7
+
+**この条文から決まること**：一致する登録がないアサーションは、信頼していない Workload Identity Provider のアサーションなので、`invalid_grant` で拒否します。
 
 **なぜこの条文を引くか**：最後に、複数の Workload Identity Provider が一つの issuer identifier を共有するときの条件を確かめます。
 登録がクレームを名指しする場合を定めるのは、§6.3 です。
@@ -109,7 +129,7 @@ prs: [304]
 **この条文から決まること**：名指ししたクレームがないアサーションと、別の値を持つアサーションは、その登録に一致しません。
 クレームがないアサーションを、その登録に一致させることはできません。
 
-引いた 3 つの条文を合わせて読むと、一致の条件、一致しないときの拒否、二つ以上に一致させないことのどれにも、選ぶ余地は残りません。
+引いた 4 つの条文を合わせて読むと、一致の条件、一致しないときの拒否とそのエラーコード、二つ以上に一致させないことのどれにも、選ぶ余地は残りません。
 登録の一覧が検査に落ちたときの応答は、仕様が書いていません。
 アサーションではなく OP の設定の誤りなので、トークンエンドポイントがほかの設定の誤りに返すのと同じ、500 の `server_error` にしています。
 
@@ -125,3 +145,4 @@ experimental パッケージのテストと、apps/hono の `redeemPresentedWagD
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「アサーションを、experimental の関数で一つずつ検証する」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、合意は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、§6.1 の引用を、文の途中で切らずに文の全体にした。エラーコードは、ほかのページの引用を指す代わりに、§7 の原文をこのページの根拠に足した。振る舞いは変えていない。

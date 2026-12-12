@@ -72,13 +72,15 @@ Agent が、登録の方針の許可していないスコープを求めたと�
 **なぜこの条文を引くか**：次に、権限がないときのエラーを確かめます。
 エラーレスポンスを定めるのは §7 です。
 
-> a missing permission yields
+> An untrusted Workload Identity Provider or an invalid assertion yields
+> invalid_grant ([RFC7523], Section 3.1); a missing permission yields
 > invalid_scope or invalid_target ([RFC8707]) where a specific scope or
 > resource is refused, otherwise invalid_grant.
 >
 > — WAG draft-02 §7
 
-**この条文から決まること**：特定のスコープを拒否するときのエラーは `invalid_scope` です。
+**この条文から決まること**：権限がないときのうち、特定のスコープを拒否するときのエラーは `invalid_scope` です。
+文の前半は、信頼していない Workload Identity Provider のアサーションと、正しくないアサーションのエラーで、このケースには当たりません。
 一部だけを発行するときは拒否しないので、この条文は当たりません。
 
 引いた 2 つの条文を合わせて読むと、許可していないスコープを求められたときに、許可している分だけを発行することも、`invalid_scope` で拒否することも、仕様に沿います。
@@ -101,3 +103,4 @@ experimental パッケージのテストと、apps/hono の `redeemPresentedWagD
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「登録の方針で、Agent に許可するリソースとスコープを決める」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、§7 の引用を、文の途中で切らずに文の全体にした。振る舞い、比べた案、合意は変えていない。

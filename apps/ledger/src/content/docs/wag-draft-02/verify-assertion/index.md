@@ -97,7 +97,19 @@ export const wagDraft02Config = shared('wagDraft02Config', () => ({
 方針は [方針 3](../grant-permissions/) で、`errorUris` は [方針 5](../explain-errors/) で使います。
 一覧の既定は空なので、登録を足すまでは、どのアサーションも拒否します。
 
-`validateWagDraft02Registrations()` は、一つのアサーションが二つ以上の登録に一致しない形かを、引き換えのたびに確かめます。
+一致の条件は、発行者の鍵と登録の照合を定める draft-02 §6.1 にあります。
+
+> On each assertion the Authorization Server finds the Workload
+> Identity Provider registration the assertion matches: iss equals the
+> registration's issuer identifier by Simple String Comparison
+> ([RFC7523], Section 3) and, where the registration names a claim
+> (Section 6.3), the assertion carries that claim with the registered
+> value.  An Authorization Server MUST ensure that an assertion can
+> match at most one of its registrations.
+>
+> — WAG draft-02 §6.1
+
+`validateWagDraft02Registrations()` は、この条文の 2 つ目の文に従い、一つのアサーションが二つ以上の登録に一致しない形かを、引き換えのたびに確かめます。
 同じ `issuer` の登録が二つ以上あるときは、そのすべてが同じ名前のクレームを、互いに違う値で名指ししていなければなりません。
 `id` の形と重複、`https` でない `issuer`、クエリやフラグメントのある `issuer` も確かめます。
 落ちるのは設定の誤りなので、OAuth のエラーではなく `Error` を投げ、トークンエンドポイントは 500 の `server_error` で応答します。
@@ -134,8 +146,22 @@ export function matchWagDraft02Registration<Registration extends WagDraft02Regis
 }
 ```
 
-`iss` と登録の `issuer` は、正規化せずに文字列としてそのまま比べます。
-一致する登録がなければ、対処すべき側を管理者にした `invalid_grant` を投げます。
+`iss` と登録の `issuer` は、上の条文の Simple String Comparison のとおり、正規化せずに文字列としてそのまま比べます。
+一致する登録がないときと、署名を検証する鍵は、同じ §6.1 の次の一文が決めています。
+
+> The Authorization Server
+> MUST reject an assertion whose typ header is not oauth-wag+jwt
+> (Section 5.1), comparing as described in [RFC7515], Section 4.1.9,
+> MUST reject an assertion that matches no registration, MUST verify
+> the signature only under a key configured or retrieved for the
+> matched registration's issuer identifier - never under key material
+> or key locations carried in the assertion ([RFC8725], Section 3.8 and
+> [RFC8725], Section 3.10) - and MUST interpret sub and jti only within
+> the scope of the matched registration.
+>
+> — WAG draft-02 §6.1
+
+一致する登録がなければ、この文の 2 つ目の MUST に従い、対処すべき側を管理者にした `invalid_grant` を投げます。
 二つ以上に一致することは、上の検査を通った一覧では起きないので、起きたときは設定の誤りとして `Error` を投げます。
 
 ### 一致した登録の鍵でだけ、署名を検証する
@@ -207,6 +233,7 @@ export async function verifyWagDraft02Signature(options: {
 }
 ```
 
+鍵の出どころを一致した登録に限るのは、上に引いた §6.1 の一文の、3 つ目の MUST です。
 `FORBIDDEN_KEY_HEADERS` は `jwk`、`jku`、`x5c`、`x5u` の 4 つで、鍵そのものや鍵の場所を運ぶヘッダーです。
 ヘッダーの `kid` は、登録の鍵の中から候補を選ぶためにだけ使います。
 `verifyWithJwk()` は、core の `importJwkForJwsVerification()` で、ヘッダーの `alg` で使ってよい鍵だけを読み込んで検証します。
@@ -234,25 +261,54 @@ export async function verifyWagDraft02Signature(options: {
   }
 ```
 
+`aud` の値は、アサーションのクレームを定める §5.1 が決めています。
+
+> aud  REQUIRED - Identifies the Authorization Server: its issuer
+> identifier [RFC8414], as a single value, as in [IDJAG],
+> Section 3.1.  An Authorization Server MUST accept its issuer
+> identifier as the audience; it MAY also accept its token endpoint
+> URL, which [RFC7523BIS] continues to permit for authorization
+> grants.
+>
+> — WAG draft-02 §5.1
+
 `aud` は、引き換えの関数が渡した `audiences`（issuer identifier と、トークンエンドポイントの URL）のどちらかと一致する、一つの値でなければなりません。
 文字列か、要素が一つの配列を受け付けます。
 時刻は、`leeway`（`WAG_DRAFT_02_CLOCK_SKEW_SEC`、60 秒）までのずれを許します。
 抜粋の外では、`iss`、`sub`、`jti` が空でない文字列であること、`iat` が未来でないこと、`nbf` があればその時刻になっていること、`scope` があれば文字列であることを確かめます。
 `jti` は、あることだけを確かめ、受け付けた値は覚えません。
+受け付けた `jti` を拒否しなければならないかは、ドラフトが未決の課題を並べる §9 に挙がっています。
+
+> Replay: whether an Authorization Server is required to reject a
+> jti it has already accepted while the assertion is still valid, or
+> whether that stays optional as in [RFC7523], Section 3.
+>
+> — WAG draft-02 §9
+
+ドラフトが決めていないので、この版では、受け付けた `jti` を拒否しません（ケース 5）。
 `nickname` は読みません。
 
 どの失敗も、対処すべき側をプラットフォームにした `invalid_grant` です。
+エラーコードは、エラーレスポンスを定める §7 の、正しくないアサーションの扱いに従っています。
+
+> An untrusted Workload Identity Provider or an invalid assertion yields
+> invalid_grant ([RFC7523], Section 3.1); a missing permission yields
+> invalid_scope or invalid_target ([RFC8707]) where a specific scope or
+> resource is refused, otherwise invalid_grant.
+>
+> — WAG draft-02 §7
+
 関数は、検証したクレームを `WagDraft02Claims` の型で返し、方針 3 と 4 はこの値を使います。
 
 ## 検討事項
 
 この方針の下にあるケースは 5 つです。
 
-1. [アサーションに一致する Workload Identity Provider の登録がないとき](./registration-match/)：上の「一致する登録を探す」から出てきた検討です。一致の条件と、一致しないときに拒否することは、仕様が決めています。
-2. [アサーションの署名を検証する鍵](./signature-keys/)：上の「一致した登録の鍵でだけ、署名を検証する」から出てきた検討です。使ってよい鍵は、仕様が決めています。
-3. [必須のクレームが欠けた、または期限の切れたアサーション](./required-claims/)：上の「クレームを検証する」から出てきた検討です。必須のクレームと、正しくないアサーションのエラーコードは、仕様が決めています。
-4. [アサーションの aud がトークンエンドポイントの URL のとき](./assertion-audience/)：同じく「クレームを検証する」の `aud` の検討です。トークンエンドポイントの URL を受け付けるかは MAY なので、受け付ける案に合意しました。
-5. [同じアサーションがもう一度提示されたとき](./assertion-presented-again/)：同じく「クレームを検証する」の `jti` の検討です。再提示を拒否するかは仕様の未決の課題なので、`jti` を覚えない案に合意しました。
+1. [アサーションに一致する Workload Identity Provider の登録がないとき](./registration-match/)：上の「一致する登録を探す」から出てきた検討です。一致の条件と、一致しないときに拒否することは、上に引いた §6.1 の 2 つの条文が決めています。
+2. [アサーションの署名を検証する鍵](./signature-keys/)：上の「一致した登録の鍵でだけ、署名を検証する」から出てきた検討です。使ってよい鍵は、上に引いた §6.1 の一文が決めています。
+3. [必須のクレームが欠けた、または期限の切れたアサーション](./required-claims/)：上の「クレームを検証する」から出てきた検討です。必須のクレームは §5.1 が、正しくないアサーションのエラーコードは上に引いた §7 が決めています。必須のクレームの条文は、ケースのページで引いています。
+4. [アサーションの aud がトークンエンドポイントの URL のとき](./assertion-audience/)：同じく「クレームを検証する」の `aud` の検討です。トークンエンドポイントの URL を受け付けるかは、上に引いた §5.1 で MAY なので、受け付ける案に合意しました。
+5. [同じアサーションがもう一度提示されたとき](./assertion-presented-again/)：同じく「クレームを検証する」の `jti` の検討です。再提示を拒否するかは、上に引いた §9 の未決の課題なので、`jti` を覚えない案に合意しました。
 
 ## 合意
 
@@ -264,3 +320,4 @@ export async function verifyWagDraft02Signature(options: {
 
 - PR #304 で、experimental の検証の関数と、引き換えの関数の検証の部分を足した。関数ごとの意図は、変更メモ `apps/map/changes/wag-draft-02.md` に書いた。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、対応の「実装の計画」の項目 1、5 から 7、10 から、このページを書き起こした。実装は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、登録の照合、署名の鍵、`aud`、`jti`、エラーコードの説明に、それぞれが従う §6.1、§5.1、§9、§7 の原文を足した。実装は変えていない。

@@ -61,19 +61,25 @@ prs: [304]
 実装しているのは、アサーションの署名を検証する鍵の選び方です。
 これを決めるには、仕様で、検証に使ってよい鍵と、使ってはならない鍵が決まっているかを確かめる必要がありました。
 
-**なぜこの条文を引くか**：draft-02 §6.1 は、アサーションごとに認可サーバーがしなければならないことの一つとして、署名の検証を書いています。
+**なぜこの条文を引くか**：draft-02 §6.1 は、アサーションごとに認可サーバーがしなければならないことを、一文に並べています。
+その三つ目が、署名の検証です。
 
-> MUST verify
+> The Authorization Server
+> MUST reject an assertion whose typ header is not oauth-wag+jwt
+> (Section 5.1), comparing as described in [RFC7515], Section 4.1.9,
+> MUST reject an assertion that matches no registration, MUST verify
 > the signature only under a key configured or retrieved for the
 > matched registration's issuer identifier - never under key material
 > or key locations carried in the assertion ([RFC8725], Section 3.8 and
-> [RFC8725], Section 3.10)
+> [RFC8725], Section 3.10) - and MUST interpret sub and jti only within
+> the scope of the matched registration.
 >
 > — WAG draft-02 §6.1
 
 **この条文から決まること**：署名は、一致した登録の issuer identifier について設定した鍵か、取得した鍵でだけ検証しなければなりません（MUST）。
 アサーションが運ぶ鍵そのものや鍵の場所は、使ってはなりません。
 条文は、その理由として RFC 8725 の 2 つの節を挙げています。
+文のほかの部分のうち、`typ` は [typ が oauth-wag+jwt でない jwt-bearer のアサーション](../../token-endpoint-blocks/jwt-bearer-routing/) で、登録の照合は [アサーションに一致する Workload Identity Provider の登録がないとき](../registration-match/) で、`sub` と `jti` の扱いは [アクセストークンで Agent を表す値](../../issue-access-token/agent-subject/) で扱います。
 
 引いた条文から、検証に使ってよい鍵の出どころは一つに決まり、選ぶ余地は残りません。
 ヘッダーの `kid` は、登録の鍵から候補を選ぶためにだけ使い、鍵の出どころを変えないので、この条文の範囲に収まります。
@@ -91,3 +97,4 @@ experimental パッケージのテストと、apps/hono の `redeemPresentedWagD
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「アサーションを、experimental の関数で一つずつ検証する」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、合意は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、§6.1 の引用を、文の途中で切らずに文の全体にした。振る舞いは変えていない。

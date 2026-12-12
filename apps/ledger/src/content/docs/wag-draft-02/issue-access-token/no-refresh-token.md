@@ -47,12 +47,15 @@ Agent は、アクセストークンの期限が切れたら、Workload Identity
 発行してはならないトークンも、そこに書かれています。
 
 > The Authorization Server MUST NOT
-> issue refresh tokens for this grant
+> issue refresh tokens for this grant and SHOULD NOT issue access
+> tokens that outlive the assertion by a significant period ([RFC7521],
+> Section 4.1).
 >
 > — WAG draft-02 §5
 
 **この条文から決まること**：WAG のグラントでは、リフレッシュトークンを発行してはなりません（MUST NOT）。
 例外は書かれていないので、求められたスコープに `offline_access` があっても同じです。
+文の後半の、アクセストークンの有効期間は、[WAG で発行するアクセストークンの有効期間](../access-token-lifetime/) で扱います。
 
 引いた条文から、リフレッシュトークンを発行しないことに、選ぶ余地は残りません。
 ID トークンを発行しないことは、この条文ではなく、WAG のトークンリクエストにエンドユーザーの認証がないことによります。
@@ -69,3 +72,4 @@ apps/hono の `redeemPresentedWagDraft02()` のテスト（先頭の `tests` 欄
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「Agent のアクセストークンを発行する」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、合意は変えていない。
+- 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、§5 の引用を、文の途中で切らずに文の全体にした。振る舞いは変えていない。

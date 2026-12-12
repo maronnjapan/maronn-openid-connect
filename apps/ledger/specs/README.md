@@ -9,8 +9,10 @@ Markdown 版の写し（`.md`）は見出しに節の番号を持たないので
 
 | ファイル | 仕様 | 取り出し元 |
 | --- | --- | --- |
+| `rfc5280.txt` | RFC 5280 Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile | https://www.rfc-editor.org/rfc/rfc5280.txt |
 | `rfc6749.txt` | RFC 6749 The OAuth 2.0 Authorization Framework | https://datatracker.ietf.org/doc/html/rfc6749 の本文（改ページは改ページ文字にした） |
 | `rfc7517.txt` | RFC 7517 JSON Web Key (JWK) | https://www.rfc-editor.org/rfc/rfc7517.txt |
+| `rfc7591.txt` | RFC 7591 OAuth 2.0 Dynamic Client Registration Protocol | https://www.rfc-editor.org/rfc/rfc7591.txt |
 | `rfc8705.txt` | RFC 8705 OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens | https://www.rfc-editor.org/rfc/rfc8705.txt |
 | `rfc9440.txt` | RFC 9440 Client-Cert HTTP Header Field | https://www.rfc-editor.org/rfc/rfc9440.txt |
 | `rfc9449.txt` | RFC 9449 OAuth 2.0 Demonstrating Proof of Possession (DPoP) | https://www.rfc-editor.org/rfc/rfc9449.txt |

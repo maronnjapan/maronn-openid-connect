@@ -1,4 +1,5 @@
 import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import { WAG_DRAFT_02_GRANT_TYPE } from '@maronn-openid-connect/experimental/wag-draft-02';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof } from '../../../../test-support/dpop.js';
@@ -20,12 +21,14 @@ import {
   decodeJwt,
   storedAuthorizationCode,
 } from '../../../../test-support/token.js';
+import { WAG_RESOURCE, registerWagWidp, signWag } from '../../../../test-support/wag-draft-02.js';
 import { createApp } from '../../../app.js';
 import type { ClientRegistration } from '../../../config.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from '../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
 import { createProviderStores } from '../../../db/memory/stores.js';
 import { TokenEndpointError } from '../../../endpoints/token/response.js';
+import { wagDraft02Config } from '../../wag-draft-02/config.js';
 import { bindClientCertificate } from './bind-client-certificate.js';
 
 const TOKEN_ENDPOINT = `${TEST_ISSUER}/token`;
@@ -35,6 +38,7 @@ const CODE_CHALLENGE = 'P2z9-HISyfGmQCy3zRro9mnHlNQpSqpAR_U0x5EiBdU';
 const CERTIFICATE_HEADER = { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) };
 /** The member a client registered for certificate-bound access tokens has (RFC 8705 §3.4). */
 const CERTIFICATE_BOUND = { tlsClientCertificateBoundAccessTokens: true };
+const wagDefaults = { ...wagDraft02Config };
 
 interface TokenBody {
   access_token: string;
@@ -91,6 +95,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  Object.assign(wagDraft02Config, wagDefaults);
   vi.useRealTimers();
 });
 
@@ -192,6 +197,23 @@ describe('bindClientCertificate', () => {
       const [status, body] = await answerOf(await exchangeCode({ Authorization: basicAuthorization(CLIENT_ID, 'wrong-secret') }));
 
       expect([status, body.error]).toEqual([401, 'invalid_client']);
+    });
+
+    // The block of the wag-draft-02 feature answers right after client authentication, before this step. Its
+    // access token names the Agent, not the client that authenticated, so the registration of the client is not read.
+    it.each([
+      ['without a certificate', {}],
+      ['with a certificate', CERTIFICATE_HEADER],
+    ])('should leave a Workload Authorization Grant sent %s to its block, which issues an unbound token for the Agent', async (_name, headers) => {
+      const { post } = await provider(CERTIFICATE_BOUND);
+      const assertion = await signWag(await registerWagWidp());
+
+      const response = await post({ grant_type: WAG_DRAFT_02_GRANT_TYPE, assertion, resource: WAG_RESOURCE }, headers);
+      const [status, body] = await answerOf(response);
+
+      expect([status, body.token_type]).toEqual([200, 'Bearer']);
+      expect(decodeJwt(body.access_token).payload).not.toHaveProperty('cnf');
+      expect(decodeJwt(body.access_token).payload['client_id']).toBe('acme:agent/7f3d9as3');
     });
   });
 

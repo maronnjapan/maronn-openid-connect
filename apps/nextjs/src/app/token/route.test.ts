@@ -289,6 +289,23 @@ describe('POST /token of a client registered for certificate-bound access tokens
 
     expect([status, body.error]).toEqual([400, 'invalid_request']);
   });
+
+  // The (feature: wag-draft-02) block answers right after client authentication, before the (feature: mtls)
+  // blocks. Its access token names the Agent, not the client that authenticated, so the registration is not read.
+  it('should leave a Workload Authorization Grant sent without a certificate to its block, which issues an unbound token for the Agent', async () => {
+    const assertion = await wagOf();
+    const request = formPost(
+      '/token',
+      { grant_type: JWT_BEARER, assertion, resource: RESOURCE },
+      { Authorization: `Basic ${btoa(`${CERTIFICATE_BOUND_CLIENT}:${CLIENT_SECRET}`)}` },
+    );
+
+    const [status, body] = await answerOf(await POST(request));
+
+    expect([status, body.token_type]).toEqual([200, 'Bearer']);
+    expect(decodeJwt(body.access_token).payload).not.toHaveProperty('cnf');
+    expect(decodeJwt(body.access_token).payload['client_id']).toBe('acme:agent/7f3d9as3');
+  });
 });
 
 // RFC 8705 §4: the (feature: mtls) blocks bind the refresh token of a public client to its certificate, and check the binding when it is presented.
@@ -427,6 +444,32 @@ describe('POST /token when only sender-constrained access tokens are issued', ()
 
     expect([status, body.token_type]).toEqual([200, 'Bearer']);
     expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT });
+  });
+
+  // The (feature: wag-draft-02) blocks answer before [require-sender-constraint], with an access token that is
+  // always a Bearer token: they read the same setting and refuse the grant.
+  it('should reject a Workload Authorization Grant sent without client authentication as invalid_request', async () => {
+    const assertion = await wagOf();
+
+    const [status, body] = await answerOf(await POST(formPost('/token', { grant_type: JWT_BEARER, assertion, resource: RESOURCE })));
+
+    expect([status, body.error]).toEqual([400, 'invalid_request']);
+    expect(body.error_description).toBe(
+      'An administrator of the authorization server must act: this authorization server issues only sender-constrained access tokens, and the access token of a Workload Authorization Grant is a Bearer token',
+    );
+  });
+
+  it('should reject a Workload Authorization Grant sent with valid client credentials as invalid_request', async () => {
+    const assertion = await wagOf();
+    const request = formPost(
+      '/token',
+      { grant_type: JWT_BEARER, assertion, resource: RESOURCE },
+      { Authorization: `Basic ${btoa(`${CLIENT_ID}:${CLIENT_SECRET}`)}` },
+    );
+
+    const [status, body] = await answerOf(await POST(request));
+
+    expect([status, body.error]).toEqual([400, 'invalid_request']);
   });
 });
 

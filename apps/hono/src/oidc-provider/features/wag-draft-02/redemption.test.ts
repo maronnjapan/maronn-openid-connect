@@ -228,6 +228,61 @@ describe('redeemPresentedWagDraft02', () => {
     });
   });
 
+  // FAPI 2.0 Security Profile §5.3.2.1: "shall only issue sender-constrained access tokens".
+  // The access token of a Workload Authorization Grant is always a Bearer token.
+  describe('when only sender-constrained access tokens are issued', () => {
+    const REQUIRED = { options: { config: { requireSenderConstrainedAccessTokens: true } } };
+    const REFUSED = {
+      status: 400,
+      body: {
+        error: 'invalid_request',
+        error_description:
+          'An administrator of the authorization server must act: this authorization server issues only sender-constrained access tokens, and the access token of a Workload Authorization Grant is a Bearer token',
+      },
+    };
+
+    it('should reject a valid Workload Authorization Grant with invalid_request and call no policy', async () => {
+      const { deps } = await providerDependencies(REQUIRED);
+      const assertion = await signWag(await registerWagWidp());
+
+      const response = await errorResponseOf(redeemPresentedWagDraft02(deps, wagTokenRequest(assertion)));
+
+      expect(response).toMatchObject(REFUSED);
+      expect(wagPolicyCalls).toEqual([]);
+    });
+
+    // The grant is refused before the assertion is verified: one of an issuer that is not registered gets the same answer.
+    it('should give the same answer to an assertion that no registration matches', async () => {
+      const { deps } = await providerDependencies(REQUIRED);
+      const assertion = await signWag(await rs256Key('widp-key'));
+
+      const response = await errorResponseOf(redeemPresentedWagDraft02(deps, wagTokenRequest(assertion)));
+
+      expect(response).toMatchObject(REFUSED);
+    });
+
+    // WAG draft-02 §7: SHOULD include a link in error_uri when an action can be taken.
+    it('should put the link for the administrator in error_uri when it is configured', async () => {
+      const { deps } = await providerDependencies(REQUIRED);
+      wagDraft02Config.errorUris = { administrator: 'https://op.example.com/docs/wag-registrations' };
+      const assertion = await signWag(await registerWagWidp());
+
+      const response = await errorResponseOf(redeemPresentedWagDraft02(deps, wagTokenRequest(assertion)));
+
+      expect(response).toMatchObject({ body: { error_uri: 'https://op.example.com/docs/wag-registrations' } });
+    });
+
+    // An ID-JAG goes on to the blocks after client authentication, which decide and require its binding.
+    it('should still leave a jwt-bearer assertion of another typ to the feature that answers jwt-bearer', async () => {
+      const { deps } = await providerDependencies(REQUIRED);
+      const assertion = await signWag(await registerWagWidp(), {}, { typ: 'oauth-id-jag+jwt' });
+
+      const response = await redeemPresentedWagDraft02(deps, wagTokenRequest(assertion));
+
+      expect(response).toBeUndefined();
+    });
+  });
+
   describe('Registration', () => {
     // WAG draft-02 §6.1: MUST reject an assertion that matches no registration. §7: an administrator must act.
     it('should reject every assertion with invalid_grant while no Workload Identity Provider is registered', async () => {

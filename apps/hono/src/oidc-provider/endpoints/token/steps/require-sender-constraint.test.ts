@@ -1,4 +1,5 @@
 import { TokenError } from '@maronn-openid-connect/core';
+import { WAG_DRAFT_02_GRANT_TYPE } from '@maronn-openid-connect/experimental/wag-draft-02';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof } from '../../../../test-support/dpop.js';
@@ -14,11 +15,13 @@ import {
   decodeJwt,
   storedAuthorizationCode,
 } from '../../../../test-support/token.js';
+import { WAG_RESOURCE, registerWagWidp, signWag } from '../../../../test-support/wag-draft-02.js';
 import { createApp } from '../../../app.js';
 import type { ClientRegistration, ProviderConfig } from '../../../config.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from '../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
 import { createProviderStores } from '../../../db/memory/stores.js';
+import { wagDraft02Config } from '../../../features/wag-draft-02/config.js';
 import { requireSenderConstraint } from './require-sender-constraint.js';
 
 const TOKEN_ENDPOINT = `${TEST_ISSUER}/token`;
@@ -30,6 +33,13 @@ const UNBOUND = {
   error_description:
     'This authorization server issues only sender-constrained access tokens: send a DPoP proof or use a client certificate',
 };
+/** What the blocks of the wag-draft-02 feature answer: their access token is always a Bearer token. */
+const WAG_REFUSED = {
+  error: 'invalid_request',
+  error_description:
+    'An administrator of the authorization server must act: this authorization server issues only sender-constrained access tokens, and the access token of a Workload Authorization Grant is a Bearer token',
+};
+const wagDefaults = { ...wagDraft02Config };
 
 interface TokenBody {
   access_token: string;
@@ -61,9 +71,22 @@ async function provider(config: Partial<ProviderConfig> = {}, client: Partial<Cl
       },
       body: new URLSearchParams(fields).toString(),
     });
+  /** The same request without client credentials. */
+  const postWithoutClient = (fields: Record<string, string>) =>
+    app.request(TOKEN_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(fields).toString(),
+    });
   const exchangeCode = (headers: Record<string, string> = {}) =>
     post({ grant_type: 'authorization_code', code: 'code-1', redirect_uri: REDIRECT_URI, code_verifier: CODE_VERIFIER }, headers);
-  return { stores, post, exchangeCode };
+  return { stores, post, postWithoutClient, exchangeCode };
+}
+
+/** Register a Workload Identity Provider and return the token request of a Workload Authorization Grant it issued. */
+async function wagRequest(): Promise<Record<string, string>> {
+  const assertion = await signWag(await registerWagWidp());
+  return { grant_type: WAG_DRAFT_02_GRANT_TYPE, assertion, resource: WAG_RESOURCE };
 }
 
 /** The status and the JSON body of a response. */
@@ -77,6 +100,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  Object.assign(wagDraft02Config, wagDefaults);
   vi.useRealTimers();
 });
 
@@ -136,6 +160,30 @@ describe('requireSenderConstraint', () => {
 
       expect([status, body.error]).toEqual([401, 'invalid_client']);
     });
+
+    // The blocks of the wag-draft-02 feature answer before this step, with an access token that is always a
+    // Bearer token: they read the same setting and refuse the grant (features/wag-draft-02/redemption.ts).
+    it('should reject a Workload Authorization Grant sent without client authentication', async () => {
+      const { postWithoutClient } = await provider(REQUIRED);
+
+      const response = await postWithoutClient(await wagRequest());
+
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(await answerOf(response)).toEqual([400, WAG_REFUSED]);
+    });
+
+    it('should reject a Workload Authorization Grant sent with valid client credentials', async () => {
+      const { post } = await provider(REQUIRED);
+
+      expect(await answerOf(await post(await wagRequest()))).toEqual([400, WAG_REFUSED]);
+    });
+
+    it('should reject a Workload Authorization Grant sent with a DPoP proof, which binds nothing of it', async () => {
+      const { post } = await provider(REQUIRED);
+      const proof = await dpopProof(await dpopKey(), { htm: 'POST', htu: TOKEN_ENDPOINT });
+
+      expect(await answerOf(await post(await wagRequest(), { DPoP: proof }))).toEqual([400, WAG_REFUSED]);
+    });
   });
 
   it('should issue an unbound Bearer token while the setting is off', async () => {
@@ -145,6 +193,14 @@ describe('requireSenderConstraint', () => {
 
     expect([status, body.token_type]).toEqual([200, 'Bearer']);
     expect(decodeJwt(body.access_token).payload).not.toHaveProperty('cnf');
+  });
+
+  it('should redeem a Workload Authorization Grant for a Bearer token while the setting is off', async () => {
+    const { postWithoutClient } = await provider();
+
+    const [status, body] = await answerOf(await postWithoutClient(await wagRequest()));
+
+    expect([status, body.token_type]).toEqual([200, 'Bearer']);
   });
 
   describe('called by itself', () => {

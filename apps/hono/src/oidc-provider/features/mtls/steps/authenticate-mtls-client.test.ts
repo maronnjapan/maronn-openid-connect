@@ -1,3 +1,4 @@
+import { WAG_DRAFT_02_GRANT_TYPE } from '@maronn-openid-connect/experimental/wag-draft-02';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, formPost, providerDependencies } from '../../../../test-support/context.js';
 import { providerApp } from '../../../../test-support/feature-endpoints.js';
@@ -13,9 +14,11 @@ import {
   selfSignedCertificateClient,
 } from '../../../../test-support/mtls.js';
 import { NOW, REDIRECT_URI, basicAuthorization, decodeJwt, storedAuthorizationCode } from '../../../../test-support/token.js';
+import { WAG_RESOURCE, registerWagWidp, signWag } from '../../../../test-support/wag-draft-02.js';
 import type { ClientRegistration } from '../../../config.js';
 import { registerClient } from '../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
+import { wagDraft02Config } from '../../wag-draft-02/config.js';
 import * as certificateReader from '../certificate.js';
 import { authenticateMtlsTokenClient } from './authenticate-mtls-client.js';
 
@@ -131,12 +134,15 @@ describe('authenticateMtlsTokenClient', () => {
 });
 
 describe('POST /token with self_signed_tls_client_auth', () => {
+  const wagDefaults = { ...wagDraft02Config };
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW * 1000);
   });
 
   afterEach(() => {
+    Object.assign(wagDraft02Config, wagDefaults);
     vi.useRealTimers();
   });
 
@@ -186,6 +192,23 @@ describe('POST /token with self_signed_tls_client_auth', () => {
     expect(status).toBe(401);
     expect(body.error).toBe('invalid_client');
     expect((await stores.authCodeStore.get('code-1'))?.used).toBe(false);
+  });
+
+  // The first block of the wag-draft-02 feature answers before this step: it takes a Basic header, a
+  // client_secret or a client_assertion as client credentials, and a client certificate as none. So the
+  // certificate of a Workload Authorization Grant is compared with no registration, as generated.
+  it('should leave a Workload Authorization Grant with a certificate the client did not register to the block of wag-draft-02, which redeems it', async () => {
+    const { post } = await providerWithCertificateClient();
+    const assertion = await signWag(await registerWagWidp());
+
+    const response = await post(
+      { grant_type: WAG_DRAFT_02_GRANT_TYPE, assertion, resource: WAG_RESOURCE, client_id: SELF_SIGNED_CERTIFICATE_CLIENT_ID },
+      { 'Client-Cert': clientCertHeader(OTHER_CERTIFICATE) },
+    );
+    const [status, body] = await answerOf(response);
+
+    expect([status, body.token_type]).toEqual([200, 'Bearer']);
+    expect(decodeJwt(body.access_token).payload['client_id']).toBe('acme:agent/7f3d9as3');
   });
 
   // RFC 8705 §2: the client names itself with client_id; the certificate alone names no client.

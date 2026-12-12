@@ -190,7 +190,9 @@ export interface ProviderConfig {
    * binds its tokens to nothing gets Bearer tokens. true: the token endpoint
    * rejects a request whose tokens no feature bound to a DPoP key or a client
    * certificate with invalid_request, whatever the grant (the
-   * [require-sender-constraint] block of endpoints/token/pipeline.ts), and
+   * [require-sender-constraint] block of endpoints/token/pipeline.ts; the
+   * blocks of the wag-draft-02 feature answer before it with a token that is
+   * always a Bearer token, so they refuse their grant themselves), and
    * the authorization endpoint does not answer a response_type that returns
    * an access token (one with token: unsupported_response_type), which
    * discovery and dynamic client registration then leave out too

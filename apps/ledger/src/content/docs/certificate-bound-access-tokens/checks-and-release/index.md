@@ -2,7 +2,7 @@
 title: "テストで確かめ、CLI、サンプル、ドキュメントに載せる"
 description: 証明書束縛のアクセストークンの振る舞いを、どのテストで確かめたかと、確かめていない範囲、CLI、サンプル、ドキュメント、リリースへの載せ方。
 status: implemented
-focus: [readCert, bind, choose, userinfo, register, discovery]
+focus: [readCert, refreshCheck, bind, choose, refresh, userinfo, register, discovery]
 prs: [305]
 ---
 
@@ -22,7 +22,7 @@ prs: [305]
 
 この方針は、図の 1 か所ではなく、ほかの 5 つの方針が扱った部分をまとめて確かめます。
 色を付けた箱は、テストが入力と出力を見ている部分です。
-証明書の値の読み取り、トークンエンドポイントでの束縛と束縛の選び方、UserInfo エンドポイントでの確認、動的クライアント登録、ディスカバリにあたります。
+証明書の値の読み取り、束縛したリフレッシュトークンの確認、トークンエンドポイントでの束縛と束縛の選び方、リフレッシュトークンの発行、UserInfo エンドポイントでの確認、動的クライアント登録、ディスカバリにあたります。
 
 ## 実装
 
@@ -76,8 +76,17 @@ describe('bindClientCertificate', () => {
 - `a client registered for certificate-bound access tokens`：束縛したトークンの発行と、証明書の無いリクエスト、`DPoP` ヘッダーのあるリクエストの拒否。
 - `a client that did not register certificate-bound access tokens`：証明書を提示しても束縛しないことと、DPoP proof があれば DPoP の鍵だけに束縛すること。
 - `a client registered for both certificate-bound and DPoP-bound access tokens`：両方を登録したクライアントのリクエストの拒否。
-- `called by itself`：ステップの関数を単独で呼んだときの結果。
+- `called by itself`：ステップの関数を単独で呼んだときの結果。パブリッククライアントにだけ、リフレッシュトークンを束縛する値を返すことも、ここで確かめます。
 - `introspection of an access token bound to a certificate at the token endpoint`：イントロスペクションのレスポンスの `cnf` と `token_type`。
+
+リフレッシュトークンの束縛と確認は、`apps/hono/src/oidc-provider/features/mtls/steps/validate-certificate-grant-binding.test.ts` で確かめます。
+このファイルのクライアントは、証明書束縛を登録したパブリッククライアントです。
+まとまりは、次のとおりです。
+
+- `a refresh token bound to a certificate`：束縛した証明書でのリフレッシュと、証明書なし、読めないヘッダー、別の証明書のリクエストの拒否。拒否したリクエストでリフレッシュトークンを使用済みにしないこと、クライアントの登録が変わった後も確かめることも、ここにあります。
+- `a refresh token that is not bound to a certificate`：束縛していないリフレッシュトークンをそのまま通すことと、DPoP の鍵に束縛したリフレッシュトークンを DPoP の機能に任せること。
+- `a refresh token the token endpoint issued to a public client registered for certificate-bound access tokens`：認可コードの交換からリフレッシュまでを通した確認。
+- `called by itself`：ステップの関数を単独で呼んだときの結果。
 
 UserInfo エンドポイントのステップも、同じ形で確かめます。
 束縛した証明書を提示したリクエストには答え、証明書が無いか違うリクエストは、401 の `invalid_token` で拒否します。
@@ -118,6 +127,7 @@ CLI は、`--enable mtls` を付けたときだけ、`features/mtls/` のファ�
 
 次のテストは、`dpop` と `mtls` の両方を有効にした生成物で、mTLS のブロックが DPoP のブロックより前にあることを確かめます。
 [方針 2](../bind-access-token/) が決めた、証明書の束縛を DPoP の束縛より先に選ぶ順序が、生成物でも保たれることの確認です。
+コメントを付けた 2 行は、束縛したリフレッシュトークンを確かめるブロックが、クライアント認証の後、束縛を決めるブロックの前にあることを確かめます。
 
 ```ts title="packages/cli/src/__tests__/cli.test.ts（抜粋）"
     // With both, the certificate of a registered client decides the binding before the DPoP proof.
@@ -127,6 +137,9 @@ CLI は、`--enable mtls` を付けたときだけ、`features/mtls/` のファ�
 
       expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeGreaterThan(0);
       expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeLessThan(tokenPipeline.indexOf('[verify-dpop-proof]'));
+      // A refresh token bound to a certificate is refused before the request of a certificate-bound client is checked.
+      expect(tokenPipeline.indexOf('[validate-certificate-grant-binding]')).toBeGreaterThan(tokenPipeline.indexOf('[authenticate-client]'));
+      expect(tokenPipeline.indexOf('[validate-certificate-grant-binding]')).toBeLessThan(tokenPipeline.indexOf('[bind-client-certificate]'));
       expect(tokenPipeline).toContain('const tokenBinding = requireSenderConstraint(deps, certificateTokenBinding ?? dpopTokenBinding);');
     });
 ```
@@ -151,6 +164,8 @@ samples は、CLI から再生成しました。
 - 実際の TLS 終端（リバースプロキシ）を通した確認はしていません。テストは、`Client-Cert` ヘッダーをリクエストに直接付けます。
 - `tests/` の e2e と BDD には、この対応のテストを足していません。
 - Next.js には、登録エンドポイントが 2 つの束縛の両方を求める登録を拒否することのテストと、DPoP proof の `htu` に別名の URL を受け付けることのテストがありません。どちらも Hono のテストだけで確かめています。
+- リフレッシュトークンの束縛は、認可コードと引き換えに発行するリフレッシュトークンで確かめました。デバイスコードと引き換えに発行するリフレッシュトークンを、証明書を提示したリクエストで確かめるテストはありません。束縛を渡されたときにレコードへ `cnf` を入れることは、デバイスコードのステップの既存のテストが確かめています。
+- Next.js では、束縛したリフレッシュトークンの確認を、認可コードの交換から通したリクエストでだけ確かめています。使用済みのリフレッシュトークンや、登録が変わった後の扱いは、Hono のテストだけで確かめています。
 
 ### リリース
 
@@ -181,3 +196,4 @@ core は、この対応では変えていません。
 
 - PR #305 で、テスト、CLI の機能の一覧、サンプル、ドキュメント、changeset を足した。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 12 から 14 と、PR #305 の差分から、このページを書き起こした。実装は変えていない。
+- 2026-12-12 に、パブリッククライアントのリフレッシュトークンを証明書に束縛するケースが合意されて実装されたので、そのテスト（`validate-certificate-grant-binding.test.ts`、Next.js のルートのテスト、CLI のテスト）を足し、このページに書き足した。

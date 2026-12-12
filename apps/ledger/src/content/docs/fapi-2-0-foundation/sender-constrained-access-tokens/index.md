@@ -70,7 +70,10 @@ prs: [305]
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
     const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
 
-    // [bind-client-certificate] (feature: mtls) クライアント証明書を確かめ、トークンを束縛する証明書を決める — RFC 8705 §3 / §3.1 / §3.4
+    // [validate-certificate-grant-binding] (feature: mtls) リフレッシュトークンを束縛した証明書を確かめる — RFC 8705 §4
+    await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);
+
+    // [bind-client-certificate] (feature: mtls) クライアント証明書を確かめ、トークンを束縛する証明書を決める — RFC 8705 §3 / §3.1 / §3.4 / §4
     const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);
 
     // [verify-dpop-proof] (feature: dpop) DPoP proof を検証し、トークンを束縛する鍵を決める — RFC 9449 §4.3 / §5 / §5.2
@@ -91,6 +94,7 @@ prs: [305]
 
 束縛を決めるブロックは 2 つあります。
 mTLS の機能の `[bind-client-certificate]` は、クライアント証明書への束縛（`certificateTokenBinding`）を返します。
+その前の `[validate-certificate-grant-binding]` は、束縛を決めるブロックではありません。証明書に束縛したリフレッシュトークンが提示されたときに証明書を確かめるブロックで、[証明書束縛のアクセストークン](../../certificate-bound-access-tokens/bind-access-token/) の対応が後から足しました。
 DPoP の機能の `[verify-dpop-proof]` は、DPoP の鍵への束縛（`dpopTokenBinding`）を返します。
 どちらも、束縛を決めなかったときは `undefined` を返します。
 この 2 つのブロックの中身は、この対応ではなく、それぞれの機能のものです。
@@ -293,3 +297,4 @@ Next.js の雛形は、同じステップを `apps/nextjs/src/app/_oidc-provider
 - PR #305 で、設定 `requireSenderConstrainedAccessTokens`、ステップ `[require-sender-constraint]`、`supportedResponseTypes()` の絞り込みを足した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - 同じ PR の CI で地図の E2E が落ちたので、ステップが確かめた束縛を返す形に直した。断る条件と応答は変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 2 と 3 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 2026-12-12 に、証明書束縛のアクセストークンの対応が、トークンエンドポイントにブロック `[validate-certificate-grant-binding]` を足した。このページのパイプラインの抜粋を、いまのファイルに合わせた。この方針のステップと設定は変えていない。

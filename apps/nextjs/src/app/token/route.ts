@@ -44,6 +44,16 @@
  * Two of those responses carry no nonce: the 400 invalid_dpop_proof for a
  * DPoP header with two values, an empty value or whitespace, and the 500 for
  * a nonce secret shorter than 32 bytes.
+ *
+ * With the wag-draft-02 feature, the (feature: wag-draft-02) block right
+ * after the request is parsed answers a Workload Authorization Grant
+ * (draft-carleton-workload-authz-grant-02: a jwt-bearer assertion of typ
+ * oauth-wag+jwt). It comes before client authentication because that grant
+ * requires none and no client is registered per Agent. It leaves a request
+ * that presents client credentials to client authentication, and the
+ * (feature: wag-draft-02) block right after it answers the grant of a
+ * request that passed. The access tokens of both blocks are Bearer tokens,
+ * with or without the dpop extension.
  */
 import { redeemCibaRequest } from '../_oidc-provider/features/ciba/steps/dispatch-ciba';
 import { issueClientCredentialsToken } from '../_oidc-provider/features/client-credentials/steps/dispatch-client-credentials';
@@ -63,6 +73,8 @@ import { issueRefreshToken } from '../_oidc-provider/features/refresh-token/step
 import { revokeRotatedRefreshToken } from '../_oidc-provider/features/refresh-token/steps/revoke-rotated-refresh-token';
 import { validateRefreshTokenGrant } from '../_oidc-provider/features/refresh-token/steps/validate-refresh-token-grant';
 import { exchangeToken } from '../_oidc-provider/features/token-exchange/steps/dispatch-token-exchange';
+import { redeemAuthenticatedWagDraft02 } from '../_oidc-provider/features/wag-draft-02/steps/dispatch-authenticated-wag-draft-02';
+import { redeemWagDraft02 } from '../_oidc-provider/features/wag-draft-02/steps/dispatch-wag-draft-02';
 import { tokenRequestOf } from '../_oidc-provider/endpoints/token/request';
 import { authenticateTokenClient } from '../_oidc-provider/endpoints/token/steps/authenticate-client';
 import { buildTokenResponse } from '../_oidc-provider/endpoints/token/steps/build-token-response';
@@ -120,6 +132,10 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
     // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
     const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));
 
+    // [dispatch-wag-draft-02] (feature: wag-draft-02) jwt-bearer グラントで Workload Authorization Grant を引き換える — WAG draft-02 §5 / §6.1 / RFC 7523 §2.1
+    const wagDraft02Redemption = await redeemWagDraft02(deps, params, authorization);
+    if (wagDraft02Redemption) return wagDraft02Redemption;
+
     // [require-dpop-nonce] (feature: dpop) DPoP proof に認可サーバーの nonce を求め、次の nonce を渡す — RFC 9449 §8 / §8.2 / §11.3
     const dpopNonceCheckedAt = await requireTokenDpopNonce(deps, dpopProofOf(request), responseHeaders);
 
@@ -128,6 +144,10 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
 
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
     const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
+
+    // [dispatch-authenticated-wag-draft-02] (feature: wag-draft-02) クライアントを認証したリクエストの Workload Authorization Grant を引き換える — WAG draft-02 §5 / RFC 7523 §3.1
+    const authenticatedWagDraft02Redemption = await redeemAuthenticatedWagDraft02(deps, params);
+    if (authenticatedWagDraft02Redemption) return authenticatedWagDraft02Redemption;
 
     // [validate-certificate-grant-binding] (feature: mtls) リフレッシュトークンを束縛した証明書を確かめる — RFC 8705 §4
     await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);

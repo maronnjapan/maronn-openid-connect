@@ -1,13 +1,14 @@
 /**
- * The keys of the clients of the live OP that sign: the private key of the
- * client that authenticates with private_key_jwt (RFC 7523 §2.2), and that
- * of the client that signs its Request Objects (OIDC Core 1.0 §6.1). The
- * OP holds their public halves (seed.ts); a case signs with the private
- * halves, as the client would.
+ * The keys that sign for the live OP: the private key of the client that
+ * authenticates with private_key_jwt (RFC 7523 §2.2), that of the client
+ * that signs its Request Objects (OIDC Core 1.0 §6.1), and that of the
+ * Workload Identity Provider the OP trusts (WAG draft-02 §6.1). The OP
+ * holds their public halves (seed.ts); a case signs with the private
+ * halves, as the client or the Workload Identity Provider would.
  *
  * DEMO KEYS: they are written here in the open, so anyone can sign as these
- * two clients of the live OP. That is the point of a playground; never
- * register them with an OP you run.
+ * two clients and that Workload Identity Provider of the live OP. That is
+ * the point of a playground; never register them with an OP you run.
  */
 
 /** The RS256 key of signed-assertion-client (private_key_jwt). */
@@ -15,3 +16,6 @@ export const ASSERTION_KEY = { kid: 'live-op-client-assertion', privateJwk: {"kt
 
 /** The ES256 key of request-object-client (signed Request Objects). */
 export const REQUEST_OBJECT_KEY = { kid: 'live-op-request-object', privateJwk: {"kty":"EC","crv":"P-256","x":"Z3nIZJHeSdkD6FOFEqpBkFOFk1LqHH1L2dL7yuwkbLE","y":"4n2NRZ1V7n53oB_GE4uv5i5KbMBQx5y8SMWM8aiTsPk","d":"bDRtvqHC_WNmpC8utWw0BG00Ofra9IzEl7JOBeY9MTA"} } as const;
+
+/** The ES256 key of the Workload Identity Provider of the live OP, which signs the Workload Authorization Grants of the cases (WAG draft-02 §5.1). */
+export const WAG_DRAFT_02_KEY = { kid: 'live-op-wag-draft-02-platform', privateJwk: {"kty":"EC","crv":"P-256","x":"f1UagkkX-HWbIRgNKFgXwjY8CIuoux9hlRvEHD_hkuE","y":"LtU2OFdpwcHDwJRfJvkZY6bNlFrCRMciOO6qEcSg1e8","d":"YkoxfZ6rH1JpIZ5o44UxcDEHjbZfyul7qephFZeLWXk"} } as const;

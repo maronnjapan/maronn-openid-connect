@@ -4,7 +4,7 @@ import type { TestCase } from './model.js';
 
 /** Add the known features each case directly tests; measured reach never assigns ownership. */
 export function attachTestFeatures(tests: readonly TestCase[], data: MapData): void {
-  const known = new Map((data.features ?? []).flatMap((feature) => [[feature.id, feature.id], [feature.id.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase()), feature.id]]));
+  const known = new Map((data.features ?? []).flatMap((feature) => [[feature.id, feature.id], [feature.id.replace(/-([a-z0-9])/g, (_match, letter: string) => letter.toUpperCase()), feature.id]]));
   const endpoints = new Map((['hono', 'nextjs'] as const).flatMap((source) => (data.flows[source]?.endpoints ?? []).map((endpoint) => [`${source}:${endpoint.id}`, endpoint.feature])));
   for (const test of tests) {
     if (test.kind === 'tool') continue;

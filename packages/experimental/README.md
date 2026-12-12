@@ -17,6 +17,7 @@
 | `jarm` | JWT Secured Authorization Response Mode (signed `query.jwt` only) | JARM (OpenID Foundation Final, 2022-11-09) | `@maronn-openid-connect/experimental/jarm` |
 | `device-authorization-grant` | OAuth 2.0 Device Authorization Grant | RFC 8628 | `@maronn-openid-connect/experimental/device-authorization-grant` |
 | `id-jag` | Cross-App Access / Identity Assertion Authorization Grant（発行と受領の両側） | draft-ietf-oauth-identity-assertion-authz-grant-04 | `@maronn-openid-connect/experimental/id-jag` |
+| `wag-draft-02` | Workload Authorization Grant の認可サーバーの役割（個人ドラフトの第 2 版。版が分かるよう、名前はすべて `wag-draft-02` / `WagDraft02` で始まる） | draft-carleton-workload-authz-grant-02 | `@maronn-openid-connect/experimental/wag-draft-02` |
 | `ciba` | Client-Initiated Backchannel Authentication（Poll モードのみ） | CIBA Core 1.0 (OpenID Foundation Final, 2021-09-01) | `@maronn-openid-connect/experimental/ciba` |
 | `jwt-introspection-response` | JWT Response for OAuth Token Introspection（署名付き応答のみ・RS256 固定） | RFC 9701 | `@maronn-openid-connect/experimental/jwt-introspection-response` |
 | `rp-initiated-logout` | RP-Initiated Logout（end_session_endpoint とログアウト確認画面） | RP-Initiated Logout 1.0 (OpenID Foundation Final, 2022-09-12) | `@maronn-openid-connect/experimental/rp-initiated-logout` |

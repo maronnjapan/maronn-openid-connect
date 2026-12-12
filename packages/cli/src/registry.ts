@@ -64,6 +64,7 @@ export const FEATURE_REGISTRY: readonly FeatureEntry[] = [
   { id: 'jarm', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '署名付きの認可レスポンス（JARM、response_mode=query.jwt）' },
   { id: 'device-authorization-grant', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'デバイス認可グラント（RFC 8628）' },
   { id: 'id-jag', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'ID アサーションによる認可グラント（ID-JAG、Cross-App Access）' },
+  { id: 'wag-draft-02', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'Workload Authorization Grant の認可サーバーの役割（draft-carleton-workload-authz-grant-02、個人ドラフトの第 2 版）' },
   { id: 'ciba', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'クライアント起点のバックチャネル認証（CIBA Core 1.0、ポーリングモード）' },
   { id: 'jwt-introspection-response', tier: 'experimental', requires: ['introspection'], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'JWT 形式のイントロスペクションレスポンス（RFC 9701）', requiresReason: 'the RFC 9701 JWT response is returned by the RFC 7662 introspection endpoint, which is not generated when introspection is disabled' },
   { id: 'rp-initiated-logout', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'RP 起点のログアウト（RP-Initiated Logout 1.0、end_session_endpoint）' },
@@ -83,9 +84,12 @@ export function featureIdsOf(tier: FeatureTier): string[] {
   return FEATURE_REGISTRY.filter((entry) => entry.tier === tier).map((entry) => entry.id);
 }
 
-/** The OidcFeatureConfig key of a feature id: refresh-token → refreshToken. */
+/**
+ * The OidcFeatureConfig key of a feature id: refresh-token → refreshToken. The
+ * hyphen before a digit is dropped too: wag-draft-02 → wagDraft02.
+ */
 export function featureKeyOf(id: string): keyof OidcFeatureConfig {
-  return id.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase()) as keyof OidcFeatureConfig;
+  return id.replace(/-([a-z0-9])/g, (_match, letter: string) => letter.toUpperCase()) as keyof OidcFeatureConfig;
 }
 
 /** The ids of the enabled features, in registry order (the order of features/enabled.ts). */
@@ -145,6 +149,12 @@ export type FeatureName = (typeof AVAILABLE_FEATURES)[number];
  * - id-jag: Identity Assertion Authorization Grant / Cross-App Access
  *   (draft-ietf-oauth-identity-assertion-authz-grant-04) — issuing ID-JAGs via
  *   token exchange and redeeming them on the jwt-bearer grant.
+ * - wag-draft-02: Workload Authorization Grant, the authorization server role
+ *   (draft-carleton-workload-authz-grant-02, the second revision of an
+ *   individual draft; the name carries the revision the code follows) — the
+ *   token endpoint accepts the assertion a registered Workload Identity
+ *   Provider signed for one Agent on the jwt-bearer grant, without client
+ *   authentication and without a client registration per Agent.
  * - ciba: OpenID Connect Client-Initiated Backchannel Authentication (CIBA)
  *   Core 1.0, poll mode only — the client presents a login_hint over the back
  *   channel and polls the token endpoint while the user approves on their own
@@ -170,6 +180,7 @@ export const EXPERIMENTAL_FEATURES = [
   'jarm',
   'device-authorization-grant',
   'id-jag',
+  'wag-draft-02',
   'ciba',
   'jwt-introspection-response',
   'rp-initiated-logout',
@@ -300,6 +311,13 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   `urn:ietf:params:oauth:grant-type:jwt-bearer` grant, both via
  *   `@maronn-openid-connect/experimental/id-jag` and both dispatched before
  *   core's grant_type validation would reject the URNs.
+ * - wagDraft02: experimental, disabled by default. When true, the token endpoint
+ *   accepts a Workload Authorization Grant (draft-carleton-workload-authz-grant-02)
+ *   on the `urn:ietf:params:oauth:grant-type:jwt-bearer` grant via
+ *   `@maronn-openid-connect/experimental/wag-draft-02`: an assertion of
+ *   typ `oauth-wag+jwt` signed by a registered Workload Identity Provider is
+ *   exchanged for an access token of the Agent it names. The block is
+ *   dispatched before client authentication, since the grant requires none.
  * - ciba: experimental, disabled by default. When true, the OP additionally
  *   serves the backchannel authentication endpoint
  *   (POST /backchannel_authentication), the authentication device UI (/ciba,
@@ -414,6 +432,7 @@ export interface OidcFeatureConfig {
   jarm: boolean;
   deviceAuthorizationGrant: boolean;
   idJag: boolean;
+  wagDraft02: boolean;
   ciba: boolean;
   jwtIntrospectionResponse: boolean;
   rpInitiatedLogout: boolean;
@@ -443,6 +462,7 @@ const EXPERIMENTAL_FEATURE_KEYS: Record<ExperimentalFeatureName, keyof OidcFeatu
   jarm: 'jarm',
   'device-authorization-grant': 'deviceAuthorizationGrant',
   'id-jag': 'idJag',
+  'wag-draft-02': 'wagDraft02',
   ciba: 'ciba',
   'jwt-introspection-response': 'jwtIntrospectionResponse',
   'rp-initiated-logout': 'rpInitiatedLogout',
@@ -475,6 +495,7 @@ export const DEFAULT_FEATURES: OidcFeatureConfig = {
   jarm: false,
   deviceAuthorizationGrant: false,
   idJag: false,
+  wagDraft02: false,
   ciba: false,
   jwtIntrospectionResponse: false,
   rpInitiatedLogout: false,

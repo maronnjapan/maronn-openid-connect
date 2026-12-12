@@ -49,6 +49,11 @@ describe('featureKey', () => {
     expect(featureKey('refresh-token')).toBe('refreshToken');
     expect(featureKey('pkce')).toBe('pkce');
   });
+
+  // The id of a feature that follows one revision of a draft ends in the number of the revision.
+  it('should drop the hyphen before a digit', () => {
+    expect(featureKey('wag-draft-02')).toBe('wagDraft02');
+  });
 });
 
 describe('generatedWhen', () => {

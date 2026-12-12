@@ -12,6 +12,7 @@ import { createDatabase, createProviderStores, registerClient } from './oidc-pro
 import { registerDevelopmentUsers } from './oidc-provider/development.js';
 import { idJagConfig } from './oidc-provider/features/id-jag/config.js';
 import { rpInitiatedLogoutConfig } from './oidc-provider/features/rp-initiated-logout/config.js';
+import { wagDraft02Config } from './oidc-provider/features/wag-draft-02/config.js';
 import { createOperatorApp } from './operator.js';
 import {
   createRotatingSigningKeyProvider,
@@ -25,6 +26,7 @@ import {
   readRegisteredClients,
   readServerAddress,
   readSigningKey,
+  readWagDraft02Registrations,
   type Environment,
 } from './settings.js';
 
@@ -45,6 +47,7 @@ export async function createServerApp(env: Environment): Promise<Hono> {
     rpInitiatedLogoutConfig.postLogoutRedirectUris = postLogoutRedirectUris;
   }
   applyCrossAppAccess(env, db);
+  applyWagDraft02(env);
 
   const app = new Hono();
   app.get('/', (c) => c.text('maronn-openid-connect Hono app'));
@@ -115,5 +118,23 @@ function applyCrossAppAccess(env: Environment, db: ReturnType<typeof createDatab
       }
       return defaultResolver === undefined ? null : defaultResolver(input);
     };
+  }
+}
+
+/**
+ * Register the Workload Identity Providers of WAG_DRAFT_02_REGISTRATIONS_JSON
+ * (EXPERIMENTAL, draft-carleton-workload-authz-grant-02), each with a policy
+ * that grants every Agent of the provider the scopes and the resources the
+ * variable names, whatever the claims of its assertion (draft-02 §6.2). With
+ * the variable unset the fail-safe default of features/wag-draft-02/config.ts
+ * stays: no Workload Authorization Grant is accepted.
+ */
+function applyWagDraft02(env: Environment): void {
+  const registrations = readWagDraft02Registrations(env);
+  if (registrations.length > 0) {
+    wagDraft02Config.registrations = registrations.map(({ permissions, ...registration }) => ({
+      ...registration,
+      permissions: () => permissions,
+    }));
   }
 }

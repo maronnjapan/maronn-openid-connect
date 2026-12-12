@@ -4,6 +4,8 @@ import {
   DEFAULT_FEATURES,
   EXPERIMENTAL_FEATURES,
   EXTENSION_FEATURES,
+  enabledFeatureIds,
+  featureKeyOf,
   resolveFeatures,
 } from '../registry.js';
 
@@ -31,6 +33,7 @@ describe('EXPERIMENTAL_FEATURES', () => {
       'jarm',
       'device-authorization-grant',
       'id-jag',
+      'wag-draft-02',
       'ciba',
       'jwt-introspection-response',
       'rp-initiated-logout',
@@ -62,6 +65,7 @@ describe('DEFAULT_FEATURES', () => {
       jarm: false,
       deviceAuthorizationGrant: false,
       idJag: false,
+      wagDraft02: false,
       ciba: false,
       jwtIntrospectionResponse: false,
       rpInitiatedLogout: false,
@@ -91,6 +95,7 @@ describe('resolveFeatures', () => {
         jarm: false,
         deviceAuthorizationGrant: false,
         idJag: false,
+        wagDraft02: false,
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
@@ -119,6 +124,7 @@ describe('resolveFeatures', () => {
         jarm: false,
         deviceAuthorizationGrant: false,
         idJag: false,
+        wagDraft02: false,
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
@@ -147,6 +153,7 @@ describe('resolveFeatures', () => {
         jarm: false,
         deviceAuthorizationGrant: false,
         idJag: false,
+        wagDraft02: false,
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
@@ -179,6 +186,7 @@ describe('resolveFeatures', () => {
         jarm: false,
         deviceAuthorizationGrant: false,
         idJag: false,
+        wagDraft02: false,
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
@@ -205,6 +213,7 @@ describe('resolveFeatures', () => {
         jarm: false,
         deviceAuthorizationGrant: false,
         idJag: false,
+        wagDraft02: false,
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
@@ -224,6 +233,7 @@ describe('resolveFeatures', () => {
             'jarm',
             'device-authorization-grant',
             'id-jag',
+            'wag-draft-02',
             'ciba',
             'jwt-introspection-response',
             'rp-initiated-logout',
@@ -248,6 +258,7 @@ describe('resolveFeatures', () => {
         jarm: true,
         deviceAuthorizationGrant: true,
         idJag: true,
+        wagDraft02: true,
         ciba: true,
         jwtIntrospectionResponse: true,
         rpInitiatedLogout: true,
@@ -274,6 +285,7 @@ describe('resolveFeatures', () => {
         jarm: false,
         deviceAuthorizationGrant: false,
         idJag: false,
+        wagDraft02: false,
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
@@ -323,5 +335,30 @@ describe('resolveFeatures', () => {
     expect(() => resolveFeatures({ enable: ['transaction-binding'] })).toThrow(
       'Unknown feature: "transaction-binding".',
     );
+  });
+});
+
+describe('featureKeyOf', () => {
+  it('should turn a feature id into its OidcFeatureConfig key', () => {
+    expect([featureKeyOf('pkce'), featureKeyOf('refresh-token'), featureKeyOf('device-authorization-grant')]).toEqual([
+      'pkce',
+      'refreshToken',
+      'deviceAuthorizationGrant',
+    ]);
+  });
+
+  // The id of a feature that follows one revision of a draft ends in the number of the revision.
+  it('should drop the hyphen before a digit', () => {
+    expect(featureKeyOf('wag-draft-02')).toBe('wagDraft02');
+  });
+});
+
+describe('enabledFeatureIds', () => {
+  it('should list a feature whose id ends in a number when its key is on', () => {
+    expect(enabledFeatureIds({ ...DEFAULT_FEATURES, wagDraft02: true })).toContain('wag-draft-02');
+  });
+
+  it('should leave the experimental features out by default', () => {
+    expect(enabledFeatureIds(DEFAULT_FEATURES)).toEqual([...AVAILABLE_FEATURES]);
   });
 });

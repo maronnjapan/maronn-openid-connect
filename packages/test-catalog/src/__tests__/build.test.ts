@@ -401,4 +401,15 @@ describe('feature outline', () => {
     expect(outline.endpoints[1]?.steps[0]?.feature).toBe('refresh-token');
     expect(outline.functions[AUTH]?.feature).toBe('refresh-token');
   });
+
+  // The key of a feature whose id ends in a number (wag-draft-02) drops the hyphen before the digit.
+  it('should normalize the feature key of an id that ends in a number', () => {
+    const data = structuredClone(DATA);
+    data.features = [{ id: 'wag-draft-02', tier: 'experimental', summary: '', enabled: false, flag: '--enable wag-draft-02', endpoints: [], packages: [] }];
+    const endpoint = data.flows.hono?.endpoints[1];
+    if (endpoint === undefined) throw new Error('missing endpoint');
+    (endpoint.steps[0] as NonNullable<typeof endpoint.steps[0]>).feature = 'wagDraft02';
+    const outline = outlineOf(data, joinTests([], data, ASPECTS, false), [AUTH]);
+    expect(outline.endpoints[1]?.steps[0]?.feature).toBe('wag-draft-02');
+  });
 });

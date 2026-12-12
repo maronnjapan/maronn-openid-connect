@@ -82,6 +82,10 @@ export default defineConfig({
             },
             { label: 'Cross-App Access / ID-JAG', slug: 'experimental/id-jag' },
             {
+              label: 'Workload Authorization Grant (draft-02)',
+              slug: 'experimental/wag-draft-02',
+            },
+            {
               label: 'Dynamic Client Registration (RFC 7591)',
               slug: 'experimental/dynamic-client-registration',
             },

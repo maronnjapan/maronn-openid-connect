@@ -1,5 +1,7 @@
+import type { Jwk } from '@maronn-openid-connect/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../test-support/context.js';
+import { signTestJwt } from '../../../test-support/extensions.js';
 import { rs256Key, staticKeyProvider } from '../../../test-support/keys.js';
 import {
   AUTH_TIME,
@@ -19,6 +21,7 @@ import type { ClientRegistration, ProviderConfig } from '../../config.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from '../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
+import { wagDraft02Config } from '../../features/wag-draft-02/config.js';
 
 // RFC 7636 §4.1 / §4.2: a 46-character verifier and its S256 challenge.
 const CODE_VERIFIER = 'verifier-0123456789-abcdefghijklmnopqrstuvwxyz';
@@ -68,7 +71,17 @@ async function provider(
   const exchangeCode = () =>
     post({ grant_type: 'authorization_code', code: 'code-1', redirect_uri: REDIRECT_URI, code_verifier: CODE_VERIFIER });
   const refresh = (refreshToken: string) => post({ grant_type: 'refresh_token', refresh_token: refreshToken });
-  return { app, stores, post, exchangeCode, refresh };
+  /** A token request without client authentication, or with the given Authorization header. */
+  const postWithoutClient = (fields: Record<string, string>, authorization?: string) =>
+    app.request(`${TEST_ISSUER}/token`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        ...(authorization === undefined ? {} : { Authorization: authorization }),
+      },
+      body: new URLSearchParams(fields).toString(),
+    });
+  return { app, stores, post, postWithoutClient, exchangeCode, refresh };
 }
 
 describe('tokenApp', () => {
@@ -414,6 +427,136 @@ describe('tokenApp', () => {
         error: 'invalid_grant',
         error_description: 'The authentication session bound to this refresh token has ended',
       });
+    });
+  });
+
+  // WAG draft-02 §5: the wag-draft-02 feature answers the jwt-bearer grant of a Workload
+  // Authorization Grant before client authentication, and right after it for a request that
+  // presents client credentials.
+  describe('jwt-bearer grant of a Workload Authorization Grant (wag-draft-02)', () => {
+    const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
+    const WIDP = 'https://acme.agents.platform.example';
+    const RESOURCE = 'https://tickets.saas.example';
+    const wagDefaults = { ...wagDraft02Config };
+
+    afterEach(() => {
+      Object.assign(wagDraft02Config, wagDefaults);
+    });
+
+    /** Register the Workload Identity Provider and return an assertion it signed for one Agent. */
+    async function wagOf(claims: Record<string, unknown> = {}, typ = 'oauth-wag+jwt'): Promise<string> {
+      const key = await rs256Key('widp-key');
+      wagDraft02Config.registrations = [
+        {
+          id: 'acme',
+          issuer: WIDP,
+          jwks: { keys: [key.publicJwk as Jwk] },
+          permissions: () => ({ scopes: ['tickets:read'], resources: [RESOURCE] }),
+        },
+      ];
+      return signTestJwt(
+        key,
+        { iss: WIDP, sub: 'agent/7f3d9as3', aud: TEST_ISSUER, exp: NOW + 300, iat: NOW, jti: 'wag-1', scope: 'tickets:read', ...claims },
+        { typ },
+      );
+    }
+
+    // WAG draft-02 §5: the Agent MAY make the token request without client authentication.
+    it('should answer an access token for the Agent to a request without client authentication', async () => {
+      const { stores, postWithoutClient } = await provider(['openid']);
+      const assertion = await wagOf();
+
+      const response = await postWithoutClient({ grant_type: JWT_BEARER, assertion, resource: RESOURCE });
+      const { access_token: accessToken, ...body } = (await response.json()) as TokenResponseBody;
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      // WAG draft-02 §5: no refresh token; the token ends when the assertion stops being acceptable.
+      expect(body).toEqual({ token_type: 'Bearer', expires_in: 360, scope: 'tickets:read' });
+      expect(decodeJwt(accessToken).payload).toMatchObject({
+        iss: TEST_ISSUER,
+        sub: 'acme:agent/7f3d9as3',
+        client_id: 'acme:agent/7f3d9as3',
+        aud: [RESOURCE],
+        scope: 'tickets:read',
+      });
+      expect(await stores.accessTokenStore.get(accessToken)).toMatchObject({
+        sub: 'acme:agent/7f3d9as3',
+        clientId: 'acme:agent/7f3d9as3',
+        audience: [RESOURCE],
+      });
+    });
+
+    // WAG draft-02 §7: the error says who must act.
+    it('should answer invalid_grant in the OAuth error format to an assertion of an issuer that is not registered', async () => {
+      const { postWithoutClient } = await provider(['openid']);
+      const assertion = await wagOf({ iss: 'https://unknown.platform.example' });
+
+      const response = await postWithoutClient({ grant_type: JWT_BEARER, assertion, resource: RESOURCE });
+
+      expect(response.status).toBe(400);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(await response.json()).toEqual({
+        error: 'invalid_grant',
+        error_description:
+          'An administrator of the authorization server must act: no Workload Identity Provider registration matches the assertion',
+      });
+    });
+
+    // RFC 7523 §3.1: client credentials that are present MUST be validated.
+    it('should answer 401 invalid_client to a Workload Authorization Grant sent with wrong client credentials', async () => {
+      const { post } = await provider(['openid']);
+      const assertion = await wagOf();
+
+      const response = await post({ grant_type: JWT_BEARER, assertion, resource: RESOURCE }, 'wrong-secret');
+
+      expect(response.status).toBe(401);
+      expect(((await response.json()) as { error: string }).error).toBe('invalid_client');
+    });
+
+    // WAG draft-02 §4 / §5: the token names the Agent, not the client that authenticated. The grant types the
+    // client registered are not consulted: no client is registered per Agent.
+    it('should answer an access token for the Agent to a Workload Authorization Grant sent with valid client credentials', async () => {
+      const { post } = await provider(['openid']);
+      const assertion = await wagOf();
+
+      const response = await post({ grant_type: JWT_BEARER, assertion, resource: RESOURCE });
+      const { access_token: accessToken, ...body } = (await response.json()) as TokenResponseBody;
+
+      expect(response.status).toBe(200);
+      expect(body).toEqual({ token_type: 'Bearer', expires_in: 360, scope: 'tickets:read' });
+      expect(decodeJwt(accessToken).payload).toMatchObject({ sub: 'acme:agent/7f3d9as3', client_id: 'acme:agent/7f3d9as3' });
+    });
+
+    // WAG draft-02 §7: a request that passed client authentication gets the same error of the grant.
+    it('should answer invalid_grant to a Workload Authorization Grant of an issuer that is not registered, sent with valid client credentials', async () => {
+      const { post } = await provider(['openid']);
+      const assertion = await wagOf({ iss: 'https://unknown.platform.example' });
+
+      const response = await post({ grant_type: JWT_BEARER, assertion, resource: RESOURCE });
+
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as { error: string }).error).toBe('invalid_grant');
+    });
+
+    // The ID-JAG uses the same grant type: its assertion goes on to client authentication and the id-jag feature.
+    it('should leave a jwt-bearer assertion of another typ to client authentication and the id-jag feature', async () => {
+      const { postWithoutClient } = await provider(['openid']);
+      const assertion = await wagOf({}, 'oauth-id-jag+jwt');
+
+      const response = await postWithoutClient({ grant_type: JWT_BEARER, assertion, resource: RESOURCE });
+
+      expect(response.status).toBe(401);
+      expect(((await response.json()) as { error: string }).error).toBe('invalid_client');
+    });
+
+    // The grants answered after client authentication are not affected by the block before it.
+    it('should still require client authentication for the other grants', async () => {
+      const { postWithoutClient } = await provider(['openid']);
+
+      const response = await postWithoutClient({ grant_type: 'client_credentials' });
+
+      expect(response.status).toBe(401);
     });
   });
 });

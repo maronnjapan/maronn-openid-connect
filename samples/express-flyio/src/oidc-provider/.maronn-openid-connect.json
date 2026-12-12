@@ -16,6 +16,7 @@
     "jarm": false,
     "deviceAuthorizationGrant": true,
     "idJag": false,
+    "wagDraft02": false,
     "ciba": true,
     "jwtIntrospectionResponse": false,
     "rpInitiatedLogout": false,

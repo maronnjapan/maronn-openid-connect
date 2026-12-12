@@ -310,7 +310,7 @@ export function outlineOf(data: MapData, joined: Joined, frames: Iterable<string
 
 /** Resolve a feature key of endpoint metadata to its CLI marker id. */
 function featureId(data: MapData, key: string): string {
-  return data.features?.find((feature) => feature.id === key || feature.id.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase()) === key)?.id ?? key;
+  return data.features?.find((feature) => feature.id === key || feature.id.replace(/-([a-z0-9])/g, (_match, letter: string) => letter.toUpperCase()) === key)?.id ?? key;
 }
 
 /**

@@ -12,6 +12,8 @@ import { defineEndpoint } from '../step.js';
  * mTLS の機能があれば、`tls_client_certificate_bound_access_tokens` を登録したクライアントのアクセストークンと、そのクライアントがパブリッククライアントのときのリフレッシュトークンを、リクエストのクライアント証明書に束縛する。
  * 証明書に束縛したリフレッシュトークンは、同じ証明書を提示したリクエストだけが使える（ほかのリクエストは 400 の `invalid_grant`）。
  * 設定が送信者制約のあるアクセストークンだけを発行するよう求めるとき（`requireSenderConstrainedAccessTokens`）は、DPoP の鍵にもクライアント証明書にも束縛できないリクエストを 400 の `invalid_request` で拒否する。
+ * WAG（draft-02）の機能があれば、`jwt-bearer` グラントで提示された Workload Authorization Grant（`typ` が `oauth-wag+jwt` のアサーション）を、クライアントを認証する前に検証し、登録した Workload Identity Provider が名指しした Agent のアクセストークンで応答する。
+ * クライアントの資格情報を送ったリクエストの Workload Authorization Grant は、クライアントを認証した後に検証し、同じアクセストークンで応答する。
  * 失敗したときは OAuth のエラーレスポンスで応答し、トークンレスポンスにもエラーレスポンスにも `Cache-Control: no-store` を付ける。
  *
  * @spec OIDC Core 1.0 §3.1.3

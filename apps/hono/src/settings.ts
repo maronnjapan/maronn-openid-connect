@@ -12,7 +12,9 @@ import {
   type SigningKey,
   type SigningKeyProvider,
 } from '@maronn-openid-connect/core';
+import type { WagDraft02Permissions } from '@maronn-openid-connect/experimental/wag-draft-02';
 import type { ClientRegistration, ProviderConfig } from './oidc-provider/config.js';
+import type { WagDraft02RegistrationConfig } from './oidc-provider/features/wag-draft-02/config.js';
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -193,6 +195,52 @@ export function readCrossAppAccess(env: Environment): {
     allowActorTokens: env['XAA_ALLOW_ACTOR_TOKENS'] === '1',
     ...(env['XAA_ACTOR_TOKEN_RESOLVER'] === 'access-token' ? { actorTokenResolver: 'access-token' as const } : {}),
   };
+}
+
+/**
+ * A Workload Identity Provider registration as WAG_DRAFT_02_REGISTRATIONS_JSON
+ * writes it: the registration of features/wag-draft-02/config.ts, with the
+ * scopes and the resources its policy grants every Agent instead of a
+ * function (draft-carleton-workload-authz-grant-02 §6.2).
+ */
+export type WagDraft02RegistrationSetting = Omit<WagDraft02RegistrationConfig, 'permissions'> & {
+  permissions: WagDraft02Permissions;
+};
+
+/** Whether a value is an array of strings. */
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+}
+
+/**
+ * Read the Workload Identity Providers of WAG_DRAFT_02_REGISTRATIONS_JSON, a
+ * JSON array of WagDraft02RegistrationSetting (EXPERIMENTAL, Workload
+ * Authorization Grant, draft-carleton-workload-authz-grant-02), so a
+ * deployment of the app (the map's OP among them) accepts the grants of one
+ * without code. A policy that reads the claims of the assertion (draft-02
+ * §6.2) is code: set wagDraft02Config.registrations instead. An unset variable
+ * gives no registration, and the fail-safe default of
+ * features/wag-draft-02/config.ts stays: every grant is rejected. A
+ * registration without the scopes and the resources of its policy stops the
+ * app instead of being half-read; the rest of a registration is checked by the
+ * token endpoint, as one set in code is.
+ */
+export function readWagDraft02Registrations(env: Environment): WagDraft02RegistrationSetting[] {
+  const encoded = env['WAG_DRAFT_02_REGISTRATIONS_JSON'];
+  if (!encoded) return [];
+  const registrations: unknown = JSON.parse(encoded);
+  if (!Array.isArray(registrations)) {
+    throw new Error('WAG_DRAFT_02_REGISTRATIONS_JSON must be a JSON array of registrations');
+  }
+  for (const registration of registrations as Array<Partial<WagDraft02RegistrationSetting> | null>) {
+    const permissions = registration?.permissions;
+    if (!isStringArray(permissions?.scopes) || !isStringArray(permissions?.resources)) {
+      throw new Error(
+        `WAG_DRAFT_02_REGISTRATIONS_JSON: the registration "${registration?.id ?? ''}" must have permissions with the scopes and the resources as arrays of strings`,
+      );
+    }
+  }
+  return registrations as WagDraft02RegistrationSetting[];
 }
 
 /**

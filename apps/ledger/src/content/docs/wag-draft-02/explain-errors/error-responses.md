@@ -1,10 +1,12 @@
 ---
 title: "WAG のトークンリクエストが失敗したときの説明"
+description: WAG のトークンリクエストが失敗したときに、error_description に誰が対処すべきかを書き分け、設定したリンクを error_uri に入れるか。
 status: implemented
 assessment: needs-choice
 specs:
   - WAG draft-02 §7
   - WAG draft-02 §10
+focus: [error]
 tests:
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › WagDraft02Error › should start the description of an administrator error with who must act'
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › WagDraft02Error › should start the description of a platform error with who must act'
@@ -15,7 +17,29 @@ tests:
   - 'apps/hono/src/oidc-provider/endpoints/token/pipeline.test.ts › tokenApp › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should answer invalid_grant in the OAuth error format to an assertion of an issuer that is not registered'
   - 'apps/nextjs/src/app/token/route.test.ts › POST /token › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should answer invalid_grant in the OAuth error format to an assertion of an issuer that is not registered'
 agreed: { on: 2026-12-10, how: individual, where: chat, timing: before, chose: 案 A }
+prs: [304]
 ---
+
+## このページを読む目的
+
+WAG のトークンリクエストが失敗したときに、エラーレスポンスで何を伝えるかを決めたページです。
+誰が対処すべきかを書き分けることと、そうするとレスポンスから分かってしまうことを、両方残します。
+
+## 判断してほしいこと
+
+このケースは、実装の前に「案 A」で合意しています。
+残っている判断はありません。
+読み返して、次の点が合意したときの理解と合っているかを確かめてください。
+
+- `error_description` を、認可サーバーの管理者が対処すべきときは `An administrator of the authorization server must act:` で、プラットフォームが対処すべきときは `The platform must act:` で始める。
+- 設定の `errorUris` に対処すべき側のリンクがあれば、`error_uri` に入れる。既定では入れない。
+- 書き分けるので、レスポンスから、この OP がどの発行者を信頼しているかが分かる。
+
+## いま見ているところ
+
+図の「400 のエラーを返す」です。
+[方針 5](../) の 2 つの手順、エラーの型 `WagDraft02Error` が対処すべき側を持つことと、引き換えの関数がそれを OAuth のエラーレスポンスにすることから出てきた検討です。
+どの失敗をどちらの側にするかは、エラーを投げる検証の関数が決めます。
 
 ## したこと
 
@@ -30,6 +54,13 @@ WAG のトークンリクエストが失敗したとき、`error_description` �
 
 ## 根拠
 
+実装しているのは、WAG のトークンリクエストが失敗したときに、エラーレスポンスで何を伝えるかです。
+これを決めるには、仕様で 3 つのことを確かめる必要がありました。
+`error_description` に何を書くか、`error_uri` を入れるか、書き分けると何が分かってしまうかです。
+
+**なぜこの条文を引くか**：エラーレスポンスを定めるのは、draft-02 §7 です。
+まず、`error_description` に書くことを確かめます。
+
 > When a token request fails, the Authorization Server SHOULD indicate
 > in error_description ([RFC6749], Section 5.2) who must act: an
 > administrator of the Authorization Server, if the Workload Identity
@@ -38,11 +69,21 @@ WAG のトークンリクエストが失敗したとき、`error_description` �
 >
 > — WAG draft-02 §7
 
+**この条文から決まること**：誰が対処すべきか（認可サーバーの管理者か、プラットフォームか）を `error_description` で示すことは SHOULD です。
+どちらに当たるかの分け方も、ここに書かれています。
+
+**なぜこの条文を引くか**：同じ §7 は、対処のためのリンクについても書いています。
+
 > When an action can be
 > taken to resolve the issue, the Authorization Server SHOULD include a
 > link in error_uri.
 >
 > — WAG draft-02 §7
+
+**この条文から決まること**：対処できるときに `error_uri` にリンクを入れることも、SHOULD です。
+どのリンクを入れるかは、書かれていません。
+
+**なぜこの条文を引くか**：一方、セキュリティの考慮を書いた §10 は、エラーレスポンスが伝えてしまうことを注意しています。
 
 > Error responses (Section 7) tell any presenter which Workload
 > Identity Providers an Authorization Server trusts, and error_uri
@@ -50,7 +91,13 @@ WAG のトークンリクエストが失敗したとき、`error_description` �
 >
 > — WAG draft-02 §10
 
-誰が対処すべきかを書くことは SHOULD です。§10 は、そうすると信頼している発行者が提示者に分かることを注意しています。ID-JAG の機能は、同じ理由で二つの失敗を一つの固定の文言にしています。どちらを取るかに選ぶ余地がありました。
+**この条文から決まること**：§7 のとおりに書き分けると、どの Workload Identity Provider を信頼しているかが、どの提示者にも分かります。
+`error_uri` のリンクも、認証していない提示者に渡ります。
+§10 は、これを禁じてはおらず、性質として注意しています。
+
+引いた条文を合わせて読むと、書き分けることは SHOULD ですが、§10 が注意する性質を避けるために書き分けない形も、SHOULD から外れることを受け入れれば取れます。
+ID-JAG の機能は、同じ理由で二つの失敗を一つの固定の文言にしています。
+どちらを取るかに、選ぶ余地がありました。
 
 ## 比べた案
 
@@ -68,3 +115,4 @@ experimental パッケージのテストと、apps/hono の `redeemPresentedWagD
 ## 経緯
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
+- 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「失敗の説明に、誰が対処すべきかを書く」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。

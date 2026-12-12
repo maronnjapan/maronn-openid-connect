@@ -1,10 +1,12 @@
 ---
 title: "登録の方針が許可していない scope を求められたとき"
+description: 登録の方針が許可していないスコープを求められたときに、許可している分だけを発行するか、invalid_scope で拒否するか。
 status: implemented
 assessment: needs-choice
 specs:
   - WAG draft-02 §5.1
   - WAG draft-02 §7
+focus: [permissions]
 tests:
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › resolveWagDraft02Scope › should grant the asserted scopes when the request names none'
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › resolveWagDraft02Scope › should narrow the asserted scopes to the requested ones'
@@ -18,7 +20,29 @@ tests:
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Permissions › should reject a scope parameter the assertion does not assert with invalid_scope'
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Access token › should issue an access token without a scope when neither the assertion nor the request names one'
 agreed: { on: 2026-12-10, how: individual, where: chat, timing: before, chose: 案 A }
+prs: [304]
 ---
+
+## このページを読む目的
+
+Agent が、登録の方針の許可していないスコープを求めたときに、OP が何をするかを決めたページです。
+アサーションの `scope` クレームと、トークンリクエストの `scope` パラメータから、発行するスコープを決める順序も残します。
+
+## 判断してほしいこと
+
+このケースは、実装の前に「案 A」で合意しています。
+残っている判断はありません。
+読み返して、次の点が合意したときの理解と合っているかを確かめてください。
+
+- 求められたスコープに、方針が許可していない値が一つでもあれば、`invalid_scope` で拒否する。一部だけを付けて発行しない。
+- トークンリクエストの `scope` は、アサーションの `scope` の一部に絞るときに使え、アサーションにない値があれば `invalid_scope` で拒否する。
+
+## いま見ているところ
+
+図の「登録の方針で、リソースとスコープを決める」です。
+[方針 3](../) の「スコープを決める」で示した `resolveWagDraft02Scope()` から出てきた検討です。
+この関数は、アサーションの `scope` クレーム、リクエストの `scope` パラメータ、方針が許可したスコープの 3 つを受け取ります。
+リソースの扱いは、[resource パラメータのないトークンリクエスト](../request-without-resource/) で扱います。
 
 ## したこと
 
@@ -30,11 +54,23 @@ agreed: { on: 2026-12-10, how: individual, where: chat, timing: before, chose: �
 
 ## 根拠
 
+実装しているのは、方針が許可していないスコープを求められたときの扱いです。
+これを決めるには、仕様で 2 つのことを確かめる必要がありました。
+求められたスコープの一部だけを発行してよいかと、許可していないスコープをどのエラーで拒否するかです。
+
+**なぜこの条文を引くか**：アサーションの `scope` クレームを定める draft-02 §5.1 は、そのうちどれを発行するかも書いています。
+
 > The Authorization Server
 > decides under its own policy which of them to grant, and MAY grant
 > a subset ([IDJAG], Section 4.4.1).
 >
 > — WAG draft-02 §5.1
+
+**この条文から決まること**：どのスコープを発行するかは、認可サーバーが自分の方針で決めます。
+求められたスコープの一部だけを発行することは MAY です。
+
+**なぜこの条文を引くか**：次に、権限がないときのエラーを確かめます。
+エラーレスポンスを定めるのは §7 です。
 
 > a missing permission yields
 > invalid_scope or invalid_target ([RFC8707]) where a specific scope or
@@ -42,7 +78,11 @@ agreed: { on: 2026-12-10, how: individual, where: chat, timing: before, chose: �
 >
 > — WAG draft-02 §7
 
-許可していないスコープを求められたときに、許可している分だけを発行するか（MAY）、`invalid_scope` で拒否するかは、仕様がどちらも認めています。そこに選ぶ余地がありました。
+**この条文から決まること**：特定のスコープを拒否するときのエラーは `invalid_scope` です。
+一部だけを発行するときは拒否しないので、この条文は当たりません。
+
+引いた 2 つの条文を合わせて読むと、許可していないスコープを求められたときに、許可している分だけを発行することも、`invalid_scope` で拒否することも、仕様に沿います。
+どちらを取るかに、選ぶ余地がありました。
 
 ## 比べた案
 
@@ -60,3 +100,4 @@ experimental パッケージのテストと、apps/hono の `redeemPresentedWagD
 ## 経緯
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
+- 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「登録の方針で、Agent に許可するリソースとスコープを決める」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。

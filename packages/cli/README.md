@@ -587,7 +587,7 @@ FAPI 2.0 Security Profile §5.3.2.1 が認可サーバーに求める振る舞�
 | 設定 | `true` にしたときの振る舞い |
 |---|---|
 | `requireIssuerAsClientAssertionAudience` | クライアントアサーションの `aud` が issuer と同じ文字列のときだけ受け付ける。エンドポイントの URL、その mTLS 用の別名、配列（issuer だけを入れた配列も含む）は `invalid_client` で拒否する。クライアントを認証するすべてのエンドポイントに効く |
-| `requireSenderConstrainedAccessTokens` | トークンエンドポイントは、発行するアクセストークンを DPoP の鍵にもクライアント証明書にも束縛できないリクエストを、どのグラントでも 400 の `invalid_request` で拒否する（`[require-sender-constraint]`）。認可エンドポイントは `token` を含む `response_type` を `unsupported_response_type` で拒否し、Discovery の `response_types_supported` と、動的クライアント登録が受け付ける `response_types` からも外す。発行済みの束縛の無いアクセストークンは、期限が切れるまで使える。`dpop` も `mtls` も有効にしていない OP では、トークンを発行できなくなる |
+| `requireSenderConstrainedAccessTokens` | トークンエンドポイントは、発行するアクセストークンを DPoP の鍵にもクライアント証明書にも束縛できないリクエストを、どのグラントでも 400 の `invalid_request` で拒否する（`[require-sender-constraint]`）。認可エンドポイントは `token` を含む `response_type` を `unsupported_response_type` で拒否し、Discovery の `response_types_supported` と、動的クライアント登録が受け付ける `response_types` からも外す。発行済みの束縛の無いアクセストークンは、期限が切れるまで使える。`dpop` も `mtls` も有効にしていない OP では、トークンを発行できなくなる。実験的な機能 `wag-draft-02` の Workload Authorization Grant は、発行するトークンがいつも束縛の無い `Bearer` なので、この設定が `true` の OP では、その機能のブロックが 400 の `invalid_request` で拒否する |
 | `requireConfidentialClients` | パブリッククライアント（`token_endpoint_auth_method` が `none`）を受け付けない。動的クライアント登録は `none` の登録を 400 の `invalid_client_metadata` で拒否し、Discovery は `token_endpoint_auth_methods_supported` に `none` を出さない。登録済みのパブリッククライアントのリクエストは、クライアントを認証するエンドポイントでは `invalid_client`、認可エンドポイントでは `unauthorized_client` で拒否する |
 
 Hono・Express・Fastify では `createApp()` / `applyOidc()` の `config` に、Next.js では `_oidc-provider/provider.ts` の `options.config` に書く。

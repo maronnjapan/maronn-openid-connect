@@ -9,7 +9,7 @@
 **`ProviderConfig` の設定（FAPI 2.0 Security Profile §5.3.2.1）**
 
 - `requireIssuerAsClientAssertionAudience`。`true` にすると、クライアントアサーションの `aud` が issuer と同じ文字列のときだけ受け付ける。エンドポイントの URL、その mTLS 用の別名、配列（issuer だけを入れた配列も含む）は `invalid_client` で拒否する。
-- `requireSenderConstrainedAccessTokens`。`true` にすると、トークンエンドポイントは、発行するアクセストークンを DPoP の鍵にもクライアント証明書にも束縛できないリクエストを、どのグラントでも 400 の `invalid_request` で拒否する。認可エンドポイントは `token` を含む `response_type` を `unsupported_response_type` で拒否し、Discovery の `response_types_supported` と、動的クライアント登録が受け付ける `response_types` からも外す。
+- `requireSenderConstrainedAccessTokens`。`true` にすると、トークンエンドポイントは、発行するアクセストークンを DPoP の鍵にもクライアント証明書にも束縛できないリクエストを、どのグラントでも 400 の `invalid_request` で拒否する。認可エンドポイントは `token` を含む `response_type` を `unsupported_response_type` で拒否し、Discovery の `response_types_supported` と、動的クライアント登録が受け付ける `response_types` からも外す。実験的な機能 `wag-draft-02` の Workload Authorization Grant は、発行するトークンがいつも束縛の無い `Bearer` なので、この設定が `true` の OP では 400 の `invalid_request` で拒否する。
 - `requireConfidentialClients`。`true` にすると、`token_endpoint_auth_method` が `none` のクライアントを受け付けない。動的クライアント登録は `none` の登録を 400 の `invalid_client_metadata` で拒否し、Discovery は `token_endpoint_auth_methods_supported` に `none` を出さない。登録済みのパブリッククライアントのリクエストは、クライアントを認証するエンドポイントでは `invalid_client`、認可エンドポイントでは `unauthorized_client` で拒否する。
 - `mtlsEndpointAliases`。クライアントが直接呼ぶエンドポイントの mTLS 用の別名（RFC 8705 §5）。設定すると、クライアントアサーションの `aud` と DPoP proof の `htu` の確認が、別名の URL も受け付ける。Discovery の `mtls_endpoint_aliases` に出すのは、`mtls` を有効にした OP だけである。
 

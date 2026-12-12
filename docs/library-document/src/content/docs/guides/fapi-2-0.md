@@ -36,7 +36,7 @@ OIDC Core 1.0 §9 は、`aud` をトークンエンドポイントの URL にす
 
 `requireSenderConstrainedAccessTokens: true` にすると、発行するアクセストークンを DPoP の鍵にもクライアント証明書にも束縛できないリクエストを拒否します（FAPI 2.0 Security Profile §5.3.2.1）。
 
-- **トークンエンドポイント**：束縛の決まらなかったリクエストを、400 の `invalid_request` で拒否します。グラントの種類によらず効きます。
+- **トークンエンドポイント**：束縛の決まらなかったリクエストを、400 の `invalid_request` で拒否します。グラントの種類によらず効きます。実験的な機能 [`wag-draft-02`](../../experimental/wag-draft-02/) の Workload Authorization Grant は、発行するアクセストークンがいつも束縛の無い `Bearer` なので、DPoP proof や証明書を付けても拒否します。
 - **認可エンドポイント**：`token` を含む `response_type`（`id_token token`、`code token`、`code id_token token`）を、`unsupported_response_type` で拒否します。認可エンドポイントから返すアクセストークンは、束縛できないためです。
 - **Discovery**：`response_types_supported` に、`token` を含むものを出しません。
 - **動的クライアント登録**：`token` を含む `response_types` の登録を、400 の `invalid_client_metadata` で拒否します。

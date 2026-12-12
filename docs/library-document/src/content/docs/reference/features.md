@@ -179,7 +179,7 @@ CLI 生成コードの `ProviderConfig` で設定できる項目です。
 | `allowNonPkceAuthorizationCodeFlow` | `false` | confidential client の非 PKCE フローを許可（conformance 互換モード） |
 | `requireOpenIdScope` | `false` | `true` にすると、`scope` に `openid` のない認可リクエストを `invalid_scope` で拒否する（OpenID Connect のリクエストだけを受け付ける）。既定では OAuth 2.0 のリクエストとして受け付ける |
 | `requireIssuerAsClientAssertionAudience` | `false` | `true` にすると、クライアントアサーションの `aud` に issuer の文字列だけを受け付け、エンドポイントの URL と配列を `invalid_client` で拒否する（FAPI 2.0 Security Profile §5.3.2.1） |
-| `requireSenderConstrainedAccessTokens` | `false` | `true` にすると、DPoP の鍵にもクライアント証明書にも束縛できないトークンリクエストを `invalid_request` で拒否し、`token` を含む `response_type` を受け付けない（FAPI 2.0 Security Profile §5.3.2.1）。拡張機能 `dpop` か `mtls` が無いと、トークンを発行できない |
+| `requireSenderConstrainedAccessTokens` | `false` | `true` にすると、DPoP の鍵にもクライアント証明書にも束縛できないトークンリクエストを `invalid_request` で拒否し、`token` を含む `response_type` を受け付けない（FAPI 2.0 Security Profile §5.3.2.1）。拡張機能 `dpop` か `mtls` が無いと、トークンを発行できない。実験的な機能 `wag-draft-02` の Workload Authorization Grant は、トークンが束縛の無い `Bearer` なので、いつも拒否する |
 | `requireConfidentialClients` | `false` | `true` にすると、パブリッククライアント（`none`）を、登録でも、登録済みのクライアントのリクエストでも受け付けない（トークンなどでは `invalid_client`、認可エンドポイントでは `unauthorized_client`）。discovery の `token_endpoint_auth_methods_supported` から `none` を外す（FAPI 2.0 Security Profile §5.3.2.1） |
 | `mtlsEndpointAliases` | `{}` | mTLS のクライアントが呼ぶエンドポイントの別名（メタデータの名前から URL への対応。RFC 8705 §5）。クライアントアサーションの `aud` と DPoP proof の `htu` の検査が別名の URL も受け付け、拡張機能 `mtls` が discovery の `mtls_endpoint_aliases` に出す |
 | `clientCredentialsAllowedAudiences` | `[]` | `client_credentials` グラントの `audience` パラメータで要求できるリソースの一覧（client-credentials 機能）。空なら `audience` の指定をすべて `invalid_target` で拒否する |

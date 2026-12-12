@@ -9,7 +9,7 @@ import {
 import { certificateThumbprintOf, decodeClientCertHeader, readClientCertificate } from './certificate';
 
 describe('readClientCertificate', () => {
-  // RFC 9440 §2.2 Figure 2 / RFC 8705 §3.1: the SHA-256 of the DER of the certificate, base64url without padding.
+  // RFC 9440 §2.2 (its example is Figure 2 of Appendix A) / RFC 8705 §3.1: the SHA-256 of the DER of the certificate, base64url without padding.
   it('should read the certificate of the Client-Cert header of RFC 9440 Figure 2 and give the SHA-256 of its DER as x5tS256', async () => {
     const certificate = await readClientCertificate({ clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: null });
 

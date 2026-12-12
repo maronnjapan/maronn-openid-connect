@@ -302,6 +302,14 @@ DPoP proof の `htu` に、そのエンドポイントの mTLS 用の別名の U
 - 使用済みのもの、別のクライアントのもの、見つからないものは確かめず、後のグラントの検証に任せる。使用済みのリフレッシュトークンの再提示では、グラントの検証がそのグラントのトークンを失効させる（OAuth 2.1 §4.3.1）ので、ここで先に拒否しない。DPoP の `validateDpopGrantBinding()` と同じ扱いである
 - DPoP の鍵に束縛したリフレッシュトークン（`cnf` が `jkt`）は、`x5t#S256` を持たないので、このステップは何もしない。DPoP の機能のステップが確かめる
 
+## issueRefreshToken <!-- hono:oidc-provider/features/refresh-token/steps/issue-refresh-token.ts#issueRefreshToken nextjs:app/_oidc-provider/features/refresh-token/steps/issue-refresh-token.ts#issueRefreshToken -->
+
+処理は変えていない。変えたのは、説明のコメントと `@spec` だけである。
+
+- 束縛が `refreshTokenCnf` を持つときに、それをリフレッシュトークンのレコードの `cnf` として保存する処理は、DPoP の機能のために前からある。`mtls` の機能は、その同じ道でパブリッククライアントのリフレッシュトークンを証明書に束縛する（`bindClientCertificate()` が `refreshTokenCnf` に `x5t#S256` を入れる）
+- コメントは DPoP の鍵だけを挙げていたので、証明書も挙げるように直し、`@spec` に RFC 8705 §4 を足した。読む人が、保存される `cnf` に `jkt` と `x5t#S256` の両方があり得ると分かるようにするためである
+- ローテーションで新しく発行するリフレッシュトークンの `cnf` を、前のレコードから引き継がず、そのリクエストの束縛から決めるのも前と同じである。証明書では、前のブロック（`validateCertificateGrantBinding()`）が前のリフレッシュトークンの証明書と比べ終えた証明書が、そのまま新しい束縛になる
+
 ## verifyCertificateBoundUserInfoAccess <!-- hono:oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.ts#verifyCertificateBoundUserInfoAccess nextjs:app/_oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.ts#verifyCertificateBoundUserInfoAccess -->
 
 UserInfo エンドポイントの `mtls` のステップとして足した。

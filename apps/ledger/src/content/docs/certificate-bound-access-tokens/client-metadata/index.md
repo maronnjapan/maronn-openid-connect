@@ -42,7 +42,10 @@ declare module '../../config.js' {
      * access tokens: the token endpoint binds every access token of the
      * client to the client certificate of the token request (cnf x5t#S256)
      * and rejects a token request of the client without a client certificate,
-     * or with a DPoP header (invalid_request). Omitted means false: the
+     * or with a DPoP header (invalid_request). When the client is a public
+     * client (none), its refresh token is bound to the same certificate too
+     * (RFC 8705 §4), and a refresh with it is accepted only with that
+     * certificate (invalid_grant otherwise). Omitted means false: the
      * tokens of the client are not bound to a certificate, even when it
      * presents one. Do not set it together with dpopBoundAccessTokens: such a
      * client gets no token. The memory database keeps it with the client,
@@ -196,3 +199,4 @@ Next.js の OP は、同じステップを `apps/nextjs/src/app/_oidc-provider/f
 - PR #305 で、`RegisteredClient` のメンバーと、ブロック `[validate-mtls-client-metadata]` を実装した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - 同じ PR の、[PKI の証明書でクライアントを認証する対応](../../tls-client-auth/) で、同じステップに、証明書の主体のメタデータの検証を足した。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 9 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 2026-12-12 に、パブリッククライアントのリフレッシュトークンを証明書に束縛する実装（[ケース](../bind-access-token/certificate-bound-refresh-token-of-public-client/)）に合わせて、`tlsClientCertificateBoundAccessTokens` のコメントにその扱いを足した。メンバーの型と、登録の検証は変えていない。このページのコードの抜粋を、そのコメントに合わせた。

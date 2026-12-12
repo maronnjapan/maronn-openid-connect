@@ -10,6 +10,7 @@ FAPI 2.0 Security Profile の認可サーバーとして OP を動かすのに�
 
 `mtls` の機能は、OP の前にある TLS 終端が `Client-Cert` ヘッダー（RFC 9440）で渡す証明書を読む。OP は TLS を終端せず、証明書を検証しない。
 この変更が足すのは証明書への束縛（RFC 8705 §3）までで、証明書によるクライアント認証（`tls_client_auth`、`self_signed_tls_client_auth`）は入っていない。
+束縛するのは、証明書束縛を登録したクライアントのアクセストークンと、そのクライアントがパブリッククライアントのときのリフレッシュトークン（RFC 8705 §4）である。
 
 対応の記録は、台帳の `fapi-2-0-foundation` と `certificate-bound-access-tokens` にある。
 
@@ -109,7 +110,8 @@ FAPI 2.0 Security Profile の認可サーバーとして OP を動かすのに�
 - 束縛を決める機能が二つになったので、ブロックごとに値を受け取る（`mtls` のブロックの `certificateTokenBinding`、DPoP のブロックの `dpopTokenBinding`）。`[require-sender-constraint]` のブロックが `certificateTokenBinding ?? dpopTokenBinding` を確かめて、`tokenBinding` として返す。先に決めたブロックが勝つ
 - はじめは、`try` の前に `let tokenBinding` を宣言し、各ブロックが `??=` で埋める形にした。この形では、ステップを呼ばない文がパイプラインの先頭に立ち、地図の流れの最初の場面が、中に入れる呼び出しの無い場面になった（地図の E2E がここで落ちた）。ほかのブロックと同じ、ステップの戻り値を `const` で受け取る形に直した
 - 機能を持たない生成物では、消えたブロックの値を後のブロックが読むので、CLI が `const certificateTokenBinding = undefined;` と `const dpopTokenBinding = undefined;` を置く
-- 並びは、クライアントの認証、`[bind-client-certificate]`、DPoP のブロック、`[require-sender-constraint]`、グラントの順である。証明書束縛を登録したクライアントが `DPoP` ヘッダーを送ったリクエストは、DPoP proof を検査する前に `mtls` のブロックが拒否する
+- 並びは、クライアントの認証、`[validate-certificate-grant-binding]`、`[bind-client-certificate]`、DPoP のブロック、`[require-sender-constraint]`、グラントの順である。証明書束縛を登録したクライアントが `DPoP` ヘッダーを送ったリクエストは、DPoP proof を検査する前に `mtls` のブロックが拒否する
+- `[validate-certificate-grant-binding]` は、証明書に束縛したリフレッシュトークンを、束縛した証明書の無いリクエストから守るブロックで、後から足した。`[bind-client-certificate]` より前に置いたので、証明書束縛を登録したクライアントが、束縛したリフレッシュトークンを証明書なしで提示したリクエストには、`[bind-client-certificate]` の `invalid_request` ではなく `invalid_grant` で応答する。人と合意した案が、証明書の無いリクエストも `invalid_grant` としているためである。グラントの検証より前なので、拒否したリクエストではリフレッシュトークンをローテーションしない
 - どちらの束縛も登録していないクライアントが証明書と DPoP proof の両方を提示したときは、`mtls` のブロックが何も決めないので、DPoP の鍵に束縛される。証明書だけを提示したときは束縛されない
 - `mtls` も `dpop` も無い OP では、`tokenBinding` は `undefined` で、発行されるのは前と同じ Bearer トークンである
 
@@ -212,6 +214,7 @@ DPoP proof の `htu` に、そのエンドポイントの mTLS 用の別名の U
 
 - 機能のステップがエンドポイントのエラーに変えて投げるので、トークンエンドポイントのエラーのステップは、自分のエラーと同じに答える。パイプラインに `mtls` のための `catch` は要らない
 - `invalid_token` は保護されたリソースのエラーコードなので、トークンエンドポイントのエラーには変えない
+- 後から、機能のエラーコードに `invalid_grant`（証明書に束縛したリフレッシュトークンが、その証明書なしで提示された）を足した。この関数のコードは変えていない。`invalid_token` でないコードをそのまま 400 にするので、`invalid_grant` も `invalid_request` と同じに変わる
 
 ## userInfoEndpointErrorOf <!-- hono:oidc-provider/features/mtls/error-responses.ts#userInfoEndpointErrorOf nextjs:app/_oidc-provider/features/mtls/error-responses.ts#userInfoEndpointErrorOf -->
 
@@ -269,7 +272,35 @@ DPoP proof の `htu` に、そのエンドポイントの mTLS 用の別名の U
 - 登録していないクライアントには `undefined` を返し、何も確かめない。束縛は後のブロック（DPoP の機能）がこれまでどおり決める
 - 確かめる順は、`DPoP` ヘッダーが無いこと、証明書があること、である。両方を欠いたリクエストには、`DPoP` ヘッダーのエラーを先に返す
 - どのグラントよりも前に実行するので、client_credentials などのトークンも同じ証明書に束縛する
-- リフレッシュトークンは束縛しない。パブリッククライアントのリフレッシュトークンを証明書に束縛するか（RFC 8705 §4）は、人の選択を待っている（台帳の `certificate-bound-refresh-token-of-public-client`）。リフレッシュで発行するアクセストークンは、そのリクエストの証明書に束縛する
+- パブリッククライアントには、束縛に `refreshTokenCnf` を持たせ、リフレッシュトークンも同じ証明書に束縛する（RFC 8705 §4 の SHOULD）。はじめは、どのクライアントのリフレッシュトークンも束縛しなかった。束縛するかは選ぶ余地があるので、人の選択を待ち、束縛する案に合意を得てから足した（台帳の `certificate-bound-refresh-token-of-public-client`）
+- コンフィデンシャルクライアントのリフレッシュトークンは束縛しない。クライアント認証で送り手が限られているためである。DPoP の機能が、パブリッククライアントのリフレッシュトークンだけを鍵に束縛するのと同じ分け方である
+- リフレッシュで発行するアクセストークンは、そのリクエストの証明書に束縛する。パブリッククライアントのリクエストは、束縛したリフレッシュトークンと同じ証明書でなければ、前のブロック（`validateCertificateGrantBinding()`）が先に拒否している
+
+## selectCertificateRefreshTokenConfirmation <!-- hono:oidc-provider/features/mtls/binding.ts#selectCertificateRefreshTokenConfirmation nextjs:app/_oidc-provider/features/mtls/binding.ts#selectCertificateRefreshTokenConfirmation -->
+
+発行するリフレッシュトークンを証明書に束縛するかどうかを、一か所で決めるために足した。
+
+- パブリッククライアントには、アクセストークンと同じ `cnf` を返す。コンフィデンシャルクライアントには `undefined` を返す
+- パブリッククライアントかどうかは、呼び出す側（`bindClientCertificate()`）が core の `isPublicTokenClient()` で決めて渡す。この関数は、クライアントの登録を読まない
+- リフレッシュトークンを別の証明書に束縛することはしない。束縛の実装の細部は認可サーバーの裁量である（RFC 8705 §4）が、アクセストークンと同じ証明書にするのが、仕様の言う「それぞれの証明書」に合う
+
+## validateCertificateBoundRefreshToken <!-- hono:oidc-provider/features/mtls/binding.ts#validateCertificateBoundRefreshToken nextjs:app/_oidc-provider/features/mtls/binding.ts#validateCertificateBoundRefreshToken -->
+
+証明書に束縛したリフレッシュトークンを、証明書の無いリクエストと、別の証明書のリクエストから守るために足した。
+
+- どちらも `invalid_grant` で拒否する。RFC 8705 はこのときのエラーコードを定めていない。提示されたリフレッシュトークンが無効であることを表すコード（RFC 6749 §5.2）で、DPoP の鍵に束縛したリフレッシュトークンを DPoP の機能が拒否するときのコードと同じである
+- アクセストークンを確かめる `validateCertificateBoundAccessToken()` とは、エラーコードと文言だけが違う。保護されたリソースのコード（`invalid_token`）をトークンエンドポイントで返さないように、関数を分けた
+- 比べるのは SHA-256 の文字列である
+
+## validateCertificateGrantBinding <!-- hono:oidc-provider/features/mtls/steps/validate-certificate-grant-binding.ts#validateCertificateGrantBinding nextjs:app/_oidc-provider/features/mtls/steps/validate-certificate-grant-binding.ts#validateCertificateGrantBinding -->
+
+トークンエンドポイントの `mtls` のステップとして足した。提示されたリフレッシュトークンが証明書に束縛されていれば、リクエストの証明書と比べる。
+
+- `grant_type` が `refresh_token` のリクエストでだけ、リフレッシュトークンのレコードを読む。認可コードは確かめない。RFC 8705 には、認可コードを証明書に束縛する方法が無い
+- 確かめるかどうかは、レコードの `cnf` の `x5t#S256` で決め、クライアントのいまの登録は見ない。束縛して発行したリフレッシュトークンは、クライアントが証明書束縛の登録をやめた後も、束縛した証明書を提示したリクエストだけが使える
+- 束縛していないリフレッシュトークンでは、証明書の値を読まずに戻る。この変更の前に発行したリフレッシュトークンは、そのまま使える
+- 使用済みのもの、別のクライアントのもの、見つからないものは確かめず、後のグラントの検証に任せる。使用済みのリフレッシュトークンの再提示では、グラントの検証がそのグラントのトークンを失効させる（OAuth 2.1 §4.3.1）ので、ここで先に拒否しない。DPoP の `validateDpopGrantBinding()` と同じ扱いである
+- DPoP の鍵に束縛したリフレッシュトークン（`cnf` が `jkt`）は、`x5t#S256` を持たないので、このステップは何もしない。DPoP の機能のステップが確かめる
 
 ## verifyCertificateBoundUserInfoAccess <!-- hono:oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.ts#verifyCertificateBoundUserInfoAccess nextjs:app/_oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.ts#verifyCertificateBoundUserInfoAccess -->
 

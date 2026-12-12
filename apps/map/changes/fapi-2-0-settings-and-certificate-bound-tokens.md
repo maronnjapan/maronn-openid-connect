@@ -97,7 +97,8 @@ FAPI 2.0 Security Profile の認可サーバーとして OP を動かすのに�
 - 返した値が、発行するトークンの束縛（`tokenBinding`）になる。トークンエンドポイントは、束縛を決めるブロックの値のうち先のものをこのステップに渡し、戻り値を後のステップへ渡す。束縛を確かめるステップが束縛を渡すので、確かめる前の値を読むグラントを前に置けない（`--flow` の並べ替えは、読む値をつくるステップが前に無い並びを拒否する）
 
 - 機能のステップではなく、トークンエンドポイントのステップにした。束縛を決める機能は二つ（`mtls` と `dpop`）あり、どちらの機能にも属さない検査だからである
-- 束縛を決めるブロックの後、どのグラントよりも前に置いたので、機能が答えるグラント（client_credentials、トークン交換、デバイスコード、CIBA）にも効く
+- 束縛を決めるブロックの後、束縛を受け取るどのグラントよりも前に置いたので、機能が答えるグラント（client_credentials、トークン交換、デバイスコード、CIBA）にも効く
+- `wag-draft-02` の機能の二つのブロックだけは、このステップより前で応答する。この PR に main を取り込んだときに入ったグラントで、発行するトークンはいつも束縛の無い `Bearer` である。束縛を渡せないので、このステップの後ろへは動かさず、その機能の引き換え（`redeemPresentedWagDraft02()`）が同じ設定を読んで拒否するようにした。このステップは、コメントにそのことを書いただけで、処理は変えていない
 - 既定の並びでは ID-JAG の発行（アクセストークンを発行しないグラント）よりも前にあるので、束縛の無いそのリクエストも拒否する。`--flow` で後ろへ動かせる
 - `dpop` も `mtls` も持たない OP で設定を `true` にすると、束縛はいつも決まらないので、トークンを発行できない。設定の JSDoc にそう書いた
 - 縛るのは発行だけである。設定を `true` にする前に発行した束縛の無いアクセストークンは、期限が切れるまで使える。人と合意した振る舞いである（台帳の `unbound-request-when-sender-constraint-required`）
@@ -113,6 +114,7 @@ FAPI 2.0 Security Profile の認可サーバーとして OP を動かすのに�
 - 並びは、クライアントの認証、`[validate-certificate-grant-binding]`、`[bind-client-certificate]`、DPoP のブロック、`[require-sender-constraint]`、グラントの順である。証明書束縛を登録したクライアントが `DPoP` ヘッダーを送ったリクエストは、DPoP proof を検査する前に `mtls` のブロックが拒否する
 - `[validate-certificate-grant-binding]` は、証明書に束縛したリフレッシュトークンを、束縛した証明書の無いリクエストから守るブロックで、後から足した。`[bind-client-certificate]` より前に置いたので、証明書束縛を登録したクライアントが、束縛したリフレッシュトークンを証明書なしで提示したリクエストには、`[bind-client-certificate]` の `invalid_request` ではなく `invalid_grant` で応答する。人と合意した案が、証明書の無いリクエストも `invalid_grant` としているためである。グラントの検証より前なので、拒否したリクエストではリフレッシュトークンをローテーションしない
 - どちらの束縛も登録していないクライアントが証明書と DPoP proof の両方を提示したときは、`mtls` のブロックが何も決めないので、DPoP の鍵に束縛される。証明書だけを提示したときは束縛されない
+- main を取り込んだときに、`wag-draft-02` の機能の二つのブロックが入った。資格情報を送ったリクエストの Workload Authorization Grant を引き換える `[dispatch-authenticated-wag-draft-02]` は、main と同じく、クライアントの認証のすぐ後に置き、`mtls` のブロックをその後ろにした。そのグラントのアクセストークンは Agent のもので、認証したクライアントの登録を読まない、と main の記録（台帳の `wag-draft-02/token-endpoint-blocks`）が決めているからである。逆の順にすると、証明書束縛を登録したクライアントが送った Workload Authorization Grant だけが、証明書が無いと拒否され、資格情報を送らないリクエスト（クライアントの認証より前のブロックが応答する）と答えが分かれる
 - `mtls` も `dpop` も無い OP では、`tokenBinding` は `undefined` で、発行されるのは前と同じ Bearer トークンである
 
 ## verifyDpopTokenRequest <!-- hono:oidc-provider/features/dpop/steps/verify-dpop-proof.ts#verifyDpopTokenRequest nextjs:app/_oidc-provider/features/dpop/steps/verify-dpop-proof.ts#verifyDpopTokenRequest -->
@@ -301,6 +303,17 @@ DPoP proof の `htu` に、そのエンドポイントの mTLS 用の別名の U
 - 束縛していないリフレッシュトークンでは、証明書の値を読まずに戻る。この変更の前に発行したリフレッシュトークンは、そのまま使える
 - 使用済みのもの、別のクライアントのもの、見つからないものは確かめず、後のグラントの検証に任せる。使用済みのリフレッシュトークンの再提示では、グラントの検証がそのグラントのトークンを失効させる（OAuth 2.1 §4.3.1）ので、ここで先に拒否しない。DPoP の `validateDpopGrantBinding()` と同じ扱いである
 - DPoP の鍵に束縛したリフレッシュトークン（`cnf` が `jkt`）は、`x5t#S256` を持たないので、このステップは何もしない。DPoP の機能のステップが確かめる
+
+## redeemPresentedWagDraft02 <!-- hono:oidc-provider/features/wag-draft-02/redemption.ts#redeemPresentedWagDraft02 nextjs:app/_oidc-provider/features/wag-draft-02/redemption.ts#redeemPresentedWagDraft02 -->
+
+`requireSenderConstrainedAccessTokens` が `true` の OP では、Workload Authorization Grant を引き換えず、400 の `invalid_request` で拒否するようにした。
+
+- この関数は main の `wag-draft-02` の機能のもので、この PR に main を取り込んだときに入った。発行するアクセストークンは、`dpop` や `mtls` の機能があっても、いつも束縛の無い `Bearer` である。二つのブロックは `[require-sender-constraint]` より前で応答するので、取り込んだだけでは、設定が `true` の OP が、このグラントにだけ束縛の無いトークンを発行した
+- 設定は「グラントの種類によらず」束縛の無いトークンリクエストを拒否する、と人と合意している（台帳の `unbound-request-when-sender-constraint-required`）。合意のときにこのグラントは無かったので、同じ振る舞いをこのグラントにも当てはめた
+- 検査は、アサーションの `typ` で WAG と分かった後、登録の照合と署名の検証より前に置いた。発行できないと分かっているリクエストのために、鍵を取りに行かず、登録の方針（`permissions`）も呼ばない
+- `typ` がほかの値のアサーションは、設定が `true` でも、これまでどおり `jwt-bearer` を受けるほかの機能（`id-jag`）へ渡す。そのリクエストの束縛は、後ろの `[require-sender-constraint]` が確かめる
+- エラーは `WagDraft02Error` で投げ、対処すべき側を認可サーバーの管理者にした。設定を決めるのは管理者で、プラットフォームがアサーションを直しても通らないからである。`errorUris.administrator` があれば、ほかの拒否と同じように `error_uri` に入る
+- 二つのステップ（`redeemWagDraft02()`、`redeemAuthenticatedWagDraft02()`）は変えていない。どちらもこの関数を呼ぶので、資格情報を送ったリクエストも送らないリクエストも、同じ答えになる
 
 ## issueRefreshToken <!-- hono:oidc-provider/features/refresh-token/steps/issue-refresh-token.ts#issueRefreshToken nextjs:app/_oidc-provider/features/refresh-token/steps/issue-refresh-token.ts#issueRefreshToken -->
 

@@ -23,10 +23,11 @@ OP に加えた対応ごとに、何をしたか、なぜ、どう実装した�
 | `src/components/` | 記録のページの題の下に出す状態と対応の地図（`PageTitle.astro`）、台帳の一覧（`LedgerList.astro`） |
 | `tree.mjs` | 台帳のディレクトリを読んで、対応、実装方針、ケースを読む順に並べた木を作る。サイト、道具、検査が使う |
 | `sidebar.mjs` | 台帳の木から作るサイドバー |
-| `ledger-markdown.mjs` | 記録の Markdown を変換するプラグイン。Mermaid の図を描ける形にし、実装方針とケースのページに対応の図を差し込んで、扱う箱に色を付ける |
+| `ledger-markdown.mjs` | 記録の Markdown を変換するプラグイン。Mermaid の図を描ける形にし、実装方針とケースのページに対応の図を差し込んで、扱う箱に色を付ける。条文の引用の出典を、原文のページへのリンクにする |
 | `src/scripts/diagrams.ts` | ブラウザで Mermaid の図を描く |
-| `src/styles/ledger.css` | 図、最初の二つの節の枠、サイドバーのケースの行の見た目 |
-| `specs/` | ケースの記録が根拠に引く仕様の写し |
+| `src/styles/ledger.css` | 図、最初の二つの節の枠、条文の引用の出典、サイドバーのケースの行の見た目 |
+| `specs/` | 記録が引く仕様の写し |
+| `specs.mjs` | 記録で書く仕様の名前から、写しのファイルと原文のページを引く一覧。検査とサイトが使う |
 | `scripts/ledger.mjs` | 記録を書く道具（`pnpm ledger:*`） |
 | `scripts/lint-ledger.mjs` | 記録の形を確かめる検査（`pnpm run lint` と Claude Code の Stop hook） |
 | `wrangler.jsonc` | サイトを置く Cloudflare Workers の設定 |

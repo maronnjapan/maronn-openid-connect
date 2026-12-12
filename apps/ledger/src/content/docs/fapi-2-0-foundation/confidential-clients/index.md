@@ -19,6 +19,8 @@ prs: [305]
 - 設定を読む関数と、`none` という値を、どの機能にも属さない 1 つのファイル（`confidential-clients.ts`）に置き、4 つの場所から読む形でよいか。
 - パブリッククライアントを、クライアントを認証するエンドポイントでは「使われた認証方式が `none`」で、認可エンドポイントでは「登録した認証方式に `none` があるか、`clientType` が `public`」で見分ける形でよいか。この形では、`none` とほかの方式の両方を登録したクライアントは、認可エンドポイントでは断られ、ほかの方式で認証したトークンリクエストは断られません。
 
+- 実験的な機能 `wag-draft-02` の Workload Authorization Grant は、クライアントの認証の無いリクエストでも引き換えられ、この設定はそのリクエストに何もしません。設定が断るのは、登録したパブリッククライアントだからです。機密クライアントだけを受ける OP で、このグラントも断るべきか。
+
 パブリッククライアントをどこで、どのエラーで断るかは、「検討事項」のケースで決めています。
 
 ## いま見ているところ
@@ -182,6 +184,24 @@ export function rejectPublicClient(
 使われた方式が `none` ではないからです。
 これはコードの読みから言えることで、両方を登録したクライアントを確かめるテストは足していません。
 
+### クライアントの認証の無い WAG のリクエストは、この設定の外にある
+
+実験的な機能 `wag-draft-02`（PR #304）は、PR #305 に main を取り込んだときに入りました。
+その機能の 1 つ目のブロックは、トークンエンドポイントで、クライアントの認証より前にあり、資格情報を送らない Workload Authorization Grant（WAG）のリクエストに応答します。
+`rejectPublicClient()` は、クライアントの認証の中で、使われた方式が `none` のクライアントを断る関数なので、そのリクエストには届きません。
+WAG の引き換えの関数も、この設定を読みません。
+そのため、設定を `true` にした OP でも、クライアントの認証の無い WAG のリクエストは、Agent のアクセストークンに引き換えられます。
+
+この設定が断るのは、`token_endpoint_auth_method` が `none` の、登録したクライアントです。
+WAG のリクエストは、登録したクライアントを名指しません。`client_id` を送っても、OP は読みません。
+そこで、この対応では、WAG の扱いを変えていません。
+引き換えの関数がこの設定を読まないことは、`apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts` のテストで確かめています。
+設定を `true` にした OP のトークンエンドポイントに WAG を送るテストは、ありません。
+
+FAPI 2.0 の 3 つの設定をすべて `true` にした OP では、WAG は、[方針 2](../sender-constrained-access-tokens/) の設定（`requireSenderConstrainedAccessTokens`）が断ります。
+WAG のアクセストークンは、束縛の無い `Bearer` だからです。
+この設定だけを `true` にした OP で WAG も断るべきかは、決めていません。「判断してほしいこと」に挙げました。
+
 ### Next.js にも同じ関数を置く
 
 Next.js の雛形は、同じファイル `apps/nextjs/src/app/_oidc-provider/confidential-clients.ts` を持ち、`rejectPublicClient()` を `apps/nextjs/src/app/_oidc-provider/client-auth.ts` に持ちます。
@@ -203,3 +223,4 @@ Next.js の雛形は、同じファイル `apps/nextjs/src/app/_oidc-provider/co
 
 - PR #305 で、設定 `requireConfidentialClients`、`confidential-clients.ts`、`rejectPublicClient()` を足した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 4 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- 2026-12-12 に、実験的な機能 `wag-draft-02`（PR #304）の入った main を PR #305 に取り込んだ。クライアントの認証の無い WAG のリクエストにはこの設定が効かないことを、「実装」と「判断してほしいこと」に書いた。実装は変えていない。

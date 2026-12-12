@@ -17,6 +17,7 @@ prs: [304]
 
 - アクセストークンの発行に、core の `buildAccessTokenPayload()` と発行の関数をそのまま使い、ほかのグラントと同じ形式（設定の `accessTokenFormat`）で発行する形でよいか。
 - WAG で発行するトークンを、`dpop` の機能があっても Bearer にし、ID トークンも発行しないことでよいか。
+- 送信者制約のあるアクセストークンだけを発行する設定（`requireSenderConstrainedAccessTokens`）を `true` にした OP では、WAG を引き換えないことでよいか。この振る舞いは、FAPI 2.0 の土台の対応（PR #305）が、この対応の入った main を取り込んだときに足しました。
 
 細かな振る舞いの判断は、「検討事項」のケースで求めます。
 
@@ -168,6 +169,7 @@ Agent Identifier を定める draft-02 §4 は、認可サーバーが Agent の
 リフレッシュトークンを入れないのは、上に引いた §5 の文の前半のとおりです。
 `token_type` は、`dpop` の機能があっても `Bearer` です。
 所持の証明は、ドラフトが未決の課題を並べる §9 に挙がっているので、この対応では DPoP の鍵に束縛しません（対応のページの「しないこと」）。
+後から入った `mtls` の機能があっても、クライアント証明書に束縛しません。
 
 > Proof of possession: the grant is a bearer assertion and no client
 > authentication is required; whether to name a hardening (sender-
@@ -176,6 +178,11 @@ Agent Identifier を定める draft-02 §4 は、認可サーバーが Agent の
 > require.
 >
 > — WAG draft-02 §9
+
+束縛しないトークンしか発行できないので、送信者制約のあるアクセストークンだけを発行する設定（`requireSenderConstrainedAccessTokens`）を `true` にした OP では、この関数は WAG を引き換えず、アサーションを検証する前に 400 の `invalid_request` で拒否します。
+この設定と拒否は、この対応のものではなく、FAPI 2.0 の土台の対応（PR #305）が足しました。
+設定が何を拒否するかは、ケース [送信者制約のないトークンを発行しない設定の OP に、束縛の無いトークンリクエストが届いたとき](../../fapi-2-0-foundation/sender-constrained-access-tokens/unbound-request-when-sender-constraint-required/) が決め、この関数に検査を置いた理由は、実装方針 [送信者制約のないアクセストークンを発行しない](../../fapi-2-0-foundation/sender-constrained-access-tokens/) が書いています。
+設定の既定は `false` で、そのときの振る舞いは、このページのとおりです。
 
 ID トークンは、ID トークンを定める OIDC Core 1.0 §2 のとおり、エンドユーザーの認証の結果を伝えるものです。
 
@@ -208,3 +215,4 @@ core の発行の関数とストアをそのまま使う形と、Bearer で ID �
 - PR #304 で、引き換えの関数の発行の部分と、Agent を表す値と有効期間を決める関数を足した。関数ごとの意図は、変更メモ `apps/map/changes/wag-draft-02.md` に書いた。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、対応の「実装の計画」の項目 9 から、このページを書き起こした。実装は変えていない。
 - 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、Agent を表す値、有効期間、`aud`、リフレッシュトークン、DPoP、ID トークンの説明に、それぞれが従う WAG draft-02 §4、§5、§9 と OIDC Core 1.0 §2 の原文を足した。実装は変えていない。
+- 2026-12-12 に、FAPI 2.0 の土台と mTLS の対応の PR #305 が、この対応の入った main を取り込んだ。設定 `requireSenderConstrainedAccessTokens` が `true` の OP では、`redeemPresentedWagDraft02()` が WAG を 400 の `invalid_request` で拒否するようにした。発行するトークンが `Bearer` であることと、設定が `false`（既定）のときの振る舞いは変えていない。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` の `redeemPresentedWagDraft02` にある。

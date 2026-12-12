@@ -20,6 +20,7 @@ prs: [305]
 - 発行と保存、イントロスペクションのコードを変えず、DPoP のために作った受け渡しをそのまま使うことでよいか。
 - 束縛したリフレッシュトークンを確かめるブロックを、束縛を決めるブロックより前に置く並びでよいか。この並びにしたので、束縛したリフレッシュトークンを証明書なしで提示したリクエストには、`invalid_request` ではなく `invalid_grant` を返します。「検討事項」のケース 5 の「判断してほしいこと」に、もう一方の並びと比べて書きました。
 - 束縛したリフレッシュトークンを確かめるかどうかを、クライアントのいまの登録ではなく、リフレッシュトークンのレコードの `cnf` で決めることでよいか。
+- 後から main に入った WAG のブロックを、束縛を決めるブロックより前に残す並びでよいか。この並びにしたので、証明書束縛を登録したクライアントが送った Workload Authorization Grant には、証明書を求めず、発行するトークンを証明書に束縛しません。
 
 ## いま見ているところ
 
@@ -40,6 +41,10 @@ prs: [305]
 ```ts title="apps/hono/src/oidc-provider/endpoints/token/pipeline.ts（抜粋）"
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
     const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
+
+    // [dispatch-authenticated-wag-draft-02] (feature: wag-draft-02) クライアントを認証したリクエストの Workload Authorization Grant を引き換える — WAG draft-02 §5 / RFC 7523 §3.1
+    const authenticatedWagDraft02Redemption = await redeemAuthenticatedWagDraft02(deps, params);
+    if (authenticatedWagDraft02Redemption) return authenticatedWagDraft02Redemption;
 
     // [validate-certificate-grant-binding] (feature: mtls) リフレッシュトークンを束縛した証明書を確かめる — RFC 8705 §4
     await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);
@@ -70,8 +75,27 @@ prs: [305]
 `[bind-client-certificate]` をクライアント認証の後に置いたのは、束縛するかどうかを、認証されたクライアントの登録（`tokenClient`）で決めるためです。
 認証に失敗したリクエストは、このブロックに届く前に `invalid_client` で終わります。
 
-どのグラントよりも前に置いたので、機能が答えるグラント（client_credentials、トークン交換、デバイスコード、CIBA）のアクセストークンも、同じ束縛を受け取ります。
+束縛を受け取るどのグラントよりも前に置いたので、機能が答えるグラント（client_credentials、トークン交換、デバイスコード、CIBA）のアクセストークンも、同じ束縛を受け取ります。
 リフレッシュトークンで新しいアクセストークンを求めるリクエストも、このブロックを通るので、そのリクエストで提示された証明書に束縛されます。
+
+### WAG のブロックは、束縛を決めるブロックより前で応答する
+
+抜粋の `[dispatch-authenticated-wag-draft-02]` は、この対応のブロックではありません。
+実験的な機能 `wag-draft-02`（PR #304）のブロックで、PR #305 に main を取り込んだときに入りました。
+資格情報を送ってクライアントの認証を通ったリクエストの Workload Authorization Grant（WAG）を、その Agent のアクセストークンに引き換えます。
+
+取り込むときに、このブロックを、main と同じく `[authenticate-client]` のすぐ後に残し、この対応の 2 つのブロックをその後ろにしました。
+そのため、証明書束縛を登録したクライアントが資格情報と一緒に WAG を送ったときは、証明書が無くても拒否せず、発行するアクセストークンを証明書に束縛しません。
+WAG のアクセストークンが表すのは Agent で、認証したクライアントの登録を読まない、と WAG の対応の実装方針 [トークンエンドポイントに、クライアント認証の前と後の WAG のブロックを置く](../../wag-draft-02/token-endpoint-blocks/) が決めているからです。
+その方針は、同じ理由で、クライアントが登録したグラントタイプも確かめず、DPoP proof も検証しません。
+
+逆の順にして、WAG のブロックを `[bind-client-certificate]` の後ろに置く形も考えられました。
+その形では、証明書束縛を登録したクライアントが送った WAG だけが、証明書が無いと `invalid_request` で拒否されます。
+資格情報を送らない WAG のリクエストには、クライアントの認証より前にある 1 つ目の WAG のブロックが応答するので、同じ WAG への答えが、資格情報を付けたかどうかで分かれます。
+証明書があっても、WAG のトークンは束縛されないので、守れるものも増えません。
+
+この並びは、apps/hono の `bind-client-certificate.test.ts` と apps/nextjs の `token/route.test.ts` で確かめています。
+証明書束縛を登録したクライアントが、証明書なしで（apps/hono では証明書ありでも）WAG を送ると、`cnf` の無い `Bearer` のアクセストークンが、Agent を表す `client_id` で発行されます。
 
 ### ステップは、登録、DPoP ヘッダー、証明書の順に確かめる
 
@@ -471,3 +495,4 @@ Next.js の OP は、同じ関数を `apps/nextjs/src/app/_oidc-provider/feature
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 3 から 7 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
 - 2026-12-12 にケース 5 が案 A で合意されたので、PR #305 で、`bindClientCertificate()` がパブリッククライアントに `refreshTokenCnf` を返すようにし、ブロック `[validate-certificate-grant-binding]` を足した。このページの「リフレッシュトークンは束縛しない」の節を、束縛と確認の 2 つの節に書き直し、コードの抜粋を実装に合わせた。
 - 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、リフレッシュトークンの束縛の説明に、それが実装する RFC 8705 §4 の原文を引いた。使用済みのリフレッシュトークンの説明は、仕様の節を名指すのをやめ、失効させるステップを名指すようにした。実装は変えていない。
+- 2026-12-12 に、実験的な機能 `wag-draft-02`（PR #304）の入った main を PR #305 に取り込んだ。その機能の 2 つ目のブロックを、main と同じく `[authenticate-client]` のすぐ後に残し、この対応のブロックをその後ろにした。パイプラインの抜粋をいまのファイルに合わせ、並びの理由を書き足し、並びを確かめるテストを足した。この対応のステップのコードは変えていない。

@@ -53,7 +53,14 @@ it('should reject a token request that binds its tokens to nothing as invalid_re
 
 `UNBOUND` は、`invalid_request` と説明文を持つ、期待するレスポンスのボディです。
 テストは、400 で断ることに加えて、認可コードが使用済みになっていないことも見ています。
-検査がどのグラントよりも前にあるので、断ったリクエストは、認可コードを使用済みにする処理に届きません。
+検査が、束縛を受け取るどのグラントよりも前にあるので、断ったリクエストは、認可コードを使用済みにする処理に届きません。
+
+同じファイルに、実験的な機能 `wag-draft-02` の Workload Authorization Grant（WAG）のテストを足しました。
+WAG のブロックは、この検査より前で、束縛の無い `Bearer` のトークンを発行します。
+そのグラントの引き換えが同じ設定を読んで断ることを、資格情報を送らないリクエスト、資格情報を送ったリクエスト、DPoP proof を付けたリクエストで確かめています。
+設定が `false` のときに、これまでどおり WAG を引き換えることも確かめています。
+引き換えの関数のテスト（`apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts`）と、Next.js のルートのテスト（`apps/nextjs/src/app/token/route.test.ts`）にも、同じ拒否のテストがあります。
+起動した OP に HTTP で WAG を送っての確認は、していません。
 
 テストは、関数やステップを 1 つずつ確かめます。
 3 つの設定をまとめて有効にした OP が、FAPI 2.0 のクライアントから見てどう動くかは、次のプランで確かめます。
@@ -359,3 +366,4 @@ PAR の `request_uri` を使用済みにする時点は、OP の振る舞いで�
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 5 から 7 と「実装」から、このページを書き起こした。実装は変えていない。
 - 2026-12-12 に、会話で、サンプルを DPoP で生成してプランに使うという読みを尋ねた。その人は、この話をよく覚えていないと言い、先にリフレッシュトークンの束縛だけを進めるよう求めた。読みは確かめられないままで、合意として記録していない。
 - 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、`request_uri` を使用済みにする時点の説明に、FAPI 2.0 Security Profile §5.3.2.2 の注 3 の原文を引いた。実装は変えていない。
+- 2026-12-12 に、実験的な機能 `wag-draft-02`（PR #304）の入った main を PR #305 に取り込み、設定 `requireSenderConstrainedAccessTokens` が `true` の OP では WAG を断るようにした。そのテストを、`require-sender-constraint.test.ts`、`redemption.test.ts`、Next.js の `token/route.test.ts` に足した。FAPI 2.0 のプランとサンプルの起動の手順は変えていない。

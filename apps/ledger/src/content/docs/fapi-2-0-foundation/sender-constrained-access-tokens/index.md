@@ -19,6 +19,7 @@ prs: [305]
 - 束縛を確かめるステップを、DPoP の機能にも mTLS の機能にも置かず、どの機能にも属さないトークンエンドポイントのステップにした形でよいか。
 - そのステップが確かめた束縛を返し、後のステップがその値を使う形でよいか。この形では、束縛を読むグラントを、このステップより前へ並べ替えられません。
 - `token` を含む `response_type` を、OP が答える `response_type` の一覧から落とす形でよいか。この形では、動的クライアント登録も、同じ `response_types` の登録を断ります。登録の拒否は、提案には書いていなかった点です。
+- 束縛が決まる前に応答する WAG のグラントを、このステップの後ろへ動かさず、WAG の引き換えの関数が同じ設定を読んで断る形でよいか。この形では、WAG の機能のコードが、OP の設定 `requireSenderConstrainedAccessTokens` を読みます。
 
 束縛の無いリクエストと、`token` を含む `response_type` を OP がどう扱うかは、「検討事項」の 2 つのケースで決めています。
 
@@ -46,7 +47,9 @@ prs: [305]
    * binds its tokens to nothing gets Bearer tokens. true: the token endpoint
    * rejects a request whose tokens no feature bound to a DPoP key or a client
    * certificate with invalid_request, whatever the grant (the
-   * [require-sender-constraint] block of endpoints/token/pipeline.ts), and
+   * [require-sender-constraint] block of endpoints/token/pipeline.ts; the
+   * blocks of the wag-draft-02 feature answer before it with a token that is
+   * always a Bearer token, so they refuse their grant themselves), and
    * the authorization endpoint does not answer a response_type that returns
    * an access token (one with token: unsupported_response_type), which
    * discovery and dynamic client registration then leave out too
@@ -69,6 +72,10 @@ prs: [305]
 ```ts title="apps/hono/src/oidc-provider/endpoints/token/pipeline.ts（抜粋）"
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
     const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
+
+    // [dispatch-authenticated-wag-draft-02] (feature: wag-draft-02) クライアントを認証したリクエストの Workload Authorization Grant を引き換える — WAG draft-02 §5 / RFC 7523 §3.1
+    const authenticatedWagDraft02Redemption = await redeemAuthenticatedWagDraft02(deps, params);
+    if (authenticatedWagDraft02Redemption) return authenticatedWagDraft02Redemption;
 
     // [validate-certificate-grant-binding] (feature: mtls) リフレッシュトークンを束縛した証明書を確かめる — RFC 8705 §4
     await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);
@@ -105,6 +112,10 @@ mTLS のブロックは、後の対応 [クライアント証明書を受け取�
 ブロックは、クライアントの認証の後にあります。
 そのため、クライアントの認証に失敗したリクエストには、これまでどおり `invalid_client` を先に返します。
 
+抜粋の 2 つ目にある `[dispatch-authenticated-wag-draft-02]` だけは、束縛が決まる前に応答するグラントです。
+実験的な機能 `wag-draft-02` のブロックで、この PR に main を取り込んだときに入りました。
+このグラントをどう扱ったかは、下の「束縛が決まる前に応答する WAG のグラントは、同じ設定を自分で読む」に書きます。
+
 ### ステップは、断らなければ、受け取った束縛をそのまま返す
 
 ```ts title="apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.ts（requireSenderConstraint）"
@@ -139,8 +150,10 @@ export function requireSenderConstraint(
   // leave it out; without it the setting would not hold at the token endpoint.
   removable: false,
   // After every block that decides the binding, before every grant that
-  // issues an access token. The ID-JAG issuance issues no access token, so
-  // --flow may move it before this step.
+  // issues an access token it can bind. The ID-JAG issuance issues no access
+  // token, so --flow may move it before this step. The two blocks of
+  // wag-draft-02 answer before this step with a token that is always a Bearer
+  // token, so the redemption of that feature reads the same setting itself.
   after: ['authenticate-client', 'bind-client-certificate', 'verify-dpop-proof'],
   before: [
     'dispatch-client-credentials',
@@ -158,6 +171,60 @@ export function requireSenderConstraint(
 ID-JAG の発行（`dispatch-id-jag-issuance`）は、アクセストークンを発行しないので、`before` に挙げていません。
 定義のコメントは、`--flow` でこのステップの前へ移せると書いていますが、その並べ替えを実際に試してはいません。
 既定の並びでは、ID-JAG の発行もこのステップの後にあるので、束縛の無いそのリクエストも断ります。
+
+### 束縛が決まる前に応答する WAG のグラントは、同じ設定を自分で読む
+
+実験的な機能 `wag-draft-02` は、Workload Authorization Grant（WAG）を、その Agent のアクセストークンに引き換えます。
+この機能は、この対応と別の PR #304 で main に入り、PR #305 に main を取り込んだときに、トークンエンドポイントにブロックを 2 つ足しました。
+1 つ目は、クライアントの認証より前にあり、資格情報を送らないリクエストに応答します。
+2 つ目は、上の抜粋にある `[dispatch-authenticated-wag-draft-02]` で、クライアントの認証のすぐ後にあります。
+どちらも `[require-sender-constraint]` より前で応答し、発行するアクセストークンは、DPoP や mTLS の機能があっても、いつも束縛の無い `Bearer` です。
+この 2 つのブロックの置き場所と、`Bearer` にした理由は、WAG の対応の実装方針 [トークンエンドポイントに、クライアント認証の前と後の WAG のブロックを置く](../../wag-draft-02/token-endpoint-blocks/) と [Agent のアクセストークンを発行する](../../wag-draft-02/issue-access-token/) が決めています。
+
+そのため、main を取り込んだだけでは、設定を `true` にした OP が、このグラントにだけ束縛の無いアクセストークンを発行しました。
+ケース 1 で合意した振る舞いは、グラントの種類によらず、束縛の無いトークンリクエストを断ることです。
+そこで、WAG の引き換えの関数に、同じ設定を読ませました。
+
+```ts title="apps/hono/src/oidc-provider/features/wag-draft-02/redemption.ts（redeemPresentedWagDraft02 の抜粋）"
+    const presented = readWagDraft02Request(params);
+    if (presented === undefined) return undefined;
+    const { wagRequest, assertion } = presented;
+
+    const config = deps.config;
+
+    // 送信者制約のあるアクセストークンだけを発行する設定の OP では、WAG を引き換えない（FAPI 2.0 Security Profile §5.3.2.1）。
+    // WAG で発行するアクセストークンは、DPoP の鍵にもクライアント証明書にも束縛しない `Bearer` だからである。
+    // 設定を決めるのは認可サーバーの管理者なので、対処すべき側は管理者である（draft-02 §7 の SHOULD）。
+    if (config.requireSenderConstrainedAccessTokens) {
+      throw new WagDraft02Error(
+        'invalid_request',
+        'administrator',
+        'this authorization server issues only sender-constrained access tokens, and the access token of a Workload Authorization Grant is a Bearer token',
+      );
+    }
+```
+
+`redeemPresentedWagDraft02()` は、2 つのブロックのどちらからも呼ばれる関数です。
+ここに置いたので、資格情報を送ったリクエストにも、送らないリクエストにも、同じ答えを返します。
+検査は、アサーションの `typ` で WAG のリクエストと分かった後、登録の照合と署名の検証より前にあります。
+発行できないと分かっているリクエストのために、鍵を取りに行かず、登録の方針も呼びません。
+`typ` がほかの値のアサーション（ID-JAG）は、設定が `true` でも、これまでどおり後ろのブロックへ渡します。
+そのリクエストの束縛は、`[require-sender-constraint]` が確かめます。
+
+断るときのエラーは、WAG の機能のエラー型 `WagDraft02Error` で投げます。
+この型は、`error_description` の先頭に、誰が対処すべきかを書きます。
+ここでは、認可サーバーの管理者にしました。
+設定を決めるのは管理者で、プラットフォームがアサーションを直しても、このリクエストは通らないからです。
+エラーコードは、ケース 1 で合意した `invalid_request` です。
+コードのコメントが名指す条文は、ケース 1 の「根拠」に引いてあります。
+
+WAG の 2 つのブロックを `[require-sender-constraint]` の後ろへ動かす形も考えられました。
+その形では、1 つ目のブロックをクライアントの認証より後ろへ動かすことになり、クライアントの認証のないリクエストに応答する、という WAG の振る舞いが変わります。
+`requireSenderConstraint()` に、WAG のリクエストかどうかを見分けさせる形も考えられました。
+その形では、どの機能にも属さないステップが、WAG のアサーションの読み方を知ることになります。
+WAG の関数が設定を読む形なら、どちらも起きません。
+
+Next.js の雛形の `apps/nextjs/src/app/_oidc-provider/features/wag-draft-02/redemption.ts` にも、同じ検査を置きました。
 
 ### 確かめるだけのステップから、束縛を返すステップに直した
 
@@ -283,7 +350,7 @@ Next.js の雛形は、同じステップを `apps/nextjs/src/app/_oidc-provider
 この方針の下にあるケースは 2 つです。
 1 つ目がトークンエンドポイントの側、2 つ目が認可エンドポイントの側です。
 
-1. [送信者制約のないトークンを発行しない設定の OP に、束縛の無いトークンリクエストが届いたとき](./unbound-request-when-sender-constraint-required/)：上の `requireSenderConstraint()` の振る舞いです。FAPI 2.0 は送信者制約のあるトークンだけを発行することを求めますが、束縛できないリクエストを断るときのエラーコードも、汎用の OP がこの要求をどう有効にするかも決めていません。3 つの案で比べ、実装の前に、個別の設定にして `invalid_request` で断る案で合意しました。
+1. [送信者制約のないトークンを発行しない設定の OP に、束縛の無いトークンリクエストが届いたとき](./unbound-request-when-sender-constraint-required/)：上の `requireSenderConstraint()` の振る舞いです。FAPI 2.0 は送信者制約のあるトークンだけを発行することを求めますが、束縛できないリクエストを断るときのエラーコードも、汎用の OP がこの要求をどう有効にするかも決めていません。3 つの案で比べ、実装の前に、個別の設定にして `invalid_request` で断る案で合意しました。合意の後に main へ入った WAG のグラントにも、同じ振る舞いを当てはめています。当てはめたことは、まだ人が確かめていません。
 2. [送信者制約のないトークンを発行しない設定の OP に、認可エンドポイントでアクセストークンを返す response_type が届いたとき](./access-token-response-type-when-sender-constraint-required/)：上の `supportedResponseTypes()` の振る舞いです。ケース 1 の設定が、トークンエンドポイントだけを縛るのか、認可エンドポイントから返すアクセストークンまで縛るのかを 3 つの案で比べ、実装の前に、`token` を含む `response_type` を `unsupported_response_type` で断る案で合意しました。
 
 ## 合意
@@ -298,3 +365,4 @@ Next.js の雛形は、同じステップを `apps/nextjs/src/app/_oidc-provider
 - 同じ PR の CI で地図の E2E が落ちたので、ステップが確かめた束縛を返す形に直した。断る条件と応答は変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 2 と 3 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
 - 2026-12-12 に、証明書束縛のアクセストークンの対応が、トークンエンドポイントにブロック `[validate-certificate-grant-binding]` を足した。このページのパイプラインの抜粋を、いまのファイルに合わせた。この方針のステップと設定は変えていない。
+- 2026-12-12 に、実験的な機能 `wag-draft-02`（PR #304）が入った main を PR #305 に取り込んだ。その機能の 2 つのブロックは `[require-sender-constraint]` より前で `Bearer` のトークンを発行するので、`redeemPresentedWagDraft02()` に同じ設定を読ませ、設定が `true` の OP では WAG を 400 の `invalid_request` で断るようにした。設定とステップの抜粋を、いまのファイルに合わせた。

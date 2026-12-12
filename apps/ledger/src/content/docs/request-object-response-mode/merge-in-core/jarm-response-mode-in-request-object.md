@@ -4,7 +4,9 @@ description: リクエストオブジェクトの中に JARM の response_mode�
 status: implemented
 assessment: needs-choice
 specs:
+  - JARM §2
   - OIDC Core 1.0 §6.3.3
+  - FAPI 1.0 Advanced §5.2.2
 focus: [merge, mode]
 tests:
   - 'apps/hono/src/oidc-provider/endpoints/authorize/pipeline.test.ts › processAuthorizationRequest › response_mode in the Request Object › should answer in the JARM response JWT when only the request object asks for query.jwt'
@@ -50,12 +52,33 @@ JARM の判定の規則は変わりません。
 
 実装したのは、リクエストオブジェクトの `response_mode` が JARM の値のときに、JARM で応答するかどうかです。
 前のケースで引いた §6.3.3 の規則が、JARM の値にも当たるのかを確かめる必要がありました。
-JARM の仕様はリクエストオブジェクトに触れていないので、確かめる先は OIDC Core 1.0 の同じ条文です。
+そこで、JARM の値がどのパラメータの値なのかを JARM の仕様で確かめ、そのパラメータの扱いを OIDC Core 1.0 の条文で確かめました。
+JARM の仕様は、リクエストオブジェクトに触れていません。
 
-**なぜこの条文を引くか**：JARM を例外にできる根拠が仕様にあるかを見るために、両方にあるパラメータの扱いを定める一文を引きます。
-この一文がパラメータを区別していれば、JARM の値を別に扱う余地があります。
+**なぜこの条文を引くか**：JARM の値が、`form_post` や `fragment` と同じ `response_mode` パラメータの値なら、そのパラメータの規則がそのまま当たります。
+JARM が自分の値をどう定めているかは、JWT で応答するモードを導入する §2 にあります。
 
-> If the same parameter exists both in the
+> This document defines a new JWT-based [RFC7519] mode to encode OAuth
+> [RFC6749] authorization response parameters. All response parameters
+> defined for a given response type are conveyed in a JWT along with
+> additional claims used to further protect the transmission. Since
+> there are different techniques to encode the JWT itself in the
+> response to the client, namely query URI parameter, fragment
+> component and form post, this document defines a set of response mode
+> values in accordance with [OIDM] corresponding to these techniques.
+>
+> — JARM §2
+
+**この条文から決まること**：JARM の `query.jwt` や `jwt` は、[OIDM]（OAuth 2.0 Multiple Response Type Encoding Practices）に沿って定めたレスポンスモードの値です。
+つまり、`form_post` や `fragment` と同じ `response_mode` パラメータの値で、JARM のための別のパラメータではありません。
+
+**なぜこの条文を引くか**：JARM を例外にできる根拠が仕様にあるかを見るために、両方にあるパラメータの扱いを定める段落を引きます。
+この段落がパラメータを区別していれば、JARM の値を別に扱う余地があります。
+
+> The Authorization Server MUST assemble the set of Authorization
+> Request parameters to be used from the Request Object value and the
+> OAuth 2.0 Authorization Request parameters (minus the "request" or
+> "request_uri" parameters). If the same parameter exists both in the
 > Request Object and the OAuth Authorization Request parameters, the
 > parameter in the Request Object is used.
 >
@@ -65,6 +88,31 @@ JARM の仕様はリクエストオブジェクトに触れていないので、
 したがって、JARM の値もこの規則に従うと読めます。
 ただ、この OP は JARM を実験的な機能として扱っているので、これまでの振る舞いを保つために規則の例外にする道もありました。
 仕様が禁じていない例外を作るかどうかに、選ぶ余地がありました。
+
+**なぜこの条文を引くか**：比べた案 A は、JARM の主な使い道を FAPI 1.0 Advanced とし、そこで OP がリクエストオブジェクトの中のパラメータだけを使うことを、推す理由にしています。
+FAPI 1.0 Advanced が認可サーバーに求めることは、§5.2.2 に番号を付けて並んでいます。
+まず、JARM を使う項目です。
+
+> 2. shall require
+>     1. the response_type value code id_token, or
+>     2. the response_type value code in conjunction with the
+>        response_mode value jwt;
+>
+> — FAPI 1.0 Advanced §5.2.2
+
+**この条文から決まること**：FAPI 1.0 Advanced の認可サーバーは、`code id_token` か、`code` と `response_mode=jwt` の組を求めます。
+`jwt` は JARM のレスポンスモードなので、FAPI 1.0 Advanced のクライアントの一部は JARM で応答を受けます。
+
+**なぜこの条文を引くか**：同じ §5.2.2 には、認可サーバーがどこからパラメータを読むかを決める項目もあります。
+
+> 10. shall only use the parameters included in the signed request
+>     object passed via the request or request_uri parameter;
+>
+> — FAPI 1.0 Advanced §5.2.2
+
+**この条文から決まること**：FAPI 1.0 Advanced の認可サーバーは、署名付きのリクエストオブジェクトの中のパラメータだけを使います。
+そのため、JARM を求めるクライアントは、`response_mode=jwt` をリクエストオブジェクトに置きます。
+案 B のように JARM の値をリクエストオブジェクトから使わないと、こうしたクライアントに JARM で応答できません。
 
 ## 比べた案
 
@@ -86,3 +134,4 @@ JARM の仕様はリクエストオブジェクトに触れていないので、
 - リクエストオブジェクトの `response_mode` を使うようにした PR で、この記録を足した。core が上書きするパラメータに `response_mode` を足すと JARM の判定にも効くので、実装の前に合意を取った。
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、この記録を実装方針「core で response_mode を上書きする」の下へ移し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。
+- 根拠に原文を示すようにした PR #307 で、§6.3.3 の引用を一文から段落に延ばし、JARM の値が `response_mode` の値であることを示す JARM §2 と、案 A が推す理由にした FAPI 1.0 Advanced §5.2.2 の項目を足した。振る舞い、比べた案、合意は変えていない。

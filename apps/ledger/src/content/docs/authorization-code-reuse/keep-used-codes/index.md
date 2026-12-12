@@ -92,6 +92,19 @@ export async function consumeAuthorizationCode(
 違いは、拒否の前に失効を行えるかどうかです。
 レコードが残っていれば、OP は「存在するが使用済み」と判定でき、そのグラント ID からトークンを失効させられます。
 
+失効を求めているのは、RFC 6749 が認可コードのセキュリティの考慮を述べる §10.5 です。
+
+> Authorization codes MUST be short lived and single-use. If the
+> authorization server observes multiple attempts to exchange an
+> authorization code for an access token, the authorization server
+> SHOULD attempt to revoke all access tokens already granted based on
+> the compromised authorization code.
+>
+> — RFC 6749 §10.5
+
+交換が複数回試みられたこと（multiple attempts）を見つけるには、1 回目に使った認可コードを覚えておく必要があります。
+レコードを使用済みとして残すのは、そのためです。
+
 ### CLI が生成する OP は、ストアの consume() を呼ぶ
 
 CLI が生成する OP では、リゾルバがストアの `consume()` を呼びます。
@@ -126,3 +139,4 @@ CLI が生成する OP では、リゾルバがストアの `consume()` を呼�
 ## 経緯
 
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、対応の「実装の計画」の項目 1 と、いまのコードから、このページを書き起こした。実装は台帳より前からあり、変えていない。
+- 根拠に原文を示すようにした PR #307 で、レコードを残す理由に、RFC 6749 §10.5 の原文を足した。実装は変えていない。

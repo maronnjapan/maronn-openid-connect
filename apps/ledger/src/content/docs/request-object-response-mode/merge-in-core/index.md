@@ -77,7 +77,20 @@ export async function resolveRequestObjectParams(
 ### 変えたのは、上書きするパラメータの一覧
 
 `mergeRequestObjectParams()` は、決まったパラメータだけを、リクエストオブジェクトの値で上書きします。
-その一覧に `response_mode` が無かったので、リクエストオブジェクトの `response_mode` は捨てられていました。
+上書きするのは、リクエストオブジェクトの検証を定める OIDC Core 1.0 §6.3.3 が、次のように定めているからです。
+
+> The Authorization Server MUST assemble the set of Authorization
+> Request parameters to be used from the Request Object value and the
+> OAuth 2.0 Authorization Request parameters (minus the "request" or
+> "request_uri" parameters). If the same parameter exists both in the
+> Request Object and the OAuth Authorization Request parameters, the
+> parameter in the Request Object is used.
+>
+> — OIDC Core 1.0 §6.3.3
+
+クエリとリクエストオブジェクトのパラメータを合わせ、両方にあるパラメータにはリクエストオブジェクトの値を使います。
+条文はパラメータを区別していません。
+ところが、上書きする一覧に `response_mode` が無かったので、リクエストオブジェクトの `response_mode` は捨てられていました。
 PR #295 は、一覧に `response_mode` を足し、一覧を関数の中へ移しました。
 
 ```diff lang="ts" title="packages/core/src/authorization-request.ts（PR #295 の差分の抜粋）"
@@ -152,7 +165,7 @@ PR #295 は、一覧に `response_mode` を足し、一覧を関数の中へ移�
 機能ごとにリクエストオブジェクトのクレームを読む形もあります。
 `dpop` 機能は、`dpop_jkt` をその形で読んでいます。
 この形は採りませんでした。
-`dpop_jkt` は 1 つの機能だけが読む拡張のパラメータですが、`response_mode` は OIDC Core 自身のパラメータで、`scope` や `prompt` と同じ §6.3.3 の規則が当たるからです。
+`dpop_jkt` は 1 つの機能だけが読む拡張のパラメータですが、`response_mode` は OIDC Core 自身のパラメータで、`scope` や `prompt` と同じく、上に引いた §6.3.3 の規則が当たるからです。
 機能ごとに読むと、同じ規則を 3 か所に書くことになります。
 
 ### 一覧を関数の中へ移した理由
@@ -169,7 +182,7 @@ PR #295 は、一覧に `response_mode` を足し、一覧を関数の中へ移�
 
 この実装で、OP の振る舞いが 2 つ決まります。
 
-1. [response_mode がリクエストオブジェクトにあるとき](./response-mode-in-request-object/)：一覧に `response_mode` を足した結果そのものです。クエリとリクエストオブジェクトのどちらの値で応答するかを決めます。仕様が MUST で決めているので、選ぶ余地はないと見立て、合意を待たずに実装しました。
+1. [response_mode がリクエストオブジェクトにあるとき](./response-mode-in-request-object/)：一覧に `response_mode` を足した結果そのものです。クエリとリクエストオブジェクトのどちらの値で応答するかを決めます。上に引いた §6.3.3 が MUST で決めているので、選ぶ余地はないと見立て、合意を待たずに実装しました。
 2. [JARM の response_mode がリクエストオブジェクトにあるとき](./jarm-response-mode-in-request-object/)：一覧に足すと、同じパラメータを読む JARM の判定にも効きます。JARM は実験的な機能なので、例外にして前の振る舞いを保つ道もありました。ケース 1 の規則を JARM にも当てるかを、実装の前に相談しています。
 
 ケース 1 を先に読むと、ケース 2 が「同じ規則の例外を作るか」という問いだと分かります。
@@ -184,3 +197,4 @@ PR #295 は、一覧に `response_mode` を足し、一覧を関数の中へ移�
 
 - PR #295 で実装した。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、対応の「実装の計画」の項目 1、2、4 と変更メモから、このページを書き起こした。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 で、上書きの一覧の説明に、それが実装する OIDC Core 1.0 §6.3.3 の原文を足した。実装は変えていない。

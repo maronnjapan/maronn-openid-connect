@@ -5,6 +5,7 @@ status: implemented
 assessment: needs-choice
 specs:
   - OIDC Core 1.0 §6.3.2
+  - OIDC Core 1.0 §6
   - OIDC Core 1.0 §3.1.2.6
   - RFC 6749 §4.1.2.1
 focus: [verify, opError]
@@ -65,27 +66,70 @@ agreed: { on: 2026-12-06, how: individual, where: chat, timing: after, chose: �
 **なぜこの条文を引くか**：まず、検証できないときに OP が何をしなければならないかを確かめます。
 リクエストオブジェクトの署名の検証を定めるのは §6.3.2 です。
 
+> To perform Signature Validation, the "alg" Header Parameter in the
+> JOSE Header MUST match the value of the "request_object_signing_alg"
+> set during Client Registration [OpenID.Registration] or a value that
+> was pre-registered by other means. The signature MUST be validated
+> against the appropriate key for that "client_id" and algorithm.
+>
 > The Authorization Server MUST return an error if signature validation
 > fails.
 >
 > — OIDC Core 1.0 §6.3.2
 
-**この条文から決まること**：エラーを返すことは MUST です。
+**この条文から決まること**：`alg` がクライアントの登録と合うこと、そのクライアントの鍵で署名を確かめることが MUST です。
+「したこと」の、`alg` が登録と違う、鍵が見つからない、署名が合わない、という場合は、この条文によります。
+確かめられなければエラーを返すことも MUST です。
 どこへ返すかは、この条文には書かれていません。
 
-**なぜこの条文を引くか**：次に、返すエラーがどう定義されているかを確かめます。
-`invalid_request_object` を定めるのは、認証エラーレスポンスの §3.1.2.6 です。
+**なぜこの条文を引くか**：「したこと」では、`request` と `request_uri` を両方送ったリクエストも、検証できないものに数えました。
+この 2 つのパラメータを定める §6 が、両方を使うことを禁じています。
 
+> Requests using these parameters are represented as JWTs, which are
+> respectively passed by value or by reference. The ability to pass
+> requests by reference is particularly useful for large requests. If
+> one of these parameters is used, the other MUST NOT be used in the
+> same request.
+>
+> — OIDC Core 1.0 §6
+
+**この条文から決まること**：`request` と `request_uri` を同じリクエストで使ってはなりません。
+どのエラーコードで返すかは、この条文には書かれていないので、この OP は、OAuth 2.0 の不正なリクエストのコード `invalid_request` で返します。
+
+**なぜこの条文を引くか**：次に、返すエラーがどう定義されているかを確かめます。
+`invalid_request_uri` と `invalid_request_object` を定めるのは、認証エラーレスポンスの §3.1.2.6 です。
+
+> invalid_request_uri
+>
+> The "request_uri" in the Authorization Request returns an error or
+> contains invalid data.
+>
 > invalid_request_object
+>
 > The "request" parameter contains an invalid Request Object.
 >
 > — OIDC Core 1.0 §3.1.2.6
 
-**この条文から決まること**：エラーコードは `invalid_request_object` です。
-§3.1.2.6 は、このコードを、クライアントへ返す認証エラーレスポンスのコードとして定めています。
-そのため、リダイレクトで返す読み方ができます。
+**この条文から決まること**：`request_uri` から取得できないときは `invalid_request_uri`、リクエストオブジェクトが正しくないときは `invalid_request_object` です。
+どちらも、§3.1.2.6 が定める認証エラーレスポンスのコードです。
 
-**なぜこの条文を引くか**：一方で、検証できないリクエストオブジェクトに入っていた `redirect_uri` は、正しいと確かめられていません。
+**なぜこの条文を引くか**：認証エラーレスポンスをどこへ返すかは、同じ §3.1.2.6 が、返し先と、返してはならない先に分けて定めています。
+
+> Unless the Redirection URI is invalid, the Authorization Server
+> returns the Client to the Redirection URI specified in the
+> Authorization Request with the appropriate error and state
+> parameters. Other parameters SHOULD NOT be returned. If the
+> Redirection URI is invalid, the Authorization Server MUST NOT
+> redirect the User Agent to the invalid Redirection URI.
+>
+> — OIDC Core 1.0 §3.1.2.6
+
+**この条文から決まること**：エラーは、認可リクエストが指定したリダイレクト先へ、`error` と `state` を付けて返します。
+ただし、リダイレクト先が正しくないときは、そこへリダイレクトしてはなりません（MUST NOT）。
+そのため、リダイレクトで返す読み方ができます。
+一方で、検証できないリクエストオブジェクトの `redirect_uri` を「正しくない」とみなすかどうかは、この段落からは決まりません。
+
+**なぜこの条文を引くか**：検証できないリクエストオブジェクトに入っていた `redirect_uri` は、正しいと確かめられていません。
 確かめられないリダイレクト先の扱いは、OAuth 2.0 の認可エンドポイントのエラーを定める RFC 6749 §4.1.2.1 にあります。
 
 > If the request fails due to a missing, invalid, or mismatching
@@ -97,8 +141,9 @@ agreed: { on: 2026-12-06, how: individual, where: chat, timing: after, chose: �
 > — RFC 6749 §4.1.2.1
 
 **この条文から決まること**：正しくないリダイレクト先へは、自動でリダイレクトしてはなりません。
-この条文に沿えば、リダイレクトせずに OP で返す読み方ができます。
-§3.1.2.6 に沿う読み方と、この条文に沿う読み方のどちらを採るかに、選ぶ余地があります。
+確かめられないリダイレクト先を正しくないものとして扱えば、この条文に沿って、リダイレクトせずに OP で返すことになります。
+反対に、クエリの `redirect_uri` が登録と一致することを確かめてそこへ返せば、§3.1.2.6 の前半に沿ってクライアントへ返せます。
+どちらの読み方を採るかに、選ぶ余地があります。
 
 ## 比べた案
 
@@ -120,3 +165,4 @@ agreed: { on: 2026-12-06, how: individual, where: chat, timing: after, chose: �
 - リクエストオブジェクトの `response_mode` を使うようにした PR で、台帳より前から実装していた振る舞いを記録した。
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、この記録を実装方針「OP は合わせたパラメータからレスポンスモードを決める」の下へ移し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。
+- 根拠に原文を示すようにした PR #307 で、§6.3.2 の引用を節の全体に延ばし、`request` と `request_uri` を両方使うことを禁じる §6、`invalid_request_uri` の定義、エラーの返し先を定める §3.1.2.6 の段落を足した。振る舞い、比べた案、合意は変えていない。

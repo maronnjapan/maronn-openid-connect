@@ -63,8 +63,20 @@ flowchart TD
 
 ## 背景
 
-OIDC Core 1.0 §6.3.3 は、リクエストオブジェクトとクエリのパラメータを合わせ、両方にあるパラメータにはリクエストオブジェクトの値を使うと定めています。
-これまでの OP は、`response_mode` だけをクエリからしか読んでいませんでした。
+リクエストオブジェクトとクエリの両方にパラメータがあるときの扱いは、リクエストオブジェクトの検証を定める OIDC Core 1.0 §6.3.3 にあります。
+
+> The Authorization Server MUST assemble the set of Authorization
+> Request parameters to be used from the Request Object value and the
+> OAuth 2.0 Authorization Request parameters (minus the "request" or
+> "request_uri" parameters). If the same parameter exists both in the
+> Request Object and the OAuth Authorization Request parameters, the
+> parameter in the Request Object is used.
+>
+> — OIDC Core 1.0 §6.3.3
+
+リクエストオブジェクトとクエリのパラメータを合わせ、両方にあるパラメータにはリクエストオブジェクトの値を使う、という定めです。
+条文はパラメータを区別していません。
+ところが、これまでの OP は、`response_mode` だけをクエリからしか読んでいませんでした。
 
 この食い違いが表に出るのが、OIDF Conformance Suite の Form Post OP の 3 つのプランです。
 これらのプランは、Request Object の 2 つの module（`oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` と `oidcc-ensure-request-object-with-redirect-uri`）で、`response_mode=form_post` をリクエストオブジェクトの中にだけ置きます。
@@ -95,3 +107,4 @@ OP は response type の既定のモードで応答していたので、この 2
 - 台帳を対応とケースの二段にした PR #296 で、この記録を、PR #295 の本文、コミット、変更メモから書き起こした。3 つのケースの記録は、`authorize/` からこの対応の下へ移した。実装は変えていない。
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、「実装の計画」の 10 項目を 3 つの実装方針のページに分け、全体像の図を足した。3 つのケースの記録は、扱う実装方針の下へ移した。実装は変えていない。
+- 根拠に原文を示すようにした PR #307 で、背景が言い換えていた OIDC Core 1.0 §6.3.3 の定めを、原文の引用にした。実装は変えていない。

@@ -60,9 +60,17 @@
  *     paragraph that says why this clause is quoted and is followed by one
  *     that says what it decides (`quote-unexplained`); every quotation ends
  *     with `— <spec> §<section>` naming one of the `specs` (`quote-source`),
- *     every spec is quoted (`spec-not-quoted`), the repository keeps a copy of
- *     the spec (`spec-copy-missing`), and the quotation is word for word in
- *     that section of the copy (`quote-not-in-spec`)
+ *     and every spec is quoted (`spec-not-quoted`)
+ *   - a record shows the words of a spec, not only what they come to: on
+ *     every page, every quotation outside ## 合意 (a person's words) ends with
+ *     `— <spec> §<section>` (`quote-source`), the repository keeps a copy of
+ *     the spec (`spec-copy-missing`, apps/ledger/specs.mjs names the copies),
+ *     and the quotation is word for word in the text of that very section,
+ *     not of a section above it (`quote-not-in-spec`), so the link the site
+ *     makes from the source goes to the words; text outside ## 合意 and
+ *     ## 経緯 that names a section of a spec, or says MUST, SHOULD, MAY and
+ *     the like of a spec, has on its page a quotation of that section or of
+ *     a clause with that word (`spec-not-shown`)
  *
  * Usage: node apps/ledger/scripts/lint-ledger.mjs (pnpm run lint)
  *        node apps/ledger/scripts/lint-ledger.mjs --hook (the Stop hook of Claude Code, .claude/settings.json)
@@ -80,6 +88,7 @@ import {
   PLANS_HEADING,
   codeBlocksOf,
   diagramNodes,
+  fencedLines,
   frontMatterList,
   frontMatterValue,
   headingsOf,
@@ -88,6 +97,9 @@ import {
   sectionOf,
   splitRecord,
 } from '../tree.mjs';
+import { parseSpecReference, specFileOf, specNameBefore } from '../specs.mjs';
+
+export { specFileOf };
 
 let parseYaml;
 try {
@@ -131,7 +143,12 @@ export const HEADINGS = {
 export const WHY_QUOTED = '**なぜこの条文を引くか**';
 /** How the paragraph below a quotation starts: it says what the clause decides, and what it leaves open. */
 export const WHAT_IT_DECIDES = '**この条文から決まること**';
-const SPEC_REFERENCE = /^([^§]+?)(?: §((?:\d+|[A-Z])(?:\.\d+)*))?$/;
+/** The headings whose text is a person's words or the history of the record: what they say of a spec is not checked. */
+const UNCHECKED_HEADINGS = ['合意', '経緯'];
+/** A section of a spec named in the text: `§6.3.3`, `§A.1`. */
+const SECTION_MENTION = /§\s?((?:\d+|[A-Z])(?:\.\d+)*)/g;
+/** The words of RFC 2119 that say how strongly a spec requires something. */
+const REQUIREMENT_WORDS = /\b(?:MUST(?: NOT)?|SHALL(?: NOT)?|SHOULD(?: NOT)?|(?:NOT )?RECOMMENDED|REQUIRED|MAY|OPTIONAL)\b/g;
 const SOURCE_LINE = /^— (.+)$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TEST_SEPARATOR = ' › ';
@@ -140,20 +157,6 @@ const LAYOUT = `${LEDGER_ROOT}/<work>/index.md (the work), <work>/<plan>/index.m
 /** The headings of a record of a kind: 比べた案 only for a case that needs a choice. */
 export function headingsFor(kind, assessment) {
   return HEADINGS[kind].filter((heading) => heading !== CHOICE_ONLY_HEADING || assessment === 'needs-choice');
-}
-
-/**
- * The copies of the specs that are not RFCs, by the name the records give them
- * (`OIDC Core 1.0 §6.3.3`). Each is the text version its publisher serves.
- */
-export const SPEC_FILES = {
-  'OIDC Core 1.0': 'openid-connect-core-1_0.txt',
-};
-
-/** The file name of the copy of a spec, or undefined when no copy can be named. */
-export function specFileOf(name) {
-  const rfc = /^RFC (\d{4})$/.exec(name);
-  return rfc ? `rfc${rfc[1]}.txt` : SPEC_FILES[name];
 }
 
 /**
@@ -200,6 +203,25 @@ export function sectionText(lines, number) {
   return lines.slice(start, end).join('\n');
 }
 
+/** The text of a section without its subsections: from its heading to the next heading of any level. */
+export function ownSectionText(lines, number) {
+  const start = lines.findIndex((line) => headingNumber(line) === number);
+  if (start < 0) return undefined;
+  let end = start + 1;
+  while (end < lines.length && headingNumber(lines[end]) === undefined) end += 1;
+  return lines.slice(start, end).join('\n');
+}
+
+/**
+ * The sections of a copy whose own text, without their subsections, holds the
+ * words. A quotation names such a section, so the link to the original on the
+ * site goes to the words themselves.
+ */
+export function sectionsHolding(lines, words) {
+  const numbers = lines.map(headingNumber).filter((number) => number !== undefined);
+  return numbers.filter((number) => normalize(ownSectionText(lines, number)).includes(words));
+}
+
 /** Text compared word for word: runs of white space are one space, and a line broken after a hyphen is joined. */
 export function normalize(text) {
   return text.replace(/-\s+/g, '-').replace(/\s+/g, ' ').trim();
@@ -230,33 +252,40 @@ function fieldLine(yaml, key) {
   return at < 0 ? 1 : at + 2;
 }
 
-/** The quotations under a heading, with the lines of the section: their text, the source they name and where they stand. */
-function quotationsUnder(body, firstLine, heading) {
-  const section = sectionOf(body, heading);
-  if (!section) return { lines: [], quotations: [] };
+/**
+ * The quotations among lines, outside code blocks: their text, the source they
+ * name on their last line, where they stand among the lines, and their line in
+ * the file (firstLine is the line of the first of the lines).
+ */
+function quotationsIn(lines, firstLine) {
+  const fenced = fencedLines(lines);
   const quotations = [];
   let current;
-  section.lines.forEach((text, at) => {
-    const quoted = /^>\s?(.*)$/.exec(text);
+  lines.forEach((text, at) => {
+    const quoted = !fenced[at] && /^>\s?(.*)$/.exec(text);
     if (!quoted) {
       current = undefined;
       return;
     }
     if (!current) {
-      current = { lines: [], start: at, end: at, line: firstLine + section.at + 1 + at };
+      current = { lines: [], start: at, end: at, line: firstLine + at };
       quotations.push(current);
     }
     current.lines.push(quoted[1]);
     current.end = at;
   });
-  return {
-    lines: section.lines,
-    quotations: quotations.map(({ lines: quoted, line, start, end }) => {
-      const filled = quoted.filter((text) => text.trim());
-      const source = SOURCE_LINE.exec(filled.at(-1) ?? '');
-      return { line, start, end, source: source?.[1].trim(), text: (source ? filled.slice(0, -1) : filled).join(' ') };
-    }),
-  };
+  return quotations.map(({ lines: quoted, line, start, end }) => {
+    const filled = quoted.filter((text) => text.trim());
+    const source = SOURCE_LINE.exec(filled.at(-1) ?? '');
+    return { line, start, end, source: source?.[1].trim(), text: (source ? filled.slice(0, -1) : filled).join(' ') };
+  });
+}
+
+/** The lines under a heading and the quotations among them. */
+function quotationsUnder(body, firstLine, heading) {
+  const section = sectionOf(body, heading);
+  if (!section) return { lines: [], quotations: [] };
+  return { lines: section.lines, quotations: quotationsIn(section.lines, firstLine + section.at + 1) };
 }
 
 /** The first line of the paragraph that ends just above a line, past blank lines; undefined at the top. */
@@ -359,6 +388,7 @@ function lintRecord({ path, source }, context) {
   if (kind === 'work') lintWork(record, context, line, lineOf, report);
   else if (kind === 'plan') lintPlan(record, context, line, lineOf, report);
   else lintCase(record, context, line, report);
+  lintSpecWords(record, context, report);
   return violations;
 }
 
@@ -424,8 +454,8 @@ function lintCase(record, context, line, report) {
   const { data, parts } = record;
   if (!ASSESSMENTS.includes(data.assessment)) report(line('assessment'), 'assessment', `The assessment is one of ${ASSESSMENTS.join(', ')}`);
   const specs = Array.isArray(data.specs) ? data.specs : [];
-  if (specs.length === 0 || specs.some((spec) => typeof spec !== 'string' || !SPEC_REFERENCE.test(spec))) {
-    report(line('specs'), 'specs', 'The specs are a list of at least one reference such as "RFC 6749 §4.1.2"');
+  if (specs.length === 0 || specs.some((spec) => typeof spec !== 'string' || !parseSpecReference(spec)?.section)) {
+    report(line('specs'), 'specs', 'The specs are a list of at least one section of a spec, such as "RFC 6749 §4.1.2"');
   }
   lintFocus(record, context, line, report);
 
@@ -505,36 +535,104 @@ function lintAgreement(data, at, report) {
   }
 }
 
-/** Report quotations whose source is not a listed spec or whose words are not in that section of its copy. */
+/** Report the quotations of a rationale whose source is not one of the specs of the case, and the specs never quoted. */
 function lintQuotations(quotations, specs, context, report, specsLine) {
   const quoted = new Set();
-  for (const { line, source, text } of quotations) {
-    if (!source || !specs.includes(source)) {
-      report(line, 'quote-source', `A quotation ends with "— <spec>", one of the specs (${specs.join(', ')})`);
+  for (const quotation of quotations) {
+    if (!quotation.source || !specs.includes(quotation.source)) {
+      report(quotation.line, 'quote-source', `A quotation ends with "— <spec> §<section>", one of the specs (${specs.join(', ')})`);
       continue;
     }
-    quoted.add(source);
-    const [, name, section] = SPEC_REFERENCE.exec(source);
-    const file = specFileOf(name);
-    const copy = file === undefined ? undefined : context.specText(file);
-    if (copy === undefined) {
-      report(line, 'spec-copy-missing', `${SPECS_ROOT} has no copy of ${name}${file ? ` (${file})` : ''}`);
-      continue;
-    }
-    const lines = specLines(copy);
-    const scope = section === undefined ? lines.join('\n') : sectionText(lines, section);
-    if (scope === undefined) {
-      report(line, 'quote-not-in-spec', `${name} has no section ${section}`);
-    } else if (!normalize(scope).includes(normalize(text))) {
-      const elsewhere = section !== undefined && normalize(lines.join('\n')).includes(normalize(text));
-      report(line, 'quote-not-in-spec', elsewhere
-        ? `The quotation is in ${name}, but not in §${section}`
-        : `The quotation is not word for word in ${source}`);
-    }
+    quoted.add(quotation.source);
+    lintQuotationWords(quotation, context, report);
   }
   for (const spec of specs) {
     if (typeof spec === 'string' && !quoted.has(spec)) report(specsLine, 'spec-not-quoted', `${spec} is quoted under ## ${RATIONALE_HEADING}, ending with "— ${spec}"`);
   }
+}
+
+/**
+ * Report a quotation that does not show the words of a spec as they are: its
+ * source does not name a section of a spec, the repository keeps no copy of the
+ * spec, or the words are not in that section of the copy. The section is the
+ * one whose own text holds the words, not a section above it.
+ */
+function lintQuotationWords({ line, source, text }, context, report) {
+  const reference = source === undefined ? undefined : parseSpecReference(source);
+  if (!reference?.section) {
+    report(line, 'quote-source', 'A quotation shows the words of a spec and ends with the section they are in: "— RFC 6749 §4.1.2"');
+    return;
+  }
+  const { name, section } = reference;
+  const file = specFileOf(name);
+  const copy = file === undefined ? undefined : context.specText(file);
+  if (copy === undefined) {
+    report(line, 'spec-copy-missing', `${SPECS_ROOT} has no copy of ${name}${file ? ` (${file})` : ''}: add it, and its name to apps/ledger/specs.mjs`);
+    return;
+  }
+  const lines = specLines(copy);
+  const words = normalize(text);
+  if (sectionText(lines, section) === undefined) {
+    report(line, 'quote-not-in-spec', `${name} has no section ${section}`);
+    return;
+  }
+  if (!words) {
+    report(line, 'quote-not-in-spec', `The quotation holds no words of ${source} above its source`);
+    return;
+  }
+  const holding = sectionsHolding(lines, words);
+  if (holding.includes(section)) return;
+  report(line, 'quote-not-in-spec', holding.length > 0
+    ? `The quotation is in ${name} §${holding.join(', §')}, not in the text of §${section} itself: end it with "— ${name} §${holding[0]}"`
+    : `The quotation is not word for word in ${source}: copy the sentences as they are, from ${SPECS_ROOT}/${file}`);
+}
+
+/**
+ * Report what a record says of a spec without showing its words. Every
+ * quotation shows the words of a section as they are; a case checks those under
+ * ## 根拠 against its specs. Outside the person's words (## 合意) and the
+ * history (## 経緯), text that names a section of a spec, or says how strongly
+ * a spec requires something (MUST, SHOULD, MAY), has on the same page a
+ * quotation of that section, or of a clause that says that word.
+ */
+function lintSpecWords({ parts, place }, context, report) {
+  const lines = parts.body.split('\n');
+  const headings = headingsOf(parts.body);
+  const quotations = quotationsIn(lines, parts.bodyLine);
+  const headingAt = (at) => headings.filter((heading) => heading.at <= at).at(-1)?.text;
+  const rationale = place.kind === 'case' ? sectionOf(parts.body, RATIONALE_HEADING) : undefined;
+  const inRationale = (at) => rationale !== undefined && at > rationale.at && at < rationale.end;
+  for (const quotation of quotations) {
+    // A case checks its rationale against its specs; the person's words in ## 合意 are not a spec.
+    if (inRationale(quotation.start) || headingAt(quotation.start) === '合意') continue;
+    lintQuotationWords(quotation, context, report);
+  }
+
+  const shown = quotations.flatMap(({ source, text }) => {
+    const reference = source === undefined ? undefined : parseSpecReference(source);
+    return reference?.section ? [{ ...reference, words: normalize(text) }] : [];
+  });
+  const quoting = new Set(quotations.flatMap(({ start, end }) => Array.from({ length: end - start + 1 }, (_, at) => start + at)));
+  const fenced = fencedLines(lines);
+  lines.forEach((text, at) => {
+    const heading = headingAt(at);
+    if (fenced[at] || quoting.has(at) || heading === undefined || UNCHECKED_HEADINGS.includes(heading)) return;
+    // Code in the text, and the targets of links, are not what the text says of a spec.
+    const prose = text.replace(/`[^`]*`/g, ' ').replace(/\]\([^)]*\)/g, ']');
+    for (const match of prose.matchAll(SECTION_MENTION)) {
+      const name = specNameBefore(prose.slice(0, match.index));
+      const section = match[1];
+      const quoted = shown.some((shownSection) => (name === undefined || shownSection.name === name) && (shownSection.section === section || shownSection.section.startsWith(`${section}.`)));
+      if (!quoted) {
+        report(parts.bodyLine + at, 'spec-not-shown', `The text names ${name ? `${name} ` : ''}§${section}: show the words it relies on in a quotation on this page, ending with "— ${name ?? '<spec>'} §${section}"`);
+      }
+    }
+    for (const [word] of prose.matchAll(REQUIREMENT_WORDS)) {
+      if (!shown.some(({ words }) => words.includes(word))) {
+        report(parts.bodyLine + at, 'spec-not-shown', `The text says ${word} of a spec: show the clause that says ${word} in a quotation on this page`);
+      }
+    }
+  });
 }
 
 /** The violations of the records given as { path, source }, read against the context. */

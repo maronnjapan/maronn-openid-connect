@@ -6,6 +6,10 @@ assessment: spec-defined
 specs:
   - OIDC Core 1.0 §6.3.3
   - OIDC Core 1.0 §3.1.2.1
+  - OIDC Core 1.0 §3.1.2.5
+  - OIDC Core 1.0 §3.2.2.5
+  - OIDC Core 1.0 §3.3.2.5
+  - OIDC Core 1.0 §3.1.2.6
 focus: [merge, mode, respond]
 tests:
   - 'packages/core/src/authorization-request.test.ts › mergeRequestObjectParams › response_mode › should take the response_mode of the request object over the one of the query'
@@ -33,7 +37,7 @@ conformance:
 ## 判断してほしいこと
 
 - 「仕様が決めていて、選ぶ余地がない」という見立てでよいか。
-- 引いた 2 つの条文が、この振る舞いの根拠として足りているか。
+- 引いた条文が、この振る舞いの根拠として足りているか。
 
 この記録は、選ぶ余地がないと見立てたので、合意を待たずに実装しました。
 選ぶ余地があると思えば、気になる点として返してください。
@@ -52,7 +56,7 @@ conformance:
 
 1. リクエストオブジェクトに `response_mode` があれば、その値を使います。クエリにも `response_mode` があるときも、リクエストオブジェクトの値を使います。
 2. リクエストオブジェクトに無ければ、クエリの値を使います。
-3. どちらにも無ければ、response type の既定のモードで返します。`code` はクエリ、インプリシットフローとハイブリッドフローはフラグメントです。
+3. どちらにも無ければ、response type の既定のモードで返します。`code` はクエリ、インプリシットフローとハイブリッドフローはフラグメントです（根拠の 3 つ目から 5 つ目の条文）。
 
 この記録が扱う値は、`form_post`、`fragment`、`query` です。
 JARM の値（`query.jwt`、`jwt`）にも同じ規則を当てるかは、次のケース [JARM の response_mode がリクエストオブジェクトにあるとき](../jarm-response-mode-in-request-object/) で扱います。
@@ -72,22 +76,28 @@ JARM の値（`query.jwt`、`jwt`）にも同じ規則を当てるかは、次�
 ## 根拠
 
 実装したのは、クエリとリクエストオブジェクトの両方に置ける `response_mode` の、どちらの値で応答するかです。
-これを決めるには、仕様で 2 つのことを確かめる必要がありました。
-1 つは、`response_mode` が、リクエストオブジェクトに入れられる認可リクエストのパラメータなのかです。
-もう 1 つは、同じパラメータが両方にあるときに、どちらの値を使うと決まっているかです。
+これを決めるには、仕様で 3 つのことを確かめる必要がありました。
+1 つ目は、`response_mode` が、リクエストオブジェクトに入れられる認可リクエストのパラメータなのかです。
+2 つ目は、同じパラメータが両方にあるときに、どちらの値を使うと決まっているかです。
+3 つ目は、使うと決まった `response_mode` が、成功のレスポンスとエラーレスポンスの返し方をどう変えるかです。
 
 **なぜこの条文を引くか**：`response_mode` が認可リクエストのパラメータでなければ、リクエストオブジェクトのパラメータの規則は当たりません。
 そこで、認可リクエストのパラメータを定める §3.1.2.1 から、`response_mode` の定義を引きます。
 
 > response_mode
+>
 > OPTIONAL. Informs the Authorization Server of the mechanism to be
 > used for returning parameters from the Authorization Endpoint.
+> This use of this parameter is NOT RECOMMENDED when the Response
+> Mode that would be requested is the default mode specified for the
+> Response Type.
 >
 > — OIDC Core 1.0 §3.1.2.1
 
 **この条文から決まること**：`response_mode` は、`scope` や `prompt` と並ぶ認可リクエストのパラメータです。
 したがって、リクエストオブジェクトに入れられるパラメータの 1 つです。
-どちらの値を使うかは、この条文からは決まりません。
+後半の NOT RECOMMENDED は、response type の既定と同じモードを、このパラメータでわざわざ求めることを勧めない、という定めです。
+値をクエリとリクエストオブジェクトのどちらに置くかには触れていないので、どちらの値を使うかは、この条文からは決まりません。
 
 **なぜこの条文を引くか**：同じパラメータが両方にあるときの扱いは、リクエストオブジェクトの検証を定める §6.3.3 が決めています。
 core の `mergeRequestObjectParams()` が実装しているのは、この段落です。
@@ -107,7 +117,60 @@ core の `mergeRequestObjectParams()` が実装しているのは、この段落
 **この条文から決まること**：リクエストオブジェクトとクエリを合わせた集合を使うことが MUST で、両方にあるパラメータにはリクエストオブジェクトの値を使います。
 パラメータによる例外は書かれていないので、`response_mode` にも選ぶ余地はありません。
 条文は、合わせた集合で通常どおり検証するとも定めています。
-そのため、検証で見つけたエラーも、その集合の `response_mode` で返します。
+そのため、検証で見つけたエラーにも、その集合の `response_mode` が当たります。
+エラーをそのモードで返すことは、最後に引く §3.1.2.6 が定めています。
+
+**なぜこの条文を引くか**：使うと決まった `response_mode` が返し方をどう変えるかは、認可レスポンスの節が、フローごとに決めています。
+認可コードフローの成功のレスポンスを定めるのは §3.1.2.5 です。
+
+> When using the Authorization Code Flow, the Authorization Response
+> MUST return the parameters defined in Section 4.1.2 of OAuth 2.0
+> [RFC6749] by adding them as query parameters to the "redirect_uri"
+> specified in the Authorization Request using the
+> "application/x-www-form-urlencoded" format, unless a different
+> Response Mode was specified.
+>
+> — OIDC Core 1.0 §3.1.2.5
+
+**この条文から決まること**：認可コードフローの既定のモードはクエリです。
+別のレスポンスモードを求められたときは、クエリではなく、そのモードで返します。
+「したこと」の 3 の、`code` の既定のモードは、この条文によります。
+
+**なぜこの条文を引くか**：インプリシットフローの既定のモードは、成功のレスポンスを定める §3.2.2.5 が決めています。
+
+> When using the Implicit Flow, all response parameters are added to
+> the fragment component of the Redirection URI, as specified in OAuth
+> 2.0 Multiple Response Type Encoding Practices [OAuth.Responses],
+> unless a different Response Mode was specified.
+>
+> — OIDC Core 1.0 §3.2.2.5
+
+**この条文から決まること**：インプリシットフローの既定のモードはフラグメントです。
+ここでも、別のレスポンスモードを求められたときは、そのモードで返します。
+
+**なぜこの条文を引くか**：ハイブリッドフローの成功のレスポンスを定める §3.3.2.5 は、インプリシットフローの節を引いて返し方を決めています。
+
+> When using the Hybrid Flow, Authentication Responses are made in the
+> same manner as for the Implicit Flow, as defined in Section 3.2.2.5,
+> with the exception of the differences specified in this section.
+>
+> — OIDC Core 1.0 §3.3.2.5
+
+**この条文から決まること**：ハイブリッドフローの返し方は、インプリシットフローと同じです。
+したがって、既定のモードはフラグメントで、別のレスポンスモードを求められたときはそのモードで返します。
+
+**なぜこの条文を引くか**：「したこと」では、リクエストオブジェクトを検証した後に見つけたエラーも、同じモードで返すとしました。
+認可コードフローのエラーレスポンスの返し方は、§3.1.2.6 が定めています。
+
+> When using the Authorization Code Flow, the error response parameters
+> are added to the query component of the Redirection URI, unless a
+> different Response Mode was specified.
+>
+> — OIDC Core 1.0 §3.1.2.6
+
+**この条文から決まること**：エラーレスポンスも、成功のレスポンスと同じく、求められたレスポンスモードで返します。
+求められたモードは、§6.3.3 が定める、合わせた後のパラメータの `response_mode` です。
+そのため、`login_required` などのエラーも、リクエストオブジェクトの `response_mode` で返します。
 
 ## 確かめ方
 
@@ -128,3 +191,4 @@ core の `mergeRequestObjectParams()` が実装しているのは、この段落
 - リクエストオブジェクトの `response_mode` を使うようにした PR で、この記録を足した。それまでの OP は、core の `mergeRequestObjectParams()` が上書きするパラメータに `response_mode` が無く、リクエストオブジェクトの値を無視していた。
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、この記録を実装方針「core で response_mode を上書きする」の下へ移し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞いと引用は変えていない。
+- 根拠に原文を示すようにした PR #307 で、§3.1.2.1 の引用を `response_mode` の定義の終わりまで延ばし、既定のモードとエラーの返し方の条文（§3.1.2.5、§3.2.2.5、§3.3.2.5、§3.1.2.6）を足した。振る舞いは変えていない。

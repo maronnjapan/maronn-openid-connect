@@ -1,8 +1,10 @@
 /**
  * What the live OP is deployed with: the environment of apps/hono's server
  * app (settings.ts reads it, as it reads the environment of a process),
- * with the clients the map's cases send requests as, and the development
- * users (oidc-provider/development.ts), which the app registers itself.
+ * with the clients the map's cases send requests as, the Workload Identity
+ * Provider whose grants the cases of WAG draft-02 present, and the
+ * development users (oidc-provider/development.ts), which the app registers
+ * itself.
  *
  * The clients are registered as an operator configures apps/hono, through
  * OIDC_CLIENTS_JSON, each for one kind of request a case sends (`note`).
@@ -13,8 +15,9 @@
  * the OP sent back.
  */
 import type { ClientRegistration } from '../../../apps/hono/src/oidc-provider/config.js';
+import type { WagDraft02RegistrationSetting } from '../../../apps/hono/src/settings.js';
 import type { LiveClient, LiveUser } from './api.js';
-import { ASSERTION_KEY, REQUEST_OBJECT_KEY } from './demo-keys.js';
+import { ASSERTION_KEY, REQUEST_OBJECT_KEY, WAG_DRAFT_02_KEY } from './demo-keys.js';
 
 /** The redirect URI of the example client the cases read codes from. */
 export const RP_CALLBACK = 'https://rp.example.com/callback';
@@ -144,6 +147,32 @@ function seedClients(issuer: string): SeedClient[] {
   ];
 }
 
+/** The issuer identifier of the Workload Identity Provider the live OP trusts: that of the platform of the example of WAG draft-02 §5.1. */
+export const WAG_DRAFT_02_PLATFORM = 'https://acme.agents.platform.example';
+
+/** The resource the policy of that Workload Identity Provider grants its Agents: the ticket tracker of the example of WAG draft-02 §5.1. */
+export const WAG_DRAFT_02_RESOURCE = 'https://tickets.saas.example';
+
+/**
+ * The Workload Identity Provider the live OP trusts (WAG draft-02 §6), as
+ * WAG_DRAFT_02_REGISTRATIONS_JSON registers it: its demo key entered
+ * (demo-keys.ts), and a policy that grants every Agent of it the ticket
+ * tracker with the scopes of the example of §6.2.1. createServerApp writes
+ * it into the module of the feature, which the workspaces of one isolate
+ * share; it names no issuer of a workspace, so they share it as it is
+ * (unlike the logout registry, which workspace.ts sets for each).
+ */
+function seedWagDraft02Registrations(): WagDraft02RegistrationSetting[] {
+  return [
+    {
+      id: 'acme-platform',
+      issuer: WAG_DRAFT_02_PLATFORM,
+      jwks: { keys: [publicHalf(WAG_DRAFT_02_KEY.privateJwk, WAG_DRAFT_02_KEY.kid, 'ES256') as never] },
+      permissions: { scopes: ['tickets:read', 'comments:write'], resources: [WAG_DRAFT_02_RESOURCE] },
+    },
+  ];
+}
+
 /** The development users of apps/hono (oidc-provider/development.ts), with the password the login form takes. */
 export const LIVE_USERS: readonly LiveUser[] = [
   { username: 'testuser', password: 'password' },
@@ -208,6 +237,7 @@ export function liveEnvironment(issuer: string, signingKeyJwk: JsonWebKey & { ki
     ISSUER: issuer,
     OIDC_CLIENTS_JSON: JSON.stringify(seedClients(issuer).map(({ registration }) => registration)),
     OIDC_POST_LOGOUT_REDIRECT_URIS_JSON: JSON.stringify({ 'client-1': [RP_LOGOUT, `${issuer}${LIVE_CALLBACK_PATH}`] }),
+    WAG_DRAFT_02_REGISTRATIONS_JSON: JSON.stringify(seedWagDraft02Registrations()),
     OIDC_SIGNING_KEY_JWK: JSON.stringify(signingKeyJwk),
     // Every reader registers clients in one workspace; reset the workspace to start over.
     OIDC_DCR_MAX_CLIENTS: '1000',

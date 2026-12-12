@@ -102,7 +102,7 @@ export function requestScenarioFeatures(scenario: RequestScenario): readonly str
 
 /** Match either the feature IDs or the camel-case markers of a framework. */
 function featureKey(id: string): string {
-  return id.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+  return id.replace(/-([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
 }
 
 /** Apply the framework's request path and response semantics to a case. */

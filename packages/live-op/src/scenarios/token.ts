@@ -1,14 +1,18 @@
 /**
  * The recipes of the cases of the token endpoint (the code, the refresh
- * token, client_credentials, client assertions, token exchange, ID-JAG)
- * and of the endpoints a token is sent to (UserInfo, introspection,
- * revocation), on the live OP. The codes and tokens they send are those the
- * grants of the case were issued, on real browser flows (grant.ts).
+ * token, client_credentials, client assertions, token exchange, ID-JAG,
+ * Workload Authorization Grants) and of the endpoints a token is sent to
+ * (UserInfo, introspection, revocation), on the live OP. The codes and
+ * tokens they send are those the grants of the case were issued, on real
+ * browser flows (grant.ts); the Workload Authorization Grants are signed
+ * with the demo key of the Workload Identity Provider the OP trusts
+ * (seed.ts), as that provider would.
  */
 import type { LiveRequest } from '../api.js';
-import { ASSERTION_KEY } from '../demo-keys.js';
+import { ASSERTION_KEY, WAG_DRAFT_02_KEY } from '../demo-keys.js';
 import type { ScenarioContext, ScenarioRecipe } from '../scenario-runtime.js';
-import { clientForm, codeRequest, get, grantOf, jsonField, NOT_ISSUED, randomValue, requireStatus, signJwt, tokenOf, UNREGISTERED_CALLBACK, withGrant, type ClientAuth } from './steps.js';
+import { WAG_DRAFT_02_PLATFORM, WAG_DRAFT_02_RESOURCE } from '../seed.js';
+import { clientForm, codeRequest, form, get, grantOf, jsonField, NOT_ISSUED, randomValue, requireStatus, signJwt, tokenOf, UNREGISTERED_CALLBACK, withGrant, type ClientAuth } from './steps.js';
 
 const CODE_CLIENT = 'client-1';
 const POST_CLIENT = 'client-2';
@@ -23,6 +27,7 @@ const ID_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:id_token';
 const ID_JAG_TYPE = 'urn:ietf:params:oauth:token-type:id-jag';
 const JWT_BEARER = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const CLIENT_ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
+const WAG_DRAFT_02_TYPE = 'oauth-wag+jwt';
 
 /** The token request that refreshes the case's grant (RFC 6749 §6), for the scope given. */
 function refreshRequest(context: ScenarioContext, scope?: string): LiveRequest {
@@ -52,6 +57,40 @@ async function privateKeyRequest(context: ScenarioContext, expired = false): Pro
     jti: randomValue(),
   }, ASSERTION_KEY.privateJwk);
   return clientForm(context, '/token', PRIVATE_KEY_CLIENT, { grant_type: 'client_credentials', scope: 'reports.read', client_assertion_type: CLIENT_ASSERTION_TYPE, client_assertion: assertion }, 'id-only');
+}
+
+/**
+ * A Workload Authorization Grant the Workload Identity Provider of the live
+ * OP (seed.ts) issued one Agent for this OP (WAG draft-02 §5.1, with the
+ * claims of its example), signed with the provider's demo key, with the
+ * claims given changed; issued at the OP's clock, or ten minutes before it,
+ * five minutes long, for the expired case.
+ */
+async function wagDraft02Grant(context: ScenarioContext, claims: Record<string, unknown> = {}, expired = false): Promise<string> {
+  const issuedAt = context.now() - (expired ? 600 : 0);
+  return signJwt({ alg: 'ES256', typ: WAG_DRAFT_02_TYPE, kid: WAG_DRAFT_02_KEY.kid }, {
+    iss: WAG_DRAFT_02_PLATFORM,
+    sub: 'agent/7f3d9as3',
+    aud: context.issuer,
+    iat: issuedAt,
+    exp: issuedAt + 300,
+    jti: randomValue(),
+    scope: 'tickets:read comments:write',
+    nickname: 'Database Migration helper',
+    roles: ['databases-team'],
+    ...claims,
+  }, WAG_DRAFT_02_KEY.privateJwk);
+}
+
+/**
+ * The token request of an Agent presenting a Workload Authorization Grant
+ * (WAG draft-02 §5): the jwt-bearer grant for the ticket tracker, without
+ * client authentication, with the fields given changed (a field changed to
+ * undefined is left out).
+ */
+function wagDraft02Request(assertion: string, changes: Record<string, string | undefined> = {}): LiveRequest {
+  const fields: Record<string, string | undefined> = { grant_type: JWT_BEARER, assertion, resource: WAG_DRAFT_02_RESOURCE, ...changes };
+  return form('/token', Object.entries(fields).filter((field): field is [string, string] => field[1] !== undefined));
 }
 
 /** A token exchange request of a client (RFC 8693 §2.1) for a subject token, with the fields given. */
@@ -121,6 +160,16 @@ export const tokenRecipes: Record<string, ScenarioRecipe> = {
     }, CROSS_APP_CLIENT),
   },
   'token-id-jag-missing-assertion': { request: (context) => clientForm(context, '/token', CROSS_APP_CLIENT, { grant_type: JWT_BEARER }) },
+  'token-wag-draft-02': { request: async (context) => wagDraft02Request(await wagDraft02Grant(context)) },
+  'token-wag-draft-02-client-authenticated': {
+    // A client that registers no jwt-bearer grant: the OP authenticates it, and issues the token to the Agent all the same.
+    request: async (context) => clientForm(context, '/token', SERVICE_CLIENT, { grant_type: JWT_BEARER, assertion: await wagDraft02Grant(context), resource: WAG_DRAFT_02_RESOURCE }),
+  },
+  'token-wag-draft-02-unregistered-platform': { request: async (context) => wagDraft02Request(await wagDraft02Grant(context, { iss: 'https://other.agents.platform.example' })) },
+  'token-wag-draft-02-expired': { request: async (context) => wagDraft02Request(await wagDraft02Grant(context, {}, true)) },
+  'token-wag-draft-02-missing-resource': { request: async (context) => wagDraft02Request(await wagDraft02Grant(context), { resource: undefined }) },
+  'token-wag-draft-02-resource-not-permitted': { request: async (context) => wagDraft02Request(await wagDraft02Grant(context), { resource: 'https://billing.saas.example' }) },
+  'token-wag-draft-02-scope-not-permitted': { request: async (context) => wagDraft02Request(await wagDraft02Grant(context, { scope: 'tickets:read tickets:delete' })) },
   'token-unsupported-grant': { request: (context) => clientForm(context, '/token', CODE_CLIENT, { grant_type: 'unsupported_grant' }) },
   'token-missing-grant': { request: (context) => clientForm(context, '/token', CODE_CLIENT, {}) },
 

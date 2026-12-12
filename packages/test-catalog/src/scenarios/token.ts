@@ -134,6 +134,48 @@ export const tokenScenarios: readonly RequestScenario[] = [
     expected: { status: 400, error: 'invalid_request', description: 'アサーションが欠けたリクエストを拒否' },
   },
   {
+    endpoint: 'token', id: 'token-wag-draft-02', feature: 'wag-draft-02',
+    title: 'Agent が WAG をアクセストークンに引き換える',
+    purpose: '地図の OP が登録した Workload Identity Provider が Agent に発行した WAG（draft-02）を、クライアント認証なしの jwt-bearer グラントで提示し、その Agent のアクセストークンを受け取る。',
+    expected: { status: 200, description: 'Agent のアクセストークンを発行（リフレッシュトークンなし）' },
+  },
+  {
+    endpoint: 'token', id: 'token-wag-draft-02-client-authenticated', feature: 'wag-draft-02',
+    title: 'クライアントの資格情報を付けて WAG を提示する',
+    purpose: '登録したクライアントが資格情報を付けて WAG を提示すると、OP はクライアントを認証してから WAG を引き換え、クライアントではなく Agent のアクセストークンを発行することを確かめる。',
+    expected: { status: 200, description: 'クライアントを認証してから Agent のアクセストークンを発行' },
+  },
+  {
+    endpoint: 'token', id: 'token-wag-draft-02-unregistered-platform', feature: 'wag-draft-02',
+    title: '登録のない Workload Identity Provider の WAG を提示する',
+    purpose: 'OP が登録していない Workload Identity Provider の WAG は、署名を確かめる前に拒否され、エラーの説明が認可サーバーの管理者に対処を求めることを確かめる。',
+    expected: { status: 400, error: 'invalid_grant', description: '信頼していない発行者の WAG を拒否（管理者が対処）' },
+  },
+  {
+    endpoint: 'token', id: 'token-wag-draft-02-expired', feature: 'wag-draft-02',
+    title: '期限の切れた WAG を提示する',
+    purpose: '有効期限を過ぎた WAG は拒否され、エラーの説明がプラットフォームに対処を求めることを確かめる。',
+    expected: { status: 400, error: 'invalid_grant', description: '期限切れの WAG を拒否（プラットフォームが対処）' },
+  },
+  {
+    endpoint: 'token', id: 'token-wag-draft-02-missing-resource', feature: 'wag-draft-02',
+    title: 'resource なしで WAG を提示する',
+    purpose: 'WAG のトークンリクエストには resource パラメータが要り、ないリクエストは拒否され、エラーの説明がプラットフォームに対処を求めることを確かめる。',
+    expected: { status: 400, error: 'invalid_target', description: 'resource のないリクエストを拒否（プラットフォームが対処）' },
+  },
+  {
+    endpoint: 'token', id: 'token-wag-draft-02-resource-not-permitted', feature: 'wag-draft-02',
+    title: '登録の方針が許可していないリソースを WAG で求める',
+    purpose: '登録の方針がその Agent に許可していないリソースのトークンは発行されず、エラーの説明が認可サーバーの管理者に対処を求めることを確かめる。',
+    expected: { status: 400, error: 'invalid_target', description: '許可していないリソースを拒否（管理者が対処）' },
+  },
+  {
+    endpoint: 'token', id: 'token-wag-draft-02-scope-not-permitted', feature: 'wag-draft-02',
+    title: '登録の方針が許可していないスコープを WAG で求める',
+    purpose: 'WAG が主張するスコープに、登録の方針がその Agent に許可していないものがあれば、一部だけを付けて発行せずに拒否し、エラーの説明が認可サーバーの管理者に対処を求めることを確かめる。',
+    expected: { status: 400, error: 'invalid_scope', description: '許可していないスコープを拒否（管理者が対処）' },
+  },
+  {
     endpoint: 'token', id: 'token-unsupported-grant',
     title: 'サポートされていないグラントを指定する',
     purpose: 'OP が対応していない grant_type に対する応答を確かめる。',

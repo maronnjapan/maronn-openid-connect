@@ -100,7 +100,11 @@ describe('discoveryApp', () => {
       authorization_signing_alg_values_supported: ['RS256'],
       device_authorization_endpoint: 'https://op.example.com/device_authorization',
       identity_chaining_requested_token_types_supported: ['urn:ietf:params:oauth:token-type:id-jag'],
-      authorization_grant_profiles_supported: ['urn:ietf:params:oauth:grant-profile:id-jag'],
+      // ID-JAG draft §7.2 and WAG draft-02 §8: the id-jag and the wag-draft-02 features each add their profile.
+      authorization_grant_profiles_supported: [
+        'urn:ietf:params:oauth:grant-profile:id-jag',
+        'urn:ietf:params:oauth:grant-profile:wag',
+      ],
       backchannel_token_delivery_modes_supported: ['poll'],
       backchannel_authentication_endpoint: 'https://op.example.com/backchannel_authentication',
       introspection_signing_alg_values_supported: ['RS256'],

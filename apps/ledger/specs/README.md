@@ -9,6 +9,9 @@
 | ファイル | 仕様 | 取り出し元 |
 | --- | --- | --- |
 | `rfc6749.txt` | RFC 6749 The OAuth 2.0 Authorization Framework | https://datatracker.ietf.org/doc/html/rfc6749 の本文（改ページは改ページ文字にした） |
+| `rfc7515.txt` | RFC 7515 JSON Web Signature (JWS) | https://www.rfc-editor.org/rfc/rfc7515.txt |
+| `rfc7523.txt` | RFC 7523 JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants | https://www.rfc-editor.org/rfc/rfc7523.txt |
+| `draft-carleton-workload-authz-grant-02.txt` | Workload Authorization Grant（Internet-Draft の第 2 版、2026-11-02）。台帳では `WAG draft-02` と書く | https://www.ietf.org/archive/id/draft-carleton-workload-authz-grant-02.txt |
 | `openid-connect-core-1_0.txt` | OpenID Connect Core 1.0 incorporating errata set 2（2023-12-15）。台帳では `OIDC Core 1.0` と書く | https://openid.net/specs/openid-connect-core-1_0.txt |
 | `oauth-v2-jarm.txt` | JWT Secured Authorization Response Mode for OAuth 2.0 (JARM) incorporating errata set 1（2025-08-17）。台帳では `JARM` と書く | https://openid.net/specs/oauth-v2-jarm.html の本文をテキストにした |
 | `openid-financial-api-part-2-1_0.txt` | Financial-grade API Security Profile 1.0 - Part 2: Advanced（2021-03-12）。台帳では `FAPI 1.0 Advanced` と書く | https://openid.net/specs/openid-financial-api-part-2-1_0.html の本文をテキストにした |
@@ -16,5 +19,6 @@
 - RFC のファイル名は `rfc<番号>.txt` にする。台帳では `RFC <番号>` と書き、写しと原文のページは番号から引く。
 - RFC 以外の仕様は、台帳で書く名前、写しのファイル名、原文のページを `apps/ledger/specs.mjs` の `SPECS` に足す。検査とサイトは、どちらもそこから引く。
 - 発行元がテキスト版を出している仕様は、そのテキスト版を置く。テキスト版が無い仕様は、HTML 版の本文をテキストにして置く。節の見出しは行の先頭に節の番号から書き（付録は `Appendix A.` か `A.1.`）、本文は字下げする。目次、段落の印、ページ内を移るためのリンクは除き、文言は変えない。
-- RFC の本文は BCP 78 と IETF Trust の Legal Provisions に従い、改変せずに置く。
+- Internet-Draft は、IETF が公開するテキスト版を `draft-<名前>-<版>.txt` のファイル名で置き、台帳で書く名前には版を含める。ドラフトは版ごとに別の仕様として扱い、新しい版が出ても古い版の写しを書き換えない。
+- RFC と Internet-Draft の本文は BCP 78 と IETF Trust の Legal Provisions に従い、改変せずに置く。
 - OpenID Foundation の仕様は、その仕様の Notices にある OpenID Foundation の許諾（仕様の開発と実装のための複製・配布を、OpenID Foundation を出典として示すことを条件に認める）に従い、文言を変えずに置く。出典は OpenID Foundation である。

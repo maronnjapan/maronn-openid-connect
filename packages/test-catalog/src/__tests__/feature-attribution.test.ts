@@ -35,4 +35,12 @@ describe('attachTestFeatures', () => {
     expect(cases.map((test) => test.features)).toEqual([['par'], ['par'], ['par'], ['par', 'refresh-token'], undefined, undefined, undefined, undefined]);
     expect(entryOf(cases[1] as TestCase).features).toEqual(['par']);
   });
+
+  // The key of a feature whose id ends in a number (wag-draft-02) drops the hyphen before the digit.
+  it('should attribute a feature named by the key of an id that ends in a number', () => {
+    const numbered = { ...data, features: [{ id: 'wag-draft-02' }] } as unknown as MapData;
+    const cases = [testCase('key', { features: ['wagDraft02'] }), testCase('id', { features: ['wag-draft-02'] })];
+    attachTestFeatures(cases, numbered);
+    expect(cases.map((test) => test.features)).toEqual([['wag-draft-02'], ['wag-draft-02']]);
+  });
 });

@@ -69,6 +69,7 @@ pnpm add @maronn-openid-connect/experimental
 | `jarm` | JWT Secured Authorization Response Mode | JARM (OpenID Foundation Final) | [JARM](./jarm/) |
 | `device-authorization-grant` | Device Authorization Grant | RFC 8628 | [Device Authorization Grant](./device-authorization-grant/) |
 | `id-jag` | Cross-App Access / Identity Assertion Authorization Grant | draft-ietf-oauth-identity-assertion-authz-grant-04 | [Cross-App Access / ID-JAG](./id-jag/) |
+| `wag-draft-02` | Workload Authorization Grant の認可サーバーの役割 | draft-carleton-workload-authz-grant-02（個人ドラフトの第 2 版） | [Workload Authorization Grant（draft-02）](./wag-draft-02/) |
 | `ciba` | Client-Initiated Backchannel Authentication（Poll モード） | CIBA Core 1.0 (OpenID Foundation Final) | [CIBA](./ciba/) |
 | `jwt-introspection-response` | JWT Response for OAuth Token Introspection | RFC 9701 | [JWT Introspection Response](./jwt-introspection-response/) |
 | `rp-initiated-logout` | RP-Initiated Logout（end_session_endpoint） | RP-Initiated Logout 1.0 (OpenID Foundation Final) | [RP-Initiated Logout](./rp-initiated-logout/) |

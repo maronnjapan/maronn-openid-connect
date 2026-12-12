@@ -228,6 +228,20 @@ describe('redeemPresentedWagDraft02', () => {
     });
   });
 
+  // requireConfidentialClients rejects a registered public client where clients are authenticated
+  // (client-auth.ts). The grant names no registered client, so the redemption does not read the setting.
+  describe('when only confidential clients are supported', () => {
+    it('should still redeem a Workload Authorization Grant', async () => {
+      const { deps } = await providerDependencies({ options: { config: { requireConfidentialClients: true } } });
+      const assertion = await signWag(await registerWagWidp());
+
+      const response = await redeemPresentedWagDraft02(deps, wagTokenRequest(assertion));
+
+      expect(response!.status).toBe(200);
+      expect(response!.body).toMatchObject({ token_type: 'Bearer' });
+    });
+  });
+
   // FAPI 2.0 Security Profile §5.3.2.1: "shall only issue sender-constrained access tokens".
   // The access token of a Workload Authorization Grant is always a Bearer token.
   describe('when only sender-constrained access tokens are issued', () => {

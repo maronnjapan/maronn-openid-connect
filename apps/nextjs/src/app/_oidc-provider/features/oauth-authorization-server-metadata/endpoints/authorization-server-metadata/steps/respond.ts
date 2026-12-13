@@ -16,7 +16,7 @@ export const meta = step({
   label: 'キャッシュ可能な JSON で応答する',
   spec: 'RFC 8414 §3.2',
   function: 'respondDiscovery',
-  consumes: ['serverMetadata'],
+  consumes: ['metadata'],
   produces: [],
   removable: false,
 });

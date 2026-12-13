@@ -37,8 +37,8 @@ describe('authorizationServerMetadataApp', () => {
     expect((await response.json()).issuer).toBe('https://op.example.com');
   });
 
-  // RFC 8414 §3.2: claims with zero elements MUST be omitted; the discovery document is not changed.
-  it('should leave out a member of zero elements that the discovery document keeps', async () => {
+  // RFC 8414 §3.2 / OIDC Discovery 1.0 §4.2: claims with zero elements MUST be omitted, in both documents.
+  it('should leave out a member of zero elements, as the discovery document does', async () => {
     const app = await providerApp(createEmptyDatabase(), {
       config: { requestObjectSigningAlgValuesSupported: [], allowUnsignedRequestObject: false },
     });
@@ -46,9 +46,18 @@ describe('authorizationServerMetadataApp', () => {
     const metadata = await (await app.request(requestTo(METADATA_PATH))).json();
     const discovery = await (await app.request(requestTo(DISCOVERY_PATH))).json();
 
-    expect(discovery.request_object_signing_alg_values_supported).toEqual([]);
     expect(metadata).not.toHaveProperty('request_object_signing_alg_values_supported');
-    expect(metadata).toEqual({ ...discovery, request_object_signing_alg_values_supported: undefined });
+    expect(metadata).toEqual(discovery);
+  });
+
+  // RFC 8414 §3.3: a terminating "/" of the issuer is kept in the issuer member.
+  it('should keep a terminating slash of the configured issuer', async () => {
+    const app = await providerApp(createEmptyDatabase(), { config: { issuer: 'https://op.example.com/' } });
+
+    const response = await app.request(requestTo(METADATA_PATH));
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).issuer).toBe('https://op.example.com/');
   });
 
   it('should answer a method other than GET with 405 and the allowed methods', async () => {

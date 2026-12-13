@@ -3,6 +3,7 @@ title: "機能として、RFC 8414 のパスでメタデータを受ける"
 description: 既定で有効な機能 oauth-authorization-server-metadata を足し、オリジンの直下の /.well-known/oauth-authorization-server で、メタデータのリクエストをどのオリジンからも受けるエンドポイントを作った実装。
 status: implemented
 focus: [ oauth ]
+prs: [309]
 ---
 
 ## このページを読む目的
@@ -147,6 +148,6 @@ export const endpoint = defineEndpoint({
 
 ## 経緯
 
-- この対応の PR で、この記録を足した。
+- PR #309 で、この記録を足した。
 - 実装したとき、「実装」を実際のコードに書き直した。受けるパスをオリジンの直下だけに改め、issuer のパスを読むステップを置かなかった。生成するルートがパスを含む issuer に対応していないと、実装のときに分かったからである。
 - レビューの指摘で、パスを含む issuer の扱いを、選ぶ余地があるケース（[パスを含む issuer に合わせたパスでも受けるか](./path-issuer/)）に分け、判断してほしいことと検討事項に足した。要素が 0 の配列を除くステップをディスカバリーの `buildDiscoveryMetadata()` に移したので、エンドポイントのステップから `omit-empty-arrays` を除いた（[方針 2](../document/)）。

@@ -102,4 +102,4 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 経緯
 
-- この対応の PR で、この記録を足した。レビューで、パスを含む issuer に合わせたパスに置かないことは対応の範囲の判断で、仕様どおりのケースとして実装したのは見立ての誤りだと指摘されたので、[オリジンの直下の /.well-known/oauth-authorization-server で受ける](../well-known-path/)のケースから分けた。
+- PR #309 で、この記録を足した。レビューで、パスを含む issuer に合わせたパスに置かないことは対応の範囲の判断で、仕様どおりのケースとして実装したのは見立ての誤りだと指摘されたので、[オリジンの直下の /.well-known/oauth-authorization-server で受ける](../well-known-path/)のケースから分けた。

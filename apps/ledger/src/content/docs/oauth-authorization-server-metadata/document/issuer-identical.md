@@ -11,6 +11,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should carry the configured issuer as it is'
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should keep a terminating slash of the configured issuer'
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer the same document as the discovery endpoint'
+prs: [309]
 ---
 
 ## このページを読む目的
@@ -85,6 +86,6 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 経緯
 
-- この対応の PR で、この記録を足した。
+- PR #309 で、この記録を足した。
 - 実装したとき、したことと確かめ方を実装に合わせて書き直した。
 - レビューで、末尾に `/` がある `issuer` を確かめるテストがないと指摘されたので、そのテストを足し、確かめ方に書いた。

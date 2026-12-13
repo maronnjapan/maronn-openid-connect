@@ -3,6 +3,7 @@ title: "RFC 8414 の認可サーバーのメタデータを公開する"
 description: OP のメタデータを、OIDC Discovery の /.well-known/openid-configuration に加えて、RFC 8414 の /.well-known/oauth-authorization-server でも返せるようにする対応の、全体像と読む順。
 status: implemented
 started: 2026-12-13
+prs: [309]
 ---
 
 ## このページを読む目的
@@ -122,6 +123,6 @@ WAG draft-02 §8 は、RFC 8414 のメタデータを公開する認可サーバ
 
 ## 経緯
 
-- この対応の PR で、この記録を足した。
+- PR #309 で、この記録を足した。
 - 実装したとき、受けるパスを、issuer のパスに合わせたパスからオリジンの直下だけに改め、図と「しないこと」を書き直した。生成するルートがパスを含む issuer に対応していないと、実装のときに分かったからである。
 - レビューの指摘で 2 つを改めた。要素が 0 の配列を除く処理を `buildDiscoveryMetadata()` に移して `openid-configuration` からも除くようにし、図を書き直した。パスを含む issuer の扱いを、選ぶ余地があるケースに分け、判断してほしいことに足した。

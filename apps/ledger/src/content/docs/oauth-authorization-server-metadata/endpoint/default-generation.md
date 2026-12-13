@@ -13,6 +13,7 @@ tests:
   - 'packages/cli/src/__tests__/cli.test.ts › run › oauth-authorization-server-metadata › should leave the endpoint and the feature out with --disable'
   - 'packages/cli/src/__tests__/cli.test.ts › run › oauth-authorization-server-metadata › should leave the route group and the feature out with --disable for Next.js'
   - 'packages/cli/src/__tests__/features.test.ts › DEFAULT_FEATURES › should enable every stable feature and disable every experimental feature by default'
+prs: [309]
 ---
 
 ## このページを読む目的
@@ -80,5 +81,5 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 経緯
 
-- この対応の PR で、この記録を足した。
+- PR #309 で、この記録を足した。
 - 実装したとき、判断してほしいこと、したこと、確かめ方を実装に合わせて書き直し、パスのケースの題の変更に合わせてリンクの文を直した。案と合意は変えていない。

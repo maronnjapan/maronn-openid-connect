@@ -12,7 +12,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/feature.test.ts › wagDraft02 › should advertise the WAG grant profile in discovery'
   - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryApp › should answer the metadata of the provider and its enabled features on the configured issuer'
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer the same document as the discovery endpoint'
-prs: [304]
+prs: [304, 309]
 ---
 
 ## このページを読む目的
@@ -78,4 +78,4 @@ apps/hono の機能のテストと、2 つのメタデータのエンドポイ�
 
 - Workload Authorization Grant（draft-02）を実験的な機能として足す PR で、この記録を足した。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、この記録を実装方針「機能として、メタデータ、CLI、ドキュメントに載せる」の下へ移した。このページを読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、合意は変えていない。
-- RFC 8414 の認可サーバーのメタデータを公開する対応の PR で、判断してほしいこと、したこと、根拠の結びを直し、テストを足した。この OP が `/.well-known/oauth-authorization-server` を持つようになったからである。載せる値、引用、合意は変えていない。
+- PR #309（RFC 8414 の認可サーバーのメタデータを公開する対応）で、判断してほしいこと、したこと、根拠の結びを直し、テストを足した。この OP が `/.well-known/oauth-authorization-server` を持つようになったからである。載せる値、引用、合意は変えていない。

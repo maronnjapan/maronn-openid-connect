@@ -13,6 +13,7 @@ tests:
   - 'apps/hono/src/oidc-provider/app.test.ts › providerRoutes › should list the endpoints of every provider, then those of the enabled features in their order'
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should keep a terminating slash of the configured issuer'
   - 'apps/nextjs/src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.test.ts › GET /.well-known/oauth-authorization-server › should answer 200 with the metadata as JSON cacheable for 3600 seconds'
+prs: [309]
 ---
 
 ## このページを読む目的
@@ -99,6 +100,6 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 経緯
 
-- この対応の PR で、この記録を足した。
+- PR #309 で、この記録を足した。
 - 実装したとき、受けるパスを「issuer のパスを後ろに付けた well-known のパス」から「オリジンの直下の /.well-known/oauth-authorization-server」に改め、題、判断してほしいこと、したこと、根拠の結びを書き直した。生成するルートがパスを含む issuer に対応していないと、実装のときに分かったからである。引いた条文は変えていない。
 - レビューで、パスを含む issuer に合わせたパスに置かないことは条文からは決まらず、対応の範囲の判断だと指摘された。このケースをパスを含まない issuer の OP に絞り、パスを含む issuer の扱いを、選ぶ余地があるケース（[パスを含む issuer に合わせたパスでも受けるか](../path-issuer/)）に分けた。末尾に `/` がある issuer のテストも足した。

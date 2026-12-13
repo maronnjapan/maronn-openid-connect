@@ -3,6 +3,7 @@ title: "openid-configuration と同じ文書を返す"
 description: RFC 8414 のパスで受けたリクエストに、openid-configuration と同じステップで組み立てた同じメタデータを返し、どちらの文書からも要素が 0 の配列の項目を除いた実装。
 status: implemented
 focus: [ collect, build, features, omit, respond ]
+prs: [309]
 ---
 
 ## このページを読む目的
@@ -127,6 +128,6 @@ Next.js の `buildDiscoveryMetadata()` も同じに直しました。
 
 ## 経緯
 
-- この対応の PR で、この記録を足した。
+- PR #309 で、この記録を足した。
 - 実装したとき、「実装」を実際のコードに書き直し、ディスカバリーのステップをこのエンドポイントの箱として説明するファイルの節を足した。
 - レビューで、`openid-configuration` の文書にも要素が 0 の配列を除く定め（OIDC Discovery 1.0 §4.2）があると指摘されたので、除く処理を RFC 8414 のエンドポイントのステップ（`omitEmptyArrays()`）から、ディスカバリーの `buildDiscoveryMetadata()` に移した。

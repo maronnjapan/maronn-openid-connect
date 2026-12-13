@@ -11,6 +11,7 @@ tests:
   - 'apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.test.ts › buildDiscoveryMetadata › Supported values › should omit an array of zero elements that a feature contributes'
   - 'apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.test.ts › buildDiscoveryMetadata › Supported values › should omit userinfo_signing_alg_values_supported when no UserInfo key is registered'
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should leave out a member of zero elements, as the discovery document does'
+prs: [309]
 ---
 
 ## このページを読む目的
@@ -78,6 +79,6 @@ OIDF Conformance Suite には、要素が 0 の配列を返す設定の検査が
 
 ## 経緯
 
-- この対応の PR で、この記録を足した。
+- PR #309 で、この記録を足した。
 - 実装したとき、したことと確かめ方を実装に合わせて書き直した。
 - レビューで、`openid-configuration` の文書にも同じ定め（OIDC Discovery 1.0 §4.2）があり、「この条文は及ばない」として `openid-configuration` を変えなかった理由が誤りだと指摘された。除く処理を RFC 8414 のエンドポイントのステップから `buildDiscoveryMetadata()` に移して、`openid-configuration` からも除くようにし、題の説明、判断してほしいこと、したこと、根拠、確かめ方を書き直した。

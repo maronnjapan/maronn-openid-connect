@@ -14,6 +14,7 @@ tests:
   - 'apps/hono/src/oidc-provider/app.test.ts › createApp › CORS › should allow every origin on an endpoint a feature registered as public when corsOrigins is configured'
   - 'apps/nextjs/src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.test.ts › GET /.well-known/oauth-authorization-server › should answer the same document as the discovery endpoint'
   - 'apps/nextjs/src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.test.ts › GET /.well-known/oauth-authorization-server › should allow every origin'
+prs: [309]
 ---
 
 ## このページを読む目的
@@ -89,6 +90,6 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 経緯
 
-- この対応の PR で、この記録を足した。
+- PR #309 で、この記録を足した。
 - 実装したとき、判断してほしいこと、したこと、確かめ方を実装に合わせて書き直した。案と合意は変えていない。
 - レビューの指摘で、要素が 0 の配列を `openid-configuration` からも除くようにしたので、したことの「違いは、要素が 0 の配列の項目を除くことだけ」を、2 つの文書が同じだという説明に書き直した。案と合意は変えていない。

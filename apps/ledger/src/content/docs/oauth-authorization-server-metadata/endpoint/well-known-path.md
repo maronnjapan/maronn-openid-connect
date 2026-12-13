@@ -28,7 +28,7 @@ RFC 8414 のメタデータを、OP のどのパスで返すかを、条文か�
 
 - パスを含まない issuer（`https://op.example.com`）の OP で、`/.well-known/oauth-authorization-server` で返すことでよいか。
 
-パスを含む issuer（`https://example.com/tenant1`）の OP で、それに合わせたパスでも受けるかは、[パスを含む issuer に合わせたパスでも受けるか](../path-issuer/)のケースで、人の判断を待っています。
+パスを含む issuer（`https://example.com/tenant1`）の OP で、それに合わせたパスでも受けるかは、[パスを含む issuer に合わせたパスでも受けるか](../path-issuer/)のケースで、受けない案 A で合意しました。
 
 ## いま見ているところ
 

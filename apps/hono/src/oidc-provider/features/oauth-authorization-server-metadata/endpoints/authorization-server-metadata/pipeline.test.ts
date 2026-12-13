@@ -60,6 +60,20 @@ describe('authorizationServerMetadataApp', () => {
     expect((await response.json()).issuer).toBe('https://op.example.com/');
   });
 
+  // RFC 8414 §3 places the metadata of https://example.com/tenant1 at
+  // /.well-known/oauth-authorization-server/tenant1. The generated routes do
+  // not support an issuer with a path, so that location is not served, as
+  // /tenant1/token and /tenant1/.well-known/openid-configuration are not.
+  it('should not serve the location an issuer with a path would use, as no other endpoint does', async () => {
+    const app = await providerApp(createEmptyDatabase(), { config: { issuer: 'https://example.com/tenant1' } });
+
+    const pathInserted = await app.request(requestTo(`${METADATA_PATH}/tenant1`));
+    const originRoot = await app.request(requestTo(METADATA_PATH));
+
+    expect(pathInserted.status).toBe(404);
+    expect(originRoot.status).toBe(200);
+  });
+
   it('should answer a method other than GET with 405 and the allowed methods', async () => {
     const app = await providerApp(createEmptyDatabase());
 

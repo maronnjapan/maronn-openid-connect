@@ -7,7 +7,7 @@
 RFC 8414 だけを読むクライアント（MCP のクライアントなど）が、OIDC Discovery を読まずに発行者とトークンエンドポイントを見つけられるようにするためである。
 WAG（draft-02 §8）が `authorization_grant_profiles_supported` を載せる先として挙げる RFC 8414 のメタデータも、これで公開される。
 パスは `openid-configuration` と同じくオリジンの直下に置く。
-パスを含む issuer に合わせたパス（`/.well-known/oauth-authorization-server/tenant1`）にも置くかは、台帳で人の判断を待っていて、いまは置かない。
+パスを含む issuer に合わせたパス（`/.well-known/oauth-authorization-server/tenant1`）には置かない。生成するルートは、パスを含む issuer に、ほかのエンドポイントでも対応していないためで、台帳のケースで人と合意した。
 決めたことと理由は、対応の台帳の `oauth-authorization-server-metadata` にある。
 
 ## createApp <!-- hono:oidc-provider/app.ts#createApp -->
@@ -25,7 +25,7 @@ WAG（draft-02 §8）が `authorization_grant_profiles_supported` を載せる�
 ステップの関数はディスカバリーのものを使い回し、この機能の `steps/` のファイルは、それをこのエンドポイントの箱として説明する `meta` を持つだけである。
 文書を別に組み立てると、機能を足すたびに 2 つの文書へ書く必要があるので、使い回した。
 
-`pipeline.test.ts` が、200 と `Cache-Control`、ディスカバリーと同じ文書、設定の `issuer` を末尾の `/` も含めてそのまま載せること、要素が 0 の配列をディスカバリーと同じく除くこと、GET 以外の 405 を確かめる。
+`pipeline.test.ts` が、200 と `Cache-Control`、ディスカバリーと同じ文書、設定の `issuer` を末尾の `/` も含めてそのまま載せること、要素が 0 の配列をディスカバリーと同じく除くこと、パスを含む issuer に合わせたパスには 404 を返すこと、GET 以外の 405 を確かめる。
 
 ## authorizationServerMetadata <!-- nextjs:app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.ts#authorizationServerMetadata -->
 

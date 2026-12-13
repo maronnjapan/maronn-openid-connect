@@ -1,22 +1,27 @@
 ---
 title: "パスを含む issuer に合わせたパスでも受けるか"
 description: OP の設定の issuer がパスを含むとき（https://example.com/tenant1）に、RFC 8414 のメタデータを /.well-known/oauth-authorization-server/tenant1 でも返すかを決めるケース。
-status: proposed
+status: implemented
 assessment: needs-choice
 specs:
   - RFC 8414 §3
   - RFC 8414 §3.1
 focus: [ oauth ]
+tests:
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should not serve the location an issuer with a path would use, as no other endpoint does'
+  - 'apps/hono/src/oidc-provider/app.test.ts › providerRoutes › should list the endpoints of every provider, then those of the enabled features in their order'
+prs: [ 309 ]
+agreed: { on: 2026-12-13, how: individual, where: chat, timing: after, chose: 案 A }
 ---
 
 ## このページを読む目的
 
-OP の設定の `issuer` がパスを含むときに、RFC 8414 のメタデータをどのパスで返すかを決めるページです。
-案を比べて、どれにするかを選んでもらうために書きました。
+OP の設定の `issuer` がパスを含むときに、RFC 8414 のメタデータをどのパスで返すかを決めたページです。
+比べた案と、人が選んだ案が分かります。
 
 ## 判断してほしいこと
 
-- 次の 2 つの案のどちらにするかを選んでください。推すのは案 A です。
+- 次の 2 つの案のどちらにするかを選んでもらいました。推した案 A で合意しました。実装はもともと案 A のとおりだったので、コードは変えず、そのことを確かめるテストを足しました。残っている判断はありません。
   - 案 A：パスを含む issuer に合わせたパス（`/.well-known/oauth-authorization-server/tenant1`）には置かない。いまの実装のままで、パスを含む issuer の OP には、ほかのエンドポイントと同じく対応しない。
   - 案 B：パスを含む issuer に合わせたパスでも受ける。メタデータのエンドポイントだけは、パスを含む issuer の OP でも見つけられるようにする。
 
@@ -32,8 +37,8 @@ OP の設定の `issuer` がパスを含むときに、RFC 8414 のメタデー�
 
 ## したこと
 
-まだ合意していません。
-いまの実装は案 A のとおりで、パスを含む issuer の OP でも、メタデータを返すのはオリジンの直下の `/.well-known/oauth-authorization-server` だけです。
+合意した案 A のとおり、パスを含む issuer の OP でも、メタデータを返すのはオリジンの直下の `/.well-known/oauth-authorization-server` だけです。
+パスを含む issuer に合わせたパスで受けるルートは置いていません。
 `issuer` が `https://example.com/tenant1` の OP では、`/.well-known/oauth-authorization-server/tenant1` に 404 を返し、`/.well-known/oauth-authorization-server` に、`issuer` が `https://example.com/tenant1` の文書を返します。
 
 いまの OP は、パスを含む issuer に、ほかのエンドポイントでも対応していません。
@@ -91,15 +96,16 @@ OP の設定の検査（`packages/core/src/discovery.ts` の `validateIssuer()`�
 
 ## 確かめ方
 
-案 A のままなら、テストを足しません。
+apps/hono のエンドポイントのテストで、`issuer` を `https://example.com/tenant1` にした OP が、`/.well-known/oauth-authorization-server/tenant1` に 404 を返し、オリジンの直下の `/.well-known/oauth-authorization-server` には 200 を返すことを確かめています。
+OP のルートの一覧のテストは、機能が登録するパスが `/.well-known/oauth-authorization-server` だけであることを確かめています（先頭の `tests` 欄）。
 パスを含まない issuer の OP でオリジンの直下に応答することは、[オリジンの直下の /.well-known/oauth-authorization-server で受ける](../well-known-path/)のケースのテストが確かめています。
-案 B にするときは、`issuer` を `https://example.com/tenant1` にした OP で、`/.well-known/oauth-authorization-server/tenant1` が 200 を返し、ほかのパスが 404 を返すことを、Hono と Next.js のテストで確かめます。
 OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-13：実装の後に、会話で個別に「案 A」で合意した。パスを含む issuer に合わせたパスでも受けるかについて、案 A（いまの実装のとおり置かない）でよいと言った。
 
 ## 経緯
 
 - PR #309 で、この記録を足した。レビューで、パスを含む issuer に合わせたパスに置かないことは対応の範囲の判断で、仕様どおりのケースとして実装したのは見立ての誤りだと指摘されたので、[オリジンの直下の /.well-known/oauth-authorization-server で受ける](../well-known-path/)のケースから分けた。
+- 同じ PR で、人が案 A を選んだ。実装はもともと案 A のとおりだったので、コードは変えず、パスを含む issuer の OP がそのパスに 404 を返すテストを足し、判断してほしいこと、したこと、確かめ方を書き直した。

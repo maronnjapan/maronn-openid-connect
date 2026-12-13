@@ -44,6 +44,7 @@ async function idTokenForLogout(context: ScenarioContext): Promise<{ browser: Ca
 
 export const interactionRecipes: Record<string, ScenarioRecipe> = {
   'discovery-provider-metadata': { request: () => get('/.well-known/openid-configuration', [['accept', 'application/json']]) },
+  'authorization-server-metadata-document': { request: () => get('/.well-known/oauth-authorization-server', [['accept', 'application/json']]) },
   'jwks-verify-signature': { request: () => get('/.well-known/jwks.json', [['accept', 'application/json']]) },
   'login-open-transaction': {
     async request(context) {

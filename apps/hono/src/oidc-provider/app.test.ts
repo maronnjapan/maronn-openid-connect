@@ -132,6 +132,20 @@ describe('createApp', () => {
       expect(jwks.headers.get('Access-Control-Allow-Origin')).toBe('*');
     });
 
+    // RFC 8414 §3: a feature endpoint registered as public is readable from every origin, preflight included.
+    it('should allow every origin on an endpoint a feature registered as public when corsOrigins is configured', async () => {
+      const app = await providerApp(createEmptyDatabase(), { corsOrigins: [RP_ORIGIN] });
+
+      const metadata = await app.request(
+        requestTo('/.well-known/oauth-authorization-server', { headers: { Origin: 'https://other.example.com' } }),
+      );
+      const preflightResponse = await app.request(preflight('/.well-known/oauth-authorization-server', 'https://other.example.com'));
+
+      expect(metadata.headers.get('Access-Control-Allow-Origin')).toBe('*');
+      expect(preflightResponse.status).toBe(204);
+      expect(preflightResponse.headers.get('Access-Control-Allow-Origin')).toBe('*');
+    });
+
     it('should not answer a preflight on the login page', async () => {
       const app = await providerApp(createEmptyDatabase());
 
@@ -341,6 +355,7 @@ describe('providerRoutes', () => {
       '/consent',
       '/introspect',
       '/revoke',
+      '/.well-known/oauth-authorization-server',
       '/par',
       '/device_authorization',
       '/device',
@@ -363,6 +378,13 @@ describe('providerRoutes', () => {
       '/device_authorization',
       '/backchannel_authentication',
       '/register',
+    ]);
+  });
+
+  // RFC 8414 §3: the authorization server metadata is a public document, like the discovery one.
+  it('should mark the authorization server metadata of a feature as public for CORS', () => {
+    expect(providerRoutes().filter((route) => route.cors === 'public').map((route) => route.path)).toEqual([
+      '/.well-known/oauth-authorization-server',
     ]);
   });
 });

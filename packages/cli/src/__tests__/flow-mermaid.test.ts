@@ -157,10 +157,11 @@ describe('renderMermaid', () => {
   describe('catalog', () => {
     it('should render the default OP with its Authorization Code Flow arrows', () => {
       const rendered = renderMermaid(buildOpFlow({ features: DEFAULT_FEATURES }));
-      expect(rendered.split('\n').slice(0, 4)).toEqual([
+      expect(rendered.split('\n').slice(0, 5)).toEqual([
         'flowchart LR',
         '  subgraph metadata["メタデータ"]',
         '    discovery["GET /.well-known/openid-configuration<br/>ディスカバリー"]',
+        '    authorization_server_metadata["GET /.well-known/oauth-authorization-server<br/>認可サーバーのメタデータ"]',
         '    jwks["GET /.well-known/jwks.json<br/>JWKS"]',
       ]);
       expect(rendered.includes('  authorize -->|"ログインが必要"| login\n')).toBe(true);

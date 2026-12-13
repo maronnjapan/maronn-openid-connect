@@ -13,6 +13,7 @@ const ALL_FEATURES: OidcFeatureConfig = {
   formPostResponseMode: true,
   implicitFlow: true,
   hybridFlow: true,
+  oauthAuthorizationServerMetadata: true,
   par: true,
   tokenExchange: true,
   jarm: true,
@@ -33,6 +34,7 @@ describe('buildOpFlow', () => {
       const flow = buildOpFlow({ features: DEFAULT_FEATURES });
       expect(flow.endpoints.map((e) => e.id)).toEqual([
         'discovery',
+        'authorization-server-metadata',
         'jwks',
         'authorize',
         'login',
@@ -48,6 +50,7 @@ describe('buildOpFlow', () => {
       const flow = buildOpFlow({ features: ALL_FEATURES });
       expect(flow.endpoints.map((e) => e.id)).toEqual([
         'discovery',
+        'authorization-server-metadata',
         'jwks',
         'authorize',
         'login',
@@ -73,6 +76,7 @@ describe('buildOpFlow', () => {
       });
       expect(flow.endpoints.map((e) => e.id)).toEqual([
         'discovery',
+        'authorization-server-metadata',
         'jwks',
         'authorize',
         'login',
@@ -86,6 +90,7 @@ describe('buildOpFlow', () => {
       const flow = buildOpFlow({ features: DEFAULT_FEATURES });
       expect(flow.endpoints.map((e) => [e.path, e.methods.join('|')])).toEqual([
         ['/.well-known/openid-configuration', 'GET'],
+        ['/.well-known/oauth-authorization-server', 'GET'],
         ['/.well-known/jwks.json', 'GET'],
         ['/authorize', 'GET|POST'],
         ['/login', 'GET|POST'],

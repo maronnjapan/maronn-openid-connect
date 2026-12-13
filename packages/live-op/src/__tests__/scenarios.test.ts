@@ -11,6 +11,7 @@ const ISSUER = 'https://op.example.com';
 /** The paths of the endpoints whose id is not their path. */
 const PATHS: Readonly<Record<string, string>> = {
   discovery: '/.well-known/openid-configuration',
+  'authorization-server-metadata': '/.well-known/oauth-authorization-server',
   jwks: '/.well-known/jwks.json',
   introspection: '/introspect',
   revocation: '/revoke',

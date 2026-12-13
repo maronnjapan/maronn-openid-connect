@@ -17,6 +17,7 @@ CLI 生成 OP が公開するエンドポイントです（core を直接使う�
 | `/login`, `/consent` | ログイン・同意画面（差し替え可能なデフォルト UI 付き） | — |
 | `/login/google` | Sign in with Google の `login_uri`（拡張機能 `google-login` 有効時のみ生成） | Google Identity Services |
 | `/.well-known/openid-configuration` | Provider Metadata | OpenID Connect Discovery 1.0 |
+| `/.well-known/oauth-authorization-server` | Authorization Server Metadata（`openid-configuration` と同じ文書から、要素が 0 の配列の項目を除いたもの。トグルで無効化可） | RFC 8414 |
 | `/.well-known/jwks.json` | JWKS（公開鍵） | RFC 7517 |
 | `/introspect` | Token Introspection（トグルで無効化可。拡張機能 `dpop` 有効時は、鍵に束縛したアクセストークンには `cnf` を加え、`token_type` を `DPoP` にする） | RFC 7662 / RFC 9449 §6.2 |
 | `/revoke` | Token Revocation（トグルで無効化可） | RFC 7009 |
@@ -203,7 +204,7 @@ CLI 生成コードの `ProviderConfig` で設定できる項目です。
 
 ## Feature Toggles
 
-CLI の `--enable` / `--disable` で `pkce` / `refresh-token` / `client-credentials` / `introspection` / `revocation` / `request-object` / `form-post-response-mode` / `implicit-flow` / `hybrid-flow` を機能単位で増減できます。`hybrid-flow` は `implicit-flow` を必要とするので、`implicit-flow` を外すときは `hybrid-flow` も外します。詳細は [CLI Guide](../../guides/cli/) を参照してください。
+CLI の `--enable` / `--disable` で `pkce` / `refresh-token` / `client-credentials` / `introspection` / `revocation` / `request-object` / `form-post-response-mode` / `implicit-flow` / `hybrid-flow` / `oauth-authorization-server-metadata` を機能単位で増減できます。`hybrid-flow` は `implicit-flow` を必要とするので、`implicit-flow` を外すときは `hybrid-flow` も外します。詳細は [CLI Guide](../../guides/cli/) を参照してください。
 
 ログイン・同意画面が認可トランザクションを引き継ぐ仕組みはトグル対象外で、常に同じです。トランザクションの ID は HttpOnly Cookie（`__Host-oidc_txn`）だけでブラウザに渡し、URL にも HTML にも載せません。フォームには `csrf_token` だけを埋め込み、Cookie が指すトランザクションに対して照合します。`POST /login`・`POST /consent` は、ブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたことも確かめます（OIDC Core 1.0 §3.1.2.3 / §3.1.2.4。詳細は [CLI Guide の Auth Transaction](../../guides/cli/#auth-transaction-cookie--csrf_token)）。
 

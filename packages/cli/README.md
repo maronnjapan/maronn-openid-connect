@@ -157,6 +157,7 @@ Express と Fastify の生成物も画面は hono/jsx のままなので、`hono
 | `/login`, `/consent` | ログイン画面と同意画面。ルート（GET / POST）と描画は `endpoints/login/page.tsx` と `endpoints/consent/page.tsx`、認証と同意の判断は同じディレクトリの `pipeline.ts` が呼ぶステップが担当する（差し替え可能なデフォルト UI 付き。Next.js はページと、フォームを受ける Route Handler） |
 | `/login/google` | Sign in with Google の `login_uri`（Google が ID トークンを POST する先。`google-login` 有効時） |
 | `/.well-known/openid-configuration` | Discovery メタデータ |
+| `/.well-known/oauth-authorization-server` | RFC 8414 の認可サーバーのメタデータ（`openid-configuration` と同じ文書。`oauth-authorization-server-metadata` 有効時） |
 | `/.well-known/jwks.json` | JWKS（公開鍵） |
 | `/introspect` | RFC 7662 Token Introspection（`introspection` 有効時） |
 | `/revoke` | RFC 7009 Token Revocation（`revocation` 有効時） |
@@ -256,6 +257,7 @@ maronn-oidc graph --flow op-flow.json --detail steps --endpoint token
 flowchart LR
   subgraph metadata["メタデータ"]
     discovery["GET /.well-known/openid-configuration<br/>ディスカバリー"]
+    authorization_server_metadata["GET /.well-known/oauth-authorization-server<br/>認可サーバーのメタデータ"]
     jwks["GET /.well-known/jwks.json<br/>JWKS"]
   end
   subgraph authorization_code["認可コードフロー"]
@@ -440,6 +442,7 @@ src/app/
 ├── oidc-error/page.tsx             # クライアントへ返してはいけないエラーの表示先
 ├── (introspection)/introspect/route.ts / endpoint.ts  # POST /introspect（introspection 有効時）
 ├── (revocation)/revoke/route.ts / endpoint.ts  # POST /revoke（revocation 有効時）
+├── (oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.ts / endpoint.ts  # GET /.well-known/oauth-authorization-server（oauth-authorization-server-metadata 有効時）
 ├── (par)/par/route.ts / endpoint.ts  # POST /par（par 有効時）
 ├── (dynamic-client-registration)/register/route.ts / endpoint.ts  # POST /register（dynamic-client-registration 有効時）
 └── .maronn-openid-connect.json
@@ -565,6 +568,7 @@ maronn-oidc generate express --disable pkce
 | `form-post-response-mode` | 有効 | `response_mode=form_post`（OAuth 2.0 Form Post Response Mode）を解釈せず、認可レスポンスを従来どおりリダイレクト URI のクエリで返す。discovery の `response_modes_supported` から `form_post` を除く |
 | `implicit-flow` | 有効 | `response_type=id_token token` と `id_token`（OIDC Core 1.0 §3.2 の Implicit Flow）を `unsupported_response_type` で拒否し、`response_type=code` だけに答える。discovery の `response_types_supported` からこの 2 つを、`response_modes_supported` から `fragment` を、`grant_types_supported` から `implicit` を除く。`hybrid-flow` が必要とする機能なので、外すときは `hybrid-flow` も一緒に `--disable` に指定する |
 | `hybrid-flow` | 有効 | `response_type=code id_token`、`code token`、`code id_token token`（OIDC Core 1.0 §3.3 の Hybrid Flow）を `unsupported_response_type` で拒否する。discovery の `response_types_supported` からこの 3 つを、`claims_supported` から `c_hash` を除く。有効なときは、認可エンドポイントが認可コードと一緒に ID Token と Access Token の一方または両方をフラグメントで返し、認可コードは Authorization Code Flow と同じくトークンエンドポイントで交換する。`implicit-flow` のフラグメント応答とトークン発行を使うので、`implicit-flow` を有効にしたまま使う |
+| `oauth-authorization-server-metadata` | 有効 | RFC 8414 の認可サーバーのメタデータのエンドポイント（`/.well-known/oauth-authorization-server`）を生成しない。有効なときは、`/.well-known/openid-configuration` と同じステップで組み立てた文書を同じ応答（200、`Cache-Control: public, max-age=3600`、CORS `*`）で返し、要素が 0 の配列の項目だけを除く（RFC 8414 §3.2）。パスは `openid-configuration` と同じくオリジンの直下で、パスを含む issuer に合わせたパス（RFC 8414 §3）には置かない。RFC 8414 だけを読むクライアント（MCP のクライアントなど）が、OIDC Discovery を読まずに発行者とトークンエンドポイントを見つけられる |
 
 Basic OP に必須の機能（authorize / token / userinfo / discovery / jwks / login / consent）はトグル対象外で、常に生成される。
 未知の機能名や、同じ機能を `--enable` と `--disable` の両方に指定した場合はエラーになる。

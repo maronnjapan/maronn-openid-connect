@@ -27,15 +27,11 @@ WAG（draft-02 §8）が `authorization_grant_profiles_supported` を載せる�
 
 `pipeline.test.ts` が、200 と `Cache-Control`、ディスカバリーと同じ文書、設定の `issuer` を末尾の `/` も含めてそのまま載せること、要素が 0 の配列をディスカバリーと同じく除くこと、パスを含む issuer に合わせたパスには 404 を返すこと、GET 以外の 405 を確かめる。
 
-テストを変えない理由: この関数を走らせるテストは、この PR で足した `pipeline.test.ts` である。ただ、CI のテストごとの到達の計測（MARONN_REACH）は、この関数を宣言の 25 行目ではなく 17 行目として記録するので、地図はそのテストをこの関数に結び付けられない。ディスカバリーの `discovery()` も、宣言の 19 行目ではなく 16 行目として記録され、同じように結び付かない。地図がこのエンドポイントに結び付けるほかのテスト（E2E と機能ファイルのシナリオ）は、`/.well-known/oauth-authorization-server` へリクエストを送らない。
-
 ## authorizationServerMetadata <!-- nextjs:app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.ts#authorizationServerMetadata -->
 
 Hono の `authorizationServerMetadata` と同じブロックを、同じ順に置いた。
 
 `route.test.ts` が、200 と `Cache-Control`、ディスカバリーと同じ文書、どのオリジンにも読ませる CORS を確かめる。
-
-テストを変えない理由: この関数を走らせるテストは、この PR で足した `route.test.ts` である。ただ、CI のテストごとの到達の計測（MARONN_REACH）は、この関数を宣言の 43 行目ではなく 37 行目として記録するので、地図はそのテストをこの関数に結び付けられない。`route.test.ts` は、この関数を呼ぶ `GET` を直接呼ぶので、`GET` には結び付いている。
 
 ## GET <!-- nextjs:app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.ts#GET -->
 

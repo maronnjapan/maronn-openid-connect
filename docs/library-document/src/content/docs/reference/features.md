@@ -17,7 +17,7 @@ CLI 生成 OP が公開するエンドポイントです（core を直接使う�
 | `/login`, `/consent` | ログイン・同意画面（差し替え可能なデフォルト UI 付き） | — |
 | `/login/google` | Sign in with Google の `login_uri`（拡張機能 `google-login` 有効時のみ生成） | Google Identity Services |
 | `/.well-known/openid-configuration` | Provider Metadata | OpenID Connect Discovery 1.0 |
-| `/.well-known/oauth-authorization-server` | Authorization Server Metadata（`openid-configuration` と同じ文書から、要素が 0 の配列の項目を除いたもの。トグルで無効化可） | RFC 8414 |
+| `/.well-known/oauth-authorization-server` | Authorization Server Metadata（`openid-configuration` と同じ文書。トグルで無効化可） | RFC 8414 |
 | `/.well-known/jwks.json` | JWKS（公開鍵） | RFC 7517 |
 | `/introspect` | Token Introspection（トグルで無効化可。拡張機能 `dpop` 有効時は、鍵に束縛したアクセストークンには `cnf` を加え、`token_type` を `DPoP` にする） | RFC 7662 / RFC 9449 §6.2 |
 | `/revoke` | Token Revocation（トグルで無効化可） | RFC 7009 |

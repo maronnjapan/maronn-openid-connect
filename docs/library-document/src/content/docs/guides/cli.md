@@ -346,7 +346,7 @@ tokenApp.post('/', async (c) => {
 });
 ```
 
-API のエンドポイント（`/authorize`、`/token`、`/userinfo`、`/introspect`、`/revoke`、Discovery、JWKS、experimental の `/par`、`/register`、`/device_authorization`、`/backchannel_authentication`）は、この「関数を順に呼ぶ」形で生成されます。画面のエンドポイント（`/login`、`/login/google`、`/consent`、`/device`、`/ciba`、`/logout`）も箱ごとに関数を持ちますが、GET と POST の流れが順番を決めているため、`prepareLogin()` / `submitLogin()` のような入口の関数がそれらを決まった順で呼びます。
+API のエンドポイント（`/authorize`、`/token`、`/userinfo`、`/introspect`、`/revoke`、Discovery、JWKS、RFC 8414 のメタデータ、experimental の `/par`、`/register`、`/device_authorization`、`/backchannel_authentication`）は、この「関数を順に呼ぶ」形で生成されます。画面のエンドポイント（`/login`、`/login/google`、`/consent`、`/device`、`/ciba`、`/logout`）も箱ごとに関数を持ちますが、GET と POST の流れが順番を決めているため、`prepareLogin()` / `submitLogin()` のような入口の関数がそれらを決まった順で呼びます。
 
 ### フロー文書を編集して生成する（--flow）
 
@@ -441,7 +441,7 @@ maronn-oidc generate express --disable pkce
 | `form-post-response-mode` | 有効 | `response_mode=form_post`（OAuth 2.0 Form Post Response Mode）を解釈せず、認可レスポンスを従来どおりリダイレクト URI のクエリで返す。discovery の `response_modes_supported` から `form_post` を除く |
 | `implicit-flow` | 有効 | `response_type=id_token token` と `id_token`（OIDC Core 1.0 §3.2 の Implicit Flow）を `unsupported_response_type` で拒否し、`response_type=code` だけに答える。discovery の `response_types_supported` からこの 2 つを、`response_modes_supported` から `fragment` を、`grant_types_supported` から `implicit` を除く。`hybrid-flow` が必要とする機能なので、外すときは `hybrid-flow` も一緒に `--disable` に指定する |
 | `hybrid-flow` | 有効 | `response_type=code id_token`、`code token`、`code id_token token`（OIDC Core 1.0 §3.3 の Hybrid Flow）を `unsupported_response_type` で拒否する。discovery の `response_types_supported` からこの 3 つを、`claims_supported` から `c_hash` を除く。有効なときは、認可エンドポイントが認可コードと一緒に ID Token と Access Token の一方または両方をフラグメントで返し、認可コードは Authorization Code Flow と同じくトークンエンドポイントで交換する。`implicit-flow` のフラグメント応答とトークン発行を使うので、`implicit-flow` を有効にしたまま使う |
-| `oauth-authorization-server-metadata` | 有効 | RFC 8414 の認可サーバーのメタデータのエンドポイント（`/.well-known/oauth-authorization-server`）を生成しない。有効なときは、`/.well-known/openid-configuration` と同じステップで組み立てた文書を同じ応答（200、`Cache-Control: public, max-age=3600`、CORS `*`）で返し、要素が 0 の配列の項目だけを除く（RFC 8414 §3.2）。パスは `openid-configuration` と同じくオリジンの直下で、パスを含む issuer に合わせたパス（RFC 8414 §3）には置かない。RFC 8414 だけを読むクライアント（MCP のクライアントなど）が、OIDC Discovery を読まずに発行者とトークンエンドポイントを見つけられる |
+| `oauth-authorization-server-metadata` | 有効 | RFC 8414 の認可サーバーのメタデータのエンドポイント（`/.well-known/oauth-authorization-server`）を生成しない。有効なときは、`/.well-known/openid-configuration` と同じステップで組み立てた同じ文書を、同じ応答（200、`Cache-Control: public, max-age=3600`、CORS `*`）で返す。パスは `openid-configuration` と同じくオリジンの直下で、パスを含む issuer に合わせたパス（RFC 8414 §3）には置かない。RFC 8414 だけを読むクライアント（MCP のクライアントなど）が、OIDC Discovery を読まずに発行者とトークンエンドポイントを見つけられる |
 
 Basic OP に必須の機能（authorize / token / userinfo / discovery / jwks / login / consent）はトグル対象外で、常に生成されます。
 未知の機能名や、同じ機能を `--enable` と `--disable` の両方に指定した場合はエラーになります。

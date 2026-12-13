@@ -1,11 +1,12 @@
 ---
 title: "既定で生成し、--disable で外せるようにする"
 description: CLI で生成する OP が、RFC 8414 のメタデータのエンドポイントを既定で持つか、利用者が名指ししたときだけ持つかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - RFC 8414 §3
-focus: [oauth]
+focus: [ oauth ]
+agreed: { on: 2026-12-13, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -68,7 +69,7 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-13：会話で個別に「案 A」で合意した。既定で生成するかと、返す中身の 2 つとも推奨の案でよいと言った。この記録では、stable の機能 oauth-authorization-server-metadata として既定で生成し、--disable で外せるようにする案 A を選んだ。
 
 ## 経緯
 

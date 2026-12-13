@@ -1,12 +1,13 @@
 ---
 title: "openid-configuration と同じ項目と応答で返す"
 description: RFC 8414 のパスで返すメタデータに、OIDC Discovery の項目も含めた openid-configuration と同じ項目を載せ、同じキャッシュと CORS で応答するかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - RFC 8414 §2
   - RFC 8414 §3.2
-focus: [collect, build, features, respond]
+focus: [ collect, build, features, respond ]
+agreed: { on: 2026-12-13, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -77,7 +78,7 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-13：会話で個別に「案 A」で合意した。既定で生成するかと、返す中身の 2 つとも推奨の案でよいと言った。この記録では、openid-configuration と同じステップで組み立てた文書を同じ応答で返す案 A を選んだ。OAuth のメタデータに OpenID Connect の項目を載せてよいことは知らなかったが、実装をある程度共通化できるということだね、とも言った。
 
 ## 経緯
 

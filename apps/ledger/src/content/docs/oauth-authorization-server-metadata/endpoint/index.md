@@ -1,38 +1,36 @@
 ---
 title: "機能として、RFC 8414 のパスでメタデータを受ける"
-description: 機能 oauth-authorization-server-metadata を足し、issuer から決まる /.well-known/oauth-authorization-server のパスで、メタデータのリクエストを受けるエンドポイントを作る実装。
-status: proposed
-focus: [oauth]
+description: 既定で有効な機能 oauth-authorization-server-metadata を足し、オリジンの直下の /.well-known/oauth-authorization-server で、メタデータのリクエストをどのオリジンからも受けるエンドポイントを作った実装。
+status: implemented
+focus: [ oauth ]
 ---
 
 ## このページを読む目的
 
 RFC 8414 のメタデータを、OP のどのパスで受け、どう生成するかを、コードで確かめるためのページです。
-受けたリクエストに何を返すかは、次の[方針 2](../document/)で決めます。
+受けたリクエストに何を返すかは、次の[方針 2](../document/)に書きました。
 
 ## 判断してほしいこと
 
-- 機能の名前を `oauth-authorization-server-metadata`（設定のキーは `oauthAuthorizationServerMetadata`）にすることでよいか。well-known の名前をそのまま使い、何を足す機能かが名前から分かるようにしました。
-- 既定で生成するかは、[既定で生成し、--disable で外せるようにする](./default-generation/)のケースで判断を求めます（実装の前に相談します）。
-- issuer にパスがあるときのパスは、[issuer のパスを後ろに付けた well-known のパスで受ける](./well-known-path/)のケースで確かめてください。
+- 機能の名前を `oauth-authorization-server-metadata`（設定のキーは `oauthAuthorizationServerMetadata`）にしたことでよいか。well-known の名前をそのまま使い、何を足す機能かが名前から分かるようにしました。
+- 機能のルートの CORS に `'public'` を足し、ディスカバリーと JWKS と同じ CORS を機能のルートでも選べるようにしたことでよいか。
+- 受けるパスを、`openid-configuration` と同じくオリジンの直下だけにしたことでよいか。理由は[オリジンの直下の /.well-known/oauth-authorization-server で受ける](./well-known-path/)のケースにあります。
+
+既定で生成するかは、[既定で生成し、--disable で外せるようにする](./default-generation/)のケースで、実装の前に推す案で合意しました。
 
 ## いま見ているところ
 
-図の「`/.well-known/oauth-authorization-server` で受ける」です。
-いまの OP は、メタデータを `/.well-known/openid-configuration` でだけ受け、`oauth-authorization-server` には 404 を返します。
-この方針で、そのパスで受けるエンドポイントを足し、受けたリクエストを、方針 2 が決める組み立ての処理へ渡します。
+図の「`GET /.well-known/oauth-authorization-server` で受ける」です。
+これまでの OP は、メタデータを `/.well-known/openid-configuration` でだけ受け、`oauth-authorization-server` には 404 を返していました。
+この方針で、そのパスで受けるエンドポイントを足し、受けたリクエストを、方針 2 の組み立ての処理へ渡します。
 
 ## 実装
 
-まだ実装していません。
-選ぶ余地がある[既定で生成するか](./default-generation/)のケースで形が変わるので、その答えを待ってから実装します。
-下は、推す案（既定で生成する機能にする）で実装するときの形です。
-
 ### 機能を足し、ルートを登録する
 
-機能は、ほかの機能と同じく `features/<機能>/feature.ts` に書き、ルートを登録します。
+機能は、ほかの機能と同じく `features/<機能>/feature.ts` に書き、ルートを登録しました。
 
-```ts title="apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/feature.ts（予定）"
+```ts title="apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/feature.ts"
 export const oauthAuthorizationServerMetadata = defineFeature({
   id: 'oauth-authorization-server-metadata',
   routes: [
@@ -46,48 +44,100 @@ export const oauthAuthorizationServerMetadata = defineFeature({
 });
 ```
 
-メタデータは、どのオリジンのブラウザからも読める公開の文書なので、`openid-configuration` と同じく、すべてのオリジンを許す CORS にします。
-いまの `FeatureRoute.cors` は `'protected'`（トークンエンドポイントと同じ方針）しか持たないので、`'public'` を足し、`app.ts` が `openid-configuration` と JWKS に使っている CORS のミドルウェアを、機能のルートにも使えるようにします。
+`features/enabled.ts` には、stable の機能の最後（`hybrid-flow` の後ろ）に並べました。
+CLI の機能の一覧（`registry.ts`）の並びと同じにするためです。
 
 採らなかった形は、`app.ts` の `baseRoutes` に足して、機能にせず常に生成する形です。
 依頼は「設定できるように」なので、`--disable` で外せる機能にしました。
 
-### issuer のパスを読んで応答するかを決める
+### 公開の CORS を機能のルートでも選べるようにする
 
-issuer にパスがあるときにどのパスで受けるかは、[ケース](./well-known-path/)で条文から決めます。
-生成する OP は、どのフレームワークでも、アプリの最上位（`/`）に組み込むので、受けるパスは、`/.well-known/oauth-authorization-server` の後ろに、issuer のパスを付けたものです。
-issuer は設定（リクエストごとに組み立てる `config.issuer`）で決まるので、ルートは `/.well-known/oauth-authorization-server` とその下を受け、リクエストのパスが issuer から決まるパスと一致したときだけ応答し、ほかは 404 にします。
+メタデータは、どのオリジンのブラウザからも読める公開の文書です。
+これまで `FeatureRoute.cors` は `'protected'`（トークンエンドポイントと同じく、`corsOrigins` のオリジンだけを許す）しか持たなかったので、`'public'` を足しました。
 
-```ts title="apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/steps/match-issuer-path.ts（予定）"
-/**
- * リクエストのパスが、issuer から決まるメタデータのパスかを返す。
- *
- * issuer のパスの末尾の `/` を除き、`/.well-known/oauth-authorization-server` の後ろに付けたパスと比べる。
- *
- * @spec RFC 8414 §3
- * @spec RFC 8414 §3.1
- */
-export function isAuthorizationServerMetadataPath(issuer: string, pathname: string): boolean {
-  const issuerPath = new URL(issuer).pathname.replace(/\/$/, '');
-  return pathname === `/.well-known/oauth-authorization-server${issuerPath}`;
+```ts title="apps/hono/src/oidc-provider/features/feature.ts"
+  /**
+   * 'protected': the CORS policy of the token endpoint (the origins of
+   * OidcProviderOptions.corsOrigins). 'public': the CORS policy of the
+   * discovery document and the JWKS (every origin may GET it). Leave it out
+   * for a browser-facing page.
+   */
+  cors?: 'protected' | 'public';
+```
+
+`createApp()` は、`'public'` のルートに、`openid-configuration` と JWKS に使っている CORS のミドルウェアを適用します。
+Express と Fastify の生成物も、同じ `createApp()` のルーターを使うので、同じ CORS になります。
+
+```ts title="apps/hono/src/oidc-provider/app.ts"
+  for (const route of routes) {
+    if (route.cors === 'protected') app.use(route.path, protectedCors);
+    // 機能が `cors: 'public'` で登録したエンドポイント（RFC 8414 の認可サーバーのメタデータなど）は、ディスカバリーと同じく、どのオリジンからも読める公開の文書として扱う。
+    if (route.cors === 'public') app.use(route.path, publicCors);
+  }
+  for (const path of PUBLIC_DOCUMENT_PATHS) app.use(path, publicCors);
+```
+
+Next.js は、Route Handler が CORS のヘッダーを自分で付けるので、`openid-configuration` の `route.ts` と同じく `publicCors` を使いました。
+
+```ts title="apps/nextjs/src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.ts"
+export async function GET(request: Request): Promise<Response> {
+  const deps = await dependencies();
+  if (!deps) return withCors(request, publicCors, signingKeysUnavailable());
+  return withCors(request, publicCors, toResponse(authorizationServerMetadata(deps)));
+}
+
+export function OPTIONS(request: Request): Response {
+  return corsPreflight(request, publicCors);
 }
 ```
 
-Next.js は、ファイルの置き場所がパスになるので、`src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/[[...issuerPath]]/route.ts` に置き、省略できるキャッチオールで、issuer のパスが付いたリクエストも受けます。
-Express と Fastify の `apply.ts` が、このパスの下のリクエストも OP のルーターに渡すかは、実装のときに確かめます。
+Next.js の Route Handler は、機能のルートグループ `app/(oauth-authorization-server-metadata)/` に置きました。
+`--disable oauth-authorization-server-metadata` のとき、CLI はこのルートグループごと生成しません。
+
+### オリジンの直下で受ける
+
+ルートは、`openid-configuration` と同じく、オリジンの直下の `/.well-known/oauth-authorization-server` だけです。
+issuer のパスを読んで受けるパスを変える処理は置きませんでした。
+実装の前は、issuer のパスを後ろに付けたパスでも受ける計画で、そのためのステップ（`isAuthorizationServerMetadataPath()`）と、Next.js の省略できるキャッチオールを置く予定でした。
+実装のときに、生成するルートがオリジンの下のパスに組み込む構成に対応していないことが分かったので、やめました（[ケース](./well-known-path/)）。
 
 ### 地図に載せる
 
-エンドポイントは `defineEndpoint()` で地図に載せます。
-ステップは、パスを確かめるステップのあとに、`openid-configuration` のステップ（署名アルゴリズムを集める、組み立てる、応答する）を並べる予定です。
-同じステップを 2 つのエンドポイントから呼べるかは、地図の作りを確かめてから決めます。
+エンドポイントは `defineEndpoint()` で地図に載せました。
+並びはディスカバリーの次（`order: 15`）で、同じ「メタデータ」のグループに入ります。
+
+```ts title="apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/endpoint.ts"
+export const endpoint = defineEndpoint({
+  id: 'authorization-server-metadata',
+  order: 15,
+  label: '認可サーバーのメタデータ',
+  path: '/.well-known/oauth-authorization-server',
+  methods: ['GET'],
+  layer: 'metadata',
+  group: { id: 'metadata', label: 'メタデータ' },
+  spec: 'RFC 8414 §3',
+  feature: 'oauth-authorization-server-metadata',
+  rearrangeable: true,
+  steps: [
+    'collect-signing-algorithms',
+    'build-metadata',
+    'omit-empty-arrays',
+    'respond',
+  ],
+  edges: {
+    chain: true,
+  },
+});
+```
+
+地図の検査は、エンドポイントごとにリクエストの例を求めるので、`packages/test-catalog` に「認可サーバーのメタデータを取得する」の例を、`packages/live-op` にその例を手元の OP へ送るレシピを足しました。
 
 ## 検討事項
 
 読む順に、次の 2 つです。
 
-- [既定で生成し、--disable で外せるようにする](./default-generation/)：「機能を足し、ルートを登録する」で、機能の一覧の `tier` を決めるところから出てきた検討です。仕様は、RFC 8414 のパスで公開するかを決めていないので、選ぶ余地があるケースとして、実装の前に相談します。推す案は、stable にして既定で生成することです。
-- [issuer のパスを後ろに付けた well-known のパスで受ける](./well-known-path/)：前のケースで生成すると決めたエンドポイントが、どのパスに応答するかの検討で、「issuer のパスを読んで応答するかを決める」の `isAuthorizationServerMetadataPath()` から出てきました。RFC 8414 の条文からパスが一つに決まるので、仕様どおりのケースとして実装します。
+- [既定で生成し、--disable で外せるようにする](./default-generation/)：「機能を足し、ルートを登録する」で、機能の一覧の `tier` を決めるところから出てきた検討です。仕様は、RFC 8414 のパスで公開するかを決めていないので、選ぶ余地があるケースとして、実装の前に相談し、推す案（stable にして既定で生成する）で合意しました。
+- [オリジンの直下の /.well-known/oauth-authorization-server で受ける](./well-known-path/)：前のケースで生成すると決めたエンドポイントが、どのパスに応答するかの検討で、「オリジンの直下で受ける」から出てきました。生成する OP が対応する issuer（パスを含まない issuer）では、RFC 8414 の条文からパスが一つに決まるので、仕様どおりのケースとして実装しました。
 
 ## 合意
 
@@ -96,3 +146,4 @@ Express と Fastify の `apply.ts` が、このパスの下のリクエストも
 ## 経緯
 
 - この対応の PR で、この記録を足した。
+- 実装したとき、「実装」を実際のコードに書き直した。受けるパスをオリジンの直下だけに改め、issuer のパスを読むステップを置かなかった。生成するルートがパスを含む issuer に対応していないと、実装のときに分かったからである。

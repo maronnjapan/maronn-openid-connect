@@ -1,7 +1,7 @@
 ---
 title: "RFC 8414 の認可サーバーのメタデータを公開する"
 description: OP のメタデータを、OIDC Discovery の /.well-known/openid-configuration に加えて、RFC 8414 の /.well-known/oauth-authorization-server でも返せるようにする対応の、全体像と読む順。
-status: proposed
+status: implemented
 started: 2026-12-13
 ---
 
@@ -9,15 +9,14 @@ started: 2026-12-13
 
 この対応で OP の何を変えるのかと、なぜ変えるのかを掴むためのページです。
 メタデータを返す流れを図にし、足す部分に印を付けました。
-実装のしかたは 3 つの実装方針のページに分けたので、ここでは、どのページが図のどの部分を扱うかを確かめてから、方針 1 へ進んでください。
+実装は 3 つの実装方針のページに分けて書いたので、ここでは、どのページが図のどの部分を扱うかを確かめてから、方針 1 へ進んでください。
 
 ## 判断してほしいこと
 
 - 対応の範囲が、「したこと」と、「実装方針」の最後に書いた「しないこと」でよいか。
-- 実装方針の 3 つの分け方に、抜けている作業がないか。
+- RFC 8414 のエンドポイントを、`openid-configuration` と同じくオリジンの直下だけに置き、パスを含む issuer に合わせたパスには置かないことでよいか。実装の前は、issuer のパスに合わせたパスでも受ける計画でしたが、生成するルートがパスを含む issuer に対応していないと分かったので改めました（方針 1 のケースに理由があります）。
 
-選ぶ余地がある 2 つのケース（既定で生成するか、openid-configuration と同じ文書を返すか）は、それぞれのページで判断を求めます。
-このページでは、そこまで読まなくて構いません。
+選ぶ余地がある 2 つのケース（既定で生成するか、openid-configuration と同じ文書を返すか）は、実装の前に、どちらも推す案で合意しました。
 
 ## 全体像
 
@@ -26,41 +25,42 @@ started: 2026-12-13
 
 ```mermaid
 flowchart TD
-  oidc["/.well-known/openid-configuration<br>（issuer の後ろに付けたパス）で受ける"]
-  oauth["/.well-known/oauth-authorization-server<br>（issuer のパスを後ろに付けたパス）で受ける"]:::changed
+  oidc["GET /.well-known/openid-configuration<br>で受ける"]
+  oauth["GET /.well-known/oauth-authorization-server<br>で受ける（オリジンの直下）"]:::changed
   collect["公開する署名アルゴリズムを集める<br>collect-signing-algorithms"]
   build["OP のメタデータを組み立てる<br>build-metadata"]
   features["有効な機能の値を足す<br>discoveryOf()"]
-  omit["要素が 0 の配列を除く"]:::changed
+  omit["要素が 0 の配列の項目を除く<br>omit-empty-arrays"]:::changed
   respond["キャッシュ可能な JSON で応答する<br>respond"]
 
   oidc --> collect
   oauth --> collect
   collect --> build
   build --> features
-  features --> omit
+  features -- openid-configuration --> respond
+  features -- oauth-authorization-server --> omit
   omit --> respond
 ```
 
 上の 2 つの箱が、メタデータを受けるパスです。
-左の `openid-configuration` は変えません。
-右の `oauth-authorization-server` が、この対応で足すエンドポイントです。
-RFC 8414 は、issuer にパスがあるとき、well-known の文字列を、ホストとパスの間に入れたパスで返すことを求めるので、受けるパスは issuer から決まります（方針 1）。
+左の `openid-configuration` は変えていません。
+右の `oauth-authorization-server` が、この対応で足したエンドポイントです。
+`openid-configuration` と同じく、オリジンの直下で受けます（方針 1）。
 
-真ん中の 3 つの箱（署名アルゴリズムを集める、組み立てる、機能の値を足す）は、`openid-configuration` のステップをそのまま使い、変えません。
-2 つのパスで同じ文書を返すためです（方針 2 のケースで判断を求めます）。
+真ん中の 3 つの箱（署名アルゴリズムを集める、組み立てる、機能の値を足す）は、`openid-configuration` のステップをそのまま使い、変えていません。
+2 つのパスで同じ文書を返すためです（方針 2）。
 
-「要素が 0 の配列を除く」は、RFC 8414 が求めるので足す箱です（方針 2）。
-最後の「キャッシュ可能な JSON で応答する」は変えません。
+「要素が 0 の配列の項目を除く」は、RFC 8414 のエンドポイントにだけ足した箱です（方針 2）。
+`openid-configuration` の応答は、この箱を通らず、これまでと同じです。
+最後の「キャッシュ可能な JSON で応答する」は変えていません。
 
 ## したこと
 
-まだ実装していません。
-する予定のことは次のとおりです。
-
-- 機能 `oauth-authorization-server-metadata` を足し、有効なときは、RFC 8414 §3 のパスで、`openid-configuration` と同じメタデータを返す（Hono、Express、Fastify、Next.js）。
-- メタデータから、要素が 0 の配列を除く。
-- CLI の機能の一覧、地図、ライブラリのドキュメント、サンプルに載せ、リリースの変更（changeset）を書く。
+- 既定で有効な機能 `oauth-authorization-server-metadata` を足した。有効なときは、`GET /.well-known/oauth-authorization-server` で、`openid-configuration` と同じステップで組み立てたメタデータを、同じ応答（200、1 時間のキャッシュ、どのオリジンにも読ませる CORS）で返す（Hono、Express、Fastify、Next.js）。
+- そのメタデータから、要素が 0 の配列の項目を除いた。
+- 機能のルートが、ディスカバリーと同じ公開の CORS を選べるようにした（`cors: 'public'`）。
+- CLI の機能の一覧、地図のシナリオ、ライブラリのドキュメント、サンプルに載せ、リリースの変更（changeset）を書いた。
+- [WAG の対応のメタデータのケース](../wag-draft-02/feature-and-metadata/metadata/)に、RFC 8414 のメタデータにも WAG の値が載るようになったことを書き足した。
 
 ## 背景
 
@@ -111,11 +111,13 @@ WAG draft-02 §8 は、RFC 8414 のメタデータを公開する認可サーバ
 - 署名付きのメタデータ（`signed_metadata`）は返しません。いまの `openid-configuration` も返しておらず、求める利用者もいないからです。
 - アプリごとの well-known の名前（`oauth-authorization-server` 以外の名前）は足しません。どのアプリも求めていないからです。
 - `openid-configuration` のパス（issuer の後ろに付けるパス）は変えません。OIDC Discovery 1.0 に従うパスで、RFC 8414 に合わせると、いまの RP が見つけられなくなるからです。
+- パスを含む issuer に合わせた RFC 8414 のパス（`/.well-known/oauth-authorization-server/<issuer のパス>`）には置きません。生成するルートは、オリジンの下のパスに組み込む構成に対応しておらず、パスを含む issuer の OP は、ほかのエンドポイントもいまは動かないからです。
 
 ## 合意
 
-人の確認はまだです。選ぶ余地があるケースだけを実装の前に相談し、ほかは実装してから人が確認します。
+人の確認はまだです。選ぶ余地がある 2 つのケースは実装の前に合意し、ほかは実装してから人が確認します。
 
 ## 経緯
 
 - この対応の PR で、この記録を足した。
+- 実装したとき、受けるパスを、issuer のパスに合わせたパスからオリジンの直下だけに改め、図と「しないこと」を書き直した。生成するルートがパスを含む issuer に対応していないと、実装のときに分かったからである。

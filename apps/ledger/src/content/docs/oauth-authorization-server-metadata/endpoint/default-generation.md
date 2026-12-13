@@ -1,12 +1,18 @@
 ---
 title: "既定で生成し、--disable で外せるようにする"
 description: CLI で生成する OP が、RFC 8414 のメタデータのエンドポイントを既定で持つか、利用者が名指ししたときだけ持つかを決めるケース。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - RFC 8414 §3
 focus: [ oauth ]
 agreed: { on: 2026-12-13, how: individual, where: chat, timing: before, chose: 案 A }
+tests:
+  - 'packages/cli/src/__tests__/cli.test.ts › run › oauth-authorization-server-metadata › should generate the authorization server metadata endpoint by default'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › oauth-authorization-server-metadata › should generate the Route Handler in its route group by default for Next.js'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › oauth-authorization-server-metadata › should leave the endpoint and the feature out with --disable'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › oauth-authorization-server-metadata › should leave the route group and the feature out with --disable for Next.js'
+  - 'packages/cli/src/__tests__/features.test.ts › DEFAULT_FEATURES › should enable every stable feature and disable every experimental feature by default'
 ---
 
 ## このページを読む目的
@@ -16,7 +22,7 @@ CLI で OP を生成した利用者が、何も指定しないときに、RFC 84
 
 ## 判断してほしいこと
 
-- 次の 3 つの案のどれにするかを選んでください。推すのは案 A です。
+- 次の 3 つの案のどれにするかを選んでもらいました。推した案 A で合意し、そのとおり実装しました。
   - 案 A：stable の機能にし、既定で生成する。`--disable oauth-authorization-server-metadata` で外せる。
   - 案 B：extension の機能にし、`--enable oauth-authorization-server-metadata` を付けたときだけ生成する。
   - 案 C：機能にせず、`openid-configuration` と同じく、いつも生成する。
@@ -27,12 +33,13 @@ CLI で OP を生成した利用者が、何も指定しないときに、RFC 84
 [親の実装方針](../)は、このエンドポイントを機能 `oauth-authorization-server-metadata` の `feature.ts` でルートとして登録する形を示しています。
 CLI の機能の一覧（`packages/cli/src/registry.ts`）の `tier` が、既定で生成するかを決めます。
 `stable` は既定で生成して `--disable` で外せ、`experimental` と `extension` は `--enable` を付けたときだけ生成します。
-どのパスで受けるかは、[issuer のパスを後ろに付けた well-known のパスで受ける](../well-known-path/)のケースで決め、このケースは、そのエンドポイントを既定で持つかだけを扱います。
+どのパスで受けるかは、[オリジンの直下の /.well-known/oauth-authorization-server で受ける](../well-known-path/)のケースで決め、このケースは、そのエンドポイントを既定で持つかだけを扱います。
 
 ## したこと
 
-まだ実装していません。
-案 A を提案します：機能 `oauth-authorization-server-metadata` を stable にして既定で生成し、`--disable` で外せるようにします。
+合意した案 A のとおり、機能 `oauth-authorization-server-metadata` を stable にして既定で生成し、`--disable oauth-authorization-server-metadata` で外せるようにしました。
+CLI の機能の一覧では、stable の機能の最後（`hybrid-flow` の後ろ）に並べ、`DEFAULT_FEATURES` を `true` にしました。
+外した生成物は、これまでと同じです（Next.js では、ルートグループ `app/(oauth-authorization-server-metadata)/` ごと生成しません）。
 
 ## 根拠
 
@@ -64,7 +71,7 @@ RFC 8414 のパスでも公開するかは、仕様からは決まらず、選�
 
 ## 確かめ方
 
-実装したら、CLI のテスト（既定の生成物にこの機能が入り、`--disable` で外れること）と、生成物のエンドポイントのテストを書きます。
+CLI のテスト（先頭の `tests` 欄）で、既定の生成物にこの機能が入り、`--disable` で外れることを、Hono と Next.js の両方で確かめています。
 OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 合意
@@ -74,3 +81,4 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 ## 経緯
 
 - この対応の PR で、この記録を足した。
+- 実装したとき、判断してほしいこと、したこと、確かめ方を実装に合わせて書き直し、パスのケースの題の変更に合わせてリンクの文を直した。案と合意は変えていない。

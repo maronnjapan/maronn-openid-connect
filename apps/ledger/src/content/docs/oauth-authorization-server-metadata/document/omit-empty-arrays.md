@@ -1,11 +1,15 @@
 ---
 title: "要素が 0 の配列を載せない"
 description: RFC 8414 のパスで返すメタデータから、要素が 0 の配列の項目を除くことを決めるケース。
-status: proposed
+status: implemented
 assessment: spec-defined
 specs:
   - RFC 8414 §3.2
-focus: [omit]
+focus: [ omit ]
+tests:
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/steps/omit-empty-arrays.test.ts › omitEmptyArrays › should leave out the members whose value is an array of zero elements'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/steps/omit-empty-arrays.test.ts › omitEmptyArrays › should keep the members that are not arrays, false and empty strings included'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should leave out a member of zero elements that the discovery document keeps'
 ---
 
 ## このページを読む目的
@@ -14,22 +18,22 @@ RFC 8414 のパスで返すメタデータに、要素が 0 の配列を載せ�
 
 ## 判断してほしいこと
 
-このケースは、仕様どおりと見立てて、相談せずに実装します。
+このケースは、仕様どおりと見立てて、相談せずに実装しました。
 次の点を確かめてください。
 
 - RFC 8414 のエンドポイントでは、要素が 0 の配列の項目を除き、`openid-configuration` の応答は変えないことでよいか。
 
 ## いま見ているところ
 
-図の「要素が 0 の配列を除く」の箱です。
+図の「要素が 0 の配列の項目を除く」の箱です。
 [親の実装方針](../)の `omitEmptyArrays()` は、組み立てたメタデータから、値が空の配列の項目を除きます。
 ほかの項目を `openid-configuration` と同じにするかは、[openid-configuration と同じ項目と応答で返す](../same-as-discovery/)のケースで扱います。
 
 ## したこと
 
-まだ実装していません。
-RFC 8414 のエンドポイントは、組み立てたメタデータから、要素が 0 の配列の項目を除いて返します。
+RFC 8414 のエンドポイントは、組み立てたメタデータから、要素が 0 の配列の項目を除いて返すようにしました（`omitEmptyArrays()`）。
 いまのメタデータで要素が 0 になりうるのは、設定から作る配列（`request-object` の機能の `request_object_signing_alg_values_supported` など）です。
+`openid-configuration` の応答は、このステップを通さず、これまでと同じです。
 
 ## 根拠
 
@@ -50,13 +54,14 @@ RFC 8414 のエンドポイントは、組み立てたメタデータから、�
 
 ## 確かめ方
 
-実装したら、設定から要素が 0 の配列ができる OP で、RFC 8414 のエンドポイントがその項目を返さないことを確かめるテストを書きます。
+ステップのテストと、`request_object_signing_alg_values_supported` を空にした OP で、`openid-configuration` が空の配列を返し、RFC 8414 のエンドポイントがその項目を返さないことを確かめるテスト（先頭の `tests` 欄）を書きました。
 OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 合意
 
-人の確認はまだです。仕様どおりと見立てたので、合意を待たずに実装します。
+人の確認はまだです。仕様どおりと見立てたので、合意を待たずに実装しました。
 
 ## 経緯
 
 - この対応の PR で、この記録を足した。
+- 実装したとき、したことと確かめ方を実装に合わせて書き直した。

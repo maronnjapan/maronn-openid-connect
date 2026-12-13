@@ -1,13 +1,19 @@
 ---
 title: "openid-configuration と同じ項目と応答で返す"
 description: RFC 8414 のパスで返すメタデータに、OIDC Discovery の項目も含めた openid-configuration と同じ項目を載せ、同じキャッシュと CORS で応答するかを決めるケース。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - RFC 8414 §2
   - RFC 8414 §3.2
 focus: [ collect, build, features, respond ]
 agreed: { on: 2026-12-13, how: individual, where: chat, timing: before, chose: 案 A }
+tests:
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer the same document as the discovery endpoint'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer 200 with the metadata as JSON cacheable for 3600 seconds'
+  - 'apps/hono/src/oidc-provider/app.test.ts › createApp › CORS › should allow every origin on an endpoint a feature registered as public when corsOrigins is configured'
+  - 'apps/nextjs/src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.test.ts › GET /.well-known/oauth-authorization-server › should answer the same document as the discovery endpoint'
+  - 'apps/nextjs/src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.test.ts › GET /.well-known/oauth-authorization-server › should allow every origin'
 ---
 
 ## このページを読む目的
@@ -17,7 +23,7 @@ RFC 8414 のパスで返すメタデータに、どの項目を載せ、どう�
 
 ## 判断してほしいこと
 
-- 次の 2 つの案のどちらにするかを選んでください。推すのは案 A です。
+- 次の 2 つの案のどちらにするかを選んでもらいました。推した案 A で合意し、そのとおり実装しました。
   - 案 A：`openid-configuration` と同じステップで組み立てた文書を、同じ応答（200、`Cache-Control: public, max-age=3600`、どのオリジンからも読める CORS）で返す。OIDC Discovery の項目（`userinfo_endpoint`、`id_token_signing_alg_values_supported` など）も載る。
   - 案 B：OAuth の項目だけに絞った文書を返す。OIDC Discovery だけが定める項目は載せない。
 
@@ -29,8 +35,9 @@ RFC 8414 のパスで返すメタデータに、どの項目を載せ、どう�
 
 ## したこと
 
-まだ実装していません。
-案 A を提案します：`openid-configuration` と同じステップで組み立てた文書を、同じ応答で返します。
+合意した案 A のとおり、`openid-configuration` と同じステップ（`collectAdvertisedSigningKeys()`、`buildDiscoveryMetadata()`、`respondDiscovery()`）で組み立てた文書を、同じ応答で返すようにしました。
+応答は 200 の JSON で、`Cache-Control: public, max-age=3600` を付け、どのオリジンからも読める CORS にしました。
+`openid-configuration` との違いは、要素が 0 の配列の項目を除くことだけです（[要素が 0 の配列を載せない](../omit-empty-arrays/)）。
 
 ## 根拠
 
@@ -73,7 +80,7 @@ RFC 8414 のパスで返すメタデータに、どの項目を載せ、どう�
 
 ## 確かめ方
 
-実装したら、RFC 8414 のエンドポイントと `openid-configuration` の応答を比べるテスト（同じ項目、同じ `Cache-Control`、CORS のヘッダー）を書きます。
+apps/hono と Next.js のテスト（先頭の `tests` 欄）で、RFC 8414 のエンドポイントと `openid-configuration` の文書が同じであること、`Cache-Control`、どのオリジンにも読ませる CORS を確かめています。
 OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 合意
@@ -83,3 +90,4 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 ## 経緯
 
 - この対応の PR で、この記録を足した。
+- 実装したとき、判断してほしいこと、したこと、確かめ方を実装に合わせて書き直した。案と合意は変えていない。

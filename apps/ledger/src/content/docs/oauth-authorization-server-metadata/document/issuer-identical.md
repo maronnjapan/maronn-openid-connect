@@ -1,12 +1,15 @@
 ---
 title: "issuer に、設定の issuer をそのまま載せる"
 description: RFC 8414 のパスで返すメタデータの issuer に、OP の設定の issuer を、末尾の / も含めて変えずに載せることを決めるケース。
-status: proposed
+status: implemented
 assessment: spec-defined
 specs:
   - RFC 8414 §2
   - RFC 8414 §3.3
-focus: [build]
+focus: [ build ]
+tests:
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should carry the configured issuer as it is'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer the same document as the discovery endpoint'
 ---
 
 ## このページを読む目的
@@ -15,7 +18,7 @@ RFC 8414 のパスで返すメタデータの `issuer` に、どの値を載せ�
 
 ## 判断してほしいこと
 
-このケースは、仕様どおりと見立てて、相談せずに実装します。
+このケースは、仕様どおりと見立てて、相談せずに実装しました。
 次の点を確かめてください。
 
 - `issuer` には、OP の設定の `issuer` を、そのまま（末尾の `/` があれば、それも含めて）載せることでよいか。メタデータのパスを作るときは末尾の `/` を除きますが（[パスのケース](../../endpoint/well-known-path/)）、`issuer` の値からは除きません。
@@ -29,9 +32,9 @@ RFC 8414 のパスで返すメタデータの `issuer` に、どの値を載せ�
 
 ## したこと
 
-まだ実装していません。
-`issuer` には、OP の設定の `issuer` を変えずに載せます。
-`buildDiscoveryMetadata()` がすでにそうしているので、RFC 8414 のエンドポイントのために変えるコードはありません。
+`issuer` には、OP の設定の `issuer` を変えずに載せました。
+`buildDiscoveryMetadata()` がすでにそうしているので、RFC 8414 のエンドポイントのために変えたコードはありません。
+要素が 0 の配列の項目を除くステップ（`omitEmptyArrays()`）も、文字列の `issuer` は変えません。
 
 ## 根拠
 
@@ -72,13 +75,14 @@ https を使い、クエリとフラグメントを持たないことは、OP �
 
 ## 確かめ方
 
-実装したら、RFC 8414 のエンドポイントが返す `issuer` が、設定の `issuer` と同じであることを確かめるテストを書きます。
+apps/hono のエンドポイントのテスト（先頭の `tests` 欄）で、返す `issuer` が設定の `issuer` と同じであることを確かめています。
 OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 合意
 
-人の確認はまだです。仕様どおりと見立てたので、合意を待たずに実装します。
+人の確認はまだです。仕様どおりと見立てたので、合意を待たずに実装しました。
 
 ## 経緯
 
 - この対応の PR で、この記録を足した。
+- 実装したとき、したことと確かめ方を実装に合わせて書き直した。

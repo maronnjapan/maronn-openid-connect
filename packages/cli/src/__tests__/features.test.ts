@@ -21,6 +21,7 @@ describe('AVAILABLE_FEATURES', () => {
       'form-post-response-mode',
       'implicit-flow',
       'hybrid-flow',
+      'oauth-authorization-server-metadata',
     ]);
   });
 });
@@ -60,6 +61,7 @@ describe('DEFAULT_FEATURES', () => {
       formPostResponseMode: true,
       implicitFlow: true,
       hybridFlow: true,
+      oauthAuthorizationServerMetadata: true,
       par: false,
       tokenExchange: false,
       jarm: false,
@@ -89,6 +91,7 @@ describe('resolveFeatures', () => {
         formPostResponseMode: true,
         implicitFlow: true,
         hybridFlow: true,
+        oauthAuthorizationServerMetadata: true,
         par: false,
         tokenExchange: false,
         jarm: false,
@@ -117,6 +120,7 @@ describe('resolveFeatures', () => {
         formPostResponseMode: true,
         implicitFlow: true,
         hybridFlow: true,
+        oauthAuthorizationServerMetadata: true,
         par: false,
         tokenExchange: false,
         jarm: false,
@@ -145,6 +149,7 @@ describe('resolveFeatures', () => {
         formPostResponseMode: true,
         implicitFlow: true,
         hybridFlow: true,
+        oauthAuthorizationServerMetadata: true,
         par: false,
         tokenExchange: false,
         jarm: false,
@@ -177,6 +182,7 @@ describe('resolveFeatures', () => {
         formPostResponseMode: true,
         implicitFlow: true,
         hybridFlow: true,
+        oauthAuthorizationServerMetadata: true,
         par: false,
         tokenExchange: false,
         jarm: false,
@@ -203,6 +209,7 @@ describe('resolveFeatures', () => {
         formPostResponseMode: true,
         implicitFlow: true,
         hybridFlow: true,
+        oauthAuthorizationServerMetadata: true,
         par: true,
         tokenExchange: false,
         jarm: false,
@@ -246,6 +253,7 @@ describe('resolveFeatures', () => {
         formPostResponseMode: true,
         implicitFlow: true,
         hybridFlow: true,
+        oauthAuthorizationServerMetadata: true,
         par: true,
         tokenExchange: true,
         jarm: true,
@@ -272,6 +280,7 @@ describe('resolveFeatures', () => {
         formPostResponseMode: true,
         implicitFlow: true,
         hybridFlow: true,
+        oauthAuthorizationServerMetadata: true,
         par: true,
         tokenExchange: false,
         jarm: false,
@@ -291,13 +300,13 @@ describe('resolveFeatures', () => {
   describe('validation errors', () => {
     it('should reject an unknown feature name in disable', () => {
       expect(() => resolveFeatures({ disable: ['unknown-feature'] })).toThrow(
-        'Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow. Experimental features (disabled by default): par',
+        'Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): par',
       );
     });
 
     it('should reject an unknown feature name in enable', () => {
       expect(() => resolveFeatures({ enable: ['self-issued'] })).toThrow(
-        'Unknown feature: "self-issued". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow. Experimental features (disabled by default): par',
+        'Unknown feature: "self-issued". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): par',
       );
     });
 

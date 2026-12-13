@@ -75,6 +75,7 @@ describe('resolveFlowSelection', () => {
         db: undefined,
         endpointOrder: [
           'discovery',
+          'authorization-server-metadata',
           'jwks',
           'authorize',
           'login',
@@ -106,6 +107,7 @@ describe('resolveFlowSelection', () => {
         'login',
         'authorize',
         'jwks',
+        'authorization-server-metadata',
         'discovery',
       ]);
     });
@@ -114,7 +116,7 @@ describe('resolveFlowSelection', () => {
       const selection = resolveFlowSelection({
         version: 1,
         features: { introspection: false, revocation: false },
-        endpoints: ['token', 'authorize', 'login', 'consent', 'userinfo', 'discovery', 'jwks'],
+        endpoints: ['token', 'authorize', 'login', 'consent', 'userinfo', 'discovery', 'authorization-server-metadata', 'jwks'],
       });
       expect(selection.endpointOrder).toEqual([
         'token',
@@ -123,6 +125,7 @@ describe('resolveFlowSelection', () => {
         'consent',
         'userinfo',
         'discovery',
+        'authorization-server-metadata',
         'jwks',
       ]);
     });
@@ -131,7 +134,7 @@ describe('resolveFlowSelection', () => {
       const doc = document();
       doc.endpoints.push({ ...endpointOf(doc, 'token'), id: 'unknown-endpoint' });
       expect(() => resolveFlowSelection(doc)).toThrow(
-        'Unknown endpoint "unknown-endpoint". Endpoints of this configuration: discovery, jwks, authorize, login, consent, token, userinfo, introspection, revocation',
+        'Unknown endpoint "unknown-endpoint". Endpoints of this configuration: discovery, authorization-server-metadata, jwks, authorize, login, consent, token, userinfo, introspection, revocation',
       );
     });
 
@@ -228,7 +231,7 @@ describe('resolveFlowSelection', () => {
       const doc = document();
       const token = endpointOf(doc, 'token');
       (token as unknown as { steps: string[] }).steps = [...token.steps.map((s) => s.id), 'respond'];
-      expect(() => resolveFlowSelection(doc)).toThrow('endpoints[5].steps lists "respond" twice');
+      expect(() => resolveFlowSelection(doc)).toThrow('endpoints[6].steps lists "respond" twice');
     });
 
     it('should reject leaving out a step that cannot be removed', () => {

@@ -9,6 +9,14 @@ export const interactionScenarios: readonly RequestScenario[] = [
     expected: { status: 200, description: '発行者と利用可能な機能を表すメタデータの JSON' },
   },
   {
+    endpoint: 'authorization-server-metadata',
+    id: 'authorization-server-metadata-document',
+    feature: 'oauth-authorization-server-metadata',
+    title: '認可サーバーのメタデータを取得する',
+    purpose: 'RFC 8414 だけに対応するクライアントが、発行者、トークン URL と扱うグラントタイプを `/.well-known/oauth-authorization-server` から見つける。',
+    expected: { status: 200, description: 'ディスカバリーと同じ項目を持つメタデータの JSON' },
+  },
+  {
     endpoint: 'jwks',
     id: 'jwks-verify-signature',
     title: 'トークンの署名を検証する公開鍵を取得する',

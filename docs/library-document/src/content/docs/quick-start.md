@@ -126,6 +126,7 @@ curl http://localhost:3000/.well-known/openid-configuration
 - `/login`, `/consent` — ログイン・同意画面
 - `/.well-known/openid-configuration`, `/.well-known/jwks.json` — Discovery / JWKS
 - `/introspect`, `/revoke` — Introspection / Revocation（既定で有効）
+- `/.well-known/oauth-authorization-server` — RFC 8414 の認可サーバーのメタデータ（既定で有効。`openid-configuration` と同じ文書）
 
 ## Next Steps
 

@@ -11,8 +11,10 @@
 | `rfc6749.txt` | RFC 6749 The OAuth 2.0 Authorization Framework | https://datatracker.ietf.org/doc/html/rfc6749 の本文（改ページは改ページ文字にした） |
 | `rfc7515.txt` | RFC 7515 JSON Web Signature (JWS) | https://www.rfc-editor.org/rfc/rfc7515.txt |
 | `rfc7523.txt` | RFC 7523 JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants | https://www.rfc-editor.org/rfc/rfc7523.txt |
+| `rfc8414.txt` | RFC 8414 OAuth 2.0 Authorization Server Metadata | https://www.rfc-editor.org/rfc/rfc8414.txt |
 | `draft-carleton-workload-authz-grant-02.txt` | Workload Authorization Grant（Internet-Draft の第 2 版、2026-11-02）。台帳では `WAG draft-02` と書く | https://www.ietf.org/archive/id/draft-carleton-workload-authz-grant-02.txt |
 | `openid-connect-core-1_0.txt` | OpenID Connect Core 1.0 incorporating errata set 2（2023-12-15）。台帳では `OIDC Core 1.0` と書く | https://openid.net/specs/openid-connect-core-1_0.txt |
+| `openid-connect-discovery-1_0.txt` | OpenID Connect Discovery 1.0 incorporating errata set 2（2023-12-15）。台帳では `OIDC Discovery 1.0` と書く | https://openid.net/specs/openid-connect-discovery-1_0.txt |
 | `oauth-v2-jarm.txt` | JWT Secured Authorization Response Mode for OAuth 2.0 (JARM) incorporating errata set 1（2025-08-17）。台帳では `JARM` と書く | https://openid.net/specs/oauth-v2-jarm.html の本文をテキストにした |
 | `openid-financial-api-part-2-1_0.txt` | Financial-grade API Security Profile 1.0 - Part 2: Advanced（2021-03-12）。台帳では `FAPI 1.0 Advanced` と書く | https://openid.net/specs/openid-financial-api-part-2-1_0.html の本文をテキストにした |
 

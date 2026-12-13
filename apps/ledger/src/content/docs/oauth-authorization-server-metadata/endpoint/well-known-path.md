@@ -1,6 +1,6 @@
 ---
 title: "オリジンの直下の /.well-known/oauth-authorization-server で受ける"
-description: RFC 8414 のメタデータを、openid-configuration と同じくオリジンの直下の /.well-known/oauth-authorization-server で返し、パスを含む issuer に合わせたパスには置かないことを決めるケース。
+description: パスを含まない issuer の OP で、RFC 8414 のメタデータを、openid-configuration と同じくオリジンの直下の /.well-known/oauth-authorization-server で返すことを決めるケース。
 status: implemented
 assessment: spec-defined
 specs:
@@ -11,13 +11,14 @@ tests:
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/feature.test.ts › oauth-authorization-server-metadata › routes › should serve GET /.well-known/oauth-authorization-server with the public CORS policy'
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer 200 with the metadata as JSON cacheable for 3600 seconds'
   - 'apps/hono/src/oidc-provider/app.test.ts › providerRoutes › should list the endpoints of every provider, then those of the enabled features in their order'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should keep a terminating slash of the configured issuer'
   - 'apps/nextjs/src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.test.ts › GET /.well-known/oauth-authorization-server › should answer 200 with the metadata as JSON cacheable for 3600 seconds'
 ---
 
 ## このページを読む目的
 
 RFC 8414 のメタデータを、OP のどのパスで返すかを、条文から辿るためのページです。
-パスを含まない issuer と、パスを含む issuer で、どうなるかが分かります。
+パスを含まない issuer（末尾の `/` だけの issuer を含む）の OP で、どのパスに応答するかが分かります。
 
 ## 判断してほしいこと
 
@@ -25,16 +26,15 @@ RFC 8414 のメタデータを、OP のどのパスで返すかを、条文か�
 次の点を確かめてください。
 
 - パスを含まない issuer（`https://op.example.com`）の OP で、`/.well-known/oauth-authorization-server` で返すことでよいか。
-- パスを含む issuer（`https://example.com/tenant1`）に合わせたパス（`/.well-known/oauth-authorization-server/tenant1`）には置かないことでよいか。生成するルートは、オリジンの下のパスに組み込む構成に対応しておらず、そのような OP は、ほかのエンドポイントもいまは動きません。
 
-実装の前は、パスを含む issuer に合わせたパスでも受ける計画でした。
-実装のときにこの制約が分かったので、`openid-configuration` と同じく、オリジンの直下だけで受けるように改めました。
+パスを含む issuer（`https://example.com/tenant1`）の OP で、それに合わせたパスでも受けるかは、[パスを含む issuer に合わせたパスでも受けるか](../path-issuer/)のケースで、人の判断を待っています。
 
 ## いま見ているところ
 
 図の「`GET /.well-known/oauth-authorization-server` で受ける」の箱が、どのパスのリクエストに応答するかの判断です。
 [親の実装方針](../)の「オリジンの直下で受ける」で、機能のルートを `/.well-known/oauth-authorization-server` だけにしました。
 このエンドポイントを既定で生成するかは、[既定で生成し、--disable で外せるようにする](../default-generation/)のケースで扱います。
+パスを含む issuer の OP でどうするかは、[パスを含む issuer に合わせたパスでも受けるか](../path-issuer/)のケースで扱い、このケースは、パスを含まない issuer の OP だけを扱います。
 
 ## したこと
 
@@ -45,10 +45,6 @@ RFC 8414 のメタデータを、OP のどのパスで返すかを、条文か�
 | --- | --- |
 | `https://op.example.com` | `/.well-known/oauth-authorization-server` |
 | `https://op.example.com/` | `/.well-known/oauth-authorization-server` |
-| `https://example.com/tenant1` | 対応しない（生成するルートが、オリジンの下のパスに組み込む構成に対応していない） |
-
-生成するルートがパスを含む issuer に対応していないことは、`authorize` の画面の説明（`apps/hono/src/oidc-provider/endpoints/authorize/page.ts`）に書かれています。
-画面のパスは絶対パスなので、`issuer` がパスを含んでいても、使うのはそのオリジンだけです。
 
 ## 根拠
 
@@ -89,12 +85,12 @@ https を使うことは、issuer が https であること（OP の設定の検
 **この条文から決まること**：issuer の末尾の `/` は、入れる前に除きます。
 `https://op.example.com/` のパスは `/` だけなので、除くとパスは残らず、場所は `https://op.example.com` と同じ `/.well-known/oauth-authorization-server` です。
 
-引いた条文を合わせて読むと、生成する OP が対応する issuer（パスを含まない issuer）では、返すパスは `/.well-known/oauth-authorization-server` に一つに決まり、選ぶ余地は残りません。
-パスを含む issuer に合わせたパスに置かないのは、条文の解釈ではなく、生成するルートがそのような issuer にもともと対応していないためです。
+引いた条文を合わせて読むと、パスを含まない issuer の OP では、返すパスは `/.well-known/oauth-authorization-server` に一つに決まり、選ぶ余地は残りません。
 
 ## 確かめ方
 
 apps/hono の機能のテストとエンドポイントのテスト、OP のルートの一覧のテスト、Next.js の Route Handler のテスト（先頭の `tests` 欄）で確かめています。
+`issuer` の末尾に `/` がある OP でも、同じパスで 200 を返すことを、エンドポイントのテストで確かめています。
 OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 合意
@@ -105,3 +101,4 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 - この対応の PR で、この記録を足した。
 - 実装したとき、受けるパスを「issuer のパスを後ろに付けた well-known のパス」から「オリジンの直下の /.well-known/oauth-authorization-server」に改め、題、判断してほしいこと、したこと、根拠の結びを書き直した。生成するルートがパスを含む issuer に対応していないと、実装のときに分かったからである。引いた条文は変えていない。
+- レビューで、パスを含む issuer に合わせたパスに置かないことは条文からは決まらず、対応の範囲の判断だと指摘された。このケースをパスを含まない issuer の OP に絞り、パスを含む issuer の扱いを、選ぶ余地があるケース（[パスを含む issuer に合わせたパスでも受けるか](../path-issuer/)）に分けた。末尾に `/` がある issuer のテストも足した。

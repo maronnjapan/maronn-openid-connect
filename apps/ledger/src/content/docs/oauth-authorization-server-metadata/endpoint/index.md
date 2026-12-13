@@ -14,7 +14,7 @@ RFC 8414 のメタデータを、OP のどのパスで受け、どう生成す�
 
 - 機能の名前を `oauth-authorization-server-metadata`（設定のキーは `oauthAuthorizationServerMetadata`）にしたことでよいか。well-known の名前をそのまま使い、何を足す機能かが名前から分かるようにしました。
 - 機能のルートの CORS に `'public'` を足し、ディスカバリーと JWKS と同じ CORS を機能のルートでも選べるようにしたことでよいか。
-- 受けるパスを、`openid-configuration` と同じくオリジンの直下だけにしたことでよいか。理由は[オリジンの直下の /.well-known/oauth-authorization-server で受ける](./well-known-path/)のケースにあります。
+- パスを含む issuer の OP で、それに合わせたパス（`/.well-known/oauth-authorization-server/tenant1`）でも受けるかを、[パスを含む issuer に合わせたパスでも受けるか](./path-issuer/)のケースで選んでください。推すのは、いまの実装のとおり置かない案 A です。
 
 既定で生成するかは、[既定で生成し、--disable で外せるようにする](./default-generation/)のケースで、実装の前に推す案で合意しました。
 
@@ -97,9 +97,11 @@ Next.js の Route Handler は、機能のルートグループ `app/(oauth-autho
 ### オリジンの直下で受ける
 
 ルートは、`openid-configuration` と同じく、オリジンの直下の `/.well-known/oauth-authorization-server` だけです。
-issuer のパスを読んで受けるパスを変える処理は置きませんでした。
+パスを含まない issuer の OP では、RFC 8414 の条文から、このパスに一つに決まります（[ケース](./well-known-path/)）。
+issuer のパスを読んで受けるパスを変える処理は置いていません。
 実装の前は、issuer のパスを後ろに付けたパスでも受ける計画で、そのためのステップ（`isAuthorizationServerMetadataPath()`）と、Next.js の省略できるキャッチオールを置く予定でした。
-実装のときに、生成するルートがオリジンの下のパスに組み込む構成に対応していないことが分かったので、やめました（[ケース](./well-known-path/)）。
+実装のときに、生成するルートがオリジンの下のパスに組み込む構成に対応していないことが分かったので、置きませんでした。
+パスを含む issuer の OP でもそのパスで受けるかは、[パスを含む issuer に合わせたパスでも受けるか](./path-issuer/)のケースで、人の判断を待っています。
 
 ### 地図に載せる
 
@@ -121,7 +123,6 @@ export const endpoint = defineEndpoint({
   steps: [
     'collect-signing-algorithms',
     'build-metadata',
-    'omit-empty-arrays',
     'respond',
   ],
   edges: {
@@ -134,10 +135,11 @@ export const endpoint = defineEndpoint({
 
 ## 検討事項
 
-読む順に、次の 2 つです。
+読む順に、次の 3 つです。
 
 - [既定で生成し、--disable で外せるようにする](./default-generation/)：「機能を足し、ルートを登録する」で、機能の一覧の `tier` を決めるところから出てきた検討です。仕様は、RFC 8414 のパスで公開するかを決めていないので、選ぶ余地があるケースとして、実装の前に相談し、推す案（stable にして既定で生成する）で合意しました。
-- [オリジンの直下の /.well-known/oauth-authorization-server で受ける](./well-known-path/)：前のケースで生成すると決めたエンドポイントが、どのパスに応答するかの検討で、「オリジンの直下で受ける」から出てきました。生成する OP が対応する issuer（パスを含まない issuer）では、RFC 8414 の条文からパスが一つに決まるので、仕様どおりのケースとして実装しました。
+- [オリジンの直下の /.well-known/oauth-authorization-server で受ける](./well-known-path/)：前のケースで生成すると決めたエンドポイントが、パスを含まない issuer の OP で、どのパスに応答するかの検討で、「オリジンの直下で受ける」から出てきました。RFC 8414 の条文からパスが一つに決まるので、仕様どおりのケースとして実装しました。
+- [パスを含む issuer に合わせたパスでも受けるか](./path-issuer/)：前のケースが扱わない、パスを含む issuer の OP で、それに合わせたパスでも受けるかの検討で、「オリジンの直下で受ける」でそのパスを置かなかったところから出てきました。条文はパスを一つに決めますが、そのような issuer に対応するかは対応の範囲の判断なので、選ぶ余地があるケースとして、人の判断を待っています。いまの実装は、推す案 A（置かない）のとおりです。
 
 ## 合意
 
@@ -147,3 +149,4 @@ export const endpoint = defineEndpoint({
 
 - この対応の PR で、この記録を足した。
 - 実装したとき、「実装」を実際のコードに書き直した。受けるパスをオリジンの直下だけに改め、issuer のパスを読むステップを置かなかった。生成するルートがパスを含む issuer に対応していないと、実装のときに分かったからである。
+- レビューの指摘で、パスを含む issuer の扱いを、選ぶ余地があるケース（[パスを含む issuer に合わせたパスでも受けるか](./path-issuer/)）に分け、判断してほしいことと検討事項に足した。要素が 0 の配列を除くステップをディスカバリーの `buildDiscoveryMetadata()` に移したので、エンドポイントのステップから `omit-empty-arrays` を除いた（[方針 2](../document/)）。

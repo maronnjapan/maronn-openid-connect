@@ -14,7 +14,8 @@ started: 2026-12-13
 ## 判断してほしいこと
 
 - 対応の範囲が、「したこと」と、「実装方針」の最後に書いた「しないこと」でよいか。
-- RFC 8414 のエンドポイントを、`openid-configuration` と同じくオリジンの直下だけに置き、パスを含む issuer に合わせたパスには置かないことでよいか。実装の前は、issuer のパスに合わせたパスでも受ける計画でしたが、生成するルートがパスを含む issuer に対応していないと分かったので改めました（方針 1 のケースに理由があります）。
+- パスを含む issuer（`https://example.com/tenant1`）の OP で、それに合わせたパス（`/.well-known/oauth-authorization-server/tenant1`）でも受けるかを選んでください。[パスを含む issuer に合わせたパスでも受けるか](./endpoint/path-issuer/)のケースに案を比べました。推すのは、いまの実装のとおり置かない案 A です。実装の前は、受ける計画でした。
+- `openid-configuration` の応答からも、機能が加えた要素が 0 の配列の項目を除くように変えたことでよいか（[要素が 0 の配列を載せない](./document/omit-empty-arrays/)）。
 
 選ぶ余地がある 2 つのケース（既定で生成するか、openid-configuration と同じ文書を返すか）は、実装の前に、どちらも推す案で合意しました。
 
@@ -30,15 +31,14 @@ flowchart TD
   collect["公開する署名アルゴリズムを集める<br>collect-signing-algorithms"]
   build["OP のメタデータを組み立てる<br>build-metadata"]
   features["有効な機能の値を足す<br>discoveryOf()"]
-  omit["要素が 0 の配列の項目を除く<br>omit-empty-arrays"]:::changed
+  omit["要素が 0 の配列の項目を除く<br>build-metadata の中"]:::changed
   respond["キャッシュ可能な JSON で応答する<br>respond"]
 
   oidc --> collect
   oauth --> collect
   collect --> build
   build --> features
-  features -- openid-configuration --> respond
-  features -- oauth-authorization-server --> omit
+  features --> omit
   omit --> respond
 ```
 
@@ -50,14 +50,14 @@ flowchart TD
 真ん中の 3 つの箱（署名アルゴリズムを集める、組み立てる、機能の値を足す）は、`openid-configuration` のステップをそのまま使い、変えていません。
 2 つのパスで同じ文書を返すためです（方針 2）。
 
-「要素が 0 の配列の項目を除く」は、RFC 8414 のエンドポイントにだけ足した箱です（方針 2）。
-`openid-configuration` の応答は、この箱を通らず、これまでと同じです。
+「要素が 0 の配列の項目を除く」は、ディスカバリーの `buildDiscoveryMetadata()` の最後に足した処理です（方針 2）。
+2 つのパスの文書がどちらも通るので、`openid-configuration` の応答も、機能が加えた空の配列を載せなくなります。
 最後の「キャッシュ可能な JSON で応答する」は変えていません。
 
 ## したこと
 
 - 既定で有効な機能 `oauth-authorization-server-metadata` を足した。有効なときは、`GET /.well-known/oauth-authorization-server` で、`openid-configuration` と同じステップで組み立てたメタデータを、同じ応答（200、1 時間のキャッシュ、どのオリジンにも読ませる CORS）で返す（Hono、Express、Fastify、Next.js）。
-- そのメタデータから、要素が 0 の配列の項目を除いた。
+- `openid-configuration` と RFC 8414 の両方のメタデータから、機能が加えた配列も含めて、要素が 0 の配列の項目を除くようにした（[要素が 0 の配列を載せない](./document/omit-empty-arrays/)）。
 - 機能のルートが、ディスカバリーと同じ公開の CORS を選べるようにした（`cors: 'public'`）。
 - CLI の機能の一覧、地図のシナリオ、ライブラリのドキュメント、サンプルに載せ、リリースの変更（changeset）を書いた。
 - [WAG の対応のメタデータのケース](../wag-draft-02/feature-and-metadata/metadata/)に、RFC 8414 のメタデータにも WAG の値が載るようになったことを書き足した。
@@ -111,13 +111,17 @@ WAG draft-02 §8 は、RFC 8414 のメタデータを公開する認可サーバ
 - 署名付きのメタデータ（`signed_metadata`）は返しません。いまの `openid-configuration` も返しておらず、求める利用者もいないからです。
 - アプリごとの well-known の名前（`oauth-authorization-server` 以外の名前）は足しません。どのアプリも求めていないからです。
 - `openid-configuration` のパス（issuer の後ろに付けるパス）は変えません。OIDC Discovery 1.0 に従うパスで、RFC 8414 に合わせると、いまの RP が見つけられなくなるからです。
-- パスを含む issuer に合わせた RFC 8414 のパス（`/.well-known/oauth-authorization-server/<issuer のパス>`）には置きません。生成するルートは、オリジンの下のパスに組み込む構成に対応しておらず、パスを含む issuer の OP は、ほかのエンドポイントもいまは動かないからです。
+
+パスを含む issuer に合わせた RFC 8414 のパス（`/.well-known/oauth-authorization-server/<issuer のパス>`）でも受けるかは、まだ決めていません。
+いまの実装は置いておらず、[パスを含む issuer に合わせたパスでも受けるか](./endpoint/path-issuer/)のケースで、人の判断を待っています。
 
 ## 合意
 
 人の確認はまだです。選ぶ余地がある 2 つのケースは実装の前に合意し、ほかは実装してから人が確認します。
+パスを含む issuer のケースは、まだ合意していません。
 
 ## 経緯
 
 - この対応の PR で、この記録を足した。
 - 実装したとき、受けるパスを、issuer のパスに合わせたパスからオリジンの直下だけに改め、図と「しないこと」を書き直した。生成するルートがパスを含む issuer に対応していないと、実装のときに分かったからである。
+- レビューの指摘で 2 つを改めた。要素が 0 の配列を除く処理を `buildDiscoveryMetadata()` に移して `openid-configuration` からも除くようにし、図を書き直した。パスを含む issuer の扱いを、選ぶ余地があるケースに分け、判断してほしいことに足した。

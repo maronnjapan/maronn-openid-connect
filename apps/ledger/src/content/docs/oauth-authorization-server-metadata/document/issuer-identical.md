@@ -9,6 +9,7 @@ specs:
 focus: [ build ]
 tests:
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should carry the configured issuer as it is'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should keep a terminating slash of the configured issuer'
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer the same document as the discovery endpoint'
 ---
 
@@ -34,7 +35,7 @@ RFC 8414 のパスで返すメタデータの `issuer` に、どの値を載せ�
 
 `issuer` には、OP の設定の `issuer` を変えずに載せました。
 `buildDiscoveryMetadata()` がすでにそうしているので、RFC 8414 のエンドポイントのために変えたコードはありません。
-要素が 0 の配列の項目を除くステップ（`omitEmptyArrays()`）も、文字列の `issuer` は変えません。
+`buildDiscoveryMetadata()` が要素が 0 の配列の項目を除くときも、文字列の `issuer` は変えません。
 
 ## 根拠
 
@@ -75,7 +76,7 @@ https を使い、クエリとフラグメントを持たないことは、OP �
 
 ## 確かめ方
 
-apps/hono のエンドポイントのテスト（先頭の `tests` 欄）で、返す `issuer` が設定の `issuer` と同じであることを確かめています。
+apps/hono のエンドポイントのテスト（先頭の `tests` 欄）で、返す `issuer` が設定の `issuer` と同じであることを、末尾に `/` がある `issuer` の OP でも確かめています。
 OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 ## 合意
@@ -86,3 +87,4 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 - この対応の PR で、この記録を足した。
 - 実装したとき、したことと確かめ方を実装に合わせて書き直した。
+- レビューで、末尾に `/` がある `issuer` を確かめるテストがないと指摘されたので、そのテストを足し、確かめ方に書いた。

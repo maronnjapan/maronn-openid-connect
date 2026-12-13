@@ -17,6 +17,11 @@ export const SPECS = {
     page: 'https://openid.net/specs/openid-connect-core-1_0.html',
     section: (number) => `rfc.section.${number}`,
   },
+  'OIDC Discovery 1.0': {
+    file: 'openid-connect-discovery-1_0.txt',
+    page: 'https://openid.net/specs/openid-connect-discovery-1_0.html',
+    section: (number) => `rfc.section.${number}`,
+  },
   JARM: {
     file: 'oauth-v2-jarm.txt',
     page: 'https://openid.net/specs/oauth-v2-jarm.html',

@@ -37,7 +37,7 @@ RFC 8414 のパスで返すメタデータに、どの項目を載せ、どう�
 
 合意した案 A のとおり、`openid-configuration` と同じステップ（`collectAdvertisedSigningKeys()`、`buildDiscoveryMetadata()`、`respondDiscovery()`）で組み立てた文書を、同じ応答で返すようにしました。
 応答は 200 の JSON で、`Cache-Control: public, max-age=3600` を付け、どのオリジンからも読める CORS にしました。
-`openid-configuration` との違いは、要素が 0 の配列の項目を除くことだけです（[要素が 0 の配列を載せない](../omit-empty-arrays/)）。
+要素が 0 の配列の項目は、`buildDiscoveryMetadata()` がどちらの文書からも除くので（[要素が 0 の配列を載せない](../omit-empty-arrays/)）、2 つのパスの文書は同じです。
 
 ## 根拠
 
@@ -91,3 +91,4 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 - この対応の PR で、この記録を足した。
 - 実装したとき、判断してほしいこと、したこと、確かめ方を実装に合わせて書き直した。案と合意は変えていない。
+- レビューの指摘で、要素が 0 の配列を `openid-configuration` からも除くようにしたので、したことの「違いは、要素が 0 の配列の項目を除くことだけ」を、2 つの文書が同じだという説明に書き直した。案と合意は変えていない。

@@ -2,7 +2,7 @@ import { defineEndpoint } from '../../../../endpoints/step.js';
 
 /**
  * 認可サーバーのメタデータを JSON で返す。
- * 中身は `/.well-known/openid-configuration` と同じステップで組み立てた文書で、要素が 0 の配列の項目だけを除く。
+ * 中身は `/.well-known/openid-configuration` と同じステップで組み立てた、同じ文書である。
  *
  * 有効な機能は、それぞれのエンドポイントや対応する値をメタデータに加える。
  * レスポンスは 1 時間キャッシュしてよい（`Cache-Control: public, max-age=3600`）。
@@ -23,7 +23,6 @@ export const endpoint = defineEndpoint({
   steps: [
     'collect-signing-algorithms',
     'build-metadata',
-    'omit-empty-arrays',
     'respond',
   ],
   edges: {

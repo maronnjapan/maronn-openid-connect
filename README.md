@@ -48,6 +48,12 @@ Authorization Code Flow や OpenID Connect の拡張機能を実行するため�
 既定では無効の機能は、`--enable` で加えます。実験的機能（`packages/experimental`）と拡張機能があります。
 拡張機能のうち `google-login` は専用のパッケージ（`packages/google-login`）を使い、DPoP（RFC 9449）の `dpop` はパッケージを持たず、DPoP のコードはすべて生成コードの `features/dpop/` に書き出されます。
 
+### FAPI 2.0 OP
+
+[Security Profile Final と Message Signing Final の機能台帳](docs/fapi2-ledger.md)に、認定表の全11項目、設定例、各エンドポイントの検証条件をまとめています。
+`@maronn-openid-connect/experimental/fapi2` を専用の HTTPS issuer にマウントします。nginx などでクライアント証明書を検証し、検証済みの値をアプリケーションから渡します。
+[ローカルの公式スイート実行手順](tests/conformance/README.md#fapi-20-op)には、検証用 OP と nginx の構成もあります。
+
 ### packages/google-login
 
 Sign in with Google（Google Identity Services の redirect mode）を、`packages/core` で組んだ OP のログイン手段として使うための拡張パッケージです。

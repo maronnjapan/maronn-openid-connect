@@ -16,6 +16,10 @@
       "types": "./dist/dynamic-client-registration/index.d.ts",
       "import": "./dist/dynamic-client-registration/index.js"
     },
+    "./fapi2": {
+      "types": "./dist/fapi2/index.d.ts",
+      "import": "./dist/fapi2/index.js"
+    },
     "./id-jag": {
       "types": "./dist/id-jag/index.d.ts",
       "import": "./dist/id-jag/index.js"

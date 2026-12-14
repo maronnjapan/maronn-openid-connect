@@ -1,0 +1,50 @@
+name: maronn-fapi2
+services:
+  mongodb:
+    image: ${FAPI_DB_IMAGE:-mongo:6.0.13}
+    tmpfs: /data/db
+  server:
+    image: ${FAPI_SUITE_IMAGE:-registry.gitlab.com/openid/conformance-suite:latest}
+    depends_on: [mongodb]
+    environment:
+      BASE_URL: https://conformance-nginx:8443
+      MONGODB_HOST: mongodb
+      SPRING_PROFILES_ACTIVE: dev
+      OIDC_GOOGLE_CLIENTID: google-client
+      OIDC_GOOGLE_SECRET: google-secret
+      OIDC_GITLAB_CLIENTID: gitlab-client
+      OIDC_GITLAB_SECRET: gitlab-secret
+      JAVA_TOOL_OPTIONS: -Xmx768m
+  conformance-nginx:
+    image: nginx:1.27-alpine
+    depends_on: [server]
+    ports: ["127.0.0.1:18443:8443"]
+    volumes:
+      - ./suite.conf:/etc/nginx/nginx.conf:ro
+      - ../.generated/certs/conformance-nginx.crt:/etc/ssl/certs/nginx-selfsigned.crt:ro
+      - ../.generated/certs/conformance-nginx.key:/etc/ssl/private/nginx-selfsigned.key:ro
+  op:
+    image: node:22-alpine
+    working_dir: /app
+    command: ["node", "op.mjs"]
+    networks: [backend]
+    volumes:
+      - ./op.mjs:/app/op.mjs:ro
+      - ../.generated/fapi2:/app/config:ro
+      - ../../../packages/experimental/dist:/app/node_modules/@maronn-openid-connect/experimental/dist:ro
+      - ../../../packages/experimental/package.json:/app/node_modules/@maronn-openid-connect/experimental/package.json:ro
+      - ../../../packages/core/dist:/app/node_modules/@maronn-openid-connect/core/dist:ro
+      - ../../../packages/core/package.json:/app/node_modules/@maronn-openid-connect/core/package.json:ro
+  op-tls:
+    image: nginx:1.27-alpine
+    depends_on: [op]
+    networks: [default, backend]
+    ports: ["127.0.0.1:13443:3443"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../.generated/certs/op-tls.crt:/etc/nginx/op.crt:ro
+      - ../.generated/certs/op-tls.key:/etc/nginx/op.key:ro
+      - ../.generated/certs/ca.crt:/etc/nginx/ca.crt:ro
+networks:
+  backend:
+    internal: true

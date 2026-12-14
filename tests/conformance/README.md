@@ -3,6 +3,51 @@
 このディレクトリは、`samples/*` 配下のOpenID Providerサンプルアプリに対して
 OpenID Foundation Conformance Suiteを実行するためのものです。
 
+## FAPI 2.0 OP
+
+専用の [Fetch ハンドラー](../../docs/fapi2-ledger.md)を、[試験用 OP](fapi2/op.mjs)、[nginx](fapi2/nginx.conf)、公式スイートと MongoDB で検証します。固定ユーザーと使い捨ての鍵を使うローカル専用の構成です。サービスを外部に公開しないでください。
+
+Docker Compose v2、Node.js 22 以上、pnpm、OpenSSL、curl、Python 3 が必要です。リポジトリのルートで `pnpm install --frozen-lockfile` を済ませ、[公式スイート](https://gitlab.com/openid/conformance-suite)のチェックアウトを用意します。runner と Docker イメージは同じ版に合わせてください。既定のイメージは `registry.gitlab.com/openid/conformance-suite:latest` で、`FAPI_SUITE_IMAGE` で変更できます。
+
+```bash
+export CONFORMANCE_SUITE_DIR=/path/to/conformance-suite
+python3 -m venv /tmp/fapi-venv
+source /tmp/fapi-venv/bin/activate
+python3 -m pip install httpx pyparsing
+bash tests/conformance/fapi2/run.sh sp mtls mtls openid_connect
+bash tests/conformance/fapi2/run.sh both private_key_jwt dpop openid_connect
+bash tests/conformance/fapi2/run.sh cc private_key_jwt mtls plain_oauth
+```
+
+引数は順に次の値を使えます。
+
+| 引数 | 値 |
+|---|---|
+| プラン | `sp` は Security Profile、`cc` は同 Client Credentials、`jar` / `jarm` / `both` は Message Signing の要求署名 / 応答署名 / 両方 |
+| 認証 | `mtls` / `private_key_jwt` |
+| 送信者制約 | `mtls` / `dpop` |
+| 認可の種類 | `openid_connect` / `plain_oauth`。CC は後者のみ |
+
+全列を試す場合は次のように直列で実行します。各プランの対象モジュールは Suite の API から取得します。ユーザー操作のうち、拒否と同意前の再訪はそれぞれ専用のブラウザー設定で実行します。再訪時は初回の表示後に操作せず、2回目の表示で同意します。認可コードと PAR の失効は実時間で待ちます。
+
+```bash
+set -e
+for auth in mtls private_key_jwt; do
+  for sender in mtls dpop; do
+    bash tests/conformance/fapi2/run.sh sp "$auth" "$sender" openid_connect
+    bash tests/conformance/fapi2/run.sh cc "$auth" "$sender" plain_oauth
+  done
+done
+bash tests/conformance/fapi2/run.sh jar mtls mtls openid_connect
+bash tests/conformance/fapi2/run.sh jarm private_key_jwt mtls openid_connect
+bash tests/conformance/fapi2/run.sh both private_key_jwt dpop openid_connect
+bash tests/conformance/fapi2/run.sh both mtls dpop plain_oauth
+```
+
+- `FAPI_MODULES` にモジュール名をカンマ区切りで渡すと絞り込めます。`private_key_jwt` と DPoP の組合せではクライアント証明書を使わないので、Suite が通常の token URL への mTLS 迂回試験をスキップします。この1種類だけを該当構成で expected skip に指定します。
+- ホストに公開するのはループバックの 13443（OP）と 18443（Suite）です。`tests/conformance/.generated` と `tests/conformance/results/fapi2` は機密値を含むため共有やコミットは避けてください。結果は `config`、`deny`、`revisit` に分かれます。複数プランのローカル結果をそのまま認定申請に使うことはできません。
+- 通常は終了時に専用 Compose プロジェクトを停止します。`CONFORMANCE_KEEP_SERVICES=1` で保持した場合は `docker compose -f tests/conformance/fapi2/compose.yaml down -v` で終了します。
+
 ## 対象のテストプラン
 
 OpenID Connect Core の認定プランのうち次の8つと、FAPI 2.0 Security Profile のプランを1つ実行できます。

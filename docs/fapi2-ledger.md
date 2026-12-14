@@ -75,17 +75,17 @@ export async function buildOp(
 | 機能・根拠 | 入力、保証する動作と拒否条件 | 実装 | 試験 |
 |---|---|---|---|
 | 登録と公開鍵 SP §5.3.2, §5.4 | confidential client のみ。ID 重複、HTTP・フラグメント付き callback、不正な組合せ、署名鍵の不一致を拒否。認証用と要求署名用の公開鍵は用途別に渡す | provider.checkOptions、jose.checkSigningKey | P, A |
-| Discovery・JWKS SP §5.3.2 | OIDC / OAuth 両方のメタデータに PAR 必須、S256、code、登録方式、任意の mTLS aliases を掲載。`/jwks` は署名用公開鍵のみ | provider.discovery, dispatch | P |
+| Discovery・JWKS SP §5.3.2 | OIDC / OAuth 両方のメタデータに PAR 必須、S256、code、登録方式、任意の mTLS aliases を掲載。private_key_jwt を登録した場合、発行・照会・失効の認証に使える署名方式も公開。`/jwks` は署名用公開鍵のみ | provider.discovery, dispatch | P |
 | JWS SP §5.4 | ES256（P-256）、PS256（RSA 2048 bit 以上）、EdDSA（Ed25519）。`none`、対称鍵、RS256、外部鍵参照、未知の critical header を拒否。同じ kid の候補は鍵種・用途・署名を照合 | jose.unpack, publicMembers, verifySignature, sign | P, A, C |
 | バックチャネル認証 SP §5.3.2.1 | POST フォームの重複・複数認証を拒否。検証済み証明書と DN、または登録鍵で検証した private_key_jwt の iss/sub、issuer 文字列の aud、exp、jti を照合。認証時の失敗は invalid_client | http.form、authenticate.authenticate | A |
 | PAR SP §5.3.2.2 / RFC 9126 | `/par` は認証と code、登録済み HTTPS redirect_uri の完全一致、scope、PKCE S256 を必須とする。prompt、max_age、claims、state、nonce を保存。外部 request_uri は受け付けない | authorization.push, scopes | C, P |
 | JAR MS §5.3 / RFC 9101 | `requestObjectKeys` 設定時は署名必須。typ は oauth-authz-req+jwt に対応。iss、client_id、aud（issuer または含む配列）、過去1時間以内の nbf、nbf から1時間以内の exp を照合。署名外の認可値を拒否 | authorization.signedRequest | C, A |
 | DPoP コード束縛 RFC 9449 §10.1 | PAR の dpop_jkt または proof から鍵を保持。両方あれば一致を要求。交換時に対応する鍵を検証 | authorization.parKey、token.exchangeCode | C |
 | 認可と同意 SP §5.3.2.2 | `/authorize` で client_id と PAR の組を照合。ブラウザーからの上書きを防止。画面再訪は未確定時だけ可能。期限内の決定を一度だけ消費。エラーを未登録 URL に送らない | authorization.authorize, complete | C |
-| 認可応答 SP §5.3.2.2 / MS §5.4 | 303 で code または error と state、iss を返す。JARM 必須時は jwt / query.jwt のみ。iss・aud・exp を含む署名済み response の内側に結果を収める | authorization.redirect | P, C |
+| 認可応答 SP §5.3.2.2 / MS §5.4 | 登録済みのクエリ表記を保ち、303 で code または error と state、iss を返す。JARM 必須時は jwt / query.jwt のみ。iss・aud・exp を含む署名済み response の内側に結果を収める | authorization.redirect | P, C |
 | コード交換 SP §5.3.2.1–2 | `/token` は再度認証し、client_id、redirect_uri、verifier、任意の jkt を照合。コードの使用は競合時も一度だけ。使用済みコードの再提示で同じ認可から発行・更新したトークンを失効 | token.exchangeCode、store.familyKey | C |
 | トークン発行 SP §5.3.2.1 | すべての grant で送信者を確認。mTLS は Bearer と証明書ハッシュ、DPoP は DPoP と鍵の thumbprint を保存。password や未登録の grant は拒否 | authenticate.sender、token.token, createAccess | P, A, C |
-| 更新 SP §5.3.2.1 | 登録時に認可コード交換でのみ refresh token を発行。再認証と送信者証明を行い、元の scope 以下で更新。同じ refresh token を使い続け、新しい access token を今回の証明に紐付ける | token.refresh | P, C |
+| 更新 SP §5.3.2.1 | 登録時に認可コード交換でのみ refresh token を発行。再認証して送信者の証明を確認し、元の scope 以下で更新。同じ refresh token を使い続け、新しい access token を今回の証明に紐付ける | token.refresh | P, C |
 | Client Credentials RFC 6749 §4.4 | 登録したアプリケーション用 scope に限定。利用者の sub、openid、offline_access、ID Token、refresh token を発行しない | token.clientCredentials | P, C |
 | OIDC Core §3.1, §5 / MS §5.6 | openid 付きコード交換で ID Token を署名。iss、aud、sub、時刻、要求に含まれる nonce（64文字を含む）と許可した要求属性を反映。OAuth 単独時は発行しない | token.idToken、core の claims 関数 | P |
 | DPoP RFC 9449 §4, §7 | typ、公開 JWK、署名、htm、query と fragment を除いた htu、iat、jti、提示された nbf・exp を検証。リソースでは ath と jkt を必須とし、proof 再使用や Bearer への変更を拒否 | authenticate.verifyProof、jose.fapi2JwkThumbprint | A, C |
@@ -114,8 +114,9 @@ export async function buildOp(
 ## 検証範囲
 
 - `pnpm --filter @maronn-openid-connect/experimental test` で単体試験を実行できます。認証2方式 × 送信者制約2方式 × JAR / JARM の有無4通り、OAuth 単独、Client Credentials、異常系、競合時の二重使用を含みます。
-- [関数別の変更意図](../apps/map/changes/fapi2.md)と `MAP_BASE=HEAD pnpm run build:map` で実装を確認できます。今回の比較基準は変更前の `b36268c` です。対象関数は 51 件、地図全体は 1,129 → 1,180 件、型メンバーは 209 → 213 件です。dispatch から各処理、乱数生成などの core 関数、ストアの型メンバーまでの呼び出しが記録されます。
-- 既存の地図の入口は CLI 生成対象の Hono / Next.js です。独立した Fetch ハンドラー、注入される認証・同意や共有ストアの実装は、そこからの到達として集計されません。配線の棚卸しでは追跡可 330 → 354 件、未解決 430 → 433 件、対象外 1,620 件でした。追加の未解決3件はコールバック引数2件と、戻り値の処理を型メンバーに結び付けられない1件です。実際の経路は Fetch と nginx 経由の試験で検証します。
+- [対応の台帳](../apps/ledger/src/content/docs/fapi2/index.md)には、登録から失効までを処理する順に、各ケースの根拠と試験を記録しました。[関数別の変更意図](../apps/map/changes/fapi2.md)と `pnpm run test:map-job --base origin/main` で、変更した実装とテストの関係を確認できます。
+- 地図では `dispatch` から各処理、乱数生成などの core 関数、ストアの型メンバーまでを辿れます。既存の CLI のエンドポイントが入口なので、専用 Fetch ハンドラーや、導入先が渡す認証・同意と共有ストアの実装は、既存 OP からの到達としては集計されません。専用 OP の経路を Fetch の単体試験と nginx 経由の試験で検証しました。
+- 障害時には、アサーションと DPoP proof の再利用を記録できなければ発行や API の呼び出しを中断し、内部情報を含まない 500 を返します。使用済みの値を再送した場合とは区別します。
 
 ### 公式スイートによるローカル試験の記録
 
@@ -132,4 +133,4 @@ export async function buildOp(
 
 - 67種類のモジュールを実行し、各モジュールは少なくとも1構成で合格しました。条件判定は成功 34,756 件でした。件数は個別のモジュール結果から集計し、重複する予備実行は含めていません。
 - `SKIPPED` はいずれも `private_key_jwt` + DPoP の `fapi2-security-profile-final-ensure-holder-of-key-required-at-non-alias-token-endpoint` です。この組合せではクライアント証明書を使わないため Suite が対象外と判定しました。同じ試験は証明書を使う構成で合格しました。
-- OP は試験用の固定ユーザー、ローカル CA、nginx、メモリーストアを使用しました。7構成は同じビルドの OP を別ポートで並行実行しました。実稼働環境の TLS 設定、認証・同意、ストアの分散動作や外部 RS の権限判定は、導入先で別途検証が必要です。
+- OP は試験用の固定ユーザー、ローカル CA、nginx、メモリーストアを使用しました。修正後の再検証では同じビルドの OP を12構成の別ポートで起動しました。実稼働環境の TLS 設定、認証・同意、ストアの分散動作や外部 RS の権限判定は、導入先で別途検証が必要です。

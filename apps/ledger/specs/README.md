@@ -24,6 +24,7 @@ Markdown 版の写し（`.md`）は見出しに節の番号を持たないので
 | `openid-connect-discovery-1_0.txt` | OpenID Connect Discovery 1.0 incorporating errata set 2（2023-12-15）。台帳では `OIDC Discovery 1.0` と書く | https://openid.net/specs/openid-connect-discovery-1_0.txt |
 | `oauth-v2-jarm.txt` | JWT Secured Authorization Response Mode for OAuth 2.0 (JARM) incorporating errata set 1（2025-08-17）。台帳では `JARM` と書く | https://openid.net/specs/oauth-v2-jarm.html の本文をテキストにした |
 | `openid-financial-api-part-2-1_0.txt` | Financial-grade API Security Profile 1.0 - Part 2: Advanced（2021-03-12）。台帳では `FAPI 1.0 Advanced` と書く | https://openid.net/specs/openid-financial-api-part-2-1_0.html の本文をテキストにした |
+| `fapi-message-signing-2_0-final.md` | FAPI 2.0 Message Signing Final | https://openid.net/specs/fapi-message-signing-2_0-final.md |
 | `fapi-security-profile-2_0-final.md` | FAPI 2.0 Security Profile（Final）。台帳では `FAPI 2.0 Security Profile` と書く | https://openid.net/specs/fapi-security-profile-2_0-final.md |
 
 - RFC のファイル名は `rfc<番号>.txt` にする。台帳では `RFC <番号>` と書き、写しと原文のページは番号から引く。

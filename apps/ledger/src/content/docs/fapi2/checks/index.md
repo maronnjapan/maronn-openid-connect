@@ -2,6 +2,7 @@
 title: "公式スイートから nginx と OP を通して確かめる"
 description: 試験用の鍵、ログイン済みの固定ユーザー、証明書の受け渡しとブラウザー操作の範囲を示します。
 status: implemented
+prs: [314]
 focus: [ auth, par, decision, exchange, issuance, verification, revoke ]
 ---
 
@@ -51,4 +52,4 @@ writeFileSync('fapi2-revisit.json', JSON.stringify(config));
 
 ## 経緯
 
-- この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

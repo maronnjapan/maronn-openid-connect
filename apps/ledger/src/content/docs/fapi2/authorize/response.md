@@ -2,6 +2,7 @@
 title: "承認と拒否の両方で認可応答に署名する"
 description: JARM を必須にすると、成功時のコードも拒否時のエラーも署名された response に入ります。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - FAPI 2.0 Message Signing §5.4.1
@@ -51,4 +52,4 @@ JARM を必須にすると、成功時のコードも拒否時のエラーも署
 
 ## 経緯
 
-- 承認と拒否の両方で認可応答に署名するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、承認と拒否の両方で認可応答に署名するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

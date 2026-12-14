@@ -2,6 +2,7 @@
 title: "認証した利用者の識別子を UserInfo で返す"
 description: openid の認可と送信者の証明を確認してから利用者の sub を返します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - OIDC Core 1.0 §5.3.2
@@ -50,4 +51,4 @@ openid のみを要求し、ID トークンと同じ sub だけが返される�
 
 ## 経緯
 
-- 認証した利用者の識別子を UserInfo で返すケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、認証した利用者の識別子を UserInfo で返すケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

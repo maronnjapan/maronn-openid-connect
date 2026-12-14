@@ -2,6 +2,7 @@
 title: "利用者のいないクライアントにアクセストークンを発行する"
 description: 認証した機密クライアントだけにアプリケーション用のトークンを発行します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - RFC 6749 §4.4
@@ -51,4 +52,4 @@ Client Credentials では利用者のログインと同意の画面を通りま�
 
 ## 経緯
 
-- 利用者のいないクライアントにアクセストークンを発行するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、利用者のいないクライアントにアクセストークンを発行するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

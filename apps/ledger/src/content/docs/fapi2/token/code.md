@@ -2,6 +2,7 @@
 title: "引き換え済みの認可コードを拒否する"
 description: コードを取得すると同時に削除し、最初の交換だけを受け付けます。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - FAPI 2.0 Security Profile §5.3.2.2
@@ -51,4 +52,4 @@ tests:
 
 ## 経緯
 
-- 引き換え済みの認可コードを拒否するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、引き換え済みの認可コードを拒否するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

@@ -2,6 +2,7 @@
 title: "失効したトークンによるリソース利用を拒否する"
 description: リソースへアクセスするたびに期限と失効状態を照合します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - FAPI 2.0 Security Profile §5.3.4
@@ -51,4 +52,4 @@ tests:
 
 ## 経緯
 
-- 失効したトークンによるリソース利用を拒否するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、失効したトークンによるリソース利用を拒否するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

@@ -2,6 +2,7 @@
 title: "PAR を検証してから利用者の判断を取り込む"
 description: 署名済みの要求からどの値を使い、登録された宛先にどの形式で返すかを示します。
 status: implemented
+prs: [314]
 focus: [ par, decision ]
 ---
 
@@ -58,4 +59,4 @@ URL 全体を URLSearchParams に渡すと、元の %20 が + に変わる場合
 
 ## 経緯
 
-- この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

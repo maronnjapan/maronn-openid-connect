@@ -2,6 +2,7 @@
 title: "FAPI 2.0 専用の OP で認可要求からトークンの失効までを扱う"
 description: 専用の issuer に登録したクライアントについて、認可要求の受け付けからトークンの失効までを記録します。
 status: implemented
+prs: [314]
 started: 2026-12-14
 ---
 
@@ -58,4 +59,4 @@ flowchart TD
 
 ## 経緯
 
-- 専用 OP と公式スイートの試験用アプリを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、専用 OP と公式スイートの試験用アプリを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

@@ -2,6 +2,7 @@
 title: "更新時に認可の範囲を広げない"
 description: 認証したクライアントの更新トークンであることを確認し、元の認可の範囲内でだけ更新します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - RFC 6749 §6
@@ -59,4 +60,4 @@ tests:
 
 ## 経緯
 
-- 更新時に認可の範囲を広げないケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、更新時に認可の範囲を広げないケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

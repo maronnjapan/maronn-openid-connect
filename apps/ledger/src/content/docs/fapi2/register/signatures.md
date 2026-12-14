@@ -2,6 +2,7 @@
 title: "署名アルゴリズムと鍵の種類を照合する"
 description: PS256、ES256、EdDSA の Ed25519 だけを使います。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - FAPI 2.0 Security Profile §5.4.1
@@ -51,4 +52,4 @@ PS256、ES256、EdDSA の Ed25519 だけを使います。複数の候補が同�
 
 ## 経緯
 
-- 署名アルゴリズムと鍵の種類を照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、署名アルゴリズムと鍵の種類を照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

@@ -2,6 +2,7 @@
 title: "JWT で返す照会結果に署名する"
 description: JWT を要求された照会では、照会したクライアントを宛先にして署名します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - FAPI 2.0 Message Signing §5.5.1
@@ -50,4 +51,4 @@ JWT を要求された照会では、照会したクライアントを宛先に�
 
 ## 経緯
 
-- JWT で返す照会結果に署名するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、JWT で返す照会結果に署名するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

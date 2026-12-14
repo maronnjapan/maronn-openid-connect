@@ -2,6 +2,7 @@
 title: "登録したリダイレクト先のクエリを保持する"
 description: 絶対 URI として不正な登録は拒否し、既存のクエリを再符号化せずに結果を追加します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - RFC 6749 §3.1.2
@@ -51,4 +52,4 @@ tests:
 
 ## 経緯
 
-- 登録したリダイレクト先のクエリを保持するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、登録したリダイレクト先のクエリを保持するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

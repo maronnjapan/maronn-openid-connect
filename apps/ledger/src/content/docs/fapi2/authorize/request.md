@@ -2,6 +2,7 @@
 title: "署名した認可要求の宛先と有効期間を調べる"
 description: 署名に加えて宛先、開始時刻、終了時刻を検査します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - FAPI 2.0 Message Signing §5.3.1
@@ -50,4 +51,4 @@ JAR の検証鍵を登録したクライアントが認可要求を送ります�
 
 ## 経緯
 
-- 署名した認可要求の宛先と有効期間を調べるケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、署名した認可要求の宛先と有効期間を調べるケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

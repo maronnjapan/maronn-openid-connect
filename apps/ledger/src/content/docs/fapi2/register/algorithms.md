@@ -2,6 +2,7 @@
 title: "認証用の署名方式を照会と失効のメタデータにも載せる"
 description: private_key_jwt を公開する場合は、トークンの発行、照会、失効の三か所に同じ認証用の署名方式を載せます。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - RFC 8414 §2
@@ -58,4 +59,4 @@ mTLS のみの登録と公開鍵による認証を含む登録で三つの項目
 
 ## 経緯
 
-- 認証用の署名方式を照会と失効のメタデータにも載せるケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、認証用の署名方式を照会と失効のメタデータにも載せるケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

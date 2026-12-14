@@ -2,6 +2,7 @@
 title: "トークンの利用と失効を同じ状態で判定する"
 description: API と UserInfo が、トークンの有効性と利用を許した相手をどのように照合するかを追います。
 status: implemented
+prs: [314]
 focus: [ verification, revoke ]
 ---
 
@@ -61,4 +62,4 @@ API と UserInfo が、トークンの有効性と利用を許した相手をど
 
 ## 経緯
 
-- この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

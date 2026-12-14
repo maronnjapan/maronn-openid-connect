@@ -2,6 +2,7 @@
 title: "DPoP の署名に含まれるアクセストークンのハッシュを照合する"
 description: 利用時の proof に含まれる ath と、提示されたトークンから計算した値を比較します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - RFC 9449 §7
@@ -51,4 +52,4 @@ ath がない場合、別の鍵の場合、再送、期限切れと、記録先�
 
 ## 経緯
 
-- DPoP の署名に含まれるアクセストークンのハッシュを照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、DPoP の署名に含まれるアクセストークンのハッシュを照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

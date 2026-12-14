@@ -2,6 +2,7 @@
 title: "PAR とコード交換で同じ DPoP 鍵を使う"
 description: dpop_jkt と proof のどちらも受け付けます。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - RFC 9449 §10.1
@@ -50,4 +51,4 @@ proof だけを提示してコードを取得し、鍵を替えた場合と同�
 
 ## 経緯
 
-- PAR とコード交換で同じ DPoP 鍵を使うケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、PAR とコード交換で同じ DPoP 鍵を使うケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

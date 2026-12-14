@@ -2,6 +2,7 @@
 title: "送信者の証明がなければトークンを発行しない"
 description: すべての発行経路で検証済み証明書か DPoP proof を確認します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - FAPI 2.0 Security Profile §5.3.2.1
@@ -51,4 +52,4 @@ tests:
 
 ## 経緯
 
-- 送信者の証明がなければトークンを発行しないケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、送信者の証明がなければトークンを発行しないケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

@@ -2,6 +2,7 @@
 title: "認証した PAR の値だけから認可を始める"
 description: 認証した PAR で code、S256 のチャレンジ、登録した redirect_uri を求めます。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - FAPI 2.0 Security Profile §5.3.2.2
@@ -50,4 +51,4 @@ tests:
 
 ## 経緯
 
-- 認証した PAR の値だけから認可を始めるケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、認証した PAR の値だけから認可を始めるケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

@@ -2,6 +2,7 @@
 title: "登録した認証方式と署名方式を公開する"
 description: クライアント認証に使う鍵と、OP が応答に署名する鍵の用途を区別します。
 status: implemented
+prs: [314]
 focus: [ registration, auth ]
 ---
 
@@ -55,4 +56,4 @@ focus: [ registration, auth ]
 
 ## 経緯
 
-- この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

@@ -2,6 +2,7 @@
 title: "利用者の認証結果を署名して返す"
 description: OP の鍵で ID トークンに署名し、要求で受け取った nonce を反映します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - OIDC Core 1.0 §2
@@ -59,4 +60,4 @@ openid を含む認可コードを交換すると ID トークンが発行され
 
 ## 経緯
 
-- 利用者の認証結果を署名して返すケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、利用者の認証結果を署名して返すケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

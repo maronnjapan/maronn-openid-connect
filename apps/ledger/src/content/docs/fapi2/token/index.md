@@ -2,6 +2,7 @@
 title: "コード交換とトークン発行の条件を共有する"
 description: 対話を伴う認可、更新、Client Credentials のどこで送信者が確かめられるかを示します。
 status: implemented
+prs: [314]
 focus: [ exchange, issuance ]
 ---
 
@@ -57,4 +58,4 @@ focus: [ exchange, issuance ]
 
 ## 経緯
 
-- この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

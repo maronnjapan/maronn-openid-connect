@@ -2,6 +2,7 @@
 title: "送信者が提示した証明書と発行時の証明書を照合する"
 description: 信頼した前段から受け取ったリーフ証明書と発行時の証明書のハッシュを照合します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - RFC 8705 §3
@@ -50,4 +51,4 @@ DN を変えずに証明書を更新した場合も、新しい証明書に対�
 
 ## 経緯
 
-- 送信者が提示した証明書と発行時の証明書を照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、送信者が提示した証明書と発行時の証明書を照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

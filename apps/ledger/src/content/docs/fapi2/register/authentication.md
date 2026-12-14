@@ -2,6 +2,7 @@
 title: "クライアントの認証に使う情報を照合する"
 description: 前段が検証した証明書の DN または登録した公開鍵の署名で認証します。
 status: implemented
+prs: [314]
 assessment: spec-defined
 specs:
   - FAPI 2.0 Security Profile §5.3.2.1
@@ -59,4 +60,4 @@ PAR とトークン発行などで、登録したクライアントを識別し�
 
 ## 経緯
 
-- クライアントの認証に使う情報を照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、クライアントの認証に使う情報を照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。

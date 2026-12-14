@@ -8,6 +8,9 @@ specs:
   - FAPI 2.0 Security Profile §5.3.2.2
 focus: [ par, decision ]
 tests:
+  - "apps/hono/src/oidc-provider/features/par/resolve-request-uri.test.ts › resolvePushedRequestUri › resolution failures › should report the same error code and description for every failure kind"
+  - "apps/hono/src/oidc-provider/features/par/par-request.test.ts › buildPushedAuthorizationResponse › should return the request_uri and the lifetime in seconds"
+  - "apps/hono/src/oidc-provider/features/par/par-request.test.ts › rejectForbiddenParParams › should reject a request_uri parameter in the pushed request body"
   - "apps/hono/src/oidc-provider/features/par/endpoints/par/steps/validate-request.test.ts › validatePushedRequest › should enforce HTTPS redirect and response mode requirements before returning a request URI"
   - "apps/hono/src/oidc-provider/features/par/endpoints/par/steps/validate-request.test.ts › validatePushedRequest › PKCE › should reject a confidential client that omits PKCE with invalid_request"
   - "apps/hono/src/oidc-provider/features/par/store.test.ts › InMemoryPushedAuthorizationRequestStore › should allow a pending request to be opened twice but finish only once"

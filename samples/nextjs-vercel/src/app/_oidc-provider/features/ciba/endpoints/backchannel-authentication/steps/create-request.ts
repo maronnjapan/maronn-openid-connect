@@ -1,5 +1,5 @@
 import type { TokenClientInfo } from '@maronn-openid-connect/core';
-import { processBackchannelAuthenticationRequest, type CibaClientInfo } from '@maronn-openid-connect/experimental/ciba';
+import { processBackchannelAuthenticationRequest, type CibaClientInfo } from '../../../backchannel-authentication-request';
 import { step } from '../../../../../endpoints/step';
 import { features } from '../../../../enabled';
 import { tokenGrantsOf } from '../../../../feature';
@@ -22,7 +22,7 @@ export const meta = step({
 /**
  * 認証リクエストを検証して保存し、`auth_req_id` を返す。
  *
- * 検証と保存は、experimental パッケージの `processBackchannelAuthenticationRequest()` が行う。
+ * 検証と保存は、`processBackchannelAuthenticationRequest()` が行う。
  * 検証は CIBA §7.1 の順に進む。
  * クライアント（パブリッククライアントでないこと、CIBA のグラントタイプの登録、トークンの配信モード）、`request` パラメータがないこと、ヒントがちょうど 1 つであること、`scope`、`binding_message`、`requested_expiry`、`login_hint` からのユーザーの特定、ユーザーごとの保留中のリクエスト数の上限の順に確かめ、最初に満たさなかった検証の `BackchannelAuthenticationError` を投げる。
  * すべて通ると、状態が `pending` のレコードをストアに保存し、成功レスポンスのボディ（`auth_req_id`、`expires_in`、`interval`）を返す。

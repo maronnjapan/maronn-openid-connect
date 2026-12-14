@@ -8,6 +8,8 @@ specs:
   - FAPI 2.0 Message Signing §5.4.1
 focus: [ par, decision ]
 tests:
+  - "apps/hono/src/oidc-provider/features/jarm/response-jwt.test.ts › createJarmResponseJwt › Signature › should produce a compact JWS that verifies with the signing key public half"
+  - "apps/hono/src/oidc-provider/features/jarm/request-mode.test.ts › resolveJarmResponseMode › JARM modes › should resolve the shorthand response_mode=jwt to the query.jwt JARM mode"
   - "apps/hono/src/oidc-provider/features/jarm/response-mode.test.ts › jarmResponseMode › should use the configured ES256 key for denial and preserve the registered query"
   - "apps/hono/src/oidc-provider/features/par/steps/resolve-pushed-request.test.ts › resolvePushedAuthorizationRequest › should sign a missing PAR error only for a registered HTTPS callback when JARM is required"
 ---

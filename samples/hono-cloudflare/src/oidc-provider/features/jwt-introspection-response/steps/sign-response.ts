@@ -2,12 +2,9 @@ import {
   type IntrospectionResponse,
   selectSigningKeyByAlg,
 } from '@maronn-openid-connect/core';
-import {
-  TOKEN_INTROSPECTION_JWT_MEDIA_TYPE,
-  acceptsIntrospectionJwt,
-  createIntrospectionResponseJwt,
-  restrictIntrospectionResponseToCaller,
-} from '@maronn-openid-connect/experimental/jwt-introspection-response';
+import { TOKEN_INTROSPECTION_JWT_MEDIA_TYPE, acceptsIntrospectionJwt } from '../accept.js';
+import { createIntrospectionResponseJwt } from '../response-jwt.js';
+import { restrictIntrospectionResponseToCaller } from '../audience.js';
 import { respondIntrospection } from '../../introspection/endpoints/introspection/steps/respond.js';
 import { step } from '../../../endpoints/step.js';
 import type { ProviderDependencies } from '../../../dependencies.js';
@@ -30,7 +27,6 @@ export const meta = step({
 /**
  * JWT 形式が求められたら、署名付きの JWT で応答する。
  *
- * 実験的な機能である。
  * `Accept` ヘッダーが `application/token-introspection+jwt` を示す呼び出し元には、イントロスペクションのレスポンスを署名付きの JWT にし、`Content-Type` をそのメディアタイプにして返す。
  * JWT にする前に、レスポンスを呼び出し元に見せてよい内容に絞り、レスポンスには `Cache-Control: no-store` を付ける。
  * それ以外のリクエスト（`Accept` がない、`application/json`、ワイルドカード）では `undefined` を返し、次の `respond` ステップが JSON で応答する。

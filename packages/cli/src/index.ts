@@ -45,6 +45,11 @@ const GOOGLE_LOGIN_PACKAGE = '@maronn-openid-connect/google-login';
 
 /** What generate and setup say is left to do, or to know, for each extension feature they generated. */
 const EXTENSION_NOTES: Record<ExtensionFeatureName, string> = {
+  'par': 'par: Configure the request_uri lifetime and request policy in features/par/config.ts.\n',
+  'jarm': 'jarm: Configure query.jwt signing in features/jarm/config.ts.\n',
+  'ciba': 'ciba: Configure the polling flow and login_hint resolution in features/ciba/config.ts.\n',
+  'jwt-introspection-response': 'jwt-introspection-response: Requires introspection. Configure introspectionSigningAlg and a matching signing key.\n',
+  'dynamic-client-registration': 'dynamic-client-registration: Set a registration policy and restrict access to POST /register before deployment.\n',
   'google-login':
     'google-login: the button renders once config.googleLogin.clientId is set (the generated\n' +
     'Next.js output and the samples read GOOGLE_CLIENT_ID). Register <issuer>/login/google as an\n' +
@@ -203,9 +208,12 @@ Features (all enabled by default): ${features}
 
 Experimental features (disabled by default): ${experimentalFeatures}
   Provided by the separate ${EXPERIMENTAL_PACKAGE} package. APIs are unstable
-  and may change in a breaking way. Enable one with, e.g.: --enable par
+  and may change in a breaking way. Enable one with, e.g.: --enable token-exchange
 
 Extension features (disabled by default): ${extensionFeatures}
+  par, jarm, ciba, jwt-introspection-response and dynamic-client-registration
+  are generated under features/ with no extra package. Enable individually
+  with --enable, e.g. --enable par,jarm. JWT introspection requires introspection.
   google-login (${GOOGLE_LOGIN_PACKAGE}): adds a "Sign in with Google" button to
   the login page and a POST /login/google callback that verifies the ID token
   Google posts there with Google's official google-auth-library. Node.js 22+

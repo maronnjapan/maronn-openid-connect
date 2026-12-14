@@ -1,5 +1,5 @@
 /**
- * EXPERIMENTAL — the values the endpoints of the ciba feature read from a
+ * the values the endpoints of the ciba feature read from a
  * request (the mappers of the backchannel authentication endpoint and of the
  * authentication device screens).
  *

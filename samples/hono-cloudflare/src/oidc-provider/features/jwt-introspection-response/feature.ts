@@ -1,15 +1,12 @@
 import { defineFeature } from '../feature.js';
 
 /**
- * EXPERIMENTAL — JWT Response for OAuth Token Introspection (RFC 9701): the
+ * JWT Response for OAuth Token Introspection (RFC 9701): the
  * introspection endpoint answers a request whose Accept header names
  * application/token-introspection+jwt with a signed JWT, in the
  * sign-response block of the introspection pipeline. It needs the
  * introspection feature, whose endpoint carries the response. A request
  * that does not name that media type is answered exactly as before.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
- * may change in a breaking way between releases.
  */
 export const jwtIntrospectionResponse = defineFeature({
   id: 'jwt-introspection-response',

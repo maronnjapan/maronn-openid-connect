@@ -313,7 +313,7 @@ applyOidc(app, {
 });
 ```
 
-Next.js での足し方は、[動的クライアント登録の設定](../../experimental/dynamic-client-registration/#設定)にあります。
+Next.js での足し方は、[動的クライアント登録の設定](../dynamic-client-registration/#設定)にあります。
 
 `self_signed_tls_client_auth` を足すと、クライアントは証明書を `jwks` の鍵の `x5c` か `jwks_uri` で登録できます。`jwks` の鍵は、用途 `self_signed_tls_client_auth` にも割り当てられます（設定 `jwksPurposes` の既定値）。
 

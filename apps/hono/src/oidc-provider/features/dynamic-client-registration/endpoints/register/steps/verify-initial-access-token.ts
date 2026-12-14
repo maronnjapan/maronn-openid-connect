@@ -1,4 +1,4 @@
-import { readBearerToken } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import { readBearerToken } from '../../../bearer-token.js';
 import { RegistrationEndpointError } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';

@@ -1,4 +1,4 @@
-import { assertParExpiresInSeconds } from '@maronn-openid-connect/experimental/par';
+import { assertParExpiresInSeconds } from './par-request.js';
 import { shared } from '../../shared.js';
 
 /**

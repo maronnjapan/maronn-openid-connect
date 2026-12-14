@@ -1,5 +1,5 @@
 import { hashClientSecret } from '@maronn-openid-connect/core';
-import type { DynamicallyRegisteredClient } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import type { DynamicallyRegisteredClient } from '../../../registered-client.js';
 import { RegistrationEndpointError } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 import { toClientRegistration } from '../../../store.js';

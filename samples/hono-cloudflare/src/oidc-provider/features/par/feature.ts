@@ -6,13 +6,10 @@ import { parApp } from './endpoints/par/pipeline.js';
 import { parStore } from './store.js';
 
 /**
- * EXPERIMENTAL — Pushed Authorization Requests (RFC 9126): POST /par, and the
+ * Pushed Authorization Requests (RFC 9126): POST /par, and the
  * resolve-pushed-request block of endpoints/authorize/pipeline.ts, which
  * expands a URN request_uri into the pushed parameters. Settings are in
  * config.ts.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
- * may change in a breaking way between releases.
  */
 export const par = defineFeature({
   id: 'par',

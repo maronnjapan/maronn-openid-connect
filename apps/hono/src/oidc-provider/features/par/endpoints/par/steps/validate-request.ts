@@ -1,6 +1,6 @@
 import { isHttpsCallback } from '../../../redirect.js';
 import { parConfig } from '../../../config.js';
-import { ParError, validatePushedAuthorizationParams } from '@maronn-openid-connect/experimental/par';
+import { ParError, validatePushedAuthorizationParams } from '../../../par-request.js';
 import { step } from '../../../../../endpoints/step.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 

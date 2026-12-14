@@ -11,6 +11,8 @@ description: CLI で必要な機能を選び、認証、署名、送信者制約
 maronn-oidc generate hono --fapi2 --output ./src/oidc-provider
 ```
 
+[PAR](../par/) と [JWT 形式の照会応答](../jwt-introspection-response/) はこのコマンドで生成されます。[JARM](../jarm/) を追加しても、OP の実行に `@maronn-openid-connect/experimental` は不要です。[動的クライアント登録](../dynamic-client-registration/) と [CIBA](../ciba/) は通常の生成で選べる拡張です。`--fapi2` では有効にできません。
+
 [Message Signing](https://openid.net/specs/fapi-message-signing-2_0-final.html) の認可要求と応答の署名は個別に選べます。
 
 | 追加する引数 | 必須になる処理 |

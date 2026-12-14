@@ -1,10 +1,7 @@
 /**
- * EXPERIMENTAL — JWT Secured Authorization Response Mode (JARM).
+ * JWT Secured Authorization Response Mode (JARM).
  *
  * This feature was generated because the OP was created with `--enable jarm`.
- * It is backed by @maronn-openid-connect/experimental, whose API is NOT stable: it may
- * change in a breaking way between releases. Do not build production code on it
- * without pinning the version.
  *
  * Read by the response mode of this feature (response-mode.ts), which the
  * authorize and consent endpoints answer in.
@@ -16,7 +13,7 @@
  *
  * signingAlg: select the same algorithm for signing and discovery.
  */
-import { assertJarmLifetimeSeconds } from '@maronn-openid-connect/experimental/jarm';
+import { assertJarmLifetimeSeconds } from './response-jwt.js';
 import { shared } from '../../shared.js';
 
 export const jarmConfig = shared('jarmConfig', () => ({

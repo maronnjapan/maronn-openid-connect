@@ -60,16 +60,16 @@ export const FEATURE_REGISTRY: readonly FeatureEntry[] = [
   { id: 'implicit-flow', tier: 'stable', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'インプリシットフロー: response_type=id_token token / id_token（OIDC Core 1.0 §3.2）' },
   { id: 'hybrid-flow', tier: 'stable', requires: ['implicit-flow'], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'ハイブリッドフロー: response_type=code id_token / code token / code id_token token（OIDC Core 1.0 §3.3）', requiresReason: 'the Hybrid Flow answers in the fragment response mode and issues its tokens with the code of the implicit-flow feature, which is not generated when implicit-flow is disabled' },
   { id: 'oauth-authorization-server-metadata', tier: 'stable', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '認可サーバーのメタデータ（RFC 8414）: /.well-known/oauth-authorization-server で openid-configuration と同じ文書を返す' },
-  { id: 'par', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'プッシュされた認可リクエスト（PAR、RFC 9126）' },
+  { id: 'par', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'プッシュされた認可リクエスト（PAR、RFC 9126）' },
   { id: 'token-exchange', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'トークン交換（OAuth 2.0 Token Exchange、RFC 8693）' },
-  { id: 'jarm', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '署名付きの認可レスポンス（JARM、response_mode=query.jwt）' },
+  { id: 'jarm', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '署名付きの認可レスポンス（JARM、response_mode=query.jwt）' },
   { id: 'device-authorization-grant', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'デバイス認可グラント（RFC 8628）' },
   { id: 'id-jag', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'ID アサーションによる認可グラント（ID-JAG、Cross-App Access）' },
   { id: 'wag-draft-02', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'Workload Authorization Grant の認可サーバーの役割（draft-carleton-workload-authz-grant-02、個人ドラフトの第 2 版）' },
-  { id: 'ciba', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'クライアント起点のバックチャネル認証（CIBA Core 1.0、ポーリングモード）' },
-  { id: 'jwt-introspection-response', tier: 'experimental', requires: ['introspection'], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'JWT 形式のイントロスペクションレスポンス（RFC 9701）', requiresReason: 'the RFC 9701 JWT response is returned by the RFC 7662 introspection endpoint, which is not generated when introspection is disabled' },
+  { id: 'ciba', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'クライアント起点のバックチャネル認証（CIBA Core 1.0、ポーリングモード）' },
+  { id: 'jwt-introspection-response', tier: 'extension', requires: ['introspection'], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'JWT 形式のイントロスペクションレスポンス（RFC 9701）', requiresReason: 'the RFC 9701 JWT response is returned by the RFC 7662 introspection endpoint, which is not generated when introspection is disabled' },
   { id: 'rp-initiated-logout', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'RP 起点のログアウト（RP-Initiated Logout 1.0、end_session_endpoint）' },
-  { id: 'dynamic-client-registration', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '動的クライアント登録（RFC 7591）' },
+  { id: 'dynamic-client-registration', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '動的クライアント登録（RFC 7591）' },
   { id: 'google-login', tier: 'extension', requires: [], packages: ['@maronn-openid-connect/google-login', 'google-auth-library'], frameworks: ALL_FRAMEWORKS, runtimes: ['node'], summary: 'ログイン方法に「Google でログイン」を加える（Node.js 22 以上）' },
   { id: 'dpop', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'DPoP（RFC 9449）: トークンエンドポイントが DPoP proof を検査し、アクセストークンとパブリッククライアントのリフレッシュトークンをその鍵に束縛する。UserInfo は束縛したアクセストークンを DPoP スキームと同じ鍵の proof でだけ受け付ける。認可リクエストの dpop_jkt と、PAR のリクエストの DPoP proof の鍵は、認可コードをその鍵に束縛する。dpop_bound_access_tokens を登録したクライアントには、どのトークンリクエストにも DPoP proof を求める（動的クライアント登録の POST /register でも登録できる）。dpopNonceRequiredAtAuthorizationServer を設定すると、トークンと PAR のエンドポイントは DPoP proof に認可サーバーの nonce を求め、dpopNonceRequiredAtResourceServer を設定すると、UserInfo は DPoP スキームのリクエストの DPoP proof に保護されたリソースの nonce を求める' },
   { id: 'mtls', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'mTLS（RFC 8705）の証明書束縛のアクセストークン: OP は TLS を終端せず、証明書も検証しない。TLS を終端するリバースプロキシが RFC 9440 の Client-Cert ヘッダーで渡したクライアント証明書を読む。tls_client_certificate_bound_access_tokens を登録したクライアントのアクセストークンを、トークンリクエストのクライアント証明書に束縛し（cnf の x5t#S256、token_type は Bearer）、証明書の無いリクエストと DPoP proof を送ったリクエストを invalid_request で拒否する（動的クライアント登録の POST /register でも登録でき、dpop_bound_access_tokens と両方 true の登録は拒否する）。UserInfo は、束縛したアクセストークンを同じ証明書を提示したリクエストでだけ受け付ける（ほかは 401 の invalid_token）。ディスカバリーは tls_client_certificate_bound_access_tokens と、設定した mtls_endpoint_aliases を公開する' },
@@ -116,7 +116,7 @@ export function enabledFeatureIds(features: OidcFeatureConfig): string[] {
  *
  * Experimental features live in the separate experimental package and their
  * APIs are unstable; extension features are optional capabilities that are not
- * experimental. Both must be requested explicitly with `--enable`.
+ * experimental. Select optional features with `--enable` or a CLI preset.
  */
 
 /** CLI-facing feature names (kebab-case, used with --enable / --disable). */
@@ -143,10 +143,8 @@ export type FeatureName = (typeof AVAILABLE_FEATURES)[number];
  * separate `@maronn-openid-connect/experimental` package, whose API is unstable and may
  * change in a breaking way between releases.
  *
- * - par: Pushed Authorization Requests (RFC 9126).
  * - token-exchange: OAuth 2.0 Token Exchange (RFC 8693), impersonation and
  *   delegation (act claim per §4.1).
- * - jarm: JWT Secured Authorization Response Mode (JARM), signed query.jwt only.
  * - device-authorization-grant: OAuth 2.0 Device Authorization Grant (RFC 8628).
  * - id-jag: Identity Assertion Authorization Grant / Cross-App Access
  *   (draft-ietf-oauth-identity-assertion-authz-grant-04) — issuing ID-JAGs via
@@ -157,36 +155,17 @@ export type FeatureName = (typeof AVAILABLE_FEATURES)[number];
  *   token endpoint accepts the assertion a registered Workload Identity
  *   Provider signed for one Agent on the jwt-bearer grant, without client
  *   authentication and without a client registration per Agent.
- * - ciba: OpenID Connect Client-Initiated Backchannel Authentication (CIBA)
- *   Core 1.0, poll mode only — the client presents a login_hint over the back
- *   channel and polls the token endpoint while the user approves on their own
- *   browser.
- * - jwt-introspection-response: JWT Response for OAuth Token Introspection
- *   (RFC 9701) — the introspection endpoint answers a request whose Accept
- *   header names application/token-introspection+jwt with a signed JWT.
- *   Requires the introspection feature (its endpoint carries the response).
  * - rp-initiated-logout: OpenID Connect RP-Initiated Logout 1.0 — the OP serves
  *   the end_session_endpoint (GET|POST /logout) with a confirmation screen for
  *   requests without a valid id_token_hint, and redirects to a registered
  *   post_logout_redirect_uri on an exact match only.
- * - dynamic-client-registration: OAuth 2.0 Dynamic Client Registration
- *   (RFC 7591) — the OP serves the client registration endpoint
- *   (POST /register, open registration by default, optionally guarded by a
- *   single initial access token) and resolves the issued clients alongside the
- *   statically registered ones. Registration management (RFC 7592) is not
- *   implemented.
  */
 export const EXPERIMENTAL_FEATURES = [
-  'par',
   'token-exchange',
-  'jarm',
   'device-authorization-grant',
   'id-jag',
   'wag-draft-02',
-  'ciba',
-  'jwt-introspection-response',
   'rp-initiated-logout',
-  'dynamic-client-registration',
 ] as const;
 
 export type ExperimentalFeatureName = (typeof EXPERIMENTAL_FEATURES)[number];
@@ -199,9 +178,24 @@ export type ExperimentalFeatureName = (typeof EXPERIMENTAL_FEATURES)[number];
  * every check (dpop), or sits behind a package of its own because it pulls in
  * something core deliberately does not: an upstream identity provider and its
  * official client library (google-login). Like the experimental features it is
- * **disabled by default** and only generated when named explicitly with
- * `--enable`.
+ * **disabled by default**. Select them with `--enable` or a CLI preset.
  *
+ * - par: Pushed Authorization Requests (RFC 9126).
+ * - jarm: JWT Secured Authorization Response Mode (JARM), signed query.jwt only.
+ * - ciba: OpenID Connect Client-Initiated Backchannel Authentication (CIBA)
+ *   Core 1.0, poll mode only — the client presents a login_hint over the back
+ *   channel and polls the token endpoint while the user approves on their own
+ *   browser.
+ * - jwt-introspection-response: JWT Response for OAuth Token Introspection
+ *   (RFC 9701) — the introspection endpoint answers a request whose Accept
+ *   header names application/token-introspection+jwt with a signed JWT.
+ *   Requires the introspection feature (its endpoint carries the response).
+ * - dynamic-client-registration: OAuth 2.0 Dynamic Client Registration
+ *   (RFC 7591) — the OP serves the client registration endpoint
+ *   (POST /register, open registration by default, optionally guarded by a
+ *   single initial access token) and resolves the issued clients alongside the
+ *   statically registered ones. Registration management (RFC 7592) is not
+ *   implemented.
  * - google-login: Sign in with Google (Google Identity Services, redirect mode)
  *   as a login method next to the username / password form. The generated
  *   login page renders the Google button and a new login_uri endpoint
@@ -241,7 +235,7 @@ export type ExperimentalFeatureName = (typeof EXPERIMENTAL_FEATURES)[number];
  *   certificate of the token request (cnf x5t#S256), and the UserInfo
  *   endpoint takes such a token only with that certificate.
  */
-export const EXTENSION_FEATURES = ['google-login', 'dpop', 'mtls'] as const;
+export const EXTENSION_FEATURES = ['google-login', 'dpop', 'mtls', 'par', 'jarm', 'ciba', 'jwt-introspection-response', 'dynamic-client-registration'] as const;
 
 export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
 
@@ -292,17 +286,17 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   document (OIDC Discovery members included, which RFC 8414 §2 allows),
  *   minus the array members of zero elements (§3.2), and CORS '*'. When
  *   false, only /.well-known/openid-configuration is served.
- * - par: experimental, disabled by default. When true, the PAR endpoint
+ * - par: extension, disabled by default. When true, the PAR endpoint
  *   (RFC 9126) is generated and the authorization endpoint resolves URN-form
- *   `request_uri` values through `@maronn-openid-connect/experimental/par`.
+ *   `request_uri` values through the configured PAR store.
  * - tokenExchange: experimental, disabled by default. When true, the token
  *   endpoint dispatches the `urn:ietf:params:oauth:grant-type:token-exchange`
  *   grant (RFC 8693) to `@maronn-openid-connect/experimental/token-exchange` before
  *   core's grant_type validation would reject the URN.
- * - jarm: experimental, disabled by default. When true, the authorization endpoint
+ * - jarm: extension, disabled by default. When true, the authorization endpoint
  *   interprets `response_mode=query.jwt` (and its `jwt` shorthand) and returns
  *   the authorization response as a single signed JWT in the `response` query
- *   parameter, via `@maronn-openid-connect/experimental/jarm`. A request that
+ *   parameter. A request that
  *   does not ask for a JWT response mode is answered exactly as before.
  * - deviceAuthorizationGrant: experimental, disabled by default. When true, the
  *   OP additionally serves the device authorization endpoint
@@ -326,18 +320,17 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   typ `oauth-wag+jwt` signed by a registered Workload Identity Provider is
  *   exchanged for an access token of the Agent it names. The block is
  *   dispatched before client authentication, since the grant requires none.
- * - ciba: experimental, disabled by default. When true, the OP additionally
+ * - ciba: extension, disabled by default. When true, the OP additionally
  *   serves the backchannel authentication endpoint
  *   (POST /backchannel_authentication), the authentication device UI (/ciba,
  *   /ciba/login, /ciba/approve) and dispatches the
- *   `urn:openid:params:grant-type:ciba` grant (CIBA Core 1.0, poll mode) to
- *   `@maronn-openid-connect/experimental/ciba` before core's grant_type
+ *   `urn:openid:params:grant-type:ciba` grant (CIBA Core 1.0, poll mode) before
+ *   core's grant_type
  *   validation would reject the URN.
- * - jwtIntrospectionResponse: experimental, disabled by default. When true, the
+ * - jwtIntrospectionResponse: extension, disabled by default. When true, the
  *   introspection endpoint answers a request whose Accept header names
  *   application/token-introspection+jwt with a signed introspection JWT
- *   (RFC 9701 §5, typ token-introspection+jwt, RS256) via
- *   `@maronn-openid-connect/experimental/jwt-introspection-response`, after
+ *   (RFC 9701 §5, typ token-introspection+jwt), after
  *   restricting the disclosed members to the authenticated caller (§3). A
  *   request that does not name that media type is answered exactly as before.
  * - rpInitiatedLogout: experimental, disabled by default. When true, the OP
@@ -348,11 +341,10 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   rpInitiatedLogoutConfig.postLogoutRedirectUris) via
  *   `@maronn-openid-connect/experimental/rp-initiated-logout`. Every other
  *   endpoint is generated exactly as before.
- * - dynamicClientRegistration: experimental, disabled by default. When true,
+ * - dynamicClientRegistration: extension, disabled by default. When true,
  *   the OP additionally serves the client registration endpoint
  *   (POST /register, RFC 7591), advertises registration_endpoint in discovery,
- *   validates the posted metadata and mints client_id / client_secret via
- *   `@maronn-openid-connect/experimental/dynamic-client-registration`, and
+ *   validates the posted metadata and mints client_id / client_secret, and
  *   resolves the registered clients from an in-memory store consulted after
  *   the configured client resolver. Every other endpoint is generated exactly
  *   as before.
@@ -467,20 +459,20 @@ const FEATURE_KEYS: Record<FeatureName, keyof OidcFeatureConfig> = {
 
 /** Mapping from CLI experimental feature names to OidcFeatureConfig keys. */
 const EXPERIMENTAL_FEATURE_KEYS: Record<ExperimentalFeatureName, keyof OidcFeatureConfig> = {
-  par: 'par',
   'token-exchange': 'tokenExchange',
-  jarm: 'jarm',
   'device-authorization-grant': 'deviceAuthorizationGrant',
   'id-jag': 'idJag',
   'wag-draft-02': 'wagDraft02',
-  ciba: 'ciba',
-  'jwt-introspection-response': 'jwtIntrospectionResponse',
   'rp-initiated-logout': 'rpInitiatedLogout',
-  'dynamic-client-registration': 'dynamicClientRegistration',
 };
 
 /** Mapping from CLI extension feature names to OidcFeatureConfig keys. */
 const EXTENSION_FEATURE_KEYS: Record<ExtensionFeatureName, keyof OidcFeatureConfig> = {
+  par: 'par',
+  jarm: 'jarm',
+  ciba: 'ciba',
+  'jwt-introspection-response': 'jwtIntrospectionResponse',
+  'dynamic-client-registration': 'dynamicClientRegistration',
   'google-login': 'googleLogin',
   dpop: 'dpop',
   mtls: 'mtls',

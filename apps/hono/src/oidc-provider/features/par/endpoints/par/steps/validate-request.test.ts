@@ -1,5 +1,5 @@
 import { parConfig } from '../../../config.js';
-import { ParError } from '@maronn-openid-connect/experimental/par';
+import { ParError } from '../../../par-request.js';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../../../test-support/context.js';
 import { TEST_CODE_CHALLENGE } from '../../../../../../test-support/feature-endpoints.js';

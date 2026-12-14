@@ -1,10 +1,10 @@
 import type {
   PushedAuthorizationRecord,
   PushedAuthorizationRequestStore,
-} from '@maronn-openid-connect/experimental/par';
+} from './store-contract';
 
 /**
- * EXPERIMENTAL — in-memory Pushed Authorization Request store (RFC 9126).
+ * in-memory Pushed Authorization Request store (RFC 9126).
  *
  * Replace with a persistent store (Redis, KV, database) in production. The
  * store must implement save and atomic consume. When allowing revisits,

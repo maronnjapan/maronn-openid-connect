@@ -37,7 +37,7 @@ describe('parseRegistrationRequest', () => {
     });
   });
 
-  it('should reject a body that is not a JSON object with the error of the experimental validation', () => {
+  it('should reject a body that is not a JSON object with a registration error', () => {
     const error = failureOf(registrationDeps(), '[]');
 
     expect(error).toMatchObject({

@@ -1,4 +1,4 @@
-import type { DynamicallyRegisteredClient } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import type { DynamicallyRegisteredClient } from '../../../registered-client.js';
 import { describe, expect, it } from 'vitest';
 import { respondRegistration } from './respond.js';
 

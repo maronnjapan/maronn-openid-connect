@@ -12,7 +12,7 @@ tests:
   - 'packages/cli/src/__tests__/cli.test.ts › run › oauth-authorization-server-metadata › should generate the Route Handler in its route group by default for Next.js'
   - 'packages/cli/src/__tests__/cli.test.ts › run › oauth-authorization-server-metadata › should leave the endpoint and the feature out with --disable'
   - 'packages/cli/src/__tests__/cli.test.ts › run › oauth-authorization-server-metadata › should leave the route group and the feature out with --disable for Next.js'
-  - 'packages/cli/src/__tests__/features.test.ts › DEFAULT_FEATURES › should enable every stable feature and disable every experimental feature by default'
+  - 'packages/cli/src/__tests__/features.test.ts › DEFAULT_FEATURES › should enable every stable feature and disable every optional feature by default'
 prs: [309]
 ---
 

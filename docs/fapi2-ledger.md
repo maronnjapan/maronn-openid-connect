@@ -26,6 +26,22 @@ CLI の [設定の選択](../packages/cli/src/presets.ts) が既存の機能を�
 `--flow` との併用、必須の機能を外す指定、コードフロー以外の対話型フローの追加は拒否されます。
 CLI で選んだ設定は `createProviderConfig` の引数に優先します。変更した場合は下表と照らして試験してください。
 
+## 拡張機能を移行する
+
+生成した OP の `features/` に各機能の処理が入ります。Next.js では `_oidc-provider/features/` にあります。FAPI 2.0 の全構成を Hono で使う場合、OP の実行に必要な依存は Hono と `@maronn-openid-connect/core` です。
+
+| 旧 `experimental` のサブパス | 生成される機能と変更時の確認先 | `--fapi2` の指定 |
+|---|---|---|
+| `/par` | [PAR](../docs/library-document/src/content/docs/guides/par.md) の `par-request.ts`、`resolve-request-uri.ts`、`store-contract.ts` | 必須 |
+| `/jarm` | [JARM](../docs/library-document/src/content/docs/guides/jarm.md) の `request-mode.ts` と `response-jwt.ts` | `--enable jarm` |
+| `/jwt-introspection-response` | [署名付き照会](../docs/library-document/src/content/docs/guides/jwt-introspection-response.md) の `accept.ts`、`audience.ts`、`response-jwt.ts` | 必須。照会者が JWT を要求した場合に使用 |
+| `/dynamic-client-registration` | [動的クライアント登録](../docs/library-document/src/content/docs/guides/dynamic-client-registration.md) の `registration-request.ts`、`metadata-values.ts`、`registered-client.ts` | 通常の生成でのみ指定可 |
+| `/ciba` | [CIBA Core](../docs/library-document/src/content/docs/guides/ciba.md) の `backchannel-authentication-request.ts`、`verification.ts`、`ciba-grant.ts` | 通常の生成でのみ指定可 |
+
+旧パッケージの5つのサブパスは削除しました。直接 import している場合も、旧 CLI の生成物を使っている場合も、切り替えが済むまで現在の依存バージョンを固定してください。
+別のディレクトリに生成し、独自のストア、登録条件、署名鍵を移してテストします。JARM では認可トランザクションの `responseMode` を保存します。
+引き続き `token-exchange`、`device-authorization-grant`、`id-jag`、`wag-draft-02`、`rp-initiated-logout` を使う OP には `@maronn-openid-connect/experimental` が必要です。この5機能は対象の認定プランでは使いません。
+
 ## HTTPS とクライアント証明書を設定する
 
 1. 公開する HTTPS の URL を `config.issuer` に設定します。TLS 1.2 以上と許可する暗号スイートを前段で設定し、OP の待ち受け先へ外部から直接接続できないようにします。ホスト名を任意の転送ヘッダーから取り出さないでください。
@@ -108,6 +124,8 @@ const app = createApp({ config: { issuer: 'https://op.example.org' }, signingKey
 
 ## 永続化と運用
 
+- **異なる設定の OP は別プロセスに分けてください。** 生成物の `shared.ts` は、同じプロセスでモジュールが再読み込みされても設定を保持するため、名前ごとに値を共有します。署名を必須にした OP と通常の OP を同じプロセスで読み込むと、最初の PAR 設定が後の OP でも使われます。動作確認でもこの干渉があったため、12構成を分けて検査しました。
+
 - 署名鍵の保護とローテーションを導入側で管理し、検証に必要な旧公開鍵を残します。
 - すべてのインスタンスでクライアント登録、認証セッション、認可コード、トークン、失効状態、アサーションと proof の再利用記録を共有します。認可コードの消費と jti の初回登録は競合しても一度だけ成功させます。
 - PAR のストアは生成した `features/par/store.ts` で別途差し替えます。初回表示と再表示では `read`、完了時には取得と削除が一つの操作になった `consume` が使われます。参照自体の有効期限と、開始済みの認可トランザクションを完了できる期間（10 分）を区別します。トランザクションの追加項目も保存してください。
@@ -118,7 +136,13 @@ const app = createApp({ config: { issuer: 'https://op.example.org' }, signingKey
 - `pnpm --filter @maronn-openid-connect/cli test:matrix` は各フレームワークで通常の生成に加え、SP、JAR、JARM、両方の署名を選んだ生成物を型検査します。
 - 下記の公式スイートの対象は Hono の生成物です。前段の nginx、試験用の登録とログイン、同意、API も含めて HTTPS 経由で確認しました。導入先の認証や共有ストアは対象に含みません。
 
-### 公式スイートによるローカル試験の記録
+### 移管後の確認
+
+- 4フレームワークの生成物を152構成で型検査しました。うち16構成が `--fapi2` です。各フレームワークのテストでは5機能の同時指定と、署名付き要求・応答を必須にした生成物で、実験パッケージへの参照がないことを確認します。
+- Hono では、次の表と同じ12構成をそれぞれ別プロセスで起動しました。実験パッケージを置かず、認証情報を含む PAR または Client Credentials の成功、署名付き照会の署名検証、JARM を選んだ構成で無効な参照値に対する署名付きエラーを確認しました。この確認では検証済み証明書を渡す前段の入力を再現しました。
+- 移管前に使った SP、JAR、JARM、両方の署名の4種類の生成物と、移管したライブラリの JavaScript を比較しました。コメントと空白を除き、移動した import を対応付けた結果、実行する処理は一致しました。
+
+### 移管前の公式スイートによるローカル試験の記録
 
 2026-12-14 UTC に OpenID Conformance Suite **5.3.5** の Final プランを実行しました。[構成別の全試験台帳（CSV）](fapi2-conformance.csv) は、Suite が出力した ZIP 内の各 `testInfo` から試験名・構成・判定だけを取り出したものです。列見出しは `run.sh` へ渡す4引数です。空欄はその構成でプランに含まれない試験です。
 
@@ -138,20 +162,25 @@ const app = createApp({ config: { issuer: 'https://op.example.org' }, signingKey
 <details>
 <summary>エンドポイントから追える処理と、設定時に決まる処理の確認結果</summary>
 
-PR #314 で生成方法を見直す前は、別に作った OP の53関数に既存のエンドポイントから到達できませんでした。現在は認可、PAR、トークン発行、照会などの既存の処理から、差分に残る49関数すべてを追えます。削除した4関数は JARM と署名付き照会で重複していた符号化処理です。署名には core の `signJwt` を使います。
+`origin/main` の `d542e9f1` と PR #314 を比較しました。地図の対象になった変更214件のうち、189件はエンドポイント本体から処理を追えます。残る25件には、移管で消えた旧パッケージの関数8件を含みます。
 
-地図はエンドポイントの処理本体から呼び出しを追います。CLI が生成時に設定を選ぶ処理、OP 起動時に各機能を登録する処理、外部の TLS 終端や導入先のストアは、リクエスト処理とは別に確認します。地図に経路を追加するために FAPI 独自の入口を作ると、認証と発行を二か所で管理することになるため、既存の機能の設定を選ぶ方法を採りました。
+| エンドポイントから直接追えない現行の処理 | 確認先 |
+|---|---|
+| 起動時に作る CIBA のストア、動的登録のクライアント検索、JARM の有効期間の検査 | 各機能の `store.ts`、`config.ts` とそのテスト |
+| 独自に組み込むための `handlePushedAuthorizationRequest` と `validateClientRegistrationRequest` | `par-request.test.ts` と `registration-request.test.ts`。生成した OP は各処理を段階ごとに呼び出す |
+| Next.js の CIBA で利用者がログイン、承認、拒否を行う処理 | `features/ciba/endpoints/ciba/steps/submit-login.ts` と `submit-decision.ts` から `verification.ts` への呼び出しを確認 |
 
-関数の呼び出しとは別に、変更行と重なる初期化やコールバックなど42か所を検査しました。17か所は型で追えます。次の22か所は登録時点では呼び出し先を特定できません。行番号は Hono では `apps/hono/src/oidc-provider/features/`、Next.js では `apps/nextjs/src/app/_oidc-provider/features/` からの相対パスに対するものです。同じ行に二つの項目がある場合は個別に数えています。
+関数の呼び出しとは別に、変更行に重なる初期化やコールバックなど68か所を検査しました。42か所は型で追えます。3か所は地図の対象外の CLI 設定です。残り23か所は登録時に実行経路を特定できません。未分類の候補は0件でした。
 
-| ファイル | Hono の行 | Next.js の行 | 登録時に決める内容 |
+| 機能内のファイル | Hono の行 | Next.js の行 | 確認する内容 |
 |---|---:|---:|---|
-| `jarm/config.ts` | 22 | 22 | 設定の初期化と、設定を作る関数の受け渡し |
-| `jarm/feature.ts` | 18、21 | 18、21 | JARM の登録とメタデータを作る関数 |
-| `jwt-introspection-response/feature.ts` | 14、17 | 14、17 | 照会署名の登録とメタデータを作る関数 |
+| `ciba/backchannel-authentication-request.ts` | 121 | 121 | 利用者の検索関数を渡す箇所 |
+| `jarm/config.ts` | 19 | 19 | 設定の初期化と、設定を作る関数の受け渡し |
+| `jarm/feature.ts` | 15、18 | 15、18 | JARM の登録とメタデータを作る関数 |
+| `jwt-introspection-response/feature.ts` | 11、14 | 11、14 | 照会署名の登録とメタデータを作る関数 |
 | `par/config.ts` | 14 | 14 | 設定の初期化と、設定を作る関数の受け渡し |
-| `par/feature.ts` | 17、22、27 | 16、20、25 | PAR の登録、メタデータを作る関数、リクエストにストアを渡す関数 |
+| `par/feature.ts` | 14、19、24 | 13、17、22 | PAR の登録、メタデータを作る関数、リクエストにストアを渡す関数 |
 
-このうち main と比べて増えたのは、PAR の登録時にストアを渡す関数を指定する2か所です。再訪の可否と参照値を消費するタイミングは、ストアのテストと同意前に再訪する適合試験で確認しました。残る3か所は地図の対象外である CLI の `packages/cli/src/presets.ts` の8、17、43行です。生成オプションの検査、出力先の選択、設定値の書き出しを CLI のテストと生成物の型検査で確かめます。
+`pnpm run test:map-job --base origin/main` で地図と照合結果を再生成できます。前段の TLS や本番用ストアの同時実行時の挙動は、導入環境でも確認してください。
 
 </details>

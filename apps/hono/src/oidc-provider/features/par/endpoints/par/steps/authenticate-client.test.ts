@@ -1,6 +1,6 @@
 import { parConfig } from '../../../config.js';
 import type { Jwk } from '@maronn-openid-connect/core';
-import { ParError } from '@maronn-openid-connect/experimental/par';
+import { ParError } from '../../../par-request.js';
 import { describe, expect, it } from 'vitest';
 import { TEST_ISSUER, providerDependencies } from '../../../../../../test-support/context.js';
 import { basicAuthorization, signRs256Jwt } from '../../../../../../test-support/feature-endpoints.js';

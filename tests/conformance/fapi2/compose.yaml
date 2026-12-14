@@ -32,8 +32,6 @@ services:
       - ./op.mjs:/app/op.mjs:ro
       - ../.generated/fapi2:/app/config:ro
       - ../../../apps/hono/node_modules/hono:/app/node_modules/hono:ro
-      - ../../../packages/experimental/dist:/app/node_modules/@maronn-openid-connect/experimental/dist:ro
-      - ../../../packages/experimental/package.json:/app/node_modules/@maronn-openid-connect/experimental/package.json:ro
       - ../../../packages/core/dist:/app/node_modules/@maronn-openid-connect/core/dist:ro
       - ../../../packages/core/package.json:/app/node_modules/@maronn-openid-connect/core/package.json:ro
   op-tls:

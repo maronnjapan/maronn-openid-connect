@@ -1,5 +1,5 @@
 /**
- * EXPERIMENTAL — CIBA settings (CIBA Core 1.0).
+ * CIBA settings (CIBA Core 1.0).
  *
  * Read by the backchannel authentication endpoint, the authentication device
  * UI (/ciba) and the CIBA grant of the token endpoint.
@@ -40,7 +40,7 @@ if (cibaConfig.maxPendingPerSubject < 1 || cibaConfig.maxPendingPerSubject > 100
 declare module '../../app' {
   interface OidcProviderOptions {
     /**
-     * EXPERIMENTAL (CIBA Core 1.0 §7.1): resolve a login_hint to the subject the
+     * (CIBA Core 1.0 §7.1): resolve a login_hint to the subject the
      * authentication request is for. Defaults to treating the hint as a username
      * of the configured user store. Return null when no user matches.
      */
@@ -51,7 +51,7 @@ declare module '../../app' {
 declare module '../../config' {
   interface RegisteredClient {
     /**
-     * EXPERIMENTAL (CIBA Core 1.0 §4): the backchannel_token_delivery_mode
+     * (CIBA Core 1.0 §4): the backchannel_token_delivery_mode
      * client metadata. This provider offers poll only, so a client registered
      * for ping or push has every backchannel authentication request refused
      * with unauthorized_client. Omitted means poll.

@@ -1,6 +1,6 @@
 /** @jsxImportSource hono/jsx */
 /**
- * EXPERIMENTAL — CIBA authentication device screens (CIBA Core 1.0 §7.1),
+ * CIBA authentication device screens (CIBA Core 1.0 §7.1),
  * screen routing layer.
  *
  * The user signs in at /ciba, reviews the pending requests addressed to them
@@ -14,8 +14,6 @@
  * mappers of ../../request.ts), and turns each outcome into a screen, with the
  * cookies the outcome carries. To customize the CIBA UI, edit this file or the
  * views in ../../views.tsx; the steps never have to change.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { WebRouter } from '../../../../web-router.js';
 import { dependenciesOf } from '../../../../endpoints/handler.js';

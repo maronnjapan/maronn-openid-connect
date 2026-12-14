@@ -4,33 +4,13 @@
   "description": "Experimental OAuth/OIDC extensions for maronn-openid-connect (unstable APIs)",
   "type": "module",
   "exports": {
-    "./ciba": {
-      "types": "./dist/ciba/index.d.ts",
-      "import": "./dist/ciba/index.js"
-    },
     "./device-authorization-grant": {
       "types": "./dist/device-authorization-grant/index.d.ts",
       "import": "./dist/device-authorization-grant/index.js"
     },
-    "./dynamic-client-registration": {
-      "types": "./dist/dynamic-client-registration/index.d.ts",
-      "import": "./dist/dynamic-client-registration/index.js"
-    },
     "./id-jag": {
       "types": "./dist/id-jag/index.d.ts",
       "import": "./dist/id-jag/index.js"
-    },
-    "./jarm": {
-      "types": "./dist/jarm/index.d.ts",
-      "import": "./dist/jarm/index.js"
-    },
-    "./jwt-introspection-response": {
-      "types": "./dist/jwt-introspection-response/index.d.ts",
-      "import": "./dist/jwt-introspection-response/index.js"
-    },
-    "./par": {
-      "types": "./dist/par/index.d.ts",
-      "import": "./dist/par/index.js"
     },
     "./rp-initiated-logout": {
       "types": "./dist/rp-initiated-logout/index.d.ts",

@@ -7,7 +7,7 @@ import { defineEndpoint } from '../../../../endpoints/step.js';
  * mTLS の機能があれば、`self_signed_tls_client_auth` か `tls_client_auth` を登録したクライアントを、リクエストのクライアント証明書で認証する（証明書が登録と合わなければ 401 の `invalid_client`）。
  * 検証に失敗すると、OAuth のエラーレスポンスを返す。
  *
- * 実験的な機能であり、`--enable ciba` を付けて生成したときだけ作られる。
+ * `--enable ciba` を付けて生成したときだけ作られる。
  *
  * @spec CIBA Core 1.0 §7
  */

@@ -27,7 +27,7 @@ import { cibaAuthenticationRequestStore, cibaLoginTransactionStore } from '../..
 import { InMemoryDeviceAuthorizationStore, deviceAuthorizationStore } from '../../../apps/hono/src/oidc-provider/features/device-authorization-grant/store.js';
 import { InMemoryDynamicallyRegisteredClientStore, dynamicClientStore } from '../../../apps/hono/src/oidc-provider/features/dynamic-client-registration/store.js';
 import { InMemoryPushedAuthorizationRequestStore, parStore } from '../../../apps/hono/src/oidc-provider/features/par/store.js';
-import { createInMemoryCibaAuthenticationRequestStore, createInMemoryCibaLoginTransactionStore } from '../../experimental/src/ciba/index.js';
+import { createInMemoryCibaAuthenticationRequestStore, createInMemoryCibaLoginTransactionStore } from '../../../apps/hono/src/oidc-provider/features/ciba/request-store.js';
 import type { StoreChange, StoreRead } from './api.js';
 import { atClock } from './clock.js';
 import { plainOf } from './store.js';

@@ -8,6 +8,9 @@ specs:
   - FAPI 2.0 Message Signing §5.5.1
 focus: [ verification, revoke ]
 tests:
+  - "apps/hono/src/oidc-provider/features/jwt-introspection-response/response-jwt.test.ts › createIntrospectionResponseJwt › Signature › should produce a compact JWS whose signature verifies with the public key"
+  - "apps/hono/src/oidc-provider/features/jwt-introspection-response/audience.test.ts › restrictIntrospectionResponseToCaller › Responses withheld from the caller (RFC 9701 §5 MUST NOT) › should replace the response with active false only for a caller that is neither issuee nor audience"
+  - "apps/hono/src/oidc-provider/features/jwt-introspection-response/accept.test.ts › acceptsIntrospectionJwt › Explicit media type (RFC 9701 §4) › should return true for the exact media type"
   - "apps/hono/src/oidc-provider/features/jwt-introspection-response/steps/sign-response.test.ts › signIntrospectionResponse › should sign an inactive response with the configured ES256 key without leaking claims"
 ---
 

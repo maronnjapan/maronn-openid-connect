@@ -1,5 +1,5 @@
 import type { AuthTransaction } from '@maronn-openid-connect/core';
-import type { PushedAuthorizationRequestStore } from '@maronn-openid-connect/experimental/par';
+import type { PushedAuthorizationRequestStore } from './store-contract.js';
 import type { TransactionStorage } from '../../store.js';
 
 type PendingTransaction = AuthTransaction & { pushedRequestUri?: string };

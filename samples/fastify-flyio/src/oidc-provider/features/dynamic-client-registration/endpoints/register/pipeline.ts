@@ -16,13 +16,10 @@ import { verifyRegistrationAccess } from './steps/verify-initial-access-token.js
 import { resolveRegistrationMetadata } from './steps/verify-software-statement.js';
 
 /**
- * EXPERIMENTAL — Dynamic Client Registration (RFC 7591).
+ * Dynamic Client Registration (RFC 7591).
  *
  * This endpoint was generated because the OP was created with
  * `--enable dynamic-client-registration`.
- * It is backed by @maronn-openid-connect/experimental, whose API is NOT stable: it may
- * change in a breaking way between releases. Do not build production code on it
- * without pinning the version.
  *
  * The client POSTs its metadata here as JSON — optionally bundled in a signed
  * software statement of a publisher this OP trusts — and receives a freshly

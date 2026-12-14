@@ -1,8 +1,8 @@
 import {
   createInMemoryCibaAuthenticationRequestStore,
   createInMemoryCibaLoginTransactionStore,
-  validateCibaLoginSubmission,
-} from '@maronn-openid-connect/experimental/ciba';
+} from '../../../request-store.js';
+import { validateCibaLoginSubmission } from '../../../verification.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cookieValueOf, pendingCibaRecord, signInBrowser } from '../../../../../../test-support/browser-flows.js';
 import { providerDependencies } from '../../../../../../test-support/context.js';

@@ -1,12 +1,10 @@
 /**
- * EXPERIMENTAL — CIBA authentication device UI, sign in.
+ * CIBA authentication device UI, sign in.
  *
  * The handler holds no logic: the submit-login step checks the binding
  * cookie, the csrf_token and the credentials, in that order, and reports what
  * happened as an outcome; respond() (../screens.ts) turns the outcome into a
  * screen.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { submitCibaLogin } from '../../../_oidc-provider/features/ciba/endpoints/ciba/steps/submit-login';
 import { cibaLoginSubmissionOf } from '../../../_oidc-provider/features/ciba/request';

@@ -2,7 +2,7 @@ import type { MutualTlsClientAuthentication } from '@maronn-openid-connect/core'
 import { getClientKeyResolver } from '../../../../../client-jwks-uri';
 import type { RegisteredClient } from '../../../../../config';
 import { parConfig } from '../../../config';
-import { resolvePushedRequestObject, rejectForbiddenParParams, resolveParClient, toParError } from '@maronn-openid-connect/experimental/par';
+import { resolvePushedRequestObject, rejectForbiddenParParams, resolveParClient, toParError } from '../../../par-request';
 import { verifyPresentedClientCredential, type VerifyPresentedClientCredentialDependencies } from '../../../../../client-auth';
 import { step } from '../../../../../endpoints/step';
 import type { ProviderDependencies } from '../../../../../dependencies';
@@ -26,7 +26,7 @@ export const meta = step({
  *
  * 既定では `request_uri` と `request` を拒否する。署名が必須のときは認証後に `request` を検証する。
  * クライアントの認証は、トークンエンドポイントとまったく同じ規則で行う（パブリッククライアントは `client_id` だけを送る）。
- * experimental の `resolveParClient()` がクライアントと認証方式を決め、提示された認証情報は、ほかのエンドポイントと同じ `verifyPresentedClientCredential()`（client-auth.ts）で確かめる。
+ * `resolveParClient()` がクライアントと認証方式を決め、提示された認証情報は、ほかのエンドポイントと同じ `verifyPresentedClientCredential()`（client-auth.ts）で確かめる。
  * `private_key_jwt` のクライアントアサーションの `aud` には、このエンドポイントの URL か issuer を求める。
  * 認証の失敗（core の `TokenError`）は、`toParError()` で `ParError` にする。
  * `mutualTls` は、機能のブロックがリクエストのクライアント証明書でクライアントを認証した結果である（mTLS の機能、RFC 8705 §2）。

@@ -18,12 +18,9 @@ import { storePushedRequest } from './steps/store-request.js';
 import { validatePushedRequest } from './steps/validate-request.js';
 
 /**
- * EXPERIMENTAL — Pushed Authorization Requests (RFC 9126).
+ * Pushed Authorization Requests (RFC 9126).
  *
- * This endpoint was generated because the OP was created with `--enable par`.
- * It is backed by @maronn-openid-connect/experimental, whose API is NOT stable: it may
- * change in a breaking way between releases. Do not build production code on it
- * without pinning the version.
+ * Enable this endpoint with `--enable par` or `--fapi2`.
  *
  * The client POSTs the authorization request parameters here (back channel,
  * authenticated) and receives a short-lived `request_uri` reference that it

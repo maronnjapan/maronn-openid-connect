@@ -16,13 +16,10 @@ import { respondBackchannelAuthentication } from './steps/respond.js';
 import { validateCibaClientScope } from './steps/validate-client-scope.js';
 
 /**
- * EXPERIMENTAL — OpenID Connect Client-Initiated Backchannel Authentication
+ * OpenID Connect Client-Initiated Backchannel Authentication
  * (CIBA Core 1.0), poll mode.
  *
  * This endpoint was generated because the OP was created with `--enable ciba`.
- * It is backed by @maronn-openid-connect/experimental, whose API is NOT stable: it may
- * change in a breaking way between releases. Do not build production code on it
- * without pinning the version.
  *
  * The consumption device (a call-center console, a kiosk, a smart speaker
  * backend) POSTs here — back channel, client-authenticated — with a login_hint

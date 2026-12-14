@@ -1,4 +1,4 @@
-import { isClientRegistrationError } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import { isClientRegistrationError } from '../../../registration-error.js';
 import { RegistrationEndpointError, registrationResponseOf } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 import type { EndpointResponse } from '../../../../../endpoints/response.js';
@@ -25,7 +25,7 @@ export const meta = step({
  * それ以外のエラーには、500 の `server_error` を返す。
  *
  * 登録のエラーは、クラスではなく形で見分ける（`isClientRegistrationError()`）。
- * `dynamicClientRegistration` オプションの検証関数は experimental パッケージの別の複製から来ることがあり、そのエラーは `instanceof` では見分けられないためである。
+ * `dynamicClientRegistration` オプションの検証関数は 別のモジュールから来ることがあり、そのエラーは `instanceof` では見分けられないためである。
  *
  * @spec RFC 7591 §3.2.2
  */

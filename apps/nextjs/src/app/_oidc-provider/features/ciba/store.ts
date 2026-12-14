@@ -3,10 +3,9 @@ import {
   createInMemoryCibaLoginTransactionStore,
   type CibaAuthenticationRequestStore,
   type CibaLoginTransactionStore,
-} from '@maronn-openid-connect/experimental/ciba';
+} from './request-store';
 
-// EXPERIMENTAL — CIBA stores. The in-memory implementations ship with
-// @maronn-openid-connect/experimental/ciba; replace them with persistent stores (Redis, KV,
+// CIBA stores. Replace the in-memory stores in request-store.ts with persistent stores (Redis, KV,
 // database) in production. Treat authReqId and the login transaction id as
 // opaque external values: never interpolate them into a query, always bind
 // them as parameters. Kept on globalThis so every module that asks for a store

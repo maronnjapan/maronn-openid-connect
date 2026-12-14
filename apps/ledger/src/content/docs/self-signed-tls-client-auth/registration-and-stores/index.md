@@ -94,7 +94,7 @@ export function readJwkCertificateChain(value: unknown): string[] | undefined {
 
 動的クライアント登録の JWK の正規化（`packages/experimental` の `validateJwk()`）も、同じ関数を使います。
 
-```ts title="packages/experimental/src/dynamic-client-registration/metadata-values.ts（validateJwk の抜粋）"
+```ts title="apps/hono/src/oidc-provider/features/dynamic-client-registration/metadata-values.ts（validateJwk の抜粋）"
   const x5c = readJwkCertificateChain(value['x5c']);
   const common = { ...(kid === undefined ? {} : { kid: kid as string }), use: 'sig' };
   const certificates = x5c === undefined ? {} : { x5c };

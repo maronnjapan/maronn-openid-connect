@@ -17,6 +17,29 @@ describe('run', () => {
     rmSync(testDir, { recursive: true, force: true });
   });
 
+  function unexpectedDependencies(dir: string): string[] {
+    return readdirSync(dir, { recursive: true }).filter(name =>
+      /\.tsx?$/.test(name) && (
+        /(\.test\.tsx?|test-helpers\.ts)$/.test(name) ||
+        readFileSync(join(dir, name), 'utf8').includes('@maronn-openid-connect/experimental')
+      ),
+    );
+  }
+
+  it('should generate the extensions and their imports locally across frameworks', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    for (const framework of ['hono', 'express', 'fastify', 'nextjs']) {
+      const dir = join(testDir, framework);
+      run(['generate', framework, '--enable', 'par,jarm,ciba,jwt-introspection-response,dynamic-client-registration', '-o', dir]);
+      const root = framework === 'nextjs' ? join(dir, '_oidc-provider') : dir;
+      for (const path of ['par/par-request', 'jarm/response-jwt', 'ciba/ciba-grant', 'jwt-introspection-response/response-jwt', 'dynamic-client-registration/registration-request']) {
+        expect(existsSync(join(root, 'features', path + '.ts')), path).toBe(true);
+      }
+      expect(unexpectedDependencies(dir)).toEqual([]);
+    }
+    expect(log.mock.calls.flat().join('\n')).not.toContain('@maronn-openid-connect/experimental');
+  });
+
   it('should apply --fapi2 to the ordinary provider without adding a feature or a second implementation', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     for (const framework of ['hono', 'express', 'fastify', 'nextjs']) {
@@ -24,6 +47,7 @@ describe('run', () => {
       run(['generate', framework, '--fapi2', '--enable', 'request-object,jarm', '-o', dir]);
       const root = framework === 'nextjs' ? join(dir, '_oidc-provider') : dir;
       const manifest = JSON.parse(readFileSync(join(dir, '.maronn-openid-connect.json'), 'utf8'));
+      expect(unexpectedDependencies(dir)).toEqual([]);
       expect(manifest.preset).toBe('fapi2');
       expect(manifest.features).toMatchObject({ par: true, pkce: true, dpop: true, mtls: true, implicitFlow: false, hybridFlow: false });
       expect(manifest.features).not.toHaveProperty('fapi2');
@@ -106,7 +130,7 @@ describe('run', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     run(['generate', 'hono', '-o', join(testDir, 'unused'), '--disable', 'unknown-feature']);
     expect(consoleSpy).toHaveBeenCalledWith(
-      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): par, token-exchange, jarm, device-authorization-grant, id-jag, wag-draft-02, ciba, jwt-introspection-response, rp-initiated-logout, dynamic-client-registration. Extension features (disabled by default): google-login, dpop, mtls',
+      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): token-exchange, device-authorization-grant, id-jag, wag-draft-02, rp-initiated-logout. Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration',
     );
     expect(process.exitCode).toBe(1);
     vi.restoreAllMocks();
@@ -475,7 +499,7 @@ describe('run', () => {
 
   // db/instance.ts is where the user writes the database instance, so the CLI
   // creates it only once and never overwrites it.
-  // EXPERIMENTAL (RFC 7591): the CLI-side surface of --enable
+  // EXTENSION (RFC 7591): the CLI-side surface of --enable
   // dynamic-client-registration — option parsing and the install guidance.
   // The generated OP's behavior is covered by tests/e2e, not here.
   describe('--enable dynamic-client-registration', () => {
@@ -489,14 +513,13 @@ describe('run', () => {
       vi.restoreAllMocks();
     });
 
-    it('should add the experimental package to the install guidance when selected', () => {
+    it('should generate registration without an extra package', () => {
       const outputDir = join(testDir, 'oidc-provider');
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       run(['generate', 'hono', '-o', outputDir, '--enable', 'dynamic-client-registration']);
       const output = logSpy.mock.calls.map((call) => call[0]).join('\n');
-      expect(output).toContain(
-        'Install dependencies: pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental',
-      );
+      expect(output).toContain('Install dependencies: pnpm add hono @maronn-openid-connect/core');
+      expect(output).not.toContain('@maronn-openid-connect/experimental');
       vi.restoreAllMocks();
     });
 
@@ -802,7 +825,7 @@ describe('run', () => {
     });
 
     it('should add the experimental package once for several experimental features', () => {
-      expect(guidanceOf(['hono', '--enable', 'id-jag', '--enable', 'rp-initiated-logout'])).toContain(
+      expect(guidanceOf(['hono', '--enable', 'par,id-jag', '--enable', 'rp-initiated-logout'])).toContain(
         'Install dependencies: pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental\n',
       );
     });
@@ -876,7 +899,7 @@ describe('run', () => {
     });
 
     it('should list dpop among the extension features', () => {
-      expect(helpText()).toContain('Extension features (disabled by default): google-login, dpop, mtls');
+      expect(helpText()).toContain('Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration');
     });
 
     // schema.sql and keys.ts carry the Sign in with Google records for every feature set.

@@ -1,19 +1,16 @@
 import { jarmConfig } from './config';
-import { JARM_SUPPORTED_RESPONSE_MODES } from '@maronn-openid-connect/experimental/jarm';
+import { JARM_SUPPORTED_RESPONSE_MODES } from './request-mode';
 import { defineFeature } from '../feature';
 import { jarmResponseModeHandler } from './response-mode';
 
 /**
- * EXPERIMENTAL — JWT Secured Authorization Response Mode (JARM, OpenID
+ * JWT Secured Authorization Response Mode (JARM, OpenID
  * Foundation Final 2022-11-09): response_mode=query.jwt (and its `jwt`
  * shorthand) returns the authorization response as one signed JWT. The
  * resolve-jarm-response-mode block of authorize/route.ts reads
  * the request, and /consent answers in the same mode through
  * authorize.responseModes. A request that does not ask for a JWT response
  * mode is answered exactly as before. Settings are in config.ts.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
- * may change in a breaking way between releases.
  */
 export const jarm = defineFeature({
   id: 'jarm',

@@ -1,7 +1,7 @@
 import {
   parseClientRegistrationBody,
   type ParsedClientRegistration,
-} from '@maronn-openid-connect/experimental/dynamic-client-registration';
+} from '../../../registration-request.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { step } from '../../../../../endpoints/step.js';
 

@@ -1,5 +1,5 @@
 /**
- * EXPERIMENTAL — CIBA authentication device UI, entry (CIBA Core 1.0 §7.1).
+ * CIBA authentication device UI, entry (CIBA Core 1.0 §7.1).
  *
  * CIBA leaves the authentication device — how the user is reached and how they
  * authenticate — outside the specification. This UI is an OP-hosted page the
@@ -10,8 +10,6 @@
  * The handler holds no logic: the prepare-device step decides what to show
  * and reports it as an outcome, and respond() (screens.ts) turns the outcome
  * into a screen.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { prepareCibaDevice } from '../../_oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device';
 import { cibaDeviceRequestOf } from '../../_oidc-provider/features/ciba/request';

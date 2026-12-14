@@ -2,6 +2,8 @@
 
 署名、認証、認可、トークン発行を通常の OP と共用する。CLI で選ぶ値と構成ごとの検証結果は [機能台帳](../../../docs/fapi2-ledger.md) にまとめた。
 
+PAR、JARM、署名付きの照会応答、動的クライアント登録、CIBA は、生成した OP の各機能の中で検査内容を確認して変更できるようにした。移管前と同じ規則を使い、既定で無効のままとする。
+
 ## appendAuthorizationResponse <!-- core:authorization-request.ts#appendAuthorizationResponse -->
 
 登録されたクエリの %20 や同名の値を再符号化すると、クライアントが保持する戻り先と一致しなくなる。応答パラメーターだけを符号化して追加する。
@@ -25,36 +27,6 @@ PS256 の署名は SHA-256 の出力と同じ長さのソルトで検証する�
 ## parseRequestObject <!-- core:request-object.ts#parseRequestObject -->
 
 認識できない必須ヘッダーやペイロードの符号化の変更を無視して要求を受理すると、署名した側と解釈がずれるため拒否する。
-
-## buildJarmRedirectUrl <!-- experimental:jarm/response-jwt.ts#buildJarmRedirectUrl -->
-
-署名した応答でも登録済みクエリの表現を保つ必要がある。通常の認可応答と同じ関数で response を加える。
-
-テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の jarm/response-mode.test.ts でエラーの署名を検証し、元のクエリが保たれることも確かめる。
-
-## createJarmResponseJwt <!-- experimental:jarm/response-jwt.ts#createJarmResponseJwt -->
-
-認可の成功と拒否のどちらも、OP が公開した方式で署名する。既存の呼び出しでは RS256 を維持する。
-
-テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の jarm/response-mode.test.ts で ES256 の署名を確認する。
-
-## createIntrospectionResponseJwt <!-- experimental:jwt-introspection-response/response-jwt.ts#createIntrospectionResponseJwt -->
-
-照会応答に使う鍵と JWT ヘッダーの署名方式を一致させる。ほかの JWT と同じ署名処理を使う。
-
-テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の sign-response.test.ts で無効なトークンの照会結果にも ES256 の署名が付くことを確かめる。
-
-## resolvePushedRequestObject <!-- experimental:par/par-request.ts#resolvePushedRequestObject -->
-
-PAR で認証した相手の鍵を使い、署名の内側の値だけを認可に渡す。別の宛先や有効期間の長すぎる要求は保存しない。
-
-テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の PAR の authenticate-client.test.ts で署名の外にある認可値、宛先、有効期間、入れ子を検査する。
-
-## resolvePushedRequestUri <!-- experimental:par/resolve-request-uri.ts#resolvePushedRequestUri -->
-
-同意前に画面を開き直せるよう、参照と消費の時点を設定で分ける。通常の設定では読み出す時点で消費する。
-
-テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の par/store.test.ts で同意前の再訪と同時に完了する二つの要求を確かめる。
 
 ## verifyPresentedClientCredential <!-- hono:oidc-provider/client-auth.ts#verifyPresentedClientCredential -->
 
@@ -233,3 +205,439 @@ RFC 9440 の値だけでは証明書の検証結果は分からない。信頼�
 PAR を省いた要求や無効な参照値のエラーは、登録から HTTPS の返却先を確定できるときだけそこへ返す。署名を必須にした場合はエラーにも適用する。
 
 テストを変えない理由: 同じ処理を持つ Hono の resolve-pushed-request.test.ts で複数の登録先を区別し、署名したエラーの宛先を調べる。
+
+## buildJarmRedirectUrl <!-- hono:oidc-provider/features/jarm/response-jwt.ts#buildJarmRedirectUrl -->
+
+署名した応答でも登録済みクエリの表現を保つ必要がある。通常の認可応答と同じ関数で response を加える。
+
+## createJarmResponseJwt <!-- hono:oidc-provider/features/jarm/response-jwt.ts#createJarmResponseJwt -->
+
+認可の成功と拒否のどちらも、OP が公開した方式で署名する。既存の呼び出しでは RS256 を維持する。
+
+## createIntrospectionResponseJwt <!-- hono:oidc-provider/features/jwt-introspection-response/response-jwt.ts#createIntrospectionResponseJwt -->
+
+照会応答に使う鍵と JWT ヘッダーの署名方式を一致させる。ほかの JWT と同じ署名処理を使う。
+
+## assertParExpiresInSeconds <!-- hono:oidc-provider/features/par/par-request.ts#assertParExpiresInSeconds -->
+
+保存側と応答側で同じ制限を使えるよう、参照値の有効期間を PAR の設定と一緒に検査する。
+
+## buildPushedAuthorizationResponse <!-- hono:oidc-provider/features/par/par-request.ts#buildPushedAuthorizationResponse -->
+
+保存した参照値と有効期間を一緒に返し、クライアントがいつまで利用できるかを伝える。
+
+## createPushedAuthorizationRecord <!-- hono:oidc-provider/features/par/par-request.ts#createPushedAuthorizationRecord -->
+
+要求を認証済みの相手に結び付け、後から参照する認可パラメーターにクライアントの認証情報を残さない。
+
+## rejectForbiddenParParams <!-- hono:oidc-provider/features/par/par-request.ts#rejectForbiddenParParams -->
+
+預ける側から参照先を再指定できると、OP が検証した値を特定できない。保存前に拒否する。
+
+## resolveParClient <!-- hono:oidc-provider/features/par/par-request.ts#resolveParClient -->
+
+クライアントの登録情報と提示された認証方法を対応付けた上で、共通の認証処理に渡す。
+
+## resolvePushedRequestObject <!-- hono:oidc-provider/features/par/par-request.ts#resolvePushedRequestObject -->
+
+PAR で認証した相手の鍵を使い、署名の内側の値だけを認可に渡す。別の宛先や有効期間の長すぎる要求は保存しない。
+
+テストを変えない理由: 署名付き要求は公式スイートの JAR と JAR・JARM 併用の構成で、有効な署名の受理と不正な署名の拒否を確認する。
+
+## toParError <!-- hono:oidc-provider/features/par/par-request.ts#toParError -->
+
+既知のプロトコル上のエラーだけを PAR の応答に変換する。予期しない障害は呼び出し側で扱う。
+
+## toParErrorCodeFromAuthorization <!-- hono:oidc-provider/features/par/par-request.ts#toParErrorCodeFromAuthorization -->
+
+認可の検査で発生したエラーを、リダイレクトを伴わない PAR の応答で表すために使う。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/par/par-request.test.ts で移管先の処理を検査する。
+
+## toParErrorCodeFromToken <!-- hono:oidc-provider/features/par/par-request.ts#toParErrorCodeFromToken -->
+
+共通の認証処理が返すエラーのうち、クライアント認証の失敗をほかの要求エラーと区別する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/par/par-request.test.ts で移管先の処理を検査する。
+
+## validatePushedAuthorizationParams <!-- hono:oidc-provider/features/par/par-request.ts#validatePushedAuthorizationParams -->
+
+認可画面へ進む前に、登録した戻り先や PKCE の条件を満たす要求だけを保存する。
+
+## resolvePushedRequestUri <!-- hono:oidc-provider/features/par/resolve-request-uri.ts#resolvePushedRequestUri -->
+
+同意前に画面を開き直せるよう、参照と消費の時点を設定で分ける。通常の設定では読み出す時点で消費する。
+
+## applyOfflineAccessPolicy <!-- nextjs:app/_oidc-provider/features/ciba/backchannel-authentication-request.ts#applyOfflineAccessPolicy -->
+
+リフレッシュトークンの設定やクライアントの許可に合わせて offline_access を扱う。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/backchannel-authentication-request.test.ts で移管先の処理を検査する。
+
+## extractLoginHint <!-- nextjs:app/_oidc-provider/features/ciba/backchannel-authentication-request.ts#extractLoginHint -->
+
+対象の利用者を一意に選ぶため、対応するヒントの種類と指定方法を確認する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/backchannel-authentication-request.test.ts で移管先の処理を検査する。
+
+## processBackchannelAuthenticationRequest <!-- nextjs:app/_oidc-provider/features/ciba/backchannel-authentication-request.ts#processBackchannelAuthenticationRequest -->
+
+端末に要求を表示する前に、検査を通った要求と利用者を結び付けて保存する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/backchannel-authentication-request.test.ts で移管先の処理を検査する。
+
+## rejectSignedRequest <!-- nextjs:app/_oidc-provider/features/ciba/backchannel-authentication-request.ts#rejectSignedRequest -->
+
+検証に対応していない署名付きの要求を通常のパラメーターとして扱わないようにする。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/backchannel-authentication-request.test.ts で移管先の処理を検査する。
+
+## resolveExpiresIn <!-- nextjs:app/_oidc-provider/features/ciba/backchannel-authentication-request.ts#resolveExpiresIn -->
+
+要求された有効期間をポーリング用の設定に照らして決め、待機する時間を制限する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/backchannel-authentication-request.test.ts で移管先の処理を検査する。
+
+## resolveSubject <!-- nextjs:app/_oidc-provider/features/ciba/backchannel-authentication-request.ts#resolveSubject -->
+
+クライアントが渡したヒントから、OP の利用者検索を通じて承認できる本人を決める。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/backchannel-authentication-request.test.ts で移管先の処理を検査する。
+
+## validateBindingMessage <!-- nextjs:app/_oidc-provider/features/ciba/backchannel-authentication-request.ts#validateBindingMessage -->
+
+端末で利用者が照合するメッセージに表示できない値や長すぎる値が入るのを防ぐ。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/backchannel-authentication-request.test.ts で移管先の処理を検査する。
+
+## validateCibaClient <!-- nextjs:app/_oidc-provider/features/ciba/backchannel-authentication-request.ts#validateCibaClient -->
+
+バックチャネル認証に登録したクライアントと、この実装が扱うポーリング方式を確認する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/backchannel-authentication-request.test.ts で移管先の処理を検査する。
+
+## validateCibaScope <!-- nextjs:app/_oidc-provider/features/ciba/backchannel-authentication-request.ts#validateCibaScope -->
+
+利用者の認証を伴う要求として openid を含むことを確かめてから保存する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/backchannel-authentication-request.test.ts で移管先の処理を検査する。
+
+## evaluateCibaState <!-- nextjs:app/_oidc-provider/features/ciba/ciba-grant.ts#evaluateCibaState -->
+
+承認待ち、ポーリング間隔の違反、拒否、承認の各状態に応じて返す結果を決める。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/ciba-grant.test.ts で移管先の処理を検査する。
+
+## processCibaGrant <!-- nextjs:app/_oidc-provider/features/ciba/ciba-grant.ts#processCibaGrant -->
+
+承認の確認からトークン発行へ渡すまでの流れをまとめ、使用済みの要求の再利用を防ぐ。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/ciba-grant.test.ts で移管先の処理を検査する。
+
+## resolveCibaRecord <!-- nextjs:app/_oidc-provider/features/ciba/ciba-grant.ts#resolveCibaRecord -->
+
+認証したクライアントと要求の発行先を照合し、別のクライアントによる引き換えを防ぐ。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/ciba-grant.test.ts で移管先の処理を検査する。
+
+## validateCibaGrantAllowed <!-- nextjs:app/_oidc-provider/features/ciba/ciba-grant.ts#validateCibaGrantAllowed -->
+
+トークンを求めるクライアントが CIBA のグラントを利用できるかを確認する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/ciba-grant.test.ts で移管先の処理を検査する。
+
+## createInMemoryCibaAuthenticationRequestStore <!-- nextjs:app/_oidc-provider/features/ciba/request-store.ts#createInMemoryCibaAuthenticationRequestStore -->
+
+ポーリングと利用者の意思決定で同じ状態を参照できるようにする。永続化する際にも有効期間を守る。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/request-store.test.ts で移管先の処理を検査する。
+
+## createInMemoryCibaLoginTransactionStore <!-- nextjs:app/_oidc-provider/features/ciba/request-store.ts#createInMemoryCibaLoginTransactionStore -->
+
+ログインの試行回数と期限を認証要求とは別に管理し、画面の再送時にも確認できるようにする。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/request-store.test.ts で移管先の処理を検査する。
+
+## createCibaLoginTransaction <!-- nextjs:app/_oidc-provider/features/ciba/verification.ts#createCibaLoginTransaction -->
+
+ログインを開始したブラウザーとフォームの対応を、別々に生成した秘密値と CSRF トークンで確認できるようにする。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/verification.test.ts で移管先の処理を検査する。
+
+## listPendingCibaRequests <!-- nextjs:app/_oidc-provider/features/ciba/verification.ts#listPendingCibaRequests -->
+
+利用者がほかの人の要求を承認できないよう、ログインした本人の未決定の要求に絞る。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/verification.test.ts で移管先の処理を検査する。
+
+## sha256Base64Url <!-- nextjs:app/_oidc-provider/features/ciba/verification.ts#sha256Base64Url -->
+
+ブラウザーとの対応を調べる秘密値をそのまま保存せず、ハッシュで照合する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/ciba/verification.test.ts で移管先の処理を検査する。
+
+## readBearerToken <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/bearer-token.ts#readBearerToken -->
+
+登録を初期アクセストークンで制限する構成では、Authorization ヘッダーから検査する値を取り出す。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/bearer-token.test.ts で移管先の処理を検査する。
+
+## defineOwnProperty <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#defineOwnProperty -->
+
+外部から受け取るメタデータの名前がオブジェクトの継承関係に影響するのを防ぐ。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## invalidMetadata <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#invalidMetadata -->
+
+各項目の検査で同じ登録エラーを返せるよう、エラーを作る場所をまとめる。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## isJsonObject <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#isJsonObject -->
+
+オブジェクトとして検査する値に配列や null が渡されるのを防ぐ。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateApplicationType <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateApplicationType -->
+
+アプリの種類に応じた戻り先の検査を選ぶため、登録できる種類を限定する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateContacts <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateContacts -->
+
+登録後の連絡先として扱えるよう、配列とその各要素を確認する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateDefaultMaxAge <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateDefaultMaxAge -->
+
+再認証までの時間を登録する前に、秒数として利用できる値かを確認する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateDisplayString <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateDisplayString -->
+
+登録した文字列を利用者に表示するため、長さや制御文字を制限する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateHttpUrl <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateHttpUrl -->
+
+登録するウェブページの URL を検査し、許可しないスキームが入るのを防ぐ。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateJwk <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateJwk -->
+
+クライアントの公開鍵に秘密鍵の成分が混ざるのを防ぐ。証明書と照合する場合に必要な x5c も保持する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateJwks <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateJwks -->
+
+登録できる鍵の数と各鍵の内容を確認してからクライアントの鍵集合として使う。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateJwksUri <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateJwksUri -->
+
+公開鍵を取得する URL には既定で HTTPS を求め、開発用の例外を設定で区別する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateRedirectUrisForApplicationType <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateRedirectUrisForApplicationType -->
+
+ウェブアプリとネイティブアプリで異なるリダイレクト先の条件を登録時に適用する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateRequestObjectSigningAlg <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateRequestObjectSigningAlg -->
+
+認可要求の署名方式を、OP がリクエストオブジェクト用に公開している一覧と照合する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateRequestUris <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateRequestUris -->
+
+登録時に外部へ取りに行かず、リクエストオブジェクトを参照する URI の形式と件数を確認する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateScope <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateScope -->
+
+クライアントに登録するスコープを OP が扱う範囲に収める。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateSigningAlg <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/metadata-values.ts#validateSigningAlg -->
+
+登録した署名方式を後で利用できるよう、目的ごとに許可した署名方式と照合する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## buildClientRegistrationResponse <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registered-client.ts#buildClientRegistrationResponse -->
+
+登録したクライアントに発行した識別子と設定を伝え、発行しなかった秘密値は応答に含めない。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registered-client.test.ts で移管先の処理を検査する。
+
+## buildRegisteredClient <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registered-client.ts#buildRegisteredClient -->
+
+検証した認証方式と公開鍵を使い、クライアントの種類に応じてシークレットの発行を決める。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registered-client.test.ts で移管先の処理を検査する。
+
+## isClientRegistrationError <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registration-error.ts#isClientRegistrationError -->
+
+外部の登録ポリシーから同じ形式のエラーを受け取った場合にも、登録失敗として処理できるようにする。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/endpoints/register/steps/respond-error.test.ts で移管先の処理を検査する。
+
+## parseClientRegistrationBody <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registration-request.ts#parseClientRegistrationBody -->
+
+メタデータの検証を始める前に、要求が JSON オブジェクトであることを確かめる。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateClientMetadata <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registration-request.ts#validateClientMetadata -->
+
+認証方法と公開鍵の登録状況を照合し、クライアントの認証に必要な鍵がそろわない設定を登録前に拒否する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateGrantAndResponseTypeConsistency <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registration-request.ts#validateGrantAndResponseTypeConsistency -->
+
+利用できない認可フローをクライアントに案内しないよう、グラントと応答の種類の整合を確認する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateGrantTypes <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registration-request.ts#validateGrantTypes -->
+
+OP が有効にしたグラントだけをクライアントに登録するため、許可した種類と照合する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateRedirectUris <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registration-request.ts#validateRedirectUris -->
+
+登録先以外への認可応答を防ぐため、照合に使う URI の形式を登録時に検査する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateResponseTypes <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registration-request.ts#validateResponseTypes -->
+
+認可エンドポイントが扱える応答の種類だけをクライアントに登録できるようにする。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## validateTokenEndpointAuthMethod <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registration-request.ts#validateTokenEndpointAuthMethod -->
+
+トークンエンドポイントが許可している認証方式と登録値を照合する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/registration-request.test.ts で移管先の処理を検査する。
+
+## applySoftwareStatement <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/software-statement.ts#applySoftwareStatement -->
+
+検証済みのソフトウェアステートメントで保証された値が、登録者の送った値で上書きされるのを防ぐ。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/dynamic-client-registration/software-statement.test.ts で移管先の処理を検査する。
+
+## resolveJarmResponseMode <!-- nextjs:app/_oidc-provider/features/jarm/request-mode.ts#resolveJarmResponseMode -->
+
+署名に対応するモードと未対応のモードを区別し、未対応の要求に平文の成功応答が返るのを防ぐ。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/jarm/request-mode.test.ts で移管先の処理を検査する。
+
+## buildJarmRedirectUrl <!-- nextjs:app/_oidc-provider/features/jarm/response-jwt.ts#buildJarmRedirectUrl -->
+
+署名した応答でも登録済みクエリの表現を保つ必要がある。通常の認可応答と同じ関数で response を加える。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/jarm/response-jwt.test.ts で移管先の処理を検査する。
+
+## createJarmResponseJwt <!-- nextjs:app/_oidc-provider/features/jarm/response-jwt.ts#createJarmResponseJwt -->
+
+認可の成功と拒否のどちらも、OP が公開した方式で署名する。既存の呼び出しでは RS256 を維持する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/jarm/response-jwt.test.ts で移管先の処理を検査する。
+
+## acceptsIntrospectionJwt <!-- nextjs:app/_oidc-provider/features/jwt-introspection-response/accept.ts#acceptsIntrospectionJwt -->
+
+Accept で署名付きの照会結果を要求したときに限り JWT を選ぶ。通常の JSON 応答も維持する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/jwt-introspection-response/accept.test.ts で移管先の処理を検査する。
+
+## restrictIntrospectionResponseToCaller <!-- nextjs:app/_oidc-provider/features/jwt-introspection-response/audience.ts#restrictIntrospectionResponseToCaller -->
+
+発行先でも宛先でもない相手に、署名した応答を通じてトークンの情報が漏れるのを防ぐ。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/jwt-introspection-response/audience.test.ts で移管先の処理を検査する。
+
+## createIntrospectionResponseJwt <!-- nextjs:app/_oidc-provider/features/jwt-introspection-response/response-jwt.ts#createIntrospectionResponseJwt -->
+
+照会応答に使う鍵と JWT ヘッダーの署名方式を一致させる。ほかの JWT と同じ署名処理を使う。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/jwt-introspection-response/response-jwt.test.ts で移管先の処理を検査する。
+
+## resolvePushedRequestObject <!-- nextjs:app/_oidc-provider/features/par/par-request.ts#resolvePushedRequestObject -->
+
+PAR で認証した相手の鍵を使い、署名の内側の値だけを認可に渡す。別の宛先や有効期間の長すぎる要求は保存しない。
+
+テストを変えない理由: 署名付き要求は公式スイートの JAR と JAR・JARM 併用の構成で、有効な署名の受理と不正な署名の拒否を確認する。
+
+## assertPushedRequestUsed <!-- nextjs:app/_oidc-provider/features/par/resolve-request-uri.ts#assertPushedRequestUsed -->
+
+PAR を必須にした OP で、直接渡した認可パラメーターによって事前検証が省かれるのを防ぐ。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/par/resolve-request-uri.test.ts で移管先の処理を検査する。
+
+## resolvePushedRequestUri <!-- nextjs:app/_oidc-provider/features/par/resolve-request-uri.ts#resolvePushedRequestUri -->
+
+同意前に画面を開き直せるよう、参照と消費の時点を設定で分ける。通常の設定では読み出す時点で消費する。
+
+テストを変えない理由: 検証条件は変えず、Hono の features/par/resolve-request-uri.test.ts で移管先の処理を検査する。
+
+## validateCibaClientScope <!-- hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/validate-client-scope.ts#validateCibaClientScope -->
+
+リクエストを保存する前にクライアントに許したスコープを確認する位置を、移管先の関数名で説明する。
+
+## assertJarmLifetimeSeconds <!-- hono:oidc-provider/features/jarm/response-jwt.ts#assertJarmLifetimeSeconds -->
+
+ブラウザーでの転送に必要な時間を超えて署名付きの応答を使えないよう、設定時に有効期間を検査する。
+
+## handlePushedAuthorizationRequest <!-- hono:oidc-provider/features/par/par-request.ts#handlePushedAuthorizationRequest -->
+
+単独で PAR を組み込む場合も、認証、認可パラメーターの検証、保存の順序を保てるようにする。
+
+## validateCibaClientScope <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/steps/validate-client-scope.ts#validateCibaClientScope -->
+
+リクエストを保存する前にクライアントに許したスコープを確認する位置を、移管先の関数名で説明する。
+
+## approveCibaRequest <!-- nextjs:app/_oidc-provider/features/ciba/verification.ts#approveCibaRequest -->
+
+承認した時刻を記録し、ポーリングで発行する ID トークンに引き継ぐ。
+
+## denyCibaRequest <!-- nextjs:app/_oidc-provider/features/ciba/verification.ts#denyCibaRequest -->
+
+利用者の拒否を次のポーリングで伝え、トークンの発行を止める。
+
+## recordCibaLoginFailure <!-- nextjs:app/_oidc-provider/features/ciba/verification.ts#recordCibaLoginFailure -->
+
+ログインに失敗した回数を取引ごとに保存し、再試行を制限する。
+
+## resolveApprovableRecord <!-- nextjs:app/_oidc-provider/features/ciba/verification.ts#resolveApprovableRecord -->
+
+承認と拒否の両方で、有効期間、未決定の状態、利用者、CSRF トークンを同じ順で確認する。
+
+## validateCibaLoginSubmission <!-- nextjs:app/_oidc-provider/features/ciba/verification.ts#validateCibaLoginSubmission -->
+
+別のブラウザーや期限の切れた画面からログインを完了できないようにする。
+
+## validateClientRegistrationRequest <!-- nextjs:app/_oidc-provider/features/dynamic-client-registration/registration-request.ts#validateClientRegistrationRequest -->
+
+登録処理を単独で利用する場合も、本体の読み取りとメタデータの検証を同じ順に行う。
+
+## assertJarmLifetimeSeconds <!-- nextjs:app/_oidc-provider/features/jarm/response-jwt.ts#assertJarmLifetimeSeconds -->
+
+ブラウザーでの転送に必要な時間を超えて署名付きの応答を使えないよう、設定時に有効期間を検査する。

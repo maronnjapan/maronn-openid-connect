@@ -95,7 +95,7 @@ export function readPostLogoutRedirectUris(env: Environment): Record<string, str
 }
 
 /**
- * EXPERIMENTAL (RFC 7591): the inventory cap of dynamic client registration.
+ * Dynamic client registration (RFC 7591): the inventory cap.
  * An unset variable keeps the default of the code (100). The verifier
  * functions of the registration config (initial access token, software
  * statement) are code, not environment: set them through the

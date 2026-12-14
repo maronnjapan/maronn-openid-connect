@@ -7,7 +7,7 @@ import { defineEndpoint } from '../../../../endpoints/step.js';
  * `POST /ciba/approve` は承認か拒否をリクエストに記録し、完了画面を返す。
  * ポーリングしているクライアントは、その結果をトークンエンドポイントで受け取る。
  *
- * 実験的な機能であり、`--enable ciba` を付けて生成したときだけ作られる。
+ * `--enable ciba` を付けて生成したときだけ作られる。
  *
  * @spec CIBA Core 1.0 §7.1
  */

@@ -56,7 +56,7 @@ describe('the trees of the repository', () => {
         const name = callee.slice(callee.indexOf('#') + 1);
         const imported = new RegExp(`import[^;]*\\b${name}\\b[^;]*from\\s*['"]([^'"]+)['"]`).exec(text)?.[1];
         // The catalog resolves a name through the package of a library and a module that declares it; the types also follow a
-        // subpath of a library (`@maronn-openid-connect/experimental/ciba`), a module that re-exports it, and a spread call
+        // subpath of a library (`@maronn-openid-connect/experimental/device-authorization-grant`), a module that re-exports it, and a spread call
         // (`...name(`, which the catalog reads as the method `.name(`).
         const reason =
           imported?.startsWith('@maronn-openid-connect/') === true && imported.split('/').length > 2

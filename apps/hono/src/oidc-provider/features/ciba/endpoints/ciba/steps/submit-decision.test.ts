@@ -1,4 +1,4 @@
-import { createInMemoryCibaAuthenticationRequestStore } from '@maronn-openid-connect/experimental/ciba';
+import { createInMemoryCibaAuthenticationRequestStore } from '../../../request-store.js';
 import { describe, expect, it } from 'vitest';
 import { pendingCibaRecord, SESSION_AUTH_TIME, signInBrowser } from '../../../../../../test-support/browser-flows.js';
 import { providerDependencies } from '../../../../../../test-support/context.js';

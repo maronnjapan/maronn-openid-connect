@@ -1,4 +1,4 @@
-import { ClientRegistrationError } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import { ClientRegistrationError } from '../../registration-error.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../../../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../../../../../test-support/keys.js';
@@ -152,7 +152,7 @@ describe('registerApp', () => {
   // RFC 7591 §2: a grant the provider answers (device code of the generated
   // feature) stays unregistrable until the registration config lists it; the
   // option adds it beside the generated grants.
-  it('should register an experimental grant only once the dynamicClientRegistration option adds it', async () => {
+  it('should register an optional grant only once the dynamicClientRegistration option adds it', async () => {
     const deviceCode = 'urn:ietf:params:oauth:grant-type:device_code';
     const metadata = { redirect_uris: ['https://rp.example.com/callback'], grant_types: ['authorization_code', deviceCode] };
 

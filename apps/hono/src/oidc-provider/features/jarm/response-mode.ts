@@ -1,5 +1,5 @@
 /**
- * EXPERIMENTAL — the JWT Secured Authorization Response Mode, as the
+ * the JWT Secured Authorization Response Mode, as the
  * authorization endpoint answers in it.
  *
  * The authorization response parameters (code and state, or the error
@@ -8,7 +8,7 @@
  * no plain iss parameter is added.
  */
 import { selectSigningKeyByAlg, type SigningKey } from '@maronn-openid-connect/core';
-import { buildJarmRedirectUrl, createJarmResponseJwt } from '@maronn-openid-connect/experimental/jarm';
+import { buildJarmRedirectUrl, createJarmResponseJwt } from './response-jwt.js';
 import type {
   AuthorizationResponseMode,
   AuthorizationResponseModeHandler,

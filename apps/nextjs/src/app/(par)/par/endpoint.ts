@@ -10,7 +10,7 @@ import { defineEndpoint } from '../../_oidc-provider/endpoints/step';
  * そのときも、`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへの 400 の `invalid_dpop_proof` と、nonce の秘密が 32 バイトより短いときの 500 には、nonce を付けない。
  * mTLS の機能があれば、`self_signed_tls_client_auth` か `tls_client_auth` を登録したクライアントを、リクエストのクライアント証明書で認証する（証明書が登録と合わなければ 401 の `invalid_client`）。
  *
- * 実験的な機能で、`--enable par` を指定したときに生成される。
+ * `--enable par` または `--fapi2` を指定したときに生成される。
  *
  * @spec RFC 9126 §2
  */

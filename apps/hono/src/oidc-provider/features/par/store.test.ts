@@ -1,7 +1,7 @@
 import { pendingRequestContext } from './pending.js';
 import { transactionOf } from '../../../test-support/authorize.js';
 import { providerDependencies } from '../../../test-support/context.js';
-import type { PushedAuthorizationRecord } from '@maronn-openid-connect/experimental/par';
+import type { PushedAuthorizationRecord } from './store-contract.js';
 import { describe, expect, it, vi } from 'vitest';
 import { InMemoryPushedAuthorizationRequestStore, parStore } from './store.js';
 

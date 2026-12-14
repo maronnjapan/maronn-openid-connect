@@ -41,7 +41,7 @@ core が experimental に依存することはありません。したがって 
 機能ごとに subpath export で提供されます。ルート（`@maronn-openid-connect/experimental`）からの再エクスポートはありません。
 
 ```typescript
-import { handlePushedAuthorizationRequest } from '@maronn-openid-connect/experimental/par';
+import { TOKEN_EXCHANGE_GRANT_TYPE } from '@maronn-openid-connect/experimental/token-exchange';
 ```
 
 ## 明示的に有効化する必要があります
@@ -49,11 +49,11 @@ import { handlePushedAuthorizationRequest } from '@maronn-openid-connect/experim
 Experimental 機能は**デフォルトで無効**です。CLI の `--enable` で feature-id を明示したときだけ、生成コードに含まれます。
 
 ```bash
-# PAR を有効にして OP を生成する
-maronn-oidc generate hono --enable par
+# Token Exchange を有効にして OP を生成する
+maronn-oidc generate hono --enable token-exchange
 
 # 生成コードが必要とする package を追加する
-pnpm add @maronn-openid-connect/experimental
+pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
 ```
 
 `--enable` を付けずに生成した場合の出力には、Experimental 機能のディレクトリ（`features/<feature-id>/`、Next.js は route group の `(<feature-id>)/` と `_oidc-provider/features/<feature-id>/`）も、標準のエンドポイントに入るその機能のブロックと import も含まれません。同じ CLI のバージョンと同じ指定で再生成しても差分は出ません。
@@ -64,16 +64,16 @@ pnpm add @maronn-openid-connect/experimental
 
 | feature-id | 機能 | 準拠仕様 | ドキュメント |
 |---|---|---|---|
-| `par` | Pushed Authorization Requests | RFC 9126 | [PAR](./par/) |
 | `token-exchange` | OAuth 2.0 Token Exchange | RFC 8693 | [Token Exchange](./token-exchange/) |
-| `jarm` | JWT Secured Authorization Response Mode | JARM (OpenID Foundation Final) | [JARM](./jarm/) |
 | `device-authorization-grant` | Device Authorization Grant | RFC 8628 | [Device Authorization Grant](./device-authorization-grant/) |
 | `id-jag` | Cross-App Access / Identity Assertion Authorization Grant | draft-ietf-oauth-identity-assertion-authz-grant-04 | [Cross-App Access / ID-JAG](./id-jag/) |
 | `wag-draft-02` | Workload Authorization Grant の認可サーバーの役割 | draft-carleton-workload-authz-grant-02（個人ドラフトの第 2 版） | [Workload Authorization Grant（draft-02）](./wag-draft-02/) |
-| `ciba` | Client-Initiated Backchannel Authentication（Poll モード） | CIBA Core 1.0 (OpenID Foundation Final) | [CIBA](./ciba/) |
-| `jwt-introspection-response` | JWT Response for OAuth Token Introspection | RFC 9701 | [JWT Introspection Response](./jwt-introspection-response/) |
 | `rp-initiated-logout` | RP-Initiated Logout（end_session_endpoint） | RP-Initiated Logout 1.0 (OpenID Foundation Final) | [RP-Initiated Logout](./rp-initiated-logout/) |
-| `dynamic-client-registration` | Dynamic Client Registration（registration_endpoint） | RFC 7591 | [Dynamic Client Registration](./dynamic-client-registration/) |
+
+## 移行方法
+
+PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。
+旧版の `@maronn-openid-connect/experimental` で提供していた `/par`、`/jarm`、`/jwt-introspection-response`、`/dynamic-client-registration`、`/ciba` の公開を終了しました。旧版の生成物や直接の import がある場合は、移行が済むまで使用中のバージョンを固定してください。新しい CLI で同じ機能を別のディレクトリに生成し、設定と独自の変更を移してから切り替えてください。
 
 ## 問題の報告
 

@@ -1,5 +1,5 @@
 /**
- * EXPERIMENTAL — the screens of the CIBA authentication device UI
+ * the screens of the CIBA authentication device UI
  * (CIBA Core 1.0 §7.1).
  *
  * The Route Handlers next to this file hold no logic: the steps of

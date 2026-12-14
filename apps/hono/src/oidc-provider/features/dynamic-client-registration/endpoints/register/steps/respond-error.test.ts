@@ -1,4 +1,4 @@
-import { ClientRegistrationError } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import { ClientRegistrationError } from '../../../registration-error.js';
 import { describe, expect, it } from 'vitest';
 import { RegistrationEndpointError } from '../response.js';
 import { respondRegistrationError } from './respond-error.js';
@@ -40,7 +40,7 @@ describe('respondRegistrationError', () => {
     expect(response.body).toEqual({ error: 'unapproved_software_statement', error_description: 'fixed description' });
   });
 
-  // The policy functions may come from another copy of the experimental
+  // The policy functions may come from another copy of the registration
   // package (another bundle), whose ClientRegistrationError is another class.
   it('should answer a registration error of the same shape from another copy of the package with 400', () => {
     const error = Object.assign(new Error('fixed description'), {

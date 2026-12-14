@@ -347,7 +347,7 @@ tokenApp.post('/', async (c) => {
 });
 ```
 
-API のエンドポイント（`/authorize`、`/token`、`/userinfo`、`/introspect`、`/revoke`、Discovery、JWKS、RFC 8414 のメタデータ、experimental の `/par`、`/register`、`/device_authorization`、`/backchannel_authentication`）は、この「関数を順に呼ぶ」形で生成されます。画面のエンドポイント（`/login`、`/login/google`、`/consent`、`/device`、`/ciba`、`/logout`）も箱ごとに関数を持ちますが、GET と POST の流れが順番を決めているため、`prepareLogin()` / `submitLogin()` のような入口の関数がそれらを決まった順で呼びます。
+API のエンドポイント（`/authorize`、`/token`、`/userinfo`、`/introspect`、`/revoke`、Discovery、JWKS、RFC 8414 のメタデータ、追加の `/par`、`/register`、`/device_authorization`、`/backchannel_authentication`）は、この「関数を順に呼ぶ」形で生成されます。画面のエンドポイント（`/login`、`/login/google`、`/consent`、`/device`、`/ciba`、`/logout`）も箱ごとに関数を持ちますが、GET と POST の流れが順番を決めているため、`prepareLogin()` / `submitLogin()` のような入口の関数がそれらを決まった順で呼びます。
 
 ### フロー文書を編集して生成する（--flow）
 
@@ -463,7 +463,7 @@ OpenID Connect のリクエストだけを受け付ける OP に戻すには、`
 Experimental 機能は上記いずれとも別カテゴリで、**既定では無効**です。`--enable` で明示したときだけ生成され、実装は別 package の `@maronn-openid-connect/experimental` にあります。
 
 ```bash
-maronn-oidc generate hono --enable par
+maronn-oidc generate hono --enable token-exchange
 pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
 ```
 
@@ -471,13 +471,13 @@ pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
 
 | 機能名 | 既定 | 内容 | 準拠仕様 |
 |---|---|---|---|
-| `par` | 無効 | Pushed Authorization Requests エンドポイント（`/par`）と認可エンドポイントの `request_uri` 解決 | RFC 9126 |
+| `token-exchange` | 無効 | トークン交換 | RFC 8693 |
 
 API は安定しておらず、破壊的に変更されることがあります。詳細と注意点は [Experimental機能とは](../../experimental/) を参照してください。
 
 ### Extension Features
 
-拡張機能は、OP に任意で足す機能のカテゴリで、**既定では無効**です。`--enable` で明示したときだけ生成します。API が不安定なことを理由に分けた Experimental とは別のカテゴリです。`google-login` の実装は別 package にあり、有効にしたときだけ生成コードから import されます。`dpop` は package を持たず、コードはすべて生成コードの `features/dpop/` に入ります。
+拡張機能は既定では無効です。`--enable` で個別に指定できます。PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。
 
 ```bash
 maronn-oidc generate express --enable google-login
@@ -486,6 +486,11 @@ pnpm add @maronn-openid-connect/core @maronn-openid-connect/google-login
 
 | 機能名 | 既定 | 内容 | 実装 package |
 |---|---|---|---|
+| [`par`](../par/) | 無効 | PAR (RFC 9126) | 生成コード |
+| [`jarm`](../jarm/) | 無効 | JARM | 生成コード |
+| [`jwt-introspection-response`](../jwt-introspection-response/) | 無効 | JWT 形式の照会応答 (RFC 9701) | 生成コード |
+| [`dynamic-client-registration`](../dynamic-client-registration/) | 無効 | 動的クライアント登録 (RFC 7591) | 生成コード |
+| [`ciba`](../ciba/) | 無効 | CIBA Core 1.0 | 生成コード |
 | `google-login` | 無効 | ログイン画面に「Google でログイン」（Sign in with Google、redirect mode）を追加し、Google が ID トークンを POST する `POST /login/google` を生成する。検証は Google 公式の `google-auth-library` に委ねる | `@maronn-openid-connect/google-login`（Node.js 22 以上限定） |
 | `dpop` | 無効 | DPoP（RFC 9449）。トークンエンドポイントが `DPoP` ヘッダーの DPoP proof を検査し、アクセストークン（パブリッククライアントにはリフレッシュトークンも）をその鍵に束縛する（`token_type` は `DPoP`）。UserInfo エンドポイントは、束縛したトークンを `Authorization: DPoP` と同じ鍵の DPoP proof でだけ受け付ける。認可リクエストの `dpop_jkt` と、`par` を有効にしたときの PAR のリクエストの DPoP proof の鍵は、認可コードを鍵に束縛する。`dpop_bound_access_tokens` を登録したクライアントには、どのトークンリクエストにも DPoP proof を求める（`dynamic-client-registration` を有効にすると、`POST /register` でも登録できる）。`dpopNonceRequiredAtAuthorizationServer` と `dpopNonceRequiredAtResourceServer` で、サーバーが発行する nonce（`DPoP-Nonce`）を DPoP proof に求められる | なし（生成コードの `features/dpop/`。Web Crypto だけで動き、エッジランタイムでも動く） |
 | `mtls` | 無効 | mTLS（RFC 8705）の証明書束縛のアクセストークンと、証明書によるクライアント認証（`self_signed_tls_client_auth` と `tls_client_auth`）。OP の前の TLS 終端が `Client-Cert` ヘッダー（RFC 9440）で渡すクライアント証明書を読み、`tlsClientCertificateBoundAccessTokens: true` で登録したクライアントのアクセストークンをその証明書に束縛する（`cnf` の `x5t#S256`、`token_type` は `Bearer`）。UserInfo エンドポイントは、束縛したトークンを同じ証明書のリクエストにだけ使わせる。Discovery に `tls_client_certificate_bound_access_tokens` と、設定した `mtls_endpoint_aliases` を出す。クライアントを認証するエンドポイントは、`tokenEndpointAuthMethods` に `self_signed_tls_client_auth` を登録したクライアントを、リクエストの証明書と、クライアントが登録した証明書（鍵の `x5c`）を比べて認証する。`tls_client_auth` を登録したクライアントは、チェーンを検証済みと伝えられた証明書の SAN を、登録した主体（`tlsClientAuthSanDns` などのどれか一つ）と比べて認証する。[前段で検証した証明書だけを受け取る設定](../mtls/)で `certificatePolicy.trustVerifiedClientCert` を有効にする。主体の DN での登録には対応していない。OP は TLS を終端せず、証明書を検証しない | なし。生成コードの `features/mtls/` にすべて入る |
@@ -1126,7 +1131,7 @@ Sign in with Google のユーザーはパスワードを持たず、Google の `
 `cnf` を落とすストアでは、鍵に束縛した認可コードとリフレッシュトークンが DPoP proof 無しで使え、鍵に束縛したアクセストークンが Bearer トークンとして通ります。
 `stores.ts` を書き直すときも、自前の `ProviderStores` を使うときも同じです。
 
-実験的機能（PAR、Device Authorization Grant、CIBA、Dynamic Client Registration）のストアは、`--db` を付けても `features/<feature-id>/store.ts`（Next.js は `_oidc-provider/features/<feature-id>/store.ts`）のメモリ上の実装のままです。
+PAR、Device Authorization Grant、CIBA、動的クライアント登録のストアは、`--db` を付けても `features/<feature-id>/store.ts`（Next.js は `_oidc-provider/features/<feature-id>/store.ts`）のメモリ上の実装のままです。
 
 ## After Generation
 

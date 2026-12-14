@@ -1,5 +1,5 @@
 /**
- * EXPERIMENTAL — CIBA login transaction binding cookie (CIBA Core 1.0; the
+ * CIBA login transaction binding cookie (CIBA Core 1.0; the
  * authentication device UI itself is outside the spec's scope, §7.1).
  *
  * Why this exists: a successful login on /ciba/login establishes an OP session,

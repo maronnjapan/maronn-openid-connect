@@ -1,7 +1,5 @@
-import {
-  CibaVerificationError,
-  createInMemoryCibaAuthenticationRequestStore,
-} from '@maronn-openid-connect/experimental/ciba';
+import { CibaVerificationError } from '../../errors.js';
+import { createInMemoryCibaAuthenticationRequestStore } from '../../request-store.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingCibaRecord } from '../../../../../test-support/browser-flows.js';
 import { listPendingRequests, remainingSeconds, verificationFailure } from './outcome.js';

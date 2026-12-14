@@ -1,7 +1,7 @@
 import {
   buildPushedAuthorizationResponse,
   createPushedAuthorizationRecord,
-} from '@maronn-openid-connect/experimental/par';
+} from '../../../par-request.js';
 import type { ParEndpointResponse } from '../response.js';
 import { parConfig } from '../../../config.js';
 import { step } from '../../../../../endpoints/step.js';

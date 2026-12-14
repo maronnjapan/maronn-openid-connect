@@ -320,7 +320,7 @@ tokenApp.post('/', async (c) => {
 });
 ```
 
-画面のエンドポイント以外（`/authorize`、`/token`、`/userinfo`、`/introspect`、`/revoke`、Discovery、JWKS、RFC 8414 のメタデータ、experimental の `/par`、`/register`、`/device_authorization`、`/backchannel_authentication`）は、この「関数を順に呼ぶ」形で生成され、`--flow` でステップを並べ替えられる。画面のエンドポイント（`/login`、`/login/google`、`/consent`、`/device`、`/ciba`、`/logout`）も箱ごとに関数を持つが、GET と POST の流れが順番を決めているため、入口の関数（`prepareLogin()` / `submitLogin()` など。`device`、`ciba`、`logout` は `page.tsx` のハンドラー）がそれらを決まった順で呼ぶ。
+画面のエンドポイント以外（`/authorize`、`/token`、`/userinfo`、`/introspect`、`/revoke`、Discovery、JWKS、RFC 8414 のメタデータ、追加の `/par`、`/register`、`/device_authorization`、`/backchannel_authentication`）は、この「関数を順に呼ぶ」形で生成され、`--flow` でステップを並べ替えられる。画面のエンドポイント（`/login`、`/login/google`、`/consent`、`/device`、`/ciba`、`/logout`）も箱ごとに関数を持つが、GET と POST の流れが順番を決めているため、入口の関数（`prepareLogin()` / `submitLogin()` など。`device`、`ciba`、`logout` は `page.tsx` のハンドラー）がそれらを決まった順で呼ぶ。
 
 ### フロー文書を編集して生成する（--flow）
 
@@ -611,9 +611,15 @@ Hono・Express・Fastify では `createApp()` / `applyOidc()` の `config` に�
 FAPI 2.0 Security Profile の認可サーバーには、このほかに PAR の必須化（`par` の `requirePushedAuthorizationRequests`）、DPoP か mTLS、ES256 か PS256 の署名鍵、60 秒以下の認可コード（`authorizationCodeTtl`）、ローテーションなしのリフレッシュトークン（`refreshTokenRotationEnabled: false`）が要る。
 それぞれの振る舞いと、あわせて要る設定は [FAPI 2.0 Security Profile の設定のガイド](../../docs/library-document/src/content/docs/guides/fapi-2-0.md) を参照。
 
-### 拡張機能（--enable google-login / dpop / mtls）
+### 拡張機能
 
-拡張機能は、OP に任意で足す機能のカテゴリで、既定では無効。`--enable` で名前を挙げたときだけ生成する。実験的機能（`@maronn-openid-connect/experimental`）と違い、API が不安定なことを理由に分けたものではない。
+拡張機能は既定では無効。`--enable` で個別に選べる。
+
+PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。
+旧版の `@maronn-openid-connect/experimental` で提供していた `/par`、`/jarm`、`/jwt-introspection-response`、`/dynamic-client-registration`、`/ciba` の公開を終了しました。旧版の生成物や直接の import がある場合は、移行が済むまで使用中のバージョンを固定してください。新しい CLI で同じ機能を別のディレクトリに生成し、設定と独自の変更を移してから切り替えてください。
+
+`--fapi2` は `par` と `jwt-introspection-response` を有効にし、`jarm` は指定時だけ有効にする。通常の生成ではこの3機能のほか、`dynamic-client-registration` と `ciba` も個別に選べる。
+
 `google-login` はログイン手段を足す。core が意図して持たないもの（上流の ID プロバイダーと、その公式クライアントライブラリ）を取り込むので、実装は専用の package にあり、有効にしたときだけ import される。
 `dpop` は DPoP（RFC 9449）を足す。package を持たず、コードはすべて生成コードの `features/dpop/`（Next.js は `_oidc-provider/features/dpop/`）に入る。
 `mtls` は mTLS（RFC 8705）の証明書束縛のアクセストークンと、自己署名証明書によるクライアント認証を足す。package を持たず、コードはすべて生成コードの `features/mtls/`（Next.js は `_oidc-provider/features/mtls/`）に入る。
@@ -751,7 +757,7 @@ Next.js の生成物では、`_oidc-provider/provider.ts` の `acrResolver` が�
 ## クライアント認証の方式
 
 生成 OP は、client_secret_basic、client_secret_post、private_key_jwt（OIDC Core 1.0 §9）と、public client の `none` を受け付ける。
-`--enable mtls` を付けた生成 OP は、self_signed_tls_client_auth（RFC 8705 §2.2）と tls_client_auth（§2.1）も受け付ける（[拡張機能](#拡張機能--enable-google-login--dpop--mtls)）。
+`--enable mtls` を付けた生成 OP は、self_signed_tls_client_auth（RFC 8705 §2.2）と tls_client_auth（§2.1）も受け付ける（[拡張機能](#拡張機能)）。
 1 つのクライアントに、client_secret_basic と client_secret_post の両方を登録できる。
 登録する方式は、クライアントの `tokenEndpointAuthMethods`（core の `TokenClientInfo`）に一覧で書く。
 省略すると RFC 7591 §2 の既定どおり `['client_secret_basic']` になり、`['none']` は public client を表す。
@@ -1162,7 +1168,7 @@ Sign in with Google のユーザーはパスワードを持たず、Google の `
 `cnf` を落とすストアでは、鍵に束縛した認可コードとリフレッシュトークンが DPoP proof 無しで使え、証明書に束縛したリフレッシュトークンが証明書無しで使え、鍵や証明書に束縛したアクセストークンが束縛の無いトークンとして通る。
 `stores.ts` を書き直すときも、自前の `ProviderStores` を使うときも同じである。
 
-実験的機能（PAR、Device Authorization Grant、CIBA、Dynamic Client Registration）のストアは、`--db` を付けてもメモリのままである（`features/<id>/store.ts`。Next.js は `_oidc-provider/features/<id>/store.ts`）。
+PAR、Device Authorization Grant、CIBA、動的クライアント登録のストアは、`--db` を付けてもメモリのままである（`features/<id>/store.ts`。Next.js は `_oidc-provider/features/<id>/store.ts`）。
 
 ## 生成後のセットアップ
 

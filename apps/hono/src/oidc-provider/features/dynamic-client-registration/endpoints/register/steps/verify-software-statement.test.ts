@@ -1,4 +1,4 @@
-import { ClientRegistrationError } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import { ClientRegistrationError } from '../../../registration-error.js';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../../../test-support/context.js';
 import { resolveRegistrationMetadata } from './verify-software-statement.js';

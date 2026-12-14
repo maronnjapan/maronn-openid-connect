@@ -4,7 +4,7 @@ import {
   PushedRequestUriError,
   assertPushedRequestUsed,
   resolvePushedRequestUri,
-} from '@maronn-openid-connect/experimental/par';
+} from '../resolve-request-uri.js';
 import { restoreResponseMode } from '../../../endpoints/authorize/response-mode.js';
 import { parConfig } from '../config.js';
 import { type AuthorizationRequestInput, isAuthorizationRequestParams } from '../../../endpoints/authorize/outcome.js';
@@ -37,7 +37,6 @@ export const meta = step({
  * 展開できなければ OP でエラーを表示する。`redirectErrorsToRegisteredUri` を有効にした場合だけ、
  * 登録情報から確定できた HTTPS の戻り先にもエラーを返す。
  *
- * 実験的な機能である。
  *
  * @spec RFC 9126 §4
  * @spec RFC 9126 §5

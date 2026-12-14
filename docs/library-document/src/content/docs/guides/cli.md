@@ -168,7 +168,8 @@ src/app/
 ├── consent/not-found.tsx / consent/error.tsx  # 同意画面の not-found / error（ログイン画面と同じ役割）
 ├── oidc-error/page.tsx             # クライアントへ返してはいけないエラーの表示先
 ├── (introspection)/introspect/route.ts / endpoint.ts  # POST /introspect（introspection 有効時）
-└── (revocation)/revoke/route.ts / endpoint.ts         # POST /revoke（revocation 有効時）
+├── (revocation)/revoke/route.ts / endpoint.ts         # POST /revoke（revocation 有効時）
+└── (oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.ts / endpoint.ts  # GET /.well-known/oauth-authorization-server（oauth-authorization-server-metadata 有効時）
 ```
 
 各 `route.ts` は `GET` / `POST` / `OPTIONS` などの HTTP メソッドを自分で export します。ログイン画面と同意画面は React のページなので、見た目は `page.tsx` を書き換えます。フォームを受けるのは Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）で、判断は `login/pipeline.ts` と `consent/pipeline.ts` が呼ぶステップにあります。Server Action ではなく Route Handler にしているのは、Cookie を付けたリダイレクトと、`form_post` の認可レスポンス（HTML のページ）を返すためです。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要があります。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は各ディレクトリの `screens.ts`）として生成します。
@@ -295,6 +296,7 @@ maronn-oidc graph --flow op-flow.json --detail steps --endpoint token
 flowchart LR
   subgraph metadata["メタデータ"]
     discovery["GET /.well-known/openid-configuration<br/>ディスカバリー"]
+    authorization_server_metadata["GET /.well-known/oauth-authorization-server<br/>認可サーバーのメタデータ"]
     jwks["GET /.well-known/jwks.json<br/>JWKS"]
   end
   subgraph authorization_code["認可コードフロー"]
@@ -344,7 +346,7 @@ tokenApp.post('/', async (c) => {
 });
 ```
 
-API のエンドポイント（`/authorize`、`/token`、`/userinfo`、`/introspect`、`/revoke`、Discovery、JWKS、experimental の `/par`、`/register`、`/device_authorization`、`/backchannel_authentication`）は、この「関数を順に呼ぶ」形で生成されます。画面のエンドポイント（`/login`、`/login/google`、`/consent`、`/device`、`/ciba`、`/logout`）も箱ごとに関数を持ちますが、GET と POST の流れが順番を決めているため、`prepareLogin()` / `submitLogin()` のような入口の関数がそれらを決まった順で呼びます。
+API のエンドポイント（`/authorize`、`/token`、`/userinfo`、`/introspect`、`/revoke`、Discovery、JWKS、RFC 8414 のメタデータ、experimental の `/par`、`/register`、`/device_authorization`、`/backchannel_authentication`）は、この「関数を順に呼ぶ」形で生成されます。画面のエンドポイント（`/login`、`/login/google`、`/consent`、`/device`、`/ciba`、`/logout`）も箱ごとに関数を持ちますが、GET と POST の流れが順番を決めているため、`prepareLogin()` / `submitLogin()` のような入口の関数がそれらを決まった順で呼びます。
 
 ### フロー文書を編集して生成する（--flow）
 
@@ -439,6 +441,7 @@ maronn-oidc generate express --disable pkce
 | `form-post-response-mode` | 有効 | `response_mode=form_post`（OAuth 2.0 Form Post Response Mode）を解釈せず、認可レスポンスを従来どおりリダイレクト URI のクエリで返す。discovery の `response_modes_supported` から `form_post` を除く |
 | `implicit-flow` | 有効 | `response_type=id_token token` と `id_token`（OIDC Core 1.0 §3.2 の Implicit Flow）を `unsupported_response_type` で拒否し、`response_type=code` だけに答える。discovery の `response_types_supported` からこの 2 つを、`response_modes_supported` から `fragment` を、`grant_types_supported` から `implicit` を除く。`hybrid-flow` が必要とする機能なので、外すときは `hybrid-flow` も一緒に `--disable` に指定する |
 | `hybrid-flow` | 有効 | `response_type=code id_token`、`code token`、`code id_token token`（OIDC Core 1.0 §3.3 の Hybrid Flow）を `unsupported_response_type` で拒否する。discovery の `response_types_supported` からこの 3 つを、`claims_supported` から `c_hash` を除く。有効なときは、認可エンドポイントが認可コードと一緒に ID Token と Access Token の一方または両方をフラグメントで返し、認可コードは Authorization Code Flow と同じくトークンエンドポイントで交換する。`implicit-flow` のフラグメント応答とトークン発行を使うので、`implicit-flow` を有効にしたまま使う |
+| `oauth-authorization-server-metadata` | 有効 | RFC 8414 の認可サーバーのメタデータのエンドポイント（`/.well-known/oauth-authorization-server`）を生成しない。有効なときは、`/.well-known/openid-configuration` と同じステップで組み立てた同じ文書を、同じ応答（200、`Cache-Control: public, max-age=3600`、CORS `*`）で返す。パスは `openid-configuration` と同じくオリジンの直下で、パスを含む issuer に合わせたパス（RFC 8414 §3）には置かない。RFC 8414 だけを読むクライアント（MCP のクライアントなど）が、OIDC Discovery を読まずに発行者とトークンエンドポイントを見つけられる |
 
 Basic OP に必須の機能（authorize / token / userinfo / discovery / jwks / login / consent）はトグル対象外で、常に生成されます。
 未知の機能名や、同じ機能を `--enable` と `--disable` の両方に指定した場合はエラーになります。

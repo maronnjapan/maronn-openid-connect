@@ -59,6 +59,7 @@ export const FEATURE_REGISTRY: readonly FeatureEntry[] = [
   { id: 'form-post-response-mode', tier: 'stable', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'response_mode=form_post（OAuth 2.0 Form Post Response Mode）' },
   { id: 'implicit-flow', tier: 'stable', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'インプリシットフロー: response_type=id_token token / id_token（OIDC Core 1.0 §3.2）' },
   { id: 'hybrid-flow', tier: 'stable', requires: ['implicit-flow'], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'ハイブリッドフロー: response_type=code id_token / code token / code id_token token（OIDC Core 1.0 §3.3）', requiresReason: 'the Hybrid Flow answers in the fragment response mode and issues its tokens with the code of the implicit-flow feature, which is not generated when implicit-flow is disabled' },
+  { id: 'oauth-authorization-server-metadata', tier: 'stable', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '認可サーバーのメタデータ（RFC 8414）: /.well-known/oauth-authorization-server で openid-configuration と同じ文書を返す' },
   { id: 'par', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'プッシュされた認可リクエスト（PAR、RFC 9126）' },
   { id: 'token-exchange', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'トークン交換（OAuth 2.0 Token Exchange、RFC 8693）' },
   { id: 'jarm', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '署名付きの認可レスポンス（JARM、response_mode=query.jwt）' },
@@ -129,6 +130,7 @@ export const AVAILABLE_FEATURES = [
   'form-post-response-mode',
   'implicit-flow',
   'hybrid-flow',
+  'oauth-authorization-server-metadata',
 ] as const;
 
 export type FeatureName = (typeof AVAILABLE_FEATURES)[number];
@@ -284,6 +286,12 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   (§3.3.2.11). Discovery advertises the three response types and `c_hash`.
  *   Requires implicit-flow, whose fragment response mode and token issuance
  *   it uses. When false, those response types are `unsupported_response_type`.
+ * - oauthAuthorizationServerMetadata: when true (the default), the OP also
+ *   serves GET /.well-known/oauth-authorization-server (RFC 8414 §3), at the
+ *   root of the origin like /.well-known/openid-configuration, with the same
+ *   document (OIDC Discovery members included, which RFC 8414 §2 allows),
+ *   minus the array members of zero elements (§3.2), and CORS '*'. When
+ *   false, only /.well-known/openid-configuration is served.
  * - par: experimental, disabled by default. When true, the PAR endpoint
  *   (RFC 9126) is generated and the authorization endpoint resolves URN-form
  *   `request_uri` values through `@maronn-openid-connect/experimental/par`.
@@ -427,6 +435,7 @@ export interface OidcFeatureConfig {
   formPostResponseMode: boolean;
   implicitFlow: boolean;
   hybridFlow: boolean;
+  oauthAuthorizationServerMetadata: boolean;
   par: boolean;
   tokenExchange: boolean;
   jarm: boolean;
@@ -453,6 +462,7 @@ const FEATURE_KEYS: Record<FeatureName, keyof OidcFeatureConfig> = {
   'form-post-response-mode': 'formPostResponseMode',
   'implicit-flow': 'implicitFlow',
   'hybrid-flow': 'hybridFlow',
+  'oauth-authorization-server-metadata': 'oauthAuthorizationServerMetadata',
 };
 
 /** Mapping from CLI experimental feature names to OidcFeatureConfig keys. */
@@ -490,6 +500,7 @@ export const DEFAULT_FEATURES: OidcFeatureConfig = {
   formPostResponseMode: true,
   implicitFlow: true,
   hybridFlow: true,
+  oauthAuthorizationServerMetadata: true,
   par: false,
   tokenExchange: false,
   jarm: false,

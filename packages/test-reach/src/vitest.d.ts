@@ -24,7 +24,7 @@ export type TestReportsConfig = Pick<InlineConfig, 'includeTaskLocation' | 'repo
 export declare function testReports(options: TestReportsOptions): TestReportsConfig;
 
 /**
- * The instrumenter of a measured run: Istanbul's, with the options Vitest's provider gives its own, but keeping
- * the input source map on the coverage of each file, which the setup file and the recorder read in the workers.
+ * The Istanbul instrumenter of a measured run: Vitest's own, except that each file coverage keeps the input source
+ * map, which the setup file maps the positions of the counters back with.
  */
-export declare function sourceMappedInstrumenter(options: InstrumenterOptions): CoverageInstrumenter;
+export declare function reachInstrumenter(options: InstrumenterOptions): CoverageInstrumenter;

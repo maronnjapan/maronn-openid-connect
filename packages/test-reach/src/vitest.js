@@ -8,11 +8,9 @@
  * - Reach (MARONN_REACH=1, for a package that names the roots it reaches):
  *   the Istanbul coverage of those roots, its lcov (coverage/vitest/<name>/lcov.info),
  *   and a setup file that takes the functions each test ran from the counters,
- *   which the reporter writes as reach/vitest-<name>.jsonl. The setup file
- *   runs in the workers, where the only way back from the positions Istanbul
- *   gives (in the code Vite transformed) to the lines of the source is the
- *   input source map on each file coverage, so the run instruments with an
- *   instrumenter that keeps it (sourceMappedInstrumenter).
+ *   which the reporter writes as reach/vitest-<name>.jsonl. The coverage is
+ *   instrumented by reachInstrumenter, so that the counters in the workers
+ *   carry the input source map the setup file maps their positions back with.
  * - Exchanges (with the reach, for a package that names the setup file of its
  *   recorder): that setup file after the one of the reach, and the HTTP
  *   exchanges of each test (exchanges.js), which the reporter writes as
@@ -71,25 +69,26 @@ function packageName(directory) {
 }
 
 /**
- * The instrumenter of a measured run: Istanbul's own, with the options
- * Vitest's provider gives it, except that it keeps the input source map (from
- * the code Vite transformed back to the original source) on the coverage of
- * each file. Since Vitest 5.1.2 the provider leaves that map out of the
- * instrumented code and keeps it in the main process; the setup file and the
- * recorder read the counters in the workers and need it there, or every
- * position they write is a line of the transformed code (above the line of
- * the source by the comments and the types Vite dropped before it).
- * @param {import('vitest/node').InstrumenterOptions} options The runtime options Vitest gives a custom instrumenter.
+ * The Istanbul instrumenter of a measured run: the one Vitest's istanbul
+ * provider makes, with its options, except that each file coverage keeps the
+ * input source map (the code Vite transformed → the original source). The
+ * provider's own sets `inputSourceMap: false` and keeps the maps in the main
+ * process for the lcov, so the counters a worker reads would carry none, and
+ * the setup file (vitest-setup.js) and the recorder (exchanges.js) would read
+ * lines of the transformed code: Vite's printer drops blank lines and joins
+ * the lines of an import, so a function lands lines above its declaration.
+ * The lcov is the same either way: Istanbul maps it with this same map.
+ * @param {import('vitest/node').InstrumenterOptions} options The options the provider gives every instrumenter.
  * @returns {import('vitest/node').CoverageInstrumenter}
  */
-export function sourceMappedInstrumenter(options) {
+export function reachInstrumenter(options) {
   return createInstrumenter({
     produceSourceMap: true,
     autoWrap: false,
     esModules: true,
     compact: false,
     ignoreLines: true,
-    // Vite combines the map of the instrumentation with the maps before it.
+    // The provider returns the map of the instrumentation alone; Vite combines it with the maps before.
     combineSourceMaps: false,
     ...options,
     inputSourceMap: true,
@@ -142,7 +141,7 @@ export function testReports({ root, name, roots = [], exchanges, env = process.e
           coverage: {
             enabled: true,
             provider: 'istanbul',
-            instrumenter: sourceMappedInstrumenter,
+            instrumenter: reachInstrumenter,
             // Relative to the package, `../` for the roots of the other
             // packages (apps/hono's tests run core's sources through an alias).
             include: roots.map((path) => `${relative(packageRoot, resolve(repository, path)) || '.'}/**/*.{js,jsx,ts,tsx,mjs,mts}`),

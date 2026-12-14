@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { rs256Key } from '../../../../test-support/keys.js';
 import { es256Key } from '../../../../test-support/screens.js';
-import { createProviderConfig } from '../../../config.js';
+import { createProviderConfig, type ProviderConfig } from '../../../config.js';
 import { buildDiscoveryMetadata } from './build-metadata.js';
 
 const ISSUER = 'https://op.example.com';
 
-async function metadataFor(input: { userinfoSigningAlgValues?: string[] } = {}) {
-  const deps = { config: createProviderConfig({ issuer: ISSUER }) };
+async function metadataFor(
+  input: { userinfoSigningAlgValues?: string[]; config?: Partial<ProviderConfig> } = {},
+) {
+  const deps = { config: createProviderConfig({ issuer: ISSUER, ...input.config }) };
   return buildDiscoveryMetadata(deps, {
     idTokenSigningKeys: [(await rs256Key()).privateKey, (await es256Key()).privateKey],
     userinfoSigningAlgValues: input.userinfoSigningAlgValues ?? ['RS256'],
@@ -127,6 +129,17 @@ describe('buildDiscoveryMetadata', () => {
       expect(await metadataFor({ userinfoSigningAlgValues: [] })).not.toHaveProperty(
         'userinfo_signing_alg_values_supported',
       );
+    });
+
+    // OIDC Discovery 1.0 §4.2 / RFC 8414 §3.2: claims with zero elements MUST be
+    // omitted, the arrays the features contribute from the configuration included.
+    it('should omit an array of zero elements that a feature contributes', async () => {
+      const metadata = await metadataFor({
+        config: { requestObjectSigningAlgValuesSupported: [], allowUnsignedRequestObject: false },
+      });
+
+      expect(metadata).not.toHaveProperty('request_object_signing_alg_values_supported');
+      expect(metadata.request_parameter_supported).toBe(true);
     });
   });
 

@@ -10,7 +10,7 @@
  * It also checks the reach against the sources: a function Istanbul names is
  * written at the line of its name, so that line of the source has the name.
  * When it does not, the positions were not taken back to the original source
- * (see sourceMappedInstrumenter in vitest.js), the map would join the tests to
+ * (see reachInstrumenter in vitest.js), the map would join the tests to
  * the wrong functions, and the run fails at its end (misplacedFunctions).
  */
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

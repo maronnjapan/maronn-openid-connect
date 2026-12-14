@@ -4,7 +4,9 @@
  * each test runs (vitest-setup.js) and the recorder for what ran while the
  * app answered a request (exchanges.js). Istanbul gives positions in the code
  * Vite transformed; the input source map it keeps on each file coverage takes
- * them back to the original source.
+ * them back to the original source (Vitest's provider keeps none in the
+ * workers: the instrumenter testReports gives it, reachInstrumenter in
+ * vitest.js, does).
  *
  * It imports only source-map.js, neither node:fs nor node:path, so it runs in
  * the edge-runtime environment of the workers as well as in Node.

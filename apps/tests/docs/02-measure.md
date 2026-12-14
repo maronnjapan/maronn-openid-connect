@@ -307,7 +307,7 @@ flowchart LR
 |---|---|
 | `enabled` | `true` |
 | `provider` | `'istanbul'` |
-| `instrumenter` | `sourceMappedInstrumenter`（下の「入力のソースマップを残す計数の入れ方」） |
+| `instrumenter` | `reachInstrumenter`（下の「入力のソースマップを残す計数の入れ方」） |
 | `include` | `roots` のディレクトリごとの `<パッケージからの相対パス>/**/*.{js,jsx,ts,tsx,mjs,mts}`（相対パスが空なら `.`） |
 | `exclude` | `**/node_modules/**`、`**/dist/**`、`**/*.d.ts`、`**/*.test.*`、`**/*.spec.*`、`**/test-helpers.ts`、`**/test-support/**` |
 | `allowExternal` | `true`（`../core/src` のような、パッケージの外のディレクトリも含める） |
@@ -323,7 +323,7 @@ setup ファイルと記録はワーカーの中で計数を読むので、元�
 Vitest 5.1.2 の istanbul のプロバイダーは、入力のソースマップを計数のオブジェクトに入れず（`createInstrumenter` の `inputSourceMap: false`）、本体のプロセスに持つ。
 そのままでは、ワーカーが書く位置は変換後のコードの行になる。Vite が落としたコメントと型の行の分だけ、元の行より小さくなる。
 
-そこで計るときは、`coverage.instrumenter` に `sourceMappedInstrumenter` を渡す。
+そこで計るときは、`coverage.instrumenter` に `reachInstrumenter` を渡す。
 `@vitest/istanbul-lib-instrument` の `createInstrumenter` を、プロバイダーが自分の計数に使うのと同じオプション（`produceSourceMap: true`、`autoWrap: false`、`esModules: true`、`compact: false`、`ignoreLines: true`、`combineSourceMaps: false`）と、Vitest が渡す実行時のオプション（計数を置くグローバルなど）で呼び、`inputSourceMap` だけを `true` にする。
 `packages/test-reach` は、そのために `@vitest/istanbul-lib-instrument` を devDependency に持つ。
 
@@ -354,7 +354,7 @@ Vitest は、変換したモジュールをディスク（`node_modules/.vitest-
 
 実装：
 
-- `packages/test-reach/src/vitest.js`：`testReports`、`sourceMappedInstrumenter`、`packageDirectory`、`workspaceRoot`、`packageName`
+- `packages/test-reach/src/vitest.js`：`testReports`、`reachInstrumenter`、`packageDirectory`、`workspaceRoot`、`packageName`
 - `packages/*/vitest.config.ts`
 - `apps/*/vitest.config.ts`
 - `packages/test-reach/vitest.config.js`

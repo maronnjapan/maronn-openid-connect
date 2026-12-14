@@ -224,3 +224,4 @@ Next.js の雛形は、同じファイル `apps/nextjs/src/app/_oidc-provider/co
 - PR #305 で、設定 `requireConfidentialClients`、`confidential-clients.ts`、`rejectPublicClient()` を足した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 4 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
 - 2026-12-12 に、実験的な機能 `wag-draft-02`（PR #304）の入った main を PR #305 に取り込んだ。クライアントの認証の無い WAG のリクエストにはこの設定が効かないことを、「実装」と「判断してほしいこと」に書いた。実装は変えていない。
+- PR #313 で、文章の書き方の規則（`skills/japanese-writing`）に合わせて、「1 つの帰結があります」を「次のことが起きます」に言い換えた。実装は変えていない。

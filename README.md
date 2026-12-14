@@ -18,12 +18,12 @@ IDaaSや有名
 対象は PoC 開発者と、本番導入を見据える開発者です。
 学習者への手厚いサポートは主目的としません。
 
-### 差別化の3軸
+### ほかのライブラリと違う点
 
-| 軸 | 内容 |
+| 観点 | 内容 |
 |---|---|
 | **Speed** | 新しい OIDC/OAuth 仕様が出たとき、早期に実装して追随する |
-| **Fidelity** | Conformance 準拠を信頼性のシグナルとして維持する |
+| **Fidelity** | Conformance テストに通る状態を保ち、仕様どおりに動くことを示す |
 | **Portability** | Web 標準 API だけを使用し、JavaScript が動く環境で動作させる |
 
 ### リリース方針
@@ -43,10 +43,10 @@ ID Token の生成、認可エンドポイント、トークンエンドポイ�
 
 OpenID Connect 関連機能をプロジェクトへ導入する CLI ツールです。
 Authorization Code Flow や OpenID Connect の拡張機能を実行するためのコードを生成します。
-`maronn-oidc graph` は、生成される OP をエンドポイントとステップの図（Mermaid）か JSON のフロー文書として書き出します。
+`maronn-oidc graph` を実行すると、生成される OP が、エンドポイントとステップの図（Mermaid）か JSON のフロー文書として書き出されます。
 フロー文書を編集して `--flow` で渡すと、ステップを消したり並べ替えたりした OP を生成できます。
 既定では無効の機能は、`--enable` で加えます。実験的機能（`packages/experimental`）と拡張機能があります。
-拡張機能のうち `google-login` は専用のパッケージ（`packages/google-login`）を使い、DPoP（RFC 9449）の `dpop` はパッケージを持たず、DPoP のコードをすべて生成コードの `features/dpop/` に書き出します。
+拡張機能のうち `google-login` は専用のパッケージ（`packages/google-login`）を使い、DPoP（RFC 9449）の `dpop` はパッケージを持たず、DPoP のコードはすべて生成コードの `features/dpop/` に書き出されます。
 
 ### packages/google-login
 
@@ -59,17 +59,17 @@ Google が `login_uri` へ POST する ID トークンの検証は Google 公式
 
 CLI が生成コードを抽出する元の、全機能オンの OpenID Provider です。
 private な workspace パッケージで、それぞれ単体で起動できます。
-`apps/hono`（`@maronn-openid-connect/app-hono`）は Hono の OP で、`pnpm --filter @maronn-openid-connect/app-hono dev` で `src/server.ts` がメモリ DB と開発用のクライアントとユーザーを登録して待ち受けます。
+`apps/hono`（`@maronn-openid-connect/app-hono`）は Hono の OP で、`pnpm --filter @maronn-openid-connect/app-hono dev` を実行すると、`src/server.ts` でメモリ DB に開発用のクライアントとユーザーが登録され、リクエストの待ち受けが始まります。
 
 `src/oidc-provider/` が CLI の抽出範囲です。
 エンドポイントは `endpoints/<endpoint>/pipeline.ts` に `// [step-id]` 付きの呼び出し列を持ち、ステップは `steps/<id>.ts` に一つずつ置いて `meta` で自分を記述します。
 機能は `features/<id>/` のディレクトリで、`feature.ts` がフック（routes、discovery、context など）で base への差し込み先を宣言します。
 有効な機能は `features/enabled.ts` が列挙し、DB は `db/memory/`、`db/sql/`、`db/kv/` が同じ export 名で `db/index.ts` から選ばれます。
 
-`apps/nextjs`（`@maronn-openid-connect/app-nextjs`）は Next.js（App Router）の OP で、`pnpm --filter @maronn-openid-connect/app-nextjs dev` で `next dev` が起動し、`src/instrumentation.ts` が開発用のクライアントとユーザーを登録します。
+`apps/nextjs`（`@maronn-openid-connect/app-nextjs`）は Next.js（App Router）の OP で、`pnpm --filter @maronn-openid-connect/app-nextjs dev` を実行すると `next dev` が起動し、`src/instrumentation.ts` で開発用のクライアントとユーザーが登録されます。
 `src/app/` が CLI の抽出範囲で、App Router の作法のまま書いています。
-機能のルートはその機能の route group `(<feature-id>)/` に、ステップと機能のロジックは `_oidc-provider/endpoints/` と `_oidc-provider/features/<id>/` に置き、`_oidc-provider/features/enabled.ts` が有効な機能を列挙します。
-`_oidc-provider/` の下のステップとその下のファイルは、apps/hono の同じ相対パスのファイルと同じ内容です（`pnpm run lint` が確かめます）。
+機能のルートはその機能の route group `(<feature-id>)/` に、ステップと機能のロジックは `_oidc-provider/endpoints/` と `_oidc-provider/features/<id>/` に置き、有効な機能は `_oidc-provider/features/enabled.ts` に並べます。
+`_oidc-provider/` の下のステップとその下のファイルは、apps/hono の同じ相対パスのファイルと同じ内容です（`pnpm run lint` で確かめられます）。
 所有者付きブロックを持つ `route.ts`（ログインと同意は `pipeline.ts`）の隣には、ステップの一覧を書いた `endpoint.ts` を置きます。
 DB は apps/hono と同じ `_oidc-provider/db/{memory,sql,kv}/` で、このアプリは `--db kv`（ローカルは node:sqlite）で動きます。
 
@@ -77,45 +77,45 @@ DB は apps/hono と同じ `_oidc-provider/db/{memory,sql,kv}/` で、このア�
 OP 以外の役割（クライアントやリソースサーバー）は置きません。
 
 例外が `apps/map`（`@maronn-openid-connect/map`）で、これは OP ではなく、生成される OP の地図を見るページです。
-フレームワークと機能を切り替えると、その構成のエンドポイントの処理を字下げした行で表示し、呼び出しをその場で開いて下の関数までたどれます。
+フレームワークと機能を切り替えると、その構成のエンドポイントの処理が字下げした行で表示され、呼び出しをその場で開いて下の関数までたどれます。
 分岐ごとに進む側を選ぶと、その道筋で通らない行が灰色になります（行は消えません）。
 `/token` なら「refresh_token グラントを検証する」のような、よく使う選択も並びます。
-「▶ フローで見る」は、エンドポイントや関数を Mermaid のようなフローチャート（開始、ステップの箱、判断のひし形、ラベル付きの矢印、終わりと失敗の端）で描き、選んだ道筋をリクエストが通る順に、流れる矢印で再生します。
-左では、目的（ケース）を選ぶとそのリクエストを地図の OP で準備し、書き換えて実行すると、OP が実際に動かした順の記録から、そのリクエストが通った道筋を再生します。
-地図の OP は、`apps/hono` のサーバーアプリ（全機能オン）を地図と同じ Worker にデプロイしたもの（`packages/live-op`）で、地図のページと同じオリジンで OP のパス（`/authorize`、`/token` など）に答えます。
-読者ごとのワークスペース（Cloudflare では Durable Object）が状態をリクエストの間で保つので、使った認可コードは使ったまま、ログインしたセッションはログインしたままで、ブラウザのタブや curl から送ったリクエストも地図で開けます。
-処理の流れは、ビルド時に `packages/map-analysis` が TypeScript のコンパイラで読みます（React + Vite のページを Cloudflare Workers に静的アセットとして置き、同じ Worker が地図の OP を動かす）。
-`pnpm run build:map` でビルドし、PR ごとに `ci.yml` の `map` ジョブ（テストの後）がプレビューを発行します。
-テストは地図とは別の画面（`apps/tests`、地図の URL の `/tests/`）に、エンドポイントとステップごとのテストケース、そのテストのコード、ユニットテストの無いステップ、PR のテストの差分を表示します（データは地図のビルドが `packages/test-catalog` で作ります）。
+「▶ フローで見る」を押すと、エンドポイントや関数が Mermaid のようなフローチャート（開始、ステップの箱、判断のひし形、ラベル付きの矢印、終わりと失敗の端）で描かれ、選んだ道筋が、リクエストが通る順に流れる矢印で再生されます。
+左で目的（ケース）を選ぶと、そのリクエストが地図の OP で準備されます。リクエストを書き換えて実行すると、OP が実際に動かした順の記録から、そのリクエストが通った道筋が再生されます。
+地図の OP は、`apps/hono` のサーバーアプリ（全機能オン）を地図と同じ Worker にデプロイしたもの（`packages/live-op`）で、地図のページと同じオリジンの OP のパス（`/authorize`、`/token` など）で動きます。
+読者ごとのワークスペース（Cloudflare では Durable Object）で状態がリクエストの間で保たれるので、使った認可コードは使ったまま、ログインしたセッションはログインしたままで、ブラウザのタブや curl から送ったリクエストも地図で開けます。
+処理の流れは、ビルド時に `packages/map-analysis` で TypeScript のコンパイラを使って読み取られます（React + Vite のページを Cloudflare Workers に静的アセットとして置き、同じ Worker で地図の OP を動かす）。
+地図は `pnpm run build:map` でビルドします。PR ごとに、`ci.yml` の `map` ジョブ（テストの後）でプレビューが発行されます。
+地図とは別の画面（`apps/tests`、地図の URL の `/tests/`）には、エンドポイントとステップごとのテストケース、そのテストのコード、ユニットテストの無いステップ、PR のテストの差分が表示されます（データは、地図のビルドで `packages/test-catalog` を使って作られます）。
 テストの多いエンドポイントは「ケースで確かめる」で、リクエストの道筋ごとに、通るステップのテストと、起こり得る失敗をテストが期待しているかを確かめられます。
-ケースを選ぶと、その道筋を通ったリクエストの例（① リクエスト）、通ったステップと各ステップでの判断・実行した関数（② ステップ）、レスポンス（③ 結果）を上から順に表示します。
-リクエストの例は、API テストを計測して実行したとき（`MARONN_REACH=1`、CI の `test` ジョブ）に記録した実際のやり取りで、送ったテストと、そのコードのうちリクエストを送った行（とその文）を添えます。
-例にするのは、テストのコードのどの行が送ったかが記録の呼び出し履歴から分かるリクエストだけなので、例とテストのコードは必ず一致します。
-テストの詳細の「送ったリクエスト」も、コードから推測したものではなく、計測した実行でそのテストのコードが送ったリクエストを、送った行とともに並べます。
-`apps/tests`（`@maronn-openid-connect/tests`）も OP ではなく、地図のビルドが地図の `dist/tests/` に入れて一緒に配るページです。
+ケースを選ぶと、その道筋を通ったリクエストの例（① リクエスト）、通ったステップと各ステップでの判断・実行した関数（② ステップ）、レスポンス（③ 結果）が上から順に表示されます。
+リクエストの例は、API テストを計測して実行したとき（`MARONN_REACH=1`、CI の `test` ジョブ）に記録された実際のやり取りで、送ったテストと、そのコードのうちリクエストを送った行（とその文）が添えられます。
+例になるのは、テストのコードのどの行が送ったかが記録の呼び出し履歴から分かるリクエストだけなので、例とテストのコードは必ず一致します。
+テストの詳細の「送ったリクエスト」も、コードから推測したものではなく、計測した実行でそのテストのコードが送ったリクエストが、送った行とともに並びます。
+`apps/tests`（`@maronn-openid-connect/tests`）も OP ではなく、地図のビルドで地図の `dist/tests/` に入れられ、地図と一緒に配られるページです。
 テストの画面と、そのデータを作る道具の実装の詳細は [apps/tests/docs](apps/tests/docs/README.md) にあります。
-PR の地図は、その PR が変えた関数に札を付け、何を変えたか（処理の流れの差分）、どのエンドポイントに届くか、`apps/map/changes/` の変更メモに書いた意図を表示します。
+PR の地図では、その PR が変えた関数に札が付き、何を変えたか（処理の流れの差分）、どのエンドポイントに届くか、`apps/map/changes/` の変更メモに書いた意図が表示されます。
 詳しくは [apps/map/README.md](apps/map/README.md) を参照してください。
 
 `apps/ledger`（`@maronn-openid-connect/ledger`）も OP ではなく、対応の台帳のアプリです。
 OP に加えた対応ごとに、何をしたか、なぜ、どう実装したかを残し、ケースごとに根拠の条文と人の合意を残します。
 その記録と、記録を書く・確かめる道具（`pnpm ledger:*`、`pnpm run lint`）、記録を読むサイト（Starlight のページを Cloudflare Workers に静的アセットとして置く）を持ちます。
 ライブラリのドキュメント（`docs/library-document`）とは別のアプリで、ドキュメントには使い方だけを書きます。
-PR ごとに Ledger ワークフローがプレビューを発行し、main への push で本番へデプロイします。
+PR ごとに Ledger ワークフローでプレビューが発行され、main への push で本番へデプロイされます。
 詳しくは [apps/ledger/README.md](apps/ledger/README.md) を参照してください。
 
 ### samples/*
 
 `packages/core` などの機能を実際に試すための OpenID Provider 専用サンプルです。
-OpenID Connect 機能は、原則として `apps/*` の実コードに実装し、`packages/cli` がそこから生成コードを抽出します。
-ストア処理や環境変数などの設定は、各 sample で設定します。
+OpenID Connect 機能は、原則として `apps/*` の実コードに実装し、`packages/cli` でそこから生成コードが抽出されます。
+ストア処理や環境変数などは、各 sample で設定します。
 `samples/*/src/oidc-provider`（Next.js は `src/app`）は CLI の生成物なので、変更が必要な場合は生成元の `apps/*` を修正して再生成します。
-ただし、`--db` で生成した `db/instance.ts` は各 sample が書く DB インスタンスで、CLI は上書きしません（sample はどれも `--db` で生成しています）。
+ただし、`--db` で生成した `db/instance.ts` は各 sample が書く DB インスタンスで、CLI では上書きされません（sample はどれも `--db` で生成しています）。
 クライアントやリソースサーバーは sample に同居させず、E2E 専用のものは `tests/e2e` 配下に置きます。
 
 sample のディレクトリ名は、デプロイ先が分かる「フレームワーク-デプロイ想定環境」形式にします（例：`hono-cloudflare`、`express-flyio`、`fastify-flyio`、`nextjs-vercel`）。
 各 sample は、リポジトリルートの `pnpm sample:<サンプル名>` でローカル起動し、`pnpm deploy:<サンプル名>` でガイド付きデプロイできる状態を維持します。
-ログインや外部サービスの資格情報など、人間の操作が必要な箇所はデプロイスクリプト内で案内します。
+ログインや外部サービスの資格情報など、人間の操作が必要な箇所では、デプロイスクリプトの中で案内が表示されます。
 
 ### tests/e2e
 

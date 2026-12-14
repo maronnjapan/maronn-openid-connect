@@ -8,8 +8,8 @@ specs:
   - FAPI 2.0 Message Signing §5.4.1
 focus: [ par, decision ]
 tests:
-  - "packages/experimental/src/fapi2/authorization.test.ts › push / authorize / exchangeCode › permits a second visit before the final decision and signs denial without leaking parameters"
-  - "packages/experimental/src/fapi2/authorization.test.ts › push / authorize / exchangeCode › rejects unsigned, tampered, expired and misdirected JAR and JARM downgrades"
+  - "apps/hono/src/oidc-provider/features/jarm/response-mode.test.ts › jarmResponseMode › should use the configured ES256 key for denial and preserve the registered query"
+  - "apps/hono/src/oidc-provider/features/par/steps/resolve-pushed-request.test.ts › resolvePushedAuthorizationRequest › should sign a missing PAR error only for a registered HTTPS callback when JARM is required"
 ---
 
 ## このページを読む目的
@@ -22,7 +22,7 @@ JARM を必須にすると、成功時のコードも拒否時のエラーも署
 
 ## いま見ているところ
 
-[実装方針](../) のうち、authorization.ts の redirect にコードかエラーのどちらかが渡され、登録に応じて署名されます。
+[実装方針](../) の中で、jarmResponseMode で認可結果に署名します。PAR の展開に失敗しても、登録先が確定した場合は authorizationErrorOutcome で同じ応答形式を使います。
 
 ## したこと
 
@@ -44,7 +44,7 @@ JARM を必須にすると、成功時のコードも拒否時のエラーも署
 
 ## 確かめ方
 
-拒否時の署名を OP の公開鍵で検証し、エラーと state が JWT の中だけにあることを確かめます。
+拒否時の署名と登録済みのクエリを調べます。PAR がないときも、登録した HTTPS の宛先だけに署名したエラーを返すことを確かめます。
 
 ## 合意
 
@@ -52,4 +52,4 @@ JARM を必須にすると、成功時のコードも拒否時のエラーも署
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、承認と拒否の両方で認可応答に署名するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

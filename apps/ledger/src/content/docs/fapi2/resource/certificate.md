@@ -8,7 +8,8 @@ specs:
   - RFC 8705 §3
 focus: [ verification, revoke ]
 tests:
-  - "packages/experimental/src/fapi2/authenticate.test.ts › authenticate / verifyProof / protectedRecord › ignores untrusted certificate headers, checks DN, separates methods and pins the leaf hash"
+  - "apps/hono/src/oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.test.ts › verifyCertificateBoundUserInfoAccess › should reject a certificate-bound token presented with %s with 401 invalid_token"
+  - "apps/hono/src/oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.test.ts › verifyCertificateBoundUserInfoAccess › called by itself › should accept the certificate the token is bound to"
 ---
 
 ## このページを読む目的
@@ -21,7 +22,7 @@ tests:
 
 ## いま見ているところ
 
-[実装方針](../) のうち、resource.ts の protectedRecord が、前段から受け取った証明書のハッシュをトークンの記録と照合します。
+[実装方針](../) の中で、verifyCertificateBoundUserInfoAccess が保存したハッシュと今回のリーフ証明書のハッシュを照合します。
 
 ## したこと
 
@@ -43,7 +44,7 @@ DN を変えずに証明書を更新した場合も、新しい証明書に対�
 
 ## 確かめ方
 
-証明書なし、異なる証明書、偽の転送ヘッダー、同じ DN で異なる DER を確認します。
+証明書がない場合や異なる証明書を提示した場合は拒否し、発行時と同じ証明書を提示した場合に通ることを確かめます。
 
 ## 合意
 
@@ -51,4 +52,4 @@ DN を変えずに証明書を更新した場合も、新しい証明書に対�
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、送信者が提示した証明書と発行時の証明書を照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

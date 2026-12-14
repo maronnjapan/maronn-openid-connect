@@ -51,7 +51,7 @@ Authorization Code Flow や OpenID Connect の拡張機能を実行するため�
 ### FAPI 2.0 OP
 
 [Security Profile Final と Message Signing Final の機能台帳](docs/fapi2-ledger.md)に、認定表の全11項目、設定例、各エンドポイントの検証条件をまとめています。
-`@maronn-openid-connect/experimental/fapi2` を専用の HTTPS issuer にマウントします。nginx などでクライアント証明書を検証し、検証済みの値をアプリケーションから渡します。
+`maronn-oidc generate hono --fapi2` で既存の OP の設定をまとめて選べます。要求と応答の両方に署名を求める場合は `--enable request-object,jarm` を追加します。クライアント証明書は nginx などで検証してください。
 [ローカルの公式スイート実行手順](tests/conformance/README.md#fapi-20-op)には、検証用 OP と nginx の構成もあります。
 
 ### packages/google-login

@@ -45,7 +45,7 @@ eyJ0eXAiOiJ0b2tlbi1pbnRyb3NwZWN0aW9uK2p3dCIsImFsZyI6IlJTMjU2Iiwia2lkIjoi...
 | RFC 9701 §5 | 応答 JWT の構造（`typ: token-introspection+jwt`・トップレベル `iss` / `aud` / `iat`・`token_introspection` クレームへの封入・トップレベル `sub` / `exp` なし） |
 | RFC 9701 §3 / §5 | 呼び出し元 audience 制限（発行先本人または `aud` 記載先以外には `{"active": false}`） |
 | RFC 9701 §7 | Provider Metadata（`introspection_signing_alg_values_supported`） |
-| RFC 9701 §6（署名 alg ネゴシエーション） | **非対応**。クライアントメタデータ `introspection_signed_response_alg` は解釈せず、**RS256 固定**（省略時の既定値と一致） |
+| RFC 9701 §6（署名方式の選択） | OP 全体で RS256 か ES256 を設定。クライアント別の `introspection_signed_response_alg` には非対応 |
 | RFC 9701 §6（暗号化） | **非対応**（署名のみ。Nested JWT / JWE は生成しません） |
 | RFC 9701 §4（アクセストークンによる RS 認証） | **非対応**。イントロスペクションの呼び出しは従来どおりクライアント認証（`client_secret_basic` / `client_secret_post`）のみで、リソースサーバーはクライアントとして登録します |
 
@@ -58,7 +58,7 @@ eyJ0eXAiOiJ0b2tlbi1pbnRyb3NwZWN0aW9uK2p3dCIsImFsZyI6IlJTMjU2Iiwia2lkIjoi...
 ## 前提条件
 
 - 生成 OP を `--enable jwt-introspection-response` で作成していること（`introspection` 機能が必要です。`--disable introspection` との併用は生成時にエラーになります）
-- リソースサーバーが JWS（RS256）を検証できること。`jwks_uri` から `kid` で鍵を引ける実装が必要です
+- リソースサーバーが 設定した方式の JWSを検証できること。`jwks_uri` から `kid` で鍵を引ける実装が必要です
 - リソースサーバーがクライアントとして登録されていること（イントロスペクションの呼び出しにはクライアント認証が必要です）
 
 ## 有効化
@@ -74,13 +74,13 @@ pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
 
 | ファイル | 内容 |
 |---|---|
-| `features/jwt-introspection-response/steps/sign-response.ts` | 応答構築後の `Accept` 判定と、JWT 応答への分岐（audience 制限 → RS256 鍵の選択 → 署名）。`features/introspection/endpoints/introspection/pipeline.ts` の `(feature: jwt-introspection-response)` のブロックから呼ばれる |
-| `features/jwt-introspection-response/feature.ts` | `introspection_signing_alg_values_supported: ['RS256']` の広告 |
+| `features/jwt-introspection-response/steps/sign-response.ts` | 応答構築後の `Accept` 判定と、JWT 応答への分岐（audience 制限 → 設定した方式の鍵の選択 → 署名）。`features/introspection/endpoints/introspection/pipeline.ts` の `(feature: jwt-introspection-response)` のブロックから呼ばれる |
+| `features/jwt-introspection-response/feature.ts` | 既定値の設定と、Discovery の `introspection_signing_alg_values_supported` への反映 |
 
-Next.js では、`(introspection)/introspect/route.ts` の `(feature: jwt-introspection-response)` のブロックから `_oidc-provider/features/jwt-introspection-response/respond.ts` が呼ばれます。
+Next.js では `_oidc-provider/features/jwt-introspection-response/steps/sign-response.ts` で同じ処理を行います。
 
 新しいエンドポイント・画面・ストア契約はありません。
-設定値もありません（署名 alg は RS256 固定、応答 JWT は `exp` を持たないため寿命設定も不要です）。
+署名方式は `ProviderConfig.introspectionSigningAlg` で選びます。通常の生成では RS256、`--fapi2` では ES256 です。設定した方式の鍵を `signingKeyProvider` に登録してください。署名した応答に `exp` は付けません。
 
 ## フロー
 
@@ -92,7 +92,7 @@ Resource Server（クライアントとして登録済み）        OP
   |                                                    | (3) Accept 判定: JWT 要求あり
   |                                                    | (4) audience 制限（下記）
   |                                                    | (5) token_introspection クレームに封入し
-  |                                                    |     iss / aud / iat を付けて RS256 署名
+  |                                                    |     iss / aud / iat を付けて 設定した方式で署名
   |<- 200 application/token-introspection+jwt ---------|
   |   <compact JWS>                                    |
   |
@@ -158,7 +158,7 @@ RFC 9701 §5 は「準拠する AS は未認証のイントロスペクション
 
 ## 既知の制約
 
-- 署名 alg は RS256 固定です。クライアントごとの `introspection_signed_response_alg` 登録は解釈しません
+- OP 全体で同じ方式を使います。クライアントごとの `introspection_signed_response_alg` 登録は解釈しません。
 - 応答 JWT の暗号化（JWE）には対応していません。属性の機密性は TLS で確保してください
 - `Accept` の q 値・ワイルドカードによる選好解決は行いません。`*/*` や `application/*` は JWT 応答の要求と解釈せず、`application/token-introspection+jwt` をメディアタイプとして明示した場合だけ JWT で応答します（汎用 HTTP クライアントの既定 `Accept: */*` で応答形式が変わると RFC 7662 の後方互換が壊れるためです）
 - 応答 JWT に `exp` はありません（§5 SHOULD NOT）。鮮度の判断は `iat` を基にした RS 側の責務です
@@ -169,7 +169,7 @@ RFC 9701 §5 は「準拠する AS は未認証のイントロスペクション
 |---|---|---|
 | 応答形式 | RFC 7662 JSON | `Accept` 明示時のみ署名付き JWT |
 | 呼び出し元による開示制限 | なし（認証済みクライアントに応答） | JWT 経路のみ audience 制限 |
-| 署名検証 | 不可 | JWKS の RS256 鍵で検証可能 |
+| 署名検証 | 不可 | 取り決めた署名方式に対応する JWKS の公開鍵で検証可能 |
 
 UserInfo の署名付き応答（`userinfo_signed_response_alg`）と似ていますが、対象が異なります。
 UserInfo はエンドユーザーのクレームをクライアントへ返す口で、本機能はトークンの状態をリソースサーバーへ返す口です。
@@ -180,8 +180,8 @@ UserInfo はエンドユーザーのクレームをクライアントへ返す�
 |---|---|
 | JWT を要求したのに JSON が返る | `Accept` の値がメディアタイプとして完全一致していません。`application/token-introspection+jwt` を（q 値やワイルドカードではなく）そのまま指定してください。機能を有効にせず生成した OP も JSON のまま返します |
 | `token_introspection` が `{"active": false}` になる | トークンが無効か、呼び出し元が発行先でも `aud` 記載先でもありません。第三者 RS へ開示するには、その RS の client_id を `audience` 値としてトークンを発行してください |
-| 500 `server_error` が返る | 署名鍵セットに RS256 鍵がありません。`signingKeyProvider` の登録鍵セットに RS256 鍵を含めてください |
-| 署名検証に失敗する | `jwks_uri` から `kid` で鍵を引けているか、検証アルゴリズムが RS256 かを確認してください |
+| 500 `server_error` が返る | `signingKeyProvider` の鍵セットに、`introspectionSigningAlg` と一致する鍵があるか確認してください |
+| 署名検証に失敗する | `jwks_uri` から `kid` で鍵を取得できるか、検証に使う方式が OP の設定と一致するか確認してください |
 
 ## 参考資料
 

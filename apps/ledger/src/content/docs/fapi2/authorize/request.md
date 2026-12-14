@@ -8,7 +8,7 @@ specs:
   - FAPI 2.0 Message Signing §5.3.1
 focus: [ par, decision ]
 tests:
-  - "packages/experimental/src/fapi2/authorization.test.ts › push / authorize / exchangeCode › rejects unsigned, tampered, expired and misdirected JAR and JARM downgrades"
+  - "apps/hono/src/oidc-provider/features/par/endpoints/par/steps/authenticate-client.test.ts › authenticatePushingClient › should accept only the signed authorization parameters of the authenticated client"
 ---
 
 ## このページを読む目的
@@ -21,11 +21,11 @@ OP 宛ての署名付き要求をいつまで受け付けるか確認します�
 
 ## いま見ているところ
 
-[実装方針](../) のうち、authorization.ts の signedRequest が署名の中から認可の値を取り出し、通常の PAR と共通の検査に渡します。
+[実装方針](../) の中で、authenticatePushingClient が認証を終えた後、resolvePushedRequestObject が core の parseRequestObject で署名を検証します。
 
 ## したこと
 
-署名に加えて宛先、開始時刻、終了時刻を検査します。認証情報を除く認可の値は署名の内側から取得します。
+署名付きの要求を必須にした場合、要求がないときは invalid_request、不正な要求オブジェクトには invalid_request_object を返します。認可の値は署名の内側だけから取得します。
 
 ## 根拠
 
@@ -43,7 +43,7 @@ JAR の検証鍵を登録したクライアントが認可要求を送ります�
 
 ## 確かめ方
 
-署名の改変、別の宛先、開始時刻の欠落、1時間を超える有効期間を拒否し、正しい typ を受け付けることを確かめます。
+署名の外に追加した値、異なる宛先、期限切れ、1時間を超える有効期間、入れ子の要求を拒否することを確かめます。
 
 ## 合意
 
@@ -51,4 +51,4 @@ JAR の検証鍵を登録したクライアントが認可要求を送ります�
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、署名した認可要求の宛先と有効期間を調べるケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

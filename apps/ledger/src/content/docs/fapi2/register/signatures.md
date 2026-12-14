@@ -8,8 +8,8 @@ specs:
   - FAPI 2.0 Security Profile §5.4.1
 focus: [ registration, auth ]
 tests:
-  - "packages/experimental/src/fapi2/authenticate.test.ts › authenticate / verifyProof / protectedRecord › selects a compatible PS256 key among duplicate kids for both JAR and client assertions"
-  - "packages/experimental/src/fapi2/authorization.test.ts › push / authorize / exchangeCode › rejects unsigned, tampered, expired and misdirected JAR and JARM downgrades"
+  - "packages/core/src/crypto-utils.test.ts › PS256 verification › should accept only explicit PS256 keys and the SHA-256 salt length"
+  - "apps/hono/src/oidc-provider/features/dpop/proof.test.ts › verifyDpopRequestProof › should give the JWK Thumbprint of the key that signed a PS256 proof"
 ---
 
 ## このページを読む目的
@@ -22,11 +22,11 @@ PS256、ES256、EdDSA の Ed25519 だけを使います。この扱いが引用�
 
 ## いま見ているところ
 
-[実装方針](../) のうち、jose.ts の verifySignature では、署名方式と鍵の種類を照合してから署名を確かめます。
+[実装方針](../) の中で、core の importJwkForJwsVerification と verify が署名方式に合わせて検証鍵と検証条件を選びます。
 
 ## したこと
 
-PS256、ES256、EdDSA の Ed25519 だけを使います。複数の候補が同じ kid を持つ場合は、用途と鍵種を調べ、署名が一致するかを確かめます。
+JAR とクライアントアサーションでは ES256 または PS256、OP の応答では ES256 を選びます。DPoP ではさらに Ed25519 を利用できます。PS256 の検証には方式を明記した 2048 ビット以上の RSA 鍵を使います。
 
 ## 根拠
 
@@ -44,7 +44,7 @@ PS256、ES256、EdDSA の Ed25519 だけを使います。複数の候補が同�
 
 ## 確かめ方
 
-同じ kid の暗号化用の鍵や異種の鍵の後に有効な署名鍵を置き、署名の一致を確かめます。署名なしの要求も検査します。
+PS256 の指定を外した鍵やソルト長の異なる署名では失敗し、正しい署名では検証が通ることを確かめます。
 
 ## 合意
 
@@ -52,4 +52,4 @@ PS256、ES256、EdDSA の Ed25519 だけを使います。複数の候補が同�
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、署名アルゴリズムと鍵の種類を照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

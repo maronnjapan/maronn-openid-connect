@@ -12,7 +12,7 @@ focus: [ registration, auth ]
 
 ## 判断してほしいこと
 
-登録から三つの認証用メタデータを一緒に設定してよいですか。
+登録したクライアントに許す方式と、OP が各エンドポイントで受け付ける方式を区別できていますか。
 
 ## いま見ているところ
 
@@ -20,34 +20,36 @@ focus: [ registration, auth ]
 
 ## 実装
 
-### 認証方法の公開
+### 認証方法を公開する
 
-```ts title="packages/experimental/src/fapi2/provider.ts"
-    token_endpoint_auth_signing_alg_values_supported: assertionAlgorithms,
-    introspection_endpoint_auth_signing_alg_values_supported: assertionAlgorithms,
-    revocation_endpoint_auth_signing_alg_values_supported: assertionAlgorithms,
-    introspection_endpoint_auth_methods_supported: methods, revocation_endpoint_auth_methods_supported: methods,
-    introspection_signing_alg_values_supported: [ctx.alg],
-```
-
-三つのエンドポイントから同じ認証処理が呼び出されます。方式を別々に定義すると、照会や失効だけ値が欠けるため、一つの一覧から公開します。応答の署名用には OP の鍵から求めた方式を使います。
-
-### 署名を検証してから使用を記録する
-
-```ts title="packages/experimental/src/fapi2/authenticate.ts"
-  const { client, assertion } = await verifiedClient(ctx, params, certificate);
-  if (assertion) {
-    requireValid(await firstUse(ctx, 'assertion', client.clientId, assertion.jti, assertion.expiresAt), 'invalid_client');
+```ts title="apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.ts"
+  const allowed = config.allowedClientAuthMethods;
+  if (allowed) {
+    const methods = (merged.token_endpoint_auth_methods_supported as string[]).filter(method => allowed.includes(method));
+    for (const endpoint of ['token', 'introspection', 'revocation']) {
+      const name = endpoint + '_endpoint_auth_methods_supported';
+      if (name in merged) merged[name] = methods;
+    }
   }
-  return client;
 ```
 
-検証済みの値だけを記録します。検証と記録を同じ例外処理に含めると、ストア障害が認証失敗と区別できません。記録先の障害では内部情報を隠して 500 を返します。
+各機能が候補を出した後で、OP が許す認証方式に絞ります。トークンの発行、照会、失効で同じ条件を公開します。アサーションの署名方式と、OP が応答に署名する方式には別の設定を使います。
+
+### 登録済みの方式を制限する
+
+```ts title="apps/hono/src/oidc-provider/client-auth.ts"
+  const allowed = deps.config.allowedClientAuthMethods;
+  if (allowed && !allowed.includes(presented.method)) {
+    throw new TokenError(TokenErrorCode.InvalidClient, 'Unsupported authentication method');
+  }
+```
+
+登録と OP の設定の両方が許す方式で認証します。CLI は tls_client_auth と private_key_jwt を選びます。証明書の検証は前段、SAN と登録情報の照合は OP で行います。
 
 ## 検討事項
 
 - [認証用の署名方式を照会と失効のメタデータにも載せる](./algorithms/) — private_key_jwt を公開する場合は、トークンの発行、照会、失効の三か所に同じ認証用の署名方式を載せます。
-- [クライアントの認証に使う情報を照合する](./authentication/) — 前段が検証した証明書の DN または登録した公開鍵の署名で認証します。
+- [クライアントの認証に使う情報を照合する](./authentication/) — 前段が検証した証明書の SAN を照合するか、登録済みの公開鍵で署名を検証します。
 - [署名アルゴリズムと鍵の種類を照合する](./signatures/) — PS256、ES256、EdDSA の Ed25519 だけを使います。
 
 ## 合意
@@ -56,4 +58,4 @@ focus: [ registration, auth ]
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で既存の OP に設定を反映し、生成した OP の処理に沿って実装例と確認方法を更新しました。

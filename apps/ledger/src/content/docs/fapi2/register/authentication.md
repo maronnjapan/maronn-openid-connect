@@ -1,6 +1,6 @@
 ---
 title: "クライアントの認証に使う情報を照合する"
-description: 前段が検証した証明書の DN または登録した公開鍵の署名で認証します。
+description: 前段が検証した証明書の SAN を照合するか、登録済みの公開鍵で署名を検証します。
 status: implemented
 prs: [314]
 assessment: spec-defined
@@ -8,8 +8,9 @@ specs:
   - FAPI 2.0 Security Profile §5.3.2.1
 focus: [ registration, auth ]
 tests:
-  - "packages/experimental/src/fapi2/authenticate.test.ts › authenticate / verifyProof / protectedRecord › ignores untrusted certificate headers, checks DN, separates methods and pins the leaf hash"
-  - "packages/experimental/src/fapi2/authenticate.test.ts › authenticate / verifyProof / protectedRecord › requires issuer string, subject, times, non-replayed jti, correct purpose and registered asymmetric key"
+  - "apps/hono/src/oidc-provider/client-auth.test.ts › verifyPresentedClientCredential › should reject a registered method outside the configured allowlist"
+  - "apps/hono/src/oidc-provider/features/mtls/certificate.test.ts › readClientCertificate › should require explicit trust in the proxy before treating a leaf as verified"
+  - "apps/hono/src/oidc-provider/client-auth.test.ts › verifyPrivateKeyJwtAssertion › should reject the second use of the same assertion"
 ---
 
 ## このページを読む目的
@@ -18,15 +19,15 @@ tests:
 
 ## 判断してほしいこと
 
-前段が検証した証明書の DN または登録した公開鍵の署名で認証します。この扱いが引用した条文から決まるという読み方でよいですか。
+前段が検証した証明書の SAN を照合するか、登録済みの公開鍵で署名を検証します。この扱いが引用した条文から決まるという読み方でよいですか。
 
 ## いま見ているところ
 
-[実装方針](../) のうち、authenticate.ts の verifiedClient が登録した認証方法を選びます。認証済みのクライアントだけが PAR やトークン発行へ進みます。
+[実装方針](../) の中で、verifyPresentedClientCredential が登録済みの方式と OP の許可リストを確認します。証明書を使う場合は前段で検証したリーフの SAN を照合します。
 
 ## したこと
 
-前段が検証した証明書の DN または登録した公開鍵の署名で認証します。アサーションの宛先は issuer の文字列に限ります。
+前段で外部のヘッダーを除去し、証明書を検証した場合だけ trustVerifiedClientCert を有効にします。private_key_jwt では宛先に issuer を単一の文字列で指定し、アサーションの再使用も拒否します。
 
 ## 根拠
 
@@ -48,11 +49,11 @@ PAR とトークン発行などで、登録したクライアントを識別し�
 
 **この条文から決まること**　issuer を含む配列でも拒否します。
 
-発行先 URL を宛先にする設定が必要なクライアントには、専用 issuer の登録を流用できません。
+この設定では、トークンエンドポイントの URL を宛先とするアサーションも拒否します。
 
 ## 確かめ方
 
-検証済み証明書を渡さずヘッダーだけを渡した要求、異なる DN、配列の宛先、再送したアサーションを拒否することを調べます。
+前段を信頼する設定の有無による違い、許可リスト外の方式と再送したアサーションの拒否を確かめます。
 
 ## 合意
 
@@ -60,4 +61,4 @@ PAR とトークン発行などで、登録したクライアントを識別し�
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、クライアントの認証に使う情報を照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

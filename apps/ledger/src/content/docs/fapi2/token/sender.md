@@ -8,8 +8,9 @@ specs:
   - FAPI 2.0 Security Profile §5.3.2.1
 focus: [ exchange, issuance ]
 tests:
-  - "packages/experimental/src/fapi2/authenticate.test.ts › authenticate / verifyProof / protectedRecord › requires issuer string, subject, times, non-replayed jti, correct purpose and registered asymmetric key"
-  - "packages/experimental/src/fapi2/authenticate.test.ts › authenticate / verifyProof / protectedRecord › checks proof signature, public key, typ, HTU, method, time and JTI for DPoP at the token endpoint"
+  - "apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.test.ts › requireSenderConstraint › when only sender-constrained access tokens are issued › should reject a token request that binds its tokens to nothing as invalid_request, and leave the code unused"
+  - "apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.test.ts › requireSenderConstraint › when only sender-constrained access tokens are issued › should issue a DPoP-bound access token to a request with a DPoP proof"
+  - "apps/hono/src/oidc-provider/endpoints/token/steps/require-sender-constraint.test.ts › requireSenderConstraint › when only sender-constrained access tokens are issued › should issue a certificate-bound access token to a client registered for certificate-bound access tokens"
 ---
 
 ## このページを読む目的
@@ -22,7 +23,7 @@ tests:
 
 ## いま見ているところ
 
-[実装方針](../) のうち、authenticate.ts の sender が発行するトークンに記録する証明を決めます。
+[実装方針](../) の中で、requireSenderConstraint を各グラントの処理に進む前に呼びます。
 
 ## したこと
 
@@ -52,4 +53,4 @@ tests:
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、送信者の証明がなければトークンを発行しないケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

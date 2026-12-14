@@ -48,7 +48,7 @@ TLS 終端が証明書を別の方法で渡す環境では、生成コードの�
 | 項目 | 内容 |
 |---|---|
 | `x5tS256` | 証明書の DER の SHA-256 を、パディングのない base64url にした値。証明書があるときは必ず入れる |
-| `chainVerified` | TLS 終端がチェーンを検証したか。既定の関数は常に `false` を返す（RFC 9440 には伝える方法がない）。読むのは `tls_client_auth` だけで、`true` の証明書だけを認証に使う。`self_signed_tls_client_auth` と証明書束縛は読まない |
+| `chainVerified` | TLS 終端がチェーンを検証したか。既定値は `false`（RFC 9440 には伝える方法がない）。読むのは `tls_client_auth` だけで、`true` の証明書だけを認証に使う。`self_signed_tls_client_auth` と証明書束縛は読まない |
 | `der` | 証明書の DER（`Uint8Array`）。省略できる。読むのは `tls_client_auth` だけで、ここから SAN を読む。無いと、`tls_client_auth` のクライアントは認証できない |
 
 nginx が渡す URL エンコードした PEM、Cloudflare Workers の `request.cf.tlsClientAuth`、Node.js の TLS ソケットなどのための読み取りは、OP に入っていません。
@@ -171,18 +171,13 @@ pnpm add hono @maronn-openid-connect/core
 
 この方式は、証明書のチェーンが検証済みであることに頼ります。OP はチェーンを検証しないので、検証したかどうかを TLS 終端から聞く必要があります。ところが、既定の受け取り方（RFC 9440 の `Client-Cert` ヘッダー）には、それを伝える方法がありません。
 
-そのため、`readClientCertificate()` は `chainVerified` に常に `false` を返し、`tls_client_auth` のクライアントは、主体が合っていても 401 の `invalid_client` になります。使うには、`readClientCertificate()`（`features/mtls/certificate.ts`）を、TLS 終端がチェーンを検証できた証明書にだけ `true` を返すように書き換えます。
+既定の `chainVerified` は `false` です。SAN が一致しても 401 の `invalid_client` になります。
 
-TLS 終端が、信頼する認証局までのチェーンを検証できない証明書のハンドシェイクを必ず拒否する構成（nginx なら `ssl_verify_client on`）なら、OP に届く証明書はどれも検証済みなので、こう書けます。
+次の条件を満たす場合に限り、生成した `features/mtls/certificate.ts` の `certificatePolicy.trustVerifiedClientCert` を `true` にします。
 
-```typescript
-export async function readClientCertificate(input: MtlsRequestInput): Promise<ClientCertificate | undefined> {
-  const der = decodeClientCertHeader(input.clientCert);
-  if (der === undefined) return undefined;
-  // この TLS 終端は、チェーンを検証できない証明書のハンドシェイクを拒否する
-  return { x5tS256: await certificateThumbprintOf(der), chainVerified: true, der };
-}
-```
+1. nginx などの前段でクライアント証明書を検証します。
+2. クライアントが送った `Client-Cert` を除去し、検証が成功した接続のリーフ証明書だけを RFC 9440 形式で OP に渡します。証明書がなければヘッダーも送りません。
+3. 前段以外から OP に直接接続できないようにします。
 
 :::caution
 自己署名証明書も通す構成の TLS 終端（nginx の `ssl_verify_client optional_no_ca` など）の後ろで、すべての証明書に `true` を返さないでください。登録と同じ SAN を持つ証明書は誰でも作れるので、その証明書で認証できてしまいます。
@@ -293,7 +288,7 @@ export async function readClientCertificate(input: MtlsRequestInput): Promise<Cl
 
 `tls_client_certificate_bound_access_tokens: true` を返し、`token_endpoint_auth_methods_supported` に `tls_client_auth` と `self_signed_tls_client_auth` を加えます。設定に別名があれば、`mtls_endpoint_aliases` も返します。
 
-`tls_client_auth` は、`readClientCertificate()` を書き換えていない OP でも広告されます。使わないなら、`features/mtls/feature.ts` の一覧から外してください。
+`tls_client_auth` は、`trustVerifiedClientCert` が無効な OP でも広告されます。使わないなら、`features/mtls/feature.ts` の一覧から外してください。
 
 `introspection_endpoint_auth_methods_supported` と `revocation_endpoint_auth_methods_supported` には加えません。この二つのエンドポイントも証明書でクライアントを認証しますが、メタデータの一覧は、それぞれの機能が出すもののままです。
 
@@ -417,7 +412,7 @@ DROP TABLE client_secrets_copy;
 
 ## 制限と注意点
 
-- `tls_client_auth` は、`readClientCertificate()` を書き換えるまで、誰も認証しません。主体の DN での登録にも対応していません。
+- `tls_client_auth` は、`trustVerifiedClientCert` が無効の間は誰も認証しません。主体の DN での登録にも対応していません。
 - 束縛だけを登録したクライアントは、`client_secret_basic` や `private_key_jwt` など、ほかの方式で認証します。
 - 証明書で認証するクライアントの `client_id` は、リクエストのパラメータで受け取ります。証明書だけから、クライアントを探すことはしません。
 - リフレッシュトークンを証明書に束縛するのは、束縛を登録したパブリッククライアントのものだけです。コンフィデンシャルクライアントのリフレッシュトークンは、クライアント認証で守ります。

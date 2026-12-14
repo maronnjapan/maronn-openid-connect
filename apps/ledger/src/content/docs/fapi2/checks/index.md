@@ -1,6 +1,6 @@
 ---
 title: "公式スイートから nginx と OP を通して確かめる"
-description: 試験用の鍵、ログイン済みの固定ユーザー、証明書の受け渡しとブラウザー操作の範囲を示します。
+description: 試験用の鍵、テストユーザーのログイン、証明書の受け渡しとブラウザー操作の範囲を示します。
 status: implemented
 prs: [314]
 focus: [ auth, par, decision, exchange, issuance, verification, revoke ]
@@ -8,7 +8,7 @@ focus: [ auth, par, decision, exchange, issuance, verification, revoke ]
 
 ## このページを読む目的
 
-試験用の鍵、ログイン済みの固定ユーザー、証明書の受け渡しとブラウザー操作の範囲を示します。
+試験用の鍵、テストユーザーのログイン、証明書の受け渡しとブラウザー操作の範囲を示します。
 
 ## 判断してほしいこと
 
@@ -20,27 +20,32 @@ focus: [ auth, par, decision, exchange, issuance, verification, revoke ]
 
 ## 実装
 
-### 検証済みの証明書を受け取る
+### 前段が検証した証明書を受け取る
 
 ```js title="tests/conformance/fapi2/op.mjs"
-  const certificate = headers.get('x-verified-status') === 'SUCCESS'
-    ? verifiedCertificateFromPem(decodeURIComponent(headers.get('x-verified-leaf')), headers.get('x-verified-dn'))
-    : undefined;
+  headers.delete('client-cert');
+  if (headers.get('x-verified-status') === 'SUCCESS') {
+    const leaf = new X509Certificate(decodeURIComponent(headers.get('x-verified-leaf')));
+    headers.set('client-cert', ':' + leaf.raw.toString('base64') + ':');
+  }
+  headers.delete('x-verified-status');
+  headers.delete('x-verified-leaf');
 ```
 
-nginx で同名ヘッダーを上書きし、OP は nginx だけが接続できるネットワークに置きます。試験用の固定ユーザーを実際のサービスで使わないでください。
+nginx で外部のヘッダーを上書きし、検証が成功したときにだけリーフを RFC 9440 の形式に変換します。OP の待ち受け先には nginx だけが接続できるようにします。
 
-### 利用者の操作を分ける
+### 拒否と再訪を分ける
 
 ```js title="tests/conformance/fapi2/config.mjs"
 const deny = structuredClone(config);
-deny.browser[0].tasks[0].commands = [['click', 'css', 'button[value="deny"]']];
+deny.browser[0].tasks[0].commands[0][3] = 'otheruser';
+deny.browser[0].tasks[1].commands = [['click', 'css', 'button[value="deny"]']];
 writeFileSync('fapi2-deny.json', JSON.stringify(deny));
 config.browser.unshift({ match: issuer + '/authorize*', 'match-limit': 1, tasks: [] });
 writeFileSync('fapi2-revisit.json', JSON.stringify(config));
 ```
 
-全試験で承認ボタンを直ちに押すと、拒否や同意前の再訪を試せません。登録と OP のコードを共通にして、公式スイートのブラウザー操作だけを変更します。
+CLI で生成した Hono の OP に、開発用ユーザーと試験用の鍵を設定しました。同意を拒否する場合と、判断する前に再訪する場合でブラウザーの操作を変えています。公式スイートのローカル実行では、本番の鍵管理や外部の API の認可までは確認できません。
 
 ## 検討事項
 
@@ -52,4 +57,4 @@ writeFileSync('fapi2-revisit.json', JSON.stringify(config));
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で既存の OP に設定を反映し、生成した OP の処理に沿って実装例と確認方法を更新しました。

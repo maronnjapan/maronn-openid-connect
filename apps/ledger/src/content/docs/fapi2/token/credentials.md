@@ -8,8 +8,9 @@ specs:
   - RFC 6749 §4.4
 focus: [ exchange, issuance ]
 tests:
-  - "packages/experimental/src/fapi2/provider.test.ts › createFapi2Provider — FAPI 2.0 OP Final › issues only a sender-constrained access token for client credentials"
-  - "packages/experimental/src/fapi2/authorization.test.ts › push / authorize / exchangeCode › rejects grant escalation, password and refresh scope expansion or cross-client use"
+  - "apps/hono/src/oidc-provider/features/client-credentials/steps/dispatch-client-credentials.test.ts › issueClientCredentialsToken › Client › should reject a client that did not register the grant with unauthorized_client"
+  - "apps/hono/src/oidc-provider/features/client-credentials/steps/dispatch-client-credentials.test.ts › issueClientCredentialsToken › Scope › should reject openid with invalid_scope even when the client registered it"
+  - "apps/hono/src/oidc-provider/features/client-credentials/steps/dispatch-client-credentials.test.ts › issueClientCredentialsToken › Audience › should issue the token for an allowed audience only"
 ---
 
 ## このページを読む目的
@@ -22,7 +23,7 @@ tests:
 
 ## いま見ているところ
 
-[実装方針](../) のうち、token.ts の clientCredentials は利用者の情報を受け取らず、登録された scope を絞り込みます。
+[実装方針](../) の中で、issueClientCredentialsToken がアプリケーションに認めた権限でトークンを発行します。
 
 ## したこと
 
@@ -44,7 +45,7 @@ Client Credentials では利用者のログインと同意の画面を通りま�
 
 ## 確かめ方
 
-クライアントの署名と送信者の証明を付け、応答に利用者用のトークンがないことを確認します。
+グラントが未登録の要求や openid を含む要求を拒否し、許可された宛先だけに発行することを確かめます。
 
 ## 合意
 
@@ -52,4 +53,4 @@ Client Credentials では利用者のログインと同意の画面を通りま�
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、利用者のいないクライアントにアクセストークンを発行するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

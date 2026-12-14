@@ -1,215 +1,235 @@
-# FAPI 2.0 専用 OP の発行と検証を一つの issuer に閉じる
+# 既存の仕様の設定を組み合わせて FAPI 2.0 の要件を満たす
 
-通常 OP の認証・署名ポリシーを保ち、利用者が有効にした FAPI の全経路で同じ登録情報と失効状態を使う。認定項目、外部での検証、試験結果は [機能台帳](../../../docs/fapi2-ledger.md) を参照。
+署名、認証、認可、トークン発行を通常の OP と共用する。CLI で選ぶ値と構成ごとの検証結果は [機能台帳](../../../docs/fapi2-ledger.md) にまとめた。
 
-## verifiedCertificateFromPem <!-- experimental:fapi2/authenticate.ts#verifiedCertificateFromPem -->
+## appendAuthorizationResponse <!-- core:authorization-request.ts#appendAuthorizationResponse -->
 
-nginx がエスケープして運んだリーフの PEM から、改行表現に影響されない DER を得る。信頼の判断は変換前に前段で済ませる。
+登録されたクエリの %20 や同名の値を再符号化すると、クライアントが保持する戻り先と一致しなくなる。応答パラメーターだけを符号化して追加する。
 
-## certificateBinding <!-- experimental:fapi2/authenticate.ts#certificateBinding -->
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の authorize/response-mode.test.ts で元のクエリに空白の符号化と同名の項目を含め、応答の文字列を比べる。
 
-DN が同じ別証明書への持ち替えを防ぐため DER 全体を SHA-256 にかける。
+## importJwkForJwsVerification <!-- core:crypto-utils.ts#importJwkForJwsVerification -->
 
-## verifiedClient <!-- experimental:fapi2/authenticate.ts#verifiedClient -->
+PS256 は RSA-PSS の検証鍵を使う。RS256 用の鍵と区別し、鍵長と署名方式の指定を確かめてから読み込む。
 
-アサーションを検証する範囲と、使用済みの印を付ける範囲を分ける。保存できなかったときに、利用者が鍵を交換しても解消しない認証エラーを返すのを防ぐ。
+## rsaSigningHashOf <!-- core:crypto-utils.ts#rsaSigningHashOf -->
 
-## authenticate <!-- experimental:fapi2/authenticate.ts#authenticate -->
+PS256 のハッシュも SHA-256 である。方式ごとに違うパディングの選択は鍵の読み込みと検証で行う。
 
-tls_client_auth と private_key_jwt で同じクライアント解決を使う。アサーションの aud にエンドポイント URL や配列を許さない。
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は core の crypto-utils.test.ts の PS256 のテストで、SHA-256 の鍵と 32 バイトのソルトを使った検証結果を確かめる。
 
-## verifiedProof <!-- experimental:fapi2/authenticate.ts#verifiedProof -->
+## verify <!-- core:crypto-utils.ts#verify -->
 
-署名とリクエストの照合が終わるまで jti を記録しない。検証した値をまとめて返し、ストアの障害と proof の不備を区別する。
+PS256 の署名は SHA-256 の出力と同じ長さのソルトで検証する。従来の RSA 署名と検証条件を混ぜない。
 
-## verifyProof <!-- experimental:fapi2/authenticate.ts#verifyProof -->
+## parseRequestObject <!-- core:request-object.ts#parseRequestObject -->
 
-リソースの呼出しだけに ath を要求し、PAR と token でも時刻・メソッド・URL・署名・再使用を検証する。
+認識できない必須ヘッダーやペイロードの符号化の変更を無視して要求を受理すると、署名した側と解釈がずれるため拒否する。
 
-## sender <!-- experimental:fapi2/authenticate.ts#sender -->
+## buildJarmRedirectUrl <!-- experimental:jarm/response-jwt.ts#buildJarmRedirectUrl -->
 
-mTLS で認証し DPoP で束縛する場合にも、同じ接続で提示された証明書に自動的に束縛しない。
+署名した応答でも登録済みクエリの表現を保つ必要がある。通常の認可応答と同じ関数で response を加える。
 
-## scopes <!-- experimental:fapi2/authorization.ts#scopes -->
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の jarm/response-mode.test.ts でエラーの署名を検証し、元のクエリが保たれることも確かめる。
 
-scope の並び順で認可が変化しないようにし、登録範囲と更新前の付与範囲に同じ規則を使う。
+## createJarmResponseJwt <!-- experimental:jarm/response-jwt.ts#createJarmResponseJwt -->
 
-## signedRequest <!-- experimental:fapi2/authorization.ts#signedRequest -->
+認可の成功と拒否のどちらも、OP が公開した方式で署名する。既存の呼び出しでは RS256 を維持する。
 
-JAR の aud は client assertion と異なり配列も許容する。署名外の値を認可に混ぜず、時刻制約を PAR の受理時に検査する。
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の jarm/response-mode.test.ts で ES256 の署名を確認する。
 
-## parKey <!-- experimental:fapi2/authorization.ts#parKey -->
+## createIntrospectionResponseJwt <!-- experimental:jwt-introspection-response/response-jwt.ts#createIntrospectionResponseJwt -->
 
-dpop_jkt と proof が同時に送られたとき、異なる鍵のどちらかを優先する余地をなくす。
+照会応答に使う鍵と JWT ヘッダーの署名方式を一致させる。ほかの JWT と同じ署名処理を使う。
 
-## push <!-- experimental:fapi2/authorization.ts#push -->
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の sign-response.test.ts で無効なトークンの照会結果にも ES256 の署名が付くことを確かめる。
 
-認可画面を開く前に、認証・PKCE・スコープ・応答モードを確定させる。認証情報は保存しない。
+## resolvePushedRequestObject <!-- experimental:par/par-request.ts#resolvePushedRequestObject -->
 
-## redirect <!-- experimental:fapi2/authorization.ts#redirect -->
+PAR で認証した相手の鍵を使い、署名の内側の値だけを認可に渡す。別の宛先や有効期間の長すぎる要求は保存しない。
 
-登録時に指定したクエリの空白やエスケープ表現を維持するため、OP が追加する部分だけを符号化する。利用者の拒否も成功と同じ JARM ポリシーを通し、ブラウザーが資格情報を再 POST しないよう 303 で返す。
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の PAR の authenticate-client.test.ts で署名の外にある認可値、宛先、有効期間、入れ子を検査する。
 
-## complete <!-- experimental:fapi2/authorization.ts#complete -->
+## resolvePushedRequestUri <!-- experimental:par/resolve-request-uri.ts#resolvePushedRequestUri -->
 
-利用者が許可した範囲だけを単回のコードに引き継ぐ。認証時刻はログインを実行した側から受け取る。
+同意前に画面を開き直せるよう、参照と消費の時点を設定で分ける。通常の設定では読み出す時点で消費する。
 
-## authorize <!-- experimental:fapi2/authorization.ts#authorize -->
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の par/store.test.ts で同意前の再訪と同時に完了する二つの要求を確かめる。
 
-同意確定前の再表示を許し、同時に複数の確定操作があってもコードは一度しか発行しない。不明な PAR では任意の戻り先を信用しない。
+## verifyPresentedClientCredential <!-- hono:oidc-provider/client-auth.ts#verifyPresentedClientCredential -->
 
-## requireValid <!-- experimental:fapi2/http.ts#requireValid -->
+登録情報だけで認証方式を許すと、運用上無効にした方式も通ってしまう。共通の認証処理で OP の許可リストとも照合する。
 
-外部入力の内容を埋め込まずに OAuth の拒否理由を伝える。
+## plainQueryResponse <!-- hono:oidc-provider/endpoints/authorize/response-mode.ts#plainQueryResponse -->
 
-## unique <!-- experimental:fapi2/http.ts#unique -->
+登録済みクエリと応答の値を別々に扱い、登録時のエスケープを保ったまま iss と認可結果を追加する。
 
-重複値の先勝ち・後勝ちの違いで認証と認可が別の値を見ることを防ぐ。
+## restoreResponseMode <!-- hono:oidc-provider/endpoints/authorize/response-mode.ts#restoreResponseMode -->
 
-## form <!-- experimental:fapi2/http.ts#form -->
+PAR の参照が無効な場合にも、確定した登録先へ署名済みエラーを返せるようにする。復元に必要なのはクライアントとモードだけである。
 
-URL の資格情報や Basic 認証がクライアント認証を置き換えないようにする。
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の resolve-pushed-request.test.ts で参照がない場合に JARM のモードが復元されることを確かめる。
 
-## respond <!-- experimental:fapi2/http.ts#respond -->
+## authorizationErrorOutcome <!-- hono:oidc-provider/endpoints/authorize/steps/respond-error.ts#authorizationErrorOutcome -->
 
-プロキシの共有キャッシュ経由で別の利用者にトークンを渡さない。
+PAR の展開中にエラーが起こると通常の応答モード選択まで進まない。登録先の確認時に決めた署名方式でエラーを返す。
 
-## failure <!-- experimental:fapi2/http.ts#failure -->
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の resolve-pushed-request.test.ts で署名したエラーの宛先と state を検査する。
 
-署名鍵やストアの例外メッセージをクライアントに公開しない。
+## buildDiscoveryMetadata <!-- hono:oidc-provider/endpoints/discovery/steps/build-metadata.ts#buildDiscoveryMetadata -->
 
-## encode <!-- experimental:fapi2/jose.ts#encode -->
+照会や失効で受け付けない認証方式をクライアントに案内しないよう、各機能が値を足した後で許可された方式に絞る。
 
-JOSE とハッシュ値に同じパディングなしの表現を使う。
+## selectTokenSigningKeys <!-- hono:oidc-provider/endpoints/token/steps/select-signing-keys.ts#selectTokenSigningKeys -->
 
-## decode <!-- experimental:fapi2/jose.ts#decode -->
+応答の署名方式を指定した OP では登録値から別の方式に切り替えられないようにする。該当する鍵がなければ発行しない。
 
-同じ署名や公開鍵の別表記を認めず、インポート前の処理量にも上限を置く。
+## buildUserInfoResponse <!-- hono:oidc-provider/endpoints/userinfo/steps/build-response.ts#buildUserInfoResponse -->
 
-## digest <!-- experimental:fapi2/jose.ts#digest -->
+署名付き UserInfo でも、ID トークンと同じく公開した署名方式を守る。署名を要求していない JSON 応答は従来どおり返す。
 
-署名アルゴリズムから独立した SHA-256 を使用し、ハッシュの対象を呼出側で指定する。
+## validateDpopProofClaims <!-- hono:oidc-provider/features/dpop/proof.ts#validateDpopProofClaims -->
 
-## parameters <!-- experimental:fapi2/jose.ts#parameters -->
+発行時刻が新しくても、proof に記載した有効期間が始まっていない場合や終了している場合には利用を許可しない。
 
-通常 OP が扱う RS256 を FAPI に導入せず、PSS の salt 長も固定する。
+## jarmResponseMode <!-- hono:oidc-provider/features/jarm/response-mode.ts#jarmResponseMode -->
 
-## publicMembers <!-- experimental:fapi2/jose.ts#publicMembers -->
+応答を作る段階でも鍵を選んだときと同じ方式を使い、エラーを含む認可応答の署名を公開した方式にそろえる。
 
-JWK の秘密成分を外部へ出さず、用途と強度を確かめてから署名検証と鍵の識別に使う。
+## selectJarmSigningKey <!-- hono:oidc-provider/features/jarm/response-mode.ts#selectJarmSigningKey -->
 
-## fapi2JwkThumbprint <!-- experimental:fapi2/jose.ts#fapi2JwkThumbprint -->
+複数の署名鍵があっても、JARM に設定した方式の鍵だけを選ぶ。該当する鍵がない場合に別の方式で署名しない。
 
-kid や用途の指定が変わっても同一の DPoP 鍵を認識できるよう、必須の公開成分だけを使う。
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の jarm/response-mode.test.ts で設定を ES256 に変えて認可拒否の署名を確認する。
 
-## unpack <!-- experimental:fapi2/jose.ts#unpack -->
+## signIntrospectionResponse <!-- hono:oidc-provider/features/jwt-introspection-response/steps/sign-response.ts#signIntrospectionResponse -->
 
-JOSE の共通構文で拒否できるものを最初に落とし、外部 URL からの鍵取得を発生させない。
+呼び出し元に開示できる情報に絞った後、照会用に設定した方式の鍵で署名する。通常の JSON 形式も引き続き使える。
 
-## verifySignature <!-- experimental:fapi2/jose.ts#verifySignature -->
+## readClientCertificate <!-- hono:oidc-provider/features/mtls/certificate.ts#readClientCertificate -->
 
-kid が衝突した場合も、登録された候補から検証可能な公開鍵だけを使う。
+RFC 9440 の値だけでは証明書の検証結果は分からない。信頼する前段で検証し、外部からの同名ヘッダーを上書きする構成でだけ検証済みと扱う。
 
-## sign <!-- experimental:fapi2/jose.ts#sign -->
+## authenticatePushingClient <!-- hono:oidc-provider/features/par/endpoints/par/steps/authenticate-client.ts#authenticatePushingClient -->
 
-JARM、ID Token、introspection のクレーム構築を独立させ、JOSE ヘッダーと鍵選択のずれを防ぐ。
+クライアント認証と認可要求の署名は用途が異なる。認証が済んでから、そのクライアントが認可要求用に登録した鍵で署名を確かめる。
 
-## checkSigningKey <!-- experimental:fapi2/jose.ts#checkSigningKey -->
+## validatePushedRequest <!-- hono:oidc-provider/features/par/endpoints/par/steps/validate-request.ts#validatePushedRequest -->
 
-サーバーが署名した応答を Discovery の公開鍵で検証できなくなる設定を、最初の発行より前に検出する。
+戻り先の形式や署名した応答を要求する設定に反する場合、参照値を発行する前に PAR でクライアントに知らせる。
 
-## checkUrl <!-- experimental:fapi2/provider.ts#checkUrl -->
+## pendingRequestContext <!-- hono:oidc-provider/features/par/pending.ts#pendingRequestContext -->
 
-HTTP への応答と登録済みクエリによる認可応答の取り違えを防ぐ。redirect_uri の既存の業務用クエリは許容する。
+同意前の再訪で別々の画面が開いても、認可を完了できるのは一つに限る。トランザクションと一緒に参照を保存し、完了時に一度だけ消費する。
 
-## checkOptions <!-- experimental:fapi2/provider.ts#checkOptions -->
+## isHttpsCallback <!-- hono:oidc-provider/features/par/redirect.ts#isHttpsCallback -->
 
-クライアントの重複や未知の送信者制約を、起動後に既定値へ解釈しない。
+認可結果を返す前に、HTTPS の絶対 URI であることと、既存のクエリに結果を表すパラメーターが含まれないことを調べる。
 
-## endpoints <!-- experimental:fapi2/provider.ts#endpoints -->
+テストを変えない理由: 既存テストでは既定の動作を引き続き確かめる。追加した設定は Hono の PAR の validate-request.test.ts で形式が不正な URI と HTTP の戻り先を検査する。
 
-mTLS の別名 URL と通常 URL の間で適用される検証を一致させる。
+## resolvePushedAuthorizationRequest <!-- hono:oidc-provider/features/par/steps/resolve-pushed-request.ts#resolvePushedAuthorizationRequest -->
 
-## discovery <!-- experimental:fapi2/provider.ts#discovery -->
+PAR を省いた要求や無効な参照値のエラーは、登録から HTTPS の返却先を確定できるときだけそこへ返す。署名を必須にした場合はエラーにも適用する。
 
-クライアントの署名を検証する三つのエンドポイントで同じ方式を公開する。OP が署名する応答用の方式と区別する。署名必須の登録と通常の登録が混在する場合でも、実際に利用できるモードと必須条件を区別する。
+## verifyPresentedClientCredential <!-- nextjs:app/_oidc-provider/client-auth.ts#verifyPresentedClientCredential -->
 
-## dispatch <!-- experimental:fapi2/provider.ts#dispatch -->
+登録情報だけで認証方式を許すと、運用上無効にした方式も通ってしまう。共通の認証処理で OP の許可リストとも照合する。
 
-認可と公開鍵の入口は issuer に限定し、mTLS 側には必要なバックチャネルだけを公開する。
+テストを変えない理由: 同じ処理を持つ Hono の client-auth.test.ts で登録済みでも許可されていない認証方式を拒否することを確かめる。
 
-## createFapi2Provider <!-- experimental:fapi2/provider.ts#createFapi2Provider -->
+## plainQueryResponse <!-- nextjs:app/_oidc-provider/endpoints/authorize/response-mode.ts#plainQueryResponse -->
 
-通常の OP で有効な旧来の grant、署名方式、認可経路を専用 issuer に持ち込まない。Web 標準の Request/Response と証明書を別の引数にして、利用者側が信頼境界を決める。
+登録済みクエリと応答の値を別々に扱い、登録時のエスケープを保ったまま iss と認可結果を追加する。
 
-## protectedRecord <!-- experimental:fapi2/resource.ts#protectedRecord -->
+テストを変えない理由: 同じ処理を持つ Hono の authorize/response-mode.test.ts で %20 と同名の項目を含むクエリを比べる。
 
-UserInfo と業務 API の双方で、DPoP から Bearer への切り替えや別の証明書による使用を拒否する。
+## restoreResponseMode <!-- nextjs:app/_oidc-provider/endpoints/authorize/response-mode.ts#restoreResponseMode -->
 
-## userinfo <!-- experimental:fapi2/resource.ts#userinfo -->
+PAR の参照が無効な場合にも、確定した登録先へ署名済みエラーを返せるようにする。復元に必要なのはクライアントとモードだけである。
 
-利用者の同意と scope に対応する情報だけを応答し、トークンの受取経路を Authorization ヘッダーに固定する。
+テストを変えない理由: 同じ処理を持つ Hono の resolve-pushed-request.test.ts で参照がない場合に JARM のモードが復元されることを確かめる。
 
-## now <!-- experimental:fapi2/store.ts#now -->
+## authorizationErrorOutcome <!-- nextjs:app/_oidc-provider/endpoints/authorize/steps/respond-error.ts#authorizationErrorOutcome -->
 
-NumericDate と保存期限を Unix 秒に統一する。
+PAR の展開中にエラーが起こると通常の応答モード選択まで進まない。登録先の確認時に決めた署名方式でエラーを返す。
 
-## createFapi2MemoryStore <!-- experimental:fapi2/store.ts#createFapi2MemoryStore -->
+テストを変えない理由: 同じ処理を持つ Hono の resolve-pushed-request.test.ts で署名したエラーの宛先と state を検査する。
 
-単一プロセスのテストでは検査と変更を同じ同期区間で完結させ、複数台の場合の永続化はストア契約に委ねる。
+## buildDiscoveryMetadata <!-- nextjs:app/_oidc-provider/endpoints/discovery/steps/build-metadata.ts#buildDiscoveryMetadata -->
 
-## storeKey <!-- experimental:fapi2/store.ts#storeKey -->
+照会や失効で受け付けない認証方式をクライアントに案内しないよう、各機能が値を足した後で許可された方式に絞る。
 
-同じ保存先を使う発行者や異なる用途で、秘密値や JTI の衝突を避ける。
+テストを変えない理由: 同じ処理を持つ Hono の build-metadata.test.ts で認証方式の制限と署名方式の公開値を調べる。
 
-## firstUse <!-- experimental:fapi2/store.ts#firstUse -->
+## selectTokenSigningKeys <!-- nextjs:app/_oidc-provider/endpoints/token/steps/select-signing-keys.ts#selectTokenSigningKeys -->
 
-観測した証明を別リクエストで使えないよう、署名検証後に JTI を原子的に記録する。
+応答の署名方式を指定した OP では登録値から別の方式に切り替えられないようにする。該当する鍵がなければ発行しない。
 
-## issue <!-- experimental:fapi2/store.ts#issue -->
+テストを変えない理由: 同じ処理を持つ Hono の select-signing-keys.test.ts で OP の署名設定とクライアント登録が矛盾する場合を確かめる。
 
-予測不能な opaque 値を使って、ブラウザーやクライアントに内部の認可状態を露出しない。
+## buildUserInfoResponse <!-- nextjs:app/_oidc-provider/endpoints/userinfo/steps/build-response.ts#buildUserInfoResponse -->
 
-## lookup <!-- experimental:fapi2/store.ts#lookup -->
+署名付き UserInfo でも、ID トークンと同じく公開した署名方式を守る。署名を要求していない JSON 応答は従来どおり返す。
 
-ストアの期限切れ削除の遅延や認可全体の失効をすべての読出しに反映する。
+テストを変えない理由: 同じ処理を持つ Hono の userinfo の build-response.test.ts で署名方式が一致しないときのエラーを調べる。
 
-## familyKey <!-- experimental:fapi2/store.ts#familyKey -->
+## validateDpopProofClaims <!-- nextjs:app/_oidc-provider/features/dpop/proof.ts#validateDpopProofClaims -->
 
-コードの再使用に対する失効が別のクライアントの認可に及ばないようにする。
+発行時刻が新しくても、proof に記載した有効期間が始まっていない場合や終了している場合には利用を許可しない。
 
-## registerFamily <!-- experimental:fapi2/store.ts#registerFamily -->
+テストを変えない理由: 同じ処理を持つ Hono の dpop/proof.test.ts で有効期間外の proof を拒否することを確かめる。
 
-再使用時に消した有効性の印が遅れて完了した交換で復活しないよう、発行時に一度だけ置く。
+## jarmResponseMode <!-- nextjs:app/_oidc-provider/features/jarm/response-mode.ts#jarmResponseMode -->
 
-## exchangeCode <!-- experimental:fapi2/token.ts#exchangeCode -->
+応答を作る段階でも鍵を選んだときと同じ方式を使い、エラーを含む認可応答の署名を公開した方式にそろえる。
 
-交換を求めるクライアント、PKCE、戻り先と鍵を照合し、コードが再使用されたときは過去に発行したトークンも止める。
+テストを変えない理由: 同じ処理を持つ Hono の jarm/response-mode.test.ts で拒否時にも ES256 で署名することを確かめる。
 
-## refresh <!-- experimental:fapi2/token.ts#refresh -->
+## selectJarmSigningKey <!-- nextjs:app/_oidc-provider/features/jarm/response-mode.ts#selectJarmSigningKey -->
 
-同一クライアントの再認証で新しい送信者鍵に移行できるようにし、更新トークンのローテーションは行わない。
+複数の署名鍵があっても、JARM に設定した方式の鍵だけを選ぶ。該当する鍵がない場合に別の方式で署名しない。
 
-## clientCredentials <!-- experimental:fapi2/token.ts#clientCredentials -->
+テストを変えない理由: 同じ処理を持つ Hono の jarm/response-mode.test.ts で設定を ES256 に変えて認可拒否の署名を確認する。
 
-サービスだけの認可から利用者の ID Token と更新トークンを発行しない。
+## signIntrospectionResponse <!-- nextjs:app/_oidc-provider/features/jwt-introspection-response/steps/sign-response.ts#signIntrospectionResponse -->
 
-## idToken <!-- experimental:fapi2/token.ts#idToken -->
+呼び出し元に開示できる情報に絞った後、照会用に設定した方式の鍵で署名する。通常の JSON 形式も引き続き使える。
 
-認証した利用者と nonce を署名対象に含め、明示的に要求された属性のフィルタリングは core に揃える。
+テストを変えない理由: 同じ処理を持つ Hono の sign-response.test.ts で失効したトークンの情報が署名付きの応答に含まれないことを確かめる。
 
-## createAccess <!-- experimental:fapi2/token.ts#createAccess -->
+## readClientCertificate <!-- nextjs:app/_oidc-provider/features/mtls/certificate.ts#readClientCertificate -->
 
-認可コード以外の grant でも送信者の束縛が必ず残るよう、保存の経路を一つにする。
+RFC 9440 の値だけでは証明書の検証結果は分からない。信頼する前段で検証し、外部からの同名ヘッダーを上書きする構成でだけ検証済みと扱う。
 
-## token <!-- experimental:fapi2/token.ts#token -->
+テストを変えない理由: 同じ処理を持つ Hono の mtls/certificate.test.ts で前段を信頼する設定の有無を切り替えて検証状態を比較する。
 
-許可した grant からだけ発行し、証明の検査に失敗しても未束縛のトークンに切り替えない。
+## authenticatePushingClient <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/authenticate-client.ts#authenticatePushingClient -->
 
-## revoke <!-- experimental:fapi2/token.ts#revoke -->
+クライアント認証と認可要求の署名は用途が異なる。認証が済んでから、そのクライアントが認可要求用に登録した鍵で署名を確かめる。
 
-別クライアントのトークンの存在を明かさず、更新トークンの失効は同じ認可から発行したトークンにも適用する。
+テストを変えない理由: 同じ処理を持つ Hono の PAR の authenticate-client.test.ts で署名外から認可値を追加できないことを確かめる。
 
-## introspect <!-- experimental:fapi2/token.ts#introspect -->
+## validatePushedRequest <!-- nextjs:app/_oidc-provider/features/par/endpoints/par/steps/validate-request.ts#validatePushedRequest -->
 
-RS が検証できる範囲を audience に限定し、JWT では active などの情報と署名応答の対象を別の階層に格納する。
+戻り先の形式や署名した応答を要求する設定に反する場合、参照値を発行する前に PAR でクライアントに知らせる。
+
+テストを変えない理由: 同じ処理を持つ Hono の PAR の validate-request.test.ts で戻り先と応答モードの両方を検査する。
+
+## pendingRequestContext <!-- nextjs:app/_oidc-provider/features/par/pending.ts#pendingRequestContext -->
+
+同意前の再訪で別々の画面が開いても、認可を完了できるのは一つに限る。トランザクションと一緒に参照を保存し、完了時に一度だけ消費する。
+
+テストを変えない理由: 同じ処理を持つ Hono の par/store.test.ts で二つの画面のうち片方だけが参照を消費できることを確かめる。
+
+## isHttpsCallback <!-- nextjs:app/_oidc-provider/features/par/redirect.ts#isHttpsCallback -->
+
+認可結果を返す前に、HTTPS の絶対 URI であることと、既存のクエリに結果を表すパラメーターが含まれないことを調べる。
+
+テストを変えない理由: 同じ処理を持つ Hono の PAR の validate-request.test.ts で形式が不正な URI と HTTP の戻り先を検査する。
+
+## resolvePushedAuthorizationRequest <!-- nextjs:app/_oidc-provider/features/par/steps/resolve-pushed-request.ts#resolvePushedAuthorizationRequest -->
+
+PAR を省いた要求や無効な参照値のエラーは、登録から HTTPS の返却先を確定できるときだけそこへ返す。署名を必須にした場合はエラーにも適用する。
+
+テストを変えない理由: 同じ処理を持つ Hono の resolve-pushed-request.test.ts で複数の登録先を区別し、署名したエラーの宛先を調べる。

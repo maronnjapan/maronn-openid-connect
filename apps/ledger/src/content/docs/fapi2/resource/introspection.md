@@ -8,7 +8,7 @@ specs:
   - FAPI 2.0 Message Signing §5.5.1
 focus: [ verification, revoke ]
 tests:
-  - "packages/experimental/src/fapi2/provider.test.ts › createFapi2Provider — FAPI 2.0 OP Final › returns only the authorized subject and signs active and inactive introspection responses"
+  - "apps/hono/src/oidc-provider/features/jwt-introspection-response/steps/sign-response.test.ts › signIntrospectionResponse › should sign an inactive response with the configured ES256 key without leaking claims"
 ---
 
 ## このページを読む目的
@@ -21,7 +21,7 @@ JWT を要求された照会では、照会したクライアントを宛先に�
 
 ## いま見ているところ
 
-[実装方針](../) のうち、token.ts の introspect が、認証された照会元の宛先と、応答のメディア型に応じて返す内容を選びます。
+[実装方針](../) の中で、signIntrospectionResponse が認証された呼び出し元に見せてよい情報を選んで署名します。
 
 ## したこと
 
@@ -51,4 +51,4 @@ JWT を要求された照会では、照会したクライアントを宛先に�
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、JWT で返す照会結果に署名するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

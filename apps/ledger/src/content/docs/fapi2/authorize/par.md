@@ -8,7 +8,9 @@ specs:
   - FAPI 2.0 Security Profile §5.3.2.2
 focus: [ par, decision ]
 tests:
-  - "packages/experimental/src/fapi2/authorization.test.ts › push / authorize / exchangeCode › requires authenticated PAR, exact redirect URI, code and S256, and rejects duplicate fields"
+  - "apps/hono/src/oidc-provider/features/par/endpoints/par/steps/validate-request.test.ts › validatePushedRequest › should enforce HTTPS redirect and response mode requirements before returning a request URI"
+  - "apps/hono/src/oidc-provider/features/par/endpoints/par/steps/validate-request.test.ts › validatePushedRequest › PKCE › should reject a confidential client that omits PKCE with invalid_request"
+  - "apps/hono/src/oidc-provider/features/par/store.test.ts › InMemoryPushedAuthorizationRequestStore › should allow a pending request to be opened twice but finish only once"
 ---
 
 ## このページを読む目的
@@ -21,11 +23,11 @@ tests:
 
 ## いま見ているところ
 
-[実装方針](../) のうち、authorization.ts の push が要求を検査し、認可に使う値を保存します。
+[実装方針](../) の中で、validatePushedRequest が PAR で認可要求を検査します。認可時は resolvePushedAuthorizationRequest が保存した要求を読み出します。
 
 ## したこと
 
-認証した PAR で code、S256 のチャレンジ、登録した redirect_uri を求めます。ブラウザーから追加したパラメーターで保存した要求を変更できません。
+認証した PAR で code、S256 のチャレンジと登録済みの HTTPS の戻り先を求めます。同意前の再訪は有効期限内に限り、最初の完了時に参照値を消費します。
 
 ## 根拠
 
@@ -43,7 +45,7 @@ tests:
 
 ## 確かめ方
 
-認証のない要求、直接送った要求、plain を使う要求、未登録の宛先を拒否することを確かめます。
+未登録の戻り先や PKCE の省略を拒否し、同じ参照値で開いた二つの画面のうち一方だけが処理を完了できることを確かめます。
 
 ## 合意
 
@@ -51,4 +53,4 @@ tests:
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、認証した PAR の値だけから認可を始めるケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

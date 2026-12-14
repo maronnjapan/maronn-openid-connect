@@ -1,122 +1,122 @@
-# FAPI 2.0 OP 機能台帳
+# FAPI 2.0 の設定手順と機能台帳
 
-対象は [OpenID Foundation の認定表](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/) の OP 7 列と Client Credentials 4 列です。以下では [Security Profile Final](https://openid.net/specs/fapi-security-profile-2_0-final.html) を SP、[Message Signing Final](https://openid.net/specs/fapi-message-signing-2_0-final.html) を MS と表記します。ローカルの適合試験と OpenID Foundation による認定は別の手続きです。
+[OpenID Foundation の認定表](https://openid.net/certification/certified-fapi-2-0-op-security-profile-final-message-signing-final/) の OP 7 列と Client Credentials 4 列に対応する設定を示します。
+[Security Profile Final](https://openid.net/specs/fapi-security-profile-2_0-final.html) を SP、[Message Signing Final](https://openid.net/specs/fapi-message-signing-2_0-final.html) を MS と表記します。
+FAPI は OAuth 2.0 と関連仕様の利用条件を絞るプロファイルです。認可、鍵の選択、署名検証、発行、失効は通常の OP と同じコードで処理されます。
 
-## 認定表とクライアント設定
+## 生成する
 
-前半はクライアントの認証方式、後半は発行した access token の送信者制約です。2つは独立に選択できます。実行方法は [公式スイートのローカル実行](../tests/conformance/README.md#fapi-20-op) を参照してください。
+```bash
+maronn-oidc generate hono --fapi2 --scope accounts --output ./src/oidc-provider
+```
 
-| 認定表の列 | `authentication.method` | `senderConstraint` | 必要な登録・要求 | run.sh の先頭3引数の例 |
+既存の OP に適用するときは別のディレクトリに生成して設定と変更点を比較し、独自のログイン処理やデータベースの接続設定を保持してください。
+Hono、Express、Fastify、Next.js で同じ引数を使えます。Next.js の出力先は `./src/app`、設定の場所はその下の `_oidc-provider` です。
+CLI の [設定の選択](../packages/cli/src/presets.ts) が既存の機能を選び、生成物の `config.ts` と各機能の設定に値を入れます。
+`--fapi2` は `--enable` の機能名には含まれません。生成時の選択は `.maronn-openid-connect.json` の `preset` と `features` で確認できます。
+
+| 必要な署名 | 生成時に追加する引数 | 認可要求 |
+|---|---|---|
+| SP | なし | 認証済み PAR。応答は query |
+| JAR | `--enable request-object` | PAR の `request` に署名した JWT を入れる |
+| JARM | `--enable jarm` | PAR に `response_mode=jwt` または `query.jwt` を入れる |
+| JAR と JARM | `--enable request-object,jarm` | 署名した JWT 内で応答モードも指定する |
+
+認証方式とトークンの送信者制約はクライアントごとに登録します。署名の必須条件は生成した OP 全体で共通です。
+`--flow` との併用、必須の機能を外す指定、コードフロー以外の対話型フローの追加は拒否されます。
+CLI で選んだ設定は `createProviderConfig` の引数に優先します。変更した場合は下表と照らして試験してください。
+
+## HTTPS とクライアント証明書を設定する
+
+1. 公開する HTTPS の URL を `config.issuer` に設定します。TLS 1.2 以上と許可する暗号スイートを前段で設定し、OP の待ち受け先へ外部から直接接続できないようにします。ホスト名を任意の転送ヘッダーから取り出さないでください。
+2. nginx で信頼する CA、失効確認とクライアント証明書の検証を設定します。検証済みのリーフだけを RFC 9440 の `Client-Cert: :<DER の標準 Base64>:` として渡します。外部の同名ヘッダーを除いてください。nginx の場合は [前段の例](../tests/conformance/fapi2/nginx.conf) と [変換例](../tests/conformance/fapi2/op.mjs) のように、検証結果とエスケープした PEM を同じ接続から取り、成功時だけ変換できます。
+3. この経路を保護してから `features/mtls/certificate.ts` の `certificatePolicy.trustVerifiedClientCert` を `true` にします。既定は `false` で、PKI のクライアント認証は通りません。証明書束縛でも前段のヘッダー除去が必要です。OP は証明書チェーンを検証しません。
+4. 必要に応じて `mtlsEndpointAliases` を設定し、公開した URL を元のエンドポイントへ転送します。通常の URL に対しても同じ認証と送信者制約を適用します。認可エンドポイントでは CORS を有効にしません。
+
+## 鍵とクライアントを登録する
+
+OP が署名する ID トークン、JARM、署名付き照会には ES256 を使います。鍵プロバイダーには ES256 と、既存の OIDC 鍵チェックに必要な RS256 の鍵をそれぞれ異なる `kid` で渡します。
+Next.js の開発用鍵は `_oidc-provider/provider.ts` の本番用プロバイダーに置き換えます。
+クライアントアサーションと JAR は ES256 または PS256 を選べます。PS256 では 2048 ビット以上の RSA 公開鍵に `alg: 'PS256'` を明記します。秘密鍵は OP に渡しません。
+
+Hono で JAR と JARM を有効にして、証明書で認証し DPoP に束縛する例です。`requestPublicJwk` と `signingKeyProvider` は導入先で用意します。ここでは生成された OP が使うデータベースに登録します。
+
+```ts
+import { createApp } from './oidc-provider/app.js';
+import { createDatabase, registerClient } from './oidc-provider/db/index.js';
+import { certificatePolicy } from './oidc-provider/features/mtls/certificate.js';
+
+// 前段から検証済みの値だけを受け取る経路で使う。
+certificatePolicy.trustVerifiedClientCert = true;
+await registerClient(createDatabase(), {
+  clientId: 'bank-app',
+  clientType: 'confidential',
+  tokenEndpointAuthMethods: ['tls_client_auth'],
+  tlsClientAuthSanDns: 'client.example.org',
+  dpopBoundAccessTokens: true,
+  grantTypes: ['authorization_code', 'refresh_token'],
+  responseTypes: ['code'],
+  scope: ['openid', 'accounts'],
+  redirectUris: ['https://client.example.org/callback'],
+  requestObjectSigningAlg: 'ES256',
+  idTokenSignedResponseAlg: 'ES256',
+  keys: { request_object: { keys: [requestPublicJwk] } },
+});
+const app = createApp({ config: { issuer: 'https://op.example.org' }, signingKeyProvider });
+```
+
+- `private_key_jwt` では `tokenEndpointAuthMethods: ['private_key_jwt']` と `keys.private_key_jwt` を登録します。`tlsClientAuthSanDns` は不要です。アサーションの `aud` は issuer の文字列です。
+- 証明書束縛を選ぶ場合は `dpopBoundAccessTokens` を外し、`tlsClientCertificateBoundAccessTokens: true` を設定します。認証を `private_key_jwt` にしてもトークン発行と利用には証明書が必要です。
+- Client Credentials では `grantTypes: ['client_credentials']`、`scope: ['accounts']` とし、利用者用のスコープを外します。対話型の登録と分けてください。
+- 実際の認証、同意と CSRF 対策を組み込み、試験ユーザー、試験 CA、メモリーストア、一時鍵は本番に持ち込まないでください。
+
+## 認定表と試験構成
+
+[公式スイートの実行手順](../tests/conformance/README.md#fapi-20-op) の `run.sh` の引数を右端に示します。
+
+| 認定表の列 | 認証方式 | 束縛 | 必要な登録・要求 | run.sh の先頭3引数の例 |
 |---|---|---|---|---|
-| SP OP MTLS + MTLS | tls_client_auth | mtls | Subject DN、証明書 | sp mtls mtls |
-| SP OP MTLS + DPoP | tls_client_auth | dpop | Subject DN、DPoP proof | sp mtls dpop |
+| SP OP MTLS + MTLS | tls_client_auth | mtls | 登録した SAN、証明書 | sp mtls mtls |
+| SP OP MTLS + DPoP | tls_client_auth | dpop | 登録した SAN、DPoP proof | sp mtls dpop |
 | SP OP private key + MTLS | private_key_jwt | mtls | 認証公開鍵、証明書 | sp private_key_jwt mtls |
 | SP OP private key + DPoP | private_key_jwt | dpop | 認証公開鍵、DPoP proof | sp private_key_jwt dpop |
 | SP OP OpenID Connect | 上記いずれか | mtls / dpop | `openid` scope、4番目の引数 `openid_connect` | sp mtls mtls |
-| MS OP JAR | 上記いずれか | mtls / dpop | `requestObjectKeys`、署名済み `request` | jar mtls mtls |
-| MS OP JARM | 上記いずれか | mtls / dpop | `requireJarm: true`、`response_mode=jwt` | jarm private_key_jwt mtls |
+| MS OP JAR | 上記いずれか | mtls / dpop | `--enable request-object`、署名済み `request` | jar mtls mtls |
+| MS OP JARM | 上記いずれか | mtls / dpop | `--enable jarm`、`response_mode=jwt` | jarm private_key_jwt mtls |
 | SP OP Client Credentials MTLS + MTLS | tls_client_auth | mtls | client_credentials | cc mtls mtls |
 | SP OP Client Credentials MTLS + DPoP | tls_client_auth | dpop | client_credentials | cc mtls dpop |
 | SP OP Client Credentials private key + MTLS | private_key_jwt | mtls | client_credentials | cc private_key_jwt mtls |
 | SP OP Client Credentials private key + DPoP | private_key_jwt | dpop | client_credentials | cc private_key_jwt dpop |
 
-`both` は JAR と JARM を両方要求します。署名が必須の環境では対象 issuer のすべての対話型クライアントに該当設定を付けます。CC は `plain_oauth`、ほかは `openid_connect` と `plain_oauth` を選択できます。
-
-## 組み込み方
-
-[専用の Fetch ハンドラー](../packages/experimental/src/fapi2/provider.ts)を `@maronn-openid-connect/experimental/fapi2` から直接読み込みます。既存の CLI 生成 OP には PAR 省略や別の署名方式を許す経路があるため、ここでは署名・クライアント登録・ストアを専用の issuer にまとめました。Hono なら `c.req.raw`、Next.js の Route Handler なら受け取った `Request` を、外部 HTTPS URL が確定した状態で渡せます。通常 OP の設定とルーティングは変わりません。
-
-次は mTLS で認証し、DPoP で送信者を制約する例です。アプリケーションから OP の署名鍵、共有ストア、ログイン・同意処理、クライアントの JAR 検証公開鍵を渡します。対話の各段階や RS の呼び出し例は [試験用アプリ](../tests/conformance/fapi2/op.mjs) にあります。
-
-```ts
-import {
-  createFapi2Provider, type Fapi2Options, type Fapi2PublicKey,
-} from '@maronn-openid-connect/experimental/fapi2';
-
-export async function buildOp(
-  services: Pick<Fapi2Options, 'signingKey' | 'store' | 'authorize'>,
-  requestKey: Fapi2PublicKey,
-) {
-  return createFapi2Provider({
-    ...services,
-    issuer: 'https://id.example.org',
-    mtlsBaseUrl: 'https://mtls.example.org',
-    supportedClaims: ['name', 'email'],
-    clients: [{
-      clientId: 'account-viewer',
-      authentication: { method: 'tls_client_auth', subjectDn: 'CN=account-viewer' },
-      senderConstraint: 'dpop',
-      grantTypes: ['authorization_code', 'refresh_token'],
-      redirectUris: ['https://app.example.org/callback'],
-      scopes: ['openid', 'profile', 'email', 'accounts'],
-      resource: 'https://api.example.org/accounts',
-      requestObjectKeys: [requestKey],
-      requireJarm: true,
-    }],
-  });
-}
-```
-
-- 起動時に一度構築し、OP は `await op.handleRequest(request, certificate)` の返す `Response` をそのまま返します。専用 issuer の各経路と任意の mTLS エイリアスを同じインスタンスに向けます。パス付き issuer の RFC 8414 メタデータはホスト直下の `/.well-known/oauth-authorization-server/<issuerのパス>` に配置します。
-- `authorize(request, authorization)` は検証済みのクライアント・scope・claims でログインと同意を処理します。画面を出す場合は `Response`、拒否なら `{ error: 'access_denied' }`、承認なら `{ user: { sub, ...同意済み属性 }, authTime }` を返します。時刻は Unix 秒です。画面の再開はサーバー側で保存した同じ認可 URL を使い、セッション、CSRF、再認証、`prompt`、`max_age=0`、要求された ACR と同意内容の確認はホストアプリで行います。`prompt=none` では画面を出さず、必要に応じて `login_required` 等を返します。
-- RS は `await op.verifyAccessToken(request, 'https://api.example.org/accounts', ['accounts'], certificate)` を呼び、`Response` を受け取った場合はそのエラーを返します。成功時の `client_id`、`sub` などを使い、個別の口座や操作への権限も確認してください。別プロセスで introspection を使う RS では応答の署名・有効性、audience、scope、実リクエストと `cnf` の一致も RS が検証します。
-
-## 前段と OP の信頼境界
-
-1. 公開側は HTTPS 専用とし、TLS 1.2 以上、BCP 195 の暗号スイート、証明書検証、HSTS とダウングレード対策を設定します。認可 URL で CORS を有効にしません。実稼働の CA、失効確認、DNS、プロキシ間の通信保護や鍵管理は運用側で確認します（SP §5.2）。
-2. [nginx の例](../tests/conformance/fapi2/nginx.conf)では `ssl_verify_client optional` を使い、証明書の提示時に nginx がチェーンを検証します。外部から同名の値を渡されても、検証結果・リーフ・DN は毎回 nginx の変数で上書きします。バックエンドへの直接接続を遮断し、複数のプロキシがある場合も値の出所と完全性を保証してください。発行者 URL、HTTP メソッド、外部パスも信頼できる経路で確定します。
-3. アダプターは `$ssl_client_verify` が `SUCCESS` の場合にだけ、同じ接続の `$ssl_client_escaped_cert` と `$ssl_client_s_dn` から `verifiedCertificateFromPem(decodeURIComponent(escapedLeaf), subjectDn)` を作ります。既にバイナリーなら `{ der: Uint8Array, subjectDn }` を直接渡せます。未提示時は `undefined` を渡し、検証失敗は前段で拒否します。PEM 変換関数は証明書の信頼性を判定しません。
-4. OP は外部 HTTP ヘッダーを証明書として採用しません。`tls_client_auth` は登録 DN と完全一致させます。同じ DN を別の主体に発行しない CA 運用が必要です。mTLS での送信者制約では、発行時と利用時のリーフ DER 全体から SHA-256 を計算し、`cnf.x5t#S256` と照合します。DN が同じでも証明書が替わると旧トークンを利用できません。
-
 ## 登録から失効までの機能台帳
 
-実装欄は [fapi2 ソース](../packages/experimental/src/fapi2/) 内のファイル名と主な関数です。試験欄の P は [provider.test.ts](../packages/experimental/src/fapi2/provider.test.ts)、A は [authenticate.test.ts](../packages/experimental/src/fapi2/authenticate.test.ts)、C は [authorization.test.ts](../packages/experimental/src/fapi2/authorization.test.ts) を指します。
-
-| 機能・根拠 | 入力、保証する動作と拒否条件 | 実装 | 試験 |
-|---|---|---|---|
-| 登録と公開鍵 SP §5.3.2, §5.4 | confidential client のみ。ID 重複、HTTP・フラグメント付き callback、不正な組合せ、署名鍵の不一致を拒否。認証用と要求署名用の公開鍵は用途別に渡す | provider.checkOptions、jose.checkSigningKey | P, A |
-| Discovery・JWKS SP §5.3.2 | OIDC / OAuth 両方のメタデータに PAR 必須、S256、code、登録方式、任意の mTLS aliases を掲載。private_key_jwt を登録した場合、発行・照会・失効の認証に使える署名方式も公開。`/jwks` は署名用公開鍵のみ | provider.discovery, dispatch | P |
-| JWS SP §5.4 | ES256（P-256）、PS256（RSA 2048 bit 以上）、EdDSA（Ed25519）。`none`、対称鍵、RS256、外部鍵参照、未知の critical header を拒否。同じ kid の候補は鍵種・用途・署名を照合 | jose.unpack, publicMembers, verifySignature, sign | P, A, C |
-| バックチャネル認証 SP §5.3.2.1 | POST フォームの重複・複数認証を拒否。検証済み証明書と DN、または登録鍵で検証した private_key_jwt の iss/sub、issuer 文字列の aud、exp、jti を照合。認証時の失敗は invalid_client | http.form、authenticate.authenticate | A |
-| PAR SP §5.3.2.2 / RFC 9126 | `/par` は認証と code、登録済み HTTPS redirect_uri の完全一致、scope、PKCE S256 を必須とする。prompt、max_age、claims、state、nonce を保存。外部 request_uri は受け付けない | authorization.push, scopes | C, P |
-| JAR MS §5.3 / RFC 9101 | `requestObjectKeys` 設定時は署名必須。typ は oauth-authz-req+jwt に対応。iss、client_id、aud（issuer または含む配列）、過去1時間以内の nbf、nbf から1時間以内の exp を照合。署名外の認可値を拒否 | authorization.signedRequest | C, A |
-| DPoP コード束縛 RFC 9449 §10.1 | PAR の dpop_jkt または proof から鍵を保持。両方あれば一致を要求。交換時に対応する鍵を検証 | authorization.parKey、token.exchangeCode | C |
-| 認可と同意 SP §5.3.2.2 | `/authorize` で client_id と PAR の組を照合。ブラウザーからの上書きを防止。画面再訪は未確定時だけ可能。期限内の決定を一度だけ消費。エラーを未登録 URL に送らない | authorization.authorize, complete | C |
-| 認可応答 SP §5.3.2.2 / MS §5.4 | 登録済みのクエリ表記を保ち、303 で code または error と state、iss を返す。JARM 必須時は jwt / query.jwt のみ。iss・aud・exp を含む署名済み response の内側に結果を収める | authorization.redirect | P, C |
-| コード交換 SP §5.3.2.1–2 | `/token` は再度認証し、client_id、redirect_uri、verifier、任意の jkt を照合。コードの使用は競合時も一度だけ。使用済みコードの再提示で同じ認可から発行・更新したトークンを失効 | token.exchangeCode、store.familyKey | C |
-| トークン発行 SP §5.3.2.1 | すべての grant で送信者を確認。mTLS は Bearer と証明書ハッシュ、DPoP は DPoP と鍵の thumbprint を保存。password や未登録の grant は拒否 | authenticate.sender、token.token, createAccess | P, A, C |
-| 更新 SP §5.3.2.1 | 登録時に認可コード交換でのみ refresh token を発行。再認証して送信者の証明を確認し、元の scope 以下で更新。同じ refresh token を使い続け、新しい access token を今回の証明に紐付ける | token.refresh | P, C |
-| Client Credentials RFC 6749 §4.4 | 登録したアプリケーション用 scope に限定。利用者の sub、openid、offline_access、ID Token、refresh token を発行しない | token.clientCredentials | P, C |
-| OIDC Core §3.1, §5 / MS §5.6 | openid 付きコード交換で ID Token を署名。iss、aud、sub、時刻、要求に含まれる nonce（64文字を含む）と許可した要求属性を反映。OAuth 単独時は発行しない | token.idToken、core の claims 関数 | P |
-| DPoP RFC 9449 §4, §7 | typ、公開 JWK、署名、htm、query と fragment を除いた htu、iat、jti、提示された nbf・exp を検証。リソースでは ath と jkt を必須とし、proof 再使用や Bearer への変更を拒否 | authenticate.verifyProof、jose.fapi2JwkThumbprint | A, C |
-| UserInfo / RS SP §5.3.4 | `/userinfo` は GET / POST、openid と同意した利用者属性に限定。共通で Authorization ヘッダー、有効期間、失効、scope、送信者を検証。query のトークンは拒否。汎用 RS はさらに登録 resource と aud を照合 | resource.userinfo, protectedRecord、provider.verifyAccessToken | P, A, C |
-| Introspection MS §5.5 / RFC 9701 | `/introspect` は RS の登録 `introspectionAudience` と一致する access token のみ active。Accept が `application/token-introspection+jwt` なら RS の client_id 宛ての署名 JWT、通常は JSON | token.introspect | P, A, C |
-| 失効 RFC 7009 | `/revoke` は自クライアントの access token 単体、または refresh token と関連する認可全体を無効化。未知の値や他者のトークンの存在を応答で開示しない | token.revoke、store.lookup | A, C |
-| HTTP と失敗応答 | トークン、JSON、認可リダイレクトは no-store。送信者不一致は 401、権限不足は 403。未処理の例外は内部情報を含まない 500。アプリが返す画面にはアプリでキャッシュ・埋め込み・参照元対策を施す | http.respond, failure、authorization.redirect | P, A, C |
-
-## 状態・鍵の管理台帳
-
-`Fapi2Store` は Unix 秒の絶対期限を受けます。機密値は暗号学的乱数 32 バイトから発行し、検索キーを issuer・用途ごとに SHA-256 で分離します。保存値は利用者属性を含むため、アクセス制限と保存時の保護が必要です。
-
-| 状態 | 期限・消費 | 守る条件 |
+| 処理 | 生成されたコードで確認する場所 | 設定と確認事項 |
 |---|---|---|
-| PAR | 90秒 | 表示のたびに get、最終応答で take。期限後は認可をやり直す |
-| code / JARM | 各60秒 | code は引き換え時に take。JARM の exp は署名対象 |
-| access token / ID Token | 各300秒 | access token の利用ごとに期限と失効を照合。ID Token は RP が署名・aud・nonce 等を検証 |
-| refresh token | 86,400秒 | 非ローテーション。元の認可の失効時には更新不可 |
-| 認可の有効状態 | コード発行から最大 60 + 86,400 + 300 秒 | クライアントとコードの組ごとに保持。欠落時は関連する access / refresh を拒否 |
-| client assertion | exp まで、最大1時間先 | client_id と jti の組を一度だけ登録。aud は配列不可 |
-| DPoP proof | 過去60秒以内の iat を要求し、iat + 61秒まで使用を記録 | 鍵と jti の組を一度だけ登録。JWT の iat / nbf は最大10秒の未来まで許容 |
-| OP 署名鍵 | 運用ポリシーに従う | 稼働中の全インスタンスで同じ鍵・kid を使用。公開は現在の1鍵。切替時は旧署名の有効期間と公開鍵配布を考慮 |
+| Discovery | `endpoints/discovery/steps/build-metadata.ts` | 認証方式の許可リストをトークン発行、照会、失効に共通適用。OAuth のメタデータでも同じ関数を使う |
+| クライアント認証 | `client-auth.ts`、`features/mtls` | 公開クライアントと共有秘密を拒否。登録済み SAN、または登録した公開鍵、宛先、有効期間、初回の jti を確認 |
+| PAR | `features/par` | 認証したクライアントに限る。HTTPS の登録済み redirect_uri、code と S256 を要求。参照の期限は 60 秒 |
+| JAR | `features/par/endpoints/par/steps/authenticate-client.ts` | 要求の署名、iss、client_id、aud、nbf、exp を検査。外側から認可値を補わない |
+| ログイン・同意 | `endpoints/authorize`、`endpoints/login`、`endpoints/consent` | 再表示は完了前だけ。トランザクションごとに CSRF を検査し、完了時に参照を一度だけ消費 |
+| JARM・通常応答 | `features/jarm`、`endpoints/authorize/response-mode.ts` | 元のクエリ符号化を保持。JARM では承認と拒否を ES256 で署名 |
+| コード交換 | `endpoints/token` | コードは最大 60 秒。認証した相手、PKCE、再利用、DPoP 鍵を照合 |
+| アクセストークン | `endpoints/token/steps/require-sender-constraint.ts` | 参照型。mTLS または DPoP の束縛が必要。DPoP は ES256、PS256、Ed25519 |
+| ID トークン | `endpoints/token/steps/select-signing-keys.ts` | OIDC で ES256 を使用。登録が競合すると発行を中止 |
+| 更新 | `features/refresh-token` | クライアントと既存の認可範囲を確認。ローテーションを無効化 |
+| Client Credentials | `features/client-credentials` | ユーザーを介さない。登録したスコープ内でアクセストークンだけを発行 |
+| UserInfo と API | `endpoints/userinfo`、`features/dpop`、`features/mtls` | 失効・有効期限・権限と提示された証明を検証。外部 API は自分が宛先であることも検証 |
+| 照会・失効 | `features/introspection`、`features/jwt-introspection-response`、`features/revocation` | 署名付き照会には Accept で `application/token-introspection+jwt` を指定。失効済みのトークンは無効 |
 
-`createFapi2MemoryStore()` は単一プロセスの試験用です。実運用では全レプリカで共有し、期限切れを返さず、未登録のときだけ挿入する `add` と取得して削除する `take` をそれぞれ一つの不可分な操作として実装します。`get` は値を消費しません。セッション Cookie、認証・同意情報、鍵、トークン、URL の機密値をログに残さないでください。
+## 永続化と運用
+
+- 署名鍵の保護とローテーションを導入側で管理し、検証に必要な旧公開鍵を残します。
+- すべてのインスタンスでクライアント登録、認証セッション、認可コード、トークン、失効状態、アサーションと proof の再利用記録を共有します。認可コードの消費と jti の初回登録は競合しても一度だけ成功させます。
+- PAR のストアは生成した `features/par/store.ts` で別途差し替えます。初回表示と再表示では `read`、完了時には取得と削除が一つの操作になった `consume` が使われます。参照自体の有効期限と、開始済みの認可トランザクションを完了できる期間（10 分）を区別します。トランザクションの追加項目も保存してください。
 
 ## 検証範囲
 
-- `pnpm --filter @maronn-openid-connect/experimental test` で単体試験を実行できます。認証2方式 × 送信者制約2方式 × JAR / JARM の有無4通り、OAuth 単独、Client Credentials、異常系、競合時の二重使用を含みます。
-- [対応の台帳](../apps/ledger/src/content/docs/fapi2/index.md)には、登録から失効までを処理する順に、各ケースの根拠と試験を記録しました。[関数別の変更意図](../apps/map/changes/fapi2.md)と `pnpm run test:map-job --base origin/main` で、変更した実装とテストの関係を確認できます。
-- 地図では `dispatch` から各処理、乱数生成などの core 関数、ストアの型メンバーまでを辿れます。既存の CLI のエンドポイントが入口なので、専用 Fetch ハンドラーや、導入先が渡す認証・同意と共有ストアの実装は、既存 OP からの到達としては集計されません。専用 OP の経路を Fetch の単体試験と nginx 経由の試験で検証しました。
-- 障害時には、アサーションと DPoP proof の再利用を記録できなければ発行や API の呼び出しを中断し、内部情報を含まない 500 を返します。使用済みの値を再送した場合とは区別します。
+- `pnpm run test:map-job --base origin/main` で各仕様の単体テスト、OP のテスト、変更箇所とテストの対応を確認できます。[対応の台帳](../apps/ledger/src/content/docs/fapi2/index.md) と [関数ごとの変更理由](../apps/map/changes/fapi2.md) も参照してください。
+- `pnpm --filter @maronn-openid-connect/cli test:matrix` は各フレームワークで通常の生成に加え、SP、JAR、JARM、両方の署名を選んだ生成物を型検査します。
+- 下記の公式スイートの対象は Hono の生成物です。前段の nginx、試験用の登録とログイン、同意、API も含めて HTTPS 経由で確認しました。導入先の認証や共有ストアは対象に含みません。
 
 ### 公式スイートによるローカル試験の記録
 
@@ -131,6 +131,6 @@ export async function buildOp(
 | SP、Client Credentials（認証2方式 × 制約2方式） | 4 | 44 | 43 | 1 | 0 |
 | 合計 | 12 | 444 | 441 | 3 | 0 |
 
-- 67種類のモジュールを実行し、各モジュールは少なくとも1構成で合格しました。条件判定は成功 34,756 件でした。件数は個別のモジュール結果から集計し、重複する予備実行は含めていません。
+- 67種類のモジュールを実行し、各モジュールは少なくとも1構成で合格しました。条件判定は成功 35,123 件でした。件数は個別のモジュール結果から集計し、重複する予備実行は含めていません。
 - `SKIPPED` はいずれも `private_key_jwt` + DPoP の `fapi2-security-profile-final-ensure-holder-of-key-required-at-non-alias-token-endpoint` です。この組合せではクライアント証明書を使わないため Suite が対象外と判定しました。同じ試験は証明書を使う構成で合格しました。
-- OP は試験用の固定ユーザー、ローカル CA、nginx、メモリーストアを使用しました。修正後の再検証では同じビルドの OP を12構成の別ポートで起動しました。実稼働環境の TLS 設定、認証・同意、ストアの分散動作や外部 RS の権限判定は、導入先で別途検証が必要です。
+- OP は試験用の固定ユーザー、ローカル CA、nginx、メモリーストアを使用しました。CLI で生成した Hono の OP を12構成それぞれで別のプロセスとポートで起動しました。実稼働環境の TLS 設定、認証・同意、ストアの分散動作や外部 RS の権限判定は、導入先で別途検証が必要です。

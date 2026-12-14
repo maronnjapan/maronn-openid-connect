@@ -9,7 +9,7 @@ specs:
   - FAPI 2.0 Security Profile §5.3.2.2
 focus: [ exchange, issuance ]
 tests:
-  - "packages/experimental/src/fapi2/provider.test.ts › createFapi2Provider — FAPI 2.0 OP Final › returns only the authorized subject and signs active and inactive introspection responses"
+  - "apps/hono/src/oidc-provider/endpoints/token/steps/select-signing-keys.test.ts › selectTokenSigningKeys › should select the required signing algorithm and reject conflicting client metadata"
 ---
 
 ## このページを読む目的
@@ -22,11 +22,11 @@ OP の鍵で ID トークンに署名し、要求で受け取った nonce を反
 
 ## いま見ているところ
 
-[実装方針](../) のうち、token.ts の idToken が認可コードに保存した利用者情報と nonce から署名する値を組み立てます。
+[実装方針](../) の中で、selectTokenSigningKeys が登録情報と OP の設定に合う ID トークンの署名鍵を選びます。
 
 ## したこと
 
-OP の鍵で ID トークンに署名し、要求で受け取った nonce を反映します。
+ID トークンには ES256 を使い、クライアントが別の署名方式を登録しているときは発行しません。認可要求の nonce を ID トークンに反映します。
 
 ## 根拠
 
@@ -52,7 +52,7 @@ openid を含む認可コードを交換すると ID トークンが発行され
 
 ## 確かめ方
 
-公開鍵で署名を検証し、要求した64文字の nonce と利用者の識別子を照合します。
+登録した方式が設定と衝突する場合に発行を拒否することを確認します。公式スイートでは公開鍵で署名を検証し、nonce と利用者の識別子を照合します。
 
 ## 合意
 
@@ -60,4 +60,4 @@ openid を含む認可コードを交換すると ID トークンが発行され
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、利用者の認証結果を署名して返すケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

@@ -20,33 +20,39 @@ API と UserInfo が、トークンの有効性と利用を許した相手をど
 
 ## 実装
 
-### 送信者と許可された API の照合
+### 証明書の値を照合する
 
-```ts title="packages/experimental/src/fapi2/resource.ts"
-    const { cnf, aud } = record.access;
-    if (resource !== undefined) requireValid(resource && resource === aud);
-    if ('jkt' in cnf) {
-      requireValid(cnf.jkt === await verifyProof(ctx, request, value));
-    } else {
-      requireValid(!request.headers.has('dpop'));
-      requireValid(cnf['x5t#S256'] === (await certificateBinding(certificate))['x5t#S256']);
-    }
+```ts title="apps/hono/src/oidc-provider/features/mtls/steps/verify-certificate-bound-access-token.ts"
+  const boundThumbprint = readCertificateThumbprint(tokenInfo);
+  if (boundThumbprint === undefined) return;
+  try {
+    validateCertificateBoundAccessToken(boundThumbprint, await readClientCertificate(input));
+  } catch (error) {
+    throw userInfoEndpointErrorOf(error);
+  }
 ```
 
-発行時の記録から使う方式を選びます。証明書の値は信頼する前段から渡し、利用者が指定した転送ヘッダーで代用しません。署名を確認できても、使用済みの印を保存できなければ API の呼び出しは許可しません。
+発行時に証明書を指定したトークンは、そのリーフ証明書のハッシュと照合します。DPoP の場合は公開鍵の指紋に加え、要求先とメソッド、トークンのハッシュを検査します。試験用 API でも既存の検証処理を呼びます。
 
-### 照会と失効
+### 開示できる情報に絞ってから署名する
 
-```ts title="packages/experimental/src/fapi2/token.ts"
-  const result = record?.access.aud === client.introspectionAudience
-    ? { ...record.access, active: true, iss: ctx.issuer } : { active: false };
-  const media = 'application/token-introspection+jwt';
-  const accept = request.headers.get('accept');
-  if (!accept?.split(',').some(item => item.split(';')[0]?.trim().toLowerCase() === media)) return respond(result);
-  const jwt = await sign(ctx, {
+```ts title="apps/hono/src/oidc-provider/features/jwt-introspection-response/steps/sign-response.ts"
+  const restrictedResponse = restrictIntrospectionResponseToCaller(
+    introspection,
+    authenticatedClientId,
+  );
+  const signingAlg = deps.config.introspectionSigningAlg;
+  const introspectionSigningKey = selectSigningKeyByAlg(deps.signingKeys, signingAlg);
+  const responseJwt = await createIntrospectionResponseJwt({
+    issuer: deps.config.issuer,
+    audience: authenticatedClientId,
+    introspection: restrictedResponse,
+    signingKey: introspectionSigningKey,
+    signingAlg,
+  });
 ```
 
-照会したリソースサーバーが利用できる情報に限ります。別の宛先や失効したトークンの詳細は返しません。署名付きの応答でも同じ判定結果を使います。
+呼び出し元に開示できないトークンや失効したトークンの詳細は返しません。JWT を要求された場合は照会元を宛先にして署名します。実際の API では対象のリソースやスコープの判定も必要です。
 
 ## 検討事項
 
@@ -62,4 +68,4 @@ API と UserInfo が、トークンの有効性と利用を許した相手をど
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、この処理とテストを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で既存の OP に設定を反映し、生成した OP の処理に沿って実装例と確認方法を更新しました。

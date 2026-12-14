@@ -8,8 +8,9 @@ specs:
   - FAPI 2.0 Security Profile §5.3.4
 focus: [ verification, revoke ]
 tests:
-  - "packages/experimental/src/fapi2/authenticate.test.ts › authenticate / verifyProof / protectedRecord › ignores untrusted certificate headers, checks DN, separates methods and pins the leaf hash"
-  - "packages/experimental/src/fapi2/authorization.test.ts › push / authorize / exchangeCode › revokes the original, refreshed and refresh tokens after the code is presented again"
+  - "apps/hono/src/oidc-provider/features/revocation/endpoints/revocation/steps/revoke-token.test.ts › revokeToken › should revoke an access token and keep the refresh token of its grant"
+  - "apps/hono/src/oidc-provider/features/revocation/endpoints/revocation/steps/revoke-token.test.ts › revokeToken › should revoke a refresh token and the access tokens of its grant only"
+  - "apps/hono/src/oidc-provider/features/revocation/endpoints/revocation/steps/revoke-token.test.ts › revokeToken › should refuse a token issued to another client with invalid_grant and keep it"
 ---
 
 ## このページを読む目的
@@ -22,11 +23,11 @@ tests:
 
 ## いま見ているところ
 
-[実装方針](../) のうち、token.ts の revoke で削除した記録は、resource.ts の protectedRecord で再取得できなくなります。
+[実装方針](../) の中で、revokeToken が所有者を確認し、ストアに失効を反映します。UserInfo と試験用 API は利用のたびに同じストアを参照します。
 
 ## したこと
 
-リソースへアクセスするたびに期限と失効状態を照合します。所有者が更新トークンを失効させると関連する認可も無効になります。
+所有者がアクセストークンを失効させると、そのトークンは使えなくなります。更新トークンの失効は、同じ認可から発行したアクセストークンにも反映します。
 
 ## 根拠
 
@@ -52,4 +53,4 @@ tests:
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、失効したトークンによるリソース利用を拒否するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

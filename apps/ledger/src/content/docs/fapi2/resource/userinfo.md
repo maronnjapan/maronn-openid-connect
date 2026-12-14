@@ -8,7 +8,8 @@ specs:
   - OIDC Core 1.0 §5.3.2
 focus: [ verification, revoke ]
 tests:
-  - "packages/experimental/src/fapi2/provider.test.ts › createFapi2Provider — FAPI 2.0 OP Final › returns only the authorized subject and signs active and inactive introspection responses"
+  - "apps/hono/src/oidc-provider/endpoints/userinfo/steps/resolve-access-token.test.ts › resolveUserInfoToken › should reject an expired token with invalid_token"
+  - "apps/hono/src/oidc-provider/endpoints/userinfo/steps/resolve-access-token.test.ts › resolveUserInfoToken › should reject a token without the openid scope with insufficient_scope"
 ---
 
 ## このページを読む目的
@@ -21,7 +22,7 @@ openid の認可と送信者の証明を確認してから利用者の sub を�
 
 ## いま見ているところ
 
-[実装方針](../) のうち、resource.ts の userinfo で openid と利用者の情報が確かめられます。
+[実装方針](../) の中で、UserInfo の resolve-access-token で有効期限と openid スコープを確認し、送信者の検証後に属性を返します。
 
 ## したこと
 
@@ -43,7 +44,7 @@ UserInfo を受け取るクライアントは、応答を ID トークンの利�
 
 ## 確かめ方
 
-openid のみを要求し、ID トークンと同じ sub だけが返されることを確認します。
+期限切れのトークンと openid の認可を含まないトークンを拒否することを確認します。有効なときは ID トークンと同じ sub が返ることを確認します。
 
 ## 合意
 
@@ -51,4 +52,4 @@ openid のみを要求し、ID トークンと同じ sub だけが返される�
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、認証した利用者の識別子を UserInfo で返すケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

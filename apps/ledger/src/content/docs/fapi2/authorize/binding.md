@@ -8,7 +8,8 @@ specs:
   - RFC 9449 §10.1
 focus: [ par, decision ]
 tests:
-  - "packages/experimental/src/fapi2/authorization.test.ts › push / authorize / exchangeCode › requires matching verifier, redirect and key, including PAR proof without dpop_jkt"
+  - "apps/hono/src/oidc-provider/features/dpop/steps/bind-pushed-dpop-key.test.ts › bindPushedDpopKey › should bind the code issued for the request_uri to the key of the DPoP proof of the pushed request"
+  - "apps/hono/src/oidc-provider/features/dpop/steps/bind-pushed-dpop-key.test.ts › bindPushedDpopKey › should reject a pushed dpop_jkt of another key than the DPoP proof, and store nothing"
 ---
 
 ## このページを読む目的
@@ -21,7 +22,7 @@ dpop_jkt と proof のどちらも受け付けます。この扱いが引用し�
 
 ## いま見ているところ
 
-[実装方針](../) のうち、authorization.ts の parKey が得た鍵の識別子を、token.ts の exchangeCode が交換時に照合します。
+[実装方針](../) の中で、bindPushedDpopKey が PAR の時点で決めた鍵に認可コードを結び付けます。
 
 ## したこと
 
@@ -51,4 +52,4 @@ proof だけを提示してコードを取得し、鍵を替えた場合と同�
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、PAR とコード交換で同じ DPoP 鍵を使うケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

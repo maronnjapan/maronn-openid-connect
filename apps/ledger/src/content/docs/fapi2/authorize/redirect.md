@@ -1,6 +1,6 @@
 ---
 title: "登録したリダイレクト先のクエリを保持する"
-description: 絶対 URI として不正な登録は拒否し、既存のクエリを再符号化せずに結果を追加します。
+description: PAR では不正な戻り先を拒否し、既存のクエリを再符号化せずに結果を追加します。
 status: implemented
 prs: [314]
 assessment: spec-defined
@@ -8,8 +8,8 @@ specs:
   - RFC 6749 §3.1.2
 focus: [ par, decision ]
 tests:
-  - "packages/experimental/src/fapi2/provider.test.ts › createFapi2Provider — FAPI 2.0 OP Final › retains the exact registered query on approval and denial for both response modes"
-  - "packages/experimental/src/fapi2/provider.test.ts › createFapi2Provider — FAPI 2.0 OP Final › rejects callbacks that need URL parser repair before becoming absolute HTTPS URIs"
+  - "apps/hono/src/oidc-provider/endpoints/authorize/response-mode.test.ts › plainQueryResponse › should retain the original encoding of a registered query"
+  - "apps/hono/src/oidc-provider/features/par/endpoints/par/steps/validate-request.test.ts › validatePushedRequest › should enforce HTTPS redirect and response mode requirements before returning a request URI"
 ---
 
 ## このページを読む目的
@@ -18,15 +18,15 @@ tests:
 
 ## 判断してほしいこと
 
-絶対 URI として不正な登録は拒否し、既存のクエリを再符号化せずに結果を追加します。この扱いが引用した条文から決まるという読み方でよいですか。
+PAR では不正な戻り先を拒否し、既存のクエリを再符号化せずに結果を追加します。この扱いが引用した条文から決まるという読み方でよいですか。
 
 ## いま見ているところ
 
-[実装方針](../) のうち、provider.ts の checkUrl で登録時に検査した URL に、authorization.ts の redirect で結果が追加されます。
+[実装方針](../) の中で、PAR の isHttpsCallback で宛先を検査し、応答時に core の appendAuthorizationResponse で結果を追加します。
 
 ## したこと
 
-絶対 URI として不正な登録は拒否し、既存のクエリを再符号化せずに結果を追加します。空白の %20、値のない項目、繰り返した項目も元のまま残します。
+PAR では不正な戻り先を拒否し、既存のクエリを再符号化せずに結果を追加します。空白の %20、値のない項目、繰り返した項目も元のまま残します。
 
 ## 根拠
 
@@ -44,7 +44,7 @@ tests:
 
 ## 確かめ方
 
-通常応答と JARM の各承認・拒否で、応答の Location が登録値に続いて始まることを文字列で比較します。
+通常の応答で登録時の %20 や重複した項目が保持されることと、PAR が HTTP の戻り先や不正な形式を拒否することを確かめます。
 
 ## 合意
 
@@ -52,4 +52,4 @@ tests:
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、登録したリダイレクト先のクエリを保持するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

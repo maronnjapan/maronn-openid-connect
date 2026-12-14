@@ -8,7 +8,7 @@ specs:
   - RFC 8414 §2
 focus: [ registration, auth ]
 tests:
-  - "packages/experimental/src/fapi2/provider.test.ts › createFapi2Provider — FAPI 2.0 OP Final › advertises client assertion algorithms separately from response signing for all three endpoints"
+  - "apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.test.ts › buildDiscoveryMetadata › should advertise only the allowed client authentication and response signing methods"
 ---
 
 ## このページを読む目的
@@ -21,11 +21,11 @@ private_key_jwt を公開する場合は、トークンの発行、照会、失�
 
 ## いま見ているところ
 
-[実装方針](../) のうち、provider.ts の discovery が登録済みの認証方法を集計して、OIDC と OAuth のメタデータを組み立てます。
+[実装方針](../) の中で、buildDiscoveryMetadata が各機能のメタデータをまとめ、OP が受け付ける認証方式に絞ります。
 
 ## したこと
 
-private_key_jwt を公開する場合は、トークンの発行、照会、失効の三か所に同じ認証用の署名方式を載せます。照会結果を OP が署名する方式は別の項目に残します。
+発行、照会、失効の各エンドポイントは、設定で許可した認証方式を公開します。private_key_jwt の署名方式は ES256 と PS256、OP が照会結果に署名する方式は ES256 に設定します。
 
 ## 根拠
 
@@ -51,7 +51,7 @@ private_key_jwt を公開する場合は、トークンの発行、照会、失�
 
 ## 確かめ方
 
-mTLS のみの登録と公開鍵による認証を含む登録で三つの項目を比較します。OP が照会結果に使う鍵の方式も別に確かめます。
+許可リストに含まれない方式が公開されず、ID トークンと署名付き UserInfo に設定した方式が表示されることを確かめます。公式スイートでは照会と失効のメタデータも確認します。
 
 ## 合意
 
@@ -59,4 +59,4 @@ mTLS のみの登録と公開鍵による認証を含む登録で三つの項目
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、認証用の署名方式を照会と失効のメタデータにも載せるケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

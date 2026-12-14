@@ -9,7 +9,8 @@ specs:
   - FAPI 2.0 Security Profile §5.3.2.1
 focus: [ exchange, issuance ]
 tests:
-  - "packages/experimental/src/fapi2/authorization.test.ts › push / authorize / exchangeCode › rejects grant escalation, password and refresh scope expansion or cross-client use"
+  - "apps/hono/src/oidc-provider/features/refresh-token/steps/validate-refresh-token-grant.test.ts › validateRefreshTokenGrant › Rejected refresh tokens › should reject a refresh token issued to another client with invalid_grant"
+  - "apps/hono/src/oidc-provider/features/refresh-token/steps/validate-refresh-token-grant.test.ts › validateRefreshTokenGrant › Rejected refresh tokens › should reject a scope beyond the original grant with invalid_scope"
 ---
 
 ## このページを読む目的
@@ -22,7 +23,7 @@ tests:
 
 ## いま見ているところ
 
-[実装方針](../) のうち、token.ts の refresh で元の認可の範囲が読み出され、再度要求された scope と比較されます。
+[実装方針](../) の中で、validateRefreshTokenGrant がクライアントと有効期間、スコープを検査します。
 
 ## したこと
 
@@ -60,4 +61,4 @@ tests:
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、更新時に認可の範囲を広げないケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

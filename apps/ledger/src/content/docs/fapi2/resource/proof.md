@@ -8,8 +8,8 @@ specs:
   - RFC 9449 §7
 focus: [ verification, revoke ]
 tests:
-  - "packages/experimental/src/fapi2/authenticate.test.ts › authenticate / verifyProof / protectedRecord › rejects wrong ath, wrong key, Bearer downgrade, replay and expired access at UserInfo"
-  - "packages/experimental/src/fapi2/authenticate.test.ts › authenticate / verifyProof / protectedRecord › fails closed without blaming the client when the replay store is unavailable"
+  - "apps/hono/src/oidc-provider/features/dpop/proof.test.ts › verifyDpopRequestProof › should check the ath of the access token sent with the proof"
+  - "apps/hono/src/oidc-provider/features/dpop/proof.test.ts › verifyDpopRequestProof › should not remember the jti of a proof whose ath is not the hash of the access token"
 ---
 
 ## このページを読む目的
@@ -22,7 +22,7 @@ tests:
 
 ## いま見ているところ
 
-[実装方針](../) のうち、authenticate.ts の verifiedProof が実際に提示されたトークンを受け取り、署名の中の ath と照合します。
+[実装方針](../) の中で、verifyDpopRequestProof が要求先とメソッド、署名、トークンのハッシュを検証し、再使用を検出します。
 
 ## したこと
 
@@ -44,7 +44,7 @@ DPoP に同じ鍵を使うトークンが複数ある場合でも、要求ごと
 
 ## 確かめ方
 
-ath がない場合、別の鍵の場合、再送、期限切れと、記録先の障害を調べます。
+提示されたアクセストークンと ath が一致しない proof を拒否し、不正な proof の識別子が使用済みにならないことを確かめます。
 
 ## 合意
 
@@ -52,4 +52,4 @@ ath がない場合、別の鍵の場合、再送、期限切れと、記録先�
 
 ## 経緯
 
-- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、DPoP の署名に含まれるアクセストークンのハッシュを照合するケースを追加しました。関数ごとの理由は `apps/map/changes/fapi2.md` に記録しました。
+- [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。

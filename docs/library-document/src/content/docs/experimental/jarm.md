@@ -37,7 +37,7 @@ Location: https://client.example.com/cb?response=eyJhbGciOiJSUzI1NiIsImtpZCI6...
 | JARM §2.1 | 応答 JWT のクレーム構造（`iss` / `aud` / `exp` ＋ 認可レスポンスパラメータ）・成功 / エラー両方 |
 | JARM §2.3.1 | `query.jwt`（`response` パラメータ 1 つだけで運ぶ） |
 | JARM §2.3.4 | 省略形 `jwt`（`response_type=code` では `query.jwt` と同義） |
-| JARM §3 | 署名アルゴリズムは **RS256 固定**（未登録クライアントの既定値と一致） |
+| JARM §3 | OP が使う署名方式は RS256（既定）か ES256 |
 | JARM §4 | Provider Metadata（`response_modes_supported` / `authorization_signing_alg_values_supported`） |
 | JARM §2.3.2 | **非対応**（`fragment.jwt`）。指定すると `invalid_request` |
 | JARM §2.3.3 | **非対応**（`form_post.jwt`）。指定すると `invalid_request` |
@@ -54,7 +54,7 @@ Location: https://client.example.com/cb?response=eyJhbGciOiJSUzI1NiIsImtpZCI6...
 ## 前提条件
 
 - 生成 OP を `--enable jarm` で作成していること
-- クライアントが JWS（RS256）を検証できること。`jwks_uri` から `kid` で鍵を引ける実装が必要です
+- クライアントが OP と取り決めた方式で JWS を検証できること。公開鍵は `jwks_uri` から `kid` で選びます。
 - auth transaction store が**未知のフィールドを透過的に保存する**こと（後述の [ストア契約](#ストア契約未知フィールドの保存) 参照）
 
 ## 有効化
@@ -87,23 +87,25 @@ Next.js では、`_oidc-provider/features/jarm/` に同じファイルがあり�
 
 ```typescript
 export const jarmConfig = {
+  signingAlg: 'RS256',
   // 応答 JWT の exp までの秒数。JARM §2.1 は最大 10 分を RECOMMENDED としており、
   // 5〜600 秒の範囲外はモジュール読み込み時にエラーで失敗します。
   jarmResponseLifetimeSeconds: 60,
 };
 ```
 
-変更できない項目は次のとおりです。
+署名方式は `jarmConfig.signingAlg` で選びます。通常の生成では RS256、`--fapi2 --enable jarm` では ES256 です。後者では PAR で `response_mode=jwt` または `query.jwt` を指定する必要があります。
+
+次の二つは署名方式によらず共通です。
 
 | 項目 | 値 | 理由 |
 |---|---|---|
-| 署名アルゴリズム | `RS256` | JARM §3 の未登録クライアント既定値。設定不能にすることで `alg: none` を構造的に生成しません |
 | 応答パラメータ名 | `response` | JARM §2.3.1 |
 | 対応 `response_mode` | `query.jwt` / `jwt` | JWT で保護するのは `response_type=code` だけ（JARM §2.3.1） |
 
-署名鍵は OP の汎用 `signingKeyProvider` が返す**登録鍵セットの中の RS256 鍵**です。ID Token 用に別の鍵を設定している場合でも、JARM 応答は汎用鍵で署名されます（JARM は応答 JWT の鍵用途を分けていません）。公開鍵は `/.well-known/jwks.json` に同じ `kid` で載るため、クライアントは `kid` で検証鍵を解決できます。
+OP の `signingKeyProvider` が返す鍵のうち、設定した署名方式に合う鍵を選びます。ID トークン用の鍵を別に指定していても、JARM は汎用の鍵セットを使います。
 
-応答 JWT の `alg` は常に `RS256` なので、鍵は鍵セットの先頭の鍵（アクセストークンの署名に使う鍵）とは限らず、`getSigningKeys()` の返す鍵セットから alg で選ばれます。RS256 単一鍵構成では両者は同じ鍵になり、挙動は変わりません。RS256 と ES256 を併用し ES256 の鍵を先頭に置いた構成でも、JARM 応答は RS256 鍵で署名されます。汎用鍵セットに RS256 鍵が 1 本も無い場合は設定エラーとして認可リクエストが `server_error` で失敗します（誤った `alg` を表明した検証不能な JWT を返すことはありません）。
+鍵の順番は問いません。設定した方式に合う鍵がない場合、OP は `server_error` を返します。
 
 ## フロー
 
@@ -114,7 +116,7 @@ Client                                             OP
   |                                                  | redirect_uri 確定後に response_mode を解釈
   |<-- 302 /login -----------------------------------|
   |            ...ログイン・同意は通常フローと完全に同一...
-  |                                                  | code 発行後、応答 JWT を生成（RS256）
+  |                                                  | code 発行後、応答 JWT を生成（既定は RS256）
   |<-- 302 redirect_uri?response=<JWT> --------------|
   |                                                  |
   |  署名検証 → iss / aud / exp 確認 → code 取り出し   |
@@ -179,7 +181,7 @@ JARM §2.4 と §5.1 が要求する順序です。**鍵を取りに行く前に
 1. コールバックの `response` クエリパラメータを取り出す
 2. JWT のペイロードをデコードし、**先に** `iss` が期待する OP の issuer と一致することを確認する
 3. その OP の `jwks_uri` から公開鍵を取得し、ヘッダーの `kid` で鍵を選ぶ
-4. ヘッダーの `alg` が `RS256` であることを確認し、JWS を検証する。`alg: none` は拒否する（§2.4）
+4. ヘッダーの `alg` が事前に取り決めた方式と一致することを確認し、JWS を検証します。`alg: none` は拒否します（§2.4）。
 5. `aud` が自分の `client_id` と一致し、`exp` が未来であることを確認する
 6. `state` を自分のトランザクションと照合し、`code` を取り出す。以降は通常の Authorization Code Flow と同じ
 
@@ -255,9 +257,9 @@ const transaction = (await getAuthTransaction(id, transactionStore)) as
 
 | 論点 | 実装 / 注意点 |
 |---|---|
-| 応答の改竄 | 全パラメータを RS256 署名付き JWT に内包（JARM §5.2） |
+| 応答の改ざん | すべての応答パラメーターを署名付き JWT に入れる（JARM §5.2） |
 | mix-up 攻撃 | `iss` / `aud` クレームを成功・エラーとも常に含めます（§5.3 / RFC 9700 §4.4） |
-| `alg: none` | `alg` はコード上 RS256 固定で設定できません。クライアント側でも `none` を拒否してください（§2.4 の MUST） |
+| `alg: none` | OP は RS256 か ES256 で署名します。クライアント側でも `none` を拒否してください（§2.4 の MUST） |
 | リプレイ | `exp` は既定 60 秒（上限 600 秒 = §2.1 の 10 分 RECOMMENDED 内）。**JWT は code のリプレイを防ぎません**。code の単回使用と PKCE が引き続き担います（§5.2） |
 | `code` の秘匿 | 署名は機密性を与えません。JWT はクエリに載るのでブラウザ履歴・Referer に残ります。これを解決するのは JWE（§5.4）だけで、本実装は**非対応**です。含まれる機密は短命な `code` のみで平文クエリ応答と同等であり、PKCE により漏えいした code 単独では交換できません |
 | PII | 応答 JWT に入るのは `iss` / `aud` / `exp` ＋ 認可レスポンスパラメータだけです。ユーザー識別子や属性は含めないでください |
@@ -269,10 +271,9 @@ const transaction = (await getAuthTransaction(id, transactionStore)) as
 
 - `fragment.jwt` / `form_post.jwt`（§2.3.2 / §2.3.3）は非対応です。指定すると `invalid_request` になります
 - 応答 JWT の暗号化（JWE, §2.2）は非対応です。署名のみで、ペイロードは base64url デコードすれば誰でも読めます
-- 署名アルゴリズムは RS256 固定です。クライアント別 `authorization_signed_response_alg`（§3）や PS256 / ES256 は非対応です
+- OP 全体で一つの署名方式を使います。クライアント別の `authorization_signed_response_alg` と、PS256 での応答署名には対応していません。
 - JARM が解釈するのは `.jwt` 系の `response_mode` だけで、有効化によって他の値の扱いは変わりません。`form_post` は安定機能 `form-post-response-mode` が、`fragment` は安定機能 `implicit-flow` が受け持ちます（Hybrid Flow の `hybrid-flow` もこのフラグメント応答を使います）
 - JWT で保護するのは、トークンを返さない `response_type=code` だけです。§2.3.1 は暗号化しない `query.jwt` をトークンを含む response type に使うことを禁じ、§2.3.4 はその `jwt` を本実装が非対応の `fragment.jwt` と解釈します。そのため Implicit Flow（`id_token token`、`id_token`）と Hybrid Flow（`code id_token`、`code token`、`code id_token token`）の要求に `.jwt` 系を指定すると、フラグメントで `invalid_request` を返します
-- Dynamic Client Registration がないため、クライアントメタデータによる JARM 設定はできません
 
 ## core 機能との違い
 
@@ -295,8 +296,8 @@ const transaction = (await getAuthTransaction(id, transactionStore)) as
 | 起動時に `jarmConfig.jarmResponseLifetimeSeconds must be an integer between 5 and 600 seconds` | 設定値が JARM §2.1 の推奨レンジ外です |
 | クライアントで `code` が見つからない | JARM モードでは `code` はクエリではなく JWT のクレームです。`response` をデコードしてください |
 | クライアントで `iss` パラメータが無いと言われる | 仕様どおりです。JARM モードでは JWT の `iss` クレームが同じ役割を担います |
-| 署名検証に失敗する | `kid` で鍵を選んでいるか確認してください。応答 JWT は ID Token 用の鍵ではなく、汎用 `signingKeyProvider` の登録鍵セットにある RS256 鍵で署名されます |
-| 認可リクエストが `server_error` になる（`response_mode=query.jwt` のときだけ） | 汎用 `signingKeyProvider` の鍵セットに RS256 鍵がありません。JARM 応答は RS256 固定なので、RS256 鍵を 1 本登録してください |
+| 署名検証に失敗する | 汎用の鍵セットから `kid` と署名方式に合う鍵を選んでいるか確認してください |
+| `response_mode=query.jwt` のときだけ `server_error` になる | `jarmConfig.signingAlg` に対応する鍵を `signingKeyProvider` に登録してください |
 | `invalid_request: response_mode fragment.jwt is not supported` | 本実装は `query.jwt` / `jwt` のみ対応です |
 | 数分放置してからコールバックを処理すると `exp` 切れになる | 既定 60 秒です。リダイレクトを受けたらすぐ検証してください。延ばす場合も上限は 600 秒です |
 

@@ -29,7 +29,7 @@ GET /authorize?client_id=web-app&request_uri=urn:ietf:params:oauth:request_uri:<
 | RFC 9126 §2 | PAR エンドポイント（クライアント認証・事前検証・201 レスポンス・エラー） |
 | RFC 9126 §4 | 認可エンドポイントでの `request_uri` 解決（単回使用・期限・クライアント紐付け） |
 | RFC 9126 §5 | Provider Metadata（`pushed_authorization_request_endpoint` / `require_pushed_authorization_requests`） |
-| RFC 9126 §3 | **非対応**（PAR ボディへの `request` パラメータ、JAR との併用） |
+| RFC 9126 §3 | 署名を必須にする設定で、PAR の `request` に入れた JAR を検証 |
 | RFC 9126 §6 | **非対応**（クライアント単位の `require_pushed_authorization_requests`） |
 | RFC 9449 §10.1 | 拡張機能 `dpop` と一緒に有効にしたとき、`DPoP` ヘッダーの DPoP proof の鍵を、プッシュした認可リクエストの `dpop_jkt` として扱い、認可コードをその鍵に束縛する（ボディの `dpop_jkt` もあれば、同じ鍵であること） |
 | RFC 9449 §8 | 拡張機能 `dpop` と一緒に有効にし、`dpopNonceRequiredAtAuthorizationServer` を `true` にしたとき、`DPoP` ヘッダーのあるリクエストへの、リクエストを解析した後のレスポンス（`DPoP` ヘッダーの値が二つあるか、空か、空白を含むリクエストへの 400 の `invalid_dpop_proof` と、nonce の秘密が 32 バイトより短いときの 500 を除く）に次の nonce を `DPoP-Nonce` ヘッダーで付け、認可サーバーが最近発行した nonce の無い DPoP proof を `use_dpop_nonce` で拒否する（トークンエンドポイントと同じ認可サーバーの nonce） |
@@ -70,6 +70,8 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/par/endpoints/par/` | PAR エンドポイント（`POST /par`）。`pipeline.ts` がステップ（`steps/`）を順に呼ぶ |
 | `features/par/config.ts` | 設定値 `parConfig` |
 | `features/par/store.ts` | `InMemoryPushedAuthorizationRequestStore` と `parStore` シングルトン |
+| `features/par/pending.ts` | 同意前の再表示を許す場合に、参照値を認可トランザクションと一緒に保存して完了時に消費 |
+| `features/par/redirect.ts` | 登録済みの HTTPS の戻り先に使える形式かを検査 |
 | `features/par/steps/resolve-pushed-request.ts` | 認可エンドポイントで `request_uri` を展開するステップ。`endpoints/authorize/pipeline.ts` の `(feature: par)` のブロックから呼ばれる |
 | `features/par/feature.ts` | `/par` のルート（POST のみ、トークンエンドポイントと同じ CORS）、`pushed_authorization_request_endpoint` の広告、リクエストのコンテキストへの `parStore` の追加 |
 
@@ -86,8 +88,17 @@ export const parConfig = {
   expiresInSeconds: 60,
   // true にすると、PAR を経由しない認可リクエストを invalid_request で拒否します（RFC 9126 §5）。
   requirePushedAuthorizationRequests: false,
+  signedRequestAlgorithms: undefined,
+  requireHttpsRedirectUri: false,
+  allowPendingRequestReuse: false,
+  redirectErrorsToRegisteredUri: false,
+  responseModes: undefined,
 };
 ```
+
+署名付きの認可要求を使う場合は、`--fapi2 --enable request-object` で生成します。PAR でクライアントを認証した後、`signedRequestAlgorithms` にある ES256 か PS256 で署名を検証します。クライアントの `keys.request_object` または `jwks_uri` に検証用の公開鍵を登録してください。認可パラメーターは署名の内側だけに入れます。
+
+`--fapi2` では PAR と HTTPS の戻り先を必須にし、同意前の再訪を有効にします。`responseModes` には通常の応答で `query`、`--enable jarm` を追加した場合は `jwt` と `query.jwt` が入ります。
 
 ## フロー
 
@@ -100,7 +111,7 @@ Client                                             OP
   |<-- 201 {request_uri, expires_in} ------------------|
   |                                                   |
   |--- GET /authorize?client_id=...&request_uri=... -->|  (ブラウザ)
-  |                                                   | ストアから単回使用で取得
+  |                                                   | ストアから取得（既定ではここで消費）
   |                                                   | 期限・client_id を検証しパラメータへ展開
   |<-- 302 /login ------------------------------------|
   |            ...以降は通常の Authorization Code Flow...
@@ -171,7 +182,9 @@ const pushedParams = await resolvePushedRequestUri({ params: queryParams, store 
 
 ### ストアの差し替え
 
-契約は 2 メソッドだけです。`get` がないのは意図的で、「読むだけ」の操作を排除して単回使用を型で強制するためです。
+通常は `save` と `consume` を実装します。下の例は最初に参照した時点で消費する場合のものです。
+
+`allowPendingRequestReuse` を有効にした場合は、削除せずに参照する `read` も実装し、認可の完了時にだけ `consume` します。新しく画面を開ける期限を過ぎても、すでに開始したトランザクションの有効期間中は消費できるように保存してください。複数の画面で同時に認可を終えても `consume` が一度だけ成功するようにします。
 
 ```typescript
 import type { PushedAuthorizationRequestStore } from '@maronn-openid-connect/experimental/par';
@@ -202,7 +215,8 @@ Token Endpoint と同じ JSON エラー形式です。**リダイレクトは発
 |---|---|---|
 | クライアント認証失敗 | 401 | `invalid_client`（`WWW-Authenticate: Basic` 付き） |
 | ボディに `request_uri` | 400 | `invalid_request` |
-| ボディに `request` | 400 | `invalid_request` |
+| 署名を設定せずに `request` を送信、または署名必須で `request` を省略 | 400 | `invalid_request` |
+| 署名必須で署名、宛先、有効期間などに誤りがある | 400 | `invalid_request_object` |
 | 認可リクエストとして不正（未登録 redirect_uri など） | 400 | `invalid_request` / `invalid_scope` / `unauthorized_client` / `unsupported_response_type` |
 | `DPoP` ヘッダーの DPoP proof を受け付けない、またはボディの `dpop_jkt` と DPoP proof の鍵が違う（`--enable dpop` のとき） | 400 | `invalid_dpop_proof` |
 | ボディの `dpop_jkt` が JWK Thumbprint の形でない（`--enable dpop` のとき。`DPoP` ヘッダーの有無によらない） | 400 | `invalid_request` |
@@ -215,9 +229,9 @@ Token Endpoint と同じ JSON エラー形式です。**リダイレクトは発
 
 `request_uri` の解決に失敗した場合（不存在・使用済み・期限切れ・他クライアントの参照値）は、`invalid_request_uri` を返します。
 
-- **リダイレクトしません。** 検証済みの `redirect_uri` が確立していないため、RFC 6749 §4.1.2.1 の「Redirection URI を検証できない場合は MUST NOT redirect」に従います
-- 失敗の種別によらず、応答は同一です（コード・`error_description` とも）。応答差から「その `request_uri` が存在したか」を判別できないようにするためです
-- 描画は既存の非リダイレクトエラー経路と同じです。`Accept: application/json` なら JSON 400、それ以外は HTML エラーページです
+- 参照値の有無や失敗の種類を推測されないよう、どの失敗でもエラーコードと説明をそろえます。
+- 既定では OP でエラーを表示します。`redirectErrorsToRegisteredUri` が有効な場合、登録した HTTPS の戻り先を一つに確定できるときだけ、そこへエラーを返します。JARM が必須なら署名します。
+- OP で応答する場合、`Accept: application/json` なら JSON 400、それ以外は HTML エラーページを返します。
 
 ## セキュリティ上の注意
 
@@ -236,15 +250,15 @@ PAR は state / nonce / PKCE を**置き換えません**。認可レスポン�
 
 ## 既知の制約
 
-- PAR と Request Object（JAR）の併用（RFC 9126 §3）は非対応です。PAR ボディに `request` を含めると `invalid_request` になります
+- PAR の署名を必須にする場合、`request` に入れた署名済み JWT を検証します。外部の URL から署名済みの要求を取得する方法には対応していません。
 - `require_pushed_authorization_requests` はグローバル設定のみです。クライアント単位の設定（RFC 9126 §6）は非対応です
-- 単回使用が厳格なため、認可 URL をブラウザでリロードすると `invalid_request_uri` になります。RFC 9126 §4 が MAY で許す「ユーザーエージェントのリロード起因の重複許容」は採用していません
+- 画面の再表示を有効にしても、認可が完了した後は同じ参照値を使用できません。
 - レート制限・リクエストサイズ上限（413 / 429）は実装していません
 
 ## core 機能との違い
 
 - **`request-object`（安定機能）との違い**: `request-object` は「パラメータを署名付き JWT にして by value で送る」方式です（完全性・否認防止）。PAR は「パラメータをバックチャネルで預ける」方式です（完全性・機密性・事前クライアント認証）。両者は直交します
-- **URL 形式の `request_uri` との関係**: URN 形式でない `request_uri`（URL 形式など）は前段フックが素通しします。`request-object` を有効にした OP は、その URL から Request Object を取得し（OIDC Core 1.0 §6.2）、`request-object` を外した OP は core が `request_uri_not_supported` で拒否します
+- URL 形式の `request_uri` の扱いは PAR の設定で決まります。PAR が必須のときは、発行された URN を使います。PAR が任意の場合、URN 形式でない `request_uri`（URL 形式など）は前段フックが素通しします。`request-object` を有効にした OP は、その URL から Request Object を取得し（OIDC Core 1.0 §6.2）、`request-object` を外した OP は core が `request_uri_not_supported` で拒否します
 
 ## トラブルシューティング
 
@@ -255,7 +269,7 @@ PAR は state / nonce / PKCE を**置き換えません**。認可レスポン�
 | インストール時に `unmet peer @maronn-openid-connect/core` の警告 | この experimental が要求する core の下限を満たしていません。`@maronn-openid-connect/core` を更新してください（バージョン番号を experimental と揃える必要はありません） |
 | PAR のエラーが期待どおりのレスポンスにならず 500 になる | core が二重にインストールされ、`instanceof` 判定が失敗している可能性があります。`pnpm why @maronn-openid-connect/core` で単一バージョンに解決されているか確認してください |
 | 認可エンドポイントが `request_uri_not_supported` または `invalid_request_uri`（`the request_uri could not be retrieved`）を返す | `request_uri` が URN 形式（`urn:ietf:params:oauth:request_uri:`）になっておらず、URL として扱われています。PAR が返した値をそのまま渡してください |
-| ブラウザバック / リロードで `invalid_request_uri` | 仕様どおりの挙動です（単回使用）。クライアント側で PAR からやり直してください |
+| ブラウザバックや再読み込みで `invalid_request_uri` | 既定では最初の参照時に消費します。再表示が有効なら、有効期限と認可の完了状態を確認してください |
 | 60 秒以上経つと `invalid_request_uri` | 有効期限切れです。`parConfig.expiresInSeconds` を延ばすか、PAR 直後に認可エンドポイントへ遷移してください |
 | 起動時に `expiresInSeconds must be an integer between 5 and 600` | `parConfig.expiresInSeconds` が RFC 9126 §2.2 の推奨レンジ外です |
 | `invalid_request: client_id does not match the authenticated client` | ボディの `client_id` と認証したクライアントが違います |

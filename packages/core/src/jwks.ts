@@ -16,6 +16,12 @@ export interface Jwk {
   crv?: string;
   x?: string;
   y?: string;
+  /**
+   * X.509 の証明書のチェーン（RFC 7517 §4.7）。各要素は証明書の DER の base64（base64url ではない）で、最初の要素がこの鍵の証明書である。
+   * 自己署名の証明書で認証するクライアント（`self_signed_tls_client_auth`、RFC 8705 §2.2.2）は、証明書をここに入れて登録する。
+   * core は中身を解析せず、最初の証明書の鍵がほかのメンバーの鍵と同じかどうかも確かめない。
+   */
+  x5c?: string[];
   // Private key parameters should never be present
   d?: undefined;
   p?: undefined;

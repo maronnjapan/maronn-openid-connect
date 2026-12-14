@@ -9,7 +9,7 @@
  * error_description は固定の ASCII 文言に限り、リクエスト由来の値を埋め込まない。
  */
 
-import { validateClientJwksUri, type Jwk, type JwkSet } from '@maronn-openid-connect/core';
+import { readJwkCertificateChain, validateClientJwksUri, type Jwk, type JwkSet } from '@maronn-openid-connect/core';
 import { ClientRegistrationError } from './registration-error.js';
 
 /**
@@ -370,7 +370,10 @@ export function validateJwks(value: unknown): JwkSet {
  *
  * 鍵が RSA か EC の署名用の公開鍵であることを確かめ、理解するメンバーだけを選び取った新しい JWK を返す。
  * 返す鍵の `use` は常に `sig` で、`alg` がなければ RSA には `RS256` を、EC には曲線に対応する `ES256`、`ES384`、`ES512` を補う。
- * それ以外のメンバー（`x5c` など）は捨てる。
+ * `x5c`（証明書のチェーン、RFC 7517 §4.7）は、空でない base64 の文字列だけの、空でない配列のときに残す（core の `readJwkCertificateChain()`）。
+ * 自己署名の証明書で認証するクライアント（`self_signed_tls_client_auth`、RFC 8705 §2.2.2）は、`jwks` の JWK の `x5c` で証明書を登録する。
+ * その形でない `x5c` と、それ以外のメンバー（`x5t` など）は捨てる。捨てたメンバーは、登録したメタデータとしてレスポンスに現れない。
+ * 最初の証明書の鍵が JWK のほかのメンバーの鍵と同じかどうかは確かめない。
  *
  * 次のどれかに当たる値には、`invalid_client_metadata` を投げる。
  * - JSON オブジェクトでない、または `kty` が `RSA` と `EC` 以外である。
@@ -383,6 +386,7 @@ export function validateJwks(value: unknown): JwkSet {
  *
  * @spec RFC 7591 §2
  * @spec RFC 7518 §6.2 / §6.3
+ * @spec RFC 7517 §4.7
  * @throws {ClientRegistrationError} `invalid_client_metadata`: 上のどれかに当たるとき。
  */
 function validateJwk(value: unknown): Jwk {
@@ -404,7 +408,9 @@ function validateJwk(value: unknown): Jwk {
   if (alg !== undefined && typeof alg !== 'string') {
     throw invalidMetadata(JWKS_DESCRIPTION);
   }
+  const x5c = readJwkCertificateChain(value['x5c']);
   const common = { ...(kid === undefined ? {} : { kid: kid as string }), use: 'sig' };
+  const certificates = x5c === undefined ? {} : { x5c };
 
   if (value['kty'] === 'RSA') {
     const n = value['n'];
@@ -416,7 +422,7 @@ function validateJwk(value: unknown): Jwk {
     if (!RSA_ALGORITHMS.includes(rsaAlg)) {
       throw invalidMetadata(JWKS_DESCRIPTION);
     }
-    return { kty: 'RSA', ...common, alg: rsaAlg, n, e };
+    return { kty: 'RSA', ...common, alg: rsaAlg, n, e, ...certificates };
   }
 
   if (value['kty'] === 'EC') {
@@ -430,7 +436,7 @@ function validateJwk(value: unknown): Jwk {
     if (curveAlg === undefined || (alg !== undefined && alg !== curveAlg)) {
       throw invalidMetadata(JWKS_DESCRIPTION);
     }
-    return { kty: 'EC', ...common, alg: curveAlg, crv, x, y };
+    return { kty: 'EC', ...common, alg: curveAlg, crv, x, y, ...certificates };
   }
 
   throw invalidMetadata(JWKS_DESCRIPTION);

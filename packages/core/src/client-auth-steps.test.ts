@@ -24,6 +24,8 @@ import {
   verifyClientSecretValue,
   hashClientSecret,
   verifyClientSecretHash,
+  isMutualTlsClientAuthMethod,
+  selectMutualTlsClientAuthMethod,
 } from './client-auth.js';
 import { TokenError, TokenErrorCode } from './token-error.js';
 import type { TokenClientInfo } from './token-request.js';
@@ -596,6 +598,162 @@ describe('private_key_jwt credentials', () => {
       expect(() => validateClientAuthMethod(publicClient, { method: 'private_key_jwt' })).toThrowError(
         expect.objectContaining({ error: TokenErrorCode.InvalidClient }),
       );
+    });
+  });
+});
+
+// RFC 8705 §2: tls_client_auth and self_signed_tls_client_auth. The caller matches the
+// client certificate and hands the result over; core never sees the certificate.
+describe('mutual TLS client authentication', () => {
+  const selfSignedClient: TokenClientInfo = { clientId: 'mtls-client', tokenEndpointAuthMethods: ['self_signed_tls_client_auth'] };
+  const pkiClient: TokenClientInfo = { clientId: 'pki-client', tokenEndpointAuthMethods: ['tls_client_auth'] };
+
+  describe('isMutualTlsClientAuthMethod', () => {
+    it.each(['tls_client_auth', 'self_signed_tls_client_auth'] as const)('should return true for %s', (method) => {
+      expect(isMutualTlsClientAuthMethod(method)).toBe(true);
+    });
+
+    it.each(['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'] as const)(
+      'should return false for %s',
+      (method) => {
+        expect(isMutualTlsClientAuthMethod(method)).toBe(false);
+      },
+    );
+  });
+
+  describe('selectMutualTlsClientAuthMethod', () => {
+    it('should return the method of an authentication of the same client', () => {
+      expect(
+        selectMutualTlsClientAuthMethod('mtls-client', { clientId: 'mtls-client', method: 'self_signed_tls_client_auth' }),
+      ).toBe('self_signed_tls_client_auth');
+    });
+
+    it('should return undefined without an authentication', () => {
+      expect(selectMutualTlsClientAuthMethod('mtls-client', undefined)).toBeUndefined();
+    });
+
+    it('should return undefined for an authentication of another client', () => {
+      expect(
+        selectMutualTlsClientAuthMethod('mtls-client', { clientId: 'other-client', method: 'self_signed_tls_client_auth' }),
+      ).toBeUndefined();
+    });
+  });
+
+  describe('extractClientCredentials', () => {
+    it('should return the method of the certificate authentication for a request with a client_id only', () => {
+      expect(
+        extractClientCredentials({
+          params: { client_id: 'mtls-client' },
+          authorizationHeader: '',
+          mutualTls: { clientId: 'mtls-client', method: 'self_signed_tls_client_auth' },
+        }),
+      ).toEqual({ clientId: 'mtls-client', clientSecret: undefined, method: 'self_signed_tls_client_auth' });
+    });
+
+    it('should return tls_client_auth when the caller authenticated the client with it', () => {
+      expect(
+        extractClientCredentials({
+          params: { client_id: 'pki-client' },
+          authorizationHeader: '',
+          mutualTls: { clientId: 'pki-client', method: 'tls_client_auth' },
+        }).method,
+      ).toBe('tls_client_auth');
+    });
+
+    it('should return none for a request with a client_id only and no certificate authentication', () => {
+      expect(extractClientCredentials({ params: { client_id: 'mtls-client' }, authorizationHeader: '' }).method).toBe('none');
+    });
+
+    it('should return none when the certificate authentication is of another client', () => {
+      expect(
+        extractClientCredentials({
+          params: { client_id: 'mtls-client' },
+          authorizationHeader: '',
+          mutualTls: { clientId: 'other-client', method: 'self_signed_tls_client_auth' },
+        }).method,
+      ).toBe('none');
+    });
+
+    // OAuth 2.1 §2.3: the credential the request sent names the method, not the certificate.
+    it('should return client_secret_post for a request that also sends a client_secret', () => {
+      expect(
+        extractClientCredentials({
+          params: { client_id: 'mtls-client', client_secret: 's' },
+          authorizationHeader: '',
+          mutualTls: { clientId: 'mtls-client', method: 'self_signed_tls_client_auth' },
+        }).method,
+      ).toBe('client_secret_post');
+    });
+
+    it('should return client_secret_basic for a request that also sends a Basic header', () => {
+      expect(
+        extractClientCredentials({
+          params: { client_id: 'mtls-client' },
+          authorizationHeader: basicHeader('mtls-client', 's'),
+          mutualTls: { clientId: 'mtls-client', method: 'self_signed_tls_client_auth' },
+        }).method,
+      ).toBe('client_secret_basic');
+    });
+
+    // RFC 8705 §2: the client names itself with client_id.
+    it('should reject a request without a client_id with invalid_client, certificate authentication or not', () => {
+      expect(() =>
+        extractClientCredentials({
+          params: {},
+          authorizationHeader: '',
+          mutualTls: { clientId: 'mtls-client', method: 'self_signed_tls_client_auth' },
+        }),
+      ).toThrowError(expect.objectContaining({ error: TokenErrorCode.InvalidClient }));
+    });
+  });
+
+  describe('validateClientAuthMethod', () => {
+    it('should accept self_signed_tls_client_auth without a client_secret for a client that registered it', () => {
+      expect(validateClientAuthMethod(selfSignedClient, { method: 'self_signed_tls_client_auth' })).toBeUndefined();
+    });
+
+    it('should accept tls_client_auth without a client_secret for a client that registered it', () => {
+      expect(validateClientAuthMethod(pkiClient, { method: 'tls_client_auth' })).toBeUndefined();
+    });
+
+    it('should reject self_signed_tls_client_auth for a client registered with tls_client_auth only', () => {
+      expect(() => validateClientAuthMethod(pkiClient, { method: 'self_signed_tls_client_auth' })).toThrowError(
+        expect.objectContaining({ error: TokenErrorCode.InvalidClient }),
+      );
+    });
+
+    it('should reject self_signed_tls_client_auth for a client registered with client_secret_basic', () => {
+      expect(() => validateClientAuthMethod(confidentialClient, { method: 'self_signed_tls_client_auth' })).toThrowError(
+        expect.objectContaining({ error: TokenErrorCode.InvalidClient }),
+      );
+    });
+
+    it('should reject self_signed_tls_client_auth for a public client', () => {
+      expect(() => validateClientAuthMethod(publicClient, { method: 'self_signed_tls_client_auth' })).toThrowError(
+        expect.objectContaining({ error: TokenErrorCode.InvalidClient }),
+      );
+    });
+
+    // A request of a certificate client that was not authenticated with its certificate presents nothing.
+    it('should reject a request without a credential from a client registered with self_signed_tls_client_auth only', () => {
+      expect(() => validateClientAuthMethod(selfSignedClient, { method: 'none' })).toThrowError(
+        expect.objectContaining({ error: TokenErrorCode.InvalidClient }),
+      );
+    });
+
+    it('should reject a client_secret from a client registered with self_signed_tls_client_auth only', () => {
+      expect(() =>
+        validateClientAuthMethod(selfSignedClient, { method: 'client_secret_basic', clientSecret: 's' }),
+      ).toThrowError(expect.objectContaining({ error: TokenErrorCode.InvalidClient }));
+    });
+  });
+
+  describe('verifyClientSecret', () => {
+    // The certificate is the credential: a caller must not fall back to the secret check.
+    it('should reject a client registered with self_signed_tls_client_auth, which has no secret', async () => {
+      const error = await captureAsyncError(() => verifyClientSecret(selfSignedClient, undefined));
+
+      expect(error?.error).toBe(TokenErrorCode.InvalidClient);
     });
   });
 });

@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, requestTo } from '../../test-support/context';
 import { accessTokenInfo } from '../../test-support/fixtures';
 import { decodeJwt, verifyRs256Jwt } from '../../test-support/jwt';
+import { OTHER_CERTIFICATE, RFC9440_CERTIFICATE, RFC9440_CERTIFICATE_THUMBPRINT, clientCertHeader } from '../../test-support/mtls';
 import { createDatabase, registerClient, registerUser } from '../_oidc-provider/db';
 import { loadSigningKeys } from '../_oidc-provider/app';
 import { options, stores } from '../_oidc-provider/provider';
@@ -358,5 +359,48 @@ describe('userinfo', () => {
       challenge: null,
       body: { error: 'server_error' },
     });
+  });
+});
+
+// RFC 8705 §3: the (feature: mtls) block lets a certificate-bound token be used only with its certificate.
+describe('GET /userinfo with a certificate-bound access token', () => {
+  /** A GET of /userinfo with the token as a Bearer token and the headers. */
+  function certificateGet(accessToken: string, headers: Record<string, string> = {}): Request {
+    return requestTo('/userinfo', { headers: { Authorization: `Bearer ${accessToken}`, ...headers } });
+  }
+
+  /** Store an access token bound to the certificate of RFC 9440 Figure 2, and return it. */
+  function storeCertificateBoundToken(): Promise<string> {
+    return storeToken({ cnf: { 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT }, tokenType: 'Bearer' } as Partial<AccessTokenInfo>);
+  }
+
+  it('should answer the request that presents the certificate the token is bound to', async () => {
+    const accessToken = await storeCertificateBoundToken();
+
+    const response = await GET(certificateGet(accessToken, { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ sub: SUBJECT });
+  });
+
+  it.each([
+    ['no certificate', {}],
+    ['another certificate', { 'Client-Cert': clientCertHeader(OTHER_CERTIFICATE) }],
+  ])('should reject the token presented with %s with 401 invalid_token', async (_name, headers) => {
+    const accessToken = await storeCertificateBoundToken();
+
+    const response = await GET(certificateGet(accessToken, headers));
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('WWW-Authenticate')).toContain('error="invalid_token"');
+    expect(((await response.json()) as { error: string }).error).toBe('invalid_token');
+  });
+
+  it('should answer a token that is not bound to a certificate, with or without a certificate', async () => {
+    const accessToken = await storeToken();
+
+    const response = await GET(certificateGet(accessToken, { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) }));
+
+    expect(response.status).toBe(200);
   });
 });

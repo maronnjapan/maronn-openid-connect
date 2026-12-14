@@ -17,6 +17,7 @@ describe('testReports', () => {
     const config = testReports({ root: CONFIG, roots: ['packages/core/src'], env: { MARONN_TEST_REPORTS: '/reports' } });
     expect(config.setupFiles).toBeUndefined();
     expect(config.coverage).toBeUndefined();
+    expect(config.fsModuleCache).toBeUndefined();
     expect(config.includeTaskLocation).toBe(true);
     expect(/** @type {unknown[]} */ (config.reporters).slice(-2)).toEqual([
       [fileURLToPath(new URL('./vitest-reporter.js', import.meta.url)), { outputFile: '/reports/vitest/test-reach.json', repositoryRoot: repositoryRoot() }],
@@ -32,6 +33,7 @@ describe('testReports', () => {
       fileURLToPath(new URL('./vitest-reporter.js', import.meta.url)),
       { outputFile: `${reports}/vitest/demo.json`, repositoryRoot: repositoryRoot(), reachFile: `${reports}/reach/vitest-demo.jsonl` },
     ]);
+    expect(config.fsModuleCache).toBe(false);
     expect(config.coverage).toMatchObject({
       enabled: true,
       provider: 'istanbul',
@@ -120,5 +122,17 @@ describe('reachInstrumenter', () => {
     const instrumenter = reachInstrumenter(options);
     instrumenter.instrumentSync(transformed.join('\n'), '/repo/src/pipeline.ts', { version: 3, sources: ['pipeline.ts'], names: [], mappings });
     expect(instrumenter.lastSourceMap()?.sources).toEqual(['/repo/src/pipeline.ts']);
+  });
+
+  it('should put that map into the code the workers run, where the setup file reads it', () => {
+    const instrumenter = reachInstrumenter(options);
+    const instrumented = instrumenter.instrumentSync(transformed.join('\n'), '/repo/src/pipeline.ts', { version: 3, sources: ['pipeline.ts'], names: [], mappings });
+    expect(instrumented).toContain('inputSourceMap');
+    expect(instrumented).toContain(mappings);
+  });
+
+  it('should count on the global Vitest gives it', () => {
+    const instrumenter = reachInstrumenter(options);
+    expect(instrumenter.instrumentSync(transformed.join('\n'), '/repo/src/pipeline.ts', { version: 3, sources: ['pipeline.ts'], names: [], mappings })).toContain(COVERAGE_KEY);
   });
 });

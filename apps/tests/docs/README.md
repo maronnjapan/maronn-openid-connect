@@ -84,7 +84,7 @@ flowchart LR
 | ④ PR の差分と検査 | [04-pull-request.md](04-pull-request.md) | 変更前後のカードを比べ、関連するテストの変わらない変更を落とす | `packages/test-catalog/src`（`diff.ts`、`markdown.ts`、`draft.ts`、`build.ts` の `readBaseCatalog`）、`packages/map-analysis/src`（`changes.ts`、`notes.ts`、`check.ts`、`draft.ts`）、`apps/map/scripts/draft-notes.mjs`、`check-map.mjs` | [7](#7-pr-の差分と検査) |
 | ⑤ データを書き出す | [05-data.md](05-data.md) | テストのページが読むファイルを書く（ケースと、計測した実行のリクエストの例を含む） | `packages/test-catalog/src/build.ts`、`cases.ts`、`examples.ts`、`model.ts` | [4](#4-データの段への接続-2)、[8](#8-データの仕上げ) |
 | ⑥ テストのページ | [06-viewer.md](06-viewer.md) | データを読んで画面を出す | `apps/tests` | [9](#9-テストのページ) |
-| ⑦ ビルドと CI | [07-build-ci.md](07-build-ci.md) | 部を順に動かし、配り、検査する | 各 `package.json` の `scripts`、`apps/map/scripts/build-data.mjs`、`copy-tests-viewer.mjs`、`check-map.mjs`、`.github/workflows/ci.yml`、`map-preview.yml`、`codecov.yml`、`.github/scripts/` の `lint-e2e-fixtures.mjs`、`lint-features.mjs`、`lint-steps.mjs`、`lint-tests.mjs`、`map-comment.mjs`、`verify-ci-gate.mjs` | [4](#4-データの段への接続-2)、[10](#10-ビルドと-ci) |
+| ⑦ ビルドと CI | [07-build-ci.md](07-build-ci.md) | 部を順に動かし、配り、検査する | 各 `package.json` の `scripts`、`apps/map/scripts/build-data.mjs`、`copy-tests-viewer.mjs`、`check-map.mjs`、`.github/workflows/ci.yml`、`map-preview.yml`、`codecov.yml`、`.github/scripts/` の `lint-e2e-fixtures.mjs`、`lint-features.mjs`、`lint-steps.mjs`、`lint-tests.mjs`、`map-comment.mjs`、`map-job.mjs`、`verify-ci-gate.mjs` | [4](#4-データの段への接続-2)、[10](#10-ビルドと-ci) |
 
 [付録](appendix.md) は、機能ファイルと訳の表（`tests/steps/ja.yaml`）の全文である。
 
@@ -604,7 +604,7 @@ API のうち 51 枚は、行き先が `own` か `app` だけで、エンドポ�
 
 - パッケージ `@maronn-openid-connect/test-reach`（`packages/test-reach/src`）と、各 `vitest.config.ts` の `testReports`
 - `apps/hono/src/test-support/record-exchanges.ts` と、`apps/hono/vitest.config.ts` の `testReports` の `exchanges`
-- 計る 5 パッケージの devDependencies の `@vitest/coverage-istanbul`（`5.0.5`）
+- 計る 5 パッケージの devDependencies の `@vitest/coverage-istanbul`（Vitest と同じ版）と、`packages/test-reach` の devDependencies の `@vitest/istanbul-lib-instrument`（入力のソースマップを残す計数の入れ方、[②-2-a](02-measure.md#-2-a-返すもの)）
 - `apps/hono/src/server.ts`、`apps/nextjs/src/instrumentation.ts`、`apps/nextjs/next.config.mjs`
 - `tests/e2e/fixtures.ts`、`tests/e2e/reach`、spec の `test` の import 先、`tests/e2e/playwright.config.ts` のレポーターと `reachRun` と `reachEnv`
 - `tests/e2e/package.json` の `test:unit` と、ルートの `test:ci` のその項

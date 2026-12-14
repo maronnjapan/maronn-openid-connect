@@ -247,6 +247,37 @@ describe('validateRegistrationMetadata', () => {
   });
 });
 
+// FAPI 2.0 Security Profile §5.3.2.1: the settings of the profile narrow what a client may register.
+describe('validateRegistrationMetadata with the settings of FAPI 2.0', () => {
+  it('should refuse a registration with token_endpoint_auth_method none as invalid_client_metadata when only confidential clients are supported', async () => {
+    const { deps } = await providerDependencies({ options: { config: { requireConfidentialClients: true } } });
+
+    expect(() =>
+      validateRegistrationMetadata(deps, { redirect_uris: ['http://127.0.0.1:8080/callback'], token_endpoint_auth_method: 'none' }),
+    ).toThrow(expect.objectContaining({ error: 'invalid_client_metadata' }));
+  });
+
+  it('should register a confidential client when only confidential clients are supported', async () => {
+    const { deps } = await providerDependencies({ options: { config: { requireConfidentialClients: true } } });
+
+    const client = validateRegistrationMetadata(deps, { redirect_uris: REDIRECT_URIS });
+
+    expect(client.tokenEndpointAuthMethods).toEqual(['client_secret_basic']);
+  });
+
+  it('should refuse a registration with a response type that returns an access token when only sender-constrained access tokens are issued', async () => {
+    const { deps } = await providerDependencies({ options: { config: { requireSenderConstrainedAccessTokens: true } } });
+
+    expect(() =>
+      validateRegistrationMetadata(deps, {
+        redirect_uris: REDIRECT_URIS,
+        grant_types: ['authorization_code', 'implicit'],
+        response_types: ['code id_token token'],
+      }),
+    ).toThrow(expect.objectContaining({ error: 'invalid_client_metadata' }));
+  });
+});
+
 describe('registrableGrantTypes', () => {
   // The provider answers authorization_code, the token grants of its features
   // (refresh_token, token exchange, device code, CIBA, jwt-bearer) and, while a

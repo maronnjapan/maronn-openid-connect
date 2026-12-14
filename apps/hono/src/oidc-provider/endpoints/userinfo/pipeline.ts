@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { dpopProofOf } from '../../features/dpop/request.js';
 import { readDpopUserInfoRequest } from '../../features/dpop/steps/read-dpop-access-token.js';
 import { verifyDpopUserInfoAccess } from '../../features/dpop/steps/verify-dpop-access-token.js';
+import { mtlsRequestOf } from '../../features/mtls/request.js';
+import { verifyCertificateBoundUserInfoAccess } from '../../features/mtls/steps/verify-certificate-bound-access-token.js';
 import {
   dependenciesOf,
   sendResponse,
@@ -40,6 +42,11 @@ import { respondUserInfo } from './steps/respond.js';
  * protected resource (DPoP-Nonce) and rejects a proof without a nonce it
  * recently provided (use_dpop_nonce, RFC 9449 §9). The 500 for a nonce secret
  * shorter than 32 bytes carries no nonce.
+ *
+ * With the mtls extension, the (feature: mtls) block after the token is
+ * resolved lets a token bound to a client certificate (cnf x5t#S256) be used
+ * only by a request that presents that certificate: any other request is
+ * answered with 401 invalid_token (RFC 8705 §3).
  */
 export const userinfoApp = new Hono<{ Variables: Record<string, any> }>();
 
@@ -78,6 +85,9 @@ async function userinfo(deps: ProviderDependencies, request: Request, responseHe
 
     // [verify-dpop-access-token] (feature: dpop) トークンを束縛した鍵と提示の仕方を照らし合わせる — RFC 9449 §7.1 / §7.2
     verifyDpopUserInfoAccess(tokenInfo, dpopJkt);
+
+    // [verify-certificate-bound-access-token] (feature: mtls) トークンを束縛した証明書と提示された証明書を照らし合わせる — RFC 8705 §3
+    await verifyCertificateBoundUserInfoAccess(tokenInfo, mtlsRequestOf(request));
 
     // [resolve-claims] トークンで開示できるクレームを決める — OIDC Core 1.0 §5.4 / §5.5
     const claims = await resolveUserInfoResponseClaims(deps, tokenInfo);

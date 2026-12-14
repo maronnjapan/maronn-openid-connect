@@ -4,6 +4,7 @@ import { defineEndpoint } from '../../_oidc-provider/endpoints/step';
  * クライアントから CIBA の認証リクエスト（ポーリングモード）を受け付け、`auth_req_id` を JSON で返す。
  * クライアントを認証し、要求されたスコープとパラメータを検証してから、`login_hint` で示されたユーザー宛ての保留中のリクエストを保存する。
  * クライアントは `auth_req_id` でトークンエンドポイントをポーリングし、エンドユーザーが `/ciba` の画面で承認するとトークンを受け取る。
+ * mTLS の機能があれば、`self_signed_tls_client_auth` か `tls_client_auth` を登録したクライアントを、リクエストのクライアント証明書で認証する（証明書が登録と合わなければ 401 の `invalid_client`）。
  * 検証に失敗すると、OAuth のエラーレスポンスを返す。
  *
  * 実験的な機能であり、`--enable ciba` を付けて生成したときだけ作られる。

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       plan:
-        description: "OpenID Connect Core certification plan to run"
+        description: "Certification plan to run (fapi2 runs on hono-cloudflare only)"
         required: false
         default: "basic"
         type: choice
@@ -17,6 +17,7 @@ on:
           - formpost-basic
           - formpost-implicit
           - formpost-hybrid
+          - fapi2
       sample_app:
         description: "Sample OP app to test"
         required: false
@@ -55,8 +56,9 @@ jobs:
       matrix:
         # A manual run checks the plan it chose; a labelled pull request
         # checks the Basic OP, the Implicit OP, the Hybrid OP, the Dynamic OP,
-        # the Config OP and the three Form Post OP plans.
-        plan: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.plan) || '["basic","implicit","hybrid","dynamic","config","formpost-basic","formpost-implicit","formpost-hybrid"]') }}
+        # the Config OP, the three Form Post OP plans and the FAPI 2.0 Security
+        # Profile plan (private_key_jwt + DPoP).
+        plan: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.plan) || '["basic","implicit","hybrid","dynamic","config","formpost-basic","formpost-implicit","formpost-hybrid","fapi2"]') }}
     steps:
       - uses: actions/checkout@v7
 

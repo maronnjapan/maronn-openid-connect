@@ -37,6 +37,16 @@ export const FORMPOST_IMPLICIT_OP_TEST_PLAN =
 export const FORMPOST_HYBRID_OP_TEST_PLAN =
   'oidcc-formpost-hybrid-certification-test-plan[server_metadata=discovery][client_registration=static_client]';
 
+// The FAPI 2.0 Security Profile plan (FAPI2SPFinalTestPlan of the conformance
+// suite) for clients that authenticate with private_key_jwt and whose access
+// tokens are bound to a DPoP key. The plan fixes fapi_request_method=unsigned
+// and fapi_response_mode=plain_response itself, and the suite refuses a plan
+// that sets them again; authorization_request_type (simple) and
+// grant_management (disabled) keep their defaults. openid=openid_connect also
+// earns the "FAPI2SP OP OpenID Connect" profile.
+export const FAPI2_OP_TEST_PLAN =
+  'fapi2-security-profile-final-test-plan[openid=openid_connect][client_auth_type=private_key_jwt][sender_constrain=dpop][fapi_profile=plain_fapi]';
+
 /**
  * The modules of the Basic OP plan, in its order (OIDCCBasicTestPlan of the
  * conformance suite). A run names them only to leave the manual review ones
@@ -305,6 +315,86 @@ const DYNAMIC_OP_MODULES = [
 const CONFIG_OP_MODULES = ['oidcc-discovery-endpoint-verification'];
 
 /**
+ * The modules of the FAPI 2.0 plan that apply to private_key_jwt, DPoP,
+ * openid_connect and plain_fapi, in its order (FAPI2MessageSigningFinalTestPlan
+ * .testModules of the conformance suite without the ones FAPI2SPFinalTestPlan
+ * removes, and without the ones whose @VariantNotApplicable or
+ * @VariantApplicableOnly excludes these variants).
+ */
+const FAPI2_OP_MODULES = [
+  'fapi2-security-profile-final-discovery-end-point-verification',
+  'fapi2-security-profile-final-happy-flow',
+  'fapi2-security-profile-final-user-rejects-authentication',
+  'fapi2-security-profile-final-ensure-authorization-request-without-state-success',
+  'fapi2-security-profile-final-ensure-authorization-request-without-nonce-success',
+  'fapi2-security-profile-final-ensure-authorization-request-with-64-char-nonce-success',
+  'fapi2-security-profile-final-ensure-other-scope-order-succeeds',
+  'fapi2-security-profile-final-test-claims-parameter-identity-claims',
+  'fapi2-security-profile-final-access-token-type-header-case-sensitivity',
+  'fapi2-security-profile-final-check-dpop-proof-nbf-exp',
+  'fapi2-security-profile-final-ensure-dpopproof-with-iat-10seconds-before-succeeds',
+  'fapi2-security-profile-final-ensure-dpopproof-with-iat-10seconds-after-succeeds',
+  'fapi2-security-profile-final-ensure-mismatched-dpop-jkt-fails',
+  'fapi2-security-profile-final-ensure-token-endpoint-fails-with-mismatched-dpop-proof-jkt',
+  'fapi2-security-profile-final-ensure-token-endpoint-fails-with-mismatched-dpop-jkt',
+  'fapi2-security-profile-final-ensure-dpopproof-at-par-endpoint-binding-success',
+  'fapi2-security-profile-final-ensure-dpop-auth-code-binding-success',
+  'fapi2-security-profile-final-ensure-different-nonce-inside-and-outside-request-object',
+  'fapi2-security-profile-final-ensure-different-state-inside-and-outside-request-object',
+  'fapi2-security-profile-final-ensure-authorization-request-with-long-nonce',
+  'fapi2-security-profile-final-ensure-authorization-request-with-long-state',
+  'fapi2-security-profile-final-state-only-outside-request-object-not-used',
+  'fapi2-security-profile-final-ensure-request-object-without-redirect-uri-fails',
+  'fapi2-security-profile-final-plain-fapi-tolerate-unregistered-redirect-uri',
+  'fapi2-security-profile-final-ensure-unsigned-authorization-request-without-using-par-fails',
+  'fapi2-security-profile-final-ensure-redirect-uri-in-authorization-request',
+  'fapi2-security-profile-final-ensure-response-type-code-idtoken-fails',
+  'fapi2-security-profile-final-ensure-response-type-token-fails',
+  'fapi2-security-profile-final-ensure-client-id-in-token-endpoint',
+  'fapi2-security-profile-final-ensure-holder-of-key-required',
+  'fapi2-security-profile-final-ensure-holder-of-key-required-at-non-alias-token-endpoint',
+  'fapi2-security-profile-final-ensure-authorization-code-is-bound-to-client',
+  'fapi2-security-profile-final-attempt-reuse-authorization-code-after-one-second',
+  'fapi2-security-profile-final-ensure-token-endpoint-fails-with-expired-auth-code',
+  'fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails',
+  'fapi2-security-profile-final-ensure-client-assertion-in-token-endpoint',
+  'fapi2-security-profile-final-ensure-client-assertion-with-exp-is-5-minutes-in-past-fails',
+  'fapi2-security-profile-final-ensure-client-assertion-with-wrong-aud-fails',
+  'fapi2-security-profile-final-ensure-client-assertion-with-no-sub-fails',
+  'fapi2-security-profile-final-ensure-invalid-client-assertions-fail',
+  'fapi2-security-profile-final-dpop-negative-tests',
+  'fapi2-security-profile-final-refresh-token',
+  'fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds',
+  'fapi2-security-profile-final-par-attempt-reuse-request_uri',
+  'fapi2-security-profile-final-par-attempt-to-use-expired-request_uri',
+  'fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client',
+  'fapi2-security-profile-final-par-authorization-request-containing-request_uri-form-param',
+  'fapi2-security-profile-final-par-attempt-invalid-http-method',
+  'fapi2-security-profile-final-par-ensure-pkce-required',
+  'fapi2-security-profile-final-ensure-pkce-code-verifier-required',
+  'fapi2-security-profile-final-incorrect-pkce-code-verifier-rejected',
+  'fapi2-security-profile-final-par-plain-pkce-rejected',
+  'fapi2-security-profile-final-par-without-duplicate-parameters',
+];
+
+/**
+ * The modules of the FAPI 2.0 plan an unattended run leaves out. The first
+ * four end on an error page of the OP, whose screenshot a person uploads: the
+ * OP answers an authorization request that was not pushed
+ * (requirePushedAuthorizationRequests) and a request_uri that was used,
+ * expired or pushed by another client without redirecting (RFC 9126 §4). The
+ * last one needs a person who opens the login page and does not sign in until
+ * the suite opens it a second time.
+ */
+export const FAPI2_OP_MANUAL_REVIEW_MODULES = [
+  'fapi2-security-profile-final-ensure-unsigned-authorization-request-without-using-par-fails',
+  'fapi2-security-profile-final-par-attempt-reuse-request_uri',
+  'fapi2-security-profile-final-par-attempt-to-use-expired-request_uri',
+  'fapi2-security-profile-final-par-attempt-to-use-request_uri-for-different-client',
+  'fapi2-security-profile-final-par-ensure-reused-request-uri-prior-to-auth-completion-succeeds',
+];
+
+/**
  * The modules that wait for a screenshot (manual review; see the README) in
  * the Basic OP, Implicit OP and Hybrid OP plans, and in the Form Post OP plans
  * that run their modules. An unattended run never uploads one, and
@@ -436,6 +526,76 @@ const HYBRID_OP_CLIENTS = [
   },
 ];
 
+// FAPI 2.0 Security Profile §5.3.2.1 / OIDC Core 1.0 §9: the two clients of the
+// FAPI 2.0 plan authenticate with private_key_jwt. The suite signs the client
+// assertions with the private half (the jwks of the suite-side client) and the
+// OP verifies them against the public half (the private_key_jwt keys of the
+// client on the OP). ES256 is one of the algorithms the profile allows (§5.4).
+//
+// As the Request Object key below, these keys are throwaway and scoped to the
+// local/CI Docker conformance run only. They are NOT production secrets.
+export const FAPI2_CLIENT_SIGNING_ALG = 'ES256';
+
+export const FAPI2_CLIENT_PRIVATE_JWKS = [
+  {
+    kty: 'EC',
+    crv: 'P-256',
+    x: 'RsmZru3-iRfEp_duKgE5zJe3veBKMQa_sc_8jp64sgg',
+    y: 'tRiSBwIRu8mF6KDCa4pZnkdpIHXMOVLeHLvl7ZPdHe0',
+    d: 'baVUBDQjSWWAYYasnkeiBrVarS7SDtl3GwGZgJx4U-4',
+    alg: 'ES256',
+    use: 'sig',
+    kid: 'maronn-conformance-fapi2-client-key',
+  },
+  {
+    kty: 'EC',
+    crv: 'P-256',
+    x: 'W71tEYJPFppz7wiO70R4-gDJdFMcRXDixEjnZMq3zSU',
+    y: '7f6dDoQQnPr_QIuAoMohYG-etFlpwiIjsQ_oCn9UQZY',
+    d: 'sONKjxPq69_dlqFJAd5MVrSWy4yM8tKGeoLLXMs0Vqs',
+    alg: 'ES256',
+    use: 'sig',
+    kid: 'maronn-conformance-fapi2-client-2-key',
+  },
+];
+
+/** The public halves of FAPI2_CLIENT_PRIVATE_JWKS: the members of a private EC key without d. */
+export const FAPI2_CLIENT_PUBLIC_JWKS = FAPI2_CLIENT_PRIVATE_JWKS.map(({ d: _d, ...publicJwk }) => publicJwk);
+
+/**
+ * The static clients of the FAPI 2.0 plan: confidential clients of the
+ * Authorization Code Flow that authenticate with private_key_jwt (signingKey
+ * is the index of their key in FAPI2_CLIENT_PRIVATE_JWKS) and get ID Tokens
+ * signed with ES256. client2 is the client the plan checks the binding of
+ * codes, request_uris and refresh tokens against.
+ *
+ * dpop_bound_access_tokens is not registered, so the run checks the setting
+ * of the OP rather than the registration of a client: the OP of the run
+ * issues only sender-constrained access tokens
+ * (requireSenderConstrainedAccessTokens) and answers a token request without
+ * a DPoP proof with invalid_request.
+ * fapi2-security-profile-final-ensure-holder-of-key-required accepts
+ * invalid_request, invalid_grant and invalid_dpop_proof (each with 400), so
+ * a client that registered dpop_bound_access_tokens, which gets
+ * invalid_dpop_proof, would pass it too.
+ */
+const FAPI2_OP_CLIENTS = [
+  {
+    configKey: 'client',
+    clientId: 'oidf-fapi2-client',
+    ...CODE_FLOW_CLIENT,
+    tokenEndpointAuthMethod: 'private_key_jwt',
+    signingKey: 0,
+  },
+  {
+    configKey: 'client2',
+    clientId: 'oidf-fapi2-client-2',
+    ...CODE_FLOW_CLIENT,
+    tokenEndpointAuthMethod: 'private_key_jwt',
+    signingKey: 1,
+  },
+];
+
 /**
  * The plans of OpenID Connect Core certification a run can check
  * (CONFORMANCE_PLAN), and the static clients each needs. A client is
@@ -555,6 +715,38 @@ const PLANS = new Map([
       manualReviewModules: MANUAL_REVIEW_MODULES,
       defaultAlias: 'maronn-formpost-hybrid-op',
       clients: HYBRID_OP_CLIENTS,
+    },
+  ],
+  // The FAPI 2.0 Security Profile plan, for private_key_jwt and DPoP. The OP
+  // runs as an authorization server of the profile
+  // (OIDC_FAPI2_SECURITY_PROFILE=1, run-op.sh), which only hono-cloudflare,
+  // generated with the par and dpop features, can do.
+  [
+    'fapi2',
+    {
+      name: 'fapi2',
+      displayName: 'FAPI 2.0 Security Profile OP (private_key_jwt + DPoP)',
+      testPlan: FAPI2_OP_TEST_PLAN,
+      modules: FAPI2_OP_MODULES,
+      manualReviewModules: FAPI2_OP_MANUAL_REVIEW_MODULES,
+      // The suite skips these: the OP publishes no mtls_endpoint_aliases
+      // token endpoint, and the client keys are not RSA keys (the module signs
+      // a client assertion with RS256 instead of PS256).
+      expectedSkips: [
+        'fapi2-security-profile-final-ensure-holder-of-key-required-at-non-alias-token-endpoint',
+        'fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails',
+      ],
+      defaultAlias: 'maronn-fapi2-op',
+      clients: FAPI2_OP_CLIENTS,
+      sampleApps: ['hono-cloudflare'],
+      // The resource the modules call with the access token: the UserInfo
+      // endpoint, which verifies the DPoP proof of a DPoP-bound token.
+      resourcePath: '/userinfo',
+      // fapi2-security-profile-final-user-rejects-authentication: the user
+      // signs in and denies the consent. It is the other development user,
+      // who has not approved the clients before: the OP asks a user who
+      // already consented (testuser, in the modules before this one) nothing.
+      denyConsentModules: ['fapi2-security-profile-final-user-rejects-authentication'],
     },
   ],
 ]);
@@ -697,6 +889,11 @@ export function createOpConformanceArtifacts(options = {}) {
     'suiteBaseUrl',
   );
   const sampleApp = resolveSampleApp(options.sampleApp ?? 'hono-cloudflare');
+  if (plan.sampleApps !== undefined && !plan.sampleApps.includes(sampleApp.name)) {
+    throw new Error(
+      `CONFORMANCE_PLAN "${plan.name}" runs only on: ${plan.sampleApps.join(', ')} (not on "${sampleApp.name}")`,
+    );
+  }
   const redirectUris = createRedirectUris({ suiteBaseUrl, alias });
   // OIDC Core 1.0 §6.1 / RFC 9101: the suite signs Request Objects with the
   // private half of REQUEST_OBJECT_*_JWK; register the matching public JWKS on the
@@ -718,7 +915,9 @@ export function createOpConformanceArtifacts(options = {}) {
         plan.clients.map((client) => [client.configKey, createSuiteClient(client)]),
       ),
       ...(plan.suiteConfig ?? {}),
+      ...(plan.resourcePath === undefined ? {} : { resource: { resourceUrl: `${opIssuer}${plan.resourcePath}` } }),
       browser: createBrowserAutomation({ opIssuer, suiteBaseUrl }),
+      ...createModuleOverrides({ plan, opIssuer, suiteBaseUrl }),
     },
     clients: plan.clients.map((client) =>
       createStaticClient({ ...client, redirectUris, requestObjectJwks: clientJwks }),
@@ -743,9 +942,17 @@ function createExpectedSkips(plan) {
   }));
 }
 
+/** The modules that check the discovery document against the known metadata fields. */
+const DISCOVERY_VERIFICATION_MODULES = [
+  'oidcc-discovery-endpoint-verification',
+  'fapi2-security-profile-final-discovery-end-point-verification',
+];
+
 /**
  * The server of the suite configuration. oidcc-discovery-endpoint-verification
- * (the Dynamic OP and Config OP plans) warns about every discovery field
+ * (the Dynamic OP and Config OP plans) and
+ * fapi2-security-profile-final-discovery-end-point-verification (the FAPI 2.0
+ * plan) warn about every discovery field
  * outside RFC 8414 and OpenID Connect Discovery 1.0, unless the configuration
  * names it in allow_unexpected_metadata_fields (CheckForUnexpectedParameters
  * InServerMetadata of the conformance suite). Only the extension fields the
@@ -755,7 +962,8 @@ function createExpectedSkips(plan) {
 function createSuiteServer({ opIssuer, plan, sampleApp }) {
   const discoveryUrl = `${opIssuer}/.well-known/openid-configuration`;
   const extensionFields = sampleApp.extensionMetadataFields ?? [];
-  if (!plan.modules.includes('oidcc-discovery-endpoint-verification') || extensionFields.length === 0) {
+  const verifiesDiscovery = DISCOVERY_VERIFICATION_MODULES.some((module) => plan.modules.includes(module));
+  if (!verifiesDiscovery || extensionFields.length === 0) {
     return { discoveryUrl };
   }
   return { discoveryUrl, allow_unexpected_metadata_fields: [...extensionFields] };
@@ -767,7 +975,18 @@ function createSuiteServer({ opIssuer, plan, sampleApp }) {
 // oidcc-unsigned-request-object-...) sign a Request Object the OP can verify
 // against the registered public JWKS instead of falling back to manual review.
 // A public client has no client_secret.
-function createSuiteClient({ clientId, clientSecret }) {
+function createSuiteClient({ clientId, clientSecret, signingKey }) {
+  if (signingKey !== undefined) {
+    // FAPI 2.0 plan: the suite signs the client assertions with the key of the
+    // client (private_key_jwt) and generates a DPoP key of its own for the
+    // algorithm named here (GenerateDpopKey of the conformance suite).
+    return {
+      client_id: clientId,
+      scope: 'openid',
+      jwks: { keys: [FAPI2_CLIENT_PRIVATE_JWKS[signingKey]] },
+      dpop_signing_alg: FAPI2_CLIENT_SIGNING_ALG,
+    };
+  }
   return {
     client_id: clientId,
     ...(clientSecret === undefined ? {} : { client_secret: clientSecret }),
@@ -829,6 +1048,7 @@ function createStaticClient({
   tokenEndpointAuthMethod,
   responseTypes,
   requestObjectJwks,
+  signingKey,
 }) {
   const client = {
     clientId,
@@ -840,6 +1060,16 @@ function createStaticClient({
     tokenEndpointAuthMethods: [tokenEndpointAuthMethod],
     responseTypes,
   };
+  if (signingKey !== undefined) {
+    // OIDC Core 1.0 §9 / FAPI 2.0 Security Profile §5.4: a client of the FAPI
+    // 2.0 plan registers its public key for client assertions, signs them with
+    // ES256, and gets ID Tokens signed with ES256 (the OP of the run has an
+    // ES256 key beside the RS256 one). The plan sends no Request Object.
+    client.keys = { private_key_jwt: { keys: [FAPI2_CLIENT_PUBLIC_JWKS[signingKey]] } };
+    client.tokenEndpointAuthSigningAlg = FAPI2_CLIENT_SIGNING_ALG;
+    client.idTokenSignedResponseAlg = FAPI2_CLIENT_SIGNING_ALG;
+    return client;
+  }
   // OIDC Core 1.0 §6.1: register the client JWKS as the keys of the
   // request_object purpose, the ones the OP verifies signed Request Objects
   // with, only when supplied (keeps the default config shape unchanged).
@@ -849,7 +1079,26 @@ function createStaticClient({
   return client;
 }
 
-function createBrowserAutomation({ opIssuer, suiteBaseUrl }) {
+/**
+ * The per-module parts of the suite configuration (its `override` member,
+ * which replaces members of the configuration for the named module): the
+ * modules in which the user denies the consent get a browser automation that
+ * presses Deny.
+ */
+function createModuleOverrides({ plan, opIssuer, suiteBaseUrl }) {
+  const denyConsentModules = plan.denyConsentModules ?? [];
+  if (denyConsentModules.length === 0) return {};
+  return {
+    override: Object.fromEntries(
+      denyConsentModules.map((module) => [
+        module,
+        { browser: createBrowserAutomation({ opIssuer, suiteBaseUrl, username: 'otheruser', consent: 'deny' }) },
+      ]),
+    ),
+  };
+}
+
+function createBrowserAutomation({ opIssuer, suiteBaseUrl, username = 'testuser', consent = 'approve' }) {
   return [
     {
       match: `${opIssuer}/authorize*`,
@@ -859,7 +1108,7 @@ function createBrowserAutomation({ opIssuer, suiteBaseUrl }) {
           optional: true,
           match: `${opIssuer}/login*`,
           commands: [
-            ['text', 'name', 'username', 'testuser', 'optional'],
+            ['text', 'name', 'username', username, 'optional'],
             ['text', 'name', 'password', 'password', 'optional'],
             ['click', 'css', 'button[type="submit"]'],
           ],
@@ -869,7 +1118,7 @@ function createBrowserAutomation({ opIssuer, suiteBaseUrl }) {
           optional: true,
           match: `${opIssuer}/consent*`,
           commands: [
-            ['click', 'css', 'button[name="action"][value="approve"]'],
+            ['click', 'css', `button[name="action"][value="${consent}"]`],
           ],
         },
         {
@@ -915,7 +1164,7 @@ async function writeJsonFile(path, value) {
 async function main() {
   const artifacts = await writeOpConformanceArtifacts({
     // CONFORMANCE_PLAN: basic (the default), implicit, hybrid, dynamic, config,
-    // formpost-basic, formpost-implicit or formpost-hybrid.
+    // formpost-basic, formpost-implicit, formpost-hybrid or fapi2.
     plan: process.env.CONFORMANCE_PLAN,
     alias: process.env.CONFORMANCE_ALIAS,
     opIssuer: process.env.CONFORMANCE_OP_ISSUER,

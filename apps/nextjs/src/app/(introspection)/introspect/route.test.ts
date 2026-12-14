@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { TEST_ISSUER } from '../../../test-support/context';
 import { accessTokenInfo, refreshTokenInfo } from '../../../test-support/fixtures';
 import { decodeJwt } from '../../../test-support/jwt';
+import { OTHER_CERTIFICATE, RFC9440_CERTIFICATE, clientCertHeader, selfSignedCertificateClient } from '../../../test-support/mtls';
 import { createDatabase, registerClient } from '../../_oidc-provider/db';
 import { stores } from '../../_oidc-provider/provider';
 import { accessTokenRecordOf, refreshTokenRecordOf } from '../../_oidc-provider/token-binding';
@@ -13,6 +14,7 @@ import { POST } from './route';
 
 const CLIENT_ID = 'introspect-route-resource-server';
 const CLIENT_SECRET = 'introspect-route-secret';
+const MTLS_CLIENT_ID = 'introspect-route-mtls-client';
 const BINDING = { cnf: { jkt: 'jkt-1' }, tokenType: 'DPoP' };
 
 beforeAll(async () => {
@@ -22,6 +24,7 @@ beforeAll(async () => {
     redirectUris: [],
     tokenEndpointAuthMethods: ['client_secret_basic'],
   });
+  await registerClient(createDatabase(), selfSignedCertificateClient([RFC9440_CERTIFICATE], { clientId: MTLS_CLIENT_ID, redirectUris: [] }));
 });
 
 /** A POST of the fields to /introspect as a form, authenticated as the resource server with client_secret_basic, with the headers. */
@@ -115,5 +118,38 @@ describe('POST /introspect', () => {
     const response = await POST(introspect({ token: 'introspect-route-unknown' }));
 
     expect({ status: response.status, body: await response.json() }).toEqual({ status: 200, body: { active: false } });
+  });
+});
+
+// RFC 8705 §2 / §2.2: the (feature: mtls) block before client authentication authenticates a client by its certificate.
+describe('POST /introspect of a client registered for self_signed_tls_client_auth', () => {
+  /** A POST of a token to /introspect by the client of mutual TLS, which names itself with client_id only, with the headers. */
+  function certificateIntrospect(token: string, headers: Record<string, string>): Request {
+    return new Request(`${TEST_ISSUER}/introspect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers },
+      body: new URLSearchParams({ token, client_id: MTLS_CLIENT_ID }).toString(),
+    });
+  }
+
+  it('should describe a token to a client that presents its registered certificate', async () => {
+    await stores.accessTokenStore.set('introspect-route-at-mtls', accessTokenInfo({ clientId: MTLS_CLIENT_ID }));
+
+    const response = await POST(certificateIntrospect('introspect-route-at-mtls', { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ active: true, client_id: MTLS_CLIENT_ID });
+  });
+
+  // RFC 7662 §2.3 / RFC 6749 §5.2.
+  it.each([
+    ['without a client certificate', {}],
+    ['with a certificate the client did not register', { 'Client-Cert': clientCertHeader(OTHER_CERTIFICATE) }],
+  ])('should answer 401 invalid_client to a request %s', async (_name, headers) => {
+    await stores.accessTokenStore.set('introspect-route-at-mtls-rejected', accessTokenInfo({ clientId: MTLS_CLIENT_ID }));
+
+    const response = await POST(certificateIntrospect('introspect-route-at-mtls-rejected', headers));
+
+    expect([response.status, ((await response.json()) as { error: string }).error]).toEqual([401, 'invalid_client']);
   });
 });

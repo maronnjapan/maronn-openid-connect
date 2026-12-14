@@ -17,6 +17,7 @@ WAG のトークンリクエストが、トークンエンドポイントのど�
 
 - WAG のブロックを、クライアント認証の前と後の 2 か所に置き、資格情報の検証は「クライアントを認証する」のステップだけが行う形でよいか。
 - 2 つ目のブロックを、DPoP proof の検証とグラントタイプの検証より前に置くので、WAG のリクエストでは DPoP proof を検証せず、クライアントが登録したグラントタイプも確かめないことでよいか。
+- 2 つ目のブロックを、mTLS の機能が証明書への束縛を決めるブロックよりも前に置くので、証明書束縛を登録したクライアントが送った WAG でも、証明書を求めず、トークンを証明書に束縛しないことでよいか。この並びは、mTLS の対応（PR #305）に main を取り込んだときに決めました。
 
 細かな振る舞いの判断は、「検討事項」のケースで求めます。
 
@@ -47,15 +48,24 @@ async function token(deps: ProviderDependencies, request: Request, responseHeade
     // [require-dpop-nonce] (feature: dpop) DPoP proof に認可サーバーの nonce を求め、次の nonce を渡す — RFC 9449 §8 / §8.2 / §11.3
     const dpopNonceCheckedAt = await requireTokenDpopNonce(deps, dpopProofOf(request), responseHeaders);
 
+    // [authenticate-mtls-client] (feature: mtls) クライアント証明書でクライアントを認証する — RFC 8705 §2 / §2.1 / §2.2
+    const mutualTls = await authenticateMtlsTokenClient(deps, mtlsRequestOf(request), params);
+
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
-    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization);
+    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
 
     // [dispatch-authenticated-wag-draft-02] (feature: wag-draft-02) クライアントを認証したリクエストの Workload Authorization Grant を引き換える — WAG draft-02 §5 / RFC 7523 §3.1
     const authenticatedWagDraft02Redemption = await redeemAuthenticatedWagDraft02(deps, params);
     if (authenticatedWagDraft02Redemption) return authenticatedWagDraft02Redemption;
 
+    // [validate-certificate-grant-binding] (feature: mtls) リフレッシュトークンを束縛した証明書を確かめる — RFC 8705 §4
+    await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);
+
+    // [bind-client-certificate] (feature: mtls) クライアント証明書を確かめ、トークンを束縛する証明書を決める — RFC 8705 §3 / §3.1 / §3.4 / §4
+    const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);
+
     // [verify-dpop-proof] (feature: dpop) DPoP proof を検証し、トークンを束縛する鍵を決める — RFC 9449 §4.3 / §5 / §5.2
-    const { dpopJkt, tokenBinding } = await verifyDpopTokenRequest(deps, dpopProofOf(request), tokenClient, dpopNonceCheckedAt);
+    const { dpopJkt, dpopTokenBinding } = await verifyDpopTokenRequest(deps, dpopProofOf(request), tokenClient, dpopNonceCheckedAt);
 ```
 
 1 つ目のブロック `[dispatch-wag-draft-02]` は、`[parse-request]` の直後、`[authenticate-client]` より前にあります。
@@ -93,6 +103,24 @@ WAG のトークンリクエストを定める draft-02 §5 は、クライア�
 2 つ目のブロックは `[verify-dpop-proof]` と `[validate-grant-type]` より前にあるので、DPoP proof を検証せず、クライアントが登録したグラントタイプも確かめません。
 WAG で発行するトークンは、DPoP の鍵に束縛しない Bearer で、グラントタイプの登録を確かめると、Agent ごとの登録を求めることになるからです。
 `dpop` の機能があり、リクエストが `DPoP` ヘッダーとクライアントの資格情報の両方を送ったときは、`[authenticate-client]` より前にある `[require-dpop-nonce]` が、ヘッダーの形と nonce を確かめます。
+
+抜粋にある `mtls` の機能の 3 つのブロックは、この対応のものではありません。
+mTLS の対応（PR #305）が足したブロックで、その PR にこの対応の入った main を取り込んだときに、いまの並びになりました。
+`[authenticate-mtls-client]` は、クライアント証明書でクライアントを認証するブロックで、結果を `[authenticate-client]` に渡します。
+このブロックは 1 つ目の WAG のブロックより後ろにあります。
+1 つ目の WAG のブロックが資格情報と見なすのは、`Authorization: Basic` ヘッダー、`client_secret`、`client_assertion` の 3 つで、クライアント証明書は含みません。
+そのため、`client_id` とクライアント証明書だけを送った WAG のリクエストには、証明書を登録と照らさずに、1 つ目のブロックが応答します。
+この扱いでよいかは、mTLS の対応のケース [mTLS で認証するクライアントが、クライアント証明書と一緒に WAG を送ったとき](../../self-signed-tls-client-auth/match-registered-certificate/workload-authorization-grant-with-client-certificate/) で、人の合意を待っています。
+
+`[validate-certificate-grant-binding]` と `[bind-client-certificate]` は、リフレッシュトークンとアクセストークンをクライアント証明書に束縛するブロックです。
+2 つ目の WAG のブロックは、main と同じく `[authenticate-client]` のすぐ後に残し、この 2 つのブロックをその後ろにしました。
+そのため、証明書束縛（`tls_client_certificate_bound_access_tokens`）を登録したクライアントが資格情報と一緒に WAG を送ったときも、証明書を求めず、発行するトークンを証明書に束縛しません。
+WAG のアクセストークンが表すのは Agent で、認証したクライアントの登録を読まない、というこのページの決め方に合わせたものです。
+逆の順にすると、証明書束縛を登録したクライアントが送った WAG だけが、証明書が無いと拒否され、資格情報を送らないリクエストと答えが分かれます。
+
+WAG のブロックは、どちらも、送信者制約のないトークンの発行を断るブロック `[require-sender-constraint]`（mTLS の対応と同じ PR #305 が足した）より前で応答します。
+設定 `requireSenderConstrainedAccessTokens` を `true` にした OP では、WAG の引き換えの関数が同じ設定を読み、WAG を 400 の `invalid_request` で拒否します。
+その振る舞いは、ケース [送信者制約のないトークンを発行しない設定の OP に、束縛の無いトークンリクエストが届いたとき](../../fapi-2-0-foundation/sender-constrained-access-tokens/unbound-request-when-sender-constraint-required/) が決めています。
 
 パイプラインのステップの並びは、エンドポイントの定義にも足しました。
 地図と CLI は、この並びでステップの順を読みます。
@@ -267,3 +295,4 @@ experimental の `parseWagDraft02Params()` は、`assertion` がないリクエ�
 - PR #304 で、2 つのブロックとステップのファイルを足した。関数ごとの意図は、変更メモ `apps/map/changes/wag-draft-02.md` に書いた。
 - 同じ PR に、台帳を三段にした PR #306 の main を取り込んだとき、対応の「実装の計画」の項目 2 から 4 から、このページを書き起こした。実装は変えていない。
 - 同じ PR に、台帳で仕様の定めを原文で示すようにした PR #307 の main を取り込んだとき、ブロックを置く場所と `typ` の確かめ方の説明に、それぞれが従う WAG draft-02 §5 と §6.1、RFC 7523 §3.1、RFC 7515 §4.1.9 の原文を足した。RFC 7515 の写しを `apps/ledger/specs/` に足した。実装は変えていない。
+- 2026-12-12 に、mTLS の対応の PR #305 が、この対応の入った main を取り込んだ。2 つ目のブロックは `[authenticate-client]` のすぐ後に残し、`mtls` の機能のブロックをその後ろにした。パイプラインの抜粋をいまのファイルに合わせ、`mtls` のブロックとの並びと、設定 `requireSenderConstrainedAccessTokens` が `true` の OP では WAG を拒否することを書き足した。2 つのステップのコードは変えていない。

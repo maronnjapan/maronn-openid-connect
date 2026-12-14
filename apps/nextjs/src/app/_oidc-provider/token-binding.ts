@@ -21,7 +21,7 @@ export interface TokenBinding {
   readonly cnf: Readonly<Record<string, string>>;
   /** The token_type of the token response (RFC 6749 §7.1) and of the introspection response (RFC 7662 §2.2), e.g. 'DPoP'. */
   readonly tokenType: string;
-  /** The confirmation of the refresh token issued with the access token, when the refresh token is bound too (a public client's, RFC 9449 §5). */
+  /** The confirmation of the refresh token issued with the access token, when the refresh token is bound too (a public client's: RFC 9449 §5, RFC 8705 §4). */
   readonly refreshTokenCnf?: Readonly<Record<string, string>>;
 }
 
@@ -77,10 +77,11 @@ export function accessTokenRecordOf(binding: TokenBinding | undefined): TokenBin
 /**
  * 保存するリフレッシュトークンのレコードに加える、束縛の確認（`cnf`）を返す。
  *
- * リフレッシュトークンを束縛するのは、束縛が `refreshTokenCnf` を持つときだけである（パブリッククライアントのリフレッシュトークン。RFC 9449 §5）。
+ * リフレッシュトークンを束縛するのは、束縛が `refreshTokenCnf` を持つときだけである（パブリッククライアントのリフレッシュトークン。RFC 9449 §5、RFC 8705 §4）。
  * それ以外には、空のオブジェクトを返す。
  *
  * @spec RFC 9449 §5
+ * @spec RFC 8705 §4
  */
 export function refreshTokenRecordOf(binding: TokenBinding | undefined): TokenBindingRecord {
   return binding?.refreshTokenCnf === undefined ? {} : { cnf: binding.refreshTokenCnf };

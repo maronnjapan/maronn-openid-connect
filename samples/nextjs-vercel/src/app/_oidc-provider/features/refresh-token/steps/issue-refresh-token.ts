@@ -34,12 +34,13 @@ export const meta = step({
  * `grantId`、`audience`、`authTime`、`acr`、`amr`、`azp` は、ローテーションしても同じ値を引き継ぐ。
  * 引き継ぐので、認可コードが再利用されたときに後から発行したトークンもまとめて失効させられ、`aud` が広がることもなく、リフレッシュで発行し直す ID トークンは最初の認証のときの値を保つ（OIDC Core 1.0 §12.1）。
  * `nonce` は最初の発行のときだけ保存し、ローテーションでは引き継がない（リフレッシュでは `undefined` になる）。
- * 機能（dpop）がパブリッククライアントのリフレッシュトークンも鍵に束縛するとき（束縛が `refreshTokenCnf` を持つとき）は、リフレッシュトークンのレコードにその鍵の確認 `cnf` を保存する。
+ * 機能（dpop、mtls）がパブリッククライアントのリフレッシュトークンも鍵か証明書に束縛するとき（束縛が `refreshTokenCnf` を持つとき）は、リフレッシュトークンのレコードにその確認 `cnf` を保存する。
  *
  * @spec OAuth 2.1 §4.3.1
  * @spec OAuth 2.1 §6.1
  * @spec OIDC Core 1.0 §12.1
  * @spec RFC 9449 §5
+ * @spec RFC 8705 §4
  */
 export async function issueRefreshToken(
   deps: Pick<ProviderDependencies, 'refreshTokenStore' | 'config'>,
@@ -53,7 +54,7 @@ export async function issueRefreshToken(
     audience: string[];
     acr: string | undefined;
     amr: string[] | undefined;
-    /** The key a feature (dpop) bound the tokens to; its refreshTokenCnf binds the refresh token of a public client too. */
+    /** The key or certificate a feature (dpop, mtls) bound the tokens to; its refreshTokenCnf binds the refresh token of a public client too. */
     binding?: TokenBinding;
   },
 ): Promise<string | undefined> {
@@ -111,8 +112,9 @@ export async function issueRefreshToken(
     // オンラインのリフレッシュトークンを結び付けるセッションを保存する。
     // `undefined` なら、セッションに結び付かないオフラインのリフレッシュトークンになり、ログアウトした後も使える。
     sessionId: decision.boundSessionId,
-    // 束縛が `refreshTokenCnf` を持つとき（DPoP proof を送ったパブリッククライアントのトークン。RFC 9449 §5）は、リフレッシュトークンもその鍵に束縛する。
-    // 束縛したリフレッシュトークンを次のリフレッシュで同じ鍵の DPoP proof と照らし合わせるのは、束縛した機能（dpop）の役目である。
+    // 束縛が `refreshTokenCnf` を持つときは、リフレッシュトークンも同じ鍵か証明書に束縛する。
+    // 持つのは、DPoP proof を送ったパブリッククライアントのトークン（RFC 9449 §5）と、証明書束縛を登録したパブリッククライアントのトークン（RFC 8705 §4）である。
+    // 束縛したリフレッシュトークンを、次のリフレッシュで DPoP proof の鍵かクライアント証明書と照らし合わせるのは、束縛した機能（dpop、mtls）の役目である。
     ...refreshTokenRecordOf(binding),
   });
 

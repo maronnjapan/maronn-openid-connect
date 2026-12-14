@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import {
   assertEveryPackageIsTypechecked,
   assertLintGateIsBacked,
+  assertLocalMapJobFollowsCi,
   assertMapFollowsTests,
   assertMapSharesPreviewGroup,
   assertPreviewCleanupCoversEveryPullRequest,
@@ -478,6 +479,146 @@ describe('assertMapFollowsTests', () => {
       new Error(
         'CI の map ジョブは `pnpm run build:map` を実行しますが、`pnpm run test:ci` を実行する test ジョブを needs に持っていません。' +
           '地図はテストの結果と到達をテストのジョブの出力から読むため、そのジョブの後に走らせてください。',
+      ),
+    );
+  });
+});
+
+describe('assertLocalMapJobFollowsCi', () => {
+  const MEASURED = '          MARONN_REACH: 1';
+  const workflowOf = ({ testEnvironment = MEASURED, e2eEnvironment = MEASURED, mapSteps = [] } = {}) =>
+    workflowWith(
+      [
+        'jobs:',
+        '  test:',
+        '    steps:',
+        '      - name: Unit & Integration tests',
+        ...(testEnvironment === null ? [] : ['        env:', testEnvironment]),
+        '        run: pnpm run test:ci',
+        '      - name: E2E tests',
+        ...(e2eEnvironment === null ? [] : ['        env:', e2eEnvironment]),
+        '        run: pnpm run test:e2e',
+        '  map:',
+        '    needs: test',
+        '    steps:',
+        '      - name: Install dependencies',
+        '        run: pnpm install --frozen-lockfile',
+        '      - name: Build the map',
+        '        env:',
+        '          MAP_BASE: base',
+        '          MAP_PR: 1',
+        '        run: pnpm run build:map',
+        '      - name: Check the map',
+        '        run: |',
+        '          pnpm run map:build-libraries',
+        '          pnpm run map:typecheck && pnpm run map:test',
+        '      - name: Install Playwright browsers for the map',
+        '        run: pnpm --filter map exec playwright install --with-deps chromium',
+        '      - name: Deploy',
+        '        run: node .github/scripts/map-preview.mjs deploy',
+        ...mapSteps,
+        '',
+      ].join('\n'),
+    );
+  const ROOT_PACKAGE = {
+    scripts: {
+      'test:ci': 'pnpm run test:ci-gate && pnpm run test:packages && pnpm run test:apps',
+      'test:map-job': 'node .github/scripts/map-job.mjs',
+    },
+  };
+  const STEPS = [
+    {
+      id: 'measure',
+      commands: ['pnpm run test:packages', 'pnpm run test:apps', 'pnpm run test:e2e'],
+      environment: { MARONN_REACH: '1', MARONN_TEST_REPORTS: '/reports' },
+    },
+    { id: 'map', commands: ['pnpm run build:map'], environment: { MAP_BASE: 'origin/main' } },
+    {
+      id: 'map-checks',
+      commands: ['pnpm run map:build-libraries', 'pnpm run map:typecheck', 'pnpm run map:test'],
+      environment: {},
+    },
+  ];
+
+  it('should accept local steps that run the commands of the map job and measure what CI measures', () => {
+    assert.doesNotThrow(() => assertLocalMapJobFollowsCi(workflowOf(), ROOT_PACKAGE, STEPS));
+  });
+
+  it('should accept a workflow without a map job', () => {
+    assert.doesNotThrow(() => assertLocalMapJobFollowsCi(workflowWith(CI_WORKFLOW), { scripts: {} }, []));
+  });
+
+  it('should reject a repository without the script that runs the local steps', () => {
+    assert.throws(
+      () => assertLocalMapJobFollowsCi(workflowOf(), { scripts: { 'test:ci': ROOT_PACKAGE.scripts['test:ci'] } }, STEPS),
+      new Error(
+        'ルートの package.json に `node .github/scripts/map-job.mjs` を実行する script がありません。' +
+          'CI の map ジョブだけが落とす検査を、PR を出す前に手元で走らせる道がなくなります。',
+      ),
+    );
+  });
+
+  it('should reject a command of the map job the local steps do not run', () => {
+    const workflow = workflowOf({ mapSteps: ['      - name: E2E tests of the map', '        run: pnpm run map:e2e'] });
+
+    assert.throws(
+      () => assertLocalMapJobFollowsCi(workflow, ROOT_PACKAGE, STEPS),
+      new Error(
+        'CI の map ジョブは `pnpm run map:e2e` を実行しますが、手元の検査（.github/scripts/map-job.mjs の mapJobSteps）にありません。' +
+          '手元で通った変更が CI で落ちるので、同じコマンドを段に足してください。',
+      ),
+    );
+  });
+
+  it('should reject a variable of the map build the local steps do not pass', () => {
+    const steps = STEPS.map((step) => (step.id === 'map' ? { ...step, environment: {} } : step));
+
+    assert.throws(
+      () => assertLocalMapJobFollowsCi(workflowOf(), ROOT_PACKAGE, steps),
+      new Error(
+        'CI の map ジョブは `pnpm run build:map` に MAP_BASE を渡しますが、手元の検査（.github/scripts/map-job.mjs の mapJobSteps）は渡しません。' +
+          '地図のビルドが CI と違う入力で検査することになります。',
+      ),
+    );
+  });
+
+  it('should reject local steps that measure no reach', () => {
+    const steps = STEPS.map((step) => (step.id === 'measure' ? { ...step, environment: {} } : step));
+
+    assert.throws(
+      () => assertLocalMapJobFollowsCi(workflowOf(), ROOT_PACKAGE, steps),
+      new Error(
+        '手元の検査（.github/scripts/map-job.mjs の mapJobSteps）に、MARONN_REACH を渡して到達を計る段がありません。' +
+          '到達が無いと、関連するテストの検査が CI より緩くなります。',
+      ),
+    );
+  });
+
+  it('should reject a measured command that is not a part of test:ci', () => {
+    const rootPackage = { scripts: { ...ROOT_PACKAGE.scripts, 'test:ci': 'pnpm run test:ci-gate && pnpm run test:packages' } };
+
+    assert.throws(
+      () => assertLocalMapJobFollowsCi(workflowOf(), rootPackage, STEPS),
+      new Error(
+        '手元の検査が到達を計る `pnpm run test:apps` は、ルートの package.json の test:ci にありません。' +
+          'CI が計るテストと手元が計るテストがずれます。',
+      ),
+    );
+  });
+
+  it('should reject a workflow that runs the tests without measuring their reach', () => {
+    assert.throws(
+      () => assertLocalMapJobFollowsCi(workflowOf({ testEnvironment: null }), ROOT_PACKAGE, STEPS),
+      new Error(
+        'CI に、MARONN_REACH を渡して `pnpm run test:ci` を実行するステップがありません。' +
+          '手元の検査（.github/scripts/map-job.mjs）は、CI がこのコマンドで到達を計ることを前提にしています。',
+      ),
+    );
+    assert.throws(
+      () => assertLocalMapJobFollowsCi(workflowOf({ e2eEnvironment: null }), ROOT_PACKAGE, STEPS),
+      new Error(
+        'CI に、MARONN_REACH を渡して `pnpm run test:e2e` を実行するステップがありません。' +
+          '手元の検査（.github/scripts/map-job.mjs）は、CI がこのコマンドで到達を計ることを前提にしています。',
       ),
     );
   });

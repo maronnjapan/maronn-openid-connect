@@ -1,3 +1,4 @@
+import type { MutualTlsClientAuthentication } from '@maronn-openid-connect/core';
 import { rejectForbiddenParParams, resolveParClient, toParError } from '@maronn-openid-connect/experimental/par';
 import { verifyPresentedClientCredential, type VerifyPresentedClientCredentialDependencies } from '../../../../../client-auth';
 import { step } from '../../../../../endpoints/step';
@@ -11,7 +12,8 @@ export const meta = step({
   label: 'プッシュしたクライアントを認証する',
   spec: 'RFC 9126 §2.1',
   function: 'authenticatePushingClient',
-  consumes: ['params', 'authorization'],
+  consumes: ['params', 'authorization', 'mutualTls'],
+  optional: ['mutualTls'],
   produces: ['clientId', 'pushedParams'],
   removable: false,
 });
@@ -24,11 +26,15 @@ export const meta = step({
  * experimental の `resolveParClient()` がクライアントと認証方式を決め、提示された認証情報は、ほかのエンドポイントと同じ `verifyPresentedClientCredential()`（client-auth.ts）で確かめる。
  * `private_key_jwt` のクライアントアサーションの `aud` には、このエンドポイントの URL か issuer を求める。
  * 認証の失敗（core の `TokenError`）は、`toParError()` で `ParError` にする。
+ * `mutualTls` は、機能のブロックがリクエストのクライアント証明書でクライアントを認証した結果である（mTLS の機能、RFC 8705 §2）。
+ * `resolveParClient()` を通して core の `extractClientCredentials()` へ渡すと、ほかの認証情報を送っていないリクエストでは、その結果の方式（`self_signed_tls_client_auth` など）が使われた方式になる。
+ * 結果が無ければ、証明書で認証する方式だけを登録したクライアントのリクエストは `invalid_client` で拒否される。
  * 認証に使ったクライアントアサーション（`client_assertion_type` と `client_assertion`）は、プッシュするパラメータに残さない。
  *
  * `client_id` は認可リクエストの必須のパラメータなので、検証の前に、返すパラメータの `client_id` を認証したクライアントの ID に置き換える。
  *
  * @spec RFC 9126 §2.1
+ * @spec RFC 8705 §2
  * @throws {ParError} `invalid_request`: `request_uri` か `request` を含むとき、または認証情報の送り方が正しくないとき
  * @throws {ParError} `invalid_client`: クライアントの認証に失敗したとき
  */
@@ -36,6 +42,7 @@ export async function authenticatePushingClient(
   deps: Pick<ProviderDependencies, 'clientResolver'> & VerifyPresentedClientCredentialDependencies,
   params: Record<string, string>,
   authorization: string,
+  mutualTls?: MutualTlsClientAuthentication,
 ): Promise<{ clientId: string; pushedParams: Record<string, string> }> {
   const clientResolver = deps.clientResolver;
 
@@ -43,7 +50,7 @@ export async function authenticatePushingClient(
   // `request_uri` はプッシュしてはならず（RFC 9126 §2.1 の MUST NOT）、`request` パラメータ（リクエストオブジェクトとの併用、RFC 9126 §3）にはこの生成された OP が対応していない。
   rejectForbiddenParParams(params);
 
-  const { client, presented } = await resolveParClient({ params, authorizationHeader: authorization, clientResolver });
+  const { client, presented } = await resolveParClient({ params, authorizationHeader: authorization, clientResolver, mutualTls });
   try {
     await verifyPresentedClientCredential(deps, client, presented, '/par');
   } catch (error) {

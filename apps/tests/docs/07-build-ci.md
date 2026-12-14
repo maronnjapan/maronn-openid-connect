@@ -40,7 +40,7 @@ flowchart LR
 |---|---|
 | 入力 | ① から ⑥ のパッケージとスクリプト。<br>GitHub の PR と、シークレットの `CODECOV_TOKEN`、`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` |
 | 出力 | artifact の `test-reports`、`oidc-provider-map`、`oidc-e2e-reports`、Codecov への報告、`apps/map/dist`（`dist/tests/` にテストのページ）、プレビューと本番の Worker、PR のコメント、CI の合否 |
-| 実装 | `package.json` の `scripts`（ルート、`apps/map`、`apps/tests`、`packages/test-catalog`、`packages/test-reach`、`tests/e2e`、`tests/steps`）、`apps/map/scripts/build-data.mjs`、`copy-tests-viewer.mjs`、`check-map.mjs`、`.github/workflows/ci.yml`、`map-preview.yml`、`codecov.yml`、`.github/scripts/lint-e2e-fixtures.mjs`、`lint-features.mjs`、`lint-steps.mjs`、`lint-tests.mjs`、`map-comment.mjs`、`verify-ci-gate.mjs`、`.gitignore`、`apps/map/README.md`、`apps/map/changes/README.md`、`.changeset/test-map-no-release.md`<br>作る順：[再現の手順](README.md#再現の手順)の [4](README.md#4-データの段への接続-2)、[10](README.md#10-ビルドと-ci) |
+| 実装 | `package.json` の `scripts`（ルート、`apps/map`、`apps/tests`、`packages/test-catalog`、`packages/test-reach`、`tests/e2e`、`tests/steps`）、`apps/map/scripts/build-data.mjs`、`copy-tests-viewer.mjs`、`check-map.mjs`、`.github/workflows/ci.yml`、`map-preview.yml`、`codecov.yml`、`.github/scripts/lint-e2e-fixtures.mjs`、`lint-features.mjs`、`lint-steps.mjs`、`lint-tests.mjs`、`map-comment.mjs`、`map-job.mjs`、`verify-ci-gate.mjs`、`.gitignore`、`apps/map/README.md`、`apps/map/changes/README.md`、`.changeset/test-map-no-release.md`<br>作る順：[再現の手順](README.md#再現の手順)の [4](README.md#4-データの段への接続-2)、[10](README.md#10-ビルドと-ci) |
 
 ```mermaid
 flowchart TB
@@ -117,6 +117,7 @@ flowchart LR
 | `test:features` | `test-steps` の `test` |
 | `test:e2e` | `e2e` の `test:e2e` |
 | `test:ci-gate` | `node .github/scripts/verify-ci-gate.mjs` |
+| `test:map-job` | `node .github/scripts/map-job.mjs`。<br>`test` ジョブの計測と `map` ジョブの検査を、手元で順に走らせる（[⑦-9](#-9-ci-の構成の検査)） |
 | `test:supply-chain` | `node --test .github/scripts/*.test.mjs` |
 | `typecheck` | `packages/*`、`apps/*`、`samples/*`、`tests/*` の `typecheck`（前からある） |
 
@@ -612,7 +613,7 @@ types に `edited` を足さないのは、タイトルや本文の編集でも�
 - プロセス内の実行先は到達を記録しない（`support/in-process.ts` は `fixtures.ts` の `test` を使わない）
 - 到達を書くのは http の実行先だけで、E2E と一緒に走る
 - E2E のステップの `MARONN_REACH=1` は、その中の Next.js のビルドも計るためのビルドにする（[②-6-a](02-measure.md#-6-a-計測を始める場所)）
-- 計測は CI だけで行う
+- 計測するのは、二つの変数を渡したときだけである。CI のほかには、手元で `map` ジョブの検査を走らせる `pnpm run test:map-job`（`.github/scripts/map-job.mjs`）が、同じ値で渡す
 - 二つの変数が無ければ、`testReports` も Playwright の設定も何も足さず、手元の `pnpm test` は変わらない
 
 各ステップは、`work/test-reports` に次を書く。
@@ -1170,6 +1171,7 @@ YAML は、自前の小さな読み取り（`parseWorkflow`）で読む。
 | `assertMapFollowsTests` | `pnpm run build:map` を走らせるジョブが、`pnpm run test:ci` を走らせるジョブを `needs` に持つ。<br>同じジョブならよく、どちらかが無ければ確かめない | 足した |
 | `assertMapSharesPreviewGroup` | 地図のジョブの、ジョブの `concurrency.group` が空でなく、`map-preview.yml` の最上位の `concurrency.group` と同じ文字列である。<br>両方の `cancel-in-progress` が `false` である。<br>地図のジョブか `map-preview.yml` が無ければ確かめない | 足した |
 | `assertPreviewCleanupCoversEveryPullRequest` | `map-preview.yml` に `on.pull_request` があり、`branches` と `branches-ignore` を `assertWorkflowVerifiesEveryPullRequest` と同じ規則で確かめる。<br>地図のジョブか `map-preview.yml` が無ければ確かめない | 足した |
+| `assertLocalMapJobFollowsCi` | 手元で `map` ジョブの検査を走らせるコマンド（`map-job.mjs` の `mapJobSteps`）が、`ci.yml` と同じコマンドを走らせる（次の「手元で走らせる map ジョブの検査」）。<br>地図のジョブが無ければ確かめない | 足した |
 | `assertEveryPackageIsTypechecked` | `packages/*` と `apps/*` のどの `package.json` にも `typecheck` がある | 前から。<br>新しい `test-catalog`、`test-reach`、`apps/tests` にも要る |
 | `assertLintGateIsBacked` | `pnpm run lint` を走らせるなら、どこかのパッケージに `lint` があるか、ルートの `lint` が `node` で検査を走らせる | 前から |
 | `assertRootScriptsCoverApps` | ルートの `typecheck` が `--filter "./apps/*" typecheck` を、`test:ci` が `--filter "./apps/*" test` を含む | 前から。<br>`apps/tests` のテストもこれで走る |
@@ -1178,7 +1180,7 @@ YAML は、自前の小さな読み取り（`parseWorkflow`）で読む。
 - 地図を後に置くのは、地図がテストのジョブの出力を読むからで、並べて走らせると結果の無いページができる
 - group を同じにするのは [⑦-7-b](#-7-b-閉じた-pr-のプレビュー) の理由による
 - 検査は表の順に走り、最初に落ちた検査の理由だけを標準エラーに出して、終了コード 1 で終わる
-- すべて通ると `CI gate verified: pull requests of every base branch, main push trigger, build / typecheck / test order, the map after the tests and with the preview cleanup of every pull request, typecheck coverage (packages and apps)` を出す
+- すべて通ると `CI gate verified: pull requests of every base branch, main push trigger, build / typecheck / test order, the map after the tests and with the preview cleanup of every pull request, the local run of the map job (pnpm run test:map-job) with the commands of CI, typecheck coverage (packages and apps)` を出す
 - 規則のテストは `verify-ci-gate.test.mjs` にあり、`pnpm run test:supply-chain` で走る
 
 `assertMapSharesPreviewGroup` の比べ方は次のとおりである。
@@ -1200,10 +1202,53 @@ YAML は、自前の小さな読み取り（`parseWorkflow`）で読む。
 | `assertPreviewCleanupCoversEveryPullRequest`（トリガが無い） | `map-preview.yml が pull request で起動しません。CI の地図のジョブが作った PR のプレビューが、PR を閉じても消えずに残ります。on.pull_request（types: [closed]）を追加してください。` |
 | `assertPreviewCleanupCoversEveryPullRequest`（base を絞る） | `map-preview.yml の pull_request が base ブランチを絞っています（on.pull_request.<絞り方>）。CI の地図のジョブはどの base の PR にもプレビューを作るので、絞った外の base の PR を閉じても、そのプレビューが消えずに残ります。on.pull_request から branches と branches-ignore を外してください。` |
 
+### 手元で走らせる map ジョブの検査
+
+`map` ジョブだけが走らせる検査は、lint、typecheck、テストを手元で通しても見えない。
+関連するテストは計った到達で決めるが、計測も地図のビルドも CI だけが走らせていたからである。
+`pnpm run test:map-job`（`map-job.mjs`）は、`test` ジョブの計測と `map` ジョブの検査を、手元で段の順に走らせる。
+PR を出す前と、PR に push する前に通す（[⑦-10](#-10-貢献者の規則)）。
+
+| 段 | コマンド | 足す変数 | CI のステップ |
+|---|---|---|---|
+| `build` | `pnpm run build` | なし | `test` ジョブの Build packages |
+| `measure` | `pnpm --filter "./packages/*" test`、`pnpm --filter "./apps/*" test`。<br>`--e2e` を付けると、続けて `pnpm run test:e2e` | `MARONN_REACH=1`、`MARONN_TEST_REPORTS=<ルート>/work/test-reports` | `test` ジョブの Unit & Integration tests（`test:ci` のうち、到達を計る二つ）と E2E tests |
+| `map` | `pnpm run build:map` | `MAP_BASE=<base>`、`MAP_HISTORY_BASE=origin/main`、`MAP_TEST_REPORTS=<ルート>/work/test-reports` | `map` ジョブの Build the map |
+| `map-checks` | `core`、`experimental`、`google-login` の `build`、地図の `typecheck`、地図の `test` | なし | `map` ジョブの Check map types and layout |
+| `map-e2e` | 地図の `test:e2e` | なし | `map` ジョブの E2E tests of the map |
+
+- `<base>` は `--base <ref>`、無ければ環境変数 `MAP_BASE`、それも無ければ `origin/main` である
+- `--from <段>` と `--to <段>` で、走らせる範囲を選ぶ。段の名前が無いときと、順が逆のときは、何も走らせずに断る
+- `map` の段を走らせるときは、`<base>` と `origin/main` がコミットを指すことを、何かを走らせる前に `git rev-parse --verify` で確かめる
+- `measure` の段は、前に `work/test-reports` を消す。前に計った報告が残ると、別のブランチの到達で関連するテストを決めるからである
+- `map` の段は、前に `work/test-reports/reach/` に `vitest-*.jsonl` があることを確かめ、無ければ断る。報告が無くても地図は作れるが、関連するテストの検査が CI より緩くなる
+- コマンドはシェルで走らせ、出力をそのまま見せる。落ちたコマンドで止まり、その終了コードで終わり、段の名前と `--from <段>` での続け方を出す
+- 知らない引数と、値の無い `--base`、`--from`、`--to` は、使い方を添えて断る
+
+CI と違うところは三つある。
+
+- CI は PR のマージコミットを base の SHA と比べ、手元は作業ツリーを `<base>` と比べる
+- `--e2e` を付けないと、OP の E2E の到達を計らない。到達の無い E2E のテストは、リクエストするエンドポイントで関連を決める（[④](04-pull-request.md)）ので、E2E のテストだけを関連するテストにした変更は、CI のほうが厳しく見る
+- プレビューのデプロイと PR のコメントはしない
+
+`assertLocalMapJobFollowsCi` は、`mapJobSteps`（`--e2e` を付けたときの段）を `ci.yml` とルートの `package.json` に突き合わせる。
+`run` は、行と `&&` で分けたコマンドごとに比べる。
+
+| 規則 | 落ちたときの文 |
+|---|---|
+| ルートの `package.json` に、`node .github/scripts/map-job.mjs` を含む script がある | ``ルートの package.json に `node .github/scripts/map-job.mjs` を実行する script がありません。CI の map ジョブだけが落とす検査を、PR を出す前に手元で走らせる道がなくなります。`` |
+| 地図のジョブが走らせる `pnpm` のコマンドは、どれも段にある。<br>`pnpm install` で始まるものと `playwright install` を含むものは、CI の機械の準備なので除く | ``CI の <地図のジョブ> ジョブは `<コマンド>` を実行しますが、手元の検査（.github/scripts/map-job.mjs の mapJobSteps）にありません。手元で通った変更が CI で落ちるので、同じコマンドを段に足してください。`` |
+| 地図のジョブが `pnpm run build:map` のステップに渡す `MAP_` の変数は、段でも渡す。<br>`MAP_PR`、`MAP_PR_TITLE`、`MAP_PR_URL`、`MAP_PULLS`（`CI_ONLY_MAP_ENVIRONMENT`）は、ページとコメントに載せるだけなので除く | ``CI の <地図のジョブ> ジョブは `pnpm run build:map` に <変数> を渡しますが、手元の検査（.github/scripts/map-job.mjs の mapJobSteps）は渡しません。地図のビルドが CI と違う入力で検査することになります。`` |
+| `MARONN_REACH` を渡す段がある | `手元の検査（.github/scripts/map-job.mjs の mapJobSteps）に、MARONN_REACH を渡して到達を計る段がありません。到達が無いと、関連するテストの検査が CI より緩くなります。` |
+| その段のコマンドは、`pnpm run test:e2e` を除き、どれもルートの `test:ci` の一部である | ``手元の検査が到達を計る `<コマンド>` は、ルートの package.json の test:ci にありません。CI が計るテストと手元が計るテストがずれます。`` |
+| `ci.yml` のどこかのステップが、`MARONN_REACH` を渡して `pnpm run test:ci` を走らせ、どこかのステップが、`MARONN_REACH` を渡して `pnpm run test:e2e` を走らせる | ``CI に、MARONN_REACH を渡して `<コマンド>` を実行するステップがありません。手元の検査（.github/scripts/map-job.mjs）は、CI がこのコマンドで到達を計ることを前提にしています。`` |
+
 実装：
 
-- `.github/scripts/verify-ci-gate.mjs`：`parseWorkflow`、`assertWorkflowVerifiesEveryPullRequest`、`assertMapFollowsTests`、`assertMapSharesPreviewGroup`、`assertPreviewCleanupCoversEveryPullRequest`、`verifyCiGate`
+- `.github/scripts/verify-ci-gate.mjs`：`parseWorkflow`、`assertWorkflowVerifiesEveryPullRequest`、`assertMapFollowsTests`、`assertMapSharesPreviewGroup`、`assertPreviewCleanupCoversEveryPullRequest`、`assertLocalMapJobFollowsCi`、`verifyCiGate`
 - `.github/scripts/verify-ci-gate.test.mjs`
+- `.github/scripts/map-job.mjs`：`mapJobSteps`、`parseArguments`、`selectSteps`、`hasMeasuredReach`、`runMapJob`
+- `.github/scripts/map-job.test.mjs`
 
 ## ⑦-10 貢献者の規則
 
@@ -1250,6 +1295,8 @@ flowchart LR
 | 未定義と曖昧なステップを作らない | 生成できないシナリオは走らない | `bddgen` |
 | 訳の表の鍵は式か言い回しにし、穴を一度ずつ使う | 訳を機械で組み立てる | `lint-tests.mjs` |
 | エンドポイントに届く実装の変更で、関連するテストを足しも変えもしないときは、変更メモのその関数の節に `テストを変えない理由:` で始まる行を書く | テストを変えない判断を、変更ごとに人にさせる | 地図の検査（[⑦-3-b](#-3-b-地図の検査)）。<br>行の読み方は ④ |
+| PR を出す前と、PR に push する前に、`pnpm run test:map-job` を通す | 関連するテストの検査、地図の型検査・テスト・E2E は `map` ジョブだけが走らせ、lint、typecheck、テストを手元で通しても見えない | 走らせたかどうかは検査しない（落とすのは CI の `map` ジョブ）。<br>コマンドが CI と同じものを走らせることは `verify-ci-gate.mjs` の `assertLocalMapJobFollowsCi`（[⑦-9](#-9-ci-の構成の検査)） |
+| 計測する Vitest の実行は、到達の行にその関数の名前がある | 道具の更新で到達の行がずれると、どの関数にもテストが届いていないことになり、次に実装を変えた PR の検査が落ちる | 計測した実行そのもの（[②-3-c](02-measure.md) の「到達とソースの照合」） |
 
 あれば表示が良くなるものは次のとおりである。
 
@@ -1270,6 +1317,8 @@ flowchart LR
 |---|---|
 | `apps/map/docs/design-test-catalog.md` の「8. 貢献者に課す規則」 | `describe` の関数名、機能ファイルのタグとステップ定義の式、`@test-id` の一意、E2E の spec の `test`、`テストを変えない理由:` の行と、あれば良くなるもの、課さないもの |
 | `apps/map/README.md` の「変更メモと CI」 | 地図の検査が CI を落とす二つの条件と、雛形を作るコマンド |
+| `apps/map/docs/design-change-trail-and-decision-cases.md` の「貢献者に課す規則」 | PR の前に `pnpm run test:map-job` を通すことと、計測する実行が到達の行を確かめること |
+| `AGENTS.md` の「守ること」と `skills/provider-map-implementation/SKILL.md` の「修正後を検証する」 | PR の前に `pnpm run test:map-job` を通すことと、落ちたときの直し方 |
 | `apps/map/changes/README.md` の「テストを変えないとき」と「雛形を作る」 | 理由の行の読み方と、雛形の作り方 |
 | `.github/scripts/lint-e2e-fixtures.mjs`、`lint-features.mjs`、`lint-steps.mjs`、`lint-tests.mjs` の先頭のコメント | 各 lint の規則 |
 | `packages/test-catalog/src/lint.ts` の先頭のコメントと `tests/steps/ja.yaml` の先頭のコメント | 訳の表の鍵と穴、固定した id |

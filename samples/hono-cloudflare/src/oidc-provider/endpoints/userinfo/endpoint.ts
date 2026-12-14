@@ -27,8 +27,10 @@ export const endpoint = defineEndpoint({
   // once for the steps that share its body.
   initial: ['request', 'responseHeaders', 'challenges', 'userInfoRequest'],
   steps: [
+    'read-dpop-access-token',
     'parse-access-token',
     'resolve-access-token',
+    'verify-dpop-access-token',
     'resolve-claims',
     'build-response',
     'respond',

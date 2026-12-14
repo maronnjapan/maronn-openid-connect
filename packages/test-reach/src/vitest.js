@@ -86,6 +86,7 @@ export function reachInstrumenter(options) {
     produceSourceMap: true,
     autoWrap: false,
     esModules: true,
+    compact: false,
     ignoreLines: true,
     // The provider returns the map of the instrumentation alone; Vite combines it with the maps before.
     combineSourceMaps: false,
@@ -133,6 +134,10 @@ export function testReports({ root, name, roots = [], exchanges, env = process.e
           // The reach's setup file starts the list of the exchanges of each test and puts it on the meta; the
           // recorder's only installs what adds to it.
           setupFiles: [fileURLToPath(new URL('./vitest-setup.js', import.meta.url)), ...(recorder ? [recorder] : [])],
+          // Vitest keeps the modules it transformed on disk between runs, under a key that names the coverage
+          // provider but not its instrumenter: a measured run would read modules another run instrumented
+          // without the input source map, and leave its own to that run. So it transforms its modules itself.
+          fsModuleCache: false,
           coverage: {
             enabled: true,
             provider: 'istanbul',

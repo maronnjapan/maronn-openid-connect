@@ -16,12 +16,15 @@ describe('dynamicClientRegistrationConfig', () => {
   // RFC 7591 §2: the values a client may register as generated — the methods
   // the authenticate-client steps verify (private_key_jwt of OIDC Core 1.0 §9
   // included), the grants of the code flow and the Implicit Flow, no metadata
-  // beyond the standard fields.
+  // beyond the standard fields. RFC 8705 §2.2.2: the keys of a registration
+  // also serve the self_signed_tls_client_auth purpose (their x5c holds the
+  // certificates of a client of the mtls extension), while the method itself
+  // is registrable only once a deployment adds it.
   it('should allow the four auth methods the OP verifies, the code and implicit grants, and no custom metadata', () => {
     expect(dynamicClientRegistrationConfig).toMatchObject({
       tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none'],
       grantTypes: ['authorization_code', 'refresh_token', 'implicit'],
-      jwksPurposes: ['request_object', 'private_key_jwt', 'dpop'],
+      jwksPurposes: ['request_object', 'private_key_jwt', 'dpop', 'self_signed_tls_client_auth'],
       customClientMetadata: {},
     });
   });
@@ -51,7 +54,7 @@ describe('extendDynamicClientRegistrationConfig', () => {
     expect(config).toMatchObject({
       tokenEndpointAuthMethods: ['client_secret_basic', 'client_secret_post', 'private_key_jwt', 'none', 'tls_client_auth'],
       grantTypes: ['authorization_code', 'refresh_token', 'implicit', 'urn:ietf:params:oauth:grant-type:device_code'],
-      jwksPurposes: ['request_object', 'private_key_jwt', 'dpop', 'my-purpose'],
+      jwksPurposes: ['request_object', 'private_key_jwt', 'dpop', 'self_signed_tls_client_auth', 'my-purpose'],
       customClientMetadata: { tenant_id: tenant },
     });
   });

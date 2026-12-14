@@ -10,12 +10,18 @@
  * advertises them, and the issue-authorization-code step hands an
  * authenticated request of one of them to the handler.
  *
+ * With config.requireSenderConstrainedAccessTokens (FAPI 2.0 Security Profile
+ * §5.3.2.1), the response types that return an access token from the
+ * authorization endpoint (those with token) are not answered: such a token
+ * cannot be bound to a DPoP key or a client certificate.
+ *
  * Only the request that needs no screen (prompt=none, or SSO with prior
  * consent) reaches the handler: its code is issued inside the blocks of
  * authenticate-silently and reuse-session, where no block of a feature can
  * sit. /consent runs a block of the feature itself.
  */
-import type { AuthorizationResponseType, AuthTransaction, SessionInfo } from '@maronn-openid-connect/core';
+import { responseTypeIncludes, type AuthorizationResponseType, type AuthTransaction, type SessionInfo } from '@maronn-openid-connect/core';
+import type { ProviderConfig } from '../../config.js';
 import { features } from '../../features/enabled.js';
 import { responseTypesOf } from '../../features/feature.js';
 import type { ProviderDependencies } from '../../dependencies.js';
@@ -47,10 +53,20 @@ export interface AuthorizationResponseTypeHandler {
  * OP が応答するレスポンスタイプの一覧を返す。
  *
  * 一覧は、`code` と、有効な機能が応答するレスポンスタイプからなる。
+ * 設定の `requireSenderConstrainedAccessTokens` が `true` のときは、認可エンドポイントからアクセストークンを返すレスポンスタイプ（`token` を含むもの）を除く。
+ * 認可エンドポイントから返すアクセストークンは、DPoP の鍵にもクライアント証明書にも束縛できないためである。
  * 認可リクエストの検証、動的クライアント登録のメタデータの検証、ディスカバリーの `response_types_supported` に使う。
+ * 除いたレスポンスタイプの認可リクエストは、認可リクエストの検証が `unsupported_response_type` で拒否する。
+ *
+ * @spec FAPI 2.0 Security Profile §5.3.2.1
+ * @spec RFC 6749 §4.2.2.1
  */
-export function supportedResponseTypes(): AuthorizationResponseType[] {
-  return ['code', ...responseTypesOf(features).flatMap((handler) => handler.names)];
+export function supportedResponseTypes(
+  config: Pick<ProviderConfig, 'requireSenderConstrainedAccessTokens'>,
+): AuthorizationResponseType[] {
+  const answered: AuthorizationResponseType[] = ['code', ...responseTypesOf(features).flatMap((handler) => handler.names)];
+  if (!config.requireSenderConstrainedAccessTokens) return answered;
+  return answered.filter((responseType) => !responseTypeIncludes(responseType, 'token'));
 }
 
 /**

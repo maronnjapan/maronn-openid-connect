@@ -4,6 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, requestTo } from '../../../test-support/context';
 import { signRs256Jwt } from '../../../test-support/jwt';
 import { rs256Key } from '../../../test-support/keys';
+import { OTHER_CERTIFICATE, RFC9440_CERTIFICATE, clientCertHeader, selfSignedCertificateClient } from '../../../test-support/mtls';
 import { createDatabase, registerClient } from '../../_oidc-provider/db';
 import { parStore } from '../../_oidc-provider/features/par/store';
 import { GET as authorize } from '../../authorize/route';
@@ -19,6 +20,7 @@ const POST_CLIENT_ID = 'par-route-post-client';
 const PUBLIC_CLIENT_ID = 'par-route-public-client';
 const JWT_CLIENT_ID = 'par-route-jwt-client';
 const JWT_CLIENT_KEY_ID = 'par-route-jwt-client-key';
+const MTLS_CLIENT_ID = 'par-route-mtls-client';
 const REDIRECT_URI = 'https://rp.example.com/callback';
 /** RFC 7636 Appendix B: the S256 code_challenge of its example code_verifier. */
 const CODE_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
@@ -56,6 +58,10 @@ beforeAll(async () => {
     tokenEndpointAuthMethods: ['private_key_jwt'],
     keys: { private_key_jwt: { keys: [{ ...(key.publicJwk as Jwk), kid: key.keyId }] } },
   });
+  await registerClient(
+    createDatabase(),
+    selfSignedCertificateClient([RFC9440_CERTIFICATE], { clientId: MTLS_CLIENT_ID, redirectUris: [REDIRECT_URI] }),
+  );
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -275,5 +281,30 @@ describe('POST /par', () => {
 
       expect(answer).toEqual({ status: 500, cache: ['no-cache, no-store', 'no-cache'], body: { error: 'server_error' } });
     });
+  });
+});
+
+// RFC 8705 §2 / §2.2: the (feature: mtls) block before client authentication authenticates a client by its certificate.
+describe('POST /par of a client registered for self_signed_tls_client_auth', () => {
+  /** A pushed authorization request of the client of mutual TLS, which names itself with client_id only, with the headers. */
+  function certificatePushedRequest(headers: Record<string, string>): Request {
+    return postToPar(new URLSearchParams({ ...PUSHED_FIELDS, client_id: MTLS_CLIENT_ID }).toString(), headers);
+  }
+
+  it('should accept the pushed request of a client that presents its registered certificate', async () => {
+    const answer = await answerOf(await POST(certificatePushedRequest({ 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) })));
+
+    expect(answer.status).toBe(201);
+    expect((answer.body as { request_uri: string }).request_uri).toMatch(/^urn:ietf:params:oauth:request_uri:/);
+  });
+
+  // RFC 9126 §2.3 / RFC 6749 §5.2.
+  it.each([
+    ['without a client certificate', {}],
+    ['with a certificate the client did not register', { 'Client-Cert': clientCertHeader(OTHER_CERTIFICATE) }],
+  ])('should answer 401 invalid_client to a pushed request %s', async (_name, headers) => {
+    const answer = await answerOf(await POST(certificatePushedRequest(headers)));
+
+    expect([answer.status, (answer.body as { error: string }).error]).toEqual([401, 'invalid_client']);
   });
 });

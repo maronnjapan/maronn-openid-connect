@@ -18,7 +18,7 @@ export interface TestReportsOptions {
 }
 
 /** The part of a Vitest `test` config testReports() returns. */
-export type TestReportsConfig = Pick<InlineConfig, 'includeTaskLocation' | 'reporters' | 'setupFiles' | 'coverage'>;
+export type TestReportsConfig = Pick<InlineConfig, 'includeTaskLocation' | 'reporters' | 'setupFiles' | 'fsModuleCache' | 'coverage'>;
 
 /** The reporters, coverage and setup files of the reports and the reach; an empty object when both are off. */
 export declare function testReports(options: TestReportsOptions): TestReportsConfig;

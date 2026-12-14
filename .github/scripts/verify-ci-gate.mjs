@@ -17,10 +17,17 @@
  * ゲートが機能する形で残っていることをテストとして固定する。
  *
  * この検査は、過去に main へビルド不能なコードが入った回帰を防ぐ。
+ *
+ * map ジョブだけが走らせる検査（計った到達で決める関連するテスト、地図の型検査とテスト、地図の E2E）は、
+ * lint、typecheck、テストを手元で通しても見えず、PR を出してから落ちたことがある。
+ * 手元でその検査を走らせるコマンド（`pnpm run test:map-job`、map-job.mjs）が ci.yml と同じコマンドを
+ * 走らせ続けることも、ここで固定する。
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { CI_ONLY_MAP_ENVIRONMENT, E2E_COMMAND, mapJobSteps } from './map-job.mjs';
 
 const MAIN_BRANCH = 'main';
 const BUILD_COMMAND = 'pnpm run build';
@@ -425,6 +432,115 @@ export function assertRootScriptsCoverApps(rootPackageJson, appNames) {
   }
 }
 
+const LOCAL_MAP_JOB_SCRIPT = 'node .github/scripts/map-job.mjs';
+
+/** A `run` of a step, split into the commands it chains (lines and `&&`). */
+function commandsOfRun(run) {
+  return run
+    .split(/\r?\n|&&/)
+    .map((command) => command.trim())
+    .filter((command) => command !== '');
+}
+
+/** The steps of a job that have a `run`, with the commands and the names of the variables of each. */
+function runStepsOf(job) {
+  const steps = Array.isArray(job?.steps) ? job.steps : [];
+  return steps
+    .filter((step) => typeof step?.run === 'string')
+    .map((step) => ({
+      commands: commandsOfRun(step.run),
+      variables: step.env !== null && typeof step.env === 'object' ? Object.keys(step.env) : [],
+    }));
+}
+
+/** CI の機械に依存とブラウザを入れるだけのコマンドか。手元では入っているものを使う。 */
+function preparesTheRunner(command) {
+  return /^pnpm install\b/.test(command) || /\bplaywright install\b/.test(command);
+}
+
+/**
+ * 手元で map ジョブの検査を走らせるコマンド（`pnpm run test:map-job`、map-job.mjs の `mapJobSteps`）が、
+ * ci.yml と同じコマンドを走らせることを要求する。
+ *
+ * - ルートの package.json に、map-job.mjs を走らせる script がある
+ * - map ジョブが走らせる pnpm のコマンド（依存とブラウザを入れるものを除く）は、どれも手元の段にある
+ * - map ジョブが地図のビルドに渡す `MAP_` の変数（PR のページとコメントに載せるだけのものを除く）は、手元でも渡す
+ * - 手元で到達を計る Vitest のコマンドは、どれも `test:ci` の一部であり、CI はそのステップに `MARONN_REACH` を渡す
+ * - 手元で `--e2e` が計る E2E のコマンドは、CI でも `MARONN_REACH` を渡して走る
+ *
+ * ずれると、手元で通った変更が CI で落ちるか、CI が見ない検査を手元だけで続けることになる。
+ */
+export function assertLocalMapJobFollowsCi(workflow, rootPackageJson, steps) {
+  const mapJob = findJobRunning(workflow, MAP_COMMAND);
+  if (mapJob === undefined) return;
+
+  const scripts = Object.values(rootPackageJson?.scripts ?? {});
+  if (!scripts.some((script) => script.includes(LOCAL_MAP_JOB_SCRIPT))) {
+    throw new Error(
+      `ルートの package.json に \`${LOCAL_MAP_JOB_SCRIPT}\` を実行する script がありません。` +
+        'CI の map ジョブだけが落とす検査を、PR を出す前に手元で走らせる道がなくなります。',
+    );
+  }
+
+  const localCommands = steps.flatMap((step) => step.commands);
+  const mapSteps = runStepsOf(mapJob.job);
+  for (const command of mapSteps.flatMap((step) => step.commands)) {
+    if (!command.startsWith('pnpm ') || preparesTheRunner(command)) continue;
+    if (!localCommands.includes(command)) {
+      throw new Error(
+        `CI の ${mapJob.name} ジョブは \`${command}\` を実行しますが、手元の検査（.github/scripts/map-job.mjs の mapJobSteps）にありません。` +
+          '手元で通った変更が CI で落ちるので、同じコマンドを段に足してください。',
+      );
+    }
+  }
+
+  const localMapStep = steps.find((step) => step.commands.includes(MAP_COMMAND));
+  const localVariables = Object.keys(localMapStep?.environment ?? {});
+  const ciVariables = mapSteps
+    .filter((step) => step.commands.includes(MAP_COMMAND))
+    .flatMap((step) => step.variables)
+    .filter((variable) => variable.startsWith('MAP_') && !CI_ONLY_MAP_ENVIRONMENT.includes(variable));
+  for (const variable of ciVariables) {
+    if (!localVariables.includes(variable)) {
+      throw new Error(
+        `CI の ${mapJob.name} ジョブは \`${MAP_COMMAND}\` に ${variable} を渡しますが、手元の検査（.github/scripts/map-job.mjs の mapJobSteps）は渡しません。` +
+          '地図のビルドが CI と違う入力で検査することになります。',
+      );
+    }
+  }
+
+  const measuredStep = steps.find((step) => 'MARONN_REACH' in (step.environment ?? {}));
+  if (measuredStep === undefined) {
+    throw new Error(
+      '手元の検査（.github/scripts/map-job.mjs の mapJobSteps）に、MARONN_REACH を渡して到達を計る段がありません。' +
+        '到達が無いと、関連するテストの検査が CI より緩くなります。',
+    );
+  }
+  const jobs = Object.values(workflow?.jobs ?? {});
+  const measuredInCi = jobs
+    .flatMap((job) => runStepsOf(job))
+    .filter((step) => step.variables.includes('MARONN_REACH'))
+    .flatMap((step) => step.commands);
+  const testCiCommands = commandsOfRun(rootPackageJson?.scripts?.['test:ci'] ?? '');
+  for (const command of measuredStep.commands) {
+    if (command === E2E_COMMAND) continue;
+    if (!testCiCommands.includes(command)) {
+      throw new Error(
+        `手元の検査が到達を計る \`${command}\` は、ルートの package.json の test:ci にありません。` +
+          'CI が計るテストと手元が計るテストがずれます。',
+      );
+    }
+  }
+  for (const command of [TEST_COMMAND, E2E_COMMAND]) {
+    if (!measuredInCi.includes(command)) {
+      throw new Error(
+        `CI に、MARONN_REACH を渡して \`${command}\` を実行するステップがありません。` +
+          '手元の検査（.github/scripts/map-job.mjs）は、CI がこのコマンドで到達を計ることを前提にしています。',
+      );
+    }
+  }
+}
+
 function readPackageJsons(packagesDirectory) {
   if (!existsSync(packagesDirectory)) return [];
   return readdirSync(packagesDirectory, { withFileTypes: true })
@@ -450,6 +566,7 @@ function verifyCiGate() {
   assertMapFollowsTests(workflow);
   assertMapSharesPreviewGroup(workflow, previewWorkflow);
   assertPreviewCleanupCoversEveryPullRequest(workflow, previewWorkflow);
+  assertLocalMapJobFollowsCi(workflow, rootPackageJson, mapJobSteps({ root: repositoryRoot, e2e: true }));
   assertEveryPackageIsTypechecked(packageJsons);
   assertLintGateIsBacked(workflow, packageJsons, rootPackageJson);
   assertRootScriptsCoverApps(
@@ -458,7 +575,7 @@ function verifyCiGate() {
   );
 
   console.log(
-    'CI gate verified: pull requests of every base branch, main push trigger, build / typecheck / test order, the map after the tests and with the preview cleanup of every pull request, typecheck coverage (packages and apps)',
+    'CI gate verified: pull requests of every base branch, main push trigger, build / typecheck / test order, the map after the tests and with the preview cleanup of every pull request, the local run of the map job (pnpm run test:map-job) with the commands of CI, typecheck coverage (packages and apps)',
   );
 }
 

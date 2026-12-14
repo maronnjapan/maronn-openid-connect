@@ -16,7 +16,7 @@ describe('createProviderConfig', () => {
       clientJwksUriMaxBytes: 65536,
       clientJwksUriMaxKeys: 32,
       clientJwksUriCacheMaxEntries: 1000,
-      clientJwksUriPurposes: ['request_object', 'private_key_jwt', 'dpop'],
+      clientJwksUriPurposes: ['request_object', 'private_key_jwt', 'dpop', 'self_signed_tls_client_auth'],
     });
   });
 

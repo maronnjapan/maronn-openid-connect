@@ -98,12 +98,15 @@ export interface ClientRecord {
    * Client_auth (with its Client_secret): the methods the client may
    * authenticate with at the token endpoint. A public client has none. A
    * confidential client has one entry per method it may use:
-   * client_secret_basic, client_secret_post, private_key_jwt, or several of
-   * them. The entries of the secret methods carry the same secret, the hash
-   * from hashClientSecret() of the client's one client_secret (RFC 7591 §2).
+   * client_secret_basic, client_secret_post, private_key_jwt,
+   * tls_client_auth, self_signed_tls_client_auth, or several of them. The
+   * entries of the secret methods carry the same secret, the hash from
+   * hashClientSecret() of the client's one client_secret (RFC 7591 §2).
    * A private_key_jwt entry has no secret: its client assertion (OIDC Core 1.0
    * §9) is verified with the keys of the private_key_jwt purpose
-   * (keys.clientJwks()) or the keys of jwks_uri.
+   * (keys.clientJwks()) or the keys of jwks_uri. An entry of a method of
+   * mutual TLS (RFC 8705 §2) has no secret either: the mtls extension
+   * authenticates the client with the client certificate of its request.
    */
   client_auths: ClientAuthRecord[];
   /** Redirect_Uri: the redirect URIs of the client. */
@@ -167,11 +170,12 @@ export interface ClientRecord {
 
 /**
  * One Client_auth of ClientRecord.client_auths: a secret method with its
- * Client_secret, or private_key_jwt, which has no secret.
+ * Client_secret, or a method that has no secret (private_key_jwt, and the two
+ * methods of mutual TLS of RFC 8705 §2).
  */
 export type ClientAuthRecord =
   | { client_auth_type: 'client_secret_basic' | 'client_secret_post'; secret: string }
-  | { client_auth_type: 'private_key_jwt' };
+  | { client_auth_type: 'private_key_jwt' | 'tls_client_auth' | 'self_signed_tls_client_auth' };
 
 /**
  * Client_jwk: the public keys of a client for one purpose, as a JWK Set

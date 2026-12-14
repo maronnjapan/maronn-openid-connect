@@ -9,7 +9,7 @@ RESULTS_DIR="${CONFORMANCE_DIR}/results"
 COMPOSE_FILE="${CONFORMANCE_DIR}/docker-compose.yml"
 
 # The certification plan of the run: basic (the default), implicit, hybrid,
-# dynamic, config, formpost-basic, formpost-implicit or formpost-hybrid
+# dynamic, config, formpost-basic, formpost-implicit, formpost-hybrid or fapi2
 # (create-op-config.mjs).
 PLAN="${1:-${CONFORMANCE_PLAN:-basic}}"
 SAMPLE_APP="${CONFORMANCE_SAMPLE_APP:-hono-cloudflare}"
@@ -17,6 +17,12 @@ CONFORMANCE_OP_ISSUER="${CONFORMANCE_OP_ISSUER:-https://op-tls:3443}"
 CONFORMANCE_SUITE_BASE_URL="${CONFORMANCE_SUITE_BASE_URL:-https://conformance-nginx:8443}"
 CONFORMANCE_OP_ISSUER="${CONFORMANCE_OP_ISSUER%/}"
 CONFORMANCE_SUITE_BASE_URL="${CONFORMANCE_SUITE_BASE_URL%/}"
+
+# Every plan but fapi2 runs the Request Object modules of OIDC Core, which need
+# an OP that accepts unsigned Request Objects, and none but fapi2 runs the OP
+# as an authorization server of the FAPI 2.0 Security Profile.
+DEFAULT_ALLOW_UNSIGNED_REQUEST_OBJECT=1
+DEFAULT_FAPI2_SECURITY_PROFILE=0
 
 case "${PLAN}" in
   basic)
@@ -57,8 +63,16 @@ case "${PLAN}" in
     # response_mode=form_post, so it exchanges codes without PKCE too.
     DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1
     ;;
+  fapi2)
+    # The FAPI 2.0 Security Profile plan: every code is exchanged with PKCE,
+    # no Request Object is sent, and the sample runs with the settings of the
+    # profile (OIDC_FAPI2_SECURITY_PROFILE of samples/hono-cloudflare; README).
+    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=0
+    DEFAULT_ALLOW_UNSIGNED_REQUEST_OBJECT=0
+    DEFAULT_FAPI2_SECURITY_PROFILE=1
+    ;;
   *)
-    echo "Unsupported CONFORMANCE_PLAN \"${PLAN}\". Expected one of: basic, implicit, hybrid, dynamic, config, formpost-basic, formpost-implicit, formpost-hybrid" >&2
+    echo "Unsupported CONFORMANCE_PLAN \"${PLAN}\". Expected one of: basic, implicit, hybrid, dynamic, config, formpost-basic, formpost-implicit, formpost-hybrid, fapi2" >&2
     exit 1
     ;;
 esac
@@ -134,8 +148,16 @@ export OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW="${OIDC_ALLOW_NON_PKCE_AUTHOR
 # (oidcc-unsigned-request-object-... / oidcc-ensure-request-object-with-redirect-uri)
 # unless the OP advertises 'none' in request_object_signing_alg_values_supported, i.e.
 # accepts unsigned Request Objects. Enable that compatibility for the conformance OP so
-# both modules run (and pass) instead of being skipped.
-export OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT="${OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT:-1}"
+# both modules run (and pass) instead of being skipped. The FAPI 2.0 plan has
+# no such module, so its OP keeps refusing unsigned Request Objects.
+export OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT="${OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT:-${DEFAULT_ALLOW_UNSIGNED_REQUEST_OBJECT}}"
+# FAPI 2.0 Security Profile §5.3.2.1 / §5.3.2.2: 1 only for the fapi2 plan. The
+# hono-cloudflare sample then issues only sender-constrained access tokens to
+# confidential clients, accepts only pushed authorization requests and client
+# assertions whose aud is the issuer string, keeps a code for 60 seconds, does
+# not rotate refresh tokens and signs ID Tokens with ES256 for the clients that
+# registered it.
+export OIDC_FAPI2_SECURITY_PROFILE="${OIDC_FAPI2_SECURITY_PROFILE:-${DEFAULT_FAPI2_SECURITY_PROFILE}}"
 # OIDC Core 1.0 §10.1.1: the token of POST /operator/signing-keys/rotate of the
 # sample, with which a person rotates the OP's signing key before starting
 # oidcc-server-rotate-keys (manual-review-screenshots.md). Local to this run.

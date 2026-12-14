@@ -501,6 +501,29 @@ describe('verifyDpopRequestProof', () => {
     );
   });
 
+  // RFC 8705 §5: a client of mutual TLS sends the request, and so the proof, to the alias of the endpoint.
+  it.each([
+    ['the endpoint under the issuer', 'https://op.example.com/token'],
+    ['the alias of the endpoint for clients of mutual TLS', 'https://mtls.op.example.com/token'],
+  ])('should accept, for an endpoint with an alias, a htu of %s', async (_name, htu) => {
+    const key = await dpopKey();
+    const { deps } = await dpopContext({ mtlsEndpointAliases: { token_endpoint: 'https://mtls.op.example.com/token' } });
+
+    await expect(verifyDpopRequestProof(deps, await dpopProof(key, { htm: 'POST', htu }), { method: 'POST', path: '/token' })).resolves.toBe(
+      key.jkt,
+    );
+  });
+
+  it('should reject a htu of the alias of another endpoint', async () => {
+    const key = await dpopKey();
+    const { deps } = await dpopContext({ mtlsEndpointAliases: { token_endpoint: 'https://mtls.op.example.com/token' } });
+    const proof = await dpopProof(key, { htm: 'GET', htu: 'https://mtls.op.example.com/token' });
+
+    await expect(verifyDpopRequestProof(deps, proof, { method: 'GET', path: '/userinfo' })).rejects.toMatchObject({
+      error: 'invalid_dpop_proof',
+    });
+  });
+
   it('should check the ath of the access token sent with the proof', async () => {
     const key = await dpopKey();
     const { deps } = await dpopContext();

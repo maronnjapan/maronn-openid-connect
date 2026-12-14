@@ -10,6 +10,19 @@ Cloudflare Workers上で動くHono OPで、CLIの `--db sql` で生成したSQL�
 
 `OIDC_CLIENTS_JSON` のクライアントの `keys`（用途ごとの公開鍵）は、`registerClient()` が `client_jwks` テーブルに入れる。OpenID Conformance Suite の署名付き Request Object は、`request_object` の用途の鍵で検証する。
 
+## FAPI 2.0 Security Profile の認可サーバーとして起動する
+
+このサンプルは `--enable par` と `--enable dpop` で生成している。`OIDC_FAPI2_SECURITY_PROFILE=1` で起動すると、`src/app.ts` が FAPI 2.0 Security Profile の認可サーバーの設定を入れる。
+
+- クライアントアサーションの `aud` は issuer の文字列だけを受け付ける（`requireIssuerAsClientAssertionAudience`）
+- 送信者制約のあるアクセストークンだけを発行する（`requireSenderConstrainedAccessTokens`）
+- 機密クライアントだけを受け付ける（`requireConfidentialClients`）
+- PAR を通した認可リクエストだけを受け付ける（`parConfig.requirePushedAuthorizationRequests`）
+- 認可コードの有効期間を 60 秒にし、リフレッシュトークンをローテーションしない
+- RS256 の鍵の隣に ES256 の署名鍵を作る。`idTokenSignedResponseAlg: 'ES256'` を登録したクライアントの ID Token は、この鍵で署名する
+
+設定しないときは、どれも変わらない。OpenID Conformance Suite の FAPI 2.0 のプランは、この設定で実行する（`tests/conformance/README.md`）。
+
 ## ローカル起動（一発）
 
 リポジトリルートから:

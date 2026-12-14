@@ -1,8 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import TestReportsReporter, { rawExchangesOf, rawReachOf } from './vitest-reporter.js';
+import TestReportsReporter, { misplacedFunctions, rawExchangesOf, rawReachOf, reachOutOfStep } from './vitest-reporter.js';
 
 /** @type {string[]} */
 const directories = [];
@@ -127,6 +127,61 @@ describe('rawExchangesOf', () => {
   });
 });
 
+describe('misplacedFunctions', () => {
+  const SOURCE = ['/** Greets. */', 'export function greet(name: string): string {', '  return `hello ${name}`;', '}', 'const $id = function $id() {};'];
+  /**
+   * The lines of the one source these tests read.
+   * @param {string} path
+   * @returns {string[] | undefined}
+   */
+  const linesOf = (path) => (path === 'packages/core/src/greet.ts' ? SOURCE : undefined);
+
+  it('should find nothing when each named function is at the line of its name', () => {
+    const functions = [
+      { file: 'packages/core/src/greet.ts', line: 2, name: 'greet' },
+      { file: 'packages/core/src/greet.ts', line: 5, name: '$id' },
+    ];
+    expect(misplacedFunctions(functions, linesOf)).toEqual([]);
+  });
+
+  it('should find a named function whose line does not have its name', () => {
+    const functions = [{ file: 'packages/core/src/greet.ts', line: 1, name: 'greet' }];
+    expect(misplacedFunctions(functions, linesOf)).toEqual([{ file: 'packages/core/src/greet.ts', line: 1, name: 'greet' }]);
+  });
+
+  it('should not take a longer name on the line for the name', () => {
+    const functions = [{ file: 'packages/core/src/greet.ts', line: 2, name: 'gree' }];
+    expect(misplacedFunctions(functions, linesOf)).toEqual([{ file: 'packages/core/src/greet.ts', line: 2, name: 'gree' }]);
+  });
+
+  it('should leave a function without a name alone', () => {
+    expect(misplacedFunctions([{ file: 'packages/core/src/greet.ts', line: 1 }], linesOf)).toEqual([]);
+  });
+
+  it('should find a named function of a source that cannot be read, and one past its last line', () => {
+    const functions = [
+      { file: 'packages/core/src/gone.ts', line: 2, name: 'greet' },
+      { file: 'packages/core/src/greet.ts', line: 99, name: 'greet' },
+    ];
+    expect(misplacedFunctions(functions, linesOf)).toEqual(functions);
+  });
+});
+
+describe('reachOutOfStep', () => {
+  it('should give no error when nothing is misplaced', () => {
+    expect(reachOutOfStep([])).toBeUndefined();
+  });
+
+  it('should say how many functions are misplaced and name the first of them', () => {
+    const misplaced = Array.from({ length: 7 }, (_, index) => ({ file: 'packages/core/src/greet.ts', line: index + 1, name: `f${index}` }));
+    const message = reachOutOfStep(misplaced)?.message ?? '';
+    expect(message).toContain('7 function(s)');
+    expect(message).toContain('f0 is not at packages/core/src/greet.ts:1');
+    expect(message).toContain('f4 is not at packages/core/src/greet.ts:5');
+    expect(message).not.toContain('f5 is not at');
+  });
+});
+
 describe('TestReportsReporter', () => {
   it('should write a reach line for each test and an exchanges line for each test that sent a request', () => {
     const directory = reportsDirectory();
@@ -155,5 +210,42 @@ describe('TestReportsReporter', () => {
     reporter.onTestCaseResult(testCase({ state: 'passed', meta: { reach: [], exchanges: [tokenExchange()] } }));
 
     expect(readFileSync(reachFile, 'utf8').trim().split('\n')).toHaveLength(1);
+  });
+
+  /**
+   * A reporter over a repository of one source, `greet` on line 3 of packages/core/src/greet.ts.
+   * @returns {TestReportsReporter}
+   */
+  function reporterOverGreet() {
+    const directory = reportsDirectory();
+    mkdirSync(join(directory, 'repo', 'packages', 'core', 'src'), { recursive: true });
+    writeFileSync(join(directory, 'repo', 'packages', 'core', 'src', 'greet.ts'), '/** Greets. */\n\nexport function greet(): string {\n  return "hello";\n}\n');
+    const reporter = new TestReportsReporter({
+      outputFile: join(directory, 'vitest', 'core.json'),
+      repositoryRoot: join(directory, 'repo'),
+      reachFile: join(directory, 'reach', 'vitest-core.jsonl'),
+    });
+    // What Vitest's JSON reporter reads from Vitest when it writes its report at the end of a run.
+    reporter.onInit(/** @type {any} */ ({ config: { root: directory }, logger: { log() {} }, snapshot: { summary: {} } }));
+    return reporter;
+  }
+
+  it('should end the run without an error when the reach is at the lines of the sources', async () => {
+    const reporter = reporterOverGreet();
+    const greet = { file: join(reporter.reports.repositoryRoot, 'packages/core/src/greet.ts'), line: 3, name: 'greet' };
+
+    reporter.onTestCaseResult(testCase({ state: 'passed', meta: { reach: [greet] } }));
+
+    await expect(reporter.onTestRunEnd([])).resolves.toBeUndefined();
+  });
+
+  it('should fail the run at its end when a function of the reach is not at its line of the source', async () => {
+    const reporter = reporterOverGreet();
+    const greet = { file: join(reporter.reports.repositoryRoot, 'packages/core/src/greet.ts'), line: 1, name: 'greet' };
+
+    reporter.onTestCaseResult(testCase({ state: 'passed', meta: { reach: [greet] } }));
+    reporter.onTestCaseResult(testCase({ state: 'passed', meta: { reach: [greet] } }));
+
+    await expect(reporter.onTestRunEnd([])).rejects.toThrow(/1 function\(s\) are not at the line the measurement gives\.\n {2}greet is not at packages\/core\/src\/greet\.ts:1\n/);
   });
 });

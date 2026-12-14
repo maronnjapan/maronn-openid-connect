@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { lintLedger, lintRepository, normalize, ownSectionText, sectionText, sectionsHolding, specFileOf, specLines } from './lint-ledger.mjs';
+import {
+  lintLedger,
+  lintRepository,
+  markdownHeadingNumbers,
+  normalize,
+  ownSectionText,
+  sectionText,
+  sectionsHolding,
+  specFileOf,
+  specLines,
+  specSections,
+} from './lint-ledger.mjs';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const WORK_PATH = 'apps/ledger/src/content/docs/code-reuse/index.md';
@@ -66,6 +77,57 @@ const OIDF = [
   '7.  Self-Issued OpenID Provider',
   '',
   '   A page of its own.',
+].join('\n');
+
+/**
+ * The Markdown (mmark) source of an OpenID Foundation spec that has no text
+ * version. Its headings carry no number; a list item and a line of a code
+ * fence start like a numbered heading of a plain-text copy.
+ */
+const MMARK = [
+  '%%%',
+  'title = "Example Profile"',
+  '%%%',
+  '',
+  '.# Abstract',
+  '',
+  'An abstract, which has no number.',
+  '',
+  '{mainmatter}',
+  '',
+  '# Scope',
+  '',
+  'This document profiles OAuth.',
+  '',
+  '# Profile',
+  '',
+  '## Requirements for authorization servers',
+  '',
+  '### General requirements',
+  '',
+  'Authorization servers',
+  '',
+  ' 1. shall only issue sender-constrained access tokens;',
+  '1. shall only accept its issuer identifier value as a string in the',
+  '    `aud` claim received in client authentication assertions;',
+  '',
+  '```',
+  '# not a heading',
+  '```',
+  '',
+  '### Authorization endpoint flows',
+  '',
+  'Authorization servers shall require PKCE.',
+  '',
+  '## Requirements for clients',
+  '',
+  'Clients shall use PKCE.',
+  '',
+  '{backmatter}',
+  '',
+  '# Acknowledgements',
+  '',
+  'Thanks to everyone.',
 ].join('\n');
 
 const CONTEXT = {
@@ -506,6 +568,17 @@ describe('lintLedger', () => {
       assert.deepEqual(rules(record({ specs: '[OIDC Core 1.0 §6.3.3]' }, body), context), []);
     });
 
+    it('accepts a quotation from the section of a Markdown copy, numbered by the depth of its headings', () => {
+      const context = { ...CONTEXT, specText: (file) => (file === 'fapi-security-profile-2_0-final.md' ? MMARK : undefined) };
+      const body = BODY.replace('— RFC 9999 §1', '— FAPI 2.0 Security Profile §2.1.1').replace(
+        'The server MUST\n> deny the request.',
+        'shall only accept its issuer identifier value as a string in the `aud` claim\n> received in client authentication assertions;',
+      );
+      assert.deepEqual(rules(record({ specs: '[FAPI 2.0 Security Profile §2.1.1]' }, body), context), []);
+      const elsewhere = body.replaceAll('§2.1.1', '§2.1.2');
+      assert.deepEqual(rules(record({ specs: '[FAPI 2.0 Security Profile §2.1.2]' }, elsewhere), context), ['quote-not-in-spec']);
+    });
+
     it('accepts a quotation that names the subsection holding it', () => {
       const body = BODY.replace('— RFC 9999 §1', '— RFC 9999 §2.1').replace('The server MUST\n> deny the request.', 'Refresh tokens are long-lived.');
       assert.deepEqual(rules(record({ specs: '[RFC 9999 §2.1]' }, body)), []);
@@ -625,6 +698,7 @@ describe('reading a spec copy', () => {
   it('names the copy of an RFC by its number, and of another spec by the list in specs.mjs', () => {
     assert.equal(specFileOf('RFC 6749'), 'rfc6749.txt');
     assert.equal(specFileOf('OIDC Core 1.0'), 'openid-connect-core-1_0.txt');
+    assert.equal(specFileOf('FAPI 2.0 Security Profile'), 'fapi-security-profile-2_0-final.md');
     assert.equal(specFileOf('JARM'), 'oauth-v2-jarm.txt');
     assert.equal(specFileOf('OAuth 2.1'), undefined);
   });
@@ -654,6 +728,42 @@ describe('reading a spec copy', () => {
     assert.match(text, /Refresh tokens/);
     assert.doesNotMatch(text, /Keep secrets/);
     assert.equal(sectionText(specLines(RFC), '4'), undefined);
+  });
+
+  it('numbers the headings of a Markdown copy by their depth, from {mainmatter} on', () => {
+    const lines = MMARK.split('\n');
+    const numbers = markdownHeadingNumbers(lines);
+    const numbered = lines.map((line, at) => [numbers[at], line]).filter(([number]) => number !== undefined);
+    assert.deepEqual(numbered, [
+      ['1', '# Scope'],
+      ['2', '# Profile'],
+      ['2.1', '## Requirements for authorization servers'],
+      ['2.1.1', '### General requirements'],
+      ['2.1.2', '### Authorization endpoint flows'],
+      ['2.2', '## Requirements for clients'],
+      ['A', '# Acknowledgements'],
+    ]);
+  });
+
+  it('takes a section of a Markdown copy up to the next heading of the same or a higher level', () => {
+    const { lines, numbers } = specSections('example.md', MMARK);
+    const text = sectionText(lines, '2.1', numbers);
+    assert.match(text, /sender-constrained/);
+    assert.match(text, /shall require PKCE/);
+    assert.doesNotMatch(text, /Clients shall use PKCE/);
+    assert.equal(sectionText(lines, '3', numbers), undefined);
+  });
+
+  it('finds the section of a Markdown copy whose own text holds the words', () => {
+    const { lines, numbers } = specSections('example.md', MMARK);
+    assert.deepEqual(sectionsHolding(lines, normalize('shall only issue sender-constrained access tokens;'), numbers), ['2.1.1']);
+    assert.doesNotMatch(ownSectionText(lines, '2.1', numbers), /sender-constrained/);
+    assert.equal(ownSectionText(lines, '3', numbers), undefined);
+  });
+
+  it('reads a plain-text copy by the numbers its headings carry', () => {
+    const { lines, numbers } = specSections('rfc9999.txt', RFC);
+    assert.match(sectionText(lines, '2.1', numbers), /Refresh tokens/);
   });
 
   it('compares words regardless of line breaks', () => {

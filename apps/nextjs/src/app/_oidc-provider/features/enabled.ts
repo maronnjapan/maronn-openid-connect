@@ -31,6 +31,7 @@ import { rpInitiatedLogout } from './rp-initiated-logout/feature';
 import { dynamicClientRegistration } from './dynamic-client-registration/feature';
 import { googleLogin } from './google-login/feature';
 import { dpop } from './dpop/feature';
+import { mtls } from './mtls/feature';
 
 export const features: readonly Feature[] = [
   pkce,
@@ -55,4 +56,5 @@ export const features: readonly Feature[] = [
   dynamicClientRegistration,
   googleLogin,
   dpop,
+  mtls,
 ];

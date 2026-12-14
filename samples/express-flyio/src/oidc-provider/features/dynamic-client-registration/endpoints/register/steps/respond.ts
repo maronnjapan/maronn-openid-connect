@@ -14,8 +14,8 @@ export const meta = step({
   label: '201 と登録レスポンスで応答する',
   spec: 'RFC 7591 §3.2.1',
   function: 'respondRegistration',
-  consumes: ['client', 'dpopClient'],
-  optional: ['dpopClient'],
+  consumes: ['client', 'dpopClient', 'mtlsClient'],
+  optional: ['dpopClient', 'mtlsClient'],
   produces: [],
   removable: false,
 });

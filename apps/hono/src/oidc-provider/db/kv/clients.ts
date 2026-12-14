@@ -10,14 +10,17 @@
  *   (tokenEndpointAuthMethods ['none']).
  * - client_auths: the methods the client may authenticate with
  *   (tokenEndpointAuthMethods: client_secret_basic, client_secret_post,
- *   private_key_jwt, or several of them), and the clientSecretHash the
- *   presented secret is checked against whichever secret method the request
- *   uses. A client has one client_secret (RFC 7591 §2), so secret-method
- *   entries with different secrets are a configuration error. A
- *   private_key_jwt entry has no secret: the client assertion (OIDC Core 1.0
- *   §9) is verified with the keys of the private_key_jwt purpose, or the keys
- *   of the jwks_uri. A confidential client without entries keeps the default
- *   client_secret_basic with no secret, so it cannot authenticate.
+ *   private_key_jwt, tls_client_auth, self_signed_tls_client_auth, or several
+ *   of them), and the clientSecretHash the presented secret is checked against
+ *   whichever secret method the request uses. A client has one client_secret
+ *   (RFC 7591 §2), so secret-method entries with different secrets are a
+ *   configuration error. A private_key_jwt entry has no secret: the client
+ *   assertion (OIDC Core 1.0 §9) is verified with the keys of the
+ *   private_key_jwt purpose, or the keys of the jwks_uri. An entry of a method
+ *   of mutual TLS (RFC 8705 §2) has no secret either: the mtls extension
+ *   authenticates the client with the client certificate of its request. A
+ *   confidential client without entries keeps the default client_secret_basic
+ *   with no secret, so it cannot authenticate.
  * - redirect_uris, grant_types and scopes: redirectUris, grantTypes and scope.
  *   A request for a scope outside scope is rejected with invalid_scope
  *   (validateClientScope() in core). A client without scopes may request every
@@ -83,7 +86,7 @@ import { keys, type ClientAuthRecord, type ClientJwksRecord, type ClientRecord }
  *
  * レコードの値は、次のように `RegisteredClient` に移す。
  * - `client_type` が `public` なら、`tokenEndpointAuthMethods` を `['none']` にする（クライアント認証をしない）。
- * - コンフィデンシャルクライアントなら、`client_auths` の各エントリーの方式（`client_secret_basic`、`client_secret_post`、`private_key_jwt`）を登録した順に `tokenEndpointAuthMethods` に、シークレットの方式のエントリーのシークレットを `clientSecretHash` にする。
+ * - コンフィデンシャルクライアントなら、`client_auths` の各エントリーの方式（`client_secret_basic`、`client_secret_post`、`private_key_jwt`、`tls_client_auth`、`self_signed_tls_client_auth`）を登録した順に `tokenEndpointAuthMethods` に、シークレットの方式のエントリーのシークレットを `clientSecretHash` にする。
  * - `client_auths` が空のコンフィデンシャルクライアントは、既定の `client_secret_basic` のままシークレットを持たないので、認証できない。
  * - `grant_types`、`scopes`、`response_types`、`request_uris` は、空でなければそれぞれ `grantTypes`、`scope`、`responseTypes`、`requestUris` にし、空なら設定せずに既定の扱いに任せる。
  * - `jwks_uri`、`request_object_signing_alg`、`token_endpoint_auth_signing_alg`、`name`、`logo_uri`、`policy_uri`、`tos_uri`、`client_uri` は、`null` でなければそれぞれ `jwksUri`、`requestObjectSigningAlg`、`tokenEndpointAuthSigningAlg`、`clientName`、`logoUri`、`policyUri`、`tosUri`、`clientUri` にする。
@@ -123,7 +126,7 @@ export function createClientResolver(db: KvDatabase): ClientResolver & TokenClie
         registered.tokenEndpointAuthMethods = ['none'];
       } else if (client.client_auths.length > 0) {
         registered.tokenEndpointAuthMethods = client.client_auths.map((auth) => auth.client_auth_type);
-        // `private_key_jwt` のエントリーはシークレットを持たない（OIDC Core 1.0 §9）ので、シークレットの方式のエントリーだけを調べる。
+        // `private_key_jwt` のエントリー（OIDC Core 1.0 §9）と、証明書で認証する方式のエントリー（RFC 8705 §2）はシークレットを持たないので、シークレットの方式のエントリーだけを調べる。
         const secretAuths = client.client_auths.filter((auth) => 'secret' in auth);
         if (secretAuths[0]) {
           // クライアントの `client_secret` は、どのシークレットの方式で提示されても一つである（RFC 7591 §2）。
@@ -169,6 +172,7 @@ export function createClientKeyResolver(db: KvDatabase): ClientKeyResolver {
  * `tokenEndpointAuthMethods` のシークレットの方式（`client_secret_basic` と `client_secret_post`）は、それぞれ同じシークレットを持つ `client_auths` のエントリーになる。
  * シークレットのないクライアントには、シークレットの方式のエントリーを作らない。
  * `private_key_jwt` は、シークレットを持たない `client_auths` のエントリーになる（OIDC Core 1.0 §9）。
+ * 証明書で認証する方式（`tls_client_auth` と `self_signed_tls_client_auth`、RFC 8705 §2）も、シークレットを持たないエントリーになる。
  * エントリーは `tokenEndpointAuthMethods` の順に並ぶ。
  * パブリッククライアントには、`client_auths` のエントリーを作らない。
  * `clientType` がなければ、`tokenEndpointAuthMethods` が `none` のクライアントをパブリッククライアントとして保存する。
@@ -216,13 +220,13 @@ export async function registerClient(db: KvDatabase, client: ClientRegistration)
         (method): method is ClientAuthRecord['client_auth_type'] => method !== 'none',
       )
       : [];
-  // シークレットの方式のエントリーはシークレットを持ち、`private_key_jwt` のエントリーはシークレットを持たない（OIDC Core 1.0 §9）。
+  // シークレットの方式のエントリーはシークレットを持ち、`private_key_jwt` のエントリー（OIDC Core 1.0 §9）と、証明書で認証する方式のエントリー（RFC 8705 §2）はシークレットを持たない。
   const clientAuths = methods.flatMap((method): ClientAuthRecord[] =>
-    method === 'private_key_jwt'
-      ? [{ client_auth_type: method }]
-      : secretHash === undefined
+    method === 'client_secret_basic' || method === 'client_secret_post'
+      ? secretHash === undefined
         ? []
-        : [{ client_auth_type: method, secret: secretHash }],
+        : [{ client_auth_type: method, secret: secretHash }]
+      : [{ client_auth_type: method }],
   );
   const record: ClientRecord = {
     name: client.clientName ?? null,

@@ -29,6 +29,7 @@ import {
   validateResponseType,
   type AuthorizationRequestParams,
   type ClientResolver,
+  type MutualTlsClientAuthentication,
   type PresentedClientCredentials,
   type TokenClientInfo,
   type TokenClientResolver,
@@ -114,6 +115,11 @@ export interface PushedAuthorizationRequestContext {
   params: Record<string, string>;
   /** Authorization ヘッダの値。無ければ空文字 */
   authorizationHeader: string;
+  /**
+   * 呼び出し側が、リクエストの TLS のクライアント証明書でクライアントを認証した結果（RFC 8705 §2）。
+   * 証明書で認証していないリクエストでは省略する。
+   */
+  mutualTls?: MutualTlsClientAuthentication | undefined;
   /** クライアント解決。認可リクエスト検証とクライアント認証の両方に使う */
   clientResolver: ClientResolver & TokenClientResolver;
   /**
@@ -122,6 +128,7 @@ export interface PushedAuthorizationRequestContext {
    * `none` を含むすべての方式で呼ぶ（パブリッククライアントには、core の `verifyClientSecret` が何も確かめずに返る）。
    * シークレットだけを受け付ける OP は `(client, presented) => verifyClientSecret(client, presented.clientSecret)` を渡す。
    * `private_key_jwt` も受け付ける OP は、クライアントアサーションの検証（core の `decodeClientAssertion` から `consumeClientAssertionJti` まで）を渡す。
+   * 証明書で認証する方式（`presented.method` が `tls_client_auth` か `self_signed_tls_client_auth`）は、`mutualTls` を作った呼び出し側が照合を済ませているので、確かめるものがない。
    * 投げた core の `TokenError` は {@link toParError} で `ParError` になり（`invalid_client` なら 401）、それ以外の例外はそのまま投げる。
    */
   verifyClientCredential: (client: TokenClientInfo, presented: PresentedClientCredentials) => Promise<void>;
@@ -203,17 +210,21 @@ export function rejectForbiddenParParams(params: Record<string, string>): void {
  *   `request_uri` は、PAR のリクエストを送ったクライアントに結び付くためである（RFC 9126 §2.2）。
  *
  * `authorizationHeader` には `Authorization` ヘッダーの値を渡し、ヘッダーが無ければ空文字を渡す。
+ * `mutualTls` には、呼び出し側がリクエストの TLS のクライアント証明書でクライアントを認証した結果を渡す（RFC 8705 §2）。
+ * 証明書で認証していないリクエストでは省略する。core は、ほかの認証情報を送っていないリクエストで、その結果が `client_id` のクライアントのものなら、その方式を使われた方式とする。
  * core が投げた `TokenError` は {@link toParError} で `ParError` に変換して投げ、それ以外の例外はそのまま投げる。
  *
  * @throws {ParError} `invalid_client`: クライアント ID がないとき、クライアントが登録されていないとき、登録していない方式で認証したとき
  * @throws {ParError} `invalid_request`: 複数の認証方式を使ったとき、ボディの `client_id` が `Basic` ヘッダーと食い違うとき
  * @spec RFC 9126 §2.1
  * @spec OIDC Core 1.0 §9
+ * @spec RFC 8705 §2
  */
 export async function resolveParClient(context: {
   params: Record<string, string>;
   authorizationHeader: string;
   clientResolver: TokenClientResolver;
+  mutualTls?: MutualTlsClientAuthentication | undefined;
 }): Promise<{ client: TokenClientInfo; presented: PresentedClientCredentials }> {
   const { params } = context;
   try {
@@ -225,6 +236,7 @@ export async function resolveParClient(context: {
         client_assertion: params['client_assertion'],
       },
       authorizationHeader: context.authorizationHeader,
+      mutualTls: context.mutualTls,
     });
     const client = await resolveAuthenticatedTokenClient(presented.clientId, context.clientResolver);
     validateClientAuthMethod(client, presented);
@@ -379,6 +391,7 @@ export async function handlePushedAuthorizationRequest(
     params: context.params,
     authorizationHeader: context.authorizationHeader,
     clientResolver: context.clientResolver,
+    mutualTls: context.mutualTls,
   });
   try {
     await context.verifyClientCredential(client, presented);

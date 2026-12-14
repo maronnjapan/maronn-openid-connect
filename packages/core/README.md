@@ -175,7 +175,7 @@ await verifyPkceCodeVerifier(
 
 この例は各関数の入力例であり、トークン発行フロー全体ではない。
 実際のフローでは、ストアから取得した認可コードに対して再利用、期限、クライアント、リダイレクト先、PKCE を検証し、コードを消費してからトークンを発行する。
-再利用時のトークン失効を含む `validateAuthorizationCodeUnused` と、使用済みかの判定だけを行う `validateAuthorizationCodeNotUsed` は、ストレージ処理をどこで組み立てるかに応じて選べる。
+再利用時のトークン失効を含む `validateAuthorizationCodeUnused` と、使用済みかどうかを判定するだけの `validateAuthorizationCodeNotUsed` は、ストレージ処理をどこで組み立てるかに応じて選べる。
 
 | 処理 | 個別に呼び出せる関数 |
 |---|---|
@@ -196,7 +196,7 @@ await verifyPkceCodeVerifier(
 | ID Token のペイロード検証 | `validateIdTokenIssuer`、`validateIdTokenExpiration`、`validateIdTokenAuthorizedParty` |
 | ID Token hint の検証 | `decodeIdTokenHint`、`validateIdTokenHintHeader`、`selectIdTokenHintKeys`、`verifyIdTokenHintSignature`、`validateIdTokenHintIssuer`、`validateIdTokenHintAudience`、`validateIdTokenHintExpiration`、`validateIdTokenHintIssuedAt`、`requireIdTokenHintSubject` |
 
-ID Token hint の各関数を組み合わせる場合は、上表の順に検証を行い、すべて通過してからクレームを使用する。
+ID Token hint の各関数を組み合わせる場合は、上表の順に検証し、すべて通過してからクレームを使用する。
 `decodeIdTokenHint` の結果は未検証であり、デコードだけでは署名や発行者を確認していない。
 `validateIdTokenHint` はこれらの検証をまとめて実行する。
 

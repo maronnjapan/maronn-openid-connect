@@ -86,7 +86,7 @@ export async function processCibaGrant(input: {
  * クライアントの `grantTypes` に CIBA があるか確かめる。
  *
  * `grantTypes` に {@link CIBA_GRANT_TYPE} がなければ、`unauthorized_client` を投げる（RFC 6749 §5.2）。
- * バックチャネル認証エンドポイントも受け付けるときに同じ検証を行うが、`auth_req_id` を発行してからトークンと引き換えるまでのあいだに、クライアントの登録から CIBA が外れることがあるので、引き換えるときにも確かめる。
+ * バックチャネル認証エンドポイントも受け付けるときに同じ検証をするが、`auth_req_id` を発行してからトークンと引き換えるまでのあいだに、クライアントの登録から CIBA が外れることがあるので、引き換えるときにも確かめる。
  * デバイス認可グラントの `validateDeviceCodeGrantAllowed` と同じ位置づけの検証である。
  *
  * @spec RFC 6749 §5.2

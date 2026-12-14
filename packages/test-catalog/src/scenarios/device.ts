@@ -24,7 +24,7 @@ export const deviceScenarios: readonly RequestScenario[] = [
   device('device', 'device-login-retry', 'デバイス認可のログインをやり直す', 'ユーザーコードは有効で、パスワードだけが誤っている場合の再入力を確認する。', 200, '認証情報のエラーと残り試行回数を含むログイン画面を返す'),
   device('device', 'device-approve', 'デバイスからの認可を承認する', 'ユーザーコードと要求スコープを確認し、同じブラウザで承認を送信する。', 200, '承認を記録し、デバイスに戻る画面を返す'),
   device('device', 'device-decline', 'デバイスからの認可を拒否する', 'ユーザーがデバイスへのアクセス許可を断る。', 200, '拒否を記録し、デバイスに戻る画面を返す'),
-  device('token', 'token-device-pending', 'デバイスからユーザーの承認を待つ', '発行済みデバイスコードを使い、承認前に最初のポーリングを行う。', 400, 'authorization_pending を返す', 'authorization_pending'),
+  device('token', 'token-device-pending', 'デバイスからユーザーの承認を待つ', '発行済みデバイスコードを使い、承認前に最初のポーリングをする。', 400, 'authorization_pending を返す', 'authorization_pending'),
   device('token', 'token-device-slow-down', 'デバイスが次のポーリングまで待つ時間を確認する', '直前のポーリングから指定間隔を待たず、同じデバイスコードで再度問い合わせる。', 400, 'slow_down を返して必要な待ち時間を延ばす', 'slow_down'),
   device('token', 'token-device-approved', '承認されたデバイスのトークンを受け取る', '実際にユーザーの承認を得たデバイスコードをトークンに引き換える。', 200, 'アクセストークンと ID トークンを返す'),
   device('token', 'token-device-declined', 'デバイスでユーザーの拒否を受け取る', 'ユーザーが拒否したデバイスコードの結果をポーリングする。', 400, 'access_denied を返す', 'access_denied'),

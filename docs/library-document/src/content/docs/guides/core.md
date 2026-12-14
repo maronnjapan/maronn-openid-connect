@@ -17,7 +17,7 @@ core の純関数            ← このパッケージ
 永続化・クライアント管理  ← 利用者が注入（DB / KV / インメモリ）
 ```
 
-- **HTTP 配線は利用者の責務**: core はルーティングやリクエスト解析を行わず、パース済みパラメータを受け取って検証結果やレスポンスデータを返します
+- **HTTP 配線は利用者の責務**: core はルーティングもリクエストの解析もせず、パース済みパラメータを受け取って検証結果やレスポンスデータを返します
 - **ストレージは resolver / store として注入**: `ClientResolver`（クライアント情報）、`AuthorizationCodeResolver` / `RefreshTokenResolver` / `AccessTokenResolver`（トークン引き当て）、`SessionResolver` / `ConsentResolver`（セッション・同意状態）、`AuthTransactionStore`（認証トランザクション）、`SigningKeyProvider`（署名鍵）
 - **Web 標準 API のみ**: Web Crypto API 等のみを使用し、外部依存はゼロ
 

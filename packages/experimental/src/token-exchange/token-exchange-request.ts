@@ -400,7 +400,7 @@ export function validateExchangeScope(
  * UserInfo エンドポイントを必ず含めること、重複の除去、空のときに `issuer` を使うことは、ほかのトークンの発行と同じく、その関数に任せる。
  *
  * `audience` と `resource` がどちらも省略されたときは、`subject_token` のオーディエンス（`subjectAudience`）をそのまま返す（ないときは `undefined`）。
- * 対象を変えずに、`scope` の縮小や有効期間の短縮だけを行う交換として扱うためで、対象が無制限になるわけではない。
+ * 対象を変えずに、`scope` を狭めるか有効期間を短くするだけの交換として扱うためで、対象が無制限になるわけではない。
  *
  * @throws {TokenExchangeError} `invalid_target`: 指定された対象が許可リストにないとき
  */
@@ -620,7 +620,7 @@ function invalidActorToken(): TokenExchangeError {
  * `subject_token` と `actor_token` の検証で共通に使う。
  * トークンが見つからない（存在しないか失効済み）、期限切れ、`nbf` が未来のときは、`invalidToken()` が作ったエラーを投げる。
  *
- * RFC 8693 §2.1 は、認可サーバーが、指定された種類のトークンに合った検証を行うことを求めている（MUST）。
+ * RFC 8693 §2.1 は、認可サーバーが、指定された種類のトークンに合った検証をすることを求めている（MUST）。
  * この機能が受け付けるのはこの OP が発行したアクセストークンだけなので、ストアに保存された情報の検証（存在、有効期限、`nbf`）でこれを満たす。
  *
  * @throws {TokenExchangeError} `invalidToken()` が作ったエラー: トークンが見つからない、期限切れ、`nbf` が未来のとき

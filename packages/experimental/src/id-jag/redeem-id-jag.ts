@@ -6,7 +6,7 @@
  *
  * トークンエンドポイントの `urn:ietf:params:oauth:grant-type:jwt-bearer` grant を
  * 処理する。信頼設定済みの外部 IdP が署名した ID-JAG（`typ: oauth-id-jag+jwt`）
- * だけを assertion として受け、検証のうえアクセストークンの発行素材を導出する。
+ * だけを assertion として受け、検証のうえアクセストークンの発行素材を求める。
  * 素の RFC 7523 assertion（他の typ）は受けない（仕様の非目標）。
  *
  * トークンの発行・保存は行わない。呼び出し側（生成コード）が core の
@@ -14,7 +14,7 @@
  * `accessTokenStore` と組み合わせる（token-exchange 機能と同じ分担）。
  *
  * JWS の検証は Web Crypto API による自前実装で、鍵は必ず注入された信頼 IdP の
- * JWKS から選ぶ。assertion の内容（jku ヘッダなど）から鍵の取得先を導出する
+ * JWKS から選ぶ。assertion の内容（jku ヘッダなど）から鍵の取得先を決める
  * 経路は存在しない（RFC 8725 §3.1 / SSRF 対策）。ネットワーク取得（jwks_uri）は
  * 本モジュールの責務ではなく、生成コード側で解決してから渡す。
  */

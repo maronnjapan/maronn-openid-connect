@@ -71,7 +71,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 |---|---|
 | `features/device-authorization-grant/endpoints/device-authorization/` | デバイス認可エンドポイント（`POST /device_authorization`）。`pipeline.ts` がステップ（`steps/`）を順に呼ぶ |
 | `features/device-authorization-grant/endpoints/device/page.tsx` | 検証 UI の画面層（`GET /device`・`POST /device`・`POST /device/login`・`POST /device/approve` のルートと各画面の描画。UI カスタマイズはここ） |
-| `features/device-authorization-grant/endpoints/device/steps/` | 検証 UI の処理層（`submitDeviceUserCode()`・`submitDeviceLogin()`・`submitDeviceDecision()`。user_code の照合・認証・承認を行い、結果を outcome で返す。Response は作らない） |
+| `features/device-authorization-grant/endpoints/device/steps/` | 検証 UI の処理層（`submitDeviceUserCode()`・`submitDeviceLogin()`・`submitDeviceDecision()`。user_code の照合、認証、承認をして、結果を outcome で返す。Response は作らない） |
 | `features/device-authorization-grant/views.tsx` | `deviceVerificationPage` / `deviceLoginPage` / `deviceApprovalPage` / `deviceCompletedPage` の view（`views` オプションで差し替え可能） |
 | `features/device-authorization-grant/store.ts` / `cookies.ts` | `InMemoryDeviceAuthorizationStore` と `deviceAuthorizationStore` シングルトン、バインディング Cookie のヘルパー |
 | `features/device-authorization-grant/config.ts` | 設定値 `deviceAuthorizationConfig` |

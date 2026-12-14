@@ -80,7 +80,7 @@ export interface BackchannelAuthenticationResponse {
  * 認証リクエストを検証して保存し、`auth_req_id` を返す。
  *
  * 呼び出し側は、クライアント認証を済ませたクライアントを `client` に渡す。
- * 生成されたコードでは、共通のパイプラインでクライアント認証を行う。
+ * 生成されたコードでは、共通のパイプラインでクライアントを認証する。
  *
  * 検証は仕様書の検証順序に合わせて、クライアント、`request` パラメータ、ヒントの規則、`scope`、`binding_message`、`requested_expiry`、`login_hint` からのユーザーの特定、ユーザーごとの保留中のリクエスト数の順に行い、最初に満たさなかった検証のエラーを投げる。
  *

@@ -660,7 +660,7 @@ pnpm --filter @maronn-openid-connect/map request:check "$(cat samples/hono-cloud
 
 ## PR ごとのプレビューと main のデプロイ
 
-`.github/workflows/ci.yml` の `map` ジョブが、`test` ジョブの後に、リポジトリのシークレット `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` で次を行う。
+`.github/workflows/ci.yml` の `map` ジョブが、`test` ジョブの後に、リポジトリのシークレット `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` で次の処理をする。
 `test` ジョブが書いたテストの結果と到達（`work/test-reports` の artifact `test-reports`）を `MAP_TEST_REPORTS` で受け取り、テストの画面に載せる。
 テストが落ちても、そこまでの結果で作る。
 閉じた PR の一覧を `gh api`（`GITHUB_TOKEN`）で `work/pulls.json` に読み、`MAP_PULLS` で渡して、変更の履歴に PR の本文を載せる。

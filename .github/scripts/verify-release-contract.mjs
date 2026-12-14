@@ -258,7 +258,7 @@ const CHANGESETS_ACTION = 'changesets/action';
  * changesets/action の major ごとの、組み合わせる @changesets/cli の major と入出力名。
  *
  * changesets/action は changeset publish が何を publish したかを CLI の出力から読み取り、
- * それをもとにタグの push・GitHub Release の作成・published / published-packages 出力を行う。
+ * それをもとに、タグを push し、GitHub Release を作り、published / published-packages を出力する。
  * 読み取り方は major ごとに違う。
  *
  * - v1 は CLI v2 が stdout に出す `New tag: <name>@<version>` 行を拾う

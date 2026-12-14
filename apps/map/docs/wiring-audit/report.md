@@ -41,7 +41,7 @@ apps/map の実行トレースの根は Hono の handler/pipeline と Next.js �
 
 修正後は 548 ファイル、1,377 候補。生成 OP の範囲内 726 箇所は **307 箇所が追跡可能、419 箇所が理由付きの未解決、無表示 0 箇所**。残る 651 箇所は範囲外で、すべて理由付き。型 API の失敗は両スキャンとも 0 件。ソースとツール自身の増減も含むため、前後の総数は同じではない。
 
-同じ修正を行ったのは、既定のパスワード認証、ID Token 検証鍵の供給、同意と関連トークンの失効、ID-JAG/ACR/offline_access の公開関数値、DCR の匿名 resolver 制約である。すでに型で結び付く store/resolver は維持し、残る middleware・feature hook・初期化を無理に endpoint の呼び出しへ変換していない。
+同じ修正をしたのは、既定のパスワード認証、ID Token 検証鍵の供給、同意と関連トークンの失効、ID-JAG/ACR/offline_access の公開関数値、DCR の匿名 resolver 制約である。すでに型で結び付く store/resolver は維持し、残る middleware・feature hook・初期化を無理に endpoint の呼び出しへ変換していない。
 
 ## 選択した設計
 
@@ -91,7 +91,7 @@ cache までの型の橋は、ParseRequestObjectOptions.loadJwks → ResolveRequ
 
 ## 継続用 skill と行わなかったこと
 
-[実装用・レビュー用 skills](../../../../skills/README.md) を追加し、Codex の `.agents/skills` と Claude Code の `.claude/skills` にそれぞれ同じ正本へのシンボリックリンクを置いた。各 skill の本文とメタデータは一つのファイルだけを編集すれば両方に反映される。修正前出力の保存、形による全件探索、設計選択、別コミット、両アプリと生成器の検査、PR の reach と未解決の証拠まで手順化している。既存 function 宣言規則の lint、map 出力の理由・場所検査、build:map の全候補照合が継続を機械的に支える。
+[実装用・レビュー用 skills](../../../../skills/README.md) を追加し、Codex の `.agents/skills` と Claude Code の `.claude/skills` にそれぞれ `skills/` にある同じファイルへのシンボリックリンクを置いた。各 skill の本文とメタデータは一つのファイルだけを編集すれば両方に反映される。修正前出力の保存、形による全件探索、設計選択、別コミット、両アプリと生成器の検査、PR の reach と未解決の証拠まで手順化している。既存 function 宣言規則の lint、map 出力の理由・場所検査、build:map の全候補照合が継続を機械的に支える。
 
 配布 CLI に TypeScript 解析器を同梱する変更は行っていない。厳密な型の解決は従来どおり地図ビルド側で行う。
 
@@ -104,7 +104,7 @@ instance 単位の値の provenance、middleware の正確な route/mount 順序
 
 `main` の `b52c134` を `ff95364` で取り込み、RAR と `jwks_uri` の両方の設定・E2E クライアントのルートを保持して競合を解消した。地図の検査は、配線の理由・場所の検査と、main の関数終端行の回帰検査を両方保持した。samples は取り込み後の CLI で4種類とも再生成した。
 
-各 skill の Codex / Claude Code の `SKILL.md` は、同じ正本への相対 symlink にした。編集用の正本は skill ごとに1ファイルで、本文・名前・説明を含めて両方へ反映される。4リンクの `samefile` と、一度の正本編集が両クライアントの参照に反映されることを一時コピーで確認した。
+各 skill の Codex / Claude Code の `SKILL.md` は、`skills/` にある同じファイルへの相対 symlink にした。編集するファイルは skill ごとに1つで、本文・名前・説明を含めて両方へ反映される。4リンクの `samefile` と、元のファイルを一度編集すると両クライアントの参照に反映されることを、一時コピーで確認した。
 
 取り込み後の root build、lint、全 workspace typecheck、全 package/app tests、CLI matrix（116構成）、main 基準の build:map と全候補照合は通過した。package tests は core 1536 / experimental 833 / google-login 130 / CLI 268 / map-analysis 136、app tests は Hono 1733 / Next.js 715 / map 237。E2E クライアントは構文と両方のルートの保持を確認し、ブラウザ E2E は実行していない。
 

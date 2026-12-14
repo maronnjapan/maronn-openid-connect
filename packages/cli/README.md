@@ -76,7 +76,7 @@ maronn-oidc explain [framework] [<endpoint>[/<step>] | fn <name>] [options]
 | `--depth <n>` | `explain` のみ。ステップや関数の下に呼び出しを何段まで表示するか（既定: 2） |
 | `--callers` | `explain fn` のみ。その関数を呼ぶ関数と、それを使うステップ・エンドポイント・機能も表示する |
 | `--force` | 出力先に既にあるファイルを上書きする |
-| `--dry-run` | 書き込みを行わず、出力予定のファイル一覧（新規か上書きか）を表示する |
+| `--dry-run` | ファイルを書き込まず、出力予定のファイル一覧（新規か上書きか）を表示する |
 | `--help, -h` | ヘルプ表示 |
 
 ### 既存ファイルの上書き保護
@@ -179,7 +179,7 @@ Hono、Express、Fastify の生成物では、エンドポイント 1 つにつ�
 
 画面に共通の部品は `pages/` にある。`pages/errors.tsx` は OP のエラー画面を描く `renderErrorPage()` と、非リダイレクトの認可エラーを描く `renderAuthorizationErrorPage()` を持ち、`pages/respond.ts` は Cookie を付けて応答する `redirectWithCookies()` と `withCookies()` を持つ。
 
-たとえば `POST /login` は `endpoints/login/page.tsx` がフォームを読んで `submitLogin()` を呼び、`{ kind: 'authenticated', cookies }` なら Cookie を付けて `/consent` へ 302、`{ kind: 'invalid_credentials' }` ならフォームを再表示、`{ kind: 'locked_out' }` なら 429 のエラー画面、という変換だけを行う。
+たとえば `POST /login` は `endpoints/login/page.tsx` がフォームを読んで `submitLogin()` を呼び、`{ kind: 'authenticated', cookies }` なら Cookie を付けて `/consent` へ 302、`{ kind: 'invalid_credentials' }` ならフォームを再表示、`{ kind: 'locked_out' }` なら 429 のエラー画面、という変換だけをする。
 
 UI を変える場所は、変えたい範囲で選ぶ。
 

@@ -65,7 +65,7 @@
 #
 # 【changesets/action と @changesets/cli は major を揃える】
 #   changesets/action は changeset publish が何を publish したかを CLI の出力から読み取り、
-#   それをもとにタグの push・GitHub Release の作成・published / published-packages 出力を行う。
+#   それをもとに、タグを push し、GitHub Release を作り、published / published-packages を出力する。
 #   読み取り方は major ごとに違う。CLI v2 と組む action v1 は stdout の `New tag:` 行を拾い、
 #   CLI v3 と組む action v2 は環境変数 CHANGESETS_OUTPUT のファイルに CLI が書く git-tag イベントを読む
 #   （CLI v3 は `New tag:` 行を出さない）。

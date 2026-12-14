@@ -152,7 +152,7 @@ changeset を要求する。結果として core と experimental が必ず同�
 google-login も同じ規則の対象なので、core を上げるときは `packages/google-login/package.json` の
 下限も同じ値へ上げ、google-login の changeset も添える。
 
-これは規則の帰結であって回避すべき不具合ではない。下限チェックの根拠
+これは規則どおりの結果であって、回避すべき不具合ではない。下限チェックの根拠
 （experimental は HEAD の core としかビルド・テストされていない）は patch でも変わらないので、
 patch を例外にすると「試していない組み合わせを許可宣言する」状態が patch 経由で復活する。
 
@@ -320,7 +320,7 @@ range を `^1.0.0` に切り替え、`onlyUpdatePeerDependentsWhenOutOfRange` �
 | `push: [main]` | main への push | **PR を経由しない直接 push** が無検査で publish 経路へ流れること |
 | `pnpm run build` | 上記の各実行 | ビルド破綻が `ci:publish`（publish 直前）まで露見しないこと |
 | `pnpm run typecheck` | 上記の各実行 | vitest が transform で通してしまう型エラーの素通り |
-| `pnpm run test:ci` | 上記の各実行 | 振る舞いの退行 |
+| `pnpm run test:ci` | 上記の各実行 | 振る舞いのデグレ |
 
 `build` は `typecheck` より **前** に置く。`samples/*`・`packages/experimental`・`packages/google-login` は
 `@maronn-openid-connect/core` をビルド成果物（`dist` の `.d.ts`）として解決するため、
@@ -646,7 +646,7 @@ version 段階の run でも、publish した直後（Version Packages PR のマ
 ### @changesets/cli と changesets/action は major を揃えて上げる
 
 `release.yml` の `changesets/action` は、`changeset publish` が何を publish したかを CLI の出力から読み取り、
-それをもとに**タグの push・GitHub Release の作成・`published` / `published-packages` 出力**を行う。
+それをもとに、**タグを push し、GitHub Release を作り、`published` / `published-packages` を出力する**。
 [provenance の自動検証](#provenance-の自動検証と手動確認)は `published` が `true` のときだけ走るので、
 これも読み取りに依存している。
 

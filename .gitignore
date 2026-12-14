@@ -53,12 +53,14 @@ samples/*/.vercel/
 !/.claude/skills/provider-map-implementation/
 !/.claude/skills/provider-map-review/
 !/.claude/skills/ledger/
+!/.claude/skills/japanese-writing/
 /.agents/*
 !/.agents/skills/
 /.agents/skills/*
 !/.agents/skills/provider-map-implementation/
 !/.agents/skills/provider-map-review/
 !/.agents/skills/ledger/
+!/.agents/skills/japanese-writing/
 /.serena
 /.mcp.json
 /docs/implementation-guides

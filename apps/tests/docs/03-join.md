@@ -43,7 +43,7 @@ flowchart LR
 | 実装 | `packages/test-catalog/src/run.ts`（`readRun`、`CaseFinder`、`FrameLocator`、`repositoryPath`）、`build.ts`（`withRun`、`buildTests`）、`join.ts`（`joinTests`、`reachableFrames`、`sourceOfFrame`、`endpointsOf`、`countTests`、`errorCodeOf`）、`catalog.ts`（`EndpointIndex`）<br>作る順：[再現の手順](README.md#再現の手順)の [6](README.md#6-結果と関数の結び付け) |
 
 ③ は、⑤ の `buildTests` の中で、① がカードを読んだ後に動く。
-報告のディレクトリが無ければ [③-1](#-1-報告の読み方) から [③-5](#-5-カードへの結果と到達) を飛ばし、計測していない実行として [③-6](#-6-フレームのテスト) から先を行う。
+報告のディレクトリが無ければ [③-1](#-1-報告の読み方) から [③-5](#-5-カードへの結果と到達) を飛ばし、計測していない実行として [③-6](#-6-フレームのテスト) から先の処理をする。
 
 ```mermaid
 flowchart TB

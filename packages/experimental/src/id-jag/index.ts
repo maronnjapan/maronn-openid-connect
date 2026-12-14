@@ -17,7 +17,7 @@
  *   ID-JAG を発行する
  * - **受領側（リソース AS）**: `urn:ietf:params:oauth:grant-type:jwt-bearer`
  *   grant（RFC 7523）で信頼済み IdP の ID-JAG を検証し、自 OP のアクセス
- *   トークンの発行素材を導出する
+ *   トークンの発行素材を求める
  *
  * 既存の token-exchange 機能とは grant_type URN を共有するがコードは共有しない。
  * subject_token は ID トークンを必須対応とし、refresh token は設定（resolver の

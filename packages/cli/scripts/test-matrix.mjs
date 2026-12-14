@@ -11,7 +11,7 @@
  * Combinations: the default, everything off, each feature alone (with what
  * it requires), every feature on, --db sql / --db kv, custom scopes, for
  * hono, express, fastify and nextjs; and two --flow documents (a reordered
- * token endpoint; every removable step left out) for each of them. The
+ * token endpoint; every removable step left out) for each of them.
  * The FAPI 2.0 preset also goes through the CLI with each signing option.
  * Next.js combinations are checked with the JSX of React and the types of
  * Next.js.

@@ -28,6 +28,34 @@ describe('authenticate / verifyProof / protectedRecord', () => {
     expect((await post(f.op, '/token', { ...f.cc, ...await f.auth() })).status).toBe(400);
   });
 
+  it('fails closed without blaming the client when the replay store is unavailable', async () => {
+    const f = await fixture('private_key_jwt', 'dpop');
+    const tokens = await (await f.exchange({ ...f.tokenFields, code: await f.code() })).json();
+    for (const kind of ['assertion', 'proof']) {
+      const store = f.options.store;
+      const op = await createFapi2Provider({ ...f.options, store: {
+        ...store,
+        async add(key, value, expiresAt) {
+          if (key.startsWith(kind + ':')) throw new Error('private database detail');
+          return store.add(key, value, expiresAt);
+        },
+      } });
+      const token = await post(op, '/token', { ...f.cc, ...await f.assertion() }, undefined,
+        { dpop: await f.dpop.proof(issuer + '/token') });
+      expect(token.status).toBe(500);
+      expect(await token.json()).toEqual({ error: 'server_error' });
+      if (kind === 'proof') {
+        const url = issuer + '/userinfo';
+        const info = await op.handleRequest(new Request(url, { headers: {
+          authorization: 'DPoP ' + tokens.access_token,
+          dpop: await f.dpop.proof(url, { htm: 'GET', ath: await hash(tokens.access_token) }),
+        } }));
+        expect(info.status).toBe(500);
+        expect(await info.json()).toEqual({ error: 'server_error' });
+      }
+    }
+  });
+
   it('selects a compatible PS256 key among duplicate kids for both JAR and client assertions', async () => {
     const f = await fixture('private_key_jwt', 'mtls', true);
     const rsa = await keys('PS256');

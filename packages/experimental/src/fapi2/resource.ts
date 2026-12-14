@@ -25,7 +25,8 @@ export async function protectedRecord(
       requireValid(!request.headers.has('dpop'));
       requireValid(cnf['x5t#S256'] === (await certificateBinding(certificate))['x5t#S256']);
     }
-  } catch {
+  } catch (error) {
+    if (!(error instanceof ProtocolError)) throw error;
     throw new ProtocolError('invalid_token', 401, scheme + ' error="invalid_token"');
   }
   if (!requiredScopes.every(s => record.access.scope.split(' ').includes(s))) {

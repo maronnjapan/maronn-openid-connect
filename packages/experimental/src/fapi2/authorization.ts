@@ -96,18 +96,23 @@ export async function push(ctx: Context, client: Fapi2Client, request: Request, 
 
 /** 信頼済みの redirect_uri だけに、成功と拒否を同じモードで返す。 */
 async function redirect(ctx: Context, client: Fapi2Client, record: Pick<Fapi2Authorization, 'redirectUri' | 'state'>, result: { code: string } | { error: string }): Promise<Response> {
-  const url = new URL(record.redirectUri);
+  // RFC 6749 §3.1.2。登録済みのクエリを URLSearchParams で再符号化しない。
+  const responseParams = new URLSearchParams();
   const params = { ...result, state: record.state, iss: ctx.issuer };
   if (client.requireJarm) {
     const response = await sign(ctx, { ...params, aud: client.clientId, exp: now() + 60 });
-    url.searchParams.set('response', response);
+    responseParams.set('response', response);
   } else {
     for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined) url.searchParams.set(key, value);
+      if (value !== undefined) responseParams.set(key, value);
     }
   }
+  const uri = record.redirectUri;
+  const query = uri.indexOf('?');
+  const separator = query < 0 ? '?' : query === uri.length - 1 ? '' : '&';
+  const location = uri + separator + responseParams.toString();
   return new Response(null, {
-    status: 303, headers: { location: url.href, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
+    status: 303, headers: { location, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
   });
 }
 

@@ -10,9 +10,17 @@ nginx がエスケープして運んだリーフの PEM から、改行表現に
 
 DN が同じ別証明書への持ち替えを防ぐため DER 全体を SHA-256 にかける。
 
+## verifiedClient <!-- experimental:fapi2/authenticate.ts#verifiedClient -->
+
+アサーションを検証する範囲と、使用済みの印を付ける範囲を分ける。保存できなかったときに、利用者が鍵を交換しても解消しない認証エラーを返すのを防ぐ。
+
 ## authenticate <!-- experimental:fapi2/authenticate.ts#authenticate -->
 
 tls_client_auth と private_key_jwt で同じクライアント解決を使う。アサーションの aud にエンドポイント URL や配列を許さない。
+
+## verifiedProof <!-- experimental:fapi2/authenticate.ts#verifiedProof -->
+
+署名とリクエストの照合が終わるまで jti を記録しない。検証した値をまとめて返し、ストアの障害と proof の不備を区別する。
 
 ## verifyProof <!-- experimental:fapi2/authenticate.ts#verifyProof -->
 
@@ -40,7 +48,7 @@ dpop_jkt と proof が同時に送られたとき、異なる鍵のどちらか�
 
 ## redirect <!-- experimental:fapi2/authorization.ts#redirect -->
 
-利用者の拒否も成功と同じ JARM ポリシーを通し、ブラウザーが資格情報を再 POST しないよう 303 で返す。
+登録時に指定したクエリの空白やエスケープ表現を維持するため、OP が追加する部分だけを符号化する。利用者の拒否も成功と同じ JARM ポリシーを通し、ブラウザーが資格情報を再 POST しないよう 303 で返す。
 
 ## complete <!-- experimental:fapi2/authorization.ts#complete -->
 
@@ -124,7 +132,7 @@ mTLS の別名 URL と通常 URL の間で適用される検証を一致させ�
 
 ## discovery <!-- experimental:fapi2/provider.ts#discovery -->
 
-署名必須の登録と通常の登録が混在する場合でも、実際に利用できるモードと必須条件を区別する。
+クライアントの署名を検証する三つのエンドポイントで同じ方式を公開する。OP が署名する応答用の方式と区別する。署名必須の登録と通常の登録が混在する場合でも、実際に利用できるモードと必須条件を区別する。
 
 ## dispatch <!-- experimental:fapi2/provider.ts#dispatch -->
 
@@ -176,7 +184,7 @@ NumericDate と保存期限を Unix 秒に統一する。
 
 ## exchangeCode <!-- experimental:fapi2/token.ts#exchangeCode -->
 
-交換を行うクライアント、PKCE、戻り先と鍵を照合し、コードが再使用されたときは過去に発行したトークンも止める。
+交換を求めるクライアント、PKCE、戻り先と鍵を照合し、コードが再使用されたときは過去に発行したトークンも止める。
 
 ## refresh <!-- experimental:fapi2/token.ts#refresh -->
 

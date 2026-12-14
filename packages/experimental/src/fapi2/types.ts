@@ -8,7 +8,7 @@ export type Fapi2Grant = 'authorization_code' | 'refresh_token' | 'client_creden
 /** 前段が同一の TLS 接続で検証したリーフ証明書。DER は PEM の本文を base64 復号した値。 */
 export interface VerifiedClientCertificate {
   der: Uint8Array;
-  /** RFC 8705 §2.1 のクライアント照合を行う場合は前段が確定した DN も渡す。 */
+  /** RFC 8705 §2.1 のクライアントを照合する場合は前段が確定した DN も渡す。 */
   subjectDn?: string;
 }
 

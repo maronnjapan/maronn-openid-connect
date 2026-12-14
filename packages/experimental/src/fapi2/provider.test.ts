@@ -91,6 +91,83 @@ describe('createFapi2Provider — FAPI 2.0 OP Final', () => {
     expect((await op.handleRequest(new Request(mtls + '/authorize'))).status).toBe(404);
   });
 
+  it('advertises client assertion algorithms separately from response signing for all three endpoints', async () => {
+    for (const method of ['private_key_jwt', 'tls_client_auth'] as const) {
+      const { op } = await fixture(method);
+      const meta = await (await op.handleRequest(new Request(issuer + '/.well-known/openid-configuration'))).json();
+      for (const name of ['token', 'introspection', 'revocation']) {
+        expect(meta[name + '_endpoint_auth_signing_alg_values_supported']).toEqual(
+          method === 'private_key_jwt' ? ['ES256', 'PS256', 'EdDSA'] : undefined,
+        );
+      }
+      expect(meta.introspection_signing_alg_values_supported).toEqual(['ES256']);
+    }
+  });
+
+  it('retains the exact registered query on approval and denial for both response modes', async () => {
+    for (const jarm of [true, false]) {
+      const f = await fixture('tls_client_auth', 'mtls', false, jarm);
+      const redirectUri = callback + '?name=A%20B&flag&fmt=~%2f&tag=1&tag=2';
+      for (const approved of [true, false]) {
+        const op = await createFapi2Provider({
+          ...f.options, clients: [{ ...f.client, redirectUris: [redirectUri] }],
+          authorize: approved ? f.options.authorize : async () => ({ error: 'access_denied' }),
+        });
+        const par = await post(op, '/par', { ...f.fields, redirect_uri: redirectUri }, cert);
+        const uri = (await par.json()).request_uri;
+        const res = await op.handleRequest(new Request(issuer + '/authorize?client_id=rp&request_uri=' + uri));
+        expect(res.status).toBe(303);
+        const location = res.headers.get('location')!;
+        expect(location.startsWith(redirectUri + '&')).toBe(true);
+        const params = new URL(location).searchParams;
+        expect(params.has(jarm ? 'response' : approved ? 'code' : 'error')).toBe(true);
+      }
+    }
+  });
+
+  it('rejects callbacks that need URL parser repair before becoming absolute HTTPS URIs', async () => {
+    const { options, client } = await fixture();
+    for (const uri of ['https:rp.example/cb', 'https:///rp.example/cb', callback + ' bad', callback + '%xx', callback + '\\other']) {
+      await expect(createFapi2Provider({ ...options, clients: [{ ...client, redirectUris: [uri] }] })).rejects.toThrow();
+    }
+  });
+
+  it('returns only the authorized subject and signs active and inactive introspection responses', async () => {
+    const f = await fixture();
+    const tokens = await (await f.exchange({ ...f.tokenFields, code: await f.code({ scope: 'openid' }) })).json();
+    const { publicJwk, algorithm } = f.opKey;
+    const id = await verified(tokens.id_token, publicJwk, algorithm);
+    expect(id.claims.nonce).toBe(nonce);
+    const headers = { authorization: 'Bearer ' + tokens.access_token };
+    const info = await f.op.handleRequest(new Request(issuer + '/userinfo', { headers }), cert);
+    expect(await info.json()).toEqual({ sub: id.claims.sub });
+    for (const active of [true, false]) {
+      const response = await post(f.op, '/introspect', { client_id: 'other', token: tokens.access_token },
+        otherCert, { accept: 'application/token-introspection+jwt' });
+      const result = await verified(await response.text(), publicJwk, algorithm);
+      expect(result.header.typ).toBe('token-introspection+jwt');
+      expect(result.claims).toMatchObject({ iss: issuer, aud: 'other' });
+      const details = result.claims.token_introspection;
+      if (active) {
+        expect(details).toMatchObject({ active: true, client_id: 'rp', aud: resource, scope: 'openid' });
+        const revoked = await post(f.op, '/revoke', { client_id: 'rp', token: tokens.access_token }, cert);
+        expect(revoked.status).toBe(200);
+      } else {
+        expect(details).toEqual({ active: false });
+      }
+    }
+  });
+
+  it('issues only a sender-constrained access token for client credentials', async () => {
+    const f = await fixture('private_key_jwt', 'dpop');
+    const response = await f.exchange(f.cc);
+    expect(response.status).toBe(200);
+    const tokens = await response.json();
+    expect(tokens).toMatchObject({ token_type: 'DPoP', scope: 'accounts', access_token: expect.any(String) });
+    expect(tokens.id_token).toBeUndefined();
+    expect(tokens.refresh_token).toBeUndefined();
+  });
+
   for (const alg of ['PS256', 'EdDSA'] as const) {
     it('uses ' + alg + ' for JARM, ID Token, introspection and DPoP', async () => {
       const f = await fixture('tls_client_auth', 'dpop', true, true, alg);

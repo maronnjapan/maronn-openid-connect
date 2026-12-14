@@ -20,9 +20,9 @@ export async function certificateBinding(certificate?: VerifiedClientCertificate
 }
 
 /** 登録された認証方法だけを使用し、private_key_jwt の aud は issuer の文字列だけに制限する。 */
-export async function authenticate(
+async function verifiedClient(
   ctx: Context, params: Record<string, string>, certificate?: VerifiedClientCertificate,
-): Promise<Fapi2Client> {
+): Promise<{ client: Fapi2Client; assertion?: { jti: string; expiresAt: number } }> {
   try {
     const assertion = params.client_assertion === undefined ? undefined : unpack(params.client_assertion);
     const clientId = params.client_id ?? assertion?.claims.sub;
@@ -44,17 +44,27 @@ export async function authenticate(
       });
       const exp = claims.exp as number;
       requireValid(exp > time && exp <= time + 3600);
-      if (await firstUse(ctx, 'assertion', client.clientId, jti, Math.ceil(exp))) return client;
-      throw new ProtocolError('invalid_client');
+      return { client, assertion: { jti, expiresAt: Math.ceil(exp) } };
     }
-    return client;
+    return { client };
   } catch {
     throw new ProtocolError('invalid_client', 401);
   }
 }
 
-/** RFC 9449 §4.3 / §7.1 の DPoP proof を検証し、鍵の thumbprint を返す。 */
-export async function verifyProof(ctx: Context, request: Request, accessToken?: string): Promise<string> {
+/** クライアントの認証後に jti を記録し、重複時だけ認証エラーにする。 */
+export async function authenticate(
+  ctx: Context, params: Record<string, string>, certificate?: VerifiedClientCertificate,
+): Promise<Fapi2Client> {
+  const { client, assertion } = await verifiedClient(ctx, params, certificate);
+  if (assertion) {
+    requireValid(await firstUse(ctx, 'assertion', client.clientId, assertion.jti, assertion.expiresAt), 'invalid_client');
+  }
+  return client;
+}
+
+/** RFC 9449 §4.3 / §7.1 の署名・宛先・時刻と、リソース利用時の ath を照合する。 */
+async function verifiedProof(request: Request, accessToken?: string) {
   try {
     const proof = request.headers.get('dpop');
     requireValid(proof);
@@ -78,11 +88,17 @@ export async function verifyProof(ctx: Context, request: Request, accessToken?: 
     requireValid(url.protocol === 'https:' && htm === request.method && !target.username && !target.password);
     requireValid(target.origin === url.origin && target.pathname === url.pathname);
     if (accessToken !== undefined) requireValid(ath === await digest(accessToken));
-    requireValid(await firstUse(ctx, 'proof', jkt, jti, Math.ceil(iat) + 61));
-    return jkt;
+    return { jkt, jti, expiresAt: Math.ceil(iat) + 61 };
   } catch {
     throw new ProtocolError('invalid_dpop_proof');
   }
+}
+
+/** 検証した proof の初回使用を記録できた場合にだけ、鍵の thumbprint を返す。 */
+export async function verifyProof(ctx: Context, request: Request, accessToken?: string): Promise<string> {
+  const { jkt, jti, expiresAt } = await verifiedProof(request, accessToken);
+  requireValid(await firstUse(ctx, 'proof', jkt, jti, expiresAt), 'invalid_dpop_proof');
+  return jkt;
 }
 
 /** クライアント認証とは独立に、今回発行するトークンの送信者を決める。 */

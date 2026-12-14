@@ -8,6 +8,8 @@ import type { Context, Fapi2Options, Fapi2Provider, VerifiedClientCertificate } 
 
 /** URI の正規化で意図しない別の発行者やリダイレクト先になる登録を拒否する。 */
 function checkUrl(value: string, redirect = false): void {
+  // WHATWG URL の補正で、登録した文字列と実際の転送先が食い違わないようにする。
+  requireValid(/^https:\/\/[^/?#]/i.test(value) && !/[^\x21-\x7e]|[\\<>"`{}|^]|%(?![\da-f]{2})/i.test(value));
   const url = new URL(value);
   requireValid(url.protocol === 'https:' && !url.username && !url.password && !value.includes('#'));
   if (redirect) {
@@ -59,6 +61,7 @@ function discovery(ctx: Context): Response {
   const jar = interactive.some(c => c.requestObjectKeys);
   const jarm = interactive.some(c => c.requireJarm);
   const methods = [...new Set(clients.map(c => c.authentication.method))];
+  const assertionAlgorithms = methods.includes('private_key_jwt') ? algorithms : undefined;
   const modes = interactive.some(c => !c.requireJarm) ? ['query'] : [];
   if (jarm) modes.push('jwt', 'query.jwt');
   return respond({
@@ -71,7 +74,9 @@ function discovery(ctx: Context): Response {
     claims_supported: ['iss', 'aud', 'iat', 'exp', 'sub', 'auth_time', 'nonce', ...(ctx.supportedClaims ?? [])],
     subject_types_supported: ['public'], claims_parameter_supported: true,
     token_endpoint_auth_methods_supported: methods,
-    token_endpoint_auth_signing_alg_values_supported: methods.includes('private_key_jwt') ? algorithms : undefined,
+    token_endpoint_auth_signing_alg_values_supported: assertionAlgorithms,
+    introspection_endpoint_auth_signing_alg_values_supported: assertionAlgorithms,
+    revocation_endpoint_auth_signing_alg_values_supported: assertionAlgorithms,
     introspection_endpoint_auth_methods_supported: methods, revocation_endpoint_auth_methods_supported: methods,
     introspection_signing_alg_values_supported: [ctx.alg],
     id_token_signing_alg_values_supported: [ctx.alg],

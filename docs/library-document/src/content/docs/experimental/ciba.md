@@ -72,7 +72,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 |---|---|
 | `features/ciba/endpoints/backchannel-authentication/` | バックチャネル認証エンドポイント（`POST /backchannel_authentication`）。`pipeline.ts` がステップ（`steps/`）を順に呼ぶ |
 | `features/ciba/endpoints/ciba/page.tsx` | 認証デバイス UI の画面層（`GET /ciba`・`POST /ciba/login`・`POST /ciba/approve` のルートと、サインイン・保留一覧・完了画面の描画。UI カスタマイズはここ） |
-| `features/ciba/endpoints/ciba/steps/` | 認証デバイス UI の処理層（`prepareCibaDevice()`・`submitCibaLogin()`・`submitCibaDecision()`。ログイントランザクションの発行・認証・承認の判断を行い、結果を outcome で返す。Response は作らない） |
+| `features/ciba/endpoints/ciba/steps/` | 認証デバイス UI の処理層（`prepareCibaDevice()`・`submitCibaLogin()`・`submitCibaDecision()`。ログイントランザクションの発行、認証、承認の判断をして、結果を outcome で返す。Response は作らない） |
 | `features/ciba/views.tsx` | `cibaLoginPage` / `cibaPendingRequestsPage` / `cibaCompletedPage` の view（`views` オプションで差し替え可能） |
 | `features/ciba/store.ts` / `features/ciba/cookies.ts` | CIBA ストアのシングルトン（実体は experimental の in-memory 実装）と、ログイン用バインディング Cookie のヘルパー |
 | `features/ciba/config.ts` | 設定値 `cibaConfig`、`RegisteredClient` への `backchannelTokenDeliveryMode` の追加、`createApp` / `applyOidc` への `cibaUserResolver` オプションの追加 |

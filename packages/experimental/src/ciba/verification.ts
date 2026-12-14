@@ -209,7 +209,7 @@ export async function approveCibaRequest(input: {
  * 認証リクエストを拒否済みにして保存する。
  *
  * `POST /ciba/approve` で `decision=deny` を受け取ったときに呼ぶ。
- * {@link approveCibaRequest} と同じ検証を行い、通れば状態を `denied` にし、CSRF トークンを消して保存する。
+ * {@link approveCibaRequest} と同じ検証をし、通れば状態を `denied` にし、CSRF トークンを消して保存する。
  *
  * @throws {CibaVerificationError} 403: レコードがない、期限切れ、状態が `pending` でない、サブジェクトか CSRF トークンが一致しない、のどれかに当たるとき（どれも同じ文言）。
  */

@@ -3,7 +3,7 @@
  *
  * 【なぜ必要か】
  * changesets/action は changeset publish が publish したパッケージを CLI の出力から読み取り、
- * それをもとにタグの push・GitHub Release の作成・published / published-packages 出力を行う。
+ * それをもとに、タグを push し、GitHub Release を作り、published / published-packages を出力する。
  * 読み取れなくても publish 自体は成功しているので、action は「何も publish されなかった」として
  * 成功で終わる。タグ・GitHub Release・provenance 検証（published が true のときだけ走る）の
  * 3 つが黙って止まり、run は緑のまま気づく手がかりが残らない。

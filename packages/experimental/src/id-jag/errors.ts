@@ -11,7 +11,7 @@
  *
  * core の `TokenErrorCode` は closed な enum で `invalid_target` を含まないため、
  * core 無変更の制約下では core の `TokenError` に相乗りできない
- * （token-exchange 機能の `TokenExchangeError` と同じ帰結）。
+ * （token-exchange 機能が `TokenExchangeError` を設けたのと同じ理由）。
  */
 import { sanitizeErrorDescription } from '@maronn-openid-connect/core';
 

@@ -58,7 +58,7 @@ const app = new Hono();
 | `--endpoint <ids>` | `graph` のみ。描くエンドポイントの ID（カンマ区切り・複数回指定可。既定は全部） |
 | `--no-error-edges` | `graph` のみ。エラー応答のステップへ向かう破線の矢印を省く |
 | `--force` | 出力先に既にあるファイルを上書きする |
-| `--dry-run` | 書き込みを行わず、出力予定のファイル一覧（新規か上書きか）を表示する |
+| `--dry-run` | ファイルを書き込まず、出力予定のファイル一覧（新規か上書きか）を表示する |
 | `--help, -h` | ヘルプ表示 |
 
 ## Overwrite Protection
@@ -118,7 +118,7 @@ Next.js は App Router のファイル規約に沿った別の構成になりま
 | 画面用ルーティング | `endpoints/authorize/page.ts` / `endpoints/login/page.tsx` / `endpoints/consent/page.tsx` と、共有の `pages/errors.tsx` / `pages/respond.ts`（機能有効時: `features/device-authorization-grant/endpoints/device/page.tsx` / `features/ciba/endpoints/ciba/page.tsx` / `features/rp-initiated-logout/endpoints/logout/page.tsx` / `features/google-login/endpoints/login-google/page.ts`） | ブラウザ向けのルートは **GET も POST も** ここにあります（`GET\|POST /authorize`・`GET\|POST /login`・`GET\|POST /consent` など）。リクエストを読み、ロジックの関数を 1 回呼び、返ってきた結果（outcome）を画面かリダイレクトに変換します。ロジックは持ちません |
 | ロジック | `endpoints/*/pipeline.ts` と `endpoints/*/steps/*.ts`（機能のものは `features/<feature-id>/` の下） | OIDC のロジック本体。`token` / `userinfo` などの JSON エンドポイントは、`pipeline.ts` がルーター（`tokenApp` など）です。ブラウザ向けの各エンドポイント（`authorize` / `login` / `consent` / `device` / `ciba` / `logout`）のロジックは Response を返さない関数（`processAuthorizationRequest()` / `prepareLogin()` / `submitLogin()` / `submitConsent()`、device などは `steps/` の `submitDeviceUserCode()` など）で、結果を `kind` 付きの outcome（リダイレクト先 `location`、付与する `cookies`、画面データ、またはエラー）として返します。outcome の型は各エンドポイントの `screen.ts` か `outcome.ts` にあります。画面の描画・リダイレクト・`Set-Cookie`・`c.json()` は行わず、`page.tsx` も import しません（ログイン画面に並べるログイン手段のボタンだけは、`describe-login-screen` のステップが機能の view で組み立てます）。ステップは 1 ファイルに export 関数を 1 つ持ち（`endpoints/token/steps/parse-request.ts` の `parseTokenRequest()` など）、`pipeline.ts` はそれらを `// [parse-request]` のようなステップ ID のコメントを添えて順に呼びます。関数の並びは `maronn-oidc graph --detail steps` が描く箱の並びと同じです |
 
-たとえば `POST /login` は `endpoints/login/page.tsx` がフォームを読んで `submitLogin()`（`endpoints/login/pipeline.ts`）を呼び、`{ kind: 'authenticated', cookies }` なら Cookie を付けて `/consent` へ 302、`{ kind: 'invalid_credentials' }` ならフォームを再表示、`{ kind: 'locked_out' }` なら 429 のエラー画面、という変換だけを行います。
+たとえば `POST /login` は `endpoints/login/page.tsx` がフォームを読んで `submitLogin()`（`endpoints/login/pipeline.ts`）を呼び、`{ kind: 'authenticated', cookies }` なら Cookie を付けて `/consent` へ 302、`{ kind: 'invalid_credentials' }` ならフォームを再表示、`{ kind: 'locked_out' }` なら 429 のエラー画面、という変換だけをします。
 
 UI を変える場所は、変えたい範囲で選びます。
 

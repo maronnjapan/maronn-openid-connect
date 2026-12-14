@@ -812,7 +812,7 @@ flowchart LR
 
 例：`AAAA,EAAE;AACA,IAAI` は、`[[0,0,0,0],[2,0,0,2]]` と `[[0,0,1,2],[4,0,1,6]]` の二行になる。
 
-`encodeMappings(lines)` は、その逆を行う。
+`encodeMappings(lines)` は、その逆の変換をする。
 `flattenSourceMap`（[②-4-c](#-4-c-索引つきのソースマップ)）が使うので、読み戻して同じセグメントになる必要がある。
 
 1. 各行のセグメントを、生成の列の順に並べる
@@ -1621,7 +1621,7 @@ tsx はソースの中身を持たないので、ディスクから読む。
 生成の最後の対応までにしないのは、tsx が関数の後に置く `__name(fn, "fn")` が、関数の名前の位置に戻るからである。
 そこまでにすると、最後の関数の本体の行が 1 のまま残る。
 
-取り出しのスクリプトごとに、次を行う。
+取り出しのスクリプトごとに、次の処理をする。
 sources のファイルに無い `scriptId` は飛ばす。
 
 1. `v8ToIstanbul(path, 0, { source, sourceMap: { sourcemap } }, (file) => !関数カタログのソース(file))` を作り、`load()` する
@@ -1636,7 +1636,7 @@ tsx のモジュールの最上位と Turbopack の包みは元に戻らない�
 最後に、計数の表を関数カタログのソースだけに絞る。
 v8-to-istanbul は、除いたソースもファイルとして残すからである。
 
-`writeLcov({ target, reports?, root? })` は、次を行う。
+`writeLcov({ target, reports?, root? })` は、次の処理をする。
 
 1. 報告のディレクトリが無ければ投げる
 2. `coverageOf(<報告>/v8/<target>)` を求める

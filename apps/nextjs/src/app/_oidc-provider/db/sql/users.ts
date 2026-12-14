@@ -76,9 +76,9 @@ export async function hashPassword(password: string): Promise<string> {
  * パスワードがハッシュと一致すれば `true` を返す。
  *
  * ハッシュは `users.password_hash` の値である。
- * ハッシュがないとき（`null`、またはほかの形式の値）も、鍵を導出してから `false` を返す。
+ * ハッシュがないとき（`null`、またはほかの形式の値）も、ハッシュを計算してから `false` を返す。
  * かかった時間から、ユーザーがいるかどうかや、パスワードを持っているかどうかがわからないようにするためである。
- * 導出したハッシュは定数時間で比較する（`constantTimeEqual()`）。
+ * 計算したハッシュは定数時間で比較する（`constantTimeEqual()`）。
  *
  * @throws {DOMException} `InvalidCharacterError`: 値の形式は合っているが、ソルトかハッシュが base64url として正しくないとき（`parsePasswordHash()`）
  */
@@ -93,9 +93,9 @@ export async function verifyPassword(password: string, passwordHash: string | nu
 }
 
 /**
- * パスワードから 32 バイトのハッシュを導出して返す。
+ * パスワードから 32 バイトのハッシュを計算して返す。
  *
- * Web Crypto API の PBKDF2-HMAC-SHA256 で、引数のソルトと反復回数を使って導出する。
+ * Web Crypto API の PBKDF2-HMAC-SHA256 で、引数のソルトと反復回数を使って計算する。
  */
 async function derivePasswordHash(password: string, salt: ArrayLike<number>, iterations: number) {
   const key = await crypto.subtle.importKey(

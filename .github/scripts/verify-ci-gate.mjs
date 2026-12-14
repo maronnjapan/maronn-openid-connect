@@ -52,7 +52,7 @@ const MISSING_STEP_REASON = {
  *
  * production の dependencies には外部ライブラリを入れない方針であり、
  * ここで扱う構文（入れ子マッピング / ブロックシーケンス / フローシーケンス /
- * ブロックスカラー / コメント）に限定した最小の読み取りを行う。
+ * ブロックスカラー / コメント）だけを読む。
  */
 export function parseWorkflow(text) {
   const lines = text.split(/\r?\n/).map((line) => ({

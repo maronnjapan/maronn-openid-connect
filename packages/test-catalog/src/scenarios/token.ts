@@ -95,7 +95,7 @@ export const tokenScenarios: readonly RequestScenario[] = [
     endpoint: 'token', id: 'token-private-key-client', feature: 'client-credentials',
     title: '署名付きのアサーションでクライアント認証する',
     purpose: '登録した公開鍵に対応する鍵でアサーションに署名し、private_key_jwt でトークンを要求する。',
-    expected: { status: 200, description: 'クライアント認証を行い、アクセストークンを発行' },
+    expected: { status: 200, description: 'クライアントを認証し、アクセストークンを発行' },
   },
   {
     endpoint: 'token', id: 'token-private-key-client-expired', feature: 'client-credentials',

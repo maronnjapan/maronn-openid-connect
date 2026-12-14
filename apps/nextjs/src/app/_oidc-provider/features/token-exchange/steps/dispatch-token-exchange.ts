@@ -50,7 +50,7 @@ export const meta = step({
  * このステップは、クライアントの認証の直後、`grant_type` の検証より前に実行する。
  * `grant_type` の検証は、`authorization_code` と `refresh_token` 以外の値を `unsupported_grant_type` で拒否するためである。
  *
- * `subject_token` の検証と、発行する内容（サブジェクト、スコープ、オーディエンス、有効期間、`act` クレーム）の導出は `processTokenExchangeRequest()` が行う。
+ * `subject_token` を検証し、発行する内容（サブジェクト、スコープ、オーディエンス、有効期間、`act` クレーム）を求めるのは `processTokenExchangeRequest()` である。
  * 発行したアクセストークンはストアに保存し、200 でトークン交換のレスポンスを返す。
  * 機能（dpop）がトークンを鍵に束縛するとき（`binding`）は、交換したアクセストークンをその鍵に束縛する（RFC 9449 §5）。
  *

@@ -50,7 +50,7 @@ grant_type=urn:ietf:params:oauth:grant-type:token-exchange
 ## 前提条件
 
 - 生成 OP を `--enable token-exchange` で作成していること
-- 交換を行うクライアントが **confidential client** であること（public client は拒否されます）
+- 交換するクライアントが **confidential client** であること（public client は拒否されます）
 - そのクライアントの `grantTypes` に交換 URN が登録されていること
 - `subject_token` が**この OP 自身が発行したアクセストークン**であること（外部 IdP 発行トークンは非対応）
 - delegation を使う場合は、`actor_token` も同様にこの OP 発行のアクセストークンであること
@@ -204,7 +204,7 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange
 
 ## API 利用例
 
-生成コードを使わず core / experimental を直接組み込む場合は、合成関数かステップ関数を呼び出します。トークンの**発行と保存はこのモジュールでは行いません**。RFC 8693 固有の検証・導出だけを担当し、発行は core の既存部品と組み合わせます。
+生成コードを使わず core / experimental を直接組み込む場合は、合成関数かステップ関数を呼び出します。トークンの**発行と保存はこのモジュールでは行いません**。RFC 8693 固有の検証と、発行する内容を求める処理だけを担当し、発行は core の既存部品と組み合わせます。
 
 ```typescript
 import {
@@ -214,7 +214,7 @@ import {
 } from '@maronn-openid-connect/experimental/token-exchange';
 import { buildAccessTokenAudience, buildAccessTokenPayload } from '@maronn-openid-connect/core';
 
-// 1. 検証と発行素材の導出
+// 1. 検証し、発行素材を求める
 const grant = await processTokenExchangeRequest({
   params,                  // フォームボディ（Record<string, string>）
   client: tokenClient,     // 認証済みクライアント（core の TokenClientInfo）
@@ -311,7 +311,7 @@ delegation で発行したトークンをストアへ保存するときは、met
 ## core 機能との違い
 
 - **refresh_token grant との違い**: refresh は「同一クライアント・同一権限のトークンを更新する」機構で、寿命は延びます。exchange は「別 audience・縮小 scope のトークンを新規に作る」機構で、寿命はむしろ短くなります。両者は代替関係にありません
-- **introspection との違い**: introspection はトークンの状態を照会するだけで新しいトークンを作りません。exchange は内部で同等の検証を行った上で発行まで進みます
+- **introspection との違い**: introspection はトークンの状態を照会するだけで新しいトークンを作りません。exchange は内部で同等の検証をしてから、発行まで進みます
 - **PAR との違い**: PAR は認可リクエストの受け渡し方法（authorize 前段）、exchange はトークン発行の新 grant（token 分岐）です。挿入点も設定も独立しており、両方同時に有効化できます
 
 ## トラブルシューティング

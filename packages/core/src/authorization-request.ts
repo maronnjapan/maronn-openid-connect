@@ -171,7 +171,7 @@ export interface ClientInfo {
    * 既定の再認証鮮度として OP 側で適用する。`max_age` リクエストパラメータが
    * 来た場合はそちらが優先（上書き）される（Core 1.0 §3.1.2.1）。
    * 値は非負整数（秒）でなければならず、不正値は server_error として拒否される。
-   * `default_max_age` は OPTIONAL なメタデータであり、未指定の場合はフォールバックを行わない。
+   * `default_max_age` は OPTIONAL なメタデータであり、未指定の場合はフォールバックしない。
    */
   defaultMaxAge?: number;
 }

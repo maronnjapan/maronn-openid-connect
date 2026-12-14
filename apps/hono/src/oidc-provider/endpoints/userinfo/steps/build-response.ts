@@ -53,6 +53,9 @@ export async function buildUserInfoResponse(
   const userinfoSigningKeys = (deps.userinfoSigningKeys as SigningKey[] | undefined) ?? [];
   let selectedUserinfoKey: SigningKey;
   try {
+    if (deps.config.requiredResponseSigningAlg && deps.config.requiredResponseSigningAlg !== requestedUserinfoAlg) {
+      throw new Error('Unsupported UserInfo signing algorithm');
+    }
     selectedUserinfoKey = selectSigningKeyByAlg(userinfoSigningKeys, requestedUserinfoAlg);
   } catch {
     throw new UserInfoEndpointError({

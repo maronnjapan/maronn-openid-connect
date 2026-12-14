@@ -3,6 +3,7 @@
 import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { configureFapi2, selectFapi2Features } from './presets.js';
 import { generate, getAvailableFrameworks } from './generator.js';
 import {
   AVAILABLE_FEATURES,
@@ -78,7 +79,9 @@ const EXTENSION_NOTES: Record<ExtensionFeatureName, string> = {
     'a TLS terminating reverse proxy that puts the client certificate of the handshake in the\n' +
     'Client-Cert header (RFC 9440) and removes or overwrites that header when a client sent it. Where\n' +
     'the certificate arrives another way, change mtlsRequestOf() (request.ts) and\n' +
-    'readClientCertificate() (certificate.ts). A client opts in by registering\n' +
+    'readClientCertificate() (certificate.ts). For tls_client_auth, register one certificate SAN.\n' +
+    'Set certificatePolicy.trustVerifiedClientCert only behind a trusted proxy which strips caller\n' +
+    'headers and forwards verified leaves only. A client opts in to token binding by registering\n' +
     'tlsClientCertificateBoundAccessTokens: true (tls_client_certificate_bound_access_tokens, which\n' +
     'POST /register of dynamic-client-registration also registers, false when omitted): its access\n' +
     'tokens are then bound to the certificate of the token request (cnf x5t#S256, token_type Bearer),\n' +
@@ -172,6 +175,9 @@ Options:
   --output, -o <dir>    Output directory (default: ./oidc-provider); for graph, the
                         file to write instead of printing to stdout
   --entry, -e <file>    Entry file to patch with OIDC setup (setup command only, default: ./src/index.ts)
+  --fapi2               Generate with authenticated PAR, S256, mTLS, DPoP and ES256.
+                        Add --enable request-object,jarm to require JAR and JARM.
+                        Configure HTTPS, trusted certificate input and signing keys.
   --enable <features>   Comma-separated features to enable (repeatable)
   --disable <features>  Comma-separated features to remove from the default set (repeatable)
   --scope <scopes>      Comma-separated custom scopes the provider accepts (repeatable)
@@ -351,6 +357,7 @@ interface ParsedArgs {
   /** --output; undefined when not given (generate defaults to ./oidc-provider, graph to stdout). */
   outputDir: string | undefined;
   entryFile: string;
+  fapi2: boolean;
   enable: string[];
   disable: string[];
   scope: string[];
@@ -401,6 +408,7 @@ function parseArgs(args: string[]): ParsedArgs {
   const positionals: string[] = [];
   let depth: string | null | undefined;
   let callers = false;
+  let fapi2 = false;
   let force = false;
   let dryRun = false;
   let help = false;
@@ -418,6 +426,8 @@ function parseArgs(args: string[]): ParsedArgs {
     } else if (arg === '--entry' || arg === '-e') {
       i++;
       entryFile = args[i] ?? entryFile;
+    } else if (arg === '--fapi2') {
+      fapi2 = true;
     } else if (arg === '--enable') {
       i++;
       enable.push(...splitFeatureList(args[i]));
@@ -472,6 +482,7 @@ function parseArgs(args: string[]): ParsedArgs {
     framework,
     outputDir,
     entryFile,
+    fapi2,
     enable,
     disable,
     scope,
@@ -757,6 +768,7 @@ function buildManifestFile(
   scopes: string[],
   db: DbKind | undefined,
   flow: FlowSelection | undefined,
+  fapi2 = false,
 ): GeneratedFile {
   // No timestamp: the same inputs must keep producing byte-identical output.
   // steps / endpointOrder record what a --flow document rearranged (null when
@@ -770,6 +782,7 @@ function buildManifestFile(
     flow !== undefined && flow.endpointOrder.some((id, i) => id !== catalogOrder[i]) ? flow.endpointOrder : null;
   const manifest = {
     cliVersion: CLI_VERSION,
+    ...(fapi2 ? { preset: 'fapi2' } : {}),
     framework,
     features,
     scopes,
@@ -927,6 +940,17 @@ export function run(args: string[]): void {
     return;
   }
 
+  if (parsed.fapi2) {
+    try {
+      if (parsed.flow !== undefined) throw new Error('--fapi2 cannot be combined with --flow');
+      selectFapi2Features(parsed.enable, parsed.disable);
+    } catch (error) {
+      console.error(String(error));
+      process.exitCode = 1;
+      return;
+    }
+  }
+
   if (parsed.command === 'graph' || parsed.command === 'explain') {
     try {
       if (parsed.command === 'graph') runGraph(parsed);
@@ -979,7 +1003,8 @@ export function run(args: string[]): void {
       db,
       ...(flow === undefined ? {} : { steps: flow.steps, endpointOrder: flow.endpointOrder }),
     });
-    const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow);
+    if (parsed.fapi2) configureFapi2(result.files, features);
+    const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow, parsed.fapi2);
     const plannedFiles = [...result.files, manifestFile];
 
     if (parsed.dryRun) {

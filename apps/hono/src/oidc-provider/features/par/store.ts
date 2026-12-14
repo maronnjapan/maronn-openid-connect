@@ -7,7 +7,8 @@ import type {
  * EXPERIMENTAL — in-memory Pushed Authorization Request store (RFC 9126).
  *
  * Replace with a persistent store (Redis, KV, database) in production. The
- * contract is only two methods:
+ * store must implement save and atomic consume. When allowing revisits,
+ * also implement read and keep pending records for the transaction lifetime:
  *
  * - save(record): persist the pushed request, ideally with a TTL matching
  *   record.expiresAt so entries cannot pile up (RFC 9126 §7.3).
@@ -21,8 +22,18 @@ export class InMemoryPushedAuthorizationRequestStore
 {
   private records = new Map<string, PushedAuthorizationRecord>();
 
+  private pending = new Set<string>();
+
   async save(record: PushedAuthorizationRecord): Promise<void> {
+    this.evictExpired();
     this.records.set(record.requestUri, record);
+  }
+
+  /** 画面を開くときだけ参照し、最終応答まで消費しない。 */
+  async read(requestUri: string): Promise<PushedAuthorizationRecord | null> {
+    const record = this.records.get(requestUri);
+    if (record && record.expiresAt.getTime() > Date.now()) this.pending.add(requestUri);
+    return record ?? null;
   }
 
   async consume(requestUri: string): Promise<PushedAuthorizationRecord | null> {
@@ -30,6 +41,7 @@ export class InMemoryPushedAuthorizationRequestStore
     // Single use (RFC 9126 §7.3): delete on read, expired or not, so a replay of
     // the same reference can never succeed.
     this.records.delete(requestUri);
+    this.pending.delete(requestUri);
     if (!record) {
       this.evictExpired();
       return null;
@@ -41,7 +53,8 @@ export class InMemoryPushedAuthorizationRequestStore
   private evictExpired(): void {
     const now = Date.now();
     for (const [requestUri, record] of this.records) {
-      if (record.expiresAt.getTime() < now) {
+      if (record.expiresAt.getTime() + (this.pending.has(requestUri) ? 600_000 : 0) < now) {
+        this.pending.delete(requestUri);
         this.records.delete(requestUri);
       }
     }

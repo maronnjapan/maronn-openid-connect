@@ -7,6 +7,7 @@ export const version = '0.0.1';
 export {
   // 機能単位のステップ関数。CLI 生成コードはステップ単位で呼び出し、
   // 利用者が消したり足したりできるようにする。
+  appendAuthorizationResponse,
   resolveClientForAuthorization,
   validateRegisteredRedirectUris,
   resolveRequestObjectParams,

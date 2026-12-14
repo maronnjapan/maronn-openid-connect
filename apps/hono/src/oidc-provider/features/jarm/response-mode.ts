@@ -37,7 +37,7 @@ export const JARM_RESPONSE_MODE_NAME = 'query.jwt';
  * 作ったレスポンスモードの `respond()` は、認可レスポンスのパラメータをクレームにした JWT を `signingKey` で署名し、その JWT をクエリの `response` に付けたリダイレクト URI へのリダイレクトを返す（JARM §2.3.1）。
  * 発行者は JWT の `iss` クレームで示すので、`iss` パラメータは付けない。
  * JWT の `aud` はクライアントで、有効期間は `jarmConfig.jarmResponseLifetimeSeconds` 秒である。
- * JWT の `alg` は常に RS256 なので、`signingKey` には RS256 の鍵を渡す（JARM §3）。
+ * 署名方式と鍵の選択に同じ設定を使う。
  *
  * @spec JARM §2.3.1
  */
@@ -57,6 +57,7 @@ export function jarmResponseMode(input: {
           clientId: input.clientId,
           parameters,
           signingKey: input.signingKey,
+          signingAlg: jarmConfig.signingAlg,
           lifetimeSeconds: jarmConfig.jarmResponseLifetimeSeconds,
         }),
       );
@@ -66,19 +67,10 @@ export function jarmResponseMode(input: {
 }
 
 /**
- * 汎用の署名鍵から RS256 の鍵を選んで返す。
- *
- * この OP は、JARM のレスポンスの JWT にすべて RS256 で署名する（JARM §3）。
- * RS256 は `authorization_signed_response_alg` を登録していないクライアントの既定で、ディスカバリーの `authorization_signing_alg_values_supported` も `['RS256']` である。
- * 汎用の鍵の集合の先頭が RS256 とは限らないので、`alg` で選ぶ。
- * `SigningKeyProvider` は、RS256 と ES256 の鍵の集合で ES256 の鍵を先頭に置いてもよいからである。
- * 選んだ鍵の公開鍵は、同じ `kid` で `/.well-known/jwks.json` に公開されている。
- *
- * @throws {Error} RS256 の鍵が登録されていないとき（`selectSigningKeyByAlg()`）。
- *   エンドポイントはこれを `server_error`（設定の誤り）として返すので、検証できない認可レスポンスを返すことはない。
+ * 公開した署名方式で JARM に署名できる鍵を選び、なければ例外を投げる。
  */
 export function selectJarmSigningKey(deps: Pick<ProviderDependencies, 'signingKeys'>): SigningKey {
-  return selectSigningKeyByAlg(deps.signingKeys, 'RS256');
+  return selectSigningKeyByAlg(deps.signingKeys, jarmConfig.signingAlg);
 }
 
 /**

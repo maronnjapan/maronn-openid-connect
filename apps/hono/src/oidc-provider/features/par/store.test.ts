@@ -1,3 +1,6 @@
+import { pendingRequestContext } from './pending.js';
+import { transactionOf } from '../../../test-support/authorize.js';
+import { providerDependencies } from '../../../test-support/context.js';
 import type { PushedAuthorizationRecord } from '@maronn-openid-connect/experimental/par';
 import { describe, expect, it, vi } from 'vitest';
 import { InMemoryPushedAuthorizationRequestStore, parStore } from './store.js';
@@ -14,6 +17,22 @@ function record(requestUri: string, expiresInMs: number): PushedAuthorizationRec
 }
 
 describe('InMemoryPushedAuthorizationRequestStore', () => {
+  it('should allow a pending request to be opened twice but finish only once', async () => {
+    const store = new InMemoryPushedAuthorizationRequestStore();
+    const uri = 'urn:ietf:params:oauth:request_uri:pending';
+    await store.save(record(uri, 60_000));
+    const { deps } = await providerDependencies();
+    for (const id of ['first', 'second']) {
+      const context = pendingRequestContext(store, deps.transactionStore);
+      expect((await context.parStore.read?.(uri))?.clientId).toBe('client-1');
+      await context.transactionStore.put(id, transactionOf({ clientId: 'client-1' }), 600);
+    }
+    const results = await Promise.allSettled(['first', 'second'].map(id =>
+      pendingRequestContext(store, deps.transactionStore).transactionStore.delete(id)));
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await store.read(uri)).toBeNull();
+  });
+
   describe('consume', () => {
     it('should return the saved record on the first consume', async () => {
       const store = new InMemoryPushedAuthorizationRequestStore();

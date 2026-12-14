@@ -75,6 +75,10 @@ export async function verifyPresentedClientCredential(
 ): Promise<void> {
   // 機密クライアントだけを受ける設定では、パブリッククライアントを受け付けない（FAPI 2.0 Security Profile §5.3.2.1）。
   rejectPublicClient(deps.config, presented);
+  const allowed = deps.config.allowedClientAuthMethods;
+  if (allowed && !allowed.includes(presented.method)) {
+    throw new TokenError(TokenErrorCode.InvalidClient, 'Unsupported authentication method');
+  }
   if (presented.method === 'private_key_jwt') {
     await verifyPrivateKeyJwtAssertion(deps, client, presented.clientAssertion ?? '', endpointPath);
     return;

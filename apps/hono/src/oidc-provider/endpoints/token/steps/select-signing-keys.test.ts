@@ -1,3 +1,4 @@
+import { createProviderConfig } from '../../../config.js';
 import type { SigningKey } from '@maronn-openid-connect/core';
 import { describe, expect, it } from 'vitest';
 import { rs256Key } from '../../../../test-support/keys.js';
@@ -18,6 +19,16 @@ async function contextWithKeys(
 }
 
 describe('selectTokenSigningKeys', () => {
+  it('should select the required signing algorithm and reject conflicting client metadata', async () => {
+    const ec = await es256Key('ec');
+    const keys = { signingKeys: [ec], idTokenSigningKeys: [await rs256Key(), ec] };
+    const config = createProviderConfig({ requiredResponseSigningAlg: 'ES256' });
+    const deps = await contextWithKeys({}, keys);
+    expect((await selectTokenSigningKeys({ ...deps, config }, CLIENT_ID)).idTokenSigningKey.keyId).toBe('ec');
+    const mismatch = await contextWithKeys({ idTokenSignedResponseAlg: 'RS256' }, keys);
+    await expect(selectTokenSigningKeys({ ...mismatch, config }, CLIENT_ID)).rejects.toBeInstanceOf(TokenEndpointError);
+  });
+
   // SigningKeyProvider contract: the first registered key signs new access tokens.
   it('should sign the access token with the first signing key', async () => {
     const first = await rs256Key('signing-1');

@@ -5,7 +5,11 @@ OpenID Foundation Conformance Suiteを実行するためのものです。
 
 ## FAPI 2.0 OP
 
-専用の [Fetch ハンドラー](../../docs/fapi2-ledger.md)を、[試験用 OP](fapi2/op.mjs)、[nginx](fapi2/nginx.conf)、公式スイートと MongoDB で検証します。固定ユーザーと使い捨ての鍵を使うローカル専用の構成です。サービスを外部に公開しないでください。
+[生成スクリプト](fapi2/build.sh) が `maronn-oidc generate hono --fapi2` と同じ CLI を呼び、選んだプランで必要な機能を生成します。
+[試験用アプリ](fapi2/op.mjs) はその OP の認証画面、同意画面、鍵、登録用 API とメモリーストアを使います。
+nginx が検証した証明書は RFC 9440 の形式で OP に渡されます。
+試験ユーザーと使い捨ての鍵を使うため、外部には公開しないでください。
+[導入手順](../../docs/fapi2-ledger.md) の設定を使うこの試験と、後述の Cloudflare サンプルの試験は別々に実行します。
 
 Docker Compose v2、Node.js 22 以上、pnpm、OpenSSL、curl、Python 3 が必要です。リポジトリのルートで `pnpm install --frozen-lockfile` を済ませ、[公式スイート](https://gitlab.com/openid/conformance-suite)のチェックアウトを用意します。runner と Docker イメージは同じ版に合わせてください。既定のイメージは `registry.gitlab.com/openid/conformance-suite:latest` で、`FAPI_SUITE_IMAGE` で変更できます。
 

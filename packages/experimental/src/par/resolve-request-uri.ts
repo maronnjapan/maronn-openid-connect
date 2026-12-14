@@ -12,11 +12,8 @@ import type { PushedAuthorizationRequestStore } from './store.js';
 /**
  * 認可エンドポイント側の `request_uri` 解決エラー。
  *
- * 常に非リダイレクトである（リダイレクト先情報を持たない）。core の
- * `AuthorizationErrorCode` は closed な enum で `invalid_request_uri` を含まないため、
- * core を変更せずに済むよう専用クラスとしている。生成コードは authorize ハンドラの
- * catch 節にこのクラス用の分岐を持ち、既存の非リダイレクト経路（JSON / 内部 303 /
- * HTML エラーページ）と同じ描画で処理する。
+ * このエラーは返却先の情報を持たない。既定では OP で表示する。
+ * 登録済みの宛先への返却を許す場合は、呼び出し側が登録と HTTPS の条件を確認する。
  */
 export class PushedRequestUriError extends Error {
   readonly code: 'invalid_request_uri' | 'invalid_request';
@@ -48,7 +45,8 @@ const OPAQUE_RESOLUTION_FAILURE_DESCRIPTION =
  * このとき呼び出し側は、これまでどおりの処理を続ける。
  * URL 形式の `request_uri`（OIDC Core 1.0 §6.2）は、core が `request_uri_not_supported` で拒否する。
  *
- * 接頭辞で始まるときは、ストアからレコードを取り出すと同時に削除する（`store.consume()`）。
+ * 接頭辞で始まるときは、既定ではストアから取り出すと同時に削除する（`store.consume()`）。
+ * 認可完了まで消費を遅らせる場合は、`store.read()` で読み出す。
  * そのうえで有効期限と `client_id` の結び付きを検証し、保存されたパラメータから `request_uri` を除いて返す。
  *
  * レコードがないとき、期限切れのとき、`client_id` が一致しないときは、同じ説明の `PushedRequestUriError`（`invalid_request_uri`）を投げる。
@@ -65,16 +63,19 @@ export async function resolvePushedRequestUri(options: {
   params: Record<string, string>;
   store: PushedAuthorizationRequestStore;
   now?: Date;
+  /** 呼び出し側が認可の完了時に原子的に消費する場合だけ有効にする。 */
+  deferConsumption?: boolean;
 }): Promise<Record<string, string> | null> {
   const requestUri = options.params['request_uri'];
   if (requestUri === undefined || !requestUri.startsWith(PAR_REQUEST_URI_PREFIX)) {
     return null;
   }
 
-  // レコードを取り出すと同時に削除し、`request_uri` を一度しか使えないようにする（RFC 9126 §7.3）。
-  // この後の検証で失敗しても、レコードは削除されたままになる。
-  const record = await options.store.consume(requestUri);
-  if (record === null) {
+  // 再表示を許可する場合に read が未実装なら、参照を解決できないものとして拒否する。
+  const record = options.deferConsumption
+    ? await options.store.read?.(requestUri)
+    : await options.store.consume(requestUri);
+  if (!record) {
     throw new PushedRequestUriError('invalid_request_uri', OPAQUE_RESOLUTION_FAILURE_DESCRIPTION);
   }
 

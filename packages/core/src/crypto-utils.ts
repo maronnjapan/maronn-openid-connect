@@ -52,10 +52,13 @@ export async function verify(data: string, signature: string, publicKey: CryptoK
   const signatureBuffer = base64UrlToArrayBuffer(signature);
   const algorithm = publicKey.algorithm;
 
-  let verifyParams: webcrypto.AlgorithmIdentifier | webcrypto.EcdsaParams;
+  let verifyParams: webcrypto.AlgorithmIdentifier | webcrypto.EcdsaParams | webcrypto.RsaPssParams;
 
   if (algorithm.name === 'RSASSA-PKCS1-v1_5' && 'hash' in algorithm) {
     verifyParams = { name: 'RSASSA-PKCS1-v1_5' };
+  } else if (algorithm.name === 'RSA-PSS' && (algorithm as webcrypto.RsaHashedKeyAlgorithm).hash.name === 'SHA-256') {
+    // RFC 7518 §3.5: PS256 の salt は SHA-256 の出力と同じ 32 バイト。
+    verifyParams = { name: 'RSA-PSS', saltLength: 32 };
   } else if (algorithm.name === 'ECDSA' && 'namedCurve' in algorithm) {
     const namedCurve = (algorithm as webcrypto.EcKeyAlgorithm).namedCurve;
     // 曲線からハッシュ関数を選ぶ（P-256 は SHA-256、P-384 は SHA-384、それ以外は SHA-512）。
@@ -439,13 +442,14 @@ export function extractAlgorithmParamsFromJwk(
 }
 
 /**
- * `alg` が RS256、RS384、RS512 なら、その署名に使うハッシュの名前を返し、ほかの alg なら `undefined` を返す。
+ * `alg` が RS256、RS384、RS512、PS256 なら、その署名に使うハッシュの名前を返し、ほかの alg なら `undefined` を返す。
  *
  * @spec RFC 7518 §3.3
  */
 function rsaSigningHashOf(alg: string): 'SHA-256' | 'SHA-384' | 'SHA-512' | undefined {
   switch (alg) {
     case 'RS256':
+    case 'PS256':
       return 'SHA-256';
     case 'RS384':
       return 'SHA-384';
@@ -502,7 +506,7 @@ const MIN_RSA_VERIFICATION_MODULUS_BITS = 2048;
  *
  * 鍵はちょうど一つのアルゴリズムで使い、それを処理のときに確かめなければならない（RFC 8725 §3.1 の MUST）。
  * 署名を検証する側は、JOSE ヘッダーの `alg` がこの関数の返す値と一致する鍵だけを使う。
- * - RSA の鍵: `alg` が RS256、RS384、RS512 ならその値を、`alg` がなければ RS256 を返し、ほかの `alg`（PS256 など）なら `undefined` を返す。`alg` は省略できる（RFC 7517 §4.4）ので、省く JWK Set が多い。DCR の `validateJwks()` の正規化と同じ規則である
+ * - RSA の鍵: `alg` が RS256、RS384、RS512、PS256 ならその値を、`alg` がなければ RS256 を返し、ほかの `alg`（PS512 など）なら `undefined` を返す。`alg` は省略できる（RFC 7517 §4.4）ので、省く JWK Set が多い。DCR の `validateJwks()` の正規化と同じ規則である
  * - EC の鍵: `crv` が P-256、P-384、P-521 ならそれぞれ ES256、ES384、ES512 を返し、`alg` があって `crv` と食い違えば `undefined` を返す
  * - ほかの鍵（`oct`、`OKP` など）: `undefined` を返す
  *
@@ -533,7 +537,7 @@ export function resolveJwkSigningAlg(jwk: webcrypto.JsonWebKey): string | undefi
  * 公開鍵の JWK を、JWS の `alg` の署名の検証にだけ使える、エクスポートできない `CryptoKey` としてインポートして返す。
  *
  * インポートの引数は、JWK ではなく `alg` から組み立てる。
- * RS 系は RSASSA-PKCS1-v1_5 と対応するハッシュ（RFC 7518 §3.3）、ES 系は対応する曲線の ECDSA（RFC 7518 §3.4）である。
+ * RS 系は RSASSA-PKCS1-v1_5 と対応するハッシュ（RFC 7518 §3.3）、PS256 は RSA-PSS と SHA-256、ES 系は対応する曲線の ECDSA（RFC 7518 §3.4）である。
  * `verify()` は EC の曲線からハッシュを選ぶので、曲線を `alg` に固定すれば、検証のアルゴリズムは `alg` と一致する。
  *
  * {@link resolveJwkSigningAlg} が `alg` と同じ値を返さない鍵（`kty`、`crv`、`alg` の食い違いや、`alg` のない RSA の鍵を RS384 で使う場合など）は拒否する（RFC 8725 §3.1）。
@@ -567,7 +571,7 @@ export async function importJwkForJwsVerification(
     return crypto.subtle.importKey(
       'jwk',
       { kty: 'RSA', n: jwk.n, e: jwk.e },
-      { name: 'RSASSA-PKCS1-v1_5', hash },
+      { name: alg === 'PS256' ? 'RSA-PSS' : 'RSASSA-PKCS1-v1_5', hash },
       false,
       ['verify'],
     );
@@ -587,7 +591,7 @@ export async function importJwkForJwsVerification(
     );
   }
 
-  // resolveJwkSigningAlg() は RS 系と ES 系しか返さないので、ここには来ない。
+  // resolveJwkSigningAlg() は RS 系、PS256、ES 系しか返さないので、ここには来ない。
   throw new Error(`The JWK cannot be used with ${alg}`);
 }
 

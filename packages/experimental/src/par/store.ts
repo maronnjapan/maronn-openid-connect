@@ -33,10 +33,11 @@ export interface PushedAuthorizationRecord {
 /**
  * 利用者が実装するストア契約。
  *
- * `get` を提供しないのは意図的で、「読むだけ」の操作を契約から排除して
- * 単回使用（RFC 9126 §7.3）を型レベルで強制するため。
+ * 既定では参照と同時に消費する。画面の再表示を許可するときは認可完了時に消費する。
  */
 export interface PushedAuthorizationRequestStore {
+  /** 認可の完了まで再表示を許す場合に使う。消費は完了時に一度だけ成功させる。 */
+  read?(requestUri: string): Promise<PushedAuthorizationRecord | null>;
   /** レコードを保存する。同じ requestUri で二度呼ばれることは想定しない。 */
   save(record: PushedAuthorizationRecord): Promise<void>;
   /**

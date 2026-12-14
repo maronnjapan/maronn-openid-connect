@@ -1,3 +1,4 @@
+import { jarmConfig } from './config';
 import { JARM_SUPPORTED_RESPONSE_MODES } from '@maronn-openid-connect/experimental/jarm';
 import { defineFeature } from '../feature';
 import { jarmResponseModeHandler } from './response-mode';
@@ -20,9 +21,6 @@ export const jarm = defineFeature({
   discovery: () => ({
     // JARM §4: the JWT-secured query modes are advertised alongside query.
     response_modes_supported: [...JARM_SUPPORTED_RESPONSE_MODES],
-    // JARM §4 metadata. The response JWT is always signed with RS256 (JARM §3:
-    // the default for a client that registered no
-    // authorization_signed_response_alg), so exactly one alg is advertised.
-    authorization_signing_alg_values_supported: ['RS256'],
+    authorization_signing_alg_values_supported: [jarmConfig.signingAlg],
   }),
 });

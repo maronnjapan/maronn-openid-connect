@@ -236,6 +236,13 @@ describe('verifyDpopProofSignature', () => {
 });
 
 describe('validateDpopProofClaims', () => {
+  it('should check optional nbf and exp in addition to the proof age', () => {
+    const policy = { ...POLICY, leewaySeconds: 10 };
+    expect(validateDpopProofClaims(claimsAt(NOW, { nbf: NOW + 10 }), policy).iat).toBe(NOW);
+    expect(() => validateDpopProofClaims(claimsAt(NOW, { nbf: NOW + 11 }), policy)).toThrow();
+    expect(() => validateDpopProofClaims(claimsAt(NOW, { exp: NOW }), policy)).toThrow();
+  });
+
   it('should return the jti, the iat and the end of the replay window', () => {
     const validated = validateDpopProofClaims(claimsAt(NOW - 5), POLICY);
 

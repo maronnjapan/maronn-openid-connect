@@ -7,6 +7,9 @@
  * CLI 生成コードはステップ関数を順に呼び出して処理を組み立てられるようにする。
  */
 import {
+  parseRequestObject,
+  RequestObjectError,
+  type ParseRequestObjectOptions,
   AuthorizationError,
   AuthorizationErrorCode,
   TokenError,
@@ -45,6 +48,7 @@ import type {
  * RFC 9126 §2.3: token endpoint と同じ形式のエラーレスポンスを返す。
  */
 export type ParErrorCode =
+  | 'invalid_request_object'
   | 'invalid_request'
   | 'invalid_client'
   | 'invalid_scope'
@@ -175,7 +179,7 @@ export function assertParExpiresInSeconds(seconds: number): void {
  *
  * どちらも、PAR のリクエストボディに含めてはならないパラメータとして拒否する。
  * - `request_uri` は、PAR のリクエストに含めてはならない（RFC 9126 §2.1 の MUST NOT）。
- * - `request`（リクエストオブジェクト、JAR）は、PAR と併用する機能をこの実装が持たないので拒否する。
+ * - 署名付きの要求を使う場合は、先に resolvePushedRequestObject で検証した値だけを渡す。
  *
  * @throws {ParError} `invalid_request`: `request_uri` か `request` が含まれるとき
  * @spec RFC 9126 §2.1
@@ -253,7 +257,7 @@ export async function resolveParClient(context: {
  *
  * 認可エンドポイントの生成されたコードと同じ順序で core の関数を呼び、パラメータを拒否する検証だけをする。
  * `scope` の絞り込みのように値を組み立てる処理は、`request_uri` を展開した後に認可エンドポイントが行う。
- * PAR はリクエストオブジェクト（`request`）と併用しないので（{@link rejectForbiddenParParams}）、`request` は解析せずに拒否する。
+ * 署名付きの要求では、検証したクレームだけを使う。
  *
  * core が投げた `AuthorizationError` と `TokenError` は {@link ParError} に変換して投げ、リダイレクトはしない（RFC 9126 §2.3）。
  * core の `request_not_supported` のように PAR にないエラーコードは、`invalid_request` になる。
@@ -477,4 +481,47 @@ function toParErrorCodeFromAuthorization(code: AuthorizationErrorCode): ParError
       // 認可エンドポイント固有の、ユーザーの操作が必要なことを示すコード（`login_required` など）は、PAR のリクエストの検証では発生しない。
       return 'invalid_request';
   }
+}
+
+/**
+ * 認証済みのクライアントが PAR で渡した JAR の署名、宛先と有効期間を確かめる。
+ * 署名の外から認可パラメーターを補わず、検証後は通常の PAR と同じ処理へ渡す。
+ * @spec RFC 9126 §3
+ * @spec FAPI 2.0 Message Signing §5.3.1
+ */
+export async function resolvePushedRequestObject(
+  params: Record<string, string>,
+  options: Pick<ParseRequestObjectOptions, 'loadJwks' | 'supportedSigningAlgs' | 'requiredSigningAlg'> & {
+    issuer: string;
+    clientId: string;
+    now?: number;
+  },
+): Promise<Record<string, string>> {
+  const invalid = new ParError('invalid_request_object', 'Invalid signed authorization request');
+  if (params.request === undefined) throw new ParError('invalid_request', 'A signed request is required');
+  if (Object.keys(params).some(key => !['request', 'client_id'].includes(key))) throw invalid;
+  let claims: Record<string, unknown>;
+  try {
+    claims = await parseRequestObject(params.request, { ...options, allowUnsigned: false });
+  } catch (error) {
+    if (error instanceof RequestObjectError) throw invalid;
+    throw error;
+  }
+  const { iss, aud, exp, nbf, iat } = claims;
+  const now = options.now ?? Math.floor(Date.now() / 1000);
+  if (iss !== options.clientId || claims.client_id !== options.clientId) throw invalid;
+  if (aud !== options.issuer && !(Array.isArray(aud) && aud.every(v => typeof v === 'string') && aud.includes(options.issuer))) throw invalid;
+  if (typeof nbf !== 'number' || nbf < now - 3600 || nbf > now + 10) throw invalid;
+  if (typeof exp !== 'number' || exp <= now || exp <= nbf || exp > nbf + 3600) throw invalid;
+  if (iat !== undefined && (typeof iat !== 'number' || !Number.isFinite(iat) || iat > now + 10)) throw invalid;
+  const fields: Record<string, string> = Object.create(null);
+  for (const [name, value] of Object.entries(claims)) {
+    if (['iss', 'aud', 'exp', 'nbf', 'iat', 'jti'].includes(name)) continue;
+    if (['request', 'request_uri', ...CLIENT_AUTHENTICATION_PARAMS].includes(name)) throw invalid;
+    if (name === 'claims' && value && typeof value === 'object') fields[name] = JSON.stringify(value);
+    else if (name === 'max_age' && typeof value === 'number') fields[name] = String(value);
+    else if (typeof value === 'string') fields[name] = value;
+    else throw invalid;
+  }
+  return fields;
 }

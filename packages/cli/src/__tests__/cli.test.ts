@@ -17,6 +17,41 @@ describe('run', () => {
     rmSync(testDir, { recursive: true, force: true });
   });
 
+  it('should apply --fapi2 to the ordinary provider without adding a feature or a second implementation', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    for (const framework of ['hono', 'express', 'fastify', 'nextjs']) {
+      const dir = join(testDir, framework);
+      run(['generate', framework, '--fapi2', '--enable', 'request-object,jarm', '-o', dir]);
+      const root = framework === 'nextjs' ? join(dir, '_oidc-provider') : dir;
+      const manifest = JSON.parse(readFileSync(join(dir, '.maronn-openid-connect.json'), 'utf8'));
+      expect(manifest.preset).toBe('fapi2');
+      expect(manifest.features).toMatchObject({ par: true, pkce: true, dpop: true, mtls: true, implicitFlow: false, hybridFlow: false });
+      expect(manifest.features).not.toHaveProperty('fapi2');
+      expect(existsSync(join(root, 'features', 'fapi2'))).toBe(false);
+      const config = readFileSync(join(root, 'config.ts'), 'utf8');
+      expect(config).toContain('requireSenderConstrainedAccessTokens: true');
+      expect(config).toContain('refreshTokenRotationEnabled: false');
+      expect(config).toContain('authorizationCodeTtl: 60');
+      expect(readFileSync(join(root, 'features/par/config.ts'), 'utf8')).toContain("signedRequestAlgorithms: ['ES256', 'PS256']");
+      expect(readFileSync(join(root, 'features/jarm/config.ts'), 'utf8')).toContain("signingAlg: 'ES256'");
+    }
+  });
+
+  it('should keep message signing optional and reject conflicting generation flags', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    run(['generate', 'hono', '--fapi2', '-o', testDir]);
+    expect(existsSync(join(testDir, 'features/request-object'))).toBe(false);
+    expect(existsSync(join(testDir, 'features/jarm'))).toBe(false);
+    expect(readFileSync(join(testDir, 'features/par/config.ts'), 'utf8')).toContain('requirePushedAuthorizationRequests: true');
+    for (const flags of [['--disable', 'pkce'], ['--enable', 'implicit-flow'], ['--flow', 'flow.json']]) {
+      process.exitCode = undefined;
+      run(['generate', 'hono', '--fapi2', ...flags, '-o', join(testDir, 'conflict')]);
+      expect(process.exitCode).toBe(1);
+      expect(existsSync(join(testDir, 'conflict'))).toBe(false);
+    }
+  });
+
   it('should show help when no arguments provided', () => {
     const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     run([]);

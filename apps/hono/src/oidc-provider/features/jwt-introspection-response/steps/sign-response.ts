@@ -34,7 +34,7 @@ export const meta = step({
  * `Accept` ヘッダーが `application/token-introspection+jwt` を示す呼び出し元には、イントロスペクションのレスポンスを署名付きの JWT にし、`Content-Type` をそのメディアタイプにして返す。
  * JWT にする前に、レスポンスを呼び出し元に見せてよい内容に絞り、レスポンスには `Cache-Control: no-store` を付ける。
  * それ以外のリクエスト（`Accept` がない、`application/json`、ワイルドカード）では `undefined` を返し、次の `respond` ステップが JSON で応答する。
- * RS256 の署名鍵が登録されていなければ例外を投げ、`server_error` の応答になる。
+ * 設定した署名方式の鍵が登録されていなければ例外を投げ、`server_error` の応答になる。
  *
  * このステップはクライアントの認証とトークンの検索の後に置くので、`Accept` ヘッダーでそのどちらかを飛ばすことはできない（RFC 9701 §8.2 のダウングレードの防止）。
  *
@@ -55,16 +55,14 @@ export async function signIntrospectionResponse(
     introspection,
     authenticatedClientId,
   );
-  // 署名の `alg` は RS256 に固定する（`introspection_signed_response_alg` を登録していないクライアントの既定値。RFC 9701 §6）。
-  // 汎用の鍵の集合の最初の鍵が RS256 とは限らない（`SigningKeyProvider` は、RS256 と ES256 の集合で ES256 の鍵を先に置いてもよい）ので、集合から `alg` で鍵を選ぶ。
-  // その鍵の公開鍵は、同じ `kid` で `/.well-known/jwks.json` に公開されている。
-  // RS256 の鍵が登録されていなければ `selectSigningKeyByAlg()` が例外を投げ、検証できないレスポンスを返す代わりに、設定の誤りとして `server_error` で応答することになる。
-  const introspectionSigningKey = selectSigningKeyByAlg(deps.signingKeys, 'RS256');
+  const signingAlg = deps.config.introspectionSigningAlg;
+  const introspectionSigningKey = selectSigningKeyByAlg(deps.signingKeys, signingAlg);
   const responseJwt = await createIntrospectionResponseJwt({
     issuer: deps.config.issuer,
     audience: authenticatedClientId,
     introspection: restrictedResponse,
     signingKey: introspectionSigningKey,
+    signingAlg,
   });
   // 成功のレスポンスは JWS のコンパクト形式の文字列そのもので、専用のメディアタイプ（`application/token-introspection+jwt`）で返す（RFC 9701 §5）。
   return respondIntrospection({

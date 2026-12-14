@@ -17,6 +17,17 @@ async function metadataFor(
 }
 
 describe('buildDiscoveryMetadata', () => {
+  it('should advertise only the allowed client authentication and response signing methods', async () => {
+    const methods = ['private_key_jwt', 'tls_client_auth'];
+    const metadata = await metadataFor({ config: { allowedClientAuthMethods: methods, requiredResponseSigningAlg: 'ES256' } });
+
+    expect(metadata.token_endpoint_auth_methods_supported).toEqual(methods);
+    expect(metadata.introspection_endpoint_auth_methods_supported).toEqual(methods);
+    expect(metadata.revocation_endpoint_auth_methods_supported).toEqual(methods);
+    expect(metadata.id_token_signing_alg_values_supported).toEqual(['ES256']);
+    expect(metadata.userinfo_signing_alg_values_supported).toEqual(['ES256']);
+  });
+
   describe('Provider endpoints', () => {
     // OIDC Discovery 1.0 §3: every endpoint is built on the issuer.
     it('should build the endpoints of every provider on config.issuer', async () => {

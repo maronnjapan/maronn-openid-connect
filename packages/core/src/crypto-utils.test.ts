@@ -1095,7 +1095,7 @@ describe('resolveJwkSigningAlg', () => {
     });
 
     it('should return undefined for an RSA key whose alg is not RSASSA-PKCS1-v1_5', () => {
-      expect(resolveJwkSigningAlg({ kty: 'RSA', alg: 'PS256', n: 'n', e: 'AQAB' })).toBeUndefined();
+      expect(resolveJwkSigningAlg({ kty: 'RSA', alg: 'PS512', n: 'n', e: 'AQAB' })).toBeUndefined();
     });
   });
 
@@ -1260,8 +1260,8 @@ describe('importJwkForJwsVerification', () => {
     const { jwk } = await rsaPublicJwk();
 
     await expect(
-      importJwkForJwsVerification({ kty: 'RSA', alg: 'PS256', n: jwk.n, e: jwk.e }, 'PS256'),
-    ).rejects.toThrow('The JWK cannot be used with PS256');
+      importJwkForJwsVerification({ kty: 'RSA', alg: 'PS512', n: jwk.n, e: jwk.e }, 'PS512'),
+    ).rejects.toThrow('The JWK cannot be used with PS512');
   });
 
   // Only the public members are imported, so a private member never makes the
@@ -1276,5 +1276,21 @@ describe('importJwkForJwsVerification', () => {
 
     expect(key.type).toBe('public');
     expect(key.extractable).toBe(false);
+  });
+});
+
+describe('PS256 verification', () => {
+  it('should accept only explicit PS256 keys and the SHA-256 salt length', async () => {
+    const pair = await crypto.subtle.generateKey({
+      name: 'RSA-PSS', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256',
+    }, true, ['sign', 'verify']);
+    const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+    const key = await importJwkForJwsVerification(jwk, 'PS256');
+    expect(resolveJwkSigningAlg(jwk)).toBe('PS256');
+    await expect(importJwkForJwsVerification(jwk, 'RS256')).rejects.toThrow();
+    for (const saltLength of [32, 20]) {
+      const signature = await crypto.subtle.sign({ name: 'RSA-PSS', saltLength }, pair.privateKey, stringToArrayBuffer('input'));
+      expect(await verify('input', arrayBufferToBase64Url(signature), key)).toBe(saltLength === 32);
+    }
   });
 });

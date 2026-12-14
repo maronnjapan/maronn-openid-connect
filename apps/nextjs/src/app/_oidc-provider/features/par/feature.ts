@@ -1,3 +1,4 @@
+import { pendingRequestContext } from './pending';
 import { defineFeature } from '../feature';
 import './dependencies';
 import { parConfig } from './config';
@@ -17,8 +18,9 @@ export const par = defineFeature({
   // RFC 9126 §5 metadata. require_pushed_authorization_requests is only
   // advertised when PAR is actually enforced (its default is false).
   discovery: (issuer) => ({
+    ...(parConfig.signedRequestAlgorithms ? { require_signed_request_object: true } : {}),
     pushed_authorization_request_endpoint: `${issuer}/par`,
     ...(parConfig.requirePushedAuthorizationRequests ? { require_pushed_authorization_requests: true } : {}),
   }),
-  context: { parStore },
+  context: ({ deps }) => parConfig.allowPendingRequestReuse ? pendingRequestContext(parStore, deps.transactionStore) : { parStore },
 });

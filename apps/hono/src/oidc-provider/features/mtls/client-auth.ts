@@ -22,9 +22,9 @@
  * (tlsClientAuthSanDns … of RegisteredClient, config.ts). The OP compares
  * the names of the presented certificate with it, and only when the reader
  * of the certificate says the TLS terminator validated the chain
- * (chainVerified): subject.ts. As generated the reader says false, so
- * tls_client_auth authenticates no client until readClientCertificate()
- * (certificate.ts) is changed.
+ * (chainVerified): subject.ts. By default the reader says false, so
+ * tls_client_auth requires the operator to enable trustVerifiedClientCert
+ * behind a proxy that forwards only verified client certificates.
  *
  * The blocks before the authenticate-client steps call
  * authenticateMtlsClient() and hand its result to the step, which gives it to

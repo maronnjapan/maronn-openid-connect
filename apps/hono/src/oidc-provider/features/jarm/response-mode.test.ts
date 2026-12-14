@@ -1,3 +1,4 @@
+import { jarmConfig } from './config.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies, TEST_ISSUER } from '../../../test-support/context.js';
 import { locationOf } from '../../../test-support/authorize.js';
@@ -25,6 +26,19 @@ function responseOf(location: string): string {
 }
 
 describe('jarmResponseMode', () => {
+  it('should use the configured ES256 key for denial and preserve the registered query', async () => {
+    jarmConfig.signingAlg = 'ES256';
+    try {
+      const signingKey = selectJarmSigningKey({ signingKeys: [await rs256Key(), await es256Key()] });
+      const mode = jarmResponseMode({ issuer: TEST_ISSUER, clientId: 'client-1', signingKey });
+      const location = locationOf(await mode.respond(REDIRECT_URI + '?x=a%20b', { error: 'access_denied' }));
+      expect(location).toContain('?x=a%20b&response=');
+      expect(decodeJwt(responseOf(location))).toMatchObject({ header: { alg: 'ES256' }, payload: { error: 'access_denied' } });
+    } finally {
+      jarmConfig.signingAlg = 'RS256';
+    }
+  });
+
   freezeTime();
 
   it('should be named query.jwt', async () => {

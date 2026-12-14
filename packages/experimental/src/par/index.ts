@@ -15,6 +15,7 @@ export {
   createPushedAuthorizationRecord,
   handlePushedAuthorizationRequest,
   rejectForbiddenParParams,
+  resolvePushedRequestObject,
   resolveParClient,
   toParError,
   validatePushedAuthorizationParams,

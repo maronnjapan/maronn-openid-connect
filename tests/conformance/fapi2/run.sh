@@ -7,7 +7,8 @@ gen="$root/.generated"
 runner="${CONFORMANCE_SUITE_DIR:?Set CONFORMANCE_SUITE_DIR to the official conformance-suite checkout}/scripts/run-test-plan.py"
 test -f "$runner"
 python3 -c "import httpx, pyparsing"
-pnpm --filter @maronn-openid-connect/core --filter @maronn-openid-connect/experimental run build
+pnpm --filter @maronn-openid-connect/core --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/cli run build
+bash "$root/fapi2/build.sh" "${1:-sp}"
 bash "$root/scripts/ensure-op-tls-cert.sh"
 node "$root/fapi2/config.mjs" "$@"
 compose=(docker compose -f "$root/fapi2/compose.yaml")

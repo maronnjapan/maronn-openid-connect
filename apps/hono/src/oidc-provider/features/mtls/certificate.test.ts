@@ -1,3 +1,4 @@
+import { certificatePolicy } from './certificate.js';
 import { describe, expect, it } from 'vitest';
 import {
   OTHER_CERTIFICATE,
@@ -9,6 +10,18 @@ import {
 import { certificateThumbprintOf, decodeClientCertHeader, readClientCertificate } from './certificate.js';
 
 describe('readClientCertificate', () => {
+  it('should require explicit trust in the proxy before treating a leaf as verified', async () => {
+    const input = { clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: null };
+    expect((await readClientCertificate(input))?.chainVerified).toBe(false);
+    certificatePolicy.trustVerifiedClientCert = true;
+    try {
+      expect((await readClientCertificate(input))?.chainVerified).toBe(true);
+      expect(await readClientCertificate({ ...input, clientCert: null })).toBeUndefined();
+    } finally {
+      certificatePolicy.trustVerifiedClientCert = false;
+    }
+  });
+
   // RFC 9440 §2.2 (its example is Figure 2 of Appendix A) / RFC 8705 §3.1: the SHA-256 of the DER of the certificate, base64url without padding.
   it('should read the certificate of the Client-Cert header of RFC 9440 Figure 2 and give the SHA-256 of its DER as x5tS256', async () => {
     const certificate = await readClientCertificate({ clientCert: clientCertHeader(RFC9440_CERTIFICATE), dpop: null });

@@ -14,9 +14,8 @@
  * The method relies on a validated certificate chain. The OP validates none:
  * it compares the subject only when the reader of the certificate says the
  * TLS terminator validated the chain (chainVerified of ClientCertificate,
- * certificate.ts). As generated the reader always says false, so no client
- * authenticates with tls_client_auth until readClientCertificate() is changed
- * for a terminator that validates the chain.
+ * certificate.ts). Enable trustVerifiedClientCert only after the terminator
+ * validates the chain and replaces any client-supplied Client-Cert header.
  */
 import type { TokenClientInfo } from '@maronn-openid-connect/core';
 import type { RegisteredClient } from '../../config';
@@ -47,7 +46,7 @@ export const CERTIFICATE_SUBJECT_METADATA = [
  * 提示された証明書が、`tls_client_auth` のクライアントの登録した主体を持つかどうかを返す。
  *
  * 次の順に確かめ、どれかに当たれば `false` を返す。
- * - 証明書の `chainVerified` が `true` でない。この方式は検証済みのチェーンに頼るので（RFC 8705 §2.1）、TLS 終端がチェーンを検証したと伝えられた証明書だけを比べる。既定の読み取り（`readClientCertificate()`）は常に `false` を返す
+ * - 証明書の `chainVerified` が `true` でない。この方式は検証済みのチェーンに頼るので（RFC 8705 §2.1）、TLS 終端がチェーンを検証したと伝えられた証明書だけを比べる。`certificatePolicy.trustVerifiedClientCert` は既定で `false` である
  * - クライアントが主体をちょうど一つ登録していない（{@link registeredCertificateSubjectOf}）
  * - 証明書の値が証明書そのもの（`der`）を持たない。SAN を読めない
  * - 証明書の SAN に、登録した主体と同じ項目が無い（{@link matchesRegisteredSubject}）

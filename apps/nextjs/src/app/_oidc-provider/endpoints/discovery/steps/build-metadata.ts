@@ -137,6 +137,19 @@ export function buildDiscoveryMetadata(
 
   // 要素が 0 の配列の項目は除く（OIDC Discovery 1.0 §4.2、RFC 8414 §3.2 の MUST）。
   // `buildProviderMetadata()` は自分で組み立てる項目でそうしているが、機能が設定から作る配列（`request-object` の機能の `request_object_signing_alg_values_supported` など）は、設定によって要素が 0 になる。
+  // 機能が追加した認証方式も含め、実際に使える方式だけを各エンドポイントに載せる。
+  const allowed = config.allowedClientAuthMethods;
+  if (allowed) {
+    const methods = (merged.token_endpoint_auth_methods_supported as string[]).filter(method => allowed.includes(method));
+    for (const endpoint of ['token', 'introspection', 'revocation']) {
+      const name = endpoint + '_endpoint_auth_methods_supported';
+      if (name in merged) merged[name] = methods;
+    }
+  }
+  if (config.requiredResponseSigningAlg) {
+    merged.id_token_signing_alg_values_supported = [config.requiredResponseSigningAlg];
+    merged.userinfo_signing_alg_values_supported = [config.requiredResponseSigningAlg];
+  }
   return Object.fromEntries(
     Object.entries(merged).filter(([, value]) => !(Array.isArray(value) && value.length === 0)),
   );

@@ -583,3 +583,13 @@ describe('parseRequestObject', () => {
     });
   });
 });
+
+describe('Request Object header', () => {
+  it('should reject unhandled critical parameters and nonstandard payload encodings', async () => {
+    for (const header of [{ crit: ['private'] }, { b64: false }]) {
+      const request = [encodeSegment({ alg: 'ES256', ...header }), encodeSegment({}), 'AA'].join('.');
+      await expect(parseRequestObject(request, { allowUnsigned: false, supportedSigningAlgs: ['ES256'] }))
+        .rejects.toThrow('unsupported request object header parameters');
+    }
+  });
+});

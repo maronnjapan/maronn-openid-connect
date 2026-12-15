@@ -1,4 +1,4 @@
-import { isRegistrableFrontChannelLogoutUri } from '@maronn-openid-connect/experimental/frontchannel-logout';
+import { isRegistrableFrontChannelLogoutUri } from '../logout-uri.js';
 import { step } from '../../../endpoints/step.js';
 import type { EndpointResponse } from '../../../endpoints/response.js';
 

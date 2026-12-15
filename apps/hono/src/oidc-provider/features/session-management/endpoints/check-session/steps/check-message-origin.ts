@@ -1,4 +1,4 @@
-import { originOf } from '@maronn-openid-connect/experimental/session-management';
+import { originOf } from '../../../session-state.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 import { step } from '../../../../../endpoints/step.js';
 

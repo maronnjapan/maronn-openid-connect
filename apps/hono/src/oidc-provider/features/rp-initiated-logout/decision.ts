@@ -1,8 +1,6 @@
 /**
  * OpenID Connect RP-Initiated Logout 1.0 — ログアウトフローの分岐判定。
  *
- * Experimental: このモジュールの API は安定していない。破壊的変更があり得る。
- *
  * §2 MUST: `id_token_hint` が無い、または供給された ID Token が現在の OP
  * セッションのものでない場合、OP はユーザーに確認しなければならない。
  * §6: 有効なヒントのないログアウト要求はセッション終了の DoS 手段になり得る。

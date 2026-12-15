@@ -1,12 +1,9 @@
 /**
- * EXPERIMENTAL — OpenID Connect RP-Initiated Logout 1.0, end_session_endpoint
+ * OpenID Connect RP-Initiated Logout 1.0, end_session_endpoint
  * — API layer: logic only.
  *
  * This module was generated because the OP was created with
- * `--enable rp-initiated-logout`. It is backed by
- * @maronn-openid-connect/experimental, whose API is NOT stable: it may change in a breaking
- * way between releases. Do not build production code on it without pinning the
- * version.
+ * `--enable rp-initiated-logout`.
  *
  * The RP sends the user agent to /logout (GET or POST, §2 MUST) to end the OP
  * browser session. A request whose id_token_hint verifies against this OP's

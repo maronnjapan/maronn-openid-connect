@@ -40,7 +40,7 @@ CLI で選んだ設定は `createProviderConfig` の引数に優先します。�
 
 旧パッケージの5つのサブパスは削除しました。直接 import している場合も、旧 CLI の生成物を使っている場合も、切り替えが済むまで現在の依存バージョンを固定してください。
 別のディレクトリに生成し、独自のストア、登録条件、署名鍵を移してテストします。JARM では認可トランザクションの `responseMode` を保存します。
-引き続き `token-exchange`、`device-authorization-grant`、`id-jag`、`wag-draft-02`、`rp-initiated-logout` を使う OP には `@maronn-openid-connect/experimental` が必要です。この5機能は対象の認定プランでは使いません。
+引き続き `token-exchange`、`device-authorization-grant`、`id-jag`、`wag-draft-02` を使う OP には `@maronn-openid-connect/experimental` が必要です。この4機能は対象の認定プランでは使いません。`rp-initiated-logout` も `features/rp-initiated-logout/` に生成されるようになり、`@maronn-openid-connect/experimental` を使わなくなりました。旧パッケージの `/rp-initiated-logout` も削除したので、上の 5 つのサブパスと同じ手順で移行してください。
 
 ## HTTPS とクライアント証明書を設定する
 

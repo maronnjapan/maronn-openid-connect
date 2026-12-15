@@ -1,12 +1,10 @@
 ---
 title: Front-Channel Logout
-description: OP のブラウザセッションを終えたときに、ログインしていた RP のログアウトの URI をブラウザの iframe で開いて知らせる OpenID Connect Front-Channel Logout 1.0 の試験実装。
+description: OP のブラウザセッションを終えたときに、ログインしていた RP のログアウトの URI をブラウザの iframe で開いて知らせる OpenID Connect Front-Channel Logout 1.0 の設定と使い方。
 ---
 
-:::caution[Experimental]
-この機能は**試験実装**です。API・設定・生成コードの構造は予告なく変更されることがあります。
-`@maronn-openid-connect/experimental` のバージョンを固定して使ってください。詳細は [Experimental機能とは](../) を参照してください。
-:::
+この機能は既定では無効です。
+`--enable frontchannel-logout` で、CLI が実装を `features/frontchannel-logout/`（Next.js は `_oidc-provider/features/frontchannel-logout/`）に生成します。
 
 ## 概要
 
@@ -46,7 +44,7 @@ iframe を開くのは、RP-Initiated Logout のログアウトのエンドポ�
 
 ```bash
 maronn-oidc generate hono --enable rp-initiated-logout --enable frontchannel-logout
-pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add hono @maronn-openid-connect/core
 ```
 
 有効にすると、次の点も変わります。
@@ -104,6 +102,7 @@ Next.js では `_oidc-provider/features/frontchannel-logout/` にあり、route 
 |---|---|
 | `config.ts` | クライアントメタデータ `frontchannelLogoutUri`・`frontchannelLogoutSessionRequired` の型（`RegisteredClient` の拡張） |
 | `client-metadata.ts` | クライアントの URI を読む `frontchannelLogoutUriOf()`（`POST /register` で登録したクライアントの `frontchannel_logout_uri` も読む）と、開いてよい URI の規則 `isOpenableFrontchannelLogoutUri()` |
+| `logout-uri.ts` | 登録された URI に `iss` と `sid` を足す `buildFrontChannelLogoutUri()` と、`frontchannel_logout_uri` に登録できる URI かを判定する `isRegistrableFrontChannelLogoutUri()` |
 | `logout-uris.ts` | 終えたセッションのクライアントの URI に `iss` と `sid` を付けて返す `frontchannelLogoutUrisOf()` |
 | `steps/validate-frontchannel-logout-metadata.ts` | `POST /register` の `frontchannel_logout_uri` と `frontchannel_logout_session_required` を検証して登録するステップ（動的クライアント登録が有効なときだけ呼ばれる） |
 | `feature.ts` | ディスカバリーのメタデータと、セッションを終えたときに URI を返す `session.ended` のフック |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractIdTokenHintAudience, parseEndSessionRequest } from './request.js';
+import { extractIdTokenHintAudience, parseEndSessionRequest } from './end-session-request';
 
 /** base64url（パディング無し）でエンコードする。テスト内でのみ使用する。 */
 function base64UrlEncode(value: string): string {

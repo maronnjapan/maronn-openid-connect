@@ -1,7 +1,7 @@
 /** @jsxImportSource hono/jsx */
 /**
- * EXPERIMENTAL — RP-Initiated Logout screens (RP-Initiated Logout 1.0 §2),
- * screen routing layer.
+ * RP-Initiated Logout screens (RP-Initiated Logout 1.0 §2), screen routing
+ * layer.
  *
  * The RP sends the user agent to GET|POST /logout; the browser then sees one
  * of three things: the confirmation screen, the logged-out screen, or a
@@ -20,8 +20,6 @@
  * steps never have to change. The confirmation form must keep
  * posting csrf_token to /logout/approve: it is paired with the HttpOnly cookie
  * the logic mints.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { Hono } from 'hono';
 import { dependenciesOf } from '../../../../endpoints/handler.js';

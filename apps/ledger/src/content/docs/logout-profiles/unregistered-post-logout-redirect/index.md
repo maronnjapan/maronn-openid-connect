@@ -18,7 +18,7 @@ prs: [320]
 実装を終え、記録は人の確認を待っています。
 次の点を確かめてください。
 
-- 確認画面に回す条件を、experimental の package の `decideLogoutFlow()` に足さず、`processEndSessionRequest()` の中で、`resolvePostLogoutRedirect()` の結果から決めた形でよいか。
+- 確認画面に回す条件を、`decideLogoutFlow()`（`features/rp-initiated-logout/decision.ts`）に足さず、`processEndSessionRequest()` の中で、`resolvePostLogoutRedirect()` の結果から決めた形でよいか。
 - 登録されていない値のときの確認画面を、ヒントが無いときと同じ結果（`LogoutOutcome` の `confirmation`）と同じ画面で出し、結果の種類も画面も足さなかった形でよいか。
 - クライアントを `clientResolver.findClient()` で引くのを、`post_logout_redirect_uri` が送られ、ヒントのクライアントが決まったときだけにした形でよいか。計画では、ヒントのクライアントが決まれば、値が送られていなくても引く形でした。
 
@@ -172,8 +172,9 @@ CLI で生成するサンプル `samples/hono-cloudflare` の同じファイル�
 
 採らなかった形の一つは、条件を `decideLogoutFlow()` に足す形です。
 `decideLogoutFlow()` が返す `verifiedClientId` がないと、登録された値を読めず、リダイレクト先も決まりません。
-条件を `decideLogoutFlow()` に入れると、リダイレクト先を決めた後にもう一度呼ぶか、登録された値を引数で渡すことになり、`@maronn-openid-connect/experimental/rp-initiated-logout` が公開している関数の引数が変わります。
-ステップに置いたので、experimental の package の関数は、引数も戻り値も変えていません。
+条件を `decideLogoutFlow()` に入れると、リダイレクト先を決めた後にもう一度呼ぶか、登録された値を引数で渡すことになり、`decideLogoutFlow()` の引数が変わります。
+この形を比べた時点では、`decideLogoutFlow()` は `@maronn-openid-connect/experimental/rp-initiated-logout` が公開する関数でした。
+ステップに置いたので、`decideLogoutFlow()` と `resolvePostLogoutRedirect()` は、引数も戻り値も変えていません。
 
 もう一つは、`LogoutOutcome` に、登録されていない値のための結果の種類（たとえば `unregistered_redirect`）を足す形です。
 その形では、Hono の `page.tsx`、Next.js の `route.ts`、アプリが差し替えたビューが、新しい種類を扱うことになります。
@@ -382,12 +383,15 @@ Next.js の `outcome.ts` は Hono と同じ内容で、同じ段落を `(rp-init
 + * `id_token_hint` が現在のセッションのエンドユーザーを示し、`post_logout_redirect_uri` が送られていないか登録された値と一致するときはすぐにログアウトし、そうでなければ先に確認画面でエンドユーザーに確かめる。
 ```
 
-3 つ目は、`@maronn-openid-connect/experimental/rp-initiated-logout` の 2 つの関数の JSDoc です。
+3 つ目は、`resolvePostLogoutRedirect()` と `decideLogoutFlow()` の JSDoc です。
+JSDoc を直した時点では、2 つの関数は `packages/experimental/src/rp-initiated-logout/` の `redirect.ts` と `decision.ts` にありました。
+その後、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../cli-features/feature-placement/) で人が選んだ案 A に合わせて、関数の本体と JSDoc を変えずに、`features/rp-initiated-logout/` の同じ名前のファイルへ移しました。
+下の 2 つの差分は、移す前のファイルに加えた差分で、`+` の行は、移した先のいまのファイルにあります。
 `resolvePostLogoutRedirect()` は、`null` を返したときに呼び出し側が完了画面を出すとだけ書いていました。
 生成コードは、値が送られたのに `null` が返ったときは、先に確認画面を出すので、そのことを書き足しました。
 `registeredUris` の説明も、生成コードが設定ではなくクライアントのメタデータから渡すと直しました。
 
-```diff lang="ts" title="packages/experimental/src/rp-initiated-logout/redirect.ts（resolvePostLogoutRedirect の JSDoc）"
+```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/redirect.ts（resolvePostLogoutRedirect の JSDoc）"
 - * 次のどれかに当てはまるときは `null` を返し、呼び出し側はリダイレクトせずに完了画面を表示する。
 + * 次のどれかに当てはまるときは `null` を返す。
   * - `verifiedClientId` が `null`（ヒントがないか無効）のとき。
@@ -409,7 +413,7 @@ Next.js の `outcome.ts` は Hono と同じ内容で、同じ段落を `(rp-init
 この関数は `post_logout_redirect_uri` を見ないので、`false` は、ヒントの条件からは確認を省けるという意味に直しました。
 `LogoutDecision` の説明も、生成コードがこの型と `resolvePostLogoutRedirect()` の結果を見て分岐すると直しました。
 
-```diff lang="ts" title="packages/experimental/src/rp-initiated-logout/decision.ts（LogoutDecision と decideLogoutFlow の JSDoc）"
+```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/decision.ts（LogoutDecision と decideLogoutFlow の JSDoc）"
 -/** `decideLogoutFlow` の判定結果。生成コードのルートはこの型だけを見て分岐する。 */
 +/**
 + * `decideLogoutFlow` の判定結果。
@@ -432,17 +436,19 @@ Next.js の `outcome.ts` は Hono と同じ内容で、同じ段落を `(rp-init
 ```
 
 2 つの関数の振る舞いは変えていません。
-公開している関数の説明が変わったので、`.changeset/experimental-logout-profiles.md` に、説明だけを変えたと書きました。
+JSDoc を直した時点では、公開している関数の説明が変わったので、`.changeset/experimental-logout-profiles.md` に、説明だけを変えたと書きました。
+関数を機能のディレクトリへ移した後は、この changeset は、`@maronn-openid-connect/experimental` の `/rp-initiated-logout` の公開を終えたことと、関数を移した先のファイルを書いています。
 `decision.test.ts` のテストのコメントも、一致すれば確認を省ける（`requiresConfirmation` が false になる）という書き方に直しました。
 
-4 つ目は、ライブラリのドキュメント `docs/library-document/src/content/docs/experimental/rp-initiated-logout.md` です。
+4 つ目は、ライブラリのドキュメント `docs/library-document/src/content/docs/guides/rp-initiated-logout.md` です。
+このページは、4 つの機能を拡張機能にしたときに、`experimental/` の下から `guides/` の下へ移しました。
 判定規則に 6 番目の規則を足し、すぐにログアウトする条件（冒頭の段落と判定規則の 3 番目）に、`post_logout_redirect_uri` が送られていないか登録値と一致することを足しました。
 有効なヒントで確認画面を省く設計判断の節には、規則 6 のときは省かないと書き足しました。
 API の使い方の例も、生成コードのステップと同じく、確認の要否を `requiresConfirmation` で求めるようにしました。
 エラー処理の表とトラブルシューティングも直しました。
 「設定」の節は、前の実装方針が、クライアントのメタデータに登録する説明に書き直しました。
 
-```diff lang="md" title="docs/library-document/src/content/docs/experimental/rp-initiated-logout.md（冒頭の段落、判定規則、設計判断、API の例、エラー処理の表、トラブルシューティング）"
+```diff lang="md" title="docs/library-document/src/content/docs/guides/rp-initiated-logout.md（冒頭の段落、判定規則、設計判断、API の例、エラー処理の表、トラブルシューティング）"
 -有効な `id_token_hint` が現在のセッションの End-User を指す場合だけ、この例のように即座にログアウトします。
 -それ以外の要求（ヒントなし、検証に通らないヒント、別ユーザーのセッション）は、すべて確認画面に落ちます。
 -仕様が確認を要求する（§2 MUST）のは、確認なしのログアウトエンドポイントが「リンクを踏ませるだけで被害者のセッションを終了させる」DoS の道具になるためです（§7）。
@@ -490,3 +496,4 @@ API の使い方の例も、生成コードのステップと同じく、確認�
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../cli-features/feature-placement/) の案 A に合わせて、`decideLogoutFlow()` と `resolvePostLogoutRedirect()` を `packages/experimental` から `features/rp-initiated-logout/` の `decision.ts` と `redirect.ts` へ移したので、差分の場所とドキュメントの場所を書き換えた。振る舞いは変えていない。

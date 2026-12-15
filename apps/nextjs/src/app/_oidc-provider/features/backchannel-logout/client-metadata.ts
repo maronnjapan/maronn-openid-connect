@@ -1,8 +1,8 @@
 /**
- * EXPERIMENTAL — the backchannel_logout_uri client metadata of Back-Channel
- * Logout 1.0 (config.ts): reading it from a client, whether it was configured
- * or registered through POST /register, and the rule of the URIs the OP
- * sends a Logout Token to.
+ * The backchannel_logout_uri client metadata of Back-Channel Logout 1.0
+ * (config.ts): reading it from a client, whether it was configured or
+ * registered through POST /register, and the rule of the URIs the OP sends a
+ * Logout Token to.
  */
 import { validateClientJwksUri, type ClientInfo } from '@maronn-openid-connect/core';
 import type { RegisteredClient } from '../../config';

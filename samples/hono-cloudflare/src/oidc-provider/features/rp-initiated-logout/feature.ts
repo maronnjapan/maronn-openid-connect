@@ -3,13 +3,10 @@ import './config.js';
 import { logoutPage } from './endpoints/logout/page.js';
 
 /**
- * EXPERIMENTAL — OpenID Connect RP-Initiated Logout 1.0: the end session
- * endpoint GET|POST /logout and its confirmation POST /logout/approve.
- * A client registers its post_logout_redirect_uri values as client metadata
- * (config.ts), or through POST /register with dynamic-client-registration.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
- * may change in a breaking way between releases.
+ * OpenID Connect RP-Initiated Logout 1.0: the end session endpoint GET|POST
+ * /logout and its confirmation POST /logout/approve. A client registers its
+ * post_logout_redirect_uri values as client metadata (config.ts), or through
+ * POST /register with dynamic-client-registration.
  */
 export const rpInitiatedLogout = defineFeature({
   id: 'rp-initiated-logout',

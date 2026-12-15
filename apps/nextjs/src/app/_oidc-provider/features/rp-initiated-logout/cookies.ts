@@ -1,6 +1,5 @@
 /**
- * EXPERIMENTAL — RP-Initiated Logout confirmation cookie
- * (RP-Initiated Logout 1.0 §2).
+ * RP-Initiated Logout confirmation cookie (RP-Initiated Logout 1.0 §2).
  *
  * Rendering the logout confirmation screen mints a fresh secret and hands it
  * to that one browser twice: in this HttpOnly cookie and in the form's hidden

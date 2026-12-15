@@ -1,7 +1,7 @@
 /**
- * EXPERIMENTAL — the values the steps of the check_session_iframe read from a
- * request (the mappers of the session-management feature). They only take
- * values out: checking them is the steps' work.
+ * The values the steps of the check_session_iframe read from a request (the
+ * mappers of the session-management feature). They only take values out:
+ * checking them is the steps' work.
  */
 import type { OriginCheckInput } from './endpoints/check-session/steps/check-message-origin';
 

@@ -115,7 +115,8 @@ logout token に `sub` と `sid` を常に入れると決めた [ログアウト
 2 つのケースは、どちらも 2026-12-15 に会話で案 A が選ばれています。
 
 これまでの設定 `rpInitiatedLogoutConfig.postLogoutRedirectUris` と、その値を渡す環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` は消しました。
-`rp-initiated-logout` は実験的な機能なので、互換を保つ道は残していません。
+この変更を決めた時点では、`rp-initiated-logout` は実験的な機能だったので、互換を保つ道は残していません。
+同じ PR で、この機能を拡張機能に移しましたが、互換を保つ道は足していません。
 changeset（`.changeset/cli-logout-profiles.md`）には、破壊的変更として、値をクライアントの `postLogoutRedirectUris` へ移すよう書きました。
 
 ## 根拠
@@ -300,3 +301,4 @@ CI では、まだ走らせていません。
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、`rp-initiated-logout` を実験的な機能から拡張機能に移したので、互換を保つ道を残さなかった理由を、決めた時点のこととして書き直した。合意した案と振る舞いは変えていない。

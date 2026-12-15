@@ -1,6 +1,6 @@
 ---
 title: "ログアウトの4つの認定プロファイルに対応する"
-description: OIDF のログアウトの認定に出せるように、RP-Initiated Logout の不足を直し、Session Management、Front-Channel Logout、Back-Channel Logout を実験的な機能として足した対応の、全体像と読む順。
+description: OIDF のログアウトの認定に出せるように、RP-Initiated Logout の不足を直し、Session Management、Front-Channel Logout、Back-Channel Logout を拡張機能として足し、4 つの機能の処理を各機能のディレクトリに置いた対応の、全体像と読む順。
 status: implemented
 started: 2026-12-15
 prs: [320]
@@ -21,9 +21,13 @@ RP が OP にログインしてからログアウトするまでの流れを図�
 - 実装方針の 9 つの分け方に、抜けている作業がないか。
 - 3 つの機能を有効にしない OP にも、ストアの変更が及んでよいか。ブラウザのセッションのストアの契約にメソッドが 2 つ加わったので、自前のストアにはその 2 つが要ります。以前の CLI で作った SQL のデータベースでは、`schema.sql` を実行し直さないと、ログアウトと、`prompt=login` や `select_account` のログインがエラーになります。詳しくは、ケース [ログインしたクライアントの記録の置き場所](./logged-in-clients/client-record-store/) にあります。
 
-選ぶ余地がある 12 のケースは、2026-12-15 に会話で 9 つの問いとして尋ね、どれも案 A で合意してから実装しました。
+選ぶ余地がある 13 のケースのうち 12 は、2026-12-15 に会話で 9 つの問いとして尋ね、どれも案 A で合意してから実装しました。
 問い 9 は、人が気になる点を返したので、同じ日に案を出し直してから合意しました。
 どのケースがどの問いにあたるかは、「実装方針」の各項目に書きました。
+残りの 1 つは、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./cli-features/feature-placement/) です。
+実装した後に、人が、ログアウトの機能を実験的な機能にする意義が分からないと返したので足し、同じ日に会話で尋ねました。
+人が選んだ案 A に合わせて、4 つの機能を `--enable` で選んだときだけ生成する拡張機能にし、処理を `packages/experimental` から各機能のディレクトリへ移しました。
+OP の振る舞いは変えていません。
 合意した案の説明に無かった点を実装で決めたケースでは、そのページの「判断してほしいこと」で、合意したときの理解と合っているかを尋ねています。
 
 2026-12-15 の問いに含めなかったことのうち、選ぶ余地があるかもしれない点が残っています。
@@ -127,7 +131,8 @@ OIDF のログアウトの 4 つの認定計画に出せるように、OP を次
 
 - RP-Initiated Logout で、送られた `post_logout_redirect_uri` でリダイレクト先が決まらないときは、`id_token_hint` が現在のセッションのエンドユーザーを示していても、確認画面を出すようにしました。承認されたらログアウトし、リダイレクトせずに完了画面を出します。
 - ログアウトの 5 つのクライアントメタデータを、値を使う機能が `RegisteredClient` に足すメンバーに置き、動的クライアント登録でも受け付けるようにしました。これまでの設定 `rpInitiatedLogoutConfig.postLogoutRedirectUris` と、環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` は消しました。
-- 実験的な機能として、`backchannel-logout`、`frontchannel-logout`、`session-management` を足しました。どれも `rp-initiated-logout` を前提にします。
+- 拡張機能として、`backchannel-logout`、`frontchannel-logout`、`session-management` を足しました。どれも `rp-initiated-logout` を前提にし、既定では生成されず、`--enable` で選んだときだけ生成されます。
+- `rp-initiated-logout` を、実験的な機能から拡張機能に移しました。4 つの機能の処理は、`@maronn-openid-connect/experimental` に置かず、生成する各機能のディレクトリ（`features/<機能名>/`、Next.js は `_oidc-provider/features/<機能名>/`）に置きました。そのため、`@maronn-openid-connect/experimental` の `/rp-initiated-logout` の公開を終えました。
 - ログアウトの機能が使う土台として、base に、ID Token の `sid` と、セッションにログインしたクライアントの記録を足しました。この 2 つは、`backchannel-logout` か `frontchannel-logout` を有効にした OP でだけ使われます。ログアウトのエンドポイントは、セッションを終えるときに、記録したクライアントを機能の `session.ended` フックに渡します。
 - OIDF Conformance Suite のログアウトの 4 つの認定計画を、サンプル `hono-cloudflare` で走らせられるようにしました。サンプル `hono-cloudflare` は、ログアウトの 4 つの機能を有効にして生成し直しました。
 - そのサンプルの ID Token に `sid` が入るので、同じサンプルで走らせる FAPI 2.0 の認定計画では、Suite が `sid` に出す WARNING を予期するようにしました。前の対応の記録 [FAPI 2.0 のプランとサンプルで確かめ、ドキュメントを揃える](../fapi-2-0-foundation/checks-and-release/) は、その計画で確かめることを書いたページなので、そこも書き換えました。
@@ -162,7 +167,7 @@ RP-Initiated Logout にも、認定の検査に落ちるところがありまし
 最後の 1 つで、認定の計画を走らせました。
 土台を仕様ごとのページから分けたのは、`sid` とクライアントの記録が 2 つの通知の機能から使われ、一つの機能のページに書くと、ほかの機能から読むときに辿りにくいからです。
 
-- [CLI で選べるログアウトの機能を分ける](./cli-features/)：3 つの仕様を、`rp-initiated-logout` を前提にする 3 つの実験的な機能として CLI に足し、`sid` とクライアントの記録を base に置いて、機能とは `Feature` の `session` フックでつないだページです。ほかのページは、ここで決めた機能の単位で書いています。問い 1 にあたります。
+- [CLI で選べるログアウトの機能を分ける](./cli-features/)：3 つの仕様を、`rp-initiated-logout` を前提にする 3 つの拡張機能として CLI に足し、`rp-initiated-logout` も含めた 4 つの機能の処理を各機能のディレクトリに置き、`sid` とクライアントの記録を base に置いて、機能とは `Feature` の `session` フックでつないだページです。ほかのページは、ここで決めた機能の単位で書いています。問い 1 と、実装の後に足したケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./cli-features/feature-placement/) にあたります。
 - [ログアウトのメタデータをクライアントに持たせる](./logout-client-metadata/)：機能の単位を受けて、`post_logout_redirect_uris` とログアウトの URI を、値を使う機能が `RegisteredClient` に足すメンバーに置き、動的クライアント登録のときに機能ごとのステップで確かめるようにしました。問い 3 にあたります。
 - [登録されていないリダイレクト先で確認画面を出す](./unregistered-post-logout-redirect/)：前のページの置き場所から登録された値を読み、送られた値でリダイレクト先が決まらないときは、確認画面を出すようにしました。問い 2 にあたります。
 - [ID Token に sid を入れる](./session-id/)：ここから土台です。ブラウザのセッション ID の SHA-256 から `sid` を作り、フロントチャネルかバックチャネルの機能を有効にした OP で、ID Token に入れるようにしました。問い 4 にあたります。
@@ -180,8 +185,9 @@ RP-Initiated Logout にも、認定の検査に落ちるところがありまし
 ## 合意
 
 人の確認はまだです。
-選ぶ余地がある 12 のケースだけを実装の前に相談して合意し、対応、実装方針、仕様どおりと見立てたケースは、合意を待たずに実装しました。
+選ぶ余地がある 13 のケースだけを実装の前に相談して合意し、対応、実装方針、仕様どおりと見立てたケースは、合意を待たずに実装しました。
 
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、人が、ログアウトの機能を実験的な機能にする意義が分からないと気になる点を返した。ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./cli-features/feature-placement/) で人が選んだ案 A に合わせて、4 つの機能を拡張機能にし、処理を `packages/experimental` から各機能のディレクトリへ移した。関数ごとの意図は、変更メモ `apps/map/changes/logout-profiles.md` にある。

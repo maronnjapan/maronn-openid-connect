@@ -1,12 +1,10 @@
 ---
 title: RP-Initiated Logout
-description: RP からの遷移で OP のブラウザセッションを終了する OpenID Connect RP-Initiated Logout 1.0 の試験実装。
+description: RP からの遷移で OP のブラウザセッションを終了する OpenID Connect RP-Initiated Logout 1.0 の設定と使い方。
 ---
 
-:::caution[Experimental]
-この機能は**試験実装**です。API・設定・生成コードの構造は予告なく変更されることがあります。
-`@maronn-openid-connect/experimental` のバージョンを固定して使ってください。詳細は [Experimental機能とは](../) を参照してください。
-:::
+この機能は既定では無効です。
+`--enable rp-initiated-logout` で、CLI が実装を `features/rp-initiated-logout/`（Next.js は `_oidc-provider/features/rp-initiated-logout/`）に生成します。
 
 ## 概要
 
@@ -55,7 +53,7 @@ Set-Cookie: session_id=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0
 
 ```bash
 maronn-oidc generate hono --enable rp-initiated-logout
-pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add hono @maronn-openid-connect/core
 ```
 
 有効にすると、`/logout`（GET / POST）と確認画面の承認先 `/logout/approve`（POST）が生成され、discovery に `end_session_endpoint` が公表されます。
@@ -86,6 +84,9 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 
 | ファイル | 内容 |
 |---|---|
+| `features/rp-initiated-logout/end-session-request.ts` | end_session リクエストのパラメーターを読む `parseEndSessionRequest()` と、ヒントの payload から期待 `aud` を取り出す `extractIdTokenHintAudience()` |
+| `features/rp-initiated-logout/decision.ts` | 確認画面を出すかと、ヒントで確かめたクライアントを決める `decideLogoutFlow()` |
+| `features/rp-initiated-logout/redirect.ts` | 登録値と完全一致した `post_logout_redirect_uri` に `state` を付けて返す `resolvePostLogoutRedirect()` |
 | `features/rp-initiated-logout/endpoints/logout/steps/` | `processEndSessionRequest()`（end_session リクエストの検証と、確認画面を出すか直接ログアウトするかの判断）・`approveLogout()`（確認後のセッション破棄）。Response は作らない |
 | `features/rp-initiated-logout/endpoints/logout/page.tsx` | `GET\|POST /logout` と `POST /logout/approve` のルート。確認画面・完了画面の描画、RP へのリダイレクト、Cookie の付与（UI カスタマイズはここ） |
 | `features/rp-initiated-logout/config.ts` | クライアントメタデータ `postLogoutRedirectUris` の型（`RegisteredClient` の拡張） |
@@ -96,7 +97,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/rp-initiated-logout/redirect-script.ts` | `logoutNotificationPage` が戻り先へ移るためのスクリプト |
 | `features/rp-initiated-logout/feature.ts` | `/logout` のルートと `end_session_endpoint` メタデータ |
 
-Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logout)/logout/approve/route.ts` がエンドポイントで（描画は `logout/screens.ts`）、メタデータの型と Cookie のヘルパーは `_oidc-provider/features/rp-initiated-logout/` にあります。
+Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logout)/logout/approve/route.ts` がエンドポイントで（描画は `logout/screens.ts`）、判定の関数（`end-session-request.ts`、`decision.ts`、`redirect.ts`）、ステップ、メタデータの型、Cookie のヘルパーは `_oidc-provider/features/rp-initiated-logout/` にあります。
 
 ログアウトしたセッションは、共通の `session-end.ts` の `endBrowserSession()` が削除し、ほかの機能（`session.ended` を持つ機能）に渡します。
 機能がフロントチャネルのログアウトの URI を返したときは、リダイレクトと完了画面の代わりに `logoutNotificationPage` が出ます。
@@ -128,16 +129,17 @@ core の `validateIdTokenHint` が `exp` 超過を拒否するためで、確認
 
 ## API 利用例
 
-生成コードが使う判定ロジックは、HTTP にもストアにも触れない純関数として公開されています。
+生成コードが使う判定ロジックは、HTTP にもストアにも触れない純関数として、生成された `features/rp-initiated-logout/` にあります。
 ルートを書き換えるときも、この関数群に判定を寄せたまま入出力だけ差し替えられます。
+生成先を `./oidc-provider` とした例です。
 
 ```typescript
 import {
   parseEndSessionRequest,
   extractIdTokenHintAudience,
-  decideLogoutFlow,
-  resolvePostLogoutRedirect,
-} from '@maronn-openid-connect/experimental/rp-initiated-logout';
+} from './oidc-provider/features/rp-initiated-logout/end-session-request.js';
+import { decideLogoutFlow } from './oidc-provider/features/rp-initiated-logout/decision.js';
+import { resolvePostLogoutRedirect } from './oidc-provider/features/rp-initiated-logout/redirect.js';
 
 const request = parseEndSessionRequest(new URL(req.url).searchParams);
 const expectedAudience =

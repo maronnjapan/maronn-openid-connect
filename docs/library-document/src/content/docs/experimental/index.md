@@ -68,15 +68,11 @@ pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
 | `device-authorization-grant` | Device Authorization Grant | RFC 8628 | [Device Authorization Grant](./device-authorization-grant/) |
 | `id-jag` | Cross-App Access / Identity Assertion Authorization Grant | draft-ietf-oauth-identity-assertion-authz-grant-04 | [Cross-App Access / ID-JAG](./id-jag/) |
 | `wag-draft-02` | Workload Authorization Grant の認可サーバーの役割 | draft-carleton-workload-authz-grant-02（個人ドラフトの第 2 版） | [Workload Authorization Grant（draft-02）](./wag-draft-02/) |
-| `rp-initiated-logout` | RP-Initiated Logout（end_session_endpoint） | RP-Initiated Logout 1.0 (OpenID Foundation Final) | [RP-Initiated Logout](./rp-initiated-logout/) |
-| `backchannel-logout` | Back-Channel Logout（ログアウトトークンで RP にログアウトを知らせる。`rp-initiated-logout` が要る） | Back-Channel Logout 1.0 (OpenID Foundation Final) | [Back-Channel Logout](./backchannel-logout/) |
-| `frontchannel-logout` | Front-Channel Logout（ログアウトの画面の iframe で RP にログアウトを知らせる。`rp-initiated-logout` が要る） | Front-Channel Logout 1.0 (OpenID Foundation Final) | [Front-Channel Logout](./frontchannel-logout/) |
-| `session-management` | Session Management（RP が iframe で OP のセッションの変化を知る。`rp-initiated-logout` が要る） | Session Management 1.0 (OpenID Foundation Final) | [Session Management](./session-management/) |
 
 ## 移行方法
 
-PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。
-旧版の `@maronn-openid-connect/experimental` で提供していた `/par`、`/jarm`、`/jwt-introspection-response`、`/dynamic-client-registration`、`/ciba` の公開を終了しました。旧版の生成物や直接の import がある場合は、移行が済むまで使用中のバージョンを固定してください。新しい CLI で同じ機能を別のディレクトリに生成し、設定と独自の変更を移してから切り替えてください。
+[PAR](../guides/par/)、[JARM](../guides/jarm/)、[署名付きイントロスペクション応答](../guides/jwt-introspection-response/)、[動的クライアント登録](../guides/dynamic-client-registration/)、[CIBA](../guides/ciba/)、[RP-Initiated Logout](../guides/rp-initiated-logout/)、[Back-Channel Logout](../guides/backchannel-logout/)、[Front-Channel Logout](../guides/frontchannel-logout/)、[Session Management](../guides/session-management/) は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。
+旧版の `@maronn-openid-connect/experimental` で提供していた `/par`、`/jarm`、`/jwt-introspection-response`、`/dynamic-client-registration`、`/ciba`、`/rp-initiated-logout` の公開を終了しました。旧版の生成物や直接の import がある場合は、移行が済むまで使用中のバージョンを固定してください。新しい CLI で同じ機能を別のディレクトリに生成し、設定と独自の変更を移してから切り替えてください。
 
 ## 問題の報告
 

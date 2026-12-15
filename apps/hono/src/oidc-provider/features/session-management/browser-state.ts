@@ -1,9 +1,8 @@
 /**
- * EXPERIMENTAL — the browser state of OpenID Connect Session Management 1.0
- * (§3.2): the value the check_session_iframe reads from a cookie and
- * recomputes session_state with, and the session_state a successful
- * authorization response carries (the session.authorizationResponse hook of
- * feature.ts).
+ * The browser state of OpenID Connect Session Management 1.0 (§3.2): the value
+ * the check_session_iframe reads from a cookie and recomputes session_state
+ * with, and the session_state a successful authorization response carries (the
+ * session.authorizationResponse hook of feature.ts).
  *
  * The cookie is not HttpOnly, since the script of the iframe reads it, and is
  * SameSite=None and Secure, since the iframe sits in the page of a client on
@@ -17,7 +16,7 @@
  * cookie (§5.1: it then answers "error").
  */
 import { generateRandomString } from '@maronn-openid-connect/core';
-import { computeSessionState, originOf } from '@maronn-openid-connect/experimental/session-management';
+import { computeSessionState, originOf } from './session-state.js';
 import type { AuthorizationResponseExtras, SessionAuthorizationResponseInput, SessionEndedResult } from '../feature.js';
 
 /** The name of the cookie of the browser state; the script of the check_session_iframe reads it. */

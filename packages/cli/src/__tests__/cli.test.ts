@@ -40,6 +40,33 @@ describe('run', () => {
     expect(log.mock.calls.flat().join('\n')).not.toContain('@maronn-openid-connect/experimental');
   });
 
+  // RP-Initiated Logout 1.0, Back-Channel Logout 1.0, Front-Channel Logout 1.0 and Session Management 1.0:
+  // their helpers are generated into their feature directories, so no output imports the experimental package.
+  it('should generate the logout features and their helpers locally across frameworks', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    for (const framework of ['hono', 'express', 'fastify', 'nextjs']) {
+      const dir = join(testDir, framework);
+      run(['generate', framework, '--enable', 'rp-initiated-logout,backchannel-logout,frontchannel-logout,session-management', '-o', dir]);
+      const root = framework === 'nextjs' ? join(dir, '_oidc-provider') : dir;
+      for (const path of [
+        'rp-initiated-logout/end-session-request',
+        'rp-initiated-logout/decision',
+        'rp-initiated-logout/redirect',
+        'backchannel-logout/logout-token-claims',
+        'backchannel-logout/logout-request',
+        'frontchannel-logout/logout-uri',
+        'session-management/session-state',
+      ]) {
+        expect(existsSync(join(root, 'features', path + '.ts')), path).toBe(true);
+      }
+      expect(unexpectedDependencies(dir)).toEqual([]);
+    }
+    const output = log.mock.calls.flat().join('\n');
+    expect(output).not.toContain('@maronn-openid-connect/experimental');
+    expect(output).not.toContain('Experimental features enabled');
+    expect(output).toContain('Extension features enabled: rp-initiated-logout, backchannel-logout, frontchannel-logout, session-management');
+  });
+
   it('should apply --fapi2 to the ordinary provider without adding a feature or a second implementation', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     for (const framework of ['hono', 'express', 'fastify', 'nextjs']) {
@@ -130,7 +157,7 @@ describe('run', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     run(['generate', 'hono', '-o', join(testDir, 'unused'), '--disable', 'unknown-feature']);
     expect(consoleSpy).toHaveBeenCalledWith(
-      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): token-exchange, device-authorization-grant, id-jag, wag-draft-02, rp-initiated-logout, backchannel-logout, frontchannel-logout, session-management. Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration',
+      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): token-exchange, device-authorization-grant, id-jag, wag-draft-02. Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration, rp-initiated-logout, backchannel-logout, frontchannel-logout, session-management',
     );
     expect(process.exitCode).toBe(1);
     vi.restoreAllMocks();
@@ -899,7 +926,7 @@ describe('run', () => {
     });
 
     it('should add the experimental package once for several experimental features', () => {
-      expect(guidanceOf(['hono', '--enable', 'par,id-jag', '--enable', 'rp-initiated-logout'])).toContain(
+      expect(guidanceOf(['hono', '--enable', 'token-exchange,id-jag', '--enable', 'device-authorization-grant'])).toContain(
         'Install dependencies: pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental\n',
       );
     });
@@ -973,7 +1000,7 @@ describe('run', () => {
     });
 
     it('should list dpop among the extension features', () => {
-      expect(helpText()).toContain('Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration');
+      expect(helpText()).toContain('Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration, rp-initiated-logout, backchannel-logout, frontchannel-logout, session-management\n');
     });
 
     // schema.sql and keys.ts carry the Sign in with Google records for every feature set.

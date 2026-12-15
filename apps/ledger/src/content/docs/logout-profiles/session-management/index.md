@@ -1,6 +1,6 @@
 ---
 title: "check_session_iframe と session_state を出す"
-description: 実験的な機能 session-management が、成功の認可レスポンスに session_state とブラウザ状態の Cookie を付け、check_session_iframe のページと送り主のオリジンを確かめるルートを持ち、ログアウトでブラウザ状態の Cookie を上書きし、ディスカバリに check_session_iframe を載せるようにした実装。
+description: 拡張機能 session-management が、成功の認可レスポンスに session_state とブラウザ状態の Cookie を付け、check_session_iframe のページと送り主のオリジンを確かめるルートを持ち、ログアウトでブラウザ状態の Cookie を上書きし、ディスカバリに check_session_iframe を載せるようにした実装。
 status: implemented
 focus: [ response, check, discovery, endSession ]
 prs: [320]
@@ -59,12 +59,13 @@ OP の振る舞いは、4 つのケースで決めました。
 以下の `apps/hono/src/oidc-provider/` のファイルは、Next.js の雛形の `apps/nextjs/src/app/_oidc-provider/` の下の同じ場所にも、同じ内容で置きました。
 違うのは、check_session_iframe のルートの置き場所だけです（下の「check_session_iframe を、2 つのステップを持つエンドポイントにした」）。
 
-### session_state を計算する純関数を packages/experimental に置いた
+### session_state を計算する純関数を session-state.ts に置いた
 
 `session_state` の式は、この対応の最初のコミットで `packages/experimental` に置き、テストも書きました。
-機能のコードは、`@maronn-openid-connect/experimental/session-management` から読みます。
+その後、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../cli-features/feature-placement/) で人が選んだ案 A に合わせて、コードとテストを変えずに、機能のディレクトリの `session-state.ts` へ移しました。
+機能のコードは、同じディレクトリの `session-state.ts` から読みます。
 
-```ts title="packages/experimental/src/session-management/session-state.ts（computeSessionState と originOf）"
+```ts title="apps/hono/src/oidc-provider/features/session-management/session-state.ts（computeSessionState と originOf）"
 /**
  * `session_state` を返す。
  *
@@ -130,7 +131,7 @@ SHA-256 は、標準の Web Crypto API（`crypto.subtle.digest()`）で計算し
 ブラウザの `postMessage` で iframe に届く `e.origin` も、既定のポートを省いた形なので、サーバーと iframe の計算が揃います。
 `http` と `https` 以外のスキームや解析できない URI では、`null` を返します。
 
-純関数にしたのは、ほかの実験的な機能と同じく、フレームワークに依らない式を一か所に置いてテストするためです。
+純関数にしたのは、フレームワークに依らない式を一か所に置いてテストするためです。
 iframe のスクリプトは、この関数を import できないので、同じ式を ES5 で書き直しました（下の「iframe のスクリプトを ES5 で書き、SHA-256 を埋め込んだ」）。
 両方が同じ値を出すことは、`check-session-iframe.test.ts` で、スクリプトの `sha256Hex()` の値と `computeSessionState()` の値を比べて確かめています。
 
@@ -144,18 +145,14 @@ import { overwriteBrowserState, sessionStateResponseOf } from './browser-state.j
 import { checkSessionPage } from './endpoints/check-session/page.js';
 
 /**
- * EXPERIMENTAL — OpenID Connect Session Management 1.0: a successful
- * authorization response of a browser session carries session_state and
- * sets the browser state cookie (browser-state.ts). GET /session/check is the
- * check_session_iframe an RP embeds, and GET /session/check/origin tells its
- * script whether a message came from the origin of a redirect_uri of the
- * client. When the end session endpoint of rp-initiated-logout ends a
- * session, the browser state cookie is overwritten, so the iframe answers
- * "changed". The feature puts no sid into the ID Tokens and records no
- * client: it reads neither.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
- * may change in a breaking way between releases.
+ * OpenID Connect Session Management 1.0: a successful authorization response of
+ * a browser session carries session_state and sets the browser state cookie
+ * (browser-state.ts). GET /session/check is the check_session_iframe an RP
+ * embeds, and GET /session/check/origin tells its script whether a message came
+ * from the origin of a redirect_uri of the client. When the end session
+ * endpoint of rp-initiated-logout ends a session, the browser state cookie is
+ * overwritten, so the iframe answers "changed". The feature puts no sid into
+ * the ID Tokens and records no client: it reads neither.
  */
 export const sessionManagement = defineFeature({
   id: 'session-management',
@@ -191,7 +188,7 @@ Next.js のルートは、ファイルの置き場所で決まるからです。
 
 ```ts title="apps/hono/src/oidc-provider/features/session-management/browser-state.ts（ファイルの先頭の説明を除く）"
 import { generateRandomString } from '@maronn-openid-connect/core';
-import { computeSessionState, originOf } from '@maronn-openid-connect/experimental/session-management';
+import { computeSessionState, originOf } from './session-state.js';
 import type { AuthorizationResponseExtras, SessionAuthorizationResponseInput, SessionEndedResult } from '../feature.js';
 
 /** The name of the cookie of the browser state; the script of the check_session_iframe reads it. */
@@ -500,7 +497,7 @@ import の境界の lint（`lint-import-boundaries`）が、Hono のパイプラ
 
 `endBrowserSession()` は、ストアにセッションが見つからないときは機能を呼びません。
 そのため、ストアでセッションの期限が切れた後のログアウトでは、ブラウザ状態の Cookie は書き換わりません。
-この限りは、ケース [OP のブラウザ状態の置き場所](./browser-state-cookie/) の「比べた案」の後と、ライブラリのドキュメント（`docs/library-document/src/content/docs/experimental/session-management.md`）に書きました。
+この限りは、ケース [OP のブラウザ状態の置き場所](./browser-state-cookie/) の「比べた案」の後と、ライブラリのドキュメント（`docs/library-document/src/content/docs/guides/session-management.md`）に書きました。
 
 ### check_session_iframe を、2 つのステップを持つエンドポイントにした
 
@@ -516,7 +513,7 @@ import { defineEndpoint } from '../../../../endpoints/step.js';
  * GET `/session/check` はページを返し、GET `/session/check/origin` は、オリジンが一致すれば 204 を、一致しなければ 403 を返す。
  * どちらの応答も保存させない（`Cache-Control: no-store`）。
  *
- * 実験的な機能なので、`--enable session-management` を付けて生成したときだけ含まれる。
+ * `--enable session-management` を付けて生成したときだけ含まれる。
  *
  * @spec OpenID Connect Session Management 1.0 §3.2
  */
@@ -808,7 +805,7 @@ Cookie を読めないときに `error` を返すのは、ケース [OP のブ�
 - `tests/e2e/specs/session-management.spec.ts` を足しました。E2E のクライアントでログインし、コールバックの `session_state` とブラウザ状態の Cookie を確かめ、クライアントのページに埋め込んだ iframe が、ログアウトの前に `unchanged`、後に `changed`、ほかのオリジンのページに `error` を返すことを確かめます。ディスカバリに `check_session_iframe` が無い OP では、どのテストも飛ばします。
 - E2E の OP（`apps/hono` と `apps/nextjs`）は、すべての機能を有効にしているので、成功の認可レスポンスに `session_state` が付きます。応答のパラメーターの並びを確かめていた `implicit-flow.spec.ts`、`hybrid-flow.spec.ts`、`jarm.spec.ts` は、ディスカバリに `check_session_iframe` があるときだけ、`session_state` も並びに入れるようにしました。
 - `samples/hono-cloudflare/package.json` の `generate` に `--enable session-management` を足しました。tests/conformance のログアウトの計画は、このサンプルで走ります。
-- ライブラリのドキュメントに `experimental/session-management.md` を足しました。サードパーティの Cookie を拒むブラウザでは iframe が `error` を返すこと、本番では Back-Channel Logout を併用することを書きました。
+- ライブラリのドキュメントに `session-management.md` を足しました。最初は `experimental/` の下に置き、4 つの機能を拡張機能にしたときに `guides/` の下へ移しました。サードパーティの Cookie を拒むブラウザでは iframe が `error` を返すこと、本番では Back-Channel Logout を併用することを書きました。
 
 ## 検討事項
 
@@ -826,3 +823,4 @@ Cookie を読めないときに `error` を返すのは、ケース [OP のブ�
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../cli-features/feature-placement/) の案 A に合わせて、`computeSessionState()` と `originOf()` を `packages/experimental` からこの機能の `session-state.ts` へ移し、機能のコメントから実験的な機能だという断り書きを消した。振る舞いは変えていない。

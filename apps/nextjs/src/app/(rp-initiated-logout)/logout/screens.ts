@@ -1,5 +1,5 @@
 /**
- * EXPERIMENTAL — the RP-Initiated Logout screens (RP-Initiated Logout 1.0 §2).
+ * The RP-Initiated Logout screens (RP-Initiated Logout 1.0 §2).
  *
  * The Route Handlers next to this file hold no logic: the steps of
  * _oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/ report

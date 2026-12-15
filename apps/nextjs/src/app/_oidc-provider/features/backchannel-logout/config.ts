@@ -1,6 +1,6 @@
 /**
- * EXPERIMENTAL — the settings of Back-Channel Logout and its client metadata,
- * added to RegisteredClient (config.ts).
+ * The settings of Back-Channel Logout and its client metadata, added to
+ * RegisteredClient (config.ts).
  *
  * Read by the signing of the Logout Tokens (logout-token.ts) and their
  * delivery (delivery.ts):
@@ -28,7 +28,7 @@ export const backchannelLogoutConfig = shared('backchannelLogoutConfig', () => (
 declare module '../../config' {
   interface RegisteredClient {
     /**
-     * EXPERIMENTAL (backchannel-logout): the backchannel_logout_uri client
+     * EXTENSION (backchannel-logout): the backchannel_logout_uri client
      * metadata (Back-Channel Logout 1.0 §2.2). When the logout endpoint ends a
      * browser session the client logged into, the OP POSTs a Logout Token
      * here. It is sent only to an https URL of a public host, the rule of a
@@ -42,7 +42,7 @@ declare module '../../config' {
      */
     backchannelLogoutUri?: string;
     /**
-     * EXPERIMENTAL (backchannel-logout): the
+     * EXTENSION (backchannel-logout): the
      * backchannel_logout_session_required client metadata (Back-Channel
      * Logout 1.0 §2.2): true when the client needs the sid claim in its
      * Logout Tokens. The OP puts sid into every Logout Token and every ID

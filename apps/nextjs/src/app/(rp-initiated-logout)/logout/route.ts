@@ -1,10 +1,7 @@
 /**
- * EXPERIMENTAL — end_session_endpoint (OpenID Connect RP-Initiated Logout 1.0).
+ * end_session_endpoint (OpenID Connect RP-Initiated Logout 1.0).
  *
  * Generated because the OP was created with `--enable rp-initiated-logout`.
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it may change in a
- * breaking way between releases. Do not build production code on it without
- * pinning the version.
  *
  * The RP sends the user agent here (GET or POST, §2 MUST) to end the OP browser
  * session. A request whose id_token_hint verifies against this OP's keys AND

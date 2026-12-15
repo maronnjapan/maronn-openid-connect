@@ -1,9 +1,8 @@
 /**
  * OpenID Connect Back-Channel Logout 1.0 — ログアウトトークンの claim。
  *
- * Experimental: このモジュールの API は安定していない。破壊的変更があり得る。
- *
- * §2.4 が定めるログアウトトークンの claim の組み立てだけを持つ純関数群で、署名と送信は生成コード側の責務である。
+ * §2.4 が定めるログアウトトークンの claim の組み立てだけを持つ。
+ * ログアウトトークンは logout-token.ts で署名され、delivery.ts で RP に送られる。
  */
 
 /** ログアウトトークンであることを示す `events` のメンバーの名前（Back-Channel Logout 1.0 §2.4）。 */
@@ -72,28 +71,4 @@ export function buildLogoutTokenClaims(options: {
     ...(subject === undefined ? {} : { sub: subject }),
     ...(sessionId === undefined ? {} : { sid: sessionId }),
   };
-}
-
-/**
- * Back-Channel Logout Request の本文を返す。
- *
- * `application/x-www-form-urlencoded` で送る本文で、`logout_token` パラメーターにログアウトトークンを入れる（Back-Channel Logout 1.0 §2.5）。
- *
- * @param logoutToken 署名したログアウトトークン
- * @spec OIDC Back-Channel Logout 1.0 §2.5
- */
-export function buildLogoutRequestBody(logoutToken: string): string {
-  return new URLSearchParams({ logout_token: logoutToken }).toString();
-}
-
-/**
- * RP の応答の状態コードが、ログアウトの成功を示すかを返す。
- *
- * Back-Channel Logout 1.0 §2.8 は、成功した RP に 200 を求め、本文のない 200 の代わりに 204 を返すフレームワークがあるので、OP は 204 も成功として扱うべきだとしている。
- *
- * @param status RP の応答の状態コード
- * @spec OIDC Back-Channel Logout 1.0 §2.8
- */
-export function isSuccessfulLogoutResponse(status: number): boolean {
-  return status === 200 || status === 204;
 }

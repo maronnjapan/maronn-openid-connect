@@ -3,15 +3,12 @@ import './config.js';
 import { notifyBackchannelLogout } from './delivery.js';
 
 /**
- * EXPERIMENTAL — OpenID Connect Back-Channel Logout 1.0: when the end session
- * endpoint of rp-initiated-logout ends a browser session, the OP POSTs a
- * Logout Token to the backchannel_logout_uri of every client that logged in
- * with that session (delivery.ts). The ID Tokens of a browser session carry
- * the sid the Logout Tokens carry. Settings and the client metadata are in
- * config.ts. The feature serves no endpoint of its own.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
- * may change in a breaking way between releases.
+ * OpenID Connect Back-Channel Logout 1.0: when the end session endpoint of
+ * rp-initiated-logout ends a browser session, the OP POSTs a Logout Token to
+ * the backchannel_logout_uri of every client that logged in with that session
+ * (delivery.ts). The ID Tokens of a browser session carry the sid the Logout
+ * Tokens carry. Settings and the client metadata are in config.ts. The feature
+ * serves no endpoint of its own.
  */
 export const backchannelLogout = defineFeature({
   id: 'backchannel-logout',

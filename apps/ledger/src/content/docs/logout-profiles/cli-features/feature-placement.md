@@ -1,7 +1,7 @@
 ---
 title: "ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる"
 description: CLI で生成する OP に、RP-Initiated Logout、Back-Channel Logout、Front-Channel Logout、Session Management の処理をどこから入れ、既定で生成するかを決めるケース。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - OIDC RP-Initiated Logout 1.0 §1
@@ -9,7 +9,17 @@ specs:
   - OIDC Front-Channel Logout 1.0 §1
   - OIDC Back-Channel Logout 1.0 §1
 focus: [ discovery, check, frontchannel, backchannel ]
+tests:
+  - 'packages/cli/src/__tests__/features.test.ts › EXTENSION_FEATURES › should list the extension features in a stable order'
+  - 'packages/cli/src/__tests__/features.test.ts › EXPERIMENTAL_FEATURES › should list the experimental features in a stable order'
+  - 'packages/cli/src/__tests__/features.test.ts › DEFAULT_FEATURES › should enable every stable feature and disable every optional feature by default'
+  - 'packages/cli/src/__tests__/features.test.ts › resolveFeatures › enable › should enable every experimental and extension feature named in enable'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › should generate the logout features and their helpers locally across frameworks'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › should error on an unknown feature name'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › --help › should list dpop among the extension features'
+  - 'packages/cli/src/__tests__/explain.test.ts › buildOpMap › should say which flag turns each feature on or off and which endpoints it adds'
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -21,8 +31,11 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 ## 判断してほしいこと
 
 このケースは、2026-12-15 に会話で尋ね、人が案 A を選びました。
-`rp-initiated-logout` も含めた 4 つの機能の処理を各機能のディレクトリへ移し、4 つとも、`--enable` で選んだときだけ生成する extension の段にする案です。
+`rp-initiated-logout` も含めた 4 つの機能の処理を各機能のディレクトリへ移し、4 つとも、`--enable` で選んだときだけ生成する extension の段にする案で、そのとおりに実装しました。
 このケースで、人に判断してほしいことは残っていません。
+
+移した先のファイルの名前と分け方は、合意したときのこの記録に書いていなかったので、実装で決めました。
+決めた名前と、それでよいかの問いは、[親の実装方針](../) にあります。
 
 ## いま見ているところ
 
@@ -34,17 +47,26 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 実装した時点では、4 つの機能はどれも experimental の段で、`packages` に `@maronn-openid-connect/experimental` を挙げていました。
 人が会話で、experimental にする意義が分からず、全部 apps の features に含めればよいのではないかと返したので、このケースを足しました。
 
-機能をいくつに分け、どの機能を前提にするかは、ケース [ログアウトのプロファイルごとに機能を分ける](./feature-split/) が決めています。
+機能をいくつに分け、どの機能を前提にするかは、ケース [ログアウトのプロファイルごとに機能を分ける](../feature-split/) が決めています。
 このケースは、その分け方を変えず、分けた機能の処理の置き場所と、既定で生成するかだけを決めます。
 
 ## したこと
 
-人が選んだ案 A を、次のとおり実装します。
+人が選んだ案 A を、次のとおり実装しました。
+コードは、[親の実装方針](../) の「4 つの機能の処理を各機能のディレクトリへ移した」と「registry に 3 つの拡張機能を足した」にあります。
 
-- `packages/experimental/src/` の 4 つのディレクトリ（`rp-initiated-logout`、`backchannel-logout`、`frontchannel-logout`、`session-management`）の関数とテストを、Hono の `features/<機能名>/` と Next.js の `_oidc-provider/features/<機能名>/` へ移す。生成した OP は、ログアウトの機能のために `@maronn-openid-connect/experimental` を使わなくなる。
-- registry の 4 つの項目を、`tier: 'extension'`、`packages: []` にする。どの機能も、これまでどおり既定では生成されず、`--enable` で名指したときだけ生成される。前提の機能（`requires`）は変えない。
-- `@maronn-openid-connect/experimental` から、4 つの subpath を消す。`backchannel-logout`、`frontchannel-logout`、`session-management` の 3 つは、この対応で足してまだ公開していない subpath である。`rp-initiated-logout` は公開した subpath なので、消すことは、このパッケージを使う利用者にとって壊れる変更になる。移し方は、PR #314 で PAR などを移したときと同じく、changeset と README に書く。
-- ライブラリのドキュメントの 4 つのページを、Experimental の節からガイドの節へ移す。
+- `packages/experimental/src/` の 4 つのディレクトリ（`rp-initiated-logout`、`backchannel-logout`、`frontchannel-logout`、`session-management`）の関数とテストを、Hono の `apps/hono/src/oidc-provider/features/<機能名>/` と Next.js の `apps/nextjs/src/app/_oidc-provider/features/<機能名>/` へ移しました。関数の名前、引数、振る舞いは変えていません。移した先は次の 7 つのファイルで、それぞれの隣に同じ名前のテスト（`.test.ts`）を置きました。
+  - `rp-initiated-logout/end-session-request.ts`：`parseEndSessionRequest()`、`extractIdTokenHintAudience()`。移す前は `request.ts` でした。
+  - `rp-initiated-logout/decision.ts`：`decideLogoutFlow()`
+  - `rp-initiated-logout/redirect.ts`：`resolvePostLogoutRedirect()`
+  - `backchannel-logout/logout-token-claims.ts`：`buildLogoutTokenClaims()`、`LOGOUT_TOKEN_TYPE`、`BACKCHANNEL_LOGOUT_EVENT`
+  - `backchannel-logout/logout-request.ts`：`buildLogoutRequestBody()`、`isSuccessfulLogoutResponse()`。この 2 つのファイルは、移す前の `logout-token.ts` を分けたものです。
+  - `frontchannel-logout/logout-uri.ts`：`buildFrontChannelLogoutUri()`、`isRegistrableFrontChannelLogoutUri()`
+  - `session-management/session-state.ts`：`computeSessionState()`、`originOf()`
+- 関数を使う生成元のコードは、`@maronn-openid-connect/experimental/<機能名>` の import を、同じ機能のディレクトリのファイルの import に替えました。生成した OP は、ログアウトの機能のために `@maronn-openid-connect/experimental` を使いません。
+- `packages/cli/src/registry.ts` の 4 つの項目を、`tier: 'extension'`、`packages: []` にし、`rp-initiated-logout` を `EXPERIMENTAL_FEATURES` から `EXTENSION_FEATURES` へ移しました。どの機能も、これまでどおり既定では生成されず、`--enable` で名指したときだけ生成されます。前提の機能（`requires`）は変えていません。
+- `packages/experimental/package.json` の `exports` から 4 つの subpath を消し、`packages/experimental/src/` の 4 つのディレクトリを消しました。`backchannel-logout`、`frontchannel-logout`、`session-management` の 3 つは、この対応で足し、まだ公開していない subpath です。`rp-initiated-logout` は公開した subpath なので、消すことは、このパッケージを使う利用者にとって壊れる変更になります。PR #314 で PAR などを移したときと同じく、`.changeset/experimental-logout-profiles.md` に公開を終えたことと移し方を書き、`.changeset/cli-logout-profiles.md` に「ログアウトの 4 つの機能の置き場所」の項目を足しました。`packages/experimental/README.md` と、ライブラリのドキュメントの `experimental/index.md` の「移行方法」にも、4 つの機能を足しました。
+- ライブラリのドキュメントの 4 つのページを、`docs/library-document/src/content/docs/experimental/` から `guides/` へ移し、サイドバーで Guides の節に並べました。`/experimental/rp-initiated-logout/` から `guides/rp-initiated-logout/` へのリダイレクトも足しました。
 
 ## 根拠
 
@@ -125,9 +147,15 @@ OP がこの仕様を持つかは、OP を作る人が選べます。
 
 ## 確かめ方
 
-CLI のテスト（`packages/cli/src/__tests__/features.test.ts` と `cli.test.ts`）で、4 つの機能が extension の段に並び、既定では生成されず、`--enable` で名指したときだけ生成されることを確かめます。
-生成した OP の `package.json` と import に `@maronn-openid-connect/experimental` が入らないことも、CLI のテストで確かめます。
-移した関数のテストは、移した先の Hono と Next.js の各機能のディレクトリで走ります。
+先頭の `tests` 欄のテストで、次のことを確かめています。
+
+- `packages/cli/src/__tests__/features.test.ts`：`EXTENSION_FEATURES` が 4 つの機能を `dynamic-client-registration` の後に並べ、`EXPERIMENTAL_FEATURES` が 4 つの機能を含まないことを確かめます。`DEFAULT_FEATURES` で 4 つの機能が `false` であること（既定では生成されないこと）と、`resolveFeatures()` が `--enable` で名指した 4 つの機能を `true` にすることも確かめます。
+- `packages/cli/src/__tests__/cli.test.ts` の「should generate the logout features and their helpers locally across frameworks」：Hono、Express、Fastify、Next.js のそれぞれで 4 つの機能を有効にして生成し、移した 7 つのファイルが `features/` の下に生成されることと、生成した TypeScript のファイル（`.ts` と `.tsx`）のどれも `@maronn-openid-connect/experimental` を含まず、テストのファイルも生成されないことを確かめます。生成の出力が `@maronn-openid-connect/experimental` を名指さず、4 つの機能を「Extension features enabled」として並べることも確かめます。
+- 同じ `cli.test.ts` の、知らない機能のエラーと `--help` のテスト：利用者に示す一覧で、4 つの機能が拡張機能の側に並ぶことを確かめます。
+- `packages/cli/src/__tests__/explain.test.ts`：`explain` の地図で、`rp-initiated-logout` が `--enable rp-initiated-logout` で有効になる拡張機能で、`packages` が空であることを確かめます。
+
+移した 7 つのファイルのテストは、describe と it の名前を変えずに、Hono と Next.js の各機能のディレクトリへ移しました。
+移した後に、Hono と Next.js で 7 つのファイルを走らせ、それぞれ 52 のテストが通りました。
 
 OIDF Conformance Suite には、処理の置き場所や CLI の段を確かめる検査はありません。
 OP の振る舞いは変えないので、[ログアウトの認定計画を手元と CI で走らせる実装方針](../../conformance/) の 4 つの認定計画が、移した後も同じ結果になることを確かめます。
@@ -139,3 +167,4 @@ OP の振る舞いは変えないので、[ログアウトの認定計画を手�
 ## 経緯
 
 - PR #320 で、記録を足した。
+- PR #320 で、人が選んだ案 A のとおりに、4 つの機能の処理を `packages/experimental` から各機能のディレクトリへ移し、4 つの機能を拡張機能にして実装した。関数ごとの意図は、変更メモ `apps/map/changes/logout-profiles.md` にある。

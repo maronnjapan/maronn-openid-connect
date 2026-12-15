@@ -1,6 +1,6 @@
 /**
- * EXPERIMENTAL — the client metadata of Front-Channel Logout 1.0, added to
- * RegisteredClient (config.ts).
+ * The client metadata of Front-Channel Logout 1.0, added to RegisteredClient
+ * (config.ts).
  *
  * The feature has no setting of its own. A client registers the URI the
  * logout page opens in an iframe in frontchannelLogoutUri below, or as
@@ -13,7 +13,7 @@ export {};
 declare module '../../config.js' {
   interface RegisteredClient {
     /**
-     * EXPERIMENTAL (frontchannel-logout): the frontchannel_logout_uri client
+     * EXTENSION (frontchannel-logout): the frontchannel_logout_uri client
      * metadata (Front-Channel Logout 1.0 §2). When the logout endpoint ends a
      * browser session the client logged into, the logout page opens this URI
      * in a hidden iframe, with the iss and sid query parameters added to the
@@ -29,7 +29,7 @@ declare module '../../config.js' {
      */
     frontchannelLogoutUri?: string;
     /**
-     * EXPERIMENTAL (frontchannel-logout): the
+     * EXTENSION (frontchannel-logout): the
      * frontchannel_logout_session_required client metadata (Front-Channel
      * Logout 1.0 §2): true when the client needs the iss and sid query
      * parameters on its logout URI. The OP adds both to every logout URI and

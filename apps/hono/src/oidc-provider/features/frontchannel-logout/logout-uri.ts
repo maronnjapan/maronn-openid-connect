@@ -1,7 +1,5 @@
 /**
  * OpenID Connect Front-Channel Logout 1.0 — iframe に描くログアウトの URI。
- *
- * Experimental: このモジュールの API は安定していない。破壊的変更があり得る。
  */
 
 /**

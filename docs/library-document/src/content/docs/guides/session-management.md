@@ -1,12 +1,10 @@
 ---
 title: Session Management
-description: RP が埋め込んだ iframe で、OP のブラウザセッションが変わったかを知る OpenID Connect Session Management 1.0 の試験実装。
+description: RP が埋め込んだ iframe で、OP のブラウザセッションが変わったかを知る OpenID Connect Session Management 1.0 の設定と使い方。
 ---
 
-:::caution[Experimental]
-この機能は**試験実装**です。API・設定・生成コードの構造は予告なく変更されることがあります。
-`@maronn-openid-connect/experimental` のバージョンを固定して使ってください。詳細は [Experimental機能とは](../) を参照してください。
-:::
+この機能は既定では無効です。
+`--enable session-management` で、CLI が実装を `features/session-management/`（Next.js は `_oidc-provider/features/session-management/` と route group の `(session-management)/`）に生成します。
 
 ## 概要
 
@@ -44,7 +42,7 @@ https://rp.example/callback?session_state=3f0c...e9a1.Xk2v...&code=...&state=...
 
 ```bash
 maronn-oidc generate hono --enable rp-initiated-logout --enable session-management
-pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add hono @maronn-openid-connect/core
 ```
 
 有効にすると、ディスカバリーに `check_session_iframe`（`<issuer>/session/check`）が出ます（§3.3）。
@@ -72,7 +70,7 @@ check_session_iframe は、RP のページに埋め込まれて、ほかのサ�
 
 redirect_uri のオリジンは、スキーム、ホスト、ポートです（`https://rp.example:8443` など）。
 `http` と `https` 以外のスキームの redirect_uri（オリジンを持たない）では、文字列 `null` をオリジンとして計算します。
-計算する関数 `computeSessionState()` と `originOf()` は、`@maronn-openid-connect/experimental/session-management` から import できます。
+計算する関数 `computeSessionState()` と `originOf()` は、生成された `features/session-management/session-state.ts`（Next.js は `_oidc-provider/features/session-management/session-state.ts`）にあります。
 
 ### ブラウザ状態の Cookie
 
@@ -124,6 +122,7 @@ Next.js では、`_oidc-provider/features/session-management/` に同じファ�
 | ファイル | 内容 |
 |---|---|
 | `feature.ts` | ルート、ディスカバリーのメタデータ、成功の応答に `session_state` と Cookie を足す `session.authorizationResponse` のフック、ログアウトで Cookie を上書きする `session.ended` のフック |
+| `session-state.ts` | `session_state` を計算する `computeSessionState()` と、redirect_uri のオリジンを求める `originOf()` |
 | `browser-state.ts` | ブラウザ状態の値（`browserStateOf()`）、Cookie（`buildBrowserStateCookie()`）、`session_state` を計算するフック（`sessionStateResponseOf()`）、上書きするフック（`overwriteBrowserState()`） |
 | `check-session-iframe.ts` | check_session_iframe のページの HTML と、ES5 のスクリプト |
 | `request.ts` | `GET /session/check/origin` のクエリから `client_id` と `origin` を取り出す `originCheckInputOf()` |

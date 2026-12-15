@@ -1,10 +1,10 @@
 /**
- * EXPERIMENTAL — the script of the logout page that opens the front-channel
- * logout URIs of the clients (OIDC Front-Channel Logout 1.0 §3) and then
- * returns to the post_logout_redirect_uri (RP-Initiated Logout 1.0 §3). The
- * Hono view (views.tsx) and the Next.js screen (screens.ts of the logout
- * route) put the same script into their page, and both logout endpoints pass
- * the redirect target through scriptRedirectTargetOf() before the page gets it.
+ * The script of the logout page that opens the front-channel logout URIs of the
+ * clients (OIDC Front-Channel Logout 1.0 §3) and then returns to the
+ * post_logout_redirect_uri (RP-Initiated Logout 1.0 §3). The Hono view
+ * (views.tsx) and the Next.js screen (screens.ts of the logout route) put the
+ * same script into their page, and both logout endpoints pass the redirect
+ * target through scriptRedirectTargetOf() before the page gets it.
  */
 
 /**

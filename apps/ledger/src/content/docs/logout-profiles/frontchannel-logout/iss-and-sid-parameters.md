@@ -11,9 +11,12 @@ tests:
   - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should return the logout URIs of the clients of the ended session, with iss and sid'
   - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should answer the logout endpoint with a page that opens the logout URI of the client of the session with iss and sid'
   - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should answer the logged-out page with the iframe when the logout has no redirect target'
-  - 'packages/experimental/src/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should add both iss and sid and keep the registered query'
-  - 'packages/experimental/src/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should return the registered URI unchanged without iss and sid'
-  - 'packages/experimental/src/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should refuse to add only one of iss and sid'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should add both iss and sid and keep the registered query'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should add both iss and sid and keep the registered query'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should return the registered URI unchanged without iss and sid'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should return the registered URI unchanged without iss and sid'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should refuse to add only one of iss and sid'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should refuse to add only one of iss and sid'
   - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/logout-uris.test.ts › frontchannelLogoutUrisOf › should add iss and sid and keep the registered query for a client that %s'
   - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should return the logout URIs of the clients of the ended session, with iss and sid'
 conformance:
@@ -45,7 +48,7 @@ RP のログアウトの URI を iframe に開くときに、`iss` と `sid` の
 
 図の「RP の frontchannel_logout_uri を iframe で開く」の箱の中の、iframe の `src` にする URI を組み立てるところです。
 親の実装方針の「セッションを終えたときに、iframe で開く URI を返す」で示した `frontchannelLogoutUrisOf()` から出てきた検討です。
-この関数は、セッションにログインしたクライアントの `frontchannel_logout_uri` を読み、`packages/experimental` の `buildFrontChannelLogoutUri()` で、iframe で開く URI にします。
+この関数は、セッションにログインしたクライアントの `frontchannel_logout_uri` を読み、同じ機能の `logout-uri.ts` の `buildFrontChannelLogoutUri()` で、iframe で開く URI にします。
 `buildFrontChannelLogoutUri()` は、`issuer` と `sessionId` を渡せば、登録されたクエリを残したまま `iss` と `sid` を足します。
 どちらも渡さなければ登録された URI をそのまま返し、片方だけを渡すと `TypeError` を投げます。
 `frontchannelLogoutUrisOf()` は、`issuer` に設定の `issuer` を、`sessionId` に base の `endBrowserSession()` が渡す `sid` を、いつも渡します。
@@ -176,7 +179,7 @@ iframe で開く URI には、クライアントが `frontchannel_logout_session
 
 - `frontchannel-logout/logout-uris.test.ts` の `frontchannelLogoutUrisOf`：`frontchannel_logout_session_required` を `true` で登録したクライアント、`false` で登録したクライアント、登録しなかったクライアントのどれにも、登録されたクエリ（`tenant=a`）を残したまま、`iss` に設定の `issuer` を、`sid` に渡した `sid` を足すことを確かめます。Hono と Next.js の両方にあります。
 - `frontchannel-logout/feature.test.ts` の `frontchannelLogout`：`session.ended` のフックが、`endBrowserSession()` と同じ形の入力から、`iss` と `sid` を足した URI を返すことを確かめます（Hono と Next.js）。Hono では、ログアウトのエンドポイントにリクエストを送り、画面の iframe の URI の `sid` が、そのセッションのセッション ID から `sessionIdClaimOf()` で計算した値（同じセッションの ID Token の `sid`）と同じであることも確かめます。
-- `packages/experimental/src/frontchannel-logout/logout-uri.test.ts` の `buildFrontChannelLogoutUri`：`iss` と `sid` を渡すと登録されたクエリを残したまま両方を足すこと、どちらも渡さないと登録された URI をそのまま返すこと、片方だけを渡すと `TypeError` を投げることを確かめます。
+- `frontchannel-logout/logout-uri.test.ts` の `buildFrontChannelLogoutUri`：`iss` と `sid` を渡すと登録されたクエリを残したまま両方を足すこと、どちらも渡さないと登録された URI をそのまま返すこと、片方だけを渡すと `TypeError` を投げることを確かめます。Hono と Next.js の両方にあります。
 
 この記録を書くときに、これらのテストを走らせ、通ることを確かめました。
 
@@ -196,3 +199,4 @@ CI では、まだ走らせていません。
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、`buildFrontChannelLogoutUri()` を `packages/experimental` から同じ機能の `logout-uri.ts` へ移したので、その場所と、テストの場所（`tests` 欄と「確かめ方」）を書き換えた。振る舞いは変えていない。

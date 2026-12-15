@@ -1,6 +1,6 @@
 /**
- * EXPERIMENTAL — the client metadata of RP-Initiated Logout 1.0, added to
- * RegisteredClient (config.ts).
+ * The client metadata of RP-Initiated Logout 1.0, added to RegisteredClient
+ * (config.ts).
  *
  * The feature has no setting of its own. A client lists the
  * post_logout_redirect_uri values it may send in postLogoutRedirectUris
@@ -16,7 +16,7 @@ export {};
 declare module '../../config' {
   interface RegisteredClient {
     /**
-     * EXPERIMENTAL (rp-initiated-logout): the post_logout_redirect_uris client
+     * EXTENSION (rp-initiated-logout): the post_logout_redirect_uris client
      * metadata (RP-Initiated Logout 1.0 §3.1). The post_logout_redirect_uri of
      * a logout request is used only when it equals one of these exactly; a
      * logout that sends another value is confirmed by the End-User first and

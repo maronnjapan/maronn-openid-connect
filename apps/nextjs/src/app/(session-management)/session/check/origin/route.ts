@@ -1,11 +1,8 @@
 /**
- * EXPERIMENTAL — the origin check of the check_session_iframe (OpenID Connect
- * Session Management 1.0 §3.2).
+ * The origin check of the check_session_iframe (OpenID Connect Session
+ * Management 1.0 §3.2).
  *
  * Generated because the OP was created with `--enable session-management`.
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it may change in a
- * breaking way between releases. Do not build production code on it without
- * pinning the version.
  *
  * The script of the page of ../route.ts asks here whether the origin of a
  * message is the origin of a redirect_uri of the client. The check-message-origin

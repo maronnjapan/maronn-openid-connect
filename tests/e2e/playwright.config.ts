@@ -53,7 +53,7 @@ const oidcClientsJson = JSON.stringify([
     clientId: 'e2e-client',
     clientSecret: 'e2e-client-secret',
     redirectUris: [`${clientBaseURL}/callback`],
-    // EXPERIMENTAL (RP-Initiated Logout 1.0 §3.1): the E2E client's
+    // EXTENSION (RP-Initiated Logout 1.0 §3.1): the E2E client's
     // post-logout return page. A sample OP generated without the feature
     // ignores the member; the logout spec skips itself via discovery.
     postLogoutRedirectUris: [`${clientBaseURL}/logged-out`],

@@ -1,6 +1,6 @@
 # ログアウトの4つの認定に向けて、ログアウトを RP に知らせる機能を足す
 
-OIDF のログアウトの認定（RP-Initiated OP、Session OP、Front-Channel OP、Back-Channel OP）に向けて、RP-Initiated Logout の機能を変え、ログアウトを RP に知らせる三つの実験的な機能（`backchannel-logout`、`frontchannel-logout`、`session-management`）を足す。
+OIDF のログアウトの認定（RP-Initiated OP、Session OP、Front-Channel OP、Back-Channel OP）に向けて、RP-Initiated Logout の機能を変え、ログアウトを RP に知らせる三つの機能（`backchannel-logout`、`frontchannel-logout`、`session-management`）を足す。
 
 まず、Front-Channel Logout と Back-Channel Logout の通知が使う二つの情報を OP に持たせる。
 
@@ -17,20 +17,20 @@ RP-Initiated Logout の機能も、認定に向けて三つ変える。
 - 送られた `post_logout_redirect_uri` が登録値と一致しないときは、有効なヒントがあっても確認画面を出し、承認の後は完了画面を出す（§3、§4）
 - ログアウトのエンドポイントがセッションを終えるときに、機能の `session.ended` を呼ぶ（`endBrowserSession()`）。機能がフロントチャネルのログアウトの URI を返したときは、302 や完了画面の代わりに、その URI を iframe で開く画面を返す
 
-Back-Channel Logout 1.0 の機能 `backchannel-logout` を、実験的な機能として足す。rp-initiated-logout の機能が要る。
+Back-Channel Logout 1.0 の機能 `backchannel-logout` を、拡張機能として足す。rp-initiated-logout の機能が要る。
 
 - ログアウトのエンドポイントがブラウザのセッションを終えると、そのセッションでログインしたクライアントのうち `backchannel_logout_uri` を登録したものへ、ログアウトトークンを並べて POST する（§2.5）。失敗はログに書くだけで、ログアウトは続ける
 - ログアウトトークンは、そのクライアントの ID トークンと同じ鍵で署名し、`sub` と `sid` を両方入れる（§2.4）
 - discovery に `backchannel_logout_supported` と `backchannel_logout_session_supported` を出し、`claims_supported` に `sid` を足す
 - `POST /register` で `backchannel_logout_uri` と `backchannel_logout_session_required` を登録できる（§2.2）
 
-Front-Channel Logout 1.0 の機能 `frontchannel-logout` を、実験的な機能として足す。rp-initiated-logout の機能が要る。
+Front-Channel Logout 1.0 の機能 `frontchannel-logout` を、拡張機能として足す。rp-initiated-logout の機能が要る。
 
 - ログアウトのエンドポイントがブラウザのセッションを終えると、そのセッションでログインしたクライアントのうち `frontchannel_logout_uri` を登録したものの URI を、`iss` と `sid` を付けて `session.ended` から返す（§2、§3）。ログアウトのエンドポイントは、その URI を見えない iframe で開く画面を返す
 - discovery に `frontchannel_logout_supported` と `frontchannel_logout_session_supported` を出し、`claims_supported` に `sid` を足す
 - `POST /register` で `frontchannel_logout_uri` と `frontchannel_logout_session_required` を登録できる（§2）
 
-Session Management 1.0 の機能 `session-management` を、実験的な機能として足す。rp-initiated-logout の機能が要る。
+Session Management 1.0 の機能 `session-management` を、拡張機能として足す。rp-initiated-logout の機能が要る。
 
 - ブラウザのセッションの成功の認可レスポンス（認可コード、Implicit、Hybrid のどれでも、どのレスポンスモードでも）に `session_state` を付け、ブラウザ状態の Cookie（`oidc_browser_state`）を置く（§2）。エラーの応答には付けない
 - RP が埋め込む check_session_iframe（`GET /session/check`）と、そのスクリプトがメッセージの送り主のオリジンを尋ねる `GET /session/check/origin` を足す（§3.2）
@@ -38,6 +38,22 @@ Session Management 1.0 の機能 `session-management` を、実験的な機能�
 - discovery に `check_session_iframe` を出す（§3.3）
 
 機能が成功の応答に足すものは、新しいフック `session.authorizationResponse` で受け取る。base は、成功の応答を組み立てる場所で `sessionResponseExtrasOf()` からフックを読み、パラメーターをレスポンスモードで符号化する前に足し、Cookie を HTTP の応答に付ける。
+
+ログアウトの 4 つの機能は、`rp-initiated-logout` も含めて、処理をすべて生成する各機能のディレクトリ（Hono は `features/<機能名>/`、Next.js は `_oidc-provider/features/<機能名>/`）に置き、`@maronn-openid-connect/experimental` を使わない（台帳のケース `cli-features/feature-placement` の案 A で合意した）。PR #314 で PAR などを移したときと同じ形である。
+CLI の registry では、4 つの項目を `tier: 'extension'`、`packages: []` にした。どれも既定では生成せず、`--enable` で選んだときだけ生成する。前提の機能（`requires`）は変えていない。
+
+experimental に置いていた純粋な関数は、名前も処理も変えずに次のファイルへ移した。Hono と Next.js に同じ内容のファイルを置き、テストも一緒に移した。
+
+- `rp-initiated-logout/end-session-request.ts`：`parseEndSessionRequest()`、`extractIdTokenHintAudience()` と、その中で使う `nonEmpty()`、`parseBase64UrlJson()`。main の `experimental:rp-initiated-logout/request.ts` から移した。機能にはリクエストを読む別の `request.ts` があるので、ファイルの名前を変えた
+- `rp-initiated-logout/decision.ts`：`decideLogoutFlow()`。main の `experimental:rp-initiated-logout/decision.ts` から移した
+- `rp-initiated-logout/redirect.ts`：`resolvePostLogoutRedirect()`。main の `experimental:rp-initiated-logout/redirect.ts` から移した
+- `backchannel-logout/logout-token-claims.ts`：`buildLogoutTokenClaims()` と、定数 `LOGOUT_TOKEN_TYPE`、`BACKCHANNEL_LOGOUT_EVENT`
+- `backchannel-logout/logout-request.ts`：`buildLogoutRequestBody()`、`isSuccessfulLogoutResponse()`。機能にはログアウトトークンを署名する `logout-token.ts` があるので、experimental の `logout-token.ts` を claim と送信の二つのファイルに分けた
+- `frontchannel-logout/logout-uri.ts`：`buildFrontChannelLogoutUri()`、`isRegistrableFrontChannelLogoutUri()`
+- `session-management/session-state.ts`：`computeSessionState()`、`originOf()`
+
+移した関数を呼ぶ雛形の関数（`processEndSessionRequest()`、`signLogoutToken()`、`sendLogoutRequest()`、`frontchannelLogoutUrisOf()`、`registerFrontchannelLogoutMetadata()`、`sessionStateResponseOf()`、`checkMessageOrigin()`）は、import の行と、experimental のパッケージを名指していたコメントだけを変えた。OP の振る舞いは変わらない。
+地図は、root（`experimental`、`hono`、`nextjs`）をまたいだ関数を、移した関数として扱わない。そのため、移した関数は雛形に足した関数として出て、main の `experimental:rp-initiated-logout/` にあった関数は消した関数として出る。
 
 ## createProviderStores <!-- hono:oidc-provider/db/kv/stores.ts#createProviderStores -->
 
@@ -750,30 +766,30 @@ Hono のツリーの同じ関数と同じ変更である（同じ内容のファ
 
 Hono のツリーの同じ関数と同じ変更である（同じ内容のファイル）。
 
-## buildLogoutRequestBody <!-- experimental:backchannel-logout/logout-token.ts#buildLogoutRequestBody -->
+## buildLogoutRequestBody <!-- hono:oidc-provider/features/backchannel-logout/logout-request.ts#buildLogoutRequestBody -->
 
-<!-- 自動要約: 関数を足した -->
-<!-- 届く先: なし -->
-<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
+ログアウトのリクエストの本文（`application/x-www-form-urlencoded` の `logout_token` だけ。§2.5）を作る。同じ機能の `sendLogoutRequest()` が使う。
 
-ログアウトのリクエストの本文（`application/x-www-form-urlencoded` の `logout_token` だけ。§2.5）を作る。雛形の `sendLogoutRequest()` が使う。
+## buildLogoutRequestBody <!-- nextjs:app/_oidc-provider/features/backchannel-logout/logout-request.ts#buildLogoutRequestBody -->
 
-## buildLogoutTokenClaims <!-- experimental:backchannel-logout/logout-token.ts#buildLogoutTokenClaims -->
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
 
-<!-- 自動要約: 関数を足した -->
-<!-- 届く先: なし -->
-<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
+## buildLogoutTokenClaims <!-- hono:oidc-provider/features/backchannel-logout/logout-token-claims.ts#buildLogoutTokenClaims -->
 
-ログアウトトークンの claim（Back-Channel Logout 1.0 §2.4）を組み立てる純粋な関数である。Hono と Next.js の雛形の `signLogoutToken()` が使う。
+ログアウトトークンの claim（Back-Channel Logout 1.0 §2.4）を組み立てる純粋な関数である。同じ機能の `signLogoutToken()` が使う。
 `sub` と `sid` を両方入れ、`nonce` は入れない（§2.4 は `nonce` を禁じる）。`events` には、バックチャネルのログアウトのイベントを空のオブジェクトで入れる。
 
-## isSuccessfulLogoutResponse <!-- experimental:backchannel-logout/logout-token.ts#isSuccessfulLogoutResponse -->
+## buildLogoutTokenClaims <!-- nextjs:app/_oidc-provider/features/backchannel-logout/logout-token-claims.ts#buildLogoutTokenClaims -->
 
-<!-- 自動要約: 関数を足した -->
-<!-- 届く先: なし -->
-<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
 
-RP の応答の状態コードが、ログアウトに成功したことを示すか（200 か 204。§2.8）を答える。雛形の `sendLogoutRequest()` が使う。
+## isSuccessfulLogoutResponse <!-- hono:oidc-provider/features/backchannel-logout/logout-request.ts#isSuccessfulLogoutResponse -->
+
+RP の応答の状態コードが、ログアウトに成功したことを示すか（200 か 204。§2.8）を答える。同じ機能の `sendLogoutRequest()` が使う。
+
+## isSuccessfulLogoutResponse <!-- nextjs:app/_oidc-provider/features/backchannel-logout/logout-request.ts#isSuccessfulLogoutResponse -->
+
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
 
 ## backchannelLogoutUriOf <!-- hono:oidc-provider/features/backchannel-logout/client-metadata.ts#backchannelLogoutUriOf -->
 
@@ -839,7 +855,7 @@ RP の応答の状態コードが、ログアウトに成功したことを示�
 <!-- 届く先: なし -->
 <!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
 
-ログアウトトークン（Back-Channel Logout 1.0 §2.4）を署名するために足した。claim は experimental の `buildLogoutTokenClaims()` で組み立て、ヘッダーと署名は ID トークンと同じ core の `buildJoseHeader()` と `signJwt()` で作る。
+ログアウトトークン（Back-Channel Logout 1.0 §2.4）を署名するために足した。claim は `logout-token-claims.ts` の `buildLogoutTokenClaims()` で組み立て、ヘッダーと署名は ID トークンと同じ core の `buildJoseHeader()` と `signJwt()` で作る。
 `typ` は `logout+jwt` にする。ログアウトトークンを ID トークンとして受け取らせないためである（RFC 8725 §3.11）。
 `sub` と `sid` は両方を必ず入れる。OIDF のスイートは、どちらも最後の ID トークンと同じ値であることを確かめる。有効期間は 120 秒で、`backchannelLogoutConfig.logoutTokenExpiresIn` で変えられる。
 
@@ -948,7 +964,7 @@ backchannel-logout の同じ名前の関数と同じ内容である。機能の�
 <!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
 
 `POST /register` で `frontchannel_logout_uri` と `frontchannel_logout_session_required` を受け付けるステップを足した（Front-Channel Logout 1.0 §2）。OIDF の Front-Channel Logout の認定を動的クライアント登録の計画で走らせると、スイートがこの 2 つを登録する。
-URI は、packages/experimental の `isRegistrableFrontChannelLogoutUri()` で確かめる。絶対 URI で、フラグメントを含まず、スキーム・ホスト・ポートが登録する `redirect_uris` のどれかと同じであることを求める（§2 の MUST）。
+URI は、同じ機能の `logout-uri.ts` の `isRegistrableFrontChannelLogoutUri()` で確かめる。絶対 URI で、フラグメントを含まず、スキーム・ホスト・ポートが登録する `redirect_uris` のどれかと同じであることを求める（§2 の MUST）。
 `http` は、機密クライアントにだけ認める（§2 が `http` を認めるのは機密クライアントで、OP が許すときだけである）。台帳のケース `logout-client-metadata/logout-uri-validation` の計画どおりで、開発用の設定（`allowInsecureClientJwksUri` など）には結び付けない。OP は URI へリクエストを送らず、ブラウザが iframe で開くだけなので、送る先の規則は要らない。動的クライアント登録はループバックのホストのほかに `http` の `redirect_uris` を受け付けないので、`http` の URI はループバックのホストに限られる。
 `redirect_uris` は、前のステップが検証した `client.redirectUris` と比べる。そのため、型の引数 `Client` に `redirectUris` と `clientType` を求める。
 `frontchannel_logout_session_required` は、省略されたときに仕様の既定値の `false` を登録して返す（DPoP の `dpop_bound_access_tokens` と同じ扱い）。そのため、この機能を有効にした OP では、どの `POST /register` の 201 の本文にも `frontchannel_logout_session_required: false` が加わる。
@@ -1117,15 +1133,23 @@ Hono のツリーの同じ関数と同じ変更である（同じ内容のファ
 
 Hono のツリーの同じ関数と同じ変更である（同じ内容のファイル）。
 
-## computeSessionState <!-- experimental:session-management/session-state.ts#computeSessionState -->
+## computeSessionState <!-- hono:oidc-provider/features/session-management/session-state.ts#computeSessionState -->
 
 `session_state` を、`client_id`、オリジン、ブラウザ状態、ソルトを空白でつないだ文字列の SHA-256 の 16 進数に、`.` とソルトを続けた値で返す（Session Management 1.0 §2、§3.2 の例と同じ式）。
 check_session_iframe のスクリプトは、同じ式を ES5 で書いた SHA-256 で計算し直す。二つが同じ値を出すことは、`check-session-iframe.test.ts` で確かめた。
 
-## originOf <!-- experimental:session-management/session-state.ts#originOf -->
+## computeSessionState <!-- nextjs:app/_oidc-provider/features/session-management/session-state.ts#computeSessionState -->
+
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
+
+## originOf <!-- hono:oidc-provider/features/session-management/session-state.ts#originOf -->
 
 redirect_uri のオリジンを返す。`session_state` の計算と、check_session_iframe に届いたメッセージの送り主の確認の両方で使う。
 `http` と `https` 以外のスキームでは `null` を返し、`session_state` は文字列 `null` をオリジンとして計算する。
+
+## originOf <!-- nextjs:app/_oidc-provider/features/session-management/session-state.ts#originOf -->
+
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
 
 ## browserStateOf <!-- hono:oidc-provider/features/session-management/browser-state.ts#browserStateOf -->
 
@@ -1209,21 +1233,77 @@ Hono の `handleCheckSessionPage()` と同じ応答を返す。
 
 Hono の `handleOriginCheck()` と同じ応答を返す。署名鍵を使えないときは 503 の `server_error` を返す。
 
-## isRegistrableFrontChannelLogoutUri <!-- experimental:frontchannel-logout/logout-uri.ts#isRegistrableFrontChannelLogoutUri -->
+## isRegistrableFrontChannelLogoutUri <!-- hono:oidc-provider/features/frontchannel-logout/logout-uri.ts#isRegistrableFrontChannelLogoutUri -->
 
-<!-- 自動要約: 関数を足した -->
-<!-- 届く先: hono:register, nextjs:register -->
-<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
-
-`frontchannel_logout_uri` として登録できる値かを答える純粋な関数である。Hono と Next.js の雛形の `registerFrontchannelLogoutMetadata()` が `POST /register` で使う。
+`frontchannel_logout_uri` として登録できる値かを答える純粋な関数である。同じ機能の `registerFrontchannelLogoutMetadata()` が `POST /register` で使う。
 Front-Channel Logout 1.0 §2 の MUST（絶対 URI、スキーム・ホスト・ポートが登録する `redirect_uris` のどれかと同じ）に加えて、フラグメントを含む URI を拒む。
 スキームは `https` に限り、`http` は呼び出し元が `allowHttp` を渡したときだけ認める。雛形は機密クライアントの登録にだけ `allowHttp` を渡し、公開クライアントには `http` の URI を登録させない。
 
-## buildFrontChannelLogoutUri <!-- experimental:frontchannel-logout/logout-uri.ts#buildFrontChannelLogoutUri -->
+## isRegistrableFrontChannelLogoutUri <!-- nextjs:app/_oidc-provider/features/frontchannel-logout/logout-uri.ts#isRegistrableFrontChannelLogoutUri -->
 
-<!-- 自動要約: 関数を足した -->
-<!-- 届く先: なし -->
-<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
 
-iframe の `src` に描く RP のログアウトの URI を作る純粋な関数である。雛形の `frontchannelLogoutUrisOf()` が、`session.ended` のフックから使う。
+## buildFrontChannelLogoutUri <!-- hono:oidc-provider/features/frontchannel-logout/logout-uri.ts#buildFrontChannelLogoutUri -->
+
+iframe の `src` に描く RP のログアウトの URI を作る純粋な関数である。同じ機能の `frontchannelLogoutUrisOf()` が、`session.ended` のフックから使う。
 §2 は `iss` と `sid` の片方だけを付けることを禁じるので、片方だけを渡すと `TypeError` を投げる。登録された URI のクエリは残し、二つを後ろに足す。
+
+## buildFrontChannelLogoutUri <!-- nextjs:app/_oidc-provider/features/frontchannel-logout/logout-uri.ts#buildFrontChannelLogoutUri -->
+
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
+
+## parseEndSessionRequest <!-- hono:oidc-provider/features/rp-initiated-logout/end-session-request.ts#parseEndSessionRequest -->
+
+ログアウトのリクエスト（GET のクエリか POST のフォーム）から、`id_token_hint`、`client_id`、`post_logout_redirect_uri`、`state`、`logout_hint`、`ui_locales` を取り出す（RP-Initiated Logout 1.0 §2）。同じ機能の `processEndSessionRequest()` が使う。
+main の `experimental:rp-initiated-logout/request.ts` から、処理を変えずに移した。
+
+## parseEndSessionRequest <!-- nextjs:app/_oidc-provider/features/rp-initiated-logout/end-session-request.ts#parseEndSessionRequest -->
+
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
+
+## nonEmpty <!-- hono:oidc-provider/features/rp-initiated-logout/end-session-request.ts#nonEmpty -->
+
+`parseEndSessionRequest()` が、空文字列のパラメーターを値なしとして扱うために使う。空の `id_token_hint` を「ヒントあり」と数えないためである。
+main の `experimental:rp-initiated-logout/request.ts` から、処理を変えずに移した。
+
+## nonEmpty <!-- nextjs:app/_oidc-provider/features/rp-initiated-logout/end-session-request.ts#nonEmpty -->
+
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
+
+## extractIdTokenHintAudience <!-- hono:oidc-provider/features/rp-initiated-logout/end-session-request.ts#extractIdTokenHintAudience -->
+
+`client_id` のないリクエストで、`id_token_hint` を検証するときに期待する `aud` を、署名を検証する前のペイロードから決める（RP-Initiated Logout 1.0 §2）。値は候補にすぎず、信頼してよいかは core の `validateIdTokenHint()` が決める。同じ機能の `processEndSessionRequest()` が使う。
+main の `experimental:rp-initiated-logout/request.ts` から、処理を変えずに移した。
+
+## extractIdTokenHintAudience <!-- nextjs:app/_oidc-provider/features/rp-initiated-logout/end-session-request.ts#extractIdTokenHintAudience -->
+
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
+
+## parseBase64UrlJson <!-- hono:oidc-provider/features/rp-initiated-logout/end-session-request.ts#parseBase64UrlJson -->
+
+`extractIdTokenHintAudience()` が、ヒントのペイロードを base64url の JSON オブジェクトとして読むために使う。読めない値には例外を投げ、呼び出し側はヒントを無効として扱う。
+main の `experimental:rp-initiated-logout/request.ts` から、処理を変えずに移した。
+
+## parseBase64UrlJson <!-- nextjs:app/_oidc-provider/features/rp-initiated-logout/end-session-request.ts#parseBase64UrlJson -->
+
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
+
+## decideLogoutFlow <!-- hono:oidc-provider/features/rp-initiated-logout/decision.ts#decideLogoutFlow -->
+
+確認画面を出すかと、ヒントで確かめたクライアントを決める純粋な関数である（RP-Initiated Logout 1.0 §2）。同じ機能の `processEndSessionRequest()` が使う。
+main の `experimental:rp-initiated-logout/decision.ts` から、処理を変えずに移した。
+JSDoc は、移す前に、登録されていない `post_logout_redirect_uri` を確認画面で扱うことに合わせて書き換えた。
+
+## decideLogoutFlow <!-- nextjs:app/_oidc-provider/features/rp-initiated-logout/decision.ts#decideLogoutFlow -->
+
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。
+
+## resolvePostLogoutRedirect <!-- hono:oidc-provider/features/rp-initiated-logout/redirect.ts#resolvePostLogoutRedirect -->
+
+送られた `post_logout_redirect_uri` が登録値と文字列で完全に一致し、ヒントでクライアントを確かめたときだけ、`state` を付けた戻り先を返す（RP-Initiated Logout 1.0 §3）。同じ機能の `processEndSessionRequest()` が使う。
+main の `experimental:rp-initiated-logout/redirect.ts` から、処理を変えずに移した。
+JSDoc は、移す前に、登録されていない `post_logout_redirect_uri` を確認画面で扱うことに合わせて書き換えた。
+
+## resolvePostLogoutRedirect <!-- nextjs:app/_oidc-provider/features/rp-initiated-logout/redirect.ts#resolvePostLogoutRedirect -->
+
+Hono のツリーの同じ関数と同じ内容である（同じ内容のファイル）。

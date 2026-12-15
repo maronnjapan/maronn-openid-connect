@@ -16,8 +16,8 @@ OP は、ログアウトのエンドポイントでセッションを終えた�
 
 ## 判断してほしいこと
 
-- 機能のディレクトリに、設定（`config.ts`）、メタデータを読む関数と送る先の規則（`client-metadata.ts`）、トークンの署名（`logout-token.ts`）、送信（`delivery.ts`）、機能の定義（`feature.ts`）を分けて置いた形でよいか。
-- claim を experimental の `buildLogoutTokenClaims()` で組み立て、署名を core の `buildJoseHeader()` と `signJwt()` でする形でよいか。core にログアウトトークンの関数を足す形は採っていません。
+- 機能のディレクトリに、設定（`config.ts`）、メタデータを読む関数と送る先の規則（`client-metadata.ts`）、claim の組み立て（`logout-token-claims.ts`）、トークンの署名（`logout-token.ts`）、リクエストの本文と応答の判定（`logout-request.ts`）、送信（`delivery.ts`）、機能の定義（`feature.ts`）を分けて置いた形でよいか。
+- claim を同じ機能の `logout-token-claims.ts` の `buildLogoutTokenClaims()` で組み立て、署名を core の `buildJoseHeader()` と `signJwt()` でする形でよいか。core にログアウトトークンの関数を足す形は採っていません。`buildLogoutTokenClaims()` は、最初は `@maronn-openid-connect/experimental` に置いていました。ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../cli-features/feature-placement/) で人が選んだ案 A に合わせて、この機能のディレクトリへ移しました。
 - 送る処理を、機能の `session.ended` のフックから呼び、ログアウトのエンドポイントのステップに直接書かない形でよいか。
 - 送る先の確かめ方に、core の `validateClientJwksUri()` と OP の設定 `allowInsecureClientJwksUri` をそのまま使う形でよいか。設定の名前は `jwks_uri` を指していて、開発用に有効にすると、`jwks_uri` と `backchannel_logout_uri` の制限が一緒に外れます。
 - 待つ時間とトークンの有効期限を、機能の設定 `backchannelLogoutConfig` に置いた形でよいか。
@@ -51,7 +51,7 @@ OP は、この箱の送信が終わってから、エンドユーザーを RP �
 
 手前のページで、次のことが済んでいます。
 
-- [CLI で選べるログアウトの機能を分ける](../cli-features/) は、この機能を、`rp-initiated-logout` を前提にする実験的な機能として registry と `features/enabled.ts` に足し、`Feature` に `session` のフックを足しました。
+- [CLI で選べるログアウトの機能を分ける](../cli-features/) は、この機能を、`rp-initiated-logout` を前提にする拡張機能として registry と `features/enabled.ts` に足し、`Feature` に `session` のフックを足しました。
 - [ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/) は、`backchannel_logout_uri` を、この機能の `config.ts` が `RegisteredClient` に足すメンバーにし、それを読む `backchannelLogoutUriOf()` と、動的クライアント登録で受け付けるステップ `registerBackchannelLogoutMetadata()` を置きました。
 - [ID Token に sid を入れる](../session-id/) は、セッション ID から `sid` を作る `sessionIdClaimOf()` を足し、ID Token に入れました。ログアウトトークンの `sid` も、同じ関数で作った値です。
 - [セッションにログインしたクライアントを記録する](../logged-in-clients/) は、セッションごとにログインしたクライアントを記録し、ログアウトのエンドポイントがセッションを終えたときに、base の `endBrowserSession()` から機能の `session.ended` を呼ぶようにしました。渡す値は、セッション ID、`sid`、エンドユーザー、記録したクライアントです。
@@ -81,15 +81,12 @@ import './config.js';
 import { notifyBackchannelLogout } from './delivery.js';
 
 /**
- * EXPERIMENTAL — OpenID Connect Back-Channel Logout 1.0: when the end session
- * endpoint of rp-initiated-logout ends a browser session, the OP POSTs a
- * Logout Token to the backchannel_logout_uri of every client that logged in
- * with that session (delivery.ts). The ID Tokens of a browser session carry
- * the sid the Logout Tokens carry. Settings and the client metadata are in
- * config.ts. The feature serves no endpoint of its own.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
- * may change in a breaking way between releases.
+ * OpenID Connect Back-Channel Logout 1.0: when the end session endpoint of
+ * rp-initiated-logout ends a browser session, the OP POSTs a Logout Token to
+ * the backchannel_logout_uri of every client that logged in with that session
+ * (delivery.ts). The ID Tokens of a browser session carry the sid the Logout
+ * Tokens carry. Settings and the client metadata are in config.ts. The feature
+ * serves no endpoint of its own.
  */
 export const backchannelLogout = defineFeature({
   id: 'backchannel-logout',
@@ -133,8 +130,8 @@ export const backchannelLogout = defineFeature({
 
 ```ts title="apps/hono/src/oidc-provider/features/backchannel-logout/config.ts（先頭から backchannelLogoutConfig まで）"
 /**
- * EXPERIMENTAL — the settings of Back-Channel Logout and its client metadata,
- * added to RegisteredClient (config.ts).
+ * The settings of Back-Channel Logout and its client metadata, added to
+ * RegisteredClient (config.ts).
  *
  * Read by the signing of the Logout Tokens (logout-token.ts) and their
  * delivery (delivery.ts):
@@ -171,12 +168,13 @@ DPoP の機能のように、`ProviderConfig` にメンバーを足す形もあ�
 `backchannelLogoutSessionRequired` は、どの処理も読みません。
 ケース [ログアウトトークンの typ、有効期限、sub と sid](./logout-token-typ-and-lifetime/) で選ばれた案 A では、どのクライアントにも `sid` を送るからです。
 
-### claim は experimental の関数で組み立てる
+### claim は純関数で組み立てる
 
-ログアウトトークンの claim を組み立てる関数は、この対応の準備で `packages/experimental` に置き、テストと一緒にコミットしてあります。
-この対応の実装では、変えていません。
+ログアウトトークンの claim を組み立てる関数は、`logout-token-claims.ts` にあります。
+この関数は、この対応の準備で `packages/experimental` に置き、テストと一緒にコミットしていました。
+その後、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../cli-features/feature-placement/) で人が選んだ案 A に合わせて、コードを変えずに、この機能のディレクトリへ移しました。
 
-```ts title="packages/experimental/src/backchannel-logout/logout-token.ts（buildLogoutTokenClaims）"
+```ts title="apps/hono/src/oidc-provider/features/backchannel-logout/logout-token-claims.ts（buildLogoutTokenClaims）"
 export function buildLogoutTokenClaims(options: {
   issuer: string;
   clientId: string;
@@ -205,9 +203,9 @@ export function buildLogoutTokenClaims(options: {
 
 この関数は、必須の claim と `events` をいつも入れ、`sub` と `sid` は渡されたものだけを入れ、どちらも無ければ `TypeError` を投げます。
 `nonce` を入れる道はありません。
-同じファイルには、本文を作る `buildLogoutRequestBody()` と、RP の応答を判定する `isSuccessfulLogoutResponse()` もあります。
+本文を作る `buildLogoutRequestBody()` と、RP の応答を判定する `isSuccessfulLogoutResponse()` は、`logout-request.ts` に置きました。
 
-```ts title="packages/experimental/src/backchannel-logout/logout-token.ts（buildLogoutRequestBody と isSuccessfulLogoutResponse）"
+```ts title="apps/hono/src/oidc-provider/features/backchannel-logout/logout-request.ts（buildLogoutRequestBody と isSuccessfulLogoutResponse）"
 export function buildLogoutRequestBody(logoutToken: string): string {
   return new URLSearchParams({ logout_token: logoutToken }).toString();
 }
@@ -217,8 +215,10 @@ export function isSuccessfulLogoutResponse(status: number): boolean {
 }
 ```
 
-claim の組み立てと判定を experimental の純関数にしたのは、ほかの実験的な機能と同じく、仕様の解釈を、生成するコードの外で一か所に保つためです。
-署名と送信は、鍵とネットワークを使うので、生成するコードの側に置きました。
+`packages/experimental` では、この 3 つの関数は 1 つのファイル（`logout-token.ts`）にありました。
+機能のディレクトリには、署名をする `logout-token.ts` がもうあるので、claim の部分と、本文と応答の部分の 2 つのファイルに分けて移しました。
+claim の組み立てと判定を、鍵にもネットワークにも触れない純関数にしたのは、仕様の解釈を、署名と送信のコードと分けてテストするためです。
+署名と送信は、鍵とネットワークを使うので、`logout-token.ts` と `delivery.ts` に置きました。
 
 ### 署名の鍵を、ID Token と同じ規則で選ぶ
 
@@ -279,7 +279,7 @@ core の `selectSigningKeyByAlg()` は、`alg` が渡されなければ RS256 �
 /**
  * クライアントに送るログアウトトークンを署名して返す。
  *
- * claim は experimental の `buildLogoutTokenClaims()` で組み立てる。
+ * claim は logout-token-claims.ts の `buildLogoutTokenClaims()` で組み立てる。
  * `iss` は設定の `issuer`、`aud` はクライアントの `client_id`、`iat` は `issuedAt`、`exp` は `issuedAt` に `backchannelLogoutConfig.logoutTokenExpiresIn`（既定 120 秒）を足した時刻、`jti` は 32 バイトの乱数である。
  * `events` には、バックチャネルのログアウトのイベントを空のオブジェクトで入れる。
  * `sub` と `sid` は、渡された値を両方入れ、`nonce` は入れない。
@@ -571,10 +571,13 @@ export const meta = step({
 
 テストは、Hono の側に書きました。
 Next.js の雛形は同じ内容のファイルを持つので、Hono のテストが両方の内容を確かめます。
+ただし、`packages/experimental` から移した 2 つのファイルのテスト（`logout-token-claims.test.ts` と `logout-request.test.ts`）は、移した関数と一緒に、Next.js の雛形にも同じものを置きました。
 テストごとに確かめることは、各ケースの「確かめ方」に書きました。
 
 - `apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts`：機能の定義の形、ディスカバリの値、`session` のフック。ログアウトのエンドポイントにリクエストを送り、ログアウトトークンが届くことも確かめます。
+- `apps/hono/src/oidc-provider/features/backchannel-logout/logout-token-claims.test.ts`：`buildLogoutTokenClaims()` が返す claim。`packages/experimental` の `logout-token.test.ts` から、テストの名前を変えずに移しました。
 - `apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts`：`selectLogoutTokenSigningKey()` の鍵の選び方と、`signLogoutToken()` のヘッダー、claim、署名。
+- `apps/hono/src/oidc-provider/features/backchannel-logout/logout-request.test.ts`：`buildLogoutRequestBody()` の本文と、`isSuccessfulLogoutResponse()` の判定。`packages/experimental` の `logout-token.test.ts` から、テストの名前を変えずに移しました。
 - `apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts`：`sendLogoutRequest()` と `notifyBackchannelLogout()` の送り方、送る先の規則、失敗したときの扱い。fetch は、`outboundFetch` に渡したスタブで置き換えます。
 - `apps/hono/src/oidc-provider/features/backchannel-logout/client-metadata.test.ts`：`backchannelLogoutUriOf()` と `isAllowedBackchannelLogoutUri()`。
 - `apps/hono/src/oidc-provider/features/backchannel-logout/steps/validate-backchannel-logout-metadata.test.ts`：動的クライアント登録のステップ。ケース [登録するログアウトの URI を確かめる](../logout-client-metadata/logout-uri-validation/) が名指しています。
@@ -585,13 +588,14 @@ Next.js の雛形は同じ内容のファイルを持つので、Hono のテス�
 ID Token の `sid` を期待するテストは、[ID Token に sid を入れる](../session-id/) が示します。
 
 この記録を書くときに、`apps/hono` で `features/backchannel-logout` の 5 つのテストファイルと `endpoints/discovery/pipeline.test.ts` を走らせ、92 のテストが通ることを確かめました。
+関数を移した後に、移した 2 つのテストファイルを加えて同じように走らせ、8 つのファイルの 98 のテストが通ることを確かめました。
 tests/e2e には、バックチャネルのログアウトのテストはありません。
 OIDF Conformance Suite の Back-Channel OP の認定計画は、[ログアウトの認定計画を手元と CI で走らせる](../conformance/) が、サンプル `hono-cloudflare` で走らせられるようにしました。
 2026-12-15 に、この実装の OP で認定計画を手元で走らせると、2 つのモジュールは、6 つの `response_type` のどれでも PASSED になりました。
 CI では、まだ走らせていません。
 
 関数ごとの意図は、変更メモ `apps/map/changes/logout-profiles.md` に、Hono と Next.js のそれぞれの関数の節として書きました。
-この機能の分は、`selectLogoutTokenSigningKey`、`signLogoutToken`、`sendLogoutRequest`、`notifyBackchannelLogout`、`hostOf`、`errorNameOf`、`backchannelLogoutUriOf`、`isAllowedBackchannelLogoutUri`、`registerBackchannelLogoutMetadata`、`isRegistrableBackchannelLogoutUri`、`registeredValueOf`、`invalidClientMetadata` と、experimental の 3 つの関数です。
+この機能の分は、`selectLogoutTokenSigningKey`、`signLogoutToken`、`sendLogoutRequest`、`notifyBackchannelLogout`、`hostOf`、`errorNameOf`、`backchannelLogoutUriOf`、`isAllowedBackchannelLogoutUri`、`registerBackchannelLogoutMetadata`、`isRegistrableBackchannelLogoutUri`、`registeredValueOf`、`invalidClientMetadata`、`buildLogoutTokenClaims`、`buildLogoutRequestBody`、`isSuccessfulLogoutResponse` です。
 エンドポイントに届く関数を足すと、CI の `map` ジョブの地図のビルドは、その関数に関連するテスト（`describe` がその関数を名指すテストなど）を求めます（`apps/map/changes/README.md`）。
 そこで、上のテストの `describe` に関数の名前を書きました。
 機能を registry に足すこと、changeset、ライブラリのドキュメントのページは、[CLI で選べるログアウトの機能を分ける](../cli-features/) に書かれています。
@@ -601,7 +605,7 @@ CI では、まだ走らせていません。
 この方針の下にあるケースは 4 つです。
 最初の 2 つがログアウトトークンの中身、3 つ目が送り方、4 つ目がディスカバリの値です。
 
-1. [ログアウトトークンの claim と署名](./logout-token-claims/)：上の「claim は experimental の関数で組み立てる」「署名の鍵を、ID Token と同じ規則で選ぶ」「ログアウトトークンを署名する」から出てきた検討です。必須の claim、`nonce` を入れないこと、`sub` か `sid` の少なくとも一方を入れること、ID Token と同じ鍵と `alg` で署名することは、仕様が決めているので、仕様どおりと見立て、合意を待たずに実装しました。記録は人の確認を待ちます。
+1. [ログアウトトークンの claim と署名](./logout-token-claims/)：上の「claim は純関数で組み立てる」「署名の鍵を、ID Token と同じ規則で選ぶ」「ログアウトトークンを署名する」から出てきた検討です。必須の claim、`nonce` を入れないこと、`sub` か `sid` の少なくとも一方を入れること、ID Token と同じ鍵と `alg` で署名することは、仕様が決めているので、仕様どおりと見立て、合意を待たずに実装しました。記録は人の確認を待ちます。
 2. [ログアウトトークンの typ、有効期限、sub と sid](./logout-token-typ-and-lifetime/)：同じ `signLogoutToken()` の、ヘッダーの `typ`、`exp` までの秒数、`sub` と `sid` の渡し方から出てきた検討です。仕様は、型を付けることを推奨し、短い有効期限を勧め、`sub` と `sid` の両方を許すので、選ぶ余地がありました。2026-12-15 に会話で問い 7 として尋ね、人は、`logout+jwt`、120 秒、両方をいつも入れる案 A を選びました。そのとおりに実装しました。
 3. [ログアウトリクエストの送り方](./logout-request-delivery/)：上の「送る先の規則を、jwks_uri と同じにする」「ログアウトリクエストを送る」「セッションが終わったら、クライアントごとに並べて送る」から出てきた検討です。POST と本文、成功の状態コードは仕様が決めていますが、並べるか、待つ時間、失敗したときの扱い、送り直し、送る先の規則は OP に任されています。同じ問い 7 で、人は、並べて送り、5 秒で打ち切り、失敗してもログアウトを続け、`jwks_uri` と同じ規則の宛先にだけ送る案 A を選びました。そのとおりに実装しました。
 4. [バックチャネルの discovery の値](./backchannel-discovery/)：上の「機能の定義を置いた」の `discovery` から出てきた検討です。バックチャネルのログアウトに対応し、`sid` を渡せる OP が載せる値は、仕様が決めているので、仕様どおりと見立て、合意を待たずに実装しました。記録は人の確認を待ちます。
@@ -616,3 +620,4 @@ CI では、まだ走らせていません。
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../cli-features/feature-placement/) の案 A に合わせて、`buildLogoutTokenClaims()` を `logout-token-claims.ts` に、`buildLogoutRequestBody()` と `isSuccessfulLogoutResponse()` を `logout-request.ts` に、`packages/experimental` から移した。振る舞いは変えていない。

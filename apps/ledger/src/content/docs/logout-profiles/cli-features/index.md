@@ -1,7 +1,7 @@
 ---
 title: "CLI で選べるログアウトの機能を分ける"
-description: Session Management、Front-Channel Logout、Back-Channel Logout を、rp-initiated-logout を前提にする 3 つの実験的な機能として CLI の registry と features/enabled.ts に足し、ID Token の sid とログインしたクライアントの記録を base に置いて、機能とは Feature の session フックでつなぎ、サンプルとドキュメントを合わせた実装。
-status: discussing
+description: Session Management、Front-Channel Logout、Back-Channel Logout を、rp-initiated-logout を前提にする 3 つの拡張機能として CLI の registry と features/enabled.ts に足し、rp-initiated-logout も含めた 4 つの機能の処理を各機能のディレクトリに置き、ID Token の sid とログインしたクライアントの記録を base に置いて、機能とは Feature の session フックでつなぎ、サンプルとドキュメントを合わせた実装。
+status: implemented
 focus: [ discovery, check, frontchannel, backchannel ]
 prs: [ 320 ]
 ---
@@ -10,6 +10,7 @@ prs: [ 320 ]
 
 足した 3 つの仕様を、CLI でどの機能として選ばせたかと、そのために CLI と生成元のアプリのどこを変えたかを、コードで確かめるためのページです。
 この対応のほかの実装方針のページは、ここで分けた機能の単位で書いています。
+`rp-initiated-logout` も含めた 4 つの機能の処理を、`packages/experimental` から各機能のディレクトリへ移したことも、このページで示します。
 3 つの機能が base に何を求めるかを知らせる `Feature` の `session` フックも、このページで示します。
 読んだ後は、ログアウトの URI をクライアントのどこに置いたかを書いた次のページ、[ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/) へ進んでください。
 
@@ -18,7 +19,8 @@ prs: [ 320 ]
 この実装方針は、人の合意を待たずに実装しました。
 人の確認はまだなので、実装した形について次の点を確かめてください。
 
-- 3 つの機能の registry の項目（実験的な機能にし、`rp-initiated-logout` を前提にし、その理由を `requiresReason` に書く）でよいか。
+- 3 つの機能の registry の項目で、`rp-initiated-logout` を前提にした理由を `requiresReason` に書いた形でよいか。拡張機能にして `packages` を空にすることは、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./feature-placement/) で人が選びました。
+- 4 つの機能の処理を各機能のディレクトリへ移したときの、ファイルの名前と分け方でよいか。移した先のファイルと、名前を変えたり分けたりした理由は、「実装」の「4 つの機能の処理を各機能のディレクトリへ移した」に書きました。
 - 3 つの機能を、registry と `features/enabled.ts` で、`rp-initiated-logout` の後に `backchannel-logout`、`frontchannel-logout`、`session-management` の順に並べた形でよいか。計画では `session-management` を先に置くとしていましたが、実装した順に並べました。
 - ID Token の `sid` とログインしたクライアントの記録を base に置き、機能は、base に何を求めるかを `Feature` の `session` フックの 3 つのメンバー（`identifiesSessions`、`authorizationResponse`、`ended`）で知らせる形でよいか。計画と違うのは次の 2 点です。
   - `session-management` は `identifiesSessions` を `true` にしません。計画では、3 つとも `true` にするとしていました。
@@ -35,6 +37,12 @@ prs: [ 320 ]
 機能をいくつに分けるかは、ケース [ログアウトのプロファイルごとに機能を分ける](./feature-split/) で決めました。
 2026-12-15 に会話で問い 1 として尋ね、人が、3 つの機能に分けて `rp-initiated-logout` を前提にする案 A を選んだので、案 A の形で実装しました。
 
+実装した後の 2026-12-15 に、人が、この実装方針に気になる点を返しました。
+ログアウトの機能を experimental にする意義が分からず、全部 apps の features に含めればよいのではないか、という点です。
+処理を置く場所と既定で生成するかには選ぶ余地があったので、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./feature-placement/) にして会話で尋ね、人が案 A を選びました。
+案 A に合わせて、4 つの機能を `--enable` で選んだときだけ生成する拡張機能にし、処理を `packages/experimental` から各機能のディレクトリへ移しました。
+直した形は、「実装」の「registry に 3 つの拡張機能を足した」と「4 つの機能の処理を各機能のディレクトリへ移した」にあります。
+
 ## いま見ているところ
 
 図の 4 つの箱は、足した機能のどれかを有効にしたときだけ、生成した OP に現れる部分です。
@@ -43,7 +51,8 @@ prs: [ 320 ]
 機能を有効にしないと、その機能のディレクトリは生成されず、これらの箱も OP から無くなります。
 
 このページは、この対応の最初の実装方針です。
-手前で済んでいるのは、`packages/experimental` の 3 つの入口に置いた純関数（logout token の claim、フロントチャネルのログアウトの URI、`session_state` の計算）と、OIDF Conformance Suite のログアウトの認定計画を走らせる準備です。
+手前で済んでいるのは、3 つの仕様の純関数（logout token の claim、フロントチャネルのログアウトの URI、`session_state` の計算）と、OIDF Conformance Suite のログアウトの認定計画を走らせる準備です。
+純関数は、はじめは `packages/experimental` の 3 つの入口に置き、後に、下の「4 つの機能の処理を各機能のディレクトリへ移した」で、各機能のディレクトリへ移しました。
 後には、ここで分けた機能の単位で、次のページが続きます。
 
 - 次のページは、`frontchannel_logout_uri` と `backchannel_logout_uri` を、それぞれの機能がクライアントのどこに足し、登録のときにどう確かめるかを決めます：[ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/)
@@ -58,30 +67,47 @@ prs: [ 320 ]
 問い 9 は、ケース [OP のブラウザ状態の置き場所](../session-management/browser-state-cookie/) で尋ねた問いです。
 2026-12-15 に人が案 A（OP のブラウザ状態を、スクリプトから読める Cookie に置く案）を選んだので、`session-management` も、ほかの 2 つと同じ形で足しました。
 
-### registry に 3 つの実験的な機能を足した
+### registry に 3 つの拡張機能を足した
 
 CLI が選べる機能は、`packages/cli/src/registry.ts` の `FEATURE_REGISTRY` に、1 機能 1 行で並んでいます。
 import の境界の lint が、この行を正規表現で読むので、1 行の形を崩さずに、`rp-initiated-logout` の行の後へ 3 行を足しました。
+`rp-initiated-logout` の行も、実験的な機能から拡張機能に変えました。
 
 ```diff lang="ts" title="packages/cli/src/registry.ts（FEATURE_REGISTRY）"
-   { id: 'rp-initiated-logout', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'RP 起点のログアウト（RP-Initiated Logout 1.0、end_session_endpoint）' },
-+  { id: 'backchannel-logout', tier: 'experimental', requires: ['rp-initiated-logout'], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'バックチャネルのログアウト（Back-Channel Logout 1.0）: end_session_endpoint がブラウザのセッションを終えると、そのセッションでログインしたクライアントの backchannel_logout_uri へログアウトトークンを POST する。ID トークンに sid を入れ、POST /register でも backchannel_logout_uri を登録できる', requiresReason: 'the Logout Tokens are sent when the end session endpoint of rp-initiated-logout ends a browser session, and that endpoint is not generated when rp-initiated-logout is disabled' },
-+  { id: 'frontchannel-logout', tier: 'experimental', requires: ['rp-initiated-logout'], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'フロントチャネルのログアウト（Front-Channel Logout 1.0）: end_session_endpoint がブラウザのセッションを終えると、そのセッションでログインしたクライアントの frontchannel_logout_uri を、iss と sid を付けて、ログアウトの画面の見えない iframe で開く。ID トークンに sid を入れ、POST /register でも frontchannel_logout_uri を登録できる', requiresReason: 'the logout URIs are opened by the page of the end session endpoint of rp-initiated-logout when it ends a browser session, and that endpoint is not generated when rp-initiated-logout is disabled' },
-+  { id: 'session-management', tier: 'experimental', requires: ['rp-initiated-logout'], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'セッション管理（Session Management 1.0）: ブラウザのセッションの成功の認可レスポンスに session_state を付け、RP が埋め込む check_session_iframe（GET /session/check）で、ブラウザ状態の Cookie からセッションが変わったかを答える。end_session_endpoint がセッションを終えると、ブラウザ状態の Cookie を上書きする', requiresReason: 'the browser state the check_session_iframe compares changes when the end session endpoint of rp-initiated-logout ends a browser session, and that endpoint is not generated when rp-initiated-logout is disabled' },
+-  { id: 'rp-initiated-logout', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'RP 起点のログアウト（RP-Initiated Logout 1.0、end_session_endpoint）' },
++  { id: 'rp-initiated-logout', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'RP 起点のログアウト（RP-Initiated Logout 1.0、end_session_endpoint）' },
++  { id: 'backchannel-logout', tier: 'extension', requires: ['rp-initiated-logout'], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'バックチャネルのログアウト（Back-Channel Logout 1.0）: end_session_endpoint がブラウザのセッションを終えると、そのセッションでログインしたクライアントの backchannel_logout_uri へログアウトトークンを POST する。ID トークンに sid を入れ、POST /register でも backchannel_logout_uri を登録できる', requiresReason: 'the Logout Tokens are sent when the end session endpoint of rp-initiated-logout ends a browser session, and that endpoint is not generated when rp-initiated-logout is disabled' },
++  { id: 'frontchannel-logout', tier: 'extension', requires: ['rp-initiated-logout'], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'フロントチャネルのログアウト（Front-Channel Logout 1.0）: end_session_endpoint がブラウザのセッションを終えると、そのセッションでログインしたクライアントの frontchannel_logout_uri を、iss と sid を付けて、ログアウトの画面の見えない iframe で開く。ID トークンに sid を入れ、POST /register でも frontchannel_logout_uri を登録できる', requiresReason: 'the logout URIs are opened by the page of the end session endpoint of rp-initiated-logout when it ends a browser session, and that endpoint is not generated when rp-initiated-logout is disabled' },
++  { id: 'session-management', tier: 'extension', requires: ['rp-initiated-logout'], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'セッション管理（Session Management 1.0）: ブラウザのセッションの成功の認可レスポンスに session_state を付け、RP が埋め込む check_session_iframe（GET /session/check）で、ブラウザ状態の Cookie からセッションが変わったかを答える。end_session_endpoint がセッションを終えると、ブラウザ状態の Cookie を上書きする', requiresReason: 'the browser state the check_session_iframe compares changes when the end session endpoint of rp-initiated-logout ends a browser session, and that endpoint is not generated when rp-initiated-logout is disabled' },
    { id: 'dynamic-client-registration', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '動的クライアント登録（RFC 7591）' },
 ```
 
 同じファイルの、機能の一覧、機能の設定の型、名前の対応、既定値にも、3 つを足しました。
-既定値は、ほかの実験的な機能と同じく `false` です。
+`rp-initiated-logout` は、実験的な機能の一覧と名前の対応から、拡張機能の一覧と名前の対応へ移しました。
+1 行に並べていた `EXTENSION_FEATURES` は、長くなったので 1 機能 1 行に並べ直しました。
+既定値は、ほかの拡張機能と同じく `false` です。
 
 ```diff lang="ts" title="packages/cli/src/registry.ts（一覧、設定の型、名前の対応、既定値）"
 @@ EXPERIMENTAL_FEATURES @@
    'wag-draft-02',
-   'rp-initiated-logout',
+-  'rp-initiated-logout',
+ ] as const;
+@@ EXTENSION_FEATURES @@
+-export const EXTENSION_FEATURES = ['google-login', 'dpop', 'mtls', 'par', 'jarm', 'ciba', 'jwt-introspection-response', 'dynamic-client-registration'] as const;
++export const EXTENSION_FEATURES = [
++  'google-login',
++  'dpop',
++  'mtls',
++  'par',
++  'jarm',
++  'ciba',
++  'jwt-introspection-response',
++  'dynamic-client-registration',
++  'rp-initiated-logout',
 +  'backchannel-logout',
 +  'frontchannel-logout',
 +  'session-management',
- ] as const;
++] as const;
 @@ OidcFeatureConfig @@
    rpInitiatedLogout: boolean;
 +  backchannelLogout: boolean;
@@ -89,11 +115,16 @@ import の境界の lint が、この行を正規表現で読むので、1 行�
 +  sessionManagement: boolean;
    dynamicClientRegistration: boolean;
 @@ EXPERIMENTAL_FEATURE_KEYS @@
-   'rp-initiated-logout': 'rpInitiatedLogout',
+   'wag-draft-02': 'wagDraft02',
+-  'rp-initiated-logout': 'rpInitiatedLogout',
+ };
+@@ EXTENSION_FEATURE_KEYS @@
+   'dynamic-client-registration': 'dynamicClientRegistration',
++  'rp-initiated-logout': 'rpInitiatedLogout',
 +  'backchannel-logout': 'backchannelLogout',
 +  'frontchannel-logout': 'frontchannelLogout',
 +  'session-management': 'sessionManagement',
- };
+   'google-login': 'googleLogin',
 @@ DEFAULT_FEATURES @@
    rpInitiatedLogout: false,
 +  backchannelLogout: false,
@@ -103,18 +134,20 @@ import の境界の lint が、この行を正規表現で読むので、1 行�
 ```
 
 設定の型の名前は、`featureKeyOf()` が機能の ID から作る名前（`session-management` なら `sessionManagement`）に合わせました。
-`EXPERIMENTAL_FEATURES` と `OidcFeatureConfig` の JSDoc にも、3 つの機能が生成するものと、有効にしたときの OP の振る舞いを足しました。
+`EXTENSION_FEATURES` と `OidcFeatureConfig` の JSDoc にも、3 つの機能が生成するものと、有効にしたときの OP の振る舞いを足しました。
+`rp-initiated-logout` の説明は、`EXPERIMENTAL_FEATURES` の JSDoc から `EXTENSION_FEATURES` の JSDoc へ移しました。
 `OidcFeatureConfig` の `rpInitiatedLogout` の説明は、送られた `post_logout_redirect_uri` を `rpInitiatedLogoutConfig.postLogoutRedirectUris` と照らすと書いていたので、クライアントのメタデータ `post_logout_redirect_uris` と照らすと直しました。
+同じ説明が、段を experimental と書き、処理を `@maronn-openid-connect/experimental/rp-initiated-logout` から使うと書いていたので、段を extension に直し、パッケージを名指す部分を消しました。
 登録されたリダイレクト先をクライアントのメタデータに置くことは、ケース [ログアウトのメタデータの置き場所](../logout-client-metadata/client-metadata-location/) で決めました。
 2026-12-15 に問い 3 として尋ね、人が、クライアントのメタデータ（`RegisteredClient`）に置く案 A を選びました。
 
 項目の値は、次の理由で選びました。
 
-- `tier` は `experimental` にしました。3 つの機能は、`@maronn-openid-connect/experimental` に置いた純関数を使うからです。registry の説明は、実験的な機能を、その package を使う機能としています。`packages: EXPERIMENTAL` にしたので、生成の最後に表示される依存のインストールのコマンドに、その package が一度だけ入ります（`packages/cli/src/index.ts` の `featurePackagesOf()` が、有効な機能の package を重複なく並べます）。
+- `tier` は `extension` に、`packages` は `[]` にしました。ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./feature-placement/) で人が選んだ案 A の形です。registry の説明（`FeatureTier` の JSDoc）は、拡張機能を、実験的でない、選んで足す機能で、コードがすべて生成コードにあるか、専用の package にある機能としています。4 つの機能の処理は、下の「4 つの機能の処理を各機能のディレクトリへ移した」のとおり、すべて生成コードにあります。`packages` が空なので、生成の最後に表示される依存のインストールのコマンドに、`@maronn-openid-connect/experimental` は入りません（`packages/cli/src/index.ts` の `featurePackagesOf()` が、有効な機能の package を重複なく並べます）。拡張機能も、実験的な機能と同じく、既定では生成されず、`--enable` で名指したときだけ生成されます。はじめは `tier: 'experimental'`、`packages: EXPERIMENTAL` で実装し、純関数を `@maronn-openid-connect/experimental` に置いていました。
 - `requires` は `['rp-initiated-logout']` にしました。この OP で、エンドユーザーがログアウトを選んでセッションが消されるのは、`rp-initiated-logout` の logout エンドポイントだけだからです。理由はケース [ログアウトのプロファイルごとに機能を分ける](./feature-split/) の「根拠」に書きました。`requires` を満たさない組み合わせは、`assertFeatureDependencies()` が止めます。たとえば `--enable backchannel-logout` だけを名指すと、`Feature "backchannel-logout" requires the rp-initiated-logout feature: the Logout Tokens are sent when ...` のエラーになります。`--flow` の文書を読む `normalizeFeatures()` も、同じ関数で止めます。
 - `requiresReason` は、`jwt-introspection-response` の項目と同じく、前提の機能を有効にしないと何が生成されないかを書きました。3 つとも、`rp-initiated-logout` を有効にしないと logout エンドポイント（end session endpoint）が生成されないことを理由にしています。
 - `summary` は、`--help` に出る 1 行です。計画より長くし、有効にすると OP が何をするか（ID Token に `sid` を入れるか、`POST /register` で何を登録できるか）まで書きました。
-- `frameworks` と `runtimes` は、すべてにしました。`@maronn-openid-connect/experimental` の 3 つの入口（`backchannel-logout`、`frontchannel-logout`、`session-management`）の純関数は、ほかのモジュールを import せず、Web 標準の API（`URL`、`URLSearchParams`、`TextEncoder`、`crypto.subtle`）を使います。RP への POST は、`ProviderDependencies` の `outboundFetch`（クライアントが登録した URL に使う `fetch`）で送ります。
+- `frameworks` と `runtimes` は、すべてにしました。各機能のディレクトリへ移した純関数のファイル（`logout-token-claims.ts`、`logout-request.ts`、`logout-uri.ts`、`session-state.ts` など）は、ほかのモジュールを import せず、Web 標準の API（`URL`、`URLSearchParams`、`TextEncoder`、`crypto.subtle`。`rp-initiated-logout` の `end-session-request.ts` は `atob` と `TextDecoder` も）を使います。RP への POST は、`ProviderDependencies` の `outboundFetch`（クライアントが登録した URL に使う `fetch`）で送ります。
 - 並べる位置は、`rp-initiated-logout` のすぐ後にしました。前提にする機能より後に並べるのは、`hybrid-flow`（`implicit-flow` の後）と同じです。3 つの順は、実装した順です。`frontchannel-logout` を `backchannel-logout` の後にしたので、動的クライアント登録のパイプラインでも、`frontchannel-logout` のステップ（`validate-frontchannel-logout-metadata`）が `after` に `backchannel-logout` のステップを挙げ、`backchannel-logout` のステップの定義を変えずに済みました。`session-management` は、問い 9 の答えを待ってから足したので、最後になりました。
 
 3 つの機能のコード（テストを除く）は、`rp-initiated-logout` のコードを import しません。
@@ -146,9 +179,47 @@ import の境界の lint はテストのファイルを読まないので、3 �
 + * cannot be generated without it.
 ```
 
-採らなかった形の一つは、拡張機能（extension）にする形です。
-registry の説明は、拡張機能を、コードがすべて生成コードにあるか、専用の package にある機能としています。
-3 つの機能は実験的な package の純関数を使い、前提の `rp-initiated-logout` も実験的な機能なので、拡張機能にはしませんでした。
+段と置き場所について比べた形は、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./feature-placement/) に書きました。
+はじめに実装したのは、実験的な機能（experimental）にし、純関数を `@maronn-openid-connect/experimental` に置く形（そのケースの案 D）です。
+人が、experimental にする意義が分からないと返したので、ケースにして比べ直しました。
+stable の段にして既定で生成する形（案 B）では、CLI で生成するすべての OP に、`end_session_endpoint`、ID Token の `sid`、スクリプトから読める Cookie、RP への外向きの送信が入ります。
+人は案 A を選びました。
+
+4 つの機能を `EXTENSION_FEATURES` に入れたので、`packages/cli/src/index.ts` の、生成の後に表示される案内と `--help` も直しました。
+`EXTENSION_NOTES` は、拡張機能ごとに、生成の後に利用者がすることを書いた文の表です。
+`generate` を実行すると、`--enable` で名指した拡張機能が `Extension features enabled:` の行に並び、続けて機能ごとにこの文が表示されます。
+表の型は `Record<ExtensionFeatureName, string>` なので、`EXTENSION_FEATURES` に入れた機能の文が無いと型検査で落ちます。
+そこで、4 つの機能の文を足しました。
+
+```diff lang="ts" title="packages/cli/src/index.ts（EXTENSION_NOTES）"
+   'dynamic-client-registration': 'dynamic-client-registration: Set a registration policy and restrict access to POST /register before deployment.\n',
++  'rp-initiated-logout': 'rp-initiated-logout: Register postLogoutRedirectUris on each client (features/rp-initiated-logout/config.ts); a logout is redirected only to one of them, on an exact match.\n',
++  'backchannel-logout': 'backchannel-logout: Requires rp-initiated-logout. Register backchannelLogoutUri on each client (features/backchannel-logout/config.ts); Logout Tokens are sent only to https URLs of public hosts.\n',
++  'frontchannel-logout': 'frontchannel-logout: Requires rp-initiated-logout. Register frontchannelLogoutUri on each client (features/frontchannel-logout/config.ts), on the origin of one of its redirectUris.\n',
++  'session-management': 'session-management: Requires rp-initiated-logout. RPs embed the check_session_iframe (GET /session/check); its browser state cookie is Secure and SameSite=None, so serve the OP over https.\n',
+   'google-login':
+```
+
+3 つの機能の文は、`jwt-introspection-response` の文と同じく、前提の機能を `Requires rp-initiated-logout.` で示してから、クライアントの登録に書く値か、OP を https で動かす理由を書きます。
+これまで `rp-initiated-logout` は、`Experimental features enabled:` の行に並び、実験的な機能の API が変わりうるという警告（`Warning: experimental features are provided by @maronn-openid-connect/experimental ...`）も表示されていました。
+いまは `Extension features enabled:` の行に並び、上の文が表示されます。
+
+`--help` の「Extension features」の段落は、追加の package なしに `features/` へ生成される拡張機能を名前で並べていました。
+そこに 4 つの機能を足し、3 つの機能が `rp-initiated-logout` を前提にすることを書き足しました。
+段落の 1 行目の一覧（`${extensionFeatures}`）は `EXTENSION_FEATURES` から作られるので、直していません。
+
+```diff lang="ts" title="packages/cli/src/index.ts（--help の Extension features）"
+ Extension features (disabled by default): ${extensionFeatures}
+-  par, jarm, ciba, jwt-introspection-response and dynamic-client-registration
+-  are generated under features/ with no extra package. Enable individually
+-  with --enable, e.g. --enable par,jarm. JWT introspection requires introspection.
++  par, jarm, ciba, jwt-introspection-response, dynamic-client-registration,
++  rp-initiated-logout, backchannel-logout, frontchannel-logout and
++  session-management are generated under features/ with no extra package.
++  Enable individually with --enable, e.g. --enable par,jarm. JWT introspection
++  requires introspection; backchannel-logout, frontchannel-logout and
++  session-management require rp-initiated-logout.
+```
 
 ### 生成元のアプリの features/enabled.ts に並べた
 
@@ -179,6 +250,71 @@ Hono の `session-management` は、`feature.ts` の `routes` に check_session_
 Next.js では、そのルートをルートグループ `(session-management)/session/check/` の Route Handler に置き、`feature.ts` には `routes` を持たせていません。
 `backchannel-logout` と `frontchannel-logout` は、自分のエンドポイントを持ちません。
 ディレクトリの中身は、機能ごとのページで示します。
+
+### 4 つの機能の処理を各機能のディレクトリへ移した
+
+ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./feature-placement/) で人が選んだ案 A に合わせて、`packages/experimental/src/` の 4 つのディレクトリの関数とテストを、Hono の `features/<機能名>/` と Next.js の `_oidc-provider/features/<機能名>/` へ移しました。
+関数の名前、引数、振る舞いは変えていません。
+移した先のファイルは次のとおりです。
+
+- `rp-initiated-logout/request.ts` を `rp-initiated-logout/end-session-request.ts`（`parseEndSessionRequest()`、`extractIdTokenHintAudience()`）に移しました。機能のディレクトリには、ログアウトのリクエストを読む `request.ts` がもうあるので、名前を変えました。
+- `rp-initiated-logout/decision.ts`（`decideLogoutFlow()`）と `rp-initiated-logout/redirect.ts`（`resolvePostLogoutRedirect()`）は、同じ名前で移しました。
+- `backchannel-logout/logout-token.ts` を、`backchannel-logout/logout-token-claims.ts`（`buildLogoutTokenClaims()`、`LOGOUT_TOKEN_TYPE`、`BACKCHANNEL_LOGOUT_EVENT`）と `backchannel-logout/logout-request.ts`（`buildLogoutRequestBody()`、`isSuccessfulLogoutResponse()`）に分けました。機能のディレクトリには、ログアウトトークンに署名する `logout-token.ts` がもうあるので、claim を組み立てる関数と、リクエストの本文と応答を扱う関数に分けました。
+- `frontchannel-logout/logout-uri.ts`（`buildFrontChannelLogoutUri()`、`isRegistrableFrontChannelLogoutUri()`）と `session-management/session-state.ts`（`computeSessionState()`、`originOf()`）は、同じ名前で移しました。
+
+関数を使う側は、`@maronn-openid-connect/experimental/<機能名>` の import を、同じ機能のディレクトリのファイルの import に替えました。
+Next.js の写しは、import に拡張子 `.js` を付けないことだけが違います。
+
+```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts"
+-import {
+-  decideLogoutFlow,
+-  extractIdTokenHintAudience,
+-  parseEndSessionRequest,
+-  resolvePostLogoutRedirect,
+-} from '@maronn-openid-connect/experimental/rp-initiated-logout';
++import { decideLogoutFlow } from '../../../decision.js';
++import { extractIdTokenHintAudience, parseEndSessionRequest } from '../../../end-session-request.js';
++import { resolvePostLogoutRedirect } from '../../../redirect.js';
+ import {
+   IdTokenHintError,
+```
+
+移したファイルの先頭の JSDoc からは、API が安定していないと断る行を消しました。
+使う側のコメントからも、処理が `@maronn-openid-connect/experimental` にあると書いた部分を消しました。
+
+`@maronn-openid-connect/experimental` からは、4 つの subpath を `package.json` の `exports` から消し、`src/` の 4 つのディレクトリを消しました。
+
+```diff lang="json" title="packages/experimental/package.json（exports）"
+-    "./backchannel-logout": {
+-      "types": "./dist/backchannel-logout/index.d.ts",
+-      "import": "./dist/backchannel-logout/index.js"
+-    },
+     "./device-authorization-grant": {
+       "types": "./dist/device-authorization-grant/index.d.ts",
+       "import": "./dist/device-authorization-grant/index.js"
+     },
+-    "./frontchannel-logout": {
+-      "types": "./dist/frontchannel-logout/index.d.ts",
+-      "import": "./dist/frontchannel-logout/index.js"
+-    },
+     "./id-jag": {
+       "types": "./dist/id-jag/index.d.ts",
+       "import": "./dist/id-jag/index.js"
+     },
+-    "./rp-initiated-logout": {
+-      "types": "./dist/rp-initiated-logout/index.d.ts",
+-      "import": "./dist/rp-initiated-logout/index.js"
+-    },
+-    "./session-management": {
+-      "types": "./dist/session-management/index.d.ts",
+-      "import": "./dist/session-management/index.js"
+-    },
+```
+
+`backchannel-logout`、`frontchannel-logout`、`session-management` の 3 つは、この対応で足し、まだ公開していない subpath です。
+`rp-initiated-logout` は公開した subpath なので、消すことは、それを直接 import する利用者にとって壊れる変更になります。
+以前の CLI で `--enable rp-initiated-logout` を付けて生成した OP は、この subpath を import しています。
+そのため、2 つの changeset に、公開を終えたことと、新しい CLI で生成し直す移し方を書きました（下の「生成するサンプルとドキュメントを合わせた」）。
 
 ### 共通の部分を base に置き、session フックでつないだ
 
@@ -396,18 +532,21 @@ FAPI 2.0 の計画の `fapi2-security-profile-final-test-claims-parameter-identi
 
 ドキュメントは、次のように直しました。
 
-- `docs/library-document/src/content/docs/experimental/` に、3 つの機能のページ（`backchannel-logout.md`、`frontchannel-logout.md`、`session-management.md`）を足し、実験的な機能の一覧（`index.md`）に 3 行を足しました。サイドバー（`astro.config.mjs`）には、3 つのページと、それまで載っていなかった `rp-initiated-logout.md` を足しました。
+- ライブラリのドキュメントに、3 つの機能のページ（`backchannel-logout.md`、`frontchannel-logout.md`、`session-management.md`）を足しました。はじめは `docs/library-document/src/content/docs/experimental/` に足し、実験的な機能の一覧（`experimental/index.md`）にも行を足していました。4 つの機能を拡張機能にしたときに、3 つのページと `rp-initiated-logout.md` を `guides/` へ移し、一覧から 4 行を消しました。サイドバー（`astro.config.mjs`）では、4 つのページを Guides の節の CIBA の後に並べ、`/experimental/rp-initiated-logout/` から `guides/rp-initiated-logout/` へのリダイレクトを足しました。`experimental/index.md` の「移行方法」には、4 つのページへのリンクと、`/rp-initiated-logout` の公開を終えたことを足しました。
 - `rp-initiated-logout.md` の「対応仕様」の節でスコープ外として挙げていた 3 つの仕様に、それぞれを実装する機能のページへのリンクを足しました。戻り先をクライアントのメタデータに書くこと、フロントチャネルのログアウトの URI を iframe で開く画面、登録されていない戻り先で確認画面を出すことも書き足しました。
 - `packages/cli/README.md` で Next.js のルートグループを並べた段落に `(session-management)` を足しました。画面のエンドポイントの一覧（`--flow` でステップを並べ替えられないエンドポイント、`page.ts` の一覧）に `check-session` と `features/session-management/endpoints/check-session/page.ts` を足し、`docs/library-document/src/content/docs/guides/cli.md` と、CLI の `--help`（`packages/cli/src/index.ts`）の同じ一覧も合わせました。テーブル `browser_session_clients` と KV のキー `browser_session_clients:<session_id>` も、両方のドキュメントの一覧に足しました。
-- `packages/experimental/README.md` に、3 つの入口（`backchannel-logout`、`frontchannel-logout`、`session-management`）の行を足しました。
-- `.changeset/` に、`@maronn-openid-connect/cli`（minor）の `cli-logout-profiles.md` と、`@maronn-openid-connect/experimental`（patch）の `experimental-logout-profiles.md` を足しました。
+- `packages/experimental/README.md` には、はじめ 3 つの入口（`backchannel-logout`、`frontchannel-logout`、`session-management`）の行を足しました。処理を各機能のディレクトリへ移したときに、`rp-initiated-logout` の行とあわせて 4 行を消し、「移行方法」に 4 つの機能を足しました。
+- `.changeset/` に、`@maronn-openid-connect/cli`（minor）の `cli-logout-profiles.md` と、`@maronn-openid-connect/experimental`（patch）の `experimental-logout-profiles.md` を足しました。CLI の changeset は、3 つの機能を拡張機能として足したことと、「ログアウトの 4 つの機能の置き場所」の項目で、公開した版で実験的な機能だった `rp-initiated-logout` が拡張機能に変わり、4 つとも `--enable` で選んだときだけ生成されることと、以前の CLI で `--enable rp-initiated-logout` を付けて生成した OP は生成し直すことを書いています。experimental の changeset は、RP-Initiated Logout の関数を CLI がどのファイルに生成するかと、`/rp-initiated-logout` の公開を終えたことを書いています。
 
 ### テストを足した
 
 CLI のテストは、次のファイルに足し、今ある期待値を直しました。
 
-- `packages/cli/src/__tests__/features.test.ts`：`EXPERIMENTAL_FEATURES` が 3 つの機能を `rp-initiated-logout` の後に並べること、既定で無効なこと、`--enable` で有効になることを、今ある期待値に 3 つの機能を足して確かめます。`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にするとエラーで止まり、一緒に有効にすれば止まらないことを、機能ごとのテストで確かめます。
-- `packages/cli/src/__tests__/cli.test.ts`：知らない機能のエラーが並べる実験的な機能の一覧に、3 つの機能を足しました。
+- `packages/cli/src/__tests__/features.test.ts`：`EXTENSION_FEATURES` が 4 つの機能を `dynamic-client-registration` の後に並べること、`EXPERIMENTAL_FEATURES` に入らないこと、既定で無効なこと、`--enable` で有効になることを、今ある期待値に 3 つの機能を足し、`rp-initiated-logout` を実験的な機能の一覧から拡張機能の一覧へ移して確かめます。`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にするとエラーで止まり、一緒に有効にすれば止まらないことを、機能ごとのテストで確かめます。
+- `packages/cli/src/__tests__/cli.test.ts`：知らない機能のエラーと `--help` が並べる拡張機能の一覧に、4 つの機能を足しました。`rp-initiated-logout` は、実験的な機能の一覧から移しました。
+- 同じ `cli.test.ts` に、「should generate the logout features and their helpers locally across frameworks」を足しました。Hono、Express、Fastify、Next.js のそれぞれで 4 つの機能を有効にして生成し、移した 7 つのファイルが `features/` の下にあることと、生成したコードに `@maronn-openid-connect/experimental` の import もテストのファイルも無いことを確かめます。生成の出力が `@maronn-openid-connect/experimental` を名指さず、4 つの機能を拡張機能として並べることも確かめます。
+- 実験的な機能をいくつ有効にしても、依存のインストールの案内に `@maronn-openid-connect/experimental` が一度だけ入ることを確かめるテスト（describe「install guidance」）は、名指す機能を、`par` と拡張機能になった `rp-initiated-logout` から、実験的な機能の `token-exchange` と `device-authorization-grant` に替えました。
+- `packages/cli/src/__tests__/explain.test.ts`：`explain` の地図で、`rp-initiated-logout` が `--enable rp-initiated-logout` で有効になる拡張機能で、`packages` が空であることを確かめます。
 - 同じ `cli.test.ts` に、describe「--enable backchannel-logout, frontchannel-logout and session-management」を足し、3 つの機能を有効にしたときと、しないときに生成されるファイルを確かめます。計画したテストで、実装の後に足しました。
   - Hono と Next.js で、`rp-initiated-logout` と 3 つのどれか一つを有効にすると、3 つのうちその機能のディレクトリだけが生成され、`features/enabled.ts` にその機能の import の行が入ることを、機能ごとに確かめます。Hono では、`features/enabled.ts` の配列で `rpInitiatedLogout` の次にその機能が並ぶことと、`.maronn-openid-connect.json` の `features` でその機能が `true` になることも確かめます。
   - Next.js では、ルートグループ `(session-management)` が、`session-management` を有効にしたときだけ生成されることを確かめます。そのときは、check_session_iframe の `session/check/route.ts`、`session/check/endpoint.ts`、`session/check/origin/route.ts` が、そのルートグループに入ります。
@@ -432,8 +571,8 @@ Next.js には、`frontchannel-logout` と `session-management` の `feature.tes
 
 この方針の下にあるケースは 2 つです。
 
-- [ログアウトのプロファイルごとに機能を分ける](./feature-split/)：上の「registry に 3 つの実験的な機能を足した」で、`FEATURE_REGISTRY` に何行を足し、どの機能を前提にするかから出てきた検討です。3 つの仕様は、どれも、ほかのログアウトの仕様と別に使っても組み合わせて使ってもよいと書いているので、分け方には選ぶ余地があります。記録では 4 つの案を比べました。2026-12-15 に会話で問い 1 として尋ね、人が、3 つの機能に分けて `rp-initiated-logout` を前提にする案 A を選び、その形で実装しました。
-- [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./feature-placement/)：上の「registry に 3 つの実験的な機能を足した」で、各項目の `tier` と `packages` に何を書くかから出てきた検討です。実装した後に、人が会話で、experimental にする意義が分からず、全部 apps の features に含めればよいのではないかと返したので、ケースにしました。4 つの仕様は、どれも OP が選んで持つ仕様なので、既定で生成するかと、処理を置くパッケージには選ぶ余地があります。2026-12-15 に会話で尋ね、人が、`rp-initiated-logout` も含めた 4 つの機能の処理を各機能のディレクトリへ移し、`--enable` で選んだときだけ生成する案 A を選びました。
+- [ログアウトのプロファイルごとに機能を分ける](./feature-split/)：上の「registry に 3 つの拡張機能を足した」で、`FEATURE_REGISTRY` に何行を足し、どの機能を前提にするかから出てきた検討です。3 つの仕様は、どれも、ほかのログアウトの仕様と別に使っても組み合わせて使ってもよいと書いているので、分け方には選ぶ余地があります。記録では 4 つの案を比べました。2026-12-15 に会話で問い 1 として尋ね、人が、3 つの機能に分けて `rp-initiated-logout` を前提にする案 A を選び、その形で実装しました。
+- [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./feature-placement/)：上の「registry に 3 つの拡張機能を足した」で、各項目の `tier` と `packages` に何を書くかから出てきた検討です。実装した後に、人が会話で、experimental にする意義が分からず、全部 apps の features に含めればよいのではないかと返したので、ケースにしました。4 つの仕様は、どれも OP が選んで持つ仕様なので、既定で生成するかと、処理を置くパッケージには選ぶ余地があります。2026-12-15 に会話で尋ね、人が、`rp-initiated-logout` も含めた 4 つの機能の処理を各機能のディレクトリへ移し、`--enable` で選んだときだけ生成する案 A を選び、その形で実装しました。
 
 registry に並べる順、共通の部分を base に置いてフックでつなぐ形、サンプルとドキュメントの範囲は、OP の振る舞いを変えないので、ケースにしていません。
 理由は、上の「実装」の各手順に書きました。
@@ -447,3 +586,4 @@ registry に並べる順、共通の部分を base に置いてフックでつ�
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、人が、ログアウトの機能を experimental にする意義が分からないと気になる点を返した。ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](./feature-placement/) で人が選んだ案 A に合わせて、4 つの機能を拡張機能にし、処理を `packages/experimental` から各機能のディレクトリへ移し、registry、CLI の生成後の案内と `--help`、ドキュメント、changeset、CLI のテストを直した。関数ごとの意図は、変更メモ `apps/map/changes/logout-profiles.md` にある。

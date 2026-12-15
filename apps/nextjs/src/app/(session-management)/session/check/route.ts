@@ -1,11 +1,7 @@
 /**
- * EXPERIMENTAL — check_session_iframe (OpenID Connect Session Management 1.0
- * §3.2).
+ * check_session_iframe (OpenID Connect Session Management 1.0 §3.2).
  *
  * Generated because the OP was created with `--enable session-management`.
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it may change in a
- * breaking way between releases. Do not build production code on it without
- * pinning the version.
  *
  * GET /session/check is the page an RP embeds in a hidden iframe; its script
  * asks GET /session/check/origin (origin/route.ts) whether a message came from

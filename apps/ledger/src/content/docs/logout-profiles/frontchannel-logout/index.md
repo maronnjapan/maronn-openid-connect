@@ -1,6 +1,6 @@
 ---
 title: "フロントチャネルでログアウトを知らせる"
-description: 実験的な機能 frontchannel-logout に、ディスカバリの値と、セッションを終えたときにログインしたクライアントの frontchannel_logout_uri へ iss と sid を足して返す session.ended のフックを置き、ログアウトのエンドポイントがその URI を見えない iframe に並べた画面を返して、ウィンドウの load の後にスクリプトで戻すようにした実装。
+description: 拡張機能 frontchannel-logout に、ディスカバリの値と、セッションを終えたときにログインしたクライアントの frontchannel_logout_uri へ iss と sid を足して返す session.ended のフックを置き、ログアウトのエンドポイントがその URI を見えない iframe に並べた画面を返して、ウィンドウの load の後にスクリプトで戻すようにした実装。
 status: implemented
 focus: [ frontchannel, discovery ]
 prs: [320]
@@ -53,7 +53,7 @@ OP の振る舞いは、3 つのケースで決めました。
 
 手前のページで、次のことが済んでいます。
 
-- [CLI で選べるログアウトの機能を分ける](../cli-features/) は、この機能を、`rp-initiated-logout` を前提にする実験的な機能として registry と `features/enabled.ts` に足し、`Feature` に `session` のフックを足しました。
+- [CLI で選べるログアウトの機能を分ける](../cli-features/) は、この機能を、`rp-initiated-logout` を前提にする拡張機能として registry と `features/enabled.ts` に足し、`Feature` に `session` のフックを足しました。
 - [ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/) は、`frontchannel_logout_uri` を、この機能の `config.ts` が `RegisteredClient` に足すメンバーにし、それを読む `frontchannelLogoutUriOf()` と、動的クライアント登録で受け付けるステップ `registerFrontchannelLogoutMetadata()` を、この機能のディレクトリに置きました。
 - [ID Token に sid を入れる](../session-id/) は、セッション ID から `sid` を作る `sessionIdClaimOf()` を足し、ID Token に入れました。iframe の URI の `sid` も、同じ関数で作った値です。
 - [セッションにログインしたクライアントを記録する](../logged-in-clients/) は、セッションごとにログインしたクライアントを記録し、ログアウトのエンドポイントがセッションを終えたときに、base の `endBrowserSession()` から機能の `session.ended` を呼ぶようにしました。機能が返した URI は、ログアウトの結果 `LogoutOutcome` の `frontchannelLogoutUris` に入ります。
@@ -73,12 +73,11 @@ OP の振る舞いは、3 つのケースで決めました。
 この機能はエンドポイントを持たないので、Next.js のルートは足していません。
 ログアウトの画面は、Hono と Next.js で作り方が違うので、別々の手順で示します。
 
-### URI を組み立てる純関数は packages/experimental に置いた
+### URI を組み立てる純関数を logout-uri.ts に置いた
 
-iframe で開く URI を組み立てる関数は、`packages/experimental` にあります。
-機能のコードは、`@maronn-openid-connect/experimental/frontchannel-logout` から読みます。
+iframe で開く URI を組み立てる関数は、機能のディレクトリの `logout-uri.ts` にあります。
 
-```ts title="packages/experimental/src/frontchannel-logout/logout-uri.ts（buildFrontChannelLogoutUri）"
+```ts title="apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uri.ts（buildFrontChannelLogoutUri）"
 /**
  * OP が iframe の `src` に描く、RP のログアウトの URI を返す。
  *
@@ -122,10 +121,10 @@ export function buildFrontChannelLogoutUri(options: {
 片方だけを渡すと `TypeError` を投げるので、片方だけを付けた URI は作れません。
 どちらも渡さなければ、登録された URI をそのまま返しますが、案 A の OP はいつも両方を渡すので、この形を使いません。
 
-この関数と、同じファイルの `isRegistrableFrontChannelLogoutUri()` は、この対応の準備で `packages/experimental` に置き、テストと一緒にコミットしてあります。
-この対応の実装では、変えていません。
+この関数と、同じファイルの `isRegistrableFrontChannelLogoutUri()` は、この対応の準備で `packages/experimental` に置き、テストと一緒にコミットしていました。
+その後、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../cli-features/feature-placement/) で人が選んだ案 A に合わせて、コードとテストを変えずに、この機能のディレクトリへ移しました。
 `isRegistrableFrontChannelLogoutUri()` は、動的クライアント登録のステップが使います（[ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/)）。
-純関数にしたのは、`rp-initiated-logout` の機能が `packages/experimental` の関数で要求を読むのと同じく、フレームワークに依らないところを一か所でテストするためです。
+純関数にしたのは、`rp-initiated-logout` の機能が要求を読む関数（`end-session-request.ts` など）と同じく、フレームワークに依らないところを一か所でテストするためです。
 
 ### 機能の定義を置いた
 
@@ -137,18 +136,15 @@ import './config.js';
 import { frontchannelLogoutUrisOf } from './logout-uris.js';
 
 /**
- * EXPERIMENTAL — OpenID Connect Front-Channel Logout 1.0: when the end
- * session endpoint of rp-initiated-logout ends a browser session, the logout
- * page opens the frontchannel_logout_uri of every client that logged in with
- * that session in a hidden iframe, with iss and sid added (logout-uris.ts),
- * and goes to the post_logout_redirect_uri once the iframes have loaded. The
- * ID Tokens of a browser session carry the same sid. A client registers the
- * URI as frontchannelLogoutUri (config.ts), or as frontchannel_logout_uri
- * through POST /register. The feature serves no endpoint of its own: the page
- * is the one of the logout endpoint.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
- * may change in a breaking way between releases.
+ * OpenID Connect Front-Channel Logout 1.0: when the end session endpoint of
+ * rp-initiated-logout ends a browser session, the logout page opens the
+ * frontchannel_logout_uri of every client that logged in with that session in a
+ * hidden iframe, with iss and sid added (logout-uris.ts), and goes to the
+ * post_logout_redirect_uri once the iframes have loaded. The ID Tokens of a
+ * browser session carry the same sid. A client registers the URI as
+ * frontchannelLogoutUri (config.ts), or as frontchannel_logout_uri through POST
+ * /register. The feature serves no endpoint of its own: the page is the one of
+ * the logout endpoint.
  */
 export const frontchannelLogout = defineFeature({
   id: 'frontchannel-logout',
@@ -226,7 +222,7 @@ export function isOpenableFrontchannelLogoutUri(uri: string): boolean {
 `session.ended` のフックとして呼ばれる関数を、機能のディレクトリに置きました。
 
 ```ts title="apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uris.ts"
-import { buildFrontChannelLogoutUri } from '@maronn-openid-connect/experimental/frontchannel-logout';
+import { buildFrontChannelLogoutUri } from './logout-uri.js';
 import type { SessionEndedDependencies, SessionEndedInput } from '../feature.js';
 import { frontchannelLogoutUriOf, isOpenableFrontchannelLogoutUri } from './client-metadata.js';
 
@@ -380,14 +376,14 @@ export interface LogoutNotificationPageParams {
 
 declare module '../../views.js' {
   interface Views {
-    /** EXPERIMENTAL (RP-Initiated Logout 1.0 §2): render the logout confirmation screen */
+    /** (RP-Initiated Logout 1.0 §2): render the logout confirmation screen */
     logoutConfirmationPage?(params: LogoutConfirmationPageParams): ViewResult;
-    /** EXPERIMENTAL (RP-Initiated Logout 1.0): render the logged-out screen */
+    /** (RP-Initiated Logout 1.0): render the logged-out screen */
     logoutCompletedPage?(params: LogoutCompletedPageParams): ViewResult;
     /**
-     * EXPERIMENTAL (OIDC Front-Channel Logout 1.0 §3): render the page that
-     * opens the front-channel logout URIs in iframes after a logout, then
-     * goes to redirectTo or says the End-User is logged out
+     * (OIDC Front-Channel Logout 1.0 §3): render the page that opens the
+     * front-channel logout URIs in iframes after a logout, then goes to
+     * redirectTo or says the End-User is logged out
      */
     logoutNotificationPage?(params: LogoutNotificationPageParams): ViewResult;
   }
@@ -468,12 +464,12 @@ Next.js の雛形の `apps/nextjs/src/app/_oidc-provider/features/rp-initiated-l
 
 ```ts title="apps/hono/src/oidc-provider/features/rp-initiated-logout/redirect-script.ts"
 /**
- * EXPERIMENTAL — the script of the logout page that opens the front-channel
- * logout URIs of the clients (OIDC Front-Channel Logout 1.0 §3) and then
- * returns to the post_logout_redirect_uri (RP-Initiated Logout 1.0 §3). The
- * Hono view (views.tsx) and the Next.js screen (screens.ts of the logout
- * route) put the same script into their page, and both logout endpoints pass
- * the redirect target through scriptRedirectTargetOf() before the page gets it.
+ * The script of the logout page that opens the front-channel logout URIs of the
+ * clients (OIDC Front-Channel Logout 1.0 §3) and then returns to the
+ * post_logout_redirect_uri (RP-Initiated Logout 1.0 §3). The Hono view
+ * (views.tsx) and the Next.js screen (screens.ts of the logout route) put the
+ * same script into their page, and both logout endpoints pass the redirect
+ * target through scriptRedirectTargetOf() before the page gets it.
  */
 
 /**
@@ -529,8 +525,8 @@ export function postLogoutRedirectScript(redirectTo: string): string {
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e')
     .replace(/&/g, '\\u0026')
-    .replace(/ /g, '\\u2028')
-    .replace(/ /g, '\\u2029');
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
   return (
     '<script>(function () {' +
     ' var done = false;' +
@@ -658,9 +654,10 @@ ${iframes}  <noscript><p><a href="${escapeHtml(redirectTo)}">Continue</a></p></n
 - `apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts`：機能の定義の形、ディスカバリの値、`session` のフック。ログアウトのエンドポイントにリクエストを送り、iframe の画面に `iss` と `sid` を付けた URI が並ぶことも確かめます。
 - `apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uris.test.ts`：`frontchannelLogoutUrisOf()` が返す URI と、飛ばすクライアント。
 - `apps/hono/src/oidc-provider/features/frontchannel-logout/client-metadata.test.ts`：`frontchannelLogoutUriOf()` と `isOpenableFrontchannelLogoutUri()`。
+- `apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uri.test.ts`：`buildFrontChannelLogoutUri()` と `isRegistrableFrontChannelLogoutUri()`。`packages/experimental` の `src/frontchannel-logout/logout-uri.test.ts` から、テストの名前を変えずに移しました。
 - `apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/page.test.tsx`、`views.test.tsx`、`redirect-script.test.ts`：iframe の画面、既定のビュー、スクリプトと `scriptRedirectTargetOf()`。`page.test.tsx` は、`vi.hoisted` と `vi.mock` で `features/enabled.ts` を差し替え、URI を返す機能をテストごとに置きます。
 - `apps/nextjs/src/app/(rp-initiated-logout)/logout/screens.test.ts`：Next.js の `respond()` と `logoutNotificationScreen()`。
-- Next.js の `_oidc-provider/features/frontchannel-logout/` の `feature.test.ts`、`logout-uris.test.ts`、`client-metadata.test.ts`：Hono の同じ名前のテストと同じことを確かめます。ただし、`feature.test.ts` には、ログアウトのエンドポイントにリクエストを送るテストがありません。Next.js のテストの支えには、ブラウザのセッションでログインする関数がないからです。
+- Next.js の `_oidc-provider/features/frontchannel-logout/` の `feature.test.ts`、`logout-uris.test.ts`、`client-metadata.test.ts`、`logout-uri.test.ts`：Hono の同じ名前のテストと同じことを確かめます。ただし、`feature.test.ts` には、ログアウトのエンドポイントにリクエストを送るテストがありません。Next.js のテストの支えには、ブラウザのセッションでログインする関数がないからです。
 - 動的クライアント登録のステップのテスト（`steps/validate-frontchannel-logout-metadata.test.ts`）は、[ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/) のケースが名指しています。
 
 この機能を有効にした apps では、既にあるテストの期待も変わりました。
@@ -669,14 +666,16 @@ ${iframes}  <noscript><p><a href="${escapeHtml(redirectTo)}">Continue</a></p></n
 
 この記録を書くときに、`apps/hono` で `features/frontchannel-logout` の 4 つのテストファイル、`page.test.tsx`、`views.test.tsx`、`redirect-script.test.ts`、`endpoints/discovery` のテストを走らせ、11 のファイルの 107 のテストが通ることを確かめました。
 `apps/nextjs` では `screens.test.ts` と `features/frontchannel-logout` の 3 つのテストファイルの 30 のテストが、`packages/experimental` では `src/frontchannel-logout` の 7 のテストが通りました。
+`logout-uri.ts` を機能のディレクトリへ移した後に、同じ範囲を走らせ直しました。
+`apps/hono` では、移した `logout-uri.test.ts` を加えた 12 のファイルの 114 のテストが、`apps/nextjs` では、同じテストを加えた 5 つのファイルの 37 のテストが通りました。
 tests/e2e には、フロントチャネルのログアウトのテストはありません。
 OIDF Conformance Suite の Front-Channel Logout OP の認定計画は、[ログアウトの認定計画を手元と CI で走らせる](../conformance/) が、サンプル `hono-cloudflare` で走らせられるようにしました。
 2026-12-15 に、この実装の OP で認定計画を手元で走らせると、2 つのモジュールは、6 つの `response_type` のどれでも PASSED になりました。
 CI では、まだ走らせていません。
 
 関数ごとの意図は、変更メモ `apps/map/changes/logout-profiles.md` に、Hono と Next.js のそれぞれの関数の節として書きました。
-このページの分は、`frontchannelLogoutUriOf`、`isOpenableFrontchannelLogoutUri`、`frontchannelLogoutUrisOf`、`registerFrontchannelLogoutMetadata`、`registeredValueOf`、`invalidClientMetadata`、`renderLogoutNotificationPage`、`defaultLogoutNotificationPage`、`logoutViews`、`respond`、`logoutNotificationScreen`、`postLogoutRedirectScript`、`scriptRedirectTargetOf` と、experimental の 2 つの関数です。
-機能を registry に足すこと、changeset、ライブラリのドキュメントのページ（`docs/library-document/src/content/docs/experimental/frontchannel-logout.md`）は、[CLI で選べるログアウトの機能を分ける](../cli-features/) に書かれています。
+このページの分は、`frontchannelLogoutUriOf`、`isOpenableFrontchannelLogoutUri`、`frontchannelLogoutUrisOf`、`registerFrontchannelLogoutMetadata`、`registeredValueOf`、`invalidClientMetadata`、`renderLogoutNotificationPage`、`defaultLogoutNotificationPage`、`logoutViews`、`respond`、`logoutNotificationScreen`、`postLogoutRedirectScript`、`scriptRedirectTargetOf`、`buildFrontChannelLogoutUri`、`isRegistrableFrontChannelLogoutUri` です。
+機能を registry に足すこと、changeset、ライブラリのドキュメントのページ（`docs/library-document/src/content/docs/guides/frontchannel-logout.md`）は、[CLI で選べるログアウトの機能を分ける](../cli-features/) に書かれています。
 
 ## 検討事項
 
@@ -696,3 +695,4 @@ CI では、まだ走らせていません。
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../cli-features/feature-placement/) の案 A に合わせて、`buildFrontChannelLogoutUri()` と `isRegistrableFrontChannelLogoutUri()` を `packages/experimental` からこの機能の `logout-uri.ts` へ移し、機能のコメントから実験的な機能だという断り書きを消した。振る舞いは変えていない。

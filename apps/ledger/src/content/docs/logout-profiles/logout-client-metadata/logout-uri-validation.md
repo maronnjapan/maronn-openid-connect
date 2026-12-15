@@ -28,10 +28,14 @@ tests:
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/steps/validate-backchannel-logout-metadata.test.ts › registerBackchannelLogoutMetadata › should refuse a backchannel_logout_session_required that is %s'
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/steps/validate-backchannel-logout-metadata.test.ts › registerBackchannelLogoutMetadata › should register backchannel_logout_session_required false and no backchannel_logout_uri when the request omits both'
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/steps/validate-backchannel-logout-metadata.test.ts › registerBackchannelLogoutMetadata › should answer an invalid post_logout_redirect_uris first'
-  - 'packages/experimental/src/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Origin of a redirect URI › should accept a URI on the origin of a registered redirect URI'
-  - 'packages/experimental/src/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Origin of a redirect URI › should reject a URI on another host or port'
-  - 'packages/experimental/src/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Form of the URI › should reject a relative URI and a URI with a fragment'
-  - 'packages/experimental/src/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Form of the URI › should accept http only when it is allowed'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Origin of a redirect URI › should accept a URI on the origin of a registered redirect URI'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Origin of a redirect URI › should accept a URI on the origin of a registered redirect URI'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Origin of a redirect URI › should reject a URI on another host or port'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Origin of a redirect URI › should reject a URI on another host or port'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Form of the URI › should reject a relative URI and a URI with a fragment'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Form of the URI › should reject a relative URI and a URI with a fragment'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Form of the URI › should accept http only when it is allowed'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/logout-uri.test.ts › isRegistrableFrontChannelLogoutUri › Form of the URI › should accept http only when it is allowed'
   - 'apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts › POST /register of a client with post_logout_redirect_uris › should refuse post_logout_redirect_uris with %s'
   - 'apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts › POST /register of a client with a backchannel_logout_uri › should refuse a backchannel_logout_uri that is %s'
   - 'apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts › POST /register of a client with a backchannel_logout_uri › should register %s, leaving the rule of the target to the delivery'
@@ -266,7 +270,7 @@ Hono のステップのテストは、どれもアプリに `POST /register` を
 - `validate-frontchannel-logout-metadata.test.ts`：`redirect_uris` のどれかと同じオリジンの URI を受け付けること、数、`null`、空の文字列、相対 URI、フラグメントのある URI、空のフラグメントの URI、ほかのホストやポートやスキームの URI、`javascript` の URI を断ること、`http` を機密クライアントにだけ認めること、`frontchannel_logout_session_required` が真偽値でないときに断り、省略すると `false` を登録することを確かめます。
 - `validate-backchannel-logout-metadata.test.ts`：数、`null`、空の文字列、相対 URI、フラグメントのある URI、空のフラグメントの URI、`https` と `http` のほかのスキームの URI、`javascript` の URI を断ること、`http` を機密クライアントにだけ、`allowInsecureClientJwksUri` によらず認めること、`localhost`、プライベートアドレス、userinfo を含む `https` の URI を登録し、送る先の規則を送るときに任せること、`backchannel_logout_session_required` が真偽値でないときに断り、省略すると `false` を登録することを確かめます。
 - 2 つ以上の値が規則に反するときの順は、`should answer an invalid post_logout_redirect_uris first` と `should answer an invalid backchannel_logout_uri first` が確かめます。
-- `packages/experimental/src/frontchannel-logout/logout-uri.test.ts`：`isRegistrableFrontChannelLogoutUri()` が、`redirect_uris` と同じオリジンの URI を受け付けること、ほかのホストやポートの URI と、相対 URI と、フラグメントのある URI を断ること、`allowHttp` が `true` のときだけ `http` を受け付けることを確かめます。
+- `features/frontchannel-logout/logout-uri.test.ts`（Hono と Next.js）：`isRegistrableFrontChannelLogoutUri()` が、`redirect_uris` と同じオリジンの URI を受け付けること、ほかのホストやポートの URI と、相対 URI と、フラグメントのある URI を断ること、`allowHttp` が `true` のときだけ `http` を受け付けることを確かめます。
 - Next.js の雛形では、`apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts` が、3 つの値の断る例と受け付ける例の一部を、同じ登録エンドポイントで確かめます。
 
 静的なクライアントの値を使うときの確かめは、このケースのテストではなく、[フロントチャネルでログアウトを知らせる](../../frontchannel-logout/) と [バックチャネルでログアウトを知らせる](../../backchannel-logout/) の記録にあるテストが確かめます。
@@ -284,3 +288,4 @@ OIDF Conformance Suite には、このケースを確かめる検査がありま
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、`isRegistrableFrontChannelLogoutUri()` を `packages/experimental` から `frontchannel-logout` の `logout-uri.ts` へ移したので、テストの場所（`tests` 欄と「確かめ方」）を書き換えた。振る舞いは変えていない。

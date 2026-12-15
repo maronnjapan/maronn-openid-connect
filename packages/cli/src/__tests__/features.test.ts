@@ -33,17 +33,26 @@ describe('EXPERIMENTAL_FEATURES', () => {
       'device-authorization-grant',
       'id-jag',
       'wag-draft-02',
-      'rp-initiated-logout',
-      'backchannel-logout',
-      'frontchannel-logout',
-      'session-management',
     ]);
   });
 });
 
 describe('EXTENSION_FEATURES', () => {
   it('should list the extension features in a stable order', () => {
-    expect(EXTENSION_FEATURES).toEqual(['google-login', 'dpop', 'mtls', 'par', 'jarm', 'ciba', 'jwt-introspection-response', 'dynamic-client-registration']);
+    expect(EXTENSION_FEATURES).toEqual([
+      'google-login',
+      'dpop',
+      'mtls',
+      'par',
+      'jarm',
+      'ciba',
+      'jwt-introspection-response',
+      'dynamic-client-registration',
+      'rp-initiated-logout',
+      'backchannel-logout',
+      'frontchannel-logout',
+      'session-management',
+    ]);
   });
 });
 

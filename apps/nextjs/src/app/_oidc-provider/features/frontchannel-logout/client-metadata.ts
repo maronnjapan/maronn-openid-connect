@@ -1,8 +1,8 @@
 /**
- * EXPERIMENTAL — the frontchannel_logout_uri client metadata of Front-Channel
- * Logout 1.0 (config.ts): reading it from a client, whether it was configured
- * or registered through POST /register, and the rule of the URIs the logout
- * page opens in an iframe.
+ * The frontchannel_logout_uri client metadata of Front-Channel Logout 1.0
+ * (config.ts): reading it from a client, whether it was configured or
+ * registered through POST /register, and the rule of the URIs the logout page
+ * opens in an iframe.
  */
 import type { ClientInfo } from '@maronn-openid-connect/core';
 import type { RegisteredClient } from '../../config';

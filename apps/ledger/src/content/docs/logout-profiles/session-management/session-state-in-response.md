@@ -10,11 +10,16 @@ specs:
   - OIDC Session Management 1.0 §3.2
 focus: [ response ]
 tests:
-  - 'packages/experimental/src/session-management/session-state.test.ts › computeSessionState › Value › should hash the client, origin, browser state and salt and append the salt'
-  - 'packages/experimental/src/session-management/session-state.test.ts › computeSessionState › Value › should change when the browser state changes'
-  - 'packages/experimental/src/session-management/session-state.test.ts › computeSessionState › Salt › should reject a salt with a space or a period'
-  - 'packages/experimental/src/session-management/session-state.test.ts › originOf › should return the scheme, host and non-default port of the URI'
-  - 'packages/experimental/src/session-management/session-state.test.ts › originOf › should return null for a URI it cannot parse or of another scheme'
+  - 'apps/hono/src/oidc-provider/features/session-management/session-state.test.ts › computeSessionState › Value › should hash the client, origin, browser state and salt and append the salt'
+  - 'apps/nextjs/src/app/_oidc-provider/features/session-management/session-state.test.ts › computeSessionState › Value › should hash the client, origin, browser state and salt and append the salt'
+  - 'apps/hono/src/oidc-provider/features/session-management/session-state.test.ts › computeSessionState › Value › should change when the browser state changes'
+  - 'apps/nextjs/src/app/_oidc-provider/features/session-management/session-state.test.ts › computeSessionState › Value › should change when the browser state changes'
+  - 'apps/hono/src/oidc-provider/features/session-management/session-state.test.ts › computeSessionState › Salt › should reject a salt with a space or a period'
+  - 'apps/nextjs/src/app/_oidc-provider/features/session-management/session-state.test.ts › computeSessionState › Salt › should reject a salt with a space or a period'
+  - 'apps/hono/src/oidc-provider/features/session-management/session-state.test.ts › originOf › should return the scheme, host and non-default port of the URI'
+  - 'apps/nextjs/src/app/_oidc-provider/features/session-management/session-state.test.ts › originOf › should return the scheme, host and non-default port of the URI'
+  - 'apps/hono/src/oidc-provider/features/session-management/session-state.test.ts › originOf › should return null for a URI it cannot parse or of another scheme'
+  - 'apps/nextjs/src/app/_oidc-provider/features/session-management/session-state.test.ts › originOf › should return null for a URI it cannot parse or of another scheme'
   - 'apps/hono/src/oidc-provider/features/session-management/browser-state.test.ts › sessionStateResponseOf › should add session_state for the client, the origin of the redirect_uri and the browser state of the session'
   - 'apps/hono/src/oidc-provider/features/session-management/browser-state.test.ts › sessionStateResponseOf › should salt every response with a new value'
   - 'apps/hono/src/oidc-provider/features/session-management/browser-state.test.ts › sessionStateResponseOf › should compute with the origin null for a redirect_uri of a scheme that has no origin'
@@ -227,7 +232,7 @@ Client ID を入れるので、同じブラウザでも、クライアントご�
 
 次のテストで確かめています。
 
-- `packages/experimental/src/session-management/session-state.test.ts`：`computeSessionState()` が、`client_id`、オリジン、ブラウザ状態、ソルトを空白でつないだ文字列の SHA-256 の 16 進数に `.` とソルトを続けた値を返すこと、ブラウザ状態が変わると値が変わること、空白か `.` を含むソルトを断ることを確かめます。`originOf()` が既定のポートを省いたオリジンを返すことと、解析できない URI と `http`・`https` 以外のスキームで `null` を返すことも確かめます。
+- `features/session-management/session-state.test.ts`（Hono と Next.js）：`computeSessionState()` が、`client_id`、オリジン、ブラウザ状態、ソルトを空白でつないだ文字列の SHA-256 の 16 進数に `.` とソルトを続けた値を返すこと、ブラウザ状態が変わると値が変わること、空白か `.` を含むソルトを断ることを確かめます。`originOf()` が既定のポートを省いたオリジンを返すことと、解析できない URI と `http`・`https` 以外のスキームで `null` を返すことも確かめます。
 - `apps/hono/src/oidc-provider/features/session-management/browser-state.test.ts` の `sessionStateResponseOf` のテスト：`session_state` が、`client_id`、redirect_uri のオリジン、そのセッションのブラウザ状態から `computeSessionState()` で計算した値であること、応答ごとにソルトが変わること、カスタムスキームの redirect_uri では文字列 `null` をオリジンとして計算することを確かめます。
 - `feature.test.ts` の「should add session_state and the browser state cookie to the authorization response」：機能のフックが `session_state` と Cookie を返すことを確かめます。
 - `features/feature.test.ts` の `authorizationResponseExtrasOf` と、`session-response.test.ts` の `sessionResponseExtrasOf` のテスト：機能のフックに応答の `client_id`、redirect_uri、セッション ID を渡し、返ったパラメーターと Cookie を機能の順につなぐこと、フックが無ければ何も足さないこと、フックが投げた誤りをそのまま投げることを確かめます。
@@ -249,3 +254,4 @@ OIDF Conformance Suite では、次のモジュールで確かめます。
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、`computeSessionState()` と `originOf()` を `packages/experimental` から同じ機能の `session-state.ts` へ移したので、テストの場所（`tests` 欄と「確かめ方」）を書き換えた。振る舞いは変えていない。

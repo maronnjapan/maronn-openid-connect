@@ -1,9 +1,9 @@
 /**
- * EXPERIMENTAL — the logout URIs of Front-Channel Logout 1.0 the logout page
- * opens when the end session endpoint of rp-initiated-logout ends a browser
- * session (the session.ended hook of feature.ts).
+ * The logout URIs of Front-Channel Logout 1.0 the logout page opens when the
+ * end session endpoint of rp-initiated-logout ends a browser session (the
+ * session.ended hook of feature.ts).
  */
-import { buildFrontChannelLogoutUri } from '@maronn-openid-connect/experimental/frontchannel-logout';
+import { buildFrontChannelLogoutUri } from './logout-uri.js';
 import type { SessionEndedDependencies, SessionEndedInput } from '../feature.js';
 import { frontchannelLogoutUriOf, isOpenableFrontchannelLogoutUri } from './client-metadata.js';
 

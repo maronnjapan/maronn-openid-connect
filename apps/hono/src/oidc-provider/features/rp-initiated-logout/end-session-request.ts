@@ -1,11 +1,9 @@
 /**
  * OpenID Connect RP-Initiated Logout 1.0 — end_session リクエストの正規化。
  *
- * Experimental: このモジュールの API は安定していない。破壊的変更があり得る。
- *
  * §2: OP は GET と POST の両方でログアウト要求を受理しなければならない。
- * 生成コードは GET なら URL クエリ、POST なら `application/x-www-form-urlencoded`
- * のボディを URLSearchParams にしてここへ渡す。
+ * process-end-session-request のステップは、GET なら URL クエリ、POST なら
+ * `application/x-www-form-urlencoded` のボディを URLSearchParams にしてここへ渡す。
  */
 
 /** end_session_endpoint のリクエストパラメータ（RP-Initiated Logout 1.0 §2）。 */

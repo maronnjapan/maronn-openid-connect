@@ -1,12 +1,10 @@
 ---
 title: Back-Channel Logout
-description: OP のブラウザセッションを終えたときに、ログインしていた RP へサーバー間でログアウトを知らせる OpenID Connect Back-Channel Logout 1.0 の試験実装。
+description: OP のブラウザセッションを終えたときに、ログインしていた RP へサーバー間でログアウトを知らせる OpenID Connect Back-Channel Logout 1.0 の設定と使い方。
 ---
 
-:::caution[Experimental]
-この機能は**試験実装**です。API・設定・生成コードの構造は予告なく変更されることがあります。
-`@maronn-openid-connect/experimental` のバージョンを固定して使ってください。詳細は [Experimental機能とは](../) を参照してください。
-:::
+この機能は既定では無効です。
+`--enable backchannel-logout` で、CLI が実装を `features/backchannel-logout/`（Next.js は `_oidc-provider/features/backchannel-logout/`）に生成します。
 
 ## 概要
 
@@ -48,7 +46,7 @@ RP は、ログアウトトークンの `sid`（または `sub`）が指すセ�
 
 ```bash
 maronn-oidc generate hono --enable rp-initiated-logout --enable backchannel-logout
-pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add hono @maronn-openid-connect/core
 ```
 
 有効にすると、次の点も変わります。
@@ -103,7 +101,7 @@ OP は、ログアウトトークンを送る前に、宛先をクライアン�
 
 送り先を OP の内側のネットワークへの踏み台にさせないための規則です。
 手元の開発で `http://localhost:3001/backchannel_logout` のような RP へ送るときは、`ProviderConfig` の `allowInsecureClientJwksUri` を `true` にします（生成されたアプリでは環境変数 `OIDC_ALLOW_INSECURE_CLIENT_JWKS_URI=1`）。
-この設定は、クライアントの `jwks_uri` からの鍵の取得にも効きます（[CLI のガイド](../../guides/cli/) の `jwks_uri` の節）。
+この設定は、クライアントの `jwks_uri` からの鍵の取得にも効きます（[CLI のガイド](../cli/) の `jwks_uri` の節）。
 本番では `true` にしないでください。
 
 ホストの名前が DNS でどのアドレスに解決されるかは確かめません。
@@ -136,7 +134,9 @@ Next.js では `_oidc-provider/features/backchannel-logout/` にあり、route g
 |---|---|
 | `config.ts` | 設定値 `backchannelLogoutConfig` と、クライアントメタデータ `backchannelLogoutUri`・`backchannelLogoutSessionRequired` の型（`RegisteredClient` の拡張） |
 | `client-metadata.ts` | クライアントの送り先を読む `backchannelLogoutUriOf()`（`POST /register` で登録したクライアントの `backchannel_logout_uri` も読む）と、送り先の規則 `isAllowedBackchannelLogoutUri()` |
+| `logout-token-claims.ts` | ログアウトトークンの claim を組み立てる `buildLogoutTokenClaims()` と、`typ` の値 `LOGOUT_TOKEN_TYPE`（`logout+jwt`）、イベントの名前 `BACKCHANNEL_LOGOUT_EVENT` |
 | `logout-token.ts` | ログアウトトークンの署名鍵を選ぶ `selectLogoutTokenSigningKey()` と、署名する `signLogoutToken()` |
+| `logout-request.ts` | ログアウトリクエストの本文を作る `buildLogoutRequestBody()` と、RP の応答を成功とみなすかを決める `isSuccessfulLogoutResponse()` |
 | `delivery.ts` | 1 つの RP へ送る `sendLogoutRequest()` と、セッションのクライアントへ並べて送る `notifyBackchannelLogout()` |
 | `steps/validate-backchannel-logout-metadata.ts` | `POST /register` の `backchannel_logout_uri` と `backchannel_logout_session_required` を検証して登録するステップ（動的クライアント登録が有効なときだけ呼ばれる） |
 | `feature.ts` | ディスカバリーのメタデータと、セッションを終えたときに送信を始める `session.ended` のフック |

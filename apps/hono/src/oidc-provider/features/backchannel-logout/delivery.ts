@@ -1,8 +1,8 @@
 /**
- * EXPERIMENTAL — sending the Logout Tokens of Back-Channel Logout 1.0 §2.5:
- * when the logout endpoint ends a browser session (the session.ended hook of
- * feature.ts), the OP POSTs one Logout Token to the backchannel_logout_uri of
- * every client the session logged into, in parallel.
+ * Sending the Logout Tokens of Back-Channel Logout 1.0 §2.5: when the logout
+ * endpoint ends a browser session (the session.ended hook of feature.ts), the
+ * OP POSTs one Logout Token to the backchannel_logout_uri of every client the
+ * session logged into, in parallel.
  *
  * The outbound request follows core fetchRequestObjectByReference(): the
  * target is checked first (the rule of a client jwks_uri), the fetch is the
@@ -11,7 +11,7 @@
  * logged with the host and the reason only, never thrown and never retried:
  * the session is already gone, and the End-User's logout goes on.
  */
-import { buildLogoutRequestBody, isSuccessfulLogoutResponse } from '@maronn-openid-connect/experimental/backchannel-logout';
+import { buildLogoutRequestBody, isSuccessfulLogoutResponse } from './logout-request.js';
 import type { RegisteredClient } from '../../config.js';
 import type { ProviderDependencies } from '../../dependencies.js';
 import type { SessionEndedDependencies, SessionEndedInput } from '../feature.js';

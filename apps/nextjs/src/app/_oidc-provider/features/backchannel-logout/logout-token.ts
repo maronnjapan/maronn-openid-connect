@@ -1,11 +1,10 @@
 /**
- * EXPERIMENTAL — the Logout Token of Back-Channel Logout 1.0 §2.4: a JWT the
- * OP signs like the ID Tokens of the client it is sent to.
+ * The Logout Token of Back-Channel Logout 1.0 §2.4: a JWT the OP signs like the
+ * ID Tokens of the client it is sent to.
  *
- * The claims come from @maronn-openid-connect/experimental/backchannel-logout;
- * the key, the header and the signature are the ones of the ID Tokens of the
- * client (core buildJoseHeader() and signJwt()), with the explicit type
- * logout+jwt in place of JWT.
+ * The claims come from logout-token-claims.ts; the key, the header and the
+ * signature are the ones of the ID Tokens of the client (core buildJoseHeader()
+ * and signJwt()), with the explicit type logout+jwt in place of JWT.
  */
 import {
   buildJoseHeader,
@@ -15,7 +14,7 @@ import {
   signJwt,
   type SigningKey,
 } from '@maronn-openid-connect/core';
-import { LOGOUT_TOKEN_TYPE, buildLogoutTokenClaims } from '@maronn-openid-connect/experimental/backchannel-logout';
+import { LOGOUT_TOKEN_TYPE, buildLogoutTokenClaims } from './logout-token-claims';
 import type { RegisteredClient } from '../../config';
 import type { ProviderDependencies } from '../../dependencies';
 import { backchannelLogoutConfig } from './config';
@@ -48,7 +47,7 @@ export function selectLogoutTokenSigningKey(
 /**
  * クライアントに送るログアウトトークンを署名して返す。
  *
- * claim は experimental の `buildLogoutTokenClaims()` で組み立てる。
+ * claim は logout-token-claims.ts の `buildLogoutTokenClaims()` で組み立てる。
  * `iss` は設定の `issuer`、`aud` はクライアントの `client_id`、`iat` は `issuedAt`、`exp` は `issuedAt` に `backchannelLogoutConfig.logoutTokenExpiresIn`（既定 120 秒）を足した時刻、`jti` は 32 バイトの乱数である。
  * `events` には、バックチャネルのログアウトのイベントを空のオブジェクトで入れる。
  * `sub` と `sid` は、渡された値を両方入れ、`nonce` は入れない。

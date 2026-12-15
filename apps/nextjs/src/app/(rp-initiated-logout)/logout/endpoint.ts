@@ -5,7 +5,7 @@ import { defineEndpoint } from '../../_oidc-provider/endpoints/step';
  *
  * `id_token_hint` が現在のセッションのエンドユーザーを示し、`post_logout_redirect_uri` が送られていないか登録された値と一致するときはすぐにログアウトし、そうでなければ先に確認画面でエンドユーザーに確かめる。
  *
- * 実験的な機能なので、`--enable rp-initiated-logout` を付けて生成したときだけ含まれる。
+ * `--enable rp-initiated-logout` を付けて生成したときだけ含まれる。
  *
  * @spec RP-Initiated Logout 1.0 §2
  */

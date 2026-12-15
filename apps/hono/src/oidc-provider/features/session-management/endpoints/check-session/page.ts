@@ -1,6 +1,6 @@
 /**
- * EXPERIMENTAL — the check_session_iframe of OpenID Connect Session
- * Management 1.0 (§3.2), screen routing layer.
+ * The check_session_iframe of OpenID Connect Session Management 1.0 (§3.2),
+ * screen routing layer.
  *
  * GET /session/check is the page an RP embeds in a hidden iframe; its script
  * asks GET /session/check/origin whether a message came from the origin of a
@@ -11,8 +11,6 @@
  * of ../../request.ts) and turns their answer into HTTP. Neither answer may be
  * stored (Cache-Control: no-store), and the page sets no header that keeps
  * another site from framing it (X-Frame-Options, CSP frame-ancestors).
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { Hono } from 'hono';
 import { dependenciesOf } from '../../../../endpoints/handler.js';

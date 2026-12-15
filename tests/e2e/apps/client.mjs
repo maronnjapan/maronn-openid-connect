@@ -42,7 +42,7 @@ const server = createServer(async (req, res) => {
       await startAuthorization(url, res);
       return;
     }
-    // EXPERIMENTAL (RP-Initiated Logout 1.0 §3): the registered post-logout
+    // EXTENSION (RP-Initiated Logout 1.0 §3): the registered post-logout
     // return target. The OP redirects here after ending its session, echoing
     // the state the RP sent to /logout.
     if (req.method === 'GET' && url.pathname === '/logged-out') {

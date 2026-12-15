@@ -1,8 +1,6 @@
 /**
  * OpenID Connect RP-Initiated Logout 1.0 — post_logout_redirect_uri の解決。
  *
- * Experimental: このモジュールの API は安定していない。破壊的変更があり得る。
- *
  * §3: `post_logout_redirect_uri` の値は、クライアントに事前登録された
  * `post_logout_redirect_uris` のいずれかと一致しない限り使用してはならない
  * （MUST NOT）。また `id_token_hint` が併せて供給されない要求ではリダイレクト

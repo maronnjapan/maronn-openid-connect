@@ -34,8 +34,8 @@ tests:
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should tell the clients of the session the logout endpoint ended, with the sid of their ID Tokens'
   - 'apps/hono/src/oidc-provider/session-end.test.ts › endBrowserSession › should leave out a hook that throws, go on with the next feature and log only the id of the feature'
   - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should log the browser out when a feature fails at the ended session'
-  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › buildLogoutRequestBody › should put the token into the logout_token form parameter'
-  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › isSuccessfulLogoutResponse › should take 200 and 204 as success and anything else as failure'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-request.test.ts › buildLogoutRequestBody › should put the token into the logout_token form parameter'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-request.test.ts › isSuccessfulLogoutResponse › should take 200 and 204 as success and anything else as failure'
 conformance:
   - oidcc-backchannel-rp-initiated-logout
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
@@ -258,6 +258,7 @@ OP が `http` を許すかは OP が選べるので、`https` だけに送るこ
 
 人が選んだ案 A を、先頭の `tests` 欄に挙げたテストで確かめています。
 Next.js の雛形の同じファイルにはテストが無く、2 つの木のファイルは同じ内容なので、Hono のテストが両方の内容を確かめます。
+`logout-request.test.ts` だけは、Next.js の雛形にも同じテストを置きました。
 fetch は、`outboundFetch` に渡したスタブで置き換えています。
 
 - `delivery.test.ts` の `sendLogoutRequest`：`POST`、`Content-Type: application/x-www-form-urlencoded`、本文 `logout_token=<トークン>`、`redirect: 'manual'`、打ち切りの `signal` を付けて一度だけ送ることを確かめます。200 と 204 の応答で `true` を、400、401、500、302 の応答で `false` を返し、ログにホストと状態コードだけを書くことを確かめます。`requestTimeoutMs` を過ぎても答えない RP の送信を打ち切ること、接続の失敗で投げずに `false` を返し、ログにエラーの名前だけを書くことも確かめます。`http`、`localhost`、私設のアドレス、リンクローカルのアドレス、userinfo、フラグメントを含む URI には、fetch を呼ばずに `false` を返すことと、`allowInsecureClientJwksUri` が `true` なら `http` の `localhost` へ送ることも確かめます。`outboundFetch` が無い OP では、`globalThis.fetch` で送ることも確かめます。
@@ -265,7 +266,7 @@ fetch は、`outboundFetch` に渡したスタブで置き換えています。
 - `client-metadata.test.ts` の `isAllowedBackchannelLogoutUri`：ポートとクエリを持つ公開されたホストの `https` の URI を通し、`http`、`localhost`、その下の名前、ループバック、私設、リンクローカル、IPv6 のループバックのアドレスを断ることを確かめます。相対 URI、フラグメント（空のフラグメントも）、userinfo、ほかのスキームは、開発用の設定でも断ることと、開発用の設定で `http`、`localhost`、私設のアドレスを通すことも確かめます。
 - `feature.test.ts` の `backchannelLogout`：機能の `session.ended` が送信を終えてから空のオブジェクトを返すことを確かめます。ログアウトのエンドポイントにリクエストを送り、その応答が返った時点で、RP へのリクエストが一度送られていることも確かめます。
 - `session-end.test.ts` の `endBrowserSession` と、`process-end-session-request.test.ts` の `processEndSessionRequest`：機能の `session.ended` が投げても、セッションは消え、ログアウトが終わることを確かめます。
-- experimental の `logout-token.test.ts`：`buildLogoutRequestBody()` がトークンを `logout_token` に入れること、`isSuccessfulLogoutResponse()` が 200 と 204 を成功とし、ほかを失敗とすることを確かめます。
+- `logout-request.test.ts`：`buildLogoutRequestBody()` がトークンを `logout_token` に入れること、`isSuccessfulLogoutResponse()` が 200 と 204 を成功とし、ほかを失敗とすることを確かめます。
 
 OIDF Conformance Suite の `oidcc-backchannel-rp-initiated-logout` は、Suite の `backchannel_logout_uri` に届いたリクエストの本文から `logout_token` を取り出し（`ExtractLogoutTokenFromBackchannelLogoutRequest`）、本文に `logout_token` のほかの値があれば警告します（`CheckForUnexpectedParametersInBackchannelLogoutRequest`）。
 Suite は、`Cache-Control: no-store` を付けた 200 を返します。
@@ -282,3 +283,4 @@ CI では、まだ走らせていません。
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、`buildLogoutRequestBody()` と `isSuccessfulLogoutResponse()` を `packages/experimental` から同じ機能の `logout-request.ts` へ移したので、テストの場所（`tests` 欄と「確かめ方」）を書き換えた。振る舞いは変えていない。

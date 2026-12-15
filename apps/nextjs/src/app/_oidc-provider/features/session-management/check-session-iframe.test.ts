@@ -1,4 +1,4 @@
-import { computeSessionState } from '@maronn-openid-connect/experimental/session-management';
+import { computeSessionState } from './session-state';
 import { describe, expect, it, vi } from 'vitest';
 import { CHECK_SESSION_FUNCTIONS, CHECK_SESSION_PAGE_HTML, CHECK_SESSION_SCRIPT } from './check-session-iframe';
 

@@ -16,7 +16,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should POST one Logout Token to each client of the session that registered a backchannel_logout_uri'
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should sign the token of each client with the key of its ID Tokens'
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should tell the clients of the session the logout endpoint ended, with the sid of their ID Tokens'
-  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › buildLogoutTokenClaims › Required claims › should return every required claim with the event and both sub and sid'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token-claims.test.ts › buildLogoutTokenClaims › Required claims › should return every required claim with the event and both sub and sid'
 conformance:
   - oidcc-backchannel-rp-initiated-logout
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
@@ -46,7 +46,7 @@ prs: [320]
 ## いま見ているところ
 
 図の「RP の backchannel_logout_uri へ logout token を POST する」の箱で、送るトークンを作るところです。
-[親の実装方針](../) の「ログアウトトークンを署名する」で示す `signLogoutToken()` は、experimental の `buildLogoutTokenClaims()` に `subject` と `sessionId` を渡し、`exp` までの秒数を設定の `backchannelLogoutConfig.logoutTokenExpiresIn` から読み、ヘッダーの `typ` に `LOGOUT_TOKEN_TYPE`（`logout+jwt`）を入れます。
+[親の実装方針](../) の「ログアウトトークンを署名する」で示す `signLogoutToken()` は、同じ機能の `logout-token-claims.ts` の `buildLogoutTokenClaims()` に `subject` と `sessionId` を渡し、`exp` までの秒数を設定の `backchannelLogoutConfig.logoutTokenExpiresIn` から読み、ヘッダーの `typ` に `LOGOUT_TOKEN_TYPE`（`logout+jwt`）を入れます。
 渡す `subject` と `sid` は、「セッションが終わったら、クライアントごとに並べて送る」で示す `notifyBackchannelLogout()` が、`session.ended` で受け取った終えたセッションのエンドユーザーと `sid` を、そのまま渡します。
 このケースは、その 3 つの値を決めました。
 前のケース [ログアウトトークンの claim と署名](../logout-token-claims/) は、同じ関数のうち、仕様が一つに決めている claim と署名の鍵を扱いました。
@@ -60,7 +60,7 @@ prs: [320]
 - `sub` と `sid` を、どのトークンにも両方入れます。`sub` は、終えたセッションのエンドユーザーのサブジェクトで、ID Token の `sub` と同じ値です。`sid` は、base の `endBrowserSession()` が [ID Token に sid を入れる](../../session-id/) の `sessionIdClaimOf()` でセッション ID から作り、`session.ended` に渡す値で、そのセッションで発行した ID Token の `sid` と同じ値です。
 - クライアントが登録した `backchannel_logout_session_required` の値は読みません。どのクライアントにも `sid` を送るからです。動的クライアント登録は、この値を保存し、登録の応答で返します。
 
-experimental の `buildLogoutTokenClaims()` は、`sub` と `sid` のどちらか一方だけを渡しても使える関数で、この対応では変えていません。
+`buildLogoutTokenClaims()` は、`sub` と `sid` のどちらか一方だけを渡しても使える関数で、この対応の準備で `packages/experimental` に置いたときから変えていません。
 
 ## 根拠
 
@@ -179,11 +179,12 @@ OP がログアウトのエンドポイントで終えるのは、一つのブ�
 
 人が選んだ案 A を、先頭の `tests` 欄に挙げたテストで確かめています。
 Next.js の雛形の同じファイルにはテストが無く、2 つの木のファイルは同じ内容なので、Hono のテストが両方の内容を確かめます。
+`logout-token-claims.test.ts` だけは、Next.js の雛形にも同じテストを置きました。
 
 - `backchannel-logout/logout-token.test.ts` の `signLogoutToken`：RS256 と ES256 の鍵のそれぞれで、ヘッダーが `alg`、`typ: logout+jwt`、`kid` の 3 つだけであることを確かめます。既定の設定で `exp` が `iat` の 120 秒後になり、`sub` と `sid` が渡した値になることと、設定の `logoutTokenExpiresIn` を 30 にすると `exp` が `iat` の 30 秒後になることも確かめます。
 - `backchannel-logout/delivery.test.ts` の `notifyBackchannelLogout`：`backchannel_logout_session_required` を登録していない 2 つのクライアントへのトークンのどちらにも、セッションのエンドユーザーの `sub` と、`session.ended` に渡された `sid` が入ることを確かめます。2 つのトークンのヘッダーの `typ` が `logout+jwt` であることも確かめます。
 - `backchannel-logout/feature.test.ts` の `backchannelLogout`：ログアウトのエンドポイントにリクエストを送り、RP に届いたトークンの `sub` がセッションのエンドユーザーで、`sid` が同じセッション ID の `sessionIdClaimOf()` の値であることを確かめます。
-- experimental の `logout-token.test.ts` の `buildLogoutTokenClaims`：`expiresIn` を足した `exp` と、`sub` と `sid` の両方を返すことを確かめます。
+- `backchannel-logout/logout-token-claims.test.ts` の `buildLogoutTokenClaims`：`expiresIn` を足した `exp` と、`sub` と `sid` の両方を返すことを確かめます。
 
 OIDF Conformance Suite の `oidcc-backchannel-rp-initiated-logout` は、ログアウトトークンに `sub` があれば、フローで受け取った ID Token の `sub` と同じであることを（`CheckIdTokenSubMatchesLogoutToken`）、`sid` があれば、ID Token の `sid` と同じであることを（`CheckIdTokenSidMatchesLogoutToken`）確かめます。
 どちらかが無ければ、その検査は飛ばします。
@@ -201,3 +202,4 @@ CI では、まだ走らせていません。
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、`buildLogoutTokenClaims()` を `packages/experimental` から同じ機能の `logout-token-claims.ts` へ移したので、その名前と、テストの場所（`tests` 欄と「確かめ方」）を書き換えた。振る舞いは変えていない。

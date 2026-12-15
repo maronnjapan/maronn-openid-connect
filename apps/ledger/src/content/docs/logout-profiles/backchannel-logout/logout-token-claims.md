@@ -9,9 +9,9 @@ specs:
   - OIDC Back-Channel Logout 1.0 §2.6
 focus: [ backchannel ]
 tests:
-  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › buildLogoutTokenClaims › Required claims › should return every required claim with the event and both sub and sid'
-  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › buildLogoutTokenClaims › Required claims › should never return a nonce claim'
-  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › buildLogoutTokenClaims › Subject and session › should reject a token with neither sub nor sid'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token-claims.test.ts › buildLogoutTokenClaims › Required claims › should return every required claim with the event and both sub and sid'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token-claims.test.ts › buildLogoutTokenClaims › Required claims › should never return a nonce claim'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token-claims.test.ts › buildLogoutTokenClaims › Subject and session › should reject a token with neither sub nor sid'
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › signLogoutToken › should sign the claims of a Logout Token with sub and sid and without a nonce'
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › signLogoutToken › should sign with the given %s key, with typ logout+jwt and the kid of the key'
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › signLogoutToken › should give every token a new jti'
@@ -52,7 +52,7 @@ OP が RP へ送るログアウトトークンに、どの claim を入れ、ど
 図の「RP の backchannel_logout_uri へ logout token を POST する」の箱で、POST する前に、送るトークンを作るところです。
 [親の実装方針](../) の「署名の鍵を、ID Token と同じ規則で選ぶ」で示す `selectLogoutTokenSigningKey()` と、「ログアウトトークンを署名する」で示す `signLogoutToken()` から出てきた検討です。
 `selectLogoutTokenSigningKey()` は、クライアントの ID Token の署名鍵を、トークンエンドポイントと同じ規則で選びます。
-`signLogoutToken()` は、experimental の `buildLogoutTokenClaims()` で claim を組み立て、選んだ鍵で署名します。
+`signLogoutToken()` は、同じ機能の `logout-token-claims.ts` の `buildLogoutTokenClaims()` で claim を組み立て、選んだ鍵で署名します。
 
 関わるケースは 2 つあります。
 `typ`、有効期限、`sub` と `sid` の選び方は、次のケース [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) で扱います。
@@ -236,8 +236,9 @@ core の `signJwt()` は RSA と ECDSA の鍵だけで署名するので、`none
 
 先頭の `tests` 欄に挙げたテストで確かめています。
 Next.js の雛形の同じファイルにはテストが無く、2 つの木のファイルは同じ内容なので、Hono のテストが両方の内容を確かめます。
+`logout-token-claims.test.ts` だけは、Next.js の雛形にも同じテストを置きました。
 
-- experimental の `logout-token.test.ts` の `buildLogoutTokenClaims`：必須の claim と `events` を返すこと、`nonce` を返さないこと、`sub` と `sid` のどちらも無いと `TypeError` を投げることを確かめます。
+- `backchannel-logout/logout-token-claims.test.ts` の `buildLogoutTokenClaims`：必須の claim と `events` を返すこと、`nonce` を返さないこと、`sub` と `sid` のどちらも無いと `TypeError` を投げることを確かめます。
 - `backchannel-logout/logout-token.test.ts` の `signLogoutToken`：トークンの claim が、`iss` が設定の `issuer`、`aud` がクライアント ID の文字列、`iat` が渡した時刻、`jti` が 43 文字の base64url、`events` の値が空のオブジェクトで、`nonce` を持たないことを確かめます。RS256 と ES256 の鍵のそれぞれで、ヘッダーの `alg` が鍵のアルゴリズム、`kid` が鍵 ID であることと、その鍵で署名を検証できることを確かめます。2 回作ると `jti` が違うことも確かめます。
 - 同じファイルの `selectLogoutTokenSigningKey`：`alg` を登録していないクライアントに RS256 の鍵を、`id_token_signed_response_alg` を登録したクライアントにその `alg` の鍵を、設定の `requiredResponseSigningAlg` があるときはその `alg` の鍵を選ぶことを確かめます。設定とクライアントの `alg` が食い違うときと、その `alg` の鍵が無いときに投げることも確かめます。
 - `backchannel-logout/delivery.test.ts` の `notifyBackchannelLogout`：2 つのクライアントへのトークンの `iss` と `aud` を確かめ、ES256 を登録したクライアントへのトークンが ES256 の鍵で、登録の無いクライアントへのトークンが RS256 の鍵で署名されていることを確かめます。ES256 の鍵が無い OP では、ES256 を登録したクライアントにだけ送らず、ホストとエラーの名前をログに書き、ほかのクライアントへは送ることも確かめます。
@@ -260,3 +261,4 @@ CI では、まだ走らせていません。
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、`buildLogoutTokenClaims()` を `packages/experimental` から同じ機能の `logout-token-claims.ts` へ移したので、その名前と、テストの場所（`tests` 欄と「確かめ方」）を書き換えた。振る舞いは変えていない。

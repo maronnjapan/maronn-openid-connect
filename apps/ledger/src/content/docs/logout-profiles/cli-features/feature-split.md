@@ -12,7 +12,7 @@ specs:
   - OIDC Back-Channel Logout 1.0 §2.3
 focus: [ discovery, check, frontchannel, backchannel ]
 tests:
-  - 'packages/cli/src/__tests__/features.test.ts › EXPERIMENTAL_FEATURES › should list the experimental features in a stable order'
+  - 'packages/cli/src/__tests__/features.test.ts › EXTENSION_FEATURES › should list the extension features in a stable order'
   - 'packages/cli/src/__tests__/features.test.ts › DEFAULT_FEATURES › should enable every stable feature and disable every optional feature by default'
   - 'packages/cli/src/__tests__/features.test.ts › resolveFeatures › enable › should enable every experimental and extension feature named in enable'
   - 'packages/cli/src/__tests__/features.test.ts › resolveFeatures › validation errors › should reject backchannel-logout without rp-initiated-logout, and accept the two together'
@@ -51,9 +51,14 @@ Session Management、Front-Channel Logout、Back-Channel Logout の 3 つの仕�
 ## 判断してほしいこと
 
 このケースは、2026-12-15 に会話で問い 1 として尋ね、人が案 A を選びました。
-`backchannel-logout`、`frontchannel-logout`、`session-management` の 3 つの実験的な機能に分け、3 つとも `rp-initiated-logout` を前提にする案で、そのとおりに実装しました。
+`backchannel-logout`、`frontchannel-logout`、`session-management` の 3 つの機能に分け、3 つとも `rp-initiated-logout` を前提にする案で、そのとおりに実装しました。
 会話で示したのは案 A と、1 つの機能にまとめる案 B で、案 C と案 D は、比べるためにこの記録で足した案です。
 このケースで、人に判断してほしいことは残っていません。
+
+機能の段と処理の置き場所は、後にケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../feature-placement/) で変えました。
+合意したときは、3 つを実験的な機能にし、処理を `@maronn-openid-connect/experimental` に置く形でした。
+人が、experimental にする意義が分からないと返したので、そのケースで尋ね、人が選んだ案 A に合わせて、`rp-initiated-logout` も含めた 4 つの機能を拡張機能にしました。
+機能の分け方と、3 つとも `rp-initiated-logout` を前提にすることは変えていません。
 
 `session-management` の機能を足すかは、問い 9 の答えで決まることになっていました。
 問い 9 は、ケース [OP のブラウザ状態の置き場所](../../session-management/browser-state-cookie/) で尋ねた問いです。
@@ -82,8 +87,10 @@ CLI は、この一覧の機能を単位に、生成するディレクトリを�
 
 人が選んだ案 A を、次のとおり実装しました。
 
-CLI の実験的な機能（experimental）に、`backchannel-logout`、`frontchannel-logout`、`session-management` の 3 つを足しました。
+CLI の拡張機能（extension）に、`backchannel-logout`、`frontchannel-logout`、`session-management` の 3 つを足しました。
 どの機能も既定では無効で、`--enable` で名指したときだけ生成されます。
+はじめは実験的な機能（experimental）として足し、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../feature-placement/) で人が選んだ案 A に合わせて、前提の `rp-initiated-logout` とともに拡張機能に変えました。
+4 つの機能の処理は、`@maronn-openid-connect/experimental` ではなく、生成する各機能のディレクトリにあります。
 3 つとも、`rp-initiated-logout` を前提にします（registry の `requires`）。
 `rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると、生成は `Feature "session-management" requires the rp-initiated-logout feature: ...` の形のエラーで止まります。
 
@@ -210,8 +217,8 @@ OIDF Conformance Suite の 3 つの認定計画も、ディスカバリに `end_
 
 先頭の `tests` 欄のテストで、次のことを確かめています。
 
-- `packages/cli/src/__tests__/features.test.ts`：`EXPERIMENTAL_FEATURES` が 3 つの機能を `rp-initiated-logout` の後に並べること、3 つの機能が既定で無効なこと、`resolveFeatures()` が `--enable` で名指した 3 つの機能を有効にすることを確かめます。`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると、`requiresReason` を添えた `requires the rp-initiated-logout feature` のエラーで止まり、一緒に有効にすれば止まらないことも、機能ごとに確かめます。
-- `packages/cli/src/__tests__/cli.test.ts`：知らない機能を名指したときのエラーが、実験的な機能の一覧に 3 つの機能を並べることを確かめます。
+- `packages/cli/src/__tests__/features.test.ts`：`EXTENSION_FEATURES` が 3 つの機能を `rp-initiated-logout` の後に並べること、3 つの機能が既定で無効なこと、`resolveFeatures()` が `--enable` で名指した 3 つの機能を有効にすることを確かめます。`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると、`requiresReason` を添えた `requires the rp-initiated-logout feature` のエラーで止まり、一緒に有効にすれば止まらないことも、機能ごとに確かめます。
+- `packages/cli/src/__tests__/cli.test.ts`：知らない機能を名指したときのエラーが、拡張機能の一覧に 3 つの機能を並べることを確かめます。
 - 同じ `cli.test.ts` の describe「--enable backchannel-logout, frontchannel-logout and session-management」：Hono と Next.js で、`rp-initiated-logout` と 3 つのどれか一つを有効にすると、3 つのうちその機能のディレクトリだけが生成され、`features/enabled.ts` にその機能が入ることを、機能ごとに確かめます。Next.js では、check_session_iframe の Route Handler を置くルートグループ `(session-management)` が、`session-management` を有効にしたときだけ生成されることも確かめます。`rp-initiated-logout` だけを有効にしたときは、3 つの機能のどれも生成されず、`features/enabled.ts` にも入らないことを確かめます。機能を 1 つずつ選べて、選ばなかった機能のコードが生成されないことは、案 A が得るものとして「比べた案」に挙げた点です。
 - `packages/cli/src/__tests__/flow-catalog.test.ts`：すべての機能を有効にしたフロー文書に、`session-management` の check_session_iframe のエンドポイント（`check-session`）が入ることを確かめます。
 - Hono と Next.js の `features/feature.test.ts`：`identifiesSessions` を `true` にした機能が一つでもあれば `identifiesSessionsOf()` が `true` を返し、無ければ `false` を返すことを確かめます。
@@ -232,3 +239,4 @@ OIDF Conformance Suite には、CLI の機能の分け方を確かめる検査�
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../feature-placement/) で人が選んだ案 A に合わせて、3 つの機能を実験的な機能から拡張機能に変え、「したこと」と「確かめ方」と `tests` 欄を直した。機能の分け方と前提の機能は変えていない。

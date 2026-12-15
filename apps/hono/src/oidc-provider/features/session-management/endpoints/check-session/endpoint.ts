@@ -6,7 +6,7 @@ import { defineEndpoint } from '../../../../endpoints/step.js';
  * GET `/session/check` はページを返し、GET `/session/check/origin` は、オリジンが一致すれば 204 を、一致しなければ 403 を返す。
  * どちらの応答も保存させない（`Cache-Control: no-store`）。
  *
- * 実験的な機能なので、`--enable session-management` を付けて生成したときだけ含まれる。
+ * `--enable session-management` を付けて生成したときだけ含まれる。
  *
  * @spec OpenID Connect Session Management 1.0 §3.2
  */

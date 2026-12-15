@@ -1,19 +1,18 @@
 /**
- * EXPERIMENTAL — the page of the check_session_iframe of OpenID Connect
- * Session Management 1.0 (§3.2): an RP embeds it in a hidden iframe and posts
- * it "client_id session_state", and the page answers "changed" or
- * "unchanged" by recomputing session_state from the browser state cookie
- * (browser-state.ts), or "error".
+ * The page of the check_session_iframe of OpenID Connect Session Management 1.0
+ * (§3.2): an RP embeds it in a hidden iframe and posts it
+ * "client_id session_state", and the page answers "changed" or "unchanged" by
+ * recomputing session_state from the browser state cookie (browser-state.ts),
+ * or "error".
  *
- * The page holds one inline script written in ES5 only (var, function, no
- * let, const, arrow function, template literal or class), so the JavaScript
- * engine of the OIDF Conformance Suite's browser (HtmlUnit) runs it too, and
- * computes SHA-256 itself rather than with crypto.subtle. Its hash is the one
- * computeSessionState() of @maronn-openid-connect/experimental computes on
- * the server: the SHA-256 of the UTF-8 bytes of "client_id origin
- * browser_state salt", in lowercase hex. CHECK_SESSION_FUNCTIONS holds the
- * functions of the script as they run in the page, so the tests run the very
- * same text.
+ * The page holds one inline script written in ES5 only (var, function, no let,
+ * const, arrow function, template literal or class), so the JavaScript engine
+ * of the OIDF Conformance Suite's browser (HtmlUnit) runs it too, and computes
+ * SHA-256 itself rather than with crypto.subtle. Its hash is the one
+ * computeSessionState() of session-state.ts computes on the server: the SHA-256
+ * of the UTF-8 bytes of "client_id origin browser_state salt", in lowercase
+ * hex. CHECK_SESSION_FUNCTIONS holds the functions of the script as they run in
+ * the page, so the tests run the very same text.
  *
  * The script answers "error" (§3.1: the RP then MUST NOT re-authenticate with
  * prompt=none) to a message that is not "client_id session_state" with a

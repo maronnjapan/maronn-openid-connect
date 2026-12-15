@@ -1,7 +1,7 @@
 /** @jsxImportSource hono/jsx */
 /**
- * EXPERIMENTAL — the views of the RP-Initiated Logout screens
- * (RP-Initiated Logout 1.0 §2), in hono/jsx.
+ * The views of the RP-Initiated Logout screens (RP-Initiated Logout 1.0 §2), in
+ * hono/jsx.
  *
  * They are members of Views (views.tsx), added below, so the views option of
  * createApp() / applyOidc() can replace them like the login and consent
@@ -50,14 +50,14 @@ export interface LogoutNotificationPageParams {
 
 declare module '../../views.js' {
   interface Views {
-    /** EXPERIMENTAL (RP-Initiated Logout 1.0 §2): render the logout confirmation screen */
+    /** (RP-Initiated Logout 1.0 §2): render the logout confirmation screen */
     logoutConfirmationPage?(params: LogoutConfirmationPageParams): ViewResult;
-    /** EXPERIMENTAL (RP-Initiated Logout 1.0): render the logged-out screen */
+    /** (RP-Initiated Logout 1.0): render the logged-out screen */
     logoutCompletedPage?(params: LogoutCompletedPageParams): ViewResult;
     /**
-     * EXPERIMENTAL (OIDC Front-Channel Logout 1.0 §3): render the page that
-     * opens the front-channel logout URIs in iframes after a logout, then
-     * goes to redirectTo or says the End-User is logged out
+     * (OIDC Front-Channel Logout 1.0 §3): render the page that opens the
+     * front-channel logout URIs in iframes after a logout, then goes to
+     * redirectTo or says the End-User is logged out
      */
     logoutNotificationPage?(params: LogoutNotificationPageParams): ViewResult;
   }

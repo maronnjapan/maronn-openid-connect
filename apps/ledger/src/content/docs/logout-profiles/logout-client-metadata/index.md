@@ -68,8 +68,8 @@ apps/hono に書いたコードは、Next.js の雛形（`apps/nextjs/src/app/_o
 
 ```ts title="apps/hono/src/oidc-provider/features/rp-initiated-logout/config.ts"
 /**
- * EXPERIMENTAL — the client metadata of RP-Initiated Logout 1.0, added to
- * RegisteredClient (config.ts).
+ * The client metadata of RP-Initiated Logout 1.0, added to RegisteredClient
+ * (config.ts).
  *
  * The feature has no setting of its own. A client lists the
  * post_logout_redirect_uri values it may send in postLogoutRedirectUris
@@ -85,7 +85,7 @@ export {};
 declare module '../../config.js' {
   interface RegisteredClient {
     /**
-     * EXPERIMENTAL (rp-initiated-logout): the post_logout_redirect_uris client
+     * EXTENSION (rp-initiated-logout): the post_logout_redirect_uris client
      * metadata (RP-Initiated Logout 1.0 §3.1). The post_logout_redirect_uri of
      * a logout request is used only when it equals one of these exactly; a
      * logout that sends another value is confirmed by the End-User first and
@@ -117,7 +117,7 @@ declare module '../../config.js' {
 declare module '../../config.js' {
   interface RegisteredClient {
     /**
-     * EXPERIMENTAL (frontchannel-logout): the frontchannel_logout_uri client
+     * EXTENSION (frontchannel-logout): the frontchannel_logout_uri client
      * metadata (Front-Channel Logout 1.0 §2). When the logout endpoint ends a
      * browser session the client logged into, the logout page opens this URI
      * in a hidden iframe, with the iss and sid query parameters added to the
@@ -133,7 +133,7 @@ declare module '../../config.js' {
      */
     frontchannelLogoutUri?: string;
     /**
-     * EXPERIMENTAL (frontchannel-logout): the
+     * EXTENSION (frontchannel-logout): the
      * frontchannel_logout_session_required client metadata (Front-Channel
      * Logout 1.0 §2): true when the client needs the iss and sid query
      * parameters on its logout URI. The OP adds both to every logout URI and
@@ -342,7 +342,7 @@ core の `validateRegisteredRedirectUris()` は、フラグメントがないこ
 空の配列は、戻り先のないクライアントとして登録します。
 値を省略したときと同じに、そのクライアントのログアウトはリダイレクトしません。
 
-`frontchannel-logout` のステップは、`packages/experimental` の純関数 `isRegistrableFrontChannelLogoutUri()` に、登録するクライアントの `redirectUris` と、機密クライアントかどうか（`allowHttp`）を渡して確かめます。
+`frontchannel-logout` のステップは、同じ機能の `logout-uri.ts` の純関数 `isRegistrableFrontChannelLogoutUri()` に、登録するクライアントの `redirectUris` と、機密クライアントかどうか（`allowHttp`）を渡して確かめます。
 
 ```ts title="apps/hono/src/oidc-provider/features/frontchannel-logout/steps/validate-frontchannel-logout-metadata.ts（抜粋）"
   const uri = registeredValueOf(metadata, client, 'frontchannel_logout_uri');
@@ -449,7 +449,7 @@ E2E では、環境変数を消し、`e2e-client` の登録に戻り先を足し
      clientId: 'e2e-client',
      clientSecret: 'e2e-client-secret',
      redirectUris: [`${clientBaseURL}/callback`],
-+    // EXPERIMENTAL (RP-Initiated Logout 1.0 §3.1): the E2E client's
++    // EXTENSION (RP-Initiated Logout 1.0 §3.1): the E2E client's
 +    // post-logout return page. A sample OP generated without the feature
 +    // ignores the member; the logout spec skips itself via discovery.
 +    postLogoutRedirectUris: [`${clientBaseURL}/logged-out`],
@@ -470,7 +470,7 @@ E2E では、環境変数を消し、`e2e-client` の登録に戻り先を足し
 - `samples/hono-cloudflare/src/app.ts` の環境変数の読み込みと、`samples/hono-cloudflare/package.json` の起動の `--var`。`src/oidc-provider` は手で直さず、CLI で生成し直しました。
 - `packages/live-op/src/seed.ts`：戻り先を `client-1` の登録の `postLogoutRedirectUris` へ移しました。`packages/live-op/src/workspace.ts`：ワークスペースごとに設定を入れ替える処理を消しました。設定はプロセスに一つでしたが、戻り先はクライアントと一緒にワークスペースのデータベースに入るので、入れ替える必要がなくなりました。
 - `tests/conformance`：この対応の最初のコミットで、ハーネスはクライアントごとの戻り先を `post-logout-redirect-uris.json` に書き、`scripts/run-op.sh` と `docker-compose.yml` を通して環境変数で OP に渡していました。その 3 か所を消しました。静的なクライアントには、`createLogoutMetadata()` がすでにメンバーの名前で値を書いています。
-- `docs/library-document/src/content/docs/experimental/rp-initiated-logout.md` の「設定」を、クライアントのメタデータと動的クライアント登録の説明に書き換えました。`packages/cli/src/registry.ts` の説明も、クライアントの `post_logout_redirect_uris` と比べると書き換えました。
+- `docs/library-document/src/content/docs/guides/rp-initiated-logout.md`（書き換えた時点では `experimental/` の下）の「設定」を、クライアントのメタデータと動的クライアント登録の説明に書き換えました。`packages/cli/src/registry.ts` の説明も、クライアントの `post_logout_redirect_uris` と比べると書き換えました。
 - `packages/cli/README.md` は、機能ごとの設定オブジェクトの例に `rpInitiatedLogoutConfig` を挙げていたので、`idJagConfig` に差し替えました。
 
 ```diff lang="js" title="tests/conformance/scripts/create-op-config.mjs（この対応の最初のコミットからの差分の抜粋）"
@@ -484,11 +484,12 @@ E2E では、環境変数を消し、`e2e-client` の登録に戻り先を足し
    };
 ```
 
-`rp-initiated-logout` は実験的な機能なので、互換を保つ道は残していません。
+この変更を決めた時点では、`rp-initiated-logout` は実験的な機能だったので、互換を保つ道は残していません。
+同じ PR で、この機能を拡張機能に移しましたが、互換を保つ道は足していません。
 生成コードの設定が変わることは、changeset で利用者に知らせます。
 
 ```md title=".changeset/cli-logout-profiles.md（抜粋）"
-- **破壊的変更（実験的な機能 `rp-initiated-logout`）：RP-Initiated Logout の戻り先**：`features/rp-initiated-logout/config.ts` の `rpInitiatedLogoutConfig`（`postLogoutRedirectUris`）を削除した。戻り先は、クライアントの登録の `postLogoutRedirectUris`（クライアントメタデータ `post_logout_redirect_uris`）に書く。`--enable dynamic-client-registration` も有効なら、`POST /register` でも登録でき、登録した値は応答で返る。`rpInitiatedLogoutConfig.postLogoutRedirectUris` に値を入れていた場合は、各クライアントの `postLogoutRedirectUris` に移す。移さないと、ログアウトの後に RP へリダイレクトしない。リポジトリのアプリ（`apps/hono`、`apps/nextjs`）と Cloudflare のサンプル（`samples/hono-cloudflare`）がこの設定に入れていた環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` も削除した。これらを元にした OP では、戻り先を `OIDC_CLIENTS_JSON` の各クライアントの `postLogoutRedirectUris` に移す。
+- **破壊的変更（`rp-initiated-logout`）：RP-Initiated Logout の戻り先**：`features/rp-initiated-logout/config.ts` の `rpInitiatedLogoutConfig`（`postLogoutRedirectUris`）を削除した。戻り先は、クライアントの登録の `postLogoutRedirectUris`（クライアントメタデータ `post_logout_redirect_uris`）に書く。`--enable dynamic-client-registration` も有効なら、`POST /register` でも登録でき、登録した値は応答で返る。`rpInitiatedLogoutConfig.postLogoutRedirectUris` に値を入れていた場合は、各クライアントの `postLogoutRedirectUris` に移す。移さないと、ログアウトの後に RP へリダイレクトしない。リポジトリのアプリ（`apps/hono`、`apps/nextjs`）と Cloudflare のサンプル（`samples/hono-cloudflare`）がこの設定に入れていた環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` も削除した。これらを元にした OP では、戻り先を `OIDC_CLIENTS_JSON` の各クライアントの `postLogoutRedirectUris` に移す。
 ```
 
 台帳のほかで消した名前が残っているのは、CHANGELOG、地図の配線の監査の古い記録（`apps/map/docs/wiring-audit/before.json`）、変更メモ、changeset だけです。
@@ -508,3 +509,4 @@ E2E では、環境変数を消し、`e2e-client` の登録に戻り先を足し
 ## 経緯
 
 - PR #320 で、記録を足し、実装した。
+- PR #320 で、ケース [ログアウトの 4 つの機能の処理を各機能のディレクトリに置き、--enable で選ばせる](../cli-features/feature-placement/) の案 A に合わせて、`isRegistrableFrontChannelLogoutUri()` を `packages/experimental` から `frontchannel-logout` の `logout-uri.ts` へ移し、機能のコメントから実験的な機能だという断り書きを消したので、引いたコードと説明を合わせた。振る舞いは変えていない。

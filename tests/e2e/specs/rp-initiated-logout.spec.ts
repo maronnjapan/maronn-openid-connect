@@ -7,7 +7,7 @@ const clientBaseURL =
 const postLogoutRedirectUri = `${clientBaseURL}/logged-out`;
 
 /**
- * EXPERIMENTAL — OpenID Connect RP-Initiated Logout 1.0, end-to-end.
+ * OpenID Connect RP-Initiated Logout 1.0, end-to-end.
  *
  * The OP under test is a CLI-generated sample started with
  * `--enable rp-initiated-logout`, and the E2E client registers its

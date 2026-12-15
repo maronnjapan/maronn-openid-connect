@@ -1,9 +1,6 @@
-import {
-  decideLogoutFlow,
-  extractIdTokenHintAudience,
-  parseEndSessionRequest,
-  resolvePostLogoutRedirect,
-} from '@maronn-openid-connect/experimental/rp-initiated-logout';
+import { decideLogoutFlow } from '../../../decision';
+import { extractIdTokenHintAudience, parseEndSessionRequest } from '../../../end-session-request';
+import { resolvePostLogoutRedirect } from '../../../redirect';
 import {
   IdTokenHintError,
   generateRandomString,

@@ -615,14 +615,16 @@ FAPI 2.0 Security Profile の認可サーバーには、このほかに PAR の�
 
 拡張機能は既定では無効。`--enable` で個別に選べる。
 
-PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。
-旧版の `@maronn-openid-connect/experimental` で提供していた `/par`、`/jarm`、`/jwt-introspection-response`、`/dynamic-client-registration`、`/ciba` の公開を終了しました。旧版の生成物や直接の import がある場合は、移行が済むまで使用中のバージョンを固定してください。新しい CLI で同じ機能を別のディレクトリに生成し、設定と独自の変更を移してから切り替えてください。
+PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA、RP-Initiated Logout、Back-Channel Logout、Front-Channel Logout、Session Management は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。
+旧版の `@maronn-openid-connect/experimental` で提供していた `/par`、`/jarm`、`/jwt-introspection-response`、`/dynamic-client-registration`、`/ciba`、`/rp-initiated-logout` の公開を終了しました。旧版の生成物や直接の import がある場合は、移行が済むまで使用中のバージョンを固定してください。新しい CLI で同じ機能を別のディレクトリに生成し、設定と独自の変更を移してから切り替えてください。
 
 `--fapi2` は `par` と `jwt-introspection-response` を有効にし、`jarm` は指定時だけ有効にする。通常の生成ではこの3機能のほか、`dynamic-client-registration` と `ciba` も個別に選べる。
 
 `google-login` はログイン手段を足す。core が意図して持たないもの（上流の ID プロバイダーと、その公式クライアントライブラリ）を取り込むので、実装は専用の package にあり、有効にしたときだけ import される。
 `dpop` は DPoP（RFC 9449）を足す。package を持たず、コードはすべて生成コードの `features/dpop/`（Next.js は `_oidc-provider/features/dpop/`）に入る。
 `mtls` は mTLS（RFC 8705）の証明書束縛のアクセストークンと、自己署名証明書によるクライアント認証を足す。package を持たず、コードはすべて生成コードの `features/mtls/`（Next.js は `_oidc-provider/features/mtls/`）に入る。
+`rp-initiated-logout` は、RP がユーザーエージェントを送って OP のブラウザセッションを終えるログアウトのエンドポイント（`end_session_endpoint`）を足す。
+`backchannel-logout`、`frontchannel-logout`、`session-management` は、OP がブラウザセッションを終えたことを RP が知る手段を足す。この 3 つは `rp-initiated-logout` のログアウトのエンドポイントを使うので、`--enable rp-initiated-logout` も指定しないとエラーになる。
 
 ```bash
 maronn-oidc generate express --enable google-login
@@ -633,6 +635,9 @@ maronn-oidc generate hono --enable dpop
 pnpm add hono @maronn-openid-connect/core
 
 maronn-oidc generate hono --enable mtls
+pnpm add hono @maronn-openid-connect/core
+
+maronn-oidc generate hono --enable rp-initiated-logout,backchannel-logout
 pnpm add hono @maronn-openid-connect/core
 ```
 

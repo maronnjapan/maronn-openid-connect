@@ -1,8 +1,6 @@
 /**
  * OpenID Connect Session Management 1.0 — session_state の計算。
  *
- * Experimental: このモジュールの API は安定していない。破壊的変更があり得る。
- *
  * OP は認可の応答で `session_state` を返し、check_session_iframe は同じ値をブラウザで計算し直して比べる。
  * どちらも同じ式で計算する必要があるので、式をこのモジュールにまとめる。
  */

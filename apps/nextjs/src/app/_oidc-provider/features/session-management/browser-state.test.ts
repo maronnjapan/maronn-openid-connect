@@ -1,4 +1,4 @@
-import { computeSessionState } from '@maronn-openid-connect/experimental/session-management';
+import { computeSessionState } from './session-state';
 import { describe, expect, it } from 'vitest';
 import {
   browserStateOf,

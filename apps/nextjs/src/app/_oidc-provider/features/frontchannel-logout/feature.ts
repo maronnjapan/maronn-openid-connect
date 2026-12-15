@@ -3,18 +3,15 @@ import './config';
 import { frontchannelLogoutUrisOf } from './logout-uris';
 
 /**
- * EXPERIMENTAL — OpenID Connect Front-Channel Logout 1.0: when the end
- * session endpoint of rp-initiated-logout ends a browser session, the logout
- * page opens the frontchannel_logout_uri of every client that logged in with
- * that session in a hidden iframe, with iss and sid added (logout-uris.ts),
- * and goes to the post_logout_redirect_uri once the iframes have loaded. The
- * ID Tokens of a browser session carry the same sid. A client registers the
- * URI as frontchannelLogoutUri (config.ts), or as frontchannel_logout_uri
- * through POST /register. The feature serves no endpoint of its own: the page
- * is the one of the logout endpoint.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
- * may change in a breaking way between releases.
+ * OpenID Connect Front-Channel Logout 1.0: when the end session endpoint of
+ * rp-initiated-logout ends a browser session, the logout page opens the
+ * frontchannel_logout_uri of every client that logged in with that session in a
+ * hidden iframe, with iss and sid added (logout-uris.ts), and goes to the
+ * post_logout_redirect_uri once the iframes have loaded. The ID Tokens of a
+ * browser session carry the same sid. A client registers the URI as
+ * frontchannelLogoutUri (config.ts), or as frontchannel_logout_uri through POST
+ * /register. The feature serves no endpoint of its own: the page is the one of
+ * the logout endpoint.
  */
 export const frontchannelLogout = defineFeature({
   id: 'frontchannel-logout',

@@ -1,4 +1,4 @@
-import { BACKCHANNEL_LOGOUT_EVENT } from '@maronn-openid-connect/experimental/backchannel-logout';
+import { BACKCHANNEL_LOGOUT_EVENT } from './logout-token-claims.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../test-support/context.js';
 import { rs256Key } from '../../../test-support/keys.js';

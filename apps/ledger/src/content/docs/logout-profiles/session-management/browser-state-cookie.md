@@ -92,7 +92,7 @@ Cookie を読めないときに何を返すかは、このケースで決めま�
 - サードパーティの Cookie を許すブラウザ：ログインの後は `unchanged`、ログアウトの後は `changed` が返ります。調べた範囲では、Chrome は既定でサードパーティの Cookie を許しています。E2E のテストは、Chromium でこの順の返事を確かめています。
 - OP と RP を同じ登録可能ドメインに置いた配置（`op.example.com` と `app.example.com`）：iframe がサードパーティにならないので、どのブラウザでも同じに動きます。
 - OIDF Conformance Suite のブラウザ（HtmlUnit）：この対応の調べで HtmlUnit のソースを読んだところ、SameSite とサードパーティの Cookie の制限を見ず、`document.cookie` が除くのは `HttpOnly` の Cookie だけでした。実装の後に手元で認定の検査を走らせ、ログインの後に `unchanged`、ログアウトの後に `changed` が返って通りました。
-- Safari と Firefox の既定：調べた範囲では、iframe から Cookie が見えないので、`error` が返ります。RP は `prompt=none` で入り直さず、check_session_iframe ではログアウトを知れません。ログアウトは、バックチャネルの通知で知ることになります。ライブラリのドキュメント（`docs/library-document/src/content/docs/experimental/session-management.md` の「既知の制約」）に、本番では Back-Channel Logout を併用するよう書きました。
+- Safari と Firefox の既定：調べた範囲では、iframe から Cookie が見えないので、`error` が返ります。RP は `prompt=none` で入り直さず、check_session_iframe ではログアウトを知れません。ログアウトは、バックチャネルの通知で知ることになります。ライブラリのドキュメント（`docs/library-document/src/content/docs/guides/session-management.md` の「既知の制約」）に、本番では Back-Channel Logout を併用するよう書きました。
 
 ## 根拠
 

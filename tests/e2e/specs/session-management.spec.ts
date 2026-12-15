@@ -15,7 +15,7 @@ const postLogoutRedirectUri = `${clientBaseURL}/logged-out`;
 const BROWSER_STATE_COOKIE = 'oidc_browser_state';
 
 /**
- * EXPERIMENTAL — OpenID Connect Session Management 1.0, end-to-end.
+ * OpenID Connect Session Management 1.0, end-to-end.
  *
  * The OP under test is generated with `--enable session-management` (and
  * rp-initiated-logout, which it requires). A successful authorization

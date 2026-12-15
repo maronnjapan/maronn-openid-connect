@@ -1,12 +1,13 @@
 ---
 title: "エラーの応答の session_state"
 description: session-management の機能を有効にした OP が、redirect_uri へ返すエラーの認可レスポンスにも session_state を付けるかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC Session Management 1.0 §2
   - OIDC Session Management 1.0 §3.2
-focus: [response]
+focus: [ response ]
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -106,7 +107,7 @@ Session OP の認定計画の 2 つのモジュールは、エラーの応答を
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 9 の後半は、前の案のまま session_state を成功の応答にだけ付けてよいと答えた。
 
 ## 経緯
 

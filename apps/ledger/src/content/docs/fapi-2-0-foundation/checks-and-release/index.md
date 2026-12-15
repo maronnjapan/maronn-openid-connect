@@ -316,8 +316,8 @@ export OIDC_FAPI2_SECURITY_PROFILE="${OIDC_FAPI2_SECURITY_PROFILE:-${DEFAULT_FAP
 - 2026-12-10 に、FAPI 2.0 の設定で起動した `samples/hono-cloudflare` に HTTP でリクエストを送り、PAR、`private_key_jwt`、DPoP の一連の流れと、3 つの設定の拒否を確かめました。設定ごとに何を送って何が返ったかは、それぞれのケースの「確かめ方」に書いています。
 - 2026-12-06 に、設定の無い main と同じコードの OP に、同じ組み合わせのプランを 1 回実行しています。53 のモジュールのうち 43 が通り、OP の振る舞いで落ちたのは `fapi2-security-profile-final-ensure-invalid-client-assertions-fail` だけでした。方針 1 の設定が、この失敗に対応します。
 
-最初の CI の実行で確かめることは、`tests/conformance/README.md` の「FAPI 2.0 Security Profile OP（未実行）」に書きました。
-次の 3 つです。
+最初の CI の実行で確かめることは、`tests/conformance/README.md` の「FAPI 2.0 Security Profile OP」の節に書きました。
+この対応のときに挙げたのは、次の 3 つです。
 
 - 53 のモジュールの分類が、実行の結果と合うこと。
 - `fapi2-security-profile-final-test-claims-parameter-identity-claims` の WARNING が `CheckForUnexpectedClaimsInIdToken` の 1 つだけで、Suite が知らないクレームとして挙げるのが `sid` だけであること。
@@ -329,8 +329,19 @@ export OIDC_FAPI2_SECURITY_PROFILE="${OIDC_FAPI2_SECURITY_PROFILE:-${DEFAULT_FAP
 Suite は `sid` を知らないクレームとして扱うので、このモジュールは `CheckForUnexpectedClaimsInIdToken` で WARNING を出します。
 その対応で、`tests/conformance/scripts/create-op-config.mjs` は、FAPI 2.0 のプランの実行がこの WARNING を予期するように、`expected-failures.json` を書くようになりました。
 `scripts/run-suite-runner.sh` は、そのファイルを `run-test-plan.py` の `--expected-failures-file` に渡します。
-`tests/conformance/README.md` の「FAPI 2.0 Security Profile OP（未実行）」も、その対応で上の 2 つ目の形に書き換えました。
-この WARNING が実際の実行で出るかは、まだ確かめていません。
+`tests/conformance/README.md` の FAPI 2.0 Security Profile OP の節も、その対応で上の 2 つ目の形に書き換えました。
+
+その対応の PR で、2026-12-15 に、ログアウトの機能を有効にした `samples/hono-cloudflare` に、このプランを手元で 1 回実行しました。
+Docker Hub の image を取得できない環境だったので、`run-op.sh` と `docker-compose.yml` は使わず、Suite のサーバーと nginx をコンテナで、MongoDB、OP、runner をホストで動かしました。
+`CONFORMANCE_SKIP_MANUAL_REVIEW=1` で manual review の 5 つを除いた 48 のモジュールの結果は、PASSED が 44、想定どおりの SKIPPED が 2、WARNING が 1、FAILED が 1 でした。
+モジュールの分類（自動 46、想定どおりの SKIPPED 2）は、実行の結果と合いました。
+
+- WARNING は `fapi2-security-profile-final-test-claims-parameter-identity-claims` の `CheckForUnexpectedClaimsInIdToken` の 1 つだけで、Suite が知らないクレームとして挙げたのは `sid` だけでした。`run-test-plan.py` は、これを予期した WARNING として扱いました。
+- FAILED は `fapi2-security-profile-final-ensure-other-scope-order-succeeds` で、`scope` の値の並びを逆にする Suite の手順（`ReverseScopeOrderInAuthorizationEndpointRequest`）が、OP に要求を送る前に失敗しました。このモジュールは 2 つ以上の scope を求めますが、`create-op-config.mjs` が Suite のクライアントに設定する `scope` は `openid` だけだからです。OP の振る舞いによる失敗ではありません。この設定はログアウトの対応の前からあり、ログアウトの対応では変えていません。
+
+この FAILED があるので、`run-test-plan.py` は 0 以外で終わります。
+Suite のクライアントの `scope` を直すかは、まだ決めていません。
+CI での実行と、暗号スイートを絞った TLS 終端でほかの 8 つのプランが通るかは、まだ確かめていません。
 
 ### サンプルを生成し直し、ドキュメントと変更メモを揃える
 
@@ -377,3 +388,4 @@ PAR の `request_uri` を使用済みにする時点は、OP の振る舞いで�
 - 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、`request_uri` を使用済みにする時点の説明に、FAPI 2.0 Security Profile §5.3.2.2 の注 3 の原文を引いた。実装は変えていない。
 - 2026-12-12 に、実験的な機能 `wag-draft-02`（PR #304）の入った main を PR #305 に取り込み、設定 `requireSenderConstrainedAccessTokens` が `true` の OP では WAG を断るようにした。そのテストを、`require-sender-constraint.test.ts`、`redemption.test.ts`、Next.js の `token/route.test.ts` に足した。FAPI 2.0 のプランとサンプルの起動の手順は変えていない。
 - 後の対応 [ログアウトの4つの認定プロファイルに対応する](../../logout-profiles/) の PR で、サンプル `hono-cloudflare` の ID Token に `sid` が入るようになったので、`fapi2-security-profile-final-test-claims-parameter-identity-claims` で確かめることを、警告を出さないことから、`sid` の WARNING だけを出すことに書き換えた。FAPI 2.0 のプランの実行は、その WARNING を予期するようになった。
+- 後の対応 [ログアウトの4つの認定プロファイルに対応する](../../logout-profiles/) の PR で、2026-12-15 に、このプランを手元で 1 回実行した結果を書き足した。`sid` の WARNING は予期したとおりに扱われ、Suite のクライアントの `scope` が `openid` だけなので `fapi2-security-profile-final-ensure-other-scope-order-succeeds` が落ちた。

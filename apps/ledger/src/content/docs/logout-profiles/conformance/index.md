@@ -23,7 +23,7 @@ OP を実装したコミット 9c8d556 で、`post_logout_redirect_uri` を別�
 - RP-Initiated Logout OP の計画でスクリーンショットを求める 8 つのモジュールを、ブラウザの自動操作で OP の画面を待って Suite に渡し、人を待たずに REVIEW で終える形でよいか。自動操作は OP の画面の英語の文言を待つので、文言を変えるときは自動操作も一緒に直します。Suite には、画像の代わりに画面の HTML が残ります。その記録で認定に出せるかは、確かめていません。
 - 4 つの計画を、サンプル `hono-cloudflare` だけで走らせる範囲でよいか。
 - `run-conformance` のラベルを付けた PR の CI で、4 つの計画も走らせる形でよいか。
-- FAPI 2.0 の計画の `fapi2-security-profile-final-test-claims-parameter-identity-claims` が ID Token の `sid` に出す WARNING を、予期した WARNING として扱う形でよいか。FAPI 2.0 の計画を、ログアウトの機能を有効にしない OP で走らせる形は採りませんでした。この WARNING が実際の実行で出るかは、まだ確かめていません。
+- FAPI 2.0 の計画の `fapi2-security-profile-final-test-claims-parameter-identity-claims` が ID Token の `sid` に出す WARNING を、予期した WARNING として扱う形でよいか。FAPI 2.0 の計画を、ログアウトの機能を有効にしない OP で走らせる形は採りませんでした。手元で走らせると、この WARNING が出て、予期した WARNING として扱われました。同じ実行で `fapi2-security-profile-final-ensure-other-scope-order-succeeds` が落ち、FAPI 2.0 の計画は 0 以外で終わります。Suite のクライアントの `scope` が `openid` だけだからで、この設定はこの対応の前からあります。この対応では直していません。
 
 `post-logout-redirect-uris.json` と環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` を消したのは、問い 3 の答えに従った作業なので、ここでは判断を求めません。
 この方針にケースはありません。
@@ -723,6 +723,30 @@ OP を変える前に落ちた `oidcc-rp-initiated-logout-bad-post-logout-redire
 `run-test-plan.py` の記録の最初から最後までは、6 つの `response_type` を合わせて、RP-Initiated Logout OP で 34 秒、Session OP で 11 秒、Front-Channel Logout OP と Back-Channel Logout OP で 5 秒でした。
 この時間には、CLI とサンプルのビルド、OP と Suite の起動は入っていません。
 
+### 前に起動した OP を止めて、8 つの計画を走らせ直した
+
+前の手順の実行の後に、手元で計画を走らせる道具が、前の実行で起動した OP を止めきれていなかったと分かりました。
+OP を止める処理が `wrangler` のプロセスを見つけられず、ポート 3010 で前の OP が動き続けることがありました。
+計画ごとに渡す設定（クライアントの一覧、PKCE、FAPI 2.0 の設定）が違う OP が答えた計画があったかもしれないので、道具を直し、計画ごとに OP を起動し直して、同じ日に 8 つの計画を走らせ直しました。
+Back-Channel Logout OP と Front-Channel Logout OP の計画は、その計画の別名を含むログアウトの URI をクライアントに登録していないと通らないので、前の実行でも、その計画の設定の OP が答えていたと考えられます。
+
+| 計画 | 結果 |
+| --- | --- |
+| ログアウトの 4 つの計画 | 前の手順の表と同じ。6 つの `response_type` のどれでも、FAILURE と WARNING は 0 |
+| Basic OP | 自動の 32 のモジュールがすべて PASSED。スクリーンショットを待つ 3 つは WAITING |
+| Implicit OP | 自動の 48 がすべて PASSED。スクリーンショットを待つ 6 つは WAITING |
+| Hybrid OP | 自動の 87 がすべて PASSED。スクリーンショットを待つ 9 つは WAITING |
+| FAPI 2.0 Security Profile OP | 48 のうち PASSED が 44、想定どおりの SKIPPED が 2、WARNING が 1、FAILED が 1 |
+
+Basic OP、Implicit OP、Hybrid OP の WAITING は、`tests/conformance/README.md` に書かれた、この対応の前からスクリーンショットの提出を待つモジュールです。
+FAPI 2.0 の計画は、CI と同じく `CONFORMANCE_SKIP_MANUAL_REVIEW=1` で、manual review の 5 つを除いて走らせました。
+WARNING は `fapi2-security-profile-final-test-claims-parameter-identity-claims` の `CheckForUnexpectedClaimsInIdToken` だけで、Suite が知らないクレームとして挙げたのは `sid` だけでした。
+`run-test-plan.py` は、これを `expected-failures.json` に書いた予期した WARNING として扱いました。
+FAILED は `fapi2-security-profile-final-ensure-other-scope-order-succeeds` で、`scope` の値の並びを逆にする Suite の手順（`ReverseScopeOrderInAuthorizationEndpointRequest`）が、OP に要求を送る前に失敗しました。
+このモジュールは 2 つ以上の scope を求めますが、`create-op-config.mjs` が Suite のクライアントに設定する `scope` は `openid` だけです。
+この設定はこの対応の前からあり、この対応では変えていません。
+結果は `tests/conformance/README.md` の「ログアウトの4つのプラン（2026-12-15、ローカル実行）」と「FAPI 2.0 Security Profile OP（2026-12-15、ローカル実行）」に書きました。
+
 ### まだ確かめていないことと、まだしていないこと
 
 確かめていないことは次のとおりです。
@@ -730,11 +754,10 @@ OP を変える前に落ちた `oidcc-rp-initiated-logout-bad-post-logout-redire
 - `run-op.sh` と `docker-compose.yml` を通した実行。改行を含む `CONFORMANCE_TEST_PLAN` が runner に届くかと、OP のコンテナーから `conformance-nginx` へ logout token が届くかも、まだ確かめていません。
 - CI での実行と、1 つの計画が CI のジョブの上限の 40 分に収まるか。
 - スクリーンショットの代わりに Suite に残る画面の HTML で、認定に出せるか。
-- FAPI 2.0 の計画で、予期した WARNING が実際に出て、実行が 0 で終わるか。
 
 まだしていないことは次のとおりです。
 
-- `tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」の節を、手元の実行の結果に合わせて直すこと。この節は、実装した OP で 4 つの計画をまだ走らせていないと書いています。
+- FAPI 2.0 の計画の Suite のクライアントの `scope` を直し、`fapi2-security-profile-final-ensure-other-scope-order-succeeds` を通すこと。この対応の範囲の外なので、直していません。
 
 ## 検討事項
 
@@ -757,3 +780,4 @@ Session OP の計画を残すかは、問い 9 の答えで決まるところで
 - この対応の PR で、記録を足し、実装した。
 - 2026-12-15 に、OP を変える前のサンプル `hono-cloudflare` で、RP-Initiated Logout OP の計画を `response_type=code` で手元で走らせた。登録されていない `post_logout_redirect_uri` を送る 2 つのモジュールが落ちた。
 - 2026-12-15 に、実装した OP のサンプル `hono-cloudflare` で、4 つの計画を 6 つの `response_type` で手元で走らせた。どの計画も、FAILURE と WARNING を出さずに終わった。
+- 2026-12-15 に、前に起動した OP を止める処理を直してから、8 つの計画を手元で走らせ直した。ログアウトの 4 つの計画、Basic OP、Implicit OP、Hybrid OP の自動のモジュールは、FAILURE と WARNING を出さずに終わった。FAPI 2.0 の計画では、`sid` の WARNING が予期したとおりに扱われ、Suite のクライアントの `scope` のために 1 つのモジュールが落ちた。

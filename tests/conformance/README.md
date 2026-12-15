@@ -239,7 +239,7 @@ Basic OP、Implicit OP、Hybrid OP のプランでは既定のモードがその
 ## FAPI 2.0 Security Profile OP
 
 FAPI 2.0 Security Profile のプラン（Suite の `FAPI2SPFinalTestPlan`）を、クライアント認証が private_key_jwt、送信者制約が DPoP の組み合わせで実行します。
-このプランは、まだ Suite で実行していません（[FAPI 2.0 Security Profile OP（未実行）](#fapi-20-security-profile-op未実行)）。
+このプランは、ローカルで1回実行しただけで、CI ではまだ実行していません（[FAPI 2.0 Security Profile OP（2026-12-15、ローカル実行）](#fapi-20-security-profile-op2026-12-15ローカル実行)）。
 下の内容は、Suite のソース（`openid/conformance-suite` の master、`dd82c6d9`）を読んで決めたものです。
 
 ### バリアント
@@ -880,27 +880,64 @@ OP が Request Object の `response_mode` を使うようにした後（`24bf764
 manual review が必要な module は、CI では `CONFORMANCE_SKIP_MANUAL_REVIEW=1` で除いている。
 ほかの3つのサンプルでは、まだ実行していない。
 
-### FAPI 2.0 Security Profile OP（未実行）
+### FAPI 2.0 Security Profile OP（2026-12-15、ローカル実行）
 
-`fapi2` のプランは、tests/conformance の構成では、まだ一度も実行していません。
-この構成を書いた環境では Docker のデーモンが動かず、Suite を起動できなかったためです。
-2026-12-06 に、main と同じコードの OP に、別の構成でこのプランを1回実行しています（private_key_jwt + DPoP、53個の module のうち43個が PASSED）。
-そのときに OP の振る舞いで失敗したのは `fapi2-security-profile-final-ensure-invalid-client-assertions-fail` だけで、`requireIssuerAsClientAssertionAudience` がその失敗に対応します。
+`fapi2` のプランは、2026-12-15 に、ログアウトの4つのプランと同じ方法でローカルで実行した（[ログアウトの4つのプラン（2026-12-15、ローカル実行）](#ログアウトの4つのプラン2026-12-15ローカル実行)）。
+`CONFORMANCE_SKIP_MANUAL_REVIEW=1` で manual review の5つを除き、48個の module を実行した。
+module の分類（自動46、想定どおりの SKIPPED 2）は、実行の結果と合った。
 
-最初の CI の実行（`plan: fapi2` の手動実行か、`run-conformance` label を付けた Pull Request）で、次を確かめます。
+| 結果 | 数 | module |
+|---|---|---|
+| PASSED | 44 | 下の4つのほか |
+| SKIPPED | 2 | `expected-skips.json` に書いた2つ |
+| WARNING | 1 | `fapi2-security-profile-final-test-claims-parameter-identity-claims` |
+| FAILED | 1 | `fapi2-security-profile-final-ensure-other-scope-order-succeeds` |
 
-- 53個の module の分類（自動46、想定どおりの SKIPPED 2、screenshot 提出4、人がログイン画面で待つ1）が、実行の結果と合うこと
-- `fapi2-security-profile-final-test-claims-parameter-identity-claims` の WARNING が `CheckForUnexpectedClaimsInIdToken` の1つだけで、Suite が知らないクレームとして挙げるのが `sid` だけであること（結果の ZIP で確かめる。[ID Token の `sid`](#id-token-の-sid)）
+WARNING は `CheckForUnexpectedClaimsInIdToken` の1つだけで、Suite が知らないクレームとして挙げたのは `sid` だけだった。
+`run-test-plan.py` は、これを `expected-failures.json` に書いた予期した WARNING として扱った（[ID Token の `sid`](#id-token-の-sid)）。
+
+FAILED の module では、`scope` の値の並びを逆にする Suite の手順（`ReverseScopeOrderInAuthorizationEndpointRequest`）が、OP に要求を送る前に失敗した。
+この module は2つ以上の scope を求めるが、`create-op-config.mjs` が Suite のクライアントに設定する `scope` は `openid` だけだからである。
+OP の振る舞いによる失敗ではなく、この設定はログアウトのプランを足す前からある。
+この FAILED があるので、`run-test-plan.py` は0以外で終わる。
+
+2026-12-06 には、main と同じコードの OP に、別の構成でこのプランを1回実行している（private_key_jwt + DPoP、53個の module のうち43個が PASSED）。
+そのときに OP の振る舞いで失敗したのは `fapi2-security-profile-final-ensure-invalid-client-assertions-fail` だけで、`requireIssuerAsClientAssertionAudience` がその失敗に対応する。
+
+最初の CI の実行（`plan: fapi2` の手動実行か、`run-conformance` label を付けた Pull Request）で、次を確かめる。
+
+- `run-op.sh` と `docker-compose.yml` を通した実行で、ローカルの実行と同じ結果になること
 - TLS 1.2 の暗号スイートを絞った `op-tls` で、ほかの8つのプランがこれまでどおり通ること
 
-### ログアウトの4つのプラン（未実行）
+### ログアウトの4つのプラン（2026-12-15、ローカル実行）
 
-ログアウトの4つのプランは、Front-Channel Logout、Back-Channel Logout、Session Management の機能と、登録していない `post_logout_redirect_uri` に確認画面を出す振る舞いを実装した後の OP に、まだ実行していません。
-最初の実行で、次を確かめます。
+ログアウトの4つのプランは、Front-Channel Logout、Back-Channel Logout、Session Management の機能と、登録していない `post_logout_redirect_uri` に確認画面を出す振る舞いを実装した後の `hono-cloudflare` に、ローカルで実行した。
+Docker Hub の image を取得できない環境だったので、`run-op.sh` と `docker-compose.yml` は使っていない。
+Suite のサーバー、その nginx、OP の `op-tls` を host network のコンテナで、MongoDB、OP、runner をホストで動かし、設定は `create-op-config.mjs` で作り、プランは `run-suite-runner.sh` で実行した。
+プランごとに OP を起動し直した。
 
-- RP-Initiated Logout OP の6つの response type のどれでも、screenshot を求める8つの module が REVIEW で、ほかの3つの module が PASSED で終わること
-- Front-Channel Logout OP で、Suite の HtmlUnit のブラウザが、ログアウトの画面の iframe を開いてから `post_logout_redirect_uri` に移ること
-- Session OP で、HtmlUnit のブラウザが check_session_iframe のスクリプトを動かし、ログアウトの前に `unchanged`、後に `changed` を受け取ること。Suite 自身の CI はこの2つの module を試験しておらず、`run-test-plan.py` には、これらの iframe とスクリプトで browser automation が動かないようだという注記があります
+6つの response type（`code`、`id_token`、`id_token token`、`code id_token`、`code token`、`code id_token token`）のどれでも、次の結果だった。
+
+| プラン | 1つの response type での結果 |
+|---|---|
+| RP-Initiated Logout OP | 3 PASSED（`oidcc-rp-initiated-logout-discovery-endpoint-verification`、`oidcc-rp-initiated-logout`、`oidcc-rp-initiated-logout-no-state`）、8 REVIEW（screenshot を求める module） |
+| Session OP | 2 PASSED（`oidcc-session-management-discovery-endpoint-verification`、`oidcc-session-management-rp-initiated-logout`） |
+| Front-Channel Logout OP | 2 PASSED（`oidcc-frontchannel-logout-discovery-endpoint-verification`、`oidcc-frontchannel-rp-initiated-logout`） |
+| Back-Channel Logout OP | 2 PASSED（`oidcc-backchannel-logout-discovery-endpoint-verification`、`oidcc-backchannel-rp-initiated-logout`） |
+
+どのプランでも、FAILURE と WARNING は0件だった。
+
+- RP-Initiated Logout OP の REVIEW の8つでは、browser automation が確認画面か完了画面の文字を見つけ、その画面を module の placeholder に渡した。実装の前は、`oidcc-rp-initiated-logout-bad-post-logout-redirect-uri` と `oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri` が、確認画面が出ずに FAILED だった。
+- Session OP では、Suite の HtmlUnit のブラウザが check_session_iframe のスクリプトを動かし、ログアウトの前に `unchanged`、後に `changed` を受け取った（`CheckSessionResultIsUnchanged`、`CheckSecondSessionResultIsChanged`）。
+- Front-Channel Logout OP では、HtmlUnit のブラウザが、ログアウトの画面の iframe で `frontchannel_logout_uri` を開いてから `post_logout_redirect_uri` に移った。`iss` と `sid` の検査（`ValidateFrontchannelLogoutIss`、`CheckIdTokenSidMatchesFrontChannelLogoutRequest`）も通った。
+- Back-Channel Logout OP では、logout token の署名と claim の検査（`ValidateLogoutTokenSignature`、`ValidateLogoutTokenClaims`、`CheckIdTokenSidMatchesLogoutToken`、`CheckLogoutTokenNoNonce`）が通った。
+
+同じ日に、同じ OP で Basic OP、Implicit OP、Hybrid OP のプランも実行した。
+自動の module は、Basic OP で32、Implicit OP で48、Hybrid OP で87のすべてが PASSED で、FAILURE と WARNING は0件だった。
+残りは、これまでと同じ screenshot 提出待ちの module（Basic OP で3つ、Implicit OP で6つ、Hybrid OP で9つ）だった。
+
+`run-op.sh` と `docker-compose.yml` を通した実行と、CI での実行はまだしていない。
+OP のコンテナーから `conformance-nginx` へ logout token が届くかと、1つのプランが CI のジョブの上限の40分に収まるかは、その実行で確かめる。
 
 ## 実行時間
 

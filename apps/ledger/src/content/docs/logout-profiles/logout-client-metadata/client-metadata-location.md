@@ -282,7 +282,10 @@ CLI の `test:matrix` は、ログアウトの機能をそれぞれ一つだけ�
 
 このリポジトリの実行では、OIDF Conformance Suite の次の 4 つの検査は、どれも静的なクライアントに登録した値を使います。
 ログアウトの計画を `client_registration=static_client` で走らせ（`tests/conformance/scripts/create-op-config.mjs` の `logoutTestPlanFor()`）、値をクライアントのメンバーに書くからです。
-この記録を書いた時点では、実装した OP でこの 4 つの検査を走らせた結果を、まだ確かめていません。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、`oidcc-rp-initiated-logout`、`oidcc-frontchannel-rp-initiated-logout`、`oidcc-backchannel-rp-initiated-logout` は、6 つの `response_type` のどれでも PASSED になりました。
+`oidcc-rp-initiated-logout-bad-post-logout-redirect-uri` は、どれでも、FAILURE と WARNING を出さずに、スクリーンショットを求める REVIEW で終わりました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 - `oidcc-rp-initiated-logout`：ログインの後に、OP が登録した `post_logout_redirect_uri` へ `state` を付けて戻すことと、その後の `prompt=none` の認可リクエストがエラーになることを検査します。OP が静的なクライアントの `postLogoutRedirectUris` を読めていなければ、戻り先へ戻らず、検査は通りません。
 - `oidcc-frontchannel-rp-initiated-logout`：ログアウトの後に、OP がブラウザにクライアントの `frontchannel_logout_uri` を読み込ませ、登録した `post_logout_redirect_uri` へ戻すことと、その後の `prompt=none` の認可リクエストがエラーになることを検査します。Suite は、`frontchannel_logout_uri` への要求と `post_logout_redirect_uri` への戻りの両方が届くまで検査を進めないので、OP がクライアントの値を読めていなければ、検査は通りません。

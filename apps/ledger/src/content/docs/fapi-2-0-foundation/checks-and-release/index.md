@@ -320,8 +320,17 @@ export OIDC_FAPI2_SECURITY_PROFILE="${OIDC_FAPI2_SECURITY_PROFILE:-${DEFAULT_FAP
 次の 3 つです。
 
 - 53 のモジュールの分類が、実行の結果と合うこと。
-- `fapi2-security-profile-final-test-claims-parameter-identity-claims` が、`testuser` のクレームで警告を出さないこと。
+- `fapi2-security-profile-final-test-claims-parameter-identity-claims` の WARNING が `CheckForUnexpectedClaimsInIdToken` の 1 つだけで、Suite が知らないクレームとして挙げるのが `sid` だけであること。
 - 暗号スイートを絞った TLS 終端で、ほかの 8 つのプランがこれまでどおり通ること。
+
+2 つ目は、この対応では、`testuser` のクレームで警告を出さないことを確かめる、としていました。
+後の対応 [ログアウトの4つの認定プロファイルに対応する](../../logout-profiles/) は、サンプル `samples/hono-cloudflare` を、Front-Channel Logout と Back-Channel Logout の機能を有効にして生成し直しました。
+そのため、このサンプルがブラウザのセッションで発行する ID Token には、`sid` が入ります。
+Suite は `sid` を知らないクレームとして扱うので、このモジュールは `CheckForUnexpectedClaimsInIdToken` で WARNING を出します。
+その対応で、`tests/conformance/scripts/create-op-config.mjs` は、FAPI 2.0 のプランの実行がこの WARNING を予期するように、`expected-failures.json` を書くようになりました。
+`scripts/run-suite-runner.sh` は、そのファイルを `run-test-plan.py` の `--expected-failures-file` に渡します。
+`tests/conformance/README.md` の「FAPI 2.0 Security Profile OP（未実行）」も、その対応で上の 2 つ目の形に書き換えました。
+この WARNING が実際の実行で出るかは、まだ確かめていません。
 
 ### サンプルを生成し直し、ドキュメントと変更メモを揃える
 
@@ -367,3 +376,4 @@ PAR の `request_uri` を使用済みにする時点は、OP の振る舞いで�
 - 2026-12-12 に、会話で、サンプルを DPoP で生成してプランに使うという読みを尋ねた。その人は、この話をよく覚えていないと言い、先にリフレッシュトークンの束縛だけを進めるよう求めた。読みは確かめられないままで、合意として記録していない。
 - 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、`request_uri` を使用済みにする時点の説明に、FAPI 2.0 Security Profile §5.3.2.2 の注 3 の原文を引いた。実装は変えていない。
 - 2026-12-12 に、実験的な機能 `wag-draft-02`（PR #304）の入った main を PR #305 に取り込み、設定 `requireSenderConstrainedAccessTokens` が `true` の OP では WAG を断るようにした。そのテストを、`require-sender-constraint.test.ts`、`redemption.test.ts`、Next.js の `token/route.test.ts` に足した。FAPI 2.0 のプランとサンプルの起動の手順は変えていない。
+- 後の対応 [ログアウトの4つの認定プロファイルに対応する](../../logout-profiles/) の PR で、サンプル `hono-cloudflare` の ID Token に `sid` が入るようになったので、`fapi2-security-profile-final-test-claims-parameter-identity-claims` で確かめることを、警告を出さないことから、`sid` の WARNING だけを出すことに書き換えた。FAPI 2.0 のプランの実行は、その WARNING を予期するようになった。

@@ -270,7 +270,9 @@ OIDF Conformance Suite の `oidcc-backchannel-rp-initiated-logout` は、Suite �
 Suite は、`Cache-Control: no-store` を付けた 200 を返します。
 バックチャネルのリクエストと `post_logout_redirect_uri` へのリダイレクトは、どちらが先に届いても、両方が届くのを待ってから検査し、その後の `prompt=none` の認可リクエストにエラーが返ることを確かめます。
 打ち切り、失敗、送り直し、宛先の規則は検査しないので、Suite は案 A から案 E を見分けません。
-このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、このモジュールは、6 つの `response_type` のどれでも PASSED になりました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 ## 合意
 

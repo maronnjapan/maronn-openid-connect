@@ -39,7 +39,7 @@ check_session_iframe が `session_state` を計算し直すときに読む「OP 
 そのときに iframe が何を返すかと、ログアウトでブラウザ状態をどう変えるかも、置き場所と一緒に決めました。
 3 つの案を比べ、人が選んだ案 A のとおりに実装しました。
 読むと、実装した置き場所と、ほかの案とやり方を採らなかった理由が分かります。
-このケースで選んだ案が、親の実装方針のブラウザ状態のコードと、ケース [check_session_iframe の応答](./check-session-iframe/) の、状態を読めないときの返事を決めています。
+このケースで選んだ案が、親の実装方針のブラウザ状態のコードと、ケース [check_session_iframe の応答](../check-session-iframe/) の、状態を読めないときの返事を決めています。
 読んだ後は、そのケースへ進んでください。
 
 ## 判断してほしいこと
@@ -72,9 +72,9 @@ iframe のスクリプトは、`readCookie()` で Cookie を読みます。
 どのコードも、このケースで人が選んだ案 A の形です。
 
 関わるケースは 2 つです。
-[成功の応答に session_state を付ける](./session-state-in-response/) は、ブラウザ状態を入力の一つとして `session_state` を計算し、どの応答に付けるかを決めます。
+[成功の応答に session_state を付ける](../session-state-in-response/) は、ブラウザ状態を入力の一つとして `session_state` を計算し、どの応答に付けるかを決めます。
 ブラウザ状態がどの値かは、このケースで決めます。
-[check_session_iframe の応答](./check-session-iframe/) は、iframe がメッセージのオリジンを確かめ、`changed` と `unchanged` を返すところを決めます。
+[check_session_iframe の応答](../check-session-iframe/) は、iframe がメッセージのオリジンを確かめ、`changed` と `unchanged` を返すところを決めます。
 Cookie を読めないときに何を返すかは、このケースで決めます。
 
 ## したこと

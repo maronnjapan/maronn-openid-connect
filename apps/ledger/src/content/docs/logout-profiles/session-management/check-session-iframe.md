@@ -66,7 +66,7 @@ OP の iframe（check_session_iframe）が、RP の iframe から届いたメッ
 ## 判断してほしいこと
 
 このケースは、仕様どおりと見立て、合意を待たずに実装しました。
-iframe がブラウザ状態の Cookie を読めないときの返事は、このケースではなく、ケース [OP のブラウザ状態の置き場所](./browser-state-cookie/) で人が選んだ案 A のとおり、`error` にしました。
+iframe がブラウザ状態の Cookie を読めないときの返事は、このケースではなく、ケース [OP のブラウザ状態の置き場所](../browser-state-cookie/) で人が選んだ案 A のとおり、`error` にしました。
 人の確認はまだです。
 条文の読み方が合っているかを、次の点で確かめてください。
 
@@ -90,8 +90,8 @@ RP は、自分のページに OP の iframe と RP の iframe を埋め込み�
 機能の `discovery` が、iframe の URL を `check_session_iframe` として載せます。
 
 関わるケースは 2 つです。
-iframe が計算し直す値の形と入力は、ケース [成功の応答に session_state を付ける](./session-state-in-response/) がサーバーの側で決めていて、iframe は同じ式で計算します。
-Cookie を読めないときの返事は、ケース [OP のブラウザ状態の置き場所](./browser-state-cookie/) が決めました。
+iframe が計算し直す値の形と入力は、ケース [成功の応答に session_state を付ける](../session-state-in-response/) がサーバーの側で決めていて、iframe は同じ式で計算します。
+Cookie を読めないときの返事は、ケース [OP のブラウザ状態の置き場所](../browser-state-cookie/) が決めました。
 
 ## したこと
 
@@ -102,7 +102,7 @@ Cookie を読めないときの返事は、ケース [OP のブラウザ状態�
 - 次に、ページのパスの下の `GET /session/check/origin?client_id=…&origin=…` で、送り主のオリジン（`e.origin`）が、そのクライアントの redirect_uri のどれかのオリジンと一致するかを、OP のサーバーに確かめます。サーバーの `checkMessageOrigin()` は、redirect_uri ごとに `originOf()` でオリジンを求め、文字列として比べます。一致すれば 204 を、登録されていないクライアント、一致しないオリジン、`client_id` か `origin` が無いか空のときは 403 を返します。どちらの答えにも `Cache-Control: no-store` を付けます。
 - iframe は、403 なら `error` を返します。204 か 403 の答えは、同じクライアントとオリジンについて iframe の中で覚え、次からは尋ねません。204 でも 403 でもない答え（サーバーの誤りなど）には `error` を返し、答えを覚えずに次も尋ねます。
 - オリジンが合えば、ブラウザ状態の Cookie を `readCookie()` で読み、`client_id`、送り主のオリジン、ブラウザ状態、ソルトから、サーバーと同じ式で値を計算し直します。送られた値と同じなら `unchanged` を、違えば `changed` を返します。Cookie を読めないときは `error` を返します。
-- SHA-256 は、スクリプトの中の `sha256Hex()` で同期に計算します。スクリプトは ES5 で書き、`let`、`const`、アロー関数、テンプレートリテラルなどを使いません。OIDF Conformance Suite のブラウザ（HtmlUnit）が ES5 だけを動かすからです。
+- SHA-256 は、スクリプトの中の `sha256Hex()` で同期に計算します。スクリプトは ES5 で書き、`let`、`const`、アロー関数、テンプレートリテラルなどを使いません。OIDF Conformance Suite のブラウザ（HtmlUnit）が新しい構文をどこまで動かせるかを、確かめていなかったからです。
 - 返事は、`e.source.postMessage(返事, e.origin)` で送ります。`e.source` の無いメッセージには返さず、`postMessage` が投げても受け口は止まりません。
 - ディスカバリの文書に、`check_session_iframe` として `${issuer}/session/check` を載せます。iframe は issuer と同じオリジンから返るので、RP の iframe は、issuer のオリジンから届いた返事だけを受け取れば済みます。
 - Next.js では、同じページとオリジンの確認を、`app/(session-management)/session/check/route.ts` と `app/(session-management)/session/check/origin/route.ts` のルートで返します。
@@ -131,7 +131,7 @@ Cookie を読めないときの返事は、ケース [OP のブラウザ状態�
 **この条文から決まること**：OP の iframe は、呼び出し元が期待するオリジンかを確かめなければならず（MUST）、ほかのオリジンからのメッセージを拒まなければなりません（MUST）。
 確かめることは仕様が決めていますが、どのオリジンを期待するかは書いていません。
 この OP は、そのクライアントの redirect_uri のオリジンを期待します。
-`session_state` は redirect_uri のオリジンで計算するので（ケース [成功の応答に session_state を付ける](./session-state-in-response/)）、ほかのオリジンから届いた値は、計算し直しても合わないからです。
+`session_state` は redirect_uri のオリジンで計算するので（ケース [成功の応答に session_state を付ける](../session-state-in-response/)）、ほかのオリジンから届いた値は、計算し直しても合わないからです。
 iframe は、ページを読み込むときには、どのクライアントのメッセージが届くかを知りません。
 そのため、メッセージごとに OP のサーバーへ確かめます。
 
@@ -244,7 +244,7 @@ URL は issuer の下の `/session/check` にするので、issuer が `https` �
 引いた条文を合わせて読むと、オリジンを確かめること、`changed` と `unchanged` を返すこと、`check_session_iframe` を `https` の URL で載せることは MUST で、選ぶ余地がありません。
 形の正しくないメッセージへの `error` は SHOULD ですが、返して失うものがないので、選ぶ余地はないと見立てました。
 期待するオリジンを redirect_uri のオリジンにした点は、仕様が書いていないところを、`session_state` の計算に合わせて決めたものです。
-ブラウザ状態の Cookie を読めないときの返事は、ケース [OP のブラウザ状態の置き場所](./browser-state-cookie/) で選びました。
+ブラウザ状態の Cookie を読めないときの返事は、ケース [OP のブラウザ状態の置き場所](../browser-state-cookie/) で選びました。
 
 ## 確かめ方
 

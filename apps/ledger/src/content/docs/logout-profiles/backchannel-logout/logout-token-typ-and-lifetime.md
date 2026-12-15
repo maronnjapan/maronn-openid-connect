@@ -189,7 +189,9 @@ OIDF Conformance Suite の `oidcc-backchannel-rp-initiated-logout` は、ログ�
 `typ` と `exp` は確かめません。
 Suite の静的なクライアントは `backchannelLogoutSessionRequired: true` で登録され（`tests/conformance/scripts/create-op-config.mjs`）、動的登録でも Suite は `backchannel_logout_session_required: true` を送ります。
 そのため、Suite は、案 A から案 E のどれでも通り、案を見分けません。
-このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、このモジュールは、6 つの `response_type` のどれでも PASSED になりました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 ## 合意
 

@@ -227,13 +227,16 @@ OP は iframe の中の RP の Cookie を読めず、RP がログアウトでき
 
 この記録を書くときに、上のテストを含む Hono と Next.js のテストファイルを走らせ、通ることを確かめました。
 tests/e2e には、フロントチャネルのログアウトのテストはありません。
-HtmlUnit のブラウザが iframe を読み込んでから戻す先へ移ることは、テストでは確かめていません。
+HtmlUnit のブラウザが iframe を読み込んでから戻す先へ移ることは、リポジトリのテストでは確かめていません。
+下の OIDF Conformance Suite のモジュールを手元で走らせたときに、Suite のブラウザで確かめただけです。
 
 OIDF Conformance Suite では、次のモジュールで確かめます。
 
 - `oidcc-frontchannel-rp-initiated-logout`：認可のフローでログインした後、`id_token_hint`、`post_logout_redirect_uri`、`state` を付けて、ブラウザをログアウトのエンドポイントへ送ります。Suite は、登録した `frontchannel_logout_uri`（Suite の `/frontchannel_logout`）へのリクエストと、`post_logout_redirect_uri` への戻りの両方が届くまで待ちます。両方が届いたら、戻りの `state` が送った値と同じであること（FAILURE）と、戻りに余計なパラメータがないこと（WARNING）を確かめ、最後に `prompt=none` の認可リクエストで、エンドユーザーの操作が要るエラーが返ることを確かめます。iframe の要求の `iss` と `sid` の検査は、[iframe の URI に付ける iss と sid](../iss-and-sid-parameters/) に書きました。
 
-このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、このモジュールは、6 つの `response_type` のどれでも PASSED になりました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 ## 合意
 

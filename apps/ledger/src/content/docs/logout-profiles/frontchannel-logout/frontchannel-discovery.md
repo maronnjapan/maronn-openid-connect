@@ -163,7 +163,9 @@ OIDF Conformance Suite では、次のモジュールで確かめます。
 
 - `oidcc-frontchannel-logout-discovery-endpoint-verification`：ディスカバリの文書が 200 と JSON で返ること、すべてのエンドポイントが https であることを確かめた後、`frontchannel_logout_supported` と `frontchannel_logout_session_supported` が真偽値の `true` であること（どちらも FAILURE。省略すると既定値の `false` として落ちます）と、`end_session_endpoint` が https の URI であることを確かめます。モジュールのコメントは、仕様では任意の `frontchannel_logout_session_supported` を、認定では求めると書いています。`claims_supported` の `sid` は確かめません。
 
-このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、このモジュールは、6 つの `response_type` のどれでも PASSED になりました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 ## 合意
 

@@ -1,27 +1,34 @@
 ---
 title: "ログアウトの認定計画を手元と CI で走らせる"
-description: OIDF Conformance Suite のログアウトの 4 つの認定計画を、サンプル hono-cloudflare の OP に、OP が答える 6 つの response_type ごとに走らせるための、設定を作るスクリプト、実行のスクリプト、ワークフローの変更と、まだ確かめていない範囲。
-status: proposed
-focus: [discovery, check, redirectCheck, backchannel, frontchannel]
+description: OIDF Conformance Suite のログアウトの 4 つの認定計画を、サンプル hono-cloudflare の OP に、OP が答える 6 つの response_type ごとに走らせるようにし、FAPI 2.0 の計画では ID Token の sid に出る WARNING を予期するようにした。実装した OP で、4 つの計画は手元で通った。
+status: implemented
+focus: [ discovery, check, redirectCheck, backchannel, frontchannel ]
 ---
 
 ## このページを読む目的
 
-ここまでの 8 つの実装方針が OP に足す振る舞いを、OIDF Conformance Suite のログアウトの 4 つの認定計画で確かめる仕組みを、コードで読むページです。
+ここまでの 8 つの実装方針が OP に足した振る舞いを、OIDF Conformance Suite のログアウトの 4 つの認定計画で確かめる仕組みを、コードで読むページです。
 仕組みは、適合性テストのハーネス（`tests/conformance`）と、そのワークフロー（`.github/workflows/conformance.yml`）にあります。
-OP を変える前に、ハーネスの変更をこのブランチのコミット 3982f15 で入れました。
-「実装」の最後の 2 つの手順に、手元で 1 つの計画を走らせて確かめたことと、まだ確かめていないことを分けて書きました。
+ハーネスの大部分は、OP を変える前に、このブランチのコミット 3982f15 で入れました。
+OP を実装したコミット 9c8d556 で、`post_logout_redirect_uri` を別のファイルと環境変数で渡す部分を消し、FAPI 2.0 の計画で ID Token の `sid` に出る WARNING を予期するようにしました。
+「実装」の最後の 3 つの手順に、OP を変える前と後に手元で計画を走らせた結果と、まだ確かめていないことを書きました。
 このページは、この対応の最後の実装方針です。
 
 ## 判断してほしいこと
 
-- 4 つの計画を、どれも 6 つの `response_type` で走らせる形でよいか。計画を Suite に渡す文字列を `response_type` ごとに 1 行にし、1 回の実行で 6 行を続けて流します。RP-Initiated Logout OP の計画では、1 回の実行で 66 のモジュールが走ります。CI のジョブの上限の 40 分に収まるかは、まだ計っていません。
-- スクリーンショットを求める 8 つのモジュールを、ブラウザの自動操作で OP の画面を待って Suite に渡し、人を待たずに終える形でよいか。この形では、自動操作が OP の画面の英語の文言を待つので、文言を変えるときは自動操作も一緒に直します。Suite は、画像の代わりに画面の HTML を残します。その記録で認定に出せるかは、確かめていません。
-- 4 つの計画を、サンプル `hono-cloudflare` だけで走らせる範囲でよいか。
-- `run-conformance` のラベルを付けた PR の CI に、4 つの計画をいまから入れておいてよいか。OP の実装が揃うまで、計画は落ちます。
-- 問い 9 の答えを待つ間も、Session OP の計画をハーネスとワークフローに残しておいてよいか。問い 9 は、2026-12-15 に案を出し直し、答えはまだです。Session Management を実装しない案 C になれば、この計画を外します。
+実装を終え、記録は人の確認を待っています。
+次の点を確かめてください。
 
-`post-logout-redirect-uris.json` と環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` を消すことは、問い 3 の答えに従う作業なので、ここでは判断を求めません。
+- 4 つの計画を、どれも 6 つの `response_type` で走らせる形でよいか。1 回の実行で、`response_type` ごとの 6 行が続けて Suite に渡されます。実装した OP で手元で走らせると、4 つの計画は、6 つの `response_type` のどれでも、FAILURE と WARNING を出さずに終わりました。CI ではまだ走らせておらず、ジョブの上限の 40 分に収まるかも計っていません。
+- RP-Initiated Logout OP の計画でスクリーンショットを求める 8 つのモジュールを、ブラウザの自動操作で OP の画面を待って Suite に渡し、人を待たずに REVIEW で終える形でよいか。自動操作は OP の画面の英語の文言を待つので、文言を変えるときは自動操作も一緒に直します。Suite には、画像の代わりに画面の HTML が残ります。その記録で認定に出せるかは、確かめていません。
+- 4 つの計画を、サンプル `hono-cloudflare` だけで走らせる範囲でよいか。
+- `run-conformance` のラベルを付けた PR の CI で、4 つの計画も走らせる形でよいか。
+- FAPI 2.0 の計画の `fapi2-security-profile-final-test-claims-parameter-identity-claims` が ID Token の `sid` に出す WARNING を、予期した WARNING として扱う形でよいか。FAPI 2.0 の計画を、ログアウトの機能を有効にしない OP で走らせる形は採りませんでした。この WARNING が実際の実行で出るかは、まだ確かめていません。
+
+`post-logout-redirect-uris.json` と環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` を消したのは、問い 3 の答えに従った作業なので、ここでは判断を求めません。
+この方針にケースはありません。
+計画が確かめる OP の振る舞いは、ほかの実装方針のケースが決めています。
+そのうち、ケース [登録されていない post_logout_redirect_uri が送られたとき](../unregistered-post-logout-redirect/confirm-unregistered-uri/) には、確認画面のスクリーンショットで認定の審査を通るかが、まだ分からない点として残っています。
 
 ## いま見ているところ
 
@@ -35,8 +42,9 @@ OP を変える前に、ハーネスの変更をこのブランチのコミッ�
 - 「logout token を POST する」：Back-Channel Logout OP の計画の `oidcc-backchannel-rp-initiated-logout` が、Suite の `backchannel_logout_uri` に届いた logout token の署名と claim を確かめます。
 
 ディスカバリのほかのモジュールは、どれも、RP-Initiated Logout でエンドユーザーをログアウトさせてから確かめます。
-5 つの箱の振る舞いは、手前の 8 つのページが決めて実装します。
-OP の実装が揃う前に、このページの設定を作るスクリプトと runner のスクリプトで RP-Initiated Logout OP の計画を走らせ、いまの OP が落ちるモジュールを確かめました（下の「2026-12-15 に、RP-Initiated Logout OP の計画を code で走らせた」）。
+5 つの箱の振る舞いは、手前の 8 つのページが決めて実装しました。
+OP を変える前には、RP-Initiated Logout OP の計画の 2 つのモジュールが落ちました。
+実装した後は、4 つの計画のどのモジュールも落ちていません（「実装」の最後から 2 つ目の手順）。
 
 ## 実装
 
@@ -74,7 +82,7 @@ OIDF の案内のページは、静的なクライアントで計画を走らせ
 採らなかったのは、Suite が動的クライアント登録でクライアントを作る `dynamic_client` です。
 Suite 自身の CI は、Session OP のほかの 3 つの計画を、こちらで走らせています（`.gitlab-ci/run-tests.sh`）。
 `dynamic_client` なら、ログアウトのメタデータを受け付ける登録のステップも、計画で確かめられます。
-ただ、そのステップは [ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/) で足すもので、計画の結果がそのステップの出来に左右され、通知や確認画面の失敗と見分けにくくなります。
+ただ、そのステップは [ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/) で足したもので、計画の結果がそのステップの出来に左右され、通知や確認画面の失敗と見分けにくくなります。
 登録のステップは、そのページのテストで確かめます。
 
 ### 計画を response_type ごとに 1 行にする
@@ -201,10 +209,11 @@ function createLogoutMetadata({ plan, suiteBaseUrl, alias }) {
 
 この値は、Suite のモジュールの説明と OIDF の案内のページが、静的なクライアントに登録するよう挙げている値です。
 フロントチャネルとバックチャネルの URI を、その方式を確かめる計画だけで登録するのは、計画が確かめない通知を OP に送らせないためです。
-サンプルの OP は、3 つの機能をすべて有効にして生成する予定なので（[CLI で選べるログアウトの機能を分ける](../cli-features/)）、URI を登録したクライアントには、その方式の通知が送られます。
+サンプル `hono-cloudflare` は、ログアウトの 4 つの機能をすべて有効にして生成されるので（[CLI で選べるログアウトの機能を分ける](../cli-features/)）、URI を登録したクライアントには、その方式の通知が送られます。
 
-メンバーの名前（`postLogoutRedirectUris`、`frontchannelLogoutUri` など）は、問い 3 の案 A で `RegisteredClient` に足すメンバーの名前です（ケース [ログアウトのメタデータの置き場所](../logout-client-metadata/client-metadata-location/)）。
+メンバーの名前（`postLogoutRedirectUris`、`frontchannelLogoutUri` など）は、問い 3 の案 A で、値を使う機能が `RegisteredClient` に足したメンバーの名前です（ケース [ログアウトのメタデータの置き場所](../logout-client-metadata/client-metadata-location/)）。
 `createStaticClient()` が、この値をクライアントにそのまま足し、クライアントは `OIDC_CLIENTS_JSON` で OP に渡ります。
+OP は、このクライアントの登録から、ログアウトの URI を読みます。
 
 ```js title="tests/conformance/scripts/create-op-config.mjs（createStaticClient() の抜粋）"
   const client = {
@@ -221,47 +230,52 @@ function createLogoutMetadata({ plan, suiteBaseUrl, alias }) {
   };
 ```
 
-### post_logout_redirect_uri を別のファイルと環境変数で渡す部分を消す（予定）
+### post_logout_redirect_uri を別のファイルと環境変数で渡す部分を消した
 
-コミット 3982f15 の時点の OP は、登録された `post_logout_redirect_uri` を、クライアントではなく `rpInitiatedLogoutConfig.postLogoutRedirectUris` から読みます。
-サンプル `hono-cloudflare` は、その値を環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` から入れます。
-そこでハーネスは、クライアントごとの値を `post-logout-redirect-uris.json` に書き、`run-op.sh` と `docker-compose.yml` を通して、その環境変数で OP に渡しています。
+コミット 3982f15 の時点の OP は、登録された `post_logout_redirect_uri` を、クライアントではなく `rpInitiatedLogoutConfig.postLogoutRedirectUris` から読んでいました。
+サンプル `hono-cloudflare` は、その値を環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` から入れていました。
+そのためハーネスは、クライアントごとの値を `post-logout-redirect-uris.json` にも書き、`run-op.sh` と `docker-compose.yml` を通して、その環境変数で OP に渡していました。
 
-```js title="tests/conformance/scripts/create-op-config.mjs（createOpConformanceArtifacts() と writeOpConformanceArtifacts() の抜粋）"
-    postLogoutRedirectUris:
-      logout === undefined
-        ? {}
-        : Object.fromEntries(plan.clients.map((client) => [client.clientId, logout.postLogoutRedirectUris])),
-
-// …
-
-  const postLogoutRedirectUrisPath = join(outDir, 'post-logout-redirect-uris.json');
-
-// …
-
-  await writeJsonFile(postLogoutRedirectUrisPath, artifacts.postLogoutRedirectUris);
-```
-
-```bash title="tests/conformance/scripts/run-op.sh（抜粋）"
-# RP-Initiated Logout 1.0 §3: the post_logout_redirect_uri values of the static
-# clients of a logout plan ({} for the other plans), which hono-cloudflare reads
-# from OIDC_POST_LOGOUT_REDIRECT_URIS_JSON.
-export OIDC_POST_LOGOUT_REDIRECT_URIS_JSON
-OIDC_POST_LOGOUT_REDIRECT_URIS_JSON="$(tr -d '\n' < "${GENERATED_DIR}/post-logout-redirect-uris.json")"
-```
-
-```yaml title="tests/conformance/docker-compose.yml（op の environment の抜粋）"
-      # RP-Initiated Logout 1.0 §3: the post_logout_redirect_uri values of the
-      # static clients of a logout plan (run-op.sh), {} for the other plans.
-      OIDC_POST_LOGOUT_REDIRECT_URIS_JSON: ${OIDC_POST_LOGOUT_REDIRECT_URIS_JSON:-}
-```
-
-問い 3 は、案 A に決まりました。
-5 つのログアウトのメタデータはクライアントのメンバーになり、いまの設定と環境変数は消えます。
+問い 3 は案 A に決まり、OP は `post_logout_redirect_uris` をクライアントのメタデータから読むようになりました。
 静的なクライアントは、前の手順で、すでに `postLogoutRedirectUris` を持っています。
-そのため、上の 3 か所は要らなくなり、消す予定です。
-いま、OP の変更と一緒に、別の作業で進めています。
-設定と環境変数を、サンプル、E2E、ドキュメントなどから消す手順は、[ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/) の「いまの設定と環境変数を消す」にあります。
+そこで、コミット 9c8d556 で、ファイルを作る部分と、環境変数で渡す部分を消しました。
+
+```diff lang="js" title="tests/conformance/scripts/create-op-config.mjs（コミット 9c8d556 の差分の抜粋）"
+     clients: plan.clients.map((client) =>
+       createStaticClient({ ...client, redirectUris, requestObjectJwks: clientJwks, logout }),
+     ),
+-    postLogoutRedirectUris:
+-      logout === undefined
+-        ? {}
+-        : Object.fromEntries(plan.clients.map((client) => [client.clientId, logout.postLogoutRedirectUris])),
+   };
+@@
+   const clientsPath = join(outDir, 'oidc-clients.json');
+-  const postLogoutRedirectUrisPath = join(outDir, 'post-logout-redirect-uris.json');
+   const metadataPath = join(outDir, 'metadata.json');
+@@
+   await writeJsonFile(clientsPath, artifacts.clients);
+-  await writeJsonFile(postLogoutRedirectUrisPath, artifacts.postLogoutRedirectUris);
+```
+
+```diff lang="bash" title="tests/conformance/scripts/run-op.sh（コミット 9c8d556 の差分）"
+ export OIDC_CLIENTS_JSON
+ OIDC_CLIENTS_JSON="$(tr -d '\n' < "${GENERATED_DIR}/oidc-clients.json")"
+-# RP-Initiated Logout 1.0 §3: the post_logout_redirect_uri values of the static
+-# clients of a logout plan ({} for the other plans), which hono-cloudflare reads
+-# from OIDC_POST_LOGOUT_REDIRECT_URIS_JSON.
+-export OIDC_POST_LOGOUT_REDIRECT_URIS_JSON
+-OIDC_POST_LOGOUT_REDIRECT_URIS_JSON="$(tr -d '\n' < "${GENERATED_DIR}/post-logout-redirect-uris.json")"
+```
+
+```diff lang="yaml" title="tests/conformance/docker-compose.yml（コミット 9c8d556 の差分）"
+       OIDC_CLIENTS_JSON: ${OIDC_CLIENTS_JSON:?OIDC_CLIENTS_JSON must be generated before running compose}
+-      # RP-Initiated Logout 1.0 §3: the post_logout_redirect_uri values of the
+-      # static clients of a logout plan (run-op.sh), {} for the other plans.
+-      OIDC_POST_LOGOUT_REDIRECT_URIS_JSON: ${OIDC_POST_LOGOUT_REDIRECT_URIS_JSON:-}
+```
+
+設定と環境変数を、生成元のアプリ、サンプル、E2E、ドキュメントなどから消した作業は、[ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/) の「これまでの設定と環境変数を消す」にあります。
 
 ### ブラウザの自動操作で、ログアウトの画面を進める
 
@@ -269,7 +283,7 @@ Suite は、OP の画面を、Suite の中のブラウザ（HtmlUnit）で開き
 Suite の設定の `browser` に URL と合う項目があれば、ブラウザはその項目の手順を自動で進めます。
 合う項目が無ければ、Suite は URL を人に示し、人が開くのを待ちます。
 これまでの `browser` は、認可リクエストから先の画面（ログインと同意）の項目だけでした。
-ログアウトの計画には、OP の `/logout` から先の画面の項目を足します。
+ログアウトの計画には、OP の `/logout` から先の画面の項目を足しました。
 
 ```js title="tests/conformance/scripts/create-op-config.mjs（抜粋）"
 /**
@@ -341,7 +355,7 @@ function createLogoutBrowserAutomation({ opIssuer, suiteBaseUrl, screenshot }) {
 スクリーンショットを求めないモジュールでは、既定の手順（関数の最後の `return`）が使われます。
 ブラウザは、`/logout` の画面に送信のボタンがあれば押し、Suite の `post_logout_redirect_uri` へ移るのを 10 秒まで待ちます。
 ボタンを押す手順は省けるので、OP がすぐにリダイレクトしたときも、フロントチャネルの iframe を開く画面を出したときも、同じ手順で進みます。
-そのため、[フロントチャネルでログアウトを知らせる](../frontchannel-logout/) は、iframe を開く画面に送信のボタンを置きません。
+そのため、[フロントチャネルでログアウトを知らせる](../frontchannel-logout/) は、iframe を開く画面に送信のボタンを置いていません。
 
 RP-Initiated Logout OP の計画の 8 つのモジュールは、OP の画面のスクリーンショットを求めます。
 モジュールごとに、待つ画面を次の表で決めています。
@@ -368,7 +382,7 @@ const LOGOUT_SCREEN_TEXTS = {
 };
 ```
 
-- `confirm` の 5 つのモジュールでは、ブラウザは、ログアウトしてよいかを確かめる画面の文言を 10 秒まで待ちます。登録されていない `post_logout_redirect_uri` を送る 2 つのモジュールで確かめる画面を出すことは、ケース [登録されていない post_logout_redirect_uri が送られたとき](../unregistered-post-logout-redirect/confirm-unregistered-uri/) で決まりました。残りの 3 つは、`id_token_hint` が無いか、OP が発行したものでないモジュールで、いまの OP も確かめる画面を出します。
+- `confirm` の 5 つのモジュールでは、ブラウザは、ログアウトしてよいかを確かめる画面の文言を 10 秒まで待ちます。登録されていない `post_logout_redirect_uri` を送る 2 つのモジュールで確かめる画面を出すことは、ケース [登録されていない post_logout_redirect_uri が送られたとき](../unregistered-post-logout-redirect/confirm-unregistered-uri/) で決まりました。残りの 3 つは、`id_token_hint` が無いか、OP が発行したものでないモジュールで、OP は変える前から確かめる画面を出します。
 - `loggedOut` の 3 つのモジュールでは、ブラウザは、確かめる画面が出ればボタンを押し、ログアウトした画面の文言を 10 秒まで待ちます。
 
 文言が見つかると、`update-image-placeholder` の命令で、Suite のモジュールが待つスクリーンショットの代わりに、その画面の HTML が渡されます。
@@ -390,14 +404,14 @@ const LOGOUT_SCREEN_TEXTS = {
 
 採らなかったのは、Basic OP の計画などと同じに、8 つのモジュールを `manualReviewModules` に挙げ、CI では `CONFORMANCE_SKIP_MANUAL_REVIEW=1` で外す形です。
 この形では、登録されていない `post_logout_redirect_uri` で OP が確かめる画面を出すことを、CI が確かめなくなります。
-2026-12-15 の手元の実行で落ちたのは、その 2 つのモジュールでした。
+OP を変える前の手元の実行で落ちたのは、その 2 つのモジュールでした。
 
 ### Session OP の計画で、Suite のセッションを確かめるページを待つ
 
 `oidcc-session-management-rp-initiated-logout` は、ブラウザを Suite の `session_verify` のページへ送り、ログアウトの後に `second_session_verify` のページへ送ります。
 どちらのページも、OP の `check_session_iframe` と Suite の iframe を埋め込んでいます。
 Suite の iframe が OP の iframe にセッションの状態を尋ね、答えを付けてブラウザを `session_result` へ移します。
-ハーネスは、Session OP の計画にだけ、このページの項目を足します。
+ハーネスは、Session OP の計画にだけ、このページの項目を足しました。
 
 ```js title="tests/conformance/scripts/create-op-config.mjs（抜粋）"
 function createSessionCheckBrowserAutomation({ suiteBaseUrl }) {
@@ -421,12 +435,8 @@ function createSessionCheckBrowserAutomation({ suiteBaseUrl }) {
 ほかは、2 つの iframe のスクリプトが進めます。
 この項目が無いと、`session_verify` の URL は人に示され、モジュールは人を待ちます。
 
-この項目は、まだ一度も走らせていません。
-OP に `check_session_iframe` が無く、それを足すかどうかは問い 9 の答えを待っているからです。
-問い 9 の案と、OP のブラウザ状態をどこに置くかは、[check_session_iframe と session_state を出す](../session-management/) と、そのケース [OP のブラウザ状態の置き場所](../session-management/browser-state-cookie/) にあります。
-
-OP を実装しても、この計画が通るとは限りません。
 Suite 自身の CI は、Session OP の計画を走らせず、走らせていないモジュールを示す一覧からも、Session Management のモジュールを外しています。
+注記には、自動操作がこのモジュールの iframe とスクリプトで動かないようだ、と書かれています。
 
 ```python title="conformance-suite の scripts/run-test-plan.py（抜粋）"
         if re.match(r'(oidcc-session-management-.*)', m):
@@ -435,11 +445,13 @@ Suite 自身の CI は、Session OP の計画を走らせず、走らせてい�
             continue
 ```
 
-また、この計画は、サードパーティのクッキーを拒むブラウザで動くかを確かめません。
+実装した OP で手元で走らせると、この項目で、6 つの `response_type` のどれでも、モジュールは人を待たずに PASSED で終わりました。
+Suite の記録には、ブラウザが `session_verify` から `session_result` へ、ログアウトの後に `second_session_verify` から `second_session_result` へ移り、OP の iframe の答えが、ログアウトの前は `unchanged`、後は `changed` だったことが残っています。
+
+ただ、この計画は、サードパーティのクッキーを拒むブラウザで動くかを確かめません。
 Suite の HtmlUnit（5.6.0）は、`document.cookie` から HttpOnly のクッキーだけを除き、SameSite やサードパーティのクッキーの扱いでは除きません。
 そのため、OP と Suite のサイトが違っても、OP の iframe は HttpOnly でないクッキーを読めます。
-モジュールは、ログアウトの前の答えが `unchanged`、後の答えが `changed` でなければ失敗にします。
-出し直した問い 9 の案 A では、iframe がクッキーを読めないときに `error` を返しますが、HtmlUnit ではその道を通りません。
+問い 9 で選ばれた案 A（ケース [OP のブラウザ状態の置き場所](../session-management/browser-state-cookie/)）では、iframe がクッキーを読めないときに `error` を返しますが、HtmlUnit ではその道を通りません。
 計画に通っても、既定でサードパーティのクッキーを拒むブラウザで動くことにはなりません。
 モジュールの説明も、ブラウザによっては動かないと書いています（"Please note that this test may not work in some browsers."）。
 
@@ -472,6 +484,7 @@ pnpm --filter @maronn-openid-connect/conformance generate
 Suite の `run-test-plan.py` は、`<計画> <設定のファイル>` の組を並べて受け取ります。
 これまでの `run-suite-runner.sh` は、1 つの組だけを渡していました。
 ログアウトの計画では、`test-plan.txt` の行ごとに、同じ設定のファイルと組にして渡します。
+最後の `--expected-failures-file` は、予期する WARNING の一覧を渡す引数で、後の「FAPI 2.0 の計画で、ID Token の sid に出る WARNING を予期する」で足しました。
 
 ```bash title="tests/conformance/scripts/run-suite-runner.sh（抜粋）"
 # One <plan> <configuration> pair for each line of the test plan: a logout plan
@@ -488,6 +501,7 @@ python scripts/run-test-plan.py \
   --export-dir "${RESULTS_DIR}" \
   --no-parallel \
   --expected-skips-file "${EXPECTED_SKIPS_PATH}" \
+  --expected-failures-file "${EXPECTED_FAILURES_PATH}" \
   "${plan_arguments[@]}"
 ```
 
@@ -499,7 +513,8 @@ Suite の計画の文字列の読み取り（`scripts/test_plan_parser.py`）は
 `run-op.sh` は、人が `CONFORMANCE_TEST_PLAN` を書いて実行したときはその値を使うので、渡し方を変えずに、その使い方を残しました。
 採らなかったのは、runner が `test-plan.txt` を直接読む形です。
 改行を含む値を環境変数で渡さずに済みますが、`CONFORMANCE_TEST_PLAN` で計画を書き換える使い方とは別の道になります。
-改行を含む値が `docker compose` を通って runner に届くかは、まだ確かめていません。
+手元の実行では、6 行の値を環境変数で `run-suite-runner.sh` に渡し、`run-test-plan.py` は 6 つの計画を順に走らせました。
+ただ、手元の実行は `docker compose` を通していないので、改行を含む値が `docker compose` を通って runner に届くかは、まだ確かめていません。
 
 ### ワークフローとコマンドに 4 つの計画を足し、hono-cloudflare だけで走らせる
 
@@ -533,8 +548,8 @@ CI は `CONFORMANCE_SKIP_MANUAL_REVIEW=1` で走りますが、ログアウト�
 スクリーンショットを求めるモジュールも、前の手順の自動操作で走ります。
 
 4 つの計画は、サンプル `hono-cloudflare` だけで走らせます。
-`--enable rp-initiated-logout` で生成するサンプルは `hono-cloudflare` だけで、ほかの 3 つのサンプル（`express-flyio`、`fastify-flyio`、`nextjs-vercel`）の生成のコマンドには、この機能がありません。
-この対応で足す 3 つの機能も、`hono-cloudflare` だけに足します（[CLI で選べるログアウトの機能を分ける](../cli-features/)）。
+ログアウトの機能を有効にして生成するサンプルは `hono-cloudflare` だけで、ほかの 3 つのサンプル（`express-flyio`、`fastify-flyio`、`nextjs-vercel`）の生成のコマンドには、ログアウトの機能がありません。
+この対応で足した 3 つの機能も、`hono-cloudflare` だけに足しました（[CLI で選べるログアウトの機能を分ける](../cli-features/)）。
 計画の `sampleApps` に無いサンプルを選ぶと、設定を作るスクリプトがエラーにします。
 
 ```js title="tests/conformance/scripts/create-op-config.mjs（抜粋）"
@@ -577,11 +592,83 @@ OP のコンテナーは、実行ごとの CA を、すでに信頼していま�
       NODE_EXTRA_CA_CERTS: /workspace/tests/conformance/.generated/certs/ca.crt
 ```
 
-OP にバックチャネルの機能がまだ無いので、この送信も、まだ走らせていません。
+手元の実行では、OP は、`NODE_EXTRA_CA_CERTS` で同じ CA を信頼して `conformance-nginx` へ logout token を送り、Suite はその署名と claim を確かめました。
+`docker compose` のネットワークの中から送ることは、まだ確かめていません。
 
 設定を作るスクリプトのテスト（`tests/conformance/scripts/create-op-config.test.mjs` の `logout plans`）に、計画の行、`CONFORMANCE_RESPONSE_TYPES` の絞り込みとエラー、静的なクライアントのログアウトの URI、ブラウザの自動操作の項目、`run-op.sh` と `run-suite-runner.sh` の変更を確かめるテストを足しました。
+`tests/conformance/README.md` には、「ログアウトの4つのプラン」の節を足し、計画とモジュール、6 つの `response_type`、静的なクライアントのログアウトの URI、ブラウザの自動操作、バックチャネルの送り先を書きました。
 
-### 2026-12-15 に、RP-Initiated Logout OP の計画を code で走らせた
+### FAPI 2.0 の計画で、ID Token の sid に出る WARNING を予期する
+
+サンプル `hono-cloudflare` は、Front-Channel Logout と Back-Channel Logout の機能を有効にして生成されるので、ブラウザのセッションで発行される ID Token に `sid` が入ります（ケース [ID Token に sid を入れる](../session-id/sid-in-id-token/)）。
+FAPI 2.0 の計画も、同じサンプルで走ります。
+その計画の `fapi2-security-profile-final-test-claims-parameter-identity-claims` は、Suite が知らない claim が ID Token にあると、`CheckForUnexpectedClaimsInIdToken` で WARNING を出します。
+Suite が知っている claim に `sid` は無いので、このモジュールは WARNING で終わります。
+Suite の `run-test-plan.py` は、知らされていない WARNING があると、0 以外で終わります。
+そこで、コミット 9c8d556 で、FAPI 2.0 の計画の項目に、予期する WARNING を書く `expectedWarnings` を足しました。
+
+```js title="tests/conformance/scripts/create-op-config.mjs（fapi2 の計画の項目の抜粋）"
+      // The suite warns about this one condition, and the run expects it:
+      // hono-cloudflare is generated with the frontchannel-logout and
+      // backchannel-logout features, so every ID Token issued in a browser
+      // session carries sid (Front-Channel Logout 1.0 §3, Back-Channel Logout
+      // 1.0 §2.1). CheckForUnexpectedClaimsInIdToken warns about each claim
+      // outside OIDC Core 1.0 §2 and §5.1 that the suite does not know, and
+      // sid is not one it knows (idTokenNonIdentityClaims of
+      // ValidateIdTokenStandardClaims). No other module of the plan calls it.
+      expectedWarnings: [
+        {
+          module: 'fapi2-security-profile-final-test-claims-parameter-identity-claims',
+          condition: 'CheckForUnexpectedClaimsInIdToken',
+          comment: 'The sid claim of Front-Channel Logout 1.0 §3 and Back-Channel Logout 1.0 §2.1, which the suite does not know',
+        },
+      ],
+```
+
+`createExpectedFailures()` が、この項目を、`run-test-plan.py` の `--expected-failures-file` が読む形に直します。
+形は、Suite 自身の CI の `.gitlab-ci/expected-failures-*.json` と同じです。
+
+```js title="tests/conformance/scripts/create-op-config.mjs（抜粋）"
+function createExpectedFailures(plan) {
+  return (plan.expectedWarnings ?? []).map(({ module, condition, comment }) => ({
+    'test-name': module,
+    variant: '*',
+    'configuration-filename': `*${plan.name}-op-config.json`,
+    'current-block': '*',
+    condition,
+    'expected-result': 'warning',
+    comment,
+  }));
+}
+```
+
+`writeOpConformanceArtifacts()` が、この一覧を `expected-failures.json` に書きます。
+ほかの計画では、一覧は空です。
+`run-suite-runner.sh` は、そのファイルを `--expected-failures-file` で `run-test-plan.py` に渡します（「実行のスクリプトで、計画の行を Suite に渡す」の抜粋）。
+
+```bash title="tests/conformance/scripts/run-suite-runner.sh（抜粋）"
+# The condition WARNINGs the plan may have (create-op-config.mjs writes the
+# file); an unlisted WARNING, and a listed one that did not happen, fail the
+# run.
+EXPECTED_FAILURES_PATH="${CONFORMANCE_EXPECTED_FAILURES_PATH:-/workspace/tests/conformance/.generated/expected-failures.json}"
+```
+
+`run-test-plan.py` は、書いた WARNING が出なかったときも 0 以外で終わります。
+そのため、サンプルの ID Token から `sid` を外したら、この一覧からも外します。
+`run-test-plan.py` は条件の名前で照らし合わせるので、`sid` のほかに知らない claim が加わっても、このモジュールでは 0 以外になりません。
+Suite が挙げた claim は、結果の zip の、この条件の記録で確かめます。
+
+採らなかったのは、FAPI 2.0 の計画を、ログアウトの機能を有効にしない OP で走らせる形です。
+サンプル `hono-cloudflare` から機能を外すと、ログアウトの 4 つの計画を同じサンプルで走らせられなくなります。
+`tests/conformance/README.md` の FAPI 2.0 の節には、「ID Token の `sid`」を足し、この WARNING を予期する理由と、`sid` を外したときに一覧から外すことを書きました。
+
+この変更は、`create-op-config.test.mjs` の次のテストで確かめます。
+
+- `opTestPlan` › `FAPI 2.0 Security Profile plan` の 3 つのテスト：FAPI 2.0 の計画の一覧がこの 1 件であること、人を待つモジュールを外した実行にもこのモジュールが残ること、ほかの計画の一覧が空であること。
+- `writeOpConformanceArtifacts` › `generated files` の 2 つのテスト：FAPI 2.0 の計画で `expected-failures.json` が書かれ、Basic OP の計画では空の一覧が書かれること。
+- `run-suite-runner.sh` の `should hand the expected warnings of the run to run-test-plan.py`：ファイルが `--expected-failures-file` で渡されること。
+
+### 2026-12-15 に、OP を変える前に、RP-Initiated Logout OP の計画を code で走らせた
 
 OP を変える前に、RP-Initiated Logout OP の計画を、`CONFORMANCE_RESPONSE_TYPES=code` で手元で走らせました。
 作業した環境では Docker Hub のイメージを取得できないので、`run-op.sh` と `docker-compose.yml` は使っていません。
@@ -605,32 +692,59 @@ OP を変える前に、RP-Initiated Logout OP の計画を、`CONFORMANCE_RESPO
 
 落ちた 2 つのモジュールでは、ブラウザが確かめる画面の文言を 10 秒待っても見つけられず、モジュールが中断しました。
 Suite の記録に残った画面の HTML は、`You have been logged out.` のログアウトした画面でした。
-いまの OP は、登録されていない `post_logout_redirect_uri` が送られても、`id_token_hint` が正しければ、確かめずにログアウトするからです。
-この振る舞いは、[登録されていないリダイレクト先で確認画面を出す](../unregistered-post-logout-redirect/) で直します。
+その時点の OP は、登録されていない `post_logout_redirect_uri` が送られても、`id_token_hint` が正しければ、確かめずにログアウトしていたからです。
+この振る舞いは、[登録されていないリダイレクト先で確認画面を出す](../unregistered-post-logout-redirect/) で直しました。
 REVIEW の 6 つは、自動操作が画面の文言を見つけ、Suite に渡して終わりました。
+
+### 2026-12-15 に、実装した OP で 4 つの計画を走らせた
+
+コミット 9c8d556 で OP を実装した後、4 つの計画を、6 つの `response_type` で手元で走らせました。
+走らせ方は前の手順と同じで、`run-op.sh` と `docker-compose.yml` は使わず、設定は `create-op-config.mjs` で作り、計画は `run-suite-runner.sh` で走らせました。
+実行したときの `run-suite-runner.sh` は、すでに `--expected-failures-file` を渡していて、ログアウトの計画で渡した一覧は空でした。
+
+| 計画 | 1 つの `response_type` での結果 |
+| --- | --- |
+| RP-Initiated Logout OP | PASSED が 3 つ（`oidcc-rp-initiated-logout-discovery-endpoint-verification`、`oidcc-rp-initiated-logout`、`oidcc-rp-initiated-logout-no-state`）、REVIEW が 8 つ（スクリーンショットを求めるモジュール） |
+| Session OP | PASSED が 2 つ（`oidcc-session-management-discovery-endpoint-verification`、`oidcc-session-management-rp-initiated-logout`） |
+| Front-Channel Logout OP | PASSED が 2 つ（`oidcc-frontchannel-logout-discovery-endpoint-verification`、`oidcc-frontchannel-rp-initiated-logout`） |
+| Back-Channel Logout OP | PASSED が 2 つ（`oidcc-backchannel-logout-discovery-endpoint-verification`、`oidcc-backchannel-rp-initiated-logout`） |
+
+どの計画も、6 つの `response_type` のどれでも同じ結果で、FAILURE と WARNING は 0 でした。
+REVIEW の 8 つでは、どの `response_type` でも、自動操作が画面の文言を見つけ、その画面の HTML を Suite に渡しました。
+OP を変える前に落ちた `oidcc-rp-initiated-logout-bad-post-logout-redirect-uri` では、確かめる画面（`Do you want to log out of the OpenID Provider?`）の HTML が Suite に渡っています。
+
+ほかの 3 つの計画で、Suite が確かめて記録に残したことのうち、この対応で足した振る舞いにあたるものは次のとおりです。
+6 つの `response_type` のどれでも、同じ検査が通りました。
+
+- Session OP：OP の iframe の答えが、ログアウトの前は `unchanged`、後は `changed` だった（`CheckSessionResultIsUnchanged`、`CheckSecondSessionResultIsChanged`）。
+- Front-Channel Logout OP：iframe で開かれた URI の `iss` が OP の issuer と、`sid` が ID Token の `sid` と合った（`ValidateFrontchannelLogoutIss`、`CheckIdTokenSidMatchesFrontChannelLogoutRequest`）。
+- Back-Channel Logout OP：届いた logout token の署名と claim が検査に通り、`sid` が ID Token の `sid` と合った（`ValidateLogoutTokenSignature`、`ValidateLogoutTokenClaims`、`CheckIdTokenSidMatchesLogoutToken`）。
+
+`run-test-plan.py` の記録の最初から最後までは、6 つの `response_type` を合わせて、RP-Initiated Logout OP で 34 秒、Session OP で 11 秒、Front-Channel Logout OP と Back-Channel Logout OP で 5 秒でした。
+この時間には、CLI とサンプルのビルド、OP と Suite の起動は入っていません。
 
 ### まだ確かめていないことと、まだしていないこと
 
 確かめていないことは次のとおりです。
 
-- `run-op.sh` と `docker-compose.yml` を通した実行。改行を含む `CONFORMANCE_TEST_PLAN` が runner に届くかも、まだ確かめていません。
-- CI での実行と、1 つの計画が 40 分に収まるか。
-- RP-Initiated Logout OP の計画の、`code` のほかの 5 つの `response_type`。
-- Session OP、Front-Channel Logout OP、Back-Channel Logout OP の計画。OP に機能が無いので、まだ走らせていません。
+- `run-op.sh` と `docker-compose.yml` を通した実行。改行を含む `CONFORMANCE_TEST_PLAN` が runner に届くかと、OP のコンテナーから `conformance-nginx` へ logout token が届くかも、まだ確かめていません。
+- CI での実行と、1 つの計画が CI のジョブの上限の 40 分に収まるか。
 - スクリーンショットの代わりに Suite に残る画面の HTML で、認定に出せるか。
+- FAPI 2.0 の計画で、予期した WARNING が実際に出て、実行が 0 で終わるか。
 
 まだしていないことは次のとおりです。
 
-- `post-logout-redirect-uris.json` と `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` を消すこと（上の「post_logout_redirect_uri を別のファイルと環境変数で渡す部分を消す（予定）」）。
-- `tests/conformance/README.md` に、ログアウトの計画の節を書くこと。`run-op.sh` のコメントは README を指していますが、README にはまだ節がありません。計画の文字列、6 つの `response_type`、静的なクライアントのログアウトの URI、スクリーンショットの扱い、HtmlUnit の制約を書く予定です。
+- `tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」の節を、手元の実行の結果に合わせて直すこと。この節は、実装した OP で 4 つの計画をまだ走らせていないと書いています。
 
 ## 検討事項
 
 この方針の下にケースはありません。
-この方針が変えるのは、適合性テストのハーネス、ワークフロー、コマンドだけで、OP の振る舞いを変えないからです。
-計画が確かめる OP の振る舞いは、ほかの実装方針のケースが決めます。
+この方針が変えたのは、適合性テストのハーネス、ワークフロー、コマンドだけで、OP の振る舞いを変えていないからです。
+計画が確かめる OP の振る舞いは、ほかの実装方針のケースが決めています。
 たとえば、登録されていない `post_logout_redirect_uri` で確かめる画面を出すことは、ケース [登録されていない post_logout_redirect_uri が送られたとき](../unregistered-post-logout-redirect/confirm-unregistered-uri/) が決めました。
-このページの形が変わるのは、問い 9 の答えで Session OP の計画を外すときです。
+2026-12-15 に会話で問い 2 として尋ね、案 A が選ばれています。
+Session OP の計画を残すかは、問い 9 の答えで決まるところでした。
+2026-12-15 に、出し直した問い 9 で、ケース [OP のブラウザ状態の置き場所](../session-management/browser-state-cookie/) の案 A が選ばれ、Session Management を実装したので、計画を残しました。
 計画の組み方や確かめていない範囲に気になる点があれば、このページへの指摘として返してください。
 
 ## 合意
@@ -640,6 +754,6 @@ REVIEW の 6 つは、自動操作が画面の文言を見つけ、Suite に渡�
 
 ## 経緯
 
-- このブランチのコミット 3982f15 で、4 つの計画を走らせる準備を、`tests/conformance`、`.github/workflows/conformance.yml`、ルートの `package.json` に足した。PR はまだない。
+- この対応の PR で、記録を足し、実装した。
 - 2026-12-15 に、OP を変える前のサンプル `hono-cloudflare` で、RP-Initiated Logout OP の計画を `response_type=code` で手元で走らせた。登録されていない `post_logout_redirect_uri` を送る 2 つのモジュールが落ちた。
-- 問い 3 が案 A に決まったので、`post-logout-redirect-uris.json` と `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` を消すことにした。まだ消していない。
+- 2026-12-15 に、実装した OP のサンプル `hono-cloudflare` で、4 つの計画を 6 つの `response_type` で手元で走らせた。どの計画も、FAILURE と WARNING を出さずに終わった。

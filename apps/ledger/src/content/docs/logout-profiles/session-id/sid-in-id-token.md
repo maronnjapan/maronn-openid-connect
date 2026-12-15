@@ -1,6 +1,6 @@
 ---
 title: "ID Token に sid を入れる"
-description: ログアウトの機能のどれかを有効にした OP が、ブラウザのセッションから発行する ID Token に sid を入れるかと、どの ID Token に入れるかを決めるケース。
+description: Front-Channel Logout か Back-Channel Logout の機能を有効にした OP が、ブラウザのセッションから発行する ID Token に sid を入れるかと、どの ID Token に入れるかを決めたケース。
 status: implemented
 assessment: spec-defined
 specs:
@@ -189,7 +189,9 @@ Next.js の雛形の同じファイルにはテストが無く、2 つの木の�
 - 3 つの機能の `feature.test.ts`：`backchannel-logout` と `frontchannel-logout` が `session.identifiesSessions` を `true` にし、`session-management` は持たないことを確かめます。
 
 OIDF Conformance Suite の 2 つの検査は、このリポジトリの実行では、サンプルの OP が答える 6 つの `response_type` のそれぞれで走ります（`tests/conformance/scripts/create-op-config.mjs` の `LOGOUT_RESPONSE_TYPES`）。
-どちらの検査も tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、どちらのモジュールも、6 つの `response_type` のどれでも PASSED になり、`sid` を照らす検査（`CheckIdTokenSidMatchesFrontChannelLogoutRequest`、`CheckIdTokenSidMatchesLogoutToken`）も通りました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 Suite が照らすのは、最後に受け取った ID Token です。
 コードフローとハイブリッドフローではトークンエンドポイントの ID Token、インプリシットフローでは認可エンドポイントの ID Token が照らされます。
 ハイブリッドフローで認可エンドポイントが返す ID Token の `sid` は、上のハイブリッドフローのテストだけが確かめます。

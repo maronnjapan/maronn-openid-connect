@@ -247,7 +247,10 @@ OIDF Conformance Suite の `oidcc-backchannel-rp-initiated-logout` は、通常�
 `iss` が OP の issuer であること、`aud` がクライアント ID であるか、配列ならそれを含むこと、`iat` が 5 分より先でも 1 日より前でもないこと、`jti` があること、`events` がバックチャネルのログアウトのメンバーを一つだけ持ち、その値が空のオブジェクトであることを確かめます（`ValidateLogoutTokenClaims`）。
 `nonce` が無いこと（`CheckLogoutTokenNoNonce`）と、`sub` か `sid` があること（`CheckLogoutTokenHasSubOrSid`）も確かめます。
 `exp` の値は確かめません。
-このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、このモジュールは、6 つの `response_type` のどれでも PASSED になりました。
+署名と claim の検査（`ValidateLogoutTokenSignature`、`ValidateLogoutTokenClaims`、`CheckLogoutTokenNoNonce`）も、どの `response_type` でも通りました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 ## 合意
 

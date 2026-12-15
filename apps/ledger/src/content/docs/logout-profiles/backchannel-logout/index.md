@@ -585,7 +585,9 @@ ID Token の `sid` を期待するテストは、[ID Token に sid を入れる]
 
 この記録を書くときに、`apps/hono` で `features/backchannel-logout` の 5 つのテストファイルと `endpoints/discovery/pipeline.test.ts` を走らせ、92 のテストが通ることを確かめました。
 tests/e2e には、バックチャネルのログアウトのテストはありません。
-OIDF Conformance Suite の Back-Channel OP の認定計画は、[ログアウトの認定計画を手元と CI で走らせる](../conformance/) が足しましたが、この実装ではまだ走らせていません。
+OIDF Conformance Suite の Back-Channel OP の認定計画は、[ログアウトの認定計画を手元と CI で走らせる](../conformance/) が、サンプル `hono-cloudflare` で走らせられるようにしました。
+2026-12-15 に、この実装の OP で認定計画を手元で走らせると、2 つのモジュールは、6 つの `response_type` のどれでも PASSED になりました。
+CI では、まだ走らせていません。
 
 関数ごとの意図は、変更メモ `apps/map/changes/logout-profiles.md` に、Hono と Next.js のそれぞれの関数の節として書きました。
 この機能の分は、`selectLogoutTokenSigningKey`、`signLogoutToken`、`sendLogoutRequest`、`notifyBackchannelLogout`、`hostOf`、`errorNameOf`、`backchannelLogoutUriOf`、`isAllowedBackchannelLogoutUri`、`registerBackchannelLogoutMetadata`、`isRegistrableBackchannelLogoutUri`、`registeredValueOf`、`invalidClientMetadata` と、experimental の 3 つの関数です。

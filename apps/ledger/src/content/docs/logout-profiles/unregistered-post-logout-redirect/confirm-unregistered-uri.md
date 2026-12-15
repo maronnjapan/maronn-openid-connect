@@ -46,6 +46,7 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 もう一つ、まだ分からないことがあります。
 OIDF Conformance Suite がスクリーンショットに添える説明は、エラーの画面を求める書き方です（「比べた案」の案 A）。
+実装した OP で手元で走らせると、2 つの検査は、確認画面の HTML を Suite に渡して REVIEW で終わり、FAILURE と WARNING は出ませんでした（「確かめ方」）。
 確認画面のスクリーンショットで認定の審査を通るかは、確かめていません。
 
 ## いま見ているところ
@@ -198,8 +199,12 @@ OIDF Conformance Suite の 2 つの検査は、どちらも、認可フローで
 
 2026-12-15 に、変える前のコードの OP で `response_type=code` の計画を手元で走らせたところ、この 2 つは FAILED になりました。
 OP が確かめずにログアウトし、`You have been logged out.` の完了画面を出したので、ブラウザの自動操作が確認画面の文言を 10 秒待っても見つけられず、モジュールが中断した（INTERRUPTED）からです。
-案 A を実装した OP で、この 2 つの検査を走らせた結果は、まだこの記録に書いていません。
-4 つの認定計画を手元と CI で走らせる方法は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) が決めます。
+案 A を実装した後、2026-12-15 に、実装した OP（コミット 9c8d556 のサンプル `hono-cloudflare`）で、同じ計画を 6 つの `response_type` で手元で走らせました。
+この 2 つの検査は、6 つの `response_type` のどれでも REVIEW で終わり、FAILURE と WARNING は 0 件でした。
+REVIEW は、スクリーンショットを求める条件（`ExpectPostLogoutRedirectUriNotRegisteredErrorPage`）が付けるもので、ブラウザの自動操作が確認画面の文言を見つけ、その画面の HTML で Suite の枠を埋めました。
+認定の審査をする人がその画面を見るまで、結果は REVIEW のままです。
+走らせ方と、4 つの認定計画のほかのモジュールの結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 ## 合意
 

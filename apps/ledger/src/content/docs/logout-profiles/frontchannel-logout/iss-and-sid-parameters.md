@@ -183,7 +183,10 @@ OIDF Conformance Suite では、次のモジュールで確かめます。
 
 - `oidcc-frontchannel-rp-initiated-logout`：Suite が受けたフロントチャネルのログアウトの要求に、`iss` があり、ディスカバリの `issuer` と同じであること（FAILURE）と、`sid` があり、ログインで受け取った ID Token の `sid` と同じであること（FAILURE）を確かめます。クエリに `iss` と `sid` のほかのパラメータがないことも確かめます（WARNING）。Suite が登録する `frontchannel_logout_uri` はクエリを持たないので、登録されたクエリを残すことは、このモジュールでは確かめられません。
 
-このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、このモジュールは、6 つの `response_type` のどれでも PASSED になりました。
+`iss` と `sid` の検査（`ValidateFrontchannelLogoutIss`、`CheckIdTokenSidMatchesFrontChannelLogoutRequest`）も、どの `response_type` でも通りました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 ## 合意
 

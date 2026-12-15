@@ -171,7 +171,9 @@ Next.js の雛形の同じファイルにはテストが無く、2 つの木の�
 
 OIDF Conformance Suite の 2 つの検査は、ID Token の `sid` と、ログアウトのときに OP が送る `sid` を照らします。
 ID Token は認可やトークンのリクエストのときに、通知はログアウトのリクエストのときに作られるので、作り方がどちらでも同じ値を出せているかを確かめられます。
-どちらの検査も tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、どちらのモジュールも、6 つの `response_type` のどれでも PASSED になり、`sid` を照らす検査（`CheckIdTokenSidMatchesFrontChannelLogoutRequest`、`CheckIdTokenSidMatchesLogoutToken`）も通りました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 - `oidcc-frontchannel-rp-initiated-logout`：OP が開いた RP の `frontchannel_logout_uri` の `sid` パラメータが、最後に受け取った ID Token の `sid` と同じであることを検査します。
 - `oidcc-backchannel-rp-initiated-logout`：OP が送った logout token に `sid` があれば、最後に受け取った ID Token の `sid` と同じであることを検査します。

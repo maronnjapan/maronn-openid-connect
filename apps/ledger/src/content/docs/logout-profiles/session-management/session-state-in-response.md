@@ -72,7 +72,7 @@ Session Management を有効にした OP が、成功の認可レスポンスに
 `session_state` は、RP が後で check_session_iframe に送る値で、OP の iframe が同じ値を計算し直せる必要があります。
 読むと、どの応答に `session_state` が付くようになったかと、それを確かめたテストが分かります。
 このケースは、[check_session_iframe と session_state を出す](../) の 4 つのケースの最初です。
-読んだ後は、エラーの応答にも付けるかを選んだ [エラーの応答の session_state](./session-state-in-error/) へ進んでください。
+読んだ後は、エラーの応答にも付けるかを選んだ [エラーの応答の session_state](../session-state-in-error/) へ進んでください。
 
 ## 判断してほしいこと
 
@@ -102,8 +102,8 @@ Session Management を有効にした OP が、成功の認可レスポンスに
 - インプリシットフローの `issue-implicit-response.ts` と、ハイブリッドフローの `issue-hybrid-response.ts`：同意の後のトークンの応答に足します。
 
 関わるケースは 2 つです。
-エラーの応答に付けるかは、仕様が SHOULD で求めることなので、ケース [エラーの応答の session_state](./session-state-in-error/) で選びました。
-計算に使うブラウザ状態がどの値かは、ケース [OP のブラウザ状態の置き場所](./browser-state-cookie/) で選びました。
+エラーの応答に付けるかは、仕様が SHOULD で求めることなので、ケース [エラーの応答の session_state](../session-state-in-error/) で選びました。
+計算に使うブラウザ状態がどの値かは、ケース [OP のブラウザ状態の置き場所](../browser-state-cookie/) で選びました。
 
 ## したこと
 
@@ -113,7 +113,7 @@ Session Management を有効にした OP が、成功の認可レスポンスに
 - 機能が足すパラメーターは、OP が組み立てたパラメーターの前に置きます。機能が `code`、`state` やトークンと同じ名前を返しても、OP の値が残ります。
 - 値は、`client_id`、応答を受け取る redirect_uri のオリジン（`originOf()`）、OP のブラウザ状態、応答ごとのソルトを空白でつないだ文字列の SHA-256 を 16 進数で表し、`.` とソルトを続けたものです（`computeSessionState()`）。
 - ソルトは、応答ごとに 16 バイトの乱数を base64url で表した値です。
-- 同じ応答に、ブラウザ状態の Cookie を付けます。Cookie の値と属性は、ケース [OP のブラウザ状態の置き場所](./browser-state-cookie/) で人が選んだ案 A のとおりです。
+- 同じ応答に、ブラウザ状態の Cookie を付けます。Cookie の値と属性は、ケース [OP のブラウザ状態の置き場所](../browser-state-cookie/) で人が選んだ案 A のとおりです。
 - redirect_uri が `http` と `https` 以外のスキームで、`originOf()` が `null` を返すときは、文字列 `null` をオリジンとして計算します。
 - セッション ID の無い応答（`sessionId` を返さない `sessionResolver` に差し替えたときなど）には、何も足しません。
 - リクエストの `scope` に `openid` があるかは見ないので、OAuth 2.0 の認可リクエストへの成功の応答にも付けます。
@@ -218,9 +218,9 @@ Client ID を入れるので、同じブラウザでも、クライアントご�
 引いた条文を合わせて読むと、成功の認可レスポンスのすべてに `session_state` を付けることは MUST で、インプリシットフローとハイブリッドフローの応答も含まれます。
 値の入力も、iframe が計算し直す入力に合わせるので、選ぶ余地はありません。
 残るのは、ブラウザ状態の値と、オリジンを持たない redirect_uri の扱いです。
-ブラウザ状態の値は、ケース [OP のブラウザ状態の置き場所](./browser-state-cookie/) で選びました。
+ブラウザ状態の値は、ケース [OP のブラウザ状態の置き場所](../browser-state-cookie/) で選びました。
 オリジンを持たない redirect_uri には、MUST に従って `session_state` を付け、オリジンには文字列 `null` を使いました。
-そのような redirect_uri だけを登録したクライアントのメッセージは、iframe がオリジンを確かめて断るので（[check_session_iframe の応答](./check-session-iframe/)）、この値が比べられることはありません。
+そのような redirect_uri だけを登録したクライアントのメッセージは、iframe がオリジンを確かめて断るので（[check_session_iframe の応答](../check-session-iframe/)）、この値が比べられることはありません。
 
 ## 確かめ方
 

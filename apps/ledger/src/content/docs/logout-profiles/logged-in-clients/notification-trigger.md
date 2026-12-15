@@ -216,7 +216,9 @@ OIDF Conformance Suite では、次の 2 つのモジュールが、ログアウ
 - `oidcc-backchannel-rp-initiated-logout`：クライアントの `backchannel_logout_uri` に logout token が POST され、`post_logout_redirect_uri` へ戻ることを検査し、その後の `prompt=none` の認可リクエストに、同じエラーが返ることを検査します。
 
 どちらのモジュールも、確認画面で承認する道と、`prompt=login` で前のセッションを捨てる場面は通らないので、案 A、案 B、案 C を見分けません。
-この対応の実装を、まだ Suite で走らせてはいません。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、どちらのモジュールも、6 つの `response_type` のどれでも PASSED になりました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 ## 合意
 

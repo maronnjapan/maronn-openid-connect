@@ -123,7 +123,8 @@ SHOULD に従う形は、実際の振る舞いに合う値を載せることの�
 
 引いた条文を合わせて読むと、バックチャネルで知らせる OP は、対応と `sid` を渡せることを、2 つの値の `true` で示すことになり、選ぶ余地は残りません。
 `claims_supported` の `sid` は、推奨の一覧を ID Token の中身に合わせる今の OP の決め方に従うもので、ほかの形を選ぶ理由はありません。
-フロントチャネルと Session Management の機能も `sid` を足すことがありますが、`discoveryOf()` が配列の重複を除くので、`sid` は一つだけ載ります。
+フロントチャネルの機能も `sid` を足しますが、`discoveryOf()` が配列の重複を除くので、`sid` は一つだけ載ります。
+Session Management の機能は、ID Token に `sid` を入れないので、`claims_supported` に足しません。
 
 ## 確かめ方
 
@@ -141,7 +142,9 @@ OIDF Conformance Suite の `oidcc-backchannel-logout-discovery-endpoint-verifica
 Suite のコメントは、後者は仕様では任意だが、認定には `sid` への対応を求める、と書いています。
 同じモジュールは、`end_session_endpoint` があること（`CheckDiscEndSessionEndpoint`）と、文書のエンドポイントがすべて `https` であること（`CheckDiscEndpointAllEndpointsAreHttps`）も確かめます。
 `claims_supported` は確かめません。
-このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
+2026-12-15 に、実装した OP（サンプル `hono-cloudflare`）で認定計画を手元で走らせると、このモジュールは、6 つの `response_type` のどれでも PASSED になりました。
+走らせ方と結果は、実装方針 [ログアウトの認定計画を手元と CI で走らせる](../../conformance/) に書きました。
+CI では、まだ走らせていません。
 
 ## 合意
 

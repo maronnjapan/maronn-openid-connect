@@ -278,6 +278,8 @@ URI を、ログアウトのときにクライアントの登録から読むの�
 `ClientResolver` は、クライアントを一つずつ引く `findClient()` しか持たないので、クライアントごとに呼びます。
 セッションの記録は同じクライアントを一つとして持つので、一つのクライアントの URI は一度だけ返ります。
 URI は `clientIds` の順に並びますが、ストアの `listClients()` はその順を決めていないので、iframe の順も決まっていません。
+上の JSDoc は「記録の順に」引くと書いていますが、`listClients()` は記録した順を返すとは決めていないので、この言い方は契約と食い違います。
+この JSDoc は、まだ直していません。
 
 見つからないクライアントと、URI を持たないクライアントと、`isOpenableFrontchannelLogoutUri()` に通らない URI は、飛ばして次のクライアントへ進みます。
 エラーを投げずに飛ばすのは、`endBrowserSession()` が、`session.ended` が投げた機能の結果をすべて捨てるからです。
@@ -665,7 +667,9 @@ ${iframes}  <noscript><p><a href="${escapeHtml(redirectTo)}">Continue</a></p></n
 この記録を書くときに、`apps/hono` で `features/frontchannel-logout` の 4 つのテストファイル、`page.test.tsx`、`views.test.tsx`、`redirect-script.test.ts`、`endpoints/discovery` のテストを走らせ、11 のファイルの 107 のテストが通ることを確かめました。
 `apps/nextjs` では `screens.test.ts` と `features/frontchannel-logout` の 3 つのテストファイルの 30 のテストが、`packages/experimental` では `src/frontchannel-logout` の 7 のテストが通りました。
 tests/e2e には、フロントチャネルのログアウトのテストはありません。
-OIDF Conformance Suite の Front-Channel Logout OP の認定計画は、[ログアウトの認定計画を手元と CI で走らせる](../conformance/) が足しましたが、この実装ではまだ走らせていません。
+OIDF Conformance Suite の Front-Channel Logout OP の認定計画は、[ログアウトの認定計画を手元と CI で走らせる](../conformance/) が、サンプル `hono-cloudflare` で走らせられるようにしました。
+2026-12-15 に、この実装の OP で認定計画を手元で走らせると、2 つのモジュールは、6 つの `response_type` のどれでも PASSED になりました。
+CI では、まだ走らせていません。
 
 関数ごとの意図は、変更メモ `apps/map/changes/logout-profiles.md` に、Hono と Next.js のそれぞれの関数の節として書きました。
 このページの分は、`frontchannelLogoutUriOf`、`isOpenableFrontchannelLogoutUri`、`frontchannelLogoutUrisOf`、`registerFrontchannelLogoutMetadata`、`registeredValueOf`、`invalidClientMetadata`、`renderLogoutNotificationPage`、`defaultLogoutNotificationPage`、`logoutViews`、`respond`、`logoutNotificationScreen`、`postLogoutRedirectScript`、`scriptRedirectTargetOf` と、experimental の 2 つの関数です。

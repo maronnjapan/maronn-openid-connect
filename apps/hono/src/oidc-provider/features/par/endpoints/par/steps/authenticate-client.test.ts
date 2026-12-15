@@ -1,5 +1,6 @@
+import { parConfig } from '../../../config.js';
 import type { Jwk } from '@maronn-openid-connect/core';
-import { ParError } from '@maronn-openid-connect/experimental/par';
+import { ParError } from '../../../par-request.js';
 import { describe, expect, it } from 'vitest';
 import { TEST_ISSUER, providerDependencies } from '../../../../../../test-support/context.js';
 import { basicAuthorization, signRs256Jwt } from '../../../../../../test-support/feature-endpoints.js';
@@ -39,6 +40,31 @@ function assertionClaims(jti: string, aud: string): Record<string, unknown> {
 }
 
 describe('authenticatePushingClient', () => {
+  it('should accept only the signed authorization parameters of the authenticated client', async () => {
+    const { db, deps, key } = await contextWithClients();
+    const clientId = 'signed';
+    await registerClient(db, {
+      clientId, redirectUris: ['https://rp.example.org'], tokenEndpointAuthMethods: ['tls_client_auth'],
+      keys: { request_object: { keys: [{ ...key.publicJwk, kid: key.keyId } as Jwk] } },
+    });
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { client_id: clientId, iss: clientId, aud: TEST_ISSUER, exp: now + 60, nbf: now, response_type: 'code' };
+    const authenticate = (params: Record<string, string>) =>
+      authenticatePushingClient(deps, { client_id: clientId, ...params }, '', { clientId, method: 'tls_client_auth' });
+    parConfig.signedRequestAlgorithms = ['RS256'];
+    try {
+      const request = await signRs256Jwt(claims, key);
+      expect((await authenticate({ request })).pushedParams).toEqual({ client_id: clientId, response_type: 'code' });
+      await expect(authenticate({ request, state: 'unsigned' })).rejects.toMatchObject({ code: 'invalid_request_object' });
+      await expect(authenticate({})).rejects.toMatchObject({ code: 'invalid_request' });
+      for (const bad of [{ aud: 'elsewhere' }, { nbf: now + 70 }, { exp: now - 1 }, { exp: now + 3601 }, { request: 'nested' }]) {
+        await expect(authenticate({ request: await signRs256Jwt({ ...claims, ...bad }, key) })).rejects.toMatchObject({ code: 'invalid_request_object' });
+      }
+    } finally {
+      parConfig.signedRequestAlgorithms = undefined;
+    }
+  });
+
   describe('Client Authentication', () => {
     // RFC 9126 §2.1: the pushing client authenticates as at the token endpoint.
     it('should pin the pushed client_id to the client of the Basic header when the body omits it', async () => {

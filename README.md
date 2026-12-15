@@ -46,7 +46,13 @@ Authorization Code Flow や OpenID Connect の拡張機能を実行するため�
 `maronn-oidc graph` を実行すると、生成される OP が、エンドポイントとステップの図（Mermaid）か JSON のフロー文書として書き出されます。
 フロー文書を編集して `--flow` で渡すと、ステップを消したり並べ替えたりした OP を生成できます。
 既定では無効の機能は、`--enable` で加えます。実験的機能（`packages/experimental`）と拡張機能があります。
-拡張機能のうち `google-login` は専用のパッケージ（`packages/google-login`）を使い、DPoP（RFC 9449）の `dpop` はパッケージを持たず、DPoP のコードはすべて生成コードの `features/dpop/` に書き出されます。
+PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。DPoP と mTLS も同じ構成です。`google-login` は専用のパッケージ（`packages/google-login`）を使います。
+
+### FAPI 2.0 OP
+
+[Security Profile Final と Message Signing Final の機能台帳](docs/fapi2-ledger.md)に、認定表の全11項目、設定例、各エンドポイントの検証条件をまとめています。
+`maronn-oidc generate hono --fapi2` で既存の OP の設定をまとめて選べます。要求と応答の両方に署名を求める場合は `--enable request-object,jarm` を追加します。クライアント証明書は nginx などで検証してください。
+[ローカルの公式スイート実行手順](tests/conformance/README.md#fapi-20-op)には、検証用 OP と nginx の構成もあります。
 
 ### packages/google-login
 

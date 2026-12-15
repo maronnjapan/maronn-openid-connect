@@ -144,6 +144,9 @@ export async function parseRequestObject(
     throw new RequestObjectError('request object header is not valid base64url JSON');
   }
 
+  if ('crit' in header || 'b64' in header) {
+    throw new RequestObjectError('unsupported request object header parameters');
+  }
   let payload: unknown;
   try {
     payload = decodeJwtSegment(payloadB64);

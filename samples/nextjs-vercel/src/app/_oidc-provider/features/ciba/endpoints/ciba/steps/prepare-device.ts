@@ -1,4 +1,4 @@
-import { createCibaLoginTransaction } from '@maronn-openid-connect/experimental/ciba';
+import { createCibaLoginTransaction } from '../../../verification';
 import { buildCibaLoginBindingCookie } from '../../../cookies';
 import { parseSessionId } from '../../../../../cookies';
 import { type CibaDeviceRequestInput, type CibaOutcome, remainingSeconds, listPendingRequests } from '../outcome';

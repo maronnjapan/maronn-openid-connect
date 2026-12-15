@@ -29,6 +29,16 @@ async function dependencies(signingKeys?: SigningKey[]) {
 }
 
 describe('signIntrospectionResponse', () => {
+  it('should sign an inactive response with the configured ES256 key without leaking claims', async () => {
+    const deps = await dependencies([await rs256Key(), await es256Key()]);
+    deps.config.introspectionSigningAlg = 'ES256';
+    const response = await signIntrospectionResponse(deps, JWT_MEDIA_TYPE, { active: false }, 'client-1');
+    expect(decodeJwt(response?.text ?? '')).toMatchObject({
+      header: { typ: 'token-introspection+jwt', alg: 'ES256' },
+      payload: { token_introspection: { active: false }, aud: 'client-1' },
+    });
+  });
+
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW * 1000);

@@ -1,7 +1,7 @@
 import {
   type DynamicallyRegisteredClient,
   buildClientRegistrationResponse,
-} from '@maronn-openid-connect/experimental/dynamic-client-registration';
+} from '../../../registered-client.js';
 import { registrationResponseOf } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 import type { EndpointResponse } from '../../../../../endpoints/response.js';

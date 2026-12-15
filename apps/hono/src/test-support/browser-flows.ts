@@ -11,7 +11,7 @@
  */
 import { Hono } from 'hono';
 import { buildIdTokenPayload, generateIdToken } from '@maronn-openid-connect/core';
-import type { CibaAuthenticationRequestRecord } from '@maronn-openid-connect/experimental/ciba';
+import type { CibaAuthenticationRequestRecord } from '../oidc-provider/features/ciba/request-store.js';
 import type { DeviceAuthorizationRecord } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { setRequestContext, type OidcProviderOptions } from '../oidc-provider/app.js';
 import { buildSessionCookie } from '../oidc-provider/cookies.js';

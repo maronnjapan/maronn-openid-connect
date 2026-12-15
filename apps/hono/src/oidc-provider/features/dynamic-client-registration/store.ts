@@ -1,9 +1,9 @@
 import type { ClientKeyResolver, ClientKeysByPurpose, ClientResolver, JwkSet, TokenClientResolver } from '@maronn-openid-connect/core';
-import type { DynamicallyRegisteredClient } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import type { DynamicallyRegisteredClient } from './registered-client.js';
 import type { ClientRegistration, RegisteredClient } from '../../config.js';
 
 /**
- * EXPERIMENTAL — store contract for dynamically registered clients (RFC 7591).
+ * store contract for dynamically registered clients (RFC 7591).
  *
  * - get(clientId): return the registration, or undefined when unknown.
  * - save(registration): persist it under registration.clientId. The record is
@@ -32,7 +32,7 @@ export interface DynamicallyRegisteredClientStore {
 }
 
 /**
- * EXPERIMENTAL — in-memory store for dynamically registered clients (RFC 7591).
+ * in-memory store for dynamically registered clients (RFC 7591).
  *
  * Dynamic registrations live only in this process: they survive neither a
  * restart nor a second instance (the statically registered clients do), so a
@@ -79,11 +79,10 @@ export const dynamicClientStore: DynamicallyRegisteredClientStore =
  * レコードには、OP が読むフィールド（db/ の `registerClient()` が受け取るもの。`jwksUri`、`requestObjectSigningAlg`、`tokenEndpointAuthSigningAlg`、`requestUris`、画面に表示する `clientName` などのメタデータも含む）、`jwks` の公開鍵を `jwksPurposes` のすべての用途に割り当てたもの（`keys`）、プロジェクト独自のコードが読むための登録したメタデータ（`RegisteredClient.registrationMetadata`）を入れる。
  * `client_secret` は平文では入れず、`clientSecretHash` に渡されたハッシュだけを入れる。
  *
- * experimental パッケージは、認証方式と署名アルゴリズムを文字列の型で表す。
+ * 登録時には、認証方式と署名アルゴリズムを文字列の型で表す。
  * パッケージの側には、この OP の認証方式とアルゴリズムの一覧がないためである。
  * 登録エンドポイントがそれらを登録の設定とこの OP の署名鍵に照らして検証済みなので、ここでは検証し直さずに `RegisteredClient` の型に絞り込む。
  *
- * 実験的な機能（RFC 7591）である。
  */
 export function toClientRegistration(
   client: DynamicallyRegisteredClient,
@@ -145,7 +144,6 @@ function keysByPurpose(jwks: JwkSet, purposes: readonly string[]): ClientKeysByP
  * `ClientResolver` と `TokenClientResolver` を兼ねる値はどちらとしても使い続けられ、ストアから返す `RegisteredClient` のレコードはどちらの型も満たす。
  * 登録の鍵は、db/ と同じくクライアントに含めず、`ClientKeyResolver` が用途ごとに返す。
  *
- * 実験的な機能（RFC 7591）である。
  */
 export function withDynamicallyRegisteredClients<
   Resolver extends ClientResolver | TokenClientResolver,
@@ -179,7 +177,6 @@ export function withDynamicallyRegisteredClients<
  * `jwks_uri` の鍵は、使うエンドポイントが呼ぶ `getClientKeyResolver()` が、このリゾルバの外側に加える。
  * そのリゾルバは、この機能が広げた `clientResolver` でクライアントを探すので、動的に登録したものも同じ扱いになる。
  *
- * 実験的な機能（RFC 7591）である。
  */
 export function withDynamicallyRegisteredClientKeys(base: ClientKeyResolver): ClientKeyResolver {
   return {

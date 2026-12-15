@@ -1,5 +1,5 @@
 import { TokenError, TokenErrorCode } from '@maronn-openid-connect/core';
-import { BackchannelAuthenticationError } from '@maronn-openid-connect/experimental/ciba';
+import { BackchannelAuthenticationError } from '../../../errors.js';
 import { describe, expect, it } from 'vitest';
 import { BackchannelAuthenticationEndpointError } from '../response.js';
 import { respondBackchannelAuthenticationError } from './respond-error.js';
@@ -19,7 +19,7 @@ describe('respondBackchannelAuthenticationError', () => {
     expect(response.body).toEqual({ error: 'invalid_request', error_description: 'bad body' });
   });
 
-  // CIBA Core 1.0 §13: what the experimental package rejects is a 400 OAuth error.
+  // CIBA Core 1.0 §13: what the CIBA request validator rejects is a 400 OAuth error.
   it('should answer a BackchannelAuthenticationError with 400 and its code', () => {
     const response = respondBackchannelAuthenticationError(
       new BackchannelAuthenticationError('unknown_user_id', 'The login_hint could not be matched to a user'),

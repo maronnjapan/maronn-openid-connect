@@ -29,28 +29,23 @@ describe('AVAILABLE_FEATURES', () => {
 describe('EXPERIMENTAL_FEATURES', () => {
   it('should list the experimental features in a stable order', () => {
     expect(EXPERIMENTAL_FEATURES).toEqual([
-      'par',
       'token-exchange',
-      'jarm',
       'device-authorization-grant',
       'id-jag',
       'wag-draft-02',
-      'ciba',
-      'jwt-introspection-response',
       'rp-initiated-logout',
-      'dynamic-client-registration',
     ]);
   });
 });
 
 describe('EXTENSION_FEATURES', () => {
   it('should list the extension features in a stable order', () => {
-    expect(EXTENSION_FEATURES).toEqual(['google-login', 'dpop', 'mtls']);
+    expect(EXTENSION_FEATURES).toEqual(['google-login', 'dpop', 'mtls', 'par', 'jarm', 'ciba', 'jwt-introspection-response', 'dynamic-client-registration']);
   });
 });
 
 describe('DEFAULT_FEATURES', () => {
-  it('should enable every stable feature and disable every experimental feature by default', () => {
+  it('should enable every stable feature and disable every optional feature by default', () => {
     expect(DEFAULT_FEATURES).toEqual({
       pkce: true,
       refreshToken: true,
@@ -169,7 +164,7 @@ describe('resolveFeatures', () => {
       });
     });
 
-    it('should keep an experimental feature disabled when it is listed in disable', () => {
+    it('should keep an extension disabled when it is listed in disable', () => {
       expect(resolveFeatures({ disable: ['par'] }).par).toBe(false);
     });
   });
@@ -203,7 +198,7 @@ describe('resolveFeatures', () => {
       });
     });
 
-    it('should enable an experimental feature only when it is named in enable', () => {
+    it('should enable an extension only when it is named in enable', () => {
       expect(resolveFeatures({ enable: ['par'] })).toEqual({
         pkce: true,
         refreshToken: true,
@@ -277,7 +272,7 @@ describe('resolveFeatures', () => {
       });
     });
 
-    it('should keep stable features untouched when an experimental feature is enabled alongside a disable', () => {
+    it('should keep stable features untouched when an extension is enabled alongside a disable', () => {
       expect(resolveFeatures({ enable: ['par'], disable: ['revocation'] })).toEqual({
         pkce: true,
         refreshToken: true,
@@ -309,13 +304,13 @@ describe('resolveFeatures', () => {
   describe('validation errors', () => {
     it('should reject an unknown feature name in disable', () => {
       expect(() => resolveFeatures({ disable: ['unknown-feature'] })).toThrow(
-        'Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): par',
+        'Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): token-exchange',
       );
     });
 
     it('should reject an unknown feature name in enable', () => {
       expect(() => resolveFeatures({ enable: ['self-issued'] })).toThrow(
-        'Unknown feature: "self-issued". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): par',
+        'Unknown feature: "self-issued". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): token-exchange',
       );
     });
 
@@ -367,7 +362,7 @@ describe('enabledFeatureIds', () => {
     expect(enabledFeatureIds({ ...DEFAULT_FEATURES, wagDraft02: true })).toContain('wag-draft-02');
   });
 
-  it('should leave the experimental features out by default', () => {
+  it('should leave the optional features out by default', () => {
     expect(enabledFeatureIds(DEFAULT_FEATURES)).toEqual([...AVAILABLE_FEATURES]);
   });
 });

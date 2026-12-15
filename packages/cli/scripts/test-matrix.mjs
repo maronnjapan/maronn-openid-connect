@@ -11,7 +11,8 @@
  * Combinations: the default, everything off, each feature alone (with what
  * it requires), every feature on, --db sql / --db kv, custom scopes, for
  * hono, express, fastify and nextjs; and two --flow documents (a reordered
- * token endpoint; every removable step left out) for each of them. The
+ * token endpoint; every removable step left out) for each of them.
+ * The FAPI 2.0 preset also goes through the CLI with each signing option.
  * Next.js combinations are checked with the JSX of React and the types of
  * Next.js.
  *
@@ -119,6 +120,19 @@ for (const combination of combinations) {
   writeFiles(join(matrixRoot, combination.name), files);
 }
 
+// Exercise the actual command, including the configuration of the generated files.
+let providerCount = combinations.length;
+for (const framework of FRAMEWORKS) {
+  for (const signing of ['', 'request-object', 'jarm', 'request-object,jarm']) {
+    const output = join(matrixRoot, framework + '-fapi2-' + (signing || 'default'));
+    execFileSync(process.execPath, [
+      join(packageRoot, 'dist/index.js'), 'generate', framework, '--fapi2', '--output', output,
+      ...(signing ? ['--enable', signing] : []),
+    ]);
+    providerCount++;
+  }
+}
+
 const dist = (path) => join(repositoryRoot, 'packages', path);
 const workspacePaths = {
   '@maronn-openid-connect/core': [dist('core/dist/index.d.ts')],
@@ -165,7 +179,7 @@ for (const project of projects) {
   );
 }
 
-console.log(`Type-checking ${combinations.length} generated providers in ${matrixRoot} ...`);
+console.log(`Type-checking ${providerCount} generated providers in ${matrixRoot} ...`);
 try {
   for (const project of projects) {
     execFileSync(join(packageRoot, 'node_modules/.bin/tsc'), ['--noEmit', '-p', join(matrixRoot, project.name)], {
@@ -176,4 +190,4 @@ try {
   console.error('\nA generated combination does not compile: the errors above name its directory under .matrix/.');
   process.exit(1);
 }
-console.log(`All ${combinations.length} combinations compile.`);
+console.log(`All ${providerCount} combinations compile.`);

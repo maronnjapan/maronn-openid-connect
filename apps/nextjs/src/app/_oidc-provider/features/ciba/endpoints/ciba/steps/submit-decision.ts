@@ -1,4 +1,4 @@
-import { approveCibaRequest, denyCibaRequest } from '@maronn-openid-connect/experimental/ciba';
+import { approveCibaRequest, denyCibaRequest } from '../../../verification';
 import { generateRandomString } from '@maronn-openid-connect/core';
 import { parseSessionId } from '../../../../../cookies';
 import { resolveGrantableScopes } from '../../../../../scopes';

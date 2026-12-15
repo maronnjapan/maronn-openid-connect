@@ -1,5 +1,5 @@
 import { type TokenClientInfo, findUnregisteredClientScopes } from '@maronn-openid-connect/core';
-import { BackchannelAuthenticationError } from '@maronn-openid-connect/experimental/ciba';
+import { BackchannelAuthenticationError } from '../../../errors';
 import { findUnsupportedScopes } from '../../../../../scopes';
 import { step } from '../../../../../endpoints/step';
 
@@ -31,9 +31,9 @@ export const meta = step({
  */
 export function validateCibaClientScope(params: Record<string, string>, client: TokenClientInfo): void {
   // OP が宣言していないスコープを、`/authorize` と同じ許可リスト（`scopes.ts`）で拒否する（RFC 6749 §3.3）。
-  // 未知のスコープを含むリクエストをストアに保存しないよう、experimental パッケージの処理より前に確かめる。
+  // 未知のスコープを含むリクエストをストアに保存しないよう、リクエストの作成より前に確かめる。
   // `offline_access` は判定から外す。
-  // experimental パッケージは許可できない `offline_access` を独自の方針で無視する（OIDC Core 1.0 §11）ので、ここで拒否すると、無視されるはずの値でリクエスト全体が失敗してしまう。
+  // `processBackchannelAuthenticationRequest()` は許可できない `offline_access` を独自の方針で無視する（OIDC Core 1.0 §11）ので、ここで拒否すると、無視されるはずの値でリクエスト全体が失敗してしまう。
   const unsupportedScopes = findUnsupportedScopes(
     (params['scope'] ?? '')
       .split(' ')

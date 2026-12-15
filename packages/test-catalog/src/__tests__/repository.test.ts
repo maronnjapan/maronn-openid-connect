@@ -50,7 +50,7 @@ describe('isTestSupportPath and supportFiles', () => {
       'tests/e2e/fixtures.ts',
       'tests/steps/support/target.ts',
       'apps/hono/src/test-support/context.ts',
-      'packages/experimental/src/ciba/test-helpers.ts',
+      'packages/experimental/src/wag-draft-02/test-helpers.ts',
       'packages/map-analysis/src/__tests__/helpers.ts',
       'apps/tests/src/lib/fixture.ts',
       'packages/core/src/client-auth.test.ts',
@@ -139,7 +139,7 @@ describe('the catalog of the repository', () => {
     expect(page.length).toBeGreaterThan(0);
     expect(page.every((test) => test.kind === 'api' && endpoints(test).includes('authorize'))).toBe(true);
     // A Request built for a context, and a fetch the file stubs, send nothing.
-    for (const file of ['apps/hono/src/oidc-provider/endpoints/token/steps/authenticate-client.test.ts', 'apps/hono/src/oidc-provider/features/id-jag/config.test.ts', 'packages/experimental/src/dynamic-client-registration/registration-request.test.ts']) {
+    for (const file of ['apps/hono/src/oidc-provider/endpoints/token/steps/authenticate-client.test.ts', 'apps/hono/src/oidc-provider/features/id-jag/config.test.ts', 'apps/hono/src/oidc-provider/features/dynamic-client-registration/registration-request.test.ts']) {
       expect([file, of(file).length > 0 && of(file).every((test) => test.kind === 'unit' && test.requests === undefined)]).toEqual([file, true]);
     }
     expect(tests.filter((test) => ['core', 'experimental', 'google-login'].includes(test.root) && test.kind !== 'unit')).toEqual([]);

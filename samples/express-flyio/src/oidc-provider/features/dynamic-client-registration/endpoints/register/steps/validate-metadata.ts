@@ -1,9 +1,9 @@
 import { getJwaAlgorithm, responseTypeIncludes, type SigningKey } from '@maronn-openid-connect/core';
 import {
   buildRegisteredClient,
-  validateClientMetadata,
   type DynamicallyRegisteredClient,
-} from '@maronn-openid-connect/experimental/dynamic-client-registration';
+} from '../../../registered-client.js';
+import { validateClientMetadata } from '../../../registration-request.js';
 import type { ProviderConfig } from '../../../../../config.js';
 import { acceptedClientAuthMethods } from '../../../../../confidential-clients.js';
 import { supportedResponseTypes } from '../../../../../endpoints/authorize/response-type.js';
@@ -40,7 +40,7 @@ export type ValidateRegistrationMetadataDependencies = Pick<
  * メタデータを検証し、登録するクライアントを作って返す。
  *
  * 作るクライアントには新しく発行した `client_id` を付け、`client_secret` で認証する方式を登録したときは `client_secret` も付ける。
- * 検証と組み立ては、experimental パッケージの副作用のない関数（`validateClientMetadata()` と `buildRegisteredClient()`）が行う。
+ * 検証と組み立ては、副作用のない関数（`validateClientMetadata()` と `buildRegisteredClient()`）が行う。
  * 理解するフィールドだけを選んで値を検証し、RFC 7591 §2 と OIDC Dynamic Client Registration 1.0 §2 の既定値（`application_type` は `web`、`id_token_signed_response_alg` は `RS256`）を適用する。
  * 適用した既定値も登録し、レスポンスで返す（OIDC Dynamic Client Registration 1.0 §3.2）。
  * アプリケーションの種類ごとの `redirect_uris` の制約と、`grant_types` と `response_types` の整合（RFC 7591 §2.1）も確かめる。

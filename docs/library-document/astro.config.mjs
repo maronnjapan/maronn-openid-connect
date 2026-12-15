@@ -12,6 +12,13 @@ const base =
 export default defineConfig({
   site: 'https://maronnjapan.github.io',
   base,
+  redirects: {
+    '/experimental/par/': `${base}/guides/par/`,
+    '/experimental/jarm/': `${base}/guides/jarm/`,
+    '/experimental/jwt-introspection-response/': `${base}/guides/jwt-introspection-response/`,
+    '/experimental/dynamic-client-registration/': `${base}/guides/dynamic-client-registration/`,
+    '/experimental/ciba/': `${base}/guides/ciba/`,
+  },
   integrations: [
     starlight({
       title: 'Maronn OpenID Connect',
@@ -52,6 +59,11 @@ export default defineConfig({
             { label: 'Google ログイン（拡張）', slug: 'guides/google-login' },
             { label: 'DPoP（拡張）', slug: 'guides/dpop' },
             { label: 'mTLS（拡張）', slug: 'guides/mtls' },
+            { label: 'PAR (RFC 9126)', slug: 'guides/par' },
+            { label: 'JARM', slug: 'guides/jarm' },
+            { label: 'JWT 形式の照会応答 (RFC 9701)', slug: 'guides/jwt-introspection-response' },
+            { label: '動的クライアント登録 (RFC 7591)', slug: 'guides/dynamic-client-registration' },
+            { label: 'CIBA Core 1.0', slug: 'guides/ciba' },
             { label: 'FAPI 2.0 Security Profile の設定', slug: 'guides/fapi-2-0' },
           ],
         },
@@ -73,9 +85,7 @@ export default defineConfig({
           label: 'Experimental',
           items: [
             { label: 'Experimental機能とは', slug: 'experimental' },
-            { label: 'PAR (RFC 9126)', slug: 'experimental/par' },
             { label: 'Token Exchange (RFC 8693)', slug: 'experimental/token-exchange' },
-            { label: 'JARM', slug: 'experimental/jarm' },
             {
               label: 'Device Authorization Grant (RFC 8628)',
               slug: 'experimental/device-authorization-grant',
@@ -84,10 +94,6 @@ export default defineConfig({
             {
               label: 'Workload Authorization Grant (draft-02)',
               slug: 'experimental/wag-draft-02',
-            },
-            {
-              label: 'Dynamic Client Registration (RFC 7591)',
-              slug: 'experimental/dynamic-client-registration',
             },
           ],
         },

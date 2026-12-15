@@ -28,7 +28,7 @@ tests:
   - 'packages/core/src/client-auth-steps.test.ts › mutual TLS client authentication › extractClientCredentials › should return the method of the certificate authentication for a request with a client_id only'
   - 'packages/core/src/client-auth-steps.test.ts › mutual TLS client authentication › validateClientAuthMethod › should reject a request without a credential from a client registered with self_signed_tls_client_auth only'
   - 'packages/core/src/client-jwks-uri.test.ts › parseClientJwkSet › should keep the x5c of a key when it is an array of base64 certificates'
-  - 'packages/experimental/src/dynamic-client-registration/registration-request.test.ts › jwks (RFC 7591 Section 2) › should keep the x5c of a key when it is an array of base64 certificates'
+  - 'apps/hono/src/oidc-provider/features/dynamic-client-registration/registration-request.test.ts › jwks (RFC 7591 Section 2) › should keep the x5c of a key when it is an array of base64 certificates'
 agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: "照合は案 A（x5c[0] の SHA-256 で比べる）、鍵の一致は案 A（確かめない）" }
 prs: [305]
 ---

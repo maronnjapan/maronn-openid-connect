@@ -1,13 +1,11 @@
 /**
- * EXPERIMENTAL — CIBA authentication device UI, approve or deny.
+ * CIBA authentication device UI, approve or deny.
  *
  * The only state-changing step of the UI. The handler holds no logic: the
  * submit-decision step demands an OP session whose subject owns the record,
  * plus the per-record csrf_token from the session-gated listing, records the
  * decision and reports what happened as an outcome; respond() (../screens.ts)
  * turns the outcome into a screen.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { submitCibaDecision } from '../../../_oidc-provider/features/ciba/endpoints/ciba/steps/submit-decision';
 import { cibaDecisionSubmissionOf } from '../../../_oidc-provider/features/ciba/request';

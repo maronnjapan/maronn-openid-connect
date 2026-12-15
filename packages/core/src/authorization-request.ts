@@ -21,7 +21,7 @@ import type { ClaimsParameter, ClaimRequestValue } from './userinfo.js';
  * {@link resolveRequestObjectParams} の `supportedSigningAlgs` の既定値。
  *
  * RSASSA-PKCS1-v1_5（RFC 7518 §3.3）と ECDSA（RFC 7518 §3.4）。RS256 は OIDC Core 1.0 §6.1 /
- * OIDC Basic OP が求める alg。RSA-PSS（PS256 など）は検証できないので含まない。各鍵は使える
+ * OIDC Basic OP が求める alg。PS256 は明示した構成でだけ使う。各鍵は使える
  * alg を 1 つに固定して検証する（RFC 8725 §3.1）ので、どれを受け付けても alg の取り違えは
  * 起きない。discovery の `request_object_signing_alg_values_supported`（OIDC Discovery 1.0 §3）
  * に広告する値の上限でもある。
@@ -1777,4 +1777,20 @@ export function validateOpenIdScope(
  */
 export function filterOfflineAccessScope(scope: string[], granted: boolean): string[] {
   return granted ? scope : scope.filter((value) => value !== 'offline_access');
+}
+
+/**
+ * 登録済みのクエリの符号化を保ち、認可応答のパラメーターだけを追加または置換する。
+ * @spec RFC 6749 §3.1.2
+ */
+export function appendAuthorizationResponse(redirectUri: string, parameters: URLSearchParams): string {
+  const url = new URL(redirectUri);
+  if (url.hash || redirectUri.includes('#')) throw new TypeError('Unexpected fragment in redirect URI');
+  const [base, ...parts] = redirectUri.split('?');
+  const query = parts.join('?');
+  const existing = query ? query.split('&').filter(field => {
+    const name = new URLSearchParams(field).keys().next().value;
+    return name === undefined || !parameters.has(name);
+  }) : [];
+  return base + '?' + [...existing, parameters.toString()].join('&');
 }

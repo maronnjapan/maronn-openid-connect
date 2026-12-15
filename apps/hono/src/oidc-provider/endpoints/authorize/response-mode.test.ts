@@ -55,6 +55,11 @@ describe('restoreResponseMode', () => {
 });
 
 describe('plainQueryResponse', () => {
+  it('should retain the original encoding of a registered query', () => {
+    const response = plainQueryResponse(REDIRECT_URI + '?x=a%20b&x=~', { code: 'abc' }, TEST_ISSUER);
+    expect(locationOf(response)).toContain('?x=a%20b&x=~&code=abc&iss=');
+  });
+
   // RFC 6749 §4.1.2 / RFC 9207 §2
   it('should redirect with the parameters that have a value and iss in the query of the redirect URI', () => {
     expect(plainQueryResponse(`${REDIRECT_URI}?tenant=a`, { code: 'code-1', state: undefined }, TEST_ISSUER)).toEqual({

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { TEST_ISSUER } from '../../../test-support/context.js';
+import { TEST_ISSUER, providerDependencies } from '../../../test-support/context.js';
 import { createProviderConfig } from '../../config.js';
 import { configOf, discoveryOf, tokenGrantsOf } from '../feature.js';
 import { parConfig } from './config.js';
@@ -38,9 +38,9 @@ describe('par', () => {
   });
 
   describe('context', () => {
-    it('should put the shared PAR store into the request context', () => {
-      expect(par.context).toEqual({ parStore });
-      expect(par.context.parStore).toBe(parStore);
+    it('should put the shared PAR store into the request context', async () => {
+      const { deps } = await providerDependencies();
+      expect(deps.parStore).toBe(parStore);
     });
   });
 

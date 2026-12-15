@@ -338,6 +338,13 @@ export function validateDpopProofClaims(
   if (typeof iat !== 'number' || !Number.isFinite(iat)) {
     throw invalidProof('The DPoP proof has no iat claim');
   }
+  const { nbf, exp } = claims;
+  if (nbf !== undefined && (typeof nbf !== 'number' || !Number.isFinite(nbf) || nbf > policy.now + leeway)) {
+    throw invalidProof('The DPoP proof is not yet valid');
+  }
+  if (exp !== undefined && (typeof exp !== 'number' || !Number.isFinite(exp) || exp <= policy.now)) {
+    throw invalidProof('The DPoP proof has expired');
+  }
   if (iat > policy.now + leeway || iat < policy.now - maxAge - leeway) {
     throw invalidProof('The DPoP proof iat claim is not within the acceptable window');
   }

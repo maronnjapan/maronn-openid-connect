@@ -1,4 +1,4 @@
-import { ParError } from '@maronn-openid-connect/experimental/par';
+import { ParError } from '../../../par-request.js';
 import { ParEndpointError } from '../response.js';
 import { respondPar } from './respond.js';
 import { step } from '../../../../../endpoints/step.js';

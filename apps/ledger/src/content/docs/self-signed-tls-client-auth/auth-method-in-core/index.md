@@ -180,7 +180,7 @@ export function selectMutualTlsClientAuthMethod(
 PAR のエンドポイントは、`packages/experimental` の `resolveParClient()` でクライアントを引きます。
 この関数も、結果を受け取って core へ渡すようにしました。
 
-```ts title="packages/experimental/src/par/par-request.ts"
+```ts title="apps/hono/src/oidc-provider/features/par/par-request.ts"
 export async function resolveParClient(context: {
   params: Record<string, string>;
   authorizationHeader: string;

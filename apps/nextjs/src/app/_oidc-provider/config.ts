@@ -214,6 +214,10 @@ export interface ProviderConfig {
    * at the authorization endpoint (confidential-clients.ts).
    */
   requireConfidentialClients: boolean;
+  /** 認証とメタデータで許可する方式を同じ一覧に絞る。未指定なら機能の既定値を使う。 */
+  allowedClientAuthMethods?: readonly string[];
+  /** ID トークンと UserInfo の署名に許す方式を一つに絞る。 */
+  requiredResponseSigningAlg?: 'ES256' | 'RS256';
   /**
    * The URLs a client registered for the End-User to see (logo_uri,
    * policy_uri, tos_uri, client_uri; OIDC Dynamic Client Registration 1.0 §2)

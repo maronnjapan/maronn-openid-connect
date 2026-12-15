@@ -354,7 +354,7 @@ describe('parseClientJwkSet', () => {
     });
 
     it('should drop a key whose alg it does not verify', () => {
-      expect(parseClientJwkSet({ keys: [rsaKey({ kid: 'pss', alg: 'PS256' }), rsaKey({ kid: 'sig' })] })).toEqual({
+      expect(parseClientJwkSet({ keys: [rsaKey({ kid: 'pss', alg: 'PS512' }), rsaKey({ kid: 'sig' })] })).toEqual({
         keys: [normalizedRsaKey('sig')],
       });
     });

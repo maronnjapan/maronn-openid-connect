@@ -1,4 +1,4 @@
-import { assertParExpiresInSeconds } from '@maronn-openid-connect/experimental/par';
+import { assertParExpiresInSeconds } from './par-request';
 import { shared } from '../../shared';
 
 /**
@@ -14,6 +14,13 @@ import { shared } from '../../shared';
 export const parConfig = shared('parConfig', () => ({
   expiresInSeconds: 60,
   requirePushedAuthorizationRequests: false,
+  // 設定したときだけ、署名した要求オブジェクトを必須とする。
+  signedRequestAlgorithms: undefined as readonly string[] | undefined,
+  requireHttpsRedirectUri: false,
+  // 有効な要求を開き直せる期間を認可の完了までに限り、完了時に一度だけ消費する。
+  allowPendingRequestReuse: false,
+  redirectErrorsToRegisteredUri: false,
+  responseModes: undefined as readonly string[] | undefined,
 }));
 
 assertParExpiresInSeconds(parConfig.expiresInSeconds);

@@ -1,4 +1,4 @@
-import type { PushedAuthorizationRecord } from '@maronn-openid-connect/experimental/par';
+import type { PushedAuthorizationRecord } from './store-contract';
 import { describe, expect, it, vi } from 'vitest';
 import { InMemoryPushedAuthorizationRequestStore, parStore } from './store';
 

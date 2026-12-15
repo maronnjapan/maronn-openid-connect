@@ -1,4 +1,4 @@
-import { PAR_REQUEST_URI_PREFIX } from '@maronn-openid-connect/experimental/par';
+import { PAR_REQUEST_URI_PREFIX } from '../../../store-contract.js';
 import { describe, expect, it } from 'vitest';
 import { InMemoryPushedAuthorizationRequestStore } from '../../../store.js';
 import { storePushedRequest } from './store-request.js';

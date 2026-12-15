@@ -1,6 +1,6 @@
 /** @jsxImportSource hono/jsx */
 /**
- * EXPERIMENTAL — the views of the CIBA authentication device screens (CIBA
+ * the views of the CIBA authentication device screens (CIBA
  * Core 1.0 §7.1), in hono/jsx.
  *
  * They are members of Views (views.tsx), added below, so the views option of
@@ -62,11 +62,11 @@ export interface CibaCompletedPageParams {
 
 declare module '../../views.js' {
   interface Views {
-    /** EXPERIMENTAL (CIBA Core 1.0): render the sign-in form of the authentication device UI */
+    /** (CIBA Core 1.0): render the sign-in form of the authentication device UI */
     cibaLoginPage?(params: CibaLoginPageParams): ViewResult;
-    /** EXPERIMENTAL (CIBA Core 1.0): render the pending-requests approval screen */
+    /** (CIBA Core 1.0): render the pending-requests approval screen */
     cibaPendingRequestsPage?(params: CibaPendingRequestsPageParams): ViewResult;
-    /** EXPERIMENTAL (CIBA Core 1.0): render the decision-recorded screen */
+    /** (CIBA Core 1.0): render the decision-recorded screen */
     cibaCompletedPage?(params: CibaCompletedPageParams): ViewResult;
   }
 }

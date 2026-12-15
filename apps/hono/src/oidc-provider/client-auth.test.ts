@@ -121,6 +121,13 @@ describe('verifyPrivateKeyJwtAssertion', () => {
 });
 
 describe('verifyPresentedClientCredential', () => {
+  it('should reject a registered method outside the configured allowlist', async () => {
+    const { deps } = await providerDependencies({ options: { config: { allowedClientAuthMethods: ['private_key_jwt'] } } });
+    const client: TokenClientInfo = { clientId: 'tls', tokenEndpointAuthMethods: ['tls_client_auth'] };
+    await expect(verifyPresentedClientCredential(deps, client, { method: 'tls_client_auth', clientId: 'tls' }, '/token'))
+      .rejects.toMatchObject({ error: 'invalid_client' });
+  });
+
   it('should verify the assertion of a private_key_jwt credential', async () => {
     const key = await rs256Key('pkjwt-key-1');
     const { deps } = await contextWithClient(key);

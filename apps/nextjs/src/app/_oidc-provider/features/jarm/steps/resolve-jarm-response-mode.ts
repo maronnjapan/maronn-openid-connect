@@ -5,7 +5,7 @@ import {
   type AuthorizationRequestParams,
   type ClientInfo,
 } from '@maronn-openid-connect/core';
-import { resolveJarmResponseMode } from '@maronn-openid-connect/experimental/jarm';
+import { resolveJarmResponseMode } from '../request-mode';
 import type { AuthorizationResponseMode } from '../../../endpoints/authorize/response-mode';
 import { step } from '../../../endpoints/step';
 import { jarmResponseMode, selectJarmSigningKey } from '../response-mode';
@@ -44,7 +44,6 @@ export const meta = step({
  * JARM §2.3.1 は、JWT を暗号化しない限りそのようなレスポンスタイプに `query.jwt` を使うことを禁じ、§2.3.4 はそれらの `jwt` を `fragment.jwt` で返すとしているが、この OP は `fragment.jwt` を実装していないためである。
  * そのようなリクエスト（インプリシットフローとハイブリッドフロー）はレスポンスタイプを扱う機能に任せ、その機能が JWT のモードを拒否するエラーを既定のレスポンスモードで返す。
  *
- * JARM は実験的な機能で、`@maronn-openid-connect/experimental` の関数を使う。
  *
  * @throws {AuthorizationError} `invalid_request`: `response_mode` が対応していない `.jwt` の値のとき。
  * @throws {Error} RS256 の署名鍵が登録されていないとき（`selectJarmSigningKey()`）。

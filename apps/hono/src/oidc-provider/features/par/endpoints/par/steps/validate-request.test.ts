@@ -1,4 +1,5 @@
-import { ParError } from '@maronn-openid-connect/experimental/par';
+import { parConfig } from '../../../config.js';
+import { ParError } from '../../../par-request.js';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../../../test-support/context.js';
 import { TEST_CODE_CHALLENGE } from '../../../../../../test-support/feature-endpoints.js';
@@ -32,6 +33,23 @@ function pushedParams(overrides: Record<string, string> = {}): Record<string, st
 }
 
 describe('validatePushedRequest', () => {
+  it('should enforce HTTPS redirect and response mode requirements before returning a request URI', async () => {
+    const { deps } = await contextWithClient();
+    parConfig.requireHttpsRedirectUri = true;
+    parConfig.responseModes = ['jwt', 'query.jwt'];
+    try {
+      for (const redirect_uri of ['', 'http://localhost/cb', 'https:/example.org', 'https://a/?code=x', 'https://a/%xx']) {
+        await expect(validatePushedRequest(deps, pushedParams({ redirect_uri, response_mode: 'jwt' })))
+          .rejects.toMatchObject({ code: 'invalid_request' });
+      }
+      await expect(validatePushedRequest(deps, pushedParams())).rejects.toMatchObject({ code: 'invalid_request' });
+      await expect(validatePushedRequest(deps, pushedParams({ response_mode: 'jwt' }))).resolves.toBeUndefined();
+    } finally {
+      parConfig.requireHttpsRedirectUri = false;
+      parConfig.responseModes = undefined;
+    }
+  });
+
   // RFC 9126 §2.1: validate the request as the authorization endpoint would.
   it('should accept a request the authorization endpoint would accept', async () => {
     const { deps } = await contextWithClient();

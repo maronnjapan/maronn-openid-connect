@@ -1,5 +1,5 @@
 import { hashClientSecret } from '@maronn-openid-connect/core';
-import type { DynamicallyRegisteredClient } from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import type { DynamicallyRegisteredClient } from '../../../registered-client.js';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../../../test-support/context.js';
 import { InMemoryDynamicallyRegisteredClientStore } from '../../../store.js';

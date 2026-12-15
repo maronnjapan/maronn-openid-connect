@@ -1,7 +1,5 @@
-import type {
-  CustomClientMetadataValidator,
-  VerifiedSoftwareStatement,
-} from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import type { CustomClientMetadataValidator } from './registration-request';
+import type { VerifiedSoftwareStatement } from './software-statement';
 import { shared } from '../../shared';
 
 /**
@@ -58,7 +56,7 @@ export type SoftwareStatementVerifier = (
  *   provider answers (authorization_code, the grants of the generated features,
  *   implicit while a feature answers a token or id_token response type). A
  *   grant the provider does not answer is never registrable, whatever is listed
- *   here. Add the URN of an experimental grant (token exchange, device code,
+ *   here. Add the URN of an optional grant (token exchange, device code,
  *   CIBA) to let dynamically registered clients use it.
  * - jwksPurposes: the ClientKeyResolver purposes the jwks of a registration
  *   serves — a registered key verifies signed Request Objects (request_object),
@@ -162,7 +160,7 @@ export function extendDynamicClientRegistrationConfig(
 declare module '../../app' {
   interface OidcProviderOptions {
     /**
-     * EXPERIMENTAL (RFC 7591): extend the dynamic client registration
+     * (RFC 7591): extend the dynamic client registration
      * settings (dynamicClientRegistrationConfig in
      * features/dynamic-client-registration/config.ts) per deployment — for
      * example from environment variables — without editing the generated
@@ -178,7 +176,7 @@ declare module '../../app' {
 declare module '../../config' {
   interface RegisteredClient {
     /**
-     * EXPERIMENTAL (RFC 7591): every metadata value a dynamic registration
+     * (RFC 7591): every metadata value a dynamic registration
      * registered, in the wire form of the registration response (defaults
      * applied, custom metadata included), so a project's own code can read
      * client_name, logo_uri or a custom field of the client. Absent for the

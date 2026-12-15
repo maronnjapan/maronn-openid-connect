@@ -1,4 +1,4 @@
-import { createCibaLoginTransaction } from '@maronn-openid-connect/experimental/ciba';
+import { createCibaLoginTransaction } from '../../../verification.js';
 import { buildCibaLoginBindingCookie } from '../../../cookies.js';
 import { parseSessionId } from '../../../../../cookies.js';
 import { type CibaDeviceRequestInput, type CibaOutcome, remainingSeconds, listPendingRequests } from '../outcome.js';

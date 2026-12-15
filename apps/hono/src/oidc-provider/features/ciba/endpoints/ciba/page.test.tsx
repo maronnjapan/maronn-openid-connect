@@ -1,7 +1,7 @@
 import {
   createInMemoryCibaAuthenticationRequestStore,
   createInMemoryCibaLoginTransactionStore,
-} from '@maronn-openid-connect/experimental/ciba';
+} from '../../request-store.js';
 import { describe, expect, it } from 'vitest';
 import {
   cookieHeaderOf,

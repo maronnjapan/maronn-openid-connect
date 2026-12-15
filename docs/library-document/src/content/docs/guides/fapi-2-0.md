@@ -1,9 +1,36 @@
 ---
-title: FAPI 2.0 Security Profile の設定
-description: 生成した OP を、FAPI 2.0 Security Profile の認可サーバーの要求に合わせる 3 つの設定と、あわせて要る設定。
+title: FAPI 2.0 Security Profile と Message Signing の設定
+description: CLI で必要な機能を選び、認証、署名、送信者制約を設定する方法。
 ---
 
-[FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html) は、認可サーバーに、OpenID Connect や OAuth 2.0 が任意にしている振る舞いのいくつかを必須にしています。生成される OP は、そのうち 3 つを、既定では無効の設定として持っています。
+[FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0-final.html) は、認可サーバーに、OpenID Connect や OAuth 2.0 が任意にしている振る舞いのいくつかを必須にしています。CLI の `--fapi2` で各仕様の設定をまとめて選べます。生成後は、通常の OP と同じファイルで設定を管理します。
+
+## CLI で生成する
+
+```bash
+maronn-oidc generate hono --fapi2 --output ./src/oidc-provider
+```
+
+[PAR](../par/) と [JWT 形式の照会応答](../jwt-introspection-response/) はこのコマンドで生成されます。[JARM](../jarm/) を追加しても、OP の実行に `@maronn-openid-connect/experimental` は不要です。[動的クライアント登録](../dynamic-client-registration/) と [CIBA](../ciba/) は通常の生成で選べる拡張です。`--fapi2` では有効にできません。
+
+[Message Signing](https://openid.net/specs/fapi-message-signing-2_0-final.html) の認可要求と応答の署名は個別に選べます。
+
+| 追加する引数 | 必須になる処理 |
+|---|---|
+| `--enable request-object` | PAR で署名付きの Request Object を検証する |
+| `--enable jarm` | `jwt` か `query.jwt` で認可要求を受け、承認と拒否の両方に署名する |
+| `--enable request-object,jarm` | 上の両方を適用する |
+
+生成時に PAR と S256 の PKCE が必須になり、認可コードの有効期間は60秒になります。生成した `config.ts` では、CLI が選んだ設定が起動時の引数に優先します。`--flow` とは併用できません。
+
+- 署名鍵には ES256 と、通常の OP の鍵検査に必要な RS256 を用意します。ID トークン、JARM、署名付きのトークン照会には ES256 を使います。
+- クライアント認証は `private_key_jwt` または `tls_client_auth`、アクセストークンの送信者制約は [DPoP](../dpop/) または [mTLS](../mtls/) からそれぞれ選びます。アサーションと要求の署名には ES256 または PS256 を使います。
+- mTLS では前段で証明書を検証し、外部からのヘッダーを除去してください。検証したリーフだけを渡す経路を保護した上で、`features/mtls/certificate.ts` の `certificatePolicy.trustVerifiedClientCert` を有効にします。
+- 既存の OP に適用する場合は別の場所に生成し、公開 URL、鍵、ログイン、同意、ストアなどの独自設定を維持しながら変更箇所を比較してください。
+
+## 個別に設定する
+
+通常の生成では、次の三つの設定を個別に選べます。
 
 | 設定（`ProviderConfig`） | 既定 | `true` にしたときの動き |
 |---|---|---|
@@ -12,10 +39,6 @@ description: 生成した OP を、FAPI 2.0 Security Profile の認可サーバ�
 | `requireConfidentialClients` | `false` | パブリッククライアントを受け付けない |
 
 どの設定も既定は `false` で、設定しない OP の動きは変わりません。三つは互いに独立で、一つだけを有効にできます。
-
-:::note
-この三つの設定を有効にした OP が FAPI 2.0 の認定を取れることは、まだ確かめていません。OIDF Conformance Suite の FAPI 2.0 のプランを実行する構成はリポジトリの `tests/conformance` にありますが、このドキュメントを書いた時点では、三つの設定を入れた実装でプランを実行していません。
-:::
 
 ## クライアントアサーションの aud を issuer に限る
 
@@ -75,7 +98,7 @@ FAPI 2.0 Security Profile の認可サーバーには、三つの設定のほか
 | PAR を必須にする（§5.3.2.2） | `--enable par` で生成し、`parConfig.requirePushedAuthorizationRequests` を `true` にする |
 | PKCE の S256 を必須にする（§5.3.2.2） | 既定（`pkce` 機能）。`allowNonPkceAuthorizationCodeFlow` を `true` にしない |
 | 送信者制約に DPoP か mTLS を使う（§5.3.2.1） | `--enable dpop` か `--enable mtls` で生成する |
-| クライアント認証に `private_key_jwt` か mTLS を使う（§5.3.2.1） | クライアントを `private_key_jwt` で登録する。mTLS を使うなら、`--enable mtls` で生成し、クライアントを `self_signed_tls_client_auth` か `tls_client_auth` で登録する（[mTLS（拡張）](../mtls/)） |
+| クライアント認証に `private_key_jwt` か mTLS を使う（§5.3.2.1） | クライアントを `private_key_jwt` で登録する。mTLS を使うなら、`--enable mtls` で生成し、クライアントを `tls_client_auth` で登録する（[mTLS（拡張）](../mtls/)） |
 | 署名に PS256、ES256、EdDSA を使う（§5.4） | ES256 の署名鍵を `signingKeyProvider` に足し、クライアントの `idTokenSignedResponseAlg` を `ES256` にする。クライアントの鍵とクライアントアサーションも ES256 にする |
 | 認可コードの有効期間を 60 秒以下にする（§5.3.2.1） | `authorizationCodeTtl` を `60` 以下にする |
 | リフレッシュトークンをローテーションしない（§5.3.2.1） | `refreshTokenRotationEnabled` を `false` にする（`refresh-token` 機能。既定は `true`） |
@@ -108,6 +131,6 @@ Next.js では、`_oidc-provider/provider.ts` の `options.config` に同じ設�
 ## 制限と注意点
 
 - 三つの設定は、OP をプロファイルに合わせる部品です。有効にするだけで、OP が FAPI 2.0 に適合するわけではありません。上の表の設定、クライアントの登録、TLS 終端の設定が要ります。
-- OP は、PAR の `request_uri` を、認可エンドポイントに最初に来たときに使用済みにします。FAPI 2.0 Security Profile §5.3.2.2 の注 3 は、認可が完了するまで使えることを勧めています（必須ではありません）。ログインの途中でブラウザを再読み込みしたユーザーには、エラー画面が出ます。
+- 通常の PAR は最初の表示で `request_uri` を消費します。`--fapi2` では `parConfig.allowPendingRequestReuse` が有効になり、同意前は期限内の参照を開き直せます。共有ストアに差し替える場合は `read` と、一度だけ取得して削除する `consume` を実装してください。
 - FAPI 2.0 Security Profile §5.3.2.1 は、特別な事情がないかぎりリフレッシュトークンをローテーションしないことを求めています。ローテーションする OP（既定）は、使用済みになったリフレッシュトークンを猶予なしに拒否するので、ネットワークの失敗でレスポンスを受け取れなかったクライアントは、認可からやり直すことになります。
 - FAPI 2.0 Message Signing（署名付きの認可リクエストとレスポンス、HTTP メッセージ署名）は、この三つの設定の範囲ではありません。

@@ -1,5 +1,5 @@
 import { computeAtHash, type TokenClientInfo } from '@maronn-openid-connect/core';
-import { createInMemoryCibaAuthenticationRequestStore } from '@maronn-openid-connect/experimental/ciba';
+import { createInMemoryCibaAuthenticationRequestStore } from '../request-store.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeJwtPayload, pendingCibaRecord } from '../../../../test-support/browser-flows.js';
 import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';

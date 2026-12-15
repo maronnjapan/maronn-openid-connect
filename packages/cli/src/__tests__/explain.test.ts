@@ -23,7 +23,7 @@ describe('buildOpMap', () => {
 
   it('should say which flag turns each feature on or off and which endpoints it adds', () => {
     const par = map.features.find((feature) => feature.id === 'par');
-    expect(par).toMatchObject({ enabled: false, flag: '--enable par', endpoints: ['par'], tier: 'experimental' });
+    expect(par).toMatchObject({ enabled: false, flag: '--enable par', endpoints: ['par'], tier: 'extension' });
     const introspection = map.features.find((feature) => feature.id === 'introspection');
     expect(introspection).toMatchObject({ enabled: true, flag: '--disable introspection', endpoints: ['introspection'] });
   });

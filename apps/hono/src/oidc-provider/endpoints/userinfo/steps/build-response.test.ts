@@ -24,6 +24,12 @@ function client(clientId: string, userinfoSignedResponseAlg?: 'RS256' | 'ES256')
 }
 
 describe('buildUserInfoResponse', () => {
+  it('should never use an excluded UserInfo signing method', async () => {
+    const { deps, db } = await providerDependencies({ options: { config: { requiredResponseSigningAlg: 'ES256' } } });
+    await registerClient(db, client('signed', 'RS256'));
+    await expect(buildUserInfoResponse(deps, tokenInfo('signed'), claims)).rejects.toBeInstanceOf(UserInfoEndpointError);
+  });
+
   it('should answer JSON for a client that registered no userinfo_signed_response_alg', async () => {
     const { deps, db } = await providerDependencies();
     await registerClient(db, client('json-client'));

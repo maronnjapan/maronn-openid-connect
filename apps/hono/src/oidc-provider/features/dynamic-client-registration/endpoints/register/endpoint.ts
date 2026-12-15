@@ -8,7 +8,7 @@ import { defineEndpoint } from '../../../../endpoints/step.js';
  *
  * 初期アクセストークンがないか拒否されたときは 401、ボディやメタデータの誤りとソフトウェアステートメントの拒否には 400、登録数が上限に達したときは 429 で応答する。
  *
- * 実験的な機能で、`--enable dynamic-client-registration` を指定したときに生成される。
+ * `--enable dynamic-client-registration` を指定したときに生成される。
  *
  * @spec RFC 7591 §3
  */

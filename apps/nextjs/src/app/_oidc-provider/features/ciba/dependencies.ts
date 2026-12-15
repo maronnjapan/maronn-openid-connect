@@ -1,8 +1,8 @@
 /**
- * EXPERIMENTAL — the dependencies the ciba feature adds for its own steps
+ * the dependencies the ciba feature adds for its own steps
  * (the context hook of feature.ts returns them).
  */
-import type { CibaAuthenticationRequestStore, CibaLoginTransactionStore } from '@maronn-openid-connect/experimental/ciba';
+import type { CibaAuthenticationRequestStore, CibaLoginTransactionStore } from './request-store';
 
 /** Resolves a login_hint to the subject the authentication request is for; null when no user matches (CIBA Core 1.0 §7.1). */
 export type CibaUserResolver = (

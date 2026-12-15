@@ -1,4 +1,4 @@
-import { recordCibaLoginFailure, validateCibaLoginSubmission } from '@maronn-openid-connect/experimental/ciba';
+import { recordCibaLoginFailure, validateCibaLoginSubmission } from '../../../verification';
 import { generateRandomString } from '@maronn-openid-connect/core';
 import {
   buildClearedCibaLoginBindingCookie,

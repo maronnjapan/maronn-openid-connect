@@ -1,8 +1,6 @@
-import {
-  applySoftwareStatement,
-  ClientRegistrationError,
-  type ParsedClientRegistration,
-} from '@maronn-openid-connect/experimental/dynamic-client-registration';
+import { applySoftwareStatement } from '../../../software-statement';
+import { ClientRegistrationError } from '../../../registration-error';
+import { type ParsedClientRegistration } from '../../../registration-request';
 import { step } from '../../../../../endpoints/step';
 import type { ProviderDependencies } from '../../../../../dependencies';
 

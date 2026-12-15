@@ -1,11 +1,8 @@
 /**
- * EXPERIMENTAL — OpenID Connect Client-Initiated Backchannel Authentication
+ * OpenID Connect Client-Initiated Backchannel Authentication
  * (CIBA Core 1.0), authentication device UI — API layer: logic only.
  *
  * This module was generated because the OP was created with `--enable ciba`.
- * It is backed by @maronn-openid-connect/experimental, whose API is NOT stable: it may
- * change in a breaking way between releases. Do not build production code on it
- * without pinning the version.
  *
  * CIBA Core leaves the authentication device — how the user is reached and how
  * they authenticate — outside the specification (§7.1). This UI implements it
@@ -38,7 +35,8 @@
  * ever rendered on the session-gated listing. Knowing an auth_req_id gives an
  * attacker no step to forge.
  */
-import { CibaVerificationError, listPendingCibaRequests } from '@maronn-openid-connect/experimental/ciba';
+import { CibaVerificationError } from '../../errors.js';
+import { listPendingCibaRequests } from '../../verification.js';
 import { resolveGrantableScopes } from '../../../../scopes.js';
 import type { ProviderDependencies } from '../../../../dependencies.js';
 

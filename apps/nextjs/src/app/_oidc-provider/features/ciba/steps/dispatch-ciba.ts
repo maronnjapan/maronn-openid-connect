@@ -15,7 +15,9 @@ import {
   type AcrResolver,
 } from '@maronn-openid-connect/core';
 import type { RegisteredClient } from '../../../config';
-import { CIBA_GRANT_TYPE, CibaGrantError, processCibaGrant } from '@maronn-openid-connect/experimental/ciba';
+import { CIBA_GRANT_TYPE } from '../request-store';
+import { CibaGrantError } from '../errors';
+import { processCibaGrant } from '../ciba-grant';
 import {
   accessTokenClaimsOf,
   accessTokenRecordOf,
@@ -71,7 +73,6 @@ export type RedeemCibaRequestDependencies = Pick<
  * 投げた `TokenEndpointError` は、トークンエンドポイントのエラー応答のステップがそのまま返す。
  * 機能（dpop）がトークンを鍵に束縛するとき（`binding`）は、アクセストークンをその鍵に束縛し、束縛が `refreshTokenCnf` を持つとき（パブリッククライアントのとき）はリフレッシュトークンも束縛する（RFC 9449 §5）。
  *
- * experimental パッケージの API は安定しておらず、リリースの間で互換性のない変更が入ることがある。
  * 本番のコードで使うときは、バージョンを固定する。
  *
  * @spec CIBA Core 1.0 §10.1

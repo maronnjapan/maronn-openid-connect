@@ -1,4 +1,4 @@
-import { BackchannelAuthenticationError } from '@maronn-openid-connect/experimental/ciba';
+import { BackchannelAuthenticationError } from '../../../errors.js';
 import { describe, expect, it } from 'vitest';
 import { validateCibaClientScope } from './validate-client-scope.js';
 

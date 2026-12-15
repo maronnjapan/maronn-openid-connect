@@ -214,8 +214,9 @@ export interface BrowserSessionStorage {
    */
   addClient(sessionId: string, clientId: string): Awaitable<void>;
   /**
-   * セッションに記録したクライアントの ID を、記録した順に重複なく返す。
+   * セッションに記録したクライアントの ID を、重複なく返す。
    *
+   * 順序は決めない（`db/sql` はクライアント ID の順、`db/memory` と `db/kv` は記録した順に返す）。
    * 記録がないとき（セッションがないときを含む）は、空の配列を返す。
    */
   listClients(sessionId: string): Awaitable<string[]>;

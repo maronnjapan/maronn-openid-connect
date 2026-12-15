@@ -8,7 +8,6 @@ OIDF の Front-Channel Logout と Back-Channel Logout の認定に向けた最�
 どちらも、機能が `session.identifiesSessions` を宣言しているときだけ働く。
 この PR ではまだどの機能も宣言しないので、ID Token の中身もストアに書くものも、これまでと変わらない。
 ログアウトの機能（通知を送る機能）と、機能がセッションの終わりを受け取る `session.ended` の呼び出し元は、後の PR で足す。
-Session Management（check_session_iframe、`session_state`）は、まだ人と合意していないので、ここでは何も実装しない。
 
 ## createProviderStores <!-- hono:oidc-provider/db/kv/stores.ts#createProviderStores -->
 
@@ -21,7 +20,7 @@ KV では、セッションごとに一つのキーへクライアント ID の 
 セッションのキーと同じく有効期間を付けず、`delete` でセッションと一緒に消す。
 
 同じブラウザが同じ瞬間に二つのクライアントへログインすると、一方の記録が失われることがある（同意の `recordGrant()` と同じ書き方である）。失われたクライアントには、セッションを終えたときに通知が届かない。
-`delete` はセッションを先に消すので、記録の削除だけが失敗しても、セッションはもう使えない。
+`delete` はセッションを先に消す。記録の削除だけが失敗したときは、セッションはもう使えないが、エラーは呼び出し元へ投げられ、そのリクエストは失敗する。
 
 ## createProviderStores <!-- hono:oidc-provider/db/memory/stores.ts#createProviderStores -->
 
@@ -39,12 +38,13 @@ KV では、セッションごとに一つのキーへクライアント ID の 
 <!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
 
 ブラウザのセッションのストアに、ログインしたクライアントを記録する `addClient` と、読み出す `listClients` を足した。
-記録は新しい表 `browser_session_clients` に置く。主キーが `(session_id, client_id)` なので、同じクライアントは二度入らない（`ON CONFLICT DO NOTHING`）。
-加えた順で返すために、セッションごとの連番 `seq` を `INSERT ... SELECT` で求めて入れ、`listClients` は `seq` の順に読む。
-PostgreSQL ではプレースホルダーの型を `SELECT` の列から決められないので、`CAST(? AS TEXT)` で型を付けた。
+記録は新しい表 `browser_session_clients`（`session_id` と `client_id` の 2 列）に置く。主キーが `(session_id, client_id)` なので、同じクライアントは二度入らない（`ON CONFLICT DO NOTHING`）。
+`listClients` は `client_id` の順に返す。記録した順は持たない。Back-Channel Logout の通知は並べて送り、Front-Channel Logout の iframe も順を問わないので、どの仕様も順を求めない。
+加えた順を残す連番の列を一度は持たせたが、同じ瞬間の二つの記録が同じ番号になって順は保てず、`INSERT ... SELECT` の文を PostgreSQL で確かめられなかったので、設計どおりの 2 列に戻した。`INSERT ... VALUES ... ON CONFLICT DO NOTHING` は、同意の `consent_grants` と同じ形の文である。
 
-すでに表を作った DB には `browser_session_clients` が無い。`schema.sql` をもう一度流すと、この表だけが作られる（`CREATE TABLE IF NOT EXISTS`）。
-SQLite（`node:sqlite`）で、順と重複の扱いを確かめた。PostgreSQL では、この文をまだ実行していない。
+`delete` は `browser_sessions` の行を消してから、この表の行を消す。
+すでに表を作った DB には `browser_session_clients` が無く、`delete` の二つ目の文が失敗する。`delete` はログアウトと `prompt=login`（`select_account`）のログインで呼ばれるので、ログアウトの機能を入れていない OP でも、そのリクエストがエラーになる。
+`schema.sql` をもう一度流すと、この表だけが作られる（`CREATE TABLE IF NOT EXISTS`）。そのことを CLI の README とドキュメントの SQL のテーブルの節に書き、changeset にも書いた。
 
 ## issueAuthorizationCodeResponse <!-- hono:oidc-provider/endpoints/authorize/steps/issue-authorization-code.ts#issueAuthorizationCodeResponse -->
 
@@ -53,8 +53,12 @@ SQLite（`node:sqlite`）で、順と重複の扱いを確かめた。PostgreSQL
 <!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
 
 認可コードを発行するときに、そのブラウザのセッションにクライアントを記録する（`recordLoggedInClient()`）。
-ログインしたクライアントを記録するのは、ブラウザで認可が成り立つ 4 か所（この関数、同意の記録、Implicit と Hybrid の応答）である。
 セッションを識別する機能が無い OP では、何も書かない。
+
+Implicit と Hybrid のレスポンスタイプのハンドラに任せるときも、ハンドラが返した後で、この関数がクライアントを記録する。ハンドラは発行できないと投げるので、返ったときはクライアントにグラントを渡している。
+ハンドラには、ID Token に入れる `sid` を `idTokenSidOf()` で決めて渡す（`AuthorizationResponseInput.sid`）。
+はじめはハンドラとトークンの関数が `features/enabled.ts` を読んでいたが、それでは循環が生まれた。ハンドラのモジュールを最初に読み込むと、`enabled.ts` がその機能の `feature.ts` を読み込み、`feature.ts` がまだ定義されていないハンドラを読む。tsx では `Cannot access 'implicitResponseTypeHandler' before initialization` で落ち、Vitest では機能の `authorize.responseTypes` が `[undefined]` になった。
+機能のモジュールが `enabled.ts` を読まないようにして、この循環をなくした。後で Session Management の `session_state` を足すときも、ハンドラとそれが読み込むモジュールでは `enabled.ts` を読めない。
 
 ## recordConsentDecision <!-- hono:oidc-provider/endpoints/consent/steps/record-consent.ts#recordConsentDecision -->
 
@@ -75,6 +79,8 @@ SQLite（`node:sqlite`）で、順と重複の扱いを確かめた。PostgreSQL
 ID が分かるのは、認可コードの交換と、`offline_access` でないリフレッシュトークンでの更新である。
 `offline_access` のリフレッシュトークンで出し直す ID Token には `sid` を入れない（台帳の `logout-profiles/session-id/offline-refresh-sid`）。ブラウザのセッションが終わった後も使えるトークンだからである。
 `sid` の値は、セッションの ID そのものではなく、そのハッシュである（`sessionIdClaimOf()`）。
+入れるかどうかと値は `idTokenSidOf()` が決める。認可エンドポイントと同意の ID Token も同じ関数で決めるので、同じセッションの ID Token の `sid` は揃う。
+`sid` を入れた後で独自のクレームを加えるところ（コメントの例）があるので、そこで `sid` を上書きしないようにコメントに書いた。
 
 ## identifiesSessionsOf <!-- hono:oidc-provider/features/feature.ts#identifiesSessionsOf -->
 
@@ -92,7 +98,8 @@ ID Token の `sid` と、ログインしたクライアントの記録は、こ�
 <!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
 
 認可エンドポイントから返す ID Token にも、トークンエンドポイントと同じ条件で `sid` を入れる。
-そのために、入力にブラウザのセッションの ID（`sessionId`）を足した。
+そのために、入力に `sid` を足した。値は呼び出し元が `idTokenSidOf()` で決める。
+この関数が `features/enabled.ts` を読むと、Hybrid Flow の `feature.ts` を読み込む途中で循環するので、有効な機能の一覧は読まない（`issueAuthorizationCodeResponse` の節）。
 
 ## issueHybridTokens <!-- hono:oidc-provider/features/hybrid-flow/tokens.ts#issueHybridTokens -->
 
@@ -100,7 +107,7 @@ ID Token の `sid` と、ログインしたクライアントの記録は、こ�
 <!-- 届く先: hono:consent -->
 <!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
 
-ログインの結果にあるブラウザのセッションの ID を、`issueHybridIdToken()` に渡すようにした。
+入力に `sid` を足し、`issueHybridIdToken()` に渡すようにした。値は呼び出し元が `idTokenSidOf()` で決める。
 
 ## issueImplicitTokens <!-- hono:oidc-provider/features/implicit-flow/tokens.ts#issueImplicitTokens -->
 
@@ -109,7 +116,8 @@ ID Token の `sid` と、ログインしたクライアントの記録は、こ�
 <!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
 
 認可エンドポイントから返す ID Token にも、トークンエンドポイントと同じ条件で `sid` を入れる。
-そのために、入力の `session` にブラウザのセッションの ID（`sessionId`、省略できる）を足した。
+そのために、入力に `sid` を足した。値は呼び出し元が `idTokenSidOf()` で決める。
+この関数が `features/enabled.ts` を読むと、Implicit Flow の `feature.ts` を読み込む途中で循環するので、有効な機能の一覧は読まない（`issueAuthorizationCodeResponse` の節）。
 
 ## recordLoggedInClient <!-- hono:oidc-provider/logged-in-clients.ts#recordLoggedInClient -->
 
@@ -117,8 +125,9 @@ ID Token の `sid` と、ログインしたクライアントの記録は、こ�
 <!-- 届く先: hono:authorize, hono:consent -->
 <!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
 
-ブラウザのセッションにクライアントを記録する関数で、記録する 4 か所から呼ぶ。
-セッションの ID が無いとき（ブラウザを通らない発行）と、セッションを識別する機能が無いときは何もしない。この判定を 4 か所に書かずに、ここにまとめた。
+ブラウザのセッションにクライアントを記録する関数で、ブラウザで認可が成り立つところから呼ぶ。
+呼ぶのは、`issueAuthorizationCodeResponse`（認可コードと、Implicit と Hybrid のハンドラが応答した後）と、同意の記録（`recordConsentDecision`。Implicit と Hybrid の同意のステップもこれを呼ぶ）である。
+セッションの ID が無いとき（ブラウザを通らない発行）と、セッションを識別する機能が無いときは何もしない。この判定を呼び出し元ごとに書かずに、ここにまとめた。
 
 ## sessionIdClaimOf <!-- hono:oidc-provider/session.ts#sessionIdClaimOf -->
 
@@ -284,3 +293,65 @@ Hono のツリーの同じ関数と同じ変更である（同じ内容のファ
 <!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
 
 Hono のツリーの同じ関数と同じ変更である（同じ内容のファイル）。
+
+## issueHybridConsentResponse <!-- hono:oidc-provider/features/hybrid-flow/steps/issue-hybrid-response.ts#issueHybridConsentResponse -->
+
+<!-- 自動要約: `issueHybridTokens()` の呼び出し: 引数の `sid: await idTokenSidOf(session.session…` を足した / `idTokenSidOf()` の呼び出し を足した / JSDoc を変えた -->
+<!-- 届く先: hono:consent -->
+<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
+
+同意の後に返す ID Token にも、トークンエンドポイントと同じ条件で `sid` を入れる。値は `idTokenSidOf()` で、ログインで確立したか再利用したセッションの ID から決め、`issueHybridTokens()` に渡す。
+はじめは `issueHybridTokens()` が有効な機能の一覧を読んでいたが、循環を避けるためにやめたので（`issueAuthorizationCodeResponse` の節）、このステップが値を決める。このステップは機能の `feature.ts` から読み込まれないので、`idTokenSidOf()` が `enabled.ts` を読んでも循環しない。
+クライアントの記録は、これまでどおり、このステップが呼ぶ `recordConsentDecision` が書く。
+
+## issueImplicitConsentResponse <!-- hono:oidc-provider/features/implicit-flow/steps/issue-implicit-response.ts#issueImplicitConsentResponse -->
+
+<!-- 自動要約: `issueImplicitTokens()` の呼び出し: 引数の `sid: await idTokenSidOf(session.session…` を足した / `idTokenSidOf()` の呼び出し を足した / JSDoc を変えた -->
+<!-- 届く先: hono:consent -->
+<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
+
+同意の後に返す ID Token にも、トークンエンドポイントと同じ条件で `sid` を入れる。値は `idTokenSidOf()` で、ログインで確立したか再利用したセッションの ID から決め、`issueImplicitTokens()` に渡す。
+理由とクライアントの記録は、`issueHybridConsentResponse` の節と同じである。
+
+## idTokenSidOf <!-- hono:oidc-provider/logged-in-clients.ts#idTokenSidOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: hono:authorize, hono:consent, hono:token -->
+<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
+
+ID Token に入れる `sid` を返す。セッションを識別する機能があり、セッションの ID が分かるときだけ値を返し、ほかは `undefined` を返す。
+ID Token を発行する 5 か所（トークンエンドポイント、認可エンドポイントの Implicit と Hybrid、同意の Implicit と Hybrid）の判定をここにまとめ、同じセッションの ID Token の `sid` が揃うようにした。
+有効な機能の一覧を読むので、機能の `feature.ts` から読み込まれるモジュールからは呼ばない。認可エンドポイントでは `issueAuthorizationCodeResponse` が呼び、ハンドラに値を渡す。
+
+## issueHybridConsentResponse <!-- nextjs:app/_oidc-provider/features/hybrid-flow/steps/issue-hybrid-response.ts#issueHybridConsentResponse -->
+
+<!-- 自動要約: `issueHybridTokens()` の呼び出し: 引数の `sid: await idTokenSidOf(session.session…` を足した / `idTokenSidOf()` の呼び出し を足した / JSDoc を変えた -->
+<!-- 届く先: nextjs:consent -->
+<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
+
+Hono のツリーの同じ関数と同じ変更である（同じ内容のファイル）。
+
+<!-- 関連するテスト: なし。テストを足すか、テストを足さない理由を次の行に書く -->
+テストを変えない理由: Next.js のツリーには、この関数のテストを置いていない。関数ごとの振る舞いは、Hono のツリーの同じ内容のファイルのテスト（`features/hybrid-flow/steps/issue-hybrid-response.test.ts`）が確かめている。
+
+## issueImplicitConsentResponse <!-- nextjs:app/_oidc-provider/features/implicit-flow/steps/issue-implicit-response.ts#issueImplicitConsentResponse -->
+
+<!-- 自動要約: `issueImplicitTokens()` の呼び出し: 引数の `sid: await idTokenSidOf(session.session…` を足した / `idTokenSidOf()` の呼び出し を足した / JSDoc を変えた -->
+<!-- 届く先: nextjs:consent -->
+<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
+
+Hono のツリーの同じ関数と同じ変更である（同じ内容のファイル）。
+
+<!-- 関連するテスト: なし。テストを足すか、テストを足さない理由を次の行に書く -->
+テストを変えない理由: Next.js のツリーには、この関数のテストを置いていない。関数ごとの振る舞いは、Hono のツリーの同じ内容のファイルのテスト（`features/implicit-flow/steps/issue-implicit-response.test.ts`）が確かめている。
+
+## idTokenSidOf <!-- nextjs:app/_oidc-provider/logged-in-clients.ts#idTokenSidOf -->
+
+<!-- 自動要約: 関数を足した -->
+<!-- 届く先: nextjs:authorize, nextjs:consent, nextjs:token -->
+<!-- なぜ変えたか、何に気をつけるかを書く（何を変えたかとどこに効くかは地図が出す） -->
+
+Hono のツリーの同じ関数と同じ変更である（同じ内容のファイル）。
+
+<!-- 関連するテスト（120）: should let the authorization endpoint use the request_uri once / should allow the request headers the features name on the endpoints clients call directly / should redirect with the code and store it with the request and the session / should carry the confirmation of a transaction bound to a key into the stored code / should hand the session resolver the Cookie header of the request for SSO / should hand the session resolver the Cookie header of the request for prompt=none / should hand the session resolver a null cookie for a request without a Cookie header / should post login_required when only the request object asks for form_post / should answer in the JARM response JWT when only the request object asks for query.jwt / should keep a request object it cannot verify on the OP instead of answering in the response_mode it asks for ほか 110。どれかを変えるか、変えない理由を次の行に書く -->
+テストを変えない理由: 関連するテストは、Next.js の OP へ同じリクエストを送る API と E2E のテストである。セッションを識別する機能が無い OP では、この関数は `undefined` を返して応答が変わらないので、テストは書き換えない。関数の振る舞いは、Hono のツリーの同じ内容のファイルのテスト（`logged-in-clients.test.ts`）が確かめている。

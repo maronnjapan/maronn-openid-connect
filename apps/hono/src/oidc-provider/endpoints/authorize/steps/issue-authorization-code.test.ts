@@ -6,9 +6,11 @@ import {
   authorizationRedirectOf,
   CLIENT_ID,
   CODE_CHALLENGE,
+  jwtClaimsOf,
   NONCE,
   recordingResponseMode,
   REDIRECT_URI,
+  registerTestClient,
   SESSION_ID,
   STATE,
   storeTransaction,
@@ -20,13 +22,12 @@ import { providerDependencies, TEST_ISSUER } from '../../../../test-support/cont
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { issueAuthorizationCodeResponse } from './issue-authorization-code.js';
 import { defineFeature, type Feature } from '../../../features/feature.js';
+import { sessionIdClaimOf } from '../../../session.js';
 /**
  * The features identifiesSessionsOf() (features/feature.ts) reads: those of
  * this app (features/enabled.ts) unless a test sets its own list. The reader
- * is replaced rather than the list: the features the list imports import
- * modules that read it (logged-in-clients.ts, the tokens of the Implicit and
- * Hybrid Flows), and a mock of the list does not reach a module loaded while
- * the list itself is loaded.
+ * is replaced rather than the list, so the other hooks (the response types of
+ * the Implicit Flow, say) still come from the features of this app.
  */
 const sessionFeatures = vi.hoisted(() => ({ list: undefined as readonly Feature[] | undefined }));
 vi.mock('../../../features/feature.js', async (importOriginal) => {
@@ -50,9 +51,12 @@ async function issue(
     options?: Partial<OidcProviderOptions>;
     responseMode?: AuthorizationResponseMode;
     transaction?: AuthTransaction;
+    /** Register the test client first, as a response type that signs an ID Token needs. */
+    client?: boolean;
   } = {},
 ) {
   const context = await providerDependencies({ options: input.options });
+  if (input.client) await registerTestClient(context.db);
   const transaction = input.transaction ?? transactionOf({ scope: 'openid profile' });
   await storeTransaction(context.stores, transaction);
   const outcome = await issueAuthorizationCodeResponse(context.deps, {
@@ -237,6 +241,37 @@ describe('issueAuthorizationCodeResponse', () => {
 
       const { db } = await issue();
 
+      expect(db.browserSessionClients.size).toBe(0);
+    });
+
+    // A response type a feature answers (the Implicit Flow's id_token token): the handler puts the sid worked out
+    // here into the ID Token (Front-Channel Logout 1.0 §3, Back-Channel Logout 1.0 §2.1), and the client is
+    // recorded once the handler answers.
+    it('should hand the sid of the session to the handler of the response type, and record the client once it answers', async () => {
+      sessionFeatures.list = [identifyingSessions];
+      const { responseMode, respond } = recordingResponseMode('form_post');
+
+      const { stores } = await issue({
+        responseMode,
+        transaction: transactionOf({ responseType: 'id_token token', scope: 'openid profile' }),
+        client: true,
+      });
+
+      expect(jwtClaimsOf(respond.mock.calls[0]?.[1]['id_token'] ?? '')['sid']).toBe(await sessionIdClaimOf(SESSION_ID));
+      expect(await stores.browserSessionStore.listClients(SESSION_ID)).toEqual([CLIENT_ID]);
+    });
+
+    it('should hand no sid to the handler of the response type and record no client when no feature identifies the browser sessions', async () => {
+      sessionFeatures.list = [defineFeature({ id: 'other' })];
+      const { responseMode, respond } = recordingResponseMode('form_post');
+
+      const { db } = await issue({
+        responseMode,
+        transaction: transactionOf({ responseType: 'id_token token', scope: 'openid profile' }),
+        client: true,
+      });
+
+      expect(jwtClaimsOf(respond.mock.calls[0]?.[1]['id_token'] ?? '')).not.toHaveProperty('sid');
       expect(db.browserSessionClients.size).toBe(0);
     });
   });

@@ -16,29 +16,7 @@ import { decodeJwt, leftHalfSha256, NOW, verifiesWith } from '../../../test-supp
 import type { OidcProviderOptions } from '../../app.js';
 import type { ClientRegistration } from '../../config.js';
 import { registerUser } from '../../db/memory/users.js';
-import { sessionIdClaimOf } from '../../session.js';
-import { defineFeature, type Feature } from '../feature.js';
 import { issueHybridIdToken, issueHybridTokens } from './tokens.js';
-
-/**
- * The features identifiesSessionsOf() (features/feature.ts) reads: those of
- * this app (features/enabled.ts) unless a test sets its own list. The reader
- * is replaced rather than the list: the features the list imports import
- * modules that read it (logged-in-clients.ts, the tokens of the Implicit and
- * Hybrid Flows), and a mock of the list does not reach a module loaded while
- * the list itself is loaded.
- */
-const sessionFeatures = vi.hoisted(() => ({ list: undefined as readonly Feature[] | undefined }));
-vi.mock('../feature.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../feature.js')>();
-  return {
-    ...actual,
-    identifiesSessionsOf: (features: readonly Feature[]) => actual.identifiesSessionsOf(sessionFeatures.list ?? features),
-  };
-});
-
-/** A feature that has the provider identify the browser sessions to the clients (a logout feature). */
-const identifyingSessions = defineFeature({ id: 'logout-notification', session: { identifiesSessions: true } });
 
 const AUTH_TIME = NOW - 30;
 const USERINFO_ENDPOINT = `${TEST_ISSUER}/userinfo`;
@@ -69,6 +47,7 @@ async function issue(
     grantedScope?: string[];
     client?: Partial<ClientRegistration>;
     codeConfirmation?: Record<string, string>;
+    sid?: string;
   } = {},
 ) {
   const context = await providerDependencies({ options: input.options });
@@ -80,6 +59,7 @@ async function issue(
     session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID },
     grantedScope: input.grantedScope ?? ['openid', 'profile'],
     codeConfirmation: input.codeConfirmation,
+    sid: input.sid,
   });
   return { ...context, ...issued };
 }
@@ -92,7 +72,6 @@ describe('issueHybridTokens', () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    sessionFeatures.list = undefined;
   });
 
   describe('code id_token token', () => {
@@ -314,6 +293,7 @@ describe('issueHybridTokens', () => {
         responseParams: responseParamsOf(),
         session: { subject: SUBJECT, authTime: AUTH_TIME },
         grantedScope: ['openid'],
+        sid: undefined,
       });
 
       await expect(failure).rejects.toBeInstanceOf(AuthorizationError);
@@ -328,22 +308,16 @@ describe('issueHybridTokens', () => {
   });
 
   // OIDC Front-Channel Logout 1.0 §3 / Back-Channel Logout 1.0 §2.1: an OP that passes sid in its logout
-  // notifications puts the same sid into its ID Tokens.
+  // notifications puts the same sid into its ID Tokens. The caller works it out (idTokenSidOf() of
+  // logged-in-clients.ts): only while a feature identifies the browser sessions.
   describe('sid', () => {
-    it.each(['code id_token', 'code id_token token'])(
-      'should put the sid of the session into the ID Token of %s when a feature identifies the browser sessions',
-      async (responseType) => {
-        sessionFeatures.list = [identifyingSessions];
+    it.each(['code id_token', 'code id_token token'])('should put the sid it is given into the ID Token of %s', async (responseType) => {
+      const { parameters } = await issue(responseType, { sid: 'sid-of-the-session' });
 
-        const { parameters } = await issue(responseType);
+      expect(decodeJwt(parameters['id_token'] ?? '').payload['sid']).toBe('sid-of-the-session');
+    });
 
-        expect(decodeJwt(parameters['id_token'] ?? '').payload['sid']).toBe(await sessionIdClaimOf(SESSION_ID));
-      },
-    );
-
-    it('should leave sid out when no feature identifies the browser sessions', async () => {
-      sessionFeatures.list = [defineFeature({ id: 'other' })];
-
+    it('should leave sid out when it is given none', async () => {
       const { parameters } = await issue('code id_token');
 
       expect(decodeJwt(parameters['id_token'] ?? '').payload).not.toHaveProperty('sid');
@@ -359,11 +333,10 @@ describe('issueHybridIdToken', () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    sessionFeatures.list = undefined;
   });
 
-  /** Sign the ID Token of a code id_token response for alice, of the session given. */
-  async function signFor(sessionId: string | undefined): Promise<Record<string, unknown>> {
+  /** Sign the ID Token of a code id_token response for alice, with the sid given. */
+  async function signWith(sid: string | undefined): Promise<Record<string, unknown>> {
     const { deps, signingKey } = await providerDependencies();
     const idToken = await issueHybridIdToken(deps, {
       idTokenSigningKey: signingKey,
@@ -371,7 +344,7 @@ describe('issueHybridIdToken', () => {
       accessToken: undefined,
       subject: SUBJECT,
       authTime: AUTH_TIME,
-      sessionId,
+      sid,
       responseParams: responseParamsOf(),
       grantedScope: ['openid'],
       issuedAt: NOW,
@@ -382,19 +355,14 @@ describe('issueHybridIdToken', () => {
   }
 
   // The token endpoint computes the sid of its ID Token for the code from the same session id.
-  it('should put the sid computed from the session id when a feature identifies the browser sessions', async () => {
-    sessionFeatures.list = [identifyingSessions];
+  it('should put the sid it is given into the ID Token', async () => {
+    const payload = await signWith('sid-of-the-session');
 
-    const payload = await signFor(SESSION_ID);
-
-    expect(payload['sid']).toBe(await sessionIdClaimOf(SESSION_ID));
+    expect(payload['sid']).toBe('sid-of-the-session');
   });
 
-  // A sessionResolver of the application may leave the session id out (core SessionInfo).
-  it('should leave sid out when the session id is not known', async () => {
-    sessionFeatures.list = [identifyingSessions];
-
-    const payload = await signFor(undefined);
+  it('should leave sid out when it is given none', async () => {
+    const payload = await signWith(undefined);
 
     expect(payload).not.toHaveProperty('sid');
   });

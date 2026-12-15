@@ -21,10 +21,8 @@ const ACCESS_TOKEN = 'access-token-1';
 /**
  * The features identifiesSessionsOf() (features/feature.ts) reads: those of
  * this app (features/enabled.ts) unless a test sets its own list. The reader
- * is replaced rather than the list: the features the list imports import
- * modules that read it (logged-in-clients.ts, the tokens of the Implicit and
- * Hybrid Flows), and a mock of the list does not reach a module loaded while
- * the list itself is loaded.
+ * is replaced rather than the list, so the other hooks still come from the
+ * features of this app.
  */
 const sessionFeatures = vi.hoisted(() => ({ list: undefined as readonly Feature[] | undefined }));
 vi.mock('../../../features/feature.js', async (importOriginal) => {

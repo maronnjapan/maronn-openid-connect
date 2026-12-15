@@ -934,6 +934,7 @@ export function createDatabase(): SqlDatabase {
 | `auth_users` | トランザクションでログインしたユーザー。ログイン画面から同意画面へ渡す |
 | `codes`、`access_tokens`、`refresh_tokens` | 認可コードとトークン。値そのものは保存せず、SHA-256 のハッシュで引く |
 | `browser_sessions`、`consent_scopes`、`consent_grants` | SSO、`prompt=none`、`max_age` に使うブラウザセッションと、ユーザーが与えた同意 |
+| `browser_session_clients` | ブラウザセッションでログインしたクライアント（`session_id` と `client_id` の組）。ログアウトを RP に知らせる機能を有効にしたときだけ行が書き込まれ、ブラウザセッションを消すときに一緒に消される |
 
 `schema.sql` には、Sign in with Google のための 2 つのテーブルも入っている。
 `federated_identities` は Google アカウントとユーザーの対応を、`upstream_auth_requests` はログイン画面の Google ボタンに埋めた nonce を持つ。
@@ -988,6 +989,13 @@ DROP TABLE client_secrets_copy;
 
 `client_response_types` は列ではなくテーブルなので、そのテーブルが加わる前の CLI で作ったデータベースでも、`schema.sql` を実行し直せば作られる。
 行の無いクライアントは、これまでどおり `response_type=code` だけを使える。
+
+`browser_session_clients` もテーブルなので、そのテーブルが加わる前の CLI で作ったデータベースでも、`schema.sql` を実行し直せば作られる。
+新しい生成コードをデプロイする前に、`schema.sql` を実行し直す。
+ブラウザセッションを消すときは、このテーブルの行も消される。
+ブラウザセッションを消すのは、RP-Initiated Logout（`rp-initiated-logout`）のログアウトと、`prompt` に `login` か `select_account` を含む認可リクエストのログインである。
+テーブルの無いデータベースでは、ブラウザセッションの行を消した後でこの削除が失敗し、そのリクエストはエラーになる。ログアウトでは Cookie も消えない。
+ログアウトを RP に知らせる機能を有効にしていなくても、同じように失敗する。
 
 `transactions.status` は、認可リクエストがどこまで進んだかを表す。
 `/authorize` で `requested` になり、Google ボタン付きのログイン画面を出すと `upstream_pending`、ログインすると `authenticated`、認可コードを発行すると `code_issued`、そのコードをトークンに交換すると `token_issued` に進む。
@@ -1071,6 +1079,7 @@ Cloudflare では D1（`--db sql`）か、Durable Objects の上に作ったス�
 | `client_assertion_jti:<hash>` | 受け付けた private_key_jwt のクライアントアサーション（client_id と `jti` のハッシュ）。`setIfAbsent` で書き、アサーションの期限まで残す。`dpop` を有効にすると、受け付けた DPoP proof（鍵と `jti` から作ったハッシュ）も、その DPoP proof を受け付ける最後の秒まで入る |
 | `grant:<grant_id>`、`grant_*_revoked:<grant_id>` | 1 回の認可で出したコードとトークンのつながりと、失効の印 |
 | `browser_session:<session_id>`、`consent:<subject>:<client_id>` | ブラウザセッションと、ユーザーが与えた同意 |
+| `browser_session_clients:<session_id>` | ブラウザセッションでログインしたクライアントの client_id の配列。ログアウトを RP に知らせる機能を有効にしたときだけ書き込まれ、ブラウザセッションを消すときに一緒に消される。このキーが加わる前の CLI で書いたデータには無いが、無いキーは記録の無いセッションとして読まれるので、移行は要らない |
 
 `keys.ts` には、Sign in with Google のための `federated_identity:<provider>:<sub>`（Google アカウントとユーザーの対応）と、`upstream_auth_request:<transaction_id>`、`upstream_nonce:<nonce>`（Google ボタンに埋めた nonce）も載っており、OP がこれらを書くのは google-login を有効にしたときだけである。
 キーにはすべて `oidc:` が付き、リクエストから来た値（ID やサブジェクト）は URI エンコードしてから入れる。

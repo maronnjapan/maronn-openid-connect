@@ -18,27 +18,6 @@ import { decodeJwt } from '../../../test-support/token.js';
 import type { OidcProviderOptions } from '../../app.js';
 import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode.js';
 import { implicitResponseTypeHandler } from './response-type.js';
-import { sessionIdClaimOf } from '../../session.js';
-import { defineFeature, type Feature } from '../feature.js';
-/**
- * The features identifiesSessionsOf() (features/feature.ts) reads: those of
- * this app (features/enabled.ts) unless a test sets its own list. The reader
- * is replaced rather than the list: the features the list imports import
- * modules that read it (logged-in-clients.ts, the tokens of the Implicit and
- * Hybrid Flows), and a mock of the list does not reach a module loaded while
- * the list itself is loaded.
- */
-const sessionFeatures = vi.hoisted(() => ({ list: undefined as readonly Feature[] | undefined }));
-vi.mock('../feature.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../feature.js')>();
-  return {
-    ...actual,
-    identifiesSessionsOf: (features: readonly Feature[]) => actual.identifiesSessionsOf(sessionFeatures.list ?? features),
-  };
-});
-
-/** A feature that has the provider identify the browser sessions to the clients (a logout feature). */
-const identifyingSessions = defineFeature({ id: 'logout-notification', session: { identifiesSessions: true } });
 
 const NOW_SECONDS = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
 const AUTH_TIME = NOW_SECONDS - 30;
@@ -46,7 +25,7 @@ const AUTH_TIME = NOW_SECONDS - 30;
 /** Answer the stored Implicit Flow transaction of the signed-in End-User. */
 async function respond(
   responseType: 'id_token token' | 'id_token',
-  input: { options?: Partial<OidcProviderOptions>; responseMode?: AuthorizationResponseMode; scope?: string } = {},
+  input: { options?: Partial<OidcProviderOptions>; responseMode?: AuthorizationResponseMode; scope?: string; sid?: string } = {},
 ) {
   const context = await providerDependencies({ options: input.options });
   await registerTestClient(context.db);
@@ -58,6 +37,7 @@ async function respond(
     session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID },
     issuer: TEST_ISSUER,
     responseMode: input.responseMode,
+    sid: input.sid,
   });
   return { ...context, outcome };
 }
@@ -76,7 +56,6 @@ describe('implicitResponseTypeHandler', () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    sessionFeatures.list = undefined;
   });
 
   // OIDC Core 1.0 §3.2.2.1
@@ -175,25 +154,34 @@ describe('implicitResponseTypeHandler', () => {
     });
   });
 
-  // OIDC Back-Channel Logout 1.0 §2.3 / Front-Channel Logout 1.0 §3: the logout endpoint tells the clients the
-  // session logged into, with the sid of their ID Tokens.
-  describe('Logged-in clients', () => {
-    it('should record the client in the browser session and put the sid of the session into the ID Token when a feature identifies the browser sessions', async () => {
-      sessionFeatures.list = [identifyingSessions];
+  // OIDC Front-Channel Logout 1.0 §3 / Back-Channel Logout 1.0 §2.1: the issue-authorization-code step works
+  // out the sid while a feature identifies the browser sessions, and records the client in the browser session
+  // (Back-Channel Logout 1.0 §2.3) once the handler returns.
+  describe('sid', () => {
+    it('should put the sid it is handed into the ID Token', async () => {
+      const { outcome } = await respond('id_token token', { sid: 'sid-of-the-session' });
 
-      const { stores, outcome } = await respond('id_token token');
-
-      expect(await stores.browserSessionStore.listClients(SESSION_ID)).toEqual([CLIENT_ID]);
-      expect(decodeJwt(fragmentOf(outcome).params['id_token'] ?? '').payload['sid']).toBe(await sessionIdClaimOf(SESSION_ID));
+      expect(decodeJwt(fragmentOf(outcome).params['id_token'] ?? '').payload['sid']).toBe('sid-of-the-session');
     });
 
-    it('should record no client and put no sid when no feature identifies the browser sessions', async () => {
-      sessionFeatures.list = [defineFeature({ id: 'other' })];
+    it('should put no sid into the ID Token when it is handed none', async () => {
+      const { outcome } = await respond('id_token');
 
-      const { db, outcome } = await respond('id_token');
-
-      expect(db.browserSessionClients.size).toBe(0);
       expect(decodeJwt(fragmentOf(outcome).params['id_token'] ?? '').payload).not.toHaveProperty('sid');
+    });
+  });
+
+  // A test, a tool or another module may import this one before features/enabled.ts. The handler then has to be
+  // defined before the feature.ts of the flow reads it: this module must not reach features/enabled.ts, which
+  // loads that feature.ts.
+  describe('Loading', () => {
+    it('should be defined when the feature reads it, with this module loaded first', async () => {
+      vi.resetModules();
+
+      const loaded = await import('./response-type.js');
+      const { implicitFlow } = await import('./feature.js');
+
+      expect(implicitFlow.authorize?.responseTypes).toEqual([loaded.implicitResponseTypeHandler]);
     });
   });
 });

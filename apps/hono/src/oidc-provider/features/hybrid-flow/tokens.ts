@@ -40,9 +40,6 @@ import {
 } from '../implicit-flow/tokens.js';
 import { confirmationRecordOf } from '../../token-binding.js';
 import type { ProviderDependencies } from '../../dependencies.js';
-import { sessionIdClaimOf } from '../../session.js';
-import { features } from '../enabled.js';
-import { identifiesSessionsOf } from '../feature.js';
 
 /** What the Hybrid Flow issues the code and the tokens for: an authenticated, consented request. */
 export interface HybridTokensInput {
@@ -63,6 +60,13 @@ export interface HybridTokensInput {
   grantedScope: string[];
   /** The confirmation the authorization request was bound to (dpop_jkt, RFC 9449 §10), carried into the code. */
   codeConfirmation?: Readonly<Record<string, string>>;
+  /**
+   * The sid the ID Token carries (OIDC Front-Channel Logout 1.0 §3,
+   * Back-Channel Logout 1.0 §2.1); undefined: no sid. The caller works it out
+   * with idTokenSidOf() (logged-in-clients.ts), which gives one only while a
+   * feature identifies the browser sessions.
+   */
+  sid: string | undefined;
 }
 
 export interface HybridTokens {
@@ -98,7 +102,7 @@ export type IssueHybridTokensDependencies = Pick<ProviderDependencies, 'config' 
  *   このエラーは何かを保存する前に投げ、リクエストのほかのエラーと同じくクライアントへリダイレクトで返る。
  */
 export async function issueHybridTokens(deps: IssueHybridTokensDependencies, input: HybridTokensInput): Promise<HybridTokens> {
-  const { responseType, responseParams, session, grantedScope, codeConfirmation } = input;
+  const { responseType, responseParams, session, grantedScope, codeConfirmation, sid } = input;
   const config: ProviderConfig = deps.config;
   const grantId = generateRandomString(32);
   // レスポンス全体で一つの時刻を使い、認可コード、トークン、保存するレコードの `iat` と `exp` を揃える。
@@ -159,7 +163,7 @@ export async function issueHybridTokens(deps: IssueHybridTokensDependencies, inp
       accessToken,
       subject: session.subject,
       authTime: session.authTime,
-      sessionId: session.sessionId,
+      sid,
       responseParams,
       grantedScope,
       issuedAt,
@@ -188,7 +192,7 @@ export async function issueHybridTokens(deps: IssueHybridTokensDependencies, inp
  * アクセストークンも一緒に返すとき（`code id_token token`）は、`at_hash` も付ける。
  * スコープに対応するクレームは含めず、`claims` パラメータの `id_token` で要求されたクレームだけを含める（OIDC Core 1.0 §5.4、§5.5）。
  *
- * 機能のどれかがブラウザのセッションをクライアントに示すとき（`identifiesSessionsOf()`）は、`sessionId` から計算した `sid` も入れる。
+ * 入力に `sid` があれば、それも入れる（呼び出し元が `idTokenSidOf()` で決める）。
  *
  * トークンエンドポイントは、この認可コードに対して、同じ `iss` と `sub` の ID トークンを別に発行する（OIDC Core 1.0 §3.3.3.6）。
  * その ID トークンの `sid` も、認可コードに入れた同じセッション ID から計算するので、この ID トークンの `sid` と同じ値になる。
@@ -205,8 +209,8 @@ export async function issueHybridIdToken(
     accessToken: string | undefined;
     subject: string;
     authTime: number;
-    /** The OP session the sid of the ID Token identifies; undefined: no sid. */
-    sessionId: string | undefined;
+    /** The sid of the ID Token; undefined: no sid. */
+    sid: string | undefined;
     responseParams: AuthorizationResponseParams;
     grantedScope: string[];
     issuedAt: number;
@@ -214,7 +218,7 @@ export async function issueHybridIdToken(
     amr: string[] | undefined;
   },
 ): Promise<string> {
-  const { idTokenSigningKey, code, accessToken, subject, authTime, sessionId, responseParams, grantedScope, issuedAt, acr, amr } = input;
+  const { idTokenSigningKey, code, accessToken, subject, authTime, sid, responseParams, grantedScope, issuedAt, acr, amr } = input;
   const config: ProviderConfig = deps.config;
 
   // `claims` パラメータに `id_token` のメンバーがあるときだけ、ユーザーのクレームを取得する（OIDC Core 1.0 §5.5）。
@@ -246,10 +250,10 @@ export async function issueHybridIdToken(
     responseParams.claims,
   );
 
-  // ログアウトの機能のどれかが有効なら、`issue-id-token` ステップと同じく、セッションを示す `sid` を入れる（Front-Channel Logout 1.0 §3、Back-Channel Logout 1.0 §2.1）。
-  if (identifiesSessionsOf(features) && sessionId !== undefined) {
-    idTokenPayload.sid = await sessionIdClaimOf(sessionId);
-  }
+  // 呼び出し元が `sid` を渡したとき（ログアウトの機能のどれかが有効なとき）は、`issue-id-token` ステップと同じく、セッションを示す `sid` を入れる（Front-Channel Logout 1.0 §3、Back-Channel Logout 1.0 §2.1）。
+  // 利用者のクレームを入れた後に入れるので、同じ名前のクレームがあってもこの値が残る。
+  // `sid` は OP が決める値なので、この後で独自のクレームを加えるときは `sid` を上書きしない。
+  if (sid !== undefined) idTokenPayload.sid = sid;
 
   // 独自のクレームを ID トークンに加えるときは、`endpoints/token/` の `issue-id-token` ステップと同じく、ここに書く。
 

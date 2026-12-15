@@ -614,7 +614,7 @@ describe('createProviderStores', () => {
     });
 
     // OIDC Back-Channel Logout 1.0 §2.3: the OP keeps track of the clients a session logged into.
-    it('should list each client a session logged into once, in the order it logged into them', async () => {
+    it('should list each client a session logged into once, in the order of their client ids', async () => {
       await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW });
 
       await stores.browserSessionStore.addClient('session-1', 'rp-z');
@@ -622,7 +622,7 @@ describe('createProviderStores', () => {
       await stores.browserSessionStore.addClient('session-1', 'rp-z');
       await stores.browserSessionStore.addClient('session-1', 'rp-m');
 
-      expect(await stores.browserSessionStore.listClients('session-1')).toEqual(['rp-z', 'rp-a', 'rp-m']);
+      expect(await stores.browserSessionStore.listClients('session-1')).toEqual(['rp-a', 'rp-m', 'rp-z']);
     });
 
     it('should list no client for a session that recorded none, and keep the clients of each session apart', async () => {
@@ -646,14 +646,14 @@ describe('createProviderStores', () => {
       expect(await stores.browserSessionStore.listClients('session-2')).toEqual(['rp-1']);
     });
 
-    it('should keep a row per client of a session, numbered in the order the session logged into them', async () => {
+    it('should keep one row per client of a session', async () => {
       await stores.browserSessionStore.addClient('session-1', 'rp-2');
       await stores.browserSessionStore.addClient('session-1', 'rp-1');
       await stores.browserSessionStore.addClient('session-1', 'rp-2');
 
-      expect(await rows('SELECT session_id, client_id, seq FROM browser_session_clients ORDER BY seq')).toEqual([
-        { session_id: 'session-1', client_id: 'rp-2', seq: 1 },
-        { session_id: 'session-1', client_id: 'rp-1', seq: 2 },
+      expect(await rows('SELECT session_id, client_id FROM browser_session_clients ORDER BY client_id')).toEqual([
+        { session_id: 'session-1', client_id: 'rp-1' },
+        { session_id: 'session-1', client_id: 'rp-2' },
       ]);
     });
   });

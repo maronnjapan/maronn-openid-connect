@@ -463,27 +463,24 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
       });
       return row ? { subject: row.subject, authTime: Number(row.auth_time) } : undefined;
     },
-    // `seq` には、そのセッションの記録の最大の `seq` に 1 を足した値を入れ、記録した順を残す。
-    // 記録済みのクライアントは `ON CONFLICT DO NOTHING` で飛ばし、最初の順を保つ。
-    // 二つの値を `CAST` するのは、PostgreSQL が `SELECT` の中のプレースホルダーの型を決められるようにするためである。
+    // 記録済みのクライアントは `ON CONFLICT DO NOTHING` で飛ばす（同意のスコープと同じ）。
     async addClient(sessionId, clientId) {
       await db.run({
-        sql:
-          'INSERT INTO browser_session_clients (session_id, client_id, seq) ' +
-          'SELECT CAST(? AS TEXT), CAST(? AS TEXT), COALESCE(MAX(seq), 0) + 1 FROM browser_session_clients ' +
-          'WHERE session_id = ? ON CONFLICT DO NOTHING',
-        params: [sessionId, clientId, sessionId],
+        sql: 'INSERT INTO browser_session_clients (session_id, client_id) VALUES (?, ?) ON CONFLICT DO NOTHING',
+        params: [sessionId, clientId],
       });
     },
+    // 記録した順は持たないので、クライアント ID の順に返す。
     async listClients(sessionId) {
       const rows = await db.all<{ client_id: string }>({
-        sql: 'SELECT client_id FROM browser_session_clients WHERE session_id = ? ORDER BY seq, client_id',
+        sql: 'SELECT client_id FROM browser_session_clients WHERE session_id = ? ORDER BY client_id',
         params: [sessionId],
       });
       return rows.map((row) => row.client_id);
     },
     // セッションを先に消す。
-    // 二つ目の文だけが失敗しても、セッションはもうないので、ログアウトは効く。
+    // 二つ目の文だけが失敗したときは、セッションはもう消えているが、エラーは呼び出し元へ投げられ、リクエストは失敗する。
+    // `browser_session_clients` が無い古いデータベースでは、この文が失敗する。`schema.sql` を実行し直すと作られる。
     async delete(sessionId) {
       await db.run({ sql: 'DELETE FROM browser_sessions WHERE session_id = ?', params: [sessionId] });
       await db.run({ sql: 'DELETE FROM browser_session_clients WHERE session_id = ?', params: [sessionId] });

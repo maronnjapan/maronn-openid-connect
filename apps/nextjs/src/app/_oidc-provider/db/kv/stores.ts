@@ -544,7 +544,7 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
       return (await read<BrowserSessionClientsRecord>(keys.browserSessionClients(sessionId))) ?? [];
     },
     // セッションを先に消す。
-    // 二つ目の削除だけが失敗しても、セッションはもうないので、ログアウトは効く。
+    // 二つ目の削除だけが失敗したときは、セッションはもう消えているが、エラーは呼び出し元へ投げられ、リクエストは失敗する。
     async delete(sessionId) {
       await db.delete(keys.browserSession(sessionId));
       await db.delete(keys.browserSessionClients(sessionId));

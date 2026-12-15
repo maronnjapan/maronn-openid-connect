@@ -13,7 +13,6 @@ import {
 } from '@maronn-openid-connect/core';
 import type { AuthorizationResponseTypeHandler } from '../../endpoints/authorize/response-type.js';
 import { contribute } from '../../endpoints/step.js';
-import { recordLoggedInClient } from '../../logged-in-clients.js';
 import { implicitResponseModeOf } from './response-mode.js';
 import { issueImplicitTokens } from './tokens.js';
 
@@ -32,7 +31,7 @@ export const contribution = contribute({
 
 export const implicitResponseTypeHandler: AuthorizationResponseTypeHandler = {
   names: IMPLICIT_RESPONSE_TYPES,
-  async respond(deps, { transactionId, transaction, session, issuer, responseMode }) {
+  async respond(deps, { transactionId, transaction, session, issuer, responseMode, sid }) {
     const transactionStore = deps.transactionStore;
     const consentResolver = deps.consentResolver;
 
@@ -49,12 +48,12 @@ export const implicitResponseTypeHandler: AuthorizationResponseTypeHandler = {
       responseParams,
       session,
       grantedScope,
+      sid,
     });
-    // Withdrawing the consent revokes the access token of this grant.
+    // Withdrawing the consent revokes the access token of this grant. The
+    // issue-authorization-code step records the client in the browser session
+    // once this returns (OIDC Back-Channel Logout 1.0 §2.3).
     await consentResolver?.recordGrant?.(session.subject, transaction.clientId, grantId);
-    // The logout endpoint tells the clients of the session when it ends it
-    // (OIDC Back-Channel Logout 1.0 §2.3).
-    await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
 
     const mode = implicitResponseModeOf(responseMode, issuer);
     return { kind: 'authorization_response', response: await mode.respond(transaction.redirectUri, parameters) };

@@ -5,7 +5,7 @@ import {
   createAuthorizationCode,
 } from '@maronn-openid-connect/core';
 import type { ProviderDependencies } from '../../../dependencies.js';
-import { recordLoggedInClient } from '../../../logged-in-clients.js';
+import { idTokenSidOf, recordLoggedInClient } from '../../../logged-in-clients.js';
 import { confirmationRecordOf } from '../../../token-binding.js';
 import { type AuthorizationOutcome, buildSuccessResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
@@ -37,6 +37,7 @@ export const meta = step({
  * 機能のどれかがブラウザのセッションをクライアントに示すときは、セッションにクライアントを記録する（`recordLoggedInClient()`）。
  *
  * レスポンスタイプに応答する機能（インプリシットフローの `id_token` など）があれば、ここでは認可コードを発行せず、その機能のハンドラの結果を返す。
+ * そのときは、ID トークンに入れる `sid`（`idTokenSidOf()`）をハンドラに渡し、ハンドラが結果を返した後で、セッションにクライアントを記録する。
  *
  * `transaction.scope` は、認可リクエストの検証で `applyOfflineAccessPolicy()` を通した後の値である。
  * `offline_access` を残すかどうか（OIDC Core 1.0 §11 の `prompt=consent` と、クライアント登録の `grant_types` に `refresh_token` があるか）はそこで判定済みなので、ここではスコープを絞り直さない。
@@ -61,8 +62,14 @@ export async function issueAuthorizationCodeResponse(
 
   // 機能が応答するレスポンスタイプ（インプリシットフローの `id_token` や `id_token token` など、OIDC Core 1.0 §3.2）なら、その機能のハンドラの結果を返す。
   // ハンドラは、その機能の `feature.ts` の `authorize.responseTypes` に登録したものである。
+  // 有効な機能の一覧はハンドラでは読まないので、ID トークンの `sid` はここで決めて渡す。
+  // ハンドラは発行できないときに投げるので、結果が返ればクライアントにグラントを渡している。そこでセッションにクライアントを記録する（Back-Channel Logout 1.0 §2.3）。
   const responseType = responseTypeHandlerOf(transaction.responseType);
-  if (responseType) return responseType.respond(deps, input);
+  if (responseType) {
+    const outcome = await responseType.respond(deps, { ...input, sid: await idTokenSidOf(session.sessionId) });
+    await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
+    return outcome;
+  }
 
   const transactionStore = deps.transactionStore;
   const authCodeStore = deps.authCodeStore;

@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
-// Import the provider's module first, as the app does: it loads
-// features/enabled.ts, which loads the Implicit Flow. The Implicit Flow reads
-// features/enabled.ts back (the sid and the logged-in clients), so loading it
-// first would define the feature before its handler.
-import { responseTypeHandlerOf, supportedResponseTypes } from './response-type.js';
 import { implicitResponseTypeHandler } from '../../features/implicit-flow/response-type.js';
+import { responseTypeHandlerOf, supportedResponseTypes } from './response-type.js';
 
 describe('supportedResponseTypes', () => {
   // OIDC Discovery 1.0 §3: code, then the response types of the enabled features.

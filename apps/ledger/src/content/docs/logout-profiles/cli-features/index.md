@@ -1,9 +1,9 @@
 ---
 title: "CLI で選べるログアウトの機能を分ける"
 description: Session Management、Front-Channel Logout、Back-Channel Logout を、rp-initiated-logout を前提にする 3 つの実験的な機能として CLI の registry と features/enabled.ts に足し、ID Token の sid とログインしたクライアントの記録を base に置いて、機能とは Feature の session フックでつなぎ、サンプルとドキュメントを合わせた実装。
-status: implemented
+status: discussing
 focus: [ discovery, check, frontchannel, backchannel ]
-prs: [320]
+prs: [ 320 ]
 ---
 
 ## このページを読む目的
@@ -440,7 +440,7 @@ registry に並べる順、共通の部分を base に置いてフックでつ�
 
 ## 合意
 
-人の確認はまだです。
+- 2026-12-15：気になる点が返された。ログアウトの機能をわざわざ experimental に設定する意義が分からない。普通に全部、apps の features に含めればよいのではないか。
 
 ## 経緯
 

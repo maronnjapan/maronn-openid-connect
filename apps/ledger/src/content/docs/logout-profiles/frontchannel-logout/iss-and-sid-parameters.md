@@ -1,11 +1,21 @@
 ---
 title: "iframe の URI に付ける iss と sid"
 description: フロントチャネルのログアウトで RP のログアウトの URI を iframe に開くときに、OP が iss と sid のクエリパラメーターを付けるか、どのクライアントに付けるかを決めるケース。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - OIDC Front-Channel Logout 1.0 §2
 focus: [ frontchannel ]
+tests:
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uris.test.ts › frontchannelLogoutUrisOf › should add iss and sid and keep the registered query for a client that %s'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should return the logout URIs of the clients of the ended session, with iss and sid'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should answer the logout endpoint with a page that opens the logout URI of the client of the session with iss and sid'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should answer the logged-out page with the iframe when the logout has no redirect target'
+  - 'packages/experimental/src/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should add both iss and sid and keep the registered query'
+  - 'packages/experimental/src/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should return the registered URI unchanged without iss and sid'
+  - 'packages/experimental/src/frontchannel-logout/logout-uri.test.ts › buildFrontChannelLogoutUri › iss and sid › should refuse to add only one of iss and sid'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/logout-uris.test.ts › frontchannelLogoutUrisOf › should add iss and sid and keep the registered query for a client that %s'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should return the logout URIs of the clients of the ended session, with iss and sid'
 conformance:
   - oidcc-frontchannel-rp-initiated-logout
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
@@ -13,21 +23,22 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 ## このページを読む目的
 
-RP のログアウトの URI を iframe に開くときに、`iss` と `sid` のクエリパラメーターを付けるかを決めるためのページです。
+RP のログアウトの URI を iframe に開くときに、`iss` と `sid` のクエリパラメーターを付けるかを決めたページです。
 仕様は、付けるかどうかを OP に任せ、付けるなら両方を付けることを求めています。
-3 つの案を比べたので、どれにするかを選んでください。
-選んだ案は、親の実装方針 [フロントチャネルでログアウトを知らせる](../) の `frontchannelLogoutUrisOf()` が `buildFrontChannelLogoutUri()` に渡す値と、ケース [フロントチャネルの discovery の値](../frontchannel-discovery/) が決める `frontchannel_logout_session_supported` の値になります。
+3 つの案を比べ、人が選んだ案 A のとおりに実装しました。
+選んだ案は、親の実装方針 [フロントチャネルでログアウトを知らせる](../) の `frontchannelLogoutUrisOf()` が `buildFrontChannelLogoutUri()` に渡す値と、ケース [フロントチャネルの discovery の値](../frontchannel-discovery/) が決める `frontchannel_logout_session_supported` の値になっています。
 
 ## 判断してほしいこと
 
-- 「比べた案」の案 A、案 B、案 C のどれにするか。
-- 案に無い形がよければ、その形。
+このケースは、2026-12-15 に会話で問い 8 として尋ね、人が案 A を選びました。
+`frontchannel_logout_session_required` の値によらず、どのクライアントの URI にも `iss` と `sid` の両方を付ける案で、そのとおりに実装しました。
+会話で示したのは案 A で、案 B と案 C は、比べるためにこの記録で足した案です。
+このケースで、人に判断してほしいことは残っていません。
 
-この問いは、2026-12-15 に会話で問い 8 として尋ねました。
-答えはまだです。
-答えを待つ間は、このケースと、`frontchannelLogoutUrisOf()` を実装しません。
-会話で示したのは案 A で、付けるかどうかを OP が選べることと、付けるなら両方を付けることも、そこで伝えました。
-案 B と案 C は、比べるためにこの記録で足した案です。
+実装を読むときは、次の点を確かめられます。
+
+- `frontchannel_logout_session_required` は、動的クライアント登録で受け付けて登録の応答で返しますが、OP の振る舞いには使いません。
+- 付ける `sid` が、同じセッションで発行した ID Token の `sid` と同じ値であること。`offline_access` の refresh token で出し直す ID Token には `sid` が入らないことは、[offline の refresh token で出す ID Token の sid](../../session-id/offline-refresh-sid/) で人が選びました。
 
 ## いま見ているところ
 
@@ -36,6 +47,7 @@ RP のログアウトの URI を iframe に開くときに、`iss` と `sid` の
 この関数は、セッションにログインしたクライアントの `frontchannel_logout_uri` を読み、`packages/experimental` の `buildFrontChannelLogoutUri()` で、iframe で開く URI にします。
 `buildFrontChannelLogoutUri()` は、`issuer` と `sessionId` を渡せば、登録されたクエリを残したまま `iss` と `sid` を足します。
 どちらも渡さなければ登録された URI をそのまま返し、片方だけを渡すと `TypeError` を投げます。
+`frontchannelLogoutUrisOf()` は、`issuer` に設定の `issuer` を、`sessionId` に base の `endBrowserSession()` が渡す `sid` を、いつも渡します。
 
 どのクライアントの URI を、どの画面で、いつ開くかは、[ログアウトの画面で、RP のログアウトの URI を iframe で開く](../logout-iframes/) が決めます。
 `sid` の値の作り方は、問い 4 のケース [sid の作り方](../../session-id/sid-derivation/) が決めます。
@@ -43,16 +55,17 @@ RP のログアウトの URI を iframe に開くときに、`iss` と `sid` の
 
 ## したこと
 
-まだ合意していないので、実装していません。
-次の提案（比べた案の案 A）を載せています。
+人が選んだ案 A を、次のとおり実装しました。
 
 iframe で開く URI には、クライアントが `frontchannel_logout_session_required` を登録したかどうかによらず、いつも `iss` と `sid` の両方を付けます。
 
 - `iss` は、OP の Issuer Identifier（設定の `issuer`）です。ID Token の `iss` と同じ値です。
-- `sid` は、終えたセッションのセッション ID から `sessionIdClaimOf()` で計算した値です。同じセッションで発行した ID Token の `sid` と同じ値になります。
+- `sid` は、終えたセッションのセッション ID から、base の `endBrowserSession()` が `sessionIdClaimOf()` で計算し、`session.ended` に渡した値です。同じセッションで発行した ID Token の `sid` と同じ値になります。
 - 登録された URI にクエリがあれば、それを残したまま、後ろに `iss` と `sid` を足します。値は `URL` の `searchParams` でエンコードします。
 
-`frontchannel_logout_session_required` は、動的クライアント登録で受け付けて登録しますが（[ログアウトのメタデータをクライアントに持たせる](../../logout-client-metadata/)）、案 A では OP の振る舞いに使いません。
+`frontchannel_logout_session_required` は、動的クライアント登録で受け付けて登録しますが（[ログアウトのメタデータをクライアントに持たせる](../../logout-client-metadata/)）、OP の振る舞いには使いません。
+設定やデータベースで登録するクライアントの `frontchannelLogoutSessionRequired` も、どの処理も読みません。
+ディスカバリの `frontchannel_logout_session_supported` は `true` です。
 
 ## 根拠
 
@@ -111,7 +124,7 @@ iframe で開く URI には、クライアントが `frontchannel_logout_session
 
 **この条文から決まること**：RP は、`iss` と `sid` を、そのセッションで受け取った ID Token の `iss` と `sid` の Claim と比べ、一致しなければログアウトの要求を無視してよいとされています。
 そのため、付けるなら、`iss` には ID Token と同じ Issuer Identifier を、`sid` には同じセッションの ID Token と同じ値を入れます。
-`frontchannelLogoutUrisOf()` は、ID Token に `sid` を入れる 3 か所と同じ `sessionIdClaimOf()` を、同じセッション ID で呼びます。
+`frontchannelLogoutUrisOf()` が使う `sid` は、`endBrowserSession()` が `sessionIdClaimOf()` で計算した値で、ID Token に `sid` を入れる場所も、同じ関数を同じセッション ID で呼びます。
 
 **なぜこの条文を引くか**：登録された URI にクエリがあるときに、`iss` と `sid` をどう足すかを確かめます。
 ログアウトの URI の形を定める、§2 の段落にあります。
@@ -153,22 +166,24 @@ iframe で開く URI には、クライアントが `frontchannel_logout_session
 ## 比べた案
 
 - **案 A（推奨）**：`frontchannel_logout_session_required` の値によらず、どのクライアントにも `iss` と `sid` を付ける。RP は、登録の値にかかわらず、どのセッションのログアウトかを URI から知れる。OP は `frontchannel_logout_session_required` を読まずに済み、読む関数も要らない。`frontchannel_logout_session_supported` を `true` にでき、Front-Channel OP の認定の検査（ディスカバリの検査と、ログアウトの要求の `iss` と `sid` の検査）に通る。その代わり、`iss` と `sid` を求めなかった RP にも、この 2 つのパラメータが届く。届く `sid` は、同じ RP が ID Token で受け取っている値と同じである。
-- **案 B**：`frontchannel_logout_session_required` を `true` で登録したクライアントにだけ付け、ほかのクライアントでは登録された URI をそのまま開く。RP が求めた形のとおりに開ける。認定の計画のクライアントは `true` を登録するので（手元の計画が設定する静的なクライアントも、Suite が動的に登録するクライアントも）、認定の検査にも通る。その代わり、OP は `frontchannel_logout_session_required` を読む関数を足すことになる。[ログアウトのメタデータをクライアントに持たせる](../../logout-client-metadata/) は、この案のときにその関数を足すと書いている。登録しなかった RP は、どのセッションのログアウトかを URI から知れない。
+- **案 B**：`frontchannel_logout_session_required` を `true` で登録したクライアントにだけ付け、ほかのクライアントでは登録された URI をそのまま開く。RP が求めた形のとおりに開ける。認定の計画のクライアントは `true` を登録するので（手元の計画が設定する静的なクライアントも、Suite が動的に登録するクライアントも）、認定の検査にも通る。その代わり、OP は `frontchannel_logout_session_required` を読む関数を足すことになる。登録しなかった RP は、どのセッションのログアウトかを URI から知れない。
 - **案 C**：`iss` と `sid` を付けず、ディスカバリの `frontchannel_logout_session_supported` を `false` にする（または載せない）。OP は URI に `sid` を入れずに済む。その代わり、RP はどのセッションのログアウトかを知れず、`frontchannel_logout_session_required` を `true` で登録した RP の求めにも応えられない。認定の計画は、`frontchannel_logout_session_supported` が `true` であることと、ログアウトの要求に `iss` と `sid` があることを FAILURE で検査するので、Front-Channel OP の認定を取れない。
 
 ## 確かめ方
 
-`buildFrontChannelLogoutUri()` のテストは、すでにあります。
-`packages/experimental/src/frontchannel-logout/logout-uri.test.ts` が、`iss` と `sid` を渡すと登録されたクエリを残したまま両方を足すこと、どちらも渡さないと登録された URI をそのまま返すこと、片方だけを渡すと `TypeError` を投げることを確かめています。
+先頭の `tests` 欄に挙げたテストで確かめています。
 
-OP のテストは、実装するときに書く予定です。
+- `frontchannel-logout/logout-uris.test.ts` の `frontchannelLogoutUrisOf`：`frontchannel_logout_session_required` を `true` で登録したクライアント、`false` で登録したクライアント、登録しなかったクライアントのどれにも、登録されたクエリ（`tenant=a`）を残したまま、`iss` に設定の `issuer` を、`sid` に渡した `sid` を足すことを確かめます。Hono と Next.js の両方にあります。
+- `frontchannel-logout/feature.test.ts` の `frontchannelLogout`：`session.ended` のフックが、`endBrowserSession()` と同じ形の入力から、`iss` と `sid` を足した URI を返すことを確かめます（Hono と Next.js）。Hono では、ログアウトのエンドポイントにリクエストを送り、画面の iframe の URI の `sid` が、そのセッションのセッション ID から `sessionIdClaimOf()` で計算した値（同じセッションの ID Token の `sid`）と同じであることも確かめます。
+- `packages/experimental/src/frontchannel-logout/logout-uri.test.ts` の `buildFrontChannelLogoutUri`：`iss` と `sid` を渡すと登録されたクエリを残したまま両方を足すこと、どちらも渡さないと登録された URI をそのまま返すこと、片方だけを渡すと `TypeError` を投げることを確かめます。
 
-- `apps/hono/src/oidc-provider/features/frontchannel-logout/logout-uris.test.ts`（新しいファイル）：`frontchannelLogoutUrisOf()` が返す URI の `iss` が設定の `issuer` で、`sid` が同じセッション ID から `sessionIdClaimOf()` で計算した値と同じであること、登録されたクエリが残ることを確かめます。案 A のときは、`frontchannel_logout_session_required` を `false` で登録したクライアントと、登録しなかったクライアントにも付くことを確かめます。案 B なら、その 2 つのクライアントには付かないことを確かめます。
-- Next.js の `apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/logout-uris.test.ts` にも、同じテストを置きます。
+この記録を書くときに、これらのテストを走らせ、通ることを確かめました。
 
 OIDF Conformance Suite では、次のモジュールで確かめます。
 
 - `oidcc-frontchannel-rp-initiated-logout`：Suite が受けたフロントチャネルのログアウトの要求に、`iss` があり、ディスカバリの `issuer` と同じであること（FAILURE）と、`sid` があり、ログインで受け取った ID Token の `sid` と同じであること（FAILURE）を確かめます。クエリに `iss` と `sid` のほかのパラメータがないことも確かめます（WARNING）。Suite が登録する `frontchannel_logout_uri` はクエリを持たないので、登録されたクエリを残すことは、このモジュールでは確かめられません。
+
+このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
 
 ## 合意
 
@@ -176,4 +191,4 @@ OIDF Conformance Suite では、次のモジュールで確かめます。
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

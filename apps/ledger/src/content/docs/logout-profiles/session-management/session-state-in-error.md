@@ -1,56 +1,68 @@
 ---
 title: "エラーの応答の session_state"
-description: session-management の機能を有効にした OP が、redirect_uri へ返すエラーの認可レスポンスにも session_state を付けるかを決めるケース。
-status: agreed
+description: session-management の機能を有効にした OP が、redirect_uri へ返すエラーの認可レスポンスには session_state を付けないと決めたケース。
+status: implemented
 assessment: needs-choice
 specs:
   - OIDC Session Management 1.0 §2
   - OIDC Session Management 1.0 §3.2
 focus: [ response ]
+tests:
+  - 'apps/hono/src/oidc-provider/endpoints/authorize/pipeline.test.ts › processAuthorizationRequest › prompt=none › should answer consent_required without session_state and without the browser state cookie for an active session without consent'
+  - 'apps/hono/src/oidc-provider/endpoints/authorize/pipeline.test.ts › processAuthorizationRequest › prompt=none › should redirect login_required and keep no transaction when no session is active'
+  - 'apps/hono/src/oidc-provider/endpoints/consent/pipeline.test.ts › submitConsent › should answer access_denied to the client when the End-User denies'
+  - 'apps/hono/src/oidc-provider/endpoints/consent/pipeline.test.ts › submitConsent › Implicit Flow › should answer access_denied in the fragment when the End-User denies'
+  - 'apps/hono/src/oidc-provider/endpoints/consent/pipeline.test.ts › submitConsent › Hybrid Flow › should answer access_denied in the fragment when the End-User denies'
+  - 'apps/hono/src/oidc-provider/features/implicit-flow/steps/issue-implicit-response.test.ts › issueImplicitConsentResponse › Extras of the features › should add nothing to an error response'
+  - 'apps/hono/src/oidc-provider/features/hybrid-flow/steps/issue-hybrid-response.test.ts › issueHybridConsentResponse › Extras of the features › should add nothing to an error response'
+  - 'apps/hono/src/oidc-provider/session-response.test.ts › sessionResponseExtrasOf › should add nothing and ask no feature for a response without a browser session'
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
 
-エラーの認可レスポンスにも `session_state` を付けるかを決めるためのページです。
+エラーの認可レスポンスにも `session_state` を付けるかを決めたページです。
 前のケース [成功の応答に session_state を付ける](./session-state-in-response/) は、成功の応答に付けることを、仕様どおりと見立てました。
 エラーの応答に付けることは、仕様が SHOULD で求めていて、付けない道も残っています。
-2 つの案を比べたので、どちらにするかを選んでください。
-読んだ後は、ブラウザ状態の置き場所を選ぶ [OP のブラウザ状態の置き場所](./browser-state-cookie/) へ進んでください。
+2 つの案を比べ、人が選んだ案 A のとおりに、エラーの応答には付けないように実装しました。
+読むと、エラーの応答を組み立てるどの場所が `session_state` を付けないかと、それを確かめたテストが分かります。
+読んだ後は、ブラウザ状態の置き場所を選んだ [OP のブラウザ状態の置き場所](./browser-state-cookie/) へ進んでください。
 
 ## 判断してほしいこと
 
-- 「比べた案」の案 A と案 B のどちらにするか。
+このケースは、2026-12-15 に会話で問い 9 の後半として、案 A を推して尋ねました。
+同じ日に問い 9 の前半（[OP のブラウザ状態の置き場所](./browser-state-cookie/)）の案を出し直したときも、この後半の推す案は変えず、人が案 A を選びました。
+その案 A のとおりに実装しました。
+読み返して、「したこと」の実装が、合意したときの理解と合っているかを確かめてください。
 
-2026-12-15 に、会話で問い 9 の後半として、案 A を推して尋ねました。
-同じ日に問い 9 の前半（[OP のブラウザ状態の置き場所](./browser-state-cookie/)）の案を出し直したときも、この後半の推す案は変えていません。
-答えはまだです。
+合意の前のこの記録は、インプリシットフローとハイブリッドフローに、ほかにエラーの応答を組み立てる場所があるかを、すべては確かめていませんでした。
+実装のときに確かめた結果を「いま見ているところ」に足したので、漏れが無いかを見てください。
 
 ## いま見ているところ
 
 図の「認可レスポンスを返す」の箱のうち、redirect_uri へ返すエラーの応答です。
-親の実装方針では、`session.authorizationResponse` のフックを読む `authorizationResponseExtrasOf()` を、成功の認可レスポンスを組み立てる場所からだけ呼ぶ計画です。
+親の実装方針では、`session.authorizationResponse` のフックを、`session-response.ts` の `sessionResponseExtrasOf()` を通して、成功の認可レスポンスを組み立てる場所からだけ呼びます。
 エラーの応答を組み立てる場所からは呼びません。
-このケースは、その「呼ばない」を選ぶところです。
+このケースは、その「呼ばない」を選んだところです。
 
-エラーの認可レスポンスは、認可エンドポイントでは `buildErrorResponse()`（`endpoints/authorize/outcome.ts`）で組み立てます。
-この関数を呼ぶのは、`respond-error.ts`、`authenticate-silently.ts`、`validate-prompt-combination.ts`、`verify-id-token-hint.ts` の 4 つのステップです。
-同意の画面でエンドユーザーが拒んだときは、`deny-authorization.ts` が `buildConsentRedirect()` で `access_denied` の応答を組み立てます。
-同じ `buildConsentRedirect()` は、同意の後の成功の応答にも使われるので、親の実装方針では、関数の中ではなく、成功の応答を返す呼び出し元でフックを読みます。
-インプリシットフローとハイブリッドフローに、ほかにエラーの応答を組み立てる場所があるかは、すべては確かめていません。
+エラーの認可レスポンスを組み立てる場所と、そこで `session_state` が付かない理由は、次のとおりです。
+
+- 認可エンドポイント：`buildErrorResponse()`（`endpoints/authorize/outcome.ts`）で組み立てます。この関数を呼ぶのは、`respond-error.ts`、`authenticate-silently.ts`、`validate-prompt-combination.ts`、`verify-id-token-hint.ts` の 4 つのステップで、どれも機能のフックを呼びません。
+- 認可エンドポイントで、インプリシットフローとハイブリッドフローのハンドラが発行に失敗したとき：`issue-authorization-code.ts` は、ハンドラを呼ぶ前に `sessionResponseExtrasOf()` で足すものを計算して渡します。ハンドラは発行できないときに投げ、足すものを使いません。投げた誤りは、`respond-error.ts` のステップが受け取り、`buildErrorResponse()` で応答します。
+- 同意の画面でエンドユーザーが拒んだとき：`deny-authorization.ts` が `buildConsentRedirect()` で `access_denied` の応答を組み立てます。成功の応答は、同意の後に `buildApprovedConsentRedirect()` が、フックを読んでから `buildConsentRedirect()` に渡します。`buildConsentRedirect()` は、受け取ったものだけを付けます。
+- 同意の後に、インプリシットフローとハイブリッドフローがトークンを発行できなかったとき：`issue-implicit-response.ts` と `issue-hybrid-response.ts` は、`AuthorizationError` を受けたら、フックを呼ぶ前にエラーの応答を返します。
 
 ## したこと
 
-まだ合意していません。
-推す案 A を、提案として書きます。
+人が選んだ案 A を、次のとおり実装しました。
 
-`session_state` は、成功の認可レスポンスにだけ付けます。
+`session_state` は、成功の認可レスポンスにだけ付けました。
 redirect_uri へ返すエラーの応答（`login_required`、`consent_required`、`access_denied` など）には付けず、ブラウザ状態の Cookie も置きません。
 エラーの応答は、機能を有効にしない OP と同じです。
 
 ## 根拠
 
-実装するのは、`session.authorizationResponse` のフックを、どの応答を組み立てる場所から呼ぶかです。
+実装したのは、`session.authorizationResponse` のフックを、どの応答を組み立てる場所から呼ぶかです。
 これを決めるには、仕様が、エラーの応答への `session_state` をどの強さで求めていて、返すなら何が要るかを確かめる必要がありました。
 
 **なぜこの条文を引くか**：§2 が、成功の応答とエラーの応答のそれぞれに、`session_state` を返す強さを書いています。
@@ -96,10 +108,12 @@ redirect_uri へ返すエラーの応答（`login_required`、`consent_required`
 
 ## 確かめ方
 
-テストは、実装するときに書く予定です。
+次のテストで、session-management の機能を有効にした OP のエラーの応答に、`session_state` もブラウザ状態の Cookie も付かないことを確かめています。
 
-- 案 A：認可エンドポイントのエラーの応答のテスト（`respond-error.test.ts` など）と同意の拒否のテスト（`deny-authorization.test.ts`）に、機能を有効にしても `session_state` が付かず、ブラウザ状態の Cookie も無いことを確かめるテストを足します。
-- 案 B：同じテストで、エラーの応答に `session_state` が付くことと、2 回のリクエストで値が違うことを確かめます。
+- `apps/hono/src/oidc-provider/endpoints/authorize/pipeline.test.ts` の `prompt=none` の 2 つのテスト：セッションはあるが同意が無いときの `consent_required` と、セッションが無いときの `login_required` の応答が、`error`、`error_description`、`state`、`iss` だけを持つことを確かめます。`consent_required` のテストは、結果に Cookie が無いことも確かめます。
+- `apps/hono/src/oidc-provider/endpoints/consent/pipeline.test.ts` の、エンドユーザーが拒んだときの 3 つのテスト：認可コードフロー、インプリシットフロー、ハイブリッドフローのそれぞれで、`access_denied` の応答の URL がそのまま一致し、Cookie がトランザクションの Cookie を消すものだけであることを確かめます。
+- `issue-implicit-response.test.ts` と `issue-hybrid-response.test.ts` の「should add nothing to an error response」：トークンを発行できなかったときの応答に `session_state` が無く、機能のフックが呼ばれないことを確かめます。
+- `apps/hono/src/oidc-provider/session-response.test.ts` の「should add nothing and ask no feature for a response without a browser session」：ブラウザのセッションが無い応答には、何も足さず、機能も呼ばないことを確かめます。
 
 OIDF Conformance Suite には、このケースを確かめるモジュールはありません。
 Suite は、エラーの認可レスポンスに `session_state` があっても、想定外のパラメーターとは扱いません（`CheckForUnexpectedParametersInErrorResponseFromAuthorizationEndpoint`）。
@@ -111,4 +125,4 @@ Session OP の認定計画の 2 つのモジュールは、エラーの応答を
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

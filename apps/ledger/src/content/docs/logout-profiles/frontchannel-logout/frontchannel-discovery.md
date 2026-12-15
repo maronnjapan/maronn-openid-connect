@@ -1,12 +1,20 @@
 ---
 title: "フロントチャネルの discovery の値"
 description: frontchannel-logout の機能を有効にした OP が、ディスカバリの文書の frontchannel_logout_supported、frontchannel_logout_session_supported、claims_supported に何を載せるかを決めるケース。
-status: proposed
+status: implemented
 assessment: spec-defined
 specs:
   - OIDC Front-Channel Logout 1.0 §3
   - OIDC Discovery 1.0 §3
-focus: [discovery]
+focus: [ discovery ]
+tests:
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should advertise front-channel logout with iss and sid, and add sid to the claims of the provider'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should have the provider identify the browser sessions to the clients'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should be the frontchannel-logout feature, with discovery and the session hooks only'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should advertise front-channel logout with iss and sid, and add sid to the claims of the provider'
+  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryApp › should answer the metadata of the provider and its enabled features on the configured issuer'
+  - 'apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.test.ts › buildDiscoveryMetadata › Supported values › should merge the claims the features advertise after those of the provider'
+  - 'apps/hono/src/oidc-provider/features/feature.test.ts › discoveryOf › should merge an array member into the advertised array, each value once in order'
 conformance:
   - oidcc-frontchannel-logout-discovery-endpoint-verification
 ---
@@ -20,21 +28,29 @@ conformance:
 
 ## 判断してほしいこと
 
-このケースは、仕様どおりと見立てたので、人の合意を待たずに実装します。
-ただし、`frontchannel-logout` の機能を足すかは問い 1 の答えを、`frontchannel_logout_session_supported` の値は問い 8 の答えを待っているので、実装はその答えの後にします。
+このケースは、仕様どおりと見立てたので、合意を待たずに実装しました。
 人の確認はまだです。
-条文の読み方が合っているかを、次の点で確かめてください。
+次の点を確かめてください。
 
-- 機能を有効にした OP が、`frontchannel_logout_supported` を `true` で載せること。
-- `frontchannel_logout_session_supported` は、仕様が SHOULD で載せることを求めるメタデータで、`iss` と `sid` を付ける OP は `true` にすること。値は、問い 8 のケース [iframe の URI に付ける iss と sid](../iss-and-sid-parameters/) の答えで決まり、推す案 A と案 B では `true`、案 C では `false` です。
-- `claims_supported` に `sid` を足すこと。OIDC Discovery 1.0 は `claims_supported` を RECOMMENDED にしていて、この OP はすでに載せているので、ID Token に入れる `sid` も並べます。
+- 機能を有効にした OP が、`frontchannel_logout_supported` を `true` で載せることでよいか。
+- `frontchannel_logout_session_supported` を `true` で載せることでよいか。値は、問い 8 のケース [iframe の URI に付ける iss と sid](../iss-and-sid-parameters/) で人が選んだ案 A のとおり、OP がどのクライアントの URI にも `iss` と `sid` を付けることに合わせました。
+- `claims_supported` に `sid` を足すことでよいか。OIDC Discovery 1.0 は `claims_supported` を載せることを勧めていて、この OP はすでに載せているので、ID Token に入れる `sid` も並べました。
+- 機能を有効にしない OP では、どの値も載せず、文書を今のままにすることでよいか。
+- これらについて、仕様が決めていて選ぶ余地がない、という見立てでよいか。
+
+`frontchannel_logout_session_supported` を `true` にした OP の ID Token のうち、`sid` が入るのは、ブラウザのセッション ID を受け取る ID Token だけです。
+認可コード、オンラインの refresh token、インプリシットフローとハイブリッドフローで発行する ID Token には入ります。
+CIBA、デバイス認可グラント、`offline_access` の refresh token で出し直す ID Token には入りません。
+条文は「If supported, the "sid" Claim is also included in ID Tokens issued by the OP」と ID Token を限っていないので、この読み方でよいかも確かめてください。
+どの ID Token に `sid` を入れるかは、[ID Token に sid を入れる](../../session-id/sid-in-id-token/) と [offline の refresh token で出す ID Token の sid](../../session-id/offline-refresh-sid/) が決めているので、そちらで確かめてください。
 
 ## いま見ているところ
 
 図の「ディスカバリで、ログアウトの方式を知らせる」の箱のうち、フロントチャネルのログアウトの項目です。
-親の実装方針の「機能の定義に、ディスカバリの項目と session のフックを書く」で示した、`frontchannel-logout` の `feature.ts` の `discovery` から出てきた検討です。
+親の実装方針の「機能の定義を置いた」で示した、`frontchannel-logout` の `feature.ts` の `discovery` から出てきた検討です。
 ディスカバリのステップ `buildDiscoveryMetadata()` は、有効な機能の `discovery` を機能の順に呼び（`discoveryOf()`）、返った項目を OP のメタデータに重ねます。
-設計では、バックチャネルの機能も `claims_supported` に `sid` を足しますが、`discoveryOf()` は配列の項目を重複なくつなぐので、`sid` は一つだけ並びます。
+配列の項目（`claims_supported`）は、重複を除いてつなぎ、ほかの項目は機能の値で置き換えます。
+バックチャネルの機能も `claims_supported` に `sid` を足しますが、`discoveryOf()` が重複を除くので、`sid` は一つだけ並びます。
 
 ほかのログアウトの方式の項目は、それぞれの実装方針が決めます。
 `end_session_endpoint` は、いまの `rp-initiated-logout` の機能が載せています。
@@ -43,19 +59,23 @@ conformance:
 
 ## したこと
 
-まだ実装していません。
-`frontchannel-logout` の機能を有効にした OP は、ディスカバリの文書に次の項目を載せる計画です。
+`frontchannel-logout` の機能を有効にした OP は、ディスカバリの文書に次の値を載せるようになりました。
 
 - `frontchannel_logout_supported`：`true`
-- `frontchannel_logout_session_supported`：`true`（問い 8 で案 A か案 B が選ばれたとき）
-- `claims_supported`：OP がいま載せている一覧に、`sid` を足します。
+- `frontchannel_logout_session_supported`：`true`
+- `claims_supported`：OP がもともと載せる claim に、`sid` を足します。
 
-機能を有効にしない OP は、どの項目も足しません。
+機能を有効にしない OP には、機能のディレクトリが生成されないので、どの値も載りません。
 その OP は、仕様の既定値の `false` のとおり、フロントチャネルのログアウトに対応しないと読まれます。
+RFC 8414 のメタデータのエンドポイント（`oauth-authorization-server-metadata` の機能）も、同じ `buildDiscoveryMetadata()` で文書を組み立てるので、同じ値が載ります。
+
+`frontchannel_logout_session_supported` を `true` にできるのは、2 つの実装がそろうからです。
+1 つは、この機能が `session.identifiesSessions` を `true` にし、[ID Token に sid を入れる](../../session-id/) の実装で、ブラウザのセッション ID を受け取る ID Token に `sid` が入ることです。
+もう 1 つは、[iframe の URI に付ける iss と sid](../iss-and-sid-parameters/) で人が選んだ案 A のとおり、OP がどのクライアントのログアウトの URI にも `iss` と `sid` を付けることです。
 
 ## 根拠
 
-実装するのは、`frontchannel-logout` の機能の `discovery` が返す項目です。
+実装したのは、`frontchannel-logout` の機能の `discovery` が返す項目です。
 これを決めるには、次の 3 つを仕様で確かめる必要がありました。
 
 1. フロントチャネルのログアウトに対応することを、どの項目で知らせるか
@@ -100,9 +120,10 @@ conformance:
 **この条文から決まること**：OP は、`frontchannel_logout_session_supported` も載せるべきです（SHOULD）。
 値は、OP が `iss` と `sid` を渡せるかを表し、`true` なら、OP が発行する ID Token にも `sid` が入ります。
 載せないと、省略したときの既定値の `false` と読まれ、OP が `iss` と `sid` を付けていても RP に伝わらないので、載せます。
-値は問い 8 の答えで決まり、推す案 A と案 B では OP が `iss` と `sid` を付けるので `true` に、案 C では付けないので `false` にします。
+値は問い 8 の答えで決まりました。
+人が選んだ案 A では、OP がどのクライアントの URI にも `iss` と `sid` を付けるので、`true` にしました。
 `true` にするときは、ID Token に `sid` が入っている必要があります。
-この機能は `session.identifiesSessions` を `true` にするので、実装方針 [ID Token に sid を入れる](../../session-id/) の 3 か所が、ID Token に `sid` を入れます。
+この機能は `session.identifiesSessions` を `true` にするので、実装方針 [ID Token に sid を入れる](../../session-id/) の実装が、ブラウザのセッション ID を受け取る ID Token に `sid` を入れます。
 
 **なぜこの条文を引くか**：ID Token に `sid` を入れるなら、OP のメタデータの `claims_supported` にも並べるかを確かめます。
 `claims_supported` は、OIDC Discovery 1.0 の §3 が定めています。
@@ -124,24 +145,30 @@ conformance:
 引いた条文を合わせて読むと、`frontchannel_logout_supported` を `true` で載せることは、仕様が決めていて選ぶ余地がありません。
 `frontchannel_logout_session_supported` は SHOULD で、`claims_supported` はすべてを並べなくてよい一覧です。
 どちらも、載せないと OP の振る舞いが RP に伝わらなくなるだけで、載せて失うものがないので、選ぶ余地はないと見立てました。
-`frontchannel_logout_session_supported` の値は、問い 8 の答えに従います。
+`frontchannel_logout_session_supported` の値は、問い 8 で選ばれた案 A に従って `true` にしました。
 
 ## 確かめ方
 
-テストは、実装するときに書く予定です。
+先頭の `tests` 欄に挙げたテストで確かめています。
 
-- `apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts`（新しいファイル）：`discoveryOf([frontchannelLogout], {}, issuer, config)` が、`frontchannel_logout_supported: true`、`frontchannel_logout_session_supported: true`、`claims_supported: ['sid']` を返すことを確かめます。いまの `rp-initiated-logout` の `feature.test.ts` が `end_session_endpoint` を確かめるのと同じ形です。
-- `apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.test.ts`：いまのテストは、機能が足す Claim が一覧の最後に並ぶこと（最後が `c_hash`）を確かめています。フロントチャネルとバックチャネルの機能を足すと、その後に `sid` が一つだけ並ぶので、期待値を直します。
-- Next.js の `apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/feature.test.ts` にも、同じテストを置きます。
+- `frontchannel-logout/feature.test.ts` の `frontchannelLogout`：`claims_supported: ['sub', 'iss']` を載せる OP に機能を重ねると、`discoveryOf()` が `frontchannel_logout_supported: true`、`frontchannel_logout_session_supported: true` を返し、`claims_supported` がもとの claim を残したまま `['sub', 'iss', 'sid']` になることを確かめます（Hono と Next.js）。Hono では、機能の `session.identifiesSessions` が `true` で、`identifiesSessionsOf()` が `true` を返すことと、機能がディスカバリと `session` のフックのほかに何も持たないことも確かめます。
+- `endpoints/discovery/pipeline.test.ts` の `discoveryApp`：apps/hono の、機能を有効にした OP のディスカバリの文書全体を比べ、2 つの値が `true` で載り、`claims_supported` の `sid` が一つだけ載ることを確かめます。この OP では、`backchannel-logout` の機能も `sid` を足します。
+- `endpoints/discovery/steps/build-metadata.test.ts` の `buildDiscoveryMetadata`：機能が足す claim が、OP の claim の後に機能の順で並び、最後が `c_hash` と `sid` になることを確かめます。
+- `features/feature.test.ts` の `discoveryOf`：機能が足す配列の値を、もとの配列に重複なくつなぐことを確かめます。
+
+機能を有効にしない OP に値が載らないことは、機能のディレクトリと `features/enabled.ts` の行が生成されないことで決まります。
+この機能に限って、それを確かめるテストはありません。
 
 OIDF Conformance Suite では、次のモジュールで確かめます。
 
 - `oidcc-frontchannel-logout-discovery-endpoint-verification`：ディスカバリの文書が 200 と JSON で返ること、すべてのエンドポイントが https であることを確かめた後、`frontchannel_logout_supported` と `frontchannel_logout_session_supported` が真偽値の `true` であること（どちらも FAILURE。省略すると既定値の `false` として落ちます）と、`end_session_endpoint` が https の URI であることを確かめます。モジュールのコメントは、仕様では任意の `frontchannel_logout_session_supported` を、認定では求めると書いています。`claims_supported` の `sid` は確かめません。
 
+このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
+
 ## 合意
 
-人の確認はまだです。仕様どおりと見立てたので、合意を待たずに実装します。
+人の確認はまだです。仕様どおりと見立てたので、合意を待たずに実装しました。
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

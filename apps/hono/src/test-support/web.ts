@@ -106,6 +106,8 @@ export const PROVIDER_PATH_PREFLIGHTS: readonly PathPreflight[] = [
   { path: '/ciba/approve', status: 405, allow: 'POST', allowOrigin: null },
   { path: '/logout', status: 405, allow: 'GET, POST', allowOrigin: null },
   { path: '/logout/approve', status: 405, allow: 'POST', allowOrigin: null },
+  { path: '/session/check', status: 405, allow: 'GET', allowOrigin: null },
+  { path: '/session/check/origin', status: 405, allow: 'GET', allowOrigin: null },
   { path: '/register', status: 204, allow: null, allowOrigin: '*' },
   { path: '/login/google', status: 405, allow: 'POST', allowOrigin: null },
 ];

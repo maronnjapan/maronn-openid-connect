@@ -67,6 +67,9 @@ describe('discoveryApp', () => {
         'phone_number_verified',
         // OIDC Core 1.0 §3.3.2.11: the hybrid-flow feature adds c_hash.
         'c_hash',
+        // Back-Channel Logout 1.0 §2.1 / Front-Channel Logout 1.0 §3: the backchannel-logout and frontchannel-logout
+        // features add sid, listed once.
+        'sid',
       ],
       claim_types_supported: ['normal'],
       userinfo_signing_alg_values_supported: ['RS256'],
@@ -117,6 +120,14 @@ describe('discoveryApp', () => {
       backchannel_authentication_endpoint: 'https://op.example.com/backchannel_authentication',
       introspection_signing_alg_values_supported: ['RS256'],
       end_session_endpoint: 'https://op.example.com/logout',
+      // Back-Channel Logout 1.0 §2.1: the backchannel-logout feature.
+      backchannel_logout_supported: true,
+      backchannel_logout_session_supported: true,
+      // Front-Channel Logout 1.0 §3: the frontchannel-logout feature.
+      frontchannel_logout_supported: true,
+      frontchannel_logout_session_supported: true,
+      // Session Management 1.0 §3.3: the session-management feature.
+      check_session_iframe: 'https://op.example.com/session/check',
       registration_endpoint: 'https://op.example.com/register',
       dpop_signing_alg_values_supported: ['ES256', 'ES384', 'ES512', 'PS256', 'PS384', 'PS512', 'RS256', 'RS384', 'RS512', 'EdDSA'],
       // RFC 8705 §3.3: the mtls feature issues certificate-bound access tokens.
@@ -142,6 +153,7 @@ describe('discoveryApp', () => {
       device_authorization_endpoint: 'http://localhost:4000/device_authorization',
       backchannel_authentication_endpoint: 'http://localhost:4000/backchannel_authentication',
       end_session_endpoint: 'http://localhost:4000/logout',
+      check_session_iframe: 'http://localhost:4000/session/check',
       registration_endpoint: 'http://localhost:4000/register',
     });
   });

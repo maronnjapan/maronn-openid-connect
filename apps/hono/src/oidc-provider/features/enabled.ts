@@ -27,6 +27,9 @@ import { wagDraft02 } from './wag-draft-02/feature.js';
 import { ciba } from './ciba/feature.js';
 import { jwtIntrospectionResponse } from './jwt-introspection-response/feature.js';
 import { rpInitiatedLogout } from './rp-initiated-logout/feature.js';
+import { backchannelLogout } from './backchannel-logout/feature.js';
+import { frontchannelLogout } from './frontchannel-logout/feature.js';
+import { sessionManagement } from './session-management/feature.js';
 import { dynamicClientRegistration } from './dynamic-client-registration/feature.js';
 import { googleLogin } from './google-login/feature.js';
 import { dpop } from './dpop/feature.js';
@@ -52,6 +55,9 @@ export const features: readonly Feature[] = [
   ciba,
   jwtIntrospectionResponse,
   rpInitiatedLogout,
+  backchannelLogout,
+  frontchannelLogout,
+  sessionManagement,
   dynamicClientRegistration,
   googleLogin,
   dpop,

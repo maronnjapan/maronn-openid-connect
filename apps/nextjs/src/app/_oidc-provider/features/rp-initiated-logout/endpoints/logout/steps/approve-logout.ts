@@ -2,6 +2,7 @@ import { buildClearedLogoutConfirmationCookie, parseLogoutConfirmation } from '.
 import { buildClearedSessionCookie, parseSessionId } from '../../../../../cookies';
 import type { LogoutApprovalInput, LogoutOutcome } from '../outcome';
 import { step } from '../../../../../endpoints/step';
+import { endBrowserSession } from '../../../../../session-end';
 import type { ProviderDependencies } from '../../../../../dependencies';
 
 export const meta = step({
@@ -25,18 +26,22 @@ export const meta = step({
  * 確認画面を見たブラウザからの承認だけを受け付けるため、確認の Cookie（`HttpOnly`）のシークレットとフォームの `csrf_token` が一致することを確かめ、どちらか一方だけでは受け付けない。
  * 一致しなければ、何も削除せずに `invalid_confirmation` を返す。
  *
- * 一致すれば OP のセッションを削除し、セッションの Cookie と確認の Cookie を消す Cookie を付けて、リダイレクト先があれば `redirect`、なければ `completed` を返す。
+ * 一致すれば OP のセッションを削除して機能に渡し（`endBrowserSession()`）、セッションの Cookie と確認の Cookie を消す Cookie と機能が返した Cookie を付けて、リダイレクト先があれば `redirect`、なければ `completed` を返す。
+ * どちらにも、機能が返したフロントチャネルのログアウトの URI（`frontchannelLogoutUris`）を入れる。
  * リダイレクト先は、確認画面を出したときに決めて確認の Cookie に入れた値で、フォームからは受け取らない（RP-Initiated Logout 1.0 §3）。
  * セッションがすでになくても、ある場合と同じ結果を返す。
+ * ただし、機能はセッションがあったときだけ呼ぶので、フロントチャネルのログアウトの URI と機能の Cookie は、セッションがあったときだけ入る。
  *
  * @spec RP-Initiated Logout 1.0 §2
  * @spec RP-Initiated Logout 1.0 §3
  */
 export async function approveLogout(
-  deps: Pick<ProviderDependencies, 'browserSessionStore'>,
+  deps: Pick<
+    ProviderDependencies,
+    'browserSessionStore' | 'config' | 'clientResolver' | 'idTokenSigningKeys' | 'outboundFetch'
+  >,
   input: LogoutApprovalInput,
 ): Promise<LogoutOutcome> {
-  const browserSessionStore = deps.browserSessionStore;
   const csrfToken = input.csrfToken;
 
   const confirmation = parseLogoutConfirmation(input.cookie);
@@ -45,16 +50,15 @@ export async function approveLogout(
     return { kind: 'invalid_confirmation' };
   }
 
-  // エンドユーザーが明示的に承認した（RP-Initiated Logout 1.0 §2）。
-  // セッションがすでにないときは削除するものがないが、結果はセッションがあるときと変えない。
+  // エンドユーザーが明示的に承認したので、OP はログアウトしなければならない（RP-Initiated Logout 1.0 §2 の MUST）。
+  // セッションがすでにないときは削除するものがないが、結果の種類と Cookie はセッションがあるときと変えない。
   // 結果を変えると、確認の手順からセッションがあったかどうかが分かってしまうためである。
-  const sessionId = parseSessionId(input.cookie);
-  if (sessionId) {
-    await browserSessionStore.delete(sessionId);
-  }
-  const cookies = [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie()];
+  // 機能が足すもの（フロントチャネルのログアウトの URI など）は、セッションがあったときだけ入る。
+  // 確認の Cookie とフォームの組を持てるのはこのブラウザだけなので、その違いを見られるのは、そのセッションを持っていたブラウザだけである。
+  const ended = await endBrowserSession(deps, parseSessionId(input.cookie));
+  const cookies = [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie(), ...ended.cookies];
   if (confirmation.redirectTo !== null) {
-    return { kind: 'redirect', location: confirmation.redirectTo, cookies };
+    return { kind: 'redirect', location: confirmation.redirectTo, cookies, frontchannelLogoutUris: ended.frontchannelLogoutUris };
   }
-  return { kind: 'completed', cookies };
+  return { kind: 'completed', cookies, frontchannelLogoutUris: ended.frontchannelLogoutUris };
 }

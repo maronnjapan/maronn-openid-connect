@@ -1,5 +1,5 @@
 {
-  "cliVersion": "0.20.0",
+  "cliVersion": "0.21.0",
   "framework": "hono",
   "features": {
     "pkce": true,
@@ -21,6 +21,9 @@
     "ciba": true,
     "jwtIntrospectionResponse": true,
     "rpInitiatedLogout": true,
+    "backchannelLogout": true,
+    "frontchannelLogout": true,
+    "sessionManagement": true,
     "dynamicClientRegistration": true,
     "googleLogin": false,
     "dpop": true,

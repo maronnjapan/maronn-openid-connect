@@ -29,7 +29,6 @@
  */
 import { createServerApp } from '../../../apps/hono/src/app.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../../../apps/hono/src/oidc-provider/db/memory/database.js';
-import { rpInitiatedLogoutConfig } from '../../../apps/hono/src/oidc-provider/features/rp-initiated-logout/config.js';
 import {
   MAX_EXCHANGES,
   PUBLIC_WORKSPACE,
@@ -97,24 +96,15 @@ function buildOf(issuer: string): string {
   return `${probeTable().hash}.${liveConfigurationHash(issuer)}`;
 }
 
-/**
- * Run with the global database of apps/hono set to a database, and give the
- * earlier one back after; with a logout registry, the registry of the
- * rp-initiated-logout feature set to it too (createServerApp writes it into
- * the module from the environment, which names the issuer, so workspaces of
- * two issuers in one isolate would read each other's).
- */
-async function onDatabase<T>(db: MemoryDatabase, run: () => Promise<T>, postLogoutRedirectUris?: Record<string, string[]>): Promise<T> {
+/** Run with the global database of apps/hono set to a database, and give the earlier one back after. */
+async function onDatabase<T>(db: MemoryDatabase, run: () => Promise<T>): Promise<T> {
   const global = globalThis as Record<string, unknown>;
   const before = global[DATABASE_KEY];
-  const registryBefore = rpInitiatedLogoutConfig.postLogoutRedirectUris;
   global[DATABASE_KEY] = db;
-  if (postLogoutRedirectUris !== undefined) rpInitiatedLogoutConfig.postLogoutRedirectUris = postLogoutRedirectUris;
   try {
     return await run();
   } finally {
     global[DATABASE_KEY] = before;
-    rpInitiatedLogoutConfig.postLogoutRedirectUris = registryBefore;
   }
 }
 
@@ -373,8 +363,6 @@ export class LiveWorkspace {
   private snapshot!: WorkspaceSnapshot;
   /** The number of the last preview (`p<n>`), counted from the workspace's start in this host. */
   private previews = 0;
-  /** The post-logout redirect URIs the environment of this workspace's issuer registers (liveEnvironment). */
-  private readonly logoutRegistry: Record<string, string[]>;
   /** The run of this workspace before the next (see the module comment). */
   private turn: Promise<unknown> = Promise.resolve();
 
@@ -382,9 +370,7 @@ export class LiveWorkspace {
     readonly id: string,
     readonly issuer: string,
     private readonly storage: WorkspaceStorage,
-  ) {
-    this.logoutRegistry = JSON.parse(liveEnvironment(issuer, { kid: '' })['OIDC_POST_LOGOUT_REDIRECT_URIS_JSON'] ?? '{}') as Record<string, string[]>;
-  }
+  ) {}
 
   /**
    * The workspace a host keeps in a storage: made again from what it holds,
@@ -583,7 +569,7 @@ export class LiveWorkspace {
       const wrote: StoreChange[] = [...changesBetween(before, plainDatabase(on.db)), ...access.wrote];
       if (own) this.snapshot.database = encodeValue(this.db);
       return { at, ...result, trace, store: { read: [...reads, ...access.read], wrote } };
-    }, this.logoutRegistry);
+    });
   }
 
   /** Note which exchange added or changed each record it wrote. */

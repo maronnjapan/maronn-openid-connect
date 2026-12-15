@@ -1,7 +1,7 @@
 /**
- * EXPERIMENTAL — the values the logout steps read from a request (the mappers
- * of the rp-initiated-logout feature). They only take values out: checking
- * them is the steps' work.
+ * The values the logout steps read from a request (the mappers of the
+ * rp-initiated-logout feature). They only take values out: checking them is the
+ * steps' work.
  */
 import type {
   EndSessionParameter,

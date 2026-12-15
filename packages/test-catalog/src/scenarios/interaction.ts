@@ -205,4 +205,28 @@ export const interactionScenarios: readonly RequestScenario[] = [
     purpose: '`post_logout_redirect_uri` が事前登録した URL と一致する場合、ログアウトの完了をアプリに知らせる。',
     expected: { status: 302, description: '登録済みのログアウト後 URL に `state` を付けてリダイレクト' },
   },
+  {
+    endpoint: 'check-session',
+    id: 'check-session-iframe-page',
+    feature: 'session-management',
+    title: 'ログイン状態の変化を確かめる iframe のページを開く',
+    purpose: 'アプリが見えない iframe に埋め込む check_session_iframe を開き、`session_state` を計算し直すスクリプトを受け取る。',
+    expected: { status: 200, description: 'スクリプトだけを持ち、キャッシュさせない HTML のページ' },
+  },
+  {
+    endpoint: 'check-session',
+    id: 'check-session-origin-registered',
+    feature: 'session-management',
+    title: 'iframe へのメッセージがアプリから届いたかを確かめる',
+    purpose: 'iframe のスクリプトが、メッセージの送り主のオリジンが `client_id` の redirect_uri のオリジンであることを OP に確かめる。',
+    expected: { status: 204, description: 'redirect_uri のオリジンなので、ボディなしの 204' },
+  },
+  {
+    endpoint: 'check-session',
+    id: 'check-session-origin-unregistered',
+    feature: 'session-management',
+    title: 'アプリ以外のオリジンからのメッセージに答えない',
+    purpose: 'redirect_uri のどれのオリジンでもないページから届いたメッセージに、iframe がログイン状態を答えないようにする。',
+    expected: { status: 403, description: 'redirect_uri のオリジンではないので、ボディなしの 403' },
+  },
 ];

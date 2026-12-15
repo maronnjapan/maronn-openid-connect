@@ -18,8 +18,8 @@
  * A record that expires has a TTL and carries its expiry too (expired_at,
  * exp), which the stores check on every read: a store that removes expired
  * keys late (DynamoDB) still never returns an expired record. Clients, users,
- * browser sessions and consent do not expire; remove them yourself once they
- * are no longer needed.
+ * browser sessions (with the clients they logged into) and consent do not
+ * expire; remove them yourself once they are no longer needed.
  */
 import type { ClaimsParameter } from '@maronn-openid-connect/core';
 
@@ -78,6 +78,11 @@ export const keys = {
   grantRefreshTokensRevoked: (grantId: string) => key('grant_refresh_tokens_revoked', grantId),
   /** Not in the ER model: a browser session for SSO, prompt=none and max_age (BrowserSessionRecord). */
   browserSession: (sessionId: string) => key('browser_session', sessionId),
+  /**
+   * Not in the ER model: the clients a browser session logged into, which the
+   * logout endpoint tells when it ends the session (BrowserSessionClientsRecord).
+   */
+  browserSessionClients: (sessionId: string) => key('browser_session_clients', sessionId),
   /** Not in the ER model: what a user consented to for a client (ConsentRecord). */
   consent: (subject: string, clientId: string) => key('consent', subject, clientId),
   /**
@@ -370,6 +375,9 @@ export interface BrowserSessionRecord {
   subject: string;
   auth_time: number;
 }
+
+/** Not in the ER model: the client_ids a browser session logged into, each once, in the order it did. */
+export type BrowserSessionClientsRecord = string[];
 
 /** Not in the ER model: the scopes a user consented to for a client, and the grants issued under them. */
 export interface ConsentRecord {

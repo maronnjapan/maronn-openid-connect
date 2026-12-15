@@ -13,6 +13,7 @@ import {
   keys,
   type AccessTokenRecord,
   type AuthUserRecord,
+  type BrowserSessionClientsRecord,
   type CodeRecord,
   type FederatedIdentityRecord,
   type RefreshTokenRecord,
@@ -769,6 +770,49 @@ describe('createProviderStores', () => {
       vi.setSystemTime(NOW_MS + 365 * 86_400_000);
 
       expect(await stores.browserSessionStore.get('session-1')).toEqual({ subject: 'alice', authTime: NOW });
+    });
+
+    // OIDC Back-Channel Logout 1.0 §2.3: the OP keeps track of the clients a session logged into.
+    it('should list each client a session logged into once, in the order it logged into them', async () => {
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW });
+
+      await stores.browserSessionStore.addClient('session-1', 'rp-z');
+      await stores.browserSessionStore.addClient('session-1', 'rp-a');
+      await stores.browserSessionStore.addClient('session-1', 'rp-z');
+      await stores.browserSessionStore.addClient('session-1', 'rp-m');
+
+      expect(await stores.browserSessionStore.listClients('session-1')).toEqual(['rp-z', 'rp-a', 'rp-m']);
+    });
+
+    it('should list no client for a session that recorded none, and keep the clients of each session apart', async () => {
+      await stores.browserSessionStore.addClient('session-1', 'rp-1');
+      await stores.browserSessionStore.addClient('session-2', 'rp-2');
+
+      expect(await stores.browserSessionStore.listClients('session-1')).toEqual(['rp-1']);
+      expect(await stores.browserSessionStore.listClients('session-2')).toEqual(['rp-2']);
+      expect(await stores.browserSessionStore.listClients('session-3')).toEqual([]);
+    });
+
+    it('should delete the clients of a session together with the session, and only those', async () => {
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW });
+      await stores.browserSessionStore.addClient('session-1', 'rp-1');
+      await stores.browserSessionStore.addClient('session-2', 'rp-1');
+
+      await stores.browserSessionStore.delete('session-1');
+
+      expect(await stores.browserSessionStore.get('session-1')).toBeUndefined();
+      expect(await stores.browserSessionStore.listClients('session-1')).toEqual([]);
+      expect(await stores.browserSessionStore.listClients('session-2')).toEqual(['rp-1']);
+    });
+
+    it('should keep the clients of a session as one JSON array under its key, without an expiry', async () => {
+      await stores.browserSessionStore.addClient('session-1', 'rp-1');
+      await stores.browserSessionStore.addClient('session-1', 'rp-2');
+
+      vi.setSystemTime(NOW_MS + 365 * 86_400_000);
+
+      expect(await readRecord<BrowserSessionClientsRecord>(db, keys.browserSessionClients('session-1'))).toEqual(['rp-1', 'rp-2']);
+      expect(await stores.browserSessionStore.listClients('session-1')).toEqual(['rp-1', 'rp-2']);
     });
   });
 

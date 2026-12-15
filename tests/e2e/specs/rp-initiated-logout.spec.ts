@@ -7,13 +7,14 @@ const clientBaseURL =
 const postLogoutRedirectUri = `${clientBaseURL}/logged-out`;
 
 /**
- * EXPERIMENTAL — OpenID Connect RP-Initiated Logout 1.0, end-to-end.
+ * OpenID Connect RP-Initiated Logout 1.0, end-to-end.
  *
  * The OP under test is a CLI-generated sample started with
- * `--enable rp-initiated-logout` and the E2E client registered in
- * OIDC_POST_LOGOUT_REDIRECT_URIS_JSON (playwright.config.ts). Both scenarios
- * verify the session is really gone by starting a fresh authorization and
- * expecting the login screen instead of SSO.
+ * `--enable rp-initiated-logout`, and the E2E client registers its
+ * post-logout return page in OIDC_CLIENTS_JSON (postLogoutRedirectUris,
+ * playwright.config.ts). Both scenarios verify the session is really gone by
+ * starting a fresh authorization and expecting the login screen instead of
+ * SSO.
  */
 // @feature rp-initiated-logout
 test.describe('RP-Initiated Logout (RP-Initiated Logout 1.0)', () => {

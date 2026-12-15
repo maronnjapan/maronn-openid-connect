@@ -44,6 +44,7 @@ async function issue(
     responseParams?: Partial<AuthorizationResponseParams>;
     grantedScope?: string[];
     client?: Partial<ClientRegistration>;
+    sid?: string;
   } = {},
 ) {
   const context = await providerDependencies({ options: input.options });
@@ -54,6 +55,7 @@ async function issue(
     responseParams: responseParamsOf(input.responseParams),
     session: { subject: SUBJECT, authTime: AUTH_TIME },
     grantedScope: input.grantedScope ?? ['openid', 'profile'],
+    sid: input.sid,
   });
   return { ...context, ...issued };
 }
@@ -253,6 +255,7 @@ describe('issueImplicitTokens', () => {
         responseParams: responseParamsOf(),
         session: { subject: 'unknown-user', authTime: AUTH_TIME },
         grantedScope: ['openid', 'profile'],
+        sid: undefined,
       });
 
       expect(decodeJwt(parameters['id_token'] ?? '').payload).toEqual({
@@ -329,6 +332,23 @@ describe('issueImplicitTokens', () => {
       });
 
       expect(recordTokenIssued.mock.calls).toEqual([]);
+    });
+  });
+
+  // OIDC Front-Channel Logout 1.0 §3 / Back-Channel Logout 1.0 §2.1: an OP that passes sid in its logout
+  // notifications puts the same sid into its ID Tokens. The caller works it out (idTokenSidOf() of
+  // logged-in-clients.ts): only while a feature identifies the browser sessions.
+  describe('sid', () => {
+    it.each(['id_token', 'id_token token'])('should put the sid it is given into the ID Token of %s', async (responseType) => {
+      const { parameters } = await issue(responseType, { sid: 'sid-of-the-session' });
+
+      expect(decodeJwt(parameters['id_token'] ?? '').payload['sid']).toBe('sid-of-the-session');
+    });
+
+    it('should leave sid out when it is given none', async () => {
+      const { parameters } = await issue('id_token');
+
+      expect(decodeJwt(parameters['id_token'] ?? '').payload).not.toHaveProperty('sid');
     });
   });
 });

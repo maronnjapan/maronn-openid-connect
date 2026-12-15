@@ -1,5 +1,6 @@
 import type { AuthTransaction } from '@maronn-openid-connect/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { signInBrowser } from '../../../test-support/browser-flows.js';
 import { providerDependencies } from '../../../test-support/context.js';
 import {
   CSRF_TOKEN,
@@ -8,8 +9,10 @@ import {
   storeTransaction,
   transactionCookie,
 } from '../../../test-support/screens.js';
+import { registerClient } from '../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { registerUser } from '../../db/memory/users.js';
+import { features } from '../../features/enabled.js';
 import { prepareLogin, submitLogin } from './pipeline.js';
 import type { LoginSubmission } from './screen.js';
 
@@ -40,6 +43,10 @@ function submission(overrides: Partial<LoginSubmission> = {}): LoginSubmission {
     ...overrides,
   };
 }
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('prepareLogin', () => {
   // OIDC Core 1.0 §3.1.2.1 / §3.1.2.3
@@ -164,6 +171,40 @@ describe('submitLogin', () => {
 
       expect(db.browserSessions.has('old-session')).toBe(false);
       expect([...db.browserSessions.values()]).toMatchObject([{ subject: 'alice' }]);
+    });
+
+    // OIDC Core 1.0 §3.1.2.1 / Back-Channel Logout 1.0 §2.3 / Front-Channel Logout 1.0 §3: prompt=login and
+    // select_account ask the End-User to authenticate again, not to log out. Only the end session endpoint hands the
+    // session it ended to the session.ended hooks (endBrowserSession()); a login that replaces it tells no client.
+    it.each(['login', 'select_account'])('should call no session.ended hook and notify no client of the browser session prompt=%s discards', async (prompt) => {
+      const fetch = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null, { status: 200 }));
+      const db = createEmptyDatabase();
+      await registerUser(db, { sub: 'alice', password: 'correct-password' });
+      await registerClient(db, {
+        clientId: 'rp-client',
+        redirectUris: ['https://rp.example.com/callback'],
+        backchannelLogoutUri: 'https://rp.example.com/bc',
+      });
+      await storeTransaction(db, sampleTransaction({ prompt }));
+      const { deps, stores } = await providerDependencies({ db, options: { outboundFetch: fetch } });
+      const previous = await signInBrowser(stores, 'alice');
+      await stores.browserSessionStore.addClient(previous.sessionId, 'rp-client');
+      const endedHooks = features.flatMap((feature) => (feature.session?.ended ? [vi.spyOn(feature.session, 'ended')] : []));
+
+      const outcome = await submitLogin(deps, submission({ cookie: `${previous.cookie}; ${transactionCookie()}` }));
+      const [sessionId = ''] = [...db.browserSessions.keys()];
+
+      expect(endedHooks.length).toBeGreaterThan(0);
+      expect(endedHooks.filter((hook) => hook.mock.calls.length > 0)).toEqual([]);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(outcome).toEqual({
+        kind: 'authenticated',
+        transactionId: 'txn-1',
+        cookies: [`session_id=${sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/`],
+      });
+      expect(sessionId).not.toBe(previous.sessionId);
+      expect(await stores.browserSessionStore.get(previous.sessionId)).toBeUndefined();
+      expect(await stores.browserSessionStore.listClients(previous.sessionId)).toEqual([]);
     });
   });
 });

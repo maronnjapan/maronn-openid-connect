@@ -13,7 +13,6 @@ import { createDatabase, d1Database } from './oidc-provider/db/instance.js';
 import { registerDevelopmentUsers } from './oidc-provider/development.js';
 import { idJagConfig } from './oidc-provider/features/id-jag/config.js';
 import { parConfig } from './oidc-provider/features/par/config.js';
-import { rpInitiatedLogoutConfig } from './oidc-provider/features/rp-initiated-logout/config.js';
 
 interface Bindings {
   DB: D1Database;
@@ -27,7 +26,6 @@ interface Bindings {
   XAA_TRUSTED_IDP_JWKS_URI?: string;
   XAA_ALLOW_ACTOR_TOKENS?: string;
   XAA_ACTOR_TOKEN_RESOLVER?: string;
-  OIDC_POST_LOGOUT_REDIRECT_URIS_JSON?: string;
   OIDC_DCR_MAX_CLIENTS?: string;
   OIDC_ALLOW_INSECURE_CLIENT_JWKS_URI?: string;
   OIDC_CLIENT_JWKS_URI_CACHE_TTL_SECONDS?: string;
@@ -47,16 +45,6 @@ const clients = readRegisteredClients(bindings.OIDC_CLIENTS_JSON);
 // authorization server against each other (tests/e2e does exactly that).
 // With the vars unset the generated fail-safe defaults stay: no ID-JAG is
 // issued and none is accepted.
-// EXPERIMENTAL (RP-Initiated Logout 1.0 §3): the per-client registry of
-// post_logout_redirect_uri values, as JSON ({ [clientId]: string[] }). With
-// the var unset the generated fail-closed default stays: every logout ends on
-// the OP's completed page and no redirect happens.
-if (bindings.OIDC_POST_LOGOUT_REDIRECT_URIS_JSON) {
-  rpInitiatedLogoutConfig.postLogoutRedirectUris = JSON.parse(
-    bindings.OIDC_POST_LOGOUT_REDIRECT_URIS_JSON,
-  ) as Record<string, string[]>;
-}
-
 const xaaAllowedAudiences = (bindings.XAA_ALLOWED_AUDIENCES ?? '')
   .split(',')
   .map((value) => value.trim())

@@ -29,6 +29,28 @@
  * tls_client_auth_san_ip or tls_client_auth_san_email; RFC 8705 §2.1.2), and
  * refuses a registration with none, with more than one, or with
  * tls_client_auth_subject_dn.
+ * With the rp-initiated-logout feature, the (feature: rp-initiated-logout)
+ * block after them registers post_logout_redirect_uris (RP-Initiated Logout
+ * 1.0 §3.1): an array of absolute URIs under the rules of redirect_uris,
+ * stored with the client and returned in the 201 response; any other value is
+ * refused with 400 invalid_client_metadata.
+ * With the backchannel-logout feature, the (feature: backchannel-logout)
+ * block after it registers backchannel_logout_uri, the URL the OP POSTs
+ * Logout Tokens to (Back-Channel Logout 1.0 §2.2): an absolute https URI
+ * without a fragment, or an http one for a confidential client. The OP
+ * checks the host it sends to (https of a public host, the rule of a
+ * jwks_uri) only when it sends. It also registers
+ * backchannel_logout_session_required, a boolean, false when omitted; both
+ * are stored with the client and returned in the 201 response, and any other
+ * value is refused with 400 invalid_client_metadata.
+ * With the frontchannel-logout feature, the (feature: frontchannel-logout)
+ * block after it registers frontchannel_logout_uri, the URL the logout page
+ * opens in an iframe (Front-Channel Logout 1.0 §2): an absolute URI without a
+ * fragment on the scheme, host and port of one of the redirect_uris, https,
+ * or http for a confidential client. It also registers
+ * frontchannel_logout_session_required, a boolean, false when omitted; both
+ * are stored with the client and returned in the 201 response, and any other
+ * value is refused with 400 invalid_client_metadata.
  * Without these blocks the client is stored and returned as validated.
  *
  * NOTE (RFC 7591 §5): per-IP rate limiting is deliberately left to the
@@ -37,8 +59,11 @@
  * what an issued client can do stays bounded by the same validation as a static
  * client (PKCE, exact redirect_uri match, client authentication).
  */
+import { registerBackchannelLogoutMetadata } from '../../_oidc-provider/features/backchannel-logout/steps/validate-backchannel-logout-metadata';
 import { registerDpopClientMetadata } from '../../_oidc-provider/features/dpop/steps/validate-dpop-client-metadata';
+import { registerFrontchannelLogoutMetadata } from '../../_oidc-provider/features/frontchannel-logout/steps/validate-frontchannel-logout-metadata';
 import { registerMtlsClientMetadata } from '../../_oidc-provider/features/mtls/steps/validate-mtls-client-metadata';
+import { registerPostLogoutRedirectUris } from '../../_oidc-provider/features/rp-initiated-logout/steps/validate-post-logout-redirect-uris';
 import { registrationRequestBodyOf, registrationRequestHeadersOf } from '../../_oidc-provider/features/dynamic-client-registration/request';
 import { checkRegistrationRequestHeaders } from '../../_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/check-request-headers';
 import { parseRegistrationRequest } from '../../_oidc-provider/features/dynamic-client-registration/endpoints/register/steps/parse-request';
@@ -109,11 +134,23 @@ async function register(deps: ProviderDependencies, request: Request): Promise<E
     const { mtlsClient, mtlsRejection } = registerMtlsClientMetadata(metadata, dpopClient ?? client);
     if (mtlsRejection) return mtlsRejection;
 
+    // [validate-post-logout-redirect-uris] (feature: rp-initiated-logout) post_logout_redirect_uris を検証して登録する — RP-Initiated Logout 1.0 §3.1 / RFC 7591 §2
+    const { postLogoutClient, postLogoutRejection } = registerPostLogoutRedirectUris(metadata, mtlsClient ?? dpopClient ?? client);
+    if (postLogoutRejection) return postLogoutRejection;
+
+    // [validate-backchannel-logout-metadata] (feature: backchannel-logout) バックチャネルのログアウトのメタデータを検証して登録する — OIDC Back-Channel Logout 1.0 §2.2 / RFC 7591 §2
+    const { backchannelLogoutClient, backchannelLogoutRejection } = registerBackchannelLogoutMetadata(metadata, postLogoutClient ?? mtlsClient ?? dpopClient ?? client);
+    if (backchannelLogoutRejection) return backchannelLogoutRejection;
+
+    // [validate-frontchannel-logout-metadata] (feature: frontchannel-logout) フロントチャネルのログアウトのメタデータを検証して登録する — OIDC Front-Channel Logout 1.0 §2 / RFC 7591 §2
+    const { frontchannelLogoutClient, frontchannelLogoutRejection } = registerFrontchannelLogoutMetadata(metadata, backchannelLogoutClient ?? postLogoutClient ?? mtlsClient ?? dpopClient ?? client);
+    if (frontchannelLogoutRejection) return frontchannelLogoutRejection;
+
     // [store-client] 登録数の上限を確かめてクライアントを保存する — RFC 7591 §5
-    await storeRegisteredClient(deps, mtlsClient ?? dpopClient ?? client);
+    await storeRegisteredClient(deps, frontchannelLogoutClient ?? backchannelLogoutClient ?? postLogoutClient ?? mtlsClient ?? dpopClient ?? client);
 
     // [respond] 201 と登録レスポンスで応答する — RFC 7591 §3.2.1
-    return respondRegistration(mtlsClient ?? dpopClient ?? client);
+    return respondRegistration(frontchannelLogoutClient ?? backchannelLogoutClient ?? postLogoutClient ?? mtlsClient ?? dpopClient ?? client);
   } catch (error) {
     return respondRegistrationError(error);
   }

@@ -23,6 +23,9 @@ const ALL_FEATURES: OidcFeatureConfig = {
   ciba: true,
   jwtIntrospectionResponse: true,
   rpInitiatedLogout: true,
+  backchannelLogout: true,
+  frontchannelLogout: true,
+  sessionManagement: true,
   dynamicClientRegistration: true,
   googleLogin: true,
   dpop: true,
@@ -68,6 +71,7 @@ describe('buildOpFlow', () => {
         'backchannel-authentication',
         'ciba',
         'logout',
+        'check-session',
       ]);
     });
 

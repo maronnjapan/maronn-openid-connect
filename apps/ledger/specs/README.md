@@ -22,6 +22,10 @@ Markdown 版の写し（`.md`）は見出しに節の番号を持たないので
 | `draft-carleton-workload-authz-grant-02.txt` | Workload Authorization Grant（Internet-Draft の第 2 版、2026-11-02）。台帳では `WAG draft-02` と書く | https://www.ietf.org/archive/id/draft-carleton-workload-authz-grant-02.txt |
 | `openid-connect-core-1_0.txt` | OpenID Connect Core 1.0 incorporating errata set 2（2023-12-15）。台帳では `OIDC Core 1.0` と書く | https://openid.net/specs/openid-connect-core-1_0.txt |
 | `openid-connect-discovery-1_0.txt` | OpenID Connect Discovery 1.0 incorporating errata set 2（2023-12-15）。台帳では `OIDC Discovery 1.0` と書く | https://openid.net/specs/openid-connect-discovery-1_0.txt |
+| `openid-connect-rpinitiated-1_0.txt` | OpenID Connect RP-Initiated Logout 1.0（2022-09-12）。台帳では `OIDC RP-Initiated Logout 1.0` と書く | https://openid.net/specs/openid-connect-rpinitiated-1_0.txt |
+| `openid-connect-session-1_0.txt` | OpenID Connect Session Management 1.0（2022-09-12）。台帳では `OIDC Session Management 1.0` と書く | https://openid.net/specs/openid-connect-session-1_0.txt |
+| `openid-connect-frontchannel-1_0.txt` | OpenID Connect Front-Channel Logout 1.0（2022-09-12）。台帳では `OIDC Front-Channel Logout 1.0` と書く | https://openid.net/specs/openid-connect-frontchannel-1_0.txt |
+| `openid-connect-backchannel-1_0.txt` | OpenID Connect Back-Channel Logout 1.0 incorporating errata set 1（2023-12-15）。台帳では `OIDC Back-Channel Logout 1.0` と書く | https://openid.net/specs/openid-connect-backchannel-1_0.txt |
 | `oauth-v2-jarm.txt` | JWT Secured Authorization Response Mode for OAuth 2.0 (JARM) incorporating errata set 1（2025-08-17）。台帳では `JARM` と書く | https://openid.net/specs/oauth-v2-jarm.html の本文をテキストにした |
 | `openid-financial-api-part-2-1_0.txt` | Financial-grade API Security Profile 1.0 - Part 2: Advanced（2021-03-12）。台帳では `FAPI 1.0 Advanced` と書く | https://openid.net/specs/openid-financial-api-part-2-1_0.html の本文をテキストにした |
 | `fapi-message-signing-2_0-final.md` | FAPI 2.0 Message Signing Final | https://openid.net/specs/fapi-message-signing-2_0-final.md |

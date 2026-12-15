@@ -4,7 +4,6 @@ import { createDatabase, createProviderStores } from './app/_oidc-provider/db';
 import { createClientResolver } from './app/_oidc-provider/db/kv/clients';
 import { dynamicClientRegistrationConfig } from './app/_oidc-provider/features/dynamic-client-registration/config';
 import { idJagConfig } from './app/_oidc-provider/features/id-jag/config';
-import { rpInitiatedLogoutConfig } from './app/_oidc-provider/features/rp-initiated-logout/config';
 import { applyFeatureSettings, registerDevelopmentData } from './dev-data';
 import { accessTokenInfo } from './test-support/fixtures';
 import { createMapKvDatabase } from './test-support/databases';
@@ -18,13 +17,11 @@ const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 const ID_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:id_token';
 
 const defaults = {
-  rpInitiatedLogout: { ...rpInitiatedLogoutConfig },
   dynamicClientRegistration: { ...dynamicClientRegistrationConfig },
   idJag: { ...idJagConfig },
 };
 
 afterEach(() => {
-  Object.assign(rpInitiatedLogoutConfig, defaults.rpInitiatedLogout);
   Object.assign(dynamicClientRegistrationConfig, defaults.dynamicClientRegistration);
   Object.assign(idJagConfig, defaults.idJag);
   vi.useRealTimers();
@@ -44,20 +41,9 @@ describe('applyFeatureSettings', () => {
   it('should keep the defaults of the code when no variable is set', () => {
     applyFeatureSettings({}, createMapKvDatabase());
 
-    expect(rpInitiatedLogoutConfig).toEqual({ postLogoutRedirectUris: {} });
     expect(dynamicClientRegistrationConfig).toEqual(defaults.dynamicClientRegistration);
     expect(idJagConfig).toEqual(defaults.idJag);
     expect(idJagConfig.actorTokenResolver).toBe(defaults.idJag.actorTokenResolver);
-  });
-
-  // RP-Initiated Logout 1.0 §3: post_logout_redirect_uri values registered per client.
-  it('should set the post_logout_redirect_uri registry of OIDC_POST_LOGOUT_REDIRECT_URIS_JSON', () => {
-    applyFeatureSettings(
-      { OIDC_POST_LOGOUT_REDIRECT_URIS_JSON: '{"rp-1":["https://rp.example.com/logged-out"]}' },
-      createMapKvDatabase(),
-    );
-
-    expect(rpInitiatedLogoutConfig.postLogoutRedirectUris).toEqual({ 'rp-1': ['https://rp.example.com/logged-out'] });
   });
 
   // RFC 7591 §5: the inventory cap.

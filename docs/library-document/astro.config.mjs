@@ -18,6 +18,7 @@ export default defineConfig({
     '/experimental/jwt-introspection-response/': `${base}/guides/jwt-introspection-response/`,
     '/experimental/dynamic-client-registration/': `${base}/guides/dynamic-client-registration/`,
     '/experimental/ciba/': `${base}/guides/ciba/`,
+    '/experimental/rp-initiated-logout/': `${base}/guides/rp-initiated-logout/`,
   },
   integrations: [
     starlight({
@@ -64,6 +65,10 @@ export default defineConfig({
             { label: 'JWT 形式の照会応答 (RFC 9701)', slug: 'guides/jwt-introspection-response' },
             { label: '動的クライアント登録 (RFC 7591)', slug: 'guides/dynamic-client-registration' },
             { label: 'CIBA Core 1.0', slug: 'guides/ciba' },
+            { label: 'RP-Initiated Logout', slug: 'guides/rp-initiated-logout' },
+            { label: 'Back-Channel Logout', slug: 'guides/backchannel-logout' },
+            { label: 'Front-Channel Logout', slug: 'guides/frontchannel-logout' },
+            { label: 'Session Management', slug: 'guides/session-management' },
             { label: 'FAPI 2.0 Security Profile の設定', slug: 'guides/fapi-2-0' },
           ],
         },

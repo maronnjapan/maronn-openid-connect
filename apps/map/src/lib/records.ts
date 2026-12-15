@@ -17,6 +17,7 @@ const COLLECTION_WORDS: Readonly<Record<string, string>> = {
   refreshTokens: 'リフレッシュトークン',
   authSessions: 'ログインの結果',
   browserSessions: 'ブラウザのセッション',
+  browserSessionClients: 'セッションでログインしたクライアント',
   consentScopes: '同意したスコープ',
   consentGrants: '同意のもとのグラント',
   users: 'ユーザー',

@@ -3,7 +3,6 @@ import {
   readCrossAppAccess,
   readDynamicClientRegistration,
   readList,
-  readPostLogoutRedirectUris,
   readRegisteredClients,
 } from './settings';
 
@@ -29,19 +28,6 @@ describe('readRegisteredClients', () => {
       'e2e-client',
       'e2e-resource-server',
     ]);
-  });
-});
-
-// RP-Initiated Logout 1.0 §3: post_logout_redirect_uri values registered per client.
-describe('readPostLogoutRedirectUris', () => {
-  it('should read the registry of OIDC_POST_LOGOUT_REDIRECT_URIS_JSON', () => {
-    const env = { OIDC_POST_LOGOUT_REDIRECT_URIS_JSON: '{"rp-1":["https://rp.example.com/logged-out"]}' };
-
-    expect(readPostLogoutRedirectUris(env)).toEqual({ 'rp-1': ['https://rp.example.com/logged-out'] });
-  });
-
-  it('should return undefined when the variable is unset', () => {
-    expect(readPostLogoutRedirectUris({})).toBeUndefined();
   });
 });
 

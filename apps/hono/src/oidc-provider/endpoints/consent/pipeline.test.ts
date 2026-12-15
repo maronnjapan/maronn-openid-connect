@@ -14,6 +14,10 @@ import { prepareConsent, submitConsent } from './pipeline.js';
 import type { ConsentSubmission } from './screen.js';
 
 const CLEARED_TRANSACTION_COOKIE = '__Host-oidc_txn=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0';
+/** session_state in a URL, as the session-management feature of this app makes it (OpenID Connect Session Management 1.0 §2). */
+const SESSION_STATE = '[0-9a-f]{64}\\.[A-Za-z0-9_-]{22}';
+/** The browser state cookie the session-management feature sets with session_state (Session Management 1.0 §3.2). */
+const BROWSER_STATE_COOKIE = /^oidc_browser_state=[A-Za-z0-9_-]{43}; Secure; SameSite=None; Path=\/$/;
 
 /** The dependencies of a provider that has the transaction, with alice signed in for it unless loggedIn is false. */
 async function setUp(input: { loggedIn?: boolean; transaction?: AuthTransaction } = {}) {
@@ -141,10 +145,16 @@ describe('submitConsent', () => {
     const outcome = await submitConsent(deps, submission());
     const [code = ''] = [...db.codes.keys()];
 
+    // OpenID Connect Session Management 1.0 §2: session_state, and the browser state cookie it is computed with.
     expect(outcome).toEqual({
       kind: 'authorization_response',
-      response: { method: 'redirect', location: `https://rp.example.com/callback?code=${code}&state=state-1&iss=https%3A%2F%2Fop.example.com` },
-      cookies: [CLEARED_TRANSACTION_COOKIE],
+      response: {
+        method: 'redirect',
+        location: expect.stringMatching(
+          new RegExp(`^https://rp\\.example\\.com/callback\\?session_state=${SESSION_STATE}&code=${code}&state=state-1&iss=https%3A%2F%2Fop\\.example\\.com$`),
+        ),
+      },
+      cookies: [CLEARED_TRANSACTION_COOKIE, expect.stringMatching(BROWSER_STATE_COOKIE)],
     });
     expect(db.codes.get(code)).toMatchObject({ subject: 'alice', sessionId: 'sid-1', scope: ['openid', 'profile'] });
     expect(await createProviderStores(db).consentStore.hasConsent('alice', 'client-1', ['openid', 'profile'])).toBe(
@@ -175,11 +185,11 @@ describe('submitConsent', () => {
           method: 'redirect',
           location: expect.stringMatching(
             new RegExp(
-              `^https://rp\\.example\\.com/callback#access_token=${accessToken}&token_type=Bearer&expires_in=3600&scope=openid\\+profile&id_token=[^&]+&state=state-1&iss=https%3A%2F%2Fop\\.example\\.com$`,
+              `^https://rp\\.example\\.com/callback#session_state=${SESSION_STATE}&access_token=${accessToken}&token_type=Bearer&expires_in=3600&scope=openid\\+profile&id_token=[^&]+&state=state-1&iss=https%3A%2F%2Fop\\.example\\.com$`,
             ),
           ),
         },
-        cookies: [CLEARED_TRANSACTION_COOKIE],
+        cookies: [CLEARED_TRANSACTION_COOKIE, expect.stringMatching(BROWSER_STATE_COOKIE)],
       });
       expect(db.codes.size).toBe(0);
       expect(await createProviderStores(db).consentStore.hasConsent('alice', 'client-1', ['openid', 'profile'])).toBe(
@@ -226,11 +236,11 @@ describe('submitConsent', () => {
           method: 'redirect',
           location: expect.stringMatching(
             new RegExp(
-              `^https://rp\\.example\\.com/callback#code=${code}&access_token=${accessToken}&token_type=Bearer&expires_in=3600&scope=openid\\+profile&id_token=[^&]+&state=state-1&iss=https%3A%2F%2Fop\\.example\\.com$`,
+              `^https://rp\\.example\\.com/callback#session_state=${SESSION_STATE}&code=${code}&access_token=${accessToken}&token_type=Bearer&expires_in=3600&scope=openid\\+profile&id_token=[^&]+&state=state-1&iss=https%3A%2F%2Fop\\.example\\.com$`,
             ),
           ),
         },
-        cookies: [CLEARED_TRANSACTION_COOKIE],
+        cookies: [CLEARED_TRANSACTION_COOKIE, expect.stringMatching(BROWSER_STATE_COOKIE)],
       });
       expect(db.codes.get(code)).toMatchObject({ subject: 'alice', sessionId: 'sid-1', scope: ['openid', 'profile'], nonce: 'nonce-1' });
       expect(await createProviderStores(db).consentStore.hasConsent('alice', 'client-1', ['openid', 'profile'])).toBe(

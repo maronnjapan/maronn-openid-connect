@@ -76,6 +76,8 @@ export const OP_ROUTES: readonly string[] = [
   '/ciba/*',
   '/logout',
   '/logout/*',
+  '/session/check',
+  '/session/check/*',
 ];
 
 /** Whether a path is one a workspace answers: an OP route (OP_ROUTES) or the control API. */

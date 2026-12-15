@@ -23,7 +23,7 @@
 import { responseTypeIncludes, type AuthorizationResponseType, type AuthTransaction, type SessionInfo } from '@maronn-openid-connect/core';
 import type { ProviderConfig } from '../../config';
 import { features } from '../../features/enabled';
-import { responseTypesOf } from '../../features/feature';
+import { responseTypesOf, type AuthorizationResponseExtras } from '../../features/feature';
 import type { ProviderDependencies } from '../../dependencies';
 import type { AuthorizationOutcome } from './outcome';
 import type { AuthorizationResponseMode } from './response-mode';
@@ -36,6 +36,23 @@ export interface AuthorizationResponseInput {
   issuer: string;
   /** The response mode the request asked for; undefined for the default one of its response type. */
   responseMode: AuthorizationResponseMode | undefined;
+  /**
+   * The sid the ID Tokens of the response carry (OIDC Front-Channel Logout
+   * 1.0 §3, Back-Channel Logout 1.0 §2.1), as issue-authorization-code works
+   * it out with idTokenSidOf() (logged-in-clients.ts); undefined: no sid. The
+   * handler takes it rather than reading features/enabled.ts, which loads the
+   * feature.ts of the handler.
+   */
+  sid: string | undefined;
+  /**
+   * What the features add to the successful response (session_state and the
+   * browser state cookie of session-management), as issue-authorization-code
+   * works it out with sessionResponseExtrasOf() (session-response.ts). The
+   * handler puts the parameters into the response before its response mode
+   * encodes it, and the cookies into the outcome; an error response gets
+   * neither.
+   */
+  extras: AuthorizationResponseExtras;
 }
 
 /** A response type a feature answers besides code. */
@@ -44,7 +61,10 @@ export interface AuthorizationResponseTypeHandler {
   readonly names: readonly AuthorizationResponseType[];
   /**
    * Finish the transaction and answer the request with what the response type
-   * returns, in place of the authorization code.
+   * returns, in place of the authorization code. It throws when it cannot
+   * (an AuthorizationError goes back to the client as an error response), so
+   * an outcome it returns has handed a grant to the client:
+   * issue-authorization-code then records the client in the browser session.
    */
   respond(deps: ProviderDependencies, input: AuthorizationResponseInput): Promise<AuthorizationOutcome>;
 }

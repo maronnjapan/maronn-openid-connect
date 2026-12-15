@@ -50,6 +50,10 @@ const EXTENSION_NOTES: Record<ExtensionFeatureName, string> = {
   'ciba': 'ciba: Configure the polling flow and login_hint resolution in features/ciba/config.ts.\n',
   'jwt-introspection-response': 'jwt-introspection-response: Requires introspection. Configure introspectionSigningAlg and a matching signing key.\n',
   'dynamic-client-registration': 'dynamic-client-registration: Set a registration policy and restrict access to POST /register before deployment.\n',
+  'rp-initiated-logout': 'rp-initiated-logout: Register postLogoutRedirectUris on each client (features/rp-initiated-logout/config.ts); a logout is redirected only to one of them, on an exact match.\n',
+  'backchannel-logout': 'backchannel-logout: Requires rp-initiated-logout. Register backchannelLogoutUri on each client (features/backchannel-logout/config.ts); Logout Tokens are sent only to https URLs of public hosts.\n',
+  'frontchannel-logout': 'frontchannel-logout: Requires rp-initiated-logout. Register frontchannelLogoutUri on each client (features/frontchannel-logout/config.ts), on the origin of one of its redirectUris.\n',
+  'session-management': 'session-management: Requires rp-initiated-logout. RPs embed the check_session_iframe (GET /session/check); its browser state cookie is Secure and SameSite=None, so serve the OP over https.\n',
   'google-login':
     'google-login: the button renders once config.googleLogin.clientId is set (the generated\n' +
     'Next.js output and the samples read GOOGLE_CLIENT_ID). Register <issuer>/login/google as an\n' +
@@ -211,9 +215,12 @@ Experimental features (disabled by default): ${experimentalFeatures}
   and may change in a breaking way. Enable one with, e.g.: --enable token-exchange
 
 Extension features (disabled by default): ${extensionFeatures}
-  par, jarm, ciba, jwt-introspection-response and dynamic-client-registration
-  are generated under features/ with no extra package. Enable individually
-  with --enable, e.g. --enable par,jarm. JWT introspection requires introspection.
+  par, jarm, ciba, jwt-introspection-response, dynamic-client-registration,
+  rp-initiated-logout, backchannel-logout, frontchannel-logout and
+  session-management are generated under features/ with no extra package.
+  Enable individually with --enable, e.g. --enable par,jarm. JWT introspection
+  requires introspection; backchannel-logout, frontchannel-logout and
+  session-management require rp-initiated-logout.
   google-login (${GOOGLE_LOGIN_PACKAGE}): adds a "Sign in with Google" button to
   the login page and a POST /login/google callback that verifies the ID token
   Google posts there with Google's official google-auth-library. Node.js 22+
@@ -295,10 +302,10 @@ Flow documents (graph / --flow): \`maronn-oidc graph --format json\` describes t
   together with its endpoints and steps, or redraw the document with
   graph --enable <id> (or --disable <id>) --format json, which gets all of
   them right. Screen endpoints (login, login-google, consent, device, ciba,
-  logout) have a fixed sequence of steps. The generated code follows a
-  rearranged step order for every framework: the blocks of a pipeline.ts
-  (hono, express, fastify) or of a Route Handler (nextjs) are left out and
-  put in the order of the document.
+  logout, check-session) have a fixed sequence of steps. The generated code
+  follows a rearranged step order for every framework: the blocks of a
+  pipeline.ts (hono, express, fastify) or of a Route Handler (nextjs) are
+  left out and put in the order of the document.
 
 Database (--db sql | --db kv): the provider keeps its clients, users,
   authorization transactions, codes, tokens, sessions and consent in your

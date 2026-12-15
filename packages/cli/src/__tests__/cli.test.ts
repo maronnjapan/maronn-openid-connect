@@ -40,6 +40,33 @@ describe('run', () => {
     expect(log.mock.calls.flat().join('\n')).not.toContain('@maronn-openid-connect/experimental');
   });
 
+  // RP-Initiated Logout 1.0, Back-Channel Logout 1.0, Front-Channel Logout 1.0 and Session Management 1.0:
+  // their helpers are generated into their feature directories, so no output imports the experimental package.
+  it('should generate the logout features and their helpers locally across frameworks', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    for (const framework of ['hono', 'express', 'fastify', 'nextjs']) {
+      const dir = join(testDir, framework);
+      run(['generate', framework, '--enable', 'rp-initiated-logout,backchannel-logout,frontchannel-logout,session-management', '-o', dir]);
+      const root = framework === 'nextjs' ? join(dir, '_oidc-provider') : dir;
+      for (const path of [
+        'rp-initiated-logout/end-session-request',
+        'rp-initiated-logout/decision',
+        'rp-initiated-logout/redirect',
+        'backchannel-logout/logout-token-claims',
+        'backchannel-logout/logout-request',
+        'frontchannel-logout/logout-uri',
+        'session-management/session-state',
+      ]) {
+        expect(existsSync(join(root, 'features', path + '.ts')), path).toBe(true);
+      }
+      expect(unexpectedDependencies(dir)).toEqual([]);
+    }
+    const output = log.mock.calls.flat().join('\n');
+    expect(output).not.toContain('@maronn-openid-connect/experimental');
+    expect(output).not.toContain('Experimental features enabled');
+    expect(output).toContain('Extension features enabled: rp-initiated-logout, backchannel-logout, frontchannel-logout, session-management');
+  });
+
   it('should apply --fapi2 to the ordinary provider without adding a feature or a second implementation', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     for (const framework of ['hono', 'express', 'fastify', 'nextjs']) {
@@ -130,7 +157,7 @@ describe('run', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     run(['generate', 'hono', '-o', join(testDir, 'unused'), '--disable', 'unknown-feature']);
     expect(consoleSpy).toHaveBeenCalledWith(
-      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): token-exchange, device-authorization-grant, id-jag, wag-draft-02, rp-initiated-logout. Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration',
+      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): token-exchange, device-authorization-grant, id-jag, wag-draft-02. Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration, rp-initiated-logout, backchannel-logout, frontchannel-logout, session-management',
     );
     expect(process.exitCode).toBe(1);
     vi.restoreAllMocks();
@@ -749,6 +776,80 @@ describe('run', () => {
     });
   });
 
+  // Back-Channel Logout 1.0, Front-Channel Logout 1.0 and Session Management 1.0: the files each logout feature
+  // writes beside rp-initiated-logout, which they require, and the output of rp-initiated-logout without them.
+  describe('--enable backchannel-logout, frontchannel-logout and session-management', () => {
+    function generatedInto(args: string[]): string {
+      const outputDir = join(testDir, 'oidc-provider');
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      run(['generate', ...args, '-o', outputDir]);
+      vi.restoreAllMocks();
+      return outputDir;
+    }
+
+    /** The id of each logout feature and its name in features/enabled.ts and the manifest. */
+    const LOGOUT_FEATURES = [
+      ['backchannel-logout', 'backchannelLogout'],
+      ['frontchannel-logout', 'frontchannelLogout'],
+      ['session-management', 'sessionManagement'],
+    ] as const;
+
+    it.each(LOGOUT_FEATURES)('should generate features/%s/ alone and list %s in features/enabled.ts with rp-initiated-logout', (id, name) => {
+      const outputDir = generatedInto(['hono', '--enable', `rp-initiated-logout,${id}`]);
+      const enabled = readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8');
+      const manifest = JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8'));
+
+      expect(existsSync(join(outputDir, 'features', id, 'feature.ts'))).toBe(true);
+      expect(LOGOUT_FEATURES.filter(([other]) => existsSync(join(outputDir, 'features', other))).map(([other]) => other)).toEqual([id]);
+      expect(enabled).toContain(`import { ${name} } from './${id}/feature.js';\n`);
+      expect(enabled.endsWith(`  rpInitiatedLogout,\n  ${name},\n];\n`)).toBe(true);
+      expect(manifest.features[name]).toBe(true);
+    });
+
+    it.each(LOGOUT_FEATURES)('should generate _oidc-provider/features/%s/ alone and list %s in features/enabled.ts with rp-initiated-logout for Next.js', (id, name) => {
+      const outputDir = generatedInto(['nextjs', '--enable', `rp-initiated-logout,${id}`]);
+      const providerDir = join(outputDir, '_oidc-provider');
+
+      expect(existsSync(join(providerDir, 'features', id, 'feature.ts'))).toBe(true);
+      expect(LOGOUT_FEATURES.filter(([other]) => existsSync(join(providerDir, 'features', other))).map(([other]) => other)).toEqual([id]);
+      expect(readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8')).toContain(`import { ${name} } from './${id}/feature';\n`);
+      expect(existsSync(join(outputDir, '(session-management)'))).toBe(id === 'session-management');
+    });
+
+    // Session Management 1.0 §3.2: the check_session_iframe, and the check of the origin of a message its script asks for.
+    it('should generate the Route Handlers of the check_session_iframe in the (session-management) route group for Next.js', () => {
+      const outputDir = generatedInto(['nextjs', '--enable', 'rp-initiated-logout,session-management']);
+
+      expect(
+        ['session/check/route.ts', 'session/check/endpoint.ts', 'session/check/origin/route.ts'].filter(
+          (file) => !existsSync(join(outputDir, '(session-management)', file)),
+        ),
+      ).toEqual([]);
+    });
+
+    it('should generate none of them, and list none of them, with rp-initiated-logout alone', () => {
+      const outputDir = generatedInto(['hono', '--enable', 'rp-initiated-logout']);
+      const enabled = readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8');
+      const manifest = JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8'));
+
+      expect(existsSync(join(outputDir, 'features', 'rp-initiated-logout', 'feature.ts'))).toBe(true);
+      expect(LOGOUT_FEATURES.filter(([id]) => existsSync(join(outputDir, 'features', id)))).toEqual([]);
+      expect(LOGOUT_FEATURES.filter(([, name]) => enabled.includes(name))).toEqual([]);
+      expect(LOGOUT_FEATURES.filter(([, name]) => manifest.features[name] !== false)).toEqual([]);
+    });
+
+    it('should generate none of them, and no (session-management) route group, with rp-initiated-logout alone for Next.js', () => {
+      const outputDir = generatedInto(['nextjs', '--enable', 'rp-initiated-logout']);
+      const providerDir = join(outputDir, '_oidc-provider');
+      const enabled = readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8');
+
+      expect(existsSync(join(outputDir, '(rp-initiated-logout)', 'logout', 'route.ts'))).toBe(true);
+      expect(existsSync(join(outputDir, '(session-management)'))).toBe(false);
+      expect(LOGOUT_FEATURES.filter(([id]) => existsSync(join(providerDir, 'features', id)))).toEqual([]);
+      expect(LOGOUT_FEATURES.filter(([, name]) => enabled.includes(name))).toEqual([]);
+    });
+  });
+
   describe('install guidance', () => {
     function guidanceOf(args: string[]): string {
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -825,7 +926,7 @@ describe('run', () => {
     });
 
     it('should add the experimental package once for several experimental features', () => {
-      expect(guidanceOf(['hono', '--enable', 'par,id-jag', '--enable', 'rp-initiated-logout'])).toContain(
+      expect(guidanceOf(['hono', '--enable', 'token-exchange,id-jag', '--enable', 'device-authorization-grant'])).toContain(
         'Install dependencies: pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental\n',
       );
     });
@@ -899,7 +1000,7 @@ describe('run', () => {
     });
 
     it('should list dpop among the extension features', () => {
-      expect(helpText()).toContain('Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration');
+      expect(helpText()).toContain('Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration, rp-initiated-logout, backchannel-logout, frontchannel-logout, session-management\n');
     });
 
     // schema.sql and keys.ts carry the Sign in with Google records for every feature set.

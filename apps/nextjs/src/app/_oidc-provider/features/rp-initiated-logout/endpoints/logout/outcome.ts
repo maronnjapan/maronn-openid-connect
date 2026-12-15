@@ -1,22 +1,29 @@
 /**
- * EXPERIMENTAL — OpenID Connect RP-Initiated Logout 1.0, end_session_endpoint
+ * OpenID Connect RP-Initiated Logout 1.0, end_session_endpoint
  * — API layer: logic only.
  *
  * This module was generated because the OP was created with
- * `--enable rp-initiated-logout`. It is backed by
- * @maronn-openid-connect/experimental, whose API is NOT stable: it may change in a breaking
- * way between releases. Do not build production code on it without pinning the
- * version.
+ * `--enable rp-initiated-logout`.
  *
  * The RP sends the user agent to /logout (GET or POST, §2 MUST) to end the OP
  * browser session. A request whose id_token_hint verifies against this OP's
  * keys AND matches the current session's End-User logs out immediately; every
  * other request — no hint, an invalid or expired hint, a client_id that
  * mismatches the hint audience, no session, another user's session — falls to
- * one shared confirmation screen (§2 MUST; §7: an unauthenticated logout link
+ * one shared confirmation screen (§2 MUST; §6: an unauthenticated logout link
  * would otherwise be a denial-of-service primitive). The failure reason is
  * never disclosed anywhere: a reason would turn this endpoint into an oracle
  * for session state.
+ *
+ * A request whose hint is valid but whose post_logout_redirect_uri is not one
+ * the client registered (an added query included) is confirmed too: the OP
+ * does not redirect to it (§3), and gives the End-User the chance to log out
+ * of the OP all the same (§4), ending on the completed screen.
+ *
+ * When a step ends the session, it hands the ended session to the features
+ * (endBrowserSession() of session-end.ts): a logout feature notifies the
+ * clients of the session, and may add cookies and front-channel logout URIs
+ * to the outcome.
  *
  * Neither step of steps/ builds a Response: each returns an outcome (which
  * screen or redirect comes next, with which cookies), and page.tsx — which
@@ -43,12 +50,24 @@
 export type LogoutOutcome =
   /** Forged, replayed or expired confirmation: nothing was deleted (400). */
   | { kind: 'invalid_confirmation' }
-  /** §2 MUST: ask first. cookies pairs the HttpOnly secret with the form's csrf_token. */
+  /**
+   * Ask first: §2 MUST when no hint shows the current End-User; §3 and §4 when
+   * the post_logout_redirect_uri sent is not one the client registered.
+   * cookies pairs the HttpOnly secret with the form's csrf_token.
+   */
   | { kind: 'confirmation'; csrfToken: string; cookies: string[] }
-  /** Logged out; §3: return to the registered post_logout_redirect_uri (state appended). */
-  | { kind: 'redirect'; location: string; cookies: string[] }
-  /** Logged out; no registered redirect applied, so show the completed screen. */
-  | { kind: 'completed'; cookies: string[] };
+  /**
+   * Logged out; §3: return to the registered post_logout_redirect_uri (state
+   * appended). frontchannelLogoutUris: the logout URIs of the clients of the
+   * ended session (OIDC Front-Channel Logout 1.0 §3), to open in iframes
+   * before returning; empty when there is none.
+   */
+  | { kind: 'redirect'; location: string; cookies: string[]; frontchannelLogoutUris: string[] }
+  /**
+   * Logged out; no registered redirect applied, so show the completed screen,
+   * with an iframe for each of frontchannelLogoutUris (as for redirect).
+   */
+  | { kind: 'completed'; cookies: string[]; frontchannelLogoutUris: string[] };
 
 /** One parameter of a logout request, as it was sent: its name and its value. */
 export interface EndSessionParameter {

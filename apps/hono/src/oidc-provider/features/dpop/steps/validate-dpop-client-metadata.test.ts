@@ -23,6 +23,10 @@ const REGISTERED_DEFAULTS = {
   id_token_signed_response_alg: 'RS256',
   // The block of the mtls feature after this one registers its own default (RFC 8705 §3.4).
   tls_client_certificate_bound_access_tokens: false,
+  // So does the block of the backchannel-logout feature (Back-Channel Logout 1.0 §2.2).
+  backchannel_logout_session_required: false,
+  // And the block of the frontchannel-logout feature (Front-Channel Logout 1.0 §2).
+  frontchannel_logout_session_required: false,
 };
 const NOT_A_BOOLEAN = {
   error: 'invalid_client_metadata',

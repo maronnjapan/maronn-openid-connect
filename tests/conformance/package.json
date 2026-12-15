@@ -16,6 +16,10 @@
     "formpost-basic-op": "bash scripts/run-op.sh formpost-basic",
     "formpost-implicit-op": "bash scripts/run-op.sh formpost-implicit",
     "formpost-hybrid-op": "bash scripts/run-op.sh formpost-hybrid",
-    "fapi2-op": "bash scripts/run-op.sh fapi2"
+    "fapi2-op": "bash scripts/run-op.sh fapi2",
+    "rp-initiated-logout-op": "bash scripts/run-op.sh rp-initiated-logout",
+    "session-management-op": "bash scripts/run-op.sh session-management",
+    "frontchannel-logout-op": "bash scripts/run-op.sh frontchannel-logout",
+    "backchannel-logout-op": "bash scripts/run-op.sh backchannel-logout"
   }
 }

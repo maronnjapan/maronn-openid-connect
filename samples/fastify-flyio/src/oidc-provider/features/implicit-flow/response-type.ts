@@ -31,7 +31,7 @@ export const contribution = contribute({
 
 export const implicitResponseTypeHandler: AuthorizationResponseTypeHandler = {
   names: IMPLICIT_RESPONSE_TYPES,
-  async respond(deps, { transactionId, transaction, session, issuer, responseMode }) {
+  async respond(deps, { transactionId, transaction, session, issuer, responseMode, sid, extras }) {
     const transactionStore = deps.transactionStore;
     const consentResolver = deps.consentResolver;
 
@@ -48,11 +48,19 @@ export const implicitResponseTypeHandler: AuthorizationResponseTypeHandler = {
       responseParams,
       session,
       grantedScope,
+      sid,
     });
-    // Withdrawing the consent revokes the access token of this grant.
+    // Withdrawing the consent revokes the access token of this grant. The
+    // issue-authorization-code step records the client in the browser session
+    // once this returns (OIDC Back-Channel Logout 1.0 §2.3).
     await consentResolver?.recordGrant?.(session.subject, transaction.clientId, grantId);
 
     const mode = implicitResponseModeOf(responseMode, issuer);
-    return { kind: 'authorization_response', response: await mode.respond(transaction.redirectUri, parameters) };
+    // What the features add to a successful response (session_state, OpenID
+    // Connect Session Management 1.0 §2) goes in before the response mode
+    // encodes it, the parameters of the tokens after it, so a feature cannot
+    // replace them. The cookies travel with the outcome.
+    const response = await mode.respond(transaction.redirectUri, { ...extras.parameters, ...parameters });
+    return { kind: 'authorization_response', response, cookies: extras.cookies };
   },
 };

@@ -1,8 +1,26 @@
 import type { AuthorizationCodeData } from '@maronn-openid-connect/core';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
 import { REDIRECT_URI, TRANSACTION_ID, sampleTransaction } from '../../../../test-support/screens.js';
 import { recordConsentDecision } from './record-consent.js';
+import { defineFeature, type Feature } from '../../../features/feature.js';
+/**
+ * The features identifiesSessionsOf() (features/feature.ts) reads: those of
+ * this app (features/enabled.ts) unless a test sets its own list. The reader
+ * is replaced rather than the list, so the other hooks still come from the
+ * features of this app.
+ */
+const sessionFeatures = vi.hoisted(() => ({ list: undefined as readonly Feature[] | undefined }));
+vi.mock('../../../features/feature.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../features/feature.js')>();
+  return {
+    ...actual,
+    identifiesSessionsOf: (features: readonly Feature[]) => actual.identifiesSessionsOf(sessionFeatures.list ?? features),
+  };
+});
+
+/** A feature that has the provider identify the browser sessions to the clients (a logout feature). */
+const identifyingSessions = defineFeature({ id: 'logout-notification', session: { identifiesSessions: true } });
 
 const session = { subject: 'alice', authTime: 1700000000, sessionId: 'sid-1' };
 
@@ -19,6 +37,10 @@ const authCodeData: AuthorizationCodeData = {
 };
 
 describe('recordConsentDecision', () => {
+  afterEach(() => {
+    sessionFeatures.list = undefined;
+  });
+
   // OIDC Core 1.0 §3.1.2.1: a later prompt=none confirms the consent without UI.
   it('should record the granted scopes so a later request finds the consent', async () => {
     const { deps, stores } = await providerDependencies();
@@ -55,5 +77,24 @@ describe('recordConsentDecision', () => {
     await recordConsentDecision(deps, TRANSACTION_ID, sampleTransaction(), session, authCodeData, ['openid']);
 
     expect(recordConsent).toHaveBeenCalledWith('alice', 'client-1', ['openid']);
+  });
+
+  // OIDC Back-Channel Logout 1.0 §2.3: the logout endpoint tells the clients the session logged into.
+  it('should record the client in the browser session of the login when a feature identifies the browser sessions', async () => {
+    sessionFeatures.list = [identifyingSessions];
+    const { deps, stores } = await providerDependencies();
+
+    await recordConsentDecision(deps, TRANSACTION_ID, sampleTransaction(), session, authCodeData, ['openid']);
+
+    expect(await stores.browserSessionStore.listClients('sid-1')).toEqual(['client-1']);
+  });
+
+  it('should record no client in the browser session when no feature identifies the browser sessions', async () => {
+    sessionFeatures.list = [defineFeature({ id: 'other' })];
+    const { deps, db } = await providerDependencies();
+
+    await recordConsentDecision(deps, TRANSACTION_ID, sampleTransaction(), session, authCodeData, ['openid']);
+
+    expect(db.browserSessionClients.size).toBe(0);
   });
 });

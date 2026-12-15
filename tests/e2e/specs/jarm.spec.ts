@@ -56,7 +56,10 @@ test.describe('JWT Secured Authorization Response Mode (JARM)', () => {
     await expect(page.getByTestId('jarm-iss')).toHaveText(issuer);
     await expect(page.getByTestId('jarm-aud')).toHaveText(clientId);
     await expect(page.getByTestId('jarm-signature-valid')).toHaveText('true');
-    await expect(page.getByTestId('jarm-claim-names')).toHaveText('aud code exp iss state');
+    // Session Management 1.0 §2: an OP with session-management adds session_state before it encodes the response.
+    await expect(page.getByTestId('jarm-claim-names')).toHaveText(
+      ['aud', 'code', 'exp', 'iss', ...(await sessionStateKeys(request, issuer)), 'state'].join(' '),
+    );
 
     // The code carried by the JWT is an ordinary authorization code: the token
     // endpoint and UserInfo are untouched by JARM.
@@ -172,7 +175,7 @@ test.describe('JWT Secured Authorization Response Mode (JARM)', () => {
     await expect(page).toHaveURL(new RegExp(`^${escapeRegExp(clientBaseURL)}/callback\\?`));
 
     const callbackUrl = new URL(page.url());
-    expect([...callbackUrl.searchParams.keys()].sort()).toEqual(['code', 'iss', 'state']);
+    expect([...callbackUrl.searchParams.keys()].sort()).toEqual(['code', 'iss', ...(await sessionStateKeys(request, issuer)), 'state']);
     expect(callbackUrl.searchParams.get('iss')).toBe(issuer);
   });
 });
@@ -180,6 +183,7 @@ test.describe('JWT Secured Authorization Response Mode (JARM)', () => {
 interface DiscoveryMetadata {
   response_modes_supported?: string[];
   authorization_signing_alg_values_supported?: string[];
+  check_session_iframe?: string;
 }
 
 async function discoveryMetadata(
@@ -188,6 +192,18 @@ async function discoveryMetadata(
 ): Promise<DiscoveryMetadata> {
   const response = await request.get(`${issuer}/.well-known/openid-configuration`);
   return (await response.json()) as DiscoveryMetadata;
+}
+
+/**
+ * The session_state parameter an OP generated with session-management (it
+ * advertises check_session_iframe) adds to a successful authorization
+ * response (OpenID Connect Session Management 1.0 §2); none for another OP.
+ */
+async function sessionStateKeys(
+  request: { get(url: string): Promise<{ json(): Promise<unknown> }> },
+  issuer: string,
+): Promise<string[]> {
+  return (await discoveryMetadata(request, issuer)).check_session_iframe === undefined ? [] : ['session_state'];
 }
 
 async function supportedResponseModes(

@@ -1,10 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cookieHeaderOf, signInBrowser } from '../../../../../../test-support/browser-flows.js';
+import { providerDependencies } from '../../../../../../test-support/context.js';
 import { buildClearedSessionCookie } from '../../../../../cookies.js';
-import { createEmptyDatabase } from '../../../../../db/memory/database.js';
-import { createProviderStores } from '../../../../../db/memory/stores.js';
+import type { Feature } from '../../../../feature.js';
 import { buildClearedLogoutConfirmationCookie, buildLogoutConfirmationCookie } from '../../../cookies.js';
 import { approveLogout } from './approve-logout.js';
+
+// The features the ended session is handed to (session-end.ts): a test puts
+// its own into this list, which stands for features/enabled.ts.
+const enabled = vi.hoisted(() => ({ features: [] as Feature[] }));
+vi.mock('../../../../enabled.js', () => ({ features: enabled.features }));
+
+afterEach(() => {
+  enabled.features.splice(0);
+  vi.restoreAllMocks();
+});
+
+/** A feature that adds a cookie and a front-channel logout URI to the answer for every ended session. */
+const FRONTCHANNEL_FEATURE: Feature = {
+  id: 'frontchannel-test',
+  session: {
+    ended: async () => ({ cookies: ['fc=1'], frontchannelLogoutUris: ['https://rp.example.com/frontchannel'] }),
+  },
+};
 
 /**
  * The dependencies of the step, and the Cookie header of a POST
@@ -16,14 +34,14 @@ async function approval(input: {
   confirmation: { csrfSecret: string; redirectTo: string | null } | null;
   signedIn?: boolean;
 }) {
-  const stores = createProviderStores(createEmptyDatabase());
+  const { deps, stores } = await providerDependencies();
   const session = await signInBrowser(stores, 'alice');
   const cookies = [
     ...(input.signedIn === false ? [] : [session.cookie]),
     ...(input.confirmation === null ? [] : [cookieHeaderOf([buildLogoutConfirmationCookie(input.confirmation)])]),
   ];
   return {
-    deps: { browserSessionStore: stores.browserSessionStore },
+    deps,
     stores,
     sessionId: session.sessionId,
     cookie: cookies.join('; '),
@@ -68,6 +86,7 @@ describe('approveLogout', () => {
       expect(await approveLogout(deps, { cookie, csrfToken: 'secret-1' })).toEqual({
         kind: 'completed',
         cookies: [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie()],
+        frontchannelLogoutUris: [],
       });
       expect(await stores.browserSessionStore.get(sessionId)).toBeUndefined();
     });
@@ -82,6 +101,7 @@ describe('approveLogout', () => {
         kind: 'redirect',
         location: 'https://rp.example.com/bye?state=xyz',
         cookies: [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie()],
+        frontchannelLogoutUris: [],
       });
     });
 
@@ -95,8 +115,43 @@ describe('approveLogout', () => {
       expect(await approveLogout(deps, { cookie, csrfToken: 'secret-1' })).toEqual({
         kind: 'completed',
         cookies: [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie()],
+        frontchannelLogoutUris: [],
       });
       expect(await stores.browserSessionStore.get(sessionId)).toMatchObject({ subject: 'alice' });
+    });
+
+    // OIDC Front-Channel Logout 1.0 §3: the features learn of the ended session; their cookies follow the
+    // two cleared cookies and the logout page opens their URIs.
+    it('should add the cookies and the front-channel logout URIs of the features to a redirect and to completed', async () => {
+      enabled.features.push(FRONTCHANNEL_FEATURE);
+      const redirecting = await approval({ confirmation: { csrfSecret: 'secret-1', redirectTo: 'https://rp.example.com/bye' } });
+      const completing = await approval({ confirmation: { csrfSecret: 'secret-1', redirectTo: null } });
+
+      expect(await approveLogout(redirecting.deps, { cookie: redirecting.cookie, csrfToken: 'secret-1' })).toEqual({
+        kind: 'redirect',
+        location: 'https://rp.example.com/bye',
+        cookies: [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie(), 'fc=1'],
+        frontchannelLogoutUris: ['https://rp.example.com/frontchannel'],
+      });
+      expect(await approveLogout(completing.deps, { cookie: completing.cookie, csrfToken: 'secret-1' })).toEqual({
+        kind: 'completed',
+        cookies: [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie(), 'fc=1'],
+        frontchannelLogoutUris: ['https://rp.example.com/frontchannel'],
+      });
+    });
+
+    // The session is already deleted when the hooks run: a failing hook does not undo the logout.
+    it('should log the browser out when a feature fails at the ended session', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      enabled.features.push({ id: 'broken', session: { ended: () => Promise.reject(new Error('unreachable')) } });
+      const { deps, stores, sessionId, cookie } = await approval({ confirmation: { csrfSecret: 'secret-1', redirectTo: null } });
+
+      expect(await approveLogout(deps, { cookie, csrfToken: 'secret-1' })).toEqual({
+        kind: 'completed',
+        cookies: [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie()],
+        frontchannelLogoutUris: [],
+      });
+      expect(await stores.browserSessionStore.get(sessionId)).toBeUndefined();
     });
   });
 });

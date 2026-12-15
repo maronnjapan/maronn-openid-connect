@@ -1,5 +1,5 @@
 /**
- * EXPERIMENTAL — RP-Initiated Logout confirmation approve.
+ * RP-Initiated Logout confirmation approve.
  *
  * Runs only for the browser that saw the confirmation screen: the HttpOnly
  * cookie and the hidden csrf_token must present the same secret (neither alone
@@ -10,8 +10,6 @@
  * The handler holds no logic: the approve-logout step checks the pair and
  * reports what happened as an outcome, and respond() (../screens.ts) turns the
  * outcome into HTTP.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { approveLogout } from '../../../_oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout';
 import { logoutApprovalOf } from '../../../_oidc-provider/features/rp-initiated-logout/request';

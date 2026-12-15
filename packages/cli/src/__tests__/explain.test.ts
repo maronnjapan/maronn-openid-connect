@@ -24,6 +24,8 @@ describe('buildOpMap', () => {
   it('should say which flag turns each feature on or off and which endpoints it adds', () => {
     const par = map.features.find((feature) => feature.id === 'par');
     expect(par).toMatchObject({ enabled: false, flag: '--enable par', endpoints: ['par'], tier: 'extension' });
+    const logout = map.features.find((feature) => feature.id === 'rp-initiated-logout');
+    expect(logout).toMatchObject({ enabled: false, flag: '--enable rp-initiated-logout', endpoints: ['logout'], tier: 'extension', packages: [] });
     const introspection = map.features.find((feature) => feature.id === 'introspection');
     expect(introspection).toMatchObject({ enabled: true, flag: '--disable introspection', endpoints: ['introspection'] });
   });

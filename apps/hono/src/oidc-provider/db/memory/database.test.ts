@@ -19,6 +19,7 @@ describe('createEmptyDatabase', () => {
       refreshTokens: 0,
       authSessions: 0,
       browserSessions: 0,
+      browserSessionClients: 0,
       consentScopes: 0,
       consentGrants: 0,
       users: 0,

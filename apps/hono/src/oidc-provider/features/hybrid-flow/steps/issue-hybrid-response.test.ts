@@ -13,7 +13,54 @@ import type { ClientRegistration } from '../../../config.js';
 import { buildClearedTransactionCookie } from '../../../cookies.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
 import { RESTRICTED_SCOPE_SUBJECTS } from '../../../scopes.js';
+import { sessionIdClaimOf } from '../../../session.js';
+import { defineFeature, type Feature, type SessionAuthorizationResponseInput } from '../../feature.js';
 import { issueHybridConsentResponse } from './issue-hybrid-response.js';
+
+/**
+ * The features identifiesSessionsOf() (features/feature.ts) reads: those of
+ * this app (features/enabled.ts) unless a test sets its own list. The reader
+ * is replaced rather than the list, so the other hooks (the response modes,
+ * say) still come from the features of this app.
+ */
+const sessionFeatures = vi.hoisted(() => ({ list: undefined as readonly Feature[] | undefined }));
+/**
+ * The features authorizationResponseExtrasOf() (features/feature.ts) reads:
+ * none unless a test sets its own list, so the responses of the other tests
+ * carry only what this step puts into them.
+ */
+const responseFeatures = vi.hoisted(() => ({ list: [] as readonly Feature[] }));
+vi.mock('../../feature.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../feature.js')>();
+  return {
+    ...actual,
+    identifiesSessionsOf: (features: readonly Feature[]) => actual.identifiesSessionsOf(sessionFeatures.list ?? features),
+    authorizationResponseExtrasOf: (_features: readonly Feature[], input: SessionAuthorizationResponseInput) =>
+      actual.authorizationResponseExtrasOf(responseFeatures.list, input),
+  };
+});
+
+/** A feature that has the provider identify the browser sessions to the clients (a logout feature). */
+const identifyingSessions = defineFeature({ id: 'logout-notification', session: { identifiesSessions: true } });
+
+/**
+ * A feature that adds a parameter and a cookie to a successful authorization
+ * response (as session-management adds session_state and its browser state
+ * cookie), and records what it was handed.
+ */
+function addingToResponses() {
+  const handed: SessionAuthorizationResponseInput[] = [];
+  const feature = defineFeature({
+    id: 'response-extras',
+    session: {
+      authorizationResponse: async (input) => {
+        handed.push(input);
+        return { parameters: { session_state: 'hash.salt', state: 'replaced' }, cookies: ['browser_state=value; Path=/'] };
+      },
+    },
+  });
+  return { feature, handed };
+}
 
 const NOW_SECONDS = 1767225600; // 2026-01-01T00:00:00Z
 const session = { subject: 'alice', authTime: NOW_SECONDS - 30, sessionId: 'sid-1' };
@@ -59,6 +106,8 @@ describe('issueHybridConsentResponse', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    sessionFeatures.list = undefined;
+    responseFeatures.list = [];
   });
 
   describe('Other flows', () => {
@@ -226,6 +275,62 @@ describe('issueHybridConsentResponse', () => {
       expect(outcome).toMatchObject({ cookies: [buildClearedTransactionCookie()] });
       expect(await stores.consentStore.hasConsent('alice', 'client-1', ['openid'])).toBe(false);
       expect(db.codes.size).toBe(0);
+    });
+  });
+
+  // OIDC Front-Channel Logout 1.0 §3 / Back-Channel Logout 1.0 §2.1 / §2.3: the ID Token carries the sid of the
+  // session the End-User signed in with, and the logout endpoint tells the clients the session logged into.
+  describe('Session identification', () => {
+    it('should put the sid of the session into the ID Token and record the client in the browser session when a feature identifies the browser sessions', async () => {
+      sessionFeatures.list = [identifyingSessions];
+
+      const { outcome, stores } = await approve(hybridTransaction());
+
+      expect(decodeJwt(fragmentOf(outcome).params['id_token'] ?? '').payload['sid']).toBe(await sessionIdClaimOf(session.sessionId));
+      expect(await stores.browserSessionStore.listClients(session.sessionId)).toEqual(['client-1']);
+    });
+
+    it('should put no sid into the ID Token and record no client when no feature identifies the browser sessions', async () => {
+      sessionFeatures.list = [defineFeature({ id: 'other' })];
+
+      const { db, outcome } = await approve(hybridTransaction());
+
+      expect(decodeJwt(fragmentOf(outcome).params['id_token'] ?? '').payload).not.toHaveProperty('sid');
+      expect(db.browserSessionClients.size).toBe(0);
+    });
+  });
+  // OpenID Connect Session Management 1.0 §2: a successful authentication response of a browser session carries
+  // session_state, and the response sets the browser state cookie the check_session_iframe reads. An error
+  // response gets neither (agreed 案 A of the ledger case session-state-in-error).
+  describe('Extras of the features', () => {
+    it('should add the parameters of the features before the ones of the tokens, and their cookies after the one that clears the transaction', async () => {
+      const { feature } = addingToResponses();
+      responseFeatures.list = [feature];
+
+      const { outcome } = await approve(hybridTransaction());
+
+      expect(fragmentOf(outcome).params).toMatchObject({ session_state: 'hash.salt', state: 'state-1' });
+      expect(outcome).toMatchObject({ cookies: [buildClearedTransactionCookie(), 'browser_state=value; Path=/'] });
+    });
+
+    it('should hand the client, the redirect_uri and the session id of the response to the features', async () => {
+      const { feature, handed } = addingToResponses();
+      responseFeatures.list = [feature];
+
+      await approve(hybridTransaction());
+
+      expect(handed).toEqual([{ clientId: 'client-1', redirectUri: REDIRECT_URI, sessionId: session.sessionId }]);
+    });
+
+    it('should add nothing to an error response', async () => {
+      const { feature, handed } = addingToResponses();
+      responseFeatures.list = [feature];
+
+      const { outcome } = await approve(hybridTransaction(), { idTokenSignedResponseAlg: 'ES256' });
+
+      expect(fragmentOf(outcome).params).not.toHaveProperty('session_state');
+      expect(outcome).toMatchObject({ cookies: [buildClearedTransactionCookie()] });
+      expect(handed).toEqual([]);
     });
   });
 });

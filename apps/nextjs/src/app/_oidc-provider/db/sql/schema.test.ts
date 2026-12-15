@@ -52,6 +52,7 @@ describe('SCHEMA_SQL', () => {
         'access_tokens',
         'auth_users',
         'authentication_requests',
+        'browser_session_clients',
         'browser_sessions',
         'client_assertion_jtis',
         'client_auths',

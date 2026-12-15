@@ -22,6 +22,7 @@ import { createClientKeyResolver, createClientResolver, registerClient } from '.
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { wagDraft02Config } from '../../features/wag-draft-02/config.js';
+import { sessionIdClaimOf } from '../../session.js';
 
 // RFC 7636 §4.1 / §4.2: a 46-character verifier and its S256 challenge.
 const CODE_VERIFIER = 'verifier-0123456789-abcdefghijklmnopqrstuvwxyz';
@@ -126,6 +127,8 @@ describe('tokenApp', () => {
         at_hash: await leftHalfSha256(body.access_token),
         nonce: 'nonce-1',
         auth_time: AUTH_TIME,
+        // Back-Channel Logout 1.0 §2.1: the backchannel-logout feature of this app puts the sid of the session of the code.
+        sid: await sessionIdClaimOf('session-1'),
       });
       // OIDC Core 1.0 §11: offline_access makes the refresh token outlive the login session.
       expect(await stores.refreshTokenStore.get(body.refresh_token ?? '')).toEqual({

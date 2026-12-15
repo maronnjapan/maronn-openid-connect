@@ -13,6 +13,8 @@ import {
 import type { ConsentOutcome } from '../../../endpoints/consent/screen.js';
 import { recordConsentDecision } from '../../../endpoints/consent/steps/record-consent.js';
 import { step } from '../../../endpoints/step.js';
+import { idTokenSidOf } from '../../../logged-in-clients.js';
+import { sessionResponseExtrasOf } from '../../../session-response.js';
 import { resolveGrantableScopes } from '../../../scopes.js';
 import type { AuthSessionInfo } from '../../../store.js';
 import { implicitResponseModeOf } from '../response-mode.js';
@@ -39,7 +41,10 @@ export const meta = step({
  * ほかのレスポンスタイプには `undefined` を返し、あとのステップ（ハイブリッドフローか認可コードの発行）に任せる。
  *
  * トランザクションを終え、同意されたスコープで ID トークン（`id_token token` ではアクセストークンも）を発行し、同意とグラントを記録する。
+ * 機能のどれかがブラウザのセッションをクライアントに示すときは、ID トークンに `sid`（`idTokenSidOf()`）を入れる。
+ * 成功の認可レスポンスには、機能が足すパラメーターと Cookie（Session Management の `session_state` など、`sessionResponseExtrasOf()`）も加える。
  * トークンの発行が `AuthorizationError` で失敗したときは、同意とグラントを記録せず、そのエラーを認可レスポンスで返す。
+ * エラーの認可レスポンスには、機能が足すものを加えない。
  *
  * 認可レスポンスは、トランザクションに保存したレスポンスモードで返し、保存がなければフラグメントで返す（OIDC Core 1.0 §3.2.2.5）。
  * クエリでは返さない。
@@ -47,6 +52,9 @@ export const meta = step({
  *
  * @throws {Error} トランザクションに保存したレスポンスモードを扱う機能が有効でないとき（`restoreResponseMode()`）。
  * @spec OIDC Core 1.0 §3.2.2.5
+ * @spec OIDC Front-Channel Logout 1.0 §3
+ * @spec OIDC Back-Channel Logout 1.0 §2.1
+ * @spec OpenID Connect Session Management 1.0 §2
  */
 export async function issueImplicitConsentResponse(
   deps: ProviderDependencies,
@@ -64,11 +72,14 @@ export async function issueImplicitConsentResponse(
     restoreResponseMode(deps, transaction as ResponseModeTransaction),
     issuer,
   );
-  const answer = async (parameters: AuthorizationResponseParameters): Promise<ConsentOutcome> => ({
+  const answer = async (
+    parameters: AuthorizationResponseParameters,
+    cookies: readonly string[] = [],
+  ): Promise<ConsentOutcome> => ({
     kind: 'authorization_response',
     response: await responseMode.respond(transaction.redirectUri, parameters),
     // トランザクションは終わったので、それを指す Cookie を消す。
-    cookies: [buildClearedTransactionCookie()],
+    cookies: [buildClearedTransactionCookie(), ...cookies],
   });
 
   const responseParams = await completeAuthTransaction(transactionId, transaction, deps.transactionStore);
@@ -87,6 +98,8 @@ export async function issueImplicitConsentResponse(
       responseParams,
       session,
       grantedScope,
+      // ログインで確立したか再利用したセッションの `sid` を入れる（Front-Channel Logout 1.0 §3、Back-Channel Logout 1.0 §2.1）。
+      sid: await idTokenSidOf(session.sessionId),
     });
   } catch (error) {
     if (!(error instanceof AuthorizationError)) throw error;
@@ -96,5 +109,11 @@ export async function issueImplicitConsentResponse(
   // 同意とグラントを記録し、ログインのステップから引き継いだ情報を削除する。
   // 認可コードを発行したあとに `record-consent` ステップが行うのと同じ処理である。
   await recordConsentDecision(deps, transactionId, transaction, session, issued, grantedScope);
-  return answer(issued.parameters);
+  // 機能が成功の認可レスポンスに足すパラメーターと Cookie（Session Management 1.0 §2 の `session_state` など）を加える。
+  // トークンのパラメーターを後に置くので、機能が同じ名前を返しても、トークンの値は変わらない。
+  const extras = await sessionResponseExtrasOf(session.sessionId, {
+    clientId: transaction.clientId,
+    redirectUri: transaction.redirectUri,
+  });
+  return answer({ ...extras.parameters, ...issued.parameters }, extras.cookies);
 }

@@ -2,6 +2,7 @@ import type { AuthTransaction, AuthorizationCodeData } from '@maronn-openid-conn
 import type { AuthSessionInfo } from '../../../store';
 import { step } from '../../step';
 import type { ProviderDependencies } from '../../../dependencies';
+import { recordLoggedInClient } from '../../../logged-in-clients';
 
 export const meta = step({
   id: 'record-consent',
@@ -23,15 +24,18 @@ export const meta = step({
  * グラントを同意に記録しておくと、その同意を取り消したときに、グラントから発行したトークンも失効させられる。
  * 記録は `consentResolver` の `recordConsent()` と `recordGrant()` を通して行うので、保存先を独自のストアに差し替えられる。
  * どちらのメソッドも、リゾルバにないときは呼ばない。
+ * 機能のどれかがブラウザのセッションをクライアントに示すときは、ログインで確立したか再利用したセッションに、クライアントも記録する（`recordLoggedInClient()`）。
+ * ログアウトのエンドポイントは、そのセッションを終えるときに、記録したクライアントへのログアウトの通知を機能に任せる。
  *
  * 削除するのは、ログインのステップから引き渡された認証セッションだけである。
  * ブラウザの OP のセッションは残すので、SSO は引き続き使える。
  *
  * @spec OIDC Core 1.0 §3.1.2.1
  * @spec OIDC Core 1.0 §3.1.2.4
+ * @spec OIDC Back-Channel Logout 1.0 §2.3
  */
 export async function recordConsentDecision(
-  deps: Pick<ProviderDependencies, 'authSessionStore' | 'consentResolver'>,
+  deps: Pick<ProviderDependencies, 'authSessionStore' | 'consentResolver' | 'browserSessionStore'>,
   transactionId: string,
   transaction: AuthTransaction,
   session: AuthSessionInfo,
@@ -47,5 +51,7 @@ export async function recordConsentDecision(
     transaction.clientId,
     grant.grantId,
   );
+  // ログアウトのエンドポイントがこのセッションを終えるときに知らせるため、セッションにクライアントを記録する（Back-Channel Logout 1.0 §2.3）。
+  await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
   await authSessionStore.delete(transactionId);
 }

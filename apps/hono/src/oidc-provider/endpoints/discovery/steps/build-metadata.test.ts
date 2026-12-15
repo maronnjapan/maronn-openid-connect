@@ -87,11 +87,13 @@ describe('buildDiscoveryMetadata', () => {
       ]);
     });
 
-    // OIDC Core 1.0 §3.3.2.11 (hybrid-flow feature): c_hash joins the claims of the provider.
+    // OIDC Core 1.0 §3.3.2.11 (hybrid-flow feature) and Back-Channel Logout 1.0 §2.1 / Front-Channel Logout 1.0 §3
+    // (backchannel-logout and frontchannel-logout features): c_hash and sid join the claims of the provider, in the
+    // order of the features, sid once.
     it('should merge the claims the features advertise after those of the provider', async () => {
       const claims = (await metadataFor()).claims_supported as string[];
 
-      expect(claims.slice(-3)).toEqual(['phone_number', 'phone_number_verified', 'c_hash']);
+      expect(claims.slice(-4)).toEqual(['phone_number', 'phone_number_verified', 'c_hash', 'sid']);
     });
 
     // OIDC Core 1.0 §11 (refresh-token feature) / Form Post Response Mode, the

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       plan:
-        description: "Certification plan to run (fapi2 runs on hono-cloudflare only)"
+        description: "Certification plan to run (fapi2 and the logout plans run on hono-cloudflare only)"
         required: false
         default: "basic"
         type: choice
@@ -18,6 +18,10 @@ on:
           - formpost-implicit
           - formpost-hybrid
           - fapi2
+          - rp-initiated-logout
+          - session-management
+          - frontchannel-logout
+          - backchannel-logout
       sample_app:
         description: "Sample OP app to test"
         required: false
@@ -56,9 +60,11 @@ jobs:
       matrix:
         # A manual run checks the plan it chose; a labelled pull request
         # checks the Basic OP, the Implicit OP, the Hybrid OP, the Dynamic OP,
-        # the Config OP, the three Form Post OP plans and the FAPI 2.0 Security
-        # Profile plan (private_key_jwt + DPoP).
-        plan: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.plan) || '["basic","implicit","hybrid","dynamic","config","formpost-basic","formpost-implicit","formpost-hybrid","fapi2"]') }}
+        # the Config OP, the three Form Post OP plans, the FAPI 2.0 Security
+        # Profile plan (private_key_jwt + DPoP) and the four logout plans
+        # (RP-Initiated Logout OP, Session OP, Front-Channel Logout OP and
+        # Back-Channel Logout OP, each for every response type of the OP).
+        plan: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.plan) || '["basic","implicit","hybrid","dynamic","config","formpost-basic","formpost-implicit","formpost-hybrid","fapi2","rp-initiated-logout","session-management","frontchannel-logout","backchannel-logout"]') }}
     steps:
       - uses: actions/checkout@v7
 

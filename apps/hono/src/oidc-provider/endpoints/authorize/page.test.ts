@@ -16,6 +16,11 @@ import { createEmptyDatabase, type MemoryDatabase } from '../../db/memory/databa
 import { createProviderStores } from '../../db/memory/stores.js';
 import type { ProviderSessionResolver } from '../../session.js';
 
+/** session_state as the session-management feature of this app makes it (OpenID Connect Session Management 1.0 §2). */
+const SESSION_STATE = /^[0-9a-f]{64}\.[A-Za-z0-9_-]{22}$/;
+/** The browser state cookie the session-management feature sets with session_state (Session Management 1.0 §3.2). */
+const BROWSER_STATE_COOKIE = /^oidc_browser_state=[A-Za-z0-9_-]{43}; Secure; SameSite=None; Path=\/$/;
+
 /**
  * The provider app on the database, with an error view that prints what it
  * was given, so the page's choice of status, error and description is visible.
@@ -160,10 +165,29 @@ describe('authorizePage', () => {
 
       const response = await app.request(requestTo(authorizePath(authorizationParams()), { headers: { Cookie: cookie } }));
 
+      const location = new URL(response.headers.get('Location') ?? '');
       expect(response.status).toBe(302);
-      expect(response.headers.get('Location')).toBe(
-        `https://rp.example.com/callback?code=${[...db.codes.keys()][0]}&state=state-1&iss=https%3A%2F%2Fop.example.com`,
-      );
+      expect(`${location.origin}${location.pathname}`).toBe('https://rp.example.com/callback');
+      // OpenID Connect Session Management 1.0 §2: session_state comes with the code.
+      expect(Object.fromEntries(location.searchParams)).toEqual({
+        session_state: expect.stringMatching(SESSION_STATE),
+        code: [...db.codes.keys()][0],
+        state: 'state-1',
+        iss: 'https://op.example.com',
+      });
+    });
+
+    // OpenID Connect Session Management 1.0 §3.2: the iframe compares session_state with the browser state cookie.
+    it('should set the browser state cookie on the redirect back to the client', async () => {
+      const db = await databaseWithClient();
+      const stores = createProviderStores(db);
+      const cookie = await signIn(stores);
+      await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
+      const app = await providerApp(db);
+
+      const response = await app.request(requestTo(authorizePath(authorizationParams()), { headers: { Cookie: cookie } }));
+
+      expect(response.headers.getSetCookie()).toEqual([expect.stringMatching(BROWSER_STATE_COOKIE)]);
     });
   });
 
@@ -184,9 +208,14 @@ describe('authorizePage', () => {
       expect(response.headers.get('Location')).toBe(null);
       expect(response.headers.get('Cache-Control')).toBe('no-cache, no-store');
       expect(response.headers.get('Pragma')).toBe('no-cache');
-      expect(await response.text()).toContain(
-        '<form method="post" action="https://rp.example.com/callback">' +
-          `<input type="hidden" name="code" value="${[...db.codes.keys()][0]}"/>` +
+      expect(response.headers.getSetCookie()).toEqual([expect.stringMatching(BROWSER_STATE_COOKIE)]);
+      const body = await response.text();
+      // OpenID Connect Session Management 1.0 §2: session_state is posted with the code.
+      expect(body).toMatch(
+        /<form method="post" action="https:\/\/rp\.example\.com\/callback"><input type="hidden" name="session_state" value="[0-9a-f]{64}\.[A-Za-z0-9_-]{22}"\/>/,
+      );
+      expect(body).toContain(
+        `<input type="hidden" name="code" value="${[...db.codes.keys()][0]}"/>` +
           '<input type="hidden" name="state" value="state-1"/>' +
           '<input type="hidden" name="iss" value="https://op.example.com"/>',
       );

@@ -46,7 +46,7 @@ Authorization Code Flow や OpenID Connect の拡張機能を実行するため�
 `maronn-oidc graph` を実行すると、生成される OP が、エンドポイントとステップの図（Mermaid）か JSON のフロー文書として書き出されます。
 フロー文書を編集して `--flow` で渡すと、ステップを消したり並べ替えたりした OP を生成できます。
 既定では無効の機能は、`--enable` で加えます。実験的機能（`packages/experimental`）と拡張機能があります。
-PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。DPoP と mTLS も同じ構成です。`google-login` は専用のパッケージ（`packages/google-login`）を使います。
+PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA、RP-Initiated Logout、Back-Channel Logout、Front-Channel Logout、Session Management は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。DPoP と mTLS も同じ構成です。`google-login` は専用のパッケージ（`packages/google-login`）を使います。
 
 ### FAPI 2.0 OP
 

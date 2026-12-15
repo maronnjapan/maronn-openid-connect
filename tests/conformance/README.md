@@ -55,7 +55,7 @@ bash tests/conformance/fapi2/run.sh both mtls dpop plain_oauth
 
 ## 対象のテストプラン
 
-OpenID Connect Core の認定プランのうち次の8つと、FAPI 2.0 Security Profile のプランを1つ実行できます。
+OpenID Connect Core の認定プランのうち次の8つと、FAPI 2.0 Security Profile のプランを1つ、ログアウトの認定プランを4つ実行できます。
 
 | プラン | コマンド | OIDF テストプラン |
 |---|---|---|
@@ -68,6 +68,10 @@ OpenID Connect Core の認定プランのうち次の8つと、FAPI 2.0 Security
 | Form Post Implicit OP | `pnpm run conformance:formpost-implicit-op` | `oidcc-formpost-implicit-certification-test-plan[server_metadata=discovery][client_registration=static_client]` |
 | Form Post Hybrid OP | `pnpm run conformance:formpost-hybrid-op` | `oidcc-formpost-hybrid-certification-test-plan[server_metadata=discovery][client_registration=static_client]` |
 | FAPI 2.0 Security Profile OP（private_key_jwt + DPoP） | `pnpm run conformance:fapi2-op` | `fapi2-security-profile-final-test-plan[openid=openid_connect][client_auth_type=private_key_jwt][sender_constrain=dpop][fapi_profile=plain_fapi]` |
+| RP-Initiated Logout OP | `pnpm run conformance:rp-initiated-logout-op` | `oidcc-rp-initiated-logout-certification-test-plan[response_type=<値>][client_registration=static_client]`（response type ごと） |
+| Session OP | `pnpm run conformance:session-management-op` | `oidcc-session-management-certification-test-plan[response_type=<値>][client_registration=static_client]`（response type ごと） |
+| Front-Channel Logout OP | `pnpm run conformance:frontchannel-logout-op` | `oidcc-frontchannel-rp-initiated-logout-certification-test-plan[response_type=<値>][client_registration=static_client]`（response type ごと） |
+| Back-Channel Logout OP | `pnpm run conformance:backchannel-logout-op` | `oidcc-backchannel-rp-initiated-logout-certification-test-plan[response_type=<値>][client_registration=static_client]`（response type ごと） |
 
 Basic OP、Implicit OP、Hybrid OP は、選択したサンプルOPが OpenID Connect Conformance Profiles の static client profile を満たすかを確認します。
 Dynamic OP は、Suite が自分でクライアントを動的登録し（RFC 7591）、そのクライアントが private_key_jwt で認証するプロファイルです。
@@ -75,6 +79,7 @@ Config OP は、discovery の文書と JWKS だけを確認します。
 Form Post Basic OP、Form Post Implicit OP、Form Post Hybrid OP は、Basic OP、Implicit OP、Hybrid OP の module を `response_mode=form_post` で実行するプランで、Form Post OP の認定に使います。
 Dynamic OP の認定は、Basic OP、Implicit OP、Config OP への適合を前提とします。
 FAPI 2.0 Security Profile OP は、クライアントが private_key_jwt で認証し、アクセストークンを DPoP の鍵に束縛する組み合わせのプランです（[FAPI 2.0 Security Profile OP](#fapi-20-security-profile-op)）。
+RP-Initiated Logout OP、Session OP、Front-Channel Logout OP、Back-Channel Logout OP は、ログアウトの認定に使うプランで、1回の実行で response type ごとにプランを実行します（[ログアウトの4つのプラン](#ログアウトの4つのプラン)）。
 Suite本体は公式のprebuilt Docker imageを使い、公式の `run-test-plan.py` runner scriptで実行します。
 
 ## Implicit OP
@@ -234,7 +239,7 @@ Basic OP、Implicit OP、Hybrid OP のプランでは既定のモードがその
 ## FAPI 2.0 Security Profile OP
 
 FAPI 2.0 Security Profile のプラン（Suite の `FAPI2SPFinalTestPlan`）を、クライアント認証が private_key_jwt、送信者制約が DPoP の組み合わせで実行します。
-このプランは、まだ Suite で実行していません（[FAPI 2.0 Security Profile OP（未実行）](#fapi-20-security-profile-op未実行)）。
+このプランは、ローカルで1回実行しただけで、CI ではまだ実行していません（[FAPI 2.0 Security Profile OP（2026-12-15、ローカル実行）](#fapi-20-security-profile-op2026-12-15ローカル実行)）。
 下の内容は、Suite のソース（`openid/conformance-suite` の master、`dd82c6d9`）を読んで決めたものです。
 
 ### バリアント
@@ -309,11 +314,96 @@ FAPI 2.0 Security Profile §5.3.2.2 の Note 3 は、`request_uri` を使用済�
 OP は、同じクライアントに同意済みの利用者には同意画面を出しません。
 `testuser` は前の module で2つのクライアントに同意しているので、同意したことのない `otheruser` を使います。
 
+### ID Token の `sid`
+
+`hono-cloudflare` は `--enable frontchannel-logout` と `--enable backchannel-logout` で生成しているので、ブラウザのセッションで発行される ID Token には `sid` が入ります（Front-Channel Logout 1.0 §3、Back-Channel Logout 1.0 §2.1）。
+`fapi2-security-profile-final-test-claims-parameter-identity-claims` は、Suite が知らないクレームが ID Token にあると WARNING にします（`CheckForUnexpectedClaimsInIdToken`）。
+Suite が知っているクレームに `sid` は無い（`ValidateIdTokenStandardClaims` の `idTokenNonIdentityClaims`）ので、この module は WARNING で終わります。
+このプランで、この condition を呼ぶ module はほかにありません。
+
+`run-test-plan.py` は、知らされていない WARNING があると 0 以外で終わります（`** SOME TEST MODULES HAVE CONDITION UNEXPECTED WARNINGS **`）。
+そのため `create-op-config.mjs` は、この WARNING を `expected-failures.json` に書き、`scripts/run-suite-runner.sh` が `--expected-failures-file` で渡します（Suite 自身の CI の `.gitlab-ci/expected-failures-*.json` と同じ形）。
+書いた WARNING が出なかったときも 0 以外で終わるので、ID Token から `sid` を外したら、一覧からも外します。
+`run-test-plan.py` は condition の名前で照らし合わせるので、`sid` のほかに知らないクレームが加わっても、この module では 0 以外になりません。
+Suite が挙げたクレームは、結果の ZIP の、この condition のログで確かめます。
+ほかのプランの一覧は空です。
+ほかのプランの module は `CheckForUnexpectedClaimsInIdToken` を呼びません。
+`oidcc-server` と `fapi2-security-profile-final-happy-flow` が ID Token のクレームを確かめる `EnsureIdTokenDoesNotContainNonRequestedClaims` は、`sid` を知っているクレームとして扱うので、WARNING を出しません。
+
 ### TLS
 
 `fapi2-security-profile-final-ensure-holder-of-key-required` は、OP の各エンドポイントに TLS 1.2 で接続し、BCP 195（RFC 9325 §4.2）が勧める暗号スイートのほかを受け付けると FAILURE にします（FAPI 2.0 Security Profile §5.2.2）。
 そのため `nginx/op-tls.conf` は、TLS 1.2 の暗号スイートを、`ECDHE-ECDSA-AES128-GCM-SHA256`、`ECDHE-RSA-AES128-GCM-SHA256`、`ECDHE-ECDSA-AES256-GCM-SHA384`、`ECDHE-RSA-AES256-GCM-SHA384` の4つに絞っています。
 この設定はどのプランにも掛かります。
+
+## ログアウトの4つのプラン
+
+OpenID Foundation のログアウトの認定の4つのプラン（Suite の `OIDCCRpInitiatedLogoutTestPlan`、`OIDCCSessionManagementTestPlan`、`OIDCCFrontchannelRpInitiatedLogoutTestPlan`、`OIDCCBackchannelRpInitiatedLogoutTestPlan`）を実行できます。
+ログアウトの認定には、RP-Initiated Logout OP と、ほかの3つのうち1つ以上の結果が要ります（[OpenID Connect Logout Conformance Testing](https://openid.net/certification/connect_op_logout_testing/)）。
+
+| プラン | module | 認定プロファイル |
+|---|---|---|
+| RP-Initiated Logout OP | `oidcc-rp-initiated-logout-discovery-endpoint-verification` と、`oidcc-rp-initiated-logout` で始まる10個 | RP-Initiated OP |
+| Session OP | `oidcc-session-management-discovery-endpoint-verification`、`oidcc-session-management-rp-initiated-logout` | Session OP |
+| Front-Channel Logout OP | `oidcc-frontchannel-logout-discovery-endpoint-verification`、`oidcc-frontchannel-rp-initiated-logout` | Front-Channel OP |
+| Back-Channel Logout OP | `oidcc-backchannel-logout-discovery-endpoint-verification`、`oidcc-backchannel-rp-initiated-logout` | Back-Channel OP |
+
+### バリアントと response type
+
+`server_metadata=discovery`、`client_auth_type=client_secret_basic`、`response_mode=default` は、どのプランもプラン自身が決めます。
+試験者が選ぶのは `response_type` と `client_registration` だけです。
+認定には OP が対応するすべての response type の結果が要るので、1回の実行で、`hono-cloudflare` が対応する6つの response type（`code`、`id_token`、`id_token token`、`code id_token`、`code token`、`code id_token token`）ごとにプランを実行します。
+`create-op-config.mjs` は、`test-plan.txt` に response type ごとの行（`<プラン>[response_type=<値>][client_registration=static_client]`）を書き、`scripts/run-suite-runner.sh` は各行を同じ設定のファイルと組にして `run-test-plan.py` に渡します。
+`CONFORMANCE_RESPONSE_TYPES`（`code,code id_token` のようなカンマ区切り）を設定すると、その response type だけを実行します。
+
+### OP の設定
+
+このプランを動かせるサンプルは、`--enable rp-initiated-logout`、`--enable session-management`、`--enable frontchannel-logout`、`--enable backchannel-logout` で生成している `hono-cloudflare` だけです。
+ほかのサンプルを選ぶと、`create-op-config.mjs` がエラーにします。
+認可コードを返す response type では PKCE 無しで認可コードを交換するので、`run-op.sh` は Basic OP 向けPKCE互換モードを有効にします。
+
+### クライアント
+
+`create-op-config.mjs` は、OP に static client `oidf-logout-client` を1つ登録します。
+6つの response type を同じクライアントで試すので、機密クライアントにして、`responseTypes` に6つすべてを、`grantTypes` に `authorization_code`、`implicit`、`refresh_token` を登録します。
+トークンエンドポイントでは `client_secret_basic` で認証します。
+
+ログアウトのメタデータには、Suite が alias の下に用意する URL（`<Suite のベース URL>/test/a/<alias>/...`）を登録します。
+OP は、`OIDC_CLIENTS_JSON` で渡したクライアントの登録からこれらを読みます。
+
+| メタデータ | 値 | 登録するプラン |
+|---|---|---|
+| `postLogoutRedirectUris` | `.../post_logout_redirect` | 4つすべて |
+| `frontchannelLogoutUri`、`frontchannelLogoutSessionRequired: true` | `.../frontchannel_logout` | Front-Channel Logout OP |
+| `backchannelLogoutUri`、`backchannelLogoutSessionRequired: true` | `.../backchannel_logout` | Back-Channel Logout OP |
+
+### browser automation
+
+Suite は、ログアウトのリクエストを、`id_token_hint`、`post_logout_redirect_uri`、`state` を付けた GET で送ります（`client_id` は付けません）。
+`create-op-config.mjs` は、認可リクエストからの browser automation に、OP の `/logout` からの browser automation を足します。
+
+- OP が確認画面を出したときは承認のボタンを押し、Suite の `post_logout_redirect_uri` に着くまで最大10秒待ちます。OP がすぐにリダイレクトしたときと、フロントチャネルのログアウトの iframe を開く画面のときは、ボタンが無いので押しません
+- Session OP では、Suite の `session_verify` の画面に、OP の check_session_iframe と Suite の iframe が並びます。iframe のスクリプトが OP の答えを `session_result` へ送るまで、最大10秒待ちます
+
+RP-Initiated Logout OP の次の8つの module は、OP が出した画面の screenshot を求めます。
+この8つでは、browser automation が画面の文字（確認画面の `Do you want to log out of the OpenID Provider?`、完了画面の `You have been logged out.`）を待ち、その画面を module の placeholder に渡します（Suite の `update-image-placeholder`）。
+module は人を待たずに REVIEW で終わり、`run-test-plan.py` は REVIEW を失敗にしません。
+認定の審査者が、その画面を見ます。
+
+| OP が出す画面 | module |
+|---|---|
+| 確認画面（`post_logout_redirect_uri` が登録値と一致しないか、`id_token_hint` が無いか無効） | `oidcc-rp-initiated-logout-bad-post-logout-redirect-uri`、`oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri`、`oidcc-rp-initiated-logout-modified-id-token-hint`、`oidcc-rp-initiated-logout-bad-id-token-hint`、`oidcc-rp-initiated-logout-no-id-token-hint` |
+| 完了画面（`post_logout_redirect_uri` が無い） | `oidcc-rp-initiated-logout-no-params`、`oidcc-rp-initiated-logout-no-post-logout-redirect-uri`、`oidcc-rp-initiated-logout-only-state` |
+
+完了画面の3つのうち、`id_token_hint` の無い `oidcc-rp-initiated-logout-no-params` と `oidcc-rp-initiated-logout-only-state` では、OP が先に確認画面を出すので、browser automation が承認してから完了画面を待ちます。
+manual review を待つ module は無いので、`CONFORMANCE_SKIP_MANUAL_REVIEW=1` でもすべての module を実行します。
+`expected-skips.json` は空です。
+
+### Back-Channel Logout の送り先
+
+Back-Channel Logout OP では、OP が `https://conformance-nginx:8443/test/a/<alias>/backchannel_logout` へログアウトトークンを POST します。
+OP は、[OP からの外向き TLS](#op-からの外向き-tls) の CA を信頼して、この送り先に接続します。
+送り先は `https` で、ホストは IP アドレスではない名前なので、`OIDC_ALLOW_INSECURE_CLIENT_JWKS_URI` を有効にしなくても送れます。
 
 ## ローカル実行
 
@@ -365,6 +455,15 @@ FAPI 2.0 Security Profile OP のプランは次のコマンドで実行します
 pnpm run conformance:fapi2-op
 ```
 
+ログアウトの4つのプランは次のコマンドで実行します。
+
+```bash
+pnpm run conformance:rp-initiated-logout-op
+pnpm run conformance:session-management-op
+pnpm run conformance:frontchannel-logout-op
+pnpm run conformance:backchannel-logout-op
+```
+
 ランナーは公式のprebuilt Conformance Suite imageを使い、サンプルOPをHTTPSリバース
 プロキシの後ろで起動します。そのうえで、SuiteのコールバックURLに合わせたstatic
 client metadata（Dynamic OP と Config OP では空）を生成し、結果ZIPを `tests/conformance/results/` に出力します。
@@ -407,18 +506,19 @@ CONFORMANCE_SAMPLE_APP=nextjs-vercel pnpm run conformance:basic-op
 
 ### 環境変数
 
-- `CONFORMANCE_PLAN`: `basic`、`implicit`、`hybrid`、`dynamic`、`config`、`formpost-basic`、`formpost-implicit`、`formpost-hybrid`、`fapi2` のいずれか。`pnpm run conformance:<plan>-op` は、それぞれのプランを `scripts/run-op.sh` の引数で渡します。
-- `CONFORMANCE_SAMPLE_APP`: `hono-cloudflare`, `express-flyio`, `fastify-flyio`, `nextjs-vercel` のいずれか。`fapi2` のプランは `hono-cloudflare` だけで実行できます。
+- `CONFORMANCE_PLAN`: `basic`、`implicit`、`hybrid`、`dynamic`、`config`、`formpost-basic`、`formpost-implicit`、`formpost-hybrid`、`fapi2`、`rp-initiated-logout`、`session-management`、`frontchannel-logout`、`backchannel-logout` のいずれか。`pnpm run conformance:<plan>-op` は、それぞれのプランを `scripts/run-op.sh` の引数で渡します。
+- `CONFORMANCE_SAMPLE_APP`: `hono-cloudflare`, `express-flyio`, `fastify-flyio`, `nextjs-vercel` のいずれか。`fapi2` とログアウトの4つのプランは `hono-cloudflare` だけで実行できます。
+- `CONFORMANCE_RESPONSE_TYPES`: ログアウトの4つのプランを実行する response type を、カンマ区切りで並べる（例：`code,code id_token`）。デフォルトは6つすべて。ほかのプランで設定すると、`create-op-config.mjs` がエラーにします。
 - `CONFORMANCE_SUITE_IMAGE_TAG`: OpenID Foundation image tag。デフォルトは `latest`。
 - `CONFORMANCE_SUITE_REF`: `run-test-plan.py` 用にcloneする `openid/conformance-suite` のGit ref。デフォルトは `master`。
 - `CONFORMANCE_SUITE_PORT`: Conformance Suite HTTPSエンドポイントのhost port。デフォルトは `8443`。
 - `CONFORMANCE_OP_TLS_PORT`: サンプルOP HTTPS proxyのhost port。デフォルトは `3443`。
-- `CONFORMANCE_SKIP_MANUAL_REVIEW`: `1` のとき、manual review が必要な module（下記。Basic OP では3つ、Implicit OP では response type ごとに実行される6個、Hybrid OP では9個、Dynamic OP では screenshot 提出の6個と `oidcc-server-rotate-keys`、Config OP では無し、Form Post OP の3つのプランでは module を実行する元のプランと同じ数）を除いてプランを実行します。CI（`.github/workflows/conformance.yml`）は `1` で実行します。デフォルトはすべての module を実行します。
+- `CONFORMANCE_SKIP_MANUAL_REVIEW`: `1` のとき、manual review が必要な module（下記。Basic OP では3つ、Implicit OP では response type ごとに実行される6個、Hybrid OP では9個、Dynamic OP では screenshot 提出の6個と `oidcc-server-rotate-keys`、Config OP では無し、Form Post OP の3つのプランでは module を実行する元のプランと同じ数、ログアウトの4つのプランでは無し）を除いてプランを実行します。CI（`.github/workflows/conformance.yml`）は `1` で実行します。デフォルトはすべての module を実行します。
 - `CONFORMANCE_KEEP_SERVICES=1`: runner終了後もDocker Composeサービスを残す。
-- `CONFORMANCE_ALIAS`: コールバックURLに使うOIDF test alias。デフォルトは `maronn-basic-op`（Implicit OP では `maronn-implicit-op`、Hybrid OP では `maronn-hybrid-op`、Dynamic OP では `maronn-dynamic-op`、Config OP では `maronn-config-op`、Form Post OP の3つのプランでは `maronn-formpost-basic-op`、`maronn-formpost-implicit-op`、`maronn-formpost-hybrid-op`、FAPI 2.0 Security Profile OP では `maronn-fapi2-op`）。
+- `CONFORMANCE_ALIAS`: コールバックURLに使うOIDF test alias。デフォルトは `maronn-basic-op`（Implicit OP では `maronn-implicit-op`、Hybrid OP では `maronn-hybrid-op`、Dynamic OP では `maronn-dynamic-op`、Config OP では `maronn-config-op`、Form Post OP の3つのプランでは `maronn-formpost-basic-op`、`maronn-formpost-implicit-op`、`maronn-formpost-hybrid-op`、FAPI 2.0 Security Profile OP では `maronn-fapi2-op`、ログアウトの4つのプランでは `maronn-rp-initiated-logout-op`、`maronn-session-management-op`、`maronn-frontchannel-logout-op`、`maronn-backchannel-logout-op`）。
 - `CONFORMANCE_OP_ISSUER`: Compose内でサンプルOPが使うissuer。デフォルトは `https://op-tls:3443`。
 - `CONFORMANCE_SUITE_BASE_URL`: Compose内でcallback URI生成に使うSuite base URL。デフォルトは `https://conformance-nginx:8443`。
-- `OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW`: サンプルOPのBasic OP互換モード。`pnpm run conformance:basic-op`、`pnpm run conformance:hybrid-op`、`pnpm run conformance:dynamic-op`、`pnpm run conformance:formpost-basic-op`、`pnpm run conformance:formpost-hybrid-op` ではデフォルト `1`、`pnpm run conformance:implicit-op`、`pnpm run conformance:config-op`、`pnpm run conformance:formpost-implicit-op` ではデフォルト `0`。
+- `OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW`: サンプルOPのBasic OP互換モード。`pnpm run conformance:basic-op`、`pnpm run conformance:hybrid-op`、`pnpm run conformance:dynamic-op`、`pnpm run conformance:formpost-basic-op`、`pnpm run conformance:formpost-hybrid-op` とログアウトの4つのプランではデフォルト `1`、`pnpm run conformance:implicit-op`、`pnpm run conformance:config-op`、`pnpm run conformance:formpost-implicit-op` ではデフォルト `0`。
 - `OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT`: サンプルOPで unsigned（`alg:none`）Request Object を受理し、discovery の `request_object_signing_alg_values_supported` に `none` を広告する互換モード。`fapi2` のほかのプランではデフォルト `1`、`fapi2` ではデフォルト `0`（通常利用と E2E では未設定＝署名必須）。`oidcc-unsigned-request-object-...` / `oidcc-ensure-request-object-with-redirect-uri` / `oidcc-request-uri-unsigned` は OP が unsigned 非対応を広告すると skip されるため、conformance run でのみ有効化する。
 - `OIDC_FAPI2_SECURITY_PROFILE`: サンプルOP（`hono-cloudflare`）を FAPI 2.0 Security Profile の認可サーバーとして起動する設定。`pnpm run conformance:fapi2-op` ではデフォルト `1`、ほかのプランではデフォルト `0`（[FAPI 2.0 Security Profile OP](#fapi-20-security-profile-op) を参照）。
 - `OIDC_SIGNING_KEY_ROTATION_TOKEN`: サンプルOPの `POST /operator/signing-keys/rotate`（OP の署名鍵のローテーション）を呼ぶ Bearer トークン。デフォルトは `conformance-rotation-token`。この実行のためだけの値で、`oidcc-server-rotate-keys` を人手で進めるときに使う（`manual-review-screenshots.md`）。
@@ -467,11 +567,12 @@ OIDC Core 1.0 §6.1 / RFC 9101 の Request Object module（`oidcc-ensure-request
 
 実行時設定は以下に生成されます。
 
-- `tests/conformance/.generated/<plan>-op-config.json`（`basic-op-config.json`、`implicit-op-config.json`、`hybrid-op-config.json`、`dynamic-op-config.json`、`config-op-config.json`、`formpost-basic-op-config.json`、`formpost-implicit-op-config.json`、`formpost-hybrid-op-config.json`、`fapi2-op-config.json`）
+- `tests/conformance/.generated/<plan>-op-config.json`（`basic-op-config.json`、`implicit-op-config.json`、`hybrid-op-config.json`、`dynamic-op-config.json`、`config-op-config.json`、`formpost-basic-op-config.json`、`formpost-implicit-op-config.json`、`formpost-hybrid-op-config.json`、`fapi2-op-config.json`、`rp-initiated-logout-op-config.json`、`session-management-op-config.json`、`frontchannel-logout-op-config.json`、`backchannel-logout-op-config.json`）
 - `tests/conformance/.generated/oidc-clients.json`
 - `tests/conformance/.generated/metadata.json`
-- `tests/conformance/.generated/test-plan.txt`（`run-test-plan.py` に渡すテストプランの文字列）
+- `tests/conformance/.generated/test-plan.txt`（`run-test-plan.py` に渡すテストプランの文字列。ログアウトの4つのプランでは response type ごとに1行）
 - `tests/conformance/.generated/expected-skips.json`（Suite が SKIPPED にしてよい module。Dynamic OP の3つと FAPI 2.0 Security Profile OP の2つのほかは空）
+- `tests/conformance/.generated/expected-failures.json`（Suite が WARNING にしてよい condition。FAPI 2.0 Security Profile OP の `sid` の1つのほかは空。[ID Token の `sid`](#id-token-の-sid) を参照）
 - `tests/conformance/.generated/certs/`（実行用の CA と、`op-tls`、`conformance-nginx` の証明書）
 
 実行結果は以下に出力されます。
@@ -486,7 +587,7 @@ ZIPファイルはConformance Suiteのエクスポートです。どのmoduleが
 
 このコマンドはConformance runnerの終了ステータスを返します。
 
-- `0`: 設定したtest planが成功した（FAILURE と WARNING が 0 で、SKIPPED は `expected-skips.json` の module だけ）。
+- `0`: 設定したtest planが成功した（FAILURE が 0 で、WARNING は `expected-failures.json` の condition だけ、SKIPPED は `expected-skips.json` の module だけ）。
 - `0` 以外: Suiteが失敗した、OPがmoduleで失敗した、またはセットアップが完了しなかった。
 
 `0` 以外で終了しても、runnerが結果ZIPをエクスポートできている場合があります。実行後は必ず
@@ -514,7 +615,7 @@ GitHub Actions workflowは `.github/workflows/conformance.yml` に定義して�
 
 GitHub Actionsの `OpenID Conformance` workflowを選び、以下を指定して実行します。
 
-- `plan`: `basic`、`implicit`、`hybrid`、`dynamic`、`config`、`formpost-basic`、`formpost-implicit`、`formpost-hybrid`、`fapi2` のいずれか。デフォルトは `basic`。`fapi2` は `sample_app` が `hono-cloudflare` のときだけ実行できます。
+- `plan`: `basic`、`implicit`、`hybrid`、`dynamic`、`config`、`formpost-basic`、`formpost-implicit`、`formpost-hybrid`、`fapi2`、`rp-initiated-logout`、`session-management`、`frontchannel-logout`、`backchannel-logout` のいずれか。デフォルトは `basic`。`fapi2` とログアウトの4つのプランは、`sample_app` が `hono-cloudflare` のときだけ実行できます。
 - `sample_app`: `hono-cloudflare`, `express-flyio`, `fastify-flyio`, `nextjs-vercel` のいずれか。
 - `suite_image_tag`: OpenID Foundation Conformance Suite image tag。通常は `latest`。
 
@@ -535,7 +636,7 @@ Suiteが失敗した場合でも、以下を `oidf-<plan>-op-conformance` artifa
 Pull Requestに `run-conformance` labelが付いている場合もworkflowを実行します。
 Conformance Suiteは重いので通常のPR経路からは外し、必要な変更に対してmaintainerが
 Basic OP checkを要求できるようにしています。
-このときは Basic OP、Implicit OP、Hybrid OP、Dynamic OP、Config OP、Form Post OP の3つと、FAPI 2.0 Security Profile OP の、9つのプランを、別々のjob（`basic-op`、`implicit-op`、`hybrid-op`、`dynamic-op`、`config-op`、`formpost-basic-op`、`formpost-implicit-op`、`formpost-hybrid-op`、`fapi2-op`）で実行します。
+このときは Basic OP、Implicit OP、Hybrid OP、Dynamic OP、Config OP、Form Post OP の3つ、FAPI 2.0 Security Profile OP、ログアウトの4つの、13のプランを、別々のjob（`basic-op`、`implicit-op`、`hybrid-op`、`dynamic-op`、`config-op`、`formpost-basic-op`、`formpost-implicit-op`、`formpost-hybrid-op`、`fapi2-op`、`rp-initiated-logout-op`、`session-management-op`、`frontchannel-logout-op`、`backchannel-logout-op`）で実行します。
 
 PR triggerの対象pathは以下に限定しています。
 
@@ -779,18 +880,65 @@ OP が Request Object の `response_mode` を使うようにした後（`24bf764
 manual review が必要な module は、CI では `CONFORMANCE_SKIP_MANUAL_REVIEW=1` で除いている。
 ほかの3つのサンプルでは、まだ実行していない。
 
-### FAPI 2.0 Security Profile OP（未実行）
+### FAPI 2.0 Security Profile OP（2026-12-15、ローカル実行）
 
-`fapi2` のプランは、tests/conformance の構成では、まだ一度も実行していません。
-この構成を書いた環境では Docker のデーモンが動かず、Suite を起動できなかったためです。
-2026-12-06 に、main と同じコードの OP に、別の構成でこのプランを1回実行しています（private_key_jwt + DPoP、53個の module のうち43個が PASSED）。
-そのときに OP の振る舞いで失敗したのは `fapi2-security-profile-final-ensure-invalid-client-assertions-fail` だけで、`requireIssuerAsClientAssertionAudience` がその失敗に対応します。
+`fapi2` のプランは、2026-12-15 に、ログアウトの4つのプランと同じ方法でローカルで実行した（[ログアウトの4つのプラン（2026-12-15、ローカル実行）](#ログアウトの4つのプラン2026-12-15ローカル実行)）。
+`CONFORMANCE_SKIP_MANUAL_REVIEW=1` で manual review の5つを除き、48個の module を実行した。
+module の分類（自動46、想定どおりの SKIPPED 2）は、実行の結果と合った。
 
-最初の CI の実行（`plan: fapi2` の手動実行か、`run-conformance` label を付けた Pull Request）で、次を確かめます。
+| 結果 | 数 | module |
+|---|---|---|
+| PASSED | 44 | 下の4つのほか |
+| SKIPPED | 2 | `expected-skips.json` に書いた2つ |
+| WARNING | 1 | `fapi2-security-profile-final-test-claims-parameter-identity-claims` |
+| FAILED | 1 | `fapi2-security-profile-final-ensure-other-scope-order-succeeds` |
 
-- 53個の module の分類（自動46、想定どおりの SKIPPED 2、screenshot 提出4、人がログイン画面で待つ1）が、実行の結果と合うこと
-- `fapi2-security-profile-final-test-claims-parameter-identity-claims` が、`testuser` のクレームで WARNING を出さないこと
+WARNING は `CheckForUnexpectedClaimsInIdToken` の1つだけで、Suite が知らないクレームとして挙げたのは `sid` だけだった。
+`run-test-plan.py` は、これを `expected-failures.json` に書いた予期した WARNING として扱った（[ID Token の `sid`](#id-token-の-sid)）。
+
+FAILED の module では、`scope` の値の並びを逆にする Suite の手順（`ReverseScopeOrderInAuthorizationEndpointRequest`）が、OP に要求を送る前に失敗した。
+この module は2つ以上の scope を求めるが、`create-op-config.mjs` が Suite のクライアントに設定する `scope` は `openid` だけだからである。
+OP の振る舞いによる失敗ではなく、この設定はログアウトのプランを足す前からある。
+この FAILED があるので、`run-test-plan.py` は0以外で終わる。
+
+2026-12-06 には、main と同じコードの OP に、別の構成でこのプランを1回実行している（private_key_jwt + DPoP、53個の module のうち43個が PASSED）。
+そのときに OP の振る舞いで失敗したのは `fapi2-security-profile-final-ensure-invalid-client-assertions-fail` だけで、`requireIssuerAsClientAssertionAudience` がその失敗に対応する。
+
+最初の CI の実行（`plan: fapi2` の手動実行か、`run-conformance` label を付けた Pull Request）で、次を確かめる。
+
+- `run-op.sh` と `docker-compose.yml` を通した実行で、ローカルの実行と同じ結果になること
 - TLS 1.2 の暗号スイートを絞った `op-tls` で、ほかの8つのプランがこれまでどおり通ること
+
+### ログアウトの4つのプラン（2026-12-15、ローカル実行）
+
+ログアウトの4つのプランは、Front-Channel Logout、Back-Channel Logout、Session Management の機能と、登録していない `post_logout_redirect_uri` に確認画面を出す振る舞いを実装した後の `hono-cloudflare` に、ローカルで実行した。
+Docker Hub の image を取得できない環境だったので、`run-op.sh` と `docker-compose.yml` は使っていない。
+Suite のサーバー、その nginx、OP の `op-tls` を host network のコンテナで、MongoDB、OP、runner をホストで動かし、設定は `create-op-config.mjs` で作り、プランは `run-suite-runner.sh` で実行した。
+プランごとに OP を起動し直した。
+
+6つの response type（`code`、`id_token`、`id_token token`、`code id_token`、`code token`、`code id_token token`）のどれでも、次の結果だった。
+
+| プラン | 1つの response type での結果 |
+|---|---|
+| RP-Initiated Logout OP | 3 PASSED（`oidcc-rp-initiated-logout-discovery-endpoint-verification`、`oidcc-rp-initiated-logout`、`oidcc-rp-initiated-logout-no-state`）、8 REVIEW（screenshot を求める module） |
+| Session OP | 2 PASSED（`oidcc-session-management-discovery-endpoint-verification`、`oidcc-session-management-rp-initiated-logout`） |
+| Front-Channel Logout OP | 2 PASSED（`oidcc-frontchannel-logout-discovery-endpoint-verification`、`oidcc-frontchannel-rp-initiated-logout`） |
+| Back-Channel Logout OP | 2 PASSED（`oidcc-backchannel-logout-discovery-endpoint-verification`、`oidcc-backchannel-rp-initiated-logout`） |
+
+どのプランでも、FAILURE と WARNING は0件だった。
+4つの機能の処理を `@maronn-openid-connect/experimental` から生成する各機能のディレクトリへ移した後にも、生成し直した `hono-cloudflare` で4つのプランを実行し、同じ結果だった。
+
+- RP-Initiated Logout OP の REVIEW の8つでは、browser automation が確認画面か完了画面の文字を見つけ、その画面を module の placeholder に渡した。実装の前は、`oidcc-rp-initiated-logout-bad-post-logout-redirect-uri` と `oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri` が、確認画面が出ずに FAILED だった。
+- Session OP では、Suite の HtmlUnit のブラウザが check_session_iframe のスクリプトを動かし、ログアウトの前に `unchanged`、後に `changed` を受け取った（`CheckSessionResultIsUnchanged`、`CheckSecondSessionResultIsChanged`）。
+- Front-Channel Logout OP では、HtmlUnit のブラウザが、ログアウトの画面の iframe で `frontchannel_logout_uri` を開いてから `post_logout_redirect_uri` に移った。`iss` と `sid` の検査（`ValidateFrontchannelLogoutIss`、`CheckIdTokenSidMatchesFrontChannelLogoutRequest`）も通った。
+- Back-Channel Logout OP では、logout token の署名と claim の検査（`ValidateLogoutTokenSignature`、`ValidateLogoutTokenClaims`、`CheckIdTokenSidMatchesLogoutToken`、`CheckLogoutTokenNoNonce`）が通った。
+
+同じ日に、同じ OP で Basic OP、Implicit OP、Hybrid OP のプランも実行した。
+自動の module は、Basic OP で32、Implicit OP で48、Hybrid OP で87のすべてが PASSED で、FAILURE と WARNING は0件だった。
+残りは、これまでと同じ screenshot 提出待ちの module（Basic OP で3つ、Implicit OP で6つ、Hybrid OP で9つ）だった。
+
+`run-op.sh` と `docker-compose.yml` を通した実行と、CI での実行はまだしていない。
+OP のコンテナーから `conformance-nginx` へ logout token が届くかと、1つのプランが CI のジョブの上限の40分に収まるかは、その実行で確かめる。
 
 ## 実行時間
 

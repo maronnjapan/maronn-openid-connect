@@ -9,8 +9,9 @@ RESULTS_DIR="${CONFORMANCE_DIR}/results"
 COMPOSE_FILE="${CONFORMANCE_DIR}/docker-compose.yml"
 
 # The certification plan of the run: basic (the default), implicit, hybrid,
-# dynamic, config, formpost-basic, formpost-implicit, formpost-hybrid or fapi2
-# (create-op-config.mjs).
+# dynamic, config, formpost-basic, formpost-implicit, formpost-hybrid, fapi2,
+# rp-initiated-logout, session-management, frontchannel-logout or
+# backchannel-logout (create-op-config.mjs).
 PLAN="${1:-${CONFORMANCE_PLAN:-basic}}"
 SAMPLE_APP="${CONFORMANCE_SAMPLE_APP:-hono-cloudflare}"
 CONFORMANCE_OP_ISSUER="${CONFORMANCE_OP_ISSUER:-https://op-tls:3443}"
@@ -71,8 +72,13 @@ case "${PLAN}" in
     DEFAULT_ALLOW_UNSIGNED_REQUEST_OBJECT=0
     DEFAULT_FAPI2_SECURITY_PROFILE=1
     ;;
+  rp-initiated-logout|session-management|frontchannel-logout|backchannel-logout)
+    # The logout plans run for every response type of the OP, and exchange
+    # the code of those that return one without PKCE (README).
+    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1
+    ;;
   *)
-    echo "Unsupported CONFORMANCE_PLAN \"${PLAN}\". Expected one of: basic, implicit, hybrid, dynamic, config, formpost-basic, formpost-implicit, formpost-hybrid, fapi2" >&2
+    echo "Unsupported CONFORMANCE_PLAN \"${PLAN}\". Expected one of: basic, implicit, hybrid, dynamic, config, formpost-basic, formpost-implicit, formpost-hybrid, fapi2, rp-initiated-logout, session-management, frontchannel-logout, backchannel-logout" >&2
     exit 1
     ;;
 esac
@@ -123,6 +129,7 @@ CONFORMANCE_OP_ISSUER="${CONFORMANCE_OP_ISSUER}" \
 CONFORMANCE_SUITE_BASE_URL="${CONFORMANCE_SUITE_BASE_URL}" \
 CONFORMANCE_SAMPLE_APP="${SAMPLE_APP}" \
 CONFORMANCE_OUT_DIR="${GENERATED_DIR}" \
+CONFORMANCE_RESPONSE_TYPES="${CONFORMANCE_RESPONSE_TYPES:-}" \
 pnpm --filter @maronn-openid-connect/conformance generate
 
 "${SCRIPT_DIR}/ensure-op-tls-cert.sh"
@@ -141,7 +148,9 @@ export CONFORMANCE_SERVER_MTLS="${CONFORMANCE_SERVER_MTLS:-${CONFORMANCE_SERVER}
 export CONFORMANCE_CONFIG_PATH="/workspace/tests/conformance/.generated/${PLAN}-op-config.json"
 export CONFORMANCE_RESULTS_DIR="/workspace/tests/conformance/results"
 # The plan, without the manual review modules when
-# CONFORMANCE_SKIP_MANUAL_REVIEW=1 (create-op-config.mjs writes it).
+# CONFORMANCE_SKIP_MANUAL_REVIEW=1 (create-op-config.mjs writes it). A logout
+# plan has one line for each response type it runs with; run-suite-runner.sh
+# passes each line with the configuration of the run.
 export CONFORMANCE_TEST_PLAN="${CONFORMANCE_TEST_PLAN:-$(cat "${GENERATED_DIR}/test-plan.txt")}"
 export OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW="${OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW:-${DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW}}"
 # OIDC Core 1.0 §6.1 / RFC 9101: both plans skip the Request Object modules

@@ -24,7 +24,7 @@ export const meta = step({
   feature: 'rp-initiated-logout',
   kind: 'decide',
   label: 'id_token_hint を検証し、確認の要否を決める',
-  spec: 'RP-Initiated Logout 1.0 §2 / §3',
+  spec: 'RP-Initiated Logout 1.0 §2 / §3 / §4',
   function: 'processEndSessionRequest',
   calls: ['clientResolver.findClient', 'browserSessionStore.get'],
   consumes: ['input'],
@@ -132,7 +132,9 @@ export async function processEndSessionRequest(
     decision.requiresConfirmation || (request.postLogoutRedirectUri !== undefined && redirectTo === null);
 
   if (requiresConfirmation) {
-    // 先にエンドユーザーに確認する（RP-Initiated Logout 1.0 §2 の MUST）。
+    // 先にエンドユーザーに確認する。
+    // ヒントが無いか、現在のセッションのエンドユーザーを示さないときは、RP-Initiated Logout 1.0 §2 の MUST である。
+    // 送られた `post_logout_redirect_uri` がリダイレクト先にならないときは、§3（その値へリダイレクトしない）と §4（ログアウトするかを尋ねてよい）による。
     // ここでは何も削除せず、画面の文言もセッションの状態によって変えない。
     // 新しく作ったシークレットを `HttpOnly` の Cookie とフォームの隠しフィールドの `csrf_token` の両方に入れ、リダイレクト先は Cookie に入れる。
     const csrfSecret = generateRandomString(32);
@@ -143,7 +145,7 @@ export async function processEndSessionRequest(
     };
   }
 
-  // 現在のセッションのエンドユーザーを示す有効なヒントがあるので、すぐにログアウトする（RP-Initiated Logout 1.0 §2）。
+  // 現在のセッションのエンドユーザーを示す有効なヒントがあり、`post_logout_redirect_uri` が送られていないか、リダイレクト先になるので、すぐにログアウトする（RP-Initiated Logout 1.0 §2）。
   // ストアのセッションを削除し、同時に Cookie も期限切れにする。
   // 終えたセッションは機能に渡し、機能が返した Cookie とフロントチャネルのログアウトの URI を結果に入れる。
   const ended = await endBrowserSession(deps, sessionId);

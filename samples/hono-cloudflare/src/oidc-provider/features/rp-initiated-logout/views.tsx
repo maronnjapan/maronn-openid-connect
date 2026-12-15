@@ -63,17 +63,20 @@ declare module '../../views.js' {
   }
 }
 
-// RP-Initiated Logout 1.0 §2: the wording is fixed for every path into this
-// screen (no hint, an invalid or expired hint, another user's session, no
-// session at all), so the page cannot be used as an oracle for session state
-// or for why the hint failed.
+// RP-Initiated Logout 1.0 §2 and §4: the wording is fixed for every path into
+// this screen (no hint, an invalid or expired hint, another user's session, no
+// session at all, a post_logout_redirect_uri the client did not register), so
+// the page cannot be used as an oracle for session state or for why the
+// request was not logged out at once.
 /**
  * ログアウトの確認画面を描画する。
  *
  * OP からログアウトするかを尋ねる決まった文言と、`csrf_token` を `/logout/approve` へ POST するログアウトのボタンを表示する。
- * 文言は、どの経路（ヒントがない、無効なヒントや期限切れのヒント、ほかのユーザーのセッション、セッションがない）でこの画面に来ても同じである。
+ * 文言は、どの経路（ヒントがない、無効なヒントや期限切れのヒント、ほかのユーザーのセッション、セッションがない、送られた `post_logout_redirect_uri` をクライアントが登録していない）でこの画面に来ても同じである。
+ * 登録していない `post_logout_redirect_uri` の経路では、ヒントが現在のセッションのエンドユーザーを示していても、この画面を出し（RP-Initiated Logout 1.0 §4 が OP に任せた、ログアウトするかを尋ねる形）、承認の後はリダイレクトせずに完了画面を出す。
  *
  * @spec RP-Initiated Logout 1.0 §2
+ * @spec RP-Initiated Logout 1.0 §4
  */
 function defaultLogoutConfirmationPage(params: LogoutConfirmationPageParams): JSX.Element {
   return (

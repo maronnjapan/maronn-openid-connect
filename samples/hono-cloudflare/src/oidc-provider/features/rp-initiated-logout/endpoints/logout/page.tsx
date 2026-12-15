@@ -45,7 +45,9 @@ export const logoutPage = new Hono<{ Variables: Record<string, any> }>();
 /**
  * ログアウトの確認画面の HTML を返す。
  *
- * 有効な `id_token_hint` がないときに出す画面で、確認は必須である（RP-Initiated Logout 1.0 §2 の MUST）。
+ * 現在のセッションのエンドユーザーを示す有効な `id_token_hint` がないときに出す画面で、そのときの確認は必須である（RP-Initiated Logout 1.0 §2 の MUST）。
+ * 送られた `post_logout_redirect_uri` をクライアントが登録していないときは、ヒントが現在のセッションのエンドユーザーを示していても、この画面を出す（RP-Initiated Logout 1.0 §4 が OP に任せた、ログアウトするかを尋ねる形）。
+ * この経路では、承認の後はリダイレクトせずに完了画面を出す。
  * ビューは `logoutViews()` で選ぶので、アプリが差し替えたビューがあればそれを使う。
  */
 export function renderLogoutConfirmationPage(

@@ -123,7 +123,7 @@ export interface SessionEndedInput {
   sid: string;
   /** The End-User of the session. */
   subject: string;
-  /** The clients the session logged into (BrowserSessionStorage.listClients()), in the order they did. */
+  /** The clients the session logged into (BrowserSessionStorage.listClients()), without duplicates and in no set order. */
   clientIds: readonly string[];
 }
 

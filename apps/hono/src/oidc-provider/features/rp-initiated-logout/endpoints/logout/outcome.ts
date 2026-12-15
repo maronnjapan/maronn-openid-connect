@@ -13,7 +13,7 @@
  * keys AND matches the current session's End-User logs out immediately; every
  * other request — no hint, an invalid or expired hint, a client_id that
  * mismatches the hint audience, no session, another user's session — falls to
- * one shared confirmation screen (§2 MUST; §7: an unauthenticated logout link
+ * one shared confirmation screen (§2 MUST; §6: an unauthenticated logout link
  * would otherwise be a denial-of-service primitive). The failure reason is
  * never disclosed anywhere: a reason would turn this endpoint into an oracle
  * for session state.
@@ -53,7 +53,11 @@
 export type LogoutOutcome =
   /** Forged, replayed or expired confirmation: nothing was deleted (400). */
   | { kind: 'invalid_confirmation' }
-  /** §2 MUST: ask first. cookies pairs the HttpOnly secret with the form's csrf_token. */
+  /**
+   * Ask first: §2 MUST when no hint shows the current End-User; §3 and §4 when
+   * the post_logout_redirect_uri sent is not one the client registered.
+   * cookies pairs the HttpOnly secret with the form's csrf_token.
+   */
   | { kind: 'confirmation'; csrfToken: string; cookies: string[] }
   /**
    * Logged out; §3: return to the registered post_logout_redirect_uri (state

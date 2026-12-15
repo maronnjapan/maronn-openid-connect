@@ -11,9 +11,14 @@
  * matches the current session's End-User logs out immediately; every other
  * request — no hint, an invalid or expired hint, a client_id that mismatches the
  * hint audience, no session, another user's session — falls to one shared
- * confirmation screen (§2 MUST; §7: an unauthenticated logout link would
+ * confirmation screen (§2 MUST; §6: an unauthenticated logout link would
  * otherwise be a denial-of-service primitive). The failure reason is never
  * disclosed: it would turn this endpoint into an oracle for session state.
+ *
+ * A request whose hint is valid but whose post_logout_redirect_uri is not one
+ * the client registered (an added query included) is confirmed too: the OP
+ * does not redirect to it (§3), and gives the End-User the chance to log out
+ * of the OP all the same (§4), ending on the completed screen.
  *
  * ## Why the confirmation needs a cookie + token pair
  *

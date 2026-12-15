@@ -5,13 +5,20 @@
  *
  * §2 MUST: `id_token_hint` が無い、または供給された ID Token が現在の OP
  * セッションのものでない場合、OP はユーザーに確認しなければならない。
- * §7: 有効なヒントのないログアウト要求はセッション終了の DoS 手段になり得る。
+ * §6: 有効なヒントのないログアウト要求はセッション終了の DoS 手段になり得る。
  * この関数はその MUST をそのまま分岐にした純関数で、HTTP にもストアにも触れない。
  */
 
-/** `decideLogoutFlow` の判定結果。生成コードのルートはこの型だけを見て分岐する。 */
+/**
+ * `decideLogoutFlow` の判定結果。
+ * 生成コードは、この型と `resolvePostLogoutRedirect()` の結果を見て分岐する。
+ */
 export interface LogoutDecision {
-  /** true: 確認画面を出す（§2 MUST）。false: 即時ログアウト。 */
+  /**
+   * true: 確認画面を出す（§2 MUST）。
+   * false: ヒントの条件からは確認を省ける。
+   * 生成コードは、送られた `post_logout_redirect_uri` でリダイレクト先が決まらない（`resolvePostLogoutRedirect()` が `null` を返す）ときは、false でも確認画面を出す（§4）。
+   */
   requiresConfirmation: boolean;
   /**
    * §3 のリダイレクト権限を持つ検証済みクライアント。ヒントが無効（検証失敗・
@@ -28,8 +35,10 @@ export interface LogoutDecision {
  * `id_token_hint`（ヒント）を有効とみなすのは、`verifiedHint` と `expectedAudience` がどちらも `null` でなく、`clientIdParam` が指定されていればそれが `expectedAudience` と一致するときである。
  * ヒントが有効なら、`verifiedClientId` に `expectedAudience` を入れて返し、無効なら `null` を入れて返す。
  *
- * `requiresConfirmation` を false（すぐにログアウトする）にするのは、ヒントが有効で、現在のブラウザのセッションがあり、ヒントの `sub` がセッションのサブジェクトと一致するときだけである。
+ * `requiresConfirmation` を false（ヒントの条件からは確認を省ける）にするのは、ヒントが有効で、現在のブラウザのセッションがあり、ヒントの `sub` がセッションのサブジェクトと一致するときだけである。
  * それ以外はすべて true（確認画面を出す）にする。
+ * この関数は `post_logout_redirect_uri` を見ない。
+ * 生成コードは、false のときも、送られた `post_logout_redirect_uri` でリダイレクト先が決まらなければ（`resolvePostLogoutRedirect()` が `null` を返せば）、確認画面を出す（RP-Initiated Logout 1.0 §4）。
  *
  * RP-Initiated Logout 1.0 §2 は、ログアウトしてよいかをエンドユーザーに確認することを推奨（SHOULD）しているが、この関数は、上の条件を満たすときは確認を省いてよいと解釈している。
  * RP からのログアウトはエンドユーザー自身の操作であり、有効なヒントは、そのエンドユーザーの ID トークンが実際にその RP に発行されたことを示すためである。

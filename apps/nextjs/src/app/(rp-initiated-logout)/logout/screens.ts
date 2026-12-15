@@ -67,11 +67,13 @@ export function respond(outcome: LogoutOutcome): Response {
 /**
  * ログアウトの確認画面の HTML を、Cookie を付けて返す。
  *
- * 有効な `id_token_hint` がないときに出す画面で、確認は必須である（RP-Initiated Logout 1.0 §2 の MUST）。
+ * 現在のセッションのエンドユーザーを示す有効な `id_token_hint` がないときに出す画面で、そのときの確認は必須である（RP-Initiated Logout 1.0 §2 の MUST）。
+ * 送られた `post_logout_redirect_uri` をクライアントが登録していないときは、ヒントが現在のセッションのエンドユーザーを示していても、この画面を出す（RP-Initiated Logout 1.0 §4 が OP に任せた、ログアウトするかを尋ねる形）。
+ * この経路では、承認の後はリダイレクトせずに完了画面を出す。
  * OP からログアウトするかを尋ねる決まった文言と、`csrf_token` を `/logout/approve` へ POST するログアウトのボタンを表示する。
  *
- * 文言は、どの経路（ヒントがない、無効なヒントや期限切れのヒント、ほかのユーザーのセッション、セッションがない）でこの画面に来ても同じである。
- * 文言を変えると、画面からセッションの状態やヒントが通らなかった理由が分かってしまうためである。
+ * 文言は、どの経路（ヒントがない、無効なヒントや期限切れのヒント、ほかのユーザーのセッション、セッションがない、送られた `post_logout_redirect_uri` をクライアントが登録していない）でこの画面に来ても同じである。
+ * 文言を変えると、画面からセッションの状態や、すぐにログアウトしなかった理由が分かってしまうためである。
  */
 export function confirmationScreen(csrfToken: string, cookies: readonly string[]): Response {
   return htmlResponse(

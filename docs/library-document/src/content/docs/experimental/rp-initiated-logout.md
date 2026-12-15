@@ -25,9 +25,9 @@ Location: https://rp.example/loggedout?state=af0ifjsldkj
 Set-Cookie: session_id=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0
 ```
 
-有効な `id_token_hint` が現在のセッションの End-User を指す場合だけ、この例のように即座にログアウトします。
-それ以外の要求（ヒントなし、検証に通らないヒント、別ユーザーのセッション）は、すべて確認画面に落ちます。
-仕様が確認を要求する（§2 MUST）のは、確認なしのログアウトエンドポイントが「リンクを踏ませるだけで被害者のセッションを終了させる」DoS の道具になるためです（§7）。
+有効な `id_token_hint` が現在のセッションの End-User を指し、`post_logout_redirect_uri` を送らないか、送った値が登録値と一致する場合だけ、この例のように即座にログアウトします。
+それ以外の要求（ヒントなし、検証に通らないヒント、別ユーザーのセッション、登録値と一致しない `post_logout_redirect_uri`）は、すべて確認画面に落ちます。
+ヒントで End-User を確かめられない要求に仕様が確認を要求する（§2 MUST）のは、確認なしのログアウトエンドポイントが「リンクを踏ませるだけで被害者のセッションを終了させる」DoS の道具になるためです（§6）。
 
 ## 対応仕様
 
@@ -110,7 +110,7 @@ Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logo
 
 1. **クライアントの特定**：ヒント検証に使う期待 `aud` は、`client_id` パラメータがあればその値、なければヒント payload の `aud`（文字列ならその値、配列なら `azp`、`azp` がなく要素が 1 つならその要素）。特定できなければヒントは無効
 2. **ヒントの検証**：core の `validateIdTokenHint` が署名・`iss`・`aud`・`exp` を検証。失敗はすべて「ヒントなし」と同じ扱いで、理由は応答に出ません
-3. **即時ログアウト**：ヒントが有効で、現在のブラウザセッションが存在し、ヒントの `sub` がセッションの subject と一致する場合のみ
+3. **即時ログアウト**：ヒントが有効で、現在のブラウザセッションが存在し、ヒントの `sub` がセッションの subject と一致し、`post_logout_redirect_uri` が送られていないか登録値と完全一致する（規則 6）場合のみ
 4. **確認画面**：それ以外のすべて。承認の POST があって初めてセッションが消えます
 5. **リダイレクト**：ヒントが有効で、`post_logout_redirect_uri` が登録値と**完全一致**（文字列比較）した場合のみ。`state` はそのままクエリで返ります。確認画面を経由した場合も、承認後に同じ条件でリダイレクトされます
 6. **リダイレクトできない戻り先**：送られた `post_logout_redirect_uri` が登録値と一致しない（未登録の URI、登録値にクエリを足した URI など）ときは、現在のセッションの End-User を指す有効なヒントがあっても確認画面を出します。承認するとログアウトして完了画面を出し、その URI へはリダイレクトしません（§3 は登録していない URI へのリダイレクトを禁じ、§4 はエラーを出すか、ログアウトするかを尋ねるかを OP に任せています）
@@ -118,7 +118,7 @@ Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logo
 ### 有効なヒントで確認画面を省く設計判断
 
 仕様の §2 は確認を「ヒントがない、または現在のセッションのものでない場合」に要求し、有効なヒントがある場合の確認は SHOULD（省略可）です。
-この実装は、RP のログアウト操作が End-User 自身の操作であり、有効なヒントは RP がその End-User にトークンを発行された当人であることを示す、という判定で確認を省きます。
+この実装は、RP のログアウト操作が End-User 自身の操作であり、有効なヒントは RP がその End-User にトークンを発行された当人であることを示す、という判定で確認を省きます（`post_logout_redirect_uri` が登録値と一致しないときは、判定規則の 6 のとおり省きません）。
 Keycloak など主要実装も同じ省略をしており、確認の要否を変える構成値は持ちません。
 
 ### 期限切れヒントは受理しない
@@ -155,6 +155,9 @@ const redirectTo = resolvePostLogoutRedirect({
   verifiedClientId: decision.verifiedClientId,
   registeredUris: registered,
 });
+// 送られた post_logout_redirect_uri がリダイレクト先にならないときは、ヒントが有効でも確認画面を出す（判定規則の 6）
+const requiresConfirmation =
+  decision.requiresConfirmation || (request.postLogoutRedirectUri !== undefined && redirectTo === null);
 ```
 
 ## エラー処理

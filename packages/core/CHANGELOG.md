@@ -1,5 +1,33 @@
 # @maronn-openid-connect/core
 
+## 0.14.0
+
+### Minor Changes
+
+- 9f0aa2d: クライアント証明書によるクライアント認証（mTLS、RFC 8705 §2）の結果を、クライアント認証の関数が受け取れるようにした。
+  証明書の読み取りと、登録した証明書との照合は core では行わない。
+  呼び出す側が照合を済ませ、その結果だけを core に渡す。
+  
+  **加えたもの**
+  
+  - 型 `MutualTlsClientAuthMethod`（`'tls_client_auth' | 'self_signed_tls_client_auth'`）と `MutualTlsClientAuthentication`（`{ clientId, method }`）。
+  - `isMutualTlsClientAuthMethod(method)` と `selectMutualTlsClientAuthMethod(clientId, mutualTls)`。
+  - `readJwkCertificateChain(value)`。JWK の `x5c`（RFC 7517 §4.7）として読める値（空でない base64 の文字列の、空でない配列）ならその配列を、そうでなければ `undefined` を返す。
+  - `Jwk` に `x5c?: string[]`。
+  - `ClientKeyPurpose` に `'self_signed_tls_client_auth'`、`ClientKeysByPurpose` に同じ名前のメンバー。
+  
+  **変えたもの**
+  
+  - `ClientAuthMethod` に `'tls_client_auth'` と `'self_signed_tls_client_auth'` を加えた。`ClientAuthMethod` のすべての値を `switch` などで場合分けしている型検査は、この 2 つの分岐が要る。
+  - `ClientAuthContext` に `mutualTls?: MutualTlsClientAuthentication` を加えた。`extractClientCredentials()` は、リクエストがほかの認証情報を提示しておらず、`mutualTls.clientId` がリクエストの `client_id` と同じときに、`method` を `mutualTls.method` にして返す。`mutualTls` を渡さない呼び出しの結果は変わらない。
+  - `validateClientAuthMethod()` は、提示された方式が mTLS の方式のとき、クライアントがその方式を登録しているかどうかだけを確かめる（シークレットは求めない）。
+  - `parseClientJwkSet()` は、鍵の `x5c` が `readJwkCertificateChain()` で読める形なら、その `x5c` を鍵に残す。これまでは `x5c` を必ず落としていた。読めない形の `x5c` は、これまでどおり鍵から落とし、鍵は残す。
+- 60926fb: CLI の `--fapi2` で既存の認証、PAR、PKCE、mTLS、DPoP などの設定をまとめて選べます。`--enable request-object,jarm` を加えると、PAR の署名付き要求と署名付きの認可応答が必須になります。PS256 の検証に対応し、JARM と署名付き照会に ES256 を選べるようにしました。通常の生成では従来の選択を保ちます。認可応答は登録済みクエリの符号化を保持し、DPoP の有効期間と要求オブジェクトの未対応の JOSE ヘッダーも検証します。
+  
+  PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。
+  
+  旧版の `@maronn-openid-connect/experimental` で提供していた `/par`、`/jarm`、`/jwt-introspection-response`、`/dynamic-client-registration`、`/ciba` の公開を終了しました。旧版の生成物や直接の import がある場合は、移行が済むまで使用中のバージョンを固定してください。新しい CLI で同じ機能を別のディレクトリに生成し、設定と独自の変更を移してから切り替えてください。
+
 ## 0.13.0
 
 ### Minor Changes

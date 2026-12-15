@@ -29,7 +29,7 @@ export const contribution = contribute({
 
 export const hybridResponseTypeHandler: AuthorizationResponseTypeHandler = {
   names: HYBRID_RESPONSE_TYPES,
-  async respond(deps, { transactionId, transaction, session, issuer, responseMode }) {
+  async respond(deps, { transactionId, transaction, session, issuer, responseMode, sid, extras }) {
     const transactionStore = deps.transactionStore;
     const consentResolver = deps.consentResolver;
 
@@ -47,15 +47,23 @@ export const hybridResponseTypeHandler: AuthorizationResponseTypeHandler = {
       session,
       grantedScope,
       codeConfirmation: confirmationOf(transaction),
+      sid,
     });
     // Withdrawing the consent revokes the tokens of this grant: those of the
     // authorization endpoint and those the token endpoint issues for the code.
+    // The issue-authorization-code step records the client in the browser
+    // session once this returns (OIDC Back-Channel Logout 1.0 §2.3).
     await consentResolver?.recordGrant?.(session.subject, transaction.clientId, grantId);
 
     // The response mode the request asked for (form_post), or else the
     // fragment: the tokens never travel in the query (OAuth 2.0 Multiple
     // Response Type Encoding Practices §5).
     const mode = responseMode ?? createFragmentResponseMode({ issuer });
-    return { kind: 'authorization_response', response: await mode.respond(transaction.redirectUri, parameters) };
+    // What the features add to a successful response (session_state, OpenID
+    // Connect Session Management 1.0 §2) goes in before the response mode
+    // encodes it, the parameters of the tokens after it, so a feature cannot
+    // replace them. The cookies travel with the outcome.
+    const response = await mode.respond(transaction.redirectUri, { ...extras.parameters, ...parameters });
+    return { kind: 'authorization_response', response, cookies: extras.cookies };
   },
 };

@@ -31,7 +31,7 @@ export const contribution = contribute({
 
 export const implicitResponseTypeHandler: AuthorizationResponseTypeHandler = {
   names: IMPLICIT_RESPONSE_TYPES,
-  async respond(deps, { transactionId, transaction, session, issuer, responseMode, sid }) {
+  async respond(deps, { transactionId, transaction, session, issuer, responseMode, sid, extras }) {
     const transactionStore = deps.transactionStore;
     const consentResolver = deps.consentResolver;
 
@@ -56,6 +56,11 @@ export const implicitResponseTypeHandler: AuthorizationResponseTypeHandler = {
     await consentResolver?.recordGrant?.(session.subject, transaction.clientId, grantId);
 
     const mode = implicitResponseModeOf(responseMode, issuer);
-    return { kind: 'authorization_response', response: await mode.respond(transaction.redirectUri, parameters) };
+    // What the features add to a successful response (session_state, OpenID
+    // Connect Session Management 1.0 §2) goes in before the response mode
+    // encodes it, the parameters of the tokens after it, so a feature cannot
+    // replace them. The cookies travel with the outcome.
+    const response = await mode.respond(transaction.redirectUri, { ...extras.parameters, ...parameters });
+    return { kind: 'authorization_response', response, cookies: extras.cookies };
   },
 };

@@ -362,6 +362,7 @@ describe('providerRoutes', () => {
       '/backchannel_authentication',
       '/ciba',
       '/logout',
+      '/session/check',
       '/register',
       '/login/google',
     ]);

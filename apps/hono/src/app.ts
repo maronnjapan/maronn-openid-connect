@@ -11,7 +11,6 @@ import { applyOidc } from './oidc-provider/apply.js';
 import { createDatabase, createProviderStores, registerClient } from './oidc-provider/db/index.js';
 import { registerDevelopmentUsers } from './oidc-provider/development.js';
 import { idJagConfig } from './oidc-provider/features/id-jag/config.js';
-import { rpInitiatedLogoutConfig } from './oidc-provider/features/rp-initiated-logout/config.js';
 import { wagDraft02Config } from './oidc-provider/features/wag-draft-02/config.js';
 import { createOperatorApp } from './operator.js';
 import {
@@ -22,7 +21,6 @@ import {
   readDynamicClientRegistration,
   readOAuthProfile,
   readRequestUri,
-  readPostLogoutRedirectUris,
   readRegisteredClients,
   readServerAddress,
   readSigningKey,
@@ -42,10 +40,6 @@ export async function createServerApp(env: Environment): Promise<Hono> {
   // tests/e2e and the conformance suite sign in as testuser / otheruser.
   await registerDevelopmentUsers(db);
 
-  const postLogoutRedirectUris = readPostLogoutRedirectUris(env);
-  if (postLogoutRedirectUris) {
-    rpInitiatedLogoutConfig.postLogoutRedirectUris = postLogoutRedirectUris;
-  }
   applyCrossAppAccess(env, db);
   applyWagDraft02(env);
 

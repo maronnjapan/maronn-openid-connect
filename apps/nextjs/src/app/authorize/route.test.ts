@@ -28,6 +28,10 @@ const CODE_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 /** 2026-01-01T00:00:00Z in Unix seconds. */
 const NOW = 1767225600;
 const RANDOM_VALUE = /^[A-Za-z0-9_-]{43}$/;
+/** session_state as the session-management feature of this app makes it (OpenID Connect Session Management 1.0 §2). */
+const SESSION_STATE = /^[0-9a-f]{64}\.[A-Za-z0-9_-]{22}$/;
+/** The browser state cookie the session-management feature sets with session_state (Session Management 1.0 §3.2). */
+const BROWSER_STATE_COOKIE = /^oidc_browser_state=[A-Za-z0-9_-]{43}; Secure; SameSite=None; Path=\/$/;
 
 beforeAll(async () => {
   await registerClient(createDatabase(), { clientId: CLIENT_ID, redirectUris: [REDIRECT_URI] });
@@ -81,6 +85,7 @@ async function authorizeWithSession(sessionId: string) {
     status: response.status,
     target: location.origin + location.pathname,
     params: Object.fromEntries(location.searchParams),
+    cookies: response.headers.getSetCookie(),
   };
 }
 
@@ -122,10 +127,17 @@ describe('GET /authorize', () => {
     it('should redirect with the code and store it with the request and the session', async () => {
       const answer = await authorizeWithSession('authorize-route-session-1');
 
+      // OpenID Connect Session Management 1.0 §2: session_state, and the browser state cookie it is computed with.
       expect(answer).toEqual({
         status: 302,
         target: REDIRECT_URI,
-        params: { code: expect.stringMatching(RANDOM_VALUE), state: 'state-1', iss: TEST_ISSUER },
+        params: {
+          session_state: expect.stringMatching(SESSION_STATE),
+          code: expect.stringMatching(RANDOM_VALUE),
+          state: 'state-1',
+          iss: TEST_ISSUER,
+        },
+        cookies: [expect.stringMatching(BROWSER_STATE_COOKIE)],
       });
       expect(await stores.authCodeStore.get(answer.params['code'] ?? '')).toEqual({
         code: answer.params['code'],

@@ -21,7 +21,7 @@ import {
 import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { issueAuthorizationCodeResponse } from './issue-authorization-code.js';
-import { defineFeature, type Feature } from '../../../features/feature.js';
+import { defineFeature, type Feature, type SessionAuthorizationResponseInput } from '../../../features/feature.js';
 import { sessionIdClaimOf } from '../../../session.js';
 /**
  * The features identifiesSessionsOf() (features/feature.ts) reads: those of
@@ -30,16 +30,43 @@ import { sessionIdClaimOf } from '../../../session.js';
  * the Implicit Flow, say) still come from the features of this app.
  */
 const sessionFeatures = vi.hoisted(() => ({ list: undefined as readonly Feature[] | undefined }));
+/**
+ * The features authorizationResponseExtrasOf() (features/feature.ts) reads:
+ * none unless a test sets its own list (beforeEach), so the responses of the
+ * other tests carry only what this step puts into them.
+ */
+const responseFeatures = vi.hoisted(() => ({ list: [] as readonly Feature[] }));
 vi.mock('../../../features/feature.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../features/feature.js')>();
   return {
     ...actual,
     identifiesSessionsOf: (features: readonly Feature[]) => actual.identifiesSessionsOf(sessionFeatures.list ?? features),
+    authorizationResponseExtrasOf: (_features: readonly Feature[], input: SessionAuthorizationResponseInput) =>
+      actual.authorizationResponseExtrasOf(responseFeatures.list, input),
   };
 });
 
 /** A feature that has the provider identify the browser sessions to the clients (a logout feature). */
 const identifyingSessions = defineFeature({ id: 'logout-notification', session: { identifiesSessions: true } });
+
+/**
+ * A feature that adds a parameter and a cookie to a successful authorization
+ * response (as session-management adds session_state and its browser state
+ * cookie), and records what it was handed.
+ */
+function addingToResponses() {
+  const handed: SessionAuthorizationResponseInput[] = [];
+  const feature = defineFeature({
+    id: 'response-extras',
+    session: {
+      authorizationResponse: async (input) => {
+        handed.push(input);
+        return { parameters: { session_state: 'hash.salt' }, cookies: ['browser_state=value; Path=/'] };
+      },
+    },
+  });
+  return { feature, handed };
+}
 
 const NOW_SECONDS = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
 const AUTH_TIME = NOW_SECONDS - 30;
@@ -78,6 +105,7 @@ describe('issueAuthorizationCodeResponse', () => {
   afterEach(() => {
     vi.useRealTimers();
     sessionFeatures.list = undefined;
+    responseFeatures.list = [];
   });
 
   describe('Authorization response', () => {
@@ -98,7 +126,7 @@ describe('issueAuthorizationCodeResponse', () => {
 
       const { db, outcome } = await issue({ responseMode });
 
-      expect(outcome).toEqual({ kind: 'authorization_response', response: RECORDED_RESPONSE });
+      expect(outcome).toEqual({ kind: 'authorization_response', response: RECORDED_RESPONSE, cookies: [] });
       expect(respond.mock.calls).toEqual([[REDIRECT_URI, { code: [...db.codes.keys()][0], state: STATE }]]);
     });
   });
@@ -273,6 +301,67 @@ describe('issueAuthorizationCodeResponse', () => {
 
       expect(jwtClaimsOf(respond.mock.calls[0]?.[1]['id_token'] ?? '')).not.toHaveProperty('sid');
       expect(db.browserSessionClients.size).toBe(0);
+    });
+  });
+  // OpenID Connect Session Management 1.0 §2: a successful authentication response of a browser session carries
+  // session_state, and the response sets the browser state cookie the check_session_iframe reads.
+  describe('Extras of the features', () => {
+    it('should add the parameters of the features to the response and their cookies to the outcome', async () => {
+      const { feature } = addingToResponses();
+      responseFeatures.list = [feature];
+
+      const { outcome } = await issue();
+
+      expect(authorizationRedirectOf(outcome).params).toEqual({
+        session_state: 'hash.salt',
+        code: expect.stringMatching(RANDOM_VALUE),
+        state: STATE,
+        iss: TEST_ISSUER,
+      });
+      expect(outcome).toMatchObject({ cookies: ['browser_state=value; Path=/'] });
+    });
+
+    it('should hand the client, the redirect_uri and the session id of the response to the features', async () => {
+      const { feature, handed } = addingToResponses();
+      responseFeatures.list = [feature];
+
+      await issue();
+
+      expect(handed).toEqual([{ clientId: CLIENT_ID, redirectUri: REDIRECT_URI, sessionId: SESSION_ID }]);
+    });
+
+    it('should add the parameters before the response mode the request asked for encodes the response', async () => {
+      const { feature } = addingToResponses();
+      responseFeatures.list = [feature];
+      const { responseMode, respond } = recordingResponseMode('query.jwt');
+
+      const { db } = await issue({ responseMode });
+
+      expect(respond.mock.calls).toEqual([
+        [REDIRECT_URI, { session_state: 'hash.salt', code: [...db.codes.keys()][0], state: STATE }],
+      ]);
+    });
+
+    it('should hand the extras of the features to the handler of the response type', async () => {
+      const { feature } = addingToResponses();
+      responseFeatures.list = [feature];
+      const { responseMode, respond } = recordingResponseMode('form_post');
+
+      const { outcome } = await issue({
+        responseMode,
+        transaction: transactionOf({ responseType: 'id_token', scope: 'openid profile' }),
+        client: true,
+      });
+
+      expect(respond.mock.calls[0]?.[1]).toMatchObject({ session_state: 'hash.salt', state: STATE });
+      expect(outcome).toMatchObject({ cookies: ['browser_state=value; Path=/'] });
+    });
+
+    it('should add nothing when no feature adds to the responses', async () => {
+      const { outcome } = await issue();
+
+      expect(authorizationRedirectOf(outcome).params).not.toHaveProperty('session_state');
+      expect(outcome).toMatchObject({ cookies: [] });
     });
   });
 });

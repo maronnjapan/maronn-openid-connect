@@ -7,11 +7,13 @@
  * createApp() / applyOidc() can replace them like the login and consent
  * views. A member left out falls back to the default of this file.
  */
+import { raw } from 'hono/html';
 import type { JSX } from 'hono/jsx/jsx-runtime';
 import {
   Layout,
   type Views,
 } from '../../views.js';
+import { postLogoutRedirectScript } from './redirect-script.js';
 
 export interface LogoutConfirmationPageParams {
   /** CSRF token (must be included as hidden form field of the approve POST) */
@@ -26,12 +28,38 @@ export interface LogoutConfirmationPageParams {
  */
 export interface LogoutCompletedPageParams {}
 
+/**
+ * Parameters of the page shown after a logout when clients of the ended
+ * session registered a front-channel logout URI (OIDC Front-Channel Logout
+ * 1.0 §3). Like the completed screen, it shows no End-User or client
+ * identifier.
+ */
+export interface LogoutNotificationPageParams {
+  /** The logout URIs to open, one hidden iframe each, with their iss and sid already added. */
+  frontchannelLogoutUris: readonly string[];
+  /**
+   * The post_logout_redirect_uri (state appended) to go to once the iframes
+   * have loaded. Omitted: no redirect applies, so the page says the End-User
+   * is logged out, as the completed screen does. The logout endpoint also
+   * omits a target whose scheme is a dangerous one such as javascript:
+   * (scriptRedirectTargetOf() of redirect-script.ts), so a view may put it
+   * into a script or a link as it is.
+   */
+  redirectTo?: string;
+}
+
 declare module '../../views.js' {
   interface Views {
     /** EXPERIMENTAL (RP-Initiated Logout 1.0 §2): render the logout confirmation screen */
     logoutConfirmationPage?(params: LogoutConfirmationPageParams): ViewResult;
     /** EXPERIMENTAL (RP-Initiated Logout 1.0): render the logged-out screen */
     logoutCompletedPage?(params: LogoutCompletedPageParams): ViewResult;
+    /**
+     * EXPERIMENTAL (OIDC Front-Channel Logout 1.0 §3): render the page that
+     * opens the front-channel logout URIs in iframes after a logout, then
+     * goes to redirectTo or says the End-User is logged out
+     */
+    logoutNotificationPage?(params: LogoutNotificationPageParams): ViewResult;
   }
 }
 
@@ -77,15 +105,56 @@ function defaultLogoutCompletedPage(_params: LogoutCompletedPageParams): JSX.Ele
 }
 
 /**
+ * RP のログアウトの URI を見えない iframe で開く画面を描画する。
+ *
+ * URI ごとに `hidden` の iframe を一つ置く。
+ * `redirectTo` があれば、ウィンドウの `load`（iframe を読み終えた後）か 5 秒後の早いほうで、スクリプトがそこへ移る（`postLogoutRedirectScript()`）。
+ * スクリプトが動かないブラウザのために、`noscript` の中に `redirectTo` へのリンクを置く。
+ * `redirectTo` がなければ、完了画面と同じ文言を出し、iframe を並べる。
+ * URI と `redirectTo` は hono/jsx が属性の値としてエスケープするので、URI の文字で HTML が壊れない。
+ * 送信のボタンは置かない。
+ *
+ * @spec OIDC Front-Channel Logout 1.0 §3
+ * @spec RP-Initiated Logout 1.0 §3
+ */
+function defaultLogoutNotificationPage(params: LogoutNotificationPageParams): JSX.Element {
+  const iframes = params.frontchannelLogoutUris.map((uri) => <iframe hidden src={uri}></iframe>);
+  if (params.redirectTo === undefined) {
+    return (
+      <Layout title="Logged out">
+        <h1>Logged out</h1>
+        <p>You have been logged out.</p>
+        <p>You can close this page.</p>
+        {iframes}
+      </Layout>
+    );
+  }
+  return (
+    <Layout title="Logging out">
+      <h1>Logging out</h1>
+      {iframes}
+      <noscript>
+        <p><a href={params.redirectTo}>Continue</a></p>
+      </noscript>
+      {/* postLogoutRedirectScript() はスクリプトの文字列として安全な形に URI をエスケープするので、raw() に渡せる。 */}
+      {raw(postLogoutRedirectScript(params.redirectTo))}
+    </Layout>
+  );
+}
+
+/**
  * このリクエストで使うログアウトの画面のビューを返す。
  *
- * 確認画面（`logoutConfirmationPage`）と完了画面（`logoutCompletedPage`）のそれぞれについて、アプリが `views` オプションで差し替えたビューがあればそれを、なければ既定のビューを返す。
+ * 確認画面（`logoutConfirmationPage`）、完了画面（`logoutCompletedPage`）、RP のログアウトの URI を開く画面（`logoutNotificationPage`）のそれぞれについて、アプリが `views` オプションで差し替えたビューがあればそれを、なければ既定のビューを返す。
  * ビューはリクエストコンテキストの `views` から読む。
  */
-export function logoutViews(c: any): Required<Pick<Views, 'logoutConfirmationPage' | 'logoutCompletedPage'>> {
+export function logoutViews(
+  c: any,
+): Required<Pick<Views, 'logoutConfirmationPage' | 'logoutCompletedPage' | 'logoutNotificationPage'>> {
   const views: Partial<Views> = c.get('views') ?? {};
   return {
     logoutConfirmationPage: views.logoutConfirmationPage ?? defaultLogoutConfirmationPage,
     logoutCompletedPage: views.logoutCompletedPage ?? defaultLogoutCompletedPage,
+    logoutNotificationPage: views.logoutNotificationPage ?? defaultLogoutNotificationPage,
   };
 }

@@ -69,6 +69,9 @@ pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
 | `id-jag` | Cross-App Access / Identity Assertion Authorization Grant | draft-ietf-oauth-identity-assertion-authz-grant-04 | [Cross-App Access / ID-JAG](./id-jag/) |
 | `wag-draft-02` | Workload Authorization Grant の認可サーバーの役割 | draft-carleton-workload-authz-grant-02（個人ドラフトの第 2 版） | [Workload Authorization Grant（draft-02）](./wag-draft-02/) |
 | `rp-initiated-logout` | RP-Initiated Logout（end_session_endpoint） | RP-Initiated Logout 1.0 (OpenID Foundation Final) | [RP-Initiated Logout](./rp-initiated-logout/) |
+| `backchannel-logout` | Back-Channel Logout（ログアウトトークンで RP にログアウトを知らせる。`rp-initiated-logout` が要る） | Back-Channel Logout 1.0 (OpenID Foundation Final) | [Back-Channel Logout](./backchannel-logout/) |
+| `frontchannel-logout` | Front-Channel Logout（ログアウトの画面の iframe で RP にログアウトを知らせる。`rp-initiated-logout` が要る） | Front-Channel Logout 1.0 (OpenID Foundation Final) | [Front-Channel Logout](./frontchannel-logout/) |
+| `session-management` | Session Management（RP が iframe で OP のセッションの変化を知る。`rp-initiated-logout` が要る） | Session Management 1.0 (OpenID Foundation Final) | [Session Management](./session-management/) |
 
 ## 移行方法
 

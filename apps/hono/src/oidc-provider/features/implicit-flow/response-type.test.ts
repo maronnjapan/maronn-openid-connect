@@ -17,6 +17,7 @@ import { providerDependencies, TEST_ISSUER } from '../../../test-support/context
 import { decodeJwt } from '../../../test-support/token.js';
 import type { OidcProviderOptions } from '../../app.js';
 import type { AuthorizationResponseMode } from '../../endpoints/authorize/response-mode.js';
+import type { AuthorizationResponseExtras } from '../feature.js';
 import { implicitResponseTypeHandler } from './response-type.js';
 
 const NOW_SECONDS = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
@@ -25,7 +26,13 @@ const AUTH_TIME = NOW_SECONDS - 30;
 /** Answer the stored Implicit Flow transaction of the signed-in End-User. */
 async function respond(
   responseType: 'id_token token' | 'id_token',
-  input: { options?: Partial<OidcProviderOptions>; responseMode?: AuthorizationResponseMode; scope?: string; sid?: string } = {},
+  input: {
+    options?: Partial<OidcProviderOptions>;
+    responseMode?: AuthorizationResponseMode;
+    scope?: string;
+    sid?: string;
+    extras?: AuthorizationResponseExtras;
+  } = {},
 ) {
   const context = await providerDependencies({ options: input.options });
   await registerTestClient(context.db);
@@ -38,6 +45,7 @@ async function respond(
     issuer: TEST_ISSUER,
     responseMode: input.responseMode,
     sid: input.sid,
+    extras: input.extras ?? { parameters: {}, cookies: [] },
   });
   return { ...context, outcome };
 }
@@ -105,7 +113,7 @@ describe('implicitResponseTypeHandler', () => {
 
       const { outcome } = await respond('id_token', { responseMode });
 
-      expect(outcome).toEqual({ kind: 'authorization_response', response: RECORDED_RESPONSE });
+      expect(outcome).toEqual({ kind: 'authorization_response', response: RECORDED_RESPONSE, cookies: [] });
       expect(recorded.mock.calls).toEqual([[REDIRECT_URI, { id_token: expect.any(String), state: STATE }]]);
     });
   });
@@ -157,6 +165,30 @@ describe('implicitResponseTypeHandler', () => {
   // OIDC Front-Channel Logout 1.0 §3 / Back-Channel Logout 1.0 §2.1: the issue-authorization-code step works
   // out the sid while a feature identifies the browser sessions, and records the client in the browser session
   // (Back-Channel Logout 1.0 §2.3) once the handler returns.
+  // OpenID Connect Session Management 1.0 §2: the issue-authorization-code step works out what the features add to
+  // a successful response (session_state and the browser state cookie of session-management) and hands it over.
+  describe('Extras of the features', () => {
+    it('should put the parameters it is handed into the response before the response mode encodes it', async () => {
+      const { responseMode, respond: recorded } = recordingResponseMode('form_post');
+
+      await respond('id_token', { responseMode, extras: { parameters: { session_state: 'hash.salt' }, cookies: [] } });
+
+      expect(recorded.mock.calls).toEqual([[REDIRECT_URI, expect.objectContaining({ session_state: 'hash.salt', state: STATE })]]);
+    });
+
+    it('should keep the parameters of the response when a feature hands one of the same name', async () => {
+      const { outcome } = await respond('id_token', { extras: { parameters: { state: 'replaced', session_state: 'hash.salt' }, cookies: [] } });
+
+      expect(fragmentOf(outcome).params).toMatchObject({ state: STATE, session_state: 'hash.salt' });
+    });
+
+    it('should carry the cookies it is handed in the outcome', async () => {
+      const { outcome } = await respond('id_token', { extras: { parameters: {}, cookies: ['oidc_browser_state=abc; Secure; SameSite=None; Path=/'] } });
+
+      expect(outcome).toMatchObject({ cookies: ['oidc_browser_state=abc; Secure; SameSite=None; Path=/'] });
+    });
+  });
+
   describe('sid', () => {
     it('should put the sid it is handed into the ID Token', async () => {
       const { outcome } = await respond('id_token token', { sid: 'sid-of-the-session' });

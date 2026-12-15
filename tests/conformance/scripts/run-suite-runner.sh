@@ -10,6 +10,10 @@ CONFORMANCE_SERVER="${CONFORMANCE_SERVER:-https://conformance-nginx:8443/}"
 # The modules the plan may skip (create-op-config.mjs writes the file); an
 # unlisted skip fails the run.
 EXPECTED_SKIPS_PATH="${CONFORMANCE_EXPECTED_SKIPS_PATH:-/workspace/tests/conformance/.generated/expected-skips.json}"
+# The condition WARNINGs the plan may have (create-op-config.mjs writes the
+# file); an unlisted WARNING, and a listed one that did not happen, fail the
+# run.
+EXPECTED_FAILURES_PATH="${CONFORMANCE_EXPECTED_FAILURES_PATH:-/workspace/tests/conformance/.generated/expected-failures.json}"
 
 export CONFORMANCE_SERVER
 export CONFORMANCE_SERVER_MTLS="${CONFORMANCE_SERVER_MTLS:-${CONFORMANCE_SERVER}}"
@@ -60,4 +64,5 @@ python scripts/run-test-plan.py \
   --export-dir "${RESULTS_DIR}" \
   --no-parallel \
   --expected-skips-file "${EXPECTED_SKIPS_PATH}" \
+  --expected-failures-file "${EXPECTED_FAILURES_PATH}" \
   "${plan_arguments[@]}"

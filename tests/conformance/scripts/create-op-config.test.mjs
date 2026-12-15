@@ -475,6 +475,30 @@ describe('writeOpConformanceArtifacts', () => {
         await rm(outDir, { recursive: true, force: true });
       }
     });
+
+    it('should write the warnings the run expects for run-test-plan.py', async () => {
+      const outDir = await mkdtemp(join(tmpdir(), 'maronn-conformance-'));
+      try {
+        const written = await writeOpConformanceArtifacts({ plan: 'fapi2', outDir });
+
+        assert.equal(written.paths.expectedFailuresPath, join(outDir, 'expected-failures.json'));
+        assert.deepEqual(JSON.parse(await readFile(written.paths.expectedFailuresPath, 'utf8')), written.expectedFailures);
+        assert.equal(written.expectedFailures.length, 1);
+      } finally {
+        await rm(outDir, { recursive: true, force: true });
+      }
+    });
+
+    it('should write an empty list of expected warnings for a plan that expects none', async () => {
+      const outDir = await mkdtemp(join(tmpdir(), 'maronn-conformance-'));
+      try {
+        await writeOpConformanceArtifacts({ plan: 'basic', outDir });
+
+        assert.deepEqual(JSON.parse(await readFile(join(outDir, 'expected-failures.json'), 'utf8')), []);
+      } finally {
+        await rm(outDir, { recursive: true, force: true });
+      }
+    });
   });
 });
 
@@ -483,6 +507,13 @@ describe('run-suite-runner.sh', () => {
     const runnerScript = readFileSync(join(scriptDir, 'run-suite-runner.sh'), 'utf8');
 
     assert.match(runnerScript, /--expected-skips-file "\$\{EXPECTED_SKIPS_PATH\}"/);
+  });
+
+  it('should hand the expected warnings of the run to run-test-plan.py', () => {
+    const runnerScript = readFileSync(join(scriptDir, 'run-suite-runner.sh'), 'utf8');
+
+    assert.match(runnerScript, /EXPECTED_FAILURES_PATH="\$\{CONFORMANCE_EXPECTED_FAILURES_PATH:-\/workspace\/tests\/conformance\/\.generated\/expected-failures\.json\}"/);
+    assert.match(runnerScript, /--expected-failures-file "\$\{EXPECTED_FAILURES_PATH\}"/);
   });
 });
 
@@ -1059,6 +1090,37 @@ describe('opTestPlan', () => {
           'fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails',
         ],
       );
+    });
+
+    // hono-cloudflare is generated with the frontchannel-logout and
+    // backchannel-logout features, so its ID Tokens carry sid, a claim the
+    // suite does not know. run-test-plan.py fails a run with a WARNING it was
+    // not told to expect.
+    it('should expect the warning about the unknown sid claim in the module that checks the ID Token claims', () => {
+      assert.deepEqual(createOpConformanceArtifacts({ plan: 'fapi2' }).expectedFailures, [
+        {
+          'test-name': 'fapi2-security-profile-final-test-claims-parameter-identity-claims',
+          variant: '*',
+          'configuration-filename': '*fapi2-op-config.json',
+          'current-block': '*',
+          condition: 'CheckForUnexpectedClaimsInIdToken',
+          'expected-result': 'warning',
+          comment: 'The sid claim of Front-Channel Logout 1.0 §3 and Back-Channel Logout 1.0 §2.1, which the suite does not know',
+        },
+      ]);
+    });
+
+    it('should keep the module of the expected warning in the unattended run', () => {
+      const [expected] = createOpConformanceArtifacts({ plan: 'fapi2' }).expectedFailures;
+      const selection = opTestPlan({ plan: 'fapi2', skipManualReview: true }).split(':')[1].split(',');
+
+      assert.equal(selection.includes(expected['test-name']), true);
+    });
+
+    it('should expect no warning in the plans of OpenID Connect Core and of the logout profiles', () => {
+      for (const plan of ['basic', 'implicit', 'hybrid', 'dynamic', 'config', 'formpost-basic', 'rp-initiated-logout', 'backchannel-logout']) {
+        assert.deepEqual(createOpConformanceArtifacts({ plan }).expectedFailures, [], plan);
+      }
     });
 
     // Only hono-cloudflare is generated with the par and dpop features and

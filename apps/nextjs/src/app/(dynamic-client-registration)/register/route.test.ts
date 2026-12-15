@@ -73,6 +73,10 @@ describe('POST /register', () => {
       dpop_bound_access_tokens: false,
       // The mtls feature registers its default too (RFC 8705 §3.4).
       tls_client_certificate_bound_access_tokens: false,
+      // So do the backchannel-logout and frontchannel-logout features (Back-Channel Logout 1.0 §2.2,
+      // Front-Channel Logout 1.0 §2).
+      backchannel_logout_session_required: false,
+      frontchannel_logout_session_required: false,
     });
   });
 
@@ -471,5 +475,155 @@ describe('POST /register of a client of tls_client_auth', () => {
 
     expect(response.status).toBe(400);
     expect(((await response.json()) as { error: string }).error).toBe('invalid_client_metadata');
+  });
+});
+
+// RP-Initiated Logout 1.0 §3.1: the (feature: rp-initiated-logout) block registers post_logout_redirect_uris.
+describe('POST /register of a client with post_logout_redirect_uris', () => {
+  it('should register post_logout_redirect_uris, keep it with the stored client and return it', async () => {
+    const response = await register({ redirect_uris: REDIRECT_URIS, post_logout_redirect_uris: ['https://rp.example.com/bye'] });
+    const body = (await response.json()) as Record<string, unknown>;
+    const stored = await dynamicClientStore.get(String(body['client_id']));
+
+    expect(response.status).toBe(201);
+    expect(body['post_logout_redirect_uris']).toEqual(['https://rp.example.com/bye']);
+    expect(stored?.registrationMetadata).toMatchObject({ post_logout_redirect_uris: ['https://rp.example.com/bye'] });
+  });
+
+  // RFC 7591 §3.2.2: invalid_client_metadata for a value that is not an array of absolute URIs without a fragment.
+  it.each([
+    ['a relative URI', ['/bye']],
+    ['a URI with a fragment', ['https://rp.example.com/bye#done']],
+    ['a string', 'https://rp.example.com/bye'],
+  ])('should refuse post_logout_redirect_uris with %s', async (_name, value) => {
+    const response = await register({ redirect_uris: REDIRECT_URIS, post_logout_redirect_uris: value });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'invalid_client_metadata',
+      error_description:
+        'post_logout_redirect_uris must be an array of absolute URIs without a fragment that use neither a dangerous scheme nor non-loopback http',
+    });
+  });
+});
+
+// Back-Channel Logout 1.0 §2.2: the (feature: backchannel-logout) block registers backchannel_logout_uri and
+// backchannel_logout_session_required.
+describe('POST /register of a client with a backchannel_logout_uri', () => {
+  it('should register backchannel_logout_uri and backchannel_logout_session_required, keep them with the stored client and return them', async () => {
+    const response = await register({
+      redirect_uris: REDIRECT_URIS,
+      backchannel_logout_uri: 'https://rp.example.com/backchannel_logout',
+      backchannel_logout_session_required: true,
+    });
+    const body = (await response.json()) as Record<string, unknown>;
+    const stored = await dynamicClientStore.get(String(body['client_id']));
+
+    expect(response.status).toBe(201);
+    expect(body).toMatchObject({
+      backchannel_logout_uri: 'https://rp.example.com/backchannel_logout',
+      backchannel_logout_session_required: true,
+    });
+    expect(stored?.registrationMetadata).toMatchObject({ backchannel_logout_uri: 'https://rp.example.com/backchannel_logout' });
+  });
+
+  // Back-Channel Logout 1.0 §2.2: an absolute URI without a fragment that uses https, or http for a confidential
+  // client only. RFC 7591 §3.2.2: invalid_client_metadata.
+  it.each([
+    ['a relative URI', '/backchannel_logout', 'client_secret_basic'],
+    ['a URI with a fragment', 'https://rp.example.com/backchannel_logout#frag', 'client_secret_basic'],
+    ['a URI of a scheme other than https and http', 'ftp://rp.example.com/backchannel_logout', 'client_secret_basic'],
+    ['an http URI of a public client', 'http://rp.example.com/backchannel_logout', 'none'],
+  ])('should refuse a backchannel_logout_uri that is %s', async (_name, value, method) => {
+    const response = await register({ redirect_uris: REDIRECT_URIS, token_endpoint_auth_method: method, backchannel_logout_uri: value });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'invalid_client_metadata',
+      error_description: 'backchannel_logout_uri must be an absolute URI without a fragment that uses https, or http for a confidential client',
+    });
+  });
+
+  // The rule of the target the OP sends to (https of a public host) is applied when it sends, not when it registers.
+  it.each([
+    ['an http URI of a confidential client', 'http://rp.example.com/backchannel_logout'],
+    ['an https URI of a private address', 'https://192.168.1.10/backchannel_logout'],
+  ])('should register %s, leaving the rule of the target to the delivery', async (_name, value) => {
+    const response = await register({ redirect_uris: REDIRECT_URIS, token_endpoint_auth_method: 'client_secret_basic', backchannel_logout_uri: value });
+
+    expect(response.status).toBe(201);
+    expect(((await response.json()) as Record<string, unknown>)['backchannel_logout_uri']).toBe(value);
+  });
+
+  it('should refuse a backchannel_logout_session_required that is not a boolean', async () => {
+    const response = await register({ redirect_uris: REDIRECT_URIS, backchannel_logout_session_required: 'true' });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'invalid_client_metadata',
+      error_description: 'backchannel_logout_session_required must be a boolean',
+    });
+  });
+});
+
+// Front-Channel Logout 1.0 §2: the (feature: frontchannel-logout) block registers frontchannel_logout_uri and
+// frontchannel_logout_session_required.
+describe('POST /register of a client with a frontchannel_logout_uri', () => {
+  it('should register frontchannel_logout_uri and frontchannel_logout_session_required, keep them with the stored client and return them', async () => {
+    const response = await register({
+      redirect_uris: REDIRECT_URIS,
+      frontchannel_logout_uri: 'https://rp.example.com/frontchannel_logout?tenant=a',
+      frontchannel_logout_session_required: true,
+    });
+    const body = (await response.json()) as Record<string, unknown>;
+    const stored = await dynamicClientStore.get(String(body['client_id']));
+
+    expect(response.status).toBe(201);
+    expect(body).toMatchObject({
+      frontchannel_logout_uri: 'https://rp.example.com/frontchannel_logout?tenant=a',
+      frontchannel_logout_session_required: true,
+    });
+    expect(stored?.registrationMetadata).toMatchObject({ frontchannel_logout_uri: 'https://rp.example.com/frontchannel_logout?tenant=a' });
+  });
+
+  // Front-Channel Logout 1.0 §2: an absolute URI without a fragment on the scheme, host and port of a redirect URI,
+  // using https, or http for a confidential client only. RFC 7591 §3.2.2: invalid_client_metadata.
+  it.each([
+    ['a relative URI', '/frontchannel_logout', 'client_secret_basic'],
+    ['a URI with a fragment', 'https://rp.example.com/frontchannel_logout#frag', 'client_secret_basic'],
+    ['a URI on another host', 'https://attacker.example.com/frontchannel_logout', 'client_secret_basic'],
+    ['a URI on another port', 'https://rp.example.com:8443/frontchannel_logout', 'client_secret_basic'],
+    ['an http URI of a client of https redirect_uris', 'http://rp.example.com/frontchannel_logout', 'client_secret_basic'],
+  ])('should refuse a frontchannel_logout_uri that is %s', async (_name, value, method) => {
+    const response = await register({ redirect_uris: REDIRECT_URIS, token_endpoint_auth_method: method, frontchannel_logout_uri: value });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'invalid_client_metadata',
+      error_description:
+        'frontchannel_logout_uri must be an absolute URI without a fragment on the scheme, host and port of a redirect_uri, using https, or http for a confidential client',
+    });
+  });
+
+  // Front-Channel Logout 1.0 §2: http only for a confidential client, on the origin of an http (loopback) redirect URI.
+  it('should register an http URI on the origin of an http loopback redirect_uri for a confidential client only', async () => {
+    const loopback = { redirect_uris: ['http://127.0.0.1:3001/callback'], frontchannel_logout_uri: 'http://127.0.0.1:3001/frontchannel_logout' };
+
+    const confidential = await register({ ...loopback, token_endpoint_auth_method: 'client_secret_basic' });
+    const publicClient = await register({ ...loopback, token_endpoint_auth_method: 'none' });
+
+    expect(confidential.status).toBe(201);
+    expect(((await confidential.json()) as Record<string, unknown>)['frontchannel_logout_uri']).toBe('http://127.0.0.1:3001/frontchannel_logout');
+    expect(publicClient.status).toBe(400);
+  });
+
+  it('should refuse a frontchannel_logout_session_required that is not a boolean', async () => {
+    const response = await register({ redirect_uris: REDIRECT_URIS, frontchannel_logout_session_required: 'true' });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: 'invalid_client_metadata',
+      error_description: 'frontchannel_logout_session_required must be a boolean',
+    });
   });
 });

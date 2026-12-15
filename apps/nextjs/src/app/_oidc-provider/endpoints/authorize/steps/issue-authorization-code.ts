@@ -6,6 +6,7 @@ import {
 } from '@maronn-openid-connect/core';
 import type { ProviderDependencies } from '../../../dependencies';
 import { idTokenSidOf, recordLoggedInClient } from '../../../logged-in-clients';
+import { sessionResponseExtrasOf } from '../../../session-response';
 import { confirmationRecordOf } from '../../../token-binding';
 import { type AuthorizationOutcome, buildSuccessResponse } from '../outcome';
 import type { AuthorizationResponseMode } from '../response-mode';
@@ -36,8 +37,10 @@ export const meta = step({
  * 同意リゾルバに `recordGrant` があれば、エンドユーザー、クライアント、グラント ID の組を記録する。
  * 機能のどれかがブラウザのセッションをクライアントに示すときは、セッションにクライアントを記録する（`recordLoggedInClient()`）。
  *
+ * 機能が成功の認可レスポンスに足すパラメーターと Cookie（Session Management の `session_state` など、`sessionResponseExtrasOf()`）は、パラメーターを認可レスポンスに入れ、Cookie を結果に付ける。
+ *
  * レスポンスタイプに応答する機能（インプリシットフローの `id_token` など）があれば、ここでは認可コードを発行せず、その機能のハンドラの結果を返す。
- * そのときは、ID トークンに入れる `sid`（`idTokenSidOf()`）をハンドラに渡し、ハンドラが結果を返した後で、セッションにクライアントを記録する。
+ * そのときは、ID トークンに入れる `sid`（`idTokenSidOf()`）と、機能が成功の認可レスポンスに足すものをハンドラに渡し、ハンドラが結果を返した後で、セッションにクライアントを記録する。
  *
  * `transaction.scope` は、認可リクエストの検証で `applyOfflineAccessPolicy()` を通した後の値である。
  * `offline_access` を残すかどうか（OIDC Core 1.0 §11 の `prompt=consent` と、クライアント登録の `grant_types` に `refresh_token` があるか）はそこで判定済みなので、ここではスコープを絞り直さない。
@@ -47,6 +50,7 @@ export const meta = step({
  * @spec RFC 9207 §2
  * @spec RFC 9449 §10
  * @spec OIDC Back-Channel Logout 1.0 §2.3
+ * @spec OpenID Connect Session Management 1.0 §2
  */
 export async function issueAuthorizationCodeResponse(
   deps: ProviderDependencies,
@@ -63,10 +67,18 @@ export async function issueAuthorizationCodeResponse(
   // 機能が応答するレスポンスタイプ（インプリシットフローの `id_token` や `id_token token` など、OIDC Core 1.0 §3.2）なら、その機能のハンドラの結果を返す。
   // ハンドラは、その機能の `feature.ts` の `authorize.responseTypes` に登録したものである。
   // 有効な機能の一覧はハンドラでは読まないので、ID トークンの `sid` はここで決めて渡す。
+  // 機能が成功の認可レスポンスに足すもの（Session Management 1.0 §2 の `session_state` など）も、同じ理由でここで決めて渡す。
   // ハンドラは発行できないときに投げるので、結果が返ればクライアントにグラントを渡している。そこでセッションにクライアントを記録する（Back-Channel Logout 1.0 §2.3）。
   const responseType = responseTypeHandlerOf(transaction.responseType);
   if (responseType) {
-    const outcome = await responseType.respond(deps, { ...input, sid: await idTokenSidOf(session.sessionId) });
+    const outcome = await responseType.respond(deps, {
+      ...input,
+      sid: await idTokenSidOf(session.sessionId),
+      extras: await sessionResponseExtrasOf(session.sessionId, {
+        clientId: transaction.clientId,
+        redirectUri: transaction.redirectUri,
+      }),
+    });
     await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
     return outcome;
   }
@@ -106,6 +118,12 @@ export async function issueAuthorizationCodeResponse(
   // ログアウトのエンドポイントがこのセッションを終えるときに知らせるため、セッションにクライアントを記録する（Back-Channel Logout 1.0 §2.3）。
   await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
 
+  // 機能が成功の認可レスポンスに足すパラメーターと Cookie を読む（Session Management 1.0 §2 の `session_state` など）。
+  // パラメーターはレスポンスモードが応答を組み立てる前に入れるので、JARM でも署名した JWT に入る。
+  const extras = await sessionResponseExtrasOf(session.sessionId, {
+    clientId: transaction.clientId,
+    redirectUri: transaction.redirectUri,
+  });
   return {
     kind: 'authorization_response',
     response: await buildSuccessResponse(
@@ -113,6 +131,8 @@ export async function issueAuthorizationCodeResponse(
       authCodeData.code,
       transaction.state,
       issuer,
+      extras.parameters,
     ),
+    cookies: extras.cookies,
   };
 }

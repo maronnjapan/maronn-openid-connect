@@ -1,7 +1,7 @@
 import { issueHybridConsentResponse } from '../_oidc-provider/features/hybrid-flow/steps/issue-hybrid-response';
 import { issueImplicitConsentResponse } from '../_oidc-provider/features/implicit-flow/steps/issue-implicit-response';
 import type { ConsentError, ConsentOutcome, ConsentRequestInput, ConsentScreen, ConsentSubmission } from '../_oidc-provider/endpoints/consent/screen';
-import { buildConsentRedirect } from '../_oidc-provider/endpoints/consent/steps/build-authorization-response';
+import { buildApprovedConsentRedirect } from '../_oidc-provider/endpoints/consent/steps/build-authorization-response';
 import { denyAuthorizationRequest } from '../_oidc-provider/endpoints/consent/steps/deny-authorization';
 import { describeConsentScreen } from '../_oidc-provider/endpoints/consent/steps/describe-consent-screen';
 import { issueConsentedAuthorizationCode } from '../_oidc-provider/endpoints/consent/steps/issue-authorization-code';
@@ -24,8 +24,10 @@ import type { ProviderDependencies } from '../_oidc-provider/dependencies';
  * (validateConsentDecision, denyAuthorizationRequest), the authorization code
  * (issueConsentedAuthorizationCode), the consent record
  * (recordConsentDecision) and the authorization response
- * (buildConsentRedirect: RFC 6749 §4.1.2 / RFC 9207 iss, or the response mode
- * of a feature). A request of a response type a feature answers in place of
+ * (buildApprovedConsentRedirect for an approval, with the extras of the
+ * features such as session_state; buildConsentRedirect for the access_denied
+ * of a denial: RFC 6749 §4.1.2 / RFC 9207 iss, or the response mode of a
+ * feature). A request of a response type a feature answers in place of
  * the code alone (the Implicit Flow, the Hybrid Flow) ends in that feature's
  * block instead of the code. None of them builds a Response — each returns an outcome,
  * and page.tsx (GET /consent) and decision/route.ts (POST /consent/decision)
@@ -125,7 +127,7 @@ export async function submitConsent(deps: ProviderDependencies, input: ConsentSu
   await recordConsentDecision(deps, transactionId, transaction, session, authCodeData, grantedScope);
 
   // [build-authorization-response] 認可レスポンスを組み立てる
-  return buildConsentRedirect(deps, transaction, responseParams.redirectUri, {
+  return buildApprovedConsentRedirect(deps, transaction, session, responseParams.redirectUri, {
     code: authCodeData.code,
     state: responseParams.state,
   }, issuer);

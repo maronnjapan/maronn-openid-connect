@@ -10,6 +10,7 @@ import type { LoginMethod } from '../endpoints/login/login-method.js';
 import type { LoginMethodView } from '../endpoints/login/login-method-view.js';
 import {
   applyContextOf,
+  authorizationResponseExtrasOf,
   configOf,
   corsHeadersOf,
   defineFeature,
@@ -24,6 +25,7 @@ import {
   tokenGrantsOf,
   type Feature,
   type FeatureContextInput,
+  type SessionAuthorizationResponseInput,
 } from './feature.js';
 
 const ISSUER = 'https://op.example.com';
@@ -353,6 +355,71 @@ describe('identifiesSessionsOf', () => {
     ];
 
     expect(identifiesSessionsOf(features)).toBe(false);
+  });
+});
+
+describe('authorizationResponseExtrasOf', () => {
+  const RESPONSE: SessionAuthorizationResponseInput = {
+    clientId: 'rp-1',
+    redirectUri: 'https://rp-1.example.com/callback',
+    sessionId: 'session-1',
+  };
+
+  // OpenID Connect Session Management 1.0 §2: session_state is a parameter of the successful authentication response.
+  it('should hand the response to every feature, layer the parameters and join the cookies in the order of the features', async () => {
+    const seen: Array<{ id: string; input: SessionAuthorizationResponseInput }> = [];
+    const features = [
+      defineFeature({
+        id: 'a',
+        session: {
+          authorizationResponse: async (input) => {
+            seen.push({ id: 'a', input });
+            return { parameters: { session_state: 'from-a', a: '1' }, cookies: ['a=1; Path=/'] };
+          },
+        },
+      }),
+      defineFeature({ id: 'without-session' }),
+      defineFeature({ id: 'identifies-only', session: { identifiesSessions: true } }),
+      defineFeature({
+        id: 'b',
+        session: {
+          authorizationResponse: async (input) => {
+            seen.push({ id: 'b', input });
+            return { parameters: { session_state: 'from-b' }, cookies: ['b=2; Path=/'] };
+          },
+        },
+      }),
+      defineFeature({ id: 'c', session: { authorizationResponse: async () => ({}) } }),
+    ];
+
+    const extras = await authorizationResponseExtrasOf(features, RESPONSE);
+
+    expect(extras).toEqual({ parameters: { session_state: 'from-b', a: '1' }, cookies: ['a=1; Path=/', 'b=2; Path=/'] });
+    expect(seen).toEqual([
+      { id: 'a', input: RESPONSE },
+      { id: 'b', input: RESPONSE },
+    ]);
+  });
+
+  it('should return no parameter and no cookie when no feature has an authorizationResponse hook', async () => {
+    const extras = await authorizationResponseExtrasOf([defineFeature({ id: 'a' }), defineFeature({ id: 'b', session: {} })], RESPONSE);
+
+    expect(extras).toEqual({ parameters: {}, cookies: [] });
+  });
+
+  it('should reject with the error an authorizationResponse hook throws', async () => {
+    const features = [
+      defineFeature({
+        id: 'a',
+        session: {
+          authorizationResponse: async () => {
+            throw new Error('no session state');
+          },
+        },
+      }),
+    ];
+
+    await expect(authorizationResponseExtrasOf(features, RESPONSE)).rejects.toThrow('no session state');
   });
 });
 

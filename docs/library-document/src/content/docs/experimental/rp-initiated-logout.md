@@ -35,8 +35,9 @@ Set-Cookie: session_id=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0
 
 次はスコープ外です。
 
-- Session Management 1.0（`check_session_iframe` / `session_state`）
-- Front-Channel Logout 1.0 / Back-Channel Logout 1.0（他 RP への伝播。`sid` クレームも発行しません）
+- Session Management 1.0（`check_session_iframe` / `session_state`）。別の機能 [`session-management`](../session-management/) が実装します
+- Front-Channel Logout 1.0。別の機能 [`frontchannel-logout`](../frontchannel-logout/) が実装します
+- Back-Channel Logout 1.0。別の機能 [`backchannel-logout`](../backchannel-logout/) が実装します。この機能だけを有効にした OP は、ID トークンに `sid` を入れません
 - 期限切れ `id_token_hint` の受理（§2 の SHOULD。後述）
 
 ## ユースケース
@@ -62,18 +63,22 @@ pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
 
 ## 設定
 
-リダイレクトを許す戻り先は、生成された `features/rp-initiated-logout/config.ts`（Next.js は `_oidc-provider/features/rp-initiated-logout/config.ts`）の `rpInitiatedLogoutConfig` に**クライアントごとに**登録します。
+リダイレクトを許す戻り先は、クライアントメタデータ `post_logout_redirect_uris`（RP-Initiated Logout 1.0 §3.1）として**クライアントごとに**登録します。
+クライアントの登録（`registerClient()`、生成されたアプリの `OIDC_CLIENTS_JSON`）では、`postLogoutRedirectUris` に書きます。
 
 ```typescript
-import { rpInitiatedLogoutConfig } from './oidc-provider/features/rp-initiated-logout/config.js';
-
-rpInitiatedLogoutConfig.postLogoutRedirectUris = {
-  'my-client': ['https://rp.example/loggedout'],
-};
+await registerClient(db, {
+  clientId: 'my-client',
+  redirectUris: ['https://rp.example/callback'],
+  postLogoutRedirectUris: ['https://rp.example/loggedout'],
+});
 ```
 
-これは authorize の `redirect_uri` とは別の登録簿です（仕様上もクライアントメタデータ `post_logout_redirect_uris` は独立しています）。
-既定は空で、その場合すべてのリダイレクト要求はリダイレクトされず完了画面に落ちます（fail-closed）。
+`--enable dynamic-client-registration` も有効にした OP では、`POST /register` のメタデータに `post_logout_redirect_uris` を入れて登録できます。
+値は絶対 URI の配列で、`redirect_uris` と同じ規則（フラグメントなし、危険なスキームなし、`http` はループバックのホストだけ）を満たさない値は `400 invalid_client_metadata` で拒否され、登録した値は 201 の応答で返ります。
+
+これは authorize の `redirect_uris` とは別のメタデータです。
+登録しないクライアントのログアウトは、どれもリダイレクトされません（fail-closed）。
 
 ## 生成されるもの
 
@@ -83,12 +88,21 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 |---|---|
 | `features/rp-initiated-logout/endpoints/logout/steps/` | `processEndSessionRequest()`（end_session リクエストの検証と、確認画面を出すか直接ログアウトするかの判断）・`approveLogout()`（確認後のセッション破棄）。Response は作らない |
 | `features/rp-initiated-logout/endpoints/logout/page.tsx` | `GET\|POST /logout` と `POST /logout/approve` のルート。確認画面・完了画面の描画、RP へのリダイレクト、Cookie の付与（UI カスタマイズはここ） |
-| `features/rp-initiated-logout/config.ts` | 設定オブジェクト `rpInitiatedLogoutConfig` |
+| `features/rp-initiated-logout/config.ts` | クライアントメタデータ `postLogoutRedirectUris` の型（`RegisteredClient` の拡張） |
+| `features/rp-initiated-logout/client-metadata.ts` | クライアントが登録した戻り先を読む `postLogoutRedirectUrisOf()`（`POST /register` で登録したクライアントの `post_logout_redirect_uris` も読む） |
+| `features/rp-initiated-logout/steps/validate-post-logout-redirect-uris.ts` | `POST /register` の `post_logout_redirect_uris` を検証して登録するステップ（動的クライアント登録が有効なときだけ呼ばれる） |
 | `features/rp-initiated-logout/cookies.ts` | 確認画面の CSRF cookie ヘルパー（セッション Cookie の破棄には、共通の `cookies.ts` の `buildClearedSessionCookie()` を使う） |
-| `features/rp-initiated-logout/views.tsx` | 確認画面 `logoutConfirmationPage` と完了画面 `logoutCompletedPage`（`views` オプションで差し替え可能） |
+| `features/rp-initiated-logout/views.tsx` | 確認画面 `logoutConfirmationPage`、完了画面 `logoutCompletedPage`、RP のログアウトの URI を iframe で開く画面 `logoutNotificationPage`（`views` オプションで差し替え可能） |
+| `features/rp-initiated-logout/redirect-script.ts` | `logoutNotificationPage` が戻り先へ移るためのスクリプト |
 | `features/rp-initiated-logout/feature.ts` | `/logout` のルートと `end_session_endpoint` メタデータ |
 
-Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logout)/logout/approve/route.ts` がエンドポイントで（描画は `logout/screens.ts`）、設定と Cookie のヘルパーは `_oidc-provider/features/rp-initiated-logout/` にあります。
+Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logout)/logout/approve/route.ts` がエンドポイントで（描画は `logout/screens.ts`）、メタデータの型と Cookie のヘルパーは `_oidc-provider/features/rp-initiated-logout/` にあります。
+
+ログアウトしたセッションは、共通の `session-end.ts` の `endBrowserSession()` が削除し、ほかの機能（`session.ended` を持つ機能）に渡します。
+機能がフロントチャネルのログアウトの URI を返したときは、リダイレクトと完了画面の代わりに `logoutNotificationPage` が出ます。
+この画面は URI ごとに見えない iframe を置き、リダイレクト先があれば、ページを読み終えてから（遅くとも 5 秒後に）スクリプトでそこへ移ります。
+スクリプトが動かないブラウザには、リダイレクト先へのリンクを出します。
+この画面のレスポンスには `Referrer-Policy: no-referrer` が付きます。画面の URL が含む `id_token_hint` を、iframe で開くほかの RP や戻り先へ `Referer` で渡さないためです。Hono の雛形では、`views` オプションで画面を差し替えても、このヘッダーは付きます。
 
 ## 判定規則
 
@@ -99,6 +113,7 @@ Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logo
 3. **即時ログアウト**：ヒントが有効で、現在のブラウザセッションが存在し、ヒントの `sub` がセッションの subject と一致する場合のみ
 4. **確認画面**：それ以外のすべて。承認の POST があって初めてセッションが消えます
 5. **リダイレクト**：ヒントが有効で、`post_logout_redirect_uri` が登録値と**完全一致**（文字列比較）した場合のみ。`state` はそのままクエリで返ります。確認画面を経由した場合も、承認後に同じ条件でリダイレクトされます
+6. **リダイレクトできない戻り先**：送られた `post_logout_redirect_uri` が登録値と一致しない（未登録の URI、登録値にクエリを足した URI など）ときは、現在のセッションの End-User を指す有効なヒントがあっても確認画面を出します。承認するとログアウトして完了画面を出し、その URI へはリダイレクトしません（§3 は登録していない URI へのリダイレクトを禁じ、§4 はエラーを出すか、ログアウトするかを尋ねるかを OP に任せています）
 
 ### 有効なヒントで確認画面を省く設計判断
 
@@ -147,7 +162,8 @@ const redirectTo = resolvePostLogoutRedirect({
 | 状況 | 応答 |
 |---|---|
 | ヒントなし・無効・`client_id` 不一致・セッション不一致 | `200 OK` 確認画面（理由は表示しません） |
-| 即時ログアウトで URI 不一致・未指定 | `200 OK` 完了画面（`state` はどこにも出ません） |
+| `post_logout_redirect_uri` が登録値と不一致 | `200 OK` 確認画面。承認すると完了画面（`state` はどこにも出ません） |
+| 即時ログアウトで `post_logout_redirect_uri` 未指定 | `200 OK` 完了画面 |
 | `/logout/approve` の CSRF 検証失敗 | `400 Bad Request`（何も削除しません） |
 
 ログアウトエンドポイントはユーザーエージェントが直接開く画面なので、OAuth 形式のエラー JSON（`error` / `error_description`）を返す経路はありません。
@@ -180,7 +196,7 @@ const redirectTo = resolvePostLogoutRedirect({
 
 ## 既知の制約
 
-- 他 RP への伝播（Front-Channel / Back-Channel Logout）はありません。ログアウトするのはこの OP のセッションだけです
+- この機能だけでは、他 RP へログアウトを伝えません。ログアウトするのはこの OP のセッションだけです。Back-Channel Logout で伝えるときは `--enable backchannel-logout` を、Front-Channel Logout で伝えるときは `--enable frontchannel-logout` を、Session Management の iframe で RP に知らせるときは `--enable session-management` も指定します
 - 期限切れ `id_token_hint` の受理（SHOULD）は実装していません
 - `logout_hint` と `ui_locales` は受理しますが動作を変えません
 - エンドポイントのパス（`/logout` / `/logout/approve`）は固定です
@@ -195,7 +211,7 @@ const redirectTo = resolvePostLogoutRedirect({
 
 ## トラブルシューティング
 
-- **登録した URI に戻らず完了画面が出る**：`rpInitiatedLogoutConfig.postLogoutRedirectUris` の値とリクエストの `post_logout_redirect_uri` が文字列として完全一致しているか確認してください。末尾スラッシュやクエリの差分も不一致です
+- **登録した URI に戻らず確認画面が出る**：クライアントの `postLogoutRedirectUris`（`POST /register` で登録したクライアントは `post_logout_redirect_uris`）の値とリクエストの `post_logout_redirect_uri` が文字列として完全一致しているか確認してください。末尾スラッシュやクエリの差分も不一致です
 - **有効なはずのヒントで確認画面が出る**：ヒントの `exp` が切れていないか、`aud` が意図したクライアントか、`client_id` パラメータとヒントの `aud` が一致しているかを確認してください。理由は応答に出ない設計です
 - **確認画面の承認が 400 になる**：確認画面の描画から時間が経つと CSRF cookie（10 分）が失効します。`/logout` を開き直してください
 

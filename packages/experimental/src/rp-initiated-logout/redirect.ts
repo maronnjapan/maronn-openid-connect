@@ -31,7 +31,7 @@
  * @param options.verifiedClientId `decideLogoutFlow()` が返した検証済みのクライアント。
  *   `null` はヒントが無効であることを示し、このときはリダイレクトしない。
  * @param options.registeredUris `verifiedClientId` のクライアントに登録された `post_logout_redirect_uris`。
- *   生成されたコードは、設定から取り出して渡す。
+ *   生成されたコードは、クライアントのメタデータから取り出して渡す。
  * @spec RP-Initiated Logout 1.0 §3
  * @spec RFC 6749 §10.15
  */

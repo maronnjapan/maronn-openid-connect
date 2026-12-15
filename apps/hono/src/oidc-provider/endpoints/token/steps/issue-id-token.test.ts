@@ -115,6 +115,8 @@ describe('issueIdToken', () => {
       auth_time: AUTH_TIME,
       acr: 'urn:acr:mfa',
       amr: ['pwd', 'otp'],
+      // Back-Channel Logout 1.0 §2.1: the backchannel-logout feature of this app identifies the browser sessions.
+      sid: await sessionIdClaimOf('session-1'),
     });
   });
 

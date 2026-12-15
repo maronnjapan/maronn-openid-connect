@@ -173,11 +173,6 @@ export OIDC_FAPI2_SECURITY_PROFILE="${OIDC_FAPI2_SECURITY_PROFILE:-${DEFAULT_FAP
 export OIDC_SIGNING_KEY_ROTATION_TOKEN="${OIDC_SIGNING_KEY_ROTATION_TOKEN:-conformance-rotation-token}"
 export OIDC_CLIENTS_JSON
 OIDC_CLIENTS_JSON="$(tr -d '\n' < "${GENERATED_DIR}/oidc-clients.json")"
-# RP-Initiated Logout 1.0 §3: the post_logout_redirect_uri values of the static
-# clients of a logout plan ({} for the other plans), which hono-cloudflare reads
-# from OIDC_POST_LOGOUT_REDIRECT_URIS_JSON.
-export OIDC_POST_LOGOUT_REDIRECT_URIS_JSON
-OIDC_POST_LOGOUT_REDIRECT_URIS_JSON="$(tr -d '\n' < "${GENERATED_DIR}/post-logout-redirect-uris.json")"
 
 set +e
 docker compose -f "${COMPOSE_FILE}" up --build --abort-on-container-exit --exit-code-from runner runner

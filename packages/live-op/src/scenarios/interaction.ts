@@ -1,8 +1,8 @@
 /**
  * The recipes of the cases of the OP's metadata and of its pages: the
  * login and the consent pages a browser goes through after an
- * authorization request, the Google sign-in callback, and RP-Initiated
- * Logout, on the live OP.
+ * authorization request, the Google sign-in callback, RP-Initiated Logout
+ * and the check_session_iframe of Session Management, on the live OP.
  */
 import type { LiveRequest } from '../api.js';
 import { headerOf } from '../grant.js';
@@ -135,5 +135,12 @@ export const interactionRecipes: Record<string, ScenarioRecipe> = {
       const { browser, idToken } = await idTokenForLogout(context);
       return browser.get(`/logout?${new URLSearchParams({ id_token_hint: idToken, post_logout_redirect_uri: RP_LOGOUT, state: randomValue() })}`);
     },
+  },
+  'check-session-iframe-page': { request: () => get('/session/check') },
+  'check-session-origin-registered': {
+    request: () => get(`/session/check/origin?${new URLSearchParams({ client_id: CODE_CLIENT, origin: new URL(RP_CALLBACK).origin })}`),
+  },
+  'check-session-origin-unregistered': {
+    request: () => get(`/session/check/origin?${new URLSearchParams({ client_id: CODE_CLIENT, origin: 'https://attacker.example.net' })}`),
   },
 };

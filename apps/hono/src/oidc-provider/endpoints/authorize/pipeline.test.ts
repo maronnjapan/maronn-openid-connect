@@ -22,6 +22,15 @@ import { createEmptyDatabase, type MemoryDatabase } from '../../db/memory/databa
 import { createProviderStores } from '../../db/memory/stores.js';
 import { processAuthorizationRequest } from './pipeline.js';
 
+/**
+ * The session_state of a successful authentication response (OpenID Connect
+ * Session Management 1.0 §2), as the session-management feature of this app
+ * makes it: the SHA-256 in hex, a period and the salt.
+ */
+const SESSION_STATE = /^[0-9a-f]{64}\.[A-Za-z0-9_-]{22}$/;
+/** The browser state cookie the session-management feature sets with session_state (Session Management 1.0 §3.2). */
+const BROWSER_STATE_COOKIE = /^oidc_browser_state=[A-Za-z0-9_-]{43}; Secure; SameSite=None; Path=\/$/;
+
 /** A database with the test client registered, and stores on it to set up sessions and consent. */
 async function providerWithClient() {
   const db = createEmptyDatabase();
@@ -152,9 +161,14 @@ describe('processAuthorizationRequest', () => {
       const outcome = await authorize(db, authorizationParams({ scope: 'reports.read' }), { cookie });
 
       const [code] = [...db.codes.keys()];
-      expect(outcome).toEqual({
+      expect(outcome).toMatchObject({
         kind: 'authorization_response',
-        response: { method: 'redirect', location: `${REDIRECT_URI}?code=${code}&state=${STATE}&iss=${encodeURIComponent(TEST_ISSUER)}` },
+        response: { method: 'redirect', location: expect.any(String) },
+        cookies: [expect.stringMatching(BROWSER_STATE_COOKIE)],
+      });
+      expect(authorizationRedirectOf(outcome)).toEqual({
+        target: REDIRECT_URI,
+        params: { session_state: expect.stringMatching(SESSION_STATE), code, state: STATE, iss: TEST_ISSUER },
       });
       expect(db.codes.get(code!)).toMatchObject({ subject: SUBJECT, scope: ['reports.read'] });
     });
@@ -244,10 +258,15 @@ describe('processAuthorizationRequest', () => {
 
       const outcome = await authorize(db, authorizationParams(), { cookie });
 
-      expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
+      // OpenID Connect Session Management 1.0 §2: session_state, and the browser state cookie it is computed with.
+      expect(outcome).toMatchObject({
+        kind: 'authorization_response',
+        response: { method: 'redirect', location: expect.any(String) },
+        cookies: [expect.stringMatching(BROWSER_STATE_COOKIE)],
+      });
       expect(authorizationRedirectOf(outcome)).toEqual({
         target: REDIRECT_URI,
-        params: { code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
+        params: { session_state: expect.stringMatching(SESSION_STATE), code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
       });
       expect(db.transactions.size).toBe(0);
     });
@@ -273,10 +292,30 @@ describe('processAuthorizationRequest', () => {
 
       const outcome = await authorize(db, authorizationParams({ prompt: 'none' }), { cookie });
 
-      expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
+      // OpenID Connect Session Management 1.0 §2: session_state, and the browser state cookie it is computed with.
+      expect(outcome).toMatchObject({
+        kind: 'authorization_response',
+        response: { method: 'redirect', location: expect.any(String) },
+        cookies: [expect.stringMatching(BROWSER_STATE_COOKIE)],
+      });
       expect(authorizationRedirectOf(outcome)).toEqual({
         target: REDIRECT_URI,
-        params: { code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
+        params: { session_state: expect.stringMatching(SESSION_STATE), code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
+      });
+    });
+
+    // OpenID Connect Session Management 1.0 §2: session_state goes into the successful responses only. An error
+    // response gets no session_state (agreed 案 A of the ledger case session-state-in-error).
+    it('should answer consent_required without session_state and without the browser state cookie for an active session without consent', async () => {
+      const { db, stores } = await providerWithClient();
+      const cookie = await signIn(stores);
+
+      const outcome = await authorize(db, authorizationParams({ prompt: 'none' }), { cookie });
+
+      expect(outcome).not.toHaveProperty('cookies');
+      expect(authorizationRedirectOf(outcome)).toEqual({
+        target: REDIRECT_URI,
+        params: { error: 'consent_required', error_description: expect.any(String), state: STATE, iss: TEST_ISSUER },
       });
     });
 
@@ -332,8 +371,9 @@ describe('processAuthorizationRequest', () => {
         response: {
           method: 'form_post',
           action: REDIRECT_URI,
-          fields: { code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
+          fields: { session_state: expect.stringMatching(SESSION_STATE), code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
         },
+        cookies: [expect.stringMatching(BROWSER_STATE_COOKIE)],
       });
     });
 
@@ -382,10 +422,15 @@ describe('processAuthorizationRequest', () => {
 
       const outcome = await authorize(db, implicitParams(), { cookie });
 
-      expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
+      expect(outcome).toMatchObject({
+        kind: 'authorization_response',
+        response: { method: 'redirect', location: expect.any(String) },
+        cookies: [expect.stringMatching(BROWSER_STATE_COOKIE)],
+      });
       const { target, params } = fragmentRedirectOf(outcome);
       expect(target).toBe(REDIRECT_URI);
       expect(params).toEqual({
+        session_state: expect.stringMatching(SESSION_STATE),
         access_token: [...db.accessTokens.keys()][0],
         token_type: 'Bearer',
         expires_in: '3600',
@@ -443,8 +488,9 @@ describe('processAuthorizationRequest', () => {
         response: {
           method: 'form_post',
           action: REDIRECT_URI,
-          fields: { id_token: expect.any(String), state: STATE, iss: TEST_ISSUER },
+          fields: { session_state: expect.stringMatching(SESSION_STATE), id_token: expect.any(String), state: STATE, iss: TEST_ISSUER },
         },
+        cookies: [expect.stringMatching(BROWSER_STATE_COOKIE)],
       });
     });
 
@@ -536,10 +582,15 @@ describe('processAuthorizationRequest', () => {
 
       const outcome = await authorize(db, hybridParams(), { cookie });
 
-      expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
+      expect(outcome).toMatchObject({
+        kind: 'authorization_response',
+        response: { method: 'redirect', location: expect.any(String) },
+        cookies: [expect.stringMatching(BROWSER_STATE_COOKIE)],
+      });
       const { target, params } = fragmentRedirectOf(outcome);
       expect(target).toBe(REDIRECT_URI);
       expect(params).toEqual({
+        session_state: expect.stringMatching(SESSION_STATE),
         code: [...db.codes.keys()][0],
         access_token: [...db.accessTokens.keys()][0],
         token_type: 'Bearer',
@@ -668,7 +719,7 @@ describe('processAuthorizationRequest', () => {
       expect(outcome).toMatchObject({ kind: 'authorization_response', response: { method: 'redirect', location: expect.any(String) } });
       expect(fragmentRedirectOf(outcome)).toEqual({
         target: REDIRECT_URI,
-        params: { code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
+        params: { session_state: expect.stringMatching(SESSION_STATE), code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
       });
     });
   });
@@ -712,8 +763,9 @@ describe('processAuthorizationRequest', () => {
         response: {
           method: 'form_post',
           action: REDIRECT_URI,
-          fields: { code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
+          fields: { session_state: expect.stringMatching(SESSION_STATE), code: [...db.codes.keys()][0], state: STATE, iss: TEST_ISSUER },
         },
+        cookies: [expect.stringMatching(BROWSER_STATE_COOKIE)],
       });
     });
 

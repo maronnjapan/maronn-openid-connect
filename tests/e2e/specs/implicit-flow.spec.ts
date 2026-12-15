@@ -49,7 +49,16 @@ test.describe('Implicit Flow', () => {
     // §3.2.2.5: the tokens ride in the fragment, never in the query.
     expect(callback.search).toBe('');
     const response = fragmentOf(callback);
-    expect(Object.keys(response)).toEqual(['access_token', 'token_type', 'expires_in', 'scope', 'id_token', 'state', 'iss']);
+    expect(Object.keys(response)).toEqual([
+      ...(await sessionStateKeys(request, issuer)),
+      'access_token',
+      'token_type',
+      'expires_in',
+      'scope',
+      'id_token',
+      'state',
+      'iss',
+    ]);
     expect(response).toMatchObject({ token_type: 'Bearer', expires_in: '3600', scope: 'openid profile', state, iss: issuer });
 
     // §3.2.2.10: nonce and at_hash are REQUIRED in the ID Token of this response type.
@@ -85,7 +94,7 @@ test.describe('Implicit Flow', () => {
     await page.getByRole('button', { name: 'Approve' }).click();
     const response = fragmentOf(await landOnRedirectUri(page));
 
-    expect(Object.keys(response)).toEqual(['id_token', 'state', 'iss']);
+    expect(Object.keys(response)).toEqual([...(await sessionStateKeys(request, issuer)), 'id_token', 'state', 'iss']);
     expect(response['state']).toBe(state);
     const idToken = parseJwt(requireString(response['id_token'], 'id_token'));
     expect(idToken.payload).toMatchObject({ sub: 'testuser', aud: clientId, nonce, name: 'Test User' });
@@ -260,6 +269,7 @@ interface ProviderMetadata {
   response_types_supported: string[];
   response_modes_supported: string[];
   grant_types_supported: string[];
+  check_session_iframe?: string;
 }
 
 type Jwk = JsonWebKey & { kid?: string };
@@ -307,6 +317,15 @@ function fragmentOf(url: URL): Record<string, string> {
 async function discoveryMetadata(request: APIRequestContext, issuer: string): Promise<ProviderMetadata> {
   const response = await request.get(`${issuer}/.well-known/openid-configuration`);
   return (await response.json()) as ProviderMetadata;
+}
+
+/**
+ * The session_state parameter an OP generated with session-management (it
+ * advertises check_session_iframe) puts first into a successful authorization
+ * response (OpenID Connect Session Management 1.0 §2); none for another OP.
+ */
+async function sessionStateKeys(request: APIRequestContext, issuer: string): Promise<string[]> {
+  return (await discoveryMetadata(request, issuer)).check_session_iframe === undefined ? [] : ['session_state'];
 }
 
 async function supportsImplicitFlow(request: APIRequestContext, issuer: string): Promise<boolean> {

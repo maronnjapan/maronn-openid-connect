@@ -17,6 +17,9 @@
 | `id-jag` | Cross-App Access / Identity Assertion Authorization Grant（発行と受領の両側） | draft-ietf-oauth-identity-assertion-authz-grant-04 | `@maronn-openid-connect/experimental/id-jag` |
 | `wag-draft-02` | Workload Authorization Grant の認可サーバーの役割（個人ドラフトの第 2 版。版が分かるよう、名前はすべて `wag-draft-02` / `WagDraft02` で始まる） | draft-carleton-workload-authz-grant-02 | `@maronn-openid-connect/experimental/wag-draft-02` |
 | `rp-initiated-logout` | RP-Initiated Logout（end_session_endpoint とログアウト確認画面） | RP-Initiated Logout 1.0 (OpenID Foundation Final, 2022-09-12) | `@maronn-openid-connect/experimental/rp-initiated-logout` |
+| `backchannel-logout` | Back-Channel Logout のログアウトトークンの claim、ログアウトリクエストの本文、RP の応答の判定（`rp-initiated-logout` が要る） | Back-Channel Logout 1.0 incorporating errata set 1 (OpenID Foundation Final, 2023-12-15) | `@maronn-openid-connect/experimental/backchannel-logout` |
+| `frontchannel-logout` | Front-Channel Logout で iframe に開く URI の組み立てと、登録できる URI の判定（`rp-initiated-logout` が要る） | Front-Channel Logout 1.0 (OpenID Foundation Final, 2022-09-12) | `@maronn-openid-connect/experimental/frontchannel-logout` |
+| `session-management` | Session Management の `session_state` の計算と、redirect_uri のオリジンの決定（`rp-initiated-logout` が要る） | Session Management 1.0 (OpenID Foundation Final, 2022-09-12) | `@maronn-openid-connect/experimental/session-management` |
 
 機能ごとに subpath export で提供します。ルート (`.`) からの再エクスポートは提供しません。機能間でコードを共有しないことで、昇格・削除時に他機能へ影響しない構造を保っています。
 

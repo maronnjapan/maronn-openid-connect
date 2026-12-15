@@ -54,6 +54,13 @@ export interface ImplicitTokensInput {
   session: { subject: string; authTime: number };
   /** The scope the End-User granted, after the scope policy (scopes.ts). */
   grantedScope: string[];
+  /**
+   * The sid the ID Token carries (OIDC Front-Channel Logout 1.0 §3,
+   * Back-Channel Logout 1.0 §2.1); undefined: no sid. The caller works it out
+   * with idTokenSidOf() (logged-in-clients.ts), which gives one only while a
+   * feature identifies the browser sessions.
+   */
+  sid: string | undefined;
 }
 
 export interface ImplicitTokens {
@@ -78,14 +85,20 @@ export type IssueImplicitTokensDependencies = Pick<ProviderDependencies, 'config
  * ID トークンを発行し、`response_type=id_token token` ではアクセストークンも発行してそのレコードを保存する。
  * 返すのは、認可レスポンスのパラメータ（`state` を含む）とグラント ID である。
  *
+ * 入力に `sid` があれば、ID トークンに入れる（呼び出し元が `idTokenSidOf()` で決める）。
+ *
  * 呼び出す時点で、トランザクションは `completeAuthTransaction()` で終わっている。
  * トランザクションのストアに `recordTokenIssued()` があれば、そのトランザクションからトークンを発行したことを記録する（`db/sql` と `db/kv` のストアにはある）。
  *
  * @throws {AuthorizationError} `server_error`: クライアントが登録した `alg` の ID トークンの署名鍵がないとき。
  *   このエラーは、リクエストのほかのエラーと同じくクライアントへリダイレクトで返る。
+ *
+ * @spec OIDC Core 1.0 §3.2.2.5
+ * @spec OIDC Front-Channel Logout 1.0 §3
+ * @spec OIDC Back-Channel Logout 1.0 §2.1
  */
 export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies, input: ImplicitTokensInput): Promise<ImplicitTokens> {
-  const { responseType, responseParams, session, grantedScope } = input;
+  const { responseType, responseParams, session, grantedScope, sid } = input;
   const config: ProviderConfig = deps.config;
   const grantId = generateRandomString(32);
   // レスポンス全体で一つの時刻を使い、トークンと保存するレコードの `iat` と `exp` を揃える。
@@ -142,6 +155,11 @@ export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies,
     userClaims,
     responseParams.claims,
   );
+
+  // 呼び出し元が `sid` を渡したとき（ログアウトの機能のどれかが有効なとき）は、`issue-id-token` ステップと同じく、セッションを示す `sid` を入れる（Front-Channel Logout 1.0 §3、Back-Channel Logout 1.0 §2.1）。
+  // 利用者のクレームを入れた後に入れるので、同じ名前のクレームがあってもこの値が残る。
+  // `sid` は OP が決める値なので、この後で独自のクレームを加えるときは `sid` を上書きしない。
+  if (sid !== undefined) idTokenPayload.sid = sid;
 
   // 独自のクレームを ID トークンに加えるときは、`endpoints/token/` の `issue-id-token` ステップと同じく、ここに書く。
 

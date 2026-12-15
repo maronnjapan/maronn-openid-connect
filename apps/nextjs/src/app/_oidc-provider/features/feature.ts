@@ -9,9 +9,10 @@
  * response modes it restores at /consent, the login methods it shows on the
  * login page, the headers it lets browser-based clients send to and read
  * from the endpoints clients call directly (CORS), and whether it identifies
- * the browser sessions to the clients and what it does when the logout
- * endpoint ends one. These are the hooks; the rest of the provider reads them
- * through the functions below and never imports a feature.
+ * the browser sessions to the clients, what it adds to a successful
+ * authorization response of a browser session and what it does when the
+ * logout endpoint ends one. These are the hooks; the rest of the provider
+ * reads them through the functions below and never imports a feature.
  *
  * The endpoints of a feature are Route Handlers in its route group,
  * app/(<feature-id>)/, which URLs do not see. Logic that runs inside an
@@ -56,6 +57,32 @@ export interface FeatureContextInput {
 export type FeatureContext =
   | Readonly<Partial<ProviderDependencies>>
   | ((input: FeatureContextInput) => Partial<ProviderDependencies> | Promise<Partial<ProviderDependencies>>);
+
+/** The successful authorization response a session.authorizationResponse hook adds to. */
+export interface SessionAuthorizationResponseInput {
+  /** The client the response goes to. */
+  clientId: string;
+  /** The redirect URI the response goes to. */
+  redirectUri: string;
+  /**
+   * The session id of the session cookie of the browser session the End-User
+   * was authenticated with. Whoever holds it is signed in as the End-User, so
+   * it never leaves the provider as it is.
+   */
+  sessionId: string;
+}
+
+/** What the features add to a successful authorization response. */
+export interface AuthorizationResponseExtras {
+  /**
+   * Parameters the response carries besides its own (session_state, OIDC
+   * Session Management 1.0 §2), in every response mode: they are added
+   * before the response mode encodes the response.
+   */
+  parameters: Record<string, string>;
+  /** Set-Cookie values the HTTP response of the authorization response carries. */
+  cookies: string[];
+}
 
 /**
  * The dependencies a session.ended hook reads: the settings, the registered
@@ -150,6 +177,13 @@ export interface Feature {
      * to tell when it ends the session.
      */
     readonly identifiesSessions?: boolean;
+    /**
+     * Called for every successful authorization response of a browser
+     * session (the authorization code, and the tokens of the Implicit and
+     * Hybrid Flows, with or without the consent screen; never an error
+     * response): what it returns is added to that response.
+     */
+    readonly authorizationResponse?: (input: SessionAuthorizationResponseInput) => Promise<Partial<AuthorizationResponseExtras>>;
     /**
      * Called after the logout endpoint deleted a browser session, with the
      * clients the session had logged into: a feature that notifies them does
@@ -300,6 +334,33 @@ export function loginMethodViewsOf(features: readonly Feature[]): LoginMethodVie
  */
 export function identifiesSessionsOf(features: readonly Feature[]): boolean {
   return features.some((feature) => feature.session?.identifiesSessions === true);
+}
+
+/**
+ * 成功の認可レスポンスに機能が足すパラメーターと Cookie を、機能の `session.authorizationResponse` を機能の順に呼んで返す。
+ *
+ * 前の機能が終わってから次の機能を呼ぶ。
+ * パラメーターは機能の順に重ね、同じ名前は後の機能の値を使う。
+ * Cookie は機能の順につなぐ。
+ * どの機能もフックを持たなければ、空のパラメーターと空の配列を返す。
+ * 機能のフックが投げたエラーは、そのまま呼び出し側へ投げる。
+ *
+ * @spec OpenID Connect Session Management 1.0 §2
+ */
+export async function authorizationResponseExtrasOf(
+  features: readonly Feature[],
+  input: SessionAuthorizationResponseInput,
+): Promise<AuthorizationResponseExtras> {
+  const parameters: Record<string, string> = {};
+  const cookies: string[] = [];
+  for (const feature of features) {
+    const authorizationResponse = feature.session?.authorizationResponse;
+    if (authorizationResponse === undefined) continue;
+    const extras = await authorizationResponse(input);
+    Object.assign(parameters, extras.parameters);
+    cookies.push(...(extras.cookies ?? []));
+  }
+  return { parameters, cookies };
 }
 
 /**

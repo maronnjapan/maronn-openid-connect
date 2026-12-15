@@ -60,17 +60,6 @@ export function readRegisteredClients(encoded: string | undefined): ClientRegist
 }
 
 /**
- * EXPERIMENTAL (RP-Initiated Logout 1.0 §3): the per-client registry of
- * post_logout_redirect_uri values, as JSON ({ [clientId]: string[] }).
- * undefined when the variable is unset: every logout then ends on the OP's
- * completed page.
- */
-export function readPostLogoutRedirectUris(env: Environment): Record<string, string[]> | undefined {
-  const encoded = env['OIDC_POST_LOGOUT_REDIRECT_URIS_JSON'];
-  return encoded ? (JSON.parse(encoded) as Record<string, string[]>) : undefined;
-}
-
-/**
  * Dynamic client registration (RFC 7591): the inventory cap.
  * An unset variable keeps the default of the code (100). The verifier
  * functions of the registration config (initial access token, software

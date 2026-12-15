@@ -18,6 +18,7 @@ const PATHS: Readonly<Record<string, string>> = {
   'device-authorization': '/device_authorization',
   'backchannel-authentication': '/backchannel_authentication',
   'login-google': '/login/google',
+  'check-session': '/session/check',
 };
 
 /** The cases the live OP answers: those of apps/hono that need nothing outside it. */

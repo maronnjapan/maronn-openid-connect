@@ -881,6 +881,21 @@ const PLANS = new Map([
         'fapi2-security-profile-final-ensure-holder-of-key-required-at-non-alias-token-endpoint',
         'fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails',
       ],
+      // The suite warns about this one condition, and the run expects it:
+      // hono-cloudflare is generated with the frontchannel-logout and
+      // backchannel-logout features, so every ID Token issued in a browser
+      // session carries sid (Front-Channel Logout 1.0 §3, Back-Channel Logout
+      // 1.0 §2.1). CheckForUnexpectedClaimsInIdToken warns about each claim
+      // outside OIDC Core 1.0 §2 and §5.1 that the suite does not know, and
+      // sid is not one it knows (idTokenNonIdentityClaims of
+      // ValidateIdTokenStandardClaims). No other module of the plan calls it.
+      expectedWarnings: [
+        {
+          module: 'fapi2-security-profile-final-test-claims-parameter-identity-claims',
+          condition: 'CheckForUnexpectedClaimsInIdToken',
+          comment: 'The sid claim of Front-Channel Logout 1.0 §3 and Back-Channel Logout 1.0 §2.1, which the suite does not know',
+        },
+      ],
       defaultAlias: 'maronn-fapi2-op',
       clients: FAPI2_OP_CLIENTS,
       sampleApps: ['hono-cloudflare'],
@@ -1144,6 +1159,7 @@ export function createOpConformanceArtifacts(options = {}) {
       responseTypes: options.responseTypes,
     }),
     expectedSkips: createExpectedSkips(plan),
+    expectedFailures: createExpectedFailures(plan),
     sampleApp,
     config: {
       alias,
@@ -1165,10 +1181,6 @@ export function createOpConformanceArtifacts(options = {}) {
     clients: plan.clients.map((client) =>
       createStaticClient({ ...client, redirectUris, requestObjectJwks: clientJwks, logout }),
     ),
-    postLogoutRedirectUris:
-      logout === undefined
-        ? {}
-        : Object.fromEntries(plan.clients.map((client) => [client.clientId, logout.postLogoutRedirectUris])),
   };
 }
 
@@ -1211,6 +1223,27 @@ function createExpectedSkips(plan) {
     'test-name': module,
     variant: '*',
     'configuration-filename': `*${plan.name}-op-config.json`,
+  }));
+}
+
+/**
+ * The conditions the suite may warn about, in the form of the
+ * --expected-failures-file of run-test-plan.py (the
+ * .gitlab-ci/expected-failures-*.json of the conformance suite). The entry
+ * matches the condition in any block of the module ('*'). run-test-plan.py
+ * fails a run with a WARNING that is not listed, and one with a listed
+ * WARNING that did not happen, so the list has to change when the ID Token
+ * of the sample stops carrying sid.
+ */
+function createExpectedFailures(plan) {
+  return (plan.expectedWarnings ?? []).map(({ module, condition, comment }) => ({
+    'test-name': module,
+    variant: '*',
+    'configuration-filename': `*${plan.name}-op-config.json`,
+    'current-block': '*',
+    condition,
+    'expected-result': 'warning',
+    comment,
   }));
 }
 
@@ -1275,14 +1308,13 @@ export async function writeOpConformanceArtifacts(options = {}) {
 
   const configPath = join(outDir, `${artifacts.plan}-op-config.json`);
   const clientsPath = join(outDir, 'oidc-clients.json');
-  const postLogoutRedirectUrisPath = join(outDir, 'post-logout-redirect-uris.json');
   const metadataPath = join(outDir, 'metadata.json');
   const testPlanPath = join(outDir, 'test-plan.txt');
   const expectedSkipsPath = join(outDir, 'expected-skips.json');
+  const expectedFailuresPath = join(outDir, 'expected-failures.json');
 
   await writeJsonFile(configPath, artifacts.config);
   await writeJsonFile(clientsPath, artifacts.clients);
-  await writeJsonFile(postLogoutRedirectUrisPath, artifacts.postLogoutRedirectUris);
   await writeJsonFile(metadataPath, {
     plan: artifacts.plan,
     testPlan: artifacts.testPlan,
@@ -1292,16 +1324,17 @@ export async function writeOpConformanceArtifacts(options = {}) {
   });
   await writeFile(testPlanPath, `${artifacts.testPlan}\n`);
   await writeJsonFile(expectedSkipsPath, artifacts.expectedSkips);
+  await writeJsonFile(expectedFailuresPath, artifacts.expectedFailures);
 
   return {
     ...artifacts,
     paths: {
       configPath,
       clientsPath,
-      postLogoutRedirectUrisPath,
       metadataPath,
       testPlanPath,
       expectedSkipsPath,
+      expectedFailuresPath,
     },
   };
 }

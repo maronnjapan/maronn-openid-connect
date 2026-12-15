@@ -72,9 +72,6 @@ services:
       PORT: 3010
       ISSUER: ${CONFORMANCE_OP_ISSUER:-https://op-tls:3443}
       OIDC_CLIENTS_JSON: ${OIDC_CLIENTS_JSON:?OIDC_CLIENTS_JSON must be generated before running compose}
-      # RP-Initiated Logout 1.0 §3: the post_logout_redirect_uri values of the
-      # static clients of a logout plan (run-op.sh), {} for the other plans.
-      OIDC_POST_LOGOUT_REDIRECT_URIS_JSON: ${OIDC_POST_LOGOUT_REDIRECT_URIS_JSON:-}
       OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW: ${OIDC_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW:-0}
       OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT: ${OIDC_ALLOW_UNSIGNED_REQUEST_OBJECT:-0}
       # FAPI 2.0 Security Profile: 1 for the fapi2 plan only (run-op.sh), which

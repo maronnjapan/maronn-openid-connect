@@ -1,9 +1,11 @@
 import { defineFeature } from '../feature';
+import './config';
 
 /**
  * EXPERIMENTAL — OpenID Connect RP-Initiated Logout 1.0: the end session
  * endpoint GET|POST /logout and its confirmation POST /logout/approve.
- * Settings (the registered post_logout_redirect_uri values) are in config.ts.
+ * A client registers its post_logout_redirect_uri values as client metadata
+ * (config.ts), or through POST /register with dynamic-client-registration.
  *
  * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
  * may change in a breaking way between releases.

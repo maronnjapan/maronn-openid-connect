@@ -23,7 +23,7 @@
 import { responseTypeIncludes, type AuthorizationResponseType, type AuthTransaction, type SessionInfo } from '@maronn-openid-connect/core';
 import type { ProviderConfig } from '../../config';
 import { features } from '../../features/enabled';
-import { responseTypesOf } from '../../features/feature';
+import { responseTypesOf, type AuthorizationResponseExtras } from '../../features/feature';
 import type { ProviderDependencies } from '../../dependencies';
 import type { AuthorizationOutcome } from './outcome';
 import type { AuthorizationResponseMode } from './response-mode';
@@ -44,6 +44,15 @@ export interface AuthorizationResponseInput {
    * feature.ts of the handler.
    */
   sid: string | undefined;
+  /**
+   * What the features add to the successful response (session_state and the
+   * browser state cookie of session-management), as issue-authorization-code
+   * works it out with sessionResponseExtrasOf() (session-response.ts). The
+   * handler puts the parameters into the response before its response mode
+   * encodes it, and the cookies into the outcome; an error response gets
+   * neither.
+   */
+  extras: AuthorizationResponseExtras;
 }
 
 /** A response type a feature answers besides code. */

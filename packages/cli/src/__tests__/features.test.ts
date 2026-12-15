@@ -34,6 +34,9 @@ describe('EXPERIMENTAL_FEATURES', () => {
       'id-jag',
       'wag-draft-02',
       'rp-initiated-logout',
+      'backchannel-logout',
+      'frontchannel-logout',
+      'session-management',
     ]);
   });
 });
@@ -66,6 +69,9 @@ describe('DEFAULT_FEATURES', () => {
       ciba: false,
       jwtIntrospectionResponse: false,
       rpInitiatedLogout: false,
+      backchannelLogout: false,
+      frontchannelLogout: false,
+      sessionManagement: false,
       dynamicClientRegistration: false,
       googleLogin: false,
       dpop: false,
@@ -97,6 +103,9 @@ describe('resolveFeatures', () => {
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
+        backchannelLogout: false,
+        frontchannelLogout: false,
+        sessionManagement: false,
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
@@ -127,6 +136,9 @@ describe('resolveFeatures', () => {
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
+        backchannelLogout: false,
+        frontchannelLogout: false,
+        sessionManagement: false,
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
@@ -157,6 +169,9 @@ describe('resolveFeatures', () => {
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
+        backchannelLogout: false,
+        frontchannelLogout: false,
+        sessionManagement: false,
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
@@ -191,6 +206,9 @@ describe('resolveFeatures', () => {
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
+        backchannelLogout: false,
+        frontchannelLogout: false,
+        sessionManagement: false,
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
@@ -219,6 +237,9 @@ describe('resolveFeatures', () => {
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
+        backchannelLogout: false,
+        frontchannelLogout: false,
+        sessionManagement: false,
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
@@ -239,6 +260,9 @@ describe('resolveFeatures', () => {
             'ciba',
             'jwt-introspection-response',
             'rp-initiated-logout',
+            'backchannel-logout',
+            'frontchannel-logout',
+            'session-management',
             'dynamic-client-registration',
             'google-login',
             'dpop',
@@ -265,6 +289,9 @@ describe('resolveFeatures', () => {
         ciba: true,
         jwtIntrospectionResponse: true,
         rpInitiatedLogout: true,
+        backchannelLogout: true,
+        frontchannelLogout: true,
+        sessionManagement: true,
         dynamicClientRegistration: true,
         googleLogin: true,
         dpop: true,
@@ -293,6 +320,9 @@ describe('resolveFeatures', () => {
         ciba: false,
         jwtIntrospectionResponse: false,
         rpInitiatedLogout: false,
+        backchannelLogout: false,
+        frontchannelLogout: false,
+        sessionManagement: false,
         dynamicClientRegistration: false,
         googleLogin: false,
         dpop: false,
@@ -330,6 +360,45 @@ describe('resolveFeatures', () => {
           'the RFC 9701 JWT response is returned by the RFC 7662 introspection endpoint, ' +
           'which is not generated when introspection is disabled',
       );
+    });
+
+    // Back-Channel Logout 1.0 §2.3: the Logout Tokens are sent when the end session endpoint ends a session.
+    it('should reject backchannel-logout without rp-initiated-logout, and accept the two together', () => {
+      expect(() => resolveFeatures({ enable: ['backchannel-logout'] })).toThrow(
+        'Feature "backchannel-logout" requires the rp-initiated-logout feature: ' +
+          'the Logout Tokens are sent when the end session endpoint of rp-initiated-logout ends a browser session, ' +
+          'and that endpoint is not generated when rp-initiated-logout is disabled',
+      );
+      expect(resolveFeatures({ enable: ['rp-initiated-logout', 'backchannel-logout'] })).toMatchObject({
+        rpInitiatedLogout: true,
+        backchannelLogout: true,
+      });
+    });
+
+    // Front-Channel Logout 1.0 §3: the page of the end session endpoint opens the logout URIs when it ends a session.
+    it('should reject frontchannel-logout without rp-initiated-logout, and accept the two together', () => {
+      expect(() => resolveFeatures({ enable: ['frontchannel-logout'] })).toThrow(
+        'Feature "frontchannel-logout" requires the rp-initiated-logout feature: ' +
+          'the logout URIs are opened by the page of the end session endpoint of rp-initiated-logout when it ends a browser session, ' +
+          'and that endpoint is not generated when rp-initiated-logout is disabled',
+      );
+      expect(resolveFeatures({ enable: ['rp-initiated-logout', 'frontchannel-logout'] })).toMatchObject({
+        rpInitiatedLogout: true,
+        frontchannelLogout: true,
+      });
+    });
+
+    // Session Management 1.0 §3.2: the browser state the iframe compares changes when the end session endpoint ends a session.
+    it('should reject session-management without rp-initiated-logout, and accept the two together', () => {
+      expect(() => resolveFeatures({ enable: ['session-management'] })).toThrow(
+        'Feature "session-management" requires the rp-initiated-logout feature: ' +
+          'the browser state the check_session_iframe compares changes when the end session endpoint of rp-initiated-logout ends a browser session, ' +
+          'and that endpoint is not generated when rp-initiated-logout is disabled',
+      );
+      expect(resolveFeatures({ enable: ['rp-initiated-logout', 'session-management'] })).toMatchObject({
+        rpInitiatedLogout: true,
+        sessionManagement: true,
+      });
     });
   });
 

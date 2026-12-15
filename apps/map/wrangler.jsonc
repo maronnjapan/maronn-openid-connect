@@ -38,7 +38,9 @@
       "/ciba",
       "/ciba/*",
       "/logout",
-      "/logout/*"
+      "/logout/*",
+      "/session/check",
+      "/session/check/*"
     ]
   },
   "durable_objects": {

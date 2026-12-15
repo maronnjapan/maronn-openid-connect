@@ -69,6 +69,9 @@ export const FEATURE_REGISTRY: readonly FeatureEntry[] = [
   { id: 'ciba', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'クライアント起点のバックチャネル認証（CIBA Core 1.0、ポーリングモード）' },
   { id: 'jwt-introspection-response', tier: 'extension', requires: ['introspection'], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'JWT 形式のイントロスペクションレスポンス（RFC 9701）', requiresReason: 'the RFC 9701 JWT response is returned by the RFC 7662 introspection endpoint, which is not generated when introspection is disabled' },
   { id: 'rp-initiated-logout', tier: 'experimental', requires: [], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'RP 起点のログアウト（RP-Initiated Logout 1.0、end_session_endpoint）' },
+  { id: 'backchannel-logout', tier: 'experimental', requires: ['rp-initiated-logout'], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'バックチャネルのログアウト（Back-Channel Logout 1.0）: end_session_endpoint がブラウザのセッションを終えると、そのセッションでログインしたクライアントの backchannel_logout_uri へログアウトトークンを POST する。ID トークンに sid を入れ、POST /register でも backchannel_logout_uri を登録できる', requiresReason: 'the Logout Tokens are sent when the end session endpoint of rp-initiated-logout ends a browser session, and that endpoint is not generated when rp-initiated-logout is disabled' },
+  { id: 'frontchannel-logout', tier: 'experimental', requires: ['rp-initiated-logout'], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'フロントチャネルのログアウト（Front-Channel Logout 1.0）: end_session_endpoint がブラウザのセッションを終えると、そのセッションでログインしたクライアントの frontchannel_logout_uri を、iss と sid を付けて、ログアウトの画面の見えない iframe で開く。ID トークンに sid を入れ、POST /register でも frontchannel_logout_uri を登録できる', requiresReason: 'the logout URIs are opened by the page of the end session endpoint of rp-initiated-logout when it ends a browser session, and that endpoint is not generated when rp-initiated-logout is disabled' },
+  { id: 'session-management', tier: 'experimental', requires: ['rp-initiated-logout'], packages: EXPERIMENTAL, frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'セッション管理（Session Management 1.0）: ブラウザのセッションの成功の認可レスポンスに session_state を付け、RP が埋め込む check_session_iframe（GET /session/check）で、ブラウザ状態の Cookie からセッションが変わったかを答える。end_session_endpoint がセッションを終えると、ブラウザ状態の Cookie を上書きする', requiresReason: 'the browser state the check_session_iframe compares changes when the end session endpoint of rp-initiated-logout ends a browser session, and that endpoint is not generated when rp-initiated-logout is disabled' },
   { id: 'dynamic-client-registration', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: '動的クライアント登録（RFC 7591）' },
   { id: 'google-login', tier: 'extension', requires: [], packages: ['@maronn-openid-connect/google-login', 'google-auth-library'], frameworks: ALL_FRAMEWORKS, runtimes: ['node'], summary: 'ログイン方法に「Google でログイン」を加える（Node.js 22 以上）' },
   { id: 'dpop', tier: 'extension', requires: [], packages: [], frameworks: ALL_FRAMEWORKS, runtimes: ALL_RUNTIMES, summary: 'DPoP（RFC 9449）: トークンエンドポイントが DPoP proof を検査し、アクセストークンとパブリッククライアントのリフレッシュトークンをその鍵に束縛する。UserInfo は束縛したアクセストークンを DPoP スキームと同じ鍵の proof でだけ受け付ける。認可リクエストの dpop_jkt と、PAR のリクエストの DPoP proof の鍵は、認可コードをその鍵に束縛する。dpop_bound_access_tokens を登録したクライアントには、どのトークンリクエストにも DPoP proof を求める（動的クライアント登録の POST /register でも登録できる）。dpopNonceRequiredAtAuthorizationServer を設定すると、トークンと PAR のエンドポイントは DPoP proof に認可サーバーの nonce を求め、dpopNonceRequiredAtResourceServer を設定すると、UserInfo は DPoP スキームのリクエストの DPoP proof に保護されたリソースの nonce を求める' },
@@ -159,6 +162,23 @@ export type FeatureName = (typeof AVAILABLE_FEATURES)[number];
  *   the end_session_endpoint (GET|POST /logout) with a confirmation screen for
  *   requests without a valid id_token_hint, and redirects to a registered
  *   post_logout_redirect_uri on an exact match only.
+ * - backchannel-logout: OpenID Connect Back-Channel Logout 1.0 — when the end
+ *   session endpoint of rp-initiated-logout ends a browser session, the OP
+ *   POSTs a signed Logout Token to the backchannel_logout_uri of every client
+ *   that logged in with that session, and puts sid into the ID Tokens of a
+ *   browser session. Requires rp-initiated-logout.
+ * - frontchannel-logout: OpenID Connect Front-Channel Logout 1.0 — when the
+ *   end session endpoint of rp-initiated-logout ends a browser session, its
+ *   page opens the frontchannel_logout_uri of every client that logged in
+ *   with that session in a hidden iframe, with iss and sid, and puts sid into
+ *   the ID Tokens of a browser session. Requires rp-initiated-logout.
+ * - session-management: OpenID Connect Session Management 1.0 — every
+ *   successful authorization response of a browser session carries
+ *   session_state and sets the browser state cookie, and the OP serves the
+ *   check_session_iframe (GET /session/check) that answers "changed",
+ *   "unchanged" or "error" to the RP. When the end session endpoint of
+ *   rp-initiated-logout ends a browser session, it overwrites the browser
+ *   state cookie. Requires rp-initiated-logout.
  */
 export const EXPERIMENTAL_FEATURES = [
   'token-exchange',
@@ -166,6 +186,9 @@ export const EXPERIMENTAL_FEATURES = [
   'id-jag',
   'wag-draft-02',
   'rp-initiated-logout',
+  'backchannel-logout',
+  'frontchannel-logout',
+  'session-management',
 ] as const;
 
 export type ExperimentalFeatureName = (typeof EXPERIMENTAL_FEATURES)[number];
@@ -337,10 +360,53 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   additionally serves the end_session_endpoint (GET|POST /logout) and the
  *   confirmation approve endpoint (POST /logout/approve), advertises
  *   end_session_endpoint in discovery, and resolves the logout decision and the
- *   post_logout_redirect_uri (exact match against
- *   rpInitiatedLogoutConfig.postLogoutRedirectUris) via
+ *   post_logout_redirect_uri (exact match against the post_logout_redirect_uris
+ *   client metadata, which POST /register also accepts when
+ *   dynamicClientRegistration is on) via
  *   `@maronn-openid-connect/experimental/rp-initiated-logout`. Every other
  *   endpoint is generated exactly as before.
+ * - backchannelLogout: experimental, disabled by default, requires
+ *   rpInitiatedLogout. When true, features/backchannel-logout/ is generated:
+ *   when the end session endpoint ends a browser session, the OP POSTs a
+ *   Logout Token (typ logout+jwt, signed like the ID Tokens of the client,
+ *   with sub and sid; Back-Channel Logout 1.0 §2.4) to the
+ *   backchannel_logout_uri of every client the session logged into, in
+ *   parallel and with a timeout, only to https URLs of public hosts (the rule
+ *   of a jwks_uri). The ID Tokens of a browser session carry the same sid,
+ *   the browser session stores record the clients that logged in with it,
+ *   discovery advertises backchannel_logout_supported and
+ *   backchannel_logout_session_supported, and POST /register (with
+ *   dynamicClientRegistration) registers backchannel_logout_uri and
+ *   backchannel_logout_session_required. Claims via
+ *   `@maronn-openid-connect/experimental/backchannel-logout`.
+ * - frontchannelLogout: experimental, disabled by default, requires
+ *   rpInitiatedLogout. When true, features/frontchannel-logout/ is generated:
+ *   when the end session endpoint ends a browser session, its answer becomes
+ *   a page that opens the frontchannel_logout_uri of every client the session
+ *   logged into in a hidden iframe, with the iss and sid query parameters
+ *   (Front-Channel Logout 1.0 §2), and then goes to the
+ *   post_logout_redirect_uri by script or says the End-User is logged out.
+ *   The ID Tokens of a browser session carry the same sid, the browser
+ *   session stores record the clients that logged in with it, discovery
+ *   advertises frontchannel_logout_supported and
+ *   frontchannel_logout_session_supported, and POST /register (with
+ *   dynamicClientRegistration) registers frontchannel_logout_uri (on the
+ *   origin of a redirect_uri) and frontchannel_logout_session_required. URIs
+ *   via `@maronn-openid-connect/experimental/frontchannel-logout`.
+ * - sessionManagement: experimental, disabled by default, requires
+ *   rpInitiatedLogout. When true, features/session-management/ is generated:
+ *   every successful authorization response of a browser session (code,
+ *   implicit and hybrid, in every response mode) carries session_state
+ *   (Session Management 1.0 §2), computed over client_id, the origin of the
+ *   redirect_uri, the browser state and a salt, and sets the browser state
+ *   cookie (oidc_browser_state, readable by scripts, SameSite=None). The OP
+ *   serves the check_session_iframe (GET /session/check), whose ES5 script
+ *   recomputes session_state from that cookie, and GET /session/check/origin,
+ *   which tells the script whether a message came from the origin of a
+ *   redirect_uri of the client. Discovery advertises check_session_iframe.
+ *   When the end session endpoint ends a browser session, the cookie is
+ *   overwritten with a random value. Error responses carry no session_state.
+ *   session_state via `@maronn-openid-connect/experimental/session-management`.
  * - dynamicClientRegistration: extension, disabled by default. When true,
  *   the OP additionally serves the client registration endpoint
  *   (POST /register, RFC 7591), advertises registration_endpoint in discovery,
@@ -437,6 +503,9 @@ export interface OidcFeatureConfig {
   ciba: boolean;
   jwtIntrospectionResponse: boolean;
   rpInitiatedLogout: boolean;
+  backchannelLogout: boolean;
+  frontchannelLogout: boolean;
+  sessionManagement: boolean;
   dynamicClientRegistration: boolean;
   googleLogin: boolean;
   dpop: boolean;
@@ -464,6 +533,9 @@ const EXPERIMENTAL_FEATURE_KEYS: Record<ExperimentalFeatureName, keyof OidcFeatu
   'id-jag': 'idJag',
   'wag-draft-02': 'wagDraft02',
   'rp-initiated-logout': 'rpInitiatedLogout',
+  'backchannel-logout': 'backchannelLogout',
+  'frontchannel-logout': 'frontchannelLogout',
+  'session-management': 'sessionManagement',
 };
 
 /** Mapping from CLI extension feature names to OidcFeatureConfig keys. */
@@ -502,6 +574,9 @@ export const DEFAULT_FEATURES: OidcFeatureConfig = {
   ciba: false,
   jwtIntrospectionResponse: false,
   rpInitiatedLogout: false,
+  backchannelLogout: false,
+  frontchannelLogout: false,
+  sessionManagement: false,
   dynamicClientRegistration: false,
   googleLogin: false,
   dpop: false,

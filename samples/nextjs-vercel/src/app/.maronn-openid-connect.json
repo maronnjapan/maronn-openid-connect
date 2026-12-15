@@ -1,5 +1,5 @@
 {
-  "cliVersion": "0.20.0",
+  "cliVersion": "0.21.0",
   "framework": "nextjs",
   "features": {
     "pkce": true,
@@ -21,6 +21,9 @@
     "ciba": true,
     "jwtIntrospectionResponse": false,
     "rpInitiatedLogout": false,
+    "backchannelLogout": false,
+    "frontchannelLogout": false,
+    "sessionManagement": false,
     "dynamicClientRegistration": true,
     "googleLogin": true,
     "dpop": false,

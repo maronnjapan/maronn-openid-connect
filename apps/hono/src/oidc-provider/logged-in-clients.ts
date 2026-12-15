@@ -6,17 +6,19 @@
  * and the clients the session logged into (Back-Channel Logout 1.0 §2.3), so
  * the logout endpoint knows whom to tell when it ends the session.
  *
- * Base code reads both here, and hands the sid to the token issuers of the
- * Implicit and Hybrid Flows as an argument. A module of those features must
- * not read features/enabled.ts: its feature.ts imports it, and enabled.ts
- * loads that feature.ts, which would read the handler of the module before
- * the module defined it.
+ * The token issuers of the Implicit and Hybrid Flows take the sid as an
+ * argument. A module the feature.ts of a feature imports (the response type
+ * handlers and what they import) must not reach features/enabled.ts:
+ * enabled.ts loads that feature.ts, which would then read the handler before
+ * its module defined it. So the issue-authorization-code step works out the
+ * sid for the handlers, and the consent steps of the flows, which no
+ * feature.ts imports, work it out themselves.
  *
- * The four places of the browser flows that hand a grant to a client call
- * recordLoggedInClient(): the issue-authorization-code step of /authorize
- * (for the code, and after the response type handler of the Implicit or
- * Hybrid Flow), and the record-consent step of /consent (which the consent
- * steps of the Implicit and Hybrid Flows call too).
+ * The browser flows call recordLoggedInClient() where they hand a grant to a
+ * client: the issue-authorization-code step of /authorize (for the code, and
+ * after the response type handler of the Implicit or Hybrid Flow answered),
+ * and the record-consent step of /consent (which the consent steps of the
+ * Implicit and Hybrid Flows call too).
  */
 import type { ProviderDependencies } from './dependencies.js';
 import { features } from './features/enabled.js';

@@ -14,11 +14,9 @@ import {
   extendDynamicClientRegistrationConfig,
 } from './app/_oidc-provider/features/dynamic-client-registration/config';
 import { idJagConfig } from './app/_oidc-provider/features/id-jag/config';
-import { rpInitiatedLogoutConfig } from './app/_oidc-provider/features/rp-initiated-logout/config';
 import {
   readCrossAppAccess,
   readDynamicClientRegistration,
-  readPostLogoutRedirectUris,
   readRegisteredClients,
   type Environment,
 } from './settings';
@@ -41,10 +39,6 @@ export async function registerDevelopmentData(env: Environment = process.env): P
 
 /** The feature settings the environment names; the others keep the defaults of the code. */
 export function applyFeatureSettings(env: Environment, db: ReturnType<typeof createDatabase>): void {
-  const postLogoutRedirectUris = readPostLogoutRedirectUris(env);
-  if (postLogoutRedirectUris) {
-    rpInitiatedLogoutConfig.postLogoutRedirectUris = postLogoutRedirectUris;
-  }
   // The settings are a shared() object the feature reads at every request,
   // so the settings of the environment are written into that object.
   Object.assign(

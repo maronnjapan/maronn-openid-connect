@@ -52,7 +52,16 @@ function seedClients(issuer: string): SeedClient[] {
   return [
     {
       note: '認可コードフローの機密クライアント（Basic 認証）',
-      registration: { clientId: 'client-1', clientSecret: 'client-1-secret-value', clientType: 'confidential', tokenEndpointAuthMethods: ['client_secret_basic'], clientName: 'Live OP Client 1', ...code },
+      registration: {
+        clientId: 'client-1',
+        clientSecret: 'client-1-secret-value',
+        clientType: 'confidential',
+        tokenEndpointAuthMethods: ['client_secret_basic'],
+        clientName: 'Live OP Client 1',
+        // RP-Initiated Logout 1.0 §3.1: the logout of the case returns to the example client or to the callback page.
+        postLogoutRedirectUris: [RP_LOGOUT, `${issuer}${LIVE_CALLBACK_PATH}`],
+        ...code,
+      },
     },
     {
       note: '認可コードフローの機密クライアント（ボディで secret を送る）',
@@ -236,7 +245,6 @@ export function liveEnvironment(issuer: string, signingKeyJwk: JsonWebKey & { ki
   return {
     ISSUER: issuer,
     OIDC_CLIENTS_JSON: JSON.stringify(seedClients(issuer).map(({ registration }) => registration)),
-    OIDC_POST_LOGOUT_REDIRECT_URIS_JSON: JSON.stringify({ 'client-1': [RP_LOGOUT, `${issuer}${LIVE_CALLBACK_PATH}`] }),
     WAG_DRAFT_02_REGISTRATIONS_JSON: JSON.stringify(seedWagDraft02Registrations()),
     OIDC_SIGNING_KEY_JWK: JSON.stringify(signingKeyJwk),
     // Every reader registers clients in one workspace; reset the workspace to start over.

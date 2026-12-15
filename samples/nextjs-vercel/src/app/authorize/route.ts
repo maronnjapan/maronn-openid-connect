@@ -94,7 +94,7 @@ function screenUrl(issuer: string, path: '/login' | '/consent', transactionId: s
  *
  * 結果の種類（`outcome.kind`）ごとに、次のように応答する。
  * - `bad_request`: 400 の JSON で OAuth のエラーレスポンスを返す。
- * - `authorization_response`: 認可レスポンスでクライアントに応答する（302 のリダイレクトか、`form_post` のフォーム）。
+ * - `authorization_response`: 認可レスポンスでクライアントに応答する（302 のリダイレクトか、`form_post` のフォーム）。結果に Cookie があれば付ける。
  * - `login` と `consent`: 結果に入っているトランザクションの Cookie を付けて、ログイン画面か同意画面へ 302 でリダイレクトする。
  * - `error`: `Accept` ヘッダーが `application/json` を含めば 400 の JSON で応答し、そうでなければブラウザを OP のエラー画面（`app/oidc-error/page.tsx`）へ 303 でリダイレクトする。
  * - それ以外（`server_error`）: 500 の JSON で `server_error` を返す。
@@ -108,7 +108,8 @@ function respond(deps: Pick<ProviderDependencies, 'config'>, request: Request, o
   }
   if (outcome.kind === 'authorization_response') {
     // 認可コードかリダイレクトできるエラーを、リクエストが求めたレスポンスモードでクライアントへ返す。
-    return respondToClient(outcome.response);
+    // 機能が成功の認可レスポンスに足した Cookie（Session Management のブラウザ状態など）も付ける。
+    return respondToClient(outcome.response, outcome.cookies);
   }
   if (outcome.kind === 'login') {
     return redirectWithCookies(screenUrl(issuer, '/login', outcome.transactionId), outcome.cookies);

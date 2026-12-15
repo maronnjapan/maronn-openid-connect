@@ -130,7 +130,7 @@ describe('run', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     run(['generate', 'hono', '-o', join(testDir, 'unused'), '--disable', 'unknown-feature']);
     expect(consoleSpy).toHaveBeenCalledWith(
-      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): token-exchange, device-authorization-grant, id-jag, wag-draft-02, rp-initiated-logout. Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration',
+      'Error: Unknown feature: "unknown-feature". Available features: pkce, refresh-token, client-credentials, introspection, revocation, request-object, form-post-response-mode, implicit-flow, hybrid-flow, oauth-authorization-server-metadata. Experimental features (disabled by default): token-exchange, device-authorization-grant, id-jag, wag-draft-02, rp-initiated-logout, backchannel-logout, frontchannel-logout, session-management. Extension features (disabled by default): google-login, dpop, mtls, par, jarm, ciba, jwt-introspection-response, dynamic-client-registration',
     );
     expect(process.exitCode).toBe(1);
     vi.restoreAllMocks();

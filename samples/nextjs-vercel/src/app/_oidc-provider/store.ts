@@ -50,7 +50,10 @@ export interface AuthSessionInfo {
 /**
  * The browser (OP) session - OIDC Core 1.0 Section 3.1.2.3. It lasts across
  * authorization requests, keyed by the session id of the session cookie
- * (cookies.ts), and is what makes SSO, prompt=none and max_age work.
+ * (cookies.ts), and is what makes SSO, prompt=none and max_age work. Beside
+ * it, BrowserSessionStorage keeps the clients the session logged into, which
+ * the logout endpoint tells when it ends the session (OIDC Back-Channel
+ * Logout 1.0 §2.3).
  */
 export interface BrowserSessionInfo {
   subject: string;
@@ -202,6 +205,26 @@ export interface BrowserSessionStorage {
    * セッションがないとき、または期限が切れたときは `undefined` を返す。
    */
   get(sessionId: string): Awaitable<BrowserSessionInfo | undefined>;
+  /**
+   * セッションに、ログインしたクライアントを記録する。
+   *
+   * 同じクライアントを二度記録しても、一つとして扱う。
+   * ログアウトのエンドポイントは、セッションを終えるときに、記録したクライアントへのログアウトの通知を機能に任せる。
+   * OP がこのメソッドを呼ぶのは、機能のどれかがブラウザのセッションをクライアントに示すとき（`identifiesSessionsOf()`）だけである。
+   */
+  addClient(sessionId: string, clientId: string): Awaitable<void>;
+  /**
+   * セッションに記録したクライアントの ID を、重複なく返す。
+   *
+   * 順序は決めない（`db/sql` はクライアント ID の順、`db/memory` と `db/kv` は記録した順に返す）。
+   * 記録がないとき（セッションがないときを含む）は、空の配列を返す。
+   */
+  listClients(sessionId: string): Awaitable<string[]>;
+  /**
+   * セッションと、そのセッションに記録したクライアントを削除する。
+   *
+   * 記録したクライアントが要るときは、削除する前に `listClients()` で読む。
+   */
   delete(sessionId: string): Awaitable<void>;
 }
 

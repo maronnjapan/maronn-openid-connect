@@ -18,6 +18,16 @@
  * never disclosed anywhere: a reason would turn this endpoint into an oracle
  * for session state.
  *
+ * A request whose hint is valid but whose post_logout_redirect_uri is not one
+ * the client registered (an added query included) is confirmed too: the OP
+ * does not redirect to it (§3), and gives the End-User the chance to log out
+ * of the OP all the same (§4), ending on the completed screen.
+ *
+ * When a step ends the session, it hands the ended session to the features
+ * (endBrowserSession() of session-end.ts): a logout feature notifies the
+ * clients of the session, and may add cookies and front-channel logout URIs
+ * to the outcome.
+ *
  * Neither step of steps/ builds a Response: each returns an outcome (which
  * screen or redirect comes next, with which cookies), and page.tsx — which
  * owns the GET and POST routes — turns it into HTTP.
@@ -45,10 +55,18 @@ export type LogoutOutcome =
   | { kind: 'invalid_confirmation' }
   /** §2 MUST: ask first. cookies pairs the HttpOnly secret with the form's csrf_token. */
   | { kind: 'confirmation'; csrfToken: string; cookies: string[] }
-  /** Logged out; §3: return to the registered post_logout_redirect_uri (state appended). */
-  | { kind: 'redirect'; location: string; cookies: string[] }
-  /** Logged out; no registered redirect applied, so show the completed screen. */
-  | { kind: 'completed'; cookies: string[] };
+  /**
+   * Logged out; §3: return to the registered post_logout_redirect_uri (state
+   * appended). frontchannelLogoutUris: the logout URIs of the clients of the
+   * ended session (OIDC Front-Channel Logout 1.0 §3), to open in iframes
+   * before returning; empty when there is none.
+   */
+  | { kind: 'redirect'; location: string; cookies: string[]; frontchannelLogoutUris: string[] }
+  /**
+   * Logged out; no registered redirect applied, so show the completed screen,
+   * with an iframe for each of frontchannelLogoutUris (as for redirect).
+   */
+  | { kind: 'completed'; cookies: string[]; frontchannelLogoutUris: string[] };
 
 /** One parameter of a logout request, as it was sent: its name and its value. */
 export interface EndSessionParameter {

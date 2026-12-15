@@ -295,10 +295,10 @@ Flow documents (graph / --flow): \`maronn-oidc graph --format json\` describes t
   together with its endpoints and steps, or redraw the document with
   graph --enable <id> (or --disable <id>) --format json, which gets all of
   them right. Screen endpoints (login, login-google, consent, device, ciba,
-  logout) have a fixed sequence of steps. The generated code follows a
-  rearranged step order for every framework: the blocks of a pipeline.ts
-  (hono, express, fastify) or of a Route Handler (nextjs) are left out and
-  put in the order of the document.
+  logout, check-session) have a fixed sequence of steps. The generated code
+  follows a rearranged step order for every framework: the blocks of a
+  pipeline.ts (hono, express, fastify) or of a Route Handler (nextjs) are
+  left out and put in the order of the document.
 
 Database (--db sql | --db kv): the provider keeps its clients, users,
   authorization transactions, codes, tokens, sessions and consent in your

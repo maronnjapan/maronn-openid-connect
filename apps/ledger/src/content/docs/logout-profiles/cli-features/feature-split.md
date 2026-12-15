@@ -19,6 +19,11 @@ tests:
   - 'packages/cli/src/__tests__/features.test.ts › resolveFeatures › validation errors › should reject frontchannel-logout without rp-initiated-logout, and accept the two together'
   - 'packages/cli/src/__tests__/features.test.ts › resolveFeatures › validation errors › should reject session-management without rp-initiated-logout, and accept the two together'
   - 'packages/cli/src/__tests__/cli.test.ts › run › should error on an unknown feature name'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › --enable backchannel-logout, frontchannel-logout and session-management › should generate features/%s/ alone and list %s in features/enabled.ts with rp-initiated-logout'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › --enable backchannel-logout, frontchannel-logout and session-management › should generate _oidc-provider/features/%s/ alone and list %s in features/enabled.ts with rp-initiated-logout for Next.js'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › --enable backchannel-logout, frontchannel-logout and session-management › should generate the Route Handlers of the check_session_iframe in the (session-management) route group for Next.js'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › --enable backchannel-logout, frontchannel-logout and session-management › should generate none of them, and list none of them, with rp-initiated-logout alone'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › --enable backchannel-logout, frontchannel-logout and session-management › should generate none of them, and no (session-management) route group, with rp-initiated-logout alone for Next.js'
   - 'packages/cli/src/__tests__/flow-catalog.test.ts › buildOpFlow › endpoints › should add one box per experimental and extension endpoint when every feature is enabled'
   - 'apps/hono/src/oidc-provider/features/feature.test.ts › identifiesSessionsOf › should be true when one of the features identifies the browser sessions'
   - 'apps/hono/src/oidc-provider/features/feature.test.ts › identifiesSessionsOf › should be false when no feature identifies the browser sessions'
@@ -206,6 +211,7 @@ OIDF Conformance Suite の 3 つの認定計画も、ディスカバリに `end_
 
 - `packages/cli/src/__tests__/features.test.ts`：`EXPERIMENTAL_FEATURES` が 3 つの機能を `rp-initiated-logout` の後に並べること、3 つの機能が既定で無効なこと、`resolveFeatures()` が `--enable` で名指した 3 つの機能を有効にすることを確かめます。`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると、`requiresReason` を添えた `requires the rp-initiated-logout feature` のエラーで止まり、一緒に有効にすれば止まらないことも、機能ごとに確かめます。
 - `packages/cli/src/__tests__/cli.test.ts`：知らない機能を名指したときのエラーが、実験的な機能の一覧に 3 つの機能を並べることを確かめます。
+- 同じ `cli.test.ts` の describe「--enable backchannel-logout, frontchannel-logout and session-management」：Hono と Next.js で、`rp-initiated-logout` と 3 つのどれか一つを有効にすると、3 つのうちその機能のディレクトリだけが生成され、`features/enabled.ts` にその機能が入ることを、機能ごとに確かめます。Next.js では、check_session_iframe の Route Handler を置くルートグループ `(session-management)` が、`session-management` を有効にしたときだけ生成されることも確かめます。`rp-initiated-logout` だけを有効にしたときは、3 つの機能のどれも生成されず、`features/enabled.ts` にも入らないことを確かめます。機能を 1 つずつ選べて、選ばなかった機能のコードが生成されないことは、案 A が得るものとして「比べた案」に挙げた点です。
 - `packages/cli/src/__tests__/flow-catalog.test.ts`：すべての機能を有効にしたフロー文書に、`session-management` の check_session_iframe のエンドポイント（`check-session`）が入ることを確かめます。
 - Hono と Next.js の `features/feature.test.ts`：`identifiesSessions` を `true` にした機能が一つでもあれば `identifiesSessionsOf()` が `true` を返し、無ければ `false` を返すことを確かめます。
 - 3 つの機能の `feature.test.ts`：Hono で、機能が持つものがディスカバリと `session` のフック（`session-management` は、それに加えて check_session_iframe のルート）だけであることと、`identifiesSessionsOf()` が `backchannel-logout` と `frontchannel-logout` では `true`、`session-management` では `false` になることを確かめます。Next.js では、`frontchannel-logout` と `session-management` の `feature.test.ts` で、同じ `identifiesSessionsOf()` の値を確かめます。
@@ -214,10 +220,6 @@ OIDF Conformance Suite の 3 つの認定計画も、ディスカバリに `end_
 このスクリプトは vitest のテストではないので、`tests` 欄には書いていません。
 Hono、Express、Fastify、Next.js のそれぞれで、3 つの機能を一つずつ（前提の `rp-initiated-logout` と一緒に）有効にした組み合わせと、すべての機能を有効にした組み合わせを生成し、`tsc --noEmit` にかけます。
 実装のときに走らせ、164 の組み合わせがすべて型検査を通りました。
-
-計画では、`packages/cli/src/__tests__/cli.test.ts` に、3 つの機能を有効にしたときと、しないときに生成されるファイルを確かめるテストも書くとしていました。
-このテストは書いていません。
-足すかは、[親の実装方針](../) の「判断してほしいこと」で尋ねています。
 
 OIDF Conformance Suite には、CLI の機能の分け方を確かめる検査はありません。
 [ログアウトの認定計画を手元と CI で走らせる実装方針](../../conformance/) は、3 つの機能をすべて有効にして生成したサンプルの OP に、4 つの認定計画を走らせるためのページです。

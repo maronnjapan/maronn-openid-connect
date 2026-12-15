@@ -14,6 +14,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should delete the session and clear its cookie for a valid hint of the session user'
   - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should redirect to the registered post_logout_redirect_uri with state appended'
   - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.test.ts › approveLogout › Confirmed › should delete the session and clear both cookies'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/page.test.tsx › logoutPage › should ask for confirmation for %s and show the logged-out page after the approval, never redirecting to it'
   - 'packages/experimental/src/rp-initiated-logout/redirect.test.ts › resolvePostLogoutRedirect › Fail-closed cases › should return null for a query-string difference'
   - 'packages/experimental/src/rp-initiated-logout/redirect.test.ts › resolvePostLogoutRedirect › Fail-closed cases › should return null when the matched value is not an absolute URL'
   - 'tests/e2e/specs/rp-initiated-logout.spec.ts › RP-Initiated Logout (RP-Initiated Logout 1.0) › should log out through the RP link and return with state, ending SSO'
@@ -179,13 +180,13 @@ OIDF の 2 つの検査は、このうちエラーの画面か確認画面を求
 
 - apps/hono の `process-end-session-request.test.ts`：ヒントがいまのセッションのエンドユーザーを示していても、登録されていない値と、登録された値にクエリを足した値では、`processEndSessionRequest()` が `confirmation` を返し、確認の Cookie のリダイレクト先が `null` で、セッションが残ること（「should ask for confirmation without a redirect and keep the session for %s」）。ヒントのクライアントを引けないときも同じになること。`post_logout_redirect_uri` を送らないリクエストと、登録された値と一致する値を送るリクエストは、これまでどおりすぐにログアウトすること。
 - apps/hono の `approve-logout.test.ts`：リダイレクト先が `null` の確認の Cookie で承認すると、`approveLogout()` がセッションを消し、`completed` を返すこと。登録されていない値の経路で作られる確認の Cookie は、この形です。
+- apps/hono の `page.test.tsx`：確認画面を出す GET から承認の POST までを、ログアウトのエンドポイントを通して確かめます。登録されていない値と、登録された値にクエリを足した値の 2 つで、いまのセッションのエンドユーザーを示すヒントを付けた GET に確認画面のフォームが返り、その時点ではセッションが残ること。確認画面の `csrf_token` と確認の Cookie で承認すると、`Location` の無い 200 の応答で完了画面が返り、画面に RP のホストが出ず、セッションが消えること（「should ask for confirmation for %s and show the logged-out page after the approval, never redirecting to it」）。
 - packages/experimental の `redirect.test.ts`：クエリが違う値と、`URL` として解析できない値では、`resolvePostLogoutRedirect()` がリダイレクト先を `null` にすること。
 - `tests/e2e/specs/rp-initiated-logout.spec.ts`：CLI で生成したサンプルの OP で、クライアントの `postLogoutRedirectUris` に登録した値を送ると、確認画面を出さずにログアウトし、`state` を付けて戻ること。
 
-次の 2 つは、テストで確かめていません。
-
-- 確認画面を出す GET から承認の POST までを、ログアウトのエンドポイントを通して確かめるテストはありません。計画では `page.test.tsx` に足すとしていましたが、足していません。上の 2 つのステップのテストを合わせて確かめています。
-- Next.js の雛形の同じステップ（`apps/nextjs/src/app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts`）には、テストがありません。import の拡張子のほかは Hono のファイルと同じなので、地図の変更メモ `apps/map/changes/logout-profiles.md` に、Hono のテストが確かめていると書きました。
+Next.js の雛形の同じステップ（`apps/nextjs/src/app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts`）には、テストがありません。
+Next.js には、ログアウトのルートを通して確かめるテストもありません。
+ステップは import の拡張子のほかは Hono のファイルと同じなので、地図の変更メモ `apps/map/changes/logout-profiles.md` に、Hono のテストが確かめていると書きました。
 
 OIDF Conformance Suite の 2 つの検査は、どちらも、認可フローで ID Token を受け取った後に、その ID Token を `id_token_hint` に、`state` と `post_logout_redirect_uri` を添えて、エンドユーザーをログアウトのエンドポイントへ送ります（2026-12-15 に Suite のソースで確かめた）。
 

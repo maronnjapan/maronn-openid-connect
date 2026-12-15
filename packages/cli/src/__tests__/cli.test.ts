@@ -749,6 +749,80 @@ describe('run', () => {
     });
   });
 
+  // Back-Channel Logout 1.0, Front-Channel Logout 1.0 and Session Management 1.0: the files each logout feature
+  // writes beside rp-initiated-logout, which they require, and the output of rp-initiated-logout without them.
+  describe('--enable backchannel-logout, frontchannel-logout and session-management', () => {
+    function generatedInto(args: string[]): string {
+      const outputDir = join(testDir, 'oidc-provider');
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      run(['generate', ...args, '-o', outputDir]);
+      vi.restoreAllMocks();
+      return outputDir;
+    }
+
+    /** The id of each logout feature and its name in features/enabled.ts and the manifest. */
+    const LOGOUT_FEATURES = [
+      ['backchannel-logout', 'backchannelLogout'],
+      ['frontchannel-logout', 'frontchannelLogout'],
+      ['session-management', 'sessionManagement'],
+    ] as const;
+
+    it.each(LOGOUT_FEATURES)('should generate features/%s/ alone and list %s in features/enabled.ts with rp-initiated-logout', (id, name) => {
+      const outputDir = generatedInto(['hono', '--enable', `rp-initiated-logout,${id}`]);
+      const enabled = readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8');
+      const manifest = JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8'));
+
+      expect(existsSync(join(outputDir, 'features', id, 'feature.ts'))).toBe(true);
+      expect(LOGOUT_FEATURES.filter(([other]) => existsSync(join(outputDir, 'features', other))).map(([other]) => other)).toEqual([id]);
+      expect(enabled).toContain(`import { ${name} } from './${id}/feature.js';\n`);
+      expect(enabled.endsWith(`  rpInitiatedLogout,\n  ${name},\n];\n`)).toBe(true);
+      expect(manifest.features[name]).toBe(true);
+    });
+
+    it.each(LOGOUT_FEATURES)('should generate _oidc-provider/features/%s/ alone and list %s in features/enabled.ts with rp-initiated-logout for Next.js', (id, name) => {
+      const outputDir = generatedInto(['nextjs', '--enable', `rp-initiated-logout,${id}`]);
+      const providerDir = join(outputDir, '_oidc-provider');
+
+      expect(existsSync(join(providerDir, 'features', id, 'feature.ts'))).toBe(true);
+      expect(LOGOUT_FEATURES.filter(([other]) => existsSync(join(providerDir, 'features', other))).map(([other]) => other)).toEqual([id]);
+      expect(readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8')).toContain(`import { ${name} } from './${id}/feature';\n`);
+      expect(existsSync(join(outputDir, '(session-management)'))).toBe(id === 'session-management');
+    });
+
+    // Session Management 1.0 §3.2: the check_session_iframe, and the check of the origin of a message its script asks for.
+    it('should generate the Route Handlers of the check_session_iframe in the (session-management) route group for Next.js', () => {
+      const outputDir = generatedInto(['nextjs', '--enable', 'rp-initiated-logout,session-management']);
+
+      expect(
+        ['session/check/route.ts', 'session/check/endpoint.ts', 'session/check/origin/route.ts'].filter(
+          (file) => !existsSync(join(outputDir, '(session-management)', file)),
+        ),
+      ).toEqual([]);
+    });
+
+    it('should generate none of them, and list none of them, with rp-initiated-logout alone', () => {
+      const outputDir = generatedInto(['hono', '--enable', 'rp-initiated-logout']);
+      const enabled = readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8');
+      const manifest = JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8'));
+
+      expect(existsSync(join(outputDir, 'features', 'rp-initiated-logout', 'feature.ts'))).toBe(true);
+      expect(LOGOUT_FEATURES.filter(([id]) => existsSync(join(outputDir, 'features', id)))).toEqual([]);
+      expect(LOGOUT_FEATURES.filter(([, name]) => enabled.includes(name))).toEqual([]);
+      expect(LOGOUT_FEATURES.filter(([, name]) => manifest.features[name] !== false)).toEqual([]);
+    });
+
+    it('should generate none of them, and no (session-management) route group, with rp-initiated-logout alone for Next.js', () => {
+      const outputDir = generatedInto(['nextjs', '--enable', 'rp-initiated-logout']);
+      const providerDir = join(outputDir, '_oidc-provider');
+      const enabled = readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8');
+
+      expect(existsSync(join(outputDir, '(rp-initiated-logout)', 'logout', 'route.ts'))).toBe(true);
+      expect(existsSync(join(outputDir, '(session-management)'))).toBe(false);
+      expect(LOGOUT_FEATURES.filter(([id]) => existsSync(join(providerDir, 'features', id)))).toEqual([]);
+      expect(LOGOUT_FEATURES.filter(([, name]) => enabled.includes(name))).toEqual([]);
+    });
+  });
+
   describe('install guidance', () => {
     function guidanceOf(args: string[]): string {
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});

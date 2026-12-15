@@ -161,6 +161,7 @@ describe('logoutPage', () => {
 
     const confirmation = await hintedLogout(app, session.cookie, uri);
     const confirmationHtml = await confirmation.text();
+    const sessionBeforeApproval = await stores.browserSessionStore.get(session.sessionId);
     const response = await app.request(
       formPost('/logout/approve', { csrf_token: csrfTokenOf(confirmationHtml) }, {
         Cookie: `${session.cookie}; ${cookieHeaderOf(confirmation.headers.getSetCookie())}`,
@@ -170,6 +171,7 @@ describe('logoutPage', () => {
 
     expect(confirmation.status).toBe(200);
     expect(confirmationHtml).toContain('<form method="post" action="/logout/approve">');
+    expect(sessionBeforeApproval).toMatchObject({ subject: 'alice' });
     expect(response.status).toBe(200);
     expect(response.headers.get('Location')).toBeNull();
     expect(html).toContain('<h1>Logged out</h1>');

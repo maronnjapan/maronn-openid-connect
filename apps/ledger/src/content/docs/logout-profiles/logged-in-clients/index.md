@@ -472,7 +472,6 @@ CIBA の `create-request.ts` や動的クライアント登録の `validate-meta
    input: EndSessionRequestInput,
  ): Promise<LogoutOutcome> {
 @@
-   // 現在のセッションのエンドユーザーを示す有効なヒントがあるので、すぐにログアウトする（RP-Initiated Logout 1.0 §2）。
    // ストアのセッションを削除し、同時に Cookie も期限切れにする。
 -  if (sessionId) {
 -    await browserSessionStore.delete(sessionId);
@@ -592,6 +591,7 @@ Next.js の雛形には、上のどのファイルにも、`apps/nextjs/src/app/
 - 3 つのストアの `stores.test.ts` と `schema.test.ts`：Hono と Next.js の両方に足しました。
 - `logged-in-clients.test.ts`、`endpoints/authorize/steps/issue-authorization-code.test.ts`、`endpoints/consent/steps/record-consent.test.ts`、インプリシットフローとハイブリッドフローの同意のステップのテスト：記録するときと、記録しないときを確かめます。
 - `session-end.test.ts`、`features/feature.test.ts`（Next.js にも）、ログアウトのエンドポイントの 2 つのステップのテスト：機能に渡す値と、機能のエラーでログアウトが止まらないことを確かめます。2 つのステップのテストは、`vi.hoisted` と `vi.mock` で `features/enabled.ts` を差し替え、テストごとに機能を置きます。
+- `endpoints/login/pipeline.test.ts`：`prompt=login` と `select_account` で前のセッションを捨てるログインが、機能の `session.ended` を呼ばず、記録したクライアントへ知らせないことを確かめます。計画でログインのテストに足すとしていたもので、実装の後に足しました。
 
 Next.js には、`logged-in-clients.test.ts` と `session-end.test.ts` を置いていません。
 2 つのファイルは Hono のファイルと同じ内容なので、変更メモの Next.js の節に、Hono のテストが確かめると書きました。

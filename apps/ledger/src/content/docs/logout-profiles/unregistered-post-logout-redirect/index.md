@@ -1,6 +1,6 @@
 ---
 title: "登録されていないリダイレクト先で確認画面を出す"
-description: ログアウトのエンドポイントが、ヒントで確かめたクライアントのメタデータから登録された post_logout_redirect_uris を読み、送られた値でリダイレクト先が決まらないときは、ヒントが正しくてもすぐにはログアウトせずに確認画面を出すようにした実装。
+description: ログアウトのエンドポイントが、ヒントで確かめたクライアントのメタデータから登録された post_logout_redirect_uris を読み、送られた値でリダイレクト先が決まらないときは、ヒントが現在のセッションのエンドユーザーを示していても、すぐにはログアウトせずに確認画面を出すようにした実装。
 status: implemented
 focus: [ redirectCheck, confirm ]
 ---
@@ -21,8 +21,8 @@ focus: [ redirectCheck, confirm ]
 - 登録されていない値のときの確認画面を、ヒントが無いときと同じ結果（`LogoutOutcome` の `confirmation`）と同じ画面で出し、結果の種類も画面も足さなかった形でよいか。
 - クライアントを `clientResolver.findClient()` で引くのを、`post_logout_redirect_uri` が送られ、ヒントのクライアントが決まったときだけにした形でよいか。計画では、ヒントのクライアントが決まれば、値が送られていなくても引く形でした。
 
-計画で直すとしたコメントとドキュメントのうち、直していない箇所があります。
-どこかは、「実装」の最後の手順に書きました。
+計画で直すとしたコメントとドキュメントのうち、実装のときに直していなかったものと、計画で足すとした `page.test.tsx` のテストは、実装の後に直し、足しました。
+直したコメントとドキュメントは「実装」の各手順に、足したテストは「テストを、確認画面に回す経路に合わせる」の手順に書きました。
 
 OP の振る舞いは、2 つのケースで実装の前に合意した案 A のとおりです。
 
@@ -54,6 +54,7 @@ OP の振る舞いは、2 つのケースで実装の前に合意した案 A の
 
 変えたのは、`rp-initiated-logout` の機能のステップ `processEndSessionRequest()` です。
 承認のステップ `approveLogout()` がリダイレクト先を決めるところ、確認画面と完了画面に出す文言、ルートがステップを呼ぶところ（Hono の `page.tsx`、Next.js の `route.ts`）は、この方針では変えていません。
+確認画面の JSDoc と、ルートのファイルのコメントは、確認画面に入る道が増えたことに合わせて、最後の手順で直しました。
 
 Next.js の雛形の `apps/nextjs/src/app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts` は、import の拡張子（`.js`）のほかは Hono のファイルと同じで、下の変更を同じように加えました。
 CLI で生成するサンプル `samples/hono-cloudflare` の同じファイルは、手で直さず、作り直した CLI で再生成したので、Hono のファイルと同じ内容です。
@@ -136,7 +137,10 @@ CLI で生成するサンプル `samples/hono-cloudflare` の同じファイル�
 +    decision.requiresConfirmation || (request.postLogoutRedirectUri !== undefined && redirectTo === null);
 +
 +  if (requiresConfirmation) {
-     // 先にエンドユーザーに確認する（RP-Initiated Logout 1.0 §2 の MUST）。
+-    // 先にエンドユーザーに確認する（RP-Initiated Logout 1.0 §2 の MUST）。
++    // 先にエンドユーザーに確認する。
++    // ヒントが無いか、現在のセッションのエンドユーザーを示さないときは、RP-Initiated Logout 1.0 §2 の MUST である。
++    // 送られた `post_logout_redirect_uri` がリダイレクト先にならないときは、§3（その値へリダイレクトしない）と §4（ログアウトするかを尋ねてよい）による。
      // ここでは何も削除せず、画面の文言もセッションの状態によって変えない。
      // 新しく作ったシークレットを `HttpOnly` の Cookie とフォームの隠しフィールドの `csrf_token` の両方に入れ、リダイレクト先は Cookie に入れる。
      const csrfSecret = generateRandomString(32);
@@ -155,6 +159,11 @@ CLI で生成するサンプル `samples/hono-cloudflare` の同じファイル�
 
 確認の Cookie には、これまでと同じく `redirectTo` を入れます。
 この経路では `redirectTo` が `null` なので、Cookie のリダイレクト先は空になります。
+
+`if` の中のコメントは、これまで、確認画面に回す理由を、ヒントについての仕様の定め一つだけで書いていました。
+登録されていない値で確認画面に回すのは、その定めではなく、リダイレクトしない代わりに何をするかを仕様が OP に任せたところで、ケースが選んだ振る舞いです。
+そこで、計画どおり、2 つの理由を分けて書くように直しました。
+どちらの条文も、このページのケース [登録されていない post_logout_redirect_uri が送られたとき](./confirm-unregistered-uri/) の「根拠」に引いています。
 
 計画では、足す条件を `unregisteredRedirect` という変数にして `if` に並べる形でした。
 実装では、2 つの条件を合わせた `requiresConfirmation` という変数にしました。
@@ -197,25 +206,27 @@ CLI で生成するサンプル `samples/hono-cloudflare` の同じファイル�
 + * @spec RP-Initiated Logout 1.0 §4
 ```
 
-ステップの meta には、`calls` を足しました。
+ステップの meta には、`calls` を足し、`spec` に、JSDoc に足した `@spec RP-Initiated Logout 1.0 §4` と同じ節を足しました。
 
 ```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts（ステップの meta）"
    label: 'id_token_hint を検証し、確認の要否を決める',
-   spec: 'RP-Initiated Logout 1.0 §2 / §3',
+-  spec: 'RP-Initiated Logout 1.0 §2 / §3',
++  spec: 'RP-Initiated Logout 1.0 §2 / §3 / §4',
    function: 'processEndSessionRequest',
 +  calls: ['clientResolver.findClient', 'browserSessionStore.get'],
    consumes: ['input'],
 ```
 
 `calls` は、ステップのソースが関数の呼び出しとして示さない、依存のリゾルバーやストアのメソッドを挙げる欄です（`endpoints/step.ts` の `StepMeta`）。
-計画では、meta の `spec` にも、JSDoc に足した `@spec RP-Initiated Logout 1.0 §4` と同じ節を足すとしていましたが、`spec` は `'RP-Initiated Logout 1.0 §2 / §3'` のままです。
+`spec` の節は、計画で足すとしていたもので、実装の後に足しました。
 
 ### すぐにログアウトする経路は、セッションを終える共通の関数を呼ぶ
 
 すぐにログアウトする経路は、ストアのセッションを直接消す代わりに、base の `session-end.ts` の `endBrowserSession()` を呼ぶようになりました。
 
 ```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts（すぐにログアウトする部分）"
-   // 現在のセッションのエンドユーザーを示す有効なヒントがあるので、すぐにログアウトする（RP-Initiated Logout 1.0 §2）。
+-  // 現在のセッションのエンドユーザーを示す有効なヒントがあるので、すぐにログアウトする（RP-Initiated Logout 1.0 §2）。
++  // 現在のセッションのエンドユーザーを示す有効なヒントがあり、`post_logout_redirect_uri` が送られていないか、リダイレクト先になるので、すぐにログアウトする（RP-Initiated Logout 1.0 §2）。
    // ストアのセッションを削除し、同時に Cookie も期限切れにする。
 -  if (sessionId) {
 -    await browserSessionStore.delete(sessionId);
@@ -231,6 +242,9 @@ CLI で生成するサンプル `samples/hono-cloudflare` の同じファイル�
 -  return { kind: 'completed', cookies };
 +  return { kind: 'completed', cookies, frontchannelLogoutUris: ended.frontchannelLogoutUris };
 ```
+
+先頭のコメントには、すぐにログアウトする条件として、`post_logout_redirect_uri` が送られていないか、リダイレクト先になることを足しました。
+上の確認画面に回す条件を足したので、この部分に来るのは、その条件も満たすリクエストだけになったからです。
 
 `endBrowserSession()` は、セッションのエンドユーザーとログインしたクライアントを読んでからセッションを削除し、有効にした機能に終えたセッションを渡します。
 機能に渡す依存（`features/feature.ts` の `SessionEndedDependencies`）が `outboundFetch` を含むので、このステップの依存の型にも `outboundFetch` を足しました。
@@ -266,18 +280,32 @@ CLI で生成するサンプル `samples/hono-cloudflare` の同じファイル�
 テストのクライアントは、これまでの設定ではなく、`registerClient()` で `postLogoutRedirectUris` を持たせて登録します。
 動的クライアント登録のクライアントの `registrationMetadata` から読むテスト（「should redirect to a post_logout_redirect_uri of the registration metadata of a dynamically registered client」）も足しました。
 
-計画では、Hono の `page.test.tsx` に、登録されていない値を送った GET に確認画面が返り、承認すると完了画面が返ることを確かめるテストを足すとしていましたが、足していません。
-承認の後に `approveLogout()` が `completed` を返すことは、`approve-logout.test.ts` の「should delete the session and clear both cookies」が、リダイレクト先が `null` の確認の Cookie で確かめています。
+計画したとおり、Hono の `page.test.tsx` にも、ログアウトのエンドポイントを通して確かめるテスト「should ask for confirmation for %s and show the logged-out page after the approval, never redirecting to it」を足しました。
+登録されていない値と、登録された値にクエリを足した値の 2 つで、次のことを確かめます。
+
+- いまのセッションのエンドユーザーを示すヒントを付けた GET に、`/logout/approve` へ POST するフォームの確認画面が返ること。
+- 確認画面を返した時点では、セッションが残っていること。
+- 確認画面の `csrf_token` と確認の Cookie で承認すると、`Location` の無い 200 の応答で完了画面（`Logged out`）が返り、画面に RP のホストが出ず、セッションが消えること。
+
+ステップのテストだけでは、ルートが確認の Cookie を付け、承認の POST がその Cookie のリダイレクト先を読むところまでは通りません。
+このテストは、そのつながりも確かめます。
+承認の後に `approveLogout()` が `completed` を返すことは、`approve-logout.test.ts` の「should delete the session and clear both cookies」も、リダイレクト先が `null` の確認の Cookie で確かめています。
+
 Next.js の雛形の同じステップには、テストがありません。
+Next.js には、ログアウトのルートを通して確かめるテストもありません（`(rp-initiated-logout)/logout/` のテストは、結果を応答に変える `respond()` を確かめる `screens.test.ts` だけです）。
 地図の変更メモ `apps/map/changes/logout-profiles.md` の、Next.js の `processEndSessionRequest` の節に、Hono の同じ内容のファイルのテストが確かめていると書きました。
 
 ### コメントとドキュメントを、確認画面へ入る道に合わせる
 
-確認画面に入る経路を書いたコメントとドキュメントのうち、次を直しました。
+確認画面に入る経路を書いたコメントとドキュメントを、登録されていない値で確認画面に回る経路に合わせて直しました。
+計画で直すとしたもののうち、確認の要否を決める部分の `if` の中のコメントと、ステップの meta の `spec` は、上の手順で示しました。
+ほかに直したところを、次の 4 つに分けて示します。
+この手順のうち、`outcome.ts` の段落、`resolvePostLogoutRedirect()` の `registeredUris` の説明、ライブラリのドキュメントの規則 6・エラー処理の表・トラブルシューティングは、実装のときに直しました。
+残りは、実装の後に直しました。
 
-- `features/rp-initiated-logout/endpoints/logout/outcome.ts` の先頭のコメントに、ヒントが正しくても、登録されていない値なら確認する段落を足しました。
-- `packages/experimental/src/rp-initiated-logout/redirect.ts` の `resolvePostLogoutRedirect()` の JSDoc で、`registeredUris` の説明を「生成されたコードは、クライアントのメタデータから取り出して渡す。」に直しました。
-- ライブラリのドキュメント `docs/library-document/src/content/docs/experimental/rp-initiated-logout.md` の判定規則に 6 番目の規則を足し、エラー処理の表とトラブルシューティングを直しました。「設定」の節は、前の実装方針が、クライアントのメタデータに登録する説明に書き直しました。
+1 つ目は、ログアウトのエンドポイントのファイルの先頭のコメントです。
+`outcome.ts` の先頭のコメントに、ヒントが現在のセッションのエンドユーザーを示していても、登録されていない値なら確認する段落を足しました。
+Next.js の `outcome.ts` は Hono と同じ内容で、同じ段落を `(rp-initiated-logout)/logout/route.ts` の先頭のコメントにも足しました。
 
 ```ts title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/outcome.ts（先頭のコメントに足した段落）"
  * A request whose hint is valid but whose post_logout_redirect_uri is not one
@@ -286,8 +314,154 @@ Next.js の雛形の同じステップには、テストがありません。
  * of the OP all the same (§4), ending on the completed screen.
 ```
 
-```diff lang="md" title="docs/library-document/src/content/docs/experimental/rp-initiated-logout.md（判定規則、エラー処理の表、トラブルシューティング）"
+同じファイルの `LogoutOutcome` の `confirmation` の説明も、確認する理由を、ヒントの場合と、登録されていない値の場合に分けて書きました。
+
+```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/outcome.ts（LogoutOutcome の confirmation）"
+-  /** §2 MUST: ask first. cookies pairs the HttpOnly secret with the form's csrf_token. */
++  /**
++   * Ask first: §2 MUST when no hint shows the current End-User; §3 and §4 when
++   * the post_logout_redirect_uri sent is not one the client registered.
++   * cookies pairs the HttpOnly secret with the form's csrf_token.
++   */
+   | { kind: 'confirmation'; csrfToken: string; cookies: string[] }
+```
+
+`outcome.ts` と Next.js の `route.ts` の先頭のコメントは、確認なしのログアウトのリンクが DoS の手段になることの根拠に、RP-Initiated Logout 1.0 の IANA Considerations の節の番号を書いていました。
+仕様の写し（`apps/ledger/specs/openid-connect-rpinitiated-1_0.txt`）で、そのことを書いているのは、Security Considerations の §6 の次の文です。
+
+> Logout requests without a valid "id_token_hint" value are a potential
+> means of denial of service; therefore, OPs should obtain explicit
+> confirmation from the End-User before acting upon them.
+>
+> — OIDC RP-Initiated Logout 1.0 §6
+
+そこで、§6 に直しました。
+`decision.ts` の先頭のコメントと、ライブラリのドキュメントの冒頭の段落も、同じく §6 に直しました。
+
+2 つ目は、確認画面とログアウトのエンドポイントの JSDoc です。
+確認画面の JSDoc とその上のコメントは、この画面に来る経路の一覧に、登録されていない `post_logout_redirect_uri` を足し、その経路では承認の後に完了画面を出すと書きました。
+
+```diff lang="tsx" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/views.tsx（確認画面の JSDoc とその上のコメント）"
+-// RP-Initiated Logout 1.0 §2: the wording is fixed for every path into this
+-// screen (no hint, an invalid or expired hint, another user's session, no
+-// session at all), so the page cannot be used as an oracle for session state
+-// or for why the hint failed.
++// RP-Initiated Logout 1.0 §2 and §4: the wording is fixed for every path into
++// this screen (no hint, an invalid or expired hint, another user's session, no
++// session at all, a post_logout_redirect_uri the client did not register), so
++// the page cannot be used as an oracle for session state or for why the
++// request was not logged out at once.
+ /**
+  * ログアウトの確認画面を描画する。
+  *
+  * OP からログアウトするかを尋ねる決まった文言と、`csrf_token` を `/logout/approve` へ POST するログアウトのボタンを表示する。
+- * 文言は、どの経路（ヒントがない、無効なヒントや期限切れのヒント、ほかのユーザーのセッション、セッションがない）でこの画面に来ても同じである。
++ * 文言は、どの経路（ヒントがない、無効なヒントや期限切れのヒント、ほかのユーザーのセッション、セッションがない、送られた `post_logout_redirect_uri` をクライアントが登録していない）でこの画面に来ても同じである。
++ * 登録していない `post_logout_redirect_uri` の経路では、ヒントが現在のセッションのエンドユーザーを示していても、この画面を出し（RP-Initiated Logout 1.0 §4 が OP に任せた、ログアウトするかを尋ねる形）、承認の後はリダイレクトせずに完了画面を出す。
+  *
+  * @spec RP-Initiated Logout 1.0 §2
++ * @spec RP-Initiated Logout 1.0 §4
+  */
+```
+
+確認画面を返す関数（Hono の `page.tsx` の `renderLogoutConfirmationPage()`、Next.js の `screens.ts` の `confirmationScreen()`）の JSDoc は、有効なヒントが無いときに出す画面だとだけ書いていました。
+これに、送られた値をクライアントが登録していないときも、この画面を出すと書き足しました。
+
+```diff lang="tsx" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/page.tsx（renderLogoutConfirmationPage の JSDoc）"
+- * 有効な `id_token_hint` がないときに出す画面で、確認は必須である（RP-Initiated Logout 1.0 §2 の MUST）。
++ * 現在のセッションのエンドユーザーを示す有効な `id_token_hint` がないときに出す画面で、そのときの確認は必須である（RP-Initiated Logout 1.0 §2 の MUST）。
++ * 送られた `post_logout_redirect_uri` をクライアントが登録していないときは、ヒントが現在のセッションのエンドユーザーを示していても、この画面を出す（RP-Initiated Logout 1.0 §4 が OP に任せた、ログアウトするかを尋ねる形）。
++ * この経路では、承認の後はリダイレクトせずに完了画面を出す。
+```
+
+ログアウトのエンドポイントの定義（Hono と Next.js の `endpoint.ts`）の JSDoc も、すぐにログアウトする条件に、`post_logout_redirect_uri` の条件を足しました。
+
+```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/endpoint.ts（JSDoc）"
+- * `id_token_hint` が現在のセッションのエンドユーザーを示すときはすぐにログアウトし、そうでなければ先に確認画面でエンドユーザーに確かめる。
++ * `id_token_hint` が現在のセッションのエンドユーザーを示し、`post_logout_redirect_uri` が送られていないか登録された値と一致するときはすぐにログアウトし、そうでなければ先に確認画面でエンドユーザーに確かめる。
+```
+
+3 つ目は、`@maronn-openid-connect/experimental/rp-initiated-logout` の 2 つの関数の JSDoc です。
+`resolvePostLogoutRedirect()` は、`null` を返したときに呼び出し側が完了画面を出すとだけ書いていました。
+生成コードは、値が送られたのに `null` が返ったときは、先に確認画面を出すので、そのことを書き足しました。
+`registeredUris` の説明も、生成コードが設定ではなくクライアントのメタデータから渡すと直しました。
+
+```diff lang="ts" title="packages/experimental/src/rp-initiated-logout/redirect.ts（resolvePostLogoutRedirect の JSDoc）"
+- * 次のどれかに当てはまるときは `null` を返し、呼び出し側はリダイレクトせずに完了画面を表示する。
++ * 次のどれかに当てはまるときは `null` を返す。
+  * - `verifiedClientId` が `null`（ヒントがないか無効）のとき。
+  * - `postLogoutRedirectUri` が指定されていないとき。
+  * - `postLogoutRedirectUri` が `registeredUris` のどれとも一致しないとき。
+  * - 一致した登録値が相対 URI などで、`URL` として解析できないとき。
+  *
++ * `null` のとき、呼び出し側はリダイレクトせず、ログアウトした後に完了画面を表示する。
++ * 生成されたコードは、`postLogoutRedirectUri` が指定されたのに `null` が返ったときは、`decideLogoutFlow()` の `requiresConfirmation` が `false` でも、先に確認画面を出す。
++ * エンドユーザーが承認したら、ログアウトして完了画面を表示する（RP-Initiated Logout 1.0 §4 は、リダイレクトしない代わりに、ログアウトするかを尋ねることを OP に任せている）。
++ *
+@@
+  * @param options.registeredUris `verifiedClientId` のクライアントに登録された `post_logout_redirect_uris`。
+- *   生成されたコードは、設定から取り出して渡す。
++ *   生成されたコードは、クライアントのメタデータから取り出して渡す。
+```
+
+`decideLogoutFlow()` は、`requiresConfirmation` が `false` のときを、すぐにログアウトすると書いていました。
+この関数は `post_logout_redirect_uri` を見ないので、`false` は、ヒントの条件からは確認を省けるという意味に直しました。
+`LogoutDecision` の説明も、生成コードがこの型と `resolvePostLogoutRedirect()` の結果を見て分岐すると直しました。
+
+```diff lang="ts" title="packages/experimental/src/rp-initiated-logout/decision.ts（LogoutDecision と decideLogoutFlow の JSDoc）"
+-/** `decideLogoutFlow` の判定結果。生成コードのルートはこの型だけを見て分岐する。 */
++/**
++ * `decideLogoutFlow` の判定結果。
++ * 生成コードは、この型と `resolvePostLogoutRedirect()` の結果を見て分岐する。
++ */
+ export interface LogoutDecision {
+-  /** true: 確認画面を出す（§2 MUST）。false: 即時ログアウト。 */
++  /**
++   * true: 確認画面を出す（§2 MUST）。
++   * false: ヒントの条件からは確認を省ける。
++   * 生成コードは、送られた `post_logout_redirect_uri` でリダイレクト先が決まらない（`resolvePostLogoutRedirect()` が `null` を返す）ときは、false でも確認画面を出す（§4）。
++   */
+   requiresConfirmation: boolean;
+@@
+- * `requiresConfirmation` を false（すぐにログアウトする）にするのは、ヒントが有効で、現在のブラウザのセッションがあり、ヒントの `sub` がセッションのサブジェクトと一致するときだけである。
++ * `requiresConfirmation` を false（ヒントの条件からは確認を省ける）にするのは、ヒントが有効で、現在のブラウザのセッションがあり、ヒントの `sub` がセッションのサブジェクトと一致するときだけである。
+  * それ以外はすべて true（確認画面を出す）にする。
++ * この関数は `post_logout_redirect_uri` を見ない。
++ * 生成コードは、false のときも、送られた `post_logout_redirect_uri` でリダイレクト先が決まらなければ（`resolvePostLogoutRedirect()` が `null` を返せば）、確認画面を出す（RP-Initiated Logout 1.0 §4）。
+```
+
+2 つの関数の振る舞いは変えていません。
+公開している関数の説明が変わったので、`.changeset/experimental-logout-profiles.md` に、説明だけを変えたと書きました。
+`decision.test.ts` のテストのコメントも、一致すれば確認を省ける（`requiresConfirmation` が false になる）という書き方に直しました。
+
+4 つ目は、ライブラリのドキュメント `docs/library-document/src/content/docs/experimental/rp-initiated-logout.md` です。
+判定規則に 6 番目の規則を足し、すぐにログアウトする条件（冒頭の段落と判定規則の 3 番目）に、`post_logout_redirect_uri` が送られていないか登録値と一致することを足しました。
+有効なヒントで確認画面を省く設計判断の節には、規則 6 のときは省かないと書き足しました。
+API の使い方の例も、生成コードのステップと同じく、確認の要否を `requiresConfirmation` で求めるようにしました。
+エラー処理の表とトラブルシューティングも直しました。
+「設定」の節は、前の実装方針が、クライアントのメタデータに登録する説明に書き直しました。
+
+```diff lang="md" title="docs/library-document/src/content/docs/experimental/rp-initiated-logout.md（冒頭の段落、判定規則、設計判断、API の例、エラー処理の表、トラブルシューティング）"
+-有効な `id_token_hint` が現在のセッションの End-User を指す場合だけ、この例のように即座にログアウトします。
+-それ以外の要求（ヒントなし、検証に通らないヒント、別ユーザーのセッション）は、すべて確認画面に落ちます。
+-仕様が確認を要求する（§2 MUST）のは、確認なしのログアウトエンドポイントが「リンクを踏ませるだけで被害者のセッションを終了させる」DoS の道具になるためです（§7）。
++有効な `id_token_hint` が現在のセッションの End-User を指し、`post_logout_redirect_uri` を送らないか、送った値が登録値と一致する場合だけ、この例のように即座にログアウトします。
++それ以外の要求（ヒントなし、検証に通らないヒント、別ユーザーのセッション、登録値と一致しない `post_logout_redirect_uri`）は、すべて確認画面に落ちます。
++ヒントで End-User を確かめられない要求に仕様が確認を要求する（§2 MUST）のは、確認なしのログアウトエンドポイントが「リンクを踏ませるだけで被害者のセッションを終了させる」DoS の道具になるためです（§6）。
+@@
+-3. **即時ログアウト**：ヒントが有効で、現在のブラウザセッションが存在し、ヒントの `sub` がセッションの subject と一致する場合のみ
++3. **即時ログアウト**：ヒントが有効で、現在のブラウザセッションが存在し、ヒントの `sub` がセッションの subject と一致し、`post_logout_redirect_uri` が送られていないか登録値と完全一致する（規則 6）場合のみ
+@@
 +6. **リダイレクトできない戻り先**：送られた `post_logout_redirect_uri` が登録値と一致しない（未登録の URI、登録値にクエリを足した URI など）ときは、現在のセッションの End-User を指す有効なヒントがあっても確認画面を出します。承認するとログアウトして完了画面を出し、その URI へはリダイレクトしません（§3 は登録していない URI へのリダイレクトを禁じ、§4 はエラーを出すか、ログアウトするかを尋ねるかを OP に任せています）
+@@
+-この実装は、RP のログアウト操作が End-User 自身の操作であり、有効なヒントは RP がその End-User にトークンを発行された当人であることを示す、という判定で確認を省きます。
++この実装は、RP のログアウト操作が End-User 自身の操作であり、有効なヒントは RP がその End-User にトークンを発行された当人であることを示す、という判定で確認を省きます（`post_logout_redirect_uri` が登録値と一致しないときは、判定規則の 6 のとおり省きません）。
+@@
+   registeredUris: registered,
+ });
++// 送られた post_logout_redirect_uri がリダイレクト先にならないときは、ヒントが有効でも確認画面を出す（判定規則の 6）
++const requiresConfirmation =
++  decision.requiresConfirmation || (request.postLogoutRedirectUri !== undefined && redirectTo === null);
 @@
 -| 即時ログアウトで URI 不一致・未指定 | `200 OK` 完了画面（`state` はどこにも出ません） |
 +| `post_logout_redirect_uri` が登録値と不一致 | `200 OK` 確認画面。承認すると完了画面（`state` はどこにも出ません） |
@@ -296,15 +470,6 @@ Next.js の雛形の同じステップには、テストがありません。
 -- **登録した URI に戻らず完了画面が出る**：`rpInitiatedLogoutConfig.postLogoutRedirectUris` の値とリクエストの `post_logout_redirect_uri` が文字列として完全一致しているか確認してください。末尾スラッシュやクエリの差分も不一致です
 +- **登録した URI に戻らず確認画面が出る**：クライアントの `postLogoutRedirectUris`（`POST /register` で登録したクライアントは `post_logout_redirect_uris`）の値とリクエストの `post_logout_redirect_uri` が文字列として完全一致しているか確認してください。末尾スラッシュやクエリの差分も不一致です
 ```
-
-計画で直すとしたもののうち、次はまだ直していません。
-どれも、登録されていない値で確認画面に回る経路を書いていないか、その経路と合わない文です。
-
-- `features/rp-initiated-logout/views.tsx` の、確認画面の JSDoc とその上のコメント：この画面に来る経路の一覧（ヒントがない、無効なヒントや期限切れのヒント、ほかのユーザーのセッション、セッションがない）に、登録されていない `post_logout_redirect_uri` を足していません。Next.js の `(rp-initiated-logout)/logout/screens.ts` の同じ JSDoc も同じです。
-- `packages/experimental/src/rp-initiated-logout/redirect.ts` の `resolvePostLogoutRedirect()` の JSDoc：`null` のときに「呼び出し側はリダイレクトせずに完了画面を表示する」と書いた文が残っています。
-- `packages/experimental/src/rp-initiated-logout/decision.ts`：`LogoutDecision` の `requiresConfirmation` の説明（「false: 即時ログアウト」）と、`decideLogoutFlow()` の JSDoc（「false（すぐにログアウトする）」）に、生成コードが `post_logout_redirect_uri` を見て確認画面に回すことがあると書き足していません。
-- ライブラリのドキュメントの、冒頭の段落と判定規則の 3 番目：即時ログアウトの条件に、`post_logout_redirect_uri` が送られていないか登録された値と一致することを足していません。この経路は、6 番目の規則に書きました。
-- 上の「確認の要否を決める部分」の `if` の中のコメント（`先にエンドユーザーに確認する（RP-Initiated Logout 1.0 §2 の MUST）。`）：計画では、ヒントが無いか、いまのセッションのエンドユーザーを示さないときに限る書き方に直すとしていました。登録されていない値で確認画面に回す理由は、その上に足したコメントに書いています。
 
 地図の変更メモ `apps/map/changes/logout-profiles.md` には、Hono と Next.js の `processEndSessionRequest` の節を書きました。
 

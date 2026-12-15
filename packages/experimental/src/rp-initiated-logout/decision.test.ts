@@ -18,7 +18,7 @@ describe('decideLogoutFlow', () => {
     });
 
     // §2 MUST: client_id パラメータがあるときはヒントの aud と一致しなければ
-    // ならない。一致する場合は即時ログアウトを妨げない。
+    // ならない。一致すれば、ヒントは有効のままで、確認を省ける（`requiresConfirmation` は false）。
     it('should skip confirmation when client_id matches the expected audience', () => {
       expect(
         decideLogoutFlow({

@@ -24,9 +24,8 @@ focus: [ discovery, check, frontchannel, backchannel ]
   - `ended` に渡す依存を、`ProviderDependencies` のうち 4 つの値だけを持つ型（`SessionEndedDependencies`）に絞り、入力に、base が計算した `sid` を足しました。
 - 生成するサンプルのうち、`samples/hono-cloudflare` だけに 3 つの機能を足した範囲でよいか。このサンプルの ID Token には `sid` が入るので、同じサンプルで走らせる FAPI 2.0 の認定計画では、検査の一つが WARNING を出します。それを、予期した WARNING として扱うようにしました。
 
-計画どおりにしなかったところが、一つ残っています。
-計画した `packages/cli/src/__tests__/cli.test.ts` のテスト（3 つの機能を有効にしたときと、しないときに生成されるファイル）は、足していません。
-足すかを決めてください。
+計画した `packages/cli/src/__tests__/cli.test.ts` のテスト（3 つの機能を有効にしたときと、しないときに生成されるファイル）は、実装の後に足しました。
+何を確かめるかは、「実装」の「テストを足した」に書きました。
 
 計画と食い違っていた 2 つの JSDoc は、コミット c5dd1a6 で直しました。
 `FeatureEntry` の `requires` と `assertFeatureDependencies()` は、前提の機能に、コードが import する機能のほか、その機能のエンドポイントから動く機能も挙げると書くようになりました。
@@ -408,13 +407,15 @@ CLI のテストは、次のファイルに足し、今ある期待値を直し�
 
 - `packages/cli/src/__tests__/features.test.ts`：`EXPERIMENTAL_FEATURES` が 3 つの機能を `rp-initiated-logout` の後に並べること、既定で無効なこと、`--enable` で有効になることを、今ある期待値に 3 つの機能を足して確かめます。`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にするとエラーで止まり、一緒に有効にすれば止まらないことを、機能ごとのテストで確かめます。
 - `packages/cli/src/__tests__/cli.test.ts`：知らない機能のエラーが並べる実験的な機能の一覧に、3 つの機能を足しました。
+- 同じ `cli.test.ts` に、describe「--enable backchannel-logout, frontchannel-logout and session-management」を足し、3 つの機能を有効にしたときと、しないときに生成されるファイルを確かめます。計画したテストで、実装の後に足しました。
+  - Hono と Next.js で、`rp-initiated-logout` と 3 つのどれか一つを有効にすると、3 つのうちその機能のディレクトリだけが生成され、`features/enabled.ts` にその機能の import の行が入ることを、機能ごとに確かめます。Hono では、`features/enabled.ts` の配列で `rpInitiatedLogout` の次にその機能が並ぶことと、`.maronn-openid-connect.json` の `features` でその機能が `true` になることも確かめます。
+  - Next.js では、ルートグループ `(session-management)` が、`session-management` を有効にしたときだけ生成されることを確かめます。そのときは、check_session_iframe の `session/check/route.ts`、`session/check/endpoint.ts`、`session/check/origin/route.ts` が、そのルートグループに入ります。
+  - `rp-initiated-logout` だけを有効にしたときは、3 つの機能のディレクトリが生成されず、`features/enabled.ts` に 3 つの機能の名前が入らないことを確かめます。Hono では `.maronn-openid-connect.json` の 3 つの値が `false` になることを、Next.js では `(session-management)` が生成されないことも確かめます。
 - `packages/cli/src/__tests__/flow-catalog.test.ts`：すべての機能を有効にした設定（`ALL_FEATURES`）に 3 つの機能を足し、`session-management` が足す check_session_iframe のエンドポイント（`check-session`）が、フロー文書のエンドポイントの一覧に入ることを確かめます。
 
-計画した `cli.test.ts` のテスト（3 つの機能を有効にしたときと、しないときに生成されるファイル）は、足していません。
 生成した OP が型検査を通るかは、`pnpm --filter @maronn-openid-connect/cli test:matrix` が確かめます。
 このスクリプトは、Hono、Express、Fastify、Next.js のそれぞれで、機能を一つずつ（前提の機能と一緒に）有効にした組み合わせを生成し、`tsc --noEmit` にかけます。
 実装のときに走らせ、164 の組み合わせがすべて型検査を通りました。
-足すかは、「判断してほしいこと」で尋ねています。
 
 フックを読む関数のテストは、Hono と Next.js の `features/feature.test.ts` に足しました。
 

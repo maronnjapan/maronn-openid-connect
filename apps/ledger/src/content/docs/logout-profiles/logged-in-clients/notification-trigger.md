@@ -36,6 +36,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should answer the logout endpoint with a page that opens the logout URI of the client of the session with iss and sid'
   - 'apps/hono/src/oidc-provider/endpoints/login/steps/discard-session-for-fresh-login.test.ts › discardSessionForFreshLogin › should discard the hand-off and the browser session for prompt=login'
   - 'apps/hono/src/oidc-provider/endpoints/login/steps/discard-session-for-fresh-login.test.ts › discardSessionForFreshLogin › should discard them for prompt=select_account'
+  - 'apps/hono/src/oidc-provider/endpoints/login/pipeline.test.ts › submitLogin › Authenticated › should call no session.ended hook and notify no client of the browser session prompt=%s discards'
 conformance:
   - oidcc-frontchannel-rp-initiated-logout
   - oidcc-backchannel-rp-initiated-logout
@@ -58,7 +59,9 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 実装のときに「したこと」と「確かめ方」へ足したので、これでよいかを確かめてください。
 
 - 機能の `session.ended` が投げたエラーは、ログアウトを止めません。投げた機能の分を除いて次の機能を呼び、`console.warn` には機能の ID だけを書きます。セッションはもう削除しているので、エラーでログアウトのエンドポイントが失敗すると、ログアウトしたのに失敗したように見えるからです。
-- `prompt=login` と `select_account` で前のセッションを捨てるときに知らせないことは、テストで確かめていません。計画では、ログインのステップのテストで確かめるとしていました。ログインのステップ `discardSessionForFreshLogin()` は、ストアの `delete()` を呼ぶだけで、機能を呼ぶ `endBrowserSession()` を呼ばないことを、コードで確かめました。テストを足すかを決めてください。
+
+`prompt=login` と `select_account` で前のセッションを捨てるときに知らせないことは、計画ではログインのテストで確かめるとしていました。
+このテストは、実装の後に足しました（「確かめ方」）。
 
 ## いま見ているところ
 
@@ -202,7 +205,8 @@ iframe を開き終えてから戻す画面の作り方は、[フロントチャ
 - `process-end-session-request.test.ts`：確認なしでログアウトするときに、セッションを消し、機能の Cookie と URI を結果に入れること、機能が投げてもログアウトすることを確かめています。確認画面を返すときは、セッションが残ることを確かめています。
 - `approve-logout.test.ts`：承認されたときに、リダイレクトでも完了の画面でも、機能の Cookie と URI を結果に入れること、機能が投げてもログアウトすることを確かめています。ブラウザがセッションの Cookie を送らないときは、セッションがあるときと同じ種類の結果と Cookie を返し、ストアのセッションに触れないこと、確認が一致しないときは、セッションが残ることを確かめています。
 - `backchannel-logout/feature.test.ts` と `frontchannel-logout/feature.test.ts`：クライアントを記録したセッションの Cookie と、そのクライアントの `id_token_hint` を付けて `/logout` に送ると、そのクライアントの `backchannel_logout_uri` に logout token が POST されること、ログアウトの画面がそのクライアントの `frontchannel_logout_uri` を iframe で開くことを確かめています。どちらも、`sid` が ID Token と同じ値であることを確かめます。
-- `discard-session-for-fresh-login.test.ts`：`prompt=login` と `select_account` で、ログインのステップが今のセッションを捨てることを確かめています。機能が呼ばれないことと、記録が消えることは、このテストでは確かめていません。前者はコードで、後者は 3 つのストアの `delete()` のテストで確かめました。
+- `discard-session-for-fresh-login.test.ts`：`prompt=login` と `select_account` で、ログインのステップが今のセッションを捨てることを確かめています。
+- `endpoints/login/pipeline.test.ts`：`prompt=login` と `select_account` の 2 つで、ログインのパイプライン `submitLogin()` を前のセッションの Cookie を付けて通し、前のセッションを捨てるときに知らせないことを確かめています。前のセッションには、`backchannel_logout_uri` を登録したクライアントを記録しておきます。`features/enabled.ts` の機能の一覧は差し替えず、`session.ended` を持つ機能（Hono の生成元のアプリでは、バックチャネル、フロントチャネル、セッション管理の 3 つ）のフックを `vi.spyOn` で包みます。そのうえで、どのフックも呼ばれないことと、RP へ送る `outboundFetch` が呼ばれないことを確かめます。新しいセッションの Cookie だけを付けて認証を終えること、前のセッションとその記録が消えることも確かめます。
 
 Next.js の `session-end.ts` には、テストを置いていません。
 Hono のファイルと同じ内容なので、Hono のテストが確かめます。

@@ -233,7 +233,8 @@ import { frontchannelLogoutUriOf, isOpenableFrontchannelLogoutUri } from './clie
  * 終えたセッションにログインしたクライアントのうち、`frontchannel_logout_uri` を登録したクライアントの、iframe で開く URI を返す。
  *
  * ログアウトのエンドポイントがセッションを終えた後に、機能の `session.ended` として呼ばれる。
- * セッションにログインしたクライアント（`input.clientIds`）を記録の順に `clientResolver.findClient()` で引き、URI（`frontchannelLogoutUriOf()`）を読む。
+ * セッションにログインしたクライアント（`input.clientIds`）を、渡された並びのまま `clientResolver.findClient()` で引き、URI（`frontchannelLogoutUriOf()`）を読む。
+ * 返す URI もその並びになる。並びは `BrowserSessionStorage.listClients()` が返したもので、決まった順序はない。
  * URI には、登録されたクエリを残したまま、OP の Issuer Identifier を `iss` に、セッションの `sid` を `sid` に足す（`buildFrontChannelLogoutUri()`）。
  * `sid` は、同じセッションで発行した ID Token の `sid` と同じ値である。
  * `iss` と `sid` は、クライアントが登録した `frontchannel_logout_session_required` の値によらず、いつも両方を足す。
@@ -278,8 +279,9 @@ URI を、ログアウトのときにクライアントの登録から読むの�
 `ClientResolver` は、クライアントを一つずつ引く `findClient()` しか持たないので、クライアントごとに呼びます。
 セッションの記録は同じクライアントを一つとして持つので、一つのクライアントの URI は一度だけ返ります。
 URI は `clientIds` の順に並びますが、ストアの `listClients()` はその順を決めていないので、iframe の順も決まっていません。
-上の JSDoc は「記録の順に」引くと書いていますが、`listClients()` は記録した順を返すとは決めていないので、この言い方は契約と食い違います。
-この JSDoc は、まだ直していません。
+実装のときの JSDoc は「記録の順に」引くと書いていて、記録した順を返すとは決めていない `listClients()` の契約と食い違っていました。
+そこで、実装の後に、上のとおり、渡された並びのまま引き、その並びに決まった順序はないと書くように直しました。
+Next.js の `_oidc-provider/features/frontchannel-logout/logout-uris.ts` も、同じように直しました。
 
 見つからないクライアントと、URI を持たないクライアントと、`isOpenableFrontchannelLogoutUri()` に通らない URI は、飛ばして次のクライアントへ進みます。
 エラーを投げずに飛ばすのは、`endBrowserSession()` が、`session.ended` が投げた機能の結果をすべて捨てるからです。

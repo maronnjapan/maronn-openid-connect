@@ -1,7 +1,7 @@
 ---
 title: "ログアウトのプロファイルごとに機能を分ける"
 description: CLI で OP を生成するときに、Session Management、Front-Channel Logout、Back-Channel Logout をどの単位の機能として選ばせ、どの機能を前提にするか。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - OIDC Session Management 1.0 §1

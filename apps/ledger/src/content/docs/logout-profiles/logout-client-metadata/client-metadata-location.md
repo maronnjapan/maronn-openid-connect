@@ -224,7 +224,7 @@ logout token に `sid` を入れるかどうかは、実装方針 [バックチ�
 
 - **案 A（推奨）**：5 つの値を、どれも `RegisteredClient` のメンバーにし、値を使う機能の `config.ts` が足す。動的クライアント登録でも、機能ごとのステップで受け付ける。いまの設定 `rpInitiatedLogoutConfig.postLogoutRedirectUris` と環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` は消し、changeset で知らせる。値の出どころがクライアントの一か所になり、静的なクライアントも動的クライアント登録のクライアントも、同じ関数で読める。メンバーは、どのデータベースでもスキーマを変えずにクライアントと一緒に保存され、機能を外して生成するとメンバーも消える。Conformance の手元の実行（`tests/conformance/scripts/create-op-config.mjs`）は、すでに静的なクライアントに、このメンバーの名前で値を書いている。失うのは互換で、いまの設定や環境変数を使っている利用者は、値をクライアントへ移す必要がある。
 - **案 B**：案 A のメンバーと登録のステップを足したうえで、いまの設定と環境変数も残し、`post_logout_redirect_uris` を両方から読む。いまの利用者は何も変えずに済む。値の出どころが二つになり、両方にあるときにどちらを使うか（足し合わせるか、片方を優先するか）を決めて説明する必要がある。フロントチャネルとバックチャネルの値はクライアントにしかないので、`post_logout_redirect_uris` だけが二か所から読まれる。
-- **案 C**：いまの `post_logout_redirect_uris` と同じに、フロントチャネルとバックチャネルの URI と真偽値も、機能ごとの設定にクライアント ID をキーにして持つ。`RegisteredClient` は変えず、互換も保てる。設定はプロセスのメモリにあり、データベースに保存されないので、動的クライアント登録のクライアントの値を書き込んでも、再起動や別のインスタンスでは消える。そのため、動的クライアント登録では受け付けられず、OIDF Conformance Suite の動的クライアント登録の計画（`client_registration=dynamic_client`）にも対応できない。
+- **案 C**：いまの `post_logout_redirect_uris` と同じに、フロントチャネルとバックチャネルの URI と真偽値も、機能ごとの設定にクライアント ID をキーにして持つ。`RegisteredClient` は変えず、互換も保てる。設定は `globalThis` に置いたプロセスに一つの値で、データベースに保存されない。そのため、データベースに登録したクライアントの値も、起動のたびに別の経路（いまは環境変数）で設定へ渡す必要がある。`packages/live-op` は、いまでもこの設定がプロセスに一つしかないために、ワークスペースごとに値を入れ替えている（`src/workspace.ts`）。動的クライアント登録で受け付けるには、登録のステップがクライアントの記録ではなくこの設定に書き込むことになり、静的なクライアントと同じ関数では読めない。受け付けなければ、OIDF Conformance Suite の動的クライアント登録の計画（`client_registration=dynamic_client`）に対応できない。
 
 ## 確かめ方
 
@@ -243,7 +243,7 @@ OIDF Conformance Suite の 3 つの検査は、どれも静的なクライアン
 
 - `oidcc-frontchannel-rp-initiated-logout`：ログアウトの後に、OP がクライアントの `frontchannel_logout_uri` を iframe で読み込み、登録した `post_logout_redirect_uri` へ戻すことを検査します。OP がクライアントの値を読めていなければ、どちらの要求も届かず、検査は落ちます。
 - `oidcc-backchannel-rp-initiated-logout`：OP がクライアントの `backchannel_logout_uri` へ logout token を送り、登録した `post_logout_redirect_uri` へ戻すことを検査します。
-- `oidcc-rp-initiated-logout-bad-post-logout-redirect-uri`：登録していない `post_logout_redirect_uri` を送り、OP がそこへも登録した戻り先へもリダイレクトせず、エラーの画面か確認の画面を出すことを検査します。登録した値を OP が読めていなくても、リダイレクトしないので、この検査は通ります。登録した値を読めていることは、上の 2 つの検査が確かめます。
+- `oidcc-rp-initiated-logout-bad-post-logout-redirect-uri`：登録していない `post_logout_redirect_uri` を送り、OP がそこへも登録した戻り先へもリダイレクトせず、エラーの画面か確認の画面を出すことを検査します。画面は、スクリーンショットで確かめます。登録した値を OP が読めていなくても、リダイレクトしないので、この検査は通ります。登録した値を読めていることは、上の 2 つの検査が確かめます。
 
 ## 合意
 

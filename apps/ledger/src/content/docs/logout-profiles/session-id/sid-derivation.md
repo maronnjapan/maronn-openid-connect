@@ -1,51 +1,165 @@
 ---
 title: "sid の作り方"
-description: TODO どういうときに、OP の何を決めるケースかを、一文で書く。
+description: ID Token とログアウトの通知に入れる sid の値を、OP がブラウザのセッションからどう作るかを決めるケース。
 status: proposed
 assessment: needs-choice
 specs:
   - OIDC Back-Channel Logout 1.0 §2.1
-focus: [TODO]
+  - RFC 6749 §A.1
+  - RFC 6749 §A
+  - OIDC Back-Channel Logout 1.0 §2.6
+focus: [idtoken]
+conformance:
+  - oidcc-frontchannel-rp-initiated-logout
+  - oidcc-backchannel-rp-initiated-logout
 ---
 
 ## このページを読む目的
 
-TODO: このページを読むと何が分かるかを書く。OP の振る舞いを一つ、なぜそう決めたか（決めたいか）を、仕様の条文から辿るためのページである。
+`sid` の値を、OP がブラウザのセッションからどう作るかを決めるためのページです。
+仕様は `sid` が満たすべき性質を定めていますが、作り方は定めていません。
+4 つの案を比べたので、どれにするかを選んでください。
+選んだ作り方は、親の実装方針 [ID Token に sid を入れる](../) の `sessionIdClaimOf()` の中身になります。
 
 ## 判断してほしいこと
 
-- TODO: どの案にするかを選んでほしい、と問いの形で書く。合意した後は、選んだ案と、残っている判断（あれば）を書く。
+- 「比べた案」の案 A、案 B、案 C、案 D のどれにするか。
+- 案に無い形がよければ、その形。
+
+この問いは、2026-12-15 に会話で問い 4 として尋ねました。
+答えはまだです。
+答えを待つ間は、このケースと、`sessionIdClaimOf()` の中身を実装しません。
+会話で示したのは案 A と案 B で、セッション ID をそのまま使えない理由もそこで伝えました。
+案 C は、その理由を比べるために書いた案で、案 D は、この記録で足した案です。
 
 ## いま見ているところ
 
-TODO: 上の図で色が付いた箱の中の、どの判断を扱うかを書く。親の実装方針のページのどのコードから出てきた検討かを、そのコードが何をするかを一文で説明しながらつなぐ。関わるほかのケースがあれば、何が違うかを書いてリンクする。
+図の「ID Token を発行する」の箱の中の、`sid` の値を作るところです。
+親の実装方針の「sid を計算する関数を共有の session.ts に足す」で示した `sessionIdClaimOf()` から出てきた検討です。
+この関数は、ブラウザのセッション ID を受け取り、`sid` の値を返します。
+ID Token を署名する 3 か所のほか、設計では、ログアウトの側でも同じ関数を呼び、logout token とフロントチャネルの iframe の URI に同じ値を入れます。
+
+どの ID Token に `sid` を入れるかは [ID Token に sid を入れる](../sid-in-id-token/) が、`offline_access` の refresh token の扱いは [offline の refresh token で出す ID Token の sid](../offline-refresh-sid/) が決めます。
+このケースは、入れる値だけを決めます。
+問い 9 のケース [OP のブラウザ状態の置き場所](../../session-management/browser-state-cookie/) で推す案は、ここで作る値を、HttpOnly でない Cookie に入れて check_session_iframe に読ませます。
 
 ## したこと
 
-TODO: OP がすることを書く。合意の前は、提案として書く。
+まだ合意していないので、実装していません。
+次の提案（比べた案の案 A）を載せています。
+
+`sid` は、`sid:` とブラウザのセッション ID をつないだ文字列の SHA-256 を、パディングなしの base64url で表した 43 文字にします。
+セッション ID は `session_id` の Cookie の値で、32 バイトの乱数を base64url で表した文字列です。
+OP は `sid` を保存せず、使うたびにセッション ID から計算します。
+
+- 認可エンドポイントと同意の画面では、そのブラウザのセッション ID（Cookie から読んだもの、またはログインのステップが作ったもの）から計算します。
+- トークンエンドポイントでは、認可コードかオンラインの refresh token に保存したセッション ID から計算します。
+- ログアウトのエンドポイントでは、Cookie から読んだセッション ID から計算します。
+
+同じセッション ID からは同じ値が出るので、ID Token とログアウトの通知の `sid` が揃います。
+ストアの契約（`BrowserSessionStorage`）、SQL のテーブル、KV のレコードは変えません。
 
 ## 根拠
 
-TODO: 何を実装していて、それを実装するために何を決める必要があるかを書く。決めることの一つずつについて、それを定めている条文を下に引く。
+実装するのは、`sessionIdClaimOf()` が、ブラウザのセッション ID から `sid` の値を作ることです。
+これを決めるには、次の 3 つを仕様で確かめる必要がありました。
 
-**なぜこの条文を引くか**：TODO 実装のどの部分を決めるために、OIDC Back-Channel Logout 1.0 §2.1 を読むのかを書く。
+1. `sid` が満たすべき性質
+2. `sid` に使える文字
+3. ID Token を発行するときと、ログアウトを知らせるときで、`sid` が同じでなければならないか
 
-> TODO: OIDC Back-Channel Logout 1.0 §2.1 の条文を、仕様の写しから一字一句そのまま引く。文の途中で切らず、文の全体を引く。
+**なぜこの条文を引くか**：`sid` の定義は、Back-Channel Logout 1.0 §2.1 にあります。
+定義の前の文は、同じ定義が ID Token と logout token の両方に使われることも書いているので、続けて引きます。
+
+> The "sid" (session ID) Claim used in ID Tokens and as a Logout Token
+> parameter has the following definition (which is identical to the
+> corresponding definition in OpenID Connect Front-Channel Logout 1.0
+> [OpenID.FrontChannel]):
+>
+> sid
+>
+> OPTIONAL.  Session ID - String identifier for a Session.  This
+> represents a Session of a User Agent or device for a logged-in
+> End-User at an RP.  Different "sid" values are used to identify
+> distinct sessions at an OP.  The "sid" value need only be unique
+> in the context of a particular issuer.  Its contents are opaque to
+> the RP.  Its syntax is the same as an OAuth 2.0 Client Identifier.
 >
 > — OIDC Back-Channel Logout 1.0 §2.1
 
-**この条文から決まること**：TODO この条文から実装の何が決まり、何が決まらないかを書く。
+**この条文から決まること**：`sid` は、異なるセッションに異なる値を使い、issuer の中で一意であればよく、中身は RP にとって意味を持ちません（opaque）。
+中身が RP にとって意味を持たないので、OP はどんな方法で値を作ってもよく、条文は作り方を決めていません。
+セッション ID をそのまま使うことも、条文は禁じていません。
+セッション ID をそのまま使えないのは、この OP の作りによります。
+`session_id` の Cookie の値を持つリクエストには、OP のセッション resolver がそのセッションを返し、SSO で認可コードが発行されるからです。
+4 つの案は、どれも、異なるセッションに異なる値を使い、issuer の中で一意になります。
 
-TODO: 引いた条文を合わせて読むと、どこに選ぶ余地が残るかを書く。
+**なぜこの条文を引くか**：`sid` の構文は、OAuth 2.0 のクライアント識別子と同じとされています。
+クライアント識別子の構文は、RFC 6749 の付録 A.1 が定めています。
+
+> The "client_id" element is defined in Section 2.3.1:
+>
+>   client-id     = *VSCHAR
+>
+> — RFC 6749 §A.1
+
+**この条文から決まること**：クライアント識別子は、`VSCHAR` の文字を 0 個以上並べたものです。
+そのため、`sid` に使える文字は `VSCHAR` に限られます。
+
+**なぜこの条文を引くか**：`VSCHAR` の定義は、付録 A の冒頭に並ぶ共通の定義の最初にあります。
+`sid` に関わるのは `VSCHAR` だけなので、その定義までを引きます。
+
+> Some of the definitions that follow use these common definitions:
+>
+>   VSCHAR     = %x20-7E
+>
+> — RFC 6749 §A
+
+**この条文から決まること**：`VSCHAR` は `%x20-7E`、つまり空白から `~` までの ASCII の文字です。
+base64url の文字（英大文字、英小文字、数字、`-`、`_`）は、どれもこの範囲に入ります。
+案 A の値も、案 B で乱数を base64url で表した値も、案 C のセッション ID も、この構文を満たします。
+
+**なぜこの条文を引くか**：ID Token の `sid` とログアウトの通知の `sid` が同じでなければならないかは、通知を受けた RP が何をするかで決まります。
+Back-Channel Logout 1.0 §2.6 は、RP が logout token を検証する手順を並べています。
+その 11 番目が `sid` を扱い、手順の後の段落が、検証に失敗したときの扱いを書いているので、続けて引きます。
+
+> 11.  Optionally verify that any "sid" Logout Token Claim matches the
+>      "sid" Claim in an ID Token issued for the current session or a
+>      recent session of this RP with the OP.
+>
+> If any of the validation steps fails, reject the Logout Token and
+> return an HTTP 400 Bad Request error.  Otherwise, proceed to perform
+> the logout actions.
+>
+> — OIDC Back-Channel Logout 1.0 §2.6
+
+**この条文から決まること**：RP は、logout token の `sid` が、いまのセッションか最近のセッションで発行された ID Token の `sid` と合うかを確かめてよいとされています。
+確かめた RP は、合わなければ logout token を拒否し、400 を返して、ログアウトをしません。
+そのため、OP は、ID Token を発行したときと、後でログアウトを知らせるときに、同じセッションから同じ `sid` を出す必要があります。
+案 A は同じセッション ID から毎回計算し、案 B は保存した値を読むので、どちらも同じ値になります。
+
+引いた条文を合わせて読むと、`sid` の性質、文字、ID Token と通知で同じ値にすることは決まりますが、値の作り方には選ぶ余地が残ります。
+選ぶときに比べるのは、セッション ID を外へ出さないこと、保存の形を変えないこと、RP どうしが `sid` を突き合わせられることの 3 つです。
 
 ## 比べた案
 
-- **案 A（推奨）**：TODO
-- **案 B**：TODO
+- **案 A（推奨）**：`sid` を、`sid:` とセッション ID をつないだ文字列の SHA-256 から作る。保存せず、使うたびに計算する。ストアの契約、SQL のテーブル、KV のレコードを変えずに、認可エンドポイント、トークンエンドポイント、ログアウトのエンドポイントのどこでも同じ値を出せる。セッション ID は 32 バイトの乱数なので、`sid` から元のセッション ID を探すことはできず、`sid` が ID Token や通知で RP に渡っても、セッションは渡らない。利用者が自分で書いたストアにも、セッション ID さえあれば手を入れずに済む。失うものは 2 つある。1 つは、`sid` がセッション ID に縛られることで、計算式を後の版で変えると、版をまたいだセッションでは、ログアウトの通知の `sid` が前に発行した ID Token の `sid` と合わなくなる。もう 1 つは、同じセッションでログインしたどの RP にも同じ `sid` が渡るので、RP どうしが値を突き合わせれば、同じブラウザのセッションだと分かることである（これは案 B も同じ）。サーバーの鍵を使う HMAC にする形も考えられるが、元が 32 バイトの乱数なので鍵を足しても守れるものは増えず、鍵の設定と配布が増えるだけなので採らない。
+- **案 B**：ログインしたときに乱数の `sid` を作り、セッションと一緒に保存する。`sid` がセッション ID から独立し、計算式に縛られない。その代わり、`BrowserSessionInfo` に `sid` を足し、SQL では `browser_sessions` に列を足し、KV では `BrowserSessionRecord` を変える。SQL のスキーマは `CREATE TABLE IF NOT EXISTS` で作るので、すでにあるデータベースには列が足されず、利用者が自分で列を足すことになる。ストアを自分で実装している利用者も、新しいメンバーを保存し直す必要がある。セッションを作る場所（ログインの `establishBrowserSession()`、CIBA とデバイス認可グラントのログインで `browserSessionStore.set()` を呼ぶ 2 か所）のすべてで `sid` を作る。トークンエンドポイントは認可コードや refresh token に保存したセッション ID しか持たないので、`sid` を得るためにセッションを読むか、認可コードにも `sid` を保存することになる。
+- **案 C**：セッション ID を、そのまま `sid` にする。計算も保存の変更も要らない。その代わり、ブラウザのセッションそのものを外へ出すことになる。セッション ID を持つリクエストには、OP が SSO で認可コードを発行する。ID Token は RP に渡り、インプリシットフローとハイブリッドフローでは URL のフラグメントや `form_post` の本文で運ばれ、`GET /logout` の `id_token_hint` としてクエリ文字列に入る。フロントチャネルでは iframe の URI に入り、問い 9 で推す案では HttpOnly でない Cookie にも入る。そのどこかから漏れれば、そのセッションを乗っ取られる。
+- **案 D**：`sid` を、セッション ID とクライアント ID をつないだ文字列の SHA-256 から作り、RP ごとに違う値にする。案 A の得るものに加えて、RP どうしが `sid` を突き合わせても、同じセッションだと分からない。ログアウトの側は、セッションに記録したクライアントごとに値を計算すればよい。その代わり、問い 9 で推す案のように、ブラウザに一つの値を置いて check_session_iframe に読ませる用途には、`sid` をそのまま使えず、別の値を作ることになる。計算する場所のすべてで、クライアント ID を渡す必要もある。
 
 ## 確かめ方
 
-TODO: 振る舞いを確かめるテストと、OIDF Conformance Suite の検査を書く。テストごとに、何を確かめるかを書く。
+テストは、どれもまだありません。
+案 A のときは、次のテストを書く計画です。
+
+- `apps/hono/src/oidc-provider/session.test.ts`（新しいファイル）：`sessionIdClaimOf()` について、同じセッション ID から 2 回計算すると同じ値になること、異なるセッション ID からは異なる値になること、値がセッション ID と違い、base64url の文字だけの 43 文字であることを確かめます。値が、テストの中で別に計算した `sid:` とセッション ID の SHA-256 の base64url と一致することも確かめます。
+
+OIDF Conformance Suite の 2 つの検査は、ID Token の `sid` と、ログアウトのときに OP が送る `sid` を照らします。
+ID Token は認可やトークンのリクエストのときに、通知はログアウトのリクエストのときに作られるので、作り方がどちらでも同じ値を出せているかを確かめられます。
+
+- `oidcc-frontchannel-rp-initiated-logout`：OP が開いた RP の `frontchannel_logout_uri` の `sid` パラメータが、最後に受け取った ID Token の `sid` と同じであることを検査します。
+- `oidcc-backchannel-rp-initiated-logout`：OP が送った logout token に `sid` があれば、最後に受け取った ID Token の `sid` と同じであることを検査します。
 
 ## 合意
 
@@ -53,4 +167,4 @@ TODO: 振る舞いを確かめるテストと、OIDF Conformance Suite の検査
 
 ## 経緯
 
-- TODO: この記録を足した PR と、そこでしたことを書く。
+- この対応の PR で、記録を足した。

@@ -1,69 +1,241 @@
 ---
 title: "ログアウトリクエストの送り方"
-description: TODO どういうときに、OP の何を決めるケースかを、一文で書く。
+description: ログアウトのエンドポイントでセッションを終えた OP が、ログアウトトークンを各クライアントの backchannel_logout_uri へどう送り、届かないときや宛先が内部のアドレスのときにどうするかを決めるケース。
 status: proposed
 assessment: needs-choice
 specs:
-  - OIDC Back-Channel Logout 1.0 §2.3
   - OIDC Back-Channel Logout 1.0 §2.5
+  - OIDC Back-Channel Logout 1.0 §2.3
+  - OIDC RP-Initiated Logout 1.0 §3
   - OIDC Back-Channel Logout 1.0 §2.8
-focus: [TODO]
+  - OIDC Back-Channel Logout 1.0 §2.2
+  - OIDC Back-Channel Logout 1.0 §1
+focus: [backchannel]
+conformance:
+  - oidcc-backchannel-rp-initiated-logout
 ---
 
 ## このページを読む目的
 
-TODO: このページを読むと何が分かるかを書く。OP の振る舞いを一つ、なぜそう決めたか（決めたいか）を、仕様の条文から辿るためのページである。
+ログアウトトークンを RP へ送るときの振る舞いを選ぶためのページです。
+送る形（POST と本文）は仕様が決めていますが、並べて送るか、どれだけ待つか、届かないときにどうするか、どの宛先なら送るかは、OP に任されています。
+5 つの案を比べたので、どれにするかを選んでください。
+送るトークンの中身は、前の 2 つのケース [ログアウトトークンの claim と署名](../logout-token-claims/) と [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) で決めます。
 
 ## 判断してほしいこと
 
-- TODO: どの案にするかを選んでほしい、と問いの形で書く。合意した後は、選んだ案と、残っている判断（あれば）を書く。
+- 「比べた案」の案 A から案 E のどれにするか。案 B から案 E は、案 A の一つの点だけを変えた案なので、組み合わせて選んでも構いません。
+- 1 件ごとに待つ時間を 5 秒にすることでよいか。ほかの秒数がよければ、その秒数。
+- 案に無い形がよければ、その形。
+
+2026-12-15 に、会話で問い 7 として尋ねました。
+問い 7 は、前のケース [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) と合わせて一つの問いにしています。
+答えはまだです。
+答えを待つ間は、このケースと、送る処理（親の実装方針の `sendLogoutRequest()` と `notifyBackchannelLogout()`）を実装しません。
 
 ## いま見ているところ
 
-TODO: 上の図で色が付いた箱の中の、どの判断を扱うかを書く。親の実装方針のページのどのコードから出てきた検討かを、そのコードが何をするかを一文で説明しながらつなぐ。関わるほかのケースがあれば、何が違うかを書いてリンクする。
+図の「RP の backchannel_logout_uri へ logout token を POST する」の箱です。
+[親の実装方針](../) の「ログアウトリクエストを送る」で示す `sendLogoutRequest()` と、それを機能の `session.ended` から呼ぶ `notifyBackchannelLogout()` から出てきた検討です。
+`sendLogoutRequest()` は、ログアウトトークンを一つの URI へ POST し、成功したかを返します。
+`notifyBackchannelLogout()` は、終えたセッションのクライアントごとにトークンを作り、`sendLogoutRequest()` で送ります。
+
+手前の「セッションを終える」の箱から、どの場面でこの処理が呼ばれるかは、[ログアウトを知らせる場面](../../logged-in-clients/notification-trigger/) で選びます。
+宛先の `backchannel_logout_uri` を登録のときにどう確かめるかは、[登録するログアウトの URI を確かめる](../../logout-client-metadata/logout-uri-validation/) で決めます。
+このケースは、送るときの宛先の確かめ方を決めます。
 
 ## したこと
 
-TODO: OP がすることを書く。合意の前は、提案として書く。
+まだ合意していないので、実装していません。
+次の提案（比べた案の案 A）を載せています。
+
+ログアウトのエンドポイントがセッションを終えると、機能の `session.ended` から `notifyBackchannelLogout()` が呼ばれます。
+この関数は、セッションに記録したクライアントのうち、`backchannel_logout_uri` を登録したクライアントのそれぞれへ、ログアウトトークンを一つずつ、並べて送ります。
+送る前に、URI を次の規則で確かめます。
+規則は、クライアントの `jwks_uri` から鍵を取るときに core の `validateClientJwksUri()` が使う規則と同じです。
+
+- スキームが `https` であること
+- userinfo とフラグメントを含まないこと
+- ホストが `localhost` やその下の名前でなく、ループバック、私設、リンクローカルの IP アドレスのリテラルでもないこと
+
+規則に合わない URI には送らず、ホストと理由だけをログに書きます。
+設定の `allowInsecureClientJwksUri` が `true` の開発用の OP では、`jwks_uri` と同じく、`http` と、`localhost` や私設のアドレスにも送ります。
+ホストの名前が DNS でどのアドレスに解決されるかは、`jwks_uri` と同じく確かめません。
+その確認が要る環境では、`jwks_uri` と同じく、`outboundFetch` に egress プロキシを通る fetch を渡します。
+
+1 件の送信は、次のようにします。
+
+- `POST` で、`Content-Type: application/x-www-form-urlencoded` の本文 `logout_token=<トークン>` を送ります。本文には、ほかの値を入れません。
+- リダイレクトには従いません（`redirect: 'manual'`）。3xx の応答は失敗として扱います。
+- 5 秒で打ち切ります（`AbortSignal.timeout()`）。秒数は設定の `backchannelLogoutConfig.requestTimeoutMs` で変えられ、既定が 5000 ミリ秒です。
+- 応答の本文は読まずに捨てます。
+- 200 と 204 を成功とし、それ以外の応答、打ち切り、接続の失敗は、失敗として扱います。失敗は、ホストと、状態コードかエラーの名前だけをログに書きます。トークンと URI の全体は書きません。
+- 失敗しても送り直しません。
+
+ログアウトのエンドポイントは、すべての送信が終わるか打ち切られるまで待ってから、`post_logout_redirect_uri` へのリダイレクトか、ログアウトした画面を返します。
+送信が失敗しても、セッションはすでに消えているので、ログアウトはそのまま終わり、エンドユーザーにエラーは見せません。
+並べて送るので、待つ時間は、遅い RP がいくつあっても、およそ 1 件分の 5 秒までです。
+
+OIDF Conformance Suite を手元と CI で走らせるときの `backchannel_logout_uri` は、`https://conformance-nginx:8443/test/a/<alias>/backchannel_logout` です（`tests/conformance/scripts/create-op-config.mjs`）。
+`https` で、ホストは IP アドレスのリテラルでも `localhost` でもないので、この規則に合います。
 
 ## 根拠
 
-TODO: 何を実装していて、それを実装するために何を決める必要があるかを書く。決めることの一つずつについて、それを定めている条文を下に引く。
+実装しているのは、ログアウトトークンを各クライアントへ送る `notifyBackchannelLogout()` と `sendLogoutRequest()` です。
+これを決めるには、仕様で 6 つのことを確かめる必要がありました。
+送る形、並べて送るか、応答を返す前に待つか、成功と失敗の見分け方、送り直すか、どの宛先なら送るかです。
 
-**なぜこの条文を引くか**：TODO 実装のどの部分を決めるために、OIDC Back-Channel Logout 1.0 §2.3 を読むのかを書く。
+**なぜこの条文を引くか**：ログアウトトークンを送る形を定めるのは、Back-Channel Logout 1.0 §2.5 です。
+§2.5 の最初の 2 つの段落が、方法と本文を書いています。
 
-> TODO: OIDC Back-Channel Logout 1.0 §2.3 の条文を、仕様の写しから一字一句そのまま引く。文の途中で切らず、文の全体を引く。
+> The OP uses an HTTP POST to the registered back-channel logout URI to
+> trigger the logout actions by the RP.  The POST body uses the
+> "application/x-www-form-urlencoded" encoding and must include a
+> "logout_token" parameter containing a Logout Token from the OP for
+> the RP identifying the End-User to be logged out.
 >
-> — OIDC Back-Channel Logout 1.0 §2.3
-
-**この条文から決まること**：TODO この条文から実装の何が決まり、何が決まらないかを書く。
-
-**なぜこの条文を引くか**：TODO 実装のどの部分を決めるために、OIDC Back-Channel Logout 1.0 §2.5 を読むのかを書く。
-
-> TODO: OIDC Back-Channel Logout 1.0 §2.5 の条文を、仕様の写しから一字一句そのまま引く。文の途中で切らず、文の全体を引く。
+> The POST body MAY contain other values in addition to "logout_token".
+> Values that are not understood by the implementation MUST be ignored.
 >
 > — OIDC Back-Channel Logout 1.0 §2.5
 
-**この条文から決まること**：TODO この条文から実装の何が決まり、何が決まらないかを書く。
+**この条文から決まること**：OP は、登録された URI へ HTTP の POST で送り、本文は `application/x-www-form-urlencoded` で、`logout_token` にログアウトトークンを入れます。
+ほかの値を入れてもよい（MAY）とされていますが、OP が入れる値は無いので、`logout_token` だけを送ります。
+登録された URI へ送るので、URI にクエリがあれば、そのまま残ります。
+送るタイミング、並べるか、待つ時間は、この条文では決まりません。
 
-**なぜこの条文を引くか**：TODO 実装のどの部分を決めるために、OIDC Back-Channel Logout 1.0 §2.8 を読むのかを書く。
+**なぜこの条文を引くか**：複数の RP へどう送るかは、ログインした RP を覚えることを書いた §2.3 の最後の文にあります。
 
-> TODO: OIDC Back-Channel Logout 1.0 §2.8 の条文を、仕様の写しから一字一句そのまま引く。文の途中で切らず、文の全体を引く。
+> OPs are encouraged to send
+> logout requests to them in parallel.
+>
+> — OIDC Back-Channel Logout 1.0 §2.3
+
+**この条文から決まること**：並べて送ることが勧められています。
+強さの語は付いていないので、1 件ずつ送ることも条文には反しません。
+1 件ずつ送ると、遅い RP の数だけ待つ時間が延びるので、案 A は並べて送ります。
+
+**なぜこの条文を引くか**：送り終えるまで応答を待つかは、ログアウトのエンドポイントを定める RP-Initiated Logout 1.0 の §3 の最後の文が決めています。
+
+> The post-logout
+> redirection is performed after the OP has finished notifying the RPs
+> that logged in with the OP for that End-User that they are to log out
+> the End-User.
+>
+> — OIDC RP-Initiated Logout 1.0 §3
+
+**この条文から決まること**：`post_logout_redirect_uri` へ戻すのは、RP に知らせ終えた後です。
+そのため、OP は送信が終わるまで、リダイレクトの応答を返せません。
+応答しない RP を待ち続けると、エンドユーザーのログアウトも終わらないので、1 件ごとに待つ時間の上限が要ります。
+上限の長さは、どの条文も決めていません。
+案 A の 5 秒は、`request_uri` を取るときの core の既定と、`jwks_uri` を取るときの OP の設定の既定（どちらも 3 秒）より少し長く、エンドユーザーが待てる長さとして選んだ値です。
+
+**なぜこの条文を引くか**：送信が成功したかを、RP の応答のどの状態コードで見分けるかは、RP の応答を定める §2.8 にあります。
+
+> If the logout succeeded, the RP MUST respond with HTTP 200 OK.
+> However, note that some Web frameworks will substitute an HTTP 204 No
+> Content response for an HTTP 200 OK when the HTTP body is empty.
+> Therefore, OPs should be prepared to also process an HTTP 204 No
+> Content response as a successful response.
+>
+> If the logout request was invalid or the logout failed, the RP MUST
+> respond with HTTP 400 Bad Request.
 >
 > — OIDC Back-Channel Logout 1.0 §2.8
 
-**この条文から決まること**：TODO この条文から実装の何が決まり、何が決まらないかを書く。
+**この条文から決まること**：成功した RP は 200 を返し（MUST）、OP は 204 も成功として扱えるようにしておきます。
+失敗した RP は 400 を返します（MUST）。
+そこで、200 と 204 を成功とし、ほかの応答を失敗とします。
+失敗したときに OP が何をするか、ログアウトを続けるか止めるかは、書かれていません。
+案 A は、失敗をログに書き、ログアウトを続けます。
 
-TODO: 引いた条文を合わせて読むと、どこに選ぶ余地が残るかを書く。
+**なぜこの条文を引くか**：届かなかった送信を送り直すかは、§2.5 の最後の段落が書いています。
+
+> The OP should not retransmit a Back-Channel Logout Request unless the
+> OP suspects that previous transmissions may have failed due to
+> potentially recoverable errors (such as network outage or temporary
+> service interruption at either the OP or RP).  In this case, the OP
+> SHOULD delay retransmission for an appropriate amount of time to
+> avoid overwhelming the RP.  In all other cases, the OP SHOULD NOT
+> retransmit a Back-Channel Logout Request.  (Note that this is the
+> same retransmission logic as specified in Push-Based Security Event
+> Token (SET) Delivery Using HTTP [RFC8935].)
+>
+> — OIDC Back-Channel Logout 1.0 §2.5
+
+**この条文から決まること**：送り直してよいのは、ネットワークの障害など、回復しうる理由で届かなかったと考えられるときだけで、そのときも時間を空けるべきです（SHOULD）。
+それ以外は、送り直すべきではありません（SHOULD NOT）。
+送り直さないことは、どの場合も条文に反しません。
+送り直すなら、時間を空けて後で送る仕組みが要ります。
+
+**なぜこの条文を引くか**：どの宛先なら送るかを考えるために、まず、RP が登録する `backchannel_logout_uri` のスキームについて、§2.2 の説明を引きます。
+
+> backchannel_logout_uri
+> OPTIONAL.  RP URL that will cause the RP to log itself out when
+> sent a Logout Token by the OP.  This URL SHOULD use the "https"
+> scheme and MAY contain port, path, and query parameter components;
+> however, it MAY use the "http" scheme, provided that the Client
+> Type is "confidential", as defined in Section 2.1 of OAuth 2.0
+> [RFC6749], and provided the OP allows the use of "http" RP URIs.
+>
+> — OIDC Back-Channel Logout 1.0 §2.2
+
+**この条文から決まること**：URI は `https` であるべきです（SHOULD）。
+`http` を使ってよい（MAY）のは、機密クライアントで、しかも OP が `http` を許すときだけです。
+OP が `http` を許すかは OP が選べるので、`https` だけに送ることも条文に合います。
+ホストがどのアドレスかについては、書かれていません。
+
+**なぜこの条文を引くか**：ホストのアドレスを制限してよいかを考えるために、バックチャネルの制約を書いた §1 の段落を引きます。
+
+> Another significant limitation of back-channel logout is that the
+> RP's back-channel logout URI must be reachable from all the OPs used.
+> This means, for instance, that the RP cannot be behind a firewall or
+> NAT when used with public OPs.
+>
+> — OIDC Back-Channel Logout 1.0 §1
+
+**この条文から決まること**：RP の URI は、使うすべての OP から届く場所になければならず、公開された OP と組むなら、RP をファイアウォールや NAT の後ろに置けません。
+公開された OP にとって、私設のアドレスの RP は、もともと届く宛先ではありません。
+一方で、OP が POST を送る先はクライアントが登録した値です。
+動的クライアント登録は、生成したままの設定では、初期アクセストークンを求めずに誰でも登録できます。
+宛先を制限しないと、OP が、OP と同じ内部のネットワークにあるサービスへ POST を送る道具になります。
+この OP は、`jwks_uri` で同じ危険を防ぐために、宛先を `https` の公開されたホストに限っています（設定 `allowInsecureClientJwksUri` の説明）。
+案 A は、`backchannel_logout_uri` にも同じ規則を当てます。
+その代わり、OP と同じ内部のネットワークにある RP には、開発用の設定を有効にしない限り知らせられません。
+
+引いた条文を合わせて読むと、POST で `logout_token` を送ることと、200 と 204 を成功とすることは、仕様が決めています。
+並べて送るか、待つ時間の上限、失敗したときにログアウトを続けるか、送り直すか、`http` と内部のアドレスに送るかには、選ぶ余地が残ります。
 
 ## 比べた案
 
-- **案 A（推奨）**：TODO
-- **案 B**：TODO
+- **案 A（推奨）**：並べて送り、1 件ごとに 5 秒で打ち切り、すべてが終わってから応答を返す。失敗はホストと理由だけをログに書き、ログアウトを続け、送り直さない。宛先は `jwks_uri` と同じ規則で、`https` の公開されたホストだけにする（開発用の `allowInsecureClientJwksUri` が `true` なら、`http` と内部のアドレスにも送る）。得るものは、遅い RP や落ちている RP があっても、エンドユーザーのログアウトが 5 秒ほどで終わることと、`post_logout_redirect_uri` へ戻すのが知らせ終えた後になることである。動的クライアント登録で登録された URI を使って、OP から内部のネットワークへ POST を送らせることもできない。失うものは、一時的に落ちていた RP には、ログアウトが伝わらないままになることと、OP と同じ内部のネットワークにある RP へ知らせるには、`jwks_uri` の制限も一緒に外す開発用の設定を有効にするしかないことである。
+- **案 B**：送信を待たずに、すぐにリダイレクトかログアウトした画面を返し、送信は応答の後に続ける（ほかは案 A と同じ）。得るものは、エンドユーザーが RP の応答を待たないことである。失うものは、RP に知らせ終える前に `post_logout_redirect_uri` へ戻すことになり、RP-Initiated Logout 1.0 の順序と食い違うことである。Cloudflare Workers では、応答の後も処理を続けさせるには `waitUntil` のような仕組みが要るが、この OP のコードはその仕組みを使っていない。
+- **案 C**：回復しうる理由（打ち切り、接続の失敗、5xx の応答）で失敗した送信を、時間を空けて送り直す（ほかは案 A と同じ）。得るものは、一時的に落ちていた RP にも、後でログアウトが伝わることである。失うものは、送り直すトークンと宛先を、応答を返した後も覚えて送る仕組み（保存先と、時間が来たら動く処理）が要ることである。この OP には、その仕組みが無い。
+- **案 D**：宛先の規則を仕様が許す範囲まで広げ、機密クライアントの `http` の URI にも送り、ホストのアドレスを制限しない（ほかは案 A と同じ）。得るものは、OP と同じ内部のネットワークにある RP にも、設定を変えずに知らせられることである。失うものは、動的クライアント登録でクライアントを登録できる人が、OP から内部のサービスへ POST を送らせられることである。`http` では、ログアウトトークンが暗号化されずに流れる。
+- **案 E**：送信が一つでも失敗したら、ログアウトした画面の代わりにエラーの画面を出す（セッションは消す。ほかは案 A と同じ）。得るものは、エンドユーザーが、RP にログアウトが伝わらなかったことを知れることである。失うものは、エンドユーザーには直す手段が無いのにエラーを見せることと、`post_logout_redirect_uri` へ戻れなくなることである。
 
 ## 確かめ方
 
-TODO: 振る舞いを確かめるテストと、OIDF Conformance Suite の検査を書く。テストごとに、何を確かめるかを書く。
+まだ実装していないので、OP のテストはありません。
+案 A で実装するときは、`apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts` に次のテストを書く予定です。
+fetch は、`outboundFetch` に渡したスタブで置き換えます。
+
+- `sendLogoutRequest()` が、`POST`、`Content-Type: application/x-www-form-urlencoded`、本文 `logout_token=<トークン>`、`redirect: 'manual'`、打ち切りの `signal` を付けて送ることを確かめる。
+- 200 と 204 の応答で `true` を、400、302、500 の応答で `false` を返すことを確かめる。
+- 打ち切りと接続の失敗で、投げずに `false` を返すことを確かめる。
+- 失敗したときのログに、ホストが入り、ログアウトトークンが入らないことを確かめる。
+- `http` の URI、`localhost`、`127.0.0.1`、`10.0.0.1` のような私設のアドレス、userinfo を含む URI には、fetch を呼ばずに `false` を返すことを確かめる。`allowInsecureClientJwksUri` が `true` なら、`http` と `localhost` にも送ることを確かめる。
+- `notifyBackchannelLogout()` が、`backchannel_logout_uri` を登録したクライアントへ 1 件ずつ送り、登録していないクライアントと見つからないクライアントには送らないことを確かめる。
+- 2 つのクライアントへの送信が、どちらかが終わる前に両方とも始まること（並べて送ること）を確かめる。
+- 1 件が失敗しても、ほかのクライアントへ送り、関数が投げないことを確かめる。
+
+experimental の `packages/experimental/src/backchannel-logout/logout-token.test.ts` には、いまも、`buildLogoutRequestBody()` がトークンを `logout_token` に入れること（`should put the token into the logout_token form parameter`）と、`isSuccessfulLogoutResponse()` が 200 と 204 を成功とし、ほかを失敗とすること（`should take 200 and 204 as success and anything else as failure`）を確かめるテストがあります。
+
+OIDF Conformance Suite の `oidcc-backchannel-rp-initiated-logout` は、Suite の `backchannel_logout_uri` に届いたリクエストの本文から `logout_token` を取り出し（`ExtractLogoutTokenFromBackchannelLogoutRequest`）、本文に `logout_token` のほかの値があれば警告します（`CheckForUnexpectedParametersInBackchannelLogoutRequest`）。
+Suite は、`Cache-Control: no-store` を付けた 200 を返します。
+バックチャネルのリクエストと `post_logout_redirect_uri` へのリダイレクトは、どちらが先に届いても、両方が届くのを待ってから検査し、その後の `prompt=none` の認可リクエストにエラーが返ることを確かめます。
+打ち切り、失敗、送り直し、宛先の規則は検査しないので、Suite は案 A から案 E を見分けません。
+この対応の実装を、まだ Suite で走らせてはいません。
 
 ## 合意
 
@@ -71,4 +243,4 @@ TODO: 振る舞いを確かめるテストと、OIDF Conformance Suite の検査
 
 ## 経緯
 
-- TODO: この記録を足した PR と、そこでしたことを書く。
+- この対応の PR で、記録を足した。

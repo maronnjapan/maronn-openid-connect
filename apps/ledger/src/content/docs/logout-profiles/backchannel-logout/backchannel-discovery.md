@@ -1,12 +1,18 @@
 ---
 title: "バックチャネルの discovery の値"
 description: backchannel-logout の機能を有効にした OP が、ディスカバリの文書で、バックチャネルのログアウトに対応することと sid を渡せることを、どの値で知らせるかを決めるケース。
-status: proposed
+status: implemented
 assessment: spec-defined
 specs:
   - OIDC Back-Channel Logout 1.0 §2.1
   - OIDC Discovery 1.0 §3
-focus: [discovery]
+focus: [ discovery ]
+tests:
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should advertise back-channel logout with sid, and add sid to the claims of the provider'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should have the provider identify the browser sessions to the clients'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should be the backchannel-logout feature, with discovery and the session hooks only'
+  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryApp › should answer the metadata of the provider and its enabled features on the configured issuer'
+  - 'apps/hono/src/oidc-provider/features/feature.test.ts › discoveryOf › should merge an array member into the advertised array, each value once in order'
 conformance:
   - oidcc-backchannel-logout-discovery-endpoint-verification
 ---
@@ -18,8 +24,7 @@ RP は、ここで載せる値を読んで、この OP がバックチャネル�
 
 ## 判断してほしいこと
 
-このケースは、仕様どおりと見立てたので、合意を待たずに実装します。
-まだ実装していません。
+このケースは、仕様どおりと見立てたので、合意を待たずに実装しました。
 次の点を確かめてください。
 
 - 機能を有効にした OP が、`backchannel_logout_supported` と `backchannel_logout_session_supported` を、どちらも `true` で載せることでよいか。
@@ -27,10 +32,14 @@ RP は、ここで載せる値を読んで、この OP がバックチャネル�
 - 機能を有効にしない OP では、どの値も載せず、文書を今のままにすることでよいか。
 - これらについて、仕様が決めていて選ぶ余地がない、という見立てでよいか。
 
+`backchannel_logout_session_supported` を `true` にした OP の ID Token のうち、`sid` が入るのは、ブラウザのセッションから発行する ID Token だけです。
+CIBA、デバイス認可グラント、`offline_access` の refresh token で出し直す ID Token には入りません。
+どの ID Token に `sid` を入れるかは、[ID Token に sid を入れる](../../session-id/sid-in-id-token/) と [offline の refresh token で出す ID Token の sid](../../session-id/offline-refresh-sid/) が決めているので、そちらで確かめてください。
+
 ## いま見ているところ
 
 図の「ディスカバリで、ログアウトの方式を知らせる」の箱です。
-[親の実装方針](../) の「機能の定義を置く」で示す、`backchannel-logout` の `feature.ts` の `discovery` から出てきた検討です。
+[親の実装方針](../) の「機能の定義を置いた」で示す、`backchannel-logout` の `feature.ts` の `discovery` から出てきた検討です。
 ディスカバリのエンドポイントは、有効な機能の `discovery` が返す項目を、`discoveryOf()` で OP の項目に重ねて返します。
 配列の項目（`claims_supported`）は、重複を除いてつなぎ、ほかの項目は機能の値で置き換えます。
 
@@ -39,10 +48,7 @@ RP は、ここで載せる値を読んで、この OP がバックチャネル�
 
 ## したこと
 
-まだ実装していません。
-次のことをする計画です。
-
-`backchannel-logout` の機能を有効にした OP は、ディスカバリの文書に次の値を載せます。
+`backchannel-logout` の機能を有効にした OP は、ディスカバリの文書に次の値を載せるようになりました。
 
 - `backchannel_logout_supported`：`true`
 - `backchannel_logout_session_supported`：`true`
@@ -51,14 +57,14 @@ RP は、ここで載せる値を読んで、この OP がバックチャネル�
 機能を有効にしない OP には、機能のディレクトリが生成されないので、どの値も載りません。
 RFC 8414 のメタデータのエンドポイント（`oauth-authorization-server-metadata` の機能）も、同じ文書を返すので、同じ値が載ります。
 
-`backchannel_logout_session_supported` を `true` にできるのは、2 つの計画がそろうからです。
-1 つは、この機能が `session.identifiesSessions` を `true` にし、[ID Token に sid を入れる](../../session-id/) の計画で、ブラウザのセッションから発行する ID Token に `sid` が入ることです。
-もう 1 つは、[ログアウトトークンの claim と署名](../logout-token-claims/) と [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) で、ログアウトトークンに `sid` を入れられることです。
-`sid` をどのクライアントに入れるかは問い 7 で選びますが、どの案でも、OP は `sid` を入れられるので、この値は変わりません。
+`backchannel_logout_session_supported` を `true` にできるのは、2 つの実装がそろうからです。
+1 つは、この機能が `session.identifiesSessions` を `true` にし、[ID Token に sid を入れる](../../session-id/) の実装で、ブラウザのセッションから発行する ID Token に `sid` が入ることです。
+もう 1 つは、[ログアウトトークンの claim と署名](../logout-token-claims/) と [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) で、ログアウトトークンに `sid` を入れることです。
+後のケースで人が選んだ案 A のとおり、OP はどのクライアントへのログアウトトークンにも `sid` を入れます。
 
 ## 根拠
 
-実装しているのは、`backchannel-logout` の機能の `feature.ts` の `discovery` が返す項目です。
+実装したのは、`backchannel-logout` の機能の `feature.ts` の `discovery` が返す項目です。
 これを決めるには、仕様で 3 つのことを確かめる必要がありました。
 バックチャネルへの対応を示す値、`sid` を渡せることを示す値、`sid` を `claims_supported` に載せるかです。
 
@@ -121,23 +127,26 @@ SHOULD に従う形は、実際の振る舞いに合う値を載せることの�
 
 ## 確かめ方
 
-まだ実装していないので、テストはありません。
-実装するときは、次のテストを書く予定です。
+先頭の `tests` 欄に挙げたテストで確かめています。
+Next.js の雛形の `apps/nextjs/src/app/_oidc-provider/features/backchannel-logout/feature.ts` は Hono と同じ内容で、テストは Hono の側にだけあります。
 
-- `apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts`：`discoveryOf([backchannelLogout], ...)` が `backchannel_logout_supported: true`、`backchannel_logout_session_supported: true`、`claims_supported: ['sid']` を返すことと、機能の `session.identifiesSessions` が `true` であることを確かめる。
-- 同じファイルで、OP がもともと載せる `claims_supported` と重ねたときに、もとの claim を残したまま `sid` が足されることを確かめる。
-- Next.js の雛形の `apps/nextjs/src/app/_oidc-provider/features/backchannel-logout/feature.ts` は Hono と同じ内容にし、テストは Hono の側で確かめる。
+- `backchannel-logout/feature.test.ts` の `backchannelLogout`：`claims_supported: ['sub', 'iss']` を載せる OP に機能を重ねると、`discoveryOf()` が `backchannel_logout_supported: true`、`backchannel_logout_session_supported: true` を返し、`claims_supported` がもとの claim を残したまま `['sub', 'iss', 'sid']` になることを確かめます。機能の `session.identifiesSessions` が `true` で、`identifiesSessionsOf()` が `true` を返すことと、機能がディスカバリと `session` のフックのほかに何も持たないことも確かめます。
+- `endpoints/discovery/pipeline.test.ts` の `discoveryApp`：apps/hono の、機能を有効にした OP のディスカバリの文書全体を比べ、2 つの値が `true` で載り、`claims_supported` の `sid` が一つだけ載ることを確かめます。この OP では、`frontchannel-logout` の機能も `sid` を足します。
+- `features/feature.test.ts` の `discoveryOf`：機能が足す配列の値を、もとの配列に重複なくつなぐことを確かめます。
+
+機能を有効にしない OP に値が載らないことは、機能のディレクトリと `features/enabled.ts` の行が生成されないことで決まります。
+この機能に限って、それを確かめるテストはありません。
 
 OIDF Conformance Suite の `oidcc-backchannel-logout-discovery-endpoint-verification` は、OP のディスカバリの文書を取り、`backchannel_logout_supported` が `true` であること（`CheckDiscEndpointBackchannelLogoutSupported`）と、`backchannel_logout_session_supported` が `true` であること（`CheckDiscEndpointBackchannelLogoutSessionSupported`）を確かめます。
 Suite のコメントは、後者は仕様では任意だが、認定には `sid` への対応を求める、と書いています。
 同じモジュールは、`end_session_endpoint` があること（`CheckDiscEndSessionEndpoint`）と、文書のエンドポイントがすべて `https` であること（`CheckDiscEndpointAllEndpointsAreHttps`）も確かめます。
 `claims_supported` は確かめません。
-この対応の実装を、まだ Suite で走らせてはいません。
+このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
 
 ## 合意
 
-人の確認はまだです。仕様どおりと見立てたので、合意を待たずに実装します。
+人の確認はまだです。仕様どおりと見立てたので、合意を待たずに実装しました。
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

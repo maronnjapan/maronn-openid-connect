@@ -1,7 +1,7 @@
 ---
 title: "ログアウトリクエストの送り方"
 description: ログアウトのエンドポイントでセッションを終えた OP が、ログアウトトークンを各クライアントの backchannel_logout_uri へどう送り、届かないときや宛先が内部のアドレスのときにどうするかを決めるケース。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - OIDC Back-Channel Logout 1.0 §2.5
@@ -11,6 +11,31 @@ specs:
   - OIDC Back-Channel Logout 1.0 §2.2
   - OIDC Back-Channel Logout 1.0 §1
 focus: [ backchannel ]
+tests:
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › sendLogoutRequest › should POST the token as the only form parameter, without following redirects and with a timeout'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › sendLogoutRequest › should take HTTP %i as a logout of the RP'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › sendLogoutRequest › should take HTTP %i as a failure and log the host and the status without the token'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › sendLogoutRequest › should give up on an RP that does not answer within requestTimeoutMs, and log the timeout'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › sendLogoutRequest › should take a failed connection as a failure, log only the name of the error and not throw'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › sendLogoutRequest › should send nothing to a URI with %s, and log its host'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › sendLogoutRequest › should send to http and localhost when allowInsecureClientJwksUri is on'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › sendLogoutRequest › should send with the global fetch when the provider has no outboundFetch'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should POST one Logout Token to each client of the session that registered a backchannel_logout_uri'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should send the requests in parallel'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should go on with the other clients when one request fails, and neither throw nor retry'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should log a client it cannot look up and still notify the others'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should send nothing when no client of the session registered a backchannel_logout_uri'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should notify a client that has backchannel_logout_uri in its registration metadata'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/client-metadata.test.ts › isAllowedBackchannelLogoutUri › should allow an https URL of a public host, with a port and a query'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/client-metadata.test.ts › isAllowedBackchannelLogoutUri › should refuse %s'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/client-metadata.test.ts › isAllowedBackchannelLogoutUri › should refuse %s even for development'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/client-metadata.test.ts › isAllowedBackchannelLogoutUri › should allow http, localhost and private addresses when insecure URIs are allowed'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should POST the Logout Tokens when a session ends and add nothing to the answer of the logout endpoint'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should tell the clients of the session the logout endpoint ended, with the sid of their ID Tokens'
+  - 'apps/hono/src/oidc-provider/session-end.test.ts › endBrowserSession › should leave out a hook that throws, go on with the next feature and log only the id of the feature'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should log the browser out when a feature fails at the ended session'
+  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › buildLogoutRequestBody › should put the token into the logout_token form parameter'
+  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › isSuccessfulLogoutResponse › should take 200 and 204 as success and anything else as failure'
 conformance:
   - oidcc-backchannel-rp-initiated-logout
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
@@ -18,41 +43,47 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 ## このページを読む目的
 
-ログアウトトークンを RP へ送るときの振る舞いを選ぶためのページです。
+ログアウトトークンを RP へ送るときの振る舞いを、どう決めたかを残したページです。
 送る形（POST と本文）は仕様が決めていますが、並べて送るか、どれだけ待つか、届かないときにどうするか、どの宛先なら送るかは、OP に任されています。
-5 つの案を比べたので、どれにするかを選んでください。
-送るトークンの中身は、前の 2 つのケース [ログアウトトークンの claim と署名](../logout-token-claims/) と [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) で決めます。
+5 つの案を比べ、人が選んだ案 A のとおりに実装しました。
+送るトークンの中身は、前の 2 つのケース [ログアウトトークンの claim と署名](../logout-token-claims/) と [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) で決めています。
 
 ## 判断してほしいこと
 
-- 「比べた案」の案 A から案 E のどれにするか。案 B から案 E は、案 A の一つの点だけを変えた案なので、組み合わせて選んでも構いません。
-- 1 件ごとに待つ時間を 5 秒にすることでよいか。ほかの秒数がよければ、その秒数。
-- 案に無い形がよければ、その形。
-
-2026-12-15 に、会話で問い 7 として尋ねました。
+このケースは、2026-12-15 に会話で問い 7 として尋ね、人が案 A を選びました。
 問い 7 は、前のケース [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) と合わせて一つの問いにしています。
-答えはまだです。
-答えを待つ間は、このケースと、送る処理（親の実装方針の `sendLogoutRequest()` と `notifyBackchannelLogout()`）を実装しません。
+並べて送り、1 件ごとに 5 秒で打ち切り、失敗してもログアウトを続け、`jwks_uri` と同じ規則の宛先にだけ送る案で、そのとおりに実装しました。
+
+実装のときに決めた次の点を確かめてください。
+
+- 送る前の規則は、クライアントの種別を見ません。そのため、`allowInsecureClientJwksUri` を有効にした開発用の OP は、静的なクライアント（設定やデータベースに登録したクライアント）なら、パブリッククライアントの `http` の URI にも送ります。動的クライアント登録は、パブリッククライアントの `http` の URI を登録のときに断ります。
+- クライアントを探す処理が投げたときと、署名の鍵を選べないときも、送信の失敗と同じに、ログに書いてほかのクライアントへの送信を続けます。
+
+`backchannel_logout_uri` を登録するときの規則と、この送る前の規則は違います。
+機密クライアントは `http` の URI や私設のアドレスの URI を登録でき、OP はそこへ送りません。
+登録のときにも送る前の規則を当てるかは、[登録するログアウトの URI を確かめる](../../logout-client-metadata/logout-uri-validation/) で人に尋ねたままです。
+ほかに、このケースで人に判断してほしいことは残っていません。
 
 ## いま見ているところ
 
 図の「RP の backchannel_logout_uri へ logout token を POST する」の箱です。
-[親の実装方針](../) の「ログアウトリクエストを送る」で示す `sendLogoutRequest()` と、それを機能の `session.ended` から呼ぶ `notifyBackchannelLogout()` から出てきた検討です。
-`sendLogoutRequest()` は、ログアウトトークンを一つの URI へ POST し、成功したかを返します。
-`notifyBackchannelLogout()` は、終えたセッションのクライアントごとにトークンを作り、`sendLogoutRequest()` で送ります。
+[親の実装方針](../) の「送る先の規則を、jwks_uri と同じにする」「ログアウトリクエストを送る」「セッションが終わったら、クライアントごとに並べて送る」で示す 3 つの関数から出てきた検討です。
+`isAllowedBackchannelLogoutUri()` は、URI が送ってよい宛先かを返します。
+`sendLogoutRequest()` は、その規則に通る URI へログアウトトークンを POST し、成功したかを返します。
+`notifyBackchannelLogout()` は、機能の `session.ended` から呼ばれ、終えたセッションのクライアントごとにトークンを作り、`sendLogoutRequest()` で送ります。
 
-手前の「セッションを終える」の箱から、どの場面でこの処理が呼ばれるかは、[ログアウトを知らせる場面](../../logged-in-clients/notification-trigger/) で選びます。
-宛先の `backchannel_logout_uri` を登録のときにどう確かめるかは、[登録するログアウトの URI を確かめる](../../logout-client-metadata/logout-uri-validation/) で決めます。
-このケースは、送るときの宛先の確かめ方を決めます。
+手前の「セッションを終える」の箱から、どの場面でこの処理が呼ばれるかは、[ログアウトを知らせる場面](../../logged-in-clients/notification-trigger/) で決めています。
+宛先の `backchannel_logout_uri` を登録のときにどう確かめるかは、[登録するログアウトの URI を確かめる](../../logout-client-metadata/logout-uri-validation/) で決めています。
+このケースは、送るときの宛先の確かめ方を決めました。
 
 ## したこと
 
-まだ合意していないので、実装していません。
-次の提案（比べた案の案 A）を載せています。
+人が選んだ案 A のとおりに、OP は次のように送るようになりました。
 
 ログアウトのエンドポイントがセッションを終えると、機能の `session.ended` から `notifyBackchannelLogout()` が呼ばれます。
 この関数は、セッションに記録したクライアントのうち、`backchannel_logout_uri` を登録したクライアントのそれぞれへ、ログアウトトークンを一つずつ、並べて送ります。
-送る前に、URI を次の規則で確かめます。
+見つからないクライアントと、`backchannel_logout_uri` を登録していないクライアントには送りません。
+送る前に、`isAllowedBackchannelLogoutUri()` が URI を次の規則で確かめます。
 規則は、クライアントの `jwks_uri` から鍵を取るときに core の `validateClientJwksUri()` が使う規則と同じです。
 
 - スキームが `https` であること
@@ -61,20 +92,27 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 規則に合わない URI には送らず、ホストと理由だけをログに書きます。
 設定の `allowInsecureClientJwksUri` が `true` の開発用の OP では、`jwks_uri` と同じく、`http` と、`localhost` や私設のアドレスにも送ります。
+userinfo とフラグメントを含む URI には、この設定でも送りません。
 ホストの名前が DNS でどのアドレスに解決されるかは、`jwks_uri` と同じく確かめません。
 その確認が要る環境では、`jwks_uri` と同じく、`outboundFetch` に egress プロキシを通る fetch を渡します。
 
 1 件の送信は、次のようにします。
 
 - `POST` で、`Content-Type: application/x-www-form-urlencoded` の本文 `logout_token=<トークン>` を送ります。本文には、ほかの値を入れません。
-- リダイレクトには従いません（`redirect: 'manual'`）。3xx の応答は失敗として扱います。
+- fetch は、依存の `outboundFetch` を使い、無ければ `globalThis.fetch` を使います。
+- リダイレクトには従いません（`redirect: 'manual'`）。3xx の応答と、`type` が `opaqueredirect` の応答は、失敗として扱います。
 - 5 秒で打ち切ります（`AbortSignal.timeout()`）。秒数は設定の `backchannelLogoutConfig.requestTimeoutMs` で変えられ、既定が 5000 ミリ秒です。
 - 応答の本文は読まずに捨てます。
-- 200 と 204 を成功とし、それ以外の応答、打ち切り、接続の失敗は、失敗として扱います。失敗は、ホストと、状態コードかエラーの名前だけをログに書きます。トークンと URI の全体は書きません。
+- 200 と 204 を成功とし、それ以外の応答、打ち切り、接続の失敗は、失敗として扱います。失敗は、ホストと、状態コードかエラーの名前だけをログに書きます。トークン、URI の全体、エラーのメッセージは書きません。
 - 失敗しても送り直しません。
+
+クライアントを探す処理が投げたときと、署名の鍵を選べないときも、ログに書いて、ほかのクライアントへの送信を続けます。
+ログには、宛先のホストが分かっていればそのホストと、エラーの名前だけを書きます。
 
 ログアウトのエンドポイントは、すべての送信が終わるか打ち切られるまで待ってから、`post_logout_redirect_uri` へのリダイレクトか、ログアウトした画面を返します。
 送信が失敗しても、セッションはすでに消えているので、ログアウトはそのまま終わり、エンドユーザーにエラーは見せません。
+`notifyBackchannelLogout()` は、どの失敗でも投げません。
+仮に機能の `session.ended` が投げても、base の `endBrowserSession()` が機能ごとに受けてログに書くので、ログアウトは続きます。
 並べて送るので、待つ時間は、遅い RP がいくつあっても、およそ 1 件分の 5 秒までです。
 
 OIDF Conformance Suite を手元と CI で走らせるときの `backchannel_logout_uri` は、`https://conformance-nginx:8443/test/a/<alias>/backchannel_logout` です（`tests/conformance/scripts/create-op-config.mjs`）。
@@ -82,7 +120,7 @@ OIDF Conformance Suite を手元と CI で走らせるときの `backchannel_log
 
 ## 根拠
 
-実装しているのは、ログアウトトークンを各クライアントへ送る `notifyBackchannelLogout()` と `sendLogoutRequest()` です。
+実装したのは、ログアウトトークンを各クライアントへ送る `notifyBackchannelLogout()` と `sendLogoutRequest()` と、送る先を確かめる `isAllowedBackchannelLogoutUri()` です。
 これを決めるには、仕様で 6 つのことを確かめる必要がありました。
 送る形、並べて送るか、応答を返す前に待つか、成功と失敗の見分け方、送り直すか、どの宛先なら送るかです。
 
@@ -217,26 +255,22 @@ OP が `http` を許すかは OP が選べるので、`https` だけに送るこ
 
 ## 確かめ方
 
-まだ実装していないので、OP のテストはありません。
-案 A で実装するときは、`apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts` に次のテストを書く予定です。
-fetch は、`outboundFetch` に渡したスタブで置き換えます。
+人が選んだ案 A を、先頭の `tests` 欄に挙げたテストで確かめています。
+Next.js の雛形の同じファイルにはテストが無く、2 つの木のファイルは同じ内容なので、Hono のテストが両方の内容を確かめます。
+fetch は、`outboundFetch` に渡したスタブで置き換えています。
 
-- `sendLogoutRequest()` が、`POST`、`Content-Type: application/x-www-form-urlencoded`、本文 `logout_token=<トークン>`、`redirect: 'manual'`、打ち切りの `signal` を付けて送ることを確かめる。
-- 200 と 204 の応答で `true` を、400、302、500 の応答で `false` を返すことを確かめる。
-- 打ち切りと接続の失敗で、投げずに `false` を返すことを確かめる。
-- 失敗したときのログに、ホストが入り、ログアウトトークンが入らないことを確かめる。
-- `http` の URI、`localhost`、`127.0.0.1`、`10.0.0.1` のような私設のアドレス、userinfo を含む URI には、fetch を呼ばずに `false` を返すことを確かめる。`allowInsecureClientJwksUri` が `true` なら、`http` と `localhost` にも送ることを確かめる。
-- `notifyBackchannelLogout()` が、`backchannel_logout_uri` を登録したクライアントへ 1 件ずつ送り、登録していないクライアントと見つからないクライアントには送らないことを確かめる。
-- 2 つのクライアントへの送信が、どちらかが終わる前に両方とも始まること（並べて送ること）を確かめる。
-- 1 件が失敗しても、ほかのクライアントへ送り、関数が投げないことを確かめる。
-
-experimental の `packages/experimental/src/backchannel-logout/logout-token.test.ts` には、いまも、`buildLogoutRequestBody()` がトークンを `logout_token` に入れること（`should put the token into the logout_token form parameter`）と、`isSuccessfulLogoutResponse()` が 200 と 204 を成功とし、ほかを失敗とすること（`should take 200 and 204 as success and anything else as failure`）を確かめるテストがあります。
+- `delivery.test.ts` の `sendLogoutRequest`：`POST`、`Content-Type: application/x-www-form-urlencoded`、本文 `logout_token=<トークン>`、`redirect: 'manual'`、打ち切りの `signal` を付けて一度だけ送ることを確かめます。200 と 204 の応答で `true` を、400、401、500、302 の応答で `false` を返し、ログにホストと状態コードだけを書くことを確かめます。`requestTimeoutMs` を過ぎても答えない RP の送信を打ち切ること、接続の失敗で投げずに `false` を返し、ログにエラーの名前だけを書くことも確かめます。`http`、`localhost`、私設のアドレス、リンクローカルのアドレス、userinfo、フラグメントを含む URI には、fetch を呼ばずに `false` を返すことと、`allowInsecureClientJwksUri` が `true` なら `http` の `localhost` へ送ることも確かめます。`outboundFetch` が無い OP では、`globalThis.fetch` で送ることも確かめます。
+- `delivery.test.ts` の `notifyBackchannelLogout`：`backchannel_logout_uri` を登録した 2 つのクライアントへ 1 件ずつ送り、登録していないクライアントと見つからないクライアントには送らないことを確かめます。動的クライアント登録のクライアントのように、`registrationMetadata` に `backchannel_logout_uri` を持つクライアントへも送ることを確かめます。2 つの送信が、どちらも答えを受け取る前に始まること（並べて送ること）を確かめます。1 件が失敗しても、ほかのクライアントへ送り、関数が投げず、送り直さないことと、クライアントを探す処理が投げても、ほかのクライアントへ送ることも確かめます。
+- `client-metadata.test.ts` の `isAllowedBackchannelLogoutUri`：ポートとクエリを持つ公開されたホストの `https` の URI を通し、`http`、`localhost`、その下の名前、ループバック、私設、リンクローカル、IPv6 のループバックのアドレスを断ることを確かめます。相対 URI、フラグメント（空のフラグメントも）、userinfo、ほかのスキームは、開発用の設定でも断ることと、開発用の設定で `http`、`localhost`、私設のアドレスを通すことも確かめます。
+- `feature.test.ts` の `backchannelLogout`：機能の `session.ended` が送信を終えてから空のオブジェクトを返すことを確かめます。ログアウトのエンドポイントにリクエストを送り、その応答が返った時点で、RP へのリクエストが一度送られていることも確かめます。
+- `session-end.test.ts` の `endBrowserSession` と、`process-end-session-request.test.ts` の `processEndSessionRequest`：機能の `session.ended` が投げても、セッションは消え、ログアウトが終わることを確かめます。
+- experimental の `logout-token.test.ts`：`buildLogoutRequestBody()` がトークンを `logout_token` に入れること、`isSuccessfulLogoutResponse()` が 200 と 204 を成功とし、ほかを失敗とすることを確かめます。
 
 OIDF Conformance Suite の `oidcc-backchannel-rp-initiated-logout` は、Suite の `backchannel_logout_uri` に届いたリクエストの本文から `logout_token` を取り出し（`ExtractLogoutTokenFromBackchannelLogoutRequest`）、本文に `logout_token` のほかの値があれば警告します（`CheckForUnexpectedParametersInBackchannelLogoutRequest`）。
 Suite は、`Cache-Control: no-store` を付けた 200 を返します。
 バックチャネルのリクエストと `post_logout_redirect_uri` へのリダイレクトは、どちらが先に届いても、両方が届くのを待ってから検査し、その後の `prompt=none` の認可リクエストにエラーが返ることを確かめます。
 打ち切り、失敗、送り直し、宛先の規則は検査しないので、Suite は案 A から案 E を見分けません。
-この対応の実装を、まだ Suite で走らせてはいません。
+このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
 
 ## 合意
 
@@ -244,4 +278,4 @@ Suite は、`Cache-Control: no-store` を付けた 200 を返します。
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

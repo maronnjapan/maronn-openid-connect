@@ -11,6 +11,27 @@ specs:
   - OIDC Front-Channel Logout 1.0 §3
   - OIDC Back-Channel Logout 1.0 §2.3
 focus: [ discovery, check, frontchannel, backchannel ]
+tests:
+  - 'packages/cli/src/__tests__/features.test.ts › EXPERIMENTAL_FEATURES › should list the experimental features in a stable order'
+  - 'packages/cli/src/__tests__/features.test.ts › DEFAULT_FEATURES › should enable every stable feature and disable every optional feature by default'
+  - 'packages/cli/src/__tests__/features.test.ts › resolveFeatures › enable › should enable every experimental and extension feature named in enable'
+  - 'packages/cli/src/__tests__/features.test.ts › resolveFeatures › validation errors › should reject backchannel-logout without rp-initiated-logout, and accept the two together'
+  - 'packages/cli/src/__tests__/features.test.ts › resolveFeatures › validation errors › should reject frontchannel-logout without rp-initiated-logout, and accept the two together'
+  - 'packages/cli/src/__tests__/features.test.ts › resolveFeatures › validation errors › should reject session-management without rp-initiated-logout, and accept the two together'
+  - 'packages/cli/src/__tests__/cli.test.ts › run › should error on an unknown feature name'
+  - 'packages/cli/src/__tests__/flow-catalog.test.ts › buildOpFlow › endpoints › should add one box per experimental and extension endpoint when every feature is enabled'
+  - 'apps/hono/src/oidc-provider/features/feature.test.ts › identifiesSessionsOf › should be true when one of the features identifies the browser sessions'
+  - 'apps/hono/src/oidc-provider/features/feature.test.ts › identifiesSessionsOf › should be false when no feature identifies the browser sessions'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should be the backchannel-logout feature, with discovery and the session hooks only'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should have the provider identify the browser sessions to the clients'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should be the frontchannel-logout feature, with discovery and the session hooks only'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should have the provider identify the browser sessions to the clients'
+  - 'apps/hono/src/oidc-provider/features/session-management/feature.test.ts › sessionManagement › should be the session-management feature, with its route, discovery and the session hooks'
+  - 'apps/hono/src/oidc-provider/features/session-management/feature.test.ts › sessionManagement › should not have the provider identify the browser sessions to the clients'
+  - 'apps/nextjs/src/app/_oidc-provider/features/feature.test.ts › identifiesSessionsOf › should be true when one of the features identifies the browser sessions'
+  - 'apps/nextjs/src/app/_oidc-provider/features/feature.test.ts › identifiesSessionsOf › should be false when no feature identifies the browser sessions'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should have the provider identify the browser sessions to the clients'
+  - 'apps/nextjs/src/app/_oidc-provider/features/session-management/feature.test.ts › sessionManagement › should not have the provider identify the browser sessions to the clients'
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
@@ -24,50 +45,56 @@ Session Management、Front-Channel Logout、Back-Channel Logout の 3 つの仕�
 ## 判断してほしいこと
 
 このケースは、2026-12-15 に会話で問い 1 として尋ね、人が案 A を選びました。
-`session-management`、`frontchannel-logout`、`backchannel-logout` の 3 つの実験的な機能に分け、3 つとも `rp-initiated-logout` を前提にする案です。
+`backchannel-logout`、`frontchannel-logout`、`session-management` の 3 つの実験的な機能に分け、3 つとも `rp-initiated-logout` を前提にする案で、そのとおりに実装しました。
 会話で示したのは案 A と、1 つの機能にまとめる案 B で、案 C と案 D は、比べるためにこの記録で足した案です。
 このケースで、人に判断してほしいことは残っていません。
 
-ただし、`session-management` の機能を足すかは、問い 9 の答えで決まります。
-問い 9 は、ケース [OP のブラウザ状態の置き場所](../../session-management/browser-state-cookie/) で尋ねた問いで、その案 C は Session Management を実装しません。
-答えが出るまでは、`frontchannel-logout` と `backchannel-logout` の 2 つの機能を作り、`session-management` の registry の項目とディレクトリは作りません。
-人が案 C を選んだら、この 2 つの機能だけを足します。
+`session-management` の機能を足すかは、問い 9 の答えで決まることになっていました。
+問い 9 は、ケース [OP のブラウザ状態の置き場所](../../session-management/browser-state-cookie/) で尋ねた問いです。
+2026-12-15 に人が案 A（ブラウザ状態をスクリプトから読める Cookie に置き、Session Management を実装する案）を選んだので、`session-management` も足しました。
+
+合意したときのこの記録と違う点が 1 つあります。
+読み返して、合意したときの理解と合っているかを確かめてください。
+
+- 合意したときのこの記録は、3 つの機能のどれかを有効にしたときに、base が ID Token に `sid` を入れ、クライアントを記録すると書いていました。実装では、`backchannel-logout` か `frontchannel-logout` を有効にしたときだけです。`session-management` だけを有効にした OP は、`sid` を入れず、クライアントも記録しません。問い 9 の案 A で、ブラウザ状態の値に `sid` を使わないと決まり、`session-management` は `sid` もクライアントの記録も使わなくなったからです。
 
 ## いま見ているところ
 
-図の 4 つの箱は、どれも、足す機能を有効にしたときだけ OP に現れる部分です。
+図の 4 つの箱は、どれも、足した機能を有効にしたときだけ OP に現れる部分です。
 「ディスカバリ」には、有効にした機能の項目（`check_session_iframe`、`frontchannel_logout_supported`、`backchannel_logout_supported` など）が載ります。
 「check_session_iframe」、「iframe で開く」、「logout token を POST する」は、それぞれ Session Management、Front-Channel Logout、Back-Channel Logout の機能のコードが受け持ちます。
 
-このケースは、[親の実装方針](../) の最初の手順で、`packages/cli/src/registry.ts` の `FEATURE_REGISTRY` に足す項目から出てきた検討です。
+このケースは、[親の実装方針](../) の最初の手順で、`packages/cli/src/registry.ts` の `FEATURE_REGISTRY` に足した項目から出てきた検討です。
 `FEATURE_REGISTRY` は、`--enable` で選べる機能を 1 行に 1 つずつ並べた一覧で、行ごとに、その機能が前提にする機能（`requires`）を持ちます。
 CLI は、この一覧の機能を単位に、生成するディレクトリを選びます。
 
 この対応のほかのケースは、このケースで人が選んだ機能の単位を前提に書いています。
-3 つの機能が共通して使う、ログインしたクライアントの記録をどのストアにどう持つかは、[クライアントを記録するストアのケース](../../logged-in-clients/client-record-store/) が決めます。
-その記録から、いつ通知を送るかは、[通知を送る場面のケース](../../logged-in-clients/notification-trigger/) が決めます。
+`backchannel-logout` と `frontchannel-logout` が共通して使う、ログインしたクライアントの記録をどのストアにどう持つかは、[クライアントを記録するストアのケース](../../logged-in-clients/client-record-store/) が決めています。
+その記録から、いつ通知を送るかは、[通知を送る場面のケース](../../logged-in-clients/notification-trigger/) が決めています。
 
 ## したこと
 
-人が選んだ案 A を、次のとおり実装します。
-まだ実装を終えていません。
+人が選んだ案 A を、次のとおり実装しました。
 
-CLI の実験的な機能（experimental）に、`session-management`、`frontchannel-logout`、`backchannel-logout` の 3 つを足します。
-`session-management` は、問い 9 の答えを待ってから足します。
+CLI の実験的な機能（experimental）に、`backchannel-logout`、`frontchannel-logout`、`session-management` の 3 つを足しました。
 どの機能も既定では無効で、`--enable` で名指したときだけ生成されます。
 3 つとも、`rp-initiated-logout` を前提にします（registry の `requires`）。
-`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると、生成はエラーで止まります。
+`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると、生成は `Feature "session-management" requires the rp-initiated-logout feature: ...` の形のエラーで止まります。
 
 機能ごとに、次のコードが生成されます。
 
-- `session-management`：check_session_iframe のルート、認可レスポンスに `session_state` を付ける処理、OP のブラウザ状態を持つ HttpOnly でない Cookie
-- `frontchannel-logout`：クライアントの `frontchannel_logout_uri`、ログアウトしたときに iframe で開く URI を組み立てる処理
-- `backchannel-logout`：クライアントの `backchannel_logout_uri`、logout token を作って RP へ POST する処理
+- `backchannel-logout`：クライアントのメタデータ `backchannel_logout_uri`、logout token を作って RP へ POST する処理、ディスカバリの `backchannel_logout_supported` と `backchannel_logout_session_supported`
+- `frontchannel-logout`：クライアントのメタデータ `frontchannel_logout_uri`、ログアウトしたときに iframe で開く URI（`iss` と `sid` を付けた URI）を組み立てる処理、ディスカバリの `frontchannel_logout_supported` と `frontchannel_logout_session_supported`。iframe を並べる画面は、`rp-initiated-logout` の logout エンドポイントが返す
+- `session-management`：check_session_iframe のルート（`GET /session/check` と `GET /session/check/origin`。Next.js ではルートグループ `(session-management)/` の Route Handler）、成功の認可レスポンスに `session_state` を付ける処理、OP のブラウザ状態を持つ HttpOnly でない Cookie（`oidc_browser_state`）、ディスカバリの `check_session_iframe`
 
-3 つの機能が共通して使う ID Token の `sid` と、セッションにログインしたクライアントの記録は、どの機能にも置かず、機能に属さないコード（base）に置きます。
-base は、3 つの機能のどれかを有効にしたときだけ、ID Token に `sid` を入れ、クライアントを記録します。
+`backchannel-logout` と `frontchannel-logout` は、動的クライアント登録も有効にすると、`POST /register` でそれぞれのログアウトの URI を受け付けるステップも足します。
+
+2 つの機能が使う ID Token の `sid` と、セッションにログインしたクライアントの記録は、どの機能にも置かず、機能に属さないコード（base）に置きました。
+機能は、`Feature` の `session.identifiesSessions` を `true` にして、それが要ることを base に知らせます。
+`backchannel-logout` と `frontchannel-logout` は `true` にし、`session-management` は持ちません。
+base は、`true` にした機能が一つでもあるとき（`identifiesSessionsOf()`）だけ、ID Token に `sid` を入れ、クライアントを記録します。
 3 つのどれも有効にしない OP では、ID Token と認可レスポンスは、これまでと変わりません。
-ただし、問い 5 で人が選んだ案 A では、クライアントを記録するメソッドを base のストアの契約に足すので、ストアを自分で実装している利用者は、3 つを有効にしなくても、そのメソッドを書くことになります。
+ただし、問い 5 で人が選んだ案 A では、クライアントを記録するメソッドを base のストアの契約に足したので、ストアを自分で実装している利用者は、3 つを有効にしなくても、`addClient()` と `listClients()` を書くことになります。
 
 ## 根拠
 
@@ -154,7 +181,7 @@ Front-Channel Logout 1.0 は、OP がログアウトを知らせる仕組みを�
 **この条文から決まること**：Back-Channel Logout を持つ OP も、同じ一覧を必要とします。
 2 つの機能が同じ一覧を使うので、一覧を片方の機能に置くと、もう片方の機能は、その機能を前提にしなければ一覧を読めません。
 機能のディレクトリが別の機能のディレクトリを import できるのは、registry の `requires` にその機能を挙げたときだけだからです（`.github/scripts/lint-import-boundaries.mjs`）。
-そのため案 A では、一覧と `sid` を base に置き、3 つの機能のどれかを有効にしたときだけ使います。
+そのため案 A では、一覧と `sid` を base に置き、一覧を使う機能（`backchannel-logout` と `frontchannel-logout`）のどちらかを有効にしたときだけ使います。
 
 引いた条文を合わせて読むと、仕様は、3 つの仕様をどう組み合わせるかも、RP-Initiated Logout を前提にするかも決めていません。
 機能をいくつに分けるかと、どの機能を前提にするかには、選ぶ余地が残ります。
@@ -175,15 +202,25 @@ OIDF Conformance Suite の 3 つの認定計画も、ディスカバリに `end_
 
 ## 確かめ方
 
-まだ実装を終えていないので、テストはありません。
-案 A で実装するので、次のテストを書きます。
-`session-management` についての期待値は、問い 9 の答えを待ってから足します。
+先頭の `tests` 欄のテストで、次のことを確かめています。
 
-- `packages/cli/src/__tests__/features.test.ts`：`EXPERIMENTAL_FEATURES` が 3 つの機能を `rp-initiated-logout` の後に並べること、`resolveFeatures()` が `--enable` で名指した 3 つの機能を有効にし、既定では無効にすること、`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると `requires the rp-initiated-logout feature` のエラーで止まることを確かめる。
-- `packages/cli/src/__tests__/cli.test.ts`：3 つの機能を有効にして生成すると、Hono と Next.js のどちらでも、機能のディレクトリが生成され、`features/enabled.ts` に機能が並ぶこと、有効にしないと、どちらも生成されないことを確かめる。
+- `packages/cli/src/__tests__/features.test.ts`：`EXPERIMENTAL_FEATURES` が 3 つの機能を `rp-initiated-logout` の後に並べること、3 つの機能が既定で無効なこと、`resolveFeatures()` が `--enable` で名指した 3 つの機能を有効にすることを確かめます。`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると、`requiresReason` を添えた `requires the rp-initiated-logout feature` のエラーで止まり、一緒に有効にすれば止まらないことも、機能ごとに確かめます。
+- `packages/cli/src/__tests__/cli.test.ts`：知らない機能を名指したときのエラーが、実験的な機能の一覧に 3 つの機能を並べることを確かめます。
+- `packages/cli/src/__tests__/flow-catalog.test.ts`：すべての機能を有効にしたフロー文書に、`session-management` の check_session_iframe のエンドポイント（`check-session`）が入ることを確かめます。
+- Hono と Next.js の `features/feature.test.ts`：`identifiesSessions` を `true` にした機能が一つでもあれば `identifiesSessionsOf()` が `true` を返し、無ければ `false` を返すことを確かめます。
+- 3 つの機能の `feature.test.ts`：Hono で、機能が持つものがディスカバリと `session` のフック（`session-management` は、それに加えて check_session_iframe のルート）だけであることと、`identifiesSessionsOf()` が `backchannel-logout` と `frontchannel-logout` では `true`、`session-management` では `false` になることを確かめます。Next.js では、`frontchannel-logout` と `session-management` の `feature.test.ts` で、同じ `identifiesSessionsOf()` の値を確かめます。
+
+生成した OP が型検査を通るかは、`pnpm --filter @maronn-openid-connect/cli test:matrix` が確かめます。
+このスクリプトは vitest のテストではないので、`tests` 欄には書いていません。
+Hono、Express、Fastify、Next.js のそれぞれで、3 つの機能を一つずつ（前提の `rp-initiated-logout` と一緒に）有効にした組み合わせと、すべての機能を有効にした組み合わせを生成し、`tsc --noEmit` にかけます。
+実装のときに走らせ、164 の組み合わせがすべて型検査を通りました。
+
+計画では、`packages/cli/src/__tests__/cli.test.ts` に、3 つの機能を有効にしたときと、しないときに生成されるファイルを確かめるテストも書くとしていました。
+このテストは書いていません。
+足すかは、[親の実装方針](../) の「判断してほしいこと」で尋ねています。
 
 OIDF Conformance Suite には、CLI の機能の分け方を確かめる検査はありません。
-[ログアウトの認定計画を走らせる実装方針](../../conformance/) では、3 つの機能をすべて有効にして生成したサンプルの OP で、4 つの認定計画を走らせます。
+[ログアウトの認定計画を手元と CI で走らせる実装方針](../../conformance/) は、3 つの機能をすべて有効にして生成したサンプルの OP に、4 つの認定計画を走らせるためのページです。
 
 ## 合意
 
@@ -191,4 +228,4 @@ OIDF Conformance Suite には、CLI の機能の分け方を確かめる検査�
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

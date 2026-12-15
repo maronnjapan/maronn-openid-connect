@@ -1,7 +1,7 @@
 ---
 title: "ログアウトを知らせる場面"
-description: OP のブラウザのセッションが消えるどの場面で、そのセッションに記録したクライアントへフロントチャネルとバックチャネルのログアウトを知らせるかを決めるケース。
-status: agreed
+description: OP のブラウザのセッションが消えるどの場面で、そのセッションに記録したクライアントへフロントチャネルとバックチャネルのログアウトを知らせるかを決めたケース。ログアウトのエンドポイントがセッションを終えたときだけ知らせる案 A で実装した。
+status: implemented
 assessment: needs-choice
 specs:
   - OIDC Back-Channel Logout 1.0 §2.3
@@ -10,6 +10,32 @@ specs:
   - OIDC RP-Initiated Logout 1.0 §3
   - OIDC Core 1.0 §3.1.2.1
 focus: [ endSession, backchannel, frontchannel ]
+tests:
+  - 'apps/hono/src/oidc-provider/session-end.test.ts › endBrowserSession › should delete the session and hand its sid, End-User and clients to the session.ended hook'
+  - 'apps/hono/src/oidc-provider/session-end.test.ts › endBrowserSession › should return the cookies and the front-channel logout URIs of the hooks in the order of the features'
+  - 'apps/hono/src/oidc-provider/session-end.test.ts › endBrowserSession › should leave out a hook that throws, go on with the next feature and log only the id of the feature'
+  - 'apps/hono/src/oidc-provider/session-end.test.ts › endBrowserSession › should delete the clients of a session the store no longer has, and call no hook'
+  - 'apps/hono/src/oidc-provider/session-end.test.ts › endBrowserSession › should delete nothing and call no hook for %s'
+  - 'apps/hono/src/oidc-provider/features/feature.test.ts › sessionEndedOf › should hand the dependencies and the ended session to every feature, and join what they return in the order of the features'
+  - 'apps/hono/src/oidc-provider/features/feature.test.ts › sessionEndedOf › should call a feature only after the one before it has finished'
+  - 'apps/hono/src/oidc-provider/features/feature.test.ts › sessionEndedOf › should return no cookie and no URI when no feature has an ended hook'
+  - 'apps/hono/src/oidc-provider/features/feature.test.ts › sessionEndedOf › should reject with the error an ended hook throws'
+  - 'apps/nextjs/src/app/_oidc-provider/features/feature.test.ts › sessionEndedOf › should hand the dependencies and the ended session to every feature, and join what they return in the order of the features'
+  - 'apps/nextjs/src/app/_oidc-provider/features/feature.test.ts › sessionEndedOf › should call a feature only after the one before it has finished'
+  - 'apps/nextjs/src/app/_oidc-provider/features/feature.test.ts › sessionEndedOf › should return no cookie and no URI when no feature has an ended hook'
+  - 'apps/nextjs/src/app/_oidc-provider/features/feature.test.ts › sessionEndedOf › should reject with the error an ended hook throws'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should delete the session and clear its cookie for a valid hint of the session user'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should add the cookies and the front-channel logout URIs of the features to the outcome'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should log the browser out when a feature fails at the ended session'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Confirmation › should ask for confirmation and keep the session without an id_token_hint'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.test.ts › approveLogout › Confirmed › should add the cookies and the front-channel logout URIs of the features to a redirect and to completed'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.test.ts › approveLogout › Confirmed › should log the browser out when a feature fails at the ended session'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.test.ts › approveLogout › Confirmed › should answer completed the same way when the browser has no session'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.test.ts › approveLogout › Invalid confirmation › should answer invalid_confirmation and keep the session without the confirmation cookie'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should tell the clients of the session the logout endpoint ended, with the sid of their ID Tokens'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should answer the logout endpoint with a page that opens the logout URI of the client of the session with iss and sid'
+  - 'apps/hono/src/oidc-provider/endpoints/login/steps/discard-session-for-fresh-login.test.ts › discardSessionForFreshLogin › should discard the hand-off and the browser session for prompt=login'
+  - 'apps/hono/src/oidc-provider/endpoints/login/steps/discard-session-for-fresh-login.test.ts › discardSessionForFreshLogin › should discard them for prompt=select_account'
 conformance:
   - oidcc-frontchannel-rp-initiated-logout
   - oidcc-backchannel-rp-initiated-logout
@@ -18,46 +44,56 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 ## このページを読む目的
 
-記録したクライアントへ、OP がどの場面でログアウトを知らせるかを選ぶためのページです。
+記録したクライアントへ、OP がどの場面でログアウトを知らせるかを決めたページです。
 この OP でブラウザのセッションが消える場面は 2 つあります。
 ログアウトのエンドポイントがセッションを終えるときと、`prompt=login` か `select_account` の認可リクエストで、ログインの前に今のセッションを捨てるときです。
-3 つの案を比べたので、どれにするかを選んでください。
+3 つの案を比べて人が案を選び、その案のとおりに実装した経緯を、ここに残しました。
 
 ## 判断してほしいこと
 
-- 「比べた案」の案 A、案 B、案 C のどれにするか。
-- 案に無い形がよければ、その形。
+このケースは、2026-12-15 に会話で問い 6 として尋ね、実装の前に、人が「案 A」を選びました。
+ログアウトのエンドポイントがセッションを終えたときだけ知らせ、`prompt=login` や `select_account` で前のセッションを捨てるときは知らせない案で、そのとおりに実装しました。
 
-2026-12-15 に、会話で問い 6 として尋ねました。
-答えはまだです。
-答えを待つ間は、このケースと、セッションを終えるときに機能を呼ぶ部分（親の実装方針の `endBrowserSession()` と、その呼び出し）を実装しません。
+次の点は、合意したときの案 A の説明に書いていませんでした。
+実装のときに「したこと」と「確かめ方」へ足したので、これでよいかを確かめてください。
+
+- 機能の `session.ended` が投げたエラーは、ログアウトを止めません。投げた機能の分を除いて次の機能を呼び、`console.warn` には機能の ID だけを書きます。セッションはもう削除しているので、エラーでログアウトのエンドポイントが失敗すると、ログアウトしたのに失敗したように見えるからです。
+- `prompt=login` と `select_account` で前のセッションを捨てるときに知らせないことは、テストで確かめていません。計画では、ログインのステップのテストで確かめるとしていました。ログインのステップ `discardSessionForFreshLogin()` は、ストアの `delete()` を呼ぶだけで、機能を呼ぶ `endBrowserSession()` を呼ばないことを、コードで確かめました。テストを足すかを決めてください。
 
 ## いま見ているところ
 
 図の「セッションを終える」と、その後に続く「logout token を POST する」と「iframe で開く」の箱です。
-[親の実装方針](../) のコードでは、`endBrowserSession()` が、セッションに記録したクライアントを読み、セッションを消してから、機能の `session.ended` を呼びます。
+[親の実装方針](../) のコードでは、base の `session-end.ts` の `endBrowserSession()` が、セッションに記録したクライアントを読み、セッションを消してから、機能の `session.ended` を呼びます。
 バックチャネルの機能はそこで logout token を送り、フロントチャネルの機能は iframe で開く URI を返します。
-このケースは、`endBrowserSession()` をどこから呼ぶか、つまり、セッションが消えるどの場面で知らせるかを決めます。
-記録をどのストアにどう置くかは、前のケース [ログインしたクライアントの記録の置き場所](../client-record-store/) が決めます。
+このケースは、`endBrowserSession()` をどこから呼ぶか、つまり、セッションが消えるどの場面で知らせるかを決めました。
+記録をどのストアにどう置くかは、前のケース [ログインしたクライアントの記録の置き場所](../client-record-store/) が決めました。
 
 ## したこと
 
-まだ合意していないので、実装していません。
-次の提案（比べた案の案 A）を載せています。
-
-ログアウトのエンドポイントがセッションを終えたときだけ、記録したクライアントへ知らせます。
+ログアウトのエンドポイントがセッションを終えたときだけ、記録したクライアントへ知らせるようにしました。
 セッションを終えるのは、次の 2 つの道です。
 
 - `processEndSessionRequest()`：`id_token_hint` がいまのセッションのエンドユーザーを示し、確認なしでログアウトするとき。
 - `approveLogout()`：エンドユーザーが確認画面でログアウトを承認したとき。
 
-どちらの道も、機能の `session.ended` が終わるのを待ってから、`post_logout_redirect_uri` へのリダイレクトか、ログアウトした画面を返します。
+どちらの道も、`endBrowserSession()` でセッションを終え、機能の `session.ended` が終わるのを待ってから、`post_logout_redirect_uri` へのリダイレクトか、ログアウトした画面を返します。
+`endBrowserSession()` は、セッションのエンドユーザーと記録したクライアントを読んでからセッションを削除し、その後で、有効な機能を機能の順に一つずつ呼びます。
+機能に渡すのは、セッション ID、ID Token と同じ `sid`、エンドユーザー、記録したクライアントです。
+確認画面を返すときと、承認の確認が一致しないときは、セッションを終えないので、機能を呼びません。
+
 知らせる先は、終えたセッションに記録したクライアントだけです。
 同じエンドユーザーがほかのブラウザで持つセッションは終わらないので、そのセッションの RP には知らせません。
-承認のときにブラウザのセッションがもう無ければ、知らせる先も無いので、何も知らせません。
+ストアにセッションがもう無いとき（承認のときに、すでにログアウトしていたなど）は、残っていた記録を消すだけで、機能を呼びません。
+logout token の `sub` に入れるエンドユーザーが分からないからです。
+セッション ID が無いときと空のときは、何も消さず、機能も呼びません。
+
+機能の `session.ended` が投げたエラーは、ログアウトを止めません。
+`endBrowserSession()` は、投げた機能の分を除いて次の機能を呼び、`console.warn` に機能の ID だけを書きます。
+エラーの内容は、クライアントの URI やトークンを含みうるので書きません。
 
 `prompt=login` か `select_account` の認可リクエストで、ログインのステップ `discardSessionForFreshLogin()` が今のセッションを捨てるときは、知らせません。
-捨てたセッションの記録は、セッションと一緒に消えます。
+このステップは、ストアの `delete()` を呼ぶだけで、`endBrowserSession()` を呼びません。
+捨てたセッションの記録は、`delete()` がセッションと一緒に消します。
 この OP のブラウザのセッションには有効期限が無いので、期限切れで終わる場面はありません。
 
 ## 根拠
@@ -159,15 +195,17 @@ iframe を開き終えてから戻す画面の作り方は、[フロントチャ
 
 ## 確かめ方
 
-まだ実装していないので、テストはありません。
-案 A で実装するときは、次のテストを書く予定です。
-「機能が呼ばれる」ことは、テストの中で `features/enabled.ts` を差し替え、`session.ended` が呼ばれたかを記録する機能を置いて確かめます。
+先頭の `tests` 欄のテストで、次のことを確かめています。
 
-- `apps/hono/src/oidc-provider/features/feature.test.ts`（Next.js の同じファイルも）：`sessionEndedOf()` が、機能の `session.ended` を機能の順に呼び、返った Cookie と URI をつなげて返すこと、どの機能も `ended` を持たなければ空の配列を返すことを確かめる。
-- `features/rp-initiated-logout/end-session.test.ts`（新しいファイル）：`endBrowserSession()` が、セッションを消す前に記録を読み、消した後に、セッションのエンドユーザーと記録したクライアントを機能に渡すこと、セッションが無いときは機能を呼ばないことを確かめる。
-- `features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts`：確認なしでログアウトするときに機能が呼ばれ、確認画面を返すときには呼ばれないことを確かめる。
-- `features/rp-initiated-logout/endpoints/logout/steps/approve-logout.test.ts`：承認されたときに機能が呼ばれ、確認が一致しないとき（`invalid_confirmation`）には呼ばれないことを確かめる。
-- `endpoints/login/steps/discard-session-for-fresh-login.test.ts`：`prompt=login` で今のセッションを捨てるときに、機能が呼ばれず、セッションの記録も消えることを確かめる。
+- `session-end.test.ts`：`endBrowserSession()` が、セッションを消した後に、セッション ID、`sid`、エンドユーザー、記録したクライアントを機能に渡すこと、機能が返した Cookie と URI を機能の順に返すこと、投げた機能を除いて次の機能を呼び、機能の ID だけを書くこと、ストアにセッションが無いときと、セッション ID が無いか空のときに機能を呼ばないことを確かめています。テストの中で `features/enabled.ts` を差し替え、`session.ended` を持つ機能を置きます。
+- `features/feature.test.ts`（Hono と Next.js）：`sessionEndedOf()` が、機能の `ended` を機能の順に、前の機能が終わってから呼び、返った Cookie と URI をつなげて返すこと、どの機能も `ended` を持たなければ空の配列を返すこと、`ended` が投げたエラーをそのまま投げることを確かめています。
+- `process-end-session-request.test.ts`：確認なしでログアウトするときに、セッションを消し、機能の Cookie と URI を結果に入れること、機能が投げてもログアウトすることを確かめています。確認画面を返すときは、セッションが残ることを確かめています。
+- `approve-logout.test.ts`：承認されたときに、リダイレクトでも完了の画面でも、機能の Cookie と URI を結果に入れること、機能が投げてもログアウトすることを確かめています。ブラウザがセッションの Cookie を送らないときは、セッションがあるときと同じ種類の結果と Cookie を返し、ストアのセッションに触れないこと、確認が一致しないときは、セッションが残ることを確かめています。
+- `backchannel-logout/feature.test.ts` と `frontchannel-logout/feature.test.ts`：クライアントを記録したセッションの Cookie と、そのクライアントの `id_token_hint` を付けて `/logout` に送ると、そのクライアントの `backchannel_logout_uri` に logout token が POST されること、ログアウトの画面がそのクライアントの `frontchannel_logout_uri` を iframe で開くことを確かめています。どちらも、`sid` が ID Token と同じ値であることを確かめます。
+- `discard-session-for-fresh-login.test.ts`：`prompt=login` と `select_account` で、ログインのステップが今のセッションを捨てることを確かめています。機能が呼ばれないことと、記録が消えることは、このテストでは確かめていません。前者はコードで、後者は 3 つのストアの `delete()` のテストで確かめました。
+
+Next.js の `session-end.ts` には、テストを置いていません。
+Hono のファイルと同じ内容なので、Hono のテストが確かめます。
 
 OIDF Conformance Suite では、次の 2 つのモジュールが、ログアウトのエンドポイントで知らせることを確かめます。
 どちらも、普通の認可のフローの後に、正しい `id_token_hint` と登録した `post_logout_redirect_uri` を付けてエンドユーザーをログアウトのエンドポイントへ送るので、確認なしでログアウトする道を通ります。
@@ -186,4 +224,4 @@ OIDF Conformance Suite では、次の 2 つのモジュールが、ログアウ
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

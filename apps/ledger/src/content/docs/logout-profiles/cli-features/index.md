@@ -1,6 +1,6 @@
 ---
 title: "CLI で選べるログアウトの機能を分ける"
-description: Session Management、Front-Channel Logout、Back-Channel Logout を、rp-initiated-logout を前提にする 3 つの実験的な機能として CLI の registry と features/enabled.ts に足し、3 つが共通して使う部分を base に置いて Feature の session フックでつなぎ、サンプルとドキュメントを合わせた実装。
+description: Session Management、Front-Channel Logout、Back-Channel Logout を、rp-initiated-logout を前提にする 3 つの実験的な機能として CLI の registry と features/enabled.ts に足し、ID Token の sid とログインしたクライアントの記録を base に置いて、機能とは Feature の session フックでつなぎ、サンプルとドキュメントを合わせた実装。
 status: implemented
 focus: [ discovery, check, frontchannel, backchannel ]
 ---
@@ -19,7 +19,7 @@ focus: [ discovery, check, frontchannel, backchannel ]
 
 - 3 つの機能の registry の項目（実験的な機能にし、`rp-initiated-logout` を前提にし、その理由を `requiresReason` に書く）でよいか。
 - 3 つの機能を、registry と `features/enabled.ts` で、`rp-initiated-logout` の後に `backchannel-logout`、`frontchannel-logout`、`session-management` の順に並べた形でよいか。計画では `session-management` を先に置くとしていましたが、実装した順に並べました。
-- 3 つの機能が共通して使う部分を base に置き、機能は `Feature` の `session` フックの 3 つのメンバー（`identifiesSessions`、`authorizationResponse`、`ended`）で base に知らせる形でよいか。計画と違うのは次の 2 点です。
+- ID Token の `sid` とログインしたクライアントの記録を base に置き、機能は、base に何を求めるかを `Feature` の `session` フックの 3 つのメンバー（`identifiesSessions`、`authorizationResponse`、`ended`）で知らせる形でよいか。計画と違うのは次の 2 点です。
   - `session-management` は `identifiesSessions` を `true` にしません。計画では、3 つとも `true` にするとしていました。
   - `ended` に渡す依存を、`ProviderDependencies` のうち 4 つの値だけを持つ型（`SessionEndedDependencies`）に絞り、入力に、base が計算した `sid` を足しました。
 - 生成するサンプルのうち、`samples/hono-cloudflare` だけに 3 つの機能を足した範囲でよいか。このサンプルの ID Token には `sid` が入るので、同じサンプルで走らせる FAPI 2.0 の認定計画では、検査の一つが WARNING を出します。それを、予期した WARNING として扱うようにしました。
@@ -42,7 +42,7 @@ focus: [ discovery, check, frontchannel, backchannel ]
 機能を有効にしないと、その機能のディレクトリは生成されず、これらの箱も OP から無くなります。
 
 このページは、この対応の最初の実装方針です。
-手前で済んでいるのは、`packages/experimental` に置いた 3 つの純関数（logout token の claim、フロントチャネルのログアウトの URI、`session_state` の計算）と、OIDF Conformance Suite のログアウトの認定計画を走らせる準備です。
+手前で済んでいるのは、`packages/experimental` の 3 つの入口に置いた純関数（logout token の claim、フロントチャネルのログアウトの URI、`session_state` の計算）と、OIDF Conformance Suite のログアウトの認定計画を走らせる準備です。
 後には、ここで分けた機能の単位で、次のページが続きます。
 
 - 次のページは、`frontchannel_logout_uri` と `backchannel_logout_uri` を、それぞれの機能がクライアントのどこに足し、登録のときにどう確かめるかを決めます：[ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/)
@@ -113,7 +113,7 @@ import の境界の lint が、この行を正規表現で読むので、1 行�
 - `requires` は `['rp-initiated-logout']` にしました。この OP で、エンドユーザーがログアウトを選んでセッションが消されるのは、`rp-initiated-logout` の logout エンドポイントだけだからです。理由はケース [ログアウトのプロファイルごとに機能を分ける](./feature-split/) の「根拠」に書きました。`requires` を満たさない組み合わせは、`assertFeatureDependencies()` が止めます。たとえば `--enable backchannel-logout` だけを名指すと、`Feature "backchannel-logout" requires the rp-initiated-logout feature: the Logout Tokens are sent when ...` のエラーになります。`--flow` の文書を読む `normalizeFeatures()` も、同じ関数で止めます。
 - `requiresReason` は、`jwt-introspection-response` の項目と同じく、前提の機能を有効にしないと何が生成されないかを書きました。3 つとも、`rp-initiated-logout` を有効にしないと logout エンドポイント（end session endpoint）が生成されないことを理由にしています。
 - `summary` は、`--help` に出る 1 行です。計画より長くし、有効にすると OP が何をするか（ID Token に `sid` を入れるか、`POST /register` で何を登録できるか）まで書きました。
-- `frameworks` と `runtimes` は、すべてにしました。3 つの純関数は、ほかのモジュールを import せず、`URL`、`TextEncoder`、`crypto.subtle` だけを使います。RP への POST は、`ProviderDependencies` の `outboundFetch`（クライアントが登録した URL に使う `fetch`）で送ります。
+- `frameworks` と `runtimes` は、すべてにしました。`@maronn-openid-connect/experimental` の 3 つの入口（`backchannel-logout`、`frontchannel-logout`、`session-management`）の純関数は、ほかのモジュールを import せず、Web 標準の API（`URL`、`URLSearchParams`、`TextEncoder`、`crypto.subtle`）を使います。RP への POST は、`ProviderDependencies` の `outboundFetch`（クライアントが登録した URL に使う `fetch`）で送ります。
 - 並べる位置は、`rp-initiated-logout` のすぐ後にしました。前提にする機能より後に並べるのは、`hybrid-flow`（`implicit-flow` の後）と同じです。3 つの順は、実装した順です。`frontchannel-logout` を `backchannel-logout` の後にしたので、動的クライアント登録のパイプラインでも、`frontchannel-logout` のステップ（`validate-frontchannel-logout-metadata`）が `after` に `backchannel-logout` のステップを挙げ、`backchannel-logout` のステップの定義を変えずに済みました。`session-management` は、問い 9 の答えを待ってから足したので、最後になりました。
 
 `FeatureEntry` の `requires` の JSDoc は、`The features the code of this one imports; enabling it without them is an error.` のままです。
@@ -163,9 +163,9 @@ Next.js では、そのルートをルートグループ `(session-management)/s
 import の境界の lint（`.github/scripts/lint-import-boundaries.mjs`）が、base から機能のディレクトリへの import を止めます。
 一方で、3 つの機能は、base が持つ処理に手を入れる必要があります。
 
-- `backchannel-logout` と `frontchannel-logout` は、ID Token の `sid` と、セッションにログインしたクライアントの記録を使います。どちらも、ID Token を発行する base のステップと、認可・同意の base のステップが作ります。
+- `backchannel-logout` と `frontchannel-logout` は、ID Token の `sid` と、セッションにログインしたクライアントの記録を使います。どちらも、base の関数（`idTokenSidOf()` と `recordLoggedInClient()`）が、ID Token を発行する場所と、クライアントにグラントを渡す場所で作ります。
 - `session-management` は、成功の認可レスポンスに `session_state` を足し、ブラウザ状態の Cookie を付けます。認可レスポンスを組み立てるのは、認可エンドポイントと同意のエンドポイントの base のステップと、インプリシットフローとハイブリッドフローの機能のステップです。
-- 3 つとも、logout エンドポイントがセッションを終えたときに何かをします。logout エンドポイントのステップは `rp-initiated-logout` の機能のコードで、ほかの機能を import できません。
+- 3 つとも、logout エンドポイントがセッションを終えたときに動きます（logout token の POST、iframe で開く URI、ブラウザ状態の Cookie の上書き）。logout エンドポイントのステップは `rp-initiated-logout` の機能のコードで、ほかの機能を import できません。
 
 そこで、`sid` とクライアントの記録は base に置き、機能は、base が読む `session` フックで、自分が何を必要とするかを知らせる形にしました。
 `Feature` に足したのは、次の `session` メンバーです。
@@ -262,7 +262,7 @@ export interface SessionEndedResult {
 
 計画から変えたのは、`ended` の 2 つの引数です。
 
-- 依存は、計画では `ProviderDependencies` をそのまま渡すとしていました。実装では、フックが読む 4 つの値（設定、ログアウトの URI を読む登録済みのクライアント、logout token を署名する ID Token の署名鍵、クライアントが登録した URL に使う `fetch`）だけの `Pick` にしました。logout エンドポイントの 2 つのステップ（`process-end-session-request.ts` と `approve-logout.ts`）は、この 4 つにブラウザのセッションのストアを足した `Pick` だけを受け取ります。
+- 依存は、計画では `ProviderDependencies` をそのまま渡すとしていました。実装では、フックが読む 4 つの値（設定、ログアウトの URI を読む登録済みのクライアント、logout token を署名する ID Token の署名鍵、クライアントが登録した URL に使う `fetch`）だけの `Pick` にしました。そのため、logout エンドポイントの 2 つのステップ（`process-end-session-request.ts` と `approve-logout.ts`）の依存の型も、`ProviderDependencies` 全体ではなく、この 4 つにブラウザのセッションのストアなど自分が使う値を足した `Pick` で済んでいます。
 - 入力には、セッション ID、エンドユーザー、クライアントの一覧に加えて、`sid` を足しました。base の `endBrowserSession()`（`session-end.ts`）が、ID Token の `sid` と同じ関数 `sessionIdClaimOf()` で一度だけ計算して渡します。`backchannel-logout` と `frontchannel-logout` は、自分で計算せずに、ID Token と同じ値を RP へ送れます。
 
 3 つの機能は、`session` を次のように持ちます。
@@ -342,8 +342,8 @@ Next.js の `apps/nextjs/src/app/_oidc-provider/features/feature.ts` にも、�
 
 採らなかった形は、次の 3 つです。
 
-- 共通の部分を、3 つの機能のどれか（たとえば `backchannel-logout`）に置き、ほかの 2 つにその機能を前提にさせる形です。Session Management だけを使いたい利用者の OP にも、RP への送信のコードが生成されます。
-- 共通の部分を 4 つ目の機能にし、3 つの機能にその機能を前提にさせる形です。前提の機能は自動では有効にならないので、利用者は、単独では働かない機能をもう一つ `--enable` で名指すことになります。
+- 共通の部分を、機能のどれか（たとえば `backchannel-logout`）に置き、それを使うほかの機能にその機能を前提にさせる形です。Front-Channel Logout だけを使いたい利用者の OP にも、RP への送信のコードが生成されます。
+- 共通の部分を 4 つ目の機能にし、それを使う機能に、その機能を前提にさせる形です。前提の機能は自動では有効にならないので、利用者は、単独では働かない機能をもう一つ `--enable` で名指すことになります。
 - フックではなく、パイプラインの owner block（`// [step-id] (feature: <id>) ...`）で機能の処理を呼ぶ形です。owner block は、パイプラインのファイル（`pipeline.ts`、Next.js では `route.ts` も）にだけ置けます。セッションを消すのは、logout エンドポイントの 2 つのステップの中です。認可レスポンスを組み立てる場所も、認可エンドポイント、同意、インプリシットフロー、ハイブリッドフローにまたがります。owner block にすると、ステップの中で呼ぶ処理をパイプラインへ出し、その場所ごとにブロックを置くことになります。
 
 ログインしたクライアントの記録をどのストアに持つかは、ケース [ログインしたクライアントの記録の置き場所](../logged-in-clients/client-record-store/) で決めました。

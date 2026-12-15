@@ -1,13 +1,28 @@
 ---
 title: "ログアウトトークンの claim と署名"
 description: バックチャネルでログアウトを知らせるときに、OP がログアウトトークンに必ず入れる claim と、入れない claim と、署名に使う鍵を決めるケース。
-status: proposed
+status: implemented
 assessment: spec-defined
 specs:
   - OIDC Back-Channel Logout 1.0 §2.4
   - OIDC Core 1.0 §2
   - OIDC Back-Channel Logout 1.0 §2.6
-focus: [backchannel]
+focus: [ backchannel ]
+tests:
+  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › buildLogoutTokenClaims › Required claims › should return every required claim with the event and both sub and sid'
+  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › buildLogoutTokenClaims › Required claims › should never return a nonce claim'
+  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › buildLogoutTokenClaims › Subject and session › should reject a token with neither sub nor sid'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › signLogoutToken › should sign the claims of a Logout Token with sub and sid and without a nonce'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › signLogoutToken › should sign with the given %s key, with typ logout+jwt and the kid of the key'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › signLogoutToken › should give every token a new jti'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › selectLogoutTokenSigningKey › should select the RS256 key for a client that registered no ID Token signing alg'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › selectLogoutTokenSigningKey › should select the key of the id_token_signed_response_alg of the client'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › selectLogoutTokenSigningKey › should select the key of requiredResponseSigningAlg for a client that registered no alg'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › selectLogoutTokenSigningKey › should throw when the alg of the client differs from requiredResponseSigningAlg, or no key has the alg'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should POST one Logout Token to each client of the session that registered a backchannel_logout_uri'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should sign the token of each client with the key of its ID Tokens'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should log a client it cannot sign a token for and still notify the others'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should tell the clients of the session the logout endpoint ended, with the sid of their ID Tokens'
 conformance:
   - oidcc-backchannel-rp-initiated-logout
 ---
@@ -16,12 +31,11 @@ conformance:
 
 OP が RP へ送るログアウトトークンに、どの claim を入れ、どの claim を入れず、どの鍵で署名するかを、仕様の条文から辿るためのページです。
 ここで扱うのは、仕様が一つに決めている部分だけです。
-ヘッダーの `typ`、有効期限の長さ、`sub` と `sid` のどちらを入れるかは、仕様が OP に任せているので、次のケース [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) で選びます。
+ヘッダーの `typ`、有効期限の長さ、`sub` と `sid` のどちらを入れるかは、仕様が OP に任せているので、次のケース [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) で、人が選んだ案のとおりに決めました。
 
 ## 判断してほしいこと
 
-このケースは、仕様どおりと見立てたので、合意を待たずに実装します。
-まだ実装していません。
+このケースは、仕様どおりと見立てたので、合意を待たずに実装しました。
 次の点を確かめてください。
 
 - `iss`、`aud`、`iat`、`exp`、`jti`、`events` をどのトークンにも入れ、`nonce` を入れないことでよいか。
@@ -29,13 +43,15 @@ OP が RP へ送るログアウトトークンに、どの claim を入れ、ど
 - `events` のメンバーの値を、空のオブジェクトにすることでよいか。
 - `sub` と `sid` の少なくとも一方を必ず入れ、どちらも無いときはトークンを作らないことでよいか。
 - そのクライアントに発行する ID Token と同じ鍵で署名し、暗号化しないことでよいか。
+- 実装のときに決めた次の点でよいか。設定の `requiredResponseSigningAlg` とクライアントが登録した `id_token_signed_response_alg` が食い違うクライアントと、その `alg` の鍵が無いクライアントには、ログアウトトークンを送らず、ログに残します。トークンエンドポイントは、どちらのクライアントにも ID Token を発行しないので、ID Token と同じ鍵が無いからです。
 - これらについて、仕様が決めていて選ぶ余地がない、という見立てでよいか。
 
 ## いま見ているところ
 
 図の「RP の backchannel_logout_uri へ logout token を POST する」の箱で、POST する前に、送るトークンを作るところです。
-[親の実装方針](../) の「ログアウトトークンを署名する」で示す `signLogoutToken()` から出てきた検討です。
-この関数は、experimental の `buildLogoutTokenClaims()` で claim を組み立て、クライアントの ID Token の署名鍵で署名します。
+[親の実装方針](../) の「署名の鍵を、ID Token と同じ規則で選ぶ」で示す `selectLogoutTokenSigningKey()` と、「ログアウトトークンを署名する」で示す `signLogoutToken()` から出てきた検討です。
+`selectLogoutTokenSigningKey()` は、クライアントの ID Token の署名鍵を、トークンエンドポイントと同じ規則で選びます。
+`signLogoutToken()` は、experimental の `buildLogoutTokenClaims()` で claim を組み立て、選んだ鍵で署名します。
 
 関わるケースは 2 つあります。
 `typ`、有効期限、`sub` と `sid` の選び方は、次のケース [ログアウトトークンの typ、有効期限、sub と sid](../logout-token-typ-and-lifetime/) で扱います。
@@ -43,32 +59,37 @@ OP が RP へ送るログアウトトークンに、どの claim を入れ、ど
 
 ## したこと
 
-まだ実装していません。
-次のことをする計画です。
-
-OP は、ログアウトのエンドポイントでセッションを終えたときに、`backchannel_logout_uri` を登録したクライアントごとに、ログアウトトークンを一つ作ります。
+OP は、ログアウトのエンドポイントでセッションを終えたときに、`backchannel_logout_uri` を登録したクライアントごとに、ログアウトトークンを一つ作るようになりました。
 トークンには、次の claim を必ず入れます。
 
 - `iss`：OP の Issuer Identifier（設定の `issuer`）
 - `aud`：ログアウトを知らせるクライアントの `client_id` の文字列
-- `iat`：トークンを作った時刻（秒）
-- `exp`：有効期限（秒）。長さは、次のケースで選びます。
+- `iat`：トークンを作った時刻（秒）。一度のログアウトで作るトークンは、すべて同じ時刻です。
+- `exp`：有効期限（秒）。長さは、次のケースで決めました。
 - `jti`：32 バイトの乱数を base64url で表した値。トークンごとに作り直します。
 - `events`：`http://schemas.openid.net/event/backchannel-logout` をメンバーに持つオブジェクト。メンバーの値は空のオブジェクト `{}` です。
 
 `sub` と `sid` は、少なくとも一方を入れます。
 どちらも渡されなければ、`buildLogoutTokenClaims()` が `TypeError` を投げるので、トークンは作られません。
-どちらを入れるかは、次のケースで選びます。
+次のケースで選ばれた案 A のとおり、OP は両方を渡します。
 `nonce` と、上に挙げていない claim は入れません。
 
 署名には、そのクライアントに発行する ID Token と同じ鍵を使います。
-クライアントが `id_token_signed_response_alg` を登録していれば、その `alg` の鍵を選びます。
-登録していなければ、トークンエンドポイントの `selectTokenSigningKeys()` と同じく、設定の `requiredResponseSigningAlg` の `alg` の鍵を、その設定も無ければ RS256 の鍵を選びます。
+鍵は、トークンエンドポイントの `selectTokenSigningKeys()` と同じ規則で、`selectLogoutTokenSigningKey()` が選びます。
+
+- クライアントが `id_token_signed_response_alg` を登録していれば、その `alg` の鍵を選びます。
+- 登録していなければ、設定の `requiredResponseSigningAlg` の `alg` の鍵を、その設定も無ければ RS256 の鍵を選びます。
+- 設定の `requiredResponseSigningAlg` があり、クライアントが登録した `alg` と食い違うときは、鍵を選ばずに投げます。
+- その `alg` の鍵が無いときも投げます。
+
+鍵を選べなかったクライアントには、トークンを送りません。
+`notifyBackchannelLogout()` がその失敗を受け、宛先のホストとエラーの名前だけをログに書き、ほかのクライアントへの送信を続けます。
+ヘッダーの `alg` は鍵から求め、`kid` には鍵の ID を入れます。
 この OP は ID Token を暗号化しないので、ログアウトトークンも暗号化しません。
 
 ## 根拠
 
-実装しているのは、ログアウトトークンの claim を組み立てて署名する `signLogoutToken()` です。
+実装したのは、ログアウトトークンの claim を組み立てて署名する `signLogoutToken()` と、署名の鍵を選ぶ `selectLogoutTokenSigningKey()` です。
 これを決めるには、仕様で 5 つのことを確かめる必要がありました。
 必ず入れる claim、`aud` に入れる値、`sub` と `sid` の扱い、入れてはならない claim、署名の鍵と `alg` です。
 
@@ -148,7 +169,7 @@ OP の ID Token も、受け取る相手がクライアントだけのときは�
 
 **この条文から決まること**：`sub` と `sid` の少なくとも一方は必ず入れます（MUST）。
 そのため、どちらも無いトークンは作りません。
-両方を入れてもよい（MAY）ので、どちらを入れるかには選ぶ余地があり、次のケースで選びます。
+両方を入れてもよい（MAY）ので、どちらを入れるかには選ぶ余地があり、次のケースで選びました。
 
 **なぜこの条文を引くか**：入れてはならない claim も、同じ §2.4 にあります。
 ほかの claim を入れてよいかを書いた、その次の段落まで引きます。
@@ -202,6 +223,7 @@ RP が受け付ける `alg` は、OP が署名に使う `alg` そのものなの
 **この条文から決まること**：`alg` は、ID Token と同じく、クライアントが登録した `id_token_signed_response_alg` で決まり、登録が無ければ RS256 であるべきです（SHOULD）。
 `none` は使ってはなりません（MUST NOT）。
 そこで、そのクライアントの ID Token の署名鍵を、ID Token を発行するときと同じ手順で選びます。
+トークンエンドポイントが ID Token を発行しないクライアント（設定の `requiredResponseSigningAlg` と登録した `alg` が食い違うか、その `alg` の鍵が無いクライアント）には、ID Token と同じ鍵が無いので、ログアウトトークンを送りません。
 core の `signJwt()` は RSA と ECDSA の鍵だけで署名するので、`none` のトークンは作られません。
 
 引いた条文を合わせて読むと、必ず入れる claim、`nonce` を入れないこと、`sub` か `sid` の少なくとも一方を入れること、ID Token と同じ鍵と `alg` で署名することは、仕様が一つに決めていて、選ぶ余地は残りません。
@@ -211,23 +233,26 @@ core の `signJwt()` は RSA と ECDSA の鍵だけで署名するので、`none
 
 ## 確かめ方
 
-いまあるテストと、実装するときに書く予定のテストは、次のとおりです。
+先頭の `tests` 欄に挙げたテストで確かめています。
+Next.js の雛形の同じファイルにはテストが無く、2 つの木のファイルは同じ内容なので、Hono のテストが両方の内容を確かめます。
 
-- いまあるテスト：`packages/experimental/src/backchannel-logout/logout-token.test.ts` の `buildLogoutTokenClaims` のテストが、必須の claim と `events` を返すこと（`should return every required claim with the event and both sub and sid`）、`nonce` を返さないこと（`should never return a nonce claim`）、`sub` と `sid` のどちらも無いと `TypeError` を投げること（`should reject a token with neither sub nor sid`）を確かめています。この対応の準備で足したテストで、いま通ります。
-- 書く予定のテスト：`apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts` で、`signLogoutToken()` が作るトークンについて、ヘッダーの `alg` が鍵のアルゴリズムで `kid` が鍵 ID であること、鍵の公開鍵で署名を検証できること、`iss` が設定の `issuer`、`aud` がクライアント ID の文字列、`events` の値が空のオブジェクトであること、`nonce` が無いこと、2 回作ると `jti` が違うことを確かめます。
-- 書く予定のテスト：`apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts` で、`notifyBackchannelLogout()` が、`id_token_signed_response_alg` に ES256 を登録したクライアントへのトークンを ES256 の鍵で、登録の無いクライアントへのトークンを RS256 の鍵で署名することを確かめます。
+- experimental の `logout-token.test.ts` の `buildLogoutTokenClaims`：必須の claim と `events` を返すこと、`nonce` を返さないこと、`sub` と `sid` のどちらも無いと `TypeError` を投げることを確かめます。
+- `backchannel-logout/logout-token.test.ts` の `signLogoutToken`：トークンの claim が、`iss` が設定の `issuer`、`aud` がクライアント ID の文字列、`iat` が渡した時刻、`jti` が 43 文字の base64url、`events` の値が空のオブジェクトで、`nonce` を持たないことを確かめます。RS256 と ES256 の鍵のそれぞれで、ヘッダーの `alg` が鍵のアルゴリズム、`kid` が鍵 ID であることと、その鍵で署名を検証できることを確かめます。2 回作ると `jti` が違うことも確かめます。
+- 同じファイルの `selectLogoutTokenSigningKey`：`alg` を登録していないクライアントに RS256 の鍵を、`id_token_signed_response_alg` を登録したクライアントにその `alg` の鍵を、設定の `requiredResponseSigningAlg` があるときはその `alg` の鍵を選ぶことを確かめます。設定とクライアントの `alg` が食い違うときと、その `alg` の鍵が無いときに投げることも確かめます。
+- `backchannel-logout/delivery.test.ts` の `notifyBackchannelLogout`：2 つのクライアントへのトークンの `iss` と `aud` を確かめ、ES256 を登録したクライアントへのトークンが ES256 の鍵で、登録の無いクライアントへのトークンが RS256 の鍵で署名されていることを確かめます。ES256 の鍵が無い OP では、ES256 を登録したクライアントにだけ送らず、ホストとエラーの名前をログに書き、ほかのクライアントへは送ることも確かめます。
+- `backchannel-logout/feature.test.ts` の `backchannelLogout`：ログアウトのエンドポイントにリクエストを送り、RP に届いたトークンの `iss` と `aud` を確かめます。
 
 OIDF Conformance Suite の `oidcc-backchannel-rp-initiated-logout` は、通常の認可のフローの後にエンドユーザーをログアウトのエンドポイントへ送り、Suite の `backchannel_logout_uri` に届いたリクエストを検査します。
 本文の `logout_token` を取り出し、OP の JWKS で署名を検証します（`ValidateLogoutTokenSignature`）。
 `iss` が OP の issuer であること、`aud` がクライアント ID であるか、配列ならそれを含むこと、`iat` が 5 分より先でも 1 日より前でもないこと、`jti` があること、`events` がバックチャネルのログアウトのメンバーを一つだけ持ち、その値が空のオブジェクトであることを確かめます（`ValidateLogoutTokenClaims`）。
 `nonce` が無いこと（`CheckLogoutTokenNoNonce`）と、`sub` か `sid` があること（`CheckLogoutTokenHasSubOrSid`）も確かめます。
 `exp` の値は確かめません。
-この対応の実装を、まだ Suite で走らせてはいません。
+このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
 
 ## 合意
 
-人の確認はまだです。仕様どおりと見立てたので、合意を待たずに実装します。
+人の確認はまだです。仕様どおりと見立てたので、合意を待たずに実装しました。
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

@@ -1,8 +1,8 @@
 ---
 title: "ログアウトのメタデータをクライアントに持たせる"
-description: post_logout_redirect_uris とフロントチャネル・バックチャネルのログアウトの URI を、値を使う機能が RegisteredClient のメンバーとして足し、動的クライアント登録でも機能ごとのステップで確かめて受け付け、いまの設定と環境変数を消した実装。
-status: proposed
-focus: [register]
+description: post_logout_redirect_uris とフロントチャネル・バックチャネルのログアウトの URI を、値を使う機能が RegisteredClient のメンバーとして足し、動的クライアント登録でも機能ごとのステップで確かめて受け付け、これまでの設定と環境変数を消した実装。
+status: implemented
+focus: [ register ]
 ---
 
 ## このページを読む目的
@@ -22,7 +22,7 @@ focus: [register]
 - 動的クライアント登録の検査を、機能ごとの 3 つのステップに分け、`post_logout_redirect_uris`、バックチャネル、フロントチャネルの順に並べた形でよいか。計画ではフロントチャネルを先に置いていました。実装でバックチャネルを先にした理由は、「実装」に書きました。
 - `frontchannel_logout_session_required` と `backchannel_logout_session_required` を、省略されれば `false` として登録し、登録の応答で返す形でよいか。2 つの機能を有効にした OP では、`POST /register` のどの 201 の応答にも、この 2 つの値が入ります。
 
-5 つの値を `RegisteredClient` に置き、動的クライアント登録でも受け付け、いまの設定と環境変数を消すことは、[ログアウトのメタデータの置き場所](./client-metadata-location/) のケースで決まりました。
+5 つの値を `RegisteredClient` に置き、動的クライアント登録でも受け付け、これまでの設定と環境変数を消すことは、[ログアウトのメタデータの置き場所](./client-metadata-location/) のケースで決まりました。
 2026-12-15 に会話で問い 3 として尋ね、案 A が選ばれています。
 登録のときにどの値を断るかは、[登録するログアウトの URI を確かめる](./logout-uri-validation/) で確認を求めます。
 そのケースには、人に尋ねている点が残っています。
@@ -41,7 +41,7 @@ apps/hono では、環境変数 `OIDC_CLIENTS_JSON` の値を、起動のとき�
 このページは、その機能の単位を受けて、それぞれの値を、値を使う機能に置きました。
 
 次の [登録されていないリダイレクト先で確認画面を出す](../unregistered-post-logout-redirect/) は、このページの関数でクライアントの `post_logout_redirect_uris` を読み、送られた値が一致しないときの振る舞いを決めます。
-ログアウトのエンドポイントが、いまの設定の代わりにこの関数を読む変更も、そのページで示します。
+ログアウトのエンドポイントが、これまでの設定の代わりにこの関数を読む変更も、そのページで示します。
 [バックチャネルでログアウトを知らせる](../backchannel-logout/) と [フロントチャネルでログアウトを知らせる](../frontchannel-logout/) は、セッションに記録したクライアントのログアウトの URI を、このページの関数で読みます。
 
 ## 実装
@@ -63,7 +63,7 @@ apps/hono に書いたコードは、Next.js の雛形（`apps/nextjs/src/app/_o
 ```
 
 その決まりに沿って、`rp-initiated-logout` の `config.ts` を、`postLogoutRedirectUris` を足すだけのファイルにしました。
-これまでこのファイルにあった設定 `rpInitiatedLogoutConfig` は消しました（後の「いまの設定と環境変数を消す」）。
+これまでこのファイルにあった設定 `rpInitiatedLogoutConfig` は消しました（後の「これまでの設定と環境変数を消す」）。
 
 ```ts title="apps/hono/src/oidc-provider/features/rp-initiated-logout/config.ts"
 /**
@@ -424,7 +424,7 @@ DPoP の `dpop_bound_access_tokens` が、省略されれば `false` として�
 動的クライアント登録の機能のエラーの型を使わないのは、ログアウトの機能が、動的クライアント登録の機能なしでも生成されるからです。
 どの値を断るかの根拠と、まだ人に尋ねている点は、[登録するログアウトの URI を確かめる](./logout-uri-validation/) にあります。
 
-### いまの設定と環境変数を消す
+### これまでの設定と環境変数を消す
 
 `rpInitiatedLogoutConfig.postLogoutRedirectUris` と、その値を渡す環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` を消しました。
 apps/hono では、起動のときに環境変数を読むコードを消しました。
@@ -497,7 +497,7 @@ E2E では、環境変数を消し、`e2e-client` の登録に戻り先を足し
 この方針の下にあるケースは 2 つです。
 1 つ目が値の置き場所、2 つ目が登録のときの値の形です。
 
-1. [ログアウトのメタデータの置き場所](./client-metadata-location/)：値の置き場所と、動的クライアント登録で受け付けるかを決めた検討で、「実装」のどの手順も、この答えを前提にしています。5 つの値を `RegisteredClient` に置くか、いまの設定と両方から読むか、機能ごとの設定に置くかを比べました。2026-12-15 に会話で問い 3 として尋ね、`RegisteredClient` に置き、動的クライアント登録でも受け付け、いまの設定を消す案 A が選ばれ、その形で実装しました。
+1. [ログアウトのメタデータの置き場所](./client-metadata-location/)：値の置き場所と、動的クライアント登録で受け付けるかを決めた検討で、「実装」のどの手順も、この答えを前提にしています。5 つの値を `RegisteredClient` に置くか、これまでの設定と両方から読むか、機能ごとの設定に置くかを比べました。2026-12-15 に会話で問い 3 として尋ね、`RegisteredClient` に置き、動的クライアント登録でも受け付け、これまでの設定を消す案 A が選ばれ、その形で実装しました。
 2. [登録するログアウトの URI を確かめる](./logout-uri-validation/)：「各ステップは、値を確かめて、登録するクライアントのメタデータに入れる」の手順から出てきた検討です。絶対 URI であること、フラグメントがないこと、フロントチャネルのオリジンの一致は仕様が決めているので、仕様どおりと見立て、合意を待たずに実装しました。`http` を認める範囲と、拒むときに 400 の `invalid_client_metadata` を返すことは、仕様が OP に任せているところを、いまの登録エンドポイントに合わせて決めています。`backchannel_logout_uri` の登録に送る先の規則を当てるかと、静的なクライアントの値を使うときにどこまで確かめるかは、人に尋ねたままです。
 
 ## 合意

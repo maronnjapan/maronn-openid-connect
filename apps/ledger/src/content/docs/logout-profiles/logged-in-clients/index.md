@@ -1,29 +1,34 @@
 ---
 title: "セッションにログインしたクライアントを記録する"
-description: ブラウザのセッションごとに、トークンを渡したクライアントをストアに記録し、ログアウトのエンドポイントがセッションを終えるときに、その一覧を機能の session.ended フックに渡して通知を任せる計画。
-status: proposed
-focus: [record, endSession]
+description: ブラウザのセッションのストアに、グラントを渡したクライアントの一覧を足し、認可エンドポイントと同意の画面で記録して、ログアウトのエンドポイントがセッションを終えるときに、その一覧を機能の session.ended フックに渡すようにした実装。
+status: implemented
+focus: [ record, endSession ]
 ---
 
 ## このページを読む目的
 
-3 つの機能が共通して使う土台のうち、通知の宛先になるクライアントを、どこで記録し、どこで読むかをコードで確かめるためのページです。
-記録は、認可エンドポイントと同意の画面で、クライアントにトークンを渡すときに書きます。
+3 つの機能が共通して使う土台のうち、通知の宛先になるクライアントを、どこで記録し、どこで読むようにしたかを、コードで確かめるためのページです。
+記録は、認可エンドポイントと同意の画面で、クライアントにグラントを渡したときに書きます。
 読むのは、ログアウトのエンドポイントがセッションを終えるときで、読んだ一覧を `Feature` の `session.ended` フックで機能に渡します。
+計画から変えたところは「判断してほしいこと」に挙げ、変えた理由は「実装」の各手順に書きました。
 読んだ後は、渡した一覧へ logout token を送る次のページ、[バックチャネルでログアウトを知らせる](../backchannel-logout/) へ進んでください。
 
 ## 判断してほしいこと
 
-- クライアントを記録する関数 `recordLoggedInClient()` を base の新しいファイル `logged-in-clients.ts` に置き、いま `recordGrant()` を呼んでいる 4 か所から呼ぶ形でよいか。
-- デバイス認可グラントと CIBA で、トークンを渡したクライアントを記録しない計画でよいか。この 2 つのグラントは、承認のときにブラウザのセッションを読みますが、そのセッション ID をトークンに引き継いでいません。この点は 2026-12-15 の問いに含めていないので、選ぶ余地があると考えるなら返してください。
-- セッションを終える処理を `rp-initiated-logout` の機能の関数 `endBrowserSession()` にまとめ、記録をセッションの削除の前に読み、機能の `session.ended` を削除の後に呼ぶ形でよいか。
-- `session.ended` に渡す依存を、`ProviderDependencies` の一部に絞らず、すべて渡す形でよいか。
-- 承認の POST（`approveLogout()`）は、いま、ブラウザにセッションがあってもなくても同じ結果を返します。この計画では、セッションがあり、機能が Cookie や iframe の URI を返したときだけ、それが結果に加わります。この違いが出てよいか。
+この実装方針は、人の合意を待たずに実装しました。
+人の確認はまだなので、実装した形について次の点を確かめてください。
 
-記録をどのストアにどう置くかは、ケース [ログインしたクライアントの記録の置き場所](./client-record-store/) で選んでください（問い 5）。
-記録したクライアントへどの場面で知らせるかは、ケース [ログアウトを知らせる場面](./notification-trigger/) で選んでください（問い 6）。
-どちらも 2026-12-15 に会話で尋ね、答えはまだです。
-このページの「実装」は、どちらのケースも推す案 A の形で書いています。
+- クライアントを記録する関数 `recordLoggedInClient()` を base の `logged-in-clients.ts` に置き、認可エンドポイントの `issue-authorization-code` ステップの 2 か所と、同意の画面の `record-consent` ステップから呼ぶ形でよいか。計画では、インプリシットフローとハイブリッドフローのレスポンスタイプのハンドラからも呼ぶとしていました。実装では、ハンドラが結果を返した後に、`issue-authorization-code` ステップで記録します。ハンドラのファイルから `features/enabled.ts` を読むと、モジュールの読み込みが循環し、ハンドラが定義の前に読まれるからです。
+- デバイス認可グラントと CIBA で、トークンを渡したクライアントを記録しない形でよいか。この 2 つのグラントは、承認のときにブラウザのセッションを読みますが、そのセッション ID をトークンに引き継いでいません。この点は 2026-12-15 の問いに含めていないので、選ぶ余地があると考えるなら返してください。
+- セッションを終える関数 `endBrowserSession()` を、base の `session-end.ts` に置いた形でよいか。計画では、`rp-initiated-logout` の機能に `end-session.ts` として置くとしていました。import の境界の lint は、機能のファイルが `features/enabled.ts` を読むことを許すので、どちらに置いても lint は通ります。
+- 機能の `session.ended` が投げたエラーで、ログアウトを止めない形でよいか。`endBrowserSession()` は機能を一つずつ呼び、投げた機能の分を除いて次の機能を呼び、`console.warn` には機能の ID だけを書きます。計画には、この扱いを書いていませんでした。
+- 承認の POST（`approveLogout()`）は、ブラウザにセッションがあったときだけ機能を呼びます。そのため、機能が返す Cookie と iframe の URI は、セッションがあったときだけ結果に加わります。結果の種類と、ログアウトのエンドポイント自身が付ける Cookie は、セッションの有無で変わりません。この違いが出てよいか。
+
+記録をどのストアにどう置くかは、ケース [ログインしたクライアントの記録の置き場所](./client-record-store/) で決めました。
+2026-12-15 に会話で問い 5 として尋ね、人が選んだ、基本のストア契約にメソッドを足す案 A のとおりに実装しました。
+記録したクライアントへどの場面で知らせるかは、ケース [ログアウトを知らせる場面](./notification-trigger/) で決めました。
+同じ日に問い 6 として尋ね、人が選んだ、ログアウトのエンドポイントがセッションを終えたときだけ知らせる案 A のとおりに実装しました。
+どちらのケースにも、合意したときの案の説明に無く、実装で決めた点が残っているので、そのページで確かめてください。
 
 ## いま見ているところ
 
@@ -31,61 +36,59 @@ focus: [record, endSession]
 
 1 つ目は「セッションにログインしたクライアントを記録する」です。
 手前の「認可リクエストを受け、エンドユーザーを認証する」で、OP はブラウザのセッションを作るか、`session_id` の Cookie から読みます。
-この箱は、そのセッションで認可レスポンスを返す前に、トークンを渡すクライアントを、セッション ID をキーにして記録します。
+この箱は、そのセッションで認可レスポンスを返す前に、グラントを渡したクライアントを、セッション ID をキーにして記録します。
 後には「認可レスポンスを返す」が続きます。
-この箱は、この対応で足します。
+この箱は、この対応で足しました。
 
 2 つ目は「セッションを終える」です。
 手前では、ヒントがいまのセッションのエンドユーザーを示し、`post_logout_redirect_uri` が登録されたものか送られていないことを確かめたか、エンドユーザーが確認画面で承認しています。
-この箱は、いまもセッションを削除しています。
-この計画では、削除の前に記録したクライアントを読み、削除の後に機能へ渡します。
+この箱は、以前からセッションを削除していました。
+この方針で、削除の前に記録したクライアントを読み、削除の後に機能へ渡すようにしました。
 後には、機能が受け持つ「logout token を POST する」と「iframe で開く」が続きます。
 
 前後のページとは、次のようにつながります。
 
-- 前のページは、ブラウザのセッション ID から `sid` を作り、ID Token に入れる方法を決めます。このページは、同じセッション ID をキーにしてクライアントを記録します。機能は、`session.ended` で受け取ったセッション ID から、そのページの `sessionIdClaimOf()` で通知の `sid` を作ります：[ID Token に sid を入れる](../session-id/)
-- `session` フックと、記録するかどうかを決める `identifiesSessionsOf()` は、`features/feature.ts` に足すものとして、機能の分け方のページが決めます。このページは、そのフックの `ended` を読む関数と、`ended` の呼び方を決めます：[CLI で選べるログアウトの機能を分ける](../cli-features/)
-- 同じ `processEndSessionRequest()` の、リダイレクト先を決める部分は、確認画面のページが変えます。このページが変えるのは、セッションを削除する部分です：[登録されていないリダイレクト先で確認画面を出す](../unregistered-post-logout-redirect/)
+- 前のページは、ブラウザのセッション ID から `sid` を作り、ID Token に入れます。このページは、同じセッション ID をキーにしてクライアントを記録します。ID Token に入れる `sid` を決める `idTokenSidOf()` は、このページの `recordLoggedInClient()` と同じ `logged-in-clients.ts` にあり、同じ条件で動きます：[ID Token に sid を入れる](../session-id/)
+- `Feature` の `session` フックと、`ended` が受け取る依存と入力の型（`SessionEndedDependencies`、`SessionEndedInput`）は、機能の分け方のページが示します。このページは、`ended` を読む関数と、`ended` を呼ぶ場所を示します：[CLI で選べるログアウトの機能を分ける](../cli-features/)
+- 同じ `processEndSessionRequest()` の、リダイレクト先を決める部分は、確認画面のページが変えました。このページが変えたのは、セッションを削除する部分です：[登録されていないリダイレクト先で確認画面を出す](../unregistered-post-logout-redirect/)
 - 次のページは、`session.ended` で受け取ったクライアントへ logout token を送ります：[バックチャネルでログアウトを知らせる](../backchannel-logout/)
 - フロントチャネルのページは、`session.ended` でクライアントのログアウトの URI を返し、ログアウトの画面に iframe で並べます：[フロントチャネルでログアウトを知らせる](../frontchannel-logout/)
-- セッション管理のページは、`session.ended` で、ブラウザ状態の Cookie を消す Cookie を返します：[check_session_iframe と session_state を出す](../session-management/)
+- セッション管理のページは、`session.ended` で、ブラウザ状態の Cookie を新しい乱数の値で上書きする Cookie を返します：[check_session_iframe と session_state を出す](../session-management/)
 
 ## 実装
 
-まだ実装していません。
-以下は、実装の前の計画です。
+ストアの契約と 3 つのストアは、ケース [ログインしたクライアントの記録の置き場所](./client-record-store/) で人が選んだ案 A の形です。
+`endBrowserSession()` をログアウトのエンドポイントの 2 つのステップからだけ呼ぶ形は、ケース [ログアウトを知らせる場面](./notification-trigger/) で人が選んだ案 A の形です。
 
-ストアの契約とストアの実装は、ケース [ログインしたクライアントの記録の置き場所](./client-record-store/) で推す案 A の形です。
-ほかの案が選ばれたら、最初の 2 つの手順が変わります。
-たとえば、別のストアを足す案 D では、ストアの名前と `ProviderStores` が変わり、Cookie に置く案 E では、ストアの代わりに Cookie を読み書きする関数を足します。
-`endBrowserSession()` をログアウトのエンドポイントからだけ呼ぶ形は、ケース [ログアウトを知らせる場面](./notification-trigger/) で推す案 A の形です。
-`prompt=login` でも知らせる案 B が選ばれたら、ログインのステップ `discardSessionForFreshLogin()` からも、セッションを終えて機能を呼ぶことになります。
+Next.js の雛形（`apps/nextjs/src/app/_oidc-provider/`）の同じファイルにも、同じ変更を加えました。
+下に引くコードは、Next.js の同じファイルでも、import の拡張子（`.js`）のほかは同じです。
 
-Next.js の雛形（`apps/nextjs/src/app/_oidc-provider/`）の同じファイルにも、同じ変更を加えます。
-`store.ts` は、いま、import の拡張子（`.js`）のほかは Hono のファイルと同じです。
+### ストアの契約に、クライアントの追加と一覧を足した
 
-### ストアの契約に、クライアントの追加と一覧を足す
+ブラウザのセッションのストアの契約 `BrowserSessionStorage` に 2 つのメソッドを足し、`delete()` の意味を広げました。
 
-ブラウザのセッションのストアの契約 `BrowserSessionStorage` に、2 つのメソッドを足し、`delete()` の意味を広げます。
-
-```diff lang="ts" title="apps/hono/src/oidc-provider/store.ts（BrowserSessionStorage の計画）"
- export interface BrowserSessionStorage {
-@@
+```diff lang="ts" title="apps/hono/src/oidc-provider/store.ts（BrowserSessionStorage）"
    get(sessionId: string): Awaitable<BrowserSessionInfo | undefined>;
 +  /**
 +   * セッションに、ログインしたクライアントを記録する。
 +   *
 +   * 同じクライアントを二度記録しても、一つとして扱う。
-+   * ログアウトのエンドポイントがセッションを終えるときに、記録したクライアントへログアウトを知らせるために使う。
++   * ログアウトのエンドポイントは、セッションを終えるときに、記録したクライアントへのログアウトの通知を機能に任せる。
++   * OP がこのメソッドを呼ぶのは、機能のどれかがブラウザのセッションをクライアントに示すとき（`identifiesSessionsOf()`）だけである。
 +   */
 +  addClient(sessionId: string, clientId: string): Awaitable<void>;
 +  /**
-+   * セッションに記録したクライアントの ID を返す。
++   * セッションに記録したクライアントの ID を、重複なく返す。
 +   *
-+   * 記録がないとき、またはセッションがないときは空の配列を返す。
++   * 順序は決めない（`db/sql` はクライアント ID の順、`db/memory` と `db/kv` は記録した順に返す）。
++   * 記録がないとき（セッションがないときを含む）は、空の配列を返す。
 +   */
 +  listClients(sessionId: string): Awaitable<string[]>;
-+  /** セッションと、そのセッションに記録したクライアントを削除する。 */
++  /**
++   * セッションと、そのセッションに記録したクライアントを削除する。
++   *
++   * 記録したクライアントが要るときは、削除する前に `listClients()` で読む。
++   */
    delete(sessionId: string): Awaitable<void>;
  }
 ```
@@ -93,13 +96,29 @@ Next.js の雛形（`apps/nextjs/src/app/_oidc-provider/`）の同じファイ�
 記録は、セッション ID ごとに持ちます。
 エンドユーザーごとに持たないのは、ログアウトで終わるのが一つのブラウザのセッションで、同じエンドユーザーのほかのセッションは OP に残るからです。
 `delete()` で記録も消すのは、ログアウトや `prompt=login` で消したセッションの記録を残さないためです。
-ログアウトのエンドポイントは、このため、記録を `delete()` の前に読みます（下の「セッションを終えるときに、記録したクライアントを機能に渡す」）。
+そのため、ログアウトのエンドポイントは、記録を `delete()` の前に読みます（下の「セッションを終えるときに、記録したクライアントを機能に渡した」）。
 
-### 3 つのストアで、セッションごとの一覧を持つ
+`listClients()` が返す順は、契約では決めていません。
+記録した順を使うコードは無く、バックチャネルの機能は RP へ並列に送り、フロントチャネルの機能は iframe を並べるだけだからです。
+ただし、機能に渡す入力の型 `SessionEndedInput` の `clientIds` の JSDoc は、「in the order they did」（ログインした順）と書いたままです。
+この食い違いは、[CLI で選べるログアウトの機能を分ける](../cli-features/) の「判断してほしいこと」に挙げています。
 
-memory のストアは、メモリのデータベース（`db/memory/database.ts` の `MemoryDatabase`）に、セッション ID をキーにした `browserSessionClients: Map<string, Set<string>>` を足し、`createEmptyDatabase()` で空の `Map` を作ります。
+### 3 つのストアで、セッションごとの一覧を持った
 
-```ts title="apps/hono/src/oidc-provider/db/memory/stores.ts（browserSessionStore に足すメソッドの計画）"
+memory のストアは、メモリのデータベースに、セッション ID をキーにした `Map` を足しました。
+
+```diff lang="ts" title="apps/hono/src/oidc-provider/db/memory/database.ts（MemoryDatabase と createEmptyDatabase）"
+   /** By session id. */
+   browserSessions: Map<string, BrowserSessionInfo>;
++  /** The client_ids each browser session logged into, in the order it did, by session id. */
++  browserSessionClients: Map<string, Set<string>>;
+@@
+     browserSessions: new Map(),
++    browserSessionClients: new Map(),
+```
+
+```ts title="apps/hono/src/oidc-provider/db/memory/stores.ts（browserSessionStore の抜粋）"
+    // `Set` は加えた順を保ち、同じクライアントを二度加えても一つだけ持つ。
     addClient(sessionId, clientId) {
       const clients = db.browserSessionClients.get(sessionId) ?? new Set<string>();
       clients.add(clientId);
@@ -114,41 +133,59 @@ memory のストアは、メモリのデータベース（`db/memory/database.ts
     },
 ```
 
-`packages/live-op` は、メモリのデータベースの `Map` を見て、リクエストが読み書きしたレコードを示します。
-足した `Map` がそこにどう出るかは、まだ確かめていません。
+`packages/live-op` は変えていません。
+live-op の `watchDatabase()` は、メモリのデータベースの `Map` を名前で選ばずにすべて包むので、足した `browserSessionClients` も、リクエストが読んだレコードを記録する対象に入ります。
+live-op の画面でどう見えるかは、確かめていません。
 
-KV のストアは、キーを一つ足し、クライアント ID の配列を JSON で置きます。
+KV のストアは、キーを一つ足し、クライアント ID の配列を JSON で置きました。
 
-```ts title="apps/hono/src/oidc-provider/db/kv/keys.ts（keys に足すキーの計画）"
-  /** Not in the ER model: the client_ids a browser session logged into, as a JSON array, for the logout notifications. */
+```ts title="apps/hono/src/oidc-provider/db/kv/keys.ts（keys と BrowserSessionClientsRecord の抜粋）"
+  /**
+   * Not in the ER model: the clients a browser session logged into, which the
+   * logout endpoint tells when it ends the session (BrowserSessionClientsRecord).
+   */
   browserSessionClients: (sessionId: string) => key('browser_session_clients', sessionId),
+
+// …
+
+/** Not in the ER model: the client_ids a browser session logged into, each once, in the order it did. */
+export type BrowserSessionClientsRecord = string[];
 ```
 
-```ts title="apps/hono/src/oidc-provider/db/kv/stores.ts（browserSessionStore に足すメソッドの計画）"
+```ts title="apps/hono/src/oidc-provider/db/kv/stores.ts（browserSessionStore の抜粋）"
+    // 記録を読み、なければ加えて書き戻す（同意の `recordGrant()` と同じ）。
+    // 同じセッションに二つのクライアントが同じ瞬間に記録されると、一方の記録が失われることがある。
     async addClient(sessionId, clientId) {
-      const clients = (await read<string[]>(keys.browserSessionClients(sessionId))) ?? [];
+      const clients = (await read<BrowserSessionClientsRecord>(keys.browserSessionClients(sessionId))) ?? [];
       if (clients.includes(clientId)) return;
       await write(keys.browserSessionClients(sessionId), [...clients, clientId]);
     },
     async listClients(sessionId) {
-      return (await read<string[]>(keys.browserSessionClients(sessionId))) ?? [];
+      return (await read<BrowserSessionClientsRecord>(keys.browserSessionClients(sessionId))) ?? [];
     },
+    // セッションを先に消す。
+    // 二つ目の削除だけが失敗したときは、セッションはもう消えているが、エラーは呼び出し元へ投げられ、リクエストは失敗する。
     async delete(sessionId) {
       await db.delete(keys.browserSession(sessionId));
       await db.delete(keys.browserSessionClients(sessionId));
     },
 ```
 
-キーは `oidc:browser_session_clients:<セッション ID>` になります。
+キーは `oidc:browser_session_clients:<セッション ID>` です。
 読んでから書き戻す形は、同意の記録の `recordGrant()`（`ConsentRecord` の `grant_ids`）と同じです。
-有効期間は付けません。
-セッションのレコード（`keys.browserSession`）も、いまは有効期間なしで書いているからです。
+同時に記録すると一方が失われることは、`db/kv/stores.ts` の先頭のコメントにも、同意の記録と並べて書きました。
+有効期間は付けていません。
+セッションのレコード（`keys.browserSession`）も、有効期間なしで書いているからです。
+このキーの無い、以前の CLI で書いたデータは、記録の無いセッションとして読まれるので、移行は要りません。
 
-SQL のストアは、テーブルを一つ足します。
+SQL のストアは、テーブルを一つ足しました。
 
-```sql title="apps/hono/src/oidc-provider/db/sql/schema.sql（足すテーブルの計画）"
+```sql title="apps/hono/src/oidc-provider/db/sql/schema.sql（browser_session_clients）"
 -- Not in the ER model: the clients a browser session logged into, so the
--- logout endpoint knows which clients to notify when it ends the session.
+-- logout endpoint knows whom to tell when it ends the session (OpenID Connect
+-- Back-Channel Logout 1.0 §2.3). The store deletes these rows together with
+-- the browser_sessions row, without a foreign key, so they go also where
+-- SQLite checks no foreign keys.
 CREATE TABLE IF NOT EXISTS browser_session_clients (
   session_id TEXT NOT NULL,
   client_id  TEXT NOT NULL,
@@ -156,51 +193,59 @@ CREATE TABLE IF NOT EXISTS browser_session_clients (
 );
 ```
 
-```ts title="apps/hono/src/oidc-provider/db/sql/stores.ts（browserSessionStore に足すメソッドの計画）"
+```ts title="apps/hono/src/oidc-provider/db/sql/stores.ts（browserSessionStore の抜粋）"
+    // 記録済みのクライアントは `ON CONFLICT DO NOTHING` で飛ばす（同意のスコープと同じ）。
     async addClient(sessionId, clientId) {
       await db.run({
         sql: 'INSERT INTO browser_session_clients (session_id, client_id) VALUES (?, ?) ON CONFLICT DO NOTHING',
         params: [sessionId, clientId],
       });
     },
+    // 記録した順は持たないので、クライアント ID の順に返す。
     async listClients(sessionId) {
       const rows = await db.all<{ client_id: string }>({
-        sql: 'SELECT client_id FROM browser_session_clients WHERE session_id = ?',
+        sql: 'SELECT client_id FROM browser_session_clients WHERE session_id = ? ORDER BY client_id',
         params: [sessionId],
       });
       return rows.map((row) => row.client_id);
     },
+    // セッションを先に消す。
+    // 二つ目の文だけが失敗したときは、セッションはもう消えているが、エラーは呼び出し元へ投げられ、リクエストは失敗する。
+    // `browser_session_clients` が無い古いデータベースでは、この文が失敗する。`schema.sql` を実行し直すと作られる。
     async delete(sessionId) {
       await db.run({ sql: 'DELETE FROM browser_sessions WHERE session_id = ?', params: [sessionId] });
       await db.run({ sql: 'DELETE FROM browser_session_clients WHERE session_id = ?', params: [sessionId] });
     },
 ```
 
-`schema.ts` の `SCHEMA_SQL` にも同じ文を足し、`schema.test.ts` のテーブルの一覧に `browser_session_clients` を足します。
+`schema.ts` の `SCHEMA_SQL` にも同じ文を足し、`schema.test.ts` のテーブルの一覧に `browser_session_clients` を足しました。
 同じクライアントの二度目の記録は、同意のスコープ（`consent_scopes`）と同じく `ON CONFLICT DO NOTHING` で飛ばします。
 
+`delete()` は、ログアウトの機能を有効にしない OP でも、2 つ目の文で `browser_session_clients` の行を消します。
+そのため、このテーブルが加わる前の CLI で作ったデータベースでは、新しい生成コードをデプロイする前に、`schema.sql` を実行し直す必要があります。
+実行し直さないと、RP-Initiated Logout のログアウトと、`prompt` に `login` か `select_account` を含む認可リクエストのログインがエラーになります。
+このことは、CLI のドキュメント（`docs/library-document/src/content/docs/guides/cli.md` と `packages/cli/README.md`）と、changeset（`.changeset/cli-logout-profiles.md`）に書きました。
+
 3 つのストアとも、`delete()` は先にセッションを消し、後で記録を消します。
-SQL のデータベースの契約（`db/sql/database.ts`）にはトランザクションが無いので、2 つ目の文だけが失敗することがあります。
-その順なら、失敗してもセッションは消えていて、ログアウトは効き、使われない記録が残るだけです。
+SQL のデータベースの契約（`db/sql/database.ts`）にはトランザクションが無いので、KV と SQL では、2 つ目の削除だけが失敗することがあります。
+その順なら、失敗したときもセッションはもう消えています。
+ただし、エラーは呼び出し元へ投げられるので、そのリクエストは失敗します。
 
-`browser_session_clients` から `browser_sessions` へ、外部キーと `ON DELETE CASCADE` で記録を消す形も考えられました。
-スキーマの先頭のコメントのとおり、SQLite は `PRAGMA foreign_keys = ON` のときだけ外部キーを確かめるので、その設定を切ったデータベースでは記録が残ります。
-2 つの `DELETE` を並べる形なら、どのデータベースでも同じに消えます。
+採らなかった形は、次の 2 つです。
 
-### 4 つの発行の場所で、クライアントを記録する
+- 記録した順を残す列 `seq` を足す形です。この PR の最初のコミットでは、`seq` に、そのセッションの最大の値に 1 を足した値を入れ、`ORDER BY seq` で返していました。レビューで、記録した順を使うコードが無いこと、同時に記録すると同じ値が入りうること、その `INSERT ... SELECT` の文を PostgreSQL で実行して確かめていないことが挙がり、外しました。いまは、ケースに載せた提案と同じ、`session_id` と `client_id` の 2 列のテーブルです。
+- `browser_session_clients` から `browser_sessions` へ、外部キーと `ON DELETE CASCADE` で記録を消す形です。スキーマの先頭のコメントのとおり、SQLite は `PRAGMA foreign_keys = ON` のときだけ外部キーを確かめるので、その設定を切ったデータベースでは記録が残ります。2 つの `DELETE` を並べる形なら、どのデータベースでも同じに消えます。
 
-記録するかどうかの判断を一か所にまとめるため、base に新しいファイルを置きます。
+### 認可エンドポイントと同意の画面で、クライアントを記録した
 
-```ts title="apps/hono/src/oidc-provider/logged-in-clients.ts（足す関数の計画）"
-import type { ProviderDependencies } from './dependencies.js';
-import { features } from './features/enabled.js';
-import { identifiesSessionsOf } from './features/feature.js';
+記録するかどうかの判断を一か所にまとめるため、base に新しいファイル `logged-in-clients.ts` を置き、記録する関数を足しました。
 
+```ts title="apps/hono/src/oidc-provider/logged-in-clients.ts（recordLoggedInClient）"
 /**
- * ブラウザのセッションに、トークンを渡したクライアントを記録する。
+ * ブラウザのセッションに、グラントを渡したクライアントを記録する。
  *
- * ログアウトの機能のどれかがセッションを RP に示すとき（`identifiesSessionsOf(features)`）だけ記録する。
- * セッション ID が分からないとき（`sessionResolver` を差し替え、`sessionId` を返さないときなど）は記録しない。
+ * 機能のどれかがブラウザのセッションをクライアントに示すとき（`identifiesSessionsOf(features)`）だけ記録する。
+ * セッション ID がないとき（`sessionResolver` を差し替え、`sessionId` を返さないときなど）も記録しない。
  * 記録したクライアントには、ログアウトのエンドポイントがセッションを終えたときに、機能がログアウトを知らせる。
  *
  * @spec OIDC Back-Channel Logout 1.0 §2.3
@@ -216,15 +261,30 @@ export async function recordLoggedInClient(
 }
 ```
 
+`session.identifiesSessions` を `true` にする機能は、`backchannel-logout` と `frontchannel-logout` の 2 つです。
+`session-management` は、`sid` もクライアントの記録も読まないので、`true` にしていません（[CLI で選べるログアウトの機能を分ける](../cli-features/)）。
+そのため、記録が書かれるのは、`backchannel-logout` か `frontchannel-logout` を有効にした OP だけです。
 core の `SessionInfo` の `sessionId` は任意のメンバーで、セッション ID を外に出したくない実装は省いてよいと、core の JSDoc に書かれています。
 そのため、セッション ID が無いときは、何もせずに戻ります。
 
-この関数を、いま `consentResolver.recordGrant()` を呼んでいる 4 か所から、`recordGrant()` の後に呼びます。
-認可エンドポイントでは、次のようになります。
+認可エンドポイントでは、`issue-authorization-code` ステップの 2 か所から呼びます。
 
-```diff lang="ts" title="apps/hono/src/oidc-provider/endpoints/authorize/steps/issue-authorization-code.ts（issueAuthorizationCodeResponse の計画）"
-   await consentResolver?.recordGrant?.(
-     session.subject,
+```diff lang="ts" title="apps/hono/src/oidc-provider/endpoints/authorize/steps/issue-authorization-code.ts（issueAuthorizationCodeResponse の抜粋）"
+   const responseType = responseTypeHandlerOf(transaction.responseType);
+-  if (responseType) return responseType.respond(deps, input);
++  if (responseType) {
++    const outcome = await responseType.respond(deps, {
++      ...input,
++      sid: await idTokenSidOf(session.sessionId),
++      extras: await sessionResponseExtrasOf(session.sessionId, {
++        clientId: transaction.clientId,
++        redirectUri: transaction.redirectUri,
++      }),
++    });
++    await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
++    return outcome;
++  }
+@@
      transaction.clientId,
      authCodeData.grantId,
    );
@@ -232,51 +292,85 @@ core の `SessionInfo` の `sessionId` は任意のメンバーで、セッシ�
 +  await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
 ```
 
-ほかの 3 か所も、同じ 1 行を足します。
+1 か所目は、インプリシットフローとハイブリッドフローのレスポンスタイプのハンドラが、画面の要らないリクエスト（`prompt=none`、または以前に同意したエンドユーザーの SSO）にトークンを返したときです。
+ハンドラは、発行できないときに投げるので、結果が返ればクライアントにグラントを渡しています。
+そこで、ハンドラが結果を返した後に記録します。
+2 か所目は、認可コードを発行し、`consentResolver.recordGrant()` でグラントを同意に記録した後です。
+ハンドラに渡す `sid` と `extras` は、[ID Token に sid を入れる](../session-id/) と [check_session_iframe と session_state を出す](../session-management/) が示します。
 
-- `features/implicit-flow/response-type.ts` と `features/hybrid-flow/response-type.ts`：画面の要らないリクエスト（`prompt=none`、または以前に同意したエンドユーザーの SSO）に、インプリシットフローとハイブリッドフローのトークンを返すハンドラです。`session` は core の `SessionInfo` で、既定の `sessionResolver`（`resolvers.ts`）が返すセッション ID を持ちます。
-- `endpoints/consent/steps/record-consent.ts`：同意の画面で承認されたときのステップで、認可コード、インプリシットフロー、ハイブリッドフローのどれからも呼ばれます。`session` は、ログインのステップが渡した `AuthSessionInfo` で、そのログインで確立したか再利用したセッションの ID を持ちます。依存の型に `browserSessionStore` を足します。拒否されたときは、このステップを通らないので、記録しません。
+同意の画面では、`record-consent` ステップから呼びます。
 
-この 4 か所は、ブラウザのフローで、クライアントにグラントを渡す場所のすべてです。
-認可コードは、認可エンドポイントのステップと、同意の画面の `issue-authorization-code` で発行され、同意の画面では、その後に `record-consent` が続きます。
+```diff lang="ts" title="apps/hono/src/oidc-provider/endpoints/consent/steps/record-consent.ts（recordConsentDecision の抜粋）"
+ export async function recordConsentDecision(
+-  deps: Pick<ProviderDependencies, 'authSessionStore' | 'consentResolver'>,
++  deps: Pick<ProviderDependencies, 'authSessionStore' | 'consentResolver' | 'browserSessionStore'>,
+@@
+     transaction.clientId,
+     grant.grantId,
+   );
++  // ログアウトのエンドポイントがこのセッションを終えるときに知らせるため、セッションにクライアントを記録する（Back-Channel Logout 1.0 §2.3）。
++  await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
+   await authSessionStore.delete(transactionId);
+ }
+```
+
+`session` は、ログインのステップが渡した `AuthSessionInfo` で、そのログインで確立したか再利用したセッションの ID を持ちます。
+このステップは、同意の画面で認可コードを発行した後に通るほか、インプリシットフローとハイブリッドフローの同意のステップ（`issue-implicit-response.ts`、`issue-hybrid-response.ts`）も、トークンを発行した後に呼びます。
+拒否されたときと、同意のステップがトークンを発行できずにエラーを返したときは、このステップを通らないので、記録しません。
+
+この 3 か所で、ブラウザのフローでクライアントにグラントを渡す 4 つの道（認可エンドポイントの認可コードとトークン、同意の画面の認可コードとトークン）のすべてを覆います。
 記録するかどうかは、ID Token を渡したかではなく、そのセッションでグラントを渡したかで決まります。
 ログアウトの URI を登録していないクライアントは、記録されても、機能から何も送られません。
 
+計画では、レスポンスタイプのハンドラ（`features/implicit-flow/response-type.ts`、`features/hybrid-flow/response-type.ts`）の中で記録するとしていました。
+実装の最初のコミットはその形でしたが、レビューで、モジュールの読み込みが循環することが分かりました。
+ハンドラから `logged-in-clients.ts` を経て `features/enabled.ts` を読むと、`enabled.ts` がその機能の `feature.ts` を読み、`feature.ts` がまだ定義されていないハンドラを読みます。
+新しいプロセスでハンドラのモジュールを最初に読むと、「Cannot access 'implicitResponseTypeHandler' before initialization」で落ちました。
+そこで、ハンドラは記録も `sid` の判断もせず、`issue-authorization-code` ステップが、ハンドラの結果が返った後に記録する形にしました。
+ハンドラのモジュールを最初に読んでも、機能の `authorize.responseTypes` にハンドラが入ることは、2 つの `response-type.test.ts` の `Loading` のテストで確かめています。
+
 デバイス認可グラントと CIBA の承認のステップ（`submit-decision.ts`）も `recordGrant()` を呼びますが、記録しません。
 どちらも承認のときにブラウザのセッションを読みますが、承認のレコードに入れるのはエンドユーザーと認証の時刻だけで、セッション ID は入れません。
-そのため、この 2 つのグラントのクライアントは ID Token で `sid` を受け取らず（[ID Token に sid を入れる](../session-id/) の計画）、知らせても、どのセッションの通知かを照らし合わせられません。
+そのため、この 2 つのグラントのクライアントは ID Token で `sid` を受け取らず（[ID Token に sid を入れる](../session-id/)）、知らせても、どのセッションの通知かを照らし合わせられません。
 
-採らなかった形は、次の 2 つです。
+採らなかった形は、ほかに 2 つあります。
 
-- 4 か所に、`identifiesSessionsOf(features)` と `addClient()` を直接書く形です。機能のフックを読む判断が 4 か所に散り、条件を変えるときに 4 か所を直すことになります。
+- 呼ぶ場所のそれぞれに、`identifiesSessionsOf(features)` と `addClient()` を直接書く形です。機能のフックを読む判断が散り、条件を変えるときに呼ぶ場所をすべて直すことになります。
 - トークンエンドポイントで、ID Token を発行するときに記録する形です。インプリシットフローはトークンエンドポイントを通らないので、記録する場所が、トークンエンドポイントと認可エンドポイントに分かれます。
 
-### セッションを終えるときに、記録したクライアントを機能に渡す
+### セッションを終えるときに、記録したクライアントを機能に渡した
 
-ログアウトのエンドポイントは、いま、2 つのステップでセッションを削除しています。
+ログアウトのエンドポイントは、2 つのステップでセッションを削除しています。
 確認なしでログアウトする `processEndSessionRequest()` と、確認画面の承認を受ける `approveLogout()` です。
-この 2 か所で、同じ手順（記録を読み、セッションを削除し、機能を呼ぶ）を踏むので、`rp-initiated-logout` の機能に関数を一つ置きます。
+この 2 か所で同じ手順（記録を読み、セッションを削除し、機能を呼ぶ）を踏むので、関数を一つ置きました。
 
-まず、base の `features/feature.ts` に、`session.ended` を読む関数を足します。
+まず、base の `features/feature.ts` に、機能の `session.ended` を読む関数を足しました。
 
-```ts title="apps/hono/src/oidc-provider/features/feature.ts（session.ended を読む関数の計画）"
+```ts title="apps/hono/src/oidc-provider/features/feature.ts（sessionEndedOf）"
 /**
- * ログアウトのエンドポイントがセッションを終えた後に、機能の `session.ended` を機能の順に呼び、返った値をつなげて返す。
+ * ログアウトのエンドポイントがブラウザのセッションを削除した後に、機能の `session.ended` を呼び、返った値をつないで返す。
  *
- * `cookies` は応答に付ける `Set-Cookie` の値、`frontchannelLogoutUris` は iframe で開くログアウトの URI である。
+ * 機能の順に一つずつ呼び、前の機能が終わってから次の機能を呼ぶ。
+ * 返すのは、応答に付ける `Set-Cookie` の値（`cookies`）と、ログアウトの画面が iframe で開く URI（`frontchannelLogoutUris`）で、どちらも機能の順に並べる。
  * どの機能も `ended` を持たなければ、どちらも空の配列を返す。
+ * 機能の `ended` が投げたエラーは、そのまま呼び出し側へ投げる。
+ *
+ * @spec OIDC Back-Channel Logout 1.0 §2.3
+ * @spec OIDC Front-Channel Logout 1.0 §3
  */
 export async function sessionEndedOf(
   features: readonly Feature[],
-  deps: ProviderDependencies,
-  input: { sessionId: string; subject: string; clientIds: readonly string[] },
+  deps: SessionEndedDependencies,
+  input: SessionEndedInput,
 ): Promise<{ cookies: string[]; frontchannelLogoutUris: string[] }> {
   const cookies: string[] = [];
   const frontchannelLogoutUris: string[] = [];
   for (const feature of features) {
-    const ended = await feature.session?.ended?.(deps, input);
-    cookies.push(...(ended?.cookies ?? []));
-    frontchannelLogoutUris.push(...(ended?.frontchannelLogoutUris ?? []));
+    const ended = feature.session?.ended;
+    if (ended === undefined) continue;
+    const result = await ended(deps, input);
+    cookies.push(...(result.cookies ?? []));
+    frontchannelLogoutUris.push(...(result.frontchannelLogoutUris ?? []));
   }
   return { cookies, frontchannelLogoutUris };
 }
@@ -284,57 +378,97 @@ export async function sessionEndedOf(
 
 機能は、機能の順に一つずつ呼びます。
 `discoveryOf()` や `responseTypesOf()` と同じく、機能の順に値を並べるためです。
-ネットワークを待つのはバックチャネルの機能だけで、その中で RP へ並列に送るかは、[バックチャネルでログアウトを知らせる](../backchannel-logout/) が決めます。
+ネットワークを待つのはバックチャネルの機能だけで、その中で RP へ並列に送る形は、[バックチャネルでログアウトを知らせる](../backchannel-logout/) が示します。
 
-`ended` に渡す依存は、[CLI で選べるログアウトの機能を分ける](../cli-features/) が書いたフックの型のとおり、`ProviderDependencies` のすべてにします。
-3 つの機能が読む依存は違い、設計では、バックチャネルは署名の鍵と外への送信を、フロントチャネルはクライアントの登録を読み、セッション管理は何も読みません。
-機能は、自分の依存を `ProviderDependencies` に足せます（`declare module '../../dependencies.js'`）。
-base の型で `Pick` に絞ると、機能が足した依存を名指せません。
-認可エンドポイントのフック `AuthorizationResponseTypeHandler.respond()` も、`ProviderDependencies` を受け取っています。
+`ended` に渡す依存は、計画では `ProviderDependencies` のすべてとしていました。
+実装では、フックが読む 4 つの値（設定、登録済みのクライアント、ID Token の署名鍵、外へ送る `fetch`）だけの `SessionEndedDependencies` にし、入力に、ID Token と同じ `sid` を足しました。
+この 2 つの型と、変えた理由は、[CLI で選べるログアウトの機能を分ける](../cli-features/) が示します。
 
-次に、`rp-initiated-logout` の機能に、セッションを終える関数を置きます。
+次に、セッションを終える関数を、base の新しいファイル `session-end.ts` に置きました。
 
-```ts title="apps/hono/src/oidc-provider/features/rp-initiated-logout/end-session.ts（足す関数の計画）"
-import type { ProviderDependencies } from '../../dependencies.js';
-import { features } from '../enabled.js';
-import { sessionEndedOf } from '../feature.js';
-
+```ts title="apps/hono/src/oidc-provider/session-end.ts（endBrowserSession）"
 /**
- * ブラウザのセッションを終え、そのセッションにログインしたクライアントへの通知を、機能に任せる。
+ * ブラウザのセッションを削除し、終えたセッションを機能の `session.ended` に渡して、機能が応答に足すものを返す。
  *
- * セッションのエンドユーザーと記録したクライアントを、セッションを削除する前に読む。
- * `browserSessionStore.delete()` は、記録も一緒に消すからである。
- * 削除した後に機能の `session.ended` を呼び、機能が返した Cookie と iframe で開く URI を返す。
- * セッション ID が無いとき、またはセッションが見つからないときは、知らせる先も logout token の `sub` も無いので、機能を呼ばない。
+ * 削除する前に、セッションのエンドユーザー（`subject`）と、セッションにログインしたクライアント（`listClients()`）を読む。
+ * 削除した後に、機能の順に `sessionEndedOf()` を一つずつ呼び、セッション ID、`sid`（`sessionIdClaimOf()`）、エンドユーザー、クライアントを渡す。
+ * 返すのは、機能が返した `Set-Cookie` の値と、ログアウトの画面が iframe で開く URI で、どちらも機能の順に並べる。
+ *
+ * セッション ID がないか空のときは、何も削除せず、機能も呼ばない。
+ * ストアにセッションがないとき（期限が切れた、すでにログアウトした）は、セッションの記録を削除するだけで、機能は呼ばない。
+ * 終えたセッションのエンドユーザーが分からなければ、機能はログアウトを知らせられないからである。
+ *
+ * 機能の `session.ended` が投げたエラーは、ログアウトを止めない。
+ * セッションはもう削除したので、エラーを投げるとエンドユーザーにはログアウトが失敗したように見えるが、実際にはログアウトしている。
+ * そのため、機能の ID だけを `console.warn` に書き、その機能の分を除いて、次の機能を呼ぶ。
+ * エラーの内容は、クライアントの URI やトークンを含みうるので書かない。
  *
  * @spec RP-Initiated Logout 1.0 §2
- * @spec RP-Initiated Logout 1.0 §3
+ * @spec OIDC Front-Channel Logout 1.0 §3
+ * @spec OIDC Back-Channel Logout 1.0 §2.3
  */
 export async function endBrowserSession(
-  deps: ProviderDependencies,
+  deps: Pick<ProviderDependencies, 'browserSessionStore'> & SessionEndedDependencies,
   sessionId: string | undefined,
-): Promise<{ cookies: string[]; frontchannelLogoutUris: string[] }> {
-  if (sessionId === undefined) return { cookies: [], frontchannelLogoutUris: [] };
-  const browserSessionStore = deps.browserSessionStore;
-  const session = await browserSessionStore.get(sessionId);
-  const clientIds = session ? await browserSessionStore.listClients(sessionId) : [];
-  await browserSessionStore.delete(sessionId);
-  if (!session) return { cookies: [], frontchannelLogoutUris: [] };
-  return sessionEndedOf(features, deps, { sessionId, subject: session.subject, clientIds });
+): Promise<EndedBrowserSession> {
+  const ended: EndedBrowserSession = { cookies: [], frontchannelLogoutUris: [] };
+  if (!sessionId) return ended;
+  const session = await deps.browserSessionStore.get(sessionId);
+  const clientIds = session === undefined ? [] : await deps.browserSessionStore.listClients(sessionId);
+  await deps.browserSessionStore.delete(sessionId);
+  if (session === undefined) return ended;
+
+  const input: SessionEndedInput = {
+    sessionId,
+    sid: await sessionIdClaimOf(sessionId),
+    subject: session.subject,
+    clientIds,
+  };
+  // 一つの機能の失敗で、ほかの機能の通知や Cookie を落とさないように、機能ごとに呼ぶ。
+  for (const feature of features) {
+    try {
+      const result = await sessionEndedOf([feature], deps, input);
+      ended.cookies.push(...result.cookies);
+      ended.frontchannelLogoutUris.push(...result.frontchannelLogoutUris);
+    } catch {
+      console.warn(`[oidc-provider] the session.ended hook of the feature ${feature.id} failed; the logout went on without it`);
+    }
+  }
+  return ended;
 }
 ```
 
-機能のファイルが `features/enabled.ts` と `features/feature.ts` を import するのは、import の境界の lint が許す形です。
-この 2 つのファイルは base で、CIBA の `create-request.ts` や動的クライアント登録の `validate-metadata.ts` も、`features/enabled.ts` を読んでいます。
+この関数は、セッションのエンドユーザーと記録したクライアントを、`delete()` の前に読みます。
+`delete()` は記録も一緒に消すからです。
+ストアにセッションが無いときも `delete()` を呼ぶので、残っていた記録は消えますが、機能は呼びません。
+logout token の `sub` に入れるエンドユーザーが分からないからです。
+セッション ID が空の文字列のときも、無いときと同じに扱います。
 
 機能を、削除の前ではなく後に呼ぶのは、RP が通知を受けてすぐ OP に `prompt=none` の認可リクエストを送っても、セッションがもう無いようにするためです。
 
-2 つのステップは、セッションを削除していた部分を、この関数の呼び出しに置き換えます。
+`sessionEndedOf()` は、機能の `ended` が投げたエラーをそのまま投げます。
+`endBrowserSession()` は、機能を一つずつ渡してこの関数を呼び、投げた機能の分だけを除きます。
+セッションはもう削除しているので、エラーを投げてログアウトのエンドポイントが失敗すると、エンドユーザーには、実際にはログアウトしているのに失敗したように見え、セッションの Cookie も消えません。
+バックチャネルの機能は、RP ごとの送信の失敗を自分で捕まえるので、ここで捕まえるのは、それ以外の失敗です。
+`console.warn` に機能の ID だけを書くのは、エラーの内容に、クライアントの URI やトークンが入りうるからです。
 
-```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts（セッションを終える部分の計画）"
+`session-end.ts` の先頭のコメントは、base に置いた理由を、ログアウトのエンドポイントのステップが `rp-initiated-logout` の機能のコードで、ほかの機能を import できないからだと書いています。
+ステップは、`features/enabled.ts` を読む base のこのモジュールを通して、機能に届きます。
+計画では、`rp-initiated-logout` の機能に `end-session.ts` として置くとしていました。
+import の境界の lint は `features/enabled.ts` を base のファイルとして扱い、機能のファイルがそれを読むことを許します。
+CIBA の `create-request.ts` や動的クライアント登録の `validate-metadata.ts` も、`features/enabled.ts` を読んでいます。
+そのため、機能に置いても lint は通ります。
+どちらに置くかを、「判断してほしいこと」で尋ねています。
+
+2 つのステップは、セッションを削除していた部分を、この関数の呼び出しに置き換えました。
+
+```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.ts（processEndSessionRequest の抜粋）"
  export async function processEndSessionRequest(
--  deps: Pick<ProviderDependencies, 'config' | 'browserSessionStore' | 'clientResolver' | 'jwksProvider' | 'idTokenSigningKeys'>,
-+  deps: ProviderDependencies,
+-  deps: Pick<ProviderDependencies, 'config' | 'browserSessionStore' | 'jwksProvider' | 'idTokenSigningKeys'>,
++  deps: Pick<
++    ProviderDependencies,
++    'config' | 'browserSessionStore' | 'jwksProvider' | 'idTokenSigningKeys' | 'clientResolver' | 'outboundFetch'
++  >,
    input: EndSessionRequestInput,
  ): Promise<LogoutOutcome> {
 @@
@@ -344,7 +478,7 @@ export async function endBrowserSession(
 -    await browserSessionStore.delete(sessionId);
 -  }
 -  const cookies = [buildClearedSessionCookie()];
-+  // セッションにログインしたクライアントへの通知は機能に任せ、終わるのを待ってから応答する（RP-Initiated Logout 1.0 §3）。
++  // 終えたセッションは機能に渡し、機能が返した Cookie とフロントチャネルのログアウトの URI を結果に入れる。
 +  const ended = await endBrowserSession(deps, sessionId);
 +  const cookies = [buildClearedSessionCookie(), ...ended.cookies];
    if (redirectTo !== null) {
@@ -356,22 +490,33 @@ export async function endBrowserSession(
  }
 ```
 
-依存の型の差分の `-` の行は、[登録されていないリダイレクト先で確認画面を出す](../unregistered-post-logout-redirect/) が `clientResolver` を足した後の形です。
+依存の型に足した `clientResolver` は、[登録されていないリダイレクト先で確認画面を出す](../unregistered-post-logout-redirect/) が登録された `post_logout_redirect_uris` を読むためにも使います。
+`outboundFetch` は、機能の `ended` に渡すためだけに足しました。
 
-```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.ts（approveLogout の計画）"
+```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.ts（approveLogout の抜粋）"
  export async function approveLogout(
 -  deps: Pick<ProviderDependencies, 'browserSessionStore'>,
-+  deps: ProviderDependencies,
++  deps: Pick<
++    ProviderDependencies,
++    'browserSessionStore' | 'config' | 'clientResolver' | 'idTokenSigningKeys' | 'outboundFetch'
++  >,
    input: LogoutApprovalInput,
  ): Promise<LogoutOutcome> {
 -  const browserSessionStore = deps.browserSessionStore;
    const csrfToken = input.csrfToken;
 @@
+-  // エンドユーザーが明示的に承認した（RP-Initiated Logout 1.0 §2）。
+-  // セッションがすでにないときは削除するものがないが、結果はセッションがあるときと変えない。
++  // エンドユーザーが明示的に承認したので、OP はログアウトしなければならない（RP-Initiated Logout 1.0 §2 の MUST）。
++  // セッションがすでにないときは削除するものがないが、結果の種類と Cookie はセッションがあるときと変えない。
+   // 結果を変えると、確認の手順からセッションがあったかどうかが分かってしまうためである。
 -  const sessionId = parseSessionId(input.cookie);
 -  if (sessionId) {
 -    await browserSessionStore.delete(sessionId);
 -  }
 -  const cookies = [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie()];
++  // 機能が足すもの（フロントチャネルのログアウトの URI など）は、セッションがあったときだけ入る。
++  // 確認の Cookie とフォームの組を持てるのはこのブラウザだけなので、その違いを見られるのは、そのセッションを持っていたブラウザだけである。
 +  const ended = await endBrowserSession(deps, parseSessionId(input.cookie));
 +  const cookies = [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie(), ...ended.cookies];
    if (confirmation.redirectTo !== null) {
@@ -383,26 +528,33 @@ export async function endBrowserSession(
  }
 ```
 
-2 つのステップとも、import に `endBrowserSession`（`../../../end-session.js`）を足し、JSDoc の、セッションを削除すると書いた文に、ログインしたクライアントへの通知を機能に任せることを書き足します。
-2 つのステップの依存の型は、`endBrowserSession()` に渡すので、`ProviderDependencies` に広げます。
-Hono の `page.tsx` と Next.js の `route.ts` は、いまも依存をまとめて渡しているので、変わりません。
-テストは、`process-end-session-request.test.ts` が `providerDependencies()` の組み立てた依存を渡している一方、`approve-logout.test.ts` は `browserSessionStore` だけの依存を渡しているので、組み立てた依存を渡すように直します。
-`approveLogout()` の JSDoc とコメントの、セッションの有無で結果を変えないという説明は、下の違いに合わせて直します。
+2 つのステップの依存の型は、計画では `ProviderDependencies` に広げるとしていましたが、`endBrowserSession()` が読む値を足した `Pick` にとどめました。
+Hono の `page.tsx` と Next.js の `route.ts` は、依存をまとめて渡しているので、呼び出しは変えていません。
 
-2 つのステップが返す結果には、iframe で開く URI を足します。
+2 つのステップが返す結果には、iframe で開く URI を足しました。
 
-```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/outcome.ts（LogoutOutcome の計画）"
-   /** Logged out; §3: return to the registered post_logout_redirect_uri (state appended). */
+```diff lang="ts" title="apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/outcome.ts（LogoutOutcome の抜粋）"
+-  /** Logged out; §3: return to the registered post_logout_redirect_uri (state appended). */
 -  | { kind: 'redirect'; location: string; cookies: string[] }
-+  | { kind: 'redirect'; location: string; cookies: string[]; frontchannelLogoutUris: string[] }
-   /** Logged out; no registered redirect applied, so show the completed screen. */
+-  /** Logged out; no registered redirect applied, so show the completed screen. */
 -  | { kind: 'completed'; cookies: string[] };
++  /**
++   * Logged out; §3: return to the registered post_logout_redirect_uri (state
++   * appended). frontchannelLogoutUris: the logout URIs of the clients of the
++   * ended session (OIDC Front-Channel Logout 1.0 §3), to open in iframes
++   * before returning; empty when there is none.
++   */
++  | { kind: 'redirect'; location: string; cookies: string[]; frontchannelLogoutUris: string[] }
++  /**
++   * Logged out; no registered redirect applied, so show the completed screen,
++   * with an iframe for each of frontchannelLogoutUris (as for redirect).
++   */
 +  | { kind: 'completed'; cookies: string[]; frontchannelLogoutUris: string[] };
 ```
 
 `frontchannelLogoutUris` を任意のメンバーにしなかったのは、セッションを終える結果を作る場所が、機能の返した URI を渡し忘れないようにするためです。
 フロントチャネルの機能を有効にしない OP では、いつも空の配列です。
-URI があるときに、ログアウトの画面に iframe を並べ、開き終えてから戻す形は、[フロントチャネルでログアウトを知らせる](../frontchannel-logout/) が決めます。
+URI があるときに、ログアウトの画面に iframe を並べ、開き終えてから戻す形は、[フロントチャネルでログアウトを知らせる](../frontchannel-logout/) が示します。
 
 ステップは、機能の `ended` が終わるのを待ってから結果を返します。
 仕様は、`post_logout_redirect_uri` へ戻すのを、RP に知らせ終えた後にすると書いています。
@@ -413,42 +565,48 @@ URI があるときに、ログアウトの画面に iframe を並べ、開き�
 >
 > — OIDC RP-Initiated Logout 1.0 §3
 
-承認の POST は、いま、ブラウザにセッションがあってもなくても同じ結果を返します。
-`approveLogout()` のコメントは、結果を変えると、確認の手順からセッションの有無が分かってしまうためと書いています。
-この計画では、セッションがあるときだけ機能を呼ぶので、機能が返す Cookie と iframe の URI は、セッションがあるときだけ結果に加わります。
+承認の POST は、以前は、ブラウザにセッションがあってもなくても同じ結果を返していました。
+いまも、結果の種類と、ログアウトのエンドポイント自身が付ける 2 つの Cookie は、セッションの有無で変わりません。
+機能はセッションがあったときだけ呼ぶので、機能が返す Cookie と iframe の URI は、セッションがあったときだけ結果に加わります。
 iframe の URI は、記録したクライアントがいるときにしか返せないので、フロントチャネルのログアウトを有効にした OP では、この違いは避けられません。
+`approveLogout()` のコメントには、確認の Cookie とフォームの組を持てるのはそのブラウザだけなので、違いを見られるのは、そのセッションを持っていたブラウザだけだと書きました。
 セッションが無いときにも機能を呼ぶ形は、logout token の `sub` に入れる値が無いので、採りませんでした。
 この違いでよいかを、「判断してほしいこと」で尋ねています。
 
-採らなかった形は、ほかに 2 つあります。
+採らなかった形は、ほかに 1 つあります。
 
 - 2 つのステップに、記録を読み、削除し、機能を呼ぶ手順をそれぞれ書く形です。手順の順（読んでから消す）を、2 か所で守り続けることになります。
-- `endBrowserSession()` を base に置く形です。いま、セッションを終えて知らせるのはログアウトのエンドポイントだけで、そのエンドポイントは `rp-initiated-logout` の機能にあります。3 つの機能は、どれも `rp-initiated-logout` を前提にするので、この機能に置けば足ります。
 
 ### Next.js、地図の変更メモ、テスト
 
-Next.js の雛形には、上のどのファイルにも、`apps/nextjs/src/app/_oidc-provider/` の同じ場所に同じ変更を加えます。
-足すファイルは、`_oidc-provider/logged-in-clients.ts` と `_oidc-provider/features/rp-initiated-logout/end-session.ts` です。
-ログアウトのルート（`(rp-initiated-logout)/logout/route.ts` と `approve/route.ts`）は、依存をまとめて渡しているので変えません。
+Next.js の雛形には、上のどのファイルにも、`apps/nextjs/src/app/_oidc-provider/` の同じ場所に同じ変更を加えました。
+足したファイルは、`_oidc-provider/logged-in-clients.ts` と `_oidc-provider/session-end.ts` です。
+ログアウトのルート（`(rp-initiated-logout)/logout/route.ts` と `approve/route.ts`）は、依存をまとめて渡しているので変えていません。
 
-地図の変更メモ `apps/map/changes/logout-profiles.md` には、足した関数と変えた関数ごとに節を書きます。
-このページの分は、`recordLoggedInClient`、`sessionEndedOf`、`endBrowserSession`、`issueAuthorizationCodeResponse`、`recordConsentDecision`、インプリシットフローとハイブリッドフローのハンドラ、`processEndSessionRequest`、`approveLogout` です。
+地図の変更メモ `apps/map/changes/logout-profiles.md` には、足した関数と変えた関数ごとに節を書きました。
+このページの分は、3 つのストアの `createProviderStores`、`recordLoggedInClient`、`sessionEndedOf`、`endBrowserSession`、`issueAuthorizationCodeResponse`、`recordConsentDecision`、`processEndSessionRequest`、`approveLogout` です。
 
-テストは、ケースごとに書く予定です。
+テストは、次のファイルに足しました。
 何を確かめるかは、2 つのケースの「確かめ方」に書きました。
-いまの `process-end-session-request.test.ts` と `approve-logout.test.ts` は、結果の全体を `toEqual` で比べているので、`frontchannelLogoutUris` と、有効な機能が返す Cookie を期待値に足します。
+
+- 3 つのストアの `stores.test.ts` と `schema.test.ts`：Hono と Next.js の両方に足しました。
+- `logged-in-clients.test.ts`、`endpoints/authorize/steps/issue-authorization-code.test.ts`、`endpoints/consent/steps/record-consent.test.ts`、インプリシットフローとハイブリッドフローの同意のステップのテスト：記録するときと、記録しないときを確かめます。
+- `session-end.test.ts`、`features/feature.test.ts`（Next.js にも）、ログアウトのエンドポイントの 2 つのステップのテスト：機能に渡す値と、機能のエラーでログアウトが止まらないことを確かめます。2 つのステップのテストは、`vi.hoisted` と `vi.mock` で `features/enabled.ts` を差し替え、テストごとに機能を置きます。
+
+Next.js には、`logged-in-clients.test.ts` と `session-end.test.ts` を置いていません。
+2 つのファイルは Hono のファイルと同じ内容なので、変更メモの Next.js の節に、Hono のテストが確かめると書きました。
 
 ## 検討事項
 
 この方針の下にあるケースは 2 つです。
 1 つ目が記録する側、2 つ目が記録を読んで知らせる側です。
 
-1. [ログインしたクライアントの記録の置き場所](./client-record-store/)：上の「ストアの契約に、クライアントの追加と一覧を足す」と「3 つのストアで、セッションごとの一覧を持つ」から出てきた検討です。仕様は、ログインした RP を OP が覚える必要があると書きますが、覚え方は決めていません。ストアの必須のメソッドが増えるかどうかは、ストアを自分で実装している利用者に響きます。5 つの案を比べ、基本のストア契約に 2 つのメソッドを足す案 A を推しています。2026-12-15 に会話で問い 5 として尋ね、答えはまだです。
-2. [ログアウトを知らせる場面](./notification-trigger/)：上の「セッションを終えるときに、記録したクライアントを機能に渡す」で、`endBrowserSession()` をどこから呼ぶかから出てきた検討です。仕様は、OP がエンドユーザーをログアウトさせるときに RP へ知らせると書きますが、`prompt=login` で前のセッションを捨てることがそれにあたるかは書いていません。3 つの案を比べ、ログアウトのエンドポイントがセッションを終えたときだけ知らせる案 A を推しています。2026-12-15 に会話で問い 6 として尋ね、答えはまだです。
+1. [ログインしたクライアントの記録の置き場所](./client-record-store/)：上の「ストアの契約に、クライアントの追加と一覧を足した」と「3 つのストアで、セッションごとの一覧を持った」から出てきた検討です。仕様は、ログインした RP を OP が覚える必要があると書きますが、覚え方は決めていません。ストアの必須のメソッドが増えるかどうかは、ストアを自分で実装している利用者に響きます。5 つの案を比べ、2026-12-15 に会話で問い 5 として尋ね、人が、基本のストア契約に 2 つのメソッドを足す案 A を選びました。そのとおりに実装しました。
+2. [ログアウトを知らせる場面](./notification-trigger/)：上の「セッションを終えるときに、記録したクライアントを機能に渡した」で、`endBrowserSession()` をどこから呼ぶかから出てきた検討です。仕様は、OP がエンドユーザーをログアウトさせるときに RP へ知らせると書きますが、`prompt=login` で前のセッションを捨てることがそれにあたるかは書いていません。3 つの案を比べ、2026-12-15 に会話で問い 6 として尋ね、人が、ログアウトのエンドポイントがセッションを終えたときだけ知らせる案 A を選びました。そのとおりに実装しました。
 
-関数の置き場所（`logged-in-clients.ts`、`end-session.ts`）、`ended` に渡す依存、記録を削除の前に読み機能を削除の後に呼ぶ順は、OP の振る舞いを変えないので、ケースにしていません。
+関数の置き場所（`logged-in-clients.ts`、`session-end.ts`）、`ended` に渡す依存、記録を削除の前に読み機能を削除の後に呼ぶ順は、OP の振る舞いを変えないので、ケースにしていません。
 理由は、上の「実装」の各手順に書きました。
-デバイス認可グラントと CIBA のクライアントを記録しないことと、承認の POST の結果がセッションの有無で変わることは、OP の振る舞いを変えますが、問いに含めていないので、まだケースにしていません。
+デバイス認可グラントと CIBA のクライアントを記録しないこと、機能のエラーでログアウトを止めないこと、承認の POST の結果がセッションの有無で変わることは、OP の振る舞いを変えますが、問いに含めていないので、まだケースにしていません。
 「判断してほしいこと」で返してもらえれば、ケースにして案を並べます。
 
 ## 合意
@@ -457,4 +615,4 @@ Next.js の雛形には、上のどのファイルにも、`apps/nextjs/src/app/
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

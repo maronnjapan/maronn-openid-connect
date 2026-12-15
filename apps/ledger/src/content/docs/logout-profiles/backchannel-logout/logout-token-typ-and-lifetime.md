@@ -1,7 +1,7 @@
 ---
 title: "ログアウトトークンの typ、有効期限、sub と sid"
 description: 仕様が OP に任せている、ログアウトトークンのヘッダーの typ の値、exp までの秒数、sub と sid のどちらを入れるかを、OP がどう決めるかのケース。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - OIDC Back-Channel Logout 1.0 §2.4
@@ -9,6 +9,14 @@ specs:
   - OIDC Back-Channel Logout 1.0 §4
   - OIDC Back-Channel Logout 1.0 §2.2
 focus: [ backchannel ]
+tests:
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › signLogoutToken › should sign with the given %s key, with typ logout+jwt and the kid of the key'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › signLogoutToken › should sign the claims of a Logout Token with sub and sid and without a nonce'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts › signLogoutToken › should expire the token logoutTokenExpiresIn seconds after it was issued'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should POST one Logout Token to each client of the session that registered a backchannel_logout_uri'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts › notifyBackchannelLogout › should sign the token of each client with the key of its ID Tokens'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should tell the clients of the session the logout endpoint ended, with the sid of their ID Tokens'
+  - 'packages/experimental/src/backchannel-logout/logout-token.test.ts › buildLogoutTokenClaims › Required claims › should return every required claim with the event and both sub and sid'
 conformance:
   - oidcc-backchannel-rp-initiated-logout
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
@@ -16,44 +24,46 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 ## このページを読む目的
 
-ログアウトトークンのうち、仕様が OP に任せている 3 つの点を選ぶためのページです。
+ログアウトトークンのうち、仕様が OP に任せている 3 つの点を、どう決めたかを残したページです。
 3 つの点は、ヘッダーの `typ` の値、`exp` までの秒数、`sub` と `sid` のどちらを入れるかです。
-5 つの案を比べたので、どれにするかを選んでください。
+5 つの案を比べ、人が選んだ案 A のとおりに実装しました。
+読むと、実装した形と、ほかの案を採らなかった理由が分かります。
 仕様が必須とする claim と署名の鍵は、前のケース [ログアウトトークンの claim と署名](../logout-token-claims/) で決めています。
 
 ## 判断してほしいこと
 
-- 「比べた案」の案 A から案 E のどれにするか。案 B から案 E は、3 つの点のうち一つだけを案 A から変えた案なので、組み合わせて選んでも構いません。
-- 案に無い形がよければ、その形。
-
-2026-12-15 に、会話で問い 7 として尋ねました。
+このケースは、2026-12-15 に会話で問い 7 として尋ね、人が案 A を選びました。
 問い 7 は、次のケース [ログアウトリクエストの送り方](../logout-request-delivery/) と合わせて一つの問いにしています。
-答えはまだです。
-答えを待つ間は、このケースで決まるヘッダーの `typ`、有効期限の設定、`sub` と `sid` の入れ方を実装しません。
+ヘッダーの `typ` を `logout+jwt` にし、`exp` を `iat` の 120 秒後にし、`sub` と `sid` をどのクライアントにも両方入れる案で、そのとおりに実装しました。
+
+実装のときに決めた次の点を確かめてください。
+
+- `sub` に、終えたセッションのエンドユーザーをそのまま入れること。この OP のディスカバリの `subject_types_supported` は `public` だけで、ID Token もセッションのエンドユーザーをそのまま `sub` に入れるので、同じ値になります。
+
+ほかに、このケースで人に判断してほしいことは残っていません。
 
 ## いま見ているところ
 
 図の「RP の backchannel_logout_uri へ logout token を POST する」の箱で、送るトークンを作るところです。
 [親の実装方針](../) の「ログアウトトークンを署名する」で示す `signLogoutToken()` は、experimental の `buildLogoutTokenClaims()` に `subject` と `sessionId` を渡し、`exp` までの秒数を設定の `backchannelLogoutConfig.logoutTokenExpiresIn` から読み、ヘッダーの `typ` に `LOGOUT_TOKEN_TYPE`（`logout+jwt`）を入れます。
-このケースは、その 3 つの値を選びます。
+渡す `subject` と `sid` は、「セッションが終わったら、クライアントごとに並べて送る」で示す `notifyBackchannelLogout()` が、`session.ended` で受け取った終えたセッションのエンドユーザーと `sid` を、そのまま渡します。
+このケースは、その 3 つの値を決めました。
 前のケース [ログアウトトークンの claim と署名](../logout-token-claims/) は、同じ関数のうち、仕様が一つに決めている claim と署名の鍵を扱いました。
 
 ## したこと
 
-まだ合意していないので、実装していません。
-次の提案（比べた案の案 A）を載せています。
+人が選んだ案 A のとおりに、OP は次のようにログアウトトークンを作るようになりました。
 
 - ヘッダーの `typ` を `logout+jwt` にします。ヘッダーには、ほかに署名鍵の `alg` と `kid` を入れます。
 - `exp` を、`iat` の 120 秒後にします。秒数は設定の `backchannelLogoutConfig.logoutTokenExpiresIn` で変えられ、既定が 120 です。
-- `sub` と `sid` を、どのトークンにも両方入れます。`sub` は、終えたセッションのエンドユーザーのサブジェクトで、ID Token の `sub` と同じ値です。`sid` は、[ID Token に sid を入れる](../../session-id/) の `sessionIdClaimOf()` でセッション ID から作る値で、そのセッションで発行した ID Token の `sid` と同じ値です。
-- クライアントが登録した `backchannel_logout_session_required` の値は読みません。どのクライアントにも `sid` を送るからです。
+- `sub` と `sid` を、どのトークンにも両方入れます。`sub` は、終えたセッションのエンドユーザーのサブジェクトで、ID Token の `sub` と同じ値です。`sid` は、base の `endBrowserSession()` が [ID Token に sid を入れる](../../session-id/) の `sessionIdClaimOf()` でセッション ID から作り、`session.ended` に渡す値で、そのセッションで発行した ID Token の `sid` と同じ値です。
+- クライアントが登録した `backchannel_logout_session_required` の値は読みません。どのクライアントにも `sid` を送るからです。動的クライアント登録は、この値を保存し、登録の応答で返します。
 
-experimental の `buildLogoutTokenClaims()` は、`sub` と `sid` のどちらか一方だけを渡しても使えるので、どの案になっても変えません。
-定数 `LOGOUT_TOKEN_TYPE` を使うかどうかも、生成するコードの側で決まります。
+experimental の `buildLogoutTokenClaims()` は、`sub` と `sid` のどちらか一方だけを渡しても使える関数で、この対応では変えていません。
 
 ## 根拠
 
-実装しているのは、`signLogoutToken()` が作るヘッダーと、claim のうち `exp`、`sub`、`sid` です。
+実装したのは、`signLogoutToken()` が作るヘッダーと、claim のうち `exp`、`sub`、`sid` です。
 これを決めるには、仕様が 3 つの点をどの強さで定めているかを確かめる必要がありました。
 強さが必須なら選ぶ余地はなく、推奨や許可なら、OP が選ぶことになるからです。
 
@@ -161,25 +171,25 @@ OP がログアウトのエンドポイントで終えるのは、一つのブ�
 - **案 A（推奨）**：`typ` を `logout+jwt` にし、`exp` を `iat` の 120 秒後にし（設定 `logoutTokenExpiresIn` で変えられる）、`sub` と `sid` をどのクライアントにも両方入れる。得るものは、3 つある。1 つ目は、RP がヘッダーでログアウトトークンを見分けられ、ID Token と取り違えにくくなることである。2 つ目は、盗まれたトークンを使い回せる時間が 2 分で終わることである。3 つ目は、RP が `sid` でセッションを、`sub` でエンドユーザーを探せることで、どちらで記録している RP も、OP で終わったセッションだけをログアウトさせられる。失うものは、`typ` を `JWT` に限って確かめる RP があれば拒まれることと、RP の時計が 2 分以上ずれていると期限切れとして拒まれることである。
 - **案 B**：`typ` を、ID Token と同じ `JWT` にする（ほかは案 A と同じ）。得るものは、ID Token を検証するのと同じ設定の JWT のライブラリで受け取れることである。失うものは、ヘッダーで型を見分けられなくなることで、ID Token との取り違えを防ぐのは、`events` があり `nonce` が無いことだけになる。
 - **案 C**：`exp` を、ID Token の有効期限（設定の `idTokenExpiresIn`、既定 3600 秒）に合わせる（ほかは案 A と同じ）。得るものは、時計のずれが大きい RP でも受け取れることと、設定が一つ減ることである。失うものは、盗まれたトークンを 1 時間まで使い回せることで、勧められた 2 分を大きく超える。
-- **案 D**：`sid` を、`backchannel_logout_session_required` を `true` で登録したクライアントにだけ入れ、ほかのクライアントには `sub` だけを入れる（ほかは案 A と同じ）。得るものは、RP が登録した求めに沿って、送る claim を変えられることである。失うものは、`sid` を求めなかった RP が、そのエンドユーザーの RP のすべてのセッションをログアウトさせることである。`backchannel_logout_session_required` を読む関数も要る。[ログアウトのメタデータをクライアントに持たせる](../../logout-client-metadata/) は、推す案ではこの関数を置かない計画である。
+- **案 D**：`sid` を、`backchannel_logout_session_required` を `true` で登録したクライアントにだけ入れ、ほかのクライアントには `sub` だけを入れる（ほかは案 A と同じ）。得るものは、RP が登録した求めに沿って、送る claim を変えられることである。失うものは、`sid` を求めなかった RP が、そのエンドユーザーの RP のすべてのセッションをログアウトさせることである。`backchannel_logout_session_required` を読む関数も要る。[ログアウトのメタデータをクライアントに持たせる](../../logout-client-metadata/) は、案 A が選ばれたので、この関数を置いていない。
 - **案 E**：`sid` だけを入れ、`sub` を入れない（ほかは案 A と同じ）。得るものは、ログアウトトークンにエンドユーザーの識別子が載らないことである。ただし、同じ RP は ID Token で同じ `sub` を受け取っている。失うものは、`sid` を記録していない RP が、どのセッションをログアウトさせればよいかを見つけられないことである。
 
 ## 確かめ方
 
-まだ実装していないので、OP のテストはありません。
-案 A で実装するときは、次のテストを書く予定です。
+人が選んだ案 A を、先頭の `tests` 欄に挙げたテストで確かめています。
+Next.js の雛形の同じファイルにはテストが無く、2 つの木のファイルは同じ内容なので、Hono のテストが両方の内容を確かめます。
 
-- `apps/hono/src/oidc-provider/features/backchannel-logout/logout-token.test.ts`：`signLogoutToken()` が作るトークンのヘッダーの `typ` が `logout+jwt` であること、`exp` が `iat` に `backchannelLogoutConfig.logoutTokenExpiresIn`（既定 120）を足した値であること、設定を変えると `exp` も変わること、`sub` と `sid` が渡した値であることを確かめる。
-- `apps/hono/src/oidc-provider/features/backchannel-logout/delivery.test.ts`：`notifyBackchannelLogout()` が、`backchannel_logout_session_required` を登録していないクライアントへのトークンにも `sid` を入れること、その `sid` が同じセッション ID で呼んだ `sessionIdClaimOf()` の値と同じであることを確かめる。
-
-experimental の `packages/experimental/src/backchannel-logout/logout-token.test.ts` には、いまも、`expiresIn` を足した `exp` と、`sub` と `sid` の両方を返すことを確かめるテスト（`should return every required claim with the event and both sub and sid`）と、`sub` だけを渡すと `sid` を入れないことを確かめるテスト（`should leave out sid when only the subject is known`）があります。
+- `backchannel-logout/logout-token.test.ts` の `signLogoutToken`：RS256 と ES256 の鍵のそれぞれで、ヘッダーが `alg`、`typ: logout+jwt`、`kid` の 3 つだけであることを確かめます。既定の設定で `exp` が `iat` の 120 秒後になり、`sub` と `sid` が渡した値になることと、設定の `logoutTokenExpiresIn` を 30 にすると `exp` が `iat` の 30 秒後になることも確かめます。
+- `backchannel-logout/delivery.test.ts` の `notifyBackchannelLogout`：`backchannel_logout_session_required` を登録していない 2 つのクライアントへのトークンのどちらにも、セッションのエンドユーザーの `sub` と、`session.ended` に渡された `sid` が入ることを確かめます。2 つのトークンのヘッダーの `typ` が `logout+jwt` であることも確かめます。
+- `backchannel-logout/feature.test.ts` の `backchannelLogout`：ログアウトのエンドポイントにリクエストを送り、RP に届いたトークンの `sub` がセッションのエンドユーザーで、`sid` が同じセッション ID の `sessionIdClaimOf()` の値であることを確かめます。
+- experimental の `logout-token.test.ts` の `buildLogoutTokenClaims`：`expiresIn` を足した `exp` と、`sub` と `sid` の両方を返すことを確かめます。
 
 OIDF Conformance Suite の `oidcc-backchannel-rp-initiated-logout` は、ログアウトトークンに `sub` があれば、フローで受け取った ID Token の `sub` と同じであることを（`CheckIdTokenSubMatchesLogoutToken`）、`sid` があれば、ID Token の `sid` と同じであることを（`CheckIdTokenSidMatchesLogoutToken`）確かめます。
 どちらかが無ければ、その検査は飛ばします。
 `typ` と `exp` は確かめません。
 Suite の静的なクライアントは `backchannelLogoutSessionRequired: true` で登録され（`tests/conformance/scripts/create-op-config.mjs`）、動的登録でも Suite は `backchannel_logout_session_required: true` を送ります。
 そのため、Suite は、案 A から案 E のどれでも通り、案を見分けません。
-この対応の実装を、まだ Suite で走らせてはいません。
+このモジュールは tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
 
 ## 合意
 
@@ -187,4 +197,4 @@ Suite の静的なクライアントは `backchannelLogoutSessionRequired: true`
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

@@ -1,7 +1,7 @@
 ---
 title: "sid の作り方"
 description: ID Token とログアウトの通知に入れる sid の値を、OP がブラウザのセッションからどう作るかを決めるケース。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - OIDC Back-Channel Logout 1.0 §2.1
@@ -9,6 +9,14 @@ specs:
   - RFC 6749 §A
   - OIDC Back-Channel Logout 1.0 §2.6
 focus: [ idtoken ]
+tests:
+  - 'apps/hono/src/oidc-provider/session.test.ts › sessionIdClaimOf › should give the same sid for the same session id, and another one for another session id'
+  - 'apps/hono/src/oidc-provider/session.test.ts › sessionIdClaimOf › should be the unpadded base64url of the SHA-256 of sid: and the session id'
+  - 'apps/hono/src/oidc-provider/session.test.ts › sessionIdClaimOf › should differ from the plain SHA-256 of the session id'
+  - 'apps/hono/src/oidc-provider/logged-in-clients.test.ts › idTokenSidOf › should return the sid of the session when a feature identifies the browser sessions'
+  - 'apps/hono/src/oidc-provider/session-end.test.ts › endBrowserSession › should delete the session and hand its sid, End-User and clients to the session.ended hook'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should tell the clients of the session the logout endpoint ended, with the sid of their ID Tokens'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should answer the logout endpoint with a page that opens the logout URI of the client of the session with iss and sid'
 conformance:
   - oidcc-frontchannel-rp-initiated-logout
   - oidcc-backchannel-rp-initiated-logout
@@ -19,14 +27,14 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 `sid` の値を、OP がブラウザのセッションからどう作るかを決めたページです。
 仕様は `sid` が満たすべき性質を定めていますが、作り方は定めていません。
-4 つの案を比べ、人が案 A を選びました。
-読むと、選んだ作り方と、ほかの案を採らなかった理由が分かります。
-選んだ作り方は、親の実装方針 [ID Token に sid を入れる](../) の `sessionIdClaimOf()` の中身になります。
+4 つの案を比べ、人が選んだ案 A のとおりに実装しました。
+読むと、実装した作り方と、ほかの案を採らなかった理由が分かります。
+作り方は、親の実装方針 [ID Token に sid を入れる](../) の `sessionIdClaimOf()` の中身です。
 
 ## 判断してほしいこと
 
 このケースは、2026-12-15 に会話で問い 4 として尋ね、人が案 A を選びました。
-`sid:` とセッション ID をつないだ文字列の SHA-256 から `sid` を作り、ストアの保存の形を変えない案です。
+`sid:` とセッション ID をつないだ文字列の SHA-256 から `sid` を作り、ストアの保存の形を変えない案で、そのとおりに実装しました。
 会話で示したのは案 A と案 B で、セッション ID をそのまま使えない理由もそこで伝えました。
 案 C は、その理由を比べるために書いた案で、案 D は、この記録で足した案です。
 このケースで、人に判断してほしいことは残っていません。
@@ -34,22 +42,22 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 ## いま見ているところ
 
 図の「ID Token を発行する」の箱の中の、`sid` の値を作るところです。
-親の実装方針の「sid を計算する関数を共有の session.ts に足す」で示した `sessionIdClaimOf()` から出てきた検討です。
+親の実装方針の「sid を計算する関数を共有の session.ts に足した」で示した `sessionIdClaimOf()` から出てきた検討です。
 この関数は、ブラウザのセッション ID を受け取り、`sid` の値を返します。
-ID Token を署名する 3 か所のほか、設計では、ログアウトの側でも同じ関数を呼び、logout token とフロントチャネルの iframe の URI に同じ値を入れます。
+ID Token に入れる値は、`logged-in-clients.ts` の `idTokenSidOf()` がこの関数で計算し、ID Token を署名する 3 か所に渡ります。
+ログアウトの側では、base の `endBrowserSession()`（`session-end.ts`）がこの関数を呼び、logout token とフロントチャネルの iframe の URI に同じ値が入ります。
 
-どの ID Token に `sid` を入れるかは [ID Token に sid を入れる](../sid-in-id-token/) が、`offline_access` の refresh token の扱いは [offline の refresh token で出す ID Token の sid](../offline-refresh-sid/) が決めます。
+どの ID Token に `sid` を入れるかは [ID Token に sid を入れる](../sid-in-id-token/) が、`offline_access` の refresh token の扱いは [offline の refresh token で出す ID Token の sid](../offline-refresh-sid/) が決めています。
 このケースは、入れる値だけを決めます。
-問い 9 のケース [OP のブラウザ状態の置き場所](../../session-management/browser-state-cookie/) は、check_session_iframe に読ませる値を、HttpOnly でない Cookie に置く案を比べています。
-出し直した案 A は、同じセッション ID から、`sid` と同じ手順で前に付ける文字列だけを変えた別の値を置き、前の形（いまの案 B）は、ここで作る `sid` をそのまま置きます。
-問い 9 の答えはまだですが、人がどの案を選んでも、このケースで決めた `sid` の作り方は変わりません。
+問い 9 のケース [OP のブラウザ状態の置き場所](../../session-management/browser-state-cookie/) は、check_session_iframe に読ませる値を、HttpOnly でない Cookie に置く案を比べました。
+2026-12-15 に人が選んだ案 A では、同じセッション ID から、`sid` と同じ手順で、前に付ける文字列だけを `browser-state:` に変えた別の値を置きます。
+そのため、Cookie に置く値は `sid` と違い、このケースで決めた作り方も変わりませんでした。
 
 ## したこと
 
-人が選んだ案 A を、次のとおり実装します。
-まだ実装を終えていません。
+人が選んだ案 A を、次のとおり実装しました。
 
-`sid` は、`sid:` とブラウザのセッション ID をつないだ文字列の SHA-256 を、パディングなしの base64url で表した 43 文字にします。
+`sid` は、`sid:` とブラウザのセッション ID をつないだ文字列の SHA-256 を、パディングなしの base64url で表した 43 文字です。
 セッション ID は `session_id` の Cookie の値で、32 バイトの乱数を base64url で表した文字列です。
 OP は `sid` を保存せず、使うたびにセッション ID から計算します。
 
@@ -58,8 +66,8 @@ OP は `sid` を保存せず、使うたびにセッション ID から計算し
 - ログアウトのエンドポイントでは、Cookie から読んだセッション ID から計算します。
 
 同じセッション ID からは同じ値が出るので、ID Token とログアウトの通知の `sid` が揃います。
-`sid` のためには、ストアの契約（`BrowserSessionStorage`）、SQL のテーブル、KV のレコードを変えません。
-ストアの契約は、問い 5 のケース [ログインしたクライアントの記録の置き場所](../../logged-in-clients/client-record-store/) で人が選んだ案 A で、クライアントを記録するメソッドが足されます。
+`sid` のためには、ストアの契約（`BrowserSessionStorage`）、SQL のテーブル、KV のレコードを変えていません。
+ストアの契約には、問い 5 のケース [ログインしたクライアントの記録の置き場所](../../logged-in-clients/client-record-store/) で人が選んだ案 A で、クライアントを記録するメソッドが足されました。
 `sid` を作るときは、そのメソッドを使いません。
 
 ## 根拠
@@ -153,12 +161,17 @@ Back-Channel Logout 1.0 §2.6 は、RP が logout token を検証する手順を
 
 ## 確かめ方
 
-人が選んだ案 A について、次のテストを書きます。
+人が選んだ案 A を、先頭の `tests` 欄に挙げた Hono のテストで確かめています。
+Next.js の雛形の同じファイルにはテストが無く、2 つの木のファイルは同じ内容なので、Hono のテストが両方の内容を確かめます。
 
-- `apps/hono/src/oidc-provider/session.test.ts`（新しいファイル）：`sessionIdClaimOf()` について、同じセッション ID から 2 回計算すると同じ値になること、異なるセッション ID からは異なる値になること、値がセッション ID と違い、base64url の文字だけの 43 文字であることを確かめます。値が、テストの中で別に計算した `sid:` とセッション ID の SHA-256 の base64url と一致することも確かめます。
+- `session.test.ts` の `sessionIdClaimOf`：同じセッション ID から 2 回計算すると同じ値になり、異なるセッション ID からは異なる値になることを確かめます。値が、テストの中で `node:crypto` で計算した `sid:` とセッション ID の SHA-256 の base64url と一致し、base64url の文字だけの 43 文字で、セッション ID を含まないことも確かめます。前置きの無いセッション ID の SHA-256 と違う値になることも確かめます。
+- `logged-in-clients.test.ts` の `idTokenSidOf`：ID Token に入れる値が、同じセッション ID の `sessionIdClaimOf()` の値であることを確かめます。
+- `session-end.test.ts` の `endBrowserSession`：ログアウトのエンドポイントが機能に渡す `sid` が、終えたセッションのセッション ID の `sessionIdClaimOf()` の値であることを確かめます。
+- `backchannel-logout/feature.test.ts` と `frontchannel-logout/feature.test.ts`：ログアウトのエンドポイントにリクエストを送り、logout token の `sid` と、iframe の URI の `sid` パラメータが、同じセッション ID の `sessionIdClaimOf()` の値であることを確かめます。
 
 OIDF Conformance Suite の 2 つの検査は、ID Token の `sid` と、ログアウトのときに OP が送る `sid` を照らします。
 ID Token は認可やトークンのリクエストのときに、通知はログアウトのリクエストのときに作られるので、作り方がどちらでも同じ値を出せているかを確かめられます。
+どちらの検査も tests/conformance に足しましたが、実装した後の OP では、まだ実行していません（`tests/conformance/README.md` の「ログアウトの4つのプラン（未実行）」）。
 
 - `oidcc-frontchannel-rp-initiated-logout`：OP が開いた RP の `frontchannel_logout_uri` の `sid` パラメータが、最後に受け取った ID Token の `sid` と同じであることを検査します。
 - `oidcc-backchannel-rp-initiated-logout`：OP が送った logout token に `sid` があれば、最後に受け取った ID Token の `sid` と同じであることを検査します。
@@ -169,4 +182,4 @@ ID Token は認可やトークンのリクエストのときに、通知はロ�
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

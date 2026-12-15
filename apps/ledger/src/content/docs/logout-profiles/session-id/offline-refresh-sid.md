@@ -1,7 +1,7 @@
 ---
 title: "offline の refresh token で出す ID Token の sid"
 description: ログアウトの機能を有効にした OP が、offline_access の refresh token で ID Token を出し直すときに、sid を入れるかを決めるケース。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - OIDC Core 1.0 §12.2
@@ -9,6 +9,10 @@ specs:
   - OIDC Core 1.0 §11
   - OIDC Back-Channel Logout 1.0 §2.7
 focus: [ idtoken ]
+tests:
+  - 'apps/hono/src/oidc-provider/endpoints/token/steps/issue-id-token.test.ts › issueIdToken › sid › should leave sid out of the ID Token of an offline_access refresh token'
+  - 'apps/hono/src/oidc-provider/endpoints/token/steps/issue-id-token.test.ts › issueIdToken › sid › should put the sid of the session into the ID Token of an online refresh token'
+  - 'apps/hono/src/oidc-provider/logged-in-clients.test.ts › idTokenSidOf › should return undefined when the session id is not known'
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
@@ -17,39 +21,39 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 `offline_access` の refresh token で出し直す ID Token に `sid` を入れるかを決めたページです。
 この refresh token は、エンドユーザーがログアウトした後も使えるように、ブラウザのセッションに結び付けずに発行しています。
 そのため、出し直す ID Token には、示すセッションがありません。
-3 つの案を比べ、人が案 A を選びました。
-読むと、選んだ扱いと、ほかの案を採らなかった理由が分かります。
+3 つの案を比べ、人が選んだ案 A のとおりに実装しました。
+読むと、実装した扱いと、ほかの案を採らなかった理由が分かります。
 
 ## 判断してほしいこと
 
 このケースは、2026-12-15 に会話で問い 4 の後半として尋ね、人が案 A を選びました。
-`offline_access` の refresh token で出し直す ID Token には `sid` を入れず、オンラインの refresh token で出し直す ID Token には入れる案です。
+`offline_access` の refresh token で出し直す ID Token には `sid` を入れず、オンラインの refresh token で出し直す ID Token には入れる案で、そのとおりに実装しました。
 会話で示したのは案 A で、案 B と案 C は、比べるためにこの記録で足した案です。
 このケースで、人に判断してほしいことは残っていません。
 
 ## いま見ているところ
 
 図の「ID Token を発行する」の箱のうち、トークンエンドポイントで refresh token に対して ID Token を出し直すところです。
-親の実装方針 [ID Token に sid を入れる](../) の「ID Token を署名する 3 か所で sid を入れる」で示した、`issue-id-token` ステップの条件 `validatedRequest.sessionId !== undefined` から出てきた検討です。
-このステップは、検証済みのリクエストにセッション ID があるときだけ、そのセッション ID から `sid` を計算して ID Token に入れます。
+親の実装方針 [ID Token に sid を入れる](../) の「トークンエンドポイントで sid を入れた」で示した、`issue-id-token` ステップの `idTokenSidOf(validatedRequest.sessionId)` から出てきた検討です。
+`idTokenSidOf()` は、機能のどれかがブラウザのセッションをクライアントに示すときに、受け取ったセッション ID から `sid` を計算して返し、セッション ID が `undefined` なら `undefined` を返します。
+ステップは、`undefined` が返ったときは、ID Token に `sid` を入れません。
 
-いまの OP は、refresh token を 2 種類に分けて発行しています。
+この OP は、refresh token を 2 種類に分けて発行しています。
 `decide-refresh-token-issuance` ステップが、`offline_access` を持たないグラントの refresh token をブラウザのセッションに結び付け（オンラインの refresh token）、`offline_access` を持つグラントの refresh token は結び付けません。
 オンラインの refresh token はセッションが終わると使えなくなり、`offline_access` の refresh token は使い続けられます。
-そのため、`offline_access` の refresh token のグラントでは `validatedRequest.sessionId` が `undefined` になり、上の条件のままでは `sid` が入りません。
-このケースは、それでよいかを決めます。
+そのため、`offline_access` の refresh token のグラントでは `validatedRequest.sessionId` が `undefined` になり、`sid` が入りません。
+このケースは、それでよいかを決めました。
 
 ほかの ID Token に `sid` を入れることは [ID Token に sid を入れる](../sid-in-id-token/) が、`sid` の値の作り方は [sid の作り方](../sid-derivation/) が決めます。
 
 ## したこと
 
-人が選んだ案 A を、次のとおり実装します。
-まだ実装を終えていません。
+人が選んだ案 A を、次のとおり実装しました。
 
 `offline_access` の refresh token で出し直す ID Token には、`sid` を入れません。
-`sid` を入れる条件は、親の実装方針に書いたとおり、検証済みのリクエストにセッション ID があることです。
+`sid` を入れる条件は、親の実装方針に書いたとおり、ログアウトの機能のどれかがブラウザのセッションをクライアントに示し、検証済みのリクエストにセッション ID があることです。
 オンラインの refresh token で出し直す ID Token には、認可コードの ID Token と同じ `sid` が入ります。
-refresh token のレコード、core の型、ストアは変えません。
+refresh token のレコード、core の型、ストアは変えていません。
 
 ## 根拠
 
@@ -183,9 +187,11 @@ ID Token を返すときは、`iss`、`sub`、`aud` を最初の認証のとき�
 
 ## 確かめ方
 
-人が選んだ案 A について、次のテストを書きます。
+人が選んだ案 A を、先頭の `tests` 欄に挙げた Hono のテストで確かめています。
+どちらのファイルのテストも、`vi.mock` で `features/feature.js` の `identifiesSessionsOf()` を差し替え、`identifiesSessions` を持つ機能だけの一覧で判断させます。
 
-- `apps/hono/src/oidc-provider/endpoints/token/steps/issue-id-token.test.ts`：`identifiesSessions` を持つ機能を足した一覧（`vi.mock` で `features/enabled.js` を差し替える）で、`sessionId` を持たない `refresh_token` のリクエスト（`offline_access` の refresh token）から出し直した ID Token に `sid` が入らないことを確かめます。`sessionId` を持つ `refresh_token` のリクエスト（オンラインの refresh token）からは、同じセッション ID の認可コードと同じ `sid` が入ることも確かめます。
+- `issue-id-token.test.ts` の `sid`：`sessionId` を持たない `refresh_token` のリクエスト（`offline_access` の refresh token）から出し直した ID Token に `sid` が無いことを確かめます。`sessionId` を持つ `refresh_token` のリクエスト（オンラインの refresh token）からは、同じセッション ID の `sessionIdClaimOf()` の値の `sid` が入ることも確かめます。
+- `logged-in-clients.test.ts` の `idTokenSidOf`：セッション ID が無いときに `undefined` を返すことを確かめます。
 
 OIDF Conformance Suite のログアウトの 2 つの検査（`oidcc-frontchannel-rp-initiated-logout`、`oidcc-backchannel-rp-initiated-logout`）は、`offline_access` を求めず、refresh token も使わないので、このケースを検査しません。
 Suite の `AbstractOIDCCRpInitiatedLogout` は、認可リクエストに `offline_access` を入れないと書いています。
@@ -200,4 +206,4 @@ Basic OP の計画の `oidcc-refresh-token` は、discovery が `offline_access`
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

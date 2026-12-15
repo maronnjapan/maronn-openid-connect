@@ -1,7 +1,7 @@
 ---
 title: "ログアウトのメタデータの置き場所"
-description: post_logout_redirect_uris とフロントチャネル・バックチャネルのログアウトの URI を、OP がクライアントごとにどこに持ち、動的クライアント登録でも受け付けるかを決めるケース。
-status: agreed
+description: post_logout_redirect_uris とフロントチャネル・バックチャネルのログアウトの URI を、OP がクライアントごとにどこに持ち、動的クライアント登録でも受け付けるかを決めたケース。
+status: implemented
 assessment: needs-choice
 specs:
   - OIDC RP-Initiated Logout 1.0 §3.1
@@ -9,7 +9,34 @@ specs:
   - OIDC Back-Channel Logout 1.0 §2.2
   - RFC 7591 §2
 focus: [ register ]
+tests:
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/client-metadata.test.ts › postLogoutRedirectUrisOf › should return the postLogoutRedirectUris of a registered client'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/client-metadata.test.ts › postLogoutRedirectUrisOf › should return the post_logout_redirect_uris of the registration metadata of a dynamically registered client'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/client-metadata.test.ts › postLogoutRedirectUrisOf › should prefer the member to the registration metadata when a client has both'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/client-metadata.test.ts › postLogoutRedirectUrisOf › should return no URI for a client without them, for a value that is not an array, and drop the elements that are not strings'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/client-metadata.test.ts › frontchannelLogoutUriOf › should return the frontchannelLogoutUri of a registered client'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/client-metadata.test.ts › frontchannelLogoutUriOf › should return the frontchannel_logout_uri of the registration metadata of a dynamically registered client'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/client-metadata.test.ts › frontchannelLogoutUriOf › should prefer the member to the registration metadata when a client has both'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/client-metadata.test.ts › frontchannelLogoutUriOf › should return undefined for a client without it, for a value that is not a string and for an empty string'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/client-metadata.test.ts › backchannelLogoutUriOf › should return the backchannelLogoutUri of a registered client'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/client-metadata.test.ts › backchannelLogoutUriOf › should return the backchannel_logout_uri of the registration metadata of a dynamically registered client'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/client-metadata.test.ts › backchannelLogoutUriOf › should prefer the member to the registration metadata when a client has both'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/client-metadata.test.ts › backchannelLogoutUriOf › should return undefined for a client without it, for a value that is not a string and for an empty string'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/steps/validate-post-logout-redirect-uris.test.ts › registerPostLogoutRedirectUris › should register post_logout_redirect_uris, keep it with the stored client and return it in the 201 response'
+  - 'apps/hono/src/oidc-provider/features/frontchannel-logout/steps/validate-frontchannel-logout-metadata.test.ts › registerFrontchannelLogoutMetadata › should register frontchannel_logout_uri and frontchannel_logout_session_required, keep them with the stored client and return them'
+  - 'apps/hono/src/oidc-provider/features/backchannel-logout/steps/validate-backchannel-logout-metadata.test.ts › registerBackchannelLogoutMetadata › should register backchannel_logout_uri and backchannel_logout_session_required, keep them with the stored client and return them'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should redirect to the registered post_logout_redirect_uri with state appended'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should redirect to a post_logout_redirect_uri of the registration metadata of a dynamically registered client'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/client-metadata.test.ts › frontchannelLogoutUriOf › should return the frontchannelLogoutUri of a registered client'
+  - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/client-metadata.test.ts › frontchannelLogoutUriOf › should return the frontchannel_logout_uri of the registration metadata of a dynamically registered client'
+  - 'apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts › POST /register of a client with post_logout_redirect_uris › should register post_logout_redirect_uris, keep it with the stored client and return it'
+  - 'apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts › POST /register of a client with a backchannel_logout_uri › should register backchannel_logout_uri and backchannel_logout_session_required, keep them with the stored client and return them'
+  - 'apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts › POST /register of a client with a frontchannel_logout_uri › should register frontchannel_logout_uri and frontchannel_logout_session_required, keep them with the stored client and return them'
+  - 'tests/conformance/scripts/create-op-config.test.mjs › logout plans › static client › should give the client of the Back-Channel Logout OP plan its post_logout_redirect_uri and backchannel_logout_uri'
+  - 'tests/conformance/scripts/create-op-config.test.mjs › logout plans › static client › should give the client of the Front-Channel Logout OP plan its frontchannel_logout_uri, and the other plans neither'
+  - 'tests/e2e/specs/rp-initiated-logout.spec.ts › RP-Initiated Logout (RP-Initiated Logout 1.0) › should log out through the RP link and return with state, ending SSO'
 conformance:
+  - oidcc-rp-initiated-logout
   - oidcc-rp-initiated-logout-bad-post-logout-redirect-uri
   - oidcc-frontchannel-rp-initiated-logout
   - oidcc-backchannel-rp-initiated-logout
@@ -20,13 +47,13 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 ログアウトに使う 5 つのクライアントメタデータを、OP がどこに持つかと、そう決めた根拠を確かめるためのページです。
 5 つは、`post_logout_redirect_uris`、`frontchannel_logout_uri`、`frontchannel_logout_session_required`、`backchannel_logout_uri`、`backchannel_logout_session_required` です。
-いまの OP は、`post_logout_redirect_uris` だけを、クライアントとは別の設定に持っています。
-3 つの案を比べ、案 A に決まりました。
-選んだ置き場所から値を読むコードは、親の実装方針 [ログアウトのメタデータをクライアントに持たせる](../) の「実装」で示します。
+これまでの OP は、`post_logout_redirect_uris` だけを、クライアントとは別の設定に持っていました。
+3 つの案を比べ、案 A に決まり、その形で実装しました。
+選んだ置き場所から値を読むコードは、親の実装方針 [ログアウトのメタデータをクライアントに持たせる](../) の「実装」にあります。
 
 ## 判断してほしいこと
 
-このケースは、2026-12-15 に会話で問い 3 として尋ね、実装の前に「案 A」で合意しています。
+このケースは、2026-12-15 に会話で問い 3 として尋ね、実装の前に「案 A」で合意し、その形で実装しました。
 選ぶ判断は残っていません。
 会話で示したのは案 A と案 B で、案 C は、比べるためにこの記録で足した案です。
 
@@ -36,6 +63,11 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 - メンバーは、値を使う機能の `config.ts` が足す。`frontchannel-logout` を有効にしない OP の `RegisteredClient` には、`frontchannelLogoutUri` などのメンバーがない。
 - 機能を有効にしていない OP は、動的クライアント登録で送られたその機能の値を、理解しないメタデータとして捨てる。
 
+次の点は、合意したときのこの記録には書いていませんでした。
+実装のときに「したこと」へ足したので、これでよいかを確かめてください。
+
+- `frontchannel_logout_uri` と `backchannel_logout_uri` を読む関数は、空の文字列を、URI を登録していないものとして扱う。
+
 ## いま見ているところ
 
 図の「クライアントを登録する」の箱です。
@@ -43,7 +75,7 @@ OP がクライアントを知る道は 2 つあります。
 設定やデータベースに登録した静的なクライアントと、`POST /register`（動的クライアント登録）で登録したクライアントです。
 このケースは、どちらのクライアントについても、ログアウトのメタデータをどこに持つかを決めます。
 
-親の方針の「実装」には、各機能の `config.ts` が `RegisteredClient` にメンバーを足すコードと、そのメンバーを読む `postLogoutRedirectUrisOf()` などの関数を書きました。
+親の方針の「実装」には、各機能の `config.ts` が `RegisteredClient` にメンバーを足すコードと、そのメンバーを読む `postLogoutRedirectUrisOf()` などの関数を示しました。
 そのコードは、このケースで選ばれた案 A の形です。
 
 動的クライアント登録で受け取った URI の形を確かめることは、[登録するログアウトの URI を確かめる](../logout-uri-validation/) で扱います。
@@ -52,10 +84,9 @@ OP がクライアントを知る道は 2 つあります。
 
 ## したこと
 
-選ばれた案 A を、次の形で実装します。
-まだ実装を終えていません。
+選ばれた案 A を、次の形で実装しました。
 
-5 つの値を、どれもクライアントのメタデータとして `RegisteredClient` に持たせます。
+5 つの値を、どれもクライアントのメタデータとして `RegisteredClient` に持たせました。
 メンバーは、値を使う機能の `config.ts` が足します。
 
 | メタデータ | `RegisteredClient` のメンバー | メンバーを足す機能 |
@@ -68,20 +99,23 @@ OP がクライアントを知る道は 2 つあります。
 
 静的なクライアントは、このメンバーで値を持ちます。
 メモリのデータベースはクライアントと一緒に、SQL と KV のデータベースはクライアントのペイロードに、このメンバーを保存します。
-そのため、データベースのスキーマは変わりません。
+そのため、データベースのスキーマは変えていません。
 
 動的クライアント登録では、機能ごとの登録のステップが値を確かめ、登録するクライアントのメタデータに、仕様の名前（`post_logout_redirect_uris` など）で入れます。
 保存されたクライアントは、その値を `registrationMetadata` に持ちます。
-値を読む関数は、メンバーを先に読み、なければ `registrationMetadata` を読みます。
+値を読む関数（`postLogoutRedirectUrisOf()`、`frontchannelLogoutUriOf()`、`backchannelLogoutUriOf()`）は、メンバーを先に読み、なければ `registrationMetadata` を読みます。
+`post_logout_redirect_uris` が配列でなければ、戻り先はないものとして空の配列を返します。
+2 つの URI は、文字列でないときと空の文字列のときに、登録していないものとして `undefined` を返します。
 機能を有効にしていない OP では、登録エンドポイントにその機能のステップがないので、その機能の値は理解しないメタデータとして捨てられます。
 
-`frontchannel_logout_session_required` と `backchannel_logout_session_required` も、受け付けて保存します。
+`frontchannel_logout_session_required` と `backchannel_logout_session_required` も、受け付けて保存し、登録の応答で返します。
 ただし、通知を送るときには、この値を読みません。
 logout token に `sub` と `sid` を常に入れると決めた [ログアウトトークンの typ、有効期限、sub と sid](../../backchannel-logout/logout-token-typ-and-lifetime/) と、iframe の URI に `iss` と `sid` を常に付けると決めた [iframe の URI に付ける iss と sid](../../frontchannel-logout/iss-and-sid-parameters/) のとおり、OP はこの値によらず `sid` を送るからです。
 2 つのケースは、どちらも 2026-12-15 に会話で案 A が選ばれています。
 
-いまの設定 `rpInitiatedLogoutConfig.postLogoutRedirectUris` と、その値を渡す環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` は消します。
-`rp-initiated-logout` は実験的な機能なので、互換を保つ道は残さず、changeset で利用者に知らせます。
+これまでの設定 `rpInitiatedLogoutConfig.postLogoutRedirectUris` と、その値を渡す環境変数 `OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` は消しました。
+`rp-initiated-logout` は実験的な機能なので、互換を保つ道は残していません。
+changeset（`.changeset/cli-logout-profiles.md`）には、破壊的変更として、値をクライアントの `postLogoutRedirectUris` へ移すよう書きました。
 
 ## 根拠
 
@@ -112,7 +146,7 @@ logout token に `sub` と `sid` を常に入れると決めた [ログアウト
 **この条文から決まること**：`post_logout_redirect_uris` は、RP が登録するクライアントメタデータ（Client Metadata parameter）で、値は URL の配列です。
 RP-Initiated Logout と動的クライアント登録に対応する OP では、クライアントの登録情報に含めてよい（MAY）と書かれています。
 動的クライアント登録を使わずに登録したクライアントの値を、OP がどこに持つかは書かれていません。
-いまの OP のように、クライアントとは別の設定に持つことも、条文は禁じていません。
+これまでの OP のように、クライアントとは別の設定に持つことも、条文は禁じていません。
 URL の形と `http` の定めは、[登録するログアウトの URI を確かめる](../logout-uri-validation/) で読みます。
 
 **なぜこの条文を引くか**：`frontchannel_logout_uri` を定める Front-Channel Logout 1.0 の §2 は、最初の文で、RP がログアウトの URI をどう登録するかを書いています。
@@ -159,7 +193,7 @@ OP 全体で一つの値にする読み方はできません。
 > — OIDC Front-Channel Logout 1.0 §2
 
 **この条文から決まること**：動的クライアント登録では、`frontchannel_logout_uri`（URL）と `frontchannel_logout_session_required`（真偽値で、省略すると `false`）の名前で登録します。
-案 A の `RegisteredClient` のメンバーは、この型に合わせて `string` と `boolean` にします。
+案 A の `RegisteredClient` のメンバーは、この型に合わせて `string` と `boolean` にしました。
 `iss` と `sid` を付けるかどうかは、[iframe の URI に付ける iss と sid](../../frontchannel-logout/iss-and-sid-parameters/) のケースが決めます。
 
 **なぜこの条文を引くか**：`backchannel_logout_uri` を定める Back-Channel Logout 1.0 の §2.2 も、最初の文で登録のしかたを書いています。
@@ -200,7 +234,7 @@ OP 全体で一つの値にする読み方はできません。
 > — OIDC Back-Channel Logout 1.0 §2.2
 
 **この条文から決まること**：動的クライアント登録では、`backchannel_logout_uri`（URL）と `backchannel_logout_session_required`（真偽値で、省略すると `false`）の名前で登録します。
-案 A のメンバーの型も、フロントチャネルと同じに `string` と `boolean` にします。
+案 A のメンバーの型も、フロントチャネルと同じに `string` と `boolean` にしました。
 logout token に `sid` を入れるかどうかは、[ログアウトトークンの typ、有効期限、sub と sid](../../backchannel-logout/logout-token-typ-and-lifetime/) のケースが決めます。
 
 **なぜこの条文を引くか**：値を使う機能ごとにメンバーと登録のステップを分けると、機能を有効にしていない OP の登録エンドポイントには、その値を確かめるステップがありません。
@@ -233,22 +267,27 @@ logout token に `sid` を入れるかどうかは、[ログアウトトーク�
 
 ## 確かめ方
 
-テストは、どれもまだありません。
-次のテストを書く計画です。
+`tests` 欄のテストが、値の置き場所と、値を読む関数を確かめます。
 
-- `apps/hono/src/oidc-provider/features/rp-initiated-logout/client-metadata.test.ts`：`postLogoutRedirectUrisOf()` が、静的なクライアントの `postLogoutRedirectUris` を返すこと、動的クライアント登録のクライアントの `registrationMetadata` の `post_logout_redirect_uris` を返すこと、両方にあるときはメンバーを返すこと、配列でない値には空の配列を返すことを確かめます。
-- フロントチャネルとバックチャネルの機能の `client-metadata.test.ts`：同じことを、`frontchannel_logout_uri` を読む `frontchannelLogoutUriOf()` と、`backchannel_logout_uri` を読む `backchannelLogoutUriOf()` で確かめます。
-- CLI のテスト（`packages/cli`）：機能を外して生成した OP に、その機能のメンバーと登録のステップが残らないことを確かめます。
-- `apps/hono/src/settings.test.ts`、`apps/nextjs/src/settings.test.ts`、`apps/nextjs/src/dev-data.test.ts`：`OIDC_POST_LOGOUT_REDIRECT_URIS_JSON` を読むテストを消します。
-- `tests/e2e/specs/rp-initiated-logout.spec.ts`：ログアウトの後に、E2E のクライアントに登録した戻り先へリダイレクトされることを、いまと同じに確かめます。戻り先は、環境変数から、クライアントの `postLogoutRedirectUris` へ移します。
-- Next.js の雛形（`apps/nextjs/src/app/_oidc-provider`）にも、同じテストを置きます。
+- 値を読む関数：`client-metadata.test.ts`（`rp-initiated-logout`、`frontchannel-logout`、`backchannel-logout`）が、静的なクライアントのメンバーを返すこと、動的クライアント登録のクライアントの `registrationMetadata` の値を返すこと、両方にあるときはメンバーを返すこと、値がないときや形が違うときに値を返さないことを確かめます。Next.js の雛形には、`frontchannel-logout` の同じテストを置きました。`rp-initiated-logout` と `backchannel-logout` の読む関数は、Next.js でも Hono と同じコードですが、Next.js のテストはありません。
+- 動的クライアント登録：3 つの登録のステップのテストが、`POST /register` で値を登録すると、保存したクライアントの `registrationMetadata` に値が入り、201 の応答でも返ることを確かめます。Next.js の雛形では、`register/route.test.ts` が同じことを確かめます。
+- ログアウトのエンドポイント：`process-end-session-request.test.ts` が、データベースに登録したクライアントの `postLogoutRedirectUris` と、動的クライアント登録のクライアントの `post_logout_redirect_uris` のどちらからも、戻り先を読んでリダイレクトすることを確かめます。
+- E2E：`tests/e2e/specs/rp-initiated-logout.spec.ts` が、`OIDC_CLIENTS_JSON` の `e2e-client` の `postLogoutRedirectUris` に書いた戻り先へ、ログアウトの後にリダイレクトされることを確かめます。
+- Conformance のハーネス：`create-op-config.test.mjs` が、ログアウトの計画の静的なクライアントに、Suite の戻り先とログアウトの URI をメンバーの名前で書くことを確かめます。
 
-このリポジトリの実行では、OIDF Conformance Suite の次の 3 つの検査は、どれも静的なクライアントに登録した値を使います。
+機能を外して生成した OP に、その機能のメンバーと登録のステップが残らないことを、直接確かめるテストはありません。
+CLI の `test:matrix` は、ログアウトの機能をそれぞれ一つだけ有効にした組み合わせを含め、生成したコードが型検査を通ることを確かめています。
+理解しないメタデータを捨てることも、ログアウトのメタデータでは確かめていません。
+ほかのメタデータでは、`apps/hono/src/oidc-provider/features/dynamic-client-registration/registration-request.test.ts` の `unknown metadata (RFC 7591 Section 2 MUST ignore)` が確かめています。
+
+このリポジトリの実行では、OIDF Conformance Suite の次の 4 つの検査は、どれも静的なクライアントに登録した値を使います。
 ログアウトの計画を `client_registration=static_client` で走らせ（`tests/conformance/scripts/create-op-config.mjs` の `logoutTestPlanFor()`）、値をクライアントのメンバーに書くからです。
+この記録を書いた時点では、実装した OP でこの 4 つの検査を走らせた結果を、まだ確かめていません。
 
+- `oidcc-rp-initiated-logout`：ログインの後に、OP が登録した `post_logout_redirect_uri` へ `state` を付けて戻すことと、その後の `prompt=none` の認可リクエストがエラーになることを検査します。OP が静的なクライアントの `postLogoutRedirectUris` を読めていなければ、戻り先へ戻らず、検査は通りません。
 - `oidcc-frontchannel-rp-initiated-logout`：ログアウトの後に、OP がブラウザにクライアントの `frontchannel_logout_uri` を読み込ませ、登録した `post_logout_redirect_uri` へ戻すことと、その後の `prompt=none` の認可リクエストがエラーになることを検査します。Suite は、`frontchannel_logout_uri` への要求と `post_logout_redirect_uri` への戻りの両方が届くまで検査を進めないので、OP がクライアントの値を読めていなければ、検査は通りません。
 - `oidcc-backchannel-rp-initiated-logout`：OP がクライアントの `backchannel_logout_uri` へ logout token を送り、登録した `post_logout_redirect_uri` へ戻すことと、その後の `prompt=none` の認可リクエストがエラーになることを検査します。
-- `oidcc-rp-initiated-logout-bad-post-logout-redirect-uri`：登録していない `post_logout_redirect_uri` を送り、OP がリダイレクトせず、エラーの画面か確認の画面を出すことを検査します。登録した戻り先が呼ばれると、検査は落ちます。画面は、スクリーンショットで確かめます。登録した値を OP が読めていなくてもリダイレクトはしないので、OP が登録した値を読めているかは、この検査では分かりません。それは、上の 2 つの検査が確かめます。
+- `oidcc-rp-initiated-logout-bad-post-logout-redirect-uri`：登録していない `post_logout_redirect_uri` を送り、OP がリダイレクトせず、エラーの画面か確認の画面を出すことを検査します。登録した戻り先が呼ばれると、検査は落ちます。画面は、スクリーンショットで確かめます。登録した値を OP が読めていなくてもリダイレクトはしないので、OP が登録した値を読めているかは、この検査では分かりません。それは、上の 3 つの検査が確かめます。
 
 ## 合意
 
@@ -256,4 +295,4 @@ logout token に `sid` を入れるかどうかは、[ログアウトトーク�
 
 ## 経緯
 
-- この対応の PR で、記録を足した。
+- この対応の PR で、記録を足し、実装した。

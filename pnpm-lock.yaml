@@ -360,8 +360,8 @@ importers:
         specifier: ^26.6.6
         version: 26.6.6
       '@vitest/istanbul-lib-instrument':
-        specifier: 2.1.1
-        version: 2.1.1
+        specifier: 2.1.2
+        version: 2.1.2
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -432,8 +432,8 @@ importers:
         specifier: ^26.6.6
         version: 26.6.6
       '@vitest/istanbul-lib-instrument':
-        specifier: 2.1.1
-        version: 2.1.1
+        specifier: 2.1.2
+        version: 2.1.2
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -2508,8 +2508,12 @@ packages:
     resolution: {integrity: sha512-pF9nMHHuyQzyEXdkWX3d4wElEKjymfL5TEoofegJn/jK2WjmTLOcJKfJ7/YwYGYdbZf8Ebrt4VDUoBPiTuO9zg==}
     engines: {node: '>=22'}
 
-  '@vitest/istanbul-lib-instrument@2.1.1':
-    resolution: {integrity: sha512-PkO9t7arcwdxw6zEJQYBZErMN1g68c31D0by8KtdNiz9dvXDgFgJ1Mloxcmnqa4CeQUQ2J0Okj7Mmnv0I1o7Iw==}
+  '@vitest/istanbul-lib-coverage@2.1.2':
+    resolution: {integrity: sha512-mxwk2fF80a6eqWCR2U7BCuK3WRWtssgPqJewEwmWlwbxpkz5axOSENmflPRsjOdCXc1cr2Gpam1reM3zlyuLzg==}
+    engines: {node: '>=22'}
+
+  '@vitest/istanbul-lib-instrument@2.1.2':
+    resolution: {integrity: sha512-ObqqrNOkRqXjAfC9OUzLjstLgVq3232BSg9NC9AA0JMLvskcZPlNy80I0iNhyfy99pFvzuNQoIrvUDiZVmweuQ==}
     engines: {node: '>=22'}
 
   '@vitest/istanbul-lib-report@2.1.1':
@@ -6226,7 +6230,7 @@ snapshots:
   '@vitest/coverage-istanbul@5.1.2(vitest@5.1.2)':
     dependencies:
       '@vitest/istanbul-lib-coverage': 2.1.1
-      '@vitest/istanbul-lib-instrument': 2.1.1
+      '@vitest/istanbul-lib-instrument': 2.1.2
       '@vitest/istanbul-lib-report': 2.1.1
       '@vitest/istanbul-lib-source-maps': 2.1.1
       magicast: 0.5.5
@@ -6236,12 +6240,14 @@ snapshots:
 
   '@vitest/istanbul-lib-coverage@2.1.1': {}
 
-  '@vitest/istanbul-lib-instrument@2.1.1':
+  '@vitest/istanbul-lib-coverage@2.1.2': {}
+
+  '@vitest/istanbul-lib-instrument@2.1.2':
     dependencies:
       '@istanbuljs/schema': 0.1.6
       '@jridgewell/remapping': 2.3.5
       '@jridgewell/trace-mapping': 0.3.31
-      '@vitest/istanbul-lib-coverage': 2.1.1
+      '@vitest/istanbul-lib-coverage': 2.1.2
       magic-string: 1.4.5
       rolldown: 1.3.0
 

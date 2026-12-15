@@ -926,6 +926,7 @@ Suite のサーバー、その nginx、OP の `op-tls` を host network のコ�
 | Back-Channel Logout OP | 2 PASSED（`oidcc-backchannel-logout-discovery-endpoint-verification`、`oidcc-backchannel-rp-initiated-logout`） |
 
 どのプランでも、FAILURE と WARNING は0件だった。
+4つの機能の処理を `@maronn-openid-connect/experimental` から生成する各機能のディレクトリへ移した後にも、生成し直した `hono-cloudflare` で4つのプランを実行し、同じ結果だった。
 
 - RP-Initiated Logout OP の REVIEW の8つでは、browser automation が確認画面か完了画面の文字を見つけ、その画面を module の placeholder に渡した。実装の前は、`oidcc-rp-initiated-logout-bad-post-logout-redirect-uri` と `oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri` が、確認画面が出ずに FAILED だった。
 - Session OP では、Suite の HtmlUnit のブラウザが check_session_iframe のスクリプトを動かし、ログアウトの前に `unchanged`、後に `changed` を受け取った（`CheckSessionResultIsUnchanged`、`CheckSecondSessionResultIsChanged`）。

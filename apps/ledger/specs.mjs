@@ -22,6 +22,26 @@ export const SPECS = {
     page: 'https://openid.net/specs/openid-connect-discovery-1_0.html',
     section: (number) => `rfc.section.${number}`,
   },
+  'OIDC RP-Initiated Logout 1.0': {
+    file: 'openid-connect-rpinitiated-1_0.txt',
+    page: 'https://openid.net/specs/openid-connect-rpinitiated-1_0.html',
+    section: (number) => `rfc.section.${number}`,
+  },
+  'OIDC Session Management 1.0': {
+    file: 'openid-connect-session-1_0.txt',
+    page: 'https://openid.net/specs/openid-connect-session-1_0.html',
+    section: (number) => `rfc.section.${number}`,
+  },
+  'OIDC Front-Channel Logout 1.0': {
+    file: 'openid-connect-frontchannel-1_0.txt',
+    page: 'https://openid.net/specs/openid-connect-frontchannel-1_0.html',
+    section: (number) => `rfc.section.${number}`,
+  },
+  'OIDC Back-Channel Logout 1.0': {
+    file: 'openid-connect-backchannel-1_0.txt',
+    page: 'https://openid.net/specs/openid-connect-backchannel-1_0.html',
+    section: (number) => `rfc.section.${number}`,
+  },
   JARM: {
     file: 'oauth-v2-jarm.txt',
     page: 'https://openid.net/specs/oauth-v2-jarm.html',

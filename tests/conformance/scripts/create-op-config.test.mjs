@@ -18,6 +18,11 @@ import {
   FORMPOST_IMPLICIT_OP_TEST_PLAN,
   HYBRID_OP_TEST_PLAN,
   IMPLICIT_OP_TEST_PLAN,
+  BACKCHANNEL_LOGOUT_OP_TEST_PLAN,
+  FRONTCHANNEL_LOGOUT_OP_TEST_PLAN,
+  LOGOUT_RESPONSE_TYPES,
+  RP_INITIATED_LOGOUT_OP_TEST_PLAN,
+  SESSION_MANAGEMENT_OP_TEST_PLAN,
   opTestPlan,
   REQUEST_OBJECT_PUBLIC_JWK,
   REQUEST_OBJECT_PRIVATE_JWK,
@@ -320,7 +325,8 @@ describe('createOpConformanceArtifacts', () => {
         {
           message:
             'Unsupported CONFORMANCE_PLAN "fapi". Expected one of: basic, implicit, hybrid, dynamic, config, ' +
-            'formpost-basic, formpost-implicit, formpost-hybrid, fapi2',
+            'formpost-basic, formpost-implicit, formpost-hybrid, fapi2, rp-initiated-logout, session-management, ' +
+            'frontchannel-logout, backchannel-logout',
         },
       );
     });
@@ -1074,6 +1080,160 @@ describe('opTestPlan', () => {
       } finally {
         await rm(outDir, { recursive: true, force: true });
       }
+    });
+  });
+});
+
+describe('logout plans', () => {
+  const suiteBase = 'https://conformance-nginx:8443/test/a';
+
+  describe('test plans', () => {
+    // connect_op_logout_testing: a logout profile is run for every response
+    // type the OP supports, and each plan fixes every other variant but
+    // client_registration.
+    it('should run each logout plan once for every response type of the OP with the static client', () => {
+      for (const [plan, testPlan] of [
+        ['rp-initiated-logout', RP_INITIATED_LOGOUT_OP_TEST_PLAN],
+        ['session-management', SESSION_MANAGEMENT_OP_TEST_PLAN],
+        ['frontchannel-logout', FRONTCHANNEL_LOGOUT_OP_TEST_PLAN],
+        ['backchannel-logout', BACKCHANNEL_LOGOUT_OP_TEST_PLAN],
+      ]) {
+        assert.deepEqual(
+          opTestPlan({ plan }).split('\n'),
+          LOGOUT_RESPONSE_TYPES.map((responseType) => `${testPlan}[response_type=${responseType}][client_registration=static_client]`),
+        );
+      }
+      assert.deepEqual(LOGOUT_RESPONSE_TYPES, ['code', 'id_token', 'id_token token', 'code id_token', 'code token', 'code id_token token']);
+    });
+
+    it('should run a logout plan with the response types of CONFORMANCE_RESPONSE_TYPES only, in the order of the plan', () => {
+      assert.equal(
+        opTestPlan({ plan: 'backchannel-logout', responseTypes: ['code id_token', 'code'] }),
+        [
+          `${BACKCHANNEL_LOGOUT_OP_TEST_PLAN}[response_type=code][client_registration=static_client]`,
+          `${BACKCHANNEL_LOGOUT_OP_TEST_PLAN}[response_type=code id_token][client_registration=static_client]`,
+        ].join('\n'),
+      );
+    });
+
+    it('should reject a response type the OP does not support, and response types for a plan that fixes its own', () => {
+      assert.throws(() => opTestPlan({ plan: 'rp-initiated-logout', responseTypes: ['token'] }), /runs with these response types only/);
+      assert.throws(() => opTestPlan({ plan: 'basic', responseTypes: ['code'] }), /applies to the logout plans only/);
+    });
+  });
+
+  describe('static client', () => {
+    // The module summaries of the suite: a static client registers the URLs
+    // the suite serves under the alias, /post_logout_redirect for every module
+    // and /frontchannel_logout or /backchannel_logout in their plans.
+    it('should give the client of the Back-Channel Logout OP plan its post_logout_redirect_uri and backchannel_logout_uri', () => {
+      const artifacts = createOpConformanceArtifacts({ plan: 'backchannel-logout' });
+      const base = `${suiteBase}/maronn-backchannel-logout-op`;
+
+      assert.deepEqual(artifacts.clients, [
+        {
+          clientId: 'oidf-logout-client',
+          clientSecret: 'oidf-logout-client-secret',
+          redirectUris: [`${base}/callback`, `${base}/callback?dummy1=lorem&dummy2=ipsum`],
+          clientType: 'confidential',
+          grantTypes: ['authorization_code', 'implicit', 'refresh_token'],
+          tokenEndpointAuthMethods: ['client_secret_basic'],
+          responseTypes: LOGOUT_RESPONSE_TYPES,
+          keys: artifacts.clients[0].keys,
+          postLogoutRedirectUris: [`${base}/post_logout_redirect`],
+          backchannelLogoutUri: `${base}/backchannel_logout`,
+          backchannelLogoutSessionRequired: true,
+        },
+      ]);
+      assert.equal(artifacts.config.client.client_id, 'oidf-logout-client');
+      assert.equal(artifacts.config.client.client_secret, 'oidf-logout-client-secret');
+    });
+
+    it('should give the client of the Front-Channel Logout OP plan its frontchannel_logout_uri, and the other plans neither', () => {
+      const front = createOpConformanceArtifacts({ plan: 'frontchannel-logout' }).clients[0];
+      const base = `${suiteBase}/maronn-frontchannel-logout-op`;
+
+      assert.equal(front.frontchannelLogoutUri, `${base}/frontchannel_logout`);
+      assert.equal(front.frontchannelLogoutSessionRequired, true);
+      assert.equal(front.backchannelLogoutUri, undefined);
+      for (const plan of ['rp-initiated-logout', 'session-management']) {
+        const client = createOpConformanceArtifacts({ plan }).clients[0];
+
+        assert.deepEqual(client.postLogoutRedirectUris, [`${suiteBase}/maronn-${plan}-op/post_logout_redirect`]);
+        assert.equal(client.frontchannelLogoutUri, undefined);
+        assert.equal(client.backchannelLogoutUri, undefined);
+      }
+    });
+  });
+
+  describe('browser automation', () => {
+    it('should confirm the logout where the OP asks and wait for the post_logout_redirect_uri of the suite', () => {
+      const { browser } = createOpConformanceArtifacts({ plan: 'frontchannel-logout' }).config;
+      const logout = browser.find((entry) => entry.match === 'https://op-tls:3443/logout*');
+
+      assert.deepEqual(logout.tasks.map((task) => task.task), ['Confirm logout', 'Wait for the post_logout_redirect_uri', 'Verify Complete']);
+      assert.deepEqual(logout.tasks[0].commands, [['click', 'css', 'button[type="submit"]', 'optional']]);
+      assert.deepEqual(logout.tasks[1].commands, [['wait', 'match', '^https://conformance-nginx:8443/test/.*/post_logout_redirect', 10]]);
+    });
+
+    // OIDC Session Management 1.0 §3.1, §3.2: the iframes of the session check
+    // page of the suite exchange the session state and send the browser on.
+    it('should wait on the session check pages of the suite for the Session OP plan only', () => {
+      const session = createOpConformanceArtifacts({ plan: 'session-management' }).config.browser;
+      const check = session.find((entry) => entry.match === 'https://conformance-nginx:8443/test/*session_verify*');
+
+      assert.deepEqual(check.tasks[0].commands, [['wait', 'match', '^https://conformance-nginx:8443/test/.*session_result', 10]]);
+      assert.equal(
+        createOpConformanceArtifacts({ plan: 'rp-initiated-logout' }).config.browser.some((entry) => entry.match.includes('session_verify')),
+        false,
+      );
+    });
+
+    // The RP-Initiated Logout OP modules that want a screenshot: the OP shows
+    // a confirmation or an error instead of redirecting, or the logged-out
+    // screen when no post_logout_redirect_uri is used.
+    it('should hand the logout screens the RP-Initiated Logout OP modules want a screenshot of to their placeholders', () => {
+      const { override } = createOpConformanceArtifacts({ plan: 'rp-initiated-logout' }).config;
+      const lastTaskOf = (module) => override[module].browser.find((entry) => entry.match === 'https://op-tls:3443/logout*').tasks.at(-1);
+
+      assert.deepEqual(Object.keys(override).sort(), [
+        'oidcc-rp-initiated-logout-bad-id-token-hint',
+        'oidcc-rp-initiated-logout-bad-post-logout-redirect-uri',
+        'oidcc-rp-initiated-logout-modified-id-token-hint',
+        'oidcc-rp-initiated-logout-no-id-token-hint',
+        'oidcc-rp-initiated-logout-no-params',
+        'oidcc-rp-initiated-logout-no-post-logout-redirect-uri',
+        'oidcc-rp-initiated-logout-only-state',
+        'oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri',
+      ]);
+      assert.deepEqual(lastTaskOf('oidcc-rp-initiated-logout-bad-post-logout-redirect-uri').commands, [
+        ['wait', 'xpath', '//*', 10, 'Do you want to log out of the OpenID Provider\\?', 'update-image-placeholder'],
+      ]);
+      assert.deepEqual(lastTaskOf('oidcc-rp-initiated-logout-no-params').commands, [
+        ['wait', 'xpath', '//*', 10, 'You have been logged out\\.', 'update-image-placeholder'],
+      ]);
+    });
+  });
+
+  describe('run scripts', () => {
+    // The logout plans run the code of the response types that return one
+    // without PKCE, as the Basic OP plan does.
+    it('should enable non-PKCE authorization code flow for the logout plans', () => {
+      const runScript = readFileSync(join(scriptDir, 'run-op.sh'), 'utf8');
+
+      assert.match(
+        runScript,
+        /\n  rp-initiated-logout\|session-management\|frontchannel-logout\|backchannel-logout\)\n(?:    #.*\n)*    DEFAULT_ALLOW_NON_PKCE_AUTHORIZATION_CODE_FLOW=1\n/,
+      );
+      assert.match(runScript, /CONFORMANCE_RESPONSE_TYPES="\$\{CONFORMANCE_RESPONSE_TYPES:-\}"/);
+    });
+
+    // run-test-plan.py takes one <plan> <configuration> pair for each plan.
+    it('should pass every line of the test plan with the configuration of the run', () => {
+      const runnerScript = readFileSync(join(scriptDir, 'run-suite-runner.sh'), 'utf8');
+
+      assert.match(runnerScript, /plan_arguments\+=\("\$\{plan\}" "\$\{CONFIG_PATH\}"\)/);
+      assert.match(runnerScript, /"\$\{plan_arguments\[@\]\}"/);
     });
   });
 });

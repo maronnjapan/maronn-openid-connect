@@ -4,9 +4,17 @@
   "description": "Experimental OAuth/OIDC extensions for maronn-openid-connect (unstable APIs)",
   "type": "module",
   "exports": {
+    "./backchannel-logout": {
+      "types": "./dist/backchannel-logout/index.d.ts",
+      "import": "./dist/backchannel-logout/index.js"
+    },
     "./device-authorization-grant": {
       "types": "./dist/device-authorization-grant/index.d.ts",
       "import": "./dist/device-authorization-grant/index.js"
+    },
+    "./frontchannel-logout": {
+      "types": "./dist/frontchannel-logout/index.d.ts",
+      "import": "./dist/frontchannel-logout/index.js"
     },
     "./id-jag": {
       "types": "./dist/id-jag/index.d.ts",
@@ -15,6 +23,10 @@
     "./rp-initiated-logout": {
       "types": "./dist/rp-initiated-logout/index.d.ts",
       "import": "./dist/rp-initiated-logout/index.js"
+    },
+    "./session-management": {
+      "types": "./dist/session-management/index.d.ts",
+      "import": "./dist/session-management/index.js"
     },
     "./token-exchange": {
       "types": "./dist/token-exchange/index.d.ts",

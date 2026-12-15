@@ -47,6 +47,46 @@ export const FORMPOST_HYBRID_OP_TEST_PLAN =
 export const FAPI2_OP_TEST_PLAN =
   'fapi2-security-profile-final-test-plan[openid=openid_connect][client_auth_type=private_key_jwt][sender_constrain=dpop][fapi_profile=plain_fapi]';
 
+// The plans of the logout profiles (connect_op_logout_testing of the OpenID
+// Foundation): RP-Initiated Logout OP, and the Session OP, Front-Channel
+// Logout OP and Back-Channel Logout OP that are certified together with it.
+// Each plan fixes server_metadata=discovery, client_auth_type=client_secret_basic
+// and response_mode=default for its modules (OIDCCRpInitiatedLogoutTestPlan,
+// OIDCCSessionManagementTestPlan, OIDCCFrontchannelRpInitiatedLogoutTestPlan
+// and OIDCCBackchannelRpInitiatedLogoutTestPlan of the conformance suite), so
+// a run chooses only response_type and client_registration
+// (logoutTestPlanFor()).
+export const RP_INITIATED_LOGOUT_OP_TEST_PLAN = 'oidcc-rp-initiated-logout-certification-test-plan';
+
+export const SESSION_MANAGEMENT_OP_TEST_PLAN = 'oidcc-session-management-certification-test-plan';
+
+export const FRONTCHANNEL_LOGOUT_OP_TEST_PLAN = 'oidcc-frontchannel-rp-initiated-logout-certification-test-plan';
+
+export const BACKCHANNEL_LOGOUT_OP_TEST_PLAN = 'oidcc-backchannel-rp-initiated-logout-certification-test-plan';
+
+/**
+ * The response types a logout plan runs with: every one the sample OP
+ * supports (the Authorization Code Flow, the Implicit Flow and the Hybrid
+ * Flow of OIDC Core 1.0 §3). A logout profile has to be run for each
+ * response type the OP supports (connect_op_logout_testing).
+ */
+export const LOGOUT_RESPONSE_TYPES = [
+  'code',
+  'id_token',
+  'id_token token',
+  'code id_token',
+  'code token',
+  'code id_token token',
+];
+
+/**
+ * The plan argument of run-test-plan.py for one response type of a logout
+ * plan, with the static client of the run.
+ */
+export function logoutTestPlanFor(testPlan, responseType) {
+  return `${testPlan}[response_type=${responseType}][client_registration=static_client]`;
+}
+
 /**
  * The modules of the Basic OP plan, in its order (OIDCCBasicTestPlan of the
  * conformance suite). A run names them only to leave the manual review ones
@@ -313,6 +353,83 @@ const DYNAMIC_OP_MODULES = [
 
 /** The one module of the Config OP plan (OIDCCConfigTestPlan of the conformance suite). */
 const CONFIG_OP_MODULES = ['oidcc-discovery-endpoint-verification'];
+
+/**
+ * The modules of the RP-Initiated Logout OP plan, in its order
+ * (OIDCCRpInitiatedLogoutTestPlan of the conformance suite). The plan runs
+ * them for the response type of its variant.
+ */
+const RP_INITIATED_LOGOUT_OP_MODULES = [
+  'oidcc-rp-initiated-logout-discovery-endpoint-verification',
+  'oidcc-rp-initiated-logout',
+  'oidcc-rp-initiated-logout-bad-post-logout-redirect-uri',
+  'oidcc-rp-initiated-logout-modified-id-token-hint',
+  'oidcc-rp-initiated-logout-no-id-token-hint',
+  'oidcc-rp-initiated-logout-no-params',
+  'oidcc-rp-initiated-logout-no-post-logout-redirect-uri',
+  'oidcc-rp-initiated-logout-no-state',
+  'oidcc-rp-initiated-logout-only-state',
+  'oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri',
+  'oidcc-rp-initiated-logout-bad-id-token-hint',
+];
+
+/** The modules of the Session OP plan (OIDCCSessionManagementTestPlan). */
+const SESSION_MANAGEMENT_OP_MODULES = [
+  'oidcc-session-management-discovery-endpoint-verification',
+  'oidcc-session-management-rp-initiated-logout',
+];
+
+/** The modules of the Front-Channel Logout OP plan (OIDCCFrontchannelRpInitiatedLogoutTestPlan). */
+const FRONTCHANNEL_LOGOUT_OP_MODULES = [
+  'oidcc-frontchannel-logout-discovery-endpoint-verification',
+  'oidcc-frontchannel-rp-initiated-logout',
+];
+
+/** The modules of the Back-Channel Logout OP plan (OIDCCBackchannelRpInitiatedLogoutTestPlan). */
+const BACKCHANNEL_LOGOUT_OP_MODULES = [
+  'oidcc-backchannel-logout-discovery-endpoint-verification',
+  'oidcc-backchannel-rp-initiated-logout',
+];
+
+/**
+ * What the screen of the OP shows when a module of the RP-Initiated Logout OP
+ * plan waits for a screenshot of it (a placeholder of the module), keyed by
+ * module: the confirmation screen (confirm), or the logged-out screen after
+ * the browser has confirmed the logout where the OP asks (loggedOut). The
+ * browser automation of each module waits for the text of that screen and
+ * hands the page to the placeholder, so the module ends in REVIEW without a
+ * person; the reviewer of a certification looks at those pages.
+ *
+ * - The OP must not redirect, and must show an error or ask the End-User
+ *   (RP-Initiated Logout 1.0 §2, §3), when the post_logout_redirect_uri is
+ *   not registered (bad-post-logout-redirect-uri, query-added-to-...), and
+ *   when the id_token_hint is missing or is not one the OP issued
+ *   (no-id-token-hint, modified-id-token-hint, bad-id-token-hint). The OP
+ *   asks the End-User.
+ * - The OP must log the End-User out and show that it did when the request
+ *   has no post_logout_redirect_uri (no-params, no-post-logout-redirect-uri,
+ *   only-state). Without a valid id_token_hint (no-params, only-state) the OP
+ *   asks first, and the browser confirms.
+ */
+const RP_INITIATED_LOGOUT_SCREENSHOTS = {
+  'oidcc-rp-initiated-logout-bad-post-logout-redirect-uri': 'confirm',
+  'oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri': 'confirm',
+  'oidcc-rp-initiated-logout-modified-id-token-hint': 'confirm',
+  'oidcc-rp-initiated-logout-bad-id-token-hint': 'confirm',
+  'oidcc-rp-initiated-logout-no-id-token-hint': 'confirm',
+  'oidcc-rp-initiated-logout-no-params': 'loggedOut',
+  'oidcc-rp-initiated-logout-no-post-logout-redirect-uri': 'loggedOut',
+  'oidcc-rp-initiated-logout-only-state': 'loggedOut',
+};
+
+/**
+ * The texts the default views of the logout screens show (views.tsx of the
+ * rp-initiated-logout feature), which the browser automation waits for.
+ */
+const LOGOUT_SCREEN_TEXTS = {
+  confirm: 'Do you want to log out of the OpenID Provider\\?',
+  loggedOut: 'You have been logged out\\.',
+};
 
 /**
  * The modules of the FAPI 2.0 plan that apply to private_key_jwt, DPoP,
@@ -597,6 +714,34 @@ const FAPI2_OP_CLIENTS = [
 ];
 
 /**
+ * The static client of the logout plans: a confidential client of every
+ * response type in LOGOUT_RESPONSE_TYPES, since one run of a logout plan uses
+ * the same client for each of them. OIDC Dynamic Client Registration 1.0 §2
+ * pairs the response types of the Implicit Flow and of the Hybrid Flow with
+ * the implicit grant type. Its secret authenticates it at the token endpoint
+ * for the response types that return a code (client_secret_basic, which the
+ * plans fix).
+ *
+ * The logout metadata (logout) is the URLs the suite serves under the alias
+ * of the run (createLogoutMetadata()): the plans give the client a
+ * post_logout_redirect_uri for every module, a frontchannel_logout_uri in the
+ * Front-Channel Logout OP plan and a backchannel_logout_uri in the
+ * Back-Channel Logout OP plan (OIDCCFrontChannelRpInitiatedLogout and
+ * OIDCCBackChannelRpInitiatedLogout of the conformance suite).
+ */
+const LOGOUT_OP_CLIENTS = [
+  {
+    configKey: 'client',
+    clientId: 'oidf-logout-client',
+    clientSecret: 'oidf-logout-client-secret',
+    clientType: 'confidential',
+    grantTypes: ['authorization_code', 'implicit', 'refresh_token'],
+    responseTypes: LOGOUT_RESPONSE_TYPES,
+    tokenEndpointAuthMethod: 'client_secret_basic',
+  },
+];
+
+/**
  * The plans of OpenID Connect Core certification a run can check
  * (CONFORMANCE_PLAN), and the static clients each needs. A client is
  * registered on the OP (oidc-clients.json) and configured on the suite under
@@ -749,6 +894,72 @@ const PLANS = new Map([
       denyConsentModules: ['fapi2-security-profile-final-user-rejects-authentication'],
     },
   ],
+  // The logout profiles. Each plan runs once for every response type in
+  // LOGOUT_RESPONSE_TYPES (responseTypes), with the static client of
+  // LOGOUT_OP_CLIENTS. Only hono-cloudflare is generated with the logout
+  // features. No module waits for a person: the browser automation hands the
+  // pages the modules want a screenshot of to their placeholders
+  // (RP_INITIATED_LOGOUT_SCREENSHOTS).
+  [
+    'rp-initiated-logout',
+    {
+      name: 'rp-initiated-logout',
+      displayName: 'RP-Initiated Logout OP',
+      testPlan: RP_INITIATED_LOGOUT_OP_TEST_PLAN,
+      responseTypes: LOGOUT_RESPONSE_TYPES,
+      modules: RP_INITIATED_LOGOUT_OP_MODULES,
+      manualReviewModules: [],
+      defaultAlias: 'maronn-rp-initiated-logout-op',
+      clients: LOGOUT_OP_CLIENTS,
+      sampleApps: ['hono-cloudflare'],
+      logout: { screenshots: RP_INITIATED_LOGOUT_SCREENSHOTS },
+    },
+  ],
+  [
+    'session-management',
+    {
+      name: 'session-management',
+      displayName: 'Session OP',
+      testPlan: SESSION_MANAGEMENT_OP_TEST_PLAN,
+      responseTypes: LOGOUT_RESPONSE_TYPES,
+      modules: SESSION_MANAGEMENT_OP_MODULES,
+      manualReviewModules: [],
+      defaultAlias: 'maronn-session-management-op',
+      clients: LOGOUT_OP_CLIENTS,
+      sampleApps: ['hono-cloudflare'],
+      logout: { sessionManagement: true, screenshots: {} },
+    },
+  ],
+  [
+    'frontchannel-logout',
+    {
+      name: 'frontchannel-logout',
+      displayName: 'Front-Channel Logout OP',
+      testPlan: FRONTCHANNEL_LOGOUT_OP_TEST_PLAN,
+      responseTypes: LOGOUT_RESPONSE_TYPES,
+      modules: FRONTCHANNEL_LOGOUT_OP_MODULES,
+      manualReviewModules: [],
+      defaultAlias: 'maronn-frontchannel-logout-op',
+      clients: LOGOUT_OP_CLIENTS,
+      sampleApps: ['hono-cloudflare'],
+      logout: { frontchannel: true, screenshots: {} },
+    },
+  ],
+  [
+    'backchannel-logout',
+    {
+      name: 'backchannel-logout',
+      displayName: 'Back-Channel Logout OP',
+      testPlan: BACKCHANNEL_LOGOUT_OP_TEST_PLAN,
+      responseTypes: LOGOUT_RESPONSE_TYPES,
+      modules: BACKCHANNEL_LOGOUT_OP_MODULES,
+      manualReviewModules: [],
+      defaultAlias: 'maronn-backchannel-logout-op',
+      clients: LOGOUT_OP_CLIENTS,
+      sampleApps: ['hono-cloudflare'],
+      logout: { backchannel: true, screenshots: {} },
+    },
+  ],
 ]);
 
 export function resolvePlan(plan = 'basic') {
@@ -766,9 +977,31 @@ export function resolvePlan(plan = 'basic') {
  * The test plan argument of run-test-plan.py: the whole plan, or, with
  * skipManualReview, its modules without the manual review ones
  * (`<plan>:<module>,<module>`).
+ *
+ * A logout plan (one with responseTypes) has an argument for each of its
+ * response types, one per line, in the order of LOGOUT_RESPONSE_TYPES
+ * (run-suite-runner.sh passes each with the configuration of the run).
+ * responseTypes narrows them to the ones named, for a run that checks fewer;
+ * a response type the plan does not run is refused.
  */
-export function opTestPlan({ plan = 'basic', skipManualReview = false } = {}) {
-  const { testPlan, modules, manualReviewModules } = resolvePlan(plan);
+export function opTestPlan({ plan = 'basic', skipManualReview = false, responseTypes } = {}) {
+  const { name, testPlan, modules, manualReviewModules, responseTypes: planResponseTypes } = resolvePlan(plan);
+  if (planResponseTypes !== undefined) {
+    const selected = responseTypes ?? planResponseTypes;
+    const unknown = selected.filter((responseType) => !planResponseTypes.includes(responseType));
+    if (unknown.length > 0) {
+      throw new Error(
+        `CONFORMANCE_PLAN "${name}" runs with these response types only: ${planResponseTypes.join(', ')} (not ${unknown.join(', ')})`,
+      );
+    }
+    return planResponseTypes
+      .filter((responseType) => selected.includes(responseType))
+      .map((responseType) => logoutTestPlanFor(testPlan, responseType))
+      .join('\n');
+  }
+  if (responseTypes !== undefined) {
+    throw new Error(`CONFORMANCE_PLAN "${name}" fixes its response types; CONFORMANCE_RESPONSE_TYPES applies to the logout plans only`);
+  }
   if (!skipManualReview) return testPlan;
   const automated = modules.filter((module) => !manualReviewModules.includes(module));
   return `${testPlan}:${automated.join(',')}`;
@@ -901,10 +1134,15 @@ export function createOpConformanceArtifacts(options = {}) {
   // conformance key so signed Request Objects are exercised out of the box; an
   // explicit clientJwks overrides the OP-trusted public set.
   const clientJwks = options.clientJwks ?? REQUEST_OBJECT_PUBLIC_JWKS;
+  const logout = plan.logout === undefined ? undefined : createLogoutMetadata({ plan, suiteBaseUrl, alias });
 
   return {
     plan: plan.name,
-    testPlan: opTestPlan({ plan: plan.name, skipManualReview: options.skipManualReview }),
+    testPlan: opTestPlan({
+      plan: plan.name,
+      skipManualReview: options.skipManualReview,
+      responseTypes: options.responseTypes,
+    }),
     expectedSkips: createExpectedSkips(plan),
     sampleApp,
     config: {
@@ -916,12 +1154,46 @@ export function createOpConformanceArtifacts(options = {}) {
       ),
       ...(plan.suiteConfig ?? {}),
       ...(plan.resourcePath === undefined ? {} : { resource: { resourceUrl: `${opIssuer}${plan.resourcePath}` } }),
-      browser: createBrowserAutomation({ opIssuer, suiteBaseUrl }),
+      browser: createBrowserAutomation({
+        opIssuer,
+        suiteBaseUrl,
+        logout: plan.logout !== undefined,
+        sessionCheck: plan.logout?.sessionManagement === true,
+      }),
       ...createModuleOverrides({ plan, opIssuer, suiteBaseUrl }),
     },
     clients: plan.clients.map((client) =>
-      createStaticClient({ ...client, redirectUris, requestObjectJwks: clientJwks }),
+      createStaticClient({ ...client, redirectUris, requestObjectJwks: clientJwks, logout }),
     ),
+    postLogoutRedirectUris:
+      logout === undefined
+        ? {}
+        : Object.fromEntries(plan.clients.map((client) => [client.clientId, logout.postLogoutRedirectUris])),
+  };
+}
+
+/**
+ * The logout metadata of the static clients of a logout plan: the URLs the
+ * suite serves under the alias of the run (base_url of the module). The suite
+ * sends the post_logout_redirect_uri of every module (CreatePostLogoutRedirectUri
+ * of the conformance suite), and expects a frontchannel_logout_uri in the
+ * Front-Channel Logout OP plan (CreateFrontchannelLogoutUri) and a
+ * backchannel_logout_uri in the Back-Channel Logout OP plan
+ * (CreateBackchannelLogoutUri). The plans need the sid of the session in both
+ * (OIDCCFrontchannelLogoutDiscoveryEndpointVerification and
+ * OIDCCBackchannelLogoutDiscoveryEndpointVerification), so the client requires
+ * it (connect_op_logout_testing names these values for a static client).
+ */
+function createLogoutMetadata({ plan, suiteBaseUrl, alias }) {
+  const baseUrl = `${suiteBaseUrl}/test/a/${alias}`;
+  return {
+    postLogoutRedirectUris: [`${baseUrl}/post_logout_redirect`],
+    ...(plan.logout.frontchannel
+      ? { frontchannelLogoutUri: `${baseUrl}/frontchannel_logout`, frontchannelLogoutSessionRequired: true }
+      : {}),
+    ...(plan.logout.backchannel
+      ? { backchannelLogoutUri: `${baseUrl}/backchannel_logout`, backchannelLogoutSessionRequired: true }
+      : {}),
   };
 }
 
@@ -1003,12 +1275,14 @@ export async function writeOpConformanceArtifacts(options = {}) {
 
   const configPath = join(outDir, `${artifacts.plan}-op-config.json`);
   const clientsPath = join(outDir, 'oidc-clients.json');
+  const postLogoutRedirectUrisPath = join(outDir, 'post-logout-redirect-uris.json');
   const metadataPath = join(outDir, 'metadata.json');
   const testPlanPath = join(outDir, 'test-plan.txt');
   const expectedSkipsPath = join(outDir, 'expected-skips.json');
 
   await writeJsonFile(configPath, artifacts.config);
   await writeJsonFile(clientsPath, artifacts.clients);
+  await writeJsonFile(postLogoutRedirectUrisPath, artifacts.postLogoutRedirectUris);
   await writeJsonFile(metadataPath, {
     plan: artifacts.plan,
     testPlan: artifacts.testPlan,
@@ -1024,6 +1298,7 @@ export async function writeOpConformanceArtifacts(options = {}) {
     paths: {
       configPath,
       clientsPath,
+      postLogoutRedirectUrisPath,
       metadataPath,
       testPlanPath,
       expectedSkipsPath,
@@ -1049,6 +1324,7 @@ function createStaticClient({
   responseTypes,
   requestObjectJwks,
   signingKey,
+  logout,
 }) {
   const client = {
     clientId,
@@ -1059,6 +1335,8 @@ function createStaticClient({
     grantTypes,
     tokenEndpointAuthMethods: [tokenEndpointAuthMethod],
     responseTypes,
+    // The logout metadata of a client of a logout plan (createLogoutMetadata()).
+    ...(logout ?? {}),
   };
   if (signingKey !== undefined) {
     // OIDC Core 1.0 §9 / FAPI 2.0 Security Profile §5.4: a client of the FAPI
@@ -1087,18 +1365,151 @@ function createStaticClient({
  */
 function createModuleOverrides({ plan, opIssuer, suiteBaseUrl }) {
   const denyConsentModules = plan.denyConsentModules ?? [];
-  if (denyConsentModules.length === 0) return {};
+  const screenshots = Object.entries(plan.logout?.screenshots ?? {});
+  if (denyConsentModules.length === 0 && screenshots.length === 0) return {};
   return {
-    override: Object.fromEntries(
-      denyConsentModules.map((module) => [
+    override: Object.fromEntries([
+      ...denyConsentModules.map((module) => [
         module,
         { browser: createBrowserAutomation({ opIssuer, suiteBaseUrl, username: 'otheruser', consent: 'deny' }) },
       ]),
-    ),
+      // The modules of a logout plan that want a screenshot of the screen the
+      // OP shows at its end session endpoint (RP_INITIATED_LOGOUT_SCREENSHOTS).
+      ...screenshots.map(([module, screen]) => [
+        module,
+        { browser: createBrowserAutomation({ opIssuer, suiteBaseUrl, logout: true, logoutScreenshot: screen }) },
+      ]),
+    ]),
   };
 }
 
-function createBrowserAutomation({ opIssuer, suiteBaseUrl, username = 'testuser', consent = 'approve' }) {
+/**
+ * The browser automation of the suite (the browser member of its
+ * configuration): an entry for the pages the browser sees from the
+ * authorization request on, for a logout plan (logout) one for the pages it
+ * sees from the end session endpoint of the OP on
+ * (createLogoutBrowserAutomation()), and for the Session OP plan
+ * (sessionCheck) one for the session check pages of the suite
+ * (createSessionCheckBrowserAutomation()).
+ */
+function createBrowserAutomation({
+  opIssuer,
+  suiteBaseUrl,
+  username = 'testuser',
+  consent = 'approve',
+  logout = false,
+  logoutScreenshot,
+  sessionCheck = false,
+}) {
+  return [
+    ...createAuthorizationBrowserAutomation({ opIssuer, suiteBaseUrl, username, consent }),
+    ...(logout ? [createLogoutBrowserAutomation({ opIssuer, suiteBaseUrl, screenshot: logoutScreenshot })] : []),
+    ...(sessionCheck ? [createSessionCheckBrowserAutomation({ suiteBaseUrl })] : []),
+  ];
+}
+
+/**
+ * The browser automation of the session check pages of the suite
+ * (session_verify and second_session_verify of
+ * oidcc-session-management-rp-initiated-logout).
+ *
+ * Such a page embeds the check_session_iframe of the OP and an iframe of the
+ * suite, which posts "<client_id> <session_state>" to the OP's iframe and
+ * sends the browser to session_result (second_session_result) with the answer
+ * (OIDC Session Management 1.0 §3.1, §3.2). The browser only waits up to 10
+ * seconds for that page: the scripts of the two iframes do the rest.
+ */
+function createSessionCheckBrowserAutomation({ suiteBaseUrl }) {
+  return {
+    match: `${suiteBaseUrl}/test/*session_verify*`,
+    tasks: [
+      {
+        task: 'Wait for the answer of the check_session_iframe',
+        commands: [['wait', 'match', `^${escapeRegExp(suiteBaseUrl)}/test/.*session_result`, 10]],
+      },
+      {
+        task: 'Verify Complete',
+        match: `${suiteBaseUrl}/test/*session_result*`,
+      },
+    ],
+  };
+}
+
+/**
+ * The browser automation from the end session endpoint of the OP
+ * (/logout of the rp-initiated-logout feature) on.
+ *
+ * Without screenshot, the browser confirms the logout where the OP asks
+ * (the confirmation screen posts to /logout/approve), then waits up to 10
+ * seconds for the post_logout_redirect_uri of the suite: the OP redirects at
+ * once, or after the page that renders the frontchannel_logout_uri of the
+ * logged-in clients in iframes has run its script. The click is optional, so
+ * a page without the button (the OP redirected, or that page is showing) is
+ * not an error.
+ *
+ * With screenshot, the browser waits for the text of that screen
+ * (LOGOUT_SCREEN_TEXTS) and hands the page to the placeholder of the module
+ * (update-image-placeholder of BrowserControl in the conformance suite). For
+ * loggedOut it confirms the logout first where the OP asks.
+ */
+function createLogoutBrowserAutomation({ opIssuer, suiteBaseUrl, screenshot }) {
+  const confirm = {
+    task: 'Confirm logout',
+    optional: true,
+    match: `${opIssuer}/logout*`,
+    commands: [['click', 'css', 'button[type="submit"]', 'optional']],
+  };
+  if (screenshot === 'confirm') {
+    return {
+      match: `${opIssuer}/logout*`,
+      tasks: [
+        {
+          task: 'Expect the logout confirmation',
+          match: `${opIssuer}/logout*`,
+          commands: [['wait', 'xpath', '//*', 10, LOGOUT_SCREEN_TEXTS.confirm, 'update-image-placeholder']],
+        },
+      ],
+    };
+  }
+  if (screenshot === 'loggedOut') {
+    return {
+      match: `${opIssuer}/logout*`,
+      tasks: [
+        confirm,
+        {
+          task: 'Expect the logged-out screen',
+          match: `${opIssuer}/logout*`,
+          commands: [['wait', 'xpath', '//*', 10, LOGOUT_SCREEN_TEXTS.loggedOut, 'update-image-placeholder']],
+        },
+      ],
+    };
+  }
+  return {
+    match: `${opIssuer}/logout*`,
+    tasks: [
+      confirm,
+      {
+        task: 'Wait for the post_logout_redirect_uri',
+        commands: [['wait', 'match', `^${escapeRegExp(suiteBaseUrl)}/test/.*/post_logout_redirect`, 10]],
+      },
+      {
+        task: 'Verify Complete',
+        match: `${suiteBaseUrl}/test/*/post_logout_redirect*`,
+      },
+    ],
+  };
+}
+
+/** A string with the characters a regular expression gives a meaning to escaped. */
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * The browser automation from the authorization request on: sign in, consent
+ * and wait for the callback of the suite.
+ */
+function createAuthorizationBrowserAutomation({ opIssuer, suiteBaseUrl, username, consent }) {
   return [
     {
       match: `${opIssuer}/authorize*`,
@@ -1164,7 +1575,9 @@ async function writeJsonFile(path, value) {
 async function main() {
   const artifacts = await writeOpConformanceArtifacts({
     // CONFORMANCE_PLAN: basic (the default), implicit, hybrid, dynamic, config,
-    // formpost-basic, formpost-implicit, formpost-hybrid or fapi2.
+    // formpost-basic, formpost-implicit, formpost-hybrid, fapi2,
+    // rp-initiated-logout, session-management, frontchannel-logout or
+    // backchannel-logout.
     plan: process.env.CONFORMANCE_PLAN,
     alias: process.env.CONFORMANCE_ALIAS,
     opIssuer: process.env.CONFORMANCE_OP_ISSUER,
@@ -1179,6 +1592,11 @@ async function main() {
     // CONFORMANCE_SKIP_MANUAL_REVIEW=1 (CI) leaves out the modules that wait
     // for a screenshot.
     skipManualReview: process.env.CONFORMANCE_SKIP_MANUAL_REVIEW === '1',
+    // CONFORMANCE_RESPONSE_TYPES: the response types a logout plan runs with,
+    // comma-separated ('code,code id_token'); every one by default.
+    responseTypes: process.env.CONFORMANCE_RESPONSE_TYPES
+      ? process.env.CONFORMANCE_RESPONSE_TYPES.split(',').map((value) => value.trim()).filter(Boolean)
+      : undefined,
   });
 
   console.log(JSON.stringify({

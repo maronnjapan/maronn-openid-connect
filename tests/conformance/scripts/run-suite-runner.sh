@@ -46,9 +46,18 @@ wait_for_url "sample OP discovery" "https://op-tls:3443/.well-known/openid-confi
 
 cd "${SUITE_DIR}"
 
+# One <plan> <configuration> pair for each line of the test plan: a logout plan
+# has a line for each response type it runs with (create-op-config.mjs), and
+# every line uses the configuration of the run.
+plan_arguments=()
+while IFS= read -r plan; do
+  if [[ -n "${plan}" ]]; then
+    plan_arguments+=("${plan}" "${CONFIG_PATH}")
+  fi
+done <<< "${TEST_PLAN}"
+
 python scripts/run-test-plan.py \
   --export-dir "${RESULTS_DIR}" \
   --no-parallel \
   --expected-skips-file "${EXPECTED_SKIPS_PATH}" \
-  "${TEST_PLAN}" \
-  "${CONFIG_PATH}"
+  "${plan_arguments[@]}"

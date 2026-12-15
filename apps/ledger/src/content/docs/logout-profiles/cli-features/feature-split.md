@@ -1,69 +1,183 @@
 ---
 title: "ログアウトのプロファイルごとに機能を分ける"
-description: TODO どういうときに、OP の何を決めるケースかを、一文で書く。
+description: CLI で OP を生成するときに、Session Management、Front-Channel Logout、Back-Channel Logout をどの単位の機能として選ばせ、どの機能を前提にするか。
 status: proposed
 assessment: needs-choice
 specs:
   - OIDC Session Management 1.0 §1
   - OIDC Front-Channel Logout 1.0 §1
   - OIDC Back-Channel Logout 1.0 §1
-focus: [TODO]
+  - OIDC RP-Initiated Logout 1.0 §1
+  - OIDC Front-Channel Logout 1.0 §3
+  - OIDC Back-Channel Logout 1.0 §2.3
+focus: [discovery, check, frontchannel, backchannel]
 ---
 
 ## このページを読む目的
 
-TODO: このページを読むと何が分かるかを書く。OP の振る舞いを一つ、なぜそう決めたか（決めたいか）を、仕様の条文から辿るためのページである。
+Session Management、Front-Channel Logout、Back-Channel Logout の 3 つの仕様を、CLI でどの単位の機能として選べるようにするかを決めるためのページです。
+3 つの仕様は、どれも、ほかのログアウトの仕様と別に使っても、組み合わせて使ってもよいと書いています。
+そのため、機能をいくつに分けるかと、どの機能を前提にするかは、OP の側で選ぶことになります。
+4 つの案を比べたので、どれにするかを選んでください。
 
 ## 判断してほしいこと
 
-- TODO: どの案にするかを選んでほしい、と問いの形で書く。合意した後は、選んだ案と、残っている判断（あれば）を書く。
+- 「比べた案」の案 A、案 B、案 C、案 D のどれにするか。
+- 案に無い分け方がよければ、その分け方。
+
+この問いは、2026-12-15 に会話で、問い 1 として尋ねました。
+答えはまだです。
+答えが出るまで、3 つの機能の registry の項目とディレクトリは作りません。
 
 ## いま見ているところ
 
-TODO: 上の図で色が付いた箱の中の、どの判断を扱うかを書く。親の実装方針のページのどのコードから出てきた検討かを、そのコードが何をするかを一文で説明しながらつなぐ。関わるほかのケースがあれば、何が違うかを書いてリンクする。
+図の 4 つの箱は、どれも、足す機能を有効にしたときだけ OP に現れる部分です。
+「ディスカバリ」には、有効にした機能の項目（`check_session_iframe`、`frontchannel_logout_supported`、`backchannel_logout_supported` など）が載ります。
+「check_session_iframe」、「iframe で開く」、「logout token を POST する」は、それぞれ Session Management、Front-Channel Logout、Back-Channel Logout の機能のコードが受け持ちます。
+
+このケースは、[親の実装方針](../) の最初の手順で、`packages/cli/src/registry.ts` の `FEATURE_REGISTRY` に足す項目から出てきた検討です。
+`FEATURE_REGISTRY` は、`--enable` で選べる機能を 1 行に 1 つずつ並べた一覧で、行ごとに、その機能が前提にする機能（`requires`）を持ちます。
+CLI は、この一覧の機能を単位に、生成するディレクトリを選びます。
+
+この対応のほかのケースは、このケースで推す機能の単位を前提に書いています。
+3 つの機能が共通して使う、ログインしたクライアントの記録をどのストアにどう持つかは、[クライアントを記録するストアのケース](../../logged-in-clients/client-record-store/) が決めます。
+その記録から、いつ通知を送るかは、[通知を送る場面のケース](../../logged-in-clients/notification-trigger/) が決めます。
 
 ## したこと
 
-TODO: OP がすることを書く。合意の前は、提案として書く。
+まだ実装していません。
+次の提案（比べた案の案 A）として載せています。
+
+CLI の実験的な機能（experimental）に、`session-management`、`frontchannel-logout`、`backchannel-logout` の 3 つを足します。
+どの機能も既定では無効で、`--enable` で名指したときだけ生成されます。
+3 つとも、`rp-initiated-logout` を前提にします（registry の `requires`）。
+`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると、生成はエラーで止まります。
+
+機能ごとに、次のコードが生成されます。
+
+- `session-management`：check_session_iframe のルート、認可レスポンスに `session_state` を付ける処理、OP のブラウザ状態を持つ HttpOnly でない Cookie
+- `frontchannel-logout`：クライアントの `frontchannel_logout_uri`、ログアウトしたときに iframe で開く URI を組み立てる処理
+- `backchannel-logout`：クライアントの `backchannel_logout_uri`、logout token を作って RP へ POST する処理
+
+3 つの機能が共通して使う ID Token の `sid` と、セッションにログインしたクライアントの記録は、どの機能にも置かず、機能に属さないコード（base）に置きます。
+base は、3 つの機能のどれかを有効にしたときだけ、ID Token に `sid` を入れ、クライアントを記録します。
+3 つのどれも有効にしない OP では、ID Token と認可レスポンスは、これまでと変わりません。
+ただし、問い 5 で推した案では、クライアントを記録するメソッドを base のストアの契約に足すので、ストアを自分で実装している利用者は、3 つを有効にしなくても、そのメソッドを書くことになります。
 
 ## 根拠
 
-TODO: 何を実装していて、それを実装するために何を決める必要があるかを書く。決めることの一つずつについて、それを定めている条文を下に引く。
+実装するのは、CLI の registry の項目と、機能ごとに分けたディレクトリです。
+これを決めるには、3 つの仕様が、互いに組み合わせることや、RP-Initiated Logout と組み合わせることを求めているかを確かめる必要がありました。
+仕様が組み合わせを求めていれば、その単位で機能をまとめることになり、求めていなければ、分け方を OP の側で選ぶことになるからです。
+あわせて、3 つの仕様が同じものを必要としているかも確かめました。
+同じものを必要としているなら、それを一つの機能に置くと、ほかの機能からは使えないからです。
 
-**なぜこの条文を引くか**：TODO 実装のどの部分を決めるために、OIDC Session Management 1.0 §1 を読むのかを書く。
+**なぜこの条文を引くか**：Session Management 1.0 が、ほかのログアウトの仕様とどう関わるかは、序論の最後の段落にあります。
+最後の文の「ほかの 3 つの仕様」が何を指すかは、前の文に書かれているので、段落の全体を引きます。
 
-> TODO: OIDC Session Management 1.0 §1 の条文を、仕様の写しから一字一句そのまま引く。文の途中で切らず、文の全体を引く。
+> Both this specification and the OpenID Connect Front-Channel Logout
+> 1.0 [OpenID.FrontChannel] specification use front-channel
+> communication, which communicate logout requests from the OP to RPs
+> via the User Agent.  In contrast, the OpenID Connect Back-Channel
+> Logout 1.0 [OpenID.BackChannel] specification uses direct back-
+> channel communication between the OP and RPs being logged out.  The
+> OpenID Connect RP-Initiated Logout 1.0 [OpenID.RPInitiated]
+> specification complements these specifications by defining a
+> mechanism for a Relying Party to request that an OpenID Provider log
+> out the End-User.  This specification can be used separately from or
+> in combination with these other three specifications.
 >
 > — OIDC Session Management 1.0 §1
 
-**この条文から決まること**：TODO この条文から実装の何が決まり、何が決まらないかを書く。
+**この条文から決まること**：Session Management は、Front-Channel Logout、Back-Channel Logout、RP-Initiated Logout と別に使っても、組み合わせて使ってもよい仕様です。
+Session Management だけを持つ OP も、ほかの仕様と一緒に持つ OP も、この仕様に従えます。
 
-**なぜこの条文を引くか**：TODO 実装のどの部分を決めるために、OIDC Front-Channel Logout 1.0 §1 を読むのかを書く。
+**なぜこの条文を引くか**：Front-Channel Logout 1.0 も、序論の最後に、ほかの仕様との関わりを書いています。
 
-> TODO: OIDC Front-Channel Logout 1.0 §1 の条文を、仕様の写しから一字一句そのまま引く。文の途中で切らず、文の全体を引く。
+> This specification can be used separately from or in combination with
+> OpenID Connect RP-Initiated Logout 1.0, OpenID Connect Session
+> Management 1.0, and/or OpenID Connect Back-Channel Logout 1.0.
 >
 > — OIDC Front-Channel Logout 1.0 §1
 
-**この条文から決まること**：TODO この条文から実装の何が決まり、何が決まらないかを書く。
+**この条文から決まること**：Front-Channel Logout も、RP-Initiated Logout、Session Management、Back-Channel Logout と別に使えます。
+RP-Initiated Logout と組み合わせることも、仕様は求めていません。
 
-**なぜこの条文を引くか**：TODO 実装のどの部分を決めるために、OIDC Back-Channel Logout 1.0 §1 を読むのかを書く。
+**なぜこの条文を引くか**：Back-Channel Logout 1.0 の序論にも、同じ形の文があります。
 
-> TODO: OIDC Back-Channel Logout 1.0 §1 の条文を、仕様の写しから一字一句そのまま引く。文の途中で切らず、文の全体を引く。
+> This specification can be used separately from or in combination with
+> OpenID Connect RP-Initiated Logout 1.0, OpenID Connect Session
+> Management 1.0, and/or OpenID Connect Front-Channel Logout 1.0.
 >
 > — OIDC Back-Channel Logout 1.0 §1
 
-**この条文から決まること**：TODO この条文から実装の何が決まり、何が決まらないかを書く。
+**この条文から決まること**：Back-Channel Logout も、ほかの 3 つの仕様と別に使えます。
+3 つの仕様のどれも、ほかの仕様を前提にしていないので、1 つずつ選べる機能に分けても、1 つの機能にまとめても、仕様に反しません。
 
-TODO: 引いた条文を合わせて読むと、どこに選ぶ余地が残るかを書く。
+**なぜこの条文を引くか**：いまの `rp-initiated-logout` の機能に 3 つの仕様を含める案（案 C）を比べるために、RP-Initiated Logout 1.0 の序論を引きます。
+
+> This specification can be used separately from or in combination with
+> OpenID Connect Session Management 1.0 [OpenID.Session], OpenID
+> Connect Front-Channel Logout 1.0 [OpenID.FrontChannel], and/or OpenID
+> Connect Back-Channel Logout 1.0 [OpenID.BackChannel].
+>
+> — OIDC RP-Initiated Logout 1.0 §1
+
+**この条文から決まること**：RP-Initiated Logout も、ほかの 3 つの仕様と別に使えます。
+いまの `rp-initiated-logout` の機能だけを持つ OP は、この仕様に従っていて、3 つの仕様の仕組みを足さなくても困りません。
+
+**なぜこの条文を引くか**：3 つの機能に分けるときは、どの機能も使うものを、どこに置くかを決める必要があります。
+Front-Channel Logout 1.0 は、OP がログアウトを知らせる仕組みを述べる節の最初の文で、OP がログインした RP を覚えておく必要があると書いています。
+
+> OPs supporting HTTP-based logout need to keep track of the set of
+> logged-in RPs so that they know what RPs to contact at their logout
+> URIs to cause them to log out.
+>
+> — OIDC Front-Channel Logout 1.0 §3
+
+**この条文から決まること**：Front-Channel Logout を持つ OP は、ログインした RP の一覧を持つ必要があります。
+一覧をどう持つかは、書かれていません。
+
+**なぜこの条文を引くか**：Back-Channel Logout 1.0 にも、同じことを書いた節があります。
+
+> OPs supporting back-channel logout need to keep track of the set of
+> logged-in RPs so that they know what RPs to contact at their back-
+> channel logout URIs to cause them to log out.
+>
+> — OIDC Back-Channel Logout 1.0 §2.3
+
+**この条文から決まること**：Back-Channel Logout を持つ OP も、同じ一覧を必要とします。
+2 つの機能が同じ一覧を使うので、一覧を片方の機能に置くと、もう片方の機能は、その機能を前提にしなければ一覧を読めません。
+機能のディレクトリが別の機能のディレクトリを import できるのは、registry の `requires` にその機能を挙げたときだけだからです（`.github/scripts/lint-import-boundaries.mjs`）。
+そのため案 A では、一覧と `sid` を base に置き、3 つの機能のどれかを有効にしたときだけ使います。
+
+引いた条文を合わせて読むと、仕様は、3 つの仕様をどう組み合わせるかも、RP-Initiated Logout を前提にするかも決めていません。
+機能をいくつに分けるかと、どの機能を前提にするかには、選ぶ余地が残ります。
+
+案 A が `rp-initiated-logout` を前提にするのは、仕様ではなく、この OP の作りによります。
+この OP で、エンドユーザーがログアウトを選んでブラウザのセッションが消されるのは、`rp-initiated-logout` の logout エンドポイントだけです（`process-end-session-request.ts` の、確認なしでログアウトする道と、`approve-logout.ts`）。
+問い 6 で推した案では、通知も、このエンドポイントでセッションを終えたときだけ送ります。
+前提にしないと、Front-Channel Logout と Back-Channel Logout の機能は通知を送る場面がなく、Session Management の機能は、ログアウトでブラウザ状態を変える場面がありません。
+OIDF Conformance Suite の 3 つの認定計画も、ディスカバリに `end_session_endpoint` があることを確かめ、RP-Initiated Logout でエンドユーザーをログアウトさせてから、通知や状態の変化を確かめます。
+このことは、suite のソースで確かめました。
 
 ## 比べた案
 
-- **案 A（推奨）**：TODO
-- **案 B**：TODO
+- **案 A（推奨）**：`session-management`、`frontchannel-logout`、`backchannel-logout` の 3 つの実験的な機能を足し、3 つとも `rp-initiated-logout` を前提にする。使わない仕様のコード（iframe のルート、HttpOnly でない Cookie、RP への外向きの送信）は生成されない。機能が OIDF のログアウトの認定プロファイルと 1 つずつ対応するので、取りたい認定に合わせて選べる。代わりに、選ぶ機能が 3 つ増え、3 つのどれかを使うには `rp-initiated-logout` も有効にする必要がある。3 つが共通して使う `sid` とクライアントの記録は、base に置くことになる。
+- **案 B**：3 つの仕様を 1 つの実験的な機能（たとえば `logout-notifications`）にまとめ、`rp-initiated-logout` を前提にする。選ぶ機能は 1 つで済み、共通の部分もその機能の中に置ける。代わりに、1 つの仕様だけを使いたい利用者の OP にも、ほかの 2 つの仕組みが生成される。たとえば Back-Channel Logout だけを使う OP にも、HttpOnly でない Cookie と check_session_iframe のルートが入る。仕様ごとに止める設定を足すと、設定が増え、選ぶ機能を減らした利点が小さくなる。
+- **案 C**：いまの `rp-initiated-logout` の機能に、3 つの仕様をすべて含める。機能の名前は増えない。代わりに、いま `rp-initiated-logout` を使っている利用者が、新しい CLI で生成し直すと、iframe のルート、Cookie、RP への送信が OP に入る。RP-Initiated Logout だけで仕様に従えるのに、使わない仕組みを持つことになる。
+- **案 D**：案 A と同じく 3 つの機能に分け、`rp-initiated-logout` を前提にしない。仕様の序論が書くとおり、どの機能も単独で選べる。代わりに、`rp-initiated-logout` を有効にしない OP では、Front-Channel Logout と Back-Channel Logout の機能が通知を一度も送らず、Session Management の機能のブラウザ状態がログアウトで変わらない。有効にしても働かない組み合わせを、生成のときに止められない。
 
 ## 確かめ方
 
-TODO: 振る舞いを確かめるテストと、OIDF Conformance Suite の検査を書く。テストごとに、何を確かめるかを書く。
+まだ実装していないので、テストはありません。
+案 A で実装するときは、次のテストを書く予定です。
+
+- `packages/cli/src/__tests__/features.test.ts`：`EXPERIMENTAL_FEATURES` が 3 つの機能を `rp-initiated-logout` の後に並べること、`resolveFeatures()` が `--enable` で名指した 3 つの機能を有効にし、既定では無効にすること、`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると `requires the rp-initiated-logout feature` のエラーで止まることを確かめる。
+- `packages/cli/src/__tests__/cli.test.ts`：3 つの機能を有効にして生成すると、Hono と Next.js のどちらでも、機能のディレクトリが生成され、`features/enabled.ts` に機能が並ぶこと、有効にしないと、どちらも生成されないことを確かめる。
+
+OIDF Conformance Suite には、CLI の機能の分け方を確かめる検査はありません。
+[ログアウトの認定計画を走らせる実装方針](../../conformance/) では、3 つの機能をすべて有効にして生成したサンプルの OP で、4 つの認定計画を走らせます。
 
 ## 合意
 
@@ -71,4 +185,4 @@ TODO: 振る舞いを確かめるテストと、OIDF Conformance Suite の検査
 
 ## 経緯
 
-- TODO: この記録を足した PR と、そこでしたことを書く。
+- この対応の PR で、記録を足した。

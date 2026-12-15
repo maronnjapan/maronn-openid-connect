@@ -1,13 +1,14 @@
 ---
 title: "iframe の URI に付ける iss と sid"
 description: フロントチャネルのログアウトで RP のログアウトの URI を iframe に開くときに、OP が iss と sid のクエリパラメーターを付けるか、どのクライアントに付けるかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC Front-Channel Logout 1.0 §2
-focus: [frontchannel]
+focus: [ frontchannel ]
 conformance:
   - oidcc-frontchannel-rp-initiated-logout
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -171,7 +172,7 @@ OIDF Conformance Suite では、次のモジュールで確かめます。
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 1〜8 は、基本的に推す案でよいと答えた。問い 8 の、frontchannel_logout_session_required の値によらず iss と sid を常に付ける案でよい。
 
 ## 経緯
 

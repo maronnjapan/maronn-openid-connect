@@ -1,7 +1,7 @@
 ---
 title: "ログアウトリクエストの送り方"
 description: ログアウトのエンドポイントでセッションを終えた OP が、ログアウトトークンを各クライアントの backchannel_logout_uri へどう送り、届かないときや宛先が内部のアドレスのときにどうするかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC Back-Channel Logout 1.0 §2.5
@@ -10,9 +10,10 @@ specs:
   - OIDC Back-Channel Logout 1.0 §2.8
   - OIDC Back-Channel Logout 1.0 §2.2
   - OIDC Back-Channel Logout 1.0 §1
-focus: [backchannel]
+focus: [ backchannel ]
 conformance:
   - oidcc-backchannel-rp-initiated-logout
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -239,7 +240,7 @@ Suite は、`Cache-Control: no-store` を付けた 200 を返します。
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 1〜8 は、基本的に推す案でよいと答えた。問い 7 の、ログアウトトークンを各 RP へ並列に送り、1 件ごとに 5 秒で打ち切り、失敗してもログアウトを完了させ、送信先を https に限り jwks_uri と同じ規則で localhost とプライベートアドレスを拒む案でよい。
 
 ## 経緯
 

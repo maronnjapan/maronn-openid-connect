@@ -1,7 +1,7 @@
 ---
 title: "ログアウトのプロファイルごとに機能を分ける"
 description: CLI で OP を生成するときに、Session Management、Front-Channel Logout、Back-Channel Logout をどの単位の機能として選ばせ、どの機能を前提にするか。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC Session Management 1.0 §1
@@ -10,7 +10,8 @@ specs:
   - OIDC RP-Initiated Logout 1.0 §1
   - OIDC Front-Channel Logout 1.0 §3
   - OIDC Back-Channel Logout 1.0 §2.3
-focus: [discovery, check, frontchannel, backchannel]
+focus: [ discovery, check, frontchannel, backchannel ]
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -181,7 +182,7 @@ OIDF Conformance Suite には、CLI の機能の分け方を確かめる検査�
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 1〜8 は、基本的に推す案でよいと答えた。問い 1 の、session-management、frontchannel-logout、backchannel-logout の 3 つの実験的な機能を足し、どれも rp-initiated-logout を前提にする案でよい。
 
 ## 経緯
 

@@ -1,16 +1,17 @@
 ---
 title: "ログアウトトークンの typ、有効期限、sub と sid"
 description: 仕様が OP に任せている、ログアウトトークンのヘッダーの typ の値、exp までの秒数、sub と sid のどちらを入れるかを、OP がどう決めるかのケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC Back-Channel Logout 1.0 §2.4
   - OIDC Back-Channel Logout 1.0 §4.1
   - OIDC Back-Channel Logout 1.0 §4
   - OIDC Back-Channel Logout 1.0 §2.2
-focus: [backchannel]
+focus: [ backchannel ]
 conformance:
   - oidcc-backchannel-rp-initiated-logout
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -182,7 +183,7 @@ Suite の静的なクライアントは `backchannelLogoutSessionRequired: true`
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 1〜8 は、基本的に推す案でよいと答えた。問い 7 の、ログアウトトークンの typ を logout+jwt、有効期限を 2 分にし、sub と sid を常に入れる案でよい。
 
 ## 経緯
 

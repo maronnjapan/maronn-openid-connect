@@ -1,17 +1,18 @@
 ---
 title: "sid の作り方"
 description: ID Token とログアウトの通知に入れる sid の値を、OP がブラウザのセッションからどう作るかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC Back-Channel Logout 1.0 §2.1
   - RFC 6749 §A.1
   - RFC 6749 §A
   - OIDC Back-Channel Logout 1.0 §2.6
-focus: [idtoken]
+focus: [ idtoken ]
 conformance:
   - oidcc-frontchannel-rp-initiated-logout
   - oidcc-backchannel-rp-initiated-logout
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -163,7 +164,7 @@ ID Token は認可やトークンのリクエストのときに、通知はロ�
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 1〜8 は、基本的に推す案でよいと答えた。問い 4 の、セッション ID の SHA-256 から sid を作り、保存の形を変えない案でよい。
 
 ## 経緯
 

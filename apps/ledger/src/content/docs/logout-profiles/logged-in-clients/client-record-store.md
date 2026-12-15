@@ -1,15 +1,16 @@
 ---
 title: "ログインしたクライアントの記録の置き場所"
 description: 通知の宛先を後で引けるように、ブラウザのセッションにログインしたクライアントを、OP がどのストアにどの形で記録するかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC Back-Channel Logout 1.0 §2.3
   - OIDC Front-Channel Logout 1.0 §3
-focus: [record, endSession]
+focus: [ record, endSession ]
 conformance:
   - oidcc-frontchannel-rp-initiated-logout
   - oidcc-backchannel-rp-initiated-logout
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -131,7 +132,7 @@ OIDF Conformance Suite では、次の 2 つのモジュールが、この記録
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 1〜8 は、基本的に推す案でよいと答えた。問い 5 の、基本のストア契約 BrowserSessionStorage にクライアントの追加と一覧を足し、SQL にテーブルを、KV にキーを足す案でよい。
 
 ## 経緯
 

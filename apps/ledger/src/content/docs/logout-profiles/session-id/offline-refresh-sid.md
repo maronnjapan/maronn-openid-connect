@@ -1,14 +1,15 @@
 ---
 title: "offline の refresh token で出す ID Token の sid"
 description: ログアウトの機能を有効にした OP が、offline_access の refresh token で ID Token を出し直すときに、sid を入れるかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC Core 1.0 §12.2
   - OIDC Back-Channel Logout 1.0 §2.1
   - OIDC Core 1.0 §11
   - OIDC Back-Channel Logout 1.0 §2.7
-focus: [idtoken]
+focus: [ idtoken ]
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -198,7 +199,7 @@ Basic OP の計画の `oidcc-refresh-token` は、discovery が `offline_access`
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 1〜8 は、基本的に推す案でよいと答えた。問い 4 の後半について、offline_access の refresh token で出し直す ID Token に sid を入れない案は、これで問題ないとはっきり答えた。
 
 ## 経緯
 

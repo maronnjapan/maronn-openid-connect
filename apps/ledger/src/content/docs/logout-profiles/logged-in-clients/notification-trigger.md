@@ -1,7 +1,7 @@
 ---
 title: "ログアウトを知らせる場面"
 description: OP のブラウザのセッションが消えるどの場面で、そのセッションに記録したクライアントへフロントチャネルとバックチャネルのログアウトを知らせるかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC Back-Channel Logout 1.0 §2.3
@@ -9,10 +9,11 @@ specs:
   - OIDC RP-Initiated Logout 1.0 §2
   - OIDC RP-Initiated Logout 1.0 §3
   - OIDC Core 1.0 §3.1.2.1
-focus: [endSession, backchannel, frontchannel]
+focus: [ endSession, backchannel, frontchannel ]
 conformance:
   - oidcc-frontchannel-rp-initiated-logout
   - oidcc-backchannel-rp-initiated-logout
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -181,7 +182,7 @@ OIDF Conformance Suite では、次の 2 つのモジュールが、ログアウ
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 1〜8 は、基本的に推す案でよいと答えた。問い 6 の、ログアウトのエンドポイントでセッションを終えたときだけ、フロントチャネルとバックチャネルの通知を送る案でよい。
 
 ## 経緯
 

@@ -1,16 +1,17 @@
 ---
 title: "登録されていない post_logout_redirect_uri が送られたとき"
 description: いまのセッションのエンドユーザーを示す正しい id_token_hint に、登録されていない post_logout_redirect_uri が付いたログアウトのリクエストに、OP がすぐにログアウトするか、確認画面を出すか、エラーの画面を出すかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC RP-Initiated Logout 1.0 §3
   - OIDC RP-Initiated Logout 1.0 §4
   - OIDC RP-Initiated Logout 1.0 §2
-focus: [redirectCheck, confirm]
+focus: [ redirectCheck, confirm ]
 conformance:
   - oidcc-rp-initiated-logout-bad-post-logout-redirect-uri
   - oidcc-rp-initiated-logout-query-added-to-post-logout-redirect-uri
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -173,7 +174,7 @@ OIDF Conformance Suite の 2 つの検査は、どちらも、認可フローで
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 1〜8 は、基本的に推す案でよいと答えた。問い 2 の、登録されていない post_logout_redirect_uri では確認画面を出し、承認されたらログアウトして完了画面を出す（リダイレクトしない）案でよい。
 
 ## 経緯
 

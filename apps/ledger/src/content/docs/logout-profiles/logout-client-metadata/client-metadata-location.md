@@ -1,18 +1,19 @@
 ---
 title: "ログアウトのメタデータの置き場所"
 description: post_logout_redirect_uris とフロントチャネル・バックチャネルのログアウトの URI を、OP がクライアントごとにどこに持ち、動的クライアント登録でも受け付けるかを決めるケース。
-status: proposed
+status: agreed
 assessment: needs-choice
 specs:
   - OIDC RP-Initiated Logout 1.0 §3.1
   - OIDC Front-Channel Logout 1.0 §2
   - OIDC Back-Channel Logout 1.0 §2.2
   - RFC 7591 §2
-focus: [register]
+focus: [ register ]
 conformance:
   - oidcc-rp-initiated-logout-bad-post-logout-redirect-uri
   - oidcc-frontchannel-rp-initiated-logout
   - oidcc-backchannel-rp-initiated-logout
+agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
 ## このページを読む目的
@@ -247,7 +248,7 @@ OIDF Conformance Suite の 3 つの検査は、どれも静的なクライアン
 
 ## 合意
 
-まだ合意していません。
+- 2026-12-15：会話で個別に「案 A」で合意した。問い 1〜8 は、基本的に推す案でよいと答えた。問い 3 の、ログアウトの 5 つの値をクライアントのメタデータに置いて動的登録でも受け付け、いまの設定と環境変数を消して changeset で知らせる案でよい。
 
 ## 経緯
 

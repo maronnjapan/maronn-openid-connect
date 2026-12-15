@@ -17,6 +17,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/hybrid-flow/steps/issue-hybrid-response.test.ts › issueHybridConsentResponse › Extras of the features › should add nothing to an error response'
   - 'apps/hono/src/oidc-provider/session-response.test.ts › sessionResponseExtrasOf › should add nothing and ask no feature for a response without a browser session'
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -125,4 +126,4 @@ Session OP の認定計画の 2 つのモジュールは、エラーの応答を
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

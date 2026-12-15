@@ -3,6 +3,7 @@ title: "ログアウトの4つの認定プロファイルに対応する"
 description: OIDF のログアウトの認定に出せるように、RP-Initiated Logout の不足を直し、Session Management、Front-Channel Logout、Back-Channel Logout を実験的な機能として足した対応の、全体像と読む順。
 status: implemented
 started: 2026-12-15
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -183,4 +184,4 @@ RP-Initiated Logout にも、認定の検査に落ちるところがありまし
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

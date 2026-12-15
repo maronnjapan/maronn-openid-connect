@@ -14,6 +14,7 @@ tests:
   - 'apps/hono/src/oidc-provider/endpoints/token/steps/issue-id-token.test.ts › issueIdToken › sid › should put the sid of the session into the ID Token of an online refresh token'
   - 'apps/hono/src/oidc-provider/logged-in-clients.test.ts › idTokenSidOf › should return undefined when the session id is not known'
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -206,4 +207,4 @@ Basic OP の計画の `oidcc-refresh-token` は、discovery が `offline_access`
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

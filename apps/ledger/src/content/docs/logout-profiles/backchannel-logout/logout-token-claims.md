@@ -25,6 +25,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/backchannel-logout/feature.test.ts › backchannelLogout › should tell the clients of the session the logout endpoint ended, with the sid of their ID Tokens'
 conformance:
   - oidcc-backchannel-rp-initiated-logout
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -258,4 +259,4 @@ CI では、まだ走らせていません。
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

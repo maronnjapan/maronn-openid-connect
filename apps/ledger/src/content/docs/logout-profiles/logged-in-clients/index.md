@@ -3,6 +3,7 @@ title: "セッションにログインしたクライアントを記録する"
 description: ブラウザのセッションのストアに、グラントを渡したクライアントの一覧を足し、認可エンドポイントと同意の画面で記録して、ログアウトのエンドポイントがセッションを終えるときに、その一覧を機能の session.ended フックに渡すようにした実装。
 status: implemented
 focus: [ record, endSession ]
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -615,4 +616,4 @@ Next.js には、`logged-in-clients.test.ts` と `session-end.test.ts` を置い
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

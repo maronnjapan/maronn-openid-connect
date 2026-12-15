@@ -54,6 +54,7 @@ tests:
 conformance:
   - oidcc-session-management-discovery-endpoint-verification
   - oidcc-session-management-rp-initiated-logout
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -271,4 +272,4 @@ OIDF Conformance Suite では、次のモジュールで確かめます。
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

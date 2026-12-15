@@ -3,6 +3,7 @@ title: "バックチャネルでログアウトを知らせる"
 description: backchannel-logout の機能に、ディスカバリの値と、セッションを終えたときにクライアントごとにログアウトトークンを署名して backchannel_logout_uri へ並べて POST する処理を置き、logout エンドポイントからは base の endBrowserSession() が呼ぶ session.ended のフックでつないだ実装。
 status: implemented
 focus: [ backchannel, discovery ]
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -614,4 +615,4 @@ CI では、まだ走らせていません。
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

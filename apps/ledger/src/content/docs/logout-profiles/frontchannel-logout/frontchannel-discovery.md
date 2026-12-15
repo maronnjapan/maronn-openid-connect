@@ -17,6 +17,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/feature.test.ts › discoveryOf › should merge an array member into the advertised array, each value once in order'
 conformance:
   - oidcc-frontchannel-logout-discovery-endpoint-verification
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -173,4 +174,4 @@ CI では、まだ走らせていません。
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

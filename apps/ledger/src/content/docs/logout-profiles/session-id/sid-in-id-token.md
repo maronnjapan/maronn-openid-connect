@@ -33,6 +33,7 @@ tests:
 conformance:
   - oidcc-frontchannel-rp-initiated-logout
   - oidcc-backchannel-rp-initiated-logout
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -210,4 +211,4 @@ tests/conformance は、これを予期した WARNING として扱います（`t
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

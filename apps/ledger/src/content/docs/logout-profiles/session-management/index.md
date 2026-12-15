@@ -3,6 +3,7 @@ title: "check_session_iframe と session_state を出す"
 description: 実験的な機能 session-management が、成功の認可レスポンスに session_state とブラウザ状態の Cookie を付け、check_session_iframe のページと送り主のオリジンを確かめるルートを持ち、ログアウトでブラウザ状態の Cookie を上書きし、ディスカバリに check_session_iframe を載せるようにした実装。
 status: implemented
 focus: [ response, check, discovery, endSession ]
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -824,4 +825,4 @@ Cookie を読めないときに `error` を返すのは、ケース [OP のブ�
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

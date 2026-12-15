@@ -38,6 +38,7 @@ tests:
   - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should have the provider identify the browser sessions to the clients'
   - 'apps/nextjs/src/app/_oidc-provider/features/session-management/feature.test.ts › sessionManagement › should not have the provider identify the browser sessions to the clients'
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -230,4 +231,4 @@ OIDF Conformance Suite には、CLI の機能の分け方を確かめる検査�
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

@@ -39,6 +39,7 @@ tests:
   - 'apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts › POST /register of a client with a frontchannel_logout_uri › should refuse a frontchannel_logout_uri that is %s'
   - 'apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts › POST /register of a client with a frontchannel_logout_uri › should register an http URI on the origin of an http loopback redirect_uri for a confidential client only'
   - 'apps/nextjs/src/app/(dynamic-client-registration)/register/route.test.ts › POST /register of a client with a frontchannel_logout_uri › should refuse a frontchannel_logout_session_required that is not a boolean'
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -282,4 +283,4 @@ OIDF Conformance Suite には、このケースを確かめる検査がありま
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

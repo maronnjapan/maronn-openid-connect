@@ -3,6 +3,7 @@ title: "ログアウトの認定計画を手元と CI で走らせる"
 description: OIDF Conformance Suite のログアウトの 4 つの認定計画を、サンプル hono-cloudflare の OP に、OP が答える 6 つの response_type ごとに走らせるようにし、FAPI 2.0 の計画では ID Token の sid に出る WARNING を予期するようにした。実装した OP で、4 つの計画は手元で通った。
 status: implemented
 focus: [ discovery, check, redirectCheck, backchannel, frontchannel ]
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -777,7 +778,7 @@ Session OP の計画を残すかは、問い 9 の答えで決まるところで
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。
 - 2026-12-15 に、OP を変える前のサンプル `hono-cloudflare` で、RP-Initiated Logout OP の計画を `response_type=code` で手元で走らせた。登録されていない `post_logout_redirect_uri` を送る 2 つのモジュールが落ちた。
 - 2026-12-15 に、実装した OP のサンプル `hono-cloudflare` で、4 つの計画を 6 つの `response_type` で手元で走らせた。どの計画も、FAILURE と WARNING を出さずに終わった。
 - 2026-12-15 に、前に起動した OP を止める処理を直してから、8 つの計画を手元で走らせ直した。ログアウトの 4 つの計画、Basic OP、Implicit OP、Hybrid OP の自動のモジュールは、FAILURE と WARNING を出さずに終わった。FAPI 2.0 の計画では、`sid` の WARNING が予期したとおりに扱われ、Suite のクライアントの `scope` のために 1 つのモジュールが落ちた。

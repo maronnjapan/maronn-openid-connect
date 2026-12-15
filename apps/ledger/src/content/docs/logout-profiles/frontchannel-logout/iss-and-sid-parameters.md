@@ -19,6 +19,7 @@ tests:
 conformance:
   - oidcc-frontchannel-rp-initiated-logout
 agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: 案 A }
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -194,4 +195,4 @@ CI では、まだ走らせていません。
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

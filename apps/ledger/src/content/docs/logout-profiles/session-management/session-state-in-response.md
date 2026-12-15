@@ -64,6 +64,7 @@ tests:
   - 'tests/e2e/specs/session-management.spec.ts › Session Management (Session Management 1.0) › should put session_state into the authorization response and set the browser state cookie that scripts can read'
 conformance:
   - oidcc-session-management-rp-initiated-logout
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -247,4 +248,4 @@ OIDF Conformance Suite では、次のモジュールで確かめます。
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

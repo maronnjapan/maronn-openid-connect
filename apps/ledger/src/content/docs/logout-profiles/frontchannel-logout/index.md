@@ -3,6 +3,7 @@ title: "フロントチャネルでログアウトを知らせる"
 description: 実験的な機能 frontchannel-logout に、ディスカバリの値と、セッションを終えたときにログインしたクライアントの frontchannel_logout_uri へ iss と sid を足して返す session.ended のフックを置き、ログアウトのエンドポイントがその URI を見えない iframe に並べた画面を返して、ウィンドウの load の後にスクリプトで戻すようにした実装。
 status: implemented
 focus: [ frontchannel, discovery ]
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -694,4 +695,4 @@ CI では、まだ走らせていません。
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

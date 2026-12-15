@@ -3,6 +3,7 @@ title: "ID Token に sid を入れる"
 description: ブラウザのセッション ID の SHA-256 から sid を作る関数を共有の session.ts に、ID Token に入れる sid を決める関数を logged-in-clients.ts に足し、Front-Channel Logout か Back-Channel Logout を有効にした OP で、ID Token を署名する 3 か所がその値を入れるようにした実装。
 status: implemented
 focus: [ idtoken ]
+prs: [320]
 ---
 
 ## このページを読む目的
@@ -367,4 +368,4 @@ Next.js の雛形は、ここで変えたファイルと同じ内容のファイ
 
 ## 経緯
 
-- この対応の PR で、記録を足し、実装した。
+- PR #320 で、記録を足し、実装した。

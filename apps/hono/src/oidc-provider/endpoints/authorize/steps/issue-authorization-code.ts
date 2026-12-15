@@ -5,6 +5,7 @@ import {
   createAuthorizationCode,
 } from '@maronn-openid-connect/core';
 import type { ProviderDependencies } from '../../../dependencies.js';
+import { recordLoggedInClient } from '../../../logged-in-clients.js';
 import { confirmationRecordOf } from '../../../token-binding.js';
 import { type AuthorizationOutcome, buildSuccessResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
@@ -33,6 +34,7 @@ export const meta = step({
  * トランザクションを削除してから認可コードを作り、ストアに保存する。
  * トランザクションが束縛の確認（`cnf`。DPoP の `dpop_jkt`、RFC 9449 §10）を持てば、それも認可コードのレコードに入れる。
  * 同意リゾルバに `recordGrant` があれば、エンドユーザー、クライアント、グラント ID の組を記録する。
+ * 機能のどれかがブラウザのセッションをクライアントに示すときは、セッションにクライアントを記録する（`recordLoggedInClient()`）。
  *
  * レスポンスタイプに応答する機能（インプリシットフローの `id_token` など）があれば、ここでは認可コードを発行せず、その機能のハンドラの結果を返す。
  *
@@ -43,6 +45,7 @@ export const meta = step({
  * @spec OIDC Core 1.0 §3.1.3.1
  * @spec RFC 9207 §2
  * @spec RFC 9449 §10
+ * @spec OIDC Back-Channel Logout 1.0 §2.3
  */
 export async function issueAuthorizationCodeResponse(
   deps: ProviderDependencies,
@@ -93,6 +96,8 @@ export async function issueAuthorizationCodeResponse(
     transaction.clientId,
     authCodeData.grantId,
   );
+  // ログアウトのエンドポイントがこのセッションを終えるときに知らせるため、セッションにクライアントを記録する（Back-Channel Logout 1.0 §2.3）。
+  await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
 
   return {
     kind: 'authorization_response',

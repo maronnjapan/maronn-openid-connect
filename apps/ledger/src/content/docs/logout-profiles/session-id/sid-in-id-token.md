@@ -17,9 +17,9 @@ conformance:
 ## このページを読む目的
 
 ログアウトの機能を有効にした OP が、どの ID Token に `sid` を入れるかと、その根拠の条文を確かめるためのページです。
-OP が discovery でセッションの対応を示すと、仕様は ID Token に `sid` を入れることを求めます。
+OP が discovery でセッションの対応を示すと、その OP が発行する ID Token にも `sid` が入ると、仕様は書いています。
 そのため、入れること自体には選ぶ余地がないと見立てました。
-値の作り方は次のケース [sid の作り方](../sid-derivation/) で、`offline_access` の refresh token の扱いは [offline の refresh token で出す ID Token の sid](../offline-refresh-sid/) で選びます。
+値の作り方は次のケース [sid の作り方](../sid-derivation/) で、`offline_access` の refresh token の扱いは [offline の refresh token で出す ID Token の sid](../offline-refresh-sid/) で、2026-12-15 に人が選びました。
 
 ## 判断してほしいこと
 
@@ -27,7 +27,7 @@ OP が discovery でセッションの対応を示すと、仕様は ID Token �
 次の点を確かめてください。
 
 - discovery でセッションの対応を示す OP は、ブラウザのセッションから発行するすべての ID Token に `sid` を入れる、という読み方でよいか。
-- Session Management だけを有効にした OP でも `sid` を入れることでよいか。Session Management 1.0 は `sid` に触れていませんが、ID Token にほかのクレームを入れることは認められています。
+- Session Management だけを有効にした OP でも `sid` を入れることでよいか。Session Management 1.0 は `sid` に触れていませんが、ID Token にほかのクレームを入れることは認められています。`session-management` の機能を足すかは問い 9 の答えで決まり、人が Session Management を実装しない案 C を選べば、この点は無くなります。
 - CIBA とデバイス認可グラントの ID Token に `sid` を入れない計画でよいか。下の「根拠」に書いたとおり、条文は ID Token を限っていないので、ここには選ぶ余地があるかもしれません。この点は 2026-12-15 の問いに含めていないので、選ぶ必要があると考えるなら返してください。そのときは、このケースから分けて、選ぶ必要があるケースにします。
 
 ## いま見ているところ
@@ -43,10 +43,11 @@ discovery の `backchannel_logout_session_supported` と `frontchannel_logout_se
 
 ## したこと
 
-まだ実装していません。
-次のことをする計画です。
+まだ実装を終えていません。
+次のことを実装します。
 
 `session-management`、`frontchannel-logout`、`backchannel-logout` のどれかを有効にした OP は、ブラウザのセッション ID を受け取る次の ID Token に、`sid` クレームを入れます。
+`session-management` の機能は、問い 9 の答えを待ってから足します。
 
 - トークンエンドポイントで、認可コードに対して発行する ID Token
 - トークンエンドポイントで、オンラインの refresh token に対して発行し直す ID Token
@@ -150,13 +151,12 @@ Session Management だけを有効にした OP が `sid` を入れてよいか�
 
 引いた条文を合わせて読むと、セッションの対応を示す OP が、ブラウザのセッションから発行する ID Token に `sid` を入れることに、選ぶ余地は残りません。
 選ぶ余地が残るのは、値の作り方と、セッションに結び付かない ID Token の扱いです。
-値の作り方と `offline_access` の refresh token は、別のケースで選びます。
+値の作り方と `offline_access` の refresh token の扱いは、別のケースで人が選びました。
 CIBA とデバイス認可グラントの扱いは、上の「判断してほしいこと」で確かめてもらう点として残しました。
 
 ## 確かめ方
 
-テストは、どれもまだありません。
-次のテストを書く計画です。
+次のテストを書きます。
 どのテストも、`identifiesSessions` を持つ機能を足した一覧を、`vi.mock` で `features/enabled.js` に差し替えて確かめます。
 
 - `apps/hono/src/oidc-provider/endpoints/token/steps/issue-id-token.test.ts`：認可コードのグラントで、`sessionId` を持つ検証済みのリクエストから発行した ID Token に、`sessionIdClaimOf()` が同じセッション ID から返す値の `sid` が入ることを確かめます。オンラインの refresh token のグラントでも、同じ値が入ることを確かめます。

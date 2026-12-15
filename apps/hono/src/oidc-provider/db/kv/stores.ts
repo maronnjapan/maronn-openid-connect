@@ -34,13 +34,16 @@
  *    record (JSON) and comes back from get, members the ProviderStores types
  *    do not declare included, such as cnf (see store.ts).
  *
- * A few records are read, changed and written back: a grant, a consent, and
- * the status of a transaction in progress. Two requests that change the same
- * one at the same moment can lose one of the changes. The OP's flows change a
- * grant from one request at a time (consume lets one refresh through). A
- * consent changes at once only when one user authorizes one client from two
- * browser tabs in the same moment: a lost scope asks the user again, and a
- * lost grant id leaves that grant out of revokeConsentAndTokens().
+ * A few records are read, changed and written back: a grant, a consent, the
+ * clients of a browser session, and the status of a transaction in progress.
+ * Two requests that change the same one at the same moment can lose one of
+ * the changes. The OP's flows change a grant from one request at a time
+ * (consume lets one refresh through). A consent changes at once only when one
+ * user authorizes one client from two browser tabs in the same moment: a lost
+ * scope asks the user again, and a lost grant id leaves that grant out of
+ * revokeConsentAndTokens(). The clients of a browser session change at once
+ * when one browser signs in to two clients in the same moment: a lost client
+ * is not told when the session ends.
  */
 import {
   TokenError,
@@ -72,6 +75,7 @@ import {
   type AccessTokenRecord,
   type AuthUserRecord,
   type BrowserSessionRecord,
+  type BrowserSessionClientsRecord,
   type CodeRecord,
   type ConsentRecord,
   type FederatedIdentityRecord,
@@ -101,7 +105,7 @@ const MARKER = 'true';
 /**
  * KV ストアに読み書きする OP のストアを返す。
  *
- * 返すのは、トランザクション、認可コード、アクセストークン、リフレッシュトークン、ログインの結果、ブラウザのセッション、同意、ユーザー、外部の ID プロバイダでのログイン、使用済みのクライアントアサーションの `jti` のストアである。
+ * 返すのは、トランザクション、認可コード、アクセストークン、リフレッシュトークン、ログインの結果、ブラウザのセッションとそこでログインしたクライアント、同意、ユーザー、外部の ID プロバイダでのログイン、使用済みのクライアントアサーションの `jti` のストアである。
  * 一つのレコードを一つのキーに保存し、有効期限のあるデータのキーには、その有効期限までの有効期間を付ける。
  * 認可コードとトークンは、値そのものではなく SHA-256 のハッシュ（`hashKey()`）をキーにして保存する。
  *
@@ -529,8 +533,21 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
       const record = await read<BrowserSessionRecord>(keys.browserSession(sessionId));
       return record ? { subject: record.subject, authTime: record.auth_time } : undefined;
     },
+    // 記録を読み、なければ加えて書き戻す（同意の `recordGrant()` と同じ）。
+    // 同じセッションに二つのクライアントが同じ瞬間に記録されると、一方の記録が失われることがある。
+    async addClient(sessionId, clientId) {
+      const clients = (await read<BrowserSessionClientsRecord>(keys.browserSessionClients(sessionId))) ?? [];
+      if (clients.includes(clientId)) return;
+      await write(keys.browserSessionClients(sessionId), [...clients, clientId]);
+    },
+    async listClients(sessionId) {
+      return (await read<BrowserSessionClientsRecord>(keys.browserSessionClients(sessionId))) ?? [];
+    },
+    // セッションを先に消す。
+    // 二つ目の削除だけが失敗しても、セッションはもうないので、ログアウトは効く。
     async delete(sessionId) {
       await db.delete(keys.browserSession(sessionId));
+      await db.delete(keys.browserSessionClients(sessionId));
     },
   };
 

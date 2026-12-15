@@ -19,6 +19,26 @@ import {
 import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { issueAuthorizationCodeResponse } from './issue-authorization-code.js';
+import { defineFeature, type Feature } from '../../../features/feature.js';
+/**
+ * The features identifiesSessionsOf() (features/feature.ts) reads: those of
+ * this app (features/enabled.ts) unless a test sets its own list. The reader
+ * is replaced rather than the list: the features the list imports import
+ * modules that read it (logged-in-clients.ts, the tokens of the Implicit and
+ * Hybrid Flows), and a mock of the list does not reach a module loaded while
+ * the list itself is loaded.
+ */
+const sessionFeatures = vi.hoisted(() => ({ list: undefined as readonly Feature[] | undefined }));
+vi.mock('../../../features/feature.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../features/feature.js')>();
+  return {
+    ...actual,
+    identifiesSessionsOf: (features: readonly Feature[]) => actual.identifiesSessionsOf(sessionFeatures.list ?? features),
+  };
+});
+
+/** A feature that has the provider identify the browser sessions to the clients (a logout feature). */
+const identifyingSessions = defineFeature({ id: 'logout-notification', session: { identifiesSessions: true } });
 
 const NOW_SECONDS = Math.floor(new Date('2026-01-01T00:00:00Z').getTime() / 1000);
 const AUTH_TIME = NOW_SECONDS - 30;
@@ -53,6 +73,7 @@ describe('issueAuthorizationCodeResponse', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    sessionFeatures.list = undefined;
   });
 
   describe('Authorization response', () => {
@@ -198,6 +219,25 @@ describe('issueAuthorizationCodeResponse', () => {
         iss: TEST_ISSUER,
       });
       expect(db.consentGrants.size).toBe(0);
+    });
+  });
+
+  // OIDC Back-Channel Logout 1.0 §2.3: the logout endpoint tells the clients the session logged into.
+  describe('Logged-in clients', () => {
+    it('should record the client in the browser session when a feature identifies the browser sessions', async () => {
+      sessionFeatures.list = [identifyingSessions];
+
+      const { stores } = await issue();
+
+      expect(await stores.browserSessionStore.listClients(SESSION_ID)).toEqual([CLIENT_ID]);
+    });
+
+    it('should record no client when no feature identifies the browser sessions', async () => {
+      sessionFeatures.list = [defineFeature({ id: 'other' })];
+
+      const { db } = await issue();
+
+      expect(db.browserSessionClients.size).toBe(0);
     });
   });
 });

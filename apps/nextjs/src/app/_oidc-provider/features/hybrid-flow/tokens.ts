@@ -40,6 +40,9 @@ import {
 } from '../implicit-flow/tokens';
 import { confirmationRecordOf } from '../../token-binding';
 import type { ProviderDependencies } from '../../dependencies';
+import { sessionIdClaimOf } from '../../session';
+import { features } from '../enabled';
+import { identifiesSessionsOf } from '../feature';
 
 /** What the Hybrid Flow issues the code and the tokens for: an authenticated, consented request. */
 export interface HybridTokensInput {
@@ -156,6 +159,7 @@ export async function issueHybridTokens(deps: IssueHybridTokensDependencies, inp
       accessToken,
       subject: session.subject,
       authTime: session.authTime,
+      sessionId: session.sessionId,
       responseParams,
       grantedScope,
       issuedAt,
@@ -184,9 +188,14 @@ export async function issueHybridTokens(deps: IssueHybridTokensDependencies, inp
  * アクセストークンも一緒に返すとき（`code id_token token`）は、`at_hash` も付ける。
  * スコープに対応するクレームは含めず、`claims` パラメータの `id_token` で要求されたクレームだけを含める（OIDC Core 1.0 §5.4、§5.5）。
  *
+ * 機能のどれかがブラウザのセッションをクライアントに示すとき（`identifiesSessionsOf()`）は、`sessionId` から計算した `sid` も入れる。
+ *
  * トークンエンドポイントは、この認可コードに対して、同じ `iss` と `sub` の ID トークンを別に発行する（OIDC Core 1.0 §3.3.3.6）。
+ * その ID トークンの `sid` も、認可コードに入れた同じセッション ID から計算するので、この ID トークンの `sid` と同じ値になる。
  *
  * @spec OIDC Core 1.0 §3.3.2.11
+ * @spec OIDC Front-Channel Logout 1.0 §3
+ * @spec OIDC Back-Channel Logout 1.0 §2.1
  */
 export async function issueHybridIdToken(
   deps: Pick<ProviderDependencies, 'config' | 'userClaimsResolver'>,
@@ -196,6 +205,8 @@ export async function issueHybridIdToken(
     accessToken: string | undefined;
     subject: string;
     authTime: number;
+    /** The OP session the sid of the ID Token identifies; undefined: no sid. */
+    sessionId: string | undefined;
     responseParams: AuthorizationResponseParams;
     grantedScope: string[];
     issuedAt: number;
@@ -203,7 +214,7 @@ export async function issueHybridIdToken(
     amr: string[] | undefined;
   },
 ): Promise<string> {
-  const { idTokenSigningKey, code, accessToken, subject, authTime, responseParams, grantedScope, issuedAt, acr, amr } = input;
+  const { idTokenSigningKey, code, accessToken, subject, authTime, sessionId, responseParams, grantedScope, issuedAt, acr, amr } = input;
   const config: ProviderConfig = deps.config;
 
   // `claims` パラメータに `id_token` のメンバーがあるときだけ、ユーザーのクレームを取得する（OIDC Core 1.0 §5.5）。
@@ -234,6 +245,11 @@ export async function issueHybridIdToken(
     userClaims,
     responseParams.claims,
   );
+
+  // ログアウトの機能のどれかが有効なら、`issue-id-token` ステップと同じく、セッションを示す `sid` を入れる（Front-Channel Logout 1.0 §3、Back-Channel Logout 1.0 §2.1）。
+  if (identifiesSessionsOf(features) && sessionId !== undefined) {
+    idTokenPayload.sid = await sessionIdClaimOf(sessionId);
+  }
 
   // 独自のクレームを ID トークンに加えるときは、`endpoints/token/` の `issue-id-token` ステップと同じく、ここに書く。
 

@@ -343,6 +343,18 @@ CREATE TABLE IF NOT EXISTS browser_sessions (
   auth_time  BIGINT NOT NULL
 );
 
+-- Not in the ER model: the clients a browser session logged into, so the
+-- logout endpoint knows whom to tell when it ends the session (OpenID Connect
+-- Back-Channel Logout 1.0 §2.3). seq keeps the order the session logged into
+-- them. The store deletes these rows together with the browser_sessions row,
+-- without a foreign key, so they go also where SQLite checks no foreign keys.
+CREATE TABLE IF NOT EXISTS browser_session_clients (
+  session_id TEXT NOT NULL,
+  client_id  TEXT NOT NULL,
+  seq        INTEGER NOT NULL,
+  PRIMARY KEY (session_id, client_id)
+);
+
 -- Not in the ER model: the scopes a user granted to a client, one row per scope.
 CREATE TABLE IF NOT EXISTS consent_scopes (
   subject   TEXT NOT NULL,

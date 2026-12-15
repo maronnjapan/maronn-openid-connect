@@ -13,14 +13,20 @@ focus: [discovery, check, frontchannel, backchannel]
 
 ## 判断してほしいこと
 
+この実装方針は、人の合意を待たずに実装します。
+人の確認はまだなので、実装の形について次の点を確かめてください。
+
 - 3 つの機能の registry の項目（実験的な機能にし、`rp-initiated-logout` を前提にし、その理由を `requiresReason` に書く）でよいか。
 - 3 つの機能を、registry と `features/enabled.ts` で、`rp-initiated-logout` のすぐ後に並べる順でよいか。
 - 3 つの機能が共通して使う部分（ID Token の `sid`、ログインしたクライアントの記録、通知を呼ぶ処理）を base に置き、機能は `Feature` の `session` フックで base に知らせる形でよいか。
 - 生成するサンプルのうち、`samples/hono-cloudflare` だけに 3 つの機能を足す範囲でよいか。
 
-機能を 3 つに分けるかどうかは、ケース [ログアウトのプロファイルごとに機能を分ける](./feature-split/) で選んでください。
-2026-12-15 に会話で問い 1 として尋ね、答えはまだです。
-このページの「実装」は、そのケースで推す案 A の形で書いています。
+機能をいくつに分けるかは、ケース [ログアウトのプロファイルごとに機能を分ける](./feature-split/) で決めました。
+2026-12-15 に会話で問い 1 として尋ね、人が、3 つの機能に分けて `rp-initiated-logout` を前提にする案 A を選んだので、このページの「実装」は案 A の形で書いています。
+
+`session-management` の機能だけは、問い 9 の答えを待っています。
+問い 9 は、ケース [OP のブラウザ状態の置き場所](../session-management/browser-state-cookie/) で尋ねた問いで、その案には、Session Management を実装しない案 C もあります。
+答えが出るまでは、`frontchannel-logout` と `backchannel-logout` の 2 つの機能と base の部分を実装し、`session-management` の registry の項目とディレクトリ、`Feature` の `session.authorizationResponse` は足しません。
 
 ## いま見ているところ
 
@@ -40,12 +46,11 @@ focus: [discovery, check, frontchannel, backchannel]
 
 ## 実装
 
-まだ実装していません。
-以下は、実装の前の計画です。
-機能を 3 つに分け、`rp-initiated-logout` を前提にする形は、ケース [ログアウトのプロファイルごとに機能を分ける](./feature-split/) で推す案 A のものです。
-ほかの案が選ばれたら、registry の項目と機能のディレクトリの分け方が変わります。
-registry の項目がどう変わるかは、最初の手順の最後に書きます。
-`features/enabled.ts` の行と機能のディレクトリも、registry の項目と同じ単位で変わります。
+まだ実装を終えていません。
+以下は、実装の計画です。
+機能を 3 つに分け、`rp-initiated-logout` を前提にする形は、ケース [ログアウトのプロファイルごとに機能を分ける](./feature-split/) で人が選んだ案 A のものです。
+「判断してほしいこと」に書いたとおり、`session-management` の行とディレクトリは、問い 9 の答えを待ってから足します。
+問い 9 で人が案 C を選んだら、registry、`features/enabled.ts`、サンプルの生成のコマンド、ドキュメント、テストには、`frontchannel-logout` と `backchannel-logout` の 2 つだけを足します。
 
 ### registry に 3 つの実験的な機能を足す
 
@@ -92,8 +97,9 @@ import の境界の lint が、この行を正規表現で読むので、1 行�
 
 設定の型の名前は、`featureKeyOf()` が機能の ID から作る名前（`session-management` なら `sessionManagement`）に合わせます。
 `EXPERIMENTAL_FEATURES` と `OidcFeatureConfig` の JSDoc にも、3 つの機能の説明を足します。
-`rpInitiatedLogout` の説明は、いま `rpInitiatedLogoutConfig.postLogoutRedirectUris` と照らすと書いています。
-登録されたリダイレクト先をクライアントのメタデータへ移すかは [ログアウトのメタデータをクライアントに持たせる](../logout-client-metadata/) で決めるので、この説明はそのページの決定に合わせて直します。
+`rpInitiatedLogout` の説明は、いま、送られた `post_logout_redirect_uri` を `rpInitiatedLogoutConfig.postLogoutRedirectUris` と照らすと書いています。
+登録されたリダイレクト先をどこに置くかは、ケース [ログアウトのメタデータの置き場所](../logout-client-metadata/client-metadata-location/) で決めました。
+2026-12-15 に問い 3 として尋ね、人が、クライアントのメタデータ（`RegisteredClient`）に置く案 A を選んだので、この説明も、クライアントの `post_logout_redirect_uris` と照らすと直します。
 
 項目の値は、次の理由で選びました。
 
@@ -110,10 +116,6 @@ import しないときは、この JSDoc に、前提の機能が無いと働か
 採らなかった形の一つは、拡張機能（extension）にする形です。
 registry の説明は、拡張機能を、コードがすべて生成コードにあるか、専用の package にある機能としています。
 3 つの機能は実験的な package の純関数を使い、前提の `rp-initiated-logout` も実験的な機能なので、拡張機能にはしません。
-
-ケースで案 B が選ばれたら、3 行の代わりに 1 行を足します。
-案 C なら、registry には行を足さず、`rp-initiated-logout` の説明を書き換えます。
-案 D なら、3 行の `requires` を空にし、`requiresReason` を書きません。
 
 ### 生成元のアプリの features/enabled.ts に並べる
 
@@ -190,8 +192,8 @@ export function identifiesSessionsOf(features: readonly Feature[]): boolean {
 Next.js の `apps/nextjs/src/app/_oidc-provider/features/feature.ts` にも、同じフックと関数を置きます。
 ほかの 2 つのメンバーと、それを読む関数は、次のページのコードが使います。
 
-- `authorizationResponse` は、`session-management` だけが持ち、認可レスポンスに `session_state` を足し、ブラウザ状態の Cookie を付けます。[check_session_iframe と session_state を出す](../session-management/) が、この中身を決めます。
-- `ended` は、logout エンドポイントがセッションを消した後に呼ばれます。`session-management` はブラウザ状態の Cookie を消し、`frontchannel-logout` は iframe で開く URI を返し、`backchannel-logout` は logout token を送ります。`ended` に渡す `deps` を `ProviderDependencies` のどの値に絞るかと、logout エンドポイントがどう呼ぶかは、[セッションにログインしたクライアントを記録する](../logged-in-clients/) で決めます。
+- `authorizationResponse` は、`session-management` だけが持ち、認可レスポンスに `session_state` を足し、ブラウザ状態の Cookie を付けます。[check_session_iframe と session_state を出す](../session-management/) が、この中身を決めます。ほかの 2 つの機能は使わないので、問い 9 の答えが出るまでは `Feature` に足さず、人が案 C を選んだら足しません。
+- `ended` は、logout エンドポイントがセッションを消した後に呼ばれます。`frontchannel-logout` は iframe で開く URI を返し、`backchannel-logout` は logout token を送ります。`session-management` はブラウザ状態の Cookie を書き換える `Set-Cookie` を返します。消すか、新しい値で上書きするかは、問い 9 の答えで決まります。`ended` に渡す `deps` を `ProviderDependencies` のどの値に絞るかと、logout エンドポイントがどう呼ぶかは、[セッションにログインしたクライアントを記録する](../logged-in-clients/) で決めます。
 
 フックで読む形にしたのは、`discoveryOf()` や `responseTypesOf()` と同じく、base が機能の一覧（`features/enabled.ts`）だけを読めば済むからです。
 3 つのどれも有効にしない OP では、`identifiesSessionsOf(features)` が `false` になり、`sid` も、クライアントの記録も作られません。
@@ -202,13 +204,15 @@ Next.js の `apps/nextjs/src/app/_oidc-provider/features/feature.ts` にも、�
 - 共通の部分を 4 つ目の機能にし、3 つの機能にその機能を前提にさせる形です。前提の機能は自動では有効にならないので、利用者は、単独では働かない機能をもう一つ `--enable` で名指すことになります。
 - フックではなく、パイプラインの owner block（`// [step-id] (feature: <id>) ...`）で機能の処理を呼ぶ形です。owner block は、パイプラインのファイル（`pipeline.ts`、Next.js では `route.ts` も）にだけ置けます。セッションを消すのは、logout エンドポイントの 2 つのステップ（`process-end-session-request.ts` の、確認なしでログアウトする道と、`approve-logout.ts`）の中です。認可レスポンスを組み立てる場所も、認可エンドポイント、同意、インプリシットフロー、ハイブリッドフローにまたがります。owner block にすると、ステップの中で呼ぶ処理をパイプラインへ出し、その場所ごとにブロックを置くことになります。
 
-base のストアの契約にクライアントの記録のメソッドを足すかは、問い 5 の [クライアントを記録するストアのケース](../logged-in-clients/client-record-store/) で選びます。
-推した案では、3 つの機能を有効にしない OP のストアにも、そのメソッドが要ります。
+ログインしたクライアントの記録をどのストアに持つかは、ケース [ログインしたクライアントの記録の置き場所](../logged-in-clients/client-record-store/) で決めました。
+2026-12-15 に問い 5 として尋ね、人が、base のストアの契約（`BrowserSessionStorage`）に記録のメソッドを足す案 A を選びました。
+この案では、3 つの機能を有効にしない OP のストアにも、そのメソッドが要ります。
 
 ### 生成するサンプルとドキュメントを合わせる
 
 OIDF Conformance Suite の OP は、既定で `samples/hono-cloudflare` から起動されます（`tests/conformance/scripts/run-op.sh` の `CONFORMANCE_SAMPLE_APP`）。
 そこで、このサンプルの生成のコマンドに、3 つの `--enable` を足します。
+下の差分は 3 つを足した形で、`--enable session-management` は、問い 9 の答えを待ってから足します。
 サンプルは手で直さず、CLI をビルドしてから `pnpm --filter "./samples/*" run generate` で生成し直します。
 
 ```diff lang="json" title="samples/hono-cloudflare/package.json（generate の計画）"
@@ -238,7 +242,7 @@ CLI のテストは、次のファイルに足し、今ある期待値を直し�
 
 この方針の下にあるケースは 1 つです。
 
-- [ログアウトのプロファイルごとに機能を分ける](./feature-split/)：上の「registry に 3 つの実験的な機能を足す」で、`FEATURE_REGISTRY` に何行を足し、どの機能を前提にするかから出てきた検討です。3 つの仕様は、どれも、ほかのログアウトの仕様と別に使っても組み合わせて使ってもよいと書いているので、分け方には選ぶ余地があります。4 つの案を比べ、3 つの機能に分けて `rp-initiated-logout` を前提にする案 A を推しています。2026-12-15 に会話で問い 1 として尋ね、答えはまだです。
+- [ログアウトのプロファイルごとに機能を分ける](./feature-split/)：上の「registry に 3 つの実験的な機能を足す」で、`FEATURE_REGISTRY` に何行を足し、どの機能を前提にするかから出てきた検討です。3 つの仕様は、どれも、ほかのログアウトの仕様と別に使っても組み合わせて使ってもよいと書いているので、分け方には選ぶ余地があります。記録では 4 つの案を比べました。2026-12-15 に会話で問い 1 として尋ね、人が、3 つの機能に分けて `rp-initiated-logout` を前提にする案 A を選びました。
 
 registry に並べる順、共通の部分を base に置いてフックでつなぐ形、サンプルとドキュメントの範囲は、OP の振る舞いを変えないので、ケースにしていません。
 理由は、上の「実装」の各手順に書きました。

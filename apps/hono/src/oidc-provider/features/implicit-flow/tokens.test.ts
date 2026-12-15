@@ -4,6 +4,7 @@ import {
   CLIENT_ID,
   NONCE,
   REDIRECT_URI,
+  SESSION_ID,
   STATE,
   SUBJECT,
   TRANSACTION_ID,
@@ -16,7 +17,29 @@ import type { ClientRegistration } from '../../config.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { registerUser } from '../../db/memory/users.js';
+import { sessionIdClaimOf } from '../../session.js';
+import { defineFeature, type Feature } from '../feature.js';
 import { issueImplicitTokens } from './tokens.js';
+
+/**
+ * The features identifiesSessionsOf() (features/feature.ts) reads: those of
+ * this app (features/enabled.ts) unless a test sets its own list. The reader
+ * is replaced rather than the list: the features the list imports import
+ * modules that read it (logged-in-clients.ts, the tokens of the Implicit and
+ * Hybrid Flows), and a mock of the list does not reach a module loaded while
+ * the list itself is loaded.
+ */
+const sessionFeatures = vi.hoisted(() => ({ list: undefined as readonly Feature[] | undefined }));
+vi.mock('../feature.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../feature.js')>();
+  return {
+    ...actual,
+    identifiesSessionsOf: (features: readonly Feature[]) => actual.identifiesSessionsOf(sessionFeatures.list ?? features),
+  };
+});
+
+/** A feature that has the provider identify the browser sessions to the clients (a logout feature). */
+const identifyingSessions = defineFeature({ id: 'logout-notification', session: { identifiesSessions: true } });
 
 const AUTH_TIME = NOW - 30;
 const USERINFO_ENDPOINT = `${TEST_ISSUER}/userinfo`;
@@ -44,6 +67,7 @@ async function issue(
     responseParams?: Partial<AuthorizationResponseParams>;
     grantedScope?: string[];
     client?: Partial<ClientRegistration>;
+    sessionId?: string;
   } = {},
 ) {
   const context = await providerDependencies({ options: input.options });
@@ -52,7 +76,7 @@ async function issue(
   const issued = await issueImplicitTokens(context.deps, {
     responseType,
     responseParams: responseParamsOf(input.responseParams),
-    session: { subject: SUBJECT, authTime: AUTH_TIME },
+    session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: input.sessionId },
     grantedScope: input.grantedScope ?? ['openid', 'profile'],
   });
   return { ...context, ...issued };
@@ -66,6 +90,7 @@ describe('issueImplicitTokens', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    sessionFeatures.list = undefined;
   });
 
   describe('id_token token', () => {
@@ -329,6 +354,38 @@ describe('issueImplicitTokens', () => {
       });
 
       expect(recordTokenIssued.mock.calls).toEqual([]);
+    });
+  });
+
+  // OIDC Front-Channel Logout 1.0 §3 / Back-Channel Logout 1.0 §2.1: an OP that passes sid in its logout
+  // notifications puts the same sid into its ID Tokens.
+  describe('sid', () => {
+    it.each(['id_token', 'id_token token'])(
+      'should put the sid of the session into the ID Token of %s when a feature identifies the browser sessions',
+      async (responseType) => {
+        sessionFeatures.list = [identifyingSessions];
+
+        const { parameters } = await issue(responseType, { sessionId: SESSION_ID });
+
+        expect(decodeJwt(parameters['id_token'] ?? '').payload['sid']).toBe(await sessionIdClaimOf(SESSION_ID));
+      },
+    );
+
+    it('should leave sid out when no feature identifies the browser sessions', async () => {
+      sessionFeatures.list = [defineFeature({ id: 'other' })];
+
+      const { parameters } = await issue('id_token', { sessionId: SESSION_ID });
+
+      expect(decodeJwt(parameters['id_token'] ?? '').payload).not.toHaveProperty('sid');
+    });
+
+    // A sessionResolver of the application may leave the session id out (core SessionInfo).
+    it('should leave sid out when the session id is not known', async () => {
+      sessionFeatures.list = [identifyingSessions];
+
+      const { parameters } = await issue('id_token');
+
+      expect(decodeJwt(parameters['id_token'] ?? '').payload).not.toHaveProperty('sid');
     });
   });
 });

@@ -69,7 +69,7 @@ const IN_PROGRESS = "('requested', 'upstream_pending', 'authenticated')";
 /**
  * SQL のテーブルに読み書きする OP のストアを返す。
  *
- * 返すのは、トランザクション、認可コード、アクセストークン、リフレッシュトークン、ログインの結果、ブラウザのセッション、同意、ユーザー、外部の ID プロバイダでのログイン、使用済みのクライアントアサーションの `jti` のストアである。
+ * 返すのは、トランザクション、認可コード、アクセストークン、リフレッシュトークン、ログインの結果、ブラウザのセッションとそこでログインしたクライアント、同意、ユーザー、外部の ID プロバイダでのログイン、使用済みのクライアントアサーションの `jti` のストアである。
  * テーブルは `schema.sql` で定義したもので、SQL 文はすべて `db` で実行する。
  * 認可コードとトークンは、値そのものではなく SHA-256 のハッシュ（`hashKey()`）で保存し、そのハッシュで探す。
  *
@@ -463,8 +463,30 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
       });
       return row ? { subject: row.subject, authTime: Number(row.auth_time) } : undefined;
     },
+    // `seq` には、そのセッションの記録の最大の `seq` に 1 を足した値を入れ、記録した順を残す。
+    // 記録済みのクライアントは `ON CONFLICT DO NOTHING` で飛ばし、最初の順を保つ。
+    // 二つの値を `CAST` するのは、PostgreSQL が `SELECT` の中のプレースホルダーの型を決められるようにするためである。
+    async addClient(sessionId, clientId) {
+      await db.run({
+        sql:
+          'INSERT INTO browser_session_clients (session_id, client_id, seq) ' +
+          'SELECT CAST(? AS TEXT), CAST(? AS TEXT), COALESCE(MAX(seq), 0) + 1 FROM browser_session_clients ' +
+          'WHERE session_id = ? ON CONFLICT DO NOTHING',
+        params: [sessionId, clientId, sessionId],
+      });
+    },
+    async listClients(sessionId) {
+      const rows = await db.all<{ client_id: string }>({
+        sql: 'SELECT client_id FROM browser_session_clients WHERE session_id = ? ORDER BY seq, client_id',
+        params: [sessionId],
+      });
+      return rows.map((row) => row.client_id);
+    },
+    // セッションを先に消す。
+    // 二つ目の文だけが失敗しても、セッションはもうないので、ログアウトは効く。
     async delete(sessionId) {
       await db.run({ sql: 'DELETE FROM browser_sessions WHERE session_id = ?', params: [sessionId] });
+      await db.run({ sql: 'DELETE FROM browser_session_clients WHERE session_id = ?', params: [sessionId] });
     },
   };
 

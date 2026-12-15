@@ -14,10 +14,12 @@ import {
   corsHeadersOf,
   defineFeature,
   discoveryOf,
+  identifiesSessionsOf,
   loginMethodViewsOf,
   loginMethodsOf,
   responseModesOf,
   responseTypesOf,
+  sessionEndedOf,
   routesOf,
   tokenGrantsOf,
   type Feature,
@@ -329,5 +331,125 @@ describe('corsHeadersOf', () => {
       allowHeaders: [],
       exposeHeaders: [],
     });
+  });
+});
+
+describe('identifiesSessionsOf', () => {
+  // OIDC Front-Channel Logout 1.0 §3 / Back-Channel Logout 1.0 §2.1: an OP that passes sid puts it into its ID Tokens too.
+  it('should be true when one of the features identifies the browser sessions', () => {
+    const features = [
+      defineFeature({ id: 'a' }),
+      defineFeature({ id: 'b', session: { identifiesSessions: true } }),
+    ];
+
+    expect(identifiesSessionsOf(features)).toBe(true);
+  });
+
+  it('should be false when no feature identifies the browser sessions', () => {
+    const features = [
+      defineFeature({ id: 'a' }),
+      defineFeature({ id: 'b', session: { identifiesSessions: false } }),
+      defineFeature({ id: 'c', session: { ended: async () => ({}) } }),
+    ];
+
+    expect(identifiesSessionsOf(features)).toBe(false);
+  });
+});
+
+describe('sessionEndedOf', () => {
+  const ENDED = { sessionId: 'session-1', sid: 'sid-1', subject: 'alice', clientIds: ['rp-1', 'rp-2'] };
+
+  it('should hand the dependencies and the ended session to every feature, and join what they return in the order of the features', async () => {
+    const { deps } = await providerDependencies();
+    const seen: Array<{ id: string; deps: unknown; input: unknown }> = [];
+    const features = [
+      defineFeature({
+        id: 'a',
+        session: {
+          ended: async (given, input) => {
+            seen.push({ id: 'a', deps: given, input });
+            return { cookies: ['a=; Max-Age=0'], frontchannelLogoutUris: ['https://rp-1.example.com/logout?sid=sid-1'] };
+          },
+        },
+      }),
+      defineFeature({ id: 'without-session' }),
+      defineFeature({ id: 'identifies-only', session: { identifiesSessions: true } }),
+      defineFeature({
+        id: 'b',
+        session: {
+          ended: async (given, input) => {
+            seen.push({ id: 'b', deps: given, input });
+            return { cookies: ['b=; Max-Age=0'], frontchannelLogoutUris: ['https://rp-2.example.com/logout'] };
+          },
+        },
+      }),
+      defineFeature({ id: 'c', session: { ended: async () => ({}) } }),
+    ];
+
+    const ended = await sessionEndedOf(features, deps, ENDED);
+
+    expect(ended).toEqual({
+      cookies: ['a=; Max-Age=0', 'b=; Max-Age=0'],
+      frontchannelLogoutUris: ['https://rp-1.example.com/logout?sid=sid-1', 'https://rp-2.example.com/logout'],
+    });
+    expect(seen).toEqual([
+      { id: 'a', deps, input: ENDED },
+      { id: 'b', deps, input: ENDED },
+    ]);
+  });
+
+  it('should call a feature only after the one before it has finished', async () => {
+    const { deps } = await providerDependencies();
+    const order: string[] = [];
+    const features = [
+      defineFeature({
+        id: 'slow',
+        session: {
+          ended: async () => {
+            order.push('slow started');
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            order.push('slow finished');
+            return {};
+          },
+        },
+      }),
+      defineFeature({
+        id: 'next',
+        session: {
+          ended: async () => {
+            order.push('next started');
+            return {};
+          },
+        },
+      }),
+    ];
+
+    await sessionEndedOf(features, deps, ENDED);
+
+    expect(order).toEqual(['slow started', 'slow finished', 'next started']);
+  });
+
+  it('should return no cookie and no URI when no feature has an ended hook', async () => {
+    const { deps } = await providerDependencies();
+
+    const ended = await sessionEndedOf([defineFeature({ id: 'a' }), defineFeature({ id: 'b', session: {} })], deps, ENDED);
+
+    expect(ended).toEqual({ cookies: [], frontchannelLogoutUris: [] });
+  });
+
+  it('should reject with the error an ended hook throws', async () => {
+    const { deps } = await providerDependencies();
+    const features = [
+      defineFeature({
+        id: 'a',
+        session: {
+          ended: async () => {
+            throw new Error('notification failed');
+          },
+        },
+      }),
+    ];
+
+    await expect(sessionEndedOf(features, deps, ENDED)).rejects.toThrow('notification failed');
   });
 });

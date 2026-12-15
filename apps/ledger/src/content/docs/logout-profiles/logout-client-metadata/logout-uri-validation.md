@@ -21,15 +21,15 @@ focus: [register]
 ## 判断してほしいこと
 
 このケースは、仕様どおりと見立てたので、人の合意を待たずに実装します。
-ただし、動的クライアント登録でログアウトの URI を受け付けるかどうかは、[ログアウトのメタデータの置き場所](../client-metadata-location/) のケース（2026-12-15 に会話で尋ねた問い 3）の答えで決まります。
-そのため、実装はその答えの後にします。
+動的クライアント登録でログアウトの URI を受け付けることは、[ログアウトのメタデータの置き場所](../client-metadata-location/) のケースで決まりました（2026-12-15 に会話で問い 3 の案 A が選ばれた）。
 次の点を確かめてください。
 
 - フロントチャネルとバックチャネルのログアウトの URI が、絶対 URI で、フラグメントを持たないことと、フロントチャネルのログアウトの URI のスキーム・ホスト・ポートが、登録する `redirect_uris` のどれかと同じであることは、仕様が決めていて選ぶ余地がない、という見立てでよいか。
 - 仕様が OP に任せている次の 2 点を、「したこと」の形で決めてよいか。選ぶ余地があると見るなら、選ぶ必要があるケースに分けます。
   - `http` を認める範囲：`post_logout_redirect_uris` は `redirect_uris` と同じにループバックのホストだけ（パブリッククライアントも含む）、`frontchannel_logout_uri` は機密クライアントだけ。
   - 規則に反する登録を、既定値に置き換えずに、400 の `invalid_client_metadata` で断ること。
-- 静的なクライアント（設定やデータベースに登録したクライアント）の値を、登録のときに確かめない形でよいか。設計では、まだ決めていません。
+- 静的なクライアント（設定やデータベースに登録したクライアント）の値を、登録のときに確かめない形でよいか。使うときに確かめるかどうかは、設計ではまだ決めていません。
+- `backchannel_logout_uri` の登録で、絶対 URI であることとフラグメントがないことだけを確かめる形でよいか。OP が logout token を送る先の規則（`https` の公開されたホストだけ）も登録のときに当てて断るかは、まだ決めていません。
 
 ## いま見ているところ
 
@@ -38,7 +38,8 @@ focus: [register]
 どのステップも、登録のメタデータからその機能の値を取り出し、確かめてから、登録するクライアントのメタデータに入れます。
 
 値をどこに持つかは [ログアウトのメタデータの置き場所](../client-metadata-location/) が決め、このページは値の形だけを決めます。
-`backchannel_logout_uri` を `https` に限るかと、localhost やプライベートアドレスを拒むかは、OP が logout token を送る先の規則として、[ログアウトリクエストの送り方](../../backchannel-logout/logout-request-delivery/) のケース（問い 7）が決めます。
+OP が logout token を送る先の規則は、[ログアウトリクエストの送り方](../../backchannel-logout/logout-request-delivery/) のケースが決めます。
+そのケースでは、2026-12-15 に会話で問い 7 の案 A が選ばれ、`jwks_uri` と同じ規則で、`https` の公開されたホストにだけ送ることになりました。
 
 ## したこと
 
@@ -144,9 +145,8 @@ OP が `http` を認めるかどうかは、OP に任されています。
 **この条文から決まること**：バックチャネルのログアウトの URI は、絶対 URI でなければならず（MUST）、フラグメントを含んではなりません（MUST NOT）。
 フロントチャネルと違い、ドメインなどを `redirect_uris` と揃える定めはありません。
 `http` の条件は、フロントチャネルと同じです。
-OP がどこまで `http` を認めるかは、OP が logout token を送る先の規則と合わせて、[ログアウトリクエストの送り方](../../backchannel-logout/logout-request-delivery/) のケースで決めます。
-問い 7 の推す案は、送る先を `https` に限り、jwks_uri の取得と同じ規則で localhost とプライベートアドレスを拒む案です。
-その規則を登録のときにも当てるかどうかは、設計ではまだ決めていません。
+OP が logout token を送る先を、開発用の設定 `allowInsecureClientJwksUri` を有効にしない限り `https` の公開されたホストに限ることは、[ログアウトリクエストの送り方](../../backchannel-logout/logout-request-delivery/) のケースで決まっています。
+その規則を登録のときにも当てて、`http` やプライベートアドレスの URI を断るかどうかは、まだ決めていません。
 
 **なぜこの条文を引くか**：`post_logout_redirect_uris` の形は、RP-Initiated Logout 1.0 §3.1 が定めています。
 
@@ -209,6 +209,7 @@ RFC 7591 のリダイレクト URI は `redirect_uris` のことと読み、ロ�
 引いた条文を合わせて読むと、絶対 URI であること、フラグメントを含まないこと、フロントチャネルのオリジンを `redirect_uris` と揃えることには、選ぶ余地がありません。
 `http` を認める範囲と、拒むときに既定値に置き換えるかエラーを返すかは、条文が OP に任せています。
 この記録では、その 2 点を、いまの登録エンドポイントの扱いに合わせて決めました。
+ただし、`backchannel_logout_uri` の `http` を登録のときに断るかは、まだ決めていません。
 そこを選ぶ余地と見るなら、選ぶ必要があるケースに分けます。
 
 ## 確かめ方
@@ -218,7 +219,7 @@ RFC 7591 のリダイレクト URI は `redirect_uris` のことと読み、ロ�
 
 - `apps/hono/src/oidc-provider/features/rp-initiated-logout/steps/validate-post-logout-redirect-uris.test.ts`：`https` の URI の配列を `client.metadata` に入れること、省略したときに何も足さないこと、配列でない値、文字列でない要素、フラグメントのある URI、ループバックでないホストの `http` の URI を、400 の `invalid_client_metadata` で断ること、ループバックのホストの `http` を受け付けることを確かめます。
 - `apps/hono/src/oidc-provider/features/frontchannel-logout/steps/validate-frontchannel-logout-metadata.test.ts`：登録する `redirect_uris` と同じオリジンの URI を受け付けること、ほかのホストやポートの URI、相対 URI、フラグメントのある URI を断ること、`http` を機密クライアントにだけ認めること、`frontchannel_logout_session_required` が真偽値でないときに断り、省略すると `false` を登録することを確かめます。
-- `apps/hono/src/oidc-provider/features/backchannel-logout/steps/validate-backchannel-logout-metadata.test.ts`：相対 URI とフラグメントのある URI を断ること、`backchannel_logout_session_required` が真偽値でないときに断ることを確かめます。`https` と送る先のアドレスの検査は、問い 7 の答えに合わせて足します。
+- `apps/hono/src/oidc-provider/features/backchannel-logout/steps/validate-backchannel-logout-metadata.test.ts`：相対 URI とフラグメントのある URI を断ること、`backchannel_logout_session_required` が真偽値でないときに断ることを確かめます。送る先の規則を登録のときにも当てると決めたら、`https` と送る先のアドレスの検査も足します。
 - `apps/hono/src/oidc-provider/features/dynamic-client-registration/endpoints/register/pipeline.test.ts`：規則に反するログアウトの URI の登録に 400 の `invalid_client_metadata` を返すことと、受け付けた値を 201 の応答に返すことを確かめます。
 - Next.js の雛形（`apps/nextjs/src/app/_oidc-provider` と `apps/nextjs/src/app/(dynamic-client-registration)/register`）にも、同じテストを置きます。
 

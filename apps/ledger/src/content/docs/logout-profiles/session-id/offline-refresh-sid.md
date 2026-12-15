@@ -14,20 +14,18 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 ## このページを読む目的
 
-`offline_access` の refresh token で出し直す ID Token に `sid` を入れるかを決めるためのページです。
+`offline_access` の refresh token で出し直す ID Token に `sid` を入れるかを決めたページです。
 この refresh token は、エンドユーザーがログアウトした後も使えるように、ブラウザのセッションに結び付けずに発行しています。
 そのため、出し直す ID Token には、示すセッションがありません。
-3 つの案を比べたので、どれにするかを選んでください。
+3 つの案を比べ、人が案 A を選びました。
+読むと、選んだ扱いと、ほかの案を採らなかった理由が分かります。
 
 ## 判断してほしいこと
 
-- 「比べた案」の案 A、案 B、案 C のどれにするか。
-- 案に無い形がよければ、その形。
-
-この問いは、2026-12-15 に会話で問い 4 の後半として尋ねました。
-答えはまだです。
-答えを待つ間は、このケースと、トークンエンドポイントで `sid` を入れる条件を実装しません。
+このケースは、2026-12-15 に会話で問い 4 の後半として尋ね、人が案 A を選びました。
+`offline_access` の refresh token で出し直す ID Token には `sid` を入れず、オンラインの refresh token で出し直す ID Token には入れる案です。
 会話で示したのは案 A で、案 B と案 C は、比べるためにこの記録で足した案です。
+このケースで、人に判断してほしいことは残っていません。
 
 ## いま見ているところ
 
@@ -45,8 +43,8 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 ## したこと
 
-まだ合意していないので、実装していません。
-次の提案（比べた案の案 A）を載せています。
+人が選んだ案 A を、次のとおり実装します。
+まだ実装を終えていません。
 
 `offline_access` の refresh token で出し直す ID Token には、`sid` を入れません。
 `sid` を入れる条件は、親の実装方針に書いたとおり、検証済みのリクエストにセッション ID があることです。
@@ -185,8 +183,7 @@ ID Token を返すときは、`iss`、`sub`、`aud` を最初の認証のとき�
 
 ## 確かめ方
 
-テストは、どれもまだありません。
-案 A のときは、次のテストを書く計画です。
+人が選んだ案 A について、次のテストを書きます。
 
 - `apps/hono/src/oidc-provider/endpoints/token/steps/issue-id-token.test.ts`：`identifiesSessions` を持つ機能を足した一覧（`vi.mock` で `features/enabled.js` を差し替える）で、`sessionId` を持たない `refresh_token` のリクエスト（`offline_access` の refresh token）から出し直した ID Token に `sid` が入らないことを確かめます。`sessionId` を持つ `refresh_token` のリクエスト（オンラインの refresh token）からは、同じセッション ID の認可コードと同じ `sid` が入ることも確かめます。
 

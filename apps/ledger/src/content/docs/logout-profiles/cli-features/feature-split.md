@@ -16,19 +16,22 @@ agreed: { on: 2026-12-15, how: individual, where: chat, timing: before, chose: �
 
 ## このページを読む目的
 
-Session Management、Front-Channel Logout、Back-Channel Logout の 3 つの仕様を、CLI でどの単位の機能として選べるようにするかを決めるためのページです。
+Session Management、Front-Channel Logout、Back-Channel Logout の 3 つの仕様を、CLI でどの単位の機能として選べるようにするかを決めたページです。
 3 つの仕様は、どれも、ほかのログアウトの仕様と別に使っても、組み合わせて使ってもよいと書いています。
 そのため、機能をいくつに分けるかと、どの機能を前提にするかは、OP の側で選ぶことになります。
-4 つの案を比べたので、どれにするかを選んでください。
+読むと、4 つの案を比べて人が選んだ分け方と、その理由が分かります。
 
 ## 判断してほしいこと
 
-- 「比べた案」の案 A、案 B、案 C、案 D のどれにするか。
-- 案に無い分け方がよければ、その分け方。
+このケースは、2026-12-15 に会話で問い 1 として尋ね、人が案 A を選びました。
+`session-management`、`frontchannel-logout`、`backchannel-logout` の 3 つの実験的な機能に分け、3 つとも `rp-initiated-logout` を前提にする案です。
+会話で示したのは案 A と、1 つの機能にまとめる案 B で、案 C と案 D は、比べるためにこの記録で足した案です。
+このケースで、人に判断してほしいことは残っていません。
 
-この問いは、2026-12-15 に会話で、問い 1 として尋ねました。
-答えはまだです。
-答えが出るまで、3 つの機能の registry の項目とディレクトリは作りません。
+ただし、`session-management` の機能を足すかは、問い 9 の答えで決まります。
+問い 9 は、ケース [OP のブラウザ状態の置き場所](../../session-management/browser-state-cookie/) で尋ねた問いで、その案 C は Session Management を実装しません。
+答えが出るまでは、`frontchannel-logout` と `backchannel-logout` の 2 つの機能を作り、`session-management` の registry の項目とディレクトリは作りません。
+人が案 C を選んだら、この 2 つの機能だけを足します。
 
 ## いま見ているところ
 
@@ -40,16 +43,17 @@ Session Management、Front-Channel Logout、Back-Channel Logout の 3 つの仕�
 `FEATURE_REGISTRY` は、`--enable` で選べる機能を 1 行に 1 つずつ並べた一覧で、行ごとに、その機能が前提にする機能（`requires`）を持ちます。
 CLI は、この一覧の機能を単位に、生成するディレクトリを選びます。
 
-この対応のほかのケースは、このケースで推す機能の単位を前提に書いています。
+この対応のほかのケースは、このケースで人が選んだ機能の単位を前提に書いています。
 3 つの機能が共通して使う、ログインしたクライアントの記録をどのストアにどう持つかは、[クライアントを記録するストアのケース](../../logged-in-clients/client-record-store/) が決めます。
 その記録から、いつ通知を送るかは、[通知を送る場面のケース](../../logged-in-clients/notification-trigger/) が決めます。
 
 ## したこと
 
-まだ実装していません。
-次の提案（比べた案の案 A）として載せています。
+人が選んだ案 A を、次のとおり実装します。
+まだ実装を終えていません。
 
 CLI の実験的な機能（experimental）に、`session-management`、`frontchannel-logout`、`backchannel-logout` の 3 つを足します。
+`session-management` は、問い 9 の答えを待ってから足します。
 どの機能も既定では無効で、`--enable` で名指したときだけ生成されます。
 3 つとも、`rp-initiated-logout` を前提にします（registry の `requires`）。
 `rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると、生成はエラーで止まります。
@@ -63,7 +67,7 @@ CLI の実験的な機能（experimental）に、`session-management`、`frontch
 3 つの機能が共通して使う ID Token の `sid` と、セッションにログインしたクライアントの記録は、どの機能にも置かず、機能に属さないコード（base）に置きます。
 base は、3 つの機能のどれかを有効にしたときだけ、ID Token に `sid` を入れ、クライアントを記録します。
 3 つのどれも有効にしない OP では、ID Token と認可レスポンスは、これまでと変わりません。
-ただし、問い 5 で推した案では、クライアントを記録するメソッドを base のストアの契約に足すので、ストアを自分で実装している利用者は、3 つを有効にしなくても、そのメソッドを書くことになります。
+ただし、問い 5 で人が選んだ案 A では、クライアントを記録するメソッドを base のストアの契約に足すので、ストアを自分で実装している利用者は、3 つを有効にしなくても、そのメソッドを書くことになります。
 
 ## 根拠
 
@@ -157,7 +161,7 @@ Front-Channel Logout 1.0 は、OP がログアウトを知らせる仕組みを�
 
 案 A が `rp-initiated-logout` を前提にするのは、仕様ではなく、この OP の作りによります。
 この OP で、エンドユーザーがログアウトを選んでブラウザのセッションが消されるのは、`rp-initiated-logout` の logout エンドポイントだけです（`process-end-session-request.ts` の、確認なしでログアウトする道と、`approve-logout.ts`）。
-問い 6 で推した案では、通知も、このエンドポイントでセッションを終えたときだけ送ります。
+問い 6 で人が選んだ案 A では、通知も、このエンドポイントでセッションを終えたときだけ送ります。
 前提にしないと、Front-Channel Logout と Back-Channel Logout の機能は通知を送る場面がなく、Session Management の機能は、ログアウトでブラウザ状態を変える場面がありません。
 OIDF Conformance Suite の 3 つの認定計画も、ディスカバリに `end_session_endpoint` があることを確かめ、RP-Initiated Logout でエンドユーザーをログアウトさせてから、通知や状態の変化を確かめます。
 このことは、suite のソースで確かめました。
@@ -171,8 +175,9 @@ OIDF Conformance Suite の 3 つの認定計画も、ディスカバリに `end_
 
 ## 確かめ方
 
-まだ実装していないので、テストはありません。
-案 A で実装するときは、次のテストを書く予定です。
+まだ実装を終えていないので、テストはありません。
+案 A で実装するので、次のテストを書きます。
+`session-management` についての期待値は、問い 9 の答えを待ってから足します。
 
 - `packages/cli/src/__tests__/features.test.ts`：`EXPERIMENTAL_FEATURES` が 3 つの機能を `rp-initiated-logout` の後に並べること、`resolveFeatures()` が `--enable` で名指した 3 つの機能を有効にし、既定では無効にすること、`rp-initiated-logout` を有効にせずに 3 つのどれかを有効にすると `requires the rp-initiated-logout feature` のエラーで止まることを確かめる。
 - `packages/cli/src/__tests__/cli.test.ts`：3 つの機能を有効にして生成すると、Hono と Next.js のどちらでも、機能のディレクトリが生成され、`features/enabled.ts` に機能が並ぶこと、有効にしないと、どちらも生成されないことを確かめる。

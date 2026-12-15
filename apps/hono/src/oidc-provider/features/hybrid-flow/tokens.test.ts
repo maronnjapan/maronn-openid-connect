@@ -16,7 +16,29 @@ import { decodeJwt, leftHalfSha256, NOW, verifiesWith } from '../../../test-supp
 import type { OidcProviderOptions } from '../../app.js';
 import type { ClientRegistration } from '../../config.js';
 import { registerUser } from '../../db/memory/users.js';
-import { issueHybridTokens } from './tokens.js';
+import { sessionIdClaimOf } from '../../session.js';
+import { defineFeature, type Feature } from '../feature.js';
+import { issueHybridIdToken, issueHybridTokens } from './tokens.js';
+
+/**
+ * The features identifiesSessionsOf() (features/feature.ts) reads: those of
+ * this app (features/enabled.ts) unless a test sets its own list. The reader
+ * is replaced rather than the list: the features the list imports import
+ * modules that read it (logged-in-clients.ts, the tokens of the Implicit and
+ * Hybrid Flows), and a mock of the list does not reach a module loaded while
+ * the list itself is loaded.
+ */
+const sessionFeatures = vi.hoisted(() => ({ list: undefined as readonly Feature[] | undefined }));
+vi.mock('../feature.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../feature.js')>();
+  return {
+    ...actual,
+    identifiesSessionsOf: (features: readonly Feature[]) => actual.identifiesSessionsOf(sessionFeatures.list ?? features),
+  };
+});
+
+/** A feature that has the provider identify the browser sessions to the clients (a logout feature). */
+const identifyingSessions = defineFeature({ id: 'logout-notification', session: { identifiesSessions: true } });
 
 const AUTH_TIME = NOW - 30;
 const USERINFO_ENDPOINT = `${TEST_ISSUER}/userinfo`;
@@ -70,6 +92,7 @@ describe('issueHybridTokens', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    sessionFeatures.list = undefined;
   });
 
   describe('code id_token token', () => {
@@ -302,5 +325,77 @@ describe('issueHybridTokens', () => {
       });
       expect(db.codes.size).toBe(0);
     });
+  });
+
+  // OIDC Front-Channel Logout 1.0 §3 / Back-Channel Logout 1.0 §2.1: an OP that passes sid in its logout
+  // notifications puts the same sid into its ID Tokens.
+  describe('sid', () => {
+    it.each(['code id_token', 'code id_token token'])(
+      'should put the sid of the session into the ID Token of %s when a feature identifies the browser sessions',
+      async (responseType) => {
+        sessionFeatures.list = [identifyingSessions];
+
+        const { parameters } = await issue(responseType);
+
+        expect(decodeJwt(parameters['id_token'] ?? '').payload['sid']).toBe(await sessionIdClaimOf(SESSION_ID));
+      },
+    );
+
+    it('should leave sid out when no feature identifies the browser sessions', async () => {
+      sessionFeatures.list = [defineFeature({ id: 'other' })];
+
+      const { parameters } = await issue('code id_token');
+
+      expect(decodeJwt(parameters['id_token'] ?? '').payload).not.toHaveProperty('sid');
+    });
+  });
+});
+
+describe('issueHybridIdToken', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW * 1000);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    sessionFeatures.list = undefined;
+  });
+
+  /** Sign the ID Token of a code id_token response for alice, of the session given. */
+  async function signFor(sessionId: string | undefined): Promise<Record<string, unknown>> {
+    const { deps, signingKey } = await providerDependencies();
+    const idToken = await issueHybridIdToken(deps, {
+      idTokenSigningKey: signingKey,
+      code: 'code-1',
+      accessToken: undefined,
+      subject: SUBJECT,
+      authTime: AUTH_TIME,
+      sessionId,
+      responseParams: responseParamsOf(),
+      grantedScope: ['openid'],
+      issuedAt: NOW,
+      acr: undefined,
+      amr: undefined,
+    });
+    return decodeJwt(idToken).payload;
+  }
+
+  // The token endpoint computes the sid of its ID Token for the code from the same session id.
+  it('should put the sid computed from the session id when a feature identifies the browser sessions', async () => {
+    sessionFeatures.list = [identifyingSessions];
+
+    const payload = await signFor(SESSION_ID);
+
+    expect(payload['sid']).toBe(await sessionIdClaimOf(SESSION_ID));
+  });
+
+  // A sessionResolver of the application may leave the session id out (core SessionInfo).
+  it('should leave sid out when the session id is not known', async () => {
+    sessionFeatures.list = [identifyingSessions];
+
+    const payload = await signFor(undefined);
+
+    expect(payload).not.toHaveProperty('sid');
   });
 });

@@ -13,6 +13,7 @@ import {
 } from '@maronn-openid-connect/core';
 import type { AuthorizationResponseTypeHandler } from '../../endpoints/authorize/response-type.js';
 import { contribute } from '../../endpoints/step.js';
+import { recordLoggedInClient } from '../../logged-in-clients.js';
 import { implicitResponseModeOf } from './response-mode.js';
 import { issueImplicitTokens } from './tokens.js';
 
@@ -51,6 +52,9 @@ export const implicitResponseTypeHandler: AuthorizationResponseTypeHandler = {
     });
     // Withdrawing the consent revokes the access token of this grant.
     await consentResolver?.recordGrant?.(session.subject, transaction.clientId, grantId);
+    // The logout endpoint tells the clients of the session when it ends it
+    // (OIDC Back-Channel Logout 1.0 §2.3).
+    await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
 
     const mode = implicitResponseModeOf(responseMode, issuer);
     return { kind: 'authorization_response', response: await mode.respond(transaction.redirectUri, parameters) };

@@ -40,6 +40,9 @@ import {
 } from '@maronn-openid-connect/core';
 import type { ProviderConfig, RegisteredClient } from '../../config';
 import type { ProviderDependencies } from '../../dependencies';
+import { sessionIdClaimOf } from '../../session';
+import { features } from '../enabled';
+import { identifiesSessionsOf } from '../feature';
 
 /** What the Implicit Flow issues tokens for: an authenticated, consented request. */
 export interface ImplicitTokensInput {
@@ -50,8 +53,11 @@ export interface ImplicitTokensInput {
    * redirect_uri, state, nonce, claims, acr_values, audience and transaction.
    */
   responseParams: AuthorizationResponseParams;
-  /** The authenticated End-User. */
-  session: { subject: string; authTime: number };
+  /**
+   * The authenticated End-User, with the OP session the sid of the ID Token
+   * identifies when a feature identifies the browser sessions.
+   */
+  session: { subject: string; authTime: number; sessionId?: string };
   /** The scope the End-User granted, after the scope policy (scopes.ts). */
   grantedScope: string[];
 }
@@ -78,11 +84,17 @@ export type IssueImplicitTokensDependencies = Pick<ProviderDependencies, 'config
  * ID トークンを発行し、`response_type=id_token token` ではアクセストークンも発行してそのレコードを保存する。
  * 返すのは、認可レスポンスのパラメータ（`state` を含む）とグラント ID である。
  *
+ * 機能のどれかがブラウザのセッションをクライアントに示すとき（`identifiesSessionsOf()`）は、セッション ID から計算した `sid` を ID トークンに入れる。
+ *
  * 呼び出す時点で、トランザクションは `completeAuthTransaction()` で終わっている。
  * トランザクションのストアに `recordTokenIssued()` があれば、そのトランザクションからトークンを発行したことを記録する（`db/sql` と `db/kv` のストアにはある）。
  *
  * @throws {AuthorizationError} `server_error`: クライアントが登録した `alg` の ID トークンの署名鍵がないとき。
  *   このエラーは、リクエストのほかのエラーと同じくクライアントへリダイレクトで返る。
+ *
+ * @spec OIDC Core 1.0 §3.2.2.5
+ * @spec OIDC Front-Channel Logout 1.0 §3
+ * @spec OIDC Back-Channel Logout 1.0 §2.1
  */
 export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies, input: ImplicitTokensInput): Promise<ImplicitTokens> {
   const { responseType, responseParams, session, grantedScope } = input;
@@ -142,6 +154,11 @@ export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies,
     userClaims,
     responseParams.claims,
   );
+
+  // ログアウトの機能のどれかが有効なら、`issue-id-token` ステップと同じく、セッションを示す `sid` を入れる（Front-Channel Logout 1.0 §3、Back-Channel Logout 1.0 §2.1）。
+  if (identifiesSessionsOf(features) && session.sessionId !== undefined) {
+    idTokenPayload.sid = await sessionIdClaimOf(session.sessionId);
+  }
 
   // 独自のクレームを ID トークンに加えるときは、`endpoints/token/` の `issue-id-token` ステップと同じく、ここに書く。
 

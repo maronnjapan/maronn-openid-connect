@@ -9,19 +9,20 @@ focus: [register]
 
 ログアウトに使う 5 つのクライアントメタデータを、OP がどこに持ち、どう読み、動的クライアント登録でどう受け付けるかを、計画しているコードで確かめるためのページです。
 5 つは、`post_logout_redirect_uris`、`frontchannel_logout_uri`、`frontchannel_logout_session_required`、`backchannel_logout_uri`、`backchannel_logout_session_required` です。
-まだ実装していません。
-ここに書いたコードは、置き場所の問い（問い 3）で推す案の形です。
-読んだ後は、置き場所を選ぶケースと、登録のときに断る値を決めるケースへ進んでください。
+まだ実装を終えていません。
+ここに書いたコードは、置き場所の問い（問い 3）で 2026-12-15 に選ばれた案 A の形です。
+読んだ後は、置き場所を決めたケースと、登録のときに断る値を決めるケースへ進んでください。
 
 ## 判断してほしいこと
 
 - 5 つの値を、値を使う機能の `config.ts` が `RegisteredClient` に足す形でよいか。すべてを `rp-initiated-logout` に置く形は採りませんでした。
 - 値を読む関数を、DPoP の `dpopBoundAccessTokensOf()` と同じに、静的なクライアントのメンバーと、動的クライアント登録のクライアントの `registrationMetadata` の両方から読む形でよいか。
 - 動的クライアント登録の検査を、機能ごとの 3 つのステップに分け、登録エンドポイントに並べる形でよいか。
-- 静的なクライアントの値を、登録のときに確かめない形でよいか。設計では、まだ決めていません。
 
-置き場所をどれにするかは [ログアウトのメタデータの置き場所](./client-metadata-location/) で、登録のときにどの値を断るかは [登録するログアウトの URI を確かめる](./logout-uri-validation/) で判断を求めます。
-置き場所は、2026-12-15 に会話で問い 3 として尋ね、答えを待っています。
+5 つの値を `RegisteredClient` に置き、動的クライアント登録でも受け付け、いまの設定と環境変数を消すことは、[ログアウトのメタデータの置き場所](./client-metadata-location/) のケースで決まりました。
+2026-12-15 に会話で問い 3 として尋ね、案 A が選ばれています。
+このページで判断してほしいのは、その案をどういうコードにするかだけです。
+登録のときにどの値を断るか（静的なクライアントの値を確かめるかを含む）は、[登録するログアウトの URI を確かめる](./logout-uri-validation/) で判断を求めます。
 
 ## いま見ているところ
 
@@ -32,9 +33,8 @@ apps/hono では、環境変数 `OIDC_CLIENTS_JSON` の値を、起動のとき�
 もう 1 つは、`POST /register`（動的クライアント登録）で RP が登録するクライアントです。
 この方針は、どちらの道でも、クライアントがログアウトのメタデータを持てるようにします。
 
-手前の [CLI で選べるログアウトの機能を分ける](../cli-features/) は、`rp-initiated-logout` に加えて、`frontchannel-logout`、`backchannel-logout`、`session-management` の 3 つの機能を足すかを決めます。
+手前の [CLI で選べるログアウトの機能を分ける](../cli-features/) は、`rp-initiated-logout` に加えて、`frontchannel-logout`、`backchannel-logout`、`session-management` の 3 つの機能を足すと決めています（2026-12-15 に問い 1 で選ばれた案 A）。
 このページは、その機能の単位を受けて、それぞれの値を、値を使う機能に置きます。
-その分け方も問い 1 として答えを待っているので、別の分け方になれば、値を置く機能も変わります。
 
 次の [登録されていないリダイレクト先で確認画面を出す](../unregistered-post-logout-redirect/) は、このページの関数でクライアントの `post_logout_redirect_uris` を読み、送られた値が一致しないときの振る舞いを決めます。
 ログアウトのエンドポイントが、いまの設定の代わりにこの関数を読む変更も、そのページで示します。
@@ -43,8 +43,6 @@ apps/hono では、環境変数 `OIDC_CLIENTS_JSON` の値を、起動のとき�
 ## 実装
 
 ここに書くのは、実装の前の計画です。
-コードは、問い 3 で推す案（[置き場所のケース](./client-metadata-location/)の案 A）の形で、ほかの案になれば変わります。
-どう変わるかは、各手順の最後に書きました。
 apps/hono に書くコードは、Next.js の雛形（`apps/nextjs/src/app/_oidc-provider`）にも同じものを置きます。
 
 ### 値を使う機能が、RegisteredClient にメンバーを足す
@@ -78,8 +76,6 @@ SQL と KV のデータベースの `registerClient()` は、列のないメン�
 その形では、フロントチャネルやバックチャネルの機能を持たない OP にも、使われないメンバーが残ります。
 基本の `config.ts` の `RegisteredClient` に直接書く形も、同じ理由で採りませんでした。
 
-案 C なら、このメンバーは足さず、機能ごとの設定に、クライアント ID をキーにした値を持たせます。
-
 ### 静的なクライアントと動的クライアント登録のクライアントの両方から読む
 
 動的クライアント登録のクライアントは、登録したメタデータを、仕様の名前のまま `registrationMetadata` に持ちます。
@@ -105,19 +101,16 @@ export function postLogoutRedirectUrisOf(client: ClientInfo): readonly string[] 
 }
 ```
 
-`frontchannel-logout` と `backchannel-logout` にも、同じ名前のファイルに、`frontchannelLogoutUri` と `backchannelLogoutUri` を読む関数を置きます。
+`frontchannel-logout` と `backchannel-logout` にも、同じ名前のファイルに、`frontchannelLogoutUri` を読む `frontchannelLogoutUriOf()` と、`backchannelLogoutUri` を読む `backchannelLogoutUriOf()` を置きます。
 値が文字列でなければ `undefined` を返し、そのクライアントは URI を登録していないものとして扱います。
 両方にあるときにメンバーを使うのは、mTLS の `registeredCertificateSubjectOf()` と同じです。
 
 `frontchannel_logout_session_required` と `backchannel_logout_session_required` を読む関数は、置きません。
-問い 7 と問い 8 の推す案では、OP がこの値によらず `sid` を送るからです。
-問い 8 で別の案になれば、`frontchannel_logout_session_required` を読む関数を足します。
+問い 7 と問い 8 で選ばれた案 A では、OP がこの値によらず `sid` を送るからです。
 
 動的クライアント登録で登録するときに、値をメンバー（`postLogoutRedirectUris` など）へ写す形は、採りませんでした。
 その形では、動的クライアント登録の機能のコード（`store.ts` の `toClientRegistration()`）が、ログアウトの機能のメンバーの名前を知ることになります。
 ログアウトの機能を外して生成しても、その名前が動的クライアント登録の機能に残ります。
-
-案 B なら、`postLogoutRedirectUrisOf()` は、いまの設定 `rpInitiatedLogoutConfig.postLogoutRedirectUris` も読み、2 つの値をどう合わせるかを決めることになります。
 
 ### 動的クライアント登録で、機能ごとのステップが受け付ける
 
@@ -160,13 +153,12 @@ Next.js の雛形では、同じブロックを `apps/nextjs/src/app/(dynamic-cl
 
 3 つの機能の値を一つのステップで確かめる形は、採りませんでした。
 一つのステップにすると、`rp-initiated-logout` だけを有効にした OP にも、フロントチャネルとバックチャネルの値を確かめるコードが残ります。
-また、そのステップからフロントチャネルとバックチャネルの機能の関数を呼ぶと、機能のファイルがほかの機能のファイルを読むことになり、import の境界の検査に反します。
+また、`rp-initiated-logout` のステップからフロントチャネルとバックチャネルの機能の関数を呼ぶと、registry の `requires` に挙げていない機能のファイルを読むことになり、import の境界の検査（`.github/scripts/lint-import-boundaries.mjs`）に反します。
+`requires` に `rp-initiated-logout` を挙げるのは、フロントチャネルとバックチャネルの機能の側だからです。
 
 ログアウトの機能を有効にし、動的クライアント登録を有効にしていない OP でも、ステップのファイルは生成されます。
 登録エンドポイントがないので、どこからも呼ばれません。
 DPoP の登録のステップも、同じ扱いです。
-
-案 C なら、このステップは足さず、動的クライアント登録ではログアウトのメタデータを受け付けません。
 
 ### 各ステップは、値を確かめて、登録するクライアントのメタデータに入れる
 
@@ -223,10 +215,10 @@ export function registerPostLogoutRedirectUris<Client extends { readonly metadat
 
 `isRegistrableFrontChannelLogoutUri()` は `packages/experimental/src/frontchannel-logout/logout-uri.ts` にあり、URI を `URL` として読めること、フラグメントがないこと、`https`（`allowHttp` なら `http` も）であること、オリジンが `redirectUris` のどれかと同じであることを確かめます。
 `backchannel-logout` のステップは、絶対 URI でフラグメントがないことを確かめます。
-送る先を `https` に限るかと、localhost やプライベートアドレスを拒むかは、[バックチャネルでログアウトを知らせる](../backchannel-logout/) の問い 7 のケースで決まります。
-その答えをこの登録のステップにも当てるかは、まだ決めていません。
+OP が logout token を送るときは、[ログアウトリクエストの送り方](../backchannel-logout/logout-request-delivery/) のケースで問い 7 の案 A が選ばれたので、`jwks_uri` と同じ規則で、`https` の公開されたホストにだけ送ります。
+その規則を登録のステップでも当てて断るかは、まだ決めていません。
 `frontchannel_logout_session_required` と `backchannel_logout_session_required` は、真偽値でなければ断り、省略すれば `false` として登録します。
-どの値を断るかの根拠は、[登録するログアウトの URI を確かめる](./logout-uri-validation/) にあります。
+どの値を断るかの根拠と、まだ決めていない点は、[登録するログアウトの URI を確かめる](./logout-uri-validation/) にあります。
 
 拒むときの 400 のレスポンスは、DPoP と mTLS のステップと同じに、ステップのファイルの中で組み立てます（`invalidClientMetadata()`）。
 動的クライアント登録の機能のエラーの型を使わないのは、ログアウトの機能が、動的クライアント登録の機能なしでも生成されるからです。
@@ -271,20 +263,21 @@ E2E では、環境変数を消し、`e2e-client` の登録に戻り先を足し
 - `samples/hono-cloudflare/src/app.ts` と、`samples/hono-cloudflare/package.json` の起動の `--var`（`src/oidc-provider` は手で直さず、CLI で生成し直す）
 - `packages/live-op/src/seed.ts`（戻り先を `client-1` の登録へ移す）と `packages/live-op/src/workspace.ts`（ワークスペースごとに設定を入れ替える処理）
 - `tests/conformance` の `post-logout-redirect-uris.json` を書く処理（`scripts/create-op-config.mjs`）、`scripts/run-op.sh` の export、`docker-compose.yml` の受け渡し。静的なクライアントには、すでにメンバーの名前で値を書いています。
-- `docs/library-document/src/content/docs/experimental/rp-initiated-logout.md` の「設定」、`packages/cli/src/registry.ts` と `packages/cli/README.md` の説明
+- `docs/library-document/src/content/docs/experimental/rp-initiated-logout.md` の「設定」と、`packages/cli/src/registry.ts` の説明（`post_logout_redirect_uri` を `rpInitiatedLogoutConfig.postLogoutRedirectUris` と完全一致で比べると書いている）
+
+`rpInitiatedLogoutConfig` のメンバーは `postLogoutRedirectUris` だけです。
+設定のオブジェクトごと消すときは、`packages/cli/README.md` が機能ごとの設定オブジェクトの例に挙げた `rpInitiatedLogoutConfig` も、ほかの機能の設定に差し替えます。
 
 `rp-initiated-logout` は実験的な機能なので、互換を保つ道は残しません。
 生成コードの設定が変わることは、changeset で利用者に知らせます。
-
-案 B なら、この手順はせず、いまの設定と環境変数を残します。
 
 ## 検討事項
 
 この方針の下にあるケースは 2 つです。
 1 つ目が値の置き場所、2 つ目が登録のときの値の形です。
 
-1. [ログアウトのメタデータの置き場所](./client-metadata-location/)：「値を使う機能が、RegisteredClient にメンバーを足す」「両方から読む」「いまの設定と環境変数を消す」の 3 つの手順の前提になる検討です。5 つの値を `RegisteredClient` に置くか、いまの設定と両方から読むか、機能ごとの設定に置くかを比べ、`RegisteredClient` に置いていまの設定を消す案を推しています。2026-12-15 に会話で問い 3 として尋ね、答えを待っています。答えが出るまで、この方針は実装しません。
-2. [登録するログアウトの URI を確かめる](./logout-uri-validation/)：「各ステップは、値を確かめて、登録するクライアントのメタデータに入れる」の手順から出てきた検討です。絶対 URI であること、フラグメントがないこと、フロントチャネルのオリジンの一致は仕様が決めているので、仕様どおりと見立てました。`http` を認める範囲と、拒むときに 400 の `invalid_client_metadata` を返すことは、仕様が OP に任せているところを、いまの登録エンドポイントに合わせて決めています。合意を待たずに実装するケースですが、動的クライアント登録で受け付けるかどうかが問い 3 で決まるので、実装はその答えの後にします。
+1. [ログアウトのメタデータの置き場所](./client-metadata-location/)：値の置き場所と、動的クライアント登録で受け付けるかを決める検討で、「実装」のどの手順も、この答えを前提にしています。5 つの値を `RegisteredClient` に置くか、いまの設定と両方から読むか、機能ごとの設定に置くかを比べました。2026-12-15 に会話で問い 3 として尋ね、`RegisteredClient` に置き、動的クライアント登録でも受け付け、いまの設定を消す案 A が選ばれました。
+2. [登録するログアウトの URI を確かめる](./logout-uri-validation/)：「各ステップは、値を確かめて、登録するクライアントのメタデータに入れる」の手順から出てきた検討です。絶対 URI であること、フラグメントがないこと、フロントチャネルのオリジンの一致は仕様が決めているので、仕様どおりと見立てました。`http` を認める範囲と、拒むときに 400 の `invalid_client_metadata` を返すことは、仕様が OP に任せているところを、いまの登録エンドポイントに合わせて決めています。合意を待たずに実装するケースです。ただし、静的なクライアントの値を確かめるかと、`backchannel_logout_uri` の登録に送る先の規則を当てるかは、まだ決めていません。
 
 ## 合意
 

@@ -23,6 +23,7 @@ describe('keys', () => {
       grantAccessTokensRevoked: keys.grantAccessTokensRevoked('grant-1'),
       grantRefreshTokensRevoked: keys.grantRefreshTokensRevoked('grant-1'),
       browserSession: keys.browserSession('session-1'),
+      browserSessionClients: keys.browserSessionClients('session-1'),
       consent: keys.consent('alice', 'rp-1'),
     }).toEqual({
       client: 'oidc:client:rp-1',
@@ -43,6 +44,7 @@ describe('keys', () => {
       grantAccessTokensRevoked: 'oidc:grant_access_tokens_revoked:grant-1',
       grantRefreshTokensRevoked: 'oidc:grant_refresh_tokens_revoked:grant-1',
       browserSession: 'oidc:browser_session:session-1',
+      browserSessionClients: 'oidc:browser_session_clients:session-1',
       consent: 'oidc:consent:alice:rp-1',
     });
   });

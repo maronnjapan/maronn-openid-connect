@@ -10,6 +10,7 @@
 import { completeAuthTransaction, HYBRID_RESPONSE_TYPES } from '@maronn-openid-connect/core';
 import type { AuthorizationResponseTypeHandler } from '../../endpoints/authorize/response-type.js';
 import { contribute } from '../../endpoints/step.js';
+import { recordLoggedInClient } from '../../logged-in-clients.js';
 import { createFragmentResponseMode } from '../implicit-flow/response-mode.js';
 import { confirmationOf } from '../../token-binding.js';
 import { issueHybridTokens } from './tokens.js';
@@ -51,6 +52,9 @@ export const hybridResponseTypeHandler: AuthorizationResponseTypeHandler = {
     // Withdrawing the consent revokes the tokens of this grant: those of the
     // authorization endpoint and those the token endpoint issues for the code.
     await consentResolver?.recordGrant?.(session.subject, transaction.clientId, grantId);
+    // The logout endpoint tells the clients of the session when it ends it
+    // (OIDC Back-Channel Logout 1.0 §2.3).
+    await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
 
     // The response mode the request asked for (form_post), or else the
     // fragment: the tokens never travel in the query (OAuth 2.0 Multiple

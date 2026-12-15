@@ -16,13 +16,14 @@ focus: [idtoken]
 
 - `sid` を計算する関数 `sessionIdClaimOf()` を共有の `session.ts` に置き、ID Token を署名する 3 か所が、ペイロードを組み立てた後、署名の前に `sid` を足す形でよいか。core の `buildIdTokenPayload()` に `sid` を足す形は採っていません。
 - 3 か所が、どれも `identifiesSessionsOf(features)` が `true` で、かつセッション ID が分かるときだけ `sid` を入れる形でよいか。
-- CIBA とデバイス認可グラントで発行する ID Token に `sid` を入れない計画でよいか。この 2 つのグラントの ID Token は、認可コードを持たず、ブラウザのセッション ID を受け取りません。この点は 2026-12-15 の問いに含めていないので、選ぶ余地があると考えるなら返してください。
 
 OP の振る舞いは、3 つのケースで決めます。
 
-- どの ID Token に `sid` を入れるかは、[ID Token に sid を入れる](./sid-in-id-token/) で、仕様が決めていると見立てました。その読み方でよいかを確かめてください。
-- `sid` の値の作り方は、[sid の作り方](./sid-derivation/) で選んでください。2026-12-15 に会話で問い 4 として尋ね、答えはまだです。
-- `offline_access` の refresh token で出し直す ID Token に `sid` を入れるかは、[offline の refresh token で出す ID Token の sid](./offline-refresh-sid/) で選んでください。問い 4 の後半として尋ね、答えはまだです。
+- どの ID Token に `sid` を入れるかは、[ID Token に sid を入れる](./sid-in-id-token/) で、仕様が決めていると見立てました。その読み方でよいかを確かめてください。CIBA とデバイス認可グラントの ID Token に `sid` を入れない計画も、このケースで確かめてください。この点は 2026-12-15 の問いに含めていません。
+- `sid` の値の作り方は、[sid の作り方](./sid-derivation/) で決めました。2026-12-15 に会話で問い 4 として尋ね、人が、セッション ID の SHA-256 から作る案 A を選びました。
+- `offline_access` の refresh token で出し直す ID Token に `sid` を入れるかは、[offline の refresh token で出す ID Token の sid](./offline-refresh-sid/) で決めました。問い 4 の後半として尋ね、人が、`sid` を入れない案 A を選びました。
+
+後の 2 つのケースで、人に判断してほしいことは残っていません。
 
 ## いま見ているところ
 
@@ -44,16 +45,14 @@ ID Token に `sid` を入れることは、この対応で足します。
 
 - 次のページ [セッションにログインしたクライアントを記録する](../logged-in-clients/) は、同じセッション ID をキーにして通知の宛先になるクライアントを記録し、通知を送る場面を決めます。
 - ここで足す `sessionIdClaimOf()` は、ログアウトの側でも、`session_id` の Cookie から読んだセッション ID で呼ばれ、ID Token と同じ `sid` を作ります。設計では、[バックチャネルでログアウトを知らせる](../backchannel-logout/) が logout token の `sid` に、[フロントチャネルでログアウトを知らせる](../frontchannel-logout/) が iframe の URI の `sid` パラメータに入れます。
-- [check_session_iframe と session_state を出す](../session-management/) は、問い 9 で推す案で、同じ値を OP のブラウザ状態にします。
+- [check_session_iframe と session_state を出す](../session-management/) は、OP のブラウザ状態の値を、同じセッション ID から作ります。問い 9 で出し直した案 A では、`sid` と同じ手順で前に付ける文字列だけを変えた別の値にし、前の形（いまの案 B）では、`sid` をそのまま使います。問い 9 の答えはまだですが、人がどの案を選んでも、このページの `sessionIdClaimOf()` は変わりません。
 
 ## 実装
 
-まだ実装していません。
-以下は、実装の前の計画です。
-`sid` の作り方は、ケース [sid の作り方](./sid-derivation/) で推す案 A のものです。
-ほかの案が選ばれたら、最初の手順の関数の中身と、その関数に渡す値が変わります。
-`offline_access` の refresh token で `sid` を入れない形は、ケース [offline の refresh token で出す ID Token の sid](./offline-refresh-sid/) で推す案 A のものです。
-ほかの案が選ばれたら、2 つ目の手順のトークンエンドポイントの条件が変わります。
+まだ実装を終えていません。
+以下は、実装の前に書いた計画です。
+最初の手順の `sid` の作り方は、ケース [sid の作り方](./sid-derivation/) で、2026-12-15 に人が選んだ案 A のものです。
+2 つ目の手順で、トークンエンドポイントが `offline_access` の refresh token の ID Token に `sid` を入れない条件は、ケース [offline の refresh token で出す ID Token の sid](./offline-refresh-sid/) で、同じ日に人が選んだ案 A のものです。
 
 ### sid を計算する関数を共有の session.ts に足す
 
@@ -90,7 +89,7 @@ Web Crypto の `crypto.subtle.digest()` は、Node.js、Cloudflare Workers、Nex
 core の `sha256()` も同じ値を返しますが、`packages/core/src/index.ts` から export されていません。
 
 採らなかった形は、core の `buildIdTokenPayload()` の入力に `sid` を足し、core の中で `sid` を入れる形です。
-`claims` パラメータで `sid` を求められても利用者のクレームから取らないように、core の `ID_TOKEN_OWN_CLAIMS` にも足せます。
+`claims` パラメータで `sid` を求められてもエンドユーザーのクレームから取らないように、core の `ID_TOKEN_OWN_CLAIMS` にも足せます。
 その代わり、core が公開する API が変わるので、core の changeset と、生成するコードが求める core の版の下限を上げる変更が要ります。
 3 つの機能は実験的な機能なので、変更を生成するコードの中に収めます。
 
@@ -98,8 +97,9 @@ core の `sha256()` も同じ値を返しますが、`packages/core/src/index.ts
 
 ID Token を署名する場所のうち、ブラウザのセッション ID を受け取るのは 3 か所です。
 どこでも、ペイロードを組み立てた後、署名の前に `sid` を足します。
-その位置には、いまも「独自のクレームを加えるときは、ここに書く」というコメントがあります。
-ペイロードを組み立てた後に足すので、利用者のクレームに同じ名前のものがあっても、`sid` は上書きされません。
+その位置の後には、いまも、独自のクレームを足す場所を示すコメントがあります。
+インプリシットフローとハイブリッドフローのペイロードには、スコープや `claims` パラメータで求められたエンドユーザーのクレームが入ることがあります。
+`sid` はその後で足すので、同じ名前のクレームがあっても、`sid` の値が残ります。
 
 1 つ目は、トークンエンドポイントのステップです。
 認可コードと refresh token の、どちらのグラントの ID Token もここで発行します。
@@ -234,9 +234,9 @@ Next.js の雛形は同じ内容のファイルを持ち、これらのファイ
 この方針の下にあるケースは 3 つです。
 1 つ目でどの ID Token に `sid` を入れるかを確かめ、2 つ目で値の作り方を、3 つ目で `offline_access` の refresh token の扱いを決めます。
 
-- [ID Token に sid を入れる](./sid-in-id-token/)：上の「ID Token を署名する 3 か所で sid を入れる」で、どの ID Token に `sid` を入れるかから出てきた検討です。OP が discovery でセッションの対応を示すと、仕様は ID Token に `sid` を入れることを求めるので、仕様が決めていると見立てました。合意を待たずに実装し、記録は人の確認を待ちます。CIBA とデバイス認可グラントの ID Token を外すことも、このケースで読み方を書きました。
-- [sid の作り方](./sid-derivation/)：上の `sessionIdClaimOf()` の中身から出てきた検討です。仕様は `sid` の性質を決めていますが、作り方は決めていません。セッション ID の SHA-256 から作る案 A を推し、ほかに乱数を保存する案、セッション ID をそのまま使う案、クライアントごとに値を変える案を比べました。2026-12-15 に会話で問い 4 として尋ね、答えはまだです。
-- [offline の refresh token で出す ID Token の sid](./offline-refresh-sid/)：上のトークンエンドポイントの条件 `validatedRequest.sessionId !== undefined` から出てきた検討です。`offline_access` の refresh token で出し直す ID Token に `sid` を入れない案 A を推し、元のセッションの `sid` を保存して入れ続ける案と、ID Token を返さない案を比べました。問い 4 の後半として尋ね、答えはまだです。
+- [ID Token に sid を入れる](./sid-in-id-token/)：上の「ID Token を署名する 3 か所で sid を入れる」で、どの ID Token に `sid` を入れるかから出てきた検討です。discovery でセッションの対応を示す OP が ID Token に `sid` を入れることは、仕様が決めていると見立てました。根拠の条文は、そのケースに引きました。合意を待たずに実装し、記録は人の確認を待ちます。CIBA とデバイス認可グラントの ID Token を外す理由も、このケースに書きました。そこは仕様ではなくこの OP の作りによる判断なので、人に確かめてもらう点として残しています。
+- [sid の作り方](./sid-derivation/)：上の `sessionIdClaimOf()` の中身から出てきた検討です。作り方に選ぶ余地が残ると見立てた理由は、そのケースの根拠に書きました。セッション ID の SHA-256 から作る案 A のほかに、乱数を保存する案、セッション ID をそのまま使う案、クライアントごとに値を変える案を比べました。2026-12-15 に会話で問い 4 として尋ね、人が案 A を選びました。
+- [offline の refresh token で出す ID Token の sid](./offline-refresh-sid/)：上のトークンエンドポイントの条件 `validatedRequest.sessionId !== undefined` から出てきた検討です。`offline_access` の refresh token で出し直す ID Token に `sid` を入れない案 A のほかに、元のセッションの `sid` を保存して入れ続ける案と、ID Token を返さない案を比べました。問い 4 の後半として尋ね、人が案 A を選びました。
 
 `sid` を計算する関数の置き場所と、3 か所が切り替えを読む形は、OP の振る舞いを変えないので、ケースにしていません。
 理由は、上の「実装」の各手順に書きました。

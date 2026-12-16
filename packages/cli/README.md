@@ -891,7 +891,7 @@ Hono / Express / Fastify の `createApp` / `applyOidc` は、`storage` オプシ
 
 ### SQL のテーブル（--db sql）
 
-Hono、Express、Fastify、Next.js では、PAR と動的クライアント登録の状態を `feature_records` に保存する。既存の SQL 生成物を更新するときは、更新した `db/schema.sql` でこのテーブルとインデックスを作ってからデプロイする。PAR は `DELETE ... RETURNING` で一度だけ消費し、画面の再表示を許可した場合も `request_uri` の有効期限は変わらない。動的登録はプロセス再起動後も件数に含む。独自の `storage` を渡して `featureRecords` を省略した場合や、メモリ・KV を選んだ場合は、これらの機能の既定のメモリストアを使う。
+Hono、Express、Fastify、Next.js では、PAR の要求を `pushed_authorization_requests`、動的に登録したクライアントを `dynamically_registered_clients` に保存する。既存の SQL 生成物を更新するときは、更新した `db/schema.sql` で両テーブルとインデックスを作ってからデプロイする。PAR は `DELETE ... RETURNING` で一度だけ消費し、画面の再表示を許可した場合も `request_uri` の有効期限は変わらない。動的登録はプロセス再起動後も件数に含む。独自の `storage` では `parStore` と `dynamicClientStore` を個別に指定できる。省略したストアはプロセス内のメモリを使う。メモリ・KV の既定設定でも、この 2 機能はメモリを使う。
 
 `SqlDatabase` は SQL を実行する口を 2 つ持つだけなので、どのドライバーでも実装できる。
 ORM も生の SQL を実行するメソッドを持っているので、CLI は ORM ごとのコードを生成しない。

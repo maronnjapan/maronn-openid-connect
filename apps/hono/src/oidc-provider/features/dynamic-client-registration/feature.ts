@@ -4,7 +4,6 @@ import './dependencies.js';
 import { registerApp } from './endpoints/register/pipeline.js';
 import {
   dynamicClientStore,
-  persistentClientStore,
   withDynamicallyRegisteredClientKeys,
   withDynamicallyRegisteredClients,
 } from './store.js';
@@ -25,7 +24,7 @@ export const dynamicClientRegistration = defineFeature({
   // OIDC Discovery 1.0 §3: registration_endpoint.
   discovery: (issuer) => ({ registration_endpoint: `${issuer}/register` }),
   context: ({ deps, options, stores }) => {
-    const store = stores.featureRecords ? persistentClientStore(stores.featureRecords) : dynamicClientStore;
+    const store = stores.dynamicClientStore ?? dynamicClientStore;
     return {
       dynamicClientStore: store,
       dynamicClientRegistrationConfig: extendDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, options.dynamicClientRegistration),

@@ -3,7 +3,6 @@ import { dynamicClientRegistrationConfig, extendDynamicClientRegistrationConfig 
 import './dependencies';
 import {
   dynamicClientStore,
-  persistentClientStore,
   withDynamicallyRegisteredClientKeys,
   withDynamicallyRegisteredClients,
 } from './store';
@@ -23,7 +22,7 @@ export const dynamicClientRegistration = defineFeature({
   // OIDC Discovery 1.0 §3: registration_endpoint.
   discovery: (issuer) => ({ registration_endpoint: `${issuer}/register` }),
   context: ({ deps, options, stores }) => {
-    const store = stores.featureRecords ? persistentClientStore(stores.featureRecords) : dynamicClientStore;
+    const store = stores.dynamicClientStore ?? dynamicClientStore;
     return {
       dynamicClientStore: store,
       dynamicClientRegistrationConfig: extendDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, options.dynamicClientRegistration),

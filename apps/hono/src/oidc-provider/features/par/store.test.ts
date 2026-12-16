@@ -1,11 +1,9 @@
-import { createSqliteDatabase } from '../../../test-support/databases.js';
-import { createProviderStores } from '../../db/sql/stores.js';
 import { pendingRequestContext } from './pending.js';
 import { transactionOf } from '../../../test-support/authorize.js';
 import { providerDependencies } from '../../../test-support/context.js';
 import type { PushedAuthorizationRecord } from './store-contract.js';
 import { describe, expect, it, vi } from 'vitest';
-import { InMemoryPushedAuthorizationRequestStore, parStore, persistentParStore } from './store.js';
+import { InMemoryPushedAuthorizationRequestStore, parStore } from './store.js';
 
 function record(requestUri: string, expiresInMs: number): PushedAuthorizationRecord {
   const createdAt = new Date();
@@ -90,18 +88,5 @@ describe('parStore', () => {
     const reloaded = await import('./store.js');
 
     expect(reloaded.parStore).toBe(parStore);
-  });
-});
-
-describe('persistentParStore', () => {
-  it('should restore dates after opening another store and allow only one completion', async () => {
-    const db = createSqliteDatabase();
-    const open = () => persistentParStore(createProviderStores(db).featureRecords!);
-    const saved = record('urn:ietf:params:oauth:request_uri:persisted', 60_000);
-    await open().save(saved);
-    expect(await open().read!(saved.requestUri)).toEqual(saved);
-    const results = await Promise.all([open().consume(saved.requestUri), open().consume(saved.requestUri)]);
-    expect(results.filter(Boolean)).toEqual([saved]);
-    expect(await open().read!(saved.requestUri)).toBeNull();
   });
 });

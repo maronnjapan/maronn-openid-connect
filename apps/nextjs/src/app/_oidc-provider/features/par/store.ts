@@ -1,4 +1,3 @@
-import type { FeatureRecords } from '../../store';
 import type {
   PushedAuthorizationRecord,
   PushedAuthorizationRequestStore,
@@ -7,7 +6,7 @@ import type {
 /**
  * in-memory Pushed Authorization Request store (RFC 9126).
  *
- * Replace with a persistent store (Redis, KV, database) in production. The
+ * Set ProviderStores.parStore to share requests across instances. The
  * store must implement save and atomic consume. When allowing revisits,
  * also implement read and keep pending records for the transaction lifetime:
  *
@@ -72,32 +71,3 @@ const parStoreRegistry = globalThis as typeof globalThis & {
 export const parStore: PushedAuthorizationRequestStore =
   (parStoreRegistry.__oidcPushedAuthorizationRequestStore ??=
     new InMemoryPushedAuthorizationRequestStore());
-
-/** JSON から PAR の日時を復元する。有効期限の判定は resolvePushedRequestUri が行う。 */
-function decodePushedRequest(payload?: string): PushedAuthorizationRecord | null {
-  if (payload === undefined) return null;
-  const record = JSON.parse(payload) as PushedAuthorizationRecord;
-  return { ...record, createdAt: new Date(record.createdAt), expiresAt: new Date(record.expiresAt) };
-}
-
-/**
- * 複数のインスタンスから使える PAR ストアを返す。
- *
- * 表示中の認可を完了できるよう、保存期間にはトランザクションの 10 分を加える。
- * 再表示は期限内に限り、完了時には一つの DELETE RETURNING で消費する。
- *
- * @spec RFC 9126 §7.3
- */
-export function persistentParStore(records: FeatureRecords): PushedAuthorizationRequestStore {
-  return {
-    async save(record) {
-      await records.insert('par', record.requestUri, JSON.stringify(record), Math.ceil(record.expiresAt.getTime() / 1000) + 600);
-    },
-    async read(uri) {
-      return decodePushedRequest(await records.read('par', uri));
-    },
-    async consume(uri) {
-      return decodePushedRequest(await records.take('par', uri));
-    },
-  };
-}

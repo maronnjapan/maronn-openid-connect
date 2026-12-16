@@ -7,7 +7,6 @@ import type { ClientRegistration } from '../../config';
 import {
   dynamicClientStore,
   InMemoryDynamicallyRegisteredClientStore,
-  persistentClientStore,
   toClientRegistration,
   withDynamicallyRegisteredClientKeys,
   withDynamicallyRegisteredClients,
@@ -250,17 +249,17 @@ describe('withDynamicallyRegisteredClientKeys', () => {
   });
 });
 
-describe('persistentClientStore', () => {
+describe('SQL dynamic client store', () => {
   it('should refuse to persist an unhashed secret', async () => {
-    const store = persistentClientStore(createProviderStores(createSqliteDatabase()).featureRecords!);
+    const store = createProviderStores(createSqliteDatabase()).dynamicClientStore!;
     await expect(store.save({ ...client('plain'), clientSecret: 'plaintext' })).rejects.toThrow(/hashed/);
     expect(await store.count()).toBe(0);
   });
 
   it('should use shared registrations and keys across SQL store instances', async () => {
     const db = createSqliteDatabase();
-    const first = persistentClientStore(createProviderStores(db).featureRecords!);
-    const second = persistentClientStore(createProviderStores(db).featureRecords!);
+    const first = createProviderStores(db).dynamicClientStore!;
+    const second = createProviderStores(db).dynamicClientStore!;
     const registration = { ...client('persisted'), keys: { private_key_jwt: { keys: [RSA_KEY] } } };
     await first.save(registration);
     expect(await second.count()).toBe(1);

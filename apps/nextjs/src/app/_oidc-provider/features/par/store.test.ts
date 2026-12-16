@@ -1,8 +1,6 @@
-import { createSqliteDatabase } from '../../../../test-support/databases';
-import { createProviderStores } from '../../db/sql/stores';
 import type { PushedAuthorizationRecord } from './store-contract';
 import { describe, expect, it, vi } from 'vitest';
-import { InMemoryPushedAuthorizationRequestStore, parStore, persistentParStore } from './store';
+import { InMemoryPushedAuthorizationRequestStore, parStore } from './store';
 
 function record(requestUri: string, expiresInMs: number): PushedAuthorizationRecord {
   const createdAt = new Date();
@@ -71,18 +69,5 @@ describe('parStore', () => {
     const reloaded = await import('./store');
 
     expect(reloaded.parStore).toBe(parStore);
-  });
-});
-
-describe('persistentParStore', () => {
-  it('should restore dates after opening another store and allow only one completion', async () => {
-    const db = createSqliteDatabase();
-    const open = () => persistentParStore(createProviderStores(db).featureRecords!);
-    const saved = record('urn:ietf:params:oauth:request_uri:persisted', 60_000);
-    await open().save(saved);
-    expect(await open().read!(saved.requestUri)).toEqual(saved);
-    const results = await Promise.all([open().consume(saved.requestUri), open().consume(saved.requestUri)]);
-    expect(results.filter(Boolean)).toEqual([saved]);
-    expect(await open().read!(saved.requestUri)).toBeNull();
   });
 });

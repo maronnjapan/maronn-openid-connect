@@ -9,7 +9,7 @@
  * - Values are bound with ? placeholders, in order. An adapter for a driver
  *   that numbers its placeholders (PostgreSQL: $1, $2, ...) rewrites each ?
  *   into the next number; the generated SQL never has a ? inside a literal.
- * - Bound values are only strings, numbers and null: times are epoch seconds
+ * - Bound values are only strings, numbers and null: times are epoch seconds (milliseconds for _ms columns)
  *   and objects are JSON text. Booleans are never bound. The statements write
  *   them as the literals TRUE / FALSE, because not every PostgreSQL driver
  *   accepts a bound number for a BOOLEAN column.

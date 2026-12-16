@@ -2,7 +2,7 @@ import { pendingRequestContext } from './pending';
 import { defineFeature } from '../feature';
 import './dependencies';
 import { parConfig } from './config';
-import { parStore, persistentParStore } from './store';
+import { parStore } from './store';
 
 /**
  * Pushed Authorization Requests (RFC 9126): POST /par, and the
@@ -20,7 +20,7 @@ export const par = defineFeature({
     ...(parConfig.requirePushedAuthorizationRequests ? { require_pushed_authorization_requests: true } : {}),
   }),
   context: ({ deps, stores }) => {
-    const store = stores.featureRecords ? persistentParStore(stores.featureRecords) : parStore;
+    const store = stores.parStore ?? parStore;
     return parConfig.allowPendingRequestReuse ? pendingRequestContext(store, deps.transactionStore) : { parStore: store };
   },
 });

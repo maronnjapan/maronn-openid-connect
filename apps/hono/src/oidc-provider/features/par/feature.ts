@@ -3,7 +3,7 @@ import { defineFeature } from '../feature.js';
 import './dependencies.js';
 import { parConfig } from './config.js';
 import { parApp } from './endpoints/par/pipeline.js';
-import { parStore, persistentParStore } from './store.js';
+import { parStore } from './store.js';
 
 /**
  * Pushed Authorization Requests (RFC 9126): POST /par, and the
@@ -22,7 +22,7 @@ export const par = defineFeature({
     ...(parConfig.requirePushedAuthorizationRequests ? { require_pushed_authorization_requests: true } : {}),
   }),
   context: ({ deps, stores }) => {
-    const store = stores.featureRecords ? persistentParStore(stores.featureRecords) : parStore;
+    const store = stores.parStore ?? parStore;
     return parConfig.allowPendingRequestReuse ? pendingRequestContext(store, deps.transactionStore) : { parStore: store };
   },
 });

@@ -480,7 +480,7 @@ function decodeJsonObject(segment: string): Record<string, unknown> | undefined 
   const bytes = decodeBase64Url(segment);
   if (bytes === undefined || bytes.length === 0) return undefined;
   try {
-    const decoded: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    const decoded: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes));
     if (typeof decoded !== 'object' || decoded === null || Array.isArray(decoded)) return undefined;
     return decoded as Record<string, unknown>;
   } catch {

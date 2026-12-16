@@ -34,7 +34,7 @@ import './config.js';
  * Client-Cert header says false, so as generated tls_client_auth
  * authenticates no client: change readClientCertificate() (certificate.ts)
  * for a terminator that validates the chain. The subject distinguished name
- * (tls_client_auth_subject_dn) is not supported.
+ * is available to static clients when Cloudflare provides a verified DN.
  * The token endpoint binds the access tokens of a client registered with
  * tlsClientCertificateBoundAccessTokens
  * (tls_client_certificate_bound_access_tokens, ./config.ts) to the client

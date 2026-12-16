@@ -12,8 +12,7 @@
  * RFC 9440 only. Run the OP behind a trusted terminator that removes or
  * overwrites the Client-Cert header a client sent (RFC 9440 §4): the OP
  * believes the header. For a terminator that hands the certificate over
- * another way, change mtlsRequestOf() (request.ts) and
- * readClientCertificate() below.
+ * through request.cf.tlsClientAuth set certificatePolicy.source to 'cloudflare'.
  *
  * tls_client_auth (RFC 8705 §2.1) authenticates a client only with a
  * certificate whose chain the terminator validated. RFC 9440 has no way to
@@ -21,10 +20,25 @@
  * did not validate. Set trustVerifiedClientCert only on a private listener
  * where the proxy replaces Client-Cert and forwards verified leaves only.
  */
-export const certificatePolicy = { trustVerifiedClientCert: false };
+export const certificatePolicy = {
+  trustVerifiedClientCert: false,
+  /** Set once at startup. In Workers mode no header can supply a certificate. */
+  source: 'client-cert' as 'client-cert' | 'cloudflare',
+};
+
+/** Cloudflare sets these on the incoming Request, outside HTTP headers. */
+export interface CloudflareTlsClientAuth {
+  certPresented: string;
+  certVerified: string;
+  certRevoked: string;
+  certFingerprintSHA256: string;
+  certSubjectDNRFC2253: string;
+}
 
 /** The values of a request the checks of mutual TLS read (request.ts takes them out). */
 export interface MtlsRequestInput {
+  /** The TLS peer metadata set by Workers, independent of all HTTP headers. */
+  readonly cloudflare?: CloudflareTlsClientAuth;
   /** The value of the Client-Cert header (RFC 9440 §2.2), or null without one. */
   readonly clientCert: string | null;
   /** The value of the DPoP header (RFC 9449 §4.1), or null without one: only whether it is there is read. */
@@ -49,10 +63,12 @@ export interface ClientCertificate {
   /**
    * The DER of the certificate, when the terminator hands the certificate
    * itself over. Only tls_client_auth reads it, for the subject alternative
-   * names of the certificate (x509.ts): without it, no client authenticates
-   * with tls_client_auth.
+   * names of the certificate (x509.ts). A terminator may instead supply the
+   * verified subject DN.
    */
   readonly der?: Uint8Array;
+  /** Exact subject DN supplied by a trusted TLS terminator. */
+  readonly subjectDn?: string;
 }
 
 /** A Byte Sequence of Structured Field Values (RFC 8941 §3.3.5): base64 between two colons. */
@@ -60,6 +76,9 @@ const BYTE_SEQUENCE = /^:([A-Za-z0-9+/]*={0,2}):$/;
 
 /**
  * リクエストの値から、クライアント証明書の値を読んで返す。
+ *
+ * Cloudflare では検証済みかつ失効していない接続の SHA-256 と主体 DN を使う。
+ * 検証結果が欠けた場合もヘッダーには切り替えない。
  *
  * `Client-Cert` ヘッダー（RFC 9440 §2.2）の値は、証明書の DER を base64 にして両側をコロンで囲んだものである。
  * その DER の SHA-256 を、パディングのない base64url にして `x5tS256` に入れ（RFC 8705 §3.1）、DER そのものを `der` に入れる。
@@ -73,6 +92,15 @@ const BYTE_SEQUENCE = /^:([A-Za-z0-9+/]*={0,2}):$/;
  * @spec RFC 8705 §3.1
  */
 export async function readClientCertificate(input: MtlsRequestInput): Promise<ClientCertificate | undefined> {
+  if (certificatePolicy.source === 'cloudflare') {
+    const auth = input.cloudflare;
+    if (auth?.certPresented !== '1' || auth.certVerified !== 'SUCCESS' || auth.certRevoked !== '0') return undefined;
+    const hex = auth.certFingerprintSHA256;
+    if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/i.test(hex)) return undefined;
+    const bytes = hex.match(/../g)!.map(pair => Number.parseInt(pair, 16));
+    const x5tS256 = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return { x5tS256, chainVerified: true, subjectDn: auth.certSubjectDNRFC2253 };
+  }
   const der = decodeClientCertHeader(input.clientCert);
   if (der === undefined) return undefined;
   return { x5tS256: await certificateThumbprintOf(der), chainVerified: certificatePolicy.trustVerifiedClientCert, der };

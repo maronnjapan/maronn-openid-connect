@@ -7,9 +7,8 @@
  * expect in the certificate, as a subject alternative name (RFC 8705 §2.1.2):
  * tls_client_auth_san_dns, tls_client_auth_san_uri, tls_client_auth_san_ip or
  * tls_client_auth_san_email (tlsClientAuthSanDns … of RegisteredClient,
- * config.ts). The subject distinguished name (tls_client_auth_subject_dn) is
- * not supported: a client that registered only that authenticates with no
- * certificate.
+ * config.ts). A static client may instead register a subject DN for a
+ * terminator that provides a verified DN.
  *
  * The method relies on a validated certificate chain. The OP validates none:
  * it compares the subject only when the reader of the certificate says the
@@ -47,6 +46,7 @@ export const CERTIFICATE_SUBJECT_METADATA = [
  *
  * 次の順に確かめ、どれかに当たれば `false` を返す。
  * - 証明書の `chainVerified` が `true` でない。この方式は検証済みのチェーンに頼るので（RFC 8705 §2.1）、TLS 終端がチェーンを検証したと伝えられた証明書だけを比べる。`certificatePolicy.trustVerifiedClientCert` は既定で `false` である
+ * - 静的登録の主体 DN があれば、SAN と併用していないことと検証済み DN との完全一致で判定する。以下は SAN の場合
  * - クライアントが主体をちょうど一つ登録していない（{@link registeredCertificateSubjectOf}）
  * - 証明書の値が証明書そのもの（`der`）を持たない。SAN を読めない
  * - 証明書の SAN に、登録した主体と同じ項目が無い（{@link matchesRegisteredSubject}）
@@ -56,6 +56,13 @@ export const CERTIFICATE_SUBJECT_METADATA = [
  */
 export function presentsRegisteredSubject(client: TokenClientInfo, certificate: ClientCertificate): boolean {
   if (certificate.chainVerified !== true) return false;
+  const registered = client as RegisteredClient;
+  const dn = registered.tlsClientAuthSubjectDn;
+  if (dn !== undefined) {
+    const metadata = (client as { registrationMetadata?: Record<string, unknown> }).registrationMetadata;
+    if (CERTIFICATE_SUBJECT_METADATA.some(item => registered[item.member] != null || metadata?.[item.metadata] != null)) return false;
+    return typeof dn === 'string' && dn !== '' && dn === certificate.subjectDn;
+  }
   const subject = registeredCertificateSubjectOf(client);
   if (subject === undefined || certificate.der === undefined) return false;
   return matchesRegisteredSubject(subject, readSubjectAlternativeNames(certificate.der));

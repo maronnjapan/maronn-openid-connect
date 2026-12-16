@@ -909,3 +909,25 @@ describe('createProviderStores', () => {
     });
   });
 });
+
+describe('featureRecords', () => {
+  it('should isolate feature names and atomically consume across instances', async () => {
+    const first = stores.featureRecords!;
+    const second = createProviderStores(db).featureRecords!;
+    await first.insert('par', 'abc', 'request', NOW + 1);
+    await first.insert('dcr', 'abc', 'client');
+    expect(await second.read('par', 'abc')).toBe('request');
+    const consumed = await Promise.all([first.take('par', 'abc'), second.take('par', 'abc')]);
+    expect(consumed.filter(Boolean)).toEqual(['request']);
+    expect(await second.count('par')).toBe(0);
+    expect(await first.read('dcr', 'abc')).toBe('client');
+  });
+
+  it('should purge only records past their retention period', async () => {
+    const records = stores.featureRecords!;
+    await records.insert('par', 'expired', 'old', NOW);
+    await records.insert('par', 'fresh', 'new', NOW + 10);
+    expect(await records.read('par', 'expired')).toBeUndefined();
+    expect(await records.count('par')).toBe(1);
+  });
+});

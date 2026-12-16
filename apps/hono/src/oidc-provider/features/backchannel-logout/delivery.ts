@@ -72,7 +72,7 @@ export async function sendLogoutRequest(
   if (isSuccessfulLogoutResponse(response.status)) return true;
   console.warn(
     `[oidc-provider] the back-channel logout request to ${hostOf(uri)} was answered with ${
-      response.type === 'opaqueredirect' ? 'a redirect' : `HTTP ${response.status}`
+      String(response.type) === 'opaqueredirect' ? 'a redirect' : `HTTP ${response.status}`
     }`,
   );
   return false;

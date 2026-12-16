@@ -67,6 +67,7 @@ describe('SCHEMA_SQL', () => {
         'codes',
         'consent_grants',
         'consent_scopes',
+        'feature_records',
         'federated_identities',
         'refresh_tokens',
         'transactions',

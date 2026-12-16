@@ -909,3 +909,34 @@ describe('createProviderStores', () => {
     });
   });
 });
+
+describe('SQL PAR store', () => {
+  const request = {
+    requestUri: 'urn:ietf:params:oauth:request_uri:original',
+    clientId: 'client-1',
+    params: { client_id: 'client-1', scope: 'openid' },
+    createdAt: new Date(NOW_MS + 123),
+    expiresAt: new Date(NOW_MS + 60_456),
+  };
+
+  it('should preserve the original dates and allow only one consumer across instances', async () => {
+    const first = stores.parStore!;
+    const second = createProviderStores(db).parStore!;
+    await first.save(request);
+    expect(await second.read!(request.requestUri)).toEqual(request);
+    const results = await Promise.all([first.consume(request.requestUri), second.consume(request.requestUri)]);
+    expect(results.filter(Boolean)).toEqual([request]);
+    expect(await second.read!(request.requestUri)).toBeNull();
+  });
+
+  it('should retain a pending request for login and consent, then purge it on the next save', async () => {
+    const store = stores.parStore!;
+    await store.save(request);
+    vi.setSystemTime(NOW_MS + 660_000);
+    await store.save({ ...request, requestUri: 'second' });
+    expect(await store.read!(request.requestUri)).toEqual(request);
+    vi.setSystemTime(NOW_MS + 661_000);
+    await store.save({ ...request, requestUri: 'third' });
+    expect(await store.read!(request.requestUri)).toBeNull();
+  });
+});

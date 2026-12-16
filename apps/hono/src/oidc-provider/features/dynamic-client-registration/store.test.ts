@@ -1,3 +1,5 @@
+import { createSqliteDatabase } from '../../../test-support/databases.js';
+import { createProviderStores } from '../../db/sql/stores.js';
 import type { ClientKeyResolver } from '@maronn-openid-connect/core';
 import type { DynamicallyRegisteredClient } from './registered-client.js';
 import { describe, expect, it } from 'vitest';
@@ -244,5 +246,29 @@ describe('withDynamicallyRegisteredClientKeys', () => {
     await resolver.findClientKeys('dcr-uri', 'request_object', { kid: 'k2' });
 
     expect(calls).toEqual([['dcr-uri', 'request_object', { kid: 'k2' }]]);
+  });
+});
+
+describe('SQL dynamic client store', () => {
+  it('should refuse to persist an unhashed secret', async () => {
+    const store = createProviderStores(createSqliteDatabase()).dynamicClientStore!;
+    await expect(store.save({ ...client('plain'), clientSecret: 'plaintext' })).rejects.toThrow(/hashed/);
+    expect(await store.count()).toBe(0);
+  });
+
+  it('should use shared registrations and keys across SQL store instances', async () => {
+    const db = createSqliteDatabase();
+    const first = createProviderStores(db).dynamicClientStore!;
+    const second = createProviderStores(db).dynamicClientStore!;
+    const registration = { ...client('persisted'), keys: { private_key_jwt: { keys: [RSA_KEY] } } };
+    await first.save(registration);
+    expect(await second.count()).toBe(1);
+    const resolver = withDynamicallyRegisteredClients(staticResolver(), second);
+    expect(await resolver.findClient('persisted')).toMatchObject({ clientId: 'persisted' });
+    const keys = withDynamicallyRegisteredClientKeys(staticKeyResolver('other', {}), second);
+    expect(await keys.findClientKeys('persisted', 'private_key_jwt')).toEqual({ keys: [RSA_KEY] });
+    await second.delete('persisted');
+    expect(await first.get('persisted')).toBeUndefined();
+    expect(await resolver.findClient('persisted')).toBeNull();
   });
 });

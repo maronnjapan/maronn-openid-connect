@@ -19,5 +19,8 @@ export const par = defineFeature({
     pushed_authorization_request_endpoint: `${issuer}/par`,
     ...(parConfig.requirePushedAuthorizationRequests ? { require_pushed_authorization_requests: true } : {}),
   }),
-  context: ({ deps }) => parConfig.allowPendingRequestReuse ? pendingRequestContext(parStore, deps.transactionStore) : { parStore },
+  context: ({ deps, stores }) => {
+    const store = stores.parStore ?? parStore;
+    return parConfig.allowPendingRequestReuse ? pendingRequestContext(store, deps.transactionStore) : { parStore: store };
+  },
 });

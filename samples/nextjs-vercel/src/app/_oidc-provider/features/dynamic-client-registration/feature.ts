@@ -9,7 +9,7 @@ import {
 
 /**
  * OAuth 2.0 Dynamic Client Registration (RFC 7591): POST
- * /register. The clients it issues are kept in an in-memory store
+ * /register. The clients it issues are kept in the SQL or in-memory store
  * (store.ts) and resolved after the configured clients, so a static
  * registration always wins; the public keys a registration carried (jwks)
  * are handed out by the ClientKeyResolver the same way. Registration
@@ -21,12 +21,14 @@ export const dynamicClientRegistration = defineFeature({
   id: 'dynamic-client-registration',
   // OIDC Discovery 1.0 §3: registration_endpoint.
   discovery: (issuer) => ({ registration_endpoint: `${issuer}/register` }),
-  context: ({ deps, options }) => ({
-    dynamicClientStore,
-    dynamicClientRegistrationConfig: extendDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, options.dynamicClientRegistration),
-    // Dynamically registered clients, and their keys, resolve after the configured clients.
-    clientResolver: withDynamicallyRegisteredClients(deps.clientResolver),
-    tokenClientResolver: withDynamicallyRegisteredClients(deps.tokenClientResolver),
-    clientKeyResolver: withDynamicallyRegisteredClientKeys(deps.clientKeyResolver),
-  }),
+  context: ({ deps, options, stores }) => {
+    const store = stores.dynamicClientStore ?? dynamicClientStore;
+    return {
+      dynamicClientStore: store,
+      dynamicClientRegistrationConfig: extendDynamicClientRegistrationConfig(dynamicClientRegistrationConfig, options.dynamicClientRegistration),
+      clientResolver: withDynamicallyRegisteredClients(deps.clientResolver, store),
+      tokenClientResolver: withDynamicallyRegisteredClients(deps.tokenClientResolver, store),
+      clientKeyResolver: withDynamicallyRegisteredClientKeys(deps.clientKeyResolver, store),
+    };
+  },
 });

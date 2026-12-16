@@ -5,9 +5,8 @@
 -- stores, and what the OP needs beyond that model is marked "Not in the ER
 -- model".
 --
--- The same statements run on SQLite, Cloudflare D1 and PostgreSQL. Dates are
--- epoch seconds in BIGINT columns, because the three share no date type that
--- every driver binds and reads the same way. Booleans are BOOLEAN, and JSON is
+-- Dates are BIGINT epoch seconds, except for columns ending in _ms which
+-- use epoch milliseconds. Booleans are BOOLEAN, and JSON is
 -- TEXT. Codes and tokens are stored as their SHA-256 hash, client secrets as
 -- the hash from hashClientSecret() and passwords as the hash from
 -- hashPassword(), so the database holds no credential that works as it is.
@@ -364,4 +363,24 @@ CREATE TABLE IF NOT EXISTS consent_grants (
   client_id TEXT NOT NULL,
   grant_id  TEXT NOT NULL,
   PRIMARY KEY (subject, client_id, grant_id)
+);
+
+-- RFC 9126. Preserve both dates to the millisecond. Retain a pending request
+-- through the authorization transaction, without extending request_uri validity.
+CREATE TABLE IF NOT EXISTS pushed_authorization_requests (
+  request_uri TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL,
+  params TEXT NOT NULL,
+  created_at_ms BIGINT NOT NULL,
+  expires_at_ms BIGINT NOT NULL,
+  purge_after BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pushed_authorization_requests_purge_idx
+  ON pushed_authorization_requests (purge_after);
+
+-- RFC 7591. Only dynamic registrations count towards maxRegisteredClients.
+-- registration holds ClientRegistration including public keys and a secret hash.
+CREATE TABLE IF NOT EXISTS dynamically_registered_clients (
+  client_id TEXT PRIMARY KEY,
+  registration TEXT NOT NULL
 );

@@ -951,6 +951,7 @@ describe('opTestPlan', () => {
       assert.equal(new Set(automated).size, 48);
       assert.equal(automated[0], 'fapi2-security-profile-final-discovery-end-point-verification');
       assert.equal(automated.includes('fapi2-security-profile-final-happy-flow'), true);
+      assert.equal(automated.includes('fapi2-security-profile-final-ensure-other-scope-order-succeeds'), true);
       assert.equal(automated.includes('fapi2-security-profile-final-ensure-holder-of-key-required'), true);
       assert.equal(automated.includes('fapi2-security-profile-final-ensure-invalid-client-assertions-fail'), true);
       assert.equal(automated.includes('fapi2-security-profile-final-ensure-response-type-token-fails'), true);
@@ -1031,18 +1032,18 @@ describe('opTestPlan', () => {
       assert.notEqual(FAPI2_CLIENT_PUBLIC_JWKS[0].x, FAPI2_CLIENT_PUBLIC_JWKS[1].x);
     });
 
-    it('should give the suite the private key of each client, the DPoP algorithm and the UserInfo endpoint as the resource', () => {
+    it('should give each FAPI client two scopes to reverse, its private key and the DPoP algorithm', () => {
       const { config } = createOpConformanceArtifacts({ plan: 'fapi2' });
 
       assert.deepEqual(config.client, {
         client_id: 'oidf-fapi2-client',
-        scope: 'openid',
+        scope: 'openid profile',
         jwks: { keys: [FAPI2_CLIENT_PRIVATE_JWKS[0]] },
         dpop_signing_alg: 'ES256',
       });
       assert.deepEqual(config.client2, {
         client_id: 'oidf-fapi2-client-2',
-        scope: 'openid',
+        scope: 'openid profile',
         jwks: { keys: [FAPI2_CLIENT_PRIVATE_JWKS[1]] },
         dpop_signing_alg: 'ES256',
       });

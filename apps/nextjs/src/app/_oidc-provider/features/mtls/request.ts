@@ -9,7 +9,7 @@
  * The OP does not terminate TLS: the TLS terminating reverse proxy in front
  * of it hands the certificate of the handshake over, in the Client-Cert
  * header of RFC 9440 as generated. Where the certificate arrives another way
- * (a header of another form, request.cf.tlsClientAuth on Cloudflare Workers),
+ * (for example, in a different header or in request metadata),
  * change this function and readClientCertificate() to read it from there.
  */
 import type { MtlsRequestInput } from './certificate';

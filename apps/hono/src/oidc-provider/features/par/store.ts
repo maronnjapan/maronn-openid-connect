@@ -6,7 +6,7 @@ import type {
 /**
  * in-memory Pushed Authorization Request store (RFC 9126).
  *
- * Replace with a persistent store (Redis, KV, database) in production. The
+ * Set ProviderStores.parStore to share requests across instances. The
  * store must implement save and atomic consume. When allowing revisits,
  * also implement read and keep pending records for the transaction lifetime:
  *

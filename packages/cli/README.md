@@ -670,7 +670,7 @@ pnpm add hono @maronn-openid-connect/core
 エンドポイントごとの動き、設定、クライアントのメタデータ、運用の注意、既存の生成物に足すときの移行、制限は [DPoP（拡張）のガイド](../../docs/library-document/src/content/docs/guides/dpop.md) を参照。
 
 `mtls` を有効にした OP は、`Client-Cert` ヘッダーの値を信じる。クライアントが自分で送った `Client-Cert` ヘッダーを消すか上書きする、信頼できる TLS 終端の後ろに置く（RFC 9440 §4）。クライアントが秘密鍵を持つことの確認、チェーンの検証、失効の確認は、TLS 終端の仕事である（RFC 8705 §6.5）。
-証明書を別の方法で渡す TLS 終端（別の形のヘッダー、Cloudflare Workers の `request.cf.tlsClientAuth` など）を使うときは、`features/mtls/request.ts` の `mtlsRequestOf()` と `features/mtls/certificate.ts` の `readClientCertificate()` を書き換える。
+証明書を別の方法で渡す TLS 終端（別の形のヘッダーやリクエストに付随するメタデータなど）を使うときは、`features/mtls/request.ts` の `mtlsRequestOf()` と `features/mtls/certificate.ts` の `readClientCertificate()` を書き換える。
 
 | ファイル | 内容 |
 |---|---|
@@ -890,6 +890,8 @@ Hono / Express / Fastify の `createApp` / `applyOidc` は、`storage` オプシ
 - **Next.js**：`_oidc-provider/provider.ts` はモジュールを読み込むときに `db/index.ts` の `createDatabase()` で DB を作るが、`--db sql` と `--db kv` の `db/index.ts` は、`db/instance.ts` の `createDatabase()` を最初の読み書きのときに 1 回だけ呼ぶ。`next build` が Route Handler のモジュールを読み込んでも `instance.ts` は呼ばれないので、`instance.ts` がモジュールの読み込み時に接続しない限り、ビルドに DB は要らない。Next.js はモジュールをモジュール層ごとに読み込み、層ごとに `instance.ts` を呼ぶので、接続は `globalThis` に置いて層の間で 1 つにする（生成される `--db kv` の `instance.ts` と、`--db sql` の `instance.ts` にある node:sqlite の例はそうしている）
 
 ### SQL のテーブル（--db sql）
+
+Hono、Express、Fastify、Next.js では、PAR の要求を `pushed_authorization_requests`、動的に登録したクライアントを `dynamically_registered_clients` に保存する。既存の SQL 生成物を更新するときは、更新した `db/schema.sql` で両テーブルとインデックスを作ってからデプロイする。PAR は `DELETE ... RETURNING` で一度だけ消費し、画面の再表示を許可した場合も `request_uri` の有効期限は変わらない。動的登録はプロセス再起動後も件数に含む。独自の `storage` では `parStore` と `dynamicClientStore` を個別に指定できる。省略したストアはプロセス内のメモリを使う。メモリ・KV の既定設定でも、この 2 機能はメモリを使う。
 
 `SqlDatabase` は SQL を実行する口を 2 つ持つだけなので、どのドライバーでも実装できる。
 ORM も生の SQL を実行するメソッドを持っているので、CLI は ORM ごとのコードを生成しない。

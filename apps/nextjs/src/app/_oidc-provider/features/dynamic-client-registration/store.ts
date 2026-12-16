@@ -1,44 +1,15 @@
 import type { ClientKeyResolver, ClientKeysByPurpose, ClientResolver, JwkSet, TokenClientResolver } from '@maronn-openid-connect/core';
+import type { DynamicallyRegisteredClientStore } from '../../store';
 import type { DynamicallyRegisteredClient } from './registered-client';
 import type { ClientRegistration, RegisteredClient } from '../../config';
 
-/**
- * store contract for dynamically registered clients (RFC 7591).
- *
- * - get(clientId): return the registration, or undefined when unknown.
- * - save(registration): persist it under registration.clientId. The record is
- *   a ClientRegistration as registerClient() of db/ takes it: the client and
- *   its public keys by purpose (keys), the client_secret as its hash.
- * - count(): how many dynamic registrations exist, for the
- *   maxRegisteredClients inventory cap (RFC 7591 §5 DoS consideration).
- * - delete(clientId): remove one registration — the register endpoint
- *   withdraws its own save when concurrent requests overshot the cap.
- */
-export interface DynamicallyRegisteredClientStore {
-  get(clientId: string): Promise<ClientRegistration | undefined>;
-  /**
-   * 新しい登録をストアに保存する。
-   *
-   * 登録には、クライアント、用途ごとの公開鍵、`client_secret` のハッシュが含まれる。
-   */
-  save(registration: ClientRegistration): Promise<void>;
-  /**
-   * 動的に登録されたクライアントの数を返す。
-   *
-   * `maxRegisteredClients` の上限と比べる登録数である。
-   */
-  count(): Promise<number>;
-  delete(clientId: string): Promise<void>;
-}
+export type { DynamicallyRegisteredClientStore } from '../../store';
 
 /**
  * in-memory store for dynamically registered clients (RFC 7591).
  *
- * Dynamic registrations live only in this process: they survive neither a
- * restart nor a second instance (the statically registered clients do), so a
- * long-running deployment needs a persistent implementation of the contract
- * above. There is no expiry: RFC 7592 (deregistration) is not implemented, so
- * the inventory cap and a restart are the only ways a registration goes away.
+ * This fallback keeps registrations for the lifetime of this process.
+ * Set ProviderStores.dynamicClientStore to share registrations across instances.
  */
 export class InMemoryDynamicallyRegisteredClientStore
   implements DynamicallyRegisteredClientStore
@@ -147,7 +118,7 @@ function keysByPurpose(jwks: JwkSet, purposes: readonly string[]): ClientKeysByP
  */
 export function withDynamicallyRegisteredClients<
   Resolver extends ClientResolver | TokenClientResolver,
->(base: Resolver): Resolver {
+>(base: Resolver, store = dynamicClientStore): Resolver {
   return {
     ...base,
     async findClient(clientId: string): Promise<RegisteredClient | null> {
@@ -155,7 +126,7 @@ export function withDynamicallyRegisteredClients<
       if (registered) {
         return registered;
       }
-      const registration = await dynamicClientStore.get(clientId);
+      const registration = await store.get(clientId);
       if (!registration) {
         return null;
       }
@@ -178,7 +149,7 @@ export function withDynamicallyRegisteredClients<
  * そのリゾルバは、この機能が広げた `clientResolver` でクライアントを探すので、動的に登録したものも同じ扱いになる。
  *
  */
-export function withDynamicallyRegisteredClientKeys(base: ClientKeyResolver): ClientKeyResolver {
+export function withDynamicallyRegisteredClientKeys(base: ClientKeyResolver, store = dynamicClientStore): ClientKeyResolver {
   return {
     ...base,
     async findClientKeys(clientId, purpose, hint): Promise<JwkSet> {
@@ -186,7 +157,7 @@ export function withDynamicallyRegisteredClientKeys(base: ClientKeyResolver): Cl
       if (registered.keys.length > 0) {
         return registered;
       }
-      const registration = await dynamicClientStore.get(clientId);
+      const registration = await store.get(clientId);
       return { keys: [...(registration?.keys?.[purpose]?.keys ?? [])] };
     },
   };

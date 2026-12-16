@@ -14,7 +14,7 @@
  *    (invalid_grant) when it changed no row. A SELECT followed by an UPDATE
  *    lets two concurrent requests both see an unused code and both receive
  *    tokens (OAuth 2.1 §4.1.2).
- * 3. consume never deletes the row. A used code or a rotated refresh token has
+ * 3. For codes and tokens, consume never deletes the row. A used code or a rotated refresh token has
  *    to stay readable, so a replay is detected and the grant's tokens revoked.
  * 4. get never returns an expired row, and does return used ones.
  * 5. revokeByGrantId also removes the rotated (used) refresh tokens of the grant.
@@ -31,6 +31,7 @@
  *    refresh token that has no column of its own is kept in a payload column
  *    (JSON) and comes back from get, members the ProviderStores types do not
  *    declare included, such as cnf (see store.ts).
+ * 10. parStore.consume reads and deletes a pushed request in one statement.
  */
 import {
   TokenError,
@@ -50,13 +51,17 @@ import type {
   AuthorizationCodeStorage,
   BrowserSessionStorage,
   ConsentStorage,
+  DynamicallyRegisteredClientStore,
   ProviderStores,
+  PushedAuthorizationRecord,
+  PushedAuthorizationRequestStore,
   RefreshTokenStorage,
   TransactionStorage,
   UpstreamLoginStorage,
   ClientAssertionJtiStorage,
   UserStorage,
 } from '../../store.js';
+import type { ClientRegistration } from '../../config.js';
 import type { SqlDatabase } from './database.js';
 import { verifyPassword } from './users.js';
 
@@ -69,7 +74,7 @@ const IN_PROGRESS = "('requested', 'upstream_pending', 'authenticated')";
 /**
  * SQL のテーブルに読み書きする OP のストアを返す。
  *
- * 返すのは、トランザクション、認可コード、アクセストークン、リフレッシュトークン、ログインの結果、ブラウザのセッションとそこでログインしたクライアント、同意、ユーザー、外部の ID プロバイダでのログイン、使用済みのクライアントアサーションの `jti` のストアである。
+ * 返すのは、トランザクション、認可コード、アクセストークン、リフレッシュトークン、ログインの結果、ブラウザのセッションとそこでログインしたクライアント、同意、ユーザー、外部の ID プロバイダでのログイン、使用済みのクライアントアサーションの `jti`、PAR の要求、動的に登録したクライアントのストアである。
  * テーブルは `schema.sql` で定義したもので、SQL 文はすべて `db` で実行する。
  * 認可コードとトークンは、値そのものではなく SHA-256 のハッシュ（`hashKey()`）で保存し、そのハッシュで探す。
  *
@@ -671,7 +676,73 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
     },
   };
 
+  const parStore: PushedAuthorizationRequestStore = {
+    async save(record) {
+      await db.run({
+        sql: 'DELETE FROM pushed_authorization_requests WHERE purge_after <= ?',
+        params: [nowSeconds()],
+      });
+      // Keep a pending login or consent for the transaction's ten minutes.
+      const purgeAfter = Math.ceil(record.expiresAt.getTime() / 1000) + 600;
+      await db.run({
+        sql: `INSERT INTO pushed_authorization_requests
+                (request_uri, client_id, params, created_at_ms, expires_at_ms, purge_after)
+              VALUES (?, ?, ?, ?, ?, ?)`,
+        params: [record.requestUri, record.clientId, JSON.stringify(record.params),
+          record.createdAt.getTime(), record.expiresAt.getTime(), purgeAfter],
+      });
+    },
+    async read(requestUri) {
+      const [row] = await db.all<PushedRequestRow>({
+        sql: `SELECT request_uri, client_id, params, created_at_ms, expires_at_ms
+              FROM pushed_authorization_requests WHERE request_uri = ?`,
+        params: [requestUri],
+      });
+      return pushedRequestOf(row);
+    },
+    async consume(requestUri) {
+      const [row] = await db.all<PushedRequestRow>({
+        sql: `DELETE FROM pushed_authorization_requests WHERE request_uri = ?
+              RETURNING request_uri, client_id, params, created_at_ms, expires_at_ms`,
+        params: [requestUri],
+      });
+      return pushedRequestOf(row);
+    },
+  };
+
+  const dynamicClientStore: DynamicallyRegisteredClientStore = {
+    async save(registration) {
+      if (registration.clientSecret !== undefined) throw new Error('Store only hashed client secrets');
+      await db.run({
+        sql: 'INSERT INTO dynamically_registered_clients (client_id, registration) VALUES (?, ?)',
+        params: [registration.clientId, JSON.stringify(registration)],
+      });
+    },
+    async get(clientId) {
+      const [row] = await db.all<{ registration: string }>({
+        sql: 'SELECT registration FROM dynamically_registered_clients WHERE client_id = ?',
+        params: [clientId],
+      });
+      return row ? JSON.parse(row.registration) as ClientRegistration : undefined;
+    },
+    async count() {
+      const [row] = await db.all<{ total: number | string }>({
+        sql: 'SELECT COUNT(*) AS total FROM dynamically_registered_clients',
+        params: [],
+      });
+      return Number(row?.total ?? 0);
+    },
+    async delete(clientId) {
+      await db.run({
+        sql: 'DELETE FROM dynamically_registered_clients WHERE client_id = ?',
+        params: [clientId],
+      });
+    },
+  };
+
   return {
+    parStore,
+    dynamicClientStore,
     transactionStore,
     authCodeStore,
     accessTokenStore,
@@ -873,4 +944,24 @@ async function hashKey(value: string): Promise<string> {
   let binary = '';
   for (const byte of new Uint8Array(digest)) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+interface PushedRequestRow {
+  request_uri: string;
+  client_id: string;
+  params: string;
+  created_at_ms: number | string;
+  expires_at_ms: number | string;
+}
+
+/** PAR の保存行から認可リクエストと受け付けた時刻、有効期限を復元する。 */
+function pushedRequestOf(row: PushedRequestRow | undefined): PushedAuthorizationRecord | null {
+  if (!row) return null;
+  return {
+    requestUri: row.request_uri,
+    clientId: row.client_id,
+    params: JSON.parse(row.params) as Record<string, string>,
+    createdAt: new Date(Number(row.created_at_ms)),
+    expiresAt: new Date(Number(row.expires_at_ms)),
+  };
 }

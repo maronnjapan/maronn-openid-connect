@@ -1287,7 +1287,8 @@ function createSuiteClient({ clientId, clientSecret, signingKey }) {
     // algorithm named here (GenerateDpopKey of the conformance suite).
     return {
       client_id: clientId,
-      scope: 'openid',
+      // ReverseScopeOrderInAuthorizationEndpointRequest needs two distinct scopes.
+      scope: 'openid profile',
       jwks: { keys: [FAPI2_CLIENT_PRIVATE_JWKS[signingKey]] },
       dpop_signing_alg: FAPI2_CLIENT_SIGNING_ALG,
     };

@@ -283,6 +283,9 @@ Suite は、この秘密鍵でクライアントアサーションに署名し�
 鍵はローカルと CI の Docker の実行だけに使う使い捨てのもので、本番の秘密情報ではありません。
 `resource.resourceUrl` は UserInfo エンドポイントです。
 
+FAPI 2.0 の試験用クライアント 2 件には `scope` を `openid profile` と設定します。
+`fapi2-security-profile-final-ensure-other-scope-order-succeeds` では、Suite が 2 つのスコープの順番を入れ替えて認可を要求します。
+
 クライアントに `dpop_bound_access_tokens` は登録しません。
 クライアントごとの登録ではなく、OP の設定（`requireSenderConstrainedAccessTokens`）が束縛の無いトークンリクエストを拒否することを、この実行で確かめるためです。
 `fapi2-security-profile-final-ensure-holder-of-key-required` は、DPoP proof の無いトークンリクエストへのエラーとして、400 の `invalid_request`、`invalid_grant`、`invalid_dpop_proof` を受け付けます（Suite の `CheckTokenEndpointReturnedInvalidRequestGrantOrDPopProofError`）。
@@ -897,9 +900,8 @@ WARNING は `CheckForUnexpectedClaimsInIdToken` の1つだけで、Suite が知�
 `run-test-plan.py` は、これを `expected-failures.json` に書いた予期した WARNING として扱った（[ID Token の `sid`](#id-token-の-sid)）。
 
 FAILED の module では、`scope` の値の並びを逆にする Suite の手順（`ReverseScopeOrderInAuthorizationEndpointRequest`）が、OP に要求を送る前に失敗した。
-この module は2つ以上の scope を求めるが、`create-op-config.mjs` が Suite のクライアントに設定する `scope` は `openid` だけだからである。
-OP の振る舞いによる失敗ではなく、この設定はログアウトのプランを足す前からある。
-この FAILED があるので、`run-test-plan.py` は0以外で終わる。
+このときの設定では、必要なスコープが 2 つ以上あるのに、Suite のクライアントには `openid` だけを渡していた。
+そのため `run-test-plan.py` は 0 以外で終了した。現在は FAPI 2.0 の試験設定で `openid` と `profile` を渡す。
 
 2026-12-06 には、main と同じコードの OP に、別の構成でこのプランを1回実行している（private_key_jwt + DPoP、53個の module のうち43個が PASSED）。
 そのときに OP の振る舞いで失敗したのは `fapi2-security-profile-final-ensure-invalid-client-assertions-fail` だけで、`requireIssuerAsClientAssertionAudience` がその失敗に対応する。

@@ -1,5 +1,11 @@
 # @maronn-openid-connect/cli
 
+## 0.23.0
+
+### Minor Changes
+
+- 38f9e5c: SQL を選ぶと、PAR の要求を `pushed_authorization_requests`、動的に登録したクライアントを `dynamically_registered_clients` に保存します。既存のデータベースには `db/schema.sql` で両テーブルとインデックスを作成してください。
+
 ## 0.22.0
 
 ### Minor Changes

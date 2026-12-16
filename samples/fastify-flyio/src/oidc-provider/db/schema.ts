@@ -370,4 +370,14 @@ CREATE TABLE IF NOT EXISTS consent_grants (
   grant_id  TEXT NOT NULL,
   PRIMARY KEY (subject, client_id, grant_id)
 );
+
+-- Optional features share this store. purge_after is a Unix timestamp in seconds.
+CREATE TABLE IF NOT EXISTS feature_records (
+  feature TEXT NOT NULL,
+  id TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  purge_after BIGINT,
+  PRIMARY KEY (feature, id)
+);
+CREATE INDEX IF NOT EXISTS feature_records_purge_idx ON feature_records (feature, purge_after);
 `;

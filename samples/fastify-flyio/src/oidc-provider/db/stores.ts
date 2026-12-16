@@ -672,6 +672,41 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
   };
 
   return {
+    featureRecords: {
+      async insert(feature, id, payload, purgeAfter) {
+        if (purgeAfter !== undefined) {
+          await db.run({
+            sql: 'DELETE FROM feature_records WHERE feature = ? AND purge_after <= ?',
+            params: [feature, nowSeconds()],
+          });
+        }
+        await db.run({
+          sql: 'INSERT INTO feature_records (feature, id, payload, purge_after) VALUES (?, ?, ?, ?)',
+          params: [feature, id, payload, purgeAfter ?? null],
+        });
+      },
+      async read(feature, id) {
+        const [row] = await db.all<{ payload: string }>({
+          sql: 'SELECT payload FROM feature_records WHERE feature = ? AND id = ?',
+          params: [feature, id],
+        });
+        return row?.payload;
+      },
+      async take(feature, id) {
+        const [row] = await db.all<{ payload: string }>({
+          sql: 'DELETE FROM feature_records WHERE feature = ? AND id = ? RETURNING payload',
+          params: [feature, id],
+        });
+        return row?.payload;
+      },
+      async count(feature) {
+        const [row] = await db.all<{ total: number | string }>({
+          sql: 'SELECT COUNT(*) AS total FROM feature_records WHERE feature = ?',
+          params: [feature],
+        });
+        return Number(row?.total ?? 0);
+      },
+    },
     transactionStore,
     authCodeStore,
     accessTokenStore,

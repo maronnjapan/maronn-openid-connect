@@ -1,4 +1,5 @@
 import type { ClientKeyResolver, ClientKeysByPurpose, ClientResolver, JwkSet, TokenClientResolver } from '@maronn-openid-connect/core';
+import type { FeatureRecords } from '../../store';
 import type { DynamicallyRegisteredClient } from './registered-client';
 import type { ClientRegistration, RegisteredClient } from '../../config';
 
@@ -147,7 +148,7 @@ function keysByPurpose(jwks: JwkSet, purposes: readonly string[]): ClientKeysByP
  */
 export function withDynamicallyRegisteredClients<
   Resolver extends ClientResolver | TokenClientResolver,
->(base: Resolver): Resolver {
+>(base: Resolver, store = dynamicClientStore): Resolver {
   return {
     ...base,
     async findClient(clientId: string): Promise<RegisteredClient | null> {
@@ -155,7 +156,7 @@ export function withDynamicallyRegisteredClients<
       if (registered) {
         return registered;
       }
-      const registration = await dynamicClientStore.get(clientId);
+      const registration = await store.get(clientId);
       if (!registration) {
         return null;
       }
@@ -178,7 +179,7 @@ export function withDynamicallyRegisteredClients<
  * そのリゾルバは、この機能が広げた `clientResolver` でクライアントを探すので、動的に登録したものも同じ扱いになる。
  *
  */
-export function withDynamicallyRegisteredClientKeys(base: ClientKeyResolver): ClientKeyResolver {
+export function withDynamicallyRegisteredClientKeys(base: ClientKeyResolver, store = dynamicClientStore): ClientKeyResolver {
   return {
     ...base,
     async findClientKeys(clientId, purpose, hint): Promise<JwkSet> {
@@ -186,8 +187,32 @@ export function withDynamicallyRegisteredClientKeys(base: ClientKeyResolver): Cl
       if (registered.keys.length > 0) {
         return registered;
       }
-      const registration = await dynamicClientStore.get(clientId);
+      const registration = await store.get(clientId);
       return { keys: [...(registration?.keys?.[purpose]?.keys ?? [])] };
+    },
+  };
+}
+
+/**
+ * 動的登録の読み書きと件数の取得を同じ永続ストアで行う。
+ *
+ * 公開鍵を用途ごとに保存し、静的クライアントと同じくシークレットはハッシュだけを残す。
+ *
+ * @spec RFC 7591 §3.2
+ */
+export function persistentClientStore(records: FeatureRecords): DynamicallyRegisteredClientStore {
+  return {
+    async save(registration) {
+      if (registration.clientSecret !== undefined) throw new Error('Store only hashed client secrets');
+      await records.insert('dcr', registration.clientId, JSON.stringify(registration));
+    },
+    async get(id) {
+      const payload = await records.read('dcr', id);
+      return payload === undefined ? undefined : JSON.parse(payload) as ClientRegistration;
+    },
+    count: () => records.count('dcr'),
+    async delete(id) {
+      await records.take('dcr', id);
     },
   };
 }

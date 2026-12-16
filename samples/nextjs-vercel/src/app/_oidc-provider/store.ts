@@ -305,6 +305,8 @@ export interface ClientAssertionJtiStorage {
 }
 
 export interface ProviderStores {
+  /** Durable JSON records for optional features. A missing store selects their in-memory defaults. */
+  featureRecords?: FeatureRecords;
   transactionStore: TransactionStorage;
   authCodeStore: AuthorizationCodeStorage;
   accessTokenStore: AccessTokenStorage;
@@ -315,4 +317,12 @@ export interface ProviderStores {
   userStore: UserStorage;
   upstreamLoginStore: UpstreamLoginStorage;
   clientAssertionJtiStore: ClientAssertionJtiStorage;
+}
+
+/** Feature-scoped records. A take must read and delete in one operation. */
+export interface FeatureRecords {
+  insert(feature: string, id: string, payload: string, purgeAfter?: number): Promise<void>;
+  read(feature: string, id: string): Promise<string | undefined>;
+  take(feature: string, id: string): Promise<string | undefined>;
+  count(feature: string): Promise<number>;
 }

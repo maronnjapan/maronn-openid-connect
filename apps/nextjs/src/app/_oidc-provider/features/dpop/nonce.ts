@@ -71,7 +71,7 @@ export async function dpopNonceKeyOf(secret: string | undefined): Promise<Crypto
     return shared('dpopNonceKey', () => importDpopNonceKey(crypto.getRandomValues(new Uint8Array(MIN_DPOP_NONCE_SECRET_BYTES))));
   }
   if (configuredDpopNonceKey?.secret !== secret) {
-    const bytes = Uint8Array.from(new TextEncoder().encode(secret));
+    const bytes = new TextEncoder().encode(secret);
     if (bytes.length < MIN_DPOP_NONCE_SECRET_BYTES) {
       throw new Error('The secret of the DPoP nonces must be at least 32 bytes long');
     }

@@ -33,7 +33,7 @@ export function endSessionQueryRequestOf(request: Request): EndSessionRequestInp
  */
 export async function endSessionFormRequestOf(request: Request): Promise<EndSessionRequestInput> {
   const form = await request.formData().catch(() => null);
-  const lastValues = new Map<string, string | File>();
+  const lastValues = new Map<string, FormDataEntryValue>();
   for (const [name, value] of form?.entries() ?? []) {
     lastValues.set(name, value);
   }

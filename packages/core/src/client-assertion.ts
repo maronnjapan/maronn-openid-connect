@@ -39,8 +39,14 @@ export const CLIENT_ASSERTION_TYPE_JWT_BEARER = 'urn:ietf:params:oauth:client-as
  */
 export const SUPPORTED_CLIENT_ASSERTION_SIGNING_ALGS = ['RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'ES512'] as const;
 
-/** クライアントアサーションの時刻（`exp`、`iat`、`nbf`）に許す時計のずれ（秒）の既定値。 */
-export const DEFAULT_CLIENT_ASSERTION_LEEWAY_SECONDS = 60;
+/**
+ * クライアントアサーションの時刻（`exp`、`iat`、`nbf`）に許す時計のずれ（秒）の既定値。
+ *
+ * FAPI 2.0 Security Profile §5.3.2.1 は、10 秒先までの `iat` と `nbf` を受け付け、60 秒より先を拒否するよう求める。
+ * 60 秒ちょうどにすると、拒否すべき 60 秒より少し先のアサーションが、通信の遅れと時計のずれだけで受け付けられてしまう。
+ * 同じ節の NOTE 3 が、時計のずれを解消するのに要ると挙げる 30 秒を既定にする。
+ */
+export const DEFAULT_CLIENT_ASSERTION_LEEWAY_SECONDS = 30;
 
 /** {@link decodeClientAssertion} が分解したクライアントアサーション。署名はまだ検証していない。 */
 export interface DecodedClientAssertion {

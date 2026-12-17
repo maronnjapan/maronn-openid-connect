@@ -1,5 +1,12 @@
 # @maronn-openid-connect/google-login
 
+## 0.0.16
+
+### Patch Changes
+
+- c21fa99: peer dependency の `@maronn-openid-connect/core` の下限を 0.14.1 に上げた。
+  次に出す core 0.14.1 だけを相手にビルドとテストをしているため。
+
 ## 0.0.15
 
 ### Patch Changes

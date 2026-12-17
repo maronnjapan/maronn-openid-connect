@@ -1021,6 +1021,8 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   const requestCase = endpoint !== undefined && scenarios.length > 0 ? (
     <RequestCase
       scenarios={scenarios}
+      features={data.features}
+      enabled={enabled}
       selected={scenario}
       result={result}
       unrunnable={live ? undefined : '地図の OP は Hono の OP なので、Next.js のケースは地図では動かしません（期待する応答とパスは tests で読めます）。'}

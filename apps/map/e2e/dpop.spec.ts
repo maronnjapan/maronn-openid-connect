@@ -12,7 +12,7 @@ import { caseSelect, formValue, mismatchWarning, openFlow, replayLine, requestPa
 test.describe('the DPoP flows', () => {
   test('should exchange the prepared code with the DPoP proof the case signed, and replay the exchange to the token response', async ({ page }) => {
     await openFlow(page, 'token');
-    await caseSelect(page).selectOption({ label: 'DPoP proof を添えて認可コードを交換する' });
+    await caseSelect(page).selectOption({ label: 'DPoP proof を添えて認可コードを交換する → 200' });
     await expect(formValue(page, 'dpop')).toHaveValue(/^eyJ/);
 
     await runButton(page).click();
@@ -24,7 +24,7 @@ test.describe('the DPoP flows', () => {
 
   test('should present the token bound to the key at UserInfo without a proof, and replay it to the failure of the DPoP reading', async ({ page }) => {
     await openFlow(page, 'userinfo');
-    await caseSelect(page).selectOption({ label: 'DPoP スキームで proof を付けずに提示する' });
+    await caseSelect(page).selectOption({ label: 'DPoP スキームで proof を付けずに提示する → 401 invalid_dpop_proof' });
     await expect(formValue(page, 'authorization')).toHaveValue(/^DPoP /);
 
     await runButton(page).click();

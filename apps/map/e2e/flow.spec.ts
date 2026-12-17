@@ -14,7 +14,7 @@ import { caseSelect, flowNode, formValue, lookInside, mismatchWarning, openFlow,
 test.describe('the flow goes where the reader asks', () => {
   test('should go into a call from the scene and from a card of the chart, and look into a call the request does not make', async ({ page }) => {
     await openFlow(page, 'token');
-    await caseSelect(page).selectOption({ label: 'サービス自身のアクセストークンを取得する' });
+    await caseSelect(page).selectOption({ label: 'サービス自身のアクセストークンを取得する → 200' });
     await expect(previewReplayLine(page)).toBeVisible();
     await expect(shownFrames(page)).not.toContainText('()');
 
@@ -71,7 +71,7 @@ test.describe('the flow goes where the reader asks', () => {
 
   test('should play an edited token sent from where it parts from the prepared one, though both answer 200, and say the body that differs above the chart', async ({ page }) => {
     await openFlow(page, 'introspection');
-    await caseSelect(page).selectOption({ label: '有効なアクセストークンを確認する' });
+    await caseSelect(page).selectOption({ label: '有効なアクセストークンを確認する → 200' });
     await expect(formValue(page, 'token')).toHaveValue(/^ey/);
     await expect(previewReplayLine(page)).toBeVisible();
 

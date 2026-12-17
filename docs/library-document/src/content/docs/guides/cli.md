@@ -637,7 +637,7 @@ OP はアサーションを次の順に検証し、どれかに失敗すると `
 
 - 署名の alg は RS256 / RS384 / RS512 / ES256 / ES384 / ES512 のどれかで、`none` と HS 系は受け付けない。クライアントが `tokenEndpointAuthSigningAlg` を登録していれば、その alg だけを受け付ける
 - `iss` と `sub` がどちらも client_id で、`aud` に、そのエンドポイントの URL（`https://op.example.com/token` など）か issuer を含む
-- `exp` が過ぎておらず、`nbf` と `iat` が未来でない（それぞれ 60 秒の時計のずれを許す）
+- `exp` が過ぎておらず、`nbf` と `iat` が未来でない（それぞれ 30 秒の時計のずれを許す）
 - `jti` がある。同じクライアントの同じ `jti` は、アサーションの期限まで 2 回目を拒否する（`--db sql` は `client_assertion_jtis`、`--db kv` は `client_assertion_jti:<hash>` のキー、`--db` 無しはメモリに持つ）
 - 署名を、クライアントが `private_key_jwt` の用途で登録した鍵か、`jwks_uri` の鍵で検証できる。ヘッダーの `kid` があれば、その kid の鍵だけを使う
 

@@ -271,8 +271,28 @@ describe('validateClientAssertionClaims', () => {
   it('should return the jti and the end of the replay window (exp plus leeway)', () => {
     expect(validateClientAssertionClaims(CLAIMS, { clientId: CLIENT_ID, audiences: [TOKEN_ENDPOINT, ISSUER], now: NOW })).toEqual({
       jti: 'jti-1',
-      replayWindowEndsAt: NOW + 120,
+      replayWindowEndsAt: NOW + 90,
     });
+  });
+
+  // FAPI 2.0 Security Profile §5.3.2.1: accept iat/nbf up to 10 seconds in the future.
+  it('should accept an iat and nbf 10 seconds in the future by default', () => {
+    const claims = { ...CLAIMS, iat: NOW + 10, nbf: NOW + 10 };
+
+    expect(validateClientAssertionClaims(claims, { clientId: CLIENT_ID, audiences: [TOKEN_ENDPOINT, ISSUER], now: NOW })).toEqual({
+      jti: 'jti-1',
+      replayWindowEndsAt: NOW + 90,
+    });
+  });
+
+  // FAPI 2.0 Security Profile §5.3.2.1: reject iat/nbf more than 60 seconds in the future,
+  // with room for the network delay between the client and the authorization server.
+  it('should reject an iat 31 seconds in the future by default', () => {
+    const claims = { ...CLAIMS, iat: NOW + 31, nbf: NOW + 31 };
+
+    expect(() => validateClientAssertionClaims(claims, { clientId: CLIENT_ID, audiences: [TOKEN_ENDPOINT, ISSUER], now: NOW })).toThrowError(
+      expect.objectContaining({ error: 'invalid_client', errorDescription: 'client_assertion iat is in the future' }),
+    );
   });
 
   it('should use the given leeway', () => {

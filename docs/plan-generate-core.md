@@ -4,7 +4,7 @@
 
 `@maronn-openid-connect/core` を npm で配るのをやめ、`maronn-oidc generate` が出力するコードに core を含めるための作業手順です。
 読むと、core の提供をやめると何を直す必要があるか、どの順でどのファイルを変えるかが分かります。
-この手順は、まだ実装していません。
+PR 1 を実装しました。PR 2 から PR 4 は、まだ実装していません。
 
 ## 判断してほしいこと
 
@@ -141,7 +141,10 @@ PR 3 と PR 4 は、同じ Version Packages PR でリリースします。
 ### 始める前に：台帳の記録を作る
 
 `skills/ledger/SKILL.md` に従い、対応の記録を 1 つ作り、下の PR ごとに実装方針の記録を置きます。
-「判断してほしいこと」に書いた、人が決めた 3 つは、利用者の互換性に影響するので `needs-choice` のケースにします。
+対応の名前は `generate-core` です（`apps/ledger/src/content/docs/generate-core/`）。
+人が決めたことは、対応の記録の合意として、`pnpm ledger:agree generate-core` で記録しました。
+ケースにはしていません。
+ケースは OP の振る舞いを一つ決めた検討事項で、根拠の条文を引く記録ですが、人が決めたことは OP の振る舞いではなく、引く条文も無いためです。
 合意は、人が会話で言ったことだけを `pnpm ledger:agree` で記録します。
 
 ### PR 1：core のソースを、写しても型検査が通る形にする
@@ -149,10 +152,15 @@ PR 3 と PR 4 は、同じ Version Packages PR でリリースします。
 利用者に見える変更はありません。
 
 1. `packages/core/src/crypto-utils.ts` と `packages/core/src/signing-key.ts` から `import type { webcrypto } from 'node:crypto'` を消し、`webcrypto.<型>` をグローバルの型に替える。
-2. `packages/core/tsconfig.json` の設定でグローバルの型が見つからないときは、`lib` に足す型を決める。足した型で Web 標準でない API を使えてしまわないかを確かめる。
-3. `packages/core/src` のテスト以外のファイルが相対 import だけを持つことを、lint で検査する（`.github/scripts/` に足し、`pnpm run lint` に入れる）。写した core が、生成物の中だけで閉じるようにするためである。
+2. `packages/core/tsconfig.json` の `lib` に DOM を足し、`types` から Node の型を外す（実装した形）。
+   - グローバルの `JsonWebKey` などは DOM にあり、Node の型には無い。WebWorker には `EcKeyAlgorithm` と `RsaHashedKeyAlgorithm` が無く、型検査が通らなかった。
+   - DOM で増えるのは Web 標準の API の型だけである。`document` のようにブラウザにしか無い API を core が使うと、edge-runtime で走る core のテストが落ちる。
+   - Node の型を外すと、core が Node の API（`Buffer` など）を使ったときに、core の型検査で落ちる。外した後も core の型検査は通った。
+3. `packages/experimental/tsconfig.json` の `lib` にも DOM を足す（実装で足した手順）。core の型宣言の `JsonWebKey` などが experimental で解決されないと、それらを引数に取る core の関数に何を渡しても型検査が通ってしまうためである。PR 2 の後も、experimental に写した core の関数がグローバルの型を使う。
+4. `packages/core/src` のテスト以外のファイルが、写される core のファイルだけを相対パスで import することを、lint で検査する（`.github/scripts/lint-core-imports.mjs`。`pnpm run lint` で走る）。写した core が、生成物の中だけで閉じるようにするためである。`/// <reference ...>` も検査する。
+5. `apps/map/changes/core-source-types.md` に、型だけを替えた関数の説明と、テストを変えない理由を書く（実装で足した手順）。地図は、引数と戻り値の型や `as` の型を変えた関数も変えた関数として数え、エンドポイントに届く 6 個に説明を求めた。
 
-確かめ方：`pnpm --filter @maronn-openid-connect/core test`、`pnpm run typecheck`、`pnpm run lint`。
+確かめ方：`pnpm --filter @maronn-openid-connect/core test`、`pnpm run typecheck`、`pnpm run lint`、`pnpm run test:map-job`。`tsc` が出力する core の JavaScript は、変える前とバイト単位で同じになる。
 
 ### PR 2：experimental と google-login が core を使わないようにする
 

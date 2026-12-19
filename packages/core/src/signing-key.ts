@@ -1,9 +1,8 @@
-import type { webcrypto } from 'node:crypto';
 import { getJwaAlgorithm, rsaModulusBitLength } from './crypto-utils.js';
 
 export interface SigningKey {
   privateKey: CryptoKey;
-  publicJwk: webcrypto.JsonWebKey;
+  publicJwk: JsonWebKey;
   keyId: string;
 }
 

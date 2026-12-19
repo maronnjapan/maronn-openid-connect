@@ -16,6 +16,12 @@
  * Test files (`*.test.ts`, `test-helpers.ts`) are not copied and are not
  * checked.
  *
+ * experimental and google-login are published on npm without core, so they do
+ * not use it: a file of packages/experimental/src or packages/google-login/src,
+ * the tests included, names neither the package @maronn-openid-connect/core
+ * nor a path into packages/core (`core-dependency`). experimental holds the
+ * copies of the functions of core it uses (packages/experimental/src/internal/).
+ *
  * Usage: node .github/scripts/lint-core-imports.mjs (pnpm run lint)
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -30,6 +36,17 @@ const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '
 
 /** The sources of core, which are copied into the generated code. */
 export const CORE_ROOT = 'packages/core/src';
+
+/** The name of the package of core. */
+export const CORE_PACKAGE = '@maronn-openid-connect/core';
+
+/** The sources of the packages that do not use core. */
+export const CORE_FREE_ROOTS = ['packages/experimental/src', 'packages/google-login/src'];
+
+/** Whether a path is in the sources of a package that does not use core. */
+function isCoreFree(path) {
+  return CORE_FREE_ROOTS.some((root) => path.startsWith(`${root}/`));
+}
 
 /** Whether a path is a test file or a test fixture, which is not copied. */
 export function isTestFile(path) {
@@ -83,15 +100,30 @@ export function coreTargetOf(path, specifier, copied) {
 }
 
 /**
- * The violations of the files of core ({ path, source }, with repository
- * paths), parsed together in one compiler snapshot. Every file of core is
- * passed, so that the files a relative import may name are known; the tests
- * are not checked and may not be named.
+ * Whether a module specifier of a file names core: the package of core, a
+ * subpath of it, or a relative path into packages/core.
+ */
+export function namesCore(path, specifier) {
+  if (specifier === CORE_PACKAGE || specifier.startsWith(`${CORE_PACKAGE}/`)) return true;
+  if (!specifier.startsWith('./') && !specifier.startsWith('../')) return false;
+  const target = posix.normalize(posix.join(posix.dirname(path), specifier));
+  return target === 'packages/core' || target.startsWith('packages/core/');
+}
+
+/**
+ * The violations of the files of core and of the packages that do not use
+ * core ({ path, source }, with repository paths), parsed together in one
+ * compiler snapshot. Every file of core is passed, so that the files a
+ * relative import may name are known; the tests of core are not checked and
+ * may not be named. The tests of the packages that do not use core are
+ * checked.
  */
 export function lintSources(sources, repositoryRoot = REPOSITORY_ROOT) {
-  const inputs = sources.filter(({ path }) => path.startsWith(`${CORE_ROOT}/`) && isSource(path) && !isTestFile(path));
+  const coreInputs = sources.filter(({ path }) => path.startsWith(`${CORE_ROOT}/`) && isSource(path) && !isTestFile(path));
+  const coreFreeInputs = sources.filter(({ path }) => isCoreFree(path) && isSource(path));
+  const inputs = [...coreInputs, ...coreFreeInputs];
   if (inputs.length === 0) return [];
-  const copied = new Set(inputs.map(({ path }) => path));
+  const copied = new Set(coreInputs.map(({ path }) => path));
   const configPath = join(repositoryRoot, '.github', 'scripts', 'tsconfig.core-imports.json');
   const files = new Map(inputs.map(({ path, source }) => [resolve(repositoryRoot, path), source]));
   const virtual = new Map(files);
@@ -111,10 +143,25 @@ export function lintSources(sources, repositoryRoot = REPOSITORY_ROOT) {
     const project = snapshot.getProject(configPath);
     if (project === undefined) throw new Error('The core import lint could not open its virtual TypeScript project');
     const violations = [];
-    for (const { path, source } of inputs) {
+    const parse = (path) => {
       const file = project.program.getSourceFile(resolve(repositoryRoot, path));
       if (file === undefined) throw new Error(`The core import lint could not parse ${path}`);
-      const lineOf = (node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+      return { file, lineOf: (node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1 };
+    };
+    for (const { path } of coreFreeInputs) {
+      const { file, lineOf } = parse(path);
+      for (const { node, specifier } of moduleSpecifiersOf(file)) {
+        if (!namesCore(path, specifier)) continue;
+        violations.push({
+          path,
+          line: lineOf(node),
+          rule: 'core-dependency',
+          message: `imports '${specifier}': experimental and google-login are published without core and do not use it; experimental holds the copies of the functions of core it uses in packages/experimental/src/internal/`,
+        });
+      }
+    }
+    for (const { path, source } of coreInputs) {
+      const { file, lineOf } = parse(path);
       for (const { node, specifier } of moduleSpecifiersOf(file)) {
         if (coreTargetOf(path, specifier, copied) !== undefined) continue;
         violations.push({
@@ -150,14 +197,16 @@ function sourceFiles(directory) {
   });
 }
 
-/** The violations of packages/core/src in a repository. */
+/** The violations of packages/core/src and of the packages that do not use core in a repository. */
 export function lintRepository(repositoryRoot = REPOSITORY_ROOT) {
-  const directory = join(repositoryRoot, CORE_ROOT);
-  if (!existsSync(directory)) return [];
-  const sources = sourceFiles(directory).map((file) => ({
-    path: `${CORE_ROOT}/${relative(directory, file).split('\\').join('/')}`,
-    source: readFileSync(file, 'utf8'),
-  }));
+  const sources = [CORE_ROOT, ...CORE_FREE_ROOTS].flatMap((root) => {
+    const directory = join(repositoryRoot, root);
+    if (!existsSync(directory)) return [];
+    return sourceFiles(directory).map((file) => ({
+      path: `${root}/${relative(directory, file).split('\\').join('/')}`,
+      source: readFileSync(file, 'utf8'),
+    }));
+  });
   return lintSources(sources, repositoryRoot);
 }
 

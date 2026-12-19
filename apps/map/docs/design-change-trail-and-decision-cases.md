@@ -312,6 +312,7 @@ PR が変えた守り、成立側でフレームのある関数を呼ぶ守り�
 捕まる先は、トレースを上へ辿って最初に見つかる `catch`（`/token` なら根のフレームの `catch` と `respondTokenError`）である。
 これで、3 段下の `throw TokenError(invalid_client)` が、どのエラー応答になって返るかを一つの画面で追える。
 よく使う選択の「失敗で終わる」に、呼び先から伝わる失敗を「`TokenError(invalid_client)` で終わる（`verifyClientSecret` から）」として並べる。
+同じエラーを、名前が同じで場所の違う関数（core の関数と、experimental が持つその写し）が投げるときは、関数の場所も名前に入れて区別する（「`TokenError(invalid_grant)` で終わる（`core:refresh-token-grant.ts` の `requireRefreshToken` から）」）。
 選ぶと、その `throw` までのフレームを開き、途中の呼び出しをどれも「ここで失敗する」側にするので、失敗した後に通らない行が灰色になる。
 
 ## 変更メモと影響範囲

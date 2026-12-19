@@ -41,6 +41,25 @@ describe('escapingFailures', () => {
   });
 });
 
+describe('failureSelections', () => {
+  it('should name the failures of one error from functions of one name by the place of each function', () => {
+    const guarded = (id: string, error: string): FlowTree => tree(id, [{ id: 's0', kind: 'if', lines: [2, 2], code: 'if (x)', subject: 'x', form: 'guard', branches: [{ key: 'true', label: '成立', nodes: [thrown('s0t0', error)] }, { key: 'false', label: '不成立', nodes: [] }] }, returned('s1')]);
+    // A function of core and the copy experimental holds of it have one name and throw the same failure.
+    const trees = new Map<string, FlowTree>([
+      ['core:a.ts#check', guarded('core:a.ts#check', 'TokenError(invalid_grant)')],
+      ['experimental:internal/a.ts#check', guarded('experimental:internal/a.ts#check', 'TokenError(invalid_grant)')],
+      ['core:b.ts#other', guarded('core:b.ts#other', 'Error')],
+      ['root', tree('root', [call('s0', 'core:a.ts#check'), call('s1', 'experimental:internal/a.ts#check'), call('s2', 'core:b.ts#other'), returned('s3')])],
+    ]);
+    const nameOf = (id: string) => id.slice(id.lastIndexOf('#') + 1);
+    expect(failureSelections('root', trees, escapingFailures(trees), nameOf).map((selection) => [selection.name, selection.failure])).toEqual([
+      ['`TokenError(invalid_grant)` で終わる（`core:a.ts` の `check` から）', { error: 'TokenError(invalid_grant)', from: 'core:a.ts#check', name: 'check' }],
+      ['`TokenError(invalid_grant)` で終わる（`experimental:internal/a.ts` の `check` から）', { error: 'TokenError(invalid_grant)', from: 'experimental:internal/a.ts#check', name: 'check' }],
+      ['`Error` で終わる（`other` から）', { error: 'Error', from: 'core:b.ts#other', name: 'other' }],
+    ]);
+  });
+});
+
 describe('the ways to a node', () => {
   const guard: TreeNode = { id: 's0', kind: 'if', lines: [2, 2], code: 'if (exchanged)', subject: 'exchanged', form: 'guard', branches: [{ key: 'true', label: '成立', nodes: [returned('s0t0', 'return exchanged')] }, { key: 'false', label: '不成立', nodes: [] }] };
   const choice: TreeNode = { id: 's1', kind: 'cond-expr', lines: [3, 3], code: 'a ?? f()', subject: 'a', operator: '??', branches: [{ key: 'defined', label: '値あり', nodes: [] }, { key: 'nullish', label: 'null または undefined', nodes: [call('s1n0', 'f')] }] };

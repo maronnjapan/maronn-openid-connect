@@ -284,6 +284,33 @@ PR の `changeset-coverage` の検査が、experimental にも changeset を求�
 インストールのコマンド（`pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental`）は、この PR では直していません。
 生成コードが npm の core を使うのは PR 3 までなので、PR 3 で直します。
 
+### 地図の解析で、名前が同じ関数の失敗を区別する
+
+地図は、エンドポイントの処理の「失敗で終わる」選択に、呼び先から伝わる失敗を、エラーと投げる関数の名前で並べます（「`TokenError(invalid_grant)` で終わる（`requireRefreshToken` から）」）。
+トークンエンドポイントは、`refresh_token` グラントで core の `requireRefreshToken()` を、ID-JAG の発行で写した `requireRefreshToken()` を呼ぶようになりました。
+そのため、同じ名前の選択が 2 つでき、地図の検査（`two choices are named …`）でビルドが落ちました。
+手順書の「確かめていないこと」に挙げていた、地図の到達を確かめる段で見つかったことです。
+
+名前が重なるときだけ、関数の場所（関数の id の `#` より前）を名前に入れて区別するようにしました。
+
+```ts title="packages/map-analysis/src/selections.ts（failureSelections の終わり）"
+  const counts = new Map<string, number>();
+  for (const selection of selections) counts.set(selection.name, (counts.get(selection.name) ?? 0) + 1);
+  return selections.map((selection) => {
+    const failure = selection.failure;
+    if (failure === undefined || (counts.get(selection.name) ?? 0) < 2) return selection;
+    return { ...selection, name: `\`${failure.error}\` で終わる（\`${placeOf(failure.from)}\` の \`${failure.name}\` から）` };
+  });
+```
+
+名前が重ならない選択は、これまでと同じ名前のままです。
+`packages/map-analysis/src/__tests__/flow.test.ts` に、core の関数と experimental の写しが同じ失敗を投げるときの名前のテストを足しました。
+
+採らなかった形は次のとおりです。
+
+- **写した関数の名前を変える**：写しが core と同じ文字列でなくなり、core を直したときに写しと比べにくくなります。
+- **同じ名前の選択を一つにまとめる**：ID-JAG の発行と `refresh_token` グラントの、別々の道筋の一方が、地図から選べなくなります。
+
 ### 地図の変更メモを書く
 
 地図の検査は、写した関数のうちエンドポイントに届く 36 の関数を、新しい関数として挙げ、説明を求めました。

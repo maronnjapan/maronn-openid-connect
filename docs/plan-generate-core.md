@@ -194,8 +194,12 @@ experimental の関数の名前、引数、export は変えません。
    - `docs/library-document/src/content/docs/experimental/` の 5 ページ。
    - 実装した形：peer の説明、依存の向きの図、昇格した機能の移り先を直した。直したのは、experimental の `index.md`、`token-exchange.md`、`device-authorization-grant.md` と、`guides/cli.md` の experimental の説明である。インストールのコマンド（`pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental`）は、生成コードがまだ npm の core を使うので、PR 3 で直す。
 10. `apps/map/changes/` に、experimental の関数が呼ぶ先が core から `internal/` に変わったことと、その意図を書く。
+   - 実装で足した手順：地図の解析（`packages/map-analysis/src/selections.ts`）を直した。トークンエンドポイントの「失敗で終わる」選択に、core の関数と、experimental の同じ名前の写しから伝わる失敗が、同じ名前で 2 つずつ並び、地図の検査で落ちたためである。名前が重なるときだけ、関数の場所（`core:refresh-token-grant.ts` など）を名前に入れる。
 11. google-login の changeset を書く。experimental の changeset は、`packages/experimental/src` が変わるので自動で作られる。
    - 実装した形：experimental と google-login の両方を patch で上げる changeset を、手で書いた（`.changeset/experimental-without-core.md`）。PR の `changeset-coverage` の検査は、experimental にも changeset を求める。手で書いた experimental の changeset があるときは、自動の changeset は作られない。
+
+PR 2 で確かめたこと：使う関数だけを写した形で、experimental のテストが通った（手順書を書くときに試したのは、core の全ファイルを写した形だった）。
+呼び先が `internal/` に変わった後の地図の到達は `pnpm run test:map-job` で確かめ、10 の手順で地図の解析を直した。
 
 確かめ方：`pnpm run lint`、`pnpm run typecheck`、各パッケージのテスト、`pnpm --filter @maronn-openid-connect/cli test:matrix`、`pnpm run test:supply-chain`、`pnpm run test:map-job`、`pnpm run test:e2e`。
 
@@ -247,7 +251,5 @@ experimental の関数の名前、引数、export は変えません。
 
 ## 確かめていないこと
 
-- 使う関数だけを experimental に写した形でのテスト。試したのは、core の全ファイルを写した形です。
-- experimental の関数の呼び先が core から `internal/` に変わった後の、地図の到達（`pnpm run test:map-job`）。
 - Next.js の `next build` が、写した core の import を解決できるか。確かめたのは `tsc` の型検査だけです。
 - `exactOptionalPropertyTypes` のように、core の `tsconfig.json` より厳しい設定を持つ利用者の `tsconfig.json` での型検査。今の生成コードのステップも同じ条件です。

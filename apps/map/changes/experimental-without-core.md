@@ -3,7 +3,7 @@
 台帳の対応 `generate-core` の PR 2 である。
 core を npm で配るのをやめる（PR 3）と、npm に残す experimental と google-login は、core を import できなくなる。
 そこで、experimental の機能が使う core の関数と型を `packages/experimental/src/internal/` に写し、experimental の機能はその写しを呼ぶようにした。
-google-login は、core の `generateRandomString()` の代わりに、`node:crypto` の `randomBytes()` で nonce を作る。
+google-login は、core の `generateRandomString()` の代わりに、google-login の中の関数で、Web Crypto の `crypto.getRandomValues()` を使って nonce を作る。
 
 - 写した関数と型は、core のコードと JSDoc を変えずに写したので、OP の振る舞いは変わらない。
 - 写したものは `package.json` の `exports` に載せないので、利用者は import できない。
@@ -73,11 +73,12 @@ core の `TokenError` は `name` に `'TokenError'` を入れるので、名前�
 
 ## generateNonce
 
-google-login が core を使わないように、nonce の乱数を `node:crypto` の `randomBytes()` で作る関数を足した。
+google-login が core を使わないように、nonce の乱数を作る関数を足した。
+core の `generateRandomString()` と同じく Web Crypto の `crypto.getRandomValues()` で乱数を作り、`btoa()` で base64url に符号化する。Node.js の API には頼らない。
 32 バイトの乱数を base64url で符号化するので、core の `generateRandomString()` で作っていた nonce と同じ長さ（43 文字）と文字の種類になる。
 
 ## issueGoogleLoginNonce
 
 nonce を、core の `generateRandomString()` ではなく `generateNonce()` で作る。
 返す値の形と、nonce の記録をストアに保存する処理は変わらない。
-google-login は Node.js 22 以上でだけ動き、`redirect-credential.ts` でも `node:crypto` を使っているので、動く環境も変わらない。
+乱数は、core で作っていたときと同じ Web Crypto の API で作るので、動く環境も変わらない。

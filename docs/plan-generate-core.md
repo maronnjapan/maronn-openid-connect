@@ -85,7 +85,7 @@ core のエラー（`TokenError`、`IdTokenHintError`）は、experimental の�
 リポジトリの外で、次の形を試しました。
 
 - experimental：core を import する代わりに、experimental の中に置いた core の写しを使う。
-- google-login：`generateRandomString` を `node:crypto` の `randomBytes()` に替える。
+- google-login：`generateRandomString` を、google-login の中の、Web Crypto の `crypto.getRandomValues()` で乱数を作る関数に替える。
 - 4 つのサンプル：core のソースを生成物の `core/` に置き、`@maronn-openid-connect/core` の import を相対パスに書き換える。experimental と google-login は、core に依存しないパッケージとして入れる。
 
 結果は次のとおりです。
@@ -179,7 +179,7 @@ experimental の関数の名前、引数、export は変えません。
    - 実装した形：`generateIdToken` の代わりに、`id-jag/test-helpers.ts` にあった `signTestJwt()` で、同じヘッダー（`alg`、`typ`、`kid`）の ID トークンを作る。
 5. `packages/experimental/package.json` の `peerDependencies` と `devDependencies` から core を消す。`packages/experimental/vitest.config.ts` から、core の `alias` と、`roots` の `packages/core/src` を消す。
 6. `packages/google-login/src/nonce.ts` の `generateRandomString` を、google-login の中の関数に替える。`packages/google-login/package.json` の `peerDependencies` と `devDependencies` から core を消し、`packages/google-login/vitest.config.ts` から core の `alias` を消す。
-   - 実装した形：`node:crypto` の `randomBytes()` で 32 バイトの乱数を作り、base64url で符号化する `generateNonce()` を足した。google-login は Node.js 22 以上でだけ動き、`redirect-credential.ts` でも `node:crypto` を使っているためである。
+   - 実装した形：Web Crypto の `crypto.getRandomValues()` で 32 バイトの乱数を作り、`btoa()` で base64url に符号化する `generateNonce()` を足した。初めは `node:crypto` の `randomBytes()` で作っていたが、人が、Node.js が無くても動かせる実装にしてほしいと言ったので直した。google-login の `id-token.ts` の `google-auth-library` と、`redirect-credential.ts` の `node:crypto` は、この作業の前からあり、替えていない。
 7. experimental と google-login のファイルが core を import しないことを、lint で検査する。
    - 実装した形：PR 1 の `.github/scripts/lint-core-imports.mjs` に、規則 `core-dependency` を足した。`packages/experimental/src` と `packages/google-login/src` のファイルが、テストも含めて、core のパッケージと `packages/core` への相対パスを import しないことを検査する。
 8. リリースの決まりを直す。

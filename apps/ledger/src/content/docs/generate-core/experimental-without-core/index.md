@@ -1,9 +1,9 @@
 ---
 title: "experimental と google-login が core を使わないようにする"
-description: experimental が core から使う関数とクラス 13 個と型 10 個を、JSDoc とテストごと internal/ に写し、google-login は nonce の乱数を node:crypto で作る。どちらも core への依存を消し、core を import しないことを lint とリリースの検査で確かめる。
+description: experimental が core から使う関数とクラス 13 個と型 10 個を、JSDoc とテストごと internal/ に写し、google-login は nonce の乱数を Web Crypto で作る。どちらも core への依存を消し、core を import しないことを lint とリリースの検査で確かめる。
 status: implemented
 focus: [ experimental, googleLogin ]
-prs: [328]
+prs: [ 328 ]
 ---
 
 ## このページを読む目的
@@ -18,7 +18,8 @@ prs: [328]
 - 写す範囲を、experimental が使う 13 個と、それらが内部で呼ぶ関数、JSDoc、core にあるテストにした形でよいか。
 - 写したコードと core のコードが、この後に別々に直される形でよいか。core の関数を直したときは、experimental の写しも直すかを、人が確かめる必要があります。写しの各ファイルの先頭に、写し元を書きました。
 - ID-JAG の発行で、リゾルバが投げた core の `TokenError` を、`name` が `'TokenError'` であることで見分ける形でよいか（「エラーの判定を、これまでと同じにする」）。core の `TokenError` の `name` を変えると、この判定が外れます。
-- google-login の nonce を、core の関数を写さずに `node:crypto` の `randomBytes()` で作る形でよいか。
+- google-login の nonce を、core の関数を写さずに、Web Crypto の `crypto.getRandomValues()` で作る形でよいか。初めは `node:crypto` の `randomBytes()` で作っていましたが、Node.js が無くても動かせる実装にしてほしいと言われて直しました。
+- google-login は、この作業の前から、`id-token.ts` の `google-auth-library` と、`redirect-credential.ts` の `node:crypto` で Node.js に頼っています。google-login を Node.js が無くても動かせるようにするには、この 2 つを替える必要があります。`google-auth-library` の型（`TokenPayload`、`OAuth2Client`、`OAuth2ClientOptions`）を、export する型と `createGoogleIdTokenVerifier()` の引数に使っているので、替えると export と引数が変わります。この PR では替えていません。
 - リリースの検査を、「core を peer にして下限を守る」決まりから、「core を `package.json` に書かない」決まりに替え、Changesets の `onlyUpdatePeerDependentsWhenOutOfRange` を消した形でよいか。
 
 ## いま見ているところ
@@ -190,18 +191,20 @@ google-login が core から使っていたのは、`nonce.ts` の `generateRand
 
 ```diff lang="ts" title="packages/google-login/src/nonce.ts（抜粋）"
 -import { generateRandomString } from '@maronn-openid-connect/core';
-+import { randomBytes } from 'node:crypto';
 @@
 +function generateNonce(): string {
-+  return randomBytes(NONCE_BYTE_LENGTH).toString('base64url');
++  const bytes = crypto.getRandomValues(new Uint8Array(NONCE_BYTE_LENGTH));
++  let binary = '';
++  for (const byte of bytes) binary += String.fromCharCode(byte);
++  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 +}
 @@
 -  const nonce = generateRandomString(NONCE_BYTE_LENGTH);
 +  const nonce = generateNonce();
 ```
 
-google-login は Node.js 22 以上でだけ動き、`redirect-credential.ts` でも `node:crypto` を使っています。
-そのため、core の `generateRandomString()` を写さず、`node:crypto` の `randomBytes()` を使いました。
+乱数は、core の `generateRandomString()` と同じく、Web Crypto の `crypto.getRandomValues()` で作ります。
+base64url への符号化には `btoa()` を使うので、Node.js の API には頼りません。
 32 バイトの乱数を base64url で符号化するので、nonce は 43 文字で、core で作っていたときと同じ長さと文字の種類になります。
 
 ### 依存を消す
@@ -335,9 +338,10 @@ core と同じく export しない関数で、`resolveJwkSigningAlg()` と `impo
 
 ## 合意
 
-人の確認はまだです。
+- 2026-12-19：気になる点が返された。google-login について、Node.js が無くても動かせる実装にしてほしい。google-login 自体は Node.js 無しでも動かせることを期待している。Next.js に固有の部分は Node.js があってもよいが、それ以外は基本的に Web 標準だけで動く想定である。
 
 ## 経緯
 
 - PR #327 で、この方針を計画として書きました。
 - PR #328 で、experimental が使う core の関数と型を `internal/` に写し、google-login の nonce を `node:crypto` で作り、2 つが core に依存しないことを lint とリリースの検査で確かめるようにしました。地図の解析も、名前が同じ関数の失敗を区別するように直しました。関数ごとの意図は `apps/map/changes/experimental-without-core.md` にあります。
+- PR #328 で、Node.js が無くても動かせる実装にしてほしいと言われ、google-login の nonce を、`node:crypto` の `randomBytes()` ではなく Web Crypto の `crypto.getRandomValues()` で作る形に直しました。

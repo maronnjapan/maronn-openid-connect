@@ -46,7 +46,7 @@ RP は、ログアウトトークンの `sid`（または `sub`）が指すセ�
 
 ```bash
 maronn-oidc generate hono --enable rp-initiated-logout --enable backchannel-logout
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 有効にすると、次の点も変わります。

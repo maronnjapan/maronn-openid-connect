@@ -10,7 +10,7 @@
  * file only turns its outcome into HTTP.
  */
 import { Hono } from 'hono';
-import { buildTransactionPath } from '@maronn-openid-connect/core';
+import { buildTransactionPath } from '../../core/index.js';
 import { respondToClient } from '../../pages/authorization-response.js';
 import { renderAuthorizationErrorPage } from '../../pages/errors.js';
 import { redirectWithCookies } from '../../pages/respond.js';

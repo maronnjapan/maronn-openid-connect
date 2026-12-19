@@ -42,7 +42,7 @@ https://rp.example/callback?session_state=3f0c...e9a1.Xk2v...&code=...&state=...
 
 ```bash
 maronn-oidc generate hono --enable rp-initiated-logout --enable session-management
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 有効にすると、ディスカバリーに `check_session_iframe`（`<issuer>/session/check`）が出ます（§3.3）。

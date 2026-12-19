@@ -28,7 +28,7 @@ CLI で選んだ設定は `createProviderConfig` の引数に優先します。�
 
 ## 拡張機能を移行する
 
-生成した OP の `features/` に各機能の処理が入ります。Next.js では `_oidc-provider/features/` にあります。FAPI 2.0 の全構成を Hono で使う場合、OP の実行に必要な依存は Hono と `@maronn-openid-connect/core` です。
+生成した OP の `features/` に各機能の処理が入ります。Next.js では `_oidc-provider/features/` にあります。FAPI 2.0 の全構成を Hono で使う場合、OP の実行に必要な依存は Hono だけです。core は生成した OP の `core/` にあります。
 
 | 旧 `experimental` のサブパス | 生成される機能と変更時の確認先 | `--fapi2` の指定 |
 |---|---|---|

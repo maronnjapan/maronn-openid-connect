@@ -6,7 +6,7 @@
  * §11 がトークンエンドポイント用に定義する値（RFC 8628 と共通の語彙を含む）を
  * それぞれ専用クラスで扱う。
  */
-import { sanitizeErrorDescription } from '@maronn-openid-connect/core';
+import { sanitizeErrorDescription } from '../../core/index.js';
 
 /**
  * バックチャネル認証エンドポイント（`POST /backchannel_authentication`）の

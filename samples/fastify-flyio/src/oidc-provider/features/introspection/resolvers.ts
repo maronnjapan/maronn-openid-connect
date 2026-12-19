@@ -5,7 +5,7 @@
 import type {
   IntrospectionAccessTokenResolver,
   IntrospectionRefreshTokenResolver,
-} from '@maronn-openid-connect/core';
+} from '../../core/index.js';
 import type { ProviderStores } from '../../store.js';
 
 /**

@@ -1,4 +1,4 @@
-import { defaultResponseModeOf, type AuthorizationRequestParams } from '@maronn-openid-connect/core';
+import { defaultResponseModeOf, type AuthorizationRequestParams } from '../../../core';
 import type { AuthorizationResponseMode } from '../../../endpoints/authorize/response-mode';
 import { step } from '../../../endpoints/step';
 import { createFragmentResponseMode, FRAGMENT_RESPONSE_MODE_NAME } from '../response-mode';

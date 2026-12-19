@@ -39,11 +39,12 @@ PoC開発者が「自分の要件がこの仕様で実現できるか？」を�
 
 ## Architecture
 
-このライブラリはモノレポ構成で、コアパッケージ、CLI、CLI生成コードを検証するサンプルで構成されています。
+このライブラリはモノレポ構成で、core、CLI、CLI生成コードを検証するサンプルで構成されています。
 
-### `@maronn-openid-connect/core`
+### core
 
-OpenID Connect Providerのコアロジックを実装するパッケージです。認可リクエスト検証、トークン発行、UserInfo、Discovery などの純関数を提供し、HTTP 配線とストレージは resolver / store として利用者が注入します。高度な組み込みユースケース向けのロジック層として使用できます。
+OpenID Connect Providerのコアロジックです。認可リクエスト検証、トークン発行、UserInfo、Discovery などの純関数を持ち、HTTP 配線とストレージは resolver / store として利用者が注入します。
+core は npm では配りません。CLI が、生成するコードの `core/`（Next.js は `_oidc-provider/core/`）に core のソースを写します。利用者は、core を生成したコードの一部として読み、変えられます（[Using core](../guides/core/)）。
 
 ### `@maronn-openid-connect/cli`
 

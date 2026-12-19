@@ -1,4 +1,4 @@
-import { TokenError } from '@maronn-openid-connect/core';
+import { TokenError } from '../../../../../core';
 import { DeviceAuthorizationError } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { DeviceAuthorizationEndpointError, noStore } from '../response';
 import { step } from '../../../../../endpoints/step';

@@ -10,7 +10,7 @@
  * processAuthorizationRequest() below; GET and POST only turn its outcome
  * into HTTP (respond()).
  */
-import { buildTransactionPath } from '@maronn-openid-connect/core';
+import { buildTransactionPath } from '../_oidc-provider/core';
 import { resolveFormPostResponseContext } from '../_oidc-provider/features/form-post-response-mode/steps/resolve-form-post-response-mode';
 import { validateHybridRequest } from '../_oidc-provider/features/hybrid-flow/steps/validate-hybrid-request';
 import { resolveFragmentResponseContext } from '../_oidc-provider/features/implicit-flow/steps/resolve-fragment-response-mode';

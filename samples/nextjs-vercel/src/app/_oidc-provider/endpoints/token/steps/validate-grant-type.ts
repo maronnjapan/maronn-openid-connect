@@ -3,7 +3,7 @@ import {
   type TokenClientInfo,
   validateGrantTypeSupported,
   validateClientGrantType,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import { features } from '../../../features/enabled';
 import { tokenGrantsOf } from '../../../features/feature';
 import { step } from '../../step';

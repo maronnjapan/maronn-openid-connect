@@ -21,7 +21,7 @@ import {
   type AcrResolver,
   type SigningKey,
   type SigningKeyProvider,
-} from '@maronn-openid-connect/core';
+} from './core';
 import {
   createProviderDependencies,
   loadSigningKeys,

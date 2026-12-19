@@ -1,7 +1,7 @@
 import {
   resolveRequestObjectParams,
   type ResolvedRequestObjectParams,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import { getClientKeyResolver, type GetClientKeyResolverDependencies } from '../../../client-jwks-uri';
 import type { RegisteredClient } from '../../../config';
 import type { AuthorizationRequestInput } from '../../../endpoints/authorize/outcome';

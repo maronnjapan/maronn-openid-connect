@@ -3,7 +3,7 @@ title: CLI Guide
 description: Generate OpenID Provider code with the maronn-oidc CLI.
 ---
 
-`@maronn-openid-connect/cli` は、Authorization Code Flow（OAuth 2.1 / OIDC Core 1.0 準拠）を実装した OP コード一式を生成する CLI ツールです。生成コードは `@maronn-openid-connect/core` のロジックを HTTP に配線したもので、利用者はこのコードを改造しながら仕様を検証します。
+`@maronn-openid-connect/cli` は、Authorization Code Flow（OAuth 2.1 / OIDC Core 1.0 準拠）を実装した OP コード一式を生成する CLI ツールです。生成コードは core のロジックを HTTP に配線したもので、core のソースも生成コードの `core/`（Next.js は `_oidc-provider/core/`）に入ります。利用者はこのコードを、core も含めて改造しながら仕様を検証します。
 
 生成される各エンドポイントは、リクエストの解析、クライアント認証、grant の検証、トークンの発行、応答のように、処理を 1 段階ずつ export 関数に分けた形で生成されます。関数はステップごとに 1 ファイル（`endpoints/token/steps/parse-request.ts` など）に置かれ、各関数が core の機能単位ステップ（クライアント認証、PKCE、scope、再利用検知、ID Token クレーム構築など）を呼びます。エンドポイントの本体（`endpoints/token/pipeline.ts` など）は、それらの関数を順に呼ぶだけです。必要な段階を消す、独自検証を間に足す、ID Token に独自クレームを足す、といった PoC 向けの改修を生成コード上で直接行えます。
 
@@ -103,6 +103,7 @@ oidc-provider/
 │       └── endpoint.ts   # ステップの並びや図の矢印など、エンドポイントが自分を記述する情報（maronn-oidc graph の図の元）
 ├── features/             # 機能。1 機能につき 1 ディレクトリ（features/<feature-id>/）と、有効な機能を並べる enabled.ts
 ├── db/                   # クライアント、ユーザー、認可コード、トークンなどの保存先。--db 無しはプロセスのメモリ、--db 付きはテーブル定義（sql）かキーの一覧（kv）とストア（instance.ts だけは利用者が書く）
+├── core/                 # 仕様に従う処理（core）のソース。ほかのファイルは '../core/index.js' のように相対パスで import する（Using core）
 └── .maronn-openid-connect.json  # 生成元の CLI バージョン、機能構成、--flow で並べ替えたステップの記録
 ```
 
@@ -134,7 +135,7 @@ UI を変える場所は、変えたい範囲で選びます。
 
 Next.js では、App Router の機能をそのまま使ったコードを `--output`（例: `./src/app`）へ生成します。共通のルーターは挟まず、エンドポイントごとの Route Handler が、そのエンドポイントのステップを上から順に呼びます。`/token` の挙動を知りたければ `token/route.ts` を上から読めばよく、各ブロックが呼ぶステップの関数は `_oidc-provider/` の下にあります。ブロックには Hono / Express / Fastify と同じ `// [step-id] ラベル — 仕様` の印が付き、隣の `endpoint.ts` がステップの並びを記述します。
 
-ステップとその下の関数（`_oidc-provider/endpoints/`、`_oidc-provider/features/<id>/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容です。Next.js に固有なのは、`_oidc-provider/` の外のファイル（Route Handler とページ）と、`_oidc-provider/` の `provider.ts`、`app.ts`、`http.ts`、`edge.ts`、`pages/`、`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`、`db/` の接続です。
+ステップとその下の関数（`_oidc-provider/endpoints/`、`_oidc-provider/features/<id>/`、`_oidc-provider/core/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容です。Next.js に固有なのは、`_oidc-provider/` の外のファイル（Route Handler とページ）と、`_oidc-provider/` の `provider.ts`、`app.ts`、`http.ts`、`edge.ts`、`pages/`、`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`、`db/` の接続です。
 
 ```
 src/app/
@@ -152,6 +153,7 @@ src/app/
 │   ├── features/<id>/              # 機能のコード。登録（feature.ts）、設定（config.ts）、ストア（store.ts）、ステップ（steps/）
 │   ├── pages/                      # Route Handler が返す画面の HTML（html.ts）、Cookie を付けたリダイレクト（respond.ts）、認可レスポンス（authorization-response.ts）、ページ用のマッパー（page-request.ts）
 │   ├── error-view.tsx              # エラー画面の共通レイアウト（oidc-error・not-found・error の各画面が使う）
+│   ├── core/                       # 仕様に従う処理（core）のソース。Hono の生成物の core/ から import の .js を除いたもの
 │   └── db/                         # クライアント、ユーザー、認可コード、トークンなどの保存先。--db 無しはプロセスのメモリ、--db 付きはテーブル定義（sql）かキーの一覧（kv）とストア
 ├── authorize/route.ts / endpoint.ts   # GET|POST /authorize（ステップを順に呼ぶブロックと、結果からリダイレクトや画面を作る部分）
 ├── token/route.ts / endpoint.ts       # POST /token
@@ -464,10 +466,10 @@ Experimental 機能は上記いずれとも別カテゴリで、**既定では�
 
 ```bash
 maronn-oidc generate hono --enable token-exchange
-pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add @maronn-openid-connect/experimental
 ```
 
-`@maronn-openid-connect/experimental` は core に依存しませんが、生成コードが core を使うので、両方を入れてください（CLI のインストール案内も両方を出力します）。experimental のほうが速く更新されるため、バージョン番号が揃っていない状態は正常です。
+`@maronn-openid-connect/experimental` は core に依存せず、core から使う関数の写しを自分の中に持ちます。生成物の `core/` を変えても、experimental の中の写しは変わりません。
 
 | 機能名 | 既定 | 内容 | 準拠仕様 |
 |---|---|---|---|
@@ -481,7 +483,7 @@ API は安定しておらず、破壊的に変更されることがあります�
 
 ```bash
 maronn-oidc generate express --enable google-login
-pnpm add @maronn-openid-connect/core @maronn-openid-connect/google-login
+pnpm add @maronn-openid-connect/google-login
 ```
 
 | 機能名 | 既定 | 内容 | 実装 package |
@@ -1152,7 +1154,7 @@ PAR、Device Authorization Grant、CIBA、動的クライアント登録のス�
 2. `config.ts` のデフォルト値はローカル検証専用として扱う
 3. `--db` 無しで生成した場合は、データがプロセスのメモリに置かれるので、起動のたびに `db/clients.ts` の `registerClient()` と `db/users.ts` の `registerUser()`（開発用ユーザーは `development.ts` の `registerDevelopmentUsers()`）でクライアントとユーザーを登録する
 4. `--db` 付きで生成した場合は、`db/instance.ts` の `createDatabase()` を書き、`--db sql` なら `db/schema.sql` を DB に適用して、`db/clients.ts` の `registerClient()` と `db/users.ts` の `registerUser()` でクライアントとユーザーを登録する
-5. 依存をインストールしてサーバーを起動する（例: `pnpm add hono @maronn-openid-connect/core`。Express と Fastify も画面を hono/jsx で描くので `hono` が要る）
+5. 依存をインストールしてサーバーを起動する（例: `pnpm add hono`。Express と Fastify も画面を hono/jsx で描くので `hono` が要る。core は生成物の `core/` にあるので入れない）
 
 Next.js では 1 と 2 を `_oidc-provider/provider.ts` で行います（クライアント・署名鍵・ストアの差し替え先がこのファイルに集まっています）。
 
@@ -1172,6 +1174,7 @@ maronn-oidc explain hono --format json -o map.json    # UI 向けの JSON
 ```
 
 関数の情報は、CLI のビルドが core / experimental / google-login と apps の関数宣言から作る関数カタログ（JSDoc の 1 行目、`@spec`、`@throws`、本体が呼ぶ関数、呼び元）から来ます。ステップが呼ぶ関数はステップのソースから読むので、手で書く一覧はありません。
+core の関数は `verifyClientSecret()  core client-auth.ts:368` のように、core の中のファイルと行で示されます。生成物の `core/client-auth.ts`（Next.js は `_oidc-provider/core/client-auth.ts`）の同じ行です。生成物の直下にも同じ名前の `client-auth.ts` があるので、`core/` の下を開いてください。
 
 同じ地図を、ブラウザでクリックしながらたどるページ（Provider Map、リポジトリの `apps/map`）があります。
 フレームワークと機能を切り替えるとその構成の `generate` のコマンドラインになり、エンドポイントの処理を字下げした行で表示します。

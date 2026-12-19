@@ -20,7 +20,7 @@
  * authenticate-silently and reuse-session, where no block of a feature can
  * sit. /consent runs a block of the feature itself.
  */
-import { responseTypeIncludes, type AuthorizationResponseType, type AuthTransaction, type SessionInfo } from '@maronn-openid-connect/core';
+import { responseTypeIncludes, type AuthorizationResponseType, type AuthTransaction, type SessionInfo } from '../../core';
 import type { ProviderConfig } from '../../config';
 import { features } from '../../features/enabled';
 import { responseTypesOf, type AuthorizationResponseExtras } from '../../features/feature';

@@ -1,4 +1,4 @@
-import type { TokenRequestParams, ValidatedTokenRequest } from '@maronn-openid-connect/core';
+import type { TokenRequestParams, ValidatedTokenRequest } from '../../../core';
 import { step } from '../../../endpoints/step';
 import type { ProviderDependencies } from '../../../dependencies';
 

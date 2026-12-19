@@ -37,7 +37,7 @@ import {
   type AuthorizationResponseParams,
   type SigningKey,
   type UserClaims,
-} from '@maronn-openid-connect/core';
+} from '../../core/index.js';
 import type { ProviderConfig, RegisteredClient } from '../../config.js';
 import type { ProviderDependencies } from '../../dependencies.js';
 

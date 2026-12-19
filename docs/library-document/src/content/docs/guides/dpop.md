@@ -36,7 +36,7 @@ DPoP では、クライアントが自分の鍵の組を持ち、リクエスト
 
 ```bash
 maronn-oidc generate hono --enable dpop
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 `express` / `fastify` / `nextjs` でも同じです。他の機能と組み合わせられます（例: `--enable dpop --enable par`）。

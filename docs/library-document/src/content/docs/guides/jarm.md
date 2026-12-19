@@ -59,7 +59,7 @@ Location: https://client.example.com/cb?response=eyJhbGciOiJSUzI1NiIsImtpZCI6...
 
 ```bash
 maronn-oidc generate hono --enable jarm
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 ## 生成されるもの

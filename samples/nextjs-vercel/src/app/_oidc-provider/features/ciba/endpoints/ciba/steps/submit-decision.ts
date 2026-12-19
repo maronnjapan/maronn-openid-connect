@@ -1,5 +1,5 @@
 import { approveCibaRequest, denyCibaRequest } from '../../../verification';
-import { generateRandomString } from '@maronn-openid-connect/core';
+import { generateRandomString } from '../../../../../core';
 import { parseSessionId } from '../../../../../cookies';
 import { resolveGrantableScopes } from '../../../../../scopes';
 import { type CibaOutcome, type CibaDecisionSubmission, verificationFailure } from '../outcome';

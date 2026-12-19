@@ -1,6 +1,7 @@
 {
   "name": "@maronn-openid-connect/core",
   "version": "0.14.1",
+  "private": true,
   "description": "OpenID Connect Provider core implementation",
   "type": "module",
   "main": "./dist/index.js",
@@ -16,9 +17,6 @@
     "LICENSE",
     "README.md"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",

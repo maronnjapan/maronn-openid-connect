@@ -1,4 +1,4 @@
-import { validateCsrfToken, type AuthTransaction } from '@maronn-openid-connect/core';
+import { validateCsrfToken, type AuthTransaction } from '../../../core';
 import { type ConsentError, transactionErrorOutcome } from '../screen';
 import { step } from '../../step';
 

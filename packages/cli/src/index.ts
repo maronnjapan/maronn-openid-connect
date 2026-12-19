@@ -31,13 +31,15 @@ import { buildOpMap, endpointOf, functionOf, stepOf, stepRoots, stepUses } from 
 import { renderEndpoint, renderFunction, renderOverview, renderStep } from './explain/text.js';
 import { FEATURE_CONFIG_KEYS } from './registry.js';
 
-// The screens of every output but Next.js are hono/jsx, so Express and
-// Fastify need hono too (as the JSX runtime).
-const INSTALL_COMMANDS: Record<string, string> = {
-  hono: 'pnpm add hono @maronn-openid-connect/core',
-  express: 'pnpm add express hono @maronn-openid-connect/core && pnpm add -D @types/express',
-  fastify: 'pnpm add fastify hono @maronn-openid-connect/core',
-  nextjs: 'pnpm add @maronn-openid-connect/core && pnpm add -D next react react-dom',
+// The packages the generated code of a framework imports. The screens of
+// every output but Next.js are hono/jsx, so Express and Fastify need hono too
+// (as the JSX runtime). core is not among them: it is generated into the
+// output (core/; _oidc-provider/core/ for Next.js).
+const INSTALL_PACKAGES: Record<string, { packages: readonly string[]; devPackages: readonly string[] }> = {
+  hono: { packages: ['hono'], devPackages: [] },
+  express: { packages: ['express', 'hono'], devPackages: ['@types/express'] },
+  fastify: { packages: ['fastify', 'hono'], devPackages: [] },
+  nextjs: { packages: [], devPackages: ['next', 'react', 'react-dom'] },
 };
 
 const EXPERIMENTAL_PACKAGE = '@maronn-openid-connect/experimental';
@@ -116,13 +118,17 @@ function featurePackagesOf(features: OidcFeatureConfig): string[] {
 }
 
 /**
- * Insert the packages of the enabled features after @maronn-openid-connect/core.
- * Without a feature that needs a package the command is returned untouched.
+ * The command that installs what the generated code imports: the packages of
+ * the framework, then the packages of the enabled features, and the
+ * development packages of the framework.
  */
-function withFeaturePackages(installCommand: string, features: OidcFeatureConfig): string {
-  const packages = featurePackagesOf(features);
-  if (packages.length === 0) return installCommand;
-  return installCommand.replace('@maronn-openid-connect/core', ['@maronn-openid-connect/core', ...packages].join(' '));
+function installCommandOf(framework: string, features: OidcFeatureConfig): string {
+  const install = INSTALL_PACKAGES[framework] ?? { packages: [], devPackages: [] };
+  const packages = [...install.packages, ...featurePackagesOf(features)];
+  return [
+    ...(packages.length > 0 ? [`pnpm add ${packages.join(' ')}`] : []),
+    ...(install.devPackages.length > 0 ? [`pnpm add -D ${install.devPackages.join(' ')}`] : []),
+  ].join(' && ');
 }
 
 const SETUP_UNSUPPORTED_FRAMEWORKS = new Set(['nextjs']);
@@ -230,7 +236,7 @@ Extension features (disabled by default): ${extensionFeatures}
   --enable google-login
   dpop: OAuth 2.0 DPoP (RFC 9449). Generates the checks of a DPoP proof into
   features/dpop/ (_oidc-provider/features/dpop/ for Next.js) with no package
-  beside core, so change the policy there; the CORS of the endpoints clients
+  to install, so change the policy there; the CORS of the endpoints clients
   call allows the DPoP header. The token endpoint checks the DPoP proof of a
   request and binds the access token to its key (token_type DPoP), and the
   refresh token of a public client too, which then needs a proof of the same
@@ -264,7 +270,7 @@ Extension features (disabled by default): ${extensionFeatures}
   mtls: OAuth 2.0 Mutual-TLS certificate-bound access tokens (RFC 8705).
   Generates the reading of the client certificate and the binding of tokens to
   it into features/mtls/ (_oidc-provider/features/mtls/ for Next.js) with no
-  package beside core, so change the policy there. The OP does not terminate
+  package to install, so change the policy there. The OP does not terminate
   TLS and does not verify certificates: run it behind a TLS terminating
   reverse proxy that puts the client certificate in the Client-Cert header
   (RFC 9440) and removes or overwrites that header when a client sent it. The
@@ -1119,10 +1125,7 @@ export function run(args: string[]): void {
         console.log(`  ${index + 1}. ${step}${isLast ? '\n' : ''}`);
       });
     } else {
-      const installCommand = withFeaturePackages(
-        INSTALL_COMMANDS[result.framework] ?? `pnpm add @maronn-openid-connect/core`,
-        features,
-      );
+      const installCommand = installCommandOf(result.framework, features);
       // Next.js reads its configuration from the environment in
       // _oidc-provider/provider.ts and its data from _oidc-provider/db.
       const nextSteps =

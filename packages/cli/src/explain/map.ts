@@ -31,7 +31,7 @@ export interface MapFeature {
   flag: string;
   /** The endpoints the feature adds, by id (in any configuration). */
   endpoints: string[];
-  /** The packages its generated code imports beside core. */
+  /** The npm packages its generated code imports (core is generated into the output, not installed). */
   packages: string[];
 }
 

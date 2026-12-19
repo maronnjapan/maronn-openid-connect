@@ -1,4 +1,4 @@
-import { TokenError } from '@maronn-openid-connect/core';
+import { TokenError } from '../../../core';
 import type { EndpointResponse } from '../../response';
 import { TokenEndpointError } from '../response';
 import { respondToken } from './respond';

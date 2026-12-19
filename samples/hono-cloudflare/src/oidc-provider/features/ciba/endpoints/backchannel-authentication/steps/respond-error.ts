@@ -1,4 +1,4 @@
-import { TokenError } from '@maronn-openid-connect/core';
+import { TokenError } from '../../../../../core/index.js';
 import { BackchannelAuthenticationError } from '../../../errors.js';
 import { BackchannelAuthenticationEndpointError, noStore } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';

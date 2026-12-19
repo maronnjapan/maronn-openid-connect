@@ -21,9 +21,11 @@
  *
  * 【対象の切り出し方】
  * - パッケージ: `packages` 配下の各 `package.json` のうち private でないもの（= npm に出る）
- * - 抽出元: パッケージの `extract.json` が `sources` に挙げるディレクトリ（`include` の各要素）。
- *   packages/cli の生成コードは apps/hono のコードをビルド時にコピーしたものなので、
- *   抽出元の変更は packages/cli の出荷物の変更になる
+ * - 抽出元: パッケージの `extract.json` が `sources` に挙げるディレクトリ（`include` の各要素）と、
+ *   `libraries` のうち `output` を持つもの（生成コードに写すライブラリ。core）のディレクトリ。
+ *   packages/cli の生成コードは apps/hono のコードと packages/core/src をビルド時にコピーしたものなので、
+ *   抽出元の変更は packages/cli の出荷物の変更になる。core は private で npm に出ないので、
+ *   core の変更は cli の changeset で出す
  * - 変更ファイル: 出荷物に入らないもの（テスト・CHANGELOG・vitest 設定）は除外する
  * - changeset: **この PR で追加された** `.changeset/*.md` だけを見る。
  *   main に溜まっている既存 changeset を数えると、前の PR の changeset が
@@ -59,18 +61,21 @@ export function selectPublishablePackages(entries) {
 }
 
 /**
- * extract.json の sources が抽出するディレクトリを、それを抽出するパッケージの持ち物にする。
+ * extract.json の sources が抽出するディレクトリと、libraries のうち `output` を持つもの
+ * （生成コードに写すライブラリ）のディレクトリを、それを抽出するパッケージの持ち物にする。
  * directory はパッケージからの相対パス、include はその下のディレクトリ名。
+ * `output` の無いライブラリ（experimental、google-login）は、関数カタログが読むだけで写さないので、持ち物にしない。
  */
 export function selectExtractedSources(entries) {
-  return entries.flatMap(({ name, directory, extract }) =>
-    Object.values(extract?.sources ?? {}).flatMap((source) =>
-      (source.include ?? []).map((include) => ({
-        name,
-        directory: normalize(join(directory, source.directory, include)).split('\\').join('/'),
-      })),
+  const toPath = (...parts) => normalize(join(...parts)).split('\\').join('/');
+  return entries.flatMap(({ name, directory, extract }) => [
+    ...Object.values(extract?.sources ?? {}).flatMap((source) =>
+      (source.include ?? []).map((include) => ({ name, directory: toPath(directory, source.directory, include) })),
     ),
-  );
+    ...Object.values(extract?.libraries ?? {})
+      .filter((library) => library.output !== undefined)
+      .map((library) => ({ name, directory: toPath(directory, library.directory) })),
+  ]);
 }
 
 export function isReleaseRelevantPath(path) {

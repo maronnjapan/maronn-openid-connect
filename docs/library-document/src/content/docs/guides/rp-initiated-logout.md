@@ -53,7 +53,7 @@ Set-Cookie: session_id=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0
 
 ```bash
 maronn-oidc generate hono --enable rp-initiated-logout
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 有効にすると、`/logout`（GET / POST）と確認画面の承認先 `/logout/approve`（POST）が生成され、discovery に `end_session_endpoint` が公表されます。

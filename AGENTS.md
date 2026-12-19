@@ -55,7 +55,7 @@ pnpm run test:map-job
 
 | 場所 | 中身 |
 | --- | --- |
-| `packages/core` | OP の仕様に従う処理 |
+| `packages/core` | OP の仕様に従う処理。npm へ出さず、CLI が生成するコードの `core/` に写す |
 | `packages/cli` | OP の雛形を生成する CLI |
 | `apps/hono`、`apps/nextjs` | CLI の雛形の元になるアプリ |
 | `apps/map` | エンドポイントから core までを辿る地図と、変更の履歴 |

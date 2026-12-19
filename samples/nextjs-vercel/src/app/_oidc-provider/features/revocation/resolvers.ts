@@ -2,7 +2,7 @@
  * The resolvers the revocation endpoint finds and revokes the presented token
  * with, on the stores of the request.
  */
-import type { RevocationTokenResolvers } from '@maronn-openid-connect/core';
+import type { RevocationTokenResolvers } from '../../core';
 import type { ProviderStores } from '../../store';
 
 /**

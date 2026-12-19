@@ -5,7 +5,7 @@
  * トークンエンドポイントの grant 分岐に載る状態機械。生成コードは core の
  * `validateGrantTypeSupported` より前でこれを呼び、分岐内で応答を返し切る。
  */
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../../core/index.js';
 import { CibaGrantError } from './errors.js';
 import { CIBA_GRANT_TYPE } from './request-store.js';
 import type {

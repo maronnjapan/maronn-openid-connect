@@ -3,6 +3,7 @@ import { run } from '../index.js';
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync, rmSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 describe('run', () => {
   let testDir: string;
@@ -38,6 +39,66 @@ describe('run', () => {
       expect(unexpectedDependencies(dir)).toEqual([]);
     }
     expect(log.mock.calls.flat().join('\n')).not.toContain('@maronn-openid-connect/experimental');
+  });
+
+  // core is generated into the output: core/ (_oidc-provider/core/ for Next.js) holds the sources of
+  // packages/core/src without the tests, and no generated file imports the package any more.
+  describe('core in the output', () => {
+    const coreSource = fileURLToPath(new URL('../../../core/src/', import.meta.url));
+    const coreFiles = readdirSync(coreSource, { recursive: true })
+      .filter((name) => name.endsWith('.ts') && !/(\.test\.ts|(^|\/)test-helpers\.ts)$/.test(name))
+      .sort();
+    const experimental = 'token-exchange,id-jag,device-authorization-grant,wag-draft-02';
+
+    function generatedInto(framework: string): string {
+      const dir = join(testDir, framework);
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      run(['generate', framework, '--enable', experimental, '-o', dir]);
+      vi.restoreAllMocks();
+      return dir;
+    }
+
+    function coreOf(dir: string, framework: string): string {
+      return join(dir, framework === 'nextjs' ? '_oidc-provider/core' : 'core');
+    }
+
+    it('should copy the sources of core without the tests into core/, and into _oidc-provider/core/ for Next.js', () => {
+      const copied = ['hono', 'express', 'fastify', 'nextjs'].map((framework) => {
+        const core = coreOf(generatedInto(framework), framework);
+        return readdirSync(core, { recursive: true }).filter((name) => name.endsWith('.ts')).sort();
+      });
+      expect(copied).toEqual([coreFiles, coreFiles, coreFiles, coreFiles]);
+    });
+
+    it('should import core from the copy in the output, not from the package', () => {
+      const importing = ['hono', 'express', 'fastify', 'nextjs'].flatMap((framework) => {
+        const dir = generatedInto(framework);
+        return readdirSync(dir, { recursive: true })
+          .filter((name) => /\.tsx?$/.test(name))
+          .filter((name) => /['"]@maronn-openid-connect\/core['"/]/.test(readFileSync(join(dir, name), 'utf8')))
+          .map((name) => `${framework}/${name}`);
+      });
+      expect(importing).toEqual([]);
+    });
+
+    it('should point the imports of core at core/index.ts, by its directory for Next.js', () => {
+      const hono = readFileSync(join(generatedInto('hono'), 'resolvers.ts'), 'utf8');
+      const nextjs = readFileSync(join(generatedInto('nextjs'), '_oidc-provider/resolvers.ts'), 'utf8');
+      expect([hono.includes("from './core/index.js';"), nextjs.includes("from './core';")]).toEqual([true, true]);
+    });
+
+    it('should keep the code of core as packages/core/src has it, and only drop the extensions of its imports for Next.js', () => {
+      const hono = coreOf(generatedInto('hono'), 'hono');
+      const nextjs = coreOf(generatedInto('nextjs'), 'nextjs');
+      const differing = coreFiles.filter((name) => {
+        const source = readFileSync(join(coreSource, name), 'utf8');
+        return (
+          readFileSync(join(hono, name), 'utf8') !== source ||
+          readFileSync(join(nextjs, name), 'utf8') !== source.replace(/from '(\.[^']*)\.js'/g, "from '$1'")
+        );
+      });
+      expect(differing).toEqual([]);
+    });
   });
 
   // RP-Initiated Logout 1.0, Back-Channel Logout 1.0, Front-Channel Logout 1.0 and Session Management 1.0:
@@ -545,7 +606,7 @@ describe('run', () => {
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       run(['generate', 'hono', '-o', outputDir, '--enable', 'dynamic-client-registration']);
       const output = logSpy.mock.calls.map((call) => call[0]).join('\n');
-      expect(output).toContain('Install dependencies: pnpm add hono @maronn-openid-connect/core');
+      expect(output).toContain('Install dependencies: pnpm add hono\n');
       expect(output).not.toContain('@maronn-openid-connect/experimental');
       vi.restoreAllMocks();
     });
@@ -555,7 +616,7 @@ describe('run', () => {
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       run(['generate', 'hono', '-o', outputDir]);
       const output = logSpy.mock.calls.map((call) => call[0]).join('\n');
-      expect(output).toContain('Install dependencies: pnpm add hono @maronn-openid-connect/core');
+      expect(output).toContain('Install dependencies: pnpm add hono\n');
       expect(output).not.toContain('@maronn-openid-connect/experimental');
       vi.restoreAllMocks();
     });
@@ -862,12 +923,28 @@ describe('run', () => {
     // The screens of the Express and Fastify output are hono/jsx, as in the Hono output.
     it('should add hono to the install guidance of the Express output', () => {
       expect(guidanceOf(['express'])).toContain(
-        'Install dependencies: pnpm add express hono @maronn-openid-connect/core && pnpm add -D @types/express',
+        'Install dependencies: pnpm add express hono && pnpm add -D @types/express\n',
       );
     });
 
     it('should add hono to the install guidance of the Fastify output', () => {
-      expect(guidanceOf(['fastify'])).toContain('Install dependencies: pnpm add fastify hono @maronn-openid-connect/core');
+      expect(guidanceOf(['fastify'])).toContain('Install dependencies: pnpm add fastify hono\n');
+    });
+
+    // core is generated into the output (core/; _oidc-provider/core/ for Next.js), so no command installs it.
+    it.each(['hono', 'express', 'fastify', 'nextjs'])('should not tell to install core for %s', (framework) => {
+      const output = guidanceOf([framework]);
+      expect([output.includes('Install dependencies: '), output.includes('@maronn-openid-connect/core')]).toEqual([true, false]);
+    });
+
+    it('should tell the Next.js output to install only its development packages without a feature that needs a package', () => {
+      expect(guidanceOf(['nextjs'])).toContain('Install dependencies: pnpm add -D next react react-dom\n');
+    });
+
+    it('should install the packages of the enabled features before the development packages of the Next.js output', () => {
+      expect(guidanceOf(['nextjs', '--enable', 'device-authorization-grant'])).toContain(
+        'Install dependencies: pnpm add @maronn-openid-connect/experimental && pnpm add -D next react react-dom\n',
+      );
     });
 
     it('should tell the JSX settings for the Express output', () => {
@@ -877,14 +954,14 @@ describe('run', () => {
     // The generated google-login feature imports google-auth-library itself.
     it('should add the packages of google-login to the install guidance', () => {
       expect(guidanceOf(['hono', '--enable', 'google-login'])).toContain(
-        'Install dependencies: pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/google-login google-auth-library',
+        'Install dependencies: pnpm add hono @maronn-openid-connect/google-login google-auth-library\n',
       );
     });
 
-    // The generated dpop feature imports nothing beside core.
+    // The generated dpop feature imports no package to install.
     it('should add no package to the install guidance for dpop', () => {
       expect(guidanceOf(['hono', '--enable', 'dpop'])).toContain(
-        'Install dependencies: pnpm add hono @maronn-openid-connect/core\n',
+        'Install dependencies: pnpm add hono\n',
       );
     });
 
@@ -927,7 +1004,7 @@ describe('run', () => {
 
     it('should add the experimental package once for several experimental features', () => {
       expect(guidanceOf(['hono', '--enable', 'token-exchange,id-jag', '--enable', 'device-authorization-grant'])).toContain(
-        'Install dependencies: pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental\n',
+        'Install dependencies: pnpm add hono @maronn-openid-connect/experimental\n',
       );
     });
 
@@ -979,9 +1056,9 @@ describe('run', () => {
     });
 
     // dpop has no package of its own: the help points at the generated code instead.
-    it('should say that the dpop checks are generated into features/dpop/ with no package beside core', () => {
+    it('should say that the dpop checks are generated into features/dpop/ with no package to install', () => {
       expect(helpText().replace(/\s+/g, ' ')).toContain(
-        'Generates the checks of a DPoP proof into features/dpop/ (_oidc-provider/features/dpop/ for Next.js) with no package beside core, so change the policy there;',
+        'Generates the checks of a DPoP proof into features/dpop/ (_oidc-provider/features/dpop/ for Next.js) with no package to install, so change the policy there;',
       );
     });
 

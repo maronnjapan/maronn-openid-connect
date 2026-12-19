@@ -1,4 +1,4 @@
-import { sanitizeErrorDescription } from '@maronn-openid-connect/core';
+import { sanitizeErrorDescription } from '../../../../../core/index.js';
 import { ParEndpointError } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';
 

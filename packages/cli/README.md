@@ -3,7 +3,7 @@
 OpenID Connect Provider のコードを生成する CLI ツール。
 Hono / Express / Fastify / Next.js 向けに、Authorization Code Flow（OAuth 2.1 / OIDC Core 1.0 準拠）を実装した OP コード一式を生成する。
 
-生成コードは [`@maronn-openid-connect/core`](../core) のロジックを HTTP に配線したもので、利用者はこのコードを改造しながら「自分の要件がこの仕様で実現できるか」を検証する。
+生成コードは core（[`packages/core`](../core)）のロジックを HTTP に配線したもので、core のソースも生成コードの `core/`（Next.js は `_oidc-provider/core/`）に入る。利用者はこのコードを、core も含めて改造しながら「自分の要件がこの仕様で実現できるか」を検証する。
 
 生成されるエンドポイントは、処理を 1 段階ずつ export 関数に分け、ハンドラーがそれを順に呼ぶ形で並べる。
 各関数は core の機能単位ステップ関数（クライアント認証、PKCE、scope、再利用検知、ID Token クレーム構築など）を呼ぶ。
@@ -122,6 +122,7 @@ oidc-provider/
 ├── endpoints/            # どの OP にもあるエンドポイント。1 つにつき 1 ディレクトリで、ハンドラーとステップのファイルが入る
 ├── features/             # 機能ごとのディレクトリ features/<id>/、フックの型 feature.ts、有効な機能の一覧 enabled.ts
 ├── db/                   # データの読み書き。--db 無しはメモリ、--db sql はテーブル、--db kv はキー・バリューストア（instance.ts だけは利用者が書く）
+├── core/                 # core のソース（packages/core/src のテスト以外のファイル）。ほかのファイルは '../core/index.js' のように相対パスで import する
 ├── web-router.ts         # Express / Fastify のみ。エンドポイントが Hono の代わりに使う Fetch API のルーター
 ├── node-adapter.ts       # Express / Fastify のみ。Node.js のリクエストとレスポンスを Fetch API の Request / Response に変換する
 └── .maronn-openid-connect.json  # 生成元の CLI バージョン、機能構成、--flow で並べ替えたステップの記録
@@ -131,11 +132,11 @@ oidc-provider/
 
 ### 生成元のアプリとファイルの選び方
 
-生成コードは、このモノレポで動いている OP のアプリのコードを写したものである。Hono、Express、Fastify は `apps/hono/src/oidc-provider/` から、Next.js は `apps/nextjs/src/app/`（App Router）から写す。Express と Fastify には、`apps/hono/src/web/` からフレームワークごとの `apply.ts`（`web/express/apply.ts` か `web/fastify/apply.ts`）と、`web-router.ts`、`node-adapter.ts` を加え、生成コードが import する Hono のルーター（`Hono` と型の `Context`）を `web-router.ts` の `WebRouter` と `WebContext` に置き換える。写す元は `packages/cli/extract.json` に書かれており、テスト（`*.test.ts`、`*.test.tsx`）は写さない。Next.js の `app/layout.tsx` も、アプリに置いたとしても写さない（`extract.json` の exclude）。
+生成コードは、このモノレポで動いている OP のアプリのコードを写したものである。Hono、Express、Fastify は `apps/hono/src/oidc-provider/` から、Next.js は `apps/nextjs/src/app/`（App Router）から写す。Express と Fastify には、`apps/hono/src/web/` からフレームワークごとの `apply.ts`（`web/express/apply.ts` か `web/fastify/apply.ts`）と、`web-router.ts`、`node-adapter.ts` を加え、生成コードが import する Hono のルーター（`Hono` と型の `Context`）を `web-router.ts` の `WebRouter` と `WebContext` に置き換える。core は、`packages/core/src` のファイルを出力の `core/`（Next.js は `_oidc-provider/core/`）に写し、生成コードの `@maronn-openid-connect/core` の import を、出力の `core/index.ts` への相対パスに書き換える。Next.js の配置では、core のファイルの import も、ほかのファイルと同じく拡張子の無い形にする。experimental と google-login は写さず、npm から入れる。写す元は `packages/cli/extract.json` に書かれており（core は `libraries.core` の `output`）、テスト（`*.test.ts`、`*.test.tsx`。core は `test-helpers.ts` も）は写さない。Next.js の `app/layout.tsx` も、アプリに置いたとしても写さない（`extract.json` の exclude）。
 
 `generate` は、写すファイルを機能構成とデータの保存先から選ぶ。どの機能にもデータの保存先の種類にも属さないファイルはすべて写し、機能のファイル（`features/<id>/`、Next.js はルートグループ `(<id>)/` と `_oidc-provider/features/<id>/`）は有効な機能のものだけを写す。データの保存先は `db/memory/`、`db/sql/`、`db/kv/` のうち 1 つ（`--db` 無しは `memory`）を選んで出力の `db/` の直下に置き、その種類の `index.ts` が出力の `db/index.ts` になる。そのうえで、機能の一覧（`features/enabled.ts`、Next.js は `_oidc-provider/features/enabled.ts`）を有効な機能だけにし、`scopes.ts` の `CUSTOM_SCOPES` に `--scope` の値を書き込み、無効な機能のブロックをパイプライン（Next.js は Route Handler と `pipeline.ts`）から取り除く（[機能の差し込み](#機能の差し込み)を参照）。
 
-生成コードの挙動を変えるときは、CLI ではなく `apps/hono` か `apps/nextjs` のコードを、隣に置いた単体テストと一緒に変える。このリポジトリの中では `generate` が `apps/` のコードを直接読むので、アプリの変更は CLI をビルドし直さなくても生成物に入る。公開する package には `apps/` が無いため、CLI のビルド（`pnpm run build`）がそのコードを `packages/cli/templates/` に写し、package の `generate` はそこから出力を作る。
+生成コードの挙動を変えるときは、CLI ではなく `apps/hono` か `apps/nextjs` のコード（core の処理は `packages/core` のコード）を、隣に置いた単体テストと一緒に変える。このリポジトリの中では `generate` が `apps/` と `packages/core` のコードを直接読むので、それらの変更は CLI をビルドし直さなくても生成物に入る。公開する package には `apps/` と `packages/core` が無いため、CLI のビルド（`pnpm run build`）がそのコードを `packages/cli/templates/`（core は `templates/core/`）に写し、package の `generate` はそこから出力を作る。
 
 ### 画面の JSX（hono/jsx）
 
@@ -145,7 +146,7 @@ Hono、Express、Fastify の画面は [hono/jsx](https://hono.dev/docs/guides/js
 
 ビューは JSX 要素を返すコンポーネントで、`createApp` / `applyOidc` の `views` オプションで差し替えるときも `loginPage: (params) => <MyLoginPage {...params} />` のように書く。別の手段で組み立てた HTML を返すときは `hono/html` の `html` タグか `raw()` で包む（`raw()` は渡した文字列をそのまま信頼するので、エスケープ済みの HTML だけを渡す）。ステータスやヘッダーなど Response そのものを変えたいときは、その画面の `page.tsx` の `render*Page()`（エラー画面は `pages/errors.tsx` の `renderErrorPage()`）を書き換える。
 
-Express と Fastify の生成物も画面は hono/jsx のままなので、`hono` もインストールする（`generate` の最後に、`pnpm add express hono @maronn-openid-connect/core` のようなフレームワークごとのコマンドが表示される）。3 つのどれでも、コンパイルには `tsconfig.json` で JSX を有効にしておく必要がある。
+Express と Fastify の生成物も画面は hono/jsx のままなので、`hono` もインストールする（`generate` の最後に、`pnpm add express hono` のようなフレームワークごとのコマンドが表示される）。3 つのどれでも、コンパイルには `tsconfig.json` で JSX を有効にしておく必要がある。
 
 ```jsonc
 {
@@ -378,6 +379,8 @@ maronn-oidc explain hono --format json -o map.json
 ```
 
 `--enable` / `--disable` / `--scope` / `--db` / `--flow` は `graph` と同じで、その構成のエンドポイントとステップだけを対象にする。`explain fn` の呼び元だけは構成に関わらず全機能を対象にし、機能のステップには `--enable <id>` を添える。
+
+core の関数は `verifyClientSecret()  core client-auth.ts:368` のように、core の中のファイルと行で示される。生成物の `core/client-auth.ts`（Next.js は `_oidc-provider/core/client-auth.ts`）の同じ行である。生成物の直下にも同じ名前の `client-auth.ts` があるので、`core/` の下を開く。
 
 ### 関数カタログ
 
@@ -628,17 +631,17 @@ PAR、JARM、署名付きイントロスペクション応答、動的クライ�
 
 ```bash
 maronn-oidc generate express --enable google-login
-pnpm add express hono @maronn-openid-connect/core @maronn-openid-connect/google-login google-auth-library
+pnpm add express hono @maronn-openid-connect/google-login google-auth-library
 pnpm add -D @types/express
 
 maronn-oidc generate hono --enable dpop
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 
 maronn-oidc generate hono --enable mtls
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 
 maronn-oidc generate hono --enable rp-initiated-logout,backchannel-logout
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 | 機能名 | 既定 | 内容 | 実装 package |
@@ -1192,7 +1195,7 @@ PAR、Device Authorization Grant、CIBA、動的クライアント登録のス�
 2. データの保存先を決める。`--db` 無しのメモリは試用とテストに限る。`--db` 付きで生成した場合は `db/instance.ts` の `createDatabase()` を書き、`--db sql` なら `db/schema.sql` を DB に適用する。自前のストアを使うなら、`store.ts` の `ProviderStores` を実装して `storage` に渡す（[stores.ts を書き換えるときに保つ動き](#storests-を書き換えるときに保つ動き)を保つ）
 3. `db/clients.ts` の `registerClient()` と `db/users.ts` の `registerUser()` でクライアントとユーザーを登録する（[クライアントとユーザーの登録](#クライアントとユーザーの登録)を参照）
 4. `config.ts` の既定値と `development.ts` の開発用ユーザーは、ローカル検証専用として扱う
-5. 依存をインストールしてサーバーを起動する（例: `pnpm add hono @maronn-openid-connect/core`。Express と Fastify も画面のために `hono` を入れる。`--enable` した機能の package は、`generate` の最後に表示されるコマンドに入っている）
+5. 依存をインストールしてサーバーを起動する（例: `pnpm add hono`。Express と Fastify も画面のために `hono` を入れる。core は生成コードの `core/` にあるので入れない。`--enable` した機能の package は、`generate` の最後に表示されるコマンドに入っている）
 
 Next.js では、設定と署名鍵を `_oidc-provider/provider.ts` で組み立て（設定は環境変数から読む）、クライアントとユーザーを `instrumentation.ts` で登録する。`provider.ts` の署名鍵はサーバーの起動時に生成するので、再起動すると発行済みのトークンは検証できなくなり、インスタンスの間でも鍵は共有されない。複数のインスタンスで動かす前に、固定の鍵を読み込むように書き換える。
 

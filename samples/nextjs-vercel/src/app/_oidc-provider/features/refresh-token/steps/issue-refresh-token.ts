@@ -3,7 +3,7 @@ import {
   type ValidatedTokenRequest,
   TokenError,
   TokenErrorCode,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import { refreshTokenRecordOf, type TokenBinding } from '../../../token-binding';
 import type { RefreshTokenDecision } from './decide-refresh-token-issuance';
 import { step } from '../../../endpoints/step';

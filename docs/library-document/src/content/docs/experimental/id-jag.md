@@ -72,7 +72,7 @@ Requesting App          IdP OP                   Resource App の AS
 
 ```bash
 maronn-oidc generate hono --enable id-jag
-pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add @maronn-openid-connect/experimental
 ```
 
 `--enable id-jag` を付けずに生成した出力には `features/id-jag/` が含まれず、トークンエンドポイントのパイプラインからも ID-JAG のブロックと import が消えます。

@@ -4,9 +4,11 @@ import { describe, it } from 'node:test';
 import { parseWorkflow } from './verify-ci-gate.mjs';
 import {
   assertChangesetsActionMatchesCli,
+  assertCoreIsPrivate,
   assertDoesNotDependOnCore,
   assertExperimentalReleasesAreAlwaysPatch,
   assertPrivatePackagesAreNotVersioned,
+  assertPublishedPackagesDoNotDependOnCore,
   collectStepOutputReferences,
   CORE_FREE_PACKAGES,
   findChangesetsActionStep,
@@ -110,6 +112,66 @@ describe('assertDoesNotDependOnCore', () => {
     assert.throws(
       () => assertDoesNotDependOnCore({ devDependencies: { '@maronn-openid-connect/core': 'workspace:*' } }),
       /^Error: \(name 未設定のパッケージ\) は @maronn-openid-connect\/core を devDependencies に書いてはいけません。/,
+    );
+  });
+});
+
+// core は npm へ出さず、CLI が生成するコードに写す（RELEASE.md「core は npm へ出さない」）
+describe('assertCoreIsPrivate', () => {
+  it('should accept a private core without publishConfig', () => {
+    assert.doesNotThrow(() => {
+      assertCoreIsPrivate({ name: '@maronn-openid-connect/core', private: true });
+    });
+  });
+
+  it('should reject a core that is not private', () => {
+    assert.throws(
+      () => assertCoreIsPrivate({ name: '@maronn-openid-connect/core' }),
+      new Error(
+        '@maronn-openid-connect/core の package.json は private: true にし、publishConfig を書いてはいけません。' +
+          'core は npm へ出さず、CLI が生成するコードに写します（RELEASE.md「core は npm へ出さない」）。',
+      ),
+    );
+  });
+
+  it('should reject a private core that keeps publishConfig', () => {
+    assert.throws(
+      () => assertCoreIsPrivate({ name: '@maronn-openid-connect/core', private: true, publishConfig: { access: 'public' } }),
+      /private: true にし、publishConfig を書いてはいけません。/,
+    );
+  });
+});
+
+describe('assertPublishedPackagesDoNotDependOnCore', () => {
+  // devDependencies は利用者に入らず、changeset version の依存の検査も見ない
+  it('should accept published packages without core in what they install, and private packages with it', () => {
+    assert.doesNotThrow(() => {
+      assertPublishedPackagesDoNotDependOnCore([
+        { name: '@maronn-openid-connect/core', private: true },
+        { name: '@maronn-openid-connect/cli', devDependencies: { '@maronn-openid-connect/core': 'workspace:*' } },
+        { name: '@maronn-openid-connect/live-op', private: true, dependencies: { '@maronn-openid-connect/core': 'workspace:*' } },
+      ]);
+    });
+  });
+
+  it('should name every published package and every field that installs core', () => {
+    assert.throws(
+      () =>
+        assertPublishedPackagesDoNotDependOnCore([
+          { name: '@maronn-openid-connect/cli', dependencies: { '@maronn-openid-connect/core': 'workspace:*' } },
+          {
+            name: '@maronn-openid-connect/google-login',
+            peerDependencies: { '@maronn-openid-connect/core': '>=0.14.1 <1.0.0' },
+            optionalDependencies: { '@maronn-openid-connect/core': '0.14.1' },
+          },
+        ]),
+      new Error(
+        'npm へ出すパッケージが @maronn-openid-connect/core に依存しています: ' +
+          '@maronn-openid-connect/cli（dependencies）、@maronn-openid-connect/google-login（peerDependencies, optionalDependencies）。' +
+          'core は npm へ出さないので、利用者は入れられず、changeset version も止まります。' +
+          'core の関数が要るときは、experimental と同じく写しをパッケージの中に持ってください' +
+          '（RELEASE.md「core は npm へ出さない」）。',
+      ),
     );
   });
 });

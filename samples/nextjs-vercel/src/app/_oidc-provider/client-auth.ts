@@ -38,7 +38,7 @@ import {
   verifyClientSecret,
   type PresentedClientCredentials,
   type TokenClientInfo,
-} from '@maronn-openid-connect/core';
+} from './core';
 import { getClientKeyResolver, type GetClientKeyResolverDependencies } from './client-jwks-uri';
 import type { ProviderConfig } from './config';
 import { PUBLIC_CLIENT_AUTH_METHOD } from './confidential-clients';

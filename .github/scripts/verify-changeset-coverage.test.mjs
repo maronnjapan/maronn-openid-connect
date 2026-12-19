@@ -60,6 +60,40 @@ describe('selectExtractedSources', () => {
     );
   });
 
+  // core は npm に出さず、cli の生成コードに写すので、packages/core/src の変更は cli の出荷物の変更になる
+  it('should map the directory of a library the generated code holds to the package that extracts it', () => {
+    assert.deepEqual(
+      selectExtractedSources([
+        {
+          name: '@maronn-openid-connect/cli',
+          directory: 'packages/cli',
+          extract: {
+            sources: {},
+            libraries: {
+              core: { package: '@maronn-openid-connect/core', directory: '../core/src', output: 'core' },
+              experimental: { package: '@maronn-openid-connect/experimental', directory: '../experimental/src' },
+            },
+          },
+        },
+      ]),
+      [{ name: '@maronn-openid-connect/cli', directory: 'packages/core/src' }],
+    );
+  });
+
+  it('should hand a change to the sources of core to cli', () => {
+    const owners = selectExtractedSources([
+      {
+        name: '@maronn-openid-connect/cli',
+        directory: 'packages/cli',
+        extract: { libraries: { core: { package: '@maronn-openid-connect/core', directory: '../core/src', output: 'core' } } },
+      },
+    ]);
+    assert.deepEqual(
+      findChangedPublishablePackages(['packages/core/src/token-request.ts', 'packages/core/src/token-request.test.ts'], owners),
+      ['@maronn-openid-connect/cli'],
+    );
+  });
+
   it('should map nothing for a package without extract.json', () => {
     assert.deepEqual(
       selectExtractedSources([{ name: '@maronn-openid-connect/core', directory: 'packages/core', extract: undefined }]),

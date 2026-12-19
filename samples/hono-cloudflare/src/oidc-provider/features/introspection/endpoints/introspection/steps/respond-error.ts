@@ -1,4 +1,4 @@
-import { IntrospectionError, TokenError } from '@maronn-openid-connect/core';
+import { IntrospectionError, TokenError } from '../../../../../core/index.js';
 import { IntrospectionEndpointError } from '../response.js';
 import { respondIntrospection } from './respond.js';
 import { step } from '../../../../../endpoints/step.js';

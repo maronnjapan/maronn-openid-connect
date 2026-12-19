@@ -17,7 +17,7 @@ pnpm dlx @maronn-openid-connect/cli generate hono
 ```
 
 対応フレームワークは `hono` / `express` / `fastify` / `nextjs` です。
-既定では `./oidc-provider` に、エンドポイント実装・設定・ログイン / 同意画面と、データの保存先の `db/` が生成されます。`--db` を付けなければ、`db/` はデータをプロセスのメモリに置くローカル検証用の実装です。
+既定では `./oidc-provider` に、エンドポイント実装・設定・ログイン / 同意画面と、データの保存先の `db/` と、仕様に従う処理の `core/` が生成されます。`--db` を付けなければ、`db/` はデータをプロセスのメモリに置くローカル検証用の実装です。
 `--db sql` か `--db kv` を付けると、`db/` はデータを SQL のテーブルかキー・バリューストアに保存する実装になります（DB インスタンスを返す `db/instance.ts` だけは利用者が書きます。[CLI Guide](../guides/cli/#database---db)を参照）。
 
 既存アプリに組み込む場合は `setup` コマンドが使えます（Next.js 以外）。エントリファイル内のプレースホルダーコメントを `applyOidc` の import と呼び出しに置換します。
@@ -40,10 +40,10 @@ const app = new Hono();
 ## 2. 依存をインストールする
 
 ```bash
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
-（Express の場合は `express` と `@types/express`、Fastify の場合は `fastify` を追加します。Express と Fastify でも画面は hono/jsx で描くので、`hono` は必要です。）
+（Express の場合は `express` と `@types/express`、Fastify の場合は `fastify` を追加します。Express と Fastify でも画面は hono/jsx で描くので、`hono` は必要です。core は生成物の `core/` にあるので、インストールしません。）
 
 生成される画面は hono/jsx の `.tsx` なので、`tsconfig.json` の `compilerOptions` に `"jsx": "react-jsx"` と `"jsxImportSource": "hono/jsx"` を設定します（[CLI Guide](../guides/cli/#screens-honojsx) を参照）。
 
@@ -89,7 +89,6 @@ Next.js は `app` ディレクトリへ直接生成します。生成物は App 
 
 ```bash
 pnpm dlx @maronn-openid-connect/cli generate nextjs --output ./src/app
-pnpm add @maronn-openid-connect/core
 OIDC_ISSUER=http://localhost:3000 pnpm next dev
 ```
 
@@ -131,6 +130,6 @@ curl http://localhost:3000/.well-known/openid-configuration
 ## Next Steps
 
 - [CLI Guide](../guides/cli/) — コマンド・機能トグルの詳細
-- [Using core](../guides/core/) — core パッケージを直接使う
+- [Using core](../guides/core/) — 生成物の `core/` を読み、変える
 - [Features](../reference/features/) — 実装済み機能の一覧
 - [Authorization Code Flow](../concepts/authorization-code-flow/) — フローの全体像を理解する

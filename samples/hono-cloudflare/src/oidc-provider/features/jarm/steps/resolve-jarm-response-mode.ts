@@ -4,7 +4,7 @@ import {
   responseTypeIncludes,
   type AuthorizationRequestParams,
   type ClientInfo,
-} from '@maronn-openid-connect/core';
+} from '../../../core/index.js';
 import { resolveJarmResponseMode } from '../request-mode.js';
 import type { AuthorizationResponseMode } from '../../../endpoints/authorize/response-mode.js';
 import { step } from '../../../endpoints/step.js';

@@ -437,9 +437,6 @@ importers:
 
   samples/express-flyio:
     dependencies:
-      '@maronn-openid-connect/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@maronn-openid-connect/experimental':
         specifier: workspace:*
         version: link:../../packages/experimental
@@ -474,9 +471,6 @@ importers:
 
   samples/fastify-flyio:
     dependencies:
-      '@maronn-openid-connect/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@maronn-openid-connect/experimental':
         specifier: workspace:*
         version: link:../../packages/experimental
@@ -508,9 +502,6 @@ importers:
 
   samples/hono-cloudflare:
     dependencies:
-      '@maronn-openid-connect/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@maronn-openid-connect/experimental':
         specifier: workspace:*
         version: link:../../packages/experimental
@@ -533,9 +524,6 @@ importers:
 
   samples/nextjs-vercel:
     dependencies:
-      '@maronn-openid-connect/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@maronn-openid-connect/experimental':
         specifier: workspace:*
         version: link:../../packages/experimental

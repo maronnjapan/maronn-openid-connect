@@ -5,11 +5,14 @@
  * - private パッケージをバージョニングしないこと（{@link assertPrivatePackagesAreNotVersioned}）
  * - experimental と google-login が core に依存しないこと（{@link assertDoesNotDependOnCore}）。
  *   両者は core を使わずに npm へ出す（RELEASE.md「experimental と google-login は core に依存しない」）
+ * - core を npm へ出さないこと（{@link assertCoreIsPrivate}）と、npm へ出すパッケージが core に依存しないこと
+ *   （{@link assertPublishedPackagesDoNotDependOnCore}）。core は CLI が生成するコードに写す
+ *   （RELEASE.md「core は npm へ出さない」）
  * - release.yml の changesets/action が @changesets/cli と組む major であること
  *   （{@link assertChangesetsActionMatchesCli}）。組み合わせが外れると publish は成功したまま、
  *   タグ・GitHub Release・provenance 検証が黙って止まる
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -128,6 +131,60 @@ export function assertDoesNotDependOnCore(packageJson) {
   );
 }
 
+/**
+ * core を npm へ出さないことを強制する。
+ *
+ * core の package.json は `private: true` で、`publishConfig` を持たない。
+ * CLI が core のソースを生成するコードに写すので、生成コードは npm の core を使わない。
+ * core を npm へ出すと、使われない版が npm に並ぶ（RELEASE.md「core は npm へ出さない」）。
+ */
+export function assertCoreIsPrivate(packageJson) {
+  if (packageJson.private === true && packageJson.publishConfig === undefined) return;
+
+  throw new Error(
+    `${CORE} の package.json は private: true にし、publishConfig を書いてはいけません。` +
+      'core は npm へ出さず、CLI が生成するコードに写します（RELEASE.md「core は npm へ出さない」）。',
+  );
+}
+
+const PUBLISHED_DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
+
+/**
+ * npm へ出すパッケージが core に依存しないことを強制する。
+ *
+ * private でないパッケージは、`dependencies`、`peerDependencies`、`optionalDependencies` に core を書かない。
+ * core は npm へ出さないので、利用者は入れられない。
+ * Changesets の `changeset version` も、バージョンを上げない private のパッケージに、
+ * バージョンを上げるパッケージが依存していると、エラーで止まる。
+ *
+ * @param manifests `packages/*` の package.json
+ */
+export function assertPublishedPackagesDoNotDependOnCore(manifests) {
+  const dependents = manifests
+    .filter((manifest) => manifest.private !== true)
+    .map((manifest) => ({
+      name: packageLabel(manifest),
+      fields: PUBLISHED_DEPENDENCY_FIELDS.filter((field) => manifest[field]?.[CORE] !== undefined),
+    }))
+    .filter(({ fields }) => fields.length > 0);
+  if (dependents.length === 0) return;
+
+  throw new Error(
+    `npm へ出すパッケージが ${CORE} に依存しています: ` +
+      `${dependents.map(({ name, fields }) => `${name}（${fields.join(', ')}）`).join('、')}。` +
+      'core は npm へ出さないので、利用者は入れられず、changeset version も止まります。' +
+      'core の関数が要るときは、experimental と同じく写しをパッケージの中に持ってください' +
+      '（RELEASE.md「core は npm へ出さない」）。',
+  );
+}
+
+/** `packages/*` の package.json を読む。 */
+function readPackageManifests(repositoryRoot) {
+  const packagesRoot = join(repositoryRoot, 'packages');
+  return readdirSync(packagesRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && existsSync(join(packagesRoot, entry.name, 'package.json')))
+    .map((entry) => JSON.parse(readFileSync(join(packagesRoot, entry.name, 'package.json'), 'utf8')));
+}
 
 const CHANGESETS_CLI = '@changesets/cli';
 const CHANGESETS_ACTION = 'changesets/action';
@@ -349,6 +406,8 @@ function verifyReleaseContract() {
   for (const { manifestPath } of CORE_FREE_PACKAGES) {
     assertDoesNotDependOnCore(JSON.parse(readFileSync(join(repositoryRoot, manifestPath), 'utf8')));
   }
+  assertCoreIsPrivate(JSON.parse(readFileSync(join(repositoryRoot, 'packages/core/package.json'), 'utf8')));
+  assertPublishedPackagesDoNotDependOnCore(readPackageManifests(repositoryRoot));
 
   const rootPackageJson = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'));
   const releaseWorkflowText = readFileSync(join(repositoryRoot, '.github/workflows/release.yml'), 'utf8');
@@ -360,7 +419,8 @@ function verifyReleaseContract() {
   });
 
   console.log(
-    `Release contract verified: ${CORE_FREE_PACKAGES.map(({ name }) => name).join(', ')} free of ${CORE}, ` +
+    `Release contract verified: ${CORE} private, published packages and ` +
+      `${CORE_FREE_PACKAGES.map(({ name }) => name).join(', ')} free of ${CORE}, ` +
       'experimental patch-only bumps, private packages excluded from versioning ' +
       `and ${CHANGESETS_ACTION} paired with ${CHANGESETS_CLI}`,
   );

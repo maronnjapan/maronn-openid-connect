@@ -6,6 +6,9 @@
  * app is generated without a rebuild). The published package has no apps/: it
  * carries the copy `pnpm run build` makes in templates/ (collect.ts), with the
  * catalog of the steps baked into templates/<source>/<root>.catalog.json.
+ * The libraries the generated code holds (core) are read the same way: from
+ * packages/ in the repository, from templates/<library>/ in the published
+ * package.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -121,6 +124,13 @@ export interface LibraryDefinition {
   directory: string;
   /** Regular expressions of the paths that are left out (the tests). */
   exclude: string[];
+  /**
+   * The directory of the output the generated code holds the library in
+   * (core: `core`), beside the endpoints: `_oidc-provider/<output>` in the
+   * Next.js layout. The imports of the library's package become relative
+   * imports of that copy. Absent for a library the user installs from npm.
+   */
+  output?: string;
 }
 
 /** The name of the baked function catalog under templates/. */
@@ -144,6 +154,33 @@ export function readLibraryFiles(
     files.set(path, readFileSync(file, 'utf-8'));
   }
   return files;
+}
+
+/**
+ * The files of a library the generated code holds (one with an `output`), by
+ * path relative to its source directory, tests left out: its sources in the
+ * repository, the copy `pnpm run build` made in templates/<name>/ in the
+ * published package (collect.ts).
+ */
+export function readOutputLibraryFiles(
+  name: string,
+  definition: ExtractionDefinition,
+  packageRoot = PACKAGE_ROOT,
+): Map<string, string> {
+  if (definition.libraries?.[name]?.output === undefined) {
+    throw new Error(`extract.json has no library "${name}" with an output directory`);
+  }
+  const files = readLibraryFiles(name, definition, packageRoot);
+  if (files !== undefined) return files;
+  const directory = join(packageRoot, 'templates', name);
+  if (!existsSync(directory)) {
+    throw new Error(`The templates of the library "${name}" are missing: run pnpm run build in packages/cli`);
+  }
+  const copied = new Map<string, string>();
+  for (const file of listFiles(directory)) {
+    copied.set(relative(directory, file).split('\\').join('/'), readFileSync(file, 'utf-8'));
+  }
+  return copied;
 }
 
 /**

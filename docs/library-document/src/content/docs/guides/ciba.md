@@ -57,7 +57,7 @@ Device Authorization Grant と部品はよく似ていますが、起点が逆�
 
 ```bash
 maronn-oidc generate hono --enable ciba
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 ## 生成されるもの

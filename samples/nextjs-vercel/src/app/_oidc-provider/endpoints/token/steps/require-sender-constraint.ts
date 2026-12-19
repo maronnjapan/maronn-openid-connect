@@ -1,4 +1,4 @@
-import { TokenError, TokenErrorCode } from '@maronn-openid-connect/core';
+import { TokenError, TokenErrorCode } from '../../../core';
 import type { TokenBinding } from '../../../token-binding';
 import { step } from '../../step';
 import type { ProviderDependencies } from '../../../dependencies';

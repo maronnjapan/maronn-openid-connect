@@ -13,7 +13,7 @@
  * §10): the transaction keeps its cnf, and the code issued from it carries
  * the same cnf to the token endpoint.
  */
-import type { IntrospectionResponse } from '@maronn-openid-connect/core';
+import type { IntrospectionResponse } from './core';
 
 /** The key an access token (and the refresh token issued with it) is bound to. */
 export interface TokenBinding {

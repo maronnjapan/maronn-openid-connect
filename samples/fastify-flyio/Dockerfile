@@ -1,6 +1,7 @@
 # Build context MUST be the monorepo root (not samples/fastify-flyio), because the
-# build needs the pnpm workspace (lockfile + packages/core) to resolve
-# `@maronn-openid-connect/core: workspace:*`. Build with:
+# build needs the pnpm workspace (lockfile + packages/experimental and
+# packages/google-login) to resolve their `workspace:*` dependencies. The
+# generated code holds its own copy of core (src/oidc-provider/core/). Build with:
 #
 #   docker build -f samples/fastify-flyio/Dockerfile .
 #

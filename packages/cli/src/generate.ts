@@ -22,9 +22,13 @@
  *    binding. The endpoint.ts files lose the steps of the disabled features
  *    (and the steps a flow document leaves out) with the edges to and from
  *    them, and list the steps in the order of the flow document.
- * 5. Move the relative imports to the output layout and point
- *    @maronn-openid-connect/core at the package name of the run. Express and
- *    Fastify also get Hono replaced with the WebRouter (web.ts).
+ * 5. Move the relative imports to the output layout and point the imports of
+ *    @maronn-openid-connect/core at the copy of core in the output. Express
+ *    and Fastify also get Hono replaced with the WebRouter (web.ts).
+ * 6. Copy the libraries the output holds (extract.json `libraries` with an
+ *    `output`: core) into their directory beside the endpoints (core/;
+ *    _oidc-provider/core/ in the Next.js layout). Only their relative imports
+ *    change, to the style of the layout: Next.js imports without extensions.
  */
 import { posix } from 'node:path';
 import type { DbKind } from './db.js';
@@ -45,6 +49,7 @@ import {
 } from './extract/source.js';
 import {
   readExtractionDefinition,
+  readOutputLibraryFiles,
   readSourceCatalog,
   readSourceFiles,
   type ExtractionDefinition,
@@ -52,14 +57,11 @@ import {
 } from './extract/templates.js';
 import { toWebRouter } from './extract/web.js';
 
-const CORE_PACKAGE = '@maronn-openid-connect/core';
-
 export interface ExtractOptions {
   framework: string;
   features: OidcFeatureConfig;
   scopes?: readonly string[];
   db?: DbKind;
-  corePackageName?: string;
   /**
    * `--flow`: the step ids each rearranged endpoint keeps, in order. An
    * endpoint that is absent keeps the steps of the app, in its order.
@@ -68,6 +70,8 @@ export interface ExtractOptions {
   /** For tests: an extraction definition and source files instead of the package's own. */
   definition?: ExtractionDefinition;
   sourceFiles?: ReadonlyMap<string, string>;
+  /** For tests: the files of the libraries the output holds, by library name, instead of the package's own. */
+  libraryFiles?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
 /** The frameworks extract.json describes. */
@@ -108,11 +112,103 @@ function holdsBlocks(rootPath: string, layout: Layout): boolean {
   return layout === 'nextjs' ? /(^|\/)(?:pipeline|route)\.ts$/.test(rootPath) : /(^|\/)pipeline\.ts$/.test(rootPath);
 }
 
-/** Where the files the generator renders or moves sit in a layout. */
-function layoutPaths(layout: Layout): { featureList: string; scopes: string; db: string } {
+/**
+ * Where the files the generator renders or moves sit in a layout, and the
+ * directory that holds the provider's own files (the libraries go there too).
+ */
+function layoutPaths(layout: Layout): { featureList: string; scopes: string; db: string; provider: string } {
   return layout === 'nextjs'
-    ? { featureList: '_oidc-provider/features/enabled.ts', scopes: '_oidc-provider/scopes.ts', db: '_oidc-provider/db' }
-    : { featureList: 'features/enabled.ts', scopes: 'scopes.ts', db: 'db' };
+    ? {
+        featureList: '_oidc-provider/features/enabled.ts',
+        scopes: '_oidc-provider/scopes.ts',
+        db: '_oidc-provider/db',
+        provider: '_oidc-provider',
+      }
+    : { featureList: 'features/enabled.ts', scopes: 'scopes.ts', db: 'db', provider: '' };
+}
+
+/** A library the output holds (extract.json `libraries` with an `output`): core. */
+interface OutputLibrary {
+  name: string;
+  /** The specifier the apps import it by. */
+  specifier: string;
+  /** Its directory in the output: core/, _oidc-provider/core/ in the Next.js layout. */
+  directory: string;
+  /** Its files, by path relative to its source directory. */
+  files: ReadonlyMap<string, string>;
+}
+
+/**
+ * The libraries the output holds, each in the directory the layout gives it.
+ *
+ * @throws {Error} when a library has no index.ts, the file its package's
+ *   imports point at.
+ */
+function outputLibrariesOf(
+  definition: ExtractionDefinition,
+  layout: Layout,
+  libraryFiles: ReadonlyMap<string, ReadonlyMap<string, string>> | undefined,
+): OutputLibrary[] {
+  return Object.entries(definition.libraries ?? {}).flatMap(([name, library]) => {
+    if (library.output === undefined) return [];
+    const files = libraryFiles?.get(name) ?? readOutputLibraryFiles(name, definition);
+    if (!files.has('index.ts')) {
+      throw new Error(`The library "${name}" has no index.ts: the output imports ${library.package} through it`);
+    }
+    return [{ name, specifier: library.package, directory: posix.join(layoutPaths(layout).provider, library.output), files }];
+  });
+}
+
+/**
+ * The relative specifier from one output file to another, in the style of the
+ * layout: with the .js extension, or, in the Next.js layout, without an
+ * extension and with a directory for its index.ts (unless the source named
+ * the index).
+ */
+function outputSpecifier(fromOutput: string, toOutput: string, specifier: string, layout: Layout): string {
+  if (layout === 'nextjs') {
+    const directory = /\/index\.tsx?$/.test(toOutput) && !/\/index(\.[jt]sx?)?$/.test(specifier);
+    return relativeSpecifier(fromOutput, toOutput, { extensionless: true, directory });
+  }
+  return relativeSpecifier(fromOutput, toOutput);
+}
+
+/**
+ * The files of the libraries the output holds, in their directories. Only
+ * their relative imports change, to the style of the layout; the import of
+ * another package stays.
+ *
+ * @throws {Error} when a library file imports a relative path outside the
+ *   library, or when an extracted file sits in the directory of a library.
+ */
+function libraryFilesForOutput(
+  libraries: readonly OutputLibrary[],
+  layout: Layout,
+  extracted: readonly GeneratedFile[],
+): GeneratedFile[] {
+  const files: GeneratedFile[] = [];
+  for (const library of libraries) {
+    const clash = extracted.find((file) => file.path.startsWith(`${library.directory}/`));
+    if (clash !== undefined) {
+      throw new Error(`${clash.path} sits in ${library.directory}/, where the output holds the library ${library.name}`);
+    }
+    const known = new Set(library.files.keys());
+    for (const [path, source] of library.files) {
+      const outputPath = posix.join(library.directory, path);
+      const content = mapSpecifiers(source, (specifier) => {
+        const target = resolveRelative(path, specifier, known);
+        if (target === undefined) {
+          if (specifier.startsWith('.')) {
+            throw new Error(`${library.name}/${path} imports ${specifier}, which is not part of the library`);
+          }
+          return undefined;
+        }
+        return outputSpecifier(outputPath, posix.join(library.directory, target), specifier, layout);
+      });
+      files.push({ path: outputPath, content });
+    }
+  }
+  return files;
 }
 
 /** Generate the files of a provider. Paths are relative to the output directory. */
@@ -129,6 +225,7 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
   const enabled = new Set(enabledFeatureIds(options.features));
   const dbKind = options.db ?? 'memory';
   const paths = layoutPaths(framework.layout);
+  const libraries = outputLibrariesOf(definition, framework.layout, options.libraryFiles);
 
   // Source path (under the source directory) → output path.
   const placement = selectFiles(framework, sourceFiles, enabled, dbKind);
@@ -160,7 +257,11 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
       return target !== undefined && isDisabledFeatureFile(target, framework, enabled);
     });
     content = mapSpecifiers(content, (specifier) => {
-      if (specifier === CORE_PACKAGE) return options.corePackageName ?? CORE_PACKAGE;
+      // The package of a library the output holds is imported from its copy, through its index.ts.
+      const library = libraries.find((candidate) => candidate.specifier === specifier);
+      if (library !== undefined) {
+        return outputSpecifier(outputPath, posix.join(library.directory, 'index.ts'), specifier, framework.layout);
+      }
       const target = resolveRelative(sourcePath, specifier, known);
       if (target === undefined) {
         if (specifier.startsWith('.')) {
@@ -175,12 +276,7 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
       if (targetOutput === undefined) {
         throw new Error(`${sourcePath} imports ${specifier}, which this generation leaves out`);
       }
-      if (framework.layout === 'nextjs') {
-        // Next.js imports without extensions, and a directory for its index.ts.
-        const directory = /\/index\.tsx?$/.test(targetOutput) && !/\/index(\.[jt]sx?)?$/.test(specifier);
-        return relativeSpecifier(outputPath, targetOutput, { extensionless: true, directory });
-      }
-      return relativeSpecifier(outputPath, targetOutput);
+      return outputSpecifier(outputPath, targetOutput, specifier, framework.layout);
     });
     if (framework.router === 'web') content = toWebRouter(content, outputPath, 'web-router.ts');
     files.push({
@@ -189,9 +285,10 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
       ...(rootPath === `${paths.db}/${dbKind}/instance.ts` ? { userOwned: true } : {}),
     });
   }
-  return dropUnreachableSteps(files, options.steps ?? {}, catalog).sort((a, b) =>
-    a.path.localeCompare(b.path),
-  );
+  return [
+    ...dropUnreachableSteps(files, options.steps ?? {}, catalog),
+    ...libraryFilesForOutput(libraries, framework.layout, files),
+  ].sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The step ids a flow document keeps for the endpoint of a file of blocks, in order; undefined without a rearrangement. */

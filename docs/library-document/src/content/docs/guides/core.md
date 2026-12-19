@@ -1,9 +1,36 @@
 ---
 title: Using core
-description: How to use @maronn-openid-connect/core directly.
+description: How to read and change the core code that maronn-oidc generate writes.
 ---
 
-`@maronn-openid-connect/core` は OP のコアロジックを純関数として提供するパッケージです。CLI 生成コードで表現できない高度な組み込みユースケースで直接使用します。
+core は、OP のコアロジックを純関数として持つコードです。
+npm では配りません。`maronn-oidc generate` が、生成するコードの `core/`（Next.js は `_oidc-provider/core/`）に core のソースを写します。
+生成したコードのステップは core の関数を呼ぶので、core を読むと、ステップが何を確かめているかが分かります。core のファイルを変えると、OP の振る舞いを変えられます。
+
+## 生成物の core/
+
+- 置き場所：Hono、Express、Fastify は `oidc-provider/core/`、Next.js は `--output` の下の `_oidc-provider/core/`
+- 中身：リポジトリの `packages/core/src` の、テスト以外のファイル。`core/index.ts` が、このページの API をすべて export する
+- import：生成したコードは、`'../core/index.js'` のように相対パスで core を import する。Next.js の生成物は、ほかのファイルと同じく拡張子を付けずに `'../core'` のように import する
+
+手で書いたコードからも、同じように相対パスで import します。
+
+```typescript
+import { createCachedSigningKeyProvider, type SigningKey } from './oidc-provider/core/index.js';
+```
+
+### core を変えるとき
+
+- 生成直後にコミットしてから変えてください。`--force` を付けて生成し直すと `core/` も上書きされますが、自分の変更を `git diff` で取り戻せます（[Overwrite Protection](../cli/#overwrite-protection)）
+- `@maronn-openid-connect/experimental` と `@maronn-openid-connect/google-login` は core に依存せず、core から使う関数の写しを自分の中に持ちます。生成物の `core/` を変えても、その写しは変わりません。たとえば、`core/` のリフレッシュトークンの検証を変えても、ID-JAG（`--enable id-jag`）がリフレッシュトークンを `subject_token` として受け取るときの検証は元のままです
+- `maronn-oidc explain fn <name>` は、core の関数を `core client-auth.ts:368` のように示します。生成物の `core/client-auth.ts` の同じ行です
+- `npm audit` と Dependabot は、生成物の中の core を検出しません。core の修正は、CLI の変更履歴（Changeset）で知らせます
+
+### 以前の CLI で生成したコード
+
+以前の CLI で生成したコードは、npm の `@maronn-openid-connect/core` を import します。npm にある 0.14.1 のままで動き続けますが、core の新しい版は npm に出ません。
+新しい CLI で生成し直すと `core/` が生成され、生成したコードは `core/` を import するようになります。そのあと、手で書いたコードの core の import を `core/` へ向け、`package.json` から `@maronn-openid-connect/core` を外してください。
+npm の core と生成物の `core/` が両方読み込まれると、片方の `TokenError` などのエラーを、もう片方の `instanceof` が認めません。
 
 ## Design
 
@@ -12,7 +39,7 @@ core は「検証・生成ロジック」と「HTTP / ストレージ」を分�
 ```
 HTTP リクエスト解析      ← 利用者（または CLI 生成コード）
   ↓ パラメータ（Record<string, string>）
-core の純関数            ← このパッケージ
+core の純関数            ← 生成物の core/
   ↓ resolver / store 呼び出し
 永続化・クライアント管理  ← 利用者が注入（DB / KV / インメモリ）
 ```
@@ -102,7 +129,7 @@ core の純関数            ← このパッケージ
 | `resolveClientJwksTtlSeconds` | 応答の `Cache-Control: max-age`（`Age` を引く）から鍵を使う期限を決め、下限（既定 30 秒）と上限（既定 300 秒）に丸める。`no-store` と `no-cache` は下限、`max-age` が無ければ既定の 300 秒。下限を 0 にすると RFC 9111 のとおりに再利用しない |
 | `DEFAULT_CLIENT_JWKS_URI_OPTIONS` / `ClientJwksUriError` / `isClientJwksUriError` | `jwks_uri` の取得とキャッシュの既定値（各関数の引数で 1 項目ずつ上書きできる）と、取得の失敗を表すエラー。`parseRequestObject` は `loadJwks` が投げたこのエラーを、理由を含まない固定文言（`the client jwks_uri could not be retrieved`）の `invalid_request_object` に変える |
 
-`jwks_uri` を登録したクライアントの Request Object を検証する例です。
+`jwks_uri` を登録したクライアントの Request Object を検証する例です。生成先を `./oidc-provider` としています。
 
 ```ts
 import {
@@ -110,7 +137,7 @@ import {
   createClientKeyResolver,
   resolveRequestObjectParams,
   withClientJwksUriKeys,
-} from '@maronn-openid-connect/core';
+} from './oidc-provider/core/index.js';
 
 // プロセスで 1 つ持つ。設定値は load() の呼び出しごとに渡す
 const cache = createClientJwksUriCache();

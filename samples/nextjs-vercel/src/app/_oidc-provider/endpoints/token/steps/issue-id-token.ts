@@ -4,7 +4,7 @@ import {
   computeAtHash,
   generateIdToken,
   type ValidatedTokenRequest,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import { step } from '../../step';
 import type { ProviderDependencies } from '../../../dependencies';
 import { idTokenSidOf } from '../../../logged-in-clients';

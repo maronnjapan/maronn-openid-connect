@@ -136,9 +136,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # build は typecheck より前に置く。
-      # samples/*・packages/experimental・packages/google-login は @maronn-openid-connect/core を workspace 経由の
-      # ビルド成果物（dist の .d.ts）として解決するため、未ビルドだと
-      # 「Cannot find module '@maronn-openid-connect/core'」で typecheck が落ちる。
+      # apps/hono・apps/nextjs・packages/live-op は @maronn-openid-connect/core を、samples/* は
+      # @maronn-openid-connect/experimental と @maronn-openid-connect/google-login を、workspace 経由の
+      # ビルド成果物（dist の .d.ts）として解決するため、未ビルドだと「Cannot find module」で typecheck が落ちる。
+      # samples/* が生成したコードは、core を npm から入れず、写した core/ を相対パスで import する。
       - name: Build packages
         run: pnpm run build
 

@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../core';
 import { issueGoogleLoginNonce } from '@maronn-openid-connect/google-login';
 import {
   buildGoogleSignInAttributes,

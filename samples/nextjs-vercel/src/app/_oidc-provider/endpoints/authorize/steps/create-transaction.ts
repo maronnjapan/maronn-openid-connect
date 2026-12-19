@@ -3,7 +3,7 @@ import {
   type ValidatedAuthorizationRequest,
   createAuthTransaction,
   generateRandomString,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import type { AuthorizationTransaction } from '../outcome';
 import type { AuthorizationResponseMode, ResponseModeTransaction } from '../response-mode';
 import { confirmationRecordOf } from '../../../token-binding';

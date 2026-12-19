@@ -1,4 +1,4 @@
-import { getJwaAlgorithm, responseTypeIncludes, type SigningKey } from '@maronn-openid-connect/core';
+import { getJwaAlgorithm, responseTypeIncludes, type SigningKey } from '../../../../../core';
 import {
   buildRegisteredClient,
   type DynamicallyRegisteredClient,

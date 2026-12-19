@@ -1,6 +1,7 @@
 # @maronn-openid-connect/core
 
-OpenID Connect Core 1.0 / OAuth 2.1 に準拠した OpenID Provider のコアロジックを提供するパッケージ。
+OpenID Connect Core 1.0 / OAuth 2.1 に準拠した OpenID Provider のコアロジックを持つパッケージ。
+npm には出さない（`private: true`）。npm にある 0.14.1 が最後の版になる。[`@maronn-openid-connect/cli`](../cli) の `maronn-oidc generate` が、このパッケージのソースを、生成するコードの `core/`（Next.js は `_oidc-provider/core/`）に写す。利用者は core を生成したコードの一部として読み、変えられる。
 
 「最新の OIDC/OAuth 仕様を素早く・忠実に・どこでも動く形で検証する」ための PoC 向けライブラリであり、Keycloak のような構築コストや IdaaS の契約なしに、自分の要件が仕様で実現できるかを検証するブリッジとして使う。検証後は本格的な IdaaS / OSS への移行を想定している。
 
@@ -11,13 +12,23 @@ OpenID Connect Core 1.0 / OAuth 2.1 に準拠した OpenID Provider のコアロ
 - **純関数ベース**: HTTP の配線（ルーティング・リクエスト解析・レスポンス生成）は呼び出し側の責務。core はバリデーション・トークン生成などのロジックだけを提供する
 - **ストレージ非依存**: クライアント情報・認可コード・トークン等の永続化は resolver / store インターフェースとして注入する。DB / KV / インメモリなど任意の実装を差し込める
 
-## インストール
+## 生成したコードの中の core
+
+core はインストールしない。`maronn-oidc generate` で Hono / Express / Fastify / Next.js 向けのコードを生成すると、生成したコードの `core/` に、`src/` のテスト以外のファイルが入る。
+生成したコードは、core を `'../core/index.js'` のように相対パスで import する（Next.js の生成物は拡張子を付けない）。手で書いたコードからも、同じように import する。
 
 ```bash
-pnpm add @maronn-openid-connect/core
+pnpm dlx @maronn-openid-connect/cli generate hono
 ```
 
-HTTP 配線込みの OP を手早く立てたい場合は、[`@maronn-openid-connect/cli`](../cli) で Hono / Express / Fastify / Next.js 向けの実装コードを生成できる。core を直接使うのは、生成コードでは表現できない高度な組み込みユースケース向け。
+```typescript
+import { createCachedSigningKeyProvider } from './oidc-provider/core/index.js';
+```
+
+以前の CLI で生成したコードは、npm の `@maronn-openid-connect/core` 0.14.1 を import したまま動き続ける。
+新しい CLI で生成し直すと `core/` が生成される。手で書いたコードの core の import を `core/` へ向けてから、`package.json` から `@maronn-openid-connect/core` を外す。
+
+core を変えるときは、cli の changeset を書く。core の変更は、cli が生成するコードの変更になるためである（[RELEASE.md](../../RELEASE.md)「core は npm へ出さない」）。
 
 ## 準拠仕様
 
@@ -33,7 +44,7 @@ HTTP 配線込みの OP を手早く立てたい場合は、[`@maronn-openid-con
 
 ## 提供機能（API 概要）
 
-すべて `@maronn-openid-connect/core` からエクスポートされる。
+すべて `src/index.ts`（生成したコードの `core/index.ts`）から export される。
 
 ### 認可エンドポイント
 
@@ -140,7 +151,7 @@ core は「検証・生成ロジック」と「HTTP / ストレージ」を分�
 ```
 HTTP リクエスト解析      ← 利用者（または CLI 生成コード）
   ↓ パラメータ（Record<string, string>）
-core の純関数            ← このパッケージ
+core の純関数            ← このパッケージ（生成したコードの core/）
   ↓ resolver / store 呼び出し
 永続化・クライアント管理  ← 利用者が注入（DB / KV / インメモリ）
 ```
@@ -159,7 +170,7 @@ import {
   requireCodeVerifier,
   validateCodeVerifier,
   verifyPkceCodeVerifier,
-} from '@maronn-openid-connect/core';
+} from './oidc-provider/core/index.js';
 
 const code = requireAuthorizationCode('authorization-code');
 validateAuthorizationCodeExpiration({ expiresAt: 1700000060 }, 1700000000);

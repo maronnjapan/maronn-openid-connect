@@ -16,7 +16,7 @@ Google が `login_uri` へ POST する ID トークンの検証は Google 公式
 
 ```bash
 maronn-oidc generate express --enable google-login
-pnpm add express hono @maronn-openid-connect/core @maronn-openid-connect/google-login google-auth-library
+pnpm add express hono @maronn-openid-connect/google-login google-auth-library
 pnpm add -D @types/express
 ```
 

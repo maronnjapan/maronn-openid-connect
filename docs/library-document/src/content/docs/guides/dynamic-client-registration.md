@@ -73,7 +73,7 @@ Implicit Flow や Hybrid Flow の response_type を登録できるのは、`impl
 
 ```bash
 maronn-oidc generate hono --enable dynamic-client-registration
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 有効にすると `POST /register` が生成され、discovery に `registration_endpoint` が公表されます。
@@ -153,7 +153,7 @@ core の `parseRequestObject` は compact JWS を解析し、`loadJwks` が返�
 検証前に読む `iss` は鍵を選ぶためだけに使い、返す値は検証後のペイロードから取ります。
 
 ```typescript
-import { parseRequestObject } from '@maronn-openid-connect/core';
+import { parseRequestObject } from './oidc-provider/core/index.js';
 import { ClientRegistrationError } from './oidc-provider/features/dynamic-client-registration/registration-error.js';
 
 const publishers = new Map([['https://publisher.example.com', publisherJwks]]);

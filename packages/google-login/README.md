@@ -1,15 +1,15 @@
 # @maronn-openid-connect/google-login
 
-Sign in with Google（Google Identity Services、以下 GIS）の redirect mode を、`@maronn-openid-connect/core` で組んだ OpenID Provider のログイン手段として使うための拡張パッケージ。
+Sign in with Google（Google Identity Services、以下 GIS）の redirect mode を、CLI が生成した OpenID Provider のログイン手段として使うための拡張パッケージ。
 
 ## 位置づけ
 
 - **core と組み合わせて使う。単体では使わない。** Google のログイン結果を core の認証トランザクション（`getAuthTransaction` → 認証セッションの確立 → 同意 → `completeAuthTransaction`）へ接続するための部品で、OP 本体の機能は持たない
-- **CLI 生成コードから呼び出す想定で API を切っている。** core と同じく HTTP の配線（ルーティング・本文解析・Cookie の発行）は呼び出し側の責務とし、このパッケージは検証と設定のステップ関数だけを提供する。`@maronn-openid-connect/cli` の `--enable google-login` で生成コードに組み込まれる（[CLI での利用](#cli-での利用)）。CLI を使わない場合の配線例は [生成コードへの配線](#生成コードへの配線)
+- **CLI 生成コードから呼び出す想定で API を切っている。** core と同じく HTTP の配線（ルーティング・本文解析・Cookie の発行）は呼び出し側の責務とし、このパッケージは検証と設定のステップ関数だけを提供する。`@maronn-openid-connect/cli` の `--enable google-login` で生成コードに組み込まれる（[CLI での利用](#cli-での利用)）。生成コードのステップを使わずに配線する例は [生成コードへの配線](#生成コードへの配線)
 - **UI は生成しない。** ログイン画面に何を置くかは [フロント側の設定](#フロント側の設定ログイン画面に置くもの) に書いてあるとおりで、描画はプレーン HTML / React / Vue など利用側の方法で行う。パッケージが提供するのは、忘れると動かない・安全でなくなる設定（`data-ux_mode="redirect"` / `data-login_uri` / `data-nonce`）を必ず含んだ `g_id_onload` の属性オブジェクトを組み立てる `buildGoogleSignInAttributes` だけで、Node 非依存のサブパス `@maronn-openid-connect/google-login/sign-in` から import する（ブラウザ向けバンドルや React の client component に google-auth-library を引き込ませないため）
 - **ID トークンの検証は Google 公式の [`google-auth-library`](https://github.com/googleapis/google-auth-library-nodejs) に委ねる。** 公開鍵の取得とローテーション追随、署名・`iss`・`aud`・`exp` の検証はライブラリが行い、Google 側の仕様変更にはライブラリの更新で追随する。このパッケージが自前で持つのは、redirect mode の POST の読み取り、Double Submit Cookie の検証、core の認証トランザクションへの束縛、ログイン画面のボタン生成だけ
 - **Node.js 22 以上限定。** `google-auth-library` が Node.js の API を前提にするため、core / experimental と違い Cloudflare Workers などのエッジランタイムでは動かない。production 依存に外部ライブラリを持つのはモノレポ内でこのパッケージだけ
-- **core に依存しない。** `dependencies` にも `peerDependencies` にも core を書いていないので、core のバージョンを気にせずに入れられる。core の認証トランザクションとは、呼び出し側（生成コード）が、このパッケージの返した値を core の関数に渡してつなぐ（[RELEASE.md](../../RELEASE.md)「experimental と google-login は core に依存しない」）
+- **core に依存しない。** `dependencies` にも `peerDependencies` にも core を書いていない。core は npm へ出さず、CLI が生成するコードの `core/` に写す。core の認証トランザクションとは、呼び出し側（生成コード）が、このパッケージの返した値を core の関数に渡してつなぐ（[RELEASE.md](../../RELEASE.md)「experimental と google-login は core に依存しない」）
 
 ## 参照ドキュメント
 
@@ -45,7 +45,7 @@ Google の POST には `credential` と `g_csrf_token` しか入らず、`login_
 ## インストール
 
 ```bash
-pnpm add @maronn-openid-connect/core @maronn-openid-connect/google-login
+pnpm add @maronn-openid-connect/google-login
 ```
 
 `google-auth-library` は本パッケージの `dependencies` に入っているので、別途追加する必要はない。
@@ -193,7 +193,7 @@ Vue:
 
 ```bash
 maronn-oidc generate <hono|express|fastify|nextjs> --enable google-login
-pnpm add @maronn-openid-connect/core @maronn-openid-connect/google-login
+pnpm add @maronn-openid-connect/google-login
 ```
 
 `google-login` は CLI の**拡張機能**（Optional / Experimental とは別カテゴリ。既定では無効）で、有効にすると生成コードに次の機能のファイルが加わり、有効な機能の一覧（`features/enabled.ts`、Next.js は `_oidc-provider/features/enabled.ts`）に `googleLogin` が 1 行増える。それ以外の生成物は無効時と同じで、ログイン画面や `config.ts` などの OP 本体は、機能のフック（`routes` / `context` / `config` / `loginMethods`）と、機能のディレクトリからの型の拡張（`declare module`）を通して google-login を取り込む。生成コードは CLI が `apps/hono`（Hono / Express / Fastify）と `apps/nextjs`（Next.js）から写したもので、パスは Hono / Express / Fastify では出力先（`oidc-provider/`）から、Next.js では `app/` からの相対パス。
@@ -216,11 +216,12 @@ Google アカウントはパスワードのユーザーとは別に扱われる�
 
 ## 生成コードへの配線
 
-CLI を使わずに組み込む場合の例。`--enable google-login` の生成コードは同じ処理を、前節の表のとおりボタン（`features/google-login/login-method.ts`）と `login_uri` のステップ（`features/google-login/endpoints/login-google/steps/`）に分けて持つ。ここでは生成コードのログインのステップと同じ材料（`ProviderStores` の `transactionStore` / `authSessionStore` / `browserSessionStore` と `views`）を使って、GET のログイン画面にボタンを足し、`login_uri` のルートを 1 つ追加する。以下は Hono の例。
+生成コードのステップを使わずに、自分のルートへ組み込む場合の例。`--enable google-login` の生成コードは同じ処理を、前節の表のとおりボタン（`features/google-login/login-method.ts`）と `login_uri` のステップ（`features/google-login/endpoints/login-google/steps/`）に分けて持つ。ここでは生成コードのログインのステップと同じ材料（`ProviderStores` の `transactionStore` / `authSessionStore` / `browserSessionStore` と `views`）を使って、GET のログイン画面にボタンを足し、`login_uri` のルートを 1 つ追加する。以下は Hono の例。
 
 ```typescript
 import { Hono } from 'hono';
-import { getAuthTransaction, generateRandomString } from '@maronn-openid-connect/core';
+// core の関数。CLI の生成コードでは core/（packages/core のソースの写し）にある
+import { getAuthTransaction, generateRandomString } from './core/index.js';
 import {
   handleGoogleLoginRedirect,
   issueGoogleLoginNonce,

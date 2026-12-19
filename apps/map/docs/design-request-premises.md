@@ -2,7 +2,7 @@
 
 > この文書は [design-live-op.md](design-live-op.md)（地図の OP）に置き換えた。
 > 次の節に、置き換えた理由と、いまどこに何があるかを書く。
-> その後の本文は、当時の方針の記録として変えずに残す。
+> その後の本文は、当時の方針の記録として残す。段ごとに PR を分ける指示だけは、本文から消した。
 
 ## 置き換えた理由
 
@@ -31,7 +31,7 @@
 
 ## 実装するセッションへ
 
-- 「進め方」の段を一つずつ、段ごとに一つの PR にする。段の「終わりの確かめ方」を満たしてから次へ進む
+- 「進め方」の段を一つずつ進める。段の「終わりの確かめ方」を満たしてから次へ進む
 - 規則と手順は `skills/provider-map-implementation/SKILL.md` に従う。この文書と食い違うときは、この文書の「書く量を増やさない」を優先する
 - 依存は pnpm 11 で入れる（CI の Corepack の既定。pnpm 10 の `pnpm install --frozen-lockfile` は overrides の不一致で落ちる）
 - 手元で計測つきのデータを作るには、`MARONN_REACH=1 MARONN_TEST_REPORTS=$PWD/work/test-reports pnpm --filter @maronn-openid-connect/app-hono test` の後に `MAP_TEST_REPORTS=$PWD/work/test-reports pnpm run build:map` を実行する（CI の `test` ジョブと `map` ジョブと同じ変数）
@@ -492,7 +492,6 @@ PR のビルドでは、この表に PR の印を付ける（追加した想定�
 
 ## 進め方
 
-段ごとに一つの PR にする。
 前の段が後の段の土台になる順に並べてある。
 段 0 と段 5a は、ほかの段を待たずに進められる。
 

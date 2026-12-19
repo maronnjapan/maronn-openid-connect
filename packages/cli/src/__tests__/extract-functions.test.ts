@@ -261,6 +261,79 @@ describe('findFunctions', () => {
   });
 });
 
+// The roots as extract.json has them: core sits in the directory of the Hono source, the apps import it
+// by relative paths, and the Next.js app re-exports it from a file of its own.
+describe('buildFunctionCatalog with the directories of the roots', () => {
+  const HONO_STEP = APP_STEP.replace("'@maronn-openid-connect/core'", "'../../../core/index.js'");
+  const NEXTJS_ROUTE = APP_ROUTE.replace("'@maronn-openid-connect/core'", "'../_oidc-provider/core'");
+  const NEXTJS_CORE = "export * from '../../../../../hono/src/oidc-provider/core';\n";
+
+  function nestedRoots(): FunctionRoot[] {
+    return [
+      {
+        name: 'core',
+        directory: '../../apps/hono/src/oidc-provider/core',
+        files: new Map([
+          ['secret.ts', CORE_SOURCE.replace("'./crypto.js'", "'./crypto'")],
+          ['crypto.ts', CRYPTO_SOURCE],
+          ['index.ts', CORE_INDEX],
+        ]),
+      },
+      {
+        name: 'hono',
+        directory: '../../apps/hono/src',
+        files: new Map([
+          ['oidc-provider/endpoints/token/steps/authenticate-client.ts', HONO_STEP],
+          ['oidc-provider/cookies.ts', APP_COOKIES],
+          // The Hono source reads core with the rest of its files; the catalog gives them to core.
+          ['oidc-provider/core/secret.ts', CORE_SOURCE],
+          ['oidc-provider/core/crypto.ts', CRYPTO_SOURCE],
+          ['oidc-provider/core/index.ts', CORE_INDEX],
+        ]),
+      },
+      {
+        name: 'nextjs',
+        directory: '../../apps/nextjs/src',
+        files: new Map([
+          ['app/token/route.ts', NEXTJS_ROUTE],
+          ['app/_oidc-provider/cookies.ts', APP_COOKIES],
+          ['app/_oidc-provider/core/index.ts', NEXTJS_CORE],
+        ]),
+      },
+    ];
+  }
+
+  const catalog = buildFunctionCatalog(nestedRoots());
+
+  it('should give the files under the directory of core to core, not to the Hono source', () => {
+    expect(Object.keys(catalog.functions).filter((id) => id.includes('secret.ts')).sort()).toEqual([
+      'core:secret.ts#buildHeader',
+      'core:secret.ts#overload',
+      'core:secret.ts#pad',
+      'core:secret.ts#verifySecretHash',
+    ]);
+  });
+
+  it('should resolve a relative import of core in the Hono source to core, through its index.ts', () => {
+    expect(catalog.functions['hono:oidc-provider/endpoints/token/steps/authenticate-client.ts#authenticateClient']?.calls).toEqual([
+      'core:secret.ts#verifySecretHash',
+      'core:secret.ts#buildHeader',
+      'hono:oidc-provider/cookies.ts#readCookie',
+    ]);
+  });
+
+  it('should resolve an import of the file that re-exports core in the Next.js source to core', () => {
+    expect(catalog.functions['nextjs:app/token/route.ts#POST']?.calls).toEqual([
+      'nextjs:app/_oidc-provider/cookies.ts#readCookie',
+      'core:secret.ts#verifySecretHash',
+    ]);
+  });
+
+  it('should resolve the imports inside core without extensions', () => {
+    expect(catalog.functions['core:secret.ts#verifySecretHash']?.calls).toEqual(['core:crypto.ts#sha256']);
+  });
+});
+
 describe('parseJsDoc', () => {
   it('should split the text into the summary and the description and collect the tags', () => {
     const doc = parseJsDoc('/**\n * First line.\n * Still first.\n *\n * Second paragraph.\n * @spec RFC 1\n * @spec RFC 2\n *   §3\n * @throws {E} x\n */');
@@ -315,6 +388,19 @@ describe('readFunctionCatalog (the repository)', () => {
       'core:client-auth.ts#validateClientAuthMethod',
       'hono:oidc-provider/client-auth.ts#verifyPresentedClientCredential',
     ]);
+  });
+
+  it('should resolve the core calls of a step of the Next.js app, which imports core through its re-export', () => {
+    const card = catalog.functions['nextjs:app/_oidc-provider/endpoints/token/steps/authenticate-client.ts#authenticateTokenClient'];
+    expect(card?.calls.filter((id) => id.startsWith('core:'))).toEqual([
+      'core:client-auth.ts#extractClientCredentials',
+      'core:token-request.ts#resolveAuthenticatedTokenClient',
+      'core:client-auth.ts#validateClientAuthMethod',
+    ]);
+  });
+
+  it('should hold no card of the Hono source for the files of core', () => {
+    expect(Object.keys(catalog.functions).filter((id) => id.startsWith('hono:oidc-provider/core/'))).toEqual([]);
   });
 
   it('should give every function of every root a summary, so the map describes each one', () => {

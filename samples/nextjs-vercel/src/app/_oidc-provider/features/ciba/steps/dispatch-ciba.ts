@@ -13,7 +13,7 @@ import {
   resolveAcrAmr,
   generateRandomString,
   type AcrResolver,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import type { RegisteredClient } from '../../../config';
 import { CIBA_GRANT_TYPE } from '../request-store';
 import { CibaGrantError } from '../errors';

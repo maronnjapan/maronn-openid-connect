@@ -186,9 +186,9 @@ interface RawReach {
 
 到達に残すのは、関数カタログのディレクトリの中のソースの位置だけである。
 
-ディレクトリ（`FUNCTION_ROOTS`）は次の六つで、`.github/scripts/lint-function-docs.mjs` と同じ並びである。
+ディレクトリ（`FUNCTION_ROOTS`）は次の五つで、`.github/scripts/lint-function-docs.mjs` と同じ並びである。
+core（`apps/hono/src/oidc-provider/core`）は `apps/hono/src/oidc-provider` の中にある。
 
-- `packages/core/src`
 - `packages/experimental/src`
 - `packages/google-login/src`
 - `apps/hono/src/oidc-provider`
@@ -246,7 +246,7 @@ import { testReports } from '@maronn-openid-connect/test-reach/vitest';
 export default defineConfig({
   test: {
     include: ['src/**/*.{test,spec}.{js,ts}'],
-    ...testReports({ root: import.meta.url, roots: ['packages/core/src'] }),
+    ...testReports({ root: import.meta.url, roots: ['packages/experimental/src'] }),
   },
 });
 ```
@@ -337,17 +337,16 @@ Vitest は、変換したモジュールをディスク（`node_modules/.vitest-
 
 | パッケージ | `roots` |
 |---|---|
-| `packages/core` | `packages/core/src` |
-| `packages/experimental` | `packages/experimental/src`、`packages/core/src` |
-| `packages/google-login` | `packages/google-login/src`、`packages/core/src` |
-| `apps/hono` | `apps/hono/src/oidc-provider`、`apps/hono/src/web`、`packages/core/src`、`packages/experimental/src`、`packages/google-login/src` |
-| `apps/nextjs` | `apps/nextjs/src/app`、`packages/core/src`、`packages/experimental/src`、`packages/google-login/src` |
+| `packages/experimental` | `packages/experimental/src` |
+| `packages/google-login` | `packages/google-login/src` |
+| `apps/hono` | `apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`packages/experimental/src`、`packages/google-login/src` |
+| `apps/nextjs` | `apps/nextjs/src/app`、`apps/hono/src/oidc-provider/core`、`packages/experimental/src`、`packages/google-login/src` |
 | `packages/cli`、`packages/map-analysis`、`packages/test-catalog`、`packages/test-reach`、`apps/map`、`apps/tests` | なし（報告だけを書く） |
 
 `exchanges` を渡すのは `apps/hono` だけで、値は `./src/test-support/record-exchanges.ts` である（[②-3-d](#-3-d-http-のやり取り)）。
 
 アプリとパッケージのテストは、エイリアスでほかのパッケージの `src` を読むので、そのディレクトリも計る。
-計る 5 パッケージは、devDependency に `@vitest/coverage-istanbul` を持つ。
+計る 4 パッケージは、devDependency に `@vitest/coverage-istanbul` を持つ。
 
 `core`、`experimental`、`google-login` は、自前の `coverage`（`provider: 'v8'`）を先に書いている。
 `testReports()` を `test` の最後に広げるので、計るときはその `coverage` を丸ごと置き換える。

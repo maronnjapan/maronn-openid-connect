@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../../core';
 import type { ConsentOutcome } from '../screen';
 import { buildConsentRedirect } from './build-authorization-response';
 import { step } from '../../step';

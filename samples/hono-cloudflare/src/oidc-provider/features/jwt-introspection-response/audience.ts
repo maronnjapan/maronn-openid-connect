@@ -13,7 +13,7 @@
 import {
   INACTIVE_INTROSPECTION_RESPONSE,
   type IntrospectionResponse,
-} from '@maronn-openid-connect/core';
+} from '../../core/index.js';
 
 /**
  * 呼び出し元宛てでなければ `{ active: false }` を返す。

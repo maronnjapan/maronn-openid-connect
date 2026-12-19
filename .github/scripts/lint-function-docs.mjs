@@ -32,9 +32,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-/** The roots whose functions the catalog reads (the libraries and the extracted apps). */
+/** The roots whose functions the catalog reads (the libraries and the extracted apps; core is in apps/hono/src/oidc-provider/core). */
 export const FUNCTION_ROOTS = [
-  'packages/core/src',
   'packages/experimental/src',
   'packages/google-login/src',
   'apps/hono/src/oidc-provider',

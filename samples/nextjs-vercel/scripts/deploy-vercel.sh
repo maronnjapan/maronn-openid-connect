@@ -10,9 +10,11 @@
 # Zero-argument usage is the intended path. The script automates everything the
 # Vercel CLI allows: project link, env pull, local monorepo build
 # (`vercel build`), and prebuilt deploy. Building locally matters because the
-# sample depends on `@maronn-openid-connect/core: workspace:*`, which only resolves
-# inside this pnpm workspace — `vercel deploy --prebuilt` then uploads the
-# finished build output, so Vercel never has to install workspace deps itself.
+# sample depends on `@maronn-openid-connect/experimental: workspace:*` and
+# `@maronn-openid-connect/google-login: workspace:*`, which only resolve inside
+# this pnpm workspace — `vercel deploy --prebuilt` then uploads the finished
+# build output, so Vercel never has to install workspace deps itself. The
+# generated code holds its own copy of core (src/app/_oidc-provider/core/).
 #
 # Human steps the guide walks through when they are unavoidable:
 #   - Vercel login (browser / email confirmation)
@@ -51,13 +53,13 @@ while [ $# -gt 0 ]; do
 Usage: deploy-vercel.sh [--issuer <https://...>] [--dry-run]
 
 引数なしで実行するとガイド付きでデプロイします:
-  1. pnpm / 依存関係 / @maronn-openid-connect/core のビルドを準備
+  1. pnpm / 依存関係 / @maronn-openid-connect/experimental と google-login のビルドを準備
   2. Vercel 未ログインなら 'vercel login' を起動
   3. プロジェクト（${PROJECT_NAME}）を作成またはリンク
   4. Upstash Redis の環境変数（UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN）が
      未設定なら、作成手順を案内して貼り付け入力で設定
   5. ローカルで 'vercel build' を実行し、--prebuilt で本番デプロイ
-     （workspace 依存の @maronn-openid-connect/core を含めてローカルで解決）
+     （workspace 依存の @maronn-openid-connect/experimental と google-login を含めてローカルで解決）
   6. 公開URLを OIDC_ISSUER として固定（初回のみ2回デプロイ）し、Discovery で検証
 
 ISSUER は .deploy/issuer に保存され、次回以降は1回のデプロイで完了します。
@@ -92,9 +94,9 @@ guide_step "Vercel へのデプロイを開始します（サンプル: nextjs-v
 guide_require_node_version 22 13
 guide_require_pnpm
 guide_ensure_workspace_deps "${ROOT_DIR}"
-guide_info "@maronn-openid-connect/core をビルドします。"
+guide_info "@maronn-openid-connect/experimental と google-login をビルドします。"
 if [ "${DRY_RUN}" != "1" ]; then
-  (cd "${ROOT_DIR}" && pnpm --filter @maronn-openid-connect/core build >/dev/null)
+  (cd "${ROOT_DIR}" && pnpm --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login run build >/dev/null)
 fi
 guide_ok "ツールチェーンの準備ができました（Vercel CLI は pnpm dlx 経由で使用、グローバルインストール不要）。"
 

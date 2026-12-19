@@ -3,7 +3,7 @@ import {
   exportJwks,
   extractAlgorithmParamsFromJwk,
   type JwkSet,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import { step } from '../../step';
 
 export const meta = step({

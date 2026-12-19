@@ -159,7 +159,7 @@ describe('runMapJob', () => {
         'pnpm --filter "./packages/*" test',
         'pnpm --filter "./apps/*" test',
         'pnpm run build:map',
-        'pnpm --filter @maronn-openid-connect/core --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login run build',
+        'pnpm --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login run build',
         'pnpm --filter @maronn-openid-connect/map typecheck',
         'pnpm --filter @maronn-openid-connect/map test',
         'pnpm --filter @maronn-openid-connect/map test:e2e',

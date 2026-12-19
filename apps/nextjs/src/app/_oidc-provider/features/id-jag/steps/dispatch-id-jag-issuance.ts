@@ -2,7 +2,7 @@ import {
   type TokenClientInfo,
   selectSigningKeyByAlg,
   type SigningKey,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import {
   ID_JAG_TOKEN_TYPE,
   IdJagError,

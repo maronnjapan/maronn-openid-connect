@@ -1,4 +1,4 @@
-import { generateIdToken, type SigningKey, type TokenClientInfo } from '@maronn-openid-connect/core';
+import { generateIdToken, type SigningKey, type TokenClientInfo } from '../../../core/index.js';
 import {
   ID_JAG_TOKEN_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,

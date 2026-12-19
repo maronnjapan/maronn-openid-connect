@@ -177,7 +177,7 @@ export function clientAssertionAudiencesOf(
 一覧を issuer だけにしても、それだけでは足りません。
 core の `aud` の検査は、文字列の `aud` と配列の `aud` を同じに扱い、受け付ける値を 1 つでも含めば通すからです。
 
-```ts title="packages/core/src/client-assertion.ts（validateClientAssertionAudience。この対応では変えていない）"
+```ts title="apps/hono/src/oidc-provider/core/client-assertion.ts（validateClientAssertionAudience。この対応では変えていない）"
 export function validateClientAssertionAudience(claims: Record<string, unknown>, audiences: readonly string[]): void {
   const aud = claims['aud'];
   const values = typeof aud === 'string' ? [aud] : Array.isArray(aud) ? aud : undefined;
@@ -254,3 +254,4 @@ Next.js の雛形は、同じ 4 つの関数（`verifyPresentedClientCredential(
 - PR #305 で、設定 `requireIssuerAsClientAssertionAudience` と、`clientAssertionAudiencesOf()`、`requireStringAudienceWhenIssuerOnly()` を足した。関数ごとの意図は、変更メモ `apps/map/changes/fapi-2-0-settings-and-certificate-bound-tokens.md` にある。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 1 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
 - 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、検討事項が言い換えていた OIDC Core 1.0 §9 と FAPI 2.0 Security Profile §5.3.2.1 の定めに、原文の引用を足した。実装は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

@@ -10,7 +10,7 @@
 import {
   completeAuthTransaction,
   IMPLICIT_RESPONSE_TYPES,
-} from '@maronn-openid-connect/core';
+} from '../../core/index.js';
 import type { AuthorizationResponseTypeHandler } from '../../endpoints/authorize/response-type.js';
 import { contribute } from '../../endpoints/step.js';
 import { implicitResponseModeOf } from './response-mode.js';

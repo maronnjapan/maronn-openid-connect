@@ -306,7 +306,7 @@ function HistoryEntryView({ data, framework, entry: key, history, onOpenEntry, o
         ) : null}
         <section aria-label="変えた関数">
           <h3>変えた関数 {entry.functions.length}</h3>
-          {entry.functions.length === 0 ? <p className="note">関数カタログの関数（packages/core などと apps の OP のコード）は変えていません。</p> : <p className="note">▸ で、その関数の差分（OSS が出すコードだけ）を開きます。</p>}
+          {entry.functions.length === 0 ? <p className="note">関数カタログの関数（core などのライブラリと apps の OP のコード）は変えていません。</p> : <p className="note">▸ で、その関数の差分（OSS が出すコードだけ）を開きます。</p>}
           {groups.map((group) => {
             const items = group.items.slice(0, Math.max(0, budget));
             budget -= items.length;

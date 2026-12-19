@@ -5,7 +5,7 @@ import { quizRequest, requestQuiz } from './request-quiz.mjs';
 
 test('a PR-only request sends information for material preparation from the reader main branch', async () => {
   let call;
-  const url = await requestQuiz({ prNumber: '194', focusPaths: 'packages/core/src/, apps/map/changes/' }, {
+  const url = await requestQuiz({ prNumber: '194', focusPaths: 'apps/hono/src/oidc-provider/core/, apps/map/changes/' }, {
     token: 'test-dispatch-token', fetcher: async (url, options) => { call = { url, options }; return { status: 204 }; },
   });
   assert.match(url, /readRFCInMobile\/actions\/workflows\/quiz-authoring.yml$/);
@@ -13,7 +13,7 @@ test('a PR-only request sends information for material preparation from the read
   assert.equal(call.options.redirect, 'error');
   assert.deepEqual(JSON.parse(call.options.body), { ref: 'main', inputs: {
     operation: 'prepare', code_source: 'maronn-openid-connect', pr_number: '194', spec_id: '',
-    focus_paths: 'packages/core/src/,apps/map/changes/', question_count: '',
+    focus_paths: 'apps/hono/src/oidc-provider/core/,apps/map/changes/', question_count: '',
     question_categories: 'vocabulary,knowledge,flow,design,debugging,comparison,implementation',
   } });
 });
@@ -22,7 +22,7 @@ test('omitted inputs scope the materials to provider code, tests and docs withou
   const request = quizRequest({ prNumber: '194' });
   assert.equal(request.inputs.question_count, '');
   assert.deepEqual(request.inputs.focus_paths.split(','), [
-    'apps/hono/', 'apps/nextjs/', 'packages/core/', 'packages/experimental/', 'packages/google-login/', 'tests/', 'docs/',
+    'apps/hono/', 'apps/nextjs/', 'packages/experimental/', 'packages/google-login/', 'tests/', 'docs/',
   ]);
   assert.equal(quizRequest({ prNumber: '194', questionCount: '', focusPaths: '' }).inputs.focus_paths, '');
 });

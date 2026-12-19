@@ -2,7 +2,7 @@ import {
   type TokenClientInfo,
   type ValidatedTokenRequest,
   clientAllowsRefreshTokenGrant,
-} from '@maronn-openid-connect/core';
+} from '../../../core/index.js';
 import { step } from '../../../endpoints/step.js';
 import type { ProviderDependencies } from '../../../dependencies.js';
 

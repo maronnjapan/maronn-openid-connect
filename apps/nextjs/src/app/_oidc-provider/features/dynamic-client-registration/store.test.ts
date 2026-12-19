@@ -1,6 +1,6 @@
 import { createSqliteDatabase } from '../../../../test-support/databases';
 import { createProviderStores } from '../../db/sql/stores';
-import type { ClientKeyResolver } from '@maronn-openid-connect/core';
+import type { ClientKeyResolver } from '../../core';
 import type { DynamicallyRegisteredClient } from './registered-client';
 import { describe, expect, it } from 'vitest';
 import type { ClientRegistration } from '../../config';

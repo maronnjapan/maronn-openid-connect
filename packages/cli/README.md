@@ -3,7 +3,7 @@
 OpenID Connect Provider のコードを生成する CLI ツール。
 Hono / Express / Fastify / Next.js 向けに、Authorization Code Flow（OAuth 2.1 / OIDC Core 1.0 準拠）を実装した OP コード一式を生成する。
 
-生成コードは [`@maronn-openid-connect/core`](../core) のロジックを HTTP に配線したもので、利用者はこのコードを改造しながら「自分の要件がこの仕様で実現できるか」を検証する。
+生成コードは core（[`apps/hono/src/oidc-provider/core`](../../apps/hono/src/oidc-provider/core)）のロジックを HTTP に配線したもので、core のソースも生成コードの `core/`（Next.js は `_oidc-provider/core/`）に入る。利用者はこのコードを、core も含めて改造しながら「自分の要件がこの仕様で実現できるか」を検証する。
 
 生成されるエンドポイントは、処理を 1 段階ずつ export 関数に分け、ハンドラーがそれを順に呼ぶ形で並べる。
 各関数は core の機能単位ステップ関数（クライアント認証、PKCE、scope、再利用検知、ID Token クレーム構築など）を呼ぶ。
@@ -89,18 +89,38 @@ maronn-oidc explain [framework] [<endpoint>[/<step>] | fn <name>] [options]
 | `--depth <n>` | `explain` のみ。ステップや関数の下に呼び出しを何段まで表示するか（既定: 2） |
 | `--callers` | `explain fn` のみ。その関数を呼ぶ関数と、それを使うステップ・エンドポイント・機能も表示する |
 | `--force` | 出力先に既にあるファイルを上書きする |
+| `--update` | 生成した後に変えていないファイルだけを上書きし、変えたファイルは残して一覧で示す（[生成し直して修正を取り込む（--update）](#生成し直して修正を取り込む--update)を参照） |
 | `--dry-run` | ファイルを書き込まず、出力予定のファイル一覧（新規か上書きか）を表示する |
 | `--help, -h` | ヘルプ表示 |
 
 ### 既存ファイルの上書き保護
 
-出力先に生成対象と同名のファイルが 1 つでもある場合、`generate` / `setup` は**何も書き込まずに**そのファイル一覧を表示して終了コード 1 で終わる。改造済みの `config.ts` や `store.ts` を再実行で失わないためで、上書きするには `--force` を明示する（ログは新規が `Created:`、上書きが `Overwritten:` になる）。事前に結果を確認したいときは `--dry-run` を使う。
+出力先に生成対象と同名のファイルが 1 つでもある場合、`generate` / `setup` は**何も書き込まずに**そのファイル一覧を表示して終了コード 1 で終わる。改造済みの `config.ts` や `store.ts` を再実行で失わないためで、上書きするには `--force` を明示する（ログは新規が `Created:`、上書きが `Overwritten:` になる）。変えていないファイルだけを上書きするなら、`--force` ではなく `--update` を使う（次の節）。事前に結果を確認したいときは `--dry-run` を使う。
 
 再生成する予定があるなら、生成直後にコミットしてから改造すること。`--force` で上書きしても、自分の変更を `git diff` で取り戻せる。
 
 `--db` で生成する `db/instance.ts` だけは扱いが異なる。
 利用者が書くファイルなので、CLI は無いときだけ作り、`--force` を付けても上書きしない。
 既にあれば上書き保護の対象にも数えず、生成ログには `Kept:`、`--dry-run` には `Would keep:` と表示する。
+
+### 生成し直して修正を取り込む（--update）
+
+core とステップは生成したコードの中にあるので、その修正は、新しい CLI で生成し直して取り込む。
+`--update` を付けると、生成した後に変えていないファイルだけを上書きし、変えたファイルは上書きせずに残して、最後に一覧で示す。
+ログは、作ったファイルが `Created:`、上書きしたファイルが `Updated:` になる。
+
+```bash
+pnpm dlx @maronn-openid-connect/cli generate hono --update
+```
+
+- 機能フラグ（`--enable`、`--disable`、`--scope`、`--db`、`--fapi2`、`--flow`）は、前に生成したときと同じものを渡す。前の値は `.maronn-openid-connect.json` に記録してある。
+- 変えたかどうかは、`.maronn-openid-connect.json` の `files` に記録したハッシュと、出力先のファイルのハッシュを比べて決める。改行を LF にそろえてから比べるので、改行が CRLF になっただけのファイルは、変えていないものとして上書きする。
+- ハッシュの記録が無いファイルも、生成する内容と違えば、変えたものとして残す。
+- 出力先に無いファイルは作る。新しい版が生成しなくなったファイルには触れない。
+- 残したファイルに新しい版の変更を取り込むときは、`-o` で別のディレクトリに生成して見比べる。新しい版のものにしたいファイルは、消してから `--update` をもう一度実行する。
+- 残したファイルにも、新しい版が生成する内容のハッシュを記録する。そのファイルは、新しい版と同じ内容になるまで、次の `--update` でも残る。
+- `--dry-run` と一緒に使うと、何も書かずに、作る（`Would create:`）、上書きする（`Would update:`）、残す（`Would keep:`）ファイルを表示する。`--force` とは一緒に使えない。
+- `db/instance.ts` は、`--update` でも上書きしない。
 
 ## 生成されるもの
 
@@ -122,6 +142,7 @@ oidc-provider/
 ├── endpoints/            # どの OP にもあるエンドポイント。1 つにつき 1 ディレクトリで、ハンドラーとステップのファイルが入る
 ├── features/             # 機能ごとのディレクトリ features/<id>/、フックの型 feature.ts、有効な機能の一覧 enabled.ts
 ├── db/                   # データの読み書き。--db 無しはメモリ、--db sql はテーブル、--db kv はキー・バリューストア（instance.ts だけは利用者が書く）
+├── core/                 # core のソース（apps/hono/src/oidc-provider/core のテスト以外のファイル）。ほかのファイルは '../core/index.js' のように相対パスで import する
 ├── web-router.ts         # Express / Fastify のみ。エンドポイントが Hono の代わりに使う Fetch API のルーター
 ├── node-adapter.ts       # Express / Fastify のみ。Node.js のリクエストとレスポンスを Fetch API の Request / Response に変換する
 └── .maronn-openid-connect.json  # 生成元の CLI バージョン、機能構成、--flow で並べ替えたステップの記録
@@ -131,11 +152,11 @@ oidc-provider/
 
 ### 生成元のアプリとファイルの選び方
 
-生成コードは、このモノレポで動いている OP のアプリのコードを写したものである。Hono、Express、Fastify は `apps/hono/src/oidc-provider/` から、Next.js は `apps/nextjs/src/app/`（App Router）から写す。Express と Fastify には、`apps/hono/src/web/` からフレームワークごとの `apply.ts`（`web/express/apply.ts` か `web/fastify/apply.ts`）と、`web-router.ts`、`node-adapter.ts` を加え、生成コードが import する Hono のルーター（`Hono` と型の `Context`）を `web-router.ts` の `WebRouter` と `WebContext` に置き換える。写す元は `packages/cli/extract.json` に書かれており、テスト（`*.test.ts`、`*.test.tsx`）は写さない。Next.js の `app/layout.tsx` も、アプリに置いたとしても写さない（`extract.json` の exclude）。
+生成コードは、このモノレポで動いている OP のアプリのコードを写したものである。Hono、Express、Fastify は `apps/hono/src/oidc-provider/` から、Next.js は `apps/nextjs/src/app/`（App Router）から写す。Express と Fastify には、`apps/hono/src/web/` からフレームワークごとの `apply.ts`（`web/express/apply.ts` か `web/fastify/apply.ts`）と、`web-router.ts`、`node-adapter.ts` を加え、生成コードが import する Hono のルーター（`Hono` と型の `Context`）を `web-router.ts` の `WebRouter` と `WebContext` に置き換える。core は `apps/hono/src/oidc-provider/core/` にあるので、Hono、Express、Fastify では、ほかのファイルと一緒に出力の `core/` に入る。Next.js では、apps/nextjs が apps/hono の core を re-export する `app/_oidc-provider/core/index.ts` の代わりに、apps/hono の core のファイルを `_oidc-provider/core/` に置く（`extract.json` の `frameworks.nextjs.libraries`）。core のファイルどうしの import は拡張子を付けずに書いてあり、Hono の配置では、ほかのファイルと同じく `.js` を付けて出力する。experimental と google-login は写さず、npm から入れる。写す元は `packages/cli/extract.json` に書かれており、テスト（`*.test.ts`、`*.test.tsx`）は写さない。Next.js の `app/layout.tsx` も、アプリに置いたとしても写さない（`extract.json` の exclude）。
 
 `generate` は、写すファイルを機能構成とデータの保存先から選ぶ。どの機能にもデータの保存先の種類にも属さないファイルはすべて写し、機能のファイル（`features/<id>/`、Next.js はルートグループ `(<id>)/` と `_oidc-provider/features/<id>/`）は有効な機能のものだけを写す。データの保存先は `db/memory/`、`db/sql/`、`db/kv/` のうち 1 つ（`--db` 無しは `memory`）を選んで出力の `db/` の直下に置き、その種類の `index.ts` が出力の `db/index.ts` になる。そのうえで、機能の一覧（`features/enabled.ts`、Next.js は `_oidc-provider/features/enabled.ts`）を有効な機能だけにし、`scopes.ts` の `CUSTOM_SCOPES` に `--scope` の値を書き込み、無効な機能のブロックをパイプライン（Next.js は Route Handler と `pipeline.ts`）から取り除く（[機能の差し込み](#機能の差し込み)を参照）。
 
-生成コードの挙動を変えるときは、CLI ではなく `apps/hono` か `apps/nextjs` のコードを、隣に置いた単体テストと一緒に変える。このリポジトリの中では `generate` が `apps/` のコードを直接読むので、アプリの変更は CLI をビルドし直さなくても生成物に入る。公開する package には `apps/` が無いため、CLI のビルド（`pnpm run build`）がそのコードを `packages/cli/templates/` に写し、package の `generate` はそこから出力を作る。
+生成コードの挙動を変えるときは、CLI ではなく `apps/hono` か `apps/nextjs` のコード（core の処理は `apps/hono/src/oidc-provider/core` のコード）を、隣に置いた単体テストと一緒に変える。このリポジトリの中では `generate` が `apps/` のコードを直接読むので、それらの変更は CLI をビルドし直さなくても生成物に入る。公開する package には `apps/` が無いため、CLI のビルド（`pnpm run build`）がそのコードを `packages/cli/templates/`（core は Hono のソースと一緒に `templates/hono/oidc-provider/core/`）に写し、package の `generate` はそこから出力を作る。
 
 ### 画面の JSX（hono/jsx）
 
@@ -145,7 +166,7 @@ Hono、Express、Fastify の画面は [hono/jsx](https://hono.dev/docs/guides/js
 
 ビューは JSX 要素を返すコンポーネントで、`createApp` / `applyOidc` の `views` オプションで差し替えるときも `loginPage: (params) => <MyLoginPage {...params} />` のように書く。別の手段で組み立てた HTML を返すときは `hono/html` の `html` タグか `raw()` で包む（`raw()` は渡した文字列をそのまま信頼するので、エスケープ済みの HTML だけを渡す）。ステータスやヘッダーなど Response そのものを変えたいときは、その画面の `page.tsx` の `render*Page()`（エラー画面は `pages/errors.tsx` の `renderErrorPage()`）を書き換える。
 
-Express と Fastify の生成物も画面は hono/jsx のままなので、`hono` もインストールする（`generate` の最後に、`pnpm add express hono @maronn-openid-connect/core` のようなフレームワークごとのコマンドが表示される）。3 つのどれでも、コンパイルには `tsconfig.json` で JSX を有効にしておく必要がある。
+Express と Fastify の生成物も画面は hono/jsx のままなので、`hono` もインストールする（`generate` の最後に、`pnpm add express hono` のようなフレームワークごとのコマンドが表示される）。3 つのどれでも、コンパイルには `tsconfig.json` で JSX を有効にしておく必要がある。
 
 ```jsonc
 {
@@ -158,7 +179,7 @@ Express と Fastify の生成物も画面は hono/jsx のままなので、`hono
 
 ### 生成のマニフェスト（.maronn-openid-connect.json）
 
-`.maronn-openid-connect.json` は、どの CLI バージョン、どの機能構成（`framework` / `features` / `scopes` / `db`）から生成されたかと、`--flow` で並べ替えたステップとエンドポイントの順番（`steps` / `endpointOrder`。並べ替えていなければ `null`）を記録するマニフェスト（[フロー図とフロー文書（graph / --flow）](#フロー図とフロー文書graph----flow)を参照）。生成元のコードへ仕様修正が入ったとき、リリースノートと突き合わせて「自分のコードがどの版から生成されたか」を特定する起点になる。利用者が編集するファイルではないため、上書き保護の対象外として毎回更新される（生成日時は含めず、同じ入力からは同じ出力になる）。
+`.maronn-openid-connect.json` は、どの CLI バージョン、どの機能構成（`framework` / `features` / `scopes` / `db`）から生成されたかと、`--flow` で並べ替えたステップとエンドポイントの順番（`steps` / `endpointOrder`。並べ替えていなければ `null`）を記録するマニフェストである（[フロー図とフロー文書（graph / --flow）](#フロー図とフロー文書graph----flow)を参照）。生成元のコードへ仕様修正が入ったとき、リリースノートと突き合わせて「自分のコードがどの版から生成されたか」を特定する起点になる。`files` には、その版の CLI が生成するファイルごとの SHA-256（16 進）を、出力先からのパスをキーにして記録する。`--update` は、このハッシュで、利用者が変えていないファイルを見分ける（[生成し直して修正を取り込む（--update）](#生成し直して修正を取り込む--update)）。ハッシュは改行を LF にそろえて計算する。生成したコードの改行は LF なので、変えていないファイルなら `sha256sum` の出力と一致する。`--db` の `db/instance.ts` は CLI が上書きしないので記録しない。利用者が編集するファイルではないため、上書き保護の対象外として毎回更新される（生成日時は含めず、同じ入力からは同じ出力になる）。
 
 ### 生成される OP のエンドポイント
 
@@ -379,9 +400,11 @@ maronn-oidc explain hono --format json -o map.json
 
 `--enable` / `--disable` / `--scope` / `--db` / `--flow` は `graph` と同じで、その構成のエンドポイントとステップだけを対象にする。`explain fn` の呼び元だけは構成に関わらず全機能を対象にし、機能のステップには `--enable <id>` を添える。
 
+core の関数は `verifyClientSecret()  core client-auth.ts:368` のように、core の中のファイルと行で示される。生成物の `core/client-auth.ts`（Next.js は `_oidc-provider/core/client-auth.ts`）の同じ行である。生成物の直下にも同じ名前の `client-auth.ts` があるので、`core/` の下を開く。
+
 ### 関数カタログ
 
-explain が表示する関数の情報は**関数カタログ**から来る。CLI のビルド（`pnpm run build`）が `packages/core`、`packages/experimental`、`packages/google-login` の `src` と、`apps/hono/src/oidc-provider`、`apps/hono/src/web`、`apps/nextjs/src/app` の関数宣言を読み、1 関数 1 枚のカードにして `templates/functions.catalog.json` に焼く（リポジトリの中では生のソースから読む）。カードには、名前と所在（root、ファイル、行）、kind、JSDoc の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶカタログの関数（import を解決した id、最初に呼ぶ順）、呼び元が入る。ステップの meta と同じく、読み方はテキスト解析で、TypeScript のコンパイラも、モジュールの import も使わない。
+explain が表示する関数の情報は**関数カタログ**から来る。CLI のビルド（`pnpm run build`）が `packages/experimental`、`packages/google-login` の `src` と、`apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`apps/nextjs/src/app` の関数宣言を読み、1 関数 1 枚のカードにして `templates/functions.catalog.json` に焼く（リポジトリの中では生のソースから読む）。カードには、名前と所在（root、ファイル、行）、kind、JSDoc の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶカタログの関数（import を解決した id、最初に呼ぶ順）、呼び元が入る。ステップの meta と同じく、読み方はテキスト解析で、TypeScript のコンパイラも、モジュールの import も使わない。
 
 カタログは関数の中の処理の流れ（分岐、`return` と `throw`）を読まない。
 地図（`apps/map`）は、ビルド時に非公開のパッケージ `packages/map-analysis` が TypeScript のコンパイラで関数とエンドポイントの処理を木に読み、resolver や store のメソッドの呼び出しをそのインターフェースのメンバーの JSDoc で説明する。
@@ -628,17 +651,17 @@ PAR、JARM、署名付きイントロスペクション応答、動的クライ�
 
 ```bash
 maronn-oidc generate express --enable google-login
-pnpm add express hono @maronn-openid-connect/core @maronn-openid-connect/google-login google-auth-library
+pnpm add express hono @maronn-openid-connect/google-login google-auth-library
 pnpm add -D @types/express
 
 maronn-oidc generate hono --enable dpop
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 
 maronn-oidc generate hono --enable mtls
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 
 maronn-oidc generate hono --enable rp-initiated-logout,backchannel-logout
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 | 機能名 | 既定 | 内容 | 実装 package |
@@ -1192,7 +1215,7 @@ PAR、Device Authorization Grant、CIBA、動的クライアント登録のス�
 2. データの保存先を決める。`--db` 無しのメモリは試用とテストに限る。`--db` 付きで生成した場合は `db/instance.ts` の `createDatabase()` を書き、`--db sql` なら `db/schema.sql` を DB に適用する。自前のストアを使うなら、`store.ts` の `ProviderStores` を実装して `storage` に渡す（[stores.ts を書き換えるときに保つ動き](#storests-を書き換えるときに保つ動き)を保つ）
 3. `db/clients.ts` の `registerClient()` と `db/users.ts` の `registerUser()` でクライアントとユーザーを登録する（[クライアントとユーザーの登録](#クライアントとユーザーの登録)を参照）
 4. `config.ts` の既定値と `development.ts` の開発用ユーザーは、ローカル検証専用として扱う
-5. 依存をインストールしてサーバーを起動する（例: `pnpm add hono @maronn-openid-connect/core`。Express と Fastify も画面のために `hono` を入れる。`--enable` した機能の package は、`generate` の最後に表示されるコマンドに入っている）
+5. 依存をインストールしてサーバーを起動する（例: `pnpm add hono`。Express と Fastify も画面のために `hono` を入れる。core は生成コードの `core/` にあるので入れない。`--enable` した機能の package は、`generate` の最後に表示されるコマンドに入っている）
 
 Next.js では、設定と署名鍵を `_oidc-provider/provider.ts` で組み立て（設定は環境変数から読む）、クライアントとユーザーを `instrumentation.ts` で登録する。`provider.ts` の署名鍵はサーバーの起動時に生成するので、再起動すると発行済みのトークンは検証できなくなり、インスタンスの間でも鍵は共有されない。複数のインスタンスで動かす前に、固定の鍵を読み込むように書き換える。
 

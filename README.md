@@ -34,10 +34,12 @@ IDaaSや有名
 
 ## ディレクトリの構成
 
-### packages/core
+### core（apps/hono/src/oidc-provider/core）
 
-OpenID Connect Provider のコア機能を実装するパッケージです。
-ID Token の生成、認可エンドポイント、トークンエンドポイントの内部処理など、仕様に準拠した主要ロジックを提供します。
+OpenID Connect Provider のコア機能です。
+ID Token の生成、認可エンドポイント、トークンエンドポイントの内部処理など、仕様に準拠した主要ロジックを持ちます。
+パッケージにはせず、npm でも配りません。Hono の OP（`apps/hono`）の中に置き、`apps/hono` は相対パスで、`apps/nextjs` は `src/app/_oidc-provider/core/index.ts` を通して import します。
+`packages/cli` が、生成するコードの `core/`（Next.js は `_oidc-provider/core/`）にソースを写すので、利用者は core も生成したコードの一部として読み、変えられます。
 
 ### packages/cli
 
@@ -56,9 +58,9 @@ PAR、JARM、署名付きイントロスペクション応答、動的クライ�
 
 ### packages/google-login
 
-Sign in with Google（Google Identity Services の redirect mode）を、`packages/core` で組んだ OP のログイン手段として使うための拡張パッケージです。
+Sign in with Google（Google Identity Services の redirect mode）を、CLI が生成した OP のログイン手段として使うための拡張パッケージです。
 Google が `login_uri` へ POST する ID トークンの検証は Google 公式の `google-auth-library` に委ね、このパッケージは `g_csrf_token` の Double Submit Cookie 検証、任意の `hd` / `email_verified` の確認、core の認証トランザクションへの束縛（nonce）を提供します。ログイン画面の UI は生成せず、置くべき GIS の設定（`g_id_onload` の属性）だけを Node 非依存のサブパス `@maronn-openid-connect/google-login/sign-in` で組み立てます（プレーン HTML / React / Vue のどれでも使えます）。
-単体で使うものではなく、core と組み合わせて `packages/cli` の生成コードから呼び出す想定です。`maronn-oidc generate <framework> --enable google-login` で生成コードに組み込まれ（拡張機能。既定では無効）、ログイン画面の「Google でログイン」ボタンと `POST /login/google` の受け口が追加されます。`samples/express-flyio` / `samples/fastify-flyio` / `samples/nextjs-vercel` は `GOOGLE_CLIENT_ID` を設定すると Google ログインが有効になります。
+単体で使うものではなく、`packages/cli` の生成コードから呼び出す想定です。core には依存せず、core の認証トランザクションとは生成コードがつなぎます。`maronn-oidc generate <framework> --enable google-login` で生成コードに組み込まれ（拡張機能。既定では無効）、ログイン画面の「Google でログイン」ボタンと `POST /login/google` の受け口が追加されます。`samples/express-flyio` / `samples/fastify-flyio` / `samples/nextjs-vercel` は `GOOGLE_CLIENT_ID` を設定すると Google ログインが有効になります。
 `google-auth-library` の要件により Node.js 22 以上限定で、エッジランタイムでは動きません。
 
 ### apps/*
@@ -67,7 +69,7 @@ CLI が生成コードを抽出する元の、全機能オンの OpenID Provider
 private な workspace パッケージで、それぞれ単体で起動できます。
 `apps/hono`（`@maronn-openid-connect/app-hono`）は Hono の OP で、`pnpm --filter @maronn-openid-connect/app-hono dev` を実行すると、`src/server.ts` でメモリ DB に開発用のクライアントとユーザーが登録され、リクエストの待ち受けが始まります。
 
-`src/oidc-provider/` が CLI の抽出範囲です。
+`src/oidc-provider/` が CLI の抽出範囲で、core（`src/oidc-provider/core/`）もこの中にあります。
 エンドポイントは `endpoints/<endpoint>/pipeline.ts` に `// [step-id]` 付きの呼び出し列を持ち、ステップは `steps/<id>.ts` に一つずつ置いて `meta` で自分を記述します。
 機能は `features/<id>/` のディレクトリで、`feature.ts` がフック（routes、discovery、context など）で base への差し込み先を宣言します。
 有効な機能は `features/enabled.ts` が列挙し、DB は `db/memory/`、`db/sql/`、`db/kv/` が同じ export 名で `db/index.ts` から選ばれます。
@@ -112,7 +114,7 @@ PR ごとに Ledger ワークフローでプレビューが発行され、main �
 
 ### samples/*
 
-`packages/core` などの機能を実際に試すための OpenID Provider 専用サンプルです。
+CLI が生成する OP のコード（`core/` を含む）を実際に試すための OpenID Provider 専用サンプルです。
 OpenID Connect 機能は、原則として `apps/*` の実コードに実装し、`packages/cli` でそこから生成コードが抽出されます。
 ストア処理や環境変数などは、各 sample で設定します。
 `samples/*/src/oidc-provider`（Next.js は `src/app`）は CLI の生成物なので、変更が必要な場合は生成元の `apps/*` を修正して再生成します。

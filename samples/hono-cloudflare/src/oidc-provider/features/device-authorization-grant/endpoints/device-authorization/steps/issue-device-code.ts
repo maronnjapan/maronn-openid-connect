@@ -1,4 +1,4 @@
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../../../../../core/index.js';
 import {
   createDeviceAuthorizationRecord,
   type DeviceAuthorizationRecord,

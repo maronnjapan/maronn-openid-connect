@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../_oidc-provider/core';
 import { requestTo } from '../../../test-support/context';
 import { stores } from '../../_oidc-provider/provider';
 import { POST } from './route';

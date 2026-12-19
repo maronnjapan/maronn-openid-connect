@@ -36,7 +36,7 @@ DPoP では、クライアントが自分の鍵の組を持ち、リクエスト
 
 ```bash
 maronn-oidc generate hono --enable dpop
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 `express` / `fastify` / `nextjs` でも同じです。他の機能と組み合わせられます（例: `--enable dpop --enable par`）。
@@ -335,7 +335,7 @@ dpop を無効にして生成すると、`features/dpop/` とこれらのブロ�
 
 ### 方針を変える
 
-[設定](#設定)で変えられない方針は、`features/dpop/` のファイルを直して変えます。`--force` を付けて生成し直すと直したファイルも上書きされるので、直したファイルは自分のコードとして管理してください（[Overwrite Protection](../cli/#overwrite-protection)）。
+[設定](#設定)で変えられない方針は、`features/dpop/` のファイルを直して変えます。`--force` を付けて生成し直すと直したファイルも上書きされますが、`--update` を付ければ、直したファイルは上書きされずに残ります（[Updating Generated Code](../cli/#updating-generated-code)）。
 
 - 受け付ける alg や鍵の形を変える: `jwk.ts` の `SUPPORTED_DPOP_SIGNING_ALGS` と `validateDpopProofJwk()`
 - `iat` の範囲や `htu` の比べ方を変える: `proof.ts` の `validateDpopProofClaims()` と、`htu.ts` の `normalizeDpopHtu()`

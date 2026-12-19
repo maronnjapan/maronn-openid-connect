@@ -5,7 +5,7 @@ import {
   type ClientKeyResolver,
   type Jwk,
   type SigningKey,
-} from '@maronn-openid-connect/core';
+} from '../../../core/index.js';
 import { describe, expect, it, vi } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
 import { es256Key, signRs256Jwt, unsignedJwt } from '../../../../test-support/feature-endpoints.js';

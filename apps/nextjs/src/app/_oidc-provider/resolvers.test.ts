@@ -1,4 +1,4 @@
-import type { AccessTokenInfo, AuthorizationCodeInfo, RefreshTokenInfo } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo, AuthorizationCodeInfo, RefreshTokenInfo } from './core';
 import { describe, expect, it } from 'vitest';
 import { createEmptyDatabase } from './db/memory/database';
 import { createProviderStores } from './db/memory/stores';

@@ -3,7 +3,7 @@ import type {
   AuthTransaction,
   AuthorizationCodeInfo,
   RefreshTokenInfo,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyDatabase, federatedIdentityKey, type MemoryDatabase } from './database';
 import { createProviderStores } from './stores';

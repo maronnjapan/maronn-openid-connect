@@ -31,7 +31,7 @@ import {
   type AuthorizationResponseParams,
   type SigningKey,
   type UserClaims,
-} from '@maronn-openid-connect/core';
+} from '../../core/index.js';
 import type { ProviderConfig } from '../../config.js';
 import {
   issueImplicitAccessToken,

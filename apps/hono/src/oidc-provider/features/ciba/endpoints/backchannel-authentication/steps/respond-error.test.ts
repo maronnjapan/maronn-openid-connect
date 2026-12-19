@@ -1,4 +1,4 @@
-import { TokenError, TokenErrorCode } from '@maronn-openid-connect/core';
+import { TokenError, TokenErrorCode } from '../../../../../core/index.js';
 import { BackchannelAuthenticationError } from '../../../errors.js';
 import { describe, expect, it } from 'vitest';
 import { BackchannelAuthenticationEndpointError } from '../response.js';

@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import {
   CLIENT_ID,

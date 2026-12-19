@@ -1,4 +1,4 @@
-import type { MutualTlsClientAuthentication } from '@maronn-openid-connect/core';
+import type { MutualTlsClientAuthentication } from '../../../../../core';
 import { getClientKeyResolver } from '../../../../../client-jwks-uri';
 import type { RegisteredClient } from '../../../../../config';
 import { parConfig } from '../../../config';

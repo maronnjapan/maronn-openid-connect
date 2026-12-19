@@ -4,7 +4,7 @@
 
 ## 位置づけ
 
-- `@maronn-openid-connect/core` とは**別 package**です。core の通常動作にこのコードが読み込まれることはありません。
+- core（CLI が生成するコードの `core/`）とは**別 package**です。core の通常動作にこのコードが読み込まれることはありません。
 - **API は安定していません。** マイナーリリースでも破壊的に変更されることがあります。本番利用する場合はバージョンを固定してください。
 - CLI で `--enable <feature-id>` を明示したときだけ、生成コードがこの package を利用します。デフォルトでは一切参照されません。
 
@@ -21,7 +21,7 @@
 
 ```bash
 maronn-oidc generate hono --enable token-exchange
-pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add @maronn-openid-connect/experimental
 ```
 
 ```typescript
@@ -35,13 +35,13 @@ PAR、JARM、署名付きイントロスペクション応答、動的クライ�
 
 ## core との関係
 
-この package は core に依存しません。`dependencies` にも `peerDependencies` にも core を書いていないので、core のバージョンを気にせずに入れられます。
+この package は core に依存しません。`dependencies` にも `peerDependencies` にも core を書いていません。core は npm へ出さず、CLI が生成するコードの `core/` に写します。
 
 experimental の機能が使う core の関数とクラスは、写しを `src/internal/` に持っています。写しは `package.json` の `exports` に載せていないので、import できません。写した元の core のファイルは、写しの各ファイルの先頭に書いてあります。
 
-写しを持つので、experimental を使うアプリには、同じ検証のコードが 2 つ入ります。生成コードが使う core と、experimental の中の写しです。生成コードの core を変えても、experimental の中の写しは変わりません。たとえば、リフレッシュトークンの検証を変えても、ID-JAG がリフレッシュトークンを `subject_token` として受け取るときの検証は元のままです。
+写しを持つので、experimental を使うアプリには、同じ検証のコードが 2 つ入ります。生成コードの `core/` と、experimental の中の写しです。生成コードの `core/` を変えても、experimental の中の写しは変わりません。たとえば、リフレッシュトークンの検証を変えても、ID-JAG がリフレッシュトークンを `subject_token` として受け取るときの検証は元のままです。
 
-experimental が生成コードへ投げるエラーは、experimental 自身のクラス（`IdJagError`、`TokenExchangeError`、`DeviceAuthorizationError`、`DeviceVerificationError`、`WagDraft02Error`）です。写しの `TokenError` と `IdTokenHintError` は、experimental の中で捕まえて、自身のエラーに替えます。そのため、生成コードの core と experimental の写しのクラスが別でも、生成コードのエラーの判定は変わりません。
+experimental が生成コードへ投げるエラーは、experimental 自身のクラス（`IdJagError`、`TokenExchangeError`、`DeviceAuthorizationError`、`DeviceVerificationError`、`WagDraft02Error`）です。写しの `TokenError` と `IdTokenHintError` は、experimental の中で捕まえて、自身のエラーに替えます。そのため、生成コードの `core/` と experimental の写しのクラスが別でも、生成コードのエラーの判定は変わりません。
 
 ID-JAG の発行に渡したリゾルバ（`refreshTokenResolver`、`authenticationSessionResolver`）が core の `TokenError` を投げたときも、`name` が `'TokenError'` なので、写しの `TokenError` と同じく `invalid_request` に替えます。
 
@@ -50,9 +50,10 @@ ID-JAG の発行に渡したリゾルバ（`refreshTokenResolver`、`authenticat
 ## 依存方向
 
 ```text
-packages/cli ────> @maronn-openid-connect/experimental（生成コードの依存として明示）
-@maronn-openid-connect/experimental ──X──> @maronn-openid-connect/core（禁止。使う関数は src/internal/ に写す）
-packages/core ──X──> packages/experimental（禁止）
+生成コード ────> @maronn-openid-connect/experimental（npm から入れる。生成コードの依存として明示）
+生成コード ────> core/（packages/cli が apps/hono/src/oidc-provider/core のソースを写す）
+packages/experimental ──X──> core（禁止。使う関数は src/internal/ に写す）
+core ──X──> packages/experimental（禁止）
 ```
 
 ## 昇格条件

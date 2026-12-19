@@ -61,7 +61,7 @@ Agent                 Workload Identity Provider        認可サーバー（生
 
 ```bash
 maronn-oidc generate hono --enable wag-draft-02
-pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add @maronn-openid-connect/experimental
 ```
 
 `--enable wag-draft-02` を付けずに生成した出力には `features/wag-draft-02/` が含まれず、トークンエンドポイントのパイプラインからも WAG のブロックと import が消えます。

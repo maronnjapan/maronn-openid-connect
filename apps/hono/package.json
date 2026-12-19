@@ -6,17 +6,17 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "pnpm --filter @maronn-openid-connect/core --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login run build && tsc --noEmit",
+    "build": "pnpm --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login run build && tsc --noEmit",
     "start": "tsx src/server.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p type-tests/session-request-input/tsconfig.json"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.core.json && tsc --noEmit -p type-tests/session-request-input/tsconfig.json"
   },
   "dependencies": {
-    "@maronn-openid-connect/core": "workspace:*",
     "@maronn-openid-connect/experimental": "workspace:*",
     "@maronn-openid-connect/google-login": "workspace:*"
   },
   "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
     "@hono/node-server": "^2.1.11",
     "@maronn-openid-connect/test-reach": "workspace:*",
     "@types/express": "^5.0.5",

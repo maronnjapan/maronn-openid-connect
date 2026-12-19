@@ -11,10 +11,17 @@
  * request. The files the diff changes are read again as they are at the
  * fork point, laid over the working tree, so the trees before are built the
  * same way as the trees after.
+ *
+ * The files before are read with the roots the fork point had (its
+ * extract.json): a root can move, as core did from packages/core/src into
+ * apps/hono/src/oidc-provider/core, and a function keeps its id (core:…)
+ * there. git finds the renames among the files of the roots alone, so a
+ * file moved between roots pairs with its new place, not with a copy of the
+ * same text outside them (the samples hold the generated copy of core).
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, posix } from 'node:path';
 import type { Failure, FlowTree, FrameChange, FrameChangeEntry, MapChanges, Reach, TreeNode } from './model.js';
 import { readRevision, type FrameInfo, type Revision } from './analyze.js';
 import { countWords, diffTrees, markCounts, nodeWords, placeHunks } from './diff.js';
@@ -23,7 +30,7 @@ import { CallGraph, reachOf, rootOf, type EndpointRoot } from './impact.js';
 import { addedLinesOf, countAddedLines, countsLines, generatedDirectories } from './lines.js';
 import { attachNotes, draftSections, isNote, NOTES_DIRECTORY, parseNote, type Named } from './notes.js';
 import type { Repository } from './repository.js';
-import { isTestPath, moduleOf } from './roots.js';
+import { EXTRACTION_PATH, isTestPath, moduleOf, readRoots, rootPaths, type AnalysisRoot, type ExtractionDefinition, type RootFiles } from './roots.js';
 import type { BuiltTree } from './tree.js';
 import { nodesOf } from './tree.js';
 import { joinLines, shorten } from './words.js';
@@ -53,6 +60,27 @@ export function git(repository: string, args: readonly string[]): string {
   const result = spawnSync('git', args, { cwd: repository, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed (${result.status ?? result.signal}): ${result.stderr}`);
   return result.stdout;
+}
+
+/** The files of a revision, read from git. */
+function revisionFiles(repository: string, revision: string): RootFiles {
+  return {
+    exists: (path) => spawnSync('git', ['cat-file', '-e', `${revision}:${path}`], { cwd: repository }).status === 0,
+    read: (path) => git(repository, ['show', `${revision}:${path}`]),
+  };
+}
+
+/**
+ * The roots a revision had: those its extract.json names, with the projects
+ * and manifests of that revision. The roots of the working tree when its
+ * extract.json says the same, or when it has none.
+ */
+export function rootsAt(repository: string, revision: string, current: readonly AnalysisRoot[], definition: ExtractionDefinition): readonly AnalysisRoot[] {
+  const files = revisionFiles(repository, revision);
+  if (!files.exists(EXTRACTION_PATH)) return current;
+  const before = JSON.parse(files.read(EXTRACTION_PATH)) as ExtractionDefinition;
+  const same = (a: ExtractionDefinition, b: ExtractionDefinition) => JSON.stringify([a.sources, a.libraries ?? {}]) === JSON.stringify([b.sources, b.libraries ?? {}]);
+  return same(before, definition) ? current : readRoots(repository, before, posix.dirname(EXTRACTION_PATH), files);
 }
 
 /** A file `git diff --name-status` lists: its path before (absent for an added file) and after (absent for a deleted one). */
@@ -218,6 +246,8 @@ export interface ChangeResult {
   forkPoint: string;
   /** Every file the working tree changed since the fork point, the untracked ones as added. */
   files: ChangedFile[];
+  /** The roots the files before are read with: those of the fork point (rootsAt). */
+  baseRoots: readonly AnalysisRoot[];
 }
 
 /** The lines of a frame in its file: the JSDoc, the declaration up to the body, the rest. */
@@ -247,16 +277,24 @@ export function collectChanges(input: ChangeInput): ChangeResult {
   const read = input.read ?? ((path: string) => readFileSync(join(root, path), 'utf8'));
   const forkPoint = run(['merge-base', base, 'HEAD']).trim();
   const head = run(['rev-parse', 'HEAD']).trim();
+  // The roots the files before are read with (see the module comment).
+  const baseRoots = rootsAt(root, forkPoint, repo.roots, repo.cli.definition);
   const untracked = run(['ls-files', '--others', '--exclude-standard', '-z'])
     .split('\0')
     .filter((path) => path !== '');
+  // git diffs the files of the roots apart from the others, so it pairs a rename of the roots within them.
+  const paths = [...new Set([...rootPaths(repo.roots), ...rootPaths(baseRoots)])].sort();
+  const others = ['.', ...paths.map((path) => `:(exclude)${path}`)];
+  const nameStatus = ['diff', '--name-status', '-z', '--find-renames', '--no-color', '--no-ext-diff', forkPoint, '--'];
   const files: ChangedFile[] = [
-    ...parseNameStatus(run(['diff', '--name-status', '-z', '--find-renames', '--no-color', '--no-ext-diff', forkPoint])),
+    ...parseNameStatus(run([...nameStatus, ...paths])),
+    ...parseNameStatus(run([...nameStatus, ...others])),
     ...untracked.map((path): ChangedFile => ({ status: 'A', after: path })),
   ];
   // The lines added to the code (lines.ts): those of the diff, and every line of an untracked file.
   const generated = generatedDirectories(root);
-  const addedLines = addedLinesOf(run(['-c', 'core.quotePath=false', 'diff', '--unified=0', '--inter-hunk-context=0', '--no-color', '--no-ext-diff', '--find-renames', '--src-prefix=a/', '--dst-prefix=b/', forkPoint]));
+  const unified = ['-c', 'core.quotePath=false', 'diff', '--unified=0', '--inter-hunk-context=0', '--no-color', '--no-ext-diff', '--find-renames', '--src-prefix=a/', '--dst-prefix=b/', forkPoint, '--'];
+  const addedLines = new Map([...addedLinesOf(run([...unified, ...paths])), ...addedLinesOf(run([...unified, ...others]))]);
   for (const path of untracked.filter((candidate) => countsLines(candidate, generated))) {
     try {
       addedLines.set(path, read(path).split('\n').map((_line, index) => index + 1));
@@ -266,6 +304,14 @@ export function collectChanges(input: ChangeInput): ChangeResult {
   }
   const notes: Array<ReturnType<typeof parseNote> & { file: string }> = [];
   const overlay = new Map<string, string | null>();
+  // The tsconfig.json and package.json of a project of the roots before that the working tree no longer has (packages/core), which the trees before are compiled with.
+  for (const project of new Set(baseRoots.map((entry) => entry.project))) {
+    if (existsSync(join(root, project, 'tsconfig.json'))) continue;
+    for (const name of ['tsconfig.json', 'package.json']) {
+      const path = posix.join(project, name);
+      if (!existsSync(join(root, path)) && revisionFiles(root, forkPoint).exists(path)) overlay.set(join(root, path), run(['show', `${forkPoint}:${path}`]));
+    }
+  }
   const baseModules = new Map<string, string[]>();
   const pairs: Array<{ before?: { root: string; module: string; text: string }; after?: { root: string; module: string; text: string } }> = [];
   let otherFiles = 0;
@@ -275,7 +321,7 @@ export function collectChanges(input: ChangeInput): ChangeResult {
       notes.push({ file: file.after, ...parseNote(read(file.after)) });
       continue;
     }
-    const before = file.before === undefined ? undefined : moduleOf(repo.roots, file.before);
+    const before = file.before === undefined ? undefined : moduleOf(baseRoots, file.before);
     const after = file.after === undefined ? undefined : moduleOf(repo.roots, file.after);
     if (before === undefined && after === undefined) {
       const path = file.after ?? file.before;
@@ -300,7 +346,7 @@ export function collectChanges(input: ChangeInput): ChangeResult {
   // The trees at the fork point of the files the diff changes.
   const baseRevision = readRevision({
     repository: root,
-    roots: repo.roots,
+    roots: baseRoots,
     files: baseModules,
     endpoints: repo.endpoints,
     summaryOf: (id) => repo.cli.catalog[id]?.summary,
@@ -528,7 +574,7 @@ export function collectChanges(input: ChangeInput): ChangeResult {
     addedLines: countAddedLines(addedLines, read, generated),
   };
   if (input.pullRequest !== undefined) changes.pullRequest = input.pullRequest;
-  return { changes, frames: diffs, base: baseRevision, forkPoint, files };
+  return { changes, frames: diffs, base: baseRevision, forkPoint, files, baseRoots };
 }
 
 /** Whether a node of a tree holds another (or is it). */

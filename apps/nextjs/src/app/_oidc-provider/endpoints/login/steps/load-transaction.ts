@@ -1,4 +1,4 @@
-import { getAuthTransaction, validateTransactionId, type AuthTransaction } from '@maronn-openid-connect/core';
+import { getAuthTransaction, validateTransactionId, type AuthTransaction } from '../../../core';
 import { parseTransactionId, urlTransactionIdOf, type TransactionReference } from '../../../cookies';
 import { type LoginError, transactionErrorOutcome } from '../screen';
 import { step } from '../../step';

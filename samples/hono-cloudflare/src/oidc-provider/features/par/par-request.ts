@@ -34,7 +34,7 @@ import {
   type PresentedClientCredentials,
   type TokenClientInfo,
   type TokenClientResolver,
-} from '@maronn-openid-connect/core';
+} from '../../core/index.js';
 import { PAR_REQUEST_URI_PREFIX } from './store-contract.js';
 import type {
   PushedAuthorizationRecord,

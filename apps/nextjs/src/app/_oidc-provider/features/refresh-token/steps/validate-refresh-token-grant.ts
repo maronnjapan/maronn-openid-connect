@@ -9,7 +9,7 @@ import {
   validateRefreshTokenScope,
   buildValidatedRefreshTokenRequest,
   type ValidatedRefreshTokenRequest,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import { step } from '../../../endpoints/step';
 import type { ProviderDependencies } from '../../../dependencies';
 

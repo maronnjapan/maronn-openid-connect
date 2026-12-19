@@ -25,7 +25,7 @@ import {
   SUPPORTED_CLIENT_ASSERTION_SIGNING_ALGS,
   validateRegisteredRedirectUris,
   type JwkSet,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import {
   defineOwnProperty,
   isJsonObject,

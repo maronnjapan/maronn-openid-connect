@@ -1,4 +1,4 @@
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
 import { CLIENT_ID, authorizationCodeRequest, refreshTokenRequest } from '../../../../test-support/token.js';

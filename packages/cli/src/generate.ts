@@ -22,9 +22,15 @@
  *    binding. The endpoint.ts files lose the steps of the disabled features
  *    (and the steps a flow document leaves out) with the edges to and from
  *    them, and list the steps in the order of the flow document.
- * 5. Move the relative imports to the output layout and point
- *    @maronn-openid-connect/core at the package name of the run. Express and
- *    Fastify also get Hono replaced with the WebRouter (web.ts).
+ * 5. Move the relative imports to the output layout: with the .js extension,
+ *    or without one in the Next.js layout. Express and Fastify also get Hono
+ *    replaced with the WebRouter (web.ts).
+ *
+ * core is part of the Hono source (oidc-provider/core/), so the Hono layout
+ * generates it with the rest of the root (core/). The Next.js app re-exports
+ * it from app/_oidc-provider/core/index.ts; before the steps above, the files
+ * of core take the place of that file (extract.json frameworks.nextjs
+ * `libraries`), so the output holds them in _oidc-provider/core/.
  */
 import { posix } from 'node:path';
 import type { DbKind } from './db.js';
@@ -47,19 +53,17 @@ import {
   readExtractionDefinition,
   readSourceCatalog,
   readSourceFiles,
+  readSourceLibraryFiles,
   type ExtractionDefinition,
   type FrameworkDefinition,
 } from './extract/templates.js';
 import { toWebRouter } from './extract/web.js';
-
-const CORE_PACKAGE = '@maronn-openid-connect/core';
 
 export interface ExtractOptions {
   framework: string;
   features: OidcFeatureConfig;
   scopes?: readonly string[];
   db?: DbKind;
-  corePackageName?: string;
   /**
    * `--flow`: the step ids each rearranged endpoint keeps, in order. An
    * endpoint that is absent keeps the steps of the app, in its order.
@@ -68,6 +72,8 @@ export interface ExtractOptions {
   /** For tests: an extraction definition and source files instead of the package's own. */
   definition?: ExtractionDefinition;
   sourceFiles?: ReadonlyMap<string, string>;
+  /** For tests: the files of the libraries a framework takes from another source (core), by name, instead of the package's own. */
+  libraryFiles?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
 /** The frameworks extract.json describes. */
@@ -115,6 +121,46 @@ function layoutPaths(layout: Layout): { featureList: string; scopes: string; db:
     : { featureList: 'features/enabled.ts', scopes: 'scopes.ts', db: 'db' };
 }
 
+/**
+ * The relative specifier from one output file to another, in the style of the
+ * layout: with the .js extension, or, in the Next.js layout, without an
+ * extension and with a directory for its index.ts (unless the source named
+ * the index).
+ */
+function outputSpecifier(fromOutput: string, toOutput: string, specifier: string, layout: Layout): string {
+  if (layout === 'nextjs') {
+    const directory = /\/index\.tsx?$/.test(toOutput) && !/\/index(\.[jt]sx?)?$/.test(specifier);
+    return relativeSpecifier(fromOutput, toOutput, { extensionless: true, directory });
+  }
+  return relativeSpecifier(fromOutput, toOutput);
+}
+
+/**
+ * The files of a framework's source, with the libraries it takes from another
+ * source (extract.json `libraries` of the framework: core for Next.js) in
+ * their directories under the root, in place of the files the source has
+ * there (apps/nextjs re-exports the core of apps/hono from
+ * app/_oidc-provider/core/index.ts).
+ */
+function withLibraries(
+  framework: FrameworkDefinition,
+  sourceFiles: ReadonlyMap<string, string>,
+  definition: ExtractionDefinition,
+  libraryFiles: ReadonlyMap<string, ReadonlyMap<string, string>> | undefined,
+): ReadonlyMap<string, string> {
+  const libraries = Object.entries(framework.libraries ?? {});
+  if (libraries.length === 0) return sourceFiles;
+  const files = new Map(sourceFiles);
+  for (const [name, directory] of libraries) {
+    const prefix = `${framework.root}/${directory}/`;
+    for (const path of [...files.keys()]) if (path.startsWith(prefix)) files.delete(path);
+    for (const [path, content] of libraryFiles?.get(name) ?? readSourceLibraryFiles(name, definition)) {
+      files.set(`${prefix}${path}`, content);
+    }
+  }
+  return files;
+}
+
 /** Generate the files of a provider. Paths are relative to the output directory. */
 export function extractProvider(options: ExtractOptions): GeneratedFile[] {
   const definition = options.definition ?? readExtractionDefinition();
@@ -124,7 +170,7 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
       `Unknown framework: "${options.framework}". Available frameworks: ${Object.keys(definition.frameworks).join(', ')}`,
     );
   }
-  const sourceFiles = options.sourceFiles ?? readSourceFiles(framework.source, definition);
+  const sourceFiles = withLibraries(framework, options.sourceFiles ?? readSourceFiles(framework.source, definition), definition, options.libraryFiles);
   const catalog: SourceCatalog = readSourceCatalog(framework.source, framework.root, sourceFiles, definition);
   const enabled = new Set(enabledFeatureIds(options.features));
   const dbKind = options.db ?? 'memory';
@@ -160,7 +206,6 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
       return target !== undefined && isDisabledFeatureFile(target, framework, enabled);
     });
     content = mapSpecifiers(content, (specifier) => {
-      if (specifier === CORE_PACKAGE) return options.corePackageName ?? CORE_PACKAGE;
       const target = resolveRelative(sourcePath, specifier, known);
       if (target === undefined) {
         if (specifier.startsWith('.')) {
@@ -175,12 +220,7 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
       if (targetOutput === undefined) {
         throw new Error(`${sourcePath} imports ${specifier}, which this generation leaves out`);
       }
-      if (framework.layout === 'nextjs') {
-        // Next.js imports without extensions, and a directory for its index.ts.
-        const directory = /\/index\.tsx?$/.test(targetOutput) && !/\/index(\.[jt]sx?)?$/.test(specifier);
-        return relativeSpecifier(outputPath, targetOutput, { extensionless: true, directory });
-      }
-      return relativeSpecifier(outputPath, targetOutput);
+      return outputSpecifier(outputPath, targetOutput, specifier, framework.layout);
     });
     if (framework.router === 'web') content = toWebRouter(content, outputPath, 'web-router.ts');
     files.push({
@@ -189,9 +229,7 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
       ...(rootPath === `${paths.db}/${dbKind}/instance.ts` ? { userOwned: true } : {}),
     });
   }
-  return dropUnreachableSteps(files, options.steps ?? {}, catalog).sort((a, b) =>
-    a.path.localeCompare(b.path),
-  );
+  return dropUnreachableSteps(files, options.steps ?? {}, catalog).sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /** The step ids a flow document keeps for the endpoint of a file of blocks, in order; undefined without a rearrangement. */

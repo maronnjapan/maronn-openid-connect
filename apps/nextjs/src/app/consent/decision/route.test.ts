@@ -1,4 +1,4 @@
-import { createAuthTransaction } from '@maronn-openid-connect/core';
+import { createAuthTransaction } from '../../_oidc-provider/core';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { requestTo } from '../../../test-support/context';

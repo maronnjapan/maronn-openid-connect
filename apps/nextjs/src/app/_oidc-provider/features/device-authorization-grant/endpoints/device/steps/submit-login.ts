@@ -4,7 +4,7 @@ import {
   validateVerificationBinding,
   validateVerificationCsrfToken,
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
-import { generateRandomString } from '@maronn-openid-connect/core';
+import { generateRandomString } from '../../../../../core';
 import { buildSessionCookie } from '../../../../../cookies';
 import { parseDeviceBindingSecret } from '../../../cookies';
 import { deviceAuthorizationConfig } from '../../../config';

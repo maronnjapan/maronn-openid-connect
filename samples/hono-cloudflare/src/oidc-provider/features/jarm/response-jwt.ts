@@ -1,4 +1,4 @@
-import { appendAuthorizationResponse, getJwaAlgorithm, signJwt, type SigningKey } from '@maronn-openid-connect/core';
+import { appendAuthorizationResponse, getJwaAlgorithm, signJwt, type SigningKey } from '../../core/index.js';
 
 /** 応答 JWT の寿命の下限（秒）。 */
 const MIN_LIFETIME_SECONDS = 5;

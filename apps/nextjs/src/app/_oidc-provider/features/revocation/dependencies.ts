@@ -2,7 +2,7 @@
  * The dependency the revocation feature adds for its own steps (the context
  * hook of feature.ts returns it, from resolvers.ts).
  */
-import type { RevocationTokenResolvers } from '@maronn-openid-connect/core';
+import type { RevocationTokenResolvers } from '../../core';
 
 declare module '../../dependencies' {
   interface ProviderDependencies {

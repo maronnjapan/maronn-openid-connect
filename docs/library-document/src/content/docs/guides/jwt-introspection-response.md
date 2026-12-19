@@ -63,7 +63,7 @@ eyJ0eXAiOiJ0b2tlbi1pbnRyb3NwZWN0aW9uK2p3dCIsImFsZyI6IlJTMjU2Iiwia2lkIjoi...
 
 ```bash
 maronn-oidc generate hono --enable jwt-introspection-response
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 ## 生成されるもの

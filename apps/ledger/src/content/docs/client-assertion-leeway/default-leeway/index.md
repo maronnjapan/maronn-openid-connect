@@ -28,7 +28,7 @@ focus: [ times, jti ]
 変えるのは、core の定数 1 つです。
 JSDoc に、値を選んだ理由を書きました。
 
-```diff lang="ts" title="packages/core/src/client-assertion.ts"
+```diff lang="ts" title="apps/hono/src/oidc-provider/core/client-assertion.ts"
 -/** クライアントアサーションの時刻（`exp`、`iat`、`nbf`）に許す時計のずれ（秒）の既定値。 */
 -export const DEFAULT_CLIENT_ASSERTION_LEEWAY_SECONDS = 60;
 +/**
@@ -46,7 +46,7 @@ JSDoc に、値を選んだ理由を書きました。
 既定値は `validateClientAssertionClaims()` で読まれ、時刻の検査と、`jti` を覚えておく期限の両方に使われます。
 この関数は変えていません。
 
-```ts title="packages/core/src/client-assertion.ts"
+```ts title="apps/hono/src/oidc-provider/core/client-assertion.ts"
 export function validateClientAssertionClaims(
   claims: Record<string, unknown>,
   policy: ClientAssertionClaimsPolicy,
@@ -81,3 +81,4 @@ export function validateClientAssertionClaims(
 ## 経緯
 
 - この対応の PR で、定数を 30 に変え、core のテストに 10 秒先を受け付けるテストと 31 秒先を断るテストを足しました。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

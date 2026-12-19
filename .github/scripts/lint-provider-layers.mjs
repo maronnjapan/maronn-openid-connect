@@ -21,8 +21,9 @@
  *      (`mapper-import`), and like a shared file it imports no framework
  *   4. the shared files and the mappers are the same in the Hono tree and
  *      under `_oidc-provider/` of the Next.js tree, apart from the extension
- *      of their relative imports (`shared-file-missing`,
- *      `shared-file-differs`, `shared-file-unpaired`)
+ *      of their relative imports and the index of a directory they import
+ *      (`'../core/index.js'` in Hono, `'../core'` in Next.js)
+ *      (`shared-file-missing`, `shared-file-differs`, `shared-file-unpaired`)
  *   5. every endpoint of the Hono tree is an endpoint of the Next.js tree:
  *      an endpoint.ts with the same `path` sits beside the Next.js file that
  *      holds its blocks (`endpoint-missing`) and reads the same apart from
@@ -31,6 +32,12 @@
  *      pipeline and in that Next.js file (`step-order`). The Next.js file is
  *      the Route Handler (route.ts), or the pipeline.ts of a screen whose
  *      blocks a page and a Route Handler share.
+ *
+ * core is a layer of its own, which none of these rules reads: one copy of it
+ * sits in the Hono tree (`core/`) and the Next.js tree re-exports it from
+ * `_oidc-provider/core/index.ts`. It is the processing the specifications
+ * decide, below the shared files, and lint-core-imports.mjs keeps it to
+ * itself.
  *
  * Every file keeps the rules: provider-layers-allowlist.json is empty. It is
  * read by rule ({ rule: [path, ...] }) so that a rule can be added before
@@ -112,11 +119,15 @@ export function isFrameworkModule(specifier) {
   return /^(@hono\/|hono($|[/-])|next($|[/-]))/.test(specifier);
 }
 
+/** The directory of core in the Hono tree, and under `_oidc-provider/` of the Next.js tree. */
+export const CORE_DIRECTORY = 'core';
+
 /**
  * The layer of a file of the Hono tree, by its path relative to that tree:
- * `edge`, `mapper` or `shared`.
+ * `core`, `edge`, `mapper` or `shared`.
  */
 export function honoLayerOf(path) {
+  if (path.startsWith(`${CORE_DIRECTORY}/`)) return 'core';
   const base = posix.basename(path);
   if (base === MAPPER_BASENAME) return 'mapper';
   if (HONO_EDGE_FILES.has(path) || EDGE_BASENAMES.has(base)) return 'edge';
@@ -324,11 +335,12 @@ export function lintSources(sources, repositoryRoot = REPOSITORY_ROOT) {
 
 /**
  * A source with the `.js` extension of its relative module specifiers
- * dropped: the Hono tree writes `'./config.js'` where the Next.js tree
- * writes `'./config'`.
+ * dropped, and the `/index` of a directory they import: the Hono tree writes
+ * `'./config.js'` and `'../core/index.js'` where the Next.js tree writes
+ * `'./config'` and `'../core'`.
  */
 export function normalizeImportExtensions(source) {
-  return source.replace(/(['"])(\.{1,2}\/[^'"\n]*?)\.js\1/g, '$1$2$1');
+  return source.replace(/(['"])(\.{1,2}\/[^'"\n]*?)(?:\.js)?\1/g, (_match, quote, path) => `${quote}${path.replace(/\/index$/, '')}${quote}`);
 }
 
 /** The step ids of the marker lines of a source, in order. */

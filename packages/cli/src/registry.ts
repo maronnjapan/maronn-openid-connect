@@ -40,7 +40,10 @@ export interface FeatureEntry {
    * endpoint runs it (requiresReason says which). Enabling it without them is an error.
    */
   readonly requires: readonly string[];
-  /** The packages the generated code of the feature imports, beside @maronn-openid-connect/core. */
+  /**
+   * The npm packages the generated code of the feature imports. core is not
+   * one of them: the output holds its copy (core/).
+   */
   readonly packages: readonly string[];
   readonly frameworks: readonly FrameworkName[];
   readonly runtimes: readonly RuntimeName[];
@@ -229,7 +232,7 @@ export type ExperimentalFeatureName = (typeof EXPERIMENTAL_FEATURES)[number];
  *   Node.js 22+ only: the Google library does not run on edge runtimes.
  * - dpop: OAuth 2.0 Demonstrating Proof of Possession (RFC 9449). All of its
  *   code is generated into features/dpop/ (Web Crypto only, so edge runtimes
- *   too) and imports no package beside core: the checks of a DPoP proof
+ *   too) and imports no package to install: the checks of a DPoP proof
  *   (proof.ts), which the token endpoint calls to bind the access tokens it
  *   issues, and the refresh tokens of public clients, to the key of the
  *   proof, and the UserInfo endpoint calls to take a bound access token with
@@ -247,7 +250,7 @@ export type ExperimentalFeatureName = (typeof EXPERIMENTAL_FEATURES)[number];
  *   in the CORS of the endpoints clients call directly (token, UserInfo, ...).
  * - mtls: OAuth 2.0 Mutual-TLS certificate-bound access tokens (RFC 8705 §3).
  *   All of its code is generated into features/mtls/ (Web Crypto only, so
- *   edge runtimes too) and imports no package beside core. The OP does not
+ *   edge runtimes too) and imports no package to install. The OP does not
  *   terminate TLS and does not verify certificates: the reverse proxy that
  *   terminates TLS hands the client certificate over in the Client-Cert
  *   header of RFC 9440 (request.ts, certificate.ts), and must remove or

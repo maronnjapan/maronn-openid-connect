@@ -1,4 +1,4 @@
-import type { UserClaims } from '@maronn-openid-connect/core';
+import type { UserClaims } from '../../core/index.js';
 import type {
   GoogleIdTokenPayload,
   GoogleLoginNonceRecord,

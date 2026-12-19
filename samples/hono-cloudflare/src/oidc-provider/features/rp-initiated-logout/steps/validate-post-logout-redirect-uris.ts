@@ -1,4 +1,4 @@
-import { validateRegisteredRedirectUris } from '@maronn-openid-connect/core';
+import { validateRegisteredRedirectUris } from '../../../core/index.js';
 import { step } from '../../../endpoints/step.js';
 import type { EndpointResponse } from '../../../endpoints/response.js';
 

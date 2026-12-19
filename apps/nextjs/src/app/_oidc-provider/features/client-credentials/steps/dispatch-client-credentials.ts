@@ -15,7 +15,7 @@ import {
   type AccessTokenIssuer,
   type SigningKey,
   type TokenClientInfo,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import {
   accessTokenClaimsOf,
   accessTokenRecordOf,

@@ -3,7 +3,7 @@ import {
   type ClientInfo,
   type ClientKeysByPurpose,
   type TokenClientInfo,
-} from '@maronn-openid-connect/core';
+} from './core';
 import { configOf } from './features/feature';
 import { features } from './features/enabled';
 

@@ -1,4 +1,4 @@
-import type { TokenRequestParams } from '@maronn-openid-connect/core';
+import type { TokenRequestParams } from '../../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
 import {

@@ -4,7 +4,7 @@
  * registered through POST /register, and the rule of the URIs the OP sends a
  * Logout Token to.
  */
-import { validateClientJwksUri, type ClientInfo } from '@maronn-openid-connect/core';
+import { validateClientJwksUri, type ClientInfo } from '../../core/index.js';
 import type { RegisteredClient } from '../../config.js';
 
 /**

@@ -9,9 +9,9 @@ specs:
   - RFC 6749 §5.2
 focus: [revoke, reject]
 tests:
-  - 'packages/core/src/token-request.test.ts › validateAuthorizationCodeUnused › Code reuse: token revocation (OP-OAuth-2nd-Revokes) › should call revokeTokensByGrantId with the grantId of the reused code'
-  - 'packages/core/src/token-request.test.ts › validateAuthorizationCodeUnused › Code reuse: token revocation (OP-OAuth-2nd-Revokes) › should still throw invalid_grant after revoking tokens'
-  - 'packages/core/src/token-request.test.ts › validateAuthorizationCodeUnused › Code reuse: token revocation (OP-OAuth-2nd-Revokes) › should still reject a reused code when the resolver does not implement revokeTokensByGrantId'
+  - 'apps/hono/src/oidc-provider/core/token-request.test.ts › validateAuthorizationCodeUnused › Code reuse: token revocation (OP-OAuth-2nd-Revokes) › should call revokeTokensByGrantId with the grantId of the reused code'
+  - 'apps/hono/src/oidc-provider/core/token-request.test.ts › validateAuthorizationCodeUnused › Code reuse: token revocation (OP-OAuth-2nd-Revokes) › should still throw invalid_grant after revoking tokens'
+  - 'apps/hono/src/oidc-provider/core/token-request.test.ts › validateAuthorizationCodeUnused › Code reuse: token revocation (OP-OAuth-2nd-Revokes) › should still reject a reused code when the resolver does not implement revokeTokensByGrantId'
 conformance:
   - oidcc-codereuse
   - oidcc-codereuse-30seconds
@@ -122,7 +122,7 @@ conformance:
 
 ## 確かめ方
 
-- packages/core のテスト（先頭の `tests` 欄）で、失効を呼ぶこと、失効の後も `invalid_grant` で拒否すること、`revokeTokensByGrantId` がなくても拒否することを確かめています。
+- core のテスト（先頭の `tests` 欄）で、失効を呼ぶこと、失効の後も `invalid_grant` で拒否すること、`revokeTokensByGrantId` がなくても拒否することを確かめています。
 - OIDF Conformance Suite の `oidcc-codereuse` は、再利用された認可コードを `invalid_grant` で拒否し、先に返したアクセストークンも失効することを検査します。`oidcc-codereuse-30seconds` は、30 秒おいてから再利用したときを検査します。
 
 ## 合意
@@ -135,3 +135,4 @@ conformance:
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、この記録を実装方針「使用済みの認可コードは、トークンを失効させてから拒否する」の下へ移し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案は変えていない。
 - 根拠に原文を示すようにした PR #307 で、§4.1.2 の引用を `code` の説明の全体に延ばし、失効の強さと範囲を比べる §10.5 と、拒否のエラーコードを定める §5.2 を足した。振る舞いと比べた案は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

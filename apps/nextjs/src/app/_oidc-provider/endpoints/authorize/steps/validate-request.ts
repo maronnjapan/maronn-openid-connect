@@ -20,7 +20,7 @@ import {
   validateAcrValuesParameter,
   responseTypeIncludes,
   type ValidatedAuthorizationRequest,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import { isPublicClientRejected } from '../../../confidential-clients';
 import { features } from '../../../features/enabled';
 import { tokenGrantsOf } from '../../../features/feature';

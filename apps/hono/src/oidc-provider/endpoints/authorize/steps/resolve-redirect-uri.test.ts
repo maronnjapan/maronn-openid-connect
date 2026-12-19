@@ -1,4 +1,4 @@
-import type { ClientInfo } from '@maronn-openid-connect/core';
+import type { ClientInfo } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { CLIENT_ID, REDIRECT_URI, STATE } from '../../../../test-support/authorize.js';
 import { resolveRedirectTarget } from './resolve-redirect-uri.js';

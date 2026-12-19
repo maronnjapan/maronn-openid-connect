@@ -8,7 +8,7 @@
  * validateClientAuthMethod → verifyClientSecret）で済ませてから、認証済み
  * クライアントをここへ渡す。
  */
-import { generateRandomString, isPublicTokenClient, type TokenClientInfo } from '@maronn-openid-connect/core';
+import { generateRandomString, isPublicTokenClient, type TokenClientInfo } from '../../core/index.js';
 import { BackchannelAuthenticationError } from './errors.js';
 import {
   CIBA_GRANT_TYPE,

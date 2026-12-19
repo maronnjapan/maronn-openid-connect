@@ -18,7 +18,7 @@ const roots: AnalysisRoot[] = readRoots(repository, JSON.parse(readFileSync(join
 describe('testFileOf', () => {
   it('should give a test file the root of the catalog it is under, the E2E specs, the feature files and the tools', () => {
     const paths = [
-      'packages/core/src/client-auth.test.ts',
+      'apps/hono/src/oidc-provider/core/client-auth.test.ts',
       'apps/hono/src/oidc-provider/endpoints/token/pipeline.test.ts',
       'apps/hono/src/app.test.ts',
       'tests/e2e/specs/auth-code-flow.spec.ts',
@@ -27,7 +27,7 @@ describe('testFileOf', () => {
       '.github/scripts/verify-ci-gate.test.mjs',
       'apps/ledger/scripts/lint-ledger.test.mjs',
       'tests/conformance/run.test.mjs',
-      'packages/core/src/client-auth.ts',
+      'apps/hono/src/oidc-provider/core/client-auth.ts',
     ];
     expect(paths.map((path) => testFileOf(roots, path)).map((file) => (file === undefined ? undefined : [file.root, file.place, file.module]))).toEqual([
       ['core', 'catalog', 'client-auth.test.ts'],
@@ -53,8 +53,8 @@ describe('isTestSupportPath and supportFiles', () => {
       'packages/experimental/src/wag-draft-02/test-helpers.ts',
       'packages/map-analysis/src/__tests__/helpers.ts',
       'apps/tests/src/lib/fixture.ts',
-      'packages/core/src/client-auth.test.ts',
-      'packages/core/src/client-auth.ts',
+      'apps/hono/src/oidc-provider/core/client-auth.test.ts',
+      'apps/hono/src/oidc-provider/core/client-auth.ts',
       'apps/hono/src/app.ts',
       'packages/map-analysis/src/tree.ts',
       'node_modules/@playwright/test/index.d.ts',

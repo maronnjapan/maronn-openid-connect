@@ -1,4 +1,4 @@
-import { AuthorizationError } from '@maronn-openid-connect/core';
+import { AuthorizationError } from '../../../core/index.js';
 import { describe, expect, it, vi } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
 import type { ProviderConfig, RegisteredClient } from '../../../config.js';

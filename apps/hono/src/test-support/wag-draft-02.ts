@@ -3,7 +3,7 @@
  * Identity Provider, the Workload Authorization Grant it issues and the token
  * request that presents it (draft-carleton-workload-authz-grant-02).
  */
-import type { Jwk, SigningKey } from '@maronn-openid-connect/core';
+import type { Jwk, SigningKey } from '../oidc-provider/core/index.js';
 import { WAG_DRAFT_02_GRANT_TYPE, type WagDraft02Claims } from '@maronn-openid-connect/experimental/wag-draft-02';
 import { TokenEndpointError, type TokenRequestBody } from '../oidc-provider/endpoints/token/response.js';
 import { wagDraft02Config, type WagDraft02RegistrationConfig } from '../oidc-provider/features/wag-draft-02/config.js';

@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../../core';
 import { resolveClientDisplay } from '../../../client-display';
 import { features } from '../../../features/enabled';
 import { loginMethodsOf } from '../../../features/feature';

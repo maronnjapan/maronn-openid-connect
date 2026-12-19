@@ -221,8 +221,8 @@ redirect URI は何も配らず、ステップがブラウザの行き着いた 
 
 | 足したもの | 版 | 足したパッケージ | 使い道 |
 |---|---|---|---|
-| `@vitest/coverage-istanbul` | `5.0.5` | `packages/core`、`experimental`、`google-login`、`apps/hono`、`apps/nextjs` | Vitest の到達を Istanbul で計る（[②-3](02-measure.md#-3-vitest-のテストごとの到達)） |
-| `@maronn-openid-connect/test-reach` | `workspace:*` | 上の 5 つ、`packages/cli`、`map-analysis`、`test-catalog`、`apps/map`、`apps/tests`、`tests/e2e` | `vitest.config` の `testReports`、E2E の報告と到達 |
+| `@vitest/coverage-istanbul` | `5.0.5` | `experimental`、`google-login`、`apps/hono`、`apps/nextjs` | Vitest の到達を Istanbul で計る（[②-3](02-measure.md#-3-vitest-のテストごとの到達)） |
+| `@maronn-openid-connect/test-reach` | `workspace:*` | 上の 4 つ、`packages/cli`、`map-analysis`、`test-catalog`、`apps/map`、`apps/tests`、`tests/e2e` | `vitest.config` の `testReports`、E2E の報告と到達 |
 | `@cucumber/gherkin` | `^39.1.0` | `packages/test-catalog`、`tests/steps` | 機能ファイルを読む。<br>`lint-features.mjs` は `tests/steps` から解決する |
 | `@cucumber/messages` | `^32.3.1` | `packages/test-catalog`、`tests/steps` | gherkin の parser に渡す `IdGenerator` |
 | `@cucumber/cucumber-expressions` | `19.0.0` | `packages/test-catalog` | ステップの式を読み、照らす |
@@ -621,7 +621,7 @@ types に `edited` を足さないのは、タイトルや本文の編集でも�
 
 | ステップ | 書くもの |
 |---|---|
-| `pnpm run test:ci` | Vitest のどのパッケージも `vitest/<名前>.json` と `junit/vitest-<名前>.xml`。<br>計測する 5 パッケージ（`core`、`experimental`、`google-login`、`app-hono`、`app-nextjs`）は、ほかに `reach/vitest-<名前>.jsonl` と `coverage/vitest/<名前>/lcov.info`。<br>`app-hono` は、ほかに `exchanges/vitest-app-hono.jsonl`（[②-3-d](02-measure.md#-3-d-http-のやり取り)） |
+| `pnpm run test:ci` | Vitest のどのパッケージも `vitest/<名前>.json` と `junit/vitest-<名前>.xml`。<br>計測する 4 パッケージ（`experimental`、`google-login`、`app-hono`、`app-nextjs`。core のテストは `app-hono` で走る）は、ほかに `reach/vitest-<名前>.jsonl` と `coverage/vitest/<名前>/lcov.info`。<br>`app-hono` は、ほかに `exchanges/vitest-app-hono.jsonl`（[②-3-d](02-measure.md#-3-d-http-のやり取り)） |
 | `pnpm run test:features` | `playwright/in-process.json`、`junit/features-in-process.junit.xml` |
 | `pnpm run test:e2e` | 実行先（`hono`、`nextjs`）ごとに `playwright/<実行先>.json`、`junit/e2e-<実行先>.junit.xml`、`reach/e2e-<実行先>.jsonl`、`coverage/e2e/<実行先>/lcov.info`。<br>途中のものとして `v8/<実行先>/` と `access/<実行先>-<役>.log` |
 
@@ -710,7 +710,7 @@ Codecov は、ディレクトリの中で名前が `*junit*.xml` か `*test*.xml
 |---|---|---|
 | `coverage.status.project.default.informational` | `true` | 全体のカバレッジで状態を落とさない |
 | `coverage.status.patch.default.informational` | `true` | 変えた行のカバレッジで状態を落とさない。<br>閾値はまだ決めていない |
-| `flags.vitest.paths`、`flags.e2e.paths` | `packages/core/src/`、`packages/experimental/src/`、`packages/google-login/src/`、`apps/hono/src/oidc-provider/`、`apps/hono/src/web/`、`apps/nextjs/src/app/` | 関数カタログの根だけを数える |
+| `flags.vitest.paths`、`flags.e2e.paths` | `packages/experimental/src/`、`packages/google-login/src/`、`apps/hono/src/oidc-provider/`、`apps/hono/src/web/`、`apps/nextjs/src/app/` | 関数カタログの根だけを数える |
 | `comment.layout` | `condensed_header, diff, flags, files, footer` | コメントの欄 |
 | `comment.require_changes` | `false` | 変化が無くてもコメントする |
 

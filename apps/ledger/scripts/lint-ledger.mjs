@@ -479,7 +479,7 @@ function lintPlan(record, context, line, lineOf, report) {
   const implementation = sectionOf(parts.body, IMPLEMENTATION_HEADING);
   const shown = codeBlocksOf(implementation?.lines ?? []).some(({ info }) => !/^mermaid\b/.test(info) && /\btitle=(["'])[^"']+\1/.test(info));
   if (!shown) {
-    report(lineOf(IMPLEMENTATION_HEADING), 'code', `## ${IMPLEMENTATION_HEADING} shows the code, in a code block that names its file: \`\`\`ts title="packages/core/src/<file>.ts"`);
+    report(lineOf(IMPLEMENTATION_HEADING), 'code', `## ${IMPLEMENTATION_HEADING} shows the code, in a code block that names its file: \`\`\`ts title="apps/hono/src/oidc-provider/core/<file>.ts"`);
   }
   lintLinks(record, CASES_HEADING, context.casesOf(place.work, place.plan), lineOf, report, 'case-not-linked', 'says where in the implementation each case of the plan came up');
 }

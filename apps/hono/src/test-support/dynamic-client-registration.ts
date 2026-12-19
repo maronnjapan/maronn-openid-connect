@@ -4,7 +4,7 @@
  * jwks メタデータの検査に使う公開鍵の生成を Web Crypto API だけで行い、
  * edge-runtime 環境のテストでそのまま動くようにしている。
  */
-import type { Jwk, JwkSet } from '@maronn-openid-connect/core';
+import type { Jwk, JwkSet } from '../oidc-provider/core/index.js';
 
 export interface TestSigningKey {
   privateKey: CryptoKey;

@@ -1,4 +1,4 @@
-import { RevocationError } from '@maronn-openid-connect/core';
+import { RevocationError } from '../../../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../../../test-support/context.js';
 import { accessTokenInfo, refreshTokenInfo } from '../../../../../../test-support/feature-endpoints.js';

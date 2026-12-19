@@ -3,7 +3,7 @@ import {
   completeAuthTransaction,
   isHybridResponseType,
   type AuthTransaction,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import { buildClearedTransactionCookie } from '../../../cookies';
 import {
   restoreResponseMode,

@@ -44,7 +44,7 @@ iframe を開くのは、RP-Initiated Logout のログアウトのエンドポ�
 
 ```bash
 maronn-oidc generate hono --enable rp-initiated-logout --enable frontchannel-logout
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 有効にすると、次の点も変わります。

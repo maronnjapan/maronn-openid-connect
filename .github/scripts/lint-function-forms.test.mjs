@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { lintSource, lintSources } from './lint-function-forms.mjs';
 
-const path = 'packages/core/src/fixture.ts';
+const path = 'apps/hono/src/oidc-provider/core/fixture.ts';
 
 /** The reported names and source lines of a fixture. */
 function findings(source, fixturePath = path) {
@@ -73,10 +73,10 @@ export function Page() { return <button onClick={() => run()}>go</button>; }
   it('leaves test files, test helpers, declarations and files outside the catalog roots alone', () => {
     const source = 'export const ignored = () => 1;';
     for (const fixturePath of [
-      'packages/core/src/fixture.test.ts',
+      'apps/hono/src/oidc-provider/core/fixture.test.ts',
       'apps/nextjs/src/app/fixture.test.tsx',
-      'packages/core/src/test-helpers.ts',
-      'packages/core/src/fixture.d.ts',
+      'apps/hono/src/oidc-provider/core/test-helpers.ts',
+      'apps/hono/src/oidc-provider/core/fixture.d.ts',
       'packages/cli/src/fixture.ts',
       'apps/hono/src/settings/fixture.ts',
     ]) assert.deepEqual(findings(source, fixturePath), []);
@@ -84,11 +84,11 @@ export function Page() { return <button onClick={() => run()}>go</button>; }
 
   it('parses several files with one snapshot and preserves each path', () => {
     const violations = lintSources([
-      { path: 'packages/core/src/first.ts', source: 'const first = () => 1;' },
+      { path: 'apps/hono/src/oidc-provider/core/first.ts', source: 'const first = () => 1;' },
       { path: 'apps/hono/src/oidc-provider/second.ts', source: '\nexport const second = function () {};' },
     ]);
     assert.deepEqual(violations.map(({ path, line }) => ({ path, line })), [
-      { path: 'packages/core/src/first.ts', line: 1 },
+      { path: 'apps/hono/src/oidc-provider/core/first.ts', line: 1 },
       { path: 'apps/hono/src/oidc-provider/second.ts', line: 2 },
     ]);
   });

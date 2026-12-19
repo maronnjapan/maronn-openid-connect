@@ -6,7 +6,7 @@
  * it with a computation of their own. It also gives a client key lookup that
  * takes time, for the nonce checks before and after client authentication.
  */
-import type { ClientKeyResolver } from '@maronn-openid-connect/core';
+import type { ClientKeyResolver } from '../oidc-provider/core/index.js';
 import { vi } from 'vitest';
 import { encodeBase64Url } from '../oidc-provider/features/dpop/base64url.js';
 import { computeJwkThumbprint, type DpopPublicJwk, type DpopSigningAlg } from '../oidc-provider/features/dpop/jwk.js';

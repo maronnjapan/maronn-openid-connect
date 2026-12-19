@@ -13,7 +13,7 @@ import {
   selectSigningKeyByAlg,
   signJwt,
   type SigningKey,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import { LOGOUT_TOKEN_TYPE, buildLogoutTokenClaims } from './logout-token-claims';
 import type { RegisteredClient } from '../../config';
 import type { ProviderDependencies } from '../../dependencies';

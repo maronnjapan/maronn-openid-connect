@@ -1,4 +1,4 @@
-import type { AccessTokenInfo } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
 import { registerUser } from '../../../db/memory/users.js';

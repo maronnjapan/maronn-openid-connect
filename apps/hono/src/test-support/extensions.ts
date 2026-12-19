@@ -4,7 +4,7 @@
  * the parts of a JWT, authorization transactions stored the way /authorize
  * stores them, and the HTML of a view.
  */
-import { signJwt, type AuthTransaction, type SigningKey } from '@maronn-openid-connect/core';
+import { signJwt, type AuthTransaction, type SigningKey } from '../oidc-provider/core/index.js';
 import type { ProviderStores } from '../oidc-provider/store.js';
 import { renderView, type ViewResult } from '../oidc-provider/views.js';
 

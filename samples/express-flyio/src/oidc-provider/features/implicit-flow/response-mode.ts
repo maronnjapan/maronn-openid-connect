@@ -10,7 +10,7 @@
  * Referer header, so only the script of the client's page reads the tokens.
  * A request of the code flow gets it with response_mode=fragment.
  */
-import { buildFragmentResponseUrl } from '@maronn-openid-connect/core';
+import { buildFragmentResponseUrl } from '../../core/index.js';
 import type {
   AuthorizationResponseMode,
   AuthorizationResponseModeHandler,

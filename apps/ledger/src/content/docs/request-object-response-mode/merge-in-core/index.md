@@ -42,14 +42,14 @@ flowchart TD
   resolve --> merge
 ```
 
-上の 2 つは OP のアプリ（`apps/hono` と `apps/nextjs`）の関数で、下の 2 つは `packages/core` の関数です。
+上の 2 つは OP のアプリ（`apps/hono` と `apps/nextjs`）の関数で、下の 2 つは core（`apps/hono/src/oidc-provider/core`）の関数です。
 Hono の OP も Next.js の OP も同じ core の関数を呼ぶので、core を変えれば両方に効きます。
 
 core の `resolveRequestObjectParams()` は、リクエストオブジェクトの署名と形式を検証し、検証できたクレームだけを `mergeRequestObjectParams()` に渡します。
 返す `effectiveParams` が、図の「合わせた結果」です。
 リクエストオブジェクトが無いリクエストでは、最初の分岐でクエリの値をそのまま返します。
 
-```ts title="packages/core/src/authorization-request.ts（resolveRequestObjectParams の抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/authorization-request.ts（resolveRequestObjectParams の抜粋）"
 export async function resolveRequestObjectParams(
   params: AuthorizationRequestParams,
   options: ResolveRequestObjectOptions = {},
@@ -93,7 +93,7 @@ export async function resolveRequestObjectParams(
 ところが、上書きする一覧に `response_mode` が無かったので、リクエストオブジェクトの `response_mode` は捨てられていました。
 PR #295 は、一覧に `response_mode` を足し、一覧を関数の中へ移しました。
 
-```diff lang="ts" title="packages/core/src/authorization-request.ts（PR #295 の差分の抜粋）"
+```diff lang="ts" title="apps/hono/src/oidc-provider/core/authorization-request.ts（PR #295 の差分の抜粋）"
 -const REQUEST_OBJECT_OVERRIDE_KEYS = [
 -  'redirect_uri',
 -  'scope',
@@ -146,7 +146,7 @@ PR #295 は、一覧に `response_mode` を足し、一覧を関数の中へ移�
 あわせて、認可リクエストのパラメータの型（`AuthorizationRequestParams`）に `response_mode` を足しました。
 合わせた結果を読む側が、型を通して `response_mode` を読めるようにするためです。
 
-```diff lang="ts" title="packages/core/src/authorization-request.ts（PR #295 の差分の抜粋）"
+```diff lang="ts" title="apps/hono/src/oidc-provider/core/authorization-request.ts（PR #295 の差分の抜粋）"
  export interface AuthorizationRequestParams {
    // …
    login_hint?: string;
@@ -198,3 +198,4 @@ PR #295 は、一覧に `response_mode` を足し、一覧を関数の中へ移�
 - PR #295 で実装した。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、対応の「実装の計画」の項目 1、2、4 と変更メモから、このページを書き起こした。実装は変えていない。
 - 根拠に原文を示すようにした PR #307 で、上書きの一覧の説明に、それが実装する OIDC Core 1.0 §6.3.3 の原文を足した。実装は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

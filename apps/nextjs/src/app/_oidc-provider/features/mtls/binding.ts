@@ -8,7 +8,7 @@
  * 登録していないクライアントのトークンは、証明書を提示していても束縛しない。
  * 登録したクライアントがパブリッククライアントなら、リフレッシュトークンも同じ証明書に束縛し、そのリフレッシュトークンは同じ証明書を提示したトークンリクエストだけが使える（RFC 8705 §4）。
  */
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../../core';
 import type { RegisteredClient } from '../../config';
 import type { ClientCertificate } from './certificate';
 import { MtlsError } from './errors';

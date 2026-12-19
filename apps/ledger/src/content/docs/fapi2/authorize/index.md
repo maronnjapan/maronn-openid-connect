@@ -45,7 +45,7 @@ JAR を選んだ場合、認証したクライアントの鍵で署名を検証�
 
 ### 登録時のクエリを保つ
 
-```ts title="packages/core/src/authorization-request.ts"
+```ts title="apps/hono/src/oidc-provider/core/authorization-request.ts"
 export function appendAuthorizationResponse(redirectUri: string, parameters: URLSearchParams): string {
   const url = new URL(redirectUri);
   if (url.hash || redirectUri.includes('#')) throw new TypeError('Unexpected fragment in redirect URI');
@@ -76,3 +76,4 @@ export function appendAuthorizationResponse(redirectUri: string, parameters: URL
 ## 経緯
 
 - [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で既存の OP に設定を反映し、生成した OP の処理に沿って実装例と確認方法を更新しました。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

@@ -1,4 +1,4 @@
-import type { AuthorizationCodeData } from '@maronn-openid-connect/core';
+import type { AuthorizationCodeData } from '../../../core/index.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
 import { REDIRECT_URI, TRANSACTION_ID, sampleTransaction } from '../../../../test-support/screens.js';

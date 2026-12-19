@@ -7,7 +7,7 @@
  * way as the users of --db sql and --db kv, so the code that registers users
  * stays the same whichever database the provider is generated with.
  */
-import type { UserClaims } from '@maronn-openid-connect/core';
+import type { UserClaims } from '../../core';
 import type { MemoryDatabase } from './database';
 
 const PASSWORD_HASH_ALGORITHM = 'pbkdf2-sha256';

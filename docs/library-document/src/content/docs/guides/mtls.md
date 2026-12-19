@@ -75,7 +75,7 @@ nginx が渡す URL エンコードした PEM、Cloudflare Workers の `request.
 
 ```bash
 maronn-oidc generate hono --enable mtls
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 `dpop` と一緒に有効にできます。どちらに束縛するかは、クライアントの登録で決まります（[DPoP と一緒に使うとき](#dpop-と一緒に使うとき)）。

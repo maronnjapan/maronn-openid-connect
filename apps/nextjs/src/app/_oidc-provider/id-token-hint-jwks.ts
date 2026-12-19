@@ -1,4 +1,4 @@
-import { signingKeysToJwkSet, type JwkSet } from '@maronn-openid-connect/core';
+import { signingKeysToJwkSet, type JwkSet } from './core';
 import type { ProviderDependencies } from './dependencies';
 
 /**

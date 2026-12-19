@@ -1,4 +1,4 @@
-import type { Jwk } from '@maronn-openid-connect/core';
+import type { Jwk } from '../../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, formPost } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof, signDpopProof, slowClientKeyResolver, type DpopKey } from '../../../../test-support/dpop.js';

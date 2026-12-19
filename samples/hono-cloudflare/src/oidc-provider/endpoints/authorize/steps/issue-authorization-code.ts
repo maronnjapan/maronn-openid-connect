@@ -3,7 +3,7 @@ import {
   type SessionInfo,
   completeAuthTransaction,
   createAuthorizationCode,
-} from '@maronn-openid-connect/core';
+} from '../../../core/index.js';
 import type { ProviderDependencies } from '../../../dependencies.js';
 import { idTokenSidOf, recordLoggedInClient } from '../../../logged-in-clients.js';
 import { sessionResponseExtrasOf } from '../../../session-response.js';

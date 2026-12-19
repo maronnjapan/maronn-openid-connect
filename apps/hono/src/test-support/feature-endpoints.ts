@@ -8,7 +8,7 @@
  * the running provider. The JWT helpers sign and read compact JWS with the Web
  * Crypto API, independently of the code under test.
  */
-import type { AccessTokenInfo, RefreshTokenInfo, SigningKey } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo, RefreshTokenInfo, SigningKey } from '../oidc-provider/core/index.js';
 import { createApp, type OidcProviderOptions } from '../oidc-provider/app.js';
 import { createClientKeyResolver, createClientResolver } from '../oidc-provider/db/memory/clients.js';
 import type { MemoryDatabase } from '../oidc-provider/db/memory/database.js';

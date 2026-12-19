@@ -1,4 +1,4 @@
-import { type TokenClientInfo, findUnregisteredClientScopes } from '@maronn-openid-connect/core';
+import { type TokenClientInfo, findUnregisteredClientScopes } from '../../../../../core';
 import { BackchannelAuthenticationError } from '../../../errors';
 import { findUnsupportedScopes } from '../../../../../scopes';
 import { step } from '../../../../../endpoints/step';

@@ -4,7 +4,7 @@
  * (RFC 9440 §2.2), with the SHA-256 the provider computes from them, and
  * clients registered to authenticate with them (RFC 8705 §2).
  */
-import type { Jwk } from '@maronn-openid-connect/core';
+import type { Jwk } from '../oidc-provider/core/index.js';
 import type { ClientRegistration } from '../oidc-provider/config.js';
 
 /** The certificate of the Client-Cert header of RFC 9440 Figure 2 (subject CN=BC, SAN rfc822Name bdc@example.com), DER in base64. */

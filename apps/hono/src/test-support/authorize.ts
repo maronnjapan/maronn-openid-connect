@@ -11,7 +11,7 @@ import {
   type IdTokenPayload,
   type SigningKey,
   type ValidatedAuthorizationRequest,
-} from '@maronn-openid-connect/core';
+} from '../oidc-provider/core/index.js';
 import { vi } from 'vitest';
 import type { ClientRegistration } from '../oidc-provider/config.js';
 import { registerClient } from '../oidc-provider/db/memory/clients.js';

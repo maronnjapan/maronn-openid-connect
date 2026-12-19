@@ -1,4 +1,4 @@
-import type { IntrospectionResponse, SigningKey } from '@maronn-openid-connect/core';
+import type { IntrospectionResponse, SigningKey } from '../../core/index.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TOKEN_INTROSPECTION_JWT_TYP, createIntrospectionResponseJwt } from './response-jwt.js';
 

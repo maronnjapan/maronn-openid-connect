@@ -6,6 +6,8 @@ import {
   assertChangesetsActionMatchesCli,
   assertDoesNotDependOnCore,
   assertExperimentalReleasesAreAlwaysPatch,
+  assertNoCorePackage,
+  assertNoPackageDependsOnCore,
   assertPrivatePackagesAreNotVersioned,
   collectStepOutputReferences,
   CORE_FREE_PACKAGES,
@@ -110,6 +112,65 @@ describe('assertDoesNotDependOnCore', () => {
     assert.throws(
       () => assertDoesNotDependOnCore({ devDependencies: { '@maronn-openid-connect/core': 'workspace:*' } }),
       /^Error: \(name 未設定のパッケージ\) は @maronn-openid-connect\/core を devDependencies に書いてはいけません。/,
+    );
+  });
+});
+
+// core はパッケージにせず、apps/hono/src/oidc-provider/core のソースを CLI が生成するコードに写す
+// （RELEASE.md「core は npm へ出さない」）
+describe('assertNoCorePackage', () => {
+  it('should accept a workspace without a package named core', () => {
+    assert.doesNotThrow(() => {
+      assertNoCorePackage([{ name: '@maronn-openid-connect/hono-app', private: true }, { name: '@maronn-openid-connect/cli' }]);
+    });
+  });
+
+  it('should reject a package named core, private or not', () => {
+    for (const manifest of [{ name: '@maronn-openid-connect/core' }, { name: '@maronn-openid-connect/core', private: true }]) {
+      assert.throws(
+        () => assertNoCorePackage([{ name: '@maronn-openid-connect/cli' }, manifest]),
+        new Error(
+          '@maronn-openid-connect/core という名前のパッケージを置いてはいけません。' +
+            'core のソースは apps/hono/src/oidc-provider/core にあり、CLI が生成するコードに写します' +
+            '（RELEASE.md「core は npm へ出さない」）。',
+        ),
+      );
+    }
+  });
+});
+
+describe('assertNoPackageDependsOnCore', () => {
+  it('should accept packages without core in any dependency field', () => {
+    assert.doesNotThrow(() => {
+      assertNoPackageDependsOnCore([
+        { name: '@maronn-openid-connect/cli', dependencies: { typescript: '^7.0.0' } },
+        { name: '@maronn-openid-connect/hono-app', private: true },
+      ]);
+    });
+  });
+
+  // core はワークスペースのパッケージではないので、private のパッケージに書いても npm に残る古い core が入る
+  it('should name every package, private ones too, and every field that names core', () => {
+    assert.throws(
+      () =>
+        assertNoPackageDependsOnCore([
+          { name: '@maronn-openid-connect/cli', dependencies: { '@maronn-openid-connect/core': '0.14.1' } },
+          { name: '@maronn-openid-connect/live-op', private: true, devDependencies: { '@maronn-openid-connect/core': '^0.14.1' } },
+          {
+            name: '@maronn-openid-connect/google-login',
+            peerDependencies: { '@maronn-openid-connect/core': '>=0.14.1 <1.0.0' },
+            optionalDependencies: { '@maronn-openid-connect/core': '0.14.1' },
+          },
+        ]),
+      new Error(
+        '@maronn-openid-connect/core に依存しているパッケージがあります: ' +
+          '@maronn-openid-connect/cli（dependencies）、@maronn-openid-connect/live-op（devDependencies）、' +
+          '@maronn-openid-connect/google-login（peerDependencies, optionalDependencies）。' +
+          'core はパッケージではないので、npm に残る古い core が入ります。' +
+          'apps は core を apps/hono/src/oidc-provider/core から相対パスで import してください。' +
+          'npm へ出すパッケージで core の関数が要るときは、experimental と同じく写しをパッケージの中に持ってください' +
+          '（RELEASE.md「core は npm へ出さない」）。',
+      ),
     );
   });
 });

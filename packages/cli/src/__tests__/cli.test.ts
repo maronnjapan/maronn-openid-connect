@@ -3,6 +3,8 @@ import { run } from '../index.js';
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync, rmSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 describe('run', () => {
   let testDir: string;
@@ -38,6 +40,66 @@ describe('run', () => {
       expect(unexpectedDependencies(dir)).toEqual([]);
     }
     expect(log.mock.calls.flat().join('\n')).not.toContain('@maronn-openid-connect/experimental');
+  });
+
+  // core is generated into the output: core/ (_oidc-provider/core/ for Next.js) holds the sources of
+  // apps/hono/src/oidc-provider/core without the tests, and no generated file imports a core package.
+  describe('core in the output', () => {
+    const coreSource = fileURLToPath(new URL('../../../../apps/hono/src/oidc-provider/core/', import.meta.url));
+    const coreFiles = readdirSync(coreSource, { recursive: true })
+      .filter((name) => name.endsWith('.ts') && !/(\.test\.ts|(^|\/)test-helpers\.ts)$/.test(name))
+      .sort();
+    const experimental = 'token-exchange,id-jag,device-authorization-grant,wag-draft-02';
+
+    function generatedInto(framework: string): string {
+      const dir = join(testDir, framework);
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      run(['generate', framework, '--enable', experimental, '-o', dir]);
+      vi.restoreAllMocks();
+      return dir;
+    }
+
+    function coreOf(dir: string, framework: string): string {
+      return join(dir, framework === 'nextjs' ? '_oidc-provider/core' : 'core');
+    }
+
+    it('should copy the sources of core without the tests into core/, and into _oidc-provider/core/ for Next.js', () => {
+      const copied = ['hono', 'express', 'fastify', 'nextjs'].map((framework) => {
+        const core = coreOf(generatedInto(framework), framework);
+        return readdirSync(core, { recursive: true }).filter((name) => name.endsWith('.ts')).sort();
+      });
+      expect(copied).toEqual([coreFiles, coreFiles, coreFiles, coreFiles]);
+    });
+
+    it('should import core from the copy in the output, not from the package', () => {
+      const importing = ['hono', 'express', 'fastify', 'nextjs'].flatMap((framework) => {
+        const dir = generatedInto(framework);
+        return readdirSync(dir, { recursive: true })
+          .filter((name) => /\.tsx?$/.test(name))
+          .filter((name) => /['"]@maronn-openid-connect\/core['"/]/.test(readFileSync(join(dir, name), 'utf8')))
+          .map((name) => `${framework}/${name}`);
+      });
+      expect(importing).toEqual([]);
+    });
+
+    it('should point the imports of core at core/index.ts, by its directory for Next.js', () => {
+      const hono = readFileSync(join(generatedInto('hono'), 'resolvers.ts'), 'utf8');
+      const nextjs = readFileSync(join(generatedInto('nextjs'), '_oidc-provider/resolvers.ts'), 'utf8');
+      expect([hono.includes("from './core/index.js';"), nextjs.includes("from './core';")]).toEqual([true, true]);
+    });
+
+    it('should keep the code of core as apps/hono has it, and only give its imports the .js extension outside Next.js', () => {
+      const hono = coreOf(generatedInto('hono'), 'hono');
+      const nextjs = coreOf(generatedInto('nextjs'), 'nextjs');
+      const differing = coreFiles.filter((name) => {
+        const source = readFileSync(join(coreSource, name), 'utf8');
+        return (
+          readFileSync(join(hono, name), 'utf8') !== source.replace(/from '(\.[^']*)'/g, "from '$1.js'") ||
+          readFileSync(join(nextjs, name), 'utf8') !== source
+        );
+      });
+      expect(differing).toEqual([]);
+    });
   });
 
   // RP-Initiated Logout 1.0, Back-Channel Logout 1.0, Front-Channel Logout 1.0 and Session Management 1.0:
@@ -467,7 +529,8 @@ describe('run', () => {
         '  endpoints/token/pipeline.ts',
         '  store.ts',
         '',
-        'Re-run with --force to overwrite them, or use -o <dir> to generate into a new directory.',
+        'Re-run with --update to overwrite only the files you have not changed since they were',
+        'generated, with --force to overwrite them all, or use -o <dir> to generate into a new directory.',
         'Tip: commit the generated files before overwriting so you can diff your changes.',
       ].join('\n'),
     );
@@ -515,13 +578,173 @@ describe('run', () => {
     process.exitCode = undefined;
   });
 
-  it('should list --force and --dry-run in help output', () => {
+  it('should list --force, --update and --dry-run in help output', () => {
     const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     run(['--help']);
     const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
     expect(output).toContain('--force');
+    expect(output).toContain('--update');
     expect(output).toContain('--dry-run');
     consoleSpy.mockRestore();
+  });
+
+  // --update overwrites only the files the user has not changed since they were generated
+  // (by the hashes in .maronn-openid-connect.json), and keeps and lists the ones they changed.
+  // --enable dpop changes 7 files of the Hono output (the authorization, token and UserInfo
+  // endpoints and features/enabled.ts) and adds features/dpop/.
+  describe('--update', () => {
+    const MANIFEST = '.maronn-openid-connect.json';
+    const MINE = '// my token endpoint\n';
+    const CHANGED = 'endpoints/token/endpoint.ts';
+
+    /** Run generate hono into the directory with the flags, and return what it printed. */
+    function generateHono(dir: string, ...flags: string[]): string {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      run(['generate', 'hono', '-o', dir, ...flags]);
+      const output = [...log.mock.calls, ...error.mock.calls].map((call) => String(call[0])).join('\n');
+      log.mockRestore();
+      error.mockRestore();
+      return output;
+    }
+
+    function read(dir: string, path: string): string {
+      return readFileSync(join(dir, path), 'utf8');
+    }
+
+    function filesOf(dir: string): string[] {
+      return readdirSync(dir, { recursive: true })
+        .map(String)
+        .filter((path) => statSync(join(dir, path)).isFile())
+        .sort();
+    }
+
+    /** The paths printed under the heading of the files the user changed. */
+    function listedAsChanged(output: string): string[] {
+      const lines = output.split('\n');
+      const heading = lines.findIndex((line) => / file\(s\) you changed were not overwritten:$/.test(line));
+      if (heading === -1) return [];
+      const listed: string[] = [];
+      for (const line of lines.slice(heading + 1)) {
+        if (!line.startsWith('  ')) break;
+        listed.push(line.trim());
+      }
+      return listed.sort();
+    }
+
+    let dir: string;
+    let wanted: string;
+
+    beforeEach(() => {
+      dir = join(testDir, 'oidc-provider');
+      wanted = join(testDir, 'wanted');
+      generateHono(dir);
+      generateHono(wanted, '--enable', 'dpop');
+    });
+
+    it('should overwrite the files the user has not changed, and keep and list the one they changed', () => {
+      writeFileSync(join(dir, CHANGED), MINE);
+      const output = generateHono(dir, '--update', '--enable', 'dpop');
+      expect(process.exitCode).toBe(undefined);
+      expect(read(dir, CHANGED)).toBe(MINE);
+      expect(filesOf(dir)).toEqual(filesOf(wanted));
+      expect(filesOf(wanted).filter((path) => read(dir, path) !== read(wanted, path))).toEqual([CHANGED]);
+      expect(output).toContain('Updated: endpoints/token/pipeline.ts');
+      expect(output).toContain('Created: features/dpop/proof.ts');
+      expect(output).not.toContain(`Updated: ${CHANGED}`);
+      expect(listedAsChanged(output)).toEqual([CHANGED]);
+    });
+
+    it('should record what this version generates, so the changed file stays kept until it is deleted', () => {
+      writeFileSync(join(dir, CHANGED), MINE);
+      generateHono(dir, '--update', '--enable', 'dpop');
+      // The hash recorded for the kept file is that of the generated version, not of the user's.
+      expect(read(dir, MANIFEST)).toBe(read(wanted, MANIFEST));
+      const again = generateHono(dir, '--update', '--enable', 'dpop');
+      expect(read(dir, CHANGED)).toBe(MINE);
+      expect(listedAsChanged(again)).toEqual([CHANGED]);
+      rmSync(join(dir, CHANGED));
+      const output = generateHono(dir, '--update', '--enable', 'dpop');
+      expect(read(dir, CHANGED)).toBe(read(wanted, CHANGED));
+      expect(output).toContain(`Created: ${CHANGED}`);
+      expect(listedAsChanged(output)).toEqual([]);
+    });
+
+    it('should keep the files that differ from this generation when the manifest records no hash for them', () => {
+      rmSync(join(dir, MANIFEST));
+      const before = Object.fromEntries(filesOf(dir).map((path) => [path, read(dir, path)]));
+      const output = generateHono(dir, '--update', '--enable', 'dpop');
+      const differing = Object.keys(before).filter((path) => before[path] !== read(wanted, path));
+      expect(differing).toHaveLength(7);
+      for (const path of differing) expect(read(dir, path), path).toBe(before[path]);
+      expect(listedAsChanged(output)).toEqual(differing);
+      expect(read(dir, 'features/dpop/proof.ts')).toBe(read(wanted, 'features/dpop/proof.ts'));
+    });
+
+    it('should take a file whose line endings alone became CRLF for one the user has not changed', () => {
+      const path = 'features/enabled.ts';
+      writeFileSync(join(dir, path), read(dir, path).replace(/\n/g, '\r\n'));
+      const output = generateHono(dir, '--update', '--enable', 'dpop');
+      expect(read(dir, path)).toBe(read(wanted, path));
+      expect(output).toContain(`Updated: ${path}`);
+    });
+
+    it('should print what --update would do with --dry-run and write nothing', () => {
+      writeFileSync(join(dir, CHANGED), MINE);
+      const before = Object.fromEntries(filesOf(dir).map((path) => [path, read(dir, path)]));
+      const output = generateHono(dir, '--update', '--dry-run', '--enable', 'dpop');
+      expect(Object.fromEntries(filesOf(dir).map((path) => [path, read(dir, path)]))).toEqual(before);
+      expect(output).toContain('Would update: endpoints/token/pipeline.ts');
+      expect(output).toContain(`Would keep: ${CHANGED} (changed since it was generated; not overwritten)`);
+      expect(output).toContain('Would create: features/dpop/proof.ts');
+    });
+
+    it('should refuse --update with --force and write nothing', () => {
+      const fresh = join(testDir, 'fresh');
+      const output = generateHono(fresh, '--update', '--force');
+      expect(process.exitCode).toBe(1);
+      expect(existsSync(fresh)).toBe(false);
+      expect(output).toContain('Error: --update cannot be combined with --force');
+    });
+  });
+
+  // .maronn-openid-connect.json records the SHA-256 of every file the CLI wrote
+  // (files), so a later generation can tell the files the user changed from the
+  // ones they did not.
+  describe('the hashes in the manifest', () => {
+    const MANIFEST = '.maronn-openid-connect.json';
+
+    function recordedHashes(dir: string): [string, string][] {
+      return Object.entries(JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')).files);
+    }
+
+    /** Every file on disk but the manifest, with the SHA-256 of its bytes, sorted by path. */
+    function hashesOnDisk(dir: string): [string, string][] {
+      return readdirSync(dir, { recursive: true })
+        .map(String)
+        .filter((path) => path !== MANIFEST && statSync(join(dir, path)).isFile())
+        .sort()
+        .map((path) => [path, createHash('sha256').update(readFileSync(join(dir, path))).digest('hex')]);
+    }
+
+    it.each(['hono', 'express', 'fastify', 'nextjs'])(
+      'should record the SHA-256 of every file it wrote for %s, sorted by path',
+      (framework) => {
+        const dir = join(testDir, framework);
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        // --fapi2 rewrites files after they are generated: the hashes are of what was written.
+        run(['generate', framework, '--fapi2', '-o', dir]);
+        expect(recordedHashes(dir)).toEqual(hashesOnDisk(dir));
+      },
+    );
+
+    it('should leave out db/instance.ts, which the CLI never overwrites', () => {
+      const dir = join(testDir, 'oidc-provider');
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      run(['generate', 'hono', '--db', 'sql', '-o', dir]);
+      expect(existsSync(join(dir, 'db', 'instance.ts'))).toBe(true);
+      expect(recordedHashes(dir)).toEqual(hashesOnDisk(dir).filter(([path]) => path !== 'db/instance.ts'));
+    });
   });
 
   // db/instance.ts is where the user writes the database instance, so the CLI
@@ -545,7 +768,7 @@ describe('run', () => {
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       run(['generate', 'hono', '-o', outputDir, '--enable', 'dynamic-client-registration']);
       const output = logSpy.mock.calls.map((call) => call[0]).join('\n');
-      expect(output).toContain('Install dependencies: pnpm add hono @maronn-openid-connect/core');
+      expect(output).toContain('Install dependencies: pnpm add hono\n');
       expect(output).not.toContain('@maronn-openid-connect/experimental');
       vi.restoreAllMocks();
     });
@@ -555,7 +778,7 @@ describe('run', () => {
       const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
       run(['generate', 'hono', '-o', outputDir]);
       const output = logSpy.mock.calls.map((call) => call[0]).join('\n');
-      expect(output).toContain('Install dependencies: pnpm add hono @maronn-openid-connect/core');
+      expect(output).toContain('Install dependencies: pnpm add hono\n');
       expect(output).not.toContain('@maronn-openid-connect/experimental');
       vi.restoreAllMocks();
     });
@@ -862,12 +1085,28 @@ describe('run', () => {
     // The screens of the Express and Fastify output are hono/jsx, as in the Hono output.
     it('should add hono to the install guidance of the Express output', () => {
       expect(guidanceOf(['express'])).toContain(
-        'Install dependencies: pnpm add express hono @maronn-openid-connect/core && pnpm add -D @types/express',
+        'Install dependencies: pnpm add express hono && pnpm add -D @types/express\n',
       );
     });
 
     it('should add hono to the install guidance of the Fastify output', () => {
-      expect(guidanceOf(['fastify'])).toContain('Install dependencies: pnpm add fastify hono @maronn-openid-connect/core');
+      expect(guidanceOf(['fastify'])).toContain('Install dependencies: pnpm add fastify hono\n');
+    });
+
+    // core is generated into the output (core/; _oidc-provider/core/ for Next.js), so no command installs it.
+    it.each(['hono', 'express', 'fastify', 'nextjs'])('should not tell to install core for %s', (framework) => {
+      const output = guidanceOf([framework]);
+      expect([output.includes('Install dependencies: '), output.includes('@maronn-openid-connect/core')]).toEqual([true, false]);
+    });
+
+    it('should tell the Next.js output to install only its development packages without a feature that needs a package', () => {
+      expect(guidanceOf(['nextjs'])).toContain('Install dependencies: pnpm add -D next react react-dom\n');
+    });
+
+    it('should install the packages of the enabled features before the development packages of the Next.js output', () => {
+      expect(guidanceOf(['nextjs', '--enable', 'device-authorization-grant'])).toContain(
+        'Install dependencies: pnpm add @maronn-openid-connect/experimental && pnpm add -D next react react-dom\n',
+      );
     });
 
     it('should tell the JSX settings for the Express output', () => {
@@ -877,14 +1116,14 @@ describe('run', () => {
     // The generated google-login feature imports google-auth-library itself.
     it('should add the packages of google-login to the install guidance', () => {
       expect(guidanceOf(['hono', '--enable', 'google-login'])).toContain(
-        'Install dependencies: pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/google-login google-auth-library',
+        'Install dependencies: pnpm add hono @maronn-openid-connect/google-login google-auth-library\n',
       );
     });
 
-    // The generated dpop feature imports nothing beside core.
+    // The generated dpop feature imports no package to install.
     it('should add no package to the install guidance for dpop', () => {
       expect(guidanceOf(['hono', '--enable', 'dpop'])).toContain(
-        'Install dependencies: pnpm add hono @maronn-openid-connect/core\n',
+        'Install dependencies: pnpm add hono\n',
       );
     });
 
@@ -927,7 +1166,7 @@ describe('run', () => {
 
     it('should add the experimental package once for several experimental features', () => {
       expect(guidanceOf(['hono', '--enable', 'token-exchange,id-jag', '--enable', 'device-authorization-grant'])).toContain(
-        'Install dependencies: pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental\n',
+        'Install dependencies: pnpm add hono @maronn-openid-connect/experimental\n',
       );
     });
 
@@ -979,9 +1218,9 @@ describe('run', () => {
     });
 
     // dpop has no package of its own: the help points at the generated code instead.
-    it('should say that the dpop checks are generated into features/dpop/ with no package beside core', () => {
+    it('should say that the dpop checks are generated into features/dpop/ with no package to install', () => {
       expect(helpText().replace(/\s+/g, ' ')).toContain(
-        'Generates the checks of a DPoP proof into features/dpop/ (_oidc-provider/features/dpop/ for Next.js) with no package beside core, so change the policy there;',
+        'Generates the checks of a DPoP proof into features/dpop/ (_oidc-provider/features/dpop/ for Next.js) with no package to install, so change the policy there;',
       );
     });
 

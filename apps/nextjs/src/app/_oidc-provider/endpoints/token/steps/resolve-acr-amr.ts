@@ -4,7 +4,7 @@ import {
   type ValidatedTokenRequest,
   selectPreferredAcr,
   selectRequestedAcrValues,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import { step } from '../../step';
 import type { ProviderDependencies } from '../../../dependencies';
 

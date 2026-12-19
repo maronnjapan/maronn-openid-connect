@@ -6,7 +6,7 @@
  * §3.2.1 応答の形だけを持つ。保存と上限検査は生成コードの責務。
  */
 
-import { generateRandomString, type JwkSet } from '@maronn-openid-connect/core';
+import { generateRandomString, type JwkSet } from '../../core/index.js';
 import type { ValidatedClientRegistration } from './registration-request.js';
 
 /**

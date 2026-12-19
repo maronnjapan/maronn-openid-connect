@@ -1,4 +1,4 @@
-import { buildProviderMetadata } from '@maronn-openid-connect/core';
+import { buildProviderMetadata } from '../../../core';
 import { acceptedClientAuthMethods } from '../../../confidential-clients';
 import type { ProviderDependencies } from '../../../dependencies';
 import { features } from '../../../features/enabled';

@@ -16,10 +16,11 @@
  * sees its whole tree as added.
  *
  * git is asked a few times, whatever the length of the history: once for the
- * commits, once for the files of every change (raw and numstat), once for the
- * lines each change of a file under the roots touched (`-U0`, the hunks keyed
- * by the blobs before and after), and once for the texts of those files
- * (`cat-file --batch`).
+ * commits, twice for the files of every change (raw and numstat: all of
+ * them, then those under the roots), once for the revisions of extract.json
+ * the changes wrote, once for the lines each change of a file under the
+ * roots touched (`-U0`, the hunks keyed by the blobs before and after), and
+ * once for the texts of those files (`cat-file --batch`).
  *
  * The functions of a text are found as the function catalog finds them
  * (packages/cli/src/extract/functions.ts): a top-level `function` declaration
@@ -33,13 +34,21 @@
  * lists only the functions whose lines it changed. A file outside the roots
  * has no functions: a function moved into the roots from outside counts as
  * added.
+ *
+ * A root is read where it sits and where it sat in the revisions of
+ * extract.json the history wrote (historyRoots): core sat in
+ * packages/core/src before it moved into apps/hono/src/oidc-provider/core,
+ * and its functions keep their ids (core:…). git finds the renames among the
+ * files of the roots alone, so a file moved between them is a rename, not a
+ * deletion and an addition: a copy of the same text outside the roots (the
+ * samples hold the generated copy of core) would take the pair otherwise.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, posix } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import type { DiffHunk, HistoryCommit, HistoryData, HistoryDetail, HistoryEntry, HistoryFile, HistoryFileDiff, HistoryFunction } from './model.js';
 import { isNote } from './notes.js';
-import { moduleOf, type AnalysisRoot } from './roots.js';
+import { EXTRACTION_PATH, moduleOf, rootPaths, rootPlaces, type AnalysisRoot, type ExtractionDefinition, type RootPlace } from './roots.js';
 
 /** A pull request as the REST API of GitHub lists it (`GET /repos/{owner}/{repo}/pulls?state=closed`): the fields the history reads. */
 export interface PullRequestInfo {
@@ -242,10 +251,11 @@ function shallowBoundaries(repository: string): Set<string> {
  * The files each commit of the first-parent history changed against its
  * first parent (the root commit against the empty tree), renames found, with
  * their blobs and the lines added and removed (0 for a binary file), by the
- * commit's sha.
+ * commit's sha. With `paths`, the files under them only, and the renames
+ * among them.
  */
-function readFiles(repository: string, tip: string): Map<string, FileChange[]> {
-  const output = gitText(repository, ['log', '--first-parent', '--diff-merges=first-parent', '-M', '--raw', '--numstat', '-z', '--no-abbrev', '--root', '--format=%x01%H', tip]);
+function readFiles(repository: string, tip: string, paths?: readonly string[]): Map<string, FileChange[]> {
+  const output = gitText(repository, ['log', '--first-parent', '--diff-merges=first-parent', '-M', '--raw', '--numstat', '-z', '--no-abbrev', '--root', '--format=%x01%H', tip, ...(paths === undefined ? [] : ['--', ...paths])]);
   const files = new Map<string, FileChange[]>();
   for (const chunk of output.split('\x01')) {
     const tokens = chunk.split('\0');
@@ -564,11 +574,30 @@ function fileOf(change: FileChange): HistoryFile {
 }
 
 /**
- * The paths whose patches the hunks are read from: the directory of each root,
- * narrowed to its entries when it takes only some.
+ * The places the history reads the roots in (see the module comment): those
+ * of the revision read, then each place a root had in a revision of
+ * extract.json that a change of the history wrote and that it has no more.
+ * A revision that cannot be read adds none.
  */
-function rootPaths(roots: readonly AnalysisRoot[]): string[] {
-  return [...new Set(roots.flatMap((root) => root.include?.map((entry) => posix.join(root.directory, entry)) ?? [root.directory]))];
+function historyRoots(repository: string, roots: readonly AnalysisRoot[], changes: ReadonlyMap<string, readonly FileChange[]>): RootPlace[] {
+  const blobs = new Set<string>();
+  for (const list of changes.values()) {
+    for (const change of list) {
+      if (change.before === EXTRACTION_PATH && change.beforeBlob !== undefined) blobs.add(change.beforeBlob);
+      if (change.after === EXTRACTION_PATH && change.afterBlob !== undefined) blobs.add(change.afterBlob);
+    }
+  }
+  const places: RootPlace[] = [...roots];
+  for (const text of readBlobs(repository, [...blobs]).values()) {
+    let earlier: RootPlace[];
+    try {
+      earlier = rootPlaces(JSON.parse(text) as ExtractionDefinition);
+    } catch {
+      continue;
+    }
+    for (const place of earlier) if (!places.some((known) => known.name === place.name && known.directory === place.directory)) places.push(place);
+  }
+  return places;
 }
 
 /** A file of a change with the module of the catalog's roots it was before and is after (absent outside the roots). */
@@ -579,7 +608,7 @@ interface RootFile {
 }
 
 /** The files of a change that were or are in the roots of the catalog. */
-function rootFilesOf(changes: readonly FileChange[], roots: readonly AnalysisRoot[]): RootFile[] {
+function rootFilesOf(changes: readonly FileChange[], roots: readonly RootPlace[]): RootFile[] {
   const files: RootFile[] = [];
   for (const change of changes) {
     const before = change.before === undefined ? undefined : moduleOf(roots, change.before);
@@ -762,11 +791,18 @@ export function readHistoryWithDiffs(options: HistoryOptions & { diffs?: boolean
   const chain = firstParents(tip, commits);
   const branches = branchCommits(chain, commits);
   const changes = readFiles(repository, tip);
+  // The places of the roots, and the files under them each change touched, renames found among them (see the module comment).
+  const places = historyRoots(repository, roots, changes);
+  const paths = rootPaths(places);
+  const underRoots = readFiles(repository, tip, paths);
   // git diffs the oldest commit of a shallow clone against nothing, as if it added the whole tree: what it changed is not known.
-  for (const sha of boundaries) changes.delete(sha);
+  for (const sha of boundaries) {
+    changes.delete(sha);
+    underRoots.delete(sha);
+  }
 
   // The files of the roots each change touched, and the texts and hunks they need, read at once.
-  const rootFiles = new Map(chain.map((commit) => [commit.sha, rootFilesOf(changes.get(commit.sha) ?? [], roots)]));
+  const rootFiles = new Map(chain.map((commit) => [commit.sha, rootFilesOf(underRoots.get(commit.sha) ?? [], places)]));
   const blobs = new Set<string>();
   const pairs = new Set<string>();
   // The change notes a change wrote, whose text its diff carries.
@@ -779,8 +815,8 @@ export function readHistoryWithDiffs(options: HistoryOptions & { diffs?: boolean
   const texts: Texts = {
     texts: readBlobs(repository, [...blobs]),
     spans: new Map(),
-    hunks: pairs.size === 0 ? new Map() : readHunks(repository, tip, rootPaths(roots), pairs),
-    ...(options.diffs === true ? { patches: readPatches(repository, tip, rootPaths(roots), new Set([...rootFiles.values()].flat().map(({ change }) => patchKey(change)))) } : {}),
+    hunks: pairs.size === 0 ? new Map() : readHunks(repository, tip, paths, pairs),
+    ...(options.diffs === true ? { patches: readPatches(repository, tip, paths, new Set([...rootFiles.values()].flat().map(({ change }) => patchKey(change)))) } : {}),
     codeMaskOf: options.codeMaskOf,
   };
 

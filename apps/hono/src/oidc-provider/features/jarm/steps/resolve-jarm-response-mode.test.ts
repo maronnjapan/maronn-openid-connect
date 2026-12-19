@@ -1,4 +1,4 @@
-import { AuthorizationError, type AuthorizationRequestParams, type ClientInfo } from '@maronn-openid-connect/core';
+import { AuthorizationError, type AuthorizationRequestParams, type ClientInfo } from '../../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context.js';
 import { locationOf } from '../../../../test-support/authorize.js';

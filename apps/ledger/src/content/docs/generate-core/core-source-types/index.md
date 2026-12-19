@@ -20,8 +20,9 @@ PR 3 で core のソースを生成物に写したときに、利用者の tscon
 
 ## いま見ているところ
 
-図の「packages/core/src：core のソース」です。
-この後の PR 3 で、CLI がこのソースを生成物に写します（[CLI が core を生成し、core を private にする](../cli-generates-core/)）。
+図の「core のソース」です。
+PR 1 のときは `packages/core/src` にあり、PR 3 で `apps/hono/src/oidc-provider/core/` へ移しました。
+この後の PR 3 で、CLI がこのソースを生成物に写します（[CLI が core を生成し、core のパッケージを消す](../cli-generates-core/)）。
 写した core は、利用者の tsconfig で型検査されます。
 今の core は、自分の tsconfig でビルドした `dist/` を配っているので、利用者の tsconfig で型検査されたことがありません。
 
@@ -185,3 +186,4 @@ lint のテスト（`lint-core-imports.test.mjs`）は `pnpm run test:supply-cha
 ## 経緯
 
 - PR #327 で、型を替え、core と experimental の tsconfig を直し、lint を足し、地図の変更メモを書きました。
+- PR #329 で、core を `packages/core/src` から `apps/hono/src/oidc-provider/core/` へ移し、`packages/core/tsconfig.json` の設定を `apps/hono/tsconfig.core.json` に移しました。このページのコードと、`core-import-outside` の説明にある `packages/core/src` は、PR #327 のときのものです。lint は、移した後の core を検査します。

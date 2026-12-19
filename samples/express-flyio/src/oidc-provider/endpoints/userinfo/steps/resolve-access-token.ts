@@ -4,7 +4,7 @@ import {
   validateUserInfoScope,
   validateUserInfoAudience,
   type AccessTokenInfo,
-} from '@maronn-openid-connect/core';
+} from '../../../core/index.js';
 import { step } from '../../step.js';
 import type { ProviderDependencies } from '../../../dependencies.js';
 

@@ -2,9 +2,10 @@
  * `pnpm run build` (after tsc): copy the sources of extract.json into
  * templates/<source>/ and bake the catalog of each root into
  * templates/<source>/<root>.catalog.json, so the published package can
- * generate without apps/. The function catalog of every library and source
- * (functions.ts) is baked into templates/functions.catalog.json, so `explain`
- * works without the sources of the packages.
+ * generate without apps/ (core comes with the Hono source, in
+ * templates/hono/oidc-provider/core/). The function catalog of every library
+ * and source (functions.ts) is baked into templates/functions.catalog.json, so
+ * `explain` works without the sources of the packages.
  *
  * Usage: node dist/extract/collect.js
  */

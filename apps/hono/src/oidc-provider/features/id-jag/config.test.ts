@@ -1,4 +1,4 @@
-import { generateIdToken, signingKeysToJwkSet, type JwkSet } from '@maronn-openid-connect/core';
+import { generateIdToken, signingKeysToJwkSet, type JwkSet } from '../../core/index.js';
 import {
   TOKEN_TYPE_ACCESS_TOKEN,
   TOKEN_TYPE_ID_TOKEN,

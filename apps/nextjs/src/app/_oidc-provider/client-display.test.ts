@@ -1,4 +1,4 @@
-import type { ClientResolver } from '@maronn-openid-connect/core';
+import type { ClientResolver } from './core';
 import { describe, expect, it } from 'vitest';
 import { resolveClientDisplay, selectClientDisplayUri } from './client-display';
 import type { RegisteredClient } from './config';

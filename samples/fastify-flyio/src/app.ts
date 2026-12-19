@@ -4,7 +4,7 @@ import {
   selectPreferredAcr,
   type AcrResolver,
   type SigningKey,
-} from '@maronn-openid-connect/core';
+} from './oidc-provider/core/index.js';
 import { applyOidc } from './oidc-provider/apply.js';
 import type { ClientRegistration } from './oidc-provider/config.js';
 import { createDatabase, registerClient, registerUser } from './oidc-provider/db/index.js';

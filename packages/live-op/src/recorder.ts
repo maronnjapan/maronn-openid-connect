@@ -59,7 +59,7 @@ const counters: Counter[] = [];
 const installed = new Set<string>();
 let table: ProbeTable | undefined;
 
-/** The coverage objects of the files the bundle counts, by the path Istanbul gives them (`/packages/core/src/x.ts`). */
+/** The coverage objects of the files the bundle counts, by the path Istanbul gives them (`/apps/hono/src/oidc-provider/core/x.ts`). */
 function coverageObjects(): Record<string, FileCoverage> {
   return ((globalThis as Record<string, unknown>)[COVERAGE_KEY] ?? {}) as Record<string, FileCoverage>;
 }
@@ -137,7 +137,7 @@ function hashOf(text: string): string {
   return (high.toString(36) + low.toString(36)).padStart(13, '0');
 }
 
-/** A repository path from the path Istanbul gives a file (`/packages/core/src/x.ts` → `packages/core/src/x.ts`). */
+/** A repository path from the path Istanbul gives a file (`/apps/hono/src/oidc-provider/core/x.ts` → `apps/hono/src/oidc-provider/core/x.ts`). */
 function repositoryPath(path: string): string {
   return path.replace(/^\/+/, '');
 }

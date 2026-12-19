@@ -1,6 +1,6 @@
 /**
  * Sign in with Google（Google Identity Services, redirect mode）を
- * `@maronn-openid-connect/core` で組んだ OpenID Provider のログイン手段として使うための拡張。
+ * `maronn-oidc generate` で生成した OpenID Provider のログイン手段として使うための拡張。
  *
  * 単体で使う package ではない。core の認証トランザクション（`getAuthTransaction` /
  * `completeAuthTransaction`）と組み合わせ、CLI 生成コードのログイン画面と login_uri

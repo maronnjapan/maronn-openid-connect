@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../core/index.js';
 import type { PushedAuthorizationRequestStore } from './store-contract.js';
 import type { TransactionStorage } from '../../store.js';
 

@@ -18,6 +18,8 @@ import {
   type OidcFeatureConfig,
 } from './registry.js';
 import type { GeneratedFile } from './generated-file.js';
+import { fileHashesOf } from './file-hashes.js';
+import { planUpdate, readRecordedHashes, type PlannedUpdate } from './update.js';
 import { resolveCustomScopes } from './scopes.js';
 import { resolveDbKind, type DbKind } from './db.js';
 import { buildOpFlow } from './flow/build.js';
@@ -31,13 +33,15 @@ import { buildOpMap, endpointOf, functionOf, stepOf, stepRoots, stepUses } from 
 import { renderEndpoint, renderFunction, renderOverview, renderStep } from './explain/text.js';
 import { FEATURE_CONFIG_KEYS } from './registry.js';
 
-// The screens of every output but Next.js are hono/jsx, so Express and
-// Fastify need hono too (as the JSX runtime).
-const INSTALL_COMMANDS: Record<string, string> = {
-  hono: 'pnpm add hono @maronn-openid-connect/core',
-  express: 'pnpm add express hono @maronn-openid-connect/core && pnpm add -D @types/express',
-  fastify: 'pnpm add fastify hono @maronn-openid-connect/core',
-  nextjs: 'pnpm add @maronn-openid-connect/core && pnpm add -D next react react-dom',
+// The packages the generated code of a framework imports. The screens of
+// every output but Next.js are hono/jsx, so Express and Fastify need hono too
+// (as the JSX runtime). core is not among them: it is generated into the
+// output (core/; _oidc-provider/core/ for Next.js).
+const INSTALL_PACKAGES: Record<string, { packages: readonly string[]; devPackages: readonly string[] }> = {
+  hono: { packages: ['hono'], devPackages: [] },
+  express: { packages: ['express', 'hono'], devPackages: ['@types/express'] },
+  fastify: { packages: ['fastify', 'hono'], devPackages: [] },
+  nextjs: { packages: [], devPackages: ['next', 'react', 'react-dom'] },
 };
 
 const EXPERIMENTAL_PACKAGE = '@maronn-openid-connect/experimental';
@@ -116,20 +120,26 @@ function featurePackagesOf(features: OidcFeatureConfig): string[] {
 }
 
 /**
- * Insert the packages of the enabled features after @maronn-openid-connect/core.
- * Without a feature that needs a package the command is returned untouched.
+ * The command that installs what the generated code imports: the packages of
+ * the framework, then the packages of the enabled features, and the
+ * development packages of the framework.
  */
-function withFeaturePackages(installCommand: string, features: OidcFeatureConfig): string {
-  const packages = featurePackagesOf(features);
-  if (packages.length === 0) return installCommand;
-  return installCommand.replace('@maronn-openid-connect/core', ['@maronn-openid-connect/core', ...packages].join(' '));
+function installCommandOf(framework: string, features: OidcFeatureConfig): string {
+  const install = INSTALL_PACKAGES[framework] ?? { packages: [], devPackages: [] };
+  const packages = [...install.packages, ...featurePackagesOf(features)];
+  return [
+    ...(packages.length > 0 ? [`pnpm add ${packages.join(' ')}`] : []),
+    ...(install.devPackages.length > 0 ? [`pnpm add -D ${install.devPackages.join(' ')}`] : []),
+  ].join(' && ');
 }
 
 const SETUP_UNSUPPORTED_FRAMEWORKS = new Set(['nextjs']);
 
 /**
  * Manifest recording which CLI version and which inputs produced the output,
- * so a user can later diff their code against the release that generated it.
+ * so a user can later diff their code against the release that generated it,
+ * and the SHA-256 of every file the CLI wrote (files), so a later generation
+ * can tell the files the user changed from the ones they did not.
  * It is machine-written, never user-edited, so it is exempt from the overwrite
  * guard and refreshed on every (non-dry-run) generation.
  */
@@ -205,6 +215,9 @@ Options:
   --callers             explain fn only: also show the functions, steps and endpoints
                         that call the function
   --force               Overwrite files that already exist in the output directory
+  --update              Overwrite only the files you have not changed since they were
+                        generated (by the hashes in .maronn-openid-connect.json); the
+                        files you changed are kept and listed
   --dry-run             Show what would be written without writing anything
   --help, -h            Show this help message
 
@@ -230,7 +243,7 @@ Extension features (disabled by default): ${extensionFeatures}
   --enable google-login
   dpop: OAuth 2.0 DPoP (RFC 9449). Generates the checks of a DPoP proof into
   features/dpop/ (_oidc-provider/features/dpop/ for Next.js) with no package
-  beside core, so change the policy there; the CORS of the endpoints clients
+  to install, so change the policy there; the CORS of the endpoints clients
   call allows the DPoP header. The token endpoint checks the DPoP proof of a
   request and binds the access token to its key (token_type DPoP), and the
   refresh token of a public client too, which then needs a proof of the same
@@ -264,7 +277,7 @@ Extension features (disabled by default): ${extensionFeatures}
   mtls: OAuth 2.0 Mutual-TLS certificate-bound access tokens (RFC 8705).
   Generates the reading of the client certificate and the binding of tokens to
   it into features/mtls/ (_oidc-provider/features/mtls/ for Next.js) with no
-  package beside core, so change the policy there. The OP does not terminate
+  package to install, so change the policy there. The OP does not terminate
   TLS and does not verify certificates: run it behind a TLS terminating
   reverse proxy that puts the client certificate in the Client-Cert header
   (RFC 9440) and removes or overwrites that header when a client sent it. The
@@ -395,6 +408,8 @@ interface ParsedArgs {
   /** explain: --callers. */
   callers: boolean;
   force: boolean;
+  /** --update: overwrite only the files the user has not changed (by the hashes the manifest recorded). */
+  update: boolean;
   dryRun: boolean;
   help: boolean;
 }
@@ -425,6 +440,7 @@ function parseArgs(args: string[]): ParsedArgs {
   let callers = false;
   let fapi2 = false;
   let force = false;
+  let update = false;
   let dryRun = false;
   let help = false;
 
@@ -479,6 +495,8 @@ function parseArgs(args: string[]): ParsedArgs {
       callers = true;
     } else if (arg === '--force') {
       force = true;
+    } else if (arg === '--update') {
+      update = true;
     } else if (arg === '--dry-run') {
       dryRun = true;
     } else if (arg === undefined) {
@@ -511,6 +529,7 @@ function parseArgs(args: string[]): ParsedArgs {
     depth,
     callers,
     force,
+    update,
     dryRun,
     help,
   };
@@ -783,12 +802,14 @@ function buildManifestFile(
   scopes: string[],
   db: DbKind | undefined,
   flow: FlowSelection | undefined,
-  fapi2 = false,
+  fapi2: boolean,
+  files: readonly GeneratedFile[],
 ): GeneratedFile {
   // No timestamp: the same inputs must keep producing byte-identical output.
   // steps / endpointOrder record what a --flow document rearranged (null when
   // the output follows the catalog), so `graph --format json` of the same
-  // inputs plus these two fields reproduces the document.
+  // inputs plus these two fields reproduces the document. files is hashed
+  // from the files as they are written, after --fapi2 configured them.
   const rearrangedSteps = flow !== undefined && Object.keys(flow.steps).length > 0 ? flow.steps : null;
   const catalogOrder = buildOpFlow({ features, scopes, ...(db === undefined ? {} : { db }) }).endpoints.map(
     (e) => e.id,
@@ -804,6 +825,7 @@ function buildManifestFile(
     db: db ?? null,
     steps: rearrangedSteps,
     endpointOrder,
+    files: fileHashesOf(files),
   };
   return { path: MANIFEST_FILENAME, content: `${JSON.stringify(manifest, null, 2)}\n` };
 }
@@ -832,9 +854,8 @@ function printOverwriteRefusal(outputDir: string, existingPaths: string[]): void
     console.error(`  ${path}`);
   }
   console.error('');
-  console.error(
-    'Re-run with --force to overwrite them, or use -o <dir> to generate into a new directory.',
-  );
+  console.error('Re-run with --update to overwrite only the files you have not changed since they were');
+  console.error('generated, with --force to overwrite them all, or use -o <dir> to generate into a new directory.');
   console.error('Tip: commit the generated files before overwriting so you can diff your changes.');
 }
 
@@ -865,6 +886,59 @@ function writeGeneratedFiles(outputDir: string, files: GeneratedFile[]): void {
     writeFileSync(fullPath, file.content, 'utf-8');
     console.log(`  ${label}: ${file.path}`);
   }
+}
+
+const CHANGED_NOTE = '(changed since it was generated; not overwritten)';
+
+function writeFileOf(outputDir: string, file: GeneratedFile): void {
+  const fullPath = join(outputDir, file.path);
+  mkdirSync(dirname(fullPath), { recursive: true });
+  writeFileSync(fullPath, file.content, 'utf-8');
+}
+
+function printUpdatePlan(outputDir: string, update: readonly PlannedUpdate[]): void {
+  console.log(`Dry run: nothing was written. Planned update of ${outputDir}:`);
+  for (const { file, action } of update) {
+    if (action === 'create') console.log(`  Would create: ${file.path}`);
+    else if (action === 'overwrite') console.log(`  Would update: ${file.path}`);
+    else if (action === 'keep-yours') console.log(`  Would keep: ${file.path} ${USER_OWNED_NOTE}`);
+    else if (action === 'keep-changed') console.log(`  Would keep: ${file.path} ${CHANGED_NOTE}`);
+  }
+  const upToDate = update.filter((entry) => entry.action === 'unchanged').length;
+  console.log(`  ${upToDate} file(s) already up to date`);
+}
+
+/**
+ * Write what --update decided: create the new files and overwrite the ones
+ * the user has not changed, then list the ones they changed, which are kept.
+ * The manifest is rewritten as on every generation: its hashes are of what
+ * this version generates, also for the kept files, so a later --update keeps
+ * them until they match.
+ */
+function writeUpdate(outputDir: string, update: readonly PlannedUpdate[], manifest: GeneratedFile): void {
+  for (const { file, action } of update) {
+    if (action === 'create' || action === 'overwrite') {
+      writeFileOf(outputDir, file);
+      console.log(`  ${action === 'create' ? 'Created' : 'Updated'}: ${file.path}`);
+    } else if (action === 'keep-yours') {
+      console.log(`  Kept: ${file.path} ${USER_OWNED_NOTE}`);
+    }
+  }
+  const manifestLabel = existsSync(join(outputDir, manifest.path)) ? 'Updated' : 'Created';
+  writeFileOf(outputDir, manifest);
+  console.log(`  ${manifestLabel}: ${manifest.path}`);
+
+  const count = (action: PlannedUpdate['action']): number => update.filter((entry) => entry.action === action).length;
+  console.log(
+    `\nDone! Updated ${outputDir}: ${count('create')} created, ${count('overwrite')} updated, ` +
+      `${count('unchanged')} already up to date`,
+  );
+  const changed = update.filter((entry) => entry.action === 'keep-changed');
+  if (changed.length === 0) return;
+  console.log(`\n${changed.length} file(s) you changed were not overwritten:`);
+  for (const { file } of changed) console.log(`  ${file.path}`);
+  console.log('To see what this version generates for them, generate into another directory with -o <dir> and compare.');
+  console.log('To take the generated version of one of them, delete it and run --update again.');
 }
 
 /**
@@ -987,6 +1061,12 @@ export function run(args: string[]): void {
   }
   const outputDir = parsed.outputDir ?? './oidc-provider';
 
+  if (parsed.update && parsed.force) {
+    console.error('Error: --update cannot be combined with --force, which overwrites the files you changed too');
+    process.exitCode = 1;
+    return;
+  }
+
   if (!parsed.framework) {
     console.error('Error: Framework name is required.');
     printUsage();
@@ -1019,24 +1099,29 @@ export function run(args: string[]): void {
       ...(flow === undefined ? {} : { steps: flow.steps, endpointOrder: flow.endpointOrder }),
     });
     if (parsed.fapi2) configureFapi2(result.files, features);
-    const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow, parsed.fapi2);
+    const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow, parsed.fapi2, result.files);
     const plannedFiles = [...result.files, manifestFile];
+    const update = parsed.update
+      ? planUpdate(outputDir, result.files, readRecordedHashes(join(outputDir, MANIFEST_FILENAME)))
+      : undefined;
 
     if (parsed.dryRun) {
-      printDryRunPlan(outputDir, plannedFiles);
+      if (update === undefined) printDryRunPlan(outputDir, plannedFiles);
+      else printUpdatePlan(outputDir, update);
       return;
     }
 
     // Only user-facing files arm the guard: the manifest is machine-written
-    // and is refreshed on every generation, --force or not.
-    const existingPaths = findExistingFiles(outputDir, result.files);
+    // and is refreshed on every generation, --force or not. --update needs no
+    // guard: it overwrites only the files the user has not changed.
+    const existingPaths = update === undefined ? findExistingFiles(outputDir, result.files) : [];
     if (existingPaths.length > 0 && !parsed.force) {
       printOverwriteRefusal(outputDir, existingPaths);
       process.exitCode = 1;
       return;
     }
 
-    console.log(`\nGenerating ${result.framework} OIDC Provider code...\n`);
+    console.log(`\n${update === undefined ? 'Generating' : 'Updating'} ${result.framework} OIDC Provider code...\n`);
     const disabledFeatures = AVAILABLE_FEATURES.filter(
       (name) => parsed.disable.includes(name),
     );
@@ -1071,10 +1156,14 @@ export function run(args: string[]): void {
     if (db) {
       console.log(dbGuidance(db, dbDir, result.framework).summary);
     }
-    // Decided before writing: a user-owned file created by this run is not "kept".
-    const keptCount = plannedFiles.filter((file) => isKeptUserFile(outputDir, file)).length;
-    writeGeneratedFiles(outputDir, plannedFiles);
-    console.log(`\nDone! Generated ${plannedFiles.length - keptCount} files in ${outputDir}`);
+    if (update === undefined) {
+      // Decided before writing: a user-owned file created by this run is not "kept".
+      const keptCount = plannedFiles.filter((file) => isKeptUserFile(outputDir, file)).length;
+      writeGeneratedFiles(outputDir, plannedFiles);
+      console.log(`\nDone! Generated ${plannedFiles.length - keptCount} files in ${outputDir}`);
+    } else {
+      writeUpdate(outputDir, update, manifestFile);
+    }
     if (result.framework !== 'nextjs') {
       printHonoJsxNotes();
     }
@@ -1119,10 +1208,7 @@ export function run(args: string[]): void {
         console.log(`  ${index + 1}. ${step}${isLast ? '\n' : ''}`);
       });
     } else {
-      const installCommand = withFeaturePackages(
-        INSTALL_COMMANDS[result.framework] ?? `pnpm add @maronn-openid-connect/core`,
-        features,
-      );
+      const installCommand = installCommandOf(result.framework, features);
       // Next.js reads its configuration from the environment in
       // _oidc-provider/provider.ts and its data from _oidc-provider/db.
       const nextSteps =

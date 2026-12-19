@@ -69,7 +69,7 @@ Environment は、GitHub 上で設定をまとめて保存する場所です。r
 | --- | --- |
 | `pr_number` | `194` |
 | `spec_id` | `rfc-6749` |
-| `focus_paths` | `packages/core/src/client-credentials-grant.ts,packages/core/src/client-credentials-grant.test.ts` |
+| `focus_paths` | `apps/hono/src/oidc-provider/core/client-credentials-grant.ts,apps/hono/src/oidc-provider/core/client-credentials-grant.test.ts` |
 | `question_count` | `2` |
 | `question_categories` | `knowledge,debugging` |
 
@@ -104,9 +104,9 @@ GitHub App の作成・インストール・投稿権限は readRFCInMobile 側�
 | --- | --- |
 | PR の変更内容だけを出題する | `spec_id` を空欄にする |
 | 仕様と照合する | `spec_id` に `rfc-6749`・`oidc-core-1_0` など、readRFCInMobile に登録された ID を入れる |
-| 通常の対象パスを使う | `focus_paths` の初期値のまま実行する。`apps/hono/`、`apps/nextjs/`、`packages/core/`、`packages/experimental/`、`packages/google-login/`、`tests/`、`docs/` が対象 |
+| 通常の対象パスを使う | `focus_paths` の初期値のまま実行する。`apps/hono/`（core を含む）、`apps/nextjs/`、`packages/experimental/`、`packages/google-login/`、`tests/`、`docs/` が対象 |
 | 特定のファイルだけを問う | `focus_paths` にファイルパスを入れる。複数ならカンマ区切り |
-| ディレクトリ全体を対象にする | `focus_paths` に `packages/core/src/` などを入れる。末尾の `/` が必要 |
+| ディレクトリ全体を対象にする | `focus_paths` に `apps/hono/src/oidc-provider/core/` などを入れる。末尾の `/` が必要 |
 | PR の全変更ファイルを対象にする | `focus_paths` の初期値を消して空欄にする。対象ファイル数による分割・制限はない |
 | 問題数を指定しない | `question_count` を空欄のままにする |
 | 作問する人・ツールへ希望を伝える | `question_count`・`question_categories` を作問メモとして指定。問題数の独自上限はない |
@@ -146,5 +146,5 @@ GitHub の `workflow_dispatch` はリポジトリへの write 権限で起動を
 パソコンで依頼内容だけを確認する場合は、リポジトリのルートから次を実行します。`--dry-run` がある間は依頼を送信しません。
 
 ```sh
-PR_NUMBER=194 SPEC_ID=rfc-6749 FOCUS_PATHS=packages/core/src/ node .github/scripts/request-quiz.mjs --dry-run
+PR_NUMBER=194 SPEC_ID=rfc-6749 FOCUS_PATHS=apps/hono/src/oidc-provider/core/ node .github/scripts/request-quiz.mjs --dry-run
 ```

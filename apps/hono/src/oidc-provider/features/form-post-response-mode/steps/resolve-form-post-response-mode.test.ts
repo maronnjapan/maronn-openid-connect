@@ -1,4 +1,4 @@
-import type { AuthorizationRequestParams } from '@maronn-openid-connect/core';
+import type { AuthorizationRequestParams } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context.js';
 import { resolveFormPostResponseContext } from './resolve-form-post-response-mode.js';

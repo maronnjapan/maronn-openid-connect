@@ -30,7 +30,7 @@ prs: [295]
 方針 1 で変えた `mergeRequestObjectParams()` を、関数だけで確かめます。
 確かめるのは、リクエストオブジェクトの値がクエリの値に勝つこと、クエリに無い値を足すこと、配列やオブジェクトの値を無視することの 3 つです。
 
-```ts title="packages/core/src/authorization-request.test.ts"
+```ts title="apps/hono/src/oidc-provider/core/authorization-request.test.ts"
 describe('response_mode', () => {
   it('should take the response_mode of the request object over the one of the query', () => {
     const merged = mergeRequestObjectParams(
@@ -213,3 +213,4 @@ core の版を上げるので、リリース契約に従い、core と組み合�
 - PR #295 で、テスト、Conformance の 3 つのプラン、仕様の写し、changeset を足した。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、対応の「実装の計画」の項目 6 から 9 と、PR #295 の差分から、このページを書き起こした。実装は変えていない。
 - 根拠に原文を示すようにした PR #307 で、仕様の名前と写しの対応が `apps/ledger/specs.mjs` へ移ったので、検査のコードの抜粋を PR #295 の時点のものと明記した。実装は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

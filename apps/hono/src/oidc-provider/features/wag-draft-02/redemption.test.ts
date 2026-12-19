@@ -1,4 +1,4 @@
-import type { Jwk } from '@maronn-openid-connect/core';
+import type { Jwk } from '../../core/index.js';
 import { WAG_DRAFT_02_GRANT_TYPE } from '@maronn-openid-connect/experimental/wag-draft-02';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies, TEST_ISSUER } from '../../../test-support/context.js';

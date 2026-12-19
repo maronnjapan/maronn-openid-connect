@@ -11,7 +11,7 @@ import {
   type AcrResolver,
   type SigningKey,
   type SigningKeyProvider,
-} from '@maronn-openid-connect/core';
+} from './oidc-provider/core/index.js';
 import type { WagDraft02Permissions } from '@maronn-openid-connect/experimental/wag-draft-02';
 import type { ClientRegistration, ProviderConfig } from './oidc-provider/config.js';
 import type { WagDraft02RegistrationConfig } from './oidc-provider/features/wag-draft-02/config.js';

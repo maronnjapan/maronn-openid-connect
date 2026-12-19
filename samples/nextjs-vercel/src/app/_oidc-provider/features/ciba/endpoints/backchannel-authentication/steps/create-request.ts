@@ -1,4 +1,4 @@
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../../../../../core';
 import { processBackchannelAuthenticationRequest, type CibaClientInfo } from '../../../backchannel-authentication-request';
 import { step } from '../../../../../endpoints/step';
 import { features } from '../../../../enabled';

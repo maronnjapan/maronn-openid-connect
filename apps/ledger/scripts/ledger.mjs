@@ -160,7 +160,7 @@ export function newPlan({ title }) {
     '',
     'TODO: どう実装するかを、手順の順に書く。手順ごとに `###` の見出しを立て、変えるコードを示し、その形を選んだ理由と、比べて採らなかった形を書く。コードブロックには、ファイルの場所を title に書く。',
     '',
-    '```ts title="TODO: packages/core/src/<ファイル>.ts"',
+    '```ts title="TODO: apps/hono/src/oidc-provider/core/<ファイル>.ts"',
     '```',
     '',
     `## ${CASES_HEADING}`,

@@ -1,5 +1,5 @@
 import { parConfig } from '../../../config.js';
-import type { Jwk } from '@maronn-openid-connect/core';
+import type { Jwk } from '../../../../../core/index.js';
 import { ParError } from '../../../par-request.js';
 import { describe, expect, it } from 'vitest';
 import { TEST_ISSUER, providerDependencies } from '../../../../../../test-support/context.js';

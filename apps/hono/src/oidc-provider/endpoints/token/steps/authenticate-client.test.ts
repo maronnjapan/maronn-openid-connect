@@ -1,4 +1,4 @@
-import { hashClientSecret } from '@maronn-openid-connect/core';
+import { hashClientSecret } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
 import {

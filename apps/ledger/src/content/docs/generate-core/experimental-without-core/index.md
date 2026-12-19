@@ -11,7 +11,7 @@ prs: [ 328 ]
 [対応のページ](../) の PR 2 で、npm で公開し続ける experimental と google-login から、core への依存を消した方法を、コードで確かめるページです。
 [前の方針](../core-source-types/) で、core のソースは Node の型が無くても型検査が通る形になりました。
 この方針では、その core から experimental が使う関数を、experimental の中に写しました。
-読んだ後は、[CLI が core を生成し、core を private にする](../cli-generates-core/) へ進んでください。
+読んだ後は、[CLI が core を生成し、core のパッケージを消す](../cli-generates-core/) へ進んでください。
 
 ## 判断してほしいこと
 
@@ -345,3 +345,4 @@ core と同じく export しない関数で、`resolveJwkSigningAlg()` と `impo
 - PR #327 で、この方針を計画として書きました。
 - PR #328 で、experimental が使う core の関数と型を `internal/` に写し、google-login の nonce を `node:crypto` で作り、2 つが core に依存しないことを lint とリリースの検査で確かめるようにしました。地図の解析も、名前が同じ関数の失敗を区別するように直しました。関数ごとの意図は `apps/map/changes/experimental-without-core.md` にあります。
 - PR #328 で、Node.js が無くても動かせる実装にしてほしいと言われ、google-login の nonce を、`node:crypto` の `randomBytes()` ではなく Web Crypto の `crypto.getRandomValues()` で作る形に直しました。
+- PR #329 で、core を `apps/hono/src/oidc-provider/core/` へ移したので、規則 `core-dependency` は、`packages/core` の代わりに、その場所と apps/nextjs の `_oidc-provider/core/` への相対パスを拒否するようにしました。このページの `namesCore()` のコードは、PR #328 のときのものです。

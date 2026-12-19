@@ -1,4 +1,4 @@
-import type { IntrospectionResponse, SigningKey } from '@maronn-openid-connect/core';
+import type { IntrospectionResponse, SigningKey } from '../../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../../test-support/context.js';
 import { decodeJwt, es256Key, verifyRs256Jwt } from '../../../../test-support/feature-endpoints.js';

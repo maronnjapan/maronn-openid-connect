@@ -2,7 +2,7 @@ import {
   fetchRequestObjectByReference,
   isRequestUriError,
   resolveRequestUriParams,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import type { ProviderConfig, RegisteredClient } from '../../../config';
 import type { AuthorizationRequestInput } from '../../../endpoints/authorize/outcome';
 import { step } from '../../../endpoints/step';

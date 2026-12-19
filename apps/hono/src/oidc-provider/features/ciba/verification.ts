@@ -26,7 +26,7 @@
  * 得られない。`auth_req_id` を知っていてもセッションが無ければ承認操作は一切
  * できないため、Device Flow の bindingSecret Cookie に相当する仕組みは要らない。
  */
-import { generateRandomString } from '@maronn-openid-connect/core';
+import { generateRandomString } from '../../core/index.js';
 import { CibaVerificationError } from './errors.js';
 import {
   CIBA_LOGIN_TRANSACTION_TTL_SECONDS,

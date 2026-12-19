@@ -1,4 +1,4 @@
-import type { Jwk } from '@maronn-openid-connect/core';
+import type { Jwk } from './oidc-provider/core/index.js';
 import { describe, expect, it, vi } from 'vitest';
 import { createEmptyDatabase } from './oidc-provider/db/memory/database.js';
 import { addClientKey, clearClientKeys, createOperatorApp, presentsOperatorToken, removeClientKey } from './operator.js';

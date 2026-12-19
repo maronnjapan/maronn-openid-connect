@@ -59,7 +59,7 @@ Next.js の OP にも、同じ名前の関数が同じ形であります（`apps
 `consumeAuthorizationCode()` は core の関数で、リゾルバの `revokeAuthorizationCode()` を呼ぶだけです。
 **リゾルバ**は、core が OP の利用者に実装を求めるインターフェースで、core はこれを通してストアを読み書きします。
 
-```ts title="packages/core/src/authorization-code-grant.ts"
+```ts title="apps/hono/src/oidc-provider/core/authorization-code-grant.ts"
 export async function consumeAuthorizationCode(
   code: string,
   authCodeResolver: Pick<AuthorizationCodeResolver, 'revokeAuthorizationCode'>,
@@ -73,7 +73,7 @@ export async function consumeAuthorizationCode(
 `revokeAuthorizationCode()` という名前ですが、レコードを削除する実装は認めていません。
 インターフェースの説明が、その約束と理由を書いています。
 
-```ts title="packages/core/src/token-request.ts（AuthorizationCodeResolver の抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/token-request.ts（AuthorizationCodeResolver の抜粋）"
   /**
    * 認可コードを使用済みにする。
    *
@@ -141,3 +141,4 @@ CLI が生成する OP では、リゾルバがストアの `consume()` を呼�
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、対応の「実装の計画」の項目 1 と、いまのコードから、このページを書き起こした。実装は台帳より前からあり、変えていない。
 - 根拠に原文を示すようにした PR #307 で、レコードを残す理由に、RFC 6749 §10.5 の原文を足した。実装は変えていない。
 - PR #313 で、文章の書き方の規則（`skills/japanese-writing`）に合わせて、「拒否と失効を行う」を「トークンを失効させ、リクエストを拒否する」のように言い換えた。実装は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

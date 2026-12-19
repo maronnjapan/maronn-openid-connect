@@ -14,7 +14,7 @@ import {
   createOpaqueAccessTokenIssuer,
   type AccessTokenIssuer,
   type SigningKey,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import {
   WAG_DRAFT_02_GRANT_TYPE,
   WagDraft02Error,

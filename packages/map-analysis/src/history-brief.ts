@@ -107,7 +107,7 @@ export function placeOf(map: BriefMap, id: string): { path: string; start: numbe
   return { path: own(map.sources, source.file)?.path ?? source.file, start: source.start, end: source.end };
 }
 
-/** The place of a function now, in words: `packages/core/src/a.ts:10-24`, or why there is none. */
+/** The place of a function now, in words: `apps/hono/src/oidc-provider/core/a.ts:10-24`, or why there is none. */
 function placeWords(map: BriefMap, id: string): string {
   const place = placeOf(map, id);
   if (place !== undefined) return `${place.path}:${place.start}-${place.end}`;

@@ -40,7 +40,7 @@ import {
   type Jwk,
   type JwkSet,
   type MutualTlsClientAuthentication,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import { getClientKeyResolver, type GetClientKeyResolverDependencies } from '../../client-jwks-uri';
 import type { ProviderDependencies } from '../../dependencies';
 import { certificateThumbprintOf, readClientCertificate, type MtlsRequestInput } from './certificate';

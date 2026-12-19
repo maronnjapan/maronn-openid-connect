@@ -1,7 +1,7 @@
 /**
  * Records the tests of the stores and resolvers start from.
  */
-import type { AccessTokenInfo, AuthTransaction, RefreshTokenInfo } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo, AuthTransaction, RefreshTokenInfo } from '../app/_oidc-provider/core';
 import type { CibaAuthenticationRequestRecord } from '../app/_oidc-provider/features/ciba/request-store';
 import type { DeviceAuthorizationRecord } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import type { ProviderStores } from '../app/_oidc-provider/store';

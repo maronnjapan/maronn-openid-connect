@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { FlowTree, FunctionEntry, MapData, TreeNode } from '@maronn-openid-connect/map-analysis';
+import type { AnalysisRoot, ChangedFile, FlowTree, FunctionEntry, MapData, TreeNode } from '@maronn-openid-connect/map-analysis';
 import { parseAspects } from '../aspects.js';
-import { codeOfFrame, indexRefs, outlineOf, shownFiles, stepBlocks } from '../build.js';
+import { changedTestFiles, codeOfFrame, indexRefs, outlineOf, pairBaseIds, shownFiles, stepBlocks } from '../build.js';
 import { joinTests } from '../join.js';
 import type { TestCase } from '../model.js';
 
@@ -411,5 +411,58 @@ describe('feature outline', () => {
     (endpoint.steps[0] as NonNullable<typeof endpoint.steps[0]>).feature = 'wagDraft02';
     const outline = outlineOf(data, joinTests([], data, ASPECTS, false), [AUTH]);
     expect(outline.endpoints[1]?.steps[0]?.feature).toBe('wag-draft-02');
+  });
+});
+
+describe('changedTestFiles', () => {
+  const root = (name: string, directory: string, project: string) => ({ name, directory, project }) as AnalysisRoot;
+  /** The library lib moved from its package into the app: the working tree has it under apps/app/src/lib, the fork point under packages/lib/src. */
+  const roots = [root('lib', 'apps/app/src/lib', 'apps/app'), root('app', 'apps/app/src', 'apps/app')];
+  const baseRoots = [root('lib', 'packages/lib/src', 'packages/lib'), root('app', 'apps/app/src', 'apps/app')];
+  const files: ChangedFile[] = [
+    { status: 'R', before: 'packages/lib/src/a.test.ts', after: 'apps/app/src/lib/a.test.ts' },
+    { status: 'M', before: 'apps/app/src/b.test.ts', after: 'apps/app/src/b.test.ts' },
+    { status: 'A', after: 'apps/app/src/c.test.ts' },
+    { status: 'D', before: 'apps/app/src/d.test.ts' },
+    { status: 'R', before: 'packages/lib/src/index.ts', after: 'apps/app/src/lib/index.ts' },
+  ];
+  const baseFiles = new Set(['packages/lib/src/a.test.ts', 'packages/lib/src/index.ts', 'apps/app/src/b.test.ts', 'apps/app/src/d.test.ts']);
+
+  it('should read the test files of the fork point under its roots, and give a renamed one the path it moved to', () => {
+    const { changed, base, renamedTo } = changedTestFiles({ files, baseRoots }, roots, baseFiles);
+    expect([...changed].sort()).toEqual(['apps/app/src/b.test.ts', 'apps/app/src/c.test.ts', 'apps/app/src/d.test.ts', 'apps/app/src/lib/a.test.ts', 'packages/lib/src/a.test.ts']);
+    expect(base.map((file) => [file.path, file.root, file.module])).toEqual([
+      ['packages/lib/src/a.test.ts', 'lib', 'a.test.ts'],
+      ['apps/app/src/b.test.ts', 'app', 'b.test.ts'],
+      ['apps/app/src/d.test.ts', 'app', 'd.test.ts'],
+    ]);
+    expect([...renamedTo]).toEqual([['packages/lib/src/a.test.ts', 'apps/app/src/lib/a.test.ts']]);
+  });
+
+  it('should leave out a test file before that no root of the fork point holds', () => {
+    // Under the roots of the working tree, the test of the library before is no test file of the catalog.
+    expect(changedTestFiles({ files, baseRoots: roots }, roots, baseFiles).base.map((file) => file.path)).toEqual(['apps/app/src/b.test.ts', 'apps/app/src/d.test.ts']);
+  });
+});
+
+describe('pairBaseIds', () => {
+  const source = (file: string) => ({ file, lines: [1, 3] as [number, number], form: 'code' as const });
+
+  it('should give a test of a renamed file the id of the test of the same path and title in the file it moved to', () => {
+    const head = [card('moved', { source: source('apps/app/src/lib/a.test.ts'), title: 'should accept a' }), card('kept', { source: source('apps/app/src/b.test.ts'), title: 'should accept b' })];
+    const base = [
+      card('base-moved', { source: source('packages/lib/src/a.test.ts'), title: 'should accept a' }),
+      card('base-kept', { source: source('apps/app/src/b.test.ts'), title: 'should accept b' }),
+      card('base-removed', { source: source('packages/lib/src/a.test.ts'), title: 'should reject a' }),
+    ];
+    pairBaseIds(base, head, [], new Map([['packages/lib/src/a.test.ts', 'apps/app/src/lib/a.test.ts']]));
+    expect(base.map((test) => test.id)).toEqual(['moved', 'kept', 'base-removed']);
+  });
+
+  it('should keep the id of a test whose pair an unchanged test took', () => {
+    const head = [card('same', { title: 'should accept a' })];
+    const base = [card('base', { title: 'should accept a' })];
+    pairBaseIds(base, head, head, new Map());
+    expect(base.map((test) => test.id)).toEqual(['base']);
   });
 });

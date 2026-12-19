@@ -1,4 +1,4 @@
-import type { SigningKeyProvider } from '@maronn-openid-connect/core';
+import type { SigningKeyProvider } from '../../_oidc-provider/core';
 import { ClientRegistrationError } from '../../_oidc-provider/features/dynamic-client-registration/registration-error';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../test-support/context';

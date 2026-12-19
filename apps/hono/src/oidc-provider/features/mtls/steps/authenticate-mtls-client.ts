@@ -1,4 +1,4 @@
-import type { MutualTlsClientAuthentication } from '@maronn-openid-connect/core';
+import type { MutualTlsClientAuthentication } from '../../../core/index.js';
 import { step } from '../../../endpoints/step.js';
 import type { MtlsRequestInput } from '../certificate.js';
 import { authenticateMtlsClient, type AuthenticateMtlsClientDependencies } from '../client-auth.js';

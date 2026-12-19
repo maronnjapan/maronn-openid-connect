@@ -21,7 +21,7 @@
  * browser sessions (with the clients they logged into) and consent do not
  * expire; remove them yourself once they are no longer needed.
  */
-import type { ClaimsParameter } from '@maronn-openid-connect/core';
+import type { ClaimsParameter } from '../../core';
 
 export const KEY_PREFIX = 'oidc:';
 

@@ -3,7 +3,7 @@ import {
   completeAuthTransaction,
   isImplicitResponseType,
   type AuthTransaction,
-} from '@maronn-openid-connect/core';
+} from '../../../core/index.js';
 import { buildClearedTransactionCookie } from '../../../cookies.js';
 import {
   restoreResponseMode,

@@ -17,7 +17,7 @@ import type {
   SessionInfo,
   UserClaims,
   UserClaimsResolver,
-} from '@maronn-openid-connect/core';
+} from './core';
 import { parseSessionId } from './cookies';
 import type { ProviderSessionResolver, SessionRequestInput } from './session';
 import type { ProviderStores } from './store';

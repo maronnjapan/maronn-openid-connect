@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../../core';
 import { type AuthorizationOutcome, buildErrorResponse } from '../outcome';
 import type { AuthorizationResponseMode } from '../response-mode';
 import { step } from '../../step';

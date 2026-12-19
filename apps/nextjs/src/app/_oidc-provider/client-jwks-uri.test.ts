@@ -3,7 +3,7 @@ import {
   createClientJwksUriCache,
   type ClientJwksUriCache,
   type Jwk,
-} from '@maronn-openid-connect/core';
+} from './core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clientJwksUriCache, withRegisteredClientJwksUri } from './client-jwks-uri';
 import { createProviderConfig, type ProviderConfig, type RegisteredClient } from './config';

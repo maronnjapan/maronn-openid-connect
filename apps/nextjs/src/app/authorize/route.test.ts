@@ -1,4 +1,4 @@
-import { createAuthTransaction } from '@maronn-openid-connect/core';
+import { createAuthTransaction } from '../_oidc-provider/core';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, requestTo } from '../../test-support/context';
@@ -11,8 +11,8 @@ import { GET } from './route';
 
 // createAuthTransaction() keeps what core does; a test can add members to the
 // transaction it makes, as a feature block of the route does.
-vi.mock('@maronn-openid-connect/core', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@maronn-openid-connect/core')>();
+vi.mock('../_oidc-provider/core', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../_oidc-provider/core')>();
   return { ...original, createAuthTransaction: vi.fn(original.createAuthTransaction) };
 });
 
@@ -163,7 +163,7 @@ describe('GET /authorize', () => {
     // issuance of this route is under test.
     it('should carry the confirmation of a transaction bound to a key into the stored code', async () => {
       const cnf = { jkt: 'NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs' };
-      const core = await vi.importActual<typeof import('@maronn-openid-connect/core')>('@maronn-openid-connect/core');
+      const core = await vi.importActual<typeof import('../_oidc-provider/core')>('../_oidc-provider/core');
       vi.mocked(createAuthTransaction).mockImplementationOnce((request, csrfToken, options) => ({
         ...core.createAuthTransaction(request, csrfToken, options),
         cnf,

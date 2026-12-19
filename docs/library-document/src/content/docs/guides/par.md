@@ -52,7 +52,7 @@ public client でも利用できます。クライアント認証規則は Token
 
 ```bash
 maronn-oidc generate hono --enable par
-pnpm add hono @maronn-openid-connect/core
+pnpm add hono
 ```
 
 ## 生成されるもの
@@ -145,7 +145,7 @@ Cache-Control: no-cache, no-store
 生成先を `./oidc-provider` とした例です。署名付きの認可要求や mTLS を使う場合は、生成された PAR エンドポイントの処理を使ってください。次の例ではシークレットによる認証だけを扱います。
 
 ```typescript
-import { verifyClientSecret } from '@maronn-openid-connect/core';
+import { verifyClientSecret } from './oidc-provider/core/index.js';
 import { handlePushedAuthorizationRequest } from './oidc-provider/features/par/par-request.js';
 import { resolvePushedRequestUri } from './oidc-provider/features/par/resolve-request-uri.js';
 import type { PushedAuthorizationRequestStore } from './oidc-provider/features/par/store-contract.js';
@@ -267,7 +267,7 @@ PAR は state / nonce / PKCE を**置き換えません**。認可レスポン�
 | 症状 | 原因 / 対処 |
 |---|---|
 | `/par` が 404 | `--enable par` を付けずに生成しています。再生成してください |
-| PAR のエラーが期待どおりのレスポンスにならず 500 になる | core が二重にインストールされ、`instanceof` 判定が失敗している可能性があります。`pnpm why @maronn-openid-connect/core` で単一バージョンに解決されているか確認してください |
+| PAR のエラーが期待どおりのレスポンスにならず 500 になる | 手で書いたコードが npm の `@maronn-openid-connect/core` を import したままで、生成物の `core/` と 2 つの core が読み込まれ、`instanceof` 判定が失敗している可能性があります。手で書いたコードの core の import を、生成物の `core/` に向けてください |
 | 認可エンドポイントが `request_uri_not_supported` または `invalid_request_uri`（`the request_uri could not be retrieved`）を返す | `request_uri` が URN 形式（`urn:ietf:params:oauth:request_uri:`）になっておらず、URL として扱われています。PAR が返した値をそのまま渡してください |
 | ブラウザバックや再読み込みで `invalid_request_uri` | 既定では最初の参照時に消費します。再表示が有効なら、有効期限と認可の完了状態を確認してください |
 | 60 秒以上経つと `invalid_request_uri` | 有効期限切れです。`parConfig.expiresInSeconds` を延ばすか、PAR 直後に認可エンドポイントへ遷移してください |

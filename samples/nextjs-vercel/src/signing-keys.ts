@@ -10,7 +10,7 @@
  * proxy.ts and the Route Handlers as separate bundles of one Node.js process,
  * so the keys are kept on globalThis, not in this module.
  */
-import { createCachedSigningKeyProvider, type CachedSigningKeyProvider, type SigningKey } from '@maronn-openid-connect/core';
+import { createCachedSigningKeyProvider, type CachedSigningKeyProvider, type SigningKey } from './app/_oidc-provider/core';
 
 interface SampleSigningKeys {
   keys: Array<Promise<SigningKey>>;

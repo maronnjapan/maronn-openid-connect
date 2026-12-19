@@ -4,7 +4,7 @@ description: 安定性保証のない試験的機能の位置づけと使い方�
 ---
 
 Experimental 機能は、**新しい OAuth / OIDC 仕様をいち早く試せるようにするための試験実装**です。
-`@maronn-openid-connect/core` の安定機能とは別の扱いになります。このページを読んでから個別の機能ページへ進んでください。
+CLI が生成するコードの安定した機能（`core/` と `features/`）とは別の扱いになります。このページを読んでから個別の機能ページへ進んでください。
 
 ## 安定性保証はありません
 
@@ -26,22 +26,22 @@ Experimental 機能は「自分の要件がこの仕様で実現できるか」�
 - アップグレード時に破壊的変更を受け止められる運用になっていること
 - 対象仕様の Security Considerations を一次資料で読んでいること
 
-## `@maronn-openid-connect/core` とは別 package です
+## core とは別 package です
 
 Experimental 機能は `@maronn-openid-connect/experimental` という**別の package** で提供されます。
 experimental と core は、互いに依存しません。
 
 ```text
-packages/cli ────> @maronn-openid-connect/experimental（生成コードの依存）
-@maronn-openid-connect/experimental ──X──> @maronn-openid-connect/core（依存しない）
-@maronn-openid-connect/core ──X──> @maronn-openid-connect/experimental（依存しない）
+生成コード ────> @maronn-openid-connect/experimental（npm から入れる）
+生成コード ────> core/（生成コードの中にある core の写し）
+@maronn-openid-connect/experimental ──X──> core（依存しない）
+core ──X──> @maronn-openid-connect/experimental（依存しない）
 ```
 
 core が experimental に依存することはありません。したがって Experimental 機能を有効にしていない OP の挙動は、この package の存在によって一切変わりません。
 
 experimental も core に依存しません。experimental の機能が使う core の関数は、experimental の中に写しを持っています。
-そのため、core のバージョンを気にせずに experimental を入れられます。
-ただし、生成コードの core を変えても、experimental の中の写しは変わりません。
+そのため、生成コードの `core/` を変えても、experimental の中の写しは変わりません。
 
 機能ごとに subpath export で提供されます。ルート（`@maronn-openid-connect/experimental`）からの再エクスポートはありません。
 
@@ -58,7 +58,7 @@ Experimental 機能は**デフォルトで無効**です。CLI の `--enable` �
 maronn-oidc generate hono --enable token-exchange
 
 # 生成コードが必要とする package を追加する
-pnpm add hono @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add hono @maronn-openid-connect/experimental
 ```
 
 `--enable` を付けずに生成した場合の出力には、Experimental 機能のディレクトリ（`features/<feature-id>/`、Next.js は route group の `(<feature-id>)/` と `_oidc-provider/features/<feature-id>/`）も、標準のエンドポイントに入るその機能のブロックと import も含まれません。同じ CLI のバージョンと同じ指定で再生成しても差分は出ません。

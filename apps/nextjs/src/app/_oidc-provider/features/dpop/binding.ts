@@ -9,7 +9,7 @@
  * レコードの `cnf.jkt` で鍵に束縛した認可コードとリフレッシュトークンは、同じ鍵の DPoP proof を送ったトークンリクエストだけが使える（RFC 9449 §5 / §10）。
  * `dpop_bound_access_tokens` を登録したクライアントは、DPoP proof の無いトークンリクエストでトークンを得られない（RFC 9449 §5.2）。
  */
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../../core';
 import type { RegisteredClient } from '../../config';
 import { decodeBase64Url } from './base64url';
 import { DpopError } from './errors';

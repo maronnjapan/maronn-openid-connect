@@ -1,4 +1,4 @@
-import { hashClientSecret } from '@maronn-openid-connect/core';
+import { hashClientSecret } from './app/_oidc-provider/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDatabase, createProviderStores } from './app/_oidc-provider/db';
 import { createClientResolver } from './app/_oidc-provider/db/kv/clients';

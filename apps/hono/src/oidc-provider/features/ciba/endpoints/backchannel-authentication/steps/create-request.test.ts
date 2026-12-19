@@ -1,4 +1,4 @@
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../../../../../core/index.js';
 import { createInMemoryCibaAuthenticationRequestStore } from '../../../request-store.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingCibaRecord } from '../../../../../../test-support/browser-flows.js';

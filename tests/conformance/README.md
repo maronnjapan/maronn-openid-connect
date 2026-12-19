@@ -6,7 +6,7 @@ OpenID Foundation Conformance Suiteを実行するためのものです。
 ## FAPI 2.0 OP
 
 [生成スクリプト](fapi2/build.sh) が `maronn-oidc generate hono --fapi2` と同じ CLI を呼び、選んだプランで必要な機能を生成します。
-PAR、JARM、署名付き照会の処理は生成した各機能の中にあります。試験用コンテナにマウントするライブラリは Hono と core だけです。
+PAR、JARM、署名付き照会の処理は生成した各機能の中にあります。core は生成したコードの `core/` にあるので、試験用コンテナにマウントするライブラリは Hono だけです。
 [試験用アプリ](fapi2/op.mjs) はその OP の認証画面、同意画面、鍵、登録用 API とメモリーストアを使います。
 nginx が検証した証明書は RFC 9440 の形式で OP に渡されます。
 試験ユーザーと使い捨ての鍵を使うため、外部には公開しないでください。

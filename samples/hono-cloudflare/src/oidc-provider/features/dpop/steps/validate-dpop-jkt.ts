@@ -3,7 +3,7 @@ import {
   AuthorizationErrorCode,
   type AuthorizationRequestParams,
   type ValidatedAuthorizationRequest,
-} from '@maronn-openid-connect/core';
+} from '../../../core/index.js';
 import { step } from '../../../endpoints/step.js';
 import { buildDpopConfirmation, parseDpopJkt } from '../binding.js';
 import { isDpopError } from '../errors.js';

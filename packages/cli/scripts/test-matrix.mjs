@@ -4,9 +4,11 @@
  * The apps under apps/ run with every feature on; the generator removes the
  * features a run leaves out. That a combination still compiles is checked
  * here, and only here: each combination is generated into .matrix/<name>/
- * and one `tsc --noEmit` checks them all, with the workspace packages
+ * and one `tsc --noEmit` checks them all, with experimental and google-login
  * resolved to their dist/ through tsconfig paths (run `pnpm run build` at the
- * repository root first). Nothing compares the generated text.
+ * repository root first). core is not resolved: every combination holds its
+ * copy in core/ (_oidc-provider/core/ for Next.js), so an import of the core
+ * package left in the output fails here. Nothing compares the generated text.
  *
  * Combinations: the default, everything off, each feature alone (with what
  * it requires), every feature on, --db sql / --db kv, custom scopes, for
@@ -134,8 +136,8 @@ for (const framework of FRAMEWORKS) {
 }
 
 const dist = (path) => join(repositoryRoot, 'packages', path);
+// The packages the generated code installs from npm. core is not one of them.
 const workspacePaths = {
-  '@maronn-openid-connect/core': [dist('core/dist/index.d.ts')],
   '@maronn-openid-connect/experimental/*': [dist('experimental/dist/*/index.d.ts')],
   '@maronn-openid-connect/google-login': [dist('google-login/dist/index.d.ts')],
   '@maronn-openid-connect/google-login/sign-in': [dist('google-login/dist/sign-in.d.ts')],

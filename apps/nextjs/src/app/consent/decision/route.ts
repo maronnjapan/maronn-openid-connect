@@ -11,7 +11,7 @@
  * Form Post Response Mode (OAuth 2.0 Form Post Response Mode §2), and a
  * Server Action can only redirect.
  */
-import { buildTransactionPath } from '@maronn-openid-connect/core';
+import { buildTransactionPath } from '../../_oidc-provider/core';
 import { consentSubmissionOf } from '../../_oidc-provider/endpoints/consent/request';
 import { redirectToErrorPage, signingKeysUnavailable } from '../../_oidc-provider/http';
 import { respondToClient } from '../../_oidc-provider/pages/authorization-response';

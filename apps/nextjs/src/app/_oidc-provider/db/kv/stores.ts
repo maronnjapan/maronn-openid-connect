@@ -54,7 +54,7 @@ import {
   type AuthorizationCodeInfo,
   type RefreshTokenInfo,
   type UserClaims,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import {
   type AccessTokenStorage,
   type AuthSessionInfo,

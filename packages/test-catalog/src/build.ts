@@ -34,8 +34,8 @@
  * they were there).
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { git, nodesOf, removeStale, writeHashed, type BuildContext, type BuildExtension } from '@maronn-openid-connect/map-analysis';
+import { join, posix } from 'node:path';
+import { git, nodesOf, removeStale, writeHashed, type AnalysisRoot, type BuildContext, type BuildExtension, type ChangeResult } from '@maronn-openid-connect/map-analysis';
 import { ASPECTS_FILE, readAspects, type AspectTable } from './aspects.js';
 import { endpointCases, type CaseRequests } from './cases.js';
 import { EndpointIndex, readCatalog } from './catalog.js';
@@ -381,6 +381,49 @@ export function readTables(repository: string): Tables {
   return { aspects: readAspects(join(repository, ASPECTS_FILE)), vocabulary: Vocabulary.read(repository), translations: Translations.read(repository) };
 }
 
+/**
+ * The test files a pull request changed: the paths of both sides, the head's
+ * a test file under the roots of the working tree, the base's under the roots
+ * of the fork point (ChangeResult.baseRoots); the test files of the fork point
+ * to read again; and the path each renamed one has in the working tree, by its
+ * path before. The tests of a root that moved (core, from packages/core/src
+ * into apps/hono) are read this way under the place they had, and pair with
+ * the same tests where they moved to (pairBaseIds).
+ */
+export function changedTestFiles(changes: Pick<ChangeResult, 'files' | 'baseRoots'>, roots: readonly AnalysisRoot[], baseFiles: ReadonlySet<string>): { changed: Set<string>; base: TestFile[]; renamedTo: Map<string, string> } {
+  const changed = new Set<string>();
+  const before = new Set<string>();
+  const renamedTo = new Map<string, string>();
+  for (const file of changes.files) {
+    if (file.after !== undefined && testFileOf(roots, file.after) !== undefined) changed.add(file.after);
+    if (file.before === undefined || testFileOf(changes.baseRoots, file.before) === undefined) continue;
+    changed.add(file.before);
+    if (baseFiles.has(file.before)) before.add(file.before);
+    if (file.after !== undefined && file.after !== file.before) renamedTo.set(file.before, file.after);
+  }
+  return { changed, base: testFiles(changes.baseRoots, [...before]), renamedTo };
+}
+
+/**
+ * Give a test read again at the fork point the id of the same test in the
+ * working tree: the one of the same file (the path a renamed file has in the
+ * working tree), path and title, unless an unchanged test or one paired
+ * before took that id. The head may have given it its id among more files
+ * than the base read (two tests of one id are told apart by their files).
+ */
+export function pairBaseIds(base: readonly TestCase[], head: readonly TestCase[], unchanged: readonly TestCase[], renamedTo: ReadonlyMap<string, string>): void {
+  const key = (file: string, test: TestCase) => `${file}\u0000${test.path.join('\u0000')}\u0000${test.title}`;
+  const headIds = new Map(head.map((test) => [key(test.source.file, test), test.id]));
+  const taken = new Set(unchanged.map((test) => test.id));
+  for (const test of base) {
+    const id = headIds.get(key(renamedTo.get(test.source.file) ?? test.source.file, test));
+    if (id !== undefined && !taken.has(id)) {
+      test.id = id;
+      taken.add(id);
+    }
+  }
+}
+
 /** The catalog of the fork point of a pull request: the cards of the unchanged test files as they are, those of the changed ones read again as they were. */
 export function readBaseCatalog(context: BuildContext, head: readonly TestCase[], tables: Tables): TestCase[] {
   const changes = context.changes;
@@ -388,33 +431,28 @@ export function readBaseCatalog(context: BuildContext, head: readonly TestCase[]
   const repository = context.repository;
   const root = repository.repository;
   const forkPoint = changes.forkPoint;
-  const changedTests = new Set<string>();
   const overlay = new Map<string, string | null>();
   const baseFiles = new Set(listFiles(root, forkPoint));
   for (const file of changes.files) {
-    for (const path of [file.before, file.after]) {
-      if (path === undefined) continue;
-      if (testFileOf(repository.roots, path) !== undefined) changedTests.add(path);
-    }
     // The base text of every changed file (a source a describe resolves into, a test), and no file for what only the head has.
     if (file.before !== undefined && baseFiles.has(file.before)) overlay.set(join(root, file.before), git(root, ['show', `${forkPoint}:${file.before}`]));
     if (file.after !== undefined && file.after !== file.before && !baseFiles.has(file.after)) overlay.set(join(root, file.after), null);
   }
-  const unchanged = head.filter((test) => !changedTests.has(test.source.file));
-  const files: TestFile[] = testFiles(repository.roots, [...changedTests].filter((path) => baseFiles.has(path)));
-  if (files.length === 0) return unchanged;
-  const read = (path: string) => git(root, ['show', `${forkPoint}:${path}`]);
-  const base = readCatalog({ repository, data: context.data, files, read, overlay, ...tables });
-  // A test of a changed file that the head has under the same file, path and title is the same test: it keeps the head's id, which the head may have given it among more files than the base read (two tests of one id are told apart by their files).
-  const headIds = new Map(head.map((test) => [`${test.source.file}\u0000${test.path.join('\u0000')}\u0000${test.title}`, test.id]));
-  const taken = new Set(unchanged.map((test) => test.id));
-  for (const test of base.tests) {
-    const id = headIds.get(`${test.source.file}\u0000${test.path.join('\u0000')}\u0000${test.title}`);
-    if (id !== undefined && !taken.has(id)) {
-      test.id = id;
-      taken.add(id);
+  // The tsconfig.json and package.json of a project of the roots of the fork point that the working tree no longer has (packages/core), which its tests are compiled with.
+  for (const project of new Set(changes.baseRoots.map((entry) => entry.project))) {
+    if (existsSync(join(root, project, 'tsconfig.json'))) continue;
+    for (const name of ['tsconfig.json', 'package.json']) {
+      const path = posix.join(project, name);
+      if (!existsSync(join(root, path)) && baseFiles.has(path)) overlay.set(join(root, path), git(root, ['show', `${forkPoint}:${path}`]));
     }
   }
+  const { changed, base: files, renamedTo } = changedTestFiles(changes, repository.roots, baseFiles);
+  const unchanged = head.filter((test) => !changed.has(test.source.file));
+  if (files.length === 0) return unchanged;
+  const read = (path: string) => git(root, ['show', `${forkPoint}:${path}`]);
+  const roots = changes.baseRoots;
+  const base = readCatalog({ repository: roots === repository.roots ? repository : { ...repository, roots: [...roots] }, data: context.data, files, read, overlay, ...tables });
+  pairBaseIds(base.tests, head, unchanged, renamedTo);
   return [...unchanged, ...base.tests];
 }
 

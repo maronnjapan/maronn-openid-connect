@@ -1,7 +1,7 @@
 import {
   type IntrospectionResponse,
   selectSigningKeyByAlg,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import { TOKEN_INTROSPECTION_JWT_MEDIA_TYPE, acceptsIntrospectionJwt } from '../accept';
 import { createIntrospectionResponseJwt } from '../response-jwt';
 import { restrictIntrospectionResponseToCaller } from '../audience';

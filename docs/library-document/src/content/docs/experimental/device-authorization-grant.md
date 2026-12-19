@@ -56,7 +56,7 @@ public client でも利用できます。クライアント認証規則は Token
 
 ```bash
 maronn-oidc generate hono --enable device-authorization-grant
-pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add @maronn-openid-connect/experimental
 ```
 
 `--enable device-authorization-grant` を付けなかった場合、この機能のコードは一切生成されず、インストール案内にも `@maronn-openid-connect/experimental` は現れません。`/device_authorization` は 404、`grant_type=urn:ietf:params:oauth:grant-type:device_code` は従来どおり `unsupported_grant_type` のままです。
@@ -314,7 +314,7 @@ hidden の `csrf_token` は多層防御として維持していますが、単�
 | 症状 | 原因 / 対処 |
 |---|---|
 | `/device_authorization` が 404 | `--enable device-authorization-grant` を付けずに生成しています。再生成してください |
-| `Cannot find module '@maronn-openid-connect/experimental/device-authorization-grant'` | `pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental` を実行してください |
+| `Cannot find module '@maronn-openid-connect/experimental/device-authorization-grant'` | `pnpm add @maronn-openid-connect/experimental` を実行してください |
 | `unauthorized_client` になる | クライアント登録の `grantTypes` に `urn:ietf:params:oauth:grant-type:device_code` を追加してください |
 | `invalid_scope: Missing scope: ...`（`requireOpenIdScope: true` の OP では `invalid_request: Missing required parameter: scope`） | 本 OP は `scope` 必須です。`scope=openid` など、要求するスコープを付けてください |
 | curl で `/device/login` が 403 | cookie jar を使っていません。`POST /device` を `-c jar.txt` で実行し、以降を `-b jar.txt` で送ってください |

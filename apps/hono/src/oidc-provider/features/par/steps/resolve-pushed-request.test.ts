@@ -1,4 +1,4 @@
-import { AuthorizationError } from '@maronn-openid-connect/core';
+import { AuthorizationError } from '../../../core/index.js';
 import { PAR_REQUEST_URI_PREFIX } from '../store-contract.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AuthorizationRequestInput } from '../../../endpoints/authorize/outcome.js';

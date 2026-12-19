@@ -6,7 +6,7 @@
  * 破壊的に変更されることがある。準拠先が IETF draft であり、改版でクレームや
  * 必須性が変わり得る点にも注意すること。
  *
- * `@maronn-openid-connect/core` とは別 package であり、CLI で `--enable id-jag` を
+ * 生成コードの core とは別の package であり、CLI で `--enable id-jag` を
  * 明示したときのみ生成コードから利用される。
  *
  * 1 つの生成 OP に 2 つの役割を追加する:

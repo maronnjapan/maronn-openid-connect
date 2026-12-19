@@ -3,8 +3,9 @@
  * the function catalog.
  *
  * A card describes one function declaration (`function name(...) {...}`,
- * exported or not) of a root: a library package (core, experimental,
- * google-login) or an extracted app source (hono, nextjs). The card carries
+ * exported or not) of a root: a library (core, which sits in the Hono source,
+ * and the packages experimental and google-login) or an extracted app source
+ * (hono, nextjs). The card carries
  * what its JSDoc says — the summary (its first paragraph), the specification
  * sections (`@spec`, or the references the text names), what it throws — and
  * what its body calls: the functions of the catalog it calls by name, in the
@@ -66,12 +67,21 @@ export interface FunctionCatalog {
   functions: Record<string, FunctionCard>;
 }
 
-/** A root the catalog reads: the files of a library package or of an app source. */
+/** A root the catalog reads: the files of a library or of an app source. */
 export interface FunctionRoot {
   /** The name of the root, the first part of every id (core, hono, ...). */
   name: string;
-  /** The package specifier other roots import the root by; absent for an app source. */
+  /** The package specifier other roots import the root by; absent for an app source and for core. */
   specifier?: string;
+  /**
+   * The directory of the root, in a space every root of the catalog shares
+   * (extract.json: relative to the CLI package). With it, a relative import
+   * resolves in the root whose directory holds its target (an app imports
+   * core by a relative path), and a root leaves out the files under the
+   * directory of a root inside it (core, in the Hono source). Without it, the
+   * relative imports of the root resolve among its own files.
+   */
+  directory?: string;
   /** The files of the root (path relative to the root → text), tests left out. */
   files: ReadonlyMap<string, string>;
 }
@@ -246,6 +256,8 @@ interface ParsedFile {
   declarations: Declaration[];
   /** The file re-exports from other modules (`export { x } from`, `export * from`). */
   barrel: boolean;
+  /** The specifiers it re-exports from, in order. */
+  reexports: string[];
 }
 
 /**
@@ -378,6 +390,7 @@ function parseFile(root: string, path: string, source: string): ParsedFile {
     imports: parseImports(source),
     declarations: [],
     barrel: /^export\s+(?:\*|\{[^}]*\})\s*from\s/m.test(source),
+    reexports: [...source.matchAll(/^export\s+(?:type\s+)?(?:\*|\{[^}]*\})\s*from\s*['"]([^'"]+)['"]/gm)].map((match) => match[1] as string),
   };
   const pattern = /^(export\s+)?(async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/gm;
   for (const match of source.matchAll(pattern)) {
@@ -398,8 +411,14 @@ function parseFile(root: string, path: string, source: string): ParsedFile {
 
 /** The module a relative specifier names, among the files of a root; undefined when there is none. */
 function resolveRelative(files: ReadonlyMap<string, ParsedFile>, from: string, specifier: string): ParsedFile | undefined {
-  const base = posix.normalize(posix.join(posix.dirname(from), specifier)).replace(/\.(js|ts|tsx)$/, '');
-  for (const candidate of [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`]) {
+  return moduleAt(files, posix.normalize(posix.join(posix.dirname(from), specifier)));
+}
+
+/** The module at a path of a root (`.` for its directory), with or without an extension, or the index of a directory. */
+function moduleAt(files: ReadonlyMap<string, ParsedFile>, path: string): ParsedFile | undefined {
+  const base = path.replace(/\.(js|ts|tsx)$/, '');
+  const candidates = base === '.' ? ['index.ts', 'index.tsx'] : [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
+  for (const candidate of candidates) {
     const file = files.get(candidate);
     if (file) return file;
   }
@@ -430,15 +449,22 @@ function constructedErrors(file: ParsedFile, start: number, end: number): string
 class Project implements FunctionProject {
   readonly catalog: FunctionCatalog;
   private readonly files = new Map<string, Map<string, ParsedFile>>();
+  /** root → its directory (FunctionRoot.directory), for the roots that have one. */
+  private readonly directories = new Map<string, string>();
   private readonly bySpecifier = new Map<string, string>();
   /** root → exported function name → ids. */
   private readonly exportedByName = new Map<string, Map<string, string[]>>();
 
   constructor(roots: readonly FunctionRoot[]) {
     for (const root of roots) {
+      if (root.directory !== undefined) this.directories.set(root.name, posix.normalize(root.directory));
+    }
+    for (const root of roots) {
       const parsed = new Map<string, ParsedFile>();
       for (const [path, source] of [...root.files].sort(([a], [b]) => compare(a, b))) {
         if (!/\.tsx?$/.test(path)) continue;
+        // A file under the directory of a root inside this one is that root's (core, in the Hono source).
+        if (this.ownerOf(root.name, path)?.root !== root.name) continue;
         parsed.set(path, parseFile(root.name, path, source));
       }
       this.files.set(root.name, parsed);
@@ -556,15 +582,59 @@ class Project implements FunctionProject {
     if (binding === undefined) return undefined;
     const library = this.bySpecifier.get(binding.specifier);
     if (library !== undefined) return this.exportedUnique(library, binding.imported);
-    if (!binding.specifier.startsWith('.')) return undefined;
-    const files = this.files.get(file.root) as Map<string, ParsedFile>;
-    const target = resolveRelative(files, file.path, binding.specifier);
+    const target = this.resolveModule(file, binding.specifier);
     if (target === undefined) return undefined;
     if (target.declarations.some((declaration) => declaration.name === binding.imported && declaration.exported)) {
       return idOf(target.root, target.path, binding.imported);
     }
-    // A barrel (an index.ts) re-exports it from a module of the same root.
-    return target.barrel ? this.exportedUnique(file.root, binding.imported) : undefined;
+    return target.barrel ? this.reexported(target, binding.imported, new Set()) : undefined;
+  }
+
+  /**
+   * The function a barrel (an index.ts) exports under a name: one a module of
+   * another root it re-exports declares (apps/nextjs re-exports the core of
+   * apps/hono), else one of its own root (a barrel of the root's modules).
+   */
+  private reexported(barrel: ParsedFile, name: string, seen: Set<ParsedFile>): string | undefined {
+    seen.add(barrel);
+    for (const specifier of barrel.reexports) {
+      const target = this.resolveModule(barrel, specifier);
+      if (target === undefined || target.root === barrel.root || seen.has(target)) continue;
+      if (target.declarations.some((declaration) => declaration.name === name && declaration.exported)) {
+        return idOf(target.root, target.path, name);
+      }
+      const found = target.barrel ? this.reexported(target, name, seen) : undefined;
+      if (found !== undefined) return found;
+    }
+    return this.exportedUnique(barrel.root, name);
+  }
+
+  /** The module a relative specifier of a file names: in its own root, or in the root whose directory holds it. */
+  private resolveModule(file: ParsedFile, specifier: string): ParsedFile | undefined {
+    if (!specifier.startsWith('.')) return undefined;
+    const directory = this.directories.get(file.root);
+    if (directory === undefined) return resolveRelative(this.files.get(file.root) as Map<string, ParsedFile>, file.path, specifier);
+    const owner = this.ownerAt(posix.normalize(posix.join(directory, posix.dirname(file.path), specifier)));
+    if (owner === undefined) return undefined;
+    const files = this.files.get(owner.root);
+    return files === undefined ? undefined : moduleAt(files, owner.path);
+  }
+
+  /** The root a file of a root belongs to, with its path there: the root inside it whose directory holds it, else the root itself. */
+  private ownerOf(root: string, path: string): { root: string; path: string } | undefined {
+    const directory = this.directories.get(root);
+    return directory === undefined ? { root, path } : this.ownerAt(posix.join(directory, path));
+  }
+
+  /** The root whose directory holds a path of the shared space (the innermost one), with the path under it (`.` for the directory). */
+  private ownerAt(path: string): { root: string; path: string } | undefined {
+    let found: { root: string; path: string; length: number } | undefined;
+    for (const [root, directory] of this.directories) {
+      if (path !== directory && !path.startsWith(`${directory}/`)) continue;
+      if (found !== undefined && found.length >= directory.length) continue;
+      found = { root, path: path === directory ? '.' : path.slice(directory.length + 1), length: directory.length };
+    }
+    return found === undefined ? undefined : { root: found.root, path: found.path };
   }
 
   private exportedUnique(root: string, name: string): string | undefined {

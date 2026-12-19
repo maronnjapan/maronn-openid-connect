@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    // packages/core と同じ Edge Runtime 環境（Web標準APIのみ）でテストする。
+    // core のテスト（apps/hono/src/oidc-provider/core）と同じ Edge Runtime の環境でテストする。
     // Experimental 機能も Portability の方針（どこでも動く）から外れないことを保証する。
     environment: 'edge-runtime',
     globals: false,

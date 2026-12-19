@@ -54,7 +54,7 @@ focus: [used, revoke, reject]
 
 core の `validateAuthorizationCodeUnused()` は、使用済みのときだけ働きます。
 
-```ts title="packages/core/src/authorization-code-grant.ts"
+```ts title="apps/hono/src/oidc-provider/core/authorization-code-grant.ts"
 export async function validateAuthorizationCodeUnused(
   authorizationCode: Pick<AuthorizationCodeInfo, 'used' | 'grantId'>,
   authCodeResolver: Pick<AuthorizationCodeResolver, 'revokeTokensByGrantId'>,
@@ -90,7 +90,7 @@ export async function validateAuthorizationCodeUnused(
 
 `revokeTokensByGrantId()` は、リゾルバのインターフェースで任意（`?`）になっています。
 
-```ts title="packages/core/src/token-request.ts（AuthorizationCodeResolver の抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/token-request.ts（AuthorizationCodeResolver の抜粋）"
   /**
    * グラント ID が同じトークンをすべて失効させる。
    *
@@ -132,3 +132,4 @@ CLI が生成する OP のリゾルバは、このメソッドを実装してい
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、対応の「実装の計画」の項目 2 から 4 と、いまのコードから、このページを書き起こした。実装は台帳より前からあり、変えていない。
 - 根拠に原文を示すようにした PR #307 で、失効と拒否のコードの下に、それが実装する RFC 6749 §4.1.2 の文を引き、検討事項の言い換えをその引用に寄せた。実装は変えていない。
 - PR #313 で、文章の書き方の規則（`skills/japanese-writing`）に合わせて、「失効と拒否を行う」を「トークンを失効させてから拒否する」のように言い換えた。実装と引用は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

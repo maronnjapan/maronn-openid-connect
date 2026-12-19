@@ -8,7 +8,7 @@
  * of a step passes it those dependencies and the values of the request
  * directly.
  */
-import type { SigningKey } from '@maronn-openid-connect/core';
+import type { SigningKey } from '../app/_oidc-provider/core';
 import { createProviderDependencies, loadSigningKeys, type OidcProviderOptions } from '../app/_oidc-provider/app';
 import { createClientKeyResolver, createClientResolver } from '../app/_oidc-provider/db/memory/clients';
 import { createEmptyDatabase, type MemoryDatabase } from '../app/_oidc-provider/db/memory/database';

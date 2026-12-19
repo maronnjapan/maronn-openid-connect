@@ -1,4 +1,4 @@
-import type { AuthTransaction, AuthorizationCodeData } from '@maronn-openid-connect/core';
+import type { AuthTransaction, AuthorizationCodeData } from '../../../core/index.js';
 import type { AuthSessionInfo } from '../../../store.js';
 import { step } from '../../step.js';
 import type { ProviderDependencies } from '../../../dependencies.js';

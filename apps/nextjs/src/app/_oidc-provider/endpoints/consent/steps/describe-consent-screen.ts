@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../../core';
 import { resolveClientDisplay } from '../../../client-display';
 import { resolveGrantableScopes } from '../../../scopes';
 import type { ConsentScreen } from '../screen';

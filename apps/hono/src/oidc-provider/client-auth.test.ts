@@ -1,4 +1,4 @@
-import { TokenError, signJwt, type Jwk, type SigningKey, type TokenClientInfo } from '@maronn-openid-connect/core';
+import { TokenError, signJwt, type Jwk, type SigningKey, type TokenClientInfo } from './core/index.js';
 import { describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, providerDependencies } from '../test-support/context.js';
 import { signRs256Jwt } from '../test-support/feature-endpoints.js';

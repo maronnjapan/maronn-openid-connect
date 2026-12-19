@@ -1,4 +1,4 @@
-import { getJwaAlgorithm } from '@maronn-openid-connect/core';
+import { getJwaAlgorithm } from '../../../core';
 import type { ProviderDependencies } from '../../../dependencies';
 import { step } from '../../step';
 

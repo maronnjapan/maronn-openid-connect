@@ -8,7 +8,7 @@ specs:
   - FAPI 2.0 Security Profile §5.4.1
 focus: [ registration, auth ]
 tests:
-  - "packages/core/src/crypto-utils.test.ts › PS256 verification › should accept only explicit PS256 keys and the SHA-256 salt length"
+  - "apps/hono/src/oidc-provider/core/crypto-utils.test.ts › PS256 verification › should accept only explicit PS256 keys and the SHA-256 salt length"
   - "apps/hono/src/oidc-provider/features/dpop/proof.test.ts › verifyDpopRequestProof › should give the JWK Thumbprint of the key that signed a PS256 proof"
 ---
 
@@ -53,3 +53,4 @@ PS256 の指定を外した鍵やソルト長の異なる署名では失敗し�
 ## 経緯
 
 - [PR #314](https://github.com/maronnjapan/maronn-openid-connect/pull/314) で、既存の OP の処理とテストに沿ってこのケースを記録しました。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

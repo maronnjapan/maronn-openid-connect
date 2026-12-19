@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../../core/index.js';
 import { buildClearedTransactionCookie } from '../../../cookies.js';
 import { sessionResponseExtrasOf } from '../../../session-response.js';
 import type { AuthSessionInfo } from '../../../store.js';

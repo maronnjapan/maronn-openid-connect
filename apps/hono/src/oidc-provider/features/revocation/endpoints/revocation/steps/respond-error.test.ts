@@ -1,4 +1,4 @@
-import { RevocationError, RevocationErrorCode, TokenError, TokenErrorCode } from '@maronn-openid-connect/core';
+import { RevocationError, RevocationErrorCode, TokenError, TokenErrorCode } from '../../../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { RevocationEndpointError } from '../response.js';
 import { respondRevocationError } from './respond-error.js';

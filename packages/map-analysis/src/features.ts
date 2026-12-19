@@ -10,7 +10,7 @@ export function featureOfPath(path: string, features: readonly { id: string }[])
   const normalized = path.replaceAll('\\', '/');
   const id = /(?:^|\/)features\/([^/]+)\//.exec(normalized)?.[1]
     ?? /(?:^|\/)app\/\(([^/]+)\)\//.exec(normalized)?.[1]
-    ?? /(?:^|\/)packages\/(?:core|experimental)\/src\/([^/]+)\//.exec(normalized)?.[1]
+    ?? /(?:^|\/)packages\/experimental\/src\/([^/]+)\//.exec(normalized)?.[1]
     ?? (/(?:^|\/)packages\/google-login\/src\//.test(normalized) ? 'google-login' : undefined);
   return features.find((feature) => feature.id === id)?.id;
 }

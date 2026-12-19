@@ -1,4 +1,4 @@
-import { hashClientSecret, type Jwk, type TokenClientResolver } from '@maronn-openid-connect/core';
+import { hashClientSecret, type Jwk, type TokenClientResolver } from '../../core/index.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createSqliteDatabase } from '../../../test-support/databases.js';
 import { certificateJwk, RFC9440_CERTIFICATE } from '../../../test-support/mtls.js';

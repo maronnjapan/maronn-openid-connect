@@ -59,7 +59,7 @@ grant_type=urn:ietf:params:oauth:grant-type:token-exchange
 
 ```bash
 maronn-oidc generate hono --enable token-exchange
-pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
+pnpm add @maronn-openid-connect/experimental
 ```
 
 `--enable token-exchange` を付けなかった場合、Token Exchange に関するコードは一切生成されず、インストール案内にも `@maronn-openid-connect/experimental` は現れません。`features/token-exchange/` は出力されず、トークンエンドポイントのパイプラインからも交換のブロックと import が消えます。
@@ -204,7 +204,7 @@ grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange
 
 ## API 利用例
 
-生成コードを使わず core / experimental を直接組み込む場合は、合成関数かステップ関数を呼び出します。トークンの**発行と保存はこのモジュールでは行いません**。RFC 8693 固有の検証と、発行する内容を求める処理だけを担当し、発行は core の既存部品と組み合わせます。
+生成コードのパイプラインを使わず、生成物の `core/` と experimental を直接組み込む場合は、合成関数かステップ関数を呼び出します。トークンの**発行と保存はこのモジュールでは行いません**。RFC 8693 固有の検証と、発行する内容を求める処理だけを担当し、発行は core の既存部品と組み合わせます。次の例は、生成先を `./oidc-provider` としています。
 
 ```typescript
 import {
@@ -212,7 +212,7 @@ import {
   processTokenExchangeRequest,
   buildTokenExchangeResponse,
 } from '@maronn-openid-connect/experimental/token-exchange';
-import { buildAccessTokenAudience, buildAccessTokenPayload } from '@maronn-openid-connect/core';
+import { buildAccessTokenAudience, buildAccessTokenPayload } from './oidc-provider/core/index.js';
 
 // 1. 検証し、発行素材を求める
 const grant = await processTokenExchangeRequest({
@@ -319,7 +319,7 @@ delegation で発行したトークンをストアへ保存するときは、met
 | 症状 | 原因 / 対処 |
 |---|---|
 | `unsupported_grant_type` が返る | `--enable token-exchange` を付けずに生成しています。再生成してください（discovery の `grant_types_supported` で確認できます） |
-| `Cannot find module '@maronn-openid-connect/experimental/token-exchange'` | `pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental` を実行してください |
+| `Cannot find module '@maronn-openid-connect/experimental/token-exchange'` | `pnpm add @maronn-openid-connect/experimental` を実行してください |
 | `unauthorized_client: The client is not authorized to use the token-exchange grant type` | クライアントの `grantTypes` に交換 URN が入っていません。`registerClient()` に渡すクライアント（または実際のクライアント登録元）に追加してください |
 | `unauthorized_client: Public clients are not allowed...` | public client からの交換は仕様上の設計判断で拒否しています。confidential client を使ってください |
 | `invalid_target` が返る | `tokenExchangeConfig.allowedTargets` に対象が入っていません。既定は空です |

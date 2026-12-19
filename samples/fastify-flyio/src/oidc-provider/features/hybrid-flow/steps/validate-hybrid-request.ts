@@ -4,7 +4,7 @@ import {
   validateHybridResponseMode,
   type AuthorizationRequestParams,
   type ValidatedAuthorizationRequest,
-} from '@maronn-openid-connect/core';
+} from '../../../core/index.js';
 import type { AuthorizationResponseMode } from '../../../endpoints/authorize/response-mode.js';
 import { step } from '../../../endpoints/step.js';
 

@@ -1,5 +1,5 @@
 import { isHttpsCallback } from '../redirect.js';
-import { AuthorizationError, type AuthorizationErrorCode } from '@maronn-openid-connect/core';
+import { AuthorizationError, type AuthorizationErrorCode } from '../../../core/index.js';
 import {
   PushedRequestUriError,
   assertPushedRequestUsed,

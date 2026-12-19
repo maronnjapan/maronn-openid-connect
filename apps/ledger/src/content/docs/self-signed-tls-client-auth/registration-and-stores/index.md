@@ -36,7 +36,7 @@ prs: [305]
 
 core の `Jwk` に、証明書のチェーンを入れるメンバー `x5c` を足しました。
 
-```ts title="packages/core/src/jwks.ts（抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/jwks.ts（抜粋）"
 export interface Jwk {
   kty: string;
   use: string;
@@ -60,7 +60,7 @@ export interface Jwk {
 JWK を受け取る 2 つの正規化は、理解するメンバーだけを選んで新しいオブジェクトを作るので、これまでは `x5c` を必ず落としていました。
 `x5c` の形を確かめる関数を core に置き、どちらの正規化も、形が正しければ残すようにしました。
 
-```ts title="packages/core/src/client-jwks-uri.ts（抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/client-jwks-uri.ts（抜粋）"
 /** `x5c` の要素の形: 証明書の DER の base64（RFC 7517 §4.7。base64url ではない）。 */
 const BASE64_CERTIFICATE = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -79,7 +79,7 @@ export function readJwkCertificateChain(value: unknown): string[] | undefined {
 
 `jwks_uri` から取得した JWK の正規化（`parseClientJwkSet()` が呼ぶ `toSigningJwk()`）は、次のように `x5c` を足します。
 
-```ts title="packages/core/src/client-jwks-uri.ts（toSigningJwk の抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/client-jwks-uri.ts（toSigningJwk の抜粋）"
   const x5c = readJwkCertificateChain(entry['x5c']);
   const common = kid === undefined ? {} : { kid };
 
@@ -272,3 +272,4 @@ Next.js には、同じ設定、スキーマ、保存先の関数、機能の定
 
 - PR #305 で、core の `Jwk` に `x5c` を足し、`jwks_uri` と動的クライアント登録の JWK の正規化が `x5c` を残すようにした。鍵の用途の既定、SQL のスキーマ、KV のレコードの型、ディスカバリを変えた。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 5、7、8 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

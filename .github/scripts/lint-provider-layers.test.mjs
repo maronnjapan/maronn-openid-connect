@@ -83,6 +83,13 @@ describe('the layer of a file', () => {
       ['mapper', 'shared', 'shared'],
     );
   });
+
+  it('puts core in a layer of its own in both trees, which no rule pairs', () => {
+    assert.deepEqual(
+      [honoLayerOf('core/client-auth.ts'), honoLayerOf('core/index.ts'), nextjsLayerOf('_oidc-provider/core/index.ts'), honoLayerOf('core-request.ts')],
+      ['core', 'core', 'core', 'shared'],
+    );
+  });
 });
 
 describe('the framework modules', () => {
@@ -191,7 +198,7 @@ export function handle(c: any, request: Request): Response { throw new Error('x'
         `${HONO}/endpoints/token/steps/fixture.test.ts`,
         `${NEXTJS}/token/route.ts`,
         `${NEXTJS}/_oidc-provider/provider.ts`,
-        'packages/core/src/fixture.ts',
+        'packages/experimental/src/fixture.ts',
       ].map((edge) => findings(edge, source)),
       [[], [], [], [], [], []],
     );
@@ -389,6 +396,19 @@ describe('the two trees', () => {
       [
         ['parse-request', 'verify'],
         "import a from './a';\nimport b from \"../b\";\nimport c from 'pkg/c.js';\nconst d = 'e.js';\n",
+      ],
+    );
+  });
+
+  it('reads the index of a directory the Hono tree imports as the directory the Next.js tree imports', () => {
+    assert.deepEqual(
+      [
+        normalizeImportExtensions("import { a } from '../../core/index.js';\nimport { b } from './features/indexes.js';\n"),
+        normalizeImportExtensions("import { a } from '../../core';\nimport { b } from './features/indexes';\n"),
+      ],
+      [
+        "import { a } from '../../core';\nimport { b } from './features/indexes';\n",
+        "import { a } from '../../core';\nimport { b } from './features/indexes';\n",
       ],
     );
   });

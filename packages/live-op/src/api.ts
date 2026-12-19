@@ -75,7 +75,7 @@ export interface TraceEvents {
  */
 export interface ProbeTable {
   hash: string;
-  /** Repository paths (`packages/core/src/token.ts`). */
+  /** Repository paths (`apps/hono/src/oidc-provider/core/token-request.ts`). */
   files: string[];
   types: string[];
   names: string[];

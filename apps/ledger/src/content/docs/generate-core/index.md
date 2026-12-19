@@ -4,7 +4,7 @@ description: "@maronn-openid-connect/core を npm で公開するのをやめ、
 status: agreed
 started: 2026-12-19
 agreed: { on: 2026-12-19, how: individual, where: chat, timing: before }
-prs: [327]
+prs: [327, 328]
 ---
 
 ## このページを読む目的
@@ -106,3 +106,4 @@ PR 3 と PR 4 は、同じ Version Packages PR でリリースします。
 ## 経緯
 
 - PR #327 で、この対応の記録を足し、core の型の取り方を直して、core の import を検査する lint を足しました。
+- PR #328 で、experimental と google-login が core を使わない形にしました。関数ごとの意図は `apps/map/changes/experimental-without-core.md` にあります。

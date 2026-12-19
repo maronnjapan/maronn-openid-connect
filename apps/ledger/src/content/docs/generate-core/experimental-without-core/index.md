@@ -3,6 +3,7 @@ title: "experimental と google-login が core を使わないようにする"
 description: experimental が core から使う関数とクラス 13 個と型 10 個を、JSDoc とテストごと internal/ に写し、google-login は nonce の乱数を node:crypto で作る。どちらも core への依存を消し、core を import しないことを lint とリリースの検査で確かめる。
 status: implemented
 focus: [ experimental, googleLogin ]
+prs: [328]
 ---
 
 ## このページを読む目的
@@ -338,4 +339,5 @@ core と同じく export しない関数で、`resolveJwkSigningAlg()` と `impo
 
 ## 経緯
 
-- PR 1 で、この方針を計画として書きました。
+- PR #327 で、この方針を計画として書きました。
+- PR #328 で、experimental が使う core の関数と型を `internal/` に写し、google-login の nonce を `node:crypto` で作り、2 つが core に依存しないことを lint とリリースの検査で確かめるようにしました。地図の解析も、名前が同じ関数の失敗を区別するように直しました。関数ごとの意図は `apps/map/changes/experimental-without-core.md` にあります。

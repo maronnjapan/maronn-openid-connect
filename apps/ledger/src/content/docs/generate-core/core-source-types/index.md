@@ -3,6 +3,7 @@ title: "core のソースを、写しても型検査が通る形にする"
 description: core の crypto-utils.ts と signing-key.ts の型を node:crypto からグローバルの型に替え、core の型検査を DOM の型だけで行い、core が自分のファイルだけを相対パスで import することを lint で検査する。
 status: implemented
 focus: [ source ]
+prs: [327]
 ---
 
 ## このページを読む目的
@@ -183,4 +184,4 @@ lint のテスト（`lint-core-imports.test.mjs`）は `pnpm run test:supply-cha
 
 ## 経緯
 
-- PR 1 で、型を替え、core と experimental の tsconfig を直し、lint を足しました。
+- PR #327 で、型を替え、core と experimental の tsconfig を直し、lint を足し、地図の変更メモを書きました。

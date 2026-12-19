@@ -68,4 +68,4 @@ README、`packages/*/README.md`、`docs/library-document` から、core を npm 
 
 ## 経緯
 
-- PR 1 で、この方針を計画として書きました。
+- PR #327 で、この方針を計画として書きました。

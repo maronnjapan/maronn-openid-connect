@@ -29,14 +29,19 @@ Experimental 機能は「自分の要件がこの仕様で実現できるか」�
 ## `@maronn-openid-connect/core` とは別 package です
 
 Experimental 機能は `@maronn-openid-connect/experimental` という**別の package** で提供されます。
+experimental と core は、互いに依存しません。
 
 ```text
 packages/cli ────> @maronn-openid-connect/experimental（生成コードの依存）
-@maronn-openid-connect/experimental ────> @maronn-openid-connect/core
+@maronn-openid-connect/experimental ──X──> @maronn-openid-connect/core（依存しない）
 @maronn-openid-connect/core ──X──> @maronn-openid-connect/experimental（依存しない）
 ```
 
 core が experimental に依存することはありません。したがって Experimental 機能を有効にしていない OP の挙動は、この package の存在によって一切変わりません。
+
+experimental も core に依存しません。experimental の機能が使う core の関数は、experimental の中に写しを持っています。
+そのため、core のバージョンを気にせずに experimental を入れられます。
+ただし、生成コードの core を変えても、experimental の中の写しは変わりません。
 
 機能ごとに subpath export で提供されます。ルート（`@maronn-openid-connect/experimental`）からの再エクスポートはありません。
 
@@ -87,4 +92,4 @@ Experimental 機能の不具合・仕様解釈の誤り・API への要望は、
 - 期待した挙動と実際の挙動（可能なら HTTP のリクエスト / レスポンス）
 - 根拠にした一次資料のセクション番号
 
-API への要望は特に歓迎します。Experimental はフィードバックを受けて形を固めるための段階であり、寄せられた要望が安定版（core への昇格）の設計を決めます。
+API への要望は特に歓迎します。Experimental はフィードバックを受けて形を固めるための段階であり、寄せられた要望が安定版（CLI が生成する機能への昇格）の設計を決めます。

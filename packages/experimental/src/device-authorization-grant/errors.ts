@@ -6,7 +6,7 @@
  * エラー型。RFC 8628 §3.5 が RFC 6749 のエラーレジストリへ追加登録した 4 値と、
  * デバイス認可エンドポイントが使う RFC 6749 §5.2 の既存値のみを扱う。
  */
-import { sanitizeErrorDescription } from '@maronn-openid-connect/core';
+import { sanitizeErrorDescription } from '../internal/index.js';
 
 /**
  * デバイス認可グラントのエラーコード。

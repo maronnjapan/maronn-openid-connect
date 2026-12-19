@@ -66,3 +66,50 @@ describe('the imports of core', () => {
     }), []);
   });
 });
+
+describe('the packages that do not use core', () => {
+  it('accepts imports of their own files, of packages and of Node modules', () => {
+    assert.deepEqual(findings({
+      'packages/experimental/src/id-jag/issue-id-jag.ts': "import { validateIdTokenHint } from '../internal/index.js';\nimport type { Jwk } from '../internal/jwks.js';\n",
+      'packages/experimental/src/internal/index.ts': "export * from './id-token.js';\n",
+      'packages/experimental/src/internal/crypto-utils.test.ts': "import { describe } from 'vitest';\n",
+      'packages/google-login/src/nonce.ts': "import { randomBytes } from 'node:crypto';\nimport { OAuth2Client } from 'google-auth-library';\n",
+    }), []);
+  });
+
+  it('rejects the package of core, a subpath of it and a path into packages/core, in every form of import', () => {
+    const result = findings({
+      'packages/experimental/src/a.ts': [
+        "import { generateRandomString } from '@maronn-openid-connect/core';",
+        "import type { Jwk } from '@maronn-openid-connect/core';",
+        "export { sign } from '@maronn-openid-connect/core/jwt';",
+        "import { verify } from '../../core/src/crypto-utils.js';",
+        "const lazy = await import('@maronn-openid-connect/core');",
+        "type Key = import('../../core/src/jwks.js').Jwk;",
+        "const core = require('@maronn-openid-connect/core');",
+        '',
+      ].join('\n'),
+    });
+    assert.deepEqual(result.map(({ path, line, rule }) => ({ path, line, rule })), [1, 2, 3, 4, 5, 6, 7].map((line) => ({
+      path: 'packages/experimental/src/a.ts',
+      line,
+      rule: 'core-dependency',
+    })));
+  });
+
+  it('checks the tests and the test fixtures as well, since they are not given core either', () => {
+    assert.deepEqual(findings({
+      'packages/experimental/src/id-jag/issue-id-jag.test.ts': "import { generateIdToken } from '@maronn-openid-connect/core';\n",
+      'packages/google-login/src/test-helpers.ts': "import { generateRandomString } from '@maronn-openid-connect/core';\n",
+    }), [
+      { path: 'packages/experimental/src/id-jag/issue-id-jag.test.ts', line: 1, rule: 'core-dependency' },
+      { path: 'packages/google-login/src/test-helpers.ts', line: 1, rule: 'core-dependency' },
+    ]);
+  });
+
+  it('does not treat a package whose name only starts with the name of core as core', () => {
+    assert.deepEqual(findings({
+      'packages/experimental/src/a.ts': "import { x } from '@maronn-openid-connect/core-extra';\nimport { y } from '../../corelike/src/y.js';\n",
+    }), []);
+  });
+});

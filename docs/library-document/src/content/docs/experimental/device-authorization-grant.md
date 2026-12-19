@@ -61,7 +61,7 @@ pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
 
 `--enable device-authorization-grant` を付けなかった場合、この機能のコードは一切生成されず、インストール案内にも `@maronn-openid-connect/experimental` は現れません。`/device_authorization` は 404、`grant_type=urn:ietf:params:oauth:grant-type:device_code` は従来どおり `unsupported_grant_type` のままです。
 
-`@maronn-openid-connect/core` は `@maronn-openid-connect/experimental` の peerDependency です。experimental は core のエラークラスを `instanceof` で判定するため、アプリ内の core インスタンスが 1 つでないと判定が静かに失敗します。experimental は core より速く更新されるので、**バージョン番号が揃っていない状態は正常です**。
+`@maronn-openid-connect/experimental` は core に依存しません（peerDependency でもありません）。core は生成コードが使うので、一緒に追加します。experimental は core より速く更新されるので、**バージョン番号が揃っていない状態は正常です**。
 
 ## 生成されるもの
 

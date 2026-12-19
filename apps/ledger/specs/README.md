@@ -16,6 +16,7 @@ Markdown 版の写し（`.md`）は見出しに節の番号を持たないので
 | `rfc7523.txt` | RFC 7523 JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants | https://www.rfc-editor.org/rfc/rfc7523.txt |
 | `rfc7591.txt` | RFC 7591 OAuth 2.0 Dynamic Client Registration Protocol | https://www.rfc-editor.org/rfc/rfc7591.txt |
 | `rfc8414.txt` | RFC 8414 OAuth 2.0 Authorization Server Metadata | https://www.rfc-editor.org/rfc/rfc8414.txt |
+| `rfc8693.txt` | RFC 8693 OAuth 2.0 Token Exchange | https://www.rfc-editor.org/rfc/rfc8693.txt |
 | `rfc8705.txt` | RFC 8705 OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens | https://www.rfc-editor.org/rfc/rfc8705.txt |
 | `rfc9440.txt` | RFC 9440 Client-Cert HTTP Header Field | https://www.rfc-editor.org/rfc/rfc9440.txt |
 | `rfc9449.txt` | RFC 9449 OAuth 2.0 Demonstrating Proof of Possession (DPoP) | https://www.rfc-editor.org/rfc/rfc9449.txt |

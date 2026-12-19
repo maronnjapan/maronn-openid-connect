@@ -26,7 +26,7 @@ import {
   type Jwk,
   type JwkSet,
   type TokenClientInfo,
-} from '@maronn-openid-connect/core';
+} from '../internal/index.js';
 import {
   ASSERTION_UNTRUSTED_DESCRIPTION,
   IdJagError,
@@ -118,7 +118,7 @@ export interface IdJagRedemptionGrant {
 /**
  * redemption で発行したアクセストークンの store metadata。
  *
- * core の {@link AccessTokenInfo} に `act` を加えた構造的拡張。act 付き ID-JAG から
+ * core の `AccessTokenInfo` と同じ形の {@link AccessTokenInfo} に `act` を加えた構造的拡張。act 付き ID-JAG から
  * 発行したトークンをこの形で保存すると、introspection や後続処理が actor の記録を
  * 参照できる（core は無変更のまま。token-exchange 機能の同名パターンと同型）。
  */

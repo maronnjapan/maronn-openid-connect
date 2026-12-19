@@ -33,39 +33,37 @@ import { TOKEN_EXCHANGE_GRANT_TYPE } from '@maronn-openid-connect/experimental/t
 PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA、RP-Initiated Logout、Back-Channel Logout、Front-Channel Logout、Session Management は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。
 旧版の `@maronn-openid-connect/experimental` で提供していた `/par`、`/jarm`、`/jwt-introspection-response`、`/dynamic-client-registration`、`/ciba`、`/rp-initiated-logout` の公開を終了しました。旧版の生成物や直接の import がある場合は、移行が済むまで使用中のバージョンを固定してください。新しい CLI で同じ機能を別のディレクトリに生成し、設定と独自の変更を移してから切り替えてください。
 
-## core とのバージョン関係
+## core との関係
 
-`@maronn-openid-connect/core` はこの package の **peerDependency** です（`dependencies` ではありません）。
+この package は core に依存しません。`dependencies` にも `peerDependencies` にも core を書いていないので、core のバージョンを気にせずに入れられます。
 
-experimental は core のエラークラス（`AuthorizationError` / `TokenError`）を `instanceof` で判定し、resolver / store を生成コードと受け渡しします。そのためアプリ全体で core のインスタンスが 1 つである必要があります。core を `dependencies` として同梱すると、生成コードが読み込む core と experimental が読み込む core が別インスタンスになり、`instanceof` 判定が静かに false になって、本来 `invalid_request` を返すべき場面が 500 になります。peerDependency にしておくと利用者のアプリが持つ core がそのまま使われるため、この事故が起きません。
+experimental の機能が使う core の関数とクラスは、写しを `src/internal/` に持っています。写しは `package.json` の `exports` に載せていないので、import できません。写した元の core のファイルは、写しの各ファイルの先頭に書いてあります。
 
-**バージョン番号は揃っている必要はありません。** experimental は core より速く publish されるため、`core 0.1.0` + `experimental 0.5.0` のような組み合わせが正常な状態です。互換性の条件は peer range（`>=0.1.0 <1.0.0`）の下限を満たしていることだけで、experimental が新しい core の API を必要とし始めたときにこの下限が上がります。下限を満たしていない場合は npm ならインストールが `ERESOLVE` で失敗し、pnpm なら `✕ unmet peer @maronn-openid-connect/core` が警告されます。
+写しを持つので、experimental を使うアプリには、同じ検証のコードが 2 つ入ります。生成コードが使う core と、experimental の中の写しです。生成コードの core を変えても、experimental の中の写しは変わりません。たとえば、リフレッシュトークンの検証を変えても、ID-JAG がリフレッシュトークンを `subject_token` として受け取るときの検証は元のままです。
 
-> **`@maronn-openid-connect/experimental@0.0.1` は `@maronn-openid-connect/core@0.0.1` と組み合わせて使えません。**
-> 0.0.1 は core のステップ関数（`extractClientCredentials` など）を import しているのに、
-> それらを export する core がまだ publish されていない状態で公開されました。この組み合わせでは
-> バンドル時に esbuild が `No matching export ... for import "extractClientCredentials"` で落ちます。
-> peer range の下限を `>=0.1.0` へ上げて組み合わせられないようにしてあるので、両方を最新へ更新してください。
+experimental が生成コードへ投げるエラーは、experimental 自身のクラス（`IdJagError`、`TokenExchangeError`、`DeviceAuthorizationError`、`DeviceVerificationError`、`WagDraft02Error`）です。写しの `TokenError` と `IdTokenHintError` は、experimental の中で捕まえて、自身のエラーに替えます。そのため、生成コードの core と experimental の写しのクラスが別でも、生成コードのエラーの判定は変わりません。
 
-> リポジトリ側では、core を minor / major で上げるときに experimental も同時にリリースすること、および peer range の下限が「次に publish される core」以上であることを CI で強制しています（`.github/scripts/verify-release-contract.mjs`）。詳細は [RELEASE.md](../../RELEASE.md) の「バージョニング方針」を参照してください。
+ID-JAG の発行に渡したリゾルバ（`refreshTokenResolver`、`authenticationSessionResolver`）が core の `TokenError` を投げたときも、`name` が `'TokenError'` なので、写しの `TokenError` と同じく `invalid_request` に替えます。
+
+> リポジトリ側では、experimental と google-login のファイルが core を import しないこと、`package.json` に core を書かないことを CI で検査しています（`.github/scripts/lint-core-imports.mjs`、`.github/scripts/verify-release-contract.mjs`）。core の関数を直したときは、experimental の写しも直すかを確かめます。詳細は [RELEASE.md](../../RELEASE.md) の「experimental と google-login は core に依存しない」を参照してください。
 
 ## 依存方向
 
 ```text
 packages/cli ────> @maronn-openid-connect/experimental（生成コードの依存として明示）
-@maronn-openid-connect/experimental ────> @maronn-openid-connect/core（許可）
+@maronn-openid-connect/experimental ──X──> @maronn-openid-connect/core（禁止。使う関数は src/internal/ に写す）
 packages/core ──X──> packages/experimental（禁止）
 ```
 
 ## 昇格条件
 
-Experimental 機能が core へ昇格する目安は次のとおりです。
+Experimental 機能を正式な機能へ昇格する目安は次のとおりです。
 
 1. 生成 OP の conformance テストが 2 サイクル以上安定していること
 2. resolver / store 契約への変更要望が収束していること
 3. その仕様がリポジトリのロードマップ（例: FAPI 2.0 対応）で必須になったこと
 
-昇格するとその機能は `@maronn-openid-connect/core` へ移り、この package からは削除されます。
+昇格すると、その機能の実装は CLI が生成するコードの `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）へ移り、この package からは削除されます。
 
 ## 利用者ドキュメント
 

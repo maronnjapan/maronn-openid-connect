@@ -21,8 +21,6 @@
  * 被害者のログイン画面に埋まった nonce を知る必要がある。これは core の CSRF トークン
  * （ログインフォームに埋まる）と同じ露出範囲である。
  */
-import { generateRandomString } from '@maronn-openid-connect/core';
-
 import { GoogleLoginError, GoogleLoginErrorCode } from './errors.js';
 
 /** ストアキーのプレフィックス。core の `auth_txn:` と同じ発想で、他の記録と衝突させない。 */
@@ -30,6 +28,22 @@ const STORE_KEY_PREFIX = 'google_login_nonce:';
 
 /** nonce のバイト長。base64url で 43 文字になる。 */
 const NONCE_BYTE_LENGTH = 32;
+
+/**
+ * nonce を作る。
+ *
+ * Web Crypto API の `crypto.getRandomValues()`（暗号論的に安全な乱数生成器）で {@link NONCE_BYTE_LENGTH} バイトの乱数を作り、`btoa()` で base64url に符号化して返す。
+ * どちらも Web 標準の API なので、Node.js が無い実行環境でも動く。
+ * google-login は core を import しないので、core の `generateRandomString()` と同じ形の値を、ここで作る。
+ *
+ * @returns base64url で 43 文字の nonce
+ */
+function generateNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(NONCE_BYTE_LENGTH));
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 
 /** nonce に対応するログイン試行の記録。 */
 export interface GoogleLoginNonceRecord {
@@ -86,7 +100,7 @@ export interface IssueGoogleLoginNonceOptions {
  */
 export async function issueGoogleLoginNonce(options: IssueGoogleLoginNonceOptions): Promise<string> {
   const now = (options.now ?? new Date()).getTime();
-  const nonce = generateRandomString(NONCE_BYTE_LENGTH);
+  const nonce = generateNonce();
   const remainingTtlMs = options.expiresAt - now;
   const ttlSeconds = Math.max(1, Math.ceil(remainingTtlMs / 1000));
 

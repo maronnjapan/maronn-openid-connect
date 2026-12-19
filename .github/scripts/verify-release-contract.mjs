@@ -1,16 +1,13 @@
 /**
- * リリース時の「core と、core を peer 参照するパッケージの組み合わせ」契約を検証する。
+ * リリースの決まりを検証する。
  *
- * @maronn-openid-connect/experimental と @maronn-openid-connect/google-login は core を
- * peerDependencies で参照し、range は 0.x 系の間広く取っている（理由は RELEASE.md
- * 「バージョニング方針」）。range が広いぶん、core だけが先に進むと「公開済みの古い
- * 拡張パッケージが、まだ組み合わせて試していない新しい core をそのまま受け入れる」
- * 状態になる。そこで core の minor / major リリース時は、core を peer 参照する
- * パッケージも同時にリリースすることを CI で強制する。
- *
- * あわせて、release.yml の changesets/action が @changesets/cli と組む major であることも検査する
- * （{@link assertChangesetsActionMatchesCli}）。組み合わせが外れると publish は成功したまま、
- * タグ・GitHub Release・provenance 検証が黙って止まる。
+ * - experimental の bump が patch だけであること（{@link assertExperimentalReleasesAreAlwaysPatch}）
+ * - private パッケージをバージョニングしないこと（{@link assertPrivatePackagesAreNotVersioned}）
+ * - experimental と google-login が core に依存しないこと（{@link assertDoesNotDependOnCore}）。
+ *   両者は core を使わずに npm へ出す（RELEASE.md「experimental と google-login は core に依存しない」）
+ * - release.yml の changesets/action が @changesets/cli と組む major であること
+ *   （{@link assertChangesetsActionMatchesCli}）。組み合わせが外れると publish は成功したまま、
+ *   タグ・GitHub Release・provenance 検証が黙って止まる
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,21 +18,17 @@ import { parseWorkflow } from './verify-ci-gate.mjs';
 const CORE = '@maronn-openid-connect/core';
 const EXPERIMENTAL = '@maronn-openid-connect/experimental';
 const GOOGLE_LOGIN = '@maronn-openid-connect/google-login';
-const BREAKING_BUMPS = new Set(['minor', 'major']);
 
 /**
- * core を peerDependencies で参照するパッケージ。
+ * core に依存せずに npm へ出すパッケージ。
  *
- * これらはモノレポ内の core（= 次に publish される core）だけを相手にビルド・テストされる
- * ため、peer range の下限と core の minor / major との同時リリースを CI で強制する対象になる。
- * core を peer 参照するパッケージを増やしたらここに足す。
+ * experimental は、core から使う関数の写しを `packages/experimental/src/internal/` に持つ。
+ * google-login は core を使わない。core に依存しないパッケージを増やしたらここに足す。
  */
-export const CORE_DEPENDENT_PACKAGES = [
+export const CORE_FREE_PACKAGES = [
   { name: EXPERIMENTAL, manifestPath: 'packages/experimental/package.json' },
   { name: GOOGLE_LOGIN, manifestPath: 'packages/google-login/package.json' },
 ];
-
-const CORE_DEPENDENT_NAMES = CORE_DEPENDENT_PACKAGES.map(({ name }) => name);
 
 /**
  * changeset の frontmatter から `パッケージ名 -> bump 種別` を読み出す。
@@ -52,35 +45,6 @@ export function parseChangesetBumps(content) {
     if (match) bumps[match[1]] = match[2];
   }
   return bumps;
-}
-
-/**
- * core を minor / major で上げる changeset があるとき、core を peer 参照するパッケージ
- * すべてに changeset があることを強制する。
- *
- * @param changesets 未消化の changeset（`readChangesets` の結果）
- * @param dependents 検査対象のパッケージ名。既定は {@link CORE_DEPENDENT_PACKAGES}
- */
-export function assertCoreBreakingChangeReleasesCoreDependents(
-  changesets,
-  dependents = CORE_DEPENDENT_NAMES,
-) {
-  const breaking = changesets.filter(({ bumps }) => BREAKING_BUMPS.has(bumps[CORE]));
-  if (breaking.length === 0) return;
-
-  const missing = dependents.filter(
-    (name) => !changesets.some(({ bumps }) => bumps[name] !== undefined),
-  );
-  if (missing.length === 0) return;
-
-  const files = breaking.map(({ file }) => file).join(', ');
-  throw new Error(
-    `${CORE} を minor 以上で上げる changeset (${files}) がありますが、` +
-      `${missing.join(', ')} の changeset がありません。` +
-      'これらは core を広い peer range で参照しており、公開済みの古いパッケージが' +
-      '新しい core をそのまま受け入れてしまうため、core の minor / major では' +
-      '同時にリリースして最新 core との組み合わせを保証してください。',
-  );
 }
 
 /**
@@ -143,113 +107,27 @@ function packageLabel(packageJson) {
   return packageJson.name ?? '(name 未設定のパッケージ)';
 }
 
+const DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'devDependencies', 'optionalDependencies'];
+
 /**
- * core を peer 参照するパッケージの依存宣言の形を強制する。
+ * パッケージが core に依存しないことを強制する。
  *
- * - core を dependencies に持たない（二重インストールで instanceof が静かに false になる）
- * - core を peerDependencies に宣言する
- * - ローカル開発とテスト用に devDependencies の workspace:* で参照する
+ * `dependencies`、`peerDependencies`、`devDependencies`、`optionalDependencies` のどれにも core を書かない。
+ * experimental と google-login は core を使わずに npm へ出すので、peer に core があると、
+ * 利用者は使われない core を入れることになる。
  */
-export function assertCorePeerDependencyShape(packageJson) {
-  const name = packageLabel(packageJson);
+export function assertDoesNotDependOnCore(packageJson) {
+  const fields = DEPENDENCY_FIELDS.filter((field) => packageJson[field]?.[CORE] !== undefined);
+  if (fields.length === 0) return;
 
-  if (packageJson.dependencies?.[CORE] !== undefined) {
-    throw new Error(
-      `${name} は ${CORE} を dependencies に持ってはいけません。` +
-        'core が二重にインストールされると instanceof 判定が静かに false になります。',
-    );
-  }
-
-  if (packageJson.peerDependencies?.[CORE] === undefined) {
-    throw new Error(`${name} は ${CORE} を peerDependencies に宣言してください。`);
-  }
-
-  if (packageJson.devDependencies?.[CORE] !== 'workspace:*') {
-    throw new Error(
-      `${name} は ${CORE} を devDependencies の workspace:* で参照してください。` +
-        'ローカル開発とテストが registry の core を引いてしまいます。',
-    );
-  }
+  throw new Error(
+    `${packageLabel(packageJson)} は ${CORE} を ${fields.join(', ')} に書いてはいけません。` +
+      'このパッケージは core を使わずに npm へ出します。' +
+      'core の関数が要るときは、experimental と同じく写しをパッケージの中に持ってください' +
+      '（RELEASE.md「experimental と google-login は core に依存しない」）。',
+  );
 }
 
-/**
- * peer range `>=X.Y.Z <A.B.C` の下限 `X.Y.Z` を読み出す。
- * caret やワイルドカードなど下限を一意に決められない書き方は null を返し、
- * 呼び出し側で「読み取れない range」として弾く。
- */
-export function parseMinimumCoreVersion(range) {
-  const match = range.match(/(?:^|\s)>=\s*(\d+\.\d+\.\d+)(?:\s|$)/);
-  return match?.[1] ?? null;
-}
-
-/** semver の bump を 1 つ適用する。bump が未指定ならバージョンは据え置く。 */
-export function computeNextVersion(version, bump) {
-  const [major, minor, patch] = version.split('.').map(Number);
-
-  if (bump === 'major') return `${major + 1}.0.0`;
-  if (bump === 'minor') return `${major}.${minor + 1}.0`;
-  if (bump === 'patch') return `${major}.${minor}.${patch + 1}`;
-  return version;
-}
-
-/**
- * 未消化の changeset を適用したあとの core のバージョン（= 次に publish される core）を求める。
- * 同じ package を上げる changeset が複数あるとき、Changesets は最も大きい bump を採用する。
- */
-export function resolveNextCoreVersion(currentCoreVersion, changesets) {
-  const bumps = changesets.map(({ bumps: b }) => b[CORE]).filter((bump) => bump !== undefined);
-
-  const largest = ['major', 'minor', 'patch'].find((bump) => bumps.includes(bump));
-  return computeNextVersion(currentCoreVersion, largest);
-}
-
-/** 版を数値として比較する（"0.9.0" < "0.10.0" を文字列比較で誤らないため）。 */
-function compareVersions(left, right) {
-  const l = left.split('.').map(Number);
-  const r = right.split('.').map(Number);
-
-  for (let i = 0; i < 3; i += 1) {
-    if (l[i] !== r[i]) return l[i] - r[i];
-  }
-  return 0;
-}
-
-/**
- * core を peer 参照するパッケージの peer range の下限が「次に publish される core」以上で
- * あることを強制する。
- *
- * これらのパッケージはモノレポ内の core（= 次に publish される core）だけを相手にビルド・
- * テストされるので、それより古い core を下限に据えるのは「試していない組み合わせ」を許可
- * 宣言することに等しい。実際 experimental 0.0.1 は、core の step 関数
- * （extractClientCredentials / resolveAuthenticatedTokenClient / validateClientAuthMethod /
- * verifyClientSecret）を import しながら下限を `>=0.0.1` のままにして publish され、
- * それらを export していない core 0.0.1 と組み合わさって
- * esbuild の "No matching export" で落ちる状態になった。
- *
- * RELEASE.md「peer range は『下限』を宣言する」の手運用をここで機械化する。
- */
-export function assertCorePeerRangeCoversNextCore(packageJson, nextCoreVersion) {
-  const name = packageLabel(packageJson);
-  const range = packageJson.peerDependencies?.[CORE];
-  const minimum = parseMinimumCoreVersion(range);
-
-  if (minimum === null) {
-    throw new Error(
-      `${name} の ${CORE} peer range "${range}" から下限を読み取れません。` +
-        '`>=X.Y.Z <A.B.C` の形式で宣言してください（caret は Changesets の major 昇格を誘発するため使わない）。',
-    );
-  }
-
-  if (compareVersions(minimum, nextCoreVersion) < 0) {
-    throw new Error(
-      `${name} の ${CORE} peer range "${range}" は core ${nextCoreVersion} より古い ` +
-        `${minimum} を下限にしています。${name} はモノレポ内の core だけを相手に` +
-        'ビルド・テストされるため、それより古い core を許可すると、このパッケージが使う API を' +
-        'まだ export していない core と組み合わさって "No matching export" で落ちます。' +
-        `下限を ">=${nextCoreVersion}" へ上げてください（RELEASE.md「peer range は『下限』を宣言する」）。`,
-    );
-  }
-}
 
 const CHANGESETS_CLI = '@changesets/cli';
 const CHANGESETS_ACTION = 'changesets/action';
@@ -464,19 +342,12 @@ function verifyReleaseContract() {
   const changesetConfig = JSON.parse(
     readFileSync(join(repositoryRoot, '.changeset/config.json'), 'utf8'),
   );
-  const corePackageJson = JSON.parse(
-    readFileSync(join(repositoryRoot, 'packages/core/package.json'), 'utf8'),
-  );
-  const nextCoreVersion = resolveNextCoreVersion(corePackageJson.version, changesets);
 
-  assertCoreBreakingChangeReleasesCoreDependents(changesets);
   assertExperimentalReleasesAreAlwaysPatch(changesets);
   assertPrivatePackagesAreNotVersioned(changesetConfig);
 
-  for (const { manifestPath } of CORE_DEPENDENT_PACKAGES) {
-    const packageJson = JSON.parse(readFileSync(join(repositoryRoot, manifestPath), 'utf8'));
-    assertCorePeerDependencyShape(packageJson);
-    assertCorePeerRangeCoversNextCore(packageJson, nextCoreVersion);
+  for (const { manifestPath } of CORE_FREE_PACKAGES) {
+    assertDoesNotDependOnCore(JSON.parse(readFileSync(join(repositoryRoot, manifestPath), 'utf8')));
   }
 
   const rootPackageJson = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'));
@@ -489,8 +360,8 @@ function verifyReleaseContract() {
   });
 
   console.log(
-    `Release contract verified: core peer dependency shape and peer range lower bound for ${CORE_DEPENDENT_NAMES.join(', ')}, ` +
-      'release pairing on core minor / major, experimental patch-only bumps, private packages excluded from versioning ' +
+    `Release contract verified: ${CORE_FREE_PACKAGES.map(({ name }) => name).join(', ')} free of ${CORE}, ` +
+      'experimental patch-only bumps, private packages excluded from versioning ' +
       `and ${CHANGESETS_ACTION} paired with ${CHANGESETS_CLI}`,
   );
 }

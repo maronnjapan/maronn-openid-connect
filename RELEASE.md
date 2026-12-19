@@ -48,83 +48,31 @@ README に書く。安定性のシグナルは core が担う。
 手書きの changeset が experimental を minor / major で上げていないかは
 `pnpm run test:release-contract`（`.github/scripts/verify-release-contract.mjs`）が CI で検査する。
 
-### core のインスタンスを 1 つに保つのは peerDependencies の役割
+### experimental と google-login は core に依存しない
 
-experimental は core の内部寄りの関数（`resolveClientForAuthorization`、
-`resolveAuthenticatedTokenClient` など）を直接使い、core の `AuthorizationError` / `TokenError` を
-`instanceof` で判定する。CLI 生成コードは同じ catch 節で core 由来と experimental 由来のエラーを
-両方扱うため、**アプリ内に core のインスタンスが 1 つしか存在しないこと**が動作の前提になっている。
+experimental と google-login は、core を `dependencies`、`peerDependencies`、`devDependencies` のどれにも書かない。
+利用者は、core の版を気にせずに、この 2 つを入れられる。
 
-これは `packages/experimental/package.json` で core を `peerDependencies` にすることで担保する
-（`dependencies` にすると core が二重にインストールされ、`instanceof` が静かに false になって
-本来 `invalid_request` を返す場面が 500 になる）。バージョン番号の一致は必要ない。
-peer なので、利用者のアプリが持っている core が experimental からもそのまま使われる。
+experimental は、core から使う関数とクラスの写しを `packages/experimental/src/internal/` に持つ。
+写しは `package.json` の `exports` に載せないので、利用者は import できない。
+写した元のファイルは、写しの各ファイルの先頭に書いてある。core のその関数を直したときは、写しも直すかを確かめる。
+google-login は core を使わない。
 
-### peer range は「下限」を宣言する
+experimental が生成コードへ投げるエラーは、experimental 自身のクラス（`IdJagError`、`TokenExchangeError`、
+`DeviceAuthorizationError`、`DeviceVerificationError`、`WagDraft02Error`）である。写しの `TokenError` と `IdTokenHintError` は、
+experimental の中で捕まえて、自身のエラーに替える。そのため、アプリの core と experimental の写しのクラスが別でも、
+生成コードのエラーの判定は変わらない。
+ID-JAG の発行は、リゾルバが投げた core の `TokenError` も、`name` が `'TokenError'` であることで判定して、自身のエラーに替える。
+core の `TokenError` の `name` を変えるときは、`packages/experimental/src/id-jag/issue-id-jag.ts` の `isTokenError()` も直す。
 
-range は `>=0.1.0 <1.0.0`。これは「experimental が実際に要求する最低の core」を表す下限であり、
-バージョン番号の一致を要求するものではない。したがって experimental が 0.5.0 まで進んでも、
-core 0.1.0 のままで問題なく動く。
+この決まりは、次の 2 つが CI で検査する。
 
-**下限は「次に publish される core のバージョン」以上でなければならない。**
-experimental はモノレポ内の core（= 次に publish される core）だけを相手にビルド・テストされる。
-それより古い core を下限に据えることは、**一度も試していない組み合わせを「動く」と宣言する**
-ことに等しい。下限を上げておけば、古い core を使っている利用者のインストール時に
-`unmet peer` が出て気づける。
+- `pnpm run lint`（`.github/scripts/lint-core-imports.mjs`）：`packages/experimental/src` と `packages/google-login/src` のファイルが、テストも含めて core を import しないこと
+- `pnpm run test:release-contract`（`.github/scripts/verify-release-contract.mjs` の `assertDoesNotDependOnCore`）：2 つの `package.json` が core を書かないこと
 
-この規則は `pnpm run test:release-contract`
-（`.github/scripts/verify-release-contract.mjs` の `assertCorePeerRangeCoversNextCore`）が
-CI で強制する。未消化の changeset から次の core バージョンを計算し、下限がそれを下回っていれば
-上げるべき値を添えて落ちる。
+### google-login と experimental の違い
 
-#### 上げ忘れると何が起きたか（実際の事故）
-
-`@maronn-openid-connect/experimental@0.0.1` は core のステップ関数
-（`extractClientCredentials` / `resolveAuthenticatedTokenClient` /
-`validateClientAuthMethod` / `verifyClientSecret`）を import した状態で、下限を `>=0.0.1` の
-まま publish された。これらを export する core は当時まだ publish されておらず、
-`@maronn-openid-connect/core@0.0.1` との組み合わせがインストールできてしまい、利用者のバンドル時に
-
-```
-✘ [ERROR] No matching export in "node_modules/@maronn-openid-connect/core/dist/index.js"
-  for import "extractClientCredentials"
-```
-
-で落ちた。モノレポの CI は常に HEAD の core に対して experimental をビルド・テストするため、
-**この組み合わせはどのテストにも現れない**。下限だけが唯一の防波堤なので、CI で機械的に検査する。
-
-caret（`^0.0.1` など）は使わない。semver では `0.0.x` の caret が完全一致扱いになるため、
-core を minor 上げするだけで Changesets の「peer dependent は major で上げる」ルールが発火し、
-**core も experimental も一気に 1.0.0 になってしまう**（実測で確認済み）。あわせて
-`.changeset/config.json` に
-`___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH.onlyUpdatePeerDependentsWhenOutOfRange: true`
-を設定している。これがないと range が広くても major 昇格が起きる。
-**このオプションは名前のとおり Changesets の patch リリースで変わり得るため、Version Packages PR の
-diff で「意図しない 1.0.0 昇格が起きていないか」を必ず目視確認する。**
-
-### core の minor / major では experimental も一緒にリリースする
-
-range を広く取っている代償として、**core だけが先に進むと「公開済みの古い experimental が、
-まだ組み合わせて試していない新しい core を受け入れる」状態**になる。モノレポの CI は常に
-HEAD の core に対して experimental をビルド・テストするので開発時の破壊は検出できるが、
-公開済みの組み合わせは検証されない。
-
-そのため core を minor / major で上げる changeset があるときは experimental の changeset も
-必須とし、`pnpm run test:release-contract`（`.github/scripts/verify-release-contract.mjs`、
-`test:ci` に組み込み済み）で CI から強制している。同スクリプトは core が experimental の
-`dependencies` に戻っていないかも検査する。
-
-### google-login も core を peer 参照するパッケージとして同じ規則に従う
-
-`@maronn-openid-connect/google-login` は Sign in with Google を core で組んだ OP のログイン手段に
-する拡張パッケージで、experimental と同じく core を `peerDependencies`（`>=0.3.0 <1.0.0`）で
-参照する。core と組み合わせてしか使わない package なので、上の 3 つの規則
-（[peerDependencies で core のインスタンスを 1 つに保つ](#core-のインスタンスを-1-つに保つのは-peerdependencies-の役割)、
-[peer range は「下限」を宣言する](#peer-range-は下限を宣言する)、
-[core の minor / major では同時にリリースする](#core-の-minor--major-では-experimental-も一緒にリリースする)）を
-そのまま適用し、`verify-release-contract.mjs` の `CORE_DEPENDENT_PACKAGES` に列挙して CI で強制している。
-core を peer 参照するパッケージを増やしたら、この配列に足す。
-
+`@maronn-openid-connect/google-login` は、Sign in with Google を OP のログイン手段にする拡張パッケージである。
 experimental と違う点は 3 つ。
 
 - **changeset は手で書く**（core / cli と同じ）。`packages/google-login/src` を変更しても changeset は自動生成されず、
@@ -137,24 +85,14 @@ experimental と違う点は 3 つ。
 
 ### どのパッケージを単独でリリースできるか
 
+どのパッケージも単独でリリースできる。
+
 | リリース対象 | 単独で出せるか |
 |---|---|
 | `@maronn-openid-connect/cli` のみ | **出せる**。cli は core に依存していない（`dependencies` / `peerDependencies` とも空） |
 | `@maronn-openid-connect/experimental` のみ | **出せる**。自動 changeset の想定運用そのもの |
-| `@maronn-openid-connect/google-login` のみ | **出せる**。core を peer 参照するが、core を上げない限り単独で publish できる |
-| `@maronn-openid-connect/core` のみ | **出せない**。bump 種別によらず experimental と google-login が同時リリースになる |
-
-core が単独で出せないのは、[peer range は「下限」を宣言する](#peer-range-は下限を宣言する)の規則が
-**patch にも効く**ため。core を 0.1.0 → 0.1.1 に上げるだけでも下限を `>=0.1.1` へ上げる必要があり、
-その編集は `packages/experimental/package.json`（= experimental の出荷物）の変更なので、
-[changeset の書き忘れは CI が止める](#changeset-の書き忘れは-ci-が止める)が experimental の
-changeset を要求する。結果として core と experimental が必ず同じ Version Packages PR に乗る。
-google-login も同じ規則の対象なので、core を上げるときは `packages/google-login/package.json` の
-下限も同じ値へ上げ、google-login の changeset も添える。
-
-これは規則どおりの結果であって、回避すべき不具合ではない。下限チェックの根拠
-（experimental は HEAD の core としかビルド・テストされていない）は patch でも変わらないので、
-patch を例外にすると「試していない組み合わせを許可宣言する」状態が patch 経由で復活する。
+| `@maronn-openid-connect/google-login` のみ | **出せる**。core に依存しない |
+| `@maronn-openid-connect/core` のみ | **出せる**。core に依存するパッケージは無い |
 
 なお publish 側は常に単独で動く。`changeset publish` はローカルのバージョンを registry と
 突き合わせ、既に公開済みのものは `is not being published because version X is already published on npm`
@@ -300,12 +238,6 @@ version は確定したままなので次の push で publish が再試行され
 
 スクリプトは冪等（同じ状態なら同じ内容を書くだけ）なので、2 回実行しても changeset は 1 本のままになる。
 
-### core が 1.0.0 に到達したときの対応
-
-core を major バージョンアップすると、Changesets が peer range を自動的に `>=1.0.0` へ
-書き換える（実測で確認済み）。この時点で 0.x 系特有の caret 問題は解消するので、
-range を `^1.0.0` に切り替え、`onlyUpdatePeerDependentsWhenOutOfRange` を外すかどうかを判断する。
-
 ---
 
 ## publish に流れ込む前の検証ゲート
@@ -322,9 +254,9 @@ range を `^1.0.0` に切り替え、`onlyUpdatePeerDependentsWhenOutOfRange` �
 | `pnpm run typecheck` | 上記の各実行 | vitest が transform で通してしまう型エラーの素通り |
 | `pnpm run test:ci` | 上記の各実行 | 振る舞いのデグレ |
 
-`build` は `typecheck` より **前** に置く。`samples/*`・`packages/experimental`・`packages/google-login` は
-`@maronn-openid-connect/core` をビルド成果物（`dist` の `.d.ts`）として解決するため、
-未ビルドだと `Cannot find module '@maronn-openid-connect/core'` で `typecheck` が落ちる。
+`build` は `typecheck` より **前** に置く。`samples/*` は core、experimental、google-login を
+ビルド成果物（`dist` の `.d.ts`）として解決するため、
+未ビルドだと `Cannot find module '@maronn-openid-connect/core'` などで `typecheck` が落ちる。
 
 各 PR は自分の base と比べる（積み重ねた PR では、下の PR のブランチからの差分だけを見る）。
 PR では base によらず、`release.yml` と地図の本番へのデプロイは走らない。どちらも `main` への push だけで走る。
@@ -398,7 +330,6 @@ pnpm install --frozen-lockfile
 pnpm run build
 
 # 4. 各パッケージを publish（スコープ付きなので public 指定が必須）
-#    experimental と google-login は core を peerDependencies で参照するので core を先に publish する
 pnpm --filter @maronn-openid-connect/core         publish --access public --no-git-checks
 pnpm --filter @maronn-openid-connect/experimental publish --access public --no-git-checks
 pnpm --filter @maronn-openid-connect/google-login publish --access public --no-git-checks
@@ -759,10 +690,8 @@ PUBLISHED_PACKAGES='[{"name":"@maronn-openid-connect/cli","version":"0.15.1"}]' 
 | publish 後の `Verify published package provenance` が失敗 | まず publish 自体が成功しているか npm registry を直接照会して確認する（`npm view <name>@<version>`）。`npm registry が 15 分待っても次のバージョンを返しません` で落ちていたら npm の反映待ちなので、しばらく置いて `verify-provenance` ジョブだけを re-run する（そのジョブの Re-run job。[registry に載るのを待ってから検証する](#registry-に載るのを待ってから検証する)）。`Missing verified SLSA provenance attestation` で落ちた場合は Trusted Publisher の repository/workflow 設定、`id-token: write`、公開リポジトリであることを確認 |
 | `npm publish` がローカルで `private` を理由に止まる | ルート以外の対象パッケージで `private: true` になっていないか確認（公開対象は `core` / `cli` / `experimental` / `google-login`） |
 | スコープ付きで `402 Payment Required` | `--access public` 指定漏れ。`publishConfig.access: "public"` も併せて確認 |
-| Version Packages PR で core / experimental が意図せず `1.0.0` になっている | Changesets の `onlyUpdatePeerDependentsWhenOutOfRange` が効いていない。`.changeset/config.json` の設定と Changesets のバージョンを確認する（[バージョニング方針](#バージョニング方針)） |
-| CI で `core を minor 以上で上げる changeset がありますが…` で落ちる | 意図した挙動。core の minor / major では core を peer 参照するパッケージ（experimental / google-login）も同時にリリースする（`pnpm changeset` でエラーに列挙されたパッケージの changeset を追加する） |
-| core だけ直したのに CI で `peer range … は core X.Y.Z より古い … を下限にしています` で落ちる | 意図した挙動。core は patch でも単独リリースできない。エラーに出たパッケージ（`packages/experimental/package.json` / `packages/google-login/package.json`）の peer range 下限を指示された値へ上げ、そのパッケージの changeset も追加する（[どのパッケージを単独でリリースできるか](#どのパッケージを単独でリリースできるか)） |
 | core と experimental のバージョン番号がずれている | 正常。番号の一致は要求していない（[バージョニング方針](#バージョニング方針)） |
+| CI で `… は @maronn-openid-connect/core を … に書いてはいけません。` で落ちる | 意図した挙動。experimental と google-login は core に依存しない。`package.json` から core を消し、要る関数は写しをパッケージの中に持つ（[experimental と google-login は core に依存しない](#experimental-と-google-login-は-core-に依存しない)） |
 | CI の `changeset-coverage` が `対応する changeset がありません` で落ちる | 意図した挙動。`pnpm changeset`（リリースする場合）または `pnpm changeset --empty`（リリース不要の場合）を実行してコミットする（[changeset の書き忘れは CI が止める](#changeset-の書き忘れは-ci-が止める)） |
 | packages を変更していないのに `changeset-coverage` が落ちる | 出荷物判定が想定と違う可能性。`.github/scripts/verify-changeset-coverage.mjs` の `NON_SHIPPED_FILE_PATTERNS` を確認する |
 | CI で `@maronn-openid-connect/experimental を patch 以外で上げる changeset がありますが…` で落ちる | 意図した挙動。experimental の bump は patch 固定なので、該当 changeset の bump 種別を `patch` に直す（[experimental の bump は常に patch に固定する](#experimental-の-bump-は常に-patch-に固定する)） |

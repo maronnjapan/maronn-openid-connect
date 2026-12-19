@@ -16,7 +16,11 @@
  *   `fails` (the call throws there: the trace runs the failure up to the
  *   `try` that catches it, or out of the frame), a `try` around the way left
  *   undecided. It is named by the failure and the function that throws it:
- *   `TokenError(invalid_client) で終わる（verifyClientSecret から）`.
+ *   `TokenError(invalid_client) で終わる（verifyClientSecret から）`. Two
+ *   failures of one error thrown by functions of one name in different
+ *   places (a function of core and the copy experimental holds of it) name
+ *   the function with its place:
+ *   `TokenError(invalid_grant) で終わる（core:refresh-token-grant.ts の requireRefreshToken から）`.
  *
  * Two choices that the sides do not tell apart (two catches that both
  * `return null`) name each catch by what its try runs first
@@ -291,5 +295,21 @@ export function failureSelections(rootId: string, trees: ReadonlyMap<string, Flo
     const decisions: Decisions = { ...found.decisions, ...Object.fromEntries(found.frames.map((key) => [key, 'fails'])) };
     selections.push({ kind: 'failure', name: `\`${failure.error}\` で終わる（\`${name}\` から）`, note: `→ ${found.code}`, decisions, frames: found.frames, target: found.target, failure: { ...failure, name } });
   }
-  return selections;
+  const counts = new Map<string, number>();
+  for (const selection of selections) counts.set(selection.name, (counts.get(selection.name) ?? 0) + 1);
+  return selections.map((selection) => {
+    const failure = selection.failure;
+    if (failure === undefined || (counts.get(selection.name) ?? 0) < 2) return selection;
+    return { ...selection, name: `\`${failure.error}\` で終わる（\`${placeOf(failure.from)}\` の \`${failure.name}\` から）` };
+  });
+}
+
+/**
+ * The place of a function, its id up to the name: `core:refresh-token-grant.ts`
+ * for `core:refresh-token-grant.ts#requireRefreshToken`. An id with no name
+ * (an endpoint body) is its own place.
+ */
+function placeOf(id: string): string {
+  const hash = id.lastIndexOf('#');
+  return hash === -1 ? id : id.slice(0, hash);
 }

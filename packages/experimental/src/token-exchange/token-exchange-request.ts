@@ -23,7 +23,7 @@ import {
   type AccessTokenInfo,
   type AccessTokenResolver,
   type TokenClientInfo,
-} from '@maronn-openid-connect/core';
+} from '../internal/index.js';
 
 /** RFC 8693 §2.1: token exchange の grant type 識別子。 */
 export const TOKEN_EXCHANGE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:token-exchange';
@@ -102,7 +102,7 @@ export interface TokenExchangeActor {
 /**
  * 交換で発行したトークンの store metadata。
  *
- * core の {@link AccessTokenInfo} に `act` を加えた構造的拡張。生成コードが
+ * core の `AccessTokenInfo` と同じ形の {@link AccessTokenInfo} に `act` を加えた構造的拡張。生成コードが
  * delegation の発行時にこの形で store へ保存しておくと、そのトークンを後日
  * subject_token として再交換したときに {@link processTokenExchangeRequest} が
  * `act` を読み出して委譲チェーンを繋げられる（core は無変更のまま）。

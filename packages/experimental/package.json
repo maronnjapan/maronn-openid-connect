@@ -52,12 +52,8 @@
     "url": "https://github.com/maronnjapan/maronn-openid-connect/issues"
   },
   "homepage": "https://github.com/maronnjapan/maronn-openid-connect/tree/main/packages/experimental#readme",
-  "peerDependencies": {
-    "@maronn-openid-connect/core": ">=0.14.1 <1.0.0"
-  },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
-    "@maronn-openid-connect/core": "workspace:*",
     "@maronn-openid-connect/test-reach": "workspace:*",
     "@types/node": "^26.6.6",
     "@vitest/coverage-istanbul": "5.1.2",

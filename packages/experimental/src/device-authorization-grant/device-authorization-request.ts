@@ -11,7 +11,7 @@
  * resolveAuthenticatedTokenClient → validateClientAuthMethod → verifyClientSecret）
  * で済ませてから、認証済みクライアントをここへ渡す。
  */
-import { generateRandomString } from '@maronn-openid-connect/core';
+import { generateRandomString } from '../internal/index.js';
 import { DeviceAuthorizationError } from './errors.js';
 import { generateUniqueUserCode } from './user-code.js';
 import {

@@ -87,7 +87,7 @@ experimental は npm で公開し続けます。
 PR 3 と PR 4 は、同じ Version Packages PR でリリースします。
 
 - [core のソースを、写しても型検査が通る形にする](./core-source-types/) — PR 1 です。core の 2 つのファイルが `node:crypto` から取っていた型をグローバルの型に替え、core が自分のファイルだけを相対パスで import することを lint で検査します。利用者に見える変更はありません。
-- [experimental と google-login が core を使わないようにする](./experimental-without-core/) — PR 2 です。PR 1 で整えた core のうち、experimental が使う関数とクラス 13 個を experimental の `internal/` に写し、型 10 個を experimental に定義します。google-login は乱数を作る関数を自分で持ちます。core は、この PR の後も npm に残ります。
+- [experimental と google-login が core を使わないようにする](./experimental-without-core/) — PR 2 です。PR 1 で整えた core のうち、experimental が使う関数とクラス 13 個と型 10 個を、JSDoc とテストごと experimental の `internal/` に写します。google-login は nonce の乱数を `node:crypto` で作ります。core は、この PR の後も npm に残ります。
 - [CLI が core を生成し、core を private にする](./cli-generates-core/) — PR 3 です。PR 2 で core を使う公開パッケージが無くなったので、CLI が core のソースを生成物に写すようにし、core の公開をやめます。samples を生成し直します。
 - [生成コードを更新する手段を足す](./update-generated-code/) — PR 4 です。PR 3 で core が生成物に入ると、core の修正は生成し直すことでしか取り込めません。利用者が変えていないファイルだけを上書きする手段を足します。
 

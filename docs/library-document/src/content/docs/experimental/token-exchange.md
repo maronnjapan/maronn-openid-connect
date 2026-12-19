@@ -64,7 +64,7 @@ pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
 
 `--enable token-exchange` を付けなかった場合、Token Exchange に関するコードは一切生成されず、インストール案内にも `@maronn-openid-connect/experimental` は現れません。`features/token-exchange/` は出力されず、トークンエンドポイントのパイプラインからも交換のブロックと import が消えます。
 
-`@maronn-openid-connect/core` は `@maronn-openid-connect/experimental` の peerDependency です。experimental は core のエラークラスを `instanceof` で判定するため、アプリ内の core インスタンスが 1 つでないと判定が静かに失敗します。experimental は core より速く更新されるので、**バージョン番号が揃っていない状態は正常です**。インストール時に `unmet peer @maronn-openid-connect/core` が出たときだけ core を上げてください。
+`@maronn-openid-connect/experimental` は core に依存しません（peerDependency でもありません）。core は生成コードが使うので、一緒に追加します。experimental は core より速く更新されるので、**バージョン番号が揃っていない状態は正常です**。
 
 ## 生成されるもの
 
@@ -330,7 +330,6 @@ delegation で発行したトークンをストアへ保存するときは、met
 | 交換後トークンの UserInfo に個別クレームが出ない | 仕様どおりです。`claims` パラメータは継承されません（既知の制約を参照） |
 | `expires_in` が設定値より小さい | 仕様どおりです。`subject_token` の残存期間で cap されています |
 | `invalid_request: Parameter "resource" must not be repeated` | `resource` / `audience` は単一値のみ対応です（既知の制約を参照） |
-| 交換のエラーが 500 になる | core が二重にインストールされ、`instanceof` 判定が失敗している可能性があります。`pnpm why @maronn-openid-connect/core` で単一バージョンに解決されているか確認してください |
 
 ## 参考資料
 

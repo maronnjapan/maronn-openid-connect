@@ -467,7 +467,7 @@ maronn-oidc generate hono --enable token-exchange
 pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental
 ```
 
-`@maronn-openid-connect/core` は `@maronn-openid-connect/experimental` の peerDependency なので、両方を入れてください（CLI のインストール案内も両方を出力します）。experimental のほうが速く更新されるため、バージョン番号が揃っていない状態は正常です。
+`@maronn-openid-connect/experimental` は core に依存しませんが、生成コードが core を使うので、両方を入れてください（CLI のインストール案内も両方を出力します）。experimental のほうが速く更新されるため、バージョン番号が揃っていない状態は正常です。
 
 | 機能名 | 既定 | 内容 | 準拠仕様 |
 |---|---|---|---|

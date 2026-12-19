@@ -4,7 +4,7 @@
 
 `@maronn-openid-connect/core` を npm で配るのをやめ、`maronn-oidc generate` が出力するコードに core を含めるための作業手順です。
 読むと、core の提供をやめると何を直す必要があるか、どの順でどのファイルを変えるかが分かります。
-PR 1 を実装しました。PR 2 から PR 4 は、まだ実装していません。
+PR 1 と PR 2 を実装しました。PR 3 と PR 4 は、まだ実装していません。
 
 ## 判断してほしいこと
 
@@ -169,23 +169,33 @@ experimental の関数の名前、引数、export は変えません。
 生成コードも変わらないので、samples の再生成は要りません。
 
 1. `packages/experimental/src/internal/` を作り、上の表の 13 個を、内部で呼ぶ補助関数、JSDoc、core にあるテストと一緒に写す。`internal/` は `package.json` の `exports` に足さない。
+   - 実装した形：写し元と同じ名前のファイル（`crypto-utils.ts`、`id-token.ts`、`refresh-token-grant.ts`、`client-auth.ts`、`token-error.ts`、`error-utils.ts`）に、関数を JSDoc ごと写した。experimental の機能は、入口の `internal/index.ts` から import する。各ファイルの先頭に、写し元と、core を直したときに写しも直すかを確かめることを書いた。
+   - テストは、core のテストのファイルのうち、写した関数のテストを、同じ名前のファイル（`crypto-utils.test.ts`、`id-token.test.ts`、`id-token-hint-steps.test.ts`、`token-request.test.ts`、`token-request-steps.test.ts`、`client-auth-steps.test.ts`、`error-utils.test.ts`）に写した。テストが署名に使う core の `sign()`、`signJwt()`、`generateIdToken()`、`exportPublicJwk()` は写さず、テスト用の関数を `internal/test-helpers.ts` に置いた。
 2. core の型 10 個を、experimental の中に定義する。
+   - 実装した形：core の `jwks.ts`、`signing-key.ts`、`token-request.ts`、`userinfo.ts`、`authentication-session.ts` から、10 個の型と、それらが参照する型（`ClientAuthMethod`、`ClaimsParameter` など）を、同じ形で写した。
 3. core を import している 9 つのファイルの import を、`internal/` に替える。
 4. テストの 5 つのファイルの import を、experimental の中の型に替える。`id-jag/issue-id-jag.test.ts` の `generateIdToken` は、テスト用に ID トークンに署名する関数に替える。
    - core が発行した ID トークンを experimental が受け付けることは、`apps/hono/src/oidc-provider/features/id-jag/steps/dispatch-id-jag-issuance.test.ts` と `tests/e2e/specs/xaa-id-jag.spec.ts` が、今も確かめている。
+   - 実装した形：`generateIdToken` の代わりに、`id-jag/test-helpers.ts` にあった `signTestJwt()` で、同じヘッダー（`alg`、`typ`、`kid`）の ID トークンを作る。
 5. `packages/experimental/package.json` の `peerDependencies` と `devDependencies` から core を消す。`packages/experimental/vitest.config.ts` から、core の `alias` と、`roots` の `packages/core/src` を消す。
 6. `packages/google-login/src/nonce.ts` の `generateRandomString` を、google-login の中の関数に替える。`packages/google-login/package.json` の `peerDependencies` と `devDependencies` から core を消し、`packages/google-login/vitest.config.ts` から core の `alias` を消す。
+   - 実装した形：`node:crypto` の `randomBytes()` で 32 バイトの乱数を作り、base64url で符号化する `generateNonce()` を足した。google-login は Node.js 22 以上でだけ動き、`redirect-credential.ts` でも `node:crypto` を使っているためである。
 7. experimental と google-login のファイルが core を import しないことを、lint で検査する。
+   - 実装した形：PR 1 の `.github/scripts/lint-core-imports.mjs` に、規則 `core-dependency` を足した。`packages/experimental/src` と `packages/google-login/src` のファイルが、テストも含めて、core のパッケージと `packages/core` への相対パスを import しないことを検査する。
 8. リリースの決まりを直す。
    - `.github/scripts/verify-release-contract.mjs` の `CORE_DEPENDENT_PACKAGES` と、peer の下限、core の minor と同時のリリースを確かめる検査を消し、テストを直す。
-   - `RELEASE.md` の「core のインスタンスを 1 つに保つのは peerDependencies の役割」から「どのパッケージを単独でリリースできるか」までを書き直す。
+   - 実装で足した手順：代わりに、experimental と google-login の `package.json` が、`dependencies`、`peerDependencies`、`devDependencies`、`optionalDependencies` のどれにも core を書かないことを検査する（`assertDoesNotDependOnCore`）。
+   - `RELEASE.md` の「core のインスタンスを 1 つに保つのは peerDependencies の役割」から「どのパッケージを単独でリリースできるか」までを書き直す。「core が 1.0.0 に到達したときの対応」と、トラブルシューティングの peer についての 3 行も消した。
    - `.changeset/config.json` の `onlyUpdatePeerDependentsWhenOutOfRange` が、peer の参照が無くなった後も要るかを確かめる。
+   - 確かめた結果：この PR の後の `package.json` で、Changesets の `assembleReleasePlan` に core の minor と major の changeset を渡すと、このオプションの有無にかかわらず、上がるのは core だけだった。要らないので消した。
 9. ドキュメントを直す。
    - `packages/experimental/README.md`：peerDependency の説明、インストールのコマンド、依存の向きの図、昇格した機能の移り先。
    - `packages/google-login/README.md`。
    - `docs/library-document/src/content/docs/experimental/` の 5 ページ。
+   - 実装した形：peer の説明、依存の向きの図、昇格した機能の移り先を直した。直したのは、experimental の `index.md`、`token-exchange.md`、`device-authorization-grant.md` と、`guides/cli.md` の experimental の説明である。インストールのコマンド（`pnpm add @maronn-openid-connect/core @maronn-openid-connect/experimental`）は、生成コードがまだ npm の core を使うので、PR 3 で直す。
 10. `apps/map/changes/` に、experimental の関数が呼ぶ先が core から `internal/` に変わったことと、その意図を書く。
 11. google-login の changeset を書く。experimental の changeset は、`packages/experimental/src` が変わるので自動で作られる。
+   - 実装した形：experimental と google-login の両方を patch で上げる changeset を、手で書いた（`.changeset/experimental-without-core.md`）。PR の `changeset-coverage` の検査は、experimental にも changeset を求める。手で書いた experimental の changeset があるときは、自動の changeset は作られない。
 
 確かめ方：`pnpm run lint`、`pnpm run typecheck`、各パッケージのテスト、`pnpm --filter @maronn-openid-connect/cli test:matrix`、`pnpm run test:supply-chain`、`pnpm run test:map-job`、`pnpm run test:e2e`。
 

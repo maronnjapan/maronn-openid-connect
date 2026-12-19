@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../../core/index.js';
 import type { OidcProviderOptions } from '../../../app.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {

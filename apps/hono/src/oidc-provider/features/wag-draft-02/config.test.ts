@@ -1,4 +1,4 @@
-import type { JwkSet } from '@maronn-openid-connect/core';
+import type { JwkSet } from '../../core/index.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveWagDraft02IssuerKeys, wagDraft02Config, type WagDraft02RegistrationConfig } from './config.js';
 

@@ -1,5 +1,5 @@
 /** @jsxImportSource hono/jsx */
-import type { ClientResolver } from '@maronn-openid-connect/core';
+import type { ClientResolver } from './core/index.js';
 import { describe, expect, it } from 'vitest';
 import { resolveClientDisplay, selectClientDisplayUri } from './client-display.js';
 import type { RegisteredClient } from './config.js';

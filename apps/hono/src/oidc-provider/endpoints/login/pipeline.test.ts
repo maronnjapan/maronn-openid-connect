@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../core/index.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signInBrowser } from '../../../test-support/browser-flows.js';
 import { providerDependencies } from '../../../test-support/context.js';

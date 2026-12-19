@@ -1,4 +1,4 @@
-import type { AccessTokenInfo } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo } from '../../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, formPost, requestTo } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof, type DpopKey } from '../../../../test-support/dpop.js';

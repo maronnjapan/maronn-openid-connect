@@ -1,4 +1,4 @@
-import { AuthorizationError } from '@maronn-openid-connect/core';
+import { AuthorizationError } from '../../../core';
 import { type AuthorizationOutcome, buildErrorResponse } from '../outcome';
 import type { AuthorizationResponseMode } from '../response-mode';
 import { step } from '../../step';

@@ -10,7 +10,7 @@
  * They exist only when APP_OPERATOR_TOKEN is set, and answer only a request
  * that presents it as a Bearer token. Never set it in production.
  */
-import type { JwkSet } from '@maronn-openid-connect/core';
+import type { JwkSet } from './oidc-provider/core/index.js';
 import { Hono } from 'hono';
 import type { Database } from './oidc-provider/db/index.js';
 

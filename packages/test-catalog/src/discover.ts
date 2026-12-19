@@ -1,10 +1,12 @@
 /**
  * The test files of the repository and the root each belongs to.
  *
- * - The tests of the roots of the function catalog (packages/core,
- *   packages/experimental, packages/google-login, apps/hono/src,
- *   apps/nextjs/src) belong to that root, whether or not the CLI extracts the
- *   directory they are in: a test of apps/hono/src/app.ts is a test of hono.
+ * - The tests of the roots of the function catalog (core in
+ *   apps/hono/src/oidc-provider/core, packages/experimental,
+ *   packages/google-login, apps/hono/src, apps/nextjs/src) belong to that
+ *   root, whether or not the CLI extracts the directory they are in: a test of
+ *   apps/hono/src/app.ts is a test of hono, one of
+ *   apps/hono/src/oidc-provider/core/client-auth.ts a test of core.
  * - tests/e2e/specs belongs to e2e, and the feature files of tests/features
  *   to features.
  * - The tests of the tools belong to the tool (cli, map-analysis,

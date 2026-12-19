@@ -8,7 +8,7 @@
  * compiles, so this file is the test: nothing runs it.
  */
 import { Hono } from 'hono';
-import type { SigningKeyProvider } from '@maronn-openid-connect/core';
+import type { SigningKeyProvider } from '../../src/oidc-provider/core/index.js';
 import { createApp } from '../../src/oidc-provider/app.js';
 import { applyOidc } from '../../src/oidc-provider/apply.js';
 import type { ProviderSessionResolver, SessionRequestInput } from '../../src/oidc-provider/session.js';

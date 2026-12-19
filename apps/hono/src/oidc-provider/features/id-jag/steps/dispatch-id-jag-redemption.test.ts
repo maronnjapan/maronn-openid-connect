@@ -1,4 +1,4 @@
-import type { Jwk, SigningKey, TokenClientInfo } from '@maronn-openid-connect/core';
+import type { Jwk, SigningKey, TokenClientInfo } from '../../../core/index.js';
 import {
   ASSERTION_UNTRUSTED_DESCRIPTION,
   JWT_BEARER_GRANT_TYPE,

@@ -152,7 +152,7 @@ flowchart LR
 | 地図のデータの段 | 地図のデータを作るスクリプト。<br>道具もここで動く | `apps/map/scripts/build-data.mjs` | [⑦-2](07-build-ci.md#-2-データの段) |
 | 根 | 関数カタログを作る解析の単位。<br>名前（`core`、`hono` など）、ディレクトリ、`include`、`exclude` を持つ | `AnalysisRoot` | [①-1-b](01-read.md#-1-b-テストファイルの分け方) |
 | 関数カタログ | 地図が読む関数の一覧。<br>① は `Repository.cli.catalog` を、③ と ⑤ は `MapData.functions` を読み、どちらも同じ id で引く | `Repository.cli.catalog`、`MapData.functions` | [地図から使うもの](#地図から使うもの) |
-| 関数カタログのディレクトリ | 関数カタログの関数を置くディレクトリ。<br>`packages/core/src`、`packages/experimental/src`、`packages/google-login/src`、`apps/hono/src/oidc-provider`、`apps/hono/src/web`、`apps/nextjs/src/app` | `FUNCTION_ROOTS` | [②-1-c](02-measure.md#-1-c-関数カタログのディレクトリ) |
+| 関数カタログのディレクトリ | 関数カタログの関数を置くディレクトリ。<br>`packages/experimental/src`、`packages/google-login/src`、`apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`apps/nextjs/src/app` | `FUNCTION_ROOTS` | [②-1-c](02-measure.md#-1-c-関数カタログのディレクトリ) |
 | エンドポイントの処理本体 | エンドポイントの本体のうち、関数カタログの関数でないもの。<br>例は hono の `tokenApp.post('/', async (c) => { … })` の無名の handler | `MapData.bodies` | |
 | フレーム | 関数カタログの関数と、エンドポイントの処理本体をまとめた呼び名 | フレームの id | |
 | エンドポイント | hono と Next.js のエンドポイント。<br>それぞれ 17 個ある | `<source>:<id>` | |
@@ -462,7 +462,7 @@ Next.js の関数は、Route Handler 12 個とサーバーアクション `login
 | `writeHashed`、`removeStale` | 内容のハッシュの名前でファイルを書き、書かなかったものを消す | [⑤-3](05-data.md#-3-ハッシュの名前) |
 | `changesMarkdown` の `failing` と `sections`、`checkMap` の `untested`、`writeDraft` の `tests` | 道具のために地図の解析に足した口。<br>PR のコメントの検査に落ちる変更とテストの節、地図の検査、変更メモの雛形のテストの欄に使う | [④-8](04-pull-request.md#-8-書き出しと検査)、[④-9](04-pull-request.md#-9-変更メモの雛形) |
 
-根（`AnalysisRoot`）の `project` は、根のディレクトリから上へたどって最初に `tsconfig.json` のあるディレクトリで、リポジトリからのパス（`packages/core`、`apps/hono`）である。
+根（`AnalysisRoot`）の `project` は、根のディレクトリから上へたどって最初に `tsconfig.json` のあるディレクトリで、リポジトリからのパス（`apps/hono`、`packages/experimental`）である。core の根の `project` も `apps/hono` である。
 
 ## 作らなくてよいもの
 
@@ -604,7 +604,7 @@ API のうち 51 枚は、行き先が `own` か `app` だけで、エンドポ�
 
 - パッケージ `@maronn-openid-connect/test-reach`（`packages/test-reach/src`）と、各 `vitest.config.ts` の `testReports`
 - `apps/hono/src/test-support/record-exchanges.ts` と、`apps/hono/vitest.config.ts` の `testReports` の `exchanges`
-- 計る 5 パッケージの devDependencies の `@vitest/coverage-istanbul`（Vitest と同じ版）と、`packages/test-reach` の devDependencies の `@vitest/istanbul-lib-instrument`（入力のソースマップを残す計数の入れ方、[②-2-a](02-measure.md#-2-a-返すもの)）
+- 計る 4 パッケージの devDependencies の `@vitest/coverage-istanbul`（Vitest と同じ版）と、`packages/test-reach` の devDependencies の `@vitest/istanbul-lib-instrument`（入力のソースマップを残す計数の入れ方、[②-2-a](02-measure.md#-2-a-返すもの)）
 - `apps/hono/src/server.ts`、`apps/nextjs/src/instrumentation.ts`、`apps/nextjs/next.config.mjs`
 - `tests/e2e/fixtures.ts`、`tests/e2e/reach`、spec の `test` の import 先、`tests/e2e/playwright.config.ts` のレポーターと `reachRun` と `reachEnv`
 - `tests/e2e/package.json` の `test:unit` と、ルートの `test:ci` のその項

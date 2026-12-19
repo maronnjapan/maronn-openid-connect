@@ -26,7 +26,7 @@ import {
   TokenErrorCode,
   type AuthTransactionStore,
   type UserClaims,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import type {
   AccessTokenStorage,
   AuthSessionStorage,

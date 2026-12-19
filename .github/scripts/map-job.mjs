@@ -102,7 +102,7 @@ export function mapJobSteps({ root, base = DEFAULT_BASE, e2e = false }) {
       id: 'map-checks',
       title: '地図の型検査とテスト（map ジョブの Check map types and layout）',
       commands: [
-        'pnpm --filter @maronn-openid-connect/core --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login run build',
+        'pnpm --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login run build',
         'pnpm --filter @maronn-openid-connect/map typecheck',
         'pnpm --filter @maronn-openid-connect/map test',
       ],

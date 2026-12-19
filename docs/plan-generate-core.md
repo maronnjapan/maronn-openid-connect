@@ -5,14 +5,17 @@
 `@maronn-openid-connect/core` を npm で配るのをやめ、`maronn-oidc generate` が出力するコードに core を含めるための作業手順です。
 読むと、core の提供をやめると何を直す必要があるか、どの順でどのファイルを変えるかが分かります。
 PR 1 から PR 4 までの段を実装しました。
+PR 3 は、人の求めで作り直しました（「判断してほしいこと」の 1）。
 
 ## 判断してほしいこと
 
 判断は残っていません。
 2026-12-19 の会話で、人が次の 3 つを決めました。
 
-1. `packages/core` は、private な生成元としてリポジトリに残す。
-   CLI はここから core を写し、apps、地図、テストの画面の道具は、今のままここを読みます。
+1. core はパッケージとして残さない。`packages/core` を消し、core のソースを `apps/hono/src/oidc-provider/core/` に置く。
+   最初は、`packages/core` を private な生成元として残すと決め、PR 3 をその形で実装しました。
+   その後の会話で、人は「coreを残したままにするの視認性悪いな。初手で実はcoreはprivateリポジトリで、ビルドのタイミングで差し替えてますなんて気づかないよ。」と言い、experimental と google-login を core から切り離したので「coreをライブラリとして残しておかない方がいい気がしてきた。そこら辺含めて再検討して。」と求めました。
+   考え直した形（「変えた後の形」）を示すと、人は「その方針で作ってよい」と答えました。
 2. google-login も experimental と同じ扱いにする。npm に残し、core を使わない。
 3. 生成コードを更新する手段（変えていないファイルだけを上書きする。PR 4）を、同じリリースに入れる。
 
@@ -34,7 +37,7 @@ PR 1 から PR 4 までの段を実装しました。
 core を npm で配るのをやめても、OP の振る舞いは変わりません。
 直す必要があるのは、次の 4 か所です。
 
-- CLI：core のソースを生成物に写し、import を相対パスに書き換える（PR 3）。
+- CLI：apps/hono に置いた core のソースを、ほかのファイルと一緒に生成物に写す（PR 3）。
 - core：2 つのファイルの型の取り方を直す（PR 1）。
 - experimental：core から使っていた関数を、自分の中に持つ（PR 2）。
 - google-login：core から使っていた関数 1 個を、自分の中に持つ（PR 2）。
@@ -112,7 +115,7 @@ core のエラー（`TokenError`、`IdTokenHintError`）は、experimental の�
 
 | パッケージ | 今 | 変えた後 |
 | --- | --- | --- |
-| `@maronn-openid-connect/core` | npm で公開する | private にする。CLI が生成物の `core/` に写す |
+| `@maronn-openid-connect/core` | npm で公開する | パッケージを消す。ソースは `apps/hono/src/oidc-provider/core/` に置き、CLI が生成物の `core/` に写す |
 | `@maronn-openid-connect/cli` | npm で公開する。core に依存しない | npm で公開する。テンプレートに core のソースを含む |
 | `@maronn-openid-connect/experimental` | npm で公開する。core を peer で参照する | npm で公開する。core を使わない |
 | `@maronn-openid-connect/google-login` | npm で公開する。core を peer で参照する | npm で公開する。core を使わない |
@@ -122,7 +125,7 @@ Next.js は `_oidc-provider/core/` に置きます。
 
 ```
 oidc-provider/
-├── core/                 # packages/core/src の写し。利用者が変えられる
+├── core/                 # apps/hono/src/oidc-provider/core の写し。利用者が変えられる
 ├── endpoints/            # '../core/index.js' のように相対パスで core を import する
 ├── features/
 │   └── id-jag/           # core/ と、npm の @maronn-openid-connect/experimental/id-jag を import する
@@ -132,10 +135,17 @@ oidc-provider/
 core は `core/` の下に置きます。
 生成物の直下には、core と同じ名前の `client-auth.ts` と `client-jwks-uri.ts` がすでにあるためです。
 
+リポジトリの中では、core を次のように置きます。
+
+- apps/hono は、core を `./core/index.js` のように相対パスで import する。生成物の `oidc-provider/` と同じ形である。
+- core のファイルどうしの import は、拡張子を付けずに書く。apps/nextjs をビルドする Turbopack は、`./x.js` を `x.ts` に解決しないためである。Hono、Express、Fastify の生成物では、CLI が `.js` を付ける。
+- apps/nextjs は、`src/app/_oidc-provider/core/index.ts` の 1 ファイルだけを持ち、apps/hono の core を re-export する。Next.js の生成物では、CLI がこのファイルの代わりに core のファイルを置く。
+- core のテストは、apps/hono の Vitest の project の 1 つとして、`edge-runtime` で走る。
+
 ## 手順
 
 手順を 4 つの段に分けます。
-PR 1 と PR 2 の段は、それぞれ PR にしました。PR 3 と PR 4 の段は、1 つの PR にまとめます。
+PR 1 と PR 2 の段は、それぞれ PR（#327、#328）にして、main にマージしました。PR 3 と PR 4 の段は、1 つの PR（#329）にまとめます。
 どの PR の後も、main はビルドとテストが通る状態になります。
 
 ### 始める前に：台帳の記録を作る
@@ -204,8 +214,21 @@ PR 2 で確かめたこと：使う関数だけを写した形で、experimental
 
 確かめ方：`pnpm run lint`、`pnpm run typecheck`、各パッケージのテスト、`pnpm --filter @maronn-openid-connect/cli test:matrix`、`pnpm run test:supply-chain`、`pnpm run test:map-job`、`pnpm run test:e2e`。
 
-### PR 3：CLI が core を生成し、core を private にする
+### PR 3：CLI が core を生成し、core のパッケージを消す
 
+PR 3 は、`packages/core` を private な生成元として残す形で一度実装し、人の求めで作り直した（「判断してほしいこと」の 1）。
+下の 1〜12 は、最初の形の手順と、そのとき実装した形である。
+作り直した形では、次のように変わった。
+
+- core の場所：`packages/core/src` を `apps/hono/src/oidc-provider/core/` へ移し、`packages/core` を消した。core のテストも一緒に移し、apps/hono の Vitest の project `core` として `edge-runtime` で走らせる。
+- 型検査：core のソースは `apps/hono/tsconfig.core.json` で検査する。Node の型を読まず、DOM の型を読む（PR 1 の `packages/core/tsconfig.json` と同じ）。core のテストは、`packages/core` にあったときと同じく型検査しない。型の合わない値を渡すテストが残っているためである。
+- import：apps/hono は core を相対パスで import する。core のファイルどうしの import は拡張子を付けない。型の `import('./userinfo.js')` だけは `.js` を残し、生成物を変えないようにした。apps/nextjs は `src/app/_oidc-provider/core/index.ts` で apps/hono の core を re-export する。`.github/scripts/lint-core-imports.mjs` に、この 3 つを守る規則（`core-import-extension`、`core-import-type-extension`、`core-reexport`）を足した。
+- CLI：`extract.json` の `libraries.core` は、`package` も `output` も持たず、`directory` で apps/hono の core を指す。Hono、Express、Fastify の生成物では、core はほかのファイルと一緒に `core/` に入る。Next.js の生成物では、`frameworks.nextjs.libraries` の指定で、re-export のファイルの代わりに apps/hono の core のファイルを `_oidc-provider/core/` に置く（`generate.ts` の `withLibraries()`）。最初の形にあった、core のパッケージ名の書き換えと `templates/core/` は消した。CLI のビルドは、core を Hono のソースと一緒に `templates/hono/oidc-provider/core/` に写す。
+- 生成物：作り直す前と同じである。4 つの samples を生成し直しても、差分は出なかった。
+- 地図とテストの画面：core の根の名前 `core` と、関数の id（`core:<ファイル>#<名前>`）は変えていない。地図の解析は、base の側を fork point の `extract.json` の根で読み（`packages/map-analysis/src/changes.ts` の `rootsAt()`）、変更の履歴は、移す前の場所の core も読む（`history.ts` の `historyRoots()`）。git の rename の対応は、根のパスに限って求める。samples に同じ内容の core の写しがあり、根の外の写しが rename の相手に選ばれるためである。これで、移した core の関数は、地図で足した関数にも変えた関数にも数えられない。
+- 検査：`verify-release-contract.mjs` の検査を、core という名前のパッケージが無いこと（`assertNoCorePackage`）と、どのパッケージも core に依存しないこと（`assertNoPackageDependsOnCore`。apps と samples も見る）に替えた。`verify-changeset-coverage.mjs` は、`package` を持たないライブラリ（core）の変更に cli の changeset を求める。`lint-function-docs.mjs`、`packages/test-reach`、`codecov.yml` の関数カタログのディレクトリから `packages/core/src` を消した。core は `apps/hono/src/oidc-provider` の中にあるためである。`scripts/audit-wiring.mjs` は、パッケージの無いライブラリの `package.json` を読まず、地図の解析と同じくライブラリの根を先に照らす。
+- changeset：experimental と google-login の JSDoc からも、core のパッケージの名前を消した。最初の形で 2 つを patch で上げるために書いた changeset（`.changeset/readme-without-core.md`）に、JSDoc のことを足した。
+- PR：PR 1 と PR 2 が main にマージされ、PR 3 と PR 4 の PR（#329）の base は main になった。
 1. `packages/cli/extract.json` の `libraries.core` に、生成物へ写すことと、置き先のディレクトリ（`core`）を書く。
 2. `packages/cli/src/extract/collect.ts` で、core のソース（テストと `test-helpers.ts` を除く）を `templates/` に写す。公開する CLI には `packages/core` が無いためである。
    - 実装した形：`extract.json` の `libraries` のうち `output` を持つものを `templates/<名前>/` に写す。core は 36 ファイルになった。`generate` は、リポジトリの中では `packages/core/src` を、公開した CLI では `templates/core/` を読む（`templates.ts` の `readOutputLibraryFiles()`）。
@@ -239,8 +262,10 @@ PR 2 で確かめたこと：使う関数だけを写した形で、experimental
 
 変えないもの：`apps/hono`、`apps/nextjs`、`packages/live-op`、`apps/map`、`apps/tests`、`packages/map-analysis`、`packages/test-catalog` は、今のまま `packages/core` をパッケージ名かソースの場所で読みます。
 `.github/workflows/ci.yml` と `.github/scripts/map-job.mjs` の core のビルドも残します。
+作り直した形では、これらも core を新しい場所から読むように直し、`ci.yml` と `map-job.mjs` の core のビルドを消した。
 
 PR 3 で確かめたこと：Next.js の `next build` が、写した core の import を解決できた（`samples/nextjs-vercel` を生成し直した後）。手順書を書くときに確かめたのは、`tsc` の型検査だけだった。
+作り直した形でも、apps/nextjs の `next build` が、re-export を通して apps/hono の core を解決できた。
 
 確かめ方：PR 2 と同じコマンドに加えて、`pnpm run test:e2e:samples` と、`tests/conformance` の認定計画。
 
@@ -266,4 +291,5 @@ PR 3 で確かめたこと：Next.js の `next build` が、写した core の i
 
 ## 確かめていないこと
 
-- `exactOptionalPropertyTypes` のように、core の `tsconfig.json` より厳しい設定を持つ利用者の `tsconfig.json` での型検査。今の生成コードのステップも同じ条件です。
+- `exactOptionalPropertyTypes` のように、core の tsconfig（`apps/hono/tsconfig.core.json`）より厳しい設定を持つ利用者の `tsconfig.json` での型検査。今の生成コードのステップも同じ条件です。
+- core のテストの型検査。`packages/core` にあったときからしておらず、型の合わない値を渡すテストが残っています。`apps/hono/tsconfig.json` は、core のテストを型検査から除いています。

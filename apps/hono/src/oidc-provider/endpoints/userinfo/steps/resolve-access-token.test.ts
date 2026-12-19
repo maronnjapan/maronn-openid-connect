@@ -1,4 +1,4 @@
-import { UserInfoError, type AccessTokenInfo } from '@maronn-openid-connect/core';
+import { UserInfoError, type AccessTokenInfo } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
 import { resolveUserInfoToken } from './resolve-access-token.js';

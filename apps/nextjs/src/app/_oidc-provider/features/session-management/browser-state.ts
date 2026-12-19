@@ -15,7 +15,7 @@
  * the session, and a cookie it cannot see means only that it cannot read the
  * cookie (§5.1: it then answers "error").
  */
-import { generateRandomString } from '@maronn-openid-connect/core';
+import { generateRandomString } from '../../core';
 import { computeSessionState, originOf } from './session-state';
 import type { AuthorizationResponseExtras, SessionAuthorizationResponseInput, SessionEndedResult } from '../feature';
 

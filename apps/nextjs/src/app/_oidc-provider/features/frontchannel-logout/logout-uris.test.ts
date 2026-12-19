@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ClientInfo } from '@maronn-openid-connect/core';
+import type { ClientInfo } from '../../core';
 import { TEST_ISSUER } from '../../../../test-support/context';
 import { createProviderConfig } from '../../config';
 import { frontchannelLogoutUrisOf } from './logout-uris';

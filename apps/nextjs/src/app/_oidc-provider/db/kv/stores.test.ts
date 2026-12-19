@@ -4,7 +4,7 @@ import type {
   AuthorizationCodeData,
   AuthorizationCodeInfo,
   RefreshTokenInfo,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMapKvDatabase, type MapKvDatabase } from '../../../../test-support/databases';
 import type { ProviderStores } from '../../store';

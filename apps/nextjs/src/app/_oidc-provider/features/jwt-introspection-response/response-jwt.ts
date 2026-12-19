@@ -1,4 +1,4 @@
-import { getJwaAlgorithm, signJwt, type SigningKey, type IntrospectionResponse } from '@maronn-openid-connect/core';
+import { getJwaAlgorithm, signJwt, type SigningKey, type IntrospectionResponse } from '../../core';
 
 /**
  * RFC 9701 §5 REQUIRED: 応答 JWT の `typ` JOSE ヘッダ。

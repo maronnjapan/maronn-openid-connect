@@ -9,7 +9,7 @@ publish は **npm Trusted Publishing (OIDC)** を利用し、長期トークン�
 - `@maronn-openid-connect/experimental`
 - `@maronn-openid-connect/google-login`
 
-`@maronn-openid-connect/core` は npm へ出さない（[core は npm へ出さない](#core-は-npm-へ出さない)）。
+core はパッケージにせず、npm へ出さない（[core は npm へ出さない](#core-は-npm-へ出さない)）。
 
 通常のリリース運用（changeset を貯めて Version Packages PR をマージすると publish される二段階フロー）は
 `release.yml` 冒頭のコメントを参照。本ドキュメントは **publish を成立させるための初期セットアップ**を扱う。
@@ -20,22 +20,21 @@ publish は **npm Trusted Publishing (OIDC)** を利用し、長期トークン�
 
 ### core は npm へ出さない
 
-`@maronn-openid-connect/core` は `private: true` で、npm へ出さない。npm にある 0.14.1 が最後の版になる。
-`maronn-oidc generate` が、core のソース（`packages/core/src` のテスト以外のファイル）を、生成するコードの `core/`（Next.js は `_oidc-provider/core/`）に写す。
+core はパッケージではない。ソースは Hono の OP の中（`apps/hono/src/oidc-provider/core`）にあり、npm へは出さない。npm にある `@maronn-openid-connect/core` の 0.14.1 が最後の版になる。
+`maronn-oidc generate` が、core のソース（テスト以外のファイル）を、生成するコードの `core/`（Next.js は `_oidc-provider/core/`）に写す。
 生成するコードは、npm の core の代わりに、この写しを相対パスで import する。
 利用者は、core を生成したコードの一部として読み、変えられる。
 
 core を変えたときは、cli の changeset を書く。core の変更は、cli が生成するコードの変更になるためである。
-`packages/core/src` の変更に cli の changeset が無いと、[changeset の書き忘れは CI が止める](#changeset-の書き忘れは-ci-が止める)の検査で落ちる。
-core を名指す changeset は書かない。private のパッケージはバージョンを上げない（[samples / tests / docs はバージョニングしない](#samples--tests--docs-はバージョニングしない)）ので、Version Packages PR に現れない。
+`apps/hono/src/oidc-provider/core` の変更に cli の changeset が無いと、[changeset の書き忘れは CI が止める](#changeset-の書き忘れは-ci-が止める)の検査で落ちる。
+core を名指す changeset は書かない。core はパッケージではないので、Version Packages PR に現れない。
 
-`apps/hono`、`apps/nextjs`、`packages/live-op` は、今のまま core をパッケージ名で import する。
-core の `build` と `exports` は、そのために残している。
+`apps/hono` は core を相対パスで import する。`apps/nextjs` は `src/app/_oidc-provider/core/index.ts` を通して import する。このファイルは `apps/hono` の core を export し直すだけで、生成するときは core のファイルに置き換わる。
 
 この決まりは、`pnpm run test:release-contract`（`.github/scripts/verify-release-contract.mjs`）が CI で検査する。
 
-- `assertCoreIsPrivate`：core の `package.json` が `private: true` で、`publishConfig` を持たないこと
-- `assertPublishedPackagesDoNotDependOnCore`：npm へ出すパッケージが、`dependencies`、`peerDependencies`、`optionalDependencies` に core を書かないこと。npm に無い core は利用者が入れられず、Changesets の `changeset version` も止まる
+- `assertNoCorePackage`：`packages/*`、`apps/*`、`samples/*` に、`@maronn-openid-connect/core` という名前のパッケージが無いこと
+- `assertNoPackageDependsOnCore`：どのパッケージも、`dependencies`、`peerDependencies`、`devDependencies`、`optionalDependencies` に core を書かないこと。書くと、npm に残る古い core が入る
 
 ### experimental の bump は常に patch に固定する
 
@@ -94,7 +93,7 @@ experimental と違う点は 3 つ。
 
 | リリース対象 | 単独で出せるか |
 |---|---|
-| `@maronn-openid-connect/cli` のみ | **出せる**。core の写しをテンプレートに持ち、ほかのパッケージに依存しない（`dependencies` / `peerDependencies` とも空）。core の変更も cli のリリースで出る |
+| `@maronn-openid-connect/cli` のみ | **出せる**。core のソースをテンプレートに持ち、ほかのパッケージに依存しない（`dependencies` / `peerDependencies` とも空）。core の変更も cli のリリースで出る |
 | `@maronn-openid-connect/experimental` のみ | **出せる**。自動 changeset の想定運用そのもの |
 | `@maronn-openid-connect/google-login` のみ | **出せる**。core に依存しない |
 
@@ -258,9 +257,10 @@ version は確定したままなので次の push で publish が再試行され
 | `pnpm run typecheck` | 上記の各実行 | vitest が transform で通してしまう型エラーの素通り |
 | `pnpm run test:ci` | 上記の各実行 | 振る舞いのデグレ |
 
-`build` は `typecheck` より **前** に置く。`samples/*` は experimental と google-login を、`apps/*` はそれに加えて core を、
+`build` は `typecheck` より **前** に置く。`samples/*` と `apps/*` は experimental と google-login を、
 ビルド成果物（`dist` の `.d.ts`）として解決するため、
-未ビルドだと `Cannot find module '@maronn-openid-connect/core'` などで `typecheck` が落ちる。
+未ビルドだと `Cannot find module '@maronn-openid-connect/experimental'` などで `typecheck` が落ちる。
+core はパッケージではなく、`apps/*` は `apps/hono/src/oidc-provider/core` のソースを相対パスで import する。
 
 各 PR は自分の base と比べる（積み重ねた PR では、下の PR のブランチからの差分だけを見る）。
 PR では base によらず、`release.yml` と地図の本番へのデプロイは走らない。どちらも `main` への push だけで走る。
@@ -349,7 +349,7 @@ publish 後、npmjs.com に各パッケージのページが作成されてい�
 
 > 初回手動 publish では provenance（来歴証明）は付かない。provenance は CI の OIDC publish で自動付与される。
 
-> core は 0.14.1 まで npm へ出していた。今は private なので、この手順でも publish しない（[core は npm へ出さない](#core-は-npm-へ出さない)）。
+> core は 0.14.1 まで npm へ出していた。今はパッケージではないので、この手順でも publish しない（[core は npm へ出さない](#core-は-npm-へ出さない)）。
 
 ### 後から追加したパッケージのブートストラップ（google-login の例）
 
@@ -397,7 +397,7 @@ version は確定済みなのでブートストラップ後の次の main への
 
 4. 保存する。3 パッケージとも同じ内容で登録する。
 
-core は npm へ出さないので、core に登録した Trusted Publisher は外す。core を private にした版をリリースした後に、人が npmjs.com で外す。
+core は npm へ出さないので、core に登録した Trusted Publisher は外す。core を npm へ出さなくした版をリリースした後に、人が npmjs.com で外す。
 
 > Workflow filename は **パスではなくファイル名のみ**（`release.yml`）。
 > リポジトリ内の `.github/workflows/release.yml` と一致している必要がある。
@@ -692,10 +692,10 @@ PUBLISHED_PACKAGES='[{"name":"@maronn-openid-connect/cli","version":"0.15.1"}]' 
 | CI publish が `404` / `403` で失敗 | パッケージ未作成、または Trusted Publisher 未設定。初回手動 publish と npm 側設定を確認 |
 | `Workflow does not match` 系エラー | npm の Trusted Publisher の Workflow filename が `release.yml` と一致しているか確認 |
 | publish 後の `Verify published package provenance` が失敗 | まず publish 自体が成功しているか npm registry を直接照会して確認する（`npm view <name>@<version>`）。`npm registry が 15 分待っても次のバージョンを返しません` で落ちていたら npm の反映待ちなので、しばらく置いて `verify-provenance` ジョブだけを re-run する（そのジョブの Re-run job。[registry に載るのを待ってから検証する](#registry-に載るのを待ってから検証する)）。`Missing verified SLSA provenance attestation` で落ちた場合は Trusted Publisher の repository/workflow 設定、`id-token: write`、公開リポジトリであることを確認 |
-| `npm publish` がローカルで `private` を理由に止まる | ルート以外の対象パッケージで `private: true` になっていないか確認（公開対象は `cli` / `experimental` / `google-login`。`core` は private のまま） |
+| `npm publish` がローカルで `private` を理由に止まる | ルート以外の対象パッケージで `private: true` になっていないか確認（公開対象は `cli` / `experimental` / `google-login`。core はパッケージではない） |
 | スコープ付きで `402 Payment Required` | `--access public` 指定漏れ。`publishConfig.access: "public"` も併せて確認 |
 | CI で `… は @maronn-openid-connect/core を … に書いてはいけません。` で落ちる | 意図した挙動。experimental と google-login は core に依存しない。`package.json` から core を消し、要る関数は写しをパッケージの中に持つ（[experimental と google-login は core に依存しない](#experimental-と-google-login-は-core-に依存しない)） |
-| CI で `npm へ出すパッケージが @maronn-openid-connect/core に依存しています` か `… core の package.json は private: true にし…` で落ちる | 意図した挙動。core は npm へ出さず、cli が生成するコードに写す。`package.json` から core を消すか、core の `private: true` を戻す（[core は npm へ出さない](#core-は-npm-へ出さない)） |
+| CI で `@maronn-openid-connect/core に依存しているパッケージがあります` か `@maronn-openid-connect/core という名前のパッケージを置いてはいけません` で落ちる | 意図した挙動。core はパッケージではなく、`apps/hono/src/oidc-provider/core` のソースを cli が生成するコードに写す。`package.json` から core を消し、core を相対パスで import する。core という名前のパッケージは置かない（[core は npm へ出さない](#core-は-npm-へ出さない)） |
 | CI の `changeset-coverage` が `対応する changeset がありません` で落ちる | 意図した挙動。`pnpm changeset`（リリースする場合）または `pnpm changeset --empty`（リリース不要の場合）を実行してコミットする（[changeset の書き忘れは CI が止める](#changeset-の書き忘れは-ci-が止める)） |
 | packages を変更していないのに `changeset-coverage` が落ちる | 出荷物判定が想定と違う可能性。`.github/scripts/verify-changeset-coverage.mjs` の `NON_SHIPPED_FILE_PATTERNS` を確認する |
 | CI で `@maronn-openid-connect/experimental を patch 以外で上げる changeset がありますが…` で落ちる | 意図した挙動。experimental の bump は patch 固定なので、該当 changeset の bump 種別を `patch` に直す（[experimental の bump は常に patch に固定する](#experimental-の-bump-は常に-patch-に固定する)） |

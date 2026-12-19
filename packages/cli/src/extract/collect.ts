@@ -2,12 +2,10 @@
  * `pnpm run build` (after tsc): copy the sources of extract.json into
  * templates/<source>/ and bake the catalog of each root into
  * templates/<source>/<root>.catalog.json, so the published package can
- * generate without apps/. The libraries the generated code holds (an
- * `output` in extract.json: core) are copied into templates/<library>/, tests
- * left out, so it can generate without packages/ too. The function catalog of
- * every library and source (functions.ts) is baked into
- * templates/functions.catalog.json, so `explain` works without the sources of
- * the packages.
+ * generate without apps/ (core comes with the Hono source, in
+ * templates/hono/oidc-provider/core/). The function catalog of every library
+ * and source (functions.ts) is baked into templates/functions.catalog.json, so
+ * `explain` works without the sources of the packages.
  *
  * Usage: node dist/extract/collect.js
  */
@@ -22,7 +20,6 @@ import {
   filesUnderRoot,
   readExtractionDefinition,
   readFunctionRoots,
-  readLibraryFiles,
   readSourceFiles,
 } from './templates.js';
 
@@ -49,22 +46,6 @@ export function collectTemplates(packageRoot = PACKAGE_ROOT): string[] {
       const catalog = buildSourceCatalog(filesUnderRoot(files, root));
       writeFileSync(join(templatesRoot, name, `${root}.catalog.json`), `${JSON.stringify(catalog, null, 2)}\n`);
       written.push(`${name}/${root}.catalog.json`);
-    }
-  }
-  for (const [name, library] of Object.entries(definition.libraries ?? {})) {
-    if (library.output === undefined) continue;
-    if (definition.sources[name] !== undefined) {
-      throw new Error(`extract.json names both a source and a library "${name}": their templates would share templates/${name}/`);
-    }
-    const files = readLibraryFiles(name, definition, packageRoot);
-    if (files === undefined) {
-      throw new Error(`The sources of the library "${name}" are missing: the templates are copied from the repository`);
-    }
-    for (const [path, content] of files) {
-      const target = join(templatesRoot, name, path);
-      mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, content);
-      written.push(`${name}/${path}`);
     }
   }
   const functionRoots = readFunctionRoots(definition, packageRoot);

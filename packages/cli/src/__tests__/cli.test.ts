@@ -43,9 +43,9 @@ describe('run', () => {
   });
 
   // core is generated into the output: core/ (_oidc-provider/core/ for Next.js) holds the sources of
-  // packages/core/src without the tests, and no generated file imports the package any more.
+  // apps/hono/src/oidc-provider/core without the tests, and no generated file imports a core package.
   describe('core in the output', () => {
-    const coreSource = fileURLToPath(new URL('../../../core/src/', import.meta.url));
+    const coreSource = fileURLToPath(new URL('../../../../apps/hono/src/oidc-provider/core/', import.meta.url));
     const coreFiles = readdirSync(coreSource, { recursive: true })
       .filter((name) => name.endsWith('.ts') && !/(\.test\.ts|(^|\/)test-helpers\.ts)$/.test(name))
       .sort();
@@ -88,14 +88,14 @@ describe('run', () => {
       expect([hono.includes("from './core/index.js';"), nextjs.includes("from './core';")]).toEqual([true, true]);
     });
 
-    it('should keep the code of core as packages/core/src has it, and only drop the extensions of its imports for Next.js', () => {
+    it('should keep the code of core as apps/hono has it, and only give its imports the .js extension outside Next.js', () => {
       const hono = coreOf(generatedInto('hono'), 'hono');
       const nextjs = coreOf(generatedInto('nextjs'), 'nextjs');
       const differing = coreFiles.filter((name) => {
         const source = readFileSync(join(coreSource, name), 'utf8');
         return (
-          readFileSync(join(hono, name), 'utf8') !== source ||
-          readFileSync(join(nextjs, name), 'utf8') !== source.replace(/from '(\.[^']*)\.js'/g, "from '$1'")
+          readFileSync(join(hono, name), 'utf8') !== source.replace(/from '(\.[^']*)'/g, "from '$1.js'") ||
+          readFileSync(join(nextjs, name), 'utf8') !== source
         );
       });
       expect(differing).toEqual([]);

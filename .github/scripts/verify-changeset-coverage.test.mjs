@@ -60,8 +60,8 @@ describe('selectExtractedSources', () => {
     );
   });
 
-  // core は npm に出さず、cli の生成コードに写すので、packages/core/src の変更は cli の出荷物の変更になる
-  it('should map the directory of a library the generated code holds to the package that extracts it', () => {
+  // core はパッケージではなく、cli の生成コードに写すので、core の変更は cli の出荷物の変更になる
+  it('should map the directory of a library without a package to the package that extracts it', () => {
     assert.deepEqual(
       selectExtractedSources([
         {
@@ -70,13 +70,13 @@ describe('selectExtractedSources', () => {
           extract: {
             sources: {},
             libraries: {
-              core: { package: '@maronn-openid-connect/core', directory: '../core/src', output: 'core' },
+              core: { directory: '../../apps/hono/src/oidc-provider/core' },
               experimental: { package: '@maronn-openid-connect/experimental', directory: '../experimental/src' },
             },
           },
         },
       ]),
-      [{ name: '@maronn-openid-connect/cli', directory: 'packages/core/src' }],
+      [{ name: '@maronn-openid-connect/cli', directory: 'apps/hono/src/oidc-provider/core' }],
     );
   });
 
@@ -85,11 +85,11 @@ describe('selectExtractedSources', () => {
       {
         name: '@maronn-openid-connect/cli',
         directory: 'packages/cli',
-        extract: { libraries: { core: { package: '@maronn-openid-connect/core', directory: '../core/src', output: 'core' } } },
+        extract: { libraries: { core: { directory: '../../apps/hono/src/oidc-provider/core' } } },
       },
     ]);
     assert.deepEqual(
-      findChangedPublishablePackages(['packages/core/src/token-request.ts', 'packages/core/src/token-request.test.ts'], owners),
+      findChangedPublishablePackages(['apps/hono/src/oidc-provider/core/token-request.ts', 'apps/hono/src/oidc-provider/core/token-request.test.ts'], owners),
       ['@maronn-openid-connect/cli'],
     );
   });

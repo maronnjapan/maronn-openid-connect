@@ -8,11 +8,11 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * The roots whose functions the function catalog reads (the same list as
- * .github/scripts/lint-function-docs.mjs): the reach keeps only the functions
- * under them.
+ * .github/scripts/lint-function-docs.mjs; core is in
+ * apps/hono/src/oidc-provider/core): the reach keeps only the functions under
+ * them.
  */
 export const FUNCTION_ROOTS = [
-  'packages/core/src',
   'packages/experimental/src',
   'packages/google-login/src',
   'apps/hono/src/oidc-provider',

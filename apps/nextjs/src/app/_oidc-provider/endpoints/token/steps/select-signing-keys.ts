@@ -1,4 +1,4 @@
-import { selectSigningKeyByAlg, type SigningKey } from '@maronn-openid-connect/core';
+import { selectSigningKeyByAlg, type SigningKey } from '../../../core';
 import type { RegisteredClient } from '../../../config';
 import { TokenEndpointError } from '../response';
 import { step } from '../../step';

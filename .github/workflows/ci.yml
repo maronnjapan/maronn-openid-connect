@@ -136,10 +136,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # build は typecheck より前に置く。
-      # apps/hono・apps/nextjs・packages/live-op は @maronn-openid-connect/core を、samples/* は
-      # @maronn-openid-connect/experimental と @maronn-openid-connect/google-login を、workspace 経由の
-      # ビルド成果物（dist の .d.ts）として解決するため、未ビルドだと「Cannot find module」で typecheck が落ちる。
-      # samples/* が生成したコードは、core を npm から入れず、写した core/ を相対パスで import する。
+      # apps/hono・apps/nextjs・samples/* は @maronn-openid-connect/experimental と
+      # @maronn-openid-connect/google-login を、workspace 経由のビルド成果物（dist の .d.ts）として解決するため、
+      # 未ビルドだと「Cannot find module」で typecheck が落ちる。core はパッケージではない。apps は
+      # apps/hono/src/oidc-provider/core を、samples/* が生成したコードは写した core/ を、相対パスで import する。
       - name: Build packages
         run: pnpm run build
 
@@ -333,11 +333,11 @@ jobs:
         run: pnpm run build:map
 
       # 地図の Worker（apps/map/worker）は地図の OP（apps/hono のソース）を読み込むので、その型検査は
-      # test ジョブと同じく、ビルドしたライブラリ（core、experimental、google-login）の型を読む。
+      # test ジョブと同じく、ビルドしたライブラリ（experimental、google-login）の型を読む。
       - name: Check map types and layout
         if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
         run: |
-          pnpm --filter @maronn-openid-connect/core --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login run build
+          pnpm --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login run build
           pnpm --filter @maronn-openid-connect/map typecheck && pnpm --filter @maronn-openid-connect/map test
 
       # 地図の E2E（apps/map/e2e）。ビルドした地図のページ（dist/）で地図の Worker を wrangler dev で動かし、

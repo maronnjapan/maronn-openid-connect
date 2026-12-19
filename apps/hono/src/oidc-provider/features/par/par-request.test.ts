@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { TokenError, TokenErrorCode, verifyClientSecret } from '@maronn-openid-connect/core';
+import { TokenError, TokenErrorCode, verifyClientSecret } from '../../core/index.js';
 import type {
   ClientInfo,
   ClientResolver,
   PresentedClientCredentials,
   TokenClientInfo,
   TokenClientResolver,
-} from '@maronn-openid-connect/core';
+} from '../../core/index.js';
 import {
   ParError,
   assertParExpiresInSeconds,

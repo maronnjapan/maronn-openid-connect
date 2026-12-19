@@ -11,7 +11,7 @@ PR の地図（`ci.yml` の `map` ジョブが PR ごとに出す OIDC Provider 
 
 ## いつ書くか
 
-関数カタログの関数（`packages/core`、`packages/experimental`、`packages/google-login`、`apps/hono`、`apps/nextjs` の関数）か、エンドポイントの処理本体（hono の pipeline のハンドラー、Next.js の Route Handler）のコードを変える PR では、このディレクトリに Markdown を 1 つ足し、変えた関数ごとに節を書く。
+関数カタログの関数（`apps/hono`（core を含む）、`apps/nextjs`、`packages/experimental`、`packages/google-login` の関数）か、エンドポイントの処理本体（hono の pipeline のハンドラー、Next.js の Route Handler）のコードを変える PR では、このディレクトリに Markdown を 1 つ足し、変えた関数ごとに節を書く。
 
 地図のビルドは、コードを変えた関数で節の無いものを「説明の無い変更」として、地図の「このPRの変更」の先頭に並べる。
 そのうち、エンドポイントに届く関数とエンドポイントの処理本体に節が無いと、地図のビルド（CI）が落ち、PR のコメントの先頭にはそれらだけを並べる。

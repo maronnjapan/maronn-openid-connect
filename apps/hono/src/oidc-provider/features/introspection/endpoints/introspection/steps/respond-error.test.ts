@@ -3,7 +3,7 @@ import {
   IntrospectionErrorCode,
   TokenError,
   TokenErrorCode,
-} from '@maronn-openid-connect/core';
+} from '../../../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { IntrospectionEndpointError } from '../response.js';
 import { respondIntrospectionError } from './respond-error.js';

@@ -10,11 +10,11 @@ const PACKAGE = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 
 describe('testReports', () => {
   it('should add nothing without MARONN_TEST_REPORTS and MARONN_REACH', () => {
-    expect(testReports({ root: CONFIG, roots: ['packages/core/src'], env: {} })).toEqual({});
+    expect(testReports({ root: CONFIG, roots: ['apps/hono/src/oidc-provider/core'], env: {} })).toEqual({});
   });
 
   it('should add the JSON and JUnit reports, named after the package, without the reach', () => {
-    const config = testReports({ root: CONFIG, roots: ['packages/core/src'], env: { MARONN_TEST_REPORTS: '/reports' } });
+    const config = testReports({ root: CONFIG, roots: ['apps/hono/src/oidc-provider/core'], env: { MARONN_TEST_REPORTS: '/reports' } });
     expect(config.setupFiles).toBeUndefined();
     expect(config.coverage).toBeUndefined();
     expect(config.fsModuleCache).toBeUndefined();
@@ -27,7 +27,7 @@ describe('testReports', () => {
 
   it('should measure the roots it names with MARONN_REACH=1, under work/test-reports by default', () => {
     const reports = `${repositoryRoot()}/work/test-reports`;
-    const config = testReports({ root: PACKAGE, name: 'demo', roots: ['packages/test-reach/src', 'packages/core/src'], env: { MARONN_REACH: '1' } });
+    const config = testReports({ root: PACKAGE, name: 'demo', roots: ['packages/test-reach/src', 'apps/hono/src/oidc-provider/core'], env: { MARONN_REACH: '1' } });
     expect(config.setupFiles).toEqual([fileURLToPath(new URL('./vitest-setup.js', import.meta.url))]);
     expect(/** @type {unknown[]} */ (config.reporters).at(-2)).toEqual([
       fileURLToPath(new URL('./vitest-reporter.js', import.meta.url)),
@@ -38,7 +38,7 @@ describe('testReports', () => {
       enabled: true,
       provider: 'istanbul',
       instrumenter: reachInstrumenter,
-      include: ['src/**/*.{js,jsx,ts,tsx,mjs,mts}', '../core/src/**/*.{js,jsx,ts,tsx,mjs,mts}'],
+      include: ['src/**/*.{js,jsx,ts,tsx,mjs,mts}', '../../apps/hono/src/oidc-provider/core/**/*.{js,jsx,ts,tsx,mjs,mts}'],
       allowExternal: true,
       reportsDirectory: `${reports}/coverage/vitest/demo`,
       reporter: [['lcovonly', { file: 'lcov.info', projectRoot: repositoryRoot() }]],
@@ -46,7 +46,7 @@ describe('testReports', () => {
   });
 
   it('should add the recorder of the exchanges after the reach setup file, and the exchanges file, with MARONN_REACH=1', () => {
-    const config = testReports({ root: PACKAGE, name: 'demo', roots: ['packages/core/src'], exchanges: './src/support/record.ts', env: { MARONN_TEST_REPORTS: '/reports', MARONN_REACH: '1' } });
+    const config = testReports({ root: PACKAGE, name: 'demo', roots: ['apps/hono/src/oidc-provider/core'], exchanges: './src/support/record.ts', env: { MARONN_TEST_REPORTS: '/reports', MARONN_REACH: '1' } });
     expect(config.setupFiles).toEqual([fileURLToPath(new URL('./vitest-setup.js', import.meta.url)), `${PACKAGE}/src/support/record.ts`]);
     expect(/** @type {unknown[]} */ (config.reporters).at(-2)).toEqual([
       fileURLToPath(new URL('./vitest-reporter.js', import.meta.url)),
@@ -55,7 +55,7 @@ describe('testReports', () => {
   });
 
   it('should leave the recorder of the exchanges out when the reach is not measured', () => {
-    const config = testReports({ root: PACKAGE, name: 'demo', roots: ['packages/core/src'], exchanges: './src/support/record.ts', env: { MARONN_TEST_REPORTS: '/reports' } });
+    const config = testReports({ root: PACKAGE, name: 'demo', roots: ['apps/hono/src/oidc-provider/core'], exchanges: './src/support/record.ts', env: { MARONN_TEST_REPORTS: '/reports' } });
     expect(config.setupFiles).toBeUndefined();
     expect(/** @type {unknown[]} */ (config.reporters).at(-2)).toEqual([
       fileURLToPath(new URL('./vitest-reporter.js', import.meta.url)),

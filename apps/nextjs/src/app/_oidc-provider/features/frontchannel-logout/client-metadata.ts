@@ -4,7 +4,7 @@
  * registered through POST /register, and the rule of the URIs the logout page
  * opens in an iframe.
  */
-import type { ClientInfo } from '@maronn-openid-connect/core';
+import type { ClientInfo } from '../../core';
 import type { RegisteredClient } from '../../config';
 
 /**

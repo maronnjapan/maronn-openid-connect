@@ -1,4 +1,4 @@
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { OTHER_CERTIFICATE, OTHER_CERTIFICATE_THUMBPRINT } from '../../../test-support/mtls.js';
 import type { RegisteredClient } from '../../config.js';

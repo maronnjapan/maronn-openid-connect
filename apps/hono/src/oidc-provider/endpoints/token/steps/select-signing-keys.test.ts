@@ -1,5 +1,5 @@
 import { createProviderConfig } from '../../../config.js';
-import type { SigningKey } from '@maronn-openid-connect/core';
+import type { SigningKey } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { rs256Key } from '../../../../test-support/keys.js';
 import { CLIENT_ID, confidentialClient, es256Key } from '../../../../test-support/token.js';

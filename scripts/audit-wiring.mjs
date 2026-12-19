@@ -1,6 +1,6 @@
 /** Scan production TypeScript for wiring shapes, without matching domain names. */
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -31,13 +31,18 @@ function sourcePaths(directory) {
 const candidatePaths = ref === undefined ? ['apps/hono/src', 'apps/nextjs/src', 'packages'].flatMap(sourcePaths) : execFileSync('git', ['ls-tree', '-r', '--name-only', ref, '--', 'apps/hono/src', 'apps/nextjs/src', 'packages'], { cwd: repository, encoding: 'utf8' }).trim().split('\n');
 const paths = candidatePaths
   .filter((path) => /\.tsx?$/.test(path) && !/(?:\.test\.|\.spec\.|\/__tests__\/|\/__fixtures__\/|\/dist\/|\/templates\/|\/node_modules\/|test-support|test-helpers|\.d\.ts$)/.test(path));
-const definition = JSON.parse(readFileSync(`${repository}/packages/cli/extract.json`, 'utf8'));
+// --ref reads the definition of that revision too, so that a revision from
+// before core moved into apps/hono finds core where it sat then.
+const definition = JSON.parse(readFileSync(`${snapshot ?? repository}/packages/cli/extract.json`, 'utf8'));
 // Resolve package imports to the same source declarations the map reads. A
 // dist declaration proves a callable shape but cannot identify its source call.
+// A library without a package (core) is imported by relative paths, which need
+// no mapping.
 const libraryPaths = {};
 for (const library of Object.values(definition.libraries)) {
+  if (library.package === undefined) continue;
   const packageDirectory = dirname(resolve(repository, 'packages/cli', library.directory));
-  const manifest = JSON.parse(readFileSync(resolve(packageDirectory, 'package.json'), 'utf8'));
+  const manifest = JSON.parse(readFileSync(resolve(snapshot ?? repository, relative(repository, packageDirectory), 'package.json'), 'utf8'));
   for (const [subpath, target] of Object.entries(manifest.exports ?? {})) {
     const types = typeof target === 'string' ? target : target.types;
     if (types === undefined) continue;
@@ -51,7 +56,9 @@ const overlay = new Map(snapshot === undefined ? [] : paths.map((path) => [`${re
 const api = new API({ cwd: repository, fs: { readFile: (path) => overlay.get(path), fileExists: (path) => overlay.has(path) ? true : undefined } });
 const project = api.updateSnapshot({ openProjects: [config] }).getProjects()[0];
 const checker = project.checker;
-const roots = [...Object.entries(definition.sources).map(([name, entry]) => ({ name, ...entry })), ...Object.entries(definition.libraries).map(([name, entry]) => ({ name, ...entry }))].map((root) => ({ ...root, directory: resolve(repository, 'packages/cli', root.directory) + '/' }));
+// Libraries come first, as in packages/map-analysis (rootPlaces): core sits
+// under the source hono, and its files belong to core.
+const roots = [...Object.entries(definition.libraries).map(([name, entry]) => ({ name, ...entry })), ...Object.entries(definition.sources).map(([name, entry]) => ({ name, ...entry }))].map((root) => ({ ...root, directory: resolve(repository, 'packages/cli', root.directory) + '/' }));
 /** Find the configured provider-map root for a repository source path. */
 function rootOf(path) { const absolute = `${repository}/${path}`; return roots.find((root) => absolute.startsWith(root.directory) && (!root.include || root.include.some((include) => absolute.slice(root.directory.length) === include || absolute.slice(root.directory.length).startsWith(include + '/'))) && !root.exclude.some((pattern) => new RegExp(pattern).test(absolute.slice(root.directory.length)))); }
 const items = [];

@@ -10,7 +10,7 @@
  * contextOf() is for the tests of the edge, which takes a Hono context.
  */
 import { Context } from 'hono';
-import type { SigningKey } from '@maronn-openid-connect/core';
+import type { SigningKey } from '../oidc-provider/core/index.js';
 import { createProviderDependencies, loadSigningKeys, type OidcProviderOptions } from '../oidc-provider/app.js';
 import { createClientKeyResolver, createClientResolver } from '../oidc-provider/db/memory/clients.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../oidc-provider/db/memory/database.js';

@@ -474,6 +474,67 @@ describe('readHistory', () => {
   });
 });
 
+describe('a root that moved', () => {
+  /** extract.json with the root lib in a directory. */
+  const extract = (place: string) => `${JSON.stringify({ sources: {}, libraries: { lib: { directory: place, exclude: [] } }, frameworks: {} }, null, 2)}\n`;
+  const LIB_A = `import { word } from './b.js';
+
+/** Say hello to someone. */
+export function hello(name: string): string {
+  return \`\${word} \${name}\`;
+}
+
+/** Shout a text. */
+export function shout(text: string): string {
+  return text.toUpperCase();
+}
+`;
+  const LIB_B = "/** The word of a greeting. */\nexport const word = 'hello';\n";
+  let moved: string;
+  let read: HistoryData;
+  beforeAll(() => {
+    moved = mkdtempSync(join(tmpdir(), 'map-history-moved-'));
+    git(moved, ['init', '-q', '-b', 'main']);
+    git(moved, ['config', 'user.name', 'Maintainer']);
+    git(moved, ['config', 'user.email', 'maintainer@example.com']);
+    git(moved, ['config', 'commit.gpgsign', 'false']);
+    write(moved, { 'packages/cli/extract.json': extract('../lib/src'), 'packages/lib/src/a.ts': LIB_A, 'packages/lib/src/b.ts': LIB_B });
+    commit(moved, ['Start the library'], 1, 'Alice');
+    // The library moves into the app, its imports without extensions, and a sample takes a copy of it as it was.
+    write(moved, {
+      'packages/cli/extract.json': extract('../../apps/app/src/lib'),
+      'packages/lib/src/a.ts': null,
+      'packages/lib/src/b.ts': null,
+      'apps/app/src/lib/a.ts': LIB_A.replace("'./b.js'", "'./b'"),
+      'apps/app/src/lib/b.ts': LIB_B,
+      'samples/app/src/lib/a.ts': LIB_A,
+      'samples/app/src/lib/b.ts': LIB_B,
+    });
+    commit(moved, ['Move the library into the app'], 2, 'Alice');
+    write(moved, { 'apps/app/src/lib/a.ts': LIB_A.replace("'./b.js'", "'./b'").replace('text.toUpperCase()', "`${text.toUpperCase()}!`") });
+    commit(moved, ['Shout louder'], 3, 'Alice');
+    read = readHistory({ repository: moved, roots: [{ name: 'lib', directory: 'apps/app/src/lib', exclude: [], project: 'apps/app', library: { exports: {} } }], codeMaskOf: cli.codeMaskOf });
+  });
+
+  afterAll(() => {
+    if (moved !== undefined) rmSync(moved, { recursive: true, force: true });
+  });
+
+  it('should read the functions of a change made where the root sat before, by the ids they have now', () => {
+    expect(read.entries.map((entry) => entry.title)).toEqual(['Shout louder', 'Move the library into the app', 'Start the library']);
+    expect(read.entries[2]?.functions).toEqual([
+      { id: 'lib:a.ts#hello', name: 'hello', status: 'added' },
+      { id: 'lib:a.ts#shout', name: 'shout', status: 'added' },
+    ]);
+    expect(read.entries[0]?.functions).toEqual([{ id: 'lib:a.ts#shout', name: 'shout', status: 'modified' }]);
+  });
+
+  it('should take the move as renames that change no function, though a copy outside the roots has the text the files had', () => {
+    expect(read.entries[1]?.functions).toEqual([]);
+    expect(read.functions).toEqual({ 'lib:a.ts#hello': [2], 'lib:a.ts#shout': [0, 2] });
+  });
+});
+
 describe('repositoryOfRemote', () => {
   it('should read owner/name from the url of a remote of GitHub, over https, ssh or a proxy', () => {
     expect(repositoryOfRemote('https://github.com/maronnjapan/maronn-openid-connect.git')).toBe('maronnjapan/maronn-openid-connect');

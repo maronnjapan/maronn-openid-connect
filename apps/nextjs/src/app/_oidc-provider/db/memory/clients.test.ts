@@ -1,4 +1,4 @@
-import { hashClientSecret, type Jwk } from '@maronn-openid-connect/core';
+import { hashClientSecret, type Jwk } from '../../core';
 import { describe, expect, it } from 'vitest';
 import { createClientKeyResolver, createClientResolver, registerClient } from './clients';
 import { createEmptyDatabase } from './database';

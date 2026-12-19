@@ -16,11 +16,10 @@ coverage:
       default:
         informational: true
 
-# 計測するのは関数カタログの根（packages/map-analysis の roots と同じ）だけ。
+# 計測するのは関数カタログの根（packages/map-analysis の roots と同じ）だけ。core は apps/hono/src/oidc-provider/ の中にある。
 flags:
   vitest:
     paths:
-      - packages/core/src/
       - packages/experimental/src/
       - packages/google-login/src/
       - apps/hono/src/oidc-provider/
@@ -28,7 +27,6 @@ flags:
       - apps/nextjs/src/app/
   e2e:
     paths:
-      - packages/core/src/
       - packages/experimental/src/
       - packages/google-login/src/
       - apps/hono/src/oidc-provider/

@@ -34,11 +34,12 @@ IDaaSや有名
 
 ## ディレクトリの構成
 
-### packages/core
+### core（apps/hono/src/oidc-provider/core）
 
-OpenID Connect Provider のコア機能を実装する、private な workspace パッケージです。
+OpenID Connect Provider のコア機能です。
 ID Token の生成、認可エンドポイント、トークンエンドポイントの内部処理など、仕様に準拠した主要ロジックを持ちます。
-npm では配りません。`packages/cli` が、生成するコードの `core/`（Next.js は `_oidc-provider/core/`）にソースを写すので、利用者は core も生成したコードの一部として読み、変えられます。
+パッケージにはせず、npm でも配りません。Hono の OP（`apps/hono`）の中に置き、`apps/hono` は相対パスで、`apps/nextjs` は `src/app/_oidc-provider/core/index.ts` を通して import します。
+`packages/cli` が、生成するコードの `core/`（Next.js は `_oidc-provider/core/`）にソースを写すので、利用者は core も生成したコードの一部として読み、変えられます。
 
 ### packages/cli
 
@@ -68,7 +69,7 @@ CLI が生成コードを抽出する元の、全機能オンの OpenID Provider
 private な workspace パッケージで、それぞれ単体で起動できます。
 `apps/hono`（`@maronn-openid-connect/app-hono`）は Hono の OP で、`pnpm --filter @maronn-openid-connect/app-hono dev` を実行すると、`src/server.ts` でメモリ DB に開発用のクライアントとユーザーが登録され、リクエストの待ち受けが始まります。
 
-`src/oidc-provider/` が CLI の抽出範囲です。
+`src/oidc-provider/` が CLI の抽出範囲で、core（`src/oidc-provider/core/`）もこの中にあります。
 エンドポイントは `endpoints/<endpoint>/pipeline.ts` に `// [step-id]` 付きの呼び出し列を持ち、ステップは `steps/<id>.ts` に一つずつ置いて `meta` で自分を記述します。
 機能は `features/<id>/` のディレクトリで、`feature.ts` がフック（routes、discovery、context など）で base への差し込み先を宣言します。
 有効な機能は `features/enabled.ts` が列挙し、DB は `db/memory/`、`db/sql/`、`db/kv/` が同じ export 名で `db/index.ts` から選ばれます。

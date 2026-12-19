@@ -1,4 +1,4 @@
-import type { AcrResolver } from '@maronn-openid-connect/core';
+import type { AcrResolver } from '../../../core/index.js';
 import { describe, expect, it, vi } from 'vitest';
 import { CLIENT_ID, SUBJECT, authorizationCodeRequest, refreshTokenRequest } from '../../../../test-support/token.js';
 import { resolveTokenAcrAmr } from './resolve-acr-amr.js';

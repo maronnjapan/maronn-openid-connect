@@ -8,9 +8,9 @@ specs:
   - RFC 7523 §3
 focus: [ times ]
 tests:
-  - "packages/core/src/client-assertion.test.ts › validateClientAssertionClaims › should accept an iat and nbf 10 seconds in the future by default"
-  - "packages/core/src/client-assertion.test.ts › validateClientAssertionClaims › should reject an iat 31 seconds in the future by default"
-  - "packages/core/src/client-assertion.test.ts › validateClientAssertionClaims › should return the jti and the end of the replay window (exp plus leeway)"
+  - "apps/hono/src/oidc-provider/core/client-assertion.test.ts › validateClientAssertionClaims › should accept an iat and nbf 10 seconds in the future by default"
+  - "apps/hono/src/oidc-provider/core/client-assertion.test.ts › validateClientAssertionClaims › should reject an iat 31 seconds in the future by default"
+  - "apps/hono/src/oidc-provider/core/client-assertion.test.ts › validateClientAssertionClaims › should return the jti and the end of the replay window (exp plus leeway)"
 agreed: { on: 2026-12-17, how: individual, where: chat, timing: before, chose: 案 A：30 秒 }
 ---
 
@@ -92,9 +92,9 @@ core は、クライアントアサーションの `exp`、`iat`、`nbf` を、�
 
 ## 確かめ方
 
-- `packages/core/src/client-assertion.test.ts` の `should accept an iat and nbf 10 seconds in the future by default`：既定の許容で、10 秒先の `iat` と `nbf` を受け付けることを確かめます。
-- `packages/core/src/client-assertion.test.ts` の `should reject an iat 31 seconds in the future by default`：既定の許容で、31 秒先の `iat` を断ることを確かめます。
-- `packages/core/src/client-assertion.test.ts` の `should return the jti and the end of the replay window (exp plus leeway)`：`jti` を `exp` の 30 秒後まで覚えることを確かめます。
+- `apps/hono/src/oidc-provider/core/client-assertion.test.ts` の `should accept an iat and nbf 10 seconds in the future by default`：既定の許容で、10 秒先の `iat` と `nbf` を受け付けることを確かめます。
+- `apps/hono/src/oidc-provider/core/client-assertion.test.ts` の `should reject an iat 31 seconds in the future by default`：既定の許容で、31 秒先の `iat` を断ることを確かめます。
+- `apps/hono/src/oidc-provider/core/client-assertion.test.ts` の `should return the jti and the end of the replay window (exp plus leeway)`：`jti` を `exp` の 30 秒後まで覚えることを確かめます。
 - OIDF Conformance Suite の `fapi2-security-profile-final-ensure-invalid-client-assertions-fail`：62 秒先の `iat` と `nbf` を断り、8 秒先を受け付けることを確かめます。
 
 ## 合意
@@ -104,3 +104,4 @@ core は、クライアントアサーションの `exp`、`iat`、`nbf` を、�
 ## 経緯
 
 - この対応の PR で、このケースを足しました。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

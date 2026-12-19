@@ -22,17 +22,17 @@ core の配り方を、npm のパッケージから、CLI が生成するコー�
 
 ```mermaid
 flowchart TD
-  source["packages/core/src：core のソース"]:::changed
-  workspace["apps/hono、apps/nextjs、packages/live-op"]
+  source["apps/hono/src/oidc-provider/core：core のソース（packages/core/src から移す）"]:::changed
+  workspace["apps/hono と packages/live-op は相対パスで、apps/nextjs は re-export を通して core を読む"]:::changed
   npmCore["npm の @maronn-openid-connect/core"]:::changed
-  templates["CLI のビルド：core のソースを templates/ に写す"]:::changed
-  generate["maronn-oidc generate：core を core/ に写し、import を相対パスにする"]:::changed
+  templates["CLI のビルド：Hono のソースと一緒に core を templates/ に写す"]:::changed
+  generate["maronn-oidc generate：core を core/ に置く。Next.js では re-export の代わりに core のファイルを置く"]:::changed
   output["生成したコード：エンドポイントと機能が core/ を import する"]:::changed
   manifest[".maronn-openid-connect.json：生成したファイルのハッシュ"]:::changed
   update["生成し直す：利用者が変えていないファイルだけを上書きする"]:::changed
   experimental["npm の experimental：core の関数の写しを internal/ に持つ"]:::changed
   googleLogin["npm の google-login：core を使わない"]:::changed
-  source -->|パッケージ名で読む| workspace
+  source --> workspace
   source -.->|公開をやめる| npmCore
   source --> templates
   templates --> generate
@@ -47,14 +47,16 @@ flowchart TD
 今は、core のソース（`packages/core/src`）が npm のパッケージとして公開され、生成したコードと、experimental、google-login が、npm の core を import しています。
 この対応の後は、図のように流れます。
 
-- CLI のビルドが、core のソースを、テストを除いて `templates/` に写します。公開する CLI には `packages/core` が無いためです。
-- `maronn-oidc generate` が、そのソースを生成物の `core/`（Next.js は `_oidc-provider/core/`）に写し、エンドポイントと機能のファイルの `@maronn-openid-connect/core` の import を、`core/index.ts` への相対パスに書き換えます。
+- core のソースは、パッケージにせず `apps/hono/src/oidc-provider/core/` に置きます。apps/hono と packages/live-op は相対パスで import し、apps/nextjs は `src/app/_oidc-provider/core/index.ts` の re-export を通して読みます。
+- CLI のビルドが、core を Hono のソースと一緒に、テストを除いて `templates/` に写します。公開する CLI には `apps/` が無いためです。
+- `maronn-oidc generate` が、core を生成物の `core/` に置きます。Next.js の生成物では、re-export のファイルの代わりに core のファイルを `_oidc-provider/core/` に置きます。エンドポイントと機能のファイルは、apps と同じく相対パスで core を import します。
 - `generate` は、生成したファイルごとのハッシュを `.maronn-openid-connect.json` に記録します。生成し直すときは、ハッシュと同じ内容のまま、つまり利用者が変えていないファイルだけを上書きします。
 - experimental と google-login は npm で公開し続けますが、core を import しません。experimental は、core から使っていた関数を `internal/` に写して持ちます。
-- core は npm への公開をやめ、private なパッケージになります。
+- core は npm への公開をやめ、`packages/core` は消します。
 
-apps/hono、apps/nextjs、packages/live-op の箱は変えません。
-今のまま、ワークスペースのパッケージ名で `packages/core` を読むためです。
+apps/hono、apps/nextjs、packages/live-op の箱も変えます。
+どれも、ワークスペースのパッケージ名で `packages/core` を読んでいたためです。
+OP の振る舞いは変えません。
 
 ## したこと
 
@@ -62,7 +64,7 @@ apps/hono、apps/nextjs、packages/live-op の箱は変えません。
 
 1. core のソースが、Node の型を入れていない tsconfig でも型検査を通るように、型の取り方を直しました。
 2. experimental と google-login が core を import しない形にしました。
-3. CLI が core のソースを生成物に写すようにし、core を private にしました。
+3. core を apps/hono に移して `packages/core` を消し、CLI が core のソースを生成物に写すようにしました。
 4. 生成し直すときに、利用者が変えていないファイルだけを上書きする `generate --update` を足しました。
 
 OP の振る舞いは変えていません。
@@ -90,7 +92,7 @@ PR 3 と PR 4 の段は、1 つの PR にまとめ、同じ Version Packages PR 
 
 - [core のソースを、写しても型検査が通る形にする](./core-source-types/) — PR 1 です。core の 2 つのファイルが `node:crypto` から取っていた型をグローバルの型に替え、core が自分のファイルだけを相対パスで import することを lint で検査します。利用者に見える変更はありません。
 - [experimental と google-login が core を使わないようにする](./experimental-without-core/) — PR 2 です。PR 1 で整えた core のうち、experimental が使う関数とクラス 13 個と型 10 個を、JSDoc とテストごと experimental の `internal/` に写します。google-login は nonce の乱数を、Web Crypto の `crypto.getRandomValues()` で作ります。core は、この PR の後も npm に残ります。
-- [CLI が core を生成し、core を private にする](./cli-generates-core/) — PR 3 です。PR 2 で core を使う公開パッケージが無くなったので、CLI が core のソースを生成物に写すようにし、core の公開をやめます。samples を生成し直します。
+- [CLI が core を生成し、core のパッケージを消す](./cli-generates-core/) — PR 3 です。PR 2 で core を使う公開パッケージが無くなったので、core のソースを apps/hono に移して `packages/core` を消し、CLI が core を生成物に写すようにします。samples を生成し直します。
 - [生成コードを更新する手段を足す](./update-generated-code/) — PR 4 です。PR 3 で core が生成物に入ると、core の修正は生成し直すことでしか取り込めません。利用者が変えていないファイルだけを上書きする手段を足します。
 
 この対応では、次のことはしません。
@@ -109,4 +111,5 @@ PR 3 と PR 4 の段は、1 つの PR にまとめ、同じ Version Packages PR 
 
 - PR #327 で、この対応の記録を足し、core の型の取り方を直して、core の import を検査する lint を足しました。
 - PR #328 で、experimental と google-login が core を使わない形にしました。関数ごとの意図は `apps/map/changes/experimental-without-core.md` にあります。
-- PR #329 で、CLI が core を生成物に写すようにして core を private にし、`generate --update` で、利用者が変えていないファイルだけを上書きできるようにしました。
+- PR #329 で、core を `apps/hono/src/oidc-provider/core` へ移して `packages/core` を消し、CLI が core を生成物に写すようにしました。`generate --update` で、利用者が変えていないファイルだけを上書きできるようにしました。
+- PR #329 は、最初は `packages/core` を private な生成元として残す形で作りました。2026-12-19 の会話で、人がその形は見て分かりにくいと返したので、core をパッケージとして残さない形に作り直しました（[PR 3 の実装方針](./cli-generates-core/)の「合意」）。

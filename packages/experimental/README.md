@@ -51,9 +51,9 @@ ID-JAG の発行に渡したリゾルバ（`refreshTokenResolver`、`authenticat
 
 ```text
 生成コード ────> @maronn-openid-connect/experimental（npm から入れる。生成コードの依存として明示）
-生成コード ────> core/（packages/cli が packages/core のソースを写す）
-packages/experimental ──X──> packages/core（禁止。使う関数は src/internal/ に写す）
-packages/core ──X──> packages/experimental（禁止）
+生成コード ────> core/（packages/cli が apps/hono/src/oidc-provider/core のソースを写す）
+packages/experimental ──X──> core（禁止。使う関数は src/internal/ に写す）
+core ──X──> packages/experimental（禁止）
 ```
 
 ## 昇格条件

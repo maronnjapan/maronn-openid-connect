@@ -1,4 +1,4 @@
-import type { AccessTokenInfo, TokenClientInfo } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo, TokenClientInfo } from '../../../core/index.js';
 import { TOKEN_EXCHANGE_GRANT_TYPE, TOKEN_TYPE_ACCESS_TOKEN } from '@maronn-openid-connect/experimental/token-exchange';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';

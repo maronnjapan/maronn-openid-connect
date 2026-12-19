@@ -1,4 +1,4 @@
-import { isPublicTokenClient, type TokenClientInfo } from '@maronn-openid-connect/core';
+import { isPublicTokenClient, type TokenClientInfo } from '../../../core/index.js';
 import { BEARER_TOKEN_TYPE, type TokenBinding } from '../../../token-binding.js';
 import { step } from '../../../endpoints/step.js';
 import {

@@ -3,7 +3,7 @@
  * the JWT introspection response, Request Objects), built and read with the
  * Web Crypto API independently of the code under test.
  */
-import type { SigningKey } from '@maronn-openid-connect/core';
+import type { SigningKey } from '../app/_oidc-provider/core';
 
 /** The decoded JOSE header and payload of a compact JWS. */
 export function decodeJwt(jwt: string): {

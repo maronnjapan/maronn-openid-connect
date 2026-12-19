@@ -1,4 +1,4 @@
-import { hashClientSecret } from '@maronn-openid-connect/core';
+import { hashClientSecret } from '../../../../../core/index.js';
 import type { DynamicallyRegisteredClient } from '../../../registered-client.js';
 import { RegistrationEndpointError } from '../response.js';
 import { step } from '../../../../../endpoints/step.js';

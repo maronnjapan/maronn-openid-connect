@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signingKeysToJwkSet } from '@maronn-openid-connect/core';
+import { signingKeysToJwkSet } from './core/index.js';
 import { rs256Key } from '../test-support/keys.js';
 import { idTokenHintJwks } from './id-token-hint-jwks.js';
 

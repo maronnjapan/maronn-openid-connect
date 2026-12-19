@@ -1,4 +1,4 @@
-import { AuthTransactionError, AuthTransactionErrorCode } from '@maronn-openid-connect/core';
+import { AuthTransactionError, AuthTransactionErrorCode } from '../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { transactionErrorOutcome } from './screen.js';
 

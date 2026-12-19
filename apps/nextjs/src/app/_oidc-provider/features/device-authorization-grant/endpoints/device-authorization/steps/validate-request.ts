@@ -1,4 +1,4 @@
-import { type TokenClientInfo, findUnregisteredClientScopes } from '@maronn-openid-connect/core';
+import { type TokenClientInfo, findUnregisteredClientScopes } from '../../../../../core';
 import {
   DeviceAuthorizationError,
   applyOfflineAccessPolicy,

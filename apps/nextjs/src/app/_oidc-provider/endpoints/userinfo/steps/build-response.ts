@@ -4,7 +4,7 @@ import {
   generateUserInfoJwt,
   selectSigningKeyByAlg,
   type SigningKey,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import type { RegisteredClient } from '../../../config';
 import { type UserInfoEndpointResponse, UserInfoEndpointError } from '../response';
 import { step } from '../../step';

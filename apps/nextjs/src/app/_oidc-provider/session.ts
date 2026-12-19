@@ -23,7 +23,7 @@
  * session (the sid of OIDC Front-Channel Logout 1.0 and Back-Channel Logout
  * 1.0) is sessionIdClaimOf() of it, never the session id itself.
  */
-import type { SessionResolver } from '@maronn-openid-connect/core';
+import type { SessionResolver } from './core';
 
 /** The values of a request the session resolver reads. */
 export interface SessionRequestInput {

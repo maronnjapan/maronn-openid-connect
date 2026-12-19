@@ -6,12 +6,12 @@
  * app is generated without a rebuild). The published package has no apps/: it
  * carries the copy `pnpm run build` makes in templates/ (collect.ts), with the
  * catalog of the steps baked into templates/<source>/<root>.catalog.json.
- * The libraries the generated code holds (core) are read the same way: from
- * packages/ in the repository, from templates/<library>/ in the published
- * package.
+ * core sits in the Hono source (apps/hono/src/oidc-provider/core/), so it is
+ * read with that source: from apps/ in the repository, from templates/hono/ in
+ * the published package.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyzeFunctions, type FunctionCatalog, type FunctionProject, type FunctionRoot } from './functions.js';
 import { buildSourceCatalog, type SourceCatalog } from './meta.js';
@@ -34,6 +34,14 @@ export interface FrameworkDefinition {
   router?: 'web';
   /** Files placed over the root: output path → path under the source. */
   files: Record<string, string>;
+  /**
+   * The libraries of another source the output holds: library name → the
+   * directory under the root its files go to, in place of the files the
+   * framework's source has there. The Next.js app re-exports the core of the
+   * Hono app from app/_oidc-provider/core/index.ts; its output holds the files
+   * of that core in _oidc-provider/core/ instead.
+   */
+  libraries?: Record<string, string>;
 }
 
 export interface ExtractionDefinition {
@@ -118,19 +126,17 @@ export function readSourceCatalog(
 
 /** A library whose functions the catalog reads (extract.json `libraries`). */
 export interface LibraryDefinition {
-  /** The specifier the apps import the library by. */
-  package: string;
+  /**
+   * The specifier the apps import the library by: a package the generated
+   * code installs from npm (experimental, google-login). Absent for core,
+   * which sits in the Hono source: the apps import it by relative paths, and
+   * the output holds it.
+   */
+  package?: string;
   /** The directory of its sources, relative to the package root. */
   directory: string;
   /** Regular expressions of the paths that are left out (the tests). */
   exclude: string[];
-  /**
-   * The directory of the output the generated code holds the library in
-   * (core: `core`), beside the endpoints: `_oidc-provider/<output>` in the
-   * Next.js layout. The imports of the library's package become relative
-   * imports of that copy. Absent for a library the user installs from npm.
-   */
-  output?: string;
 }
 
 /** The name of the baked function catalog under templates/. */
@@ -157,48 +163,64 @@ export function readLibraryFiles(
 }
 
 /**
- * The files of a library the generated code holds (one with an `output`), by
- * path relative to its source directory, tests left out: its sources in the
- * repository, the copy `pnpm run build` made in templates/<name>/ in the
- * published package (collect.ts).
+ * The source that holds a library, and the library's directory under it:
+ * core sits at oidc-provider/core in the Hono source.
+ *
+ * @throws {Error} when no source of extract.json takes the library's directory.
  */
-export function readOutputLibraryFiles(
+export function sourceOfLibrary(name: string, definition: ExtractionDefinition): { source: string; path: string } {
+  const library = definition.libraries?.[name];
+  if (!library) throw new Error(`extract.json has no library "${name}"`);
+  for (const [sourceName, source] of Object.entries(definition.sources)) {
+    const path = posix.relative(posix.normalize(source.directory), posix.normalize(library.directory));
+    if (path === '' || path.startsWith('..')) continue;
+    if (source.include.some((entry) => path === entry || path.startsWith(`${entry}/`))) return { source: sourceName, path };
+  }
+  throw new Error(`The library "${name}" sits in no source of extract.json: an output holds only a library a source takes`);
+}
+
+/**
+ * The files of a library a source holds (core), by path relative to the
+ * library's directory, with the tests left out: read with that source, from
+ * apps/ in the repository and from templates/<source>/ in the published
+ * package.
+ */
+export function readSourceLibraryFiles(
   name: string,
   definition: ExtractionDefinition,
   packageRoot = PACKAGE_ROOT,
 ): Map<string, string> {
-  if (definition.libraries?.[name]?.output === undefined) {
-    throw new Error(`extract.json has no library "${name}" with an output directory`);
+  const { source, path } = sourceOfLibrary(name, definition);
+  const exclude = (definition.libraries?.[name]?.exclude ?? []).map((pattern) => new RegExp(pattern));
+  const files = new Map<string, string>();
+  for (const [file, content] of readSourceFiles(source, definition, packageRoot)) {
+    if (!file.startsWith(`${path}/`)) continue;
+    const within = file.slice(path.length + 1);
+    if (exclude.some((pattern) => pattern.test(within))) continue;
+    files.set(within, content);
   }
-  const files = readLibraryFiles(name, definition, packageRoot);
-  if (files !== undefined) return files;
-  const directory = join(packageRoot, 'templates', name);
-  if (!existsSync(directory)) {
-    throw new Error(`The templates of the library "${name}" are missing: run pnpm run build in packages/cli`);
-  }
-  const copied = new Map<string, string>();
-  for (const file of listFiles(directory)) {
-    copied.set(relative(directory, file).split('\\').join('/'), readFileSync(file, 'utf-8'));
-  }
-  return copied;
+  return files;
 }
 
 /**
  * The roots of the function catalog: every library and every source of
- * extract.json. Undefined outside the repository (the published package has
- * no library sources; it carries the baked catalog instead).
+ * extract.json, each with its directory, so an import resolves in the root
+ * whose directory holds its target and a source leaves the files of a library
+ * inside it (core) to that library. Undefined outside the repository (the
+ * published package has no library sources; it carries the baked catalog
+ * instead).
  */
 export function readFunctionRoots(definition: ExtractionDefinition, packageRoot = PACKAGE_ROOT): FunctionRoot[] | undefined {
   const roots: FunctionRoot[] = [];
   for (const [name, library] of Object.entries(definition.libraries ?? {})) {
     const files = readLibraryFiles(name, definition, packageRoot);
     if (files === undefined) return undefined;
-    roots.push({ name, specifier: library.package, files });
+    roots.push({ name, ...(library.package === undefined ? {} : { specifier: library.package }), directory: posix.normalize(library.directory), files });
   }
   for (const name of Object.keys(definition.sources)) {
     const source = definition.sources[name] as SourceDefinition;
     if (!existsSync(join(packageRoot, source.directory))) return undefined;
-    roots.push({ name, files: readSourceFiles(name, definition, packageRoot) });
+    roots.push({ name, directory: posix.normalize(source.directory), files: readSourceFiles(name, definition, packageRoot) });
   }
   return roots;
 }

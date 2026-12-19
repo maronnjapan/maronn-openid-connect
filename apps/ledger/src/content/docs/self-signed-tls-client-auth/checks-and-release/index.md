@@ -31,7 +31,7 @@ prs: [305]
 方針 1 で変えた core の 2 つの関数を、関数だけで確かめます。
 証明書で認証した結果があれば、その方法が使われた方法になることを、次のテストが確かめます。
 
-```ts title="packages/core/src/client-auth-steps.test.ts（抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/client-auth-steps.test.ts（抜粋）"
     it('should return the method of the certificate authentication for a request with a client_id only', () => {
       expect(
         extractClientCredentials({
@@ -45,7 +45,7 @@ prs: [305]
 
 結果が無いリクエストを拒否することは、次のテストが確かめます。
 
-```ts title="packages/core/src/client-auth-steps.test.ts（抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/client-auth-steps.test.ts（抜粋）"
     // A request of a certificate client that was not authenticated with its certificate presents nothing.
     it('should reject a request without a credential from a client registered with self_signed_tls_client_auth only', () => {
       expect(() => validateClientAuthMethod(selfSignedClient, { method: 'none' })).toThrowError(
@@ -217,3 +217,4 @@ cli の変更は、土台の対応と同じ changeset（`.changeset/cli-fapi-2-0
 
 - PR #305 で、core、照合の関数、6 つのエンドポイントのステップ、保存先のテストを足した。core と、peer の下限の changeset を足し、cli の changeset に書き足した。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 9、10 と、PR #305 のテストと changeset から、このページを書き起こした。実装は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

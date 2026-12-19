@@ -1,4 +1,4 @@
-import { DEFAULT_REQUEST_URI_OPTIONS, SUPPORTED_REQUEST_OBJECT_SIGNING_ALGS } from '@maronn-openid-connect/core';
+import { DEFAULT_REQUEST_URI_OPTIONS, SUPPORTED_REQUEST_OBJECT_SIGNING_ALGS } from '../../core/index.js';
 import { defineFeature } from '../feature.js';
 import './config.js';
 

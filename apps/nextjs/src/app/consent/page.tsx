@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { buildTransactionPath } from '@maronn-openid-connect/core';
+import { buildTransactionPath } from '../_oidc-provider/core';
 import { ClientSummary, clientDisplayName } from '../_oidc-provider/client-summary';
 import { ErrorView } from '../_oidc-provider/error-view';
 import { transactionReferenceOf } from '../_oidc-provider/pages/page-request';

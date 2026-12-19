@@ -5,7 +5,7 @@
 import type {
   IntrospectionAccessTokenResolver,
   IntrospectionRefreshTokenResolver,
-} from '@maronn-openid-connect/core';
+} from '../../core/index.js';
 
 declare module '../../dependencies.js' {
   interface ProviderDependencies {

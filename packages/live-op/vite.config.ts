@@ -7,14 +7,13 @@ const packages = fileURLToPath(new URL('../', import.meta.url));
 const shims = fileURLToPath(new URL('./src/shims/', import.meta.url));
 
 // One ES module, dist/live-op.js, that runs on Cloudflare Workers (apps/map/worker) and in Node alike: the server
-// app of apps/hono and everything it imports, the workspace packages from their sources (as apps/hono's tests load
-// them, so core is loaded once and its errors pass instanceof), counted by Istanbul in the order things run
+// app of apps/hono and everything it imports (core included: it sits in apps/hono/src/oidc-provider/core/), the
+// workspace packages from their sources (as apps/hono's tests load them), counted by Istanbul in the order things run
 // (src/recorder.ts). The few Node modules the OP imports for Google sign-in are replaced by shims that refuse:
 // the live OP is configured without a Google client, as apps/hono is without GOOGLE_CLIENT_ID.
 export default defineConfig({
   resolve: {
     alias: [
-      { find: /^@maronn-openid-connect\/core$/, replacement: `${packages}core/src/index.ts` },
       { find: /^@maronn-openid-connect\/experimental\/(.+)$/, replacement: `${packages}experimental/src/$1/index.ts` },
       { find: /^@maronn-openid-connect\/google-login$/, replacement: `${packages}google-login/src/index.ts` },
       { find: /^@maronn-openid-connect\/google-login\/sign-in$/, replacement: `${packages}google-login/src/sign-in.ts` },
@@ -25,7 +24,7 @@ export default defineConfig({
   plugins: [
     istanbul({
       repository,
-      roots: ['apps/hono/src/oidc-provider', 'apps/hono/src/web', 'packages/core/src', 'packages/experimental/src', 'packages/google-login/src'],
+      roots: ['apps/hono/src/oidc-provider', 'apps/hono/src/web', 'packages/experimental/src', 'packages/google-login/src'],
     }),
   ],
   build: {

@@ -1,4 +1,4 @@
-import { AuthorizationError, AuthorizationErrorCode } from '@maronn-openid-connect/core';
+import { AuthorizationError, AuthorizationErrorCode } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { RECORDED_RESPONSE, recordingResponseMode, REDIRECT_URI, STATE } from '../../../../test-support/authorize.js';
 import { TEST_ISSUER } from '../../../../test-support/context.js';

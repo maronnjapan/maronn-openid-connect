@@ -1,4 +1,4 @@
-import type { AuthTransaction } from '@maronn-openid-connect/core';
+import type { AuthTransaction } from '../../../core';
 import { parseSessionId, type TransactionReference } from '../../../cookies';
 import type { ProviderDependencies } from '../../../dependencies';
 import { step } from '../../step';

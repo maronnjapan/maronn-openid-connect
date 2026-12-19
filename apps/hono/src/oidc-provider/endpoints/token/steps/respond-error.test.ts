@@ -1,4 +1,4 @@
-import { TokenError, TokenErrorCode } from '@maronn-openid-connect/core';
+import { TokenError, TokenErrorCode } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { TokenEndpointError } from '../response.js';
 import { respondTokenError } from './respond-error.js';

@@ -1,4 +1,4 @@
-import { signJwt, type AuthorizationCodeData, type Jwk } from '@maronn-openid-connect/core';
+import { signJwt, type AuthorizationCodeData, type Jwk } from '../_oidc-provider/core';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, formPost } from '../../test-support/context';
 import { dpopKey, dpopProof } from '../../test-support/dpop';

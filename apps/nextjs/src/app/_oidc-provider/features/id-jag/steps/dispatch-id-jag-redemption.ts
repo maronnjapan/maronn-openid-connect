@@ -6,7 +6,7 @@ import {
   createJwtAccessTokenIssuer,
   createOpaqueAccessTokenIssuer,
   type AccessTokenIssuer,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import {
   IdJagError,
   JWT_BEARER_GRANT_TYPE,

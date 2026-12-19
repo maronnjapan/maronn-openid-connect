@@ -12,10 +12,10 @@ specs:
   - OIDC Core 1.0 §3.1.2.6
 focus: [merge, mode, respond]
 tests:
-  - 'packages/core/src/authorization-request.test.ts › mergeRequestObjectParams › response_mode › should take the response_mode of the request object over the one of the query'
-  - 'packages/core/src/authorization-request.test.ts › mergeRequestObjectParams › response_mode › should add the response_mode of the request object to a query without one'
-  - 'packages/core/src/authorization-request.test.ts › mergeRequestObjectParams › response_mode › should keep the response_mode of the query when the claim is an array or an object'
-  - 'packages/core/src/authorization-request.test.ts › resolveRequestObjectParams › superseding query parameters › should let the response_mode of a request object supersede the one of the query'
+  - 'apps/hono/src/oidc-provider/core/authorization-request.test.ts › mergeRequestObjectParams › response_mode › should take the response_mode of the request object over the one of the query'
+  - 'apps/hono/src/oidc-provider/core/authorization-request.test.ts › mergeRequestObjectParams › response_mode › should add the response_mode of the request object to a query without one'
+  - 'apps/hono/src/oidc-provider/core/authorization-request.test.ts › mergeRequestObjectParams › response_mode › should keep the response_mode of the query when the claim is an array or an object'
+  - 'apps/hono/src/oidc-provider/core/authorization-request.test.ts › resolveRequestObjectParams › superseding query parameters › should let the response_mode of a request object supersede the one of the query'
   - 'apps/hono/src/oidc-provider/endpoints/authorize/pipeline.test.ts › processAuthorizationRequest › response_mode in the Request Object › should post login_required when only the request object asks for form_post'
   - 'apps/hono/src/oidc-provider/endpoints/authorize/pipeline.test.ts › processAuthorizationRequest › response_mode in the Request Object › should post the code in the response_mode of the request object rather than the one of the query'
   - 'apps/hono/src/oidc-provider/endpoints/authorize/pipeline.test.ts › processAuthorizationRequest › response_mode in the Request Object › should record the response_mode of the request object on the transaction it continues on the login screen with'
@@ -177,7 +177,7 @@ core の `mergeRequestObjectParams()` が実装しているのは、この段落
 テストとプランの全体は、[方針 3](../../checks-and-release/) にコードと一緒に示しました。
 このケースを支えるのは、次の検査です。
 
-- packages/core のテスト（先頭の `tests` 欄）で、`mergeRequestObjectParams()` がリクエストオブジェクトの `response_mode` でクエリの値を上書きすること、クエリに無い値を足すこと、配列やオブジェクトの値を無視することを確かめています。
+- core のテスト（先頭の `tests` 欄）で、`mergeRequestObjectParams()` がリクエストオブジェクトの `response_mode` でクエリの値を上書きすること、クエリに無い値を足すこと、配列やオブジェクトの値を無視することを確かめています。
 - apps/hono の認可エンドポイントのテストで、リクエストオブジェクトの中だけに `response_mode=form_post` を置いたリクエストに、`login_required` をフォームで返すこと、クエリの値よりリクエストオブジェクトの値を使うこと、トランザクションに記録して同意の後も同じモードで返すこと、インプリシットフローでも使うこと、クエリと `response_type` が合わないエラーもそのモードで返すことを確かめています。
 - apps/nextjs の認可エンドポイントのテストで、リクエストオブジェクトの中だけに置いた `response_mode=form_post` で `login_required` をフォームで返すことを確かめています。
 - OIDF Conformance Suite の Form Post OP の 3 つのプランでは、`oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` と `oidcc-ensure-request-object-with-redirect-uri` が、`response_mode=form_post` をリクエストオブジェクトの中にだけ置き、認可レスポンスがフォームの POST で届くことを検査します。
@@ -192,3 +192,4 @@ core の `mergeRequestObjectParams()` が実装しているのは、この段落
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、この記録を実装方針「core で response_mode を上書きする」の下へ移し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞いと引用は変えていない。
 - 根拠に原文を示すようにした PR #307 で、§3.1.2.1 の引用を `response_mode` の定義の終わりまで延ばし、既定のモードとエラーの返し方の条文（§3.1.2.5、§3.2.2.5、§3.3.2.5、§3.1.2.6）を足した。振る舞いは変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

@@ -10,7 +10,7 @@ specs:
   - RFC 6749 §4.1.2.1
 focus: [verify, opError]
 tests:
-  - 'packages/core/src/authorization-request.test.ts › resolveRequestObjectParams › error redirectability › should throw without a redirect uri when the request object cannot be parsed'
+  - 'apps/hono/src/oidc-provider/core/authorization-request.test.ts › resolveRequestObjectParams › error redirectability › should throw without a redirect uri when the request object cannot be parsed'
   - 'apps/hono/src/oidc-provider/endpoints/authorize/pipeline.test.ts › processAuthorizationRequest › Errors › should keep a request object it cannot verify on the OP instead of answering in the response_mode it asks for'
   - 'apps/nextjs/src/app/authorize/route.test.ts › GET /authorize › response_mode in the Request Object › should keep a request object it cannot verify on the OP instead of answering in the response_mode it asks for'
 agreed: { on: 2026-12-06, how: individual, where: chat, timing: after, chose: 案 A }
@@ -152,7 +152,7 @@ agreed: { on: 2026-12-06, how: individual, where: chat, timing: after, chose: �
 
 ## 確かめ方
 
-- packages/core のテスト（先頭の `tests` 欄）で、解析できないリクエストオブジェクトに、リダイレクト先も `state` も持たない `invalid_request_object` を投げることを確かめています。
+- core のテスト（先頭の `tests` 欄）で、解析できないリクエストオブジェクトに、リダイレクト先も `state` も持たない `invalid_request_object` を投げることを確かめています。
 - apps/hono の認可エンドポイントのテストで、署名のないリクエストオブジェクトを受け付けない設定のとき、クエリとリクエストオブジェクトが `response_mode=form_post` を求めていても、リダイレクトもフォームも返さずに OP で `invalid_request_object` を返すことを確かめています。このテストのコードは、[方針 3](../../checks-and-release/) に示しました。
 - apps/nextjs の認可エンドポイントのテストでも、同じことを確かめています。
 
@@ -166,3 +166,4 @@ agreed: { on: 2026-12-06, how: individual, where: chat, timing: after, chose: �
 - 台帳をドキュメントのサイトから別のアプリ（`apps/ledger`）に切り出した PR #297 で、この記録を台帳のアプリへ移した。実装は変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、この記録を実装方針「OP は合わせたパラメータからレスポンスモードを決める」の下へ移し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。
 - 根拠に原文を示すようにした PR #307 で、§6.3.2 の引用を節の全体に延ばし、`request` と `request_uri` を両方使うことを禁じる §6、`invalid_request_uri` の定義、エラーの返し先を定める §3.1.2.6 の段落を足した。振る舞い、比べた案、合意は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

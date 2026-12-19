@@ -1,4 +1,4 @@
-import { hashClientSecret, type Jwk, type TokenClientResolver } from '@maronn-openid-connect/core';
+import { hashClientSecret, type Jwk, type TokenClientResolver } from '../../core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createMapKvDatabase, type MapKvDatabase } from '../../../../test-support/databases';
 import { certificateJwk, RFC9440_CERTIFICATE } from '../../../../test-support/mtls';

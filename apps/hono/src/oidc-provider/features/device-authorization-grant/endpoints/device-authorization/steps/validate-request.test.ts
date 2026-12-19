@@ -1,4 +1,4 @@
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../../../../../core/index.js';
 import { DeviceAuthorizationError } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { describe, expect, it } from 'vitest';
 import { createProviderConfig, type ProviderConfig } from '../../../../../config.js';

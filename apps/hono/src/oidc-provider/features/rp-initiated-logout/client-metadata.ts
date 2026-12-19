@@ -2,7 +2,7 @@
  * Reading the client metadata of RP-Initiated Logout 1.0 (config.ts) from a
  * client, whether it was configured or registered through POST /register.
  */
-import type { ClientInfo } from '@maronn-openid-connect/core';
+import type { ClientInfo } from '../../core/index.js';
 import type { RegisteredClient } from '../../config.js';
 
 /**

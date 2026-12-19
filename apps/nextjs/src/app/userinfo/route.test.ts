@@ -1,4 +1,4 @@
-import type { AccessTokenInfo, SigningKeyProvider } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo, SigningKeyProvider } from '../_oidc-provider/core';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER, requestTo } from '../../test-support/context';
 import { accessTokenInfo } from '../../test-support/fixtures';

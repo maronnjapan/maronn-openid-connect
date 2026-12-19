@@ -50,8 +50,8 @@
 #   publish 対象の各パッケージ（@maronn-openid-connect/cli, @maronn-openid-connect/experimental,
 #   @maronn-openid-connect/google-login）の
 #   npm ページ → Settings → Trusted Publisher で、以下を登録する。
-#   @maronn-openid-connect/core は private で publish しない。CLI が生成するコードに core を写す
-#   （RELEASE.md「core は npm へ出さない」）。
+#   core はパッケージではなく、publish しない。CLI が、apps/hono/src/oidc-provider/core のソースを
+#   生成するコードに写す（RELEASE.md「core は npm へ出さない」）。
 #   1 つでも未登録だと OIDC でトークンを取れず、そのパッケージの publish が認証エラーで落ちる:
 #     - Provider: GitHub Actions
 #     - Repository: maronnjapan/maronn-openid-connect

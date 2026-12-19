@@ -1,4 +1,4 @@
-import type { SigningKey } from '@maronn-openid-connect/core';
+import type { SigningKey } from '../../../core';
 import type { ProviderDependencies } from '../../../dependencies';
 import { step } from '../../step';
 

@@ -6,7 +6,7 @@ import {
   sanitizeErrorDescription,
   type AuthorizationRequestParams,
   type AuthTransaction,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import {
   plainQueryResponse,
   type AuthorizationResponse,

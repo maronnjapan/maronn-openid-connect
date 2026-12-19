@@ -9,8 +9,8 @@
  * of the test catalog that read a measured request (map-analysis observe.ts)
  * then read a request the map sends the same way.
  *
- * The path of a file is its repository path behind a `/` (`/packages/core/src/
- * client-auth.ts`): the counters name the files of the repository, not the
+ * The path of a file is its repository path behind a `/`
+ * (`/apps/hono/src/oidc-provider/core/client-auth.ts`): the counters name the files of the repository, not the
  * directories of the machine that built the bundle.
  *
  * Each module also lists which of its statements throw and which return

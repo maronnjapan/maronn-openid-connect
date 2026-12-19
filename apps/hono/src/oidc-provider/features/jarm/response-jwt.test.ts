@@ -1,4 +1,4 @@
-import type { SigningKey } from '@maronn-openid-connect/core';
+import type { SigningKey } from '../../core/index.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   assertJarmLifetimeSeconds,

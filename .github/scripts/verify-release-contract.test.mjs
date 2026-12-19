@@ -4,11 +4,11 @@ import { describe, it } from 'node:test';
 import { parseWorkflow } from './verify-ci-gate.mjs';
 import {
   assertChangesetsActionMatchesCli,
-  assertCoreIsPrivate,
   assertDoesNotDependOnCore,
   assertExperimentalReleasesAreAlwaysPatch,
+  assertNoCorePackage,
+  assertNoPackageDependsOnCore,
   assertPrivatePackagesAreNotVersioned,
-  assertPublishedPackagesDoNotDependOnCore,
   collectStepOutputReferences,
   CORE_FREE_PACKAGES,
   findChangesetsActionStep,
@@ -116,49 +116,46 @@ describe('assertDoesNotDependOnCore', () => {
   });
 });
 
-// core は npm へ出さず、CLI が生成するコードに写す（RELEASE.md「core は npm へ出さない」）
-describe('assertCoreIsPrivate', () => {
-  it('should accept a private core without publishConfig', () => {
+// core はパッケージにせず、apps/hono/src/oidc-provider/core のソースを CLI が生成するコードに写す
+// （RELEASE.md「core は npm へ出さない」）
+describe('assertNoCorePackage', () => {
+  it('should accept a workspace without a package named core', () => {
     assert.doesNotThrow(() => {
-      assertCoreIsPrivate({ name: '@maronn-openid-connect/core', private: true });
+      assertNoCorePackage([{ name: '@maronn-openid-connect/hono-app', private: true }, { name: '@maronn-openid-connect/cli' }]);
     });
   });
 
-  it('should reject a core that is not private', () => {
-    assert.throws(
-      () => assertCoreIsPrivate({ name: '@maronn-openid-connect/core' }),
-      new Error(
-        '@maronn-openid-connect/core の package.json は private: true にし、publishConfig を書いてはいけません。' +
-          'core は npm へ出さず、CLI が生成するコードに写します（RELEASE.md「core は npm へ出さない」）。',
-      ),
-    );
-  });
-
-  it('should reject a private core that keeps publishConfig', () => {
-    assert.throws(
-      () => assertCoreIsPrivate({ name: '@maronn-openid-connect/core', private: true, publishConfig: { access: 'public' } }),
-      /private: true にし、publishConfig を書いてはいけません。/,
-    );
+  it('should reject a package named core, private or not', () => {
+    for (const manifest of [{ name: '@maronn-openid-connect/core' }, { name: '@maronn-openid-connect/core', private: true }]) {
+      assert.throws(
+        () => assertNoCorePackage([{ name: '@maronn-openid-connect/cli' }, manifest]),
+        new Error(
+          '@maronn-openid-connect/core という名前のパッケージを置いてはいけません。' +
+            'core のソースは apps/hono/src/oidc-provider/core にあり、CLI が生成するコードに写します' +
+            '（RELEASE.md「core は npm へ出さない」）。',
+        ),
+      );
+    }
   });
 });
 
-describe('assertPublishedPackagesDoNotDependOnCore', () => {
-  // devDependencies は利用者に入らず、changeset version の依存の検査も見ない
-  it('should accept published packages without core in what they install, and private packages with it', () => {
+describe('assertNoPackageDependsOnCore', () => {
+  it('should accept packages without core in any dependency field', () => {
     assert.doesNotThrow(() => {
-      assertPublishedPackagesDoNotDependOnCore([
-        { name: '@maronn-openid-connect/core', private: true },
-        { name: '@maronn-openid-connect/cli', devDependencies: { '@maronn-openid-connect/core': 'workspace:*' } },
-        { name: '@maronn-openid-connect/live-op', private: true, dependencies: { '@maronn-openid-connect/core': 'workspace:*' } },
+      assertNoPackageDependsOnCore([
+        { name: '@maronn-openid-connect/cli', dependencies: { typescript: '^7.0.0' } },
+        { name: '@maronn-openid-connect/hono-app', private: true },
       ]);
     });
   });
 
-  it('should name every published package and every field that installs core', () => {
+  // core はワークスペースのパッケージではないので、private のパッケージに書いても npm に残る古い core が入る
+  it('should name every package, private ones too, and every field that names core', () => {
     assert.throws(
       () =>
-        assertPublishedPackagesDoNotDependOnCore([
-          { name: '@maronn-openid-connect/cli', dependencies: { '@maronn-openid-connect/core': 'workspace:*' } },
+        assertNoPackageDependsOnCore([
+          { name: '@maronn-openid-connect/cli', dependencies: { '@maronn-openid-connect/core': '0.14.1' } },
+          { name: '@maronn-openid-connect/live-op', private: true, devDependencies: { '@maronn-openid-connect/core': '^0.14.1' } },
           {
             name: '@maronn-openid-connect/google-login',
             peerDependencies: { '@maronn-openid-connect/core': '>=0.14.1 <1.0.0' },
@@ -166,10 +163,12 @@ describe('assertPublishedPackagesDoNotDependOnCore', () => {
           },
         ]),
       new Error(
-        'npm へ出すパッケージが @maronn-openid-connect/core に依存しています: ' +
-          '@maronn-openid-connect/cli（dependencies）、@maronn-openid-connect/google-login（peerDependencies, optionalDependencies）。' +
-          'core は npm へ出さないので、利用者は入れられず、changeset version も止まります。' +
-          'core の関数が要るときは、experimental と同じく写しをパッケージの中に持ってください' +
+        '@maronn-openid-connect/core に依存しているパッケージがあります: ' +
+          '@maronn-openid-connect/cli（dependencies）、@maronn-openid-connect/live-op（devDependencies）、' +
+          '@maronn-openid-connect/google-login（peerDependencies, optionalDependencies）。' +
+          'core はパッケージではないので、npm に残る古い core が入ります。' +
+          'apps は core を apps/hono/src/oidc-provider/core から相対パスで import してください。' +
+          'npm へ出すパッケージで core の関数が要るときは、experimental と同じく写しをパッケージの中に持ってください' +
           '（RELEASE.md「core は npm へ出さない」）。',
       ),
     );

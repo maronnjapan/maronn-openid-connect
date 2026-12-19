@@ -1,4 +1,4 @@
-import { sanitizeErrorDescription } from '@maronn-openid-connect/core';
+import { sanitizeErrorDescription } from '../../../../../core';
 import { BackchannelAuthenticationEndpointError } from '../response';
 import { step } from '../../../../../endpoints/step';
 

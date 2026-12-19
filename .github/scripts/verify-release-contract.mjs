@@ -5,9 +5,9 @@
  * - private パッケージをバージョニングしないこと（{@link assertPrivatePackagesAreNotVersioned}）
  * - experimental と google-login が core に依存しないこと（{@link assertDoesNotDependOnCore}）。
  *   両者は core を使わずに npm へ出す（RELEASE.md「experimental と google-login は core に依存しない」）
- * - core を npm へ出さないこと（{@link assertCoreIsPrivate}）と、npm へ出すパッケージが core に依存しないこと
- *   （{@link assertPublishedPackagesDoNotDependOnCore}）。core は CLI が生成するコードに写す
- *   （RELEASE.md「core は npm へ出さない」）
+ * - core をパッケージにしないこと（{@link assertNoCorePackage}）と、どのパッケージも core に依存しないこと
+ *   （{@link assertNoPackageDependsOnCore}）。core のソースは apps/hono/src/oidc-provider/core にあり、
+ *   CLI が生成するコードに写す（RELEASE.md「core は npm へ出さない」）
  * - release.yml の changesets/action が @changesets/cli と組む major であること
  *   （{@link assertChangesetsActionMatchesCli}）。組み合わせが外れると publish は成功したまま、
  *   タグ・GitHub Release・provenance 検証が黙って止まる
@@ -132,58 +132,61 @@ export function assertDoesNotDependOnCore(packageJson) {
 }
 
 /**
- * core を npm へ出さないことを強制する。
+ * core をパッケージにしないことを強制する。
  *
- * core の package.json は `private: true` で、`publishConfig` を持たない。
- * CLI が core のソースを生成するコードに写すので、生成コードは npm の core を使わない。
- * core を npm へ出すと、使われない版が npm に並ぶ（RELEASE.md「core は npm へ出さない」）。
+ * core のソースは apps/hono/src/oidc-provider/core にあり、CLI が生成するコードの core/ に写す。
+ * ワークスペースに core という名前のパッケージを置くと、private にしても、core の置き場所が
+ * 二つに見える（RELEASE.md「core は npm へ出さない」）。
+ *
+ * @param manifests ワークスペースのパッケージ（`packages/*`、`apps/*`、`samples/*`）の package.json
  */
-export function assertCoreIsPrivate(packageJson) {
-  if (packageJson.private === true && packageJson.publishConfig === undefined) return;
+export function assertNoCorePackage(manifests) {
+  if (!manifests.some((manifest) => manifest.name === CORE)) return;
 
   throw new Error(
-    `${CORE} の package.json は private: true にし、publishConfig を書いてはいけません。` +
-      'core は npm へ出さず、CLI が生成するコードに写します（RELEASE.md「core は npm へ出さない」）。',
+    `${CORE} という名前のパッケージを置いてはいけません。` +
+      'core のソースは apps/hono/src/oidc-provider/core にあり、CLI が生成するコードに写します' +
+      '（RELEASE.md「core は npm へ出さない」）。',
   );
 }
 
-const PUBLISHED_DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
-
 /**
- * npm へ出すパッケージが core に依存しないことを強制する。
+ * どのパッケージも core に依存しないことを強制する。
  *
- * private でないパッケージは、`dependencies`、`peerDependencies`、`optionalDependencies` に core を書かない。
- * core は npm へ出さないので、利用者は入れられない。
- * Changesets の `changeset version` も、バージョンを上げない private のパッケージに、
- * バージョンを上げるパッケージが依存していると、エラーで止まる。
+ * `dependencies`、`peerDependencies`、`devDependencies`、`optionalDependencies` のどれにも core を書かない。
+ * core はワークスペースのパッケージではないので、依存に書くと、npm に残る古い core が入る。
+ * apps は core を相対パスで import し、生成するコードは core/ を持つ。
  *
- * @param manifests `packages/*` の package.json
+ * @param manifests ワークスペースのパッケージ（`packages/*`、`apps/*`、`samples/*`）の package.json
  */
-export function assertPublishedPackagesDoNotDependOnCore(manifests) {
+export function assertNoPackageDependsOnCore(manifests) {
   const dependents = manifests
-    .filter((manifest) => manifest.private !== true)
     .map((manifest) => ({
       name: packageLabel(manifest),
-      fields: PUBLISHED_DEPENDENCY_FIELDS.filter((field) => manifest[field]?.[CORE] !== undefined),
+      fields: DEPENDENCY_FIELDS.filter((field) => manifest[field]?.[CORE] !== undefined),
     }))
     .filter(({ fields }) => fields.length > 0);
   if (dependents.length === 0) return;
 
   throw new Error(
-    `npm へ出すパッケージが ${CORE} に依存しています: ` +
+    `${CORE} に依存しているパッケージがあります: ` +
       `${dependents.map(({ name, fields }) => `${name}（${fields.join(', ')}）`).join('、')}。` +
-      'core は npm へ出さないので、利用者は入れられず、changeset version も止まります。' +
-      'core の関数が要るときは、experimental と同じく写しをパッケージの中に持ってください' +
+      'core はパッケージではないので、npm に残る古い core が入ります。' +
+      'apps は core を apps/hono/src/oidc-provider/core から相対パスで import してください。' +
+      'npm へ出すパッケージで core の関数が要るときは、experimental と同じく写しをパッケージの中に持ってください' +
       '（RELEASE.md「core は npm へ出さない」）。',
   );
 }
 
-/** `packages/*` の package.json を読む。 */
+/** ワークスペースのパッケージ（`packages/*`、`apps/*`、`samples/*`）の package.json を読む。 */
 function readPackageManifests(repositoryRoot) {
-  const packagesRoot = join(repositoryRoot, 'packages');
-  return readdirSync(packagesRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(join(packagesRoot, entry.name, 'package.json')))
-    .map((entry) => JSON.parse(readFileSync(join(packagesRoot, entry.name, 'package.json'), 'utf8')));
+  return ['packages', 'apps', 'samples'].flatMap((directory) => {
+    const root = join(repositoryRoot, directory);
+    if (!existsSync(root)) return [];
+    return readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, 'package.json')))
+      .map((entry) => JSON.parse(readFileSync(join(root, entry.name, 'package.json'), 'utf8')));
+  });
 }
 
 const CHANGESETS_CLI = '@changesets/cli';
@@ -406,8 +409,9 @@ function verifyReleaseContract() {
   for (const { manifestPath } of CORE_FREE_PACKAGES) {
     assertDoesNotDependOnCore(JSON.parse(readFileSync(join(repositoryRoot, manifestPath), 'utf8')));
   }
-  assertCoreIsPrivate(JSON.parse(readFileSync(join(repositoryRoot, 'packages/core/package.json'), 'utf8')));
-  assertPublishedPackagesDoNotDependOnCore(readPackageManifests(repositoryRoot));
+  const manifests = readPackageManifests(repositoryRoot);
+  assertNoCorePackage(manifests);
+  assertNoPackageDependsOnCore(manifests);
 
   const rootPackageJson = JSON.parse(readFileSync(join(repositoryRoot, 'package.json'), 'utf8'));
   const releaseWorkflowText = readFileSync(join(repositoryRoot, '.github/workflows/release.yml'), 'utf8');
@@ -419,8 +423,8 @@ function verifyReleaseContract() {
   });
 
   console.log(
-    `Release contract verified: ${CORE} private, published packages and ` +
-      `${CORE_FREE_PACKAGES.map(({ name }) => name).join(', ')} free of ${CORE}, ` +
+    `Release contract verified: no package named ${CORE}, no package depending on ${CORE} ` +
+      `(${CORE_FREE_PACKAGES.map(({ name }) => name).join(', ')} included), ` +
       'experimental patch-only bumps, private packages excluded from versioning ' +
       `and ${CHANGESETS_ACTION} paired with ${CHANGESETS_CLI}`,
   );

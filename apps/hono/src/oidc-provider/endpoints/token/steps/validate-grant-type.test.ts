@@ -1,4 +1,4 @@
-import { TokenError, type TokenClientInfo, type TokenRequestParams } from '@maronn-openid-connect/core';
+import { TokenError, type TokenClientInfo, type TokenRequestParams } from '../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { validateTokenGrantType } from './validate-grant-type.js';
 

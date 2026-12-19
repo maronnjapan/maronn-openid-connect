@@ -5,7 +5,7 @@
  * 破壊的に変更されることがある。本番運用の前に
  * `docs/library-document` の Experimental セクションを確認すること。
  *
- * `@maronn-openid-connect/core` とは別 package であり、CLI で `--enable token-exchange` を
+ * 生成コードの core とは別の package であり、CLI で `--enable token-exchange` を
  * 明示したときのみ生成コードから利用される。
  *
  * impersonation 型（`actor_token` なし）と delegation 型（`actor_token` あり、

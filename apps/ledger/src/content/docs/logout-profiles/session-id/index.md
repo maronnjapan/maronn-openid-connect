@@ -105,12 +105,12 @@ Web Crypto の `crypto.subtle.digest()` は、Node.js、Cloudflare Workers、Nex
 
 同じ手順の関数は、kv と sql のストアにもあります（`db/kv/stores.ts` と `db/sql/stores.ts` の `hashKey()`）。
 どちらも export されておらず、base は db の種類のファイルを `db/index.ts` 越しにしか import できないので、使い回さずに `session.ts` に書きました。
-core の `sha256()` も同じ手順ですが、`packages/core/src/index.ts` から export されていません。
+core の `sha256()` も同じ手順ですが、`apps/hono/src/oidc-provider/core/index.ts` から export されていません。
 
 採らなかった形は、core の `buildIdTokenPayload()` の入力に `sid` を足し、core の中で `sid` を入れる形です。
 この形なら、`claims` パラメータで `sid` を求められてもエンドユーザーのクレームから取らないように、core の `ID_TOKEN_OWN_CLAIMS` にも足せます。
 その代わり、core が公開する API が変わるので、core の changeset と、生成するコードが求める core の版の下限を上げる変更が要ります。
-3 つの機能は、どれも `--enable` で選んだときだけ生成する拡張機能で、処理をすべて生成するコードに置くので、この変更も生成するコードの中に収め、`packages/core` は変えていません。
+3 つの機能は、どれも `--enable` で選んだときだけ生成する拡張機能で、処理をすべて生成するコードに置くので、この変更も生成するコードの中に収め、core は変えていません。
 
 ### ID Token に入れる sid を決める関数を logged-in-clients.ts に置いた
 
@@ -370,3 +370,4 @@ Next.js の雛形は、ここで変えたファイルと同じ内容のファイ
 
 - PR #320 で、記録を足し、実装した。
 - PR #320 で、3 つの機能を実験的な機能から拡張機能に移したので、`packages/core` を変えなかった理由の書き方を合わせた。実装は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

@@ -1,0 +1,46 @@
+{
+  // core（src/oidc-provider/core/）だけを型検査する。tsconfig.json は Node の型を読み、
+  // noUncheckedIndexedAccess を切っているので、それとは別に検査する。
+  "compilerOptions": {
+    // Language and Environment
+    "target": "ES2022",
+    // DOM は、Web 標準の API（fetch、URL、crypto.subtle など）と、Web Crypto の
+    // 型（JsonWebKey、CryptoKey、RsaHashedImportParams など）の型を持つ。
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    // Node の型は読まない（TypeScript 7 は node_modules/@types を自動では読み込まない）。
+    // core のソースは生成するコードに写され、利用者の tsconfig で型検査される。
+    // Node の型を入れていない利用者（Cloudflare Workers など）でも通るように、
+    // Node の API（node:crypto、Buffer、process など）を使うと、ここで型エラーになるようにする。
+    "types": [],
+    // core の中の import は拡張子を付けない。Next.js のアプリは core を apps/nextjs の
+    // _oidc-provider/core/index.ts から読み、そのビルドに使う Turbopack は `./x.js` を
+    // `x.ts` に解決しないからである。生成するコードでは、Hono、Express、Fastify の
+    // core の import に、CLI が .js を付ける。
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    // Interop Constraints
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "allowSyntheticDefaultImports": true,
+    // Type Checking
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "src/oidc-provider/core/**/*"
+  ],
+  "exclude": [
+    "**/*.test.ts",
+    "**/*.spec.ts"
+  ]
+}

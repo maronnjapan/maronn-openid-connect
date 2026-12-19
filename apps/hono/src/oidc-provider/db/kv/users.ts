@@ -8,7 +8,7 @@
  * iteration count and salt ('pbkdf2-sha256$<iterations>$<salt>$<hash>'), so
  * raising PASSWORD_HASH_ITERATIONS later keeps the existing hashes valid.
  */
-import type { UserClaims } from '@maronn-openid-connect/core';
+import type { UserClaims } from '../../core/index.js';
 import { readRecord, writeRecord, type KvDatabase } from './database.js';
 import { keys, type UserRecord } from './keys.js';
 

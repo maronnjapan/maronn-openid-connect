@@ -10,7 +10,7 @@
  * すべてに `wag-draft-02`（`WagDraft02` / `WAG_DRAFT_02`）を入れている。
  * 後の版に従う実装は、別の名前で足す。
  *
- * `@maronn-openid-connect/core` とは別 package であり、CLI で `--enable wag-draft-02` を
+ * 生成コードの core とは別の package であり、CLI で `--enable wag-draft-02` を
  * 明示したときのみ生成コードから利用される。
  *
  * プラットフォームの Workload Identity Provider が署名し、Agent を一つ名指しした JWT

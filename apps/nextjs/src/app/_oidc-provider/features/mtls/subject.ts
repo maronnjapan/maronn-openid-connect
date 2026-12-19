@@ -17,7 +17,7 @@
  * certificate.ts). Enable trustVerifiedClientCert only after the terminator
  * validates the chain and replaces any client-supplied Client-Cert header.
  */
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../../core';
 import type { RegisteredClient } from '../../config';
 import type { ClientCertificate } from './certificate';
 import { readSubjectAlternativeNames, sameBytes, type SubjectAlternativeNames } from './x509';

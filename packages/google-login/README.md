@@ -220,7 +220,7 @@ Google アカウントはパスワードのユーザーとは別に扱われる�
 
 ```typescript
 import { Hono } from 'hono';
-// core の関数。CLI の生成コードでは core/（packages/core のソースの写し）にある
+// core の関数。CLI の生成コードでは core/（apps/hono/src/oidc-provider/core のソースの写し）にある
 import { getAuthTransaction, generateRandomString } from './core/index.js';
 import {
   handleGoogleLoginRedirect,

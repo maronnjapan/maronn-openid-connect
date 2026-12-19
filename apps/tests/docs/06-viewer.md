@@ -859,7 +859,7 @@ interface View {
 | `#/kind/<e2e\|api\|unit>` | 種類のページ | `KindPage` | `#/kind/unit?pkg=hono` |
 | `#/endpoint/<source>/<id>` | エンドポイントのページ | `EndpointPage` | `#/endpoint/hono/token?step=parse-request` |
 | `#/files` | ファイルの一覧 | `FilesPage` | |
-| `#/file/<パス>` | ファイルのページ | `FilePage` | `#/file/packages/core/src/jwt-steps.test.ts` |
+| `#/file/<パス>` | ファイルのページ | `FilePage` | `#/file/apps/hono/src/oidc-provider/core/jwt-steps.test.ts` |
 | `#/pr` | この PR のテスト | `PrPage` | |
 | `#/search?q=<語>` | 検索の結果 | `SearchPage` | `#/search?q=token+client` |
 | `#/test/<id>` | テストのページ | `TestPage` | `#/test/auth-code-flow-online-refresh` |

@@ -25,9 +25,9 @@ tests:
   - 'apps/hono/src/oidc-provider/features/mtls/steps/authenticate-mtls-pushing-client.test.ts › POST /par with self_signed_tls_client_auth › should accept the pushed request of a client that presents its registered certificate'
   - 'apps/hono/src/oidc-provider/features/mtls/feature.test.ts › mtls › should advertise self_signed_tls_client_auth as a client authentication method of the token endpoint'
   - 'apps/nextjs/src/app/token/route.test.ts › POST /token of a client registered for self_signed_tls_client_auth › should exchange the code of a client that presents its registered certificate, without binding the token'
-  - 'packages/core/src/client-auth-steps.test.ts › mutual TLS client authentication › extractClientCredentials › should return the method of the certificate authentication for a request with a client_id only'
-  - 'packages/core/src/client-auth-steps.test.ts › mutual TLS client authentication › validateClientAuthMethod › should reject a request without a credential from a client registered with self_signed_tls_client_auth only'
-  - 'packages/core/src/client-jwks-uri.test.ts › parseClientJwkSet › should keep the x5c of a key when it is an array of base64 certificates'
+  - 'apps/hono/src/oidc-provider/core/client-auth-steps.test.ts › mutual TLS client authentication › extractClientCredentials › should return the method of the certificate authentication for a request with a client_id only'
+  - 'apps/hono/src/oidc-provider/core/client-auth-steps.test.ts › mutual TLS client authentication › validateClientAuthMethod › should reject a request without a credential from a client registered with self_signed_tls_client_auth only'
+  - 'apps/hono/src/oidc-provider/core/client-jwks-uri.test.ts › parseClientJwkSet › should keep the x5c of a key when it is an array of base64 certificates'
   - 'apps/hono/src/oidc-provider/features/dynamic-client-registration/registration-request.test.ts › jwks (RFC 7591 Section 2) › should keep the x5c of a key when it is an array of base64 certificates'
 agreed: { on: 2026-12-10, how: bulk, where: chat, timing: before, chose: "照合は案 A（x5c[0] の SHA-256 で比べる）、鍵の一致は案 A（確かめない）" }
 prs: [305]
@@ -166,3 +166,4 @@ RFC 7517 §4.7 は、`x5c` の最初の証明書の鍵が JWK のほかのメン
 - mTLS の実装を始めたブランチで、この記録をいまの台帳の形（対応とケースの二段）へ移した。合意の節には、実装を始めた会話でその人が言ったことを書き直した。
 - 合意した振る舞いを実装し、テストを足した。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、この記録を実装方針「証明書を登録と照合するブロックを、クライアント認証の前に置く」の下へ移し、読む目的、判断してほしいこと、いま見ているところを足し、根拠に、条文を引く理由と条文から決まることを書き足した。振る舞い、引用、比べた案、合意は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

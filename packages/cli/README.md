@@ -3,7 +3,7 @@
 OpenID Connect Provider のコードを生成する CLI ツール。
 Hono / Express / Fastify / Next.js 向けに、Authorization Code Flow（OAuth 2.1 / OIDC Core 1.0 準拠）を実装した OP コード一式を生成する。
 
-生成コードは core（[`packages/core`](../core)）のロジックを HTTP に配線したもので、core のソースも生成コードの `core/`（Next.js は `_oidc-provider/core/`）に入る。利用者はこのコードを、core も含めて改造しながら「自分の要件がこの仕様で実現できるか」を検証する。
+生成コードは core（[`apps/hono/src/oidc-provider/core`](../../apps/hono/src/oidc-provider/core)）のロジックを HTTP に配線したもので、core のソースも生成コードの `core/`（Next.js は `_oidc-provider/core/`）に入る。利用者はこのコードを、core も含めて改造しながら「自分の要件がこの仕様で実現できるか」を検証する。
 
 生成されるエンドポイントは、処理を 1 段階ずつ export 関数に分け、ハンドラーがそれを順に呼ぶ形で並べる。
 各関数は core の機能単位ステップ関数（クライアント認証、PKCE、scope、再利用検知、ID Token クレーム構築など）を呼ぶ。
@@ -142,7 +142,7 @@ oidc-provider/
 ├── endpoints/            # どの OP にもあるエンドポイント。1 つにつき 1 ディレクトリで、ハンドラーとステップのファイルが入る
 ├── features/             # 機能ごとのディレクトリ features/<id>/、フックの型 feature.ts、有効な機能の一覧 enabled.ts
 ├── db/                   # データの読み書き。--db 無しはメモリ、--db sql はテーブル、--db kv はキー・バリューストア（instance.ts だけは利用者が書く）
-├── core/                 # core のソース（packages/core/src のテスト以外のファイル）。ほかのファイルは '../core/index.js' のように相対パスで import する
+├── core/                 # core のソース（apps/hono/src/oidc-provider/core のテスト以外のファイル）。ほかのファイルは '../core/index.js' のように相対パスで import する
 ├── web-router.ts         # Express / Fastify のみ。エンドポイントが Hono の代わりに使う Fetch API のルーター
 ├── node-adapter.ts       # Express / Fastify のみ。Node.js のリクエストとレスポンスを Fetch API の Request / Response に変換する
 └── .maronn-openid-connect.json  # 生成元の CLI バージョン、機能構成、--flow で並べ替えたステップの記録
@@ -152,11 +152,11 @@ oidc-provider/
 
 ### 生成元のアプリとファイルの選び方
 
-生成コードは、このモノレポで動いている OP のアプリのコードを写したものである。Hono、Express、Fastify は `apps/hono/src/oidc-provider/` から、Next.js は `apps/nextjs/src/app/`（App Router）から写す。Express と Fastify には、`apps/hono/src/web/` からフレームワークごとの `apply.ts`（`web/express/apply.ts` か `web/fastify/apply.ts`）と、`web-router.ts`、`node-adapter.ts` を加え、生成コードが import する Hono のルーター（`Hono` と型の `Context`）を `web-router.ts` の `WebRouter` と `WebContext` に置き換える。core は、`packages/core/src` のファイルを出力の `core/`（Next.js は `_oidc-provider/core/`）に写し、生成コードの `@maronn-openid-connect/core` の import を、出力の `core/index.ts` への相対パスに書き換える。Next.js の配置では、core のファイルの import も、ほかのファイルと同じく拡張子の無い形にする。experimental と google-login は写さず、npm から入れる。写す元は `packages/cli/extract.json` に書かれており（core は `libraries.core` の `output`）、テスト（`*.test.ts`、`*.test.tsx`。core は `test-helpers.ts` も）は写さない。Next.js の `app/layout.tsx` も、アプリに置いたとしても写さない（`extract.json` の exclude）。
+生成コードは、このモノレポで動いている OP のアプリのコードを写したものである。Hono、Express、Fastify は `apps/hono/src/oidc-provider/` から、Next.js は `apps/nextjs/src/app/`（App Router）から写す。Express と Fastify には、`apps/hono/src/web/` からフレームワークごとの `apply.ts`（`web/express/apply.ts` か `web/fastify/apply.ts`）と、`web-router.ts`、`node-adapter.ts` を加え、生成コードが import する Hono のルーター（`Hono` と型の `Context`）を `web-router.ts` の `WebRouter` と `WebContext` に置き換える。core は `apps/hono/src/oidc-provider/core/` にあるので、Hono、Express、Fastify では、ほかのファイルと一緒に出力の `core/` に入る。Next.js では、apps/nextjs が apps/hono の core を re-export する `app/_oidc-provider/core/index.ts` の代わりに、apps/hono の core のファイルを `_oidc-provider/core/` に置く（`extract.json` の `frameworks.nextjs.libraries`）。core のファイルどうしの import は拡張子を付けずに書いてあり、Hono の配置では、ほかのファイルと同じく `.js` を付けて出力する。experimental と google-login は写さず、npm から入れる。写す元は `packages/cli/extract.json` に書かれており、テスト（`*.test.ts`、`*.test.tsx`）は写さない。Next.js の `app/layout.tsx` も、アプリに置いたとしても写さない（`extract.json` の exclude）。
 
 `generate` は、写すファイルを機能構成とデータの保存先から選ぶ。どの機能にもデータの保存先の種類にも属さないファイルはすべて写し、機能のファイル（`features/<id>/`、Next.js はルートグループ `(<id>)/` と `_oidc-provider/features/<id>/`）は有効な機能のものだけを写す。データの保存先は `db/memory/`、`db/sql/`、`db/kv/` のうち 1 つ（`--db` 無しは `memory`）を選んで出力の `db/` の直下に置き、その種類の `index.ts` が出力の `db/index.ts` になる。そのうえで、機能の一覧（`features/enabled.ts`、Next.js は `_oidc-provider/features/enabled.ts`）を有効な機能だけにし、`scopes.ts` の `CUSTOM_SCOPES` に `--scope` の値を書き込み、無効な機能のブロックをパイプライン（Next.js は Route Handler と `pipeline.ts`）から取り除く（[機能の差し込み](#機能の差し込み)を参照）。
 
-生成コードの挙動を変えるときは、CLI ではなく `apps/hono` か `apps/nextjs` のコード（core の処理は `packages/core` のコード）を、隣に置いた単体テストと一緒に変える。このリポジトリの中では `generate` が `apps/` と `packages/core` のコードを直接読むので、それらの変更は CLI をビルドし直さなくても生成物に入る。公開する package には `apps/` と `packages/core` が無いため、CLI のビルド（`pnpm run build`）がそのコードを `packages/cli/templates/`（core は `templates/core/`）に写し、package の `generate` はそこから出力を作る。
+生成コードの挙動を変えるときは、CLI ではなく `apps/hono` か `apps/nextjs` のコード（core の処理は `apps/hono/src/oidc-provider/core` のコード）を、隣に置いた単体テストと一緒に変える。このリポジトリの中では `generate` が `apps/` のコードを直接読むので、それらの変更は CLI をビルドし直さなくても生成物に入る。公開する package には `apps/` が無いため、CLI のビルド（`pnpm run build`）がそのコードを `packages/cli/templates/`（core は Hono のソースと一緒に `templates/hono/oidc-provider/core/`）に写し、package の `generate` はそこから出力を作る。
 
 ### 画面の JSX（hono/jsx）
 
@@ -404,7 +404,7 @@ core の関数は `verifyClientSecret()  core client-auth.ts:368` のように�
 
 ### 関数カタログ
 
-explain が表示する関数の情報は**関数カタログ**から来る。CLI のビルド（`pnpm run build`）が `packages/core`、`packages/experimental`、`packages/google-login` の `src` と、`apps/hono/src/oidc-provider`、`apps/hono/src/web`、`apps/nextjs/src/app` の関数宣言を読み、1 関数 1 枚のカードにして `templates/functions.catalog.json` に焼く（リポジトリの中では生のソースから読む）。カードには、名前と所在（root、ファイル、行）、kind、JSDoc の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶカタログの関数（import を解決した id、最初に呼ぶ順）、呼び元が入る。ステップの meta と同じく、読み方はテキスト解析で、TypeScript のコンパイラも、モジュールの import も使わない。
+explain が表示する関数の情報は**関数カタログ**から来る。CLI のビルド（`pnpm run build`）が `packages/experimental`、`packages/google-login` の `src` と、`apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`apps/nextjs/src/app` の関数宣言を読み、1 関数 1 枚のカードにして `templates/functions.catalog.json` に焼く（リポジトリの中では生のソースから読む）。カードには、名前と所在（root、ファイル、行）、kind、JSDoc の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶカタログの関数（import を解決した id、最初に呼ぶ順）、呼び元が入る。ステップの meta と同じく、読み方はテキスト解析で、TypeScript のコンパイラも、モジュールの import も使わない。
 
 カタログは関数の中の処理の流れ（分岐、`return` と `throw`）を読まない。
 地図（`apps/map`）は、ビルド時に非公開のパッケージ `packages/map-analysis` が TypeScript のコンパイラで関数とエンドポイントの処理を木に読み、resolver や store のメソッドの呼び出しをそのインターフェースのメンバーの JSDoc で説明する。

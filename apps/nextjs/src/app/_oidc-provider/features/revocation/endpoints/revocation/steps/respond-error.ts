@@ -1,4 +1,4 @@
-import { RevocationError, TokenError } from '@maronn-openid-connect/core';
+import { RevocationError, TokenError } from '../../../../../core';
 import { RevocationEndpointError, noStore } from '../response';
 import { step } from '../../../../../endpoints/step';
 import type { EndpointResponse } from '../../../../../endpoints/response';

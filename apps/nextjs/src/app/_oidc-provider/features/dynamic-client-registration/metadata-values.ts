@@ -7,7 +7,7 @@
  * error_description は固定の ASCII 文言に限り、リクエスト由来の値を埋め込まない。
  */
 
-import { readJwkCertificateChain, validateClientJwksUri, type Jwk, type JwkSet } from '@maronn-openid-connect/core';
+import { readJwkCertificateChain, validateClientJwksUri, type Jwk, type JwkSet } from '../../core';
 import { ClientRegistrationError } from './registration-error';
 
 /**

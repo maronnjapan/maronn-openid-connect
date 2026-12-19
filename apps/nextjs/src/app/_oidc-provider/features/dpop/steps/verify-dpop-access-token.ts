@@ -1,4 +1,4 @@
-import type { AccessTokenInfo } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo } from '../../../core';
 import { step } from '../../../endpoints/step';
 import { readDpopJkt } from '../binding';
 import { userInfoEndpointErrorOf } from '../error-responses';

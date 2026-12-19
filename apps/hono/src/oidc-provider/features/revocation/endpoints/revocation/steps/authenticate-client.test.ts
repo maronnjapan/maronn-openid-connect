@@ -1,4 +1,4 @@
-import { TokenError, type Jwk } from '@maronn-openid-connect/core';
+import { TokenError, type Jwk } from '../../../../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { TEST_ISSUER, providerDependencies } from '../../../../../../test-support/context.js';
 import { basicAuthorization, signRs256Jwt } from '../../../../../../test-support/feature-endpoints.js';

@@ -269,7 +269,7 @@ const ROOT_ORDER = ['core', 'experimental', 'google-login', 'hono', 'nextjs', 'e
 
 export interface FileGroup {
   root: string;
-  /** The directory every file of the root is in (`packages/core/src/`), which the page writes once. */
+  /** The directory every file of the root is in (`apps/hono/src/oidc-provider/core/`), which the page writes once. */
   prefix: string;
   /** Whether the root is a tool (its tests are listed, never on an endpoint). */
   tool: boolean;

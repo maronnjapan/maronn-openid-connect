@@ -23,7 +23,7 @@ import {
   type SigningKey,
   type SigningKeyProvider,
   type TokenClientResolver,
-} from '@maronn-openid-connect/core';
+} from './core';
 import { createProviderConfig, type ProviderConfig } from './config';
 import type { BaseProviderDependencies, ProviderDependencies } from './dependencies';
 import { features } from './features/enabled';

@@ -13,7 +13,7 @@ import {
   resolveAcrAmr,
   generateRandomString,
   type AcrResolver,
-} from '@maronn-openid-connect/core';
+} from '../../../core';
 import type { RegisteredClient } from '../../../config';
 import {
   DEVICE_CODE_GRANT_TYPE,

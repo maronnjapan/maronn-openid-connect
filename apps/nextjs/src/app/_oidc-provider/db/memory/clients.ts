@@ -12,7 +12,7 @@ import {
   type ClientKeyResolver,
   type ClientResolver,
   type TokenClientResolver,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import { assertClientJwksUriRegistration } from '../../client-jwks-uri';
 import type { ClientRegistration, RegisteredClient } from '../../config';
 import type { MemoryDatabase } from './database';

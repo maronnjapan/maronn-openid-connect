@@ -2,7 +2,7 @@
  * Signing keys for the tests: generated once per key id and reused, because
  * an RSA key pair takes a moment to generate.
  */
-import type { SigningKey, SigningKeyProvider } from '@maronn-openid-connect/core';
+import type { SigningKey, SigningKeyProvider } from '../oidc-provider/core/index.js';
 
 const keys = new Map<string, Promise<SigningKey>>();
 

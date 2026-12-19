@@ -7,7 +7,7 @@
  * consent screen gets its code and tokens from the issue-hybrid-response step
  * of /consent.
  */
-import { completeAuthTransaction, HYBRID_RESPONSE_TYPES } from '@maronn-openid-connect/core';
+import { completeAuthTransaction, HYBRID_RESPONSE_TYPES } from '../../core';
 import type { AuthorizationResponseTypeHandler } from '../../endpoints/authorize/response-type';
 import { contribute } from '../../endpoints/step';
 import { createFragmentResponseMode } from '../implicit-flow/response-mode';

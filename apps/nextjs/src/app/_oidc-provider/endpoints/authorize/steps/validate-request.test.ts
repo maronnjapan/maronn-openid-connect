@@ -1,4 +1,4 @@
-import type { ClientInfo } from '@maronn-openid-connect/core';
+import type { ClientInfo } from '../../../core';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../../test-support/context';
 import type { ProviderConfig } from '../../../config';

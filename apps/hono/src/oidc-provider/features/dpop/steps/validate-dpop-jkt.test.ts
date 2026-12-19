@@ -1,4 +1,4 @@
-import { AuthorizationError, type AuthorizationRequestParams, type Jwk } from '@maronn-openid-connect/core';
+import { AuthorizationError, type AuthorizationRequestParams, type Jwk } from '../../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLIENT_ID,

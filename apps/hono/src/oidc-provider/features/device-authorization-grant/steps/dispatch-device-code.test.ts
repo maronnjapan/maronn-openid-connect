@@ -1,4 +1,4 @@
-import { computeAtHash, type TokenClientInfo } from '@maronn-openid-connect/core';
+import { computeAtHash, type TokenClientInfo } from '../../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeJwtPayload, pendingDeviceRecord } from '../../../../test-support/browser-flows.js';
 import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';

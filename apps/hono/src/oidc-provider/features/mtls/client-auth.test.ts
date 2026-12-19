@@ -1,4 +1,4 @@
-import { ClientJwksUriError, type ClientKeyResolver, type JwkSet } from '@maronn-openid-connect/core';
+import { ClientJwksUriError, type ClientKeyResolver, type JwkSet } from '../../core/index.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies } from '../../../test-support/context.js';
 import {

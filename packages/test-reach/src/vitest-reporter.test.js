@@ -42,7 +42,7 @@ function tokenExchange() {
     },
     response: { status: 200, headers: [['content-type', 'application/json']], body: '{"access_token":"at"}' },
     ran: {
-      '/repo/packages/core/src/token-request.ts': { s: [[30, 2, 1]], b: [], f: [[29, 'parseTokenRequest']] },
+      '/repo/apps/hono/src/oidc-provider/core/token-request.ts': { s: [[30, 2, 1]], b: [], f: [[29, 'parseTokenRequest']] },
       '/repo/apps/hono/src/oidc-provider/endpoints/token/pipeline.ts': { s: [[51, 4, 1]], b: [[81, 6, 'binary-expr', [1, 0]]], f: [[41]] },
       '/repo/apps/hono/src/test-support/token.ts': { s: [[1, 0, 1]], b: [], f: [] },
       '/repo/node_modules/hono/dist/hono-base.js': { s: [[1, 0, 1]], b: [], f: [] },
@@ -68,7 +68,7 @@ afterEach(() => {
 describe('rawReachOf', () => {
   it('should name the test by its repository file, describe path and title, and keep the functions of the catalog', () => {
     const reached = [
-      { file: '/repo/packages/core/src/client-auth.ts', line: 154, name: 'extractClientCredentials' },
+      { file: '/repo/apps/hono/src/oidc-provider/core/client-auth.ts', line: 154, name: 'extractClientCredentials' },
       { file: '/repo/apps/hono/src/oidc-provider/endpoints/token/steps/authenticate-client.ts', line: 35, name: 'authenticateTokenClient' },
       { file: '/repo/apps/hono/src/test-support/token.ts', line: 10 },
       { file: '/repo/node_modules/hono/dist/index.js', line: 1 },
@@ -79,8 +79,8 @@ describe('rawReachOf', () => {
       path: ['authenticateTokenClient', 'Authenticated clients'],
       title: 'should authenticate a client_secret_basic client',
       functions: [
+        { file: 'apps/hono/src/oidc-provider/core/client-auth.ts', line: 154, name: 'extractClientCredentials' },
         { file: 'apps/hono/src/oidc-provider/endpoints/token/steps/authenticate-client.ts', line: 35, name: 'authenticateTokenClient' },
-        { file: 'packages/core/src/client-auth.ts', line: 154, name: 'extractClientCredentials' },
       ],
       status: 'passed',
     });
@@ -103,12 +103,12 @@ describe('rawExchangesOf', () => {
         request: tokenExchange().request,
         response: tokenExchange().response,
         ran: {
+          'apps/hono/src/oidc-provider/core/token-request.ts': { s: [[30, 2, 1]], b: [], f: [[29, 'parseTokenRequest']] },
           'apps/hono/src/oidc-provider/endpoints/token/pipeline.ts': { s: [[51, 4, 1]], b: [[81, 6, 'binary-expr', [1, 0]]], f: [[41]] },
-          'packages/core/src/token-request.ts': { s: [[30, 2, 1]], b: [], f: [[29, 'parseTokenRequest']] },
         },
       }],
     });
-    expect(Object.keys(/** @type {any} */ (line).exchanges[0].ran)).toEqual(['apps/hono/src/oidc-provider/endpoints/token/pipeline.ts', 'packages/core/src/token-request.ts']);
+    expect(Object.keys(/** @type {any} */ (line).exchanges[0].ran)).toEqual(['apps/hono/src/oidc-provider/core/token-request.ts', 'apps/hono/src/oidc-provider/endpoints/token/pipeline.ts']);
   });
 
   it('should keep where an exchange was sent from to the files of the repository, by repository path', () => {
@@ -134,34 +134,34 @@ describe('misplacedFunctions', () => {
    * @param {string} path
    * @returns {string[] | undefined}
    */
-  const linesOf = (path) => (path === 'packages/core/src/greet.ts' ? SOURCE : undefined);
+  const linesOf = (path) => (path === 'apps/hono/src/oidc-provider/core/greet.ts' ? SOURCE : undefined);
 
   it('should find nothing when each named function is at the line of its name', () => {
     const functions = [
-      { file: 'packages/core/src/greet.ts', line: 2, name: 'greet' },
-      { file: 'packages/core/src/greet.ts', line: 5, name: '$id' },
+      { file: 'apps/hono/src/oidc-provider/core/greet.ts', line: 2, name: 'greet' },
+      { file: 'apps/hono/src/oidc-provider/core/greet.ts', line: 5, name: '$id' },
     ];
     expect(misplacedFunctions(functions, linesOf)).toEqual([]);
   });
 
   it('should find a named function whose line does not have its name', () => {
-    const functions = [{ file: 'packages/core/src/greet.ts', line: 1, name: 'greet' }];
-    expect(misplacedFunctions(functions, linesOf)).toEqual([{ file: 'packages/core/src/greet.ts', line: 1, name: 'greet' }]);
+    const functions = [{ file: 'apps/hono/src/oidc-provider/core/greet.ts', line: 1, name: 'greet' }];
+    expect(misplacedFunctions(functions, linesOf)).toEqual([{ file: 'apps/hono/src/oidc-provider/core/greet.ts', line: 1, name: 'greet' }]);
   });
 
   it('should not take a longer name on the line for the name', () => {
-    const functions = [{ file: 'packages/core/src/greet.ts', line: 2, name: 'gree' }];
-    expect(misplacedFunctions(functions, linesOf)).toEqual([{ file: 'packages/core/src/greet.ts', line: 2, name: 'gree' }]);
+    const functions = [{ file: 'apps/hono/src/oidc-provider/core/greet.ts', line: 2, name: 'gree' }];
+    expect(misplacedFunctions(functions, linesOf)).toEqual([{ file: 'apps/hono/src/oidc-provider/core/greet.ts', line: 2, name: 'gree' }]);
   });
 
   it('should leave a function without a name alone', () => {
-    expect(misplacedFunctions([{ file: 'packages/core/src/greet.ts', line: 1 }], linesOf)).toEqual([]);
+    expect(misplacedFunctions([{ file: 'apps/hono/src/oidc-provider/core/greet.ts', line: 1 }], linesOf)).toEqual([]);
   });
 
   it('should find a named function of a source that cannot be read, and one past its last line', () => {
     const functions = [
-      { file: 'packages/core/src/gone.ts', line: 2, name: 'greet' },
-      { file: 'packages/core/src/greet.ts', line: 99, name: 'greet' },
+      { file: 'apps/hono/src/oidc-provider/core/gone.ts', line: 2, name: 'greet' },
+      { file: 'apps/hono/src/oidc-provider/core/greet.ts', line: 99, name: 'greet' },
     ];
     expect(misplacedFunctions(functions, linesOf)).toEqual(functions);
   });
@@ -173,11 +173,11 @@ describe('reachOutOfStep', () => {
   });
 
   it('should say how many functions are misplaced and name the first of them', () => {
-    const misplaced = Array.from({ length: 7 }, (_, index) => ({ file: 'packages/core/src/greet.ts', line: index + 1, name: `f${index}` }));
+    const misplaced = Array.from({ length: 7 }, (_, index) => ({ file: 'apps/hono/src/oidc-provider/core/greet.ts', line: index + 1, name: `f${index}` }));
     const message = reachOutOfStep(misplaced)?.message ?? '';
     expect(message).toContain('7 function(s)');
-    expect(message).toContain('f0 is not at packages/core/src/greet.ts:1');
-    expect(message).toContain('f4 is not at packages/core/src/greet.ts:5');
+    expect(message).toContain('f0 is not at apps/hono/src/oidc-provider/core/greet.ts:1');
+    expect(message).toContain('f4 is not at apps/hono/src/oidc-provider/core/greet.ts:5');
     expect(message).not.toContain('f5 is not at');
   });
 });
@@ -213,13 +213,13 @@ describe('TestReportsReporter', () => {
   });
 
   /**
-   * A reporter over a repository of one source, `greet` on line 3 of packages/core/src/greet.ts.
+   * A reporter over a repository of one source, `greet` on line 3 of apps/hono/src/oidc-provider/core/greet.ts.
    * @returns {TestReportsReporter}
    */
   function reporterOverGreet() {
     const directory = reportsDirectory();
-    mkdirSync(join(directory, 'repo', 'packages', 'core', 'src'), { recursive: true });
-    writeFileSync(join(directory, 'repo', 'packages', 'core', 'src', 'greet.ts'), '/** Greets. */\n\nexport function greet(): string {\n  return "hello";\n}\n');
+    mkdirSync(join(directory, 'repo', 'apps', 'hono', 'src', 'oidc-provider', 'core'), { recursive: true });
+    writeFileSync(join(directory, 'repo', 'apps', 'hono', 'src', 'oidc-provider', 'core', 'greet.ts'), '/** Greets. */\n\nexport function greet(): string {\n  return "hello";\n}\n');
     const reporter = new TestReportsReporter({
       outputFile: join(directory, 'vitest', 'core.json'),
       repositoryRoot: join(directory, 'repo'),
@@ -232,7 +232,7 @@ describe('TestReportsReporter', () => {
 
   it('should end the run without an error when the reach is at the lines of the sources', async () => {
     const reporter = reporterOverGreet();
-    const greet = { file: join(reporter.reports.repositoryRoot, 'packages/core/src/greet.ts'), line: 3, name: 'greet' };
+    const greet = { file: join(reporter.reports.repositoryRoot, 'apps/hono/src/oidc-provider/core/greet.ts'), line: 3, name: 'greet' };
 
     reporter.onTestCaseResult(testCase({ state: 'passed', meta: { reach: [greet] } }));
 
@@ -241,11 +241,11 @@ describe('TestReportsReporter', () => {
 
   it('should fail the run at its end when a function of the reach is not at its line of the source', async () => {
     const reporter = reporterOverGreet();
-    const greet = { file: join(reporter.reports.repositoryRoot, 'packages/core/src/greet.ts'), line: 1, name: 'greet' };
+    const greet = { file: join(reporter.reports.repositoryRoot, 'apps/hono/src/oidc-provider/core/greet.ts'), line: 1, name: 'greet' };
 
     reporter.onTestCaseResult(testCase({ state: 'passed', meta: { reach: [greet] } }));
     reporter.onTestCaseResult(testCase({ state: 'passed', meta: { reach: [greet] } }));
 
-    await expect(reporter.onTestRunEnd([])).rejects.toThrow(/1 function\(s\) are not at the line the measurement gives\.\n {2}greet is not at packages\/core\/src\/greet\.ts:1\n/);
+    await expect(reporter.onTestRunEnd([])).rejects.toThrow(/1 function\(s\) are not at the line the measurement gives\.\n {2}greet is not at apps\/hono\/src\/oidc-provider\/core\/greet\.ts:1\n/);
   });
 });

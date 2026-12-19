@@ -19,7 +19,7 @@
  * every error that must not reach a client.
  */
 import { notFound } from 'next/navigation';
-import { buildTransactionPath } from '@maronn-openid-connect/core';
+import { buildTransactionPath } from '../../../_oidc-provider/core';
 import type { GoogleLoginCallbackInput, GoogleLoginOutcome } from '../../../_oidc-provider/features/google-login/endpoints/login-google/outcome';
 import { discardSessionForFreshLogin } from '../../../_oidc-provider/features/google-login/endpoints/login-google/steps/discard-session-for-fresh-login';
 import { establishBrowserSession } from '../../../_oidc-provider/features/google-login/endpoints/login-google/steps/establish-session';

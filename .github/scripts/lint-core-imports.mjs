@@ -1,17 +1,31 @@
 /**
  * Keep core a set of files that can be copied as they are.
  *
- * The sources of packages/core/src, the tests left out, are copied into the
- * code `maronn-oidc generate` writes (docs/plan-generate-core.md), where the
- * tsconfig of the user checks them. A file of core therefore reaches nothing
- * the copy does not carry:
+ * core sits in the Hono app, at apps/hono/src/oidc-provider/core/. Its sources,
+ * the tests left out, are copied into the code `maronn-oidc generate` writes
+ * (docs/plan-generate-core.md), where the tsconfig of the user checks them. A
+ * file of core therefore reaches nothing the copy does not carry:
  *
- *   - it imports only the files of packages/core/src that are copied, by
- *     relative specifiers (`core-import-outside`). A package or a Node module
+ *   - it imports only the files of core that are copied, by relative
+ *     specifiers (`core-import-outside`). A package or a Node module
  *     (`node:crypto`) would have to be installed and typed in the project of
  *     the user, and a test file is not copied
  *   - it holds no `/// <reference ...>` directive (`core-reference`): the
  *     types or the files it names are not in the project of the user either
+ *
+ * The Next.js app runs the same core: apps/nextjs/src/app/_oidc-provider/core/
+ * holds only index.ts, which re-exports apps/hono/src/oidc-provider/core
+ * (`core-reexport`), and the CLI writes the files of core in its place. So:
+ *
+ *   - an import or re-export of core names the file without an extension
+ *     (`core-import-extension`): Turbopack, which builds the Next.js app, does
+ *     not resolve `./x.js` to `x.ts`. The CLI gives the imports the .js the
+ *     Hono, Express and Fastify outputs need
+ *   - the `import('…')` of a type names the file with .js
+ *     (`core-import-type-extension`): the CLI leaves it as it is in every
+ *     output, the outputs of Hono, Express and Fastify may be compiled with
+ *     NodeNext, which needs the extension, and a type is erased before
+ *     Turbopack resolves anything
  *
  * Test files (`*.test.ts`, `test-helpers.ts`) are not copied and are not
  * checked.
@@ -19,8 +33,9 @@
  * experimental and google-login are published on npm without core, so they do
  * not use it: a file of packages/experimental/src or packages/google-login/src,
  * the tests included, names neither the package @maronn-openid-connect/core
- * nor a path into packages/core (`core-dependency`). experimental holds the
- * copies of the functions of core it uses (packages/experimental/src/internal/).
+ * (published up to 0.14.1) nor a path into core (`core-dependency`).
+ * experimental holds the copies of the functions of core it uses
+ * (packages/experimental/src/internal/).
  *
  * Usage: node .github/scripts/lint-core-imports.mjs (pnpm run lint)
  */
@@ -35,9 +50,12 @@ const { SyntaxKind } = await import(pathToFileURL(require.resolve('typescript/un
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /** The sources of core, which are copied into the generated code. */
-export const CORE_ROOT = 'packages/core/src';
+export const CORE_ROOT = 'apps/hono/src/oidc-provider/core';
 
-/** The name of the package of core. */
+/** The directory of the Next.js app that re-exports core, and that the CLI fills with the files of core. */
+export const NEXTJS_CORE = 'apps/nextjs/src/app/_oidc-provider/core';
+
+/** The name of the package core was published as, up to 0.14.1. */
 export const CORE_PACKAGE = '@maronn-openid-connect/core';
 
 /** The sources of the packages that do not use core. */
@@ -87,27 +105,33 @@ export function moduleSpecifiersOf(file) {
 
 /**
  * The file of core a relative specifier of a file of core names, by its
- * repository path: `./jwt.js` is `jwt.ts` (core resolves by NodeNext, so it
- * writes the extension of the emitted file). Undefined when the specifier is
- * not relative, leaves packages/core/src or names no file that is copied.
+ * repository path: `./jwt` and `./jwt.js` are `jwt.ts`. Undefined when the
+ * specifier is not relative, leaves core or names no file that is copied.
  */
 export function coreTargetOf(path, specifier, copied) {
   if (!specifier.startsWith('./') && !specifier.startsWith('../')) return undefined;
   const target = posix.normalize(posix.join(posix.dirname(path), specifier));
   if (!target.startsWith(`${CORE_ROOT}/`)) return undefined;
-  const candidates = [target.replace(/\.js$/, '.ts'), target.replace(/\.js$/, '.tsx'), target.replace(/\.mjs$/, '.mts'), target];
+  const stem = target.replace(/\.[cm]?js$/, '');
+  const candidates = [`${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, target];
   return candidates.find((candidate) => copied.has(candidate));
 }
 
+/** Whether a module specifier names a file with its extension (`./jwt.js`). */
+function hasExtension(specifier) {
+  return /\.[cm]?[jt]sx?$/.test(specifier);
+}
+
 /**
- * Whether a module specifier of a file names core: the package of core, a
- * subpath of it, or a relative path into packages/core.
+ * Whether a module specifier of a file names core: the package core was
+ * published as, a subpath of it, or a relative path into core (in the Hono
+ * app or the directory of the Next.js app that re-exports it).
  */
 export function namesCore(path, specifier) {
   if (specifier === CORE_PACKAGE || specifier.startsWith(`${CORE_PACKAGE}/`)) return true;
   if (!specifier.startsWith('./') && !specifier.startsWith('../')) return false;
   const target = posix.normalize(posix.join(posix.dirname(path), specifier));
-  return target === 'packages/core' || target.startsWith('packages/core/');
+  return [CORE_ROOT, NEXTJS_CORE].some((root) => target === root || target.startsWith(`${root}/`));
 }
 
 /**
@@ -163,13 +187,28 @@ export function lintSources(sources, repositoryRoot = REPOSITORY_ROOT) {
     for (const { path, source } of coreInputs) {
       const { file, lineOf } = parse(path);
       for (const { node, specifier } of moduleSpecifiersOf(file)) {
-        if (coreTargetOf(path, specifier, copied) !== undefined) continue;
-        violations.push({
-          path,
-          line: lineOf(node),
-          rule: 'core-import-outside',
-          message: `imports '${specifier}': a file of core imports only the files of ${CORE_ROOT} that are copied with it (no test file), by a relative specifier, because the copy in the generated code carries nothing else`,
-        });
+        if (coreTargetOf(path, specifier, copied) === undefined) {
+          violations.push({
+            path,
+            line: lineOf(node),
+            rule: 'core-import-outside',
+            message: `imports '${specifier}': a file of core imports only the files of ${CORE_ROOT} that are copied with it (no test file), by a relative specifier, because the copy in the generated code carries nothing else`,
+          });
+        } else if (node.kind === SyntaxKind.ImportType ? !/\.js$/.test(specifier) : hasExtension(specifier)) {
+          violations.push(node.kind === SyntaxKind.ImportType
+            ? {
+                path,
+                line: lineOf(node),
+                rule: 'core-import-type-extension',
+                message: `names '${specifier}' in the import() of a type: write the .js file ('${specifier.replace(/\.[cm]?[jt]sx?$/, '')}.js'). The CLI leaves the import() of a type as it is, and the outputs of Hono, Express and Fastify may be compiled with NodeNext, which needs the extension`,
+              }
+            : {
+                path,
+                line: lineOf(node),
+                rule: 'core-import-extension',
+                message: `imports '${specifier}': core imports its files without an extension ('${specifier.replace(/\.[cm]?[jt]sx?$/, '')}'), because the Next.js app builds core through ${NEXTJS_CORE}/index.ts and Turbopack does not resolve ./x.js to x.ts. The CLI adds the .js in the outputs of Hono, Express and Fastify`,
+              });
+        }
       }
       source.split('\n').forEach((text, index) => {
         if (/^\s*\/\/\/\s*<reference\b/.test(text)) {
@@ -197,7 +236,27 @@ function sourceFiles(directory) {
   });
 }
 
-/** The violations of packages/core/src and of the packages that do not use core in a repository. */
+/**
+ * The violations of the directory of the Next.js app that re-exports core:
+ * the paths of its files (repository paths, the tests left out) and the text
+ * of its index.ts. It holds only index.ts, and index.ts only re-exports core
+ * (`export * from '<the relative path of apps/hono/src/oidc-provider/core>'`),
+ * since the CLI writes the files of core in its place.
+ */
+export function lintNextjsCore(paths, index) {
+  const violations = [];
+  const message = `${NEXTJS_CORE}/ holds only index.ts, which re-exports the core of the Hono app (export * from '${posix.relative(NEXTJS_CORE, CORE_ROOT)}'): the CLI writes the files of ${CORE_ROOT} in its place, so a file of its own would not reach the generated code`;
+  for (const path of paths) {
+    if (path !== `${NEXTJS_CORE}/index.ts`) violations.push({ path, line: 1, rule: 'core-reexport', message });
+  }
+  const code = (index ?? '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').trim();
+  const reexport = /^export \* from '([^']+)';$/.exec(code);
+  const target = reexport === null ? undefined : posix.normalize(posix.join(NEXTJS_CORE, reexport[1] ?? ''));
+  if (target !== CORE_ROOT) violations.push({ path: `${NEXTJS_CORE}/index.ts`, line: 1, rule: 'core-reexport', message });
+  return violations;
+}
+
+/** The violations of core, of the Next.js re-export of it and of the packages that do not use core in a repository. */
 export function lintRepository(repositoryRoot = REPOSITORY_ROOT) {
   const sources = [CORE_ROOT, ...CORE_FREE_ROOTS].flatMap((root) => {
     const directory = join(repositoryRoot, root);
@@ -207,7 +266,18 @@ export function lintRepository(repositoryRoot = REPOSITORY_ROOT) {
       source: readFileSync(file, 'utf8'),
     }));
   });
-  return lintSources(sources, repositoryRoot);
+  if (!existsSync(join(repositoryRoot, CORE_ROOT))) {
+    throw new Error(`The core import lint found no core at ${CORE_ROOT}: move CORE_ROOT with it`);
+  }
+  const nextjs = join(repositoryRoot, NEXTJS_CORE);
+  const nextjsFiles = existsSync(nextjs)
+    ? sourceFiles(nextjs).map((file) => `${NEXTJS_CORE}/${relative(nextjs, file).split('\\').join('/')}`).filter((path) => !isTestFile(path))
+    : [];
+  const index = join(nextjs, 'index.ts');
+  return [
+    ...lintSources(sources, repositoryRoot),
+    ...lintNextjsCore(nextjsFiles, existsSync(index) ? readFileSync(index, 'utf8') : undefined),
+  ];
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

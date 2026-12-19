@@ -23,5 +23,7 @@
     "skipLibCheck": true
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist"]
+  // core のソースは tsconfig.core.json でも検査する。core のテストは型検査に含めない。
+  // packages/core に置いていたときから型検査しておらず、型の合わない値を渡すテストが残っている。
+  "exclude": ["node_modules", "dist", "src/oidc-provider/core/**/*.test.ts"]
 }

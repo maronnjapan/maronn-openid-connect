@@ -1,4 +1,4 @@
-import { TokenError, type TokenClientInfo } from '@maronn-openid-connect/core';
+import { TokenError, type TokenClientInfo } from '../../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import { decodeJwt } from '../../../../test-support/extensions.js';

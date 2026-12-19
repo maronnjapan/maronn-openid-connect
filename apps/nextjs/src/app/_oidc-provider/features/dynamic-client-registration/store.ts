@@ -1,4 +1,4 @@
-import type { ClientKeyResolver, ClientKeysByPurpose, ClientResolver, JwkSet, TokenClientResolver } from '@maronn-openid-connect/core';
+import type { ClientKeyResolver, ClientKeysByPurpose, ClientResolver, JwkSet, TokenClientResolver } from '../../core';
 import type { DynamicallyRegisteredClientStore } from '../../store';
 import type { DynamicallyRegisteredClient } from './registered-client';
 import type { ClientRegistration, RegisteredClient } from '../../config';

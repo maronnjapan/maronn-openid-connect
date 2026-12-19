@@ -1,9 +1,12 @@
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { devNull, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { changesMarkdown, changeTargets, diffLines, hunksOf, LINKS_PLACE, memberCounts, parseNameStatus, pullRequestOf, targetLabels, touchedLines } from '../changes.js';
+import { changesMarkdown, changeTargets, diffLines, hunksOf, LINKS_PLACE, memberCounts, parseNameStatus, pullRequestOf, rootsAt, targetLabels, touchedLines } from '../changes.js';
 import type { FlowTree, FrameChangeEntry, MapChanges, TreeNode } from '../model.js';
+import { readRoots, type ExtractionDefinition } from '../roots.js';
 
 describe('parseNameStatus', () => {
   it('should read added, modified, deleted and renamed files with their paths before and after', () => {
@@ -15,6 +18,45 @@ describe('parseNameStatus', () => {
       { status: 'R', before: 'old.ts', after: 'renamed.ts' },
       { status: 'A', after: 'copy.ts' },
     ]);
+  });
+});
+
+describe('rootsAt', () => {
+  /** extract.json with the library lib in a directory, and the package it is imported by when it has one. */
+  const definition = (place: string, name?: string): ExtractionDefinition => ({ sources: {}, libraries: { lib: { ...(name === undefined ? {} : { package: name }), directory: place, exclude: [] } }, frameworks: {} });
+
+  it('should read the roots of a revision from git when a root moved, its project gone from the working tree', () => {
+    const repository = mkdtempSync(join(tmpdir(), 'map-roots-at-'));
+    try {
+      const git = (args: readonly string[]) => execFileSync('git', args, { cwd: repository, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: '1' } });
+      const write = (files: Record<string, string>) => {
+        for (const [path, text] of Object.entries(files)) {
+          mkdirSync(dirname(join(repository, path)), { recursive: true });
+          writeFileSync(join(repository, path), text);
+        }
+      };
+      git(['init', '-q', '-b', 'main']);
+      write({
+        'packages/cli/extract.json': JSON.stringify(definition('../lib/src', '@example/lib')),
+        'packages/lib/tsconfig.json': '{}',
+        'packages/lib/package.json': JSON.stringify({ exports: { '.': { types: './dist/index.d.ts' } } }),
+        'packages/lib/src/index.ts': 'export const a = 1;\n',
+      });
+      git(['add', '-A']);
+      git(['-c', 'user.name=Someone', '-c', 'user.email=someone@example.com', 'commit', '-q', '-m', 'Start']);
+      // The working tree moves lib into the app.
+      rmSync(join(repository, 'packages/lib'), { recursive: true });
+      const now = definition('../../apps/app/src/lib');
+      write({ 'packages/cli/extract.json': JSON.stringify(now), 'apps/app/tsconfig.json': '{}', 'apps/app/src/lib/index.ts': 'export const a = 1;\n' });
+      const current = readRoots(repository, now);
+      expect(rootsAt(repository, 'HEAD', current, now).map(({ name, directory, project, library }) => ({ name, directory, project, library }))).toEqual([
+        { name: 'lib', directory: 'packages/lib/src', project: 'packages/lib', library: { name: '@example/lib', exports: { '.': 'src/index.ts' } } },
+      ]);
+      // A revision whose roots are those of the working tree gives them as they are.
+      expect(rootsAt(repository, 'HEAD', current, definition('../lib/src', '@example/lib'))).toBe(current);
+    } finally {
+      rmSync(repository, { recursive: true, force: true });
+    }
   });
 });
 

@@ -79,7 +79,7 @@ export function hashOf(shown: ShownPlace): string {
 
 /** A directory of the tree of the files: its subdirectories and files, sorted by name. */
 export interface FileDirectory {
-  /** The path of the directory; a chain of directories with one subdirectory and no file is one entry (`packages/core/src`). */
+  /** The path of the directory; a chain of directories with one subdirectory and no file is one entry (`packages/google-login/src`). */
   path: string;
   name: string;
   directories: FileDirectory[];

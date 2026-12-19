@@ -28,7 +28,7 @@ import type {
   AuthorizationCodeInfo,
   RefreshTokenInfo,
   UserClaims,
-} from '@maronn-openid-connect/core';
+} from './core';
 import type { ClientRegistration } from './config';
 
 export type Awaitable<T> = T | Promise<T>;

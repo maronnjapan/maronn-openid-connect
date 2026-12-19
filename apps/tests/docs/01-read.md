@@ -152,10 +152,11 @@ flowchart TB
 
 **根**は、関数カタログを作る解析の単位で、`packages/cli/extract.json` を地図の `readRoots` で読んだものである。
 順は、ライブラリ（`libraries`）が先、アプリ（`sources`）が後である。
+core のディレクトリは `hono` の中にあり、先に照らす `core` の根に入る。
 
 | 根 | ディレクトリ |
 |---|---|
-| `core` | `packages/core/src` |
+| `core` | `apps/hono/src/oidc-provider/core` |
 | `experimental` | `packages/experimental/src` |
 | `google-login` | `packages/google-login/src` |
 | `hono` | `apps/hono/src` |
@@ -183,14 +184,14 @@ flowchart TB
 
 | パス | root | place | module |
 |---|---|---|---|
-| `packages/core/src/client-auth.test.ts` | `core` | `catalog` | `client-auth.test.ts` |
+| `apps/hono/src/oidc-provider/core/client-auth.test.ts` | `core` | `catalog` | `client-auth.test.ts` |
 | `apps/hono/src/oidc-provider/endpoints/token/pipeline.test.ts` | `hono` | `catalog` | `oidc-provider/endpoints/token/pipeline.test.ts` |
 | `tests/e2e/specs/auth-code-flow.spec.ts` | `e2e` | `e2e` | なし |
 | `tests/features/token/client-authentication.feature` | `features` | `features` | なし |
 | `packages/cli/src/__tests__/cli.test.ts` | `cli` | `tool` | なし |
 | `.github/scripts/verify-ci-gate.test.mjs` | `scripts` | `tool` | なし |
 | `tests/conformance/run.test.mjs` | 読まない | | |
-| `packages/core/src/client-auth.ts` | 読まない（テストでない） | | |
+| `apps/hono/src/oidc-provider/core/client-auth.ts` | 読まない（テストでない） | | |
 
 OpenID Conformance Suite（`tests/conformance`）は Docker で走る別の検査なので、カタログに入れない。
 `tests/e2e/reach/lcov.test.mjs` も、どの規則にも当たらないので読まない。
@@ -243,8 +244,8 @@ interface TestFile {
 | `packages/map-analysis/src/__tests__/helpers.ts` | 真 | 3 |
 | `packages/experimental/src/wag-draft-02/test-helpers.ts` | 真 | 4 |
 | `apps/tests/src/lib/fixture.ts` | 真 | 4 |
-| `packages/core/src/client-auth.test.ts` | 真 | 5 |
-| `packages/core/src/client-auth.ts` | 偽 | 6 |
+| `apps/hono/src/oidc-provider/core/client-auth.test.ts` | 真 | 5 |
+| `apps/hono/src/oidc-provider/core/client-auth.ts` | 偽 | 6 |
 | `tests/e2e/types.d.ts` | 偽 | 1 |
 
 実装：

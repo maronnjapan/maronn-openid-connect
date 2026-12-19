@@ -7,7 +7,7 @@
  * query parameter (JARM §2.3.1). The JWT's iss claim identifies the issuer, so
  * no plain iss parameter is added.
  */
-import { selectSigningKeyByAlg, type SigningKey } from '@maronn-openid-connect/core';
+import { selectSigningKeyByAlg, type SigningKey } from '../../core/index.js';
 import { buildJarmRedirectUrl, createJarmResponseJwt } from './response-jwt.js';
 import type {
   AuthorizationResponseMode,

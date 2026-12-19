@@ -1,4 +1,4 @@
-import { INACTIVE_INTROSPECTION_RESPONSE, type IntrospectionResponse } from '@maronn-openid-connect/core';
+import { INACTIVE_INTROSPECTION_RESPONSE, type IntrospectionResponse } from '../../core/index.js';
 import { describe, expect, it } from 'vitest';
 import { restrictIntrospectionResponseToCaller } from './audience.js';
 

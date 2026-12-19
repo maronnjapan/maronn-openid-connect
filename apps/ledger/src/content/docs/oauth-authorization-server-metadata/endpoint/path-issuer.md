@@ -42,7 +42,7 @@ OP の設定の `issuer` がパスを含むときに、RFC 8414 のメタデー�
 `issuer` が `https://example.com/tenant1` の OP では、`/.well-known/oauth-authorization-server/tenant1` に 404 を返し、`/.well-known/oauth-authorization-server` に、`issuer` が `https://example.com/tenant1` の文書を返します。
 
 いまの OP は、パスを含む issuer に、ほかのエンドポイントでも対応していません。
-OP の設定の検査（`packages/core/src/discovery.ts` の `validateIssuer()`）はパスを含む issuer を受け付けますが、ルートはオリジンの直下に登録されます。
+OP の設定の検査（`apps/hono/src/oidc-provider/core/discovery.ts` の `validateIssuer()`）はパスを含む issuer を受け付けますが、ルートはオリジンの直下に登録されます。
 そのため、そのような OP は、メタデータに載せる `https://example.com/tenant1/token` にも、OIDC Discovery の `https://example.com/tenant1/.well-known/openid-configuration` にも 404 を返します。
 `authorize` の画面の説明（`apps/hono/src/oidc-provider/endpoints/authorize/page.ts`）も、生成したルートはオリジンの下のパスに組み込む構成に対応していない、と書いています。
 
@@ -109,3 +109,4 @@ OIDF Conformance Suite には、RFC 8414 のパスの検査がありません。
 
 - PR #309 で、この記録を足した。レビューで、パスを含む issuer に合わせたパスに置かないことは対応の範囲の判断で、仕様どおりのケースとして実装したのは見立ての誤りだと指摘されたので、[オリジンの直下の /.well-known/oauth-authorization-server で受ける](../well-known-path/)のケースから分けた。
 - 同じ PR で、人が案 A を選んだ。実装はもともと案 A のとおりだったので、コードは変えず、パスを含む issuer の OP がそのパスに 404 を返すテストを足し、判断してほしいこと、したこと、確かめ方を書き直した。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

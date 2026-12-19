@@ -6,7 +6,7 @@
  * laid over the working tree (its changed files from git), so the trees
  * before and after a change are read the same way.
  */
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FlowEndpoint, MemberDoc, StepMark, TreeNode, WiringEntry } from './model.js';
 import { moduleOf, overlayConfigs, overlayOf, pathOf, type AnalysisRoot } from './roots.js';
@@ -88,8 +88,14 @@ export interface Revision {
   links: Map<string, SourceLinks>;
 }
 
-/** Every production module of a configured extraction root, including files containing only registrations or startup values. */
-function allModules(repository: string, roots: readonly AnalysisRoot[], given: RevisionInput['files']): Map<string, string[]> {
+/**
+ * Every production module of a configured extraction root, including files
+ * containing only registrations or startup values. A revision laid over the
+ * working tree leaves out the files it does not have (the overlay removes
+ * them); a root the working tree no longer has (one a change moved, as core
+ * from packages/core/src) has only the files given.
+ */
+function allModules(repository: string, roots: readonly AnalysisRoot[], given: RevisionInput['files'], overlay: Overlay | undefined): Map<string, string[]> {
   const found = new Map<string, Set<string>>([...given].map(([root, modules]) => [root, new Set(modules)]));
   for (const root of roots) {
     const visit = (directory: string) => {
@@ -97,6 +103,7 @@ function allModules(repository: string, roots: readonly AnalysisRoot[], given: R
         const path = `${directory}/${entry.name}`;
         if (entry.isDirectory()) visit(path);
         else if (entry.isFile()) {
+          if (overlay?.get(join(repository, path)) === null) continue;
           const module = moduleOf(roots, path);
           if (module === undefined) continue;
           const set = found.get(module.root) ?? new Set<string>();
@@ -105,7 +112,7 @@ function allModules(repository: string, roots: readonly AnalysisRoot[], given: R
         }
       }
     };
-    visit(root.directory);
+    if (existsSync(join(repository, root.directory))) visit(root.directory);
   }
   return new Map([...found].map(([root, modules]) => [root, [...modules].sort()]));
 }
@@ -207,7 +214,7 @@ function routePath(endpoint: string, sub: string): string {
 /** Read a revision (see the module comment). */
 export function readRevision(input: RevisionInput): Revision {
   const { repository, roots } = input;
-  const files = allModules(repository, roots, input.files);
+  const files = allModules(repository, roots, input.files, input.overlay);
   const configs = overlayConfigs(repository, roots, files);
   const compiler = new Compiler(repository, configs, input.overlay);
   try {

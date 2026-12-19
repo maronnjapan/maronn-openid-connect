@@ -1,4 +1,4 @@
-import type { Jwk } from '@maronn-openid-connect/core';
+import type { Jwk } from '../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_ISSUER } from '../../../test-support/context.js';
 import { signTestJwt } from '../../../test-support/extensions.js';

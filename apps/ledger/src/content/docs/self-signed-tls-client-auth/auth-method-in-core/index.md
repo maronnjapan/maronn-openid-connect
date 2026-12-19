@@ -33,7 +33,7 @@ core は証明書を受け取らず、照合もしません。
 core の `ClientAuthMethod` は、クライアントが登録できる認証の方法の型です。
 ここに、証明書で認証する二つの方法を足しました。
 
-```ts title="packages/core/src/token-request.ts（抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/token-request.ts（抜粋）"
 export type ClientAuthMethod =
   | 'client_secret_basic'
   | 'client_secret_post'
@@ -61,7 +61,7 @@ export type MutualTlsClientAuthMethod = 'tls_client_auth' | 'self_signed_tls_cli
 
 クライアント認証の関数に渡すコンテキスト（`ClientAuthContext`）に、証明書で認証した結果を入れるメンバー `mutualTls` を足しました。
 
-```ts title="packages/core/src/client-auth.ts（抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/client-auth.ts（抜粋）"
 export interface ClientAuthContext {
   /** リクエストボディのパラメータ（application/x-www-form-urlencoded） */
   params: Record<string, string | undefined>;
@@ -100,7 +100,7 @@ core に証明書を渡して照合させる形は採りませんでした。
 `extractClientCredentials()` は、リクエストから認証情報を取り出し、実際に使われた方法を決める関数です。
 関数の最後で、証明書で認証した結果を読むようにしました。
 
-```ts title="packages/core/src/client-auth.ts（extractClientCredentials の末尾と、その下の関数）"
+```ts title="apps/hono/src/oidc-provider/core/client-auth.ts（extractClientCredentials の末尾と、その下の関数）"
   const method = selectPresentedClientAuthMethod({
     hasBasicHeader,
     hasClientSecret: clientSecret !== undefined,
@@ -143,7 +143,7 @@ export function selectMutualTlsClientAuthMethod(
 `validateClientAuthMethod()` は、使われた方法を、クライアントが登録した方法と照らす関数です。
 証明書の方法のための分岐を足しました。
 
-```ts title="packages/core/src/client-auth.ts（validateClientAuthMethod の抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/client-auth.ts（validateClientAuthMethod の抜粋）"
   // `private_key_jwt` は `client_secret` を使わない。
   // 使われた方式が登録されていることだけを確かめ、アサーションの検証は client-assertion.ts の関数に任せる（OIDC Core 1.0 §9）。
   if (presented.method === 'private_key_jwt') {
@@ -240,3 +240,4 @@ core に照合を置かないこと、`tls_client_auth` を型に一緒に足し
 - PR #305 で、core の `ClientAuthMethod` に mTLS の二つの方法を足し、`extractClientCredentials()`、`validateClientAuthMethod()`、experimental の `resolveParClient()` が、証明書で認証した結果（`mutualTls`）を扱うようにした。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 が main に入ったので、PR #305 で、対応の「実装の計画」の項目 1、2、6 と、対応とケースの「実装」から、このページを書き起こした。実装は変えていない。
 - 根拠に原文を示すようにした PR #307 が main に入ったので、PR #305 で、検討事項が名指していた RFC 8705 §2 の原文を引いた。実装は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

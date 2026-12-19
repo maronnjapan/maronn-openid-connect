@@ -4,7 +4,7 @@
  * authenticates the End-User and establishes the OP session, and reports what
  * happened as an outcome; this file turns the outcome into a redirect.
  */
-import { AuthTransactionErrorCode, buildTransactionPath } from '@maronn-openid-connect/core';
+import { AuthTransactionErrorCode, buildTransactionPath } from '../../_oidc-provider/core';
 import { loginSubmissionOf } from '../../_oidc-provider/endpoints/login/request';
 import { redirectToErrorPage, signingKeysUnavailable } from '../../_oidc-provider/http';
 import { redirectWithCookies } from '../../_oidc-provider/pages/respond';

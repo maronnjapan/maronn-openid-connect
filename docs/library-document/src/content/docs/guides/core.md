@@ -10,7 +10,7 @@ npm では配りません。`maronn-oidc generate` が、生成するコード�
 ## 生成物の core/
 
 - 置き場所：Hono、Express、Fastify は `oidc-provider/core/`、Next.js は `--output` の下の `_oidc-provider/core/`
-- 中身：リポジトリの `packages/core/src` の、テスト以外のファイル。`core/index.ts` が、このページの API をすべて export する
+- 中身：リポジトリの `apps/hono/src/oidc-provider/core` の、テスト以外のファイル。`core/index.ts` が、このページの API をすべて export する
 - import：生成したコードは、`'../core/index.js'` のように相対パスで core を import する。Next.js の生成物は、ほかのファイルと同じく拡張子を付けずに `'../core'` のように import する
 
 手で書いたコードからも、同じように相対パスで import します。
@@ -45,7 +45,7 @@ core の純関数            ← 生成物の core/
 ```
 
 - **HTTP 配線は利用者の責務**: core はルーティングもリクエストの解析もせず、パース済みパラメータを受け取って検証結果やレスポンスデータを返します
-- **ストレージは resolver / store として注入**: `ClientResolver`（クライアント情報）、`AuthorizationCodeResolver` / `RefreshTokenResolver` / `AccessTokenResolver`（トークン引き当て）、`SessionResolver` / `ConsentResolver`（セッション・同意状態）、`AuthTransactionStore`（認証トランザクション）、`SigningKeyProvider`（署名鍵）
+- **ストレージは resolver / store として注入**: `ClientResolver`（クライアント情報）、`ClientKeyResolver`（クライアントの公開鍵）、`ClientAssertionJtiStore`（使用済みのクライアントアサーションの `jti`）、`AuthorizationCodeResolver` / `RefreshTokenResolver` / `AccessTokenResolver`（トークン引き当て）、`SessionResolver` / `ConsentResolver`（セッション・同意状態）、`AuthTransactionStore`（認証トランザクション）、`SigningKeyProvider`（署名鍵）
 - **Web 標準 API のみ**: Web Crypto API 等のみを使用し、外部依存はゼロ
 
 ## API Overview
@@ -163,6 +163,64 @@ const { effectiveParams } = await resolveRequestObjectParams(params, {
 | `validateIdTokenHint` | `id_token_hint` の署名・クレーム検証 |
 | `generateRandomString` | CSPRNG ベースのランダム文字列生成 |
 | `sanitizeErrorDescription` | `error_description` の RFC 6749 §5.2 準拠サニタイズ |
+
+## 関数を組み合わせる
+
+検証の関数には、その処理に必要な値だけを渡せます。
+たとえば有効期限の検証には `{ expiresAt: 1700000060 }` を、クライアントの照合には `{ clientId: 'client-1' }` を渡します。
+ストアを受け取る関数も、読み取りなら `get`、削除なら `delete` のように、使うメソッドだけを求めます。
+
+```typescript
+import {
+  requireAuthorizationCode,
+  validateAuthorizationCodeExpiration,
+  validateAuthorizationCodeClient,
+  requireCodeVerifier,
+  validateCodeVerifier,
+  verifyPkceCodeVerifier,
+} from './oidc-provider/core/index.js';
+
+const code = requireAuthorizationCode('authorization-code');
+validateAuthorizationCodeExpiration({ expiresAt: 1700000060 }, 1700000000);
+validateAuthorizationCodeClient({ clientId: 'client-1' }, 'client-1');
+const verifier = requireCodeVerifier('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk');
+validateCodeVerifier(verifier);
+await verifyPkceCodeVerifier(
+  verifier,
+  'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+  'S256',
+);
+```
+
+この例は、関数ごとの入力の例です。トークンを発行するフローの全体ではありません。
+実際のフローでは、ストアから取得した認可コードについて、再利用、期限、クライアント、リダイレクト先、PKCE を検証し、コードを消費してからトークンを発行します。
+再利用されたときにトークンを失効させる `validateAuthorizationCodeUnused` と、使用済みかどうかを判定するだけの `validateAuthorizationCodeNotUsed` は、ストレージの処理をどこで組み立てるかで選べます。
+
+| 処理 | 個別に呼び出せる関数 |
+|---|---|
+| 認可パラメータの検証 | `validateSupportedResponseType`、`validateClientResponseType`、`requireAuthorizationScope`、`requireExplicitAuthorizationScope`、`validateAuthorizationScopeNotEmpty`、`parseScope`、`findUnregisteredClientScopes`、`validateOpenIdScope`、`parsePromptValues`、`validatePromptValues`、`validatePromptNoneNotCombined`、`validateMaxAge`、`validateDefaultMaxAge`、`parseAcrValues`、`validateAcrValues`、`requireCodeChallenge`、`requireCodeChallengeMethod`、`validateCodeChallengeMethod`、`validateS256CodeChallenge`、`resolveRedirectUri` |
+| Request Object の反映 | `mergeRequestObjectParams`。署名を検証したクレームを渡す |
+| 同意結果の適用 | `filterOfflineAccessScope`。判定した真偽値を渡す |
+| 認可コードの検証 | `requireAuthorizationCode`、`requireStoredAuthorizationCode`、`validateAuthorizationCodeNotUsed`、`requireTokenRequestRedirectUri`、`validateAuthorizationCodeRedirectUriMatch`、`hasPkceBinding`、`requirePkceBinding`、`requireCodeVerifier`、`validateCodeVerifier`、`verifyCodeChallenge`、`verifyPkceCodeVerifier` |
+| リフレッシュトークンの検証 | `requireRefreshToken`、`requireStoredRefreshToken`、`validateRefreshTokenNotUsed`、`requireRefreshTokenSession`、`validateRefreshTokenSessionSubject`、`parseScope`、`validateRefreshTokenScopeNotEmpty`、`validateRefreshTokenScopeWithinGrant`。ストアから読み取った値を渡す |
+| client_credentials グラントの検証 | `validateClientCredentialsScopeAllowed`、`validateClientCredentialsScopeRegistered`。解析したスコープと、クライアントが登録したスコープを渡す |
+| クライアント資格情報の処理 | `parseBasicClientCredentials`、`validateSingleClientAuthMethod`、`validateClientIdConsistency`、`requireClientId`、`selectPresentedClientAuthMethod`、`selectRegisteredClientAuthMethods`、`isPublicTokenClient`、`validateClientAuthMethodAllowed`、`requireClientSecret`、`verifyClientSecretValue`、`verifyClientSecretHash`、`extractClientAssertion`、`validateClientAssertionNotCombined`、`resolveClientAssertionClientId`。登録用のハッシュは `hashClientSecret` で作る |
+| 認証トランザクション | `buildAuthTransaction`、`validateAuthTransactionExpiration`、`evaluateLoginFailure`、`computeAuthTransactionTtlSeconds`、`buildAuthorizationResponseParams`。保存も削除もしない |
+| prompt=none の判定 | `requirePromptNoneSession`、`validatePromptNoneConsentGranted`。解決したセッションと、同意を照会した結果を渡す |
+| 認可コードの発行 | `buildAuthorizationCodeData`。生成した認可コード、grantId、現在時刻を渡す |
+| acr の要求値 | `selectRequestedAcrValues`、`selectPreferredAcr` |
+| Introspection の活性判定 | `isAccessTokenActive`、`isRefreshTokenActive`。有効期限、使用済みのフラグ、現在時刻を渡す |
+| クレームの値の照合 | `matchesRequestedClaimValue` |
+| JWT の組み立て | `buildJoseHeader`、`encodeJwtSigningInput`、`signJwt`。クレームの検証と、署名鍵に合うアルゴリズムの選択は、呼び出す側が受け持つ |
+| ID Token のペイロード検証 | `validateIdTokenIssuer`、`validateIdTokenExpiration`、`validateIdTokenAuthorizedParty` |
+| ID Token hint の検証 | `decodeIdTokenHint`、`validateIdTokenHintHeader`、`selectIdTokenHintKeys`、`verifyIdTokenHintSignature`、`validateIdTokenHintIssuer`、`validateIdTokenHintAudience`、`validateIdTokenHintExpiration`、`validateIdTokenHintIssuedAt`、`requireIdTokenHintSubject` |
+
+ID Token hint の関数を組み合わせるときは、表の順に検証し、すべて通ってからクレームを使ってください。
+`decodeIdTokenHint` の結果は、まだ検証していない値です。デコードしただけでは、署名も発行者も確かめていません。
+`validateIdTokenHint` は、これらの検証をまとめて実行します。
+
+時刻を受け取る関数には、固定の値も、アプリケーションの時計も渡せます。
+トークン、認可コード、再認証の時刻は Unix epoch の秒で、認証トランザクションの関数（`buildAuthTransaction`、`validateAuthTransactionExpiration`、`computeAuthTransactionTtlSeconds`）の時刻はミリ秒で渡します。
 
 ## Wiring Example
 

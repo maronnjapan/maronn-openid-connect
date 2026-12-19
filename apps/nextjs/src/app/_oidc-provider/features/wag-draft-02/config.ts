@@ -1,4 +1,4 @@
-import type { JwkSet } from '@maronn-openid-connect/core';
+import type { JwkSet } from '../../core';
 import type {
   WagDraft02Claims,
   WagDraft02Permissions,

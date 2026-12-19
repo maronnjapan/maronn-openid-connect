@@ -4,7 +4,7 @@ import {
   buildIntrospectionResponse,
   INACTIVE_INTROSPECTION_RESPONSE,
   type IntrospectionResponse,
-} from '@maronn-openid-connect/core';
+} from '../../../../../core/index.js';
 import { step } from '../../../../../endpoints/step.js';
 import { withTokenBinding } from '../../../../../token-binding.js';
 

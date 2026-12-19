@@ -43,7 +43,7 @@ import {
   type ClaimsParameter,
   type RefreshTokenInfo,
   type UserClaims,
-} from '@maronn-openid-connect/core';
+} from '../../core/index.js';
 import type {
   AccessTokenStorage,
   AuthSessionInfo,

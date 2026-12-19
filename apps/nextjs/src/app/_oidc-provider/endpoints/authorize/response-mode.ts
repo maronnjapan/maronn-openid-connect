@@ -14,7 +14,7 @@
  * posts. The pages turn either into HTTP (respondToClient() in
  * pages/authorization-response.tsx).
  */
-import { appendAuthorizationResponse, type AuthTransaction } from '@maronn-openid-connect/core';
+import { appendAuthorizationResponse, type AuthTransaction } from '../../core';
 import { features } from '../../features/enabled';
 import type { ProviderDependencies } from '../../dependencies';
 import { responseModesOf } from '../../features/feature';

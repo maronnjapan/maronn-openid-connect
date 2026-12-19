@@ -4,34 +4,66 @@
  * files of it the catalog reads, the tsconfig.json it compiles with, and how
  * the apps import the libraries.
  *
- * The apps import the libraries by their package names, whose `exports`
- * point at the built `dist/`. The analysis compiles every root with a
- * tsconfig laid over its own (never written to disk) whose `paths` send those
- * names to the sources, so a call in apps/hono resolves to the function in
- * packages/core/src, with no build of the libraries.
+ * The apps import the libraries of packages/ by their package names, whose
+ * `exports` point at the built `dist/`. The analysis compiles every root
+ * with a tsconfig laid over its own (never written to disk) whose `paths`
+ * send those names to the sources, so a call in apps/hono resolves to the
+ * function in packages/experimental/src, with no build of the libraries.
+ * core sits in apps/hono/src/oidc-provider/core and has no package: the apps
+ * import it by relative paths, and it compiles with the tsconfig of apps/hono.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 
-export interface AnalysisRoot {
+/** The path of extract.json, from the root of the repository. */
+export const EXTRACTION_PATH = 'packages/cli/extract.json';
+
+/** Where a root sits: what tells which root a file is in (moduleOf). */
+export interface RootPlace {
   /** The first part of every id of the root (core, experimental, google-login, hono, nextjs). */
   name: string;
-  /** The directory of its files, from the root of the repository (packages/core/src, apps/hono/src). */
+  /** The directory of its files, from the root of the repository (apps/hono/src/oidc-provider/core, apps/hono/src). */
   directory: string;
   /** The entries of the directory a source takes (absent for a library: every file). */
   include?: string[];
   exclude: RegExp[];
-  /** The directory of the tsconfig.json the root is compiled with (packages/core, apps/hono). */
+}
+
+export interface AnalysisRoot extends RootPlace {
+  /** The directory of the tsconfig.json the root is compiled with (packages/experimental, apps/hono). */
   project: string;
-  /** A library: the package name the apps import it by, and its exports mapped to the sources (`./ciba` → `src/ciba/index.ts`). */
-  library?: { name: string; exports: Record<string, string> };
+  /**
+   * A library (core, experimental, google-login), whose code runs under the
+   * endpoints of every source: the package name the apps import it by, and
+   * its exports mapped to the sources (`./ciba` → `src/ciba/index.ts`).
+   * core has no package (name absent, no exports): the apps import it by
+   * relative paths.
+   */
+  library?: { name?: string; exports: Record<string, string> };
 }
 
 /** What extract.json says about the roots (packages/cli/src/extract/templates.ts). */
 export interface ExtractionDefinition {
   sources: Record<string, { directory: string; include: string[]; exclude: string[] }>;
-  libraries?: Record<string, { package: string; directory: string; exclude: string[] }>;
-  frameworks: Record<string, { source: string; root: string; layout: 'hono' | 'nextjs'; router?: 'web'; files: Record<string, string> }>;
+  libraries?: Record<string, { package?: string; directory: string; exclude: string[] }>;
+  frameworks: Record<string, { source: string; root: string; layout: 'hono' | 'nextjs'; router?: 'web'; files: Record<string, string>; libraries?: Record<string, string> }>;
+}
+
+/**
+ * The files of a revision readRoots reads, by their paths from the root of
+ * the repository: the tsconfig.json of each root's project and the
+ * package.json of each library's. The working tree by default; the map of a
+ * pull request reads the roots its base had from git (changes.ts), whose
+ * projects can be gone from the working tree (packages/core).
+ */
+export interface RootFiles {
+  exists(path: string): boolean;
+  read(path: string): string;
+}
+
+/** The files of the working tree. */
+export function workingTreeFiles(repository: string): RootFiles {
+  return { exists: (path) => existsSync(join(repository, path)), read: (path) => readFileSync(join(repository, path), 'utf8') };
 }
 
 /** The name of the tsconfig the analysis lays over a root's own (virtual: it is never written). */
@@ -63,10 +95,10 @@ export function isTestSupportPath(path: string): boolean {
 }
 
 /** The nearest directory at or above `directory` that holds a tsconfig.json, from the root of the repository. */
-function projectOf(repository: string, directory: string): string {
+function projectOf(files: RootFiles, directory: string): string {
   let current = directory;
   for (;;) {
-    if (existsSync(join(repository, current, 'tsconfig.json'))) return current;
+    if (files.exists(posix.join(current, 'tsconfig.json'))) return current;
     const parent = posix.dirname(current);
     if (parent === current || parent === '.') throw new Error(`No tsconfig.json at or above ${directory}`);
     current = parent;
@@ -74,8 +106,8 @@ function projectOf(repository: string, directory: string): string {
 }
 
 /** The exports of a library mapped to its sources: `./dist/ciba/index.d.ts` → `src/ciba/index.ts`, by the subpath (`.`, `./ciba`). */
-function sourceExports(repository: string, project: string): Record<string, string> {
-  const manifest = JSON.parse(readFileSync(join(repository, project, 'package.json'), 'utf8')) as { exports?: Record<string, { types?: string } | string> };
+function sourceExports(files: RootFiles, project: string): Record<string, string> {
+  const manifest = JSON.parse(files.read(posix.join(project, 'package.json'))) as { exports?: Record<string, { types?: string } | string> };
   const exports: Record<string, string> = {};
   for (const [subpath, target] of Object.entries(manifest.exports ?? {})) {
     const types = typeof target === 'string' ? target : target.types;
@@ -86,25 +118,34 @@ function sourceExports(repository: string, project: string): Record<string, stri
 }
 
 /**
- * The roots of extract.json, read relative to the CLI package (`cli`, from
- * the root of the repository: packages/cli).
+ * Where the roots of extract.json sit, read relative to the CLI package
+ * (`cli`, from the root of the repository: packages/cli). The libraries come
+ * first: core sits in the directory of the source hono, and a file of it is
+ * core's.
  */
-export function readRoots(repository: string, definition: ExtractionDefinition, cli = 'packages/cli'): AnalysisRoot[] {
-  const roots: AnalysisRoot[] = [];
+export function rootPlaces(definition: ExtractionDefinition, cli = posix.dirname(EXTRACTION_PATH)): RootPlace[] {
+  const places: RootPlace[] = [];
   for (const [name, library] of Object.entries(definition.libraries ?? {})) {
-    const directory = posix.normalize(posix.join(cli, library.directory));
-    const project = projectOf(repository, directory);
-    roots.push({ name, directory, exclude: library.exclude.map((pattern) => new RegExp(pattern)), project, library: { name: library.package, exports: sourceExports(repository, project) } });
+    places.push({ name, directory: posix.normalize(posix.join(cli, library.directory)), exclude: library.exclude.map((pattern) => new RegExp(pattern)) });
   }
   for (const [name, source] of Object.entries(definition.sources)) {
-    const directory = posix.normalize(posix.join(cli, source.directory));
-    roots.push({ name, directory, include: source.include, exclude: source.exclude.map((pattern) => new RegExp(pattern)), project: projectOf(repository, directory) });
+    places.push({ name, directory: posix.normalize(posix.join(cli, source.directory)), include: source.include, exclude: source.exclude.map((pattern) => new RegExp(pattern)) });
   }
-  return roots;
+  return places;
+}
+
+/** The roots of extract.json (rootPlaces), with the project each compiles with and how the apps import each library. */
+export function readRoots(repository: string, definition: ExtractionDefinition, cli = posix.dirname(EXTRACTION_PATH), files: RootFiles = workingTreeFiles(repository)): AnalysisRoot[] {
+  return rootPlaces(definition, cli).map((place) => {
+    const project = projectOf(files, place.directory);
+    const library = definition.libraries?.[place.name];
+    if (library === undefined) return { ...place, project };
+    return { ...place, project, library: library.package === undefined ? { exports: {} } : { name: library.package, exports: sourceExports(files, project) } };
+  });
 }
 
 /** The root and the module (the path under the root, as in an id) of a path of the repository; undefined for a file the catalog does not read. */
-export function moduleOf(roots: readonly AnalysisRoot[], path: string): { root: string; module: string } | undefined {
+export function moduleOf(roots: readonly RootPlace[], path: string): { root: string; module: string } | undefined {
   if (!/\.tsx?$/.test(path) || /\.d\.ts$/.test(path)) return undefined;
   for (const root of roots) {
     if (!path.startsWith(`${root.directory}/`)) continue;
@@ -116,8 +157,16 @@ export function moduleOf(roots: readonly AnalysisRoot[], path: string): { root: 
   return undefined;
 }
 
+/**
+ * The directories of the files of the roots: the directory of each root,
+ * narrowed to its entries when it takes only some.
+ */
+export function rootPaths(roots: readonly RootPlace[]): string[] {
+  return [...new Set(roots.flatMap((root) => root.include?.map((entry) => posix.join(root.directory, entry)) ?? [root.directory]))];
+}
+
 /** The path in the repository of a module of a root. */
-export function pathOf(roots: readonly AnalysisRoot[], root: string, module: string): string {
+export function pathOf(roots: readonly RootPlace[], root: string, module: string): string {
   const entry = roots.find((candidate) => candidate.name === root);
   if (entry === undefined) throw new Error(`No root ${root}`);
   return posix.join(entry.directory, module);
@@ -135,9 +184,10 @@ export function overlayConfigs(repository: string, roots: readonly AnalysisRoot[
   for (const project of new Set(roots.map((root) => root.project))) {
     const paths: Record<string, string[]> = {};
     for (const root of roots) {
-      if (root.library === undefined) continue;
-      for (const [subpath, source] of Object.entries(root.library.exports)) {
-        const specifier = subpath === '.' ? root.library.name : `${root.library.name}/${subpath.replace(/^\.\//, '')}`;
+      const name = root.library?.name;
+      if (name === undefined) continue;
+      for (const [subpath, source] of Object.entries(root.library?.exports ?? {})) {
+        const specifier = subpath === '.' ? name : `${name}/${subpath.replace(/^\.\//, '')}`;
         const target = relative(join(repository, project), join(repository, root.project, source)).split('\\').join('/');
         paths[specifier] = [target.startsWith('.') ? target : `./${target}`];
       }

@@ -112,7 +112,7 @@ JARM とフラグメントの関数も同じです。
 上のコードで、`resolveRequestObject()` は、レスポンスモードを決める 3 行より前にあります。
 リクエストオブジェクトを検証できないと、core の `resolveRequestObjectParams()` がここでエラーを投げます。
 
-```ts title="packages/core/src/authorization-request.ts（resolveRequestObjectParams の抜粋）"
+```ts title="apps/hono/src/oidc-provider/core/authorization-request.ts（resolveRequestObjectParams の抜粋）"
   } catch (e) {
     if (e instanceof RequestObjectError) {
       // 不正なリクエストオブジェクトは `invalid_request_object` で報告する（OIDC Core 1.0 §6.3）。
@@ -177,3 +177,4 @@ OP の側のコードを変えないことと、JSDoc の直し方は、相談�
 - PR #295 で、3 つの関数の JSDoc を直した。コードは変えていない。
 - 台帳を対応、実装方針、ケースの三段にした PR #306 で、対応の「実装の計画」の項目 3、5 と変更メモから、このページを書き起こした。実装は変えていない。
 - 根拠に原文を示すようにした PR #307 で、検討事項の「仕様はどこへ返すかを書いていない」という説明を、条文の読み方で分かれるという説明に直した。エラーの返し先を定める条文があるのに、無いと読める書き方だったため。実装は変えていない。
+- core を `apps/hono/src/oidc-provider/core` へ移した PR #329 で、この記録が名指す core のファイルの場所を書き換えた。振る舞いと実装は変えていない。

@@ -4,7 +4,7 @@ import {
   validateClientAuthMethod,
   type MutualTlsClientAuthentication,
   type TokenClientInfo,
-} from '@maronn-openid-connect/core';
+} from '../../../../../core';
 import { verifyPresentedClientCredential, type VerifyPresentedClientCredentialDependencies } from '../../../../../client-auth';
 import { step } from '../../../../../endpoints/step';
 import type { ProviderDependencies } from '../../../../../dependencies';

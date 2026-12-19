@@ -12,7 +12,7 @@ import type {
   AuthorizationCodeInfo,
   RefreshTokenInfo,
   UserClaims,
-} from '@maronn-openid-connect/core';
+} from '../../core';
 import type { ClientRegistration } from '../../config';
 import type { AuthSessionInfo, BrowserSessionInfo, UpstreamLogin } from '../../store';
 

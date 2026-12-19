@@ -13,7 +13,7 @@ import type {
   SigningKey,
   ValidatedAuthorizationCodeRequest,
   ValidatedRefreshTokenRequest,
-} from '@maronn-openid-connect/core';
+} from '../oidc-provider/core/index.js';
 import type { ClientRegistration } from '../oidc-provider/config.js';
 import { TEST_ISSUER } from './context.js';
 

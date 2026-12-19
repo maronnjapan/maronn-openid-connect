@@ -1,4 +1,4 @@
-import type { JwkSet } from '@maronn-openid-connect/core';
+import type { JwkSet } from '../../core/index.js';
 import {
   TOKEN_TYPE_ID_TOKEN,
   resolveIdJagActor,

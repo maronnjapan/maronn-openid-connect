@@ -5,7 +5,7 @@ import {
   IdTokenHintError,
   generateRandomString,
   validateIdTokenHint,
-} from '@maronn-openid-connect/core';
+} from '../../../../../core';
 import { buildClearedSessionCookie, parseSessionId } from '../../../../../cookies';
 import { postLogoutRedirectUrisOf } from '../../../client-metadata';
 import { buildLogoutConfirmationCookie } from '../../../cookies';

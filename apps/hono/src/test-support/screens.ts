@@ -4,7 +4,7 @@
  * transaction cookie that names it, the provider app on an in-memory
  * database, an ES256 key and a JWT decoder.
  */
-import type { AuthTransaction, SigningKey } from '@maronn-openid-connect/core';
+import type { AuthTransaction, SigningKey } from '../oidc-provider/core/index.js';
 import { createApp, type OidcProviderOptions } from '../oidc-provider/app.js';
 import { TRANSACTION_COOKIE_NAME } from '../oidc-provider/cookies.js';
 import { createClientKeyResolver, createClientResolver } from '../oidc-provider/db/memory/clients.js';

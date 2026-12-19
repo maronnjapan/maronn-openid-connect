@@ -1,4 +1,4 @@
-import { TokenError, TokenErrorCode } from '@maronn-openid-connect/core';
+import { TokenError, TokenErrorCode } from '../../../../../core/index.js';
 import { DeviceAuthorizationError } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { describe, expect, it } from 'vitest';
 import { DeviceAuthorizationEndpointError } from '../response.js';

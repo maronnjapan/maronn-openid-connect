@@ -1,4 +1,4 @@
-import type { AccessTokenInfo } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo } from '../../../core/index.js';
 import { step } from '../../../endpoints/step.js';
 import { readCertificateThumbprint, validateCertificateBoundAccessToken } from '../binding.js';
 import { readClientCertificate, type MtlsRequestInput } from '../certificate.js';

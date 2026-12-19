@@ -18,6 +18,7 @@ import {
   type OidcFeatureConfig,
 } from './registry.js';
 import type { GeneratedFile } from './generated-file.js';
+import { fileHashesOf } from './file-hashes.js';
 import { resolveCustomScopes } from './scopes.js';
 import { resolveDbKind, type DbKind } from './db.js';
 import { buildOpFlow } from './flow/build.js';
@@ -135,7 +136,9 @@ const SETUP_UNSUPPORTED_FRAMEWORKS = new Set(['nextjs']);
 
 /**
  * Manifest recording which CLI version and which inputs produced the output,
- * so a user can later diff their code against the release that generated it.
+ * so a user can later diff their code against the release that generated it,
+ * and the SHA-256 of every file the CLI wrote (files), so a later generation
+ * can tell the files the user changed from the ones they did not.
  * It is machine-written, never user-edited, so it is exempt from the overwrite
  * guard and refreshed on every (non-dry-run) generation.
  */
@@ -789,12 +792,14 @@ function buildManifestFile(
   scopes: string[],
   db: DbKind | undefined,
   flow: FlowSelection | undefined,
-  fapi2 = false,
+  fapi2: boolean,
+  files: readonly GeneratedFile[],
 ): GeneratedFile {
   // No timestamp: the same inputs must keep producing byte-identical output.
   // steps / endpointOrder record what a --flow document rearranged (null when
   // the output follows the catalog), so `graph --format json` of the same
-  // inputs plus these two fields reproduces the document.
+  // inputs plus these two fields reproduces the document. files is hashed
+  // from the files as they are written, after --fapi2 configured them.
   const rearrangedSteps = flow !== undefined && Object.keys(flow.steps).length > 0 ? flow.steps : null;
   const catalogOrder = buildOpFlow({ features, scopes, ...(db === undefined ? {} : { db }) }).endpoints.map(
     (e) => e.id,
@@ -810,6 +815,7 @@ function buildManifestFile(
     db: db ?? null,
     steps: rearrangedSteps,
     endpointOrder,
+    files: fileHashesOf(files),
   };
   return { path: MANIFEST_FILENAME, content: `${JSON.stringify(manifest, null, 2)}\n` };
 }
@@ -1025,7 +1031,7 @@ export function run(args: string[]): void {
       ...(flow === undefined ? {} : { steps: flow.steps, endpointOrder: flow.endpointOrder }),
     });
     if (parsed.fapi2) configureFapi2(result.files, features);
-    const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow, parsed.fapi2);
+    const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow, parsed.fapi2, result.files);
     const plannedFiles = [...result.files, manifestFile];
 
     if (parsed.dryRun) {

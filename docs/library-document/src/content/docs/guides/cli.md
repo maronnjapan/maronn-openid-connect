@@ -267,11 +267,17 @@ const app = createApp({
   "scopes": [],
   "db": null,
   "steps": null,
-  "endpointOrder": null
+  "endpointOrder": null,
+  "files": {
+    "app.ts": "（SHA-256 の 16 進、64 文字）",
+    "...": "..."
+  }
 }
 ```
 
 `steps` と `endpointOrder` には、`--flow` でステップやエンドポイントの順番を変えて生成したときだけ、その並びが入ります（[Flow Graph (graph / --flow)](#flow-graph-graph----flow) を参照）。コマンドラインの機能フラグだけで生成したときは `null` です。
+
+`files` には、生成したファイルごとの SHA-256（16 進）が、出力先からのパスをキーにして入ります。CLI が書いた内容のハッシュなので、変えていないファイルなら `sha256sum` の出力と一致します。`--db` の `db/instance.ts` は CLI が上書きしないので入りません。
 
 このライブラリは生成コードへ仕様修正（多くはセキュリティ修正）を継続的に入れています。手元の生成コードへ修正を取り込むか判断するときは、`cliVersion` と [リリースノート](https://github.com/maronnjapan/maronn-openid-connect/releases) を突き合わせ、生成元の版と最新版の差分を確認してください。マニフェストは利用者が編集するファイルではないため、上書き保護の対象外として生成のたびに更新されます（生成日時は含めず、同じ入力からは同じ出力になります）。
 

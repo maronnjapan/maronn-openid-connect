@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, existsSync, rmSync, readFileSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 
 describe('run', () => {
   let testDir: string;
@@ -583,6 +584,45 @@ describe('run', () => {
     expect(output).toContain('--force');
     expect(output).toContain('--dry-run');
     consoleSpy.mockRestore();
+  });
+
+  // .maronn-openid-connect.json records the SHA-256 of every file the CLI wrote
+  // (files), so a later generation can tell the files the user changed from the
+  // ones they did not.
+  describe('the hashes in the manifest', () => {
+    const MANIFEST = '.maronn-openid-connect.json';
+
+    function recordedHashes(dir: string): [string, string][] {
+      return Object.entries(JSON.parse(readFileSync(join(dir, MANIFEST), 'utf8')).files);
+    }
+
+    /** Every file on disk but the manifest, with the SHA-256 of its bytes, sorted by path. */
+    function hashesOnDisk(dir: string): [string, string][] {
+      return readdirSync(dir, { recursive: true })
+        .map(String)
+        .filter((path) => path !== MANIFEST && statSync(join(dir, path)).isFile())
+        .sort()
+        .map((path) => [path, createHash('sha256').update(readFileSync(join(dir, path))).digest('hex')]);
+    }
+
+    it.each(['hono', 'express', 'fastify', 'nextjs'])(
+      'should record the SHA-256 of every file it wrote for %s, sorted by path',
+      (framework) => {
+        const dir = join(testDir, framework);
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        // --fapi2 rewrites files after they are generated: the hashes are of what was written.
+        run(['generate', framework, '--fapi2', '-o', dir]);
+        expect(recordedHashes(dir)).toEqual(hashesOnDisk(dir));
+      },
+    );
+
+    it('should leave out db/instance.ts, which the CLI never overwrites', () => {
+      const dir = join(testDir, 'oidc-provider');
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      run(['generate', 'hono', '--db', 'sql', '-o', dir]);
+      expect(existsSync(join(dir, 'db', 'instance.ts'))).toBe(true);
+      expect(recordedHashes(dir)).toEqual(hashesOnDisk(dir).filter(([path]) => path !== 'db/instance.ts'));
+    });
   });
 
   // db/instance.ts is where the user writes the database instance, so the CLI

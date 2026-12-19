@@ -38,7 +38,7 @@ flowchart LR
 
 | 項目 | 内容 |
 |---|---|
-| 入力 | PR のビルドで、地図が集めた PR の変更（`BuildContext.changes`：`MapChanges`、分岐点、変わったファイル）、③ のカード（結果と到達つき）と `measured`、変更メモ（`apps/map/changes/*.md`）、分岐点の版のファイル（git）。<br>[④-9](#-9-変更メモの雛形) だけは手元のコマンドで動く |
+| 入力 | PR のビルドで、地図が集めた PR の変更（`BuildContext.changes`：`MapChanges`、分岐点、変わったファイル、分岐点の根）、③ のカード（結果と到達つき）と `measured`、変更メモ（`apps/map/changes/*.md`）、分岐点の版のファイル（git）。<br>[④-9](#-9-変更メモの雛形) だけは手元のコマンドで動く |
 | 出力 | テストの差分（`TestDiff`）、検査に落ちるフレームの列（`MapChanges.untested`）、`changes.md` に入る二つの節（落ちる変更の節と、折りたたんだテストの節）、地図の検査の失敗、変更メモの雛形 |
 | 実装 | `packages/test-catalog/src/`（`build.ts` の `readBaseCatalog` と `buildTests` の PR の部分、`diff.ts`、`markdown.ts`、`draft.ts`）、`packages/map-analysis/src/`（`changes.ts`、`notes.ts`、`check.ts`、`draft.ts`、`build.ts`、`roots.ts`）、`apps/map/scripts/`（`build-data.mjs`、`check-map.mjs`、`draft-notes.mjs`）<br>作る順：[再現の手順](README.md#再現の手順)の [7](README.md#7-pr-の差分と検査) |
 
@@ -431,15 +431,18 @@ flowchart LR
 ```mermaid
 flowchart TB
   A["分岐点のファイルの一覧<br/>git ls-tree"]
+  R["分岐点の根<br/>ChangeResult.baseRoots"]
   B["変わったファイルを<br/>一つずつ見る"]
-  C["変えたテストファイル<br/>前と後のパス"]
+  C["変えたテストファイル<br/>後のパスは作業ツリーの根、<br/>前のパスは分岐点の根で選ぶ"]
   D["overlay<br/>分岐点の本文か、無いこと"]
   E["変えていない<br/>テストファイルの<br/>作業ツリーのカード"]
   F["変えたテスト<br/>ファイルのうち<br/>分岐点にあったもの"]
-  G["readCatalog<br/>分岐点の版で読む"]
-  H["id を作業ツリーに合わせる"]
+  G["readCatalog<br/>分岐点の版と根で読む"]
+  H["id を作業ツリーに合わせる<br/>名前を変えたファイルは<br/>移した先のパスで"]
   I["変更前のカタログ"]
   A --> B
+  R --> C
+  R --> G
   B --> C
   B --> D
   C --> E
@@ -455,24 +458,35 @@ flowchart TB
 
 1. `context.changes` が無ければ、作業ツリーのカード（`head`）の写しを返す
 2. 分岐点のファイルの一覧 `baseFiles` を、`listFiles(root, 分岐点)`（`git ls-tree -r --name-only -z <分岐点>`）で得る
-3. `files` の各ファイルについて、次の三つをする
-   - 前と後のパスのうち、[①-1-b](01-read.md#-1-b-テストファイルの分け方) の規則でテストファイルになるものを `changedTests` に入れる
+3. `files` の各ファイルについて、次の二つをする
    - 前のパスが `baseFiles` にあれば、overlay に `<root>/<前のパス>` から `git show <分岐点>:<前のパス>` の本文への対応を入れる
    - 後のパスが前と違い、`baseFiles` に無ければ、overlay に `<root>/<後のパス>` から `null`（その版に無いファイル）への対応を入れる
-4. `head` のうち、ファイルが `changedTests` に無いカードを `unchanged` とする
-5. `changedTests` のうち `baseFiles` にあるパスを、テストファイル（`TestFile`）にする
-6. 一つも無ければ、`unchanged` を返す
-7. ① の `readCatalog` を下の表の入力で呼ぶ
-8. 読んだカードの id を合わせる（[④-3-a](#-3-a-id-を合わせる)）
-9. `[...unchanged, ...読んだカード]` を返す
+4. 分岐点の根（`changes.baseRoots`）のプロジェクトのうち、作業ツリーに `tsconfig.json` が無いもの（`packages/core`）について、overlay に、分岐点の `tsconfig.json` と `package.json` の本文を入れる
+5. `changedTestFiles` で、変えたテストファイルを分ける（下の箇条書き）
+6. `head` のうち、ファイルが手順 5 の変えたテストファイルに無いカードを `unchanged` とする
+7. 分岐点で読み直すテストファイルが一つも無ければ、`unchanged` を返す
+8. ① の `readCatalog` を下の表の入力で呼ぶ
+9. 読んだカードの id を合わせる（[④-3-a](#-3-a-id-を合わせる)）
+10. `[...unchanged, ...読んだカード]` を返す
+
+`changedTestFiles` は、`files` の各ファイルを次のように分ける。
+
+- 後のパスが、作業ツリーの根で [①-1-b](01-read.md#-1-b-テストファイルの分け方) の規則のテストファイルになれば、変えたテストファイルに入れる
+- 前のパスが、分岐点の根で同じ規則のテストファイルになれば、変えたテストファイルに入れる。`baseFiles` にあれば、分岐点で読み直すテストファイル（`TestFile`）にもする
+- 前と後のパスが違えば（名前を変えたファイル）、前のパスから後のパスへの対応を入れる
+
+分岐点の根は、地図の解析が `rootsAt` で分岐点の `extract.json` から読んだものである（`ChangeResult.baseRoots`）。
+根の場所を変えた PR（core を `packages/core/src` から `apps/hono/src/oidc-provider/core` へ移した PR）でも、移す前のテストファイルを、移す前の根のテストとして読める。
+作業ツリーの根で選ぶと、移す前のテストファイルはどの根にも入らず、移したテストがすべて足したテストに見える。
 
 | `readCatalog` の入力 | 値 |
 |---|---|
-| `files` | 手順 5 のテストファイル |
+| `files` | 手順 5 の、分岐点で読み直すテストファイル |
 | `read` | `git show <分岐点>:<path>`（機能ファイルの本文を読む） |
-| `overlay` | 手順 3 の対応 |
+| `overlay` | 手順 3 と 4 の対応 |
 | `aspects`、`vocabulary`、`translations` | 作業ツリーの表（`readTables`） |
-| `repository`、`data` | 作業ツリーのもの |
+| `repository` | 作業ツリーのもの。根（`roots`）だけを分岐点の根にする |
+| `data` | 作業ツリーのもの |
 | `supportFiles` | 渡さない |
 
 - overlay は、テストファイルに限らず変わったすべてのファイルに作る
@@ -488,18 +502,20 @@ flowchart TB
 読み直したカードに、作業ツリーの同じテストの id を付け直す。
 
 - 鍵は `<ファイル>\u0000<describe の列を \u0000 でつないだもの>\u0000<名前>` である
+- 名前を変えたファイルのカードは、鍵のファイルを、作業ツリーでのパス（`changedTestFiles` の対応）にする
 - 作業ツリーに同じ鍵のカードがあれば、その id にする
 - ただし、その id を `unchanged` のカードか、先に付け直したカードが使っていれば付け直さない
 
 作業ツリーは全部のテストファイルを読むので、id の重なりを見つけて `fileTestId` に変えることがある（[①-10-c](01-read.md#-10-c-重なったとき)）。
 変更前のカタログは変えたファイルしか読まないので、その重なりが見えず、別の id になる。
 付け直さないと、変えていないテストが、消したテストと足したテストの組に見える。
+名前を変えたファイルのテストも、作業ツリーでのパスで鍵を作らないと、同じ組に見える。
 
 実装：
 
-- `packages/test-catalog/src/build.ts`：`readBaseCatalog`、`readTables`
+- `packages/test-catalog/src/build.ts`：`readBaseCatalog`、`changedTestFiles`、`pairBaseIds`、`readTables`
 - `packages/test-catalog/src/discover.ts`：`listFiles`、`testFileOf`、`testFiles`
-- `packages/map-analysis/src/changes.ts`：`git`
+- `packages/map-analysis/src/changes.ts`：`git`、`rootsAt`（`ChangeResult.baseRoots`）
 
 ## ④-4 カードの差分
 

@@ -383,6 +383,30 @@ samples に同じ内容の core の写しがあり、まとめて求めると、
 変更の履歴（`packages/map-analysis/src/history.ts`）も、履歴の中の `extract.json` から、移す前の根の場所を読みます（`historyRoots()`）。
 `pnpm run test:map-job` で地図をビルドすると、変わった関数の一覧は空で、移した core の関数は、足した関数にも変えた関数にも数えられませんでした。
 
+テストの画面の差分（`packages/test-catalog/src/build.ts` の `readBaseCatalog()`）も、fork point の側のテストのファイルを、fork point の根で選びます。
+地図の解析が求めた fork point の根は、`ChangeResult.baseRoots` で渡します。
+作業ツリーの根で選んでいたときは、移す前の core のテストのファイル（`packages/core/src/*.test.ts`）がどの根にも入らず、移した core のテスト 1,663 件が、足したテストに数えられていました。
+名前を変えたファイルのテストは、移した先のパスで、作業ツリーの同じテストと対にします（`pairBaseIds()`）。
+
+```ts title="packages/test-catalog/src/build.ts"
+export function changedTestFiles(changes: Pick<ChangeResult, 'files' | 'baseRoots'>, roots: readonly AnalysisRoot[], baseFiles: ReadonlySet<string>): { changed: Set<string>; base: TestFile[]; renamedTo: Map<string, string> } {
+  const changed = new Set<string>();
+  const before = new Set<string>();
+  const renamedTo = new Map<string, string>();
+  for (const file of changes.files) {
+    if (file.after !== undefined && testFileOf(roots, file.after) !== undefined) changed.add(file.after);
+    if (file.before === undefined || testFileOf(changes.baseRoots, file.before) === undefined) continue;
+    changed.add(file.before);
+    if (baseFiles.has(file.before)) before.add(file.before);
+    if (file.after !== undefined && file.after !== file.before) renamedTo.set(file.before, file.after);
+  }
+  return { changed, base: testFiles(changes.baseRoots, [...before]), renamedTo };
+}
+```
+
+地図をビルドし直すと、テストの数は 9,488 から 9,538 になり、単体のテストの数（6,486）は変わりませんでした。
+足したテストは 54 件で、どれもこの PR で書いたテストです。
+
 テストの到達を計る `packages/test-reach` と、`.github/scripts/lint-function-docs.mjs`、`codecov.yml` の関数カタログのディレクトリからは `packages/core/src` を消しました。
 core は `apps/hono/src/oidc-provider` の中にあるためです。
 `scripts/audit-wiring.mjs` は、パッケージの無いライブラリの `package.json` を読まず、地図の解析と同じく、ライブラリの根を先に照らします。
@@ -429,3 +453,4 @@ Hono と Next.js に同じ名前の関数があるときと同じ振る舞いな
 - PR #327 で、この方針を計画として書きました。
 - PR #329 で、最初は `packages/core` を private な生成元として残し、CLI が core のソースを `templates/core/` に写して、生成したコードの core の import を相対パスに書き換える形で実装しました。
 - 同じ PR #329 で、人が返した気になる点（「合意」の 1 つ目）を受けて、core を `apps/hono/src/oidc-provider/core` へ移し、`packages/core` を消す形に作り直しました。このページの「実装」は、作り直した形です。
+- 作り直した形の地図のコメントで、テストの差分が、移した core のテストを足したテストに数えていると分かりました。同じ PR #329 で、テストの画面の差分も fork point の根で読むように直しました（「地図とテストの画面が、移した core を変えたと数えないようにする」の節）。

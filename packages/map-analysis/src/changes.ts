@@ -246,6 +246,8 @@ export interface ChangeResult {
   forkPoint: string;
   /** Every file the working tree changed since the fork point, the untracked ones as added. */
   files: ChangedFile[];
+  /** The roots the files before are read with: those of the fork point (rootsAt). */
+  baseRoots: readonly AnalysisRoot[];
 }
 
 /** The lines of a frame in its file: the JSDoc, the declaration up to the body, the rest. */
@@ -572,7 +574,7 @@ export function collectChanges(input: ChangeInput): ChangeResult {
     addedLines: countAddedLines(addedLines, read, generated),
   };
   if (input.pullRequest !== undefined) changes.pullRequest = input.pullRequest;
-  return { changes, frames: diffs, base: baseRevision, forkPoint, files };
+  return { changes, frames: diffs, base: baseRevision, forkPoint, files, baseRoots };
 }
 
 /** Whether a node of a tree holds another (or is it). */

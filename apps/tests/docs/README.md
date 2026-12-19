@@ -178,7 +178,7 @@ flowchart LR
 |---|---|---|---|
 | PR のビルド | `MAP_BASE` を渡した地図のビルド。<br>地図が PR の変更を集め、道具が ④ を動かす | `BuildContext.changes` | [④-1](04-pull-request.md#-1-pr-の変更) |
 | 分岐点 | PR が base から分かれたコミット | `ChangeResult.forkPoint` | [④-1-a](04-pull-request.md#-1-a-分岐点と変わったファイル) |
-| 変更前のカタログ | 分岐点の版のテストを、作業ツリーと同じ規則で読んだカード | `readBaseCatalog` | [④-3](04-pull-request.md#-3-変更前のカタログ) |
+| 変更前のカタログ | 分岐点の版のテストを、分岐点の根と、作業ツリーと同じ規則で読んだカード | `readBaseCatalog` | [④-3](04-pull-request.md#-3-変更前のカタログ) |
 | 名前の変更 | 消したテストと足したテストの組のうち、同じテストとみなすもの | `TestDiff.renamed` | [④-4-b](04-pull-request.md#-4-b-名前の変更) |
 | 触ったテスト | PR が足したテスト、変えたテスト、名前の変更の後のテスト | `touched` | [④-6-a](04-pull-request.md#-6-a-判定の欄) |
 | 関連するテスト | 変えたフレームを確かめうるテスト。<br>名指すか、呼ぶか、到達したテストと、変更が届くエンドポイントへリクエストするテスト | `TestDiff.frames[].related` | [④-5](04-pull-request.md#-5-関連するテスト) |
@@ -247,7 +247,7 @@ flowchart TB
 |---|---|---|---|
 | 地図 | ① | `Repository`（`repository`、`roots`、`cli.catalog`、`cli.specReferencesOf`）と `MapData.flows` | オブジェクト |
 | 地図 | ③ | `MapData`（`functions`、`bodies`、`members`、`flows`、`features`、`sources`） | オブジェクト |
-| 地図 | ④ | `BuildContext.changes`（`MapChanges`、分岐点、変わったファイル）と `MapData`（`bodies`、`flows`、`changes`） | オブジェクト |
+| 地図 | ④ | `BuildContext.changes`（`MapChanges`、分岐点、変わったファイル、分岐点の根）と `MapData`（`bodies`、`flows`、`changes`） | オブジェクト |
 | 地図 | ⑤ | `MapData`（`flows`、`functions`、`bodies`、`sources`）と `Repository.head.trees` | オブジェクト |
 | ① | ③ | カードの配列 `TestCase[]` | オブジェクト |
 | ① | ⑤ | 読みの警告と、訳の無い言い回し | 文字列の配列。<br>警告はビルドのログに、言い回しは `tests.json` の `untranslated` に入る |

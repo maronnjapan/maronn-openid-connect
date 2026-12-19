@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { ExchangeSummary, PreparedScenario } from '@maronn-openid-connect/live-op/api';
 import { requestText, type RequestScenario } from '@maronn-openid-connect/test-catalog/premises';
-import { statusLine, statusTone } from '../lib/requests';
+import { caseGroups, caseOptionLabel, statusLine, statusTone } from '../lib/requests';
+import type { MapFeature } from '../types';
+import { FeatureBadge } from './FeatureBadge';
 import { liveClient, liveProblem, notifyLiveChanged } from './useLive';
 
 /** The preparations sent, by the hook that asked, the case and the revision: an effect run again for the same ones (React's development checks run each twice) takes the one sent, as a preparation sends requests that change the workspace. */
@@ -61,6 +63,9 @@ export function useRequestCase(scenario: RequestScenario | undefined, runnable: 
 /** What a case panel shows and what it tells the trace (see RequestCase). */
 export interface RequestCaseProps {
   scenarios: readonly RequestScenario[];
+  /** The features of the map and those on: the select groups the cases by the feature they exercise. */
+  features: readonly MapFeature[];
+  enabled: ReadonlySet<string>;
   selected: RequestScenario | undefined;
   result: RequestCaseResult | undefined;
   /** Why the map does not run this case's request (Next.js); undefined where it does. */
@@ -74,24 +79,30 @@ export interface RequestCaseProps {
   onOpenExchange: (summary: ExchangeSummary) => void;
 }
 
-/** The purpose of an endpoint's case, the response it expects, and the request prepared for it on the live OP with the requests that prepared it. */
-export function RequestCase({ scenarios, selected, result, unrunnable, testsUrl, compact, onSelect, onRegenerate, onTry, onOpenExchange }: RequestCaseProps) {
+/** The cases of an endpoint grouped by the feature they exercise, and of the one selected: the purpose, the response it expects, and the request prepared for it on the live OP with the requests that prepared it. */
+export function RequestCase({ scenarios, features, enabled, selected, result, unrunnable, testsUrl, compact, onSelect, onRegenerate, onTry, onOpenExchange }: RequestCaseProps) {
   return (
     <section className="request-case" aria-label="想定リクエスト">
       <label className="flow-way">
         <span className="flow-label">想定リクエスト</span>
         <select value={selected?.id ?? ''} onChange={(event) => onSelect(event.target.value)}>
           <option value="">目的からケースを選ぶ</option>
-          {scenarios.map((scenario) => (
-            <option key={scenario.id} value={scenario.id}>
-              {scenario.title}
-            </option>
+          {caseGroups(scenarios, features, enabled).map((group) => (
+            <optgroup key={group.feature ?? ''} label={group.label}>
+              {group.cases.map((scenario) => (
+                <option key={scenario.id} value={scenario.id}>
+                  {caseOptionLabel(scenario)}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       </label>
       {selected !== undefined ? (
         <div className="request-case-detail" key={selected.id}>
-          <p>{selected.purpose}</p>
+          <p>
+            {selected.feature === undefined ? <span className="feature-badge">常に生成される処理</span> : <FeatureBadge features={features} feature={selected.feature} />} {selected.purpose}
+          </p>
           <p>
             <strong>期待する応答</strong> <code>{selected.expected.status}</code> {selected.expected.error === undefined ? null : <><code>{selected.expected.error}</code> </>}
             {selected.expected.description}

@@ -11,7 +11,7 @@ import { caseSelect, exchangeLine, flowNode, formValue, mismatchWarning, NOT_TAK
 test.describe('the flow of the login screen', () => {
   test('should run the login case on the live OP and replay each request through the steps of submitLogin', async ({ page }) => {
     await openFlow(page, 'login');
-    await caseSelect(page).selectOption({ label: 'ユーザー名とパスワードでログインする' });
+    await caseSelect(page).selectOption({ label: 'ユーザー名とパスワードでログインする → 302' });
     await expect(formValue(page, 'password')).toHaveValue('password');
     await expect(formValue(page, 'csrf_token')).not.toHaveValue('');
 

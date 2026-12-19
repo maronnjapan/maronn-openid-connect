@@ -46,7 +46,7 @@ function otherValue(value: string): string {
 test.describe('the flow follows the request as the reader edits it', () => {
   test('should preview the prepared code exchange, an edited code_verifier that fails the PKCE check, and the request again, without sending any, then send it', async ({ page, context, request }) => {
     await openFlow(page, 'token');
-    await caseSelect(page).selectOption({ label: '認可コードをトークンに交換する' });
+    await caseSelect(page).selectOption({ label: '認可コードをトークンに交換する → 200' });
     await expect(formValue(page, 'code_verifier')).not.toHaveValue('');
     const verifier = await formValue(page, 'code_verifier').inputValue();
     const workspace = await workspaceOf(context);
@@ -108,7 +108,7 @@ test.describe('the flow follows the request as the reader edits it', () => {
 
   test('should preview a wrong password through the count of the failed attempt and a csrf_token that is not the form\'s to the CSRF check, without sending any', async ({ page, context, request }) => {
     await openFlow(page, 'login');
-    await caseSelect(page).selectOption({ label: 'ユーザー名とパスワードでログインする' });
+    await caseSelect(page).selectOption({ label: 'ユーザー名とパスワードでログインする → 302' });
     await expect(formValue(page, 'password')).toHaveValue('password');
     await expect(formValue(page, 'csrf_token')).not.toHaveValue('');
     const workspace = await workspaceOf(context);
@@ -206,7 +206,7 @@ test.describe('the flow follows the request as the reader edits it', () => {
 
   test('should preview nothing while the request is sent, show the response sent when it lands, then preview the edit made meanwhile', async ({ page, context, request }) => {
     await openFlow(page, 'token');
-    await caseSelect(page).selectOption({ label: 'サービス自身のアクセストークンを取得する' });
+    await caseSelect(page).selectOption({ label: 'サービス自身のアクセストークンを取得する → 200' });
     await expect(previewLine(page)).toBeVisible();
     await expect(responseLine(page)).toContainText('200 OK');
     const workspace = await workspaceOf(context);
@@ -277,7 +277,7 @@ test.describe('the flow follows the request as the reader edits it', () => {
 
   test('should go into the functions where an edited token parts from the prepared one, though the endpoint answers 200 through the same steps, and come back when the edit is undone', async ({ page, context, request }) => {
     await openFlow(page, 'introspection');
-    await caseSelect(page).selectOption({ label: '有効なアクセストークンを確認する' });
+    await caseSelect(page).selectOption({ label: '有効なアクセストークンを確認する → 200' });
     await expect(formValue(page, 'token')).not.toHaveValue('');
     const workspace = await workspaceOf(context);
     const prepared = await exchangeIds(request, workspace);

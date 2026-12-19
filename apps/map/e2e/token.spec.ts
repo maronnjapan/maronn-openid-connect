@@ -10,7 +10,7 @@ import { AHEAD, caseSelect, flowNode, formValue, mismatchWarning, NOT_TAKEN, ope
 test.describe('the flow of the token endpoint', () => {
   test('should exchange the prepared authorization code once, and replay the second exchange to the check that the code is unused', async ({ page }) => {
     await openFlow(page, 'token');
-    await caseSelect(page).selectOption({ label: '認可コードをトークンに交換する' });
+    await caseSelect(page).selectOption({ label: '認可コードをトークンに交換する → 200' });
     await expect(formValue(page, 'grant_type')).toHaveValue('authorization_code');
     await expect(formValue(page, 'code')).not.toHaveValue('');
 

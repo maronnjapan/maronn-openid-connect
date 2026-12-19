@@ -1,10 +1,10 @@
 ---
 title: "core を npm で配るのをやめ、生成するコードに含める"
 description: "@maronn-openid-connect/core を npm で公開するのをやめ、maronn-oidc generate が core のソースを生成するコードに写す。experimental と google-login は npm に残し、core を使わない形にする。"
-status: agreed
+status: implemented
 started: 2026-12-19
 agreed: { on: 2026-12-19, how: individual, where: chat, timing: before }
-prs: [327, 328]
+prs: [ 327, 328 ]
 ---
 
 ## このページを読む目的
@@ -58,14 +58,14 @@ apps/hono、apps/nextjs、packages/live-op の箱は変えません。
 
 ## したこと
 
-4 つの段に分けて、次のことをします。
+4 つの段に分けて、次のことをしました。
 
-1. core のソースが、Node の型を入れていない tsconfig でも型検査を通るように、型の取り方を直す。
-2. experimental と google-login が core を import しない形にする。
-3. CLI が core のソースを生成物に写すようにし、core を private にする。
-4. 生成し直すときに、利用者が変えていないファイルだけを上書きできるようにする。
+1. core のソースが、Node の型を入れていない tsconfig でも型検査を通るように、型の取り方を直しました。
+2. experimental と google-login が core を import しない形にしました。
+3. CLI が core のソースを生成物に写すようにし、core を private にしました。
+4. 生成し直すときに、利用者が変えていないファイルだけを上書きする `generate --update` を足しました。
 
-OP の振る舞いは変えません。
+OP の振る舞いは変えていません。
 
 ## 背景
 

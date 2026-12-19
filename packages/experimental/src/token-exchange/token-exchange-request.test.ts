@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AccessTokenInfo, AccessTokenResolver, TokenClientInfo } from '@maronn-openid-connect/core';
+import type { AccessTokenInfo, AccessTokenResolver, TokenClientInfo } from '../internal/index.js';
 import {
   ACTOR_TOKEN_INVALID_DESCRIPTION,
   SUBJECT_TOKEN_INVALID_DESCRIPTION,

@@ -11,7 +11,7 @@
  * 示すことを求めている（SHOULD）。このエラーは、エラーコードと一緒に
  * 対処すべき側（{@link WagDraft02ErrorActor}）を持つ。
  */
-import { sanitizeErrorDescription } from '@maronn-openid-connect/core';
+import { sanitizeErrorDescription } from '../internal/index.js';
 
 /**
  * WAG のエラーコード（draft-02 §7、RFC 6749 §5.2、RFC 8707 §2）。

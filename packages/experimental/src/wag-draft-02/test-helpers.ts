@@ -5,7 +5,7 @@
  * 鍵生成と JWS 組み立てを Web Crypto API だけで行い、edge-runtime 環境の
  * テストでそのまま動くようにしている。
  */
-import type { Jwk, JwkSet } from '@maronn-openid-connect/core';
+import type { Jwk, JwkSet } from '../internal/index.js';
 
 export interface TestEs256Key {
   privateKey: CryptoKey;

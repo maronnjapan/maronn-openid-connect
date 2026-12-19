@@ -2,8 +2,8 @@
   "compilerOptions": {
     // Language and Environment
     "target": "ES2022",
-    // DOM は、core の型宣言が使う Web Crypto の型（JsonWebKey、RsaHashedImportParams など）を持つ。
-    // 無いと、それらの型を引数に取る core の関数に何を渡しても、型検査が通ってしまう。
+    // DOM は、core から写した関数（src/internal/）が使う Web Crypto の型（JsonWebKey、RsaHashedImportParams など）を持つ。
+    // Node の型は、これらをグローバルに置かない。
     "lib": [
       "ES2022",
       "DOM"

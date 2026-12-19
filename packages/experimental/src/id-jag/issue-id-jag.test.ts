@@ -1,11 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import {
-  generateIdToken,
-  type AuthenticationSessionResolver,
-  type RefreshTokenInfo,
-  type RefreshTokenResolver,
-  type TokenClientInfo,
-} from '@maronn-openid-connect/core';
+import type {
+  AuthenticationSessionResolver,
+  RefreshTokenInfo,
+  RefreshTokenResolver,
+  TokenClientInfo,
+} from '../internal/index.js';
 import {
   ACTOR_TOKEN_INVALID_DESCRIPTION,
   IdJagError,
@@ -65,12 +64,13 @@ beforeAll(async () => {
 });
 
 /**
- * core の generateIdToken で ID トークンを作る。exp / iat は実時刻基準
- * （resolveIdJagSubject が委譲する core の検証は実時刻で判定するため）。
+ * IdP の鍵で ID トークンに署名する。ヘッダーは core の generateIdToken と同じ `alg`、`typ`、`kid` にする。
+ * exp / iat は実時刻基準（resolveIdJagSubject が使う validateIdTokenHint は実時刻で判定するため）。
  */
 async function mintIdToken(overrides: Record<string, unknown>): Promise<string> {
   const nowSeconds = Math.floor(Date.now() / 1000);
-  return generateIdToken({
+  return signTestJwt({
+    header: { alg: 'RS256', typ: 'JWT', kid: idpKey.signingKey.keyId },
     payload: {
       iss: ISSUER,
       sub: 'user-1',
@@ -83,7 +83,6 @@ async function mintIdToken(overrides: Record<string, unknown>): Promise<string> 
       ...overrides,
     },
     privateKey: idpKey.signingKey.privateKey,
-    keyId: idpKey.signingKey.keyId,
   });
 }
 
@@ -501,8 +500,7 @@ describe('resolveIdJagSubject', () => {
   });
 
   it('should reject an expired ID Token with the same fixed description', async () => {
-    // core の generateIdToken は期限切れ payload の生成自体を拒否するため、
-    // 期限切れトークンはテスト用の JWS 手組みで作る（署名は正当なまま）。
+    // 期限切れの ID トークンを、署名は正当なまま作る。
     const nowSeconds = Math.floor(Date.now() / 1000);
     const idToken = await signTestJwt({
       header: { alg: 'RS256', typ: 'JWT', kid: idpKey.signingKey.keyId },
@@ -1026,6 +1024,41 @@ describe('resolveIdJagSubjectFromRefreshToken', () => {
         ),
       }),
     ).rejects.toThrow(new IdJagError('invalid_request', SUBJECT_TOKEN_INVALID_DESCRIPTION));
+  });
+
+  // 生成コードのリゾルバが投げる core の `TokenError` は、experimental が写したクラスとは別のクラスである。
+  // experimental のテストは core を import しないので、core の `TokenError` と同じ `name` の例外で代える。
+  // RFC 8693 §2.2.2: 無効な subject_token は invalid_request で拒否する。
+  it('should reject with the fixed description when the resolver throws the TokenError of core', async () => {
+    const coreTokenError = Object.assign(new Error('Refresh token has been revoked'), { name: 'TokenError' });
+    await expect(
+      resolveIdJagSubjectFromRefreshToken({
+        refreshToken: 'rt-1',
+        clientId: CLIENT_ID,
+        refreshTokenResolver: {
+          resolve: async () => {
+            throw coreTokenError;
+          },
+          revokeRefreshToken: async () => {},
+        },
+      }),
+    ).rejects.toThrow(new IdJagError('invalid_request', SUBJECT_TOKEN_INVALID_DESCRIPTION));
+  });
+
+  it('should rethrow an error of the resolver that is not a TokenError', async () => {
+    const storeFailure = new Error('The store is unavailable');
+    await expect(
+      resolveIdJagSubjectFromRefreshToken({
+        refreshToken: 'rt-1',
+        clientId: CLIENT_ID,
+        refreshTokenResolver: {
+          resolve: async () => {
+            throw storeFailure;
+          },
+          revokeRefreshToken: async () => {},
+        },
+      }),
+    ).rejects.toBe(storeFailure);
   });
 });
 

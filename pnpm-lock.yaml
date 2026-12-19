@@ -301,9 +301,6 @@ importers:
       '@edge-runtime/vm':
         specifier: ^5.0.0
         version: 5.0.0
-      '@maronn-openid-connect/core':
-        specifier: workspace:*
-        version: link:../core
       '@maronn-openid-connect/test-reach':
         specifier: workspace:*
         version: link:../test-reach
@@ -326,9 +323,6 @@ importers:
         specifier: ^11.3.4
         version: 11.3.4(supports-color@10.2.2)
     devDependencies:
-      '@maronn-openid-connect/core':
-        specifier: workspace:*
-        version: link:../core
       '@maronn-openid-connect/test-reach':
         specifier: workspace:*
         version: link:../test-reach

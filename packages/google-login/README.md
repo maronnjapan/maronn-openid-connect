@@ -9,7 +9,7 @@ Sign in with Google（Google Identity Services、以下 GIS）の redirect mode 
 - **UI は生成しない。** ログイン画面に何を置くかは [フロント側の設定](#フロント側の設定ログイン画面に置くもの) に書いてあるとおりで、描画はプレーン HTML / React / Vue など利用側の方法で行う。パッケージが提供するのは、忘れると動かない・安全でなくなる設定（`data-ux_mode="redirect"` / `data-login_uri` / `data-nonce`）を必ず含んだ `g_id_onload` の属性オブジェクトを組み立てる `buildGoogleSignInAttributes` だけで、Node 非依存のサブパス `@maronn-openid-connect/google-login/sign-in` から import する（ブラウザ向けバンドルや React の client component に google-auth-library を引き込ませないため）
 - **ID トークンの検証は Google 公式の [`google-auth-library`](https://github.com/googleapis/google-auth-library-nodejs) に委ねる。** 公開鍵の取得とローテーション追随、署名・`iss`・`aud`・`exp` の検証はライブラリが行い、Google 側の仕様変更にはライブラリの更新で追随する。このパッケージが自前で持つのは、redirect mode の POST の読み取り、Double Submit Cookie の検証、core の認証トランザクションへの束縛、ログイン画面のボタン生成だけ
 - **Node.js 22 以上限定。** `google-auth-library` が Node.js の API を前提にするため、core / experimental と違い Cloudflare Workers などのエッジランタイムでは動かない。production 依存に外部ライブラリを持つのはモノレポ内でこのパッケージだけ
-- **core は peerDependency**（`>=0.3.0 <1.0.0`）。experimental と同じ理由で `dependencies` には置かない（アプリ内の core のインスタンスを 1 つに保つため。[RELEASE.md](../../RELEASE.md)「バージョニング方針」）
+- **core に依存しない。** `dependencies` にも `peerDependencies` にも core を書いていないので、core のバージョンを気にせずに入れられる。core の認証トランザクションとは、呼び出し側（生成コード）が、このパッケージの返した値を core の関数に渡してつなぐ（[RELEASE.md](../../RELEASE.md)「experimental と google-login は core に依存しない」）
 
 ## 参照ドキュメント
 

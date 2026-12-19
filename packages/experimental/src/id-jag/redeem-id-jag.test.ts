@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { TokenClientInfo } from '@maronn-openid-connect/core';
+import type { TokenClientInfo } from '../internal/index.js';
 import { ASSERTION_UNTRUSTED_DESCRIPTION, IdJagError } from './errors.js';
 import { ID_JAG_JWT_TYP } from './issue-id-jag.js';
 import {

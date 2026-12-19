@@ -5,8 +5,7 @@
  * 鍵生成と JWS 組み立てを Web Crypto API だけで行い、edge-runtime 環境の
  * テストでそのまま動くようにしている。
  */
-import type { webcrypto } from 'node:crypto';
-import type { Jwk, JwkSet, SigningKey } from '@maronn-openid-connect/core';
+import type { Jwk, JwkSet, SigningKey } from '../internal/index.js';
 
 export interface TestRs256Key {
   signingKey: SigningKey;
@@ -33,7 +32,7 @@ export async function generateTestRs256Key(keyId: string): Promise<TestRs256Key>
   return {
     signingKey: {
       privateKey: keyPair.privateKey,
-      publicJwk: publicJwk as unknown as webcrypto.JsonWebKey,
+      publicJwk: publicJwk as unknown as JsonWebKey,
       keyId,
     },
     jwk: publicJwk,

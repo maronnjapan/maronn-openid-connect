@@ -23,7 +23,7 @@
  * ある。transaction_id は通常秘匿されるためバインディングは追加ハードニングで足りるが、
  * user_code は開始者に既知であることが前提のため、これがベースライン要件になる。
  */
-import { generateRandomString } from '@maronn-openid-connect/core';
+import { generateRandomString } from '../internal/index.js';
 import { DeviceAuthorizationError, DeviceVerificationError } from './errors.js';
 import { normalizeUserCode } from './user-code.js';
 import type {

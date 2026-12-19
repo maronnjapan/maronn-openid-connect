@@ -26,7 +26,7 @@ import {
   importJwkForJwsVerification,
   type Jwk,
   type JwkSet,
-} from '@maronn-openid-connect/core';
+} from '../internal/index.js';
 import { WagDraft02Error } from './errors.js';
 
 /** RFC 7523 §2.1: JWT を認可グラントとして使うグラントタイプ。WAG はこのグラントタイプで提示する（draft-02 §5）。 */
@@ -275,7 +275,7 @@ export function matchWagDraft02Registration<Registration extends WagDraft02Regis
  *
  * 検証に使う鍵は、呼び出し側が、一致した登録の issuer identifier について設定した、または取得した JWK Set（`jwks`）だけである（draft-02 §6.1 の MUST）。
  * ヘッダーの `kid` は、その中から候補を選ぶためにだけ使う。`kid` がなければ、すべての鍵を候補にする。
- * 鍵は、ヘッダーの `alg` で使ってよい鍵だけを使う（core の `importJwkForJwsVerification()`、RFC 8725 §3.1）。
+ * 鍵は、ヘッダーの `alg` で使ってよい鍵だけを使う（core から写した `importJwkForJwsVerification()`、RFC 8725 §3.1）。
  *
  * @throws {WagDraft02Error} `invalid_grant`: 上のどれかに当たるとき
  * @spec WAG draft-02 §6.1
@@ -604,7 +604,7 @@ function base64UrlToBytes(segment: string): Uint8Array<ArrayBuffer> {
 /**
  * 一つの JWK で署名を検証し、検証できたかどうかを返す。
  *
- * 鍵が `alg` で使えないとき（core の `importJwkForJwsVerification()` が拒否する）と、署名が base64url でないときは、例外を投げずに false を返す。
+ * 鍵が `alg` で使えないとき（core から写した `importJwkForJwsVerification()` が拒否する）と、署名が base64url でないときは、例外を投げずに false を返す。
  * 呼び出し側は次の候補の鍵を試す。
  * ES 系のハッシュ関数は `alg` の末尾の数字から決まる（RFC 7518 §3.4）。
  *

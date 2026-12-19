@@ -41,7 +41,7 @@ import {
   type SigningKey,
   type TokenClientInfo,
   type TokenRequestParams,
-} from '@maronn-openid-connect/core';
+} from '../internal/index.js';
 import {
   ACTOR_TOKEN_INVALID_DESCRIPTION,
   IdJagError,
@@ -269,7 +269,7 @@ export interface IdJagIssuanceContext {
   /**
    * refresh token の subject_token（draft §4.3 MAY）を受けるときに注入する。
    * 未注入なら subject_token_type=refresh_token は invalid_request で拒否される。
-   * 検証は通常の refresh_token grant と同じ core のステップ関数で行う（draft §4.3.3）。
+   * 検証は通常の refresh_token grant と同じステップ関数（core から写したもの）で行う（draft §4.3.3）。
    */
   refreshTokenResolver?: RefreshTokenResolver;
   /**
@@ -466,7 +466,7 @@ export function parseIdJagIssuanceParams(
 /**
  * ID トークンを検証し、サブジェクト情報を返す。
  *
- * `subject_token` の ID トークンの検証は、core の `validateIdTokenHint()` に任せる。
+ * `subject_token` の ID トークンの検証は、core から写した `validateIdTokenHint()` に任せる。
  * 署名（事前に登録した JWKS の鍵だけを使い、`kid` か `alg` で鍵を選ぶ）、`iss`、`aud`、`exp` と `iat`（許容する時刻のずれは 60 秒）を検証し、`alg: none` と、外部から鍵を取得するヘッダー（`jku`、`jwk`、`x5u`、`x5c`）を拒否する。
  *
  * `aud` には、認証したクライアントの `client_id` を期待する。
@@ -476,7 +476,7 @@ export function parseIdJagIssuanceParams(
  * 返すのは `sub` と、ID トークンにあるときだけ `auth_time`、`acr`、`amr` の値である。
  *
  * 失敗の理由は、レスポンスから区別できない（説明は {@link SUBJECT_TOKEN_INVALID_DESCRIPTION} で固定）。
- * core が `IdTokenHintError` 以外の例外を投げたときは、そのまま投げる。
+ * `validateIdTokenHint()` が `IdTokenHintError` 以外の例外を投げたときは、そのまま投げる。
  *
  * @throws {IdJagError} `invalid_request`: ID トークンの検証に失敗したとき（説明は固定）
  * @spec ID-JAG draft §4.3.3
@@ -523,7 +523,7 @@ export async function resolveIdJagSubject(options: {
  *
  * `subject_token` がリフレッシュトークンのときに使う（ID-JAG draft §4.3.2）。
  * ID-JAG draft §4.3.3 は、このとき IdP が通常の `refresh_token` グラントと同じ方法で検証するよう求めている（MUST）。
- * この関数は core の `refresh_token` グラントの関数を使って、ストアにあること（この OP が発行し、失効していないこと）、ローテーション済みでないこと、認証したクライアントに発行されたこと、期限切れでないこと、オンラインのリフレッシュトークンならログインのセッションが続いていることを確かめる。
+ * この関数は、core から写した `refresh_token` グラントの関数を使って、ストアにあること（この OP が発行し、失効していないこと）、ローテーション済みでないこと、認証したクライアントに発行されたこと、期限切れでないこと、オンラインのリフレッシュトークンならログインのセッションが続いていることを確かめる。
  *
  * ローテーション済みのトークンを再び提示されたときは、`refresh_token` グラントと同じく、リゾルバが `revokeTokensByGrantId()` を持っていれば同じグラントのトークンをまとめて失効させてから拒否する。
  *
@@ -536,7 +536,8 @@ export async function resolveIdJagSubject(options: {
  * ID トークン（アイデンティティアサーション）を発行しえないグラントのトークンは、ID トークンの代わりにならないためである。
  *
  * 失敗の理由は、レスポンスから区別できない（説明は {@link SUBJECT_TOKEN_INVALID_DESCRIPTION} で固定）。
- * core が `TokenError` 以外の例外を投げたときは、そのまま投げる。
+ * `TokenError` だけを捕まえ、ほかの例外はそのまま投げる。
+ * 写した関数が投げる `TokenError` のほかに、リゾルバが投げた core の `TokenError` も捕まえる（{@link isTokenError}）。
  *
  * @throws {IdJagError} `invalid_request`: リフレッシュトークンの検証に失敗したとき、またはグラントが `openid` スコープを持たないとき（説明は固定）
  * @spec ID-JAG draft §4.3.3
@@ -572,7 +573,7 @@ export async function resolveIdJagSubjectFromRefreshToken(options: {
     // セッションのリゾルバが渡されていないのにオンラインのトークンが提示されたら、確かめられないので拒否する。
     await validateRefreshTokenSession(info, options.authenticationSessionResolver);
   } catch (error) {
-    if (error instanceof TokenError) {
+    if (isTokenError(error)) {
       throw invalidSubjectToken();
     }
     throw error;
@@ -603,7 +604,7 @@ export async function resolveIdJagSubjectFromRefreshToken(options: {
  *   不要な属性を、別のドメインに渡さない。
  * - `sub`（リソースオーナー）と `act`（アクター）は、クレームの構造で区別する。
  *
- * 検証は、{@link resolveIdJagSubject} と同じく core の `validateIdTokenHint()` に任せる。
+ * 検証は、{@link resolveIdJagSubject} と同じく、core から写した `validateIdTokenHint()` に任せる。
  * 失敗の理由は、レスポンスから区別できない（説明は {@link ACTOR_TOKEN_INVALID_DESCRIPTION} で固定）。
  *
  * @throws {IdJagError} `invalid_request`: ID トークンの検証に失敗したとき（説明は固定）
@@ -1001,6 +1002,20 @@ function optional(value: string | undefined): string | undefined {
  */
 function invalidSubjectToken(): IdJagError {
   return new IdJagError('invalid_request', SUBJECT_TOKEN_INVALID_DESCRIPTION);
+}
+
+/**
+ * 例外が `TokenError` なら true を返す。
+ *
+ * core から写した `TokenError` の例外と、`name` が `'TokenError'` の例外を `TokenError` とみなす。
+ * 生成コードのリゾルバが投げる core の `TokenError` は、写したクラスとは別のクラスなので、`instanceof` では判定できない。
+ * experimental は core を import しないので、core の `TokenError` が付ける `name` で判定する。
+ * こうすると、リゾルバが core の `TokenError` を投げたときも、写した関数が投げたときと同じく `invalid_request` で拒否できる（RFC 8693 §2.2.2）。
+ *
+ * @spec RFC 8693 §2.2.2
+ */
+function isTokenError(error: unknown): boolean {
+  return error instanceof TokenError || (error instanceof Error && error.name === 'TokenError');
 }
 
 /**

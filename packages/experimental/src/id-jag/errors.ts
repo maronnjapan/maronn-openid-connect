@@ -13,7 +13,7 @@
  * core 無変更の制約下では core の `TokenError` に相乗りできない
  * （token-exchange 機能が `TokenExchangeError` を設けたのと同じ理由）。
  */
-import { sanitizeErrorDescription } from '@maronn-openid-connect/core';
+import { sanitizeErrorDescription } from '../internal/index.js';
 
 /**
  * ID-JAG のエラーコード。

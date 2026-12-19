@@ -171,6 +171,7 @@ experimental の関数の名前、引数、export は変えません。
 1. `packages/experimental/src/internal/` を作り、上の表の 13 個を、内部で呼ぶ補助関数、JSDoc、core にあるテストと一緒に写す。`internal/` は `package.json` の `exports` に足さない。
    - 実装した形：写し元と同じ名前のファイル（`crypto-utils.ts`、`id-token.ts`、`refresh-token-grant.ts`、`client-auth.ts`、`token-error.ts`、`error-utils.ts`）に、関数を JSDoc ごと写した。experimental の機能は、入口の `internal/index.ts` から import する。各ファイルの先頭に、写し元と、core を直したときに写しも直すかを確かめることを書いた。
    - テストは、core のテストのファイルのうち、写した関数のテストを、同じ名前のファイル（`crypto-utils.test.ts`、`id-token.test.ts`、`id-token-hint-steps.test.ts`、`token-request.test.ts`、`token-request-steps.test.ts`、`client-auth-steps.test.ts`、`error-utils.test.ts`）に写した。テストが署名に使う core の `sign()`、`signJwt()`、`generateIdToken()`、`exportPublicJwk()` は写さず、テスト用の関数を `internal/test-helpers.ts` に置いた。
+   - 写したテストの分だけ、CI で同時に走るテストが重くなった。4 つのフレームワークのコードを生成する CLI の最初のテストが、vitest の既定の制限 5 秒を超えて落ちたので（main では 2.1 秒、この段では 5.3 秒と 7.4 秒）、`packages/cli/vitest.config.ts` の `testTimeout` を 30 秒にした。
 2. core の型 10 個を、experimental の中に定義する。
    - 実装した形：core の `jwks.ts`、`signing-key.ts`、`token-request.ts`、`userinfo.ts`、`authentication-session.ts` から、10 個の型と、それらが参照する型（`ClientAuthMethod`、`ClaimsParameter` など）を、同じ形で写した。
 3. core を import している 9 つのファイルの import を、`internal/` に替える。

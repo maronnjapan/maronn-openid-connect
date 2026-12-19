@@ -3,6 +3,7 @@ title: "CLI が core を生成し、core を private にする"
 description: maronn-oidc generate が core のソースを生成物の core/ に写し、@maronn-openid-connect/core の import を相対パスに書き換える。core は private にして、npm への公開をやめる。
 status: implemented
 focus: [ npmCore, templates, generate, output ]
+prs: [ 329 ]
 ---
 
 ## このページを読む目的
@@ -224,3 +225,4 @@ Hono と Next.js に同じ名前の関数があるときと同じ振る舞いな
 ## 経緯
 
 - PR #327 で、この方針を計画として書きました。
+- PR #329 で、CLI が core のソースを生成物の `core/` に写し、core の import を相対パスに書き換え、core を private にして npm への公開をやめました。

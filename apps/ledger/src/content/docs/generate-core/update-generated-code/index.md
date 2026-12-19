@@ -3,6 +3,7 @@ title: "生成コードを更新する手段を足す"
 description: .maronn-openid-connect.json に生成するファイルごとのハッシュを記録し、generate --update で、利用者が変えていないファイルだけを上書きして、変えたファイルを残して一覧で示す。
 status: implemented
 focus: [ manifest, update ]
+prs: [ 329 ]
 ---
 
 ## このページを読む目的
@@ -159,3 +160,4 @@ core のガイドの「core を変えるとき」と、DPoP のガイドの「�
 ## 経緯
 
 - PR #327 で、この方針を計画として書きました。
+- PR #329 で、`.maronn-openid-connect.json` に生成したファイルごとのハッシュを記録し、`generate --update` で、利用者が変えていないファイルだけを上書きして、変えたファイルを残して一覧で示すようにしました。

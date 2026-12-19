@@ -28,6 +28,8 @@ import { createCachedSigningKeyProvider } from './oidc-provider/core/index.js';
 以前の CLI で生成したコードは、npm の `@maronn-openid-connect/core` 0.14.1 を import したまま動き続ける。
 新しい CLI で生成し直すと `core/` が生成される。手で書いたコードの core の import を `core/` へ向けてから、`package.json` から `@maronn-openid-connect/core` を外す。
 
+core の修正は、新しい CLI の `generate --update` で取り込む。生成した後に変えていないファイルだけが上書きされ、変えたファイルは残る（[CLI の README](../cli/README.md#生成し直して修正を取り込む--update)）。
+
 core を変えるときは、cli の changeset を書く。core の変更は、cli が生成するコードの変更になるためである（[RELEASE.md](../../RELEASE.md)「core は npm へ出さない」）。
 
 ## 準拠仕様

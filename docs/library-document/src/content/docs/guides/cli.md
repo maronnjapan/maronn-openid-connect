@@ -59,6 +59,7 @@ const app = new Hono();
 | `--endpoint <ids>` | `graph` のみ。描くエンドポイントの ID（カンマ区切り・複数回指定可。既定は全部） |
 | `--no-error-edges` | `graph` のみ。エラー応答のステップへ向かう破線の矢印を省く |
 | `--force` | 出力先に既にあるファイルを上書きする |
+| `--update` | 生成した後に変えていないファイルだけを上書きし、変えたファイルは残して一覧で示す（[Updating Generated Code](#updating-generated-code)） |
 | `--dry-run` | ファイルを書き込まず、出力予定のファイル一覧（新規か上書きか）を表示する |
 | `--help, -h` | ヘルプ表示 |
 
@@ -71,14 +72,35 @@ Error: 2 file(s) already exist in ./oidc-provider:
   config.ts
   views.tsx
 
-Re-run with --force to overwrite them, or use -o <dir> to generate into a new directory.
+Re-run with --update to overwrite only the files you have not changed since they were
+generated, with --force to overwrite them all, or use -o <dir> to generate into a new directory.
 Tip: commit the generated files before overwriting so you can diff your changes.
 ```
 
 - 上書きするには `--force` を明示します。ログは新規作成が `Created:`、上書きが `Overwritten:` で区別されます
+- 変えていないファイルだけを上書きするなら、`--force` ではなく `--update` を使います（[Updating Generated Code](#updating-generated-code)）
 - `--dry-run` は何も書き込まず、出力予定の全ファイルを `Would create:` / `Would overwrite:` で表示します。`--force` の前に影響範囲を確認する用途を想定しています
 - 再生成する予定があるなら、**生成直後にコミットしてから改造してください**。`--force` で上書きしても、自分の変更を `git diff` で取り戻せます
 - `--db` で生成する `db/instance.ts` は利用者が書くファイルなので、無いときだけ作り、`--force` を付けても上書きしません。既にあれば上書き保護の対象にも数えず、生成ログには `Kept:`、`--dry-run` には `Would keep:` と表示します
+
+## Updating Generated Code
+
+core とステップは生成したコードの中にあるので、その修正は、新しい CLI で生成し直して取り込みます。
+`--update` を付けると、生成した後に変えていないファイルだけを上書きし、変えたファイルは上書きせずに残して、最後に一覧で示します。
+ログは、作ったファイルが `Created:`、上書きしたファイルが `Updated:` になります。
+
+```bash
+pnpm dlx @maronn-openid-connect/cli generate hono --update
+```
+
+- 機能フラグ（`--enable`、`--disable`、`--scope`、`--db`、`--fapi2`、`--flow`）は、前に生成したときと同じものを渡します。前の値は `.maronn-openid-connect.json` に記録してあります（[Generation Manifest](#generation-manifest-maronn-openid-connectjson)）
+- 変えたかどうかは、`.maronn-openid-connect.json` の `files` に記録したハッシュと、出力先のファイルのハッシュを比べて決めます。改行を LF にそろえてから比べるので、改行が CRLF になっただけのファイルは、変えていないものとして上書きします
+- ハッシュの記録が無いファイルも、生成する内容と違えば、変えたものとして残します
+- 出力先に無いファイルは作ります。新しい版が生成しなくなったファイルには触れません
+- 残したファイルに新しい版の変更を取り込むときは、`-o` で別のディレクトリに生成して見比べます。新しい版のものにしたいファイルは、消してから `--update` をもう一度実行します
+- 残したファイルにも、新しい版が生成する内容のハッシュを記録します。そのファイルは、新しい版と同じ内容になるまで、次の `--update` でも残ります
+- `--dry-run` と一緒に使うと、何も書かずに、作る（`Would create:`）、上書きする（`Would update:`）、残す（`Would keep:`）ファイルを表示します。`--force` とは一緒に使えません
+- `db/instance.ts` は、`--update` でも上書きしません
 
 ## Generated Files
 
@@ -277,7 +299,7 @@ const app = createApp({
 
 `steps` と `endpointOrder` には、`--flow` でステップやエンドポイントの順番を変えて生成したときだけ、その並びが入ります（[Flow Graph (graph / --flow)](#flow-graph-graph----flow) を参照）。コマンドラインの機能フラグだけで生成したときは `null` です。
 
-`files` には、生成したファイルごとの SHA-256（16 進）が、出力先からのパスをキーにして入ります。CLI が書いた内容のハッシュなので、変えていないファイルなら `sha256sum` の出力と一致します。`--db` の `db/instance.ts` は CLI が上書きしないので入りません。
+`files` には、その版の CLI が生成するファイルごとの SHA-256（16 進）が、出力先からのパスをキーにして入ります。`--update` は、このハッシュで、利用者が変えていないファイルを見分けます（[Updating Generated Code](#updating-generated-code)）。ハッシュは改行を LF にそろえて計算します。生成したコードの改行は LF なので、変えていないファイルなら `sha256sum` の出力と一致します。`--db` の `db/instance.ts` は CLI が上書きしないので入りません。
 
 このライブラリは生成コードへ仕様修正（多くはセキュリティ修正）を継続的に入れています。手元の生成コードへ修正を取り込むか判断するときは、`cliVersion` と [リリースノート](https://github.com/maronnjapan/maronn-openid-connect/releases) を突き合わせ、生成元の版と最新版の差分を確認してください。マニフェストは利用者が編集するファイルではないため、上書き保護の対象外として生成のたびに更新されます（生成日時は含めず、同じ入力からは同じ出力になります）。
 

@@ -2,11 +2,18 @@ import { createHash } from 'node:crypto';
 import type { GeneratedFile } from './generated-file.js';
 
 /**
- * The SHA-256 (hex) of a file's content as the CLI writes it (UTF-8).
- * `sha256sum <file>` prints the same digest for a file nobody has changed.
+ * The SHA-256 (hex) of a file's content, with CRLF line endings read as LF.
+ *
+ * The CLI writes LF, so for a file nobody has changed this is the digest
+ * `sha256sum <file>` prints. A checkout that turned the line endings into
+ * CRLF (core.autocrlf on Windows) keeps the same digest, so --update does not
+ * take every file of such a checkout for one the user changed.
  */
 export function fileHashOf(content: string | Uint8Array): string {
-  return createHash('sha256').update(content).digest('hex');
+  const bytes = typeof content === 'string' ? Buffer.from(content, 'utf8') : Buffer.from(content);
+  // latin1 maps each byte to one character and back, so only the CR before an LF goes.
+  const lf = Buffer.from(bytes.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
+  return createHash('sha256').update(lf).digest('hex');
 }
 
 /**

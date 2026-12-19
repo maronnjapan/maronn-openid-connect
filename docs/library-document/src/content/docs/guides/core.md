@@ -21,7 +21,7 @@ import { createCachedSigningKeyProvider, type SigningKey } from './oidc-provider
 
 ### core を変えるとき
 
-- 生成直後にコミットしてから変えてください。`--force` を付けて生成し直すと `core/` も上書きされますが、自分の変更を `git diff` で取り戻せます（[Overwrite Protection](../cli/#overwrite-protection)）
+- core の修正は、新しい CLI に `--update` を付けて生成し直して取り込みます。変えていないファイルだけが上書きされ、変えた `core/` のファイルは残って一覧に出ます（[Updating Generated Code](../cli/#updating-generated-code)）。残ったファイルに修正を取り込むときに見比べられるよう、生成直後にコミットしてから変えてください
 - `@maronn-openid-connect/experimental` と `@maronn-openid-connect/google-login` は core に依存せず、core から使う関数の写しを自分の中に持ちます。生成物の `core/` を変えても、その写しは変わりません。たとえば、`core/` のリフレッシュトークンの検証を変えても、ID-JAG（`--enable id-jag`）がリフレッシュトークンを `subject_token` として受け取るときの検証は元のままです
 - `maronn-oidc explain fn <name>` は、core の関数を `core client-auth.ts:368` のように示します。生成物の `core/client-auth.ts` の同じ行です
 - `npm audit` と Dependabot は、生成物の中の core を検出しません。core の修正は、CLI の変更履歴（Changeset）で知らせます

@@ -529,7 +529,8 @@ describe('run', () => {
         '  endpoints/token/pipeline.ts',
         '  store.ts',
         '',
-        'Re-run with --force to overwrite them, or use -o <dir> to generate into a new directory.',
+        'Re-run with --update to overwrite only the files you have not changed since they were',
+        'generated, with --force to overwrite them all, or use -o <dir> to generate into a new directory.',
         'Tip: commit the generated files before overwriting so you can diff your changes.',
       ].join('\n'),
     );
@@ -577,13 +578,134 @@ describe('run', () => {
     process.exitCode = undefined;
   });
 
-  it('should list --force and --dry-run in help output', () => {
+  it('should list --force, --update and --dry-run in help output', () => {
     const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     run(['--help']);
     const output = consoleSpy.mock.calls.map((c) => c[0]).join('\n');
     expect(output).toContain('--force');
+    expect(output).toContain('--update');
     expect(output).toContain('--dry-run');
     consoleSpy.mockRestore();
+  });
+
+  // --update overwrites only the files the user has not changed since they were generated
+  // (by the hashes in .maronn-openid-connect.json), and keeps and lists the ones they changed.
+  // --enable dpop changes 7 files of the Hono output (the authorization, token and UserInfo
+  // endpoints and features/enabled.ts) and adds features/dpop/.
+  describe('--update', () => {
+    const MANIFEST = '.maronn-openid-connect.json';
+    const MINE = '// my token endpoint\n';
+    const CHANGED = 'endpoints/token/endpoint.ts';
+
+    /** Run generate hono into the directory with the flags, and return what it printed. */
+    function generateHono(dir: string, ...flags: string[]): string {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      run(['generate', 'hono', '-o', dir, ...flags]);
+      const output = [...log.mock.calls, ...error.mock.calls].map((call) => String(call[0])).join('\n');
+      log.mockRestore();
+      error.mockRestore();
+      return output;
+    }
+
+    function read(dir: string, path: string): string {
+      return readFileSync(join(dir, path), 'utf8');
+    }
+
+    function filesOf(dir: string): string[] {
+      return readdirSync(dir, { recursive: true })
+        .map(String)
+        .filter((path) => statSync(join(dir, path)).isFile())
+        .sort();
+    }
+
+    /** The paths printed under the heading of the files the user changed. */
+    function listedAsChanged(output: string): string[] {
+      const lines = output.split('\n');
+      const heading = lines.findIndex((line) => / file\(s\) you changed were not overwritten:$/.test(line));
+      if (heading === -1) return [];
+      const listed: string[] = [];
+      for (const line of lines.slice(heading + 1)) {
+        if (!line.startsWith('  ')) break;
+        listed.push(line.trim());
+      }
+      return listed.sort();
+    }
+
+    let dir: string;
+    let wanted: string;
+
+    beforeEach(() => {
+      dir = join(testDir, 'oidc-provider');
+      wanted = join(testDir, 'wanted');
+      generateHono(dir);
+      generateHono(wanted, '--enable', 'dpop');
+    });
+
+    it('should overwrite the files the user has not changed, and keep and list the one they changed', () => {
+      writeFileSync(join(dir, CHANGED), MINE);
+      const output = generateHono(dir, '--update', '--enable', 'dpop');
+      expect(process.exitCode).toBe(undefined);
+      expect(read(dir, CHANGED)).toBe(MINE);
+      expect(filesOf(dir)).toEqual(filesOf(wanted));
+      expect(filesOf(wanted).filter((path) => read(dir, path) !== read(wanted, path))).toEqual([CHANGED]);
+      expect(output).toContain('Updated: endpoints/token/pipeline.ts');
+      expect(output).toContain('Created: features/dpop/proof.ts');
+      expect(output).not.toContain(`Updated: ${CHANGED}`);
+      expect(listedAsChanged(output)).toEqual([CHANGED]);
+    });
+
+    it('should record what this version generates, so the changed file stays kept until it is deleted', () => {
+      writeFileSync(join(dir, CHANGED), MINE);
+      generateHono(dir, '--update', '--enable', 'dpop');
+      // The hash recorded for the kept file is that of the generated version, not of the user's.
+      expect(read(dir, MANIFEST)).toBe(read(wanted, MANIFEST));
+      const again = generateHono(dir, '--update', '--enable', 'dpop');
+      expect(read(dir, CHANGED)).toBe(MINE);
+      expect(listedAsChanged(again)).toEqual([CHANGED]);
+      rmSync(join(dir, CHANGED));
+      const output = generateHono(dir, '--update', '--enable', 'dpop');
+      expect(read(dir, CHANGED)).toBe(read(wanted, CHANGED));
+      expect(output).toContain(`Created: ${CHANGED}`);
+      expect(listedAsChanged(output)).toEqual([]);
+    });
+
+    it('should keep the files that differ from this generation when the manifest records no hash for them', () => {
+      rmSync(join(dir, MANIFEST));
+      const before = Object.fromEntries(filesOf(dir).map((path) => [path, read(dir, path)]));
+      const output = generateHono(dir, '--update', '--enable', 'dpop');
+      const differing = Object.keys(before).filter((path) => before[path] !== read(wanted, path));
+      expect(differing).toHaveLength(7);
+      for (const path of differing) expect(read(dir, path), path).toBe(before[path]);
+      expect(listedAsChanged(output)).toEqual(differing);
+      expect(read(dir, 'features/dpop/proof.ts')).toBe(read(wanted, 'features/dpop/proof.ts'));
+    });
+
+    it('should take a file whose line endings alone became CRLF for one the user has not changed', () => {
+      const path = 'features/enabled.ts';
+      writeFileSync(join(dir, path), read(dir, path).replace(/\n/g, '\r\n'));
+      const output = generateHono(dir, '--update', '--enable', 'dpop');
+      expect(read(dir, path)).toBe(read(wanted, path));
+      expect(output).toContain(`Updated: ${path}`);
+    });
+
+    it('should print what --update would do with --dry-run and write nothing', () => {
+      writeFileSync(join(dir, CHANGED), MINE);
+      const before = Object.fromEntries(filesOf(dir).map((path) => [path, read(dir, path)]));
+      const output = generateHono(dir, '--update', '--dry-run', '--enable', 'dpop');
+      expect(Object.fromEntries(filesOf(dir).map((path) => [path, read(dir, path)]))).toEqual(before);
+      expect(output).toContain('Would update: endpoints/token/pipeline.ts');
+      expect(output).toContain(`Would keep: ${CHANGED} (changed since it was generated; not overwritten)`);
+      expect(output).toContain('Would create: features/dpop/proof.ts');
+    });
+
+    it('should refuse --update with --force and write nothing', () => {
+      const fresh = join(testDir, 'fresh');
+      const output = generateHono(fresh, '--update', '--force');
+      expect(process.exitCode).toBe(1);
+      expect(existsSync(fresh)).toBe(false);
+      expect(output).toContain('Error: --update cannot be combined with --force');
+    });
   });
 
   // .maronn-openid-connect.json records the SHA-256 of every file the CLI wrote

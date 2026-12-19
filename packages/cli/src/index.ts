@@ -19,6 +19,7 @@ import {
 } from './registry.js';
 import type { GeneratedFile } from './generated-file.js';
 import { fileHashesOf } from './file-hashes.js';
+import { planUpdate, readRecordedHashes, type PlannedUpdate } from './update.js';
 import { resolveCustomScopes } from './scopes.js';
 import { resolveDbKind, type DbKind } from './db.js';
 import { buildOpFlow } from './flow/build.js';
@@ -214,6 +215,9 @@ Options:
   --callers             explain fn only: also show the functions, steps and endpoints
                         that call the function
   --force               Overwrite files that already exist in the output directory
+  --update              Overwrite only the files you have not changed since they were
+                        generated (by the hashes in .maronn-openid-connect.json); the
+                        files you changed are kept and listed
   --dry-run             Show what would be written without writing anything
   --help, -h            Show this help message
 
@@ -404,6 +408,8 @@ interface ParsedArgs {
   /** explain: --callers. */
   callers: boolean;
   force: boolean;
+  /** --update: overwrite only the files the user has not changed (by the hashes the manifest recorded). */
+  update: boolean;
   dryRun: boolean;
   help: boolean;
 }
@@ -434,6 +440,7 @@ function parseArgs(args: string[]): ParsedArgs {
   let callers = false;
   let fapi2 = false;
   let force = false;
+  let update = false;
   let dryRun = false;
   let help = false;
 
@@ -488,6 +495,8 @@ function parseArgs(args: string[]): ParsedArgs {
       callers = true;
     } else if (arg === '--force') {
       force = true;
+    } else if (arg === '--update') {
+      update = true;
     } else if (arg === '--dry-run') {
       dryRun = true;
     } else if (arg === undefined) {
@@ -520,6 +529,7 @@ function parseArgs(args: string[]): ParsedArgs {
     depth,
     callers,
     force,
+    update,
     dryRun,
     help,
   };
@@ -844,9 +854,8 @@ function printOverwriteRefusal(outputDir: string, existingPaths: string[]): void
     console.error(`  ${path}`);
   }
   console.error('');
-  console.error(
-    'Re-run with --force to overwrite them, or use -o <dir> to generate into a new directory.',
-  );
+  console.error('Re-run with --update to overwrite only the files you have not changed since they were');
+  console.error('generated, with --force to overwrite them all, or use -o <dir> to generate into a new directory.');
   console.error('Tip: commit the generated files before overwriting so you can diff your changes.');
 }
 
@@ -877,6 +886,59 @@ function writeGeneratedFiles(outputDir: string, files: GeneratedFile[]): void {
     writeFileSync(fullPath, file.content, 'utf-8');
     console.log(`  ${label}: ${file.path}`);
   }
+}
+
+const CHANGED_NOTE = '(changed since it was generated; not overwritten)';
+
+function writeFileOf(outputDir: string, file: GeneratedFile): void {
+  const fullPath = join(outputDir, file.path);
+  mkdirSync(dirname(fullPath), { recursive: true });
+  writeFileSync(fullPath, file.content, 'utf-8');
+}
+
+function printUpdatePlan(outputDir: string, update: readonly PlannedUpdate[]): void {
+  console.log(`Dry run: nothing was written. Planned update of ${outputDir}:`);
+  for (const { file, action } of update) {
+    if (action === 'create') console.log(`  Would create: ${file.path}`);
+    else if (action === 'overwrite') console.log(`  Would update: ${file.path}`);
+    else if (action === 'keep-yours') console.log(`  Would keep: ${file.path} ${USER_OWNED_NOTE}`);
+    else if (action === 'keep-changed') console.log(`  Would keep: ${file.path} ${CHANGED_NOTE}`);
+  }
+  const upToDate = update.filter((entry) => entry.action === 'unchanged').length;
+  console.log(`  ${upToDate} file(s) already up to date`);
+}
+
+/**
+ * Write what --update decided: create the new files and overwrite the ones
+ * the user has not changed, then list the ones they changed, which are kept.
+ * The manifest is rewritten as on every generation: its hashes are of what
+ * this version generates, also for the kept files, so a later --update keeps
+ * them until they match.
+ */
+function writeUpdate(outputDir: string, update: readonly PlannedUpdate[], manifest: GeneratedFile): void {
+  for (const { file, action } of update) {
+    if (action === 'create' || action === 'overwrite') {
+      writeFileOf(outputDir, file);
+      console.log(`  ${action === 'create' ? 'Created' : 'Updated'}: ${file.path}`);
+    } else if (action === 'keep-yours') {
+      console.log(`  Kept: ${file.path} ${USER_OWNED_NOTE}`);
+    }
+  }
+  const manifestLabel = existsSync(join(outputDir, manifest.path)) ? 'Updated' : 'Created';
+  writeFileOf(outputDir, manifest);
+  console.log(`  ${manifestLabel}: ${manifest.path}`);
+
+  const count = (action: PlannedUpdate['action']): number => update.filter((entry) => entry.action === action).length;
+  console.log(
+    `\nDone! Updated ${outputDir}: ${count('create')} created, ${count('overwrite')} updated, ` +
+      `${count('unchanged')} already up to date`,
+  );
+  const changed = update.filter((entry) => entry.action === 'keep-changed');
+  if (changed.length === 0) return;
+  console.log(`\n${changed.length} file(s) you changed were not overwritten:`);
+  for (const { file } of changed) console.log(`  ${file.path}`);
+  console.log('To see what this version generates for them, generate into another directory with -o <dir> and compare.');
+  console.log('To take the generated version of one of them, delete it and run --update again.');
 }
 
 /**
@@ -999,6 +1061,12 @@ export function run(args: string[]): void {
   }
   const outputDir = parsed.outputDir ?? './oidc-provider';
 
+  if (parsed.update && parsed.force) {
+    console.error('Error: --update cannot be combined with --force, which overwrites the files you changed too');
+    process.exitCode = 1;
+    return;
+  }
+
   if (!parsed.framework) {
     console.error('Error: Framework name is required.');
     printUsage();
@@ -1033,22 +1101,27 @@ export function run(args: string[]): void {
     if (parsed.fapi2) configureFapi2(result.files, features);
     const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow, parsed.fapi2, result.files);
     const plannedFiles = [...result.files, manifestFile];
+    const update = parsed.update
+      ? planUpdate(outputDir, result.files, readRecordedHashes(join(outputDir, MANIFEST_FILENAME)))
+      : undefined;
 
     if (parsed.dryRun) {
-      printDryRunPlan(outputDir, plannedFiles);
+      if (update === undefined) printDryRunPlan(outputDir, plannedFiles);
+      else printUpdatePlan(outputDir, update);
       return;
     }
 
     // Only user-facing files arm the guard: the manifest is machine-written
-    // and is refreshed on every generation, --force or not.
-    const existingPaths = findExistingFiles(outputDir, result.files);
+    // and is refreshed on every generation, --force or not. --update needs no
+    // guard: it overwrites only the files the user has not changed.
+    const existingPaths = update === undefined ? findExistingFiles(outputDir, result.files) : [];
     if (existingPaths.length > 0 && !parsed.force) {
       printOverwriteRefusal(outputDir, existingPaths);
       process.exitCode = 1;
       return;
     }
 
-    console.log(`\nGenerating ${result.framework} OIDC Provider code...\n`);
+    console.log(`\n${update === undefined ? 'Generating' : 'Updating'} ${result.framework} OIDC Provider code...\n`);
     const disabledFeatures = AVAILABLE_FEATURES.filter(
       (name) => parsed.disable.includes(name),
     );
@@ -1083,10 +1156,14 @@ export function run(args: string[]): void {
     if (db) {
       console.log(dbGuidance(db, dbDir, result.framework).summary);
     }
-    // Decided before writing: a user-owned file created by this run is not "kept".
-    const keptCount = plannedFiles.filter((file) => isKeptUserFile(outputDir, file)).length;
-    writeGeneratedFiles(outputDir, plannedFiles);
-    console.log(`\nDone! Generated ${plannedFiles.length - keptCount} files in ${outputDir}`);
+    if (update === undefined) {
+      // Decided before writing: a user-owned file created by this run is not "kept".
+      const keptCount = plannedFiles.filter((file) => isKeptUserFile(outputDir, file)).length;
+      writeGeneratedFiles(outputDir, plannedFiles);
+      console.log(`\nDone! Generated ${plannedFiles.length - keptCount} files in ${outputDir}`);
+    } else {
+      writeUpdate(outputDir, update, manifestFile);
+    }
     if (result.framework !== 'nextjs') {
       printHonoJsxNotes();
     }

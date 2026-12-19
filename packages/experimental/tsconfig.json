@@ -2,8 +2,11 @@
   "compilerOptions": {
     // Language and Environment
     "target": "ES2022",
+    // DOM は、core の型宣言が使う Web Crypto の型（JsonWebKey、RsaHashedImportParams など）を持つ。
+    // 無いと、それらの型を引数に取る core の関数に何を渡しても、型検査が通ってしまう。
     "lib": [
-      "ES2022"
+      "ES2022",
+      "DOM"
     ],
     // TypeScript 7 は node_modules/@types を自動では読み込まない。Node の
     // グローバル（console / process / CryptoKey など）を使うので明示する。

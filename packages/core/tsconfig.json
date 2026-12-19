@@ -2,12 +2,17 @@
   "compilerOptions": {
     // Language and Environment
     "target": "ES2022",
+    // DOM は、Web 標準の API（fetch、URL、crypto.subtle など）と、Web Crypto の
+    // 型（JsonWebKey、CryptoKey、RsaHashedImportParams など）の型を持つ。
     "lib": [
-      "ES2022"
+      "ES2022",
+      "DOM"
     ],
-    // TypeScript 7 は node_modules/@types を自動では読み込まない。Node の
-    // グローバル（console / process / CryptoKey など）を使うので明示する。
-    "types": ["node"],
+    // Node の型は読まない（TypeScript 7 は node_modules/@types を自動では読み込まない）。
+    // core のソースは生成するコードに写され、利用者の tsconfig で型検査される。
+    // Node の型を入れていない利用者（Cloudflare Workers など）でも通るように、
+    // Node の API（node:crypto、Buffer、process など）を使うと、ここで型エラーになるようにする。
+    "types": [],
     // NodeNext は相対 import に拡張子を必須にする。
     // "type": "module" の package なので、拡張子なしで emit すると Node の ESM ローダが
     // 解決できず `import '@maronn-openid-connect/core'` が ERR_MODULE_NOT_FOUND で落ちる

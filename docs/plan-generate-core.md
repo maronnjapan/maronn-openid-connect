@@ -1,0 +1,243 @@
+# core を npm で配るのをやめ、生成コードに含める作業手順
+
+## このページを読む目的
+
+`@maronn-openid-connect/core` を npm で配るのをやめ、`maronn-oidc generate` が出力するコードに core を含めるための作業手順です。
+読むと、core の提供をやめると何を直す必要があるか、どの順でどのファイルを変えるかが分かります。
+PR 1 を実装しました。PR 2 から PR 4 は、まだ実装していません。
+
+## 判断してほしいこと
+
+判断は残っていません。
+2026-12-19 の会話で、人が次の 3 つを決めました。
+
+1. `packages/core` は、private な生成元としてリポジトリに残す。
+   CLI はここから core を写し、apps、地図、テストの画面の道具は、今のままここを読みます。
+2. google-login も experimental と同じ扱いにする。npm に残し、core を使わない。
+3. 生成コードを更新する手段（変えていないファイルだけを上書きする。PR 4）を、同じリリースに入れる。
+
+## 前提
+
+2026-12-19 の会話で、人が次のように言いました。
+
+- core は npm で配るのをやめ、CLI が生成するコードに含める。利用者が core のコードも触れるようにしたい。
+- experimental は npm で公開し続ける。外せない要件である。
+- experimental にある機能は、experimental に置いたままにする。`features/` へ移さない。
+- experimental は core を使わず、core に依存しない。core と重複する実装を持つことは許す。
+- ビルドのときに core を experimental へ写すような、複雑な処理は入れない。
+- experimental には、依存パッケージを持つ機能も入れられるようにしたい。
+- core の提供をやめることで直す必要が出る部分は、直す。
+- まだ実装しない。
+
+## 大きな不都合は見つかっていません
+
+core を npm で配るのをやめても、OP の振る舞いは変わりません。
+直す必要があるのは、次の 4 か所です。
+
+- CLI：core のソースを生成物に写し、import を相対パスに書き換える（PR 3）。
+- core：2 つのファイルの型の取り方を直す（PR 1）。
+- experimental：core から使っていた関数を、自分の中に持つ（PR 2）。
+- google-login：core から使っていた関数 1 個を、自分の中に持つ（PR 2）。
+
+変えた後に残る制約は、次の 4 つです。
+
+- experimental を使う利用者のアプリには、同じ検証のコードが 2 つ入る。生成物の `core/` と、experimental の中の写しである。
+- 利用者が生成物の `core/` を変えても、experimental の中の検証は変わらない。たとえば、リフレッシュトークンの検証を変えても、ID-JAG がリフレッシュトークンを `subject_token` として受け取るときの検証は元のままである。
+- core の関数を直したときは、experimental の写しも直すかを、人が確かめる必要がある。
+- `npm audit` と Dependabot は、生成物の中の core を検出しない。
+
+## 調べたこと
+
+### experimental が core から使うもの
+
+`packages/experimental/src` のテスト以外のファイルは、core から関数とクラスを 13 個、型を 10 個 import しています。
+
+| core の関数、クラス | 使うファイル |
+| --- | --- |
+| `generateRandomString` | `device-authorization-grant/device-authorization-request.ts`、`device-authorization-grant/verification.ts`、`id-jag/issue-id-jag.ts` |
+| `sanitizeErrorDescription` | `device-authorization-grant/errors.ts`、`id-jag/errors.ts`、`wag-draft-02/errors.ts`、`token-exchange/token-exchange-request.ts` |
+| `isPublicTokenClient` | `id-jag/issue-id-jag.ts`、`id-jag/redeem-id-jag.ts`、`token-exchange/token-exchange-request.ts` |
+| `extractAlgorithmParamsFromJwk` | `id-jag/redeem-id-jag.ts` |
+| `importJwkForJwsVerification` | `wag-draft-02/redeem-wag-draft-02.ts` |
+| `validateIdTokenHint`、`IdTokenHintError` | `id-jag/issue-id-jag.ts` |
+| `resolveRefreshToken`、`validateRefreshTokenUnused`、`validateRefreshTokenClient`、`validateRefreshTokenExpiration`、`validateRefreshTokenSession`、`TokenError` | `id-jag/issue-id-jag.ts` |
+
+型は `AccessTokenInfo`、`AccessTokenResolver`、`AuthenticationSessionResolver`、`Jwk`、`JwkSet`、`RefreshTokenInfo`、`RefreshTokenResolver`、`SigningKey`、`TokenClientInfo`、`TokenRequestParams` の 10 個です。
+
+この 13 個が動くのに要るコードは、内部で呼ぶ補助関数を含めて 483 行でした（型とコメントを除く。esbuild で、13 個が使うコードだけを残して数えました）。
+core の全体を同じ数え方で数えると 4,345 行なので、その約 11% です。
+元のファイルは `crypto-utils.ts`、`id-token.ts`、`refresh-token-grant.ts`、`client-auth.ts`、`token-error.ts`、`error-utils.ts` の 6 つです。
+
+experimental のテストは、5 つのファイルが core を import しています。
+使っているのは、上と同じ型と、`id-jag/issue-id-jag.test.ts` が ID トークンを作るのに使う `generateIdToken` です。
+
+experimental が生成コードへ投げるエラーは、experimental 自身のクラス（`IdJagError`、`TokenExchangeError`、`DeviceAuthorizationError`、`DeviceVerificationError`）です。
+core のエラー（`TokenError`、`IdTokenHintError`）は、experimental の中で捕まえて、自身のエラーに替えています。
+そのため、experimental が core の写しを持っても、生成コードのエラーの判定は変わりません。
+
+### google-login が core から使うもの
+
+`packages/google-login/src/nonce.ts` が `generateRandomString` を 1 か所で呼んでいます。
+ほかに core の import はありません。
+
+### 変えた後に近い形で試した結果
+
+リポジトリの外で、次の形を試しました。
+
+- experimental：core を import する代わりに、experimental の中に置いた core の写しを使う。
+- google-login：`generateRandomString` を `node:crypto` の `randomBytes()` に替える。
+- 4 つのサンプル：core のソースを生成物の `core/` に置き、`@maronn-openid-connect/core` の import を相対パスに書き換える。experimental と google-login は、core に依存しないパッケージとして入れる。
+
+結果は次のとおりです。
+
+- experimental のテストは、437 件すべてが通りました。テストは `packages/core` を使い、テストされるコードは experimental の中の写しを使う組み合わせです。
+- 4 つのサンプル（`hono-cloudflare`、`express-flyio`、`fastify-flyio`、`nextjs-vercel`）の型検査は、エラー 0 件で通りました。
+- `express-flyio` は起動し、`/device_authorization` が 200 で `device_code` を返しました。その `device_code` の `/token` は 400 の `authorization_pending` を、誤った `client_secret` の `/token` は 401 の `invalid_client` を返しました。
+
+試したときは、core の全ファイルを experimental の中に写しました。
+手順では、使う関数だけを写します。
+
+### core を写すと、利用者の tsconfig で型検査される
+
+今の core は、自分の `tsconfig.json` でビルドした `dist/` を配っています。
+ソースを生成物に写すと、core のファイルは利用者の `tsconfig.json` で型検査されます。
+試したときは、次のエラーが出ました。
+
+- `packages/core/src/crypto-utils.ts` と `packages/core/src/signing-key.ts` が、型を `node:crypto` の `webcrypto` から取っている。Node の型を入れていない `samples/hono-cloudflare` で、`Cannot find name 'node:crypto'` になる。
+- 同じ型のせいで、DOM の型を入れている `samples/express-flyio` と `samples/nextjs-vercel` で、`crypto.subtle.importKey('jwk', ...)` がオーバーロードに合わない。
+
+`webcrypto.JsonWebKey` などをグローバルの型（`JsonWebKey` など）に替えると、どちらも消えました。
+
+## 変えた後の形
+
+| パッケージ | 今 | 変えた後 |
+| --- | --- | --- |
+| `@maronn-openid-connect/core` | npm で公開する | private にする。CLI が生成物の `core/` に写す |
+| `@maronn-openid-connect/cli` | npm で公開する。core に依存しない | npm で公開する。テンプレートに core のソースを含む |
+| `@maronn-openid-connect/experimental` | npm で公開する。core を peer で参照する | npm で公開する。core を使わない |
+| `@maronn-openid-connect/google-login` | npm で公開する。core を peer で参照する | npm で公開する。core を使わない |
+
+生成物は次の形になります（Hono、Express、Fastify の場合）。
+Next.js は `_oidc-provider/core/` に置きます。
+
+```
+oidc-provider/
+├── core/                 # packages/core/src の写し。利用者が変えられる
+├── endpoints/            # '../core/index.js' のように相対パスで core を import する
+├── features/
+│   └── id-jag/           # core/ と、npm の @maronn-openid-connect/experimental/id-jag を import する
+└── ...
+```
+
+core は `core/` の下に置きます。
+生成物の直下には、core と同じ名前の `client-auth.ts` と `client-jwks-uri.ts` がすでにあるためです。
+
+## 手順
+
+PR を 4 つに分けます。
+どの PR の後も、main はビルドとテストが通る状態になります。
+PR 3 と PR 4 は、同じ Version Packages PR でリリースします。
+
+### 始める前に：台帳の記録を作る
+
+`skills/ledger/SKILL.md` に従い、対応の記録を 1 つ作り、下の PR ごとに実装方針の記録を置きます。
+対応の名前は `generate-core` です（`apps/ledger/src/content/docs/generate-core/`）。
+人が決めたことは、対応の記録の合意として、`pnpm ledger:agree generate-core` で記録しました。
+ケースにはしていません。
+ケースは OP の振る舞いを一つ決めた検討事項で、根拠の条文を引く記録ですが、人が決めたことは OP の振る舞いではなく、引く条文も無いためです。
+合意は、人が会話で言ったことだけを `pnpm ledger:agree` で記録します。
+
+### PR 1：core のソースを、写しても型検査が通る形にする
+
+利用者に見える変更はありません。
+
+1. `packages/core/src/crypto-utils.ts` と `packages/core/src/signing-key.ts` から `import type { webcrypto } from 'node:crypto'` を消し、`webcrypto.<型>` をグローバルの型に替える。
+2. `packages/core/tsconfig.json` の `lib` に DOM を足し、`types` から Node の型を外す（実装した形）。
+   - グローバルの `JsonWebKey` などは DOM にあり、Node の型には無い。WebWorker には `EcKeyAlgorithm` と `RsaHashedKeyAlgorithm` が無く、型検査が通らなかった。
+   - DOM で増えるのは Web 標準の API の型だけである。`document` のようにブラウザにしか無い API を core が使うと、edge-runtime で走る core のテストが落ちる。
+   - Node の型を外すと、core が Node の API（`Buffer` など）を使ったときに、core の型検査で落ちる。外した後も core の型検査は通った。
+3. `packages/experimental/tsconfig.json` の `lib` にも DOM を足す（実装で足した手順）。core の型宣言の `JsonWebKey` などが experimental で解決されないと、それらを引数に取る core の関数に何を渡しても型検査が通ってしまうためである。PR 2 の後も、experimental に写した core の関数がグローバルの型を使う。
+4. `packages/core/src` のテスト以外のファイルが、写される core のファイルだけを相対パスで import することを、lint で検査する（`.github/scripts/lint-core-imports.mjs`。`pnpm run lint` で走る）。写した core が、生成物の中だけで閉じるようにするためである。`/// <reference ...>` も検査する。
+5. `apps/map/changes/core-source-types.md` に、型だけを替えた関数の説明と、テストを変えない理由を書く（実装で足した手順）。地図は、引数と戻り値の型や `as` の型を変えた関数も変えた関数として数え、エンドポイントに届く 6 個に説明を求めた。
+
+確かめ方：`pnpm --filter @maronn-openid-connect/core test`、`pnpm run typecheck`、`pnpm run lint`、`pnpm run test:map-job`。`tsc` が出力する core の JavaScript は、変える前とバイト単位で同じになる。
+
+### PR 2：experimental と google-login が core を使わないようにする
+
+core は、この PR の後も npm に残ります。
+experimental の関数の名前、引数、export は変えません。
+生成コードも変わらないので、samples の再生成は要りません。
+
+1. `packages/experimental/src/internal/` を作り、上の表の 13 個を、内部で呼ぶ補助関数、JSDoc、core にあるテストと一緒に写す。`internal/` は `package.json` の `exports` に足さない。
+2. core の型 10 個を、experimental の中に定義する。
+3. core を import している 9 つのファイルの import を、`internal/` に替える。
+4. テストの 5 つのファイルの import を、experimental の中の型に替える。`id-jag/issue-id-jag.test.ts` の `generateIdToken` は、テスト用に ID トークンに署名する関数に替える。
+   - core が発行した ID トークンを experimental が受け付けることは、`apps/hono/src/oidc-provider/features/id-jag/steps/dispatch-id-jag-issuance.test.ts` と `tests/e2e/specs/xaa-id-jag.spec.ts` が、今も確かめている。
+5. `packages/experimental/package.json` の `peerDependencies` と `devDependencies` から core を消す。`packages/experimental/vitest.config.ts` から、core の `alias` と、`roots` の `packages/core/src` を消す。
+6. `packages/google-login/src/nonce.ts` の `generateRandomString` を、google-login の中の関数に替える。`packages/google-login/package.json` の `peerDependencies` と `devDependencies` から core を消し、`packages/google-login/vitest.config.ts` から core の `alias` を消す。
+7. experimental と google-login のファイルが core を import しないことを、lint で検査する。
+8. リリースの決まりを直す。
+   - `.github/scripts/verify-release-contract.mjs` の `CORE_DEPENDENT_PACKAGES` と、peer の下限、core の minor と同時のリリースを確かめる検査を消し、テストを直す。
+   - `RELEASE.md` の「core のインスタンスを 1 つに保つのは peerDependencies の役割」から「どのパッケージを単独でリリースできるか」までを書き直す。
+   - `.changeset/config.json` の `onlyUpdatePeerDependentsWhenOutOfRange` が、peer の参照が無くなった後も要るかを確かめる。
+9. ドキュメントを直す。
+   - `packages/experimental/README.md`：peerDependency の説明、インストールのコマンド、依存の向きの図、昇格した機能の移り先。
+   - `packages/google-login/README.md`。
+   - `docs/library-document/src/content/docs/experimental/` の 5 ページ。
+10. `apps/map/changes/` に、experimental の関数が呼ぶ先が core から `internal/` に変わったことと、その意図を書く。
+11. google-login の changeset を書く。experimental の changeset は、`packages/experimental/src` が変わるので自動で作られる。
+
+確かめ方：`pnpm run lint`、`pnpm run typecheck`、各パッケージのテスト、`pnpm --filter @maronn-openid-connect/cli test:matrix`、`pnpm run test:supply-chain`、`pnpm run test:map-job`、`pnpm run test:e2e`。
+
+### PR 3：CLI が core を生成し、core を private にする
+
+1. `packages/cli/extract.json` の `libraries.core` に、生成物へ写すことと、置き先のディレクトリ（`core`）を書く。
+2. `packages/cli/src/extract/collect.ts` で、core のソース（テストと `test-helpers.ts` を除く）を `templates/` に写す。公開する CLI には `packages/core` が無いためである。
+3. `packages/cli/src/generate.ts` の `extractProvider()` を変える。
+   - 写すファイルに core のファイルを足す。
+   - `mapSpecifiers()` の中で `CORE_PACKAGE` を `corePackageName` に替えている箇所（`packages/cli/src/generate.ts:163`）を、出力の `core/index.ts` への相対パスに替える。
+   - core のファイルも同じ書き換えに通す。Next.js の配置では、ほかのファイルと同じく拡張子の無い import にする。
+   - `corePackageName` のオプション（`packages/cli/src/generator.ts`）を消す。
+4. `packages/cli/src/index.ts` の `INSTALL_COMMANDS` と、生成の後に表示される案内から core を消す。`packages/cli/src/registry.ts` のコメントも直す。
+5. `maronn-oidc explain` と関数カタログが、core の関数を生成物の `core/` のファイルとして示すかを確かめ、必要なら直す。
+6. `packages/cli/scripts/test-matrix.mjs` の `paths` から core を消し、core のパッケージを解決できない状態で生成物の型検査が通ることを確かめる。`packages/cli/src/__tests__/cli.test.ts` に、生成物が `core/` を持ち、`@maronn-openid-connect/core` を import しないことのテストを足す。
+7. `packages/core/package.json` に `private: true` を足し、`publishConfig` を消す。`build` と `exports` は残す。apps と `packages/live-op` が、今のままパッケージ名で import するためである。
+8. `.github/scripts/verify-changeset-coverage.mjs` を、`packages/core/src` の変更に cli の changeset を求めるように直す。core の変更が、cli の出荷物の変更になるためである。
+9. `.github/scripts/verify-release-contract.mjs` に、core が private であることと、公開するパッケージが core を `dependencies` と `peerDependencies` に持たないことの検査を足す。`RELEASE.md` と `.github/workflows/release.yml` のコメントから、core の公開の説明を消す。
+10. samples を直す。
+    - `samples/*/package.json` の `dependencies` から core を消し、`build`、`launch`、`test` のスクリプトから core の `--filter` だけを消す。experimental と google-login のビルドは残す。
+    - `pnpm --filter "./samples/*" run generate` で再生成する。
+    - `samples/hono-cloudflare/scripts/deploy-cloudflare.sh` と `samples/nextjs-vercel/scripts/deploy-vercel.sh` が core をビルドしている箇所と、`samples/nextjs-vercel/README.md` の core の説明を直す。
+11. ドキュメントを直す。
+    - `README.md`、`AGENTS.md` の「置き場所」、`packages/core/README.md`、`packages/cli/README.md`。
+    - `docs/library-document/src/content/docs/` のうち、core の import かインストールを書いているページ。`guides/core.md` は、生成物の `core/` の説明に書き直す。`introduction.md` と `quick-start.md` のインストールのコマンドから core を消す。
+12. cli の changeset を書く。以前の CLI で生成した OP は、npm にある core 0.14.1 のままで動き続けること、新しい CLI で生成し直すと `core/` が生成されることを書く。
+
+変えないもの：`apps/hono`、`apps/nextjs`、`packages/live-op`、`apps/map`、`apps/tests`、`packages/map-analysis`、`packages/test-catalog` は、今のまま `packages/core` をパッケージ名かソースの場所で読みます。
+`.github/workflows/ci.yml` と `.github/scripts/map-job.mjs` の core のビルドも残します。
+
+確かめ方：PR 2 と同じコマンドに加えて、`pnpm run test:e2e:samples` と、`tests/conformance` の認定計画。
+
+### PR 4：生成コードを更新する手段を足す
+
+1. `.maronn-openid-connect.json` に、生成したファイルごとのハッシュを記録する。
+2. `generate` が、利用者が変えていないファイルだけを上書きし、変えたファイルを一覧で示すオプションを足す。
+3. `packages/cli/README.md` の「既存ファイルの上書き保護」に、core の修正を取り込む手順を書く。
+
+### リリースの後に人がすること
+
+- npm で `@maronn-openid-connect/core` を非推奨にする（`npm deprecate`）。案内の文には、新しい CLI で生成し直すと core が生成物に入ることを書く。
+- npmjs.com の Trusted Publisher の設定から core を外す。
+
+## 既存の利用者への影響
+
+- 以前の CLI で生成した OP は、npm の core 0.14.1 のままで動き続けます。core の新しい版は出ません。
+- experimental と google-login は、生成し直さなくても新しい版に上げられます。関数の名前、引数、export が変わらないためです。
+- 新しい CLI で生成し直すと、`core/` が生成され、`package.json` から core を外せます。
+
+## 確かめていないこと
+
+- 使う関数だけを experimental に写した形でのテスト。試したのは、core の全ファイルを写した形です。
+- experimental の関数の呼び先が core から `internal/` に変わった後の、地図の到達（`pnpm run test:map-job`）。
+- Next.js の `next build` が、写した core の import を解決できるか。確かめたのは `tsc` の型検査だけです。
+- `exactOptionalPropertyTypes` のように、core の `tsconfig.json` より厳しい設定を持つ利用者の `tsconfig.json` での型検査。今の生成コードのステップも同じ条件です。

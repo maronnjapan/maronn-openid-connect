@@ -1,5 +1,3 @@
-import type { webcrypto } from 'node:crypto';
-
 /**
  * 文字列に秘密鍵で署名し、署名を base64url で返す。
  *
@@ -17,12 +15,12 @@ export async function sign(data: string, privateKey: CryptoKey): Promise<string>
   const dataBuffer = stringToArrayBuffer(data);
   const algorithm = privateKey.algorithm;
 
-  let signParams: webcrypto.AlgorithmIdentifier | webcrypto.EcdsaParams;
+  let signParams: AlgorithmIdentifier | EcdsaParams;
 
   if (algorithm.name === 'RSASSA-PKCS1-v1_5' && 'hash' in algorithm) {
     signParams = { name: 'RSASSA-PKCS1-v1_5' };
   } else if (algorithm.name === 'ECDSA' && 'namedCurve' in algorithm) {
-    const namedCurve = (algorithm as webcrypto.EcKeyAlgorithm).namedCurve;
+    const namedCurve = (algorithm as EcKeyAlgorithm).namedCurve;
     // 曲線からハッシュ関数を選ぶ（P-256 は SHA-256、P-384 は SHA-384、それ以外は SHA-512）。
     const hash = namedCurve === 'P-256' ? 'SHA-256' : namedCurve === 'P-384' ? 'SHA-384' : 'SHA-512';
     signParams = { name: 'ECDSA', hash };
@@ -52,15 +50,15 @@ export async function verify(data: string, signature: string, publicKey: CryptoK
   const signatureBuffer = base64UrlToArrayBuffer(signature);
   const algorithm = publicKey.algorithm;
 
-  let verifyParams: webcrypto.AlgorithmIdentifier | webcrypto.EcdsaParams | webcrypto.RsaPssParams;
+  let verifyParams: AlgorithmIdentifier | EcdsaParams | RsaPssParams;
 
   if (algorithm.name === 'RSASSA-PKCS1-v1_5' && 'hash' in algorithm) {
     verifyParams = { name: 'RSASSA-PKCS1-v1_5' };
-  } else if (algorithm.name === 'RSA-PSS' && (algorithm as webcrypto.RsaHashedKeyAlgorithm).hash.name === 'SHA-256') {
+  } else if (algorithm.name === 'RSA-PSS' && (algorithm as RsaHashedKeyAlgorithm).hash.name === 'SHA-256') {
     // RFC 7518 §3.5: PS256 の salt は SHA-256 の出力と同じ 32 バイト。
     verifyParams = { name: 'RSA-PSS', saltLength: 32 };
   } else if (algorithm.name === 'ECDSA' && 'namedCurve' in algorithm) {
-    const namedCurve = (algorithm as webcrypto.EcKeyAlgorithm).namedCurve;
+    const namedCurve = (algorithm as EcKeyAlgorithm).namedCurve;
     // 曲線からハッシュ関数を選ぶ（P-256 は SHA-256、P-384 は SHA-384、それ以外は SHA-512）。
     const hash = namedCurve === 'P-256' ? 'SHA-256' : namedCurve === 'P-384' ? 'SHA-384' : 'SHA-512';
     verifyParams = { name: 'ECDSA', hash };
@@ -269,14 +267,14 @@ export function rsaModulusBitLength(jwkN: string): number {
  */
 async function importKeyFromJwk(
   jwkString: string,
-  algorithm: webcrypto.RsaHashedImportParams | webcrypto.EcKeyImportParams = {
+  algorithm: RsaHashedImportParams | EcKeyImportParams = {
     name: 'RSASSA-PKCS1-v1_5',
     hash: 'SHA-256',
   },
   extractable = true,
-  keyUsages?: webcrypto.KeyUsage[]
+  keyUsages?: KeyUsage[]
 ): Promise<CryptoKey> {
-  const jwk = JSON.parse(jwkString) as webcrypto.JsonWebKey;
+  const jwk = JSON.parse(jwkString) as JsonWebKey;
 
   // JWK に `d`（秘密鍵の値）があれば秘密鍵、なければ公開鍵とみなす。
   const isPrivateKey = jwk.kty === 'RSA' ? 'd' in jwk : 'd' in jwk;
@@ -309,11 +307,11 @@ async function importKeyFromJwk(
  */
 export async function importPrivateKeyFromJwk(
   jwkString: string,
-  algorithm: webcrypto.RsaHashedImportParams | webcrypto.EcKeyImportParams = {
+  algorithm: RsaHashedImportParams | EcKeyImportParams = {
     name: 'RSASSA-PKCS1-v1_5',
     hash: 'SHA-256',
   },
-  keyUsages?: webcrypto.KeyUsage[]
+  keyUsages?: KeyUsage[]
 ): Promise<CryptoKey> {
 
   return importKeyFromJwk(jwkString, algorithm, false, keyUsages);
@@ -342,11 +340,11 @@ export async function importPrivateKeyFromJwk(
  */
 export async function importPublicKeyFromJwk(
   jwkString: string,
-  algorithm: webcrypto.RsaHashedImportParams | webcrypto.EcKeyImportParams = {
+  algorithm: RsaHashedImportParams | EcKeyImportParams = {
     name: 'RSASSA-PKCS1-v1_5',
     hash: 'SHA-256',
   },
-  keyUsages?: webcrypto.KeyUsage[]
+  keyUsages?: KeyUsage[]
 ): Promise<CryptoKey> {
   return importKeyFromJwk(jwkString, algorithm, true, keyUsages);
 }
@@ -370,11 +368,11 @@ export async function importPublicKeyFromJwk(
  * @returns `RsaHashedImportParams` か `EcKeyImportParams`
  * @throws {Error} 鍵のアルゴリズムが RSASSA-PKCS1-v1_5 でも ECDSA でもないとき、またはハッシュ関数が SHA-1 のとき
  */
-export function extractAlgorithmParams(key: CryptoKey): webcrypto.RsaHashedImportParams | webcrypto.EcKeyImportParams {
+export function extractAlgorithmParams(key: CryptoKey): RsaHashedImportParams | EcKeyImportParams {
   const algorithm = key.algorithm;
 
   if (algorithm.name === 'RSASSA-PKCS1-v1_5' && 'hash' in algorithm) {
-    const rsaAlgo = algorithm as webcrypto.RsaHashedKeyAlgorithm;
+    const rsaAlgo = algorithm as RsaHashedKeyAlgorithm;
     const hashName = rsaAlgo.hash.name;
 
     // 弱いハッシュ関数（SHA-1）を使う鍵を拒否する。
@@ -389,7 +387,7 @@ export function extractAlgorithmParams(key: CryptoKey): webcrypto.RsaHashedImpor
   }
 
   if (algorithm.name === 'ECDSA' && 'namedCurve' in algorithm) {
-    const ecAlgo = algorithm as webcrypto.EcKeyAlgorithm;
+    const ecAlgo = algorithm as EcKeyAlgorithm;
     return {
       name: 'ECDSA',
       namedCurve: ecAlgo.namedCurve as 'P-256' | 'P-384' | 'P-521',
@@ -412,8 +410,8 @@ export function extractAlgorithmParams(key: CryptoKey): webcrypto.RsaHashedImpor
  * @throws {Error} `kty` が `RSA` でも `EC` でもないとき、RSA の鍵の `alg` が上の 3 つのどれでもないとき（未指定も含む）、または EC の鍵の `crv` が上の 3 つのどれでもないとき（未指定も含む）
  */
 export function extractAlgorithmParamsFromJwk(
-  jwk: webcrypto.JsonWebKey
-): webcrypto.RsaHashedImportParams | webcrypto.EcKeyImportParams {
+  jwk: JsonWebKey
+): RsaHashedImportParams | EcKeyImportParams {
   if (jwk.kty === 'RSA') {
     const alg = jwk.alg;
     const hash =
@@ -516,7 +514,7 @@ const MIN_RSA_VERIFICATION_MODULUS_BITS = 2048;
  * @param jwk 公開鍵の JWK
  * @returns その鍵で検証してよい alg。決められなければ `undefined`
  */
-export function resolveJwkSigningAlg(jwk: webcrypto.JsonWebKey): string | undefined {
+export function resolveJwkSigningAlg(jwk: JsonWebKey): string | undefined {
   if (jwk.kty === 'RSA') {
     if (jwk.alg === undefined) {
       return 'RS256';
@@ -553,7 +551,7 @@ export function resolveJwkSigningAlg(jwk: webcrypto.JsonWebKey): string | undefi
  * @throws {DOMException} WebCrypto が鍵を受け付けないとき（`crypto.subtle.importKey()` が投げる）
  */
 export async function importJwkForJwsVerification(
-  jwk: webcrypto.JsonWebKey,
+  jwk: JsonWebKey,
   alg: string,
 ): Promise<CryptoKey> {
   if (resolveJwkSigningAlg(jwk) !== alg) {
@@ -628,12 +626,12 @@ export function getJwaAlgorithm(key: CryptoKey): string {
   const algorithm = key.algorithm;
 
   if (algorithm.name === 'RSASSA-PKCS1-v1_5' && 'hash' in algorithm) {
-    const hash = (algorithm as webcrypto.RsaHashedKeyAlgorithm).hash.name;
+    const hash = (algorithm as RsaHashedKeyAlgorithm).hash.name;
     return hash === 'SHA-256' ? 'RS256' : hash === 'SHA-384' ? 'RS384' : 'RS512';
   }
 
   if (algorithm.name === 'ECDSA' && 'namedCurve' in algorithm) {
-    const curve = (algorithm as webcrypto.EcKeyAlgorithm).namedCurve;
+    const curve = (algorithm as EcKeyAlgorithm).namedCurve;
     return curve === 'P-256' ? 'ES256' : curve === 'P-384' ? 'ES384' : 'ES512';
   }
 

@@ -5,7 +5,7 @@ import {
   type AcrResolver,
   type SigningKey,
 } from './oidc-provider/core/index.js';
-import { applyOidc } from './oidc-provider/apply.js';
+import { applyOidc } from './oidc-provider/fastify.js';
 import type { ClientRegistration } from './oidc-provider/config.js';
 import { createDatabase, registerClient, registerUser } from './oidc-provider/db/index.js';
 import { developmentUsers } from './oidc-provider/development.js';

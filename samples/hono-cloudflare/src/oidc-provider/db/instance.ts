@@ -10,12 +10,12 @@
  * Every statement there is CREATE ... IF NOT EXISTS, so running them again on
  * an existing database changes nothing.
  */
-import type { Context } from 'hono';
+import type { ProviderRequest } from '../edge.js';
 import type { SqlDatabase, SqlStatement } from './database.js';
 import { SCHEMA_SQL } from './schema.js';
 
-export function createDatabase(c: Context): SqlDatabase {
-  return d1Database(c.env.DB as D1Database);
+export function createDatabase({ env }: ProviderRequest): SqlDatabase {
+  return d1Database(env.DB as D1Database);
 }
 
 /**

@@ -23,7 +23,7 @@ describe('lintSource', () => {
     });
 
     it('should allow an eslint-disable comment between the JSDoc and the declaration', () => {
-      assert.deepEqual(rules('apps/hono/src/oidc-provider/apply.ts', '/** Mount. */\n// eslint-disable-next-line @typescript-eslint/no-explicit-any\nexport function applyOidc(app: any): void {}\n'), []);
+      assert.deepEqual(rules('apps/hono/src/oidc-provider/hono.ts', '/** Mount. */\n// eslint-disable-next-line @typescript-eslint/no-explicit-any\nexport function applyOidc(app: any): void {}\n'), []);
     });
 
     it('should require a JSDoc of a Route Handler method and of a React component', () => {

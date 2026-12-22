@@ -6,7 +6,6 @@ import {
   isFrameworkModule,
   lintSources,
   lintTrees,
-  markerIdsOf,
   nextjsLayerOf,
   normalizeImportExtensions,
 } from './lint-provider-layers.mjs';
@@ -20,29 +19,57 @@ function findings(path, source) {
 }
 
 describe('the layer of a file', () => {
-  it('puts the handlers, the screens, the assembly and the db connection of Hono at the edge', () => {
-    const layers = [
+  it('takes hono.ts, nextjs.ts and everything outside _oidc-provider for the framework', () => {
+    assert.deepEqual(
+      [
+        honoLayerOf('hono.ts'),
+        nextjsLayerOf('_oidc-provider/nextjs.ts'),
+        nextjsLayerOf('token/route.ts'),
+        nextjsLayerOf('login/page.tsx'),
+        nextjsLayerOf('(ciba)/ciba/route.ts'),
+        nextjsLayerOf('layout.tsx'),
+      ],
+      ['framework', 'framework', 'framework', 'framework', 'framework', 'framework'],
+    );
+  });
+
+  it('does not take the file of one framework for that of another tree', () => {
+    assert.deepEqual([honoLayerOf('nextjs.ts'), nextjsLayerOf('_oidc-provider/hono.ts'), honoLayerOf('endpoints/hono.ts')], ['shared', 'shared', 'shared']);
+  });
+
+  it('puts the blocks of an endpoint, its meta and what every endpoint is answered through in the handlers of both trees', () => {
+    const paths = ['endpoints/token/pipeline.ts', 'endpoints/token/endpoint.ts', 'features/par/endpoints/par/pipeline.ts', 'endpoints/handler.ts', 'endpoints/serve.ts', 'cors.ts'];
+    assert.deepEqual(
+      [...new Set([...paths.map(honoLayerOf), ...paths.map((path) => nextjsLayerOf(`_oidc-provider/${path}`))])],
+      ['handler'],
+    );
+  });
+
+  it('puts the screens, the assembly, the registration of the features and the db connection of both trees at the edge', () => {
+    const paths = [
       'app.ts',
-      'apply.ts',
-      'cors.ts',
+      'provider.ts',
       'edge.ts',
       'views.tsx',
+      'error-view.tsx',
       'pages/errors.tsx',
-      'pages/respond.ts',
-      'endpoints/handler.ts',
-      'endpoints/token/pipeline.ts',
-      'endpoints/token/endpoint.ts',
+      'pages/error-redirect.ts',
       'endpoints/authorize/page.ts',
       'endpoints/login/page.tsx',
+      'endpoints/login/login-method-view.ts',
       'features/ciba/views.tsx',
+      'features/ciba/endpoints/ciba/screens.ts',
       'features/feature.ts',
       'features/enabled.ts',
       'features/par/feature.ts',
       'db/index.ts',
       'db/sql/index.ts',
       'db/sql/instance.ts',
-    ].map(honoLayerOf);
-    assert.deepEqual([...new Set(layers)], ['edge']);
+    ];
+    assert.deepEqual(
+      [...new Set([...paths.map(honoLayerOf), ...paths.map((path) => nextjsLayerOf(`_oidc-provider/${path}`))])],
+      ['edge'],
+    );
   });
 
   it('takes a request.ts as a mapper and the rest of Hono as shared', () => {
@@ -62,21 +89,6 @@ describe('the layer of a file', () => {
     );
   });
 
-  it('puts everything outside _oidc-provider, provider.ts, http.ts and the page mappers of Next.js at the edge', () => {
-    assert.deepEqual(
-      [
-        'token/route.ts',
-        'login/page.tsx',
-        'login/session.ts',
-        '_oidc-provider/provider.ts',
-        '_oidc-provider/http.ts',
-        '_oidc-provider/endpoints/login/page-request.ts',
-        '_oidc-provider/error-view.tsx',
-      ].map(nextjsLayerOf),
-      ['edge', 'edge', 'edge', 'edge', 'edge', 'edge', 'edge'],
-    );
-  });
-
   it('gives a file under _oidc-provider the layer it has in the Hono tree', () => {
     assert.deepEqual(
       ['_oidc-provider/endpoints/token/request.ts', '_oidc-provider/endpoints/token/steps/parse-request.ts', '_oidc-provider/client-auth.ts'].map(nextjsLayerOf),
@@ -93,17 +105,69 @@ describe('the layer of a file', () => {
 });
 
 describe('the framework modules', () => {
-  it('recognizes hono, its subpaths and scoped packages, and next with its subpaths', () => {
+  it('recognizes hono, next, express and fastify with their subpaths and scoped packages', () => {
     assert.deepEqual(
-      ['hono', 'hono/cookie', '@hono/node-server', 'next', 'next/server', 'next/headers'].map(isFrameworkModule),
-      [true, true, true, true, true, true],
+      ['hono', 'hono/cookie', '@hono/node-server', 'next', 'next/server', 'next/headers', 'express', 'express-session', 'fastify', '@fastify/cookie'].map(isFrameworkModule),
+      [true, true, true, true, true, true, true, true, true, true],
     );
   });
 
   it('does not take other modules for a framework', () => {
     assert.deepEqual(
-      ['@maronn-openid-connect/core', './hono.js', 'honolulu', 'nextafter', 'jose'].map(isFrameworkModule),
-      [false, false, false, false, false],
+      ['@maronn-openid-connect/core', './hono.js', 'honolulu', 'nextafter', 'expressive', 'jose', 'react'].map(isFrameworkModule),
+      [false, false, false, false, false, false, false],
+    );
+  });
+});
+
+describe('an import of the framework', () => {
+  const source = `import type { Context } from 'hono';
+import { headers } from 'next/headers';
+import express from 'express';
+`;
+  const lines = [
+    { line: 1, rule: 'framework-import' },
+    { line: 2, rule: 'framework-import' },
+    { line: 3, rule: 'framework-import' },
+  ];
+
+  it('is reported in a handler, a screen, the assembly and the registration of a feature', () => {
+    const paths = ['endpoints/token/pipeline.ts', 'endpoints/serve.ts', 'cors.ts', 'endpoints/login/page.tsx', 'app.ts', 'features/par/feature.ts', 'db/kv/instance.ts'];
+    assert.deepEqual(
+      [...paths.map((path) => findings(`${HONO}/${path}`, source)), ...[...paths, 'provider.ts'].map((path) => findings(`${NEXTJS}/_oidc-provider/${path}`, source))],
+      [...paths, ...paths, 'provider.ts'].map(() => lines),
+    );
+  });
+
+  it('is accepted in the file of the framework and in the files of the router of Next.js', () => {
+    assert.deepEqual(
+      [`${HONO}/hono.ts`, `${NEXTJS}/_oidc-provider/nextjs.ts`, `${NEXTJS}/token/route.ts`, `${NEXTJS}/login/page.tsx`].map((path) => findings(path, source)),
+      [[], [], [], []],
+    );
+  });
+
+  it('is accepted for the JSX runtime of Hono in a .tsx file only', () => {
+    const jsx = `import type { Child } from 'hono/jsx';
+import type { JSX } from 'hono/jsx/jsx-runtime';
+import { html } from 'hono/html';
+import { getCookie } from 'hono/cookie';
+`;
+    assert.deepEqual(
+      [findings(`${HONO}/views.tsx`, jsx), findings(`${HONO}/pages/screen.ts`, jsx).map(({ line }) => line)],
+      [[{ line: 4, rule: 'framework-import' }], [1, 2, 3, 4]],
+    );
+  });
+});
+
+describe('a handler and the edge', () => {
+  it('may take the Request and return the Response', () => {
+    const source = `import type { EndpointInput } from '../handler.js';
+export async function answer({ request, deps }: EndpointInput): Promise<Response> { return new Response(request.url); }
+export function read(request: Request, headers: Headers): void {}
+`;
+    assert.deepEqual(
+      [`${HONO}/endpoints/token/pipeline.ts`, `${HONO}/endpoints/login/page.tsx`, `${NEXTJS}/_oidc-provider/pages/error-redirect.ts`].map((path) => findings(path, source)),
+      [[], [], []],
     );
   });
 });
@@ -187,17 +251,17 @@ export const handlers = { run(request: Request) { return [1].map((value: number,
     ]);
   });
 
-  it('leaves the edge, the test files and the files outside both trees alone', () => {
+  it('leaves the file of the framework, core, the test files and the files outside both trees alone', () => {
     const source = `import { Hono } from 'hono';
 export function handle(c: any, request: Request): Response { throw new Error('x'); }
 `;
     assert.deepEqual(
       [
-        `${HONO}/endpoints/token/pipeline.ts`,
-        `${HONO}/app.ts`,
+        `${HONO}/hono.ts`,
+        `${HONO}/core/client-auth.ts`,
         `${HONO}/endpoints/token/steps/fixture.test.ts`,
         `${NEXTJS}/token/route.ts`,
-        `${NEXTJS}/_oidc-provider/provider.ts`,
+        `${NEXTJS}/_oidc-provider/nextjs.ts`,
         'packages/experimental/src/fixture.ts',
       ].map((edge) => findings(edge, source)),
       [[], [], [], [], [], []],
@@ -269,12 +333,12 @@ export function of(request: Request): string | null { return request.headers.get
 
 describe('the two trees', () => {
   const step = `import { parse } from './parse.js';\nexport function run(): string { return parse(); }\n`;
-  const pipeline = (ids) => ids.map((id) => `  // [${id}] label`).join('\n');
   const endpoint = (path) => `export const endpoint = defineEndpoint({\n  id: 'x',\n  path: '${path}',\n  steps: [],\n});\n`;
 
-  it('accepts shared files that differ only in the extension of their relative imports', () => {
-    const hono = new Map([['endpoints/token/steps/run.ts', step], ['endpoints/token/request.ts', step]]);
+  it('accepts files that differ only in the extension of their relative imports', () => {
+    const hono = new Map([['endpoints/token/steps/run.ts', step], ['endpoints/token/request.ts', step], ['endpoints/token/pipeline.ts', step]]);
     const nextjs = new Map([
+      ['_oidc-provider/endpoints/token/pipeline.ts', step.replace("'./parse.js'", "'./parse'")],
       ['_oidc-provider/endpoints/token/steps/run.ts', step.replace("'./parse.js'", "'./parse'")],
       ['_oidc-provider/endpoints/token/request.ts', step.replace("'./parse.js'", "'./parse'")],
     ]);
@@ -293,12 +357,25 @@ describe('the two trees', () => {
     );
   });
 
-  it('reports a shared file only the Next.js tree holds, but not its edge', () => {
-    const hono = new Map([['app.ts', 'edge']]);
+  it('reports a pipeline and the call of a route that differ between the trees, but not a screen', () => {
+    const files = ['endpoints/token/pipeline.ts', 'endpoints/serve.ts', 'endpoints/login/page.tsx'];
+    const hono = new Map(files.map((path) => [path, step]));
+    const nextjs = new Map(files.map((path) => [`_oidc-provider/${path}`, step.replace('parse()', 'parse(1)')]));
+    assert.deepEqual(
+      lintTrees(hono, nextjs).map(({ path, rule }) => ({ path, rule })),
+      [
+        { path: `${NEXTJS}/_oidc-provider/endpoints/token/pipeline.ts`, rule: 'shared-file-differs' },
+        { path: `${NEXTJS}/_oidc-provider/endpoints/serve.ts`, rule: 'shared-file-differs' },
+      ],
+    );
+  });
+
+  it('reports a shared file only the Next.js tree holds, but not its edge and its framework', () => {
+    const hono = new Map([['app.ts', 'edge'], ['hono.ts', 'framework']]);
     const nextjs = new Map([
       ['_oidc-provider/transaction.ts', step],
       ['_oidc-provider/provider.ts', step],
-      ['_oidc-provider/http.ts', step],
+      ['_oidc-provider/nextjs.ts', step],
       ['_oidc-provider/app.ts', step],
       ['token/route.ts', step],
     ]);
@@ -308,95 +385,41 @@ describe('the two trees', () => {
     );
   });
 
-  it('accepts an endpoint whose steps come in the same order in the pipeline and in the Route Handler', () => {
-    const hono = new Map([
-      ['endpoints/token/endpoint.ts', endpoint('/token')],
-      ['endpoints/token/pipeline.ts', pipeline(['parse-request', 'authenticate-client', 'respond'])],
-    ]);
+  it('accepts an endpoint a route.ts or a page.tsx serves at its path, also in a route group', () => {
+    const files = [['endpoints/token/endpoint.ts', '/token'], ['endpoints/login/endpoint.ts', '/login'], ['features/ciba/endpoints/ciba/endpoint.ts', '/ciba']];
+    const hono = new Map(files.map(([path, url]) => [path, endpoint(url)]));
     const nextjs = new Map([
-      ['token/endpoint.ts', endpoint('/token')],
-      ['token/route.ts', pipeline(['parse-request', 'authenticate-client', 'respond'])],
-    ]);
-    assert.deepEqual(lintTrees(hono, nextjs), []);
-  });
-
-  it('reads the steps of a screen from the pipeline.ts beside its endpoint.ts, not from a Route Handler', () => {
-    const hono = new Map([
-      ['endpoints/login/endpoint.ts', endpoint('/login')],
-      ['endpoints/login/pipeline.ts', pipeline(['load-transaction', 'authenticate-user'])],
-    ]);
-    const nextjs = new Map([
-      ['login/endpoint.ts', endpoint('/login')],
-      ['login/pipeline.ts', pipeline(['load-transaction', 'authenticate-user'])],
-      ['login/route.ts', pipeline(['something-else'])],
-    ]);
-    assert.deepEqual(lintTrees(hono, nextjs), []);
-  });
-
-  it('accepts an endpoint.ts that differs only in the line that imports defineEndpoint', () => {
-    const hono = new Map([['features/ciba/endpoints/ciba/endpoint.ts', `import { defineEndpoint } from '../../../../endpoints/step.js';\n${endpoint('/ciba')}`]]);
-    const nextjs = new Map([
-      ['(ciba)/ciba/endpoint.ts', `import { defineEndpoint } from '../../_oidc-provider/endpoints/step';\n${endpoint('/ciba')}`],
-      ['(ciba)/ciba/route.ts', 'export function GET() {}\n'],
-    ]);
-    assert.deepEqual(lintTrees(hono, nextjs), []);
-  });
-
-  it('reports the first step that differs and a missing step', () => {
-    const hono = new Map([
-      ['endpoints/token/endpoint.ts', endpoint('/token')],
-      ['endpoints/token/pipeline.ts', pipeline(['parse-request', 'authenticate-client'])],
-      ['endpoints/userinfo/endpoint.ts', endpoint('/userinfo')],
-      ['endpoints/userinfo/pipeline.ts', pipeline(['read-token', 'respond'])],
-    ]);
-    const nextjs = new Map([
-      ['token/endpoint.ts', endpoint('/token')],
-      ['token/route.ts', pipeline(['load-signing-keys', 'parse-request', 'authenticate-client'])],
-      ['userinfo/endpoint.ts', endpoint('/userinfo')],
-      ['userinfo/route.ts', pipeline(['read-token'])],
-    ]);
-    assert.deepEqual(
-      lintTrees(hono, nextjs).map(({ path, rule, message }) => ({ path, rule, step: /step \d+ is \[[^\]]*\] in Hono and \[[^\]]*\] in Next\.js/.exec(message)?.[0] })),
-      [
-        { path: `${HONO}/endpoints/token/pipeline.ts`, rule: 'step-order', step: 'step 1 is [parse-request] in Hono and [load-signing-keys] in Next.js' },
-        { path: `${HONO}/endpoints/userinfo/pipeline.ts`, rule: 'step-order', step: 'step 2 is [respond] in Hono and [(none)] in Next.js' },
-      ],
-    );
-  });
-
-  it('reports an endpoint the Next.js tree does not serve, and an endpoint.ts with another content', () => {
-    const hono = new Map([
-      ['endpoints/jwks/endpoint.ts', endpoint('/jwks')],
-      ['endpoints/jwks/pipeline.ts', pipeline(['respond'])],
-      ['features/ciba/endpoints/ciba/endpoint.ts', endpoint('/ciba')],
-      ['endpoints/token/endpoint.ts', endpoint('/token')],
-    ]);
-    const nextjs = new Map([
-      // An endpoint.ts without a route.ts or a pipeline.ts beside it serves nothing.
-      ['jwks/endpoint.ts', endpoint('/jwks')],
-      ['token/endpoint.ts', endpoint('/token').replace("id: 'x'", "id: 'y'")],
+      ...files.map(([path, url]) => [`_oidc-provider/${path}`, endpoint(url)]),
       ['token/route.ts', ''],
+      ['login/page.tsx', ''],
+      ['(ciba)/ciba/route.ts', ''],
+    ]);
+    assert.deepEqual(lintTrees(hono, nextjs), []);
+  });
+
+  it('reports an endpoint no route.ts and no page.tsx of the Next.js tree serves', () => {
+    const files = [['endpoints/jwks/endpoint.ts', '/.well-known/jwks.json'], ['features/ciba/endpoints/ciba/endpoint.ts', '/ciba']];
+    const hono = new Map(files.map(([path, url]) => [path, endpoint(url)]));
+    const nextjs = new Map([
+      ...files.map(([path, url]) => [`_oidc-provider/${path}`, endpoint(url)]),
+      // Neither a layout nor a path below the one of the endpoint serves it.
+      ['ciba/layout.tsx', ''],
+      ['(ciba)/ciba/login/route.ts', ''],
+      ['.well-known/openid-configuration/route.ts', ''],
     ]);
     assert.deepEqual(
       lintTrees(hono, nextjs).map(({ path, rule }) => ({ path, rule })),
       [
         { path: `${HONO}/endpoints/jwks/endpoint.ts`, rule: 'endpoint-missing' },
         { path: `${HONO}/features/ciba/endpoints/ciba/endpoint.ts`, rule: 'endpoint-missing' },
-        { path: `${NEXTJS}/token/endpoint.ts`, rule: 'endpoint-differs' },
       ],
     );
   });
 
-  it('reads the step ids of the marker lines and drops the .js of relative specifiers only', () => {
-    assert.deepEqual(
-      [
-        markerIdsOf("    // [parse-request] label\n  const a = 1; // [not-a-marker]\n    // [verify] (feature: dpop) label\n"),
-        normalizeImportExtensions("import a from './a.js';\nimport b from \"../b.js\";\nimport c from 'pkg/c.js';\nconst d = 'e.js';\n"),
-      ],
-      [
-        ['parse-request', 'verify'],
-        "import a from './a';\nimport b from \"../b\";\nimport c from 'pkg/c.js';\nconst d = 'e.js';\n",
-      ],
+  it('drops the .js of relative specifiers only', () => {
+    assert.equal(
+      normalizeImportExtensions("import a from './a.js';\nimport b from \"../b.js\";\nimport c from 'pkg/c.js';\nconst d = 'e.js';\n"),
+      "import a from './a';\nimport b from \"../b\";\nimport c from 'pkg/c.js';\nconst d = 'e.js';\n",
     );
   });
 

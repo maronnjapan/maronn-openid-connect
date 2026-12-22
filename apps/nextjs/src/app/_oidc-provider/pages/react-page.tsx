@@ -1,7 +1,7 @@
 /**
- * The React pages of the OP (login, consent): what a page takes, and what is
- * the same for each of them. The file of the framework (nextjs.ts) hands the
- * request over and renders what renderPage() returns.
+ * The React pages of the OP (login, consent): what a page takes, what it is
+ * answered with, and what is the same for each of them. handlePage()
+ * (handle.ts) runs a page, and the file of the framework renders the answer.
  */
 import type { ComponentType, ReactNode } from 'react';
 import type { EndpointInput } from '../endpoints/handler';
@@ -24,24 +24,35 @@ export interface ProviderPage {
   path: string;
   /**
    * Renders the page for one request. It returns undefined when this browser
-   * is not in the middle of an authorization request: the framework answers
-   * with its not-found screen then (404).
+   * is not in the middle of an authorization request.
    */
   render: (input: PageInput) => Promise<ReactNode | undefined>;
 }
 
 /**
- * 画面を描画して返し、このブラウザに見せる画面がなければ `undefined` を返す。
- *
- * `inputOf()` が、画面に渡す値を組み立てる。
- * 署名鍵を使えないとき（`inputOf()` が `undefined` を返したとき）は、OP のほかのエンドポイントも処理を止めるので、代わりに `server_error` のエラー画面を返す。
- * ページはステータスコードを選べないので、このときのステータスは 503 にならない。
+ * The answer to a request of a React page, which the file of the framework
+ * sends. A framework that lets a page choose its status and headers sends
+ * `status`, and `Cache-Control: no-store`: the form carries the CSRF token of
+ * this browser. Next.js lets a page choose neither: it sends no-store for a
+ * page rendered per request, and answers a 503 with 200.
  */
-export async function renderPage(
-  page: ProviderPage,
-  inputOf: () => Promise<PageInput | undefined>,
-): Promise<ReactNode | undefined> {
-  const input = await inputOf();
-  if (input === undefined) return <ErrorView error="server_error" description="Failed to load signing key" />;
-  return page.render(input);
+export interface PageAnswer {
+  /** 200, 404 when there is no screen to show to this browser, 503 when the signing keys cannot be used. */
+  status: 200 | 404 | 503;
+  /** The screen. Left out with 404, which the framework answers with its not-found screen. */
+  screen?: ReactNode;
+}
+
+/**
+ * 画面を描画し、ステータスコードと一緒に返す。
+ *
+ * このブラウザに見せる画面がなければ、画面のない 404 を返す。
+ * 署名鍵を使えないとき（`input` が `undefined` のとき）は、OP のほかのエンドポイントも処理を止めるので、ページを描画せずに、`server_error` のエラー画面を 503 で返す。
+ */
+export async function renderPage(page: ProviderPage, input: PageInput | undefined): Promise<PageAnswer> {
+  if (input === undefined) {
+    return { status: 503, screen: <ErrorView error="server_error" description="Failed to load signing key" /> };
+  }
+  const screen = await page.render(input);
+  return screen === undefined ? { status: 404 } : { status: 200, screen };
 }

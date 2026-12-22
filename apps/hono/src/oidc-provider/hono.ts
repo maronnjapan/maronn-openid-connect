@@ -11,6 +11,7 @@
  * paths and write the same two mappers.
  */
 import type { Context, Hono } from 'hono';
+import type { StatusCode } from 'hono/utils/http-status';
 import { createProvider, type OidcProviderAppOptions } from './app.js';
 import type { ProviderRequest } from './edge.js';
 
@@ -22,6 +23,7 @@ export type ApplyOidcOptions = OidcProviderAppOptions;
  * OP の各パスを、すべての HTTP メソッドを受け付けるルートとして登録する。
  * 受け付けない HTTP メソッドへの 405 とプリフライトへの応答は OP が返すので、ここではメソッドを選ばない。
  * 処理の途中で投げられたエラーは、Hono のエラーハンドラー（`app.onError()`）へ伝わる。
+ * そのときの応答はアプリのものなので、OP の CORS のヘッダーは付かない。
  *
  * @example
  * ```ts
@@ -41,19 +43,29 @@ export function applyOidc(app: Hono<any>, options: ApplyOidcOptions): void {
   }
 }
 
-/** Hono のリクエストを、OP が受け取る値に変換して返す。 */
+/**
+ * Hono のリクエストを、OP が受け取る値に変換して返す。
+ *
+ * HEAD は GET にして渡す。
+ * Hono は、ミドルウェアが終わった後に HEAD の応答からボディを除くので、ボディから `ETag` を作る `hono/etag` は、HEAD にも GET と同じ値を付ける。
+ */
 function toProviderRequest(c: Context): ProviderRequest {
-  return { request: c.req.raw, env: c.env };
+  const request = c.req.raw.method === 'HEAD' ? new Request(c.req.raw, { method: 'GET' }) : c.req.raw;
+  return { request, env: c.env };
 }
 
 /**
  * OP の `Response` を、Hono のレスポンスに変換して返す。
  *
- * アプリのミドルウェアが `c.header()` で先に設定したヘッダーも残す。
- * 同じ名前のヘッダーは、OP の値になる。
+ * アプリのミドルウェアが先に設定したヘッダーも残す。
+ * 同じ名前のヘッダーは OP の値にし、`Set-Cookie` だけは両方を残す。
+ * ヘッダーを `c.header()` で一つずつ書くのは、`Response` に入れて返すと、ミドルウェアが `c.res` に設定したヘッダー（`hono/cors` など）が OP の値を上書きするからである。
  * ボディは読み終えてから渡すので、`@hono/node-server` は `Content-Length` を付けて返す（ストリームのまま渡すと、チャンクに分けて送られる）。
  */
 async function toHonoResponse(c: Context, response: Response): Promise<Response> {
-  const body = response.body && new Uint8Array(await response.arrayBuffer());
-  return c.newResponse(body, response);
+  const body = response.body && (await response.arrayBuffer());
+  for (const [name, value] of response.headers) {
+    c.header(name, value, { append: name === 'set-cookie' });
+  }
+  return c.newResponse(body, response.status as StatusCode);
 }

@@ -3,7 +3,8 @@
  * token endpoint, UserInfo, the protected endpoints of the features, and the
  * metadata documents (discovery, JWKS). Which policy a path has is the `cors`
  * of its route (ProviderRoute, endpoints/handler.ts); serveRoute()
- * (endpoints/serve.ts) puts the headers on every answer of the route.
+ * (endpoints/serve.ts) puts the headers on every answer of the route. An
+ * error the route throws is not one of them: the framework answers it.
  */
 import { features } from './features/enabled';
 import { corsHeadersOf } from './features/feature';

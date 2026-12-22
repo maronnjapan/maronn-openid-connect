@@ -1,4 +1,6 @@
 import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { etag } from 'hono/etag';
 import { describe, expect, it, vi } from 'vitest';
 import { formPost, requestTo } from '../test-support/context.js';
 import { providerOptions } from '../test-support/web.js';
@@ -101,6 +103,44 @@ describe('applyOidc', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('X-Request-Id')).toBe('request-1');
     expect(response.headers.getSetCookie()).toEqual(['app=1', expect.stringMatching(/^oidc_ciba_login_[^=]+=/)]);
+  });
+
+  // hono/cors writes to the headers of c.res, which Hono puts over those of the Response a handler returns.
+  it('should answer with the headers of the provider where a middleware of the app set the same ones', async () => {
+    const app = new Hono();
+    app.use(cors({ origin: '*', exposeHeaders: ['X-Request-Id'] }));
+    app.use(async (c, next) => {
+      c.header('Cache-Control', 'public, max-age=60');
+      c.header('Set-Cookie', 'app=1');
+      await next();
+    });
+    applyOidc(app, { ...(await providerOptions(createEmptyDatabase())), corsOrigins: 'https://rp.example.com' });
+    const origin = { Origin: 'https://evil.example.com' };
+
+    const token = await app.request(formPost('/token', { grant_type: 'authorization_code', client_id: 'nobody' }, origin));
+    const screen = await app.request(requestTo('/ciba', { headers: origin }));
+
+    expect(token.status).toBe(401);
+    expect(token.headers.get('Access-Control-Allow-Origin')).toBe('https://rp.example.com');
+    expect(token.headers.get('Access-Control-Expose-Headers')).toBe('WWW-Authenticate,DPoP-Nonce');
+    // RFC 6749 §5.1, §5.2: a response of the token endpoint is not stored.
+    expect(token.headers.get('Cache-Control')).toBe('no-store');
+    expect(screen.headers.get('Cache-Control')).toBe('no-store');
+    expect(screen.headers.getSetCookie()).toEqual(['app=1', expect.stringMatching(/^oidc_ciba_login_[^=]+=/)]);
+  });
+
+  // RFC 9110 §13.1.2: hono/etag makes the ETag from the body, and compares it for HEAD as for GET.
+  it('should let hono/etag answer a conditional HEAD request with 304', async () => {
+    const app = new Hono();
+    app.use(etag());
+    applyOidc(app, await providerOptions(createEmptyDatabase()));
+    const head = (headers = {}) => app.request(requestTo('/.well-known/openid-configuration', { method: 'HEAD', headers }));
+
+    const first = await head();
+    const second = await head({ 'If-None-Match': first.headers.get('ETag')! });
+
+    expect([first.status, second.status]).toEqual([200, 304]);
+    expect(await first.text()).toBe('');
   });
 
   // The bindings of Cloudflare Workers are the env of each request.

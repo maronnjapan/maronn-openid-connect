@@ -21,7 +21,7 @@ const INVALID_TRANSACTION = 'Invalid authorization transaction.';
 const NO_TRANSACTION_COOKIE = 'No authorization request is in progress in this browser. Start again from the application.';
 
 describe('POST', () => {
-  // The error page shows the message of the shared steps (submitLogin() of ../pipeline.ts).
+  // The error page shows the message of the shared steps (submitLogin() of _oidc-provider/endpoints/login/pipeline.ts).
   it.each([
     ['', '__Host-oidc_txn=txn-1', ['txn-1'], INVALID_TRANSACTION],
     ['?transaction_id=txn-2', '__Host-oidc_txn=txn-1', ['txn-1'], INVALID_TRANSACTION],

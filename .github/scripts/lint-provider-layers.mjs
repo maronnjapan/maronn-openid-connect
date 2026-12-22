@@ -96,6 +96,8 @@ const EDGE_FILES = new Set([
   // The assembly of the dependencies and the options; provider.ts is where a Next.js project sets them.
   'app.ts',
   'provider.ts',
+  // Runs an endpoint or a page with the dependencies of provider.ts, for the file of the framework (Next.js).
+  'handle.ts',
   // The values only the edge uses (a function of the app that takes a Request).
   'edge.ts',
   // The contract of a login method view: what it renders to depends on the tree.

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { ProviderRoute } from './endpoints/handler';
 
 // Next.js takes the path of an endpoint from the directory of its route.ts and
@@ -32,6 +32,12 @@ function endpointOf(file: string): { module: string; name: string } {
 
 const ROUTE_FILES = filesBelow(APP, /(^|\/)route\.ts$/);
 const PAGE_FILES = ['login', 'consent'].map((name) => join(APP, name, 'page.tsx'));
+const ENDPOINT_MODULES = filesBelow(PROVIDER, /(^|\/)endpoints\/[^/]+\/(pipeline|page)\.tsx?$/);
+
+// Loading every module of the provider can take longer than the time limit of a test, so they are loaded before the tests.
+beforeAll(async () => {
+  await Promise.all([...ROUTE_FILES, ...PAGE_FILES, ...ENDPOINT_MODULES].map((file) => import(file)));
+}, 60_000);
 
 describe('The route.ts files', () => {
   it.each(ROUTE_FILES.map((file) => [pathOf(file), file]))('should serve %s with the path and the methods of its endpoint', async (path, file) => {
@@ -48,8 +54,7 @@ describe('The route.ts files', () => {
   });
 
   it('should serve every route the endpoints export', async () => {
-    const modules = filesBelow(PROVIDER, /\/endpoints\/[^/]+\/(pipeline|page)\.tsx?$|^endpoints\/[^/]+\/(pipeline|page)\.tsx?$/);
-    const exported = await Promise.all(modules.map((module) => import(module)));
+    const exported = await Promise.all(ENDPOINT_MODULES.map((module) => import(module)));
 
     const paths = exported.flatMap((module) =>
       Object.entries<ProviderRoute>(module).filter(([name]) => name.endsWith('Route')).map(([, route]) => route.path),

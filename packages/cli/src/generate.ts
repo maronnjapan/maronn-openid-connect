@@ -15,16 +15,19 @@
  *    features, and the custom scopes of scopes.ts. The manifest is written by
  *    the caller.
  * 4. Remove the owner blocks of the disabled features and their imports from
- *    the files that hold the blocks (pipeline.ts; in the Next.js layout a
- *    route.ts too). A value such a block defined that later code still reads
- *    becomes `const <name> = undefined;` (from the produces of its step: the
- *    step meta of the catalog), and a value nothing reads any more loses its
- *    binding. The endpoint.ts files lose the steps of the disabled features
- *    (and the steps a flow document leaves out) with the edges to and from
- *    them, and list the steps in the order of the flow document.
+ *    the pipelines (pipeline.ts). A value such a block defined that later code
+ *    still reads becomes `const <name> = undefined;` (from the produces of its
+ *    step: the step meta of the catalog), and a value nothing reads any more
+ *    loses its binding. The endpoint.ts files lose the steps of the disabled
+ *    features (and the steps a flow document leaves out) with the edges to and
+ *    from them, and list the steps in the order of the flow document.
  * 5. Move the relative imports to the output layout: with the .js extension,
- *    or without one in the Next.js layout. Express and Fastify also get Hono
- *    replaced with the WebRouter (web.ts).
+ *    or without one in the Next.js layout.
+ *
+ * What the provider does is the same code on every framework. The one file
+ * that knows the framework (hono.ts, express.ts, fastify.ts, nextjs.ts) comes
+ * with the root, or from extract.json `files`, which leaves the one of the
+ * other framework out (`omit`).
  *
  * core is part of the Hono source (oidc-provider/core/), so the Hono layout
  * generates it with the rest of the root (core/). The Next.js app re-exports
@@ -57,7 +60,6 @@ import {
   type ExtractionDefinition,
   type FrameworkDefinition,
 } from './extract/templates.js';
-import { toWebRouter } from './extract/web.js';
 
 export interface ExtractOptions {
   framework: string;
@@ -105,13 +107,9 @@ function ownerWithin(segments: readonly string[]): Owner {
   return { kind: 'base' };
 }
 
-/**
- * Whether a path under the extraction root holds the owner blocks of an
- * endpoint: its pipeline.ts, or in the Next.js layout its Route Handler too
- * (the blocks of an API endpoint sit in the route.ts beside its endpoint.ts).
- */
-function holdsBlocks(rootPath: string, layout: Layout): boolean {
-  return layout === 'nextjs' ? /(^|\/)(?:pipeline|route)\.ts$/.test(rootPath) : /(^|\/)pipeline\.ts$/.test(rootPath);
+/** Whether a path under the extraction root holds the owner blocks of an endpoint: its pipeline.ts. */
+function holdsBlocks(rootPath: string): boolean {
+  return /(^|\/)pipeline\.ts$/.test(rootPath);
 }
 
 /** Where the files the generator renders or moves sit in a layout. */
@@ -189,7 +187,7 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
     if (rootPath !== undefined && /(^|\/)endpoint\.ts$/.test(rootPath)) {
       content = endpointForOutput(content, rootPath, catalog, enabled, options.steps);
     }
-    if (rootPath !== undefined && holdsBlocks(rootPath, framework.layout)) {
+    if (rootPath !== undefined && holdsBlocks(rootPath)) {
       content = transformPipeline(content, rootPath, enabled, catalog, keptStepsOf(rootPath, catalog, options.steps));
     }
     if (rootPath !== undefined) {
@@ -222,7 +220,6 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
       }
       return outputSpecifier(outputPath, targetOutput, specifier, framework.layout);
     });
-    if (framework.router === 'web') content = toWebRouter(content, outputPath, 'web-router.ts');
     files.push({
       path: outputPath,
       content,
@@ -244,8 +241,7 @@ function keptStepsOf(
 
 /**
  * The pipeline.ts files a module imports, by path under the extraction root:
- * the page beside a pipeline, and in the Next.js layout the Route Handler
- * that calls its functions (login/submit/route.ts).
+ * those of a page that calls the functions of the pipeline beside it.
  */
 function importedPipelines(sourcePath: string, source: string, root: string, known: ReadonlySet<string>): string[] {
   const prefix = `${root}/`;
@@ -296,12 +292,12 @@ function selectFiles(
   dbKind: string,
 ): Map<string, string> {
   const placement = new Map<string, string>();
-  const overlaid = new Set(Object.keys(framework.files));
+  const left = new Set([...(framework.omit ?? []), ...Object.keys(framework.files)]);
   const db = layoutPaths(framework.layout).db;
   for (const sourcePath of sourceFiles.keys()) {
     if (!sourcePath.startsWith(`${framework.root}/`)) continue;
     const rootPath = sourcePath.slice(framework.root.length + 1);
-    if (overlaid.has(rootPath)) continue;
+    if (left.has(rootPath)) continue;
     const owner = ownerOf(rootPath, framework.layout);
     if (owner.kind === 'feature' && !enabled.has(owner.id)) continue;
     if (owner.kind === 'db') {
@@ -356,10 +352,9 @@ export function renderCustomScopes(source: string, scopes: readonly string[]): s
 }
 
 /**
- * A file of blocks (a pipeline.ts, or a route.ts of the Next.js layout)
- * without the owner blocks of the disabled features and, with a flow
- * document, without the steps it leaves out and in the order it lists (keep:
- * the step ids of the endpoint, in order). The values a removed block
+ * A file of blocks (a pipeline.ts) without the owner blocks of the disabled
+ * features and, with a flow document, without the steps it leaves out and in
+ * the order it lists (keep: the step ids of the endpoint, in order). The values a removed block
  * defined (its step's produces) that the code left still reads become
  * `const <name> = undefined;`, unless the endpoint has them before its first
  * step (initial) or a remaining step defines them. Then the bindings, the
@@ -766,10 +761,9 @@ function callsOf(source: string, name: string): BracketedList[] {
  * (a removed owner block was their only reader), with the argument each call
  * in the module passes for them. A value the handler declared only to pass
  * it (`const responseHeaders: ResponseHeaders = {};`) and that is then read
- * once more, as the last argument of sendResponse() (toResponse() in a Route
- * Handler), goes too. Only a
- * function whose body holds owner blocks is touched. Without this, a project
- * built with noUnusedParameters would reject the output.
+ * once more, as the last argument of toResponse(), goes too. Only a function
+ * whose body holds owner blocks is touched. Without this, a project built
+ * with noUnusedParameters would reject the output.
  */
 export function dropUnusedParameters(source: string): string {
   let result = source;
@@ -835,11 +829,10 @@ export function dropArguments(source: string, dropped: ReadonlyMap<string, reado
 /**
  * The module without a value a handler declared empty only to hand it on,
  * when one read of it is left and that read is the last argument of
- * sendResponse() or toResponse(): the declaration (`const name: Type = {};`)
- * and that argument go. Any other expression, or a name read elsewhere,
- * stays. Where the module as a whole does not fit (two Route Handlers, each
- * with a value of that name), each module-level function is looked at on its
- * own.
+ * toResponse(): the declaration (`const name: Type = {};`) and that argument
+ * go. Any other expression, or a name read elsewhere, stays. Where the module
+ * as a whole does not fit (two handlers, each with a value of that name),
+ * each module-level function is looked at on its own.
  */
 function withoutHandedOnValue(source: string, name: string): string {
   if (!/^[A-Za-z_$][\w$]*$/.test(name)) return source;
@@ -859,7 +852,7 @@ function withoutHandedOnValueIn(code: string, name: string): string {
   const declaration = new RegExp(`^[ \\t]*const ${name}(?:: [^=\\n]+)? = \\{\\};\\r?\\n`, 'm').exec(code);
   if (!declaration) return code;
   const reads = maskLiterals(code).match(new RegExp(`(?<![\\w$.])${name}(?![\\w$])`, 'g')) ?? [];
-  const handedOn = new RegExp(`((?:sendResponse|toResponse)\\([^\\n]*),\\s*${name}\\)`).exec(code);
+  const handedOn = new RegExp(`(toResponse\\([^\\n]*),\\s*${name}\\)`).exec(code);
   if (reads.length !== 2 || !handedOn) return code;
   const withoutArgument = code.slice(0, handedOn.index) + (handedOn[1] as string) + ')' + code.slice(handedOn.index + handedOn[0].length);
   return withoutArgument.replace(declaration[0], '');

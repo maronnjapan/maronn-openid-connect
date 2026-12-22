@@ -19,7 +19,7 @@ import {
 } from './registry.js';
 import type { GeneratedFile } from './generated-file.js';
 import { fileHashesOf } from './file-hashes.js';
-import { planUpdate, readRecordedHashes, type PlannedUpdate } from './update.js';
+import { leftoverFiles, planUpdate, readRecordedHashes, type PlannedUpdate } from './update.js';
 import { resolveCustomScopes } from './scopes.js';
 import { resolveDbKind, type DbKind } from './db.js';
 import { buildOpFlow } from './flow/build.js';
@@ -82,8 +82,8 @@ const EXTENSION_NOTES: Record<ExtensionFeatureName, string> = {
     'dpopNonceRequiredAtResourceServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1 for\n' +
     'Next.js), the UserInfo endpoint gives requests with the DPoP scheme a nonce of its own in\n' +
     'DPoP-Nonce and rejects a proof without a nonce it recently gave (401 use_dpop_nonce). Give\n' +
-    'every instance the same secret of at least 32 bytes (the dpopNonceSecret option of createApp() /\n' +
-    'applyOidc(); OIDC_DPOP_NONCE_SECRET for Next.js): without one, an instance accepts only its own\n' +
+    'every instance the same secret of at least 32 bytes (the dpopNonceSecret option of applyOidc();\n' +
+    'OIDC_DPOP_NONCE_SECRET for Next.js): without one, an instance accepts only its own\n' +
     'nonces, and a shorter one turns every response that would carry a nonce into a 500 without one.\n',
   mtls:
     'mtls: the reading of the client certificate and the binding of tokens to it are generated into\n' +
@@ -267,7 +267,7 @@ Extension features (disabled by default): ${extensionFeatures}
   endpoint gives requests with the DPoP scheme a nonce of its own in
   DPoP-Nonce and rejects a proof without a nonce it recently gave (401
   use_dpop_nonce). Give every instance the same secret of at least 32 bytes
-  (the dpopNonceSecret option of createApp() / applyOidc();
+  (the dpopNonceSecret option of applyOidc();
   OIDC_DPOP_NONCE_SECRET for Next.js): without one, an instance accepts only
   its own nonces, and a shorter one turns every response that would carry a
   nonce into a 500 without one. Web Crypto only, so it runs on edge runtimes
@@ -317,8 +317,7 @@ Flow documents (graph / --flow): \`maronn-oidc graph --format json\` describes t
   them right. Screen endpoints (login, login-google, consent, device, ciba,
   logout, check-session) have a fixed sequence of steps. The generated code
   follows a rearranged step order for every framework: the blocks of a
-  pipeline.ts (hono, express, fastify) or of a Route Handler (nextjs) are
-  left out and put in the order of the document.
+  pipeline.ts are left out and put in the order of the document.
 
 Database (--db sql | --db kv): the provider keeps its clients, users,
   authorization transactions, codes, tokens, sessions and consent in your
@@ -896,7 +895,7 @@ function writeFileOf(outputDir: string, file: GeneratedFile): void {
   writeFileSync(fullPath, file.content, 'utf-8');
 }
 
-function printUpdatePlan(outputDir: string, update: readonly PlannedUpdate[]): void {
+function printUpdatePlan(outputDir: string, update: readonly PlannedUpdate[], leftovers: readonly string[]): void {
   console.log(`Dry run: nothing was written. Planned update of ${outputDir}:`);
   for (const { file, action } of update) {
     if (action === 'create') console.log(`  Would create: ${file.path}`);
@@ -904,18 +903,26 @@ function printUpdatePlan(outputDir: string, update: readonly PlannedUpdate[]): v
     else if (action === 'keep-yours') console.log(`  Would keep: ${file.path} ${USER_OWNED_NOTE}`);
     else if (action === 'keep-changed') console.log(`  Would keep: ${file.path} ${CHANGED_NOTE}`);
   }
+  for (const path of leftovers) console.log(`  Would leave: ${path} (no longer generated; delete it yourself)`);
   const upToDate = update.filter((entry) => entry.action === 'unchanged').length;
   console.log(`  ${upToDate} file(s) already up to date`);
 }
 
 /**
  * Write what --update decided: create the new files and overwrite the ones
- * the user has not changed, then list the ones they changed, which are kept.
+ * the user has not changed, then list the ones they changed, which are kept,
+ * and the ones this version no longer generates (leftovers), which are not
+ * deleted.
  * The manifest is rewritten as on every generation: its hashes are of what
  * this version generates, also for the kept files, so a later --update keeps
  * them until they match.
  */
-function writeUpdate(outputDir: string, update: readonly PlannedUpdate[], manifest: GeneratedFile): void {
+function writeUpdate(
+  outputDir: string,
+  update: readonly PlannedUpdate[],
+  leftovers: readonly string[],
+  manifest: GeneratedFile,
+): void {
   for (const { file, action } of update) {
     if (action === 'create' || action === 'overwrite') {
       writeFileOf(outputDir, file);
@@ -933,6 +940,11 @@ function writeUpdate(outputDir: string, update: readonly PlannedUpdate[], manife
     `\nDone! Updated ${outputDir}: ${count('create')} created, ${count('overwrite')} updated, ` +
       `${count('unchanged')} already up to date`,
   );
+  if (leftovers.length > 0) {
+    console.log(`\n${leftovers.length} file(s) this version no longer generates are still there:`);
+    for (const path of leftovers) console.log(`  ${path}`);
+    console.log('Move the changes you made in them to the new files, then delete them: they may no longer compile.');
+  }
   const changed = update.filter((entry) => entry.action === 'keep-changed');
   if (changed.length === 0) return;
   console.log(`\n${changed.length} file(s) you changed were not overwritten:`);
@@ -973,12 +985,13 @@ function isAlreadyPatched(content: string): boolean {
  * the OP unmounted or write `applyOidc(app);` without its import, which breaks
  * the user's entry file. Both cases are reported to the caller instead.
  */
-function patchEntryFile(entryFilePath: string, outputDir: string): PatchEntryFileResult {
+function patchEntryFile(entryFilePath: string, outputDir: string, framework: string): PatchEntryFileResult {
   const entryDir = dirname(resolve(entryFilePath));
   const resolvedOutput = resolve(outputDir);
   const relPath = relative(entryDir, resolvedOutput);
   const importPath = relPath.startsWith('.') ? relPath : `./${relPath}`;
-  const applyImportPath = `${importPath}/apply.js`;
+  // The one file of the output that knows the framework: hono.ts, express.ts or fastify.ts.
+  const applyImportPath = `${importPath}/${framework}.js`;
 
   const content = readFileSync(entryFilePath, 'utf-8');
   const hasImportPlaceholder = content.includes(IMPORT_PLACEHOLDER);
@@ -1101,13 +1114,13 @@ export function run(args: string[]): void {
     if (parsed.fapi2) configureFapi2(result.files, features);
     const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow, parsed.fapi2, result.files);
     const plannedFiles = [...result.files, manifestFile];
-    const update = parsed.update
-      ? planUpdate(outputDir, result.files, readRecordedHashes(join(outputDir, MANIFEST_FILENAME)))
-      : undefined;
+    const recorded = parsed.update ? readRecordedHashes(join(outputDir, MANIFEST_FILENAME)) : {};
+    const update = parsed.update ? planUpdate(outputDir, result.files, recorded) : undefined;
+    const leftovers = leftoverFiles(outputDir, result.files, recorded);
 
     if (parsed.dryRun) {
       if (update === undefined) printDryRunPlan(outputDir, plannedFiles);
-      else printUpdatePlan(outputDir, update);
+      else printUpdatePlan(outputDir, update, leftovers);
       return;
     }
 
@@ -1162,7 +1175,7 @@ export function run(args: string[]): void {
       writeGeneratedFiles(outputDir, plannedFiles);
       console.log(`\nDone! Generated ${plannedFiles.length - keptCount} files in ${outputDir}`);
     } else {
-      writeUpdate(outputDir, update, manifestFile);
+      writeUpdate(outputDir, update, leftovers, manifestFile);
     }
     if (result.framework !== 'nextjs') {
       printHonoJsxNotes();
@@ -1170,7 +1183,7 @@ export function run(args: string[]): void {
 
     if (parsed.command === 'setup') {
       console.log(`\nPatching entry file...`);
-      const patchResult = patchEntryFile(parsed.entryFile, outputDir);
+      const patchResult = patchEntryFile(parsed.entryFile, outputDir, parsed.framework);
       if (patchResult.status === 'missing-placeholders') {
         printMissingPlaceholderError(
           parsed.entryFile,

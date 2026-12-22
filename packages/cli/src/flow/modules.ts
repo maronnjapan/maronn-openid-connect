@@ -5,7 +5,7 @@
  * Hono, Express and Fastify are extracted from apps/hono, Next.js from
  * apps/nextjs. In both, a step is its own file under steps/, and an endpoint
  * is the file that holds its blocks beside its endpoint.ts: its pipeline.ts,
- * its Route Handler (Next.js), or the page that runs its steps, for a screen.
+ * or the page that runs its steps, for a screen.
  */
 import { posix } from 'node:path';
 import type { SourceCatalog } from '../extract/meta.js';
@@ -14,7 +14,7 @@ import { providerCatalog } from './build.js';
 import type { OpFlow } from './types.js';
 
 /** The files an endpoint directory can hold its blocks or handlers in, the first one there is. */
-const ENDPOINT_MODULES = ['pipeline.ts', 'route.ts', 'page.tsx', 'page.ts'];
+const ENDPOINT_MODULES = ['pipeline.ts', 'page.tsx', 'page.ts'];
 
 /**
  * Return a copy of the flow whose endpoints and steps name the generated

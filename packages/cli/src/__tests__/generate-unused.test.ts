@@ -139,12 +139,12 @@ describe('transformPipeline', () => {
 // A parameter of the block function that only a removed owner block read goes, with what the handler passed for it.
 describe('dropUnusedParameters', () => {
   const pipeline = [
-    "import { dependenciesOf, sendResponse, type EndpointResponse, type ResponseHeaders } from '../handler.js';",
+    "import { toResponse, type EndpointHandler, type EndpointResponse, type ResponseHeaders } from '../handler.js';",
     "import { tokenRequestOf } from './request.js';",
     '',
-    "tokenApp.post('/', async (c) => {",
+    'async function answerToken({ request, deps }: EndpointInput): Promise<Response> {',
     '  const responseHeaders: ResponseHeaders = {};',
-    '  return sendResponse(c, await token(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);',
+    '  return toResponse(await token(deps, request, responseHeaders), responseHeaders);',
     '});',
     '',
     'async function token(',
@@ -163,11 +163,11 @@ describe('dropUnusedParameters', () => {
   it('should drop a parameter nothing reads, the argument passed for it and the value the handler only handed on', () => {
     expect(dropUnusedParameters(pipeline)).toBe(
       [
-        "import { dependenciesOf, sendResponse, type EndpointResponse, type ResponseHeaders } from '../handler.js';",
+        "import { toResponse, type EndpointHandler, type EndpointResponse, type ResponseHeaders } from '../handler.js';",
         "import { tokenRequestOf } from './request.js';",
         '',
-        "tokenApp.post('/', async (c) => {",
-        '  return sendResponse(c, await token(dependenciesOf(c), c.req.raw));',
+        'async function answerToken({ request, deps }: EndpointInput): Promise<Response> {',
+        '  return toResponse(await token(deps, request));',
         '});',
         '',
         'async function token(',
@@ -192,22 +192,22 @@ describe('dropUnusedParameters', () => {
 
   it('should keep the value of the handler when something else still reads it', () => {
     const source = pipeline.replace(
-      '  return sendResponse(c, await token(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);',
-      "  responseHeaders['X-Trace'] = '1';\n  return sendResponse(c, await token(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);",
+      '  return toResponse(await token(deps, request, responseHeaders), responseHeaders);',
+      "  responseHeaders['X-Trace'] = '1';\n  return toResponse(await token(deps, request, responseHeaders), responseHeaders);",
     );
 
     expect(dropUnusedParameters(source)).toContain(
       [
         '  const responseHeaders: ResponseHeaders = {};',
         "  responseHeaders['X-Trace'] = '1';",
-        '  return sendResponse(c, await token(dependenciesOf(c), c.req.raw), responseHeaders);',
+        '  return toResponse(await token(deps, request), responseHeaders);',
       ].join('\n'),
     );
   });
 
   it('should drop a parameter written on the line of the function and the argument of a call on one line', () => {
     const source = [
-      "registerApp.post('/', async (c) => sendResponse(c, await register(dependenciesOf(c), c.req.raw, edgeOf(c))));",
+      "const answerRegistration = async ({ request, deps, edge }) => toResponse(await register(deps, request, edge));",
       '',
       'async function register(deps: ProviderDependencies, request: Request, edge: ProviderEdge): Promise<EndpointResponse> {',
       '  // [parse-request] Parse the request',
@@ -218,7 +218,7 @@ describe('dropUnusedParameters', () => {
 
     expect(dropUnusedParameters(source)).toBe(
       [
-        "registerApp.post('/', async (c) => sendResponse(c, await register(dependenciesOf(c), c.req.raw)));",
+        "const answerRegistration = async ({ request, deps, edge }) => toResponse(await register(deps, request));",
         '',
         'async function register(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {',
         '  // [parse-request] Parse the request',

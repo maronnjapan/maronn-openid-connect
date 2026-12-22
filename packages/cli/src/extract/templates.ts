@@ -30,8 +30,8 @@ export interface FrameworkDefinition {
   /** The directory under the source that becomes the output directory. */
   root: string;
   layout: 'hono' | 'nextjs';
-  /** 'web': Hono is replaced with the WebRouter of web-router.ts (Express, Fastify). */
-  router?: 'web';
+  /** Files of the root the output leaves out: the file of another framework (hono.ts for Express and Fastify). */
+  omit?: string[];
   /** Files placed over the root: output path → path under the source. */
   files: Record<string, string>;
   /**

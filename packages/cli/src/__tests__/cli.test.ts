@@ -427,6 +427,21 @@ describe('run', () => {
     vi.restoreAllMocks();
   });
 
+  // Each output has one file that knows its framework, and that file is the one the entry file imports.
+  it.each(['hono', 'express', 'fastify'])('should import applyOidc from the file of the framework when setup patches an entry file for %s', (framework) => {
+    const outputDir = join(testDir, 'oidc-provider');
+    const entryFile = join(testDir, 'index.ts');
+    writeFileSync(entryFile, '// <!-- OIDC_IMPORT_PLACEHOLDER -->\nconst app = create();\n// <!-- OIDC_SETUP_PLACEHOLDER -->\n');
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    run(['setup', framework, '-o', outputDir, '-e', entryFile]);
+    vi.restoreAllMocks();
+
+    expect(readFileSync(entryFile, 'utf-8')).toBe(
+      `import { applyOidc } from './oidc-provider/${framework}.js';\nconst app = create();\napplyOidc(app);\n`,
+    );
+    expect(existsSync(join(outputDir, `${framework}.ts`))).toBe(true);
+  });
+
   it('should report already patched and leave the file unchanged on a second setup run', () => {
     const outputDir = join(testDir, 'oidc-provider');
     const srcDir = join(testDir, 'src');
@@ -699,6 +714,29 @@ describe('run', () => {
       expect(output).toContain('Would create: features/dpop/proof.ts');
     });
 
+    // A file a version renamed (apply.ts → hono.ts) imports what is gone, so it can stop the project from compiling.
+    it('should list the files it no longer generates, and leave them in place', () => {
+      const output = generateHono(dir, '--update', '--disable', 'introspection');
+      const leftovers = filesOf(dir).filter((path) => path.startsWith('features/introspection/'));
+      expect(leftovers).not.toEqual([]);
+      expect(output).toContain(
+        `${leftovers.length} file(s) this version no longer generates are still there:\n${leftovers.map((path) => `  ${path}`).join('\n')}\n`,
+      );
+      // The manifest records only what this version generates, so they are listed once.
+      expect(generateHono(dir, '--update', '--disable', 'introspection')).not.toContain('no longer generates');
+    });
+
+    it('should not list a file it no longer generates that the user has deleted', () => {
+      rmSync(join(dir, 'features', 'introspection'), { recursive: true });
+      expect(generateHono(dir, '--update', '--disable', 'introspection')).not.toContain('no longer generates');
+    });
+
+    it('should print the files --update would leave in place with --dry-run', () => {
+      expect(generateHono(dir, '--update', '--dry-run', '--disable', 'introspection')).toContain(
+        'Would leave: features/introspection/feature.ts (no longer generated; delete it yourself)',
+      );
+    });
+
     it('should refuse --update with --force and write nothing', () => {
       const fresh = join(testDir, 'fresh');
       const output = generateHono(fresh, '--update', '--force');
@@ -870,9 +908,9 @@ describe('run', () => {
         ),
       ).toEqual([]);
       expect(list).toContain("import { mtls } from './mtls/feature';\n");
-      const tokenRoute = readFileSync(join(outputDir, 'token', 'route.ts'), 'utf-8');
-      expect(tokenRoute).toContain('const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);');
-      expect(tokenRoute).toContain('await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);');
+      const tokenPipeline = readFileSync(join(providerDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
+      expect(tokenPipeline).toContain('const certificateTokenBinding = await bindClientCertificate(mtlsRequestOf(request), tokenClient);');
+      expect(tokenPipeline).toContain('await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);');
     });
 
     // Without the features that bind tokens their blocks leave no binding, and the tokens are Bearer tokens.
@@ -923,12 +961,12 @@ describe('run', () => {
       expect(pipelines.backchannelAuthentication).toContain('const mutualTls = await authenticateMtlsCibaClient(deps, mtlsRequestOf(request), params);');
     });
 
-    it('should authenticate the client by its certificate before client authentication in the token route for Next.js', () => {
+    it('should authenticate the client by its certificate before client authentication in the token pipeline for Next.js', () => {
       const outputDir = generatedInto(['nextjs', '--enable', 'mtls']);
-      const tokenRoute = readFileSync(join(outputDir, 'token', 'route.ts'), 'utf-8');
+      const tokenPipeline = readFileSync(join(outputDir, '_oidc-provider', 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
 
-      expect(tokenRoute).toContain('const mutualTls = await authenticateMtlsTokenClient(deps, mtlsRequestOf(request), params);');
-      expect(tokenRoute).toContain('await authenticateTokenClient(deps, params, authorization, mutualTls);');
+      expect(tokenPipeline).toContain('const mutualTls = await authenticateMtlsTokenClient(deps, mtlsRequestOf(request), params);');
+      expect(tokenPipeline).toContain('await authenticateTokenClient(deps, params, authorization, mutualTls);');
     });
 
     // Without mtls no certificate authenticates a client: client authentication gets no result of mutual TLS.
@@ -1044,7 +1082,7 @@ describe('run', () => {
       const outputDir = generatedInto(['nextjs', '--enable', 'rp-initiated-logout,session-management']);
 
       expect(
-        ['session/check/route.ts', 'session/check/endpoint.ts', 'session/check/origin/route.ts'].filter(
+        ['session/check/route.ts', 'session/check/origin/route.ts'].filter(
           (file) => !existsSync(join(outputDir, '(session-management)', file)),
         ),
       ).toEqual([]);
@@ -1147,7 +1185,7 @@ describe('run', () => {
     // secret that is too short get no nonce.
     it('should tell how to make the token, PAR and UserInfo endpoints require DPoP nonces, which responses carry none, and where the secret of the nonces comes from, when dpop is enabled', () => {
       expect(guidanceOf(['hono', '--enable', 'dpop']).replace(/\s+/g, ' ')).toContain(
-        'With dpopNonceRequiredAtAuthorizationServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1 for Next.js), the token and PAR endpoints put a nonce in DPoP-Nonce on their responses, after parsing, to a request whose DPoP header is one non-empty value without whitespace, and reject a proof without a nonce they recently gave (use_dpop_nonce). With dpopNonceRequiredAtResourceServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1 for Next.js), the UserInfo endpoint gives requests with the DPoP scheme a nonce of its own in DPoP-Nonce and rejects a proof without a nonce it recently gave (401 use_dpop_nonce). Give every instance the same secret of at least 32 bytes (the dpopNonceSecret option of createApp() / applyOidc(); OIDC_DPOP_NONCE_SECRET for Next.js): without one, an instance accepts only its own nonces, and a shorter one turns every response that would carry a nonce into a 500 without one.',
+        'With dpopNonceRequiredAtAuthorizationServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1 for Next.js), the token and PAR endpoints put a nonce in DPoP-Nonce on their responses, after parsing, to a request whose DPoP header is one non-empty value without whitespace, and reject a proof without a nonce they recently gave (use_dpop_nonce). With dpopNonceRequiredAtResourceServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1 for Next.js), the UserInfo endpoint gives requests with the DPoP scheme a nonce of its own in DPoP-Nonce and rejects a proof without a nonce it recently gave (401 use_dpop_nonce). Give every instance the same secret of at least 32 bytes (the dpopNonceSecret option of applyOidc(); OIDC_DPOP_NONCE_SECRET for Next.js): without one, an instance accepts only its own nonces, and a shorter one turns every response that would carry a nonce into a 500 without one.',
       );
     });
 
@@ -1234,7 +1272,7 @@ describe('run', () => {
     // none, and the secret every instance shares.
     it('should say that dpopNonceRequiredAtAuthorizationServer and dpopNonceRequiredAtResourceServer make the token, PAR and UserInfo endpoints require DPoP nonces, which responses carry none, made with a secret every instance shares', () => {
       expect(helpText().replace(/\s+/g, ' ')).toContain(
-        'With dpopNonceRequiredAtAuthorizationServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1 for Next.js), the token and PAR endpoints put a nonce in DPoP-Nonce on their responses, after parsing, to a request whose DPoP header is one non-empty value without whitespace, and reject a proof without a nonce they recently gave (use_dpop_nonce). With dpopNonceRequiredAtResourceServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1 for Next.js), the UserInfo endpoint gives requests with the DPoP scheme a nonce of its own in DPoP-Nonce and rejects a proof without a nonce it recently gave (401 use_dpop_nonce). Give every instance the same secret of at least 32 bytes (the dpopNonceSecret option of createApp() / applyOidc(); OIDC_DPOP_NONCE_SECRET for Next.js): without one, an instance accepts only its own nonces, and a shorter one turns every response that would carry a nonce into a 500 without one.',
+        'With dpopNonceRequiredAtAuthorizationServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1 for Next.js), the token and PAR endpoints put a nonce in DPoP-Nonce on their responses, after parsing, to a request whose DPoP header is one non-empty value without whitespace, and reject a proof without a nonce they recently gave (use_dpop_nonce). With dpopNonceRequiredAtResourceServer: true (OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1 for Next.js), the UserInfo endpoint gives requests with the DPoP scheme a nonce of its own in DPoP-Nonce and rejects a proof without a nonce it recently gave (401 use_dpop_nonce). Give every instance the same secret of at least 32 bytes (the dpopNonceSecret option of applyOidc(); OIDC_DPOP_NONCE_SECRET for Next.js): without one, an instance accepts only its own nonces, and a shorter one turns every response that would carry a nonce into a 500 without one.',
       );
     });
 
@@ -1380,7 +1418,7 @@ describe('run', () => {
       expect(token?.steps[0]?.module).toBe('endpoints/token/steps/parse-request.ts');
     });
 
-    it('should name the App Router module of an endpoint and the file of a step for nextjs', () => {
+    it('should name the pipeline of an endpoint and the file of a step under _oidc-provider/ for nextjs', () => {
       const stdout = captureStdout();
       run(['graph', 'nextjs', '--format', 'json']);
       const document = JSON.parse(stdout.output()) as {
@@ -1388,12 +1426,12 @@ describe('run', () => {
       };
       stdout.restore();
       const discovery = document.endpoints.find((e) => e.id === 'discovery');
-      expect(discovery?.module).toBe('.well-known/openid-configuration/route.ts');
+      expect(discovery?.module).toBe('_oidc-provider/endpoints/discovery/pipeline.ts');
       expect(discovery?.steps[0]?.module).toBe('_oidc-provider/endpoints/discovery/steps/collect-signing-algorithms.ts');
       expect(discovery?.steps[0]?.functionId).toBe(
         'nextjs:app/_oidc-provider/endpoints/discovery/steps/collect-signing-algorithms.ts#collectAdvertisedSigningKeys',
       );
-      expect(document.endpoints.find((e) => e.id === 'login')?.module).toBe('login/pipeline.ts');
+      expect(document.endpoints.find((e) => e.id === 'login')?.module).toBe('_oidc-provider/endpoints/login/pipeline.ts');
     });
 
     it('should draw the steps of one endpoint with --detail steps --endpoint', () => {
@@ -1588,7 +1626,7 @@ describe('run', () => {
       vi.restoreAllMocks();
     });
 
-    it('should leave a step the document left out of the Route Handler of the Next.js output', () => {
+    it('should leave a step the document left out of the pipeline of the Next.js output', () => {
       const file = writeFlowDocument('op.flow.json', (document) => {
         const authorize = document.endpoints.find((e: { id: string }) => e.id === 'authorize');
         authorize.steps = authorize.steps.filter((s: { id: string }) => s.id !== 'verify-id-token-hint');
@@ -1596,11 +1634,12 @@ describe('run', () => {
       const outputDir = join(testDir, 'app');
       vi.spyOn(console, 'log').mockImplementation(() => {});
       run(['generate', 'nextjs', '-o', outputDir, '--flow', file]);
-      const route = readFileSync(join(outputDir, 'authorize', 'route.ts'), 'utf-8');
-      expect(route).toContain('// [parse-request]');
-      expect(route).not.toContain('// [verify-id-token-hint]');
-      expect(readFileSync(join(outputDir, 'authorize', 'endpoint.ts'), 'utf-8')).not.toContain("'verify-id-token-hint'");
-      expect(existsSync(join(outputDir, '_oidc-provider', 'endpoints', 'authorize', 'steps', 'verify-id-token-hint.ts'))).toBe(false);
+      const authorizeDir = join(outputDir, '_oidc-provider', 'endpoints', 'authorize');
+      const pipeline = readFileSync(join(authorizeDir, 'pipeline.ts'), 'utf-8');
+      expect(pipeline).toContain('// [parse-request]');
+      expect(pipeline).not.toContain('// [verify-id-token-hint]');
+      expect(readFileSync(join(authorizeDir, 'endpoint.ts'), 'utf-8')).not.toContain("'verify-id-token-hint'");
+      expect(existsSync(join(authorizeDir, 'steps', 'verify-id-token-hint.ts'))).toBe(false);
       vi.restoreAllMocks();
     });
 

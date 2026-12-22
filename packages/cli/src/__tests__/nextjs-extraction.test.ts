@@ -4,10 +4,10 @@ import { extractProvider } from '../generate.js';
 import type { ExtractionDefinition } from '../extract/templates.js';
 
 /**
- * A tiny app in the layout of apps/nextjs: a token route whose blocks call
- * the steps under _oidc-provider/ (one of them a step of the refresh-token
- * feature), a login pipeline with the page and the Route Handler that call
- * it, a route group of the par feature, the feature list and two db kinds.
+ * A tiny app in the layout of apps/nextjs: a token pipeline whose blocks call
+ * its steps (one of them a step of the refresh-token feature) and the Route
+ * Handler that names it, a login pipeline with the page module that calls it,
+ * a route group of the par feature, the feature list and two db kinds.
  */
 const DEFINITION: ExtractionDefinition = {
   sources: { app: { directory: 'unused', include: ['app'], exclude: [] } },
@@ -17,11 +17,21 @@ const DEFINITION: ExtractionDefinition = {
 };
 
 const ROUTE = [
-  "import { validateRefreshTokenGrant } from '../_oidc-provider/features/refresh-token/steps/validate-refresh-token-grant';",
-  "import { parseRequest } from '../_oidc-provider/endpoints/token/steps/parse-request';",
-  "import { toResponse } from '../_oidc-provider/http';",
+  "import { tokenRoute } from '../_oidc-provider/endpoints/token/pipeline';",
+  "import { routeHandlers } from '../_oidc-provider/nextjs';",
   '',
-  'export async function POST(request: Request): Promise<Response> {',
+  'export const { POST } = routeHandlers(tokenRoute);',
+  '',
+].join('\n');
+
+const PIPELINE = [
+  "import { validateRefreshTokenGrant } from '../../features/refresh-token/steps/validate-refresh-token-grant';",
+  "import { toResponse } from '../handler';",
+  "import { parseRequest } from './steps/parse-request';",
+  '',
+  "export const tokenRoute = { path: '/token', handlers: { POST: answerToken } };",
+  '',
+  'async function answerToken(request: Request): Promise<Response> {',
   '  const responseHeaders: Record<string, string> = {};',
   '  const response = await token(request, responseHeaders);',
   '  return toResponse(response, responseHeaders);',
@@ -41,7 +51,7 @@ const ROUTE = [
 ].join('\n');
 
 const ENDPOINT = [
-  "import { defineEndpoint } from '../_oidc-provider/endpoints/step';",
+  "import { defineEndpoint } from '../step';",
   '',
   'export const endpoint = defineEndpoint({',
   "  id: 'token',",
@@ -86,8 +96,8 @@ function stepSource(meta: { id: string; endpoint?: string; feature?: string; fun
 }
 
 const LOGIN_PIPELINE = [
-  "import { rememberDevice } from '../_oidc-provider/features/refresh-token/steps/remember-device';",
-  "import { authenticateUser } from '../_oidc-provider/endpoints/login/steps/authenticate-user';",
+  "import { rememberDevice } from '../../features/refresh-token/steps/remember-device';",
+  "import { authenticateUser } from './steps/authenticate-user';",
   '',
   'export async function submitLogin(form: string, device: string): Promise<string> {',
   '  // [authenticate-user] Check the credentials',
@@ -106,10 +116,10 @@ const LOGIN_ENDPOINT = ENDPOINT.replace("id: 'token'", "id: 'login'")
   .replace("path: '/token'", "path: '/login'")
   .replace("    'parse-request',\n    'validate-refresh-token-grant',\n", "    'authenticate-user',\n    'remember-device',\n");
 
-const LOGIN_SUBMIT_ROUTE = [
-  "import { submitLogin } from '../pipeline';",
+const LOGIN_PAGE = [
+  "import { submitLogin } from './pipeline';",
   '',
-  'export async function POST(request: Request): Promise<Response> {',
+  'export async function answerLogin(request: Request): Promise<Response> {',
   "  return new Response(await submitLogin(await request.text(), request.headers.get('user-agent') ?? ''));",
   '}',
   '',
@@ -129,15 +139,17 @@ const FEATURES = [
 
 const SOURCE = new Map<string, string>([
   ['app/token/route.ts', ROUTE],
-  ['app/token/endpoint.ts', ENDPOINT],
-  ['app/login/pipeline.ts', LOGIN_PIPELINE],
-  ['app/login/endpoint.ts', LOGIN_ENDPOINT],
-  ['app/login/submit/route.ts', LOGIN_SUBMIT_ROUTE],
+  ['app/_oidc-provider/endpoints/token/pipeline.ts', PIPELINE],
+  ['app/_oidc-provider/endpoints/token/endpoint.ts', ENDPOINT],
+  ['app/_oidc-provider/endpoints/login/pipeline.ts', LOGIN_PIPELINE],
+  ['app/_oidc-provider/endpoints/login/endpoint.ts', LOGIN_ENDPOINT],
+  ['app/_oidc-provider/endpoints/login/page.ts', LOGIN_PAGE],
   ['app/(par)/par/route.ts', 'export function POST(): Response { return new Response(); }\n'],
   ['app/_oidc-provider/endpoints/step.ts', 'export function step<M>(meta: M): M { return meta; }\nexport function defineEndpoint<E>(endpoint: E): E { return endpoint; }\n'],
   ['app/_oidc-provider/endpoints/token/steps/parse-request.ts', stepSource({ id: 'parse-request', function: 'parseRequest', produces: ['params'] })],
   ['app/_oidc-provider/endpoints/login/steps/authenticate-user.ts', stepSource({ id: 'authenticate-user', endpoint: 'login', function: 'authenticateUser', produces: ['user'] })],
-  ['app/_oidc-provider/http.ts', 'export function toResponse(value: string, headers: Record<string, string> = {}): Response { return new Response(value, { headers }); }\n'],
+  ['app/_oidc-provider/nextjs.ts', 'export function routeHandlers<H>(route: { handlers: H }): H { return route.handlers; }\n'],
+  ['app/_oidc-provider/endpoints/handler.ts', 'export function toResponse(value: string, headers: Record<string, string> = {}): Response { return new Response(value, { headers }); }\n'],
   ['app/_oidc-provider/features/feature.ts', 'export interface Feature { id: string }\n'],
   ['app/_oidc-provider/features/enabled.ts', FEATURES],
   ['app/_oidc-provider/features/refresh-token/feature.ts', "export const refreshToken = { id: 'refresh-token' };\n"],
@@ -205,17 +217,22 @@ describe('extractProvider for Next.js', () => {
     );
   });
 
-  it('should keep the owner block of an enabled feature in a route.ts', () => {
-    expect(generateDemo({ refreshToken: true, par: true, db: 'kv' }).get('token/route.ts')?.content).toBe(ROUTE);
+  it('should keep the owner block of an enabled feature in a pipeline.ts, and the Route Handler that names it as it is', () => {
+    const generated = generateDemo({ refreshToken: true, par: true, db: 'kv' });
+
+    expect(generated.get('_oidc-provider/endpoints/token/pipeline.ts')?.content).toBe(PIPELINE);
+    expect(generated.get('token/route.ts')?.content).toBe(ROUTE);
   });
 
   it('should remove the owner block of a disabled feature, leave the value a later block reads undefined and drop what only that block read', () => {
-    expect(generateDemo({ refreshToken: false, par: true, db: 'kv' }).get('token/route.ts')?.content).toBe(
+    expect(generateDemo({ refreshToken: false, par: true, db: 'kv' }).get('_oidc-provider/endpoints/token/pipeline.ts')?.content).toBe(
       [
-        "import { parseRequest } from '../_oidc-provider/endpoints/token/steps/parse-request';",
-        "import { toResponse } from '../_oidc-provider/http';",
+        "import { toResponse } from '../handler';",
+        "import { parseRequest } from './steps/parse-request';",
         '',
-        'export async function POST(request: Request): Promise<Response> {',
+        "export const tokenRoute = { path: '/token', handlers: { POST: answerToken } };",
+        '',
+        'async function answerToken(request: Request): Promise<Response> {',
         '  const response = await token(request);',
         '  return toResponse(response);',
         '}',
@@ -234,12 +251,12 @@ describe('extractProvider for Next.js', () => {
     );
   });
 
-  it('should remove the owner block of a disabled feature from a pipeline.ts and the argument its Route Handler passed for it', () => {
+  it('should remove the owner block of a disabled feature from a pipeline.ts and the argument its page passed for it', () => {
     const generated = generateDemo({ refreshToken: false, par: true, db: 'kv' });
 
-    expect(generated.get('login/pipeline.ts')?.content).toBe(
+    expect(generated.get('_oidc-provider/endpoints/login/pipeline.ts')?.content).toBe(
       [
-        "import { authenticateUser } from '../_oidc-provider/endpoints/login/steps/authenticate-user';",
+        "import { authenticateUser } from './steps/authenticate-user';",
         '',
         'export async function submitLogin(form: string): Promise<string> {',
         '  // [authenticate-user] Check the credentials',
@@ -251,13 +268,13 @@ describe('extractProvider for Next.js', () => {
         '',
       ].join('\n'),
     );
-    expect(generated.get('login/submit/route.ts')?.content).toBe(
-      LOGIN_SUBMIT_ROUTE.replace(", request.headers.get('user-agent') ?? ''", ''),
+    expect(generated.get('_oidc-provider/endpoints/login/page.ts')?.content).toBe(
+      LOGIN_PAGE.replace(", request.headers.get('user-agent') ?? ''", ''),
     );
   });
 
   it('should leave the steps of a disabled feature out of endpoint.ts', () => {
-    expect(generateDemo({ refreshToken: false, par: true, db: 'kv' }).get('token/endpoint.ts')?.content).toBe(
+    expect(generateDemo({ refreshToken: false, par: true, db: 'kv' }).get('_oidc-provider/endpoints/token/endpoint.ts')?.content).toBe(
       ENDPOINT.replace("    'validate-refresh-token-grant',\n", ''),
     );
   });

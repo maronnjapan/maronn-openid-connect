@@ -63,3 +63,22 @@ export function planUpdate(
     return { file, action: 'keep-changed' };
   });
 }
+
+/**
+ * The files the last generation wrote (recorded in the manifest) that this
+ * one no longer does and that are still in the output: a file this version
+ * renamed or moved, or a file of a feature that is now disabled. Sorted.
+ *
+ * --update never deletes a file, but an old file left beside the new ones can
+ * fail to compile, so it lists them.
+ */
+export function leftoverFiles(
+  outputDir: string,
+  files: readonly GeneratedFile[],
+  recorded: Readonly<Record<string, string>>,
+): string[] {
+  const generated = new Set(files.map((file) => file.path));
+  return Object.keys(recorded)
+    .filter((path) => !generated.has(path) && existsSync(join(outputDir, path)))
+    .sort();
+}

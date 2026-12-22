@@ -29,7 +29,7 @@ Hono の `Context` の代わりに `ProviderRequest` を受け取る。
 ## corsHeaders、corsPolicyOf、resolveCorsOrigin、answer、handlerFor、serveRoute、signingKeysUnavailable <!-- hono:oidc-provider/cors.ts#corsHeaders hono:oidc-provider/cors.ts#corsPolicyOf hono:oidc-provider/cors.ts#resolveCorsOrigin hono:oidc-provider/endpoints/serve.ts#answer hono:oidc-provider/endpoints/serve.ts#handlerFor hono:oidc-provider/endpoints/serve.ts#serveRoute hono:oidc-provider/endpoints/serve.ts#signingKeysUnavailable nextjs:app/_oidc-provider/cors.ts#corsHeaders nextjs:app/_oidc-provider/cors.ts#corsPolicyOf nextjs:app/_oidc-provider/cors.ts#resolveCorsOrigin nextjs:app/_oidc-provider/endpoints/serve.ts#answer nextjs:app/_oidc-provider/endpoints/serve.ts#handlerFor nextjs:app/_oidc-provider/endpoints/serve.ts#serveRoute nextjs:app/_oidc-provider/endpoints/serve.ts#signingKeysUnavailable -->
 
 CORS、405、署名鍵を使えないときの 503 を、フレームワークのミドルウェアではなく OP が返す。
-以前は、Hono では `hono/cors` に似たミドルウェアと `app.all()` が、Next.js では `route.ts` がそれぞれ `http.ts` の関数で返していた。
+以前は、Hono では `cors.ts` のミドルウェアと `app.all()` が、Next.js では `route.ts` がそれぞれ `http.ts` の関数で返していた。
 二つのツリーに同じ内容で置いたので、フレームワークを替えても応答は変わらない。
 ハンドラーと `inputOf()` が投げたエラーは捕まえない。エラーの記録と応答は、アプリのエラーハンドラーに任せる。
 

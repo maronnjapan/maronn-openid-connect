@@ -1,11 +1,11 @@
 /**
- * What the provider keeps at the edge: the values that read the Request of a
- * Route Handler, which the steps must not take.
+ * What the provider keeps at the edge: the functions of the app that read the
+ * Request, which the steps must not take.
  *
- * provider.ts builds it (`edge`) next to the dependencies. Only the
- * authorization endpoint takes it: its mapper
- * (endpoints/authorize/request.ts) uses customSessionRequestInputOf to build
- * what the session resolver reads.
+ * provider.ts builds them (`edge`) next to the dependencies, and a handler
+ * gets both (EndpointInput, endpoints/handler.ts). Only the authorization
+ * endpoint takes them: its mapper (endpoints/authorize/request.ts) uses
+ * customSessionRequestInputOf to build what the session resolver reads.
  */
 import type { CustomSessionRequestInput } from './session';
 

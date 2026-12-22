@@ -115,7 +115,7 @@ export interface ErrorPageParams {
 export type ViewResult = JSX.Element;
 
 /**
- * The views the views option of createApp() / applyOidc() may replace. A
+ * The views the views option of applyOidc() may replace. A
  * feature adds the views of its screens to this interface, as optional
  * members (`declare module '../../views.js'` in its views.tsx), and falls back
  * to its own defaults for the ones left out.
@@ -473,12 +473,12 @@ export const defaultViews: Views = {
  *
  * `overrides` に含まれるビューだけを置き換え、含まれないものは既定のビューのまま残す。
  * `overrides` がなければ `defaultViews` をそのまま返す。
- * 独自の画面は、このファイルを編集せずに、`createApp()` の `views` オプションで渡す（例を参照）。
+ * 独自の画面は、このファイルを編集せずに、`applyOidc()` の `views` オプションで渡す（例を参照）。
  *
  * @example
  * ```tsx
  * // 同意画面とエラー画面は既定のまま、ログイン画面だけを独自のものにする。
- * createApp({
+ * applyOidc(app, {
  *   signingKeyProvider,
  *   views: {
  *     loginPage: (params) => <MyLoginPage {...params} />,

@@ -10,16 +10,15 @@
  * login transaction, check the credentials, list the requests and record the
  * decision, and report what happened as an outcome (one box each of
  * `maronn-oidc graph --detail steps --endpoint ciba`). This file hands each
- * step the dependencies (dependenciesOf()) and the values of the request (the
+ * step the dependencies (ScreenInput) and the values of the request (the
  * mappers of ../../request.ts), and turns each outcome into a screen, with the
  * cookies the outcome carries. To customize the CIBA UI, edit this file or the
  * views in ../../views.tsx; the steps never have to change.
  */
-import { Hono } from 'hono';
-import { dependenciesOf } from '../../../../endpoints/handler.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
 import { withCookies } from '../../../../pages/respond.js';
-import { renderView } from '../../../../views.js';
+import type { ScreenInput, ScreenRoute } from '../../../../pages/screen.js';
+import { renderView, type Views } from '../../../../views.js';
 import {
   cibaViews,
   type CibaCompletedPageParams,
@@ -32,16 +31,18 @@ import { prepareCibaDevice } from './steps/prepare-device.js';
 import { submitCibaDecision } from './steps/submit-decision.js';
 import { submitCibaLogin } from './steps/submit-login.js';
 
-export const cibaPage = new Hono<{ Variables: Record<string, any> }>();
+export const cibaRoute = { path: '/ciba', handlers: { GET: showCibaDevice } } satisfies ScreenRoute;
+export const cibaLoginRoute = { path: '/ciba/login', handlers: { POST: signInCiba } } satisfies ScreenRoute;
+export const cibaApproveRoute = { path: '/ciba/approve', handlers: { POST: decideCiba } } satisfies ScreenRoute;
 
 /**
  * 認証デバイスのログインフォームを HTML で返す。
  *
  * ビューは `cibaViews()` で選ぶ（アプリが差し替えたビューか、既定のビュー）。
  */
-export function renderCibaLoginPage(c: any, params: CibaLoginPageParams): Response {
-  const views = cibaViews(c);
-  return renderView(<views.cibaLoginPage {...params} />);
+export function renderCibaLoginPage(views: Views, params: CibaLoginPageParams): Response {
+  const screens = cibaViews(views);
+  return renderView(<screens.cibaLoginPage {...params} />);
 }
 
 /**
@@ -53,11 +54,11 @@ export function renderCibaLoginPage(c: any, params: CibaLoginPageParams): Respon
  * @spec CIBA Core 1.0 §7.1
  */
 export function renderCibaPendingRequestsPage(
-  c: any,
+  views: Views,
   params: CibaPendingRequestsPageParams,
 ): Response {
-  const views = cibaViews(c);
-  return renderView(<views.cibaPendingRequestsPage {...params} />);
+  const screens = cibaViews(views);
+  return renderView(<screens.cibaPendingRequestsPage {...params} />);
 }
 
 /**
@@ -65,9 +66,9 @@ export function renderCibaPendingRequestsPage(
  *
  * ビューは `cibaViews()` で選ぶ（アプリが差し替えたビューか、既定のビュー）。
  */
-export function renderCibaCompletedPage(c: any, params: CibaCompletedPageParams): Response {
-  const views = cibaViews(c);
-  return renderView(<views.cibaCompletedPage {...params} />);
+export function renderCibaCompletedPage(views: Views, params: CibaCompletedPageParams): Response {
+  const screens = cibaViews(views);
+  return renderView(<screens.cibaCompletedPage {...params} />);
 }
 
 /**
@@ -83,16 +84,16 @@ export function renderCibaCompletedPage(c: any, params: CibaCompletedPageParams)
  * - `pending_requests`: 保留中のリクエストの一覧（結果の Cookie を設定する）
  * - `completed`: 完了画面
  */
-function respond(c: any, outcome: CibaOutcome): Response {
-  if (outcome.kind === 'error') return renderErrorPage(c, outcome);
+function respond(views: Views, outcome: CibaOutcome): Response {
+  if (outcome.kind === 'error') return renderErrorPage(views, outcome);
   if (outcome.kind === 'session_required') {
-    return renderErrorPage(c, {
+    return renderErrorPage(views, {
       error: 'Sign in again to review this request',
       statusCode: 401,
     });
   }
   if (outcome.kind === 'invalid_decision') {
-    return renderErrorPage(c, {
+    return renderErrorPage(views, {
       error: 'invalid_request',
       errorDescription: 'decision must be approve or deny',
       statusCode: 400,
@@ -100,19 +101,19 @@ function respond(c: any, outcome: CibaOutcome): Response {
   }
   if (outcome.kind === 'locked_out') {
     // ログイントランザクションは削除されているので、このフォームからは再試行できない。
-    return renderErrorPage(c, {
+    return renderErrorPage(views, {
       error: 'Too many login attempts',
       statusCode: 429,
     });
   }
   if (outcome.kind === 'login') {
-    return withCookies(renderCibaLoginPage(c, {
+    return withCookies(renderCibaLoginPage(views, {
       loginTransactionId: outcome.loginTransactionId,
       csrfToken: outcome.csrfToken,
     }), outcome.cookies);
   }
   if (outcome.kind === 'invalid_credentials') {
-    return renderCibaLoginPage(c, {
+    return renderCibaLoginPage(views, {
       loginTransactionId: outcome.loginTransactionId,
       csrfToken: outcome.csrfToken,
       error: 'Invalid credentials',
@@ -121,29 +122,32 @@ function respond(c: any, outcome: CibaOutcome): Response {
   }
   if (outcome.kind === 'pending_requests') {
     return withCookies(
-      renderCibaPendingRequestsPage(c, { requests: outcome.requests }),
+      renderCibaPendingRequestsPage(views, { requests: outcome.requests }),
       outcome.cookies,
     );
   }
-  return renderCibaCompletedPage(c, {
+  return renderCibaCompletedPage(views, {
     approved: outcome.approved,
     clientId: outcome.clientId,
   });
 }
 
 /**
- * Listing / login form - GET
+ * 保留中の一覧か、ログインフォームを返す（`GET /ciba`）。
  *
- * With an OP session: the pending requests addressed to the signed-in user.
- * Without one: the sign-in form, with the binding cookie its submission needs.
+ * OP のセッションがあれば、そのユーザー宛ての保留中のリクエストの一覧を返す。
+ * セッションがなければ、ログインフォームを、このブラウザに結び付けるバインディング Cookie を付けて返す。
  */
-cibaPage.get('/', async (c) =>
-  respond(c, await prepareCibaDevice(dependenciesOf(c), cibaDeviceRequestOf(c.req.raw))));
+async function showCibaDevice({ request, deps, views }: ScreenInput): Promise<Response> {
+  return respond(views, await prepareCibaDevice(deps, cibaDeviceRequestOf(request)));
+}
 
-/** Sign in - POST */
-cibaPage.post('/login', async (c) =>
-  respond(c, await submitCibaLogin(dependenciesOf(c), await cibaLoginSubmissionOf(c.req.raw))));
+/** 送られたログインフォームで認証し、保留中の一覧で応答する（`POST /ciba/login`）。 */
+async function signInCiba({ request, deps, views }: ScreenInput): Promise<Response> {
+  return respond(views, await submitCibaLogin(deps, await cibaLoginSubmissionOf(request)));
+}
 
-/** Approve or deny - POST */
-cibaPage.post('/approve', async (c) =>
-  respond(c, await submitCibaDecision(dependenciesOf(c), await cibaDecisionSubmissionOf(c.req.raw))));
+/** 送られた承認か拒否を記録し、完了画面で応答する（`POST /ciba/approve`）。 */
+async function decideCiba({ request, deps, views }: ScreenInput): Promise<Response> {
+  return respond(views, await submitCibaDecision(deps, await cibaDecisionSubmissionOf(request)));
+}

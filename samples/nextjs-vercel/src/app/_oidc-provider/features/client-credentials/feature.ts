@@ -6,7 +6,7 @@ import './config';
  * The client credentials grant (RFC 6749 §4.4 / OAuth 2.1 §4.2).
  *
  * The token endpoint answers grant_type=client_credentials in the
- * dispatch-client-credentials block of token/route.ts: a
+ * dispatch-client-credentials block of endpoints/token/pipeline.ts: a
  * confidential client that registered the grant (grantTypes) gets an access
  * token for itself, without an End-User. The token carries the client_id as
  * its sub (RFC 9068 §2.2), only scopes the client registered (scope), never

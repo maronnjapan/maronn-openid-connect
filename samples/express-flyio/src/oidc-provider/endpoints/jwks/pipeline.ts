@@ -1,5 +1,10 @@
-import { WebRouter } from '../../web-router.js';
-import { dependenciesOf, sendResponse, type EndpointResponse, type ProviderDependencies } from '../handler.js';
+import {
+  toResponse,
+  type EndpointInput,
+  type EndpointResponse,
+  type ProviderDependencies,
+  type ProviderRoute,
+} from '../handler.js';
 import { collectPublishedKeys } from './steps/collect-public-keys.js';
 import { buildJwksDocument } from './steps/export-jwks.js';
 import { respondJwks } from './steps/respond.js';
@@ -11,9 +16,16 @@ import { respondJwks } from './steps/respond.js';
  * Each block below calls one step of the endpoint (steps/), one box of
  * `maronn-oidc graph --detail steps --endpoint jwks`.
  */
-export const jwksApp = new WebRouter();
+export const jwksRoute = {
+  path: '/.well-known/jwks.json',
+  handlers: { GET: handleJwksRequest },
+  cors: 'public',
+} satisfies ProviderRoute;
 
-jwksApp.get('/', async (c) => sendResponse(c, await serveJwks(dependenciesOf(c))));
+/** 公開鍵の JWK Set を HTTP レスポンスにして返す。 */
+async function handleJwksRequest({ deps }: EndpointInput): Promise<Response> {
+  return toResponse(await serveJwks(deps));
+}
 
 /** JWKS のステップを順に呼び、公開鍵の JWK Set を返すレスポンスの記述を返す。 */
 async function serveJwks(deps: ProviderDependencies): Promise<EndpointResponse> {

@@ -4,7 +4,7 @@
  * screens (RFC 8628 §3.3), in hono/jsx.
  *
  * They are members of Views (views.tsx), added below, so the views option of
- * createApp() / applyOidc() can replace them like the login and consent
+ * applyOidc() can replace them like the login and consent
  * views. A member left out falls back to the default of this file.
  */
 import type { JSX } from 'hono/jsx/jsx-runtime';
@@ -176,10 +176,9 @@ function defaultDeviceCompletedPage(params: DeviceCompletedPageParams): JSX.Elem
 /**
  * デバイスフローの 4 つの画面のビューを返す。
  *
- * リクエストコンテキストの `views`（アプリが `views` オプションで差し替えたビュー）にあればそれを、なければこのファイルの既定のビューを返す。
+ * `views`（アプリが `views` オプションで差し替えたビューを含む）にあればそれを、なければこのファイルの既定のビューを返す。
  */
-export function deviceViews(c: any): Required<Pick<Views, 'deviceVerificationPage' | 'deviceLoginPage' | 'deviceApprovalPage' | 'deviceCompletedPage'>> {
-  const views: Partial<Views> = c.get('views') ?? {};
+export function deviceViews(views: Partial<Views>): Required<Pick<Views, 'deviceVerificationPage' | 'deviceLoginPage' | 'deviceApprovalPage' | 'deviceCompletedPage'>> {
   return {
     deviceVerificationPage: views.deviceVerificationPage ?? defaultDeviceVerificationPage,
     deviceLoginPage: views.deviceLoginPage ?? defaultDeviceLoginPage,

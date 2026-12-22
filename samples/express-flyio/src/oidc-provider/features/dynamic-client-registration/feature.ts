@@ -1,7 +1,7 @@
 import { defineFeature } from '../feature.js';
 import { dynamicClientRegistrationConfig, extendDynamicClientRegistrationConfig } from './config.js';
 import './dependencies.js';
-import { registerApp } from './endpoints/register/pipeline.js';
+import { registerRoute } from './endpoints/register/pipeline.js';
 import {
   dynamicClientStore,
   withDynamicallyRegisteredClientKeys,
@@ -20,7 +20,7 @@ import {
  */
 export const dynamicClientRegistration = defineFeature({
   id: 'dynamic-client-registration',
-  routes: [{ path: '/register', app: registerApp, methods: ['POST'], cors: 'protected' }],
+  routes: [registerRoute],
   // OIDC Discovery 1.0 §3: registration_endpoint.
   discovery: (issuer) => ({ registration_endpoint: `${issuer}/register` }),
   context: ({ deps, options, stores }) => {

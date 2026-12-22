@@ -1,9 +1,9 @@
-import { Hono } from 'hono';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRoute,
 } from '../../../../endpoints/handler.js';
 import { buildDiscoveryMetadata } from './steps/build-metadata.js';
 import { collectAdvertisedSigningKeys } from './steps/collect-signing-algorithms.js';
@@ -17,9 +17,16 @@ import { respondDiscovery } from './steps/respond.js';
  * `maronn-oidc graph --detail steps --endpoint authorization-server-metadata`):
  * the steps of the discovery endpoint, so both paths answer the same document.
  */
-export const authorizationServerMetadataApp = new Hono<{ Variables: Record<string, any> }>();
+export const authorizationServerMetadataRoute = {
+  path: '/.well-known/oauth-authorization-server',
+  handlers: { GET: handleAuthorizationServerMetadataRequest },
+  cors: 'public',
+} satisfies ProviderRoute;
 
-authorizationServerMetadataApp.get('/', (c) => sendResponse(c, authorizationServerMetadata(dependenciesOf(c))));
+/** 認可サーバーのメタデータを HTTP レスポンスにして返す。 */
+function handleAuthorizationServerMetadataRequest({ deps }: EndpointInput): Response {
+  return toResponse(authorizationServerMetadata(deps));
+}
 
 /** 認可サーバーのメタデータのステップを順に呼び、メタデータを返すレスポンスの記述を返す。 */
 function authorizationServerMetadata(deps: ProviderDependencies): EndpointResponse {

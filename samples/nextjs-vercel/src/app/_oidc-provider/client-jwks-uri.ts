@@ -48,7 +48,7 @@ export function getClientKeyResolver(deps: GetClientKeyResolverDependencies): Cl
 }
 
 /**
- * `base`（db/ のリゾルバか、`createApp()` / `applyOidc()` に渡したリゾルバ）を包み、`jwksUri` を持つクライアントには `config.clientJwksUriPurposes` の用途で `jwks_uri` の鍵だけを返すリゾルバを作って返す。
+ * `base`（db/ のリゾルバか、`applyOidc()` に渡したリゾルバ）を包み、`jwksUri` を持つクライアントには `config.clientJwksUriPurposes` の用途で `jwks_uri` の鍵だけを返すリゾルバを作って返す。
  *
  * それらの用途では、`base` がそのクライアントに持つ鍵は読まない。
  * ほかのクライアントと用途には、`base` の鍵を返す。

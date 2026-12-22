@@ -1,12 +1,12 @@
 import { defineFeature } from '../feature.js';
 import './dependencies.js';
-import { introspectionApp } from './endpoints/introspection/pipeline.js';
+import { introspectionRoute } from './endpoints/introspection/pipeline.js';
 import { createIntrospectionResolvers } from './resolvers.js';
 
 /** OAuth 2.0 Token Introspection (RFC 7662): POST /introspect. */
 export const introspection = defineFeature({
   id: 'introspection',
-  routes: [{ path: '/introspect', app: introspectionApp, methods: ['POST'], cors: 'protected' }],
+  routes: [introspectionRoute],
   // RFC 8414: the endpoint requires confidential client authentication.
   discovery: (issuer, config) => ({
     introspection_endpoint: `${issuer}/introspect`,

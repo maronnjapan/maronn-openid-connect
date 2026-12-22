@@ -1,9 +1,9 @@
-import { WebRouter } from '../../../../web-router.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRoute,
 } from '../../../../endpoints/handler.js';
 import { deviceAuthorizationRequestOf } from '../../request.js';
 import { authenticateDeviceClient } from './steps/authenticate-client.js';
@@ -42,9 +42,16 @@ import { validateDeviceAuthorizationRequest } from './steps/validate-request.js'
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const deviceAuthorizationApp = new WebRouter();
+export const deviceAuthorizationRoute = {
+  path: '/device_authorization',
+  handlers: { POST: handleDeviceAuthorizationRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-deviceAuthorizationApp.post('/', async (c) => sendResponse(c, await authorizeDevice(dependenciesOf(c), c.req.raw)));
+/** デバイス認可リクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleDeviceAuthorizationRequest({ deps, request }: EndpointInput): Promise<Response> {
+  return toResponse(await authorizeDevice(deps, request));
+}
 
 /**
  * デバイス認可エンドポイントのステップを順に呼び、デバイス認可レスポンスかエラーレスポンスの記述を返す。

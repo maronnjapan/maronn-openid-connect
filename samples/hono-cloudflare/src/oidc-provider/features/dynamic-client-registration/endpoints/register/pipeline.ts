@@ -1,13 +1,13 @@
-import { Hono } from 'hono';
 import { registerBackchannelLogoutMetadata } from '../../../backchannel-logout/steps/validate-backchannel-logout-metadata.js';
 import { registerDpopClientMetadata } from '../../../dpop/steps/validate-dpop-client-metadata.js';
 import { registerFrontchannelLogoutMetadata } from '../../../frontchannel-logout/steps/validate-frontchannel-logout-metadata.js';
 import { registerPostLogoutRedirectUris } from '../../../rp-initiated-logout/steps/validate-post-logout-redirect-uris.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRoute,
 } from '../../../../endpoints/handler.js';
 import { registrationRequestBodyOf, registrationRequestHeadersOf } from '../../request.js';
 import { checkRegistrationRequestHeaders } from './steps/check-request-headers.js';
@@ -80,9 +80,16 @@ import { resolveRegistrationMetadata } from './steps/verify-software-statement.j
  * what an issued client can do stays bounded by the same validation as a static
  * client (PKCE, exact redirect_uri match, client authentication).
  */
-export const registerApp = new Hono<{ Variables: Record<string, any> }>();
+export const registerRoute = {
+  path: '/register',
+  handlers: { POST: handleRegistrationRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-registerApp.post('/', async (c) => sendResponse(c, await register(dependenciesOf(c), c.req.raw)));
+/** クライアント登録リクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleRegistrationRequest({ deps, request }: EndpointInput): Promise<Response> {
+  return toResponse(await register(deps, request));
+}
 
 /**
  * クライアント登録エンドポイントのステップを順に呼び、登録したクライアントを返す 201 のレスポンスかエラーレスポンスの記述を返す。

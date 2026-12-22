@@ -5,11 +5,11 @@
  * provider.ts is the file to edit when wiring the OP into a project; it
  * hands its options and the values of the runtime (the signing keys, the
  * stores and the clients of db/) to createProviderDependencies() below. The
- * Route Handlers, the pages and the pipelines take the object it returns and
- * pass it to the steps, so nothing below them imports provider.ts.
+ * endpoints take the object it returns and pass it to the steps, so nothing
+ * below them imports provider.ts.
  *
- * Next.js routes by the file system, so there is no router here: every
- * route.ts and page.tsx is its own entry.
+ * Next.js routes by the file system, so there is no list of routes here: every
+ * route.ts and page.tsx of app/ names the endpoint it serves (nextjs.ts).
  */
 import {
   assertHasRs256Key,

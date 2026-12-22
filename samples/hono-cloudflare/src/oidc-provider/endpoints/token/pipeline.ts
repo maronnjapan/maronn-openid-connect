@@ -1,4 +1,3 @@
-import { Hono } from 'hono';
 import { redeemCibaRequest } from '../../features/ciba/steps/dispatch-ciba.js';
 import { issueClientCredentialsToken } from '../../features/client-credentials/steps/dispatch-client-credentials.js';
 import { redeemDeviceCode } from '../../features/device-authorization-grant/steps/dispatch-device-code.js';
@@ -14,10 +13,11 @@ import { revokeRotatedRefreshToken } from '../../features/refresh-token/steps/re
 import { validateRefreshTokenGrant } from '../../features/refresh-token/steps/validate-refresh-token-grant.js';
 import { exchangeToken } from '../../features/token-exchange/steps/dispatch-token-exchange.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRoute,
   type ResponseHeaders,
 } from '../handler.js';
 import { tokenRequestOf } from './request.js';
@@ -95,12 +95,17 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * grant (invalid_request) while config.requireSenderConstrainedAccessTokens
  * is set.
  */
-export const tokenApp = new Hono<{ Variables: Record<string, any> }>();
+export const tokenRoute = {
+  path: '/token',
+  handlers: { POST: handleTokenRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-tokenApp.post('/', async (c) => {
+/** トークンリクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleTokenRequest({ deps, request }: EndpointInput): Promise<Response> {
   const responseHeaders: ResponseHeaders = {};
-  return sendResponse(c, await token(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
-});
+  return toResponse(await token(deps, request, responseHeaders), responseHeaders);
+}
 
 /**
  * トークンエンドポイントのステップを順に呼び、トークンレスポンスかエラーレスポンスの記述を返す。

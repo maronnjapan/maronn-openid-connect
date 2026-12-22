@@ -6,7 +6,7 @@ import { deviceAuthorizationStore } from './store';
 /**
  * EXPERIMENTAL — OAuth 2.0 Device Authorization Grant (RFC 8628): POST
  * /device_authorization, the verification screens under /device, and the
- * dispatch-device-code block of token/route.ts, which answers the
+ * dispatch-device-code block of endpoints/token/pipeline.ts, which answers the
  * urn:ietf:params:oauth:grant-type:device_code grant. Settings are in
  * config.ts.
  *

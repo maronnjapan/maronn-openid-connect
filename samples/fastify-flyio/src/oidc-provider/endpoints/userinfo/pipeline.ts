@@ -1,10 +1,9 @@
-import { WebRouter } from '../../web-router.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
-  type ResponseHeaders,
+  type ProviderRoute,
 } from '../handler.js';
 import { userInfoRequestOf } from './request.js';
 import { BEARER_CHALLENGE, type UserInfoChallenges } from './response.js';
@@ -43,17 +42,16 @@ import { respondUserInfo } from './steps/respond.js';
  * only by a request that presents that certificate: any other request is
  * answered with 401 invalid_token (RFC 8705 §3).
  */
-export const userinfoApp = new WebRouter();
+export const userinfoRoute = {
+  path: '/userinfo',
+  handlers: { GET: handleUserInfoRequest, POST: handleUserInfoRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-userinfoApp.get('/', async (c) => {
-  const responseHeaders: ResponseHeaders = {};
-  return sendResponse(c, await userinfo(dependenciesOf(c), c.req.raw), responseHeaders);
-});
-
-userinfoApp.post('/', async (c) => {
-  const responseHeaders: ResponseHeaders = {};
-  return sendResponse(c, await userinfo(dependenciesOf(c), c.req.raw), responseHeaders);
-});
+/** UserInfo リクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleUserInfoRequest({ deps, request }: EndpointInput): Promise<Response> {
+  return toResponse(await userinfo(deps, request));
+}
 
 /**
  * UserInfo エンドポイントのステップを順に呼び、開示できる UserInfo（JSON か署名付き JWT）かエラーのレスポンスの記述を返す。

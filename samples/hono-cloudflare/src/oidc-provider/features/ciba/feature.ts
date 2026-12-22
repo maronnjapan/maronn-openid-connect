@@ -2,8 +2,8 @@ import { CIBA_GRANT_TYPE } from './request-store.js';
 import { defineFeature } from '../feature.js';
 import './config.js';
 import './dependencies.js';
-import { backchannelAuthenticationApp } from './endpoints/backchannel-authentication/pipeline.js';
-import { cibaPage } from './endpoints/ciba/page.js';
+import { backchannelAuthenticationRoute } from './endpoints/backchannel-authentication/pipeline.js';
+import { cibaApproveRoute, cibaLoginRoute, cibaRoute } from './endpoints/ciba/page.js';
 import { cibaAuthenticationRequestStore, cibaLoginTransactionStore } from './store.js';
 
 /**
@@ -15,15 +15,7 @@ import { cibaAuthenticationRequestStore, cibaLoginTransactionStore } from './sto
  */
 export const ciba = defineFeature({
   id: 'ciba',
-  routes: [
-    { path: '/backchannel_authentication', app: backchannelAuthenticationApp, methods: ['POST'], cors: 'protected' },
-    {
-      path: '/ciba',
-      app: cibaPage,
-      methods: ['GET'],
-      subpaths: { '/login': ['POST'], '/approve': ['POST'] },
-    },
-  ],
+  routes: [backchannelAuthenticationRoute, cibaRoute, cibaLoginRoute, cibaApproveRoute],
   // CIBA Core 1.0 §4 metadata. Only the poll delivery mode is implemented.
   discovery: (issuer) => ({
     backchannel_token_delivery_modes_supported: ['poll'],

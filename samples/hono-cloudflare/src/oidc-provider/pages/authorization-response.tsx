@@ -9,7 +9,7 @@
  * Customize the form page in views.tsx (formPostPage).
  */
 import type { AuthorizationResponse } from '../endpoints/authorize/response-mode.js';
-import { defaultViews, renderView, type Views } from '../views.js';
+import { renderView, type Views } from '../views.js';
 import { redirectWithCookies, withCookies } from './respond.js';
 
 /**
@@ -20,14 +20,13 @@ import { redirectWithCookies, withCookies } from './respond.js';
  * どちらの場合も、`cookies` の値ごとに `Set-Cookie` ヘッダーを付ける。
  */
 export function respondToClient(
-  c: any,
+  views: Views,
   response: AuthorizationResponse,
   cookies: readonly string[] = [],
 ): Response {
   if (response.method === 'redirect') {
     return redirectWithCookies(response.location, cookies);
   }
-  const views: Views = c.get('views') ?? defaultViews;
   // フォームの HTML を、保存を禁じるヘッダーを付けて描画する。
   // この応答は一度しか使わないので、ブラウザも中継サーバーも保存や再利用をしてはならない（OAuth 2.0 Form Post Response Mode §2 の MUST NOT）。
   // ヘッダーは同じ仕様の付録 A のものに合わせる。

@@ -1,4 +1,3 @@
-import { WebRouter } from '../../web-router.js';
 import { redeemCibaRequest } from '../../features/ciba/steps/dispatch-ciba.js';
 import { issueClientCredentialsToken } from '../../features/client-credentials/steps/dispatch-client-credentials.js';
 import { redeemDeviceCode } from '../../features/device-authorization-grant/steps/dispatch-device-code.js';
@@ -7,10 +6,11 @@ import { issueRefreshToken } from '../../features/refresh-token/steps/issue-refr
 import { revokeRotatedRefreshToken } from '../../features/refresh-token/steps/revoke-rotated-refresh-token.js';
 import { validateRefreshTokenGrant } from '../../features/refresh-token/steps/validate-refresh-token-grant.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRoute,
 } from '../handler.js';
 import { tokenRequestOf } from './request.js';
 import { authenticateTokenClient } from './steps/authenticate-client.js';
@@ -87,11 +87,16 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * grant (invalid_request) while config.requireSenderConstrainedAccessTokens
  * is set.
  */
-export const tokenApp = new WebRouter();
+export const tokenRoute = {
+  path: '/token',
+  handlers: { POST: handleTokenRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-tokenApp.post('/', async (c) => {
-  return sendResponse(c, await token(dependenciesOf(c), c.req.raw));
-});
+/** トークンリクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleTokenRequest({ deps, request }: EndpointInput): Promise<Response> {
+  return toResponse(await token(deps, request));
+}
 
 /**
  * トークンエンドポイントのステップを順に呼び、トークンレスポンスかエラーレスポンスの記述を返す。

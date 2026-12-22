@@ -30,7 +30,7 @@ export type SoftwareStatementVerifier = (
 
 /**
  * Dynamic client registration settings. The dynamicClientRegistration option of
- * createApp() / applyOidc() extends these defaults (feature.ts,
+ * applyOidc() extends these defaults (feature.ts,
  * extendDynamicClientRegistrationConfig below), so change them here or per
  * deployment there — the verifier functions included.
  *
@@ -133,7 +133,7 @@ export const dynamicClientRegistrationConfig = shared<DynamicClientRegistrationC
 /**
  * `base` に `additions` を反映した新しい設定を返す。
  *
- * `base` には生成された既定の設定を、`additions` には `createApp()` か `applyOidc()` の `dynamicClientRegistration` オプションを渡す。
+ * `base` には生成された既定の設定を、`additions` には `applyOidc()` の `dynamicClientRegistration` オプションを渡す。
  * `base` は書き換えない。
  *
  * 一覧と表は置き換えずに追加するので、デプロイごとの設定は、生成されたコードが許す値を繰り返し書かずに広げられる。

@@ -28,7 +28,7 @@ export async function rawAuthorizationRequestOf(request: Request): Promise<RawAu
  * 認可リクエストから、セッションのリゾルバが読む値を取り出して返す。
  *
  * 取り出すのは、`Cookie` ヘッダーの値と、アプリが `SessionRequestInput`（session.ts）に足した値である。
- * アプリが足した値は、`createApp()` / `applyOidc()` の `customSessionRequestInputOf` で取り出す（`edge.customSessionRequestInputOf`）。
+ * アプリが足した値は、`applyOidc()` か `provider.ts`（Next.js の出力）の `customSessionRequestInputOf` で取り出す（`edge.customSessionRequestInputOf`）。
  * `Cookie` ヘッダーの値は、その関数が返した値より後に入れるので、必ずリクエストのものになる。
  */
 export function sessionRequestInputOf(request: Request, edge: ProviderEdge): SessionRequestInput {

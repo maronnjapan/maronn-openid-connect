@@ -1,4 +1,12 @@
-import { WebRouter } from './web-router.js';
+/**
+ * The assembly of the provider: its options, its routes, and the function
+ * that answers a request of a route (createProvider()).
+ *
+ * Nothing here belongs to a framework. The file of the framework (hono.ts)
+ * registers the paths of Provider.routes, hands each request to
+ * Provider.handle(), and writes the Response back. To run the provider on
+ * another framework, write that one file for it and leave the rest as it is.
+ */
 import {
   assertHasRs256Key,
   assertKeyStrength,
@@ -13,39 +21,33 @@ import {
   type TokenClientResolver,
 } from './core/index.js';
 import { createProviderConfig, type ProviderConfig } from './config.js';
-import { createCorsMiddleware } from './cors.js';
+import type { CorsOrigins } from './cors.js';
 import type { BaseProviderDependencies, ProviderDependencies } from './dependencies.js';
-import type { ProviderEdge, ProviderStoresFactory, SessionRequestInputOption } from './edge.js';
+import type { ProviderEdge, ProviderRequest, ProviderStoresFactory, SessionRequestInputOption } from './edge.js';
 import {
   createClientKeyResolver,
   createClientResolver,
   createDatabase,
   createProviderStores,
 } from './db/index.js';
-import { authorizePage } from './endpoints/authorize/page.js';
-import { consentPage } from './endpoints/consent/page.js';
-import { discoveryApp } from './endpoints/discovery/pipeline.js';
-import { PROVIDER_DEPENDENCIES_KEY, PROVIDER_EDGE_KEY } from './endpoints/handler.js';
-import { jwksApp } from './endpoints/jwks/pipeline.js';
-import { loginPage } from './endpoints/login/page.js';
-import { tokenApp } from './endpoints/token/pipeline.js';
-import { userinfoApp } from './endpoints/userinfo/pipeline.js';
+import { authorizeRoute } from './endpoints/authorize/page.js';
+import { consentRoute } from './endpoints/consent/page.js';
+import { discoveryRoute } from './endpoints/discovery/pipeline.js';
+import { jwksRoute } from './endpoints/jwks/pipeline.js';
+import { loginRoute } from './endpoints/login/page.js';
+import { serveRoute } from './endpoints/serve.js';
+import { tokenRoute } from './endpoints/token/pipeline.js';
+import { userinfoRoute } from './endpoints/userinfo/pipeline.js';
 import { features } from './features/enabled.js';
-import { applyContextOf, corsHeadersOf, routesOf, type FeatureRoute } from './features/feature.js';
+import { applyContextOf, routesOf } from './features/feature.js';
+import type { ScreenRoute } from './pages/screen.js';
 import { createStoreResolvers } from './resolvers.js';
 import type { ProviderSessionResolver } from './session.js';
 import type { ProviderStores } from './store.js';
 import { createViews, type Views } from './views.js';
 
 /**
- * CORS の許可 origin。
- * - '*' (デフォルト) または string / string[]: createCorsMiddleware()（cors.ts）の origins に渡される
- * - browser-based クライアントで Authorization ヘッダや form body を使う場合は許可必須 (OAuth 2.1 §4.2)
- */
-export type CorsOrigins = string | string[];
-
-/**
- * The options of createApp() and applyOidc(). A feature adds the options it
+ * The options of createProvider() and applyOidc(). A feature adds the options it
  * takes to this interface from its directory (`declare module '../../app.js'`)
  * and reads them in its context hook.
  */
@@ -110,7 +112,7 @@ export interface OidcProviderOptions {
   /**
    * Takes the members an app added to SessionRequestInput (session.ts) out of
    * the request, for the session resolver. Not needed until a member is
-   * added; from then on the type of createApp() / applyOidc() requires it
+   * added; from then on the type of createProvider() / applyOidc() requires it
    * (SessionRequestInputOption, edge.ts). The Cookie header is always passed
    * to the resolver, without this function.
    */
@@ -141,9 +143,10 @@ export interface OidcProviderOptions {
   /**
    * CORS で許可する origin。
    * - 未指定: '*' (=ワイルドカード)
-   * - 文字列または配列: そのまま createCorsMiddleware()（cors.ts）の origins に渡す
+   * - 文字列または配列: そのオリジンだけを許可する
    *
-   * Token / UserInfo と、機能が protected として登録したエンドポイントに適用される。
+   * Token / UserInfo など、ルートの cors が protected のエンドポイントに適用される（cors.ts）。
+   * browser-based クライアントで Authorization ヘッダや form body を使う場合は許可必須 (OAuth 2.1 §4.2)。
    * Discovery / JWKS は仕様上常に '*' 固定 (OIDC Discovery / RFC 8414 で公開資産扱い)。
    */
   corsOrigins?: CorsOrigins;
@@ -156,7 +159,7 @@ export interface OidcProviderOptions {
 }
 
 /**
- * The argument of createApp() and applyOidc(): the options, with
+ * The argument of createProvider() and applyOidc(): the options, with
  * customSessionRequestInputOf required once the app has added a member to
  * SessionRequestInput (session.ts).
  */
@@ -189,136 +192,49 @@ export function validateSigningKeySet(
   }
 }
 
-/**
- * The endpoints every provider has. The features add theirs
- * (routesOf(features)), and app.ts mounts both the same way.
- */
-const baseRoutes: readonly FeatureRoute[] = [
-  { path: '/authorize', app: authorizePage, methods: ['GET', 'POST'] },
-  { path: '/token', app: tokenApp, methods: ['POST'], cors: 'protected' },
-  { path: '/userinfo', app: userinfoApp, methods: ['GET', 'POST'], cors: 'protected' },
-  { path: '/.well-known/jwks.json', app: jwksApp, methods: ['GET'] },
-  { path: '/.well-known/openid-configuration', app: discoveryApp, methods: ['GET'] },
-  { path: '/login', app: loginPage, methods: ['GET', 'POST'] },
-  { path: '/consent', app: consentPage, methods: ['GET', 'POST'] },
+/** The routes every provider has. The features add theirs (routesOf(features)). */
+const baseRoutes: readonly ScreenRoute[] = [
+  authorizeRoute,
+  tokenRoute,
+  userinfoRoute,
+  jwksRoute,
+  discoveryRoute,
+  loginRoute,
+  consentRoute,
 ];
 
-/**
- * OP のエンドポイントのルートを、機能の分も含めて返す。
- *
- * すべての OP にあるエンドポイント（`/authorize`、`/token` など）のあとに、`features/enabled.ts` の機能が加えるエンドポイントを並べる。
- * 各ルートには、パス、そのパスで応答するアプリ、受け付ける HTTP メソッド、CORS の方針が含まれる。
- * Express と Fastify の `apply.ts` は、この一覧のパスへのリクエストを OP のルーターに渡す。
- */
-export function providerRoutes(): FeatureRoute[] {
-  return [...baseRoutes, ...routesOf(features)];
-}
-
-/** Discovery and JWKS are public documents (OIDC Discovery 1.0 / RFC 8414): CORS '*'. */
-const PUBLIC_DOCUMENT_PATHS = ['/.well-known/openid-configuration', '/.well-known/jwks.json'];
-
-/**
- * パスごとに、受け付ける HTTP メソッドの一覧を返す。
- *
- * 返すのは、各ルートのパスと、その下のパス（`subpaths`）をキーにした `Map` である。
- * `createApp()` は、この一覧にない HTTP メソッドのリクエストに 405 で応答する。
- */
-function endpointMethods(routes: readonly FeatureRoute[]): Map<string, readonly string[]> {
-  const methods = new Map<string, readonly string[]>();
-  for (const route of routes) {
-    methods.set(route.path, route.methods);
-    for (const [subpath, subpathMethods] of Object.entries(route.subpaths ?? {})) {
-      methods.set(route.path + subpath, subpathMethods);
-    }
-  }
-  return methods;
+/** The provider, ready to be put on a framework. */
+export interface Provider {
+  /** The paths the framework has to register, each for every HTTP method. */
+  readonly routes: readonly ScreenRoute[];
+  /** Answers a request whose path is the one of the route. */
+  handle(route: ScreenRoute, request: ProviderRequest): Promise<Response>;
 }
 
 /**
- * OP のルーターを作り、エンドポイントを組み込んで返す。
+ * オプションから OP を組み立てて返す。
  *
- * 返すのは Hono のアプリである。
- * Express と Fastify 向けに生成したコードでは、代わりに `web-router.ts` の `WebRouter` を返す。
- * Hono では `app.route('/', createApp(options))` で組み込み、Express と Fastify では `applyOidc()`（`apply.ts`）を呼ぶ。
+ * 返す値はフレームワークを知らないので、フレームワーク専用のファイル（`hono.ts`）だけがこれを呼ぶ。
+ * そのファイルは、`routes` のパスをすべての HTTP メソッドで登録し、届いたリクエストを `handle()` に渡し、返った `Response` で応答する。
  *
- * OP のパスへのリクエストには、次の順にミドルウェアを適用する。
- * - CORS: `/token`、`/userinfo`、機能が `cors: 'protected'` で登録したエンドポイントでは `corsOrigins` のオリジンを許可し、ディスカバリー、JWKS、機能が `cors: 'public'` で登録したエンドポイントではすべてのオリジンを許可する。
- *   前者のヘッダーには、有効な機能が `cors` のフックで挙げたリクエストヘッダーとレスポンスヘッダーも加える。
- *   プリフライト（`OPTIONS`）には 204 で応答する。
- * - HTTP メソッドの検査: パスで受け付けない HTTP メソッドには、`Allow` ヘッダーを付けて 405 で応答する。
- *   GET を受け付けるパスでは HEAD も通す。
- * - リクエストコンテキストの設定: `setRequestContext()` を呼び、署名鍵を使えなければ 503 で応答する。
- *
- * HTTP メソッドの検査とリクエストコンテキストの設定は、OP のパスとその下のパスにだけ適用する。
- * そのため、`applyOidc()` のあとにアプリが加えたルートには影響しない。
+ * `routes` には、すべての OP にあるエンドポイント（`/authorize`、`/token` など）のあとに、`features/enabled.ts` の機能が加えるエンドポイントを並べる。
+ * `handle()` は、CORS、HTTP メソッドの検査、依存の組み立て、エンドポイントの処理を順に行う（`serveRoute()`）。
  */
-export function createApp(options: OidcProviderAppOptions): WebRouter {
-  // 呼び出すたびに新しいルーターを作る。
-  // インスタンスをモジュールの最上位に置くと、2 回目以降の `createApp()` が、ルートの確定したマッチャーを使い回すうえ、最初の呼び出しのミドルウェアとオプションも引き継いでしまう。
-  const app = new WebRouter();
-  const routes = providerRoutes();
-  const methods = endpointMethods(routes);
-
-  // ブラウザで動くクライアントが呼ぶエンドポイント向けに、CORS のミドルウェアを作る（OAuth 2.1 §4.2）。
-  // 対象はトークンエンドポイント、UserInfo エンドポイント、機能が `cors: 'protected'` で登録したエンドポイントで、許可するオリジンは `corsOrigins` で決まる。
-  // プリフライト（`OPTIONS`）にも、このミドルウェアが応答する。
-  // 有効な機能が `cors` のフックで挙げたヘッダーも、許可するヘッダーと読ませるヘッダーに加える。
-  const featureCorsHeaders = corsHeadersOf(features);
-  const protectedCors = createCorsMiddleware({
-    origins: options.corsOrigins ?? '*',
-    allowMethods: ['POST', 'GET', 'OPTIONS'],
-    allowHeaders: ['Authorization', 'Content-Type', ...featureCorsHeaders.allowHeaders],
-    exposeHeaders: featureCorsHeaders.exposeHeaders,
-    maxAge: 600,
-  });
-  const publicCors = createCorsMiddleware({
-    origins: '*',
-    allowMethods: ['GET', 'OPTIONS'],
-    allowHeaders: ['Content-Type'],
-    maxAge: 600,
-  });
-  for (const route of routes) {
-    if (route.cors === 'protected') app.use(route.path, protectedCors);
-    // 機能が `cors: 'public'` で登録したエンドポイント（RFC 8414 の認可サーバーのメタデータなど）は、ディスカバリーと同じく、どのオリジンからも読める公開の文書として扱う。
-    if (route.cors === 'public') app.use(route.path, publicCors);
-  }
-  for (const path of PUBLIC_DOCUMENT_PATHS) app.use(path, publicCors);
-
-  // パスで受け付けない HTTP メソッドに 405 で応答するミドルウェアを作る。
-  // CORS のミドルウェアを先に登録してあるので、プリフライトの `OPTIONS` は 405 にならず、CORS のミドルウェアが応答する。
-  // このミドルウェアは OP のパスとその下だけに適用する（`/x/*` は `/x` とその下のパスに一致する）ので、`applyOidc()` のあとにアプリが加えたルートはアプリに任せる。
-  const enforceMethods = async (c: any, next: () => Promise<unknown>): Promise<Response | void> => {
-    const allowed = methods.get(new URL(c.req.url).pathname);
-    const method = c.req.method;
-    // GET を受け付けるパスでは HEAD も通す。
-    // 汎用のサーバーは、GET を受け付けるところで HEAD も受け付けなければならない（RFC 9110 §9.1 の MUST）。
-    // HEAD の意味は GET と同じ（RFC 9110 §9.3.2）なので、ルーターが GET のハンドラを実行し、ボディを除いて応答する。
-    const isHeadOnGet = method === 'HEAD' && (allowed?.includes('GET') ?? false);
-    if (allowed && !allowed.includes(method) && !isHeadOnGet) {
-      c.header('Allow', allowed.join(', '));
-      return c.body(null, 405);
-    }
-    await next();
+export function createProvider(options: OidcProviderAppOptions): Provider {
+  const edge = createProviderEdge(options);
+  // 既定のビューを、オプションで渡された画面（ログイン、同意、エラー、機能の画面）で上書きする。
+  const views = createViews(options.views);
+  return {
+    routes: [...baseRoutes, ...routesOf(features)],
+    handle: (route, incoming) =>
+      serveRoute(route, incoming.request, {
+        corsOrigins: options.corsOrigins ?? '*',
+        inputOf: async () => {
+          const deps = await dependenciesFor(options, incoming);
+          return deps && { request: incoming.request, deps, edge, views };
+        },
+      }),
   };
-
-  // エンドポイントが使う値をリクエストコンテキストに入れるミドルウェアを作る。
-  // 署名鍵を使えなければ、`setRequestContext()` が返す 503 のレスポンスで応答する。
-  const storeContext = async (c: any, next: () => Promise<unknown>): Promise<Response | void> => {
-    const failure = await setRequestContext(c, options);
-    if (failure) return failure;
-    await next();
-  };
-
-  // ミドルウェアを適用するパスを、ほかの OP のパスの下にないものに絞る。
-  // `/login` の下の `/login/google` のようなパスには、`/login/*` に適用したミドルウェアがすでに適用される。
-  const mountPaths = routes
-    .map((route) => route.path)
-    .filter((path) => !routes.some((other) => path.startsWith(`${other.path}/`)));
-  for (const path of mountPaths) app.use(`${path}/*`, enforceMethods);
-  for (const path of mountPaths) app.use(`${path}/*`, storeContext);
-
-  for (const route of routes) app.route(route.path, route.app);
-  return app;
 }
 
 /** The registered signing key sets of the provider, by what they sign. */
@@ -374,7 +290,7 @@ export async function loadSigningKeys(options: OidcProviderOptions): Promise<Pro
  * クライアントの鍵のリゾルバはそのまま入れ、`jwks_uri` の扱いはエンドポイントが呼ぶ `getClientKeyResolver()` に置く。
  * 既定の認証と ID トークンの検証鍵も、使う側で型のあるストアと署名鍵から読む。
  *
- * 実行環境の値が要るもの（署名鍵、ストア、`db/` のクライアント）は `runtime` で受け取るので、この関数はリクエストコンテキストを読まない。
+ * 実行環境の値が要るもの（署名鍵、ストア、`db/` のクライアント）は `runtime` で受け取るので、この関数はリクエストを読まない。
  * ビューは画面の部品なので、ここには入れない。
  */
 export async function createProviderDependencies(
@@ -450,51 +366,43 @@ function emptySessionRequestInput(): ReturnType<ProviderEdge['customSessionReque
 }
 
 /**
- * エンドポイント用の値をリクエストコンテキストに入れる。
+ * 一つのリクエストの OP の依存を組み立てて返し、署名鍵を使えなければ `undefined` を返す。
  *
- * OP の依存を `createProviderDependencies()` で一つのオブジェクトに組み立て、`c.set('provider', …)` で入れる。
- * ハンドラーは `dependenciesOf()`（`endpoints/handler.ts`）でそれを取り出し、ステップに渡す。
- * ストアとクライアントのリゾルバは、オプションで渡されていればそれを、なければリクエストのデータベース（`db/`）のものを使う。
- * リクエストを読む関数を持つ縁の値（`createProviderEdge()`）は、依存とは別に `c.set('providerEdge', …)` で入れ、ハンドラーは `edgeOf()` で取り出す。
- * ビューは画面の部品なので依存には入れず、`c.set('views', …)` で入れる。
- * リクエストコンテキストに入れるのはこの三つだけで、依存の項目を一つずつは入れない。
+ * ストアとクライアントのリゾルバは、オプションで渡されていればそれを、なければリクエストのデータベース（`db/`）のものを使い、`createProviderDependencies()` に渡す。
  *
- * 署名鍵を読み込めないとき、または読み込んだ集合が `validateSigningKeySet()` の検証に通らないときは、何も入れずに `server_error` の 503 のレスポンスを返す。
- * 呼び出し側は、そのレスポンスで応答する。
- * それ以外のときは `undefined` を返す。
+ * 署名鍵を読み込めないとき、または読み込んだ集合が `validateSigningKeySet()` の検証に通らないときは `undefined` を返す。
+ * 鍵を使わないエンドポイントも、そのときは処理を始めない。
+ * それ以外の失敗（データベースの接続や、機能の `context` フックが投げたときなど）は、そのまま伝わる。
  */
-export async function setRequestContext(c: any, options: OidcProviderOptions): Promise<Response | undefined> {
+async function dependenciesFor(
+  options: OidcProviderOptions,
+  request: ProviderRequest,
+): Promise<ProviderDependencies | undefined> {
   let signingKeys: ProviderSigningKeys;
   try {
     signingKeys = await loadSigningKeys(options);
   } catch {
-    return c.json({ error: 'server_error', error_description: 'Failed to load signing key' }, 503);
+    return undefined;
   }
-  const stores = await resolveProviderStores(options.storage, c);
-  const deps = await createProviderDependencies(options, {
+  const stores = await resolveProviderStores(options.storage, request);
+  return createProviderDependencies(options, {
     ...signingKeys,
     stores,
-    clientResolver: options.clientResolver ?? createClientResolver(createDatabase(c)),
-    clientKeyResolver: options.clientKeyResolver ?? createClientKeyResolver(createDatabase(c)),
+    clientResolver: options.clientResolver ?? createClientResolver(createDatabase(request)),
+    clientKeyResolver: options.clientKeyResolver ?? createClientKeyResolver(createDatabase(request)),
   });
-
-  c.set(PROVIDER_DEPENDENCIES_KEY, deps);
-  c.set(PROVIDER_EDGE_KEY, createProviderEdge(options));
-  // 既定のビューを、オプションで渡された画面（ログイン、同意、エラー、機能の画面）で上書きしたものを入れる。
-  c.set('views', createViews(options.views));
-  return undefined;
 }
 
 /**
  * リクエストで使うストアを返す。
  *
- * `storage` オプションがストアそのものならそれを返し、関数ならリクエストコンテキストを渡して呼んだ結果を返す。
+ * `storage` オプションがストアそのものならそれを返し、関数ならリクエストを渡して呼んだ結果を返す。
  * オプションがなければ、`createDatabase()` でリクエストのデータベースを作り、その上に `db/` のストアを作って返す。
  */
 async function resolveProviderStores(
   storage: OidcProviderOptions['storage'],
-  context: any,
+  request: ProviderRequest,
 ): Promise<ProviderStores> {
-  if (!storage) return createProviderStores(createDatabase(context));
-  return typeof storage === 'function' ? storage(context) : storage;
+  if (!storage) return createProviderStores(createDatabase(request));
+  return typeof storage === 'function' ? storage(request) : storage;
 }

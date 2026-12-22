@@ -12,13 +12,13 @@
  * stored (Cache-Control: no-store), and the page sets no header that keeps
  * another site from framing it (X-Frame-Options, CSP frame-ancestors).
  */
-import { Hono } from 'hono';
-import { dependenciesOf } from '../../../../endpoints/handler.js';
+import type { EndpointInput, ProviderRoute } from '../../../../endpoints/handler.js';
 import { originCheckInputOf } from '../../request.js';
 import { checkMessageOrigin } from './steps/check-message-origin.js';
 import { renderCheckSessionPage } from './steps/render-check-session-page.js';
 
-export const checkSessionPage = new Hono<{ Variables: Record<string, any> }>();
+export const checkSessionRoute = { path: '/session/check', handlers: { GET: handleCheckSessionPage } } satisfies ProviderRoute;
+export const checkSessionOriginRoute = { path: '/session/check/origin', handlers: { GET: handleOriginCheck } } satisfies ProviderRoute;
 
 /**
  * check_session_iframe のページを、保存を禁じるヘッダーを付けて返す。
@@ -27,10 +27,10 @@ export const checkSessionPage = new Hono<{ Variables: Record<string, any> }>();
  *
  * @spec OpenID Connect Session Management 1.0 §3.2
  */
-function handleCheckSessionPage(c: any): Response {
-  c.header('Content-Type', 'text/html; charset=utf-8');
-  c.header('Cache-Control', 'no-store');
-  return c.body(renderCheckSessionPage());
+function handleCheckSessionPage(): Response {
+  return new Response(renderCheckSessionPage(), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  });
 }
 
 /**
@@ -40,11 +40,7 @@ function handleCheckSessionPage(c: any): Response {
  *
  * @spec OpenID Connect Session Management 1.0 §3.2
  */
-async function handleOriginCheck(c: any): Promise<Response> {
-  const expected = await checkMessageOrigin(dependenciesOf(c), originCheckInputOf(c.req.raw));
-  c.header('Cache-Control', 'no-store');
-  return c.body(null, expected ? 204 : 403);
+async function handleOriginCheck({ request, deps }: EndpointInput): Promise<Response> {
+  const expected = await checkMessageOrigin(deps, originCheckInputOf(request));
+  return new Response(null, { status: expected ? 204 : 403, headers: { 'Cache-Control': 'no-store' } });
 }
-
-checkSessionPage.get('/', handleCheckSessionPage);
-checkSessionPage.get('/origin', handleOriginCheck);

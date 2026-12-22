@@ -21,11 +21,10 @@
  * posting csrf_token to /logout/approve: it is paired with the HttpOnly cookie
  * the logic mints.
  */
-import { Hono } from 'hono';
-import { dependenciesOf } from '../../../../endpoints/handler.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
 import { redirectWithCookies, withCookies } from '../../../../pages/respond.js';
-import { renderView } from '../../../../views.js';
+import type { ScreenInput, ScreenRoute } from '../../../../pages/screen.js';
+import { renderView, type Views } from '../../../../views.js';
 import { scriptRedirectTargetOf } from '../../redirect-script.js';
 import { endSessionFormRequestOf, endSessionQueryRequestOf, logoutApprovalOf } from '../../request.js';
 import {
@@ -38,7 +37,9 @@ import type { LogoutOutcome } from './outcome.js';
 import { approveLogout } from './steps/approve-logout.js';
 import { processEndSessionRequest } from './steps/process-end-session-request.js';
 
-export const logoutPage = new Hono<{ Variables: Record<string, any> }>();
+// RP-Initiated Logout 1.0 §2: the OP MUST support GET and POST.
+export const logoutRoute = { path: '/logout', handlers: { GET: endSessionByQuery, POST: endSessionByForm } } satisfies ScreenRoute;
+export const logoutApproveRoute = { path: '/logout/approve', handlers: { POST: approve } } satisfies ScreenRoute;
 
 /**
  * ログアウトの確認画面の HTML を返す。
@@ -49,11 +50,11 @@ export const logoutPage = new Hono<{ Variables: Record<string, any> }>();
  * ビューは `logoutViews()` で選ぶので、アプリが差し替えたビューがあればそれを使う。
  */
 export function renderLogoutConfirmationPage(
-  c: any,
+  views: Views,
   params: LogoutConfirmationPageParams,
 ): Response {
-  const views = logoutViews(c);
-  return renderView(<views.logoutConfirmationPage {...params} />);
+  const screens = logoutViews(views);
+  return renderView(<screens.logoutConfirmationPage {...params} />);
 }
 
 /**
@@ -61,9 +62,9 @@ export function renderLogoutConfirmationPage(
  *
  * ビューは `logoutViews()` で選ぶので、アプリが差し替えたビューがあればそれを使う。
  */
-export function renderLogoutCompletedPage(c: any, params: LogoutCompletedPageParams): Response {
-  const views = logoutViews(c);
-  return renderView(<views.logoutCompletedPage {...params} />);
+export function renderLogoutCompletedPage(views: Views, params: LogoutCompletedPageParams): Response {
+  const screens = logoutViews(views);
+  return renderView(<screens.logoutCompletedPage {...params} />);
 }
 
 /**
@@ -78,9 +79,9 @@ export function renderLogoutCompletedPage(c: any, params: LogoutCompletedPagePar
  *
  * @spec OIDC Front-Channel Logout 1.0 §3
  */
-export function renderLogoutNotificationPage(c: any, params: LogoutNotificationPageParams): Response {
-  const views = logoutViews(c);
-  return renderView(<views.logoutNotificationPage {...params} />, {
+export function renderLogoutNotificationPage(views: Views, params: LogoutNotificationPageParams): Response {
+  const screens = logoutViews(views);
+  return renderView(<screens.logoutNotificationPage {...params} />, {
     headers: { 'Referrer-Policy': 'no-referrer' },
   });
 }
@@ -98,15 +99,15 @@ export function renderLogoutNotificationPage(c: any, params: LogoutNotificationP
  * `redirect` なら、その画面がスクリプトで `location` へ移る。
  * ただし、`location` のスキームが `javascript:` などの危険なものなら、画面は `location` へ移らず、完了画面と同じ文言を出す（`scriptRedirectTargetOf()`）。
  */
-function respond(c: any, outcome: LogoutOutcome): Response {
+function respond(views: Views, outcome: LogoutOutcome): Response {
   if (outcome.kind === 'invalid_confirmation') {
     // 偽造された、リプレイされた、または期限切れの確認であり、何も削除していない。
     // ブラウザに見せる画面なので、OAuth のエラーの JSON ではなくエラーページで応答する。
-    return renderErrorPage(c, { error: 'Invalid logout confirmation', statusCode: 400 });
+    return renderErrorPage(views, { error: 'Invalid logout confirmation', statusCode: 400 });
   }
   if (outcome.kind === 'confirmation') {
     return withCookies(
-      renderLogoutConfirmationPage(c, { csrfToken: outcome.csrfToken }),
+      renderLogoutConfirmationPage(views, { csrfToken: outcome.csrfToken }),
       outcome.cookies,
     );
   }
@@ -116,7 +117,7 @@ function respond(c: any, outcome: LogoutOutcome): Response {
       // 302 で戻すと、ブラウザは iframe を読み込まないまま RP へ移る。
       // 危険なスキームの戻り先は、スクリプトとリンクに置かない（OP のオリジンでスクリプトが動くため）。
       return withCookies(
-        renderLogoutNotificationPage(c, {
+        renderLogoutNotificationPage(views, {
           frontchannelLogoutUris: outcome.frontchannelLogoutUris,
           redirectTo: scriptRedirectTargetOf(outcome.location),
         }),
@@ -129,24 +130,24 @@ function respond(c: any, outcome: LogoutOutcome): Response {
   }
   if (outcome.frontchannelLogoutUris.length > 0) {
     return withCookies(
-      renderLogoutNotificationPage(c, { frontchannelLogoutUris: outcome.frontchannelLogoutUris }),
+      renderLogoutNotificationPage(views, { frontchannelLogoutUris: outcome.frontchannelLogoutUris }),
       outcome.cookies,
     );
   }
-  return withCookies(renderLogoutCompletedPage(c, {}), outcome.cookies);
+  return withCookies(renderLogoutCompletedPage(views, {}), outcome.cookies);
 }
 
-/** end_session_endpoint - GET (§2: the OP MUST support GET and POST). */
-logoutPage.get('/', async (c) =>
-  respond(c, await processEndSessionRequest(dependenciesOf(c), endSessionQueryRequestOf(c.req.raw))),
-);
+/** クエリのログアウトリクエストを処理し、次の画面で応答する（`GET /logout`）。 */
+async function endSessionByQuery({ request, deps, views }: ScreenInput): Promise<Response> {
+  return respond(views, await processEndSessionRequest(deps, endSessionQueryRequestOf(request)));
+}
 
-/** end_session_endpoint - POST, application/x-www-form-urlencoded body (§2). */
-logoutPage.post('/', async (c) =>
-  respond(c, await processEndSessionRequest(dependenciesOf(c), await endSessionFormRequestOf(c.req.raw))),
-);
+/** フォームのログアウトリクエストを処理し、次の画面で応答する（`POST /logout`）。 */
+async function endSessionByForm({ request, deps, views }: ScreenInput): Promise<Response> {
+  return respond(views, await processEndSessionRequest(deps, await endSessionFormRequestOf(request)));
+}
 
-/** Confirmation approve - POST */
-logoutPage.post('/approve', async (c) =>
-  respond(c, await approveLogout(dependenciesOf(c), await logoutApprovalOf(c.req.raw))),
-);
+/** 確認画面で承認されたログアウトを行い、次の画面で応答する（`POST /logout/approve`）。 */
+async function approve({ request, deps, views }: ScreenInput): Promise<Response> {
+  return respond(views, await approveLogout(deps, await logoutApprovalOf(request)));
+}

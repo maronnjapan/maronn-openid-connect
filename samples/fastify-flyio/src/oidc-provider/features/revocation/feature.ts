@@ -1,12 +1,12 @@
 import { defineFeature } from '../feature.js';
 import './dependencies.js';
-import { revocationApp } from './endpoints/revocation/pipeline.js';
+import { revocationRoute } from './endpoints/revocation/pipeline.js';
 import { createRevocationResolvers } from './resolvers.js';
 
 /** OAuth 2.0 Token Revocation (RFC 7009): POST /revoke. */
 export const revocation = defineFeature({
   id: 'revocation',
-  routes: [{ path: '/revoke', app: revocationApp, methods: ['POST'], cors: 'protected' }],
+  routes: [revocationRoute],
   // RFC 8414: confidential clients authenticate with their registered method.
   discovery: (issuer, config) => ({
     revocation_endpoint: `${issuer}/revoke`,

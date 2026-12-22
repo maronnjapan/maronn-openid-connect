@@ -25,7 +25,7 @@ function frameworkImportsOf(framework: string): [string, string[]][] {
 // Moving the provider to another framework is replacing one file, so no other file of the output may know the framework.
 describe('the file of the framework', () => {
   it('should be the only file of the Hono output that imports the framework', () => {
-    expect(frameworkImportsOf('hono')).toEqual([['hono.ts', ['hono']]]);
+    expect(frameworkImportsOf('hono')).toEqual([['hono.ts', ['hono', 'hono/utils/http-status']]]);
   });
 
   it('should be the only file of the Express output that imports the framework', () => {

@@ -197,10 +197,17 @@ export const { POST, OPTIONS } = routeHandlers(tokenRoute);
 
 Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だけです。エンドポイントの処理（`pipeline.ts`、`endpoint.ts`）、CORS と 405 の処理（`endpoints/serve.ts`、`cors.ts`）、ステップとその下の関数（`endpoints/`、`features/<id>/`、`core/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容です。内容が Hono の生成物と違うのは、設定を環境変数から読む `provider.ts` と `app.ts`、`edge.ts`、画面を React か HTML の文字列で作る `page.tsx`、`page.ts`、`screens.ts`、`pages/`、機能の登録（`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`）、`db/` の接続です。
 
+React を使うほかのフレームワークへ移すときは、`nextjs.ts` をそのフレームワークのファイルに書き直し、`route.ts` と `page.tsx` があったパスを登録します。
+
+- `route.ts` のパスでは、`handle.ts` の `handleRequest(tokenRoute, request)` を呼び、返った `Response` で応答します。
+- `/login` と `/consent` では `handlePage(loginPage, request, Script)` を呼び、返った `screen` を描画します。`status` をそのまま返し、`Cache-Control: no-store` を付けます。`status` が 404 のときは `screen` が無いので、`login/not-found.tsx` の画面を返します。
+- `/oidc-error` では、クエリの `error` と `error_description` を `error-view.tsx` の `ErrorView` に渡して描画します。エンドポイントは、クライアントへ返せないエラーのときに、ブラウザをこのパスへリダイレクトします。
+
 ```
 src/app/
 ├── _oidc-provider/                 # OP 本体（private folder なのでルーティングされない）
 │   ├── nextjs.ts                   # Next.js に依存するファイル。route.ts の routeHandlers() と、page.tsx の pageComponent()
+│   ├── handle.ts                   # リクエストに応答する handleRequest() と、ログインと同意の React のページに応答する handlePage()
 │   ├── provider.ts                 # 設定、ストア、署名鍵、acrResolver を決め、リクエストごとの依存（dependencies()）を返す。プロジェクトへ組み込むときに編集する場所
 │   ├── app.ts                      # オプションの型（OidcProviderOptions）と、依存の組み立て（createProviderDependencies()、loadSigningKeys()）
 │   ├── dependencies.ts             # ステップが受け取る依存の型（ProviderDependencies）

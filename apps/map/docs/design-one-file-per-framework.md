@@ -60,8 +60,10 @@ export const { POST, OPTIONS } = routeHandlers(tokenRoute);
 export default pageComponent(loginPage);
 ```
 
-`nextjs.ts` の `routeHandlers()` は、リクエストを `serveRoute()` に渡す関数を HTTP メソッドごとに作る。
-`pageComponent()` は、`Request` を受け取らないページのために、`headers()` と `searchParams` から `Request` を組み立てて `renderPage()`（`pages/react-page.tsx`）に渡し、画面がなければ `notFound()` を呼ぶ。
+`nextjs.ts` の `routeHandlers()` は、リクエストを `handleRequest()` に渡す関数を HTTP メソッドごとに作る。
+`pageComponent()` は、`Request` を受け取らないページのために、`headers()` と `searchParams` から `Request` を組み立てて `handlePage()` に渡し、返った画面を描画する。
+`handleRequest()` と `handlePage()` は `handle.ts` にあり、`provider.ts` の設定で `serveRoute()` と `renderPage()` を呼ぶ。Hono のツリーの `Provider.handle()` に当たる。
+`handlePage()` は画面と一緒にステータスコード（200、404、503）を返す。Next.js のページはステータスコードを選べないので、`nextjs.ts` は 404 のときに `notFound()` を呼び、503 の画面は 200 で返す。
 ステップを呼ぶブロックは `route.ts` から `_oidc-provider/endpoints/<name>/pipeline.ts` に移り、Hono のツリーと同じ内容のファイルになった。
 `routes.test.ts` は、`route.ts` と `page.tsx` の置き場所が、それが名指すルートのパスと同じであることと、受け付ける HTTP メソッドをすべて export していることを確かめる。
 
@@ -73,7 +75,7 @@ export default pageComponent(loginPage);
 | --- | --- | --- | --- | --- |
 | フレームワーク | `hono.ts`、`nextjs.ts`、Next.js の `_oidc-provider/` の外。Express と Fastify の `express.ts`、`fastify.ts`、`node-adapter.ts` は `apps/hono/src/web/` に置く | 許す | 許す | 違う |
 | ハンドラー | `pipeline.ts`、`endpoint.ts`、`endpoints/handler.ts`、`endpoints/serve.ts`、`cors.ts` | 許さない | 許す | 同じ |
-| 縁 | 画面（`page.ts`、`*.tsx`、`screens.ts`、`pages/`）、`app.ts`、`provider.ts`、`edge.ts`、機能の登録、DB の接続 | 許さない | 許す | 違ってよい |
+| 縁 | 画面（`page.ts`、`*.tsx`、`screens.ts`、`pages/`）、`app.ts`、`provider.ts`、`handle.ts`、`edge.ts`、機能の登録、DB の接続 | 許さない | 許す | 違ってよい |
 | マッパー | `request.ts` | 許さない | `Request` だけ | 同じ |
 | 共有 | ステップ、その下の関数、機能のロジック、ストア、リゾルバ | 許さない | 許さない | 同じ |
 | core | プロトコルの処理 | 許さない | 許さない | Next.js は Hono のツリーのものを読む |
@@ -91,7 +93,8 @@ Hono のツリーの `*.tsx` は、`hono/jsx` と `hono/html` だけを import �
 5. **`storage` オプションの関数と `createDatabase()` は `ProviderRequest` を受け取る**。以前は Hono の `Context` を受け取っていた。`env` という名前を残したので、`c.env.DB` を読むコードは、引数の名前を変えなくても動く。
 6. **Next.js の `next/script` は、フレームワークのファイルが画面に渡す**。Google のボタンは、React が画面を引き継いだ後にスクリプトを読み込む必要がある。読み込み方はフレームワークで違うので、`nextjs.ts` が `Script` を `PageInput` に入れる。
 7. **Hono の応答は、ボディを読み終えてから作る**。`Response` をそのまま返すと、`@hono/node-server` は `Content-Length` を付けずに `Transfer-Encoding: chunked` で送る。`toHonoResponse()` はボディをバイト列にしてから `c.newResponse()` に渡す。
-8. **`generate --update` は、もう生成しないファイルを一覧で示し、消さない**。利用者が変更したファイルが混ざっていることがあり、`apply.ts` のように、移すべき変更が入っているかもしれないからである。
+8. **Hono の応答のヘッダーは、`c.header()` で一つずつ書く**。`Response` に入れて返すと、アプリのミドルウェアが `c.res` に書いたヘッダーが、OP の同じ名前のヘッダーを上書きする。`hono/cors` を OP の前に置いたアプリで、`corsOrigins` で許可していないオリジンに `/token` の応答を読ませたり、`Cache-Control: no-store` を失ったりする。
+9. **`generate --update` は、もう生成しないファイルを一覧で示し、消さない**。利用者が変更したファイルが混ざっていることがあり、`apply.ts` のように、移すべき変更が入っているかもしれないからである。
 
 ## 採らなかった案
 
@@ -110,6 +113,8 @@ Next.js と Fastify では差がなかった。
 
 - Hono では、CIBA とログアウトの画面、`form_post` の応答に `Content-Length` が付く。
 - Express では、パスの照合が Express の設定（既定は、大文字と小文字、末尾のスラッシュを区別しない）に従う。以前は `/token/` が 404 だった。OP が知らないパスの 404 のボディは、Express の標準のものになる。
+- Hono では、エンドポイントの処理の途中でエラーが投げられたとき（`storage` オプションの関数が投げたときなど）の応答に、OP の CORS のヘッダーが付かない。応答を作るのはアプリのエラーハンドラーだからである。Express、Fastify、Next.js では以前からこうなっている。
+- Hono では、アプリのミドルウェアが `c.header()` で付けたヘッダーが、OP の画面の応答にも残る。以前は、JSON の応答だけに残っていた。
 - `/device/unknown` のような、登録していない下位のパスは OP に届かない。署名鍵を使えないときも、503 ではなくアプリの 404 になる。
 
 ## 検査

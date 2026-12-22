@@ -25,8 +25,7 @@ export function readGoogleLoginConfig(): GoogleLoginConfig | undefined {
 /**
  * EXTENSION (google-login) — Sign in with Google (Google Identity Services,
  * redirect mode) as a login method: the button on the login page (its values
- * and its view) and its callback, POST /login/google
- * (app/(google-login)/login/google/route.ts). It stays off until
+ * and its view) and its callback, POST /login/google. It stays off until
  * config.googleLogin (the Google OAuth client ID) is set. See
  * @maronn-openid-connect/google-login.
  */

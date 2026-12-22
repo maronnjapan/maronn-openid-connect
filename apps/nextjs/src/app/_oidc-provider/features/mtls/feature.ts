@@ -19,7 +19,7 @@ import './config';
  * ciba) authenticate a client registered with the token_endpoint_auth_method
  * self_signed_tls_client_auth (RFC 8705 §2.2) by the client certificate of
  * its request: the [authenticate-mtls-…-client] block before
- * [authenticate-client] of each route.ts, whose steps are
+ * [authenticate-client] of each pipeline, whose steps are
  * steps/authenticate-mtls-*.ts, compares the certificate with the
  * certificates the client registered (the x5c of its keys of the
  * self_signed_tls_client_auth purpose, or of the keys of its jwks_uri;
@@ -39,7 +39,8 @@ import './config';
  * tlsClientCertificateBoundAccessTokens
  * (tls_client_certificate_bound_access_tokens, ./config.ts) to the client
  * certificate of the token request (the [bind-client-certificate] block of
- * token/route.ts, whose step is steps/bind-client-certificate.ts): cnf x5t#S256 in the token and in its
+ * endpoints/token/pipeline.ts, whose step is
+ * steps/bind-client-certificate.ts): cnf x5t#S256 in the token and in its
  * stored record, token_type Bearer. The block rejects a token request of
  * such a client without a client certificate, or with a DPoP header
  * (invalid_request). The tokens of any other client are not bound to a
@@ -55,13 +56,13 @@ import './config';
  * is not bound.
  * The UserInfo endpoint lets a certificate-bound token be used only with its
  * certificate (the [verify-certificate-bound-access-token] block of
- * userinfo/route.ts): any other request is answered with 401
+ * endpoints/userinfo/pipeline.ts): any other request is answered with 401
  * invalid_token.
  * With dynamic-client-registration, the client registration endpoint
  * registers tls_client_certificate_bound_access_tokens (the
  * [validate-mtls-client-metadata] block of
- * (dynamic-client-registration)/register/route.ts, whose step is
- * steps/validate-mtls-client-metadata.ts) and rejects a registration
+ * features/dynamic-client-registration/endpoints/register/pipeline.ts, whose
+ * step is steps/validate-mtls-client-metadata.ts) and rejects a registration
  * that sets it together with dpop_bound_access_tokens.
  * A registration that names self_signed_tls_client_auth or tls_client_auth
  * is accepted once the method is added to the tokenEndpointAuthMethods of

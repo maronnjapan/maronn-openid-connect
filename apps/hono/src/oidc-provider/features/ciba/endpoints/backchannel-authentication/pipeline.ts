@@ -43,11 +43,11 @@ import { validateCibaClientScope } from './steps/validate-client-scope.js';
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const backchannelAuthenticationRoute: ProviderRoute = {
+export const backchannelAuthenticationRoute = {
   path: '/backchannel_authentication',
   handlers: { POST: handleBackchannelAuthenticationRequest },
   cors: 'protected',
-};
+} satisfies ProviderRoute;
 
 /** CIBA の認証リクエストを処理し、結果を HTTP レスポンスにして返す。 */
 async function handleBackchannelAuthenticationRequest({ deps, request }: EndpointInput): Promise<Response> {

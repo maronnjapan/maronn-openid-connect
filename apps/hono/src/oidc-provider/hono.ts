@@ -51,7 +51,9 @@ function toProviderRequest(c: Context): ProviderRequest {
  *
  * アプリのミドルウェアが `c.header()` で先に設定したヘッダーも残す。
  * 同じ名前のヘッダーは、OP の値になる。
+ * ボディは読み終えてから渡すので、`@hono/node-server` は `Content-Length` を付けて返す（ストリームのまま渡すと、チャンクに分けて送られる）。
  */
-function toHonoResponse(c: Context, response: Response): Response {
-  return c.newResponse(response.body, response);
+async function toHonoResponse(c: Context, response: Response): Promise<Response> {
+  const body = response.body && new Uint8Array(await response.arrayBuffer());
+  return c.newResponse(body, response);
 }

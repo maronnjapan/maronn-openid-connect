@@ -25,12 +25,12 @@ export type { GoogleLoginOutcome } from './outcome.js';
  * `POST /login/google` の処理である。
  * Google の ID トークンと `nonce` を検証してアカウントに対応する OP のユーザーを特定し、`nonce` を発行したトランザクションを読み込んで、OP のセッションを確立し、同意のステップに引き継ぐ。
  * `prompt` に `login` か `select_account` があれば、セッションを確立する前に既存のセッションを破棄する。
- * トランザクションの読み込みから同意のステップへの引き継ぎまでは、パスワードによるログイン（`POST /login`）と同じ関数を使う。
+ * トランザクションの読み込みから同意のステップへの引き継ぎまでは、パスワードによるログインと同じ関数を使う。
  *
  * 成功すると、セッションの Cookie を付けた `authenticated` を返す。
  * 検証かトランザクションの読み込みに失敗すると、そのステップが返したエラーを返し、セッションは作らない。
  * `config.googleLogin` が設定されていなければ、何もせずに `not_configured` を返す。
- * `page.ts` がこの結果を、同意画面へのリダイレクトかエラーページにして応答する。
+ * `page.ts` がこの結果を、同意画面へのリダイレクトかエラーの応答にする。
  */
 export async function completeGoogleLogin(
   deps: ProviderDependencies,

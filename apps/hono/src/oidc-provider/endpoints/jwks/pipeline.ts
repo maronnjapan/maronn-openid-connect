@@ -16,11 +16,11 @@ import { respondJwks } from './steps/respond.js';
  * Each block below calls one step of the endpoint (steps/), one box of
  * `maronn-oidc graph --detail steps --endpoint jwks`.
  */
-export const jwksRoute: ProviderRoute = {
+export const jwksRoute = {
   path: '/.well-known/jwks.json',
   handlers: { GET: handleJwksRequest },
   cors: 'public',
-};
+} satisfies ProviderRoute;
 
 /** 公開鍵の JWK Set を HTTP レスポンスにして返す。 */
 async function handleJwksRequest({ deps }: EndpointInput): Promise<Response> {

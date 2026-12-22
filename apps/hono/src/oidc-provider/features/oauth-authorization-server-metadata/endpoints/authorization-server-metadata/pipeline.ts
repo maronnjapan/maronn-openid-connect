@@ -17,11 +17,11 @@ import { respondDiscovery } from './steps/respond.js';
  * `maronn-oidc graph --detail steps --endpoint authorization-server-metadata`):
  * the steps of the discovery endpoint, so both paths answer the same document.
  */
-export const authorizationServerMetadataRoute: ProviderRoute = {
+export const authorizationServerMetadataRoute = {
   path: '/.well-known/oauth-authorization-server',
   handlers: { GET: handleAuthorizationServerMetadataRequest },
   cors: 'public',
-};
+} satisfies ProviderRoute;
 
 /** 認可サーバーのメタデータを HTTP レスポンスにして返す。 */
 function handleAuthorizationServerMetadataRequest({ deps }: EndpointInput): Response {

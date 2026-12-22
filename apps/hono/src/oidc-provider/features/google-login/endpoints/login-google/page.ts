@@ -12,7 +12,7 @@ import { completeGoogleLogin } from './pipeline.js';
  * establishes the OP session exactly like a password login; this handler only
  * continues to the consent step or shows the error page.
  */
-export const loginGoogleRoute: ScreenRoute = { path: '/login/google', handlers: { POST: signInWithGoogle } };
+export const loginGoogleRoute = { path: '/login/google', handlers: { POST: signInWithGoogle } } satisfies ScreenRoute;
 
 /** Google が送った ID トークンでログインし、次の画面で応答する（`POST /login/google`）。 */
 async function signInWithGoogle({ request, deps, views }: ScreenInput): Promise<Response> {

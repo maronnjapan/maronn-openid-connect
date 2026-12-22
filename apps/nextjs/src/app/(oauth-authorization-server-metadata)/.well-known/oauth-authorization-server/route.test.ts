@@ -32,8 +32,8 @@ describe('GET /.well-known/oauth-authorization-server', () => {
 });
 
 describe('OPTIONS /.well-known/oauth-authorization-server', () => {
-  it('should answer a preflight from any origin with 204', () => {
-    const response = OPTIONS(
+  it('should answer a preflight from any origin with 204', async () => {
+    const response = await OPTIONS(
       new Request(METADATA_URL, {
         method: 'OPTIONS',
         headers: { Origin: 'https://other.example.com', 'Access-Control-Request-Method': 'GET' },

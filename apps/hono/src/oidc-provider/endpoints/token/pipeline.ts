@@ -101,11 +101,11 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * grant (invalid_request) while config.requireSenderConstrainedAccessTokens
  * is set.
  */
-export const tokenRoute: ProviderRoute = {
+export const tokenRoute = {
   path: '/token',
   handlers: { POST: handleTokenRequest },
   cors: 'protected',
-};
+} satisfies ProviderRoute;
 
 /** トークンリクエストを処理し、結果を HTTP レスポンスにして返す。 */
 async function handleTokenRequest({ deps, request }: EndpointInput): Promise<Response> {

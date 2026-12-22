@@ -38,11 +38,11 @@ import { revokeToken } from './steps/revoke-token.js';
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const revocationRoute: ProviderRoute = {
+export const revocationRoute = {
   path: '/revoke',
   handlers: { POST: handleRevocationRequest },
   cors: 'protected',
-};
+} satisfies ProviderRoute;
 
 /** 失効リクエストを処理し、結果を HTTP レスポンスにして返す。 */
 async function handleRevocationRequest({ deps, request }: EndpointInput): Promise<Response> {

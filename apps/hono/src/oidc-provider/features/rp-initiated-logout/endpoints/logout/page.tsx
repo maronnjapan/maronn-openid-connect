@@ -38,8 +38,8 @@ import { approveLogout } from './steps/approve-logout.js';
 import { processEndSessionRequest } from './steps/process-end-session-request.js';
 
 // RP-Initiated Logout 1.0 §2: the OP MUST support GET and POST.
-export const logoutRoute: ScreenRoute = { path: '/logout', handlers: { GET: endSessionByQuery, POST: endSessionByForm } };
-export const logoutApproveRoute: ScreenRoute = { path: '/logout/approve', handlers: { POST: approve } };
+export const logoutRoute = { path: '/logout', handlers: { GET: endSessionByQuery, POST: endSessionByForm } } satisfies ScreenRoute;
+export const logoutApproveRoute = { path: '/logout/approve', handlers: { POST: approve } } satisfies ScreenRoute;
 
 /**
  * ログアウトの確認画面の HTML を返す。

@@ -31,9 +31,9 @@ import { prepareCibaDevice } from './steps/prepare-device.js';
 import { submitCibaDecision } from './steps/submit-decision.js';
 import { submitCibaLogin } from './steps/submit-login.js';
 
-export const cibaRoute: ScreenRoute = { path: '/ciba', handlers: { GET: showCibaDevice } };
-export const cibaLoginRoute: ScreenRoute = { path: '/ciba/login', handlers: { POST: signInCiba } };
-export const cibaApproveRoute: ScreenRoute = { path: '/ciba/approve', handlers: { POST: decideCiba } };
+export const cibaRoute = { path: '/ciba', handlers: { GET: showCibaDevice } } satisfies ScreenRoute;
+export const cibaLoginRoute = { path: '/ciba/login', handlers: { POST: signInCiba } } satisfies ScreenRoute;
+export const cibaApproveRoute = { path: '/ciba/approve', handlers: { POST: decideCiba } } satisfies ScreenRoute;
 
 /**
  * 認証デバイスのログインフォームを HTML で返す。

@@ -40,9 +40,9 @@ import { submitDeviceDecision } from './steps/submit-decision.js';
 import { submitDeviceLogin } from './steps/submit-login.js';
 import { submitDeviceUserCode } from './steps/submit-user-code.js';
 
-export const deviceRoute: ScreenRoute = { path: '/device', handlers: { GET: showDeviceVerification, POST: submitUserCode } };
-export const deviceLoginRoute: ScreenRoute = { path: '/device/login', handlers: { POST: signInDevice } };
-export const deviceApproveRoute: ScreenRoute = { path: '/device/approve', handlers: { POST: decideDevice } };
+export const deviceRoute = { path: '/device', handlers: { GET: showDeviceVerification, POST: submitUserCode } } satisfies ScreenRoute;
+export const deviceLoginRoute = { path: '/device/login', handlers: { POST: signInDevice } } satisfies ScreenRoute;
+export const deviceApproveRoute = { path: '/device/approve', handlers: { POST: decideDevice } } satisfies ScreenRoute;
 
 /**
  * ユーザーコードの入力フォームを HTML で返す。

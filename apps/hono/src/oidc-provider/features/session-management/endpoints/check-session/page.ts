@@ -17,8 +17,8 @@ import { originCheckInputOf } from '../../request.js';
 import { checkMessageOrigin } from './steps/check-message-origin.js';
 import { renderCheckSessionPage } from './steps/render-check-session-page.js';
 
-export const checkSessionRoute: ProviderRoute = { path: '/session/check', handlers: { GET: handleCheckSessionPage } };
-export const checkSessionOriginRoute: ProviderRoute = { path: '/session/check/origin', handlers: { GET: handleOriginCheck } };
+export const checkSessionRoute = { path: '/session/check', handlers: { GET: handleCheckSessionPage } } satisfies ProviderRoute;
+export const checkSessionOriginRoute = { path: '/session/check/origin', handlers: { GET: handleOriginCheck } } satisfies ProviderRoute;
 
 /**
  * check_session_iframe のページを、保存を禁じるヘッダーを付けて返す。

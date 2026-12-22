@@ -57,11 +57,11 @@ import { validatePushedRequest } from './steps/validate-request.js';
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const parRoute: ProviderRoute = {
+export const parRoute = {
   path: '/par',
   handlers: { POST: handlePushedAuthorizationRequest },
   cors: 'protected',
-};
+} satisfies ProviderRoute;
 
 /** プッシュされた認可リクエストを処理し、結果を HTTP レスポンスにして返す。 */
 async function handlePushedAuthorizationRequest({ deps, request }: EndpointInput): Promise<Response> {

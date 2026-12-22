@@ -16,11 +16,11 @@ import { respondDiscovery } from './steps/respond.js';
  * Each block below calls one step of the endpoint (steps/), one box of
  * `maronn-oidc graph --detail steps --endpoint discovery`.
  */
-export const discoveryRoute: ProviderRoute = {
+export const discoveryRoute = {
   path: '/.well-known/openid-configuration',
   handlers: { GET: handleDiscoveryRequest },
   cors: 'public',
-};
+} satisfies ProviderRoute;
 
 /** OP のメタデータを HTTP レスポンスにして返す。 */
 function handleDiscoveryRequest({ deps }: EndpointInput): Response {

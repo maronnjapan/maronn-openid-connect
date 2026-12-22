@@ -38,11 +38,11 @@ import { respondIntrospection } from './steps/respond.js';
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const introspectionRoute: ProviderRoute = {
+export const introspectionRoute = {
   path: '/introspect',
   handlers: { POST: handleIntrospectionRequest },
   cors: 'protected',
-};
+} satisfies ProviderRoute;
 
 /** イントロスペクションリクエストを処理し、結果を HTTP レスポンスにして返す。 */
 async function handleIntrospectionRequest({ deps, request }: EndpointInput): Promise<Response> {

@@ -8,7 +8,7 @@ import { defineFeature } from '../feature';
  * registered Workload Identity Provider signed for one Agent
  * (typ: oauth-wag+jwt) on the jwt-bearer grant and issues an access token for
  * that Agent, in the dispatch-wag-draft-02 block of
- * token/route.ts. No client is registered per Agent. The list of
+ * endpoints/token/pipeline.ts. No client is registered per Agent. The list of
  * registrations is empty by default (config.ts), so nothing is accepted until
  * you register a Workload Identity Provider.
  *

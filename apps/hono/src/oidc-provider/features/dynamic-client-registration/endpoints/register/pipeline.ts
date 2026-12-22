@@ -81,11 +81,11 @@ import { resolveRegistrationMetadata } from './steps/verify-software-statement.j
  * what an issued client can do stays bounded by the same validation as a static
  * client (PKCE, exact redirect_uri match, client authentication).
  */
-export const registerRoute: ProviderRoute = {
+export const registerRoute = {
   path: '/register',
   handlers: { POST: handleRegistrationRequest },
   cors: 'protected',
-};
+} satisfies ProviderRoute;
 
 /** クライアント登録リクエストを処理し、結果を HTTP レスポンスにして返す。 */
 async function handleRegistrationRequest({ deps, request }: EndpointInput): Promise<Response> {

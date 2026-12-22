@@ -4,9 +4,9 @@
  *
  * This is the file to edit when wiring the OP into a project — read clients
  * from a database, load fixed signing keys, swap the storage backend, decide
- * acr / amr. Every Route Handler, page and Server Action calls dependencies()
- * for the dependencies of its request (ProviderDependencies, dependencies.ts)
- * and passes that object to the steps; nothing below them imports this file.
+ * acr / amr. nextjs.ts calls dependencies() for the dependencies of each
+ * request (ProviderDependencies, dependencies.ts) and hands that object to the
+ * endpoint, which passes it to the steps; nothing below them imports this file.
  *
  * Next.js bundles Route Handlers apart from pages and Server Actions and
  * loads this file once for each, so what has to be the same instance for both
@@ -151,11 +151,11 @@ export const stores = createProviderStores(database);
  *
  * 用途ごとの署名鍵の集合を `loadSigningKeys()`（`app.ts`）で読み込み、`createProviderDependencies()` に、`options`、ストア、`db/` のクライアントと一緒に渡す。
  * クライアントとその鍵は、`options` にリゾルバがあればそれを、なければ `db/` のものを使う。
- * ルートハンドラ、ページ、サーバーアクションは、リクエストごとにこれを一度だけ呼び、返ったオブジェクトをステップに渡す。
+ * `nextjs.ts` が、リクエストごとにこれを一度だけ呼び、返ったオブジェクトをエンドポイントに渡す。
  *
  * 署名鍵を読み込めないとき、または読み込んだ集合が署名に使えないとき（空の集合、強度の足りない鍵、区別できない `kid`、RS256 の鍵がない ID トークンの集合）は `undefined` を返す。
  * 鍵を使わないエンドポイントも、そのときは処理を始めない。
- * ルートハンドラは `signingKeysUnavailable()`（`http.ts`）の 503 で応答し、ページはエラー画面を描画する。
+ * ルートハンドラは 503 で応答し（`serveRoute()`）、ページはエラー画面を描画する（`renderPage()`）。
  * それ以外の失敗（機能の `context` フックが投げたときなど）は、そのまま伝わる。
  *
  * @spec OIDC Core 1.0 §10.1
@@ -189,8 +189,8 @@ export function customSessionRequestInputOf(_request: Request): CustomSessionReq
 }
 
 /**
- * The values only the edge uses (edge.ts): the mapper of the authorization
- * endpoint builds what the session resolver reads with them.
+ * The functions of the app that read the Request (edge.ts): the mapper of the
+ * authorization endpoint builds what the session resolver reads with them.
  */
 export const edge: ProviderEdge = { customSessionRequestInputOf };
 

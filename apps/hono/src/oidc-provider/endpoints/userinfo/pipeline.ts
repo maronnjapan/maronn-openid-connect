@@ -48,11 +48,11 @@ import { respondUserInfo } from './steps/respond.js';
  * only by a request that presents that certificate: any other request is
  * answered with 401 invalid_token (RFC 8705 §3).
  */
-export const userinfoRoute: ProviderRoute = {
+export const userinfoRoute = {
   path: '/userinfo',
   handlers: { GET: handleUserInfoRequest, POST: handleUserInfoRequest },
   cors: 'protected',
-};
+} satisfies ProviderRoute;
 
 /** UserInfo リクエストを処理し、結果を HTTP レスポンスにして返す。 */
 async function handleUserInfoRequest({ deps, request }: EndpointInput): Promise<Response> {

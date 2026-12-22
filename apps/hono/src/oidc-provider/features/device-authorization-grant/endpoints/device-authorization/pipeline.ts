@@ -44,11 +44,11 @@ import { validateDeviceAuthorizationRequest } from './steps/validate-request.js'
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const deviceAuthorizationRoute: ProviderRoute = {
+export const deviceAuthorizationRoute = {
   path: '/device_authorization',
   handlers: { POST: handleDeviceAuthorizationRequest },
   cors: 'protected',
-};
+} satisfies ProviderRoute;
 
 /** デバイス認可リクエストを処理し、結果を HTTP レスポンスにして返す。 */
 async function handleDeviceAuthorizationRequest({ deps, request }: EndpointInput): Promise<Response> {

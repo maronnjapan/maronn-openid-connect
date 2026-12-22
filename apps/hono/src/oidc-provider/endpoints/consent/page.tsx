@@ -19,10 +19,10 @@ import { renderView, type ConsentPageParams, type Views } from '../../views.js';
 import { prepareConsent, submitConsent } from './pipeline.js';
 import { consentRequestOf, consentSubmissionOf } from './request.js';
 
-export const consentRoute: ScreenRoute = {
+export const consentRoute = {
   path: '/consent',
   handlers: { GET: showConsent, POST: decideConsent },
-};
+} satisfies ScreenRoute;
 
 /**
  * 同意画面を描画し、HTML の `Response` を返す。

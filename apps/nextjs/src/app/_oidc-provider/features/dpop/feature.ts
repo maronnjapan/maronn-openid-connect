@@ -5,7 +5,7 @@ import './dependencies';
 /**
  * EXTENSION (dpop) — OAuth 2.0 Demonstrating Proof of Possession (RFC 9449).
  * The token endpoint checks the DPoP proof of a request (the
- * [verify-dpop-proof] block of token/route.ts, whose step is
+ * [verify-dpop-proof] block of endpoints/token/pipeline.ts, whose step is
  * steps/verify-dpop-proof.ts) and binds the access token it issues, and the
  * refresh token of a public client, to the key of the proof (cnf.jkt,
  * token_type DPoP); the [validate-dpop-grant-binding] block after it
@@ -15,19 +15,19 @@ import './dependencies';
  * dpopBoundAccessTokens (dpop_bound_access_tokens, ./config.ts): the
  * [verify-dpop-proof] block rejects it then. The UserInfo endpoint takes a
  * token presented with the DPoP scheme and its proof (the
- * [read-dpop-access-token] block of userinfo/route.ts) and lets
+ * [read-dpop-access-token] block of endpoints/userinfo/pipeline.ts) and lets
  * a bound token be used only with a proof of its key, never as a Bearer token
  * ([verify-dpop-access-token]).
  * The authorization endpoint reads the dpop_jkt of a request (the
- * [validate-dpop-jkt] block of authorize/route.ts, whose step is
+ * [validate-dpop-jkt] block of endpoints/authorize/pipeline.ts, whose step is
  * steps/validate-dpop-jkt.ts) and binds the code issued for it to that key.
  * With par, the PAR endpoint checks the DPoP proof of a pushed request (the
- * [bind-pushed-dpop-key] block of (par)/par/route.ts,
+ * [bind-pushed-dpop-key] block of features/par/endpoints/par/pipeline.ts,
  * whose step is steps/bind-pushed-dpop-key.ts) and pushes the request with
  * the key of the proof as its dpop_jkt.
  * With dynamic-client-registration, the client registration endpoint
  * registers dpop_bound_access_tokens (the [validate-dpop-client-metadata]
- * block of (dynamic-client-registration)/register/route.ts,
+ * block of features/dynamic-client-registration/endpoints/register/pipeline.ts,
  * whose step is steps/validate-dpop-client-metadata.ts), which the
  * [verify-dpop-proof] block reads from the registered metadata.
  * With dpopNonceRequiredAtAuthorizationServer (./config.ts), the

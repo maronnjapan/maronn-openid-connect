@@ -18,10 +18,10 @@ import { prepareLogin, submitLogin } from './pipeline.js';
 import { loginRequestOf, loginSubmissionOf } from './request.js';
 import type { LoginScreen } from './screen.js';
 
-export const loginRoute: ScreenRoute = {
+export const loginRoute = {
   path: '/login',
   handlers: { GET: showLogin, POST: signIn },
-};
+} satisfies ScreenRoute;
 
 /**
  * ログイン画面を描画し、HTML の `Response` を返す。

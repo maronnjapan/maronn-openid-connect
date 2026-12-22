@@ -6,7 +6,7 @@ import { FORM_POST_RESPONSE_MODE_NAME, formPostResponseModeHandler } from './res
  * response_mode=form_post returns the authorization response as an HTML form
  * that the browser posts to the redirect URI, instead of a redirect whose
  * query carries it. The resolve-form-post-response-mode block of
- * authorize/route.ts reads the request, and /consent answers in
+ * endpoints/authorize/pipeline.ts reads the request, and /consent answers in
  * the same mode through authorize.responseModes. A request that does not ask
  * for form_post is answered exactly as before.
  */

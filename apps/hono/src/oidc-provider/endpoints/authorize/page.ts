@@ -20,10 +20,10 @@ import type { AuthorizationOutcome } from './outcome.js';
 import { processAuthorizationRequest } from './pipeline.js';
 
 // OIDC Core 1.0 Section 3.1.2.1: Authorization Endpoint must support both GET and POST.
-export const authorizeRoute: ScreenRoute = {
+export const authorizeRoute = {
   path: '/authorize',
   handlers: { GET: handleAuthorizationRequest, POST: handleAuthorizationRequest },
-};
+} satisfies ScreenRoute;
 
 /**
  * OP の画面（`/login` か `/consent`）の URL を返す。

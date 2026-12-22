@@ -7,7 +7,7 @@ import { jarmResponseModeHandler } from './response-mode';
  * JWT Secured Authorization Response Mode (JARM, OpenID
  * Foundation Final 2022-11-09): response_mode=query.jwt (and its `jwt`
  * shorthand) returns the authorization response as one signed JWT. The
- * resolve-jarm-response-mode block of authorize/route.ts reads
+ * resolve-jarm-response-mode block of endpoints/authorize/pipeline.ts reads
  * the request, and /consent answers in the same mode through
  * authorize.responseModes. A request that does not ask for a JWT response
  * mode is answered exactly as before. Settings are in config.ts.

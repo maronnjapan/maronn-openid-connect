@@ -4,9 +4,8 @@
  * A request goes through three steps, and only the first and the last know
  * the framework:
  *
- *   1. The file of the framework (hono.ts) turns the request of the framework
- *      into a ProviderRequest (edge.ts): the standard Request and the values
- *      of the runtime.
+ *   1. The file of the framework (hono.ts, nextjs.ts, ...) turns the request
+ *      of the framework into the standard Request.
  *   2. serveRoute() (serve.ts) answers it with the ProviderRoute of its path:
  *      CORS, the methods of the path, the dependencies, and then the
  *      EndpointHandler of the method. The answer is a standard Response.

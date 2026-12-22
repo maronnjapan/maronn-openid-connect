@@ -7,10 +7,14 @@
  * turns those values into what the page places below the password form.
  */
 import type { ReactNode } from 'react';
+import type { PageInput } from '../../pages/react-page';
 
 export interface LoginMethodView<TDisplay = unknown> {
   /** The id of the LoginMethod whose values it renders. */
   readonly id: string;
-  /** Render the values LoginMethod.describe() returned. */
-  render(display: TDisplay): ReactNode;
+  /**
+   * Render the values LoginMethod.describe() returned. `Script` loads a
+   * script the view needs (pages/react-page.tsx).
+   */
+  render(display: TDisplay, page: Pick<PageInput, 'Script'>): ReactNode;
 }

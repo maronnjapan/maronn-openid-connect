@@ -12,6 +12,10 @@
  * screen. The device learns the outcome by polling the token endpoint.
  *
  * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
+ *
+ * The file is named pages.ts, not page.ts: the editor plugin of Next.js
+ * takes every page.* below app/ for a page of the App Router, and reports the
+ * exports of this one as errors.
  */
 import type { EndpointInput, ProviderRoute } from '../../../../endpoints/handler';
 import {

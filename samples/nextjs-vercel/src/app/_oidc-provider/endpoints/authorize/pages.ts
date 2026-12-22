@@ -8,6 +8,10 @@
  * WHICH of those applies — the whole OIDC Core 1.0 §3.1.2 validation pipeline,
  * SSO, prompt=none — is processAuthorizationRequest() in pipeline.ts; this
  * file only turns its outcome into HTTP.
+ *
+ * The file is named pages.ts, not page.ts: the editor plugin of Next.js
+ * takes every page.* below app/ for a page of the App Router, and reports the
+ * exports of this one as errors.
  */
 import { buildTransactionPath } from '../../core';
 import { respondToClient } from '../../pages/authorization-response';

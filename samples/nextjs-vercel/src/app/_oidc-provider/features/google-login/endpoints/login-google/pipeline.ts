@@ -12,8 +12,8 @@ import { verifyGoogleLoginCallback } from './steps/verify-google-callback';
  * Sign in with Google (redirect mode) posts the ID token to POST
  * /login/google once the user picks an account. completeGoogleLogin() checks
  * it and establishes the OP session exactly like a password login — the last
- * steps are the login endpoint's own — and reports the outcome; page.ts
- * turns it into HTTP. Each block calls one step (one box of
+ * steps are the login endpoint's own — and reports the outcome; the
+ * routing layer turns it into HTTP. Each block calls one step (one box of
  * `maronn-oidc graph --detail steps --endpoint login-google`).
  */
 
@@ -30,7 +30,7 @@ export type { GoogleLoginOutcome } from './outcome';
  * 成功すると、セッションの Cookie を付けた `authenticated` を返す。
  * 検証かトランザクションの読み込みに失敗すると、そのステップが返したエラーを返し、セッションは作らない。
  * `config.googleLogin` が設定されていなければ、何もせずに `not_configured` を返す。
- * `page.ts` がこの結果を、同意画面へのリダイレクトかエラーの応答にする。
+ * ルートのハンドラーがこの結果を、同意画面へのリダイレクトかエラーの応答にする。
  */
 export async function completeGoogleLogin(
   deps: ProviderDependencies,

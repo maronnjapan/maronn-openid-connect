@@ -1,6 +1,6 @@
 /**
  * What the consent screen shows and what its form submits, and the outcomes
- * the consent steps report to page.tsx.
+ * the consent steps report to the routing layer.
  */
 
 import {
@@ -37,7 +37,7 @@ export interface ConsentError {
   statusCode: number;
 }
 
-/** What POST /consent decided; page.tsx turns it into HTTP. */
+/** What POST /consent decided; the routing layer turns it into HTTP. */
 export type ConsentOutcome =
   | ConsentError
   /**

@@ -20,7 +20,8 @@ import type { ProviderDependencies } from '../handler';
  * (authenticateEndUser), the lockout (recordLoginFailure), the OP session
  * cookie (establishBrowserSession) and the hand-off to the consent step
  * (handOffToConsent). None of them builds a Response — each returns an
- * outcome, and page.tsx turns that outcome into a screen or a redirect.
+ * outcome, and the routing layer turns that outcome into a screen or a
+ * redirect.
  * prepareLogin() (GET) and submitLogin() (POST) run them in the order the
  * screen needs, so the UI can be changed without touching this file.
  */
@@ -28,7 +29,7 @@ import type { ProviderDependencies } from '../handler';
 /**
  * トランザクションを読み込み、ログイン画面の内容を返す。
  *
- * ログイン画面を返すページ（page.tsx）が呼ぶ。
+ * ログイン画面を返すハンドラーが呼ぶ。
  * 依存（`deps`）と、リクエストから取り出した値（`input`、request.ts の `loginRequestOf()`）だけを受け取る。
  * トランザクションは、ブラウザの Cookie が指すものを読み込む。
  * ログイン画面の内容は、`csrf_token`、`login_hint`、機能が加えるほかのログイン方法の表示である。
@@ -49,7 +50,7 @@ export async function prepareLogin(
 /**
  * 認証情報を確かめ、合えば OP のセッションを確立する。
  *
- * ログインフォームの送信を受けるハンドラー（page.tsx）が呼ぶ。
+ * ログインフォームの送信を受けるハンドラーが呼ぶ。
  * 依存（`deps`）と、リクエストから取り出した値（`input`、request.ts の `loginSubmissionOf()`）だけを受け取る。
  * 認証に成功すると、OP のセッションを確立し、セッションの Cookie を含む `authenticated` を返す。
  * 認証情報が誤っていれば失敗を数え、試行回数が残っていれば再表示するフォームの内容と残りの回数を含む `invalid_credentials` を、使い切っていれば `locked_out` を返す。

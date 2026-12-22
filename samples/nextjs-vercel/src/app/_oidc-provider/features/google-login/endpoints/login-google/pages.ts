@@ -17,6 +17,10 @@ import { completeGoogleLogin } from './pipeline';
  * nonce stands in for it — it was issued on the login page, which only the
  * browser holding the cookie could load. The consent step that follows is a
  * plain navigation again and reads the cookie as usual.
+ *
+ * The file is named pages.ts, not page.ts: the editor plugin of Next.js
+ * takes every page.* below app/ for a page of the App Router, and reports the
+ * exports of this one as errors.
  */
 export const loginGoogleRoute = { path: '/login/google', handlers: { POST: signInWithGoogle } } satisfies ProviderRoute;
 

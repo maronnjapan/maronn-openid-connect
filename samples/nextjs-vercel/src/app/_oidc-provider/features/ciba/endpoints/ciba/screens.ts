@@ -2,7 +2,7 @@
  * the screens of the CIBA authentication device UI
  * (CIBA Core 1.0 §7.1).
  *
- * The handlers of page.ts hold no logic: the steps of steps/ report what
+ * The handlers of pages.ts hold no logic: the steps of steps/ report what
  * happened as an outcome, and respond() below turns each outcome into a
  * screen, with the cookies the outcome carries. Restyle the UI here. Keep the
  * form actions, field names and decision values: the mappers of the feature

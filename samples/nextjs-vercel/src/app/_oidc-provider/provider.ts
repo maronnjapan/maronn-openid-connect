@@ -44,7 +44,7 @@ import type { CustomSessionRequestInput } from './session';
  * iss of every token, and the origin every URL the OP builds for itself is
  * based on (OIDC Discovery 1.0 §3).
  */
-export const issuer = process.env.OIDC_ISSUER ?? process.env.ISSUER ?? 'http://localhost:3000';
+const issuer = process.env.OIDC_ISSUER ?? process.env.ISSUER ?? 'http://localhost:3000';
 
 // --- Signing keys -------------------------------------------------------------
 //

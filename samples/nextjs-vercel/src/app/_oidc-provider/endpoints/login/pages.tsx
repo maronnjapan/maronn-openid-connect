@@ -7,6 +7,10 @@
  * authenticate the End-User and establish the OP session, and report what
  * happened as an outcome; this file turns the outcome into the form or a
  * redirect. Restyle the form here.
+ *
+ * The file is named pages.tsx, not page.tsx: the editor plugin of Next.js
+ * takes every page.* below app/ for a page of the App Router, and reports the
+ * exports of this one as errors.
  */
 import type { ReactNode } from 'react';
 import { ClientSummary, clientDisplayName } from '../../client-summary';

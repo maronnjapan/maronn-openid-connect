@@ -30,7 +30,7 @@ import type { ProviderDependencies, ProviderEdge } from '../handler';
  *
  * 返す結果は、クライアントへの認可レスポンス、ログイン画面か同意画面へ移ること、OP で応答するエラーのどれかである。
  * この関数は `Response` を作らない。
- * `GET` と `POST` の `/authorize` を受ける `page.ts` が、結果を HTTP のレスポンスにする。
+ * `GET` と `POST` の `/authorize` を受けるハンドラーが、結果を HTTP のレスポンスにする。
  * ステップが例外を投げると、`authorizationErrorOutcome()` がそれを結果に変える。
  *
  * @spec OIDC Core 1.0 §3.1.2

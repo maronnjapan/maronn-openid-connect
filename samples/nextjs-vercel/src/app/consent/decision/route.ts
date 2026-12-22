@@ -1,4 +1,4 @@
-import { consentDecisionRoute } from '../../_oidc-provider/endpoints/consent/page';
+import { consentDecisionRoute } from '../../_oidc-provider/endpoints/consent/pages';
 import { routeHandlers } from '../../_oidc-provider/nextjs';
 
 export const dynamic = 'force-dynamic';

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { EndpointSource } from '../analyze.js';
 import { nodesOf } from '../tree.js';
 import { callOrder, compile, outline, type Fixture } from './helpers.js';
 
@@ -422,7 +423,7 @@ app.post('/', async (c) => {
   beforeAll(() => {
     endpoint = compile(
       { 'endpoints/token/pipeline.ts': PIPELINE },
-      { endpoints: [{ source: 'lib', directory: 'endpoints', layout: 'hono', frameworks: ['hono'], endpoints: [{ id: 'token', label: 'Token', path: '/token', methods: ['POST'], layer: 'api', group: { id: 'g', label: 'g' }, rearrangeable: true, module: 'token/pipeline.ts', steps: [], edges: [] }] }] },
+      { endpoints: [{ source: 'lib', directory: 'endpoints', frameworks: ['hono'], endpoints: [{ id: 'token', label: 'Token', path: '/token', methods: ['POST'], layer: 'api', group: { id: 'g', label: 'g' }, rearrangeable: true, module: 'token/pipeline.ts', steps: [], edges: [] }] }] },
     );
   });
   afterAll(() => endpoint.dispose());
@@ -454,6 +455,89 @@ app.post('/', async (c) => {
     expect(choice?.branches?.map((branch) => [branch.key, branch.toward])).toEqual([
       ['defined', 'Validate refresh_token の値を使う'],
       ['nullish', 'Validate authorization_code へ'],
+    ]);
+  });
+});
+
+// A screen has no step markers: what the endpoint runs is the handlers of the routes its module defines.
+describe('the body of an endpoint without markers', () => {
+  const PAGE = `
+interface Route { path: string; handlers: Partial<Record<'GET' | 'POST', (input: Request) => Promise<Response>>> }
+
+export const deviceRoute = { path: '/device', handlers: { GET: show, POST: submit } } satisfies Route;
+export const deviceLoginRoute: Route = { path: '/device/login', handlers: { POST: signIn } };
+export const ELSEWHERE = { path: '/elsewhere' };
+
+async function show(input: Request): Promise<Response> { return new Response(input.url); }
+async function submit(input: Request): Promise<Response> { return new Response(input.url, { status: 201 }); }
+async function signIn(input: Request): Promise<Response> { return new Response(input.url, { status: 202 }); }
+`;
+  const RENDERED = `
+export const loginPage = { path: '/login', render: renderLogin };
+async function renderLogin(input: Request): Promise<string> { return input.url; }
+export function unrelated(): number { return 1; }
+`;
+  const REGISTERED = `
+declare const page: { get(path: string, handler: (c: unknown) => Response): void; post(path: string, handler: (c: unknown) => Response): void };
+function show(c: unknown): Response { return new Response(String(c)); }
+page.get('/', show);
+page.post('/approve', (c) => new Response(String(c), { status: 201 }));
+`;
+  const SHARED = `
+export const logoutRoute = { path: '/logout', handlers: { GET: endSession, POST: endSession } };
+async function endSession(input: Request): Promise<Response> { return new Response(input.url); }
+`;
+  const endpointOf = (id: string, path: string, methods: string[], module: string): EndpointSource['endpoints'][number] => ({ id, label: id, path, methods, layer: 'browser', group: { id: 'g', label: 'g' }, rearrangeable: false, module, steps: [], edges: [] });
+  let screens: Fixture;
+  beforeAll(() => {
+    screens = compile(
+      { 'endpoints/device/page.ts': PAGE, 'endpoints/login/page.ts': RENDERED, 'endpoints/ciba/page.ts': REGISTERED, 'endpoints/logout/page.ts': SHARED },
+      {
+        endpoints: [
+          {
+            source: 'lib',
+            directory: 'endpoints',
+            frameworks: ['hono'],
+            endpoints: [
+              endpointOf('device', '/device', ['GET', 'POST'], 'device/page.ts'),
+              endpointOf('login', '/login', ['GET'], 'login/page.ts'),
+              endpointOf('ciba', '/ciba', ['GET', 'POST'], 'ciba/page.ts'),
+              endpointOf('logout', '/logout', ['GET', 'POST'], 'logout/page.ts'),
+            ],
+          },
+        ],
+      },
+    );
+  });
+  afterAll(() => screens.dispose());
+
+  /** The sides of the choice of handler an endpoint starts from: the request, and the function that answers it. */
+  const sidesOf = (root: string) =>
+    screens.revision.trees.get(root)?.tree.nodes[0]?.branches?.map((branch) => [branch.label, branch.nodes[0]?.target?.kind === 'function' ? branch.nodes[0].target.id : undefined]);
+
+  it('should start from a choice of the handlers of its routes, each named by its method and path', () => {
+    expect(screens.revision.endpointRoots.get('lib:device')).toBe('endpoint:lib:device');
+    expect(sidesOf('endpoint:lib:device')).toEqual([
+      ['GET /device', 'lib:endpoints/device/page.ts#show'],
+      ['POST /device', 'lib:endpoints/device/page.ts#submit'],
+      ['POST /device/login', 'lib:endpoints/device/page.ts#signIn'],
+    ]);
+  });
+
+  it('should start from the function that renders the page when the route is a page', () => {
+    expect(screens.revision.endpointRoots.get('lib:login')).toBe('lib:endpoints/login/page.ts#renderLogin');
+  });
+
+  it('should start from the one handler that answers every method of a route', () => {
+    expect(screens.revision.endpointRoots.get('lib:logout')).toBe('lib:endpoints/logout/page.ts#endSession');
+  });
+
+  // The base of a pull request, and the revisions of the history, can be older than the route definitions.
+  it('should start from the handlers registered on a router in a revision that defines no routes', () => {
+    expect(screens.revision.endpointRoots.get('lib:ciba')).toBe('endpoint:lib:ciba');
+    expect(sidesOf('endpoint:lib:ciba')).toEqual([
+      ['GET /ciba', 'lib:endpoints/ciba/page.ts#show'],
+      ['POST /ciba/approve', undefined],
     ]);
   });
 });

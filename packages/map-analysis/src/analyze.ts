@@ -31,7 +31,6 @@ export interface EndpointSource {
   source: string;
   /** The directory under the root the endpoints' modules are relative to (oidc-provider, app). */
   directory: string;
-  layout: 'hono' | 'nextjs';
   frameworks: string[];
   endpoints: Array<Omit<FlowEndpoint, 'root'>>;
 }
@@ -141,18 +140,18 @@ function docLine(file: SourceFile, declaration: Node): number {
   return lineAt(file, declaration.getStart(file, true));
 }
 
-/** The registration a handler is passed to: `<app>.post('/sub', handler)` → POST and /sub. */
+/** The route a handler answers: a method of the `handlers` of a route, or the registration it is passed to. */
 interface Registration {
   method: string;
+  /** The full path of the route (/device/login). */
   path: string;
-  /** The statement that registers it. */
+  /** The statement that names the handler. */
   statement: Node;
   handler: Node;
 }
 
-/** The route registrations of a Hono file: `x.get('/', (c) => ...)`, `x.post('/', handler)` at the top level. */
-function registrations(file: SourceFile): Registration[] {
-  const found: Registration[] = [];
+/** The functions a file declares at the top level, by name. */
+function localFunctions(file: SourceFile): Map<string, Node> {
   const locals = new Map<string, Node>();
   for (const statement of file.statements as readonly Node[]) {
     if (is(statement, SyntaxKind.VariableStatement)) {
@@ -166,6 +165,65 @@ function registrations(file: SourceFile): Registration[] {
       if (name !== undefined) locals.set(name, statement);
     }
   }
+  return locals;
+}
+
+/** The function a value is: an inline one, or one the file declares at the top level by that name. */
+function functionOf(value: Node, locals: ReadonlyMap<string, Node>): Node | undefined {
+  const inner = unwrap(value);
+  return isFunctionLike(inner) ? inner : is(inner, SyntaxKind.Identifier) ? locals.get(inner['text'] as string) : undefined;
+}
+
+/** The members of an object literal by name: the value of `name: value`, the identifier of `name`, the method itself of `name() {}`. */
+function membersOf(value: Node | undefined): Map<string, Node> {
+  const members = new Map<string, Node>();
+  const literal = value === undefined ? undefined : unwrap(value);
+  if (literal === undefined || !is(literal, SyntaxKind.ObjectLiteralExpression)) return members;
+  for (const property of literal['properties'] as Node[]) {
+    const name = nameOf(any(property)['name']);
+    if (name === undefined) continue;
+    if (is(property, SyntaxKind.PropertyAssignment)) members.set(name, property['initializer'] as Node);
+    else if (is(property, SyntaxKind.ShorthandPropertyAssignment)) members.set(name, any(property)['name'] as Node);
+    else if (is(property, SyntaxKind.MethodDeclaration)) members.set(name, property);
+  }
+  return members;
+}
+
+/**
+ * The routes a module of an endpoint defines at the top level, on any
+ * framework: `const x = { path: '/device', handlers: { GET: fn, POST: fn } }`,
+ * and the page of a screen, `const x = { path: '/login', render: fn }`,
+ * which answers GET.
+ */
+function definedRoutes(file: SourceFile): Registration[] {
+  const locals = localFunctions(file);
+  const found: Registration[] = [];
+  for (const statement of file.statements as readonly Node[]) {
+    if (!is(statement, SyntaxKind.VariableStatement)) continue;
+    for (const declaration of any(statement['declarationList'])['declarations'] as Node[]) {
+      const route = membersOf(any(declaration)['initializer'] as Node | undefined);
+      const path = stringOf(route.get('path'));
+      if (path === undefined) continue;
+      const render = route.get('render');
+      const handlers = render === undefined ? membersOf(route.get('handlers')) : new Map([['GET', render]]);
+      for (const [method, value] of handlers) {
+        const handler = functionOf(value, locals);
+        if (handler !== undefined) found.push({ method, path, statement, handler });
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * The route registrations of a Hono file: `x.get('/', (c) => ...)`,
+ * `x.post('/', handler)` at the top level, under the path of its endpoint.
+ * The endpoints were written this way before they defined their routes
+ * (definedRoutes()), and an older revision still is.
+ */
+function registrations(file: SourceFile, endpointPath: string): Registration[] {
+  const locals = localFunctions(file);
+  const found: Registration[] = [];
   for (const statement of file.statements as readonly Node[]) {
     if (!is(statement, SyntaxKind.ExpressionStatement)) continue;
     const call = unwrap(statement['expression'] as Node);
@@ -178,9 +236,8 @@ function registrations(file: SourceFile): Registration[] {
     const path = stringOf(args[0]);
     const last = args[args.length - 1];
     if (path === undefined || last === undefined) continue;
-    const value = unwrap(last);
-    const handler = isFunctionLike(value) ? value : is(value, SyntaxKind.Identifier) ? locals.get(value['text'] as string) : undefined;
-    if (handler !== undefined) found.push({ method: method.toUpperCase(), path, statement, handler });
+    const handler = functionOf(last, locals);
+    if (handler !== undefined) found.push({ method: method.toUpperCase(), path: routePath(endpointPath, path), statement, handler });
   }
   return found;
 }
@@ -312,19 +369,11 @@ export function readRevision(input: RevisionInput): Revision {
             if (owner !== undefined) owners.set(owner, true);
           }
           let handlers: Array<{ node: Node; registration?: Registration }> = [...owners.keys()].map((node) => ({ node }));
-          const routes = source.layout === 'hono' ? registrations(file) : [];
+          const defined = definedRoutes(file);
+          const routes = defined.length > 0 ? defined : registrations(file, endpoint.path);
           if (handlers.length === 0) {
-            if (source.layout === 'hono') handlers = routes.map((registration) => ({ node: registration.handler, registration }));
-            else {
-              const declared = catalogDeclarations(file);
-              handlers = endpoint.methods.flatMap((method) => (declared.get(method) ?? []).filter((node) => any(node)['body'] !== undefined).map((node) => ({ node })));
-              // A module of Server Actions (`'use server'`): its exported functions are what the endpoint runs.
-              if (handlers.length === 0) {
-                handlers = [...declared.values()]
-                  .flatMap((nodes) => nodes.filter((node) => any(node)['body'] !== undefined && ((any(node)['modifiers'] as Node[] | undefined) ?? []).some((modifier) => modifier.kind === SyntaxKind.ExportKeyword)))
-                  .map((node) => ({ node }));
-              }
-            }
+            // A handler of two methods is one part, labelled with both.
+            handlers = [...new Map(routes.map((registration) => [registration.handler, { node: registration.handler, registration }])).values()];
           } else {
             handlers = handlers.map((handler) => {
               const registration = routes.find((route) => route.handler === handler.node);
@@ -337,7 +386,7 @@ export function readRevision(input: RevisionInput): Revision {
             const name = is(declaration, SyntaxKind.FunctionDeclaration) && is(declaration.parent, SyntaxKind.SourceFile) ? nameOf(declaration['name']) : undefined;
             const routesOfHandler = routes.filter((route) => route.handler === declaration);
             const label = routesOfHandler.length > 0
-              ? `${[...new Set(routesOfHandler.map((route) => route.method))].join(' | ')} ${routePath(endpoint.path, routesOfHandler[0]?.path ?? '/')}`
+              ? `${[...new Set(routesOfHandler.map((route) => route.method))].join(' | ')} ${routesOfHandler[0]?.path ?? endpoint.path}`
               : `${endpoint.methods.join(' | ')} ${endpoint.path}`;
             const registration = handler.registration ?? routesOfHandler[0];
             return { declaration, label, ...(name === undefined ? {} : { function: `${rootName}:${module}#${name}` }), ...(registration === undefined ? {} : { registration }) };

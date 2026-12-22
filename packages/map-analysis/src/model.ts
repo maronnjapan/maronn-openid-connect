@@ -58,7 +58,7 @@ export interface FlowEndpoint {
   spec?: string;
   feature?: string;
   rearrangeable: boolean;
-  /** The file of the endpoint under the root of its framework (endpoints/token/pipeline.ts, token/route.ts). */
+  /** The file of the endpoint under the root of its framework (endpoints/token/pipeline.ts, _oidc-provider/endpoints/token/pipeline.ts). */
   module?: string;
   /** The source file implementing the endpoint, a key of MapData.sources. */
   source?: string;

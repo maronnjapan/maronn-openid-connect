@@ -46,7 +46,7 @@ export interface AnalysisRoot extends RootPlace {
 export interface ExtractionDefinition {
   sources: Record<string, { directory: string; include: string[]; exclude: string[] }>;
   libraries?: Record<string, { package?: string; directory: string; exclude: string[] }>;
-  frameworks: Record<string, { source: string; root: string; layout: 'hono' | 'nextjs'; router?: 'web'; files: Record<string, string>; libraries?: Record<string, string> }>;
+  frameworks: Record<string, { source: string; root: string; layout: 'hono' | 'nextjs'; omit?: string[]; files: Record<string, string>; libraries?: Record<string, string> }>;
 }
 
 /**

@@ -477,7 +477,7 @@ playwright-bdd の `bddgen` が、機能ファイルから Playwright のテス�
 
 実行先は Playwright の project で分ける。
 
-- **プロセス内**（`in-process-hono`、`in-process-nextjs`）：ブラウザを使わず、`createApp()` をメモリの DB で立てて `app.request()` で叩く、または Route Handler に `Request` を渡す。既存の API テストと同じ形である。`@hono` と `@nextjs` のタグで選ぶ。OP のサーバーを立てないので、設定は `tests/steps/playwright.config.ts` に分け、`pnpm run test:features` で走らせる
+- **プロセス内**（`in-process-hono`、`in-process-nextjs`）：ブラウザを使わず、`applyOidc()` で OP を載せた Hono のアプリをメモリの DB で立てて `app.request()` で叩く、または Route Handler に `Request` を渡す。既存の API テストと同じ形である。`@hono` と `@nextjs` のタグで選ぶ。OP のサーバーを立てないので、設定は `tests/steps/playwright.config.ts` に分け、`pnpm run test:features` で走らせる
 - **HTTP**（`http`）：動いている OP に `request` とブラウザで到達する。既存の E2E と同じ `tests/e2e/playwright.config.ts` の `webServer` を使い、その `http` の project として E2E と一緒に走る。前提条件は環境変数と運用者の API で用意できるものに限る
 
 Playwright の runner を使うのは、Vitest に Gherkin を載せる OSS（`@amiceli/vitest-cucumber`）が若く、cucumber-js を足すと runner が三つになるからである。

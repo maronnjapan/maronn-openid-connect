@@ -35,7 +35,7 @@ function introspect(fields: Record<string, string>, headers: Record<string, stri
   });
 }
 
-describe('introspectionApp', () => {
+describe('introspectionRoute', () => {
   // RFC 7662 §2.2.
   it('should describe an active access token to an authenticated confidential client', async () => {
     const { app, stores } = await appWithClients();

@@ -36,7 +36,7 @@ function hiddenValueOf(html: string, name: string): string {
   return new RegExp(`name="${name}" value="([^"]*)"`).exec(html)?.[1] ?? '';
 }
 
-describe('cibaPage', () => {
+describe('cibaRoute', () => {
   describe('GET /ciba', () => {
     it('should render the sign-in form with the login binding cookie without an OP session', async () => {
       const { app } = await cibaApp();

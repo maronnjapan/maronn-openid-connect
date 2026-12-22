@@ -50,7 +50,7 @@ function transactionCookieOf(db: MemoryDatabase): string {
   return `__Host-oidc_txn=${key?.slice('auth_txn:'.length)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`;
 }
 
-describe('authorizePage', () => {
+describe('authorizeRoute', () => {
   describe('Screens of the OP', () => {
     it('should redirect to the login screen of the issuer with the transaction cookie', async () => {
       const db = await databaseWithClient();

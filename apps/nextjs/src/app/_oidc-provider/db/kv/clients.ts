@@ -197,7 +197,7 @@ export function createClientKeyResolver(db: KvDatabase): ClientKeyResolver {
  * @example
  * ```ts
  * // instance.ts がリクエストの env を読むとき（Cloudflare Workers のバインディングにある Upstash の URL とトークンなど）は、
- * // コンテキストのある場所で createDatabase(c) と呼ぶ
+ * // リクエストのある場所で createDatabase(request) と呼ぶ
  * const db = createDatabase();
  * await registerClient(db, {
  *   clientId: 'my-client',

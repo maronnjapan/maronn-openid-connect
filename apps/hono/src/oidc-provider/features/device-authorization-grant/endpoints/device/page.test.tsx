@@ -28,7 +28,7 @@ function csrfTokenOf(html: string): string {
   return /name="csrf_token" value="([^"]*)"/.exec(html)?.[1] ?? '';
 }
 
-describe('devicePage', () => {
+describe('deviceRoute', () => {
   describe('GET /device', () => {
     // RFC 8628 §3.3.1: verification_uri_complete only pre-fills the field.
     it('should render the code entry form pre-filled with the user_code of the query', async () => {

@@ -14,7 +14,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Error responses › should put the link for the administrator in error_uri when it is configured'
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Error responses › should put the link for the platform in error_uri when the assertion is invalid'
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Error responses › should leave error_uri out by default'
-  - 'apps/hono/src/oidc-provider/endpoints/token/pipeline.test.ts › tokenApp › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should answer invalid_grant in the OAuth error format to an assertion of an issuer that is not registered'
+  - 'apps/hono/src/oidc-provider/endpoints/token/pipeline.test.ts › tokenRoute › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should answer invalid_grant in the OAuth error format to an assertion of an issuer that is not registered'
   - 'apps/nextjs/src/app/token/route.test.ts › POST /token › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should answer invalid_grant in the OAuth error format to an assertion of an issuer that is not registered'
 agreed: { on: 2026-12-10, how: individual, where: chat, timing: before, chose: 案 A }
 prs: [304]

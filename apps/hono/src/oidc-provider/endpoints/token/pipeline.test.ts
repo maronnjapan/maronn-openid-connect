@@ -84,7 +84,7 @@ async function provider(
   return { app, stores, post, postWithoutClient, exchangeCode, refresh };
 }
 
-describe('tokenApp', () => {
+describe('tokenRoute', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW * 1000);

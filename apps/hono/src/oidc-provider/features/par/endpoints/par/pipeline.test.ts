@@ -42,7 +42,7 @@ function authorizeWith(requestUri: string): Request {
   return requestTo(`/authorize?${query}`, { headers: { Accept: 'application/json' } });
 }
 
-describe('parApp', () => {
+describe('parRoute', () => {
   // RFC 9126 §2.2 / §4: the pushed request is answered with a request_uri that
   // /authorize expands once.
   it('should answer 201 with a request_uri that the authorization endpoint accepts once', async () => {

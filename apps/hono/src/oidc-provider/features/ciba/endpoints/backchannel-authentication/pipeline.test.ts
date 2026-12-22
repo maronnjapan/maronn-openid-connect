@@ -37,7 +37,7 @@ async function appWithCibaClient(client: Partial<ClientRegistration> = {}) {
   return { app, subject };
 }
 
-describe('backchannelAuthenticationApp', () => {
+describe('backchannelAuthenticationRoute', () => {
   // CIBA Core 1.0 §7.1 - §7.3: the whole pipeline behind POST /backchannel_authentication.
   it('should acknowledge a request for a known user with an auth_req_id it can poll with', async () => {
     const { app, subject } = await appWithCibaClient();

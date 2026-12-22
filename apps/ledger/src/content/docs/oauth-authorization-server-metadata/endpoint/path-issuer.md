@@ -8,8 +8,8 @@ specs:
   - RFC 8414 §3.1
 focus: [ oauth ]
 tests:
-  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should not serve the location an issuer with a path would use, as no other endpoint does'
-  - 'apps/hono/src/oidc-provider/app.test.ts › providerRoutes › should list the endpoints of every provider, then those of the enabled features in their order'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataRoute › should not serve the location an issuer with a path would use, as no other endpoint does'
+  - 'apps/hono/src/oidc-provider/app.test.ts › Provider.routes › should list the endpoints of every provider, then those of the enabled features in their order'
 prs: [ 309 ]
 agreed: { on: 2026-12-13, how: individual, where: chat, timing: after, chose: 案 A }
 ---

@@ -19,7 +19,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/session-management/check-session-iframe.test.ts › CHECK_SESSION_FUNCTIONS › receive › should answer error when the page cannot read the browser state cookie'
   - 'apps/hono/src/oidc-provider/features/session-management/check-session-iframe.test.ts › CHECK_SESSION_FUNCTIONS › receive › should answer changed when the browser state cookie holds another value'
   - 'apps/hono/src/oidc-provider/features/session-management/feature.test.ts › sessionManagement › should have the iframe answer unchanged for the session, then changed once the logout endpoint ended it'
-  - 'apps/hono/src/oidc-provider/endpoints/authorize/page.test.ts › authorizePage › Authorization response › should set the browser state cookie on the redirect back to the client'
+  - 'apps/hono/src/oidc-provider/endpoints/authorize/page.test.ts › authorizeRoute › Authorization response › should set the browser state cookie on the redirect back to the client'
   - 'apps/nextjs/src/app/_oidc-provider/features/session-management/browser-state.test.ts › browserStateOf › should differ from the session id and from the sid of the session'
   - 'apps/nextjs/src/app/_oidc-provider/features/session-management/browser-state.test.ts › buildBrowserStateCookie › should build a cookie scripts can read on every site, without HttpOnly or Max-Age'
   - 'apps/nextjs/src/app/_oidc-provider/features/session-management/browser-state.test.ts › overwriteBrowserState › should overwrite the browser state cookie with a value rather than delete it'

@@ -14,7 +14,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should delete the session and clear its cookie for a valid hint of the session user'
   - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/process-end-session-request.test.ts › processEndSessionRequest › Immediate logout › should redirect to the registered post_logout_redirect_uri with state appended'
   - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/steps/approve-logout.test.ts › approveLogout › Confirmed › should delete the session and clear both cookies'
-  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/page.test.tsx › logoutPage › should ask for confirmation for %s and show the logged-out page after the approval, never redirecting to it'
+  - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/endpoints/logout/page.test.tsx › logoutRoute › should ask for confirmation for %s and show the logged-out page after the approval, never redirecting to it'
   - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/redirect.test.ts › resolvePostLogoutRedirect › Fail-closed cases › should return null for a query-string difference'
   - 'apps/hono/src/oidc-provider/features/rp-initiated-logout/redirect.test.ts › resolvePostLogoutRedirect › Fail-closed cases › should return null when the matched value is not an absolute URL'
   - 'tests/e2e/specs/rp-initiated-logout.spec.ts › RP-Initiated Logout (RP-Initiated Logout 1.0) › should log out through the RP link and return with state, ending SSO'

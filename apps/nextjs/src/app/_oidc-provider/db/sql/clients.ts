@@ -317,7 +317,7 @@ function parsePayload(clientId: string, json: string): Record<string, unknown> {
  * @example
  * ```ts
  * // instance.ts がリクエストの env を読むとき（Cloudflare Workers の D1 のバインディングなど）は、
- * // コンテキストのある場所で createDatabase(c) と呼ぶ
+ * // リクエストのある場所で createDatabase(request) と呼ぶ
  * const db = createDatabase();
  * await registerClient(db, {
  *   clientId: 'my-client',

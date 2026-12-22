@@ -64,7 +64,7 @@ function streamedRegistration(headers: Record<string, string>) {
   return { request, body };
 }
 
-describe('registerApp', () => {
+describe('registerRoute', () => {
   // RFC 7591 §3.1 / §3.2.1: the registration answer, then the issued client_id works on /authorize right away.
   // The app generates every feature, so dpop registers dpop_bound_access_tokens with its default (RFC 9449 §5.2),
   // backchannel-logout backchannel_logout_session_required with its own (Back-Channel Logout 1.0 §2.2), and

@@ -9,7 +9,7 @@ focus: [discovery, clientAuth, dpop]
 tests:
   - 'apps/hono/src/oidc-provider/features/mtls/feature.test.ts › mtls › should advertise the aliases of the settings in mtls_endpoint_aliases'
   - 'apps/hono/src/oidc-provider/features/mtls/feature.test.ts › mtls › should leave the alias of the authorization endpoint out of mtls_endpoint_aliases'
-  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryApp › should not advertise mtls_endpoint_aliases when the settings name no alias'
+  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryRoute › should not advertise mtls_endpoint_aliases when the settings name no alias'
   - 'apps/hono/src/oidc-provider/features/dpop/proof.test.ts › verifyDpopRequestProof › should accept, for an endpoint with an alias, a htu of %s'
   - 'apps/hono/src/oidc-provider/features/dpop/proof.test.ts › verifyDpopRequestProof › should reject a htu of the alias of another endpoint'
   - 'apps/hono/src/oidc-provider/client-auth.test.ts › a client assertion for the alias of an endpoint for clients of mutual TLS › should accept an assertion whose aud is the alias of the endpoint called'

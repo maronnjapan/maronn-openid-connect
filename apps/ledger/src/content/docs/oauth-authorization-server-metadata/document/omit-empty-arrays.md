@@ -10,7 +10,7 @@ focus: [ omit ]
 tests:
   - 'apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.test.ts › buildDiscoveryMetadata › Supported values › should omit an array of zero elements that a feature contributes'
   - 'apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.test.ts › buildDiscoveryMetadata › Supported values › should omit userinfo_signing_alg_values_supported when no UserInfo key is registered'
-  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should leave out a member of zero elements, as the discovery document does'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataRoute › should leave out a member of zero elements, as the discovery document does'
 prs: [309]
 ---
 

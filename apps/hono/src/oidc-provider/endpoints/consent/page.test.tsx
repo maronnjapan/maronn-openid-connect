@@ -64,7 +64,7 @@ describe('renderConsentPage', () => {
   });
 });
 
-describe('consentPage', () => {
+describe('consentRoute', () => {
   describe('GET /consent', () => {
     it('should render the client, the scopes and the csrf_token of the transaction', async () => {
       const { app } = await setUp();

@@ -48,7 +48,7 @@ function csrfTokenOf(html: string): string {
   return /name="csrf_token" value="([^"]*)"/.exec(html)?.[1] ?? '';
 }
 
-describe('logoutPage', () => {
+describe('logoutRoute', () => {
   afterEach(() => {
     enabled.features.splice(0);
   });

@@ -9,9 +9,9 @@ specs:
 focus: [ collect, build, features, respond ]
 agreed: { on: 2026-12-13, how: individual, where: chat, timing: before, chose: 案 A }
 tests:
-  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer the same document as the discovery endpoint'
-  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer 200 with the metadata as JSON cacheable for 3600 seconds'
-  - 'apps/hono/src/oidc-provider/app.test.ts › createApp › CORS › should allow every origin on an endpoint a feature registered as public when corsOrigins is configured'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataRoute › should answer the same document as the discovery endpoint'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataRoute › should answer 200 with the metadata as JSON cacheable for 3600 seconds'
+  - 'apps/hono/src/oidc-provider/app.test.ts › createProvider › CORS › should allow every origin on an endpoint a feature registered as public when corsOrigins is configured'
   - 'apps/nextjs/src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.test.ts › GET /.well-known/oauth-authorization-server › should answer the same document as the discovery endpoint'
   - 'apps/nextjs/src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.test.ts › GET /.well-known/oauth-authorization-server › should allow every origin'
 prs: [309]

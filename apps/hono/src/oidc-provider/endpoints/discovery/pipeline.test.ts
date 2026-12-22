@@ -6,7 +6,7 @@ import { createEmptyDatabase } from '../../db/memory/database.js';
 
 const DISCOVERY_PATH = '/.well-known/openid-configuration';
 
-describe('discoveryApp', () => {
+describe('discoveryRoute', () => {
   // OIDC Discovery 1.0 §4.2 / RFC 8414 §3.2: a 200 JSON document; RFC 9111 §5.2: cacheable.
   it('should answer 200 with the metadata as JSON cacheable for 3600 seconds', async () => {
     const app = await providerApp(createEmptyDatabase());

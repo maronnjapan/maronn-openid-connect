@@ -34,7 +34,7 @@ async function appWithDeviceClient(config: Partial<ProviderConfig> = {}) {
   });
 }
 
-describe('deviceAuthorizationApp', () => {
+describe('deviceAuthorizationRoute', () => {
   // RFC 8628 §3.1 / §3.2: the whole pipeline behind POST /device_authorization.
   it('should answer a registered device client with a device_code and user_code it can use', async () => {
     const app = await appWithDeviceClient();

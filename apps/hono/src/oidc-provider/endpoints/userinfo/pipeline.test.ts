@@ -38,7 +38,7 @@ async function setUp(input: { token?: AccessTokenInfo; userinfoSignedResponseAlg
   return providerApp(db);
 }
 
-describe('userinfoApp', () => {
+describe('userinfoRoute', () => {
   // OIDC Core 1.0 §5.3.1 / §5.3.2
   it('should answer GET with the claims of the granted scopes as uncacheable JSON', async () => {
     const app = await setUp();

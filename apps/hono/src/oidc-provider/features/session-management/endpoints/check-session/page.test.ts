@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { mountPage } from '../../../../../test-support/browser-flows.js';
-import { requestTo } from '../../../../../test-support/context.js';
+import { mountRoutes, requestTo } from '../../../../../test-support/context.js';
 import { registerClient } from '../../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
 import { CHECK_SESSION_PAGE_HTML } from '../../check-session-iframe.js';
-import { checkSessionPage } from './page.js';
+import { checkSessionOriginRoute, checkSessionRoute } from './page.js';
 
 /** The check_session_iframe routes on a database with client-1, of a redirect_uri on https://rp.example.com. */
 async function checkSessionApp() {
   const db = createEmptyDatabase();
   await registerClient(db, { clientId: 'client-1', redirectUris: ['https://rp.example.com/callback'] });
-  return mountPage('/session/check', checkSessionPage, { db });
+  return mountRoutes([checkSessionRoute, checkSessionOriginRoute], { db });
 }
 
 /** The GET of the origin check for the client and the origin. */

@@ -1,12 +1,13 @@
 /** @jsxImportSource hono/jsx */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cookieHeaderOf, mountPage, signIdToken, signInBrowser } from '../../../../../test-support/browser-flows.js';
-import { contextOf, formPost, requestTo } from '../../../../../test-support/context.js';
+import { cookieHeaderOf, signIdToken, signInBrowser } from '../../../../../test-support/browser-flows.js';
+import { formPost, mountRoutes, requestTo } from '../../../../../test-support/context.js';
 import { registerClient } from '../../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
 import { createProviderStores } from '../../../../db/memory/stores.js';
 import type { Feature } from '../../../feature.js';
-import { logoutPage, renderLogoutNotificationPage } from './page.js';
+import { logoutApproveRoute, logoutRoute, renderLogoutNotificationPage } from './page.js';
+import { defaultViews } from '../../../../views.js';
 
 // The features the ended session is handed to (session-end.ts): a test puts
 // its own into this list, which stands for features/enabled.ts.
@@ -32,7 +33,7 @@ async function logoutApp(postLogoutRedirectUris: string[] = ['https://rp.example
   });
   const stores = createProviderStores(db);
   const session = await signInBrowser(stores, 'alice');
-  return { app: mountPage('/logout', logoutPage, { db }), stores, session };
+  return { app: mountRoutes([logoutRoute, logoutApproveRoute], { db }), stores, session };
 }
 
 /** A GET /logout with alice's valid hint and the post_logout_redirect_uri, from the browser of the session cookie. */
@@ -215,10 +216,10 @@ describe('renderLogoutNotificationPage', () => {
   // policy that sends the full URL cross-origin, the iframes would hand it to the other RPs, and the script to the
   // redirect target. The header holds for a view the app replaced too.
   it.each([
-    ['the default view', {}],
-    ['a view the app replaced', { views: { logoutNotificationPage: () => <p>custom</p> } }],
-  ])('should answer with Referrer-Policy: no-referrer for %s', (_name, values) => {
-    const response = renderLogoutNotificationPage(contextOf(undefined, values), {
+    ['the default view', defaultViews],
+    ['a view the app replaced', { ...defaultViews, logoutNotificationPage: () => <p>custom</p> }],
+  ])('should answer with Referrer-Policy: no-referrer for %s', (_name, views) => {
+    const response = renderLogoutNotificationPage(views, {
       frontchannelLogoutUris: ['https://rp2.example.com/frontchannel'],
       redirectTo: 'https://rp.example.com/bye?state=s1',
     });

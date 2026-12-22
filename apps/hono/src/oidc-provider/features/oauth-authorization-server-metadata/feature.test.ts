@@ -1,18 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER } from '../../../test-support/context.js';
+import { routesServed, TEST_ISSUER } from '../../../test-support/context.js';
 import { createProviderConfig } from '../../config.js';
 import { configOf, discoveryOf, tokenGrantsOf } from '../feature.js';
-import { authorizationServerMetadataApp } from './endpoints/authorization-server-metadata/pipeline.js';
 import { oauthAuthorizationServerMetadata } from './feature.js';
 
 describe('oauth-authorization-server-metadata', () => {
   describe('routes', () => {
     // RFC 8414 §3: GET /.well-known/oauth-authorization-server, a public document like the discovery one.
     it('should serve GET /.well-known/oauth-authorization-server with the public CORS policy', () => {
-      expect(oauthAuthorizationServerMetadata.routes).toEqual([
+      expect(routesServed(oauthAuthorizationServerMetadata.routes)).toEqual([
         {
           path: '/.well-known/oauth-authorization-server',
-          app: authorizationServerMetadataApp,
           methods: ['GET'],
           cors: 'public',
         },

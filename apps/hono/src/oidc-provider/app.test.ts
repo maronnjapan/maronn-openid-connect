@@ -1,12 +1,16 @@
+import { raw } from 'hono/html';
 import { describe, expect, it, vi } from 'vitest';
-import { contextOf, formPost, requestTo, TEST_ISSUER } from '../test-support/context.js';
+import { formPost, requestTo, routesServed, TEST_ISSUER } from '../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../test-support/keys.js';
 import { es256Key, providerApp } from '../test-support/screens.js';
-import { createProviderEdge, providerRoutes, setRequestContext, validateSigningKeySet } from './app.js';
+import { createProvider, createProviderEdge, validateSigningKeySet, type OidcProviderAppOptions } from './app.js';
 import { getClientKeyResolver } from './client-jwks-uri.js';
 import { createClientResolver, registerClient } from './db/memory/clients.js';
 import { createEmptyDatabase } from './db/memory/database.js';
-import { dependenciesOf, edgeOf } from './endpoints/handler.js';
+import { createProviderStores } from './db/memory/stores.js';
+import type { ProviderRequest } from './edge.js';
+import type { ScreenInput, ScreenRoute } from './pages/screen.js';
+import type { Views } from './views.js';
 
 const RP_ORIGIN = 'https://rp.example.com';
 
@@ -17,7 +21,28 @@ function preflight(path: string, origin: string): Request {
   });
 }
 
-describe('createApp', () => {
+/** The options every test here starts from. */
+async function baseOptions(): Promise<OidcProviderAppOptions> {
+  return { signingKeyProvider: staticKeyProvider(await rs256Key()), config: { issuer: TEST_ISSUER } };
+}
+
+/** What handle() of the provider hands to the handler of a route, and the answer; env is what the runtime gives the app. */
+async function handled(options: Partial<OidcProviderAppOptions> = {}, incoming: ProviderRequest = { request: requestTo('/probe') }) {
+  const inputs: ScreenInput[] = [];
+  const probe: ScreenRoute = {
+    path: '/probe',
+    handlers: {
+      GET: (input) => {
+        inputs.push(input);
+        return new Response('probed');
+      },
+    },
+  };
+  const response = await createProvider({ ...(await baseOptions()), ...options }).handle(probe, incoming);
+  return { input: inputs[0], response };
+}
+
+describe('createProvider', () => {
   describe('Method enforcement', () => {
     // RFC 9110 §15.5.6: 405 carries the Allow header of the target resource.
     it('should answer 405 with Allow: POST for GET /token', async () => {
@@ -38,7 +63,7 @@ describe('createApp', () => {
       expect(response.headers.get('Allow')).toBe('GET, POST');
     });
 
-    it('should answer 405 with the methods of a subpath a feature registered', async () => {
+    it('should answer 405 with the methods of a path below another one of a feature', async () => {
       const app = await providerApp(createEmptyDatabase());
 
       const response = await app.request(requestTo('/logout/approve'));
@@ -221,48 +246,40 @@ describe('createProviderEdge', () => {
   });
 });
 
-describe('setRequestContext', () => {
-  describe('Values of the request context', () => {
-    async function contextSetUp(options: Record<string, unknown> = {}) {
-      const c = contextOf();
-      const failure = await setRequestContext(c, {
-        signingKeyProvider: staticKeyProvider(await rs256Key()),
-        config: { issuer: TEST_ISSUER },
-        ...options,
-      });
-      return { c, failure };
-    }
+describe('Provider.handle', () => {
+  describe('What the handler of the route takes', () => {
+    it('should hand the request and the dependencies of the provider to the handler', async () => {
+      const request = requestTo('/probe');
+      const { input, response } = await handled({}, { request });
 
-    it('should put the dependencies of the provider into the request context', async () => {
-      const { c, failure } = await contextSetUp();
-
-      expect(failure).toBeUndefined();
-      expect(dependenciesOf(c).config.issuer).toBe(TEST_ISSUER);
+      expect(await response.text()).toBe('probed');
+      expect(input?.request).toBe(request);
+      expect(input?.deps.config.issuer).toBe(TEST_ISSUER);
     });
 
-    it('should put the edge that reads the request with the customSessionRequestInputOf option', async () => {
+    it('should hand over the edge that reads the request with the customSessionRequestInputOf option', async () => {
       const customSessionRequestInputOf = () => ({});
-      const { c } = await contextSetUp({ customSessionRequestInputOf });
+      const { input } = await handled({ customSessionRequestInputOf });
 
-      expect(edgeOf(c).customSessionRequestInputOf).toBe(customSessionRequestInputOf);
+      expect(input?.edge.customSessionRequestInputOf).toBe(customSessionRequestInputOf);
     });
 
-    it('should put the views, with the ones the views option replaced', async () => {
-      const loginPage = () => 'custom login';
-      const { c } = await contextSetUp({ views: { loginPage } });
+    it('should hand over the views, with the ones the views option replaced', async () => {
+      const loginPage: Views['loginPage'] = () => raw('custom login');
+      const { input } = await handled({ views: { loginPage } });
 
-      expect(c.get('views').loginPage).toBe(loginPage);
+      expect(input?.views.loginPage).toBe(loginPage);
     });
 
-    // The steps take the dependencies as one object: a single dependency is not a value of the context.
-    it('should not put a dependency into the request context under its own name', async () => {
-      const { c } = await contextSetUp();
+    // The steps take the dependencies as one object: a single dependency is not a value of the input.
+    it('should hand over nothing else', async () => {
+      const { input } = await handled();
 
-      expect([c.get('config'), c.get('transactionStore'), c.get('signingKeys')]).toEqual([undefined, undefined, undefined]);
+      expect(Object.keys(input ?? {}).sort()).toEqual(['deps', 'edge', 'request', 'views']);
     });
 
-    it('should answer 503 server_error and put nothing when the signing keys cannot be loaded', async () => {
-      const { c, failure } = await contextSetUp({
+    it('should answer 503 server_error without running the handler when the signing keys cannot be loaded', async () => {
+      const { input, response } = await handled({
         signingKeyProvider: {
           getSigningKeys: async () => {
             throw new Error('KMS is unavailable');
@@ -270,27 +287,43 @@ describe('setRequestContext', () => {
         },
       });
 
-      expect(failure?.status).toBe(503);
-      expect(await failure?.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
-      expect(c.get('provider')).toBeUndefined();
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
+      expect(input).toBeUndefined();
+    });
+  });
+
+  // A connection of the runtime (a binding of Cloudflare Workers, for one) comes with each request.
+  describe('The storage option', () => {
+    it('should call a storage function with the request and the env of the runtime', async () => {
+      const stores = createProviderStores(createEmptyDatabase());
+      const storage = vi.fn((_request: ProviderRequest) => stores);
+      const incoming = { request: requestTo('/probe'), env: { DB: 'binding' } };
+
+      const { input } = await handled({ storage }, incoming);
+
+      expect(storage.mock.calls).toEqual([[incoming]]);
+      expect(input?.deps.transactionStore).toBe(stores.transactionStore);
+    });
+
+    it('should use the stores of the storage option when it is not a function', async () => {
+      const stores = createProviderStores(createEmptyDatabase());
+
+      const { input } = await handled({ storage: stores });
+
+      expect(input?.deps.transactionStore).toBe(stores.transactionStore);
     });
   });
 
   // RFC 7591 §2: the ClientKeyResolver hands out the keys of a client's jwks_uri,
   // whether it is the one of db/ or one passed in.
   describe('ClientKeyResolver', () => {
-    async function contextWithJwksUriClient(jwksUri: string, options: Record<string, unknown> = {}) {
+    async function depsWithJwksUriClient(jwksUri: string, options: Partial<OidcProviderAppOptions> = {}) {
       const db = createEmptyDatabase();
       await registerClient(db, { clientId: 'rp-uri', redirectUris: ['https://rp.example.com/cb'], jwksUri });
       await registerClient(db, { clientId: 'rp-plain', redirectUris: ['https://rp.example.com/cb'] });
-      const c = contextOf();
-      await setRequestContext(c, {
-        signingKeyProvider: staticKeyProvider(await rs256Key()),
-        clientResolver: createClientResolver(db),
-        config: { issuer: TEST_ISSUER },
-        ...options,
-      });
-      return c;
+      const { input } = await handled({ clientResolver: createClientResolver(db), ...options });
+      return input!.deps;
     }
 
     it('should fetch the jwks_uri of a client with outboundFetch when no ClientKeyResolver is passed in', async () => {
@@ -299,9 +332,9 @@ describe('setRequestContext', () => {
         async (_input: string | URL | Request, _init?: RequestInit) =>
           new Response(JSON.stringify({ keys: [jwk] }), { status: 200 }),
       );
-      const c = await contextWithJwksUriClient('https://default-resolver.example.com/jwks.json', { outboundFetch });
+      const deps = await depsWithJwksUriClient('https://default-resolver.example.com/jwks.json', { outboundFetch });
 
-      const jwks = await getClientKeyResolver(dependenciesOf(c)).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
+      const jwks = await getClientKeyResolver(deps).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
 
       expect(jwks).toEqual({ keys: [{ ...jwk, use: 'sig', alg: 'RS256' }] });
       expect(outboundFetch.mock.calls.map(([input]) => input)).toEqual(['https://default-resolver.example.com/jwks.json']);
@@ -316,12 +349,12 @@ describe('setRequestContext', () => {
         async (_input: string | URL | Request, _init?: RequestInit) =>
           new Response(JSON.stringify({ keys: [jwk] }), { status: 200 }),
       );
-      const c = await contextWithJwksUriClient('https://own-resolver.example.com/jwks.json', {
+      const deps = await depsWithJwksUriClient('https://own-resolver.example.com/jwks.json', {
         clientKeyResolver,
         outboundFetch,
       });
 
-      const jwks = await getClientKeyResolver(dependenciesOf(c)).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
+      const jwks = await getClientKeyResolver(deps).findClientKeys('rp-uri', 'request_object', { kid: 'rp-key' });
 
       expect(jwks).toEqual({ keys: [{ ...jwk, use: 'sig', alg: 'RS256' }] });
       expect(outboundFetch.mock.calls.map(([input]) => input)).toEqual(['https://own-resolver.example.com/jwks.json']);
@@ -331,61 +364,50 @@ describe('setRequestContext', () => {
     it('should ask the ClientKeyResolver passed in for a client without a jwks_uri', async () => {
       const clientKeyResolver = { findClientKeys: vi.fn(async () => ({ keys: [] })) };
       const outboundFetch = vi.fn(async () => new Response('{}', { status: 500 }));
-      const c = await contextWithJwksUriClient('https://own-resolver.example.com/jwks.json', {
+      const deps = await depsWithJwksUriClient('https://own-resolver.example.com/jwks.json', {
         clientKeyResolver,
         outboundFetch,
       });
 
-      expect(await getClientKeyResolver(dependenciesOf(c)).findClientKeys('rp-plain', 'request_object')).toEqual({ keys: [] });
+      expect(await getClientKeyResolver(deps).findClientKeys('rp-plain', 'request_object')).toEqual({ keys: [] });
       expect(clientKeyResolver.findClientKeys).toHaveBeenCalledWith('rp-plain', 'request_object', undefined);
       expect(outboundFetch).not.toHaveBeenCalled();
     });
   });
 });
 
-describe('providerRoutes', () => {
-  it('should list the endpoints of every provider, then those of the enabled features in their order', () => {
-    expect(providerRoutes().map((route) => route.path)).toEqual([
-      '/authorize',
-      '/token',
-      '/userinfo',
-      '/.well-known/jwks.json',
-      '/.well-known/openid-configuration',
-      '/login',
-      '/consent',
-      '/introspect',
-      '/revoke',
-      '/.well-known/oauth-authorization-server',
-      '/par',
-      '/device_authorization',
-      '/device',
-      '/backchannel_authentication',
-      '/ciba',
-      '/logout',
-      '/session/check',
-      '/register',
-      '/login/google',
-    ]);
-  });
+describe('Provider.routes', () => {
+  // OAuth 2.1 §4.2: browser-based clients call the 'protected' endpoints with their own credentials.
+  // OIDC Discovery 1.0 / RFC 8414 §3: the 'public' ones are documents every origin may read.
+  it('should list the endpoints of every provider, then those of the enabled features in their order', async () => {
+    const provider = createProvider(await baseOptions());
 
-  // OAuth 2.1 §4.2: the endpoints browser-based clients call with their own credentials.
-  it('should mark the token, UserInfo and client-facing feature endpoints as protected for CORS', () => {
-    expect(providerRoutes().filter((route) => route.cors === 'protected').map((route) => route.path)).toEqual([
-      '/token',
-      '/userinfo',
-      '/introspect',
-      '/revoke',
-      '/par',
-      '/device_authorization',
-      '/backchannel_authentication',
-      '/register',
-    ]);
-  });
-
-  // RFC 8414 §3: the authorization server metadata is a public document, like the discovery one.
-  it('should mark the authorization server metadata of a feature as public for CORS', () => {
-    expect(providerRoutes().filter((route) => route.cors === 'public').map((route) => route.path)).toEqual([
-      '/.well-known/oauth-authorization-server',
+    expect(routesServed(provider.routes)).toEqual([
+      { path: '/authorize', methods: ['GET', 'POST'] },
+      { path: '/token', methods: ['POST'], cors: 'protected' },
+      { path: '/userinfo', methods: ['GET', 'POST'], cors: 'protected' },
+      { path: '/.well-known/jwks.json', methods: ['GET'], cors: 'public' },
+      { path: '/.well-known/openid-configuration', methods: ['GET'], cors: 'public' },
+      { path: '/login', methods: ['GET', 'POST'] },
+      { path: '/consent', methods: ['GET', 'POST'] },
+      { path: '/introspect', methods: ['POST'], cors: 'protected' },
+      { path: '/revoke', methods: ['POST'], cors: 'protected' },
+      { path: '/.well-known/oauth-authorization-server', methods: ['GET'], cors: 'public' },
+      { path: '/par', methods: ['POST'], cors: 'protected' },
+      { path: '/device_authorization', methods: ['POST'], cors: 'protected' },
+      { path: '/device', methods: ['GET', 'POST'] },
+      { path: '/device/login', methods: ['POST'] },
+      { path: '/device/approve', methods: ['POST'] },
+      { path: '/backchannel_authentication', methods: ['POST'], cors: 'protected' },
+      { path: '/ciba', methods: ['GET'] },
+      { path: '/ciba/login', methods: ['POST'] },
+      { path: '/ciba/approve', methods: ['POST'] },
+      { path: '/logout', methods: ['GET', 'POST'] },
+      { path: '/logout/approve', methods: ['POST'] },
+      { path: '/session/check', methods: ['GET'] },
+      { path: '/session/check/origin', methods: ['GET'] },
+      { path: '/register', methods: ['POST'], cors: 'protected' },
+      { path: '/login/google', methods: ['POST'] },
     ]);
   });
 });

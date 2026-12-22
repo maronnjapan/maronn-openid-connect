@@ -4,7 +4,7 @@
  * Core 1.0 §7.1), in hono/jsx.
  *
  * They are members of Views (views.tsx), added below, so the views option of
- * createApp() / applyOidc() can replace them like the login and consent
+ * applyOidc() can replace them like the login and consent
  * views. A member left out falls back to the default of this file.
  */
 import type { JSX } from 'hono/jsx/jsx-runtime';
@@ -157,10 +157,9 @@ function defaultCibaCompletedPage(params: CibaCompletedPageParams): JSX.Element 
 /**
  * 認証デバイスの 3 つの画面のビューを返す。
  *
- * リクエストコンテキストの `views`（アプリが `views` オプションで差し替えたビュー）にあればそれを、なければこのファイルの既定のビューを返す。
+ * `views`（アプリが `views` オプションで差し替えたビューを含む）にあればそれを、なければこのファイルの既定のビューを返す。
  */
-export function cibaViews(c: any): Required<Pick<Views, 'cibaLoginPage' | 'cibaPendingRequestsPage' | 'cibaCompletedPage'>> {
-  const views: Partial<Views> = c.get('views') ?? {};
+export function cibaViews(views: Partial<Views>): Required<Pick<Views, 'cibaLoginPage' | 'cibaPendingRequestsPage' | 'cibaCompletedPage'>> {
   return {
     cibaLoginPage: views.cibaLoginPage ?? defaultCibaLoginPage,
     cibaPendingRequestsPage: views.cibaPendingRequestsPage ?? defaultCibaPendingRequestsPage,

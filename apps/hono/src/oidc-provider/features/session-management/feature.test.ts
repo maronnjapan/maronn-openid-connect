@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { cookieValueOf, mountPage, signIdToken, signInBrowser } from '../../../test-support/browser-flows.js';
-import { formPost, TEST_ISSUER } from '../../../test-support/context.js';
+import { cookieValueOf, signIdToken, signInBrowser } from '../../../test-support/browser-flows.js';
+import { formPost, mountRoutes, routesServed, TEST_ISSUER } from '../../../test-support/context.js';
 import { createProviderConfig } from '../../config.js';
 import { registerClient } from '../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { authorizationResponseExtrasOf, discoveryOf, identifiesSessionsOf } from '../feature.js';
-import { logoutPage } from '../rp-initiated-logout/endpoints/logout/page.js';
+import { logoutApproveRoute, logoutRoute } from '../rp-initiated-logout/endpoints/logout/page.js';
 import { browserStateOf, overwriteBrowserState, sessionStateResponseOf } from './browser-state.js';
 import { CHECK_SESSION_FUNCTIONS } from './check-session-iframe.js';
-import { checkSessionPage } from './endpoints/check-session/page.js';
 import { sessionManagement } from './feature.js';
 
 /**
@@ -44,9 +43,12 @@ function checkSessionIframe(cookie: string) {
 
 describe('sessionManagement', () => {
   it('should be the session-management feature, with its route, discovery and the session hooks', () => {
-    expect(sessionManagement).toEqual({
+    expect({ ...sessionManagement, routes: routesServed(sessionManagement.routes) }).toEqual({
       id: 'session-management',
-      routes: [{ path: '/session/check', app: checkSessionPage, methods: ['GET'], subpaths: { '/origin': ['GET'] } }],
+      routes: [
+        { path: '/session/check', methods: ['GET'] },
+        { path: '/session/check/origin', methods: ['GET'] },
+      ],
       discovery: sessionManagement.discovery,
       session: { authorizationResponse: sessionStateResponseOf, ended: overwriteBrowserState },
     });
@@ -92,7 +94,7 @@ describe('sessionManagement', () => {
       sessionId: session.sessionId,
     });
     const message = `client-1 ${parameters.session_state}`;
-    const app = mountPage('/logout', logoutPage, { db });
+    const app = mountRoutes([logoutRoute, logoutApproveRoute], { db });
 
     const before = checkSessionIframe((cookies[0] ?? '').split(';')[0] ?? '').ask(message);
     const response = await app.request(

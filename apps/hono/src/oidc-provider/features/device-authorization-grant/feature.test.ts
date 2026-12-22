@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER } from '../../../test-support/context.js';
+import { routesServed, TEST_ISSUER } from '../../../test-support/context.js';
 import { createProviderConfig } from '../../config.js';
 import { discoveryOf } from '../feature.js';
-import { devicePage } from './endpoints/device/page.js';
-import { deviceAuthorizationApp } from './endpoints/device-authorization/pipeline.js';
 import { deviceAuthorizationGrant } from './feature.js';
 import { deviceAuthorizationStore } from './store.js';
 
@@ -14,14 +12,11 @@ describe('deviceAuthorizationGrant', () => {
 
   // RFC 8628 §3.1 / §3.3: the device authorization endpoint and the verification screens.
   it('should serve POST /device_authorization with the token CORS policy and the /device screens', () => {
-    expect(deviceAuthorizationGrant.routes).toEqual([
-      { path: '/device_authorization', app: deviceAuthorizationApp, methods: ['POST'], cors: 'protected' },
-      {
-        path: '/device',
-        app: devicePage,
-        methods: ['GET', 'POST'],
-        subpaths: { '/login': ['POST'], '/approve': ['POST'] },
-      },
+    expect(routesServed(deviceAuthorizationGrant.routes)).toEqual([
+      { path: '/device_authorization', methods: ['POST'], cors: 'protected' },
+      { path: '/device', methods: ['GET', 'POST'] },
+      { path: '/device/login', methods: ['POST'] },
+      { path: '/device/approve', methods: ['POST'] },
     ]);
   });
 

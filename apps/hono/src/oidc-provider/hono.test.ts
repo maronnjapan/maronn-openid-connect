@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { formPost, requestTo } from '../test-support/context.js';
 import { providerOptions } from '../test-support/web.js';
-import { applyOidc } from './apply.js';
 import { createEmptyDatabase } from './db/memory/database.js';
+import { createProviderStores } from './db/memory/stores.js';
+import type { ProviderRequest } from './edge.js';
+import { applyOidc } from './hono.js';
 
 /** A Hono app with a route of its own, and the provider applied on a new in-memory database. */
 async function appWithOidc(): Promise<Hono> {
@@ -82,6 +84,55 @@ describe('applyOidc', () => {
 
     expect(response.status).toBe(405);
     expect(response.headers.get('Allow')).toBe('POST');
+  });
+
+  // hono/secure-headers and the like set their headers with c.header() before the route answers.
+  it('should keep the headers a middleware of the app set before the provider answers', async () => {
+    const app = new Hono();
+    app.use(async (c, next) => {
+      c.header('X-Request-Id', 'request-1');
+      c.header('Set-Cookie', 'app=1');
+      await next();
+    });
+    applyOidc(app, await providerOptions(createEmptyDatabase()));
+
+    const response = await app.request(requestTo('/ciba'));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('X-Request-Id')).toBe('request-1');
+    expect(response.headers.getSetCookie()).toEqual(['app=1', expect.stringMatching(/^oidc_ciba_login_[^=]+=/)]);
+  });
+
+  // The bindings of Cloudflare Workers are the env of each request.
+  it('should hand the request and the env of Hono to the storage option', async () => {
+    const stores = createProviderStores(createEmptyDatabase());
+    const storage = vi.fn((_request: ProviderRequest) => stores);
+    const app = new Hono();
+    applyOidc(app, { ...(await providerOptions(createEmptyDatabase())), storage });
+    const request = requestTo('/.well-known/jwks.json');
+
+    const response = await app.request(request, undefined, { DB: 'binding' });
+
+    expect(response.status).toBe(200);
+    expect(storage.mock.calls.map(([incoming]) => [incoming.request.url, incoming.env])).toEqual([
+      [request.url, { DB: 'binding' }],
+    ]);
+  });
+
+  it('should hand an error of the provider to the error handler of the app', async () => {
+    const app = new Hono();
+    app.onError((error, c) => c.text(`handled: ${error.message}`, 500));
+    applyOidc(app, {
+      ...(await providerOptions(createEmptyDatabase())),
+      storage: () => {
+        throw new Error('database is down');
+      },
+    });
+
+    const response = await app.request(requestTo('/.well-known/jwks.json'));
+
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe('handled: database is down');
   });
 
   it('should answer 404 for a path neither the app nor the provider serves', async () => {

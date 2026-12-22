@@ -5,33 +5,34 @@
  * validates csrf_token before authenticating. Customize the loginPage view to
  * change the screen while preserving these fields.
  */
-import { Hono } from 'hono';
+import type { ProviderConfig } from '../../config.js';
 import { buildTransactionPath } from '../../core/index.js';
 import { features } from '../../features/enabled.js';
 import { loginMethodViewsOf } from '../../features/feature.js';
 import { renderErrorPage } from '../../pages/errors.js';
 import { redirectWithCookies } from '../../pages/respond.js';
-import { defaultViews, renderView, type LoginPageParams, type ViewResult, type Views } from '../../views.js';
-import { dependenciesOf } from '../handler.js';
+import type { ScreenInput, ScreenRoute } from '../../pages/screen.js';
+import { renderView, type LoginPageParams, type ViewResult, type Views } from '../../views.js';
 import type { LoginMethodDisplay } from './login-method.js';
 import { prepareLogin, submitLogin } from './pipeline.js';
 import { loginRequestOf, loginSubmissionOf } from './request.js';
 import type { LoginScreen } from './screen.js';
 
-export const loginPage = new Hono<{ Variables: Record<string, any> }>();
+export const loginRoute: ScreenRoute = {
+  path: '/login',
+  handlers: { GET: showLogin, POST: signIn },
+};
 
 /**
  * ログイン画面を描画し、HTML の `Response` を返す。
  *
- * ビューは、リクエストコンテキストの `views` にあればそれを使い、なければ既定のビューを使う。
  * ログイン画面の見た目を変えるときは、この関数だけを変えればよい（ビューを差し替える、フレームワークで描画した `Response` を返す、独自の UI へリダイレクトする）。
  *
  * `renderView()` は、ヘッダーで別の指定をしない限り `Cache-Control: no-store` を付ける。
  * Cached forms could disclose a transaction’s csrf_token or login_hint to another browser or later flow.
  * 独自の `Response` を返すときも、このヘッダーを付ける。
  */
-export function renderLoginPage(c: any, params: LoginPageParams): Response {
-  const views: Views = c.get('views') ?? defaultViews;
+export function renderLoginPage(views: Views, params: LoginPageParams): Response {
   return renderView(<views.loginPage {...params} />);
 }
 
@@ -41,7 +42,7 @@ export function renderLoginPage(c: any, params: LoginPageParams): Response {
  * ログインのビューに既定より多くの値が必要なときは、ここに加える。
  * 機能が加えるログイン方法は、ここで描画する（`renderLoginMethods()`）。
  */
-function loginPageParams(c: any, screen: LoginScreen): LoginPageParams {
+function loginPageParams(views: Views, screen: LoginScreen): LoginPageParams {
   return {
     transactionId: screen.transactionId,
     csrfToken: screen.csrfToken,
@@ -50,7 +51,7 @@ function loginPageParams(c: any, screen: LoginScreen): LoginPageParams {
     // 認可を求めるクライアントの名前、ロゴ、ポリシーと利用規約のリンクを渡す（OIDC Dynamic Client Registration 1.0 §2）。
     client: screen.client,
     // 機能が加える、ほかのログイン方法（Google でのログインなど）の表示を渡す。
-    loginMethods: renderLoginMethods(c, screen.loginMethods),
+    loginMethods: renderLoginMethods(views, screen.loginMethods),
   };
 }
 
@@ -60,10 +61,10 @@ function loginPageParams(c: any, screen: LoginScreen): LoginPageParams {
  * 値は `id` が同じ描画（features/feature.ts の `loginMethodViews`）に渡す。
  * 描画のないログイン方法は表示しない。
  */
-function renderLoginMethods(c: any, loginMethods: LoginMethodDisplay[]): ViewResult[] {
-  const views = loginMethodViewsOf(features);
+function renderLoginMethods(views: Views, loginMethods: LoginMethodDisplay[]): ViewResult[] {
+  const methodViews = loginMethodViewsOf(features);
   return loginMethods.flatMap(({ id, display }) =>
-    views.filter((view) => view.id === id).map((view) => view.render(c, display)),
+    methodViews.filter((view) => view.id === id).map((view) => view.render(views, display)),
   );
 }
 
@@ -77,43 +78,36 @@ function renderLoginMethods(c: any, loginMethods: LoginMethodDisplay[]): ViewRes
  * @spec OIDC Discovery 1.0 §3
  * @spec RFC 9700 §2.1
  */
-export function consentScreenUrl(c: any, transactionId: string): string {
-  const config = dependenciesOf(c).config;
+export function consentScreenUrl(config: ProviderConfig, transactionId: string): string {
   return new URL(buildTransactionPath('/consent', transactionId), config.issuer).toString();
 }
 
-/**
- * Login Page - GET
- * Displays the login form for the transaction in this browser's cookie.
- */
-loginPage.get('/', async (c) => {
-  const screen = await prepareLogin(dependenciesOf(c), loginRequestOf(c.req.raw));
-  if (screen.kind === 'error') return renderErrorPage(c, screen);
-  return renderLoginPage(c, loginPageParams(c, screen));
-});
+/** ブラウザの Cookie と URL が指すトランザクションのログイン画面を返す（`GET /login`）。 */
+async function showLogin({ request, deps, views }: ScreenInput): Promise<Response> {
+  const screen = await prepareLogin(deps, loginRequestOf(request));
+  if (screen.kind === 'error') return renderErrorPage(views, screen);
+  return renderLoginPage(views, loginPageParams(views, screen));
+}
 
-/**
- * Login Handler - POST
- * Submits the login form and shows the next screen.
- */
-loginPage.post('/', async (c) => {
-  const outcome = await submitLogin(dependenciesOf(c), await loginSubmissionOf(c.req.raw));
+/** 送られたログインフォームで認証し、次の画面で応答する（`POST /login`）。 */
+async function signIn({ request, deps, views }: ScreenInput): Promise<Response> {
+  const outcome = await submitLogin(deps, await loginSubmissionOf(request));
 
-  if (outcome.kind === 'error') return renderErrorPage(c, outcome);
+  if (outcome.kind === 'error') return renderErrorPage(views, outcome);
   if (outcome.kind === 'locked_out') {
-    return renderErrorPage(c, {
+    return renderErrorPage(views, {
       error: 'Too many login attempts',
       statusCode: 429,
     });
   }
   if (outcome.kind === 'invalid_credentials') {
     // The same form again, with the failure shown.
-    return renderLoginPage(c, {
-      ...loginPageParams(c, outcome.screen),
+    return renderLoginPage(views, {
+      ...loginPageParams(views, outcome.screen),
       error: 'Invalid credentials',
       remainingAttempts: outcome.remainingAttempts,
     });
   }
   // Signed in: set the OP session cookie and continue to the consent step.
-  return redirectWithCookies(consentScreenUrl(c, outcome.transactionId), outcome.cookies);
-});
+  return redirectWithCookies(consentScreenUrl(deps.config, outcome.transactionId), outcome.cookies);
+}

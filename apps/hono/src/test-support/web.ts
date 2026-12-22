@@ -79,8 +79,8 @@ export interface PathPreflight {
 }
 
 /**
- * What the provider answers to OPTIONS on every path of providerRoutes(),
- * the paths below the mount points included. The CORS endpoints answer the
+ * What the provider answers to OPTIONS on every path of Provider.routes
+ * (app.ts). The CORS endpoints answer the
  * preflight with 204 (OAuth 2.1 §4.2, and Discovery / JWKS as public
  * documents); every other path answers 405 with its methods in Allow
  * (RFC 9110 §15.5.6). Either answer only comes from the provider.

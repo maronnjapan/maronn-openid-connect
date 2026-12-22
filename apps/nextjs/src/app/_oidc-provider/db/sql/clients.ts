@@ -316,7 +316,7 @@ function parsePayload(clientId: string, json: string): Record<string, unknown> {
  * @throws {Error} `clientType` が `public` でなく、`tokenEndpointAuthMethods` に `none` とほかの方式を並べたとき
  * @example
  * ```ts
- * // instance.ts がリクエストコンテキストを読むとき（Hono の出力では、D1 などの c.env のバインディング）は、
+ * // instance.ts がリクエストの env を読むとき（Cloudflare Workers の D1 のバインディングなど）は、
  * // コンテキストのある場所で createDatabase(c) と呼ぶ
  * const db = createDatabase();
  * await registerClient(db, {

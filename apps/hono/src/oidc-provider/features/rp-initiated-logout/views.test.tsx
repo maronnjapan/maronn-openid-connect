@@ -1,6 +1,5 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { contextOf } from '../../../test-support/context.js';
 import { renderView } from '../../views.js';
 import { logoutViews } from './views.js';
 
@@ -8,7 +7,7 @@ describe('logoutViews', () => {
   describe('Default views', () => {
     // RP-Initiated Logout 1.0 §2: the End-User confirms, posting only the csrf_token back.
     it('should render the confirmation form posting the csrf_token to /logout/approve', async () => {
-      const views = logoutViews(contextOf());
+      const views = logoutViews({});
 
       const html = await renderView(<views.logoutConfirmationPage csrfToken="csrf-1" />).text();
 
@@ -18,7 +17,7 @@ describe('logoutViews', () => {
     });
 
     it('should render the logged-out screen', async () => {
-      const views = logoutViews(contextOf());
+      const views = logoutViews({});
 
       const html = await renderView(<views.logoutCompletedPage />).text();
 
@@ -27,7 +26,7 @@ describe('logoutViews', () => {
 
     // OIDC Front-Channel Logout 1.0 §3: one hidden iframe per URI, the URI escaped as an attribute value.
     it('should render the logged-out screen with a hidden iframe per front-channel logout URI and no script', async () => {
-      const views = logoutViews(contextOf());
+      const views = logoutViews({});
 
       const html = await renderView(
         <views.logoutNotificationPage frontchannelLogoutUris={['https://rp.example.com/fc?a=1&b="2"', 'https://rp2.example.com/fc']} />,
@@ -42,7 +41,7 @@ describe('logoutViews', () => {
     // RP-Initiated Logout 1.0 §3: the browser goes to the redirect target once the iframes loaded, by script;
     // a browser without script follows the link.
     it('should render the iframes, a link without script and the script that goes to the redirect target', async () => {
-      const views = logoutViews(contextOf());
+      const views = logoutViews({});
 
       const html = await renderView(
         <views.logoutNotificationPage frontchannelLogoutUris={['https://rp.example.com/fc']} redirectTo="https://rp.example.com/bye?state=<s>" />,
@@ -56,7 +55,7 @@ describe('logoutViews', () => {
   });
 
   it('should use a view the app replaced and the defaults for the others', async () => {
-    const views = logoutViews(contextOf(undefined, { views: { logoutCompletedPage: () => <p>bye</p> } }));
+    const views = logoutViews({ logoutCompletedPage: () => <p>bye</p> });
 
     expect(await renderView(<views.logoutCompletedPage />).text()).toBe('<p>bye</p>');
     expect(await renderView(<views.logoutConfirmationPage csrfToken="csrf-1" />).text()).toContain('<h1>Log out</h1>');

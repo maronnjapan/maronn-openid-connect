@@ -5,12 +5,12 @@
  * database, an ES256 key and a JWT decoder.
  */
 import type { AuthTransaction, SigningKey } from '../oidc-provider/core/index.js';
-import { createApp, type OidcProviderOptions } from '../oidc-provider/app.js';
+import type { OidcProviderOptions } from '../oidc-provider/app.js';
 import { TRANSACTION_COOKIE_NAME } from '../oidc-provider/cookies.js';
 import { createClientKeyResolver, createClientResolver } from '../oidc-provider/db/memory/clients.js';
 import type { MemoryDatabase } from '../oidc-provider/db/memory/database.js';
 import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
-import { TEST_ISSUER } from './context.js';
+import { createTestApp, TEST_ISSUER } from './context.js';
 import { rs256Key, staticKeyProvider } from './keys.js';
 
 /** The id of the transaction storeTransaction() stores by default. */
@@ -59,10 +59,10 @@ export function transactionCookie(transactionId: string = TRANSACTION_ID): strin
   return `${TRANSACTION_COOKIE_NAME}=${transactionId}`;
 }
 
-/** createApp() on the in-memory database db, with the test signing key and issuer. */
+/** createTestApp() on the in-memory database db, with the test signing key and issuer. */
 export async function providerApp(db: MemoryDatabase, options: Partial<OidcProviderOptions> = {}) {
   const signingKey = await rs256Key();
-  return createApp({
+  return createTestApp({
     signingKeyProvider: staticKeyProvider(signingKey),
     storage: createProviderStores(db),
     clientResolver: createClientResolver(db),

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER } from '../../../../test-support/context.js';
+import { createTestApp, TEST_ISSUER } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof, type DpopKey } from '../../../../test-support/dpop.js';
 import { rs256Key, staticKeyProvider } from '../../../../test-support/keys.js';
 import {
@@ -10,7 +10,6 @@ import {
   storedAuthorizationCode,
   storedRefreshToken,
 } from '../../../../test-support/token.js';
-import { createApp } from '../../../app.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from '../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
 import { createProviderStores } from '../../../db/memory/stores.js';
@@ -43,7 +42,7 @@ async function provider(boundKey?: DpopKey) {
     ...cnf,
   });
   await stores.refreshTokenStore.set('refresh-1', { ...storedRefreshToken({ sessionId: undefined }), ...cnf });
-  const app = createApp({
+  const app = createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: stores,
     clientResolver: createClientResolver(db),

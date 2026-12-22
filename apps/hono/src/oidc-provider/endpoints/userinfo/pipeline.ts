@@ -1,14 +1,14 @@
-import { Hono } from 'hono';
 import { dpopProofOf } from '../../features/dpop/request.js';
 import { readDpopUserInfoRequest } from '../../features/dpop/steps/read-dpop-access-token.js';
 import { verifyDpopUserInfoAccess } from '../../features/dpop/steps/verify-dpop-access-token.js';
 import { mtlsRequestOf } from '../../features/mtls/request.js';
 import { verifyCertificateBoundUserInfoAccess } from '../../features/mtls/steps/verify-certificate-bound-access-token.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRoute,
   type ResponseHeaders,
 } from '../handler.js';
 import { userInfoRequestOf } from './request.js';
@@ -48,17 +48,17 @@ import { respondUserInfo } from './steps/respond.js';
  * only by a request that presents that certificate: any other request is
  * answered with 401 invalid_token (RFC 8705 §3).
  */
-export const userinfoApp = new Hono<{ Variables: Record<string, any> }>();
+export const userinfoRoute: ProviderRoute = {
+  path: '/userinfo',
+  handlers: { GET: handleUserInfoRequest, POST: handleUserInfoRequest },
+  cors: 'protected',
+};
 
-userinfoApp.get('/', async (c) => {
+/** UserInfo リクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleUserInfoRequest({ deps, request }: EndpointInput): Promise<Response> {
   const responseHeaders: ResponseHeaders = {};
-  return sendResponse(c, await userinfo(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
-});
-
-userinfoApp.post('/', async (c) => {
-  const responseHeaders: ResponseHeaders = {};
-  return sendResponse(c, await userinfo(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
-});
+  return toResponse(await userinfo(deps, request, responseHeaders), responseHeaders);
+}
 
 /**
  * UserInfo エンドポイントのステップを順に呼び、開示できる UserInfo（JSON か署名付き JWT）かエラーのレスポンスの記述を返す。

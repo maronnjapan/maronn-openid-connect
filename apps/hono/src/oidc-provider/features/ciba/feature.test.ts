@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { providerDependencies, TEST_ISSUER } from '../../../test-support/context.js';
+import { providerDependencies, routesServed, TEST_ISSUER } from '../../../test-support/context.js';
 import { createProviderConfig } from '../../config.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { registerUser } from '../../db/memory/users.js';
 import { discoveryOf } from '../feature.js';
-import { backchannelAuthenticationApp } from './endpoints/backchannel-authentication/pipeline.js';
-import { cibaPage } from './endpoints/ciba/page.js';
 import { ciba } from './feature.js';
 import { cibaAuthenticationRequestStore, cibaLoginTransactionStore } from './store.js';
 
@@ -16,9 +14,11 @@ describe('ciba', () => {
 
   // CIBA Core 1.0 §7: the backchannel authentication endpoint and the authentication device screens.
   it('should serve POST /backchannel_authentication with the token CORS policy and the /ciba screens', () => {
-    expect(ciba.routes).toEqual([
-      { path: '/backchannel_authentication', app: backchannelAuthenticationApp, methods: ['POST'], cors: 'protected' },
-      { path: '/ciba', app: cibaPage, methods: ['GET'], subpaths: { '/login': ['POST'], '/approve': ['POST'] } },
+    expect(routesServed(ciba.routes)).toEqual([
+      { path: '/backchannel_authentication', methods: ['POST'], cors: 'protected' },
+      { path: '/ciba', methods: ['GET'] },
+      { path: '/ciba/login', methods: ['POST'] },
+      { path: '/ciba/approve', methods: ['POST'] },
     ]);
   });
 

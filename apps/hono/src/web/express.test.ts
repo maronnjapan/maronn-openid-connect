@@ -1,19 +1,19 @@
 import express from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cookieHeaderOf } from '../../test-support/browser-flows.js';
-import { authorizationParams, authorizePath, registerTestClient } from '../../test-support/authorize.js';
-import { registerClient } from '../../oidc-provider/db/memory/clients.js';
-import { createEmptyDatabase, type MemoryDatabase } from '../../oidc-provider/db/memory/database.js';
-import { registerUser } from '../../oidc-provider/db/memory/users.js';
-import { CLIENT_SECRET, confidentialClient, REDIRECT_URI } from '../../test-support/token.js';
+import { cookieHeaderOf } from '../test-support/browser-flows.js';
+import { authorizationParams, authorizePath, registerTestClient } from '../test-support/authorize.js';
+import { registerClient } from '../oidc-provider/db/memory/clients.js';
+import { createEmptyDatabase, type MemoryDatabase } from '../oidc-provider/db/memory/database.js';
+import { registerUser } from '../oidc-provider/db/memory/users.js';
+import { CLIENT_SECRET, confidentialClient, REDIRECT_URI } from '../test-support/token.js';
 import {
   hiddenValueOf,
   listen,
   PROVIDER_PATH_PREFLIGHTS,
   providerOptions,
   type LocalServer,
-} from '../../test-support/web.js';
-import { applyOidc } from './apply.js';
+} from '../test-support/web.js';
+import { applyOidc } from './express.js';
 
 const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
@@ -162,7 +162,7 @@ describe('applyOidc', () => {
       expect(html).toContain('name="user_code" value="WXYZ-WXYZ"');
     });
 
-    // app.use('/login') registered first also matches /login/google; the provider still routes it.
+    // /login is a path of the provider too, registered before /login/google.
     it('should hand POST /login/google to the google-login endpoint rather than to /login', async () => {
       const origin = await serve();
 

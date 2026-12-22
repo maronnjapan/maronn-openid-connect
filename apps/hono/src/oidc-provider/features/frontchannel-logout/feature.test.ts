@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { mountPage, signIdToken, signInBrowser } from '../../../test-support/browser-flows.js';
-import { formPost, providerDependencies, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
+import { signIdToken, signInBrowser } from '../../../test-support/browser-flows.js';
+import { formPost, mountRoutes, providerDependencies, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
 import { createProviderConfig } from '../../config.js';
 import { registerClient } from '../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { sessionIdClaimOf } from '../../session.js';
 import { discoveryOf, identifiesSessionsOf, type SessionEndedInput } from '../feature.js';
-import { logoutPage } from '../rp-initiated-logout/endpoints/logout/page.js';
+import { logoutApproveRoute, logoutRoute } from '../rp-initiated-logout/endpoints/logout/page.js';
 import { frontchannelLogout } from './feature.js';
 
 const FRONTCHANNEL_LOGOUT_URI = 'https://rp.example.com/frontchannel_logout?tenant=a';
@@ -33,7 +33,7 @@ async function logoutAppWithFrontchannelClient() {
   const stores = createProviderStores(db);
   const session = await signInBrowser(stores, 'alice');
   await stores.browserSessionStore.addClient(session.sessionId, 'rp-client');
-  return { app: mountPage('/logout', logoutPage, { db }), stores, session };
+  return { app: mountRoutes([logoutRoute, logoutApproveRoute], { db }), stores, session };
 }
 
 describe('frontchannelLogout', () => {

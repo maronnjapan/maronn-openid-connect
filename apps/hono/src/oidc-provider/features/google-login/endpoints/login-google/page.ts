@@ -1,8 +1,7 @@
-import { Hono } from 'hono';
-import { dependenciesOf } from '../../../../endpoints/handler.js';
 import { consentScreenUrl } from '../../../../endpoints/login/page.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
 import { redirectWithCookies } from '../../../../pages/respond.js';
+import type { ScreenInput, ScreenRoute } from '../../../../pages/screen.js';
 import { googleLoginCallbackOf } from '../../request.js';
 import { completeGoogleLogin } from './pipeline.js';
 
@@ -13,17 +12,18 @@ import { completeGoogleLogin } from './pipeline.js';
  * establishes the OP session exactly like a password login; this handler only
  * continues to the consent step or shows the error page.
  */
-export const loginGooglePage = new Hono<{ Variables: Record<string, any> }>();
+export const loginGoogleRoute: ScreenRoute = { path: '/login/google', handlers: { POST: signInWithGoogle } };
 
-loginGooglePage.post('/', async (c) => {
-  const outcome = await completeGoogleLogin(dependenciesOf(c), await googleLoginCallbackOf(c.req.raw));
+/** Google が送った ID トークンでログインし、次の画面で応答する（`POST /login/google`）。 */
+async function signInWithGoogle({ request, deps, views }: ScreenInput): Promise<Response> {
+  const outcome = await completeGoogleLogin(deps, await googleLoginCallbackOf(request));
   if (outcome.kind === 'not_configured') {
-    return renderErrorPage(c, {
+    return renderErrorPage(views, {
       error: 'not_found',
       errorDescription: 'Google login is not configured',
       statusCode: 404,
     });
   }
-  if (outcome.kind === 'error') return renderErrorPage(c, outcome);
-  return redirectWithCookies(consentScreenUrl(c, outcome.transactionId), outcome.cookies);
-});
+  if (outcome.kind === 'error') return renderErrorPage(views, outcome);
+  return redirectWithCookies(consentScreenUrl(deps.config, outcome.transactionId), outcome.cookies);
+}

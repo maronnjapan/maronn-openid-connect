@@ -1,6 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { contextOf, formPost, requestTo } from '../../../test-support/context.js';
+import { formPost, requestTo } from '../../../test-support/context.js';
 import {
   CSRF_TOKEN,
   providerApp,
@@ -11,8 +11,7 @@ import {
 import { createProviderConfig } from '../../config.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { registerUser } from '../../db/memory/users.js';
-import { createViews, type LoginPageParams } from '../../views.js';
-import { PROVIDER_DEPENDENCIES_KEY } from '../handler.js';
+import { createViews, defaultViews, type LoginPageParams } from '../../views.js';
 import { consentScreenUrl, renderLoginPage } from './page.js';
 
 /** The provider app with alice and a transaction this browser is in. */
@@ -33,7 +32,7 @@ function loginPost(password: string): Request {
 
 describe('renderLoginPage', () => {
   it('should render the default login view with the csrf_token', async () => {
-    const response = renderLoginPage(contextOf(), {
+    const response = renderLoginPage(defaultViews, {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       client: { clientId: 'client-1' },
@@ -43,10 +42,10 @@ describe('renderLoginPage', () => {
     expect(await response.text()).toContain('<input type="hidden" name="csrf_token" value="csrf-1"/>');
   });
 
-  it('should render the login view of the request context', async () => {
+  it('should render the login view the app replaced', async () => {
     const views = createViews({ loginPage: (params: LoginPageParams) => <form>{params.csrfToken}</form> });
 
-    const response = renderLoginPage(contextOf(undefined, { views }), {
+    const response = renderLoginPage(views, {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       client: { clientId: 'client-1' },
@@ -58,16 +57,14 @@ describe('renderLoginPage', () => {
 
 describe('consentScreenUrl', () => {
   // RFC 9700 §2.1: the redirect origin never comes from the Host header of the request.
-  it('should build the consent URL on config.issuer, not on the request URL', () => {
-    const c = contextOf(new Request('https://attacker.example.com/login'), {
-      [PROVIDER_DEPENDENCIES_KEY]: { config: createProviderConfig({ issuer: 'https://op.example.com' }) },
-    });
+  it('should build the consent URL on config.issuer', () => {
+    const config = createProviderConfig({ issuer: 'https://op.example.com' });
 
-    expect(consentScreenUrl(c, 'txn-1')).toBe('https://op.example.com/consent?transaction_id=txn-1');
+    expect(consentScreenUrl(config, 'txn-1')).toBe('https://op.example.com/consent?transaction_id=txn-1');
   });
 });
 
-describe('loginPage', () => {
+describe('loginRoute', () => {
   describe('GET /login', () => {
     // OIDC Core 1.0 §3.1.2.1: login_hint pre-fills the username.
     it('should render the form for the transaction of the cookie', async () => {

@@ -1,27 +1,21 @@
 /**
- * Apply the OpenID Connect Provider to a Fastify instance.
+ * The provider on Fastify: the one file of the provider that knows the framework.
  *
- * Every path the provider serves (providerRoutes() of app.ts: the endpoints
- * of every provider and those of the generated features, with the paths below
- * them) is registered for every method and handed to the provider's router,
- * which answers CORS preflights and 405 itself. Fastify matches paths exactly,
- * so the paths below a mount point (/device/login, ...) are registered one by
- * one.
+ * It registers the paths of the provider, turns the request of Fastify into
+ * the values the provider takes (toProviderRequest()), and writes the
+ * Response of the provider to the reply of Fastify (toFastifyReply()).
+ * Everything between the two (CORS, the HTTP methods of a path, the
+ * endpoints, the screens) is the provider's own (app.ts) and runs on any
+ * framework.
  *
- * The routes live in a plugin of their own whose only body parser hands the
- * raw bytes on, since the provider reads form and JSON bodies itself. The body
- * parsers of the instance stay as they are for its own routes.
- *
- * @example
- * import Fastify from 'fastify';
- * import { applyOidc } from './oidc-provider/apply.js';
- *
- * const app = Fastify();
- * await applyOidc(app, { signingKeyProvider: yourProvider, config: { issuer: 'https://op.example.com' } });
+ * To move to another framework, write this file for it: register the same
+ * paths and write the same two mappers. node-adapter.ts converts the request
+ * and the response of node:http, so a framework on Node.js can use it too.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods } from 'fastify';
-import { createApp, providerRoutes, type OidcProviderAppOptions } from '../../oidc-provider/app.js';
-import { toWebRequest } from '../node-adapter.js';
+import { createProvider, type OidcProviderAppOptions } from '../oidc-provider/app.js';
+import type { ProviderRequest } from '../oidc-provider/edge.js';
+import { toWebRequest } from './node-adapter.js';
 
 export type ApplyOidcOptions = OidcProviderAppOptions;
 
@@ -31,43 +25,60 @@ const METHODS: HTTPMethods[] = ['DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'PO
 /**
  * 既存の Fastify のアプリに OP を組み込む。
  *
- * OP のパスとその下のパス（`providerRoutes()` の `subpaths`）を、どの HTTP メソッドでも受け付けるルートとして一つずつ登録する。
- * 各リクエストは、ボディをバイト列のまま Web 標準の `Request` に変換して OP のルーターに渡し、返った `Response` を `toFastifyReply()` で書き込む。
+ * OP の各パスを、`METHODS` のどの HTTP メソッドでも受け付けるルートとして登録する。
+ * 受け付けない HTTP メソッドへの 405 とプリフライトへの応答は OP が返すので、ここではメソッドを選ばない。
+ * 処理の途中で投げられたエラーは、Fastify のエラーハンドラー（`setErrorHandler()`）へ伝わる。
  *
  * ルートは専用のプラグインの中に登録し、そのプラグインでは、ボディをバイト列のまま渡すものだけをボディの解析に使う。
  * フォームと JSON のボディは、OP が自分で解析するからである。
  * インスタンスのほかのルートのボディの解析は変わらない。
+ *
+ * @example
+ * ```ts
+ * import Fastify from 'fastify';
+ * import { applyOidc } from './oidc-provider/fastify.js';
+ *
+ * const app = Fastify();
+ * await applyOidc(app, { signingKeyProvider: yourProvider, config: { issuer: 'https://op.example.com' } });
+ * ```
  */
 export async function applyOidc(app: FastifyInstance, options: ApplyOidcOptions): Promise<void> {
-  const oidc = createApp(options);
+  const provider = createProvider(options);
   // OP 自身のオリジンには、公開している `issuer` を使う（OIDC Discovery 1.0 §3）。
   // `node-adapter.ts` は、リクエストの `Host` ヘッダーから求めたオリジンを使わず、この値に置き換える。
   // `issuer` が設定されていなければ `http://localhost` を使う。
   const baseUrl = options.config?.issuer ?? 'http://localhost';
-
-  const handle = async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
-    const body = Buffer.isBuffer(request.body)
-      ? (request.body.buffer.slice(
-          request.body.byteOffset,
-          request.body.byteOffset + request.body.byteLength,
-        ) as ArrayBuffer)
-      : undefined;
-    const response = await oidc.request(toWebRequest(request.raw, baseUrl, body));
-    await toFastifyReply(reply, response);
-  };
 
   await app.register(async (scope) => {
     scope.removeAllContentTypeParsers();
     scope.addContentTypeParser('*', { parseAs: 'buffer' }, (_request, body, done) => {
       done(null, body);
     });
-    for (const route of providerRoutes()) {
-      const paths = [route.path, ...Object.keys(route.subpaths ?? {}).map((subpath) => route.path + subpath)];
-      for (const url of paths) {
-        scope.route({ method: METHODS, url, handler: handle, exposeHeadRoute: false });
-      }
+    for (const route of provider.routes) {
+      scope.route({
+        method: METHODS,
+        url: route.path,
+        exposeHeadRoute: false,
+        handler: async (request, reply) =>
+          toFastifyReply(reply, await provider.handle(route, toProviderRequest(request, baseUrl))),
+      });
     }
   });
+}
+
+/**
+ * Fastify のリクエストを、OP が受け取る値に変換して返す。
+ *
+ * ボディは、`applyOidc()` のプラグインがバイト列のまま受け取ったものを渡す。
+ */
+function toProviderRequest(request: FastifyRequest, baseUrl: string): ProviderRequest {
+  const body = Buffer.isBuffer(request.body)
+    ? (request.body.buffer.slice(
+        request.body.byteOffset,
+        request.body.byteOffset + request.body.byteLength,
+      ) as ArrayBuffer)
+    : undefined;
+  return { request: toWebRequest(request.raw, baseUrl, body) };
 }
 
 /**

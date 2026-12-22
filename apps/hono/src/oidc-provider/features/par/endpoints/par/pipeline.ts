@@ -1,14 +1,14 @@
-import { Hono } from 'hono';
 import { bindPushedDpopKey } from '../../../dpop/steps/bind-pushed-dpop-key.js';
 import { dpopProofOf } from '../../../dpop/request.js';
 import { requirePushedDpopNonce } from '../../../dpop/steps/require-pushed-dpop-nonce.js';
 import { mtlsRequestOf } from '../../../mtls/request.js';
 import { authenticateMtlsPushingClient } from '../../../mtls/steps/authenticate-mtls-pushing-client.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRoute,
   type ResponseHeaders,
 } from '../../../../endpoints/handler.js';
 import { pushedAuthorizationRequestOf } from '../../request.js';
@@ -57,12 +57,17 @@ import { validatePushedRequest } from './steps/validate-request.js';
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const parApp = new Hono<{ Variables: Record<string, any> }>();
+export const parRoute: ProviderRoute = {
+  path: '/par',
+  handlers: { POST: handlePushedAuthorizationRequest },
+  cors: 'protected',
+};
 
-parApp.post('/', async (c) => {
+/** プッシュされた認可リクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handlePushedAuthorizationRequest({ deps, request }: EndpointInput): Promise<Response> {
   const responseHeaders: ResponseHeaders = {};
-  return sendResponse(c, await pushAuthorizationRequest(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
-});
+  return toResponse(await pushAuthorizationRequest(deps, request, responseHeaders), responseHeaders);
+}
 
 /**
  * PAR エンドポイントのステップを順に呼び、`request_uri` を返す 201 のレスポンスかエラーレスポンスの記述を返す。

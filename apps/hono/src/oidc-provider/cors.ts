@@ -1,15 +1,21 @@
 /**
  * CORS for the endpoints browser-based clients call (OAuth 2.1 §4.2): the
  * token endpoint, UserInfo, the protected endpoints of the features, and the
- * metadata documents (discovery, JWKS).
- *
- * Written against the request context the endpoints use (c.req, c.header,
- * c.body), so the same middleware runs on Hono and on the WebRouter of the
- * Express and Fastify output.
+ * metadata documents (discovery, JWKS). Which policy a path has is the `cors`
+ * of its route (ProviderRoute, endpoints/handler.ts); serveRoute()
+ * (endpoints/serve.ts) puts the headers on every answer of the route.
  */
-import type { CorsOrigins } from './app.js';
+import { features } from './features/enabled.js';
+import { corsHeadersOf } from './features/feature.js';
 
-export interface CorsOptions {
+/**
+ * The origins a browser may call the protected endpoints from: '*' for every
+ * origin, or the one origin or the list of origins that may.
+ */
+export type CorsOrigins = string | readonly string[];
+
+/** The CORS headers of an answer, before the origin of the request is known. */
+export interface CorsPolicy {
   /** '*' answers every origin; a string or a list answers only those origins. */
   origins: CorsOrigins;
   allowMethods: readonly string[];
@@ -21,43 +27,57 @@ export interface CorsOptions {
 }
 
 /**
+ * ルートの `cors` から、CORS の方針を作って返す。
+ *
+ * - `protected`: クライアントが直接呼ぶエンドポイント（トークンエンドポイント、UserInfo エンドポイントなど）の方針で、`corsOrigins` のオリジンを許可する（OAuth 2.1 §4.2）。
+ *   有効な機能が `cors` のフックで挙げたリクエストヘッダーとレスポンスヘッダーも加える。
+ * - `public`: 公開の文書（ディスカバリー、JWKS、RFC 8414 の認可サーバーのメタデータ）の方針で、すべてのオリジンに GET を許可する。
+ */
+export function corsPolicyOf(cors: 'protected' | 'public', corsOrigins: CorsOrigins): CorsPolicy {
+  if (cors === 'public') {
+    return { origins: '*', allowMethods: ['GET', 'OPTIONS'], allowHeaders: ['Content-Type'], maxAge: 600 };
+  }
+  const featureHeaders = corsHeadersOf(features);
+  return {
+    origins: corsOrigins,
+    allowMethods: ['POST', 'GET', 'OPTIONS'],
+    allowHeaders: ['Authorization', 'Content-Type', ...featureHeaders.allowHeaders],
+    exposeHeaders: featureHeaders.exposeHeaders,
+    maxAge: 600,
+  };
+}
+
+/**
+ * リクエストに返す CORS のヘッダーを作って返す。
+ *
+ * `Vary: Origin` と、`policy` の許可するメソッド、許可するヘッダー、キャッシュしてよい秒数を必ず入れる。
+ * `policy` の `exposeHeaders` に名前があれば、クライアントに読ませるレスポンスヘッダー（`Access-Control-Expose-Headers`）も入れる。
+ * `resolveCorsOrigin()` がリクエストの `Origin` を許可すれば、`Access-Control-Allow-Origin` も入れる。
+ */
+export function corsHeaders(request: Request, policy: CorsPolicy): Headers {
+  const headers = new Headers();
+  const origin = resolveCorsOrigin(request.headers.get('Origin'), policy.origins);
+  if (origin) {
+    headers.set('Access-Control-Allow-Origin', origin);
+  }
+  headers.set('Vary', 'Origin');
+  headers.set('Access-Control-Allow-Methods', policy.allowMethods.join(','));
+  headers.set('Access-Control-Allow-Headers', policy.allowHeaders.join(','));
+  if (policy.exposeHeaders !== undefined && policy.exposeHeaders.length > 0) {
+    headers.set('Access-Control-Expose-Headers', policy.exposeHeaders.join(','));
+  }
+  headers.set('Access-Control-Max-Age', String(policy.maxAge));
+  return headers;
+}
+
+/**
  * `Access-Control-Allow-Origin` に入れる値を返す。
  *
  * `allowed` が一つの文字列（`*` か一つのオリジン）なら、リクエストの `Origin` にかかわらずその文字列を返す。
  * 配列なら、リクエストの `Origin` が含まれるときだけその値を返し、それ以外は `undefined` を返す（ヘッダーを付けない）。
  */
 export function resolveCorsOrigin(requestOrigin: string | null, allowed: CorsOrigins): string | undefined {
-  if (allowed === '*') return '*';
   if (typeof allowed === 'string') return allowed;
   if (requestOrigin && allowed.includes(requestOrigin)) return requestOrigin;
   return undefined;
-}
-
-/**
- * CORS のヘッダーを付けるミドルウェアを作って返す。
- *
- * ミドルウェアは、登録したパスのレスポンスに、`Vary: Origin`、`options` の許可するメソッド、許可するヘッダー、キャッシュしてよい秒数を付ける。
- * `exposeHeaders` に名前があれば、クライアントに読ませるレスポンスヘッダー（`Access-Control-Expose-Headers`）も付ける。
- * `resolveCorsOrigin()` がリクエストの `Origin` を許可すれば、`Access-Control-Allow-Origin` も付ける。
- * プリフライト（`OPTIONS`）には、後続の処理を呼ばずに、ボディなしの 204 で応答する。
- */
-export function createCorsMiddleware(options: CorsOptions) {
-  return async (c: any, next: () => Promise<unknown>): Promise<Response | void> => {
-    const origin = resolveCorsOrigin(c.req.header('Origin') ?? null, options.origins);
-    if (origin) {
-      c.header('Access-Control-Allow-Origin', origin);
-    }
-    c.header('Vary', 'Origin');
-    c.header('Access-Control-Allow-Methods', options.allowMethods.join(','));
-    c.header('Access-Control-Allow-Headers', options.allowHeaders.join(','));
-    if (options.exposeHeaders !== undefined && options.exposeHeaders.length > 0) {
-      c.header('Access-Control-Expose-Headers', options.exposeHeaders.join(','));
-    }
-    c.header('Access-Control-Max-Age', String(options.maxAge));
-
-    if (c.req.method === 'OPTIONS') {
-      return c.body(null, 204);
-    }
-    await next();
-  };
 }

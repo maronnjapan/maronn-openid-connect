@@ -84,8 +84,8 @@ const registry = globalThis as typeof globalThis & { __oidcMemoryDatabase?: Memo
  *
  * 最初の呼び出しで空のデータベースを作って `globalThis` に置き、以後はどの呼び出しにも同じデータベースを返す。
  * そのため、フレームワークがモジュールを二度以上読み込んでも、どのモジュールも同じデータベースを使う。
- * 引数のリクエストコンテキストは使わない。
+ * 引数のリクエストは使わない。
  */
-export function createDatabase(_c?: unknown): MemoryDatabase {
+export function createDatabase(_request?: unknown): MemoryDatabase {
   return (registry.__oidcMemoryDatabase ??= createEmptyDatabase());
 }

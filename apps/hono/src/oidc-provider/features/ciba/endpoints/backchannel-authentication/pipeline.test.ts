@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formPost, TEST_ISSUER } from '../../../../../test-support/context.js';
+import { createTestApp, formPost, TEST_ISSUER } from '../../../../../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../../../../../test-support/keys.js';
-import { createApp } from '../../../../app.js';
 import type { ClientRegistration } from '../../../../config.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from '../../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
@@ -28,7 +27,7 @@ async function appWithCibaClient(client: Partial<ClientRegistration> = {}) {
     tokenEndpointAuthMethods: ['client_secret_basic'],
     ...client,
   });
-  const app = createApp({
+  const app = createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: createProviderStores(db),
     clientResolver: createClientResolver(db),

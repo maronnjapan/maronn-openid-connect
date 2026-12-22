@@ -23,7 +23,6 @@
  * in the pipelines (with their imports) and the lines of its steps in the
  * endpoint.ts files (with the edges to and from them).
  */
-import type { Hono } from 'hono';
 import type { OidcProviderOptions } from '../app.js';
 import type { ProviderConfig } from '../config.js';
 import type { BaseProviderDependencies, ProviderDependencies } from '../dependencies.js';
@@ -31,26 +30,8 @@ import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/re
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
 import type { LoginMethodView } from '../endpoints/login/login-method-view.js';
+import type { ScreenRoute } from '../pages/screen.js';
 import type { ProviderStores } from '../store.js';
-
-/** An endpoint a feature serves, mounted by app.ts. */
-export interface FeatureRoute {
-  /** Where the app is mounted. */
-  path: string;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  app: Hono<any>;
-  /** The HTTP methods of the path itself; any other one is answered with 405. */
-  methods: readonly string[];
-  /** The paths below the mount point the app also answers, with their methods. */
-  subpaths?: Readonly<Record<string, readonly string[]>>;
-  /**
-   * 'protected': the CORS policy of the token endpoint (the origins of
-   * OidcProviderOptions.corsOrigins). 'public': the CORS policy of the
-   * discovery document and the JWKS (every origin may GET it). Leave it out
-   * for a browser-facing page.
-   */
-  cors?: 'protected' | 'public';
-}
 
 /** What a context hook can read while the provider builds its dependencies. */
 export interface FeatureContextInput {
@@ -138,7 +119,7 @@ export interface SessionEndedResult {
 export interface Feature {
   /** The id of --enable / --disable. */
   readonly id: string;
-  readonly routes?: readonly FeatureRoute[];
+  readonly routes?: readonly ScreenRoute[];
   /**
    * Members added to the provider metadata (OIDC Discovery 1.0 §3). An array
    * is merged with the array the provider already advertises under that name;
@@ -226,7 +207,7 @@ export function defineFeature<const F extends Feature>(feature: F): F {
  *
  * `app.ts` は、すべての OP にあるエンドポイントのあとに、これらのルートを組み込む。
  */
-export function routesOf(features: readonly Feature[]): FeatureRoute[] {
+export function routesOf(features: readonly Feature[]): ScreenRoute[] {
   return features.flatMap((feature) => feature.routes ?? []);
 }
 

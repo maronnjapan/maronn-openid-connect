@@ -7,7 +7,7 @@
  * project would.
  */
 import { Hono } from 'hono';
-import { applyOidc } from './oidc-provider/apply.js';
+import { applyOidc } from './oidc-provider/hono.js';
 import { createDatabase, createProviderStores, registerClient } from './oidc-provider/db/index.js';
 import { registerDevelopmentUsers } from './oidc-provider/development.js';
 import { idJagConfig } from './oidc-provider/features/id-jag/config.js';

@@ -196,7 +196,7 @@ export function createClientKeyResolver(db: KvDatabase): ClientKeyResolver {
  * @throws {Error} `clientType` が `public` でなく、`tokenEndpointAuthMethods` に `none` とほかの方式を並べたとき
  * @example
  * ```ts
- * // instance.ts がリクエストコンテキストを読むとき（Hono の出力では c.env の Upstash の URL とトークン）は、
+ * // instance.ts がリクエストの env を読むとき（Cloudflare Workers のバインディングにある Upstash の URL とトークンなど）は、
  * // コンテキストのある場所で createDatabase(c) と呼ぶ
  * const db = createDatabase();
  * await registerClient(db, {

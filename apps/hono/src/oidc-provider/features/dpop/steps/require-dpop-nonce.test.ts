@@ -1,11 +1,10 @@
 import type { Jwk } from '../../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER } from '../../../../test-support/context.js';
+import { createTestApp, TEST_ISSUER } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof, signDpopProof, slowClientKeyResolver, type DpopKey } from '../../../../test-support/dpop.js';
 import { signRs256Jwt } from '../../../../test-support/feature-endpoints.js';
 import { rs256Key, staticKeyProvider } from '../../../../test-support/keys.js';
 import { CLIENT_ID, CLIENT_SECRET, NOW, REDIRECT_URI, basicAuthorization, confidentialClient, storedAuthorizationCode } from '../../../../test-support/token.js';
-import { createApp } from '../../../app.js';
 import { createProviderConfig, type ClientRegistration, type ProviderConfig } from '../../../config.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from '../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
@@ -61,7 +60,7 @@ async function provider(
   await registerClient(db, confidentialClient(client));
   await stores.authCodeStore.set('code-1', storedAuthorizationCode({ codeChallenge: CODE_CHALLENGE, codeChallengeMethod: 'S256' }));
   const clientKeyResolver = createClientKeyResolver(db);
-  const app = createApp({
+  const app = createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: stores,
     clientResolver: createClientResolver(db),

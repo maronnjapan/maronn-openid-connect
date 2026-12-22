@@ -14,8 +14,8 @@
  *   }
  *
  * and supplies customSessionRequestInputOf at the edge, which takes the
- * added members out of the request (edge.ts): the option of createApp() /
- * applyOidc(), or in the Next.js output the function of that name in
+ * added members out of the request (edge.ts): the option of applyOidc(),
+ * or in the Next.js output the function of that name in
  * provider.ts. Once a member is added, the type check requires it.
  *
  * The session id is the value of the session cookie, and whoever presents it

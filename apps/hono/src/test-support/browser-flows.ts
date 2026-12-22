@@ -3,21 +3,15 @@
  * authorization code flow: the device verification screens, the CIBA
  * authentication device screens and RP-Initiated Logout.
  *
- * The records come with fixed values (override what a test is about), a
- * browser session is a store entry plus the Cookie header that names it, and
- * mountPage() serves one page of a feature with every request set up as
- * createApp() sets it up, so a test can put a store of its own over the one
- * the feature keeps on globalThis.
+ * The records come with fixed values (override what a test is about), and a
+ * browser session is a store entry plus the Cookie header that names it.
+ * mountRoutes() of context.ts serves the screens of a feature on a store of
+ * the test's own.
  */
-import { Hono } from 'hono';
 import { buildIdTokenPayload, generateIdToken } from '../oidc-provider/core/index.js';
 import type { CibaAuthenticationRequestRecord } from '../oidc-provider/features/ciba/request-store.js';
 import type { DeviceAuthorizationRecord } from '@maronn-openid-connect/experimental/device-authorization-grant';
-import { setRequestContext, type OidcProviderOptions } from '../oidc-provider/app.js';
 import { buildSessionCookie } from '../oidc-provider/cookies.js';
-import { createClientKeyResolver, createClientResolver } from '../oidc-provider/db/memory/clients.js';
-import type { MemoryDatabase } from '../oidc-provider/db/memory/database.js';
-import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
 import type { ProviderStores } from '../oidc-provider/store.js';
 import { TEST_ISSUER } from './context.js';
 import { rs256Key } from './keys.js';
@@ -100,7 +94,7 @@ export function pendingCibaRecord(
 
 /**
  * An ID Token the provider of the tests issued (signed with the key of
- * keys.ts that providerDependencies() and mountPage() use), to present as
+ * keys.ts that providerDependencies() and mountRoutes() use), to present as
  * id_token_hint.
  */
 export async function signIdToken(input: {
@@ -131,40 +125,4 @@ export function decodeJwtPayload(jwt: string): Record<string, unknown> {
   const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
   const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
   return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
-}
-
-/**
- * An app that serves page under path, each request set up as createApp()
- * sets it up (setRequestContext()) on db, with values put over the context
- * afterwards (a store of the test's own, for one).
- */
-export function mountPage(
-  path: string,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  page: Hono<any>,
-  input: { db: MemoryDatabase; values?: Record<string, unknown>; options?: Partial<OidcProviderOptions> },
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): Hono<{ Variables: Record<string, any> }> {
-  const stores = createProviderStores(input.db);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const app = new Hono<{ Variables: Record<string, any> }>();
-  app.use('*', async (c, next) => {
-    const failure = await setRequestContext(c, {
-      signingKeyProvider: { getSigningKeys: async () => [await rs256Key()] },
-      storage: stores,
-      clientResolver: createClientResolver(input.db),
-      clientKeyResolver: createClientKeyResolver(input.db),
-      ...input.options,
-      config: { issuer: TEST_ISSUER, ...input.options?.config },
-    });
-    if (failure) return failure;
-    // The values replace the dependencies of the same name too, for the steps that take the dependencies.
-    Object.assign(c.get('provider'), input.values);
-    for (const [name, value] of Object.entries(input.values ?? {})) {
-      c.set(name, value);
-    }
-    await next();
-  });
-  app.route(path, page);
-  return app;
 }

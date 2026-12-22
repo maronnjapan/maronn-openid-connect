@@ -1,8 +1,8 @@
 import { ClientRegistrationError } from '../../registration-error.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER } from '../../../../../test-support/context.js';
+import { createTestApp, TEST_ISSUER } from '../../../../../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../../../../../test-support/keys.js';
-import { createApp, type OidcProviderOptions } from '../../../../app.js';
+import type { OidcProviderOptions } from '../../../../app.js';
 import { createClientKeyResolver, createClientResolver } from '../../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
 import { createProviderStores } from '../../../../db/memory/stores.js';
@@ -22,7 +22,7 @@ afterEach(() => {
 /** The provider on a database of its own, as an application mounts it. */
 async function providerApp(options: Partial<OidcProviderOptions> = {}) {
   const db = createEmptyDatabase();
-  return createApp({
+  return createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: createProviderStores(db),
     clientResolver: createClientResolver(db),
@@ -44,7 +44,7 @@ function register(app: Awaited<ReturnType<typeof providerApp>>, metadata: unknow
  * A POST /register whose body is a stream, with `body.read` telling whether
  * anything asked the stream for the body.
  *
- * Send it with app.fetch(): in a measured run (MARONN_REACH=1) the recorder
+ * Send it with app.request(): in a measured run (MARONN_REACH=1) the recorder
  * of app.request() reads the body from a clone before the app answers.
  */
 function streamedRegistration(headers: Record<string, string>) {
@@ -393,9 +393,9 @@ describe('registerApp', () => {
     const overTheLimit = streamedRegistration({ 'Content-Type': 'application/json', 'Content-Length': '129' });
     const accepted = streamedRegistration({ 'Content-Type': 'application/json' });
 
-    const refusedMediaType = await app.fetch(otherMediaType.request);
-    const refusedLength = await app.fetch(overTheLimit.request);
-    const registered = await app.fetch(accepted.request);
+    const refusedMediaType = await app.request(otherMediaType.request);
+    const refusedLength = await app.request(overTheLimit.request);
+    const registered = await app.request(accepted.request);
 
     expect(refusedMediaType.status).toBe(400);
     expect(await refusedMediaType.json()).toEqual({

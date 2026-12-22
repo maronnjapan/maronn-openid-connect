@@ -1,14 +1,14 @@
 import type { OutgoingHttpHeaders } from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cookieHeaderOf } from '../../test-support/browser-flows.js';
-import { authorizationParams, authorizePath, registerTestClient } from '../../test-support/authorize.js';
-import { registerClient } from '../../oidc-provider/db/memory/clients.js';
-import { createEmptyDatabase, type MemoryDatabase } from '../../oidc-provider/db/memory/database.js';
-import { registerUser } from '../../oidc-provider/db/memory/users.js';
-import { CLIENT_SECRET, confidentialClient, REDIRECT_URI } from '../../test-support/token.js';
-import { hiddenValueOf, PROVIDER_PATH_PREFLIGHTS, providerOptions } from '../../test-support/web.js';
-import { applyOidc } from './apply.js';
+import { cookieHeaderOf } from '../test-support/browser-flows.js';
+import { authorizationParams, authorizePath, registerTestClient } from '../test-support/authorize.js';
+import { registerClient } from '../oidc-provider/db/memory/clients.js';
+import { createEmptyDatabase, type MemoryDatabase } from '../oidc-provider/db/memory/database.js';
+import { registerUser } from '../oidc-provider/db/memory/users.js';
+import { CLIENT_SECRET, confidentialClient, REDIRECT_URI } from '../test-support/token.js';
+import { hiddenValueOf, PROVIDER_PATH_PREFLIGHTS, providerOptions } from '../test-support/web.js';
+import { applyOidc } from './fastify.js';
 
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 

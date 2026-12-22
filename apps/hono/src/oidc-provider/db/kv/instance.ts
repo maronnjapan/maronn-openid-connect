@@ -13,15 +13,15 @@
  * reads its clients and users from the store, so register them there with
  * registerClient() (clients.ts) and registerUser() (users.ts).
  *
- * The generated app calls createDatabase() for every request with the
- * context of that request. In the Hono output it is Hono's Context, so on
- * Cloudflare Workers the URL and token of a store can be read from its
- * bindings (c.env). The Express and Fastify output passes the WebContext of
- * web-router.ts instead: it carries the request (c.req) but no c.env, so read
- * them from process.env there. Keep a client that must outlive a request in a
- * module-level variable instead of creating it here.
+ * The generated app calls createDatabase() for every request with that
+ * request (ProviderRequest, ../../edge.ts): the Web-standard Request, and in
+ * the Hono output what the runtime hands to the app, so on Cloudflare Workers
+ * the URL and token of a store can be read from its bindings (env). The
+ * Express and Fastify output passes no env: read them from process.env there.
+ * Keep a client that must outlive a request in a module-level variable
+ * instead of creating it here.
  */
-import type { Context } from 'hono';
+import type { ProviderRequest } from '../../edge.js';
 import type { KvDatabase } from './database.js';
 
 /**
@@ -31,12 +31,12 @@ import type { KvDatabase } from './database.js';
  * 生成されたままでは、`KvDatabase` を返さずに常に `Error` を投げる。
  * 実装の例はこのファイルの末尾にある。
  *
- * 生成されたアプリは、リクエストごとにそのリクエストコンテキスト（Hono の `Context`）を渡して呼ぶ。
- * Cloudflare Workers では、ストアの URL とトークンをコンテキストのバインディング（`c.env`）から読める。
+ * 生成されたアプリは、リクエストごとに、そのリクエスト（`ProviderRequest`）を渡して呼ぶ。
+ * Cloudflare Workers では、ストアの URL とトークンをバインディング（`env`）から読める。
  *
  * @throws {Error} 利用者が書き換える前は常に投げる
  */
-export function createDatabase(_c: Context): KvDatabase {
+export function createDatabase(_request: ProviderRequest): KvDatabase {
   throw new Error(
     'db/instance.ts: createDatabase() is not implemented yet. ' +
       'Return the key-value store the OP keeps its data in (see the examples in that file).',
@@ -50,8 +50,8 @@ export function createDatabase(_c: Context): KvDatabase {
 // Upstash Redis over its REST API (Vercel KV is Upstash too). fetch is all
 // it needs, so it runs on Node.js, Vercel and Cloudflare Workers alike. This
 // version reads the URL and token from the bindings of the Hono output on
-// Cloudflare Workers (c.env). On Node.js and Vercel, and in the Express and
-// Fastify output, whose context has no c.env, pass
+// Cloudflare Workers (env). On Node.js and Vercel, and in the Express and
+// Fastify output, which passes no env, pass
 // process.env.UPSTASH_REDIS_REST_URL and process.env.UPSTASH_REDIS_REST_TOKEN
 // instead:
 //
@@ -68,9 +68,9 @@ export function createDatabase(_c: Context): KvDatabase {
 //     return body.result;
 //   };
 //
-//   export function createDatabase(c: Context): KvDatabase {
+//   export function createDatabase({ env }: ProviderRequest): KvDatabase {
 //     const run = (command: Array<string | number>) =>
-//       upstash(c.env.UPSTASH_REDIS_REST_URL as string, c.env.UPSTASH_REDIS_REST_TOKEN as string, command);
+//       upstash(env.UPSTASH_REDIS_REST_URL as string, env.UPSTASH_REDIS_REST_TOKEN as string, command);
 //     const expiry = (ttlSeconds?: number) => (ttlSeconds === undefined ? [] : ['EX', ttlSeconds]);
 //     return {
 //       get: async (key) => (await run(['GET', key])) as string | null,
@@ -94,7 +94,7 @@ export function createDatabase(_c: Context): KvDatabase {
 //   const redis = createClient({ url: process.env.REDIS_URL });
 //   const connected = redis.connect();
 //
-//   export function createDatabase(_c: Context): KvDatabase {
+//   export function createDatabase(_request: ProviderRequest): KvDatabase {
 //     return {
 //       get: async (key) => {
 //         await connected;
@@ -129,7 +129,7 @@ export function createDatabase(_c: Context): KvDatabase {
 //
 //   const redis = new Redis(process.env.REDIS_URL ?? 'redis://127.0.0.1:6379');
 //
-//   export function createDatabase(_c: Context): KvDatabase {
+//   export function createDatabase(_request: ProviderRequest): KvDatabase {
 //     return {
 //       get: (key) => redis.get(key),
 //       set: async (key, value, ttlSeconds) => {
@@ -160,7 +160,7 @@ export function createDatabase(_c: Context): KvDatabase {
 //   const expiry = (ttlSeconds?: number) =>
 //     ttlSeconds === undefined ? Number.POSITIVE_INFINITY : Date.now() + ttlSeconds * 1000;
 //
-//   export function createDatabase(_c: Context): KvDatabase {
+//   export function createDatabase(_request: ProviderRequest): KvDatabase {
 //     return {
 //       get: async (key) => live(key)?.value ?? null,
 //       set: async (key, value, ttlSeconds) => {

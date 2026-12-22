@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { TEST_ISSUER, providerDependencies } from '../../../test-support/context.js';
+import { providerDependencies, routesServed, TEST_ISSUER } from '../../../test-support/context.js';
 import { createProviderConfig } from '../../config.js';
 import { configOf, discoveryOf, tokenGrantsOf } from '../feature.js';
 import { parConfig } from './config.js';
-import { parApp } from './endpoints/par/pipeline.js';
 import { par } from './feature.js';
 import { parStore } from './store.js';
 
@@ -11,7 +10,7 @@ describe('par', () => {
   describe('routes', () => {
     // RFC 9126 §2: POST /par, called by clients with the token endpoint's CORS policy.
     it('should serve POST /par with the protected CORS policy', () => {
-      expect(par.routes).toEqual([{ path: '/par', app: parApp, methods: ['POST'], cors: 'protected' }]);
+      expect(routesServed(par.routes)).toEqual([{ path: '/par', methods: ['POST'], cors: 'protected' }]);
     });
   });
 

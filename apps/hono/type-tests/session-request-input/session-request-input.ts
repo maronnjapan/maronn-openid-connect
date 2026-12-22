@@ -1,7 +1,7 @@
 /**
  * A type test, compiled by `pnpm typecheck` in a program of its own
  * (tsconfig.json beside this file): once an app has added a member to
- * SessionRequestInput (augment.ts), createApp() and applyOidc() do not
+ * SessionRequestInput (augment.ts), createProvider() and applyOidc() do not
  * compile without the function that takes that member out of the request.
  *
  * Every `@ts-expect-error` below fails the type check when the line under it
@@ -9,8 +9,8 @@
  */
 import { Hono } from 'hono';
 import type { SigningKeyProvider } from '../../src/oidc-provider/core/index.js';
-import { createApp } from '../../src/oidc-provider/app.js';
-import { applyOidc } from '../../src/oidc-provider/apply.js';
+import { createProvider } from '../../src/oidc-provider/app.js';
+import { applyOidc } from '../../src/oidc-provider/hono.js';
 import type { ProviderSessionResolver, SessionRequestInput } from '../../src/oidc-provider/session.js';
 import './augment.js';
 
@@ -30,14 +30,14 @@ export const sessionResolver: ProviderSessionResolver = {
 };
 
 // Passing the function compiles, for both entry points.
-export const withFunction = createApp({ signingKeyProvider, customSessionRequestInputOf: deviceIdOf });
+export const withFunction = createProvider({ signingKeyProvider, customSessionRequestInputOf: deviceIdOf });
 applyOidc(new Hono(), { signingKeyProvider, customSessionRequestInputOf: deviceIdOf });
 
 // @ts-expect-error customSessionRequestInputOf is required once SessionRequestInput has an added member
-export const withoutFunction = createApp({ signingKeyProvider });
+export const withoutFunction = createProvider({ signingKeyProvider });
 
 // @ts-expect-error applyOidc() requires it too
 applyOidc(new Hono(), { signingKeyProvider });
 
 // @ts-expect-error the function returns every added member
-export const withIncompleteFunction = createApp({ signingKeyProvider, customSessionRequestInputOf: () => ({}) });
+export const withIncompleteFunction = createProvider({ signingKeyProvider, customSessionRequestInputOf: () => ({}) });

@@ -1,20 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER, providerDependencies } from '../../../test-support/context.js';
+import { providerDependencies, routesServed, TEST_ISSUER } from '../../../test-support/context.js';
 import { accessTokenInfo, refreshTokenInfo } from '../../../test-support/feature-endpoints.js';
 import { rs256Key, staticKeyProvider } from '../../../test-support/keys.js';
 import { createProviderConfig } from '../../config.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { applyContextOf, configOf, discoveryOf, tokenGrantsOf } from '../feature.js';
-import { introspectionApp } from './endpoints/introspection/pipeline.js';
 import { introspection } from './feature.js';
 
 describe('introspection', () => {
   describe('routes', () => {
     // RFC 7662 §2: POST /introspect, with the token endpoint's CORS policy.
     it('should serve POST /introspect with the protected CORS policy', () => {
-      expect(introspection.routes).toEqual([
-        { path: '/introspect', app: introspectionApp, methods: ['POST'], cors: 'protected' },
+      expect(routesServed(introspection.routes)).toEqual([
+        { path: '/introspect', methods: ['POST'], cors: 'protected' },
       ]);
     });
   });

@@ -1,6 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { contextOf, formPost, requestTo } from '../../../test-support/context.js';
+import { formPost, requestTo } from '../../../test-support/context.js';
 import {
   CSRF_TOKEN,
   TRANSACTION_ID,
@@ -10,7 +10,7 @@ import {
 } from '../../../test-support/screens.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
-import { createViews, type ConsentPageParams } from '../../views.js';
+import { type ConsentPageParams, createViews, defaultViews } from '../../views.js';
 import { renderConsentPage } from './page.js';
 
 /** The provider app with a transaction this browser is in, alice signed in for it unless loggedIn is false. */
@@ -33,7 +33,7 @@ function consentPost(action: string): Request {
 
 describe('renderConsentPage', () => {
   it('should render the default consent view', async () => {
-    const response = renderConsentPage(contextOf(), {
+    const response = renderConsentPage(defaultViews, {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       scopes: ['openid'],
@@ -53,7 +53,7 @@ describe('renderConsentPage', () => {
       ),
     });
 
-    const response = renderConsentPage(contextOf(undefined, { views }), {
+    const response = renderConsentPage(views, {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       scopes: ['openid', 'email'],

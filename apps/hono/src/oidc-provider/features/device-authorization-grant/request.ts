@@ -30,6 +30,15 @@ export async function deviceAuthorizationRequestOf(request: Request): Promise<De
 }
 
 /**
+ * GET `/device` のリクエストから、クエリの `user_code` を取り出して返す。
+ *
+ * `verification_uri_complete` に付いている値で、無ければ空文字列を返す。
+ */
+export function deviceUserCodeQueryOf(request: Request): string {
+  return new URL(request.url).searchParams.get('user_code') ?? '';
+}
+
+/**
  * POST `/device` のリクエストから、ユーザーコードの送信の値を取り出して返す。
  *
  * 取り出すのは、`Cookie` ヘッダーの値と、フォームの `user_code` である。

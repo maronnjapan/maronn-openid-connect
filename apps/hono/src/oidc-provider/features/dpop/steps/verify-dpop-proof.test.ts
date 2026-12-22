@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER, providerDependencies } from '../../../../test-support/context.js';
+import { createTestApp, providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
 import { createMapKvDatabase, createSqliteDatabase } from '../../../../test-support/databases.js';
 import { dpopKey, dpopProof, type DpopKey } from '../../../../test-support/dpop.js';
 import { rs256Key, staticKeyProvider } from '../../../../test-support/keys.js';
@@ -14,7 +14,7 @@ import {
   storedAuthorizationCode,
   storedRefreshToken,
 } from '../../../../test-support/token.js';
-import { createApp, type OidcProviderOptions } from '../../../app.js';
+import type { OidcProviderOptions } from '../../../app.js';
 import type { ClientRegistration } from '../../../config.js';
 import {
   createClientKeyResolver as createKvClientKeyResolver,
@@ -104,7 +104,7 @@ interface TokenBody {
 
 /**
  * The provider on an in-memory database, with the confidential client-1
- * registered and code-1 stored for it. options replace those of createApp():
+ * registered and code-1 stored for it. options replace those of createTestApp():
  * the client resolvers of another database, or the settings of a feature.
  */
 async function provider(
@@ -119,7 +119,7 @@ async function provider(
     'code-1',
     storedAuthorizationCode({ scope: ['openid', 'offline_access'], codeChallenge: CODE_CHALLENGE, codeChallengeMethod: 'S256' }),
   );
-  const app = createApp({
+  const app = createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: stores,
     clientResolver: createClientResolver(db),
@@ -187,7 +187,7 @@ async function rfc9449Provider() {
     cnf: { jkt: RFC9449_JKT },
   };
   await stores.refreshTokenStore.set('Q..Zkm29lexi8VnWg2zPW1x-tgGad0Ibc3s3EwM_Ni4-g', figure7RefreshToken);
-  const app = createApp({
+  const app = createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: stores,
     clientResolver: createClientResolver(db),

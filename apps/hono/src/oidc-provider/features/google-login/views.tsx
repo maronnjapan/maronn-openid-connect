@@ -4,7 +4,7 @@
  * the login page, in hono/jsx.
  *
  * It is a member of Views (views.tsx), added below, so the views option of
- * createApp() / applyOidc() can replace it like the login and consent views.
+ * applyOidc() can replace it like the login and consent views.
  * Left out, the default of this file is used.
  */
 import type { JSX } from 'hono/jsx/jsx-runtime';
@@ -62,11 +62,9 @@ function defaultGoogleSignInButton(params: GoogleSignInParams): JSX.Element {
 /**
  * このリクエストで使うボタンのビューを返す。
  *
- * アプリが `views` オプション（`createApp()` や `applyOidc()`）で `googleSignInButton` を差し替えていればそれを、なければ既定のビュー（`defaultGoogleSignInButton`）を返す。
- * ビューはリクエストコンテキストの `views` から読む。
+ * アプリが `views` オプションで `googleSignInButton` を差し替えていればそれを、なければ既定のビュー（`defaultGoogleSignInButton`）を返す。
  */
-export function googleViews(c: any): Required<Pick<Views, 'googleSignInButton'>> {
-  const views: Partial<Views> = c.get('views') ?? {};
+export function googleViews(views: Partial<Views>): Required<Pick<Views, 'googleSignInButton'>> {
   return {
     googleSignInButton: views.googleSignInButton ?? defaultGoogleSignInButton,
   };
@@ -75,8 +73,8 @@ export function googleViews(c: any): Required<Pick<Views, 'googleSignInButton'>>
 /** How the login page shows googleLoginMethod (login-method.ts): the "Sign in with Google" button. */
 export const googleLoginMethodView: LoginMethodView<GoogleSignInAttributes> = {
   id: 'google',
-  render(c, googleSignIn) {
-    const views = googleViews(c);
-    return <views.googleSignInButton googleSignIn={googleSignIn} />;
+  render(views, googleSignIn) {
+    const screens = googleViews(views);
+    return <screens.googleSignInButton googleSignIn={googleSignIn} />;
   },
 };

@@ -2,7 +2,7 @@
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { randomUUID, X509Certificate } from 'node:crypto';
-import { createApp } from './config/provider/app.js';
+import { Hono } from 'hono';
 import { createProviderConfig } from './config/provider/config.js';
 import { createDatabase, createProviderStores, registerClient } from './config/provider/db/index.js';
 import { registerDevelopmentUsers } from './config/provider/development.js';
@@ -11,6 +11,7 @@ import { mtlsRequestOf } from './config/provider/features/mtls/request.js';
 import { verifyCertificateBoundUserInfoAccess } from './config/provider/features/mtls/steps/verify-certificate-bound-access-token.js';
 import { verifyDpopRequestProof } from './config/provider/features/dpop/proof.js';
 import { verifyDpopUserInfoAccess } from './config/provider/features/dpop/steps/verify-dpop-access-token.js';
+import { applyOidc } from './config/provider/hono.js';
 import { MTLS_ALIAS_ENDPOINT_PATHS } from './config/provider/mtls-endpoint-aliases.js';
 
 const { issuer, clients } = JSON.parse(readFileSync('config/op.json', 'utf8'));
@@ -33,7 +34,8 @@ const config = createProviderConfig({
   issuer, mtlsEndpointAliases: Object.fromEntries(aliases.map(([key, path]) => [key, issuer + '/mtls' + path])),
 });
 certificatePolicy.trustVerifiedClientCert = true;
-const op = createApp({ config, signingKeyProvider: { getSigningKeys: () => keys } });
+const op = new Hono();
+applyOidc(op, { config, signingKeyProvider: { getSigningKeys: () => keys } });
 
 async function accounts(request) {
   const invalid = () => new Response(null, { status: 401, headers: { 'www-authenticate': 'Bearer error="invalid_token"' } });

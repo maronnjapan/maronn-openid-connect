@@ -1050,7 +1050,7 @@ flowchart LR
 
 ### ⑦-8-c ステップ定義の式
 
-`lint-steps.mjs` は、TypeScript 7 の API（`typescript/unstable/sync`、`packages/map-analysis` から解決する）で、ファイルを仮想のプロジェクトに読む。
+`lint-steps.mjs` は、TypeScript 7 の API（`typescript/sync`、`packages/map-analysis` から解決する）で、ファイルを仮想のプロジェクトに読む。
 呼ぶ名前が識別子の `Given`、`When`、`Then`、`Step` の呼び出しの、最初の引数を確かめる。
 
 | 順 | 違反 | 規則 | 文 |

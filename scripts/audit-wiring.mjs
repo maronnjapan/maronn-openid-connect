@@ -6,8 +6,9 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
 const requireFromAnalysis = createRequire(new URL('../packages/map-analysis/package.json', import.meta.url));
-const { API, SignatureKind, SymbolFlags } = await import(pathToFileURL(requireFromAnalysis.resolve('typescript/unstable/sync')).href);
-const { SyntaxKind } = await import(pathToFileURL(requireFromAnalysis.resolve('typescript/unstable/ast')).href);
+const { API, SignatureKind, SymbolFlags } = await import(pathToFileURL(requireFromAnalysis.resolve('typescript/sync')).href);
+const { serverFS } = await import(pathToFileURL(requireFromAnalysis.resolve('typescript/fs')).href);
+const { SyntaxKind } = await import(pathToFileURL(requireFromAnalysis.resolve('typescript/ast')).href);
 
 const repository = resolve(import.meta.dirname, '..');
 mkdirSync(`${repository}/work`, { recursive: true });
@@ -53,8 +54,8 @@ for (const library of Object.values(definition.libraries)) {
 const config = `${repository}/work/tsconfig.wiring-inventory.json`;
 writeFileSync(config, JSON.stringify({ compilerOptions: { target: 'esnext', module: 'nodenext', moduleResolution: 'nodenext', jsx: 'preserve', skipLibCheck: true, noEmit: true, paths: libraryPaths }, files: paths.map((path) => `${repository}/${path}`) }));
 const overlay = new Map(snapshot === undefined ? [] : paths.map((path) => [`${repository}/${path}`, readFileSync(`${snapshot}/${path}`, 'utf8')]));
-const api = new API({ cwd: repository, fs: { readFile: (path) => overlay.get(path), fileExists: (path) => overlay.has(path) ? true : undefined } });
-const project = api.updateSnapshot({ openProjects: [config] }).getProjects()[0];
+const api = new API({ cwd: repository, fs: { readFile: (path) => overlay.get(path) ?? serverFS.useOS, fileExists: (path) => (overlay.has(path) ? true : serverFS.useOS), directoryExists: serverFS.useOS, getAccessibleEntries: serverFS.useOS, realpath: serverFS.useOS, stat: serverFS.useOS, writeFile: serverFS.useOS, removeFile: serverFS.useOS } });
+const project = api.createSnapshot({ openProjects: [config] }).getProjects()[0];
 const checker = project.checker;
 // Libraries come first, as in packages/map-analysis (rootPlaces): core sits
 // under the source hono, and its files belong to core.

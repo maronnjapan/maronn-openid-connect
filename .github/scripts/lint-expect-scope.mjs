@@ -11,8 +11,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(new URL('../../packages/map-analysis/package.json', import.meta.url));
-const { API } = await import(pathToFileURL(require.resolve('typescript/unstable/sync')).href);
-const { SyntaxKind: K } = await import(pathToFileURL(require.resolve('typescript/unstable/ast')).href);
+const { API } = await import(pathToFileURL(require.resolve('typescript/sync')).href);
+const { serverFS } = await import(pathToFileURL(require.resolve('typescript/fs')).href);
+const { SyntaxKind: K } = await import(pathToFileURL(require.resolve('typescript/ast')).href);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const IGNORED_DIRECTORIES = new Set([
   '.git', 'node_modules', 'dist', 'build', 'coverage', 'work', '.next',
@@ -51,11 +52,17 @@ export function lintSources(sources, repositoryRoot = ROOT) {
     files: [...virtual.keys()],
   }));
   const api = new API({ cwd: repositoryRoot, fs: {
-    readFile: (path) => virtual.get(path),
-    fileExists: (path) => virtual.has(path) ? true : undefined,
+    readFile: (path) => virtual.get(path) ?? serverFS.useOS,
+    fileExists: (path) => (virtual.has(path) ? true : serverFS.useOS),
+    directoryExists: serverFS.useOS,
+    getAccessibleEntries: serverFS.useOS,
+    realpath: serverFS.useOS,
+    stat: serverFS.useOS,
+    writeFile: serverFS.useOS,
+    removeFile: serverFS.useOS,
   } });
   try {
-    const project = api.updateSnapshot({ openProjects: [config] }).getProject(config);
+    const project = api.createSnapshot({ openProjects: [config] }).getProject(config);
     if (!project) throw new Error('The expectation-scope lint could not open its TypeScript project');
     const violations = [];
     for (const { path } of sources) {

@@ -439,7 +439,7 @@ Next.js の関数は、Route Handler 12 個とサーバーアクション `login
 
 | 関数 | すること | 節 |
 |---|---|---|
-| `new Compiler(cwd, configs, overlay?)` | TypeScript 7 の API（`typescript/unstable/sync`）を開く。<br>`configs` は tsconfig の絶対パスから本文への `Map` で、ディスクに書かない仮想のファイルとして開く。<br>`overlay` は絶対パスから版の本文（`null` は無いファイル）で、ディスクより先に読む | [①-2-b](01-read.md#-2-b-二種類のプロジェクト) |
+| `new Compiler(cwd, configs, overlay?)` | TypeScript 7 の API（`typescript/sync`）を開く。<br>`configs` は tsconfig の絶対パスから本文への `Map` で、ディスクに書かない仮想のファイルとして開く。<br>`overlay` は絶対パスから版の本文（`null` は無いファイル）で、ディスクより先に読む | [①-2-b](01-read.md#-2-b-二種類のプロジェクト) |
 | `compiler.project(path)`、`compiler.close()` | 開いた tsconfig の `Project`（`program` と `checker` を持つ）を返す。<br>開いていなければ投げる。<br>`close()` で API を閉じる | [①-2-b](01-read.md#-2-b-二種類のプロジェクト) |
 | `overlayConfigs(repository, roots, modules)` | 根の `project` ごとに、重ねる tsconfig（`<project>/tsconfig.map-analysis.json`）の本文を作る | [①-2-b](01-read.md#-2-b-二種類のプロジェクト) |
 | `overlayOf(repository, root)` | その根の重ねる tsconfig の絶対パス | [①-2-b](01-read.md#-2-b-二種類のプロジェクト) |

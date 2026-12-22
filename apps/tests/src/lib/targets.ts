@@ -9,18 +9,18 @@
  * - the functions it names in its describe, is declared for, or whose
  *   results its expectations check: a unit test's, first; after the
  *   endpoints, those of an API test (`applyOidc` mounting the provider on a
- *   framework, the CORS middleware), and the functions of the module its
- *   file tests (`page.test.ts` → `page.ts`: the HTTP layer of the endpoint);
+ *   framework), and the functions of the module its file tests
+ *   (`page.test.ts` → `page.ts`: the HTTP layer of the endpoint);
  * - the requests of an API test to routes that are no endpoint of the OP,
  *   which its card keeps without an endpoint, each with why (a route the
  *   test registers itself, a route of the app such as `/health`, a path
  *   known at run time), and the code that answers them (TestCase.routeCode:
- *   `createOperatorApp`, the class `WebRouter`).
+ *   `createOperatorApp`, the route `registerRoute`).
  *
  * The functions a test only reaches in its measured run are not what it
  * tests: every test reaches the stores and the cookies. A function that is
- * the root of an endpoint the test requests (the Route Handler `POST` of
- * Next.js) is that endpoint, not a function of its own.
+ * the root of an endpoint the test requests (`token` of the pipeline of the
+ * token endpoint) is that endpoint, not a function of its own.
  */
 import type { CodeRef, FileTests, OutlineFunction, OutlineStep, RequestRoute, RequestShape, TestCase, TestEntry, TestKind } from '@maronn-openid-connect/test-catalog/model';
 import { nameOfFrame, stepFrames, type Db } from './data';
@@ -80,7 +80,7 @@ export function testedEndpoints(entry: Subjects): TestedEndpoint[] {
 /**
  * The functions a test tests that are not an endpoint it tests: a unit test
  * keeps them all; another test leaves out the root of an endpoint it
- * requests (the Route Handler `POST` its describe names is that endpoint).
+ * requests (a describe that names it names that endpoint).
  */
 export function subjectFunctions(db: Db, entry: Pick<TestEntry, 'kind' | 'subjects'>): string[] {
   const functions = testedFunctions(entry);
@@ -98,7 +98,7 @@ export function subjectFunctions(db: Db, entry: Pick<TestEntry, 'kind' | 'subjec
 /** The qualifier of each function whose name another function of the outline has, by id (functionQualifiers). */
 const qualifiers = new WeakMap<Db, Map<string, string>>();
 
-/** The directory of a module (`web/express/apply.ts` → `web/express`), empty at the top of its package. */
+/** The directory of a module (`oidc-provider/hono.ts` → `oidc-provider`), empty at the top of its package. */
 function directoryOf(module: string): string {
   const slash = module.lastIndexOf('/');
   return slash === -1 ? '' : module.slice(0, slash);
@@ -107,9 +107,9 @@ function directoryOf(module: string): string {
 /**
  * What tells a function from the others of its name, for the functions of
  * the outline that share a name: its package when no other of the name is
- * in it (`core`), else the directory of its module (`web/express`; the
- * module when the directory is shared or empty), after its package when the
- * name is in several packages (`hono:oidc-provider/db/kv`).
+ * in it (`core`), else the directory of its module (`oidc-provider`; the
+ * module when the directory is shared or empty, `web/express.ts`), after its
+ * package when the name is in several packages (`hono:oidc-provider/db/kv`).
  */
 export function functionQualifiers(db: Db): Map<string, string> {
   const known = qualifiers.get(db);
@@ -140,7 +140,7 @@ export function functionQualifiers(db: Db): Map<string, string> {
 export interface TargetFunction {
   id: string;
   name: string;
-  /** What tells it from a function of the same name (functionQualifiers): `web/express`, `core`. */
+  /** What tells it from a function of the same name (functionQualifiers): `web/express.ts`, `core`. */
   qualifier?: string;
 }
 
@@ -332,7 +332,7 @@ export interface TargetContext {
   current?: string;
   /** The functions the list is of: a row of that one function alone says no target. */
   known?: readonly string[];
-  /** The name a heading of the list names (`WebRouter`): a row leaves out the code of that name that answers its requests. */
+  /** The name a heading of the list names (`createOperatorApp`): a row leaves out the code of that name that answers its requests. */
   named?: string;
 }
 
@@ -387,7 +387,7 @@ export function removedTarget(db: Db, test: Pick<RemovedTest, 'kind' | 'endpoint
   const ids = removedFunctions(test);
   if (test.kind !== 'api' && test.kind !== 'e2e') return functionsTarget(db, ids);
   const endpoints = removedEndpoints(test, source);
-  // The root of any endpoint it requested, on either source (the Route Handler `POST` of Next.js), is that endpoint.
+  // The root of any endpoint it requested, on either source, is that endpoint.
   const roots = new Set(test.endpoints.map((key) => db.byEndpoint.get(key)?.root).filter((root): root is string => root !== undefined));
   const functions = ids.filter((id) => !roots.has(id));
   if (endpoints.length === 0) return functionsTarget(db, functions);
@@ -419,7 +419,7 @@ export interface EndpointCode {
   versions: Array<{ source: Source; key: string; label: string; methods: string[]; code?: CodeRef }>;
 }
 
-/** The code of a step that is a block of the code of its endpoint (a step of a Route Handler of Next.js). */
+/** The code of a step that is a block of the code of its endpoint (a step without a function of its own). */
 export interface BlockCode {
   kind: 'block';
   /** The step's id. */
@@ -566,12 +566,12 @@ export function initialItem(items: readonly TestedCode[], focus?: string): strin
   return codeKey(named ?? first);
 }
 
-/** The functions of a step whose code the data has: its function, or the functions its block calls (a step of Next.js). */
+/** The functions of a step whose code the data has: its function, or the functions its block calls. */
 export function stepCode(db: Db, step: OutlineStep): string[] {
   return stepFrames(step).filter((id) => db.functions[id]?.code !== undefined);
 }
 
-/** Whether a step has code to show: its own (a function of hono, a block of Next.js), or that of the functions its block calls. */
+/** Whether a step has code to show: its own (its function or its block), or that of the functions its block calls. */
 export function stepHasCode(db: Db, step: OutlineStep): boolean {
   return step.code !== undefined || stepCode(db, step).length > 0;
 }
@@ -587,8 +587,8 @@ export interface CodePanel {
 
 /**
  * The code the panel shows for a target of the hash; undefined when the
- * data does not have the function, endpoint or step. A step of hono is its
- * function; a step of Next.js is its block (「手順のコード」), then the
+ * data does not have the function, endpoint or step. A step is its
+ * function; one without a function is its block (「手順のコード」), then the
  * functions the block calls.
  */
 export function codePanel(db: Db, target: CodeTarget): CodePanel | undefined {

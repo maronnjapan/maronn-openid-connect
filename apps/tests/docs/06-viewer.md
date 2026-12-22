@@ -749,7 +749,7 @@ flowchart LR
 
 | 関数 | 規則 |
 |---|---|
-| `stepFrames(step)` | ステップの `function` と `calls` を、重なりを除いて並べる。<br>hono のステップはほとんどが自分の関数一つ、Next.js のステップはブロックが呼ぶ関数になる。<br>どちらも無いステップは空 |
+| `stepFrames(step)` | ステップの `function` と `calls` を、重なりを除いて並べる。<br>ほとんどのステップは自分の関数一つ、関数を持たないステップはブロックが呼ぶ関数になる。<br>どちらも無いステップは空 |
 | `endpointFrames(endpoint)` | `[endpoint.root, ...各ステップの stepFrames]` の重なりを除いたもの。<br>エンドポイント自身のフレーム |
 | `endpointTests(db, endpoint)` | `ref.tests` と、`endpointFrames` の `ref.units` を合わせ、重なりを除いて `sortForList`。<br>`ref` が無ければ `[]` |
 | `stepTests(db, key, step)` | ステップのフレームの `units` を合わせ、重なりを除いて、索引にあるものを `sortForList` |
@@ -1614,9 +1614,9 @@ flowchart TB
 例：hono は 17 個のエンドポイントのすべてに API テストがある。
 Next.js は 2 個のエンドポイントに API テストがあり、15 個は無い。
 
-hono のほかのルートの組は 9 個（51 件）で、実行時のパスの組は無い。
-組は `applyOidc` が三つ（`oidc-provider`、`web/express`、`web/fastify`）、ほかに `createApp`、`createCorsMiddleware`、`createOperatorApp`、`createServerApp`、`WebRouter`、`writeWebResponse` である。
-`WebRouter` は関数でなく describe の組（`apps/hono/src/web/web-router.test.ts`、27 件）である。
+hono のほかのルートの組は、`applyOidc` が三つ（`oidc-provider`、`web/express.ts`、`web/fastify.ts`）と、`createOperatorApp`、`createProvider`、`createServerApp`、`writeWebResponse` である。
+`createOperatorApp` と `createServerApp` は関数カタログの関数でないので、describe の組になる。
+実行時のパスの組は、`createProvider`（`cors-hook.test.ts` の describe の組）と `registerRoute` である。
 
 ### ⑥-6-e ユニットテストの並べ方
 
@@ -1817,8 +1817,8 @@ flowchart TB
 | 769px から 1080px | `minmax(260px, 320px)` と残り、間 24px |
 | 768px 以下 | 1 列。<br>処理の流れが上 |
 
-例：hono の `token` は 22 ステップで、どのステップにもユニットテストがある。
-Next.js の `token` では、`parse-request` など 7 個のステップが「テストなし」である。
+例：hono の `token` は、どのステップにもユニットテストがある。
+Next.js の `token` は、どのステップも「テストなし」である（ステップの関数のユニットテストは `apps/hono` にだけある）。
 
 実装：
 
@@ -1916,7 +1916,7 @@ flowchart TB
 ② の上の一文は、例があれば「このリクエストが通ったステップ <n> 個を、届いた順に並べています。」、無ければ「通るステップ <n> 個を、リクエストが届く順に並べています。」である。
 例のリクエストが、ケースの道筋とは違う数のステップを通ったときは、「左の再生と「通るステップのテスト」は、このケースの道筋が決める <m> 個を数えます。」を添える（`ruledSteps`）。
 どこで上がった例外でも受け取る「例外が起きたとき」のケースは、受け取って応答するステップだけを持つが、その例は例外が上がるまでに通ったステップもすべて ② に出すからである。
-アウトラインに無いステップ（Next.js の `load-signing-keys`、`respond-jwt`、`restore-response-mode`）は次のように扱う（`looseConditions`）。
+アウトラインに無いステップは次のように扱う（`looseConditions`）。
 
 | もの | 規則 |
 |---|---|
@@ -2434,7 +2434,7 @@ flowchart LR
 - ユニットテストと、関数の無いテストは、`testedFunctions` のまま
 - ほかのテストは、確かめるエンドポイントのソースごとに、アウトラインのそのエンドポイントの `root` を除く
 - エンドポイントにソースが無ければ、両方のソースの `root` を除く
-- `POST`（Route Handler）を describe に書くテストは、エンドポイントを確かめるからである
+- 本体の関数を describe に書くテストは、エンドポイントを確かめるからである
 
 ### ⑥-10-b 確かめるエンドポイント
 
@@ -2541,7 +2541,7 @@ interface OutsideRequest {
 
 - `apps/hono/src/app.test.ts` の `should answer the health check` は、`app` の `GET /health` を送る
 - そのルートの実装は `createServerApp` である
-- `apps/hono/src/oidc-provider/apply.test.ts` の `should leave a route the app adds after applyOidc to the app alone` は、`own` の `GET /health` を送る
+- `apps/hono/src/oidc-provider/hono.test.ts` の `should leave a route the app adds after applyOidc to the app alone` は、`own` の `GET /health` を送る
 
 ### ⑥-10-e 一行で言う対象
 
@@ -2604,7 +2604,7 @@ flowchart TB
 interface TargetContext {
   current?: string; // 一覧のエンドポイントの id。太字にし、そのエンドポイントだけへの API テストのリクエストは言わない
   known?: readonly string[]; // 一覧の関数。その関数だけのテストは関数を言わない
-  named?: string; // 一覧の見出しが言うコードの名前（WebRouter）。同じ名前のルートの実装は言わない
+  named?: string; // 一覧の見出しが言うコードの名前（createOperatorApp）。同じ名前のルートの実装は言わない
 }
 ```
 
@@ -2617,7 +2617,7 @@ interface TargetContext {
 | `endpoints` | `current` があり、一歩がちょうど一つでその id が `current` なら、エンドポイント。<br>ルートの実装の名前が `named` と同じなら、ルートの実装 | エンドポイントを除いたら `functions` にする。<br>どれも残らなければ何も言わない |
 
 - ほかのルートへのリクエストは、いつも残す
-- 関数がいくつもあるステップ（Next.js）の一覧では、一覧の行が自分の関数を言う
+- 関数がいくつもあるステップ（ブロックが関数をいくつも呼ぶもの）の一覧では、一覧の行が自分の関数を言う
 
 ### ⑥-10-f 対象の書き方
 
@@ -2626,7 +2626,7 @@ interface TargetContext {
 | 対象 | 書き方 | 例 |
 |---|---|---|
 | `functions` | ルートの実装があれば、その名前を先に置く。<br>続けて最初の 3 個（`FIRST_FUNCTIONS`）の関数の名前を `, ` でつなぐ。<br>添え書きは名前の後に `（<添え書き>）`。<br>残りは ` ほか <n> 件` | `parseTokenRequest, sign` |
-| `endpoints` | 一歩ごとに `<METHOD · METHOD> <path>` を `, ` でつなぐ。<br>`current` の一歩を先頭に移し、最初の 3 個（`FIRST_STEPS`）と ` ほか <n> 件`。<br>関数かルートの実装があれば ` · ` の後に `functions` の書き方で続ける | `POST /token · applyOidc（web/express）` |
+| `endpoints` | 一歩ごとに `<METHOD · METHOD> <path>` を `, ` でつなぐ。<br>`current` の一歩を先頭に移し、最初の 3 個（`FIRST_STEPS`）と ` ほか <n> 件`。<br>関数かルートの実装があれば ` · ` の後に `functions` の書き方で続ける | `POST /token · applyOidc（web/express.ts）` |
 | `route` | 全部の path を ` → ` でつなぐ。<br>メソッドは書かない。<br>関数があれば ` · ` の後に関数 | `/authorize → /login → /token` |
 
 ほかのルートの組（[⑥-10-d](#-10-d-ほかのルート)）は、対象の後に、組ごとに次の形で並べる。
@@ -2658,9 +2658,9 @@ interface TargetContext {
 例：
 
 - [⑥-10-c](#-10-c-e2e-テストの経路) の経路の、スマートフォンの一覧の行は `/login, /consent, /introspect · 経路 6` である
-- 表の `POST /token · applyOidc（web/express）` は、`should pass a form POST body intact to the token endpoint` のものである
-- `apps/hono/src/web/express/apply.test.ts` の `should hand OPTIONS $path to the provider` は 17 個のエンドポイントに送る
-- その検索の結果の一覧の行は `OPTIONS /authorize, OPTIONS /token, OPTIONS /userinfo ほか 14 件 · applyOidc（web/express）` である
+- 表の `POST /token · applyOidc（web/express.ts）` は、`should pass a form POST body intact to the token endpoint` のものである
+- `apps/hono/src/web/express.test.ts` の `should hand OPTIONS $path to the provider` は 18 個のエンドポイントに送る
+- その検索の結果の一覧の行は `OPTIONS /authorize, OPTIONS /token, OPTIONS /userinfo ほか 15 件 · applyOidc（web/express.ts）` である
 - [⑥-10-d](#-10-d-ほかのルート) の health check の一覧の行は、「対象 `createServerApp`」と「アプリのルート `GET /health`」である
 
 ### ⑥-10-g 同じ名前の関数
@@ -2674,7 +2674,7 @@ flowchart TB
   C["パッケージの名前<br/>core"]
   D["モジュールのディレクトリ<br/>空かほかと同じなら<br/>モジュールのパス"]
   E{"組のパッケージが一つ"}
-  F["その場所<br/>web/express"]
+  F["その場所<br/>web/express.ts"]
   G["パッケージの名前:場所<br/>hono:oidc-provider/db/kv"]
   A --> B
   B -->|"はい"| C
@@ -2686,9 +2686,10 @@ flowchart TB
 - 「ほかと同じ」は、同じパッケージの同じ名前の関数に、同じディレクトリのものがあることである
 - `Db` ごとに一度だけ求め、`WeakMap` に覚える
 
-例：三つの `applyOidc` は `oidc-provider`、`web/express`、`web/fastify` になる。
+例：三つの `applyOidc` は `oidc-provider`、`web/express.ts`、`web/fastify.ts` になる。
+後の二つは、同じディレクトリ `web` にあるので、モジュールのパスになる。
 `createClientKeyResolver` は、core のものが `core`、hono の三つが `hono:oidc-provider/db/kv` などになる。
-名前の重なる関数は 401 個ある。
+hono と Next.js に一つずつある `parseTokenRequest` は、`hono` と `nextjs` になる。
 
 実装：
 
@@ -2803,7 +2804,7 @@ flowchart TB
 | 送ったリクエスト | カードの `recorded`（計測した実行でテストのコードが送ったもの、[⑤-11-b](05-data.md#送った行)） | 送った順に一行ずつ、送った行のボタン（`378 行目`）、`METHOD path`（クエリを除く）、パラメータ（`name=value` を ` · ` でつなぐ。36 文字を超える値は真ん中を縮め、全体は `title`）、`Authorization` の要約（`Basic client-1`）、応答の状態（`→ 200`。400 以上と、送信が投げたときの `→ 例外` は赤）。<br>`unpinned` があれば、その数と「このテストのコードのどの行が送ったかを記録から言えないので、表示していません」。<br>どちらも無ければ節を出さない |
 
 - コードから読んだリクエスト（カードの `requests`）は、この節に出さない。<br>送った値も、ヘルパーの中で組み立てたリクエストも分からず、実際に送ったものと食い違うことがあるからである（コードを読む規則は [①-5-e](01-read.md#-5-e-リクエストの行き先)。テストの対象の行には使う）
-- 計測した実行の無いビルドと、記録の無いテスト（Next.js、E2E、シナリオ）には、この節が無い
+- 計測した実行の無いビルドと、記録の無いテスト（Express、Fastify、Next.js、E2E、シナリオ）には、この節が無い
 - 送った行のボタンを押すと、その行に印を付け（`aria-pressed`、行の地を `--accent-soft`）、コードのタブを「テスト」にして、コードの節を見える位置まで動かす。<br>コードの行も同じ印（`line-spot`）を付け、コードの箱をその行まで送る
 - URL の `line`（`?test=<id>&line=378`。ケースの例の「送ったテスト」と送った行が付ける）も、同じ行に印を付ける（ページは動かさず、コードの箱だけを送る）
 - PR が加えた期待と外した期待の印は、[⑥-13-f](#-13-f-テストの詳細の印) のとおりである

@@ -153,10 +153,10 @@ flowchart LR
 | 根 | 関数カタログを作る解析の単位。<br>名前（`core`、`hono` など）、ディレクトリ、`include`、`exclude` を持つ | `AnalysisRoot` | [①-1-b](01-read.md#-1-b-テストファイルの分け方) |
 | 関数カタログ | 地図が読む関数の一覧。<br>① は `Repository.cli.catalog` を、③ と ⑤ は `MapData.functions` を読み、どちらも同じ id で引く | `Repository.cli.catalog`、`MapData.functions` | [地図から使うもの](#地図から使うもの) |
 | 関数カタログのディレクトリ | 関数カタログの関数を置くディレクトリ。<br>`packages/experimental/src`、`packages/google-login/src`、`apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`apps/nextjs/src/app` | `FUNCTION_ROOTS` | [②-1-c](02-measure.md#-1-c-関数カタログのディレクトリ) |
-| エンドポイントの処理本体 | エンドポイントの本体のうち、関数カタログの関数でないもの。<br>例は hono の `tokenApp.post('/', async (c) => { … })` の無名の handler | `MapData.bodies` | |
+| エンドポイントの処理本体 | エンドポイントの本体のうち、関数カタログの関数でないもの。<br>例は hono の `endpoint:login` で、GET の `prepareLogin` と POST の `submitLogin` をまとめたもの | `MapData.bodies` | |
 | フレーム | 関数カタログの関数と、エンドポイントの処理本体をまとめた呼び名 | フレームの id | |
-| エンドポイント | hono と Next.js のエンドポイント。<br>それぞれ 17 個ある | `<source>:<id>` | |
-| ステップ | エンドポイントの処理の一段。<br>hono では多くが自分の関数を持ち（例：125 個中 121 個）、Next.js では Route Handler の中の `// [step-id]` のブロックである | `FlowStep`、`OutlineStep` | [⑤-6-b](05-data.md#-6-b-ステップのブロック) |
+| エンドポイント | hono と Next.js のエンドポイント。<br>それぞれ 19 個ある | `<source>:<id>` | |
+| ステップ | エンドポイントの処理の一段。<br>多くは自分の関数を持ち、ほかは本体の中の `// [step-id]` のブロックである | `FlowStep`、`OutlineStep` | [⑤-6-b](05-data.md#-6-b-ステップのブロック) |
 
 ### 実行と結び付け
 
@@ -422,7 +422,7 @@ classDiagram
 | もの | id の形 | 例 |
 |---|---|---|
 | 関数カタログの関数 | `<root>:<module>#<name>`。<br>root は根の名前（`core`、`experimental`、`google-login`、`hono`、`nextjs`） | `core:client-auth.ts#verifyClientSecret` |
-| エンドポイントの処理本体 | hono は `endpoint:<エンドポイント>`、Next.js は `endpoint:nextjs:<エンドポイント>` | `endpoint:token` |
+| エンドポイントの処理本体 | hono は `endpoint:<エンドポイント>`、Next.js は `endpoint:nextjs:<エンドポイント>` | `endpoint:login` |
 | interface のメンバー | `<root>:<module>#<型>.<メンバー>` | `core:auth-transaction.ts#AuthTransactionStore.get` |
 | ソースのファイル | `<root>:<module>`（`MapData.sources` の鍵） | `core:access-token-issuer.ts` |
 | エンドポイント | 道具の鍵は `<source>:<エンドポイント>`。<br>source は `hono` か `nextjs` | `hono:token` |
@@ -430,9 +430,8 @@ classDiagram
 エンドポイントの `root` は、処理本体（`endpoint:…`）か関数カタログの関数で、どちらかは決まっていない。
 道具は、どちらかを決めつけず、必ず `FlowEndpoint.root` を読む。
 
-例：hono は 17 個中 14 個が処理本体、Next.js は 17 個中 13 個が関数である。
-hono で関数から始まるのは、`authorize`、`login-google`、`userinfo` である。
-Next.js の関数は、Route Handler 12 個とサーバーアクション `loginAction` である。
+例：hono でも Next.js でも、`login`、`consent`、`device`、`ciba`、`logout`、`check-session` は、リクエストごとに別の関数で処理するので、処理本体から始まる。
+ほかのエンドポイントは、一つの関数（`token` なら `pipeline.ts` の `token`）から始まる。
 
 道具は、地図の解析の次の関数と口も使う。
 どれも `@maronn-openid-connect/map-analysis` から import する。

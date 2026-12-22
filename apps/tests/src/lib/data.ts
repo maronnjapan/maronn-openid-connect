@@ -137,7 +137,7 @@ export function endpointRef(db: Db, key: string): EndpointTestsRef | undefined {
   return db.index.endpoints[key];
 }
 
-/** The frames whose unit tests are a step's: its function, or the functions its block calls (a step of Next.js). */
+/** The frames whose unit tests are a step's: its function, or the functions its block calls (a step without a function). */
 export function stepFrames(step: OutlineStep): string[] {
   return [...new Set([...(step.function === undefined ? [] : [step.function]), ...(step.calls ?? [])])];
 }

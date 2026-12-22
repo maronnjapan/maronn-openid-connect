@@ -28,7 +28,7 @@ function compileTests(files: Record<string, string>) {
       return target?.kind === 'function' ? target.id : undefined;
     },
     endpointOfPath: (path) => ({ '/token': 'token', '/userinfo': 'userinfo', '/consent': 'consent' })[path],
-    endpointOfFunction: () => undefined,
+    endpointOfHandler: () => undefined,
     specReferencesOf: (text) => [...text.matchAll(/RFC \d{4} §[\d.]+/g)].map((match) => match[0]),
     helperOf,
     describedCode: describedCodeResolver(project, directory),

@@ -127,6 +127,19 @@ describe('the catalog of the repository', () => {
     expect([unauthorized?.outcome, unauthorized?.errors, unauthorized?.aspects.includes('authentication')]).toEqual(['failure', ['invalid_client'], true]);
   });
 
+  // A route.ts of Next.js exports the Route Handlers routeHandlers() makes, so the endpoint comes from the place of the file and not from a function.
+  it('should read a test that calls a Route Handler of Next.js as an API test of the endpoint whose path the route.ts serves', () => {
+    const endpointsOf = (file: string) => [
+      ...new Set(tests.filter((test) => test.source.file === `apps/nextjs/src/app/${file}`).map((test) => `${test.kind} ${test.subjects.map((subject) => (subject.kind === 'endpoint' ? `${subject.source}:${subject.id}` : subject.id)).join()}`)),
+    ];
+    expect(endpointsOf('token/route.test.ts')).toEqual(['api nextjs:token']);
+    expect(endpointsOf('login/submit/route.test.ts')).toEqual(['api nextjs:login']);
+    // One of them goes on to the authorization endpoint with the request_uri.
+    expect(endpointsOf('(par)/par/route.test.ts')).toEqual(['api nextjs:par', 'api nextjs:par,nextjs:authorize']);
+    const routes = tests.filter((test) => /^apps\/nextjs\/.*\/route\.test\.ts$/.test(test.source.file));
+    expect(routes.filter((test) => test.kind !== 'api' || !test.subjects.some((subject) => subject.kind === 'endpoint' && subject.source === 'nextjs')).map((test) => `${test.source.file}: ${test.title}`)).toEqual([]);
+  });
+
   it('should read a test that sends a request to an app as an API test, with the endpoint of its path unless the route is its own', () => {
     const of = (file: string) => tests.filter((test) => test.source.file === file);
     const endpoints = (test: TestCase) => test.subjects.filter((subject) => subject.kind === 'endpoint' && subject.how !== 'coverage').map((subject) => subject.id);

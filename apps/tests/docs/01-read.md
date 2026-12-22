@@ -415,7 +415,7 @@ flowchart LR
 | `describedCode(name, file, imported)` | `describedCodeResolver`（[①-3-d](#-3-d-describe-が名指す関数とコード)） | 渡さない |
 | `valueOf(name)` | `supportValueResolver`（[①-5-g](#-5-g-iteach-の表)） | 同じ |
 | `endpointOfPath(path)` | `EndpointIndex`（[①-2-d](#-2-d-エンドポイントの索引)） | 同じ |
-| `endpointOfFunction(id)` | `EndpointIndex` | 同じ |
+| `endpointOfHandler(name)` | import のパスから求めたモジュールと `EndpointIndex.endpointOfRouteModule` | 同じ |
 | `specReferencesOf(text)` | 地図の CLI の関数（[①-2-e](#-2-e-仕様の節)） | 同じ |
 | `translate(phrase, holes)` | 訳の表（[①-4-f](#-4-f-日本語)） | 同じ |
 
@@ -439,7 +439,6 @@ flowchart LR
 | `paths` | パス → id | 最初に見たもの |
 | `methods` | id → メソッドの一覧 | 最初に見たもの |
 | `pathOf` | id → パス | 最初に見たもの |
-| `routes` | `app/<module>` → id | nextjs のエンドポイントのうち、`module` が `/(^\|\/)route\.tsx?$/` に合うもの |
 
 `endpointOfPath(path)` は次の順で引く。
 
@@ -447,8 +446,13 @@ flowchart LR
 2. 無ければ、`/` 以外の既知のパス `p` のうち、`path` が `p + '/'` で始まる最も長い `p` の id
 3. どちらも無ければ `undefined`
 
-`endpointOfFunction(id)` は、`/^nextjs:(.+)#[^#]+$/` の一つ目の組を `routes` で引く。
-`nextjs:app/token/route.ts#POST` は `token` になる。
+`endpointOfRouteModule(module)` は、`app/` の下の `route` のモジュールを、Next.js と同じ決まりでパスにして、`endpointOfPath` で引く。
+パスは `app/` から `route` までのディレクトリで、ルートグループ（`(par)` のような括弧の付いたディレクトリ）を除いたものである。
+`route` でないモジュールは `undefined` になる。
+
+例：`apps/nextjs/src/app/(par)/par/route` は `/par` になり、`par` になる。
+
+関数の id から引かないのは、`route.ts` の `POST` が `routeHandlers(tokenRoute)` の返す値で、関数カタログの関数ではないからである。
 
 ### ①-2-e 仕様の節
 
@@ -626,7 +630,7 @@ flowchart TB
 `described` は `['lib:auth.ts#authenticate']`、`pathIds` は `['lib:auth.ts#authenticate', undefined]` である。
 
 **名指すコード**は、名前の宣言の範囲で、関数カタログの外のものも入る。
-アプリを作る関数やクラス（`createOperatorApp`、`WebRouter`）は、カタログに無いことがあるからである。
+アプリを作る関数（`createOperatorApp`）やルートの定数（`registerRoute`）は、カタログに無いことがあるからである。
 `describedCode(name, file, imported)`（`describedCodeResolver`）が、段ごとに次の順で引く。
 
 ```mermaid
@@ -660,7 +664,7 @@ interface CodeRef {
   lines: [number, number]; // 1 から数え、両端を含む
 }
 interface NamedCodeRef extends CodeRef {
-  name: string; // 宣言の名前（createOperatorApp、WebRouter）
+  name: string; // 宣言の名前（createOperatorApp、registerRoute）
 }
 ```
 
@@ -1250,7 +1254,7 @@ flowchart TB
 | B | `<x>.goto(url)` | 引数がある | `urlOf(url)` | `GET` |
 | C | `<x>.get`、`post`、`put`、`patch`、`delete`、`head`、`fetch` | 引数があり、`<x>` のソースが `/request\|api\|context/i` を含み（Playwright）、大域の `fetch` でない | `urlOf(第一引数)` | 名前の動詞（`fetch` は `methodIn(第二引数)`、URL のメソッド、`GET` の順） |
 | D | `fetch(url, init)` と大域の `fetch` | 引数があり、ファイルが大域の `fetch` を差し替えていない。<br>`fetch(url)` は、囲むスコープが `fetch` を宣言していないときだけ | `urlOf(url)` | `methodIn(init)`、URL のメソッド、`GET` の順 |
-| E | `<名前>(...)` | 名前の `importTarget` が Next.js の Route Handler（`endpointOfFunction`） | 引数のうち最初にパスが取れるもの（無ければ空） | 名前が `GET` `POST` `PUT` `PATCH` `DELETE` `HEAD` ならそれ、ほかは URL のメソッド、`POST` の順 |
+| E | `<名前>(...)` | import した名前が Next.js の Route Handler（`endpointOfHandler`） | 引数のうち最初にパスが取れるもの（無ければ空） | 名前が `GET` `POST` `PUT` `PATCH` `DELETE` `HEAD` ならそれ、ほかは URL のメソッド、`POST` の順 |
 | F | `<名前>(...)` | 名前がファイルの関数（`scopeOf`） | その関数の本体を読む | |
 
 A から D は上から順に照らし、最初に合った形だけで読む。
@@ -1523,12 +1527,12 @@ it.each(PREFLIGHTS)('should answer OPTIONS $path with $status', async ({ path, s
 | 一つ目 | `OPTIONS /token`（`own`）、`OPTIONS /userinfo`（`userinfo`） |
 | 二つ目 | `OPTIONS /token`（`own`）、`OPTIONS /userinfo`（`userinfo`）、`OPTIONS /health`（`app`） |
 
-例：`apps/hono/src/web/express/apply.test.ts` の `should hand OPTIONS $path to the provider` は、`it.each` の表を行ごとに読むテストである。
+例：`apps/hono/src/web/express.test.ts` の `should hand OPTIONS $path to the provider` は、`it.each` の表を行ごとに読むテストである。
 `it.each(PROVIDER_PATH_PREFLIGHTS)` の表は、テスト支援のファイル `apps/hono/src/test-support/web.ts` の定数である。
 本体は `fetch(origin + path, { method: 'OPTIONS', ... })` を送る（形 D）。
 `origin` からはパスが取れないので、[①-5-b](#-5-b-url-の読み方) の `a + b` の 3 で、行の `path` を読む。
 
-例：リクエストは 22 個で、行き先は 17 のエンドポイントである。
+例：リクエストは 24 個で、行き先は 18 のエンドポイントである。
 
 ### ①-5-h 読んだ例
 
@@ -2399,7 +2403,7 @@ sequenceDiagram
 | 項目 | hono（`drivers/hono.ts`） | Next.js（`drivers/nextjs.ts`） |
 |---|---|---|
 | `issuer` | `TEST_ISSUER` | `TEST_ISSUER` |
-| OP | `createApp({ signingKeyProvider: staticKeyProvider(await rs256Key()), storage: stores, clientResolver: createClientResolver(db), clientKeyResolver: createClientKeyResolver(db), config: { issuer: TEST_ISSUER } })`。<br>`db` は `createEmptyDatabase()`、`stores` は `createProviderStores(db)` | `_oidc-provider/provider` の `stores` と、`_oidc-provider/db` の `createDatabase()` の `database`。<br>import の前に下の準備をする |
+| OP | `createTestApp({ signingKeyProvider: staticKeyProvider(await rs256Key()), storage: stores, clientResolver: createClientResolver(db), clientKeyResolver: createClientKeyResolver(db), config: { issuer: TEST_ISSUER } })`（`apps/hono/src/test-support/context.ts`）。<br>`db` は `createEmptyDatabase()`、`stores` は `createProviderStores(db)` | `_oidc-provider/provider` の `stores` と、`_oidc-provider/db` の `createDatabase()` の `database`。<br>import の前に下の準備をする |
 | ストア | ドライバーごとの新しいメモリの DB | ドライバーごとの新しい `createMapKvDatabase()`（`apps/nextjs/src/test-support/databases.ts`）を `current` にする |
 | `registerClient` | `registerClient(db, confidentialClient({ clientId, clientSecret, redirectUris: [redirectUri], tokenEndpointAuthMethods: [authMethod] }))`。<br>`confidentialClient` は `grantTypes: ['authorization_code', 'refresh_token']` を足す | `registerClient(database, { clientId, clientSecret, redirectUris: [redirectUri], clientType: 'confidential', grantTypes: ['authorization_code', 'refresh_token'], tokenEndpointAuthMethods: [authMethod], responseTypes: ['code'] })` |
 | `storeAuthorizationCode` | `stores.authCodeStore.set(code, storedAuthorizationCode({ … }))` | `stores.authCodeStore.set(code, { … })` |
@@ -2810,12 +2814,10 @@ new RegExp(`(^|[^A-Za-z0-9_])${escape(word)}($|[^A-Za-z0-9_])`, 'i').test(text)
 
 | テスト（`apps/hono/src/`） | 行き先 | `routeCode` |
 |---|---|---|
-| `web/web-router.test.ts` の `WebRouter` の 27 件 | `own` が 24 件、`app` が 3 件 | `WebRouter`（`web/web-router.ts`） |
-| `operator.test.ts` の 4 件 | `app` | `createOperatorApp`（`operator.ts`） |
+| `operator.test.ts` の `should answer 401 to a request without the operator token` | `app` | `createOperatorApp`（`operator.ts`） |
 | `app.test.ts` の `should answer the health check` | `app` | `createServerApp`（`app.ts`） |
-| `oidc-provider/cors.test.ts` の 6 件 | `own` | なし（describe の `createCorsMiddleware` がカタログの関数） |
-
-例：35 枚が `routeCode` を持つ。
+| `register` の `pipeline.test.ts` の `should refuse another media type and a declared size over the limit with 400 without reading the body` | `unknown` | `registerRoute`（同じディレクトリの `pipeline.ts`） |
+| `oidc-provider/hono.test.ts` の `should keep the routes the app registered before` | `own` | なし（describe の `applyOidc` がカタログの関数） |
 
 `digestOf(text)` は、空白の連なりを一つにして前後を除いた文字列の SHA-256 の 16 進の先頭 16 文字である。
 ④ の差分は、これで本体だけ変わったテストを見分ける。
@@ -2924,7 +2926,7 @@ function hashedTestId(root: string, path: readonly string[], title: string): str
 
 | テスト | ハッシュに入れる部分 | id |
 |---|---|---|
-| `apps/hono/.../token/pipeline.test.ts` の `tokenApp` ＞ `authorization_code grant` ＞ `should answer a wrong client_secret with 401 invalid_client and leave the code unused` | `hono`、`tokenApp`、`authorization_code grant`、名前（`tokenApp` は import でないので名前のまま） | `2dd34d2c23cf668f` |
+| `apps/hono/.../token/pipeline.test.ts` の `tokenRoute` ＞ `authorization_code grant` ＞ `should answer a wrong client_secret with 401 invalid_client and leave the code unused` | `hono`、`tokenRoute`、`authorization_code grant`、名前（`tokenRoute` は import でないので名前のまま） | `e6db4e7aea5a66b4` |
 | `apps/hono/.../steps/authenticate-client.test.ts` の `authenticateTokenClient` ＞ `Authenticated clients` ＞ `should authenticate a client_secret_basic client and return its registration and client_id` | `hono`、`hono:oidc-provider/endpoints/token/steps/authenticate-client.ts#authenticateTokenClient`、`Authenticated clients`、名前 | `67f16c34e0cd842b` |
 
 ### ①-10-c 重なったとき

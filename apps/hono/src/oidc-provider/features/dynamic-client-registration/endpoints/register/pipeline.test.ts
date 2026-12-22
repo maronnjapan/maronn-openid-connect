@@ -44,7 +44,7 @@ function register(app: Awaited<ReturnType<typeof providerApp>>, metadata: unknow
  * A POST /register whose body is a stream, with `body.read` telling whether
  * anything asked the stream for the body.
  *
- * Send it with app.request(): in a measured run (MARONN_REACH=1) the recorder
+ * Send it with app.fetch(): in a measured run (MARONN_REACH=1) the recorder
  * of app.request() reads the body from a clone before the app answers.
  */
 function streamedRegistration(headers: Record<string, string>) {
@@ -393,9 +393,9 @@ describe('registerRoute', () => {
     const overTheLimit = streamedRegistration({ 'Content-Type': 'application/json', 'Content-Length': '129' });
     const accepted = streamedRegistration({ 'Content-Type': 'application/json' });
 
-    const refusedMediaType = await app.request(otherMediaType.request);
-    const refusedLength = await app.request(overTheLimit.request);
-    const registered = await app.request(accepted.request);
+    const refusedMediaType = await app.fetch(otherMediaType.request);
+    const refusedLength = await app.fetch(overTheLimit.request);
+    const registered = await app.fetch(accepted.request);
 
     expect(refusedMediaType.status).toBe(400);
     expect(await refusedMediaType.json()).toEqual({

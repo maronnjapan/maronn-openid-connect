@@ -903,7 +903,7 @@ function printUpdatePlan(outputDir: string, update: readonly PlannedUpdate[], le
     else if (action === 'keep-yours') console.log(`  Would keep: ${file.path} ${USER_OWNED_NOTE}`);
     else if (action === 'keep-changed') console.log(`  Would keep: ${file.path} ${CHANGED_NOTE}`);
   }
-  for (const path of leftovers) console.log(`  Would leave: ${path} (no longer generated; delete it yourself)`);
+  for (const path of leftovers) console.log(`  Would leave: ${path} (not part of the output any more; delete it yourself)`);
   const upToDate = update.filter((entry) => entry.action === 'unchanged').length;
   console.log(`  ${upToDate} file(s) already up to date`);
 }
@@ -911,8 +911,8 @@ function printUpdatePlan(outputDir: string, update: readonly PlannedUpdate[], le
 /**
  * Write what --update decided: create the new files and overwrite the ones
  * the user has not changed, then list the ones they changed, which are kept,
- * and the ones this version no longer generates (leftovers), which are not
- * deleted.
+ * and the ones of an earlier run that are not part of the output any more
+ * (leftovers), which are not deleted.
  * The manifest is rewritten as on every generation: its hashes are of what
  * this version generates, also for the kept files, so a later --update keeps
  * them until they match.
@@ -941,7 +941,7 @@ function writeUpdate(
       `${count('unchanged')} already up to date`,
   );
   if (leftovers.length > 0) {
-    console.log(`\n${leftovers.length} file(s) this version no longer generates are still there:`);
+    console.log(`\n${leftovers.length} file(s) of an earlier run are not part of the output any more, by this version or by your options:`);
     for (const path of leftovers) console.log(`  ${path}`);
     console.log('Move the changes you made in them to the new files, then delete them: they may no longer compile.');
   }

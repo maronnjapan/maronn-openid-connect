@@ -720,20 +720,20 @@ describe('run', () => {
       const leftovers = filesOf(dir).filter((path) => path.startsWith('features/introspection/'));
       expect(leftovers).not.toEqual([]);
       expect(output).toContain(
-        `${leftovers.length} file(s) this version no longer generates are still there:\n${leftovers.map((path) => `  ${path}`).join('\n')}\n`,
+        `${leftovers.length} file(s) of an earlier run are not part of the output any more, by this version or by your options:\n${leftovers.map((path) => `  ${path}`).join('\n')}\n`,
       );
       // The manifest records only what this version generates, so they are listed once.
-      expect(generateHono(dir, '--update', '--disable', 'introspection')).not.toContain('no longer generates');
+      expect(generateHono(dir, '--update', '--disable', 'introspection')).not.toContain('not part of the output any more');
     });
 
     it('should not list a file it no longer generates that the user has deleted', () => {
       rmSync(join(dir, 'features', 'introspection'), { recursive: true });
-      expect(generateHono(dir, '--update', '--disable', 'introspection')).not.toContain('no longer generates');
+      expect(generateHono(dir, '--update', '--disable', 'introspection')).not.toContain('not part of the output any more');
     });
 
     it('should print the files --update would leave in place with --dry-run', () => {
       expect(generateHono(dir, '--update', '--dry-run', '--disable', 'introspection')).toContain(
-        'Would leave: features/introspection/feature.ts (no longer generated; delete it yourself)',
+        'Would leave: features/introspection/feature.ts (not part of the output any more; delete it yourself)',
       );
     });
 

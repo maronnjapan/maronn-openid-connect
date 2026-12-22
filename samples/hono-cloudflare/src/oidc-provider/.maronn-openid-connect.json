@@ -417,7 +417,7 @@
     "features/token-exchange/config.ts": "012d0e3876a5732ae66d0a851d883a94b130e1b9a1b74c2a364fccf540c276dd",
     "features/token-exchange/feature.ts": "d48d8785dd1be1ef1dcfd54fd719eba0362ef7cef0f5e79594c4353c6551549d",
     "features/token-exchange/steps/dispatch-token-exchange.ts": "c3a40f182e221cc3ea52aafe431e59871b75679a8eef29c9798a9e25314dd55f",
-    "hono.ts": "207643a17ee358855b183af4fe3339bb79af24c18207e209e2d799f5d9dd4491",
+    "hono.ts": "2868ae1f4199beca30673b7fa79eb5624ee7f3e0a76b6fa96bbdab896c1e38cd",
     "id-token-hint-jwks.ts": "93fca54f63ef08384446a2945b2962cd52e9a595edc0678e1b47ad703f29813d",
     "logged-in-clients.ts": "2e3e7e4949552825b8a28bfafc77db16007918ec676f1cb215054be7591dc4dd",
     "mtls-endpoint-aliases.ts": "0b7c7453e88be5540350d4d0bd8363d1daa0a6df611af17969c13db5f941bb4e",

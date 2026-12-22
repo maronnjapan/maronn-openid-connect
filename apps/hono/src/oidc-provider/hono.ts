@@ -50,7 +50,7 @@ export function applyOidc(app: Hono<any>, options: ApplyOidcOptions): void {
  * Hono は、ミドルウェアが終わった後に HEAD の応答からボディを除くので、ボディから `ETag` を作る `hono/etag` は、HEAD にも GET と同じ値を付ける。
  */
 function toProviderRequest(c: Context): ProviderRequest {
-  const request = c.req.raw.method === 'HEAD' ? new Request(c.req.raw, { method: 'GET' }) : c.req.raw;
+  const request = c.req.raw.method === 'HEAD' ? new Request(c.req.url, { headers: c.req.raw.headers }) : c.req.raw;
   return { request, env: c.env };
 }
 

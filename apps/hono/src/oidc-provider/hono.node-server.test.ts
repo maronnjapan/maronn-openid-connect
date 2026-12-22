@@ -10,7 +10,8 @@ let server: LocalServer;
 beforeAll(async () => {
   const app = new Hono();
   applyOidc(app, await providerOptions(createEmptyDatabase()));
-  server = await listen(getRequestListener(app.fetch));
+  // Without its own global Request, the request of @hono/node-server is no Request the constructor of Node.js takes.
+  server = await listen(getRequestListener(app.fetch, { overrideGlobalObjects: false }));
 });
 afterAll(() => server.close());
 
@@ -22,5 +23,15 @@ describe('applyOidc on @hono/node-server', () => {
 
     expect(response.headers.get('Content-Length')).toBe(String(body.byteLength));
     expect(response.headers.get('Transfer-Encoding')).toBeNull();
+  });
+
+  // RFC 9110 §9.3.2
+  it('should answer HEAD with the status and the headers of GET', async () => {
+    const [head, get] = await Promise.all(['HEAD', 'GET'].map((method) => fetch(`${server.url}/.well-known/jwks.json`, { method })));
+
+    expect(head!.status).toBe(200);
+    expect(head!.headers.get('Content-Type')).toBe(get!.headers.get('Content-Type'));
+    expect(head!.headers.get('Cache-Control')).toBe(get!.headers.get('Cache-Control'));
+    expect(await head!.text()).toBe('');
   });
 });

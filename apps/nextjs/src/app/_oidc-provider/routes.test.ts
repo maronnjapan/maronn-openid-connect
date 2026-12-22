@@ -26,13 +26,13 @@ function pathOf(file: string): string {
 
 /** The module and the name a file of app/ takes its endpoint from, `import { tokenRoute } from '…'`. */
 function endpointOf(file: string): { module: string; name: string } {
-  const [, name, module] = /import \{ (\w+) \} from '([^']+\/(?:pipeline|page))';/.exec(readFileSync(file, 'utf8'))!;
+  const [, name, module] = /import \{ (\w+) \} from '([^']+\/(?:pipeline|pages))';/.exec(readFileSync(file, 'utf8'))!;
   return { name: name!, module: join(dirname(file), module!) };
 }
 
 const ROUTE_FILES = filesBelow(APP, /(^|\/)route\.ts$/);
 const PAGE_FILES = ['login', 'consent'].map((name) => join(APP, name, 'page.tsx'));
-const ENDPOINT_MODULES = filesBelow(PROVIDER, /(^|\/)endpoints\/[^/]+\/(pipeline|page)\.tsx?$/);
+const ENDPOINT_MODULES = filesBelow(PROVIDER, /(^|\/)endpoints\/[^/]+\/(pipeline|pages)\.tsx?$/);
 
 // Loading every module of the provider can take longer than the time limit of a test, so they are loaded before the tests.
 beforeAll(async () => {

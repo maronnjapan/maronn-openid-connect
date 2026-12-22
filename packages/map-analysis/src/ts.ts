@@ -1,18 +1,19 @@
 /**
  * The TypeScript compiler the analysis reads the code with: the API of
- * TypeScript 7 (`typescript/unstable/sync`), which runs the native compiler
+ * TypeScript 7 (`typescript/sync`), which runs the native compiler
  * in a child process and answers over a pipe, and its syntax tree
- * (`typescript/unstable/ast`).
+ * (`typescript/ast`).
  *
- * The API is marked unstable, so everything the analysis takes from it goes
- * through this module: the rest of the package sees the syntax tree and a
- * handful of questions (the symbol a name refers to, the type of an
- * expression, the members of a type).
+ * The API still changes between minor versions, so everything the analysis
+ * takes from it goes through this module: the rest of the package sees the
+ * syntax tree and a handful of questions (the symbol a name refers to, the
+ * type of an expression, the members of a type).
  */
 import { readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { API, SignatureKind, SymbolFlags, type Checker, type Project, type Symbol as TsSymbol, type Type as TsType } from 'typescript/unstable/sync';
-import { LanguageVariant, SyntaxKind, createScanner, getLeadingCommentRanges, type Node, type SourceFile } from 'typescript/unstable/ast';
+import { serverFS, type FileSystemCallbacks } from 'typescript/fs';
+import { API, SignatureKind, SymbolFlags, type Checker, type Project, type Symbol as TsSymbol, type Type as TsType } from 'typescript/sync';
+import { LanguageVariant, SyntaxKind, createScanner, getLeadingCommentRanges, type Node, type SourceFile } from 'typescript/ast';
 
 export { LanguageVariant, SyntaxKind, SignatureKind, SymbolFlags, createScanner, getLeadingCommentRanges };
 export type { Checker, Node, Project, SourceFile, TsSymbol, TsType };
@@ -23,8 +24,11 @@ export type { Checker, Node, Project, SourceFile, TsSymbol, TsType };
  */
 export type Overlay = ReadonlyMap<string, string | null>;
 
-/** The virtual files the API reads before the disk: the tsconfig overlays and, for a revision, the files of that revision. */
-function fileSystem(virtual: ReadonlyMap<string, string>, overlay: Overlay | undefined) {
+/**
+ * The virtual files the API reads before the disk: the tsconfig overlays and, for a revision, the files of that revision.
+ * Every callback answers `serverFS.useOS` for a path the overlay does not touch, so the compiler reads it from the disk.
+ */
+function fileSystem(virtual: ReadonlyMap<string, string>, overlay: Overlay | undefined): FileSystemCallbacks {
   /** The directories the overlay adds files to or removes them from, with the names it changes. */
   const directories = new Map<string, { add: Set<string>; remove: Set<string> }>();
   const touch = (path: string, present: boolean) => {
@@ -38,22 +42,23 @@ function fileSystem(virtual: ReadonlyMap<string, string>, overlay: Overlay | und
   for (const path of virtual.keys()) touch(path, true);
   for (const [path, text] of overlay ?? []) touch(path, text !== null);
   return {
-    readFile: (name: string): string | null | undefined => {
+    readFile: (name: string) => {
       const own = virtual.get(name);
       if (own !== undefined) return own;
-      if (overlay?.has(name) === true) return overlay.get(name) ?? null;
-      return undefined;
+      if (overlay?.has(name) === true) return overlay.get(name) ?? undefined;
+      return serverFS.useOS;
     },
-    fileExists: (name: string): boolean | undefined => {
+    fileExists: (name: string) => {
       if (virtual.has(name)) return true;
       if (overlay?.has(name) === true) return overlay.get(name) !== null;
-      return undefined;
+      return serverFS.useOS;
     },
-    getAccessibleEntries: (name: string): { files: string[]; directories: string[] } | undefined => {
+    getAccessibleEntries: (name: string) => {
       const change = directories.get(name);
-      if (change === undefined) return undefined;
+      if (change === undefined) return serverFS.useOS;
       let files: string[] = [];
       let subdirectories: string[] = [];
+      const symlinks: string[] = [];
       try {
         for (const entry of readdirSync(name, { withFileTypes: true })) {
           if (entry.isDirectory()) subdirectories.push(entry.name);
@@ -62,6 +67,8 @@ function fileSystem(virtual: ReadonlyMap<string, string>, overlay: Overlay | und
             const stat = statSync(join(name, entry.name), { throwIfNoEntry: false });
             if (stat?.isDirectory() === true) subdirectories.push(entry.name);
             else if (stat?.isFile() === true) files.push(entry.name);
+            else continue;
+            symlinks.push(entry.name);
           }
         }
       } catch {
@@ -70,9 +77,13 @@ function fileSystem(virtual: ReadonlyMap<string, string>, overlay: Overlay | und
       files = files.filter((file) => !change.remove.has(file));
       for (const file of change.add) if (!files.includes(file)) files.push(file);
       subdirectories = [...new Set(subdirectories)];
-      return { files, directories: subdirectories };
+      return { files, directories: subdirectories, symlinks: symlinks.filter((link) => files.includes(link) || subdirectories.includes(link)) };
     },
-    directoryExists: (name: string): boolean | undefined => (directories.has(name) ? true : undefined),
+    directoryExists: (name: string) => (directories.has(name) ? true : serverFS.useOS),
+    realpath: serverFS.useOS,
+    stat: serverFS.useOS,
+    writeFile: serverFS.useOS,
+    removeFile: serverFS.useOS,
   };
 }
 
@@ -88,8 +99,8 @@ export class Compiler {
    */
   constructor(repository: string, configs: ReadonlyMap<string, string>, overlay?: Overlay) {
     this.api = new API({ cwd: repository, fs: fileSystem(configs, overlay) });
-    const snapshot = this.api.updateSnapshot({ openProjects: [...configs.keys()] });
-    for (const project of snapshot.getProjects()) this.projects.set(project.configFileName, project);
+    const snapshot = this.api.createSnapshot({ openProjects: [...configs.keys()] });
+    for (const project of snapshot.getProjects()) if (project.configFileName !== undefined) this.projects.set(project.configFileName, project);
   }
 
   /** The project of a tsconfig opened at the start. */

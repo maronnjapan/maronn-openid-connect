@@ -163,7 +163,7 @@ export function readLinks(input: LinkInput, aliases: AliasCache): SourceLinks {
     for (const handle of handles) {
       const place = moduleOf(input.roots, relative(input.repository, handle.path).split('\\').join('/'));
       if (place === undefined) continue;
-      const node = handle.resolve(project);
+      const node: Node | undefined = handle.resolve(project);
       if (node === undefined) continue;
       const fileId = `${place.root}:${place.module}`;
       const kind = KINDS.get(node.kind) ?? 'other';

@@ -28,8 +28,9 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(new URL('../../packages/map-analysis/package.json', import.meta.url));
-const { API } = await import(pathToFileURL(require.resolve('typescript/unstable/sync')).href);
-const { SyntaxKind } = await import(pathToFileURL(require.resolve('typescript/unstable/ast')).href);
+const { API } = await import(pathToFileURL(require.resolve('typescript/sync')).href);
+const { serverFS } = await import(pathToFileURL(require.resolve('typescript/fs')).href);
+const { SyntaxKind } = await import(pathToFileURL(require.resolve('typescript/ast')).href);
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /** The directory of the step definitions. */
@@ -107,12 +108,18 @@ export function lintSources(sources, repositoryRoot = REPOSITORY_ROOT) {
   const api = new API({
     cwd: repositoryRoot,
     fs: {
-      readFile: (path) => virtual.get(path),
-      fileExists: (path) => virtual.has(path) ? true : undefined,
+      readFile: (path) => virtual.get(path) ?? serverFS.useOS,
+      fileExists: (path) => (virtual.has(path) ? true : serverFS.useOS),
+      directoryExists: serverFS.useOS,
+      getAccessibleEntries: serverFS.useOS,
+      realpath: serverFS.useOS,
+      stat: serverFS.useOS,
+      writeFile: serverFS.useOS,
+      removeFile: serverFS.useOS,
     },
   });
   try {
-    const snapshot = api.updateSnapshot({ openProjects: [configPath] });
+    const snapshot = api.createSnapshot({ openProjects: [configPath] });
     const project = snapshot.getProject(configPath);
     if (project === undefined) throw new Error('The step-definition lint could not open its virtual TypeScript project');
     const violations = [];

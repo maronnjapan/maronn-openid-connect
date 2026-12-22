@@ -7,8 +7,8 @@ import type { CustomSessionRequestInput } from './session.js';
 import type { Awaitable, ProviderStores } from './store.js';
 
 /**
- * One request, as the file of the framework (hono.ts) hands it to the
- * provider: nothing in it belongs to a framework.
+ * One request, as the file of the framework (hono.ts, express.ts or
+ * fastify.ts) hands it to the provider: nothing in it belongs to a framework.
  */
 export interface ProviderRequest {
   /** The request, as the Web-standard Request. */

@@ -4,7 +4,7 @@
  *
  * This is the file to edit when wiring the OP into a project — read clients
  * from a database, load fixed signing keys, swap the storage backend, decide
- * acr / amr. nextjs.ts calls dependencies() for the dependencies of each
+ * acr / amr. handle.ts calls dependencies() for the dependencies of each
  * request (ProviderDependencies, dependencies.ts) and hands that object to the
  * endpoint, which passes it to the steps; nothing below them imports this file.
  *
@@ -44,7 +44,7 @@ import type { CustomSessionRequestInput } from './session';
  * iss of every token, and the origin every URL the OP builds for itself is
  * based on (OIDC Discovery 1.0 §3).
  */
-const issuer = process.env.OIDC_ISSUER ?? process.env.ISSUER ?? 'http://localhost:3000';
+export const issuer = process.env.OIDC_ISSUER ?? process.env.ISSUER ?? 'http://localhost:3000';
 
 // --- Signing keys -------------------------------------------------------------
 //
@@ -151,7 +151,7 @@ export const stores = createProviderStores(database);
  *
  * 用途ごとの署名鍵の集合を `loadSigningKeys()`（`app.ts`）で読み込み、`createProviderDependencies()` に、`options`、ストア、`db/` のクライアントと一緒に渡す。
  * クライアントとその鍵は、`options` にリゾルバがあればそれを、なければ `db/` のものを使う。
- * `nextjs.ts` が、リクエストごとにこれを一度だけ呼び、返ったオブジェクトをエンドポイントに渡す。
+ * `handle.ts` が、リクエストごとにこれを一度だけ呼び、返ったオブジェクトをエンドポイントに渡す。
  *
  * 署名鍵を読み込めないとき、または読み込んだ集合が署名に使えないとき（空の集合、強度の足りない鍵、区別できない `kid`、RS256 の鍵がない ID トークンの集合）は `undefined` を返す。
  * 鍵を使わないエンドポイントも、そのときは処理を始めない。

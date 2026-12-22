@@ -2,9 +2,9 @@
  * The assembly of the provider: its options, its routes, and the function
  * that answers a request of a route (createProvider()).
  *
- * Nothing here belongs to a framework. The file of the framework (hono.ts)
- * registers the paths of Provider.routes, hands each request to
- * Provider.handle(), and writes the Response back. To run the provider on
+ * Nothing here belongs to a framework. The file of the framework
+ * (hono.ts, express.ts or fastify.ts) registers the paths of Provider.routes,
+ * hands each request to Provider.handle(), and writes the Response back. To run the provider on
  * another framework, write that one file for it and leave the rest as it is.
  */
 import {
@@ -214,7 +214,8 @@ export interface Provider {
 /**
  * オプションから OP を組み立てて返す。
  *
- * 返す値はフレームワークを知らないので、フレームワーク専用のファイル（`hono.ts`）だけがこれを呼ぶ。
+ * 返す値はフレームワークを知らない。
+ * これを呼ぶのは、フレームワーク専用のファイル（`hono.ts` など）だけである。
  * そのファイルは、`routes` のパスをすべての HTTP メソッドで登録し、届いたリクエストを `handle()` に渡し、返った `Response` で応答する。
  *
  * `routes` には、すべての OP にあるエンドポイント（`/authorize`、`/token` など）のあとに、`features/enabled.ts` の機能が加えるエンドポイントを並べる。

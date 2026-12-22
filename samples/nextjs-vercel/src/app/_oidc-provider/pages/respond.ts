@@ -12,9 +12,7 @@
  *
  * `cookies` の値ごとに `Set-Cookie` ヘッダーを一つ加え、ボディ、ステータス、ほかのヘッダーはそのままの新しいレスポンスを作って返す。
  * `cookies` が空なら、受け取ったレスポンスをそのまま返す。
- *
- * `renderView()` は自分でレスポンスを作るので、フレームワークのコンテキストに設定したヘッダーはそのレスポンスに入らない。
- * レスポンスを作り直せば、ビューに Cookie を扱わせずに、フレームワークによらない方法で Cookie を付けられる。
+ * レスポンスを作り直すので、画面を描くビューは Cookie を扱わなくてよい。
  */
 export function withCookies(response: Response, cookies: readonly string[]): Response {
   if (cookies.length === 0) return response;

@@ -97,7 +97,7 @@ pnpm dlx @maronn-openid-connect/cli generate hono --update
 - 変えたかどうかは、`.maronn-openid-connect.json` の `files` に記録したハッシュと、出力先のファイルのハッシュを比べて決めます。改行を LF にそろえてから比べるので、改行が CRLF になっただけのファイルは、変えていないものとして上書きします
 - ハッシュの記録が無いファイルも、生成する内容と違えば、変えたものとして残します
 - 出力先に無いファイルは作ります。新しい版が生成しなくなったファイルには触れません
-- 前に生成したファイルのうち、いまの版やオプションでは生成しないファイルが残っていれば、最後に一覧で示します。`--update` はそのファイルを消しません。古いファイルが残っていると型検査に落ちることがあるので、加えた変更を新しいファイルへ移してから消してください
+- 前に生成したファイルのうち、いまの版やオプションでは生成しないファイルが残っていれば、最後に一覧で示します（`--force` でも示します）。CLI はそのファイルを消さず、残っている間は実行するたびに示します。古いファイルが残っていると型検査に落ちることがあるので、加えた変更を新しいファイルへ移してから消してください
 - 残したファイルに新しい版の変更を取り込むときは、`-o` で別のディレクトリに生成して見比べます。新しい版のものにしたいファイルは、消してから `--update` をもう一度実行します
 - 残したファイルにも、新しい版が生成する内容のハッシュを記録します。そのファイルは、新しい版と同じ内容になるまで、次の `--update` でも残ります
 - `--dry-run` と一緒に使うと、何も書かずに、作る（`Would create:`）、上書きする（`Would update:`）、残す（`Would keep:`）ファイルと、もう生成しないファイル（`Would leave:`）を表示します。`--force` とは一緒に使えません
@@ -195,7 +195,7 @@ export const { POST, OPTIONS } = routeHandlers(tokenRoute);
 
 `/token` の挙動を知りたければ、`_oidc-provider/endpoints/token/pipeline.ts` を上から読みます。ステップを呼ぶブロックには Hono / Express / Fastify と同じ `// [step-id] ラベル — 仕様` の印が付き、隣の `endpoint.ts` がステップの並びを記述します。
 
-Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だけです。エンドポイントの処理（`pipeline.ts`、`endpoint.ts`）、CORS と 405 の処理（`endpoints/serve.ts`、`cors.ts`）、ステップとその下の関数（`endpoints/`、`features/<id>/`、`core/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容です。内容が Hono の生成物と違うのは、設定を環境変数から読む `provider.ts` と `app.ts`、`edge.ts`、画面を React か HTML の文字列で作る `page.tsx`、`page.ts`、`screens.ts`、`pages/`、機能の登録（`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`）、`db/` の接続です。
+Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だけです。エンドポイントの処理（`pipeline.ts`、`endpoint.ts`）、CORS と 405 の処理（`endpoints/serve.ts`、`cors.ts`）、ステップとその下の関数（`endpoints/`、`features/<id>/`、`core/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容です。内容が Hono の生成物と違うのは、設定を環境変数から読む `provider.ts` と `app.ts`、`edge.ts`、画面を React か HTML の文字列で作る `pages.tsx`、`pages.ts`、`screens.ts`、`pages/`、機能の登録（`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`）、`db/` の接続です。
 
 React を使うほかのフレームワークへ移すときは、`nextjs.ts` をそのフレームワークのファイルに書き直し、`route.ts` と `page.tsx` があったパスを登録します。
 
@@ -215,7 +215,7 @@ src/app/
 │   ├── cors.ts                     # エンドポイントごとの CORS のヘッダー
 │   ├── config.ts / store.ts / resolvers.ts / session.ts / cookies.ts / scopes.ts / development.ts  # Hono の生成物の同名のファイルと同じ内容
 │   ├── shared.ts                   # shared()：モジュール層をまたいで、プロセスに 1 つの値を持つ
-│   ├── endpoints/<name>/           # どの OP にもあるエンドポイント。ステップを順に呼ぶ pipeline.ts、meta の endpoint.ts、マッパー（request.ts）、steps/。画面のあるものは page.tsx（authorize は page.ts）
+│   ├── endpoints/<name>/           # どの OP にもあるエンドポイント。ステップを順に呼ぶ pipeline.ts、meta の endpoint.ts、マッパー（request.ts）、steps/。画面のあるものは pages.tsx（authorize は pages.ts）
 │   ├── endpoints/serve.ts          # CORS、405、署名鍵を使えないときの 503
 │   ├── endpoints/handler.ts        # ハンドラーが受け取る値の型と、レスポンスの記述から Response を作る toResponse()
 │   ├── features/feature.ts         # 機能が使うフックの型と defineFeature()
@@ -243,7 +243,7 @@ src/app/
 └── (oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.ts  # GET /.well-known/oauth-authorization-server（oauth-authorization-server-metadata 有効時）
 ```
 
-各 `route.ts` は、`routeHandlers()` が返す関数を `GET` / `POST` / `OPTIONS` などの名前で export します。ログイン画面と同意画面は React で描くので、見た目は `_oidc-provider/endpoints/login/page.tsx` と `_oidc-provider/endpoints/consent/page.tsx` を書き換えます。フォームを受けるのは Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）で、判断は同じディレクトリの `pipeline.ts` が呼ぶステップにあります。Server Action ではなく Route Handler にしているのは、Cookie を付けたリダイレクトと、`form_post` の認可レスポンス（HTML のページ）を返すためです。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要があります。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は `_oidc-provider/features/<id>/endpoints/<name>/screens.ts`）として生成します。
+各 `route.ts` は、`routeHandlers()` が返す関数を `GET` / `POST` / `OPTIONS` などの名前で export します。ログイン画面と同意画面は React で描くので、見た目は `_oidc-provider/endpoints/login/pages.tsx` と `_oidc-provider/endpoints/consent/pages.tsx` を書き換えます。フォームを受けるのは Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）で、判断は同じディレクトリの `pipeline.ts` が呼ぶステップにあります。Server Action ではなく Route Handler にしているのは、Cookie を付けたリダイレクトと、`form_post` の認可レスポンス（HTML のページ）を返すためです。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要があります。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は `_oidc-provider/features/<id>/endpoints/<name>/screens.ts`）として生成します。
 
 `tsc` で生成物を型検査するときは、`tsconfig.json` の `include` に `.well-known` のディレクトリを名指ししてください（出力先が `./src/app` なら `"src/app/.well-known/**/*.ts"`）。TypeScript の `**` はドットで始まるディレクトリに入らないので、`src/**/*.ts` だけでは Discovery と JWKS の Route Handler が型検査から漏れます。
 

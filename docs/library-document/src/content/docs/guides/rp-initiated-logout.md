@@ -97,7 +97,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/rp-initiated-logout/redirect-script.ts` | `logoutNotificationPage` が戻り先へ移るためのスクリプト |
 | `features/rp-initiated-logout/feature.ts` | `/logout` のルートと `end_session_endpoint` メタデータ |
 
-Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logout)/logout/approve/route.ts` がルートを登録し、エンドポイントの処理と描画（`endpoints/logout/page.ts` と `screens.ts`）、判定の関数（`end-session-request.ts`、`decision.ts`、`redirect.ts`）、ステップ、メタデータの型、Cookie のヘルパーは `_oidc-provider/features/rp-initiated-logout/` にあります。
+Next.js では、`(rp-initiated-logout)/logout/route.ts` と `(rp-initiated-logout)/logout/approve/route.ts` がルートを登録し、エンドポイントの処理と描画（`endpoints/logout/pages.ts` と `screens.ts`）、判定の関数（`end-session-request.ts`、`decision.ts`、`redirect.ts`）、ステップ、メタデータの型、Cookie のヘルパーは `_oidc-provider/features/rp-initiated-logout/` にあります。
 
 ログアウトしたセッションは、共通の `session-end.ts` の `endBrowserSession()` が削除し、ほかの機能（`session.ended` を持つ機能）に渡します。
 機能がフロントチャネルのログアウトの URI を返したときは、リダイレクトと完了画面の代わりに `logoutNotificationPage` が出ます。

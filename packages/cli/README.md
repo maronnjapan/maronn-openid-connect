@@ -117,7 +117,7 @@ pnpm dlx @maronn-openid-connect/cli generate hono --update
 - 変えたかどうかは、`.maronn-openid-connect.json` の `files` に記録したハッシュと、出力先のファイルのハッシュを比べて決める。改行を LF にそろえてから比べるので、改行が CRLF になっただけのファイルは、変えていないものとして上書きする。
 - ハッシュの記録が無いファイルも、生成する内容と違えば、変えたものとして残す。
 - 出力先に無いファイルは作る。
-- 前に生成したファイルのうち、いまの版やオプションでは生成しないファイルが残っていれば、最後に一覧で示す。`--update` はそのファイルを消さない。古いファイルが残っていると型検査に落ちることがあるので、加えた変更を新しいファイルへ移してから消す。
+- 前に生成したファイルのうち、いまの版やオプションでは生成しないファイルが残っていれば、最後に一覧で示す（`--force` でも示す）。CLI はそのファイルを消さず、残っている間は実行するたびに示す。古いファイルが残っていると型検査に落ちることがあるので、加えた変更を新しいファイルへ移してから消す。
 - 残したファイルに新しい版の変更を取り込むときは、`-o` で別のディレクトリに生成して見比べる。新しい版のものにしたいファイルは、消してから `--update` をもう一度実行する。
 - 残したファイルにも、新しい版が生成する内容のハッシュを記録する。そのファイルは、新しい版と同じ内容になるまで、次の `--update` でも残る。
 - `--dry-run` と一緒に使うと、何も書かずに、作る（`Would create:`）、上書きする（`Would update:`）、残す（`Would keep:`）ファイルと、もう生成しないファイル（`Would leave:`）を表示する。`--force` とは一緒に使えない。
@@ -219,7 +219,7 @@ Express と Fastify の生成物も画面は hono/jsx のままなので、`hono
 | `/authorize` | 認可エンドポイント（`response_type=code`、PKCE S256、`prompt` / `max_age` / `claims` / `acr_values` / Request Object 対応。`implicit-flow` 有効時は `response_type=id_token token` と `id_token` に、`hybrid-flow` 有効時は `code id_token` / `code token` / `code id_token token` にも答える） |
 | `/token` | トークンエンドポイント（`authorization_code` / `refresh_token` グラント、`client_secret_basic` / `client_secret_post` / public client） |
 | `/userinfo` | UserInfo エンドポイント（Bearer トークン、scope 別クレーム） |
-| `/login`, `/consent` | ログイン画面と同意画面。ルート（GET / POST）と描画は `endpoints/login/page.tsx` と `endpoints/consent/page.tsx`、認証と同意の判断は同じディレクトリの `pipeline.ts` が呼ぶステップが担当する（差し替え可能なデフォルト UI 付き。Next.js はページと、フォームを受ける Route Handler） |
+| `/login`, `/consent` | ログイン画面と同意画面。ルート（GET / POST）と描画は `endpoints/login/page.tsx` と `endpoints/consent/page.tsx`、認証と同意の判断は同じディレクトリの `pipeline.ts` が呼ぶステップが担当する（差し替え可能なデフォルト UI 付き。Next.js はページと、フォームを受ける Route Handler で、描画は同じディレクトリの `pages.tsx`） |
 | `/login/google` | Sign in with Google の `login_uri`（Google が ID トークンを POST する先。`google-login` 有効時） |
 | `/.well-known/openid-configuration` | Discovery メタデータ |
 | `/.well-known/oauth-authorization-server` | RFC 8414 の認可サーバーのメタデータ（`openid-configuration` と同じ文書。`oauth-authorization-server-metadata` 有効時） |
@@ -477,7 +477,7 @@ Next.js では、`apps/nextjs/src/app/` の App Router のコードを `--output
 export const { POST, OPTIONS } = routeHandlers(tokenRoute);
 ```
 
-Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だけである。エンドポイントの処理（`pipeline.ts`、`endpoint.ts`）、CORS と 405 の処理（`endpoints/serve.ts`、`cors.ts`）、ステップとその下の関数（`endpoints/`、`features/<id>/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容である。内容が Hono の生成物と違うのは、設定を環境変数から読む `provider.ts` と `app.ts`、`edge.ts`、画面を React か HTML の文字列で作る `page.tsx`、`page.ts`、`screens.ts`、`pages/`、機能の登録（`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`）、`db/` の接続である。
+Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だけである。エンドポイントの処理（`pipeline.ts`、`endpoint.ts`）、CORS と 405 の処理（`endpoints/serve.ts`、`cors.ts`）、ステップとその下の関数（`endpoints/`、`features/<id>/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容である。内容が Hono の生成物と違うのは、設定を環境変数から読む `provider.ts` と `app.ts`、`edge.ts`、画面を React か HTML の文字列で作る `pages.tsx`、`pages.ts`、`screens.ts`、`pages/`、機能の登録（`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`）、`db/` の接続である。
 
 React を使うほかのフレームワークへ移すときは、`nextjs.ts` をそのフレームワークのファイルに書き直し、`route.ts` と `page.tsx` があったパスを登録する。
 
@@ -497,7 +497,7 @@ src/app/
 │   ├── cors.ts                     # エンドポイントごとの CORS のヘッダー
 │   ├── config.ts / store.ts / resolvers.ts / session.ts / cookies.ts / scopes.ts / development.ts  # Hono の生成物の同名のファイルと同じ内容
 │   ├── shared.ts                   # shared()：モジュール層をまたいで、プロセスに 1 つの値を持つ
-│   ├── endpoints/<name>/           # どの OP にもあるエンドポイント。ステップを順に呼ぶ pipeline.ts、meta の endpoint.ts、マッパー（request.ts）、steps/。画面のあるものは page.tsx（authorize は page.ts）
+│   ├── endpoints/<name>/           # どの OP にもあるエンドポイント。ステップを順に呼ぶ pipeline.ts、meta の endpoint.ts、マッパー（request.ts）、steps/。画面のあるものは pages.tsx（authorize は pages.ts）
 │   ├── endpoints/serve.ts          # CORS、405、署名鍵を使えないときの 503
 │   ├── endpoints/handler.ts        # ハンドラーが受け取る値の型と、レスポンスの記述から Response を作る toResponse()
 │   ├── features/feature.ts         # 機能が使うフックの型と defineFeature()
@@ -560,7 +560,7 @@ export default nextConfig;
 
 ### 画面とエラーの表し方
 
-各 `route.ts` は、`routeHandlers()` が返す関数を `GET` / `POST` / `OPTIONS` などの名前で export する。ログイン画面と同意画面は React で描くので、見た目は `_oidc-provider/endpoints/login/page.tsx` と `_oidc-provider/endpoints/consent/page.tsx` を書き換える。フォームを受けるのは Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）で、判断は同じディレクトリの `pipeline.ts` が呼ぶステップにある。Server Action ではなく Route Handler にしているのは、Cookie を付けたリダイレクトと、`form_post` の認可レスポンス（HTML のページ）を返すためである。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要がある。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は `_oidc-provider/features/<id>/endpoints/<name>/screens.ts`）として生成する。機能の設定は `_oidc-provider/features/<id>/config.ts` にある（例: PAR の `parConfig`、Token Exchange の `tokenExchangeConfig`、JARM の `jarmConfig`）。
+各 `route.ts` は、`routeHandlers()` が返す関数を `GET` / `POST` / `OPTIONS` などの名前で export する。ログイン画面と同意画面は React で描くので、見た目は `_oidc-provider/endpoints/login/pages.tsx` と `_oidc-provider/endpoints/consent/pages.tsx` を書き換える。フォームを受けるのは Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）で、判断は同じディレクトリの `pipeline.ts` が呼ぶステップにある。Server Action ではなく Route Handler にしているのは、Cookie を付けたリダイレクトと、`form_post` の認可レスポンス（HTML のページ）を返すためである。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要がある。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は `_oidc-provider/features/<id>/endpoints/<name>/screens.ts`）として生成する。機能の設定は `_oidc-provider/features/<id>/config.ts` にある（例: PAR の `parConfig`、Token Exchange の `tokenExchangeConfig`、JARM の `jarmConfig`）。
 
 OP がブラウザを止める場面は、Next.js の機能で表す。
 

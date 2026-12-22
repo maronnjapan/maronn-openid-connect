@@ -81,7 +81,7 @@ const googleSignIn = buildGoogleSignInAttributes({ clientId, loginUri, nonce, lo
 // <div v-bind="googleSignIn" />
 ```
 
-生成コードの既定の Google ボタン（Hono / Express / Fastify は `features/google-login/views.tsx` の `googleSignInButton`、Next.js は `_oidc-provider/features/google-login/views.tsx` の `GoogleSignInButton`）はこの形で 3 要素を書き出しているので、見た目や配置はそこを書き換えます。Hono / Express / Fastify では、`applyOidc` の `views` オプションの `googleSignInButton` で差し替えることもできます。ログイン画面の描画の仕方ごと変える（テンプレートエンジンや別 UI へのリダイレクト）なら `endpoints/login/page.tsx` の `renderLoginPage()` を書き換えます。
+生成コードの既定の Google ボタン（Hono / Express / Fastify は `features/google-login/views.tsx` の `googleSignInButton`、Next.js は `_oidc-provider/features/google-login/views.tsx` の `GoogleSignInButton`）はこの形で 3 要素を書き出しているので、見た目や配置はそこを書き換えます。Hono / Express / Fastify では、`applyOidc` の `views` オプションの `googleSignInButton` で差し替えることもできます。ログイン画面の描画の仕方ごと変える（テンプレートエンジンや別 UI へのリダイレクト）なら `endpoints/login/page.tsx`（Next.js は `_oidc-provider/endpoints/login/pages.tsx`）の `renderLoginPage()` を書き換えます。
 
 ## 生成されるもの
 

@@ -75,7 +75,7 @@ export default pageComponent(loginPage);
 | --- | --- | --- | --- | --- |
 | フレームワーク | `hono.ts`、`nextjs.ts`、Next.js の `_oidc-provider/` の外。Express と Fastify の `express.ts`、`fastify.ts`、`node-adapter.ts` は `apps/hono/src/web/` に置く | 許す | 許す | 違う |
 | ハンドラー | `pipeline.ts`、`endpoint.ts`、`endpoints/handler.ts`、`endpoints/serve.ts`、`cors.ts` | 許さない | 許す | 同じ |
-| 縁 | 画面（`page.ts`、`*.tsx`、`screens.ts`、`pages/`）、`app.ts`、`provider.ts`、`handle.ts`、`edge.ts`、機能の登録、DB の接続 | 許さない | 許す | 違ってよい |
+| 縁 | 画面（`page.ts`、Next.js の `pages.ts`、`*.tsx`、`screens.ts`、`pages/`）、`app.ts`、`provider.ts`、`handle.ts`、`edge.ts`、機能の登録、DB の接続 | 許さない | 許す | 違ってよい |
 | マッパー | `request.ts` | 許さない | `Request` だけ | 同じ |
 | 共有 | ステップ、その下の関数、機能のロジック、ストア、リゾルバ | 許さない | 許さない | 同じ |
 | core | プロトコルの処理 | 許さない | 許さない | Next.js は Hono のツリーのものを読む |
@@ -94,7 +94,8 @@ Hono のツリーの `*.tsx` は、`hono/jsx` と `hono/html` だけを import �
 6. **Next.js の `next/script` は、フレームワークのファイルが画面に渡す**。Google のボタンは、React が画面を引き継いだ後にスクリプトを読み込む必要がある。読み込み方はフレームワークで違うので、`nextjs.ts` が `Script` を `PageInput` に入れる。
 7. **Hono の応答は、ボディを読み終えてから作る**。`Response` をそのまま返すと、`@hono/node-server` は `Content-Length` を付けずに `Transfer-Encoding: chunked` で送る。`toHonoResponse()` はボディをバイト列にしてから `c.newResponse()` に渡す。
 8. **Hono の応答のヘッダーは、`c.header()` で一つずつ書く**。`Response` に入れて返すと、アプリのミドルウェアが `c.res` に書いたヘッダーが、OP の同じ名前のヘッダーを上書きする。`hono/cors` を OP の前に置いたアプリで、`corsOrigins` で許可していないオリジンに `/token` の応答を読ませたり、`Cache-Control: no-store` を失ったりする。
-9. **`generate --update` は、もう生成しないファイルを一覧で示し、消さない**。利用者が変更したファイルが混ざっていることがあり、`apply.ts` のように、移すべき変更が入っているかもしれないからである。
+9. **CLI は、もう生成しないファイルを一覧で示し、消さない**。利用者が変更したファイルが混ざっていることがあり、`apply.ts` のように、移すべき変更が入っているかもしれないからである。利用者が消すまで、実行するたびに示す。
+10. **Next.js のツリーでは、画面のルートを `pages.ts(x)` に書く**。Hono のツリーの `page.ts(x)` に当たる。Next.js のエディタのプラグインは、`app/` の下の `page.*` を、`_oidc-provider/` の中のものも App Router のページとして検査し、`loginPage` などの export をエラーとして示すからである。
 
 ## 採らなかった案
 
@@ -120,6 +121,6 @@ Next.js と Fastify では差がなかった。
 
 ## 検査
 
-- `.github/scripts/lint-provider-layers.mjs` が、フレームワークの import がフレームワークの層だけにあること（`framework-import`）、ハンドラー、マッパー、共有のファイルが二つのツリーで同じ内容であること（`shared-file-*`）、Hono のツリーのエンドポイントのパスごとに Next.js の `route.ts` か `page.tsx` があること（`endpoint-missing`）を確かめる。
+- `.github/scripts/lint-provider-layers.mjs` が、フレームワークの import がフレームワークの層だけにあること（`framework-import`）、ハンドラー、マッパー、共有のファイルが二つのツリーで同じ内容であること（`shared-file-*`）、Hono のツリーのエンドポイントのパスごとに Next.js の `route.ts` か `page.tsx` があること（`endpoint-missing`）、`_oidc-provider/` に `page.*` のような App Router のファイルの名前を使わないこと（`app-router-name`）を確かめる。
 - `packages/cli/src/__tests__/framework-file.test.ts` が、CLI の出力でも、フレームワークを import するのが 1 つのファイルだけであることを確かめる。
 - 規則とその理由は [design-change-trail-and-decision-cases.md](design-change-trail-and-decision-cases.md) の「貢献者に課す規則」にある。

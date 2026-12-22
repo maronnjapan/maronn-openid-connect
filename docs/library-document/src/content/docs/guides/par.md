@@ -72,7 +72,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/par/steps/resolve-pushed-request.ts` | 認可エンドポイントで `request_uri` を展開するステップ。`endpoints/authorize/pipeline.ts` の `(feature: par)` のブロックから呼ばれる |
 | `features/par/feature.ts` | `/par` のルート（POST のみ、トークンエンドポイントと同じ CORS）、`pushed_authorization_request_endpoint` の広告、リクエストのコンテキストへの `parStore` の追加 |
 
-Next.js では、`(par)/par/route.ts` がエンドポイントで、設定とストアは `_oidc-provider/features/par/` にあります。
+Next.js では、`(par)/par/route.ts` がルートを登録し、エンドポイントの処理、設定、ストアは `_oidc-provider/features/par/` にあります。
 
 ## 設定
 

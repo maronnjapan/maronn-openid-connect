@@ -106,7 +106,7 @@ OP は、ログアウトトークンを送る前に、宛先をクライアン�
 
 ホストの名前が DNS でどのアドレスに解決されるかは確かめません。
 解決先まで縛るときは、egress プロキシを通る fetch を渡します。
-Hono / Express / Fastify は `createApp` / `applyOidc` の `outboundFetch` オプションに、Next.js は `_oidc-provider/provider.ts` の `outboundFetch` に渡します。
+Hono / Express / Fastify は `applyOidc` の `outboundFetch` オプションに、Next.js は `_oidc-provider/provider.ts` の `outboundFetch` に渡します。
 ログアウトトークンの送信も、この fetch を通ります。
 
 ### `backchannelLogoutConfig`

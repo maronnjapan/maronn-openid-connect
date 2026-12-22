@@ -204,7 +204,7 @@ CLI 生成コードの `ProviderConfig` で設定できる項目です。
 | `dpopNonceRequiredAtAuthorizationServer` | `false` | `true` にすると、トークンエンドポイントと PAR エンドポイントが DPoP proof に認可サーバーの nonce を求める（拡張機能 `dpop`。RFC 9449 §8。Next.js は `OIDC_DPOP_NONCE_REQUIRED_AT_AUTHORIZATION_SERVER=1`） |
 | `dpopNonceRequiredAtResourceServer` | `false` | `true` にすると、UserInfo エンドポイントが DPoP proof に保護されたリソースの nonce を求める（拡張機能 `dpop`。RFC 9449 §9。Next.js は `OIDC_DPOP_NONCE_REQUIRED_AT_RESOURCE_SERVER=1`） |
 
-拡張機能 `dpop` の nonce の秘密は、`ProviderConfig` ではなく、`createApp()` / `applyOidc()` の `dpopNonceSecret`（Next.js は環境変数 `OIDC_DPOP_NONCE_SECRET`）で渡します（[DPoP（拡張）の設定](../../guides/dpop/#設定)）。
+拡張機能 `dpop` の nonce の秘密は、`ProviderConfig` ではなく、`applyOidc()` の `dpopNonceSecret`（Next.js は環境変数 `OIDC_DPOP_NONCE_SECRET`）で渡します（[DPoP（拡張）の設定](../../guides/dpop/#設定)）。
 
 ## Feature Toggles
 

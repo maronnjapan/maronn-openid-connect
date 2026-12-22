@@ -58,9 +58,10 @@ Next.js の開発用鍵は `_oidc-provider/provider.ts` の本番用プロバイ
 Hono で JAR と JARM を有効にして、証明書で認証し DPoP に束縛する例です。`requestPublicJwk` と `signingKeyProvider` は導入先で用意します。ここでは生成された OP が使うデータベースに登録します。
 
 ```ts
-import { createApp } from './oidc-provider/app.js';
+import { Hono } from 'hono';
 import { createDatabase, registerClient } from './oidc-provider/db/index.js';
 import { certificatePolicy } from './oidc-provider/features/mtls/certificate.js';
+import { applyOidc } from './oidc-provider/hono.js';
 
 // 前段から検証済みの値だけを受け取る経路で使う。
 certificatePolicy.trustVerifiedClientCert = true;
@@ -78,7 +79,8 @@ await registerClient(createDatabase(), {
   idTokenSignedResponseAlg: 'ES256',
   keys: { request_object: { keys: [requestPublicJwk] } },
 });
-const app = createApp({ config: { issuer: 'https://op.example.org' }, signingKeyProvider });
+const app = new Hono();
+applyOidc(app, { config: { issuer: 'https://op.example.org' }, signingKeyProvider });
 ```
 
 - `private_key_jwt` では `tokenEndpointAuthMethods: ['private_key_jwt']` と `keys.private_key_jwt` を登録します。`tlsClientAuthSanDns` は不要です。アサーションの `aud` は issuer の文字列です。

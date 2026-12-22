@@ -81,7 +81,7 @@ const googleSignIn = buildGoogleSignInAttributes({ clientId, loginUri, nonce, lo
 // <div v-bind="googleSignIn" />
 ```
 
-生成コードの既定の Google ボタン（Hono / Express / Fastify は `features/google-login/views.tsx` の `googleSignInButton`、Next.js は `_oidc-provider/features/google-login/views.tsx` の `GoogleSignInButton`）はこの形で 3 要素を書き出しているので、見た目や配置はそこを書き換えます。Hono / Express / Fastify では、`createApp` / `applyOidc` の `views` オプションの `googleSignInButton` で差し替えることもできます。ログイン画面の描画の仕方ごと変える（テンプレートエンジンや別 UI へのリダイレクト）なら `endpoints/login/page.tsx` の `renderLoginPage()` を書き換えます。
+生成コードの既定の Google ボタン（Hono / Express / Fastify は `features/google-login/views.tsx` の `googleSignInButton`、Next.js は `_oidc-provider/features/google-login/views.tsx` の `GoogleSignInButton`）はこの形で 3 要素を書き出しているので、見た目や配置はそこを書き換えます。Hono / Express / Fastify では、`applyOidc` の `views` オプションの `googleSignInButton` で差し替えることもできます。ログイン画面の描画の仕方ごと変える（テンプレートエンジンや別 UI へのリダイレクト）なら `endpoints/login/page.tsx` の `renderLoginPage()` を書き換えます。
 
 ## 生成されるもの
 
@@ -91,13 +91,13 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 
 | 生成物 | 内容 |
 |---|---|
-| `features/google-login/config.ts` | `GoogleLoginConfig` と、`ProviderConfig` に足す `googleLogin`、`createApp` / `applyOidc` に足す `googleIdTokenVerifier` と `googleAccountResolver` のオプション |
+| `features/google-login/config.ts` | `GoogleLoginConfig` と、`ProviderConfig` に足す `googleLogin`、`applyOidc` に足す `googleIdTokenVerifier` と `googleAccountResolver` のオプション |
 | `features/google-login/feature.ts` | `POST /login/google` のルート、ログイン画面に足すログイン手段、リクエストごとに使う nonce ストア、ID トークンの検証器、Google アカウントの解決（既定は JIT 登録） |
 | `features/google-login/login-method.ts` | `buildGoogleSignIn()` で認証トランザクションに束縛した nonce を発行してボタンの設定を組み立て、ログイン画面に Google ボタンを足す（`GET /login` とログイン失敗時の再表示の両方で使う） |
 | `features/google-login/views.tsx` | Google ボタンの view `googleSignInButton`。既定ではパスワードフォームの下に GIS の 3 要素（スクリプト / `g_id_onload` / `g_id_signin`）を書き出す。UI は生成コード側にあるので、見た目や配置は自由に変えられる |
 | `features/google-login/endpoints/login-google/` | `POST /login/google`。`pipeline.ts` の `completeGoogleLogin()` が ID トークンを検証し、パスワードログインと同じ手順でセッションを確立する（Response は作らない）。`page.ts` がその結果（セッション確立 → `/consent` へ、未設定なら 404、失敗ならエラー画面）を HTTP に変換する |
 | `features/google-login/store.ts` | nonce → `transaction_id` を記録する nonce ストア（`createGoogleLoginNonceStore()`）を、`db/` のストアの `upstreamLoginStore` の上に作る。Google ユーザーは `db/` の `userStore.linkFederatedIdentity()` が登録する。`--db sql` では、nonce は `upstream_auth_requests`、Google ユーザーは `users` と `federated_identities`（Google アカウントとユーザーの対応）に保存する。`--db kv` では、同じ名前のキー（`upstream_auth_request:`、`user:`、`federated_identity:`）に保存する |
-| Next.js | `(google-login)/login/google/route.ts`（Node.js ランタイム）と `_oidc-provider/features/google-login/`。中のファイルは上の表と同じで、`feature.ts` が環境変数を読み、`views.tsx` の `GoogleSignInButton` が `<div {...googleSignIn} />` と `next/script` で Google ボタンを描く（`dangerouslySetInnerHTML` は使わない） |
+| Next.js | `(google-login)/login/google/route.ts`（Node.js ランタイム）と `_oidc-provider/features/google-login/`。中のファイルは上の表と同じで、`feature.ts` が環境変数を読み、`views.tsx` の `GoogleSignInButton` が `<div {...googleSignIn} />` と `next/script` の `Script`（`nextjs.ts` が渡す）で Google ボタンを描く（`dangerouslySetInnerHTML` は使わない） |
 
 Hono / Express / Fastify のメソッドガード（`app.ts`）には `POST /login/google` が登録され、それ以外のメソッドは 405 になります。
 
@@ -121,7 +121,7 @@ Google の POST には `credential` と `g_csrf_token` しか入らず、`login_
 
 失敗は `GoogleLoginError` の `httpStatusCode` でエラーページを返します（CSRF・nonce 不正・`credential` 欠落は 400、ID トークン検証失敗は 401、`hd` / `email_verified` 不一致は 403、Google の公開鍵を取得できない場合は 503）。nonce を検証するまで誰のトランザクションか分からないため、失敗をクライアントへリダイレクトすることはありません。
 
-Next.js の `login/google/route.ts` は、失敗したコールバックを OP のエラーページ（`oidc-error/page.tsx`）へ 303 でリダイレクトし、`GoogleLoginError` の `code` と `message` を表示します。Route Handler からは React のページを描画できないため、ステータスコードではなくエラーページへの遷移で失敗を伝えます。`config.googleLogin` が未設定のときは `notFound()` で 404 を返します。
+Next.js の `/login/google` は、失敗したコールバックを OP のエラーページ（`oidc-error/page.tsx`）へ 303 でリダイレクトし、`GoogleLoginError` の `code` と `message` を表示します。Route Handler からは React のページを描画できないため、ステータスコードではなくエラーページへの遷移で失敗を伝えます。`config.googleLogin` が未設定のときは 404 を返します。
 
 ## ユーザーの扱い
 

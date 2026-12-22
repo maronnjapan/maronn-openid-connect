@@ -117,7 +117,7 @@ check_session_iframe のスクリプトが同じオリジンから呼ぶため�
 ## 生成されるもの
 
 Hono / Express / Fastify では、この機能のファイルはすべて `features/session-management/` にあります。
-Next.js では、`_oidc-provider/features/session-management/` に同じファイル（`endpoints/check-session/page.ts` と `endpoint.ts` を除く）があり、ルートは route group `(session-management)/session/check/` の `route.ts`、`origin/route.ts`、`endpoint.ts` です。
+Next.js では、`_oidc-provider/features/session-management/` に同じファイルがあり、route group `(session-management)/session/check/` の `route.ts` と `origin/route.ts` がルートを登録します。
 
 | ファイル | 内容 |
 |---|---|

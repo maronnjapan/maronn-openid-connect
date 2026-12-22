@@ -237,7 +237,7 @@ Bearer のリクエスト、トークンの無いリクエスト、`Authorizatio
 
 nonce はサーバーに状態を残しません。発行した時刻（秒）と 12 バイトの乱数に、秘密の鍵の HMAC-SHA256 を付けた `<payload>.<mac>` の形（どちらも base64url。RFC 9449 §8.1 の NQCHAR だけからなる）で、MAC には nonce を発行したサーバーの役割と issuer も入れます。発行から `dpopNonceLifetimeSeconds` 秒（既定は 120）の間、同じ秘密を持つどのインスタンスでも受け付けます。同じ nonce は、その間に何度使っても受け付けます（RFC 9449 §11.1。DPoP proof の再利用は `jti` で拒否する）。
 
-秘密は 32 バイト以上の文字列で、Hono・Express・Fastify では `createApp()` / `applyOidc()` の `dpopNonceSecret`、Next.js では環境変数 `OIDC_DPOP_NONCE_SECRET` で渡します。OP を複数のインスタンスで動かすときは、どのインスタンスにも同じ値を渡します。
+秘密は 32 バイト以上の文字列で、Hono・Express・Fastify では `applyOidc()` の `dpopNonceSecret`、Next.js では環境変数 `OIDC_DPOP_NONCE_SECRET` で渡します。OP を複数のインスタンスで動かすときは、どのインスタンスにも同じ値を渡します。
 
 秘密を渡さなければ、インスタンスごとに乱数の鍵を作ります。インスタンスとは、Cloudflare Workers の Hono では isolate、Node.js の Hono・Express・Fastify と `next start` の Next.js ではプロセス、サーバーレス関数の Next.js ではその関数のインスタンスです。ほかのインスタンスや再起動した後のインスタンスはその nonce を受け付けないので、秘密を渡さずに nonce を求められるのは、長く動く一つのインスタンスだけです。32 バイトより短い秘密を渡すと、nonce を作るリクエストが 500 の `server_error` になります（そのレスポンスに nonce は付きません）。
 
@@ -256,7 +256,7 @@ nonce はサーバーに状態を残しません。発行した時刻（秒）�
 
 秒数の項目は 0 以上の有限の数にします。そうでない値では、その値を使う検査（`dpopNonceLifetimeSeconds` は nonce を求めるときだけ使う）がどの DPoP proof も受け付けず、500 の `server_error` で応答します。
 
-Hono・Express・Fastify では、`applyOidc()`（または `createApp()`）の `config` と、nonce の秘密の `dpopNonceSecret` で渡します。
+Hono・Express・Fastify では、`applyOidc()` の `config` と、nonce の秘密の `dpopNonceSecret` で渡します。
 
 ```typescript
 applyOidc(app, {
@@ -359,7 +359,7 @@ ALTER TABLE clients ADD COLUMN payload TEXT;
 ```
 
 - `dpop` のブロックは、トークン、UserInfo、認可、PAR、動的クライアント登録のエンドポイントのパイプライン（Next.js は Route Handler）に入る。それらを手で直した生成物は、`--dry-run` で上書きするファイルを確かめ、別のディレクトリに生成した `(feature: dpop)` のブロックを取り込む。nonce を求める設定にする前に、`require-dpop-nonce` と `require-pushed-dpop-nonce` のブロックがあることを確かめる。無いまま求めると、DPoP のリクエストが `DPoP-Nonce` の無い `use_dpop_nonce` で拒否され、クライアントはやり直せない
-- Next.js の nonce は、Route Handler が持つ `responseHeaders` にステップが書き、`_oidc-provider/http.ts` の `toResponse()` がレスポンスに入れる。自分で直した `http.ts` や `route.ts` を使っているなら、`dpop` のファイルを使う前に、生成し直したものからこの部分を取り込む
+- nonce は、`pipeline.ts` が持つ `responseHeaders` にステップが書き、`endpoints/handler.ts` の `toResponse()` がレスポンスに入れる。自分で直した `handler.ts` や `pipeline.ts` を使っているなら、`dpop` のファイルを使う前に、生成し直したものからこの部分を取り込む
 
 ## 制限と注意点
 

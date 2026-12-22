@@ -18,8 +18,8 @@ import {
   type OidcFeatureConfig,
 } from './registry.js';
 import type { GeneratedFile } from './generated-file.js';
-import { fileHashesOf } from './file-hashes.js';
-import { leftoverFiles, planUpdate, readRecordedHashes, type PlannedUpdate } from './update.js';
+import { fileHashesOf, sortedByPath } from './file-hashes.js';
+import { leftoversOf, planUpdate, readRecordedHashes, type PlannedUpdate } from './update.js';
 import { resolveCustomScopes } from './scopes.js';
 import { resolveDbKind, type DbKind } from './db.js';
 import { buildOpFlow } from './flow/build.js';
@@ -803,12 +803,15 @@ function buildManifestFile(
   flow: FlowSelection | undefined,
   fapi2: boolean,
   files: readonly GeneratedFile[],
+  leftovers: Readonly<Record<string, string>>,
 ): GeneratedFile {
   // No timestamp: the same inputs must keep producing byte-identical output.
   // steps / endpointOrder record what a --flow document rearranged (null when
   // the output follows the catalog), so `graph --format json` of the same
   // inputs plus these two fields reproduces the document. files is hashed
-  // from the files as they are written, after --fapi2 configured them.
+  // from the files as they are written, after --fapi2 configured them, and
+  // keeps the hashes of the leftovers, so a later run lists them until the
+  // user deletes them.
   const rearrangedSteps = flow !== undefined && Object.keys(flow.steps).length > 0 ? flow.steps : null;
   const catalogOrder = buildOpFlow({ features, scopes, ...(db === undefined ? {} : { db }) }).endpoints.map(
     (e) => e.id,
@@ -824,7 +827,7 @@ function buildManifestFile(
     db: db ?? null,
     steps: rearrangedSteps,
     endpointOrder,
-    files: fileHashesOf(files),
+    files: sortedByPath({ ...leftovers, ...fileHashesOf(files) }),
   };
   return { path: MANIFEST_FILENAME, content: `${JSON.stringify(manifest, null, 2)}\n` };
 }
@@ -858,7 +861,7 @@ function printOverwriteRefusal(outputDir: string, existingPaths: string[]): void
   console.error('Tip: commit the generated files before overwriting so you can diff your changes.');
 }
 
-function printDryRunPlan(outputDir: string, files: GeneratedFile[]): void {
+function printDryRunPlan(outputDir: string, files: GeneratedFile[], leftovers: readonly string[]): void {
   console.log(`Dry run: nothing was written. Planned output in ${outputDir}:`);
   for (const file of files) {
     if (isKeptUserFile(outputDir, file)) {
@@ -867,6 +870,27 @@ function printDryRunPlan(outputDir: string, files: GeneratedFile[]): void {
     }
     const label = existsSync(join(outputDir, file.path)) ? 'Would overwrite' : 'Would create';
     console.log(`  ${label}: ${file.path}`);
+  }
+  printPlannedLeftovers(leftovers);
+}
+
+function printPlannedLeftovers(leftovers: readonly string[]): void {
+  for (const path of leftovers) console.log(`  Would leave: ${path} (not part of the output any more; delete it yourself)`);
+}
+
+/**
+ * List the files of an earlier run that are not part of the output any more:
+ * the CLI does not delete them, and they may stop the project from compiling.
+ * apply.ts held applyOidc() before the file of the framework did, so the entry
+ * file of the project may still import it.
+ */
+function printLeftovers(leftovers: readonly string[], framework: string): void {
+  if (leftovers.length === 0) return;
+  console.log(`\n${leftovers.length} file(s) of an earlier run are not part of the output any more, by this version or by your options:`);
+  for (const path of leftovers) console.log(`  ${path}`);
+  console.log('Move the changes you made in them to the new files, then delete them: they may no longer compile.');
+  if (leftovers.includes(PREVIOUS_FRAMEWORK_FILE)) {
+    console.log(`applyOidc() is in ${framework}.ts now, no longer in ${PREVIOUS_FRAMEWORK_FILE}: import it from there in the file that starts your app.`);
   }
 }
 
@@ -903,7 +927,7 @@ function printUpdatePlan(outputDir: string, update: readonly PlannedUpdate[], le
     else if (action === 'keep-yours') console.log(`  Would keep: ${file.path} ${USER_OWNED_NOTE}`);
     else if (action === 'keep-changed') console.log(`  Would keep: ${file.path} ${CHANGED_NOTE}`);
   }
-  for (const path of leftovers) console.log(`  Would leave: ${path} (not part of the output any more; delete it yourself)`);
+  printPlannedLeftovers(leftovers);
   const upToDate = update.filter((entry) => entry.action === 'unchanged').length;
   console.log(`  ${upToDate} file(s) already up to date`);
 }
@@ -922,6 +946,7 @@ function writeUpdate(
   update: readonly PlannedUpdate[],
   leftovers: readonly string[],
   manifest: GeneratedFile,
+  framework: string,
 ): void {
   for (const { file, action } of update) {
     if (action === 'create' || action === 'overwrite') {
@@ -940,11 +965,7 @@ function writeUpdate(
     `\nDone! Updated ${outputDir}: ${count('create')} created, ${count('overwrite')} updated, ` +
       `${count('unchanged')} already up to date`,
   );
-  if (leftovers.length > 0) {
-    console.log(`\n${leftovers.length} file(s) of an earlier run are not part of the output any more, by this version or by your options:`);
-    for (const path of leftovers) console.log(`  ${path}`);
-    console.log('Move the changes you made in them to the new files, then delete them: they may no longer compile.');
-  }
+  printLeftovers(leftovers, framework);
   const changed = update.filter((entry) => entry.action === 'keep-changed');
   if (changed.length === 0) return;
   console.log(`\n${changed.length} file(s) you changed were not overwritten:`);
@@ -967,8 +988,16 @@ function printHonoJsxNotes(): void {
 
 type PatchEntryFileResult =
   | { status: 'patched' }
+  | { status: 'import-updated' }
   | { status: 'already-patched' }
   | { status: 'missing-placeholders'; missing: string[] };
+
+/** What `setup` prints before the path of the entry file. */
+const PATCH_MESSAGES = {
+  patched: 'Patched',
+  'import-updated': 'Updated the import of applyOidc()',
+  'already-patched': 'Already patched (no changes)',
+} as const;
 
 /**
  * A previous `setup` run consumed both placeholders, so re-running it must be
@@ -977,6 +1006,22 @@ type PatchEntryFileResult =
 function isAlreadyPatched(content: string): boolean {
   const hasApplyOidcImport = /import\s*\{[^}]*\bapplyOidc\b[^}]*\}\s*from/.test(content);
   return hasApplyOidcImport && content.includes(APPLY_OIDC_CALL);
+}
+
+/** The file of the output that held applyOidc() before the file of the framework did. */
+const PREVIOUS_FRAMEWORK_FILE = 'apply.ts';
+
+/**
+ * The entry file with its import of applyOidc() from apply.js, which an
+ * earlier version of the CLI wrote, turned to the file of the framework; the
+ * same content when it imports it from anywhere else.
+ */
+function withCurrentImport(content: string, importPath: string, framework: string): string {
+  return content.replace(
+    /(import\s*\{[^}]*\bapplyOidc\b[^}]*\}\s*from\s*)(['"])([^'"]*)\/apply(\.[jt]s)?\2/g,
+    (statement, head: string, quote: string, directory: string, extension = '') =>
+      directory === importPath ? `${head}${quote}${directory}/${framework}${extension}${quote}` : statement,
+  );
 }
 
 /**
@@ -998,6 +1043,11 @@ function patchEntryFile(entryFilePath: string, outputDir: string, framework: str
   const hasSetupPlaceholder = content.includes(SETUP_PLACEHOLDER);
 
   if (!hasImportPlaceholder || !hasSetupPlaceholder) {
+    const updated = withCurrentImport(content, importPath, framework);
+    if (!hasImportPlaceholder && !hasSetupPlaceholder && updated !== content) {
+      writeFileSync(entryFilePath, updated, 'utf-8');
+      return { status: 'import-updated' };
+    }
     if (isAlreadyPatched(content)) {
       return { status: 'already-patched' };
     }
@@ -1112,14 +1162,15 @@ export function run(args: string[]): void {
       ...(flow === undefined ? {} : { steps: flow.steps, endpointOrder: flow.endpointOrder }),
     });
     if (parsed.fapi2) configureFapi2(result.files, features);
-    const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow, parsed.fapi2, result.files);
-    const plannedFiles = [...result.files, manifestFile];
-    const recorded = parsed.update ? readRecordedHashes(join(outputDir, MANIFEST_FILENAME)) : {};
+    const recorded = readRecordedHashes(join(outputDir, MANIFEST_FILENAME));
     const update = parsed.update ? planUpdate(outputDir, result.files, recorded) : undefined;
-    const leftovers = leftoverFiles(outputDir, result.files, recorded);
+    const leftoverHashes = leftoversOf(outputDir, result.files, recorded);
+    const leftovers = Object.keys(leftoverHashes);
+    const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow, parsed.fapi2, result.files, leftoverHashes);
+    const plannedFiles = [...result.files, manifestFile];
 
     if (parsed.dryRun) {
-      if (update === undefined) printDryRunPlan(outputDir, plannedFiles);
+      if (update === undefined) printDryRunPlan(outputDir, plannedFiles, leftovers);
       else printUpdatePlan(outputDir, update, leftovers);
       return;
     }
@@ -1174,8 +1225,9 @@ export function run(args: string[]): void {
       const keptCount = plannedFiles.filter((file) => isKeptUserFile(outputDir, file)).length;
       writeGeneratedFiles(outputDir, plannedFiles);
       console.log(`\nDone! Generated ${plannedFiles.length - keptCount} files in ${outputDir}`);
+      printLeftovers(leftovers, result.framework);
     } else {
-      writeUpdate(outputDir, update, leftovers, manifestFile);
+      writeUpdate(outputDir, update, leftovers, manifestFile, result.framework);
     }
     if (result.framework !== 'nextjs') {
       printHonoJsxNotes();
@@ -1194,11 +1246,7 @@ export function run(args: string[]): void {
         process.exitCode = 1;
         return;
       }
-      console.log(
-        patchResult.status === 'already-patched'
-          ? `  Already patched (no changes): ${parsed.entryFile}`
-          : `  Patched: ${parsed.entryFile}`,
-      );
+      console.log(`  ${PATCH_MESSAGES[patchResult.status]}: ${parsed.entryFile}`);
       const setupSteps = [
         'Provide runtime config, signing keys, and client resolvers from env/DB/KV',
         db ? dbGuidance(db, `${outputDir}/db`).step : MEMORY_STORES_STEP,

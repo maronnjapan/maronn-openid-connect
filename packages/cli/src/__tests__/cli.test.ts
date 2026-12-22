@@ -466,6 +466,39 @@ describe('run', () => {
     vi.restoreAllMocks();
   });
 
+  // The CLI wrote `./oidc-provider/apply.js` into the entry file before each output had a file of its framework.
+  it.each([
+    ['the call setup wrote', 'applyOidc(app);'],
+    ['a call with options of the user', 'applyOidc(app, { signingKeyProvider });'],
+  ])('should turn the import of apply.js an earlier version wrote to the file of the framework, beside %s', (_name, call) => {
+    const outputDir = join(testDir, 'oidc-provider');
+    const entryFile = join(testDir, 'index.ts');
+    writeFileSync(entryFile, `import { applyOidc } from './oidc-provider/apply.js';\nconst app = create();\n${call}\n`);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    run(['setup', 'express', '-o', outputDir, '-e', entryFile]);
+
+    expect(readFileSync(entryFile, 'utf-8')).toBe(
+      `import { applyOidc } from './oidc-provider/express.js';\nconst app = create();\n${call}\n`,
+    );
+    expect(logSpy).toHaveBeenCalledWith(`  Updated the import of applyOidc(): ${entryFile}`);
+    expect(process.exitCode).toBe(undefined);
+    vi.restoreAllMocks();
+  });
+
+  it('should leave an import of applyOidc from an apply.js outside the output as it is', () => {
+    const entryFile = join(testDir, 'index.ts');
+    const entry = "import { applyOidc } from './mine/apply.js';\nconst app = create();\napplyOidc(app);\n";
+    writeFileSync(entryFile, entry);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    run(['setup', 'hono', '-o', join(testDir, 'oidc-provider'), '-e', entryFile]);
+
+    expect(readFileSync(entryFile, 'utf-8')).toBe(entry);
+    expect(logSpy).toHaveBeenCalledWith(`  Already patched (no changes): ${entryFile}`);
+    vi.restoreAllMocks();
+  });
+
   it('should error when framework is missing for setup', () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     run(['setup']);
@@ -719,11 +752,34 @@ describe('run', () => {
       const output = generateHono(dir, '--update', '--disable', 'introspection');
       const leftovers = filesOf(dir).filter((path) => path.startsWith('features/introspection/'));
       expect(leftovers).not.toEqual([]);
-      expect(output).toContain(
-        `${leftovers.length} file(s) of an earlier run are not part of the output any more, by this version or by your options:\n${leftovers.map((path) => `  ${path}`).join('\n')}\n`,
-      );
-      // The manifest records only what this version generates, so they are listed once.
+      const listed = `${leftovers.length} file(s) of an earlier run are not part of the output any more, by this version or by your options:\n${leftovers.map((path) => `  ${path}`).join('\n')}\n`;
+      expect(output).toContain(listed);
+      // They still stop the project from compiling, so they are listed until the user deletes them.
+      expect(generateHono(dir, '--update', '--disable', 'introspection')).toContain(listed);
+      expect(generateHono(dir, '--force', '--disable', 'introspection')).toContain(listed);
+      rmSync(join(dir, 'features', 'introspection'), { recursive: true });
       expect(generateHono(dir, '--update', '--disable', 'introspection')).not.toContain('not part of the output any more');
+    });
+
+    // The entry file of the project imports applyOidc() from the file that is gone.
+    it('should say where applyOidc() is now when apply.ts of an earlier version is left', () => {
+      const manifest = JSON.parse(read(dir, MANIFEST));
+      writeFileSync(join(dir, 'apply.ts'), '');
+      manifest.files['apply.ts'] = '0';
+      writeFileSync(join(dir, MANIFEST), JSON.stringify(manifest));
+
+      expect(generateHono(dir, '--update')).toContain(
+        'applyOidc() is in hono.ts now, no longer in apply.ts: import it from there in the file that starts your app.',
+      );
+    });
+
+    it('should bring back the unchanged files of a feature that is enabled again', () => {
+      const path = 'features/introspection/feature.ts';
+      const before = read(dir, path);
+      generateHono(dir, '--update', '--disable', 'introspection');
+      const output = generateHono(dir, '--update');
+      expect(listedAsChanged(output)).toEqual([]);
+      expect(read(dir, path)).toBe(before);
     });
 
     it('should not list a file it no longer generates that the user has deleted', () => {
@@ -744,10 +800,10 @@ describe('run', () => {
       expect(output.match(/Would leave: \S+/g)).toEqual(['Would leave: old.ts']);
     });
 
-    it('should print the files --update would leave in place with --dry-run', () => {
-      expect(generateHono(dir, '--update', '--dry-run', '--disable', 'introspection')).toContain(
-        'Would leave: features/introspection/feature.ts (not part of the output any more; delete it yourself)',
-      );
+    it('should print the files a generation would leave in place with --dry-run', () => {
+      const planned = 'Would leave: features/introspection/feature.ts (not part of the output any more; delete it yourself)';
+      expect(generateHono(dir, '--update', '--dry-run', '--disable', 'introspection')).toContain(planned);
+      expect(generateHono(dir, '--force', '--dry-run', '--disable', 'introspection')).toContain(planned);
     });
 
     it('should refuse --update with --force and write nothing', () => {

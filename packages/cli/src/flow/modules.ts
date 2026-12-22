@@ -14,7 +14,7 @@ import { providerCatalog } from './build.js';
 import type { OpFlow } from './types.js';
 
 /** The files an endpoint directory can hold its blocks or handlers in, the first one there is. */
-const ENDPOINT_MODULES = ['pipeline.ts', 'page.tsx', 'page.ts'];
+const ENDPOINT_MODULES = ['pipeline.ts', 'page.tsx', 'page.ts', 'pages.tsx', 'pages.ts'];
 
 /**
  * Return a copy of the flow whose endpoints and steps name the generated

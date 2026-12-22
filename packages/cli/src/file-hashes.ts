@@ -23,10 +23,11 @@ export function fileHashOf(content: string | Uint8Array): string {
  * left out: the CLI never overwrites it, so there is nothing to compare it to.
  */
 export function fileHashesOf(files: readonly GeneratedFile[]): Record<string, string> {
-  const hashes: Record<string, string> = {};
-  const owned = files.filter((file) => file.userOwned !== true);
-  for (const file of [...owned].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
-    hashes[file.path] = fileHashOf(file.content);
-  }
-  return hashes;
+  const written = files.filter((file) => file.userOwned !== true);
+  return sortedByPath(Object.fromEntries(written.map((file) => [file.path, fileHashOf(file.content)])));
+}
+
+/** Hashes keyed by path, in the order of their paths. */
+export function sortedByPath(hashes: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(hashes).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }

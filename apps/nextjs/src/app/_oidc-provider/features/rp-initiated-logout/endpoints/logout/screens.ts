@@ -1,7 +1,7 @@
 /**
  * The RP-Initiated Logout screens (RP-Initiated Logout 1.0 §2).
  *
- * The handlers of page.ts hold no logic: the steps of steps/ report what
+ * The handlers of pages.ts hold no logic: the steps of steps/ report what
  * happened as an outcome, and respond() below turns each outcome into HTTP,
  * with the cookies the outcome carries. Restyle the UI here. The
  * confirmation form must keep posting csrf_token to /logout/approve: it is

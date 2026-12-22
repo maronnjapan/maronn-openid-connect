@@ -30,7 +30,7 @@ import type { ProviderDependencies } from '../handler';
  * feature). A request of a response type a feature answers in place of
  * the code alone (the Implicit Flow, the Hybrid Flow) ends in that feature's
  * block instead of the code. None of them builds a Response — each returns an outcome,
- * and page.tsx turns that outcome into a screen or a redirect.
+ * and the routing layer turns that outcome into a screen or a redirect.
  * prepareConsent() (GET) and submitConsent() (POST) run them in the order the
  * screen needs, so the UI can be changed without touching this file.
  */
@@ -38,7 +38,7 @@ import type { ProviderDependencies } from '../handler';
 /**
  * トランザクションを読み込み、同意画面の内容を返す。
  *
- * 同意画面を返すページ（page.tsx）が呼ぶ。
+ * 同意画面を返すハンドラーが呼ぶ。
  * トランザクションは、ブラウザの Cookie が指すものを読み込む。
  * 同意画面の内容は、`csrf_token`、クライアント ID、エンドユーザーに許可を求めるスコープである。
  * トランザクションを読み込めないときは、代わりに表示するエラー（`kind: 'error'`）を返す。
@@ -58,7 +58,7 @@ export async function prepareConsent(
 /**
  * 同意の決定を処理し、認可レスポンスかエラーを返す。
  *
- * 同意フォームの送信を受けるハンドラー（page.tsx）が呼ぶ。
+ * 同意フォームの送信を受けるハンドラーが呼ぶ。
  * 承認なら、認可コード（インプリシットフローとハイブリッドフローでは ID トークンやアクセストークン）を発行して同意を記録し、認可レスポンス（`kind: 'authorization_response'`）を返す。
  * 拒否なら、`access_denied` の認可レスポンスを返す。
  * フォームが別オリジンから送られたとき、トランザクションが見つからないとき、`csrf_token` が一致しないときは、エラー（`kind: 'error'`）を返す。

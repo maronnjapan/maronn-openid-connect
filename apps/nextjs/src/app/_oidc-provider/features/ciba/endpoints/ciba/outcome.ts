@@ -15,8 +15,8 @@
  * The three steps of steps/ are the three steps of that UI. Each takes the
  * dependencies and the values of the request (the mappers of ../../request.ts
  * take them out), and none of them builds a Response: each returns an outcome
- * (which screen comes next, with which cookies), and page.tsx — which owns the
- * GET and POST routes — turns it into HTTP.
+ * (which screen comes next, with which cookies), and the routing layer — the
+ * handlers of the GET and POST routes — turns it into HTTP.
  *
  * ## Why the login form demands a binding cookie
  *
@@ -54,7 +54,7 @@ export interface CibaPendingRequest {
   csrfToken: string;
 }
 
-/** What a step of the UI decided; page.tsx turns it into the next screen. */
+/** What a step of the UI decided; the routing layer turns it into the next screen. */
 export type CibaOutcome =
   /** A binding or CSRF failure the OP shows on its own error page. */
   | { kind: 'error'; error: string; statusCode: number }

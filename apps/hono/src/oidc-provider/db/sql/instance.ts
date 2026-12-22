@@ -14,7 +14,7 @@
  * (clients.ts) or with INSERT statements.
  *
  * The generated app calls createDatabase() for every request with that
- * request (ProviderRequest, ../../edge.ts): the Web-standard Request, and in
+ * request (ProviderRequest of edge.ts): the Web-standard Request, and in
  * the Hono output what the runtime hands to the app, so on Cloudflare Workers
  * a binding such as D1 (env.DB) can be read from it. The Express and Fastify
  * output passes no env: read settings from process.env there. Keep a

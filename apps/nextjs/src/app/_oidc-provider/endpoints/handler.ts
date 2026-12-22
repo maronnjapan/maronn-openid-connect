@@ -12,7 +12,7 @@
  *   3. The file of the framework writes that Response to the framework.
  *
  * An endpoint exports its ProviderRoute (tokenRoute of token/pipeline.ts,
- * loginRoute of login/page.tsx). Its handlers take the values of the request
+ * authorizeRoute of the screen routing layer of authorize/). Its handlers take the values of the request
  * out with a mapper (request.ts), run the steps with them, and turn what the
  * steps return into a Response. Neither this file nor any endpoint imports a
  * framework, so the same endpoints run on every one of them.

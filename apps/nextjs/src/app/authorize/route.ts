@@ -1,4 +1,4 @@
-import { authorizeRoute } from '../_oidc-provider/endpoints/authorize/page';
+import { authorizeRoute } from '../_oidc-provider/endpoints/authorize/pages';
 import { routeHandlers } from '../_oidc-provider/nextjs';
 
 export const dynamic = 'force-dynamic';

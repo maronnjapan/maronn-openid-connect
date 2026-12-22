@@ -29,6 +29,10 @@
  * and approveLogout(), decide which of those applies and report it as an
  * outcome (one box each of `maronn-oidc graph --detail steps --endpoint
  * logout`), and respond() (screens.ts) turns the outcome into HTTP.
+ *
+ * The file is named pages.ts, not page.ts: the editor plugin of Next.js
+ * takes every page.* below app/ for a page of the App Router, and reports the
+ * exports of this one as errors.
  */
 import type { EndpointInput, ProviderRoute } from '../../../../endpoints/handler';
 import { endSessionFormRequestOf, endSessionQueryRequestOf, logoutApprovalOf } from '../../request';

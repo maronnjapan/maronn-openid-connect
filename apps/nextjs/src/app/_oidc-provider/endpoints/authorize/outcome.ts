@@ -13,7 +13,7 @@ import {
   type AuthorizationResponseMode,
 } from './response-mode';
 
-/** What the authorization endpoint decided; page.ts turns it into HTTP. */
+/** What the authorization endpoint decided; the routing layer turns it into HTTP. */
 export type AuthorizationOutcome =
   /** Malformed transport: OAuth error JSON (400), no transaction exists yet. */
   | { kind: 'bad_request'; error: string; errorDescription: string }

@@ -26,8 +26,8 @@
  * to the outcome.
  *
  * Neither step of steps/ builds a Response: each returns an outcome (which
- * screen or redirect comes next, with which cookies), and page.tsx — which
- * owns the GET and POST routes — turns it into HTTP.
+ * screen or redirect comes next, with which cookies), and the routing
+ * layer — the handlers of the GET and POST routes — turns it into HTTP.
  *
  * ## Why the confirmation approve step demands a cookie + token pair
  *
@@ -46,7 +46,7 @@
  * the csrf_token itself.
  */
 
-/** What a logout step decided; page.tsx turns it into HTTP. */
+/** What a logout step decided; the routing layer turns it into HTTP. */
 export type LogoutOutcome =
   /** Forged, replayed or expired confirmation: nothing was deleted (400). */
   | { kind: 'invalid_confirmation' }

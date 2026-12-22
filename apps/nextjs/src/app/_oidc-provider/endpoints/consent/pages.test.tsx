@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { providerDependencies, requestTo } from '../../../../test-support/context';
 import { storeTransaction } from '../../../../test-support/fixtures';
 import { edge } from '../../provider';
-import { consentPage } from './page';
+import { consentPage } from './pages';
 
 /** The page of a transaction this browser is in, for a query. */
 async function rendered(query: string): Promise<ReactNode | undefined> {

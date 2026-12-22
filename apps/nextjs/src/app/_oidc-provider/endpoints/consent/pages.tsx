@@ -8,6 +8,10 @@
  * and build the authorization response for the client (OIDC Core 1.0
  * §3.1.2.5 / §3.1.2.6), and report what happened as an outcome; this file
  * turns the outcome into the form or an answer. Restyle the form here.
+ *
+ * The file is named pages.tsx, not page.tsx: the editor plugin of Next.js
+ * takes every page.* below app/ for a page of the App Router, and reports the
+ * exports of this one as errors.
  */
 import type { ReactNode } from 'react';
 import { ClientSummary, clientDisplayName } from '../../client-summary';

@@ -7,7 +7,7 @@ import type { AuthTransaction } from '../../core';
 import type { ProviderConfig } from '../../config';
 import type { PageInput } from '../../pages/react-page';
 import { edge } from '../../provider';
-import { loginPage } from './page';
+import { loginPage } from './pages';
 
 /** The page of a transaction this browser is in, for a query. */
 async function rendered(

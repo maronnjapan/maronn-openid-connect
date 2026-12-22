@@ -11,6 +11,10 @@
  * of ../../request.ts) and turns their answer into HTTP. Neither answer may be
  * stored (Cache-Control: no-store), and the page sets no header that keeps
  * another site from framing it (X-Frame-Options, CSP frame-ancestors).
+ *
+ * The file is named pages.ts, not page.ts: the editor plugin of Next.js
+ * takes every page.* below app/ for a page of the App Router, and reports the
+ * exports of this one as errors.
  */
 import type { EndpointInput, ProviderRoute } from '../../../../endpoints/handler';
 import { originCheckInputOf } from '../../request';

@@ -44,6 +44,10 @@
  *      The steps of an endpoint and their order are therefore the same too
  *   5. every endpoint of the Hono tree is served by the Next.js tree: a
  *      route.ts or a page.tsx sits at its path (`endpoint-missing`)
+ *   6. no file under `_oidc-provider/` has the name of a file Next.js reads
+ *      itself (`page.*`, `layout.*`, `route.*`): the editor plugin of Next.js
+ *      takes it for an entry of the App Router and reports its exports as
+ *      errors (`app-router-name`)
  *
  * core is a layer of its own, which none of these rules reads: one copy of it
  * sits in the Hono tree (`core/`) and the Next.js tree re-exports it from
@@ -89,7 +93,7 @@ const HANDLER_BASENAMES = new Set(['pipeline.ts', 'endpoint.ts']);
 const HANDLER_FILES = new Set(['endpoints/handler.ts', 'endpoints/serve.ts', 'cors.ts']);
 
 /** The base names of the screens: what builds the Response of a page, or its React elements. */
-const SCREEN_BASENAMES = new Set(['page.ts', 'screens.ts']);
+const SCREEN_BASENAMES = new Set(['page.ts', 'pages.ts', 'screens.ts']);
 
 /** The files that are the edge by their path. */
 const EDGE_FILES = new Set([
@@ -396,6 +400,10 @@ export function lintTrees(hono, nextjs) {
     const inner = path.slice(NEXTJS_PROVIDER.length + 1);
     if (hono.has(inner)) continue;
     violations.push({ path: `${NEXTJS_ROOT}/${path}`, line: 1, rule: 'shared-file-unpaired', message: `has no file at ${HONO_ROOT}/${inner}: a file that does not depend on the framework lives in both trees, and what only Next.js needs belongs to ${FRAMEWORK_FILES.nextjs}, to the files outside ${NEXTJS_PROVIDER}/ or to the screens` });
+  }
+  for (const path of nextjs.keys()) {
+    if (!path.startsWith(`${NEXTJS_PROVIDER}/`) || !/^(page|layout|route)\.[^.]+$/.test(posix.basename(path))) continue;
+    violations.push({ path: `${NEXTJS_ROOT}/${path}`, line: 1, rule: 'app-router-name', message: `has the name of a file of the App Router, but is none: name it otherwise (pages.tsx, for the screens of an endpoint), or the editor plugin of Next.js reports its exports as errors` });
   }
   const served = new Set(
     [...nextjs.keys()]

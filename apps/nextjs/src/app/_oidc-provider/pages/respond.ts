@@ -1,6 +1,6 @@
 /**
- * Response helpers shared by the screens (the page.tsx of the endpoints and
- * features).
+ * Response helpers shared by the screens (the pages.tsx and pages.ts of the
+ * endpoints and features).
  *
  * The steps of a screen describe what to do (which screen to show, where to
  * send the browser, which cookies to set) as an outcome and never build a

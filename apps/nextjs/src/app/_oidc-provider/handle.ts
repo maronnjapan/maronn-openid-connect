@@ -4,10 +4,14 @@
  * (handlePage()). Both run with the dependencies of provider.ts, and take the
  * request as the standard Request, so they are the same on every framework.
  */
+import { createProviderConfig } from './config';
 import type { EndpointInput, ProviderRoute } from './endpoints/handler';
 import { serveRoute } from './endpoints/serve';
 import { renderPage, type PageAnswer, type PageInput, type ProviderPage } from './pages/react-page';
-import { corsOrigins, dependencies, edge } from './provider';
+import { corsOrigins, dependencies, edge, options } from './provider';
+
+/** The issuer of the provider: the origin of the URL of every request the file of the framework builds itself. */
+export const { issuer } = createProviderConfig(options.config);
 
 /**
  * ルートのパスに届いたリクエストに応答する。

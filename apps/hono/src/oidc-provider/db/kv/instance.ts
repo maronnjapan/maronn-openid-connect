@@ -14,7 +14,7 @@
  * registerClient() (clients.ts) and registerUser() (users.ts).
  *
  * The generated app calls createDatabase() for every request with that
- * request (ProviderRequest, ../../edge.ts): the Web-standard Request, and in
+ * request (ProviderRequest of edge.ts): the Web-standard Request, and in
  * the Hono output what the runtime hands to the app, so on Cloudflare Workers
  * the URL and token of a store can be read from its bindings (env). The
  * Express and Fastify output passes no env: read them from process.env there.

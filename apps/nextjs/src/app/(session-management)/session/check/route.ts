@@ -1,4 +1,4 @@
-import { checkSessionRoute } from '../../../_oidc-provider/features/session-management/endpoints/check-session/page';
+import { checkSessionRoute } from '../../../_oidc-provider/features/session-management/endpoints/check-session/pages';
 import { routeHandlers } from '../../../_oidc-provider/nextjs';
 
 export const dynamic = 'force-dynamic';

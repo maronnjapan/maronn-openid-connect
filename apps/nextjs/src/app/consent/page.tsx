@@ -1,4 +1,4 @@
-import { consentPage } from '../_oidc-provider/endpoints/consent/page';
+import { consentPage } from '../_oidc-provider/endpoints/consent/pages';
 import { pageComponent } from '../_oidc-provider/nextjs';
 
 // The page renders the transaction named by this browser's transaction cookie,

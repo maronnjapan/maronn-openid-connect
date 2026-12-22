@@ -1,4 +1,4 @@
-import { loginPage } from '../_oidc-provider/endpoints/login/page';
+import { loginPage } from '../_oidc-provider/endpoints/login/pages';
 import { pageComponent } from '../_oidc-provider/nextjs';
 
 // The page renders the transaction named by this browser's transaction cookie,

@@ -33,9 +33,8 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import Script from 'next/script';
 import type { ProviderRoute } from './endpoints/handler';
-import { handlePage, handleRequest } from './handle';
+import { handlePage, handleRequest, issuer } from './handle';
 import type { ProviderPage } from './pages/react-page';
-import { issuer } from './provider';
 
 /** A Route Handler of Next.js. */
 export type RouteHandler = (request: Request) => Promise<Response>;

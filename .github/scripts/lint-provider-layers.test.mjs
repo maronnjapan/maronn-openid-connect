@@ -56,6 +56,7 @@ describe('the layer of a file', () => {
       'pages/error-redirect.ts',
       'endpoints/authorize/page.ts',
       'endpoints/login/page.tsx',
+      'endpoints/authorize/pages.ts',
       'endpoints/login/login-method-view.ts',
       'features/ciba/views.tsx',
       'features/ciba/endpoints/ciba/screens.ts',
@@ -358,7 +359,7 @@ describe('the two trees', () => {
   });
 
   it('reports a pipeline and the call of a route that differ between the trees, but not a screen', () => {
-    const files = ['endpoints/token/pipeline.ts', 'endpoints/serve.ts', 'endpoints/login/page.tsx'];
+    const files = ['endpoints/token/pipeline.ts', 'endpoints/serve.ts', 'endpoints/login/pages.tsx'];
     const hono = new Map(files.map((path) => [path, step]));
     const nextjs = new Map(files.map((path) => [`_oidc-provider/${path}`, step.replace('parse()', 'parse(1)')]));
     assert.deepEqual(
@@ -412,6 +413,23 @@ describe('the two trees', () => {
       [
         { path: `${HONO}/endpoints/jwks/endpoint.ts`, rule: 'endpoint-missing' },
         { path: `${HONO}/features/ciba/endpoints/ciba/endpoint.ts`, rule: 'endpoint-missing' },
+      ],
+    );
+  });
+
+  it('reports a file under _oidc-provider/ with the name of a file of the App Router', () => {
+    const nextjs = new Map([
+      ['_oidc-provider/endpoints/login/page.tsx', ''],
+      ['_oidc-provider/pages/layout.tsx', ''],
+      ['_oidc-provider/endpoints/consent/pages.tsx', ''],
+      ['_oidc-provider/pages/react-page.tsx', ''],
+      ['login/page.tsx', ''],
+    ]);
+    assert.deepEqual(
+      lintTrees(new Map(), nextjs).map(({ path, rule }) => ({ path, rule })),
+      [
+        { path: `${NEXTJS}/_oidc-provider/endpoints/login/page.tsx`, rule: 'app-router-name' },
+        { path: `${NEXTJS}/_oidc-provider/pages/layout.tsx`, rule: 'app-router-name' },
       ],
     );
   });

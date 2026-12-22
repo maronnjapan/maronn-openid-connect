@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileHashOf } from './file-hashes.js';
 import type { GeneratedFile } from './generated-file.js';
 
@@ -70,7 +70,9 @@ export function planUpdate(
  * renamed or moved, or a file of a feature that is now disabled. Sorted.
  *
  * --update never deletes a file, but an old file left beside the new ones can
- * fail to compile, so it lists them.
+ * fail to compile, so it lists them for the user to delete. The manifest is a
+ * file anyone who edits the project can change, so a recorded path that leaves
+ * the output directory is not listed.
  */
 export function leftoverFiles(
   outputDir: string,
@@ -79,6 +81,12 @@ export function leftoverFiles(
 ): string[] {
   const generated = new Set(files.map((file) => file.path));
   return Object.keys(recorded)
-    .filter((path) => !generated.has(path) && existsSync(join(outputDir, path)))
+    .filter((path) => !generated.has(path) && isInside(outputDir, path) && existsSync(join(outputDir, path)))
     .sort();
+}
+
+/** Whether a path, taken from a directory, stays below that directory. */
+function isInside(directory: string, path: string): boolean {
+  const [first] = relative(directory, join(directory, path)).split(sep);
+  return first !== '' && first !== '..';
 }

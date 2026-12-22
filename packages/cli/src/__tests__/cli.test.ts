@@ -731,6 +731,19 @@ describe('run', () => {
       expect(generateHono(dir, '--update', '--disable', 'introspection')).not.toContain('not part of the output any more');
     });
 
+    // The manifest is in the project, so a change someone else made to it must not name a file of the machine to delete.
+    it('should not list a recorded path outside the output directory', () => {
+      writeFileSync(join(testDir, 'outside.txt'), 'mine');
+      const manifest = JSON.parse(read(dir, MANIFEST));
+      writeFileSync(join(dir, 'old.ts'), '');
+      for (const path of ['../outside.txt', '..', '.', 'old.ts']) manifest.files[path] = '0';
+      writeFileSync(join(dir, MANIFEST), JSON.stringify(manifest));
+
+      const output = generateHono(dir, '--update', '--dry-run');
+
+      expect(output.match(/Would leave: \S+/g)).toEqual(['Would leave: old.ts']);
+    });
+
     it('should print the files --update would leave in place with --dry-run', () => {
       expect(generateHono(dir, '--update', '--dry-run', '--disable', 'introspection')).toContain(
         'Would leave: features/introspection/feature.ts (not part of the output any more; delete it yourself)',

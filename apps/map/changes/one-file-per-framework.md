@@ -134,3 +134,96 @@ Cookie とクエリは、ほかのエンドポイントと同じ `ProviderReques
 ## redirectToErrorPage <!-- nextjs:app/_oidc-provider/pages/error-redirect.ts#redirectToErrorPage -->
 
 CORS とレスポンスの関数を書いていた `http.ts` を無くしたので、エラー画面のパスを作る `errorPagePath()` と同じファイルに移した。
+
+## resolvePromptNoneSession <!-- core:auth-transaction.ts#resolvePromptNoneSession -->
+
+型引数の既定だった `Request` を外した。
+OP がリゾルバに渡すのは `SessionRequestInput` で、`Request` を渡すところはもう無い。
+呼び出し側は、リゾルバと入力の型から型引数が決まるので、書き方は変わらない。
+
+## formFieldOf、formOf <!-- hono:oidc-provider/http.ts#formFieldOf hono:oidc-provider/http.ts#formOf nextjs:app/_oidc-provider/http.ts#formFieldOf nextjs:app/_oidc-provider/http.ts#formOf -->
+
+画面のフォームを読む関数である。
+`Request.formData()` の代わりに、ボディの文字列を `URLSearchParams` で読む。
+読むのは `application/x-www-form-urlencoded` だけで、`multipart/form-data` はフィールドの無いフォームとして扱う。生成した画面は、この形式でしか送らない。
+
+## userInfoRequestOf <!-- hono:oidc-provider/endpoints/userinfo/request.ts#userInfoRequestOf nextjs:app/_oidc-provider/endpoints/userinfo/request.ts#userInfoRequestOf -->
+
+値を `Request` ではなく `ProviderRequest` から取り出す。
+ボディは POST のときだけ読む。GET のボディは使わない値で、`Content-Length` だけを付けてボディを送らない GET が届くと、Express ではボディを待ち続けるからである。
+
+## rawAuthorizationRequestOf、sessionRequestInputOf、tokenRequestOf、backchannelAuthenticationRequestOf、cibaDecisionSubmissionOf、cibaDeviceRequestOf、cibaLoginSubmissionOf、deviceAuthorizationRequestOf、deviceDecisionSubmissionOf、deviceLoginSubmissionOf、deviceUserCodeSubmissionOf、dpopProofOf、registrationRequestBodyOf、registrationRequestHeadersOf、introspectionRequestOf、introspectionAcceptOf、mtlsRequestOf、pushedAuthorizationRequestOf、revocationRequestOf、endSessionFormRequestOf、endSessionQueryRequestOf、logoutApprovalOf、originCheckInputOf、consentRequestOf、consentSubmissionOf、loginRequestOf、loginSubmissionOf、googleLoginCallbackOf <!-- hono:oidc-provider/endpoints/authorize/request.ts#rawAuthorizationRequestOf hono:oidc-provider/endpoints/authorize/request.ts#sessionRequestInputOf hono:oidc-provider/endpoints/token/request.ts#tokenRequestOf hono:oidc-provider/features/ciba/request.ts#backchannelAuthenticationRequestOf hono:oidc-provider/features/ciba/request.ts#cibaDecisionSubmissionOf hono:oidc-provider/features/ciba/request.ts#cibaDeviceRequestOf hono:oidc-provider/features/ciba/request.ts#cibaLoginSubmissionOf hono:oidc-provider/features/device-authorization-grant/request.ts#deviceAuthorizationRequestOf hono:oidc-provider/features/device-authorization-grant/request.ts#deviceDecisionSubmissionOf hono:oidc-provider/features/device-authorization-grant/request.ts#deviceLoginSubmissionOf hono:oidc-provider/features/device-authorization-grant/request.ts#deviceUserCodeSubmissionOf hono:oidc-provider/features/dpop/request.ts#dpopProofOf hono:oidc-provider/features/dynamic-client-registration/request.ts#registrationRequestBodyOf hono:oidc-provider/features/dynamic-client-registration/request.ts#registrationRequestHeadersOf hono:oidc-provider/features/introspection/request.ts#introspectionRequestOf hono:oidc-provider/features/jwt-introspection-response/request.ts#introspectionAcceptOf hono:oidc-provider/features/mtls/request.ts#mtlsRequestOf hono:oidc-provider/features/par/request.ts#pushedAuthorizationRequestOf hono:oidc-provider/features/revocation/request.ts#revocationRequestOf hono:oidc-provider/features/rp-initiated-logout/request.ts#endSessionFormRequestOf hono:oidc-provider/features/rp-initiated-logout/request.ts#endSessionQueryRequestOf hono:oidc-provider/features/rp-initiated-logout/request.ts#logoutApprovalOf hono:oidc-provider/features/session-management/request.ts#originCheckInputOf nextjs:app/_oidc-provider/features/dpop/request.ts#dpopProofOf nextjs:app/_oidc-provider/features/mtls/request.ts#mtlsRequestOf nextjs:app/_oidc-provider/features/session-management/request.ts#originCheckInputOf hono:oidc-provider/endpoints/consent/request.ts#consentRequestOf hono:oidc-provider/endpoints/consent/request.ts#consentSubmissionOf hono:oidc-provider/endpoints/login/request.ts#loginRequestOf hono:oidc-provider/endpoints/login/request.ts#loginSubmissionOf hono:oidc-provider/features/google-login/request.ts#googleLoginCallbackOf nextjs:app/_oidc-provider/endpoints/consent/request.ts#consentRequestOf nextjs:app/_oidc-provider/endpoints/consent/request.ts#consentSubmissionOf nextjs:app/_oidc-provider/endpoints/login/request.ts#loginRequestOf nextjs:app/_oidc-provider/endpoints/login/request.ts#loginSubmissionOf nextjs:app/_oidc-provider/features/google-login/request.ts#googleLoginCallbackOf -->
+
+値を `Request` ではなく `ProviderRequest` から取り出す。
+ヘッダーは小文字の名前で、クエリは `new URLSearchParams(request.query)` で、ボディは `readBody()` で読む。
+取り出す値と、無い値を `null` にすることは変えていない。
+
+## backchannelAuthenticationRequestOf、cibaDecisionSubmissionOf、cibaDeviceRequestOf、cibaLoginSubmissionOf、deviceAuthorizationRequestOf、deviceDecisionSubmissionOf、deviceLoginSubmissionOf、deviceUserCodeSubmissionOf、endSessionFormRequestOf、endSessionQueryRequestOf、logoutApprovalOf <!-- nextjs:app/_oidc-provider/features/ciba/request.ts#backchannelAuthenticationRequestOf nextjs:app/_oidc-provider/features/ciba/request.ts#cibaDecisionSubmissionOf nextjs:app/_oidc-provider/features/ciba/request.ts#cibaDeviceRequestOf nextjs:app/_oidc-provider/features/ciba/request.ts#cibaLoginSubmissionOf nextjs:app/_oidc-provider/features/device-authorization-grant/request.ts#deviceAuthorizationRequestOf nextjs:app/_oidc-provider/features/device-authorization-grant/request.ts#deviceDecisionSubmissionOf nextjs:app/_oidc-provider/features/device-authorization-grant/request.ts#deviceLoginSubmissionOf nextjs:app/_oidc-provider/features/device-authorization-grant/request.ts#deviceUserCodeSubmissionOf nextjs:app/_oidc-provider/features/rp-initiated-logout/request.ts#endSessionFormRequestOf nextjs:app/_oidc-provider/features/rp-initiated-logout/request.ts#endSessionQueryRequestOf nextjs:app/_oidc-provider/features/rp-initiated-logout/request.ts#logoutApprovalOf -->
+
+値を `Request` ではなく `ProviderRequest` から取り出す。
+フォームは `formOf()` と `formFieldOf()` で読む。
+
+テストを変えない理由: 取り出す値は変えていない。Hono のツリーの同じ内容のファイルを、このツリーに無い `request.test.ts` が確かめていて、そのテストは `ProviderRequest` を渡す形に変えた。画面からの送信は、既存の E2E が同じ期待で確かめている。
+
+## rawAuthorizationRequestOf、sessionRequestInputOf、tokenRequestOf、registrationRequestBodyOf、registrationRequestHeadersOf、introspectionRequestOf、introspectionAcceptOf、pushedAuthorizationRequestOf、revocationRequestOf <!-- nextjs:app/_oidc-provider/endpoints/authorize/request.ts#rawAuthorizationRequestOf nextjs:app/_oidc-provider/endpoints/authorize/request.ts#sessionRequestInputOf nextjs:app/_oidc-provider/endpoints/token/request.ts#tokenRequestOf nextjs:app/_oidc-provider/features/dynamic-client-registration/request.ts#registrationRequestBodyOf nextjs:app/_oidc-provider/features/dynamic-client-registration/request.ts#registrationRequestHeadersOf nextjs:app/_oidc-provider/features/introspection/request.ts#introspectionRequestOf nextjs:app/_oidc-provider/features/jwt-introspection-response/request.ts#introspectionAcceptOf nextjs:app/_oidc-provider/features/par/request.ts#pushedAuthorizationRequestOf nextjs:app/_oidc-provider/features/revocation/request.ts#revocationRequestOf -->
+
+値を `Request` ではなく `ProviderRequest` から取り出す。
+
+テストを変えない理由: 取り出す値は変えていない。Hono のツリーの同じ内容のファイルを、`ProviderRequest` を渡す形に変えた `request.test.ts` が確かめている。`route.ts` を呼ぶこのツリーの既存のテストも、同じ期待で通る。
+
+## processAuthorizationRequest、token、userinfo、requestBackchannelAuthentication、authorizeDevice、register、introspect、pushAuthorizationRequest、revoke <!-- hono:oidc-provider/endpoints/authorize/pipeline.ts#processAuthorizationRequest hono:oidc-provider/endpoints/token/pipeline.ts#token hono:oidc-provider/endpoints/userinfo/pipeline.ts#userinfo hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/pipeline.ts#requestBackchannelAuthentication hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/pipeline.ts#authorizeDevice hono:oidc-provider/features/dynamic-client-registration/endpoints/register/pipeline.ts#register hono:oidc-provider/features/introspection/endpoints/introspection/pipeline.ts#introspect hono:oidc-provider/features/par/endpoints/par/pipeline.ts#pushAuthorizationRequest hono:oidc-provider/features/revocation/endpoints/revocation/pipeline.ts#revoke nextjs:app/_oidc-provider/endpoints/userinfo/pipeline.ts#userinfo -->
+
+ステップを呼ぶブロックが受け取る `request` を、`Request` から `ProviderRequest` に変えた。
+ステップの並びと、ステップに渡す値は変えていない。
+
+## token、requestBackchannelAuthentication、authorizeDevice、register、introspect、pushAuthorizationRequest、revoke <!-- nextjs:app/_oidc-provider/endpoints/token/pipeline.ts#token nextjs:app/_oidc-provider/features/ciba/endpoints/backchannel-authentication/pipeline.ts#requestBackchannelAuthentication nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device-authorization/pipeline.ts#authorizeDevice nextjs:app/_oidc-provider/features/dynamic-client-registration/endpoints/register/pipeline.ts#register nextjs:app/_oidc-provider/features/introspection/endpoints/introspection/pipeline.ts#introspect nextjs:app/_oidc-provider/features/par/endpoints/par/pipeline.ts#pushAuthorizationRequest nextjs:app/_oidc-provider/features/revocation/endpoints/revocation/pipeline.ts#revoke -->
+
+ステップを呼ぶブロックを、`route.ts` から `_oidc-provider/` の `pipeline.ts` に移した。
+受け取る `request` は、`Request` から `ProviderRequest` に変えた。
+
+テストを変えない理由: ステップの並びと、返すレスポンスは変えていない。`route.ts` を呼ぶ既存のテストと E2E が、同じ期待で確かめている。
+
+## completedScreen、loginScreen、pendingRequestsScreen、respond、approvalScreen、invalidUserCodeScreen、verificationScreen、confirmationScreen、logoutNotificationScreen <!-- nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/screens.ts#completedScreen nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/screens.ts#loginScreen nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/screens.ts#pendingRequestsScreen nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/screens.ts#respond nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/screens.ts#approvalScreen nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/screens.ts#completedScreen nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/screens.ts#invalidUserCodeScreen nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/screens.ts#loginScreen nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/screens.ts#respond nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/screens.ts#verificationScreen nextjs:app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/screens.ts#completedScreen nextjs:app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/screens.ts#confirmationScreen nextjs:app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/screens.ts#logoutNotificationScreen nextjs:app/_oidc-provider/features/rp-initiated-logout/endpoints/logout/screens.ts#respond -->
+
+画面の関数を、`route.ts` の隣から `_oidc-provider/` に移した。
+`Response` の代わりに `ProviderResponse` を返す。
+
+テストを変えない理由: 画面の HTML、ステータスコード、Cookie は変えていない。CIBA、デバイス、ログアウトの既存の E2E が、画面を操作して同じ期待で確かめている。
+
+## redirectWithCookies、withCookies <!-- hono:oidc-provider/pages/respond.ts#redirectWithCookies hono:oidc-provider/pages/respond.ts#withCookies nextjs:app/_oidc-provider/pages/respond.ts#redirectWithCookies nextjs:app/_oidc-provider/pages/respond.ts#withCookies -->
+
+`Response` を組み立てる代わりに、Cookie を `cookies` の配列に入れた `ProviderResponse` を返す。
+`Set-Cookie` ヘッダーを Cookie ごとに 1 つずつ書くのは、フレームワークのファイルの仕事になった。
+
+テストを変えない理由: リダイレクト先、ステータスコード、Cookie は変えていない。Hono のツリーの同じ内容のファイルを、返す値を比べる形に変えた `respond.test.ts` が確かめている。ログアウトの既存の E2E も、同じ期待で通る。
+
+## renderView <!-- hono:oidc-provider/views.tsx#renderView -->
+
+画面の HTML を文字列にしてから、`ProviderResponse` を返す。
+以前は、非同期の画面を `ReadableStream` で送っていた。文字列にすると、どのフレームワークのファイルも同じ書き方で送れる。
+画面の描画が失敗したときは、ステータスコードを送る前に、アプリのエラーハンドラーへ届く。
+
+## errorPage、htmlResponse、respondToClient、formPostPage <!-- nextjs:app/_oidc-provider/pages/html.ts#errorPage nextjs:app/_oidc-provider/pages/html.ts#htmlResponse nextjs:app/_oidc-provider/pages/authorization-response.ts#respondToClient nextjs:app/_oidc-provider/pages/html.ts#formPostPage -->
+
+HTML の文字列を、`Response` ではなく `ProviderResponse` に入れて返す。
+渡せるヘッダーは、名前と値のオブジェクトだけになった。
+
+## toResponse <!-- nextjs:app/_oidc-provider/endpoints/handler.ts#toResponse -->
+
+ステップが返すレスポンスの記述を `ProviderResponse` にする。
+`http.ts` にあった同じ名前の関数の代わりで、Hono のツリーと同じ内容である。
+
+## sendResponse <!-- hono:web/express.ts#sendResponse hono:web/fastify.ts#sendResponse -->
+
+OP が返した値を、フレームワークの応答として送る。以前は `node-adapter.ts` が `Response` を読み出して送っていた。
+Fastify では、`reply` を返して、応答を 1 回だけ送る。以前は、アプリの `onSend` フックが非同期だと二度送ろうとしていた。
+Fastify で、送る前にヘッダーの値を `validateHeaderValue()` で確かめるのは、送れない文字を含む `Location` でも、アプリの `setErrorHandler()` が応答できるようにするためである。
+
+## toProviderRequest、toNextResponse <!-- nextjs:app/_oidc-provider/nextjs.ts#toProviderRequest nextjs:app/_oidc-provider/nextjs.ts#toNextResponse -->
+
+Next.js のツリーで `Request` を読むのは `toProviderRequest()`、`Response` を作るのは `toNextResponse()` だけである。
+`toNextResponse()` がヘッダーを一つずつ設定するのは、大文字と小文字だけが違う名前が重なったときに、値をつながず、後の値を送るためである。
+
+## customSessionRequestInputOf <!-- nextjs:app/_oidc-provider/provider.ts#customSessionRequestInputOf -->
+
+利用者が書き換える関数の引数を、`Request` から `ProviderRequest` に変えた。

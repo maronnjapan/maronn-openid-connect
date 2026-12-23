@@ -349,7 +349,7 @@
     "_oidc-provider/features/revocation/request.ts": "2b90459f6154a0b760ea1ac026e1365f2053c1b4a71325a5095fdcb7dd66c90e",
     "_oidc-provider/features/revocation/resolvers.ts": "f520ddf2c5d110d0a82d86eb1d6726c824b19aa3cea4f63a5d9b999eaf4caac1",
     "_oidc-provider/handle.ts": "519b5ead4b99871d35d3abe9463ec98aeebb1181dd03966819e919f52521dff1",
-    "_oidc-provider/http.ts": "bb2bfff97f6611dcfccb420af6a461affb7380adc572b1da0bd7097c2272f4bb",
+    "_oidc-provider/http.ts": "b3b2aab8156abc9f12e5fee2ba0681c31b8eef6469530174ba74297e1791ed86",
     "_oidc-provider/id-token-hint-jwks.ts": "b58ee69f323ab9567481f1d1c4855de8b186f7e0a3ce60b079044150fca8c4b1",
     "_oidc-provider/logged-in-clients.ts": "d683440e4e14e1542582c486ce676cb8a2cbf90a1b32d1c90ab89bcb6259a1dc",
     "_oidc-provider/mtls-endpoint-aliases.ts": "0e4e98fe82621566e83dce9d0f914dbb78d209c54cb98cfb534b3d9b9b1a4f7f",

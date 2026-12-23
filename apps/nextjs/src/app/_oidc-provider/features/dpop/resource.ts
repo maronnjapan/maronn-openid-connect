@@ -39,7 +39,7 @@ export function readDpopAuthorization(authorizationHeader: string | null | undef
  * `Authorization` ヘッダーの値が、Bearer と DPoP の両方の認証スキームを名指しているかを返す。
  *
  * `Authorization` のフィールドを二つ送ったリクエスト（RFC 9449 Figure 19）は、二つの値をコンマと空白でつないだ一つの値で届く（RFC 9110 §5.3）。
- * `node:http` の上で動くフレームワークには一つ目の値だけが届くので、このときは false を返す。
+ * Express や Fastify のように `node:http` の `req.headers` を読むフレームワークでは、一つ目の値だけが届くので、このときは false を返す。
  * 値をコンマで区切り、要素ごとに先頭の語を認証スキームとして大文字と小文字を区別せずに読んで、Bearer と DPoP の両方があれば true を返す。
  * 同じスキームを二つ並べた値や、ほかのスキームとの組み合わせには false を返す。
  *

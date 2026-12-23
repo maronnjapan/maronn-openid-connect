@@ -333,7 +333,7 @@
     "features/revocation/feature.ts": "6d4db466e13e67b736ed7d2faea9ced03c7b3a9af8d56433f1e2355d7935610d",
     "features/revocation/request.ts": "00dc655d0d3524b1e575f0cf0c694972d5fef33baf174b97bb2e24658451c714",
     "features/revocation/resolvers.ts": "6847174b3dc4160458a5111d08e6a68c6134a8e6904191c0f214b051db357fa8",
-    "http.ts": "bb2bfff97f6611dcfccb420af6a461affb7380adc572b1da0bd7097c2272f4bb",
+    "http.ts": "b3b2aab8156abc9f12e5fee2ba0681c31b8eef6469530174ba74297e1791ed86",
     "id-token-hint-jwks.ts": "93fca54f63ef08384446a2945b2962cd52e9a595edc0678e1b47ad703f29813d",
     "logged-in-clients.ts": "2e3e7e4949552825b8a28bfafc77db16007918ec676f1cb215054be7591dc4dd",
     "mtls-endpoint-aliases.ts": "0b7c7453e88be5540350d4d0bd8363d1daa0a6df611af17969c13db5f941bb4e",

@@ -16,17 +16,17 @@ export interface ProviderRequest {
   query: string;
   /**
    * The headers, by their name in lower case. A header sent more than once is
-   * one value: joined with `, ` (Cookie with `; `), or, on a runtime that runs
-   * on node:http, the first of them for some headers (Authorization and
-   * Content-Type among them).
+   * one value: joined with `, ` (Cookie with `; `), or, on a framework that
+   * reads `req.headers` of node:http (Express, Fastify), the first of them for
+   * some headers (Authorization and Content-Type among them).
    */
   headers: Readonly<Record<string, string | undefined>>;
   /**
    * Reads the body as UTF-8 text: an empty string when there is none. It is a
-   * function so that the provider does not read the body of a GET, nor of a
-   * request it refuses by its method or its headers. (Fastify reads the body
-   * itself, up to its bodyLimit, before it calls the provider.) A handler calls
-   * it at most once.
+   * function so that the provider reads no body of a GET or of a method it
+   * refuses, and can check the headers first (the registration endpoint).
+   * (Fastify reads the body itself, up to its bodyLimit, before it calls the
+   * provider.) A handler calls it at most once.
    */
   readBody: () => Promise<string>;
   /**

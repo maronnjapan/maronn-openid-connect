@@ -112,7 +112,7 @@ Hono のツリーの `*.tsx` は、`hono/jsx` と `hono/html` だけを import �
 
 1. **受け渡しは、フレームワークにも Fetch API にも依存しない値にする**。最初は Web 標準の `Request` と `Response` で受け渡していた。Node.js の `http` の上で動く Express と Fastify では、`Request` を組み立てて `Response` を書き出すためのファイル（`node-adapter.ts`）がもう 1 つ要った。Next.js のページも、`Request` を作るためだけに URL のオリジンを決めていた。値にすると、変換は値を写すだけになり、フレームワークごとに 1 ファイルで済む。
 2. **ボディは、読む関数 `readBody()` で渡す**。文字列で渡すと、変換のたびにボディを読むことになる。`/register` はヘッダーを確かめてからボディを読み、GET、405、プリフライトではボディを読まない。関数にすれば、この順を OP が決められる。Fastify だけは、OP を呼ぶ前に、アプリの `bodyLimit` までのボディを Fastify が読む。
-3. **フォームは `application/x-www-form-urlencoded` だけを読む**。`Request.formData()` は `multipart/form-data` も読んでいたが、OP の画面のフォームも、仕様のエンドポイントのリクエストも、この形式しか使わない。
+3. **フォームは `application/x-www-form-urlencoded` だけを読む**。`Request.formData()` は `multipart/form-data` も読んでいたが、OP の画面も、仕様がフォームで受け取ると定めたエンドポイントも、この形式しか使わない。JSON を受け取る `/register` は、`formOf()` を使わない。
 4. **`Set-Cookie` は、ほかのヘッダーと分けて `cookies` に並べる**。`Set-Cookie` の値は、カンマでつないで 1 つのヘッダーにすると意味が変わることがある（RFC 6265 §3）。値ごとに 1 つのヘッダーで送るので、名前と値の 1 対 1 のオブジェクトには入らない。
 5. **CORS、405、HEAD、署名鍵を使えないときの 503 は OP が返す**。フレームワークのファイルはパスだけを照合する。フレームワークを替えても、これらの応答は変わらない。
 6. **`/token` のようなパスはすべての HTTP メソッドで登録する**。メソッドごとに登録すると、405 と `Allow` ヘッダーがフレームワークの既定の応答になり、フレームワークごとに違ってしまう。
@@ -146,10 +146,10 @@ Next.js と Fastify では差がなかった。
 - `multipart/form-data` で送ったフォームは、フィールドが空のフォームとして扱う。OP の画面のフォームは、この形式では送らない。
 - Express では、`express.urlencoded()` のようなボディパーサーを `applyOidc()` より前に置くと、OP がボディを読めない。以前と同じく 500 になるが、エラーのメッセージは `applyOidc()` を先に呼ぶように伝えるものになった。
 - Fastify では、`onSend` フックが非同期のアプリでも、応答を 1 回だけ送る。以前は、二度目の送信がエラーとしてログに残っていた。
-- `/device/unknown` のような、登録していない下位のパスは OP に届かない。署名鍵を使えないときも、503 ではなくアプリの 404 になる。
+- `/device/unknown` のような、登録していない下位のパスは OP に届かない。署名鍵を使えないときも、503 ではなくアプリの 404 になる（Fastify では以前からこうなっている）。
 
 ## 検査
 
-- `.github/scripts/lint-provider-layers.mjs` が、フレームワークの import がフレームワークの層だけにあること（`framework-import`）、Fetch API の `Request` や `Response` をほかの層が受け渡さず、作らないことと、共有のファイルが `ProviderRequest` も受け取らないこと（`framework-type`）、ハンドラー、マッパー、共有のファイルが二つのツリーで同じ内容であること（`shared-file-*`）、Hono のツリーのエンドポイントのパスごとに Next.js の `route.ts` か `page.tsx` があること（`endpoint-missing`）、`_oidc-provider/` に `page.*` のような App Router のファイルの名前を使わないこと（`app-router-name`）を確かめる。
+- `.github/scripts/lint-provider-layers.mjs` が、フレームワークの import がフレームワークの層だけにあること（`framework-import`）、Fetch API の `Request` や `Response` をほかの層が型に使わず、作らないこと（`framework-type`）、共有のファイルが `ProviderRequest` も受け取らないこと（`request-import`）、ハンドラー、マッパー、共有のファイルが二つのツリーで同じ内容であること（`shared-file-*`）、Hono のツリーのエンドポイントのパスごとに Next.js の `route.ts` か `page.tsx` があること（`endpoint-missing`）、`_oidc-provider/` に `page.*` のような App Router のファイルの名前を使わないこと（`app-router-name`）を確かめる。
 - `packages/cli/src/__tests__/framework-file.test.ts` が、CLI の出力でも、フレームワークを import するのが 1 つのファイルだけであることを確かめる。
 - 規則とその理由は [design-change-trail-and-decision-cases.md](design-change-trail-and-decision-cases.md) の「貢献者に課す規則」にある。

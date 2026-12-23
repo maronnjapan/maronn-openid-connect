@@ -149,7 +149,7 @@ Next.js は App Router のファイル規約に沿った別の構成になりま
 | `method` | HTTP メソッド（大文字） |
 | `query` | URL のクエリの文字列 |
 | `headers` | 小文字のヘッダー名と値 |
-| `readBody()` | ボディの文字列を返す関数。OP はヘッダーを確かめてから呼びます |
+| `readBody()` | ボディの文字列を返す関数。OP は、ボディを使う POST のときだけ、多くても 1 回呼びます |
 | `env` | Cloudflare Workers のバインディングのような、実行環境の値。無ければ渡しません |
 
 | `ProviderResponse` | 値 |

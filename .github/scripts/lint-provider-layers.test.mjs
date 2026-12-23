@@ -178,14 +178,17 @@ export function read(request: ProviderRequest): void {}
     assert.deepEqual(paths.map((path) => findings(path, source)), [violations, violations, violations]);
   });
 
-  it('declares no member, alias or base type with the request and response of the Fetch API', () => {
+  it('names the request and response of the Fetch API in no type, but for a variable that holds what fetch() answered with', () => {
     const source = `export interface Input { request: Request; read: () => string }
 export type Answer = Response | undefined;
 export interface Mine extends Response { extra: string }
 export class Kept { headers?: Headers; }
-export const read = async (send: typeof fetch): Promise<number> => { const response: Response = await send('https://rp.example.com'); return response.status; };
+export interface ByName { [name: string]: Response }
+export const keep = <R extends Request>(value: R): R => value;
+export const kept: { request?: Request } = {};
+export const read = async (send: typeof fetch): Promise<number> => { let response: Response | undefined; response = await send('https://rp.example.com'); return response.status; };
 `;
-    const violations = [1, 2, 3, 4].map((line) => ({ line, rule: 'framework-type' }));
+    const violations = [1, 2, 3, 4, 5, 6, 7].map((line) => ({ line, rule: 'framework-type' }));
     assert.deepEqual(paths.map((path) => findings(path, source)), [violations, violations, violations]);
   });
 
@@ -243,16 +246,18 @@ export type C = import('hono').Env;
   });
 
   // The mappers take the values out of the request, so what a step reads is in its signature.
-  it('rejects the request of the provider and its answer, which only the handlers and the mappers take', () => {
-    const source = `export function step(request: ProviderRequest): ProviderResponse { return run(request); }
-export interface Input { request: ProviderRequest }
+  it('rejects an import of the request of the provider and its answer, which only the handlers and the mappers take', () => {
+    const source = `import type { ProviderRequest as Incoming, ProviderResponse } from '../../../http.js';
+import { toResponse, type EndpointInput } from '../../handler.js';
+export type { ProviderRequest } from '../../../http.js';
 `;
     assert.deepEqual(findings(path, source), [
-      { line: 1, rule: 'framework-type' },
-      { line: 1, rule: 'framework-type' },
-      { line: 2, rule: 'framework-type' },
+      { line: 1, rule: 'request-import' },
+      { line: 1, rule: 'request-import' },
+      { line: 2, rule: 'request-import' },
+      { line: 3, rule: 'request-import' },
     ]);
-    assert.deepEqual([`${HONO}/http.ts`, `${NEXTJS}/_oidc-provider/http.ts`, `${HONO}/endpoints/token/request.ts`].map((file) => findings(file, source)), [[], [], []]);
+    assert.deepEqual([`${HONO}/endpoints/serve.ts`, `${HONO}/endpoints/token/pipeline.ts`].map((file) => findings(file, source)), [[], []]);
   });
 
   it('rejects a function that takes the request context as any', () => {

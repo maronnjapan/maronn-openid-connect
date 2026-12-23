@@ -8,7 +8,7 @@
 ステップ、依存の型、レスポンスの記述についての記述と、マッパーは値を取り出すだけで、検証も `throw` もしないという規則は、いまもそのまま当てはまる。
 
 - 「縁」は、フレームワークのファイル、ハンドラー、縁の 3 つの層に分かれた。フレームワークを import してよいのは、フレームワークのファイルだけである。
-- ハンドラーは Hono の `c` を受け取らず、`EndpointInput`（`ProviderRequest` と依存）を受け取って `ProviderResponse` を返す。マッパーも、`Request` ではなく `ProviderRequest`（`http.ts`）から値を取り出す。`dependenciesOf()`、`edgeOf()`、`sendResponse()`、`setRequestContext()` は無くなった。
+- ハンドラーは Hono の `c` を受け取らず、`EndpointInput`（`ProviderRequest` と依存）を受け取って `ProviderResponse` を返す。マッパーも、`Request` ではなく `ProviderRequest`（`http.ts`）から値を取り出す。`endpoints/handler.ts` の `dependenciesOf()`、`edgeOf()`、`sendResponse()` と、`app.ts` の `setRequestContext()` は無くなった（いまの `express.ts` と `fastify.ts` にある `sendResponse()` は、別の関数である）。
 - Next.js の CORS を付けていた `http.ts`（いまの `http.ts` は、受け渡す値の型を書いた別のファイル）、`pages/page-request.ts`、`route.ts` の隣の `endpoint.ts` は無くなった。ブロックを持つ関数は `_oidc-provider/endpoints/<name>/pipeline.ts` にあり、Hono のツリーと同じ内容である。
 - Express と Fastify の `web-router.ts` と `apply.ts` は無くなった。
 - 「採らなかった案」のうち、「API 系のブロックを持つ関数を、一つの共有ファイルにまとめる」と「ルーティング、CORS、405、Cookie の書き出し、HTML とリダイレクトを共通化する」を採った。前者は、CLI のブロック編集と地図の根が `pipeline.ts` を読む形に揃ったので、妨げが無くなった。後者は、パスの照合だけをフレームワークに残し、CORS と 405 を `serveRoute()` に移した。
@@ -141,7 +141,7 @@ Cookie 以外の値でセッションを探したい利用者は、次の三つ�
 項目を足したのに取り出す関数を渡していなければ、型検査で落ちる（`edge.ts` の `SessionRequestInputOption`。`keyof CustomSessionRequestInput` が空でないときだけ、オプションが必須になる）。
 これは型のテストで確かめている（`apps/hono/type-tests/session-request-input/`。項目を足した別のプログラムとして `pnpm typecheck` がコンパイルし、関数を渡さない `createApp()` / `applyOidc()` が通ると落ちる）。
 `cookie` は利用者の関数の値で上書きできない（`sessionRequestInputOf()` がスプレッドの後に置く）。
-core は、`SessionResolver<TInput = Request>` と `resolvePromptNoneSession<TInput>()` に型引数を足して、これを受け取れるようにした。
+core は、`SessionResolver<TInput>` と `resolvePromptNoneSession<TInput>()` に型引数を足して、これを受け取れるようにした。
 
 ## レスポンス
 

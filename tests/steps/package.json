@@ -10,11 +10,11 @@
         "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.hono.json && tsc --noEmit -p tsconfig.nextjs.json"
     },
     "devDependencies": {
-        "@cucumber/gherkin": "^43.0.0",
+        "@cucumber/gherkin": "^43.1.1",
         "@cucumber/messages": "^35.0.0",
         "@playwright/test": "^1.65.2",
         "@types/node": "^26.6.6",
         "playwright-bdd": "^9.2.1",
-        "typescript": "^7.0.2"
+        "typescript": "^7.1.2"
     }
 }

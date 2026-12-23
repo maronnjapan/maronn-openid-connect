@@ -158,7 +158,7 @@ export class Resolver {
     }
     if (is(node, SyntaxKind.Identifier)) {
       const symbol = this.checker.getSymbolAtLocation(node);
-      const declaration = symbol?.valueDeclaration?.resolve(this.project);
+      const declaration: Node | undefined = symbol?.valueDeclaration?.resolve(this.project);
       if (declaration === undefined) return undefined;
       if (is(declaration, SyntaxKind.VariableDeclaration) && declaration['initializer'] !== undefined && is(declaration['name'], SyntaxKind.Identifier)) {
         return this.contextRead(declaration['initializer'] as Node, depth + 1);
@@ -185,7 +185,7 @@ export class Resolver {
 
   /** The function a name defined in the same file refers to, when it is not a function of the catalog: a `const f = () => ...`, a nested function. */
   private localFunction(symbol: TsSymbol, call: Node): Node | undefined {
-    const declaration = symbol.valueDeclaration?.resolve(this.project);
+    const declaration: Node | undefined = symbol.valueDeclaration?.resolve(this.project);
     if (declaration === undefined || declaration.getSourceFile() !== call.getSourceFile()) return undefined;
     if (is(declaration, SyntaxKind.VariableDeclaration) && declaration['initializer'] !== undefined) {
       const value = unwrap(declaration['initializer'] as Node);
@@ -209,7 +209,7 @@ export class Resolver {
     if (fn !== undefined) return { kind: 'function', id: fn };
     const member = this.memberOf(target);
     if (member !== undefined) return { kind: 'member', id: member };
-    const declaration = target.valueDeclaration?.resolve(this.project);
+    const declaration: Node | undefined = target.valueDeclaration?.resolve(this.project);
     if (is(declaration, SyntaxKind.VariableDeclaration) && declaration['initializer'] !== undefined) {
       const initializer = unwrap(declaration['initializer'] as Node);
       if (is(initializer, SyntaxKind.Identifier) || is(initializer, SyntaxKind.PropertyAccessExpression)) return this.reference(initializer, seen);
@@ -270,7 +270,7 @@ export class Resolver {
   /** A callable parameter can retain the signature of an indexed interface property through aliases such as NonNullable<Options['load']>. */
   private signatureTarget(call: Node): CallTarget | undefined {
     const signature = this.checker.getResolvedSignature(call);
-    let declaration = signature?.declaration?.resolve(this.project);
+    let declaration: Node | undefined = signature?.declaration?.resolve(this.project);
     while (declaration !== undefined && !is(declaration, SyntaxKind.SourceFile)) {
       if (is(declaration, SyntaxKind.PropertySignature) || is(declaration, SyntaxKind.MethodSignature)) {
         const symbol = this.checker.getSymbolAtLocation(declaration['name'] as Node);

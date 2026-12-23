@@ -31,7 +31,10 @@ export default defineConfig({
     target: 'es2022',
     outDir: 'dist',
     emptyOutDir: true,
-    sourcemap: false,
+    // Not false: from Vite 8.4, a build without source maps transforms TypeScript without a map, and the istanbul plugin needs
+    // that map (getCombinedSourcemap) to take the counters back to the lines of the source. 'hidden' writes the maps beside
+    // the bundle without pointing the bundle at them; no host loads them.
+    sourcemap: 'hidden',
     // Workers and Node load it as it is: no minification, so a stack trace names the functions.
     minify: false,
     lib: {

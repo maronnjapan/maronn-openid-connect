@@ -315,7 +315,7 @@ interface CatalogInput {
 | `Repository.cli.specReferencesOf` | 文から仕様の節を取る関数 | [①-3](#-3-テストの取り出し) |
 | `MapData.flows[framework].endpoints[]` | エンドポイントの `id`、`path`、`methods`、`module` | [①-2-d](#-2-d-エンドポイントの索引) |
 | `catalogModules`、`overlayConfigs`、`overlayOf` | 根ごとに重ねる tsconfig | [①-2-b](#-2-b-二種類のプロジェクト) |
-| `Compiler` | TypeScript 7 の API（`typescript/unstable/sync`）の窓口 | [①-2-b](#-2-b-二種類のプロジェクト) |
+| `Compiler` | TypeScript 7 の API（`typescript/sync`）の窓口 | [①-2-b](#-2-b-二種類のプロジェクト) |
 | `Resolver.reference(name)` | 名前が指す関数カタログの関数 | [①-3](#-3-テストの取り出し) から [①-6](#-6-ヘルパー) |
 
 id の形は、全体像の「[地図から使うもの](README.md#地図から使うもの)」の表のとおりである。

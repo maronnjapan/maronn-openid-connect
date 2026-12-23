@@ -1,5 +1,5 @@
 /**
- * Small helpers over the syntax tree of `typescript/unstable/ast`: the kinds
+ * Small helpers over the syntax tree of `typescript/ast`: the kinds
  * the analysis walks, the lines of a node, and the expression under the
  * wrappers that do not change what runs (parentheses, `await`, `as`, `!`).
  */

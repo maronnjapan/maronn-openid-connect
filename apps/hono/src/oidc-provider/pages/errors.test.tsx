@@ -13,39 +13,39 @@ const customViews = createViews({
 
 describe('renderErrorPage', () => {
   it('should answer the default error view with statusCode as the HTTP status', async () => {
-    const response = renderErrorPage(defaultViews, {
+    const response = await renderErrorPage(defaultViews, {
       error: 'Too many login attempts',
       statusCode: 429,
     });
 
     expect(response.status).toBe(429);
-    expect(response.headers.get('Content-Type')).toBe('text/html; charset=UTF-8');
-    expect(await response.text()).toBe(
+    expect(response.headers['Content-Type']).toBe('text/html; charset=UTF-8');
+    expect(response.body).toBe(
       '<!DOCTYPE html><html><head><title>Error</title></head><body><h1>Error</h1><p>Too many login attempts</p></body></html>',
     );
   });
 
   it('should render the error view of the request context with the same statusCode', async () => {
-    const response = renderErrorPage(customViews, {
+    const response = await renderErrorPage(customViews, {
       error: 'Forbidden',
       statusCode: 403,
     });
 
     expect(response.status).toBe(403);
-    expect(await response.text()).toBe('<main>403: Forbidden</main>');
+    expect(response.body).toBe('<main>403: Forbidden</main>');
   });
 });
 
 describe('renderAuthorizationErrorPage', () => {
   // OIDC Core 1.0 §3.1.2.2 / RFC 6749 §4.1.2.1: an error without a trusted redirect target stays on the OP.
   it('should answer 400 with the error and its description', async () => {
-    const response = renderAuthorizationErrorPage(defaultViews, {
+    const response = await renderAuthorizationErrorPage(defaultViews, {
       error: 'invalid_request',
       errorDescription: 'redirect_uri is not registered',
     });
 
     expect(response.status).toBe(400);
-    expect(await response.text()).toBe(
+    expect(response.body).toBe(
       '<!DOCTYPE html><html><head><title>Error</title></head><body><h1>Error</h1><p>invalid_request</p><p>redirect_uri is not registered</p></body></html>',
     );
   });

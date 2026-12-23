@@ -2,20 +2,18 @@
  * The provider on Fastify: the one file of the provider that knows the framework.
  *
  * It registers the paths of the provider, turns the request of Fastify into
- * the values the provider takes (toProviderRequest()), and writes the
- * Response of the provider to the reply of Fastify (toFastifyReply()).
- * Everything between the two (CORS, the HTTP methods of a path, the
- * endpoints, the screens) is the provider's own (app.ts) and runs on any
- * framework.
+ * the values the provider takes (toProviderRequest()), and sends the values
+ * the provider answers with (sendResponse()). Everything between the two
+ * mappers (CORS, the HTTP methods of a path, the endpoints, the screens) is
+ * the provider's own (app.ts) and runs on any framework.
  *
  * To move to another framework, write this file for it: register the same
- * paths and write the same two mappers. node-adapter.ts converts the request
- * and the response of node:http, so a framework on Node.js can use it too.
+ * paths and write the same two mappers.
  */
+import { validateHeaderValue } from 'node:http';
 import type { FastifyInstance, FastifyReply, FastifyRequest, HTTPMethods } from 'fastify';
 import { createProvider, type OidcProviderAppOptions } from '../oidc-provider/app.js';
-import type { ProviderRequest } from '../oidc-provider/edge.js';
-import { toWebRequest } from './node-adapter.js';
+import type { ProviderRequest, ProviderResponse } from '../oidc-provider/http.js';
 
 export type ApplyOidcOptions = OidcProviderAppOptions;
 
@@ -44,11 +42,6 @@ const METHODS: HTTPMethods[] = ['DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'PO
  */
 export async function applyOidc(app: FastifyInstance, options: ApplyOidcOptions): Promise<void> {
   const provider = createProvider(options);
-  // OP 自身のオリジンには、公開している `issuer` を使う（OIDC Discovery 1.0 §3）。
-  // `node-adapter.ts` は、リクエストの `Host` ヘッダーから求めたオリジンを使わず、この値に置き換える。
-  // `issuer` が設定されていなければ `http://localhost` を使う。
-  const baseUrl = options.config?.issuer ?? 'http://localhost';
-
   await app.register(async (scope) => {
     scope.removeAllContentTypeParsers();
     scope.addContentTypeParser('*', { parseAs: 'buffer' }, (_request, body, done) => {
@@ -60,7 +53,7 @@ export async function applyOidc(app: FastifyInstance, options: ApplyOidcOptions)
         url: route.path,
         exposeHeadRoute: false,
         handler: async (request, reply) =>
-          toFastifyReply(reply, await provider.handle(route, toProviderRequest(request, baseUrl))),
+          sendResponse(reply, await provider.handle(route, toProviderRequest(request))),
       });
     }
   });
@@ -69,36 +62,31 @@ export async function applyOidc(app: FastifyInstance, options: ApplyOidcOptions)
 /**
  * Fastify のリクエストを、OP が受け取る値に変換して返す。
  *
- * ボディは、`applyOidc()` のプラグインがバイト列のまま受け取ったものを渡す。
+ * ボディは、`applyOidc()` のプラグインがバイト列のまま受け取ったものである。
  */
-function toProviderRequest(request: FastifyRequest, baseUrl: string): ProviderRequest {
-  const body = Buffer.isBuffer(request.body)
-    ? (request.body.buffer.slice(
-        request.body.byteOffset,
-        request.body.byteOffset + request.body.byteLength,
-      ) as ArrayBuffer)
-    : undefined;
-  return { request: toWebRequest(request.raw, baseUrl, body) };
+function toProviderRequest(request: FastifyRequest): ProviderRequest {
+  return {
+    method: request.method,
+    // クエリだけを使うので、オリジンは何でもよい。
+    query: new URL(request.originalUrl, 'http://localhost').search,
+    // `node:http` は、同じ名前のヘッダーを一つの文字列にする（つなぐか、`Authorization` のように一つ目だけを残す）。配列になるのは、リクエストでは使わない `Set-Cookie` だけである。
+    headers: Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name, value?.toString()])),
+    readBody: async () => (Buffer.isBuffer(request.body) ? new TextDecoder().decode(request.body) : ''),
+  };
 }
 
 /**
- * `Response` を Fastify の `reply` に書き込んで送る。
+ * OP の応答を、Fastify の `reply` に書き込んで送る。
  *
- * ステータスコード、ヘッダー（`Set-Cookie` は一つずつ別のヘッダーにする）、最後まで読んだボディを書き込む。
- * 空のボディはボディなしで送るので、Fastify は `Content-Type: application/octet-stream` を付けない。
+ * ボディは `Buffer` にして渡す。
+ * 文字列のまま渡すと、Fastify が JSON の `Content-Type` に `charset` を足すからである。
+ * ハンドラーが `reply` を返せるように `reply` を返す。返さないと、`onSend` フックが非同期のアプリで、Fastify が応答を二度送ろうとする。
+ * ヘッダーの値は、`reply` に書き込む前に検査する。
+ * ヘッダーに使えない値（登録された `redirect_uri` の ASCII でない文字など）を書き込んでから失敗すると、その値が `reply` に残り、アプリの `setErrorHandler()` の応答も送れなくなるからである。
  */
-async function toFastifyReply(reply: FastifyReply, response: Response): Promise<void> {
-  reply.status(response.status);
-  const setCookies = response.headers.getSetCookie();
-  if (setCookies.length > 0) {
-    reply.header('Set-Cookie', setCookies);
-  }
-  response.headers.forEach((value, name) => {
-    if (name.toLowerCase() === 'set-cookie') return;
-    reply.header(name, value);
-  });
-  const body = Buffer.from(await response.arrayBuffer());
-  // 空のボディは、ボディなしで送る。
-  // 空の `Buffer` を渡すと、`application/octet-stream` として送られてしまう。
-  reply.send(body.byteLength === 0 ? undefined : body);
+function sendResponse(reply: FastifyReply, { status, headers, cookies, body }: ProviderResponse): FastifyReply {
+  for (const [name, value] of Object.entries(headers)) validateHeaderValue(name, value);
+  reply.status(status).headers(headers);
+  if (cookies.length > 0) reply.header('Set-Cookie', cookies);
+  return reply.send(body ? Buffer.from(body) : undefined);
 }

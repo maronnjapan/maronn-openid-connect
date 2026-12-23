@@ -34,7 +34,7 @@
  * takes every page.* below app/ for a page of the App Router, and reports the
  * exports of this one as errors.
  */
-import type { EndpointInput, ProviderRoute } from '../../../../endpoints/handler';
+import type { EndpointInput, ProviderResponse, ProviderRoute } from '../../../../endpoints/handler';
 import { endSessionFormRequestOf, endSessionQueryRequestOf, logoutApprovalOf } from '../../request';
 import { respond } from './screens';
 import { approveLogout } from './steps/approve-logout';
@@ -51,7 +51,7 @@ export const logoutApproveRoute = { path: '/logout/approve', handlers: { POST: a
  *
  * @spec RP-Initiated Logout 1.0 §2
  */
-async function endSessionByQuery({ request, deps }: EndpointInput): Promise<Response> {
+async function endSessionByQuery({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   return respond(await processEndSessionRequest(deps, endSessionQueryRequestOf(request)));
 }
 
@@ -63,7 +63,7 @@ async function endSessionByQuery({ request, deps }: EndpointInput): Promise<Resp
  *
  * @spec RP-Initiated Logout 1.0 §2
  */
-async function endSessionByForm({ request, deps }: EndpointInput): Promise<Response> {
+async function endSessionByForm({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   return respond(await processEndSessionRequest(deps, await endSessionFormRequestOf(request)));
 }
 
@@ -78,6 +78,6 @@ async function endSessionByForm({ request, deps }: EndpointInput): Promise<Respo
  * @spec RP-Initiated Logout 1.0 §2
  * @spec RP-Initiated Logout 1.0 §3
  */
-async function approve({ request, deps }: EndpointInput): Promise<Response> {
+async function approve({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   return respond(await approveLogout(deps, await logoutApprovalOf(request)));
 }

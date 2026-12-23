@@ -1,5 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
+import { htmlOf } from '../test-support/extensions.js';
 import { createViews, defaultViews, renderView, type LoginPageParams } from './views.js';
 
 async function AsyncGreeting() {
@@ -8,42 +9,45 @@ async function AsyncGreeting() {
 }
 
 describe('renderView', () => {
-  it('should answer 200 text/html with the HTML of the element', async () => {
-    const response = renderView(<p>hello</p>);
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get('Content-Type')).toBe('text/html; charset=UTF-8');
-    expect(await response.text()).toBe('<p>hello</p>');
-  });
-
-  it('should answer with the status of init', () => {
-    expect(renderView(<p>locked</p>, { status: 429 }).status).toBe(429);
-  });
-
   // RFC 9111 §5.2.2.5: every screen is rendered for the cookie of this browser
   // at a URL that names nothing, so no cache may store it.
-  it('should forbid the browser and any intermediary from storing the page', () => {
-    expect(renderView(<p>hello</p>).headers.get('Cache-Control')).toBe('no-store');
+  it('should answer 200 text/html with the HTML of the element, and forbid storing it', async () => {
+    expect(await renderView(<p>hello</p>)).toEqual({
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=UTF-8', 'Cache-Control': 'no-store' },
+      cookies: [],
+      body: '<p>hello</p>',
+    });
   });
 
-  it('should set the headers of init over the defaults', () => {
-    const response = renderView(<p>hello</p>, {
+  it('should answer with the status of init', async () => {
+    expect((await renderView(<p>locked</p>, { status: 429 })).status).toBe(429);
+  });
+
+  it('should set the headers of init over the defaults', async () => {
+    const response = await renderView(<p>hello</p>, {
       headers: { 'Cache-Control': 'private, max-age=60', 'X-Frame-Options': 'DENY' },
     });
 
-    expect(response.headers.get('Cache-Control')).toBe('private, max-age=60');
-    expect(response.headers.get('X-Frame-Options')).toBe('DENY');
-    expect(response.headers.get('Content-Type')).toBe('text/html; charset=UTF-8');
+    expect(response.headers).toEqual({
+      'Content-Type': 'text/html; charset=UTF-8',
+      'Cache-Control': 'private, max-age=60',
+      'X-Frame-Options': 'DENY',
+    });
   });
 
-  it('should stream the HTML of a view that contains an async component once it resolves', async () => {
-    const response = renderView(
+  it('should answer with the HTML of a view that contains an async component once it resolves', async () => {
+    const response = await renderView(
       <div>
         <AsyncGreeting />
       </div>,
     );
 
-    expect(await response.text()).toBe('<div><p>resolved later</p></div>');
+    expect(response.body).toBe('<div><p>resolved later</p></div>');
+  });
+
+  it('should answer with the HTML of a view that is itself async', async () => {
+    expect((await renderView(AsyncGreeting())).body).toBe('<p>resolved later</p>');
   });
 });
 
@@ -68,21 +72,21 @@ describe('defaultViews', () => {
   describe('loginPage', () => {
     // OIDC Core 1.0 §3.1.2.1: login_hint is unauthenticated input that pre-fills the form.
     it('should escape login_hint in the username field', async () => {
-      const html = await renderView(
+      const html = await htmlOf(
         defaultViews.loginPage({
           transactionId: 'txn-1',
           csrfToken: 'csrf-1',
           loginHint: '"><script>alert(1)</script>',
           client: { clientId: 'client-1' },
         }),
-      ).text();
+      );
 
       expect(html).toContain('value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"');
       expect(html).not.toContain('<script>');
     });
 
     it('should embed the csrf_token and show the failure with the attempts left', async () => {
-      const html = await renderView(
+      const html = await htmlOf(
         defaultViews.loginPage({
           transactionId: 'txn-1',
           csrfToken: 'csrf-1',
@@ -90,7 +94,7 @@ describe('defaultViews', () => {
           remainingAttempts: 3,
           client: { clientId: 'client-1' },
         }),
-      ).text();
+      );
 
       expect(html).toContain('<input type="hidden" name="csrf_token" value="csrf-1"/>');
       expect(html).toContain('<p style="color: red;">Invalid credentials. Attempts remaining: 3</p>');
@@ -98,9 +102,9 @@ describe('defaultViews', () => {
 
     // OIDC Dynamic Client Registration 1.0 §2: a client without client_name is shown by its client_id.
     it('should name the client the End-User signs in to by its client_id when it has no name', async () => {
-      const html = await renderView(
+      const html = await htmlOf(
         defaultViews.loginPage({ transactionId: 'txn-1', csrfToken: 'csrf-1', client: { clientId: 'client-1' } }),
-      ).text();
+      );
 
       expect(html).toContain('<section class="client"><p>Sign in to continue to <strong>client-1</strong>.</p></section>');
     });
@@ -109,14 +113,14 @@ describe('defaultViews', () => {
   describe('consentPage', () => {
     // OIDC Core 1.0 §3.1.2.4: the decision values the consent step accepts are approve and deny.
     it('should list the scopes and offer the approve and deny decisions', async () => {
-      const html = await renderView(
+      const html = await htmlOf(
         defaultViews.consentPage({
           transactionId: 'txn-1',
           csrfToken: 'csrf-1',
           scopes: ['openid', 'email'],
           client: { clientId: 'client-1' },
         }),
-      ).text();
+      );
 
       expect(html).toContain('<strong>client-1</strong>');
       expect(html).toContain('<ul><li>openid</li><li>email</li></ul>');
@@ -130,12 +134,12 @@ describe('defaultViews', () => {
     // action is the redirect URI, one hidden field per parameter, submitted by
     // script, with a button for a browser without JavaScript.
     it('should render a POST form to the action with the fields as hidden inputs and submit it', async () => {
-      const html = await renderView(
+      const html = await htmlOf(
         defaultViews.formPostPage({
           action: 'https://rp.example.com/callback?tenant=a',
           fields: { code: 'code-1', state: 'state-1', iss: 'https://op.example.com' },
         }),
-      ).text();
+      );
 
       expect(html).toBe(
         '<!DOCTYPE html><html><head><title>Submit This Form</title></head><body>' +
@@ -152,12 +156,12 @@ describe('defaultViews', () => {
 
     // state is chosen by the client and error_description may echo request input.
     it('should escape the field names and values', async () => {
-      const html = await renderView(
+      const html = await htmlOf(
         defaultViews.formPostPage({
           action: 'https://rp.example.com/callback',
           fields: { state: '"><script>alert(1)</script>' },
         }),
-      ).text();
+      );
 
       expect(html).toContain('<input type="hidden" name="state" value="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"/>');
       expect(html.split('<script>')).toHaveLength(2);

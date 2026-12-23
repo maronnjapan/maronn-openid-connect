@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { providerDependencies, requestTo } from '../../../../test-support/context';
+import { providerDependencies, providerRequestTo } from '../../../../test-support/context';
 import { storeTransaction } from '../../../../test-support/fixtures';
 import { edge } from '../../provider';
 import { consentPage } from './pages';
@@ -10,7 +10,7 @@ import { consentPage } from './pages';
 async function rendered(query: string): Promise<ReactNode | undefined> {
   const { deps, stores } = await providerDependencies();
   await storeTransaction(stores, 'txn-1', { scope: 'openid profile', clientId: 'rp-1' });
-  const request = requestTo('/consent' + query, { headers: { Cookie: '__Host-oidc_txn=txn-1' } });
+  const request = providerRequestTo('/consent' + query, { headers: { Cookie: '__Host-oidc_txn=txn-1' } });
   return consentPage.render({ request, deps, edge, Script: () => null });
 }
 

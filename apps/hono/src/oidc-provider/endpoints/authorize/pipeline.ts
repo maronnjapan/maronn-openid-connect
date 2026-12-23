@@ -22,7 +22,7 @@ import { reuseExistingSession } from './steps/reuse-session.js';
 import { rejectCombinedPromptNone } from './steps/validate-prompt-combination.js';
 import { validateAuthorizationRequestParams } from './steps/validate-request.js';
 import { verifyIdTokenHint } from './steps/verify-id-token-hint.js';
-import type { ProviderDependencies, ProviderEdge } from '../handler.js';
+import type { ProviderDependencies, ProviderEdge, ProviderRequest } from '../handler.js';
 
 /**
  * ステップを順に実行し、認可リクエストの処理結果を返す。
@@ -32,7 +32,7 @@ import type { ProviderDependencies, ProviderEdge } from '../handler.js';
  * 目印の行に機能の名前があるブロックはその機能のもので、そのステップは `features/<id>/` にある。
  *
  * 返す結果は、クライアントへの認可レスポンス、ログイン画面か同意画面へ移ること、OP で応答するエラーのどれかである。
- * この関数は `Response` を作らない。
+ * この関数は HTTP のレスポンスを作らない。
  * `GET` と `POST` の `/authorize` を受けるハンドラーが、結果を HTTP のレスポンスにする。
  * ステップが例外を投げると、`authorizationErrorOutcome()` がそれを結果に変える。
  *
@@ -40,7 +40,7 @@ import type { ProviderDependencies, ProviderEdge } from '../handler.js';
  */
 export async function processAuthorizationRequest(
   deps: ProviderDependencies,
-  request: Request,
+  request: ProviderRequest,
   edge: ProviderEdge,
 ): Promise<AuthorizationOutcome> {
   // リクエストが求めたレスポンスモードのうち、機能が応答するもの（JARM、`form_post`、インプリシットフローとハイブリッドフローのフラグメント）を入れる。

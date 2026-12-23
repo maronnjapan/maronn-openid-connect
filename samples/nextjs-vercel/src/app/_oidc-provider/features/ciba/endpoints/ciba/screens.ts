@@ -9,6 +9,7 @@
  * (../../request.ts) read exactly those.
  */
 import type { CibaOutcome, CibaPendingRequest } from './outcome';
+import type { ProviderResponse } from '../../../../http';
 import { errorPage, escapeHtml, htmlResponse } from '../../../../pages/html';
 
 /**
@@ -24,7 +25,7 @@ import { errorPage, escapeHtml, htmlResponse } from '../../../../pages/html';
  * - `pending_requests`: 保留中のリクエストの一覧（結果の Cookie を設定する）
  * - `completed`: 完了画面
  */
-export function respond(outcome: CibaOutcome): Response {
+export function respond(outcome: CibaOutcome): ProviderResponse {
   if (outcome.kind === 'error') return errorPage(outcome.error, outcome.statusCode);
   if (outcome.kind === 'session_required') {
     return errorPage('Sign in again to review this request', 401);
@@ -66,7 +67,7 @@ export function respond(outcome: CibaOutcome): Response {
 export function loginScreen(
   params: { loginTransactionId: string; csrfToken: string; error?: string; remainingAttempts?: number },
   cookies: readonly string[] = [],
-): Response {
+): ProviderResponse {
   const errorHtml = params.error
     ? `<p style="color: red;">${escapeHtml(params.error)}${
         params.remainingAttempts !== undefined
@@ -118,7 +119,7 @@ export function loginScreen(
 export function pendingRequestsScreen(
   requests: readonly CibaPendingRequest[],
   cookies: readonly string[] = [],
-): Response {
+): ProviderResponse {
   if (requests.length === 0) {
     return htmlResponse(
       `<!DOCTYPE html>
@@ -176,7 +177,7 @@ ${requestListHtml}
  *
  * エンドユーザーがクライアントを承認したか拒否したかと、このページを閉じてデバイスに戻ってよいことを表示する。
  */
-export function completedScreen(params: { approved: boolean; clientId: string }): Response {
+export function completedScreen(params: { approved: boolean; clientId: string }): ProviderResponse {
   const outcome = params.approved
     ? `<p>You approved <strong>${escapeHtml(params.clientId)}</strong>.</p>`
     : `<p>You denied <strong>${escapeHtml(params.clientId)}</strong>.</p>`;

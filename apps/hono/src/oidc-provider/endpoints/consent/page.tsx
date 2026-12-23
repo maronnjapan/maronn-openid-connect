@@ -12,6 +12,7 @@
  * change. Keep the two button values ('approve' / 'deny') as they are: the
  * logic accepts exactly those.
  */
+import type { ProviderResponse } from '../../http.js';
 import { respondToClient } from '../../pages/authorization-response.js';
 import { renderErrorPage } from '../../pages/errors.js';
 import type { ScreenInput, ScreenRoute } from '../../pages/screen.js';
@@ -25,20 +26,20 @@ export const consentRoute = {
 } satisfies ScreenRoute;
 
 /**
- * 同意画面を描画し、HTML の `Response` を返す。
+ * 同意画面を描画し、HTML で応答する。
  *
- * 同意画面の見た目を変えるときは、この関数だけを変えればよい（ビューを差し替える、フレームワークで描画した `Response` を返す、独自の UI へリダイレクトする）。
+ * 同意画面の見た目を変えるときは、この関数だけを変えればよい（ビューを差し替える、別の手段で描画した HTML を返す、独自の UI へリダイレクトする）。
  *
  * `renderView()` は、ヘッダーで別の指定をしない限り `Cache-Control: no-store` を付ける。
  * Cached forms could disclose the transaction’s csrf_token or client to another browser or later flow.
- * 独自の `Response` を返すときも、このヘッダーを付ける。
+ * 独自の応答を返すときも、このヘッダーを付ける。
  */
-export function renderConsentPage(views: Views, params: ConsentPageParams): Response {
+export function renderConsentPage(views: Views, params: ConsentPageParams): Promise<ProviderResponse> {
   return renderView(<views.consentPage {...params} />);
 }
 
 /** ブラウザの Cookie と URL が指すトランザクションの同意画面を返す（`GET /consent`）。 */
-async function showConsent({ request, deps, views }: ScreenInput): Promise<Response> {
+async function showConsent({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   const screen = await prepareConsent(deps, consentRequestOf(request));
   if (screen.kind === 'error') return renderErrorPage(views, screen);
   return renderConsentPage(views, {
@@ -51,7 +52,7 @@ async function showConsent({ request, deps, views }: ScreenInput): Promise<Respo
 }
 
 /** 送られた同意の決定を記録し、ブラウザの次の行き先で応答する（`POST /consent`）。 */
-async function decideConsent({ request, deps, views }: ScreenInput): Promise<Response> {
+async function decideConsent({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   const outcome = await submitConsent(deps, await consentSubmissionOf(request));
 
   if (outcome.kind === 'error') return renderErrorPage(views, outcome);

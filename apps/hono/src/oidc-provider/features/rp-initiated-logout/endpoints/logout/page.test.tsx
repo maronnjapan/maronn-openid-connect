@@ -218,14 +218,14 @@ describe('renderLogoutNotificationPage', () => {
   it.each([
     ['the default view', defaultViews],
     ['a view the app replaced', { ...defaultViews, logoutNotificationPage: () => <p>custom</p> }],
-  ])('should answer with Referrer-Policy: no-referrer for %s', (_name, views) => {
-    const response = renderLogoutNotificationPage(views, {
+  ])('should answer with Referrer-Policy: no-referrer for %s', async (_name, views) => {
+    const response = await renderLogoutNotificationPage(views, {
       frontchannelLogoutUris: ['https://rp2.example.com/frontchannel'],
       redirectTo: 'https://rp.example.com/bye?state=s1',
     });
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
-    expect(response.headers.get('Content-Type')).toMatch(/^text\/html/);
+    expect(response.headers['Referrer-Policy']).toBe('no-referrer');
+    expect(response.headers['Content-Type']).toMatch(/^text\/html/);
   });
 });

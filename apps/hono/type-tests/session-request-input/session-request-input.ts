@@ -11,14 +11,15 @@ import { Hono } from 'hono';
 import type { SigningKeyProvider } from '../../src/oidc-provider/core/index.js';
 import { createProvider } from '../../src/oidc-provider/app.js';
 import { applyOidc } from '../../src/oidc-provider/hono.js';
+import type { ProviderRequest } from '../../src/oidc-provider/http.js';
 import type { ProviderSessionResolver, SessionRequestInput } from '../../src/oidc-provider/session.js';
 import './augment.js';
 
 declare const signingKeyProvider: SigningKeyProvider;
 
 /** デバイスの識別子を、リクエストの `X-Device-Id` ヘッダーから取り出して返す。 */
-function deviceIdOf(request: Request): { deviceId: string | null } {
-  return { deviceId: request.headers.get('X-Device-Id') };
+function deviceIdOf(request: ProviderRequest): { deviceId: string | null } {
+  return { deviceId: request.headers['x-device-id'] ?? null };
 }
 
 // The added member reaches the resolver, next to the Cookie header.

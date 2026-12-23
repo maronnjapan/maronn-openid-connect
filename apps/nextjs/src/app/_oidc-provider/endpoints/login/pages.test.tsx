@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { providerDependencies, requestTo } from '../../../../test-support/context';
+import { providerDependencies, providerRequestTo } from '../../../../test-support/context';
 import { storeTransaction } from '../../../../test-support/fixtures';
 import type { AuthTransaction } from '../../core';
 import type { ProviderConfig } from '../../config';
@@ -16,7 +16,7 @@ async function rendered(
 ): Promise<ReactNode | undefined> {
   const { deps, stores } = await providerDependencies({ options: { config: input.config } });
   await storeTransaction(stores, 'txn-1', input.transaction);
-  const request = requestTo('/login' + query, { headers: { Cookie: '__Host-oidc_txn=txn-1' } });
+  const request = providerRequestTo('/login' + query, { headers: { Cookie: '__Host-oidc_txn=txn-1' } });
   const Script: PageInput['Script'] = ({ src }) => <script src={src} data-after-react="" />;
   return loginPage.render({ request, deps, edge, Script });
 }

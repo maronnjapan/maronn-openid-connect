@@ -26,6 +26,7 @@ import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
 import type { ProviderDependencies } from '../oidc-provider/dependencies.js';
 import { serveRoute } from '../oidc-provider/endpoints/serve.js';
 import { applyOidc } from '../oidc-provider/hono.js';
+import type { ProviderRequest } from '../oidc-provider/http.js';
 import type { ScreenRoute } from '../oidc-provider/pages/screen.js';
 import type { ProviderStores } from '../oidc-provider/store.js';
 import { createViews } from '../oidc-provider/views.js';
@@ -46,6 +47,26 @@ export function formPost(path: string, fields: Record<string, string>, headers: 
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers },
     body: new URLSearchParams(fields).toString(),
   });
+}
+
+/** A request of the Fetch API as the provider takes it. */
+export function providerRequestOf(request: Request): ProviderRequest {
+  return {
+    method: request.method,
+    query: new URL(request.url).search,
+    headers: Object.fromEntries(request.headers),
+    readBody: () => request.text(),
+  };
+}
+
+/** A request to the test issuer, as the provider takes it. */
+export function providerRequestTo(path: string, init?: RequestInit): ProviderRequest {
+  return providerRequestOf(requestTo(path, init));
+}
+
+/** A form POST to the test issuer, as the provider takes it. */
+export function providerFormPost(...args: Parameters<typeof formPost>): ProviderRequest {
+  return providerRequestOf(formPost(...args));
 }
 
 export interface ProviderTestDependencies {
@@ -103,20 +124,25 @@ export function mountRoutes(
 ): Hono {
   const app = new Hono();
   for (const route of routes) {
-    app.all(route.path, (c) =>
-      serveRoute(route, c.req.raw, {
+    app.all(route.path, async (c) => {
+      const request = providerRequestOf(c.req.raw);
+      const { status, headers, cookies, body } = await serveRoute(route, request, {
         corsOrigins: '*',
         inputOf: async () => {
           const { deps } = await providerDependencies(input);
           return {
-            request: c.req.raw,
+            request,
             deps: { ...deps, ...input.values },
             edge: createProviderEdge(input.options ?? {}),
             views: createViews(input.options?.views),
           };
         },
-      }),
-    );
+      });
+      return new Response(body, {
+        status,
+        headers: [...Object.entries(headers), ...cookies.map((cookie): [string, string] => ['Set-Cookie', cookie])],
+      });
+    });
   }
   return app;
 }

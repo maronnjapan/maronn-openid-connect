@@ -3,6 +3,7 @@ import {
   type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderResponse,
   type ProviderRoute,
 } from '../handler.js';
 import { collectPublishedKeys } from './steps/collect-public-keys.js';
@@ -23,7 +24,7 @@ export const jwksRoute = {
 } satisfies ProviderRoute;
 
 /** 公開鍵の JWK Set を HTTP レスポンスにして返す。 */
-async function handleJwksRequest({ deps }: EndpointInput): Promise<Response> {
+async function handleJwksRequest({ deps }: EndpointInput): Promise<ProviderResponse> {
   return toResponse(await serveJwks(deps));
 }
 

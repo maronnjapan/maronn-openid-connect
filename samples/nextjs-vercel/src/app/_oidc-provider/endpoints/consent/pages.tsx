@@ -20,7 +20,7 @@ import { respondToClient } from '../../pages/authorization-response';
 import { redirectToErrorPage } from '../../pages/error-redirect';
 import type { PageInput, ProviderPage } from '../../pages/react-page';
 import { redirectWithCookies } from '../../pages/respond';
-import type { EndpointInput, ProviderRoute } from '../handler';
+import type { EndpointInput, ProviderResponse, ProviderRoute } from '../handler';
 import { prepareConsent, submitConsent } from './pipeline';
 import { consentRequestOf, consentSubmissionOf } from './request';
 
@@ -82,7 +82,7 @@ async function renderConsentPage({ request, deps }: PageInput): Promise<ReactNod
  * ログインのステップが保存したサブジェクトがないまま承認されたときは、`/login` へ 303 でリダイレクトする。
  * URL はどれも、リクエストの URL ではなく設定の `issuer` から作る（OIDC Discovery 1.0 §3、RFC 9700 §2.1）。
  */
-async function submitConsentDecision({ request, deps }: EndpointInput): Promise<Response> {
+async function submitConsentDecision({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   const issuer = deps.config.issuer;
   const submission = await consentSubmissionOf(request);
   const outcome = await submitConsent(deps, submission);

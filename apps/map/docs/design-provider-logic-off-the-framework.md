@@ -5,11 +5,11 @@
 この文書は、ステップとその下の関数をフレームワークから離したときの設計である。
 その後、ハンドラーと画面もフレームワークから離し、フレームワークに依存するファイルを 1 つにした（[design-one-file-per-framework.md](design-one-file-per-framework.md)）。
 いまのコードと違うのは次の点で、いまの形は新しい文書に書いてある。
-ステップ、マッパー、依存の型、レスポンスの記述についての記述は、いまもそのまま当てはまる。
+ステップ、依存の型、レスポンスの記述についての記述と、マッパーは値を取り出すだけで、検証も `throw` もしないという規則は、いまもそのまま当てはまる。
 
 - 「縁」は、フレームワークのファイル、ハンドラー、縁の 3 つの層に分かれた。フレームワークを import してよいのは、フレームワークのファイルだけである。
-- ハンドラーは Hono の `c` を受け取らず、`EndpointInput`（`Request` と依存）を受け取って `Response` を返す。`dependenciesOf()`、`edgeOf()`、`sendResponse()`、`setRequestContext()` は無くなった。
-- Next.js の `http.ts`、`pages/page-request.ts`、`route.ts` の隣の `endpoint.ts` は無くなった。ブロックを持つ関数は `_oidc-provider/endpoints/<name>/pipeline.ts` にあり、Hono のツリーと同じ内容である。
+- ハンドラーは Hono の `c` を受け取らず、`EndpointInput`（`ProviderRequest` と依存）を受け取って `ProviderResponse` を返す。マッパーも、`Request` ではなく `ProviderRequest`（`http.ts`）から値を取り出す。`dependenciesOf()`、`edgeOf()`、`sendResponse()`、`setRequestContext()` は無くなった。
+- Next.js の CORS を付けていた `http.ts`（いまの `http.ts` は、受け渡す値の型を書いた別のファイル）、`pages/page-request.ts`、`route.ts` の隣の `endpoint.ts` は無くなった。ブロックを持つ関数は `_oidc-provider/endpoints/<name>/pipeline.ts` にあり、Hono のツリーと同じ内容である。
 - Express と Fastify の `web-router.ts` と `apply.ts` は無くなった。
 - 「採らなかった案」のうち、「API 系のブロックを持つ関数を、一つの共有ファイルにまとめる」と「ルーティング、CORS、405、Cookie の書き出し、HTML とリダイレクトを共通化する」を採った。前者は、CLI のブロック編集と地図の根が `pipeline.ts` を読む形に揃ったので、妨げが無くなった。後者は、パスの照合だけをフレームワークに残し、CORS と 405 を `serveRoute()` に移した。
 - lint の `endpoint-differs` と `step-order` は、ファイルの内容が同じことを確かめる `shared-file-differs` に含まれるので無くなった。

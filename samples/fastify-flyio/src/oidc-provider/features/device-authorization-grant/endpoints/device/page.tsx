@@ -18,6 +18,7 @@
  * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
 import { INVALID_USER_CODE_MESSAGE } from '@maronn-openid-connect/experimental/device-authorization-grant';
+import type { ProviderResponse } from '../../../../http.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
 import { withCookies } from '../../../../pages/respond.js';
 import type { ScreenInput, ScreenRoute } from '../../../../pages/screen.js';
@@ -54,7 +55,7 @@ export const deviceApproveRoute = { path: '/device/approve', handlers: { POST: d
 export function renderDeviceVerificationPage(
   views: Views,
   params: DeviceVerificationPageParams,
-): Response {
+): Promise<ProviderResponse> {
   const screens = deviceViews(views);
   return renderView(<screens.deviceVerificationPage {...params} />);
 }
@@ -68,7 +69,7 @@ export function renderDeviceVerificationPage(
  *
  * @spec RFC 8628 §5.1
  */
-export function renderInvalidUserCode(views: Views, userCode: string): Response {
+export function renderInvalidUserCode(views: Views, userCode: string): Promise<ProviderResponse> {
   const screens = deviceViews(views);
   return renderView(
     <screens.deviceVerificationPage userCode={userCode} error={INVALID_USER_CODE_MESSAGE} />,
@@ -81,7 +82,7 @@ export function renderInvalidUserCode(views: Views, userCode: string): Response 
  *
  * ビューは `deviceViews()` で選ぶ（アプリが差し替えたビューか、既定のビュー）。
  */
-export function renderDeviceLoginPage(views: Views, params: DeviceLoginPageParams): Response {
+export function renderDeviceLoginPage(views: Views, params: DeviceLoginPageParams): Promise<ProviderResponse> {
   const screens = deviceViews(views);
   return renderView(<screens.deviceLoginPage {...params} />);
 }
@@ -94,7 +95,7 @@ export function renderDeviceLoginPage(views: Views, params: DeviceLoginPageParam
  *
  * @spec RFC 8628 §5.4
  */
-export function renderDeviceApprovalPage(views: Views, params: DeviceApprovalPageParams): Response {
+export function renderDeviceApprovalPage(views: Views, params: DeviceApprovalPageParams): Promise<ProviderResponse> {
   const screens = deviceViews(views);
   return renderView(<screens.deviceApprovalPage {...params} />);
 }
@@ -104,7 +105,7 @@ export function renderDeviceApprovalPage(views: Views, params: DeviceApprovalPag
  *
  * ビューは `deviceViews()` で選ぶ（アプリが差し替えたビューか、既定のビュー）。
  */
-export function renderDeviceCompletedPage(views: Views, params: DeviceCompletedPageParams): Response {
+export function renderDeviceCompletedPage(views: Views, params: DeviceCompletedPageParams): Promise<ProviderResponse> {
   const screens = deviceViews(views);
   return renderView(<screens.deviceCompletedPage {...params} />);
 }
@@ -122,7 +123,7 @@ export function renderDeviceCompletedPage(views: Views, params: DeviceCompletedP
  * - `approval`: 承認と拒否の画面（結果の Cookie を設定する）
  * - `completed`: 完了画面（結果の Cookie を設定する）
  */
-function respond(views: Views, outcome: DeviceOutcome): Response {
+async function respond(views: Views, outcome: DeviceOutcome): Promise<ProviderResponse> {
   if (outcome.kind === 'invalid_user_code') return renderInvalidUserCode(views, outcome.userCode);
   if (outcome.kind === 'error') return renderErrorPage(views, outcome);
   if (outcome.kind === 'session_required') {
@@ -139,7 +140,7 @@ function respond(views: Views, outcome: DeviceOutcome): Response {
     });
   }
   if (outcome.kind === 'login') {
-    return withCookies(renderDeviceLoginPage(views, {
+    return withCookies(await renderDeviceLoginPage(views, {
       userCode: outcome.userCode,
       csrfToken: outcome.csrfToken,
     }), outcome.cookies);
@@ -153,14 +154,14 @@ function respond(views: Views, outcome: DeviceOutcome): Response {
     });
   }
   if (outcome.kind === 'approval') {
-    return withCookies(renderDeviceApprovalPage(views, {
+    return withCookies(await renderDeviceApprovalPage(views, {
       userCode: outcome.userCode,
       csrfToken: outcome.csrfToken,
       clientId: outcome.clientId,
       scopes: outcome.scopes,
     }), outcome.cookies);
   }
-  return withCookies(renderDeviceCompletedPage(views, {
+  return withCookies(await renderDeviceCompletedPage(views, {
     approved: outcome.approved,
     clientId: outcome.clientId,
   }), outcome.cookies);
@@ -174,21 +175,21 @@ function respond(views: Views, outcome: DeviceOutcome): Response {
  *
  * @spec RFC 8628 §3.3.1
  */
-function showDeviceVerification({ request, views }: ScreenInput): Response {
+function showDeviceVerification({ request, views }: ScreenInput): Promise<ProviderResponse> {
   return renderDeviceVerificationPage(views, { userCode: deviceUserCodeQueryOf(request) });
 }
 
 /** 送られたユーザーコードを照合し、次の画面で応答する（`POST /device`）。 */
-async function submitUserCode({ request, deps, views }: ScreenInput): Promise<Response> {
+async function submitUserCode({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   return respond(views, await submitDeviceUserCode(deps, await deviceUserCodeSubmissionOf(request)));
 }
 
 /** 送られたログインフォームで認証し、次の画面で応答する（`POST /device/login`）。 */
-async function signInDevice({ request, deps, views }: ScreenInput): Promise<Response> {
+async function signInDevice({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   return respond(views, await submitDeviceLogin(deps, await deviceLoginSubmissionOf(request)));
 }
 
 /** 送られた承認か拒否を記録し、完了画面で応答する（`POST /device/approve`）。 */
-async function decideDevice({ request, deps, views }: ScreenInput): Promise<Response> {
+async function decideDevice({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   return respond(views, await submitDeviceDecision(deps, await deviceDecisionSubmissionOf(request)));
 }

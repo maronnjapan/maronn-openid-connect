@@ -1,6 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { renderView } from '../../views.js';
+import { htmlOf } from '../../../test-support/extensions.js';
 import { logoutViews } from './views.js';
 
 describe('logoutViews', () => {
@@ -9,7 +9,7 @@ describe('logoutViews', () => {
     it('should render the confirmation form posting the csrf_token to /logout/approve', async () => {
       const views = logoutViews({});
 
-      const html = await renderView(<views.logoutConfirmationPage csrfToken="csrf-1" />).text();
+      const html = await htmlOf(<views.logoutConfirmationPage csrfToken="csrf-1" />);
 
       expect(html).toContain('<p>Do you want to log out of the OpenID Provider?</p>');
       expect(html).toContain('<form method="post" action="/logout/approve">');
@@ -19,7 +19,7 @@ describe('logoutViews', () => {
     it('should render the logged-out screen', async () => {
       const views = logoutViews({});
 
-      const html = await renderView(<views.logoutCompletedPage />).text();
+      const html = await htmlOf(<views.logoutCompletedPage />);
 
       expect(html).toContain('<h1>Logged out</h1><p>You have been logged out.</p>');
     });
@@ -28,9 +28,9 @@ describe('logoutViews', () => {
     it('should render the logged-out screen with a hidden iframe per front-channel logout URI and no script', async () => {
       const views = logoutViews({});
 
-      const html = await renderView(
+      const html = await htmlOf(
         <views.logoutNotificationPage frontchannelLogoutUris={['https://rp.example.com/fc?a=1&b="2"', 'https://rp2.example.com/fc']} />,
-      ).text();
+      );
 
       expect(html).toContain('<h1>Logged out</h1><p>You have been logged out.</p>');
       expect(html).toContain('<iframe hidden="" src="https://rp.example.com/fc?a=1&amp;b=&quot;2&quot;"></iframe>');
@@ -43,9 +43,9 @@ describe('logoutViews', () => {
     it('should render the iframes, a link without script and the script that goes to the redirect target', async () => {
       const views = logoutViews({});
 
-      const html = await renderView(
+      const html = await htmlOf(
         <views.logoutNotificationPage frontchannelLogoutUris={['https://rp.example.com/fc']} redirectTo="https://rp.example.com/bye?state=<s>" />,
-      ).text();
+      );
 
       expect(html).toContain('<iframe hidden="" src="https://rp.example.com/fc"></iframe>');
       expect(html).toContain('<noscript><p><a href="https://rp.example.com/bye?state=&lt;s&gt;">Continue</a></p></noscript>');
@@ -57,7 +57,7 @@ describe('logoutViews', () => {
   it('should use a view the app replaced and the defaults for the others', async () => {
     const views = logoutViews({ logoutCompletedPage: () => <p>bye</p> });
 
-    expect(await renderView(<views.logoutCompletedPage />).text()).toBe('<p>bye</p>');
-    expect(await renderView(<views.logoutConfirmationPage csrfToken="csrf-1" />).text()).toContain('<h1>Log out</h1>');
+    expect(await htmlOf(<views.logoutCompletedPage />)).toBe('<p>bye</p>');
+    expect(await htmlOf(<views.logoutConfirmationPage csrfToken="csrf-1" />)).toContain('<h1>Log out</h1>');
   });
 });

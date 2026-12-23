@@ -17,6 +17,7 @@ import {
   postLogoutRedirectScript,
   scriptRedirectTargetOf,
 } from '../../redirect-script';
+import type { ProviderResponse } from '../../../../http';
 import { errorPage, escapeHtml, htmlResponse } from '../../../../pages/html';
 import { redirectWithCookies } from '../../../../pages/respond';
 
@@ -33,7 +34,7 @@ import { redirectWithCookies } from '../../../../pages/respond';
  * `redirect` なら、その画面がスクリプトで `location` へ移る。
  * ただし、`location` のスキームが `javascript:` などの危険なものなら、画面は `location` へ移らず、完了画面と同じ文言を出す（`scriptRedirectTargetOf()`）。
  */
-export function respond(outcome: LogoutOutcome): Response {
+export function respond(outcome: LogoutOutcome): ProviderResponse {
   if (outcome.kind === 'invalid_confirmation') {
     // 偽造された、リプレイされた、または期限切れの確認であり、何も削除していない。
     // ブラウザに見せる画面なので、OAuth のエラーの JSON ではなくエラーページで応答する。
@@ -74,7 +75,7 @@ export function respond(outcome: LogoutOutcome): Response {
  * 文言は、どの経路（ヒントがない、無効なヒントや期限切れのヒント、ほかのユーザーのセッション、セッションがない、送られた `post_logout_redirect_uri` をクライアントが登録していない）でこの画面に来ても同じである。
  * 文言を変えると、画面からセッションの状態や、すぐにログアウトしなかった理由が分かってしまうためである。
  */
-export function confirmationScreen(csrfToken: string, cookies: readonly string[]): Response {
+export function confirmationScreen(csrfToken: string, cookies: readonly string[]): ProviderResponse {
   return htmlResponse(
     `<!DOCTYPE html>
 <html>
@@ -100,7 +101,7 @@ export function confirmationScreen(csrfToken: string, cookies: readonly string[]
  * 文言は、実際に何かを削除したかどうかによって変えない。
  * 変えると、画面からセッションがあったかどうかが分かってしまうためである。
  */
-export function completedScreen(cookies: readonly string[]): Response {
+export function completedScreen(cookies: readonly string[]): ProviderResponse {
   return htmlResponse(
     `<!DOCTYPE html>
 <html>
@@ -137,7 +138,7 @@ export function logoutNotificationScreen(
   frontchannelLogoutUris: readonly string[],
   redirectTo: string | undefined,
   cookies: readonly string[],
-): Response {
+): ProviderResponse {
   const headers = { 'Referrer-Policy': 'no-referrer' };
   const iframes = frontchannelLogoutUris
     .map((uri) => `  <iframe hidden src="${escapeHtml(uri)}"></iframe>\n`)

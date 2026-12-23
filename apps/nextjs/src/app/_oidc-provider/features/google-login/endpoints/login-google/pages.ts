@@ -1,5 +1,5 @@
 import { buildTransactionPath } from '../../../../core';
-import type { EndpointInput, ProviderRoute } from '../../../../endpoints/handler';
+import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from '../../../../endpoints/handler';
 import { redirectToErrorPage } from '../../../../pages/error-redirect';
 import { redirectWithCookies } from '../../../../pages/respond';
 import { googleLoginCallbackOf } from '../../request';
@@ -32,10 +32,10 @@ export const loginGoogleRoute = { path: '/login/google', handlers: { POST: signI
  * `config.googleLogin` が設定されていなければ、Google でのログインは始まらないので、このコールバックはないものとして 404 で応答する。
  * URL はどれも、リクエストの URL ではなく設定の `issuer` から作る（OIDC Discovery 1.0 §3、RFC 9700 §2.1）。
  */
-async function signInWithGoogle({ request, deps }: EndpointInput): Promise<Response> {
+async function signInWithGoogle({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   const issuer = deps.config.issuer;
   const outcome = await completeGoogleLogin(deps, await googleLoginCallbackOf(request));
-  if (outcome.kind === 'not_configured') return new Response(null, { status: 404 });
+  if (outcome.kind === 'not_configured') return toResponse({ status: 404 });
   if (outcome.kind === 'error') return redirectToErrorPage(issuer, outcome.error, outcome.errorDescription);
   return redirectWithCookies(
     new URL(buildTransactionPath('/consent', outcome.transactionId), issuer).toString(),

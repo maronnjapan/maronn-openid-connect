@@ -8,6 +8,8 @@ import {
   type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
   type ProviderRoute,
 } from '../../../../endpoints/handler.js';
 import { registrationRequestBodyOf, registrationRequestHeadersOf } from '../../request.js';
@@ -88,7 +90,7 @@ export const registerRoute = {
 } satisfies ProviderRoute;
 
 /** クライアント登録リクエストを処理し、結果を HTTP レスポンスにして返す。 */
-async function handleRegistrationRequest({ deps, request }: EndpointInput): Promise<Response> {
+async function handleRegistrationRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
   return toResponse(await register(deps, request));
 }
 
@@ -98,7 +100,7 @@ async function handleRegistrationRequest({ deps, request }: EndpointInput): Prom
  * ボディは、ヘッダーを確かめるステップの後で読む。
  * そのステップが拒否したリクエストのボディは読まない。
  */
-async function register(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
+async function register(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [verify-initial-access-token] 登録してよいリクエストか確かめる — OIDC Dynamic Client Registration 1.0 §3 / RFC 6750 §3.1
     await verifyRegistrationAccess(deps, registrationRequestHeadersOf(request));

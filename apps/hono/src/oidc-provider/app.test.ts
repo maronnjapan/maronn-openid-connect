@@ -1,6 +1,6 @@
 import { raw } from 'hono/html';
 import { describe, expect, it, vi } from 'vitest';
-import { formPost, requestTo, routesServed, TEST_ISSUER } from '../test-support/context.js';
+import { formPost, providerRequestTo, requestTo, routesServed, TEST_ISSUER } from '../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../test-support/keys.js';
 import { es256Key, providerApp } from '../test-support/screens.js';
 import { createProvider, createProviderEdge, validateSigningKeySet, type OidcProviderAppOptions } from './app.js';
@@ -8,7 +8,8 @@ import { getClientKeyResolver } from './client-jwks-uri.js';
 import { createClientResolver, registerClient } from './db/memory/clients.js';
 import { createEmptyDatabase } from './db/memory/database.js';
 import { createProviderStores } from './db/memory/stores.js';
-import type { ProviderRequest } from './edge.js';
+import { toResponse } from './endpoints/handler.js';
+import type { ProviderRequest } from './http.js';
 import type { ScreenInput, ScreenRoute } from './pages/screen.js';
 import type { Views } from './views.js';
 
@@ -26,19 +27,19 @@ async function baseOptions(): Promise<OidcProviderAppOptions> {
   return { signingKeyProvider: staticKeyProvider(await rs256Key()), config: { issuer: TEST_ISSUER } };
 }
 
-/** What handle() of the provider hands to the handler of a route, and the answer; env is what the runtime gives the app. */
-async function handled(options: Partial<OidcProviderAppOptions> = {}, incoming: ProviderRequest = { request: requestTo('/probe') }) {
+/** What handle() of the provider hands to the handler of a route, and the answer. */
+async function handled(options: Partial<OidcProviderAppOptions> = {}, request: ProviderRequest = providerRequestTo('/probe')) {
   const inputs: ScreenInput[] = [];
   const probe: ScreenRoute = {
     path: '/probe',
     handlers: {
       GET: (input) => {
         inputs.push(input);
-        return new Response('probed');
+        return toResponse({ status: 200, text: 'probed' });
       },
     },
   };
-  const response = await createProvider({ ...(await baseOptions()), ...options }).handle(probe, incoming);
+  const response = await createProvider({ ...(await baseOptions()), ...options }).handle(probe, request);
   return { input: inputs[0], response };
 }
 
@@ -230,10 +231,10 @@ describe('createProvider', () => {
 
 describe('createProviderEdge', () => {
   it('should read the request with the customSessionRequestInputOf passed in', () => {
-    const customSessionRequestInputOf = (request: Request) => ({ forwardedUser: request.headers.get('X-Forwarded-User') });
+    const customSessionRequestInputOf = (request: ProviderRequest) => ({ forwardedUser: request.headers['x-forwarded-user'] });
     const edge = createProviderEdge({ customSessionRequestInputOf });
 
-    expect(edge.customSessionRequestInputOf(requestTo('/authorize', { headers: { 'X-Forwarded-User': 'alice' } }))).toEqual({
+    expect(edge.customSessionRequestInputOf(providerRequestTo('/authorize', { headers: { 'X-Forwarded-User': 'alice' } }))).toEqual({
       forwardedUser: 'alice',
     });
   });
@@ -242,17 +243,17 @@ describe('createProviderEdge', () => {
   it('should return an empty object for every request when no customSessionRequestInputOf is passed in', () => {
     const edge = createProviderEdge({});
 
-    expect(edge.customSessionRequestInputOf(requestTo('/authorize', { headers: { Cookie: 'session_id=1' } }))).toEqual({});
+    expect(edge.customSessionRequestInputOf(providerRequestTo('/authorize', { headers: { Cookie: 'session_id=1' } }))).toEqual({});
   });
 });
 
 describe('Provider.handle', () => {
   describe('What the handler of the route takes', () => {
     it('should hand the request and the dependencies of the provider to the handler', async () => {
-      const request = requestTo('/probe');
-      const { input, response } = await handled({}, { request });
+      const request = providerRequestTo('/probe');
+      const { input, response } = await handled({}, request);
 
-      expect(await response.text()).toBe('probed');
+      expect(response.body).toBe('probed');
       expect(input?.request).toBe(request);
       expect(input?.deps.config.issuer).toBe(TEST_ISSUER);
     });
@@ -288,7 +289,7 @@ describe('Provider.handle', () => {
       });
 
       expect(response.status).toBe(503);
-      expect(await response.json()).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
+      expect(JSON.parse(response.body!)).toEqual({ error: 'server_error', error_description: 'Failed to load signing key' });
       expect(input).toBeUndefined();
     });
   });
@@ -298,11 +299,11 @@ describe('Provider.handle', () => {
     it('should call a storage function with the request and the env of the runtime', async () => {
       const stores = createProviderStores(createEmptyDatabase());
       const storage = vi.fn((_request: ProviderRequest) => stores);
-      const incoming = { request: requestTo('/probe'), env: { DB: 'binding' } };
+      const request = { ...providerRequestTo('/probe'), env: { DB: 'binding' } };
 
-      const { input } = await handled({ storage }, incoming);
+      const { input } = await handled({ storage }, request);
 
-      expect(storage.mock.calls).toEqual([[incoming]]);
+      expect(storage.mock.calls).toEqual([[request]]);
       expect(input?.deps.transactionStore).toBe(stores.transactionStore);
     });
 

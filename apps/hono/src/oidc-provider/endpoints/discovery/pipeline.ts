@@ -3,6 +3,7 @@ import {
   type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderResponse,
   type ProviderRoute,
 } from '../handler.js';
 import { buildDiscoveryMetadata } from './steps/build-metadata.js';
@@ -23,7 +24,7 @@ export const discoveryRoute = {
 } satisfies ProviderRoute;
 
 /** OP のメタデータを HTTP レスポンスにして返す。 */
-function handleDiscoveryRequest({ deps }: EndpointInput): Response {
+function handleDiscoveryRequest({ deps }: EndpointInput): ProviderResponse {
   return toResponse(discovery(deps));
 }
 

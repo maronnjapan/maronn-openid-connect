@@ -70,7 +70,7 @@ private な workspace パッケージで、それぞれ単体で起動できま�
 `apps/hono`（`@maronn-openid-connect/app-hono`）は Hono の OP で、`pnpm --filter @maronn-openid-connect/app-hono dev` を実行すると、`src/server.ts` でメモリ DB に開発用のクライアントとユーザーが登録され、リクエストの待ち受けが始まります。
 
 `src/oidc-provider/` が CLI の抽出範囲で、core（`src/oidc-provider/core/`）もこの中にあります。
-Hono のルーターに触れるのは `hono.ts` だけで、このファイルがパスを登録し、リクエストとレスポンスを Web 標準の `Request` と `Response` に変換します。
+Hono のルーターに触れるのは `hono.ts` だけで、このファイルがパスを登録し、Hono のリクエストを OP が受け取る値（`http.ts` の `ProviderRequest`）に、OP が返した値（`ProviderResponse`）を Hono のレスポンスに変換します。
 Express と Fastify の同じ役割のファイルは `src/web/` にあり、ほかのフレームワークへ移すときは、このファイルだけを書き直します。
 エンドポイントは `endpoints/<endpoint>/pipeline.ts` に `// [step-id]` 付きの呼び出し列を持ち、ステップは `steps/<id>.ts` に一つずつ置いて `meta` で自分を記述します。
 機能は `features/<id>/` のディレクトリで、`feature.ts` がフック（routes、discovery、context など）で base への差し込み先を宣言します。

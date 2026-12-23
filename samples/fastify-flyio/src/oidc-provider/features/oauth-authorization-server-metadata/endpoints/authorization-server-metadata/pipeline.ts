@@ -3,6 +3,7 @@ import {
   type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderResponse,
   type ProviderRoute,
 } from '../../../../endpoints/handler.js';
 import { buildDiscoveryMetadata } from './steps/build-metadata.js';
@@ -24,7 +25,7 @@ export const authorizationServerMetadataRoute = {
 } satisfies ProviderRoute;
 
 /** 認可サーバーのメタデータを HTTP レスポンスにして返す。 */
-function handleAuthorizationServerMetadataRequest({ deps }: EndpointInput): Response {
+function handleAuthorizationServerMetadataRequest({ deps }: EndpointInput): ProviderResponse {
   return toResponse(authorizationServerMetadata(deps));
 }
 

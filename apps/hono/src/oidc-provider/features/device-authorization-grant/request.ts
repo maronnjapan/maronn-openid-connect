@@ -3,11 +3,12 @@
  * feature read from a request (the mappers of the device authorization
  * endpoint and of the device verification screens).
  *
- * A mapper only takes the values out of the Web-standard Request: it does not
+ * A mapper only takes the values out of the request: it does not
  * check them, reads no dependency and never throws. The steps check the
  * values (endpoints/device-authorization/steps/parse-request.ts and
  * endpoints/device/steps/).
  */
+import { formFieldOf, formOf, type ProviderRequest } from '../../http.js';
 import type { DeviceAuthorizationRequestInput } from './endpoints/device-authorization/steps/parse-request.js';
 import type {
   DeviceDecisionSubmission,
@@ -21,11 +22,11 @@ import type {
  * ボディは一度だけ読む。
  * 読めなかったときは、ボディを `null` にする。
  */
-export async function deviceAuthorizationRequestOf(request: Request): Promise<DeviceAuthorizationRequestInput> {
+export async function deviceAuthorizationRequestOf(request: ProviderRequest): Promise<DeviceAuthorizationRequestInput> {
   return {
-    contentType: request.headers.get('Content-Type'),
-    authorization: request.headers.get('Authorization'),
-    body: await request.text().catch(() => null),
+    contentType: request.headers['content-type'] ?? null,
+    authorization: request.headers.authorization ?? null,
+    body: await request.readBody().catch(() => null),
   };
 }
 
@@ -34,8 +35,8 @@ export async function deviceAuthorizationRequestOf(request: Request): Promise<De
  *
  * `verification_uri_complete` に付いている値で、無ければ空文字列を返す。
  */
-export function deviceUserCodeQueryOf(request: Request): string {
-  return new URL(request.url).searchParams.get('user_code') ?? '';
+export function deviceUserCodeQueryOf(request: ProviderRequest): string {
+  return new URLSearchParams(request.query).get('user_code') ?? '';
 }
 
 /**
@@ -45,10 +46,10 @@ export function deviceUserCodeQueryOf(request: Request): string {
  * フォームの本文は一度だけ読む。
  * 本文をフォームとして読めないときは、フィールドを空文字列にする。
  */
-export async function deviceUserCodeSubmissionOf(request: Request): Promise<DeviceUserCodeSubmission> {
-  const form = await request.formData().catch(() => null);
+export async function deviceUserCodeSubmissionOf(request: ProviderRequest): Promise<DeviceUserCodeSubmission> {
+  const form = await formOf(request);
   return {
-    cookie: request.headers.get('Cookie'),
+    cookie: request.headers.cookie ?? null,
     userCode: formFieldOf(form, 'user_code'),
   };
 }
@@ -60,10 +61,10 @@ export async function deviceUserCodeSubmissionOf(request: Request): Promise<Devi
  * フォームの本文は一度だけ読む。
  * 本文をフォームとして読めないときは、どのフィールドも空文字列にする。
  */
-export async function deviceLoginSubmissionOf(request: Request): Promise<DeviceLoginSubmission> {
-  const form = await request.formData().catch(() => null);
+export async function deviceLoginSubmissionOf(request: ProviderRequest): Promise<DeviceLoginSubmission> {
+  const form = await formOf(request);
   return {
-    cookie: request.headers.get('Cookie'),
+    cookie: request.headers.cookie ?? null,
     userCode: formFieldOf(form, 'user_code'),
     csrfToken: formFieldOf(form, 'csrf_token'),
     username: formFieldOf(form, 'username'),
@@ -78,23 +79,12 @@ export async function deviceLoginSubmissionOf(request: Request): Promise<DeviceL
  * フォームの本文は一度だけ読む。
  * 本文をフォームとして読めないときは、どのフィールドも空文字列にする。
  */
-export async function deviceDecisionSubmissionOf(request: Request): Promise<DeviceDecisionSubmission> {
-  const form = await request.formData().catch(() => null);
+export async function deviceDecisionSubmissionOf(request: ProviderRequest): Promise<DeviceDecisionSubmission> {
+  const form = await formOf(request);
   return {
-    cookie: request.headers.get('Cookie'),
+    cookie: request.headers.cookie ?? null,
     userCode: formFieldOf(form, 'user_code'),
     csrfToken: formFieldOf(form, 'csrf_token'),
     decision: formFieldOf(form, 'decision'),
   };
-}
-
-/**
- * フォームのフィールドの値を文字列で返す。
- *
- * 同じ名前のフィールドが複数あれば最後の値を返す。
- * フィールドがないとき、値がファイルのときは空文字列を返す。
- */
-function formFieldOf(form: FormData | null, name: string): string {
-  const value = form?.getAll(name).at(-1);
-  return typeof value === 'string' ? value : '';
 }

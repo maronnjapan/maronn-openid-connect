@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requestTo } from '../test-support/context.js';
+import { providerRequestTo } from '../test-support/context.js';
 import { corsHeaders, corsPolicyOf, resolveCorsOrigin, type CorsPolicy } from './cors.js';
 
 const RP_ORIGIN = 'https://rp.example.com';
@@ -12,7 +12,7 @@ describe('resolveCorsOrigin', () => {
     });
 
     it('should answer * for a request without Origin', () => {
-      expect(resolveCorsOrigin(null, '*')).toBe('*');
+      expect(resolveCorsOrigin(undefined, '*')).toBe('*');
     });
   });
 
@@ -37,7 +37,7 @@ describe('resolveCorsOrigin', () => {
     });
 
     it('should answer nothing for a request without Origin', () => {
-      expect(resolveCorsOrigin(null, [RP_ORIGIN])).toBeUndefined();
+      expect(resolveCorsOrigin(undefined, [RP_ORIGIN])).toBeUndefined();
     });
 
     it('should answer nothing when the list is empty', () => {
@@ -56,33 +56,33 @@ describe('corsHeaders', () => {
   };
 
   function headersFor(origin: string, policy: Partial<CorsPolicy> = {}): Record<string, string> {
-    return Object.fromEntries(corsHeaders(requestTo('/token', { headers: { Origin: origin } }), { ...POLICY, ...policy }));
+    return corsHeaders(providerRequestTo('/token', { headers: { Origin: origin } }), { ...POLICY, ...policy });
   }
 
   it('should name the origin, the methods, the request headers and how long to cache them', () => {
     expect(headersFor(RP_ORIGIN)).toEqual({
-      'access-control-allow-origin': '*',
-      'access-control-allow-methods': 'POST,GET,OPTIONS',
-      'access-control-allow-headers': 'Authorization,Content-Type',
-      'access-control-max-age': '600',
-      vary: 'Origin',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST,GET,OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization,Content-Type',
+      'Access-Control-Max-Age': '600',
+      Vary: 'Origin',
     });
   });
 
   it('should echo a listed request origin', () => {
     const headers = headersFor(RP_ORIGIN, { origins: [RP_ORIGIN] });
 
-    expect(headers['access-control-allow-origin']).toBe(RP_ORIGIN);
-    expect(headers['vary']).toBe('Origin');
+    expect(headers['Access-Control-Allow-Origin']).toBe(RP_ORIGIN);
+    expect(headers.Vary).toBe('Origin');
   });
 
   // The answer depends on Origin, so caches must key on it even when no origin is allowed.
   it('should leave Access-Control-Allow-Origin out for an origin not on the list and still send Vary: Origin', () => {
     expect(headersFor('https://evil.example.com', { origins: [RP_ORIGIN] })).toEqual({
-      'access-control-allow-methods': 'POST,GET,OPTIONS',
-      'access-control-allow-headers': 'Authorization,Content-Type',
-      'access-control-max-age': '600',
-      vary: 'Origin',
+      'Access-Control-Allow-Methods': 'POST,GET,OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization,Content-Type',
+      'Access-Control-Max-Age': '600',
+      Vary: 'Origin',
     });
   });
 
@@ -90,11 +90,11 @@ describe('corsHeaders', () => {
   it('should name the headers the client may read in Access-Control-Expose-Headers', () => {
     const headers = headersFor(RP_ORIGIN, { exposeHeaders: ['WWW-Authenticate', 'X-Example-Nonce'] });
 
-    expect(headers['access-control-expose-headers']).toBe('WWW-Authenticate,X-Example-Nonce');
+    expect(headers['Access-Control-Expose-Headers']).toBe('WWW-Authenticate,X-Example-Nonce');
   });
 
   it('should send no Access-Control-Expose-Headers when exposeHeaders is empty', () => {
-    expect(headersFor(RP_ORIGIN, { exposeHeaders: [] })).not.toHaveProperty('access-control-expose-headers');
+    expect(headersFor(RP_ORIGIN, { exposeHeaders: [] })).not.toHaveProperty('Access-Control-Expose-Headers');
   });
 });
 

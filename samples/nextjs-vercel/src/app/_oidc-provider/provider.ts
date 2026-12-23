@@ -37,6 +37,7 @@ import {
 } from './db';
 import type { ProviderDependencies } from './dependencies';
 import type { ProviderEdge } from './edge';
+import type { ProviderRequest } from './http';
 import type { CustomSessionRequestInput } from './session';
 
 /**
@@ -184,12 +185,12 @@ export async function dependencies(): Promise<ProviderDependencies | undefined> 
  * 値を取り出して返すだけにし、検証や、ストアの参照は書かない（それはリゾルバがする）。同期の関数にする。
  * `Cookie` ヘッダーの値は、この関数によらず、必ずリゾルバへ渡る。
  */
-export function customSessionRequestInputOf(_request: Request): CustomSessionRequestInput {
+export function customSessionRequestInputOf(_request: ProviderRequest): CustomSessionRequestInput {
   return {};
 }
 
 /**
- * The functions of the app that read the Request (edge.ts): the mapper of the
+ * The functions of the app that read the request (edge.ts): the mapper of the
  * authorization endpoint builds what the session resolver reads with them.
  */
 export const edge: ProviderEdge = { customSessionRequestInputOf };

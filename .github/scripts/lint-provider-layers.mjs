@@ -5,20 +5,22 @@
  * Moving the provider to another framework means writing one file: the file
  * of the framework (hono.ts; nextjs.ts with the route.ts and page.tsx files
  * that name their endpoint to it). It registers the paths, turns the request
- * of the framework into the values the provider takes, and turns the Response
- * of the provider into the answer of the framework. Every file of the apps the
- * CLI extracts from belongs to one layer, by its path:
+ * of the framework into the values the provider takes (ProviderRequest,
+ * http.ts), and sends the values the provider answers with (ProviderResponse)
+ * with the framework. Every file of the apps the CLI extracts from belongs to
+ * one layer, by its path:
  *
  *   - framework: the file of the framework, and in Next.js everything outside
  *     `_oidc-provider/`. The only layer that may import the framework
- *   - handler: what answers a request, from the Web-standard Request to the
- *     Response (pipeline.ts, endpoint.ts, endpoints/handler.ts,
- *     endpoints/serve.ts, cors.ts)
+ *   - handler: what answers a request, from the ProviderRequest to the
+ *     ProviderResponse (pipeline.ts, endpoint.ts, endpoints/handler.ts,
+ *     endpoints/serve.ts, cors.ts, and http.ts with the two values)
  *   - edge: the screens, the assembly of the dependencies, the registration
- *     of the features and the connection of the database. They may take a
- *     Request, and differ between the trees where the screens are rendered or
- *     the settings are read in another way
- *   - mapper: takes the values of a Request out for the steps (request.ts)
+ *     of the features and the connection of the database. They differ between
+ *     the trees where the screens are rendered or the settings are read in
+ *     another way
+ *   - mapper: takes the values of a ProviderRequest out for the steps
+ *     (request.ts)
  *   - shared: everything else, that is the steps, the functions below them,
  *     the logic of the features, the stores and the resolvers
  *
@@ -28,14 +30,19 @@
  *      `express`, `fastify`) (`framework-import`). A `.tsx` file of the Hono
  *      tree renders its JSX with the JSX runtime of Hono, which renders to a
  *      string and needs no app of Hono (`hono/jsx`, `hono/html`)
- *   2. a function of a shared file takes and returns neither a framework
- *      context (`Context`, `WebContext`, `NextRequest`, a parameter `c: any`)
- *      nor the Fetch API types of the received request and the returned
- *      response (`Request`, `Response`, `Headers`, `FormData`)
- *      (`framework-type`, `context-parameter`)
- *   3. a mapper (`request.ts`) only takes values out of a Request: it throws
- *      nothing (`mapper-throw`) and imports nothing but types
- *      (`mapper-import`)
+ *   2. outside the framework layer, no function takes or returns, and no
+ *      member, alias or `extends` of a type names, a framework context
+ *      (`Context`, `WebContext`, `NextRequest`, a parameter `c: any`) or the
+ *      Fetch API types of a request and a response (`Request`, `Response`,
+ *      `Headers`, `FormData`), and nothing builds one (`new Response()`,
+ *      `Response.json()`): the request and its answer are plain values
+ *      (`framework-type`, `context-parameter`). A shared file does not name
+ *      ProviderRequest and ProviderResponse either: it takes the values a
+ *      mapper took out of the request, and returns a value or the description
+ *      of a response. What fetch() answers with is read as it is
+ *   3. a mapper (`request.ts`) only takes values out of the request: it throws
+ *      nothing (`mapper-throw`) and imports nothing but types and the readers
+ *      of a form (`http.ts`) (`mapper-import`)
  *   4. the handlers, the shared files and the mappers are the same in the
  *      Hono tree and under `_oidc-provider/` of the Next.js tree, apart from
  *      the extension of their relative imports and the index of a directory
@@ -90,10 +97,10 @@ const FRAMEWORK_FILES = { hono: 'hono.ts', nextjs: 'nextjs.ts' };
 /** The base names of the handlers: the blocks of an endpoint, and its meta, which lists the steps of the blocks. */
 const HANDLER_BASENAMES = new Set(['pipeline.ts', 'endpoint.ts']);
 
-/** The files that answer the requests of every endpoint: what a handler is and takes, the call of a route, and CORS. */
-const HANDLER_FILES = new Set(['endpoints/handler.ts', 'endpoints/serve.ts', 'cors.ts']);
+/** The files that answer the requests of every endpoint: what a handler is and takes, the call of a route, CORS, and the request and its answer. */
+const HANDLER_FILES = new Set(['endpoints/handler.ts', 'endpoints/serve.ts', 'cors.ts', 'http.ts']);
 
-/** The base names of the screens: what builds the Response of a page, or its React elements. */
+/** The base names of the screens: what builds the answer of a page, or its React elements. */
 const SCREEN_BASENAMES = new Set(['page.ts', 'pages.ts', 'screens.ts']);
 
 /** The files that are the edge by their path. */
@@ -103,7 +110,7 @@ const EDGE_FILES = new Set([
   'provider.ts',
   // Runs an endpoint or a page with the dependencies of provider.ts, for the file of the framework (Next.js).
   'handle.ts',
-  // The values only the edge uses (a function of the app that takes a Request).
+  // The values only the edge uses (a function of the app that takes the request).
   'edge.ts',
   // The contract of a login method view: what it renders to depends on the tree.
   'endpoints/login/login-method-view.ts',
@@ -112,11 +119,20 @@ const EDGE_FILES = new Set([
   'features/enabled.ts',
 ]);
 
-/** The base name of a mapper: it takes the values of a Request out for the steps. */
+/** The base name of a mapper: it takes the values of the request out for the steps. */
 const MAPPER_BASENAME = 'request.ts';
 
-/** The type names a function of a shared file neither takes nor returns. */
-const FRAMEWORK_TYPES = new Set(['Context', 'WebContext', 'NextRequest', 'Request', 'Response', 'Headers', 'FormData']);
+/** The classes of the Fetch API a request and a response are made of. */
+const FETCH_CLASSES = new Set(['Request', 'Response', 'Headers', 'FormData']);
+
+/** The type names no function and no type outside the framework layer names. */
+const FRAMEWORK_TYPES = new Set(['Context', 'WebContext', 'NextRequest', ...FETCH_CLASSES]);
+
+/** The type names no function and no type of a shared file names: the request and its answer end at the handlers and the mappers. */
+const REQUEST_TYPES = new Set([...FRAMEWORK_TYPES, 'ProviderRequest', 'ProviderResponse']);
+
+/** The one module a mapper imports values from: http.ts, whose functions read the fields of a form. */
+const FORM_MODULE = /^(\.\.\/)+http(\.js)?$/;
 
 /** The parameter names that hold a request context. */
 const CONTEXT_NAMES = new Set(['c', '_c', 'ctx', 'context']);
@@ -193,21 +209,38 @@ function referencedName(typeName, file) {
   return typeName.getText(file).split('.').pop();
 }
 
-/** The framework type names a type annotation mentions, in source order. */
-function frameworkTypesIn(type, file) {
+/** The name of the type a node refers to, or undefined for a node that refers to none. */
+function typeNameOf(node, file) {
+  if (node.kind === SyntaxKind.TypeReference) return referencedName(node.typeName, file);
+  if (node.kind === SyntaxKind.ImportType) return referencedName(node.qualifier, file);
+  if (node.kind === SyntaxKind.ExpressionWithTypeArguments) return referencedName(node.expression, file);
+  return undefined;
+}
+
+/** Those of the type names in `names` that a type annotation mentions, in source order. */
+function typesIn(type, names, file, { intoFunctions = true } = {}) {
   const found = [];
   const visit = (node) => {
-    if (node.kind === SyntaxKind.TypeReference) {
-      const name = referencedName(node.typeName, file);
-      if (name !== undefined && FRAMEWORK_TYPES.has(name)) found.push(name);
-    } else if (node.kind === SyntaxKind.ImportType) {
-      const name = referencedName(node.qualifier, file);
-      if (name !== undefined && FRAMEWORK_TYPES.has(name)) found.push(name);
-    }
+    if (!intoFunctions && FUNCTION_KINDS.has(node.kind)) return;
+    const name = typeNameOf(node, file);
+    if (name !== undefined && names.has(name)) found.push(name);
     node.forEachChild(visit);
   };
   visit(type);
   return found;
+}
+
+/**
+ * The types a declaration that is no function is written with: the type of a
+ * member, of an alias, or of an `extends`. A member of a type literal is read
+ * with the parameter, the alias or the member the literal belongs to.
+ */
+function declaredTypesOf(node) {
+  if (node.kind === SyntaxKind.TypeAliasDeclaration) return [node.type];
+  if (node.kind === SyntaxKind.HeritageClause) return [...node.types];
+  const ofClass = node.kind === SyntaxKind.PropertyDeclaration;
+  const ofInterface = node.kind === SyntaxKind.PropertySignature && node.parent.kind === SyntaxKind.InterfaceDeclaration;
+  return (ofClass || ofInterface) && node.type !== undefined ? [node.type] : [];
 }
 
 /** Whether an import declaration binds nothing but types. */
@@ -254,11 +287,25 @@ function functionNameOf(node, file) {
   return 'a function';
 }
 
+/** The class of the Fetch API a node builds an object of (`new Response()`, `Response.json()`), or undefined. */
+function builtFetchClass(node, file) {
+  if (node.kind !== SyntaxKind.NewExpression && node.kind !== SyntaxKind.CallExpression) return undefined;
+  const callee = node.expression;
+  const target = node.kind === SyntaxKind.CallExpression && callee.kind === SyntaxKind.PropertyAccessExpression ? callee.expression : callee;
+  if (node.kind === SyntaxKind.CallExpression && target === callee) return undefined;
+  const name = target.getText(file).replace(/^globalThis\./, '');
+  return FETCH_CLASSES.has(name) ? name : undefined;
+}
+
 /** The violations of rules 1 to 3 in one parsed file of a layer. */
 function lintFile(path, layer, file) {
   const violations = [];
   const lineOf = (node) => file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
   const report = (node, rule, message) => violations.push({ path, line: lineOf(node), rule, message });
+  const names = layer === 'shared' ? REQUEST_TYPES : FRAMEWORK_TYPES;
+  const instead = layer === 'shared'
+    ? 'a shared file takes the values a mapper (request.ts) took out of the request, and returns a value or the description of a response (EndpointResponse)'
+    : 'only the file of the framework knows it; the request is a ProviderRequest and its answer a ProviderResponse (http.ts)';
   const importsFramework = (node, specifier) => {
     if (isFrameworkModule(specifier) && !isJsxModule(path, specifier)) {
       report(node, 'framework-import', `imports '${specifier}': only the file of the framework (${FRAMEWORK_FILES.hono}, ${FRAMEWORK_FILES.nextjs}) knows the framework; take the value it turns the request into (ProviderRequest, EndpointInput), or add the value there`);
@@ -268,8 +315,8 @@ function lintFile(path, layer, file) {
     if (node.kind === SyntaxKind.ImportDeclaration) {
       const specifier = node.moduleSpecifier.text;
       importsFramework(node, specifier);
-      if (layer === 'mapper' && !isTypeOnlyImport(node)) {
-        report(node, 'mapper-import', `imports a value from '${specifier}': a mapper only takes values out of the request, so it imports nothing but types (the step that reads the values validates them)`);
+      if (layer === 'mapper' && !isTypeOnlyImport(node) && !FORM_MODULE.test(specifier)) {
+        report(node, 'mapper-import', `imports a value from '${specifier}': a mapper only takes values out of the request, so it imports nothing but types and the functions of http.ts (the step that reads the values validates them)`);
       }
     } else if (node.kind === SyntaxKind.ExportDeclaration && node.moduleSpecifier !== undefined) {
       const specifier = node.moduleSpecifier.text;
@@ -289,23 +336,30 @@ function lintFile(path, layer, file) {
     } else if (node.kind === SyntaxKind.ThrowStatement && layer === 'mapper') {
       report(node, 'mapper-throw', 'throws: a mapper returns the values as they are (null for a missing one), and the step that reads them decides the error');
     }
-    if (layer === 'shared' && FUNCTION_KINDS.has(node.kind)) {
+    const built = builtFetchClass(node, file);
+    if (built !== undefined) {
+      report(node, 'framework-type', `builds a ${built} of the Fetch API: answer with the values of a ProviderResponse (http.ts), which the file of the framework sends`);
+    }
+    if (FUNCTION_KINDS.has(node.kind)) {
       const name = functionNameOf(node, file);
       for (const parameter of node.parameters ?? []) {
         const parameterName = parameter.name.getText(file);
         if (parameter.type === undefined) continue;
         if (parameter.type.kind === SyntaxKind.AnyKeyword && CONTEXT_NAMES.has(parameterName)) {
-          report(parameter, 'context-parameter', `${name} takes the request context (${parameterName}: any): a shared function takes typed dependencies (a Pick of ProviderDependencies) and values`);
+          report(parameter, 'context-parameter', `${name} takes the request context (${parameterName}: any): a function takes typed dependencies (a Pick of ProviderDependencies) and values`);
         }
-        for (const type of frameworkTypesIn(parameter.type, file)) {
-          report(parameter, 'framework-type', `${name} takes ${type} (${parameterName}): a shared function takes the values a mapper took out of the request, not the request of a framework or of the Fetch API`);
+        for (const type of typesIn(parameter.type, names, file)) {
+          report(parameter, 'framework-type', `${name} takes ${type} (${parameterName}): ${instead}`);
         }
       }
       if (node.type !== undefined) {
-        for (const type of frameworkTypesIn(node.type, file)) {
-          report(node.type, 'framework-type', `${name} returns ${type}: a shared function returns a value or the description of a response (EndpointResponse), and toResponse() of endpoints/handler.ts builds the response`);
+        for (const type of typesIn(node.type, names, file)) {
+          report(node.type, 'framework-type', `${name} returns ${type}: ${instead}`);
         }
       }
+    }
+    for (const type of declaredTypesOf(node).flatMap((declared) => typesIn(declared, names, file, { intoFunctions: false }))) {
+      report(node, 'framework-type', `${(node.name ?? node.parent.name)?.getText(file) ?? 'a type'} is declared with ${type}: ${instead}`);
     }
     node.forEachChild(visit);
   };

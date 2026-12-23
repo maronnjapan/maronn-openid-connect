@@ -5,7 +5,9 @@ import { cookieHeaderOf } from '../test-support/browser-flows.js';
 import { authorizationParams, authorizePath, registerTestClient } from '../test-support/authorize.js';
 import { registerClient } from '../oidc-provider/db/memory/clients.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../oidc-provider/db/memory/database.js';
+import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
 import { registerUser } from '../oidc-provider/db/memory/users.js';
+import type { ProviderRequest } from '../oidc-provider/http.js';
 import { CLIENT_SECRET, confidentialClient, REDIRECT_URI } from '../test-support/token.js';
 import { hiddenValueOf, PROVIDER_PATH_PREFLIGHTS, providerOptions } from '../test-support/web.js';
 import { applyOidc } from './fastify.js';
@@ -176,6 +178,75 @@ describe('applyOidc', () => {
 
       expect(response.statusCode).toBe(201);
       expect(response.json()).toMatchObject({ redirect_uris: ['https://rp.example.com/cb'] });
+    });
+  });
+
+  describe('Requests and answers of the provider', () => {
+    it('should hand the method, the query, the headers and the body to the provider', async () => {
+      const seen: ProviderRequest[] = [];
+      const db = createEmptyDatabase();
+      app = Fastify();
+      await applyOidc(app, {
+        ...(await providerOptions(db)),
+        storage: (request) => {
+          seen.push(request);
+          return createProviderStores(db);
+        },
+      });
+
+      await app.inject({
+        method: 'POST',
+        url: '/token?a=1&a=2',
+        headers: { ...FORM, 'X-Tag': 'one' },
+        payload: 'client_id=%E3%81%82',
+      });
+
+      expect(seen).toEqual([
+        {
+          method: 'POST',
+          query: '?a=1&a=2',
+          headers: expect.objectContaining({ 'content-type': 'application/x-www-form-urlencoded', 'x-tag': 'one' }),
+          readBody: expect.any(Function),
+        },
+      ]);
+      expect(await seen[0]!.readBody()).toBe('client_id=%E3%81%82');
+    });
+
+    // A hook that waits (compression, a session store) runs after the handler returned.
+    it('should send the answer once when the instance has an onSend hook that waits', async () => {
+      let answers = 0;
+      app = Fastify();
+      app.addHook('onSend', async (_request, _reply, payload) => {
+        answers += 1;
+        await new Promise((resolve) => setImmediate(resolve));
+        return payload;
+      });
+      await applyOidc(app, await providerOptions(createEmptyDatabase()));
+
+      const response = await app.inject({ method: 'GET', url: '/ciba' });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.body).toContain('<form method="post" action="/ciba/login">');
+      expect(answers).toBe(1);
+    });
+
+    // RFC 9110 §5.5: a field value is ASCII, so a Location outside it cannot be sent.
+    it('should leave the answer to the error handler of the instance when a header value cannot be sent', async () => {
+      const db = createEmptyDatabase();
+      await registerTestClient(db, { redirectUris: ['https://rp.example.com/日本語'] });
+      app = Fastify();
+      app.addHook('onRequest', async (_request, reply) => {
+        reply.header('X-App', 'kept');
+      });
+      app.setErrorHandler((error, _request, reply) => reply.code(500).send({ handled: (error as NodeJS.ErrnoException).code }));
+      await applyOidc(app, await providerOptions(db));
+
+      const response = await app.inject({
+        method: 'GET',
+        url: authorizePath(authorizationParams({ redirect_uri: 'https://rp.example.com/日本語', response_type: 'unknown' })),
+      });
+
+      expect([response.statusCode, response.json(), response.headers['x-app']]).toEqual([500, { handled: 'ERR_INVALID_CHAR' }, 'kept']);
     });
   });
 

@@ -1,10 +1,13 @@
-import express from 'express';
+import { request as httpRequest, type RequestOptions } from 'node:http';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cookieHeaderOf } from '../test-support/browser-flows.js';
 import { authorizationParams, authorizePath, registerTestClient } from '../test-support/authorize.js';
 import { registerClient } from '../oidc-provider/db/memory/clients.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../oidc-provider/db/memory/database.js';
+import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
 import { registerUser } from '../oidc-provider/db/memory/users.js';
+import type { ProviderRequest } from '../oidc-provider/http.js';
 import { CLIENT_SECRET, confidentialClient, REDIRECT_URI } from '../test-support/token.js';
 import {
   hiddenValueOf,
@@ -30,6 +33,13 @@ async function serve(db: MemoryDatabase = createEmptyDatabase()): Promise<string
   applyOidc(app, await providerOptions(db));
   server = await listen(app);
   return server.url;
+}
+
+/** Send a request with node:http, which sends a header with several values as several field lines, and wait for its answer. */
+function requestRaw(url: string, options: RequestOptions, body: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    httpRequest(url, options, (response) => response.resume().on('end', resolve)).on('error', reject).end(body);
+  });
 }
 
 describe('applyOidc', () => {
@@ -108,6 +118,21 @@ describe('applyOidc', () => {
       expect(await response.json()).toEqual({ error: 'invalid_grant', error_description: 'Authorization code not found' });
     });
 
+    // RFC 9110 §9.3.1: content of a GET has no defined meaning, so the provider does not wait for it.
+    it('should answer a GET without waiting for the body it announces', async () => {
+      const origin = await serve();
+
+      const status = await new Promise((resolve, reject) => {
+        const request = httpRequest(origin + '/userinfo', { headers: { Authorization: 'Bearer unknown', 'Content-Length': '10' } }, (response) => {
+          resolve(response.statusCode);
+          request.destroy();
+        });
+        request.on('error', reject).flushHeaders();
+      });
+
+      expect(status).toBe(401);
+    });
+
     // RFC 6749 §5.2: a client that fails authentication gets invalid_client with 401.
     it('should answer the JSON error of the provider for a client that fails authentication', async () => {
       const origin = await serve();
@@ -141,6 +166,89 @@ describe('applyOidc', () => {
         grant_types: ['authorization_code'],
         response_types: ['code'],
       });
+    });
+  });
+
+  describe('Request bodies the app reads first', () => {
+    it('should serve a form POST when the body parser of the app comes after applyOidc()', async () => {
+      const app = express();
+      applyOidc(app, await providerOptions(createEmptyDatabase()));
+      app.use(express.urlencoded());
+      server = await listen(app);
+
+      const response = await fetch(server.url + '/token', { method: 'POST', headers: FORM, body: 'client_id=nobody' });
+
+      expect(await response.json()).toMatchObject({ error: 'invalid_request' });
+    });
+
+    // The body of a request can be read once, so the provider must not take the empty rest for the request.
+    it('should hand an error that names the cause to the app when a body parser came before applyOidc()', async () => {
+      const errors: unknown[] = [];
+      const app = express();
+      app.use(express.urlencoded());
+      applyOidc(app, await providerOptions(createEmptyDatabase()));
+      app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+        errors.push(error);
+        res.sendStatus(500);
+      });
+      server = await listen(app);
+
+      const response = await fetch(server.url + '/token', { method: 'POST', headers: FORM, body: 'client_id=nobody' });
+
+      expect(response.status).toBe(500);
+      expect(errors).toEqual([new Error('The body of the request was already read: call applyOidc() before app.use() of a body parser')]);
+    });
+  });
+
+  describe('Requests and answers of the provider', () => {
+    // RFC 9110 §5.3: repeated field lines combine into one, comma-separated, in order.
+    it('should hand the method, the query, the headers and the body to the provider', async () => {
+      const seen: ProviderRequest[] = [];
+      const db = createEmptyDatabase();
+      const app = express();
+      applyOidc(app, {
+        ...(await providerOptions(db)),
+        storage: (request) => {
+          seen.push(request);
+          return createProviderStores(db);
+        },
+      });
+      server = await listen(app);
+
+      await requestRaw(server.url + '/token?a=1&a=2', { method: 'POST', headers: { ...FORM, 'X-Tag': ['one', 'two'] } }, 'client_id=nobody');
+
+      expect(seen).toEqual([
+        {
+          method: 'POST',
+          query: '?a=1&a=2',
+          headers: expect.objectContaining({ 'content-type': 'application/x-www-form-urlencoded', 'x-tag': 'one, two' }),
+          readBody: expect.any(Function),
+        },
+      ]);
+    });
+
+    it('should serve the paths of the provider below the path the app is mounted on', async () => {
+      const mounted = express();
+      applyOidc(mounted, await providerOptions(createEmptyDatabase()));
+      const app = express();
+      app.use('/op', mounted);
+      server = await listen(app);
+
+      const response = await fetch(server.url + '/op/session/check/origin?client_id=c-1&origin=https%3A%2F%2Frp.example.com');
+
+      expect(response.status).toBe(403);
+    });
+
+    it('should send a text body whole, with its length in bytes', async () => {
+      const origin = await serve();
+
+      const response = await fetch(origin + '/device/login', { method: 'POST', headers: FORM, body: new URLSearchParams({ user_code: 'あ' }) });
+      const html = await response.text();
+
+      expect(html).toMatch(/value="あ"[\s\S]*<\/html>$/);
+      expect(response.headers.get('Content-Length')).toBe(String(Buffer.byteLength(html)));
+      expect(response.headers.get('Content-Type')).toBe('text/html; charset=UTF-8');
+      expect(response.headers.get('ETag')).toBeNull();
     });
   });
 

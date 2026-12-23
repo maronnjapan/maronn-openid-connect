@@ -1,10 +1,11 @@
 /**
  * The values the token endpoint reads from a request, as its steps take them.
  *
- * A mapper only takes the values out of the Web-standard Request: it does not
+ * A mapper only takes the values out of the request: it does not
  * check them, reads no dependency and never throws. The steps check the
  * values (steps/parse-request.ts).
  */
+import type { ProviderRequest } from '../../http';
 import type { TokenRequestInput } from './steps/parse-request';
 
 /**
@@ -13,10 +14,10 @@ import type { TokenRequestInput } from './steps/parse-request';
  * ボディは一度だけ読む。
  * 読めなかったときは、ボディを `null` にする。
  */
-export async function tokenRequestOf(request: Request): Promise<TokenRequestInput> {
+export async function tokenRequestOf(request: ProviderRequest): Promise<TokenRequestInput> {
   return {
-    contentType: request.headers.get('Content-Type'),
-    authorization: request.headers.get('Authorization'),
-    body: await request.text().catch(() => null),
+    contentType: request.headers['content-type'] ?? null,
+    authorization: request.headers.authorization ?? null,
+    body: await request.readBody().catch(() => null),
   };
 }

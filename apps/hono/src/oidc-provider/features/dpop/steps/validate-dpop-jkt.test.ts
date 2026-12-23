@@ -11,7 +11,7 @@ import {
   signIn,
   validatedRequestOf,
 } from '../../../../test-support/authorize.js';
-import { TEST_ISSUER, formPost, providerDependencies, requestTo } from '../../../../test-support/context.js';
+import { formPost, providerDependencies, providerRequestTo, requestTo, TEST_ISSUER } from '../../../../test-support/context.js';
 import { dpopKey, dpopProof } from '../../../../test-support/dpop.js';
 import { basicAuthorization, providerApp, signRs256Jwt } from '../../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../../test-support/keys.js';
@@ -61,7 +61,7 @@ async function databaseWithClient(): Promise<MemoryDatabase> {
 async function authorize(db: MemoryDatabase, params: Record<string, string>, cookie?: string) {
   const headers: Record<string, string> = cookie === undefined ? {} : { Cookie: cookie };
   const { deps } = await providerDependencies({ db });
-  return processAuthorizationRequest(deps, requestTo(authorizePath(params), { headers }), createProviderEdge({}));
+  return processAuthorizationRequest(deps, providerRequestTo(authorizePath(params), { headers }), createProviderEdge({}));
 }
 
 /** The cnf of every transaction stored in the database ('none' for a transaction without one). */

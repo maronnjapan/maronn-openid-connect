@@ -2,7 +2,8 @@
 
 生成した OP をほかのフレームワークへ移すときに、書き直すファイルを 1 つにした。
 Hono は `hono.ts`、Express は `express.ts`、Fastify は `fastify.ts`、Next.js は `_oidc-provider/nextjs.ts` である。
-このファイルが、フレームワークのリクエストを Web 標準の `Request` にして OP に渡し、OP が返した `Response` をフレームワークのレスポンスにする。
+このファイルが、フレームワークのリクエストを OP が受け取る値（`ProviderRequest`）にして渡し、OP が返した値（`ProviderResponse`）をフレームワークのレスポンスにする。
+どちらもフレームワークにも Fetch API にも依存しない値で、OP の中では `Request` と `Response` を組み立てない。
 設計と、採らなかった案は `apps/map/docs/design-one-file-per-framework.md` にある。
 
 変えた関数の多くは、受け取る値を `c` や `NextRequest` から `{ request, deps, edge }` に替えたか、置き場所を移しただけである。
@@ -18,8 +19,8 @@ Hono は `hono.ts`、Express は `express.ts`、Fastify は `fastify.ts`、Next.
 ## createProvider、dependenciesFor、resolveProviderStores <!-- hono:oidc-provider/app.ts#createProvider hono:oidc-provider/app.ts#dependenciesFor hono:oidc-provider/app.ts#resolveProviderStores -->
 
 `createApp()` と、依存を組み立てていたミドルウェアの代わりである。
-Hono のアプリではなく、ルートの一覧と、リクエストに `Response` で応答する関数を返すので、どのフレームワークからも呼べる。
-`storage` オプションの関数は、Hono の `Context` ではなく `ProviderRequest`（`request` と `env`）を受け取る。
+Hono のアプリではなく、ルートの一覧と、`ProviderRequest` に `ProviderResponse` で応答する関数を返すので、どのフレームワークからも呼べる。
+`storage` オプションの関数も、Hono の `Context` ではなく `ProviderRequest` を受け取る。
 
 ## createDatabase <!-- hono:oidc-provider/db/kv/instance.ts#createDatabase hono:oidc-provider/db/memory/database.ts#createDatabase hono:oidc-provider/db/sql/instance.ts#createDatabase nextjs:app/_oidc-provider/db/memory/database.ts#createDatabase -->
 
@@ -36,8 +37,8 @@ CORS、405、署名鍵を使えないときの 503 を、フレームワーク�
 ## handleDiscoveryRequest、toResponse、handleJwksRequest、handleTokenRequest、handleUserInfoRequest、handleBackchannelAuthenticationRequest、handleDeviceAuthorizationRequest、handleRegistrationRequest、routesOf、handleIntrospectionRequest、handleAuthorizationServerMetadataRequest、handlePushedAuthorizationRequest、handleRevocationRequest <!-- hono:oidc-provider/endpoints/discovery/pipeline.ts#handleDiscoveryRequest hono:oidc-provider/endpoints/handler.ts#toResponse hono:oidc-provider/endpoints/jwks/pipeline.ts#handleJwksRequest hono:oidc-provider/endpoints/token/pipeline.ts#handleTokenRequest hono:oidc-provider/endpoints/userinfo/pipeline.ts#handleUserInfoRequest hono:oidc-provider/features/ciba/endpoints/backchannel-authentication/pipeline.ts#handleBackchannelAuthenticationRequest hono:oidc-provider/features/device-authorization-grant/endpoints/device-authorization/pipeline.ts#handleDeviceAuthorizationRequest hono:oidc-provider/features/dynamic-client-registration/endpoints/register/pipeline.ts#handleRegistrationRequest hono:oidc-provider/features/feature.ts#routesOf hono:oidc-provider/features/introspection/endpoints/introspection/pipeline.ts#handleIntrospectionRequest hono:oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.ts#handleAuthorizationServerMetadataRequest hono:oidc-provider/features/par/endpoints/par/pipeline.ts#handlePushedAuthorizationRequest hono:oidc-provider/features/revocation/endpoints/revocation/pipeline.ts#handleRevocationRequest -->
 
 エンドポイントが、Hono のルーターの代わりに、パス、HTTP メソッドごとのハンドラー、CORS の種類を持つルートを export する形にした。
-ハンドラーは `c` ではなく `{ request, deps, edge }` を受け取り、`Response` を返す。
-`toResponse()` は、ステップが返すレスポンスの記述を `Response` にする。`c.json()` の代わりである。
+ハンドラーは `c` ではなく `{ request, deps, edge }` を受け取り、`ProviderResponse` を返す。
+`toResponse()` は、ステップが返すレスポンスの記述を `ProviderResponse` にする。`c.json()` の代わりである。
 ステップの並びと、ステップに渡す値は変えていない。
 
 ## renderCibaCompletedPage、renderCibaLoginPage、renderCibaPendingRequestsPage、cibaViews、renderDeviceApprovalPage、renderDeviceCompletedPage、renderDeviceLoginPage、renderDeviceVerificationPage、renderInvalidUserCode、deviceViews、renderLogoutCompletedPage、renderLogoutConfirmationPage、renderLogoutNotificationPage、logoutViews、renderErrorPage、renderConsentPage、loginPageParams、renderLoginMethods、renderLoginPage、googleViews、respondToClient、renderAuthorizationErrorPage <!-- hono:oidc-provider/features/ciba/endpoints/ciba/page.tsx#renderCibaCompletedPage hono:oidc-provider/features/ciba/endpoints/ciba/page.tsx#renderCibaLoginPage hono:oidc-provider/features/ciba/endpoints/ciba/page.tsx#renderCibaPendingRequestsPage hono:oidc-provider/features/ciba/views.tsx#cibaViews hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#renderDeviceApprovalPage hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#renderDeviceCompletedPage hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#renderDeviceLoginPage hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#renderDeviceVerificationPage hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#renderInvalidUserCode hono:oidc-provider/features/device-authorization-grant/views.tsx#deviceViews hono:oidc-provider/features/rp-initiated-logout/endpoints/logout/page.tsx#renderLogoutCompletedPage hono:oidc-provider/features/rp-initiated-logout/endpoints/logout/page.tsx#renderLogoutConfirmationPage hono:oidc-provider/features/rp-initiated-logout/endpoints/logout/page.tsx#renderLogoutNotificationPage hono:oidc-provider/features/rp-initiated-logout/views.tsx#logoutViews hono:oidc-provider/pages/errors.tsx#renderErrorPage hono:oidc-provider/endpoints/consent/page.tsx#renderConsentPage hono:oidc-provider/endpoints/login/page.tsx#loginPageParams hono:oidc-provider/endpoints/login/page.tsx#renderLoginMethods hono:oidc-provider/endpoints/login/page.tsx#renderLoginPage hono:oidc-provider/features/google-login/views.tsx#googleViews hono:oidc-provider/pages/authorization-response.tsx#respondToClient hono:oidc-provider/pages/errors.tsx#renderAuthorizationErrorPage -->
@@ -54,7 +55,7 @@ CORS、405、署名鍵を使えないときの 503 を、フレームワーク�
 
 ## handleCheckSessionPage、handleOriginCheck <!-- hono:oidc-provider/features/session-management/endpoints/check-session/page.ts#handleCheckSessionPage hono:oidc-provider/features/session-management/endpoints/check-session/page.ts#handleOriginCheck -->
 
-`c.body()` を `new Response()` に替えた。
+`c.body()` を、`ProviderResponse` を返す `toResponse()` に替えた。
 どのサイトにも埋め込めるように `X-Frame-Options` を付けないことと、`Cache-Control: no-store` を付けることは変えていない。
 
 ## handleCheckSessionPage、handleOriginCheck <!-- nextjs:app/_oidc-provider/features/session-management/endpoints/check-session/pages.ts#handleCheckSessionPage nextjs:app/_oidc-provider/features/session-management/endpoints/check-session/pages.ts#handleOriginCheck -->
@@ -120,7 +121,7 @@ API のエンドポイントの `pipeline.ts` は、Hono のツリーと同じ�
 ## renderConsentPage、LoginMethods、renderLoginPage、GoogleSignInButton、renderPage <!-- nextjs:app/_oidc-provider/endpoints/consent/pages.tsx#renderConsentPage nextjs:app/_oidc-provider/endpoints/login/pages.tsx#LoginMethods nextjs:app/_oidc-provider/endpoints/login/pages.tsx#renderLoginPage nextjs:app/_oidc-provider/features/google-login/views.tsx#GoogleSignInButton nextjs:app/_oidc-provider/pages/react-page.tsx#renderPage -->
 
 React の画面が、`next/headers`、`next/navigation`、`next/script` を import しない形にした。
-Cookie とクエリは、ほかのエンドポイントと同じ `Request` から読む。
+Cookie とクエリは、ほかのエンドポイントと同じ `ProviderRequest` から読む。
 `next/script` の `Script` は、フレームワークのファイルが画面に渡す。Google のボタンは、React が画面を引き継いだ後にスクリプトを読み込む必要があり、その方法がフレームワークで違うからである。
 `renderPage()` は画面と一緒にステータスコードを返す。Next.js のページはステータスコードを選べないので、503 の画面はこれまでどおり 200 で返る。
 
@@ -128,8 +129,8 @@ Cookie とクエリは、ほかのエンドポイントと同じ `Request` か�
 
 `nextjs.ts` には、リクエストとレスポンスの変換だけを書く。
 `handle.ts` は、`provider.ts` の設定でエンドポイントと画面を動かす。Hono のツリーの `Provider.handle()` に当たる。
-`toPageRequest()` が URL のオリジンに設定の `issuer` を使うのは、`Host` ヘッダーの値を信用しないためである。
+`toPageRequest()` は、リクエストを引数で受け取らないページのために、`headers()` と `searchParams` から `ProviderRequest` を作る。
 
 ## redirectToErrorPage <!-- nextjs:app/_oidc-provider/pages/error-redirect.ts#redirectToErrorPage -->
 
-`http.ts` を無くしたので、エラー画面のパスを作る `errorPagePath()` と同じファイルに移した。
+CORS とレスポンスの関数を書いていた `http.ts` を無くしたので、エラー画面のパスを作る `errorPagePath()` と同じファイルに移した。

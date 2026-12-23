@@ -14,14 +14,14 @@
  * (clients.ts) or with INSERT statements.
  *
  * The generated app calls createDatabase() for every request with that
- * request (ProviderRequest of edge.ts): the Web-standard Request, and in
- * the Hono output what the runtime hands to the app, so on Cloudflare Workers
- * a binding such as D1 (env.DB) can be read from it. The Express and Fastify
+ * request (ProviderRequest of http.ts). In the Hono output it holds what the
+ * runtime hands to the app (env), so on Cloudflare Workers a binding such as
+ * D1 (env.DB) can be read from it. The Express and Fastify
  * output passes no env: read settings from process.env there. Keep a
  * connection that must outlive a request (a PostgreSQL pool, a SQLite file)
  * in a module-level variable instead of opening it here.
  */
-import type { ProviderRequest } from '../../edge.js';
+import type { ProviderRequest } from '../../http.js';
 import type { SqlDatabase } from './database.js';
 
 /**

@@ -25,7 +25,7 @@
  * clients of the session, and may add cookies and front-channel logout URIs
  * to the outcome.
  *
- * Neither step of steps/ builds a Response: each returns an outcome (which
+ * Neither step of steps/ builds an answer: each returns an outcome (which
  * screen or redirect comes next, with which cookies), and the routing
  * layer — the handlers of the GET and POST routes — turns it into HTTP.
  *

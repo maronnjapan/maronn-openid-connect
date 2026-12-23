@@ -5,6 +5,8 @@ import {
   type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
   type ProviderRoute,
 } from '../../../../endpoints/handler';
 import { deviceAuthorizationRequestOf } from '../../request';
@@ -51,14 +53,14 @@ export const deviceAuthorizationRoute = {
 } satisfies ProviderRoute;
 
 /** デバイス認可リクエストを処理し、結果を HTTP レスポンスにして返す。 */
-async function handleDeviceAuthorizationRequest({ deps, request }: EndpointInput): Promise<Response> {
+async function handleDeviceAuthorizationRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
   return toResponse(await authorizeDevice(deps, request));
 }
 
 /**
  * デバイス認可エンドポイントのステップを順に呼び、デバイス認可レスポンスかエラーレスポンスの記述を返す。
  */
-async function authorizeDevice(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
+async function authorizeDevice(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [parse-request] デバイス認可リクエストを解析する — RFC 8628 §3.1
     const { params, authorization } = parseDeviceAuthorizationRequest(await deviceAuthorizationRequestOf(request));

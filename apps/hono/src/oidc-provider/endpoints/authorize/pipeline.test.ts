@@ -14,7 +14,7 @@ import {
   STATE,
   SUBJECT,
 } from '../../../test-support/authorize.js';
-import { providerDependencies, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
+import { providerDependencies, providerRequestTo, TEST_ISSUER } from '../../../test-support/context.js';
 import { unsignedJwt } from '../../../test-support/feature-endpoints.js';
 import { rs256Key } from '../../../test-support/keys.js';
 import { createProviderEdge, type OidcProviderOptions } from '../../app.js';
@@ -48,7 +48,7 @@ async function authorize(
   const { deps } = await providerDependencies({ db, options: input.options });
   return processAuthorizationRequest(
     deps,
-    requestTo(authorizePath(params), { headers }),
+    providerRequestTo(authorizePath(params), { headers }),
     createProviderEdge(input.options ?? {}),
   );
 }

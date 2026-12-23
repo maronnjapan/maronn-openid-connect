@@ -19,7 +19,7 @@
  * takes every page.* below app/ for a page of the App Router, and reports the
  * exports of this one as errors.
  */
-import type { EndpointInput, ProviderRoute } from '../../../../endpoints/handler';
+import type { EndpointInput, ProviderResponse, ProviderRoute } from '../../../../endpoints/handler';
 import { cibaDecisionSubmissionOf, cibaDeviceRequestOf, cibaLoginSubmissionOf } from '../../request';
 import { respond } from './screens';
 import { prepareCibaDevice } from './steps/prepare-device';
@@ -37,7 +37,7 @@ export const cibaApproveRoute = { path: '/ciba/approve', handlers: { POST: decid
  * セッションがなければ、ログインフォームを、このブラウザに結び付けるバインディング Cookie を付けて返す。
  * どちらにするかは `prepareCibaDevice()` が決め、`respond()` がその結果を画面にする。
  */
-async function showCibaDevice({ request, deps }: EndpointInput): Promise<Response> {
+async function showCibaDevice({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   return respond(await prepareCibaDevice(deps, cibaDeviceRequestOf(request)));
 }
 
@@ -48,7 +48,7 @@ async function showCibaDevice({ request, deps }: EndpointInput): Promise<Respons
  * 成功すると、自分宛ての保留中のリクエストの一覧を、セッションの Cookie とバインディング Cookie を消す Cookie を付けて返す。
  * 検証に失敗すると 403 の OP のエラーページを、認証情報が誤っていれば残りの試行回数を添えたログインフォームを、上限に達すると 429 のエラーページを返す。
  */
-async function signInCiba({ request, deps }: EndpointInput): Promise<Response> {
+async function signInCiba({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   return respond(await submitCibaLogin(deps, await cibaLoginSubmissionOf(request)));
 }
 
@@ -61,6 +61,6 @@ async function signInCiba({ request, deps }: EndpointInput): Promise<Response> {
  *
  * @spec CIBA Core 1.0 §7.1
  */
-async function decideCiba({ request, deps }: EndpointInput): Promise<Response> {
+async function decideCiba({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   return respond(await submitCibaDecision(deps, await cibaDecisionSubmissionOf(request)));
 }

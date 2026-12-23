@@ -16,13 +16,13 @@ describe('redirectToErrorPage', () => {
     const response = redirectToErrorPage('https://op.example.com', 'access_denied', 'No session', ['a=1; Path=/', 'b=2; Path=/']);
 
     expect(response.status).toBe(303);
-    expect(response.headers.get('Location')).toBe('https://op.example.com/oidc-error?error=access_denied&error_description=No+session');
-    expect(response.headers.getSetCookie()).toEqual(['a=1; Path=/', 'b=2; Path=/']);
+    expect(response.headers.Location).toBe('https://op.example.com/oidc-error?error=access_denied&error_description=No+session');
+    expect(response.cookies).toEqual(['a=1; Path=/', 'b=2; Path=/']);
   });
 
   it('should set no cookie when it is given none', () => {
     const response = redirectToErrorPage('https://op.example.com', 'invalid_request');
 
-    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(response.cookies).toEqual([]);
   });
 });

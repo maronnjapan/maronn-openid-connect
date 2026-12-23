@@ -1,30 +1,14 @@
 /**
- * What the provider keeps at the edge: the request as the file of the
- * framework hands it over (ProviderRequest), and the functions of the app
- * that read it (ProviderEdge), which the steps must not take.
+ * What the app gives the provider to read a request with, which the steps must
+ * not take: the functions that take values of the app out of the request
+ * (ProviderEdge), and the one that connects the stores (ProviderStoresFactory).
  */
+import type { ProviderRequest } from './http.js';
 import type { CustomSessionRequestInput } from './session.js';
 import type { Awaitable, ProviderStores } from './store.js';
 
 /**
- * One request, as the file of the framework (hono.ts, express.ts or
- * fastify.ts) hands it to the provider: nothing in it belongs to a framework.
- */
-export interface ProviderRequest {
-  /** The request, as the Web-standard Request. */
-  request: Request;
-  /**
-   * What the runtime gives the app beside the request: on Cloudflare Workers
-   * the bindings of the Worker. Undefined on a runtime that has none. Only
-   * createDatabase() (db/instance.ts) and the function form of the `storage`
-   * option read it, and they know which bindings the app has.
-   */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  env?: any;
-}
-
-/**
- * The functions of the app that read the Request. A handler gets them next to
+ * The functions of the app that read the request. A handler gets them next to
  * the dependencies (EndpointInput, endpoints/handler.ts). Only the
  * authorization endpoint takes them: its mapper
  * (endpoints/authorize/request.ts) uses customSessionRequestInputOf to build
@@ -35,7 +19,7 @@ export interface ProviderEdge {
    * Take the members an app added to SessionRequestInput (session.ts) out of
    * the request. Without added members it returns an empty object.
    */
-  customSessionRequestInputOf: (request: Request) => CustomSessionRequestInput;
+  customSessionRequestInputOf: (request: ProviderRequest) => CustomSessionRequestInput;
 }
 
 /**

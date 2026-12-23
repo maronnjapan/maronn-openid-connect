@@ -4,7 +4,8 @@
  * endpoint. The framework only matches the path.
  */
 import { corsHeaders, corsPolicyOf, type CorsOrigins } from '../cors';
-import type { EndpointHandler, EndpointInput, ProviderRoute } from './handler';
+import type { ProviderRequest, ProviderResponse } from '../http';
+import { toResponse, type EndpointHandler, type EndpointInput, type ProviderRoute } from './handler';
 
 /** What serveRoute() needs of the provider besides the route and the request. */
 export interface ServeOptions<Input extends EndpointInput> {
@@ -32,32 +33,30 @@ export interface ServeOptions<Input extends EndpointInput> {
  */
 export async function serveRoute<Input extends EndpointInput>(
   route: ProviderRoute<Input>,
-  request: Request,
+  request: ProviderRequest,
   options: ServeOptions<Input>,
-): Promise<Response> {
+): Promise<ProviderResponse> {
   if (route.cors === undefined) return answer(route, request, options);
   const cors = corsHeaders(request, corsPolicyOf(route.cors, options.corsOrigins));
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+  if (request.method === 'OPTIONS') return toResponse({ status: 204, headers: cors });
   const response = await answer(route, request, options);
-  const headers = new Headers(response.headers);
-  cors.forEach((value, name) => headers.set(name, value));
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  return { ...response, headers: { ...response.headers, ...cors } };
 }
 
 /** CORS のヘッダーを付ける前の応答を返す。 */
 async function answer<Input extends EndpointInput>(
   route: ProviderRoute<Input>,
-  request: Request,
+  request: ProviderRequest,
   options: ServeOptions<Input>,
-): Promise<Response> {
+): Promise<ProviderResponse> {
   const handler = handlerFor(route, request.method);
   if (handler === undefined) {
-    return new Response(null, { status: 405, headers: { Allow: Object.keys(route.handlers).join(', ') } });
+    return toResponse({ status: 405, headers: { Allow: Object.keys(route.handlers).join(', ') } });
   }
   const input = await options.inputOf();
   if (input === undefined) return signingKeysUnavailable();
   const response = await handler(input);
-  return request.method === 'HEAD' ? new Response(null, response) : response;
+  return request.method === 'HEAD' ? { ...response, body: null } : response;
 }
 
 /**
@@ -78,9 +77,9 @@ function handlerFor<Input extends EndpointInput>(route: ProviderRoute<Input>, me
  * ボディは `server_error` のエラーの JSON である。
  * 署名鍵を読み込めないとき（鍵のプロバイダの障害など）と、読み込んだ鍵の集合が OP の署名に使えないときに使う。
  */
-function signingKeysUnavailable(): Response {
-  return Response.json(
-    { error: 'server_error', error_description: 'Failed to load signing key' },
-    { status: 503 },
-  );
+function signingKeysUnavailable(): ProviderResponse {
+  return toResponse({
+    status: 503,
+    body: { error: 'server_error', error_description: 'Failed to load signing key' },
+  });
 }

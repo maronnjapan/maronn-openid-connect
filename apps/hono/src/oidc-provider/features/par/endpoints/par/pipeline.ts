@@ -8,6 +8,8 @@ import {
   type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
   type ProviderRoute,
   type ResponseHeaders,
 } from '../../../../endpoints/handler.js';
@@ -64,7 +66,7 @@ export const parRoute = {
 } satisfies ProviderRoute;
 
 /** プッシュされた認可リクエストを処理し、結果を HTTP レスポンスにして返す。 */
-async function handlePushedAuthorizationRequest({ deps, request }: EndpointInput): Promise<Response> {
+async function handlePushedAuthorizationRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
   const responseHeaders: ResponseHeaders = {};
   return toResponse(await pushAuthorizationRequest(deps, request, responseHeaders), responseHeaders);
 }
@@ -74,7 +76,7 @@ async function handlePushedAuthorizationRequest({ deps, request }: EndpointInput
  *
  * `responseHeaders` は、どの応答にも付けるヘッダーをステップが書く入れ物である（機能のブロックが `DPoP-Nonce` を書く）。
  */
-async function pushAuthorizationRequest(deps: ProviderDependencies, request: Request, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
+async function pushAuthorizationRequest(deps: ProviderDependencies, request: ProviderRequest, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
   try {
     // [parse-request] プッシュされた認可リクエストを解析する — RFC 9126 §2.1 / RFC 6749 §3.1
     const { params, authorization } = parsePushedAuthorizationRequest(await pushedAuthorizationRequestOf(request));

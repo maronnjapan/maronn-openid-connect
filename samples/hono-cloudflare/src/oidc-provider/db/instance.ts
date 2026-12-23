@@ -10,7 +10,7 @@
  * Every statement there is CREATE ... IF NOT EXISTS, so running them again on
  * an existing database changes nothing.
  */
-import type { ProviderRequest } from '../edge.js';
+import type { ProviderRequest } from '../http.js';
 import type { SqlDatabase, SqlStatement } from './database.js';
 import { SCHEMA_SQL } from './schema.js';
 

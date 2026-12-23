@@ -1,11 +1,11 @@
 /**
  * Helpers for the tests of the Express and Fastify output (src/web/): a
- * local HTTP server on a free port, an IncomingMessage built without a
- * server, the provider options the adapters are applied with, and what the
- * provider answers to OPTIONS on each path it serves.
+ * local HTTP server on a free port, the provider options the adapters are
+ * applied with, and what the provider answers to OPTIONS on each path it
+ * serves.
  */
-import { createServer, IncomingMessage, type IncomingHttpHeaders, type RequestListener } from 'node:http';
-import { Socket, type AddressInfo } from 'node:net';
+import { createServer, type RequestListener } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { OidcProviderOptions } from '../oidc-provider/app.js';
 import { createClientKeyResolver, createClientResolver } from '../oidc-provider/db/memory/clients.js';
 import type { MemoryDatabase } from '../oidc-provider/db/memory/database.js';
@@ -33,24 +33,6 @@ export async function listen(listener: RequestListener): Promise<LocalServer> {
         server.close((error) => (error ? reject(error) : resolve()));
       }),
   };
-}
-
-/**
- * An IncomingMessage as node:http hands one to a request listener, with the
- * given request line, headers and body. Leave method or url out to keep the
- * values a fresh IncomingMessage has (null and '').
- */
-export function incomingMessage(
-  input: { method?: string; url?: string; originalUrl?: string; headers?: IncomingHttpHeaders; body?: string } = {},
-): IncomingMessage & { originalUrl?: string } {
-  const incoming: IncomingMessage & { originalUrl?: string } = new IncomingMessage(new Socket());
-  if (input.method !== undefined) incoming.method = input.method;
-  if (input.url !== undefined) incoming.url = input.url;
-  if (input.originalUrl !== undefined) incoming.originalUrl = input.originalUrl;
-  incoming.headers = input.headers ?? {};
-  if (input.body !== undefined) incoming.push(input.body);
-  incoming.push(null);
-  return incoming;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { requestTo } from '../../test-support/context';
+import { providerRequestTo } from '../../test-support/context';
 import { ErrorView } from './error-view';
 import { handlePage } from './handle';
 import type { PageInput } from './pages/react-page';
@@ -12,7 +12,7 @@ const Script = () => null;
 describe('handlePage', () => {
   it('should answer 200 with the screen, rendered with the request, the dependencies, the edge and the Script', async () => {
     const render = vi.fn(async (_input: PageInput) => 'the form');
-    const request = requestTo('/login');
+    const request = providerRequestTo('/login');
 
     const answer = await handlePage({ path: '/login', render }, request, Script);
 
@@ -24,7 +24,7 @@ describe('handlePage', () => {
   });
 
   it('should answer 404 without a screen when the page has nothing to show to this browser', async () => {
-    const answer = await handlePage({ path: '/login', render: async () => undefined }, requestTo('/login'), Script);
+    const answer = await handlePage({ path: '/login', render: async () => undefined }, providerRequestTo('/login'), Script);
 
     expect(answer).toEqual({ status: 404 });
   });
@@ -34,7 +34,7 @@ describe('handlePage', () => {
     vi.spyOn(options.signingKeyProvider, 'getSigningKeys').mockRejectedValue(new Error('no keys'));
     const render = vi.fn(async () => 'the form');
 
-    const answer = await handlePage({ path: '/login', render }, requestTo('/login'), Script);
+    const answer = await handlePage({ path: '/login', render }, providerRequestTo('/login'), Script);
 
     expect(answer.status).toBe(503);
     expect(answer.screen).toMatchObject({

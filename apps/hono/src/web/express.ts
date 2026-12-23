@@ -2,20 +2,18 @@
  * The provider on Express: the one file of the provider that knows the framework.
  *
  * It registers the paths of the provider, turns the request of Express into
- * the values the provider takes (toProviderRequest()), and writes the
- * Response of the provider to the response of Express (writeWebResponse() of
- * node-adapter.ts). Everything between the two (CORS, the HTTP methods of a
- * path, the endpoints, the screens) is the provider's own (app.ts) and runs
- * on any framework.
+ * the values the provider takes (toProviderRequest()), and sends the values
+ * the provider answers with (sendResponse()). Everything between the two
+ * mappers (CORS, the HTTP methods of a path, the endpoints, the screens) is
+ * the provider's own (app.ts) and runs on any framework.
  *
  * To move to another framework, write this file for it: register the same
- * paths and write the same two mappers. node-adapter.ts converts the request
- * and the response of node:http, so a framework on Node.js can use it too.
+ * paths and write the same two mappers.
  */
+import { text } from 'node:stream/consumers';
 import type { Express, NextFunction, Request as ExpressRequest, Response as ExpressResponse } from 'express';
 import { createProvider, type OidcProviderAppOptions } from '../oidc-provider/app.js';
-import type { ProviderRequest } from '../oidc-provider/edge.js';
-import { toWebRequest, writeWebResponse } from './node-adapter.js';
+import type { ProviderRequest, ProviderResponse } from '../oidc-provider/http.js';
 
 export type ApplyOidcOptions = OidcProviderAppOptions;
 
@@ -37,15 +35,10 @@ export type ApplyOidcOptions = OidcProviderAppOptions;
  */
 export function applyOidc(app: Express, options: ApplyOidcOptions): void {
   const provider = createProvider(options);
-  // OP 自身のオリジンには、公開している `issuer` を使う（OIDC Discovery 1.0 §3）。
-  // `node-adapter.ts` は、リクエストの `Host` ヘッダーから求めたオリジンを使わず、この値に置き換える。
-  // `issuer` が設定されていなければ `http://localhost` を使う。
-  const baseUrl = options.config?.issuer ?? 'http://localhost';
-
   for (const route of provider.routes) {
     app.all(route.path, async (req: ExpressRequest, res: ExpressResponse, next: NextFunction) => {
       try {
-        await writeWebResponse(res, await provider.handle(route, toProviderRequest(req, baseUrl)));
+        sendResponse(res, await provider.handle(route, toProviderRequest(req)));
       } catch (error) {
         next(error);
       }
@@ -53,7 +46,33 @@ export function applyOidc(app: Express, options: ApplyOidcOptions): void {
   }
 }
 
-/** Express のリクエストを、OP が受け取る値に変換して返す。 */
-function toProviderRequest(req: ExpressRequest, baseUrl: string): ProviderRequest {
-  return { request: toWebRequest(req, baseUrl) };
+/**
+ * Express のリクエストを、OP が受け取る値に変換して返す。
+ *
+ * ボディは OP がストリームから読む。
+ * アプリのミドルウェア（`express.urlencoded()` など）が先に読んでいればもう読めないので、空のボディとして扱わずにエラーを投げる。
+ */
+function toProviderRequest(req: ExpressRequest): ProviderRequest {
+  if (req.readableDidRead) {
+    throw new Error('The body of the request was already read: call applyOidc() before app.use() of a body parser');
+  }
+  return {
+    method: req.method,
+    // クエリだけを使うので、オリジンは何でもよい。
+    query: new URL(req.originalUrl, 'http://localhost').search,
+    // `node:http` は、同じ名前のヘッダーを一つの文字列にする（つなぐか、`Authorization` のように一つ目だけを残す）。配列になるのは、リクエストでは使わない `Set-Cookie` だけである。
+    headers: Object.fromEntries(Object.entries(req.headers).map(([name, value]) => [name, value?.toString()])),
+    readBody: () => text(req),
+  };
+}
+
+/**
+ * OP の応答を、Express のレスポンスに書き込んで送る。
+ *
+ * `res.send()` は、`Content-Type` に `charset` を足し、`ETag` を付けるので使わない。
+ */
+function sendResponse(res: ExpressResponse, { status, headers, cookies, body }: ProviderResponse): void {
+  for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+  if (cookies.length > 0) res.setHeader('Set-Cookie', cookies);
+  res.status(status).end(body ?? undefined);
 }

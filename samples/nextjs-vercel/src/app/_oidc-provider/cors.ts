@@ -8,6 +8,7 @@
  */
 import { features } from './features/enabled';
 import { corsHeadersOf } from './features/feature';
+import type { ProviderRequest } from './http';
 
 /**
  * The origins a browser may call the protected endpoints from: '*' for every
@@ -55,20 +56,16 @@ export function corsPolicyOf(cors: 'protected' | 'public', corsOrigins: CorsOrig
  * `policy` の `exposeHeaders` に名前があれば、クライアントに読ませるレスポンスヘッダー（`Access-Control-Expose-Headers`）も入れる。
  * `resolveCorsOrigin()` がリクエストの `Origin` を許可すれば、`Access-Control-Allow-Origin` も入れる。
  */
-export function corsHeaders(request: Request, policy: CorsPolicy): Headers {
-  const headers = new Headers();
-  const origin = resolveCorsOrigin(request.headers.get('Origin'), policy.origins);
-  if (origin) {
-    headers.set('Access-Control-Allow-Origin', origin);
-  }
-  headers.set('Vary', 'Origin');
-  headers.set('Access-Control-Allow-Methods', policy.allowMethods.join(','));
-  headers.set('Access-Control-Allow-Headers', policy.allowHeaders.join(','));
-  if (policy.exposeHeaders !== undefined && policy.exposeHeaders.length > 0) {
-    headers.set('Access-Control-Expose-Headers', policy.exposeHeaders.join(','));
-  }
-  headers.set('Access-Control-Max-Age', String(policy.maxAge));
-  return headers;
+export function corsHeaders(request: ProviderRequest, policy: CorsPolicy): Record<string, string> {
+  const origin = resolveCorsOrigin(request.headers.origin, policy.origins);
+  return {
+    ...(origin && { 'Access-Control-Allow-Origin': origin }),
+    Vary: 'Origin',
+    'Access-Control-Allow-Methods': policy.allowMethods.join(','),
+    'Access-Control-Allow-Headers': policy.allowHeaders.join(','),
+    ...(policy.exposeHeaders?.length && { 'Access-Control-Expose-Headers': policy.exposeHeaders.join(',') }),
+    'Access-Control-Max-Age': String(policy.maxAge),
+  };
 }
 
 /**
@@ -77,7 +74,7 @@ export function corsHeaders(request: Request, policy: CorsPolicy): Headers {
  * `allowed` が一つの文字列（`*` か一つのオリジン）なら、リクエストの `Origin` にかかわらずその文字列を返す。
  * 配列なら、リクエストの `Origin` が含まれるときだけその値を返し、それ以外は `undefined` を返す（ヘッダーを付けない）。
  */
-export function resolveCorsOrigin(requestOrigin: string | null, allowed: CorsOrigins): string | undefined {
+export function resolveCorsOrigin(requestOrigin: string | undefined, allowed: CorsOrigins): string | undefined {
   if (typeof allowed === 'string') return allowed;
   if (requestOrigin && allowed.includes(requestOrigin)) return requestOrigin;
   return undefined;

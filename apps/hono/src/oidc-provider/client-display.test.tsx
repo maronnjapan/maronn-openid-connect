@@ -1,9 +1,10 @@
 /** @jsxImportSource hono/jsx */
 import type { ClientResolver } from './core/index.js';
 import { describe, expect, it } from 'vitest';
+import { htmlOf } from '../test-support/extensions.js';
 import { resolveClientDisplay, selectClientDisplayUri } from './client-display.js';
 import type { RegisteredClient } from './config.js';
-import { ClientSummary, clientDisplayName, renderView } from './views.js';
+import { ClientSummary, clientDisplayName } from './views.js';
 
 const CLIENT: RegisteredClient = {
   clientId: 'rp-1',
@@ -87,11 +88,11 @@ describe('selectClientDisplayUri', () => {
 describe('ClientSummary', () => {
   it('should render the logo, the sentence of the page and the links of the client', async () => {
     const client = { clientId: 'rp-1', name: 'Example RP', logoUri: 'https://rp.example.com/logo.png', tosUri: 'https://openid.net' };
-    const html = await renderView(
+    const html = await htmlOf(
       <ClientSummary client={client}>
         Continue to <strong>{clientDisplayName(client)}</strong>
       </ClientSummary>,
-    ).text();
+    );
 
     expect(html).toBe(
       '<section class="client"><img src="https://rp.example.com/logo.png" alt="Example RP logo" width="64" height="64"/>' +
@@ -101,7 +102,7 @@ describe('ClientSummary', () => {
   });
 
   it('should escape the name in the attributes', async () => {
-    const html = await renderView(<ClientSummary client={{ clientId: 'rp-1', name: '<b>"RP"</b>', logoUri: 'https://rp.example.com/l.png' }} />).text();
+    const html = await htmlOf(<ClientSummary client={{ clientId: 'rp-1', name: '<b>"RP"</b>', logoUri: 'https://rp.example.com/l.png' }} />);
 
     expect(html).toBe(
       '<section class="client"><img src="https://rp.example.com/l.png" alt="&lt;b&gt;&quot;RP&quot;&lt;/b&gt; logo" width="64" height="64"/>' +

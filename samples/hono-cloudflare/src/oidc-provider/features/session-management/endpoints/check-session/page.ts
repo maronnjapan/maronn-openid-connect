@@ -12,7 +12,7 @@
  * stored (Cache-Control: no-store), and the page sets no header that keeps
  * another site from framing it (X-Frame-Options, CSP frame-ancestors).
  */
-import type { EndpointInput, ProviderRoute } from '../../../../endpoints/handler.js';
+import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from '../../../../endpoints/handler.js';
 import { originCheckInputOf } from '../../request.js';
 import { checkMessageOrigin } from './steps/check-message-origin.js';
 import { renderCheckSessionPage } from './steps/render-check-session-page.js';
@@ -27,8 +27,10 @@ export const checkSessionOriginRoute = { path: '/session/check/origin', handlers
  *
  * @spec OpenID Connect Session Management 1.0 §3.2
  */
-function handleCheckSessionPage(): Response {
-  return new Response(renderCheckSessionPage(), {
+function handleCheckSessionPage(): ProviderResponse {
+  return toResponse({
+    status: 200,
+    text: renderCheckSessionPage(),
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }
@@ -40,7 +42,7 @@ function handleCheckSessionPage(): Response {
  *
  * @spec OpenID Connect Session Management 1.0 §3.2
  */
-async function handleOriginCheck({ request, deps }: EndpointInput): Promise<Response> {
+async function handleOriginCheck({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   const expected = await checkMessageOrigin(deps, originCheckInputOf(request));
-  return new Response(null, { status: expected ? 204 : 403, headers: { 'Cache-Control': 'no-store' } });
+  return toResponse({ status: expected ? 204 : 403, headers: { 'Cache-Control': 'no-store' } });
 }

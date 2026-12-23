@@ -14,14 +14,14 @@
  * registerClient() (clients.ts) and registerUser() (users.ts).
  *
  * The generated app calls createDatabase() for every request with that
- * request (ProviderRequest of edge.ts): the Web-standard Request, and in
- * the Hono output what the runtime hands to the app, so on Cloudflare Workers
- * the URL and token of a store can be read from its bindings (env). The
+ * request (ProviderRequest of http.ts). In the Hono output it holds what the
+ * runtime hands to the app (env), so on Cloudflare Workers the URL and token
+ * of a store can be read from its bindings. The
  * Express and Fastify output passes no env: read them from process.env there.
  * Keep a client that must outlive a request in a module-level variable
  * instead of creating it here.
  */
-import type { ProviderRequest } from '../../edge.js';
+import type { ProviderRequest } from '../../http.js';
 import type { KvDatabase } from './database.js';
 
 /**

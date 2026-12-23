@@ -62,6 +62,6 @@ export async function storeTransaction(
 }
 
 /** The HTML a view renders to. */
-export function htmlOf(view: ViewResult): Promise<string> {
-  return renderView(view).text();
+export async function htmlOf(view: ViewResult): Promise<string> {
+  return (await renderView(view)).body ?? '';
 }

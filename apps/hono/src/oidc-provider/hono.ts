@@ -2,10 +2,10 @@
  * The provider on Hono: the one file of the provider that knows the framework.
  *
  * It registers the paths of the provider, turns the request of Hono into the
- * values the provider takes (toProviderRequest()), and turns the Response of
- * the provider into the answer of Hono (toHonoResponse()). Everything between
- * the two mappers (CORS, the HTTP methods of a path, the endpoints, the
- * screens) is the provider's own (app.ts) and runs on any framework.
+ * values the provider takes (toProviderRequest()), and sends the values the
+ * provider answers with (toHonoResponse()). Everything between the two mappers
+ * (CORS, the HTTP methods of a path, the endpoints, the screens) is the
+ * provider's own (app.ts) and runs on any framework.
  *
  * To move to another framework, write this file for it: register the same
  * paths and write the same two mappers.
@@ -13,7 +13,7 @@
 import type { Context, Hono } from 'hono';
 import type { StatusCode } from 'hono/utils/http-status';
 import { createProvider, type OidcProviderAppOptions } from './app.js';
-import type { ProviderRequest } from './edge.js';
+import type { ProviderRequest, ProviderResponse } from './http.js';
 
 export type ApplyOidcOptions = OidcProviderAppOptions;
 
@@ -50,22 +50,24 @@ export function applyOidc(app: Hono<any>, options: ApplyOidcOptions): void {
  * Hono は、ミドルウェアが終わった後に HEAD の応答からボディを除くので、ボディから `ETag` を作る `hono/etag` は、HEAD にも GET と同じ値を付ける。
  */
 function toProviderRequest(c: Context): ProviderRequest {
-  const request = c.req.raw.method === 'HEAD' ? new Request(c.req.url, { headers: c.req.raw.headers }) : c.req.raw;
-  return { request, env: c.env };
+  return {
+    method: c.req.method === 'HEAD' ? 'GET' : c.req.method,
+    query: new URL(c.req.url).search,
+    headers: c.req.header(),
+    readBody: () => c.req.text(),
+    env: c.env,
+  };
 }
 
 /**
- * OP の `Response` を、Hono のレスポンスに変換して返す。
+ * OP の応答を、Hono のレスポンスに変換して返す。
  *
  * アプリのミドルウェアが先に設定したヘッダーも残す。
  * 同じ名前のヘッダーは OP の値にし、`Set-Cookie` だけは両方を残す。
- * ヘッダーを `c.header()` で一つずつ書くのは、`Response` に入れて返すと、ミドルウェアが `c.res` に設定したヘッダー（`hono/cors` など）が OP の値を上書きするからである。
- * ボディは読み終えてから渡すので、`@hono/node-server` は `Content-Length` を付けて返す（ストリームのまま渡すと、チャンクに分けて送られる）。
+ * ヘッダーを `c.header()` で一つずつ書くのは、`c.body()` の引数で渡すと、ミドルウェアが `c.res` に設定したヘッダー（`hono/cors` など）が OP の値を上書きするからである。
  */
-async function toHonoResponse(c: Context, response: Response): Promise<Response> {
-  const body = response.body && (await response.arrayBuffer());
-  for (const [name, value] of response.headers) {
-    c.header(name, value, { append: name === 'set-cookie' });
-  }
-  return c.newResponse(body, response.status as StatusCode);
+function toHonoResponse(c: Context, { status, headers, cookies, body }: ProviderResponse): Response {
+  for (const [name, value] of Object.entries(headers)) c.header(name, value);
+  for (const cookie of cookies) c.header('Set-Cookie', cookie, { append: true });
+  return c.newResponse(body, status as StatusCode);
 }

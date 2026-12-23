@@ -4,8 +4,9 @@
  *
  * Nothing here belongs to a framework. The file of the framework
  * (hono.ts, express.ts or fastify.ts) registers the paths of Provider.routes,
- * hands each request to Provider.handle(), and writes the Response back. To run the provider on
- * another framework, write that one file for it and leave the rest as it is.
+ * hands each request to Provider.handle(), and sends the answer. To run the
+ * provider on another framework, write that one file for it and leave the rest
+ * as it is.
  */
 import {
   assertHasRs256Key,
@@ -23,7 +24,7 @@ import {
 import { createProviderConfig, type ProviderConfig } from './config.js';
 import type { CorsOrigins } from './cors.js';
 import type { BaseProviderDependencies, ProviderDependencies } from './dependencies.js';
-import type { ProviderEdge, ProviderRequest, ProviderStoresFactory, SessionRequestInputOption } from './edge.js';
+import type { ProviderEdge, ProviderStoresFactory, SessionRequestInputOption } from './edge.js';
 import {
   createClientKeyResolver,
   createClientResolver,
@@ -40,6 +41,7 @@ import { tokenRoute } from './endpoints/token/pipeline.js';
 import { userinfoRoute } from './endpoints/userinfo/pipeline.js';
 import { features } from './features/enabled.js';
 import { applyContextOf, routesOf } from './features/feature.js';
+import type { ProviderRequest, ProviderResponse } from './http.js';
 import type { ScreenRoute } from './pages/screen.js';
 import { createStoreResolvers } from './resolvers.js';
 import type { ProviderSessionResolver } from './session.js';
@@ -208,7 +210,7 @@ export interface Provider {
   /** The paths the framework has to register, each for every HTTP method. */
   readonly routes: readonly ScreenRoute[];
   /** Answers a request whose path is the one of the route. */
-  handle(route: ScreenRoute, request: ProviderRequest): Promise<Response>;
+  handle(route: ScreenRoute, request: ProviderRequest): Promise<ProviderResponse>;
 }
 
 /**
@@ -216,7 +218,7 @@ export interface Provider {
  *
  * 返す値はフレームワークを知らない。
  * これを呼ぶのは、フレームワーク専用のファイル（`hono.ts` など）だけである。
- * そのファイルは、`routes` のパスをすべての HTTP メソッドで登録し、届いたリクエストを `handle()` に渡し、返った `Response` で応答する。
+ * そのファイルは、`routes` のパスをすべての HTTP メソッドで登録し、届いたリクエストを `ProviderRequest` にして `handle()` に渡し、返った `ProviderResponse` を送る。
  *
  * `routes` には、すべての OP にあるエンドポイント（`/authorize`、`/token` など）のあとに、`features/enabled.ts` の機能が加えるエンドポイントを並べる。
  * `handle()` は、CORS、HTTP メソッドの検査、依存の組み立て、エンドポイントの処理を順に行う（`serveRoute()`）。
@@ -227,12 +229,12 @@ export function createProvider(options: OidcProviderAppOptions): Provider {
   const views = createViews(options.views);
   return {
     routes: [...baseRoutes, ...routesOf(features)],
-    handle: (route, incoming) =>
-      serveRoute(route, incoming.request, {
+    handle: (route, request) =>
+      serveRoute(route, request, {
         corsOrigins: options.corsOrigins ?? '*',
         inputOf: async () => {
-          const deps = await dependenciesFor(options, incoming);
-          return deps && { request: incoming.request, deps, edge, views };
+          const deps = await dependenciesFor(options, request);
+          return deps && { request, deps, edge, views };
         },
       }),
   };

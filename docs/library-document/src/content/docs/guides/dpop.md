@@ -320,7 +320,7 @@ DPoP のコードは、Hono / Express / Fastify では `features/dpop/`、Next.j
 | `error-responses.ts` | `DpopError` を、トークンエンドポイントと PAR エンドポイントの OAuth のエラーと、UserInfo エンドポイントのチャレンジ付きのエラーにする関数 |
 | `config.ts` | `ProviderConfig` に足す設定と既定値（`dpopConfigDefaults`）、受け付ける alg（`dpopSigningAlgsOf()`）、`RegisteredClient` に足す `dpopBoundAccessTokens`、`OidcProviderOptions` に足す `dpopNonceSecret` |
 | `feature.ts` | 機能の登録。設定の既定値、Discovery の `dpop_signing_alg_values_supported`、CORS に加えるヘッダー、nonce の秘密を依存に入れる `context` フック（Next.js は、`dpopNonceSecret` が無ければ環境変数 `OIDC_DPOP_NONCE_SECRET` を読む） |
-| `request.ts` | `DPoP` ヘッダーの値とメソッドを `Request` から取り出すマッパー（`dpopProofOf()`） |
+| `request.ts` | `DPoP` ヘッダーの値とメソッドをリクエストから取り出すマッパー（`dpopProofOf()`） |
 | `steps/` | パイプライン（Next.js は Route Handler）のブロックが呼ぶステップ。トークンエンドポイントの `require-dpop-nonce`、`verify-dpop-proof`、`validate-dpop-grant-binding`、UserInfo エンドポイントの `read-dpop-access-token`、`verify-dpop-access-token`、認可エンドポイントの `validate-dpop-jkt`、PAR の `require-pushed-dpop-nonce`、`bind-pushed-dpop-key`、動的クライアント登録の `validate-dpop-client-metadata` |
 
 ステップは、各エンドポイントのパイプライン（Next.js は Route Handler）の `(feature: dpop)` の印が付いたブロックから呼ばれます。どのステップがどこに入るかは、次のコマンドで確かめられます。

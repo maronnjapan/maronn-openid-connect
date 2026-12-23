@@ -359,7 +359,7 @@ function lintPipeline({ path, source, layout, owner, imports }) {
       ? targetOwner.id
       : undefined;
     // endpoints/handler.ts is what every pipeline shares: the values a handler
-    // takes, and the Response of the description a pipeline returns.
+    // takes, and the ProviderResponse of the description a pipeline returns.
     const module = providerModuleOf(target);
     const handler = module === HANDLER_MODULE;
     // The mappers of a feature are in features/<id>/request.ts, one module

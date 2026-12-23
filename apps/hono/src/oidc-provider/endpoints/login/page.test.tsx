@@ -32,26 +32,26 @@ function loginPost(password: string): Request {
 
 describe('renderLoginPage', () => {
   it('should render the default login view with the csrf_token', async () => {
-    const response = renderLoginPage(defaultViews, {
+    const response = await renderLoginPage(defaultViews, {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       client: { clientId: 'client-1' },
     });
 
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('<input type="hidden" name="csrf_token" value="csrf-1"/>');
+    expect(response.body).toContain('<input type="hidden" name="csrf_token" value="csrf-1"/>');
   });
 
   it('should render the login view the app replaced', async () => {
     const views = createViews({ loginPage: (params: LoginPageParams) => <form>{params.csrfToken}</form> });
 
-    const response = renderLoginPage(views, {
+    const response = await renderLoginPage(views, {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       client: { clientId: 'client-1' },
     });
 
-    expect(await response.text()).toBe('<form>csrf-1</form>');
+    expect(response.body).toBe('<form>csrf-1</form>');
   });
 });
 

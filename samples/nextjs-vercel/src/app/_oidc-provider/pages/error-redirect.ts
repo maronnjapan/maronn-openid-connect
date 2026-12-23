@@ -5,6 +5,7 @@
  * §3.1.2.2): the endpoints of the authorization flow send the browser to that
  * page with the error in the query.
  */
+import type { ProviderResponse } from '../http';
 import { redirectWithCookies } from './respond';
 
 /**
@@ -24,13 +25,13 @@ export function errorPagePath(error: string, errorDescription?: string): string 
  * クライアントへ返さずに OP にとどめるエラーに使う。
  * 303 なので、POST のあとでもブラウザはエラー画面を GET で取得する。
  * URL は `issuer`（設定の `issuer`）の上に組み立て、リクエストの URL は使わない（OIDC Discovery 1.0 §3）。
- * `cookies` の値ごとに `Set-Cookie` ヘッダーを一つ付ける。
+ * `cookies` の値は、それぞれ別の `Set-Cookie` ヘッダーになる。
  */
 export function redirectToErrorPage(
   issuer: string,
   error: string,
   errorDescription?: string,
   cookies: readonly string[] = [],
-): Response {
+): ProviderResponse {
   return redirectWithCookies(new URL(errorPagePath(error, errorDescription), issuer).toString(), cookies, 303);
 }

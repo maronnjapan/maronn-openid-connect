@@ -5,6 +5,7 @@ import { staticKeyProvider } from '../../test-support/keys.js';
 import { createProviderConfig } from '../config.js';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode.js';
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
+import { toResponse, type ProviderResponse } from '../endpoints/handler.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
 import type { LoginMethodView } from '../endpoints/login/login-method-view.js';
 import type { ScreenRoute } from '../pages/screen.js';
@@ -48,8 +49,8 @@ function responseType(names: AuthorizationResponseTypeHandler['names']): Authori
   return { names, respond: async () => ({ kind: 'server_error' }) };
 }
 
-function answer(): Response {
-  return new Response();
+function answer(): ProviderResponse {
+  return toResponse({ status: 200 });
 }
 
 function loginMethod(id: string): LoginMethod {

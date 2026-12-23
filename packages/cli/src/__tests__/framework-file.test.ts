@@ -51,7 +51,7 @@ describe('the file of the framework', () => {
     const differingFrom = (other: ReadonlyMap<string, string>): string[] =>
       [...new Set([...hono.keys(), ...other.keys()])].filter((path) => hono.get(path) !== other.get(path)).sort();
 
-    expect(differingFrom(express)).toEqual(['express.ts', 'hono.ts', 'node-adapter.ts']);
-    expect(differingFrom(fastify)).toEqual(['fastify.ts', 'hono.ts', 'node-adapter.ts']);
+    expect(differingFrom(express)).toEqual(['express.ts', 'hono.ts']);
+    expect(differingFrom(fastify)).toEqual(['fastify.ts', 'hono.ts']);
   });
 });

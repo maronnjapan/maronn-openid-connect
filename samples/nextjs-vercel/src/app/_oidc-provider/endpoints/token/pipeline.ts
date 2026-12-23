@@ -10,6 +10,8 @@ import {
   type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
   type ProviderRoute,
 } from '../handler';
 import { tokenRequestOf } from './request';
@@ -94,7 +96,7 @@ export const tokenRoute = {
 } satisfies ProviderRoute;
 
 /** トークンリクエストを処理し、結果を HTTP レスポンスにして返す。 */
-async function handleTokenRequest({ deps, request }: EndpointInput): Promise<Response> {
+async function handleTokenRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
   return toResponse(await token(deps, request));
 }
 
@@ -103,7 +105,7 @@ async function handleTokenRequest({ deps, request }: EndpointInput): Promise<Res
  *
  * `responseHeaders` は、どの応答にも付けるヘッダーをステップが書く入れ物である（機能のブロックが `DPoP-Nonce` を書く）。
  */
-async function token(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
+async function token(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
     const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));

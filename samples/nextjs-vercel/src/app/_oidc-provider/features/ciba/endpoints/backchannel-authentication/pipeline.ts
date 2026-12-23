@@ -3,6 +3,8 @@ import {
   type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
   type ProviderRoute,
 } from '../../../../endpoints/handler';
 import { backchannelAuthenticationRequestOf } from '../../request';
@@ -48,14 +50,14 @@ export const backchannelAuthenticationRoute = {
 } satisfies ProviderRoute;
 
 /** CIBA の認証リクエストを処理し、結果を HTTP レスポンスにして返す。 */
-async function handleBackchannelAuthenticationRequest({ deps, request }: EndpointInput): Promise<Response> {
+async function handleBackchannelAuthenticationRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
   return toResponse(await requestBackchannelAuthentication(deps, request));
 }
 
 /**
  * バックチャネル認証エンドポイントのステップを順に呼び、`auth_req_id` を返すレスポンスかエラーレスポンスの記述を返す。
  */
-async function requestBackchannelAuthentication(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
+async function requestBackchannelAuthentication(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [parse-request] バックチャネル認証リクエストを解析する — CIBA Core 1.0 §7.1
     const { params, authorization } = parseBackchannelAuthenticationRequest(await backchannelAuthenticationRequestOf(request));

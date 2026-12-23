@@ -3,6 +3,8 @@ import {
   type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
   type ProviderRoute,
 } from '../../../../endpoints/handler';
 import { introspectionRequestOf } from '../../request';
@@ -41,14 +43,14 @@ export const introspectionRoute = {
 } satisfies ProviderRoute;
 
 /** イントロスペクションリクエストを処理し、結果を HTTP レスポンスにして返す。 */
-async function handleIntrospectionRequest({ deps, request }: EndpointInput): Promise<Response> {
+async function handleIntrospectionRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
   return toResponse(await introspect(deps, request));
 }
 
 /**
  * イントロスペクションエンドポイントのステップを順に呼び、トークンの情報（JSON か、機能が署名した JWT）かエラーのレスポンスの記述を返す。
  */
-async function introspect(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
+async function introspect(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [parse-request] イントロスペクションリクエストを解析する — RFC 7662 §2.1
     const { params, authorization } = parseIntrospectionRequest(await introspectionRequestOf(request));

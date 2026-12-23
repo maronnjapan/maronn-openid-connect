@@ -17,7 +17,7 @@ import { buildTransactionPath } from '../../core';
 import { respondToClient } from '../../pages/authorization-response';
 import { redirectToErrorPage } from '../../pages/error-redirect';
 import { redirectWithCookies } from '../../pages/respond';
-import { toResponse, type EndpointInput, type ProviderRoute } from '../handler';
+import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from '../handler';
 import type { AuthorizationOutcome } from './outcome';
 import { processAuthorizationRequest } from './pipeline';
 
@@ -50,7 +50,7 @@ function screenUrl(issuer: string, path: '/login' | '/consent', transactionId: s
  * - `error`: `Accept` ヘッダーが `application/json` を含めば 400 の JSON で応答し、そうでなければブラウザを OP のエラー画面（`app/oidc-error/page.tsx`）へ 303 でリダイレクトする。
  * - それ以外（`server_error`）: 500 の JSON で `server_error` を返す。
  */
-function respond({ request, deps }: EndpointInput, outcome: AuthorizationOutcome): Response {
+function respond({ request, deps }: EndpointInput, outcome: AuthorizationOutcome): ProviderResponse {
   const issuer = deps.config.issuer;
   if (outcome.kind === 'bad_request') {
     // リクエストの形式の誤り（`POST` の `Content-Type` の誤り、パラメータの重複、`client_id` の欠落）には、400 の JSON で OAuth のエラーレスポンスを返す。
@@ -72,7 +72,7 @@ function respond({ request, deps }: EndpointInput, outcome: AuthorizationOutcome
     // リダイレクトできないエラー（未知の `client_id`、登録されていない `redirect_uri`、フラグメントを含む `redirect_uri`、対応するリクエストが見つからない `request_uri`）は、クライアントへ返さず OP で応答する（OIDC Core 1.0 §3.1.2.2）。
     // `Accept` ヘッダーで JSON を求めるプログラムの呼び出し元には 400 の JSON で OAuth のエラーレスポンスを返し、ブラウザは OP のエラー画面へ移す。
     // OIDF の適合性テストの `oidcc-ensure-registered-redirect-uri` は、このエラー画面のスクリーンショットを撮る。
-    if ((request.headers.get('Accept') ?? '').includes('application/json')) {
+    if ((request.headers.accept ?? '').includes('application/json')) {
       return toResponse({ status: 400, body: { error: outcome.error, error_description: outcome.errorDescription } });
     }
     return redirectToErrorPage(issuer, outcome.error, outcome.errorDescription);
@@ -81,6 +81,6 @@ function respond({ request, deps }: EndpointInput, outcome: AuthorizationOutcome
 }
 
 /** 認可リクエストを処理し、結果を HTTP レスポンスにして返す。 */
-async function handleAuthorizationRequest(input: EndpointInput): Promise<Response> {
+async function handleAuthorizationRequest(input: EndpointInput): Promise<ProviderResponse> {
   return respond(input, await processAuthorizationRequest(input.deps, input.request, input.edge));
 }

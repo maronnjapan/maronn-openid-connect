@@ -11,6 +11,7 @@
  */
 import type { ProviderConfig } from '../../config.js';
 import { buildTransactionPath } from '../../core/index.js';
+import type { ProviderResponse } from '../../http.js';
 import { respondToClient } from '../../pages/authorization-response.js';
 import { renderAuthorizationErrorPage } from '../../pages/errors.js';
 import { redirectWithCookies } from '../../pages/respond.js';
@@ -50,7 +51,7 @@ function screenUrl(config: ProviderConfig, path: '/login' | '/consent', transact
  * - `error`: `Accept` ヘッダーが `application/json` を含めば 400 の JSON で、そうでなければ OP のエラー画面（400 の HTML）で応答する。
  * - それ以外（`server_error`）: 500 の JSON で `server_error` を返す。
  */
-function respond({ request, deps, views }: ScreenInput, outcome: AuthorizationOutcome): Response {
+async function respond({ request, deps, views }: ScreenInput, outcome: AuthorizationOutcome): Promise<ProviderResponse> {
   if (outcome.kind === 'bad_request') {
     // リクエストの形式の誤り（`POST` の `Content-Type` の誤り、パラメータの重複、`client_id` の欠落）には、400 の JSON で OAuth のエラーレスポンスを返す。
     // まだトランザクションが無く、画面に表示するものが無いためである。
@@ -71,7 +72,7 @@ function respond({ request, deps, views }: ScreenInput, outcome: AuthorizationOu
     // リダイレクトできないエラー（未知の `client_id`、登録されていない `redirect_uri`、フラグメントを含む `redirect_uri`、対応するリクエストが見つからない `request_uri`）は、クライアントへ返さず OP で応答する（OIDC Core 1.0 §3.1.2.2）。
     // `Accept` ヘッダーで JSON を求めるプログラムの呼び出し元には 400 の JSON で OAuth のエラーレスポンスを返し、ブラウザには OP のエラー画面を返す。
     // OIDF の適合性テストの `oidcc-ensure-registered-redirect-uri` は、このエラー画面のスクリーンショットを撮る。
-    const acceptsJson = (request.headers.get('Accept') ?? '').includes('application/json');
+    const acceptsJson = (request.headers.accept ?? '').includes('application/json');
     if (acceptsJson) {
       return toResponse({ status: 400, body: { error: outcome.error, error_description: outcome.errorDescription } });
     }
@@ -81,6 +82,6 @@ function respond({ request, deps, views }: ScreenInput, outcome: AuthorizationOu
 }
 
 /** 認可リクエストを処理し、結果を HTTP レスポンスにして返す。 */
-async function handleAuthorizationRequest(input: ScreenInput): Promise<Response> {
+async function handleAuthorizationRequest(input: ScreenInput): Promise<ProviderResponse> {
   return respond(input, await processAuthorizationRequest(input.deps, input.request, input.edge));
 }

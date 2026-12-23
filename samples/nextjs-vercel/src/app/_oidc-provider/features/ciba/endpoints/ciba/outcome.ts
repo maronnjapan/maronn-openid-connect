@@ -14,7 +14,7 @@
  *
  * The three steps of steps/ are the three steps of that UI. Each takes the
  * dependencies and the values of the request (the mappers of ../../request.ts
- * take them out), and none of them builds a Response: each returns an outcome
+ * take them out), and none of them builds an answer: each returns an outcome
  * (which screen comes next, with which cookies), and the routing layer — the
  * handlers of the GET and POST routes — turns it into HTTP.
  *

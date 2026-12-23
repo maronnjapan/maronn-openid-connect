@@ -9,6 +9,7 @@
  */
 import { INVALID_USER_CODE_MESSAGE } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import type { DeviceOutcome } from './outcome';
+import type { ProviderResponse } from '../../../../http';
 import { errorPage, escapeHtml, htmlResponse } from '../../../../pages/html';
 
 /**
@@ -24,7 +25,7 @@ import { errorPage, escapeHtml, htmlResponse } from '../../../../pages/html';
  * - `approval`: 承認と拒否の画面（結果の Cookie を設定する）
  * - `completed`: 完了画面（結果の Cookie を設定する）
  */
-export function respond(outcome: DeviceOutcome): Response {
+export function respond(outcome: DeviceOutcome): ProviderResponse {
   if (outcome.kind === 'invalid_user_code') return invalidUserCodeScreen(outcome.userCode);
   if (outcome.kind === 'error') return errorPage(outcome.error, outcome.statusCode);
   if (outcome.kind === 'session_required') {
@@ -69,7 +70,7 @@ export function respond(outcome: DeviceOutcome): Response {
  *
  * @spec RFC 8628 §3.3
  */
-export function verificationScreen(userCode: string, error?: string): Response {
+export function verificationScreen(userCode: string, error?: string): ProviderResponse {
   const errorHtml = error ? `<p style="color: red;">${escapeHtml(error)}</p>` : '';
   return htmlResponse(
     `<!DOCTYPE html>
@@ -101,7 +102,7 @@ export function verificationScreen(userCode: string, error?: string): Response {
  *
  * @spec RFC 8628 §5.1
  */
-export function invalidUserCodeScreen(userCode: string): Response {
+export function invalidUserCodeScreen(userCode: string): ProviderResponse {
   return verificationScreen(userCode, INVALID_USER_CODE_MESSAGE);
 }
 
@@ -116,7 +117,7 @@ export function invalidUserCodeScreen(userCode: string): Response {
 export function loginScreen(
   params: { userCode: string; csrfToken: string; error?: string; remainingAttempts?: number },
   cookies: readonly string[] = [],
-): Response {
+): ProviderResponse {
   const errorHtml = params.error
     ? `<p style="color: red;">${escapeHtml(params.error)}${
         params.remainingAttempts !== undefined
@@ -165,7 +166,7 @@ export function loginScreen(
 export function approvalScreen(
   params: { userCode: string; csrfToken: string; clientId: string; scopes: readonly string[] },
   cookies: readonly string[] = [],
-): Response {
+): ProviderResponse {
   const scopeListHtml = params.scopes.map((scope) => `    <li>${escapeHtml(scope)}</li>`).join('\n');
   return htmlResponse(
     `<!DOCTYPE html>
@@ -200,7 +201,7 @@ ${scopeListHtml}
 export function completedScreen(
   params: { approved: boolean; clientId: string },
   cookies: readonly string[] = [],
-): Response {
+): ProviderResponse {
   const outcome = params.approved
     ? `<p>You approved <strong>${escapeHtml(params.clientId)}</strong>.</p>`
     : `<p>You denied <strong>${escapeHtml(params.clientId)}</strong>.</p>`;

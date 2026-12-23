@@ -161,15 +161,49 @@ import { getCookie } from 'hono/cookie';
 });
 
 describe('a handler and the edge', () => {
-  it('may take the Request and return the Response', () => {
-    const source = `import type { EndpointInput } from '../handler.js';
-export async function answer({ request, deps }: EndpointInput): Promise<Response> { return new Response(request.url); }
-export function read(request: Request, headers: Headers): void {}
+  const paths = [`${HONO}/endpoints/token/pipeline.ts`, `${HONO}/endpoints/login/page.tsx`, `${NEXTJS}/_oidc-provider/pages/error-redirect.ts`];
+
+  it('may take the ProviderRequest and return the ProviderResponse', () => {
+    const source = `import type { EndpointInput, ProviderRequest, ProviderResponse } from '../handler.js';
+export async function answer({ request, deps }: EndpointInput): Promise<ProviderResponse> { return { status: 200, headers: {}, cookies: [], body: request.query }; }
+export function read(request: ProviderRequest): void {}
 `;
-    assert.deepEqual(
-      [`${HONO}/endpoints/token/pipeline.ts`, `${HONO}/endpoints/login/page.tsx`, `${NEXTJS}/_oidc-provider/pages/error-redirect.ts`].map((path) => findings(path, source)),
-      [[], [], []],
-    );
+    assert.deepEqual(paths.map((path) => findings(path, source)), [[], [], []]);
+  });
+
+  it('takes and returns no request and response of the Fetch API', () => {
+    const source = `export async function answer(request: Request): Promise<Response> { return send(request); }
+`;
+    const violations = [{ line: 1, rule: 'framework-type' }, { line: 1, rule: 'framework-type' }];
+    assert.deepEqual(paths.map((path) => findings(path, source)), [violations, violations, violations]);
+  });
+
+  it('declares no member, alias or base type with the request and response of the Fetch API', () => {
+    const source = `export interface Input { request: Request; read: () => string }
+export type Answer = Response | undefined;
+export interface Mine extends Response { extra: string }
+export class Kept { headers?: Headers; }
+export const read = async (send: typeof fetch): Promise<number> => { const response: Response = await send('https://rp.example.com'); return response.status; };
+`;
+    const violations = [1, 2, 3, 4].map((line) => ({ line, rule: 'framework-type' }));
+    assert.deepEqual(paths.map((path) => findings(path, source)), [violations, violations, violations]);
+  });
+
+  it('builds no request and response of the Fetch API', () => {
+    const source = `export const a = () => new Response('a');
+export const b = () => Response.json({});
+export const c = () => new Request('https://op.example.com', { headers: new Headers() });
+export const d = () => new globalThis.FormData();
+export const e = () => ({ status: 200, body: JSON.stringify(new Map()) });
+export const f = async () => (await fetch('https://rp.example.com')).headers.get('Content-Type');
+`;
+    assert.deepEqual(findings(paths[0], source), [
+      { line: 1, rule: 'framework-type' },
+      { line: 2, rule: 'framework-type' },
+      { line: 3, rule: 'framework-type' },
+      { line: 3, rule: 'framework-type' },
+      { line: 4, rule: 'framework-type' },
+    ]);
   });
 });
 
@@ -206,6 +240,19 @@ export type C = import('hono').Env;
       { line: 5, rule: 'framework-import' },
       { line: 6, rule: 'framework-import' },
     ]);
+  });
+
+  // The mappers take the values out of the request, so what a step reads is in its signature.
+  it('rejects the request of the provider and its answer, which only the handlers and the mappers take', () => {
+    const source = `export function step(request: ProviderRequest): ProviderResponse { return run(request); }
+export interface Input { request: ProviderRequest }
+`;
+    assert.deepEqual(findings(path, source), [
+      { line: 1, rule: 'framework-type' },
+      { line: 1, rule: 'framework-type' },
+      { line: 2, rule: 'framework-type' },
+    ]);
+    assert.deepEqual([`${HONO}/http.ts`, `${NEXTJS}/_oidc-provider/http.ts`, `${HONO}/endpoints/token/request.ts`].map((file) => findings(file, source)), [[], [], []]);
   });
 
   it('rejects a function that takes the request context as any', () => {
@@ -277,6 +324,7 @@ export function read(request: NextRequest): Response { return new Response(null)
       { line: 1, rule: 'framework-import' },
       { line: 2, rule: 'framework-type' },
       { line: 2, rule: 'framework-type' },
+      { line: 2, rule: 'framework-type' },
     ]);
   });
 });
@@ -284,22 +332,23 @@ export function read(request: NextRequest): Response { return new Response(null)
 describe('a mapper', () => {
   const path = `${HONO}/endpoints/token/request.ts`;
 
-  it('accepts a function that takes values out of a Request with imports of types only', () => {
+  it('accepts a function that takes values out of the request with imports of types, and of the readers of a form', () => {
     const source = `
 import type { TokenRequestInput } from './steps/parse-request.js';
 import { type Other } from './other.js';
 export type { TokenRequestInput } from './steps/parse-request.js';
-export async function tokenRequestOf(request: Request): Promise<TokenRequestInput> {
-  return { contentType: request.headers.get('Content-Type'), body: await request.text().catch(() => null) };
+import { formFieldOf, formOf, type ProviderRequest } from '../../http.js';
+export async function tokenRequestOf(request: ProviderRequest): Promise<TokenRequestInput> {
+  return { contentType: request.headers['content-type'] ?? null, body: formFieldOf(await formOf(request), 'body') };
 }
 `;
     assert.deepEqual(findings(path, source), []);
   });
 
   it('rejects a throw', () => {
-    const source = `export function of(request: Request): string {
-  const value = request.headers.get('X');
-  if (value === null) throw new Error('missing');
+    const source = `export function of(request: ProviderRequest): string {
+  const value = request.headers.x;
+  if (value === undefined) throw new Error('missing');
   return value;
 }
 `;
@@ -312,7 +361,7 @@ import './side.js';
 import defaults, { type T } from './defaults.js';
 import * as all from './all.js';
 export { parse as reparse } from './parse.js';
-export async function of(request: Request) { return (await import('./late.js')).of(request); }
+export async function of(request: ProviderRequest) { return (await import('./late.js')).of(request); }
 `;
     assert.deepEqual(findings(path, source), [
       { line: 1, rule: 'mapper-import' },
@@ -326,7 +375,7 @@ export async function of(request: Request) { return (await import('./late.js')).
 
   it('rejects an import of the framework even as a type', () => {
     const source = `import type { Context } from 'hono';
-export function of(request: Request): string | null { return request.headers.get('X'); }
+export function of(request: ProviderRequest): string | null { return request.headers.x ?? null; }
 `;
     assert.deepEqual(findings(path, source), [{ line: 1, rule: 'framework-import' }]);
   });

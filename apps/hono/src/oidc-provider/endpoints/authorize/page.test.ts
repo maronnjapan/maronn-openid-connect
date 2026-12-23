@@ -130,7 +130,7 @@ describe('authorizeRoute', () => {
       const resolve = vi.fn<ProviderSessionResolver['resolve']>(async () => null);
       const app = await providerApp(db, {
         sessionResolver: { resolve },
-        customSessionRequestInputOf: (request) => ({ forwardedUser: request.headers.get('X-Forwarded-User') }),
+        customSessionRequestInputOf: (request) => ({ forwardedUser: request.headers['x-forwarded-user'] }),
       });
 
       await app.request(

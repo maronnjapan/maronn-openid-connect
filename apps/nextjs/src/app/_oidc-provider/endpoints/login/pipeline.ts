@@ -19,7 +19,7 @@ import type { ProviderDependencies } from '../handler';
  * csrf_token check (validateLoginCsrfToken), the credential check
  * (authenticateEndUser), the lockout (recordLoginFailure), the OP session
  * cookie (establishBrowserSession) and the hand-off to the consent step
- * (handOffToConsent). None of them builds a Response — each returns an
+ * (handOffToConsent). None of them builds an answer — each returns an
  * outcome, and the routing layer turns that outcome into a screen or a
  * redirect.
  * prepareLogin() (GET) and submitLogin() (POST) run them in the order the

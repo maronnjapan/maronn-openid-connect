@@ -7,6 +7,7 @@
  * change how it is delivered in this file — for example by redirecting to a
  * page of your own.
  */
+import type { ProviderResponse } from '../http.js';
 import { renderView, type ErrorPageParams, type Views } from '../views.js';
 
 /**
@@ -16,7 +17,7 @@ import { renderView, type ErrorPageParams, type Views } from '../views.js';
  * `params.statusCode` は、レスポンスのステータスコードであり、ビューが受け取る値でもある。
  * そのため、独自のビューでもステータスコードを表示でき、ステータスコードと表示する内容が食い違わない（ロックアウトの画面は 429、ブラウザのバインディングを確かめられなかった画面は 403 で応答する）。
  */
-export function renderErrorPage(views: Views, params: ErrorPageParams): Response {
+export function renderErrorPage(views: Views, params: ErrorPageParams): Promise<ProviderResponse> {
   return renderView(<views.errorPage {...params} />, { status: params.statusCode });
 }
 
@@ -32,7 +33,7 @@ export function renderErrorPage(views: Views, params: ErrorPageParams): Response
 export function renderAuthorizationErrorPage(
   views: Views,
   params: { error: string; errorDescription?: string },
-): Response {
+): Promise<ProviderResponse> {
   return renderErrorPage(views, {
     error: params.error,
     errorDescription: params.errorDescription,

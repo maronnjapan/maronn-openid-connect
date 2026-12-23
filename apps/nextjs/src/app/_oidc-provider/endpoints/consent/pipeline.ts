@@ -29,7 +29,7 @@ import type { ProviderDependencies } from '../handler';
  * of a denial: RFC 6749 §4.1.2 / RFC 9207 iss, or the response mode of a
  * feature). A request of a response type a feature answers in place of
  * the code alone (the Implicit Flow, the Hybrid Flow) ends in that feature's
- * block instead of the code. None of them builds a Response — each returns an outcome,
+ * block instead of the code. None of them builds an answer — each returns an outcome,
  * and the routing layer turns that outcome into a screen or a redirect.
  * prepareConsent() (GET) and submitConsent() (POST) run them in the order the
  * screen needs, so the UI can be changed without touching this file.

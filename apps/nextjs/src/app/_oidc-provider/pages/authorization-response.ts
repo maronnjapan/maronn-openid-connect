@@ -8,6 +8,7 @@
  * Customize the form page in html.ts (formPostPage).
  */
 import type { AuthorizationResponse } from '../endpoints/authorize/response-mode';
+import type { ProviderResponse } from '../http';
 import { formPostPage } from './html';
 import { redirectWithCookies, withCookies } from './respond';
 
@@ -18,7 +19,7 @@ import { redirectWithCookies, withCookies } from './respond';
  * フォームで送るモード（`method: 'form_post'`）なら、ブラウザがパラメータをリダイレクト URI へ POST するフォームの HTML（`formPostPage()`）を返す。
  * どちらの場合も、`cookies` の値ごとに `Set-Cookie` ヘッダーを付ける。
  */
-export function respondToClient(response: AuthorizationResponse, cookies: readonly string[] = []): Response {
+export function respondToClient(response: AuthorizationResponse, cookies: readonly string[] = []): ProviderResponse {
   if (response.method === 'redirect') {
     return redirectWithCookies(response.location, cookies);
   }

@@ -62,8 +62,7 @@
         "hono.ts"
       ],
       "files": {
-        "express.ts": "web/express.ts",
-        "node-adapter.ts": "web/node-adapter.ts"
+        "express.ts": "web/express.ts"
       }
     },
     "fastify": {
@@ -74,8 +73,7 @@
         "hono.ts"
       ],
       "files": {
-        "fastify.ts": "web/fastify.ts",
-        "node-adapter.ts": "web/node-adapter.ts"
+        "fastify.ts": "web/fastify.ts"
       }
     },
     "nextjs": {

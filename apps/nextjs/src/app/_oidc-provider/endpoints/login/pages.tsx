@@ -20,7 +20,7 @@ import { loginMethodViewsOf } from '../../features/feature';
 import { redirectToErrorPage } from '../../pages/error-redirect';
 import type { PageInput, ProviderPage } from '../../pages/react-page';
 import { redirectWithCookies } from '../../pages/respond';
-import type { EndpointInput, ProviderRoute } from '../handler';
+import type { EndpointInput, ProviderResponse, ProviderRoute } from '../handler';
 import type { LoginMethodDisplay } from './login-method';
 import { prepareLogin, submitLogin } from './pipeline';
 import { loginRequestOf, loginSubmissionOf } from './request';
@@ -42,7 +42,7 @@ async function renderLoginPage({ request, deps, Script }: PageInput): Promise<Re
   const screen = await prepareLogin(deps, loginRequestOf(request));
   if (screen.kind === 'error') return undefined;
 
-  const query = new URL(request.url).searchParams;
+  const query = new URLSearchParams(request.query);
   const errorMessage =
     query.get('error') === 'invalid_credentials'
       ? `Invalid credentials${query.get('remaining') ? `. Attempts remaining: ${query.get('remaining')}` : ''}`
@@ -93,7 +93,7 @@ async function renderLoginPage({ request, deps, Script }: PageInput): Promise<Re
  * 試行回数を使い切ったとき、フォームが別オリジンから送られたとき、トランザクションが見つからないか期限切れのとき、`csrf_token` が一致しないときは、OP のエラー画面へ 303 でリダイレクトする。
  * URL はどれも、リクエストの URL ではなく設定の `issuer` から作る（OIDC Discovery 1.0 §3、RFC 9700 §2.1）。
  */
-async function submitLoginForm({ request, deps }: EndpointInput): Promise<Response> {
+async function submitLoginForm({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   const issuer = deps.config.issuer;
   const outcome = await submitLogin(deps, await loginSubmissionOf(request));
 

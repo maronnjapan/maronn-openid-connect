@@ -17,7 +17,7 @@
  * takes every page.* below app/ for a page of the App Router, and reports the
  * exports of this one as errors.
  */
-import type { EndpointInput, ProviderRoute } from '../../../../endpoints/handler';
+import type { EndpointInput, ProviderResponse, ProviderRoute } from '../../../../endpoints/handler';
 import {
   deviceDecisionSubmissionOf,
   deviceLoginSubmissionOf,
@@ -43,7 +43,7 @@ export const deviceApproveRoute = { path: '/device/approve', handlers: { POST: d
  * @spec RFC 8628 §3.3
  * @spec RFC 8628 §3.3.1
  */
-function showDeviceVerification({ request }: EndpointInput): Response {
+function showDeviceVerification({ request }: EndpointInput): ProviderResponse {
   return verificationScreen(deviceUserCodeQueryOf(request));
 }
 
@@ -56,7 +56,7 @@ function showDeviceVerification({ request }: EndpointInput): Response {
  *
  * @spec RFC 8628 §3.3
  */
-async function submitUserCode({ request, deps }: EndpointInput): Promise<Response> {
+async function submitUserCode({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   return respond(await submitDeviceUserCode(deps, await deviceUserCodeSubmissionOf(request)));
 }
 
@@ -71,7 +71,7 @@ async function submitUserCode({ request, deps }: EndpointInput): Promise<Respons
  *
  * @spec RFC 8628 §3.3
  */
-async function signInDevice({ request, deps }: EndpointInput): Promise<Response> {
+async function signInDevice({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   return respond(await submitDeviceLogin(deps, await deviceLoginSubmissionOf(request)));
 }
 
@@ -85,6 +85,6 @@ async function signInDevice({ request, deps }: EndpointInput): Promise<Response>
  *
  * @spec RFC 8628 §3.3
  */
-async function decideDevice({ request, deps }: EndpointInput): Promise<Response> {
+async function decideDevice({ request, deps }: EndpointInput): Promise<ProviderResponse> {
   return respond(await submitDeviceDecision(deps, await deviceDecisionSubmissionOf(request)));
 }

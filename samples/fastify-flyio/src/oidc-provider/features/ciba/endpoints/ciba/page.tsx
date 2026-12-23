@@ -15,6 +15,7 @@
  * cookies the outcome carries. To customize the CIBA UI, edit this file or the
  * views in ../../views.tsx; the steps never have to change.
  */
+import type { ProviderResponse } from '../../../../http.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
 import { withCookies } from '../../../../pages/respond.js';
 import type { ScreenInput, ScreenRoute } from '../../../../pages/screen.js';
@@ -40,7 +41,7 @@ export const cibaApproveRoute = { path: '/ciba/approve', handlers: { POST: decid
  *
  * ビューは `cibaViews()` で選ぶ（アプリが差し替えたビューか、既定のビュー）。
  */
-export function renderCibaLoginPage(views: Views, params: CibaLoginPageParams): Response {
+export function renderCibaLoginPage(views: Views, params: CibaLoginPageParams): Promise<ProviderResponse> {
   const screens = cibaViews(views);
   return renderView(<screens.cibaLoginPage {...params} />);
 }
@@ -56,7 +57,7 @@ export function renderCibaLoginPage(views: Views, params: CibaLoginPageParams): 
 export function renderCibaPendingRequestsPage(
   views: Views,
   params: CibaPendingRequestsPageParams,
-): Response {
+): Promise<ProviderResponse> {
   const screens = cibaViews(views);
   return renderView(<screens.cibaPendingRequestsPage {...params} />);
 }
@@ -66,7 +67,7 @@ export function renderCibaPendingRequestsPage(
  *
  * ビューは `cibaViews()` で選ぶ（アプリが差し替えたビューか、既定のビュー）。
  */
-export function renderCibaCompletedPage(views: Views, params: CibaCompletedPageParams): Response {
+export function renderCibaCompletedPage(views: Views, params: CibaCompletedPageParams): Promise<ProviderResponse> {
   const screens = cibaViews(views);
   return renderView(<screens.cibaCompletedPage {...params} />);
 }
@@ -84,7 +85,7 @@ export function renderCibaCompletedPage(views: Views, params: CibaCompletedPageP
  * - `pending_requests`: 保留中のリクエストの一覧（結果の Cookie を設定する）
  * - `completed`: 完了画面
  */
-function respond(views: Views, outcome: CibaOutcome): Response {
+async function respond(views: Views, outcome: CibaOutcome): Promise<ProviderResponse> {
   if (outcome.kind === 'error') return renderErrorPage(views, outcome);
   if (outcome.kind === 'session_required') {
     return renderErrorPage(views, {
@@ -107,7 +108,7 @@ function respond(views: Views, outcome: CibaOutcome): Response {
     });
   }
   if (outcome.kind === 'login') {
-    return withCookies(renderCibaLoginPage(views, {
+    return withCookies(await renderCibaLoginPage(views, {
       loginTransactionId: outcome.loginTransactionId,
       csrfToken: outcome.csrfToken,
     }), outcome.cookies);
@@ -122,7 +123,7 @@ function respond(views: Views, outcome: CibaOutcome): Response {
   }
   if (outcome.kind === 'pending_requests') {
     return withCookies(
-      renderCibaPendingRequestsPage(views, { requests: outcome.requests }),
+      await renderCibaPendingRequestsPage(views, { requests: outcome.requests }),
       outcome.cookies,
     );
   }
@@ -138,16 +139,16 @@ function respond(views: Views, outcome: CibaOutcome): Response {
  * OP のセッションがあれば、そのユーザー宛ての保留中のリクエストの一覧を返す。
  * セッションがなければ、ログインフォームを、このブラウザに結び付けるバインディング Cookie を付けて返す。
  */
-async function showCibaDevice({ request, deps, views }: ScreenInput): Promise<Response> {
+async function showCibaDevice({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   return respond(views, await prepareCibaDevice(deps, cibaDeviceRequestOf(request)));
 }
 
 /** 送られたログインフォームで認証し、保留中の一覧で応答する（`POST /ciba/login`）。 */
-async function signInCiba({ request, deps, views }: ScreenInput): Promise<Response> {
+async function signInCiba({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   return respond(views, await submitCibaLogin(deps, await cibaLoginSubmissionOf(request)));
 }
 
 /** 送られた承認か拒否を記録し、完了画面で応答する（`POST /ciba/approve`）。 */
-async function decideCiba({ request, deps, views }: ScreenInput): Promise<Response> {
+async function decideCiba({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   return respond(views, await submitCibaDecision(deps, await cibaDecisionSubmissionOf(request)));
 }

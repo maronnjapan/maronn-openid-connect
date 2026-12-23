@@ -9,6 +9,7 @@ import type { ProviderConfig } from '../../config.js';
 import { buildTransactionPath } from '../../core/index.js';
 import { features } from '../../features/enabled.js';
 import { loginMethodViewsOf } from '../../features/feature.js';
+import type { ProviderResponse } from '../../http.js';
 import { renderErrorPage } from '../../pages/errors.js';
 import { redirectWithCookies } from '../../pages/respond.js';
 import type { ScreenInput, ScreenRoute } from '../../pages/screen.js';
@@ -24,15 +25,15 @@ export const loginRoute = {
 } satisfies ScreenRoute;
 
 /**
- * ログイン画面を描画し、HTML の `Response` を返す。
+ * ログイン画面を描画し、HTML で応答する。
  *
- * ログイン画面の見た目を変えるときは、この関数だけを変えればよい（ビューを差し替える、フレームワークで描画した `Response` を返す、独自の UI へリダイレクトする）。
+ * ログイン画面の見た目を変えるときは、この関数だけを変えればよい（ビューを差し替える、別の手段で描画した HTML を返す、独自の UI へリダイレクトする）。
  *
  * `renderView()` は、ヘッダーで別の指定をしない限り `Cache-Control: no-store` を付ける。
  * Cached forms could disclose a transaction’s csrf_token or login_hint to another browser or later flow.
- * 独自の `Response` を返すときも、このヘッダーを付ける。
+ * 独自の応答を返すときも、このヘッダーを付ける。
  */
-export function renderLoginPage(views: Views, params: LoginPageParams): Response {
+export function renderLoginPage(views: Views, params: LoginPageParams): Promise<ProviderResponse> {
   return renderView(<views.loginPage {...params} />);
 }
 
@@ -83,14 +84,14 @@ export function consentScreenUrl(config: ProviderConfig, transactionId: string):
 }
 
 /** ブラウザの Cookie と URL が指すトランザクションのログイン画面を返す（`GET /login`）。 */
-async function showLogin({ request, deps, views }: ScreenInput): Promise<Response> {
+async function showLogin({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   const screen = await prepareLogin(deps, loginRequestOf(request));
   if (screen.kind === 'error') return renderErrorPage(views, screen);
   return renderLoginPage(views, loginPageParams(views, screen));
 }
 
 /** 送られたログインフォームで認証し、次の画面で応答する（`POST /login`）。 */
-async function signIn({ request, deps, views }: ScreenInput): Promise<Response> {
+async function signIn({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   const outcome = await submitLogin(deps, await loginSubmissionOf(request));
 
   if (outcome.kind === 'error') return renderErrorPage(views, outcome);

@@ -1,10 +1,11 @@
 /**
  * The values the introspection endpoint reads from a request, as its steps take them.
  *
- * A mapper only takes the values out of the Web-standard Request: it does not
+ * A mapper only takes the values out of the request: it does not
  * check them, reads no dependency and never throws. The steps check the
  * values (endpoints/introspection/steps/parse-request.ts).
  */
+import type { ProviderRequest } from '../../http.js';
 import type { IntrospectionRequestInput } from './endpoints/introspection/steps/parse-request.js';
 
 /**
@@ -13,10 +14,10 @@ import type { IntrospectionRequestInput } from './endpoints/introspection/steps/
  * ボディは一度だけ読む。
  * 読めなかったときは、ボディを `null` にする。
  */
-export async function introspectionRequestOf(request: Request): Promise<IntrospectionRequestInput> {
+export async function introspectionRequestOf(request: ProviderRequest): Promise<IntrospectionRequestInput> {
   return {
-    contentType: request.headers.get('Content-Type'),
-    authorization: request.headers.get('Authorization'),
-    body: await request.text().catch(() => null),
+    contentType: request.headers['content-type'] ?? null,
+    authorization: request.headers.authorization ?? null,
+    body: await request.readBody().catch(() => null),
   };
 }

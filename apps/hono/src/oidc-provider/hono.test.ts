@@ -6,8 +6,8 @@ import { formPost, requestTo } from '../test-support/context.js';
 import { providerOptions } from '../test-support/web.js';
 import { createEmptyDatabase } from './db/memory/database.js';
 import { createProviderStores } from './db/memory/stores.js';
-import type { ProviderRequest } from './edge.js';
 import { applyOidc } from './hono.js';
+import type { ProviderRequest } from './http.js';
 
 /** A Hono app with a route of its own, and the provider applied on a new in-memory database. */
 async function appWithOidc(): Promise<Hono> {
@@ -149,13 +149,21 @@ describe('applyOidc', () => {
     const storage = vi.fn((_request: ProviderRequest) => stores);
     const app = new Hono();
     applyOidc(app, { ...(await providerOptions(createEmptyDatabase())), storage });
-    const request = requestTo('/.well-known/jwks.json');
+    const request = requestTo('/.well-known/jwks.json?tenant=a', { headers: { 'X-Tenant': 'a' } });
 
     const response = await app.request(request, undefined, { DB: 'binding' });
 
     expect(response.status).toBe(200);
-    expect(storage.mock.calls.map(([incoming]) => [incoming.request.url, incoming.env])).toEqual([
-      [request.url, { DB: 'binding' }],
+    expect(storage.mock.calls).toEqual([
+      [
+        {
+          method: 'GET',
+          query: '?tenant=a',
+          headers: { 'x-tenant': 'a' },
+          readBody: expect.any(Function),
+          env: { DB: 'binding' },
+        },
+      ],
     ]);
   });
 

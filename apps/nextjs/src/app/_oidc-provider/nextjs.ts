@@ -8,11 +8,10 @@
  * Next.js into the values the provider takes and the answer of the provider
  * into that of Next.js:
  *
- * - routeHandlers(): a route.ts, whose Route Handlers take and return the
- *   standard Request and Response
- * - pageComponent(): a page.tsx (login, consent), which has no Request
- *   (toPageRequest() builds one from the headers and the query) and renders
- *   React
+ * - routeHandlers(): a route.ts, whose Route Handlers take the Request and
+ *   return the Response of the Fetch API (toProviderRequest(), toNextResponse())
+ * - pageComponent(): a page.tsx (login, consent), which takes the headers and
+ *   the query, and renders React
  *
  * Everything between them (CORS, the HTTP methods of a path, the endpoints,
  * the screens) is the provider's own (handle.ts) and imports nothing of
@@ -33,7 +32,8 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import Script from 'next/script';
 import type { ProviderRoute } from './endpoints/handler';
-import { handlePage, handleRequest, issuer } from './handle';
+import { handlePage, handleRequest } from './handle';
+import type { ProviderRequest, ProviderResponse } from './http';
 import type { ProviderPage } from './pages/react-page';
 
 /** A Route Handler of Next.js. */
@@ -56,7 +56,7 @@ export interface PageProps {
  * エンドポイントのルートから、`route.ts` が export する Next.js のルートハンドラを作って返す。
  *
  * 作るのは、ルートが受け付ける HTTP メソッドごとの関数と、`cors` のあるルートではプリフライトに応答する `OPTIONS` である。
- * どの関数も、リクエストを `handleRequest()` に渡し、返った `Response` で応答する。
+ * どの関数も、リクエストを OP が受け取る値にして `handleRequest()` に渡し、返った値を `Response` にして返す。
  * export していない HTTP メソッドには、Next.js が 405 で応答する。
  *
  * @example
@@ -65,7 +65,7 @@ export interface PageProps {
  * ```
  */
 export function routeHandlers<const Route extends ProviderRoute>(route: Route): RouteHandlers<Route> {
-  const handler: RouteHandler = (request) => handleRequest(route, request);
+  const handler: RouteHandler = async (request) => toNextResponse(await handleRequest(route, toProviderRequest(request)));
   const methods = [...Object.keys(route.handlers), ...(route.cors === undefined ? [] : ['OPTIONS'])];
   return Object.fromEntries(methods.map((method) => [method, handler])) as RouteHandlers<Route>;
 }
@@ -73,7 +73,7 @@ export function routeHandlers<const Route extends ProviderRoute>(route: Route): 
 /**
  * OP の画面から、`page.tsx` が default export する Next.js のページを作って返す。
  *
- * ページは、ヘッダーとクエリを `toPageRequest()` で `Request` にして `handlePage()` に渡し、返った画面を描画する。
+ * ページは、ヘッダーとクエリを OP が受け取る値にして `handlePage()` に渡し、返った画面を描画する。
  * 応答が 404 なら `notFound()` を呼び、同じディレクトリの `not-found.tsx` を 404 で表示させる。
  *
  * @example
@@ -83,24 +83,41 @@ export function routeHandlers<const Route extends ProviderRoute>(route: Route): 
  */
 export function pageComponent(page: ProviderPage): (props: PageProps) => Promise<ReactNode> {
   return async function Page({ searchParams }) {
-    const request = toPageRequest(page, await headers(), await searchParams);
+    const request = toPageRequest(await headers(), await searchParams);
     const { status, screen } = await handlePage(page, request, Script);
     return status === 404 ? notFound() : screen;
   };
 }
 
+/** ルートハンドラのリクエストを、OP が受け取る値に変換して返す。 */
+function toProviderRequest(request: Request): ProviderRequest {
+  return {
+    method: request.method,
+    query: new URL(request.url).search,
+    headers: Object.fromEntries(request.headers),
+    readBody: () => request.text(),
+  };
+}
+
 /**
- * ページが受け取るヘッダーとクエリから、ほかのエンドポイントと同じ `Request` を作って返す。
+ * ページが受け取るヘッダーとクエリを、OP が受け取る値に変換して返す。
  *
- * Next.js のページは `Request` を受け取らない。
- * `Request` にすれば、画面は Cookie とクエリを、ルートハンドラと同じマッパー（request.ts）で取り出せる。
- * URL のオリジンには、`Host` ヘッダーの値ではなく設定の `issuer` を使う。
- * クエリに同じ名前が複数あれば、そのすべてを URL に入れる。
+ * クエリに同じ名前が複数あれば、そのすべてを入れる。
  */
-function toPageRequest(page: ProviderPage, requestHeaders: Headers, query: Awaited<PageProps['searchParams']>): Request {
-  const url = new URL(page.path, issuer);
-  for (const [name, value] of Object.entries(query)) {
-    for (const item of [value ?? []].flat()) url.searchParams.append(name, item);
-  }
-  return new Request(url, { headers: [...requestHeaders] });
+function toPageRequest(requestHeaders: Headers, query: Awaited<PageProps['searchParams']>): ProviderRequest {
+  const parameters = Object.entries(query).flatMap(([name, value]) => [value ?? []].flat().map((item) => [name, item]));
+  return {
+    method: 'GET',
+    query: new URLSearchParams(parameters).toString(),
+    headers: Object.fromEntries(requestHeaders),
+    readBody: async () => '',
+  };
+}
+
+/** OP の応答を、ルートハンドラが返す `Response` に変換して返す。 */
+function toNextResponse({ status, headers, cookies, body }: ProviderResponse): Response {
+  const response = new Response(body, { status });
+  for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+  for (const cookie of cookies) response.headers.append('Set-Cookie', cookie);
+  return response;
 }

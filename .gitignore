@@ -8,6 +8,9 @@ dist/
 .data/
 .wrangler/
 
+# Python bytecode (written when the checks of skills/natural-japanese run)
+__pycache__/
+
 # Test coverage
 coverage/
 tests/e2e/playwright-report/
@@ -53,14 +56,14 @@ samples/*/.vercel/
 !/.claude/skills/provider-map-implementation/
 !/.claude/skills/provider-map-review/
 !/.claude/skills/ledger/
-!/.claude/skills/japanese-writing/
+!/.claude/skills/natural-japanese
 /.agents/*
 !/.agents/skills/
 /.agents/skills/*
 !/.agents/skills/provider-map-implementation/
 !/.agents/skills/provider-map-review/
 !/.agents/skills/ledger/
-!/.agents/skills/japanese-writing/
+!/.agents/skills/natural-japanese
 /.serena
 /.mcp.json
 /docs/implementation-guides

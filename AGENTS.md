@@ -11,7 +11,7 @@
 | OP の振る舞い・配線・地図解析の実装と修正 | [skills/provider-map-implementation/SKILL.md](skills/provider-map-implementation/SKILL.md) |
 | 実装と PR のレビュー | [skills/provider-map-review/SKILL.md](skills/provider-map-review/SKILL.md) |
 | 対応の台帳の記録、人との合意・確認 | [skills/ledger/SKILL.md](skills/ledger/SKILL.md) |
-| 日本語の文章を書く・直す | [skills/japanese-writing/SKILL.md](skills/japanese-writing/SKILL.md) |
+| 日本語の文章を書く・直す | [skills/natural-japanese/SKILL.md](skills/natural-japanese/SKILL.md) |
 
 ## 守ること
 
@@ -21,7 +21,29 @@
 4. 人に尋ねるときは文章で尋ねる。人が選択肢で答えたいと言ったとき、または文章を打つのが難しいと言ったときは選択肢で尋ね、推す案を先頭に置き、自由に書いて答える道も残す。
 5. 作業を終える前に `pnpm run lint` を通す。台帳の検査（`apps/ledger/scripts/lint-ledger.mjs`）もこれに含まれる。OP の実装・地図・テストの計測を変えた PR を出す前と、その PR に push する前には、`pnpm run test:map-job` も通す。CI の `map` ジョブでだけ落ちる検査（計った到達で決める関連するテスト、地図の型検査・テスト・E2E）の失敗は、lint、typecheck、テストを通しても見つからないからである。
 6. main へ直接 push せず、PR を通す。コミットは英語の conventional commits にする。
-7. 日本語の文章は、会話での回答も含めて、`skills/japanese-writing` の規則で書く。
+7. 日本語の文章を作成するときと直すときは、会話での回答も含めて、必ず `skills/natural-japanese` を使う。このリポジトリでの使い方は、次の「日本語の文章を書く」に書いた。
+
+## 日本語の文章を書く
+
+書き始める前に `skills/natural-japanese/SKILL.md` を読む。使い方は、文章の種類で分ける。
+
+| 文章 | 使い方 |
+| --- | --- |
+| ドキュメント、台帳の記録、変更メモ、PR の本文 | natural-japanese の手順で書き、検査のスクリプトを実行して直す |
+| 会話での回答、コードのコメント、PR へのコメント | natural-japanese の「2. 書くときの原則」に従って書く。検査のスクリプトは実行しない |
+
+検査のスクリプトは、リポジトリの直下で実行する。`SKILL.md` に `scripts/` と書いてある場所は、`skills/natural-japanese/scripts/` である。uv を使えない環境では、`skills/natural-japanese/references/manual-checklist.md` の手順で確かめる。
+
+```bash
+uv run skills/natural-japanese/scripts/lint.py <書いたファイル> --genre tech
+```
+
+次のものは、natural-japanese の規則に合わなくても変えない。
+
+- 仕様書などから引用した原文。
+- 人が言ったことの記録（台帳の「合意」の節や、`--said` で残した要約）。書き換えると、その人が言っていないことを記録に残すことになる。
+- プログラムが読む文字列（識別子、テストの名前、テストが比べるエラーメッセージ）。書き換えると、テストが落ちたり、台帳の `tests` 欄が無いテストを名指したりする。
+- 決まった形がある文書の見出しと書式。台帳の記録（`skills/ledger/SKILL.md`）と PR の本文（`.github/pull_request_template.md`）が当てはまる。
 
 ## よく使うコマンド
 

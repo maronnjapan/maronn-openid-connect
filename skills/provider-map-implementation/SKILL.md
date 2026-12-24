@@ -17,7 +17,7 @@ description: OIDC Provider の振る舞い・配線・地図解析を実装ま�
 
 ## 設計を選ぶ
 
-地図側とコード側の案を複数比較し、選択と不採用の理由を JSDoc、設計文書かコミットメッセージに残す。通常の設計判断は依頼の範囲で自分で進める。
+地図側とコード側の案を複数比較し、選択と不採用の理由を設計文書かコミットメッセージに残す。通常の設計判断は依頼の範囲で自分で進める。
 
 - 地図側の候補は、型付き実装/callback の橋、値の構築元の解析、framework の入口を含む解析、理由付きの未解決表示。
 - コード側の候補は、endpoint が呼ぶ型付き helper、名前のある callable 契約、型付き provider/DI、endpoint への展開。
@@ -29,7 +29,7 @@ core までの型の経路、feature のオン・オフ、owner block の削除�
 ## 実装する
 
 - コードの形、地図の解析、規則・検査の追加の順に別コミットにする。振る舞いを検証するテストは対応する変更と一緒に置く。
-- 関数は `function` 宣言、JSDoc の 1 行目は振る舞いを一文、pipeline の step は marker 行。feature の識別子は owner block 内に置き、base/feature/DB の import 境界を守る。
+- 関数は `function` 宣言、pipeline の step は marker 行。実装のコードにコメントは書かず、関数の振る舞いの一文はコメントのファイルの `## 関数名` の節に、文の説明は `// [^1]` の目印と `[^1]: 説明` の行に書く（`AGENTS.md` の「コードのコメント」）。feature の識別子は owner block 内に置き、base/feature/DB の import 境界を守る。
 - テストの `expect` は必ず `it` のコールバック本体に書く。共通 helper、test-support、`describe`、`beforeEach` / `beforeAll` / `afterEach` / `afterAll` では呼ばない。helper は準備・操作・値の返却に限り、型・エラー・status・redirect 等の検証を呼び出し元へ移す。`expect.any` 等の非対称 matcher も本体内で作る。Playwright の `test` と `playwright-bdd` の登録済み `Given` / `When` / `Then` は、その runner のテスト本体として同じ規則を適用する。`.github/scripts/lint-expect-scope.mjs`（`pnpm run lint`）で helper を含めて全件確認する。
 - 依頼された箇所だけで終わらず、一覧にした箇所のうち同じ切れ目を持つものも同じ方針に揃える。追えないものは理由付きの診断に残す。
 - Hono を変えたら Next.js にも対応させる。`samples/` は手で直さず、CLI をビルドして `pnpm --filter "./samples/*" run generate` で再生成する。sample 固有の DB instance 等の境界を保つ。

@@ -4,8 +4,13 @@ on:
     push:
         branches:
             - main
+        # The endpoint pages are written from the step metadata of the provider (apps/hono, apps/nextjs)
+        # through the CLI, so a change there changes the documentation too.
         paths:
             - "docs/**"
+            - "apps/hono/src/oidc-provider/**"
+            - "apps/nextjs/src/app/**"
+            - "packages/cli/**"
             - ".github/workflows/deploy-library-docs.yml"
     workflow_dispatch:
 
@@ -42,10 +47,15 @@ jobs:
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
 
+            # エンドポイントのページ（docs/library-document/scripts/generate-endpoint-pages.mjs）は、
+            # CLI の `explain --format json` の出力から作るので、ドキュメントの前に CLI をビルドする。
+            - name: Build CLI
+              run: pnpm --filter @maronn-openid-connect/cli build
+
             # MAP_URL（リポジトリ変数）は apps/map を Cloudflare Workers に置いた URL。
-            # あればサイドバーに Provider Map のリンクが出る。
+            # あればサイドバーの「補助ツール」に Provider Map のリンクが出る。
             # LEDGER_URL（リポジトリ変数）は対応の台帳（apps/ledger、Ledger ワークフローが Cloudflare Workers に置く）の URL。
-            # あればサイドバーに対応の台帳のリンクが出る。
+            # あればサイドバーの「補助ツール」に対応の台帳のリンクが出る。
             - name: Build docs
               env:
                   BASE_PATH: ${{ steps.pages.outputs.base_path }}

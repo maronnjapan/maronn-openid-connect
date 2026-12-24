@@ -1,7 +1,10 @@
 ---
-title: Quick Start
-description: Get up and running with Maronn OpenID Connect in minutes.
+title: セットアップ
+description: CLI で OP のコードを生成し、アプリに組み込んで起動し、動作を確かめるまでの手順です。
 ---
+
+CLI で OP のコードを生成し、アプリに組み込んで起動するまでの手順です。
+Hono を例にします。Next.js は手順が違うので、[Next.js の場合](#nextjs-の場合)を見てください。
 
 ## Prerequisites
 
@@ -18,7 +21,7 @@ pnpm dlx @maronn-openid-connect/cli generate hono
 
 対応フレームワークは `hono` / `express` / `fastify` / `nextjs` です。
 既定では `./oidc-provider` に、エンドポイント実装・設定・ログイン / 同意画面と、データの保存先の `db/` と、仕様に従う処理の `core/` が生成されます。`--db` を付けなければ、`db/` はデータをプロセスのメモリに置くローカル検証用の実装です。
-`--db sql` か `--db kv` を付けると、`db/` はデータを SQL のテーブルかキー・バリューストアに保存する実装になります（DB インスタンスを返す `db/instance.ts` だけは利用者が書きます。[CLI Guide](../guides/cli/#database---db)を参照）。
+`--db sql` か `--db kv` を付けると、`db/` はデータを SQL のテーブルかキー・バリューストアに保存する実装になります（DB インスタンスを返す `db/instance.ts` だけは利用者が書きます。[CLI の使い方](../guides/cli/#database-db)を参照）。
 
 既存アプリに組み込む場合は `setup` コマンドが使えます（Next.js 以外）。エントリファイル内のプレースホルダーコメントを `applyOidc` の import と呼び出しに置換します。
 
@@ -45,7 +48,7 @@ pnpm add hono
 
 （Express の場合は `express` と `@types/express`、Fastify の場合は `fastify` を追加します。Express と Fastify でも画面は hono/jsx で描くので、`hono` は必要です。core は生成物の `core/` にあるので、インストールしません。）
 
-生成される画面は hono/jsx の `.tsx` なので、`tsconfig.json` の `compilerOptions` に `"jsx": "react-jsx"` と `"jsxImportSource": "hono/jsx"` を設定します（[CLI Guide](../guides/cli/#screens-honojsx) を参照）。
+生成される画面は hono/jsx の `.tsx` なので、`tsconfig.json` の `compilerOptions` に `"jsx": "react-jsx"` と `"jsxImportSource": "hono/jsx"` を設定します（[CLI の使い方](../guides/cli/#screens-honojsx) を参照）。
 
 ## 3. アプリに組み込んで起動する
 
@@ -92,7 +95,7 @@ pnpm dlx @maronn-openid-connect/cli generate nextjs --output ./src/app
 OIDC_ISSUER=http://localhost:3000 pnpm next dev
 ```
 
-issuer・クライアント・署名鍵・ストアは `src/app/_oidc-provider/provider.ts` が組み立て、issuer は環境変数 `OIDC_ISSUER` から読みます。クライアントとユーザーは環境変数からは読まないので、起動時に 1 回だけ動く `src/instrumentation.ts` の `register()` で登録します（詳細は [CLI Guide](../guides/cli/#nextjs) を参照）。
+issuer・クライアント・署名鍵・ストアは `src/app/_oidc-provider/provider.ts` が組み立て、issuer は環境変数 `OIDC_ISSUER` から読みます。クライアントとユーザーは環境変数からは読まないので、起動時に 1 回だけ動く `src/instrumentation.ts` の `register()` で登録します（詳細は [CLI の使い方](../guides/cli/#nextjs) を参照）。
 
 ```typescript
 // src/instrumentation.ts
@@ -127,9 +130,13 @@ curl http://localhost:3000/.well-known/openid-configuration
 - `/introspect`, `/revoke` — Introspection / Revocation（既定で有効）
 - `/.well-known/oauth-authorization-server` — RFC 8414 の認可サーバーのメタデータ（既定で有効。`openid-configuration` と同じ文書）
 
+各エンドポイントが何をするかは、[エンドポイントの一覧](../endpoints/)にあります。
+
 ## Next Steps
 
-- [CLI Guide](../guides/cli/) — コマンド・機能トグルの詳細
-- [Using core](../guides/core/) — 生成物の `core/` を読み、変える
-- [Features](../reference/features/) — 実装済み機能の一覧
+- [エンドポイントの一覧](../endpoints/) — 各エンドポイントの役割と、処理を分けたステップ
+- [処理を足す・変える](../guides/customize/) — 生成されたコードに処理を足す、書き換える
+- [CLI の使い方](../guides/cli/) — コマンド・機能トグルの詳細
+- [core を読む・変える](../guides/core/) — 生成物の `core/` を読み、変える
+- [実装している機能](../reference/features/) — 実装済み機能の一覧
 - [Authorization Code Flow](../concepts/authorization-code-flow/) — フローの全体像を理解する

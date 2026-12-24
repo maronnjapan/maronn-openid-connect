@@ -41,7 +41,7 @@
         "lint": "node .github/scripts/lint-import-boundaries.mjs && node .github/scripts/lint-core-imports.mjs && node .github/scripts/lint-provider-layers.mjs && node .github/scripts/lint-function-docs.mjs && node .github/scripts/lint-function-forms.mjs && node .github/scripts/lint-e2e-fixtures.mjs && node .github/scripts/lint-features.mjs && node .github/scripts/lint-steps.mjs && node .github/scripts/lint-expect-scope.mjs && node .github/scripts/lint-tests.mjs && node apps/ledger/scripts/lint-ledger.mjs && pnpm --filter @maronn-openid-connect/test-steps lint",
         "build": "pnpm --filter @maronn-openid-connect/experimental --filter @maronn-openid-connect/google-login --filter @maronn-openid-connect/cli --filter @maronn-openid-connect/map-analysis --filter @maronn-openid-connect/test-catalog run build",
         "build:cli": "pnpm --filter @maronn-openid-connect/cli build && pnpm install",
-        "build:docs": "pnpm --filter @maronn-openid-connect/docs build:doc",
+        "build:docs": "pnpm --filter @maronn-openid-connect/cli build && pnpm --filter @maronn-openid-connect/docs build:doc",
         "build:ledger": "pnpm --filter @maronn-openid-connect/ledger build",
         "dev:ledger": "pnpm --filter @maronn-openid-connect/ledger dev",
         "build:map": "pnpm --filter @maronn-openid-connect/cli build && pnpm --filter @maronn-openid-connect/map-analysis build && pnpm --filter @maronn-openid-connect/test-catalog build && pnpm --filter @maronn-openid-connect/live-op build && pnpm --filter @maronn-openid-connect/map build",

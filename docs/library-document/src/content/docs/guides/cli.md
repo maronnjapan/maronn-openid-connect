@@ -1,13 +1,13 @@
 ---
-title: CLI Guide
-description: Generate OpenID Provider code with the maronn-oidc CLI.
+title: CLI の使い方
+description: maronn-oidc CLI のコマンドとオプション、生成されるファイル、機能の切り替え、データの保存先を説明します。
 ---
 
 `@maronn-openid-connect/cli` は、Authorization Code Flow（OAuth 2.1 / OIDC Core 1.0 準拠）を実装した OP コード一式を生成する CLI ツールです。生成コードは core のロジックを HTTP に配線したもので、core のソースも生成コードの `core/`（Next.js は `_oidc-provider/core/`）に入ります。利用者はこのコードを、core も含めて改造しながら仕様を検証します。
 
 生成される各エンドポイントは、リクエストの解析、クライアント認証、grant の検証、トークンの発行、応答のように、処理を 1 段階ずつ export 関数に分けた形で生成されます。関数はステップごとに 1 ファイル（`endpoints/token/steps/parse-request.ts` など）に置かれ、各関数が core の機能単位ステップ（クライアント認証、PKCE、scope、再利用検知、ID Token クレーム構築など）を呼びます。エンドポイントの本体（`endpoints/token/pipeline.ts` など）は、それらの関数を順に呼ぶだけです。必要な段階を消す、独自検証を間に足す、ID Token に独自クレームを足す、といった PoC 向けの改修を生成コード上で直接行えます。
 
-この関数の分け方は、`maronn-oidc graph` が描く図の箱と一致します。図を見てからコードを読む、図の元になる JSON を編集してからコードを生成する、という使い方を [Flow Graph (graph / --flow)](#flow-graph-graph----flow) で説明します。
+この関数の分け方は、`maronn-oidc graph` が描く図の箱と一致します。図を見てからコードを読む、図の元になる JSON を編集してからコードを生成する、という使い方を [Flow Graph (graph / --flow)](#flow-graph-graph--flow) で説明します。
 
 ## Commands
 
@@ -26,7 +26,7 @@ maronn-oidc graph [framework] [options]
 
 `setup` は生成に加えて、エントリファイル内のプレースホルダーコメント（`// <!-- OIDC_IMPORT_PLACEHOLDER -->` と `// <!-- OIDC_SETUP_PLACEHOLDER -->`）を `applyOidc` の import と呼び出しに置換します。Next.js は App Router のファイル規約に従うため `setup` 非対応で、`maronn-oidc generate nextjs --output ./src/app` を使います。
 
-`graph` はコードを生成しません。`generate` と同じ `--enable` / `--disable` / `--scope` / `--db`（または `--flow`）から、生成される OP の図を標準出力（`--output` を付ければそのファイル）に書きます。framework を付けると、JSON のフロー文書に各エンドポイントと各ステップの生成先ファイル（`module`）が入ります。詳しくは [Flow Graph (graph / --flow)](#flow-graph-graph----flow) を参照してください。
+`graph` はコードを生成しません。`generate` と同じ `--enable` / `--disable` / `--scope` / `--db`（または `--flow`）から、生成される OP の図を標準出力（`--output` を付ければそのファイル）に書きます。framework を付けると、JSON のフロー文書に各エンドポイントと各ステップの生成先ファイル（`module`）が入ります。詳しくは [Flow Graph (graph / --flow)](#flow-graph-graph--flow) を参照してください。
 
 ### setup に必要なプレースホルダー
 
@@ -52,8 +52,8 @@ const app = new Hono();
 | `--enable <features>` | 有効化する機能（カンマ区切り・複数回指定可） |
 | `--disable <features>` | 既定セットから外す機能（カンマ区切り・複数回指定可） |
 | `--scope <scopes>` | 生成 OP が受け付けるカスタムスコープ（カンマ区切り・複数回指定可） |
-| `--db <sql\|kv>` | クライアント、ユーザー、認可コード、トークンなどのデータを、SQL のテーブル（`sql`）かキー・バリューストア（`kv`）に保存する（指定しなければプロセスのメモリに置く。いずれの場合も保存先の実装は `db/` に生成される。[Database (--db)](#database---db) を参照） |
-| `--flow <file>` | `graph --format json` が書いたフロー文書（編集済みでもよい）から生成、または描画する。`--enable` / `--disable` / `--scope` / `--db` の代わりになり、同時には指定できない（[Flow Graph (graph / --flow)](#flow-graph-graph----flow) を参照） |
+| `--db <sql\|kv>` | クライアント、ユーザー、認可コード、トークンなどのデータを、SQL のテーブル（`sql`）かキー・バリューストア（`kv`）に保存する（指定しなければプロセスのメモリに置く。いずれの場合も保存先の実装は `db/` に生成される。[Database (--db)](#database-db) を参照） |
+| `--flow <file>` | `graph --format json` が書いたフロー文書（編集済みでもよい）から生成、または描画する。`--enable` / `--disable` / `--scope` / `--db` の代わりになり、同時には指定できない（[Flow Graph (graph / --flow)](#flow-graph-graph--flow) を参照） |
 | `--format <mermaid\|json>` | `graph` のみ。Mermaid の flowchart（既定）か、JSON のフロー文書 |
 | `--detail <endpoints\|steps>` | `graph` のみ。エンドポイントごとに 1 箱（既定）か、各エンドポイントの中のステップを関数 1 つにつき 1 箱で描く |
 | `--endpoint <ids>` | `graph` のみ。描くエンドポイントの ID（カンマ区切り・複数回指定可。既定は全部） |
@@ -383,7 +383,7 @@ applyOidc(app, {
 }
 ```
 
-`steps` と `endpointOrder` には、`--flow` でステップやエンドポイントの順番を変えて生成したときだけ、その並びが入ります（[Flow Graph (graph / --flow)](#flow-graph-graph----flow) を参照）。コマンドラインの機能フラグだけで生成したときは `null` です。
+`steps` と `endpointOrder` には、`--flow` でステップやエンドポイントの順番を変えて生成したときだけ、その並びが入ります（[Flow Graph (graph / --flow)](#flow-graph-graph--flow) を参照）。コマンドラインの機能フラグだけで生成したときは `null` です。
 
 `files` には、その版の CLI が生成するファイルごとの SHA-256（16 進）が、出力先からのパスをキーにして入ります。`--update` は、このハッシュで、利用者が変えていないファイルを見分けます（[Updating Generated Code](#updating-generated-code)）。ハッシュは改行を LF にそろえて計算します。生成したコードの改行は LF なので、変えていないファイルなら `sha256sum` の出力と一致します。`--db` の `db/instance.ts` は CLI が上書きしないので入りません。
 
@@ -643,7 +643,7 @@ pnpm add @maronn-openid-connect/experimental
 |---|---|---|---|
 | `token-exchange` | 無効 | トークン交換 | RFC 8693 |
 
-API は安定しておらず、破壊的に変更されることがあります。詳細と注意点は [Experimental機能とは](../../experimental/) を参照してください。
+API は安定しておらず、破壊的に変更されることがあります。詳細と注意点は [Experimental 機能とは](../../experimental/) を参照してください。
 
 ### Extension Features
 
@@ -1326,7 +1326,7 @@ PAR、Device Authorization Grant、CIBA、動的クライアント登録のス�
 
 Next.js では 1 と 2 を `_oidc-provider/provider.ts` で行います（クライアント・署名鍵・ストアの差し替え先がこのファイルに集まっています）。
 
-具体的な組み込み手順は [Quick Start](../../quick-start/) を参照してください。
+具体的な組み込み手順は [セットアップ](../../quick-start/) を参照してください。
 
 ## Explain / Provider Map
 
@@ -1350,4 +1350,4 @@ core の関数は `verifyClientSecret()  core client-auth.ts:368` のように�
 分岐ごとに進む側を選ぶとその道筋で通らない行が灰色になり（行は消えません）、`/token` の「refresh_token グラントを検証する」のような、よく使う選択も並びます。
 関数のページでは、その関数を根にして同じように処理をたどり、その関数を使うエンドポイントと、その関数を呼ぶ関数を確かめられます。
 エンドポイントと関数のページには、それを検証するテスト（API、E2E、ユニット）と、テストの足りないところも並びます。
-Cloudflare Workers に置いた URL はこのサイトのサイドバー（Reference › Provider Map）にあり、PR ごとに GitHub Actions（`ci.yml` の `map` ジョブ）がテストの後に同じページをビルドしてプレビュー URL を PR にコメントします。
+Cloudflare Workers に置いた URL はこのサイトのサイドバー（補助ツール › Provider Map）にあり、PR ごとに GitHub Actions（`ci.yml` の `map` ジョブ）がテストの後に同じページをビルドしてプレビュー URL を PR にコメントします。

@@ -114,11 +114,14 @@ function writeFiles(directory, files) {
   }
 }
 
-/** A steps.config.ts with a function after every step that reads every value available there, and a route. */
+/**
+ * A steps.config.ts with, after every step, a function that can answer and
+ * reads every value available there, and one that gives a value to those after it; and a route.
+ */
 function filledStepsConfig(framework, stepEndpoints) {
   const readAll = ({ values }) => {
-    const names = values.map((value) => value.name).join(', ');
-    return names === '' ? '() => undefined' : `({ ${names} }) => ([${names}].length > 99 ? { status: 403 } : undefined)`;
+    const names = [...values.map((value) => value.name), 'results'].join(', ');
+    return `{ run: ({ ${names} }) => ([${names}].length > 99 ? { status: 403 } : undefined), canRespond: true }, ({ results }) => ({ count: Number(results.count ?? 0) + 1 })`;
   };
   return renderStepsConfig(stepEndpoints, stepLayoutOf(framework === 'nextjs' ? 'nextjs' : 'hono'), readAll).replace(
     'routes: []',

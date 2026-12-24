@@ -1,4 +1,4 @@
-import type { LoginError, LoginOutcome, LoginRequestInput, LoginScreen, LoginSubmission } from './screen';
+import type { LoginOutcome, LoginPreparation, LoginRequestInput, LoginSubmission } from './screen';
 import { authenticateEndUser } from './steps/authenticate-user';
 import { describeLoginScreen } from './steps/describe-login-screen';
 import { discardSessionForFreshLogin } from './steps/discard-session-for-fresh-login';
@@ -38,13 +38,16 @@ import type { ProviderDependencies } from '../handler';
 export async function prepareLogin(
   deps: ProviderDependencies,
   input: LoginRequestInput,
-): Promise<LoginScreen | LoginError> {
+): Promise<LoginPreparation> {
   // [load-transaction] Cookie が指すトランザクションを読み込む
   const loaded = await loadTransaction(deps, input);
   if ('kind' in loaded) return loaded;
+  const { transactionId, transaction } = loaded;
 
   // [describe-login-screen] ログイン画面の表示内容を組み立てる — OIDC Core 1.0 §3.1.2.1 (login_hint)
-  return describeLoginScreen(deps, loaded.transactionId, loaded.transaction);
+  const screen = await describeLoginScreen(deps, transactionId, transaction);
+
+  return screen;
 }
 
 /**
@@ -83,6 +86,7 @@ export async function submitLogin(deps: ProviderDependencies, input: LoginSubmis
     // [record-login-failure] 失敗した試行を数える（ロックアウト）
     // 試行回数を使い切ったときはトランザクションを削除して `locked_out` を返し、残っているときは残りの回数を添えてフォームを再表示する。
     const failure = await recordLoginFailure(deps, transactionId, transaction);
+
     if (!failure.canRetry) {
       return { kind: 'locked_out' };
     }
@@ -100,5 +104,7 @@ export async function submitLogin(deps: ProviderDependencies, input: LoginSubmis
   const { sessionId, authTime } = await establishBrowserSession(deps, user.sub);
 
   // [hand-off-to-consent] 認証したサブジェクトを同意のために保存する
-  return handOffToConsent(deps, transactionId, user.sub, sessionId, authTime);
+  const outcome = await handOffToConsent(deps, transactionId, user.sub, sessionId, authTime);
+
+  return outcome;
 }

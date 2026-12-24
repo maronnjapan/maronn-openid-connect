@@ -1,3 +1,4 @@
+import { toResponse } from '../../../../endpoints/handler.js';
 import { consentScreenUrl } from '../../../../endpoints/login/page.js';
 import type { ProviderResponse } from '../../../../http.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
@@ -26,5 +27,6 @@ async function signInWithGoogle({ request, deps, views }: ScreenInput): Promise<
     });
   }
   if (outcome.kind === 'error') return renderErrorPage(views, outcome);
+  if (outcome.kind === 'response') return toResponse(outcome.response);
   return redirectWithCookies(consentScreenUrl(deps.config, outcome.transactionId), outcome.cookies);
 }

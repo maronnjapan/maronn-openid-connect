@@ -1,8 +1,11 @@
 import type { LoginError } from '../../../../endpoints/login/screen';
+import type { StepAnswer } from '../../../../endpoints/response';
 
 /** What the Google login callback decided; the routing layer turns it into HTTP. */
 export type GoogleLoginOutcome =
   | LoginError
+  /** The response a function of steps.config.ts answered with. */
+  | StepAnswer
   /** config.googleLogin is not set: the callback does not exist (404). */
   | { kind: 'not_configured' }
   /** Signed in: the OP session cookie(s) to set, then continue to the consent step. */

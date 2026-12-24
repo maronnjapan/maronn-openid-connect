@@ -16,7 +16,7 @@ focus: [ values, positions, types ]
 次の点は、相談せずに決めました。確かめてください。
 
 - 関数に渡す値の一覧と、その名前でよいか（下の「関数に渡す値を台帳に書く」の表）。名前は利用者のコードに残るので、リリースの後に変えると、利用者の関数が型検査に落ちます。
-- 最後に応答を返すステップの後と、画面のエンドポイント（`/login`、`/consent` など）には差し込めない形でよいか。
+- 最後に応答を返すステップの後には差し込めない形でよいか。`GET /device`（コードを入力する画面の表示）は、ステップが無いので、差し込む位置もありません。
 - 値の意味（`meaning`）が古くなっても自動では見つからず、人がレビューで確かめる形でよいか。
 - 意味の説明がコードと合っていない 3 つの値（下の「わかっている不具合」）を、どう書き直すか。
 
@@ -40,7 +40,7 @@ export interface StepValue {
   type: string;
   /** What it is, for the person who writes the function. Printed as the JSDoc of step-values.ts. */
   meaning: string;
-  /** The expression that gives it in pipeline.ts: a variable a step gives, or a field of one. */
+  /** The expression that gives it in the code: a variable a step gives, or what is read from one. It starts with the variable. */
   read: string;
 }
 ```
@@ -50,34 +50,51 @@ export interface StepValue {
 | `/authorize` | `clientId`、`redirectUri`、`scopes`、`loginHint`、`acrValues`、`hintedSubject` |
 | `/token` | `grantType`、`clientId`、`clientScopes`、`scopes`、`subject`、`authTime`、`issuesRefreshToken`、`acr`、`amr` |
 | `/userinfo` | `clientId`、`subject`、`scopes` |
+| `/login` | `clientId`、`redirectUri`、`scopes`、`loginHint`、`acrValues`、`remainingAttempts`、`subject`、`authTime` |
+| `/login/google` | `subject`、`clientId`、`redirectUri`、`scopes`、`loginHint`、`acrValues`、`authTime` |
+| `/consent` | `clientId`、`redirectUri`、`scopes`、`loginHint`、`acrValues`、`subject`、`authTime`、`grantedScopes` |
+| `/logout` | `outcome` |
+| `/device`、`/ciba` | `outcome`、`approved` |
+| `/session/check` | `isClientOrigin` |
 
 ほかのエンドポイントの位置では、関数は値を受け取りません。
 公開する名前を式と分けたので、`apps/` の中の変数の名前を変えても、利用者の関数は変わりません。
 型は `string` などの基本の形だけで書きます。内部の型の名前は、差し込む人には意味が分からないためです。
 
+`outcome` は、そのリクエストの結果の種類です。たとえば `/device` では、コードが違ったときに `invalid_user_code` になります。
+
 署名鍵、ストア、クライアントシークレット、トークンは台帳に入れません。
+画面では、パスワード、`csrf_token`、セッションの ID も入れません。
 OP の外で書かれた関数に渡すと、漏れたときに OP 全体の鍵やトークンを替えることになるためです。
 
-### 使える位置を、生成する pipeline.ts から求める
+### 使える位置を、生成するコードから求める
 
 値がどの位置から使えるかは、台帳に書きません。
 生成する `pipeline.ts` のブロックを上から読み、ブロックが作る変数を集め、台帳の式の先頭の変数ができたところから、その値を使えるようにします。
 
 ```ts title="packages/cli/src/steps/steps.ts（positionsOf() の抜粋）"
-  for (const block of parseOwnerBlocks(source)) {
-    for (const name of variablesGivenBy(lines, block)) given.add(name);
-    const adds = values.filter((value) => !available.includes(value) && given.has(value.read.split('.')[0] ?? ''));
-    available.push(...adds);
+  for (const block of blocks) {
     const step = steps.find((candidate) => candidate.id === block.id);
     // Nothing runs after a step that answers the request.
     if (step === undefined || step.kind === 'respond') continue;
-    positions.push({ id: block.id, label: step.label, adds, values: [...available], block });
-  }
+    const line = lineAfterStep(lines, block, block.last);
+    if (line === undefined) continue;
+    // A step that is not over here (this one is nested in it) has given nothing yet.
+    const over = blocks.filter(
+      (other) => other === block || (other.start === block.start && other.last < block.startLine && block.indent.startsWith(other.indent)),
+    );
+    const given = new Set(over.flatMap((other) => variablesGivenBy(lines, other)));
+    const available = values.filter((value) => given.has(value.read.split('.')[0] ?? ''));
 ```
 
 `variablesGivenBy()` は、ブロックと同じ字下げにある宣言と、手前の `let` への代入から、変数の名前を取り出します。
 機能を外したときに CLI が残す `const <名前> = undefined;` は、値ができた場所と数えません。
 数えると、値の無い位置で使えることになるためです。
+
+ログイン画面と同意画面では、1 つの `pipeline.ts` に、画面を表示する関数（GET）とフォームを受ける関数（POST）があります。
+使える値は関数ごとに求め、GET で作った変数を POST の位置では使えないようにしました。
+`load-transaction` のように両方が呼ぶステップは、`steps.config.ts` では 1 つの位置にし、両方で使える値だけを渡します。
+ほかのステップの中にあるステップ（ログインの失敗を数える `record-login-failure` など）では、外側のステップがまだ終わっていないので、外側のステップの値は使えません。
 
 この形にしたので、使える位置は、機能の有無と `--flow` での並べ替えに自動で合います。
 たとえば `issuesRefreshToken` は、`refresh-token` を外した生成には出てきません。
@@ -114,7 +131,7 @@ export interface TokenAfterAuthenticateClient extends TokenAfterParseRequest {
 
 ### 台帳とコードがずれていないことを確かめる
 
-- `packages/cli/src/__tests__/steps.test.ts` の `describe('the values of each position')` で、すべての機能を有効にした Hono と Next.js の生成物について、台帳のすべての値に、作るステップが見つかることを確かめています。
+- `packages/cli/src/__tests__/steps.test.ts` の `describe('the values of each position')` で、すべての機能を有効にした Hono と Next.js の生成物について、台帳のすべての値に、作るステップが見つかることを確かめています。画面のエンドポイントについては、応答を返すステップを除くすべてのステップの後が、差し込める位置になることも確かめています。
 - `packages/cli/scripts/test-matrix.mjs` で、すべての位置に、使える値をすべて読む関数を書いた生成物を型検査しています。台帳の `type` が、`read` の式の型と合わなくなると落ちます。`clientScopes` の型を `string` に変えると落ちることを、手元で確かめました。
 
 `meaning` がコードと合っているかは、どちらの検査でも分かりません。
@@ -143,3 +160,4 @@ export interface TokenAfterAuthenticateClient extends TokenAfterParseRequest {
 
 - この方針を、実装の前に計画として書き、同じ形で実装しました。
 - 2026-12-24 の会話で、`acr` の意味の説明を直すことになり、`acrResolver` を渡していないときの値を書きました。
+- 同じ日の会話で、画面のエンドポイントにも差し込めるようにすることになり、画面で使える値を台帳に足し、使える値を関数ごとに求めるようにしました。

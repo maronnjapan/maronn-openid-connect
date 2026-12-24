@@ -128,9 +128,14 @@ function ownerWithin(segments: readonly string[]): Owner {
   return { kind: 'base' };
 }
 
-/** Whether a path under the extraction root holds the owner blocks of an endpoint: its pipeline.ts. */
+/** Whether a path under the extraction root can hold the owner blocks of an endpoint: its pipeline.ts, or the page of a screen without one. */
 function holdsBlocks(rootPath: string): boolean {
-  return /(^|\/)pipeline\.ts$/.test(rootPath);
+  return /(^|\/)pipeline\.ts$/.test(rootPath) || isPage(rootPath);
+}
+
+/** Whether a path under the extraction root is the page of a screen: page.ts(x), or, in the Next.js layout, pages.ts(x). */
+function isPage(rootPath: string): boolean {
+  return /(^|\/)endpoints\/[^/]+\/pages?\.tsx?$/.test(rootPath);
 }
 
 /** Where the files the generator renders or moves sit in a layout. */
@@ -217,11 +222,14 @@ export function generateProvider(options: ExtractOptions): GeneratedProvider {
   const stepsConfig = options.stepsConfig === undefined ? EMPTY_STEPS_CONFIG : readStepsConfig(options.stepsConfig);
   const stepValues = options.stepValues ?? STEP_VALUES;
   const stepEndpoints = new Map<string, StepEndpoint>();
-  const withCalls = (source: string, endpoint: EndpointMeta): string => {
-    const { id, path, order } = endpoint;
+  const withCalls = (source: string, endpoint: EndpointMeta, rootPath: string): string => {
+    const { id, path, order, layer } = endpoint;
     const positions = positionsOf(source, catalog.steps.filter((step) => step.endpoint === id), stepValues[id] ?? []);
+    // The page beside a pipeline has no block.
+    if (positions.length === 0) return source;
     stepEndpoints.set(id, { id, path, order, positions });
-    return insertCalls(source, { id, path, positions }, (step) => (stepsConfig.paths[path]?.[step] ?? 0) > 0);
+    const returns = isPage(rootPath) ? 'page' : layer === 'browser' ? 'outcome' : 'response';
+    return insertCalls(source, { path, positions }, returns, (step) => (stepsConfig.paths[path]?.[step] ?? 0) > 0);
   };
 
   for (const [sourcePath, outputPath] of placement) {
@@ -277,7 +285,7 @@ export function generateProvider(options: ExtractOptions): GeneratedProvider {
   const generated = dropUnreachableSteps(files, options.steps ?? {}, catalog).map((file) => finishCalls(file, stepLayout));
   const providerPaths = new Set([...catalog.endpoints.map((endpoint) => endpoint.path), ...pathsOf(generated, stepLayout)]);
   const stepChanges = options.stepsConfig === undefined ? { missing: [], gone: [] } : checkStepsConfig(stepsConfig, endpoints, providerPaths);
-  // A source without a rearrangeable endpoint (the tiny apps of the tests) has nowhere to place a function.
+  // A source without a step (the tiny apps of the tests) has nowhere to place a function.
   if (endpoints.length === 0) return { files: generated.sort((a, b) => a.path.localeCompare(b.path)), stepEndpoints: endpoints, stepChanges };
   const all: GeneratedFile[] = [
     ...addRoutes(generated, stepsConfig.routes, stepLayout),
@@ -427,7 +435,7 @@ export function transformPipeline(
   enabled: ReadonlySet<string>,
   catalog: SourceCatalog,
   keep?: readonly string[],
-  withCalls?: (source: string, endpoint: EndpointMeta) => string,
+  withCalls?: (source: string, endpoint: EndpointMeta, rootPath: string) => string,
 ): string {
   const endpoint = endpointOfPipeline(rootPath, catalog);
   const produces = new Map<string, readonly string[]>(
@@ -438,7 +446,7 @@ export function transformPipeline(
   let result = removeBlocks(source, isRemoved, produces, new Set(endpoint?.initial ?? []));
   if (keep !== undefined) result = reorderOwnerBlocks(result, keep);
   // Before the bindings nothing reads are dropped: a function of steps.config.ts may be the only reader of one.
-  if (withCalls !== undefined && endpoint?.rearrangeable === true) result = withCalls(result, endpoint);
+  if (withCalls !== undefined && endpoint !== undefined) result = withCalls(result, endpoint, rootPath);
   if (result === source) return source;
   return dropUnusedImports(dropUnusedParameters(dropUnusedBindings(result)));
 }

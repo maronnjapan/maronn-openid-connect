@@ -58,5 +58,7 @@ export async function completeGoogleLogin(
   const { sessionId, authTime } = await establishBrowserSession(deps, subject);
 
   // [hand-off-to-consent] 認証したサブジェクトを同意のために保存する
-  return handOffToConsent(deps, transactionId, subject, sessionId, authTime);
+  const outcome = await handOffToConsent(deps, transactionId, subject, sessionId, authTime);
+
+  return outcome;
 }

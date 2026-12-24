@@ -269,10 +269,12 @@ src/app/
 ├── .well-known/jwks.json/route.ts
 ├── login/page.tsx                  # ログイン画面（React Server Component）
 ├── login/submit/route.ts           # ログインのフォームの送信先
+├── login/answer/route.ts           # steps.config.ts の関数が、ログイン画面の代わりに返した応答を送る
 ├── login/not-found.tsx             # トランザクションが無いとき（notFound()）の画面。HTTP 404
 ├── login/error.tsx                 # 想定外の例外のときの画面（error boundary）
 ├── consent/page.tsx                # 同意画面
 ├── consent/decision/route.ts       # 同意の判断の送信先（認可コードを発行し、認可レスポンスを返す）
+├── consent/answer/route.ts         # steps.config.ts の関数が、同意画面の代わりに返した応答を送る
 ├── consent/not-found.tsx / consent/error.tsx  # 同意画面の not-found / error（ログイン画面と同じ役割）
 ├── oidc-error/page.tsx             # クライアントへ返してはいけないエラーの表示先
 ├── (introspection)/introspect/route.ts  # POST /introspect（introspection 有効時）
@@ -394,12 +396,17 @@ applyOidc(app, {
 
 ```ts
 import { defineSteps } from './step-values.js';
-import { denyBlocked } from '../policy.js';
+import { findTenant, denyClosed, denySuspended } from '../policy.js';
 
 export default defineSteps({
   '/token': {
     'parse-request': [],
-    'authenticate-client': [({ clientId }) => denyBlocked({ client: clientId })],
+    'authenticate-client': [({ clientId }) => findTenant(clientId)],
+    'require-sender-constraint': [{ run: ({ results }) => denyClosed(results.tenant), canRespond: true }],
+    // ...
+  },
+  '/login': {
+    'authenticate-user': [{ run: ({ subject }) => denySuspended(subject), canRespond: true }],
     // ...
   },
   routes: [{ path: '/acme/status', methods: ['GET'], run: () => ({ status: 200, body: { ok: true } }) }],
@@ -408,12 +415,17 @@ export default defineSteps({
 
 1. `generate` を実行します。
 2. `steps.config.ts` に関数を書きます。
-3. 前と同じオプションに `--update` を付けて、`generate` をもう一度実行します。呼び出しが `pipeline.ts` に入ります。空だった配列に関数を書いただけでは、その関数は動きません。
+3. 前と同じオプションに `--update` を付けて、`generate` をもう一度実行します。呼び出しが、`pipeline.ts` と画面のファイルに入ります。空だった配列に関数を書いただけでは、その関数は動きません。
 
 - **受け取る値**：関数の引数の型は、書いた位置で決まります。その位置で使える値だけが、エディターの補完に出ます。値の意味は `step-values.ts` に書いてあります。
-- **返す値**：`undefined` を返すと次へ進みます。`{ status, body }` などの応答を返すと、成功の応答でも、リクエストの処理はそこで終わります。関数が例外を投げると、そのエンドポイントのエラーの応答になります。ただし、ディスカバリー、認可サーバーのメタデータ、足したルートでは、例外がフレームワークに届き、フレームワークが 500 を返します。このとき Fastify と、`NODE_ENV` が `production` でない Express では、例外のメッセージも応答に入ります。
+- **後の関数に渡す値**：関数が `{ tenant: 'acme' }` のようなオブジェクトを返すと、同じリクエストで後に動く関数が `results.tenant` として受け取ります。何も返さなくても構いません。渡る先は `steps.config.ts` の関数だけで、スコープやユーザーの ID など、OP のステップが使う値は変わりません。`results` の項目の型は `unknown` です。型を付ける書き方は、`step-values.ts` の `StepResults` に書いてあります。
+- **応答を返す関数**：`{ run, canRespond: true }` の形で書いた関数だけが、応答を返せます。`{ status, body }` のように `status` を持つオブジェクトを返すと、成功の応答でも、リクエストの処理はそこで終わります。JSON は `body` に、HTML などの文字列は `text` に書き、`text` のときは `headers` に `Content-Type` も書きます。`status` が無ければ、後の関数に渡す値になります。`canRespond` の無い関数が `status` を持つオブジェクトを返すと、例外になります。断るつもりで返した応答が無視され、リクエストが先へ進むのを防ぐためです。
+- **例外**：関数が例外を投げると、そのエンドポイントのエラーの応答になります。ただし、画面のエンドポイント、ディスカバリー、認可サーバーのメタデータ、足したルートでは、例外がフレームワークに届き、フレームワークが 500 を返します。このとき Fastify と、`NODE_ENV` が `production` でない Express では、例外のメッセージも応答に入ります。
+- **画面**：`/login` と `/consent` の `load-transaction`、`/logout` の `process-end-session-request` は、画面の表示とフォームの送信の両方で動くので、差し込んだ関数も両方で動きます。`/logout`、`/device`、`/ciba`、`/session/check` では、1 つのステップが 1 つのリクエストの処理をすべて行います。関数が動くのはその処理が終わった後で、たとえば `/device` の `submit-decision` の後では、デバイスの承認はもう保存されています。
+- **Next.js の画面**：Next.js のページはステータスもヘッダーも決められないので、画面を表示するとき（`GET /login` と `GET /consent`）に関数が応答を返すと、`/login/answer` か `/consent/answer` へリダイレクトし、そこで同じ関数をもう一度動かして応答を送ります。応答を返すリクエストでは、関数が 2 回動きます。
 - **ルート**：`routes` に、パス、HTTP メソッド（`GET` と `POST`）、応答を返す関数を書きます。OP が使うパスは選べません。`/par` のようなエンドポイントのパスは、その機能を無効にしていても選べません。パスと HTTP メソッドは、生成したときの値で決まります。Next.js では、`routes` からルートを消したら、前の生成のファイルとして表示される `route.ts` も消してください。残すと、ビルドが失敗するか、消したはずのパスが 500 を返します。
-- **差し込めない位置**：最後に応答を返すステップの後と、画面のエンドポイント（`/login`、`/consent` など）には差し込めません。
+- **差し込めない位置**：最後に応答を返すステップの後には差し込めません。`GET /device`（コードを入力する画面の表示）には、ステップが無いので、差し込む位置もありません。
+- **それまでの処理**：応答を返しても、それより前のステップが保存したものは残ります。たとえば `/login` の `establish-session` の後で断っても、作ったセッションの記録は消えません。断る関数は、保存するステップより前に置いてください。
 - **動かない場合**：途中のステップが応答すると、そのステップの直後から先の関数は動きません。`/token` では、`client_credentials` などの grant のとき、`dispatch-client-credentials` などが応答します。`/authorize` では、`prompt=none` のとき `authenticate-silently` が、使えるセッションがあるとき `reuse-session` が応答します。ログイン済みのユーザーのリクエストも確かめる関数は、`authenticate-silently` より前に置いてください。
 - **信頼する範囲**：関数は OP と同じプロセスで動きます。クライアント認証より前の位置に置いた関数は、認証していないリクエストでも動きます。
 - **パッケージ**：関数が使うパッケージは、利用者がインストールします。CLI はインストールせず、`steps.config.ts` が import するファイルも読み込みません。
@@ -423,8 +435,8 @@ CLI の更新や機能の切り替えでステップが増減したときは、�
 次の場合は、何も書き込まずにエラーで止まります。
 
 - 無くなったステップに関数が残っている
-- 関数を呼ぶ `pipeline.ts` が書き換えられていて、`--update` では呼び出しを足せない
-- ステップの一覧、配列、ルートを、`export default defineSteps({ ... })` に直接書いていない。import したもの（`[...list]`、`{ ...tokenSteps }` など）は、CLI が import 先を読まないので、中身が分かりません。条件で選ぶもの（`条件 ? [denyBlocked] : []` など）は、生成のときに条件が成り立たないと呼び出しが入らず、OP を動かすときに成り立っても呼ばれません。配列には関数を条件なしで並べ、条件は関数の中で調べてください
+- 関数を呼ぶファイル（`pipeline.ts` や画面のファイル）が書き換えられていて、`--update` では呼び出しを足せない
+- ステップの一覧、配列、ルートを、`export default defineSteps({ ... })` に直接書いていない。import したもの（`[...list]`、`{ ...tokenSteps }` など）は、CLI が import 先を読まないので、中身が分かりません。条件で選ぶもの（`条件 ? [denyClosed] : []` など）は、生成のときに条件が成り立たないと呼び出しが入らず、OP を動かすときに成り立っても呼ばれません。配列には関数を条件なしで並べ、条件は関数の中で調べてください
 
 書き換えた `steps.config.ts` を読むには Node.js 22.13 以上が必要です。
 

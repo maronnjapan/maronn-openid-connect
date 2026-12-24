@@ -14,6 +14,7 @@ import { renderErrorPage } from '../../pages/errors.js';
 import { redirectWithCookies } from '../../pages/respond.js';
 import type { ScreenInput, ScreenRoute } from '../../pages/screen.js';
 import { renderView, type LoginPageParams, type ViewResult, type Views } from '../../views.js';
+import { toResponse } from '../handler.js';
 import type { LoginMethodDisplay } from './login-method.js';
 import { prepareLogin, submitLogin } from './pipeline.js';
 import { loginRequestOf, loginSubmissionOf } from './request.js';
@@ -87,6 +88,7 @@ export function consentScreenUrl(config: ProviderConfig, transactionId: string):
 async function showLogin({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
   const screen = await prepareLogin(deps, loginRequestOf(request));
   if (screen.kind === 'error') return renderErrorPage(views, screen);
+  if (screen.kind === 'response') return toResponse(screen.response);
   return renderLoginPage(views, loginPageParams(views, screen));
 }
 
@@ -95,6 +97,7 @@ async function signIn({ request, deps, views }: ScreenInput): Promise<ProviderRe
   const outcome = await submitLogin(deps, await loginSubmissionOf(request));
 
   if (outcome.kind === 'error') return renderErrorPage(views, outcome);
+  if (outcome.kind === 'response') return toResponse(outcome.response);
   if (outcome.kind === 'locked_out') {
     return renderErrorPage(views, {
       error: 'Too many login attempts',

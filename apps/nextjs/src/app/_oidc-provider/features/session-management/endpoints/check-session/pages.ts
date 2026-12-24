@@ -31,10 +31,13 @@ export const checkSessionOriginRoute = { path: '/session/check/origin', handlers
  *
  * @spec OpenID Connect Session Management 1.0 §3.2
  */
-function handleCheckSessionPage(): ProviderResponse {
+async function handleCheckSessionPage(): Promise<ProviderResponse> {
+  // [render-check-session-page] check_session_iframe のページを返す — OpenID Connect Session Management 1.0 §3.2
+  const page = renderCheckSessionPage();
+
   return toResponse({
     status: 200,
-    text: renderCheckSessionPage(),
+    text: page,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
   });
 }
@@ -47,6 +50,8 @@ function handleCheckSessionPage(): ProviderResponse {
  * @spec OpenID Connect Session Management 1.0 §3.2
  */
 async function handleOriginCheck({ request, deps }: EndpointInput): Promise<ProviderResponse> {
+  // [check-message-origin] メッセージの送り主がクライアントのオリジンかを確かめる — OpenID Connect Session Management 1.0 §3.2
   const expected = await checkMessageOrigin(deps, originCheckInputOf(request));
+
   return toResponse({ status: expected ? 204 : 403, headers: { 'Cache-Control': 'no-store' } });
 }

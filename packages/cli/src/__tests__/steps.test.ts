@@ -7,6 +7,7 @@ import { extractProvider, generateProvider } from '../generate.js';
 import { run } from '../index.js';
 import { DEFAULT_FEATURES, FEATURE_CONFIG_KEYS, type OidcFeatureConfig } from '../registry.js';
 import { readStepsConfig } from '../steps/config.js';
+import { positionsOf, type StepPosition } from '../steps/steps.js';
 import { STEP_VALUES } from '../steps/values.js';
 
 const everything = Object.fromEntries(FEATURE_CONFIG_KEYS.map((key) => [key, true])) as unknown as OidcFeatureConfig;
@@ -15,8 +16,15 @@ const everything = Object.fromEntries(FEATURE_CONFIG_KEYS.map((key) => [key, tru
 function addedBy(path: string, options: Partial<Parameters<typeof generateProvider>[0]> = {}): string[] {
   const { stepEndpoints } = generateProvider({ framework: 'hono', features: { ...DEFAULT_FEATURES }, ...options });
   const positions = stepEndpoints.find((endpoint) => endpoint.path === path)?.positions ?? [];
-  return positions.filter(({ adds }) => adds.length > 0).map(({ id, adds }) => `${id} +${adds.map(({ name }) => name).join(',')}`);
+  const seen = new Set<string>();
+  return positions.flatMap(({ id, values }) => {
+    const names = values.map(({ name }) => name).filter((name) => !seen.has(name));
+    names.forEach((name) => seen.add(name));
+    return names.length === 0 ? [] : [`${id} +${names.join(',')}`];
+  });
 }
+
+const namesOf = (position: StepPosition | undefined) => position?.values.map(({ name }) => name);
 
 function contentOf(files: ReturnType<typeof extractProvider>, path: string): string {
   return files.find((file) => file.path === path)?.content ?? '';
@@ -55,7 +63,7 @@ describe('the values of each position', () => {
   it.each(['hono', 'nextjs'])('should find the step of every value of the ledger in %s', (framework) => {
     const { stepEndpoints } = generateProvider({ framework, features: everything });
     const found = Object.fromEntries(
-      stepEndpoints.map(({ id, positions }) => [id, positions.flatMap(({ adds }) => adds.map(({ name }) => name)).sort()]).filter(([, names]) => names?.length !== 0),
+      stepEndpoints.map(({ id, positions }) => [id, [...new Set(positions.flatMap((position) => namesOf(position) ?? []))].sort()]).filter(([, names]) => names?.length !== 0),
     );
 
     expect(found).toEqual(Object.fromEntries(Object.entries(STEP_VALUES).map(([id, values]) => [id, values.map(({ name }) => name).sort()])));
@@ -65,6 +73,51 @@ describe('the values of each position', () => {
     const token = generateProvider({ framework: 'hono', features: { ...DEFAULT_FEATURES } }).stepEndpoints.find(({ id }) => id === 'token');
 
     expect(token?.positions.at(-1)?.id).toBe('build-token-response');
+  });
+
+  it.each(['hono', 'nextjs'])('should have a position after every step of every screen in %s, but those that answer', (framework) => {
+    const { stepEndpoints } = generateProvider({ framework, features: everything });
+    const flow = buildOpFlow({ features: everything, framework });
+    const without = flow.endpoints
+      .filter(({ layer }) => layer === 'browser')
+      .map(({ id, steps }) => [id, steps.map((step) => step.id).filter((step) => !stepEndpoints.find((endpoint) => endpoint.id === id)?.positions.some((position) => position.id === step))]);
+
+    expect(Object.fromEntries(without)).toEqual({
+      // Two answer in another block or in the catch, and the last one shows the login screen.
+      authorize: ['issue-authorization-code', 'continue-to-login', 'respond-error'],
+      login: [],
+      'login-google': [],
+      consent: ['deny-authorization', 'build-authorization-response'],
+      device: [],
+      ciba: [],
+      logout: [],
+      'check-session': [],
+    });
+  });
+
+  it('should give a step the GET and the POST of a screen run the values both have', () => {
+    const login = generateProvider({ framework: 'hono', features: { ...DEFAULT_FEATURES } }).stepEndpoints.find(({ id }) => id === 'login');
+    const at = (id: string) => login?.positions.find((position) => position.id === id);
+
+    expect([at('load-transaction')?.places.length, namesOf(at('load-transaction')), namesOf(at('reject-cross-origin-post'))]).toEqual([2, ['clientId', 'redirectUri', 'scopes', 'loginHint', 'acrValues'], []]);
+  });
+
+  it('should not give a nested step the values of the step it is in', () => {
+    const login = generateProvider({ framework: 'hono', features: { ...DEFAULT_FEATURES } }).stepEndpoints.find(({ id }) => id === 'login');
+    const at = (id: string) => namesOf(login?.positions.find((position) => position.id === id)) ?? [];
+
+    expect([at('record-login-failure').includes('subject'), at('record-login-failure').includes('remainingAttempts'), at('authenticate-user').includes('subject'), at('authenticate-user').includes('remainingAttempts')]).toEqual([false, true, true, false]);
+  });
+
+  it('should not offer a position after a step whose result is returned as it is', () => {
+    const step = { id: 'load', endpoint: 'demo', kind: 'resolve', label: 'Load' } as Parameters<typeof positionsOf>[1][number];
+    const source = (body: string) => `async function demo() {\n  // [load] Load\n${body}\n}\n`;
+
+    expect([
+      positionsOf(source('  return load();'), [step], []).length,
+      positionsOf(source('  return load({\n    a: 1,\n\n    b: 2,\n  });'), [step], []).length,
+      positionsOf(source('  const loaded = load();\n\n  return loaded;'), [step], [])[0]?.places,
+    ]).toEqual([0, 0, [{ line: 2, indent: '  ' }]]);
   });
 });
 
@@ -81,12 +134,29 @@ describe('the calls in the pipeline', () => {
     expect(contentOf(files, 'endpoints/token/pipeline.ts')).toContain(
       [
         '    // [after-authenticate-client] (custom) steps.config.ts',
-        "    for (const run of steps['/token']?.['authenticate-client'] ?? []) {",
-        '      const response = await run({ grantType: params.grant_type, clientId: tokenClient.clientId, clientScopes: tokenClient.scope });',
-        '      if (response) return response;',
-        '    }',
+        "    const afterAuthenticateClient = await runSteps(steps['/token']?.['authenticate-client'], { grantType: params.grant_type, clientId: tokenClient.clientId, clientScopes: tokenClient.scope }, results);",
+        '    if (afterAuthenticateClient) return afterAuthenticateClient;',
       ].join('\n'),
     );
+  });
+
+  it.each([
+    ['hono', '/login', 'load-transaction', 'endpoints/login/pipeline.ts', "return { kind: 'response', response: afterLoadTransaction };", 2],
+    ['hono', '/login', 'record-login-failure', 'endpoints/login/pipeline.ts', "    if (afterRecordLoginFailure) return { kind: 'response', response: afterRecordLoginFailure };\n\n    if (!failure.canRetry) {", 1],
+    ['hono', '/logout', 'process-end-session-request', 'features/rp-initiated-logout/endpoints/logout/page.tsx', 'return toResponse(afterProcessEndSessionRequest);\n\n  return respond(views, outcome);', 2],
+    ['nextjs', '/session/check', 'check-message-origin', '_oidc-provider/features/session-management/endpoints/check-session/pages.ts', 'return toResponse(afterCheckMessageOrigin);', 1],
+  ])('should call the functions of a screen before it is shown (%s %s %s)', (framework, path, id, file, code, times) => {
+    const stepsConfig = `import { defineSteps } from './step-values.js';\nexport default defineSteps({ '${path}': { '${id}': [() => undefined] } });\n`;
+    const content = contentOf(extractProvider({ framework, features: everything, stepsConfig }), file);
+
+    expect([content.split(code).length - 1, content.split('const results: StepResults = {};').length - 1]).toEqual([times, times]);
+  });
+
+  it('should keep the first comment of a page first, which names its JSX', () => {
+    const stepsConfig = "import { defineSteps } from './step-values.js';\nexport default defineSteps({ '/device': { 'submit-login': [() => undefined] } });\n";
+    const content = contentOf(extractProvider({ framework: 'hono', features: everything, stepsConfig }), 'features/device-authorization-grant/endpoints/device/page.tsx');
+
+    expect([content.startsWith('/** @jsxImportSource hono/jsx */'), content.includes("import { toResponse } from '../../../../endpoints/handler.js';")]).toEqual([true, true]);
   });
 
   it('should not keep a variable alive because a value has its name', () => {
@@ -117,6 +187,7 @@ describe('readStepsConfig', () => {
     ['a URL in a regular expression', "'parse-request': [({ url }) => (/^https:\\/\\//.test(url) ? undefined : { status: 403 })],\n'resolve-subject': []", { 'parse-request': 1, 'resolve-subject': 0 }],
     ['brackets and quotes in a regular expression', "'parse-request': [({ url }) => (/[\\]`'\"}/]/.test(url) ? undefined : { status: 403 })],\n'resolve-subject': []", { 'parse-request': 1, 'resolve-subject': 0 }],
     ['a step id and methods as other options', "'parse-request': [limit({ methods: ['POST'], 'authenticate-client': 'ok', blocked: [] })]", { 'parse-request': 1 }],
+    ['a function that can answer', "'parse-request': [{ run: () => ({ status: 403 }), canRespond: true }, { run: limit, canRespond: true }, limit]", { 'parse-request': 3 }],
     ['a long comment of slashes', `'parse-request': [\n${`${'/'.repeat(80)}\r\n`.repeat(40)}limit]`, { 'parse-request': 1 }],
   ])('should read %s', (_name, token, steps) => {
     expect(readStepsConfig(config(token, '', "import { limit, options } from './limit.js';"))).toEqual({ paths: { '/token': steps }, routes: [] });
@@ -179,6 +250,8 @@ describe('readStepsConfig', () => {
     ['the endpoints of an imported object', '', '...list', 'without a spread or an imported list'],
     ['an imported list', "'parse-request': list", '', 'without a spread or an imported list'],
     ['something that is not a function', "'parse-request': ['deny']", '', '"parse-request" of /token must list functions'],
+    ['a function that can answer without its function', "'parse-request': [{ canRespond: true }]", '', '"parse-request" of /token must list functions'],
+    ['a misspelled canRespond', "'parse-request': [{ run: list, canRespnd: true }]", '', 'or { run, canRespond: true } for a function that can answer'],
     ['a path that leaves the output', '', "routes: [{ path: '/a/../../x', methods: ['GET'], run: list }]", "is not a path such as '/acme/status'"],
     ['a path of a private folder of Next.js', '', "routes: [{ path: '/_x', methods: ['GET'], run: list }]", "is not a path such as '/acme/status'"],
     ['a method the provider does not take', '', "routes: [{ path: '/x', methods: ['DELETE'], run: list }]", "must list 'GET', 'POST' or both"],
@@ -317,6 +390,17 @@ describe('generate --update with steps.config.ts', () => {
     const output = generate('--update');
 
     expect([output.includes("endpoints/token/pipeline.ts: steps['/token']?.['authenticate-client']"), existsSync(join(dir, 'custom-routes.ts')), process.exitCode]).toEqual([true, false, 1]);
+  });
+
+  it('should write nothing when a changed pipeline calls a function in one of the two places only', () => {
+    writeFileSync(join(dir, 'steps.config.ts'), read('steps.config.ts').replace("'load-transaction': []", "'load-transaction': [() => undefined]"));
+    generate('--update');
+    const pipeline = read('endpoints/login/pipeline.ts');
+    const call = pipeline.split('\n').find((line) => line.includes('await runSteps(')) ?? '';
+    writeFileSync(join(dir, 'endpoints/login/pipeline.ts'), pipeline.replace(`${call}\n`, '  const afterLoadTransaction = undefined;\n'));
+    const output = generate('--update');
+
+    expect([output.includes("endpoints/login/pipeline.ts: steps['/login']?.['load-transaction']"), process.exitCode]).toEqual([true, 1]);
   });
 
   it('should write nothing when a changed features/enabled.ts lacks a route, though it has one whose path goes on', () => {

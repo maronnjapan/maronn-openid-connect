@@ -78,6 +78,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A function, or { run, canRespond }. What the file imports counts as a function (placeholder()). */
+function isEntry(entry: unknown): boolean {
+  if (typeof entry === 'function') return true;
+  return isRecord(entry) && typeof entry.run === 'function' && Object.keys(entry).every((key) => key === 'run' || key === 'canRespond');
+}
+
 /** What the text of a steps.config.ts holds. */
 export function readStepsConfig(text: string): StepsConfig {
   let code: string;
@@ -99,7 +105,7 @@ export function readStepsConfig(text: string): StepsConfig {
     paths[path] = {};
     for (const [id, functions] of Object.entries(steps)) {
       if (!Array.isArray(functions)) fail(WRITE_DIRECTLY);
-      if (functions.some((entry) => typeof entry !== 'function')) fail(`"${id}" of ${path} must list functions`);
+      if (!functions.every(isEntry)) fail(`"${id}" of ${path} must list functions, or { run, canRespond: true } for a function that can answer`);
       if (functions.length === 0 && written[path]?.[id] !== true) {
         fail(`"${id}" of ${path} is empty while the code is generated, so its functions would never be called. List them without a condition, and test the condition inside the function`);
       }

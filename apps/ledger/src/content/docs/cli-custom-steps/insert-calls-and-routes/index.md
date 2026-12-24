@@ -1,6 +1,6 @@
 ---
 title: "関数の呼び出しとルートを、生成するコードに入れる"
-description: 関数が書いてある位置だけに、ステップの直後で関数を呼ぶコードを入れ、steps.config.ts のルートを生成した OP のルートとして登録する。
+description: 関数が書いてある位置だけに、ステップの直後で関数を呼ぶコードを入れる。返した値は後の関数に渡し、canRespond を付けた関数だけが応答を返せる。steps.config.ts のルートは、生成した OP のルートとして登録する。
 status: implemented
 focus: [ calls, rest ]
 ---
@@ -15,7 +15,11 @@ focus: [ calls, rest ]
 
 次の点は、相談せずに決めました。確かめてください。
 
-- 関数を呼ぶ `pipeline.ts` が書き換えられていて、`--update` では呼び出しを足せないとき、何も書き込まずに止まる形でよいか。
+- 応答を返す決まりを、「`canRespond: true` を付けた関数が、`status` を持つオブジェクトを返したとき」とする形でよいか。フラグの名前（`canRespond`）と、後の関数が値を受け取る引数の名前（`results`）も、相談せずに決めました。
+- `canRespond` を付けていない関数が `status` を持つオブジェクトを返したとき、例外にしてリクエストを止める形でよいか。
+- Next.js で、画面を表示するとき（`GET /login` と `GET /consent`）に関数が応答を返すと、その関数が 2 回動く形でよいか。
+- 画面でも、フォームの `csrf_token` を確かめる前の位置（`load-transaction` など）に差し込める形でよいか。クライアント認証より前の位置を許したこと（[ケース](../value-ledger-and-types/position-before-client-authentication/)）に合わせました。
+- 関数を呼ぶファイルが書き換えられていて、`--update` では呼び出しを足せないとき、何も書き込まずに止まる形でよいか。
 - 足すルートの HTTP メソッドを `GET` と `POST` だけにし、CORS のヘッダーを付けない形でよいか。
 - OP のパスと重なるルートを、起動はする Hono と Express でも断る形でよいか。
 - 下の「わかっている不具合」のうち、どれを直すか。
@@ -34,15 +38,13 @@ focus: [ calls, rest ]
 
 ```ts title="endpoints/token/pipeline.ts（生成されるコードの抜粋）"
     // [after-authenticate-client] (custom) steps.config.ts
-    for (const run of steps['/token']?.['authenticate-client'] ?? []) {
-      const response = await run({ grantType: params.grant_type, clientId: tokenClient.clientId, clientScopes: tokenClient.scope });
-      if (response) return response;
-    }
+    const afterAuthenticateClient = await runSteps(steps['/token']?.['authenticate-client'], { grantType: params.grant_type, clientId: tokenClient.clientId, clientScopes: tokenClient.scope }, results);
+    if (afterAuthenticateClient) return afterAuthenticateClient;
 ```
 
 関数は書いた順に動き、応答を返した関数で処理が終わります。
 関数が例外を投げると、`pipeline.ts` の `catch` が、そのエンドポイントのエラーの応答にします。
-ただし、ディスカバリーと認可サーバーのメタデータの `pipeline.ts` には `catch` が無く、足したルートにもありません。
+ただし、画面のエンドポイント、ディスカバリー、認可サーバーのメタデータ、足したルートには `catch` がありません。
 そこで投げた例外はフレームワークへ伝わり、フレームワークのエラーの応答（500）になります。
 Express（`NODE_ENV` が `production` でないとき）と Fastify では、例外のメッセージが応答に入ります。
 
@@ -52,9 +54,67 @@ Express（`NODE_ENV` が `production` でないとき）と Fastify では、例
 すべての認可リクエストを確かめる関数は、`authenticate-silently` より前の位置に置く必要があります。
 
 関数が書いてない位置には、呼び出しを入れません。
-差し込まない利用者の `pipeline.ts` を、これまでと同じに保つためです。
+差し込まない利用者のコードを、これまでと同じに保つためです。
 その代わり、空だった配列に関数を書いただけでは動かず、`--update` を実行する必要があります。
 関数がすでに書いてある配列に足すときは、呼び出しが配列を読むので、生成し直さなくても動きます。
+
+### 返した値を後の関数に渡し、フラグのある関数だけが応答を返す
+
+呼び出しの中で動く `runSteps()` は、`step-values.ts` に生成します。
+
+```ts title="_oidc-provider/step-values.ts（runSteps() の抜粋）"
+  for (const entry of functions ?? []) {
+    const { run, canRespond } = typeof entry === 'function' ? { run: entry, canRespond: false } : entry;
+    const returned = await run({ ...values, results });
+    if (returned === undefined || returned === null) continue;
+    if (typeof returned !== 'object') throw new Error('steps.config.ts: a function must return an object or nothing');
+    if (!isResponse(returned)) Object.assign(results, returned);
+    else if (canRespond) return returned;
+    else throw new Error('steps.config.ts: a function that returns a response needs canRespond: true');
+  }
+  return undefined;
+```
+
+`results` は、ステップを呼ぶ関数の先頭に `const results: StepResults = {};` として置きます。
+リクエストごとに新しく作られるので、ほかのリクエストの値は混ざりません。
+同じ名前の値を 2 つの関数が返すと、後の値になります。
+
+応答かどうかは、`status` があるかで見分けます。
+`canRespond` の無い関数が `status` を持つオブジェクトを返したときは、値として渡さずに例外にします。
+リクエストを断るつもりで `canRespond` を付け忘れると、断ったはずのリクエストが先へ進んでしまうためです。
+TypeScript で書いていれば、生成や起動の前に、型検査でも見つかります。
+
+`results` の項目の型は `unknown` です。
+関数ごとの戻り値から型を求めるには `defineSteps()` をジェネリックにする必要があり、ジェネリックにすると、存在しないステップの名前を書いても型検査に通ってしまいます。
+型を付けたい利用者は、`declare module './step-values.js'` で `StepResults` に項目を足します。
+
+関数が返した値を、OP のステップには渡しません。
+渡せるようにすると、OP が検証した後のスコープやユーザーの ID を、関数が書き換えられることになるためです。
+
+### 画面のエンドポイントに入れる
+
+呼び出しが応答を返す形は、ブロックを持つ関数が何を返すかで 3 つに分けます。
+
+| ブロックがある場所 | 応答の返し方 |
+| --- | --- |
+| `/token` などの `pipeline.ts` | `return afterAuthenticateClient;` |
+| `/authorize`、`/login`、`/login/google`、`/consent` の `pipeline.ts` | `return { kind: 'response', response: afterAuthenticateUser };` |
+| `/logout`、`/device`、`/ciba`、`/session/check` の画面のファイル | `return toResponse(afterSubmitDecision);` |
+
+2 つめは、画面のファイルが結果の種類（`kind`）を見て画面やリダイレクトにするので、応答も種類の 1 つとして渡します。
+応答は、[`/authorize` の応答](../apps-changes/authorize-response-of-a-function/) と同じように、そのままブラウザに返します。
+
+呼び出しは、ステップの最後の行の後に入れます。
+ステップの中に別のステップがあるとき（`authenticate-user` の中の `record-login-failure`）は、外側のステップが終わる行を探してから入れます。
+ブロックの最後が `return screen;` のように結果を返す文のときは、その文の前に入れます。
+
+関数が応答を返しても、それより前のステップが保存したものは残ります。
+たとえば `/login` の `establish-session` の後で断ると、セッションの記録は作られていますが、その Cookie はブラウザに届きません。
+
+Next.js のページ（`page.tsx`）は、ステータスもヘッダーも本文も決められません。
+画面を表示するとき（`GET /login` と `GET /consent`）に関数が応答を返すと、ページは `/login/answer` か `/consent/answer` へリダイレクトし、そのルートが同じステップと関数をもう一度動かして、応答を送ります。
+ページで得た応答をストアに一度保存して渡す形は、ほかのブラウザに渡さない仕組みと期限の管理が要るので採りませんでした。
+利用者のアプリの `proxy.ts` で応答を返す形もありますが、`proxy.ts` は CLI の出力先（`src/app`）の外にあるので採りませんでした。
 
 ### 未使用の変数を消す前に入れる
 
@@ -64,7 +124,7 @@ Express（`NODE_ENV` が `production` でないとき）と Fastify では、例
 ```diff lang="ts" title="packages/cli/src/generate.ts（transformPipeline() の抜粋）"
    if (keep !== undefined) result = reorderOwnerBlocks(result, keep);
 +  // Before the bindings nothing reads are dropped: a function of steps.config.ts may be the only reader of one.
-+  if (withCalls !== undefined && endpoint?.rearrangeable === true) result = withCalls(result, endpoint);
++  if (withCalls !== undefined && endpoint !== undefined) result = withCalls(result, endpoint, rootPath);
    if (result === source) return source;
    return dropUnusedImports(dropUnusedParameters(dropUnusedBindings(result)));
 ```
@@ -74,13 +134,14 @@ Express（`NODE_ENV` が `production` でないとき）と Fastify では、例
 呼び出しの引数は、いったん `'grantType': params.grant_type` のように、名前を引用符で囲んで書きます。
 `dropUnusedBindings()` は文字列の中を読まないので、囲まないと、`pipeline.ts` にある同じ名前の変数 `grantType` を読んでいるように見え、未使用の変数が残って型検査に落ちます。
 引用符は、変数を消した後に `finishCalls()` で外します。
-`steps.config.ts` の import も、`finishCalls()` で足します。
-元のアプリに `steps.config.ts` は無いので、import の先を確かめる処理（`mapSpecifiers()`）より前に足すと、エラーになるためです。
+`steps.config.ts` と `step-values.ts` の import も、`finishCalls()` で足します。
+元のアプリにこの 2 つは無いので、import の先を確かめる処理（`mapSpecifiers()`）より前に足すと、エラーになるためです。
 
 ### 呼び出しを足せないときは止まる
 
-`--update` を実行しても、利用者が書き換えた `pipeline.ts` は上書きされません。
-その `pipeline.ts` に要る呼び出しが無いときは、何も書き込まずに止まります。
+`--update` を実行しても、利用者が書き換えたファイルは上書きされません。
+そのファイルに要る呼び出しが無いときは、何も書き込まずに止まります。
+画面の表示とフォームの送信の両方で動く位置では、呼び出しが 1 つだけ残っているときも止まります。
 
 ```ts title="packages/cli/src/index.ts（抜粋）"
 function refuseUncalledSteps(outputDir: string, update: readonly PlannedUpdate[]): void {
@@ -146,8 +207,8 @@ OP のパスと重なるルートが通る不具合と、Next.js で消したル
 ### テスト
 
 - `packages/cli/src/__tests__/steps.test.ts` で、呼び出しが入る場所と引数、未使用の変数が残らないこと、断るルート、`--update` で止まることを確かめています。
-- `packages/cli/src/__tests__/steps-runtime.test.ts` で、関数とルートを書いた Hono の OP を生成し、リクエストを送って応答を確かめています。
-- Express、Fastify、Next.js には、リクエストを送る自動テストがありません。`test:matrix` で型検査し、4 つのフレームワークの OP を手元で起動して、`/token`、`/authorize`、ディスカバリー、足したルートの応答を確かめました。
+- `packages/cli/src/__tests__/steps-runtime.test.ts` で、関数とルートを書いた Hono の OP を生成し、リクエストを送って応答を確かめています。返した値が後の関数に渡ること、`canRespond` の無い関数が応答を返すと 500 になること、ログイン、同意、ログアウトの画面の代わりに応答が返ることも確かめています。
+- Express、Fastify、Next.js には、リクエストを送る自動テストがありません。`test:matrix` で型検査し、4 つのフレームワークの OP を手元で起動して、`/token`、`/authorize`、ディスカバリー、足したルートの応答を確かめました。画面については、Express、Fastify、Next.js の OP を起動し、認可リクエストからログイン、同意、認可コードまで進むことと、`/login`、`/consent`、`/device`、`/ciba` で関数の応答がそのまま届くことを確かめました。
 
 ## 検討事項
 
@@ -157,9 +218,11 @@ OP のパスと重なるルートが通る不具合と、Next.js で消したル
 
 ## 合意
 
-人の確認はまだです。
+- 2026-12-24：気になる点が返された。undefined を返せば次へ進み、値を返せばそこで応答になる決まりについて。返した値を後続で使いたいこともあるので厳しい。フラグを立て、フラグが有効なときに、一定の決まりを満たせばそこで返す形にしてほしい
 
 ## 経緯
 
 - この方針を、実装の前に計画として書き、同じ形で実装しました。
 - 2026-12-24 の会話で、レビューで見つかった不具合のうち 2 つを直しました。OP のパスと重なるルートは、「アプリが動かなくなるなら直す。動作に影響がないなら許容してよい」という答えでした。Fastify が起動に失敗することを確かめたので、断るようにしました。Hono と Express は起動しますが、足したルートの関数が動かないので、相談せずに、同じように断る形にしました。ルートの名前は、並び順ではなくパスから作るようにしました。
+- 同じ日の会話で、返した値を後続で使えるようにしてほしい、応答はフラグを付けたときだけ返してほしいという指摘を受け、`results` と `canRespond` を足しました。それまでは、値を返した関数がそのまま応答を返していました。
+- 画面のエンドポイントにも差し込めるようにすることになり、画面のファイルにも呼び出しを入れるようにしました。Next.js には、関数の応答を送るルートを 2 つ足しました。

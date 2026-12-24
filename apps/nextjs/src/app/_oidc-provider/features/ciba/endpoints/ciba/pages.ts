@@ -38,7 +38,10 @@ export const cibaApproveRoute = { path: '/ciba/approve', handlers: { POST: decid
  * どちらにするかは `prepareCibaDevice()` が決め、`respond()` がその結果を画面にする。
  */
 async function showCibaDevice({ request, deps }: EndpointInput): Promise<ProviderResponse> {
-  return respond(await prepareCibaDevice(deps, cibaDeviceRequestOf(request)));
+  // [prepare-device] 保留中のリクエストを並べるか、ログインを始める
+  const outcome = await prepareCibaDevice(deps, cibaDeviceRequestOf(request));
+
+  return respond(outcome);
 }
 
 /**
@@ -49,7 +52,10 @@ async function showCibaDevice({ request, deps }: EndpointInput): Promise<Provide
  * 検証に失敗すると 403 の OP のエラーページを、認証情報が誤っていれば残りの試行回数を添えたログインフォームを、上限に達すると 429 のエラーページを返す。
  */
 async function signInCiba({ request, deps }: EndpointInput): Promise<ProviderResponse> {
-  return respond(await submitCibaLogin(deps, await cibaLoginSubmissionOf(request)));
+  // [submit-login] このブラウザでエンドユーザーをログインさせる
+  const outcome = await submitCibaLogin(deps, await cibaLoginSubmissionOf(request));
+
+  return respond(outcome);
 }
 
 /**
@@ -62,5 +68,8 @@ async function signInCiba({ request, deps }: EndpointInput): Promise<ProviderRes
  * @spec CIBA Core 1.0 §7.1
  */
 async function decideCiba({ request, deps }: EndpointInput): Promise<ProviderResponse> {
-  return respond(await submitCibaDecision(deps, await cibaDecisionSubmissionOf(request)));
+  // [submit-decision] 保留中のリクエストを承認または拒否する — CIBA Core 1.0 §7.1 (authentication device)
+  const outcome = await submitCibaDecision(deps, await cibaDecisionSubmissionOf(request));
+
+  return respond(outcome);
 }

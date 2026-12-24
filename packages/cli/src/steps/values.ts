@@ -3,7 +3,7 @@
  * endpoint id. This is the one place to add, rename or remove one.
  *
  * Which steps a value is available after is not written here: it is read from
- * the pipeline.ts of the generation (steps.ts), so it follows the enabled
+ * the pipeline.ts, or the page of a screen without one, of the generation (steps.ts), so it follows the enabled
  * features and the order of a flow document. The type check of the generated
  * code (scripts/test-matrix.mjs) fails when `type` no longer fits what `read`
  * gives. Nothing checks `meaning`: review it when the code it describes changes.
@@ -18,9 +18,18 @@ export interface StepValue {
   type: string;
   /** What it is, for the person who writes the function. Printed as the JSDoc of step-values.ts. */
   meaning: string;
-  /** The expression that gives it in pipeline.ts: a variable a step gives, or a field of one. */
+  /** The expression that gives it in the code: a variable a step gives, or what is read from one. It starts with the variable. */
   read: string;
 }
+
+/** What a screen of the authorization flow knows of the request, from the transaction it loads. */
+const TRANSACTION_VALUES: readonly StepValue[] = [
+  { name: 'clientId', type: 'string', read: 'transaction.clientId', meaning: '認可を求めるクライアントの ID。' },
+  { name: 'redirectUri', type: 'string', read: 'transaction.redirectUri', meaning: '応答を返すリダイレクト URI。' },
+  { name: 'scopes', type: 'readonly string[]', read: "transaction.scope.split(' ').filter(Boolean)", meaning: 'クライアントが求めたスコープ。' },
+  { name: 'loginHint', type: 'string | undefined', read: 'transaction.loginHint', meaning: 'リクエストの `login_hint`。なければ undefined。' },
+  { name: 'acrValues', type: 'string | undefined', read: 'transaction.acrValues', meaning: 'リクエストの `acr_values`（空白区切り）。なければ undefined。' },
+];
 
 export const STEP_VALUES: Readonly<Record<string, readonly StepValue[]>> = {
   authorize: [
@@ -41,6 +50,52 @@ export const STEP_VALUES: Readonly<Record<string, readonly StepValue[]>> = {
     { name: 'issuesRefreshToken', type: 'boolean', read: 'refreshTokenDecision.issueRefreshToken', meaning: 'リフレッシュトークンを発行するなら true。' },
     { name: 'acr', type: 'string | undefined', read: 'acr', meaning: 'トークンに入れる `acr`。`acrResolver` を渡していない OP では、クライアントが求めた値がそのまま入るので、認証の強さを確かめるのには使えない。なければ undefined。' },
     { name: 'amr', type: 'readonly string[] | undefined', read: 'amr', meaning: 'ユーザーの認証の方法（`amr`）。記録がなければ undefined。' },
+  ],
+  login: [
+    ...TRANSACTION_VALUES,
+    { name: 'remainingAttempts', type: 'number', read: 'failure.remainingAttempts', meaning: '残りの試行回数。0 ならロックアウトした。' },
+    { name: 'subject', type: 'string', read: 'user.sub', meaning: '認証したユーザー。' },
+    { name: 'authTime', type: 'number', read: 'authTime', meaning: 'ユーザーが認証した時刻（Unix 時刻の秒）。' },
+  ],
+  'login-google': [
+    { name: 'subject', type: 'string', read: 'subject', meaning: 'Google のアカウントに対応する OP のユーザー。' },
+    ...TRANSACTION_VALUES,
+    { name: 'authTime', type: 'number', read: 'authTime', meaning: 'ユーザーが認証した時刻（Unix 時刻の秒）。' },
+  ],
+  consent: [
+    ...TRANSACTION_VALUES,
+    { name: 'subject', type: 'string', read: 'session.subject', meaning: 'ログインしているユーザー。' },
+    { name: 'authTime', type: 'number', read: 'session.authTime', meaning: 'ユーザーが認証した時刻（Unix 時刻の秒）。' },
+    { name: 'grantedScopes', type: 'readonly string[]', read: 'grantedScope', meaning: 'ユーザーが許可したスコープ。' },
+  ],
+  logout: [
+    {
+      name: 'outcome',
+      type: "'confirmation' | 'redirect' | 'completed' | 'invalid_confirmation'",
+      read: 'outcome.kind',
+      meaning: '処理の結果。`confirmation` は確認の画面を出す。`redirect` と `completed` はログアウトした。`invalid_confirmation` は確認の値が正しくない。',
+    },
+  ],
+  device: [
+    {
+      name: 'outcome',
+      type: "'login' | 'approval' | 'completed' | 'invalid_user_code' | 'invalid_credentials' | 'locked_out' | 'session_required' | 'error'",
+      read: 'outcome.kind',
+      meaning: '処理の結果。`login` はログインの画面、`approval` は承認の画面を出す。`completed` は承認か拒否を記録した。ほかは失敗。',
+    },
+    { name: 'approved', type: 'boolean | undefined', read: "outcome.kind === 'completed' ? outcome.approved : undefined", meaning: '承認なら true、拒否なら false。どちらも記録していなければ undefined。' },
+  ],
+  ciba: [
+    {
+      name: 'outcome',
+      type: "'login' | 'pending_requests' | 'completed' | 'invalid_credentials' | 'invalid_decision' | 'locked_out' | 'session_required' | 'error'",
+      read: 'outcome.kind',
+      meaning: '処理の結果。`login` はログインの画面、`pending_requests` は承認を待つリクエストの一覧を出す。`completed` は承認か拒否を記録した。ほかは失敗。',
+    },
+    { name: 'approved', type: 'boolean | undefined', read: "outcome.kind === 'completed' ? outcome.approved : undefined", meaning: '承認なら true、拒否なら false。どちらも記録していなければ undefined。' },
+  ],
+  'check-session': [
+    { name: 'isClientOrigin', type: 'boolean', read: 'expected', meaning: 'メッセージの送り主が、クライアントのリダイレクト URI のオリジンなら true。' },
   ],
   userinfo: [
     { name: 'clientId', type: 'string', read: 'tokenInfo.clientId', meaning: 'アクセストークンを受け取ったクライアントの ID。' },

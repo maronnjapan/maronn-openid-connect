@@ -181,15 +181,24 @@ function showDeviceVerification({ request, views }: ScreenInput): Promise<Provid
 
 /** 送られたユーザーコードを照合し、次の画面で応答する（`POST /device`）。 */
 async function submitUserCode({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  return respond(views, await submitDeviceUserCode(deps, await deviceUserCodeSubmissionOf(request)));
+  // [submit-user-code] user_code を照合し、このブラウザを結び付ける — RFC 8628 §3.3
+  const outcome = await submitDeviceUserCode(deps, await deviceUserCodeSubmissionOf(request));
+
+  return respond(views, outcome);
 }
 
 /** 送られたログインフォームで認証し、次の画面で応答する（`POST /device/login`）。 */
 async function signInDevice({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  return respond(views, await submitDeviceLogin(deps, await deviceLoginSubmissionOf(request)));
+  // [submit-login] このブラウザでエンドユーザーをログインさせる — RFC 8628 §3.3
+  const outcome = await submitDeviceLogin(deps, await deviceLoginSubmissionOf(request));
+
+  return respond(views, outcome);
 }
 
 /** 送られた承認か拒否を記録し、完了画面で応答する（`POST /device/approve`）。 */
 async function decideDevice({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  return respond(views, await submitDeviceDecision(deps, await deviceDecisionSubmissionOf(request)));
+  // [submit-decision] デバイスを承認または拒否する — RFC 8628 §3.3
+  const outcome = await submitDeviceDecision(deps, await deviceDecisionSubmissionOf(request));
+
+  return respond(views, outcome);
 }

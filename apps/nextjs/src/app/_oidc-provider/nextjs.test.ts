@@ -12,6 +12,9 @@ vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND');
   },
+  redirect: (url: string) => {
+    throw new Error(`NEXT_REDIRECT ${url}`);
+  },
 }));
 
 beforeEach(() => {
@@ -128,6 +131,12 @@ describe('pageComponent', () => {
     const Page = pageComponent({ path: '/login', render: async () => undefined });
 
     await expect(Page({ searchParams: Promise.resolve({}) })).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('should redirect to the URL the page gives in place of a screen', async () => {
+    const Page = pageComponent({ path: '/login', render: async () => ({ redirectTo: 'https://op.example.com/login/answer' }) });
+
+    await expect(Page({ searchParams: Promise.resolve({}) })).rejects.toThrow('NEXT_REDIRECT https://op.example.com/login/answer');
   });
 
   it('should render the error screen without rendering the page when the signing keys cannot be loaded', async () => {

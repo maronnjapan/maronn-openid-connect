@@ -1,5 +1,5 @@
 /** @jsxImportSource hono/jsx */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { formPost, requestTo } from '../../../test-support/context.js';
 import {
   CSRF_TOKEN,
@@ -12,6 +12,13 @@ import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { type ConsentPageParams, createViews, defaultViews } from '../../views.js';
 import { renderConsentPage } from './page.js';
+import { prepareConsent, submitConsent } from './pipeline.js';
+
+// The functions of steps.config.ts are wired in by the CLI, so no step of this app answers in place of the screen.
+vi.mock('./pipeline.js', async (importActual) => {
+  const actual = await importActual<typeof import('./pipeline.js')>();
+  return { ...actual, prepareConsent: vi.fn(actual.prepareConsent), submitConsent: vi.fn(actual.submitConsent) };
+});
 
 /** The provider app with a transaction this browser is in, alice signed in for it unless loggedIn is false. */
 async function setUp(loggedIn = true) {
@@ -93,6 +100,19 @@ describe('consentRoute', () => {
 
       expect((await app.request(requestTo('/consent?transaction_id=txn-1'))).status).toBe(400);
     });
+  });
+
+  it('should send the response of a function in place of the form, and of the answer to it', async () => {
+    const { app } = await setUp();
+    const answer = { kind: 'response', response: { status: 403, headers: { 'X-Policy': 'closed' }, body: { closed: true } } } as const;
+    vi.mocked(prepareConsent).mockResolvedValueOnce(answer);
+    vi.mocked(submitConsent).mockResolvedValueOnce(answer);
+
+    for (const request of [requestTo('/consent?transaction_id=txn-1'), consentPost('approve')]) {
+      const response = await app.request(request);
+
+      expect([response.status, response.headers.get('X-Policy'), await response.json()]).toEqual([403, 'closed', { closed: true }]);
+    }
   });
 
   describe('POST /consent', () => {

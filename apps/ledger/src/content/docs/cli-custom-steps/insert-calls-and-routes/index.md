@@ -17,6 +17,7 @@ focus: [ calls, rest ]
 
 - 関数を呼ぶ `pipeline.ts` が書き換えられていて、`--update` では呼び出しを足せないとき、何も書き込まずに止まる形でよいか。
 - 足すルートの HTTP メソッドを `GET` と `POST` だけにし、CORS のヘッダーを付けない形でよいか。
+- OP のパスと重なるルートを、起動はする Hono と Express でも断る形でよいか。
 - 下の「わかっている不具合」のうち、どれを直すか。
 
 ## いま見ているところ
@@ -103,7 +104,7 @@ async function answer(path: string, { request }: EndpointInput): Promise<Provide
   return toResponse(await route.run(request));
 }
 
-export const customRoute0 = {
+export const customRoute_acme_status = {
   path: '/acme/status',
   handlers: { GET: (input: EndpointInput) => answer('/acme/status', input) },
 } satisfies ProviderRoute;
@@ -113,10 +114,16 @@ Hono、Express、Fastify では、機能の一覧（`features/enabled.ts`）の�
 フレームワークのファイルは機能の一覧からルートを登録するので、変えずに済みます。
 Next.js では、そのパスに `route.ts` を生成します。
 
+ルートの名前（`customRoute_acme_status`）は、パスだけから作ります。
+並び順で名付けると、`steps.config.ts` からルートを消したときに番号が繰り上がり、Next.js で残った古い `route.ts` が、ほかのルートの関数を呼んでしまうためです。
+パスから作れば、ほかのルートが残っているときは、古い `route.ts` が import する名前が無くなり、`next build` がそのファイルを示して失敗します。
+ルートを一度にすべて消したときは、`custom-routes.ts` も前の生成のファイルとして残るので、ビルドは通り、消したパスは 500 を返します。
+どちらのときも、`generate` は、残ったファイルを前の生成のファイルとして最後に表示します。
+
 ルートのパスと HTTP メソッドは、生成のときに次を確かめ、合わなければ何も書き込まずに止まります。
 
 - パスが `/acme/status` のような絶対パスで、区切りごとの名前が英数字、`.`、`~`、`-` で始まる。Next.js では、パスがそのまま出力先のディレクトリになるので、`..` で出力先の外に出ることと、`_` で始まる非公開のディレクトリになることを防ぐ。
-- OP のエンドポイントのパスと重ならない。無効にした機能のパス（`/par` など）も選べない。Next.js では、生成する `route.ts` と `page.tsx` の場所も OP のパスとして数える。
+- OP のパスと重ならない。重なると、Fastify はサーバーの起動に失敗し、Hono と Express では OP のルートが応答して、利用者の関数が動かないためである。`/par` のようなエンドポイントのパスは、その機能を無効にしていても選べない。Next.js では、生成する `route.ts` と `page.tsx` の場所も OP のパスとして数える。
 - 同じパスを 2 回書いていない。
 - HTTP メソッドが `GET` か `POST`。生成した OP のルートの型（`ProviderRoute`）が、この 2 つだけを受け取るためである。
 
@@ -128,11 +135,10 @@ Next.js では、そのパスに `route.ts` を生成します。
 ### わかっている不具合
 
 実装の後のレビューで、次の不具合が見つかりました。
-参照実装のままなので、まだ直していません。
+OP のパスと重なるルートが通る不具合と、Next.js で消したルートがほかのルートの関数で応答する不具合は、直しました。
+次のものは参照実装のままで、まだ直していません。
 
-- **OP のパスと重なるルートが通る**：Hono、Express、Fastify では、`/logout/approve`、`/device/login`、`/device/approve`、`/ciba/login`、`/ciba/approve`、`/session/check/origin` を、その機能を有効にしていても断りません。これらのルートは `path` を 1 行に書いているので、OP のパスを集める `pathsOf()` が見つけられないためです。Fastify は起動に失敗し、Hono と Express では利用者の関数が動きません。
-- **Next.js で、消したルートがほかのルートの関数で応答する**：ルートを `customRoute0` のように並び順で名付けるので、`steps.config.ts` からルートを消して `--update` を実行すると、残った `route.ts` が、番号の繰り上がったほかのルートの関数を呼びます。`generate` が前の生成のファイルとして表示する `route.ts` を消せば、起きません。
-- **ルートのファイルが残されたことに気づかない**：呼び出しが足りないことを確かめるのは、`pipeline.ts` と `features/enabled.ts` だけです。利用者が `custom-routes.ts` や Next.js の `route.ts` を書き換えていると、`--update` は成功しますが、ルートの変更は反映されません。
+- **ルートのファイルが残されたことに、生成のときには気づかない**：呼び出しが足りないことを確かめるのは、`pipeline.ts` と `features/enabled.ts` だけです。利用者が書き換えた `custom-routes.ts` が残ると、`--update` は成功し、足したルートの名前が無いので、型検査か起動のときに失敗します。`features/enabled.ts` を書き換えていて、ルートを消したときも、`--update` は成功します。ほかのルートが残っていれば、消したルートの名前が `custom-routes.ts` から無くなるので、同じように失敗し、ルートを一度にすべて消したときは、消したパスが 500 を返します。Next.js で、足すパスに利用者の `route.ts` が既にあると、`--update` は成功しますが、そのファイルが応答し、`steps.config.ts` の関数は動きません。
 - **引用符を変えた `pipeline.ts` で止まる**：フォーマッターで呼び出しの引用符が二重引用符に変わると、呼び出しがあっても無いと判断し、`--update` が止まります。
 - **Express で、大文字と小文字だけが違うパスが通る**：Express は大文字と小文字を区別しないので、`/Token` のルートを書いても、`/token` が応答します。
 - **Next.js で、同じ名前のファイルがあると途中で止まる**：`robots.txt` というファイルがあるところに `/robots.txt` のルートを書くと、ほかのファイルを書いた後にエラーになります。
@@ -156,3 +162,4 @@ Next.js では、そのパスに `route.ts` を生成します。
 ## 経緯
 
 - この方針を、実装の前に計画として書き、同じ形で実装しました。
+- 2026-12-24 の会話で、レビューで見つかった不具合のうち 2 つを直しました。OP のパスと重なるルートは、「アプリが動かなくなるなら直す。動作に影響がないなら許容してよい」という答えでした。Fastify が起動に失敗することを確かめたので、断るようにしました。Hono と Express は起動しますが、足したルートの関数が動かないので、相談せずに、同じように断る形にしました。ルートの名前は、並び順ではなくパスから作るようにしました。

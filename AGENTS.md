@@ -11,7 +11,7 @@
 | OP の振る舞い・配線・地図解析の実装と修正 | [skills/provider-map-implementation/SKILL.md](skills/provider-map-implementation/SKILL.md) |
 | 実装と PR のレビュー | [skills/provider-map-review/SKILL.md](skills/provider-map-review/SKILL.md) |
 | 対応の台帳の記録、人との合意・確認 | [skills/ledger/SKILL.md](skills/ledger/SKILL.md) |
-| 日本語の文章を書く・直す | [skills/japanese-writing/SKILL.md](skills/japanese-writing/SKILL.md) |
+| 日本語の文章を書く・直す | [skills/japanese-writing/SKILL.md](skills/japanese-writing/SKILL.md) と [skills/natural-japanese/SKILL.md](skills/natural-japanese/SKILL.md) の両方 |
 
 ## 守ること
 
@@ -21,7 +21,7 @@
 4. 人に尋ねるときは文章で尋ねる。人が選択肢で答えたいと言ったとき、または文章を打つのが難しいと言ったときは選択肢で尋ね、推す案を先頭に置き、自由に書いて答える道も残す。
 5. 作業を終える前に `pnpm run lint` を通す。台帳の検査（`apps/ledger/scripts/lint-ledger.mjs`）もこれに含まれる。OP の実装・地図・テストの計測を変えた PR を出す前と、その PR に push する前には、`pnpm run test:map-job` も通す。CI の `map` ジョブでだけ落ちる検査（計った到達で決める関連するテスト、地図の型検査・テスト・E2E）の失敗は、lint、typecheck、テストを通しても見つからないからである。
 6. main へ直接 push せず、PR を通す。コミットは英語の conventional commits にする。
-7. 日本語の文章は、会話での回答も含めて、`skills/japanese-writing` の規則で書く。
+7. 日本語の文章は、会話での回答も含めて、`skills/japanese-writing` の規則で書く。文章を作成するときと直すときは、必ず `skills/natural-japanese` も使う。検査のスクリプトを実行する文章と、二つの規則が食い違うときの優先順位は、`skills/japanese-writing` の「natural-japanese と合わせて使う」に書いた。
 
 ## よく使うコマンド
 

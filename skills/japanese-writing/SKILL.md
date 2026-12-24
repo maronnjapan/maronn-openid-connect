@@ -1,6 +1,6 @@
 ---
 name: japanese-writing
-description: 日本語の文章を書く・直すときに使う。会話での回答、ドキュメント、台帳の記録、コードのコメント、PR の本文が対象になる。能動態と受動態の使い分け、体言止め、使わない言葉、抽象的な言葉、冗長な言い回し、同じ内容のくり返しについての規則を書いた。
+description: 日本語の文章を書く・直すときに使う。会話での回答、ドキュメント、台帳の記録、コードのコメント、PR の本文が対象になる。能動態と受動態の使い分け、体言止め、使わない言葉、抽象的な言葉、冗長な言い回し、同じ内容のくり返しについての規則と、natural-japanese と合わせて使う手順を書いた。
 ---
 
 # 日本語の文章を書く
@@ -35,6 +35,28 @@ description: 日本語の文章を書く・直すときに使う。会話での�
   - 本文が短いときは、要点のまとめを書かない
   - 会話の前の回答や、文書の前の章で書いた内容はくり返さず、「前の回答で挙げた〜」のように参照する
 - 引用する原文（仕様書など）にこれらのルールに合わない表現があるときも、原文を書き換えずにそのまま引用する
+
+## natural-japanese と合わせて使う
+
+文章を作成するときと直すときは、この skill に加えて、必ず `skills/natural-japanese/SKILL.md` を読んで使う。使い方は、文章の種類で分ける。
+
+| 文章 | 使い方 |
+| --- | --- |
+| ドキュメント、台帳の記録、変更メモ、PR の本文 | natural-japanese の手順で書き、検査のスクリプトを実行して直す |
+| 会話での回答、コードのコメント、PR へのコメント | natural-japanese の「2. 書くときの原則」に従って書く。検査のスクリプトは実行しない |
+
+検査のスクリプトは、リポジトリの直下で実行する。natural-japanese の `SKILL.md` に `scripts/` と書いてある場所は、`skills/natural-japanese/scripts/` である。
+
+```sh
+uv run skills/natural-japanese/scripts/lint.py <書いたファイル> --genre tech
+```
+
+uv を使えない環境では、`skills/natural-japanese/references/manual-checklist.md` の手順で確かめる。
+
+natural-japanese の規則が次のものと食い違うときは、次のものに従う。
+
+- この skill の規則。
+- 決まった形がある文書の見出しと書式。台帳の記録（`skills/ledger/SKILL.md`）と PR の本文（`.github/pull_request_template.md`）が当てはまる。natural-japanese は見出しに節の結論を書くよう求めるが、これらの見出しは変えない。
 
 ## 今ある文章を直すとき
 

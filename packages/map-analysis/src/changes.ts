@@ -28,7 +28,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import type { Failure, FlowTree, FrameChange, FrameChangeEntry, MapChanges, Reach, TreeNode } from './model.js';
 import { readRevision, type FrameInfo, type Revision } from './analyze.js';
-import { Comments } from './comments.js';
+import { Comments, sourcePathsOf } from './comments.js';
 import { countWords, diffTrees, markCounts, nodeWords, placeHunks } from './diff.js';
 import { escapingFailures } from './failures.js';
 import { CallGraph, reachOf, rootOf, type EndpointRoot } from './impact.js';
@@ -255,14 +255,13 @@ export interface ChangeResult {
   baseRoots: readonly AnalysisRoot[];
 }
 
-/** The lines of a frame in its file: the JSDoc, the declaration up to the body, the rest. */
-function partsOf(text: string, frame: FrameInfo, tree: FlowTree): { doc: string[]; head: string[]; code: string[]; all: string[] } {
+/** The lines of a frame in its file: the JSDoc above it, and its code from the declaration on. */
+function partsOf(text: string, frame: FrameInfo): { doc: string[]; code: string[]; all: string[] } {
   const lines = text.split('\n');
   const all = lines.slice(frame.start - 1, frame.end);
   const doc = lines.slice(frame.start - 1, frame.declaration - 1);
-  const head = lines.slice(frame.declaration - 1, tree.head[1]);
   const code = lines.slice(frame.declaration - 1, frame.end);
-  return { doc, head, code, all };
+  return { doc, code, all };
 }
 
 function same(a: readonly string[], b: readonly string[]): boolean {
@@ -326,7 +325,17 @@ export function collectChanges(input: ChangeInput): ChangeResult {
   const pairs: Array<{ before?: { root: string; module: string; text: string }; after?: { root: string; module: string; text: string } }> = [];
   let otherFiles = 0;
   let testFiles = 0;
-  for (const file of files) {
+  // The source files whose code the diff leaves as it is and whose comments file it changes: the map says something else of them, so they are compared too.
+  const changedPaths = new Set(files.flatMap((file) => [file.before, file.after]).filter((path): path is string => path !== undefined));
+  const noted = new Set<string>();
+  for (const path of changedPaths) {
+    for (const source of [...sourcePathsOf(repo.roots, repo.cli.comments, path), ...sourcePathsOf(baseRoots, repo.cli.comments, path)]) {
+      if (changedPaths.has(source) || (moduleOf(repo.roots, source) === undefined && moduleOf(baseRoots, source) === undefined)) continue;
+      if (existsSync(join(root, source)) && revisionFiles(root, forkPoint).exists(source)) noted.add(source);
+    }
+  }
+  const compared: ChangedFile[] = [...files, ...[...noted].sort().map((path): ChangedFile => ({ status: 'M', before: path, after: path }))];
+  for (const file of compared) {
     if (file.after !== undefined && isNote(file.after)) {
       notes.push({ file: file.after, ...parseNote(read(file.after)) });
       continue;
@@ -388,12 +397,24 @@ export function collectChanges(input: ChangeInput): ChangeResult {
     required: false,
   });
 
+  /** The lines of a declaration without its comments and the lines they leave empty: a comment inside a declaration is no change of the declaration. */
+  const uncommented = new Map<string, string[]>();
+  const headCode = (text: string, frame: FrameInfo, tree: FlowTree): string[] => {
+    let lines = uncommented.get(text);
+    if (lines === undefined) uncommented.set(text, (lines = repo.cli.withoutComments(text).split('\n')));
+    return lines
+      .slice(frame.declaration - 1, tree.head[1])
+      .map((line) => line.trimEnd())
+      .filter((line) => line !== '');
+  };
+
   /** Compare one frame before and after; nothing when it did not change. */
   const compareFrame = (was: { frame: FrameInfo; built: BuiltTree; text: string }, now: { frame: FrameInfo; built: BuiltTree; text: string }) => {
-    const a = partsOf(was.text, was.frame, was.built.tree);
-    const b = partsOf(now.text, now.frame, now.built.tree);
+    const a = partsOf(was.text, was.frame);
+    const b = partsOf(now.text, now.frame);
     const code = !same(a.code, b.code);
-    const docs = !same(a.doc, b.doc);
+    // What the frame is said to do: the JSDoc above it, and its section of the comments file.
+    const docs = !same(a.doc, b.doc) || baseComments.docOf(was.frame.root, was.frame.module, was.frame.name) !== repo.comments.docOf(now.frame.root, now.frame.module, now.frame.name);
     const moved = was.frame.module !== now.frame.module;
     if (!code && !docs && !moved) return;
     const kind: FrameChangeEntry['kind'] = code ? 'modified' : moved ? 'moved' : 'docs';
@@ -410,7 +431,7 @@ export function collectChanges(input: ChangeInput): ChangeResult {
       return inside.length === 0 ? undefined : `${[...new Set(inside.map((implementation) => `\`${memberName(implementation.member)}\``))].join('、')} の実装`;
     };
     const diff = code
-      ? diffTrees(was.built.tree, now.built.tree, { before: was.built.own, after: now.built.own }, { signature: !same(a.head, b.head), docs }, { describe })
+      ? diffTrees(was.built.tree, now.built.tree, { before: was.built.own, after: now.built.own }, { signature: !same(headCode(was.text, was.frame, was.built.tree), headCode(now.text, now.frame, now.built.tree)), docs }, { describe })
       : { marks: {}, removed: [], exprs: {}, summary: docs ? ['JSDoc だけ変えた'] : [`${was.frame.module} から移した（コードは同じ）`], counts: {} };
     if (code && Object.keys(diff.marks).length === 0 && diff.removed.length === 0) {
       cosmetic.add(now.frame.id);

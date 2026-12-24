@@ -15,7 +15,9 @@
  * A revision reads the comments files it had: the working tree from the
  * disk, the base of a pull request from git (changes.ts). A revision from
  * before the comments files has none, and its code still carries its
- * comments.
+ * comments. A pull request that changes a comments file changes what the map
+ * says of the source files that take it (sourcePathsOf), so those files are
+ * compared with the base like the files whose code changed.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
@@ -50,6 +52,30 @@ export function commentsPathsOf(roots: readonly RootPlace[], reader: Pick<Commen
     if (other?.comments !== undefined) paths.push(reader.commentsPathOf(posix.join(other.comments, twin.path, module.slice(twin.directory.length + 1))));
   }
   return paths;
+}
+
+/**
+ * The source files that can take the comments file at a path, from the root
+ * of the repository: the file it is named after, and the files of the twin
+ * directories that take the comments file of that one. A change of a
+ * comments file is a change of what the map says of these files, though
+ * their code stays as it is (changes.ts).
+ */
+export function sourcePathsOf(roots: readonly RootPlace[], reader: Pick<CommentsReader, 'commentsPathOf'>, path: string): string[] {
+  const suffix = reader.commentsPathOf('');
+  if (!path.endsWith(suffix)) return [];
+  const sources = new Set<string>();
+  for (const place of roots) {
+    if (place.comments === undefined || !path.startsWith(`${place.comments}/`)) continue;
+    const module = path.slice(place.comments.length + 1, path.length - suffix.length);
+    sources.add(posix.join(place.directory, module));
+    for (const other of roots) {
+      for (const twin of other.twins ?? []) {
+        if (twin.root === place.name && module.startsWith(`${twin.path}/`)) sources.add(posix.join(other.directory, twin.directory, module.slice(twin.path.length + 1)));
+      }
+    }
+  }
+  return [...sources].sort();
 }
 
 /** The comments files of a revision, by module. */

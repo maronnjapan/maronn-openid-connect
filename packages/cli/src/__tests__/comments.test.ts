@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commentsPathOf, firstParagraphOf, jsDocOf, noteMarkersOf, parseComments, withNotes, withoutNoteMarkers } from '../extract/comments.js';
+import { commentsPathOf, firstParagraphOf, jsDocOf, noteMarkersOf, parseComments, withNotes, withoutComments, withoutNoteMarkers } from '../extract/comments.js';
 import { analyzeFunctions, type FunctionRoot } from '../extract/functions.js';
 import { buildSourceCatalog, readEndpointMeta } from '../extract/meta.js';
 import { extractProvider } from '../generate.js';
@@ -118,6 +118,20 @@ describe('note markers', () => {
     expect(without).not.toContain('// [^1]\n');
     expect(without).toContain('// [lookup] Look the client up');
     expect(without).toContain('/[^a-z]/; // not a marker: [^1]');
+  });
+});
+
+describe('withoutComments', () => {
+  it('should blank the comments and keep the code at its lines and columns', () => {
+    const source = 'export function f(\n  /** The id. */\n  id: string, // of the client\n  kind: \'a // b\' | `c /* d */`,\n): void {}\n';
+    const code = withoutComments(source);
+    expect(code).toHaveLength(source.length);
+    expect(code.split('\n').map((line) => line.trimEnd())).toEqual(['export function f(', '', '  id: string,', "  kind: 'a // b' | `c /* d */`,", '): void {}', '']);
+  });
+
+  it('should give a source without comments back as it is', () => {
+    const source = 'export const a = 1;\n';
+    expect(withoutComments(source)).toBe(source);
   });
 });
 

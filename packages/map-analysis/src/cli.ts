@@ -61,6 +61,12 @@ export interface Cli {
    * codeOf), as codeMask of extract/functions.ts does.
    */
   codeMaskOf(source: string): Uint8Array;
+  /**
+   * A source with the characters of its comments blanked and its line breaks
+   * kept (extract/comments.ts); a source the tokenizer cannot read comes back
+   * as it is.
+   */
+  withoutComments(source: string): string;
 }
 
 /** Load the built CLI; throws when it is not built. */
@@ -76,7 +82,7 @@ export async function loadCli(cliDist: string): Promise<Cli> {
   const { PACKAGE_ROOT, functionProject, readExtractionDefinition } = await load('extract/templates.js');
   const { analyzeFunctions, specReferencesOf } = await load('extract/functions.js');
   const { joinLines, joinLinesFlat } = await load('extract/prose.js');
-  const { commentsPathOf, parseComments, withNotes } = await load('extract/comments.js');
+  const { commentsPathOf, parseComments, withNotes, withoutComments } = await load('extract/comments.js');
   const { parseOwnerBlocks } = await load('extract/source.js');
   const { codeMaskOf } = await load('extract/tokens.js');
   const { codeOf } = await load('extract/meta.js');
@@ -117,6 +123,13 @@ export async function loadCli(cliDist: string): Promise<Cli> {
         const mask = new Uint8Array(source.length);
         for (const { index } of codeOf(source, 0) as Iterable<{ index: number }>) mask[index] = 1;
         return mask;
+      }
+    },
+    withoutComments(source: string): string {
+      try {
+        return withoutComments(source) as string;
+      } catch {
+        return source;
       }
     },
   };

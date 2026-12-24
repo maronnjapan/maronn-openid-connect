@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readRevision } from '../analyze.js';
-import { Comments, commentsPathsOf, notesOverlay, workingTreeComments, type CommentsReader } from '../comments.js';
+import { Comments, commentsPathsOf, notesOverlay, sourcePathsOf, workingTreeComments, type CommentsReader } from '../comments.js';
 import type { AnalysisRoot, RootPlace } from '../roots.js';
 import { rootPlaces, type ExtractionDefinition } from '../roots.js';
 import { nodesOf } from '../tree.js';
@@ -54,6 +54,29 @@ describe('commentsPathsOf', () => {
   it('should name none for a root without comments files or a root it does not know', () => {
     expect(commentsPathsOf(ROOTS, READER, 'plain', 'a.ts')).toEqual([]);
     expect(commentsPathsOf(ROOTS, READER, 'unknown', 'a.ts')).toEqual([]);
+  });
+});
+
+describe('sourcePathsOf', () => {
+  it('should name the source file a comments file is named after, and the file of the twin directory that takes it', () => {
+    expect(sourcePathsOf(ROOTS, READER, 'apps/hono/comments/oidc-provider/steps/define.ts.md')).toEqual([
+      'apps/hono/src/oidc-provider/steps/define.ts',
+      'apps/nextjs/src/app/_oidc-provider/steps/define.ts',
+    ]);
+    expect(sourcePathsOf(ROOTS, READER, 'apps/nextjs/comments/app/token/route.ts.md')).toEqual(['apps/nextjs/src/app/token/route.ts']);
+  });
+
+  it('should name a file of a library inside a source once, and the twin of its path in the source', () => {
+    expect(sourcePathsOf(ROOTS, READER, 'apps/hono/comments/oidc-provider/core/client-auth.ts.md')).toEqual([
+      'apps/hono/src/oidc-provider/core/client-auth.ts',
+      'apps/nextjs/src/app/_oidc-provider/core/client-auth.ts',
+    ]);
+  });
+
+  it('should name none for a file that is no comments file of a root', () => {
+    expect(sourcePathsOf(ROOTS, READER, 'apps/hono/src/oidc-provider/app.ts')).toEqual([]);
+    expect(sourcePathsOf(ROOTS, READER, 'apps/hono/comments/README.txt')).toEqual([]);
+    expect(sourcePathsOf(ROOTS, READER, 'docs/notes.ts.md')).toEqual([]);
   });
 });
 

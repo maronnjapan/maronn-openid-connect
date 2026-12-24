@@ -29,6 +29,8 @@
  * Like the rest of the extraction this reads text only, with no compiler.
  */
 
+import { tokenize } from './tokens.js';
+
 /** The comments of one source file. */
 export interface CommentFile {
   /** Section name (`verifyClient`, `ClientResolver.findClient`) → the text of its JSDoc, without the comment markers. */
@@ -142,6 +144,23 @@ export function withoutNoteMarkers(source: string): string {
     .split('\n')
     .filter((line) => !NOTE_MARKER.test(line))
     .join('\n');
+}
+
+/**
+ * The source with the characters of its comments blanked and its line breaks
+ * kept: the code alone, at the lines it is on. The map tells a change of a
+ * declaration from a change of a comment inside it by this.
+ */
+export function withoutComments(source: string): string {
+  const { comments } = tokenize(source, 0, source.length);
+  if (comments.length === 0) return source;
+  let text = '';
+  let from = 0;
+  for (const comment of comments) {
+    text += source.slice(from, comment.start) + source.slice(comment.start, comment.end).replace(/[^\n]/g, ' ');
+    from = comment.end;
+  }
+  return text + source.slice(from);
 }
 
 /** The path of the comments file of a source file: the same path under the comments directory, with `.md` after the name. */

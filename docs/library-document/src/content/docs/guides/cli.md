@@ -387,6 +387,47 @@ applyOidc(app, {
 
 このライブラリは生成コードへ仕様修正（多くはセキュリティ修正）を継続的に入れています。手元の生成コードへ修正を取り込むか判断するときは、`cliVersion` と [リリースノート](https://github.com/maronnjapan/maronn-openid-connect/releases) を突き合わせ、生成元の版と最新版の差分を確認してください。マニフェストは利用者が編集するファイルではないため、上書き保護の対象外として生成のたびに更新されます（生成日時は含めず、同じ入力からは同じ出力になります）。
 
+## Custom Steps (steps.config.ts)
+
+生成された `steps.config.ts`（Next.js は `_oidc-provider/steps.config.ts`）には、エンドポイントごとに、ステップの名前が動く順に並びます。
+名前の右の配列に関数を書くと、その関数はそのステップの直後に動きます。
+
+```ts
+import { defineSteps } from './step-values.js';
+import { denyBlocked } from '../policy.js';
+
+export default defineSteps({
+  '/token': {
+    'parse-request': [],
+    'authenticate-client': [({ clientId }) => denyBlocked({ client: clientId })],
+    // ...
+  },
+  routes: [{ path: '/acme/status', methods: ['GET'], run: () => ({ status: 200, body: { ok: true } }) }],
+});
+```
+
+1. `generate` を実行します。
+2. `steps.config.ts` に関数を書きます。
+3. 前と同じオプションに `--update` を付けて、`generate` をもう一度実行します。呼び出しが `pipeline.ts` に入ります。空だった配列に関数を書いただけでは、その関数は動きません。
+
+- **受け取る値**：関数の引数の型は、書いた位置で決まります。その位置で使える値だけが、エディターの補完に出ます。値の意味は `step-values.ts` に書いてあります。
+- **返す値**：`undefined` を返すと次へ進みます。`{ status, body }` などの応答を返すと、成功の応答でも、リクエストの処理はそこで終わります。関数が例外を投げると、そのエンドポイントのエラーの応答になります。
+- **ルート**：`routes` に、パス、HTTP メソッド（`GET` と `POST`）、応答を返す関数を書きます。OP が使うパスは選べません。
+- **差し込めない位置**：応答を返すステップの後と、画面のエンドポイント（`/login`、`/consent` など）には差し込めません。
+- **動かない場合**：`/token` は、`client_credentials` などの grant のとき `dispatch-client-credentials` などのステップで応答するので、その後の位置の関数は動きません。
+- **信頼する範囲**：関数は OP と同じプロセスで動きます。クライアント認証より前の位置に置いた関数は、認証していないリクエストでも動きます。
+- **パッケージ**：関数が使うパッケージは、利用者がインストールします。CLI はインストールせず、`steps.config.ts` が import するファイルも読み込みません。
+
+一度書き換えた `steps.config.ts` は、`--update` でも `--force` でも上書きされません。
+CLI の更新や機能の切り替えでステップが増減したときは、足す行と消す行が最後に表示されます。
+次の場合は、何も書き込まずにエラーで止まります。
+
+- 無くなったステップに関数が残っている
+- 関数を呼ぶ `pipeline.ts` が書き換えられていて、`--update` では呼び出しを足せない
+- 配列やルートを、スプレッド構文や import した配列で書いている（CLI が中身を読めないためです）
+
+書き換えた `steps.config.ts` を読むには Node.js 22.13 以上が必要です。
+
 ## Flow Graph (graph / --flow)
 
 `maronn-oidc graph` は、生成される OP を箱と矢印の図にします。`generate` と同じ機能フラグを受け取りますが、コードは生成しません。既定では箱がエンドポイント、矢印はエンドポイントの間でコードやトークンが渡る向きです。`--detail steps` を付けると、各エンドポイントの中を、生成コードの export 関数 1 つにつき箱 1 つで描きます。

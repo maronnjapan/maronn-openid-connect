@@ -723,9 +723,11 @@ describe('run', () => {
       const before = Object.fromEntries(filesOf(dir).map((path) => [path, read(dir, path)]));
       const output = generateHono(dir, '--update', '--enable', 'dpop');
       const differing = Object.keys(before).filter((path) => before[path] !== read(wanted, path));
-      expect(differing).toHaveLength(7);
+      expect(differing).toHaveLength(9);
       for (const path of differing) expect(read(dir, path), path).toBe(before[path]);
-      expect(listedAsChanged(output)).toEqual(differing);
+      // Without a hash, steps.config.ts counts as the user's own file, which is kept like db/instance.ts.
+      expect(listedAsChanged(output)).toEqual(differing.filter((path) => path !== 'steps.config.ts'));
+      expect(output).toContain('Kept: steps.config.ts (yours; never overwritten)');
       expect(read(dir, 'features/dpop/proof.ts')).toBe(read(wanted, 'features/dpop/proof.ts'));
     });
 

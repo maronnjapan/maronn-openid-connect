@@ -137,6 +137,8 @@ oidc-provider/
 ├── resolvers.ts          # ストアの上に作る core の resolver（認可コード、トークン、セッション、同意）
 ├── cookies.ts            # セッション Cookie とトランザクション Cookie、フォームの送信元の確認
 ├── cors.ts               # エンドポイントごとの CORS のヘッダー
+├── steps.config.ts       # ステップの間に差し込む関数と、足すルートの一覧。利用者が書く（[ステップの間に関数を差し込む](#ステップの間に関数を差し込むstepsconfigts)を参照）
+├── step-values.ts        # steps.config.ts の位置ごとに、関数が受け取る値の型。生成のたびに作り直す
 ├── scopes.ts             # スコープポリシー（--scope の値と、ユーザーごとの絞り込み）
 ├── development.ts        # 試用のための開発用ユーザー（testuser / otheruser）
 ├── views.tsx             # ログイン、同意、エラー画面のデフォルト（hono/jsx のコンポーネント）
@@ -325,6 +327,47 @@ UI を変える場所は、変えたい範囲で選ぶ。
 `/authorize` から `/login` と `/consent` へ引き継ぐ認可トランザクションの ID は、URL にも HTML にも載せない。`/authorize` は ID を HttpOnly Cookie `__Host-oidc_txn`（`Secure; SameSite=Lax; Path=/; Max-Age=600`）でブラウザに渡してクエリの無い `/login`（または `/consent`）へリダイレクトし、ログイン画面と同意画面は Cookie からトランザクションを引いて、フォームには `csrf_token`（Cookie とは別の乱数）だけを埋め込む。`POST /login` と `POST /consent` は、まずブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたかを確かめ（`cookies.ts` の `isSameOriginFormPost()`。Next.js は `_oidc-provider/cookies.ts`）、次に Cookie が指すトランザクションに対して `csrf_token` を照合する。同意の結果を返すときに Cookie は消える。
 
 ID が URL から漏れて第三者に同意画面を開かれることはない（OIDC Core 1.0 §3.1.2.3 / §3.1.2.4 が実装に委ねている User-Agent の同一性の担保）。`__Host-` プレフィックスはサブドメインからの Cookie の設定（Cookie tossing）をブラウザに拒否させ、送信元チェックは Cookie と `csrf_token` の両方を握られた偽の POST でも止める。Cookie は同意の結果を返すまで残るので、ログイン画面や同意画面をリロードしても同じトランザクションのフォーム（同じ `csrf_token`）がもう一度表示される。Cookie はブラウザに 1 つなので、同じブラウザの別タブで新しい認可リクエストを始めると、先のタブのフォームは `csrf_token` が一致せず拒否される。curl などで手動で進めるときは Cookie を持ち回る（`curl -c jar.txt -b jar.txt`）。
+
+## ステップの間に関数を差し込む（steps.config.ts）
+
+生成された `steps.config.ts`（Next.js は `_oidc-provider/steps.config.ts`）には、エンドポイントごとに、ステップの名前が動く順に並ぶ。
+名前の右の配列に関数を書くと、その関数はそのステップの直後に動く。
+
+```ts
+import { defineSteps } from './step-values.js';
+import { denyBlocked } from '../policy.js';
+
+export default defineSteps({
+  '/token': {
+    'parse-request': [],
+    'authenticate-client': [({ clientId }) => denyBlocked({ client: clientId })],
+    // ...
+  },
+  routes: [{ path: '/acme/status', methods: ['GET'], run: () => ({ status: 200, body: { ok: true } }) }],
+});
+```
+
+1. `generate` を実行する。
+2. `steps.config.ts` に関数を書く。
+3. 前と同じオプションに `--update` を付けて、`generate` をもう一度実行する。呼び出しが `pipeline.ts` に入る。空だった配列に関数を書いただけでは、その関数は動かない。
+
+- **受け取る値**：関数の引数の型は、書いた位置で決まる。その位置で使える値だけが、エディターの補完に出る。値の意味は `step-values.ts` に書いてある。
+- **返す値**：`undefined` を返すと次へ進む。`{ status, body }` などの応答を返すと、成功の応答でも、リクエストの処理はそこで終わる。関数が例外を投げると、そのエンドポイントのエラーの応答になる。
+- **ルート**：`routes` に、パス、HTTP メソッド（`GET` と `POST`）、応答を返す関数を書く。OP が使うパスは選べない。
+- **差し込めない位置**：応答を返すステップの後と、画面のエンドポイント（`/login`、`/consent` など）には差し込めない。
+- **動かない場合**：`/token` は、`client_credentials` などの grant のとき `dispatch-client-credentials` などのステップで応答するので、その後の位置の関数は動かない。
+- **信頼する範囲**：関数は OP と同じプロセスで動く。クライアント認証より前の位置に置いた関数は、認証していないリクエストでも動く。
+- **パッケージ**：関数が使うパッケージは、利用者がインストールする。CLI はインストールせず、`steps.config.ts` が import するファイルも読み込まない。
+
+一度書き換えた `steps.config.ts` は、`--update` でも `--force` でも上書きされない。
+CLI の更新や機能の切り替えでステップが増減したときは、足す行と消す行が最後に表示される。
+次の場合は、何も書き込まずにエラーで止まる。
+
+- 無くなったステップに関数が残っている。
+- 関数を呼ぶ `pipeline.ts` が書き換えられていて、`--update` では呼び出しを足せない。
+- 配列やルートを、スプレッド構文や import した配列で書いている。CLI が中身を読めないためである。
+
+書き換えた `steps.config.ts` を読むには Node.js 22.13 以上が要る。
 
 ## フロー図とフロー文書（graph / --flow）
 
@@ -525,6 +568,7 @@ src/app/
 │   ├── http.ts                     # OP が受け取る値（ProviderRequest）と返す値（ProviderResponse）の型と、フォームのボディを読む関数
 │   ├── cors.ts                     # エンドポイントごとの CORS のヘッダー
 │   ├── config.ts / store.ts / resolvers.ts / session.ts / cookies.ts / scopes.ts / development.ts  # Hono の生成物の同名のファイルと同じ内容
+│   ├── steps.config.ts / step-values.ts  # Hono の生成物の同名のファイルと同じ役割
 │   ├── shared.ts                   # shared()：モジュール層をまたいで、プロセスに 1 つの値を持つ
 │   ├── endpoints/<name>/           # どの OP にもあるエンドポイント。ステップを順に呼ぶ pipeline.ts、meta の endpoint.ts、マッパー（request.ts）、steps/。画面のあるものは pages.tsx（authorize は pages.ts）
 │   ├── endpoints/serve.ts          # CORS、405、署名鍵を使えないときの 503

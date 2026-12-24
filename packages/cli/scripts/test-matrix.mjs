@@ -14,6 +14,10 @@
  * it requires), every feature on, --db sql / --db kv, custom scopes, for
  * hono, express, fastify and nextjs; and two --flow documents (a reordered
  * token endpoint; every removable step left out) for each of them.
+ * The default, everything off, every feature on and the --flow combinations are
+ * generated once more with a function after every step that takes every value
+ * step-values.ts gives there (<name>-steps), and a route: this is what checks
+ * the types of src/steps/values.ts against the code.
  * The FAPI 2.0 preset also goes through the CLI with each signing option.
  * Next.js combinations are checked with the JSX of React and the types of
  * Next.js.
@@ -29,7 +33,8 @@ const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const repositoryRoot = join(packageRoot, '..', '..');
 const matrixRoot = join(packageRoot, '.matrix');
 
-const { extractProvider } = await import(join(packageRoot, 'dist/generate.js'));
+const { extractProvider, generateProvider } = await import(join(packageRoot, 'dist/generate.js'));
+const { renderStepsConfig, stepLayoutOf } = await import(join(packageRoot, 'dist/steps/steps.js'));
 const { DEFAULT_FEATURES, FEATURE_CONFIG_KEYS, FEATURE_REGISTRY, featureKeyOf } = await import(
   join(packageRoot, 'dist/registry.js')
 );
@@ -109,21 +114,41 @@ function writeFiles(directory, files) {
   }
 }
 
+/** A steps.config.ts with a function after every step that reads every value available there, and a route. */
+function filledStepsConfig(framework, stepEndpoints) {
+  const readAll = ({ values }) => {
+    const names = values.map((value) => value.name).join(', ');
+    return names === '' ? '() => undefined' : `({ ${names} }) => ([${names}].length > 99 ? { status: 403 } : undefined)`;
+  };
+  return renderStepsConfig(stepEndpoints, stepLayoutOf(framework === 'nextjs' ? 'nextjs' : 'hono'), readAll).replace(
+    'routes: []',
+    "routes: [{ path: '/acme/status', methods: ['GET', 'POST'], run: ({ method }) => ({ status: 200, body: { method } }) }]",
+  );
+}
+
+const WITH_STEPS = /-(default|none|all|flow-(reordered|minimal)-(default|all))$/;
+
 rmSync(matrixRoot, { recursive: true, force: true });
 const combinations = FRAMEWORKS.flatMap(combinationsOf);
+let stepsCount = 0;
 for (const combination of combinations) {
-  const files = extractProvider({
+  const options = {
     framework: combination.framework,
     features: combination.features,
     scopes: combination.scopes ?? [],
     ...(combination.db === undefined ? {} : { db: combination.db }),
     ...(combination.steps === undefined ? {} : { steps: combination.steps }),
-  });
+  };
+  const { files, stepEndpoints } = generateProvider(options);
   writeFiles(join(matrixRoot, combination.name), files);
+  if (!WITH_STEPS.test(combination.name)) continue;
+  const stepsConfig = filledStepsConfig(combination.framework, stepEndpoints);
+  writeFiles(join(matrixRoot, `${combination.name}-steps`), extractProvider({ ...options, stepsConfig }));
+  stepsCount++;
 }
 
 // Exercise the actual command, including the configuration of the generated files.
-let providerCount = combinations.length;
+let providerCount = combinations.length + stepsCount;
 for (const framework of FRAMEWORKS) {
   for (const signing of ['', 'request-object', 'jarm', 'request-object,jarm']) {
     const output = join(matrixRoot, framework + '-fapi2-' + (signing || 'default'));

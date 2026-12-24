@@ -62,6 +62,7 @@ function respond({ request, deps }: EndpointInput, outcome: AuthorizationOutcome
     // 機能が成功の認可レスポンスに足した Cookie（Session Management のブラウザ状態など）も付ける。
     return respondToClient(outcome.response, outcome.cookies);
   }
+  if (outcome.kind === 'response') return toResponse(outcome.response);
   if (outcome.kind === 'login') {
     return redirectWithCookies(screenUrl(issuer, '/login', outcome.transactionId), outcome.cookies);
   }

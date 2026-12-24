@@ -1,0 +1,260 @@
+import type { EndpointResponse } from './endpoints/response.js';
+import type { ProviderRequest } from './http.js';
+
+/** 差し込む関数の戻り値。応答を返すとリクエストの処理はそこで終わり、undefined なら次へ進む。 */
+export type StepResult = EndpointResponse | undefined;
+/** 使える値がない位置で受け取る引数。 */
+export type NoValues = Readonly<Record<never, never>>;
+type Insert<Values> = readonly ((values: Values) => StepResult | Promise<StepResult>)[];
+
+/** `/authorize` の `resolve-client` の後で使える値。 */
+export interface AuthorizeAfterResolveClient {
+  /** 認可を求めるクライアントの ID。 */
+  clientId: string;
+}
+
+/** `/authorize` の `resolve-redirect-uri` の後で使える値。 */
+export interface AuthorizeAfterResolveRedirectUri extends AuthorizeAfterResolveClient {
+  /** 応答を返すリダイレクト URI。 */
+  redirectUri: string;
+}
+
+/** `/authorize` の `validate-request` の後で使える値。 */
+export interface AuthorizeAfterValidateRequest extends AuthorizeAfterResolveRedirectUri {
+  /** クライアントが求めたスコープ。 */
+  scopes: readonly string[];
+  /** リクエストの `login_hint`。なければ undefined。 */
+  loginHint: string | undefined;
+  /** リクエストの `acr_values`（空白区切り）。なければ undefined。 */
+  acrValues: string | undefined;
+}
+
+/** `/authorize` の `verify-id-token-hint` の後で使える値。 */
+export interface AuthorizeAfterVerifyIdTokenHint extends AuthorizeAfterValidateRequest {
+  /** 検証した `id_token_hint` が示すユーザー。なければ undefined。 */
+  hintedSubject: string | undefined;
+}
+
+/** `/token` の `parse-request` の後で使える値。 */
+export interface TokenAfterParseRequest {
+  /** リクエストの `grant_type`。まだ検証していない。 */
+  grantType: string;
+}
+
+/** `/token` の `authenticate-client` の後で使える値。 */
+export interface TokenAfterAuthenticateClient extends TokenAfterParseRequest {
+  /** 認証したクライアントの ID。 */
+  clientId: string;
+  /** そのクライアントが要求してよいスコープ。制限がなければ undefined。 */
+  clientScopes: readonly string[] | undefined;
+}
+
+/** `/token` の `validate-authorization-code-grant` の後で使える値。 */
+export interface TokenAfterValidateAuthorizationCodeGrant extends TokenAfterAuthenticateClient {
+  /** トークンに付くスコープ。 */
+  scopes: readonly string[];
+}
+
+/** `/token` の `resolve-subject` の後で使える値。 */
+export interface TokenAfterResolveSubject extends TokenAfterValidateAuthorizationCodeGrant {
+  /** トークンの対象のユーザー。 */
+  subject: string;
+  /** ユーザーが認証した時刻（Unix 時刻の秒）。記録がなければ undefined。 */
+  authTime: number | undefined;
+}
+
+/** `/token` の `decide-refresh-token-issuance` の後で使える値。 */
+export interface TokenAfterDecideRefreshTokenIssuance extends TokenAfterResolveSubject {
+  /** リフレッシュトークンを発行するなら true。 */
+  issuesRefreshToken: boolean;
+}
+
+/** `/token` の `resolve-acr-amr` の後で使える値。 */
+export interface TokenAfterResolveAcrAmr extends TokenAfterDecideRefreshTokenIssuance {
+  /** ユーザーの認証の強さ（`acr`）。記録がなければ undefined。 */
+  acr: string | undefined;
+  /** ユーザーの認証の方法（`amr`）。記録がなければ undefined。 */
+  amr: readonly string[] | undefined;
+}
+
+/** `/userinfo` の `resolve-access-token` の後で使える値。 */
+export interface UserinfoAfterResolveAccessToken {
+  /** アクセストークンを受け取ったクライアントの ID。 */
+  clientId: string;
+  /** アクセストークンの対象のユーザー。 */
+  subject: string;
+  /** アクセストークンのスコープ。 */
+  scopes: readonly string[];
+}
+
+/** 足すルート。 */
+export interface CustomRoute {
+  /** OP のほかのルートと重ならない絶対パス。 */
+  path: string;
+  methods: readonly ('GET' | 'POST')[];
+  run: (request: ProviderRequest) => EndpointResponse | Promise<EndpointResponse>;
+}
+
+/** ステップの名前ごとに、その直後に動かす関数を並べる。 */
+export interface StepConfig {
+  '/.well-known/openid-configuration'?: {
+    /** 公開する署名アルゴリズムを集める */
+    'collect-signing-algorithms'?: Insert<NoValues>;
+    /** OP のメタデータを組み立てる */
+    'build-metadata'?: Insert<NoValues>;
+  };
+  '/.well-known/oauth-authorization-server'?: {
+    /** 公開する署名アルゴリズムを集める */
+    'collect-signing-algorithms'?: Insert<NoValues>;
+    /** OP のメタデータを組み立てる */
+    'build-metadata'?: Insert<NoValues>;
+  };
+  '/.well-known/jwks.json'?: {
+    /** 登録済みの署名鍵をすべて集める */
+    'collect-public-keys'?: Insert<NoValues>;
+    /** 公開鍵を JWK Set にまとめる */
+    'export-jwks'?: Insert<NoValues>;
+  };
+  '/authorize'?: {
+    /** 認可リクエストを解析する */
+    'parse-request'?: Insert<NoValues>;
+    /** クライアントを特定する */
+    'resolve-client'?: Insert<AuthorizeAfterResolveClient>;
+    /** request_uri からリクエストオブジェクトを取得する */
+    'fetch-request-uri'?: Insert<AuthorizeAfterResolveClient>;
+    /** リクエストオブジェクトを検証し、その値で上書きする */
+    'resolve-request-object'?: Insert<AuthorizeAfterResolveClient>;
+    /** redirect_uri を確定し、エラーの返し先を決める */
+    'resolve-redirect-uri'?: Insert<AuthorizeAfterResolveRedirectUri>;
+    /** response_mode=form_post を解釈する */
+    'resolve-form-post-response-mode'?: Insert<AuthorizeAfterResolveRedirectUri>;
+    /** インプリシットフローをフラグメントで返す */
+    'resolve-fragment-response-mode'?: Insert<AuthorizeAfterResolveRedirectUri>;
+    /** リクエストのパラメータを検証する */
+    'validate-request'?: Insert<AuthorizeAfterValidateRequest>;
+    /** インプリシットフローのリクエストを検証する */
+    'validate-implicit-request'?: Insert<AuthorizeAfterValidateRequest>;
+    /** ハイブリッドフローのリクエストを検証する */
+    'validate-hybrid-request'?: Insert<AuthorizeAfterValidateRequest>;
+    /** 認可トランザクションを作って保存する */
+    'create-transaction'?: Insert<AuthorizeAfterValidateRequest>;
+    /** ほかの値と併用された prompt=none を拒否する */
+    'validate-prompt-combination'?: Insert<AuthorizeAfterValidateRequest>;
+    /** id_token_hint を検証する */
+    'verify-id-token-hint'?: Insert<AuthorizeAfterVerifyIdTokenHint>;
+    /** prompt=none: 画面を出さずに認証する */
+    'authenticate-silently'?: Insert<AuthorizeAfterVerifyIdTokenHint>;
+    /** SSO: 有効な OP のセッションを再利用する */
+    'reuse-session'?: Insert<AuthorizeAfterVerifyIdTokenHint>;
+  };
+  '/token'?: {
+    /** トークンリクエストを解析する */
+    'parse-request'?: Insert<TokenAfterParseRequest>;
+    /** クライアントを認証する */
+    'authenticate-client'?: Insert<TokenAfterAuthenticateClient>;
+    /** 送信者制約のないトークンの発行を断る */
+    'require-sender-constraint'?: Insert<TokenAfterAuthenticateClient>;
+    /** client_credentials グラントに応答する */
+    'dispatch-client-credentials'?: Insert<TokenAfterAuthenticateClient>;
+    /** device_code を引き換える */
+    'dispatch-device-code'?: Insert<TokenAfterAuthenticateClient>;
+    /** auth_req_id を引き換える（CIBA） */
+    'dispatch-ciba'?: Insert<TokenAfterAuthenticateClient>;
+    /** grant_type を検証する */
+    'validate-grant-type'?: Insert<TokenAfterAuthenticateClient>;
+    /** refresh_token グラントを検証する */
+    'validate-refresh-token-grant'?: Insert<TokenAfterAuthenticateClient>;
+    /** authorization_code グラントを検証する */
+    'validate-authorization-code-grant'?: Insert<TokenAfterValidateAuthorizationCodeGrant>;
+    /** 署名鍵を選ぶ */
+    'select-signing-keys'?: Insert<TokenAfterValidateAuthorizationCodeGrant>;
+    /** サブジェクト、auth_time、nonce を取り出す */
+    'resolve-subject'?: Insert<TokenAfterResolveSubject>;
+    /** リフレッシュトークンを発行するか決める */
+    'decide-refresh-token-issuance'?: Insert<TokenAfterDecideRefreshTokenIssuance>;
+    /** トークンに含める acr と amr を決める */
+    'resolve-acr-amr'?: Insert<TokenAfterResolveAcrAmr>;
+    /** アクセストークンを発行する */
+    'issue-access-token'?: Insert<TokenAfterResolveAcrAmr>;
+    /** ID トークンを発行する */
+    'issue-id-token'?: Insert<TokenAfterResolveAcrAmr>;
+    /** アクセストークンのレコードを保存する */
+    'persist-access-token'?: Insert<TokenAfterResolveAcrAmr>;
+    /** リフレッシュトークンを発行して保存する */
+    'issue-refresh-token'?: Insert<TokenAfterResolveAcrAmr>;
+    /** 古いリフレッシュトークンを失効させる */
+    'revoke-rotated-refresh-token'?: Insert<TokenAfterResolveAcrAmr>;
+    /** トークンレスポンスのボディを組み立てる */
+    'build-token-response'?: Insert<TokenAfterResolveAcrAmr>;
+  };
+  '/userinfo'?: {
+    /** Bearer トークンを読み取る */
+    'parse-access-token'?: Insert<NoValues>;
+    /** アクセストークンを取得して検証する */
+    'resolve-access-token'?: Insert<UserinfoAfterResolveAccessToken>;
+    /** トークンで開示できるクレームを決める */
+    'resolve-claims'?: Insert<UserinfoAfterResolveAccessToken>;
+    /** レスポンスを組み立てる（JSON か署名付き JWT） */
+    'build-response'?: Insert<UserinfoAfterResolveAccessToken>;
+  };
+  '/introspect'?: {
+    /** イントロスペクションリクエストを解析する */
+    'parse-request'?: Insert<NoValues>;
+    /** コンフィデンシャルクライアントを認証する */
+    'authenticate-client'?: Insert<NoValues>;
+    /** 提示されたトークンを取得する */
+    'resolve-token'?: Insert<NoValues>;
+    /** トークンの情報をまとめる（有効かどうか） */
+    'build-response'?: Insert<NoValues>;
+  };
+  '/revoke'?: {
+    /** 失効リクエストを解析する */
+    'parse-request'?: Insert<NoValues>;
+    /** クライアントを認証する */
+    'authenticate-client'?: Insert<NoValues>;
+    /** 提示されたトークンを取得する */
+    'resolve-token'?: Insert<NoValues>;
+    /** トークンと同じグラントのトークンを失効させる */
+    'revoke-token'?: Insert<NoValues>;
+  };
+  '/register'?: {
+    /** 登録してよいリクエストか確かめる */
+    'verify-initial-access-token'?: Insert<NoValues>;
+    /** メディアタイプと本文の大きさを確かめる */
+    'check-request-headers'?: Insert<NoValues>;
+    /** JSON のメタデータを読み取る */
+    'parse-request'?: Insert<NoValues>;
+    /** ソフトウェアステートメントを検証して適用する */
+    'verify-software-statement'?: Insert<NoValues>;
+    /** メタデータを検証してクライアントを組み立てる */
+    'validate-metadata'?: Insert<NoValues>;
+    /** 登録数の上限を確かめてクライアントを保存する */
+    'store-client'?: Insert<NoValues>;
+  };
+  '/device_authorization'?: {
+    /** デバイス認可リクエストを解析する */
+    'parse-request'?: Insert<NoValues>;
+    /** クライアントを認証する */
+    'authenticate-client'?: Insert<NoValues>;
+    /** 登録済みのグラントとスコープを検証する */
+    'validate-request'?: Insert<NoValues>;
+    /** device_code と user_code を発行する */
+    'issue-device-code'?: Insert<NoValues>;
+  };
+  '/backchannel_authentication'?: {
+    /** バックチャネル認証リクエストを解析する */
+    'parse-request'?: Insert<NoValues>;
+    /** クライアントを認証する */
+    'authenticate-client'?: Insert<NoValues>;
+    /** 要求されたスコープを登録内容と照合する */
+    'validate-client-scope'?: Insert<NoValues>;
+    /** login_hint のユーザーで保留リクエストを作る */
+    'create-request'?: Insert<NoValues>;
+  };
+  routes?: readonly CustomRoute[];
+}
+
+/** 設定をそのまま返す。書いた位置から、関数の引数の型が決まる。 */
+export function defineSteps(config: StepConfig): StepConfig {
+  return config;
+}

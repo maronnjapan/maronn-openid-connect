@@ -2,6 +2,7 @@
  * What the authorization endpoint decides, and the authorization responses it
  * sends back to the client.
  */
+import type { EndpointResponse } from '../response';
 import {
   sanitizeErrorDescription,
   type AuthorizationRequestParams,
@@ -34,6 +35,8 @@ export type AuthorizationOutcome =
   | { kind: 'consent'; transactionId: string; cookies: string[] }
   /** OIDC Core 1.0 §3.1.2.2: the error cannot be redirected and stays on the OP. */
   | { kind: 'error'; error: string; errorDescription?: string }
+  /** The response a step of steps.config.ts answered with. */
+  | { kind: 'response'; response: EndpointResponse }
   /** An unexpected failure: OAuth error JSON (500). */
   | { kind: 'server_error' };
 

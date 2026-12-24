@@ -24,12 +24,12 @@ export const discoveryRoute = {
 } satisfies ProviderRoute;
 
 /** OP のメタデータを HTTP レスポンスにして返す。 */
-function handleDiscoveryRequest({ deps }: EndpointInput): ProviderResponse {
-  return toResponse(discovery(deps));
+async function handleDiscoveryRequest({ deps }: EndpointInput): Promise<ProviderResponse> {
+  return toResponse(await discovery(deps));
 }
 
 /** ディスカバリーのステップを順に呼び、OP のメタデータを返すレスポンスの記述を返す。 */
-function discovery(deps: ProviderDependencies): EndpointResponse {
+async function discovery(deps: ProviderDependencies): Promise<EndpointResponse> {
   // [collect-signing-algorithms] 公開する署名アルゴリズムを集める — OIDC Core 1.0 §15.1 / §5.3.2
   const { idTokenSigningKeys, userinfoSigningAlgValues } = collectAdvertisedSigningKeys(deps);
 

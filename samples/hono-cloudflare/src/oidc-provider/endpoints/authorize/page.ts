@@ -62,6 +62,7 @@ async function respond({ request, deps, views }: ScreenInput, outcome: Authoriza
     // 機能が成功の認可レスポンスに足した Cookie（Session Management のブラウザ状態など）も付ける。
     return respondToClient(views, outcome.response, outcome.cookies);
   }
+  if (outcome.kind === 'response') return toResponse(outcome.response);
   if (outcome.kind === 'login') {
     return redirectWithCookies(screenUrl(deps.config, '/login', outcome.transactionId), outcome.cookies);
   }

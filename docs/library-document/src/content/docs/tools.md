@@ -53,12 +53,12 @@ maronn-oidc explain fn verifyClientSecret --callers   # 関数の役割と、呼
 - エンドポイントや関数を、フローチャートで表示できます。
 - リクエストを書き換えて実行すると、そのリクエストで OP が実行した処理が、実行した順に再生されます。動くのは、全機能を有効にした Hono の OP です。
 
-URL は、このサイトのサイドバーの「補助ツール」にあります。
+URL は <https://maronn-oidc-map.maronn.workers.dev/> です。
 ソースはリポジトリの `apps/map` にあります。
 
 ## テストの画面
 
-Provider Map と同じサイトの `/tests/` にあるページです。
+Provider Map と同じサイトの `/tests/`（<https://maronn-oidc-map.maronn.workers.dev/tests/>）にあるページです。
 エンドポイントとステップごとに、それを確かめるテストケースとテストのコードが並びます。
 ユニットテストの無いステップも表示されます。
 
@@ -68,5 +68,5 @@ OP に加えた対応ごとに、何をしたか、なぜそうしたか、ど�
 対応の中のケースごとに、OP の振る舞い、根拠の条文、比べた案が書かれています。
 使い方を説明するこのドキュメントとは別のサイトにしています。
 
-URL は、このサイトのサイドバーの「補助ツール」にあります。
+URL は <https://maronn-oidc-ledger.maronn.workers.dev/> です。
 ソースはリポジトリの `apps/ledger` にあります。

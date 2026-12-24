@@ -112,8 +112,9 @@ API の互換性は保証しません。
 | アプリ | 内容 | 場所 |
 |---|---|---|
 | ライブラリのドキュメント | 使い方、エンドポイントの説明、機能ごとの設定 | <https://maronnjapan.github.io/maronn-openid-connect/> |
-| Provider Map | 生成される OP の処理をたどるページと、テストの画面 | Cloudflare Workers（[apps/map](apps/map/README.md)） |
-| 対応の台帳 | OP の振る舞いを決めた経緯の記録 | Cloudflare Workers（[apps/ledger](apps/ledger/README.md)） |
+| Provider Map | 生成される OP の処理をたどるページ | <https://maronn-oidc-map.maronn.workers.dev/> |
+| テストの画面 | エンドポイントとステップごとの、テストケースとテストのコード | <https://maronn-oidc-map.maronn.workers.dev/tests/> |
+| 対応の台帳 | OP の振る舞いを決めた経緯の記録 | <https://maronn-oidc-ledger.maronn.workers.dev/> |
 
 ドキュメントは、AI に読ませるための Markdown でも公開しています。
 目次は <https://maronnjapan.github.io/maronn-openid-connect/llms.txt> にあり、各ページは URL の末尾の `/` を `.md` に替えると Markdown で読めます。

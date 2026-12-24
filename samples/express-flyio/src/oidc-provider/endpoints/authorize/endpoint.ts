@@ -1,14 +1,5 @@
 import { defineEndpoint } from '../step.js';
 
-/**
- * 認可リクエストを検証し、トランザクションとして保存してから、画面が要るかどうかで応答を分ける。
- * 画面が要らないとき（`prompt=none` でセッションと同意がそろっているとき、または有効なセッションのエンドユーザーが要求されたスコープにすでに同意しているとき）は、すぐに認可レスポンスでクライアントに応答する。
- * 画面が要るときは、トランザクションの Cookie を付けて、ログイン画面か同意画面へリダイレクトする。
- * エラーになったときは、`redirect_uri` を確かめた後ならエラーの認可レスポンスでクライアントに応答し、確かめる前なら OP のエラー画面（`Accept` ヘッダーで JSON を求める呼び出し元には 400 の JSON）で応答する。
- * `POST` の `Content-Type` の誤り、パラメータの重複、`client_id` の欠落には、400 の JSON で応答する。
- *
- * @spec OIDC Core 1.0 §3.1.2
- */
 export const endpoint = defineEndpoint({
   id: 'authorize',
   order: 30,
@@ -19,12 +10,6 @@ export const endpoint = defineEndpoint({
   group: { id: 'authorization-code', label: '認可コードフロー' },
   spec: 'OIDC Core 1.0 §3.1.2',
   rearrangeable: true,
-  // Defined before the first step: the request and the values of the edge the
-  // block function takes (the mappers of request.ts read them), and the
-  // issuer of the provider. The response mode is declared there too
-  // (undefined unless a step of a feature, such as JARM's, form_post's or the
-  // Implicit Flow's fragment, which the Hybrid Flow shares, sets it), so the
-  // error step can read it whichever step failed.
   initial: ['request', 'edge', 'issuer'],
   steps: [
     'parse-request',

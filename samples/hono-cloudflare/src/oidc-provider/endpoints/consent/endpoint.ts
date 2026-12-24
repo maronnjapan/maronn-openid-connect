@@ -1,14 +1,5 @@
 import { defineEndpoint } from '../step.js';
 
-/**
- * GET ではトランザクションの同意画面を描画し、POST ではエンドユーザーの決定に応じた認可レスポンスをクライアントへ返す。
- * 承認なら認可コード（インプリシットフローとハイブリッドフローでは ID トークンやアクセストークン）を発行して同意を記録し、拒否なら `access_denied` を返す。
- *
- * 認可レスポンスは、認可リクエストが求めたレスポンスモードで返す。
- * フォームが別オリジンから送られたとき、トランザクションが見つからないとき、`csrf_token` が一致しないとき、決定の値が `approve` でも `deny` でもないとき、ログインが済んでいないときは、クライアントへリダイレクトせず、OP のエラーページで応答する。
- *
- * @spec OIDC Core 1.0 §3.1.2.4
- */
 export const endpoint = defineEndpoint({
   id: 'consent',
   order: 60,
@@ -19,7 +10,6 @@ export const endpoint = defineEndpoint({
   group: { id: 'authorization-code', label: '認可コードフロー' },
   spec: 'OIDC Core 1.0 §3.1.2.4',
   rearrangeable: false,
-  // Defined before the first step: the values the page took out of the request (request.ts).
   initial: ['input'],
   steps: [
     'load-transaction',

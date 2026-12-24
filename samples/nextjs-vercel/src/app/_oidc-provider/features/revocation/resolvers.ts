@@ -1,16 +1,6 @@
-/**
- * The resolvers the revocation endpoint finds and revokes the presented token
- * with, on the stores of the request.
- */
 import type { RevocationTokenResolvers } from '../../core';
 import type { ProviderStores } from '../../store';
 
-/**
- * トークンを探して失効させるリゾルバを作って返す。
- *
- * 失効エンドポイントが使う。
- * アクセストークンとリフレッシュトークンをストアから探す関数（なければ `null` を返す）、それぞれを失効させる関数、同じグラントのアクセストークンをまとめて失効させる関数を持つ。
- */
 export function createRevocationResolvers(stores: ProviderStores): RevocationTokenResolvers {
   const { accessTokenStore, refreshTokenStore } = stores;
   return {

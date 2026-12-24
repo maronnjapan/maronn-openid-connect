@@ -1,96 +1,41 @@
-/**
- * OpenID Connect Discovery 1.0
- * https://openid.net/specs/openid-connect-discovery-1_0.html
- */
-
 import { getJwaAlgorithm } from './crypto-utils.js';
 import { isLoopbackHostname } from './loopback.js';
 import { assertHasRs256Key } from './signing-key.js';
 
-/**
- * Provider Metadata configuration (camelCase input)
- * Maps to the OpenID Provider Metadata fields defined in Section 3.
- */
 export interface ProviderMetadataConfig {
-  // Required
   issuer: string;
   authorizationEndpoint: string;
   tokenEndpoint: string;
   jwksUri: string;
   responseTypesSupported: string[];
   subjectTypesSupported: string[];
-  /**
-   * ID Token signing keys registered with the OP. The list of advertised
-   * `id_token_signing_alg_values_supported` is derived from these keys via
-   * `getJwaAlgorithm` (deduplicated). Must include at least one RS256 key
-   * (OIDC Core 1.0 §15.1, enforced by `assertHasRs256Key`).
-   *
-   * Letting the OP advertise an alg list it cannot actually sign with breaks
-   * client-side ID Token verification, so we derive the list from the actual
-   * keys instead of accepting a manual string list.
-   */
   idTokenSigningKeys: CryptoKey[];
 
-  // Recommended
   userinfoEndpoint?: string;
   registrationEndpoint?: string;
   scopesSupported?: string[];
   claimsSupported?: string[];
-  /**
-   * OIDC Discovery 1.0 §3: Claim Types the OP supports (`normal` / `aggregated` /
-   * `distributed`). OPTIONAL; omitted means `normal` only. This OP implements Normal
-   * Claims only, so only `["normal"]` is valid here — any other value is rejected to
-   * avoid advertising an unimplemented capability (Aggregated/Distributed).
-   */
   claimTypesSupported?: string[];
-  /**
-   * Algorithms the OP can use to sign UserInfo responses.
-   * Required to advertise when any client uses userinfo_signed_response_alg
-   * (OIDC Discovery 1.0 Section 3, Core 1.0 Section 5.3.2).
-   */
   userinfoSigningAlgValuesSupported?: string[];
 
-  // Optional
   grantTypesSupported?: string[];
   tokenEndpointAuthMethodsSupported?: string[];
-  /**
-   * OIDC Discovery 1.0 §3 / RFC 8414 §2: JWS `alg` values the Token Endpoint
-   * accepts for the client assertion of `private_key_jwt` and `client_secret_jwt`
-   * (OIDC Core 1.0 §9). Required, and must not be empty, when
-   * `tokenEndpointAuthMethodsSupported` lists `private_key_jwt` or
-   * `client_secret_jwt` (RFC 8414 §2); optional otherwise, and left out of the
-   * document when absent or empty. `none` must not be listed.
-   */
   tokenEndpointAuthSigningAlgValuesSupported?: string[];
   responseModesSupported?: string[];
   claimsParameterSupported?: boolean;
   requestParameterSupported?: boolean;
   requestUriParameterSupported?: boolean;
-  /**
-   * OIDC Discovery 1.0 §3: JWS `alg` values the OP supports for signed Request
-   * Objects (`request` parameter). Advertise when `requestParameterSupported` is
-   * true so clients know which signing algorithms to use (e.g. `["RS256"]`).
-   */
   requestObjectSigningAlgValuesSupported?: string[];
 
-  // RFC 9207 §3: indicates that the AS returns the `iss` parameter in
-  // authorization responses for issuer identification.
   authorizationResponseIssParameterSupported?: boolean;
 
-  // RFC 8414 (OAuth 2.0 Authorization Server Metadata) — advertised here
-  // because the major IdPs put them on this same document even though
-  // OIDC Discovery 1.0 itself does not define them.
   introspectionEndpoint?: string;
   introspectionEndpointAuthMethodsSupported?: string[];
   revocationEndpoint?: string;
   revocationEndpointAuthMethodsSupported?: string[];
 }
 
-/**
- * OpenID Provider Metadata (snake_case output as per the spec)
- */
 export interface ProviderMetadata {
-  // Required
   issuer: string;
   authorization_endpoint: string;
   token_endpoint: string;
@@ -99,7 +44,6 @@ export interface ProviderMetadata {
   subject_types_supported: string[];
   id_token_signing_alg_values_supported: string[];
 
-  // Recommended
   userinfo_endpoint?: string;
   registration_endpoint?: string;
   scopes_supported?: string[];
@@ -107,7 +51,6 @@ export interface ProviderMetadata {
   claim_types_supported?: string[];
   userinfo_signing_alg_values_supported?: string[];
 
-  // Optional
   grant_types_supported?: string[];
   token_endpoint_auth_methods_supported?: string[];
   token_endpoint_auth_signing_alg_values_supported?: string[];
@@ -117,29 +60,14 @@ export interface ProviderMetadata {
   request_uri_parameter_supported?: boolean;
   request_object_signing_alg_values_supported?: string[];
 
-  // RFC 9207 §3
   authorization_response_iss_parameter_supported?: boolean;
 
-  // RFC 8414
   introspection_endpoint?: string;
   introspection_endpoint_auth_methods_supported?: string[];
   revocation_endpoint?: string;
   revocation_endpoint_auth_methods_supported?: string[];
 }
 
-/**
- * `issuer` を発行者の識別子として検証する。
- *
- * 次のどれかに当てはまれば `Error` を投げる。
- * - 空文字列である
- * - URL として解析できない
- * - スキームが `https` でない（開発用に、ループバックのホストの `localhost`、`127.` で始まる IPv4 アドレス、`[::1]` は除く）
- * - クエリを含む
- * - フラグメントを含む
- *
- * @spec OIDC Discovery 1.0 §3
- * @throws {Error} 上のどれかに当てはまるとき
- */
 function validateIssuer(issuer: string): void {
   if (!issuer) {
     throw new Error('issuer is required');
@@ -165,27 +93,6 @@ function validateIssuer(issuer: string): void {
   }
 }
 
-/**
- * 設定を検証し、OP のメタデータを組み立てて返す。
- *
- * 返す値はディスカバリーのメタデータで、設定のキャメルケースの名前を、仕様のスネークケースの名前（`authorization_endpoint` など）に置き換えたものである。
- * 次の設定がないか空なら `Error` を投げる。
- * - `issuer`（発行者の識別子としての条件も検証する）
- * - `authorizationEndpoint`、`tokenEndpoint`、`jwksUri`
- * - `responseTypesSupported`、`subjectTypesSupported`、`idTokenSigningKeys`
- *
- * `idTokenSigningKeys` には、RS256 の鍵が少なくとも 1 つ必要である（OIDC Core 1.0 §15.1）。
- * `id_token_signing_alg_values_supported` には、鍵の集合から求めたアルゴリズムを、重複を除いて鍵の順に並べる。
- *
- * 任意の項目のうち、配列は要素があるときだけ、真偽値は指定されたときだけ、エンドポイントの URL は空でないときだけ含める。
- * `claimTypesSupported` に指定できる値は `normal` だけである。
- * `tokenEndpointAuthMethodsSupported` に `private_key_jwt` か `client_secret_jwt` があれば、`tokenEndpointAuthSigningAlgValuesSupported` は必須で、空にできない。
- *
- * @spec OIDC Discovery 1.0 §3
- * @spec OIDC Core 1.0 §15.1
- * @spec RFC 8414 §2
- * @throws {Error} 必須の設定がないか空のとき、`issuer` が条件を満たさないとき、RS256 の鍵がないとき、RSASSA-PKCS1-v1_5 でも ECDSA でもない鍵があるとき、`claimTypesSupported` に `normal` 以外の値があるとき、`tokenEndpointAuthMethodsSupported` に `private_key_jwt` か `client_secret_jwt` があるのに `tokenEndpointAuthSigningAlgValuesSupported` が無いか空のとき、または `tokenEndpointAuthSigningAlgValuesSupported` に `none` があるとき
- */
 export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderMetadata {
   validateIssuer(config.issuer);
 
@@ -207,11 +114,8 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
   if (!config.idTokenSigningKeys || config.idTokenSigningKeys.length === 0) {
     throw new Error('idTokenSigningKeys must not be empty');
   }
-  // 鍵の集合に RS256 の鍵が 1 つもなければ例外を投げる（OIDC Core 1.0 §15.1）。
   assertHasRs256Key(config.idTokenSigningKeys);
 
-  // 公開するアルゴリズムを、実際の鍵の集合から重複を除いて求める。
-  // 鍵の順を保つので、同じ順の鍵からは毎回同じ一覧ができる。
   const idTokenAlgs: string[] = [];
   const seenAlgs = new Set<string>();
   for (const key of config.idTokenSigningKeys) {
@@ -232,14 +136,12 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
     id_token_signing_alg_values_supported: idTokenAlgs,
   };
 
-  // 推奨の項目を、設定されていれば含める。
   if (config.userinfoEndpoint) {
     metadata.userinfo_endpoint = config.userinfoEndpoint;
   }
   if (config.registrationEndpoint) {
     metadata.registration_endpoint = config.registrationEndpoint;
   }
-  // 要素のない配列の項目は含めない（OIDC Discovery 1.0 の MUST）。
   if (config.scopesSupported && config.scopesSupported.length > 0) {
     metadata.scopes_supported = config.scopesSupported;
   }
@@ -247,8 +149,6 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
     metadata.claims_supported = config.claimsSupported;
   }
   if (config.claimTypesSupported && config.claimTypesSupported.length > 0) {
-    // `normal` 以外の値があれば例外を投げる（OIDC Core 1.0 §5.6）。
-    // この OP は通常のクレームしか返さない（`filterClaimsByScope()` は `_claim_names` も `_claim_sources` も出力しない）ので、ほかの種類を公開すると実際の振る舞いと食い違う。
     const invalid = config.claimTypesSupported.filter((t) => t !== 'normal');
     if (invalid.length > 0) {
       throw new Error(
@@ -265,15 +165,12 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
       config.userinfoSigningAlgValuesSupported;
   }
 
-  // 任意の項目を、設定されていれば含める。
   if (config.grantTypesSupported && config.grantTypesSupported.length > 0) {
     metadata.grant_types_supported = config.grantTypesSupported;
   }
   if (config.tokenEndpointAuthMethodsSupported && config.tokenEndpointAuthMethodsSupported.length > 0) {
     metadata.token_endpoint_auth_methods_supported = config.tokenEndpointAuthMethodsSupported;
   }
-  // `private_key_jwt` か `client_secret_jwt` を公開するのに、署名のアルゴリズムの一覧が無いか空なら例外を投げる（RFC 8414 §2 の MUST）。
-  // 一覧を省いても既定のアルゴリズムは決まらないので、クライアントはアサーションに署名するアルゴリズムを選べないためである。
   const advertisesJwtClientAuth = (config.tokenEndpointAuthMethodsSupported ?? []).some(
     (method) => method === 'private_key_jwt' || method === 'client_secret_jwt',
   );
@@ -292,8 +189,6 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
     config.tokenEndpointAuthSigningAlgValuesSupported &&
     config.tokenEndpointAuthSigningAlgValuesSupported.length > 0
   ) {
-    // `none` を含めていれば例外を投げる（OIDC Discovery 1.0 §3、RFC 8414 §2 の MUST NOT）。
-    // 署名の無いクライアントアサーションは、クライアント認証にならないためである。
     if (config.tokenEndpointAuthSigningAlgValuesSupported.includes('none')) {
       throw new Error('token_endpoint_auth_signing_alg_values_supported must not contain none');
     }
@@ -320,14 +215,11 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
       config.requestObjectSigningAlgValuesSupported;
   }
 
-  // 認可レスポンスに発行者の識別子（`iss`）を付けるかどうかを公開する（RFC 9207 §3）。
   if (config.authorizationResponseIssParameterSupported !== undefined) {
     metadata.authorization_response_iss_parameter_supported =
       config.authorizationResponseIssParameterSupported;
   }
 
-  // RFC 8414 の項目を、設定されていれば含める。
-  // 対応する `*_auth_methods_supported` の一覧を公開するにはエンドポイントの URL も必要だが（RFC 8414 §2）、この関数はそれを確かめない。
   if (config.introspectionEndpoint) {
     metadata.introspection_endpoint = config.introspectionEndpoint;
   }

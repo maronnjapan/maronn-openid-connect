@@ -18,19 +18,6 @@ export const meta = step({
   before: ['authenticate-client'],
 });
 
-/**
- * PAR エンドポイントのリクエストのクライアント証明書で、`client_id` のクライアントを認証し、認証できたときだけその結果を返す。
- *
- * `self_signed_tls_client_auth` を登録したクライアントが、登録した証明書と同じ証明書を提示したとき、または `tls_client_auth` を登録したクライアントが、チェーンを検証済みで SAN が登録した主体と同じ証明書を提示したときに、そのクライアントと認証できた方式を返す（`authenticateMtlsClient()`、client-auth.ts）。
- * それ以外のリクエスト（`client_id` が無い、クライアントがどちらの方式も登録していない、証明書が無い、証明書が登録と合わない）には `undefined` を返し、エラーは投げない。
- * 返した値は、次のクライアント認証のステップ（`authenticatePushingClient()`）が core の `extractClientCredentials()` へ渡す。
- * core は、ほかの認証情報を送っていないリクエストで、その方式を使われた方式とする。
- * `undefined` を返したリクエストは、証明書で認証する方式だけを登録したクライアントのものなら、そのステップが `invalid_client` で拒否する。
- *
- * @spec RFC 8705 §2
- * @spec RFC 8705 §2.1
- * @spec RFC 8705 §2.2
- */
 export async function authenticateMtlsPushingClient(
   deps: AuthenticateMtlsClientDependencies,
   input: MtlsRequestInput,

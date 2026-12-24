@@ -1,28 +1,13 @@
-/**
- * Operator routes: change the public keys of a registered client while the
- * app runs, the way an operator changes the client_jwks rows of a provider
- * generated with --db sql. The provider reads the keys on every request, so
- * the next request uses them (tests/e2e/specs/client-keys.spec.ts relies on
- * that). POST /operator/signing-keys/rotate rotates the OP's own signing key
- * (OIDC Core 1.0 §10.1.1): a new key signs from the next request on, and the
- * old ones stay in the JWKS (tests/e2e/specs/signing-key-rotation.spec.ts).
- *
- * They exist only when APP_OPERATOR_TOKEN is set, and answer only a request
- * that presents it as a Bearer token. Never set it in production.
- */
 import type { JwkSet } from './oidc-provider/core/index.js';
 import { Hono } from 'hono';
 import type { Database } from './oidc-provider/db/index.js';
 
-/** Whether an Authorization header presents the operator token. */
 export function presentsOperatorToken(authorization: string | undefined, token: string): boolean {
   return authorization === `Bearer ${token}`;
 }
 
-/** One public key of a JWK Set. */
 type Jwk = JwkSet['keys'][number];
 
-/** Add key to the keys of purpose. false when the client is not registered. */
 export function addClientKey(db: Database, clientId: string, purpose: string, key: Jwk): boolean {
   const registration = db.clients.get(clientId);
   if (!registration) return false;
@@ -34,7 +19,6 @@ export function addClientKey(db: Database, clientId: string, purpose: string, ke
   return true;
 }
 
-/** Remove the key with kid from the keys of purpose. */
 export function removeClientKey(db: Database, clientId: string, purpose: string, kid: string): boolean {
   const registration = db.clients.get(clientId);
   if (!registration) return false;
@@ -46,7 +30,6 @@ export function removeClientKey(db: Database, clientId: string, purpose: string,
   return true;
 }
 
-/** Remove every key of the client. */
 export function clearClientKeys(db: Database, clientId: string): boolean {
   const registration = db.clients.get(clientId);
   if (!registration) return false;
@@ -55,7 +38,6 @@ export function clearClientKeys(db: Database, clientId: string): boolean {
   return true;
 }
 
-/** Build the operator routes, which answer only a request that presents the operator token. */
 export function createOperatorApp(
   db: Database,
   token: string,
@@ -81,8 +63,6 @@ export function createOperatorApp(
     const found = clearClientKeys(db, c.req.param('clientId'));
     return found ? c.body(null, 204) : c.json({ error: 'not_found' }, 404);
   });
-  // OIDC Core 1.0 §10.1.1: rotate the OP's signing key while the app runs. The
-  // new key signs from the next request on, and the old one stays in the JWKS.
   operator.post('/signing-keys/rotate', async (c) => c.json(await rotateSigningKey()));
   return operator;
 }

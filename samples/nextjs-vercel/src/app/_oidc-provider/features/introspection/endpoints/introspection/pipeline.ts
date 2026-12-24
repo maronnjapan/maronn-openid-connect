@@ -15,41 +15,16 @@ import { resolveIntrospectedToken } from './steps/resolve-token';
 import { respondIntrospectionError } from './steps/respond-error';
 import { respondIntrospection } from './steps/respond';
 
-/**
- * Token Introspection endpoint (API layer).
- * RFC 7662 Section 2
- *
- * Each block below calls one step (one box of
- * `maronn-oidc graph --detail steps --endpoint introspection`): parse the
- * request, authenticate the confidential client, resolve the token, describe
- * it, and answer. A step that throws ends in respondIntrospectionError().
- *
- * Confidential client only — a caller registered with
- * token_endpoint_auth_method 'none' is rejected with invalid_client
- * (RFC 7662 §2.1 / RFC 9701 §5), because a public client_id alone is not
- * authentication. Response is always cache-busting per RFC 7662 Section 2.2.
- *
- * With the mtls extension, the (feature: mtls) block before client
- * authentication compares the client certificate of the request with the
- * certificates of a client registered with self_signed_tls_client_auth, or
- * with the subject of a client registered with tls_client_auth, and
- * [authenticate-client] takes its result as the authentication of the client
- * (RFC 8705 §2.1 / §2.2).
- */
 export const introspectionRoute = {
   path: '/introspect',
   handlers: { POST: handleIntrospectionRequest },
   cors: 'protected',
 } satisfies ProviderRoute;
 
-/** イントロスペクションリクエストを処理し、結果を HTTP レスポンスにして返す。 */
 async function handleIntrospectionRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
   return toResponse(await introspect(deps, request));
 }
 
-/**
- * イントロスペクションエンドポイントのステップを順に呼び、トークンの情報（JSON か、機能が署名した JWT）かエラーのレスポンスの記述を返す。
- */
 async function introspect(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [parse-request] イントロスペクションリクエストを解析する — RFC 7662 §2.1

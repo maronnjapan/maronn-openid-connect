@@ -1,19 +1,9 @@
-/**
- * The resolvers the introspection endpoint looks the presented token up with,
- * on the stores of the request.
- */
 import type {
   IntrospectionAccessTokenResolver,
   IntrospectionRefreshTokenResolver,
 } from '../../core/index.js';
 import type { ProviderStores } from '../../store.js';
 
-/**
- * ストアからトークンを探すリゾルバを作って返す。
- *
- * イントロスペクションエンドポイントが、アクセストークンとリフレッシュトークンを探すのに使う。
- * どちらのリゾルバも、ストアにトークンがなければ `null` を返す。
- */
 export function createIntrospectionResolvers(stores: ProviderStores): {
   introspectionAccessTokenResolver: IntrospectionAccessTokenResolver;
   introspectionRefreshTokenResolver: IntrospectionRefreshTokenResolver;

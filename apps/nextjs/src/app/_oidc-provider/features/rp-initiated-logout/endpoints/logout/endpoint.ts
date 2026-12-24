@@ -1,14 +1,5 @@
 import { defineEndpoint } from '../../../../endpoints/step';
 
-/**
- * クライアントからの要求でエンドユーザーのセッションを終了し、`post_logout_redirect_uri` へリダイレクトするか、ログアウトの完了画面を表示する。
- *
- * `id_token_hint` が現在のセッションのエンドユーザーを示し、`post_logout_redirect_uri` が送られていないか登録された値と一致するときはすぐにログアウトし、そうでなければ先に確認画面でエンドユーザーに確かめる。
- *
- * `--enable rp-initiated-logout` を付けて生成したときだけ含まれる。
- *
- * @spec RP-Initiated Logout 1.0 §2
- */
 export const endpoint = defineEndpoint({
   id: 'logout',
   order: 170,
@@ -20,7 +11,6 @@ export const endpoint = defineEndpoint({
   spec: 'RP-Initiated Logout 1.0 §2',
   feature: 'rp-initiated-logout',
   rearrangeable: false,
-  // Defined before the first step: the values the page took out of the request (request.ts of the feature).
   initial: ['input'],
   steps: [
     'process-end-session-request',

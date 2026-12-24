@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { commentsPathOf, firstParagraphOf, jsDocOf, noteMarkersOf, parseComments, withNotes, withoutNoteMarkers } from '../extract/comments.js';
 import { analyzeFunctions, type FunctionRoot } from '../extract/functions.js';
 import { buildSourceCatalog, readEndpointMeta } from '../extract/meta.js';
+import { extractProvider } from '../generate.js';
+import { readExtractionDefinition, readFunctionRoots, readSourceComments, readSourceFiles, twinOf } from '../extract/templates.js';
 
 const COMMENTS = `## verifyClient
 
@@ -161,5 +163,38 @@ describe('the endpoint meta', () => {
   it('should give the catalog of a source the comments file at the path of each endpoint.ts', () => {
     const catalog = buildSourceCatalog(new Map([['endpoints/token/endpoint.ts', source]]), new Map([['endpoints/token/endpoint.ts', '## endpoint\n\nIssue tokens.\n']]));
     expect(catalog.endpoints[0]?.summary).toBe('Issue tokens.');
+  });
+});
+
+describe('the comments files of the repository', () => {
+  const definition = readExtractionDefinition();
+
+  it('should give a file of a twin directory the comments file of its twin', () => {
+    expect(twinOf('nextjs', 'app/_oidc-provider/client-auth.ts', definition)).toEqual({ source: 'hono', path: 'oidc-provider/client-auth.ts' });
+    expect(twinOf('nextjs', 'app/token/route.ts', definition)).toBe(undefined);
+    const hono = readSourceComments('hono', definition);
+    const nextjs = readSourceComments('nextjs', definition);
+    expect(hono.get('oidc-provider/client-auth.ts')).toBeDefined();
+    expect(nextjs.get('app/_oidc-provider/client-auth.ts')).toBe(hono.get('oidc-provider/client-auth.ts'));
+  });
+
+  it('should define every note the code of the roots names', () => {
+    const missing: string[] = [];
+    for (const root of readFunctionRoots(definition) ?? []) {
+      for (const [path, source] of root.files) {
+        const notes = parseComments(root.comments?.get(path) ?? '').notes;
+        for (const marker of noteMarkersOf(source)) if (!notes.has(marker.id)) missing.push(`${root.name}:${path}:${marker.line}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('should generate the code without its note markers', () => {
+    const sources = readSourceFiles('hono', definition);
+    expect([...sources.values()].some((source) => noteMarkersOf(source).length > 0)).toBe(true);
+    for (const framework of ['hono', 'nextjs']) {
+      const withMarkers = extractProvider({ framework, features: {} }).filter((file) => noteMarkersOf(file.content).length > 0);
+      expect(withMarkers.map((file) => file.path)).toEqual([]);
+    }
   });
 });

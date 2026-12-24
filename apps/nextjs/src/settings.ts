@@ -1,17 +1,7 @@
-/**
- * The settings of the app, read from environment variables.
- *
- * Every variable is optional: left unset, the provider keeps the defaults of
- * the code in app/_oidc-provider/. tests/e2e starts the app with them set, and
- * so can you (see README.md). Where the app listens comes from `next start`
- * (HOST, PORT), and the issuer from OIDC_ISSUER or ISSUER
- * (_oidc-provider/provider.ts).
- */
 import type { ClientRegistration } from './app/_oidc-provider/config';
 
 export type Environment = Readonly<Record<string, string | undefined>>;
 
-/** A positive integer variable; a value that is not one stops the app instead of being half-read. */
 function readPositiveInteger(env: Environment, name: string): number | undefined {
   const value = env[name];
   if (value === undefined || value === '') return undefined;
@@ -21,7 +11,6 @@ function readPositiveInteger(env: Environment, name: string): number | undefined
   return Number(value);
 }
 
-/** A comma-separated list, without empty entries. */
 export function readList(value: string | undefined): string[] {
   return (value ?? '')
     .split(',')
@@ -29,10 +18,6 @@ export function readList(value: string | undefined): string[] {
     .filter((entry) => entry.length > 0);
 }
 
-/**
- * The clients of OIDC_CLIENTS_JSON (a JSON array of ClientRegistration), or
- * the two clients tests/e2e uses by default.
- */
 export function readRegisteredClients(encoded: string | undefined): ClientRegistration[] {
   if (encoded) {
     return JSON.parse(encoded) as ClientRegistration[];
@@ -59,23 +44,11 @@ export function readRegisteredClients(encoded: string | undefined): ClientRegist
   ];
 }
 
-/**
- * Dynamic client registration (RFC 7591): the inventory cap.
- * An unset variable keeps the default of the code (100). The verifier
- * functions of the registration config (initial access token, software
- * statement) are code, not environment: set them with
- * extendDynamicClientRegistrationConfig() where the app starts.
- */
 export function readDynamicClientRegistration(env: Environment): { maxRegisteredClients?: number } {
   const maxRegisteredClients = readPositiveInteger(env, 'OIDC_DCR_MAX_CLIENTS');
   return maxRegisteredClients === undefined ? {} : { maxRegisteredClients };
 }
 
-/**
- * EXPERIMENTAL (Cross-App Access / ID-JAG): the trust configuration, so two
- * instances of the app can play the IdP and the resource authorization server
- * against each other (tests/e2e does exactly that).
- */
 export function readCrossAppAccess(env: Environment): {
   allowedAudiences: string[];
   trustedIdentityProvider?: { issuer: string; jwksUri: string };
@@ -93,8 +66,6 @@ export function readCrossAppAccess(env: Environment): {
           },
         }
       : {}),
-    // Actor tokens (act claim) are an opt-in extension beyond the draft's
-    // normative scope, so they stay off unless the deployment flips this.
     allowActorTokens: env['XAA_ALLOW_ACTOR_TOKENS'] === '1',
     ...(env['XAA_ACTOR_TOKEN_RESOLVER'] === 'access-token' ? { actorTokenResolver: 'access-token' as const } : {}),
   };

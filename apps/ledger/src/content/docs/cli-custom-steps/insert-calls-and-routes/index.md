@@ -1,0 +1,136 @@
+---
+title: "関数の呼び出しとルートを、生成するコードに入れる"
+description: 関数が書いてある位置だけに、ステップの直後で関数を呼ぶコードを入れ、steps.config.ts のルートを生成した OP のルートとして登録する。
+status: proposed
+focus: [calls, rest]
+---
+
+## このページを読む目的
+
+`steps.config.ts` に書いた関数とルートが、生成するコードのどこに、どんな形で入るかをコードで確かめるページです。
+未使用の変数を消す処理との順番と、呼び出しを足せないときの動きも分かります。
+読んだ後は、入れた呼び出しに合わせて OP のコードを変える [差し込んだ関数の応答を返せるように、apps を変える](../apps-changes/) へ進んでください。
+
+## 判断してほしいこと
+
+次の点は、相談せずに決めました。確かめてください。
+
+- 関数を呼ぶ `pipeline.ts` が書き換えられていて、`--update` では呼び出しを足せないとき、何も書き込まずに止まる形でよいか。
+- 足すルートの HTTP メソッドを `GET` と `POST` だけにし、CORS のヘッダーを付けない形でよいか。
+
+## いま見ているところ
+
+図の「pipeline.ts に関数の呼び出しを入れ、ルートを登録する」と「だれも読まない変数と import を消す」です。
+手前では、[値の台帳から、位置ごとに使える値の型を生成する](../value-ledger-and-types/) で位置と値が決まり、[steps.config.ts を、import 先を読み込まずに読む](../read-steps-config/) で関数の数とルートを取り出しています。
+この後は、生成した OP にリクエストが届くと、ステップの直後に関数が動きます。
+
+## 実装
+
+### ステップの直後に呼び出しを入れる
+
+関数が 1 つ以上書いてある位置だけに、ブロックのすぐ後に呼び出しを入れます。
+
+```ts title="endpoints/token/pipeline.ts（生成されるコードの抜粋）"
+    // [after-authenticate-client] (custom) steps.config.ts
+    for (const run of steps['/token']?.['authenticate-client'] ?? []) {
+      const response = await run({ grantType: params.grant_type, clientId: tokenClient.clientId, clientScopes: tokenClient.scope });
+      if (response) return response;
+    }
+```
+
+関数は書いた順に動き、応答を返した関数で処理が終わります。
+関数が例外を投げると、`pipeline.ts` の `catch` が、そのエンドポイントのエラーの応答にします。
+
+関数が書いてない位置には、呼び出しを入れません。
+差し込まない利用者の `pipeline.ts` を、これまでと同じに保つためです。
+その代わり、空だった配列に関数を書いただけでは動かず、`--update` を実行する必要があります。
+関数がすでに書いてある配列に足すときは、呼び出しが配列を読むので、生成し直さなくても動きます。
+
+### 未使用の変数を消す前に入れる
+
+`generate` は、機能を外すと、だれも読まなくなった変数を `dropUnusedBindings()` で消します。
+呼び出しは、その前に入れます。
+
+```diff lang="ts" title="packages/cli/src/generate.ts（transformPipeline() の抜粋）"
+   if (keep !== undefined) result = reorderOwnerBlocks(result, keep);
++  // Before the bindings nothing reads are dropped: a function of steps.config.ts may be the only reader of one.
++  if (withCalls !== undefined && endpoint?.rearrangeable === true) result = withCalls(result, endpoint);
+   if (result === source) return source;
+   return dropUnusedImports(dropUnusedParameters(dropUnusedBindings(result)));
+```
+
+後に入れると、差し込んだ関数だけが読む値が、先に消されてしまいます。
+
+呼び出しの引数は、いったん `'grantType': params.grant_type` のように、名前を引用符で囲んで書きます。
+`dropUnusedBindings()` は文字列の中を読まないので、囲まないと、`pipeline.ts` にある同じ名前の変数 `grantType` を読んでいるように見え、未使用の変数が残って型検査に落ちます。
+引用符は、変数を消した後に `finishCalls()` で外します。
+`steps.config.ts` の import も、`finishCalls()` で足します。
+元のアプリに `steps.config.ts` は無いので、import の先を確かめる処理（`mapSpecifiers()`）より前に足すと、エラーになるためです。
+
+### 呼び出しを足せないときは止まる
+
+`--update` を実行しても、利用者が書き換えた `pipeline.ts` は上書きされません。
+その `pipeline.ts` に要る呼び出しが無いときは、何も書き込まずに止まります。
+
+```ts title="packages/cli/src/index.ts（抜粋）"
+function refuseUncalledSteps(outputDir: string, update: readonly PlannedUpdate[]): void {
+  const uncalled = update
+    .filter((entry) => entry.action === 'keep-changed')
+    .flatMap(({ file }) => callsMissingFrom(readFileSync(join(outputDir, file.path), 'utf-8'), file).map((call) => `  ${file.path}: ${call}`));
+  if (uncalled.length === 0) return;
+```
+
+続けると、`steps.config.ts` に書いた関数が動かないまま、生成が成功したように見えるためです。
+利用者が自分で同じ呼び出しを書いていれば、止まりません。
+
+### ルートを登録する
+
+`steps.config.ts` のルートごとに、`custom-routes.ts` に `ProviderRoute` を書きます。
+
+```ts title="custom-routes.ts（生成されるコードの抜粋）"
+async function answer(path: string, { request }: EndpointInput): Promise<ProviderResponse> {
+  const route = steps.routes?.find((candidate) => candidate.path === path);
+  if (route === undefined) throw new Error(`steps.config.ts has no route ${path}`);
+  return toResponse(await route.run(request));
+}
+
+export const customRoute0 = {
+  path: '/acme/status',
+  handlers: { GET: (input: EndpointInput) => answer('/acme/status', input) },
+} satisfies ProviderRoute;
+```
+
+Hono、Express、Fastify では、機能の一覧（`features/enabled.ts`）の最後に、`custom-routes` として足します。
+フレームワークのファイルは機能の一覧からルートを登録するので、変えずに済みます。
+Next.js では、そのパスに `route.ts` を生成します。
+
+ルートのパスと HTTP メソッドは、生成のときに次を確かめ、合わなければ何も書き込まずに止まります。
+
+- パスが `/acme/status` のような絶対パスで、区切りごとの名前が英数字、`.`、`~`、`-` で始まる。Next.js では、パスがそのまま出力先のディレクトリになるので、`..` で出力先の外に出ることと、`_` で始まる非公開のディレクトリになることを防ぐ。
+- OP が使うパスと重ならない。Next.js では、生成する `route.ts` と `page.tsx` の場所も OP のパスとして数える。
+- 同じパスを 2 回書いていない。
+- HTTP メソッドが `GET` か `POST`。生成した OP のルートの型（`ProviderRoute`）が、この 2 つだけを受け取るためである。
+
+足したルートには、CORS のヘッダーを付けません。
+付ける設定（`ProviderRoute` の `cors`）は、OP のエンドポイントの方針を選ぶもので、利用者のルートがどちらに当たるかを CLI は決められないためです。
+関数が返す応答の `headers` に書けば、付けられます。
+
+### テスト
+
+- `packages/cli/src/__tests__/steps.test.ts` で、呼び出しが入る場所と引数、未使用の変数が残らないこと、断るルート、`--update` で止まることを確かめます。
+- `packages/cli/src/__tests__/steps-runtime.test.ts` で、関数とルートを書いた Hono の OP を生成し、リクエストを送って応答を確かめます。
+- Express、Fastify、Next.js は、`test:matrix` の型検査と、手元で動かした確認だけです。リクエストを送る自動テストはありません。
+
+## 検討事項
+
+ケースはありません。
+差し込んだ関数の応答をどう返すかは、次の方針のケース [`/authorize` に差し込んだ関数が応答を返したとき](../apps-changes/authorize-response-of-a-function/) で扱います。
+ほかのエンドポイントでは、呼び出しが応答をそのまま返すので、OP の振る舞いとして決めることは残っていません。
+
+## 合意
+
+人の確認はまだです。
+
+## 経緯
+
+- この方針を、実装の前に計画として書きました。

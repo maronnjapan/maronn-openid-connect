@@ -1,0 +1,132 @@
+---
+title: "値の台帳から、位置ごとに使える値の型を生成する"
+description: 関数に渡してよい値だけを人が台帳に書き、その値がどの位置から使えるかは生成する pipeline.ts を読んで決め、位置ごとの型を step-values.ts に書く。
+status: proposed
+focus: [values, positions, types]
+---
+
+## このページを読む目的
+
+利用者の関数を差し込める位置と、そこで使える値を、CLI がどう決めるかをコードで確かめるページです。
+値の一覧だけを人が書き、使える位置は生成するコードから求める形にした理由が分かります。
+読んだ後は、この方針から出てきたケース [クライアント認証より前の位置に差し込んだ関数](./position-before-client-authentication/) へ進んでください。
+
+## 判断してほしいこと
+
+次の点は、相談せずに決めました。確かめてください。
+
+- 関数に渡す値の一覧と、その名前でよいか（下の「関数に渡す値を台帳に書く」の表）。名前は利用者のコードに残るので、リリースの後に変えると、利用者の関数が型検査に落ちます。
+- 応答を返すステップの後と、画面のエンドポイント（`/login`、`/consent` など）には差し込めない形でよいか。
+- 値の意味（`meaning`）が古くなっても自動では見つからず、人がレビューで確かめる形でよいか。
+
+## いま見ているところ
+
+図の「関数に渡してよい値の台帳」「差し込める位置と、位置ごとに使える値を決める」「位置ごとに使える値の型」です。
+手前では、これまでどおり `generate` が `apps/` の `pipeline.ts` から、使わない機能のブロックを除き、`--flow` の順に並べ替えています。
+ここで決めた位置と値は、次の方針 [steps.config.ts を、import 先を読み込まずに読む](../read-steps-config/) で利用者が書いた位置の検査に、その次の方針で呼び出しの引数に使います。
+
+## 実装
+
+### 関数に渡す値を台帳に書く
+
+値ごとに、公開する名前、型、意味と、`pipeline.ts` の中でその値を読む式を書きます。
+
+```ts title="packages/cli/src/steps/values.ts（抜粋）"
+export interface StepValue {
+  /** The name the function takes it by. It stays when the name in the code changes. */
+  name: string;
+  /** Its TypeScript type, of basic shapes only (no type of the provider). */
+  type: string;
+  /** What it is, for the person who writes the function. Printed as the JSDoc of step-values.ts. */
+  meaning: string;
+  /** The expression that gives it in pipeline.ts: a variable a step gives, or a field of one. */
+  read: string;
+}
+```
+
+| エンドポイント | 値 |
+| --- | --- |
+| `/authorize` | `clientId`、`redirectUri`、`scopes`、`loginHint`、`acrValues`、`hintedSubject` |
+| `/token` | `grantType`、`clientId`、`clientScopes`、`scopes`、`subject`、`authTime`、`issuesRefreshToken`、`acr`、`amr` |
+| `/userinfo` | `clientId`、`subject`、`scopes` |
+
+ほかのエンドポイントの位置では、関数は値を受け取りません。
+公開する名前を式と分けたので、`apps/` の中の変数の名前を変えても、利用者の関数は変わりません。
+型は `string` などの基本の形だけで書きます。内部の型の名前は、差し込む人には意味が分からないためです。
+
+署名鍵、ストア、クライアントシークレット、トークンは台帳に入れません。
+OP の外で書かれた関数に渡すと、漏れたときに OP 全体の鍵やトークンを替えることになるためです。
+
+### 使える位置を、生成する pipeline.ts から求める
+
+値がどの位置から使えるかは、台帳に書きません。
+生成する `pipeline.ts` のブロックを上から読み、ブロックが作る変数を集め、台帳の式の先頭の変数ができたところから、その値を使えるようにします。
+
+```ts title="packages/cli/src/steps/steps.ts（positionsOf() の抜粋）"
+  for (const block of parseOwnerBlocks(source)) {
+    for (const name of variablesGivenBy(lines, block)) given.add(name);
+    const adds = values.filter((value) => !available.includes(value) && given.has(value.read.split('.')[0] ?? ''));
+    available.push(...adds);
+    const step = steps.find((candidate) => candidate.id === block.id);
+    // Nothing runs after a step that answers the request.
+    if (step === undefined || step.kind === 'respond') continue;
+    positions.push({ id: block.id, label: step.label, adds, values: [...available], block });
+  }
+```
+
+`variablesGivenBy()` は、ブロックと同じ字下げにある宣言と、手前の `let` への代入から、変数の名前を取り出します。
+機能を外したときに CLI が残す `const <名前> = undefined;` は、値ができた場所と数えません。
+数えると、値の無い位置で使えることになるためです。
+
+この形にしたので、使える位置は、機能の有無と `--flow` での並べ替えに自動で合います。
+たとえば `issuesRefreshToken` は、`refresh-token` を外した生成には出てきません。
+
+ステップの `meta` にある `produces`（そのステップが作る値の一覧）から求める形は採りませんでした。
+`produces` は人が書くので、実際のコードと違っていても気づけないためです。
+実際に、`/authorize` の `authenticate-silently` と `reuse-session` の `produces` は、作らない `session` を挙げていました。
+この 2 つは、[apps の変更](../apps-changes/) で直します。
+
+### 位置ごとの型を step-values.ts に書く
+
+値が増える位置ごとに interface を 1 つ書き、前の位置の interface を `extends` します。
+
+```ts title="_oidc-provider/step-values.ts（生成されるコードの抜粋）"
+/** `/token` の `parse-request` の後で使える値。 */
+export interface TokenAfterParseRequest {
+  /** リクエストの `grant_type`。まだ検証していない。 */
+  grantType: string;
+}
+
+/** `/token` の `authenticate-client` の後で使える値。 */
+export interface TokenAfterAuthenticateClient extends TokenAfterParseRequest {
+  /** 認証したクライアントの ID。 */
+  clientId: string;
+  /** そのクライアントが要求してよいスコープ。制限がなければ undefined。 */
+  clientScopes: readonly string[] | undefined;
+}
+```
+
+まだ使えない値を関数が読むと、型検査で落ちます。エディターの補完にも、その位置で使える値だけが出ます。
+
+`defineSteps()` は、`StepConfig` をそのまま受け取る関数にし、ジェネリックにしません。
+ジェネリックにすると、存在しないステップの名前を書いても型検査に通るためです。
+
+### 台帳とコードがずれていないことを確かめる
+
+- `packages/cli/src/__tests__/steps.test.ts` の `describe('the values of each position')` で、すべての機能を有効にした Hono と Next.js の生成物について、台帳のすべての値に、作るステップが見つかることを確かめます。
+- `packages/cli/scripts/test-matrix.mjs` で、すべての位置に、使える値をすべて読む関数を書いた生成物を型検査します。台帳の `type` が、`read` の式の型と合わなくなると落ちます。
+
+`meaning` がコードと合っているかは、どちらの検査でも分かりません。
+台帳のファイルの先頭に、値を作るコードを変えたら `meaning` を読み直すように書きます。
+
+## 検討事項
+
+- [クライアント認証より前の位置に差し込んだ関数](./position-before-client-authentication/) — `positionsOf()` は、応答を返すステップのほかはすべて位置にするので、`authenticate-client` より前のステップの直後も位置になります。そこに差し込むことを許すかを人に尋ね、許す案 A に決まりました。
+
+## 合意
+
+人の確認はまだです。
+
+## 経緯
+
+- この方針を、実装の前に計画として書きました。

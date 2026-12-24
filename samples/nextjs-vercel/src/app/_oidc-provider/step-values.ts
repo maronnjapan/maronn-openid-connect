@@ -71,7 +71,7 @@ export interface TokenAfterDecideRefreshTokenIssuance extends TokenAfterResolveS
 
 /** `/token` の `resolve-acr-amr` の後で使える値。 */
 export interface TokenAfterResolveAcrAmr extends TokenAfterDecideRefreshTokenIssuance {
-  /** ユーザーの認証の強さ（`acr`）。記録がなければ undefined。 */
+  /** トークンに入れる `acr`。`acrResolver` を渡していない OP では、クライアントが求めた値がそのまま入るので、認証の強さを確かめるのには使えない。なければ undefined。 */
   acr: string | undefined;
   /** ユーザーの認証の方法（`amr`）。記録がなければ undefined。 */
   amr: readonly string[] | undefined;

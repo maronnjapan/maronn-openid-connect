@@ -1,6 +1,6 @@
 ---
 title: ID Token
-description: ID Token structure, required claims, and validation rules per OIDC Core 1.0.
+description: OIDC Core 1.0 に基づく ID Token の構造、必須のクレーム、検証の規則です。
 ---
 
 ID Token は OpenID Connect の中核をなす JWT です。エンドユーザーの認証情報を含み、クライアントはこれを検証することでユーザーの身元を確認します。

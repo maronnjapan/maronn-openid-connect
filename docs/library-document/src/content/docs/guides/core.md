@@ -1,6 +1,6 @@
 ---
-title: Using core
-description: How to read and change the core code that maronn-oidc generate writes.
+title: core を読む・変える
+description: maronn-oidc generate が書き出す core のコードを読み、変える方法です。
 ---
 
 core は、OP のコアロジックを純関数として持つコードです。

@@ -56,7 +56,6 @@ samples/*/.vercel/
 !/.claude/skills/provider-map-implementation/
 !/.claude/skills/provider-map-review/
 !/.claude/skills/ledger/
-!/.claude/skills/japanese-writing/
 !/.claude/skills/natural-japanese
 /.agents/*
 !/.agents/skills/
@@ -64,7 +63,6 @@ samples/*/.vercel/
 !/.agents/skills/provider-map-implementation/
 !/.agents/skills/provider-map-review/
 !/.agents/skills/ledger/
-!/.agents/skills/japanese-writing/
 !/.agents/skills/natural-japanese
 /.serena
 /.mcp.json

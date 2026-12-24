@@ -1,1 +1,0 @@
-../../../skills/japanese-writing/SKILL.md

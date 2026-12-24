@@ -1,99 +1,78 @@
 /**
- * What a handler of the provider needs from the framework, in one place.
+ * The contract between a framework and the endpoints of the provider.
  *
- * A pipeline registers its handler with the router, takes the dependencies
- * out of the request context (dependenciesOf(); the authorization endpoint
- * also takes the values of the edge, edgeOf()), runs its steps with them
- * and the values of the Request, and turns the EndpointResponse the steps
- * return into the response of the framework (sendResponse()). These are the
- * only places a pipeline touches the request context: the steps and
- * everything below them take typed dependencies and values, and return
- * values.
+ * A request goes through three steps, and only the first and the last know
+ * the framework:
  *
- * The functions take the part of the context they use as a structural type,
- * so the same code runs on Hono and on the WebRouter of the Express and
- * Fastify output.
+ *   1. The file of the framework (hono.ts, nextjs.ts, ...) turns the request
+ *      of the framework into a ProviderRequest (http.ts), which is plain values.
+ *   2. serveRoute() (serve.ts) answers it with the ProviderRoute of its path:
+ *      CORS, the methods of the path, the dependencies, and then the
+ *      EndpointHandler of the method. The answer is a ProviderResponse
+ *      (http.ts), which is plain values too.
+ *   3. The file of the framework sends that answer with the framework.
+ *
+ * An endpoint exports its ProviderRoute (tokenRoute of token/pipeline.ts,
+ * authorizeRoute of the screen routing layer of authorize/). Its handlers take
+ * the values of the request out with a mapper (request.ts), run the steps with
+ * them, and turn what the steps return into a ProviderResponse. Neither this
+ * file nor any endpoint imports a framework, so the same endpoints run on
+ * every one of them.
  */
 import type { ProviderDependencies } from '../dependencies.js';
 import type { ProviderEdge } from '../edge.js';
+import type { ProviderRequest, ProviderResponse } from '../http.js';
 import type { EndpointResponse, ResponseHeaders } from './response.js';
 
 export type { ProviderDependencies } from '../dependencies.js';
 export type { ProviderEdge } from '../edge.js';
+export type { ProviderRequest, ProviderResponse } from '../http.js';
 export type { EndpointResponse, ResponseHeaders } from './response.js';
 export type { TokenBinding } from '../token-binding.js';
 
-/** The request context key setRequestContext() (app.ts) puts the dependencies under. */
-export const PROVIDER_DEPENDENCIES_KEY = 'provider';
-
-/** The request context key setRequestContext() (app.ts) puts the values of the edge under. */
-export const PROVIDER_EDGE_KEY = 'providerEdge';
-
-/** The part of the request context dependenciesOf() reads. */
-export interface DependenciesContext {
-  get(key: typeof PROVIDER_DEPENDENCIES_KEY): unknown;
+/** What the provider hands to the handler of an endpoint for one request. */
+export interface EndpointInput {
+  /** The request, of which a mapper (request.ts) takes out the values the steps read. */
+  request: ProviderRequest;
+  /** The dependencies of the provider for this request (createProviderDependencies() of app.ts). */
+  deps: ProviderDependencies;
+  /** The functions of the app that read the request, which the steps must not take (edge.ts). */
+  edge: ProviderEdge;
 }
 
-/** The part of the request context edgeOf() reads. */
-export interface EdgeContext {
-  get(key: typeof PROVIDER_EDGE_KEY): unknown;
-}
+/** Answers the requests of one HTTP method of a route. */
+export type EndpointHandler<Input extends EndpointInput = EndpointInput> = (input: Input) => ProviderResponse | Promise<ProviderResponse>;
 
-/** The part of the request context sendResponse() writes the response with. */
-export interface ResponseContext {
-  header(name: string, value: string): void;
-  // The status is a number here; Hono narrows it to the codes of its own union.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  json(data: unknown, status?: any): Response;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  body(data: string | null, status?: any): Response;
-}
-
-/**
- * リクエストコンテキストから、OP の依存を取り出して返す。
- *
- * 返すのは、`setRequestContext()`（`app.ts`）がリクエストごとに組み立てて入れたオブジェクトである。
- * ハンドラーはこれを一度だけ呼び、同じオブジェクトをどのステップにも渡す。
- */
-export function dependenciesOf(c: DependenciesContext): ProviderDependencies {
-  return c.get(PROVIDER_DEPENDENCIES_KEY) as ProviderDependencies;
-}
-
-/**
- * リクエストコンテキストから、縁に置く値を取り出して返す。
- *
- * 返すのは、`setRequestContext()`（`app.ts`）が依存とは別に入れたオブジェクトである（`edge.ts`）。
- * リクエストを読む関数を持つので、ステップには渡さず、縁のマッパーにだけ渡す。
- */
-export function edgeOf(c: EdgeContext): ProviderEdge {
-  return c.get(PROVIDER_EDGE_KEY) as ProviderEdge;
+/** One path the provider answers. */
+export interface ProviderRoute<Input extends EndpointInput = EndpointInput> {
+  /** The path, without a trailing slash and without parameters. */
+  path: string;
+  /**
+   * The handler of each HTTP method the path accepts. The handler of GET
+   * answers HEAD too, and any other method is answered with 405.
+   */
+  handlers: {
+    readonly GET?: EndpointHandler<Input>;
+    readonly POST?: EndpointHandler<Input>;
+  };
+  /**
+   * 'protected': the CORS policy of the token endpoint (the origins of
+   * OidcProviderOptions.corsOrigins). 'public': the CORS policy of the
+   * discovery document and the JWKS (every origin may GET it). Leave it out
+   * for a page the browser navigates to.
+   */
+  cors?: 'protected' | 'public';
 }
 
 /**
- * レスポンスの記述から、フレームワークのレスポンスを作って返す。
+ * レスポンスの記述を、フレームワークのファイルが送る値にして返す。
  *
- * ヘッダーは `responseHeaders`（途中のステップが決めたもの。`DPoP-Nonce` など）、`response.headers` の順に付けるので、同じ名前なら `response.headers` の値になる。
- * ボディは、`text` があればそのまま、なければ `body` を JSON にし、どちらもなければ空にする。
- *
- * レスポンスは必ず `c.header()` と `c.json()` / `c.body()` で作る。
- * `new Response()` を返すと、CORS のミドルウェアが `c.header()` で付けたヘッダーが落ちるためである。
+ * ヘッダーには `responseHeaders`（途中のステップが決めたもの。`DPoP-Nonce` など）と `response.headers` を入れ、同じ名前なら `response.headers` の値にする。
+ * ボディは、`text` があればそのまま、なければ `body` を JSON（`application/json`）にし、どちらもなければ `null` にする。
  */
-export function sendResponse(
-  c: ResponseContext,
-  response: EndpointResponse,
-  responseHeaders: ResponseHeaders = {},
-): Response {
-  for (const [name, value] of Object.entries(responseHeaders)) {
-    c.header(name, value);
-  }
-  for (const [name, value] of Object.entries(response.headers ?? {})) {
-    c.header(name, value);
-  }
-  if (response.text !== undefined) {
-    return c.body(response.text, response.status);
-  }
-  if (response.body === undefined) {
-    return c.body(null, response.status);
-  }
-  return c.json(response.body, response.status);
+export function toResponse(response: EndpointResponse, responseHeaders: ResponseHeaders = {}): ProviderResponse {
+  const { status, body, text } = response;
+  const headers = { ...responseHeaders, ...response.headers };
+  if (text !== undefined || body === undefined) return { status, headers, cookies: [], body: text ?? null };
+  return { status, headers: { 'Content-Type': 'application/json', ...headers }, cookies: [], body: JSON.stringify(body) };
 }

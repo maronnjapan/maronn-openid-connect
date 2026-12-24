@@ -10,10 +10,9 @@
  *
  * The values a step reads and defines are the local names of the pipeline
  * (`params`, `client`, `validatedRequest`, ...), the parameters of the
- * function that holds the blocks among them: the Web-standard `request` a
- * block hands to a mapper (request.ts) and the `responseHeaders` a step
- * writes a header of every answer to. Those parameters are `initial` values
- * of the endpoint. The dependencies `deps` (dependencies.ts) are available to
+ * function that holds the blocks among them: the `request` a block hands to a
+ * mapper (request.ts) and the `responseHeaders` a step writes a header of
+ * every answer to. Those parameters are `initial` values of the endpoint. The dependencies `deps` (dependencies.ts) are available to
  * every step and are not listed.
  */
 

@@ -74,7 +74,7 @@ export interface OutsideGroup {
   name: string;
   /** The function, by frame id, when the tests name one of the outline. */
   fn?: string;
-  /** What tells the function from another of its name (`web/express`). */
+  /** What tells the function from another of its name (`web/express.ts`). */
   qualifier?: string;
   /** The test file of a group by describe or by file, which its heading links to. */
   file?: string;

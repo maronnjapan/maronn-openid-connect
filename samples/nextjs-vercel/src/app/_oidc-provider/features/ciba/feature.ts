@@ -8,7 +8,7 @@ import { cibaAuthenticationRequestStore, cibaLoginTransactionStore } from './sto
  * OpenID Connect Client-Initiated Backchannel Authentication
  * (CIBA Core 1.0), poll mode: POST /backchannel_authentication, the
  * authentication device screens under /ciba, and the dispatch-ciba block of
- * token/route.ts, which answers the urn:openid:params:grant-type:ciba
+ * endpoints/token/pipeline.ts, which answers the urn:openid:params:grant-type:ciba
  * grant. Settings are in config.ts.
  */
 export const ciba = defineFeature({

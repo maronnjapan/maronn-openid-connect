@@ -1,14 +1,13 @@
 /**
- * The in-process target of apps/hono: createApp() on an in-memory database,
+ * The in-process target of apps/hono: createTestApp() on an in-memory database,
  * requested with app.request(), as endpoints/token/pipeline.test.ts does.
  *
  * Every driver has a database of its own, so a scenario never sees the clients,
  * codes or tokens of another.
  */
-import { TEST_ISSUER } from '../../../../apps/hono/src/test-support/context.js';
+import { createTestApp, TEST_ISSUER } from '../../../../apps/hono/src/test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../../../../apps/hono/src/test-support/keys.js';
 import { confidentialClient, storedAuthorizationCode } from '../../../../apps/hono/src/test-support/token.js';
-import { createApp } from '../../../../apps/hono/src/oidc-provider/app.js';
 import {
   createClientKeyResolver,
   createClientResolver,
@@ -22,7 +21,7 @@ import type { InProcessDriver } from './driver.js';
 export async function openDriver(): Promise<InProcessDriver> {
   const db = createEmptyDatabase();
   const stores = createProviderStores(db);
-  const app = createApp({
+  const app = createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: stores,
     clientResolver: createClientResolver(db),

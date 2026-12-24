@@ -14,17 +14,17 @@
  * logout endpoint ends one. These are the hooks; the rest of the provider
  * reads them through the functions below and never imports a feature.
  *
- * The endpoints of a feature are Route Handlers in its route group,
- * app/(<feature-id>)/, which URLs do not see. Logic that runs inside an
- * endpoint of the provider is not a hook: the route.ts (or the pipeline.ts of
- * a page) of that endpoint calls the step of the feature in a block whose
- * marker line names it, `// [step-id] (feature: <id>) Label — Spec`.
+ * The endpoints of a feature are in its directory (endpoints/), and the
+ * route.ts files of its route group, app/(<feature-id>)/, which URLs do not
+ * see, serve them. Logic that runs inside one of the provider's pipelines is
+ * not a hook: the pipeline.ts of that endpoint calls the step of the feature
+ * in a block whose marker line names it,
+ * `// [step-id] (feature: <id>) Label — Spec`.
  *
  * features/enabled.ts lists the features of this provider. Remove a feature
  * by deleting its directory, its route group, its lines there, the owner
- * blocks that name it in the route.ts and pipeline.ts files (with their
- * imports) and the lines of its steps in the endpoint.ts files (with the
- * edges to and from them).
+ * blocks that name it in the pipelines (with their imports) and the lines of
+ * its steps in the endpoint.ts files (with the edges to and from them).
  */
 import type { OidcProviderOptions } from '../app';
 import type { ProviderConfig } from '../config';
@@ -158,10 +158,10 @@ export interface Feature {
   /** How the login page shows the loginMethods, matched to them by id. */
   readonly loginMethodViews?: readonly LoginMethodView[];
   /**
-   * Headers of the CORS policy of the endpoints clients call directly
-   * (clientCors of http.ts: token, userinfo, introspect, revoke, par, ...),
-   * besides the provider's own: request headers browser-based clients may
-   * send (Access-Control-Allow-Headers) and response headers they may read
+   * Headers of the CORS policy of the protected endpoints (the token endpoint,
+   * UserInfo and the routes with cors: 'protected'), besides the provider's
+   * own: request headers browser-based clients may send
+   * (Access-Control-Allow-Headers) and response headers they may read
    * (Access-Control-Expose-Headers).
    */
   readonly cors?: {

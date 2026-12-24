@@ -6,10 +6,10 @@ import {
   type AcrResolver,
   type SigningKey,
 } from './oidc-provider/core/index.js';
-import { applyOidc } from './oidc-provider/apply.js';
+import { applyOidc } from './oidc-provider/hono.js';
 import type { ClientRegistration } from './oidc-provider/config.js';
 import { createProviderStores, registerClient, type Database } from './oidc-provider/db/index.js';
-import { createDatabase, d1Database } from './oidc-provider/db/instance.js';
+import { d1Database } from './oidc-provider/db/instance.js';
 import { registerDevelopmentUsers } from './oidc-provider/development.js';
 import { idJagConfig } from './oidc-provider/features/id-jag/config.js';
 import { parConfig } from './oidc-provider/features/par/config.js';
@@ -212,9 +212,9 @@ if (bindings.OIDC_SIGNING_KEY_ROTATION_TOKEN) {
 // writes the same rows when the values are the same, so isolates that start
 // at the same moment do not conflict.
 let sampleDataRegistered = false;
-app.use('*', async (c, next) => {
+app.use('*', async (_c, next) => {
   if (!sampleDataRegistered) {
-    await registerSampleData(createDatabase(c));
+    await registerSampleData(d1Database(bindings.DB));
     sampleDataRegistered = true;
   }
   await next();

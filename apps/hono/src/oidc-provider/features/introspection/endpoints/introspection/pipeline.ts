@@ -1,13 +1,15 @@
-import { Hono } from 'hono';
 import { introspectionAcceptOf } from '../../../jwt-introspection-response/request.js';
 import { signIntrospectionResponse } from '../../../jwt-introspection-response/steps/sign-response.js';
 import { mtlsRequestOf } from '../../../mtls/request.js';
 import { authenticateMtlsIntrospectionClient } from '../../../mtls/steps/authenticate-mtls-introspection-client.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
+  type ProviderRoute,
 } from '../../../../endpoints/handler.js';
 import { introspectionRequestOf } from '../../request.js';
 import { authenticateIntrospectionClient } from './steps/authenticate-client.js';
@@ -38,14 +40,21 @@ import { respondIntrospection } from './steps/respond.js';
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const introspectionApp = new Hono<{ Variables: Record<string, any> }>();
+export const introspectionRoute = {
+  path: '/introspect',
+  handlers: { POST: handleIntrospectionRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-introspectionApp.post('/', async (c) => sendResponse(c, await introspect(dependenciesOf(c), c.req.raw)));
+/** イントロスペクションリクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleIntrospectionRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
+  return toResponse(await introspect(deps, request));
+}
 
 /**
  * イントロスペクションエンドポイントのステップを順に呼び、トークンの情報（JSON か、機能が署名した JWT）かエラーのレスポンスの記述を返す。
  */
-async function introspect(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
+async function introspect(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [parse-request] イントロスペクションリクエストを解析する — RFC 7662 §2.1
     const { params, authorization } = parseIntrospectionRequest(await introspectionRequestOf(request));

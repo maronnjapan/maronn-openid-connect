@@ -134,8 +134,8 @@ export interface CodeReadOptions {
   importTarget(name: Node): string | undefined;
   /** The endpoint a path is (`/token` → `token`), or undefined. */
   endpointOfPath(path: string): string | undefined;
-  /** The endpoint whose route module (Next.js) a function of the catalog is in. */
-  endpointOfFunction(id: string): string | undefined;
+  /** The endpoint an imported name is a Route Handler of (Next.js: the name comes from the route.ts of the endpoint), or undefined. */
+  endpointOfHandler(name: Node): string | undefined;
   /** The specification references of a text (the catalog's normalization). */
   specReferencesOf(text: string): string[];
   /** The literal values of enum members (`TokenErrorCode.InvalidClient` → `invalid_client`), by the types. */
@@ -654,7 +654,7 @@ function declaredAround(name: string, at: Node): boolean {
  * is, unless the test registers a route of its own on the path (ownRoutes:
  * the route `own`); a path no endpoint has is a route of the app (`app`).
  */
-function requestsOf(file: SourceFile, body: Node, scope: FileScope, options: CodeReadOptions, imported: ReadonlyMap<string, string | undefined>): { requests: RequestShape[]; routes: string[] } {
+function requestsOf(file: SourceFile, body: Node, scope: FileScope, options: CodeReadOptions, handlers: ReadonlyMap<string, string>): { requests: RequestShape[]; routes: string[] } {
   const requests: RequestShape[] = [];
   const routes: string[] = [];
   const visited = new Set<Node>();
@@ -719,8 +719,7 @@ function requestsOf(file: SourceFile, body: Node, scope: FileScope, options: Cod
           }
         } else if (name !== undefined) {
           // A Route Handler of Next.js (`POST(request)`), or a function of this file that may send the request.
-          const target = imported.get(name);
-          const endpoint = target === undefined ? undefined : options.endpointOfFunction(target);
+          const endpoint = handlers.get(name);
           if (endpoint !== undefined) {
             if (!routes.includes(endpoint)) routes.push(endpoint);
             const built = args.map((arg) => urlOf(file, arg, scope)).find((found) => found.path !== undefined);
@@ -836,11 +835,11 @@ export function tableRows(call: Node, fn: Node, scope: FileScope, options: Pick<
 }
 
 /** The requests of a test of a table: its body read once a row, its parameters bound to the row's values, each request once in the order of the rows. */
-function requestsOfRows(file: SourceFile, body: Node, scope: FileScope, options: CodeReadOptions, imported: ReadonlyMap<string, string | undefined>, rows: ReadonlyArray<ReadonlyMap<string, Node>>): { requests: RequestShape[]; routes: string[] } {
+function requestsOfRows(file: SourceFile, body: Node, scope: FileScope, options: CodeReadOptions, handlers: ReadonlyMap<string, string>, rows: ReadonlyArray<ReadonlyMap<string, Node>>): { requests: RequestShape[]; routes: string[] } {
   const requests: RequestShape[] = [];
   const routes: string[] = [];
   for (const row of rows) {
-    const read = requestsOf(file, body, { ...scope, constants: new Map([...scope.constants, ...row]) }, options, imported);
+    const read = requestsOf(file, body, { ...scope, constants: new Map([...scope.constants, ...row]) }, options, handlers);
     for (const request of read.requests) if (!requests.some((known) => known.method === request.method && known.path === request.path && known.line === request.line)) requests.push(request);
     for (const route of read.routes) if (!routes.includes(route)) routes.push(route);
   }
@@ -1127,7 +1126,13 @@ export function readCodeTests(file: SourceFile, options: CodeReadOptions): CodeT
   const scope = withImports(scopeOf(file), options.helperOf);
   const importNodes = importsOf(file);
   const imported = new Map<string, string | undefined>();
-  for (const [name, node] of importNodes) imported.set(name, options.importTarget(node));
+  /** The endpoint of each imported Route Handler (Next.js), by the name the file calls it by. */
+  const handlers = new Map<string, string>();
+  for (const [name, node] of importNodes) {
+    imported.set(name, options.importTarget(node));
+    const endpoint = options.endpointOfHandler(node);
+    if (endpoint !== undefined) handlers.set(name, endpoint);
+  }
   const accesses = memberAccessesOf(file);
   const constants = accesses.length === 0 || options.constantsOf === undefined ? new Map<Node, string>() : options.constantsOf(accesses);
   const helpersOf = helperReader(file, importNodes, imported, options.helperOf);
@@ -1266,7 +1271,7 @@ export function readCodeTests(file: SourceFile, options: CodeReadOptions): CodeT
       }
       // A test of a table sends the requests of each row (`it.each(PATHS)('should answer $path', ({ path }) => ...)`).
       const rows = fn === undefined ? undefined : tableRows(call, fn, scope, options);
-      const { requests, routes } = fn === undefined ? { requests: [], routes: [] } : rows === undefined ? requestsOf(file, fn, scope, options, imported) : requestsOfRows(file, fn, scope, options, imported, rows);
+      const { requests, routes } = fn === undefined ? { requests: [], routes: [] } : rows === undefined ? requestsOf(file, fn, scope, options, handlers) : requestsOfRows(file, fn, scope, options, handlers, rows);
       const endpoints = [...routes];
       for (const url of urls) {
         const endpoint = options.endpointOfPath(url);

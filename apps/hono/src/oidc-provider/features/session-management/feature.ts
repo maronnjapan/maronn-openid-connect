@@ -1,6 +1,6 @@
 import { defineFeature } from '../feature.js';
 import { overwriteBrowserState, sessionStateResponseOf } from './browser-state.js';
-import { checkSessionPage } from './endpoints/check-session/page.js';
+import { checkSessionOriginRoute, checkSessionRoute } from './endpoints/check-session/page.js';
 
 /**
  * OpenID Connect Session Management 1.0: a successful authorization response of
@@ -14,9 +14,7 @@ import { checkSessionPage } from './endpoints/check-session/page.js';
  */
 export const sessionManagement = defineFeature({
   id: 'session-management',
-  routes: [
-    { path: '/session/check', app: checkSessionPage, methods: ['GET'], subpaths: { '/origin': ['GET'] } },
-  ],
+  routes: [checkSessionRoute, checkSessionOriginRoute],
   // Session Management 1.0 §3.3 metadata.
   discovery: (issuer) => ({ check_session_iframe: `${issuer}/session/check` }),
   session: {

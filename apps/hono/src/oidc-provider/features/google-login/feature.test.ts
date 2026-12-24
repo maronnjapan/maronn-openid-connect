@@ -4,9 +4,8 @@ import {
   type GoogleIdTokenVerifier,
 } from '@maronn-openid-connect/google-login';
 import { describe, expect, it } from 'vitest';
-import { providerDependencies } from '../../../test-support/context.js';
+import { providerDependencies, routesServed } from '../../../test-support/context.js';
 import { federatedIdentityKey } from '../../db/memory/database.js';
-import { loginGooglePage } from './endpoints/login-google/page.js';
 import { googleLogin } from './feature.js';
 import { googleLoginMethod } from './login-method.js';
 
@@ -18,8 +17,8 @@ const verifier: GoogleIdTokenVerifier = {
 
 describe('googleLogin', () => {
   it('should serve the callback at POST /login/google and offer the Google login method', () => {
-    expect({ routes: googleLogin.routes, loginMethods: googleLogin.loginMethods }).toEqual({
-      routes: [{ path: '/login/google', app: loginGooglePage, methods: ['POST'] }],
+    expect({ routes: routesServed(googleLogin.routes), loginMethods: googleLogin.loginMethods }).toEqual({
+      routes: [{ path: '/login/google', methods: ['POST'] }],
       loginMethods: [googleLoginMethod],
     });
   });

@@ -28,7 +28,7 @@ describe('registrationResponseOf', () => {
     });
   });
 
-  // A description without `body` and `text` is a response without a body (sendResponse() of handler.ts).
+  // A description without `body` and `text` is a response without a body (toResponse() of handler.ts).
   it('should describe no body when the body is null', () => {
     const response = registrationResponseOf({ status: 401, body: null });
 

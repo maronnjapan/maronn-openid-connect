@@ -5,15 +5,14 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   cookieHeaderOf,
-  mountPage,
   pendingCibaRecord,
   signInBrowser,
 } from '../../../../../test-support/browser-flows.js';
-import { formPost, requestTo } from '../../../../../test-support/context.js';
+import { formPost, mountRoutes, requestTo } from '../../../../../test-support/context.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
 import { createProviderStores } from '../../../../db/memory/stores.js';
 import { registerUser } from '../../../../db/memory/users.js';
-import { cibaPage } from './page.js';
+import { cibaApproveRoute, cibaLoginRoute, cibaRoute } from './page.js';
 
 /** The CIBA screens on a database with alice, and fresh CIBA stores holding one pending request for her. */
 async function cibaApp() {
@@ -22,7 +21,7 @@ async function cibaApp() {
   const requestStore = createInMemoryCibaAuthenticationRequestStore();
   const record = pendingCibaRecord({ bindingMessage: 'W4SCT' });
   await requestStore.save(record);
-  const app = mountPage('/ciba', cibaPage, {
+  const app = mountRoutes([cibaRoute, cibaLoginRoute, cibaApproveRoute], {
     db,
     values: {
       cibaAuthenticationRequestStore: requestStore,
@@ -37,7 +36,7 @@ function hiddenValueOf(html: string, name: string): string {
   return new RegExp(`name="${name}" value="([^"]*)"`).exec(html)?.[1] ?? '';
 }
 
-describe('cibaPage', () => {
+describe('cibaRoute', () => {
   describe('GET /ciba', () => {
     it('should render the sign-in form with the login binding cookie without an OP session', async () => {
       const { app } = await cibaApp();

@@ -2,8 +2,8 @@
  * The code of what a test tests and of what it uses: a range of a file
  * with a caption that says what it is (「関数 authenticateTokenClient」,
  * 「エンドポイント POST /token（Hono）」, 「手順のコード」, 「ルートの実装
- * WebRouter」) and where it is, and the switch between the functions or
- * endpoints of a test (and hono / Next.js).
+ * createOperatorApp」) and where it is, and the switch between the functions
+ * or endpoints of a test (and hono / Next.js).
  */
 import type { CodeRef } from '@maronn-openid-connect/test-catalog/model';
 import { useEffect, useRef, useState, type ReactNode } from 'react';

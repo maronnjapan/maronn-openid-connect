@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { providerDependencies } from '../../../test-support/context.js';
+import { providerDependencies, routesServed } from '../../../test-support/context.js';
 import { registerClient } from '../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { dynamicClientRegistrationConfig } from './config.js';
-import { registerApp } from './endpoints/register/pipeline.js';
 import { dynamicClientRegistration } from './feature.js';
 import { dynamicClientStore } from './store.js';
 
@@ -12,8 +11,8 @@ const RSA_KEY = { kty: 'RSA', use: 'sig', alg: 'RS256', kid: 'dynamic-key', n: '
 describe('dynamicClientRegistration', () => {
   // RFC 7591 §3: POST /register, with the CORS policy of the token endpoint.
   it('should serve POST /register', () => {
-    expect(dynamicClientRegistration.routes).toEqual([
-      { path: '/register', app: registerApp, methods: ['POST'], cors: 'protected' },
+    expect(routesServed(dynamicClientRegistration.routes)).toEqual([
+      { path: '/register', methods: ['POST'], cors: 'protected' },
     ]);
   });
 

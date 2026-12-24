@@ -1,4 +1,3 @@
-import { WebRouter } from '../../web-router.js';
 import { redeemCibaRequest } from '../../features/ciba/steps/dispatch-ciba.js';
 import { issueClientCredentialsToken } from '../../features/client-credentials/steps/dispatch-client-credentials.js';
 import { redeemDeviceCode } from '../../features/device-authorization-grant/steps/dispatch-device-code.js';
@@ -7,10 +6,13 @@ import { issueRefreshToken } from '../../features/refresh-token/steps/issue-refr
 import { revokeRotatedRefreshToken } from '../../features/refresh-token/steps/revoke-rotated-refresh-token.js';
 import { validateRefreshTokenGrant } from '../../features/refresh-token/steps/validate-refresh-token-grant.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
+  type ProviderRoute,
 } from '../handler.js';
 import { tokenRequestOf } from './request.js';
 import { authenticateTokenClient } from './steps/authenticate-client.js';
@@ -87,18 +89,23 @@ import { validateTokenGrantType } from './steps/validate-grant-type.js';
  * grant (invalid_request) while config.requireSenderConstrainedAccessTokens
  * is set.
  */
-export const tokenApp = new WebRouter();
+export const tokenRoute = {
+  path: '/token',
+  handlers: { POST: handleTokenRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-tokenApp.post('/', async (c) => {
-  return sendResponse(c, await token(dependenciesOf(c), c.req.raw));
-});
+/** トークンリクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleTokenRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
+  return toResponse(await token(deps, request));
+}
 
 /**
  * トークンエンドポイントのステップを順に呼び、トークンレスポンスかエラーレスポンスの記述を返す。
  *
  * `responseHeaders` は、どの応答にも付けるヘッダーをステップが書く入れ物である（機能のブロックが `DPoP-Nonce` を書く）。
  */
-async function token(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
+async function token(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
     const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));

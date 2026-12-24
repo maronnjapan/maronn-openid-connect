@@ -1,8 +1,8 @@
 import { DEVICE_CODE_GRANT_TYPE } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { defineFeature } from '../feature.js';
 import './dependencies.js';
-import { devicePage } from './endpoints/device/page.js';
-import { deviceAuthorizationApp } from './endpoints/device-authorization/pipeline.js';
+import { deviceApproveRoute, deviceLoginRoute, deviceRoute } from './endpoints/device/page.js';
+import { deviceAuthorizationRoute } from './endpoints/device-authorization/pipeline.js';
 import { deviceAuthorizationStore } from './store.js';
 
 /**
@@ -17,15 +17,7 @@ import { deviceAuthorizationStore } from './store.js';
  */
 export const deviceAuthorizationGrant = defineFeature({
   id: 'device-authorization-grant',
-  routes: [
-    { path: '/device_authorization', app: deviceAuthorizationApp, methods: ['POST'], cors: 'protected' },
-    {
-      path: '/device',
-      app: devicePage,
-      methods: ['GET', 'POST'],
-      subpaths: { '/login': ['POST'], '/approve': ['POST'] },
-    },
-  ],
+  routes: [deviceAuthorizationRoute, deviceRoute, deviceLoginRoute, deviceApproveRoute],
   // RFC 8628 §4 metadata.
   discovery: (issuer) => ({
     device_authorization_endpoint: `${issuer}/device_authorization`,

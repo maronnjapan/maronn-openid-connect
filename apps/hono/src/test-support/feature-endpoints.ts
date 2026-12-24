@@ -3,37 +3,38 @@
  * revocation) and of the features that sign or verify JWTs (JARM, the JWT
  * introspection response, Request Objects).
  *
- * providerApp() is the provider of createApp() on an in-memory database of the
- * test, so a request goes through the middleware and the routes exactly as in
+ * providerApp() is the provider of createTestApp() on an in-memory database of the
+ * test, so a request goes through the routes exactly as in
  * the running provider. The JWT helpers sign and read compact JWS with the Web
  * Crypto API, independently of the code under test.
  */
+import type { Hono } from 'hono';
 import type { AccessTokenInfo, RefreshTokenInfo, SigningKey } from '../oidc-provider/core/index.js';
-import { createApp, type OidcProviderOptions } from '../oidc-provider/app.js';
+import type { OidcProviderOptions } from '../oidc-provider/app.js';
 import { createClientKeyResolver, createClientResolver } from '../oidc-provider/db/memory/clients.js';
 import type { MemoryDatabase } from '../oidc-provider/db/memory/database.js';
 import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
 import type { ProviderStores } from '../oidc-provider/store.js';
-import { TEST_ISSUER } from './context.js';
+import { createTestApp, TEST_ISSUER } from './context.js';
 import { rs256Key, staticKeyProvider } from './keys.js';
 
 /** A PKCE S256 code_challenge (RFC 7636 Appendix B). */
 export const TEST_CODE_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 
 export interface ProviderApp {
-  app: ReturnType<typeof createApp>;
+  app: Hono;
   stores: ProviderStores;
   signingKey: SigningKey;
 }
 
-/** The provider app of createApp(), on the given in-memory database. */
+/** The provider app of createTestApp(), on the given in-memory database. */
 export async function providerApp(
   db: MemoryDatabase,
   options: Partial<OidcProviderOptions> = {},
 ): Promise<ProviderApp> {
   const stores = createProviderStores(db);
   const signingKey = await rs256Key();
-  const app = createApp({
+  const app = createTestApp({
     signingKeyProvider: staticKeyProvider(signingKey),
     storage: stores,
     clientResolver: createClientResolver(db),

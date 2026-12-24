@@ -3,6 +3,7 @@
  * consent screen). They only take values out: checking them is the steps'
  * work.
  */
+import { formFieldOf, formOf, type ProviderRequest } from '../../http.js';
 import type { ConsentRequestInput, ConsentSubmission } from './screen.js';
 
 /**
@@ -10,10 +11,10 @@ import type { ConsentRequestInput, ConsentSubmission } from './screen.js';
  *
  * 取り出すのは、`Cookie` ヘッダーの値と、URL のクエリにある `transaction_id` の値のすべてである。
  */
-export function consentRequestOf(request: Request): ConsentRequestInput {
+export function consentRequestOf(request: ProviderRequest): ConsentRequestInput {
   return {
-    cookie: request.headers.get('Cookie'),
-    urlTransactionIds: new URL(request.url).searchParams.getAll('transaction_id'),
+    cookie: request.headers.cookie ?? null,
+    urlTransactionIds: new URLSearchParams(request.query).getAll('transaction_id'),
   };
 }
 
@@ -24,25 +25,14 @@ export function consentRequestOf(request: Request): ConsentRequestInput {
  * フォームの本文は一度だけ読む。
  * 本文をフォームとして読めないときは、どのフィールドも空文字列にする。
  */
-export async function consentSubmissionOf(request: Request): Promise<ConsentSubmission> {
-  const form = await request.formData().catch(() => null);
+export async function consentSubmissionOf(request: ProviderRequest): Promise<ConsentSubmission> {
+  const form = await formOf(request);
   return {
     ...consentRequestOf(request),
-    origin: request.headers.get('Origin'),
-    secFetchSite: request.headers.get('Sec-Fetch-Site'),
+    origin: request.headers.origin ?? null,
+    secFetchSite: request.headers['sec-fetch-site'] ?? null,
     transactionId: formFieldOf(form, 'transaction_id'),
     csrfToken: formFieldOf(form, 'csrf_token'),
     action: formFieldOf(form, 'action'),
   };
-}
-
-/**
- * フォームのフィールドの値を文字列で返す。
- *
- * 同じ名前のフィールドが複数あれば最後の値を返す。
- * フィールドがないとき、値がファイルのときは空文字列を返す。
- */
-function formFieldOf(form: FormData | null, name: string): string {
-  const value = form?.getAll(name).at(-1);
-  return typeof value === 'string' ? value : '';
 }

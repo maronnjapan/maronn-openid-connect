@@ -1,6 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { contextOf, formPost, requestTo } from '../../../test-support/context.js';
+import { formPost, requestTo } from '../../../test-support/context.js';
 import {
   CSRF_TOKEN,
   TRANSACTION_ID,
@@ -10,7 +10,7 @@ import {
 } from '../../../test-support/screens.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
-import { createViews, type ConsentPageParams } from '../../views.js';
+import { type ConsentPageParams, createViews, defaultViews } from '../../views.js';
 import { renderConsentPage } from './page.js';
 
 /** The provider app with a transaction this browser is in, alice signed in for it unless loggedIn is false. */
@@ -33,7 +33,7 @@ function consentPost(action: string): Request {
 
 describe('renderConsentPage', () => {
   it('should render the default consent view', async () => {
-    const response = renderConsentPage(contextOf(), {
+    const response = await renderConsentPage(defaultViews, {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       scopes: ['openid'],
@@ -41,7 +41,7 @@ describe('renderConsentPage', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('<ul><li>openid</li></ul>');
+    expect(response.body).toContain('<ul><li>openid</li></ul>');
   });
 
   it('should render the consent view of the request context', async () => {
@@ -53,18 +53,18 @@ describe('renderConsentPage', () => {
       ),
     });
 
-    const response = renderConsentPage(contextOf(undefined, { views }), {
+    const response = await renderConsentPage(views, {
       transactionId: 'txn-1',
       csrfToken: 'csrf-1',
       scopes: ['openid', 'email'],
       client: { clientId: 'client-1' },
     });
 
-    expect(await response.text()).toBe('<form>client-1:openid,email</form>');
+    expect(response.body).toBe('<form>client-1:openid,email</form>');
   });
 });
 
-describe('consentPage', () => {
+describe('consentRoute', () => {
   describe('GET /consent', () => {
     it('should render the client, the scopes and the csrf_token of the transaction', async () => {
       const { app } = await setUp();

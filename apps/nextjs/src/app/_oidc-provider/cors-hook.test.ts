@@ -6,7 +6,7 @@ import { GET as userinfoGet, OPTIONS as userinfoOptions } from '../userinfo/rout
 
 // The features of this file: the enabled ones and one more that names CORS
 // headers through the cors hook of features/feature.ts, so that the tests see what
-// http.ts makes of them. Of the enabled ones, dpop names DPoP,
+// cors.ts makes of them. Of the enabled ones, dpop names DPoP,
 // WWW-Authenticate and DPoP-Nonce, so the headers of the extra feature come
 // after them, and WWW-Authenticate, which both name, comes once.
 vi.mock('./features/enabled', async (importOriginal) => {
@@ -29,11 +29,11 @@ function preflight(path: string): Request {
   });
 }
 
-describe('clientCors', () => {
+describe('corsPolicyOf', () => {
   // OAuth 2.1 §4.2 / Fetch Standard §3.2.3: what a browser-based client may send and read.
   describe('CORS headers of the features', () => {
-    it('should allow the request headers the features name on the endpoints clients call directly', () => {
-      const responses = [tokenOptions(preflight('/token')), userinfoOptions(preflight('/userinfo'))];
+    it('should allow the request headers the features name on the endpoints clients call directly', async () => {
+      const responses = await Promise.all([tokenOptions(preflight('/token')), userinfoOptions(preflight('/userinfo'))]);
 
       expect(responses.map((response) => response.status)).toEqual([204, 204]);
       expect(responses.map((response) => response.headers.get('Access-Control-Allow-Headers'))).toEqual([
@@ -49,9 +49,9 @@ describe('clientCors', () => {
       expect(response.headers.get('Access-Control-Expose-Headers')).toBe('WWW-Authenticate,DPoP-Nonce,X-Example-Nonce');
     });
 
-    // Discovery and JWKS keep publicCors: no request needs a feature's header there.
-    it('should leave the headers of the features out of the public documents', () => {
-      const response = discoveryOptions(preflight('/.well-known/openid-configuration'));
+    // Discovery and JWKS are public: no request needs a feature's header there.
+    it('should leave the headers of the features out of the public documents', async () => {
+      const response = await discoveryOptions(preflight('/.well-known/openid-configuration'));
 
       expect(response.headers.get('Access-Control-Allow-Headers')).toBe('Content-Type');
       expect(response.headers.has('Access-Control-Expose-Headers')).toBe(false);

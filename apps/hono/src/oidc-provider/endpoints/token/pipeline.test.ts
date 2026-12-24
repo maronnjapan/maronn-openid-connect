@@ -1,6 +1,6 @@
 import type { Jwk } from '../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER } from '../../../test-support/context.js';
+import { createTestApp, TEST_ISSUER } from '../../../test-support/context.js';
 import { signTestJwt } from '../../../test-support/extensions.js';
 import { rs256Key, staticKeyProvider } from '../../../test-support/keys.js';
 import {
@@ -16,7 +16,6 @@ import {
   leftHalfSha256,
   storedAuthorizationCode,
 } from '../../../test-support/token.js';
-import { createApp } from '../../app.js';
 import type { ClientRegistration, ProviderConfig } from '../../config.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from '../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
@@ -40,7 +39,7 @@ interface TokenResponseBody {
   refresh_token?: string;
 }
 
-/** The provider of createApp() on an in-memory database, with client-1 registered and code-1 stored. */
+/** The provider of createTestApp() on an in-memory database, with client-1 registered and code-1 stored. */
 async function provider(
   scope: string[],
   client: Partial<ClientRegistration> = {},
@@ -53,7 +52,7 @@ async function provider(
     'code-1',
     storedAuthorizationCode({ scope, codeChallenge: CODE_CHALLENGE, codeChallengeMethod: 'S256' }),
   );
-  const app = createApp({
+  const app = createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: stores,
     clientResolver: createClientResolver(db),
@@ -85,7 +84,7 @@ async function provider(
   return { app, stores, post, postWithoutClient, exchangeCode, refresh };
 }
 
-describe('tokenApp', () => {
+describe('tokenRoute', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW * 1000);

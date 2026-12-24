@@ -13,9 +13,9 @@
  *
  * Every view is a hono/jsx component: it receives typed parameters as its
  * props and returns a JSX element (ViewResult), which renderView turns into
- * the Response the page sends. To control the Response itself (status,
- * headers, a body from another renderer), change the render*Page() helper of
- * the screen instead.
+ * the answer the page gives (ProviderResponse, http.ts). To control the answer
+ * itself (status, headers, a body from another renderer), change the
+ * render*Page() helper of the screen instead.
  *
  * JSX escapes every value interpolated with {...}, in text and in attributes,
  * so untrusted input (login_hint, error_description, binding_message, ...) is
@@ -30,6 +30,7 @@ import type { JSX } from 'hono/jsx/jsx-runtime';
 import { raw } from 'hono/html';
 import { buildTransactionPath } from './core/index.js';
 import type { ClientDisplay } from './client-display.js';
+import type { ProviderResponse } from './http.js';
 
 // ============================================================
 // View Parameter Types
@@ -115,7 +116,7 @@ export interface ErrorPageParams {
 export type ViewResult = JSX.Element;
 
 /**
- * The views the views option of createApp() / applyOidc() may replace. A
+ * The views the views option of applyOidc() may replace. A
  * feature adds the views of its screens to this interface, as optional
  * members (`declare module '../../views.js'` in its views.tsx), and falls back
  * to its own defaults for the ones left out.
@@ -131,69 +132,40 @@ export interface Views {
   formPostPage(params: FormPostPageParams): ViewResult;
 }
 
-/** Options applied when renderView turns a view into a Response. */
+/** What renderView answers a view with, beside its HTML. */
 export interface RenderViewInit {
-  /** HTTP status code for the generated Response (defaults to 200). */
+  /** HTTP status code of the answer (defaults to 200). */
   status?: number;
   /**
-   * Headers of the generated Response, set over the defaults
+   * Headers of the answer, set over the defaults
    * (Content-Type: text/html; charset=UTF-8 and Cache-Control: no-store).
    * Cookies are attached with withCookies() (pages/respond.ts) instead.
    */
-  headers?: HeadersInit;
+  headers?: Readonly<Record<string, string>>;
 }
 
 /**
- * 描画したビューを HTML のレスポンスにして返す。
+ * ビューを描画し、HTML の応答にして返す。
  *
  * ステータスコードは `init.status`（既定は 200）である。
  * ヘッダーは、既定の `Content-Type: text/html; charset=UTF-8` と `Cache-Control: no-store` を、`init.headers` で上書きしたものである。
- *
- * ビューはここで HTML の文字列にする。
- * 非同期のコンポーネントを含むビューは HTML の `Promise` になり、その HTML はできあがってからストリームで送る。
- * そのため、レスポンス（とページがそれに付ける Cookie）は、その場で同期的に作れる。
+ * ビューが非同期のコンポーネントを含めば、その HTML ができるのを待つ。
  *
  * Screens are specific to the transaction or session in this browser’s cookie.
  * 保存された写しがあると、あるトランザクションの `csrf_token`、`login_hint`、クライアントを、別のブラウザやあとのフローに見せてしまう。
  * そのため既定では、ブラウザにも中継サーバーにもページを保存させない（RFC 9111 §5.2.2.5）。
  * キャッシュの扱いが違う画面は、`init.headers` で自分の `Cache-Control` を渡す。
  */
-export function renderView(view: ViewResult, init?: RenderViewInit): Response {
-  const html = serializeView(view);
-  const headers = new Headers({ 'Content-Type': 'text/html; charset=UTF-8', 'Cache-Control': 'no-store' });
-  new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
-  return new Response(typeof html === 'string' ? html : streamWhenResolved(html), {
+export async function renderView(view: ViewResult, init?: RenderViewInit): Promise<ProviderResponse> {
+  // `JSX.Element` の型は文字列だが、実行時の `hono/jsx` の要素は `toString()` で HTML になるオブジェクトである。
+  // 中に非同期のコンポーネントがあれば、`toString()` は、文字列でなく `String` オブジェクトの `Promise` を返す。
+  const element = (await view) as { toString(): string | Promise<string> };
+  return {
     status: init?.status ?? 200,
-    headers,
-  });
-}
-
-/**
- * ビューの HTML を、文字列かその `Promise` で返す。
- *
- * `JSX.Element` の型は文字列だが、実行時の `hono/jsx` の要素は `toString()` で HTML になるオブジェクトであり、非同期のビューはその `Promise` である。
- * `Promise` なら、中の要素を HTML にする `Promise` を返す。
- */
-function serializeView(view: ViewResult): string | Promise<string> {
-  if (view instanceof Promise) {
-    return view.then(serializeView);
-  }
-  return (view as { toString(): string | Promise<string> }).toString();
-}
-
-/**
- * HTML ができてから一度に送るストリームを返す。
- *
- * `html` から HTML の文字列が得られたら、UTF-8 に符号化して一つのチャンクで送り、ストリームを閉じる。
- * `html` が拒否されると、ストリームはエラーになる。
- */
-function streamWhenResolved(html: Promise<string>): ReadableStream<Uint8Array> {
-  return new ReadableStream({
-    async start(controller) {
-      controller.enqueue(new TextEncoder().encode(await html));
-      controller.close();
-    },
-  });
+    headers: { 'Content-Type': 'text/html; charset=UTF-8', 'Cache-Control': 'no-store', ...init?.headers },
+    cookies: [],
+    body: String(await element.toString()),
+  };
 }
 
 // ============================================================
@@ -473,12 +445,12 @@ export const defaultViews: Views = {
  *
  * `overrides` に含まれるビューだけを置き換え、含まれないものは既定のビューのまま残す。
  * `overrides` がなければ `defaultViews` をそのまま返す。
- * 独自の画面は、このファイルを編集せずに、`createApp()` の `views` オプションで渡す（例を参照）。
+ * 独自の画面は、このファイルを編集せずに、`applyOidc()` の `views` オプションで渡す（例を参照）。
  *
  * @example
  * ```tsx
  * // 同意画面とエラー画面は既定のまま、ログイン画面だけを独自のものにする。
- * createApp({
+ * applyOidc(app, {
  *   signingKeyProvider,
  *   views: {
  *     loginPage: (params) => <MyLoginPage {...params} />,

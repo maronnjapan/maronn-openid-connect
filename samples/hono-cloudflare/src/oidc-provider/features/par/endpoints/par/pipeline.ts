@@ -1,12 +1,14 @@
-import { Hono } from 'hono';
 import { bindPushedDpopKey } from '../../../dpop/steps/bind-pushed-dpop-key.js';
 import { dpopProofOf } from '../../../dpop/request.js';
 import { requirePushedDpopNonce } from '../../../dpop/steps/require-pushed-dpop-nonce.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
+  type ProviderRoute,
   type ResponseHeaders,
 } from '../../../../endpoints/handler.js';
 import { pushedAuthorizationRequestOf } from '../../request.js';
@@ -55,19 +57,24 @@ import { validatePushedRequest } from './steps/validate-request.js';
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const parApp = new Hono<{ Variables: Record<string, any> }>();
+export const parRoute = {
+  path: '/par',
+  handlers: { POST: handlePushedAuthorizationRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-parApp.post('/', async (c) => {
+/** プッシュされた認可リクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handlePushedAuthorizationRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
   const responseHeaders: ResponseHeaders = {};
-  return sendResponse(c, await pushAuthorizationRequest(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
-});
+  return toResponse(await pushAuthorizationRequest(deps, request, responseHeaders), responseHeaders);
+}
 
 /**
  * PAR エンドポイントのステップを順に呼び、`request_uri` を返す 201 のレスポンスかエラーレスポンスの記述を返す。
  *
  * `responseHeaders` は、どの応答にも付けるヘッダーをステップが書く入れ物である（機能のブロックが `DPoP-Nonce` を書く）。
  */
-async function pushAuthorizationRequest(deps: ProviderDependencies, request: Request, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
+async function pushAuthorizationRequest(deps: ProviderDependencies, request: ProviderRequest, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
   try {
     // [parse-request] プッシュされた認可リクエストを解析する — RFC 9126 §2.1 / RFC 6749 §3.1
     const { params, authorization } = parsePushedAuthorizationRequest(await pushedAuthorizationRequestOf(request));

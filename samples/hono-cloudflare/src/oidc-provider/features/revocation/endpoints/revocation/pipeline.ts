@@ -1,9 +1,11 @@
-import { Hono } from 'hono';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
+  type ProviderRoute,
 } from '../../../../endpoints/handler.js';
 import { revocationRequestOf } from '../../request.js';
 import { authenticateRevocationClient } from './steps/authenticate-client.js';
@@ -36,14 +38,21 @@ import { revokeToken } from './steps/revoke-token.js';
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const revocationApp = new Hono<{ Variables: Record<string, any> }>();
+export const revocationRoute = {
+  path: '/revoke',
+  handlers: { POST: handleRevocationRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-revocationApp.post('/', async (c) => sendResponse(c, await revoke(dependenciesOf(c), c.req.raw)));
+/** 失効リクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleRevocationRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
+  return toResponse(await revoke(deps, request));
+}
 
 /**
  * 失効エンドポイントのステップを順に呼び、空のボディの 200 かエラーのレスポンスの記述を返す。
  */
-async function revoke(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
+async function revoke(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [parse-request] 失効リクエストを解析する — RFC 7009 §2.1
     const { params, authorization } = parseRevocationRequest(await revocationRequestOf(request));

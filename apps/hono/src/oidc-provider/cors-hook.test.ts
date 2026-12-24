@@ -5,7 +5,7 @@ import { createEmptyDatabase } from './db/memory/database.js';
 
 // The features of this file: the enabled ones and one more that names CORS
 // headers through the cors hook of features/feature.ts, so that the tests see
-// what createApp() makes of them. Of the enabled ones, dpop names DPoP,
+// what createProvider() makes of them. Of the enabled ones, dpop names DPoP,
 // WWW-Authenticate and DPoP-Nonce, so the headers of the extra feature come
 // after them, and WWW-Authenticate, which both name, comes once.
 vi.mock('./features/enabled.js', async (importOriginal) => {
@@ -28,7 +28,7 @@ function preflight(path: string): Request {
   });
 }
 
-describe('createApp', () => {
+describe('createProvider', () => {
   // OAuth 2.1 §4.2 / Fetch Standard §3.2.3: what a browser-based client may send and read.
   describe('CORS headers of the features', () => {
     it('should allow the request headers the features name on the protected endpoints', async () => {

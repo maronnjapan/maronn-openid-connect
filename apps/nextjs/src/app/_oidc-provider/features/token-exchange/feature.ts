@@ -4,7 +4,7 @@ import { defineFeature } from '../feature';
 /**
  * EXPERIMENTAL — OAuth 2.0 Token Exchange (RFC 8693): the token endpoint
  * answers the urn:ietf:params:oauth:grant-type:token-exchange grant in the
- * dispatch-token-exchange block of token/route.ts, before the
+ * dispatch-token-exchange block of endpoints/token/pipeline.ts, before the
  * grant_type validation would reject the URN. Settings are in config.ts.
  *
  * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it

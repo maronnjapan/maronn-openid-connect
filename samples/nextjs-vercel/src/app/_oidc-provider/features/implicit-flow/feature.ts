@@ -8,10 +8,10 @@ import { implicitResponseTypeHandler } from './response-type';
  * from the authorization endpoint itself, in the fragment of the redirect
  * URI, without a code, the token endpoint or a refresh token.
  *
- * - The resolve-fragment-response-mode block of authorize/route.ts answers
- *   such a request in the fragment (or in form_post when it asks for it), and
- *   the validate-implicit-request block requires nonce, keeps the tokens out
- *   of the query and checks the redirect_uri.
+ * - The resolve-fragment-response-mode block of endpoints/authorize/
+ *   pipeline.ts answers such a request in the fragment (or in form_post when
+ *   it asks for it), and the validate-implicit-request block requires nonce,
+ *   keeps the tokens out of the query and checks the redirect_uri.
  * - authorize.responseTypes: validate-request accepts the two response types,
  *   discovery advertises them, and issue-authorization-code hands a request
  *   that needs no screen (prompt=none, SSO) to this feature, which returns the

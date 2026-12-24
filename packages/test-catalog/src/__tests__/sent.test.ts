@@ -28,7 +28,7 @@ describe('sentLine', () => {
   it('should give no line for a send with no frame of the test: a hook, a framework that forwarded it, or no stack', () => {
     expect([
       sentLine(TEST, { from: [['apps/hono/src/token.test.ts', 12]] }),
-      sentLine(TEST, { from: [['apps/hono/src/web/fastify/apply.ts', 55]] }),
+      sentLine(TEST, { from: [['apps/hono/src/web/fastify.ts', 55]] }),
       sentLine(TEST, { from: [['apps/hono/src/other.test.ts', 45]] }),
       sentLine(TEST, {}),
     ]).toEqual([undefined, undefined, undefined, undefined]);
@@ -110,7 +110,7 @@ describe('recordedRequests', () => {
   it('should keep the requests a line of the test sent, in the order sent, with the line, the parameters, the auth and the status, and count the others', () => {
     const own: Array<[string, number]> = [['apps/hono/src/token.test.ts', 48]];
     const { recorded: requests, unpinned } = recordedRequests(TEST, [
-      recorded([['apps/hono/src/web/fastify/apply.ts', 55]]),
+      recorded([['apps/hono/src/web/fastify.ts', 55]]),
       recorded(own, { headers: [['content-type', 'application/x-www-form-urlencoded'], ['authorization', `Basic ${Buffer.from('client-1:s').toString('base64')}`]] }),
       recorded([['apps/hono/src/token.test.ts', 52]], { method: 'GET', url: 'https://op.example.com/userinfo', headers: [['authorization', 'Bearer at-1']], body: undefined }, null),
       recorded(undefined),

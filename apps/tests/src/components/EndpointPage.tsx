@@ -5,7 +5,7 @@
  * choosing it again shows them all. The functions it reaches below its steps
  * are folded under 「ほかの関数」, where one can be chosen the same way. The
  * code of the endpoint and of each step (its function, or its block of the
- * Route Handler) opens in the panel.
+ * pipeline) opens in the panel.
  *
  * The case panel generates requests for supported client goals. It also
  * lets readers inspect and replay the implementation's decision paths.

@@ -1,11 +1,11 @@
 /**
  * Helpers for the tests of the Express and Fastify output (src/web/): a
- * local HTTP server on a free port, an IncomingMessage built without a
- * server, the provider options the adapters are applied with, and what the
- * provider answers to OPTIONS on each path it serves.
+ * local HTTP server on a free port, the provider options the adapters are
+ * applied with, and what the provider answers to OPTIONS on each path it
+ * serves.
  */
-import { createServer, IncomingMessage, type IncomingHttpHeaders, type RequestListener } from 'node:http';
-import { Socket, type AddressInfo } from 'node:net';
+import { createServer, type RequestListener } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { OidcProviderOptions } from '../oidc-provider/app.js';
 import { createClientKeyResolver, createClientResolver } from '../oidc-provider/db/memory/clients.js';
 import type { MemoryDatabase } from '../oidc-provider/db/memory/database.js';
@@ -36,24 +36,6 @@ export async function listen(listener: RequestListener): Promise<LocalServer> {
 }
 
 /**
- * An IncomingMessage as node:http hands one to a request listener, with the
- * given request line, headers and body. Leave method or url out to keep the
- * values a fresh IncomingMessage has (null and '').
- */
-export function incomingMessage(
-  input: { method?: string; url?: string; originalUrl?: string; headers?: IncomingHttpHeaders; body?: string } = {},
-): IncomingMessage & { originalUrl?: string } {
-  const incoming: IncomingMessage & { originalUrl?: string } = new IncomingMessage(new Socket());
-  if (input.method !== undefined) incoming.method = input.method;
-  if (input.url !== undefined) incoming.url = input.url;
-  if (input.originalUrl !== undefined) incoming.originalUrl = input.originalUrl;
-  incoming.headers = input.headers ?? {};
-  if (input.body !== undefined) incoming.push(input.body);
-  incoming.push(null);
-  return incoming;
-}
-
-/**
  * The options providerApp() (screens.ts) creates the provider with: the test
  * signing key and issuer, and the stores and clients of db.
  */
@@ -79,8 +61,8 @@ export interface PathPreflight {
 }
 
 /**
- * What the provider answers to OPTIONS on every path of providerRoutes(),
- * the paths below the mount points included. The CORS endpoints answer the
+ * What the provider answers to OPTIONS on every path of Provider.routes
+ * (app.ts). The CORS endpoints answer the
  * preflight with 204 (OAuth 2.1 §4.2, and Discovery / JWKS as public
  * documents); every other path answers 405 with its methods in Allow
  * (RFC 9110 §15.5.6). Either answer only comes from the provider.

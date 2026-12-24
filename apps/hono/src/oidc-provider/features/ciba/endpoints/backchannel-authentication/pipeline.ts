@@ -1,11 +1,13 @@
-import { Hono } from 'hono';
 import { mtlsRequestOf } from '../../../mtls/request.js';
 import { authenticateMtlsCibaClient } from '../../../mtls/steps/authenticate-mtls-ciba-client.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
+  type ProviderRoute,
 } from '../../../../endpoints/handler.js';
 import { backchannelAuthenticationRequestOf } from '../../request.js';
 import { authenticateCibaClient } from './steps/authenticate-client.js';
@@ -43,14 +45,21 @@ import { validateCibaClientScope } from './steps/validate-client-scope.js';
  * [authenticate-client] takes its result as the authentication of the client
  * (RFC 8705 §2.1 / §2.2).
  */
-export const backchannelAuthenticationApp = new Hono<{ Variables: Record<string, any> }>();
+export const backchannelAuthenticationRoute = {
+  path: '/backchannel_authentication',
+  handlers: { POST: handleBackchannelAuthenticationRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-backchannelAuthenticationApp.post('/', async (c) => sendResponse(c, await requestBackchannelAuthentication(dependenciesOf(c), c.req.raw)));
+/** CIBA の認証リクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleBackchannelAuthenticationRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
+  return toResponse(await requestBackchannelAuthentication(deps, request));
+}
 
 /**
  * バックチャネル認証エンドポイントのステップを順に呼び、`auth_req_id` を返すレスポンスかエラーレスポンスの記述を返す。
  */
-async function requestBackchannelAuthentication(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {
+async function requestBackchannelAuthentication(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [parse-request] バックチャネル認証リクエストを解析する — CIBA Core 1.0 §7.1
     const { params, authorization } = parseBackchannelAuthenticationRequest(await backchannelAuthenticationRequestOf(request));

@@ -10,8 +10,8 @@ tests:
   - 'packages/experimental/src/wag-draft-02/redeem-wag-draft-02.test.ts › wag-draft-02 constants › should expose the identifiers draft-02 defines'
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/feature.test.ts › wagDraft02 › should answer the jwt-bearer grant at the token endpoint'
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/feature.test.ts › wagDraft02 › should advertise the WAG grant profile in discovery'
-  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryApp › should answer the metadata of the provider and its enabled features on the configured issuer'
-  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer the same document as the discovery endpoint'
+  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryRoute › should answer the metadata of the provider and its enabled features on the configured issuer'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataRoute › should answer the same document as the discovery endpoint'
 prs: [304, 309]
 ---
 

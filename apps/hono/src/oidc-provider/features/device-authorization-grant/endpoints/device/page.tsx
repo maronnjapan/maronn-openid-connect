@@ -10,22 +10,23 @@
  * match the code, mint the browser binding, check the credentials and record
  * the decision, and report what happened as an outcome (one box each of
  * `maronn-oidc graph --detail steps --endpoint device`). This file hands each
- * step the dependencies (dependenciesOf()) and the values of the request
+ * step the dependencies (ScreenInput) and the values of the request
  * (the mappers of ../../request.ts), and turns each outcome into a screen,
  * with the cookies the outcome carries. To customize the device UI, edit this
  * file or the views in ../../views.tsx; the steps never have to change.
  *
  * Backed by @maronn-openid-connect/experimental, whose API is NOT stable.
  */
-import { Hono } from 'hono';
 import { INVALID_USER_CODE_MESSAGE } from '@maronn-openid-connect/experimental/device-authorization-grant';
-import { dependenciesOf } from '../../../../endpoints/handler.js';
+import type { ProviderResponse } from '../../../../http.js';
 import { renderErrorPage } from '../../../../pages/errors.js';
 import { withCookies } from '../../../../pages/respond.js';
-import { renderView } from '../../../../views.js';
+import type { ScreenInput, ScreenRoute } from '../../../../pages/screen.js';
+import { renderView, type Views } from '../../../../views.js';
 import {
   deviceDecisionSubmissionOf,
   deviceLoginSubmissionOf,
+  deviceUserCodeQueryOf,
   deviceUserCodeSubmissionOf,
 } from '../../request.js';
 import {
@@ -40,7 +41,9 @@ import { submitDeviceDecision } from './steps/submit-decision.js';
 import { submitDeviceLogin } from './steps/submit-login.js';
 import { submitDeviceUserCode } from './steps/submit-user-code.js';
 
-export const devicePage = new Hono<{ Variables: Record<string, any> }>();
+export const deviceRoute = { path: '/device', handlers: { GET: showDeviceVerification, POST: submitUserCode } } satisfies ScreenRoute;
+export const deviceLoginRoute = { path: '/device/login', handlers: { POST: signInDevice } } satisfies ScreenRoute;
+export const deviceApproveRoute = { path: '/device/approve', handlers: { POST: decideDevice } } satisfies ScreenRoute;
 
 /**
  * ユーザーコードの入力フォームを HTML で返す。
@@ -50,11 +53,11 @@ export const devicePage = new Hono<{ Variables: Record<string, any> }>();
  * @spec RFC 8628 §3.3
  */
 export function renderDeviceVerificationPage(
-  c: any,
+  views: Views,
   params: DeviceVerificationPageParams,
-): Response {
-  const views = deviceViews(c);
-  return renderView(<views.deviceVerificationPage {...params} />);
+): Promise<ProviderResponse> {
+  const screens = deviceViews(views);
+  return renderView(<screens.deviceVerificationPage {...params} />);
 }
 
 /**
@@ -66,10 +69,10 @@ export function renderDeviceVerificationPage(
  *
  * @spec RFC 8628 §5.1
  */
-export function renderInvalidUserCode(c: any, userCode: string): Response {
-  const views = deviceViews(c);
+export function renderInvalidUserCode(views: Views, userCode: string): Promise<ProviderResponse> {
+  const screens = deviceViews(views);
   return renderView(
-    <views.deviceVerificationPage userCode={userCode} error={INVALID_USER_CODE_MESSAGE} />,
+    <screens.deviceVerificationPage userCode={userCode} error={INVALID_USER_CODE_MESSAGE} />,
     { status: 400 },
   );
 }
@@ -79,9 +82,9 @@ export function renderInvalidUserCode(c: any, userCode: string): Response {
  *
  * ビューは `deviceViews()` で選ぶ（アプリが差し替えたビューか、既定のビュー）。
  */
-export function renderDeviceLoginPage(c: any, params: DeviceLoginPageParams): Response {
-  const views = deviceViews(c);
-  return renderView(<views.deviceLoginPage {...params} />);
+export function renderDeviceLoginPage(views: Views, params: DeviceLoginPageParams): Promise<ProviderResponse> {
+  const screens = deviceViews(views);
+  return renderView(<screens.deviceLoginPage {...params} />);
 }
 
 /**
@@ -92,9 +95,9 @@ export function renderDeviceLoginPage(c: any, params: DeviceLoginPageParams): Re
  *
  * @spec RFC 8628 §5.4
  */
-export function renderDeviceApprovalPage(c: any, params: DeviceApprovalPageParams): Response {
-  const views = deviceViews(c);
-  return renderView(<views.deviceApprovalPage {...params} />);
+export function renderDeviceApprovalPage(views: Views, params: DeviceApprovalPageParams): Promise<ProviderResponse> {
+  const screens = deviceViews(views);
+  return renderView(<screens.deviceApprovalPage {...params} />);
 }
 
 /**
@@ -102,9 +105,9 @@ export function renderDeviceApprovalPage(c: any, params: DeviceApprovalPageParam
  *
  * ビューは `deviceViews()` で選ぶ（アプリが差し替えたビューか、既定のビュー）。
  */
-export function renderDeviceCompletedPage(c: any, params: DeviceCompletedPageParams): Response {
-  const views = deviceViews(c);
-  return renderView(<views.deviceCompletedPage {...params} />);
+export function renderDeviceCompletedPage(views: Views, params: DeviceCompletedPageParams): Promise<ProviderResponse> {
+  const screens = deviceViews(views);
+  return renderView(<screens.deviceCompletedPage {...params} />);
 }
 
 /**
@@ -120,30 +123,30 @@ export function renderDeviceCompletedPage(c: any, params: DeviceCompletedPagePar
  * - `approval`: 承認と拒否の画面（結果の Cookie を設定する）
  * - `completed`: 完了画面（結果の Cookie を設定する）
  */
-function respond(c: any, outcome: DeviceOutcome): Response {
-  if (outcome.kind === 'invalid_user_code') return renderInvalidUserCode(c, outcome.userCode);
-  if (outcome.kind === 'error') return renderErrorPage(c, outcome);
+async function respond(views: Views, outcome: DeviceOutcome): Promise<ProviderResponse> {
+  if (outcome.kind === 'invalid_user_code') return renderInvalidUserCode(views, outcome.userCode);
+  if (outcome.kind === 'error') return renderErrorPage(views, outcome);
   if (outcome.kind === 'session_required') {
-    return renderErrorPage(c, {
+    return renderErrorPage(views, {
       error: 'Sign in again to approve this device',
       statusCode: 401,
     });
   }
   if (outcome.kind === 'locked_out') {
     // レコードは拒否の状態になったので、デバイスは次のポーリングで `access_denied` を受け取る。
-    return renderErrorPage(c, {
+    return renderErrorPage(views, {
       error: 'Too many login attempts',
       statusCode: 429,
     });
   }
   if (outcome.kind === 'login') {
-    return withCookies(renderDeviceLoginPage(c, {
+    return withCookies(await renderDeviceLoginPage(views, {
       userCode: outcome.userCode,
       csrfToken: outcome.csrfToken,
     }), outcome.cookies);
   }
   if (outcome.kind === 'invalid_credentials') {
-    return renderDeviceLoginPage(c, {
+    return renderDeviceLoginPage(views, {
       userCode: outcome.userCode,
       csrfToken: outcome.csrfToken,
       error: 'Invalid credentials',
@@ -151,46 +154,42 @@ function respond(c: any, outcome: DeviceOutcome): Response {
     });
   }
   if (outcome.kind === 'approval') {
-    return withCookies(renderDeviceApprovalPage(c, {
+    return withCookies(await renderDeviceApprovalPage(views, {
       userCode: outcome.userCode,
       csrfToken: outcome.csrfToken,
       clientId: outcome.clientId,
       scopes: outcome.scopes,
     }), outcome.cookies);
   }
-  return withCookies(renderDeviceCompletedPage(c, {
+  return withCookies(await renderDeviceCompletedPage(views, {
     approved: outcome.approved,
     clientId: outcome.clientId,
   }), outcome.cookies);
 }
 
 /**
- * User code entry form - GET
- * RFC 8628 §3.3 / §3.3.1
+ * ユーザーコードの入力フォームを返す（`GET /device`）。
  *
- * Unauthenticated and side-effect free. A user_code in the query string
- * (verification_uri_complete) only pre-fills the field: nothing is looked up or
- * mutated until the form is submitted, so following the complete URI never
- * consumes or reveals anything.
+ * クエリに `user_code`（`verification_uri_complete`）があれば、入力欄にあらかじめ入れる。
+ * フォームが送られるまで何も調べず、何も書き換えないので、この URL を開くだけでは、コードは使われず、有効かどうかも分からない。
+ *
+ * @spec RFC 8628 §3.3.1
  */
-devicePage.get('/', (c) =>
-  renderDeviceVerificationPage(c, { userCode: c.req.query('user_code') ?? '' }),
-);
+function showDeviceVerification({ request, views }: ScreenInput): Promise<ProviderResponse> {
+  return renderDeviceVerificationPage(views, { userCode: deviceUserCodeQueryOf(request) });
+}
 
-/** User code submission - POST (RFC 8628 §3.3) */
-devicePage.post('/', async (c) => {
-  const outcome = await submitDeviceUserCode(dependenciesOf(c), await deviceUserCodeSubmissionOf(c.req.raw));
-  return respond(c, outcome);
-});
+/** 送られたユーザーコードを照合し、次の画面で応答する（`POST /device`）。 */
+async function submitUserCode({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
+  return respond(views, await submitDeviceUserCode(deps, await deviceUserCodeSubmissionOf(request)));
+}
 
-/** Device login - POST (RFC 8628 §3.3) */
-devicePage.post('/login', async (c) => {
-  const outcome = await submitDeviceLogin(dependenciesOf(c), await deviceLoginSubmissionOf(c.req.raw));
-  return respond(c, outcome);
-});
+/** 送られたログインフォームで認証し、次の画面で応答する（`POST /device/login`）。 */
+async function signInDevice({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
+  return respond(views, await submitDeviceLogin(deps, await deviceLoginSubmissionOf(request)));
+}
 
-/** Approve or deny - POST (RFC 8628 §3.3) */
-devicePage.post('/approve', async (c) => {
-  const outcome = await submitDeviceDecision(dependenciesOf(c), await deviceDecisionSubmissionOf(c.req.raw));
-  return respond(c, outcome);
-});
+/** 送られた承認か拒否を記録し、完了画面で応答する（`POST /device/approve`）。 */
+async function decideDevice({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
+  return respond(views, await submitDeviceDecision(deps, await deviceDecisionSubmissionOf(request)));
+}

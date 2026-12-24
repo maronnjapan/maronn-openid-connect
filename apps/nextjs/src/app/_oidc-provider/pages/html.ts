@@ -11,6 +11,7 @@
  * Handler, so these stay plain HTML responses. Every other screen of the OP is
  * a React page (login, consent, oidc-error).
  */
+import type { ProviderResponse } from '../http';
 
 /**
  * 値を HTML のテキストと属性値に入れられる形にして返す。
@@ -31,7 +32,7 @@ export function escapeHtml(value: string): string {
  *
  * ステータスコードは `init.status`（既定は 200）である。
  * ヘッダーは、既定の `Content-Type: text/html; charset=UTF-8` と `Cache-Control: no-store` を、`init.headers` で上書きしたものである。
- * `init.cookies` の値ごとに、`Set-Cookie` ヘッダーを一つ付ける。
+ * `init.cookies` の値は、それぞれ別の `Set-Cookie` ヘッダーになる。
  * Cookie は、画面を描画したステップが決めたものである。
  *
  * どの画面も、このブラウザの Cookie が指すバインディングかセッションに合わせて描画するが、URL はそのどちらも示さない。
@@ -42,14 +43,14 @@ export function escapeHtml(value: string): string {
  */
 export function htmlResponse(
   html: string,
-  init: { status?: number; cookies?: readonly string[]; headers?: HeadersInit } = {},
-): Response {
-  const headers = new Headers({ 'Content-Type': 'text/html; charset=UTF-8', 'Cache-Control': 'no-store' });
-  new Headers(init.headers).forEach((value, name) => headers.set(name, value));
-  for (const cookie of init.cookies ?? []) {
-    headers.append('Set-Cookie', cookie);
-  }
-  return new Response(html, { status: init.status ?? 200, headers });
+  init: { status?: number; cookies?: readonly string[]; headers?: Readonly<Record<string, string>> } = {},
+): ProviderResponse {
+  return {
+    status: init.status ?? 200,
+    headers: { 'Content-Type': 'text/html; charset=UTF-8', 'Cache-Control': 'no-store', ...init.headers },
+    cookies: init.cookies ?? [],
+    body: html,
+  };
 }
 
 /**
@@ -58,7 +59,7 @@ export function htmlResponse(
  * 画面には、`error` と、あれば `errorDescription` を、エスケープしてから表示する。
  * `statusCode` はレスポンスのステータスコードにだけ使うので、画面とレスポンスが別の結果を示すことはない（ロックアウトの画面は 429、ブラウザのバインディングを確かめられなかった画面は 403 で応答する）。
  */
-export function errorPage(error: string, statusCode: number, errorDescription?: string): Response {
+export function errorPage(error: string, statusCode: number, errorDescription?: string): ProviderResponse {
   const descriptionHtml = errorDescription ? `  <p>${escapeHtml(errorDescription)}</p>\n` : '';
   return htmlResponse(
     `<!DOCTYPE html>
@@ -83,7 +84,7 @@ ${descriptionHtml}</body>
  *
  * @spec OAuth 2.0 Form Post Response Mode §2
  */
-export function formPostPage(action: string, fields: Readonly<Record<string, string>>): Response {
+export function formPostPage(action: string, fields: Readonly<Record<string, string>>): ProviderResponse {
   const inputs = Object.entries(fields)
     .map(([name, value]) => `    <input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}"/>\n`)
     .join('');

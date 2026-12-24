@@ -12,7 +12,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should have the provider identify the browser sessions to the clients'
   - 'apps/hono/src/oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should be the frontchannel-logout feature, with discovery and the session hooks only'
   - 'apps/nextjs/src/app/_oidc-provider/features/frontchannel-logout/feature.test.ts › frontchannelLogout › should advertise front-channel logout with iss and sid, and add sid to the claims of the provider'
-  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryApp › should answer the metadata of the provider and its enabled features on the configured issuer'
+  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryRoute › should answer the metadata of the provider and its enabled features on the configured issuer'
   - 'apps/hono/src/oidc-provider/endpoints/discovery/steps/build-metadata.test.ts › buildDiscoveryMetadata › Supported values › should merge the claims the features advertise after those of the provider'
   - 'apps/hono/src/oidc-provider/features/feature.test.ts › discoveryOf › should merge an array member into the advertised array, each value once in order'
 conformance:

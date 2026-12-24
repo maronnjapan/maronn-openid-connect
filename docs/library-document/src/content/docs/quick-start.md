@@ -49,11 +49,11 @@ pnpm add hono
 
 ## 3. アプリに組み込んで起動する
 
-生成された `apply.ts` の `applyOidc` を呼び出し、署名鍵プロバイダーを注入します。
+生成された `hono.ts`（Express の場合は `express.ts`、Fastify の場合は `fastify.ts`）の `applyOidc` を呼び出し、署名鍵プロバイダーを注入します。
 
 ```typescript
 import { Hono } from 'hono';
-import { applyOidc } from './oidc-provider/apply.js';
+import { applyOidc } from './oidc-provider/hono.js';
 
 const app = new Hono();
 

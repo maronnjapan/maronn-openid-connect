@@ -76,7 +76,7 @@ pnpm add hono
 | `features/jwt-introspection-response/steps/sign-response.ts` | 応答構築後の `Accept` 判定と、JWT 応答への分岐（audience 制限 → 設定した方式の鍵の選択 → 署名）。`features/introspection/endpoints/introspection/pipeline.ts` の `(feature: jwt-introspection-response)` のブロックから呼ばれる |
 | `features/jwt-introspection-response/feature.ts` | 既定値の設定と、Discovery の `introspection_signing_alg_values_supported` への反映 |
 
-Next.js では `(introspection)/introspect/route.ts` が `_oidc-provider/features/jwt-introspection-response/steps/sign-response.ts` を呼び出します。
+Next.js では `_oidc-provider/features/introspection/endpoints/introspection/pipeline.ts` が `_oidc-provider/features/jwt-introspection-response/steps/sign-response.ts` を呼び出します。
 
 新しいエンドポイント・画面・ストア契約はありません。
 署名方式は `ProviderConfig.introspectionSigningAlg` で選びます。通常の生成では RS256、`--fapi2` では ES256 です。設定した方式の鍵を `signingKeyProvider` に登録してください。署名した応答に `exp` は付けません。

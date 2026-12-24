@@ -8,9 +8,9 @@ import {
   signIn,
   SUBJECT,
 } from '../../../test-support/authorize.js';
-import { requestTo, TEST_ISSUER } from '../../../test-support/context.js';
+import { createTestApp, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../../../test-support/keys.js';
-import { createApp, type OidcProviderOptions } from '../../app.js';
+import type { OidcProviderOptions } from '../../app.js';
 import { createClientKeyResolver, createClientResolver } from '../../db/memory/clients.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
@@ -26,7 +26,7 @@ const BROWSER_STATE_COOKIE = /^oidc_browser_state=[A-Za-z0-9_-]{43}; Secure; Sam
  * was given, so the page's choice of status, error and description is visible.
  */
 async function providerApp(db: MemoryDatabase, options: Partial<OidcProviderOptions> = {}) {
-  return createApp({
+  return createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: createProviderStores(db),
     clientResolver: createClientResolver(db),
@@ -50,7 +50,7 @@ function transactionCookieOf(db: MemoryDatabase): string {
   return `__Host-oidc_txn=${key?.slice('auth_txn:'.length)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`;
 }
 
-describe('authorizePage', () => {
+describe('authorizeRoute', () => {
   describe('Screens of the OP', () => {
     it('should redirect to the login screen of the issuer with the transaction cookie', async () => {
       const db = await databaseWithClient();
@@ -130,7 +130,7 @@ describe('authorizePage', () => {
       const resolve = vi.fn<ProviderSessionResolver['resolve']>(async () => null);
       const app = await providerApp(db, {
         sessionResolver: { resolve },
-        customSessionRequestInputOf: (request) => ({ forwardedUser: request.headers.get('X-Forwarded-User') }),
+        customSessionRequestInputOf: (request) => ({ forwardedUser: request.headers['x-forwarded-user'] }),
       });
 
       await app.request(

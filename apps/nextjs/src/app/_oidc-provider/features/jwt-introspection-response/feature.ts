@@ -4,7 +4,7 @@ import { defineFeature } from '../feature';
  * JWT Response for OAuth Token Introspection (RFC 9701): the
  * introspection endpoint answers a request whose Accept header names
  * application/token-introspection+jwt with a signed JWT, in the
- * sign-response block of (introspection)/introspect/route.ts. It needs the
+ * sign-response block of the introspection pipeline. It needs the
  * introspection feature, whose endpoint carries the response. A request
  * that does not name that media type is answered exactly as before.
  */

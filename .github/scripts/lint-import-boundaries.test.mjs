@@ -329,7 +329,7 @@ describe('lintSource', () => {
       const source = pipeline(
         ['    // [respond] Respond', '    return respond(c);'],
         [
-          "import { dependenciesOf, sendResponse } from '../handler.js';",
+          "import { toResponse, type EndpointInput } from '../handler.js';",
           "import { fail } from './steps/respond-error.js';",
           "import { respond } from './steps/respond.js';",
         ],
@@ -342,7 +342,7 @@ describe('lintSource', () => {
       const source = pipeline(
         ['    // [respond] Respond', '    return respond(c);'],
         [
-          "import { dependenciesOf, sendResponse } from '../../../../endpoints/handler.js';",
+          "import { toResponse, type EndpointInput } from '../../../../endpoints/handler.js';",
           "import { fail } from './steps/respond-error.js';",
           "import { respond } from './steps/respond.js';",
         ],
@@ -447,30 +447,41 @@ describe('lintSource', () => {
       assert.deepEqual(lint('features/introspection/endpoints/introspection/pipeline.ts', source), []);
     });
 
-    it('should accept the framework and the modules beside the pipeline', () => {
-      const source = [
-        "import { Hono } from 'hono';",
-        "import type { Outcome } from './outcome.js';",
-        "import { respond } from './steps/respond.js';",
-        '',
-        'export const app = new Hono();',
-        'app.get("/", (c) => {',
-        '  // [respond] Respond',
-        '  return respond(c) as Outcome;',
-        '});',
-        '',
-      ].join('\n');
+    it('should accept the modules beside the pipeline', () => {
+      const source = pipeline(
+        ['    // [respond] Respond', '    return respond(c) as Outcome;'],
+        [
+          "import type { Outcome } from './outcome.js';",
+          "import { fail } from './steps/respond-error.js';",
+          "import { respond } from './steps/respond.js';",
+        ],
+      );
 
       assert.deepEqual(lint('endpoints/jwks/pipeline.ts', source), []);
     });
+
+    it('should reject a pipeline that imports a framework, whichever it is', () => {
+      const source = pipeline(
+        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          "import { Hono } from 'hono';",
+          "import { NextResponse } from 'next/server';",
+          "import { fail } from './steps/respond-error.js';",
+          "import { respond } from './steps/respond.js';",
+        ],
+      );
+
+      assert.deepEqual(rulesOf(lint('endpoints/jwks/pipeline.ts', source)), ['pipeline-import-not-allowed', 'pipeline-import-not-allowed']);
+    });
   });
 
-  describe('Next.js route handler', () => {
-    const route = (blocks, imports) =>
+  describe('Next.js pipeline', () => {
+    const path = '_oidc-provider/endpoints/token/pipeline.ts';
+    const pipeline = (blocks, imports) =>
       [
         ...imports,
         '',
-        'export async function POST(request) {',
+        'export async function token(request) {',
         '  try {',
         ...blocks,
         '  } catch (error) {',
@@ -480,8 +491,8 @@ describe('lintSource', () => {
         '',
       ].join('\n');
 
-    it('should accept a route.ts importing core and the base modules, as App Router code does', () => {
-      const source = route(
+    it('should accept the steps, endpoints/handler and the blocks of the features, without the extension', () => {
+      const source = pipeline(
         [
           '    // [validate-grant-type] Validate grant_type',
           '    const grantType = validateGrantTypeSupported(await request.text());',
@@ -489,117 +500,135 @@ describe('lintSource', () => {
           '    const answered = await dispatchCiba(grantType);',
           '    if (answered) return answered;',
           '    // [respond] Respond',
-          '    return noStoreJson(grantType, stores);',
+          '    return toResponse(grantType);',
         ],
         [
-          "import { validateGrantTypeSupported } from '@maronn-openid-connect/core';",
-          "import { dispatchCiba } from '../_oidc-provider/features/ciba/grant';",
-          "import { noStoreJson, oauthError } from '../_oidc-provider/http';",
-          "import { stores } from '../_oidc-provider/provider';",
+          "import { dispatchCiba } from '../../features/ciba/steps/dispatch-ciba';",
+          "import { toResponse } from '../handler';",
+          "import { oauthError } from './steps/respond-error';",
+          "import { validateGrantTypeSupported } from './steps/validate-grant-type';",
         ],
       );
 
-      assert.deepEqual(lint('token/route.ts', source, NEXTJS), []);
+      assert.deepEqual(lint(path, source, NEXTJS), []);
     });
 
-    it('should reject a feature import used outside the block of that feature in a route.ts', () => {
-      const source = route(
+    it('should accept the mappers of its feature in a pipeline of a feature', () => {
+      const source = pipeline(
+        ['    // [respond] Respond', '    return oauthError(parRequestOf(request));'],
+        ["import { parRequestOf } from '../../request';", "import { oauthError } from './steps/respond-error';"],
+      );
+
+      assert.deepEqual(lint('_oidc-provider/features/par/endpoints/par/pipeline.ts', source, NEXTJS), []);
+    });
+
+    it('should reject a pipeline that imports the file of the framework', () => {
+      const source = pipeline(
+        ['    // [respond] Respond', '    return oauthError(routeHandlers(request));'],
+        ["import { routeHandlers } from '../../nextjs';", "import { oauthError } from './steps/respond-error';"],
+      );
+
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['pipeline-import-not-allowed']);
+    });
+
+    it('should reject a feature import used outside the block of that feature', () => {
+      const source = pipeline(
         ['    // [respond] Respond', '    return (await dispatchCiba(request)) ?? oauthError(request);'],
         [
-          "import { dispatchCiba } from '../_oidc-provider/features/ciba/grant';",
-          "import { oauthError } from '../_oidc-provider/http';",
+          "import { dispatchCiba } from '../../features/ciba/grant';",
+          "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint('token/route.ts', source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
     });
 
     it('should count a spread of a feature import outside its block as a use', () => {
-      const source = route(
+      const source = pipeline(
         ['    // [respond] Respond', '    return oauthError([...grantsOf(request)]);'],
         [
-          "import { grantsOf } from '../_oidc-provider/features/ciba/grant';",
-          "import { oauthError } from '../_oidc-provider/http';",
+          "import { grantsOf } from '../../features/ciba/grant';",
+          "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint('token/route.ts', source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
     });
 
     it('should not take the // of a URL in a template literal for a comment', () => {
-      const source = route(
+      const source = pipeline(
         ['    // [respond] Respond', '    return oauthError(`https://${request.host}`, dispatchCiba(request));'],
         [
-          "import { dispatchCiba } from '../_oidc-provider/features/ciba/grant';",
-          "import { oauthError } from '../_oidc-provider/http';",
+          "import { dispatchCiba } from '../../features/ciba/grant';",
+          "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint('token/route.ts', source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
     });
 
     it('should read the names after a quote that no quote closes on its line, as in a regex literal', () => {
-      const source = route(
+      const source = pipeline(
         [
           '    // [respond] Respond',
           "    if (/['\"]/.test(request.url)) return dispatchCiba(request);",
           "    return oauthError('invalid_request');",
         ],
         [
-          "import { dispatchCiba } from '../_oidc-provider/features/ciba/grant';",
-          "import { oauthError } from '../_oidc-provider/http';",
+          "import { dispatchCiba } from '../../features/ciba/grant';",
+          "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint('token/route.ts', source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
     });
 
     it('should not take the // of a URL in a string literal for a comment', () => {
-      const source = route(
+      const source = pipeline(
         ['    // [respond] Respond', "    return oauthError('https://example.com', dispatchCiba(request));"],
         [
-          "import { dispatchCiba } from '../_oidc-provider/features/ciba/grant';",
-          "import { oauthError } from '../_oidc-provider/http';",
+          "import { dispatchCiba } from '../../features/ciba/grant';",
+          "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint('token/route.ts', source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
     });
 
     it('should read the names after a backtick that no backtick closes, as in a regex literal', () => {
-      const source = route(
+      const source = pipeline(
         [
           '    // [respond] Respond',
           '    if (/`/.test(request.url)) return oauthError(request);',
           '    return dispatchCiba(request);',
         ],
         [
-          "import { dispatchCiba } from '../_oidc-provider/features/ciba/grant';",
-          "import { oauthError } from '../_oidc-provider/http';",
+          "import { dispatchCiba } from '../../features/ciba/grant';",
+          "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint('token/route.ts', source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
     });
 
     it('should read the names after a /* that nothing closes, as in a regex literal', () => {
-      const source = route(
+      const source = pipeline(
         [
           '    // [respond] Respond',
           '    if (/\\/*/.test(request.url)) return oauthError(request);',
           '    return dispatchCiba(request);',
         ],
         [
-          "import { dispatchCiba } from '../_oidc-provider/features/ciba/grant';",
-          "import { oauthError } from '../_oidc-provider/http';",
+          "import { dispatchCiba } from '../../features/ciba/grant';",
+          "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint('token/route.ts', source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
     });
 
     it('should not count the names of a multi-line import as a use outside the blocks', () => {
-      const source = route(
+      const source = pipeline(
         [
           '    // [validate-refresh-token-grant] (feature: refresh-token) Validate',
           '    const refreshed = await validateRefreshTokenGrant(request);',
@@ -612,12 +641,12 @@ describe('lintSource', () => {
           'import {',
           '  issueRefreshToken,',
           '  validateRefreshTokenGrant,',
-          "} from '../_oidc-provider/features/refresh-token/token';",
-          "import { oauthError } from '../_oidc-provider/http';",
+          "} from '../../features/refresh-token/token';",
+          "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(lint('token/route.ts', source, NEXTJS), []);
+      assert.deepEqual(lint(path, source, NEXTJS), []);
     });
 
     it('should accept _oidc-provider/features/enabled.ts importing the extensionless feature.ts of each feature', () => {
@@ -632,26 +661,25 @@ describe('lintSource', () => {
       assert.deepEqual(rulesOf(lint('_oidc-provider/provider.ts', source, NEXTJS)), ['base-imports-feature']);
     });
 
-    // The blocks of a screen are in a pipeline.ts that the page and the Route Handler share.
-    it('should check a pipeline.ts of Next.js as it checks a route.ts', () => {
-      const source = route(
-        ['    // [respond] Respond', '    return issueHybridResponse(request);'],
-        ["import { issueHybridResponse } from '../_oidc-provider/features/hybrid-flow/steps/issue-hybrid-response';"],
-      );
+    it('should let the route.ts of a route group import the endpoint of its feature, and no other route.ts', () => {
+      const source = "import { parRoute } from '../../_oidc-provider/features/par/endpoints/par/pipeline';\nexport const { POST } = routeHandlers(parRoute);\n";
 
-      assert.deepEqual(rulesOf(lint('consent/pipeline.ts', source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(
+        [lint('(par)/par/route.ts', source, NEXTJS), rulesOf(lint('oauth/par/route.ts', source, NEXTJS))],
+        [[], ['base-imports-feature']],
+      );
     });
 
     it('should reject a block of a feature that uses a name imported from the base', () => {
-      const source = route(
+      const source = pipeline(
         ['    // [dispatch-ciba] (feature: ciba) Redeem', '    return oauthError(await dispatchCiba(request));'],
         [
-          "import { dispatchCiba } from '../_oidc-provider/features/ciba/steps/dispatch-ciba';",
-          "import { oauthError } from '../_oidc-provider/http';",
+          "import { dispatchCiba } from '../../features/ciba/steps/dispatch-ciba';",
+          "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint('token/route.ts', source, NEXTJS)), ['feature-block-uses-base-import']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-block-uses-base-import']);
     });
   });
 

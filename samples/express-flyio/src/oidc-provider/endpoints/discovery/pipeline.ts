@@ -1,5 +1,11 @@
-import { WebRouter } from '../../web-router.js';
-import { dependenciesOf, sendResponse, type EndpointResponse, type ProviderDependencies } from '../handler.js';
+import {
+  toResponse,
+  type EndpointInput,
+  type EndpointResponse,
+  type ProviderDependencies,
+  type ProviderResponse,
+  type ProviderRoute,
+} from '../handler.js';
 import { buildDiscoveryMetadata } from './steps/build-metadata.js';
 import { collectAdvertisedSigningKeys } from './steps/collect-signing-algorithms.js';
 import { respondDiscovery } from './steps/respond.js';
@@ -11,9 +17,16 @@ import { respondDiscovery } from './steps/respond.js';
  * Each block below calls one step of the endpoint (steps/), one box of
  * `maronn-oidc graph --detail steps --endpoint discovery`.
  */
-export const discoveryApp = new WebRouter();
+export const discoveryRoute = {
+  path: '/.well-known/openid-configuration',
+  handlers: { GET: handleDiscoveryRequest },
+  cors: 'public',
+} satisfies ProviderRoute;
 
-discoveryApp.get('/', (c) => sendResponse(c, discovery(dependenciesOf(c))));
+/** OP のメタデータを HTTP レスポンスにして返す。 */
+function handleDiscoveryRequest({ deps }: EndpointInput): ProviderResponse {
+  return toResponse(discovery(deps));
+}
 
 /** ディスカバリーのステップを順に呼び、OP のメタデータを返すレスポンスの記述を返す。 */
 function discovery(deps: ProviderDependencies): EndpointResponse {

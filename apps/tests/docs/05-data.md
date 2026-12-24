@@ -414,8 +414,8 @@ type TestStatus = 'passed' | 'failed' | 'skipped';
 
 ```json
 {
-  "requests": [{ "route": "app", "method": "DELETE", "path": "/clients/rp-1/keys", "line": 71 }],
-  "routeCode": { "name": "createOperatorApp", "file": "apps/hono/src/operator.ts", "lines": [56, 78] }
+  "requests": [{ "route": "app", "method": "DELETE", "path": "/clients/rp-1/keys", "line": 72 }],
+  "routeCode": { "name": "createOperatorApp", "file": "apps/hono/src/operator.ts", "lines": [58, 88] }
 }
 ```
 
@@ -589,7 +589,7 @@ flowchart TB
 ### ⑤-6-b ステップのブロック
 
 関数を持たないステップは、ステップの目印コメント `// [step-id]` が始めるブロックをコードにする。
-Next.js のステップはすべてこれで、hono のステップにもある。
+hono と Next.js のどちらも、ブロックは `endpoints/<id>/pipeline.ts`（機能のエンドポイントは `features/<id>/endpoints/` の下）にある。
 
 `stepBlocks(data, trees, read)` は次の順に動く。
 
@@ -603,7 +603,7 @@ Next.js のステップはすべてこれで、hono のステップにもある�
 8. `<source>:<endpoint>:<step>` の鍵で返す
 
 - 目印コメントの無いステップは、コードなしである
-- 同じステップのブロックが Route Handler とその下の関数の両方にあれば、Route Handler のものを取る
+- 同じステップのブロックが、本体の関数（`endpoint.root`）とほかの関数の両方にあれば、本体のものを取る
 - 空行を飛ばすのは、始まりが終わりより前にある間だけである
 
 この規則は `build.test.ts` の `the code of the outline` と `stepBlocks` のテストが確かめる。
@@ -760,37 +760,37 @@ interface OutlineFunction {
   "methods": ["POST"],
   "group": { "id": "authorization-code", "label": "認可コードフロー" },
   "layer": "api",
-  "root": "endpoint:token",
+  "root": "hono:oidc-provider/endpoints/token/pipeline.ts#token",
   "steps": [
     {
       "id": "parse-request",
       "label": "トークンリクエストを解析する",
+      "kind": "parse",
+      "consumes": ["request"],
+      "produces": ["params", "authorization"],
       "function": "hono:oidc-provider/endpoints/token/steps/parse-request.ts#parseTokenRequest",
-      "code": { "file": "apps/hono/src/oidc-provider/endpoints/token/steps/parse-request.ts", "lines": [46, 106] }
+      "code": { "file": "apps/hono/src/oidc-provider/endpoints/token/steps/parse-request.ts", "lines": [56, 117] }
     }
   ],
-  "code": { "file": "apps/hono/src/oidc-provider/endpoints/token/pipeline.ts", "lines": [40, 126] }
+  "code": { "file": "apps/hono/src/oidc-provider/endpoints/token/pipeline.ts", "lines": [116, 243] }
 }
 ```
 
-`nextjs:token` の二つ目のステップは、関数を持たずに `calls` とブロックを持つ。
+`nextjs:login-google` の `load-transaction` は、関数を持たずにブロックを持つ。
 
 ```json
 {
-  "id": "authenticate-client",
-  "label": "クライアントを認証する",
-  "calls": [
-    "core:client-auth.ts#extractClientCredentials",
-    "core:token-request.ts#resolveAuthenticatedTokenClient",
-    "core:client-auth.ts#validateClientAuthMethod",
-    "core:client-auth.ts#verifyClientSecret"
-  ],
-  "code": { "file": "apps/nextjs/src/app/token/route.ts", "lines": [138, 162] }
+  "id": "load-transaction",
+  "label": "nonce を発行したトランザクションを読み込む",
+  "kind": "resolve",
+  "consumes": ["transactionId"],
+  "produces": ["transaction"],
+  "code": { "file": "apps/nextjs/src/app/_oidc-provider/features/google-login/endpoints/login-google/pipeline.ts", "lines": [49, 52] }
 }
 ```
 
-例：エンドポイントは 34（hono と nextjs に 17 ずつ）、ステップは 250、関数は 1,060 である。
-ステップのうちコードの範囲を持つものは 185、`calls` を持つものは 43 である。
+例：関数を持たないステップは、hono と nextjs の `authorization-server-metadata` と `login-google` にだけある。
+どれもコードの範囲を持ち、`calls` は持たない。
 
 この規則は `build.test.ts` の `outlineOf` が確かめる。
 
@@ -1085,7 +1085,7 @@ interface TestEntry {
 ```
 
 同じファイルの `should answer the health check` は、`"subjects": []` と `"routes": ["app"]` を持つ。
-`routes` を持つ項目は 51 で、`own` が 34、`app` が 17 である。
+同じファイルの `should publish the discovery document of the ISSUER` は、エンドポイントにだけ送るので `routes` を持たない。
 
 ### ⑤-10-b 読めなかった数
 
@@ -1264,7 +1264,7 @@ flowchart LR
 
 - 送った行は、やり取りの `from`（[②-3-d](02-measure.md#送った行)）のうち、テストのファイルにあり、テストの行（カードの `source.lines`）の中にある、いちばん内側のフレームの行である
 - テストの外のヘルパー（同じファイルの `provider()` の `post`、`test-support` の関数）のフレームは飛ばし、それを呼んだテストの行を採る
-- そういうフレームが無いやり取り（フック、フレームワークが後で呼ぶコールバックから送ったもの、`from` の無い古い記録）は、例にしない。<br>計測した実行では、Fastify と Express の組み込みのテスト（`web/*/apply.test.ts`）のやり取りがこれに当たる。組み込みのコードが `inject` を Hono の `request` に渡すときには、テストの行が履歴に無い
+- そういうフレームが無いやり取り（フック、フレームワークが後で呼ぶコールバックから送ったもの、`from` の無い古い記録）は、例にしない。
 - 例には、送った行（`line`）と、その行から始まる文（`code`）を置く。<br>文は、行が括弧を開いたままなら閉じるまで次の行を足し（8 行まで）、行末のコメントを除き、一行に読める形でつなぐ（`const response = await app.request(introspect({ token: 'at-1' }, { Accept: '…' }));`）。240 字で切る
 
 テストのカードにも、そのテストのコードが送ったリクエストを、送った順に置く（`TestCase.recorded`、`recordedRequests`）。
@@ -1348,7 +1348,7 @@ interface ExampleStep {
 | `request` | 方法、URL のパスとクエリ（`path`）、ホスト（`host`）、ヘッダー、本文 |
 | `response` | 状態、状態の文（空なら置かない）、ヘッダー、本文 |
 | `steps` | 処理本体の木を、読めた向き（読めなければケースの選択の向き）で `walkFlow` でたどり、`stepsOf` の順に並べる。<br>`catch` と読めた `try` は、本体に `fails` の呼び出しがあれば向きを決めず、その失敗まで本体をたどる。<br>たどってケースの終わり（失敗なら失敗する呼び出しか `throw`）に届かなければ、例にしない |
-| `steps[].how` | `ran`。<br>`fails` か `throws` の止まりのステップは `failed`。<br>`catches` の止まりがステップにあればそのステップ、無ければその後に初めて届くステップは `caught`。<br>`returns` の止まりは、それが評価する呼び出しのうち、ステップの印を持つ最後のもののステップが `answered`。<br>ステップの外の `return respond(c, await processEndSessionRequest(c, params))` も、ステップの中の `return issueAuthorizationCodeResponse(…)`（hono の `authorize` の `reuse-session` の中で、呼び出しの印は `issue-authorization-code`）も、その呼び出しのステップが答える（後者の `reuse-session` は `ran` のまま）。<br>そういう呼び出しが無ければ、`return` のあるステップが `answered` |
+| `steps[].how` | `ran`。<br>`fails` か `throws` の止まりのステップは `failed`。<br>`catches` の止まりがステップにあればそのステップ、無ければその後に初めて届くステップは `caught`。<br>`returns` の止まりは、それが評価する呼び出しのうち、ステップの印を持つ最後のもののステップが `answered`。<br>ステップの外の `return respond(views, await processEndSessionRequest(deps, …))` も、ステップの中の `return issueAuthorizationCodeResponse(…)`（hono の `authorize` の `reuse-session` の中で、呼び出しの印は `issue-authorization-code`）も、その呼び出しのステップが答える（後者の `reuse-session` は `ran` のまま）。<br>そういう呼び出しが無ければ、`return` のあるステップが `answered` |
 | `steps[].error` | `failed` のステップのエラー：止まりのエラー、無ければこのケースの失敗（そのステップのもの）、無ければやり取りが通った失敗のケースのうち、そのステップのもののエラー（一つに決まるとき） |
 | `steps[].decisions` | ステップの止まりの決定のうち、読めた向きのもの（呼び出しは除く）。<br>文は条件と同じ |
 | `steps[].calls` | 関数のあるステップ（hono の `FlowStep.functionId`）は、その関数の木の呼び出しが呼ぶ関数（木の順。`MapData.functions[id].calls` にあるものだけ）。<br>無いステップは、そのステップの止まりの呼び出しの関数。<br>どちらも、呼び出しが走ったものだけ：呼ぶ関数がやり取りの間に走り（`f` を [③-4-b](03-join.md#-4-b-位置を含むフレーム) と同じくフレームに引く）、その呼び出しの行の文も走った。<br>関数の計数は、どこから呼ばれても上がるので、それだけでは数えない（振り分けで通り過ぎたステップが、後のステップの呼ぶ `respondToken` を呼んだように見える） |

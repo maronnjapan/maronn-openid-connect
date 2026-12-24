@@ -6,7 +6,7 @@ import { createEmptyDatabase } from '../../../../db/memory/database.js';
 const METADATA_PATH = '/.well-known/oauth-authorization-server';
 const DISCOVERY_PATH = '/.well-known/openid-configuration';
 
-describe('authorizationServerMetadataApp', () => {
+describe('authorizationServerMetadataRoute', () => {
   // RFC 8414 §3.2: a 200 JSON document; RFC 9111 §5.2: cacheable like the discovery document.
   it('should answer 200 with the metadata as JSON cacheable for 3600 seconds', async () => {
     const app = await providerApp(createEmptyDatabase());

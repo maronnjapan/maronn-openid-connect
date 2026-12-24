@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER } from '../../../../test-support/context.js';
+import { createTestApp, TEST_ISSUER } from '../../../../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../../../../test-support/keys.js';
-import { createApp, type OidcProviderOptions } from '../../../app.js';
+import type { OidcProviderOptions } from '../../../app.js';
 import type { ProviderConfig } from '../../../config.js';
 import { createClientKeyResolver, createClientResolver } from '../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../db/memory/database.js';
@@ -27,7 +27,7 @@ afterEach(() => {
 /** The provider on a database of its own, with every feature, as an application mounts it. */
 async function providerApp(options: Partial<Omit<OidcProviderOptions, 'config'>> = {}, config: Partial<ProviderConfig> = {}) {
   const db = createEmptyDatabase();
-  return createApp({
+  return createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: createProviderStores(db),
     clientResolver: createClientResolver(db),

@@ -3,6 +3,7 @@
  * mappers of the session-management feature). They only take values out:
  * checking them is the steps' work.
  */
+import type { ProviderRequest } from '../../http';
 import type { OriginCheckInput } from './endpoints/check-session/steps/check-message-origin';
 
 /**
@@ -11,7 +12,7 @@ import type { OriginCheckInput } from './endpoints/check-session/steps/check-mes
  * 取り出すのは、URL のクエリの `client_id` と `origin` である。
  * 同じ名前のパラメータが複数あれば最初の値を使い、無ければ `null` にする。
  */
-export function originCheckInputOf(request: Request): OriginCheckInput {
-  const query = new URL(request.url).searchParams;
+export function originCheckInputOf(request: ProviderRequest): OriginCheckInput {
+  const query = new URLSearchParams(request.query);
   return { clientId: query.get('client_id'), origin: query.get('origin') };
 }

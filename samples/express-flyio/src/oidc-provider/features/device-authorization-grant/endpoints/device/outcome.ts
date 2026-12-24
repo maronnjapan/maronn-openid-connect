@@ -13,11 +13,11 @@
  * outcome only by polling the token endpoint — there is no push channel.
  *
  * The three steps of steps/ are the three state-changing steps of that UI.
- * None of them reads a Request: each takes the dependencies and the values
+ * None of them reads the request: each takes the dependencies and the values
  * the mappers of ../../request.ts took out of it (the submission types below).
- * None of them builds a Response: each returns an outcome (which screen comes
- * next, with which cookies), and page.tsx — which also owns GET /device and
- * the POST routes — turns it into HTTP.
+ * None of them builds an answer: each returns an outcome (which screen comes
+ * next, with which cookies), and the routing layer — the handlers of
+ * GET /device and the POST routes — turns it into HTTP.
  *
  * ## Why every step here demands a binding cookie
  *
@@ -37,7 +37,7 @@ import {
   type DeviceAuthorizationRecord,
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
 
-/** What a verification step decided; page.tsx turns it into the next screen. */
+/** What a verification step decided; the routing layer turns it into the next screen. */
 export type DeviceOutcome =
   /**
    * The code did not match. RFC 8628 §5.1: unknown, expired and already-used

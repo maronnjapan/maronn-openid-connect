@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formPost, requestTo, TEST_ISSUER } from '../../../../../test-support/context.js';
+import { createTestApp, formPost, requestTo, TEST_ISSUER } from '../../../../../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../../../../../test-support/keys.js';
-import { createApp } from '../../../../app.js';
 import type { ProviderConfig } from '../../../../config.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from '../../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
@@ -26,7 +25,7 @@ async function appWithDeviceClient(config: Partial<ProviderConfig> = {}) {
     grantTypes: ['authorization_code'],
     tokenEndpointAuthMethods: ['client_secret_post'],
   });
-  return createApp({
+  return createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: createProviderStores(db),
     clientResolver: createClientResolver(db),
@@ -35,7 +34,7 @@ async function appWithDeviceClient(config: Partial<ProviderConfig> = {}) {
   });
 }
 
-describe('deviceAuthorizationApp', () => {
+describe('deviceAuthorizationRoute', () => {
   // RFC 8628 §3.1 / §3.2: the whole pipeline behind POST /device_authorization.
   it('should answer a registered device client with a device_code and user_code it can use', async () => {
     const app = await appWithDeviceClient();

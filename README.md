@@ -70,15 +70,17 @@ private な workspace パッケージで、それぞれ単体で起動できま�
 `apps/hono`（`@maronn-openid-connect/app-hono`）は Hono の OP で、`pnpm --filter @maronn-openid-connect/app-hono dev` を実行すると、`src/server.ts` でメモリ DB に開発用のクライアントとユーザーが登録され、リクエストの待ち受けが始まります。
 
 `src/oidc-provider/` が CLI の抽出範囲で、core（`src/oidc-provider/core/`）もこの中にあります。
+Hono のルーターに触れるのは `hono.ts` だけで、このファイルがパスを登録し、Hono のリクエストを OP が受け取る値（`http.ts` の `ProviderRequest`）に、OP が返した値（`ProviderResponse`）を Hono のレスポンスに変換します。
+Express と Fastify の同じ役割のファイルは `src/web/` にあり、ほかのフレームワークへ移すときは、このファイルだけを書き直します。
 エンドポイントは `endpoints/<endpoint>/pipeline.ts` に `// [step-id]` 付きの呼び出し列を持ち、ステップは `steps/<id>.ts` に一つずつ置いて `meta` で自分を記述します。
 機能は `features/<id>/` のディレクトリで、`feature.ts` がフック（routes、discovery、context など）で base への差し込み先を宣言します。
 有効な機能は `features/enabled.ts` が列挙し、DB は `db/memory/`、`db/sql/`、`db/kv/` が同じ export 名で `db/index.ts` から選ばれます。
 
 `apps/nextjs`（`@maronn-openid-connect/app-nextjs`）は Next.js（App Router）の OP で、`pnpm --filter @maronn-openid-connect/app-nextjs dev` を実行すると `next dev` が起動し、`src/instrumentation.ts` で開発用のクライアントとユーザーが登録されます。
 `src/app/` が CLI の抽出範囲で、App Router の作法のまま書いています。
-機能のルートはその機能の route group `(<feature-id>)/` に、ステップと機能のロジックは `_oidc-provider/endpoints/` と `_oidc-provider/features/<id>/` に置き、有効な機能は `_oidc-provider/features/enabled.ts` に並べます。
-`_oidc-provider/` の下のステップとその下のファイルは、apps/hono の同じ相対パスのファイルと同じ内容です（`pnpm run lint` で確かめられます）。
-所有者付きブロックを持つ `route.ts`（ログインと同意は `pipeline.ts`）の隣には、ステップの一覧を書いた `endpoint.ts` を置きます。
+ルートは `route.ts` と `page.tsx` が登録し（機能のものはその機能の route group `(<feature-id>)/` に入ります）、エンドポイントの処理、ステップ、機能のロジックは `_oidc-provider/endpoints/` と `_oidc-provider/features/<id>/` に置き、有効な機能は `_oidc-provider/features/enabled.ts` に並べます。
+`_oidc-provider/` の下の `pipeline.ts`、ステップ、その下のファイルは、apps/hono の同じ相対パスのファイルと同じ内容です（`pnpm run lint` で確かめられます）。
+Next.js を import するのは `_oidc-provider/nextjs.ts` だけです。
 DB は apps/hono と同じ `_oidc-provider/db/{memory,sql,kv}/` で、このアプリは `--db kv`（ローカルは node:sqlite）で動きます。
 
 生成コードを直すときは、この二つのアプリの実コードと隣のテストを直します。

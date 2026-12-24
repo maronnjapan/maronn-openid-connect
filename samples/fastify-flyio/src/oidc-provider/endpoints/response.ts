@@ -1,10 +1,8 @@
 /**
  * What an endpoint answers, as a value.
  *
- * A step does not build a Response: it returns this description, and the
- * handler of each framework turns it into the response of that framework
- * with one function (sendResponse() of handler.ts in the Hono, Express and
- * Fastify output).
+ * A step returns this description, and the handler of the endpoint turns it
+ * into the answer the framework sends with toResponse() (handler.ts).
  * A step that fails throws, and the respond-error step of its endpoint
  * returns the description of the failure.
  */

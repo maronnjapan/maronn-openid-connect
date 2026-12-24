@@ -4,9 +4,9 @@
  * `maronn-oidc generate` writes this file with the features of --enable /
  * --disable, one import and one entry each. To remove a feature by hand,
  * delete its line in both places, its directory under features/, its route
- * group app/(<feature-id>)/, and the owner blocks that name it in the
- * route.ts and pipeline.ts files (with their imports and their steps in
- * endpoint.ts).
+ * group app/(<feature-id>)/, the owner blocks that name it in the pipelines
+ * (with their imports) and the lines of its steps in the endpoint.ts files
+ * (with the edges to and from them).
  */
 import type { Feature } from './feature';
 import { pkce } from './pkce/feature';

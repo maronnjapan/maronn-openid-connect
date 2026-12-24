@@ -1,8 +1,8 @@
 import { ClientRegistrationError } from '../../registration-error.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEST_ISSUER } from '../../../../../test-support/context.js';
+import { createTestApp, TEST_ISSUER } from '../../../../../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../../../../../test-support/keys.js';
-import { createApp, type OidcProviderOptions } from '../../../../app.js';
+import type { OidcProviderOptions } from '../../../../app.js';
 import { createClientKeyResolver, createClientResolver } from '../../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
 import { createProviderStores } from '../../../../db/memory/stores.js';
@@ -22,7 +22,7 @@ afterEach(() => {
 /** The provider on a database of its own, as an application mounts it. */
 async function providerApp(options: Partial<OidcProviderOptions> = {}) {
   const db = createEmptyDatabase();
-  return createApp({
+  return createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: createProviderStores(db),
     clientResolver: createClientResolver(db),
@@ -64,7 +64,7 @@ function streamedRegistration(headers: Record<string, string>) {
   return { request, body };
 }
 
-describe('registerApp', () => {
+describe('registerRoute', () => {
   // RFC 7591 §3.1 / §3.2.1: the registration answer, then the issued client_id works on /authorize right away.
   // The app generates every feature, so dpop registers dpop_bound_access_tokens with its default (RFC 9449 §5.2),
   // backchannel-logout backchannel_logout_session_required with its own (Back-Channel Logout 1.0 §2.2), and

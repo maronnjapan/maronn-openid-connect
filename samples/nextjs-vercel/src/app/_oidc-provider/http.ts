@@ -1,185 +1,77 @@
 /**
- * What a Route Handler of the OP needs to answer: the response of the
- * framework, and CORS.
+ * What the file of the framework (hono.ts, nextjs.ts, ...) and the provider
+ * hand to each other: a request (ProviderRequest) and its answer
+ * (ProviderResponse).
  *
- * - The steps return the description of a response (EndpointResponse,
- *   endpoints/response.ts) and never build a Response; toResponse() turns the
- *   description into one, with the headers the steps wrote for whatever
- *   response the request gets (responseHeaders: DPoP-Nonce, ...).
- * - CORS: the back-channel endpoints may be called from client applications in
- *   the browser; discovery and JWKS are public. Each Route Handler exports an
- *   OPTIONS handler (corsPreflight) and wraps its answers with withCors.
- * - A Route Handler answers signingKeysUnavailable() when provider.ts could
- *   not build the dependencies of the request.
- * - An error that must not reach the client ends on the OP's error page
- *   (app/oidc-error): errorPagePath() / redirectToErrorPage().
+ * Both are plain values. The provider builds no Request, Response or Headers
+ * of the Fetch API and no object of a framework, so the file of a framework
+ * only copies the values: out of its own request, and into its own response.
  */
-import { NextResponse } from 'next/server';
-import type { EndpointResponse, ResponseHeaders } from './endpoints/response';
-import { features } from './features/enabled';
-import { corsHeadersOf } from './features/feature';
-import { corsOrigins } from './provider';
 
-export interface CorsPolicy {
-  origins: string | readonly string[];
-  allowMethods: readonly string[];
-  allowHeaders: readonly string[];
-  /** Response headers a browser lets the client read beside the CORS-safelisted ones; none when left out. */
-  exposeHeaders?: readonly string[];
-  maxAge: number;
+/** One request, as the file of the framework takes it apart. */
+export interface ProviderRequest {
+  /** The HTTP method in upper case. */
+  method: string;
+  /** The query of the URL as it was sent, with or without the leading `?`. */
+  query: string;
+  /**
+   * The headers, by their name in lower case. A header sent more than once is
+   * one value: joined with `, ` (Cookie with `; `), or, on a framework that
+   * reads `req.headers` of node:http (Express, Fastify), the first of them for
+   * some headers (Authorization and Content-Type among them).
+   */
+  headers: Readonly<Record<string, string | undefined>>;
+  /**
+   * Reads the body as UTF-8 text: an empty string when there is none. It is a
+   * function so that the provider reads no body of a GET or of a method it
+   * refuses, and can check the headers first (the registration endpoint).
+   * (Fastify reads the body itself, up to its bodyLimit, before it calls the
+   * provider.) A handler calls it at most once.
+   */
+  readBody: () => Promise<string>;
+  /**
+   * What the runtime gives the app beside the request: on Cloudflare Workers
+   * the bindings of the Worker. Left out on a runtime that has none. Only what
+   * connects the app to its database reads it, which knows the bindings the
+   * app has.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  env?: any;
 }
 
-// The headers the enabled features add to clientCors (the cors hook of
-// features/feature.ts). Reading features/enabled.ts here makes no import
-// cycle: no feature.ts imports this module or provider.ts, so the list is
-// complete when clientCors is built.
-const featureCorsHeaders = corsHeadersOf(features);
-
-/**
- * Endpoints client applications call directly (token, userinfo, introspect,
- * revoke, ...): only the origins configured in provider.ts. The enabled
- * features add headers of their own (the cors hook of features/feature.ts).
- */
-export const clientCors: CorsPolicy = {
-  origins: corsOrigins,
-  allowMethods: ['POST', 'GET', 'OPTIONS'],
-  allowHeaders: ['Authorization', 'Content-Type', ...featureCorsHeaders.allowHeaders],
-  exposeHeaders: featureCorsHeaders.exposeHeaders,
-  maxAge: 600,
-};
-
-/** Public metadata (discovery, JWKS): readable from any origin. */
-export const publicCors: CorsPolicy = {
-  origins: '*',
-  allowMethods: ['GET', 'OPTIONS'],
-  allowHeaders: ['Content-Type'],
-  maxAge: 600,
-};
-
-/**
- * レスポンスの記述から、レスポンスを作って返す。
- *
- * ヘッダーは `responseHeaders`（途中のステップが決めたもの。`DPoP-Nonce` など）、`response.headers` の順に付けるので、同じ名前なら `response.headers` の値になる。
- * ボディは、`text` があればそのまま、なければ `body` を JSON にし、どちらもなければ空にする。
- */
-export function toResponse(response: EndpointResponse, responseHeaders: ResponseHeaders = {}): Response {
-  const headers = new Headers(responseHeaders);
-  for (const [name, value] of Object.entries(response.headers ?? {})) {
-    headers.set(name, value);
-  }
-  if (response.text !== undefined) {
-    return new Response(response.text, { status: response.status, headers });
-  }
-  if (response.body === undefined) {
-    return new Response(null, { status: response.status, headers });
-  }
-  return Response.json(response.body, { status: response.status, headers });
+/** The answer to a request, which the file of the framework sends as it is. */
+export interface ProviderResponse {
+  /** The HTTP status code. */
+  status: number;
+  /**
+   * The headers, except Set-Cookie. A name is case-insensitive, so the file of
+   * the framework sets them one after another: of two spellings of one name the
+   * later value is sent.
+   */
+  headers: Readonly<Record<string, string>>;
+  /** The value of each Set-Cookie header, in order. Each is a header of its own. */
+  cookies: readonly string[];
+  /** The body as text, or null for an answer without one. */
+  body: string | null;
 }
 
 /**
- * CORS のプリフライトに、ボディなしの 204 で応答する。
+ * フォームの送信のフィールドを読んで返す。
  *
- * 応答には、`policy` から `corsHeaders()` が作る CORS のヘッダーを付ける。
+ * 読むのは、`Content-Type` が `application/x-www-form-urlencoded` のボディだけである。
+ * ほかの形式のボディ（`multipart/form-data` など）のときと、ボディを読めないときは、フィールドを空にする。
  */
-export function corsPreflight(request: Request, policy: CorsPolicy): Response {
-  return new Response(null, { status: 204, headers: corsHeaders(request, policy) });
+export async function formOf(request: ProviderRequest): Promise<URLSearchParams> {
+  const [mediaType = ''] = (request.headers['content-type'] ?? '').split(';');
+  if (mediaType.trim().toLowerCase() !== 'application/x-www-form-urlencoded') return new URLSearchParams();
+  return new URLSearchParams(await request.readBody().catch(() => ''));
 }
 
 /**
- * レスポンスに `policy` の CORS のヘッダーを付けて返す。
+ * フォームのフィールドの値を返す。
  *
- * ボディ、ステータス、ヘッダーを写した新しいレスポンスを作り、`corsHeaders()` が作る CORS のヘッダーで上書きする。
+ * 同じ名前のフィールドが複数あれば最後の値を返し、フィールドがなければ空文字列を返す。
  */
-export function withCors(request: Request, policy: CorsPolicy, response: Response): Response {
-  const headers = new Headers(response.headers);
-  corsHeaders(request, policy).forEach((value, name) => headers.set(name, value));
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
-}
-
-/**
- * リクエストに返す CORS のヘッダーを作って返す。
- *
- * `Vary: Origin` と、`policy` の許可するメソッド、許可するヘッダー、キャッシュしてよい秒数を必ず入れる。
- * `policy` の `exposeHeaders` に名前があれば、クライアントに読ませるレスポンスヘッダー（`Access-Control-Expose-Headers`）も入れる。
- * `allowedOrigin()` がリクエストの `Origin` を許可すれば、`Access-Control-Allow-Origin` も入れる。
- */
-function corsHeaders(request: Request, policy: CorsPolicy): Headers {
-  const headers = new Headers();
-  const origin = allowedOrigin(request.headers.get('Origin'), policy.origins);
-  if (origin) {
-    headers.set('Access-Control-Allow-Origin', origin);
-  }
-  headers.set('Vary', 'Origin');
-  headers.set('Access-Control-Allow-Methods', policy.allowMethods.join(','));
-  headers.set('Access-Control-Allow-Headers', policy.allowHeaders.join(','));
-  if (policy.exposeHeaders !== undefined && policy.exposeHeaders.length > 0) {
-    headers.set('Access-Control-Expose-Headers', policy.exposeHeaders.join(','));
-  }
-  headers.set('Access-Control-Max-Age', String(policy.maxAge));
-  return headers;
-}
-
-/**
- * `Access-Control-Allow-Origin` に入れる値を返す。
- *
- * `allowed` が一つの文字列（`*` か一つのオリジン）なら、リクエストの `Origin` にかかわらずその文字列を返す。
- * 配列なら、リクエストの `Origin` が含まれるときだけその値を返し、それ以外は `undefined` を返す（ヘッダーを付けない）。
- */
-function allowedOrigin(
-  requestOrigin: string | null,
-  allowed: string | readonly string[],
-): string | undefined {
-  if (typeof allowed === 'string') return allowed;
-  if (requestOrigin && allowed.includes(requestOrigin)) return requestOrigin;
-  return undefined;
-}
-
-/**
- * 署名鍵を使えないときの 503 のエラーレスポンスを返す。
- *
- * ボディは `server_error` のエラーの JSON である。
- * 署名鍵を読み込めないとき（鍵のプロバイダの障害など）と、読み込んだ鍵の集合が OP の署名に使えないときに使う。
- */
-export function signingKeysUnavailable(): Response {
-  return Response.json(
-    { error: 'server_error', error_description: 'Failed to load signing key' },
-    { status: 503 },
-  );
-}
-
-/**
- * エラーをクエリに入れたエラー画面のパスを返す。
- *
- * 返すのは OP のエラー画面（`app/oidc-error`）の `/oidc-error?error=…` の形のパスで、`errorDescription` があれば `error_description` も入れる。
- * クライアントへ返さずに OP にとどめるエラーに使い、ページは `redirect()` でブラウザをこのパスへ移す。
- */
-export function errorPagePath(error: string, errorDescription?: string): string {
-  const query = new URLSearchParams({ error });
-  if (errorDescription) query.set('error_description', errorDescription);
-  return '/oidc-error?' + query.toString();
-}
-
-/**
- * OP のエラー画面へ 303 でリダイレクトする。
- *
- * ルートハンドラから使う。
- * 303 なので、POST のあとでもブラウザはエラー画面を GET で取得する。
- * URL は `issuer`（設定の `issuer`）の上に組み立て、リクエストの URL は使わない（OIDC Discovery 1.0 §3）。
- * `cookies` の値ごとに `Set-Cookie` ヘッダーを一つ付ける。
- */
-export function redirectToErrorPage(
-  issuer: string,
-  error: string,
-  errorDescription?: string,
-  cookies: readonly string[] = [],
-): Response {
-  const response = NextResponse.redirect(new URL(errorPagePath(error, errorDescription), issuer), 303);
-  for (const cookie of cookies) {
-    response.headers.append('Set-Cookie', cookie);
-  }
-  return response;
+export function formFieldOf(form: URLSearchParams, name: string): string {
+  return form.getAll(name).at(-1) ?? '';
 }

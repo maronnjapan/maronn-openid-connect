@@ -7,7 +7,8 @@
  * change how it is delivered in this file — for example by redirecting to a
  * page of your own.
  */
-import { defaultViews, renderView, type ErrorPageParams, type Views } from '../views.js';
+import type { ProviderResponse } from '../http.js';
+import { renderView, type ErrorPageParams, type Views } from '../views.js';
 
 /**
  * OP のエラー画面の HTML で応答する。
@@ -16,8 +17,7 @@ import { defaultViews, renderView, type ErrorPageParams, type Views } from '../v
  * `params.statusCode` は、レスポンスのステータスコードであり、ビューが受け取る値でもある。
  * そのため、独自のビューでもステータスコードを表示でき、ステータスコードと表示する内容が食い違わない（ロックアウトの画面は 429、ブラウザのバインディングを確かめられなかった画面は 403 で応答する）。
  */
-export function renderErrorPage(c: any, params: ErrorPageParams): Response {
-  const views: Views = c.get('views') ?? defaultViews;
+export function renderErrorPage(views: Views, params: ErrorPageParams): Promise<ProviderResponse> {
   return renderView(<views.errorPage {...params} />, { status: params.statusCode });
 }
 
@@ -31,10 +31,10 @@ export function renderErrorPage(c: any, params: ErrorPageParams): Response {
  * @spec OIDC Core 1.0 §3.1.2.2
  */
 export function renderAuthorizationErrorPage(
-  c: any,
+  views: Views,
   params: { error: string; errorDescription?: string },
-): Response {
-  return renderErrorPage(c, {
+): Promise<ProviderResponse> {
+  return renderErrorPage(views, {
     error: params.error,
     errorDescription: params.errorDescription,
     statusCode: 400,

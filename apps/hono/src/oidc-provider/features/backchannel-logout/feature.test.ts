@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mountPage, signIdToken, signInBrowser } from '../../../test-support/browser-flows.js';
-import { providerDependencies, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
+import { signIdToken, signInBrowser } from '../../../test-support/browser-flows.js';
+import { mountRoutes, providerDependencies, requestTo, TEST_ISSUER } from '../../../test-support/context.js';
 import { decodeJwt } from '../../../test-support/token.js';
 import { createProviderConfig } from '../../config.js';
 import { registerClient } from '../../db/memory/clients.js';
@@ -8,7 +8,7 @@ import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { sessionIdClaimOf } from '../../session.js';
 import { discoveryOf, identifiesSessionsOf } from '../feature.js';
-import { logoutPage } from '../rp-initiated-logout/endpoints/logout/page.js';
+import { logoutApproveRoute, logoutRoute } from '../rp-initiated-logout/endpoints/logout/page.js';
 import { backchannelLogout } from './feature.js';
 
 /** A fetch that answers every request with 200, and records the requests. */
@@ -80,7 +80,7 @@ describe('backchannelLogout', () => {
     const stores = createProviderStores(db);
     const session = await signInBrowser(stores, 'alice');
     await stores.browserSessionStore.addClient(session.sessionId, 'rp-client');
-    const app = mountPage('/logout', logoutPage, { db, options: { outboundFetch: fetch } });
+    const app = mountRoutes([logoutRoute, logoutApproveRoute], { db, options: { outboundFetch: fetch } });
     const idTokenHint = await signIdToken({ subject: 'alice', clientId: 'rp-client' });
 
     const response = await app.request(requestTo(`/logout?${new URLSearchParams({ id_token_hint: idTokenHint })}`, { headers: { Cookie: session.cookie } }));

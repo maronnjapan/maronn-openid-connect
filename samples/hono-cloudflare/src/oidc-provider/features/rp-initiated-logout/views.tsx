@@ -4,7 +4,7 @@
  * hono/jsx.
  *
  * They are members of Views (views.tsx), added below, so the views option of
- * createApp() / applyOidc() can replace them like the login and consent
+ * applyOidc() can replace them like the login and consent
  * views. A member left out falls back to the default of this file.
  */
 import { raw } from 'hono/html';
@@ -149,12 +149,10 @@ function defaultLogoutNotificationPage(params: LogoutNotificationPageParams): JS
  * このリクエストで使うログアウトの画面のビューを返す。
  *
  * 確認画面（`logoutConfirmationPage`）、完了画面（`logoutCompletedPage`）、RP のログアウトの URI を開く画面（`logoutNotificationPage`）のそれぞれについて、アプリが `views` オプションで差し替えたビューがあればそれを、なければ既定のビューを返す。
- * ビューはリクエストコンテキストの `views` から読む。
  */
 export function logoutViews(
-  c: any,
+  views: Partial<Views>,
 ): Required<Pick<Views, 'logoutConfirmationPage' | 'logoutCompletedPage' | 'logoutNotificationPage'>> {
-  const views: Partial<Views> = c.get('views') ?? {};
   return {
     logoutConfirmationPage: views.logoutConfirmationPage ?? defaultLogoutConfirmationPage,
     logoutCompletedPage: views.logoutCompletedPage ?? defaultLogoutCompletedPage,

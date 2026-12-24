@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formPost, TEST_ISSUER } from '../../../../../test-support/context.js';
+import { createTestApp, formPost, TEST_ISSUER } from '../../../../../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../../../../../test-support/keys.js';
-import { createApp } from '../../../../app.js';
 import type { ClientRegistration } from '../../../../config.js';
 import { createClientKeyResolver, createClientResolver, registerClient } from '../../../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
@@ -28,7 +27,7 @@ async function appWithCibaClient(client: Partial<ClientRegistration> = {}) {
     tokenEndpointAuthMethods: ['client_secret_basic'],
     ...client,
   });
-  const app = createApp({
+  const app = createTestApp({
     signingKeyProvider: staticKeyProvider(await rs256Key()),
     storage: createProviderStores(db),
     clientResolver: createClientResolver(db),
@@ -38,7 +37,7 @@ async function appWithCibaClient(client: Partial<ClientRegistration> = {}) {
   return { app, subject };
 }
 
-describe('backchannelAuthenticationApp', () => {
+describe('backchannelAuthenticationRoute', () => {
   // CIBA Core 1.0 §7.1 - §7.3: the whole pipeline behind POST /backchannel_authentication.
   it('should acknowledge a request for a known user with an auth_req_id it can poll with', async () => {
     const { app, subject } = await appWithCibaClient();

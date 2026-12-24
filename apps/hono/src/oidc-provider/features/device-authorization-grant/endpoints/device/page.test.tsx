@@ -2,16 +2,15 @@ import { INVALID_USER_CODE_MESSAGE } from '@maronn-openid-connect/experimental/d
 import { describe, expect, it } from 'vitest';
 import {
   cookieHeaderOf,
-  mountPage,
   pendingDeviceRecord,
   signInBrowser,
 } from '../../../../../test-support/browser-flows.js';
-import { formPost, requestTo } from '../../../../../test-support/context.js';
+import { formPost, mountRoutes, requestTo } from '../../../../../test-support/context.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
 import { createProviderStores } from '../../../../db/memory/stores.js';
 import { registerUser } from '../../../../db/memory/users.js';
 import { InMemoryDeviceAuthorizationStore } from '../../store.js';
-import { devicePage } from './page.js';
+import { deviceApproveRoute, deviceLoginRoute, deviceRoute } from './page.js';
 
 /** The device screens on a database with alice, and a fresh device store holding one pending record. */
 async function deviceApp() {
@@ -20,7 +19,7 @@ async function deviceApp() {
   const store = new InMemoryDeviceAuthorizationStore();
   const record = pendingDeviceRecord();
   await store.save(record);
-  const app = mountPage('/device', devicePage, { db, values: { deviceAuthorizationStore: store } });
+  const app = mountRoutes([deviceRoute, deviceLoginRoute, deviceApproveRoute], { db, values: { deviceAuthorizationStore: store } });
   return { app, db, record };
 }
 
@@ -29,7 +28,7 @@ function csrfTokenOf(html: string): string {
   return /name="csrf_token" value="([^"]*)"/.exec(html)?.[1] ?? '';
 }
 
-describe('devicePage', () => {
+describe('deviceRoute', () => {
   describe('GET /device', () => {
     // RFC 8628 §3.3.1: verification_uri_complete only pre-fills the field.
     it('should render the code entry form pre-filled with the user_code of the query', async () => {

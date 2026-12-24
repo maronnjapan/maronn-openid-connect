@@ -6,7 +6,7 @@ import { defineFeature } from '../feature';
  * (draft-ietf-oauth-identity-assertion-authz-grant-04): the token endpoint
  * issues ID-JAGs on the token-exchange grant (requested_token_type id-jag)
  * and redeems the ID-JAGs of trusted identity providers on the jwt-bearer
- * grant, in the dispatch-id-jag-* blocks of token/route.ts.
+ * grant, in the dispatch-id-jag-* blocks of endpoints/token/pipeline.ts.
  * Both trust lists are empty by default (config.ts), so nothing is issued
  * or accepted until you configure them.
  *

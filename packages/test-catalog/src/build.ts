@@ -173,9 +173,8 @@ export function codeOfFrame(data: MapData, id: string): CodeRef | undefined {
 
 /**
  * The code of each step without a function of its own, a block of the code
- * of its endpoint (every step of a Route Handler of Next.js, a few of a
- * pipeline of hono): the lines of the block its marker (`// [step-id]`)
- * opens, from the trees of the frames of the endpoint's file (a node of kind
+ * of its endpoint (a few steps of a pipeline): the lines of the block its
+ * marker (`// [step-id]`) opens, from the trees of the frames of the endpoint's file (a node of kind
  * `block`), the tree of the endpoint's root first. A step whose endpoint has
  * no such marker has none. A block takes the blank lines above its marker on
  * the map; with `read` (the text of a file) the range starts at the marker.
@@ -232,7 +231,7 @@ export function stepBlocks(data: MapData, trees: Iterable<FlowTree>, read?: (pat
  * each with its code. The functions named are those of `frames`, every frame
  * a test names as a subject or reached (joined.frames), the roots and the
  * functions of the steps. A step
- * without a function of its own (a block of a Route Handler) names the frames
+ * without a function of its own (a block of a pipeline) names the frames
  * it calls that have unit tests of the endpoint (`refs`, the endpoints of the
  * index) in `calls`, and all its callees in `codeCalls` for reading the code.
  * The code of a step is its function's, or its block's (`blocks`,

@@ -2,9 +2,9 @@
  * The dependencies of the provider: what the steps, the functions below them
  * and the features use besides the values of the request itself.
  *
- * The edge of each framework builds one object of this type for a request
- * (Hono: setRequestContext() of app.ts; Next.js: provider.ts) and hands it to
- * the functions that run the steps. A step or a helper declares the part it
+ * The provider builds one object of this type for a request (app.ts, or
+ * provider.ts in the Next.js output) and hands it to the functions that run
+ * the steps. A step or a helper declares the part it
  * uses with `Pick`:
  *
  *   export async function selectTokenSigningKeys(

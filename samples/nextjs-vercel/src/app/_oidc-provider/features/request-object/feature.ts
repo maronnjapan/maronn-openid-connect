@@ -6,7 +6,7 @@ import './config';
  * Request Objects passed by value, the request parameter of the
  * authorization request (OIDC Core 1.0 §6.1 / §6.3.2), and by reference, the
  * request_uri parameter (§6.2). The fetch-request-uri block of
- * authorize/route.ts fetches the Request Object of a request_uri
+ * endpoints/authorize/pipeline.ts fetches the Request Object of a request_uri
  * that is a URL and puts it into request; the resolve-request-object block
  * then verifies it against the keys the client registered for request_object
  * (or publishes at its jwks_uri) and overlays its claims. A client that

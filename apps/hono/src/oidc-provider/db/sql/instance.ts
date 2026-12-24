@@ -13,16 +13,15 @@
  * clients from the client tables, so register them there with registerClient()
  * (clients.ts) or with INSERT statements.
  *
- * The generated app calls createDatabase() for every request with the
- * context of that request. In the Hono output it is Hono's Context, so on
- * Cloudflare Workers a binding such as D1 (c.env.DB) can be read from it. The
- * Express and Fastify output passes the WebContext of web-router.ts instead:
- * it carries the request (c.req.header(), c.req.query() and the Fetch API
- * Request c.req.raw) but no c.env, so read settings from process.env there.
- * Keep a connection that must outlive a request (a PostgreSQL pool, a SQLite
- * file) in a module-level variable instead of opening it here.
+ * The generated app calls createDatabase() for every request with that
+ * request (ProviderRequest of http.ts). In the Hono output it holds what the
+ * runtime hands to the app (env), so on Cloudflare Workers a binding such as
+ * D1 (env.DB) can be read from it. The Express and Fastify
+ * output passes no env: read settings from process.env there. Keep a
+ * connection that must outlive a request (a PostgreSQL pool, a SQLite file)
+ * in a module-level variable instead of opening it here.
  */
-import type { Context } from 'hono';
+import type { ProviderRequest } from '../../http.js';
 import type { SqlDatabase } from './database.js';
 
 /**
@@ -32,12 +31,12 @@ import type { SqlDatabase } from './database.js';
  * 生成されたままでは、`SqlDatabase` を返さずに常に `Error` を投げる。
  * 実装の例はこのファイルの末尾にある。
  *
- * 生成されたアプリは、リクエストごとにそのリクエストコンテキスト（Hono の `Context`）を渡して呼ぶ。
- * Cloudflare Workers では、D1 などのバインディング（`c.env.DB`）をコンテキストから読める。
+ * 生成されたアプリは、リクエストごとに、そのリクエスト（`ProviderRequest`）を渡して呼ぶ。
+ * Cloudflare Workers では、D1 などのバインディングを `env`（`env.DB`）から読める。
  *
  * @throws {Error} 利用者が書き換える前は常に投げる
  */
-export function createDatabase(_c: Context): SqlDatabase {
+export function createDatabase(_request: ProviderRequest): SqlDatabase {
   throw new Error(
     'db/instance.ts: createDatabase() is not implemented yet. ' +
       'Return the database the OP stores its data in (see the examples in that file).',
@@ -48,12 +47,11 @@ export function createDatabase(_c: Context): SqlDatabase {
 // Examples. Replace createDatabase() above with one of them, adapted to your
 // project; each needs: import type { SqlDatabase, SqlStatement } from './database.js';
 //
-// Cloudflare D1, for the Hono output on Cloudflare Workers (the context of
-// the Express and Fastify output has no c.env). Apply schema.sql with
-// wrangler d1 migrations:
+// Cloudflare D1, for the Hono output on Cloudflare Workers (the Express and
+// Fastify output passes no env). Apply schema.sql with wrangler d1 migrations:
 //
-//   export function createDatabase(c: Context): SqlDatabase {
-//     const d1 = c.env.DB as D1Database;
+//   export function createDatabase({ env }: ProviderRequest): SqlDatabase {
+//     const d1 = env.DB as D1Database;
 //     return {
 //       async all<Row>(statement: SqlStatement): Promise<Row[]> {
 //         const result = await d1.prepare(statement.sql).bind(...statement.params).all<Row>();
@@ -74,7 +72,7 @@ export function createDatabase(_c: Context): SqlDatabase {
 //   const sqlite = new DatabaseSync(process.env.OIDC_SQLITE_PATH ?? 'oidc.sqlite');
 //   sqlite.exec(SCHEMA_SQL);
 //
-//   export function createDatabase(_c: Context): SqlDatabase {
+//   export function createDatabase(_request: ProviderRequest): SqlDatabase {
 //     return {
 //       async all<Row>(statement: SqlStatement): Promise<Row[]> {
 //         return sqlite.prepare(statement.sql).all(...statement.params) as Row[];
@@ -100,7 +98,7 @@ export function createDatabase(_c: Context): SqlDatabase {
 //
 //   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 //
-//   export function createDatabase(_c: Context): SqlDatabase {
+//   export function createDatabase(_request: ProviderRequest): SqlDatabase {
 //     return {
 //       async all<Row>(statement: SqlStatement): Promise<Row[]> {
 //         const result = await pool.query(numbered(statement.sql), statement.params);
@@ -116,7 +114,7 @@ export function createDatabase(_c: Context): SqlDatabase {
 // Prisma on PostgreSQL: only its raw SQL methods are used, no models (prisma
 // is your PrismaClient instance):
 //
-//   export function createDatabase(_c: Context): SqlDatabase {
+//   export function createDatabase(_request: ProviderRequest): SqlDatabase {
 //     return {
 //       all: <Row>(statement: SqlStatement) =>
 //         prisma.$queryRawUnsafe<Row[]>(numbered(statement.sql), ...statement.params),
@@ -142,7 +140,7 @@ export function createDatabase(_c: Context): SqlDatabase {
 //     return query;
 //   };
 //
-//   export function createDatabase(_c: Context): SqlDatabase {
+//   export function createDatabase(_request: ProviderRequest): SqlDatabase {
 //     return {
 //       async all<Row>(statement: SqlStatement): Promise<Row[]> {
 //         const result = await db.execute(toDrizzleSql(statement));
@@ -160,7 +158,7 @@ export function createDatabase(_c: Context): SqlDatabase {
 //
 //   import { CompiledQuery } from 'kysely';
 //
-//   export function createDatabase(_c: Context): SqlDatabase {
+//   export function createDatabase(_request: ProviderRequest): SqlDatabase {
 //     return {
 //       async all<Row>(statement: SqlStatement): Promise<Row[]> {
 //         const query = CompiledQuery.raw(numbered(statement.sql), statement.params);

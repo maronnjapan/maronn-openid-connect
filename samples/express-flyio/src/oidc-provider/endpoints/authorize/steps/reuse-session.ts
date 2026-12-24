@@ -99,7 +99,7 @@ export async function reuseExistingSession(
     // 同意画面を経由しても、オンラインのリフレッシュトークンを結び付けるセッションが分かるよう、同意画面へ渡す値にセッション ID も入れる。
     sessionId: existingSession.sessionId,
   });
-  // 同意画面（`endpoints/consent/page.tsx`）へ移る結果を返す。
+  // 同意画面（`endpoints/consent/`）へ移る結果を返す。
   // 同意画面は、リダイレクトに付けるトランザクションの Cookie からトランザクションを見つける。
   return {
     kind: 'consent',

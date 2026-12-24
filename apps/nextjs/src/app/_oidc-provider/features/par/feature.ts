@@ -6,7 +6,7 @@ import { parStore } from './store';
 
 /**
  * Pushed Authorization Requests (RFC 9126): POST /par, and the
- * resolve-pushed-request block of authorize/route.ts, which
+ * resolve-pushed-request block of endpoints/authorize/pipeline.ts, which
  * expands a URN request_uri into the pushed parameters. Settings are in
  * config.ts.
  */

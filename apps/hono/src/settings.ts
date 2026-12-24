@@ -88,7 +88,7 @@ export function readRegisteredClients(encoded: string | undefined): ClientRegist
  * An unset variable keeps the default of the code (100). The verifier
  * functions of the registration config (initial access token, software
  * statement) are code, not environment: set them through the
- * dynamicClientRegistration option of createApp() / applyOidc().
+ * dynamicClientRegistration option of applyOidc().
  */
 export function readDynamicClientRegistration(env: Environment): { maxRegisteredClients?: number } {
   const maxRegisteredClients = readPositiveInteger(env, 'OIDC_DCR_MAX_CLIENTS');

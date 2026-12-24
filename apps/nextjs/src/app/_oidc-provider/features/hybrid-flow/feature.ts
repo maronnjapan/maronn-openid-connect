@@ -8,7 +8,7 @@ import { hybridResponseTypeHandler } from './response-type';
  * fragment of the redirect URI. The client then exchanges the code at the
  * token endpoint as in the Authorization Code Flow (§3.3.3).
  *
- * - The validate-hybrid-request block of authorize/route.ts
+ * - The validate-hybrid-request block of endpoints/authorize/pipeline.ts
  *   keeps the tokens out of the query and requires nonce when an ID Token is
  *   returned from the authorization endpoint (code id_token, code id_token
  *   token). The fragment response mode itself comes from the implicit-flow

@@ -97,19 +97,21 @@ pnpm dlx @maronn-openid-connect/cli generate hono --update
 - 変えたかどうかは、`.maronn-openid-connect.json` の `files` に記録したハッシュと、出力先のファイルのハッシュを比べて決めます。改行を LF にそろえてから比べるので、改行が CRLF になっただけのファイルは、変えていないものとして上書きします
 - ハッシュの記録が無いファイルも、生成する内容と違えば、変えたものとして残します
 - 出力先に無いファイルは作ります。新しい版が生成しなくなったファイルには触れません
+- 前に生成したファイルのうち、いまの版やオプションでは生成しないファイルが残っていれば、最後に一覧で示します（`--force` でも示します）。CLI はそのファイルを消さず、残っている間は実行するたびに示します。古いファイルが残っていると型検査に落ちることがあるので、加えた変更を新しいファイルへ移してから消してください
 - 残したファイルに新しい版の変更を取り込むときは、`-o` で別のディレクトリに生成して見比べます。新しい版のものにしたいファイルは、消してから `--update` をもう一度実行します
 - 残したファイルにも、新しい版が生成する内容のハッシュを記録します。そのファイルは、新しい版と同じ内容になるまで、次の `--update` でも残ります
-- `--dry-run` と一緒に使うと、何も書かずに、作る（`Would create:`）、上書きする（`Would update:`）、残す（`Would keep:`）ファイルを表示します。`--force` とは一緒に使えません
+- `--dry-run` と一緒に使うと、何も書かずに、作る（`Would create:`）、上書きする（`Would update:`）、残す（`Would keep:`）ファイルと、もう生成しないファイル（`Would leave:`）を表示します。`--force` とは一緒に使えません
 - `db/instance.ts` は、`--update` でも上書きしません
 
 ## Generated Files
 
-Hono / Express / Fastify は同じ構成で生成されます。
+Hono / Express / Fastify は同じ構成で生成されます。フレームワークに依存するファイルは `hono.ts`（Express は `express.ts`、Fastify は `fastify.ts`）だけで、ほかのファイルはどのフレームワークでも同じ内容です（[Framework File](#framework-file) を参照）。
 
 ```
 oidc-provider/
-├── app.ts / apply.ts     # OP 本体と既存アプリへの組み込み関数
-├── web-router.ts / node-adapter.ts  # Express と Fastify のみ。Hono の代わりに OP のルートを受け持つ Fetch API のルーターと、Node.js のリクエストとの変換
+├── hono.ts               # OP を既存のアプリに組み込む applyOidc()。Express は express.ts、Fastify は fastify.ts
+├── http.ts               # OP が受け取る値（ProviderRequest）と返す値（ProviderResponse）の型と、フォームのボディを読む関数
+├── app.ts                # OP 本体を作る createProvider() と、そのオプションの型
 ├── config.ts             # ProviderConfig と RegisteredClient の型と、設定の既定値（既定値はローカル検証専用）
 ├── scopes.ts             # スコープポリシー（--scope で宣言したスコープと、ユーザーごとの絞り込み）
 ├── store.ts              # ストアの契約（ProviderStores）。実装は db/ にある
@@ -131,23 +133,88 @@ oidc-provider/
 
 Next.js は App Router のファイル規約に沿った別の構成になります（[Next.js](#nextjs) を参照）。
 
-機能ごとのコードは `features/<feature-id>/` にまとまっています。機能のエンドポイント（`features/par/endpoints/par/` など）、設定（`features/par/config.ts` の `parConfig` など）、ストア、画面がこのディレクトリにあり、`features/<feature-id>/feature.ts` がその機能の OP に足すもの（ルート、discovery のメタデータ、リクエストのコンテキストに入れる値、設定の既定値、トークンエンドポイントの grant、同意で戻す応答モード、ログイン画面のログイン手段）を宣言します。標準のエンドポイントの中で動く機能のステップは、パイプラインの `// [step-id] (feature: <feature-id>) ラベル — 仕様` の印が付いたブロックから呼ばれます。無効にした機能のディレクトリは出力されず、パイプラインからもその機能のブロックと import が消えます。各エンドポイントの `endpoint.ts` からも、その機能のステップの行とそのステップに出入りする矢印の行が消えます。
+### Framework File
+
+`hono.ts`、`express.ts`、`fastify.ts`（Next.js は `_oidc-provider/nextjs.ts`）は、次の 3 つだけを受け持ちます。
+
+1. `createProvider()` が返す `routes` のパスを、フレームワークのルーターに登録する（Next.js では `route.ts` と `page.tsx` の置き場所が登録にあたります）
+2. フレームワークのリクエストを、OP が受け取る値（`ProviderRequest`）に変換する
+3. OP が返した値（`ProviderResponse`）を、フレームワークのレスポンスにして送る
+
+どちらの値も `http.ts` に型があります。
+文字列や数値、それらをまとめたオブジェクトと配列、ボディを読む関数でできていて、フレームワークの型も Fetch API の `Request` / `Response` も含みません。
+
+| `ProviderRequest` | 値 |
+|---|---|
+| `method` | HTTP メソッド（大文字） |
+| `query` | URL のクエリの文字列 |
+| `headers` | 小文字のヘッダー名と値 |
+| `readBody()` | ボディの文字列を返す関数。OP は、ボディを使う POST のときだけ、多くても 1 回呼びます |
+| `env` | Cloudflare Workers のバインディングのような、実行環境の値。無ければ渡しません |
+
+| `ProviderResponse` | 値 |
+|---|---|
+| `status` | ステータスコード |
+| `headers` | `Set-Cookie` のほかのヘッダー |
+| `cookies` | `Set-Cookie` の値の配列。値ごとに別のヘッダーにします |
+| `body` | ボディの文字列。無ければ `null` |
+
+CORS、受け付けない HTTP メソッドへの 405、署名鍵を使えないときの 503、エンドポイントの処理、画面の描画は、フレームワークに依存しないファイルが受け持ちます。
+ほかのフレームワークへ移すときは、このファイルだけを書き直します。
+たとえば、Fetch API のハンドラーで動く環境（Bun、Deno など）では、次のファイルを `hono.ts` の代わりに置き、`oidcHandler(options)` が返す関数をサーバーに渡します（Bun なら `Bun.serve({ fetch: oidcHandler(options) })`）。
+
+```typescript
+// oidc-provider/fetch.ts
+import { createProvider, type OidcProviderAppOptions } from './app.js';
+import type { ProviderRequest, ProviderResponse } from './http.js';
+
+export function oidcHandler(options: OidcProviderAppOptions): (request: Request) => Promise<Response> {
+  const provider = createProvider(options);
+  const routes = new Map(provider.routes.map((route) => [route.path, route]));
+  return async (request) => {
+    const route = routes.get(new URL(request.url).pathname);
+    if (!route) return new Response('Not Found', { status: 404 });
+    return toResponse(await provider.handle(route, toProviderRequest(request)));
+  };
+}
+
+function toProviderRequest(request: Request): ProviderRequest {
+  return {
+    method: request.method,
+    query: new URL(request.url).search,
+    headers: Object.fromEntries(request.headers),
+    readBody: () => request.text(),
+  };
+}
+
+function toResponse({ status, headers, cookies, body }: ProviderResponse): Response {
+  const response = new Response(body, { status });
+  for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
+  for (const cookie of cookies) response.headers.append('Set-Cookie', cookie);
+  return response;
+}
+```
+
+Node.js の `http` の上で動くフレームワークでは、Express の出力の `express.ts` にある `toProviderRequest()` と `sendResponse()` が手本になります。
+画面は `hono/jsx` で文字列の HTML を作るので、移した後も `hono` の package は必要です。
+
+機能ごとのコードは `features/<feature-id>/` にまとまっています。機能のエンドポイント（`features/par/endpoints/par/` など）、設定（`features/par/config.ts` の `parConfig` など）、ストア、画面がこのディレクトリにあり、`features/<feature-id>/feature.ts` がその機能の OP に足すもの（ルート、discovery のメタデータ、ステップが受け取る依存、設定の既定値、トークンエンドポイントの grant、同意で戻す応答モード、ログイン画面のログイン手段）を宣言します。標準のエンドポイントの中で動く機能のステップは、パイプラインの `// [step-id] (feature: <feature-id>) ラベル — 仕様` の印が付いたブロックから呼ばれます。無効にした機能のディレクトリは出力されず、パイプラインからもその機能のブロックと import が消えます。各エンドポイントの `endpoint.ts` からも、その機能のステップの行とそのステップに出入りする矢印の行が消えます。
 
 ### Screen Routes (page.tsx) and Logic (pipeline.ts / steps/)
 
-生成されるルーティングは、画面の層とロジックの層に分かれています。ブラウザに返すもの（画面の描画・リダイレクト・Cookie の付与）はすべて各エンドポイントの `page.tsx`（自分ではビューを JSX で描かない `/authorize`、google-login の `/login/google`、session-management の `/session/check` は `page.ts`）が担当し、`pipeline.ts` と `steps/` は画面の Response を作りません。UI をカスタマイズするときに触るのは `page.tsx` と `views.tsx` だけで、ロジックは読まなくて済みます（画面の書き方は [Screens (hono/jsx)](#screens-honojsx) を参照）。
+生成されるルーティングは、画面の層とロジックの層に分かれています。ブラウザに返すもの（画面の描画・リダイレクト・Cookie の付与）はすべて各エンドポイントの `page.tsx`（自分ではビューを JSX で描かない `/authorize`、google-login の `/login/google`、session-management の `/session/check` は `page.ts`）が担当し、`pipeline.ts` と `steps/` は画面のレスポンスを作りません。UI をカスタマイズするときに触るのは `page.tsx` と `views.tsx` だけで、ロジックは読まなくて済みます（画面の書き方は [Screens (hono/jsx)](#screens-honojsx) を参照）。
 
 | 層 | ファイル | 役割 |
 |---|---|---|
 | 画面用ルーティング | `endpoints/authorize/page.ts` / `endpoints/login/page.tsx` / `endpoints/consent/page.tsx` と、共有の `pages/errors.tsx` / `pages/respond.ts`（機能有効時: `features/device-authorization-grant/endpoints/device/page.tsx` / `features/ciba/endpoints/ciba/page.tsx` / `features/rp-initiated-logout/endpoints/logout/page.tsx` / `features/google-login/endpoints/login-google/page.ts` / `features/session-management/endpoints/check-session/page.ts`） | ブラウザ向けのルートは **GET も POST も** ここにあります（`GET\|POST /authorize`・`GET\|POST /login`・`GET\|POST /consent` など）。リクエストを読み、ロジックの関数を 1 回呼び、返ってきた結果（outcome）を画面かリダイレクトに変換します。ロジックは持ちません |
-| ロジック | `endpoints/*/pipeline.ts` と `endpoints/*/steps/*.ts`（機能のものは `features/<feature-id>/` の下） | OIDC のロジック本体。`token` / `userinfo` などの JSON エンドポイントは、`pipeline.ts` がルーター（`tokenApp` など）です。ブラウザ向けの各エンドポイント（`authorize` / `login` / `consent` / `device` / `ciba` / `logout`）のロジックは Response を返さない関数（`processAuthorizationRequest()` / `prepareLogin()` / `submitLogin()` / `submitConsent()`、device などは `steps/` の `submitDeviceUserCode()` など）で、結果を `kind` 付きの outcome（リダイレクト先 `location`、付与する `cookies`、画面データ、またはエラー）として返します。outcome の型は各エンドポイントの `screen.ts` か `outcome.ts` にあります。画面の描画・リダイレクト・`Set-Cookie`・`c.json()` は行わず、`page.tsx` も import しません（ログイン画面に並べるログイン手段のボタンだけは、`describe-login-screen` のステップが機能の view で組み立てます）。ステップは 1 ファイルに export 関数を 1 つ持ち（`endpoints/token/steps/parse-request.ts` の `parseTokenRequest()` など）、`pipeline.ts` はそれらを `// [parse-request]` のようなステップ ID のコメントを添えて順に呼びます。関数の並びは `maronn-oidc graph --detail steps` が描く箱の並びと同じです |
+| ロジック | `endpoints/*/pipeline.ts` と `endpoints/*/steps/*.ts`（機能のものは `features/<feature-id>/` の下） | OIDC のロジック本体。`token` / `userinfo` などの JSON エンドポイントは、`pipeline.ts` がルート（`tokenRoute` など）とハンドラーを持ちます。ブラウザ向けの各エンドポイント（`authorize` / `login` / `consent` / `device` / `ciba` / `logout`）のロジックは HTTP のレスポンスを返さない関数（`processAuthorizationRequest()` / `prepareLogin()` / `submitLogin()` / `submitConsent()`、device などは `steps/` の `submitDeviceUserCode()` など）で、結果を `kind` 付きの outcome（リダイレクト先 `location`、付与する `cookies`、画面データ、またはエラー）として返します。outcome の型は各エンドポイントの `screen.ts` か `outcome.ts` にあります。画面の描画、リダイレクト、`Set-Cookie` の付与は `page.tsx` に任せ、`page.tsx` も import しません（ログイン画面に並べるログイン手段のボタンだけは、`describe-login-screen` のステップが機能の view で組み立てます）。ステップは 1 ファイルに export 関数を 1 つ持ち（`endpoints/token/steps/parse-request.ts` の `parseTokenRequest()` など）、`pipeline.ts` はそれらを `// [parse-request]` のようなステップ ID のコメントを添えて順に呼びます。関数の並びは `maronn-oidc graph --detail steps` が描く箱の並びと同じです |
 
 たとえば `POST /login` は `endpoints/login/page.tsx` がフォームを読んで `submitLogin()`（`endpoints/login/pipeline.ts`）を呼び、`{ kind: 'authenticated', cookies }` なら Cookie を付けて `/consent` へ 302、`{ kind: 'invalid_credentials' }` ならフォームを再表示、`{ kind: 'locked_out' }` なら 429 のエラー画面、という変換だけをします。
 
 UI を変える場所は、変えたい範囲で選びます。
 
-- **HTML だけ変える** → `views.tsx` の `default*Page`（`defaultLoginPage` など）を書き換えるか、`createApp` / `applyOidc` の `views` オプションで差し替える。機能の画面の view は `features/<feature-id>/views.tsx` にある
-- **描画の仕方を変える**（テンプレートエンジン、フレームワークネイティブの Response、別に用意した UI へのリダイレクト）→ `page.tsx` の `render*Page()`（`renderLoginPage()` など）と outcome を変換している箇所を書き換える。画面を返す経路はすべて `page.tsx` を通るので、`GET /login` もログイン失敗時の再表示も一緒に変わる
+- **HTML だけ変える** → `views.tsx` の `default*Page`（`defaultLoginPage` など）を書き換えるか、`applyOidc` の `views` オプションで差し替える。機能の画面の view は `features/<feature-id>/views.tsx` にある
+- **描画の仕方を変える**（テンプレートエンジン、別に用意した UI へのリダイレクト）→ `page.tsx` の `render*Page()`（`renderLoginPage()` など）と outcome を変換している箇所を書き換える。画面を返す経路はすべて `page.tsx` を通るので、`GET /login` もログイン失敗時の再表示も一緒に変わる
 - **画面遷移を変える**（ログイン後の遷移先、エラー時の見せ方など）→ `page.tsx` で `redirectWithCookies()` / `withCookies()`（`pages/respond.ts`）を呼んでいる箇所。付けるべき Cookie は outcome の `cookies` にそのまま入っている
 - **非リダイレクトの認可エラー（OIDC Core 1.0 §3.1.2.2）の見せ方を変える** → `pages/errors.tsx` の `renderAuthorizationErrorPage()`
 
@@ -155,60 +222,76 @@ UI を変える場所は、変えたい範囲で選びます。
 
 ### Next.js
 
-Next.js では、App Router の機能をそのまま使ったコードを `--output`（例: `./src/app`）へ生成します。共通のルーターは挟まず、エンドポイントごとの Route Handler が、そのエンドポイントのステップを上から順に呼びます。`/token` の挙動を知りたければ `token/route.ts` を上から読めばよく、各ブロックが呼ぶステップの関数は `_oidc-provider/` の下にあります。ブロックには Hono / Express / Fastify と同じ `// [step-id] ラベル — 仕様` の印が付き、隣の `endpoint.ts` がステップの並びを記述します。
+Next.js では、App Router の機能をそのまま使ったコードを `--output`（例: `./src/app`）へ生成します。Next.js はファイルの置き場所でルートを決めるので、エンドポイントごとに `route.ts` か `page.tsx` があります。その中身は、`_oidc-provider/` のエンドポイントを `_oidc-provider/nextjs.ts` の `routeHandlers()` か `pageComponent()` に渡す数行だけです。
 
-ステップとその下の関数（`_oidc-provider/endpoints/`、`_oidc-provider/features/<id>/`、`_oidc-provider/core/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容です。Next.js に固有なのは、`_oidc-provider/` の外のファイル（Route Handler とページ）と、`_oidc-provider/` の `provider.ts`、`app.ts`、`http.ts`、`edge.ts`、`pages/`、`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`、`db/` の接続です。
+```typescript
+// token/route.ts
+export const { POST, OPTIONS } = routeHandlers(tokenRoute);
+```
+
+`/token` の挙動を知りたければ、`_oidc-provider/endpoints/token/pipeline.ts` を上から読みます。ステップを呼ぶブロックには Hono / Express / Fastify と同じ `// [step-id] ラベル — 仕様` の印が付き、隣の `endpoint.ts` がステップの並びを記述します。
+
+Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だけです。エンドポイントの処理（`pipeline.ts`、`endpoint.ts`）、CORS と 405 の処理（`endpoints/serve.ts`、`cors.ts`）、ステップとその下の関数（`endpoints/`、`features/<id>/`、`core/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容です。内容が Hono の生成物と違うのは、設定を環境変数から読む `provider.ts` と `app.ts`、`edge.ts`、画面を React か HTML の文字列で作る `pages.tsx`、`pages.ts`、`screens.ts`、`pages/`、機能の登録（`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`）、`db/` の接続です。
+
+React を使うほかのフレームワークへ移すときは、`nextjs.ts` をそのフレームワークのファイルに書き直し、`route.ts` と `page.tsx` があったパスを登録します。
+
+- `route.ts` のパスでは、`handle.ts` の `handleRequest(tokenRoute, request)` を呼び、返った値（`ProviderResponse`）を送ります。
+- `/login` と `/consent` では `handlePage(loginPage, request, Script)` を呼び、返った `screen` を描画します。`status` をそのまま返し、`Cache-Control: no-store` を付けます。`status` が 404 のときは `screen` が無いので、`login/not-found.tsx` の画面を返します。
+- `/oidc-error` では、クエリの `error` と `error_description` を `error-view.tsx` の `ErrorView` に渡して描画します。エンドポイントは、クライアントへ返せないエラーのときに、ブラウザをこのパスへリダイレクトします。
 
 ```
 src/app/
-├── _oidc-provider/                 # 全エンドポイントが共有する部品（private folder なのでルーティングされない）
+├── _oidc-provider/                 # OP 本体（private folder なのでルーティングされない）
+│   ├── nextjs.ts                   # Next.js に依存するファイル。route.ts の routeHandlers() と、page.tsx の pageComponent()
+│   ├── handle.ts                   # リクエストに応答する handleRequest() と、ログインと同意の React のページに応答する handlePage()
 │   ├── provider.ts                 # 設定、ストア、署名鍵、acrResolver を決め、リクエストごとの依存（dependencies()）を返す。プロジェクトへ組み込むときに編集する場所
 │   ├── app.ts                      # オプションの型（OidcProviderOptions）と、依存の組み立て（createProviderDependencies()、loadSigningKeys()）
 │   ├── dependencies.ts             # ステップが受け取る依存の型（ProviderDependencies）
-│   ├── http.ts                     # レスポンスの記述から Response を作る toResponse()、CORS、署名鍵を使えないときの 503、エラーページへのリダイレクト
-│   ├── edge.ts                     # Route Handler だけが使う値の型（ProviderEdge）
+│   ├── edge.ts                     # リクエストを読む利用者の関数の型（ProviderEdge）
+│   ├── http.ts                     # OP が受け取る値（ProviderRequest）と返す値（ProviderResponse）の型と、フォームのボディを読む関数
+│   ├── cors.ts                     # エンドポイントごとの CORS のヘッダー
 │   ├── config.ts / store.ts / resolvers.ts / session.ts / cookies.ts / scopes.ts / development.ts  # Hono の生成物の同名のファイルと同じ内容
 │   ├── shared.ts                   # shared()：モジュール層をまたいで、プロセスに 1 つの値を持つ
-│   ├── endpoints/                  # どの OP にもあるエンドポイントのステップ（endpoints/<name>/steps/）とマッパー（request.ts）
+│   ├── endpoints/<name>/           # どの OP にもあるエンドポイント。ステップを順に呼ぶ pipeline.ts、meta の endpoint.ts、マッパー（request.ts）、steps/。画面のあるものは pages.tsx（authorize は pages.ts）
+│   ├── endpoints/serve.ts          # CORS、405、署名鍵を使えないときの 503
+│   ├── endpoints/handler.ts        # ハンドラーが受け取る値の型と、ステップが返すレスポンスの記述を ProviderResponse にする toResponse()
 │   ├── features/feature.ts         # 機能が使うフックの型と defineFeature()
 │   ├── features/enabled.ts         # 有効な機能の一覧（CLI が書く）
-│   ├── features/<id>/              # 機能のコード。登録（feature.ts）、設定（config.ts）、ストア（store.ts）、ステップ（steps/）
-│   ├── pages/                      # Route Handler が返す画面の HTML（html.ts）、Cookie を付けたリダイレクト（respond.ts）、認可レスポンス（authorization-response.ts）、ページ用のマッパー（page-request.ts）
-│   ├── error-view.tsx              # エラー画面の共通レイアウト（oidc-error・not-found・error の各画面が使う）
+│   ├── features/<id>/              # 機能のコード。登録（feature.ts）、設定（config.ts）、ストア（store.ts）、ステップ（steps/）、機能のエンドポイント（endpoints/<name>/）
+│   ├── pages/                      # React のページを描く renderPage()（react-page.tsx）、画面の HTML（html.ts）、エラーページへのリダイレクト（error-redirect.ts）、Cookie を付けたリダイレクト（respond.ts）、認可レスポンス（authorization-response.ts）
+│   ├── error-view.tsx              # エラー画面の共通レイアウト（oidc-error、not-found、error の各画面が使う）
 │   ├── core/                       # 仕様に従う処理（core）のソース。Hono の生成物の core/ から import の .js を除いたもの
 │   └── db/                         # クライアント、ユーザー、認可コード、トークンなどの保存先。--db 無しはプロセスのメモリ、--db 付きはテーブル定義（sql）かキーの一覧（kv）とストア
-├── authorize/route.ts / endpoint.ts   # GET|POST /authorize（ステップを順に呼ぶブロックと、結果からリダイレクトや画面を作る部分）
-├── token/route.ts / endpoint.ts       # POST /token
-├── userinfo/route.ts / endpoint.ts    # GET|POST /userinfo
-├── .well-known/openid-configuration/route.ts / endpoint.ts
-├── .well-known/jwks.json/route.ts / endpoint.ts
+├── authorize/route.ts              # GET|POST /authorize
+├── token/route.ts                  # POST /token
+├── userinfo/route.ts               # GET|POST /userinfo
+├── .well-known/openid-configuration/route.ts
+├── .well-known/jwks.json/route.ts
 ├── login/page.tsx                  # ログイン画面（React Server Component）
-├── login/pipeline.ts / endpoint.ts # ログインのステップを順に呼ぶ関数（画面の表示とフォームの送信）
-├── login/submit/route.ts           # ログインのフォームを受ける Route Handler
+├── login/submit/route.ts           # ログインのフォームの送信先
 ├── login/not-found.tsx             # トランザクションが無いとき（notFound()）の画面。HTTP 404
 ├── login/error.tsx                 # 想定外の例外のときの画面（error boundary）
 ├── consent/page.tsx                # 同意画面
-├── consent/pipeline.ts / endpoint.ts  # 同意のステップを順に呼ぶ関数
-├── consent/decision/route.ts       # 同意の判断を受ける Route Handler（認可コードを発行し、認可レスポンスを返す）
+├── consent/decision/route.ts       # 同意の判断の送信先（認可コードを発行し、認可レスポンスを返す）
 ├── consent/not-found.tsx / consent/error.tsx  # 同意画面の not-found / error（ログイン画面と同じ役割）
 ├── oidc-error/page.tsx             # クライアントへ返してはいけないエラーの表示先
-├── (introspection)/introspect/route.ts / endpoint.ts  # POST /introspect（introspection 有効時）
-├── (revocation)/revoke/route.ts / endpoint.ts         # POST /revoke（revocation 有効時）
-└── (oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.ts / endpoint.ts  # GET /.well-known/oauth-authorization-server（oauth-authorization-server-metadata 有効時）
+├── (introspection)/introspect/route.ts  # POST /introspect（introspection 有効時）
+├── (revocation)/revoke/route.ts    # POST /revoke（revocation 有効時）
+└── (oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.ts  # GET /.well-known/oauth-authorization-server（oauth-authorization-server-metadata 有効時）
 ```
 
-各 `route.ts` は `GET` / `POST` / `OPTIONS` などの HTTP メソッドを自分で export します。ログイン画面と同意画面は React のページなので、見た目は `page.tsx` を書き換えます。フォームを受けるのは Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）で、判断は `login/pipeline.ts` と `consent/pipeline.ts` が呼ぶステップにあります。Server Action ではなく Route Handler にしているのは、Cookie を付けたリダイレクトと、`form_post` の認可レスポンス（HTML のページ）を返すためです。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要があります。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は各ディレクトリの `screens.ts`）として生成します。
+各 `route.ts` は、`routeHandlers()` が返す関数を `GET` / `POST` / `OPTIONS` などの名前で export します。ログイン画面と同意画面は React で描くので、見た目は `_oidc-provider/endpoints/login/pages.tsx` と `_oidc-provider/endpoints/consent/pages.tsx` を書き換えます。フォームを受けるのは Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）で、判断は同じディレクトリの `pipeline.ts` が呼ぶステップにあります。Server Action ではなく Route Handler にしているのは、Cookie を付けたリダイレクトと、`form_post` の認可レスポンス（HTML のページ）を返すためです。device / CIBA / RP-Initiated Logout の画面は、表示と同時に Cookie を発行し、403 や 429 などのステータスを返す必要があります。Server Component はどちらもできないため、これらは HTML を返す Route Handler（描画は `_oidc-provider/features/<id>/endpoints/<name>/screens.ts`）として生成します。
 
 `tsc` で生成物を型検査するときは、`tsconfig.json` の `include` に `.well-known` のディレクトリを名指ししてください（出力先が `./src/app` なら `"src/app/.well-known/**/*.ts"`）。TypeScript の `**` はドットで始まるディレクトリに入らないので、`src/**/*.ts` だけでは Discovery と JWKS の Route Handler が型検査から漏れます。
 
-機能のルートは、その機能の route group（`(par)/par/route.ts`、`(google-login)/login/google/route.ts` など。route group の名前は URL に現れません）の下にあります。機能の設定、ストア、ステップは `_oidc-provider/features/<feature-id>/` にあり（例: `_oidc-provider/features/par/config.ts` の `parConfig`、`_oidc-provider/features/token-exchange/config.ts` の `tokenExchangeConfig`）、`_oidc-provider/features/enabled.ts` が有効な機能を並べます。どの OP にもある処理の中で動く機能の処理は、`route.ts`（ログインと同意は `pipeline.ts`）の `(feature: <feature-id>)` の印が付いたブロックから呼ばれ、無効にした機能はそのブロックごと消えます。
+機能のルートは、その機能の route group（`(par)/par/route.ts`、`(google-login)/login/google/route.ts` など。route group の名前は URL に現れません）の下にあります。機能の設定、ストア、ステップは `_oidc-provider/features/<feature-id>/` にあり（例: `_oidc-provider/features/par/config.ts` の `parConfig`、`_oidc-provider/features/token-exchange/config.ts` の `tokenExchangeConfig`）、`_oidc-provider/features/enabled.ts` が有効な機能を並べます。どの OP にもある処理の中で動く機能の処理は、`pipeline.ts` の `(feature: <feature-id>)` の印が付いたブロックから呼ばれ、無効にした機能はそのブロックごと消えます。
 
 OP がブラウザを止める場面は、Next.js の機能で表します。
 
 - 進行中の認可リクエストが無い（トランザクション Cookie が無い、または Cookie が指すトランザクションが不明・完了済み・期限切れ）: ページが `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示します。フォームを受ける Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）は、`oidc-error/page.tsx` へ 303 で送ります。どちらの場合も、利用者はクライアントからやり直すしかありません
 - クライアントへ返してはいけないエラー（OIDC Core 1.0 §3.1.2.2。未登録の `redirect_uri`、CSRF トークンの不一致、ログイン試行回数の上限、判断を含まない同意の POST、Google ログインのコールバックの失敗など）: `redirect()` で `oidc-error/page.tsx` へ送ります。Route Handler からは 303 でリダイレクトします
 - 想定外の例外（ストアの障害など）: `error.tsx`（error boundary）が表示します。本番の Next.js はエラーメッセージをブラウザへ渡さないので、画面にはサーバーログと突き合わせられる `digest` だけを出します
-- 署名鍵を読み込めない: どのエンドポイントも、ステップを呼ぶ前に止まります。Route Handler は 503 の `server_error`（`http.ts` の `signingKeysUnavailable()`。Hono の生成物と同じ本文）で応答し、ログインと同意のページは `ErrorView` のエラー画面を描きます（ページは HTTP のステータスを選べません）
+- 署名鍵を読み込めない: どのエンドポイントも、ステップを呼ぶ前に止まります。Route Handler は 503 の `server_error`（`endpoints/serve.ts`。Hono の生成物と同じ本文）で応答し、ログインと同意のページは `ErrorView` のエラー画面を描きます（ページは HTTP のステータスを選べません）
 
 これらの画面はどれも `_oidc-provider/error-view.tsx` の `ErrorView` で描くので、見た目はそこを書き換えれば揃って変わります。device / CIBA / RP-Initiated Logout の画面のエラーは、ステータスコード（403 / 429 など）を保つため、画面と同じく `_oidc-provider/pages/html.ts` の HTML で返します。
 
@@ -254,17 +337,18 @@ Hono / Express / Fastify の出力は TSX 前提で生成されます。画面�
 
 画面はどれも、ブラウザの Cookie が指すトランザクションやセッションのために描きますが、URL にはそれが現れません（`/login` と `/consent` はどの認可リクエストでも同じ URL です）。保存された画面が別のトランザクションやブラウザに `csrf_token` や `login_hint` を見せないよう、`renderView()` は画面を `Cache-Control: no-store` で返します。キャッシュの扱いを変える画面では、`renderView(<views.loginPage {...params} />, { headers: { 'Cache-Control': '...' } })` のように `headers` を渡して上書きします。
 
-ビューは JSX 要素を返すコンポーネントです。`createApp` / `applyOidc` の `views` オプションで差し替えるときも、JSX で書きます。
+ビューは JSX 要素を返すコンポーネントです。`applyOidc` の `views` オプションで差し替えるときも、JSX で書きます。
 
 ```tsx
-const app = createApp({
+applyOidc(app, {
+  signingKeyProvider,
   views: {
     loginPage: (params) => <MyLoginPage {...params} />,
   },
 });
 ```
 
-別の手段で組み立てた HTML を返すときは `hono/html` の `html` タグか `raw()` で包みます（`raw()` は渡した文字列をそのまま信頼するので、エスケープ済みの HTML だけを渡してください）。ステータスやヘッダーなど Response そのものを変えたいときは、`page.tsx` の `render*Page()` を書き換えます。
+別の手段で組み立てた HTML を返すときは `hono/html` の `html` タグか `raw()` で包みます（`raw()` は渡した文字列をそのまま信頼するので、エスケープ済みの HTML だけを渡してください）。ステータスやヘッダーを変えたいときは、`page.tsx` の `render*Page()` を書き換えます。
 
 コンパイルには `tsconfig.json` で JSX を有効にしておく必要があります。
 
@@ -353,28 +437,28 @@ flowchart LR
 
 ### 図の箱と生成コードの対応
 
-`--detail steps` の箱は、生成コードの export 関数と 1 対 1 で対応します。箱にはステップの名前（ステップのファイルの `meta` が持つ `label`）、関数名、根拠になる仕様の節が書かれ、生成コードでは、ステップ ID と、箱と同じ名前と仕様の節が、呼び出しの手前のコメント（`// [step-id] Label — Spec`）になります。関数はステップ ID と同じ名前のファイル（`[parse-request]` なら `endpoints/token/steps/parse-request.ts`）にあり、`(feature: <feature-id>)` の印が付いたステップは `features/<feature-id>/steps/` にあります。たとえば `endpoints/token/pipeline.ts` のハンドラーは次の形です。
+`--detail steps` の箱は、生成コードの export 関数と 1 対 1 で対応します。箱にはステップの名前（ステップのファイルの `meta` が持つ `label`）、関数名、根拠になる仕様の節が書かれ、生成コードでは、ステップ ID と、箱と同じ名前と仕様の節が、呼び出しの手前のコメント（`// [step-id] Label — Spec`）になります。関数はステップ ID と同じ名前のファイル（`[parse-request]` なら `endpoints/token/steps/parse-request.ts`）にあり、`(feature: <feature-id>)` の印が付いたステップは `features/<feature-id>/steps/` にあります。たとえば `endpoints/token/pipeline.ts` でステップを呼ぶ関数は次の形です。
 
 ```typescript
-tokenApp.post('/', async (c) => {
+async function token(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
     // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
-    const { params, authorization } = await parseTokenRequest(c);
+    const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));
 
     // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
-    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(c, params, authorization);
+    const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
 
     // ...（grant の検証、鍵の選択、subject の解決、トークンの発行と保存）
 
     // [build-token-response] トークンレスポンスのボディを組み立てる — OIDC Core 1.0 §3.1.3.3 / RFC 6749 §5.1
-    const tokenResponse = buildTokenResponse(c, { accessToken, idToken, refreshToken, validatedRequest });
+    const tokenResponse = buildTokenResponse(deps, { accessToken, idToken, refreshToken, validatedRequest, binding: tokenBinding });
 
     // [respond] 応答する（no-store） — RFC 6749 §5.1
-    return respondToken(c, tokenResponse);
+    return respondToken(tokenResponse);
   } catch (error) {
-    return respondTokenError(c, error);
+    return respondTokenError(error);
   }
-});
+}
 ```
 
 API のエンドポイント（`/authorize`、`/token`、`/userinfo`、`/introspect`、`/revoke`、Discovery、JWKS、RFC 8414 のメタデータ、追加の `/par`、`/register`、`/device_authorization`、`/backchannel_authentication`）は、この「関数を順に呼ぶ」形で生成されます。画面のエンドポイント（`/login`、`/login/google`、`/consent`、`/device`、`/ciba`、`/logout`、`/session/check`）も箱ごとに関数を持ちますが、GET と POST の流れが順番を決めているため、`prepareLogin()` / `submitLogin()` のような入口の関数がそれらを決まった順で呼びます。
@@ -403,7 +487,7 @@ maronn-oidc generate hono --flow op-flow.json -o ./oidc-provider
 - 必須のエンドポイント（`authorize` / `token` など）を外す。機能で増えたエンドポイント（`introspection` など）は、`features` のその機能を false にし、エンドポイントとステップも文書から外します
 - `--flow` と `--enable` / `--disable` / `--scope` / `--db` を同時に指定する。文書が機能構成を持っているためです
 
-並べ替えたステップは、どのフレームワークの生成コードでも、ブロックの並びとして反映されます（Hono / Express / Fastify は `pipeline.ts`、Next.js は `route.ts` と、ログインと同意の `pipeline.ts`）。
+並べ替えたステップは、どのフレームワークの生成コードでも、`pipeline.ts` のブロックの並びとして反映されます。
 
 フロー文書は、図を UI 上で編集して（箱をドラッグ&ドロップで並べ替えて）生成する、という使い方のための入出力です。CLI だけで使うときは、`graph --format json` の出力を手で編集してください。
 
@@ -592,7 +676,7 @@ export async function resolveGrantableScopes(
 | `endpoints/authorize/steps/authenticate-silently.ts` / `reuse-session.ts` | SSO fast path と `prompt=none`（同意画面を出さずに付与する経路） |
 | `features/device-authorization-grant/endpoints/device/steps/` / `features/ciba/endpoints/ciba/` | device / CIBA の承認ステップ（該当機能を有効にした場合） |
 
-Next.js では、`consent/page.tsx` / `consent/decision/route.ts`、`authorize/route.ts`、device と CIBA の Route Handler から呼ばれます。
+Next.js では、`_oidc-provider/` の下の同じ相対パスのファイルから呼ばれます。
 
 SSO と `prompt=none` では、**保存済み同意を引く前**にポリシーを適用します。絞る前の scope で同意を探すと、そのユーザーが持てないスコープをキーに検索することになり、いつまでも一致しないためです。
 
@@ -607,7 +691,7 @@ SSO と `prompt=none` では、**保存済み同意を引く前**にポリシー
 空文字と空白だけの値は、省略と同じに扱います。
 
 Hono / Express / Fastify の生成物では、トークンに載せる acr を `endpoints/token/steps/resolve-acr-amr.ts` の `resolveTokenAcrAmr()` が決めます。
-`createApp` / `applyOidc` に `acrResolver` を渡していれば、その戻り値の acr / amr を使います。
+`applyOidc` に `acrResolver` を渡していれば、その戻り値の acr / amr を使います。
 渡していなければ、要求された値のうち最も優先する値（先頭の値）を acr にし、amr は載せません。
 `claims` パラメータの `id_token.acr.values` も、`acr_values` と同じ要求として扱います（OIDC Core 1.0 §5.5.1.1）。
 要求が無ければ acr も載せません。
@@ -729,12 +813,12 @@ INSERT INTO client_jwks (id, client_id, purpose, jwk)
 }
 ```
 
-`createApp` / `applyOidc` の `clientResolver` に自前のクライアントの一覧から作った resolver を渡すときは、同じ一覧の鍵を返す `ClientKeyResolver` を `clientKeyResolver` に渡してください。
+`applyOidc` の `clientResolver` に自前のクライアントの一覧から作った resolver を渡すときは、同じ一覧の鍵を返す `ClientKeyResolver` を `clientKeyResolver` に渡してください。
 core の `createClientKeyResolver()` に、client_id からそのクライアントの `keys` を引く関数を渡すと作れます。
 `clientKeyResolver` の既定は `registerClient()` が `db/` に入れた鍵を返すので、渡さなければ自前のクライアントの鍵は見つかりません。
 
 鍵の保存先を変えるときは、`ClientKeyResolver` を実装して差し替えます。
-Hono / Express / Fastify は `createApp` / `applyOidc` の `clientKeyResolver` オプションに渡し、Next.js は `_oidc-provider/provider.ts` の `clientKeyResolver` を書き換えます。
+Hono / Express / Fastify は `applyOidc` の `clientKeyResolver` オプションに渡し、Next.js は `_oidc-provider/provider.ts` の `clientKeyResolver` を書き換えます。
 鍵の追加や削除がすぐ効くように、実装は呼ばれるたびに保存先を読んでください。
 
 `--db sql` と `--db kv` の `registerClient()` は、渡したクライアント（`ClientRegistration`）の `keys` の鍵を、それぞれの用途で DB に足します。
@@ -790,7 +874,7 @@ applyOidc(app, {
 OP は https の URL だけを取得し、`localhost` と、ループバック・私設・リンクローカルの IP リテラル（`127.0.0.0/8`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`169.254.0.0/16`、`0.0.0.0/8`、`::1`、`fc00::/7`、`fe80::/10`、IPv4 射影の IPv6 など）は拒否します。
 リダイレクトには従わず、秘密鍵か対称鍵を含む JWK Set は全体を拒否し、`use` が `sig` 以外の鍵と 2048 ビット未満の RSA 鍵は使いません。
 DNS 名の解決先までは検査しないので、OP の内部ネットワークへの取得を確実に防ぐには、egress プロキシを通る fetch を渡してください。
-Hono / Express / Fastify は `createApp` / `applyOidc` の `outboundFetch` オプションに、Next.js は `_oidc-provider/provider.ts` の `outboundFetch` に渡します。
+Hono / Express / Fastify は `applyOidc` の `outboundFetch` オプションに、Next.js は `_oidc-provider/provider.ts` の `outboundFetch` に渡します。
 この fetch は、`request_uri` の取得（OIDC Core 1.0 §6.2、request-object 機能）にも使います。
 
 取得に失敗した Request Object は、非リダイレクトの `invalid_request_object` で拒否し、`error_description` は理由によらず `the client jwks_uri could not be retrieved` です。
@@ -881,10 +965,10 @@ maronn-oidc generate nextjs --db kv --output ./src/app
 Next.js の `--db kv` だけは例外で、`instance.ts` は生成したまま動く実装になっています（後述の「キー・バリューストア（--db kv）」を参照）。
 
 生成アプリは、`storage` オプションを渡さなければ `db/` のストアを使い、`clientResolver` オプションを渡さなければ `db/` からクライアントを読みます。
-`instance.ts` の `createDatabase()` は、リクエストの文脈を引数に受け取っても受け取らなくてもかまいません。
+`instance.ts` の `createDatabase()` は、リクエストを引数に受け取っても受け取らなくてもかまいません。
 呼ぶ時機はフレームワークによって異なります。
 
-- **Hono / Express / Fastify**：リクエストごとに、そのリクエストのコンテキスト（Express と Fastify は `web-router.ts` の `WebContext`）を渡して呼ぶ。Hono なら Cloudflare D1 のバインディング（`c.env.DB`）や環境変数をそこから読める。Express と Fastify の `WebContext` は `c.env` を持たないので、設定は `process.env` から読む。リクエストをまたいで使う接続（PostgreSQL のプールや SQLite のファイル）は、モジュールの変数に置く。`instance.ts` が未実装なら、最初のリクエストがエラーになる
+- **Hono / Express / Fastify**：リクエストごとに、そのリクエスト（`http.ts` の `ProviderRequest`）を渡して呼ぶ。Hono では `env` に `c.env` が入るので、Cloudflare D1 のバインディング（`env.DB`）や環境変数をそこから読める。Express と Fastify では `env` が `undefined` なので、設定は `process.env` から読む。リクエストをまたいで使う接続（PostgreSQL のプールや SQLite のファイル）は、モジュールの変数に置く。`instance.ts` が未実装なら、最初のリクエストがエラーになる
 - **Next.js**：`_oidc-provider/db/index.ts` の `createDatabase()` が返すデータベースごとに、最初の読み書きのときに 1 回だけ呼ぶので、`next build` の時点では呼ばない（`instance.ts` がモジュールの読み込み時に接続しない限り、ビルドに DB は要らない）。`provider.ts` は Next.js のモジュールの層（Route Handler、Server Action）ごとにデータベースを作り、`instrumentation.ts` で `createDatabase()` を呼べばそのぶんも作られるので、接続（PostgreSQL のプールや SQLite のファイル）は生成した `instance.ts` の例と同じく `globalThis` に置く
 
 ### SQL のテーブル（--db sql）

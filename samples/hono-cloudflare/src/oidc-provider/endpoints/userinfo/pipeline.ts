@@ -1,12 +1,14 @@
-import { Hono } from 'hono';
 import { dpopProofOf } from '../../features/dpop/request.js';
 import { readDpopUserInfoRequest } from '../../features/dpop/steps/read-dpop-access-token.js';
 import { verifyDpopUserInfoAccess } from '../../features/dpop/steps/verify-dpop-access-token.js';
 import {
-  dependenciesOf,
-  sendResponse,
+  toResponse,
+  type EndpointInput,
   type EndpointResponse,
   type ProviderDependencies,
+  type ProviderRequest,
+  type ProviderResponse,
+  type ProviderRoute,
   type ResponseHeaders,
 } from '../handler.js';
 import { userInfoRequestOf } from './request.js';
@@ -46,24 +48,24 @@ import { respondUserInfo } from './steps/respond.js';
  * only by a request that presents that certificate: any other request is
  * answered with 401 invalid_token (RFC 8705 §3).
  */
-export const userinfoApp = new Hono<{ Variables: Record<string, any> }>();
+export const userinfoRoute = {
+  path: '/userinfo',
+  handlers: { GET: handleUserInfoRequest, POST: handleUserInfoRequest },
+  cors: 'protected',
+} satisfies ProviderRoute;
 
-userinfoApp.get('/', async (c) => {
+/** UserInfo リクエストを処理し、結果を HTTP レスポンスにして返す。 */
+async function handleUserInfoRequest({ deps, request }: EndpointInput): Promise<ProviderResponse> {
   const responseHeaders: ResponseHeaders = {};
-  return sendResponse(c, await userinfo(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
-});
-
-userinfoApp.post('/', async (c) => {
-  const responseHeaders: ResponseHeaders = {};
-  return sendResponse(c, await userinfo(dependenciesOf(c), c.req.raw, responseHeaders), responseHeaders);
-});
+  return toResponse(await userinfo(deps, request, responseHeaders), responseHeaders);
+}
 
 /**
  * UserInfo エンドポイントのステップを順に呼び、開示できる UserInfo（JSON か署名付き JWT）かエラーのレスポンスの記述を返す。
  *
  * `responseHeaders` は、どの応答にも付けるヘッダーをステップが書く入れ物である（機能のブロックが `DPoP-Nonce` を書く）。
  */
-async function userinfo(deps: ProviderDependencies, request: Request, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
+async function userinfo(deps: ProviderDependencies, request: ProviderRequest, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {
   // 失敗の応答に並べるチャレンジ（`WWW-Authenticate`）。受け付ける認証スキームごとに一つで、機能を有効にしなければ Bearer だけである（RFC 6750 §3）。
   // 自分のスキームを受け付ける機能のブロックは、そのチャレンジを足し、リクエストがそのスキームでトークンを提示したら `scheme` を書き換える（RFC 9449 §7.2）。
   // どのステップが失敗しても `catch` で読めるよう、`try` の前で宣言する。

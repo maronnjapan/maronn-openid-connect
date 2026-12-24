@@ -1,6 +1,6 @@
 /**
  * What the login screen shows and what its form submits, and the outcomes the
- * login steps report to page.tsx.
+ * login steps report to the routing layer.
  */
 
 import { AuthTransactionError } from '../../core/index.js';
@@ -42,7 +42,7 @@ export interface LoginError {
   statusCode: number;
 }
 
-/** What POST /login decided; page.tsx turns it into HTTP. */
+/** What POST /login decided; the routing layer turns it into HTTP. */
 export type LoginOutcome =
   | LoginError
   /** handleLoginFailure() locked the transaction: no further attempt is accepted (429). */

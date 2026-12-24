@@ -5,7 +5,7 @@ import './config';
  * Refresh tokens (OAuth 2.1 §4.3 / §6, OIDC Core 1.0 §11 / §12).
  *
  * The token endpoint accepts the refresh_token grant, and issues, rotates and
- * revokes refresh tokens in the blocks of token/route.ts that
+ * revokes refresh tokens in the blocks of endpoints/token/pipeline.ts that
  * name this feature. offline_access is advertised, and the authorization
  * endpoint grants it (with prompt=consent) only because this feature answers
  * the refresh_token grant. Without the feature the grant is rejected with

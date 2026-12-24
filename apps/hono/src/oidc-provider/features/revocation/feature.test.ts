@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER, providerDependencies } from '../../../test-support/context.js';
+import { providerDependencies, routesServed, TEST_ISSUER } from '../../../test-support/context.js';
 import { accessTokenInfo } from '../../../test-support/feature-endpoints.js';
 import { rs256Key, staticKeyProvider } from '../../../test-support/keys.js';
 import { createProviderConfig } from '../../config.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { applyContextOf, configOf, discoveryOf, tokenGrantsOf } from '../feature.js';
-import { revocationApp } from './endpoints/revocation/pipeline.js';
 import { revocation } from './feature.js';
 
 describe('revocation', () => {
   describe('routes', () => {
     // RFC 7009 §2: POST /revoke, with the token endpoint's CORS policy.
     it('should serve POST /revoke with the protected CORS policy', () => {
-      expect(revocation.routes).toEqual([{ path: '/revoke', app: revocationApp, methods: ['POST'], cors: 'protected' }]);
+      expect(routesServed(revocation.routes)).toEqual([{ path: '/revoke', methods: ['POST'], cors: 'protected' }]);
     });
   });
 

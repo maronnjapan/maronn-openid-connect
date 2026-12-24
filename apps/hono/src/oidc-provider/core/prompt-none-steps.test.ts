@@ -25,7 +25,12 @@ import type {
 import { AuthorizationError, AuthorizationErrorCode } from './authorization-request';
 import type { ValidatedAuthorizationRequest } from './authorization-request';
 
-const REQUEST = new Request('https://op.example.com/authorize');
+/** What the resolver of a test finds the session by: the values taken out of a request. */
+interface SessionInput {
+  cookie: string | null;
+}
+
+const INPUT: SessionInput = { cookie: 'session_id=s-1' };
 
 const defaultSession: SessionInfo = { subject: 'user-1', authTime: 1_700_000_000 };
 
@@ -42,7 +47,7 @@ function createTransaction(overrides?: Partial<AuthTransaction>): AuthTransactio
   return { ...createAuthTransaction(validated, 'csrf-token'), ...overrides };
 }
 
-function createSessionResolver(session: SessionInfo | null): SessionResolver {
+function createSessionResolver(session: SessionInfo | null): SessionResolver<SessionInput> {
   return { resolve: async () => session };
 }
 
@@ -77,7 +82,7 @@ describe('resolvePromptNoneSession', () => {
     const result = await resolvePromptNoneSession(
       createTransaction(),
       createSessionResolver(defaultSession),
-      REQUEST,
+      INPUT,
     );
 
     expect(result).toEqual(defaultSession);
@@ -85,7 +90,7 @@ describe('resolvePromptNoneSession', () => {
 
   it('should reject a missing session with login_required', async () => {
     const error = await captureAsyncError(() =>
-      resolvePromptNoneSession(createTransaction(), createSessionResolver(null), REQUEST),
+      resolvePromptNoneSession(createTransaction(), createSessionResolver(null), INPUT),
     );
 
     expect(error).toBeInstanceOf(AuthorizationError);
@@ -94,37 +99,23 @@ describe('resolvePromptNoneSession', () => {
 
   it('should carry the redirect_uri and state of the transaction on the error', async () => {
     const error = await captureAsyncError(() =>
-      resolvePromptNoneSession(createTransaction(), createSessionResolver(null), REQUEST),
+      resolvePromptNoneSession(createTransaction(), createSessionResolver(null), INPUT),
     );
 
     expect(error?.redirectUri).toBe('https://client.example.com/cb');
     expect(error?.state).toBe('state-1');
   });
 
-  it('should hand the resolver the request it was given', async () => {
-    const received: Request[] = [];
-    const sessionResolver: SessionResolver = {
-      resolve: async (request) => {
-        received.push(request);
-        return defaultSession;
-      },
-    };
-
-    await resolvePromptNoneSession(createTransaction(), sessionResolver, REQUEST);
-
-    expect(received).toEqual([REQUEST]);
-  });
-
-  it('should hand a resolver of plain values the values it was given, without a Request', async () => {
-    const received: { cookie: string | null }[] = [];
-    const sessionResolver: SessionResolver<{ cookie: string | null }> = {
+  it('should hand the resolver the values it was given', async () => {
+    const received: SessionInput[] = [];
+    const sessionResolver: SessionResolver<SessionInput> = {
       resolve: async (input) => {
         received.push(input);
         return input.cookie === 'session_id=s-1' ? defaultSession : null;
       },
     };
 
-    const result = await resolvePromptNoneSession(createTransaction(), sessionResolver, { cookie: 'session_id=s-1' });
+    const result = await resolvePromptNoneSession(createTransaction(), sessionResolver, INPUT);
 
     expect({ result, received }).toEqual({ result: defaultSession, received: [{ cookie: 'session_id=s-1' }] });
   });

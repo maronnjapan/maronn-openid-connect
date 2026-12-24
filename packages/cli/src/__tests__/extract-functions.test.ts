@@ -164,8 +164,8 @@ describe('buildFunctionCatalog', () => {
 
     it('should read the JSDoc above an eslint-disable comment that sits right above the declaration', () => {
       const source = '/** Mount the provider on an app. */\n// eslint-disable-next-line @typescript-eslint/no-explicit-any\nexport function applyOidc(app: any): void {}\n';
-      const cards = buildFunctionCatalog([{ name: 'hono', files: new Map([['oidc-provider/apply.ts', source]]) }]);
-      expect(cards.functions['hono:oidc-provider/apply.ts#applyOidc']?.summary).toBe('Mount the provider on an app.');
+      const cards = buildFunctionCatalog([{ name: 'hono', files: new Map([['oidc-provider/hono.ts', source]]) }]);
+      expect(cards.functions['hono:oidc-provider/hono.ts#applyOidc']?.summary).toBe('Mount the provider on an app.');
     });
 
     it('should take the specification from @spec tags, or from the references the text names', () => {

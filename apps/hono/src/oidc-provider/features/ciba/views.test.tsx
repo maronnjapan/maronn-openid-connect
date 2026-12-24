@@ -1,17 +1,16 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it } from 'vitest';
-import { contextOf } from '../../../test-support/context.js';
-import { renderView } from '../../views.js';
+import { htmlOf } from '../../../test-support/extensions.js';
 import { cibaViews } from './views.js';
 
 describe('cibaViews', () => {
   describe('Default views', () => {
     it('should render the sign-in form with the login transaction id, csrf_token and the attempts left', async () => {
-      const views = cibaViews(contextOf());
+      const views = cibaViews({});
 
-      const html = await renderView(
+      const html = await htmlOf(
         <views.cibaLoginPage loginTransactionId="txn-1" csrfToken="csrf-1" error="Invalid credentials" remainingAttempts={2} />,
-      ).text();
+      );
 
       expect(html).toContain('<form method="post" action="/ciba/login">');
       expect(html).toContain('<input type="hidden" name="login_transaction_id" value="txn-1"/>');
@@ -20,9 +19,9 @@ describe('cibaViews', () => {
     });
 
     it('should say there is nothing to review when no request is pending', async () => {
-      const views = cibaViews(contextOf());
+      const views = cibaViews({});
 
-      const html = await renderView(<views.cibaPendingRequestsPage requests={[]} />).text();
+      const html = await htmlOf(<views.cibaPendingRequestsPage requests={[]} />);
 
       expect(html).toContain('<p>No pending sign-in requests.</p>');
       expect(html).not.toContain('<form');
@@ -30,9 +29,9 @@ describe('cibaViews', () => {
 
     // CIBA Core 1.0 §7.1: binding_message is client-supplied text shown for comparison.
     it('should render each pending request with its scopes, expiry and an escaped binding_message', async () => {
-      const views = cibaViews(contextOf());
+      const views = cibaViews({});
 
-      const html = await renderView(
+      const html = await htmlOf(
         <views.cibaPendingRequestsPage
           requests={[
             {
@@ -45,7 +44,7 @@ describe('cibaViews', () => {
             },
           ]}
         />,
-      ).text();
+      );
 
       expect(html).toContain('Client <strong>call-center</strong>');
       expect(html).toContain('<ul><li>openid</li><li>email</li></ul>');
@@ -56,20 +55,20 @@ describe('cibaViews', () => {
     });
 
     it('should render the completed screen for an approval', async () => {
-      const views = cibaViews(contextOf());
+      const views = cibaViews({});
 
-      const html = await renderView(<views.cibaCompletedPage approved={true} clientId="call-center" />).text();
+      const html = await htmlOf(<views.cibaCompletedPage approved={true} clientId="call-center" />);
 
       expect(html).toContain('<p>You approved <strong>call-center</strong>.</p>');
     });
   });
 
   it('should use a view the app replaced and the defaults for the others', async () => {
-    const views = cibaViews(contextOf(undefined, { views: { cibaLoginPage: () => <p>custom login</p> } }));
+    const views = cibaViews({ cibaLoginPage: () => <p>custom login</p> });
 
-    expect(await renderView(<views.cibaLoginPage loginTransactionId="txn-1" csrfToken="csrf-1" />).text()).toBe(
+    expect(await htmlOf(<views.cibaLoginPage loginTransactionId="txn-1" csrfToken="csrf-1" />)).toBe(
       '<p>custom login</p>',
     );
-    expect(await renderView(<views.cibaPendingRequestsPage requests={[]} />).text()).toContain('<h1>Sign-in Requests</h1>');
+    expect(await htmlOf(<views.cibaPendingRequestsPage requests={[]} />)).toContain('<h1>Sign-in Requests</h1>');
   });
 });

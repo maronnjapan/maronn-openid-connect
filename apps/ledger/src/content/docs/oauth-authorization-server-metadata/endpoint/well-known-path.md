@@ -9,9 +9,9 @@ specs:
 focus: [ oauth ]
 tests:
   - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/feature.test.ts › oauth-authorization-server-metadata › routes › should serve GET /.well-known/oauth-authorization-server with the public CORS policy'
-  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should answer 200 with the metadata as JSON cacheable for 3600 seconds'
-  - 'apps/hono/src/oidc-provider/app.test.ts › providerRoutes › should list the endpoints of every provider, then those of the enabled features in their order'
-  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataApp › should keep a terminating slash of the configured issuer'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataRoute › should answer 200 with the metadata as JSON cacheable for 3600 seconds'
+  - 'apps/hono/src/oidc-provider/app.test.ts › Provider.routes › should list the endpoints of every provider, then those of the enabled features in their order'
+  - 'apps/hono/src/oidc-provider/features/oauth-authorization-server-metadata/endpoints/authorization-server-metadata/pipeline.test.ts › authorizationServerMetadataRoute › should keep a terminating slash of the configured issuer'
   - 'apps/nextjs/src/app/(oauth-authorization-server-metadata)/.well-known/oauth-authorization-server/route.test.ts › GET /.well-known/oauth-authorization-server › should answer 200 with the metadata as JSON cacheable for 3600 seconds'
 prs: [309]
 ---

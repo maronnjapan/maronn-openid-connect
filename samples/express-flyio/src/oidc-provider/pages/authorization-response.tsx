@@ -9,7 +9,8 @@
  * Customize the form page in views.tsx (formPostPage).
  */
 import type { AuthorizationResponse } from '../endpoints/authorize/response-mode.js';
-import { defaultViews, renderView, type Views } from '../views.js';
+import type { ProviderResponse } from '../http.js';
+import { renderView, type Views } from '../views.js';
 import { redirectWithCookies, withCookies } from './respond.js';
 
 /**
@@ -19,19 +20,18 @@ import { redirectWithCookies, withCookies } from './respond.js';
  * フォームで送るモード（`method: 'form_post'`）なら、ビューの `formPostPage` で、ブラウザがパラメータをリダイレクト URI へ POST するフォームの HTML を返す。
  * どちらの場合も、`cookies` の値ごとに `Set-Cookie` ヘッダーを付ける。
  */
-export function respondToClient(
-  c: any,
+export async function respondToClient(
+  views: Views,
   response: AuthorizationResponse,
   cookies: readonly string[] = [],
-): Response {
+): Promise<ProviderResponse> {
   if (response.method === 'redirect') {
     return redirectWithCookies(response.location, cookies);
   }
-  const views: Views = c.get('views') ?? defaultViews;
   // フォームの HTML を、保存を禁じるヘッダーを付けて描画する。
   // この応答は一度しか使わないので、ブラウザも中継サーバーも保存や再利用をしてはならない（OAuth 2.0 Form Post Response Mode §2 の MUST NOT）。
   // ヘッダーは同じ仕様の付録 A のものに合わせる。
-  const page = renderView(<views.formPostPage action={response.action} fields={response.fields} />, {
+  const page = await renderView(<views.formPostPage action={response.action} fields={response.fields} />, {
     headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
   });
   return withCookies(page, cookies);

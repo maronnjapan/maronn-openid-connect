@@ -328,14 +328,14 @@ describe('withoutStepsOf', () => {
 });
 
 describe('generate', () => {
-  it('should leave a step a flow document left out of the Route Handler of the Next.js output', () => {
+  it('should leave a step a flow document left out of the pipeline of the Next.js output', () => {
     const token = buildOpFlow({ features: DEFAULT_FEATURES }).endpoints.find((endpoint) => endpoint.id === 'token');
     const kept = (token?.steps ?? []).map((step) => step.id).filter((id) => id !== 'resolve-acr-amr');
     const { files } = generate({ framework: 'nextjs', outputDir: 'out', features: DEFAULT_FEATURES, steps: { token: kept } });
-    const route = files.find((file) => file.path === 'token/route.ts')?.content ?? '';
+    const pipeline = files.find((file) => file.path === '_oidc-provider/endpoints/token/pipeline.ts')?.content ?? '';
 
-    expect(route).toContain('// [resolve-subject]');
-    expect(route).not.toContain('// [resolve-acr-amr]');
+    expect(pipeline).toContain('// [resolve-subject]');
+    expect(pipeline).not.toContain('// [resolve-acr-amr]');
     expect(files.map((file) => file.path)).not.toContain('_oidc-provider/endpoints/token/steps/resolve-acr-amr.ts');
   });
 });

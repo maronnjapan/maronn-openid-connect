@@ -76,11 +76,11 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/ciba/endpoints/ciba/steps/` | 認証デバイス UI の処理層（`prepareCibaDevice()`・`submitCibaLogin()`・`submitCibaDecision()`。ログイントランザクションの発行、認証、承認の判断をして、結果を outcome で返す。Response は作らない） |
 | `features/ciba/views.tsx` | `cibaLoginPage` / `cibaPendingRequestsPage` / `cibaCompletedPage` の view（`views` オプションで差し替え可能） |
 | `features/ciba/store.ts` / `features/ciba/cookies.ts` | CIBA ストアのシングルトン（実装は同じディレクトリの `request-store.ts`）と、ログイン用バインディング Cookie のヘルパー |
-| `features/ciba/config.ts` | 設定値 `cibaConfig`、`RegisteredClient` への `backchannelTokenDeliveryMode` の追加、`createApp` / `applyOidc` への `cibaUserResolver` オプションの追加 |
+| `features/ciba/config.ts` | 設定値 `cibaConfig`、`RegisteredClient` への `backchannelTokenDeliveryMode` の追加、`applyOidc` への `cibaUserResolver` オプションの追加 |
 | `features/ciba/steps/dispatch-ciba.ts` | トークンエンドポイントの CIBA grant の処理と CIBA §11 のエラー応答。`endpoints/token/pipeline.ts` の `(feature: ciba)` のブロックから呼ばれる |
 | `features/ciba/feature.ts` | 2 つのルート（`/backchannel_authentication` と、`/login`・`/approve` を下に持つ `/ciba`）、`backchannel_authentication_endpoint` / `backchannel_token_delivery_modes_supported` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアと `login_hint` リゾルバの配線 |
 
-Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Handler（`backchannel_authentication/route.ts`、`ciba/route.ts`、`ciba/login/route.ts`、`ciba/approve/route.ts`、描画は `ciba/screens.ts`）で、設定・ストア・grant の処理は `_oidc-provider/features/ciba/` にあります。
+Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Handler（`backchannel_authentication/route.ts`、`ciba/route.ts`、`ciba/login/route.ts`、`ciba/approve/route.ts`）で、設定、ストア、grant の処理、画面の描画（`endpoints/ciba/screens.ts`）は `_oidc-provider/features/ciba/` にあります。
 
 ## 設定
 
@@ -99,10 +99,10 @@ export const cibaConfig = {
 };
 ```
 
-`login_hint` からユーザーを解決する方法は差し替えられます。既定はヒントをユーザーストアのユーザー名として引く実装で、`createApp` の `cibaUserResolver` オプションでメールアドレスや電話番号による解決に置き換えられます。
+`login_hint` からユーザーを解決する方法は差し替えられます。既定はヒントをユーザーストアのユーザー名として引く実装で、`applyOidc` の `cibaUserResolver` オプションでメールアドレスや電話番号による解決に置き換えられます。
 
 ```typescript
-createApp({
+applyOidc(app, {
   signingKeyProvider,
   // login_hint を自分のユーザーストアの検索キーとして解決する
   cibaUserResolver: async (loginHint) => {

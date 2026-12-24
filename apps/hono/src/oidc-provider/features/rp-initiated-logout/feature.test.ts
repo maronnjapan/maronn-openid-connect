@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { TEST_ISSUER } from '../../../test-support/context.js';
+import { routesServed, TEST_ISSUER } from '../../../test-support/context.js';
 import { createProviderConfig } from '../../config.js';
 import { discoveryOf } from '../feature.js';
-import { logoutPage } from './endpoints/logout/page.js';
 import { rpInitiatedLogout } from './feature.js';
 
 describe('rpInitiatedLogout', () => {
@@ -12,8 +11,9 @@ describe('rpInitiatedLogout', () => {
 
   // RP-Initiated Logout 1.0 §2: GET and POST at the end session endpoint, and the confirmation POST.
   it('should serve GET and POST /logout and POST /logout/approve', () => {
-    expect(rpInitiatedLogout.routes).toEqual([
-      { path: '/logout', app: logoutPage, methods: ['GET', 'POST'], subpaths: { '/approve': ['POST'] } },
+    expect(routesServed(rpInitiatedLogout.routes)).toEqual([
+      { path: '/logout', methods: ['GET', 'POST'] },
+      { path: '/logout/approve', methods: ['POST'] },
     ]);
   });
 

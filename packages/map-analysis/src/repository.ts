@@ -30,7 +30,7 @@ export function endpointSources(cli: Cli): EndpointSource[] {
       known.frameworks.push(framework);
       continue;
     }
-    sources.set(definition.source, { source: definition.source, directory: definition.root, layout: definition.layout, frameworks: [framework], endpoints: flow.endpoints });
+    sources.set(definition.source, { source: definition.source, directory: definition.root, frameworks: [framework], endpoints: flow.endpoints });
   }
   return [...sources.values()];
 }

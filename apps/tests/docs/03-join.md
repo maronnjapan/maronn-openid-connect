@@ -638,9 +638,9 @@ interface FrameJoin {
 ```
 
 例：このリポジトリでは、テストのあるフレームが 1,052、ユニットテストのあるフレームが 659 である。
-`createCorsMiddleware`（`apps/hono/src/oidc-provider/cors.ts`）を describe に書いた 6 件は、API テスト（[①-9-a](01-read.md#-9-a-種類)）である。
+`applyOidc`（`apps/hono/src/oidc-provider/hono.ts`）を describe に書いたテストは、どれも API テスト（[①-9-a](01-read.md#-9-a-種類)）である。
 そのため、このフレームの `unit` は 0 件である。
-`tests` には、その 6 件と到達したテストを合わせた 245 件が入る。
+`tests` には、それらのテストと、計測した実行で到達したテストが入る。
 
 実装：`packages/test-catalog/src/join.ts`（`joinTests` の前半）
 
@@ -721,8 +721,8 @@ function reachableFrames(data: MapData, source: 'hono' | 'nextjs', root: string)
 flowchart TB
   subgraph CALLS["例 1 hono の token"]
     direction LR
-    R["endpoint:token<br/>hono の処理本体"] -->|"calls"| A["authenticateTokenClient<br/>hono のステップの関数"]
-    A -->|"calls"| V["verifyClientSecret<br/>core の関数"]
+    R["token<br/>hono の本体の関数"] -->|"calls"| A["authenticateTokenClient<br/>hono のステップの関数"]
+    A -->|"calls"| V["extractClientCredentials<br/>core の関数"]
   end
   subgraph MEMBERS["例 2 hono の consent"]
     direction LR

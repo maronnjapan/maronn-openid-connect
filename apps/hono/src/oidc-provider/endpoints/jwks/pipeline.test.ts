@@ -6,7 +6,7 @@ import { createEmptyDatabase } from '../../db/memory/database.js';
 
 const JWKS_PATH = '/.well-known/jwks.json';
 
-describe('jwksApp', () => {
+describe('jwksRoute', () => {
   // RFC 9111 §5.2: the JWK Set is cacheable, like the discovery document.
   it('should answer 200 with the JWK Set as JSON cacheable for 3600 seconds', async () => {
     const app = await providerApp(createEmptyDatabase());

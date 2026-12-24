@@ -1,5 +1,5 @@
 import { defineFeature } from '../feature.js';
-import { authorizationServerMetadataApp } from './endpoints/authorization-server-metadata/pipeline.js';
+import { authorizationServerMetadataRoute } from './endpoints/authorization-server-metadata/pipeline.js';
 
 /**
  * OAuth 2.0 Authorization Server Metadata (RFC 8414): GET
@@ -8,12 +8,5 @@ import { authorizationServerMetadataApp } from './endpoints/authorization-server
  */
 export const oauthAuthorizationServerMetadata = defineFeature({
   id: 'oauth-authorization-server-metadata',
-  routes: [
-    {
-      path: '/.well-known/oauth-authorization-server',
-      app: authorizationServerMetadataApp,
-      methods: ['GET'],
-      cors: 'public',
-    },
-  ],
+  routes: [authorizationServerMetadataRoute],
 });

@@ -21,7 +21,7 @@
  * scenario names the code of the definition it matched.
  */
 import { createHash } from 'node:crypto';
-import { isAbsolute, join, relative } from 'node:path';
+import { isAbsolute, join, posix, relative } from 'node:path';
 import {
   any,
   catalogModules,
@@ -88,18 +88,15 @@ export interface CatalogResult {
 /** The endpoints of the map, to tell a path or a Route Handler. */
 export class EndpointIndex {
   private readonly paths = new Map<string, string>();
-  private readonly routes = new Map<string, string>();
   readonly methods = new Map<string, string[]>();
   readonly pathOf = new Map<string, string>();
 
   constructor(data: MapData) {
-    for (const [framework, flow] of Object.entries(data.flows)) {
+    for (const flow of Object.values(data.flows)) {
       for (const endpoint of flow.endpoints) {
         if (!this.paths.has(endpoint.path)) this.paths.set(endpoint.path, endpoint.id);
         if (!this.methods.has(endpoint.id)) this.methods.set(endpoint.id, endpoint.methods);
         if (!this.pathOf.has(endpoint.id)) this.pathOf.set(endpoint.id, endpoint.path);
-        // A Route Handler of Next.js: the module of the endpoint under app/.
-        if (framework === 'nextjs' && endpoint.module !== undefined && /(^|\/)route\.tsx?$/.test(endpoint.module)) this.routes.set(`app/${endpoint.module}`, endpoint.id);
       }
     }
   }
@@ -115,11 +112,27 @@ export class EndpointIndex {
     return best?.[1];
   }
 
-  /** The endpoint whose Route Handler (Next.js) a function of the catalog is. */
-  endpointOfFunction(id: string): string | undefined {
-    const match = /^nextjs:(.+)#[^#]+$/.exec(id);
-    return match === null ? undefined : this.routes.get(match[1] as string);
+  /**
+   * The endpoint the Route Handlers of a module are of (Next.js): a route.ts
+   * serves the path of its directory under app/, the route groups left out
+   * (`apps/nextjs/src/app/(par)/par/route` is `/par`). Undefined for a module
+   * that is no route.ts.
+   */
+  endpointOfRouteModule(module: string): string | undefined {
+    const match = /(?:^|\/)app\/(.*\/)?route(?:\.[jt]sx?)?$/.exec(module);
+    if (match === null) return undefined;
+    const segments = (match[1] ?? '').split('/').filter((segment) => segment !== '' && !/^\(.*\)$/.test(segment));
+    return this.endpointOfPath(`/${segments.join('/')}`);
   }
+}
+
+/** The module of the repository a name is imported from by a relative path, as the import writes it (its extension left out). */
+function importedModule(importer: string, name: Node): string | undefined {
+  let declaration: Node | undefined = name;
+  while (declaration !== undefined && !is(declaration, SyntaxKind.ImportDeclaration)) declaration = declaration.parent as Node | undefined;
+  const specifier = declaration === undefined ? undefined : any(declaration)['moduleSpecifier'];
+  const text = specifier === undefined ? undefined : (any(specifier as Node)['text'] as string);
+  return text?.startsWith('.') ? posix.join(posix.dirname(importer), text) : undefined;
 }
 
 /** The sources whose endpoints a case of a root tests: the app of its root, or both for the E2E tests (they run against both apps). */
@@ -660,7 +673,10 @@ export function readCatalog(input: CatalogInput): CatalogResult {
             }
           },
           endpointOfPath: (path) => endpoints.endpointOfPath(path),
-          endpointOfFunction: (id) => endpoints.endpointOfFunction(id),
+          endpointOfHandler: (name) => {
+            const module = importedModule(file.path, name);
+            return module === undefined ? undefined : endpoints.endpointOfRouteModule(module);
+          },
           specReferencesOf: (text) => repo.cli.specReferencesOf(text),
           constantsOf: (nodes) => {
             const values = new Map<Node, string>();

@@ -13,11 +13,11 @@ export type { SqlDatabase as Database } from './database.js';
 
 /**
  * The database of a request: createDatabase() of db/instance.ts, called with
- * the request context. An instance.ts whose createDatabase() takes no
- * argument (one database for the process) fits too.
+ * the request (ProviderRequest of http.ts). An instance.ts whose
+ * createDatabase() takes no argument (one database for the process) fits too.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const createDatabase: (c?: any) => SqlDatabase = createInstanceDatabase;
+export const createDatabase: (request?: any) => SqlDatabase = createInstanceDatabase;
 export { createProviderStores } from './stores.js';
 export { createClientKeyResolver, createClientResolver, registerClient } from './clients.js';
 export { registerUser } from './users.js';

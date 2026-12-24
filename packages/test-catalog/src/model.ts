@@ -108,7 +108,7 @@ export interface CodeRef {
 
 /** A range of a file that declares a name: a function, a class, a variable. */
 export interface NamedCodeRef extends CodeRef {
-  /** The name it declares (`createOperatorApp`, `WebRouter`). */
+  /** The name it declares (`createOperatorApp`, `registerRoute`). */
   name: string;
 }
 
@@ -178,11 +178,11 @@ export interface TestCase {
   unpinned?: number;
   /**
    * The code that answers the requests of an API test that reach no
-   * endpoint of the OP (RequestShape.route): the app, the router or the
-   * function its innermost describe that names a declaration names,
+   * endpoint of the OP (RequestShape.route): the function, the class or the
+   * constant its innermost describe that names a declaration names,
    * followed through the imports of its file by the types (`createOperatorApp`
-   * of apps/hono/src/operator.ts, the class `WebRouter`), else found at the
-   * top of the module its file tests (`app.test.ts` → `app.ts`), whether the
+   * of apps/hono/src/operator.ts), else found at the top of the module its
+   * file tests (`registerRoute`, `pipeline.test.ts` → `pipeline.ts`), whether the
    * function catalog has it or not. Absent when that describe names a
    * function it tests (its subject shows it). Its file is in
    * TestsIndex.sources.
@@ -646,7 +646,7 @@ export interface FileTests {
   tests: TestCase[];
 }
 
-/** A step of an endpoint in the outline: its name, and the function it calls when it has one of its own (hono). */
+/** A step of an endpoint in the outline: its name, and the function it calls when it has one of its own. */
 export interface OutlineStep {
   feature?: string;
   id: string;
@@ -658,20 +658,19 @@ export interface OutlineStep {
   consumes?: string[];
   /** The values it hands on (FlowStep.produces). */
   produces?: string[];
-  /** The frame id of the function of the step; absent for a step of Next.js, a block of its Route Handler. */
+  /** The frame id of the function of the step; absent for a step that is only a block of the body of its endpoint. */
   function?: string;
   /**
-   * For a step without `function` (a block of a Route Handler): the frames
-   * the block calls that have unit tests among the endpoint's
-   * (EndpointTestsRef.units), so the step has unit tests like a step of hono.
+   * For a step without `function` (a block of the body): the frames the
+   * block calls that have unit tests among the endpoint's
+   * (EndpointTestsRef.units), so the step has unit tests like the others.
    */
   calls?: string[];
   /** All catalog functions the block calls, including those without unit tests, for browsing its code. */
   codeCalls?: string[];
   /**
-   * The code of the step: the function of a step of hono; the block of the
-   * Route Handler of Next.js, from its marker (`// [step-id]`) to its last
-   * statement.
+   * The code of the step: its function, or without one its block of the
+   * body, from its marker (`// [step-id]`) to its last statement.
    */
   code?: CodeRef;
 }
@@ -690,10 +689,10 @@ export interface OutlineEndpoint {
   methods: string[];
   group: { id: string; label: string };
   layer: 'api' | 'browser' | 'metadata';
-  /** The frame of its body (`endpoint:token`, `endpoint:nextjs:token`). */
+  /** The frame of its body: a function (`hono:oidc-provider/endpoints/token/pipeline.ts#token`), or a body of several (`endpoint:login`, `endpoint:nextjs:login`). */
   root: string;
   steps: OutlineStep[];
-  /** The code of its body: the pipeline of hono, the Route Handler of Next.js (BodyEntry.source of the map). */
+  /** The code of its body (the source of its root on the map). */
   code?: CodeRef;
 }
 

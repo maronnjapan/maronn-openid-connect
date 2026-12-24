@@ -51,7 +51,7 @@ export async function authorizationErrorOutcome(
       };
     }
     // リダイレクトできないエラーは、リクエストの `redirect_uri` へリダイレクトせず、OP で応答する結果にする（OIDC Core 1.0 §3.1.2.2）。
-    // `page.ts` は、`Accept: application/json` の呼び出し元には JSON の OAuth のエラーレスポンスで、ブラウザには OP のエラー画面で応答する。
+    // ルートのハンドラーは、`Accept: application/json` の呼び出し元には JSON の OAuth のエラーレスポンスで、ブラウザには OP のエラー画面で応答する。
     return { kind: 'error', error: error.error, errorDescription: error.errorDescription };
   }
   return { kind: 'server_error' };

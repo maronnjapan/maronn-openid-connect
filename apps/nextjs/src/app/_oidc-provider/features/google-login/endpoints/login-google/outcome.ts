@@ -1,6 +1,6 @@
 import type { LoginError } from '../../../../endpoints/login/screen';
 
-/** What the Google login callback decided; page.ts turns it into HTTP. */
+/** What the Google login callback decided; the routing layer turns it into HTTP. */
 export type GoogleLoginOutcome =
   | LoginError
   /** config.googleLogin is not set: the callback does not exist (404). */

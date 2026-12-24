@@ -2,7 +2,7 @@
  * The values the checks of mutual TLS read from a request, as the steps of
  * the mtls feature take them.
  *
- * A mapper only takes the values out of the Web-standard Request: it does not
+ * A mapper only takes the values out of the request: it does not
  * check them, reads no dependency and never throws. readClientCertificate()
  * (certificate.ts) reads the certificate from them.
  *
@@ -12,6 +12,7 @@
  * (for example, in a different header or in request metadata),
  * change this function and readClientCertificate() to read it from there.
  */
+import type { ProviderRequest } from '../../http.js';
 import type { MtlsRequestInput } from './certificate.js';
 
 /**
@@ -23,6 +24,6 @@ import type { MtlsRequestInput } from './certificate.js';
  *
  * @spec RFC 9440 §2.2
  */
-export function mtlsRequestOf(request: Request): MtlsRequestInput {
-  return { clientCert: request.headers.get('Client-Cert'), dpop: request.headers.get('DPoP') };
+export function mtlsRequestOf(request: ProviderRequest): MtlsRequestInput {
+  return { clientCert: request.headers['client-cert'] ?? null, dpop: request.headers.dpop ?? null };
 }

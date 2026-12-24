@@ -2,10 +2,11 @@
  * The values the DPoP checks read from a request, as the steps of the dpop
  * feature take them.
  *
- * A mapper only takes the values out of the Web-standard Request: it does not
+ * A mapper only takes the values out of the request: it does not
  * check them, reads no dependency and never throws. The steps check the
  * values (proof.ts).
  */
+import type { ProviderRequest } from '../../http';
 import type { DpopProofInput } from './proof';
 
 /**
@@ -13,6 +14,6 @@ import type { DpopProofInput } from './proof';
  *
  * `DPoP` ヘッダーが無ければ、値を `null` にする。
  */
-export function dpopProofOf(request: Request): DpopProofInput {
-  return { dpop: request.headers.get('DPoP'), method: request.method };
+export function dpopProofOf(request: ProviderRequest): DpopProofInput {
+  return { dpop: request.headers.dpop ?? null, method: request.method };
 }

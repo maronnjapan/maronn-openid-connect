@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formPost, requestTo } from '../../../test-support/context.js';
+import { providerFormPost, providerRequestTo } from '../../../test-support/context.js';
 import {
   backchannelAuthenticationRequestOf,
   cibaDecisionSubmissionOf,
@@ -9,7 +9,7 @@ import {
 
 describe('backchannelAuthenticationRequestOf', () => {
   it('should return the Content-Type and Authorization header values and the body as text', async () => {
-    const request = requestTo('/backchannel_authentication', {
+    const request = providerRequestTo('/backchannel_authentication', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
@@ -26,14 +26,14 @@ describe('backchannelAuthenticationRequestOf', () => {
   });
 
   it('should return null for a header the request does not carry and an empty body for a request without one', async () => {
-    const request = requestTo('/backchannel_authentication', { method: 'POST' });
+    const request = providerRequestTo('/backchannel_authentication', { method: 'POST' });
 
     expect(await backchannelAuthenticationRequestOf(request)).toEqual({ contentType: null, authorization: null, body: '' });
   });
 
   // The mapper does not check the values: a body of another media type comes back as it was sent.
   it('should return the body unparsed, whatever its media type', async () => {
-    const request = requestTo('/backchannel_authentication', {
+    const request = providerRequestTo('/backchannel_authentication', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{"login_hint":"alice"}',
@@ -47,13 +47,13 @@ describe('backchannelAuthenticationRequestOf', () => {
   });
 
   it('should return a null body when the body cannot be read', async () => {
-    const request = requestTo('/backchannel_authentication', {
+    const request = providerRequestTo('/backchannel_authentication', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'scope=openid&login_hint=alice',
     });
     // A body that was already consumed cannot be read a second time.
-    await request.text();
+    await request.readBody();
 
     expect(await backchannelAuthenticationRequestOf(request)).toEqual({
       contentType: 'application/x-www-form-urlencoded',
@@ -65,19 +65,19 @@ describe('backchannelAuthenticationRequestOf', () => {
 
 describe('cibaDeviceRequestOf', () => {
   it('should return the value of the Cookie header', () => {
-    const request = requestTo('/ciba', { headers: { Cookie: 'ciba_session=abc; other=1' } });
+    const request = providerRequestTo('/ciba', { headers: { Cookie: 'ciba_session=abc; other=1' } });
 
     expect(cibaDeviceRequestOf(request)).toEqual({ cookie: 'ciba_session=abc; other=1' });
   });
 
   it('should return null for a request without a Cookie header', () => {
-    expect(cibaDeviceRequestOf(requestTo('/ciba'))).toEqual({ cookie: null });
+    expect(cibaDeviceRequestOf(providerRequestTo('/ciba'))).toEqual({ cookie: null });
   });
 });
 
 describe('cibaLoginSubmissionOf', () => {
   it('should return the Cookie header and the fields of the login form', async () => {
-    const request = formPost(
+    const request = providerFormPost(
       '/ciba/login',
       { login_transaction_id: 'login-1', csrf_token: 'csrf-1', username: 'alice', password: 'secret' },
       { Cookie: 'ciba_session=abc' },
@@ -93,7 +93,7 @@ describe('cibaLoginSubmissionOf', () => {
   });
 
   it('should return an empty string for a field the form does not carry', async () => {
-    const request = formPost('/ciba/login', { username: 'alice' });
+    const request = providerFormPost('/ciba/login', { username: 'alice' });
 
     expect(await cibaLoginSubmissionOf(request)).toEqual({
       cookie: null,
@@ -105,7 +105,7 @@ describe('cibaLoginSubmissionOf', () => {
   });
 
   it('should return the last value of a field sent more than once', async () => {
-    const request = requestTo('/ciba/login', {
+    const request = providerRequestTo('/ciba/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'username=alice&username=bob',
@@ -115,7 +115,7 @@ describe('cibaLoginSubmissionOf', () => {
   });
 
   it('should return empty fields when the body cannot be read as a form', async () => {
-    const request = requestTo('/ciba/login', {
+    const request = providerRequestTo('/ciba/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: 'ciba_session=abc' },
       body: '{"username":"alice"}',
@@ -133,7 +133,7 @@ describe('cibaLoginSubmissionOf', () => {
 
 describe('cibaDecisionSubmissionOf', () => {
   it('should return the Cookie header and the fields of the decision form', async () => {
-    const request = formPost(
+    const request = providerFormPost(
       '/ciba/approve',
       { auth_req_id: 'req-1', csrf_token: 'csrf-1', decision: 'approve' },
       { Cookie: 'ciba_session=abc' },
@@ -149,13 +149,13 @@ describe('cibaDecisionSubmissionOf', () => {
 
   // The mapper does not check the values: the decide step rejects a decision it does not know.
   it('should return a decision it does not know as it was sent', async () => {
-    const request = formPost('/ciba/approve', { auth_req_id: 'req-1', csrf_token: 'csrf-1', decision: 'maybe' });
+    const request = providerFormPost('/ciba/approve', { auth_req_id: 'req-1', csrf_token: 'csrf-1', decision: 'maybe' });
 
     expect((await cibaDecisionSubmissionOf(request)).decision).toBe('maybe');
   });
 
   it('should return empty fields when the body cannot be read as a form', async () => {
-    const request = requestTo('/ciba/approve', { method: 'POST' });
+    const request = providerRequestTo('/ciba/approve', { method: 'POST' });
 
     expect(await cibaDecisionSubmissionOf(request)).toEqual({ cookie: null, authReqId: '', csrfToken: '', decision: '' });
   });

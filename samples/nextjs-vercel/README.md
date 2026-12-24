@@ -10,7 +10,7 @@ CLIの `--db kv` で生成したキー・バリューストア用のコード（
 
 ## 構成
 
-`src/app` は CLI（`pnpm run generate`）が生成した App Router のコードで、手では編集しない（例外は、サンプルが書いた `_oidc-provider/db/instance.ts`。CLI はこのファイルを上書きしない）。エンドポイントごとの Route Handler（`authorize/route.ts`・`token/route.ts` など。機能のエンドポイントは、その機能の route group `(<feature-id>)/` の下にある）、ログイン・同意のページと Server Action（`login/`・`consent/`。トランザクションが無いときの `not-found.tsx` と想定外の例外のときの `error.tsx` を含む）、OP のエラーページ（`oidc-error/page.tsx`）、全エンドポイントが共有する部品と機能のコード（`_oidc-provider/`。機能ごとのコードは `_oidc-provider/features/<feature-id>/`）から成る。生成元は `apps/nextjs` で、生成コードを直すときはそちらを直す。設定・クライアント・署名鍵・ストアの組み立ては `src/app/_oidc-provider/provider.ts` にある。`src/app` の外にある `src/instrumentation.ts` と `src/sample-data.ts` は、起動時にクライアントとユーザーを登録するサンプルのコードである。
+`src/app` は CLI（`pnpm run generate`）が生成した App Router のコードで、手では編集しない（例外は、サンプルが書いた `_oidc-provider/db/instance.ts`。CLI はこのファイルを上書きしない）。エンドポイントごとの Route Handler（`authorize/route.ts`・`token/route.ts` など。機能のエンドポイントは、その機能の route group `(<feature-id>)/` の下にある）、ログイン・同意のページとフォームの送信先（`login/`・`consent/`。トランザクションが無いときの `not-found.tsx` と想定外の例外のときの `error.tsx` を含む）、OP のエラーページ（`oidc-error/page.tsx`）、エンドポイントの処理と機能のコード（`_oidc-provider/`。機能ごとのコードは `_oidc-provider/features/<feature-id>/`）から成る。`route.ts` と `page.tsx` は、`_oidc-provider/` のエンドポイントを `_oidc-provider/nextjs.ts` の `routeHandlers()` か `pageComponent()` に渡すだけで、Next.js に依存するコードはこのファイルに集まっている。生成元は `apps/nextjs` で、生成コードを直すときはそちらを直す。設定・クライアント・署名鍵・ストアの組み立ては `src/app/_oidc-provider/provider.ts` にある。`src/app` の外にある `src/instrumentation.ts` と `src/sample-data.ts` は、起動時にクライアントとユーザーを登録するサンプルのコードである。
 
 ## ローカル起動（一発）
 

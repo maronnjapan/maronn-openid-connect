@@ -35,7 +35,7 @@ function revokeAsConfidentialClient(fields: Record<string, string>, secret = 'se
   return formPost('/revoke', fields, { Authorization: basicAuthorization('confidential-client', secret) });
 }
 
-describe('revocationApp', () => {
+describe('revocationRoute', () => {
   // RFC 7009 §2.1 / §2.2: the refresh token and the access tokens of its grant go.
   it('should revoke a refresh token with the access tokens of its grant and answer 200 with an empty body', async () => {
     const { app, db } = await appWithGrants();

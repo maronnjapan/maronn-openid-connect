@@ -1,4 +1,3 @@
-import { Hono } from 'hono';
 import { raw } from 'hono/html';
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../test-support/context.js';
@@ -6,8 +5,10 @@ import { staticKeyProvider } from '../../test-support/keys.js';
 import { createProviderConfig } from '../config.js';
 import type { AuthorizationResponseModeHandler } from '../endpoints/authorize/response-mode.js';
 import type { AuthorizationResponseTypeHandler } from '../endpoints/authorize/response-type.js';
+import { toResponse, type ProviderResponse } from '../endpoints/handler.js';
 import type { LoginMethod } from '../endpoints/login/login-method.js';
 import type { LoginMethodView } from '../endpoints/login/login-method-view.js';
+import type { ScreenRoute } from '../pages/screen.js';
 import {
   applyContextOf,
   authorizationResponseExtrasOf,
@@ -48,6 +49,10 @@ function responseType(names: AuthorizationResponseTypeHandler['names']): Authori
   return { names, respond: async () => ({ kind: 'server_error' }) };
 }
 
+function answer(): ProviderResponse {
+  return toResponse({ status: 200 });
+}
+
 function loginMethod(id: string): LoginMethod {
   return { id, describe: async () => undefined };
 }
@@ -66,26 +71,16 @@ describe('defineFeature', () => {
 
 describe('routesOf', () => {
   it('should list the routes of every feature in the order of the features', () => {
-    const first = new Hono();
-    const second = new Hono();
-    const third = new Hono();
+    const one: ScreenRoute = { path: '/one', handlers: { GET: answer } };
+    const oneMore: ScreenRoute = { path: '/one/more', handlers: { POST: answer } };
+    const two: ScreenRoute = { path: '/two', handlers: { POST: answer }, cors: 'protected' };
     const features = [
-      defineFeature({
-        id: 'one',
-        routes: [
-          { path: '/one', app: first, methods: ['GET'] },
-          { path: '/one/more', app: second, methods: ['POST'] },
-        ],
-      }),
+      defineFeature({ id: 'one', routes: [one, oneMore] }),
       defineFeature({ id: 'without-routes' }),
-      defineFeature({ id: 'two', routes: [{ path: '/two', app: third, methods: ['POST'], cors: 'protected' }] }),
+      defineFeature({ id: 'two', routes: [two] }),
     ];
 
-    expect(routesOf(features)).toEqual([
-      { path: '/one', app: first, methods: ['GET'] },
-      { path: '/one/more', app: second, methods: ['POST'] },
-      { path: '/two', app: third, methods: ['POST'], cors: 'protected' },
-    ]);
+    expect(routesOf(features)).toEqual([one, oneMore, two]);
   });
 
   it('should return no routes when no feature serves one', () => {

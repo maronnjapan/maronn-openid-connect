@@ -17,7 +17,7 @@ tests:
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Routing › should reject a jwt-bearer assertion of another typ when no other feature answers jwt-bearer'
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Routing › should reject a jwt-bearer request without an assertion when no other feature answers jwt-bearer'
   - 'apps/hono/src/oidc-provider/features/wag-draft-02/redemption.test.ts › redeemPresentedWagDraft02 › Routing › should answer an assertion whose typ is application/OAUTH-WAG+JWT'
-  - 'apps/hono/src/oidc-provider/endpoints/token/pipeline.test.ts › tokenApp › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should leave a jwt-bearer assertion of another typ to client authentication and the id-jag feature'
+  - 'apps/hono/src/oidc-provider/endpoints/token/pipeline.test.ts › tokenRoute › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should leave a jwt-bearer assertion of another typ to client authentication and the id-jag feature'
   - 'apps/nextjs/src/app/token/route.test.ts › POST /token › jwt-bearer grant of a Workload Authorization Grant (wag-draft-02) › should leave a jwt-bearer assertion of another typ to client authentication and the id-jag feature'
 agreed: { on: 2026-12-10, how: individual, where: chat, timing: before, chose: 案 A }
 prs: [304]

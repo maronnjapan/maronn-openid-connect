@@ -193,7 +193,7 @@ export interface DpopProofJtiStore {
  * `DPoP` ヘッダーの値から DPoP proof を返す。
  *
  * ヘッダーがなければ `undefined` を返す。
- * Fetch API の `Headers` は、同じ名前のヘッダーを `, ` でつないだ一つの値にするので、`,` を含む値は複数の `DPoP` ヘッダーとして拒否する（JWT のコンパクト形式は `,` を含まない）。
+ * 同じ名前のヘッダーは `, ` でつながった一つの値で届く（`ProviderRequest` の `headers`）ので、`,` を含む値は複数の `DPoP` ヘッダーとして拒否する（JWT のコンパクト形式は `,` を含まない）。
  * 空の値、空白を含む値も、一つの JWT ではないので拒否する。
  *
  * @spec RFC 9449 §4.1

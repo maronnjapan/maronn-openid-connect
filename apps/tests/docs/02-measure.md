@@ -607,10 +607,8 @@ vi.mock('hono', async (importOriginal) => {
 - 元の `request` が `fetch` を呼ばなければ投げる。<br>Hono の作りが変わったことを、計測した実行の失敗で知らせる
 - `src/test-support` は関数カタログの外で、CLI も写さない
 
-`express` と `fastify` に組み込むテスト（`web/*/apply.test.ts`）では、組み込みのコードが OP の Hono の `request` を呼ぶので、その分も記録される。
-ただし、その `request` はフレームワークが後で呼ぶコールバックの中から呼ばれるので、呼び出しの履歴にテストの行が無い。
-⑤ は、そのやり取りをテストの例にもテストの「送ったリクエスト」にもしない（[送った行](#送った行)）。
-`WebRouter`（`web/web-router.ts`）は Hono ではないので、その単体のテストは記録しない。
+Express と Fastify に組み込むテスト（`web/express.test.ts`、`web/fastify.test.ts`）のリクエストは記録しない。
+組み込みのコード（`applyOidc`）は OP の `provider.handle` を直に呼び、Hono の `request` を通らないからである。
 
 #### 一つのやり取り
 
@@ -713,12 +711,12 @@ interface RawExchange {
 - ヘッダーは、名前を小文字にし、`Headers` の並べる順（名前の順）で持つ
 - `statusText` は、空でないときだけ置く
 
-例（`exchanges/vitest-app-hono.jsonl` の一行を縮めたもの。`ran` は `pipeline.ts` の分岐と関数だけを残した）：
+例（`exchanges/vitest-app-hono.jsonl` の一行を縮めたもの。`ran` は `pipeline.ts` の分岐の一部と関数だけを残した）：
 
 ```json
 {
   "file": "apps/hono/src/oidc-provider/endpoints/token/pipeline.test.ts",
-  "path": ["tokenApp", "refresh_token grant"],
+  "path": ["tokenRoute", "refresh_token grant"],
   "title": "should rotate the refresh token and re-issue the tokens with the auth_time of the first authentication",
   "exchanges": [
     {
@@ -731,8 +729,8 @@ interface RawExchange {
       "response": { "status": 200, "headers": [["cache-control", "no-store"], ["content-type", "application/json"]], "body": "{\"access_token\":\"eyJ…\"}" },
       "ran": {
         "apps/hono/src/oidc-provider/endpoints/token/pipeline.ts": {
-          "b": [[51, 4, "if", [0, 1]], [55, 4, "if", [0, 1]], [81, 6, "binary-expr", [1, 0]]],
-          "f": [[41]]
+          "b": [[162, 4, "if", [0, 1]], [192, 6, "binary-expr", [1, 0]]],
+          "f": [[111, "handleTokenRequest"], [121, "token"]]
         }
       }
     }
@@ -740,10 +738,10 @@ interface RawExchange {
 }
 ```
 
-`[51, 4, "if", [0, 1]]` は、`if (clientCredentialsResponse) return clientCredentialsResponse;` が成り立たなかったことを表す。
-`[81, 6, "binary-expr", [1, 0]]` は、`refreshTokenRequest ?? (await validateAuthorizationCodeGrant(...))` の右の項を評価しなかったことを表す。
+`[162, 4, "if", [0, 1]]` は、`if (clientCredentialsResponse) return clientCredentialsResponse;` が成り立たなかったことを表す。
+`[192, 6, "binary-expr", [1, 0]]` は、`refreshTokenRequest ?? (await validateAuthorizationCodeGrant(...))` の右の項を評価しなかったことを表す。
 authorization_code の要求では、同じ分岐が `[1, 1]` になる。
-`[41]` は、41 行の名前の無い関数（`tokenApp.post('/', async (c) => …)` のハンドラー）である。
+`[121, "token"]` は、121 行の関数 `token`（ステップを順に呼ぶ本体）が走ったことを表す。
 
 例：計測した実行では、`app-hono` の 1,827 テストのうち 211 テストが、246 のやり取りを送る（約 1.9 MB）。
 重なったもの、投げたもの、本文を切ったものは無い。

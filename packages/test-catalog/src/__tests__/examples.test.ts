@@ -825,7 +825,7 @@ describe('requestsByEndpoint', () => {
     const lines = Array.from({ length: 30 }, (_, index) => `line ${index + 1}`);
     lines[14] = '    const response = await exchangeCode();   ';
     const through = { ...answered(false), from: [['apps/hono/src/pipeline.test.ts', 4], ['apps/hono/src/test-support/token.ts', 30], ['apps/hono/src/pipeline.test.ts', 15], ['apps/hono/src/pipeline.test.ts', 19]] as Array<[string, number]> };
-    const forwarded = { ...answered(false), from: [['apps/hono/src/web/fastify/apply.ts', 55]] as Array<[string, number]> };
+    const forwarded = { ...answered(false), from: [['apps/hono/src/web/fastify.ts', 55]] as Array<[string, number]> };
     const found = requestsByEndpoint(new Map([['pinned', [through, forwarded, answered(false)]]]), new Map([[test.id, test]]), () => 'token', (path) => (path === 'apps/hono/src/pipeline.test.ts' ? lines : undefined));
     expect(found.get('hono:token')?.map((sent) => sent.sent)).toEqual([{ line: 15, code: 'const response = await exchangeCode();' }, undefined, undefined]);
   });

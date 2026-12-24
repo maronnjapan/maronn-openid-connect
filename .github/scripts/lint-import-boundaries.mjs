@@ -15,18 +15,17 @@
  *   - a db kind imports no feature and no other db kind
  *   - features/<a>/ imports features/<b>/ only when the registry entry of a
  *     lists b in requires (packages/cli/src/registry.ts)
- *   - a pipeline (pipeline.ts; in Next.js also route.ts) uses an identifier
- *     imported from features/<id>/ only in the owner blocks of that feature
+ *   - a pipeline (pipeline.ts) uses an identifier imported from
+ *     features/<id>/ only in the owner blocks of that feature
  *     (`// [step-id] (feature: <id>) ...`), and an owner block of a feature
  *     uses no identifier imported from elsewhere
- *   - in hono, a pipeline imports only its own steps, the modules beside it,
- *     the framework and feature directories. A Next.js route.ts or
- *     pipeline.ts keeps the imports of App Router code (the modules of
- *     _oidc-provider/, the pages beside it)
+ *   - a pipeline imports only its own steps, the modules beside it,
+ *     endpoints/handler.ts, the mappers of its feature and feature
+ *     directories
  *
- * That the endpoint.ts beside a Next.js route.ts or pipeline.ts lists the
- * steps of its marker lines is checked by lint-provider-layers.mjs, which
- * compares both with the Hono tree.
+ * That no file but the one of the framework imports the framework, and that
+ * the pipelines of the two trees are the same, is checked by
+ * lint-provider-layers.mjs.
  *
  * Test files are not extracted and are not checked.
  *
@@ -44,12 +43,10 @@ export const EXTRACTION_ROOTS = [
 
 const REGISTRY_PATH = 'packages/cli/src/registry.ts';
 const RESTRICTED_PACKAGES = ['@maronn-openid-connect/experimental', '@maronn-openid-connect/google-login'];
-/** The frameworks a pipeline may import (its app, its request types). */
-const FRAMEWORK_PACKAGES = ['hono', 'next', 'next/server', 'next/headers', 'next/navigation'];
-// The edge module every Hono pipeline shares, relative to the provider root.
-const HANDLER_MODULE = 'endpoints/handler.js';
+// The module every pipeline shares, relative to the provider root.
+const HANDLER_MODULE = 'endpoints/handler';
 // The module of a feature that takes the values of a request out for its steps.
-const MAPPER_MODULE = 'request.js';
+const MAPPER_MODULE = 'request';
 
 /**
  * The owner of a file, by its path relative to the extraction root:
@@ -158,14 +155,9 @@ function isTestFile(path) {
   return /\.test\.tsx?$/.test(path);
 }
 
-/**
- * Whether a file holds the blocks of an endpoint: a pipeline.ts, and in
- * Next.js also a Route Handler (the screens of Next.js keep their blocks in
- * a pipeline.ts that a page and a Route Handler share).
- */
-function isPipeline(path, layout) {
-  const name = posix.basename(path);
-  return name === 'pipeline.ts' || (layout === 'nextjs' && name === 'route.ts');
+/** Whether a file holds the blocks of an endpoint. */
+function isPipeline(path) {
+  return posix.basename(path) === 'pipeline.ts';
 }
 
 /**
@@ -184,6 +176,11 @@ function isFeatureListEntry(path, target, layout) {
 function targetOf(path, specifier) {
   if (!specifier.startsWith('.')) return undefined;
   return posix.normalize(posix.join(posix.dirname(path), specifier));
+}
+
+/** The module at a path, relative to the provider of its tree and without an extension. */
+function providerModuleOf(target) {
+  return target?.replace(/^_oidc-provider\//, '').replace(/\.[jt]s$/, '');
 }
 
 function isRestrictedPackage(specifier) {
@@ -308,7 +305,7 @@ export function lintSource({ path, source, layout, requires }) {
       if (isRestrictedPackage(specifier)) {
         report(line, 'base-imports-experimental', `the base must not import ${specifier}; move the code into a feature directory`);
       }
-      if (targetOwner?.kind === 'feature' && !isPipeline(path, layout) && !isFeatureListEntry(path, target, layout)) {
+      if (targetOwner?.kind === 'feature' && !isPipeline(path) && !isFeatureListEntry(path, target, layout)) {
         report(line, 'base-imports-feature', `the base must not import features/${targetOwner.id}/; use a hook of features/feature.ts`);
       }
       if (targetOwner?.kind === 'db' && path !== 'db/index.ts' && path !== '_oidc-provider/db/index.ts') {
@@ -329,7 +326,7 @@ export function lintSource({ path, source, layout, requires }) {
       owner.kind === 'feature' &&
       targetOwner?.kind === 'feature' &&
       targetOwner.id !== owner.id &&
-      !isPipeline(path, layout)
+      !isPipeline(path)
     ) {
       const required = requires.get(owner.id) ?? [];
       if (!required.includes(targetOwner.id)) {
@@ -342,7 +339,7 @@ export function lintSource({ path, source, layout, requires }) {
     }
   }
 
-  if (isPipeline(path, layout)) {
+  if (isPipeline(path)) {
     violations.push(...lintPipeline({ path, source, layout, owner, imports }));
   }
   return violations;
@@ -361,21 +358,18 @@ function lintPipeline({ path, source, layout, owner, imports }) {
     const feature = targetOwner?.kind === 'feature' && targetOwner.id !== (owner.kind === 'feature' ? owner.id : undefined)
       ? targetOwner.id
       : undefined;
-    // endpoints/handler.ts is the edge every pipeline shares: it reads the
-    // dependencies from the framework context and sends the response a
-    // pipeline describes.
-    const handler = target === HANDLER_MODULE;
+    // endpoints/handler.ts is what every pipeline shares: the values a handler
+    // takes, and the ProviderResponse of the description a pipeline returns.
+    const module = providerModuleOf(target);
+    const handler = module === HANDLER_MODULE;
     // The mappers of a feature are in features/<id>/request.ts, one module
     // for all its endpoints, so its pipelines import them from two levels up.
-    const ownMappers = owner.kind === 'feature' && target === `features/${owner.id}/${MAPPER_MODULE}`;
-    if (
-      layout === 'hono' &&
-      !(beside || ownSteps || handler || ownMappers || feature !== undefined || FRAMEWORK_PACKAGES.includes(specifier))
-    ) {
+    const ownMappers = owner.kind === 'feature' && module === `features/${owner.id}/${MAPPER_MODULE}`;
+    if (!(beside || ownSteps || handler || ownMappers || feature !== undefined)) {
       report(
         line,
         'pipeline-import-not-allowed',
-        `a pipeline imports only its steps, the modules beside it, endpoints/handler, the mappers of its feature, the framework and feature directories; import ${specifier} in a step`,
+        `a pipeline imports only its steps, the modules beside it, endpoints/handler, the mappers of its feature and feature directories; import ${specifier} in a step`,
       );
     }
     for (const name of names) origins.set(name, { feature, line });

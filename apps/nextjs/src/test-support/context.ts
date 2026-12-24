@@ -14,6 +14,7 @@ import { createClientKeyResolver, createClientResolver } from '../app/_oidc-prov
 import { createEmptyDatabase, type MemoryDatabase } from '../app/_oidc-provider/db/memory/database';
 import { createProviderStores } from '../app/_oidc-provider/db/memory/stores';
 import type { ProviderDependencies } from '../app/_oidc-provider/dependencies';
+import type { ProviderRequest } from '../app/_oidc-provider/http';
 import type { ProviderStores } from '../app/_oidc-provider/store';
 import { rs256Key, staticKeyProvider } from './keys';
 
@@ -32,6 +33,21 @@ export function formPost(path: string, fields: Record<string, string>, headers: 
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers },
     body: new URLSearchParams(fields).toString(),
   });
+}
+
+/** A request of the Fetch API as the provider takes it. */
+export function providerRequestOf(request: Request): ProviderRequest {
+  return {
+    method: request.method,
+    query: new URL(request.url).search,
+    headers: Object.fromEntries(request.headers),
+    readBody: () => request.text(),
+  };
+}
+
+/** A request to the test issuer, as the provider takes it. */
+export function providerRequestTo(path: string, init?: RequestInit): ProviderRequest {
+  return providerRequestOf(requestTo(path, init));
 }
 
 export interface ProviderTestDependencies {

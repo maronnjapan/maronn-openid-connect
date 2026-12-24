@@ -11,7 +11,7 @@ specs:
 focus: [discovery, register, authorize, clientAuth]
 tests:
   - 'apps/hono/src/oidc-provider/features/dynamic-client-registration/endpoints/register/steps/validate-metadata.test.ts › should refuse a registration with token_endpoint_auth_method none as invalid_client_metadata when only confidential clients are supported'
-  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryApp › should leave none out of token_endpoint_auth_methods_supported when only confidential clients are supported'
+  - 'apps/hono/src/oidc-provider/endpoints/discovery/pipeline.test.ts › discoveryRoute › should leave none out of token_endpoint_auth_methods_supported when only confidential clients are supported'
   - 'apps/hono/src/oidc-provider/client-auth.test.ts › a public client at an endpoint that authenticates clients › should be rejected with invalid_client when only confidential clients are supported'
   - 'apps/hono/src/oidc-provider/endpoints/authorize/steps/validate-request.test.ts › validateAuthorizationRequestParams › a public client when only confidential clients are supported › should reject the request of a client %s with unauthorized_client, to be returned to the client'
   - 'apps/hono/src/oidc-provider/endpoints/authorize/steps/validate-request.test.ts › validateAuthorizationRequestParams › a public client when only confidential clients are supported › should accept the request of a public client while the setting is off'

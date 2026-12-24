@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileHashOf } from './file-hashes.js';
+import { join, relative, sep } from 'node:path';
+import { fileHashOf, sortedByPath } from './file-hashes.js';
 import type { GeneratedFile } from './generated-file.js';
 
 /**
@@ -62,4 +62,36 @@ export function planUpdate(
     if (Object.hasOwn(recorded, file.path) && recorded[file.path] === onDisk) return { file, action: 'overwrite' };
     return { file, action: 'keep-changed' };
   });
+}
+
+/**
+ * The files the last generation wrote (recorded in the manifest) that this
+ * one no longer does and that are still in the output, sorted by path, with
+ * the hashes the manifest recorded for them: a file this version renamed or
+ * moved, or a file of a feature that is now disabled.
+ *
+ * The CLI never deletes a file, but an old file left beside the new ones can
+ * fail to compile, so it lists them for the user to delete. The manifest is a
+ * file anyone who edits the project can change, so a recorded path that leaves
+ * the output directory is not listed.
+ */
+export function leftoversOf(
+  outputDir: string,
+  files: readonly GeneratedFile[],
+  recorded: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const generated = new Set(files.map((file) => file.path));
+  return sortedByPath(
+    Object.fromEntries(
+      Object.entries(recorded).filter(
+        ([path]) => !generated.has(path) && isInside(outputDir, path) && existsSync(join(outputDir, path)),
+      ),
+    ),
+  );
+}
+
+/** Whether a path, taken from a directory, stays below that directory. */
+function isInside(directory: string, path: string): boolean {
+  const [first] = relative(directory, join(directory, path)).split(sep);
+  return first !== '' && first !== '..';
 }

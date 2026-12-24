@@ -33,7 +33,7 @@ export async function recordConsentDecision(
     transaction.clientId,
     grant.grantId,
   );
-  // [^1]
+  // [^consent.record-consent.1]
   await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
   await authSessionStore.delete(transactionId);
 }

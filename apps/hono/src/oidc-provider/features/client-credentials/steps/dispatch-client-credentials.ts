@@ -55,16 +55,16 @@ export async function issueClientCredentialsToken(
   const config = deps.config;
   const accessTokenStore = deps.accessTokenStore;
 
-  // [^1]
+  // [^client-credentials.dispatch-client-credentials.1]
   validateClientCredentialsGrantAllowed(tokenClient);
 
-  // [^2]
+  // [^client-credentials.dispatch-client-credentials.2]
   validateClientCredentialsConfidentialClient(tokenClient);
 
-  // [^3]
+  // [^client-credentials.dispatch-client-credentials.3]
   const scope = resolveClientCredentialsScope(params.scope, tokenClient);
 
-  // [^4]
+  // [^client-credentials.dispatch-client-credentials.4]
   const unsupportedScopes = findUnsupportedScopes(scope);
   if (unsupportedScopes.length > 0) {
     throw new TokenError(
@@ -73,37 +73,37 @@ export async function issueClientCredentialsToken(
     );
   }
 
-  // [^5]
+  // [^client-credentials.dispatch-client-credentials.5]
   const requestedAudience = resolveClientCredentialsAudience(
     params.audience,
     config.clientCredentialsAllowedAudiences,
   );
 
-  // [^6]
+  // [^client-credentials.dispatch-client-credentials.6]
   const validatedRequest = buildValidatedClientCredentialsRequest(
     tokenClient.clientId,
     scope,
     requestedAudience,
   );
 
-  // [^7]
+  // [^client-credentials.dispatch-client-credentials.7]
   const audience = buildAccessTokenAudience({
     requested: validatedRequest.audience,
     issuer: config.issuer,
   });
 
-  // [^8]
+  // [^client-credentials.dispatch-client-credentials.8]
   const accessTokenIssuer: AccessTokenIssuer =
     config.accessTokenFormat === 'opaque'
       ? createOpaqueAccessTokenIssuer()
       : createJwtAccessTokenIssuer();
-  // [^9]
+  // [^client-credentials.dispatch-client-credentials.9]
   const signingKey: SigningKey = deps.signingKeys[0];
 
-  // [^10]
+  // [^client-credentials.dispatch-client-credentials.10]
   const issuedAt = Math.floor(Date.now() / 1000);
 
-  // [^11]
+  // [^client-credentials.dispatch-client-credentials.11]
   const accessTokenPayload = {
     ...buildAccessTokenPayload({
       issuer: config.issuer,
@@ -122,7 +122,7 @@ export async function issueClientCredentialsToken(
     keyId: signingKey.keyId,
   });
 
-  // [^12]
+  // [^client-credentials.dispatch-client-credentials.12]
   await accessTokenStore.set(accessToken, {
     sub: validatedRequest.subject,
     clientId: validatedRequest.clientId,
@@ -136,7 +136,7 @@ export async function issueClientCredentialsToken(
     ...accessTokenRecordOf(binding),
   });
 
-  // [^13]
+  // [^client-credentials.dispatch-client-credentials.13]
   return respondToken({
     status: 200,
     body: {

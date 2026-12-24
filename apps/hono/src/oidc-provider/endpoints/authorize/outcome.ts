@@ -43,7 +43,7 @@ export async function buildErrorResponse(
   errorDescription: string | undefined,
   issuer: string,
 ): Promise<AuthorizationResponse> {
-  // [^1]
+  // [^authorize.outcome.1]
   const description = errorDescription
     ? sanitizeErrorDescription(errorDescription)
     : undefined;

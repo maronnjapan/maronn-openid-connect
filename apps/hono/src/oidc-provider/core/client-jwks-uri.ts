@@ -41,7 +41,7 @@ export function validateClientJwksUri(uri: string, policy: ClientJwksUriPolicy =
   if (uri.length > JWKS_URI_MAX_LENGTH) {
     throw new ClientJwksUriError(`jwks_uri must be at most ${JWKS_URI_MAX_LENGTH} characters`);
   }
-  // [^1]
+  // [^core.client-jwks-uri.1]
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u0020\u007f]/.test(uri)) {
     throw new ClientJwksUriError('jwks_uri must not contain whitespace or control characters');
@@ -63,7 +63,7 @@ export function validateClientJwksUri(uri: string, policy: ClientJwksUriPolicy =
     throw new ClientJwksUriError('jwks_uri must use https');
   }
 
-  // [^2]
+  // [^core.client-jwks-uri.2]
   if (uri.includes('#')) {
     throw new ClientJwksUriError('jwks_uri must not contain a fragment');
   }
@@ -87,7 +87,7 @@ function authorityOf(uri: string): string {
 
 function isBlockedHost(hostname: string): boolean {
   const host = hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
-  // [^3]
+  // [^core.client-jwks-uri.3]
   if (host === 'localhost' || host.endsWith('.localhost')) {
     return true;
   }
@@ -128,7 +128,7 @@ function parseIpv6Groups(address: string): number[] | undefined {
     const octets = parseIpv4Octets(last);
     if (octets === undefined) return undefined;
     tail.push((octets[0]! << 8) | octets[1]!, (octets[2]! << 8) | octets[3]!);
-    // [^4]
+    // [^core.client-jwks-uri.4]
     text = text.slice(0, lastColon + 1);
     if (!text.endsWith('::')) text = text.slice(0, -1);
   }
@@ -232,7 +232,7 @@ function hasRsaModulusOfAtLeast(n: string, bits: number): boolean {
   try {
     return rsaModulusBitLength(n) >= bits;
   } catch {
-    // [^5]
+    // [^core.client-jwks-uri.5]
     return false;
   }
 }
@@ -354,7 +354,7 @@ export async function fetchClientJwkSet(
 
   let response: Response;
   try {
-    // [^6]
+    // [^core.client-jwks-uri.6]
     response = await fetchJwks(uri, {
       method: 'GET',
       headers: { Accept: 'application/jwk-set+json, application/json' },
@@ -427,7 +427,7 @@ async function readBodyWithin(response: Response, maxBytes: number): Promise<str
     }
   } catch (e) {
     if (e instanceof ClientJwksUriError) throw e;
-    // [^7]
+    // [^core.client-jwks-uri.7]
     throw new ClientJwksUriError(`the jwks_uri document could not be read (${errorNameOf(e)})`);
   }
 

@@ -99,7 +99,7 @@ export async function approveDeviceAuthorization(input: {
   input.record.authTime = input.authTime;
   input.record.approvedScope = [...input.record.scope];
   input.record.grantId = generateRandomString(VERIFICATION_SECRET_BYTE_LENGTH);
-  // [^1]
+  // [^experimental.device-authorization-grant.verification.1]
   input.record.bindingHash = null;
   input.record.csrfToken = null;
   await input.store.update(input.record);

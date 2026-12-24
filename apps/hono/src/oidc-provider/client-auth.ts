@@ -27,7 +27,7 @@ export async function verifyPresentedClientCredential(
   presented: PresentedClientCredentials,
   endpointPath: string,
 ): Promise<void> {
-  // [^1]
+  // [^client-auth.1]
   rejectPublicClient(deps.config, presented);
   const allowed = deps.config.allowedClientAuthMethods;
   if (allowed && !allowed.includes(presented.method)) {
@@ -37,9 +37,9 @@ export async function verifyPresentedClientCredential(
     await verifyPrivateKeyJwtAssertion(deps, client, presented.clientAssertion ?? '', endpointPath);
     return;
   }
-  // [^2]
+  // [^client-auth.2]
   if (isMutualTlsClientAuthMethod(presented.method)) return;
-  // [^3]
+  // [^client-auth.3]
   await verifyClientSecret(client, presented.clientSecret);
 }
 
@@ -54,14 +54,14 @@ export async function verifyPrivateKeyJwtAssertion(
   const config: ProviderConfig = deps.config;
   const jtiStore: ClientAssertionJtiStorage = deps.clientAssertionJtiStore;
 
-  // [^4]
+  // [^client-auth.4]
   const decoded = decodeClientAssertion(clientAssertion);
   validateClientAssertionAlg(decoded.alg, {
     supportedAlgs: config.tokenEndpointAuthSigningAlgValuesSupported,
     ...(client.tokenEndpointAuthSigningAlg === undefined ? {} : { registeredAlg: client.tokenEndpointAuthSigningAlg }),
   });
 
-  // [^5]
+  // [^client-auth.5]
   requireStringAudienceWhenIssuerOnly(config, decoded.claims);
   const { jti, replayWindowEndsAt } = validateClientAssertionClaims(decoded.claims, {
     clientId: client.clientId,
@@ -69,11 +69,11 @@ export async function verifyPrivateKeyJwtAssertion(
     now: Math.floor(Date.now() / 1000),
   });
 
-  // [^6]
+  // [^client-auth.6]
   const jwks = await loadClientAssertionKeys(getClientKeyResolver(deps), client.clientId, decoded.kid);
   await verifyClientAssertionSignature(decoded, jwks);
 
-  // [^7]
+  // [^client-auth.7]
   await consumeClientAssertionJti(jtiStore, { clientId: client.clientId, jti, replayWindowEndsAt });
 }
 

@@ -53,10 +53,10 @@ function openSqlite(path: string): KvDatabase {
     mkdirSync(dirname(resolve(path)), { recursive: true });
   }
   const sqlite = new DatabaseSync(path === ':memory:' ? path : resolve(path));
-  // [^1]
+  // [^nextjs.db.kv.instance.1]
   sqlite.exec('PRAGMA busy_timeout = 5000');
   sqlite.exec('PRAGMA journal_mode = WAL');
-  // [^2]
+  // [^nextjs.db.kv.instance.2]
   sqlite.exec('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER)');
   const expiresAt = (ttlSeconds?: number) => (ttlSeconds === undefined ? null : Date.now() + ttlSeconds * 1000);
   const select = sqlite.prepare('SELECT value FROM kv WHERE key = ? AND (expires_at IS NULL OR expires_at > ?)');
@@ -64,7 +64,7 @@ function openSqlite(path: string): KvDatabase {
     'INSERT INTO kv (key, value, expires_at) VALUES (?, ?, ?) ' +
       'ON CONFLICT (key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at',
   );
-  // [^3]
+  // [^nextjs.db.kv.instance.3]
   const insertIfAbsent = sqlite.prepare(
     'INSERT INTO kv (key, value, expires_at) VALUES (?, ?, ?) ' +
       'ON CONFLICT (key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at ' +

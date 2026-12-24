@@ -23,16 +23,16 @@ export const meta = step({
 export async function resolveUserInfoToken(deps: Pick<ProviderDependencies, 'accessTokenResolver' | 'config'>, accessToken: string): Promise<AccessTokenInfo> {
   const accessTokenResolver = deps.accessTokenResolver;
 
-  // [^1]
+  // [^userinfo.resolve-access-token.1]
   const tokenInfo = await resolveUserInfoAccessToken(accessToken, accessTokenResolver);
 
-  // [^2]
+  // [^userinfo.resolve-access-token.2]
   validateUserInfoTokenExpiration(tokenInfo);
 
-  // [^3]
+  // [^userinfo.resolve-access-token.3]
   validateUserInfoScope(tokenInfo);
 
-  // [^4]
+  // [^userinfo.resolve-access-token.4]
   validateUserInfoAudience(tokenInfo, `${deps.config.issuer}/userinfo`);
 
   return tokenInfo;

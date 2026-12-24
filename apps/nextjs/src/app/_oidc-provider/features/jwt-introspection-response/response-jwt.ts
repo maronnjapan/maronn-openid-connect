@@ -12,7 +12,7 @@ export async function createIntrospectionResponseJwt(options: {
 }): Promise<string> {
   const issuedAtSeconds = Math.floor((options.now ?? new Date()).getTime() / 1000);
 
-  // [^1]
+  // [^jwt-introspection-response.response-jwt.1]
   const claims: Record<string, unknown> = {
     iss: options.issuer,
     aud: options.audience,

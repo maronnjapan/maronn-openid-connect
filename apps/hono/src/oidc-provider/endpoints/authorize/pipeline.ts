@@ -29,10 +29,10 @@ export async function processAuthorizationRequest(
   request: ProviderRequest,
   edge: ProviderEdge,
 ): Promise<AuthorizationOutcome> {
-  // [^1]
+  // [^authorize.pipeline.1]
   let responseMode: AuthorizationResponseMode | undefined;
   try {
-    // [^2]
+    // [^authorize.pipeline.2]
     const issuer: string = deps.config.issuer;
 
     // [parse-request] 認可リクエストを解析する — OIDC Core 1.0 §3.1.2.1 / §13.2
@@ -80,7 +80,7 @@ export async function processAuthorizationRequest(
     const { transactionId, transaction, transactionTtlSeconds } = await createAuthorizationTransaction(deps, validatedRequest, responseMode, codeConfirmation);
 
     // [validate-prompt-combination] ほかの値と併用された prompt=none を拒否する — OIDC Core 1.0 §3.1.2.1
-    // [^3]
+    // [^authorize.pipeline.3]
     const promptValues = transaction.prompt?.trim().split(/\s+/).filter(Boolean) ?? [];
     const promptCombinationError = await rejectCombinedPromptNone(deps, promptValues, transactionId, transaction, issuer, responseMode);
     if (promptCombinationError) return promptCombinationError;

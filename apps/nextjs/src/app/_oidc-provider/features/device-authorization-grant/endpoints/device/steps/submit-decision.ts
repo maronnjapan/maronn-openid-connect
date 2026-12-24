@@ -54,7 +54,7 @@ export async function submitDeviceDecision(
     );
 
     if (decision === 'approve') {
-      // [^1]
+      // [^device-authorization-grant.device.submit-decision.1]
       const approved = await approveDeviceAuthorization({
         record,
         store: deviceStore,
@@ -63,20 +63,20 @@ export async function submitDeviceDecision(
         authTime: session.authTime,
       });
 
-      // [^2]
+      // [^device-authorization-grant.device.submit-decision.2]
       approved.approvedScope = await resolveGrantableScopes(
         approved.approvedScope ?? approved.scope,
         session.subject,
       );
       await deviceStore.update(approved);
 
-      // [^3]
+      // [^device-authorization-grant.device.submit-decision.3]
       await consentResolver?.recordConsent?.(
         session.subject,
         approved.clientId,
         approved.approvedScope ?? approved.scope,
       );
-      // [^4]
+      // [^device-authorization-grant.device.submit-decision.4]
       if (approved.grantId) {
         await consentResolver?.recordGrant?.(session.subject, approved.clientId, approved.grantId);
       }

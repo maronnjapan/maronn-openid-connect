@@ -31,7 +31,7 @@ export interface GenerateIdTokenOptions {
 
 
 function validateIssuer(iss: string): void {
-  // [^1]
+  // [^core.id-token.1]
   let url: URL;
   try {
     url = new URL(iss);
@@ -39,17 +39,17 @@ function validateIssuer(iss: string): void {
     throw new Error('Issuer must be a valid URL');
   }
 
-  // [^2]
+  // [^core.id-token.2]
   if (url.protocol !== 'https:' && !isLoopbackHostname(url.hostname)) {
     throw new Error('Issuer must use https scheme (except for loopback hosts)');
   }
 
-  // [^3]
+  // [^core.id-token.3]
   if (url.search) {
     throw new Error('Issuer must not contain query parameters');
   }
 
-  // [^4]
+  // [^core.id-token.4]
   if (url.hash) {
     throw new Error('Issuer must not contain fragment');
   }
@@ -61,14 +61,14 @@ export function validatePayload(
   payload: IdTokenPayload,
   options?: { clockSkewToleranceSec?: number },
 ): void {
-  // [^5]
+  // [^core.id-token.5]
   validateIdTokenIssuer(payload.iss);
 
   if (!payload.sub) {
     throw new Error('Missing required claim: sub');
   }
 
-  // [^6]
+  // [^core.id-token.6]
   if (payload.sub.length > 255) {
     throw new Error('Subject identifier must not exceed 255 ASCII characters');
   }
@@ -77,12 +77,12 @@ export function validatePayload(
     throw new Error('Missing required claim: aud');
   }
 
-  // [^7]
+  // [^core.id-token.7]
   if (Array.isArray(payload.aud) && payload.aud.length === 0) {
     throw new Error('Audience must not be an empty array');
   }
 
-  // [^8]
+  // [^core.id-token.8]
   if (Array.isArray(payload.aud)) {
     for (const a of payload.aud) {
       if (typeof a !== 'string' || a.length === 0) {
@@ -98,7 +98,7 @@ export function validatePayload(
     throw new Error('Missing required claim: iat');
   }
 
-  // [^9]
+  // [^core.id-token.9]
   if (typeof payload.iat !== 'number') {
     throw new Error('iat must be a number (NumericDate)');
   }
@@ -118,7 +118,7 @@ export function validateIdTokenExpiration(expiration: unknown, now: number, leew
     throw new Error('Missing required claim: exp');
   }
 
-  // [^10]
+  // [^core.id-token.10]
   if (typeof expiration !== 'number') {
     throw new Error('exp must be a number (NumericDate)');
   }
@@ -132,13 +132,13 @@ export function validateIdTokenAuthorizedParty(
   audience: string | readonly string[],
   authorizedParty: string | undefined,
 ): void {
-  // [^11]
+  // [^core.id-token.11]
   if (Array.isArray(audience) && audience.length > 1) {
     if (!authorizedParty) {
       throw new Error('azp is required when aud contains multiple values');
     }
 
-    // [^12]
+    // [^core.id-token.12]
     if (!audience.includes(authorizedParty)) {
       throw new Error('azp must be one of the audience values');
     }
@@ -148,10 +148,10 @@ export function validateIdTokenAuthorizedParty(
 export async function generateIdToken(options: GenerateIdTokenOptions): Promise<string> {
   const { payload, privateKey, keyId } = options;
 
-  // [^13]
+  // [^core.id-token.13]
   validatePayload(payload);
 
-  // [^14]
+  // [^core.id-token.14]
   const header = buildJoseHeader(getJwaAlgorithm(privateKey), 'JWT', keyId);
 
   return signJwt(header, payload, privateKey);
@@ -243,7 +243,7 @@ export function validateIdTokenHintHeader(
   if (!headerAlg || headerAlg === 'none') {
     throw new IdTokenHintError('id_token_hint alg is missing or "none"');
   }
-  // [^15]
+  // [^core.id-token.15]
   assertNoExternalKeyHeaders(header);
   const headerKid = typeof header['kid'] === 'string' ? (header['kid'] as string) : undefined;
   return { algorithm: headerAlg, keyId: headerKid };
@@ -272,7 +272,7 @@ export async function verifyIdTokenHintSignature(
 ): Promise<void> {
   for (const jwk of candidates) {
     if (jwk.alg !== algorithm) {
-      // [^16]
+      // [^core.id-token.16]
       continue;
     }
     let publicKey: CryptoKey;

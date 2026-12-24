@@ -20,7 +20,7 @@ export async function sendLogoutRequest(
   const fetchLogout = deps.outboundFetch ?? globalThis.fetch;
   let response: Response;
   try {
-    // [^1]
+    // [^backchannel-logout.delivery.1]
     response = await fetchLogout(uri, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

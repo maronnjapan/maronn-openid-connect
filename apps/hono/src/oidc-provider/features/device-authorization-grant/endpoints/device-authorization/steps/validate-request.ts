@@ -31,15 +31,15 @@ export function validateDeviceAuthorizationRequest(
 ): string[] {
   const config = deps.config;
 
-  // [^1]
+  // [^device-authorization-grant.device-authorization.validate-request.1]
   validateDeviceGrantAllowed(client);
 
-  // [^2]
+  // [^device-authorization-grant.device-authorization.validate-request.2]
   const requestedScope = validateDeviceAuthorizationScope(params['scope'], {
     requireOpenIdScope: config.requireOpenIdScope,
   });
 
-  // [^3]
+  // [^device-authorization-grant.device-authorization.validate-request.3]
   const unregisteredScopes = findUnregisteredClientScopes(requestedScope, client.scope);
   if (unregisteredScopes.length > 0) {
     throw new DeviceAuthorizationError(
@@ -48,13 +48,13 @@ export function validateDeviceAuthorizationRequest(
     );
   }
 
-  // [^4]
+  // [^device-authorization-grant.device-authorization.validate-request.4]
   const scope = applyOfflineAccessPolicy(requestedScope, {
     client,
     refreshTokenFeatureEnabled: tokenGrantsOf(features).includes('refresh_token'),
   });
 
-  // [^5]
+  // [^device-authorization-grant.device-authorization.validate-request.5]
   const unsupportedScopes = findUnsupportedScopes(scope);
   if (unsupportedScopes.length > 0) {
     throw new DeviceAuthorizationError(

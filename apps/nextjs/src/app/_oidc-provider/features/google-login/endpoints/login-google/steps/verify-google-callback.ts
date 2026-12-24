@@ -30,7 +30,7 @@ export async function verifyGoogleLoginCallback(
   const verifier = deps.googleIdTokenVerifier;
   const accountResolver = deps.googleAccountResolver;
   try {
-    // [^1]
+    // [^google-login.login-google.verify-google-callback.1]
     const login = await handleGoogleLoginRedirect({
       params: input.params,
       cookieHeader: input.cookie,

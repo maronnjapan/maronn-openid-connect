@@ -40,7 +40,7 @@ export async function issueAuthorizationCodeResponse(
 ): Promise<AuthorizationOutcome> {
   const { transactionId, transaction, session, issuer, responseMode } = input;
 
-  // [^1]
+  // [^authorize.issue-authorization-code.1]
   const responseType = responseTypeHandlerOf(transaction.responseType);
   if (responseType) {
     const outcome = await responseType.respond(deps, {
@@ -62,7 +62,7 @@ export async function issueAuthorizationCodeResponse(
 
   const grantedScope = transaction.scope.split(' ').filter(Boolean);
 
-  // [^2]
+  // [^authorize.issue-authorization-code.2]
   const responseParams = await completeAuthTransaction(
     transactionId,
     transaction,
@@ -75,17 +75,17 @@ export async function issueAuthorizationCodeResponse(
     sessionId: session.sessionId,
     ttlSeconds: config.authorizationCodeTtl,
   });
-  // [^3]
+  // [^authorize.issue-authorization-code.3]
   await authCodeStore.set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf(transaction) });
   await consentResolver?.recordGrant?.(
     session.subject,
     transaction.clientId,
     authCodeData.grantId,
   );
-  // [^4]
+  // [^authorize.issue-authorization-code.4]
   await recordLoggedInClient(deps, session.sessionId, transaction.clientId);
 
-  // [^5]
+  // [^authorize.issue-authorization-code.5]
   const extras = await sessionResponseExtrasOf(session.sessionId, {
     clientId: transaction.clientId,
     redirectUri: transaction.redirectUri,

@@ -157,17 +157,17 @@ function matchRedirectUri(
   registeredUris: string[],
   clientType?: 'confidential' | 'public'
 ): boolean {
-  // [^1]
+  // [^core.authorization-request.1]
   if (registeredUris.includes(requestUri)) {
     return true;
   }
 
-  // [^2]
+  // [^core.authorization-request.2]
   if (clientType !== 'public') {
     return false;
   }
 
-  // [^3]
+  // [^core.authorization-request.3]
   try {
     const requestUrl = new URL(requestUri);
     if (isLoopbackHostname(requestUrl.hostname)) {
@@ -209,7 +209,7 @@ export function validateRegisteredRedirectUris(registeredUris: string[]): void {
       );
     }
 
-    // [^4]
+    // [^core.authorization-request.4]
     const colonIndex = uri.indexOf(':');
     if (colonIndex === -1) {
       throw new AuthorizationError(
@@ -226,7 +226,7 @@ export function validateRegisteredRedirectUris(registeredUris: string[]): void {
       );
     }
 
-    // [^5]
+    // [^core.authorization-request.5]
     if (scheme === 'http:') {
       let parsed: URL;
       try {
@@ -253,7 +253,7 @@ export function resolveRedirectUri(
   clientType?: 'confidential' | 'public'
 ): string {
   if (requestRedirectUri !== undefined) {
-    // [^6]
+    // [^core.authorization-request.6]
     if (requestRedirectUri.includes('#')) {
       throw new AuthorizationError(
         AuthorizationErrorCode.InvalidRequest,
@@ -261,7 +261,7 @@ export function resolveRedirectUri(
       );
     }
 
-    // [^7]
+    // [^core.authorization-request.7]
     if (!matchRedirectUri(requestRedirectUri, registeredUris, clientType)) {
       throw new AuthorizationError(
         AuthorizationErrorCode.InvalidRequest,
@@ -272,12 +272,12 @@ export function resolveRedirectUri(
     return requestRedirectUri;
   }
 
-  // [^8]
+  // [^core.authorization-request.8]
   if (registeredUris.length === 1) {
     return registeredUris[0] as string;
   }
 
-  // [^9]
+  // [^core.authorization-request.9]
   throw new AuthorizationError(
     AuthorizationErrorCode.InvalidRequest,
     'redirect_uri is required when multiple redirect URIs are registered'
@@ -537,7 +537,7 @@ export async function resolveClientForAuthorization(
     );
   }
 
-  // [^10]
+  // [^core.authorization-request.10]
   if (client.clientId !== clientId) {
     throw new AuthorizationError(
       AuthorizationErrorCode.ServerError,
@@ -582,7 +582,7 @@ export async function resolveRequestObjectParams(
     });
   } catch (e) {
     if (e instanceof RequestObjectError) {
-      // [^11]
+      // [^core.authorization-request.11]
       throw new AuthorizationError(
         AuthorizationErrorCode.InvalidRequestObject,
         e.message,
@@ -648,7 +648,7 @@ export function validateRequestObjectConsistency(
     typeof requestObjectClaims['response_type'] === 'string'
       ? (requestObjectClaims['response_type'] as string)
       : undefined;
-  // [^12]
+  // [^core.authorization-request.12]
   if (
     roResponseType !== undefined &&
     (params.response_type === undefined ||
@@ -710,7 +710,7 @@ export function validateAuthorizationScope(
     : requireExplicitAuthorizationScope(queryParams.scope, redirectUri, state);
 
   const scopeValue = effectiveParams.scope ?? queryScopeValue;
-  // [^13]
+  // [^core.authorization-request.13]
   const scope = parseScope(scopeValue);
   if (requireOpenIdScope) {
     validateOpenIdScope(scope, redirectUri, state);
@@ -744,7 +744,7 @@ export async function applyOfflineAccessPolicy(
     return scope;
   }
 
-  // [^14]
+  // [^core.authorization-request.14]
   if (!responseTypeIncludes(effectiveParams.response_type, 'code')) {
     return filterOfflineAccessScope(scope, false);
   }
@@ -823,7 +823,7 @@ export function mergeRequestObjectParams(
   params: AuthorizationRequestParams,
   roClaims: Record<string, unknown>,
 ): AuthorizationRequestParams {
-  // [^15]
+  // [^core.authorization-request.15]
   const overrideKeys = [
     'redirect_uri',
     'scope',
@@ -853,7 +853,7 @@ export function mergeRequestObjectParams(
     }
   }
 
-  // [^16]
+  // [^core.authorization-request.16]
   const claimsValue = roClaims['claims'];
   if (typeof claimsValue === 'string') {
     overrides['claims'] = claimsValue;
@@ -865,7 +865,7 @@ export function mergeRequestObjectParams(
     overrides['claims'] = JSON.stringify(claimsValue);
   }
 
-  // [^17]
+  // [^core.authorization-request.17]
   return { ...params, ...overrides };
 }
 
@@ -878,7 +878,7 @@ export function parseClaimsRequestParameter(
   const raw = effectiveParams.claims;
   if (raw === undefined) return undefined;
 
-  // [^18]
+  // [^core.authorization-request.18]
   if (raw.length > maxLength) {
     throw new AuthorizationError(
       AuthorizationErrorCode.InvalidRequest,
@@ -970,7 +970,7 @@ export function validateClientResponseType(
   redirectUri: string,
   state?: string,
 ): void {
-  // [^19]
+  // [^core.authorization-request.19]
   const allowedResponseTypes = (responseTypes ?? ['code']).map(normalizeResponseType);
   if (!allowedResponseTypes.includes(normalizeResponseType(responseType))) {
     throw new AuthorizationError(

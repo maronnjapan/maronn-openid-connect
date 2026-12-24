@@ -27,7 +27,7 @@ export async function storeRegisteredClient(deps: Pick<ProviderDependencies, 'dy
   }
   const clientSecretHash = client.clientSecret === undefined ? undefined : await hashClientSecret(client.clientSecret);
   await store.save(toClientRegistration(client, { clientSecretHash, jwksPurposes: config.jwksPurposes }));
-  // [^1]
+  // [^dynamic-client-registration.register.store-client.1]
   if ((await store.count()) > config.maxRegisteredClients) {
     await store.delete(client.clientId);
     throw inventoryCapError();

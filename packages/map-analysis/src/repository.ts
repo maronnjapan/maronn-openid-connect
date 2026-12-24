@@ -1,7 +1,7 @@
 /**
  * The working tree of the repository read for the map: the CLI's catalog and
- * flows, the roots, the comments files, and the revision of every frame
- * (analyze.ts), read with the notes of the comments files in place of their
+ * flows, the roots, the comments file, and the revision of every frame
+ * (analyze.ts), read with the notes of the comments file in place of their
  * markers (comments.ts).
  */
 import { join } from 'node:path';
@@ -15,7 +15,7 @@ export interface Repository {
   repository: string;
   cli: Cli;
   roots: AnalysisRoot[];
-  /** The comments files of the working tree. */
+  /** The comments file of the working tree. */
   comments: Comments;
   endpoints: EndpointSource[];
   /** The step each function of a step of Hono is, by function id. */
@@ -61,7 +61,7 @@ export async function readRepository(repository: string, cliDist = join(reposito
   const roots = readRoots(repository, cli.definition);
   const endpoints = endpointSources(cli);
   const steps = stepMarks(cli);
-  const comments = workingTreeComments(repository, roots, cli.comments);
+  const comments = workingTreeComments(repository, roots, cli.comments, cli.definition);
   const head = readRevision({
     repository,
     roots,

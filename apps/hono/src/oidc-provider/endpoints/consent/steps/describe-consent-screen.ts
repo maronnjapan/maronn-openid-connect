@@ -22,7 +22,7 @@ export async function describeConsentScreen(
   transactionId: string,
   transaction: AuthTransaction,
 ): Promise<ConsentScreen> {
-  // [^1]
+  // [^consent.describe-consent-screen.1]
   const authSessionStore = deps.authSessionStore;
   const consentSession = await authSessionStore.get(transactionId);
   const requestedScopes = transaction.scope.split(' ').filter(Boolean);

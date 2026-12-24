@@ -53,13 +53,13 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
   const write = (key: string, record: unknown, ttlSeconds?: number) =>
     writeRecord(db, key, record, ttlSeconds);
 
-  // [^1]
+  // [^db.kv.stores.1]
   const readTransaction = async (transactionId: string): Promise<TransactionRecord | undefined> => {
     const record = await read<TransactionRecord>(keys.transaction(transactionId));
     return record && record.expired_at > nowSeconds() ? record : undefined;
   };
 
-  // [^2]
+  // [^db.kv.stores.2]
   const advanceTransaction = async (
     transactionId: string,
     from: Array<TransactionRecord['status']>,
@@ -71,7 +71,7 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
     }
   };
 
-  // [^3]
+  // [^db.kv.stores.3]
   const updateGrant = async (
     grantId: string,
     expiresAt: number,
@@ -87,13 +87,13 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
     return grant;
   };
 
-  // [^4]
+  // [^db.kv.stores.4]
   const revokeGrant = async (revokedKey: string, grantId: string): Promise<void> => {
     const grant = await read<GrantRecord>(keys.grant(grantId));
     if (grant) await db.set(revokedKey, MARKER, ttlUntil(grant.expired_at));
   };
 
-  // [^5]
+  // [^db.kv.stores.5]
   const transactionStore: TransactionStorage = {
     async get(key) {
       const transactionId = withoutPrefix(key, TRANSACTION_KEY_PREFIX);
@@ -391,13 +391,13 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
     },
   };
 
-  // [^6]
+  // [^db.kv.stores.6]
   const authTypeOf = async (userId: string): Promise<string> => {
     const user = await read<UserRecord>(keys.user(userId));
     return user?.federated_identities?.[0]?.provider ?? 'password';
   };
 
-  // [^7]
+  // [^db.kv.stores.7]
   const authSessionStore: AuthSessionStorage = {
     async set(transactionId, info) {
       const transaction = await readTransaction(transactionId);
@@ -482,13 +482,13 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
     },
   };
 
-  // [^8]
+  // [^db.kv.stores.8]
   const findFederatedUser = async (provider: string, providerSub: string): Promise<string | undefined> => {
     const identity = await read<FederatedIdentityRecord>(keys.federatedIdentity(provider, providerSub));
     return identity?.user_id;
   };
 
-  // [^9]
+  // [^db.kv.stores.9]
   const createFederatedUser = async (provider: string, providerSub: string): Promise<string> => {
     const userId = crypto.randomUUID();
     const now = nowSeconds();
@@ -500,7 +500,7 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
     return linked ? userId : ((await findFederatedUser(provider, providerSub)) ?? userId);
   };
 
-  // [^10]
+  // [^db.kv.stores.10]
   const saveFederatedClaims = async (
     claims: UserClaims,
     provider: string,
@@ -527,7 +527,7 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
     await write(keys.user(sub), record);
   };
 
-  // [^11]
+  // [^db.kv.stores.11]
   const userStore: UserStorage = {
     async authenticate(username, password) {
       const user = await read<UserRecord>(keys.user(username));
@@ -551,7 +551,7 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
     },
   };
 
-  // [^12]
+  // [^db.kv.stores.12]
   const upstreamLoginStore: UpstreamLoginStorage = {
     async find(nonce) {
       const index = await read<UpstreamNonceRecord>(keys.upstreamNonce(nonce));
@@ -584,7 +584,7 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
     },
   };
 
-  // [^13]
+  // [^db.kv.stores.13]
   const clientAssertionJtiStore: ClientAssertionJtiStorage = {
     async consume(key, expiresAt) {
       return db.setIfAbsent(keys.clientAssertionJti(await hashKey(key)), MARKER, ttlUntil(expiresAt));

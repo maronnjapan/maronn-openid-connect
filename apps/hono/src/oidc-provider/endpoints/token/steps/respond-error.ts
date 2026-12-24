@@ -17,18 +17,18 @@ export const meta = step({
 });
 
 export function respondTokenError(error: unknown): EndpointResponse {
-  // [^1]
+  // [^token.respond-error.1]
   if (error instanceof TokenEndpointError) {
     return respondToken(error.response);
   }
   if (error instanceof TokenError) {
-    // [^2]
+    // [^token.respond-error.2]
     return respondToken({
       status: error.statusCode,
       body: { error: error.error, error_description: error.errorDescription },
       headers: error.wwwAuthenticate ? { 'WWW-Authenticate': error.wwwAuthenticate } : undefined,
     });
   }
-  // [^3]
+  // [^token.respond-error.3]
   return respondToken({ status: 500, body: { error: 'server_error' } });
 }

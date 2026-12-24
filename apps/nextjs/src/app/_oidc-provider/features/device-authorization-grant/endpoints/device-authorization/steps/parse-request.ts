@@ -36,7 +36,7 @@ export function parseDeviceAuthorizationRequest(input: DeviceAuthorizationReques
   }
 
   if (input.body === null) throw new Error('The body of the device authorization request could not be read');
-  // [^1]
+  // [^device-authorization-grant.device-authorization.parse-request.1]
   const rawBody = input.body;
   const params: Record<string, string> = {};
   const seen = new Set<string>();

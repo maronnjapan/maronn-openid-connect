@@ -20,10 +20,10 @@ export function collectAdvertisedSigningKeys(
   idTokenSigningKeys: CryptoKey[];
   userinfoSigningAlgValues: string[];
 } {
-  // [^1]
+  // [^discovery.collect-signing-algorithms.1]
   const idTokenSigningKeys: CryptoKey[] = deps.idTokenSigningKeys.map((k) => k.privateKey);
 
-  // [^2]
+  // [^discovery.collect-signing-algorithms.2]
   const userinfoSigningAlgValues = [
     ...new Set(deps.userinfoSigningKeys.map((k) => getJwaAlgorithm(k.privateKey))),
   ];

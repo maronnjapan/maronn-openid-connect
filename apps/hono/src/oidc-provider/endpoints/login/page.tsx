@@ -63,13 +63,13 @@ async function signIn({ request, deps, views }: ScreenInput): Promise<ProviderRe
     });
   }
   if (outcome.kind === 'invalid_credentials') {
-    // [^1]
+    // [^login.page.1]
     return renderLoginPage(views, {
       ...loginPageParams(views, outcome.screen),
       error: 'Invalid credentials',
       remainingAttempts: outcome.remainingAttempts,
     });
   }
-  // [^2]
+  // [^login.page.2]
   return redirectWithCookies(consentScreenUrl(deps.config, outcome.transactionId), outcome.cookies);
 }

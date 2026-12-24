@@ -74,7 +74,7 @@ export interface IdJagRedemptionContext {
 const FORBIDDEN_KEY_HEADERS = ['jku', 'x5u', 'jwk', 'x5c'] as const;
 
 export function authorizeIdJagRedemptionClient(client: TokenClientInfo): void {
-  // [^1]
+  // [^experimental.id-jag.redeem-id-jag.1]
   const grantTypes = client.grantTypes ?? ['authorization_code'];
   if (!grantTypes.includes(JWT_BEARER_GRANT_TYPE)) {
     throw new IdJagError(
@@ -98,7 +98,7 @@ export function parseIdJagRedemptionParams(
     throw new IdJagError('invalid_request', 'assertion is required');
   }
 
-  // [^2]
+  // [^experimental.id-jag.redeem-id-jag.2]
   if (optional(params['authorization_details']) !== undefined) {
     throw new IdJagError(
       'invalid_request',
@@ -137,7 +137,7 @@ export async function verifyIdJagAssertion(options: {
     throw invalidAssertion('The provided assertion is not a valid JWS compact serialization');
   }
 
-  // [^3]
+  // [^experimental.id-jag.redeem-id-jag.3]
   if (!isIdJagTyp(header['typ'])) {
     throw invalidAssertion(`The assertion typ must be ${ID_JAG_JWT_TYP}`);
   }
@@ -156,7 +156,7 @@ export async function verifyIdJagAssertion(options: {
   if (typeof iss !== 'string' || iss.length === 0) {
     throw invalidAssertion(ASSERTION_UNTRUSTED_DESCRIPTION);
   }
-  // [^4]
+  // [^experimental.id-jag.redeem-id-jag.4]
   if (iss === options.issuer) {
     throw invalidAssertion(
       'An assertion issued by this authorization server cannot be redeemed here',
@@ -167,7 +167,7 @@ export async function verifyIdJagAssertion(options: {
     throw invalidAssertion(ASSERTION_UNTRUSTED_DESCRIPTION);
   }
 
-  // [^5]
+  // [^experimental.id-jag.redeem-id-jag.5]
   const headerKid = typeof header['kid'] === 'string' ? header['kid'] : undefined;
   const candidates = headerKid
     ? identityProvider.jwks.keys.filter((key) => key.kid === headerKid)
@@ -185,11 +185,11 @@ export async function verifyIdJagAssertion(options: {
     }
   }
   if (!signatureValid) {
-    // [^6]
+    // [^experimental.id-jag.redeem-id-jag.6]
     throw invalidAssertion(ASSERTION_UNTRUSTED_DESCRIPTION);
   }
 
-  // [^7]
+  // [^experimental.id-jag.redeem-id-jag.7]
   const aud = payload['aud'];
   const audMatches =
     aud === options.issuer ||
@@ -229,7 +229,7 @@ export async function verifyIdJagAssertion(options: {
     throw invalidAssertion('The assertion is missing a sub claim');
   }
 
-  // [^8]
+  // [^experimental.id-jag.redeem-id-jag.8]
   const clientId = payload['client_id'];
   if (typeof clientId !== 'string' || clientId.length === 0) {
     throw invalidAssertion('The assertion is missing a client_id claim');
@@ -259,7 +259,7 @@ export async function verifyIdJagAssertion(options: {
       ? (payload['amr'] as string[])
       : undefined;
 
-  // [^9]
+  // [^experimental.id-jag.redeem-id-jag.9]
   const act = payload['act'];
   if (act !== undefined && !isValidActorChain(act)) {
     throw invalidAssertion('The assertion act claim is malformed');
@@ -311,7 +311,7 @@ export async function processIdJagRedemptionRequest(
     );
   }
 
-  // [^10]
+  // [^experimental.id-jag.redeem-id-jag.10]
   authorizeIdJagRedemptionClient(context.client);
 
   const parsed = parseIdJagRedemptionParams(context.params);

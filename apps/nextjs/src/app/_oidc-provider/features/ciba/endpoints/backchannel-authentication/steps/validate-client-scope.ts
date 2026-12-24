@@ -17,7 +17,7 @@ export const meta = step({
 });
 
 export function validateCibaClientScope(params: Record<string, string>, client: TokenClientInfo): void {
-  // [^1]
+  // [^ciba.backchannel-authentication.validate-client-scope.1]
   const unsupportedScopes = findUnsupportedScopes(
     (params['scope'] ?? '')
       .split(' ')

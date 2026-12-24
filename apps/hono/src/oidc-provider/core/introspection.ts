@@ -76,7 +76,7 @@ export function isAccessTokenActive(
   now: number,
 ): boolean {
   if (expiresAt <= now) return false;
-  // [^1]
+  // [^core.introspection.1]
   if (notBefore !== undefined && notBefore > now) return false;
   return true;
 }
@@ -101,14 +101,14 @@ function buildAccessTokenResponse(info: AccessTokenInfo): IntrospectionResponse 
     exp: info.expiresAt,
   };
   if (info.iat !== undefined) res.iat = info.iat;
-  // [^2]
+  // [^core.introspection.2]
   if (info.nbf !== undefined) res.nbf = info.nbf;
   if (info.audience !== undefined && info.audience.length > 0) {
     res.aud = info.audience;
   }
   if (info.issuer !== undefined) res.iss = info.issuer;
   if (info.jti !== undefined) res.jti = info.jti;
-  // [^3]
+  // [^core.introspection.3]
   if (info.acr !== undefined) res.acr = info.acr;
   return res;
 }
@@ -150,7 +150,7 @@ export function requireIntrospectionClient(authenticatedClientId: string): strin
 export function requireConfidentialIntrospectionCaller(
   client: Pick<TokenClientInfo, 'tokenEndpointAuthMethods'>,
 ): void {
-  // [^4]
+  // [^core.introspection.4]
   if (isPublicTokenClient(client)) {
     throw new IntrospectionError(
       IntrospectionErrorCode.InvalidClient,

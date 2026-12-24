@@ -29,7 +29,7 @@ export async function resolvePushedRequestUri(options: {
     return null;
   }
 
-  // [^1]
+  // [^par.resolve-request-uri.1]
   const record = options.deferConsumption
     ? await options.store.read?.(requestUri)
     : await options.store.consume(requestUri);
@@ -37,18 +37,18 @@ export async function resolvePushedRequestUri(options: {
     throw new PushedRequestUriError('invalid_request_uri', OPAQUE_RESOLUTION_FAILURE_DESCRIPTION);
   }
 
-  // [^2]
+  // [^par.resolve-request-uri.2]
   const now = options.now ?? new Date();
   if (record.expiresAt.getTime() < now.getTime()) {
     throw new PushedRequestUriError('invalid_request_uri', OPAQUE_RESOLUTION_FAILURE_DESCRIPTION);
   }
 
-  // [^3]
+  // [^par.resolve-request-uri.3]
   if (options.params['client_id'] !== record.clientId) {
     throw new PushedRequestUriError('invalid_request_uri', OPAQUE_RESOLUTION_FAILURE_DESCRIPTION);
   }
 
-  // [^4]
+  // [^par.resolve-request-uri.4]
   const { request_uri: _consumed, ...pushedParams } = record.params;
   return pushedParams;
 }

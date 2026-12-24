@@ -82,7 +82,7 @@ export async function registerClient(db: KvDatabase, client: ClientRegistration)
         (method): method is ClientAuthRecord['client_auth_type'] => method !== 'none',
       )
       : [];
-  // [^1]
+  // [^db.kv.clients.1]
   const clientAuths = methods.flatMap((method): ClientAuthRecord[] =>
     method === 'client_secret_basic' || method === 'client_secret_post'
       ? secretHash === undefined

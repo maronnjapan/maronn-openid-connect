@@ -26,12 +26,12 @@ export async function resolveUserInfoResponseClaims(
 ): Promise<UserInfoResponse> {
   const userClaimsResolver = deps.userClaimsResolver;
 
-  // [^1]
+  // [^userinfo.resolve-claims.1]
   const userClaims = await resolveUserInfoClaims(tokenInfo, userClaimsResolver);
 
-  // [^2]
+  // [^userinfo.resolve-claims.2]
   const scopedResponse = filterClaimsByScope(userClaims, tokenInfo.scope);
 
-  // [^3]
+  // [^userinfo.resolve-claims.3]
   return applyRequestedClaims(scopedResponse, userClaims, tokenInfo.claims);
 }

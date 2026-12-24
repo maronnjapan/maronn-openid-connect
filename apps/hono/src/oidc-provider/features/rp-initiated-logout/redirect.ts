@@ -17,7 +17,7 @@ export function resolvePostLogoutRedirect(options: {
   try {
     url = new URL(postLogoutRedirectUri);
   } catch {
-    // [^1]
+    // [^rp-initiated-logout.redirect.1]
     return null;
   }
   if (state !== undefined) {

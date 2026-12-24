@@ -29,7 +29,7 @@ export async function submitLogin(deps: ProviderDependencies, input: LoginSubmis
   const { csrfToken, username, password } = input;
 
   // [reject-cross-origin-post] 別オリジンからのフォーム POST を拒否する
-  // [^1]
+  // [^login.pipeline.1]
   const sameOriginError = rejectCrossOriginFormPost(deps, input);
   if (sameOriginError) return sameOriginError;
 
@@ -39,7 +39,7 @@ export async function submitLogin(deps: ProviderDependencies, input: LoginSubmis
   const { transactionId, transaction } = loaded;
 
   // [validate-csrf-token] csrf_token をトランザクションと照合する
-  // [^2]
+  // [^login.pipeline.2]
   const csrfError = validateLoginCsrfToken(transaction, csrfToken);
   if (csrfError) return csrfError;
 
@@ -47,7 +47,7 @@ export async function submitLogin(deps: ProviderDependencies, input: LoginSubmis
   const user = await authenticateEndUser(deps, username, password);
   if (!user) {
     // [record-login-failure] 失敗した試行を数える（ロックアウト）
-    // [^3]
+    // [^login.pipeline.3]
     const failure = await recordLoginFailure(deps, transactionId, transaction);
 
     if (failure.canRetry) {

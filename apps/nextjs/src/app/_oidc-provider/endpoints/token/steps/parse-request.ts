@@ -34,7 +34,7 @@ export interface TokenRequestInput {
 }
 
 export function parseTokenRequest(input: TokenRequestInput): { params: TokenRequestBody; authorization: string } {
-  // [^1]
+  // [^token.parse-request.1]
   const contentType = input.contentType ?? '';
   if (!isFormUrlEncoded(contentType)) {
     throw new TokenEndpointError({
@@ -44,7 +44,7 @@ export function parseTokenRequest(input: TokenRequestInput): { params: TokenRequ
   }
   if (input.body === null) throw new Error('The body of the token request could not be read');
 
-  // [^2]
+  // [^token.parse-request.2]
   const rawBody = input.body;
   const searchParams = new URLSearchParams(rawBody);
   const rawParams: Record<string, string> = {};

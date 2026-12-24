@@ -43,10 +43,10 @@ export async function issueHybridTokens(deps: IssueHybridTokensDependencies, inp
   const { responseType, responseParams, session, grantedScope, codeConfirmation, sid } = input;
   const config: ProviderConfig = deps.config;
   const grantId = generateRandomString(32);
-  // [^1]
+  // [^hybrid-flow.tokens.1]
   const issuedAt = Math.floor(Date.now() / 1000);
 
-  // [^2]
+  // [^hybrid-flow.tokens.2]
   const signingKey: SigningKey = deps.signingKeys[0];
   const idTokenSigningKey = responseTypeIncludes(responseType, 'id_token')
     ? (await selectImplicitSigningKeys(deps, responseParams)).idTokenSigningKey
@@ -58,7 +58,7 @@ export async function issueHybridTokens(deps: IssueHybridTokensDependencies, inp
     claims: responseParams.claims,
   });
 
-  // [^3]
+  // [^hybrid-flow.tokens.3]
   const authCodeData = buildAuthorizationCodeData(
     { ...responseParams, scope: grantedScope },
     {
@@ -71,10 +71,10 @@ export async function issueHybridTokens(deps: IssueHybridTokensDependencies, inp
       sessionId: session.sessionId,
     },
   );
-  // [^4]
+  // [^hybrid-flow.tokens.4]
   await deps.authCodeStore.set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf({ cnf: codeConfirmation }) });
 
-  // [^5]
+  // [^hybrid-flow.tokens.5]
   const accessToken = responseTypeIncludes(responseType, 'token')
     ? await issueImplicitAccessToken(deps, {
       signingKey,
@@ -87,7 +87,7 @@ export async function issueHybridTokens(deps: IssueHybridTokensDependencies, inp
     })
     : undefined;
 
-  // [^6]
+  // [^hybrid-flow.tokens.6]
   const idToken = idTokenSigningKey === undefined
     ? undefined
     : await issueHybridIdToken(deps, {
@@ -137,7 +137,7 @@ export async function issueHybridIdToken(
   const { idTokenSigningKey, code, accessToken, subject, authTime, sid, responseParams, grantedScope, issuedAt, acr, amr } = input;
   const config: ProviderConfig = deps.config;
 
-  // [^7]
+  // [^hybrid-flow.tokens.7]
   const userClaims = responseParams.claims?.id_token !== undefined
     ? ((await deps.userClaimsResolver.findUserClaims(subject)) as UserClaims | null) ?? undefined
     : undefined;
@@ -161,10 +161,10 @@ export async function issueHybridIdToken(
     responseParams.claims,
   );
 
-  // [^8]
+  // [^hybrid-flow.tokens.8]
   if (sid !== undefined) idTokenPayload.sid = sid;
 
-  // [^9]
+  // [^hybrid-flow.tokens.9]
   return generateIdToken({
     payload: idTokenPayload,
     privateKey: idTokenSigningKey.privateKey,

@@ -68,7 +68,7 @@ function defaultCibaPendingRequestsPage(params: CibaPendingRequestsPageParams): 
     );
   }
 
-  // [^1]
+  // [^ciba.views.1]
   return (
     <Layout title="Sign-in Requests">
       <h1>Sign-in Requests</h1>

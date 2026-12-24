@@ -53,7 +53,7 @@ export async function validateCibaLoginSubmission(input: {
   const now = input.now ?? new Date();
   if (now.getTime() >= record.expiresAt.getTime()) reject();
   if (!input.bindingSecret) reject();
-  // [^1]
+  // [^ciba.verification.1]
   const presented = await sha256Base64Url(input.bindingSecret);
   if (presented !== record.bindingHash) reject();
   if (input.csrfToken === '' || input.csrfToken !== record.csrfToken) reject();
@@ -104,7 +104,7 @@ export async function approveCibaRequest(input: {
   record.authTime = input.authTime;
   record.approvedScope = [...record.scope];
   record.grantId = input.grantId;
-  // [^2]
+  // [^ciba.verification.2]
   record.csrfToken = null;
   await input.store.update(record);
   return record;
@@ -137,7 +137,7 @@ async function resolveApprovableRecord(input: {
   if (record === null) reject();
   const now = input.now ?? new Date();
   if (now.getTime() >= record.expiresAt.getTime()) reject();
-  // [^3]
+  // [^ciba.verification.3]
   if (record.status !== 'pending') reject();
   if (record.subject !== input.subject) reject();
   if (

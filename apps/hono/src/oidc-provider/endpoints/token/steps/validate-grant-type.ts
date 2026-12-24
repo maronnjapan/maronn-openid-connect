@@ -24,13 +24,13 @@ export function validateTokenGrantType(
   params: TokenRequestParams,
   tokenClient: TokenClientInfo,
 ): 'authorization_code' | 'refresh_token' {
-  // [^1]
+  // [^token.validate-grant-type.1]
   const grantType = validateGrantTypeSupported(params.grant_type, [
     'authorization_code',
     ...tokenGrantsOf(features),
   ]);
 
-  // [^2]
+  // [^token.validate-grant-type.2]
   validateClientGrantType(tokenClient, grantType);
 
   return grantType;

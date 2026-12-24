@@ -59,7 +59,7 @@ export async function issueHybridConsentResponse(
   });
 
   const responseParams = await completeAuthTransaction(transactionId, transaction, deps.transactionStore);
-  // [^1]
+  // [^hybrid-flow.issue-hybrid-response.1]
   const grantedScope = await resolveGrantableScopes(
     transaction.scope.split(' ').filter(Boolean),
     session.subject,
@@ -80,9 +80,9 @@ export async function issueHybridConsentResponse(
     return answer({ error: error.error, error_description: error.errorDescription, state: transaction.state });
   }
 
-  // [^2]
+  // [^hybrid-flow.issue-hybrid-response.2]
   await recordConsentDecision(deps, transactionId, transaction, session, issued, grantedScope);
-  // [^3]
+  // [^hybrid-flow.issue-hybrid-response.3]
   const extras = await sessionResponseExtrasOf(session.sessionId, {
     clientId: transaction.clientId,
     redirectUri: transaction.redirectUri,

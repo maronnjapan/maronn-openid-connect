@@ -70,7 +70,7 @@ async function respond(views: Views, outcome: DeviceOutcome): Promise<ProviderRe
     });
   }
   if (outcome.kind === 'locked_out') {
-    // [^1]
+    // [^device-authorization-grant.device.page.1]
     return renderErrorPage(views, {
       error: 'Too many login attempts',
       statusCode: 429,

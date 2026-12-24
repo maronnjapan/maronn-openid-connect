@@ -57,7 +57,7 @@ export async function processBackchannelAuthenticationRequest(input: {
 
   const subject = await resolveSubject(loginHint, input.resolveUser);
 
-  // [^1]
+  // [^ciba.backchannel-authentication-request.1]
   const pending = await store.listPendingBySubject(subject);
   if (pending.length >= config.maxPendingPerSubject) {
     throw new BackchannelAuthenticationError(
@@ -82,7 +82,7 @@ export async function processBackchannelAuthenticationRequest(input: {
   if (bindingMessage !== undefined) {
     record.bindingMessage = bindingMessage;
   }
-  // [^2]
+  // [^ciba.backchannel-authentication-request.2]
   const acrValues = params['acr_values'];
   if (acrValues !== undefined && acrValues !== '') {
     record.acrValues = acrValues;
@@ -143,7 +143,7 @@ function extractLoginHint(params: Record<string, string>): string {
       'Only login_hint is supported by this provider',
     );
   }
-  // [^3]
+  // [^ciba.backchannel-authentication-request.3]
   return params['login_hint'] as string;
 }
 

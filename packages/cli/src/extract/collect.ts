@@ -9,7 +9,7 @@
  *
  * The copies carry no note marker (comments.ts): the published package has no
  * comments file for a marker to name, and the baked catalogs already hold
- * what the comments files say. The function catalog is baked from the same
+ * what the comments file says, in the language of the build (COMMENTS_LANG). The function catalog is baked from the same
  * text, so the line of a card is the line of the generated code.
  *
  * Usage: node dist/extract/collect.js
@@ -50,7 +50,7 @@ export function collectTemplates(packageRoot = PACKAGE_ROOT): string[] {
         .map((framework) => framework.root),
     );
     for (const root of roots) {
-      const catalog = buildSourceCatalog(filesUnderRoot(files, root), filesUnderRoot(readSourceComments(name, definition, packageRoot), root));
+      const catalog = buildSourceCatalog(filesUnderRoot(files, root), filesUnderRoot(readSourceComments(name, definition, packageRoot, files.keys()), root));
       writeFileSync(join(templatesRoot, name, `${root}.catalog.json`), `${JSON.stringify(catalog, null, 2)}\n`);
       written.push(`${name}/${root}.catalog.json`);
     }

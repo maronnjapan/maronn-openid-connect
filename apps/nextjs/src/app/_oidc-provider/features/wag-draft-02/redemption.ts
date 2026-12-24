@@ -37,14 +37,14 @@ export async function redeemPresentedWagDraft02(
   params: TokenRequestBody,
 ): Promise<EndpointResponse | undefined> {
   try {
-    // [^1]
+    // [^wag-draft-02.redemption.1]
     const presented = readWagDraft02Request(params);
     if (presented === undefined) return undefined;
     const { wagRequest, assertion } = presented;
 
     const config = deps.config;
 
-    // [^2]
+    // [^wag-draft-02.redemption.2]
     if (config.requireSenderConstrainedAccessTokens) {
       throw new WagDraft02Error(
         'invalid_request',
@@ -53,49 +53,49 @@ export async function redeemPresentedWagDraft02(
       );
     }
 
-    // [^3]
+    // [^wag-draft-02.redemption.3]
     validateWagDraft02Registrations(wagDraft02Config.registrations, {
       allowInsecureIssuers: wagDraft02Config.allowInsecureIssuers,
     });
 
-    // [^4]
+    // [^wag-draft-02.redemption.4]
     const registration = matchWagDraft02Registration(wagDraft02Config.registrations, assertion.claims);
 
-    // [^5]
+    // [^wag-draft-02.redemption.5]
     await verifyWagDraft02Signature({ assertion, jwks: await resolveWagDraft02IssuerKeys(registration) });
 
-    // [^6]
+    // [^wag-draft-02.redemption.6]
     const claims = validateWagDraft02Claims({
       claims: assertion.claims,
       audiences: [config.issuer, `${config.issuer}/token`],
     });
 
-    // [^7]
+    // [^wag-draft-02.redemption.7]
     const permissions = await registration.permissions(omitWagDraft02Nickname(claims));
 
-    // [^8]
+    // [^wag-draft-02.redemption.8]
     const resource = resolveWagDraft02Resource({ requested: wagRequest.resource, permitted: permissions.resources });
 
-    // [^9]
+    // [^wag-draft-02.redemption.9]
     const scope =
       resolveWagDraft02Scope({ requested: wagRequest.scope, asserted: claims.scope, permitted: permissions.scopes }) ?? [];
 
-    // [^10]
+    // [^wag-draft-02.redemption.10]
     const agent = wagDraft02AgentSubject(registration, claims.sub);
 
-    // [^11]
+    // [^wag-draft-02.redemption.11]
     const expiresIn = resolveWagDraft02ExpiresIn({
       accessTokenExpiresIn: config.accessTokenExpiresIn,
       assertionExpiresAt: claims.exp,
     });
 
-    // [^12]
+    // [^wag-draft-02.redemption.12]
     const accessTokenIssuer: AccessTokenIssuer =
       config.accessTokenFormat === 'opaque' ? createOpaqueAccessTokenIssuer() : createJwtAccessTokenIssuer();
-    // [^13]
+    // [^wag-draft-02.redemption.13]
     const signingKey: SigningKey = deps.signingKeys[0];
 
-    // [^14]
+    // [^wag-draft-02.redemption.14]
     const audience = [resource];
     const issuedAt = Math.floor(Date.now() / 1000);
     const accessTokenPayload = buildAccessTokenPayload({
@@ -113,7 +113,7 @@ export async function redeemPresentedWagDraft02(
       keyId: signingKey.keyId,
     });
 
-    // [^15]
+    // [^wag-draft-02.redemption.15]
     await deps.accessTokenStore.set(accessToken, {
       sub: agent,
       clientId: agent,
@@ -126,7 +126,7 @@ export async function redeemPresentedWagDraft02(
       jti: accessTokenPayload.jti,
     });
 
-    // [^16]
+    // [^wag-draft-02.redemption.16]
     return respondToken({
       status: 200,
       body: {
@@ -137,7 +137,7 @@ export async function redeemPresentedWagDraft02(
       },
     });
   } catch (error) {
-    // [^17]
+    // [^wag-draft-02.redemption.17]
     if (error instanceof WagDraft02Error) {
       const errorUri = wagDraft02Config.errorUris[error.actor];
       throw new TokenEndpointError({

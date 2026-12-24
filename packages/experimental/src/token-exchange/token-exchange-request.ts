@@ -84,7 +84,7 @@ export interface TokenExchangeRequestContext {
 }
 
 export function authorizeTokenExchangeClient(client: TokenClientInfo): void {
-  // [^1]
+  // [^experimental.token-exchange.token-exchange-request.1]
   const grantTypes = client.grantTypes ?? ['authorization_code'];
   if (!grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE)) {
     throw new TokenExchangeError(
@@ -119,7 +119,7 @@ export function parseTokenExchangeParams(
     );
   }
 
-  // [^2]
+  // [^experimental.token-exchange.token-exchange-request.2]
   const requestedTokenType = optional(params['requested_token_type']);
   if (requestedTokenType !== undefined && requestedTokenType !== TOKEN_TYPE_ACCESS_TOKEN) {
     throw new TokenExchangeError(
@@ -130,14 +130,14 @@ export function parseTokenExchangeParams(
 
   const resource = optional(params['resource']);
   if (resource !== undefined && !isAbsoluteUriWithoutFragment(resource)) {
-    // [^3]
+    // [^experimental.token-exchange.token-exchange-request.3]
     throw new TokenExchangeError(
       'invalid_request',
       'resource must be an absolute URI without a fragment component',
     );
   }
 
-  // [^4]
+  // [^experimental.token-exchange.token-exchange-request.4]
   const actorToken = optional(params['actor_token']);
   const actorTokenType = optional(params['actor_token_type']);
   if (actorToken !== undefined && actorTokenType === undefined) {
@@ -238,7 +238,7 @@ export function resolveExchangeTarget(options: {
   for (const requested of [audience, resource]) {
     if (requested === undefined) continue;
     if (!allowedTargets.includes(requested)) {
-      // [^5]
+      // [^experimental.token-exchange.token-exchange-request.5]
       throw new TokenExchangeError(
         'invalid_target',
         'The requested target is not allowed for token exchange',
@@ -263,7 +263,7 @@ export function computeExchangedTokenLifetime(options: {
 
   const remaining = subjectExpiresAt - toEpochSeconds(options.now);
   if (remaining <= 0) {
-    // [^6]
+    // [^experimental.token-exchange.token-exchange-request.6]
     throw invalidSubjectToken();
   }
   return Math.min(configuredExpiresIn, remaining);
@@ -286,7 +286,7 @@ export function buildTokenExchangeResponse(options: {
 export async function processTokenExchangeRequest(
   context: TokenExchangeRequestContext,
 ): Promise<TokenExchangeGrant> {
-  // [^7]
+  // [^experimental.token-exchange.token-exchange-request.7]
   authorizeTokenExchangeClient(context.client);
 
   const parsed = parseTokenExchangeParams(context.params);
@@ -297,7 +297,7 @@ export async function processTokenExchangeRequest(
     now: context.now,
   });
 
-  // [^8]
+  // [^experimental.token-exchange.token-exchange-request.8]
   let actor: TokenExchangeActor | undefined;
   if (parsed.actorToken !== undefined) {
     const actorInfo = await resolveActorToken({
@@ -368,7 +368,7 @@ async function resolveExchangeToken(
 ): Promise<AccessTokenInfo> {
   const info = await accessTokenResolver.findAccessToken(token);
   if (info === null) {
-    // [^9]
+    // [^experimental.token-exchange.token-exchange-request.9]
     throw invalidToken();
   }
 
@@ -390,6 +390,6 @@ function isAbsoluteUriWithoutFragment(value: string): boolean {
   } catch {
     return false;
   }
-  // [^10]
+  // [^experimental.token-exchange.token-exchange-request.10]
   return parsed.protocol.length > 0;
 }

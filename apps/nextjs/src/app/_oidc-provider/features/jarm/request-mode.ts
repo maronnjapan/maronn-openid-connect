@@ -8,7 +8,7 @@ export type JarmResponseModeResolution =
   | { kind: 'unsupported-jwt-mode'; requested: string };
 
 export function resolveJarmResponseMode(params: object): JarmResponseModeResolution {
-  // [^1]
+  // [^jarm.request-mode.1]
   const responseMode = (params as { response_mode?: unknown })['response_mode'];
   if (typeof responseMode !== 'string') {
     return { kind: 'plain' };

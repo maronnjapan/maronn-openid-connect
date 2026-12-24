@@ -35,7 +35,7 @@ const TRANSACTION_KEY_PREFIX = 'auth_txn:';
 const IN_PROGRESS = "('requested', 'upstream_pending', 'authenticated')";
 
 export function createProviderStores(db: SqlDatabase): ProviderStores {
-  // [^1]
+  // [^db.sql.stores.1]
   const transactionStore: TransactionStorage = {
     async get(key) {
       const [row] = await db.all<TransactionRow>({
@@ -342,7 +342,7 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
     },
   };
 
-  // [^2]
+  // [^db.sql.stores.2]
   const authTypeOf = async (userId: string): Promise<string> => {
     const [row] = await db.all<{ provider: string }>({
       sql: 'SELECT provider FROM federated_identities WHERE user_id = ? ORDER BY created_at LIMIT 1',
@@ -351,7 +351,7 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
     return row?.provider ?? 'password';
   };
 
-  // [^3]
+  // [^db.sql.stores.3]
   const authSessionStore: AuthSessionStorage = {
     async set(transactionId, info) {
       await db.run({
@@ -466,7 +466,7 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
   };
 
 
-  // [^4]
+  // [^db.sql.stores.4]
   const findFederatedUser = async (provider: string, providerSub: string): Promise<string | undefined> => {
     const [row] = await db.all<{ user_id: string }>({
       sql: 'SELECT user_id FROM federated_identities WHERE provider = ? AND provider_sub = ?',
@@ -475,7 +475,7 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
     return row?.user_id;
   };
 
-  // [^5]
+  // [^db.sql.stores.5]
   const createFederatedUser = async (provider: string, providerSub: string): Promise<string> => {
     const userId = crypto.randomUUID();
     const now = nowSeconds();
@@ -496,7 +496,7 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
     return linkedUserId;
   };
 
-  // [^6]
+  // [^db.sql.stores.6]
   const saveFederatedClaims = async (claims: UserClaims): Promise<void> => {
     const { sub, email, email_verified, ...otherClaims } = claims;
     await db.run({
@@ -507,7 +507,7 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
     });
   };
 
-  // [^7]
+  // [^db.sql.stores.7]
   const userStore: UserStorage = {
     async authenticate(username, password) {
       const [row] = await db.all<UserRow & { password_hash: string | null }>({
@@ -537,7 +537,7 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
     },
   };
 
-  // [^8]
+  // [^db.sql.stores.8]
   const upstreamLoginStore: UpstreamLoginStorage = {
     async find(nonce) {
       const [row] = await db.all<{ provider: string; transaction_id: string; expired_at: number | string }>({
@@ -567,7 +567,7 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
     },
   };
 
-  // [^9]
+  // [^db.sql.stores.9]
   const clientAssertionJtiStore: ClientAssertionJtiStorage = {
     async consume(key, expiresAt) {
       const id = await hashKey(key);

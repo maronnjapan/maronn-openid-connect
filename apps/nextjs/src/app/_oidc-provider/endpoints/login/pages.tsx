@@ -81,13 +81,13 @@ async function submitLoginForm({ request, deps }: EndpointInput): Promise<Provid
     );
   }
   if (outcome.kind === 'invalid_credentials') {
-    // [^1]
+    // [^nextjs.login.pages.1]
     const retry = new URL(buildTransactionPath('/login', outcome.screen.transactionId), issuer);
     retry.searchParams.set('error', 'invalid_credentials');
     retry.searchParams.set('remaining', String(outcome.remainingAttempts));
     return redirectWithCookies(retry.toString(), [], 303);
   }
-  // [^2]
+  // [^nextjs.login.pages.2]
   return redirectWithCookies(
     new URL(buildTransactionPath('/consent', outcome.transactionId), issuer).toString(),
     outcome.cookies,

@@ -36,7 +36,7 @@ export async function createJarmResponseJwt(options: {
       claims[name] = value;
     }
   }
-  // [^1]
+  // [^jarm.response-jwt.1]
   claims['iss'] = options.issuer;
   claims['aud'] = options.clientId;
   claims['exp'] = issuedAtSeconds + lifetimeSeconds;

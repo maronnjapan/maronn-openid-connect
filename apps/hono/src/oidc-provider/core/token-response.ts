@@ -194,14 +194,14 @@ export function buildIdTokenPayload(input: IdTokenPayloadInput): IdTokenPayload 
 
   const payload: Record<string, unknown> = {};
 
-  // [^1]
+  // [^core.token-response.1]
   if (userClaims) {
     Object.assign(payload, filterClaimsByScope(userClaims, scope));
   }
 
   payload.iss = issuer;
   payload.sub = subject;
-  // [^2]
+  // [^core.token-response.2]
   const { aud, azp } = buildIdTokenAudience({ clientId, additional: idTokenAudiences });
   payload.aud = aud;
   if (azp !== undefined) {
@@ -260,7 +260,7 @@ export function applyRequestedIdTokenClaims(
     if (ID_TOKEN_OWN_CLAIMS.has(claimName)) continue;
     if (!allowedClaimNames.has(claimName)) continue;
     if (Object.prototype.hasOwnProperty.call(result, claimName)) continue;
-    // [^3]
+    // [^core.token-response.3]
     if (!Object.prototype.hasOwnProperty.call(userClaims, claimName)) continue;
 
     const value = (userClaims as unknown as Record<string, unknown>)[claimName];

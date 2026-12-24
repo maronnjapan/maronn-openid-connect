@@ -22,7 +22,7 @@ export async function revokeRotatedRefreshToken(
   validatedRequest: ValidatedTokenRequest,
 ): Promise<void> {
   if (validatedRequest.grantType !== 'refresh_token' || !params.refresh_token) return;
-  // [^1]
+  // [^refresh-token.revoke-rotated-refresh-token.1]
   if (!deps.config.refreshTokenRotationEnabled) return;
   const refreshTokenResolver = deps.refreshTokenResolver;
   await refreshTokenResolver.revokeRefreshToken(params.refresh_token);

@@ -63,7 +63,7 @@ export function validateSigningKeySet(
   keys: readonly SigningKey[],
   requireRs256 = false,
 ): void {
-  // [^1]
+  // [^app.1]
   if (keys.length === 0) {
     throw new Error('Signing key set must contain at least one key');
   }
@@ -91,7 +91,7 @@ export interface Provider {
 
 export function createProvider(options: OidcProviderAppOptions): Provider {
   const edge = createProviderEdge(options);
-  // [^2]
+  // [^app.2]
   const views = createViews(options.views);
   return {
     routes: [...baseRoutes, ...routesOf(features)],
@@ -119,9 +119,9 @@ export interface ProviderRuntime extends ProviderSigningKeys {
 }
 
 export async function loadSigningKeys(options: OidcProviderOptions): Promise<ProviderSigningKeys> {
-  // [^3]
+  // [^app.3]
   const signingKeys = await options.signingKeyProvider.getSigningKeys();
-  // [^4]
+  // [^app.4]
   const idProvider = options.idTokenSigningKeyProvider ?? options.signingKeyProvider;
   const idTokenSigningKeys = await idProvider.getSigningKeys();
   const uiProvider = options.userinfoSigningKeyProvider ?? options.signingKeyProvider;
@@ -170,7 +170,7 @@ export async function createProviderDependencies(
     consentResolver: options.consentResolver ?? storeResolvers.consentResolver,
   };
 
-  // [^5]
+  // [^app.5]
   return applyContextOf(features, { deps, options, stores });
 }
 

@@ -9,7 +9,7 @@ import { redirectWithCookies } from '../../../../pages/respond';
 
 export function respond(outcome: LogoutOutcome): ProviderResponse {
   if (outcome.kind === 'invalid_confirmation') {
-    // [^1]
+    // [^nextjs.rp-initiated-logout.logout.screens.1]
     return errorPage('Invalid logout confirmation', 400);
   }
   if (outcome.kind === 'confirmation') {
@@ -17,14 +17,14 @@ export function respond(outcome: LogoutOutcome): ProviderResponse {
   }
   if (outcome.kind === 'redirect') {
     if (outcome.frontchannelLogoutUris.length > 0) {
-      // [^2]
+      // [^nextjs.rp-initiated-logout.logout.screens.2]
       return logoutNotificationScreen(
         outcome.frontchannelLogoutUris,
         scriptRedirectTargetOf(outcome.location),
         outcome.cookies,
       );
     }
-    // [^3]
+    // [^nextjs.rp-initiated-logout.logout.screens.3]
     return redirectWithCookies(outcome.location, outcome.cookies);
   }
   if (outcome.frontchannelLogoutUris.length > 0) {

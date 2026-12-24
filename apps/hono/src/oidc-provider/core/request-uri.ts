@@ -74,7 +74,7 @@ export async function fetchRequestObjectByReference(
 
   let response: Response;
   try {
-    // [^1]
+    // [^core.request-uri.1]
     response = await fetchRequestObject(requestUriFetchUrl(uri), {
       method: 'GET',
       headers: { Accept: 'application/jwt' },
@@ -119,7 +119,7 @@ export async function resolveRequestUriParams(
   if (requestUri === undefined) {
     return { ...params };
   }
-  // [^2]
+  // [^core.request-uri.2]
   if (params.request !== undefined) {
     throw new AuthorizationError(
       AuthorizationErrorCode.InvalidRequest,
@@ -140,7 +140,7 @@ export async function resolveRequestUriParams(
   try {
     requestObject = await options.load(requestUri);
   } catch (e) {
-    // [^3]
+    // [^core.request-uri.3]
     if (isRequestUriError(e)) {
       throw new AuthorizationError(
         AuthorizationErrorCode.InvalidRequestUri,
@@ -188,7 +188,7 @@ async function readBodyWithin(response: Response, maxBytes: number): Promise<str
     }
   } catch (e) {
     if (isRequestUriError(e)) throw e;
-    // [^4]
+    // [^core.request-uri.4]
     throw new RequestUriError(`the request_uri document could not be read (${errorNameOf(e)})`);
   }
 

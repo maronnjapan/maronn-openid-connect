@@ -80,7 +80,7 @@ export function createStoreResolvers(stores: ProviderStores) {
     },
   };
 
-  // [^1]
+  // [^resolvers.1]
   const authenticationSessionResolver: AuthenticationSessionResolver = {
     async findSession(sessionId: string): Promise<AuthenticationSessionInfo | null> {
       const session = await browserSessionStore.get(sessionId);

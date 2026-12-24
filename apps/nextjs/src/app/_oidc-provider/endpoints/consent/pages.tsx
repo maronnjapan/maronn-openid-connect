@@ -58,7 +58,7 @@ async function submitConsentDecision({ request, deps }: EndpointInput): Promise<
   if (outcome.kind === 'error') return redirectToErrorPage(issuer, outcome.error, outcome.errorDescription);
   if (outcome.kind === 'response') return toResponse(outcome.response);
   if (outcome.kind === 'invalid_decision') {
-    // [^1]
+    // [^nextjs.consent.pages.1]
     return redirectToErrorPage(
       issuer,
       'invalid_request',
@@ -66,13 +66,13 @@ async function submitConsentDecision({ request, deps }: EndpointInput): Promise<
     );
   }
   if (outcome.kind === 'session_missing') {
-    // [^2]
+    // [^nextjs.consent.pages.2]
     return redirectWithCookies(
       new URL(buildTransactionPath('/login', submission.transactionId), issuer).toString(),
       [],
       303,
     );
   }
-  // [^3]
+  // [^nextjs.consent.pages.3]
   return respondToClient(outcome.response, outcome.cookies);
 }

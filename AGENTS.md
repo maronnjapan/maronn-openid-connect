@@ -22,7 +22,7 @@
 5. 作業を終える前に `pnpm run lint` を通す。台帳の検査（`apps/ledger/scripts/lint-ledger.mjs`）もこれに含まれる。OP の実装・地図・テストの計測を変えた PR を出す前と、その PR に push する前には、`pnpm run test:map-job` も通す。CI の `map` ジョブでだけ落ちる検査（計った到達で決める関連するテスト、地図の型検査・テスト・E2E）の失敗は、lint、typecheck、テストを通しても見つからないからである。
 6. main へ直接 push せず、PR を通す。コミットは英語の conventional commits にする。
 7. 日本語の文章を作成するときと直すときは、会話での回答も含めて、必ず `skills/natural-japanese` を使う。このリポジトリでの使い方は、次の「日本語の文章を書く」に書いた。
-8. OP の実装のコードには、コメントを書かない。地図が表示する言葉だけを、コードの外にあるコメントのファイルに書く。書き方は「コードのコメント」に書いた。
+8. OP の実装のコードには、コメントを書かない。地図が表示する言葉だけを、コードの外にある `comments.json` に、ID と言語ごとの言葉で書く。書き方は「コードのコメント」に書いた。
 
 ## 日本語の文章を書く
 
@@ -50,24 +50,58 @@ uv run skills/natural-japanese/scripts/lint.py <書いたファイル> --genre t
 
 OP の実装のコードには、説明のコメントを書かない。対象は、`packages/cli/extract.json` が挙げるディレクトリ（`apps/hono/src`、`apps/nextjs/src`、`packages/experimental/src`、`packages/google-login/src`）のファイルのうち、テストとテストの補助を除いたものである。名前と型だけでは伝わらないことがあれば、まず名前と型を直す。
 
-地図（`apps/map`）と、関数カタログ（`maronn-oidc explain` が表示する関数の一覧）が読む言葉は、コメントのファイルに書く。コメントのファイルはソースファイルごとに 1 つあり、`apps/hono/src/<パス>.ts` の言葉は `apps/hono/comments/<パス>.ts.md` に書く。ほかの 3 つのディレクトリも、`src` と並ぶ `comments` に同じ形で置く。
+地図（`apps/map`）と、関数カタログ（`maronn-oidc explain` が表示する関数の一覧）が読む言葉は、リポジトリの直下の `comments.json` に書く。`comments.json` は 1 つの配列で、コメント 1 つが要素 1 つになる。要素には、ID（`id`）と、言語ごとの言葉（日本語は `ja`、英語は `en`）を書く。コードには ID だけを置く。
 
-| 言葉 | コードに書くもの | コメントのファイルに書くもの |
+```json
+[
+  {
+    "id": "core:crypto-utils.ts#ecSigningCurveOf",
+    "ja": [
+      "`alg` が ES256、ES384、ES512 なら、その署名に使う曲線の名前を返し、ほかの alg なら `undefined` を返す。",
+      "",
+      "@spec RFC 7518 §3.4"
+    ]
+  },
+  {
+    "id": "token.authenticate-client.1",
+    "ja": "提示された認証情報と、実際に使われた認証方式を読み取る。"
+  },
+  {
+    "id": "hono:oidc-provider/views.tsx#Views.consentPage",
+    "en": "Render the consent/authorization page"
+  }
+]
+```
+
+| 言葉 | コードに書くもの | `comments.json` の要素の `id` |
 | --- | --- | --- |
-| 関数の振る舞い、`@spec`、`@throws`、`@kind` | なし | `## 関数名` の節。1 行目に振る舞いを一文で書く |
-| インターフェースのメンバーの振る舞い | なし | `## 型名.メンバー名` の節 |
-| エンドポイントの振る舞い | なし | `endpoint.ts` のコメントのファイルの `## endpoint` の節 |
-| 文の説明 | 文の上の行に `// [^1]` | `[^1]: 説明` の 1 行 |
+| 関数の振る舞い、`@spec`、`@throws`、`@kind` | なし | `ルート:ファイル#関数名`。言葉の 1 行目に、振る舞いを一文で書く |
+| インターフェースのメンバーの振る舞い | なし | `ルート:ファイル#型名.メンバー名` |
+| エンドポイントの振る舞い | なし | `endpoint.ts` の `ルート:ファイル#endpoint` |
+| 文の説明 | 文の上の行に `// [^ID]` | その ID。言葉は 1 行で書く |
 
-- 関数の節は、行頭の `function` 宣言すべてに要る。文の説明は、条件や処理の意図がコードから読み取れないときにだけ書く。
-- `[^1]` の番号は、ファイルの中で重ならなければよい。`// [^1]` を付けた文を消すときは、コメントのファイルの `[^1]:` の行も消す。
+- ルートは `core`、`experimental`、`google-login`、`hono`、`nextjs` のどれかで、ファイルはルートのディレクトリからのパスである（`packages/cli/extract.json`）。`apps/hono/src/oidc-provider/core` のファイルは、`hono` ではなく `core` で名指す。地図が関数に付ける ID と同じ形になる。
+- 言葉は、1 行なら文字列で、2 行以上なら行の配列で書く。
+- 言語は `ja` と `en` で、片方だけでもよい。両方を書く要素では、`@spec` などのタグも両方に書く。
+- 文の説明の ID は、英数字、ドット、ハイフンで書き、リポジトリの中で重ならないようにする。いまの ID は、ファイルのパスを縮めた名前と連番でできている。同じ説明が当てはまる文には、同じ ID の目印を付けてよい。`// [^ID]` を付けた文をすべて消すときは、その要素も消す。
+- 関数の要素は、行頭の `function` 宣言すべてに要る。文の説明は、条件や処理の意図がコードから読み取れないときにだけ書く。
 - step の marker 行（`// [id] ラベル — 仕様`）と、ツールが読む指示（`// eslint-disable-next-line`、`// @ts-expect-error`、JSX の pragma、バンドラーの magic comment）は、コードに書く。
-- Next.js の `app/_oidc-provider/` のファイルは、Hono の同じパスのファイルのコメントのファイル（`apps/hono/comments/oidc-provider/`）を使う。Hono と言葉が違うファイルだけ、`apps/nextjs/comments/` に自分のコメントのファイルを置く。
+- Next.js の `app/_oidc-provider/` のファイルの関数は、自分の ID の要素が無ければ、Hono の同じパスのファイルにある、同じ名前の関数の要素を使う。Hono と言葉が違う関数だけ、`nextjs:` で始まる ID の要素を書く。Hono と同じ文には、Hono と同じ ID の目印を付ける。
 - テスト、テストの補助、`packages/cli` や `apps/map` のような道具のコードは、この規則の対象でない。
 
-地図のビルドは、`// [^1]` の行をその説明に置き換えたコードを読む。置き換えは行を増やさないので、地図に出る行番号はファイルの行番号と同じである。CLI が生成するコードには、`// [^1]` の行もコメントも入らない。
+地図のビルドは、`// [^ID]` の行をその説明に置き換えたコードを読む。置き換えは行を増やさないので、地図に出る行番号はファイルの行番号と同じである。CLI が生成するコードには、`// [^ID]` の行もコメントも入らない。
 
-`pnpm run lint` が、この規則を検査する。`.github/scripts/lint-comments.mjs` は、コードにコメントが無いこと、`// [^1]` の行と `[^1]:` の行が対応していること、節の名前がコードの宣言にあることを確かめる。`.github/scripts/lint-function-docs.mjs` は、関数ごとに節があることを確かめる。
+地図と関数カタログは、言葉を 1 つの言語で読む。既定は日本語で、環境変数 `COMMENTS_LANG` に `en` を渡すと英語で読む。読む言語の言葉が無い要素は、書いてある言語の言葉で読む。
+
+```bash
+COMMENTS_LANG=en pnpm run build:map
+```
+
+`pnpm run lint` が、この規則を検査する。`.github/scripts/lint-comments.mjs` は、コードにコメントが無いこと、`// [^ID]` の ID の要素が `comments.json` にあること、どの目印も名指さない説明の要素が無いこと、関数の要素の ID がコードの宣言を名指していることを確かめる。`.github/scripts/lint-function-docs.mjs` は、関数ごとに要素があることを確かめる。英語の言葉が無い要素の ID は、次のコマンドで一覧にできる。
+
+```bash
+node .github/scripts/lint-comments.mjs --missing en
+```
 
 ## よく使うコマンド
 
@@ -101,7 +135,7 @@ pnpm run test:map-job
 
 | 場所 | 中身 |
 | --- | --- |
-| `apps/hono/comments`、`apps/nextjs/comments`、`packages/experimental/comments`、`packages/google-login/comments` | コメントのファイル。実装のコードに書かない言葉のうち、地図と関数カタログが読むものを置く |
+| `comments.json` | 実装のコードに書かない言葉のうち、地図と関数カタログが読むもの。コメントごとに、ID と、言語ごとの言葉（`ja`、`en`）を持つ |
 | `apps/hono/src/oidc-provider/core` | OP の仕様に従う処理（core）。パッケージにせず、apps は相対パスで import する（apps/nextjs は `src/app/_oidc-provider/core/index.ts` を通す）。CLI が生成するコードの `core/` に写す |
 | `packages/cli` | OP の雛形を生成する CLI |
 | `apps/hono`、`apps/nextjs` | CLI の雛形の元になるアプリ |

@@ -21,10 +21,10 @@ export async function selectTokenSigningKeys(
   authenticatedClientId: string,
 ): Promise<{ signingKey: SigningKey; idTokenSigningKey: SigningKey }> {
   const tokenClientResolver = deps.tokenClientResolver;
-  // [^1]
+  // [^token.select-signing-keys.1]
   const signingKey: SigningKey = deps.signingKeys[0];
 
-  // [^2]
+  // [^token.select-signing-keys.2]
   const idTokenSigningKeys = (deps.idTokenSigningKeys as SigningKey[] | undefined) ?? [];
   const registeredClient = (await tokenClientResolver.findClient(authenticatedClientId)) as
     | RegisteredClient

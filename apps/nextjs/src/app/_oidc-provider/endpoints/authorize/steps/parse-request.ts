@@ -40,14 +40,14 @@ function parseAuthorizationRequestParams(
 ): { params: Record<string, string>; duplicateKey?: string } | null {
   if (input.method === 'POST') {
     const contentType = input.contentType ?? '';
-    // [^1]
+    // [^authorize.parse-request.1]
     if (!contentType.toLowerCase().split(';')[0].trim().startsWith('application/x-www-form-urlencoded')) {
       return null;
     }
     if (input.body === null) {
       throw new Error('The body of the authorization request could not be read');
     }
-    // [^2]
+    // [^authorize.parse-request.2]
     return collectUniqueParams(new URLSearchParams(input.body));
   }
   return collectUniqueParams(new URLSearchParams(input.query));
@@ -62,7 +62,7 @@ export function parseAuthorizationRequest(
     return { kind: 'bad_request', error: 'invalid_request', errorDescription: 'Authorization POST requests must use application/x-www-form-urlencoded' };
   }
 
-  // [^3]
+  // [^authorize.parse-request.3]
   if (parsed.duplicateKey !== undefined) {
     return { kind: 'bad_request', error: 'invalid_request', errorDescription: `Parameter "${parsed.duplicateKey}" must not be repeated` };
   }

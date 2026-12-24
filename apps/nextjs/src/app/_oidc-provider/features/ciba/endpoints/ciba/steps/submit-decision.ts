@@ -42,7 +42,7 @@ export async function submitCibaDecision(
 
   try {
     if (decision === 'approve') {
-      // [^1]
+      // [^ciba.ciba.submit-decision.1]
       const grantId = generateRandomString(32);
       const approved = await approveCibaRequest({
         authReqId,
@@ -52,20 +52,20 @@ export async function submitCibaDecision(
         grantId,
         store: cibaStore,
       });
-      // [^2]
+      // [^ciba.ciba.submit-decision.2]
       approved.approvedScope = await resolveGrantableScopes(
         approved.approvedScope ?? approved.scope,
         session.subject,
       );
       await cibaStore.update(approved);
 
-      // [^3]
+      // [^ciba.ciba.submit-decision.3]
       await consentResolver?.recordConsent?.(
         approved.subject,
         approved.clientId,
         approved.approvedScope ?? approved.scope,
       );
-      // [^4]
+      // [^ciba.ciba.submit-decision.4]
       await consentResolver?.recordGrant?.(approved.subject, approved.clientId, grantId);
       return { kind: 'completed', approved: true, clientId: approved.clientId };
     }

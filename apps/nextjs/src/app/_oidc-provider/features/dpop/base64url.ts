@@ -20,6 +20,6 @@ export function decodeBase64Url(value: string): Uint8Array<ArrayBuffer> | undefi
     return undefined;
   }
   const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  // [^1]
+  // [^dpop.base64url.1]
   return encodeBase64Url(bytes) === value ? bytes : undefined;
 }

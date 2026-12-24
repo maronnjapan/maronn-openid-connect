@@ -72,7 +72,7 @@ export async function redeemCibaRequest(
     const accessTokenStore = deps.accessTokenStore;
     const cibaStore = deps.cibaAuthenticationRequestStore;
 
-    // [^1]
+    // [^ciba.dispatch-ciba.1]
     const cibaGrant = await processCibaGrant({
       params,
       client: tokenClient,
@@ -80,11 +80,11 @@ export async function redeemCibaRequest(
     });
 
     const cibaConfig = deps.config;
-    // [^2]
+    // [^ciba.dispatch-ciba.2]
     const cibaSigningKey: SigningKey = deps.signingKeys[0];
     const cibaPrivateKey = cibaSigningKey.privateKey;
     const cibaKeyId = cibaSigningKey.keyId;
-    // [^3]
+    // [^ciba.dispatch-ciba.3]
     const cibaIdTokenSigningKeys = (deps.idTokenSigningKeys as SigningKey[] | undefined) ?? [];
     const cibaRegisteredClient = (await tokenClientResolver.findClient(
       authenticatedClientId,
@@ -109,7 +109,7 @@ export async function redeemCibaRequest(
         ? createOpaqueAccessTokenIssuer()
         : createJwtAccessTokenIssuer();
 
-    // [^4]
+    // [^ciba.dispatch-ciba.4]
     const cibaAudience = buildAccessTokenAudience({
       userInfoEndpoint: `${cibaConfig.issuer}/userinfo`,
       issuer: cibaConfig.issuer,
@@ -131,7 +131,7 @@ export async function redeemCibaRequest(
       keyId: cibaKeyId,
     });
 
-    // [^5]
+    // [^ciba.dispatch-ciba.5]
     const cibaAtHash = await computeAtHash(cibaAccessToken, cibaIdTokenPrivateKey);
     const cibaAcrResolver = deps.acrResolver as AcrResolver | undefined;
     const { acr: cibaAcr, amr: cibaAmr } = await resolveAcrAmr({
@@ -171,7 +171,7 @@ export async function redeemCibaRequest(
       ...accessTokenRecordOf(binding),
     });
 
-    // [^6]
+    // [^ciba.dispatch-ciba.6]
     const cibaRefreshToken = cibaGrant.scope.includes('offline_access')
       ? generateRandomString(32)
       : undefined;
@@ -209,7 +209,7 @@ export async function redeemCibaRequest(
       },
     });
   } catch (error) {
-    // [^7]
+    // [^ciba.dispatch-ciba.7]
     if (error instanceof CibaGrantError) {
       throw new TokenEndpointError({
         status: error.statusCode,

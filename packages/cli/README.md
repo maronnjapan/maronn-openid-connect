@@ -520,10 +520,10 @@ core の関数は `verifyClientSecret()  core client-auth.ts:368` のように�
 
 ### 関数カタログ
 
-explain が表示する関数の情報は**関数カタログ**から来る。CLI のビルド（`pnpm run build`）が `packages/experimental`、`packages/google-login` の `src` と、`apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`apps/nextjs/src/app` の関数宣言を読み、1 関数 1 枚のカードにして `templates/functions.catalog.json` に焼く（リポジトリの中では生のソースから読む）。カードには、名前と所在（root、ファイル、行）、kind、コメントのファイルにある関数の節の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶカタログの関数（import を解決した id、最初に呼ぶ順）、呼び元が入る。ステップの meta と同じく、読み方はテキスト解析で、TypeScript のコンパイラも、モジュールの import も使わない。
+explain が表示する関数の情報は**関数カタログ**から来る。CLI のビルド（`pnpm run build`）が `packages/experimental`、`packages/google-login` の `src` と、`apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`apps/nextjs/src/app` の関数宣言を読み、1 関数 1 枚のカードにして `templates/functions.catalog.json` に焼く（リポジトリの中では生のソースから読む）。カードには、名前と所在（root、ファイル、行）、kind、`comments.json` にある関数の言葉の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶカタログの関数（import を解決した id、最初に呼ぶ順）、呼び元が入る。ステップの meta と同じく、読み方はテキスト解析で、TypeScript のコンパイラも、モジュールの import も使わない。
 
 カタログは関数の中の処理の流れ（分岐、`return` と `throw`）を読まない。
-地図（`apps/map`）は、ビルド時に非公開のパッケージ `packages/map-analysis` が TypeScript のコンパイラで関数とエンドポイントの処理を木に読み、resolver や store のメソッドの呼び出しを、コメントのファイルにあるそのインターフェースのメンバーの節で説明する。
+地図（`apps/map`）は、ビルド時に非公開のパッケージ `packages/map-analysis` が TypeScript のコンパイラで関数とエンドポイントの処理を木に読み、resolver や store のメソッドの呼び出しを、`comments.json` にあるそのインターフェースのメンバーの言葉で説明する。
 木から求めた呼び先は、カタログの `calls` と呼び元に一致することをそのパッケージのテストで確かめる。
 カタログが関数の範囲と呼び出しを読むときは、文字列、コメント、正規表現リテラル、テンプレートリテラルを見分けるトークナイザー（`src/extract/tokens.ts`）を使う。
 
@@ -531,40 +531,50 @@ explain が表示する関数の情報は**関数カタログ**から来る。CL
 
 ### 関数コメントの規約
 
-雛形の元になるコード（`apps/hono/src`、`apps/nextjs/src`、`packages/experimental/src`、`packages/google-login/src`。テストを除く）には、説明のコメントを書かない。カタログと地図が読む言葉は、ソースファイルごとのコメントのファイルに書く。`apps/hono/src/<パス>.ts` の言葉は `apps/hono/comments/<パス>.ts.md` にあり、置き場所は `extract.json` の `comments` が決める。
+雛形の元になるコード（`apps/hono/src`、`apps/nextjs/src`、`packages/experimental/src`、`packages/google-login/src`。テストを除く）には、説明のコメントを書かない。カタログと地図が読む言葉は、リポジトリの直下の `comments.json` に書く。置き場所は `extract.json` の `comments` が決める。
 
-コメントのファイルは Markdown で、次の 2 つの行だけが意味を持つ。ほかの行は、上にある節の本文になる。
+`comments.json` は 1 つの配列で、コメント 1 つが要素 1 つになる。要素は、ID（`id`）と、言語ごとの言葉（日本語は `ja`、英語は `en`）を持つ。言葉は、1 行なら文字列で、2 行以上なら行の配列で書く。
 
-```markdown
-## verifyClientSecret
-
-提示されたシークレットを、登録されたハッシュと比べる。
-
-@spec OAuth 2.1 §7.4.1
-@throws {TokenError} invalid_client
-
-[^1]: 長さの違いから中身が漏れないように、ハッシュどうしを比べる。
+```json
+[
+  {
+    "id": "core:crypto-utils.ts#ecSigningCurveOf",
+    "ja": [
+      "`alg` が ES256、ES384、ES512 なら、その署名に使う曲線の名前を返し、ほかの alg なら `undefined` を返す。",
+      "",
+      "@spec RFC 7518 §3.4"
+    ]
+  },
+  {
+    "id": "token.authenticate-client.1",
+    "ja": "提示された認証情報と、実際に使われた認証方式を読み取る。"
+  }
+]
 ```
 
-- `## 名前` の行は節を始める。関数は関数名、インターフェースのメンバーは `型名.メンバー名`、エンドポイントは `endpoint`（`defineEndpoint` を入れた定数の名前）で名指す。節の本文は、JSDoc に書いていた文章とタグである
-- `[^id]: 説明` の行は、文の説明を 1 行で定義する。コードでは、その文の上の行に `// [^id]` とだけ書く
+- 関数、インターフェースのメンバー、エンドポイントの要素は、宣言の場所を ID にする。関数は `ルート:ファイル#関数名`、メンバーは `ルート:ファイル#型名.メンバー名`、エンドポイントは `ルート:ファイル#endpoint`（`defineEndpoint` を入れた定数の名前）である。ルートは `extract.json` の `libraries` と `sources` の名前で、core のファイルは `core` で名指す。言葉は、JSDoc に書いていた文章とタグである
+- 文の説明の要素は、英数字、ドット、ハイフンでできた ID を持ち、言葉を 1 行で書く。コードでは、その文の上の行に `// [^ID]` とだけ書く。ID は、リポジトリの中で重ならないようにする
 
-コードに書いてよいコメントは、この `// [^id]` の目印、ステップのマーカー（`// [step-id] Label — Spec`）、ツールが読む指示（`// eslint-disable-next-line`、`// @ts-expect-error`、JSX の pragma、バンドラーの magic comment）だけである。
+コードに書いてよいコメントは、この `// [^ID]` の目印、ステップのマーカー（`// [step-id] Label — Spec`）、ツールが読む指示（`// eslint-disable-next-line`、`// @ts-expect-error`、JSX の pragma、バンドラーの magic comment）だけである。
 
-Next.js の `app/_oidc-provider/` のファイルは、自分のコメントのファイルが無ければ、Hono の同じパスのファイルのものを使う（`extract.json` の `twins`）。二つのツリーは同じ内容のファイルを持つので、言葉を二重に持たないためである。
+Next.js の `app/_oidc-provider/` のファイルの関数は、自分の ID の要素が無ければ、Hono の同じパスのファイルにある、同じ名前の関数の要素を使う（`extract.json` の `twins`）。二つのツリーは同じ内容のファイルを持つので、言葉を二重に持たないためである。同じ文には、同じ ID の目印を付ける。
 
-地図のビルドは、`// [^id]` の行をその説明に置き換えたコードを読む（`src/extract/comments.ts` の `withNotes`）。置き換えは行を増やさないので、地図の行番号、差分の行、テストの到達の行は、ファイルの行のままである。生成するコードと、パッケージに入れる雛形（`templates/`）からは、目印の行を取り除く（`withoutNoteMarkers`）。生成されたコードに、コメントのファイルは付かない。
+カタログと地図は、言葉を 1 つの言語で読む（`src/extract/comments.ts` の `languageOf`）。既定は日本語で、環境変数 `COMMENTS_LANG` に `en` を渡すと英語で読む。読む言語の言葉が無い要素は、書いてある言語の言葉で読む。CLI のビルドは、そのときの言語でカタログを `templates/` に焼く。
+
+地図のビルドは、`// [^ID]` の行をその説明に置き換えたコードを読む（`src/extract/comments.ts` の `withNotes`）。置き換えは行を増やさないので、地図の行番号、差分の行、テストの到達の行は、ファイルの行のままである。生成するコードと、パッケージに入れる雛形（`templates/`）からは、目印の行を取り除く（`withoutNoteMarkers`）。生成されたコードに、`comments.json` は付かない。
 
 `pnpm run lint` が次のことを検査する。どちらの検査も CLI のビルドした結果を読むので、`pnpm run build` の後に実行する。
 
-- コードに上の 3 種のほかのコメントが無いこと、目印が名指す説明がコメントのファイルにあること、どの目印も名指さない説明と、ファイルが宣言していない名前の節が無いこと、ソースファイルの無いコメントのファイルと、Hono のものと同じ内容の Next.js のコメントのファイルが無いこと（`.github/scripts/lint-comments.mjs`、規則は `src/extract/comments-lint.ts`）
-- 関数の節が次の形であること（`.github/scripts/lint-function-docs.mjs`）
+- コードに上の 3 種のほかのコメントが無いこと、目印の ID の要素が `comments.json` にあること、どの目印も名指さない説明の要素が無いこと、関数の要素の ID が、ソースファイルと、そのファイルが宣言している名前を名指していること、同じ ID の要素が二つ無いこと、Hono の要素と同じ言葉の Next.js の要素が無いこと（`.github/scripts/lint-comments.mjs`、規則は `src/extract/comments-lint.ts`）
+- 関数の言葉が次の形であること（`.github/scripts/lint-function-docs.mjs`）
 
-関数の節は次の形で書く。
+`node .github/scripts/lint-comments.mjs --missing en` は、英語の言葉が無い要素の ID を一覧にする。
 
-- 行頭の `function` 宣言にはすべて（export しない関数、Next.js の Route Handler、React コンポーネントを含む）、節を置く。1 行目には、その関数の振る舞い（何を受け取り、何を返し、何を書き換え、どんなときに失敗するか）を 1 文で書く。使われる場所や実装の手順は書かない。ステップの番号（「ステップ 3:」）も書かない。順番はステップの meta にあり、同じ関数が複数のパイプラインから呼ばれる
-- resolver や store のインターフェースのメンバーにも、振る舞いを 1 文で書いた節を置く。地図は関数の中の `consentResolver.recordConsent()` のような呼び出しを、このメンバーの節で説明する
-- エンドポイントの `endpoint.ts` では、`## endpoint` の節の 1 段落目に、エンドポイントの振る舞いを書く。`graph --format json` のエンドポイントの `summary` になり、地図の見出しの下に出る
+関数の言葉は次の形で書く。
+
+- 行頭の `function` 宣言にはすべて（export しない関数、Next.js の Route Handler、React コンポーネントを含む）、要素を書く。言葉の 1 行目には、その関数の振る舞い（何を受け取り、何を返し、何を書き換え、どんなときに失敗するか）を 1 文で書く。使われる場所や実装の手順は書かない。ステップの番号（「ステップ 3:」）も書かない。順番はステップの meta にあり、同じ関数が複数のパイプラインから呼ばれる
+- resolver や store のインターフェースのメンバーにも、振る舞いを 1 文で書いた要素を書く。地図は関数の中の `consentResolver.recordConsent()` のような呼び出しを、このメンバーの言葉で説明する
+- エンドポイントの `endpoint.ts` では、`ルート:ファイル#endpoint` の要素の 1 段落目に、エンドポイントの振る舞いを書く。`graph --format json` のエンドポイントの `summary` になり、地図の見出しの下に出る
 - 仕様の節は `@spec OIDC Core 1.0 §9` のタグに書く。本文の文章の中で触れるのはよいが、仕様だけの行は書かない。タグが無ければ、本文に現れる参照を拾う
 - kind（parse / resolve / validate / decide / dispatch / issue / persist / transform / respond）は関数名の動詞から決まる。合わないときだけ `@kind resolve` のように書く
 - `@throws {TokenError} invalid_client` はこれまでどおり。本体の `new TokenError(TokenErrorCode.InvalidClient, …)` も拾う

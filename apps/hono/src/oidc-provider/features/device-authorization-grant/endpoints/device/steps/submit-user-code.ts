@@ -33,7 +33,7 @@ export async function submitDeviceUserCode(
     return { kind: 'invalid_user_code', userCode: submittedUserCode };
   }
 
-  // [^1]
+  // [^device-authorization-grant.device.submit-user-code.1]
   const { bindingSecret, csrfToken } = await issueVerificationBinding(record, deviceStore);
   const cookie = buildDeviceBindingCookie(
     record.userCode,

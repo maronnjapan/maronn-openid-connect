@@ -28,7 +28,7 @@ export async function resolveRequestObject(
 ): Promise<ResolvedRequestObjectParams> {
   const config = deps.config;
   const clientKeyResolver = getClientKeyResolver(deps);
-  // [^1]
+  // [^request-object.resolve-request-object.1]
   return resolveRequestObjectParams(params, {
     loadJwks: ({ kid }) => clientKeyResolver.findClientKeys(client.clientId, 'request_object', { kid }),
     supportedSigningAlgs: [...config.requestObjectSigningAlgValuesSupported],

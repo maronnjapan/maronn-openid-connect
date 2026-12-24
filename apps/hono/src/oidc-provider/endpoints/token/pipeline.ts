@@ -90,7 +90,7 @@ async function token(deps: ProviderDependencies, request: ProviderRequest, respo
     await validateDpopGrantBinding(deps, params, authenticatedClientId, dpopJkt);
 
     // [require-sender-constraint] 送信者制約のないトークンの発行を断る — FAPI 2.0 Security Profile §5.3.2.1 / RFC 6749 §5.2
-    // [^1]
+    // [^token.pipeline.1]
     const tokenBinding = requireSenderConstraint(deps, certificateTokenBinding ?? dpopTokenBinding);
 
     // [dispatch-client-credentials] (feature: client-credentials) client_credentials グラントに応答する — RFC 6749 §4.4 / OAuth 2.1 §4.2
@@ -140,7 +140,7 @@ async function token(deps: ProviderDependencies, request: ProviderRequest, respo
     const { acr, amr } = await resolveTokenAcrAmr(deps, { subject, validatedRequest });
 
     // [issue-access-token] アクセストークンを発行する — RFC 9068 §2.2 / §2.2.1 / §3
-    // [^2]
+    // [^token.pipeline.2]
     const issuedAt = Math.floor(Date.now() / 1000);
     const { accessToken, accessTokenPayload, audience } = await issueAccessToken(deps, { signingKey, subject, validatedRequest, issuedAt, acr, binding: tokenBinding });
 

@@ -74,7 +74,7 @@ export async function redeemDeviceCode(
     const accessTokenStore = deps.accessTokenStore;
     const deviceStore = deps.deviceAuthorizationStore;
 
-    // [^1]
+    // [^device-authorization-grant.dispatch-device-code.1]
     const deviceGrant = await processDeviceCodeGrant({
       params,
       client: tokenClient,
@@ -82,11 +82,11 @@ export async function redeemDeviceCode(
     });
 
     const deviceConfig = deps.config;
-    // [^2]
+    // [^device-authorization-grant.dispatch-device-code.2]
     const deviceSigningKey: SigningKey = deps.signingKeys[0];
     const devicePrivateKey = deviceSigningKey.privateKey;
     const deviceKeyId = deviceSigningKey.keyId;
-    // [^3]
+    // [^device-authorization-grant.dispatch-device-code.3]
     const deviceIdTokenSigningKeys = (deps.idTokenSigningKeys as SigningKey[] | undefined) ?? [];
     const deviceRegisteredClient = (await tokenClientResolver.findClient(
       authenticatedClientId,
@@ -111,7 +111,7 @@ export async function redeemDeviceCode(
         ? createOpaqueAccessTokenIssuer()
         : createJwtAccessTokenIssuer();
 
-    // [^4]
+    // [^device-authorization-grant.dispatch-device-code.4]
     const deviceAudience = buildAccessTokenAudience({
       userInfoEndpoint: `${deviceConfig.issuer}/userinfo`,
       issuer: deviceConfig.issuer,
@@ -140,7 +140,7 @@ export async function redeemDeviceCode(
       acrResolver: deviceAcrResolver,
     });
 
-    // [^5]
+    // [^device-authorization-grant.dispatch-device-code.5]
     let deviceIdToken: string | undefined;
     if (deviceGrant.scope.includes('openid')) {
       const deviceAtHash = await computeAtHash(deviceAccessToken, deviceIdTokenPrivateKey);
@@ -177,7 +177,7 @@ export async function redeemDeviceCode(
       ...accessTokenRecordOf(binding),
     });
 
-    // [^6]
+    // [^device-authorization-grant.dispatch-device-code.6]
     const deviceRefreshToken = deviceGrant.scope.includes('offline_access')
       ? generateRandomString(32)
       : undefined;
@@ -215,7 +215,7 @@ export async function redeemDeviceCode(
       },
     });
   } catch (error) {
-    // [^7]
+    // [^device-authorization-grant.dispatch-device-code.7]
     if (error instanceof DeviceAuthorizationError) {
       throw new TokenEndpointError({
         status: error.statusCode,

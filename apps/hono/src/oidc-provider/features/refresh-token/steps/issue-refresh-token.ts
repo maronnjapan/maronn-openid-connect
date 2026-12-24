@@ -45,20 +45,20 @@ export async function issueRefreshToken(
   const config = deps.config;
   const refreshToken = generateRandomString(32);
 
-  // [^1]
+  // [^refresh-token.issue-refresh-token.1]
   if (authTime === undefined) {
     throw new TokenError(
       TokenErrorCode.InvalidGrant,
       'authTime is required to issue a refresh token',
     );
   }
-  // [^2]
+  // [^refresh-token.issue-refresh-token.2]
   const originalIssuedAt =
     validatedRequest.grantType === 'refresh_token'
       ? validatedRequest.originalIssuedAt
       : issuedAt;
   const refreshTokenExpiresAt = originalIssuedAt + config.refreshTokenAbsoluteLifetime;
-  // [^3]
+  // [^refresh-token.issue-refresh-token.3]
   const refreshTokenScope =
     decision.grantHasOfflineAccess && !validatedRequest.scope.includes('offline_access')
       ? [...validatedRequest.scope, 'offline_access']

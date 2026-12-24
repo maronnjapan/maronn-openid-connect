@@ -37,7 +37,7 @@ export async function buildUserInfoResponse(
     return { status: 200, body: claims };
   }
 
-  // [^1]
+  // [^userinfo.build-response.1]
   const config = deps.config;
   const userinfoSigningKeys = (deps.userinfoSigningKeys as SigningKey[] | undefined) ?? [];
   let selectedUserinfoKey: SigningKey;

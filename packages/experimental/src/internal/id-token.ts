@@ -93,7 +93,7 @@ export function validateIdTokenHintHeader(
   if (!headerAlg || headerAlg === 'none') {
     throw new IdTokenHintError('id_token_hint alg is missing or "none"');
   }
-  // [^1]
+  // [^experimental.internal.id-token.1]
   assertNoExternalKeyHeaders(header);
   const headerKid = typeof header['kid'] === 'string' ? (header['kid'] as string) : undefined;
   return { algorithm: headerAlg, keyId: headerKid };
@@ -122,7 +122,7 @@ export async function verifyIdTokenHintSignature(
 ): Promise<void> {
   for (const jwk of candidates) {
     if (jwk.alg !== algorithm) {
-      // [^2]
+      // [^experimental.internal.id-token.2]
       continue;
     }
     let publicKey: CryptoKey;

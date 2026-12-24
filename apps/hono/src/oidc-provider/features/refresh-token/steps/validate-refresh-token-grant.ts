@@ -34,31 +34,31 @@ export async function validateRefreshTokenGrant(
 ): Promise<ValidatedRefreshTokenRequest | undefined> {
   if (grantType !== 'refresh_token') return undefined;
   const refreshTokenResolver = deps.refreshTokenResolver;
-  // [^1]
+  // [^refresh-token.validate-refresh-token-grant.1]
   const authenticationSessionResolver = deps.authenticationSessionResolver;
 
-  // [^2]
+  // [^refresh-token.validate-refresh-token-grant.2]
   const { refreshTokenInfo } = await resolveRefreshToken(
     params,
     refreshTokenResolver,
   );
 
-  // [^3]
+  // [^refresh-token.validate-refresh-token-grant.3]
   await validateRefreshTokenUnused(refreshTokenInfo, refreshTokenResolver);
 
-  // [^4]
+  // [^refresh-token.validate-refresh-token-grant.4]
   validateRefreshTokenClient(refreshTokenInfo, authenticatedClientId);
 
-  // [^5]
+  // [^refresh-token.validate-refresh-token-grant.5]
   validateRefreshTokenExpiration(refreshTokenInfo);
 
-  // [^6]
+  // [^refresh-token.validate-refresh-token-grant.6]
   validateRefreshTokenIdleTimeout(refreshTokenInfo, undefined);
 
-  // [^7]
+  // [^refresh-token.validate-refresh-token-grant.7]
   await validateRefreshTokenSession(refreshTokenInfo, authenticationSessionResolver);
 
-  // [^8]
+  // [^refresh-token.validate-refresh-token-grant.8]
   const effectiveScope = validateRefreshTokenScope(
     params.scope,
     refreshTokenInfo.scope,

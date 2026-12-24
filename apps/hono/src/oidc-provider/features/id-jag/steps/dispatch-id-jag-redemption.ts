@@ -62,14 +62,14 @@ export async function redeemIdJag(
       configuredExpiresIn: idJagRedemptionConfig.accessTokenExpiresIn,
     });
 
-    // [^1]
+    // [^id-jag.dispatch-id-jag-redemption.1]
     const idJagAccessTokenSigningKey: SigningKey = deps.signingKeys[0];
     const idJagTokenIssuer: AccessTokenIssuer =
       idJagRedemptionConfig.accessTokenFormat === 'opaque'
         ? createOpaqueAccessTokenIssuer()
         : createJwtAccessTokenIssuer();
 
-    // [^2]
+    // [^id-jag.dispatch-id-jag-redemption.2]
     const idJagAudience = buildAccessTokenAudience({
       userInfoEndpoint: `${idJagRedemptionConfig.issuer}/userinfo`,
       requested: idJagGrant.requestedResources,
@@ -122,7 +122,7 @@ export async function redeemIdJag(
       },
     });
   } catch (error) {
-    // [^3]
+    // [^id-jag.dispatch-id-jag-redemption.3]
     if (error instanceof IdJagError) {
       throw new TokenEndpointError({
         status: error.statusCode,

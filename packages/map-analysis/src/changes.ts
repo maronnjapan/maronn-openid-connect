@@ -19,16 +19,16 @@
  * file moved between roots pairs with its new place, not with a copy of the
  * same text outside them (the samples hold the generated copy of core).
  *
- * The files before and after are read with the notes of their comments
- * files in place of their markers (comments.ts), each revision with the
- * comments files it had: those of the fork point come from git.
+ * The files before and after are read with the notes of the comments file
+ * in place of their markers (comments.ts), each revision with the comments
+ * file it had: the one of the fork point comes from git.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import type { Failure, FlowTree, FrameChange, FrameChangeEntry, MapChanges, Reach, TreeNode } from './model.js';
 import { readRevision, type FrameInfo, type Revision } from './analyze.js';
-import { Comments, sourcePathsOf } from './comments.js';
+import { Comments, commentsPathOf, sourcePathsOf } from './comments.js';
 import { countWords, diffTrees, markCounts, nodeWords, placeHunks } from './diff.js';
 import { escapingFailures } from './failures.js';
 import { CallGraph, reachOf, rootOf, type EndpointRoot } from './impact.js';
@@ -283,11 +283,10 @@ export function collectChanges(input: ChangeInput): ChangeResult {
   const head = run(['rev-parse', 'HEAD']).trim();
   // The roots the files before are read with (see the module comment).
   const baseRoots = rootsAt(root, forkPoint, repo.roots, repo.cli.definition);
-  // The comments files the fork point had: a revision from before them has none, and its code carries its comments.
-  const baseComments = new Comments(baseRoots, repo.cli.comments, (path) => {
-    const shown = spawnSync('git', ['show', `${forkPoint}:${path}`], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    return shown.status === 0 ? shown.stdout : undefined;
-  });
+  // The comments file the fork point had, by the extract.json it had: a revision from before the file has none, and its code carries its comments.
+  const baseFiles = revisionFiles(root, forkPoint);
+  const baseCommentsPath = commentsPathOf(baseFiles.exists(EXTRACTION_PATH) ? (JSON.parse(baseFiles.read(EXTRACTION_PATH)) as ExtractionDefinition) : repo.cli.definition);
+  const baseComments = new Comments(baseRoots, repo.cli.comments, baseCommentsPath !== undefined && baseFiles.exists(baseCommentsPath) ? baseFiles.read(baseCommentsPath) : undefined);
   const untracked = run(['ls-files', '--others', '--exclude-standard', '-z'])
     .split('\0')
     .filter((path) => path !== '');
@@ -325,14 +324,11 @@ export function collectChanges(input: ChangeInput): ChangeResult {
   const pairs: Array<{ before?: { root: string; module: string; text: string }; after?: { root: string; module: string; text: string } }> = [];
   let otherFiles = 0;
   let testFiles = 0;
-  // The source files whose code the diff leaves as it is and whose comments file it changes: the map says something else of them, so they are compared too.
+  // The source files whose code the diff leaves as it is and whose words the comments file changes: the map says something else of them, so they are compared too.
   const changedPaths = new Set(files.flatMap((file) => [file.before, file.after]).filter((path): path is string => path !== undefined));
   const noted = new Set<string>();
-  for (const path of changedPaths) {
-    for (const source of [...sourcePathsOf(repo.roots, repo.cli.comments, path), ...sourcePathsOf(baseRoots, repo.cli.comments, path)]) {
-      if (changedPaths.has(source) || (moduleOf(repo.roots, source) === undefined && moduleOf(baseRoots, source) === undefined)) continue;
-      if (existsSync(join(root, source)) && revisionFiles(root, forkPoint).exists(source)) noted.add(source);
-    }
+  for (const source of sourcePathsOf(root, repo.roots, repo.cli.comments, baseComments, repo.comments)) {
+    if (!changedPaths.has(source) && baseFiles.exists(source)) noted.add(source);
   }
   const compared: ChangedFile[] = [...files, ...[...noted].sort().map((path): ChangedFile => ({ status: 'M', before: path, after: path }))];
   for (const file of compared) {
@@ -413,7 +409,7 @@ export function collectChanges(input: ChangeInput): ChangeResult {
     const a = partsOf(was.text, was.frame);
     const b = partsOf(now.text, now.frame);
     const code = !same(a.code, b.code);
-    // What the frame is said to do: the JSDoc above it, and its section of the comments file.
+    // What the frame is said to do: the JSDoc above it, and its words in the comments file.
     const docs = !same(a.doc, b.doc) || baseComments.docOf(was.frame.root, was.frame.module, was.frame.name) !== repo.comments.docOf(now.frame.root, now.frame.module, now.frame.name);
     const moved = was.frame.module !== now.frame.module;
     if (!code && !docs && !moved) return;

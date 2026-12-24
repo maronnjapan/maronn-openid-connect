@@ -36,7 +36,7 @@ export function parsePushedAuthorizationRequest(input: PushedAuthorizationReques
   }
 
   if (input.body === null) throw new Error('The body of the pushed authorization request could not be read');
-  // [^1]
+  // [^par.par.parse-request.1]
   const rawBody = input.body;
   const params: Record<string, string> = {};
   const seen = new Set<string>();

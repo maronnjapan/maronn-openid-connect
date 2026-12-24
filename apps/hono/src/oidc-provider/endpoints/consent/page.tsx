@@ -35,7 +35,7 @@ async function decideConsent({ request, deps, views }: ScreenInput): Promise<Pro
   if (outcome.kind === 'error') return renderErrorPage(views, outcome);
   if (outcome.kind === 'response') return toResponse(outcome.response);
   if (outcome.kind === 'invalid_decision') {
-    // [^1]
+    // [^consent.page.1]
     return renderErrorPage(views, {
       error: 'Invalid consent decision. Please use the Approve or Deny button.',
       statusCode: 400,
@@ -47,6 +47,6 @@ async function decideConsent({ request, deps, views }: ScreenInput): Promise<Pro
       statusCode: 400,
     });
   }
-  // [^2]
+  // [^consent.page.2]
   return respondToClient(views, outcome.response, outcome.cookies);
 }

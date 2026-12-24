@@ -143,7 +143,7 @@ export function matchesIdJagIssuanceRequest(params: Record<string, string>): boo
 }
 
 export function authorizeIdJagIssuanceClient(client: TokenClientInfo): void {
-  // [^1]
+  // [^experimental.id-jag.issue-id-jag.1]
   const grantTypes = client.grantTypes ?? ['authorization_code'];
   if (!grantTypes.includes(TOKEN_EXCHANGE_GRANT_TYPE)) {
     throw new IdJagError(
@@ -172,7 +172,7 @@ export function parseIdJagIssuanceParams(
   if (subjectTokenType === undefined) {
     throw new IdJagError('invalid_request', 'subject_token_type is required');
   }
-  // [^2]
+  // [^experimental.id-jag.issue-id-jag.2]
   const supportedSubjectTypes: string[] = [
     TOKEN_TYPE_ID_TOKEN,
     ...(options.allowRefreshTokenSubjects === true ? [TOKEN_TYPE_REFRESH_TOKEN] : []),
@@ -184,7 +184,7 @@ export function parseIdJagIssuanceParams(
     );
   }
 
-  // [^3]
+  // [^experimental.id-jag.issue-id-jag.3]
   const audience = optional(params['audience']);
   if (audience === undefined) {
     throw new IdJagError('invalid_request', 'audience is required');
@@ -192,7 +192,7 @@ export function parseIdJagIssuanceParams(
 
   const resource = optional(params['resource']);
   if (resource !== undefined && !isAbsoluteUriWithoutFragment(resource)) {
-    // [^4]
+    // [^experimental.id-jag.issue-id-jag.4]
     throw new IdJagError(
       'invalid_request',
       'resource must be an absolute URI without a fragment component',
@@ -202,7 +202,7 @@ export function parseIdJagIssuanceParams(
   const actorToken = optional(params['actor_token']);
   const actorTokenType = optional(params['actor_token_type']);
   if (options.allowActorTokens !== true) {
-    // [^5]
+    // [^experimental.id-jag.issue-id-jag.5]
     if (actorToken !== undefined || actorTokenType !== undefined) {
       throw new IdJagError(
         'invalid_request',
@@ -210,7 +210,7 @@ export function parseIdJagIssuanceParams(
       );
     }
   } else {
-    // [^6]
+    // [^experimental.id-jag.issue-id-jag.6]
     if (actorToken !== undefined && actorTokenType === undefined) {
       throw new IdJagError(
         'invalid_request',
@@ -223,7 +223,7 @@ export function parseIdJagIssuanceParams(
         'actor_token_type must not be present without actor_token',
       );
     }
-    // [^7]
+    // [^experimental.id-jag.issue-id-jag.7]
     if (
       actorTokenType !== undefined &&
       !(ACTOR_TOKEN_TYPES_SUPPORTED as readonly string[]).includes(actorTokenType)
@@ -235,7 +235,7 @@ export function parseIdJagIssuanceParams(
     }
   }
 
-  // [^8]
+  // [^experimental.id-jag.issue-id-jag.8]
   if (optional(params['authorization_details']) !== undefined) {
     throw new IdJagError(
       'invalid_request',
@@ -275,7 +275,7 @@ export async function resolveIdJagSubject(options: {
     throw error;
   }
 
-  // [^9]
+  // [^experimental.id-jag.issue-id-jag.9]
   const authTime = typeof payload['auth_time'] === 'number' ? payload['auth_time'] : undefined;
   const acr = typeof payload['acr'] === 'string' ? payload['acr'] : undefined;
   const amr =
@@ -309,14 +309,14 @@ export async function resolveIdJagSubjectFromRefreshToken(options: {
     );
     info = resolved.refreshTokenInfo;
 
-    // [^10]
+    // [^experimental.id-jag.issue-id-jag.10]
     await validateRefreshTokenUnused(info, options.refreshTokenResolver);
     validateRefreshTokenClient(info, options.clientId);
     validateRefreshTokenExpiration(
       info,
       Math.floor((options.now ?? new Date()).getTime() / 1000),
     );
-    // [^11]
+    // [^experimental.id-jag.issue-id-jag.11]
     await validateRefreshTokenSession(info, options.authenticationSessionResolver);
   } catch (error) {
     if (isTokenError(error)) {
@@ -411,7 +411,7 @@ export function validateIdJagAudience(options: {
   allowedAudiences: string[];
 }): void {
   if (options.audience === options.issuer) {
-    // [^12]
+    // [^experimental.id-jag.issue-id-jag.12]
     throw new IdJagError(
       'invalid_target',
       'The requested audience must belong to a different trust domain than this authorization server',
@@ -516,7 +516,7 @@ export function buildIdJagIssuanceResponse(options: {
 export async function processIdJagIssuanceRequest(
   context: IdJagIssuanceContext,
 ): Promise<IdJagIssuanceResponse> {
-  // [^13]
+  // [^experimental.id-jag.issue-id-jag.13]
   authorizeIdJagIssuanceClient(context.client);
 
   const parsed = parseIdJagIssuanceParams(context.params, {
@@ -542,7 +542,7 @@ export async function processIdJagIssuanceRequest(
           jwks: context.jwks,
         });
 
-  // [^14]
+  // [^experimental.id-jag.issue-id-jag.14]
   const actor =
     parsed.actorToken === undefined
       ? undefined

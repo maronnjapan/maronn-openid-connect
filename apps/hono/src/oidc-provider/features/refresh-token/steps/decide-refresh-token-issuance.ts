@@ -32,24 +32,24 @@ export function decideRefreshTokenIssuance(
 ): RefreshTokenDecision {
   const config = deps.config;
 
-  // [^1]
+  // [^refresh-token.decide-refresh-token-issuance.1]
   const clientAllowsRefreshGrant = clientAllowsRefreshTokenGrant(tokenClient);
 
-  // [^2]
+  // [^refresh-token.decide-refresh-token-issuance.2]
   const grantHasOfflineAccess =
     clientAllowsRefreshGrant &&
     (validatedRequest.grantType === 'refresh_token'
       ? validatedRequest.hadOfflineAccess
       : validatedRequest.scope.includes('offline_access'));
 
-  // [^3]
+  // [^refresh-token.decide-refresh-token-issuance.3]
   const boundSessionId = grantHasOfflineAccess ? undefined : validatedRequest.sessionId;
 
-  // [^4]
+  // [^refresh-token.decide-refresh-token-issuance.4]
   const keepsPresentedRefreshToken =
     validatedRequest.grantType === 'refresh_token' && !config.refreshTokenRotationEnabled;
 
-  // [^5]
+  // [^refresh-token.decide-refresh-token-issuance.5]
   const issueRefreshToken =
     clientAllowsRefreshGrant &&
     !keepsPresentedRefreshToken &&

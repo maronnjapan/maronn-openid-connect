@@ -49,7 +49,7 @@ export interface RenderViewInit {
 }
 
 export async function renderView(view: ViewResult, init?: RenderViewInit): Promise<ProviderResponse> {
-  // [^1]
+  // [^views.1]
   const element = (await view) as { toString(): string | Promise<string> };
   return {
     status: init?.status ?? 200,
@@ -148,7 +148,7 @@ export function DecisionOutcome(props: { approved: boolean; clientId: string }):
 }
 
 function defaultLoginPage(params: LoginPageParams): JSX.Element {
-  // [^2]
+  // [^views.2]
   return (
     <Layout title="Login">
       <h1>Login</h1>

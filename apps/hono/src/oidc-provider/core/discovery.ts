@@ -114,10 +114,10 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
   if (!config.idTokenSigningKeys || config.idTokenSigningKeys.length === 0) {
     throw new Error('idTokenSigningKeys must not be empty');
   }
-  // [^1]
+  // [^core.discovery.1]
   assertHasRs256Key(config.idTokenSigningKeys);
 
-  // [^2]
+  // [^core.discovery.2]
   const idTokenAlgs: string[] = [];
   const seenAlgs = new Set<string>();
   for (const key of config.idTokenSigningKeys) {
@@ -138,14 +138,14 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
     id_token_signing_alg_values_supported: idTokenAlgs,
   };
 
-  // [^3]
+  // [^core.discovery.3]
   if (config.userinfoEndpoint) {
     metadata.userinfo_endpoint = config.userinfoEndpoint;
   }
   if (config.registrationEndpoint) {
     metadata.registration_endpoint = config.registrationEndpoint;
   }
-  // [^4]
+  // [^core.discovery.4]
   if (config.scopesSupported && config.scopesSupported.length > 0) {
     metadata.scopes_supported = config.scopesSupported;
   }
@@ -153,7 +153,7 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
     metadata.claims_supported = config.claimsSupported;
   }
   if (config.claimTypesSupported && config.claimTypesSupported.length > 0) {
-    // [^5]
+    // [^core.discovery.5]
     const invalid = config.claimTypesSupported.filter((t) => t !== 'normal');
     if (invalid.length > 0) {
       throw new Error(
@@ -170,14 +170,14 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
       config.userinfoSigningAlgValuesSupported;
   }
 
-  // [^6]
+  // [^core.discovery.6]
   if (config.grantTypesSupported && config.grantTypesSupported.length > 0) {
     metadata.grant_types_supported = config.grantTypesSupported;
   }
   if (config.tokenEndpointAuthMethodsSupported && config.tokenEndpointAuthMethodsSupported.length > 0) {
     metadata.token_endpoint_auth_methods_supported = config.tokenEndpointAuthMethodsSupported;
   }
-  // [^7]
+  // [^core.discovery.7]
   const advertisesJwtClientAuth = (config.tokenEndpointAuthMethodsSupported ?? []).some(
     (method) => method === 'private_key_jwt' || method === 'client_secret_jwt',
   );
@@ -196,7 +196,7 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
     config.tokenEndpointAuthSigningAlgValuesSupported &&
     config.tokenEndpointAuthSigningAlgValuesSupported.length > 0
   ) {
-    // [^8]
+    // [^core.discovery.8]
     if (config.tokenEndpointAuthSigningAlgValuesSupported.includes('none')) {
       throw new Error('token_endpoint_auth_signing_alg_values_supported must not contain none');
     }
@@ -223,13 +223,13 @@ export function buildProviderMetadata(config: ProviderMetadataConfig): ProviderM
       config.requestObjectSigningAlgValuesSupported;
   }
 
-  // [^9]
+  // [^core.discovery.9]
   if (config.authorizationResponseIssParameterSupported !== undefined) {
     metadata.authorization_response_iss_parameter_supported =
       config.authorizationResponseIssParameterSupported;
   }
 
-  // [^10]
+  // [^core.discovery.10]
   if (config.introspectionEndpoint) {
     metadata.introspection_endpoint = config.introspectionEndpoint;
   }

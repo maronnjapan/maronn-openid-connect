@@ -32,7 +32,7 @@ export async function issueConsentedAuthorizationCode(
   const transactionStore = deps.transactionStore;
   const authCodeStore = deps.authCodeStore;
   const responseParams = await completeAuthTransaction(transactionId, transaction, transactionStore);
-  // [^1]
+  // [^consent.issue-authorization-code.1]
   const grantedScope = await resolveGrantableScopes(
     transaction.scope.split(' ').filter(Boolean),
     session.subject,
@@ -44,7 +44,7 @@ export async function issueConsentedAuthorizationCode(
     sessionId: session.sessionId,
     ttlSeconds: config.authorizationCodeTtl,
   });
-  // [^2]
+  // [^consent.issue-authorization-code.2]
   await authCodeStore.set(authCodeData.code, { ...authCodeData, ...confirmationRecordOf(transaction) });
   return { responseParams, authCodeData, grantedScope };
 }

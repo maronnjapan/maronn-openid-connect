@@ -30,7 +30,7 @@ export async function resolveTokenAcrAmr(
     return { acr: validatedRequest.acr, amr: validatedRequest.amr };
   }
 
-  // [^1]
+  // [^token.resolve-acr-amr.1]
   const requestedAcrValues = selectRequestedAcrValues(validatedRequest.acrValues, validatedRequest.claims);
 
   const acrResolver = deps.acrResolver as AcrResolver | undefined;
@@ -44,6 +44,6 @@ export async function resolveTokenAcrAmr(
     return { acr, amr };
   }
 
-  // [^2]
+  // [^token.resolve-acr-amr.2]
   return { acr: selectPreferredAcr(requestedAcrValues), amr: undefined };
 }

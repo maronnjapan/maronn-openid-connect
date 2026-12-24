@@ -15,6 +15,6 @@ export class BackchannelAuthenticationEndpointError extends Error {
 }
 
 export function noStore(response: EndpointResponse): EndpointResponse {
-  // [^1]
+  // [^ciba.backchannel-authentication.response.1]
   return { ...response, headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache', ...response.headers } };
 }

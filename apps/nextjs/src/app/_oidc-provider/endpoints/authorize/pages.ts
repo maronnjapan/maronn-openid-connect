@@ -18,11 +18,11 @@ function screenUrl(issuer: string, path: '/login' | '/consent', transactionId: s
 function respond({ request, deps }: EndpointInput, outcome: AuthorizationOutcome): ProviderResponse {
   const issuer = deps.config.issuer;
   if (outcome.kind === 'bad_request') {
-    // [^1]
+    // [^nextjs.authorize.pages.1]
     return toResponse({ status: 400, body: { error: outcome.error, error_description: outcome.errorDescription } });
   }
   if (outcome.kind === 'authorization_response') {
-    // [^2]
+    // [^nextjs.authorize.pages.2]
     return respondToClient(outcome.response, outcome.cookies);
   }
   if (outcome.kind === 'response') return toResponse(outcome.response);
@@ -33,7 +33,7 @@ function respond({ request, deps }: EndpointInput, outcome: AuthorizationOutcome
     return redirectWithCookies(screenUrl(issuer, '/consent', outcome.transactionId), outcome.cookies);
   }
   if (outcome.kind === 'error') {
-    // [^3]
+    // [^nextjs.authorize.pages.3]
     if ((request.headers.accept ?? '').includes('application/json')) {
       return toResponse({ status: 400, body: { error: outcome.error, error_description: outcome.errorDescription } });
     }

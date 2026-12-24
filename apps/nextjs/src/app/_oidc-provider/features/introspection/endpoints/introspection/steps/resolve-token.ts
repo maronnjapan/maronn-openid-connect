@@ -28,12 +28,12 @@ export async function resolveIntrospectedToken(
   const accessTokenResolver = deps.introspectionAccessTokenResolver;
   const refreshTokenResolver = deps.introspectionRefreshTokenResolver;
 
-  // [^1]
+  // [^introspection.introspection.resolve-token.1]
   const token = requireIntrospectionToken({
     token: typeof params.token === 'string' ? params.token : undefined,
   });
 
-  // [^2]
+  // [^introspection.introspection.resolve-token.2]
   requireIntrospectionClient(authenticatedClientId);
 
   return resolveIntrospectionToken({

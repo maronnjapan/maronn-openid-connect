@@ -189,7 +189,7 @@ export async function registerClient(db: SqlDatabase, client: ClientRegistration
     clientType === 'confidential'
       ? selectRegisteredClientAuthMethods(client).filter((method): method is ClientAuthType => method !== 'none')
       : [];
-  // [^1]
+  // [^db.sql.clients.1]
   const auths: Array<{ id: string; method: ClientAuthType; secretHash?: string }> = [];
   for (const method of methods) {
     if (!isSecretClientAuthType(method)) {
@@ -199,7 +199,7 @@ export async function registerClient(db: SqlDatabase, client: ClientRegistration
     }
   }
   const authIds = auths.map((auth) => auth.id);
-  // [^2]
+  // [^db.sql.clients.2]
   await db.run({
     sql: exceptIds('DELETE FROM client_secrets WHERE id IN (SELECT id FROM client_auths WHERE client_id = ?)', authIds),
     params: [client.clientId, ...authIds],

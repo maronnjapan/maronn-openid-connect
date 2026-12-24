@@ -43,16 +43,16 @@ export async function reuseExistingSession(
     existingSession !== null &&
     (transaction.maxAge === undefined ||
       !requiresReauthentication(transaction.maxAge, existingSession.authTime));
-  // [^1]
+  // [^authorize.reuse-session.1]
   const hintMatchesSession =
     verifiedHintSubject === undefined ||
     (existingSession !== null && verifiedHintSubject === existingSession.subject);
   if (!existingSession || !sessionIsFresh || !hintMatchesSession) return undefined;
 
-  // [^2]
+  // [^authorize.reuse-session.2]
   const consentResolver = deps.consentResolver;
 
-  // [^3]
+  // [^authorize.reuse-session.3]
   transaction.scope = (await resolveGrantableScopes(
     transaction.scope.split(' ').filter(Boolean),
     existingSession.subject,
@@ -75,7 +75,7 @@ export async function reuseExistingSession(
     authTime: existingSession.authTime,
     sessionId: existingSession.sessionId,
   });
-  // [^4]
+  // [^authorize.reuse-session.4]
   return {
     kind: 'consent',
     transactionId,

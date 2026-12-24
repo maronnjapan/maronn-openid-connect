@@ -12,7 +12,7 @@ export async function respondToClient(
   if (response.method === 'redirect') {
     return redirectWithCookies(response.location, cookies);
   }
-  // [^1]
+  // [^pages.authorization-response.1]
   const page = await renderView(<views.formPostPage action={response.action} fields={response.fields} />, {
     headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
   });

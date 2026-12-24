@@ -36,7 +36,7 @@ export async function authorizationErrorOutcome(
         ),
       };
     }
-    // [^1]
+    // [^authorize.respond-error.1]
     return { kind: 'error', error: error.error, errorDescription: error.errorDescription };
   }
   return { kind: 'server_error' };

@@ -30,20 +30,20 @@ export async function resolvePushedAuthorizationRequest(
 ): Promise<AuthorizationRequestInput> {
   const parStore = deps.parStore;
   try {
-    // [^1]
+    // [^par.resolve-pushed-request.1]
     if (parConfig.requirePushedAuthorizationRequests) {
       assertPushedRequestUsed(params);
     }
     const pushedParams = await resolvePushedRequestUri({ params, store: parStore, deferConsumption: parConfig.allowPendingRequestReuse });
     if (pushedParams === null) return params;
     if (!isAuthorizationRequestParams(pushedParams)) {
-      // [^2]
+      // [^par.resolve-pushed-request.2]
       throw new PushedRequestUriError('invalid_request_uri', 'The request_uri is invalid, expired, or has already been used');
     }
     return pushedParams;
   } catch (error) {
     if (error instanceof PushedRequestUriError) {
-      // [^3]
+      // [^par.resolve-pushed-request.3]
       if (parConfig.redirectErrorsToRegisteredUri && 'clientResolver' in deps) {
         const client = await deps.clientResolver.findClient(params.client_id);
         const target = params.redirect_uri ?? (client?.redirectUris.length === 1 ? client.redirectUris[0] : undefined);

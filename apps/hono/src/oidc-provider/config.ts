@@ -70,7 +70,7 @@ const baseProviderConfig = {
 export function createProviderConfig(
   overrides: Partial<ProviderConfig> = {},
 ): ProviderConfig {
-  // [^1]
+  // [^config.1]
   return {
     ...baseProviderConfig,
     ...configOf(features),

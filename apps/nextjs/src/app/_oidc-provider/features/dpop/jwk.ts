@@ -43,7 +43,7 @@ function profileOf(alg: string): AlgorithmProfile | undefined {
   const rsaHash = /^(?:RS|PS)(256|384|512)$/.exec(alg)?.[1];
   if (rsaHash !== undefined) {
     const bits = Number(rsaHash);
-    // [^1]
+    // [^dpop.jwk.1]
     return alg.startsWith('PS')
       ? { kty: 'RSA', importParams: { name: 'RSA-PSS', hash: `SHA-${bits}` }, verifyParams: { name: 'RSA-PSS', saltLength: bits / 8 } }
       : { kty: 'RSA', importParams: { name: 'RSASSA-PKCS1-v1_5', hash: `SHA-${bits}` }, verifyParams: { name: 'RSASSA-PKCS1-v1_5' } };

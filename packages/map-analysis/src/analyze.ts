@@ -50,7 +50,7 @@ export interface RevisionInput {
   joinLinesFlat(lines: readonly string[]): string;
   /** The files the compiler reads instead of those on disk: the files of a base revision, and the files whose note markers carry their words (comments.ts). */
   overlay?: Overlay;
-  /** The comments files of the revision: the words of the members of the interfaces are read from them. */
+  /** The comments file of the revision: the words of the members of the interfaces are read from it. */
   comments?: Comments;
   /** Read the links of every file too (symbols.ts), telling the functions of the catalog by id; the code view of the working tree needs them, a base revision does not. */
   links?: { isFunction(id: string): boolean };

@@ -40,7 +40,7 @@ export async function resolveTrustedIdentityProviders(): Promise<IdJagTrustedIde
       continue;
     }
     if (entry.jwksUri === undefined) {
-      // [^1]
+      // [^id-jag.config.1]
       continue;
     }
     const cached = idJagJwksCache.get(entry.jwksUri);
@@ -48,7 +48,7 @@ export async function resolveTrustedIdentityProviders(): Promise<IdJagTrustedIde
       resolved.push({ issuer: entry.issuer, jwks: cached.jwks });
       continue;
     }
-    // [^2]
+    // [^id-jag.config.2]
     const response = await fetch(entry.jwksUri);
     if (!response.ok) {
       throw new Error(`Fetching the JWKS of trusted IdP ${entry.issuer} failed with status ${response.status}`);

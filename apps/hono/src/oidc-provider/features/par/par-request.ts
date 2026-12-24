@@ -232,7 +232,7 @@ export async function handlePushedAuthorizationRequest(
   }
   const clientId = presented.clientId;
 
-  // [^1]
+  // [^par.par-request.1]
   const params = { ...context.params, client_id: clientId };
   await validatePushedAuthorizationParams(params, context.clientResolver, context.validationOptions);
 
@@ -278,7 +278,7 @@ function toParErrorCodeFromAuthorization(code: AuthorizationErrorCode): ParError
     case AuthorizationErrorCode.UnsupportedResponseType:
       return 'unsupported_response_type';
     default:
-      // [^2]
+      // [^par.par-request.2]
       return 'invalid_request';
   }
 }

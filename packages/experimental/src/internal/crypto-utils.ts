@@ -8,11 +8,11 @@ export async function verify(data: string, signature: string, publicKey: CryptoK
   if (algorithm.name === 'RSASSA-PKCS1-v1_5' && 'hash' in algorithm) {
     verifyParams = { name: 'RSASSA-PKCS1-v1_5' };
   } else if (algorithm.name === 'RSA-PSS' && (algorithm as RsaHashedKeyAlgorithm).hash.name === 'SHA-256') {
-    // [^1]
+    // [^experimental.internal.crypto-utils.1]
     verifyParams = { name: 'RSA-PSS', saltLength: 32 };
   } else if (algorithm.name === 'ECDSA' && 'namedCurve' in algorithm) {
     const namedCurve = (algorithm as EcKeyAlgorithm).namedCurve;
-    // [^2]
+    // [^experimental.internal.crypto-utils.2]
     const hash = namedCurve === 'P-256' ? 'SHA-256' : namedCurve === 'P-384' ? 'SHA-384' : 'SHA-512';
     verifyParams = { name: 'ECDSA', hash };
   } else {
@@ -35,7 +35,7 @@ export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
   for (let i = 0; i < bytes.length; i++) {
     const byte = bytes[i];
 
-    // [^3]
+    // [^experimental.internal.crypto-utils.3]
     if (byte === undefined) {
       throw new Error('Unexpected undefined byte in ArrayBuffer');
     }
@@ -43,19 +43,19 @@ export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
     binary += String.fromCharCode(byte);
   }
   const base64 = btoa(binary);
-  // [^4]
+  // [^experimental.internal.crypto-utils.4]
   return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function base64UrlToArrayBuffer(base64url: string): ArrayBuffer {
-  // [^5]
+  // [^experimental.internal.crypto-utils.5]
   const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
-  // [^6]
+  // [^experimental.internal.crypto-utils.6]
   const paddedBase64 = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
   const binary = atob(paddedBase64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
-    // [^7]
+    // [^experimental.internal.crypto-utils.7]
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes.buffer;
@@ -80,7 +80,7 @@ export function stringToArrayBuffer(str: string): ArrayBuffer {
 export function rsaModulusBitLength(jwkN: string): number {
   const bytes = new Uint8Array(base64UrlToArrayBuffer(jwkN));
   let i = 0;
-  // [^8]
+  // [^experimental.internal.crypto-utils.8]
   while (i < bytes.length && bytes[i] === 0) {
     i++;
   }
@@ -215,6 +215,6 @@ export async function importJwkForJwsVerification(
     );
   }
 
-  // [^9]
+  // [^experimental.internal.crypto-utils.9]
   throw new Error(`The JWK cannot be used with ${alg}`);
 }

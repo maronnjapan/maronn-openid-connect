@@ -29,11 +29,11 @@ export async function revokeToken(
   if (resolved === null) return;
   const resolvers = deps.revocationResolvers;
 
-  // [^1]
+  // [^revocation.revocation.revoke-token.1]
   validateRevocationTokenClient(resolved, authenticatedClientId);
 
   await revokeResolvedToken(token, resolved, resolvers);
 
-  // [^2]
+  // [^revocation.revocation.revoke-token.2]
   await revokeGrantAccessTokens(resolved, resolvers);
 }

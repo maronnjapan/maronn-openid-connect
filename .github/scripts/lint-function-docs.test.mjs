@@ -2,39 +2,39 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isCode, isSpecOnlyLine, lintSource } from './lint-function-docs.mjs';
 
-/** The rules a source breaks, with the sections of its comments file (name → text). */
+/** The rules a source breaks, with the words the comments file has for its declarations (name → text). */
 const rules = (path, source, sections = {}) => [...lintSource({ path, source, docs: new Map(Object.entries(sections)) })].map((v) => v.rule);
 
 describe('lintSource', () => {
   describe('function-doc', () => {
-    it('should accept an exported function with a section in the comments file', () => {
+    it('should accept an exported function with words in the comments file', () => {
       assert.deepEqual(rules('packages/core/src/a.ts', 'export function parse(): void {}\n', { parse: 'Parse the request.' }), []);
     });
 
-    it('should report an exported function without a section', () => {
+    it('should report an exported function without words', () => {
       assert.deepEqual(rules('packages/core/src/a.ts', 'export function parse(): void {}\n'), ['function-doc']);
       assert.deepEqual(rules('packages/core/src/a.ts', 'export function parse(): void {}\n', { other: 'Parse.' }), ['function-doc']);
     });
 
-    it('should report a section without a text', () => {
+    it('should report words without a text', () => {
       assert.deepEqual(rules('packages/core/src/a.ts', 'export function parse(): void {}\n', { parse: '' }), ['function-doc']);
     });
 
-    it('should not take a JSDoc in the code for the section', () => {
+    it('should not take a JSDoc in the code for the words', () => {
       assert.deepEqual(rules('packages/core/src/a.ts', '/** Parse the request. */\nexport function parse(): void {}\n'), ['function-doc']);
     });
 
-    it('should report a section that starts with a tag', () => {
+    it('should report words that start with a tag', () => {
       assert.deepEqual(rules('packages/core/src/a.ts', 'export function parse(a: string): void {}\n', { parse: '@spec RFC 6749 §3.2' }), ['function-doc']);
     });
 
-    it('should require a section of a Route Handler method and of a React component, not of a default export', () => {
+    it('should require the words of a Route Handler method and of a React component, not of a default export', () => {
       assert.deepEqual(rules('apps/nextjs/src/app/token/route.ts', 'export async function POST(request: Request): Promise<Response> {}\n'), ['function-doc']);
       assert.deepEqual(rules('apps/nextjs/src/app/_oidc-provider/error-view.tsx', 'export function ErrorView(): null { return null; }\n'), ['function-doc']);
       assert.deepEqual(rules('apps/nextjs/src/app/login/error.tsx', 'export default function LoginError(): null { return null; }\n'), []);
     });
 
-    it('should require a section of a function that is not exported', () => {
+    it('should require the words of a function that is not exported', () => {
       assert.deepEqual(rules('packages/core/src/a.ts', 'function helper(): void {}\n'), ['function-doc']);
       assert.deepEqual(rules('packages/core/src/a.ts', 'function splitScope(scope: string): string[] { return scope.split(" "); }\n', { splitScope: 'Split the scope into its values.' }), []);
     });

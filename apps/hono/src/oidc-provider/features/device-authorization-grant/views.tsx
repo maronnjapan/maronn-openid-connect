@@ -76,7 +76,7 @@ function defaultDeviceLoginPage(params: DeviceLoginPageParams): JSX.Element {
 }
 
 function defaultDeviceApprovalPage(params: DeviceApprovalPageParams): JSX.Element {
-  // [^1]
+  // [^device-authorization-grant.views.1]
   return (
     <Layout title="Authorize Device">
       <h1>Authorize Device</h1>

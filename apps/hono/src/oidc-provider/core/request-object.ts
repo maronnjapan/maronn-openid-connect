@@ -35,7 +35,7 @@ export async function parseRequestObject(
   }
 
   const parts = request.split('.');
-  // [^1]
+  // [^core.request-object.1]
   if (parts.length !== 3) {
     throw new RequestObjectError(
       'request object is not a JWS compact serialization',
@@ -72,7 +72,7 @@ export async function parseRequestObject(
     throw new RequestObjectError('request object header is missing alg');
   }
 
-  // [^2]
+  // [^core.request-object.2]
   if (options.requiredSigningAlg !== undefined && alg !== options.requiredSigningAlg) {
     throw new RequestObjectError(
       'request object alg does not match the registered request_object_signing_alg',
@@ -83,7 +83,7 @@ export async function parseRequestObject(
     if (!options.allowUnsigned) {
       throw new RequestObjectError('unsigned request object (alg=none) is not supported');
     }
-    // [^3]
+    // [^core.request-object.3]
     if (signatureB64 !== '') {
       throw new RequestObjectError('unsigned request object must not carry a signature');
     }
@@ -101,13 +101,13 @@ export async function parseRequestObject(
     throw new RequestObjectError('no JWKS registered to verify the request object signature');
   }
 
-  // [^4]
+  // [^core.request-object.4]
   const keysOfKid: Jwk[] = kid === undefined ? keys.slice() : keys.filter((k) => k.kid === kid);
   if (keysOfKid.length === 0) {
     throw new RequestObjectError('no JWK matched the request object header (kid)');
   }
 
-  // [^5]
+  // [^core.request-object.5]
   const candidates = keysOfKid.filter(
     (jwk) => (jwk.use === undefined || jwk.use === 'sig') && resolveJwkSigningAlg(jwk) === alg,
   );
@@ -121,7 +121,7 @@ export async function parseRequestObject(
     try {
       publicKey = await importJwkForJwsVerification(jwk, alg);
     } catch {
-      // [^6]
+      // [^core.request-object.6]
       continue;
     }
     try {
@@ -143,7 +143,7 @@ async function loadVerificationKeys(
   try {
     return await loadJwks(kid === undefined ? { alg } : { alg, kid });
   } catch (e) {
-    // [^7]
+    // [^core.request-object.7]
     if (isClientJwksUriError(e)) {
       throw new RequestObjectError('the client jwks_uri could not be retrieved');
     }

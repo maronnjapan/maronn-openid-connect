@@ -38,11 +38,11 @@ export async function processEndSessionRequest(
 ): Promise<LogoutOutcome> {
   const browserSessionStore = deps.browserSessionStore;
   const config = deps.config;
-  // [^1]
+  // [^rp-initiated-logout.logout.process-end-session-request.1]
   const request = parseEndSessionRequest(
     new URLSearchParams(input.parameters.map(({ name, value }) => [name, value])),
   );
-  // [^2]
+  // [^rp-initiated-logout.logout.process-end-session-request.2]
   let verifiedHint: { sub: string; [key: string]: unknown } | null = null;
   let expectedAudience: string | null = null;
   if (request.idTokenHint !== undefined) {
@@ -56,7 +56,7 @@ export async function processEndSessionRequest(
           jwks,
         });
       } catch (error) {
-        // [^3]
+        // [^rp-initiated-logout.logout.process-end-session-request.3]
         if (!(error instanceof IdTokenHintError)) throw error;
         verifiedHint = null;
       }
@@ -73,7 +73,7 @@ export async function processEndSessionRequest(
     sessionSubject: session ? session.subject : null,
   });
 
-  // [^4]
+  // [^rp-initiated-logout.logout.process-end-session-request.4]
   const client =
     request.postLogoutRedirectUri === undefined || decision.verifiedClientId === null
       ? null
@@ -85,12 +85,12 @@ export async function processEndSessionRequest(
     registeredUris: client ? postLogoutRedirectUrisOf(client) : [],
   });
 
-  // [^5]
+  // [^rp-initiated-logout.logout.process-end-session-request.5]
   const requiresConfirmation =
     decision.requiresConfirmation || (request.postLogoutRedirectUri !== undefined && redirectTo === null);
 
   if (requiresConfirmation) {
-    // [^6]
+    // [^rp-initiated-logout.logout.process-end-session-request.6]
     const csrfSecret = generateRandomString(32);
     return {
       kind: 'confirmation',
@@ -99,7 +99,7 @@ export async function processEndSessionRequest(
     };
   }
 
-  // [^7]
+  // [^rp-initiated-logout.logout.process-end-session-request.7]
   const ended = await endBrowserSession(deps, sessionId);
   const cookies = [buildClearedSessionCookie(), ...ended.cookies];
   if (redirectTo !== null) {

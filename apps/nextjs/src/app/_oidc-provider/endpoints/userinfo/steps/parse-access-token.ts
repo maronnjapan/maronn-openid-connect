@@ -28,11 +28,11 @@ export function parseUserInfoRequest(input: UserInfoRequestInput): string {
     const contentType = input.contentType ?? '';
     const mediaType = contentType.toLowerCase().split(';')[0]?.trim() ?? '';
     if (mediaType === 'application/x-www-form-urlencoded') {
-      // [^1]
+      // [^userinfo.parse-access-token.1]
       if (input.body === null) {
         throw new UserInfoEndpointError({ status: 400, body: { error: 'invalid_request' } });
       }
-      // [^2]
+      // [^userinfo.parse-access-token.2]
       const body = Object.fromEntries(new URLSearchParams(input.body));
       const candidate = body['access_token'];
       if (typeof candidate === 'string') {
@@ -43,7 +43,7 @@ export function parseUserInfoRequest(input: UserInfoRequestInput): string {
 
   const methodCount = (headerToken ? 1 : 0) + (bodyToken ? 1 : 0);
   if (methodCount > 1) {
-    // [^3]
+    // [^userinfo.parse-access-token.3]
     throw new UserInfoEndpointError(
       {
         status: 400,
@@ -54,7 +54,7 @@ export function parseUserInfoRequest(input: UserInfoRequestInput): string {
   }
   const accessToken = headerToken || bodyToken;
   if (!accessToken) {
-    // [^4]
+    // [^userinfo.parse-access-token.4]
     throw new UserInfoEndpointError(
       { status: 401, body: { error: 'invalid_token', error_description: 'Access token is required' } },
       'without-error',

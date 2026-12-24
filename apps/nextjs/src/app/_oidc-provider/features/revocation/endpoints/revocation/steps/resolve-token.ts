@@ -27,12 +27,12 @@ export async function resolveRevocationTokenTarget(
 ): Promise<{ token: string; resolved: ResolvedRevocationToken | null }> {
   const resolvers = deps.revocationResolvers;
 
-  // [^1]
+  // [^revocation.revocation.resolve-token.1]
   const token = requireRevocationToken({
     token: typeof params.token === 'string' ? params.token : undefined,
   });
 
-  // [^2]
+  // [^revocation.revocation.resolve-token.2]
   requireRevocationClient(authenticatedClientId);
 
   const resolved = await resolveRevocationTarget({

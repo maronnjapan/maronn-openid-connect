@@ -47,7 +47,7 @@ export async function verifyDpopRequestProof(deps: Pick<ProviderDependencies, 'c
     await validateDpopProofAccessTokenHash(decoded.claims, target.accessToken);
   }
   const jkt = await computeJwkThumbprint(jwk);
-  // [^1]
+  // [^dpop.proof.1]
   await consumeDpopProofJti(deps.clientAssertionJtiStore, { jkt, jti: claims.jti, replayWindowEndsAt: claims.replayWindowEndsAt });
   return jkt;
 }
@@ -155,7 +155,7 @@ export function validateDpopProofClaims(
   if (typeof jti !== 'string' || jti === '') {
     throw invalidProof('The DPoP proof has no jti claim');
   }
-  // [^2]
+  // [^dpop.proof.2]
   if (jti.length > MAX_DPOP_PROOF_JTI_LENGTH) {
     throw invalidProof('The DPoP proof jti claim is too long');
   }
@@ -179,7 +179,7 @@ export function validateDpopProofClaims(
   if (iat > policy.now + leeway || iat < policy.now - maxAge - leeway) {
     throw invalidProof('The DPoP proof iat claim is not within the acceptable window');
   }
-  // [^3]
+  // [^dpop.proof.3]
   return { jti, iat, replayWindowEndsAt: Math.floor(iat + maxAge + leeway) + 1 };
 }
 

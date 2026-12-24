@@ -86,7 +86,7 @@ export function buildDiscoveryMetadata(
     authorizationResponseIssParameterSupported: true,
   });
 
-  // [^1]
+  // [^discovery.build-metadata.1]
   const merged = discoveryOf(
     features,
     { ...metadata, code_challenge_methods_supported: ['S256'] },
@@ -94,7 +94,7 @@ export function buildDiscoveryMetadata(
     config,
   );
 
-  // [^2]
+  // [^discovery.build-metadata.2]
   const allowed = config.allowedClientAuthMethods;
   if (allowed) {
     const methods = (merged.token_endpoint_auth_methods_supported as string[]).filter(method => allowed.includes(method));

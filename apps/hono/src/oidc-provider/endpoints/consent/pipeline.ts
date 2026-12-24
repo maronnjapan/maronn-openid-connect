@@ -32,7 +32,7 @@ export async function submitConsent(deps: ProviderDependencies, input: ConsentSu
   const { csrfToken, action } = input;
 
   // [reject-cross-origin-post] 別オリジンからのフォーム POST を拒否する
-  // [^1]
+  // [^consent.pipeline.1]
   const sameOriginError = rejectCrossOriginFormPost(deps, input);
   if (sameOriginError) return sameOriginError;
 
@@ -42,11 +42,11 @@ export async function submitConsent(deps: ProviderDependencies, input: ConsentSu
   const { transactionId, transaction } = loaded;
 
   // [validate-csrf-token] csrf_token をトランザクションと照合する
-  // [^2]
+  // [^consent.pipeline.2]
   const csrfError = validateConsentCsrfToken(transaction, csrfToken);
   if (csrfError) return csrfError;
 
-  // [^3]
+  // [^consent.pipeline.3]
   const issuer: string = deps.config.issuer;
 
   // [deny-authorization] 拒否: access_denied で応答する — OIDC Core 1.0 §3.1.2.6

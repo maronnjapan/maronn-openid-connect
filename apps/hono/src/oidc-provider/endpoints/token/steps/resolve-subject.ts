@@ -26,7 +26,7 @@ export async function resolveTokenSubject(
 ): Promise<{ subject: string; authTime: number | undefined; nonce: string | undefined }> {
   if (validatedRequest.grantType === 'authorization_code') {
     const authCodeStore = deps.authCodeStore;
-    // [^1]
+    // [^token.resolve-subject.1]
     const authCode: (AuthorizationCodeInfo & Partial<Pick<AuthorizationCodeData, 'subject' | 'authTime'>>) | undefined =
       await authCodeStore.get(validatedRequest.code);
     if (!authCode?.subject || !authCode.authTime) {
@@ -37,6 +37,6 @@ export async function resolveTokenSubject(
     }
     return { subject: authCode.subject, authTime: authCode.authTime, nonce: validatedRequest.nonce };
   }
-  // [^2]
+  // [^token.resolve-subject.2]
   return { subject: validatedRequest.subject, authTime: validatedRequest.authTime, nonce: undefined };
 }

@@ -174,12 +174,12 @@ export function validateClientMetadata(
   const grantTypes = validateGrantTypes(metadata['grant_types'], grantTypesSupported);
   const responseTypes = validateResponseTypes(metadata['response_types'], responseTypesSupported);
   validateGrantAndResponseTypeConsistency(grantTypes, responseTypes);
-  // [^1]
+  // [^dynamic-client-registration.registration-request.1]
   const applicationType = validateApplicationType(
     metadata['application_type'] === undefined ? 'web' : metadata['application_type'],
   );
   validateRedirectUrisForApplicationType(redirectUris, applicationType, grantTypes);
-  // [^2]
+  // [^dynamic-client-registration.registration-request.2]
   const idTokenSignedResponseAlg = validateSigningAlg(
     metadata['id_token_signed_response_alg'] === undefined ? 'RS256' : metadata['id_token_signed_response_alg'],
     'id_token_signed_response_alg',
@@ -208,7 +208,7 @@ export function validateClientMetadata(
     validated.clientName = clientName;
     registered['client_name'] = clientName;
   }
-  // [^3]
+  // [^dynamic-client-registration.registration-request.3]
   const displayUris = [
     ['client_uri', 'clientUri'],
     ['logo_uri', 'logoUri'],
@@ -241,7 +241,7 @@ export function validateClientMetadata(
     );
   }
   if (metadata['jwks'] !== undefined && metadata['jwks_uri'] !== undefined) {
-    // [^4]
+    // [^dynamic-client-registration.registration-request.4]
     throw new ClientRegistrationError('invalid_client_metadata', 'jwks and jwks_uri must not both be present');
   }
   if (metadata['jwks'] !== undefined) {
@@ -249,7 +249,7 @@ export function validateClientMetadata(
     validated.jwks = jwks;
     registered['jwks'] = { keys: jwks.keys.map((key) => ({ ...key })) };
   }
-  // [^5]
+  // [^dynamic-client-registration.registration-request.5]
   if (metadata['jwks_uri'] !== undefined && options?.acceptJwksUri !== false) {
     const jwksUri = validateJwksUri(metadata['jwks_uri'], options?.allowInsecureJwksUri === true);
     validated.jwksUri = jwksUri;
@@ -270,11 +270,11 @@ export function validateClientMetadata(
     validated.userinfoSignedResponseAlg = alg;
     registered['userinfo_signed_response_alg'] = alg;
   }
-  // [^6]
+  // [^dynamic-client-registration.registration-request.6]
   const requestObjectSigningAlgs = options?.requestObjectSigningAlgValuesSupported;
   if (metadata['request_object_signing_alg'] !== undefined && requestObjectSigningAlgs !== undefined) {
     const alg = validateRequestObjectSigningAlg(metadata['request_object_signing_alg'], requestObjectSigningAlgs);
-    // [^7]
+    // [^dynamic-client-registration.registration-request.7]
     if (alg !== 'none' && validated.jwks !== undefined && !validated.jwks.keys.some((key) => resolveJwkSigningAlg(key) === alg)) {
       throw new ClientRegistrationError(
         'invalid_client_metadata',
@@ -284,7 +284,7 @@ export function validateClientMetadata(
     validated.requestObjectSigningAlg = alg;
     registered['request_object_signing_alg'] = alg;
   }
-  // [^8]
+  // [^dynamic-client-registration.registration-request.8]
   if (tokenEndpointAuthMethod === 'private_key_jwt' && validated.jwks === undefined && validated.jwksUri === undefined) {
     throw new ClientRegistrationError(
       'invalid_client_metadata',
@@ -292,7 +292,7 @@ export function validateClientMetadata(
     );
   }
   if (metadata['token_endpoint_auth_signing_alg'] !== undefined) {
-    // [^9]
+    // [^dynamic-client-registration.registration-request.9]
     const alg = validateSigningAlg(
       metadata['token_endpoint_auth_signing_alg'],
       'token_endpoint_auth_signing_alg',
@@ -300,7 +300,7 @@ export function validateClientMetadata(
         (supported) => supported !== 'none',
       ),
     );
-    // [^10]
+    // [^dynamic-client-registration.registration-request.10]
     if (validated.jwks !== undefined && !validated.jwks.keys.some((key) => resolveJwkSigningAlg(key) === alg)) {
       throw new ClientRegistrationError(
         'invalid_client_metadata',
@@ -310,14 +310,14 @@ export function validateClientMetadata(
     validated.tokenEndpointAuthSigningAlg = alg;
     registered['token_endpoint_auth_signing_alg'] = alg;
   }
-  // [^11]
+  // [^dynamic-client-registration.registration-request.11]
   if (metadata['request_uris'] !== undefined && options?.acceptRequestUris === true) {
     const requestUris = validateRequestUris(metadata['request_uris'], options.allowInsecureRequestUris === true);
     validated.requestUris = requestUris;
     registered['request_uris'] = [...requestUris];
   }
   if (metadata['software_statement'] !== undefined) {
-    // [^12]
+    // [^dynamic-client-registration.registration-request.12]
     const softwareStatement = metadata['software_statement'];
     if (typeof softwareStatement !== 'string') {
       throw new ClientRegistrationError('invalid_software_statement', 'software_statement must be a string');

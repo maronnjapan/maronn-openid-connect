@@ -25,7 +25,7 @@ export async function endBrowserSession(
     subject: session.subject,
     clientIds,
   };
-  // [^1]
+  // [^session-end.1]
   for (const feature of features) {
     try {
       const result = await sessionEndedOf([feature], deps, input);

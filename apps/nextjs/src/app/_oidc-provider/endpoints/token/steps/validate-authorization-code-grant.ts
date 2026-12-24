@@ -33,35 +33,35 @@ export async function validateAuthorizationCodeGrant(
 ): Promise<ValidatedAuthorizationCodeRequest> {
   const authorizationCodeResolver = deps.authCodeResolver;
 
-  // [^1]
+  // [^token.validate-authorization-code-grant.1]
   const { code, authorizationCode } = await resolveAuthorizationCode(
     params,
     authorizationCodeResolver,
   );
 
-  // [^2]
+  // [^token.validate-authorization-code-grant.2]
   await validateAuthorizationCodeUnused(
     authorizationCode,
     authorizationCodeResolver,
   );
 
-  // [^3]
+  // [^token.validate-authorization-code-grant.3]
   validateAuthorizationCodeClient(authorizationCode, authenticatedClientId);
   validateAuthorizationCodeExpiration(authorizationCode);
 
-  // [^4]
+  // [^token.validate-authorization-code-grant.4]
   validateAuthorizationCodeRedirectUri(
     authorizationCode,
     params.redirect_uri,
   );
 
-  // [^5]
+  // [^token.validate-authorization-code-grant.5]
   const codeVerified = await verifyAuthorizationCodePkce(
     authorizationCode,
     params.code_verifier,
   );
 
-  // [^6]
+  // [^token.validate-authorization-code-grant.6]
   await consumeAuthorizationCode(code, authorizationCodeResolver);
 
   return buildValidatedAuthorizationCodeRequest(

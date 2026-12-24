@@ -37,28 +37,28 @@ export async function readDpopUserInfoRequest(
   challenges: UserInfoChallenges,
   responseHeaders: ResponseHeaders,
 ): Promise<{ dpopAccessToken: string | undefined; dpopJkt: string | undefined }> {
-  // [^1]
+  // [^dpop.read-dpop-access-token.1]
   challenges.offered.push(dpopChallengeOf(dpopSigningAlgsOf(deps.config)));
   const authorization = input.authorization ?? undefined;
   if (namesBearerAndDpopSchemes(authorization)) {
-    // [^2]
+    // [^dpop.read-dpop-access-token.2]
     throw ambiguousUserInfoRequestError();
   }
   const credentials = readDpopAuthorization(authorization);
   if (credentials === undefined) return { dpopAccessToken: undefined, dpopJkt: undefined };
 
-  // [^3]
+  // [^dpop.read-dpop-access-token.3]
   challenges.scheme = DPOP_AUTHENTICATION_SCHEME;
-  // [^4]
+  // [^dpop.read-dpop-access-token.4]
   const nonceServer = resourceServerNonceOf(deps.config);
   if (nonceServer !== undefined) await provideDpopNonce(deps, nonceServer, responseHeaders);
   try {
     if (formBodyHasAccessToken(input)) {
-      // [^5]
+      // [^dpop.read-dpop-access-token.5]
       throw ambiguousUserInfoRequestError();
     }
     const accessToken = validateDpopCredentials(credentials);
-    // [^6]
+    // [^dpop.read-dpop-access-token.6]
     const proof = readDpopProofHeader(proofInput.dpop);
     if (proof === undefined) {
       throw new DpopError('invalid_dpop_proof', 'A DPoP proof is required with the DPoP authorization scheme');

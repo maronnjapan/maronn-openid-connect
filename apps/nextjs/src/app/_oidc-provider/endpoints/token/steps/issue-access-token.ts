@@ -38,20 +38,20 @@ export async function issueAccessToken(
   const { signingKey, subject, validatedRequest, issuedAt, acr, binding } = input;
   const config = deps.config;
 
-  // [^1]
+  // [^token.issue-access-token.1]
   const accessTokenIssuer: AccessTokenIssuer =
     config.accessTokenFormat === 'opaque'
       ? createOpaqueAccessTokenIssuer()
       : createJwtAccessTokenIssuer();
 
-  // [^2]
+  // [^token.issue-access-token.2]
   const audience = buildAccessTokenAudience({
     userInfoEndpoint: `${config.issuer}/userinfo`,
     requested: validatedRequest.audience,
     issuer: config.issuer,
   });
 
-  // [^3]
+  // [^token.issue-access-token.3]
   const accessTokenPayload = {
     ...buildAccessTokenPayload({
       issuer: config.issuer,
@@ -66,7 +66,7 @@ export async function issueAccessToken(
     ...accessTokenClaimsOf(binding),
   };
 
-  // [^4]
+  // [^token.issue-access-token.4]
   const accessToken = await accessTokenIssuer.issue({
     payload: accessTokenPayload,
     privateKey: signingKey.privateKey,

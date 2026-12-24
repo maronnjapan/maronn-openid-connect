@@ -11,7 +11,7 @@ export function respond(outcome: DeviceOutcome): ProviderResponse {
     return errorPage('Sign in again to approve this device', 401);
   }
   if (outcome.kind === 'locked_out') {
-    // [^1]
+    // [^nextjs.device-authorization-grant.device.screens.1]
     return errorPage('Too many login attempts', 429);
   }
   if (outcome.kind === 'login') {

@@ -20,11 +20,11 @@ function screenUrl(config: ProviderConfig, path: '/login' | '/consent', transact
 
 async function respond({ request, deps, views }: ScreenInput, outcome: AuthorizationOutcome): Promise<ProviderResponse> {
   if (outcome.kind === 'bad_request') {
-    // [^1]
+    // [^authorize.page.1]
     return toResponse({ status: 400, body: { error: outcome.error, error_description: outcome.errorDescription } });
   }
   if (outcome.kind === 'authorization_response') {
-    // [^2]
+    // [^authorize.page.2]
     return respondToClient(views, outcome.response, outcome.cookies);
   }
   if (outcome.kind === 'response') return toResponse(outcome.response);
@@ -35,7 +35,7 @@ async function respond({ request, deps, views }: ScreenInput, outcome: Authoriza
     return redirectWithCookies(screenUrl(deps.config, '/consent', outcome.transactionId), outcome.cookies);
   }
   if (outcome.kind === 'error') {
-    // [^3]
+    // [^authorize.page.3]
     const acceptsJson = (request.headers.accept ?? '').includes('application/json');
     if (acceptsJson) {
       return toResponse({ status: 400, body: { error: outcome.error, error_description: outcome.errorDescription } });

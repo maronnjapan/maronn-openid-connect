@@ -25,7 +25,7 @@ export async function redeemWagDraft02(
 ): Promise<EndpointResponse | undefined> {
   if (params.grant_type !== WAG_DRAFT_02_GRANT_TYPE) return undefined;
 
-  // [^1]
+  // [^wag-draft-02.dispatch-wag-draft-02.1]
   if (presentsClientCredentials(params, authorization)) return undefined;
 
   return redeemPresentedWagDraft02(deps, params);

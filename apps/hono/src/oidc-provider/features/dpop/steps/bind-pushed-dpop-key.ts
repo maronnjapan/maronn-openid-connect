@@ -35,7 +35,7 @@ export async function bindPushedDpopKey(
   try {
     const pushedJkt = parseDpopJkt(pushedParams.dpop_jkt);
 
-    // [^1]
+    // [^dpop.bind-pushed-dpop-key.1]
     const proof = readDpopProofHeader(input.dpop);
     if (proof === undefined) return {};
 

@@ -54,7 +54,7 @@ async function respond(views: Views, outcome: CibaOutcome): Promise<ProviderResp
     });
   }
   if (outcome.kind === 'locked_out') {
-    // [^1]
+    // [^ciba.ciba.page.1]
     return renderErrorPage(views, {
       error: 'Too many login attempts',
       statusCode: 429,

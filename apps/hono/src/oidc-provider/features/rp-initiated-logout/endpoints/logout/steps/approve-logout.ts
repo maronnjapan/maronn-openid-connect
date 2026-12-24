@@ -29,11 +29,11 @@ export async function approveLogout(
 
   const confirmation = parseLogoutConfirmation(input.cookie);
   if (confirmation === null || csrfToken === '' || confirmation.csrfSecret !== csrfToken) {
-    // [^1]
+    // [^rp-initiated-logout.logout.approve-logout.1]
     return { kind: 'invalid_confirmation' };
   }
 
-  // [^2]
+  // [^rp-initiated-logout.logout.approve-logout.2]
   const ended = await endBrowserSession(deps, parseSessionId(input.cookie));
   const cookies = [buildClearedSessionCookie(), buildClearedLogoutConfirmationCookie(), ...ended.cookies];
   if (confirmation.redirectTo !== null) {

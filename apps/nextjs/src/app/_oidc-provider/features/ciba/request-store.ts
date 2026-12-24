@@ -48,7 +48,7 @@ export interface CibaLoginTransactionStore {
 
 export function createInMemoryCibaAuthenticationRequestStore(): CibaAuthenticationRequestStore {
   const records = new Map<string, CibaAuthenticationRequestRecord>();
-  // [^1]
+  // [^ciba.request-store.1]
   const evictionGraceMs = 600 * 1000;
   const evictExpired = (): void => {
     const cutoff = Date.now() - evictionGraceMs;

@@ -31,23 +31,23 @@ export async function authenticateTokenClient(
 ): Promise<{ tokenClient: TokenClientInfo; authenticatedClientId: string }> {
   const tokenClientResolver = deps.tokenClientResolver;
 
-  // [^1]
+  // [^token.authenticate-client.1]
   const presentedCredentials = extractClientCredentials({
     params,
     authorizationHeader: authorization,
     mutualTls,
   });
 
-  // [^2]
+  // [^token.authenticate-client.2]
   const tokenClient = await resolveAuthenticatedTokenClient(
     presentedCredentials.clientId,
     tokenClientResolver,
   );
 
-  // [^3]
+  // [^token.authenticate-client.3]
   validateClientAuthMethod(tokenClient, presentedCredentials);
 
-  // [^4]
+  // [^token.authenticate-client.4]
   await verifyPresentedClientCredential(deps, tokenClient, presentedCredentials, '/token');
 
   return { tokenClient, authenticatedClientId: presentedCredentials.clientId };

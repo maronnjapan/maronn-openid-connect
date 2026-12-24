@@ -15,6 +15,6 @@ export class DeviceAuthorizationEndpointError extends Error {
 }
 
 export function noStore(response: EndpointResponse): EndpointResponse {
-  // [^1]
+  // [^device-authorization-grant.device-authorization.response.1]
   return { ...response, headers: { 'Cache-Control': 'no-store', Pragma: 'no-cache', ...response.headers } };
 }

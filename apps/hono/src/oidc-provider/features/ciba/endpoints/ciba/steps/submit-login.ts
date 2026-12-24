@@ -47,17 +47,17 @@ export async function submitCibaLogin(
     return verificationFailure(error);
   }
 
-  // [^1]
+  // [^ciba.ciba.submit-login.1]
   const user = await userStore.authenticate(username, password);
   if (!user) {
-    // [^2]
+    // [^ciba.ciba.submit-login.2]
     const failure = await recordCibaLoginFailure(
       transaction,
       loginTransactionStore,
       cibaConfig.maxLoginAttempts,
     );
     if (!failure.canRetry) {
-      // [^3]
+      // [^ciba.ciba.submit-login.3]
       return { kind: 'locked_out' };
     }
     return {
@@ -68,13 +68,13 @@ export async function submitCibaLogin(
     };
   }
 
-  // [^4]
+  // [^ciba.ciba.submit-login.4]
   await loginTransactionStore.delete(transaction.id);
   const authTime = Math.floor(Date.now() / 1000);
   const sessionId = generateRandomString(32);
   await browserSessionStore.set(sessionId, { subject: user.sub, authTime });
 
-  // [^5]
+  // [^ciba.ciba.submit-login.5]
   return {
     kind: 'pending_requests',
     requests: await listPendingRequests(deps, user.sub),

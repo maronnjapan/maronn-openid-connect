@@ -72,7 +72,7 @@ async function evaluateCibaState(
     record.lastPolledAt !== null &&
     now.getTime() - record.lastPolledAt.getTime() < record.interval * 1000
   ) {
-    // [^1]
+    // [^ciba.ciba-grant.1]
     record.interval += SLOW_DOWN_INTERVAL_INCREMENT;
     record.lastPolledAt = now;
     await store.update(record);
@@ -96,7 +96,7 @@ async function evaluateCibaState(
     throw new CibaGrantError('access_denied', 'The end-user denied the authentication request');
   }
 
-  // [^2]
+  // [^ciba.ciba-grant.2]
   const consumed = await store.consume(record.authReqId);
   if (
     consumed === null ||

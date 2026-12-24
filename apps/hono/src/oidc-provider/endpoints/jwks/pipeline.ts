@@ -31,7 +31,7 @@ async function serveJwks(deps: ProviderDependencies): Promise<EndpointResponse> 
     // [respond] キャッシュ可能な JWK Set で応答する
     return respondJwks(jwks);
   } catch {
-    // [^1]
+    // [^jwks.pipeline.1]
     return { status: 500, body: { error: 'server_error' } };
   }
 }

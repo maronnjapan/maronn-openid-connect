@@ -39,7 +39,7 @@ export interface ResolverOptions {
   isFunction(id: string): boolean;
   /** The first paragraph of a JSDoc text, on one line. */
   paragraph(text: string): string;
-  /** The text the comments file of a module holds for a member (`Type.member`), which replaces its JSDoc; undefined without one. */
+  /** The text the comments file holds for a member of a module (`Type.member`), which replaces its JSDoc; undefined without one. */
   docOf?(root: string, module: string, name: string): string | undefined;
 }
 

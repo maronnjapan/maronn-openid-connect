@@ -39,12 +39,12 @@ export async function issueIdToken(
   const { idTokenSigningKey, accessToken, subject, authTime, nonce, validatedRequest, issuedAt, acr, amr } = input;
   const config = deps.config;
 
-  // [^1]
+  // [^token.issue-id-token.1]
   if (!validatedRequest.scope.includes('openid')) {
     return undefined;
   }
 
-  // [^2]
+  // [^token.issue-id-token.2]
   const atHash = await computeAtHash(accessToken, idTokenSigningKey.privateKey);
 
   const idTokenPayload = buildIdTokenPayload({
@@ -61,11 +61,11 @@ export async function issueIdToken(
     amr,
   });
 
-  // [^3]
+  // [^token.issue-id-token.3]
   const sid = await idTokenSidOf(validatedRequest.sessionId);
   if (sid !== undefined) idTokenPayload.sid = sid;
 
-  // [^4]
+  // [^token.issue-id-token.4]
   return generateIdToken({
     payload: idTokenPayload,
     privateKey: idTokenSigningKey.privateKey,

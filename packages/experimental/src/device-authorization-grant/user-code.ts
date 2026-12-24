@@ -7,7 +7,7 @@ import {
 
 export function generateUserCode(): string {
   const charset = USER_CODE_CHARSET;
-  // [^1]
+  // [^experimental.device-authorization-grant.user-code.1]
   const limit = 256 - (256 % charset.length);
   let code = '';
   const buffer = new Uint8Array(1);
@@ -46,7 +46,7 @@ export async function generateUniqueUserCode(
       return { userCode, userCodeDisplay };
     }
   }
-  // [^2]
+  // [^experimental.device-authorization-grant.user-code.2]
   throw new Error(
     `Failed to generate a unique user_code after ${maxAttempts} attempts`,
   );

@@ -29,10 +29,10 @@ export async function verifyDpopTokenRequest(
   dpopNonceCheckedAt: number | undefined,
 ): Promise<{ dpopJkt: string | undefined; dpopTokenBinding: TokenBinding | undefined }> {
   try {
-    // [^1]
+    // [^dpop.verify-dpop-proof.1]
     const proof = readDpopProofHeader(input.dpop);
 
-    // [^2]
+    // [^dpop.verify-dpop-proof.2]
     requireDpopProofForClient(dpopBoundAccessTokensOf(tokenClient), proof);
     if (proof === undefined) return { dpopJkt: undefined, dpopTokenBinding: undefined };
 
@@ -43,7 +43,7 @@ export async function verifyDpopTokenRequest(
       nonceCheckedAt: dpopNonceCheckedAt,
     });
 
-    // [^3]
+    // [^dpop.verify-dpop-proof.3]
     const refreshTokenJkt = selectDpopRefreshTokenJkt(isPublicTokenClient(tokenClient), dpopJkt);
     return {
       dpopJkt,

@@ -23,7 +23,7 @@ export async function buildJwksDocument(keys: SigningKey[]): Promise<JwkSet> {
     throw new Error('No signing key is registered');
   }
 
-  // [^1]
+  // [^jwks.export-jwks.1]
   const seenKids = new Set<string>();
   const entries: { publicKey: CryptoKey; keyId?: string }[] = [];
   for (const key of keys) {

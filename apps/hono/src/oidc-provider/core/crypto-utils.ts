@@ -8,7 +8,7 @@ export async function sign(data: string, privateKey: CryptoKey): Promise<string>
     signParams = { name: 'RSASSA-PKCS1-v1_5' };
   } else if (algorithm.name === 'ECDSA' && 'namedCurve' in algorithm) {
     const namedCurve = (algorithm as EcKeyAlgorithm).namedCurve;
-    // [^1]
+    // [^core.crypto-utils.1]
     const hash = namedCurve === 'P-256' ? 'SHA-256' : namedCurve === 'P-384' ? 'SHA-384' : 'SHA-512';
     signParams = { name: 'ECDSA', hash };
   } else {
@@ -29,11 +29,11 @@ export async function verify(data: string, signature: string, publicKey: CryptoK
   if (algorithm.name === 'RSASSA-PKCS1-v1_5' && 'hash' in algorithm) {
     verifyParams = { name: 'RSASSA-PKCS1-v1_5' };
   } else if (algorithm.name === 'RSA-PSS' && (algorithm as RsaHashedKeyAlgorithm).hash.name === 'SHA-256') {
-    // [^2]
+    // [^core.crypto-utils.2]
     verifyParams = { name: 'RSA-PSS', saltLength: 32 };
   } else if (algorithm.name === 'ECDSA' && 'namedCurve' in algorithm) {
     const namedCurve = (algorithm as EcKeyAlgorithm).namedCurve;
-    // [^3]
+    // [^core.crypto-utils.3]
     const hash = namedCurve === 'P-256' ? 'SHA-256' : namedCurve === 'P-384' ? 'SHA-384' : 'SHA-512';
     verifyParams = { name: 'ECDSA', hash };
   } else {
@@ -85,7 +85,7 @@ export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
   for (let i = 0; i < bytes.length; i++) {
     const byte = bytes[i];
 
-    // [^4]
+    // [^core.crypto-utils.4]
     if (byte === undefined) {
       throw new Error('Unexpected undefined byte in ArrayBuffer');
     }
@@ -93,19 +93,19 @@ export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
     binary += String.fromCharCode(byte);
   }
   const base64 = btoa(binary);
-  // [^5]
+  // [^core.crypto-utils.5]
   return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function base64UrlToArrayBuffer(base64url: string): ArrayBuffer {
-  // [^6]
+  // [^core.crypto-utils.6]
   const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
-  // [^7]
+  // [^core.crypto-utils.7]
   const paddedBase64 = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
   const binary = atob(paddedBase64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
-    // [^8]
+    // [^core.crypto-utils.8]
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes.buffer;
@@ -130,7 +130,7 @@ export function stringToArrayBuffer(str: string): ArrayBuffer {
 export function rsaModulusBitLength(jwkN: string): number {
   const bytes = new Uint8Array(base64UrlToArrayBuffer(jwkN));
   let i = 0;
-  // [^9]
+  // [^core.crypto-utils.9]
   while (i < bytes.length && bytes[i] === 0) {
     i++;
   }
@@ -148,10 +148,10 @@ async function importKeyFromJwk(
 ): Promise<CryptoKey> {
   const jwk = JSON.parse(jwkString) as JsonWebKey;
 
-  // [^10]
+  // [^core.crypto-utils.10]
   const isPrivateKey = jwk.kty === 'RSA' ? 'd' in jwk : 'd' in jwk;
 
-  // [^11]
+  // [^core.crypto-utils.11]
   const usages = keyUsages ?? (isPrivateKey ? ['sign'] : ['verify']);
 
   return crypto.subtle.importKey('jwk', jwk, algorithm, extractable, usages);
@@ -190,7 +190,7 @@ export function extractAlgorithmParams(key: CryptoKey): RsaHashedImportParams | 
     const rsaAlgo = algorithm as RsaHashedKeyAlgorithm;
     const hashName = rsaAlgo.hash.name;
 
-    // [^12]
+    // [^core.crypto-utils.12]
     if (hashName === 'SHA-1') {
       throw new Error('Unsupported hash algorithm: SHA-1');
     }
@@ -341,7 +341,7 @@ export async function importJwkForJwsVerification(
     );
   }
 
-  // [^13]
+  // [^core.crypto-utils.13]
   throw new Error(`The JWK cannot be used with ${alg}`);
 }
 

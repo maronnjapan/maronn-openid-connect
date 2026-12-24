@@ -222,7 +222,7 @@ export function createProviderStores(db: MemoryDatabase): ProviderStores {
     },
   };
 
-  // [^1]
+  // [^db.memory.stores.1]
   const clientAssertionJtiStore: ClientAssertionJtiStorage = {
     consume(key, expiresAt) {
       const now = nowSeconds();

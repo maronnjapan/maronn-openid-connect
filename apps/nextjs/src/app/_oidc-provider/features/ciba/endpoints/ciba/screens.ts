@@ -11,7 +11,7 @@ export function respond(outcome: CibaOutcome): ProviderResponse {
     return errorPage('invalid_request', 400, 'decision must be approve or deny');
   }
   if (outcome.kind === 'locked_out') {
-    // [^1]
+    // [^nextjs.ciba.ciba.screens.1]
     return errorPage('Too many login attempts', 429);
   }
   if (outcome.kind === 'login') {

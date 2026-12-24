@@ -30,14 +30,14 @@ export async function bindClientCertificate(
   input: MtlsRequestInput,
   tokenClient: TokenClientInfo,
 ): Promise<TokenBinding | undefined> {
-  // [^1]
+  // [^mtls.bind-client-certificate.1]
   if (!tlsClientCertificateBoundAccessTokensOf(tokenClient)) return undefined;
   try {
     rejectDpopProofOfCertificateBoundClient(input.dpop);
     const certificate = requireClientCertificate(await readClientCertificate(input));
     const cnf = buildCertificateConfirmation(certificate.x5tS256);
 
-    // [^2]
+    // [^mtls.bind-client-certificate.2]
     const refreshTokenCnf = selectCertificateRefreshTokenConfirmation(isPublicTokenClient(tokenClient), cnf);
     return {
       cnf,

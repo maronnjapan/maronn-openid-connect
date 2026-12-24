@@ -60,7 +60,7 @@ export async function issueImplicitConsentResponse(
   });
 
   const responseParams = await completeAuthTransaction(transactionId, transaction, deps.transactionStore);
-  // [^1]
+  // [^implicit-flow.issue-implicit-response.1]
   const grantedScope = await resolveGrantableScopes(
     transaction.scope.split(' ').filter(Boolean),
     session.subject,
@@ -80,9 +80,9 @@ export async function issueImplicitConsentResponse(
     return answer({ error: error.error, error_description: error.errorDescription, state: transaction.state });
   }
 
-  // [^2]
+  // [^implicit-flow.issue-implicit-response.2]
   await recordConsentDecision(deps, transactionId, transaction, session, issued, grantedScope);
-  // [^3]
+  // [^implicit-flow.issue-implicit-response.3]
   const extras = await sessionResponseExtrasOf(session.sessionId, {
     clientId: transaction.clientId,
     redirectUri: transaction.redirectUri,

@@ -36,7 +36,7 @@ export function parseBackchannelAuthenticationRequest(input: BackchannelAuthenti
   }
 
   if (input.body === null) throw new Error('The body of the backchannel authentication request could not be read');
-  // [^1]
+  // [^ciba.backchannel-authentication.parse-request.1]
   const rawBody = input.body;
   const params: Record<string, string> = {};
   const seen = new Set<string>();

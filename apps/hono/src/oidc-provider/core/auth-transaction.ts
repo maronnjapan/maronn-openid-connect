@@ -279,7 +279,7 @@ export function requiresReauthentication(
   authTime: number,
   now: number = Math.floor(Date.now() / 1000),
 ): boolean {
-  // [^1]
+  // [^core.auth-transaction.1]
   if (maxAge <= 0) return true;
   return now - authTime > maxAge;
 }
@@ -291,7 +291,7 @@ export async function completeAuthTransaction(
 ): Promise<AuthorizationResponseParams> {
   const key = `${STORE_KEY_PREFIX}${txnId}`;
 
-  // [^2]
+  // [^core.auth-transaction.2]
   await store.delete(key);
 
   return { ...buildAuthorizationResponseParams(transaction), transactionId: txnId };
@@ -378,7 +378,7 @@ export function buildAuthTransaction(
     failedAttempts: 0,
   };
 
-  // [^3]
+  // [^core.auth-transaction.3]
   if (validatedRequest.state !== undefined) {
     transaction.state = validatedRequest.state;
   }
@@ -403,7 +403,7 @@ export function buildAuthTransaction(
   if (validatedRequest.loginHint !== undefined) {
     transaction.loginHint = validatedRequest.loginHint;
   }
-  // [^4]
+  // [^core.auth-transaction.4]
   if (validatedRequest.uiLocales !== undefined) {
     transaction.uiLocales = validatedRequest.uiLocales;
   }
@@ -419,7 +419,7 @@ export function buildAuthTransaction(
   if (validatedRequest.claims !== undefined) {
     transaction.claims = validatedRequest.claims;
   }
-  // [^5]
+  // [^core.auth-transaction.5]
   if (options.bindingHash !== undefined) {
     transaction.bindingHash = options.bindingHash;
   }

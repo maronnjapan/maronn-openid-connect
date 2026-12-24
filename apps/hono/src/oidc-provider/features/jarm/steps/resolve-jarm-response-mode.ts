@@ -37,7 +37,7 @@ export function resolveJarmResponseContext(
   }
   const jarmResolution = resolveJarmResponseMode(params);
   if (jarmResolution.kind === 'unsupported-jwt-mode') {
-    // [^1]
+    // [^jarm.resolve-jarm-response-mode.1]
     throw new AuthorizationError(
       AuthorizationErrorCode.InvalidRequest,
       'response_mode ' + jarmResolution.requested + ' is not supported',

@@ -23,7 +23,7 @@ export interface GenerateAccessTokenOptions {
 
 
 function validatePayload(payload: AccessTokenPayload): void {
-  // [^1]
+  // [^core.access-token.1]
   if (!payload.iss) {
     throw new Error('Missing required claim: iss');
   }
@@ -36,12 +36,12 @@ function validatePayload(payload: AccessTokenPayload): void {
     throw new Error('Missing required claim: aud');
   }
 
-  // [^2]
+  // [^core.access-token.2]
   if (!Array.isArray(payload.aud) || payload.aud.length === 0) {
     throw new Error('Invalid aud claim: must be a non-empty array');
   }
 
-  // [^3]
+  // [^core.access-token.3]
   validateAccessTokenExpiration(payload.exp, Math.floor(Date.now() / 1000), 60);
 
   if (payload.iat === undefined || payload.iat === null) {
@@ -66,10 +66,10 @@ export function validateAccessTokenExpiration(
 export async function generateAccessToken(options: GenerateAccessTokenOptions): Promise<string> {
   const { payload, privateKey, keyId } = options;
 
-  // [^4]
+  // [^core.access-token.4]
   validatePayload(payload);
 
-  // [^5]
+  // [^core.access-token.5]
   const header = buildJoseHeader(getJwaAlgorithm(privateKey), 'at+jwt', keyId);
 
   return signJwt(header, payload, privateKey);

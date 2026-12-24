@@ -57,7 +57,7 @@ export async function consumeGoogleLoginNonce(
     );
   }
 
-  // [^1]
+  // [^google-login.nonce.1]
   await store.delete(key);
 
   if (record.expiresAt <= (now ?? new Date()).getTime()) {

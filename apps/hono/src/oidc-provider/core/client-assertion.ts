@@ -182,7 +182,7 @@ export async function loadClientAssertionKeys(
   try {
     return await resolver.findClientKeys(clientId, 'private_key_jwt', kid === undefined ? {} : { kid });
   } catch (error) {
-    // [^1]
+    // [^core.client-assertion.1]
     if (isClientJwksUriError(error)) {
       throw invalidClientAssertion('the client jwks_uri could not be retrieved');
     }
@@ -210,7 +210,7 @@ export async function verifyClientAssertionSignature(
     try {
       publicKey = await importJwkForJwsVerification(jwk, decoded.alg);
     } catch {
-      // [^2]
+      // [^core.client-assertion.2]
       continue;
     }
     try {

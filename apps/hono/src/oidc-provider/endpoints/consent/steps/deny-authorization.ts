@@ -26,7 +26,7 @@ export async function denyAuthorizationRequest(
   const authSessionStore = deps.authSessionStore;
   await transactionStore.delete('auth_txn:' + transactionId);
   await authSessionStore.delete(transactionId);
-  // [^1]
+  // [^consent.deny-authorization.1]
   return buildConsentRedirect(deps, transaction, transaction.redirectUri, {
     error: 'access_denied',
     state: transaction.state,

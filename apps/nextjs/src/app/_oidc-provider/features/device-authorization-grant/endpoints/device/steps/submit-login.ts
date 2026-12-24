@@ -52,17 +52,17 @@ export async function submitDeviceLogin(
     return verificationFailure(error);
   }
 
-  // [^1]
+  // [^device-authorization-grant.device.submit-login.1]
   const user = await userStore.authenticate(username, password);
   if (!user) {
-    // [^2]
+    // [^device-authorization-grant.device.submit-login.2]
     const failure = await recordDeviceLoginFailure(
       record,
       deviceStore,
       deviceAuthorizationConfig.maxLoginAttempts,
     );
     if (!failure.canRetry) {
-      // [^3]
+      // [^device-authorization-grant.device.submit-login.3]
       return { kind: 'locked_out' };
     }
     return {
@@ -77,7 +77,7 @@ export async function submitDeviceLogin(
   const sessionId = generateRandomString(32);
   await browserSessionStore.set(sessionId, { subject: user.sub, authTime });
 
-  // [^4]
+  // [^device-authorization-grant.device.submit-login.4]
   return {
     kind: 'approval',
     userCode: record.userCodeDisplay,

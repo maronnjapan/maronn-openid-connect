@@ -38,7 +38,7 @@ export async function createAuthorizationTransaction(
   const transactionId = await generateRandomString(32);
 
   const transactionTtlSeconds = 10 * 60;
-  // [^1]
+  // [^authorize.create-transaction.1]
   const stored: ResponseModeTransaction = responseMode ? { ...transaction, responseMode: responseMode.name } : transaction;
   await transactionStore.put('auth_txn:' + transactionId, stored, transactionTtlSeconds);
   return { transactionId, transaction, transactionTtlSeconds };

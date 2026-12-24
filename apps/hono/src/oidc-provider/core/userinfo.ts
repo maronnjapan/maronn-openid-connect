@@ -131,7 +131,7 @@ export function filterClaimsByScope(
 ): UserInfoResponse {
   const result: Record<string, unknown> = { sub: userClaims.sub };
 
-  // [^1]
+  // [^core.userinfo.1]
   for (const scope of scopes) {
     const claimNames = SCOPE_CLAIMS_MAP[scope];
     if (!claimNames) continue;
@@ -155,7 +155,7 @@ function getRequestedClaimNames(claimsParameter?: ClaimsParameter): string[] {
 function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
 
-  // [^2]
+  // [^core.userinfo.2]
   if (typeof a === 'number' && typeof b === 'number') {
     return Number.isNaN(a) && Number.isNaN(b);
   }
@@ -288,7 +288,7 @@ export function applyRequestedClaims(
   for (const claimName of requestedClaims) {
     if (claimName === 'sub') continue;
     if (!allowedClaimNames.has(claimName)) continue;
-    // [^3]
+    // [^core.userinfo.3]
     if (!Object.prototype.hasOwnProperty.call(userClaims, claimName)) continue;
 
     const value = (userClaims as unknown as Record<string, unknown>)[claimName];

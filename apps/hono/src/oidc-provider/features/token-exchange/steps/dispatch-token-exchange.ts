@@ -54,14 +54,14 @@ export async function exchangeToken(
     const accessTokenResolver = deps.accessTokenResolver;
     const accessTokenStore = deps.accessTokenStore;
     const exchangeConfig = deps.config;
-    // [^1]
+    // [^token-exchange.dispatch-token-exchange.1]
     const exchangeSigningKey: SigningKey = deps.signingKeys[0];
     const exchangeIssuer: AccessTokenIssuer =
       exchangeConfig.accessTokenFormat === 'opaque'
         ? createOpaqueAccessTokenIssuer()
         : createJwtAccessTokenIssuer();
 
-    // [^2]
+    // [^token-exchange.dispatch-token-exchange.2]
     const grant = await processTokenExchangeRequest({
       params,
       client: tokenClient,
@@ -70,7 +70,7 @@ export async function exchangeToken(
       configuredExpiresIn: exchangeConfig.accessTokenExpiresIn,
     });
 
-    // [^3]
+    // [^token-exchange.dispatch-token-exchange.3]
     const exchangeAudience = buildAccessTokenAudience({
       userInfoEndpoint: `${exchangeConfig.issuer}/userinfo`,
       requested: grant.requestedAudience,
@@ -113,7 +113,7 @@ export async function exchangeToken(
     };
     await accessTokenStore.set(exchangedToken, exchangeMetadata);
 
-    // [^4]
+    // [^token-exchange.dispatch-token-exchange.4]
     return respondToken({
       status: 200,
       body: {
@@ -126,7 +126,7 @@ export async function exchangeToken(
       },
     });
   } catch (error) {
-    // [^5]
+    // [^token-exchange.dispatch-token-exchange.5]
     if (error instanceof TokenExchangeError) {
       throw new TokenEndpointError({
         status: error.statusCode,

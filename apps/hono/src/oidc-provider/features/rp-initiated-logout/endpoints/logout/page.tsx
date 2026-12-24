@@ -41,7 +41,7 @@ export function renderLogoutNotificationPage(views: Views, params: LogoutNotific
 
 async function respond(views: Views, outcome: LogoutOutcome): Promise<ProviderResponse> {
   if (outcome.kind === 'invalid_confirmation') {
-    // [^1]
+    // [^rp-initiated-logout.logout.page.1]
     return renderErrorPage(views, { error: 'Invalid logout confirmation', statusCode: 400 });
   }
   if (outcome.kind === 'confirmation') {
@@ -52,7 +52,7 @@ async function respond(views: Views, outcome: LogoutOutcome): Promise<ProviderRe
   }
   if (outcome.kind === 'redirect') {
     if (outcome.frontchannelLogoutUris.length > 0) {
-      // [^2]
+      // [^rp-initiated-logout.logout.page.2]
       return withCookies(
         await renderLogoutNotificationPage(views, {
           frontchannelLogoutUris: outcome.frontchannelLogoutUris,
@@ -61,7 +61,7 @@ async function respond(views: Views, outcome: LogoutOutcome): Promise<ProviderRe
         outcome.cookies,
       );
     }
-    // [^3]
+    // [^rp-initiated-logout.logout.page.3]
     return redirectWithCookies(outcome.location, outcome.cookies);
   }
   if (outcome.frontchannelLogoutUris.length > 0) {

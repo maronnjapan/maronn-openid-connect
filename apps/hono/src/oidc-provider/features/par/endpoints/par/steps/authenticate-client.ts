@@ -40,7 +40,7 @@ export async function authenticatePushingClient(
   }
   const clientId = presented.clientId;
 
-  // [^1]
+  // [^par.par.authenticate-client.1]
   const { client_assertion_type: _assertionType, client_assertion: _assertion, ...requestParams } = params;
   if (algorithms) {
     const keys = getClientKeyResolver(deps);

@@ -64,7 +64,7 @@ export function parseBasicClientCredentials(
     return null;
   }
 
-  // [^1]
+  // [^core.client-auth.1]
   try {
     return {
       clientId: formUrlDecode(decoded.slice(0, separatorIndex)),
@@ -87,10 +87,10 @@ export function extractClientCredentials(
 ): PresentedClientCredentials {
   const { params, authorizationHeader } = context;
 
-  // [^2]
+  // [^core.client-auth.2]
   const clientAssertion = extractClientAssertion(params);
   if (clientAssertion !== undefined) {
-    // [^3]
+    // [^core.client-auth.3]
     validateClientAssertionNotCombined(
       hasAuthScheme(authorizationHeader, 'Basic'),
       params.client_secret === '' ? undefined : params.client_secret,
@@ -102,7 +102,7 @@ export function extractClientCredentials(
     };
   }
 
-  // [^4]
+  // [^core.client-auth.4]
   const postSecret =
     params.client_secret === '' ? undefined : params.client_secret;
 
@@ -110,7 +110,7 @@ export function extractClientCredentials(
   const hasPostCredential =
     params.client_id !== undefined || postSecret !== undefined;
 
-  // [^5]
+  // [^core.client-auth.5]
   validateSingleClientAuthMethod(hasBasicHeader, postSecret);
 
   let clientId: string | undefined;
@@ -124,7 +124,7 @@ export function extractClientCredentials(
         'Invalid Authorization header format',
       );
     }
-    // [^6]
+    // [^core.client-auth.6]
     validateClientIdConsistency(params.client_id, basic.clientId);
     clientId = basic.clientId;
     clientSecret = basic.clientSecret;
@@ -133,7 +133,7 @@ export function extractClientCredentials(
     clientSecret = postSecret;
   }
 
-  // [^7]
+  // [^core.client-auth.7]
   const requiredClientId = requireClientId(clientId);
 
   const method = selectPresentedClientAuthMethod({
@@ -141,7 +141,7 @@ export function extractClientCredentials(
     hasClientSecret: clientSecret !== undefined,
   });
 
-  // [^8]
+  // [^core.client-auth.8]
   const mutualTlsMethod = method === 'none' ? selectMutualTlsClientAuthMethod(requiredClientId, context.mutualTls) : undefined;
 
   return { clientId: requiredClientId, clientSecret, method: mutualTlsMethod ?? method };
@@ -161,28 +161,28 @@ export function validateClientAuthMethod(
 ): void {
   const registeredMethods = selectRegisteredClientAuthMethods(client);
 
-  // [^9]
+  // [^core.client-auth.9]
   if (registeredMethods.includes('none')) {
     validateClientAuthMethodAllowed(presented.method, registeredMethods);
     return;
   }
 
-  // [^10]
+  // [^core.client-auth.10]
   if (presented.method === 'private_key_jwt') {
     validateClientAuthMethodAllowed(presented.method, registeredMethods);
     return;
   }
 
-  // [^11]
+  // [^core.client-auth.11]
   if (isMutualTlsClientAuthMethod(presented.method)) {
     validateClientAuthMethodAllowed(presented.method, registeredMethods);
     return;
   }
 
-  // [^12]
+  // [^core.client-auth.12]
   requireClientSecret(presented.clientSecret);
 
-  // [^13]
+  // [^core.client-auth.13]
   validateClientAuthMethodAllowed(presented.method, registeredMethods);
 }
 

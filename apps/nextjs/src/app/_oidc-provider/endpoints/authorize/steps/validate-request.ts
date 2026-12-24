@@ -58,7 +58,7 @@ export async function validateAuthorizationRequestParams(
   const effectiveParams = input.effectiveParams ?? params;
   const config = deps.config;
 
-  // [^1]
+  // [^authorize.validate-request.1]
   if (isPublicClientRejected(config, client)) {
     throw new AuthorizationError(
       AuthorizationErrorCode.UnauthorizedClient,
@@ -68,39 +68,39 @@ export async function validateAuthorizationRequestParams(
     );
   }
 
-  // [^2]
+  // [^authorize.validate-request.2]
   rejectUnsupportedRequestParams(params, redirectUri, state, {
     requestParameterSupported: input.effectiveParams !== undefined,
   });
 
-  // [^3]
+  // [^authorize.validate-request.3]
   validateRequestObjectConsistency(params, requestObjectClaims, redirectUri, state);
 
-  // [^4]
+  // [^authorize.validate-request.4]
   const responseType = validateResponseType(params, client, redirectUri, state, supportedResponseTypes(config));
 
-  // [^5]
+  // [^authorize.validate-request.5]
   let scope = validateAuthorizationScope(params, effectiveParams, redirectUri, state, {
     requireOpenIdScope: config.requireOpenIdScope,
   });
 
-  // [^6]
+  // [^authorize.validate-request.6]
   validateOpenIdScopeForResponseType(responseType, scope, redirectUri, state);
 
-  // [^7]
+  // [^authorize.validate-request.7]
   validateClientScope(scope, client.scope, redirectUri, state);
 
-  // [^8]
+  // [^authorize.validate-request.8]
   const pkce = responseTypeIncludes(responseType, 'code')
     ? validateAuthorizationCodePkce(effectiveParams, client, redirectUri, state, {
       allowNonPkceAuthorizationCodeFlow: config.allowNonPkceAuthorizationCodeFlow,
     })
     : { codeChallenge: undefined, codeChallengeMethod: undefined };
 
-  // [^9]
+  // [^authorize.validate-request.9]
   const prompt = validatePromptParameter(effectiveParams, redirectUri, state);
 
-  // [^10]
+  // [^authorize.validate-request.10]
   const refreshTokensOffered = tokenGrantsOf(features).includes('refresh_token');
   scope = await applyOfflineAccessPolicy(
     scope,
@@ -110,7 +110,7 @@ export async function validateAuthorizationRequestParams(
     refreshTokensOffered ? undefined : () => false,
   );
 
-  // [^11]
+  // [^authorize.validate-request.11]
   const unsupportedScopes = findUnsupportedScopes(scope);
   if (unsupportedScopes.length > 0) {
     throw new AuthorizationError(
@@ -121,22 +121,22 @@ export async function validateAuthorizationRequestParams(
     );
   }
 
-  // [^12]
+  // [^authorize.validate-request.12]
   const display = validateDisplayParameter(effectiveParams, redirectUri, state);
 
-  // [^13]
+  // [^authorize.validate-request.13]
   const maxAge = resolveMaxAge(effectiveParams, client, redirectUri, state);
 
-  // [^14]
+  // [^authorize.validate-request.14]
   const audience = parseAudienceParameter(effectiveParams);
 
-  // [^15]
+  // [^authorize.validate-request.15]
   const claims = parseClaimsRequestParameter(effectiveParams, redirectUri, state);
 
-  // [^16]
+  // [^authorize.validate-request.16]
   const acrValues = validateAcrValuesParameter(effectiveParams, redirectUri, state);
 
-  // [^17]
+  // [^authorize.validate-request.17]
   const validatedRequest = {
     responseType,
     clientId: client.clientId,

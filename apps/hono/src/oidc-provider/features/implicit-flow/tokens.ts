@@ -44,7 +44,7 @@ export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies,
   const { responseType, responseParams, session, grantedScope, sid } = input;
   const config: ProviderConfig = deps.config;
   const grantId = generateRandomString(32);
-  // [^1]
+  // [^implicit-flow.tokens.1]
   const issuedAt = Math.floor(Date.now() / 1000);
 
   const { signingKey, idTokenSigningKey } = await selectImplicitSigningKeys(deps, responseParams);
@@ -55,7 +55,7 @@ export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies,
     claims: responseParams.claims,
   });
 
-  // [^2]
+  // [^implicit-flow.tokens.2]
   const accessToken = responseTypeIncludes(responseType, 'token')
     ? await issueImplicitAccessToken(deps, {
       signingKey,
@@ -68,7 +68,7 @@ export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies,
     })
     : undefined;
 
-  // [^3]
+  // [^implicit-flow.tokens.3]
   const scopeClaimsInIdToken = returnsScopeClaimsInIdToken(responseType);
   const userClaims = scopeClaimsInIdToken || responseParams.claims?.id_token !== undefined
     ? ((await deps.userClaimsResolver.findUserClaims(session.subject)) as UserClaims | null) ?? undefined
@@ -93,10 +93,10 @@ export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies,
     responseParams.claims,
   );
 
-  // [^4]
+  // [^implicit-flow.tokens.4]
   if (sid !== undefined) idTokenPayload.sid = sid;
 
-  // [^5]
+  // [^implicit-flow.tokens.5]
   const idToken = await generateIdToken({
     payload: idTokenPayload,
     privateKey: idTokenSigningKey.privateKey,
@@ -177,7 +177,7 @@ export async function issueImplicitAccessToken(
   const { signingKey, subject, responseParams, grantedScope, grantId, issuedAt, acr } = input;
   const config: ProviderConfig = deps.config;
 
-  // [^6]
+  // [^implicit-flow.tokens.6]
   const audience = buildAccessTokenAudience({
     userInfoEndpoint: `${config.issuer}/userinfo`,
     requested: responseParams.audience,

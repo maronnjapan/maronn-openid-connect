@@ -117,7 +117,7 @@ export function configOf(features: readonly Feature[]): Partial<ProviderConfig> 
 }
 
 export function tokenGrantsOf(features: readonly Feature[]): string[] {
-  // [^1]
+  // [^feature.1]
   return [...new Set(features.flatMap((feature) => feature.token?.grants ?? []))];
 }
 

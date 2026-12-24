@@ -35,11 +35,11 @@ export async function authenticateMtlsClient(
   const certificate = await readClientCertificate(input);
   if (certificate === undefined) return undefined;
 
-  // [^1]
+  // [^mtls.client-auth.1]
   if (pki && presentsRegisteredSubject(client, certificate)) {
     return { clientId, method: TLS_CLIENT_AUTH_METHOD };
   }
-  // [^2]
+  // [^mtls.client-auth.2]
   if (selfSigned && (await presentsRegisteredCertificate(deps, clientId, certificate.x5tS256))) {
     return { clientId, method: SELF_SIGNED_TLS_CLIENT_AUTH_METHOD };
   }
@@ -59,7 +59,7 @@ export async function presentsRegisteredCertificate(
     const refreshed = await resolver.findClientKeys(clientId, SELF_SIGNED_CERTIFICATE_KEY_PURPOSE, { kid: x5tS256 });
     return await matchesRegisteredCertificate(refreshed, x5tS256);
   } catch (error) {
-    // [^3]
+    // [^mtls.client-auth.3]
     if (isClientJwksUriError(error)) return false;
     throw error;
   }

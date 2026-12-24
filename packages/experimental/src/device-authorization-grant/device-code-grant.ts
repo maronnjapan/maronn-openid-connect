@@ -68,7 +68,7 @@ export async function evaluateDeviceCodeState(
     record.lastPolledAt !== null &&
     now.getTime() - record.lastPolledAt.getTime() < record.interval * 1000
   ) {
-    // [^1]
+    // [^experimental.device-authorization-grant.device-code-grant.1]
     record.interval += SLOW_DOWN_INTERVAL_INCREMENT;
     record.lastPolledAt = now;
     await store.update(record);
@@ -95,7 +95,7 @@ export async function evaluateDeviceCodeState(
     );
   }
 
-  // [^2]
+  // [^experimental.device-authorization-grant.device-code-grant.2]
   const consumed = await store.consume(record.deviceCode);
   if (
     consumed === null ||

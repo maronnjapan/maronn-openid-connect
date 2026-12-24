@@ -32,7 +32,7 @@ export async function signIntrospectionResponse(
 ): Promise<EndpointResponse | undefined> {
   if (!acceptsIntrospectionJwt(accept ?? undefined)) return undefined;
 
-  // [^1]
+  // [^jwt-introspection-response.sign-response.1]
   const restrictedResponse = restrictIntrospectionResponseToCaller(
     introspection,
     authenticatedClientId,
@@ -46,7 +46,7 @@ export async function signIntrospectionResponse(
     signingKey: introspectionSigningKey,
     signingAlg,
   });
-  // [^2]
+  // [^jwt-introspection-response.sign-response.2]
   return respondIntrospection({
     status: 200,
     text: responseJwt,

@@ -55,19 +55,19 @@ export async function completePromptNoneRequest(
 
   let session: SessionInfo;
   try {
-    // [^1]
+    // [^authorize.authenticate-silently.1]
     session = await resolvePromptNoneSession(transaction, sessionResolver, sessionRequest);
 
-    // [^2]
+    // [^authorize.authenticate-silently.2]
     validatePromptNoneIdTokenHint(transaction, session, verifiedHintSubject);
 
-    // [^3]
+    // [^authorize.authenticate-silently.3]
     transaction.scope = (await resolveGrantableScopes(
       transaction.scope.split(' ').filter(Boolean),
       session.subject,
     )).join(' ');
 
-    // [^4]
+    // [^authorize.authenticate-silently.4]
     await validatePromptNoneConsent(transaction, session, consentResolver);
   } catch (promptError) {
     if (promptError instanceof AuthorizationError) {
@@ -80,7 +80,7 @@ export async function completePromptNoneRequest(
     return errorResponse('server_error', serverDescription);
   }
 
-  // [^5]
+  // [^authorize.authenticate-silently.5]
   if (transaction.maxAge !== undefined && requiresReauthentication(transaction.maxAge, session.authTime)) {
     return errorResponse('login_required', 'Session exceeds the requested max_age; re-authentication required');
   }

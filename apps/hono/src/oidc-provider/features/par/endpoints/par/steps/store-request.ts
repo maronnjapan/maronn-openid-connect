@@ -35,6 +35,6 @@ export async function storePushedRequest(
   });
   const response = buildPushedAuthorizationResponse(record);
 
-  // [^1]
+  // [^par.par.store-request.1]
   return { status: 201, body: { request_uri: response.requestUri, expires_in: response.expiresIn } };
 }

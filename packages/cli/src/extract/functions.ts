@@ -8,8 +8,8 @@
  * (hono, nextjs). The card carries
  * what its JSDoc says — the summary (its first paragraph), the specification
  * sections (`@spec`, or the references the text names), what it throws — and
- * the JSDoc is the section of the function in the comments file of its
- * source file (comments.ts), where the code keeps its words; and
+ * the JSDoc is the entry of the function in the comments file
+ * (comments.ts), where the code keeps its words; and
  * what its body calls: the functions of the catalog it calls by name, in the
  * order of their first call, resolved through the imports of the file.
  *
@@ -31,7 +31,7 @@
 import { posix } from 'node:path';
 import { codeOf, type StepKind } from './meta.js';
 import { codeMaskOf } from './tokens.js';
-import { jsDocOf, parseComments, type CommentFile } from './comments.js';
+import { jsDocOf, type CommentFile } from './comments.js';
 import { joinLines, joinLinesFlat } from './prose.js';
 
 /** The responsibility of a function: the step kinds, or `other` for one the name does not tell. */
@@ -88,12 +88,12 @@ export interface FunctionRoot {
   /** The files of the root (path relative to the root → text), tests left out. */
   files: ReadonlyMap<string, string>;
   /**
-   * The comments files of the root (comments.ts): the path of a source file
-   * relative to the root → the text of its comments file. The section of a
-   * function there is its JSDoc; a function without one is read from the
+   * The comments of the files of the root (comments.ts): the path of a
+   * source file relative to the root → the comments it takes. The words of a
+   * function there are its JSDoc; a function without any is read from the
    * JSDoc right above its declaration.
    */
-  comments?: ReadonlyMap<string, string>;
+  comments?: ReadonlyMap<string, CommentFile>;
 }
 
 export interface FunctionProject {
@@ -241,7 +241,7 @@ interface Declaration {
   index: number;
   /** The JSDoc right above it, if any. */
   jsdoc?: string;
-  /** What the function's documentation says: its section of the comments file, else the JSDoc right above it. */
+  /** What the function's documentation says: its words in the comments file, else the JSDoc right above it. */
   doc?: string;
   /** The range of the body, braces included; undefined for a declaration without one (an overload). */
   body?: { start: number; end: number };
@@ -479,8 +479,7 @@ class Project implements FunctionProject {
         if (!/\.tsx?$/.test(path)) continue;
         // A file under the directory of a root inside this one is that root's (core, in the Hono source).
         if (this.ownerOf(root.name, path)?.root !== root.name) continue;
-        const comments = root.comments?.get(path);
-        parsed.set(path, parseFile(root.name, path, source, comments === undefined ? undefined : parseComments(comments)));
+        parsed.set(path, parseFile(root.name, path, source, root.comments?.get(path)));
       }
       this.files.set(root.name, parsed);
       if (root.specifier !== undefined) this.bySpecifier.set(root.specifier, root.name);

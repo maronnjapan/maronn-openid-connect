@@ -55,7 +55,7 @@ export async function issueIdJag(
 
   try {
     const idJagIssuanceConfig = deps.config;
-    // [^1]
+    // [^id-jag.dispatch-id-jag-issuance.1]
     const idJagSigningKeys = (deps.signingKeys as SigningKey[] | undefined) ?? [];
     let idJagSigningKey: SigningKey;
     try {
@@ -66,7 +66,7 @@ export async function issueIdJag(
         body: { error: 'server_error', error_description: 'No RS256 signing key registered for ID-JAG issuance' },
       });
     }
-    // [^2]
+    // [^id-jag.dispatch-id-jag-issuance.2]
     const idJagJwks = await idTokenHintJwks(deps);
 
     const idJagIssuanceResponse = await processIdJagIssuanceRequest({
@@ -90,10 +90,10 @@ export async function issueIdJag(
         : {}),
     });
 
-    // [^3]
+    // [^id-jag.dispatch-id-jag-issuance.3]
     return respondToken({ status: 200, body: idJagIssuanceResponse });
   } catch (error) {
-    // [^4]
+    // [^id-jag.dispatch-id-jag-issuance.4]
     if (error instanceof IdJagError) {
       throw new TokenEndpointError({
         status: error.statusCode,

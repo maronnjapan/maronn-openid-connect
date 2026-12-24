@@ -52,7 +52,10 @@ export const logoutApproveRoute = { path: '/logout/approve', handlers: { POST: a
  * @spec RP-Initiated Logout 1.0 §2
  */
 async function endSessionByQuery({ request, deps }: EndpointInput): Promise<ProviderResponse> {
-  return respond(await processEndSessionRequest(deps, endSessionQueryRequestOf(request)));
+  // [process-end-session-request] id_token_hint を検証し、確認の要否を決める — RP-Initiated Logout 1.0 §2 / §3 / §4
+  const outcome = await processEndSessionRequest(deps, endSessionQueryRequestOf(request));
+
+  return respond(outcome);
 }
 
 /**
@@ -64,7 +67,10 @@ async function endSessionByQuery({ request, deps }: EndpointInput): Promise<Prov
  * @spec RP-Initiated Logout 1.0 §2
  */
 async function endSessionByForm({ request, deps }: EndpointInput): Promise<ProviderResponse> {
-  return respond(await processEndSessionRequest(deps, await endSessionFormRequestOf(request)));
+  // [process-end-session-request] id_token_hint を検証し、確認の要否を決める — RP-Initiated Logout 1.0 §2 / §3 / §4
+  const outcome = await processEndSessionRequest(deps, await endSessionFormRequestOf(request));
+
+  return respond(outcome);
 }
 
 /**
@@ -79,5 +85,8 @@ async function endSessionByForm({ request, deps }: EndpointInput): Promise<Provi
  * @spec RP-Initiated Logout 1.0 §3
  */
 async function approve({ request, deps }: EndpointInput): Promise<ProviderResponse> {
-  return respond(await approveLogout(deps, await logoutApprovalOf(request)));
+  // [approve-logout] 確認済み: セッションを終える — RP-Initiated Logout 1.0 §2
+  const outcome = await approveLogout(deps, await logoutApprovalOf(request));
+
+  return respond(outcome);
 }

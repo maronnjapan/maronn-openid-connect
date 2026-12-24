@@ -10,6 +10,7 @@ import {
 } from '../../core';
 import type { ClientDisplay } from '../../client-display';
 import type { AuthorizationResponse } from '../authorize/response-mode';
+import type { StepAnswer } from '../response';
 import type { FormPostOrigin, TransactionReference } from '../../cookies';
 
 /** What the consent form needs, prepared for GET /consent. */
@@ -37,9 +38,14 @@ export interface ConsentError {
   statusCode: number;
 }
 
+/** What GET /consent answers with: the screen, an error, or the response of a function of steps.config.ts. */
+export type ConsentPreparation = ConsentScreen | ConsentError | StepAnswer;
+
 /** What POST /consent decided; the routing layer turns it into HTTP. */
 export type ConsentOutcome =
   | ConsentError
+  /** The response a function of steps.config.ts answered with. */
+  | StepAnswer
   /**
    * OIDC Core 1.0 Section 3.1.2.4: no decision was obtained — action was
    * missing, empty or unknown. Not access_denied (Section 3.1.2.6), so the

@@ -23,7 +23,7 @@ export const meta = step({
   function: 'completePromptNoneRequest',
   consumes: ['request', 'edge', 'promptValues', 'transactionId', 'transaction', 'verifiedHintSubject', 'issuer', 'responseMode'],
   optional: ['responseMode'],
-  produces: ['session'],
+  produces: [],
   removable: true,
 });
 

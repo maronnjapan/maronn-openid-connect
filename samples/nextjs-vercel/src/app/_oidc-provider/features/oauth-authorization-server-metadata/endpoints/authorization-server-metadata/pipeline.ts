@@ -25,12 +25,12 @@ export const authorizationServerMetadataRoute = {
 } satisfies ProviderRoute;
 
 /** 認可サーバーのメタデータを HTTP レスポンスにして返す。 */
-function handleAuthorizationServerMetadataRequest({ deps }: EndpointInput): ProviderResponse {
-  return toResponse(authorizationServerMetadata(deps));
+async function handleAuthorizationServerMetadataRequest({ deps }: EndpointInput): Promise<ProviderResponse> {
+  return toResponse(await authorizationServerMetadata(deps));
 }
 
 /** 認可サーバーのメタデータのステップを順に呼び、メタデータを返すレスポンスの記述を返す。 */
-function authorizationServerMetadata(deps: ProviderDependencies): EndpointResponse {
+async function authorizationServerMetadata(deps: ProviderDependencies): Promise<EndpointResponse> {
   // [collect-signing-algorithms] 公開する署名アルゴリズムを集める — OIDC Core 1.0 §15.1 / §5.3.2
   const { idTokenSigningKeys, userinfoSigningAlgValues } = collectAdvertisedSigningKeys(deps);
 

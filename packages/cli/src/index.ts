@@ -18,9 +18,11 @@ import {
   type OidcFeatureConfig,
 } from './registry.js';
 import type { GeneratedFile } from './generated-file.js';
-import { fileHashesOf, sortedByPath } from './file-hashes.js';
+import { fileHashesOf, fileHashOf, sortedByPath } from './file-hashes.js';
 import { leftoversOf, planUpdate, readRecordedHashes, type PlannedUpdate } from './update.js';
 import { resolveCustomScopes } from './scopes.js';
+import { STEPS_CONFIG_FILENAME, type StepChanges } from './steps/config.js';
+import { answersMissingFrom, callsMissingFrom } from './steps/steps.js';
 import { resolveDbKind, type DbKind } from './db.js';
 import { buildOpFlow } from './flow/build.js';
 import { renderMermaid, type MermaidDetail } from './flow/mermaid.js';
@@ -911,6 +913,53 @@ function writeGeneratedFiles(outputDir: string, files: GeneratedFile[]): void {
   }
 }
 
+/** steps.config.ts in the output, from the output directory. */
+function stepsConfigPathOf(framework: string): string {
+  return `${framework === 'nextjs' ? '_oidc-provider/' : ''}${STEPS_CONFIG_FILENAME}`;
+}
+
+/**
+ * The text of the steps.config.ts the user edited. None when there is no file,
+ * or it is still as the CLI wrote it: then it is written again with the steps
+ * of this generation, like any other generated file.
+ */
+function editedStepsConfig(outputDir: string, framework: string, recorded: Readonly<Record<string, string>>): string | undefined {
+  const path = stepsConfigPathOf(framework);
+  const fullPath = join(outputDir, path);
+  if (!existsSync(fullPath)) return undefined;
+  const text = readFileSync(fullPath, 'utf-8');
+  return Object.hasOwn(recorded, path) && recorded[path] === fileHashOf(text) ? undefined : text;
+}
+
+/**
+ * Refuse an update that would leave a function of steps.config.ts uncalled,
+ * or its response unsent: the file that does it was changed, so --update does
+ * not overwrite it, and what the user has there does not do it.
+ */
+function refuseUncalledSteps(outputDir: string, update: readonly PlannedUpdate[]): void {
+  const files = update.map(({ file }) => file);
+  const uncalled = update
+    .filter((entry) => entry.action === 'keep-changed')
+    .flatMap(({ file }) => {
+      const text = readFileSync(join(outputDir, file.path), 'utf-8');
+      return [...callsMissingFrom(text, file), ...answersMissingFrom(text, file, files)].map((code) => `  ${file.path}: ${code}`);
+    });
+  if (uncalled.length === 0) return;
+  throw new Error(
+    `${STEPS_CONFIG_FILENAME} needs code in files you changed, which --update does not overwrite:\n${uncalled.join('\n')}\n` +
+      'Nothing was written. Move your changes out of those files (into functions of steps.config.ts, for one), delete them and run --update again,\n' +
+      'or generate into another directory with -o <dir> and copy the code from there.',
+  );
+}
+
+/** List what a kept steps.config.ts no longer has in common with the steps of this generation. */
+function printStepChanges({ missing, gone }: StepChanges, framework: string): void {
+  if (missing.length === 0 && gone.length === 0) return;
+  console.log(`\nThe steps changed since you edited ${stepsConfigPathOf(framework)}, which was not overwritten:`);
+  for (const { path, id, after } of missing) console.log(`  Add to '${path}': '${id}': [] (${after === undefined ? 'first' : `after '${after}'`})`);
+  for (const { path, id } of gone) console.log(`  Remove from '${path}': '${id}'`);
+}
+
 const CHANGED_NOTE = '(changed since it was generated; not overwritten)';
 
 function writeFileOf(outputDir: string, file: GeneratedFile): void {
@@ -1153,6 +1202,8 @@ export function run(args: string[]): void {
 
   try {
     const { features, scopes, db, flow } = resolveGenerationInputs(parsed);
+    const recorded = readRecordedHashes(join(outputDir, MANIFEST_FILENAME));
+    const stepsConfig = editedStepsConfig(outputDir, parsed.framework, recorded);
     const result = generate({
       framework: parsed.framework,
       outputDir,
@@ -1160,10 +1211,11 @@ export function run(args: string[]): void {
       scopes,
       db,
       ...(flow === undefined ? {} : { steps: flow.steps, endpointOrder: flow.endpointOrder }),
+      ...(stepsConfig === undefined ? {} : { stepsConfig }),
     });
     if (parsed.fapi2) configureFapi2(result.files, features);
-    const recorded = readRecordedHashes(join(outputDir, MANIFEST_FILENAME));
     const update = parsed.update ? planUpdate(outputDir, result.files, recorded) : undefined;
+    if (update !== undefined) refuseUncalledSteps(outputDir, update);
     const leftoverHashes = leftoversOf(outputDir, result.files, recorded);
     const leftovers = Object.keys(leftoverHashes);
     const manifestFile = buildManifestFile(result.framework, features, scopes, db, flow, parsed.fapi2, result.files, leftoverHashes);
@@ -1172,6 +1224,7 @@ export function run(args: string[]): void {
     if (parsed.dryRun) {
       if (update === undefined) printDryRunPlan(outputDir, plannedFiles, leftovers);
       else printUpdatePlan(outputDir, update, leftovers);
+      printStepChanges(result.stepChanges, result.framework);
       return;
     }
 
@@ -1229,6 +1282,7 @@ export function run(args: string[]): void {
     } else {
       writeUpdate(outputDir, update, leftovers, manifestFile, result.framework);
     }
+    printStepChanges(result.stepChanges, result.framework);
     if (result.framework !== 'nextjs') {
       printHonoJsxNotes();
     }

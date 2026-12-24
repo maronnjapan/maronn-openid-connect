@@ -24,6 +24,10 @@
  * 5. Move the relative imports to the output layout: with the .js extension,
  *    or without one in the Next.js layout.
  *
+ * 6. Write step-values.ts and steps.config.ts, in which the user places functions
+ *    after the steps and adds routes, and the calls of what they placed
+ *    (steps/steps.ts).
+ *
  * What the provider does is the same code on every framework. The one file
  * that knows the framework (hono.ts, express.ts, fastify.ts, nextjs.ts) comes
  * with the root, or from extract.json `files`, which leaves the one of the
@@ -39,7 +43,20 @@ import { posix } from 'node:path';
 import type { DbKind } from './db.js';
 import type { GeneratedFile } from './generated-file.js';
 import { enabledFeatureIds, type OidcFeatureConfig } from './registry.js';
-import { evaluateLiteral, literalArgumentOf, type SourceCatalog } from './extract/meta.js';
+import { checkStepsConfig, EMPTY_STEPS_CONFIG, readStepsConfig, STEPS_CONFIG_FILENAME, type StepChanges } from './steps/config.js';
+import {
+  addRoutes,
+  finishCalls,
+  insertCalls,
+  pathsOf,
+  positionsOf,
+  renderStepsConfig,
+  renderStepValues,
+  stepLayoutOf,
+  type StepEndpoint,
+} from './steps/steps.js';
+import { STEP_VALUES, type StepValue } from './steps/values.js';
+import { evaluateLiteral, literalArgumentOf, type EndpointMeta, type SourceCatalog } from './extract/meta.js';
 import {
   identifiersIn,
   mapSpecifiers,
@@ -71,6 +88,10 @@ export interface ExtractOptions {
    * endpoint that is absent keeps the steps of the app, in its order.
    */
   steps?: Readonly<Record<string, readonly string[]>>;
+  /** The steps.config.ts the user edited: it is kept, and what it holds is wired in. Without it, an empty one is written. */
+  stepsConfig?: string;
+  /** For tests: the values the functions of steps.config.ts can take, instead of steps/values.ts. */
+  stepValues?: Readonly<Record<string, readonly StepValue[]>>;
   /** For tests: an extraction definition and source files instead of the package's own. */
   definition?: ExtractionDefinition;
   sourceFiles?: ReadonlyMap<string, string>;
@@ -107,9 +128,14 @@ function ownerWithin(segments: readonly string[]): Owner {
   return { kind: 'base' };
 }
 
-/** Whether a path under the extraction root holds the owner blocks of an endpoint: its pipeline.ts. */
+/** Whether a path under the extraction root can hold the owner blocks of an endpoint: its pipeline.ts, or the page of a screen without one. */
 function holdsBlocks(rootPath: string): boolean {
-  return /(^|\/)pipeline\.ts$/.test(rootPath);
+  return /(^|\/)pipeline\.ts$/.test(rootPath) || isPage(rootPath);
+}
+
+/** Whether a path under the extraction root is the page of a screen: page.ts(x), or, in the Next.js layout, pages.ts(x). */
+function isPage(rootPath: string): boolean {
+  return /(^|\/)endpoints\/[^/]+\/pages?\.tsx?$/.test(rootPath);
 }
 
 /** Where the files the generator renders or moves sit in a layout. */
@@ -159,8 +185,21 @@ function withLibraries(
   return files;
 }
 
+export interface GeneratedProvider {
+  files: GeneratedFile[];
+  /** The endpoints a function can be placed in, with their positions. */
+  stepEndpoints: StepEndpoint[];
+  /** The lines of options.stepsConfig that no longer match the steps. */
+  stepChanges: StepChanges;
+}
+
 /** Generate the files of a provider. Paths are relative to the output directory. */
 export function extractProvider(options: ExtractOptions): GeneratedFile[] {
+  return generateProvider(options).files;
+}
+
+/** Generate the files of a provider, and describe where steps.config.ts can place functions. */
+export function generateProvider(options: ExtractOptions): GeneratedProvider {
   const definition = options.definition ?? readExtractionDefinition();
   const framework = definition.frameworks[options.framework];
   if (!framework) {
@@ -178,6 +217,21 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
   const placement = selectFiles(framework, sourceFiles, enabled, dbKind);
   const known = new Set(sourceFiles.keys());
   const files: GeneratedFile[] = [];
+
+  const stepLayout = stepLayoutOf(framework.layout);
+  const stepsConfig = options.stepsConfig === undefined ? EMPTY_STEPS_CONFIG : readStepsConfig(options.stepsConfig);
+  const stepValues = options.stepValues ?? STEP_VALUES;
+  const stepEndpoints = new Map<string, StepEndpoint>();
+  const withCalls = (source: string, endpoint: EndpointMeta, rootPath: string): string => {
+    const { id, path, order, layer } = endpoint;
+    const positions = positionsOf(source, catalog.steps.filter((step) => step.endpoint === id), stepValues[id] ?? []);
+    // The page beside a pipeline has no block.
+    if (positions.length === 0) return source;
+    stepEndpoints.set(id, { id, path, order, positions });
+    const returns = isPage(rootPath) ? 'page' : layer === 'browser' ? 'outcome' : 'response';
+    return insertCalls(source, { path, positions }, returns, (step) => (stepsConfig.paths[path]?.[step] ?? 0) > 0);
+  };
+
   for (const [sourcePath, outputPath] of placement) {
     let content = sourceFiles.get(sourcePath) ?? '';
     const rootPath = sourcePath.startsWith(`${framework.root}/`) ? sourcePath.slice(framework.root.length + 1) : undefined;
@@ -188,13 +242,13 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
       content = endpointForOutput(content, rootPath, catalog, enabled, options.steps);
     }
     if (rootPath !== undefined && holdsBlocks(rootPath)) {
-      content = transformPipeline(content, rootPath, enabled, catalog, keptStepsOf(rootPath, catalog, options.steps));
+      content = transformPipeline(content, rootPath, enabled, catalog, keptStepsOf(rootPath, catalog, options.steps), withCalls);
     }
     if (rootPath !== undefined) {
       // A page or a handler that calls the functions of a pipeline stops passing what they no longer take.
       for (const pipelineRoot of importedPipelines(sourcePath, content, framework.root, known)) {
         const pipelineSource = sourceFiles.get(`${framework.root}/${pipelineRoot}`) ?? '';
-        const pipeline = transformPipeline(pipelineSource, pipelineRoot, enabled, catalog, keptStepsOf(pipelineRoot, catalog, options.steps));
+        const pipeline = transformPipeline(pipelineSource, pipelineRoot, enabled, catalog, keptStepsOf(pipelineRoot, catalog, options.steps), withCalls);
         const dropped = droppedParameters(pipelineSource, pipeline);
         if (dropped.size > 0) content = dropUnusedImports(dropArguments(content, dropped));
       }
@@ -226,7 +280,21 @@ export function extractProvider(options: ExtractOptions): GeneratedFile[] {
       ...(rootPath === `${paths.db}/${dbKind}/instance.ts` ? { userOwned: true } : {}),
     });
   }
-  return dropUnreachableSteps(files, options.steps ?? {}, catalog).sort((a, b) => a.path.localeCompare(b.path));
+
+  const endpoints = [...stepEndpoints.values()].sort((a, b) => a.order - b.order);
+  const generated = dropUnreachableSteps(files, options.steps ?? {}, catalog).map((file) => finishCalls(file, stepLayout));
+  const providerPaths = new Set([...catalog.endpoints.map((endpoint) => endpoint.path), ...pathsOf(generated, stepLayout)]);
+  const stepChanges = options.stepsConfig === undefined ? { missing: [], gone: [] } : checkStepsConfig(stepsConfig, endpoints, providerPaths);
+  // A source without a step (the tiny apps of the tests) has nowhere to place a function.
+  if (endpoints.length === 0) return { files: generated.sort((a, b) => a.path.localeCompare(b.path)), stepEndpoints: endpoints, stepChanges };
+  const all: GeneratedFile[] = [
+    ...addRoutes(generated, stepsConfig.routes, stepLayout),
+    { path: `${stepLayout.base}step-values.ts`, content: renderStepValues(endpoints, stepLayout) },
+    options.stepsConfig === undefined
+      ? { path: `${stepLayout.base}${STEPS_CONFIG_FILENAME}`, content: renderStepsConfig(endpoints, stepLayout) }
+      : { path: `${stepLayout.base}${STEPS_CONFIG_FILENAME}`, content: options.stepsConfig, userOwned: true },
+  ];
+  return { files: all.sort((a, b) => a.path.localeCompare(b.path)), stepEndpoints: endpoints, stepChanges };
 }
 
 /** The step ids a flow document keeps for the endpoint of a file of blocks, in order; undefined without a rearrangement. */
@@ -367,6 +435,7 @@ export function transformPipeline(
   enabled: ReadonlySet<string>,
   catalog: SourceCatalog,
   keep?: readonly string[],
+  withCalls?: (source: string, endpoint: EndpointMeta, rootPath: string) => string,
 ): string {
   const endpoint = endpointOfPipeline(rootPath, catalog);
   const produces = new Map<string, readonly string[]>(
@@ -376,6 +445,8 @@ export function transformPipeline(
     (block.feature !== undefined && !enabled.has(block.feature)) || (keep !== undefined && !keep.includes(block.id));
   let result = removeBlocks(source, isRemoved, produces, new Set(endpoint?.initial ?? []));
   if (keep !== undefined) result = reorderOwnerBlocks(result, keep);
+  // Before the bindings nothing reads are dropped: a function of steps.config.ts may be the only reader of one.
+  if (withCalls !== undefined && endpoint !== undefined) result = withCalls(result, endpoint, rootPath);
   if (result === source) return source;
   return dropUnusedImports(dropUnusedParameters(dropUnusedBindings(result)));
 }

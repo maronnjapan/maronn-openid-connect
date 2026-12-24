@@ -26,3 +26,10 @@ export interface EndpointResponse {
  * A header of the EndpointResponse itself with the same name wins.
  */
 export type ResponseHeaders = Record<string, string>;
+
+/** The outcome of a pipeline of a screen when a function of steps.config.ts answered the request. */
+export interface StepAnswer {
+  kind: 'response';
+  /** The response of the function, which the browser gets as it is. */
+  response: EndpointResponse;
+}

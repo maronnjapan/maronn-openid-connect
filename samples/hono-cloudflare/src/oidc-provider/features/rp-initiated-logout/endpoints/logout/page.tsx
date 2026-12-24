@@ -140,15 +140,24 @@ async function respond(views: Views, outcome: LogoutOutcome): Promise<ProviderRe
 
 /** クエリのログアウトリクエストを処理し、次の画面で応答する（`GET /logout`）。 */
 async function endSessionByQuery({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  return respond(views, await processEndSessionRequest(deps, endSessionQueryRequestOf(request)));
+  // [process-end-session-request] id_token_hint を検証し、確認の要否を決める — RP-Initiated Logout 1.0 §2 / §3 / §4
+  const outcome = await processEndSessionRequest(deps, endSessionQueryRequestOf(request));
+
+  return respond(views, outcome);
 }
 
 /** フォームのログアウトリクエストを処理し、次の画面で応答する（`POST /logout`）。 */
 async function endSessionByForm({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  return respond(views, await processEndSessionRequest(deps, await endSessionFormRequestOf(request)));
+  // [process-end-session-request] id_token_hint を検証し、確認の要否を決める — RP-Initiated Logout 1.0 §2 / §3 / §4
+  const outcome = await processEndSessionRequest(deps, await endSessionFormRequestOf(request));
+
+  return respond(views, outcome);
 }
 
 /** 確認画面で承認されたログアウトを行い、次の画面で応答する（`POST /logout/approve`）。 */
 async function approve({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  return respond(views, await approveLogout(deps, await logoutApprovalOf(request)));
+  // [approve-logout] 確認済み: セッションを終える — RP-Initiated Logout 1.0 §2
+  const outcome = await approveLogout(deps, await logoutApprovalOf(request));
+
+  return respond(views, outcome);
 }

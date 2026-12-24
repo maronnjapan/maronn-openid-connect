@@ -1,6 +1,6 @@
 import { issueHybridConsentResponse } from '../../features/hybrid-flow/steps/issue-hybrid-response';
 import { issueImplicitConsentResponse } from '../../features/implicit-flow/steps/issue-implicit-response';
-import type { ConsentError, ConsentOutcome, ConsentRequestInput, ConsentScreen, ConsentSubmission } from './screen';
+import type { ConsentOutcome, ConsentPreparation, ConsentRequestInput, ConsentSubmission } from './screen';
 import { buildApprovedConsentRedirect } from './steps/build-authorization-response';
 import { denyAuthorizationRequest } from './steps/deny-authorization';
 import { describeConsentScreen } from './steps/describe-consent-screen';
@@ -46,13 +46,16 @@ import type { ProviderDependencies } from '../handler';
 export async function prepareConsent(
   deps: ProviderDependencies,
   input: ConsentRequestInput,
-): Promise<ConsentScreen | ConsentError> {
+): Promise<ConsentPreparation> {
   // [load-transaction] Cookie が指すトランザクションを読み込む
   const loaded = await loadTransaction(deps, input);
   if ('kind' in loaded) return loaded;
   const { transactionId, transaction } = loaded;
+
   // [describe-consent-screen] 同意画面の表示内容を組み立てる
-  return describeConsentScreen(deps, transactionId, transaction);
+  const screen = await describeConsentScreen(deps, transactionId, transaction);
+
+  return screen;
 }
 
 /**

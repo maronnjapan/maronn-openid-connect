@@ -239,12 +239,10 @@ describe('layoutGraph with regions', () => {
 
   it.each(['TB', 'LR'] as const)('should keep boxes, regions, width and height identical whichever arrows are shown in %s', (direction) => {
     const subsets = [[], regionEdges.map((_, index) => index), ...regionEdges.map((_, index) => [index])];
-    const placements = subsets.map((shown) => {
-      const { boxes, groups, width, height, boxWidth } = layoutOf(direction, new Set(shown));
-      return { boxes, groups, width, height, boxWidth };
-    });
+    const layouts = subsets.map((shown) => layoutOf(direction, new Set(shown)));
+    const placements = layouts.map(({ boxes, groups, width, height, boxWidth }) => ({ boxes, groups, width, height, boxWidth }));
     expect(placements).toEqual(placements.map(() => placements[0]));
-    expect(subsets.map((shown) => layoutOf(direction, new Set(shown)).arrows.map((arrow) => arrow.index))).toEqual(subsets);
+    expect(layouts.map(({ arrows }) => arrows.map((arrow) => arrow.index))).toEqual(subsets);
   });
 
   it('should keep 200px boxes when the sides of a fork share a rank, and leave a graph without regions as it was', () => {

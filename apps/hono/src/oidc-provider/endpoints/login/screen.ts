@@ -6,6 +6,7 @@
 import { AuthTransactionError } from '../../core/index.js';
 import type { ClientDisplay } from '../../client-display.js';
 import type { FormPostOrigin, TransactionReference } from '../../cookies.js';
+import type { StepAnswer } from '../response.js';
 import type { LoginMethodDisplay } from './login-method.js';
 
 /** What the login form needs: prepared for GET /login and again after a failed attempt. */
@@ -42,9 +43,14 @@ export interface LoginError {
   statusCode: number;
 }
 
+/** What GET /login answers with: the screen, an error, or the response of a function of steps.config.ts. */
+export type LoginPreparation = LoginScreen | LoginError | StepAnswer;
+
 /** What POST /login decided; the routing layer turns it into HTTP. */
 export type LoginOutcome =
   | LoginError
+  /** The response a function of steps.config.ts answered with. */
+  | StepAnswer
   /** handleLoginFailure() locked the transaction: no further attempt is accepted (429). */
   | { kind: 'locked_out' }
   /** Wrong credentials: show the form again with the attempts left. */

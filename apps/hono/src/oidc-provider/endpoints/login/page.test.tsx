@@ -1,5 +1,5 @@
 /** @jsxImportSource hono/jsx */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { formPost, requestTo } from '../../../test-support/context.js';
 import {
   CSRF_TOKEN,
@@ -13,6 +13,13 @@ import { createEmptyDatabase } from '../../db/memory/database.js';
 import { registerUser } from '../../db/memory/users.js';
 import { createViews, defaultViews, type LoginPageParams } from '../../views.js';
 import { consentScreenUrl, renderLoginPage } from './page.js';
+import { prepareLogin, submitLogin } from './pipeline.js';
+
+// The functions of steps.config.ts are wired in by the CLI, so no step of this app answers in place of the screen.
+vi.mock('./pipeline.js', async (importActual) => {
+  const actual = await importActual<typeof import('./pipeline.js')>();
+  return { ...actual, prepareLogin: vi.fn(actual.prepareLogin), submitLogin: vi.fn(actual.submitLogin) };
+});
 
 /** The provider app with alice and a transaction this browser is in. */
 async function setUp(transaction = sampleTransaction()) {
@@ -98,6 +105,19 @@ describe('loginRoute', () => {
         '<p>No authorization request is in progress in this browser. Start again from the application.</p>',
       );
     });
+  });
+
+  it('should send the response of a function in place of the form, and of the answer to it', async () => {
+    const { app } = await setUp();
+    const answer = { kind: 'response', response: { status: 403, headers: { 'X-Policy': 'closed' }, body: { closed: true } } } as const;
+    vi.mocked(prepareLogin).mockResolvedValueOnce(answer);
+    vi.mocked(submitLogin).mockResolvedValueOnce(answer);
+
+    for (const request of [requestTo('/login?transaction_id=txn-1'), loginPost('correct-password')]) {
+      const response = await app.request(request);
+
+      expect([response.status, response.headers.get('X-Policy'), await response.json()]).toEqual([403, 'closed', { closed: true }]);
+    }
   });
 
   describe('POST /login', () => {

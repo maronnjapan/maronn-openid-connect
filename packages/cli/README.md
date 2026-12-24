@@ -99,9 +99,10 @@ maronn-oidc explain [framework] [<endpoint>[/<step>] | fn <name>] [options]
 
 再生成する予定があるなら、生成直後にコミットしてから改造すること。`--force` で上書きしても、自分の変更を `git diff` で取り戻せる。
 
-`--db` で生成する `db/instance.ts` だけは扱いが異なる。
+`--db` で生成する `db/instance.ts` は扱いが異なる。
 利用者が書くファイルなので、CLI は無いときだけ作り、`--force` を付けても上書きしない。
 既にあれば上書き保護の対象にも数えず、生成ログには `Kept:`、`--dry-run` には `Would keep:` と表示する。
+一度書き換えた `steps.config.ts` も、同じように `--force` で上書きしない（[ステップの間に関数を差し込む（steps.config.ts）](#ステップの間に関数を差し込むstepsconfigts)を参照）。
 
 ### 生成し直して修正を取り込む（--update）
 
@@ -137,6 +138,8 @@ oidc-provider/
 ├── resolvers.ts          # ストアの上に作る core の resolver（認可コード、トークン、セッション、同意）
 ├── cookies.ts            # セッション Cookie とトランザクション Cookie、フォームの送信元の確認
 ├── cors.ts               # エンドポイントごとの CORS のヘッダー
+├── steps.config.ts       # ステップの間に差し込む関数と、足すルートの一覧。利用者が書く（[ステップの間に関数を差し込む](#ステップの間に関数を差し込むstepsconfigts)を参照）
+├── step-values.ts        # steps.config.ts の位置ごとに、関数が受け取る値の型。生成のたびに作り直す
 ├── scopes.ts             # スコープポリシー（--scope の値と、ユーザーごとの絞り込み）
 ├── development.ts        # 試用のための開発用ユーザー（testuser / otheruser）
 ├── views.tsx             # ログイン、同意、エラー画面のデフォルト（hono/jsx のコンポーネント）
@@ -326,6 +329,60 @@ UI を変える場所は、変えたい範囲で選ぶ。
 
 ID が URL から漏れて第三者に同意画面を開かれることはない（OIDC Core 1.0 §3.1.2.3 / §3.1.2.4 が実装に委ねている User-Agent の同一性の担保）。`__Host-` プレフィックスはサブドメインからの Cookie の設定（Cookie tossing）をブラウザに拒否させ、送信元チェックは Cookie と `csrf_token` の両方を握られた偽の POST でも止める。Cookie は同意の結果を返すまで残るので、ログイン画面や同意画面をリロードしても同じトランザクションのフォーム（同じ `csrf_token`）がもう一度表示される。Cookie はブラウザに 1 つなので、同じブラウザの別タブで新しい認可リクエストを始めると、先のタブのフォームは `csrf_token` が一致せず拒否される。curl などで手動で進めるときは Cookie を持ち回る（`curl -c jar.txt -b jar.txt`）。
 
+## ステップの間に関数を差し込む（steps.config.ts）
+
+生成された `steps.config.ts`（Next.js は `_oidc-provider/steps.config.ts`）には、エンドポイントごとに、ステップの名前が動く順に並ぶ。
+名前の右の配列に関数を書くと、その関数はそのステップの直後に動く。
+
+```ts
+import { defineSteps } from './step-values.js';
+import { findTenant, denyClosed, denySuspended } from '../policy.js';
+
+export default defineSteps({
+  '/token': {
+    'parse-request': [],
+    'authenticate-client': [({ clientId }) => findTenant(clientId)],
+    'require-sender-constraint': [{ run: ({ results }) => denyClosed(results.tenant), canRespond: true }],
+    // ...
+  },
+  '/login': {
+    'authenticate-user': [{ run: ({ subject }) => denySuspended(subject), canRespond: true }],
+    // ...
+  },
+  routes: [{ path: '/acme/status', methods: ['GET'], run: () => ({ status: 200, body: { ok: true } }) }],
+});
+```
+
+Next.js では、import のパスに拡張子を付けない（`./step-values`、`../policy`）。
+
+1. `generate` を実行する。
+2. `steps.config.ts` に関数を書く。
+3. 前と同じオプションに `--update` を付けて、`generate` をもう一度実行する。呼び出しが、`pipeline.ts` と画面のファイルに入る。空だった配列に関数を書いただけでは、その関数は動かない。
+
+- **受け取る値**：関数の引数の型は、書いた位置で決まる。その位置で使える値だけが、エディターの補完に出る。値の意味は `step-values.ts` に書いてある。
+- **後の関数に渡す値**：関数が `{ tenant: 'acme' }` のようなオブジェクトを返すと、同じリクエストで後に動く関数が `results.tenant` として受け取る。何も返さなくてもよい。渡る先は `steps.config.ts` の関数だけで、スコープやユーザーの ID など、OP のステップが使う値は変わらない。その値まで変えたいときは、`pipeline.ts` などの生成されたコードを直接書き換える。書き換えたファイルは、`--update` で上書きされずに残る（[生成し直して修正を取り込む（--update）](#生成し直して修正を取り込む--update)を参照）。`results` の項目の型は `unknown` である。型を付ける書き方は、`step-values.ts` の `StepResults` に書いてある。
+- **応答を返す関数**：`{ run, canRespond: true }` の形で書いた関数だけが、応答を返せる。`{ status, body }` のように `status` を持つオブジェクトを返すと、成功の応答でも、リクエストの処理はそこで終わる。JSON は `body` に、HTML などの文字列は `text` に書き、`text` のときは `headers` に `Content-Type` も書く。`status` が無ければ、後の関数に渡す値になる。`canRespond` の無い関数が `status` を持つオブジェクトを返したときと、`status` が 200 から 599 の整数でないときは、例外になる。断るつもりで返した応答が無視され、リクエストが先へ進むのを防ぐためである。`Response.json()` などで作った `Response` も返せない。
+- **例外**：関数が例外を投げると、そのエンドポイントのエラーの応答になる。ただし、画面のエンドポイント、ディスカバリー、認可サーバーのメタデータ、足したルートでは、例外がフレームワークに届き、フレームワークが 500 を返す。このとき Fastify と、`NODE_ENV` が `production` でない Express では、例外のメッセージも応答に入る。
+- **画面**：`/login` と `/consent` の `load-transaction` は、画面を表示するとき（GET）とフォームを受けたとき（POST）の両方で動くので、差し込んだ関数も両方で動く。`/login` の `describe-login-screen` は、ログインに失敗してフォームを出し直すときにも動く。GET と POST の両方で動くステップには、`step-values.ts` にそう書いてある。`/logout`、`/device`、`/ciba`、`/session/check` では、1 つのステップが 1 つのリクエストの処理をすべて行う。関数が動くのはその処理が終わった後で、たとえば `/device` の `submit-decision` の後では、デバイスの承認はもう保存されている。
+- **Next.js の画面**：Next.js のページはステータスもヘッダーも決められないので、画面を表示するとき（`GET /login` と `GET /consent`）に関数が応答を返すと、`/login/answer` か `/consent/answer` へリダイレクトし、そこで同じ関数をもう一度動かして応答を送る。応答を返すリクエストでは、関数が 2 回動くので、2 回とも同じ応答を返すように書く。ログインに失敗したときも、`describe-login-screen` の後の関数は、フォームを受けたときと画面を出し直すときの 2 回動く。
+- **ルート**：`routes` に、パス、HTTP メソッド（`GET` と `POST`）、応答を返す関数を書く。OP が使うパスは選べない。`/par` のようなエンドポイントのパスは、その機能を無効にしていても選べない。パスと HTTP メソッドは、生成したときの値で決まる。Next.js では、`routes` からルートを消したら、前の生成のファイルとして表示される `route.ts` も消す。残すと、ビルドが失敗するか、消したはずのパスが 500 を返す。
+- **差し込めない位置**：最後に応答を返すステップの後には差し込めない。
+- **それまでの処理**：応答を返しても、それより前のステップが保存したものは残る。たとえば `/login` の `hand-off-to-consent` の後で断っても、ログインは済んだことになっているので、ユーザーが `/consent` を開けば認可コードまで進める。断る関数は、保存するステップより前に置く。`/login` なら `authenticate-user` の後である。
+- **OP の Cookie**：関数が応答を返すと、OP が付けるはずだった Cookie は付かない。`/logout` でログアウトが済んだ後に応答を返すと、クライアントにログアウトを知らせる処理（`check_session_iframe` とフロントチャネルログアウト）も動かない。関数の応答の `headers` には、`Set-Cookie` を 1 つ書ける。
+- **動かない場合**：途中のステップが応答すると、そのステップの直後から先の関数は動かない。`/token` では、`client_credentials` などの grant のとき、`dispatch-client-credentials` などが応答する。`/authorize` では、`prompt=none` のとき `authenticate-silently` が、使えるセッションがあるとき `reuse-session` が応答する。ログイン済みのユーザーのリクエストも確かめる関数は、`authenticate-silently` より前に置く。
+- **信頼する範囲**：関数は OP と同じプロセスで動く。クライアント認証より前の位置に置いた関数は、認証していないリクエストでも動く。
+- **パッケージ**：関数が使うパッケージは、利用者がインストールする。CLI はインストールせず、`steps.config.ts` が import するファイルも読み込まない。
+
+一度書き換えた `steps.config.ts` は、`--update` でも `--force` でも上書きされない。
+CLI の更新や機能の切り替えでステップが増減したときは、足す行と消す行が最後に表示される。
+次の場合は、何も書き込まずにエラーで止まる。
+
+- 無くなったステップに関数が残っている。
+- 関数を呼ぶファイル（`pipeline.ts` など）や、関数の応答を送る画面のファイルが書き換えられていて、`--update` では要るコードを足せない。
+- ステップの一覧、配列、ルートを、`export default defineSteps({ ... })` に直接書いていない。import したもの（`[...list]`、`{ ...tokenSteps }` など）は、CLI が import 先を読まないので、中身が分からない。条件で選ぶもの（`条件 ? [denyClosed] : []` など）は、生成のときに条件が成り立たないと呼び出しが入らず、OP を動かすときに成り立っても呼ばれない。配列には関数を条件なしで並べ、条件は関数の中で調べる。
+
+書き換えた `steps.config.ts` を読むには Node.js 22.13 以上が要る。
+
 ## フロー図とフロー文書（graph / --flow）
 
 `maronn-oidc graph` は、生成される OP を箱と矢印の図にする。`generate` と同じ機能フラグを受け取るが、コードは生成しない。既定では箱がエンドポイント、矢印はエンドポイントの間でコードやトークンが渡る向き。`--detail steps` を付けると、各エンドポイントの中を、生成コードの export 関数 1 つにつき箱 1 つで描く。
@@ -510,7 +567,7 @@ Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だ
 React を使うほかのフレームワークへ移すときは、`nextjs.ts` をそのフレームワークのファイルに書き直し、`route.ts` と `page.tsx` があったパスを登録する。
 
 - `route.ts` のパスでは、`handle.ts` の `handleRequest(tokenRoute, request)` を呼び、返った値（`ProviderResponse`）を送る。
-- `/login` と `/consent` では `handlePage(loginPage, request, Script)` を呼び、返った `screen` を描画する。`status` をそのまま返し、`Cache-Control: no-store` を付ける。`status` が 404 のときは `screen` が無いので、`login/not-found.tsx` の画面を返す。
+- `/login` と `/consent` では `handlePage(loginPage, request, Script)` を呼び、返った `screen` を描画する。`status` をそのまま返し、`Cache-Control: no-store` を付ける。`status` が 404 のときは `screen` が無いので、`login/not-found.tsx` の画面を返す。307 のときも `screen` が無いので、`redirectTo` へリダイレクトする。
 - `/oidc-error` では、クエリの `error` と `error_description` を `error-view.tsx` の `ErrorView` に渡して描画する。エンドポイントは、クライアントへ返せないエラーのときに、ブラウザをこのパスへリダイレクトする。
 
 ```
@@ -525,6 +582,7 @@ src/app/
 │   ├── http.ts                     # OP が受け取る値（ProviderRequest）と返す値（ProviderResponse）の型と、フォームのボディを読む関数
 │   ├── cors.ts                     # エンドポイントごとの CORS のヘッダー
 │   ├── config.ts / store.ts / resolvers.ts / session.ts / cookies.ts / scopes.ts / development.ts  # Hono の生成物の同名のファイルと同じ内容
+│   ├── steps.config.ts / step-values.ts  # Hono の生成物の同名のファイルと同じ役割
 │   ├── shared.ts                   # shared()：モジュール層をまたいで、プロセスに 1 つの値を持つ
 │   ├── endpoints/<name>/           # どの OP にもあるエンドポイント。ステップを順に呼ぶ pipeline.ts、meta の endpoint.ts、マッパー（request.ts）、steps/。画面のあるものは pages.tsx（authorize は pages.ts）
 │   ├── endpoints/serve.ts          # CORS、405、署名鍵を使えないときの 503
@@ -542,10 +600,12 @@ src/app/
 ├── .well-known/jwks.json/route.ts
 ├── login/page.tsx                  # ログイン画面（React Server Component）
 ├── login/submit/route.ts           # ログインのフォームの送信先
+├── login/answer/route.ts           # steps.config.ts の関数が、ログイン画面の代わりに返した応答を送る
 ├── login/not-found.tsx             # トランザクションが無いとき（notFound()）の画面。HTTP 404
 ├── login/error.tsx                 # 想定外の例外のときの画面（error boundary）
 ├── consent/page.tsx                # 同意画面
 ├── consent/decision/route.ts       # 同意の判断の送信先（認可コードを発行し、認可レスポンスを返す）
+├── consent/answer/route.ts         # steps.config.ts の関数が、同意画面の代わりに返した応答を送る
 ├── consent/not-found.tsx / consent/error.tsx  # 同意画面の not-found / error（ログイン画面と同じ役割）
 ├── oidc-error/page.tsx             # クライアントへ返してはいけないエラーの表示先
 ├── (introspection)/introspect/route.ts  # POST /introspect（introspection 有効時）

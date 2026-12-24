@@ -18,13 +18,14 @@ import { ClientSummary, clientDisplayName } from '../../client-summary';
 import { buildTransactionPath } from '../../core';
 import { respondToClient } from '../../pages/authorization-response';
 import { redirectToErrorPage } from '../../pages/error-redirect';
-import type { PageInput, ProviderPage } from '../../pages/react-page';
+import { pageUrl, redirectFromPage, type PageInput, type PageRedirect, type ProviderPage } from '../../pages/react-page';
 import { redirectWithCookies } from '../../pages/respond';
-import type { EndpointInput, ProviderResponse, ProviderRoute } from '../handler';
+import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from '../handler';
 import { prepareConsent, submitConsent } from './pipeline';
 import { consentRequestOf, consentSubmissionOf } from './request';
 
 export const consentPage = { path: '/consent', render: renderConsentPage } satisfies ProviderPage;
+export const consentAnswerRoute = { path: '/consent/answer', handlers: { GET: answerConsentPage } } satisfies ProviderRoute;
 export const consentDecisionRoute = { path: '/consent/decision', handlers: { POST: submitConsentDecision } } satisfies ProviderRoute;
 
 /**
@@ -35,10 +36,13 @@ export const consentDecisionRoute = { path: '/consent/decision', handlers: { POS
  *
  * 表示するスコープは、このエンドユーザーが実際に許可できるものだけである。
  * クライアントは、`client_name`、ロゴ、ポリシーへのリンクで示し、名前を登録していなければ `client_id` で示す（OIDC Dynamic Client Registration 1.0 §2、client-summary.tsx）。
+ *
+ * `steps.config.ts` の関数が応答を返したときは、フォームを描画せず、`/consent/answer` へ移す（`answerConsentPage()`）。
  */
-async function renderConsentPage({ request, deps }: PageInput): Promise<ReactNode | undefined> {
+async function renderConsentPage({ request, deps }: PageInput): Promise<ReactNode | PageRedirect | undefined> {
   const screen = await prepareConsent(deps, consentRequestOf(request));
   if (screen.kind === 'error') return undefined;
+  if (screen.kind === 'response') return redirectFromPage(deps.config.issuer, '/consent/answer', request);
 
   return (
     <main>
@@ -74,6 +78,19 @@ async function renderConsentPage({ request, deps }: PageInput): Promise<ReactNod
 }
 
 /**
+ * `steps.config.ts` の関数が同意画面の代わりに返した応答を、そのまま送る（`GET /consent/answer`）。
+ *
+ * Next.js のページは、ステータスもヘッダーも本文も決められないので、`renderConsentPage()` はこのルートへ移す。
+ * ここで同じステップと関数をもう一度動かし、応答を得る。
+ * 関数が今度は応答を返さなければ、同意画面へ戻す。
+ */
+async function answerConsentPage({ request, deps }: EndpointInput): Promise<ProviderResponse> {
+  const screen = await prepareConsent(deps, consentRequestOf(request));
+  if (screen.kind === 'response') return toResponse(screen.response);
+  return redirectWithCookies(pageUrl(deps.config.issuer, '/consent', request), [], 303);
+}
+
+/**
  * 同意の決定を処理し、認可レスポンスで応答する（`POST /consent/decision`）。
  *
  * 承認でも拒否でも、認可レスポンスを認可リクエストのレスポンスモードで返し（302 のリダイレクトか、`form_post` のフォーム）、結果に入っている Cookie（トランザクションの Cookie を消すもの）を付ける。
@@ -88,6 +105,7 @@ async function submitConsentDecision({ request, deps }: EndpointInput): Promise<
   const outcome = await submitConsent(deps, submission);
 
   if (outcome.kind === 'error') return redirectToErrorPage(issuer, outcome.error, outcome.errorDescription);
+  if (outcome.kind === 'response') return toResponse(outcome.response);
   if (outcome.kind === 'invalid_decision') {
     // OIDC Core 1.0 Section 3.1.2.4 / 3.1.2.6: no decision was obtained, which
     // is not the same as the End-User denying — so the browser stays on the OP's

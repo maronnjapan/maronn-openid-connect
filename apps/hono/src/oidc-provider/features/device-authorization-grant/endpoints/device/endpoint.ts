@@ -26,6 +26,7 @@ export const endpoint = defineEndpoint({
   // Defined before the first step: the values the page took out of the request (request.ts of the feature).
   initial: ['input'],
   steps: [
+    'prepare-user-code-form',
     'submit-user-code',
     'submit-login',
     'submit-decision',
@@ -33,6 +34,7 @@ export const endpoint = defineEndpoint({
   edges: {
     chain: false,
     extra: [
+      { from: 'prepare-user-code-form', to: 'submit-user-code', kind: 'flow' },
       { from: 'submit-user-code', to: 'submit-login', label: 'OP のセッションなし', kind: 'branch' },
       { from: 'submit-user-code', to: 'submit-decision', label: 'OP のセッションあり', kind: 'branch' },
       { from: 'submit-login', to: 'submit-decision', kind: 'flow' },

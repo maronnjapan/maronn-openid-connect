@@ -19,7 +19,7 @@ export const meta = step({
   function: 'reuseExistingSession',
   calls: ['consentResolver.hasConsent'],
   consumes: ['request', 'edge', 'promptValues', 'transactionId', 'transaction', 'transactionTtlSeconds', 'verifiedHintSubject'],
-  produces: ['session'],
+  produces: [],
   removable: true,
 });
 

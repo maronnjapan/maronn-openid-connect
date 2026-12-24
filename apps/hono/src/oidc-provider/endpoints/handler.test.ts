@@ -36,6 +36,13 @@ describe('toResponse', () => {
   });
 
   describe('Headers', () => {
+    // RFC 6265 §3: a cookie of its own per header, which must not replace the cookies the app set.
+    it('should give a Set-Cookie header of the description as a cookie', () => {
+      const response = toResponse({ status: 200, body: {}, headers: { 'set-cookie': 'seen=1; Path=/', 'X-Policy': 'open' } });
+
+      expect([response.headers, response.cookies]).toEqual([{ 'Content-Type': 'application/json', 'X-Policy': 'open' }, ['seen=1; Path=/']]);
+    });
+
     it('should put the headers of the description on the response', () => {
       const response = toResponse({
         status: 401,

@@ -140,15 +140,24 @@ async function respond(views: Views, outcome: CibaOutcome): Promise<ProviderResp
  * セッションがなければ、ログインフォームを、このブラウザに結び付けるバインディング Cookie を付けて返す。
  */
 async function showCibaDevice({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  return respond(views, await prepareCibaDevice(deps, cibaDeviceRequestOf(request)));
+  // [prepare-device] 保留中のリクエストを並べるか、ログインを始める
+  const outcome = await prepareCibaDevice(deps, cibaDeviceRequestOf(request));
+
+  return respond(views, outcome);
 }
 
 /** 送られたログインフォームで認証し、保留中の一覧で応答する（`POST /ciba/login`）。 */
 async function signInCiba({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  return respond(views, await submitCibaLogin(deps, await cibaLoginSubmissionOf(request)));
+  // [submit-login] このブラウザでエンドユーザーをログインさせる
+  const outcome = await submitCibaLogin(deps, await cibaLoginSubmissionOf(request));
+
+  return respond(views, outcome);
 }
 
 /** 送られた承認か拒否を記録し、完了画面で応答する（`POST /ciba/approve`）。 */
 async function decideCiba({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  return respond(views, await submitCibaDecision(deps, await cibaDecisionSubmissionOf(request)));
+  // [submit-decision] 保留中のリクエストを承認または拒否する — CIBA Core 1.0 §7.1 (authentication device)
+  const outcome = await submitCibaDecision(deps, await cibaDecisionSubmissionOf(request));
+
+  return respond(views, outcome);
 }

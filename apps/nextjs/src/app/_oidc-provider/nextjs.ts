@@ -29,7 +29,7 @@
  */
 import type { ReactNode } from 'react';
 import { headers } from 'next/headers';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import Script from 'next/script';
 import type { ProviderRoute } from './endpoints/handler';
 import { handlePage, handleRequest } from './handle';
@@ -75,6 +75,7 @@ export function routeHandlers<const Route extends ProviderRoute>(route: Route): 
  *
  * ページは、ヘッダーとクエリを OP が受け取る値にして `handlePage()` に渡し、返った画面を描画する。
  * 応答が 404 なら `notFound()` を呼び、同じディレクトリの `not-found.tsx` を 404 で表示させる。
+ * 応答が 307 なら `redirect()` を呼ぶ。
  *
  * @example
  * ```tsx
@@ -84,7 +85,8 @@ export function routeHandlers<const Route extends ProviderRoute>(route: Route): 
 export function pageComponent(page: ProviderPage): (props: PageProps) => Promise<ReactNode> {
   return async function Page({ searchParams }) {
     const request = toPageRequest(await headers(), await searchParams);
-    const { status, screen } = await handlePage(page, request, Script);
+    const { status, screen, redirectTo } = await handlePage(page, request, Script);
+    if (redirectTo !== undefined) redirect(redirectTo);
     return status === 404 ? notFound() : screen;
   };
 }

@@ -18,14 +18,15 @@ import { AuthTransactionErrorCode, buildTransactionPath } from '../../core';
 import { features } from '../../features/enabled';
 import { loginMethodViewsOf } from '../../features/feature';
 import { redirectToErrorPage } from '../../pages/error-redirect';
-import type { PageInput, ProviderPage } from '../../pages/react-page';
+import { pageUrl, redirectFromPage, type PageInput, type PageRedirect, type ProviderPage } from '../../pages/react-page';
 import { redirectWithCookies } from '../../pages/respond';
-import type { EndpointInput, ProviderResponse, ProviderRoute } from '../handler';
+import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from '../handler';
 import type { LoginMethodDisplay } from './login-method';
 import { prepareLogin, submitLogin } from './pipeline';
 import { loginRequestOf, loginSubmissionOf } from './request';
 
 export const loginPage = { path: '/login', render: renderLoginPage } satisfies ProviderPage;
+export const loginAnswerRoute = { path: '/login/answer', handlers: { GET: answerLoginPage } } satisfies ProviderRoute;
 export const loginSubmitRoute = { path: '/login/submit', handlers: { POST: submitLoginForm } } satisfies ProviderRoute;
 
 /**
@@ -37,10 +38,13 @@ export const loginSubmitRoute = { path: '/login/submit', handlers: { POST: submi
  *
  * フォームの上には、認可を求めているクライアントの `client_name`、`logo_uri`、`policy_uri`、`tos_uri` を表示する（OIDC Dynamic Client Registration 1.0 §2、client-summary.tsx）。
  * クエリに `error=invalid_credentials` があれば、認証に失敗したことと、残りの試行回数（`remaining`）を表示する。
+ *
+ * `steps.config.ts` の関数が応答を返したときは、フォームを描画せず、`/login/answer` へ移す（`answerLoginPage()`）。
  */
-async function renderLoginPage({ request, deps, Script }: PageInput): Promise<ReactNode | undefined> {
+async function renderLoginPage({ request, deps, Script }: PageInput): Promise<ReactNode | PageRedirect | undefined> {
   const screen = await prepareLogin(deps, loginRequestOf(request));
   if (screen.kind === 'error') return undefined;
+  if (screen.kind === 'response') return redirectFromPage(deps.config.issuer, '/login/answer', request);
 
   const query = new URLSearchParams(request.query);
   const errorMessage =
@@ -86,6 +90,19 @@ async function renderLoginPage({ request, deps, Script }: PageInput): Promise<Re
 }
 
 /**
+ * `steps.config.ts` の関数がログイン画面の代わりに返した応答を、そのまま送る（`GET /login/answer`）。
+ *
+ * Next.js のページは、ステータスもヘッダーも本文も決められないので、`renderLoginPage()` はこのルートへ移す。
+ * ここで同じステップと関数をもう一度動かし、応答を得る。
+ * 関数が今度は応答を返さなければ、ログイン画面へ戻す。
+ */
+async function answerLoginPage({ request, deps }: EndpointInput): Promise<ProviderResponse> {
+  const screen = await prepareLogin(deps, loginRequestOf(request));
+  if (screen.kind === 'response') return toResponse(screen.response);
+  return redirectWithCookies(pageUrl(deps.config.issuer, '/login', request), [], 303);
+}
+
+/**
  * ログインフォームの送信を処理し、次の画面へリダイレクトする（`POST /login/submit`）。
  *
  * 認証に成功すると、OP のセッションの Cookie を付けて `/consent` へ 303 でリダイレクトする。
@@ -98,6 +115,7 @@ async function submitLoginForm({ request, deps }: EndpointInput): Promise<Provid
   const outcome = await submitLogin(deps, await loginSubmissionOf(request));
 
   if (outcome.kind === 'error') return redirectToErrorPage(issuer, outcome.error, outcome.errorDescription);
+  if (outcome.kind === 'response') return toResponse(outcome.response);
   if (outcome.kind === 'locked_out') {
     return redirectToErrorPage(
       issuer,

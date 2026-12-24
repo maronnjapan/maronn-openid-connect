@@ -11,10 +11,12 @@ Markdown 版の写し（`.md`）は見出しに節の番号を持たないので
 | --- | --- | --- |
 | `rfc5280.txt` | RFC 5280 Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile | https://www.rfc-editor.org/rfc/rfc5280.txt |
 | `rfc6749.txt` | RFC 6749 The OAuth 2.0 Authorization Framework | https://datatracker.ietf.org/doc/html/rfc6749 の本文（改ページは改ページ文字にした） |
+| `rfc7009.txt` | RFC 7009 OAuth 2.0 Token Revocation | https://www.rfc-editor.org/rfc/rfc7009.txt |
 | `rfc7515.txt` | RFC 7515 JSON Web Signature (JWS) | https://www.rfc-editor.org/rfc/rfc7515.txt |
 | `rfc7517.txt` | RFC 7517 JSON Web Key (JWK) | https://www.rfc-editor.org/rfc/rfc7517.txt |
 | `rfc7523.txt` | RFC 7523 JSON Web Token (JWT) Profile for OAuth 2.0 Client Authentication and Authorization Grants | https://www.rfc-editor.org/rfc/rfc7523.txt |
 | `rfc7591.txt` | RFC 7591 OAuth 2.0 Dynamic Client Registration Protocol | https://www.rfc-editor.org/rfc/rfc7591.txt |
+| `rfc7662.txt` | RFC 7662 OAuth 2.0 Token Introspection | https://www.rfc-editor.org/rfc/rfc7662.txt |
 | `rfc8414.txt` | RFC 8414 OAuth 2.0 Authorization Server Metadata | https://www.rfc-editor.org/rfc/rfc8414.txt |
 | `rfc8693.txt` | RFC 8693 OAuth 2.0 Token Exchange | https://www.rfc-editor.org/rfc/rfc8693.txt |
 | `rfc8705.txt` | RFC 8705 OAuth 2.0 Mutual-TLS Client Authentication and Certificate-Bound Access Tokens | https://www.rfc-editor.org/rfc/rfc8705.txt |

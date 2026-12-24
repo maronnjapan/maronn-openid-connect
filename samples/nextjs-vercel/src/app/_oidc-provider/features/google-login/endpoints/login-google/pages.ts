@@ -37,6 +37,7 @@ async function signInWithGoogle({ request, deps }: EndpointInput): Promise<Provi
   const outcome = await completeGoogleLogin(deps, await googleLoginCallbackOf(request));
   if (outcome.kind === 'not_configured') return toResponse({ status: 404 });
   if (outcome.kind === 'error') return redirectToErrorPage(issuer, outcome.error, outcome.errorDescription);
+  if (outcome.kind === 'response') return toResponse(outcome.response);
   return redirectWithCookies(
     new URL(buildTransactionPath('/consent', outcome.transactionId), issuer).toString(),
     outcome.cookies,

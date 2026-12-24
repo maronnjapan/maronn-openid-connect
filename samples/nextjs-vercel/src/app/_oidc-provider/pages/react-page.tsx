@@ -6,6 +6,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { EndpointInput } from '../endpoints/handler';
 import { ErrorView } from '../error-view';
+import type { ProviderRequest } from '../http';
 
 /** What the provider hands to a page for one request. */
 export interface PageInput extends EndpointInput {
@@ -18,15 +19,21 @@ export interface PageInput extends EndpointInput {
   Script: ComponentType<{ src: string }>;
 }
 
+/** Where a page sends the browser instead of showing a screen. */
+export interface PageRedirect {
+  redirectTo: string;
+}
+
 /** One React page of the provider. */
 export interface ProviderPage {
   /** The path, without a trailing slash and without parameters. */
   path: string;
   /**
    * Renders the page for one request. It returns undefined when this browser
-   * is not in the middle of an authorization request.
+   * is not in the middle of an authorization request, and a PageRedirect when
+   * a function of steps.config.ts answered in place of the screen.
    */
-  render: (input: PageInput) => Promise<ReactNode | undefined>;
+  render: (input: PageInput) => Promise<ReactNode | PageRedirect | undefined>;
 }
 
 /**
@@ -37,10 +44,33 @@ export interface ProviderPage {
  * page rendered per request, and answers a 503 with 200.
  */
 export interface PageAnswer {
-  /** 200, 404 when there is no screen to show to this browser, 503 when the signing keys cannot be used. */
-  status: 200 | 404 | 503;
+  /** 200, 307 for a redirect, 404 when there is no screen to show to this browser, 503 when the signing keys cannot be used. */
+  status: 200 | 307 | 404 | 503;
   /** The screen. Left out with 404, which the framework answers with its not-found screen. */
   screen?: ReactNode;
+  /** The URL to redirect to, with 307 only. */
+  redirectTo?: string;
+}
+
+/**
+ * 画面の代わりに、同じクエリを付けた `path` へ移すことを表す値を返す。
+ *
+ * `steps.config.ts` の関数が、画面の代わりに応答を返したときに使う。
+ * ページは画面を描くだけで、ステータスもヘッダーも本文も決められないので、応答を送るのは `path` のルートである。
+ */
+export function redirectFromPage(issuer: string, path: string, request: ProviderRequest): PageRedirect {
+  return { redirectTo: pageUrl(issuer, path, request) };
+}
+
+/**
+ * リクエストのクエリを付けた、`path` の URL を返す。
+ *
+ * URL は `issuer`（設定の `issuer`）の上に組み立て、リクエストの URL は使わない（OIDC Discovery 1.0 §3）。
+ */
+export function pageUrl(issuer: string, path: string, request: ProviderRequest): string {
+  const url = new URL(path, issuer);
+  url.search = new URLSearchParams(request.query).toString();
+  return url.toString();
 }
 
 /**
@@ -54,5 +84,11 @@ export async function renderPage(page: ProviderPage, input: PageInput | undefine
     return { status: 503, screen: <ErrorView error="server_error" description="Failed to load signing key" /> };
   }
   const screen = await page.render(input);
-  return screen === undefined ? { status: 404 } : { status: 200, screen };
+  if (screen === undefined) return { status: 404 };
+  return isPageRedirect(screen) ? { status: 307, redirectTo: screen.redirectTo } : { status: 200, screen };
+}
+
+/** ページの結果が、画面ではなく移す先かを返す。 */
+function isPageRedirect(result: ReactNode | PageRedirect): result is PageRedirect {
+  return typeof result === 'object' && result !== null && 'redirectTo' in result;
 }

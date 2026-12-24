@@ -22,7 +22,7 @@ import { fileHashesOf, fileHashOf, sortedByPath } from './file-hashes.js';
 import { leftoversOf, planUpdate, readRecordedHashes, type PlannedUpdate } from './update.js';
 import { resolveCustomScopes } from './scopes.js';
 import { STEPS_CONFIG_FILENAME, type StepChanges } from './steps/config.js';
-import { callsMissingFrom } from './steps/steps.js';
+import { answersMissingFrom, callsMissingFrom } from './steps/steps.js';
 import { resolveDbKind, type DbKind } from './db.js';
 import { buildOpFlow } from './flow/build.js';
 import { renderMermaid, type MermaidDetail } from './flow/mermaid.js';
@@ -932,19 +932,23 @@ function editedStepsConfig(outputDir: string, framework: string, recorded: Reado
 }
 
 /**
- * Refuse an update that would leave a function of steps.config.ts uncalled:
- * the file that calls it was changed, so --update does not overwrite it, and
- * what the user has there does not call it.
+ * Refuse an update that would leave a function of steps.config.ts uncalled,
+ * or its response unsent: the file that does it was changed, so --update does
+ * not overwrite it, and what the user has there does not do it.
  */
 function refuseUncalledSteps(outputDir: string, update: readonly PlannedUpdate[]): void {
+  const files = update.map(({ file }) => file);
   const uncalled = update
     .filter((entry) => entry.action === 'keep-changed')
-    .flatMap(({ file }) => callsMissingFrom(readFileSync(join(outputDir, file.path), 'utf-8'), file).map((call) => `  ${file.path}: ${call}`));
+    .flatMap(({ file }) => {
+      const text = readFileSync(join(outputDir, file.path), 'utf-8');
+      return [...callsMissingFrom(text, file), ...answersMissingFrom(text, file, files)].map((code) => `  ${file.path}: ${code}`);
+    });
   if (uncalled.length === 0) return;
   throw new Error(
-    `${STEPS_CONFIG_FILENAME} needs calls in files you changed, which --update does not overwrite:\n${uncalled.join('\n')}\n` +
+    `${STEPS_CONFIG_FILENAME} needs code in files you changed, which --update does not overwrite:\n${uncalled.join('\n')}\n` +
       'Nothing was written. Move your changes out of those files (into functions of steps.config.ts, for one), delete them and run --update again,\n' +
-      'or generate into another directory with -o <dir> and copy the calls from there.',
+      'or generate into another directory with -o <dir> and copy the code from there.',
   );
 }
 

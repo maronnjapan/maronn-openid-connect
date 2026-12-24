@@ -102,6 +102,22 @@ describe('the values of each position', () => {
     expect([at('load-transaction')?.places.length, namesOf(at('load-transaction')), namesOf(at('reject-cross-origin-post'))]).toEqual([2, ['clientId', 'redirectUri', 'scopes', 'loginHint', 'acrValues'], []]);
   });
 
+  it.each([
+    ['/login', ['reject-cross-origin-post', 'load-transaction', 'describe-login-screen']],
+    ['/consent', ['reject-cross-origin-post', 'load-transaction', 'describe-consent-screen']],
+  ])('should list the steps of %s in an order that holds for both its GET and its POST', (path, first) => {
+    const positions = generateProvider({ framework: 'hono', features: { ...DEFAULT_FEATURES } }).stepEndpoints.find((endpoint) => endpoint.path === path)?.positions ?? [];
+    const ids = positions.map(({ id }) => id);
+
+    expect([ids.filter((id) => first.includes(id)), new Set(ids).size]).toEqual([first, ids.length]);
+  });
+
+  it('should have a position wherever a step runs, as after a failed login, which shows the screen again', () => {
+    const login = generateProvider({ framework: 'hono', features: { ...DEFAULT_FEATURES } }).stepEndpoints.find(({ id }) => id === 'login');
+
+    expect(login?.positions.find(({ id }) => id === 'describe-login-screen')?.places.map(({ indent }) => indent)).toEqual(['  ', '      ']);
+  });
+
   it('should not give a nested step the values of the step it is in', () => {
     const login = generateProvider({ framework: 'hono', features: { ...DEFAULT_FEATURES } }).stepEndpoints.find(({ id }) => id === 'login');
     const at = (id: string) => namesOf(login?.positions.find((position) => position.id === id)) ?? [];
@@ -142,7 +158,7 @@ describe('the calls in the pipeline', () => {
 
   it.each([
     ['hono', '/login', 'load-transaction', 'endpoints/login/pipeline.ts', "return { kind: 'response', response: afterLoadTransaction };", 2],
-    ['hono', '/login', 'record-login-failure', 'endpoints/login/pipeline.ts', "    if (afterRecordLoginFailure) return { kind: 'response', response: afterRecordLoginFailure };\n\n    if (!failure.canRetry) {", 1],
+    ['hono', '/login', 'record-login-failure', 'endpoints/login/pipeline.ts', "    if (afterRecordLoginFailure) return { kind: 'response', response: afterRecordLoginFailure };\n\n    if (failure.canRetry) {", 1],
     ['hono', '/logout', 'process-end-session-request', 'features/rp-initiated-logout/endpoints/logout/page.tsx', 'return toResponse(afterProcessEndSessionRequest);\n\n  return respond(views, outcome);', 2],
     ['nextjs', '/session/check', 'check-message-origin', '_oidc-provider/features/session-management/endpoints/check-session/pages.ts', 'return toResponse(afterCheckMessageOrigin);', 1],
   ])('should call the functions of a screen before it is shown (%s %s %s)', (framework, path, id, file, code, times) => {
@@ -188,6 +204,7 @@ describe('readStepsConfig', () => {
     ['brackets and quotes in a regular expression', "'parse-request': [({ url }) => (/[\\]`'\"}/]/.test(url) ? undefined : { status: 403 })],\n'resolve-subject': []", { 'parse-request': 1, 'resolve-subject': 0 }],
     ['a step id and methods as other options', "'parse-request': [limit({ methods: ['POST'], 'authenticate-client': 'ok', blocked: [] })]", { 'parse-request': 1 }],
     ['a function that can answer', "'parse-request': [{ run: () => ({ status: 403 }), canRespond: true }, { run: limit, canRespond: true }, limit]", { 'parse-request': 3 }],
+    ['an instance with fields of its own', "'parse-request': [new (class { canRespond = true; max = 3; run() { return undefined; } })()]", { 'parse-request': 1 }],
     ['a long comment of slashes', `'parse-request': [\n${`${'/'.repeat(80)}\r\n`.repeat(40)}limit]`, { 'parse-request': 1 }],
   ])('should read %s', (_name, token, steps) => {
     expect(readStepsConfig(config(token, '', "import { limit, options } from './limit.js';"))).toEqual({ paths: { '/token': steps }, routes: [] });
@@ -252,6 +269,7 @@ describe('readStepsConfig', () => {
     ['something that is not a function', "'parse-request': ['deny']", '', '"parse-request" of /token must list functions'],
     ['a function that can answer without its function', "'parse-request': [{ canRespond: true }]", '', '"parse-request" of /token must list functions'],
     ['a misspelled canRespond', "'parse-request': [{ run: list, canRespnd: true }]", '', 'or { run, canRespond: true } for a function that can answer'],
+    ['a spread of an imported entry', "'parse-request': [{ ...list, canRespond: true }]", '', 'what a spread of an import holds is not known here'],
     ['a path that leaves the output', '', "routes: [{ path: '/a/../../x', methods: ['GET'], run: list }]", "is not a path such as '/acme/status'"],
     ['a path of a private folder of Next.js', '', "routes: [{ path: '/_x', methods: ['GET'], run: list }]", "is not a path such as '/acme/status'"],
     ['a method the provider does not take', '', "routes: [{ path: '/x', methods: ['DELETE'], run: list }]", "must list 'GET', 'POST' or both"],
@@ -330,7 +348,8 @@ describe('generate --update with steps.config.ts', () => {
   function generate(...args: string[]): string {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    run(['generate', 'hono', '-o', dir, ...args]);
+    const framework = args.includes('nextjs') ? 'nextjs' : 'hono';
+    run(['generate', framework, '-o', dir, ...args.filter((arg) => arg !== framework)]);
     const output = [...log.mock.calls, ...error.mock.calls].flat().join('\n');
     vi.restoreAllMocks();
     return output;
@@ -401,6 +420,23 @@ describe('generate --update with steps.config.ts', () => {
     const output = generate('--update');
 
     expect([output.includes("endpoints/login/pipeline.ts: steps['/login']?.['load-transaction']"), process.exitCode]).toEqual([true, 1]);
+  });
+
+  it.each([
+    ['hono', 'endpoints/login/page.tsx', "if (screen.kind === 'response') return toResponse(screen.response);"],
+    ['nextjs', '_oidc-provider/endpoints/login/pages.tsx', "if (outcome.kind === 'response') return toResponse(outcome.response);"],
+    ['nextjs', '_oidc-provider/nextjs.ts', 'if (redirectTo !== undefined) redirect(redirectTo);'],
+    ['nextjs', '_oidc-provider/pages/react-page.tsx', 'return isPageRedirect(screen) ? { status: 307, redirectTo: screen.redirectTo } : { status: 200, screen };'],
+    ['nextjs', 'login/answer/route.ts', 'export const { GET } = routeHandlers(loginAnswerRoute);'],
+  ])('should write nothing when a changed file of %s does not send the response of a function (%s)', (framework, path, line) => {
+    generate('--force', framework);
+    const stepsPath = framework === 'nextjs' ? '_oidc-provider/steps.config.ts' : 'steps.config.ts';
+    writeFileSync(join(dir, path), read(path).replace(line, '// mine'));
+    const untouched = generate('--update', framework);
+    writeFileSync(join(dir, stepsPath), read(stepsPath).replace("'load-transaction': []", "'load-transaction': [() => undefined]"));
+    const output = generate('--update', framework);
+
+    expect([untouched.includes(`${path}: ${line}`), output.includes(`${path}: ${line}`), process.exitCode]).toEqual([false, true, 1]);
   });
 
   it('should write nothing when a changed features/enabled.ts lacks a route, though it has one whose path goes on', () => {

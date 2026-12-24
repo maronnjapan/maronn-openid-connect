@@ -19,14 +19,15 @@ focus: [ calls, rest ]
 - `canRespond` を付けていない関数が `status` を持つオブジェクトを返したとき、例外にしてリクエストを止める形でよいか。
 - Next.js で、画面を表示するとき（`GET /login` と `GET /consent`）に関数が応答を返すと、その関数が 2 回動く形でよいか。
 - 画面でも、フォームの `csrf_token` を確かめる前の位置（`load-transaction` など）に差し込める形でよいか。クライアント認証より前の位置を許したこと（[ケース](../value-ledger-and-types/position-before-client-authentication/)）に合わせました。
-- 関数を呼ぶファイルが書き換えられていて、`--update` では呼び出しを足せないとき、何も書き込まずに止まる形でよいか。
+- 関数を呼ぶファイルや、その応答を送るファイルが書き換えられていて、`--update` では要るコードを足せないとき、何も書き込まずに止まる形でよいか。
+- 関数が `/logout` で応答を返したとき、OP の Cookie を付けず、クライアントにもログアウトを知らせない形でよいか（下の「わかっている不具合」）。
 - 足すルートの HTTP メソッドを `GET` と `POST` だけにし、CORS のヘッダーを付けない形でよいか。
 - OP のパスと重なるルートを、起動はする Hono と Express でも断る形でよいか。
 - 下の「わかっている不具合」のうち、どれを直すか。
 
 ## いま見ているところ
 
-図の「pipeline.ts に関数の呼び出しを入れ、ルートを登録する」と「だれも読まない変数と import を消す」です。
+図の「生成するコードに関数の呼び出しを入れ、ルートを登録する」と「だれも読まない変数と import を消す」です。
 手前では、[値の台帳から、位置ごとに使える値の型を生成する](../value-ledger-and-types/) で位置と値が決まり、[steps.config.ts を、import 先を読み込まずに読む](../read-steps-config/) で関数の数とルートを取り出しています。
 この後は、生成した OP にリクエストが届くと、ステップの直後に関数が動きます。
 
@@ -64,13 +65,13 @@ Express（`NODE_ENV` が `production` でないとき）と Fastify では、例
 
 ```ts title="_oidc-provider/step-values.ts（runSteps() の抜粋）"
   for (const entry of functions ?? []) {
-    const { run, canRespond } = typeof entry === 'function' ? { run: entry, canRespond: false } : entry;
-    const returned = await run({ ...values, results });
+    const canRespond = typeof entry !== 'function' && entry.canRespond;
+    const returned = await (typeof entry === 'function' ? entry({ ...values, results }) : entry.run({ ...values, results }));
     if (returned === undefined || returned === null) continue;
     if (typeof returned !== 'object') throw new Error('steps.config.ts: a function must return an object or nothing');
-    if (!isResponse(returned)) Object.assign(results, returned);
-    else if (canRespond) return returned;
-    else throw new Error('steps.config.ts: a function that returns a response needs canRespond: true');
+    if (!('status' in returned)) Object.assign(results, returned);
+    else if (!canRespond) throw new Error('steps.config.ts: a function that returns a response needs canRespond: true');
+    else return checkedResponse(returned as EndpointResponse);
   }
   return undefined;
 ```
@@ -79,10 +80,16 @@ Express（`NODE_ENV` が `production` でないとき）と Fastify では、例
 リクエストごとに新しく作られるので、ほかのリクエストの値は混ざりません。
 同じ名前の値を 2 つの関数が返すと、後の値になります。
 
-応答かどうかは、`status` があるかで見分けます。
+応答かどうかは、`status` という項目があるかで見分けます。値が `undefined` でも、項目があれば応答とみなします。
 `canRespond` の無い関数が `status` を持つオブジェクトを返したときは、値として渡さずに例外にします。
 リクエストを断るつもりで `canRespond` を付け忘れると、断ったはずのリクエストが先へ進んでしまうためです。
 TypeScript で書いていれば、生成や起動の前に、型検査でも見つかります。
+
+応答は、送る前に `checkedResponse()` が確かめます。
+`status` が 200 から 599 の整数でないときは、例外にします。
+Hono は、`status` が数でない応答を 200 で送るので、断る応答が成功に見えてしまうためです。
+Fetch API の `Response` を返したときも例外にします。Express では、そのまま送ろうとするとサーバーのプロセスが落ちるためです。
+足したルートの応答も、同じように確かめます。
 
 `results` の項目の型は `unknown` です。
 関数ごとの戻り値から型を求めるには `defineSteps()` をジェネリックにする必要があり、ジェネリックにすると、存在しないステップの名前を書いても型検査に通ってしまいます。
@@ -110,10 +117,13 @@ TypeScript で書いていれば、生成や起動の前に、型検査でも見
 
 関数が応答を返しても、それより前のステップが保存したものは残ります。
 たとえば `/login` の `establish-session` の後で断ると、セッションの記録は作られていますが、その Cookie はブラウザに届きません。
+`hand-off-to-consent` の後で断っても、ログインは済んだことになっているので、ユーザーが `/consent` を開けば認可コードまで進めます。
+README とガイドには、断る関数を `authenticate-user` の後に置くように書きました。
 
 Next.js のページ（`page.tsx`）は、ステータスもヘッダーも本文も決められません。
 画面を表示するとき（`GET /login` と `GET /consent`）に関数が応答を返すと、ページは `/login/answer` か `/consent/answer` へリダイレクトし、そのルートが同じステップと関数をもう一度動かして、応答を送ります。
 ページで得た応答をストアに一度保存して渡す形は、ほかのブラウザに渡さない仕組みと期限の管理が要るので採りませんでした。
+ルートで動いた関数が、2 回目には応答を返さなければ、ブラウザは画面へ戻ります。戻った先でまた応答を返す関数だと、リダイレクトが終わりません。README とガイドに、2 回とも同じ応答を返すように書きました。
 利用者のアプリの `proxy.ts` で応答を返す形もありますが、`proxy.ts` は CLI の出力先（`src/app`）の外にあるので採りませんでした。
 
 ### 未使用の変数を消す前に入れる
@@ -141,17 +151,23 @@ Next.js のページ（`page.tsx`）は、ステータスもヘッダーも本�
 
 `--update` を実行しても、利用者が書き換えたファイルは上書きされません。
 そのファイルに要る呼び出しが無いときは、何も書き込まずに止まります。
-画面の表示とフォームの送信の両方で動く位置では、呼び出しが 1 つだけ残っているときも止まります。
+GET と POST の両方で動く位置では、呼び出しが 1 つだけ残っているときも止まります。
 
 ```ts title="packages/cli/src/index.ts（抜粋）"
 function refuseUncalledSteps(outputDir: string, update: readonly PlannedUpdate[]): void {
   const uncalled = update
     .filter((entry) => entry.action === 'keep-changed')
-    .flatMap(({ file }) => callsMissingFrom(readFileSync(join(outputDir, file.path), 'utf-8'), file).map((call) => `  ${file.path}: ${call}`));
+    .flatMap(({ file }) => {
+      const text = readFileSync(join(outputDir, file.path), 'utf-8');
+      return [...callsMissingFrom(text, file), ...answersMissingFrom(text, file, files)].map((code) => `  ${file.path}: ${code}`);
+    });
   if (uncalled.length === 0) return;
 ```
 
 続けると、`steps.config.ts` に書いた関数が動かないまま、生成が成功したように見えるためです。
+関数の応答を送るファイルも、同じように確かめます（`answersMissingFrom()`）。
+`/login` では、`pipeline.ts` に呼び出しが入っても、画面のファイル（`page.tsx`）が前の版のままだと、応答がブラウザに届かないためです。
+Next.js では、`nextjs.ts`、`pages/react-page.tsx`、`login/answer/route.ts` と `consent/answer/route.ts` も確かめます。
 利用者が、生成されるものと同じ文字の呼び出しを自分で書いていれば、止まりません。
 
 ### ルートを登録する
@@ -162,7 +178,7 @@ function refuseUncalledSteps(outputDir: string, update: readonly PlannedUpdate[]
 async function answer(path: string, { request }: EndpointInput): Promise<ProviderResponse> {
   const route = steps.routes?.find((candidate) => candidate.path === path);
   if (route === undefined) throw new Error(`steps.config.ts has no route ${path}`);
-  return toResponse(await route.run(request));
+  return toResponse(checkedResponse(await route.run(request)));
 }
 
 export const customRoute_acme_status = {
@@ -199,7 +215,8 @@ Next.js では、そのパスに `route.ts` を生成します。
 OP のパスと重なるルートが通る不具合と、Next.js で消したルートがほかのルートの関数で応答する不具合は、直しました。
 次のものは参照実装のままで、まだ直していません。
 
-- **ルートのファイルが残されたことに、生成のときには気づかない**：呼び出しが足りないことを確かめるのは、`pipeline.ts` と `features/enabled.ts` だけです。利用者が書き換えた `custom-routes.ts` が残ると、`--update` は成功し、足したルートの名前が無いので、型検査か起動のときに失敗します。`features/enabled.ts` を書き換えていて、ルートを消したときも、`--update` は成功します。ほかのルートが残っていれば、消したルートの名前が `custom-routes.ts` から無くなるので、同じように失敗し、ルートを一度にすべて消したときは、消したパスが 500 を返します。Next.js で、足すパスに利用者の `route.ts` が既にあると、`--update` は成功しますが、そのファイルが応答し、`steps.config.ts` の関数は動きません。
+- **ルートのファイルが残されたことに、生成のときには気づかない**：要るコードが足りないことを確かめるのは、関数を呼ぶファイル、その応答を送るファイル、`features/enabled.ts` だけです。利用者が書き換えた `custom-routes.ts` が残ると、`--update` は成功し、足したルートの名前が無いので、型検査か起動のときに失敗します。`features/enabled.ts` を書き換えていて、ルートを消したときも、`--update` は成功します。ほかのルートが残っていれば、消したルートの名前が `custom-routes.ts` から無くなるので、同じように失敗し、ルートを一度にすべて消したときは、消したパスが 500 を返します。Next.js で、足すパスに利用者の `route.ts` が既にあると、`--update` は成功しますが、そのファイルが応答し、`steps.config.ts` の関数は動きません。
+- **`/logout` で応答を返すと、クライアントにログアウトが伝わらない**：`/logout` のステップは、セッションを消してから結果を返します。その後で関数が応答を返すと、OP の Cookie を消す `Set-Cookie` も、フロントチャネルログアウトの iframe も送られません。セッションはサーバーで消えているので、残った Cookie でログインはできません。ただし、`check_session_iframe` は「変わっていない」と答え続け、フロントチャネルログアウトを待つクライアントにも知らせが届きません。関数の応答をそのまま返す決まりに合わせてこの形にし、README とガイドに書きました。直すなら、`/logout` だけ、関数の応答に OP の Cookie を足します。
 - **引用符を変えた `pipeline.ts` で止まる**：フォーマッターで呼び出しの引用符が二重引用符に変わると、呼び出しがあっても無いと判断し、`--update` が止まります。
 - **Express で、大文字と小文字だけが違うパスが通る**：Express は大文字と小文字を区別しないので、`/Token` のルートを書いても、`/token` が応答します。
 - **Next.js で、同じ名前のファイルがあると途中で止まる**：`robots.txt` というファイルがあるところに `/robots.txt` のルートを書くと、ほかのファイルを書いた後にエラーになります。
@@ -207,7 +224,7 @@ OP のパスと重なるルートが通る不具合と、Next.js で消したル
 ### テスト
 
 - `packages/cli/src/__tests__/steps.test.ts` で、呼び出しが入る場所と引数、未使用の変数が残らないこと、断るルート、`--update` で止まることを確かめています。
-- `packages/cli/src/__tests__/steps-runtime.test.ts` で、関数とルートを書いた Hono の OP を生成し、リクエストを送って応答を確かめています。返した値が後の関数に渡ること、`canRespond` の無い関数が応答を返すと 500 になること、ログイン、同意、ログアウトの画面の代わりに応答が返ることも確かめています。
+- `packages/cli/src/__tests__/steps-runtime.test.ts` で、関数とルートを書いた Hono の OP を生成し、リクエストを送って応答を確かめています。返した値が後の関数に渡ること、`canRespond` の無い関数が応答を返すと 500 になること、ログイン、同意、ログアウトの画面の代わりに応答が返ること、`status` が数でない応答や `Response` を返すと 500 になることも確かめています。
 - Express、Fastify、Next.js には、リクエストを送る自動テストがありません。`test:matrix` で型検査し、4 つのフレームワークの OP を手元で起動して、`/token`、`/authorize`、ディスカバリー、足したルートの応答を確かめました。画面については、Express、Fastify、Next.js の OP を起動し、認可リクエストからログイン、同意、認可コードまで進むことと、`/login`、`/consent`、`/device`、`/ciba` で関数の応答がそのまま届くことを確かめました。
 
 ## 検討事項
@@ -226,3 +243,4 @@ OP のパスと重なるルートが通る不具合と、Next.js で消したル
 - 2026-12-24 の会話で、レビューで見つかった不具合のうち 2 つを直しました。OP のパスと重なるルートは、「アプリが動かなくなるなら直す。動作に影響がないなら許容してよい」という答えでした。Fastify が起動に失敗することを確かめたので、断るようにしました。Hono と Express は起動しますが、足したルートの関数が動かないので、相談せずに、同じように断る形にしました。ルートの名前は、並び順ではなくパスから作るようにしました。
 - 同じ日の会話で、返した値を後続で使えるようにしてほしい、応答はフラグを付けたときだけ返してほしいという指摘を受け、`results` と `canRespond` を足しました。それまでは、値を返した関数がそのまま応答を返していました。
 - 画面のエンドポイントにも差し込めるようにすることになり、画面のファイルにも呼び出しを入れるようにしました。Next.js には、関数の応答を送るルートを 2 つ足しました。
+- その後のレビューで見つかった不具合を直しました。`status` の値が `undefined` のとき、断ったはずのリクエストが先へ進むこと。`this` を使う `run` が動かないこと。書き換えた画面のファイルが残ると、`--update` が成功しても応答が届かないこと。interface で型を付けた値や `null` を返す関数が、型検査に落ちること。

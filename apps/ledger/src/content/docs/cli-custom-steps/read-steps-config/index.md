@@ -31,7 +31,7 @@ import したファイルのコードを動かさずに読む方法と、書き�
 
 ### 最初の steps.config.ts を書く
 
-`generate` を実行すると、位置を動く順に並べ、どの配列も空にした `steps.config.ts` が生成されます。
+`generate` を実行すると、位置をステップが動く順に並べ、どの配列も空にした `steps.config.ts` が生成されます。
 
 ```ts title="steps.config.ts（生成されるコードの抜粋）"
 import { defineSteps } from './step-values.js';
@@ -71,7 +71,7 @@ function evaluate(code: string): unknown {
 そのため、`rateLimit({ max: 10 })` のように、import した関数を呼んで作った関数も 1 つと数えられます。
 `steps.config.ts` に直接書いた式は評価します。その式から呼んだ、同じファイルの関数も動きます。
 配列に並べた関数と、ルートの `run` は呼びません。
-配列には、関数のほかに、応答を返せる関数を表す `{ run, canRespond: true }` も並べられます。`canRespnd` のように項目の名前を間違えると、生成が止まります。
+配列には、関数のほかに、応答を返せる関数を表す `{ run, canRespond: true }` も並べられます。`run` という関数と `canRespond: true` の両方が無ければ、生成が止まります。`canRespnd` のような書き間違いも、ここで見つかります。
 
 評価した結果から取り出すのは、位置ごとの関数の数と、ルートのパスと HTTP メソッドだけです。
 関数そのものは使いません。生成したコードが `steps.config.ts` を import して、関数を読みます。

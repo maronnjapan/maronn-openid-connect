@@ -26,7 +26,7 @@ export interface StepValue {
 const TRANSACTION_VALUES: readonly StepValue[] = [
   { name: 'clientId', type: 'string', read: 'transaction.clientId', meaning: '認可を求めるクライアントの ID。' },
   { name: 'redirectUri', type: 'string', read: 'transaction.redirectUri', meaning: '応答を返すリダイレクト URI。' },
-  { name: 'scopes', type: 'readonly string[]', read: "transaction.scope.split(' ').filter(Boolean)", meaning: 'クライアントが求めたスコープ。' },
+  { name: 'scopes', type: 'readonly string[]', read: "transaction.scope.split(' ').filter(Boolean)", meaning: 'クライアントが求めたスコープ。認める条件を満たさない `offline_access` は、`/authorize` で除いてある。' },
   { name: 'loginHint', type: 'string | undefined', read: 'transaction.loginHint', meaning: 'リクエストの `login_hint`。なければ undefined。' },
   { name: 'acrValues', type: 'string | undefined', read: 'transaction.acrValues', meaning: 'リクエストの `acr_values`（空白区切り）。なければ undefined。' },
 ];
@@ -73,17 +73,17 @@ export const STEP_VALUES: Readonly<Record<string, readonly StepValue[]>> = {
       name: 'outcome',
       type: "'confirmation' | 'redirect' | 'completed' | 'invalid_confirmation'",
       read: 'outcome.kind',
-      meaning: '処理の結果。`confirmation` は確認の画面を出す。`redirect` と `completed` はログアウトした。`invalid_confirmation` は確認の値が正しくない。',
+      meaning: '処理の結果。`confirmation` は確認の画面を出す。`redirect` と `completed` はログアウトの処理を終えた（終えるセッションが無かったときも同じ）。`invalid_confirmation` は確認の値が正しくない。',
     },
   ],
   device: [
     {
       name: 'outcome',
-      type: "'login' | 'approval' | 'completed' | 'invalid_user_code' | 'invalid_credentials' | 'locked_out' | 'session_required' | 'error'",
+      type: "'code_entry' | 'login' | 'approval' | 'completed' | 'invalid_user_code' | 'invalid_credentials' | 'locked_out' | 'session_required' | 'error'",
       read: 'outcome.kind',
-      meaning: '処理の結果。`login` はログインの画面、`approval` は承認の画面を出す。`completed` は承認か拒否を記録した。ほかは失敗。',
+      meaning: '処理の結果。`code_entry` はコードを入力する画面、`login` はログインの画面、`approval` は承認の画面を出す。`completed` は承認か拒否を記録した。`locked_out` はログインに失敗し続けたので、拒否を記録した。ほかは失敗。',
     },
-    { name: 'approved', type: 'boolean | undefined', read: "outcome.kind === 'completed' ? outcome.approved : undefined", meaning: '承認なら true、拒否なら false。どちらも記録していなければ undefined。' },
+    { name: 'approved', type: 'boolean | undefined', read: "outcome.kind === 'completed' ? outcome.approved : undefined", meaning: '`outcome` が `completed` のとき、承認なら true、拒否なら false。ほかは undefined。' },
   ],
   ciba: [
     {
@@ -92,7 +92,7 @@ export const STEP_VALUES: Readonly<Record<string, readonly StepValue[]>> = {
       read: 'outcome.kind',
       meaning: '処理の結果。`login` はログインの画面、`pending_requests` は承認を待つリクエストの一覧を出す。`completed` は承認か拒否を記録した。ほかは失敗。',
     },
-    { name: 'approved', type: 'boolean | undefined', read: "outcome.kind === 'completed' ? outcome.approved : undefined", meaning: '承認なら true、拒否なら false。どちらも記録していなければ undefined。' },
+    { name: 'approved', type: 'boolean | undefined', read: "outcome.kind === 'completed' ? outcome.approved : undefined", meaning: '`outcome` が `completed` のとき、承認なら true、拒否なら false。ほかは undefined。' },
   ],
   'check-session': [
     { name: 'isClientOrigin', type: 'boolean', read: 'expected', meaning: 'メッセージの送り主が、クライアントのリダイレクト URI のオリジンなら true。' },

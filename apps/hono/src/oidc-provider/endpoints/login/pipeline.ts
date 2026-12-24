@@ -87,14 +87,13 @@ export async function submitLogin(deps: ProviderDependencies, input: LoginSubmis
     // 試行回数を使い切ったときはトランザクションを削除して `locked_out` を返し、残っているときは残りの回数を添えてフォームを再表示する。
     const failure = await recordLoginFailure(deps, transactionId, transaction);
 
-    if (!failure.canRetry) {
-      return { kind: 'locked_out' };
+    if (failure.canRetry) {
+      // [describe-login-screen] ログイン画面の表示内容を組み立てる — OIDC Core 1.0 §3.1.2.1 (login_hint)
+      const screen = await describeLoginScreen(deps, transactionId, transaction);
+
+      return { kind: 'invalid_credentials', screen, remainingAttempts: failure.remainingAttempts };
     }
-    return {
-      kind: 'invalid_credentials',
-      screen: await describeLoginScreen(deps, transactionId, transaction),
-      remainingAttempts: failure.remainingAttempts,
-    };
+    return { kind: 'locked_out' };
   }
 
   // [discard-session-for-fresh-login] prompt=login: 既存のセッションを破棄する — OIDC Core 1.0 §3.1.2.1

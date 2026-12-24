@@ -1,6 +1,6 @@
 ---
 title: "値の台帳から、位置ごとに使える値の型を生成する"
-description: 関数に渡してよい値だけを人が台帳に書き、その値がどの位置から使えるかは生成する pipeline.ts を読んで決め、位置ごとの型を step-values.ts に書く。
+description: 関数に渡してよい値だけを人が台帳に書き、その値がどの位置から使えるかは生成するコードを読んで決め、位置ごとの型を step-values.ts に書く。
 status: implemented
 focus: [ values, positions, types ]
 ---
@@ -16,21 +16,21 @@ focus: [ values, positions, types ]
 次の点は、相談せずに決めました。確かめてください。
 
 - 関数に渡す値の一覧と、その名前でよいか（下の「関数に渡す値を台帳に書く」の表）。名前は利用者のコードに残るので、リリースの後に変えると、利用者の関数が型検査に落ちます。
-- 最後に応答を返すステップの後には差し込めない形でよいか。`GET /device`（コードを入力する画面の表示）は、ステップが無いので、差し込む位置もありません。
+- 最後に応答を返すステップの後には差し込めない形でよいか。
 - 値の意味（`meaning`）が古くなっても自動では見つからず、人がレビューで確かめる形でよいか。
 - 意味の説明がコードと合っていない 3 つの値（下の「わかっている不具合」）を、どう書き直すか。
 
 ## いま見ているところ
 
 図の「関数に渡してよい値の台帳」「差し込める位置と、位置ごとに使える値を決める」「位置ごとに使える値の型」です。
-手前では、これまでどおり `generate` が `apps/` の `pipeline.ts` から、使わない機能のブロックを除き、`--flow` の順に並べ替えています。
+手前では、これまでどおり `generate` が `apps/` の `pipeline.ts` と画面のファイルから、使わない機能のブロックを除き、`--flow` の順に並べ替えています。
 ここで決めた位置と値は、次の方針 [steps.config.ts を、import 先を読み込まずに読む](../read-steps-config/) で利用者が書いた位置の検査に、その次の方針で呼び出しの引数に使います。
 
 ## 実装
 
 ### 関数に渡す値を台帳に書く
 
-値ごとに、公開する名前、型、意味と、`pipeline.ts` の中でその値を読む式を書きます。
+値ごとに、公開する名前、型、意味と、生成するコードの中でその値を読む式を書きます。
 
 ```ts title="packages/cli/src/steps/values.ts（抜粋）"
 export interface StepValue {
@@ -70,7 +70,7 @@ OP の外で書かれた関数に渡すと、漏れたときに OP 全体の鍵�
 ### 使える位置を、生成するコードから求める
 
 値がどの位置から使えるかは、台帳に書きません。
-生成する `pipeline.ts` のブロックを上から読み、ブロックが作る変数を集め、台帳の式の先頭の変数ができたところから、その値を使えるようにします。
+生成する `pipeline.ts` と画面のファイルのブロックを上から読み、ブロックが作る変数を集め、台帳の式の先頭の変数ができたところから、その値を使えるようにします。
 
 ```ts title="packages/cli/src/steps/steps.ts（positionsOf() の抜粋）"
   for (const block of blocks) {
@@ -94,6 +94,8 @@ OP の外で書かれた関数に渡すと、漏れたときに OP 全体の鍵�
 ログイン画面と同意画面では、1 つの `pipeline.ts` に、画面を表示する関数（GET）とフォームを受ける関数（POST）があります。
 使える値は関数ごとに求め、GET で作った変数を POST の位置では使えないようにしました。
 `load-transaction` のように両方が呼ぶステップは、`steps.config.ts` では 1 つの位置にし、両方で使える値だけを渡します。
+`steps.config.ts` には、GET の順と POST の順のどちらとも食い違わない順に位置を並べます。
+たとえば `/login` では、POST だけが先に動かす `reject-cross-origin-post` が、`load-transaction` より上に来ます。
 ほかのステップの中にあるステップ（ログインの失敗を数える `record-login-failure` など）では、外側のステップがまだ終わっていないので、外側のステップの値は使えません。
 
 この形にしたので、使える位置は、機能の有無と `--flow` での並べ替えに自動で合います。
@@ -145,7 +147,7 @@ export interface TokenAfterAuthenticateClient extends TokenAfterParseRequest {
 次のものは参照実装の文のままで、まだ直していません。
 
 - `/token` の `clientScopes`：「制限がなければ undefined」と書いていますが、`client_credentials` では、undefined のクライアントはスコープを要求できず、`invalid_scope` で断られます。
-- `/authorize` の `scopes`：「クライアントが求めたスコープ」と書いていますが、`offline_access` を認めない条件では、この位置より前で除かれています。
+- `/authorize` の `scopes`：「クライアントが求めたスコープ」と書いていますが、`offline_access` を認めない条件では、この位置より前で除かれています。`/login`、`/login/google`、`/consent` の `scopes` には、除いてあることを書きました。
 - `/token` の `grantType`：「まだ検証していない」と書いていますが、`validate-grant-type` より後の位置では、検証が済んでいます。
 
 ## 検討事項
@@ -161,3 +163,4 @@ export interface TokenAfterAuthenticateClient extends TokenAfterParseRequest {
 - この方針を、実装の前に計画として書き、同じ形で実装しました。
 - 2026-12-24 の会話で、`acr` の意味の説明を直すことになり、`acrResolver` を渡していないときの値を書きました。
 - 同じ日の会話で、画面のエンドポイントにも差し込めるようにすることになり、画面で使える値を台帳に足し、使える値を関数ごとに求めるようにしました。
+- その後のレビューで、`steps.config.ts` の並びが POST で動く順と違うこと、画面の `scopes`、`/logout` の `outcome`、`/device` の `approved` の意味の説明が正しくないことが見つかり、直しました。

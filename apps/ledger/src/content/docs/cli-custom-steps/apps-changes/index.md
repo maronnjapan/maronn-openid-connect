@@ -21,7 +21,7 @@ CLI の元になるアプリ（`apps/hono` と `apps/nextjs`）を、なぜ、�
 
 ## いま見ているところ
 
-図の「エンドポイントの pipeline.ts とステップ」と「関数の応答を返し、処理を終える」です。
+図の「エンドポイントの pipeline.ts、画面のファイル、ステップ」と「関数の応答を返し、処理を終える」です。
 手前の [関数の呼び出しとルートを、生成するコードに入れる](../insert-calls-and-routes/) で、ステップの後に `await runSteps(...)` と、その応答を返す文を入れました。
 `/token` などのエンドポイントは、もともと非同期で `EndpointResponse` を返すので、そのまま動きます。
 このページでは、そうでない `/authorize`、画面のエンドポイント、ディスカバリー、認可サーバーのメタデータを変えます。
@@ -56,9 +56,6 @@ CLI は、`/authorize` の呼び出しを、応答をそのまま返す形では
 CLI は `apps/` のコードを写す道具で、型の宣言を書き足す処理を持たないためです。
 この種類を返すステップは `apps/` に無いので、`/authorize` のテストは、足した 1 行を通りません。
 動きは、生成した Hono の OP にリクエストを送る CLI のテスト（`steps-runtime.test.ts`）で確かめています。
-
-`respond()` の説明のコメントには、種類 `response` をまだ書き足していません。
-結果の種類を並べた最後に「それ以外は 500」とあるので、コメントだけを読むと、この種類も 500 になるように見えます。
 
 ### ログイン画面と同意画面の結果に、種類 response を足す
 
@@ -95,6 +92,42 @@ CLI が位置を見つけられるように、`pipeline.ts` と同じ印を付�
 これらのステップは、入力の確認から保存までを 1 つで行います。
 関数が動くのはその後なので、たとえばデバイスの承認を、保存する前に断ることはできません。
 断れるようにするにはステップを分ける必要があり、この対応ではしていません。
+
+### 印の無かった処理にも、ステップの印を付ける
+
+次の 2 つは、ステップの印が無いために関数が動かない場所でした。
+
+`GET /device`（ユーザーコードの入力フォームの表示）は、画面のファイルがフォームを直接作っていて、ステップがありませんでした。
+フォームを用意する処理を、ステップ `prepare-user-code-form` にしました。
+クエリの `user_code` を結果に入れるだけで、何も調べず、何も書き換えません。
+
+```ts title="apps/hono/src/oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx（抜粋）"
+  // [prepare-user-code-form] ユーザーコードの入力フォームを用意する — RFC 8628 §3.3.1
+  const outcome = prepareDeviceUserCodeForm(deviceUserCodeQueryOf(request));
+
+  return respond(views, outcome);
+```
+
+`POST /login` は、ログインに失敗すると、`describe-login-screen` をもう一度呼んでフォームを出し直します。
+この呼び出しには印が無く、差し込んだ関数が、最初の表示では動くのに、出し直しでは動きませんでした。
+
+```ts title="apps/hono/src/oidc-provider/endpoints/login/pipeline.ts（抜粋）"
+    if (failure.canRetry) {
+      // [describe-login-screen] ログイン画面の表示内容を組み立てる — OIDC Core 1.0 §3.1.2.1 (login_hint)
+      const screen = await describeLoginScreen(deps, transactionId, transaction);
+
+      return { kind: 'invalid_credentials', screen, remainingAttempts: failure.remainingAttempts };
+    }
+    return { kind: 'locked_out' };
+```
+
+Next.js では、ログインに失敗すると `GET /login` へリダイレクトして画面を出し直すので、この位置の関数は、フォームを受けたときと画面を表示するときの 2 回動きます。
+
+### 関数の応答の Set-Cookie を、cookies に移す
+
+応答を送る値（`ProviderResponse`）では、Cookie を `cookies` という別の項目に入れます。
+関数の応答の `headers` に `Set-Cookie` があると、Hono では、アプリのミドルウェアが付けた Cookie が消えていました。
+`toResponse()` が、`Set-Cookie` を `cookies` に移すようにしました。
 
 ### Next.js のページから、応答を送るルートへ移す
 
@@ -168,3 +201,4 @@ Next.js では、`page.ts` にあたるファイルが `pages.ts` です。
 
 - この方針を、実装の前に計画として書き、同じ形で実装しました。
 - 2026-12-24 の会話で、画面のエンドポイントにも差し込めるようにすることになり、ログイン画面と同意画面の結果に種類 `response` を足し、`/logout`、`/device`、`/ciba`、`/session/check` のステップをブロックで示し、Next.js に応答を送るルートを足しました。
+- その後、地図の検査が落ちたことから `GET /device` にステップが無いことに気づき、`prepare-user-code-form` を足しました。レビューで見つかった、ログインに失敗したときの `describe-login-screen` の印と、`Set-Cookie` の扱いも直しました。

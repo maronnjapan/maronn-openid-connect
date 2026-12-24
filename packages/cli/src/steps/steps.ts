@@ -52,6 +52,9 @@ export interface StepEndpoint {
 
 const CALL_NOTE = `(custom) ${STEPS_CONFIG_FILENAME}`;
 
+/** A call insertCalls() makes, with the expression of its functions. */
+const CALLS = /\bawait runSteps\((steps\['[^']+'\]\?\.\['[^']+'\]), /gm;
+
 const pascalCase = (id: string): string => id.replace(/(^|-)(\w)/g, (_match, _dash, letter: string) => letter.toUpperCase());
 
 /**
@@ -114,7 +117,7 @@ function lineAfterStep(lines: readonly string[], block: OwnerBlock, last: number
 }
 
 /**
- * The positions of an endpoint in the order of its code, with the values of
+ * The positions of an endpoint in the order its steps run, with the values of
  * each. source: the file of its blocks without those this generation leaves
  * out and in its order, before the bindings nothing reads are dropped, so a
  * value only a function of the user reads is still there.
@@ -127,6 +130,7 @@ export function positionsOf(source: string, steps: readonly StepMeta[], values: 
     block.start = functionOf(lines, block.startLine);
   }
   const positions = new Map<string, StepPosition>();
+  const orders = new Map<number, string[]>();
   for (const block of blocks) {
     const step = steps.find((candidate) => candidate.id === block.id);
     // Nothing runs after a step that answers the request.
@@ -146,8 +150,27 @@ export function positionsOf(source: string, steps: readonly StepMeta[], values: 
       values: same === undefined ? available : same.values.filter((value) => available.includes(value)),
       places: [...(same?.places ?? []), { line, indent: block.indent }],
     });
+    orders.set(block.start, [...(orders.get(block.start) ?? []), block.id]);
   }
-  return [...positions.values()];
+  return idsInOrder([...orders.values()]).map((id) => positions.get(id) as StepPosition);
+}
+
+/**
+ * The ids of all the lists, each once, in an order that keeps the order of
+ * every list: a step that both the GET and the POST of a screen run stands
+ * after the steps before it in either. Where two lists disagree, the first
+ * one is kept.
+ */
+function idsInOrder(lists: readonly string[][]): string[] {
+  const left = lists.map((list) => [...new Set(list)]);
+  const ids: string[] = [];
+  while (left.some((list) => list.length > 0)) {
+    const heads = left.flatMap((list) => list.slice(0, 1));
+    const next = heads.find((id) => left.every((list) => list.indexOf(id) < 1)) ?? (heads[0] as string);
+    ids.push(next);
+    for (const list of left) if (list.includes(next)) list.splice(list.indexOf(next), 1);
+  }
+  return ids;
 }
 
 /** The expression that names the functions of a position, in the generated code. */
@@ -224,11 +247,31 @@ export function finishCalls(file: GeneratedFile, { base, extension }: StepLayout
  * the file does not: the functions of a position, or the custom routes.
  */
 export function callsMissingFrom(text: string, generated: GeneratedFile): string[] {
-  const calls = [...generated.content.matchAll(/^ *const after\w+ = await runSteps\((steps\['[^']+'\]\?\.\['[^']+'\]), /gm)].map((match) => match[1] ?? '');
-  const times = (code: string, call: string) => code.split(call).length - 1;
+  const calls = [...generated.content.matchAll(CALLS)].map((match) => match[1] ?? '');
+  const times = (code: string, call: string) => code.split(/\brunSteps\(\s*/).slice(1).filter((rest) => rest.startsWith(call)).length;
   const registered = new Set(routeNamesIn(text));
   const routes = generated.path === 'features/enabled.ts' ? routeNamesIn(generated.content).filter((name) => !registered.has(name)) : [];
   return [...new Set([...calls.filter((call) => times(text, call) < times(generated.content, call)), ...routes])];
+}
+
+/** The code of a file that sends the response of a function: a page that gets it from its pipeline, and what a page of Next.js goes on to. */
+const ANSWERS = /^.*(?:\.kind === 'response'|\bredirectTo !== undefined|\bredirectTo: screen\.redirectTo\b|= routeHandlers\(\w+AnswerRoute\)).*$/gm;
+
+/**
+ * The lines of a generated file that send the response of a function of a
+ * screen and that another text of the file has fewer of. files: every file of
+ * the generation, which tell the screens that have functions.
+ */
+export function answersMissingFrom(text: string, generated: GeneratedFile, files: readonly GeneratedFile[]): string[] {
+  const answering = files.filter(({ content }) => content.search(CALLS) !== -1).map(({ path }) => posix.dirname(path));
+  const screen = /^(.*\/)?(\w+)\/answer\/route\.ts$/.exec(generated.path)?.[2];
+  const isNeeded =
+    answering.includes(posix.dirname(generated.path)) ||
+    answering.some((dir) => /\/endpoints\/(login|consent)$/.test(dir) && (dir.endsWith(`/${screen}`) || /^_oidc-provider\/(?:nextjs\.ts|pages\/react-page\.tsx)$/.test(generated.path)));
+  if (!isNeeded) return [];
+  const linesOf = (content: string) => (content.match(ANSWERS) ?? []).map((line) => line.trim());
+  const [had, needed] = [linesOf(text), linesOf(generated.content)];
+  return had.length < needed.length ? needed.filter((line) => !had.includes(line)) : [];
 }
 
 /**
@@ -263,7 +306,7 @@ export function renderStepValues(endpoints: readonly StepEndpoint[], { extension
         );
         sets.push({ name, values: position.values });
       }
-      const both = position.places.length > 1 ? '（画面の表示とフォームの送信の両方で動く）' : '';
+      const both = position.places.length > 1 ? '（GET と POST の両方で動く）' : '';
       return `    /** ${position.label}${both} */\n    '${position.id}'?: Insert<${name}>;`;
     });
     return `  '${endpoint.path}'?: {\n${rows.join('\n')}\n  };`;
@@ -291,10 +334,14 @@ export interface StepResults {
 export type NoValues = Readonly<Record<never, never>>;
 /** 差し込む関数が受け取る引数。 */
 export type StepInput<Values> = Values & { readonly results: Readonly<StepResults> };
-type Returned<Value> = Value | undefined | void | Promise<Value | undefined | void>;
+type Returned<Value> = Value | null | undefined | void | Promise<Value | null | undefined | void>;
+/** StepResults の項目のうち、名前が決まっているもの。 */
+type Named = { [Name in keyof StepResults as string extends Name ? never : Name]: StepResults[Name] };
+/** 後の関数に渡す値。interface で型を付けたオブジェクトも返せる。Promise、関数、配列は値にならない。 */
+type Passed = StepResults | (object & Named & { then?: never; call?: never; length?: never });
 
 /** 差し込む関数。返した値は、同じリクエストで後に動く関数が \`results\` として受け取る。応答は返せない。 */
-export type StepFunction<Values> = (input: StepInput<Values>) => Returned<StepResults>;
+export type StepFunction<Values> = (input: StepInput<Values>) => Returned<Passed>;
 
 /**
  * 応答を返せる関数。
@@ -303,7 +350,7 @@ export type StepFunction<Values> = (input: StepInput<Values>) => Returned<StepRe
  * \`status\` を持たないオブジェクトは、後の関数に渡す値になる。何も返さなければ次へ進む。
  */
 export interface RespondingStep<Values> {
-  run: (input: StepInput<Values>) => Returned<EndpointResponse | StepResults>;
+  run: (input: StepInput<Values>) => Returned<EndpointResponse | Passed>;
   canRespond: true;
 }
 
@@ -342,19 +389,26 @@ export async function runSteps<Values extends object>(
   results: StepResults,
 ): Promise<EndpointResponse | undefined> {
   for (const entry of functions ?? []) {
-    const { run, canRespond } = typeof entry === 'function' ? { run: entry, canRespond: false } : entry;
-    const returned = await run({ ...values, results });
+    const canRespond = typeof entry !== 'function' && entry.canRespond;
+    const returned = await (typeof entry === 'function' ? entry({ ...values, results }) : entry.run({ ...values, results }));
     if (returned === undefined || returned === null) continue;
     if (typeof returned !== 'object') throw new Error('steps.config.ts: a function must return an object or nothing');
-    if (!isResponse(returned)) Object.assign(results, returned);
-    else if (canRespond) return returned;
-    else throw new Error('steps.config.ts: a function that returns a response needs canRespond: true');
+    if (!('status' in returned)) Object.assign(results, returned);
+    else if (!canRespond) throw new Error('steps.config.ts: a function that returns a response needs canRespond: true');
+    else return checkedResponse(returned as EndpointResponse);
   }
   return undefined;
 }
 
-function isResponse(returned: EndpointResponse | StepResults): returned is EndpointResponse {
-  return returned.status !== undefined;
+/**
+ * 関数が返した応答を、送れる形かを確かめて返す。
+ *
+ * @throws \`status\` が 200 から 599 の整数でないとき。\`Response.json()\` などで作った Fetch API の \`Response\` のとき（ヘッダーと本文を読めない）。
+ */
+export function checkedResponse(response: EndpointResponse): EndpointResponse {
+  const { status, text } = response;
+  if (Number.isInteger(status) && status >= 200 && status <= 599 && (text === undefined || typeof text === 'string')) return response;
+  throw new Error('steps.config.ts: a response is { status, headers, body }, with a number from 200 to 599 as its status');
 }
 `;
 }
@@ -403,13 +457,14 @@ export function addRoutes(files: readonly GeneratedFile[], routes: readonly Conf
   const module: GeneratedFile = {
     path: `${base}custom-routes.ts`,
     content: `import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from './endpoints/handler${extension}';
+import { checkedResponse } from './step-values${extension}';
 import steps from './steps.config${extension}';
 
 /** steps.config.ts のルートの関数を呼び、その応答を返す。 */
 async function answer(path: string, { request }: EndpointInput): Promise<ProviderResponse> {
   const route = steps.routes?.find((candidate) => candidate.path === path);
   if (route === undefined) throw new Error(\`steps.config.ts has no route \${path}\`);
-  return toResponse(await route.run(request));
+  return toResponse(checkedResponse(await route.run(request)));
 }
 
 ${definitions.join('\n')}`,

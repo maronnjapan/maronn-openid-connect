@@ -1,6 +1,6 @@
 # CLI で、ステップの間に利用者の関数を差し込めるようにする
 
-CLI が生成する `steps.config.ts` に関数を書くと、その呼び出しが生成コードの pipeline に入る。
+CLI が生成する `steps.config.ts` に関数を書くと、その呼び出しが、生成コードの pipeline と画面のファイルに入る。
 差し込める位置を増やすために、アプリの側で要る変更だけをここに書く。
 
 ## discovery <!-- hono:oidc-provider/endpoints/discovery/pipeline.ts#discovery -->
@@ -325,3 +325,39 @@ URL はリクエストではなく設定の `issuer` から作る（RFC 9700 §2
 ## renderPage <!-- nextjs:app/_oidc-provider/pages/react-page.tsx#renderPage -->
 
 ページの結果に、移す先（`PageRedirect`）を足した。画面ではなく移す先を受け取ったときは 307 を返す。
+
+## prepareDeviceUserCodeForm <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/prepare-user-code-form.ts#prepareDeviceUserCodeForm -->
+
+`GET /device` の後にも利用者の関数を差し込めるように、入力フォームを用意する処理をステップにした。
+クエリの `user_code` を結果に入れるだけで、何も調べず、何も書き換えない。
+
+## showDeviceVerification <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#showDeviceVerification -->
+
+入力フォームを直接作っていたのを、ステップ `prepare-user-code-form` の結果を `respond()` で画面にする形にした。
+応答は変わらない。
+
+## respond <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#respond -->
+
+ステップ `prepare-user-code-form` の結果（`code_entry`）を、ユーザーコードの入力フォームにする。
+
+## toResponse <!-- hono:oidc-provider/endpoints/handler.ts#toResponse -->
+
+利用者の関数の応答に `Set-Cookie` があるとき、アプリのミドルウェアが付けた Cookie が Hono で消えないように、ヘッダーではなく `cookies` に入れる。
+
+## prepareDeviceUserCodeForm <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/steps/prepare-user-code-form.ts#prepareDeviceUserCodeForm -->
+
+`GET /device` の後にも利用者の関数を差し込めるように、入力フォームを用意する処理をステップにした。
+クエリの `user_code` を結果に入れるだけで、何も調べず、何も書き換えない。
+
+## showDeviceVerification <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/pages.ts#showDeviceVerification -->
+
+入力フォームを直接作っていたのを、ステップ `prepare-user-code-form` の結果を `respond()` で画面にする形にした。
+応答は変わらない。
+
+## respond <!-- nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/screens.ts#respond -->
+
+ステップ `prepare-user-code-form` の結果（`code_entry`）を、ユーザーコードの入力フォームにする。
+
+## toResponse <!-- nextjs:app/_oidc-provider/endpoints/handler.ts#toResponse -->
+
+利用者の関数の応答に `Set-Cookie` があるとき、アプリのミドルウェアが付けた Cookie が Hono で消えないように、ヘッダーではなく `cookies` に入れる。

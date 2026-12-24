@@ -24,7 +24,8 @@ import {
   deviceUserCodeQueryOf,
   deviceUserCodeSubmissionOf,
 } from '../../request';
-import { respond, verificationScreen } from './screens';
+import { respond } from './screens';
+import { prepareDeviceUserCodeForm } from './steps/prepare-user-code-form';
 import { submitDeviceDecision } from './steps/submit-decision';
 import { submitDeviceLogin } from './steps/submit-login';
 import { submitDeviceUserCode } from './steps/submit-user-code';
@@ -43,8 +44,11 @@ export const deviceApproveRoute = { path: '/device/approve', handlers: { POST: d
  * @spec RFC 8628 §3.3
  * @spec RFC 8628 §3.3.1
  */
-function showDeviceVerification({ request }: EndpointInput): ProviderResponse {
-  return verificationScreen(deviceUserCodeQueryOf(request));
+async function showDeviceVerification({ request }: EndpointInput): Promise<ProviderResponse> {
+  // [prepare-user-code-form] ユーザーコードの入力フォームを用意する — RFC 8628 §3.3.1
+  const outcome = prepareDeviceUserCodeForm(deviceUserCodeQueryOf(request));
+
+  return respond(outcome);
 }
 
 /**

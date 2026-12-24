@@ -48,6 +48,7 @@ function screenUrl(issuer: string, path: '/login' | '/consent', transactionId: s
  * - `authorization_response`: 認可レスポンスでクライアントに応答する（302 のリダイレクトか、`form_post` のフォーム）。結果に Cookie があれば付ける。
  * - `login` と `consent`: 結果に入っているトランザクションの Cookie を付けて、ログイン画面か同意画面へ 302 でリダイレクトする。
  * - `error`: `Accept` ヘッダーが `application/json` を含めば 400 の JSON で応答し、そうでなければブラウザを OP のエラー画面（`app/oidc-error/page.tsx`）へ 303 でリダイレクトする。
+ * - `response`: `steps.config.ts` の関数が返した応答を、そのまま返す。
  * - それ以外（`server_error`）: 500 の JSON で `server_error` を返す。
  */
 function respond({ request, deps }: EndpointInput, outcome: AuthorizationOutcome): ProviderResponse {

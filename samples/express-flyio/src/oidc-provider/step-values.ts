@@ -21,10 +21,14 @@ export interface StepResults {
 export type NoValues = Readonly<Record<never, never>>;
 /** 差し込む関数が受け取る引数。 */
 export type StepInput<Values> = Values & { readonly results: Readonly<StepResults> };
-type Returned<Value> = Value | undefined | void | Promise<Value | undefined | void>;
+type Returned<Value> = Value | null | undefined | void | Promise<Value | null | undefined | void>;
+/** StepResults の項目のうち、名前が決まっているもの。 */
+type Named = { [Name in keyof StepResults as string extends Name ? never : Name]: StepResults[Name] };
+/** 後の関数に渡す値。interface で型を付けたオブジェクトも返せる。Promise、関数、配列は値にならない。 */
+type Passed = StepResults | (object & Named & { then?: never; call?: never; length?: never });
 
 /** 差し込む関数。返した値は、同じリクエストで後に動く関数が `results` として受け取る。応答は返せない。 */
-export type StepFunction<Values> = (input: StepInput<Values>) => Returned<StepResults>;
+export type StepFunction<Values> = (input: StepInput<Values>) => Returned<Passed>;
 
 /**
  * 応答を返せる関数。
@@ -33,7 +37,7 @@ export type StepFunction<Values> = (input: StepInput<Values>) => Returned<StepRe
  * `status` を持たないオブジェクトは、後の関数に渡す値になる。何も返さなければ次へ進む。
  */
 export interface RespondingStep<Values> {
-  run: (input: StepInput<Values>) => Returned<EndpointResponse | StepResults>;
+  run: (input: StepInput<Values>) => Returned<EndpointResponse | Passed>;
   canRespond: true;
 }
 
@@ -73,7 +77,7 @@ export interface LoginAfterLoadTransaction {
   clientId: string;
   /** 応答を返すリダイレクト URI。 */
   redirectUri: string;
-  /** クライアントが求めたスコープ。 */
+  /** クライアントが求めたスコープ。認める条件を満たさない `offline_access` は、`/authorize` で除いてある。 */
   scopes: readonly string[];
   /** リクエストの `login_hint`。なければ undefined。 */
   loginHint: string | undefined;
@@ -111,7 +115,7 @@ export interface LoginGoogleAfterLoadTransaction extends LoginGoogleAfterVerifyG
   clientId: string;
   /** 応答を返すリダイレクト URI。 */
   redirectUri: string;
-  /** クライアントが求めたスコープ。 */
+  /** クライアントが求めたスコープ。認める条件を満たさない `offline_access` は、`/authorize` で除いてある。 */
   scopes: readonly string[];
   /** リクエストの `login_hint`。なければ undefined。 */
   loginHint: string | undefined;
@@ -131,7 +135,7 @@ export interface ConsentAfterLoadTransaction {
   clientId: string;
   /** 応答を返すリダイレクト URI。 */
   redirectUri: string;
-  /** クライアントが求めたスコープ。 */
+  /** クライアントが求めたスコープ。認める条件を満たさない `offline_access` は、`/authorize` で除いてある。 */
   scopes: readonly string[];
   /** リクエストの `login_hint`。なければ undefined。 */
   loginHint: string | undefined;
@@ -205,11 +209,11 @@ export interface UserinfoAfterResolveAccessToken {
   scopes: readonly string[];
 }
 
-/** `/device` の `submit-user-code` の後で使える値。 */
-export interface DeviceAfterSubmitUserCode {
-  /** 処理の結果。`login` はログインの画面、`approval` は承認の画面を出す。`completed` は承認か拒否を記録した。ほかは失敗。 */
-  outcome: 'login' | 'approval' | 'completed' | 'invalid_user_code' | 'invalid_credentials' | 'locked_out' | 'session_required' | 'error';
-  /** 承認なら true、拒否なら false。どちらも記録していなければ undefined。 */
+/** `/device` の `prepare-user-code-form` の後で使える値。 */
+export interface DeviceAfterPrepareUserCodeForm {
+  /** 処理の結果。`code_entry` はコードを入力する画面、`login` はログインの画面、`approval` は承認の画面を出す。`completed` は承認か拒否を記録した。`locked_out` はログインに失敗し続けたので、拒否を記録した。ほかは失敗。 */
+  outcome: 'code_entry' | 'login' | 'approval' | 'completed' | 'invalid_user_code' | 'invalid_credentials' | 'locked_out' | 'session_required' | 'error';
+  /** `outcome` が `completed` のとき、承認なら true、拒否なら false。ほかは undefined。 */
   approved: boolean | undefined;
 }
 
@@ -217,7 +221,7 @@ export interface DeviceAfterSubmitUserCode {
 export interface CibaAfterPrepareDevice {
   /** 処理の結果。`login` はログインの画面、`pending_requests` は承認を待つリクエストの一覧を出す。`completed` は承認か拒否を記録した。ほかは失敗。 */
   outcome: 'login' | 'pending_requests' | 'completed' | 'invalid_credentials' | 'invalid_decision' | 'locked_out' | 'session_required' | 'error';
-  /** 承認なら true、拒否なら false。どちらも記録していなければ undefined。 */
+  /** `outcome` が `completed` のとき、承認なら true、拒否なら false。ほかは undefined。 */
   approved: boolean | undefined;
 }
 
@@ -282,18 +286,18 @@ export interface StepConfig {
     'reuse-session'?: Insert<AuthorizeAfterVerifyIdTokenHint>;
   };
   '/login'?: {
-    /** Cookie が指すトランザクションを読み込む（画面の表示とフォームの送信の両方で動く） */
-    'load-transaction'?: Insert<LoginAfterLoadTransaction>;
-    /** ログイン画面の表示内容を組み立てる */
-    'describe-login-screen'?: Insert<LoginAfterLoadTransaction>;
     /** 別オリジンからのフォーム POST を拒否する */
     'reject-cross-origin-post'?: Insert<NoValues>;
+    /** Cookie が指すトランザクションを読み込む（GET と POST の両方で動く） */
+    'load-transaction'?: Insert<LoginAfterLoadTransaction>;
     /** csrf_token をトランザクションと照合する */
     'validate-csrf-token'?: Insert<LoginAfterLoadTransaction>;
     /** 認証情報を確かめる */
     'authenticate-user'?: Insert<LoginAfterAuthenticateUser>;
     /** 失敗した試行を数える（ロックアウト） */
     'record-login-failure'?: Insert<LoginAfterRecordLoginFailure>;
+    /** ログイン画面の表示内容を組み立てる（GET と POST の両方で動く） */
+    'describe-login-screen'?: Insert<LoginAfterLoadTransaction>;
     /** prompt=login: 既存のセッションを破棄する */
     'discard-session-for-fresh-login'?: Insert<LoginAfterAuthenticateUser>;
     /** ブラウザに OP のセッションを確立する */
@@ -314,12 +318,12 @@ export interface StepConfig {
     'hand-off-to-consent'?: Insert<LoginGoogleAfterEstablishSession>;
   };
   '/consent'?: {
-    /** Cookie が指すトランザクションを読み込む（画面の表示とフォームの送信の両方で動く） */
+    /** 別オリジンからのフォーム POST を拒否する */
+    'reject-cross-origin-post'?: Insert<NoValues>;
+    /** Cookie が指すトランザクションを読み込む（GET と POST の両方で動く） */
     'load-transaction'?: Insert<ConsentAfterLoadTransaction>;
     /** 同意画面の表示内容を組み立てる */
     'describe-consent-screen'?: Insert<ConsentAfterLoadTransaction>;
-    /** 別オリジンからのフォーム POST を拒否する */
-    'reject-cross-origin-post'?: Insert<NoValues>;
     /** csrf_token をトランザクションと照合する */
     'validate-csrf-token'?: Insert<ConsentAfterLoadTransaction>;
     /** 明示的な承認を求める */
@@ -430,12 +434,14 @@ export interface StepConfig {
     'issue-device-code'?: Insert<NoValues>;
   };
   '/device'?: {
+    /** ユーザーコードの入力フォームを用意する */
+    'prepare-user-code-form'?: Insert<DeviceAfterPrepareUserCodeForm>;
     /** user_code を照合し、このブラウザを結び付ける */
-    'submit-user-code'?: Insert<DeviceAfterSubmitUserCode>;
+    'submit-user-code'?: Insert<DeviceAfterPrepareUserCodeForm>;
     /** このブラウザでエンドユーザーをログインさせる */
-    'submit-login'?: Insert<DeviceAfterSubmitUserCode>;
+    'submit-login'?: Insert<DeviceAfterPrepareUserCodeForm>;
     /** デバイスを承認または拒否する */
-    'submit-decision'?: Insert<DeviceAfterSubmitUserCode>;
+    'submit-decision'?: Insert<DeviceAfterPrepareUserCodeForm>;
   };
   '/backchannel_authentication'?: {
     /** バックチャネル認証リクエストを解析する */
@@ -476,17 +482,24 @@ export async function runSteps<Values extends object>(
   results: StepResults,
 ): Promise<EndpointResponse | undefined> {
   for (const entry of functions ?? []) {
-    const { run, canRespond } = typeof entry === 'function' ? { run: entry, canRespond: false } : entry;
-    const returned = await run({ ...values, results });
+    const canRespond = typeof entry !== 'function' && entry.canRespond;
+    const returned = await (typeof entry === 'function' ? entry({ ...values, results }) : entry.run({ ...values, results }));
     if (returned === undefined || returned === null) continue;
     if (typeof returned !== 'object') throw new Error('steps.config.ts: a function must return an object or nothing');
-    if (!isResponse(returned)) Object.assign(results, returned);
-    else if (canRespond) return returned;
-    else throw new Error('steps.config.ts: a function that returns a response needs canRespond: true');
+    if (!('status' in returned)) Object.assign(results, returned);
+    else if (!canRespond) throw new Error('steps.config.ts: a function that returns a response needs canRespond: true');
+    else return checkedResponse(returned as EndpointResponse);
   }
   return undefined;
 }
 
-function isResponse(returned: EndpointResponse | StepResults): returned is EndpointResponse {
-  return returned.status !== undefined;
+/**
+ * 関数が返した応答を、送れる形かを確かめて返す。
+ *
+ * @throws `status` が 200 から 599 の整数でないとき。`Response.json()` などで作った Fetch API の `Response` のとき（ヘッダーと本文を読めない）。
+ */
+export function checkedResponse(response: EndpointResponse): EndpointResponse {
+  const { status, text } = response;
+  if (Number.isInteger(status) && status >= 200 && status <= 599 && (text === undefined || typeof text === 'string')) return response;
+  throw new Error('steps.config.ts: a response is { status, headers, body }, with a number from 200 to 599 as its status');
 }

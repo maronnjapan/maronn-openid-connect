@@ -16,6 +16,7 @@ import { errorPage, escapeHtml, htmlResponse } from '../../../../pages/html';
  * ステップの結果に応じた画面で応答する。
  *
  * 結果の種類（`kind`）ごとに、次の画面を返す。
+ * - `code_entry`: ユーザーコードの入力フォーム
  * - `invalid_user_code`: 照合に失敗した旨を添えた 400 の入力フォーム
  * - `error`: 結果のステータスコードの OP のエラーページ
  * - `session_required`: ログインし直すよう求める 401 のエラーページ
@@ -26,6 +27,7 @@ import { errorPage, escapeHtml, htmlResponse } from '../../../../pages/html';
  * - `completed`: 完了画面（結果の Cookie を設定する）
  */
 export function respond(outcome: DeviceOutcome): ProviderResponse {
+  if (outcome.kind === 'code_entry') return verificationScreen(outcome.userCode);
   if (outcome.kind === 'invalid_user_code') return invalidUserCodeScreen(outcome.userCode);
   if (outcome.kind === 'error') return errorPage(outcome.error, outcome.statusCode);
   if (outcome.kind === 'session_required') {

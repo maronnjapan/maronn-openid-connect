@@ -33,12 +33,12 @@ export default defineSteps({
     'reuse-session': [],
   },
   '/login': {
-    'load-transaction': [],
-    'describe-login-screen': [],
     'reject-cross-origin-post': [],
+    'load-transaction': [],
     'validate-csrf-token': [],
     'authenticate-user': [],
     'record-login-failure': [],
+    'describe-login-screen': [],
     'discard-session-for-fresh-login': [],
     'establish-session': [],
     'hand-off-to-consent': [],
@@ -51,9 +51,9 @@ export default defineSteps({
     'hand-off-to-consent': [],
   },
   '/consent': {
+    'reject-cross-origin-post': [],
     'load-transaction': [],
     'describe-consent-screen': [],
-    'reject-cross-origin-post': [],
     'validate-csrf-token': [],
     'validate-decision': [],
     'require-authenticated-subject': [],
@@ -116,6 +116,7 @@ export default defineSteps({
     'issue-device-code': [],
   },
   '/device': {
+    'prepare-user-code-form': [],
     'submit-user-code': [],
     'submit-login': [],
     'submit-decision': [],

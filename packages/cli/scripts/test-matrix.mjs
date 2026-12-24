@@ -116,17 +116,17 @@ function writeFiles(directory, files) {
 
 /**
  * A steps.config.ts with, after every step, a function that can answer and
- * reads every value available there, and one that gives a value to those after it; and a route.
+ * reads every value available there, one that gives a value to those after it,
+ * and one of a type written elsewhere; and a route.
  */
 function filledStepsConfig(framework, stepEndpoints) {
   const readAll = ({ values }) => {
     const names = [...values.map((value) => value.name), 'results'].join(', ');
-    return `{ run: ({ ${names} }) => ([${names}].length > 99 ? { status: 403 } : undefined), canRespond: true }, ({ results }) => ({ count: Number(results.count ?? 0) + 1 })`;
+    return `{ run: ({ ${names} }) => ([${names}].length > 99 ? { status: 403 } : undefined), canRespond: true }, ({ results }) => ({ count: Number(results.count ?? 0) + 1 }), findTenant`;
   };
-  return renderStepsConfig(stepEndpoints, stepLayoutOf(framework === 'nextjs' ? 'nextjs' : 'hono'), readAll).replace(
-    'routes: []',
-    "routes: [{ path: '/acme/status', methods: ['GET', 'POST'], run: ({ method }) => ({ status: 200, body: { method } }) }]",
-  );
+  return renderStepsConfig(stepEndpoints, stepLayoutOf(framework === 'nextjs' ? 'nextjs' : 'hono'), readAll)
+    .replace('routes: []', "routes: [{ path: '/acme/status', methods: ['GET', 'POST'], run: ({ method }) => ({ status: 200, body: { method } }) }]")
+    .replace('export default ', 'interface Tenant { tenant: string }\nconst findTenant = async (): Promise<Tenant | null> => null;\n\nexport default ');
 }
 
 const WITH_STEPS = /-(default|none|all|flow-(reordered|minimal)-(default|all))$/;

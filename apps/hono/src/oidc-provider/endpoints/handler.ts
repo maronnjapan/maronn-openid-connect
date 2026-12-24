@@ -68,11 +68,14 @@ export interface ProviderRoute<Input extends EndpointInput = EndpointInput> {
  * レスポンスの記述を、フレームワークのファイルが送る値にして返す。
  *
  * ヘッダーには `responseHeaders`（途中のステップが決めたもの。`DPoP-Nonce` など）と `response.headers` を入れ、同じ名前なら `response.headers` の値にする。
+ * `response.headers` の `Set-Cookie` は、アプリが付けた Cookie を消さないように、ヘッダーではなく `cookies` に入れる。
  * ボディは、`text` があればそのまま、なければ `body` を JSON（`application/json`）にし、どちらもなければ `null` にする。
  */
 export function toResponse(response: EndpointResponse, responseHeaders: ResponseHeaders = {}): ProviderResponse {
   const { status, body, text } = response;
-  const headers = { ...responseHeaders, ...response.headers };
-  if (text !== undefined || body === undefined) return { status, headers, cookies: [], body: text ?? null };
-  return { status, headers: { 'Content-Type': 'application/json', ...headers }, cookies: [], body: JSON.stringify(body) };
+  const all = Object.entries({ ...responseHeaders, ...response.headers });
+  const cookies = all.filter(([name]) => name.toLowerCase() === 'set-cookie').map(([, value]) => value);
+  const headers = Object.fromEntries(all.filter(([name]) => name.toLowerCase() !== 'set-cookie'));
+  if (text !== undefined || body === undefined) return { status, headers, cookies, body: text ?? null };
+  return { status, headers: { 'Content-Type': 'application/json', ...headers }, cookies, body: JSON.stringify(body) };
 }

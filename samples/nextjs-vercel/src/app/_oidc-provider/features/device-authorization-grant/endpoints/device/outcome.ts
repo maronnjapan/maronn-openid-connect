@@ -12,14 +12,15 @@
  * device is showing, signs in, and approves or denies. The device learns the
  * outcome only by polling the token endpoint — there is no push channel.
  *
- * The three steps of steps/ are the three state-changing steps of that UI.
+ * The steps of steps/ are that UI: prepare-user-code-form opens it and writes
+ * nothing, and the three others are its state-changing steps.
  * None of them reads the request: each takes the dependencies and the values
  * the mappers of ../../request.ts took out of it (the submission types below).
  * None of them builds an answer: each returns an outcome (which screen comes
  * next, with which cookies), and the routing layer — the handlers of
  * GET /device and the POST routes — turns it into HTTP.
  *
- * ## Why every step here demands a binding cookie
+ * ## Why every state-changing step here demands a binding cookie
  *
  * The user_code is known to whoever started the flow, and that party can be the
  * attacker. A CSRF token stored on the record is therefore not a defense: the
@@ -39,6 +40,8 @@ import {
 
 /** What a verification step decided; the routing layer turns it into the next screen. */
 export type DeviceOutcome =
+  /** Show the code entry form, with the code of verification_uri_complete in its field (RFC 8628 §3.3.1). */
+  | { kind: 'code_entry'; userCode: string }
   /**
    * The code did not match. RFC 8628 §5.1: unknown, expired and already-used
    * codes share one reason-free answer so the UI cannot reveal which codes exist.

@@ -353,19 +353,22 @@ export default defineSteps({
 });
 ```
 
+Next.js では、import のパスに拡張子を付けない（`./step-values`、`../policy`）。
+
 1. `generate` を実行する。
 2. `steps.config.ts` に関数を書く。
 3. 前と同じオプションに `--update` を付けて、`generate` をもう一度実行する。呼び出しが、`pipeline.ts` と画面のファイルに入る。空だった配列に関数を書いただけでは、その関数は動かない。
 
 - **受け取る値**：関数の引数の型は、書いた位置で決まる。その位置で使える値だけが、エディターの補完に出る。値の意味は `step-values.ts` に書いてある。
 - **後の関数に渡す値**：関数が `{ tenant: 'acme' }` のようなオブジェクトを返すと、同じリクエストで後に動く関数が `results.tenant` として受け取る。何も返さなくてもよい。渡る先は `steps.config.ts` の関数だけで、スコープやユーザーの ID など、OP のステップが使う値は変わらない。`results` の項目の型は `unknown` である。型を付ける書き方は、`step-values.ts` の `StepResults` に書いてある。
-- **応答を返す関数**：`{ run, canRespond: true }` の形で書いた関数だけが、応答を返せる。`{ status, body }` のように `status` を持つオブジェクトを返すと、成功の応答でも、リクエストの処理はそこで終わる。JSON は `body` に、HTML などの文字列は `text` に書き、`text` のときは `headers` に `Content-Type` も書く。`status` が無ければ、後の関数に渡す値になる。`canRespond` の無い関数が `status` を持つオブジェクトを返すと、例外になる。断るつもりで返した応答が無視され、リクエストが先へ進むのを防ぐためである。
+- **応答を返す関数**：`{ run, canRespond: true }` の形で書いた関数だけが、応答を返せる。`{ status, body }` のように `status` を持つオブジェクトを返すと、成功の応答でも、リクエストの処理はそこで終わる。JSON は `body` に、HTML などの文字列は `text` に書き、`text` のときは `headers` に `Content-Type` も書く。`status` が無ければ、後の関数に渡す値になる。`canRespond` の無い関数が `status` を持つオブジェクトを返したときと、`status` が 200 から 599 の整数でないときは、例外になる。断るつもりで返した応答が無視され、リクエストが先へ進むのを防ぐためである。`Response.json()` などで作った `Response` も返せない。
 - **例外**：関数が例外を投げると、そのエンドポイントのエラーの応答になる。ただし、画面のエンドポイント、ディスカバリー、認可サーバーのメタデータ、足したルートでは、例外がフレームワークに届き、フレームワークが 500 を返す。このとき Fastify と、`NODE_ENV` が `production` でない Express では、例外のメッセージも応答に入る。
-- **画面**：`/login` と `/consent` の `load-transaction`、`/logout` の `process-end-session-request` は、画面の表示とフォームの送信の両方で動くので、差し込んだ関数も両方で動く。`/logout`、`/device`、`/ciba`、`/session/check` では、1 つのステップが 1 つのリクエストの処理をすべて行う。関数が動くのはその処理が終わった後で、たとえば `/device` の `submit-decision` の後では、デバイスの承認はもう保存されている。
-- **Next.js の画面**：Next.js のページはステータスもヘッダーも決められないので、画面を表示するとき（`GET /login` と `GET /consent`）に関数が応答を返すと、`/login/answer` か `/consent/answer` へリダイレクトし、そこで同じ関数をもう一度動かして応答を送る。応答を返すリクエストでは、関数が 2 回動く。
+- **画面**：`/login` と `/consent` の `load-transaction` は、画面を表示するとき（GET）とフォームを受けたとき（POST）の両方で動くので、差し込んだ関数も両方で動く。`/login` の `describe-login-screen` は、ログインに失敗してフォームを出し直すときにも動く。GET と POST の両方で動くステップには、`step-values.ts` にそう書いてある。`/logout`、`/device`、`/ciba`、`/session/check` では、1 つのステップが 1 つのリクエストの処理をすべて行う。関数が動くのはその処理が終わった後で、たとえば `/device` の `submit-decision` の後では、デバイスの承認はもう保存されている。
+- **Next.js の画面**：Next.js のページはステータスもヘッダーも決められないので、画面を表示するとき（`GET /login` と `GET /consent`）に関数が応答を返すと、`/login/answer` か `/consent/answer` へリダイレクトし、そこで同じ関数をもう一度動かして応答を送る。応答を返すリクエストでは、関数が 2 回動くので、2 回とも同じ応答を返すように書く。ログインに失敗したときも、`describe-login-screen` の後の関数は、フォームを受けたときと画面を出し直すときの 2 回動く。
 - **ルート**：`routes` に、パス、HTTP メソッド（`GET` と `POST`）、応答を返す関数を書く。OP が使うパスは選べない。`/par` のようなエンドポイントのパスは、その機能を無効にしていても選べない。パスと HTTP メソッドは、生成したときの値で決まる。Next.js では、`routes` からルートを消したら、前の生成のファイルとして表示される `route.ts` も消す。残すと、ビルドが失敗するか、消したはずのパスが 500 を返す。
-- **差し込めない位置**：最後に応答を返すステップの後には差し込めない。`GET /device`（コードを入力する画面の表示）には、ステップが無いので、差し込む位置も無い。
-- **それまでの処理**：応答を返しても、それより前のステップが保存したものは残る。たとえば `/login` の `establish-session` の後で断っても、作ったセッションの記録は消えない。断る関数は、保存するステップより前に置く。
+- **差し込めない位置**：最後に応答を返すステップの後には差し込めない。
+- **それまでの処理**：応答を返しても、それより前のステップが保存したものは残る。たとえば `/login` の `hand-off-to-consent` の後で断っても、ログインは済んだことになっているので、ユーザーが `/consent` を開けば認可コードまで進める。断る関数は、保存するステップより前に置く。`/login` なら `authenticate-user` の後である。
+- **OP の Cookie**：関数が応答を返すと、OP が付けるはずだった Cookie は付かない。`/logout` でログアウトが済んだ後に応答を返すと、クライアントにログアウトを知らせる処理（`check_session_iframe` とフロントチャネルログアウト）も動かない。関数の応答の `headers` には、`Set-Cookie` を 1 つ書ける。
 - **動かない場合**：途中のステップが応答すると、そのステップの直後から先の関数は動かない。`/token` では、`client_credentials` などの grant のとき、`dispatch-client-credentials` などが応答する。`/authorize` では、`prompt=none` のとき `authenticate-silently` が、使えるセッションがあるとき `reuse-session` が応答する。ログイン済みのユーザーのリクエストも確かめる関数は、`authenticate-silently` より前に置く。
 - **信頼する範囲**：関数は OP と同じプロセスで動く。クライアント認証より前の位置に置いた関数は、認証していないリクエストでも動く。
 - **パッケージ**：関数が使うパッケージは、利用者がインストールする。CLI はインストールせず、`steps.config.ts` が import するファイルも読み込まない。
@@ -375,7 +378,7 @@ CLI の更新や機能の切り替えでステップが増減したときは、�
 次の場合は、何も書き込まずにエラーで止まる。
 
 - 無くなったステップに関数が残っている。
-- 関数を呼ぶファイル（`pipeline.ts` や画面のファイル）が書き換えられていて、`--update` では呼び出しを足せない。
+- 関数を呼ぶファイル（`pipeline.ts` など）や、関数の応答を送る画面のファイルが書き換えられていて、`--update` では要るコードを足せない。
 - ステップの一覧、配列、ルートを、`export default defineSteps({ ... })` に直接書いていない。import したもの（`[...list]`、`{ ...tokenSteps }` など）は、CLI が import 先を読まないので、中身が分からない。条件で選ぶもの（`条件 ? [denyClosed] : []` など）は、生成のときに条件が成り立たないと呼び出しが入らず、OP を動かすときに成り立っても呼ばれない。配列には関数を条件なしで並べ、条件は関数の中で調べる。
 
 書き換えた `steps.config.ts` を読むには Node.js 22.13 以上が要る。
@@ -564,7 +567,7 @@ Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だ
 React を使うほかのフレームワークへ移すときは、`nextjs.ts` をそのフレームワークのファイルに書き直し、`route.ts` と `page.tsx` があったパスを登録する。
 
 - `route.ts` のパスでは、`handle.ts` の `handleRequest(tokenRoute, request)` を呼び、返った値（`ProviderResponse`）を送る。
-- `/login` と `/consent` では `handlePage(loginPage, request, Script)` を呼び、返った `screen` を描画する。`status` をそのまま返し、`Cache-Control: no-store` を付ける。`status` が 404 のときは `screen` が無いので、`login/not-found.tsx` の画面を返す。
+- `/login` と `/consent` では `handlePage(loginPage, request, Script)` を呼び、返った `screen` を描画する。`status` をそのまま返し、`Cache-Control: no-store` を付ける。`status` が 404 のときは `screen` が無いので、`login/not-found.tsx` の画面を返す。307 のときも `screen` が無いので、`redirectTo` へリダイレクトする。
 - `/oidc-error` では、クエリの `error` と `error_description` を `error-view.tsx` の `ErrorView` に渡して描画する。エンドポイントは、クライアントへ返せないエラーのときに、ブラウザをこのパスへリダイレクトする。
 
 ```

@@ -37,6 +37,7 @@ import {
   type DeviceVerificationPageParams,
 } from '../../views.js';
 import type { DeviceOutcome } from './outcome.js';
+import { prepareDeviceUserCodeForm } from './steps/prepare-user-code-form.js';
 import { submitDeviceDecision } from './steps/submit-decision.js';
 import { submitDeviceLogin } from './steps/submit-login.js';
 import { submitDeviceUserCode } from './steps/submit-user-code.js';
@@ -114,6 +115,7 @@ export function renderDeviceCompletedPage(views: Views, params: DeviceCompletedP
  * ステップの結果に応じた画面で応答する。
  *
  * 結果の種類（`kind`）ごとに、次の画面を返す。
+ * - `code_entry`: ユーザーコードの入力フォーム
  * - `invalid_user_code`: 照合に失敗した旨を添えた 400 の入力フォーム
  * - `error`: 結果のステータスコードの OP のエラーページ
  * - `session_required`: ログインし直すよう求める 401 のエラーページ
@@ -124,6 +126,7 @@ export function renderDeviceCompletedPage(views: Views, params: DeviceCompletedP
  * - `completed`: 完了画面（結果の Cookie を設定する）
  */
 async function respond(views: Views, outcome: DeviceOutcome): Promise<ProviderResponse> {
+  if (outcome.kind === 'code_entry') return renderDeviceVerificationPage(views, { userCode: outcome.userCode });
   if (outcome.kind === 'invalid_user_code') return renderInvalidUserCode(views, outcome.userCode);
   if (outcome.kind === 'error') return renderErrorPage(views, outcome);
   if (outcome.kind === 'session_required') {
@@ -175,8 +178,11 @@ async function respond(views: Views, outcome: DeviceOutcome): Promise<ProviderRe
  *
  * @spec RFC 8628 §3.3.1
  */
-function showDeviceVerification({ request, views }: ScreenInput): Promise<ProviderResponse> {
-  return renderDeviceVerificationPage(views, { userCode: deviceUserCodeQueryOf(request) });
+async function showDeviceVerification({ request, views }: ScreenInput): Promise<ProviderResponse> {
+  // [prepare-user-code-form] ユーザーコードの入力フォームを用意する — RFC 8628 §3.3.1
+  const outcome = prepareDeviceUserCodeForm(deviceUserCodeQueryOf(request));
+
+  return respond(views, outcome);
 }
 
 /** 送られたユーザーコードを照合し、次の画面で応答する（`POST /device`）。 */

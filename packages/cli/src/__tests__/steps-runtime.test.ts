@@ -14,7 +14,7 @@ const matrixRoot = fileURLToPath(new URL('../../.matrix/', import.meta.url));
 const SECRET = 'secret-secret-secret-secret-1234';
 
 const CONFIG = `import { defineSteps } from './step-values.js';
-import { denyBlocked, record } from './policy.js';
+import { denyBlocked, Limit, record, RESPONSES } from './policy.js';
 
 declare module './step-values.js' {
   interface StepResults { tenant?: string }
@@ -31,16 +31,22 @@ export default defineSteps({
     'require-sender-constraint': [
       { run: ({ results }) => denyBlocked(results.tenant), canRespond: true },
       ({ clientId }) => (clientId === 'forgotten' ? { status: 403 } as object : undefined),
+      { run: ({ clientId }) => RESPONSES[clientId]?.(), canRespond: true },
+      new Limit(9),
     ],
   },
   '/login': {
     'load-transaction': [({ clientId }) => ({ client: clientId })],
-    'describe-login-screen': [{ run: ({ loginHint }) => (loginHint === 'moved' ? { status: 302, headers: { Location: 'https://login.example.com/' } } : undefined), canRespond: true }],
+    'describe-login-screen': [
+      { run: ({ loginHint }) => (loginHint === 'moved' ? { status: 302, headers: { Location: 'https://login.example.com/' } } : undefined), canRespond: true },
+      ({ results }) => record('screen', results.client),
+    ],
     'authenticate-user': [{ run: ({ subject, results }) => (subject === 'guest' ? { status: 403, body: { subject, ...results } } : { checked: true }), canRespond: true }],
     'record-login-failure': [({ remainingAttempts }) => record('failure', remainingAttempts)],
     'hand-off-to-consent': [({ results }) => record('signed in', results.checked)],
   },
   '/consent': {
+    'describe-consent-screen': [{ run: ({ loginHint }) => (loginHint === 'terms' ? { status: 302, headers: { Location: 'https://terms.example.com/' } } : undefined), canRespond: true }],
     'require-authenticated-subject': [{ run: ({ subject, scopes }) => (subject === 'limited' ? { status: 451, body: { scopes } } : undefined), canRespond: true }],
     'issue-authorization-code': [({ grantedScopes }) => record('granted', grantedScopes)],
   },
@@ -50,12 +56,26 @@ export default defineSteps({
   '/.well-known/openid-configuration': {
     'collect-signing-algorithms': [async () => undefined],
   },
-  routes: [{ path: '/acme/status', methods: ['GET'], run: ({ method }) => ({ status: 200, body: { method } }) }],
+  routes: [
+    { path: '/acme/status', methods: ['GET'], run: ({ method }) => ({ status: 200, body: { method } }) },
+    { path: '/acme/fetched', methods: ['GET'], run: () => RESPONSES.fetchresponse?.() },
+  ],
 });
 `;
 
 const POLICY = `export const records: unknown[][] = [];
 export const record = (...entry: unknown[]): void => { records.push(entry); };
+/** What a function of a client returns that is no response, though it may look like one. */
+export const RESPONSES: Record<string, () => any> = {
+  undefinedstatus: () => ({ status: undefined, body: { error: 'access_denied' } }),
+  textstatus: () => ({ status: '403', body: { error: 'access_denied' } }),
+  fetchresponse: () => Response.json({ error: 'access_denied' }, { status: 403 }),
+};
+export class Limit {
+  readonly canRespond = true;
+  constructor(private readonly max: number) {}
+  run({ clientId }: { clientId: string }) { return clientId.startsWith('long') && clientId.length > this.max ? { status: 429 } : undefined; }
+}
 export const denyBlocked = (tenant?: string) => (tenant === 'blocked-tenant' ? { status: 403, body: { error: 'access_denied' } } : undefined);
 `;
 
@@ -80,7 +100,7 @@ describe('a generated provider with functions in steps.config.ts', () => {
     ({ records } = await import(/* @vite-ignore */ join(dir, 'policy.ts')));
     const { createClientKeyResolver, createClientResolver, createDatabase, createProviderStores, registerClient, registerUser } = await import(/* @vite-ignore */ join(dir, 'db/index.ts'));
     const db = await createDatabase({});
-    for (const clientId of ['allowed', 'blocked', 'forgotten']) {
+    for (const clientId of ['allowed', 'blocked', 'forgotten', 'long-client-id', 'undefinedstatus', 'textstatus', 'fetchresponse']) {
       await registerClient(db, { clientId, clientSecret: SECRET, redirectUris: ['https://rp.example.com/cb'], grantTypes: ['client_credentials'], tokenEndpointAuthMethods: ['client_secret_post'] });
     }
     await registerClient(db, { clientId: 'web', clientSecret: SECRET, redirectUris: ['https://rp.example.com/cb'] });
@@ -176,6 +196,16 @@ describe('a generated provider with functions in steps.config.ts', () => {
     expect([response.status, await response.json()]).toEqual([500, { error: 'server_error' }]);
   });
 
+  it.each(['undefinedstatus', 'textstatus', 'fetchresponse'])('should fail, not go on, when the status of what a function returns is no status (%s)', async (clientId) => {
+    const response = await requestToken(clientId);
+
+    expect([response.status, await response.json()]).toEqual([500, { error: 'server_error' }]);
+  });
+
+  it('should run the function of an instance on the instance', async () => {
+    expect((await requestToken('long-client-id')).status).toBe(429);
+  });
+
   it('should not run the function when the step before it fails', async () => {
     records.length = 0;
 
@@ -208,7 +238,14 @@ describe('a generated provider with functions in steps.config.ts', () => {
     const failed = await browser.submit(screen, { username: 'alice', password: 'wrong' });
     const signedIn = await browser.submit(screen, { username: 'alice', password: 'correct' });
 
-    expect([failed.status, signedIn.status, records]).toEqual([200, 302, [['failure', 4], ['signed in', true]]]);
+    expect([failed.status, signedIn.status, records]).toEqual([200, 302, [['failure', 4], ['screen', 'web'], ['signed in', true]]]);
+  });
+
+  it('should answer in place of the consent screen', async () => {
+    const { browser, screen } = await openLogin('terms');
+    const response = await browser.open((await browser.submit(screen, { username: 'alice', password: 'correct' })).headers.get('Location') ?? '');
+
+    expect([response.status, response.headers.get('Location')]).toEqual([302, 'https://terms.example.com/']);
   });
 
   it('should answer the consent form with the response of the function, and issue no code', async () => {
@@ -241,5 +278,13 @@ describe('a generated provider with functions in steps.config.ts', () => {
     const response = await app.request('/acme/status');
 
     expect([await response.json(), (await app.request('/acme/status', { method: 'POST' })).status]).toEqual([{ method: 'GET' }, 405]);
+  });
+
+  it('should fail when an added route returns a Response of the Fetch API, whose body it cannot send', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await app.request('/acme/fetched');
+    error.mockRestore();
+
+    expect([response.status, await response.text()]).toEqual([500, 'Internal Server Error']);
   });
 });

@@ -1,8 +1,8 @@
 /**
  * What the analysis takes from the built CLI (packages/cli/dist): the
  * function catalog, the flow of a generation with every feature on, the
- * features of the registry, the frameworks, how comments are joined, and
- * which characters of a source are code.
+ * features of the registry, the frameworks, how comments are joined, how
+ * the comments files are read, and which characters of a source are code.
  *
  * The CLI publishes only its command line, so the modules are loaded by path
  * (as the map always did). Their shapes are the ones of model.ts.
@@ -10,6 +10,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { CommentsReader } from './comments.js';
 import type { FunctionKind, MapCommand, MapFeature, OpFlow } from './model.js';
 import type { ExtractionDefinition } from './roots.js';
 
@@ -44,6 +45,8 @@ export interface Cli {
   featureIds: Record<string, string>;
   joinLines(lines: readonly string[]): string;
   joinLinesFlat(lines: readonly string[]): string;
+  /** How a comments file is read and its notes put in place of their markers (packages/cli/src/extract/comments.ts). */
+  comments: CommentsReader;
   /** The specification references a text names, each once, normalized as the catalog writes them (`RFC 6749 §5.2`). */
   specReferencesOf(text: string): string[];
   /** The same owner-block boundaries the generator removes when a feature is off. */
@@ -73,6 +76,7 @@ export async function loadCli(cliDist: string): Promise<Cli> {
   const { PACKAGE_ROOT, functionProject, readExtractionDefinition } = await load('extract/templates.js');
   const { analyzeFunctions, specReferencesOf } = await load('extract/functions.js');
   const { joinLines, joinLinesFlat } = await load('extract/prose.js');
+  const { commentsPathOf, parseComments, withNotes } = await load('extract/comments.js');
   const { parseOwnerBlocks } = await load('extract/source.js');
   const { codeMaskOf } = await load('extract/tokens.js');
   const { codeOf } = await load('extract/meta.js');
@@ -102,6 +106,7 @@ export async function loadCli(cliDist: string): Promise<Cli> {
     featureIds,
     joinLines,
     joinLinesFlat,
+    comments: { commentsPathOf, parseComments, withNotes },
     specReferencesOf,
     parseOwnerBlocks,
     analyzeFunctions,

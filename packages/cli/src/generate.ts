@@ -56,6 +56,7 @@ import {
   type StepEndpoint,
 } from './steps/steps.js';
 import { STEP_VALUES, type StepValue } from './steps/values.js';
+import { withoutNoteMarkers } from './extract/comments.js';
 import { evaluateLiteral, literalArgumentOf, type EndpointMeta, type SourceCatalog } from './extract/meta.js';
 import {
   identifiersIn,
@@ -207,7 +208,10 @@ export function generateProvider(options: ExtractOptions): GeneratedProvider {
       `Unknown framework: "${options.framework}". Available frameworks: ${Object.keys(definition.frameworks).join(', ')}`,
     );
   }
-  const sourceFiles = withLibraries(framework, options.sourceFiles ?? readSourceFiles(framework.source, definition), definition, options.libraryFiles);
+  // The generated code has no comments file to name: the note markers of the sources go (extract/comments.ts).
+  const sourceFiles = new Map(
+    [...withLibraries(framework, options.sourceFiles ?? readSourceFiles(framework.source, definition), definition, options.libraryFiles)].map(([path, content]) => [path, withoutNoteMarkers(content)]),
+  );
   const catalog: SourceCatalog = readSourceCatalog(framework.source, framework.root, sourceFiles, definition);
   const enabled = new Set(enabledFeatureIds(options.features));
   const dbKind = options.db ?? 'memory';

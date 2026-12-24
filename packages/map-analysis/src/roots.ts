@@ -27,6 +27,14 @@ export interface RootPlace {
   /** The entries of the directory a source takes (absent for a library: every file). */
   include?: string[];
   exclude: RegExp[];
+  /** The directory of its comments files (comments.ts), from the root of the repository (apps/hono/comments); absent for a root without them. */
+  comments?: string;
+  /**
+   * The directories of the root whose files another root holds too: a file
+   * there without a comments file of its own takes the one of its twin
+   * (`app/_oidc-provider` of nextjs is `oidc-provider` of hono).
+   */
+  twins?: Array<{ directory: string; root: string; path: string }>;
 }
 
 export interface AnalysisRoot extends RootPlace {
@@ -44,8 +52,8 @@ export interface AnalysisRoot extends RootPlace {
 
 /** What extract.json says about the roots (packages/cli/src/extract/templates.ts). */
 export interface ExtractionDefinition {
-  sources: Record<string, { directory: string; include: string[]; exclude: string[] }>;
-  libraries?: Record<string, { package?: string; directory: string; exclude: string[] }>;
+  sources: Record<string, { directory: string; include: string[]; exclude: string[]; comments?: string; twins?: Record<string, { source: string; path: string }> }>;
+  libraries?: Record<string, { package?: string; directory: string; exclude: string[]; comments?: string }>;
   frameworks: Record<string, { source: string; root: string; layout: 'hono' | 'nextjs'; omit?: string[]; files: Record<string, string>; libraries?: Record<string, string> }>;
 }
 
@@ -125,11 +133,20 @@ function sourceExports(files: RootFiles, project: string): Record<string, string
  */
 export function rootPlaces(definition: ExtractionDefinition, cli = posix.dirname(EXTRACTION_PATH)): RootPlace[] {
   const places: RootPlace[] = [];
+  const commentsOf = (directory: string | undefined) => (directory === undefined ? {} : { comments: posix.normalize(posix.join(cli, directory)) });
   for (const [name, library] of Object.entries(definition.libraries ?? {})) {
-    places.push({ name, directory: posix.normalize(posix.join(cli, library.directory)), exclude: library.exclude.map((pattern) => new RegExp(pattern)) });
+    places.push({ name, directory: posix.normalize(posix.join(cli, library.directory)), exclude: library.exclude.map((pattern) => new RegExp(pattern)), ...commentsOf(library.comments) });
   }
   for (const [name, source] of Object.entries(definition.sources)) {
-    places.push({ name, directory: posix.normalize(posix.join(cli, source.directory)), include: source.include, exclude: source.exclude.map((pattern) => new RegExp(pattern)) });
+    const twins = Object.entries(source.twins ?? {}).map(([directory, twin]) => ({ directory, root: twin.source, path: twin.path }));
+    places.push({
+      name,
+      directory: posix.normalize(posix.join(cli, source.directory)),
+      include: source.include,
+      exclude: source.exclude.map((pattern) => new RegExp(pattern)),
+      ...commentsOf(source.comments),
+      ...(twins.length === 0 ? {} : { twins }),
+    });
   }
   return places;
 }

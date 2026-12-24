@@ -18,12 +18,17 @@
  * there. git finds the renames among the files of the roots alone, so a
  * file moved between roots pairs with its new place, not with a copy of the
  * same text outside them (the samples hold the generated copy of core).
+ *
+ * The files before and after are read with the notes of their comments
+ * files in place of their markers (comments.ts), each revision with the
+ * comments files it had: those of the fork point come from git.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import type { Failure, FlowTree, FrameChange, FrameChangeEntry, MapChanges, Reach, TreeNode } from './model.js';
 import { readRevision, type FrameInfo, type Revision } from './analyze.js';
+import { Comments } from './comments.js';
 import { countWords, diffTrees, markCounts, nodeWords, placeHunks } from './diff.js';
 import { escapingFailures } from './failures.js';
 import { CallGraph, reachOf, rootOf, type EndpointRoot } from './impact.js';
@@ -279,6 +284,11 @@ export function collectChanges(input: ChangeInput): ChangeResult {
   const head = run(['rev-parse', 'HEAD']).trim();
   // The roots the files before are read with (see the module comment).
   const baseRoots = rootsAt(root, forkPoint, repo.roots, repo.cli.definition);
+  // The comments files the fork point had: a revision from before them has none, and its code carries its comments.
+  const baseComments = new Comments(baseRoots, repo.cli.comments, (path) => {
+    const shown = spawnSync('git', ['show', `${forkPoint}:${path}`], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    return shown.status === 0 ? shown.stdout : undefined;
+  });
   const untracked = run(['ls-files', '--others', '--exclude-standard', '-z'])
     .split('\0')
     .filter((path) => path !== '');
@@ -331,13 +341,13 @@ export function collectChanges(input: ChangeInput): ChangeResult {
     }
     const pair: (typeof pairs)[number] = {};
     if (before !== undefined && file.before !== undefined) {
-      const text = run(['show', `${forkPoint}:${file.before}`]);
+      const text = baseComments.withNotes(before.root, before.module, run(['show', `${forkPoint}:${file.before}`]));
       pair.before = { ...before, text };
       overlay.set(join(root, file.before), text);
       baseModules.set(before.root, [...(baseModules.get(before.root) ?? []), before.module]);
     }
     if (after !== undefined && file.after !== undefined) {
-      pair.after = { ...after, text: read(file.after) };
+      pair.after = { ...after, text: repo.comments.withNotes(after.root, after.module, read(file.after)) };
       if (file.after !== file.before) overlay.set(join(root, file.after), null);
     }
     pairs.push(pair);
@@ -354,6 +364,7 @@ export function collectChanges(input: ChangeInput): ChangeResult {
     joinLines: repo.cli.joinLines,
     joinLinesFlat: repo.cli.joinLinesFlat,
     overlay,
+    comments: baseComments,
   });
 
   const entries: FrameChangeEntry[] = [];

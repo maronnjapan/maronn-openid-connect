@@ -8,6 +8,8 @@
  * (hono, nextjs). The card carries
  * what its JSDoc says — the summary (its first paragraph), the specification
  * sections (`@spec`, or the references the text names), what it throws — and
+ * the JSDoc is the section of the function in the comments file of its
+ * source file (comments.ts), where the code keeps its words; and
  * what its body calls: the functions of the catalog it calls by name, in the
  * order of their first call, resolved through the imports of the file.
  *
@@ -29,6 +31,7 @@
 import { posix } from 'node:path';
 import { codeOf, type StepKind } from './meta.js';
 import { codeMaskOf } from './tokens.js';
+import { jsDocOf, parseComments, type CommentFile } from './comments.js';
 import { joinLines, joinLinesFlat } from './prose.js';
 
 /** The responsibility of a function: the step kinds, or `other` for one the name does not tell. */
@@ -84,6 +87,13 @@ export interface FunctionRoot {
   directory?: string;
   /** The files of the root (path relative to the root → text), tests left out. */
   files: ReadonlyMap<string, string>;
+  /**
+   * The comments files of the root (comments.ts): the path of a source file
+   * relative to the root → the text of its comments file. The section of a
+   * function there is its JSDoc; a function without one is read from the
+   * JSDoc right above its declaration.
+   */
+  comments?: ReadonlyMap<string, string>;
 }
 
 export interface FunctionProject {
@@ -231,6 +241,8 @@ interface Declaration {
   index: number;
   /** The JSDoc right above it, if any. */
   jsdoc?: string;
+  /** What the function's documentation says: its section of the comments file, else the JSDoc right above it. */
+  doc?: string;
   /** The range of the body, braces included; undefined for a declaration without one (an overload). */
   body?: { start: number; end: number };
   /** The text between the parentheses of the parameter list. */
@@ -381,7 +393,7 @@ function jsDocAbove(source: string, index: number): string | undefined {
   return source.slice(start, end);
 }
 
-function parseFile(root: string, path: string, source: string): ParsedFile {
+function parseFile(root: string, path: string, source: string, comments?: CommentFile): ParsedFile {
   const file: ParsedFile = {
     root,
     path,
@@ -400,6 +412,8 @@ function parseFile(root: string, path: string, source: string): ParsedFile {
     const declaration: Declaration = { name, exported: match[1] !== undefined, index };
     const jsdoc = jsDocAbove(source, index);
     if (jsdoc !== undefined) declaration.jsdoc = jsdoc;
+    const doc = jsDocOf(comments?.docs.get(name)) ?? jsdoc;
+    if (doc !== undefined) declaration.doc = doc;
     const body = bodyOf(file, index + match[0].length);
     if (body !== undefined) declaration.body = body;
     const parameters = parametersOf(file, index + match[0].length);
@@ -465,7 +479,8 @@ class Project implements FunctionProject {
         if (!/\.tsx?$/.test(path)) continue;
         // A file under the directory of a root inside this one is that root's (core, in the Hono source).
         if (this.ownerOf(root.name, path)?.root !== root.name) continue;
-        parsed.set(path, parseFile(root.name, path, source));
+        const comments = root.comments?.get(path);
+        parsed.set(path, parseFile(root.name, path, source, comments === undefined ? undefined : parseComments(comments)));
       }
       this.files.set(root.name, parsed);
       if (root.specifier !== undefined) this.bySpecifier.set(root.specifier, root.name);
@@ -519,7 +534,7 @@ class Project implements FunctionProject {
   }
 
   private cardOf(root: string, file: ParsedFile, declaration: Declaration): FunctionCard {
-    const doc = declaration.jsdoc === undefined ? undefined : parseJsDoc(declaration.jsdoc);
+    const doc = declaration.doc === undefined ? undefined : parseJsDoc(declaration.doc);
     const kindTag = doc?.tags.get('kind')?.[0]?.trim();
     const kind: FunctionKind =
       kindTag !== undefined && FUNCTION_KINDS.has(kindTag) ? (kindTag as FunctionKind) : inferFunctionKind(declaration.name);

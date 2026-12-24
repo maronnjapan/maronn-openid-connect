@@ -9,6 +9,7 @@
  * its own, without importing the module. `maronn-oidc graph`, the checks of
  * `--flow` and the removal of owner blocks all work from these descriptions.
  */
+import { firstParagraphOf, parseComments } from './comments.js';
 import { joinLinesFlat } from './prose.js';
 
 export type StepKind =
@@ -66,9 +67,11 @@ export interface EndpointMeta {
   order: number;
   label: string;
   /**
-   * What the endpoint does, as a behavior: the first paragraph of the JSDoc
-   * above `export const endpoint = defineEndpoint({...})`. Read from the
-   * comment, not from the literal, so the generated endpoint.ts is unchanged.
+   * What the endpoint does, as a behavior: the first paragraph of the section
+   * of the comments file (comments.ts) named after the constant of
+   * `export const endpoint = defineEndpoint({...})`, or of the JSDoc above
+   * it. Read from the comment, not from the literal, so the generated
+   * endpoint.ts is unchanged.
    */
   summary?: string;
   path: string;
@@ -159,13 +162,19 @@ export function readStepMeta(source: string): StepMeta | undefined {
   return literal === undefined ? undefined : (evaluateLiteral(literal) as StepMeta);
 }
 
-/** The endpoint meta of an endpoint.ts source, with the summary its JSDoc gives; undefined when it has none. */
-export function readEndpointMeta(source: string): EndpointMeta | undefined {
+/**
+ * The endpoint meta of an endpoint.ts source, with the summary its comments
+ * file gives (the text of the file, comments.ts), or the JSDoc above the
+ * call; undefined when the source has no meta.
+ */
+export function readEndpointMeta(source: string, comments?: string): EndpointMeta | undefined {
   const literal = literalArgumentOf(source, 'defineEndpoint');
   if (literal === undefined) return undefined;
   const meta = evaluateLiteral(literal) as EndpointMeta;
   const call = /^.*\bdefineEndpoint\(\s*\{/m.exec(source);
-  const summary = call === null ? undefined : jsDocSummaryAbove(source, call.index);
+  const name = call === null ? undefined : /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*defineEndpoint\(/.exec(call[0])?.[1];
+  const written = name === undefined || comments === undefined ? [] : firstParagraphOf(parseComments(comments).docs.get(name));
+  const summary = written.length > 0 ? joinLinesFlat(written) : call === null ? undefined : jsDocSummaryAbove(source, call.index);
   return summary === undefined ? meta : { ...meta, summary };
 }
 
@@ -212,15 +221,15 @@ export interface SourceCatalog {
   contributions: Array<StepContribution & { file: string }>;
 }
 
-/** Read the catalog of a set of source files (path relative to the extraction root → text). */
-export function buildSourceCatalog(files: ReadonlyMap<string, string>): SourceCatalog {
+/** Read the catalog of a set of source files (path relative to the extraction root → text), with their comments files by the same paths (comments.ts). */
+export function buildSourceCatalog(files: ReadonlyMap<string, string>, comments: ReadonlyMap<string, string> = new Map()): SourceCatalog {
   const catalog: SourceCatalog = { files: [...files.keys()].sort(), steps: [], endpoints: [], contributions: [] };
   for (const [file, source] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
     if (/(^|\/)steps\/[^/]+\.tsx?$/.test(file)) {
       const meta = readStepMeta(source);
       if (meta) catalog.steps.push({ ...meta, file });
     } else if (/(^|\/)endpoint\.ts$/.test(file)) {
-      const meta = readEndpointMeta(source);
+      const meta = readEndpointMeta(source, comments.get(file));
       if (meta) catalog.endpoints.push({ ...meta, file });
     }
     if (/\bcontribute\(\s*\{/.test(source) && !/(^|\/)step\.ts$/.test(file)) {

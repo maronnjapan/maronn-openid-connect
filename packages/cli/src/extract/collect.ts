@@ -7,11 +7,17 @@
  * and source (functions.ts) is baked into templates/functions.catalog.json, so
  * `explain` works without the sources of the packages.
  *
+ * The copies carry no note marker (comments.ts): the published package has no
+ * comments file for a marker to name, and the baked catalogs already hold
+ * what the comments files say. The function catalog is baked from the same
+ * text, so the line of a card is the line of the generated code.
+ *
  * Usage: node dist/extract/collect.js
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { withoutNoteMarkers } from './comments.js';
 import { analyzeFunctions } from './functions.js';
 import { buildSourceCatalog } from './meta.js';
 import {
@@ -20,6 +26,7 @@ import {
   filesUnderRoot,
   readExtractionDefinition,
   readFunctionRoots,
+  readSourceComments,
   readSourceFiles,
 } from './templates.js';
 
@@ -33,7 +40,7 @@ export function collectTemplates(packageRoot = PACKAGE_ROOT): string[] {
     for (const [path, content] of files) {
       const target = join(templatesRoot, name, path);
       mkdirSync(dirname(target), { recursive: true });
-      writeFileSync(target, content);
+      writeFileSync(target, withoutNoteMarkers(content));
       written.push(`${name}/${path}`);
     }
     // The catalog describes the steps and endpoints of a root: generation, graph and --flow read it.
@@ -43,7 +50,7 @@ export function collectTemplates(packageRoot = PACKAGE_ROOT): string[] {
         .map((framework) => framework.root),
     );
     for (const root of roots) {
-      const catalog = buildSourceCatalog(filesUnderRoot(files, root));
+      const catalog = buildSourceCatalog(filesUnderRoot(files, root), filesUnderRoot(readSourceComments(name, definition, packageRoot), root));
       writeFileSync(join(templatesRoot, name, `${root}.catalog.json`), `${JSON.stringify(catalog, null, 2)}\n`);
       written.push(`${name}/${root}.catalog.json`);
     }
@@ -52,7 +59,7 @@ export function collectTemplates(packageRoot = PACKAGE_ROOT): string[] {
   if (functionRoots === undefined) {
     throw new Error('The sources of the libraries are missing: the function catalog is baked from the repository');
   }
-  const project = analyzeFunctions(functionRoots);
+  const project = analyzeFunctions(functionRoots.map((root) => ({ ...root, files: new Map([...root.files].map(([path, content]) => [path, withoutNoteMarkers(content)])) })));
   // Compact: the catalog is read by the CLI, not by people, and it is the largest file of the package.
   writeFileSync(join(templatesRoot, FUNCTION_CATALOG_FILE), `${JSON.stringify(project.catalog)}\n`);
   written.push(FUNCTION_CATALOG_FILE);

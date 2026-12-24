@@ -1,9 +1,12 @@
 /**
  * The working tree of the repository read for the map: the CLI's catalog and
- * flows, the roots, and the revision of every frame (analyze.ts).
+ * flows, the roots, the comments files, and the revision of every frame
+ * (analyze.ts), read with the notes of the comments files in place of their
+ * markers (comments.ts).
  */
 import { join } from 'node:path';
 import { loadCli, type Cli } from './cli.js';
+import { notesOverlay, workingTreeComments, type Comments } from './comments.js';
 import type { StepMark } from './model.js';
 import { readRoots, type AnalysisRoot } from './roots.js';
 import { catalogModules, readRevision, type EndpointSource, type Revision } from './analyze.js';
@@ -12,6 +15,8 @@ export interface Repository {
   repository: string;
   cli: Cli;
   roots: AnalysisRoot[];
+  /** The comments files of the working tree. */
+  comments: Comments;
   endpoints: EndpointSource[];
   /** The step each function of a step of Hono is, by function id. */
   steps: Map<string, StepMark>;
@@ -56,6 +61,7 @@ export async function readRepository(repository: string, cliDist = join(reposito
   const roots = readRoots(repository, cli.definition);
   const endpoints = endpointSources(cli);
   const steps = stepMarks(cli);
+  const comments = workingTreeComments(repository, roots, cli.comments);
   const head = readRevision({
     repository,
     roots,
@@ -65,7 +71,9 @@ export async function readRepository(repository: string, cliDist = join(reposito
     stepOf: (id) => steps.get(id),
     joinLines: cli.joinLines,
     joinLinesFlat: cli.joinLinesFlat,
+    overlay: notesOverlay(repository, roots, comments),
+    comments,
     links: { isFunction: (id) => cli.catalog[id] !== undefined },
   });
-  return { repository, cli, roots, endpoints, steps, head };
+  return { repository, cli, roots, comments, endpoints, steps, head };
 }

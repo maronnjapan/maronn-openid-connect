@@ -1,8 +1,8 @@
 ---
 title: "値の台帳から、位置ごとに使える値の型を生成する"
 description: 関数に渡してよい値だけを人が台帳に書き、その値がどの位置から使えるかは生成する pipeline.ts を読んで決め、位置ごとの型を step-values.ts に書く。
-status: proposed
-focus: [values, positions, types]
+status: implemented
+focus: [ values, positions, types ]
 ---
 
 ## このページを読む目的
@@ -18,6 +18,7 @@ focus: [values, positions, types]
 - 関数に渡す値の一覧と、その名前でよいか（下の「関数に渡す値を台帳に書く」の表）。名前は利用者のコードに残るので、リリースの後に変えると、利用者の関数が型検査に落ちます。
 - 応答を返すステップの後と、画面のエンドポイント（`/login`、`/consent` など）には差し込めない形でよいか。
 - 値の意味（`meaning`）が古くなっても自動では見つからず、人がレビューで確かめる形でよいか。
+- 意味の説明がコードと合っていない 4 つの値（下の「わかっている不具合」）を、どう書き直すか。
 
 ## いま見ているところ
 
@@ -84,7 +85,7 @@ OP の外で書かれた関数に渡すと、漏れたときに OP 全体の鍵�
 ステップの `meta` にある `produces`（そのステップが作る値の一覧）から求める形は採りませんでした。
 `produces` は人が書くので、実際のコードと違っていても気づけないためです。
 実際に、`/authorize` の `authenticate-silently` と `reuse-session` の `produces` は、作らない `session` を挙げていました。
-この 2 つは、[apps の変更](../apps-changes/) で直します。
+この 2 つは、[apps の変更](../apps-changes/) で直しました。
 
 ### 位置ごとの型を step-values.ts に書く
 
@@ -113,11 +114,21 @@ export interface TokenAfterAuthenticateClient extends TokenAfterParseRequest {
 
 ### 台帳とコードがずれていないことを確かめる
 
-- `packages/cli/src/__tests__/steps.test.ts` の `describe('the values of each position')` で、すべての機能を有効にした Hono と Next.js の生成物について、台帳のすべての値に、作るステップが見つかることを確かめます。
-- `packages/cli/scripts/test-matrix.mjs` で、すべての位置に、使える値をすべて読む関数を書いた生成物を型検査します。台帳の `type` が、`read` の式の型と合わなくなると落ちます。
+- `packages/cli/src/__tests__/steps.test.ts` の `describe('the values of each position')` で、すべての機能を有効にした Hono と Next.js の生成物について、台帳のすべての値に、作るステップが見つかることを確かめています。
+- `packages/cli/scripts/test-matrix.mjs` で、すべての位置に、使える値をすべて読む関数を書いた生成物を型検査しています。台帳の `type` が、`read` の式の型と合わなくなると落ちます。`clientScopes` の型を `string` に変えると落ちることを、手元で確かめました。
 
 `meaning` がコードと合っているかは、どちらの検査でも分かりません。
-台帳のファイルの先頭に、値を作るコードを変えたら `meaning` を読み直すように書きます。
+台帳のファイルの先頭に、値を作るコードを変えたら `meaning` を読み直すように書きました。
+
+### わかっている不具合
+
+実装の後のレビューで、次の値の `meaning` がコードと合わないことが分かりました。
+どれも、参照実装の文をそのまま使ったもので、まだ直していません。
+
+- `/token` の `acr`：「ユーザーの認証の強さ」と書いていますが、`acrResolver` を渡していない OP では、クライアントが `acr_values` で求めた先頭の値がそのまま入ります。パスワードだけでログインしても、求めた値になります。この値でリクエストを断る関数は、クライアントが `acr_values` を書くだけで通り抜けられます。
+- `/token` の `clientScopes`：「制限がなければ undefined」と書いていますが、`client_credentials` では、undefined のクライアントはスコープを要求できず、`invalid_scope` で断られます。
+- `/authorize` の `scopes`：「クライアントが求めたスコープ」と書いていますが、`offline_access` を認めない条件では、この位置より前で除かれています。
+- `/token` の `grantType`：「まだ検証していない」と書いていますが、`validate-grant-type` より後の位置では、検証が済んでいます。
 
 ## 検討事項
 
@@ -129,4 +140,4 @@ export interface TokenAfterAuthenticateClient extends TokenAfterParseRequest {
 
 ## 経緯
 
-- この方針を、実装の前に計画として書きました。
+- この方針を、実装の前に計画として書き、同じ形で実装しました。

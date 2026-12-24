@@ -1,12 +1,15 @@
 ---
 title: "/authorize に差し込んだ関数が応答を返したとき"
 description: 認可エンドポイントに差し込んだ関数が応答を返したときに、そのままブラウザに返すか、クライアントへのエラーのリダイレクトに変えるか。
-status: agreed
+status: implemented
 assessment: needs-choice
 specs:
   - RFC 6749 §4.1.2.1
   - OIDC Core 1.0 §3.1.2.6
-focus: [run, reply]
+  - OIDC Core 1.0 §3.1.2.1
+focus: [ run, reply ]
+tests:
+  - 'packages/cli/src/__tests__/steps-runtime.test.ts › a generated provider with functions in steps.config.ts › should answer an authorization request with the response of the function'
 agreed: { on: 2026-12-24, how: individual, where: chat, timing: before, chose: 案 A }
 ---
 
@@ -18,7 +21,10 @@ agreed: { on: 2026-12-24, how: individual, where: chat, timing: before, chose: �
 ## 判断してほしいこと
 
 2026-12-24 の会話で、そのまま返す案 A に決まりました。
-このケースに、残っている判断はありません。
+次の 2 点は、尋ねたときに伝えていませんでした。案 A のままでよいかを確かめてください。
+
+- `prompt=none` のリクエストでも、関数の応答をそのまま返します。関数がログインの画面を返すと、OP は `prompt=none` で画面を出してはならないという定めに反しますが、CLI は止めません。
+- RFC 6749 は、認可サーバーがリクエストを断ったときのエラーコードとして `access_denied` を定めています。関数が断ったことを認可サーバーが断ったことと読めば、案 B が仕様に近くなります。
 
 ## いま見ているところ
 
@@ -27,13 +33,13 @@ agreed: { on: 2026-12-24, how: individual, where: chat, timing: before, chose: �
 この 1 行で、関数の応答をそのまま返すか、ほかの形に変えるかを決めるケースです。
 
 ほかのエンドポイントの応答は、リクエストしたクライアントに直接届きます。
-`/authorize` だけは、リクエストしたクライアントではなく、利用者のブラウザに届くので、別に決める必要がありました。
+`/authorize` だけは、リクエストしたクライアントではなく、エンドユーザーのブラウザに届くので、別に決める必要がありました。
 
 関数がいつ動いてよいかは、[クライアント認証より前の位置に差し込んだ関数](../../value-ledger-and-types/position-before-client-authentication/) で決めています。
 
 ## したこと
 
-関数が返した応答を、ステータス、ヘッダー、ボディとも、そのままブラウザに返します。
+関数が返した応答を、ステータス、ヘッダー、ボディとも、そのままブラウザに返すようにしました。
 クライアントへはリダイレクトしません。
 認可レスポンス（認可コードやエラー）も送らないので、クライアントには、リクエストが終わったことが伝わりません。
 `prompt=none` のリクエストでも同じです。
@@ -70,6 +76,20 @@ agreed: { on: 2026-12-24, how: individual, where: chat, timing: before, chose: �
 関数がリクエストを断ったことを「失敗」と読むと、そのまま返す案は、この後半に従いません。
 関数が成功の応答や、ほかのページへのリダイレクトを返すときのことは、書かれていません。
 
+**なぜこの条文を引くか**：同じ節は、クライアントに知らせるときのエラーコードも定めています。
+関数が断ったことに当たるコードがあるかを確かめるために引きます。
+
+> access_denied
+>
+> The resource owner or authorization server denied the
+> request.
+>
+> — RFC 6749 §4.1.2.1
+
+**この条文から決まること**：認可サーバーがリクエストを断ったときのコードは `access_denied` です。
+関数は OP の中で動くので、関数が断ったことを、認可サーバーが断ったことと読めば、案 B がこれに当たります。
+OP の外で書いた関数を、認可サーバーの一部と見るかは書かれていません。
+
 **なぜこの条文を引くか**：エラーをリダイレクトで返すときに付けるパラメータも、同じ節にあります。
 関数の側で、このリダイレクトを正しく作れるかを確かめるために引きます。
 
@@ -104,6 +124,22 @@ OIDC Core 1.0 §3.1.2.6 が、上の節を受けて定めています。
 一方、RFC 6749 と関わりのない HTTP のエラーは、HTTP のステータスコードでブラウザに返します。
 利用者が足した処理の応答が、どちらに当たるかは書かれていません。
 
+**なぜこの条文を引くか**：`prompt=none` のリクエストは、エンドユーザーに画面を見せずに結果を受け取るためのものです。
+関数の応答をそのまま返してよいかに関わるので、`prompt` の値を定める OIDC Core 1.0 §3.1.2.1 を確かめます。
+
+> The Authorization Server MUST NOT display any authentication or
+> consent user interface pages. An error is returned if an End-User
+> is not already authenticated or the Client does not have
+> pre-configured consent for the requested Claims or does not
+> fulfill other conditions for processing the request.
+>
+> — OIDC Core 1.0 §3.1.2.1
+
+**この条文から決まること**：`prompt=none` のリクエストに、OP は認証や同意の画面を出してはなりません（MUST NOT）。
+関数がログインや同意の画面を返すと、これに反します。
+関数が何を返すかは生成のときには分からないので、CLI は止めません。
+403 の JSON のような、画面ではない応答をブラウザに返してよいかは、この条文では決まりません。
+
 2 つの仕様を合わせて読むと、OP が認可リクエストの失敗と判断したときの返し方は決まっていますが、OP の外で書いた関数の応答をどう扱うかは決まっていません。
 関数の応答を失敗と読んでクライアントに知らせるか、HTTP の応答としてそのまま返すかに、選ぶ余地が残ります。
 
@@ -115,7 +151,9 @@ OIDC Core 1.0 §3.1.2.6 が、上の節を受けて定めています。
 ## 確かめ方
 
 `packages/cli/src/__tests__/steps-runtime.test.ts` で、`/authorize` の `validate-request` の直後に関数を差し込んだ Hono の OP を生成し、リクエストを送ります。
-関数が 403 を返すと、403 と関数のボディがそのまま返り、`undefined` を返すと、ログイン画面への 302 に進むことを確かめます。
+関数が 403 を返すと、403 と関数のボディがそのまま返り、`undefined` を返すと、応答が 302 になることを確かめています。
+テストは 302 の行き先を比べていません。
+4 つのフレームワークで生成した OP を手元で起動し、同じ 403 が返ることと、302 の行き先がログイン画面であることを確かめました。
 OIDF Conformance Suite は、差し込んだ関数を検査しません。
 
 ## 合意
@@ -124,4 +162,5 @@ OIDF Conformance Suite は、差し込んだ関数を検査しません。
 
 ## 経緯
 
-- この記録を、実装の前に書きました。
+- この記録を、実装の前に書き、案 A で実装しました。
+- 実装の後のレビューで、根拠に `access_denied` の定義と `prompt=none` の条文を書き足しました。振る舞いは変えていません。

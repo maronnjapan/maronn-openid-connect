@@ -1,8 +1,8 @@
 ---
 title: "関数の呼び出しとルートを、生成するコードに入れる"
 description: 関数が書いてある位置だけに、ステップの直後で関数を呼ぶコードを入れ、steps.config.ts のルートを生成した OP のルートとして登録する。
-status: proposed
-focus: [calls, rest]
+status: implemented
+focus: [ calls, rest ]
 ---
 
 ## このページを読む目的
@@ -17,6 +17,7 @@ focus: [calls, rest]
 
 - 関数を呼ぶ `pipeline.ts` が書き換えられていて、`--update` では呼び出しを足せないとき、何も書き込まずに止まる形でよいか。
 - 足すルートの HTTP メソッドを `GET` と `POST` だけにし、CORS のヘッダーを付けない形でよいか。
+- 下の「わかっている不具合」のうち、どれを直すか。
 
 ## いま見ているところ
 
@@ -40,6 +41,14 @@ focus: [calls, rest]
 
 関数は書いた順に動き、応答を返した関数で処理が終わります。
 関数が例外を投げると、`pipeline.ts` の `catch` が、そのエンドポイントのエラーの応答にします。
+ただし、ディスカバリーと認可サーバーのメタデータの `pipeline.ts` には `catch` が無く、足したルートにもありません。
+そこで投げた例外はフレームワークへ伝わり、フレームワークのエラーの応答（500）になります。
+Express（`NODE_ENV` が `production` でないとき）と Fastify では、例外のメッセージが応答に入ります。
+
+途中のステップが応答すると、そのステップの直後から先の関数は動きません。
+`/token` では、`client_credentials` などの grant のときの `dispatch-client-credentials` などが当たります。
+`/authorize` では、`prompt=none` のときの `authenticate-silently` と、有効なセッションがあるときの `reuse-session` が当たります。
+すべての認可リクエストを確かめる関数は、`authenticate-silently` より前の位置に置く必要があります。
 
 関数が書いてない位置には、呼び出しを入れません。
 差し込まない利用者の `pipeline.ts` を、これまでと同じに保つためです。
@@ -81,7 +90,7 @@ function refuseUncalledSteps(outputDir: string, update: readonly PlannedUpdate[]
 ```
 
 続けると、`steps.config.ts` に書いた関数が動かないまま、生成が成功したように見えるためです。
-利用者が自分で同じ呼び出しを書いていれば、止まりません。
+利用者が、生成されるものと同じ文字の呼び出しを自分で書いていれば、止まりません。
 
 ### ルートを登録する
 
@@ -107,19 +116,32 @@ Next.js では、そのパスに `route.ts` を生成します。
 ルートのパスと HTTP メソッドは、生成のときに次を確かめ、合わなければ何も書き込まずに止まります。
 
 - パスが `/acme/status` のような絶対パスで、区切りごとの名前が英数字、`.`、`~`、`-` で始まる。Next.js では、パスがそのまま出力先のディレクトリになるので、`..` で出力先の外に出ることと、`_` で始まる非公開のディレクトリになることを防ぐ。
-- OP が使うパスと重ならない。Next.js では、生成する `route.ts` と `page.tsx` の場所も OP のパスとして数える。
+- OP のエンドポイントのパスと重ならない。無効にした機能のパス（`/par` など）も選べない。Next.js では、生成する `route.ts` と `page.tsx` の場所も OP のパスとして数える。
 - 同じパスを 2 回書いていない。
 - HTTP メソッドが `GET` か `POST`。生成した OP のルートの型（`ProviderRoute`）が、この 2 つだけを受け取るためである。
 
 足したルートには、CORS のヘッダーを付けません。
 付ける設定（`ProviderRoute` の `cors`）は、OP のエンドポイントの方針を選ぶもので、利用者のルートがどちらに当たるかを CLI は決められないためです。
-関数が返す応答の `headers` に書けば、付けられます。
+関数が返す応答の `headers` に書けば、`GET` と `POST` の応答には付けられます。
+プリフライト（`OPTIONS`）には 405 で応答し、関数は動きません。そのため、プリフライトが要るリクエストは、ほかのオリジンのページからは送れません。
+
+### わかっている不具合
+
+実装の後のレビューで、次の不具合が見つかりました。
+参照実装のままなので、まだ直していません。
+
+- **OP のパスと重なるルートが通る**：Hono、Express、Fastify では、`/logout/approve`、`/device/login`、`/device/approve`、`/ciba/login`、`/ciba/approve`、`/session/check/origin` を、その機能を有効にしていても断りません。これらのルートは `path` を 1 行に書いているので、OP のパスを集める `pathsOf()` が見つけられないためです。Fastify は起動に失敗し、Hono と Express では利用者の関数が動きません。
+- **Next.js で、消したルートがほかのルートの関数で応答する**：ルートを `customRoute0` のように並び順で名付けるので、`steps.config.ts` からルートを消して `--update` を実行すると、残った `route.ts` が、番号の繰り上がったほかのルートの関数を呼びます。`generate` が前の生成のファイルとして表示する `route.ts` を消せば、起きません。
+- **ルートのファイルが残されたことに気づかない**：呼び出しが足りないことを確かめるのは、`pipeline.ts` と `features/enabled.ts` だけです。利用者が `custom-routes.ts` や Next.js の `route.ts` を書き換えていると、`--update` は成功しますが、ルートの変更は反映されません。
+- **引用符を変えた `pipeline.ts` で止まる**：フォーマッターで呼び出しの引用符が二重引用符に変わると、呼び出しがあっても無いと判断し、`--update` が止まります。
+- **Express で、大文字と小文字だけが違うパスが通る**：Express は大文字と小文字を区別しないので、`/Token` のルートを書いても、`/token` が応答します。
+- **Next.js で、同じ名前のファイルがあると途中で止まる**：`robots.txt` というファイルがあるところに `/robots.txt` のルートを書くと、ほかのファイルを書いた後にエラーになります。
 
 ### テスト
 
-- `packages/cli/src/__tests__/steps.test.ts` で、呼び出しが入る場所と引数、未使用の変数が残らないこと、断るルート、`--update` で止まることを確かめます。
-- `packages/cli/src/__tests__/steps-runtime.test.ts` で、関数とルートを書いた Hono の OP を生成し、リクエストを送って応答を確かめます。
-- Express、Fastify、Next.js は、`test:matrix` の型検査と、手元で動かした確認だけです。リクエストを送る自動テストはありません。
+- `packages/cli/src/__tests__/steps.test.ts` で、呼び出しが入る場所と引数、未使用の変数が残らないこと、断るルート、`--update` で止まることを確かめています。
+- `packages/cli/src/__tests__/steps-runtime.test.ts` で、関数とルートを書いた Hono の OP を生成し、リクエストを送って応答を確かめています。
+- Express、Fastify、Next.js には、リクエストを送る自動テストがありません。`test:matrix` で型検査し、4 つのフレームワークの OP を手元で起動して、`/token`、`/authorize`、ディスカバリー、足したルートの応答を確かめました。
 
 ## 検討事項
 
@@ -133,4 +155,4 @@ Next.js では、そのパスに `route.ts` を生成します。
 
 ## 経緯
 
-- この方針を、実装の前に計画として書きました。
+- この方針を、実装の前に計画として書き、同じ形で実装しました。

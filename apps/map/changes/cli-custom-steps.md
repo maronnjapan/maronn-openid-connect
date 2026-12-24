@@ -74,6 +74,7 @@ CLI が生成する `steps.config.ts` に関数を書くと、その呼び出し
 ## submitLogin <!-- hono:oidc-provider/endpoints/login/pipeline.ts#submitLogin -->
 
 ステップの後にも利用者の関数を差し込めるように、最後のステップの結果を変数で受けてから返し、失敗を数えるステップの後に空行を入れた。
+ログインに失敗してフォームを出し直すところにも `describe-login-screen` の印を付け、この位置の関数が、最初の表示と同じように動くようにした。
 
 テストを変えない理由: 処理の順序も結果も変えていない。既存のテストが同じ期待で通る。
 
@@ -167,6 +168,7 @@ CLI が生成する `steps.config.ts` に関数を書くと、その呼び出し
 ## submitLogin <!-- nextjs:app/_oidc-provider/endpoints/login/pipeline.ts#submitLogin -->
 
 ステップの後にも利用者の関数を差し込めるように、最後のステップの結果を変数で受けてから返し、失敗を数えるステップの後に空行を入れた。
+ログインに失敗してフォームを出し直すところにも `describe-login-screen` の印を付け、この位置の関数が、最初の表示と同じように動くようにした。
 
 テストを変えない理由: 処理の順序も結果も変えていない。既存のテストが同じ期待で通る。
 
@@ -336,9 +338,13 @@ URL はリクエストではなく設定の `issuer` から作る（RFC 9700 §2
 入力フォームを直接作っていたのを、ステップ `prepare-user-code-form` の結果を `respond()` で画面にする形にした。
 応答は変わらない。
 
+テストを変えない理由: `GET /device` の応答は変えていない。`page.test.tsx` の、入力フォームに `user_code` が入ることを確かめるテストが、同じ期待で通る。
+
 ## respond <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#respond -->
 
 ステップ `prepare-user-code-form` の結果（`code_entry`）を、ユーザーコードの入力フォームにする。
+
+テストを変えない理由: `GET /device` の応答は変えていない。`page.test.tsx` の、入力フォームに `user_code` が入ることを確かめるテストが、同じ期待で通る。
 
 ## toResponse <!-- hono:oidc-provider/endpoints/handler.ts#toResponse -->
 

@@ -13,7 +13,8 @@ import { run } from '../index.js';
 const matrixRoot = fileURLToPath(new URL('../../.matrix/', import.meta.url));
 const SECRET = 'secret-secret-secret-secret-1234';
 
-const CONFIG = `import { defineSteps } from './step-values.js';
+const CONFIG = `import { raw } from 'hono/html';
+import { defineSteps } from './step-values.js';
 import { denyBlocked, Limit, record, RESPONSES } from './policy.js';
 
 declare module './step-values.js' {
@@ -58,6 +59,7 @@ export default defineSteps({
   },
   routes: [
     { path: '/acme/status', methods: ['GET'], run: ({ method }) => ({ status: 200, body: { method } }) },
+    { path: '/acme/closed', methods: ['GET'], run: () => ({ status: 200, text: raw('<p>Closed</p>'), headers: { 'Content-Type': 'text/html' } }) },
     { path: '/acme/fetched', methods: ['GET'], run: () => RESPONSES.fetchresponse?.() },
   ],
 });
@@ -278,6 +280,14 @@ describe('a generated provider with functions in steps.config.ts', () => {
     const response = await app.request('/acme/status');
 
     expect([await response.json(), (await app.request('/acme/status', { method: 'POST' })).status]).toEqual([{ method: 'GET' }, 405]);
+  });
+
+  // raw() and html`` of Hono make a String object, which the res.end() of Express does not take.
+  it('should send the HTML of Hono as a plain string', async () => {
+    const { checkedResponse } = await import(/* @vite-ignore */ join(dir, 'step-values.ts'));
+    const response = await app.request('/acme/closed');
+
+    expect([response.status, await response.text(), checkedResponse({ status: 200, text: new String('x') })]).toEqual([200, '<p>Closed</p>', { status: 200, text: 'x' }]);
   });
 
   it('should fail when an added route returns a Response of the Fetch API, whose body it cannot send', async () => {

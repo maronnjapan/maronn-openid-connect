@@ -18,4 +18,6 @@
 - **生成コードの変更**：`AuthorizationOutcome`、`LoginOutcome`、`ConsentOutcome`、`GoogleLoginOutcome` に種類 `response` を足し、`prepareLogin()` と `prepareConsent()` もこの種類を返せるようにした。これらの結果を `switch` などで網羅しているコードは、この種類も扱うように直す。
 - **生成コードの変更**：ディスカバリー、認可サーバーのメタデータ、`check_session_iframe` のページの処理を非同期にした。応答は変わらない。
 - **生成コードの変更（Next.js）**：`login/answer/route.ts` と `consent/answer/route.ts` を足した。関数が画面の代わりに返した応答を送るためのルートである。`ProviderPage` の `render` は、画面のほかに、移す先（`PageRedirect`）も返す。`handlePage()` は、そのとき `status` を 307 にし、`screen` の代わりに `redirectTo` を返す。`nextjs.ts` をほかのフレームワークのために書き直しているコードは、307 も扱うように直す。
-- **生成コードの変更**：`toResponse()` は、`headers` の `Set-Cookie` を `cookies` に移す。`GET /device` の処理をステップ `prepare-user-code-form` にした。応答は変わらない。
+- **生成コードの変更**：`toResponse()` は、`headers` の `Set-Cookie` を `cookies` に移す。
+- **生成コードの変更**：`GET /device` の処理をステップ `prepare-user-code-form` にし、`DeviceOutcome` に種類 `code_entry` を足した。応答は変わらない。書き換えた `/device` の画面のファイルは、この種類を受けてユーザーコードの入力フォームを返すように直す。
+- **以前の CLI のフロー文書**：device-authorization-grant を有効にして以前の CLI の `graph --format json` で書いたフロー文書を `--flow` に渡すと、`endpoint "device" has a fixed sequence of steps` のエラーになる。新しい CLI の `graph --format json` で書き出し直すか、`device` の `steps` の先頭に `prepare-user-code-form` を足す。

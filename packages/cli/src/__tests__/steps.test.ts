@@ -431,12 +431,28 @@ describe('generate --update with steps.config.ts', () => {
   ])('should write nothing when a changed file of %s does not send the response of a function (%s)', (framework, path, line) => {
     generate('--force', framework);
     const stepsPath = framework === 'nextjs' ? '_oidc-provider/steps.config.ts' : 'steps.config.ts';
-    writeFileSync(join(dir, path), read(path).replace(line, '// mine'));
+    writeFileSync(join(dir, path), read(path).replace(line, '// mine').replaceAll('redirectTo', 'mine'));
     const untouched = generate('--update', framework);
     writeFileSync(join(dir, stepsPath), read(stepsPath).replace("'load-transaction': []", "'load-transaction': [() => undefined]"));
     const output = generate('--update', framework);
 
     expect([untouched.includes(`${path}: ${line}`), output.includes(`${path}: ${line}`), process.exitCode]).toEqual([false, true, 1]);
+  });
+
+  it.each([
+    ['endpoints/login/pages.tsx, with other quotes', 'endpoints/login/pages.tsx', 'load-transaction', (code: string) => code.replaceAll("=== 'response'", '=== "response"')],
+    ['endpoints/login/pages.tsx, with a switch', 'endpoints/login/pages.tsx', 'load-transaction', (code: string) => code.replaceAll(/if \((\w+)\.kind === 'response'\) (return .*;)/g, "switch ($1.kind) { case 'response': $2 }")],
+    ['nextjs.ts, with another condition', 'nextjs.ts', 'load-transaction', (code: string) => code.replace('if (redirectTo !== undefined) redirect', 'if (status === 307 && redirectTo) redirect')],
+    ['nextjs.ts of before, when no function runs on GET', 'nextjs.ts', 'authenticate-user', (code: string) => code.replace('if (redirectTo !== undefined) redirect(redirectTo);', '').replaceAll('redirectTo', 'mine')],
+  ])('should keep a changed file that sends what it has to (%s)', (_name, path, id, change) => {
+    generate('--force', 'nextjs');
+    const changed = change(read(`_oidc-provider/${path}`));
+    const isChanged = changed !== read(`_oidc-provider/${path}`);
+    writeFileSync(join(dir, `_oidc-provider/${path}`), changed);
+    writeFileSync(join(dir, '_oidc-provider/steps.config.ts'), read('_oidc-provider/steps.config.ts').replace(`'${id}': []`, `'${id}': [() => undefined]`));
+    generate('--update', 'nextjs');
+
+    expect([isChanged, read(`_oidc-provider/${path}`) === changed, read('_oidc-provider/endpoints/login/pipeline.ts').includes(`['${id}']`), process.exitCode]).toEqual([true, true, true, undefined]);
   });
 
   it('should write nothing when a changed features/enabled.ts lacks a route, though it has one whose path goes on', () => {

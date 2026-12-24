@@ -257,21 +257,31 @@ export function callsMissingFrom(text: string, generated: GeneratedFile): string
 /** The code of a file that sends the response of a function: a page that gets it from its pipeline, and what a page of Next.js goes on to. */
 const ANSWERS = /^.*(?:\.kind === 'response'|\bredirectTo !== undefined|\bredirectTo: screen\.redirectTo\b|= routeHandlers\(\w+AnswerRoute\)).*$/gm;
 
+/** What such code names, however it is written: with other quotes, in a switch, with another condition. */
+const ANSWERING = [/(["'])response\1/g, /\bredirectTo\b/g, /\(\w+AnswerRoute\b/g];
+
+/** The function that shows a screen on GET. Only its functions answer on what a page of Next.js goes on to. */
+const SHOWING = /\bfunction prepare(?:Login|Consent)\([\s\S]*?\n\}/g;
+
 /**
  * The lines of a generated file that send the response of a function of a
- * screen and that another text of the file has fewer of. files: every file of
+ * screen, when another text of the file cannot send it. files: every file of
  * the generation, which tell the screens that have functions.
  */
 export function answersMissingFrom(text: string, generated: GeneratedFile, files: readonly GeneratedFile[]): string[] {
-  const answering = files.filter(({ content }) => content.search(CALLS) !== -1).map(({ path }) => posix.dirname(path));
-  const screen = /^(.*\/)?(\w+)\/answer\/route\.ts$/.exec(generated.path)?.[2];
+  const directoriesOf = (codeOf: (content: string) => string) =>
+    files.filter(({ content }) => codeOf(content).search(CALLS) !== -1).map(({ path }) => posix.dirname(path));
+  const isPageOfNextjs = /^_oidc-provider\/(?:nextjs\.ts|pages\/react-page\.tsx)$/.test(generated.path);
+  const screen = /^(?:.*\/)?(\w+)\/answer\/route\.ts$/.exec(generated.path)?.[1];
   const isNeeded =
-    answering.includes(posix.dirname(generated.path)) ||
-    answering.some((dir) => /\/endpoints\/(login|consent)$/.test(dir) && (dir.endsWith(`/${screen}`) || /^_oidc-provider\/(?:nextjs\.ts|pages\/react-page\.tsx)$/.test(generated.path)));
+    directoriesOf((content) => content).includes(posix.dirname(generated.path)) ||
+    directoriesOf((content) => (content.match(SHOWING) ?? []).join('\n')).some((dir) => isPageOfNextjs || dir.endsWith(`/endpoints/${screen}`));
   if (!isNeeded) return [];
-  const linesOf = (content: string) => (content.match(ANSWERS) ?? []).map((line) => line.trim());
-  const [had, needed] = [linesOf(text), linesOf(generated.content)];
-  return had.length < needed.length ? needed.filter((line) => !had.includes(line)) : [];
+  const lines = (generated.content.match(ANSWERS) ?? []).map((line) => line.trim());
+  const times = (code: string, name: RegExp) => code.match(name)?.length ?? 0;
+  if (ANSWERING.every((name) => times(text, name) >= times(lines.join('\n'), name))) return [];
+  const missing = lines.filter((line) => !text.includes(line));
+  return missing.length > 0 ? missing : lines;
 }
 
 /**
@@ -403,11 +413,16 @@ export async function runSteps<Values extends object>(
 /**
  * 関数が返した応答を、送れる形かを確かめて返す。
  *
+ * \`text\` は文字列にそろえる。Hono の \`html\` が返す HTML は、文字列ではなく String オブジェクトである。
+ *
  * @throws \`status\` が 200 から 599 の整数でないとき。\`Response.json()\` などで作った Fetch API の \`Response\` のとき（ヘッダーと本文を読めない）。
  */
 export function checkedResponse(response: EndpointResponse): EndpointResponse {
   const { status, text } = response;
-  if (Number.isInteger(status) && status >= 200 && status <= 599 && (text === undefined || typeof text === 'string')) return response;
+  const isText = typeof text === 'string' || (text as unknown) instanceof String;
+  if (Number.isInteger(status) && status >= 200 && status <= 599 && (text === undefined || isText)) {
+    return isText ? { ...response, text: String(text) } : response;
+  }
   throw new Error('steps.config.ts: a response is { status, headers, body }, with a number from 200 to 599 as its status');
 }
 `;

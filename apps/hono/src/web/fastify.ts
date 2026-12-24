@@ -85,7 +85,7 @@ function toProviderRequest(request: FastifyRequest): ProviderRequest {
  * ヘッダーに使えない値（登録された `redirect_uri` の ASCII でない文字など）を書き込んでから失敗すると、その値が `reply` に残り、アプリの `setErrorHandler()` の応答も送れなくなるからである。
  */
 function sendResponse(reply: FastifyReply, { status, headers, cookies, body }: ProviderResponse): FastifyReply {
-  for (const [name, value] of Object.entries(headers)) validateHeaderValue(name, value);
+  for (const [name, value] of [...Object.entries(headers), ...cookies.map((cookie) => ['Set-Cookie', cookie] as const)]) validateHeaderValue(name, value);
   reply.status(status).headers(headers);
   if (cookies.length > 0) reply.header('Set-Cookie', cookies);
   return reply.send(body ? Buffer.from(body) : undefined);

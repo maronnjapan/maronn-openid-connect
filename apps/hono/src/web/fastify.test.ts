@@ -1,16 +1,23 @@
 import type { OutgoingHttpHeaders } from 'node:http';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cookieHeaderOf } from '../test-support/browser-flows.js';
 import { authorizationParams, authorizePath, registerTestClient } from '../test-support/authorize.js';
 import { registerClient } from '../oidc-provider/db/memory/clients.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../oidc-provider/db/memory/database.js';
 import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
 import { registerUser } from '../oidc-provider/db/memory/users.js';
+import { processAuthorizationRequest } from '../oidc-provider/endpoints/authorize/pipeline.js';
 import type { ProviderRequest } from '../oidc-provider/http.js';
 import { CLIENT_SECRET, confidentialClient, REDIRECT_URI } from '../test-support/token.js';
 import { hiddenValueOf, PROVIDER_PATH_PREFLIGHTS, providerOptions } from '../test-support/web.js';
 import { applyOidc } from './fastify.js';
+
+// The functions of steps.config.ts are wired in by the CLI, so no step of this app answers with headers of the user.
+vi.mock('../oidc-provider/endpoints/authorize/pipeline.js', async (importActual) => {
+  const actual = await importActual<typeof import('../oidc-provider/endpoints/authorize/pipeline.js')>();
+  return { ...actual, processAuthorizationRequest: vi.fn(actual.processAuthorizationRequest) };
+});
 
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 
@@ -247,6 +254,18 @@ describe('applyOidc', () => {
       });
 
       expect([response.statusCode, response.json(), response.headers['x-app']]).toEqual([500, { handled: 'ERR_INVALID_CHAR' }, 'kept']);
+    });
+
+    it('should let the error handler of the app answer when a cookie cannot be written', async () => {
+      vi.mocked(processAuthorizationRequest).mockResolvedValueOnce({ kind: 'response', response: { status: 403, headers: { 'Set-Cookie': 'name=日本; Path=/' } } });
+      const db = createEmptyDatabase();
+      app = Fastify();
+      app.setErrorHandler((error, _request, reply) => reply.code(500).send({ handled: (error as NodeJS.ErrnoException).code }));
+      await applyOidc(app, await providerOptions(db));
+
+      const response = await app.inject({ method: 'GET', url: authorizePath(authorizationParams()) });
+
+      expect([response.statusCode, response.json()]).toEqual([500, { handled: 'ERR_INVALID_CHAR' }]);
     });
   });
 

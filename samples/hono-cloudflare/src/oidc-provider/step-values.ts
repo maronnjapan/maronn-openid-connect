@@ -528,10 +528,15 @@ export async function runSteps<Values extends object>(
 /**
  * 関数が返した応答を、送れる形かを確かめて返す。
  *
+ * `text` は文字列にそろえる。Hono の `html` が返す HTML は、文字列ではなく String オブジェクトである。
+ *
  * @throws `status` が 200 から 599 の整数でないとき。`Response.json()` などで作った Fetch API の `Response` のとき（ヘッダーと本文を読めない）。
  */
 export function checkedResponse(response: EndpointResponse): EndpointResponse {
   const { status, text } = response;
-  if (Number.isInteger(status) && status >= 200 && status <= 599 && (text === undefined || typeof text === 'string')) return response;
+  const isText = typeof text === 'string' || (text as unknown) instanceof String;
+  if (Number.isInteger(status) && status >= 200 && status <= 599 && (text === undefined || isText)) {
+    return isText ? { ...response, text: String(text) } : response;
+  }
   throw new Error('steps.config.ts: a response is { status, headers, body }, with a number from 200 to 599 as its status');
 }

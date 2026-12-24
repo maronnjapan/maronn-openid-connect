@@ -1,9 +1,3 @@
-/**
- * The respond step of the discovery endpoint, run by the authorization server
- * metadata endpoint as well (pipeline.ts), so both documents are cached the
- * same way. The function is the discovery endpoint's own; this file describes
- * it as a box of the authorization-server-metadata endpoint.
- */
 import { step } from '../../../../../endpoints/step';
 
 export { respondDiscovery } from '../../../../../endpoints/discovery/steps/respond';

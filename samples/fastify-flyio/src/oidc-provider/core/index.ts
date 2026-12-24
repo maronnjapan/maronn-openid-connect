@@ -1,12 +1,6 @@
-/**
- * OpenID Connect Provider Core
- */
-
 export const version = '0.0.1';
 
 export {
-  // 機能単位のステップ関数。CLI 生成コードはステップ単位で呼び出し、
-  // 利用者が消したり足したりできるようにする。
   appendAuthorizationResponse,
   resolveClientForAuthorization,
   validateRegisteredRedirectUris,
@@ -16,7 +10,6 @@ export {
   validateRequestObjectConsistency,
   validateResponseType,
   validateAuthorizationScope,
-  // OIDC Core 1.0 §3.2.2.1 / §3.3.2.1: code 以外の response_type は openid を必須にする
   validateOpenIdScopeForResponseType,
   validateAuthorizationCodePkce,
   validatePromptParameter,
@@ -25,21 +18,17 @@ export {
   resolveMaxAge,
   parseAudienceParameter,
   parseClaimsRequestParameter,
-  // OIDC Core 1.0 §3.1.2.1: acr_values の構文検証
   validateAcrValuesParameter,
   validateAcrValues,
   defaultIsOfflineAccessGranted,
   AuthorizationError,
   AuthorizationErrorCode,
   DEFAULT_MAX_CLAIMS_PARAMETER_LENGTH,
-  // core が Request Object の署名検証に使える alg（RFC 7518 §3.3 / §3.4）。resolveRequestObjectParams の既定
   SUPPORTED_REQUEST_OBJECT_SIGNING_ALGS,
   validateSupportedResponseType,
   validateClientResponseType,
-  // RFC 7591 §2: クライアントに登録された scope の照合
   validateClientScope,
   requireAuthorizationScope,
-  // RFC 6749 §3.3: openid のないリクエストも受け付けるときの scope の検証
   requireExplicitAuthorizationScope,
   validateAuthorizationScopeNotEmpty,
   validateOpenIdScope,
@@ -60,7 +49,6 @@ export {
 } from './authorization-request.js';
 
 export {
-  // response_type の比較と分類（OAuth 2.0 Multiple Response Type Encoding Practices §1.2 / §2.1）
   normalizeResponseType,
   responseTypeIncludes,
   isImplicitResponseType,
@@ -73,7 +61,6 @@ export {
 export type { AuthorizationResponseType, ResponseTypeValue } from './response-type.js';
 
 export {
-  // Implicit Flow（OIDC Core 1.0 §3.2）: 認可リクエストの検証と認可レスポンスの組み立て
   requireNonce,
   validateImplicitRedirectUri,
   validateImplicitResponseMode,
@@ -85,7 +72,6 @@ export {
 export type { ImplicitResponseParametersInput } from './implicit-flow.js';
 
 export {
-  // Hybrid Flow（OIDC Core 1.0 §3.3）: 認可リクエストの検証と認可レスポンスの組み立て
   requireHybridNonce,
   validateHybridResponseMode,
   buildHybridResponseParameters,
@@ -133,14 +119,12 @@ export {
 } from './token-error.js';
 
 export {
-  // トークンリクエスト検証のステップ関数（grant_type 共通）
   validateGrantTypeSupported,
   resolveAuthenticatedTokenClient,
   validateClientGrantType,
 } from './token-request.js';
 
 export {
-  // authorization_code グラントのステップ関数
   resolveAuthorizationCode,
   validateAuthorizationCodeUnused,
   validateAuthorizationCodeClient,
@@ -163,7 +147,6 @@ export {
 } from './authorization-code-grant.js';
 
 export {
-  // refresh_token グラントのステップ関数
   resolveRefreshToken,
   validateRefreshTokenUnused,
   validateRefreshTokenClient,
@@ -182,7 +165,6 @@ export {
 } from './refresh-token-grant.js';
 
 export {
-  // client_credentials グラントのステップ関数（RFC 6749 §4.4 / OAuth 2.1 §4.2）
   CLIENT_CREDENTIALS_GRANT_TYPE,
   CLIENT_CREDENTIALS_FORBIDDEN_SCOPES,
   validateClientCredentialsGrantAllowed,
@@ -231,10 +213,8 @@ export type {
 export {
   buildAccessTokenAudience,
   buildIdTokenAudience,
-  // トークンレスポンス生成のステップ関数
   buildAccessTokenPayload,
   computeAtHash,
-  // OIDC Core 1.0 §3.3.2.11: Hybrid Flow で認可コードと一緒に返す ID Token の c_hash
   computeCHash,
   resolveAcrAmr,
   selectRequestedAcrValues,
@@ -294,7 +274,6 @@ export {
   generateRandomString,
   extractAlgorithmParamsFromJwk,
   getJwaAlgorithm,
-  // RFC 8725 §3.1: 鍵ごとに使える alg を 1 つに決め、その alg のとおりに import する
   resolveJwkSigningAlg,
   importJwkForJwsVerification,
 } from './crypto-utils.js';
@@ -310,7 +289,6 @@ export {
   validateTransactionId,
   getTransactionIdFromUrl,
   buildTransactionPath,
-  // OIDC Core 1.0 §3.1.2.3 / §3.1.2.4: トランザクションを開始した User-Agent への束縛
   computeTransactionBindingHash,
   validateTransactionBinding,
   handleLoginFailure,
@@ -318,7 +296,6 @@ export {
   requiresReauthentication,
   AuthTransactionError,
   AuthTransactionErrorCode,
-  // prompt=none のステップ関数
   resolvePromptNoneSession,
   validatePromptNoneIdTokenHint,
   validatePromptNoneConsent,
@@ -357,7 +334,6 @@ export {
   UserInfoError,
   UserInfoErrorCode,
   SCOPE_CLAIMS_MAP,
-  // UserInfo リクエスト処理のステップ関数
   resolveUserInfoAccessToken,
   validateUserInfoTokenExpiration,
   validateUserInfoScope,
@@ -397,7 +373,6 @@ export type {
 } from './signing-key.js';
 
 export {
-  // クライアント認証のステップ関数
   extractClientCredentials,
   validateClientAuthMethod,
   verifyClientSecret,
@@ -408,24 +383,19 @@ export {
   selectPresentedClientAuthMethod,
   requireClientSecret,
   verifyClientSecretValue,
-  // client_secret をハッシュで登録するクライアント（TokenClientInfo.clientSecretHash）
   hashClientSecret,
   verifyClientSecretHash,
-  // クライアントが登録した認証方式（TokenClientInfo.tokenEndpointAuthMethods）
   selectRegisteredClientAuthMethods,
   isPublicTokenClient,
   validateClientAuthMethodAllowed,
-  // private_key_jwt（OIDC Core 1.0 §9）のクライアントアサーションの取り出し
   extractClientAssertion,
   validateClientAssertionNotCombined,
   resolveClientAssertionClientId,
-  // TLS のクライアント証明書で認証する方式（RFC 8705 §2）。証明書の照合は呼び出し側が行い、その結果を受け取る
   isMutualTlsClientAuthMethod,
   selectMutualTlsClientAuthMethod,
 } from './client-auth.js';
 
 export {
-  // private_key_jwt（OIDC Core 1.0 §9 / RFC 7523 §3）のクライアントアサーションの検証
   CLIENT_ASSERTION_TYPE_JWT_BEARER,
   SUPPORTED_CLIENT_ASSERTION_SIGNING_ALGS,
   DEFAULT_CLIENT_ASSERTION_LEEWAY_SECONDS,
@@ -455,8 +425,6 @@ export type {
 } from './client-auth.js';
 
 export {
-  // Request Object の参照渡し（request_uri。OIDC Core 1.0 §6.2）: 宛先の検査、1 回の取得、
-  // 登録した request_uris との照合、request への置き換え
   RequestUriError,
   isRequestUriError,
   DEFAULT_REQUEST_URI_OPTIONS,
@@ -474,7 +442,6 @@ export type {
 } from './request-uri.js';
 
 export {
-  // クライアントが用途ごとに登録した公開鍵の取得（private_key_jwt / Request Object / DPoP など）
   createClientKeyResolver,
 } from './client-keys.js';
 
@@ -486,8 +453,6 @@ export type {
 } from './client-keys.js';
 
 export {
-  // クライアントの jwks_uri（RFC 7591 §2）: 宛先の検査、取得、Cache-Control を反映するキャッシュ、
-  // 未知の kid での取り直し（OIDC Core 1.0 §10.1.1）、ClientKeyResolver への合成
   ClientJwksUriError,
   isClientJwksUriError,
   DEFAULT_CLIENT_JWKS_URI_OPTIONS,
@@ -534,7 +499,6 @@ export type {
 export {
   IntrospectionError,
   IntrospectionErrorCode,
-  // Introspection のステップ関数
   requireIntrospectionToken,
   requireIntrospectionClient,
   requireConfidentialIntrospectionCaller,
@@ -557,7 +521,6 @@ export type {
 export {
   RevocationError,
   RevocationErrorCode,
-  // Revocation のステップ関数
   requireRevocationToken,
   requireRevocationClient,
   resolveRevocationTarget,

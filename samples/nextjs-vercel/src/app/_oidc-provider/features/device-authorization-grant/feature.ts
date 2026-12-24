@@ -3,19 +3,8 @@ import { defineFeature } from '../feature';
 import './dependencies';
 import { deviceAuthorizationStore } from './store';
 
-/**
- * EXPERIMENTAL — OAuth 2.0 Device Authorization Grant (RFC 8628): POST
- * /device_authorization, the verification screens under /device, and the
- * dispatch-device-code block of endpoints/token/pipeline.ts, which answers the
- * urn:ietf:params:oauth:grant-type:device_code grant. Settings are in
- * config.ts.
- *
- * Backed by @maronn-openid-connect/experimental, whose API is NOT stable: it
- * may change in a breaking way between releases.
- */
 export const deviceAuthorizationGrant = defineFeature({
   id: 'device-authorization-grant',
-  // RFC 8628 §4 metadata.
   discovery: (issuer) => ({
     device_authorization_endpoint: `${issuer}/device_authorization`,
   }),

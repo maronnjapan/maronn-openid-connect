@@ -4,11 +4,6 @@ import type { TransactionStorage } from '../../store';
 
 type PendingTransaction = AuthTransaction & { pushedRequestUri?: string };
 
-/**
- * 認可を完了するトランザクションが一つだけになるように、PAR の参照を保存する。
- * リクエストごとに呼ばれる。画面を開くたびに CSRF トークンとトランザクションは別々に作る。
- * ログインと同意は別のリクエストなので、両者の間で参照を受け渡すのはストアだけである。
- */
 export function pendingRequestContext(store: PushedAuthorizationRequestStore, transactions: TransactionStorage) {
   let reference: string | undefined;
   const parStore: PushedAuthorizationRequestStore = {
@@ -32,7 +27,6 @@ export function pendingRequestContext(store: PushedAuthorizationRequestStore, tr
       if (!transaction) throw new Error('The authorization transaction has ended');
       const uri = transaction.pushedRequestUri;
       if (uri) {
-        // 先に消費できた処理だけが認可コードを発行できる。並行した完了や別画面からの再利用は拒否する。
         const record = await store.consume(uri);
         if (!record || record.clientId !== transaction.clientId) throw new Error('The pushed request has ended');
       }

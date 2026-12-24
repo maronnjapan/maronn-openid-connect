@@ -8,6 +8,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Comments } from './comments.js';
 import type { FlowEndpoint, MemberDoc, StepMark, TreeNode, WiringEntry } from './model.js';
 import { moduleOf, overlayConfigs, overlayOf, pathOf, type AnalysisRoot } from './roots.js';
 import { Compiler, SyntaxKind, type Node, type Overlay, type SourceFile } from './ts.js';
@@ -47,8 +48,10 @@ export interface RevisionInput {
   stepOf(id: string): StepMark | undefined;
   joinLines(lines: readonly string[]): string;
   joinLinesFlat(lines: readonly string[]): string;
-  /** The files that differ from the working tree (a base revision). */
+  /** The files the compiler reads instead of those on disk: the files of a base revision, and the files whose note markers carry their words (comments.ts). */
   overlay?: Overlay;
+  /** The comments file of the revision: the words of the members of the interfaces are read from it. */
+  comments?: Comments;
   /** Read the links of every file too (symbols.ts), telling the functions of the catalog by id; the code view of the working tree needs them, a base revision does not. */
   links?: { isFunction(id: string): boolean };
 }
@@ -298,7 +301,7 @@ export function readRevision(input: RevisionInput): Revision {
       const known = resolvers.get(root.project);
       if (known !== undefined) return known;
       const project = compiler.project(overlayOf(repository, root));
-      const resolver = new Resolver(project, { repository, roots, isFunction: () => true, paragraph });
+      const resolver = new Resolver(project, { repository, roots, isFunction: () => true, paragraph, ...(input.comments === undefined ? {} : { docOf: (root, module, name) => input.comments?.docOf(root, module, name) }) });
       resolvers.set(root.project, resolver);
       return resolver;
     };

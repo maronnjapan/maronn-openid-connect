@@ -1,9 +1,3 @@
-/**
- * The resolvers core takes, on one set of ProviderStores (store.ts).
- *
- * Build them over one coherent store set: a request must never mix resolvers
- * of one backend with stores of another.
- */
 import type {
   AccessTokenInfo,
   AccessTokenResolver,
@@ -22,29 +16,12 @@ import { parseSessionId } from './cookies.js';
 import type { ProviderSessionResolver, SessionRequestInput } from './session.js';
 import type { ProviderStores } from './store.js';
 
-/** A ConsentResolver that also records the grants issued under a consent. */
 export type GrantAwareConsentResolver = ConsentResolver & {
-  /**
-   * クライアントへの同意にグラント ID を記録する。
-   *
-   * 同意を取り消すと、記録したグラントのトークンもまとめて失効する。
-   */
   recordGrant(subject: string, clientId: string, grantId: string): Promise<void>;
 };
 
 export type StoreResolvers = ReturnType<typeof createStoreResolvers>;
 
-/**
- * ストアの上に core のリゾルバを作って返す。
- *
- * 返すのは、認可コード、アクセストークン、リフレッシュトークン、ユーザーのクレーム、セッション、同意の各リゾルバと、`revokeConsentAndTokens()` である。
- * どのエンドポイントも、core が定めた同じインターフェースを通してストアを読み書きする。
- *
- * - 認可コードとリフレッシュトークンを失効させるとき（`revokeAuthorizationCode`、`revokeRefreshToken`）は、レコードを消さずに使用済みにする（`consume()`）。
- * - `revokeTokensByGrantId` は、そのグラントのアクセストークンとリフレッシュトークンをすべて失効させる。
- * - ブラウザのセッションは、`sessionResolver` がリクエストから取り出した `Cookie` ヘッダーの値（`SessionRequestInput.cookie`、session.ts）の `session_id` から読み、`authenticationSessionResolver` が保存したセッション ID から読む。
- * - 同意を取り消すとき（`revokeConsent` と `revokeConsentAndTokens()`）は、同意を消し、その同意に記録したグラントのトークンも失効させる。
- */
 export function createStoreResolvers(stores: ProviderStores) {
   const {
     authCodeStore,
@@ -99,16 +76,11 @@ export function createStoreResolvers(stores: ProviderStores) {
       if (!sessionId) return null;
       const session = await browserSessionStore.get(sessionId);
       if (!session) return null;
-      // サブジェクトとログインした時刻に加えて、セッション ID も返す。
-      // セッション ID は認可コードへ引き継がれ、トークンエンドポイントでオンラインのリフレッシュトークンをこのセッションに結び付けるのに使う。
       return { subject: session.subject, authTime: session.authTime, sessionId };
     },
   };
 
-  // オンラインのリフレッシュトークンを結び付けたセッションを、セッション ID から読むリゾルバを作る。
-  // `sessionResolver` はブラウザのリクエストの Cookie からセッションを読むが、トークンエンドポイントへのリクエストにはエンドユーザーの Cookie が付かないので、保存したセッション ID から直接読むこのリゾルバが要る。
-  // 終了したセッションには、必ず `null` を返すようにする。
-  // 返し続けると、ログアウトしたあともオンラインのリフレッシュトークンが使えてしまう。
+  // [^resolvers.1]
   const authenticationSessionResolver: AuthenticationSessionResolver = {
     async findSession(sessionId: string): Promise<AuthenticationSessionInfo | null> {
       const session = await browserSessionStore.get(sessionId);
@@ -144,7 +116,6 @@ export function createStoreResolvers(stores: ProviderStores) {
   };
 }
 
-/** 同意を取り消し、その同意に記録したグラントのアクセストークンとリフレッシュトークンを失効させる。 */
 export async function revokeConsentAndTokens(stores: ProviderStores, subject: string, clientId: string): Promise<void> {
   const grantIds = await stores.consentStore.revoke(subject, clientId);
   for (const grantId of grantIds) {

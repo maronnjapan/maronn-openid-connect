@@ -39,6 +39,8 @@ export interface ResolverOptions {
   isFunction(id: string): boolean;
   /** The first paragraph of a JSDoc text, on one line. */
   paragraph(text: string): string;
+  /** The text the comments file holds for a member of a module (`Type.member`), which replaces its JSDoc; undefined without one. */
+  docOf?(root: string, module: string, name: string): string | undefined;
 }
 
 /** The kinds of a declaration that is a member of an interface, a type literal or a class. */
@@ -123,7 +125,7 @@ export class Resolver {
           id,
           type: owner,
           member: symbol.name,
-          summary: this.options.paragraph(symbol.getDocumentationComment(this.checker)),
+          summary: this.options.paragraph(this.options.docOf?.(place.root, place.module, `${owner}.${symbol.name}`) ?? symbol.getDocumentationComment(this.checker)),
           package: place.root,
           module: place.module,
           line: file === undefined || node === undefined ? 1 : lineAt(file, node.getStart(file)),

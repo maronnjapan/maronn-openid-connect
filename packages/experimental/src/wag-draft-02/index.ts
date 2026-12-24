@@ -1,27 +1,3 @@
-/**
- * Workload Authorization Grant (WAG) — 認可サーバーの役割
- * draft-carleton-workload-authz-grant-02
- *
- * **Experimental**: この機能の API は安定していない。マイナーリリースでも
- * 破壊的に変更されることがある。従っているのは IETF の個人ドラフトの第 2 版で、
- * 版が変われば、クレーム、必須性、識別子が変わり得る。どの版に従っているかが
- * 名前から分かるように、機能の名前（`wag-draft-02`）、この入口
- * （`@maronn-openid-connect/experimental/wag-draft-02`）、公開する関数・型・定数の
- * すべてに `wag-draft-02`（`WagDraft02` / `WAG_DRAFT_02`）を入れている。
- * 後の版に従う実装は、別の名前で足す。
- *
- * 生成コードの core とは別の package であり、CLI で `--enable wag-draft-02` を
- * 明示したときのみ生成コードから利用される。
- *
- * プラットフォームの Workload Identity Provider が署名し、Agent を一つ名指しした JWT
- * （`typ: oauth-wag+jwt`）を、`urn:ietf:params:oauth:grant-type:jwt-bearer` グラント
- * （RFC 7523）で受け付ける。認可サーバーは Workload Identity Provider を一度登録する
- * だけで、Agent ごとのクライアントの登録は要らない。
- *
- * この入口が持つのは認可サーバーの役割だけである。Workload Authorization Grant の
- * 発行（Workload Identity Provider の役割）と、リソースサーバーの役割は持たない。
- * ID-JAG のモジュール（`./id-jag`）とは、同じグラントタイプを使うがコードは共有しない。
- */
 export {
   WagDraft02Error,
   type WagDraft02ErrorActor,

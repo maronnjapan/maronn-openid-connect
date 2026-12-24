@@ -46,7 +46,6 @@ export const meta = step({
   before: ['validate-grant-type'],
 });
 
-/** {@link redeemCibaRequest} が読む依存。 */
 export type RedeemCibaRequestDependencies = Pick<
   ProviderDependencies,
   | 'tokenClientResolver'
@@ -59,28 +58,6 @@ export type RedeemCibaRequestDependencies = Pick<
   | 'refreshTokenStore'
 >;
 
-/**
- * グラントタイプが CIBA ならトークンで応答する。
- *
- * `grant_type` が CIBA の URN でなければ、何もせず `undefined` を返す。
- * トークンエンドポイントのパイプラインは、このステップをクライアント認証の直後、`grant_type` の検証より前に実行する。
- * `grant_type` の検証（core の `validateGrantTypeSupported()`）は `authorization_code` と `refresh_token` しか受け付けず、この URN を `unsupported_grant_type` で拒否するためである。
- * CIBA のグラントなら、このステップが応答まで行い、標準のグラントの処理には進まない。
- *
- * `auth_req_id` のリクエストが承認済みなら、アクセストークンと ID トークン（`scope` に `offline_access` があればリフレッシュトークンも）を発行してストアに保存し、200 のトークンレスポンスで応答する。
- * 承認済みでなければ、`processCibaGrant()` が投げる `CibaGrantError` を、同じコードとステータス（400）の `TokenEndpointError` にして投げる。
- * クライアントの `id_token_signed_response_alg` に合う ID トークンの署名鍵がなければ、500 の `server_error` を表す `TokenEndpointError` を投げる。
- * 投げた `TokenEndpointError` は、トークンエンドポイントのエラー応答のステップがそのまま返す。
- * 機能（dpop）がトークンを鍵に束縛するとき（`binding`）は、アクセストークンをその鍵に束縛し、束縛が `refreshTokenCnf` を持つとき（パブリッククライアントのとき）はリフレッシュトークンも束縛する（RFC 9449 §5）。
- *
- * 本番のコードで使うときは、バージョンを固定する。
- *
- * @spec CIBA Core 1.0 §10.1
- * @spec CIBA Core 1.0 §11
- * @spec RFC 9449 §5
- * @throws {TokenEndpointError} `authorization_pending`、`slow_down`、`access_denied`、`expired_token`、`invalid_request`、`invalid_grant`、`unauthorized_client`: `auth_req_id` のリクエストが承認済みでないか、使えないとき（ステータスは 400）。
- * @throws {TokenEndpointError} `server_error`: クライアントの `alg` に合う ID トークンの署名鍵がないとき（ステータスは 500）。
- */
 export async function redeemCibaRequest(
   deps: RedeemCibaRequestDependencies,
   params: TokenRequestBody,
@@ -95,8 +72,7 @@ export async function redeemCibaRequest(
     const accessTokenStore = deps.accessTokenStore;
     const cibaStore = deps.cibaAuthenticationRequestStore;
 
-    // `auth_req_id` のリクエストの状態を判定し、承認済みならトークンの発行に必要な値を受け取る（CIBA §11 の状態機械）。
-    // 承認済み以外では `CibaGrantError`（`authorization_pending`、`slow_down`、`access_denied`、`expired_token`、`invalid_request`、`invalid_grant`、`unauthorized_client`）が投げられる。
+    // [^ciba.dispatch-ciba.1]
     const cibaGrant = await processCibaGrant({
       params,
       client: tokenClient,
@@ -104,14 +80,11 @@ export async function redeemCibaRequest(
     });
 
     const cibaConfig = deps.config;
-    // 新しいトークンには、登録された最初の鍵で署名する（`SigningKeyProvider` の契約）。
+    // [^ciba.dispatch-ciba.2]
     const cibaSigningKey: SigningKey = deps.signingKeys[0];
     const cibaPrivateKey = cibaSigningKey.privateKey;
     const cibaKeyId = cibaSigningKey.keyId;
-    // ID トークンの署名鍵は、標準のグラントと同じ規則で選ぶ。
-    // 登録された ID トークン用の鍵のうち、`alg` がクライアントの `id_token_signed_response_alg` と一致するものを使う（OIDC Dynamic Client Registration 1.0 §2）。
-    // 鍵の集合の最初の鍵を使うと、ES256 で登録したクライアントに RS256 の ID トークンを渡すことになり、クライアントはそれを拒否する。
-    // `at_hash` も誤ったアルゴリズムで計算してしまう。
+    // [^ciba.dispatch-ciba.3]
     const cibaIdTokenSigningKeys = (deps.idTokenSigningKeys as SigningKey[] | undefined) ?? [];
     const cibaRegisteredClient = (await tokenClientResolver.findClient(
       authenticatedClientId,
@@ -136,9 +109,7 @@ export async function redeemCibaRequest(
         ? createOpaqueAccessTokenIssuer()
         : createJwtAccessTokenIssuer();
 
-    // アクセストークンの `aud` を、標準のグラントと同じ方針で組み立てる。
-    // UserInfo エンドポイントを常に含める（RFC 9068 §3）。
-    // CIBA §7.1 には `resource` パラメータがないので、ほかのオーディエンスは要求されない。
+    // [^ciba.dispatch-ciba.4]
     const cibaAudience = buildAccessTokenAudience({
       userInfoEndpoint: `${cibaConfig.issuer}/userinfo`,
       issuer: cibaConfig.issuer,
@@ -155,17 +126,12 @@ export async function redeemCibaRequest(
       issuedAt: cibaIssuedAt,
     });
     const cibaAccessToken = await cibaIssuer.issue({
-      // 鍵に束縛したトークンには、その鍵の確認のクレーム `cnf` を加える（RFC 9449 §6.1）。
       payload: { ...cibaAccessTokenPayload, ...accessTokenClaimsOf(binding) },
       privateKey: cibaPrivateKey,
       keyId: cibaKeyId,
     });
 
-    // ID トークンは必ず発行する。
-    // バックチャネル認証エンドポイントが `openid` スコープを必須にしているためである。
-    // CIBA §7.1 には `nonce` パラメータがなく、OIDC Core 1.0 §2 が `nonce` を求めるのは認証リクエストに `nonce` があったときだけなので、`nonce` は含めない。
-    // 認可コードがないので、`c_hash` も含めない。
-    // ポーリングモードでは CIBA 固有のクレームも加えない（§10.3.1 の `auth_req_id` クレームは、プッシュモードでトークンを配信するメッセージのものである）。
+    // [^ciba.dispatch-ciba.5]
     const cibaAtHash = await computeAtHash(cibaAccessToken, cibaIdTokenPrivateKey);
     const cibaAcrResolver = deps.acrResolver as AcrResolver | undefined;
     const { acr: cibaAcr, amr: cibaAmr } = await resolveAcrAmr({
@@ -196,20 +162,16 @@ export async function redeemCibaRequest(
       clientId: cibaGrant.clientId,
       scope: cibaGrant.scope,
       expiresAt: cibaIssuedAt + cibaConfig.accessTokenExpiresIn,
-      // 承認のときに作ったグラント ID を引き継ぎ、そのグラントを失効させれば、このバックチャネル認証から発行したトークンがすべて失効するようにする。
       grantId: cibaGrant.grantId,
       iat: cibaIssuedAt,
       nbf: cibaIssuedAt,
       audience: cibaAudience,
       issuer: cibaConfig.issuer,
       jti: cibaAccessTokenPayload.jti,
-      // 鍵に束縛したトークンは、確認の `cnf` と `token_type` も保存する（RFC 9449 §6.2）。
       ...accessTokenRecordOf(binding),
     });
 
-    // `scope` に `offline_access` があれば、リフレッシュトークンを発行する（OIDC Core 1.0 §11）。
-    // `offline_access` がここまで残るのは、バックチャネル認証エンドポイントの方針の確認で、このクライアントがリフレッシュトークンを持てると判定されたときだけである。
-    // エンドユーザーが通った承認画面が §11 の求める明示的な同意にあたるので、ここで確かめることはほかにない。
+    // [^ciba.dispatch-ciba.6]
     const cibaRefreshToken = cibaGrant.scope.includes('offline_access')
       ? generateRandomString(32)
       : undefined;
@@ -219,8 +181,6 @@ export async function redeemCibaRequest(
         subject: cibaGrant.subject,
         clientId: cibaGrant.clientId,
         scope: cibaGrant.scope,
-        // 有効期限は、最初の発行から数えた絶対的な期間で決める（OAuth 2.1 §6.1）。
-        // ローテーションでは `originalIssuedAt` を引き継ぐので、期限が後ろにずれることはない。
         expiresAt: cibaIssuedAt + cibaConfig.refreshTokenAbsoluteLifetime,
         originalIssuedAt: cibaIssuedAt,
         used: false,
@@ -229,12 +189,10 @@ export async function redeemCibaRequest(
         issuer: cibaConfig.issuer,
         audience: cibaAudience,
         authTime: cibaGrant.authTime,
-        // CIBA §7.1 には `nonce` パラメータがないので、再発行する ID トークンにも引き継ぐ `nonce` はない。
         nonce: undefined,
         acr: cibaAcr,
         amr: cibaAmr,
         azp: undefined,
-        // 束縛が `refreshTokenCnf` を持つとき（DPoP proof を送ったパブリッククライアントのトークン。RFC 9449 §5）は、リフレッシュトークンもその鍵に束縛する。
         ...refreshTokenRecordOf(binding),
       });
     }
@@ -251,9 +209,7 @@ export async function redeemCibaRequest(
       },
     });
   } catch (error) {
-    // `CibaGrantError` を、同じコードとステータスの `TokenEndpointError` にして投げ直す。
-    // `authorization_pending`、`slow_down`、`access_denied`、`expired_token` は RFC 6749 §5.2 の形のエラーで、ステータスは常に 400 である（CIBA §11）。
-    // 401 になるのはクライアント認証の失敗だけで、それはこの分岐より前に core の `TokenError` として投げられる。
+    // [^ciba.dispatch-ciba.7]
     if (error instanceof CibaGrantError) {
       throw new TokenEndpointError({
         status: error.statusCode,

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { run } from '../index.js';
+import { withoutNoteMarkers } from '../extract/comments.js';
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync, rmSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -88,11 +89,11 @@ describe('run', () => {
       expect([hono.includes("from './core/index.js';"), nextjs.includes("from './core';")]).toEqual([true, true]);
     });
 
-    it('should keep the code of core as apps/hono has it, and only give its imports the .js extension outside Next.js', () => {
+    it('should keep the code of core as apps/hono has it without its note markers, and only give its imports the .js extension outside Next.js', () => {
       const hono = coreOf(generatedInto('hono'), 'hono');
       const nextjs = coreOf(generatedInto('nextjs'), 'nextjs');
       const differing = coreFiles.filter((name) => {
-        const source = readFileSync(join(coreSource, name), 'utf8');
+        const source = withoutNoteMarkers(readFileSync(join(coreSource, name), 'utf8'));
         return (
           readFileSync(join(hono, name), 'utf8') !== source.replace(/from '(\.[^']*)'/g, "from '$1.js'") ||
           readFileSync(join(nextjs, name), 'utf8') !== source

@@ -1,13 +1,3 @@
-/**
- * EXPERIMENTAL — OAuth 2.0 Device Authorization Grant (RFC 8628).
- *
- * ブラウザを持たない・文字入力が困難なデバイス（スマート TV / CLI ツール / IoT 機器）
- * が、別デバイスのブラウザでユーザーに認可してもらい、自分はトークンエンドポイントを
- * ポーリングしてトークンを受け取るためのグラント。
- *
- * この package の API は安定していない。破壊的変更があり得るため、production で
- * 使う場合はバージョンを固定すること。
- */
 export {
   DEVICE_CODE_GRANT_TYPE,
   USER_CODE_CHARSET,

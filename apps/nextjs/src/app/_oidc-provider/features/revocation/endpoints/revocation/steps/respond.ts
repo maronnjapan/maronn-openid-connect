@@ -15,15 +15,6 @@ export const meta = step({
   removable: false,
 });
 
-/**
- * ボディが空の 200 で応答する。
- *
- * トークンを失効させたときも、トークンが見つからなかったときも、同じレスポンスを返す（RFC 7009 §2.2）。
- * 同じにするので、クライアントはレスポンスの違いから、どのトークンの値が存在するかを探れない。
- * `Cache-Control: no-store` と `Pragma: no-cache` を付ける。
- *
- * @spec RFC 7009 §2.2
- */
 export function respondRevocation(): EndpointResponse {
   return noStore({ status: 200 });
 }

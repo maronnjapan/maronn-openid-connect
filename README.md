@@ -146,7 +146,6 @@ pnpm run lint
 - リリースの手順：[RELEASE.md](RELEASE.md)
 - FAPI 2.0 の設定と機能の一覧：[docs/fapi2-ledger.md](docs/fapi2-ledger.md)
 - Conformance Suite の実行：[tests/conformance/README.md](tests/conformance/README.md)
-- PR の内容から理解度を確かめる問題を作る手順：[docs/pr-quizzes.md](docs/pr-quizzes.md)
 
 ## ライセンス
 

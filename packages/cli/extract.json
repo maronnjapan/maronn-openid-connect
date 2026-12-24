@@ -1,5 +1,6 @@
 {
-  "$comment": "Where `maronn-oidc generate` takes the generated code from. `pnpm run build` copies every source of `sources` into templates/<name>/ (tests excluded) and bakes the meta of the steps and endpoints of every root into templates/<name>/<root>.catalog.json. A framework names its source, the root under it that becomes the output directory, its layout (hono: features/<id>/ and db/<kind>/; nextjs: the route groups (<id>)/, _oidc-provider/features/<id>/ and _oidc-provider/db/<kind>/), the files of that root its output leaves out (omit: the file of another framework, hono.ts), the files placed over that root (output path: source path under the source: the file of the framework, express.ts or fastify.ts, and what it needs), and the libraries of another source its output holds (library: directory under the root, in place of the files its source has there). `libraries` names the code whose functions the function catalog reads (functions.catalog.json) under a name of its own: its source directory, and the specifier the apps import it by. experimental and google-login are packages the generated code installs from npm, and are not copied into templates/. core has no package: it sits in the source hono (apps/hono/src/oidc-provider/core/), so the frameworks of that source generate it with the rest of their root (core/), and the Next.js output holds its files in _oidc-provider/core/, where apps/nextjs re-exports it from app/_oidc-provider/core/index.ts.",
+  "$comment": "Where `maronn-oidc generate` takes the generated code from. `pnpm run build` copies every source of `sources` into templates/<name>/ (tests excluded) and bakes the meta of the steps and endpoints of every root into templates/<name>/<root>.catalog.json. A framework names its source, the root under it that becomes the output directory, its layout (hono: features/<id>/ and db/<kind>/; nextjs: the route groups (<id>)/, _oidc-provider/features/<id>/ and _oidc-provider/db/<kind>/), the files of that root its output leaves out (omit: the file of another framework, hono.ts), the files placed over that root (output path: source path under the source: the file of the framework, express.ts or fastify.ts, and what it needs), and the libraries of another source its output holds (library: directory under the root, in place of the files its source has there). `libraries` names the code whose functions the function catalog reads (functions.catalog.json) under a name of its own: its source directory, and the specifier the apps import it by. experimental and google-login are packages the generated code installs from npm, and are not copied into templates/. `comments` names the comments file of the repository (src/extract/comments.ts): the code holds no prose, and the words of a function, of a member of an interface and of a statement are the entries of that one file, each with an id and its words in each language (ja, en). A declaration is named by where it is (core:access-token.ts#generateAccessToken), a statement by the note marker above it (// [^id]). `twins` of a source names the directories whose files another source holds too: a declaration of a file there without an entry of its own takes the entry of the same declaration of its twin (app/_oidc-provider of nextjs is oidc-provider of hono). The comments file is not copied into templates/: the baked catalogs carry what it says, in the language of the build (COMMENTS_LANG; Japanese without it). core has no package: it sits in the source hono (apps/hono/src/oidc-provider/core/), so the frameworks of that source generate it with the rest of their root (core/), and the Next.js output holds its files in _oidc-provider/core/, where apps/nextjs re-exports it from app/_oidc-provider/core/index.ts.",
+  "comments": "../../comments.json",
   "sources": {
     "hono": {
       "directory": "../../apps/hono/src",
@@ -13,6 +14,12 @@
     },
     "nextjs": {
       "directory": "../../apps/nextjs/src",
+      "twins": {
+        "app/_oidc-provider": {
+          "source": "hono",
+          "path": "oidc-provider"
+        }
+      },
       "include": [
         "app"
       ],

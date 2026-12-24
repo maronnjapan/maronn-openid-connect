@@ -1,8 +1,3 @@
-/**
- * The statements of schema.sql, for databases that are set up at startup
- * (for example node:sqlite: database.exec(SCHEMA_SQL)). Every statement is
- * CREATE ... IF NOT EXISTS, so running it again is harmless.
- */
 export const SCHEMA_SQL = `-- Tables of the generated OpenID Provider (stores.ts, clients.ts and users.ts of db/).
 --
 -- The tables follow the ER model of the OP: clients, users, authorization

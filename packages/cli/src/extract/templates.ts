@@ -13,6 +13,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CommentIndex, languageOf, parseComments, type CommentFile, type Language } from './comments.js';
 import { analyzeFunctions, type FunctionCatalog, type FunctionProject, type FunctionRoot } from './functions.js';
 import { buildSourceCatalog, type SourceCatalog } from './meta.js';
 
@@ -23,6 +24,15 @@ export interface SourceDefinition {
   include: string[];
   /** Regular expressions of the paths that are not (the tests). */
   exclude: string[];
+  /**
+   * The directories of the source whose files are the same as those of
+   * another source: directory under this source → that source and the
+   * directory under it. A declaration of a file there without words of its
+   * own in the comments file (comments.ts) takes those of the same
+   * declaration of its twin, so the words of a file both trees hold are
+   * written once (`app/_oidc-provider` of Next.js is `oidc-provider` of Hono).
+   */
+  twins?: Record<string, { source: string; path: string }>;
 }
 
 export interface FrameworkDefinition {
@@ -49,6 +59,8 @@ export interface ExtractionDefinition {
   /** The packages whose functions the function catalog reads (see functions.ts). */
   libraries?: Record<string, LibraryDefinition>;
   frameworks: Record<string, FrameworkDefinition>;
+  /** The comments file of the repository (comments.ts), relative to the package root; absent for a definition without one. */
+  comments?: string;
 }
 
 /** The root of the CLI package (src/extract/ and dist/extract/ both sit two levels below it). */
@@ -92,9 +104,9 @@ function listFiles(path: string): string[] {
 }
 
 /** The files under a framework's root, by path relative to that root. */
-export function filesUnderRoot(files: ReadonlyMap<string, string>, root: string): Map<string, string> {
+export function filesUnderRoot<T>(files: ReadonlyMap<string, T>, root: string): Map<string, T> {
   const prefix = `${root}/`;
-  const under = new Map<string, string>();
+  const under = new Map<string, T>();
   for (const [path, content] of files) {
     if (path.startsWith(prefix)) under.set(path.slice(prefix.length), content);
   }
@@ -118,7 +130,103 @@ export function readSourceCatalog(
   if (!inRepository && existsSync(baked)) {
     return JSON.parse(readFileSync(baked, 'utf-8')) as SourceCatalog;
   }
-  return buildSourceCatalog(filesUnderRoot(files, root));
+  return buildSourceCatalog(filesUnderRoot(files, root), filesUnderRoot(readSourceComments(name, definition, packageRoot, files.keys()), root));
+}
+
+// ---------------------------------------------------------------------------
+// The comments file (comments.ts)
+
+/**
+ * The comments file of the repository in one language (the one COMMENTS_LANG
+ * names, else Japanese). Undefined for a definition that names no comments
+ * file and outside the repository: the published package carries what the
+ * comments say in its baked catalogs.
+ */
+export function readCommentIndex(definition: ExtractionDefinition, packageRoot = PACKAGE_ROOT, language: Language = languageOf()): CommentIndex | undefined {
+  if (definition.comments === undefined) return undefined;
+  const path = join(packageRoot, definition.comments);
+  if (!existsSync(path)) return undefined;
+  return new CommentIndex(parseComments(readFileSync(path, 'utf-8')), language);
+}
+
+/**
+ * The file (`root:module`) the ids of the comments file name a file of a
+ * source by: the library that holds it (core, inside the Hono source), else
+ * the source.
+ */
+export function commentFileOf(name: string, path: string, definition: ExtractionDefinition): string {
+  const source = definition.sources[name];
+  if (!source) throw new Error(`extract.json has no source "${name}"`);
+  const place = posix.join(posix.normalize(source.directory), path);
+  for (const [library, { directory }] of Object.entries(definition.libraries ?? {})) {
+    const within = posix.relative(posix.normalize(directory), place);
+    if (within !== '' && !within.startsWith('..')) return `${library}:${within}`;
+  }
+  return `${name}:${path}`;
+}
+
+/** The source file whose words a file of a twin directory takes (SourceDefinition.twins); undefined for a file outside them. */
+export function twinOf(name: string, path: string, definition: ExtractionDefinition): { source: string; path: string } | undefined {
+  for (const [directory, twin] of Object.entries(definition.sources[name]?.twins ?? {})) {
+    if (path.startsWith(`${directory}/`)) return { source: twin.source, path: `${twin.path}/${path.slice(directory.length + 1)}` };
+  }
+  return undefined;
+}
+
+/** The files (`root:module`) a file of a source reads the words of its declarations from: its own, then for a file of a twin directory that of its twin. */
+export function commentFilesOf(name: string, path: string, definition: ExtractionDefinition): string[] {
+  const files = [commentFileOf(name, path, definition)];
+  const twin = twinOf(name, path, definition);
+  if (twin !== undefined) files.push(commentFileOf(twin.source, twin.path, definition));
+  return files;
+}
+
+/**
+ * The comments of the files of a source that have the words of a
+ * declaration, by the path of the file (relative to the source directory):
+ * its own words, and for a file of a twin directory those of its twin. Empty
+ * outside the repository.
+ *
+ * @param paths the files of the source, when the caller has read them
+ */
+export function readSourceComments(
+  name: string,
+  definition: ExtractionDefinition,
+  packageRoot = PACKAGE_ROOT,
+  paths?: Iterable<string>,
+  index: CommentIndex | undefined = readCommentIndex(definition, packageRoot),
+): Map<string, CommentFile> {
+  const comments = new Map<string, CommentFile>();
+  if (index === undefined) return comments;
+  for (const path of paths ?? readSourceFiles(name, definition, packageRoot).keys()) {
+    const file = index.fileOf(commentFilesOf(name, path, definition));
+    if (file.docs.size > 0) comments.set(path, file);
+  }
+  return comments;
+}
+
+/** The comments of the files of a library that have the words of a declaration, by the path of the file (relative to the library's directory); none outside the repository. */
+export function readLibraryComments(
+  name: string,
+  definition: ExtractionDefinition,
+  packageRoot = PACKAGE_ROOT,
+  index: CommentIndex | undefined = readCommentIndex(definition, packageRoot),
+): Map<string, CommentFile> {
+  if (!definition.libraries?.[name]) throw new Error(`extract.json has no library "${name}"`);
+  const comments = new Map<string, CommentFile>();
+  for (const file of index?.files() ?? []) {
+    if (file.startsWith(`${name}:`)) comments.set(file.slice(name.length + 1), (index as CommentIndex).fileOf([file]));
+  }
+  return comments;
+}
+
+/** The comments of every root of the function catalog (the libraries and the sources): root → path of the source file under the root → its comments. */
+export function readRootComments(definition: ExtractionDefinition, packageRoot = PACKAGE_ROOT): Map<string, Map<string, CommentFile>> {
+  const index = readCommentIndex(definition, packageRoot);
+  const roots = new Map<string, Map<string, CommentFile>>();
+  for (const name of Object.keys(definition.libraries ?? {})) roots.set(name, readLibraryComments(name, definition, packageRoot, index));
+  for (const name of Object.keys(definition.sources)) roots.set(name, readSourceComments(name, definition, packageRoot, undefined, index));
+  return roots;
 }
 
 // ---------------------------------------------------------------------------
@@ -212,15 +320,17 @@ export function readSourceLibraryFiles(
  */
 export function readFunctionRoots(definition: ExtractionDefinition, packageRoot = PACKAGE_ROOT): FunctionRoot[] | undefined {
   const roots: FunctionRoot[] = [];
+  const index = readCommentIndex(definition, packageRoot);
   for (const [name, library] of Object.entries(definition.libraries ?? {})) {
     const files = readLibraryFiles(name, definition, packageRoot);
     if (files === undefined) return undefined;
-    roots.push({ name, ...(library.package === undefined ? {} : { specifier: library.package }), directory: posix.normalize(library.directory), files });
+    roots.push({ name, ...(library.package === undefined ? {} : { specifier: library.package }), directory: posix.normalize(library.directory), files, comments: readLibraryComments(name, definition, packageRoot, index) });
   }
   for (const name of Object.keys(definition.sources)) {
     const source = definition.sources[name] as SourceDefinition;
     if (!existsSync(join(packageRoot, source.directory))) return undefined;
-    roots.push({ name, directory: posix.normalize(source.directory), files: readSourceFiles(name, definition, packageRoot) });
+    const files = readSourceFiles(name, definition, packageRoot);
+    roots.push({ name, directory: posix.normalize(source.directory), files, comments: readSourceComments(name, definition, packageRoot, files.keys(), index) });
   }
   return roots;
 }

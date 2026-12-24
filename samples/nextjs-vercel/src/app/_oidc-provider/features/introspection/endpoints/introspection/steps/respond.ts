@@ -15,14 +15,6 @@ export const meta = step({
   removable: false,
 });
 
-/**
- * レスポンスを、キャッシュさせずに返す。
- *
- * `Cache-Control: no-store` と `Pragma: no-cache` と、レスポンスに指定されたヘッダーを付ける（RFC 7662 §2.2）。
- * `text` があればそれをそのままボディにして返し（RFC 9701 の署名付き JWT）、なければ `body` を JSON にして返す。
- *
- * @spec RFC 7662 §2.2
- */
 export function respondIntrospection(response: IntrospectionEndpointResponse): EndpointResponse {
   const headers = { 'Cache-Control': 'no-store', Pragma: 'no-cache', ...response.headers };
   if (response.text !== undefined) {

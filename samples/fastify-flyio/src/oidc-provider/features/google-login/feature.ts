@@ -10,19 +10,12 @@ import { googleLoginMethod } from './login-method.js';
 import { createGoogleLoginNonceStore, googleAccountToFederatedIdentity } from './store.js';
 import { googleLoginMethodView } from './views.js';
 
-/**
- * EXTENSION (google-login) — Sign in with Google (Google Identity Services,
- * redirect mode) as a login method: the button on the login page (its values
- * and its view) and its callback, POST /login/google. It stays off until config.googleLogin (the
- * Google OAuth client ID) is set. See @maronn-openid-connect/google-login.
- */
 export const googleLogin = defineFeature({
   id: 'google-login',
   routes: [loginGoogleRoute],
   context: ({ deps, options, stores }) => ({
     googleLoginNonceStore: createGoogleLoginNonceStore(stores.upstreamLoginStore),
     googleIdTokenVerifier: options.googleIdTokenVerifier ?? getDefaultGoogleIdTokenVerifier(),
-    // Just-in-time provisioning through the user store, keyed by the Google sub.
     googleAccountResolver: options.googleAccountResolver ?? {
       resolveSubject: async (account: GoogleIdTokenPayload) =>
         (await deps.userStore.linkFederatedIdentity(googleAccountToFederatedIdentity(account))).sub,

@@ -13,13 +13,6 @@ export const meta = step({
   removable: false,
 });
 
-/**
- * `csrf_token` が一致しなければ 403 のエラーを返す。
- *
- * 送られた `csrf_token` を、トランザクションに保存した値と比べる。
- * 一致すれば、このトランザクションのために OP が描画したフォームから送られたと分かるので、`undefined` を返す。
- * エラーは OP のエラーページに表示し、クライアントへはリダイレクトしない。
- */
 export function validateLoginCsrfToken(
   transaction: AuthTransaction,
   csrfToken: string,

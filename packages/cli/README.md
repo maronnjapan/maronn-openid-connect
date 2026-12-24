@@ -520,10 +520,10 @@ core の関数は `verifyClientSecret()  core client-auth.ts:368` のように�
 
 ### 関数カタログ
 
-explain が表示する関数の情報は**関数カタログ**から来る。CLI のビルド（`pnpm run build`）が `packages/experimental`、`packages/google-login` の `src` と、`apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`apps/nextjs/src/app` の関数宣言を読み、1 関数 1 枚のカードにして `templates/functions.catalog.json` に焼く（リポジトリの中では生のソースから読む）。カードには、名前と所在（root、ファイル、行）、kind、JSDoc の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶカタログの関数（import を解決した id、最初に呼ぶ順）、呼び元が入る。ステップの meta と同じく、読み方はテキスト解析で、TypeScript のコンパイラも、モジュールの import も使わない。
+explain が表示する関数の情報は**関数カタログ**から来る。CLI のビルド（`pnpm run build`）が `packages/experimental`、`packages/google-login` の `src` と、`apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`apps/nextjs/src/app` の関数宣言を読み、1 関数 1 枚のカードにして `templates/functions.catalog.json` に焼く（リポジトリの中では生のソースから読む）。カードには、名前と所在（root、ファイル、行）、kind、`comments.json` にある関数の言葉の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶカタログの関数（import を解決した id、最初に呼ぶ順）、呼び元が入る。ステップの meta と同じく、読み方はテキスト解析で、TypeScript のコンパイラも、モジュールの import も使わない。
 
 カタログは関数の中の処理の流れ（分岐、`return` と `throw`）を読まない。
-地図（`apps/map`）は、ビルド時に非公開のパッケージ `packages/map-analysis` が TypeScript のコンパイラで関数とエンドポイントの処理を木に読み、resolver や store のメソッドの呼び出しをそのインターフェースのメンバーの JSDoc で説明する。
+地図（`apps/map`）は、ビルド時に非公開のパッケージ `packages/map-analysis` が TypeScript のコンパイラで関数とエンドポイントの処理を木に読み、resolver や store のメソッドの呼び出しを、`comments.json` にあるそのインターフェースのメンバーの言葉で説明する。
 木から求めた呼び先は、カタログの `calls` と呼び元に一致することをそのパッケージのテストで確かめる。
 カタログが関数の範囲と呼び出しを読むときは、文字列、コメント、正規表現リテラル、テンプレートリテラルを見分けるトークナイザー（`src/extract/tokens.ts`）を使う。
 
@@ -531,11 +531,50 @@ explain が表示する関数の情報は**関数カタログ**から来る。CL
 
 ### 関数コメントの規約
 
-カタログは JSDoc をそのまま使うので、関数のコメントは次の形で書く。`pnpm run lint`（`.github/scripts/lint-function-docs.mjs`）が検査する。
+雛形の元になるコード（`apps/hono/src`、`apps/nextjs/src`、`packages/experimental/src`、`packages/google-login/src`。テストを除く）には、説明のコメントを書かない。カタログと地図が読む言葉は、リポジトリの直下の `comments.json` に書く。置き場所は `extract.json` の `comments` が決める。
 
-- 関数にはすべて（export しない関数、Next.js の Route Handler、React コンポーネントを含む）、宣言の直上に JSDoc を置く。1 行目には、その関数の振る舞い（何を受け取り、何を返し、何を書き換え、どんなときに失敗するか）を 1 文で書く。使われる場所や実装の手順は書かない。ステップの番号（「ステップ 3:」）も書かない。順番はステップの meta にあり、同じ関数が複数のパイプラインから呼ばれる
-- resolver や store のインターフェースのメンバーにも、振る舞いを 1 文で書いた JSDoc を置く。地図は関数の中の `consentResolver.recordConsent()` のような呼び出しを、このメンバーの JSDoc で説明する
-- エンドポイントの `endpoint.ts` では、`export const endpoint = defineEndpoint({...})` の直上の JSDoc の 1 段落目に、エンドポイントの振る舞いを書く。`graph --format json` のエンドポイントの `summary` になり、地図の見出しの下に出る
+`comments.json` は 1 つの配列で、コメント 1 つが要素 1 つになる。要素は、ID（`id`）と、言語ごとの言葉（日本語は `ja`、英語は `en`）を持つ。言葉は、1 行なら文字列で、2 行以上なら行の配列で書く。
+
+```json
+[
+  {
+    "id": "core:crypto-utils.ts#ecSigningCurveOf",
+    "ja": [
+      "`alg` が ES256、ES384、ES512 なら、その署名に使う曲線の名前を返し、ほかの alg なら `undefined` を返す。",
+      "",
+      "@spec RFC 7518 §3.4"
+    ]
+  },
+  {
+    "id": "token.authenticate-client.1",
+    "ja": "提示された認証情報と、実際に使われた認証方式を読み取る。"
+  }
+]
+```
+
+- 関数、インターフェースのメンバー、エンドポイントの要素は、宣言の場所を ID にする。関数は `ルート:ファイル#関数名`、メンバーは `ルート:ファイル#型名.メンバー名`、エンドポイントは `ルート:ファイル#endpoint`（`defineEndpoint` を入れた定数の名前）である。ルートは `extract.json` の `libraries` と `sources` の名前で、core のファイルは `core` で名指す。言葉は、JSDoc に書いていた文章とタグである
+- 文の説明の要素は、英数字、ドット、ハイフンでできた ID を持ち、言葉を 1 行で書く。コードでは、その文の上の行に `// [^ID]` とだけ書く。ID は、リポジトリの中で重ならないようにする
+
+コードに書いてよいコメントは、この `// [^ID]` の目印、ステップのマーカー（`// [step-id] Label — Spec`）、ツールが読む指示（`// eslint-disable-next-line`、`// @ts-expect-error`、JSX の pragma、バンドラーの magic comment）だけである。
+
+Next.js の `app/_oidc-provider/` のファイルの関数は、自分の ID の要素が無ければ、Hono の同じパスのファイルにある、同じ名前の関数の要素を使う（`extract.json` の `twins`）。二つのツリーは同じ内容のファイルを持つので、言葉を二重に持たないためである。同じ文には、同じ ID の目印を付ける。
+
+カタログと地図は、言葉を 1 つの言語で読む（`src/extract/comments.ts` の `languageOf`）。既定は日本語で、環境変数 `COMMENTS_LANG` に `en` を渡すと英語で読む。読む言語の言葉が無い要素は、書いてある言語の言葉で読む。CLI のビルドは、そのときの言語でカタログを `templates/` に焼く。
+
+地図のビルドは、`// [^ID]` の行をその説明に置き換えたコードを読む（`src/extract/comments.ts` の `withNotes`）。置き換えは行を増やさないので、地図の行番号、差分の行、テストの到達の行は、ファイルの行のままである。生成するコードと、パッケージに入れる雛形（`templates/`）からは、目印の行を取り除く（`withoutNoteMarkers`）。生成されたコードに、`comments.json` は付かない。
+
+`pnpm run lint` が次のことを検査する。どちらの検査も CLI のビルドした結果を読むので、`pnpm run build` の後に実行する。
+
+- コードに上の 3 種のほかのコメントが無いこと、目印の ID の要素が `comments.json` にあること、どの目印も名指さない説明の要素が無いこと、関数の要素の ID が、ソースファイルと、そのファイルが宣言している名前を名指していること、同じ ID の要素が二つ無いこと、Hono の要素と同じ言葉の Next.js の要素が無いこと（`.github/scripts/lint-comments.mjs`、規則は `src/extract/comments-lint.ts`）
+- 関数の言葉が次の形であること（`.github/scripts/lint-function-docs.mjs`）
+
+`node .github/scripts/lint-comments.mjs --missing en` は、英語の言葉が無い要素の ID を一覧にする。
+
+関数の言葉は次の形で書く。
+
+- 行頭の `function` 宣言にはすべて（export しない関数、Next.js の Route Handler、React コンポーネントを含む）、要素を書く。言葉の 1 行目には、その関数の振る舞い（何を受け取り、何を返し、何を書き換え、どんなときに失敗するか）を 1 文で書く。使われる場所や実装の手順は書かない。ステップの番号（「ステップ 3:」）も書かない。順番はステップの meta にあり、同じ関数が複数のパイプラインから呼ばれる
+- resolver や store のインターフェースのメンバーにも、振る舞いを 1 文で書いた要素を書く。地図は関数の中の `consentResolver.recordConsent()` のような呼び出しを、このメンバーの言葉で説明する
+- エンドポイントの `endpoint.ts` では、`ルート:ファイル#endpoint` の要素の 1 段落目に、エンドポイントの振る舞いを書く。`graph --format json` のエンドポイントの `summary` になり、地図の見出しの下に出る
 - 仕様の節は `@spec OIDC Core 1.0 §9` のタグに書く。本文の文章の中で触れるのはよいが、仕様だけの行は書かない。タグが無ければ、本文に現れる参照を拾う
 - kind（parse / resolve / validate / decide / dispatch / issue / persist / transform / respond）は関数名の動詞から決まる。合わないときだけ `@kind resolve` のように書く
 - `@throws {TokenError} invalid_client` はこれまでどおり。本体の `new TokenError(TokenErrorCode.InvalidClient, …)` も拾う
@@ -1328,8 +1367,20 @@ Sign in with Google のユーザーはパスワードを持たず、Google の `
 
 ### stores.ts を書き換えるときに保つ動き
 
-`stores.ts` を ORM のクエリや別のストアの API で書き直してもよいが、ファイル先頭のコメントに挙げた動きは保つ必要がある。
-たとえば認可コードとリフレッシュトークンの `consume` は、使用済みにする操作を 1 回の不可分な操作で行い、使用済みにできなければ `invalid_grant` を投げる。
+`stores.ts` を ORM のクエリや別のストアの API で書き直してもよいが、エンドポイントと `resolvers.ts` が頼っている次の動きは保つ必要がある。
+
+1. `ProviderStores` の型（メソッド名、引数、戻り値）を変えない。
+2. `authCodeStore.consume` と `refreshTokenStore.consume` は、使用済みにする操作を 1 回の不可分な操作で行い、使用済みにできなければ `TokenError`（`invalid_grant`）を投げる。
+3. 認可コードとトークンの `consume` は、レコードを消さない。使用済みの認可コードとローテーション済みのリフレッシュトークンを読めるように残し、再利用を見つけてその grant のトークンを失効させるためである。
+4. `get` は、期限の切れたレコードを返さず、使用済みのレコードは返す。
+5. `revokeByGrantId` は、その grant のローテーション済みのリフレッシュトークンも失効させる。
+6. `hasConsent` は、要求されたスコープがすべて同意済みのときだけ `true` を返す。
+7. 認可コードとトークンは、SHA-256 のハッシュで保存して引く。元の値は保存しない。
+8. `transactionStore.get` は、進行中（`requested`、`upstream_pending`、`authenticated`）のトランザクションだけを返す。`delete` はレコードを消さずにトランザクションを終わらせ、状態を `failed` にする。そのトランザクションから認可コードを発行すると `code_issued` になる。その認可コードを交換したときと、Implicit Flow が認可エンドポイントから返すトークンを `recordTokenIssued` が記録したときに、`token_issued` になる。
+9. トランザクション、認可コード、アクセストークン、リフレッシュトークンのストアは、`store.ts` の型に無い項目も保存して `get` で返す。
+10. `--db sql` の `parStore.consume` は、PAR で受け取ったリクエストを 1 つの文で読んで消す。
+
+2 の例を挙げる。
 `--db sql` は「`is_used` が FALSE の行だけを TRUE にする」を 1 回の `UPDATE` で行い、`--db kv` は使用済みの印のキーを `setIfAbsent` で書く。
 読んでから書く 2 段階に分けると、同じ認可コードで同時に来た 2 つのリクエストがどちらも未使用と判断し、両方にトークンが発行される。
 

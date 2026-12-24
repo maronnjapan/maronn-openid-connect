@@ -3,16 +3,18 @@
  * `maronn-oidc explain` and the provider map can say what each one does.
  *
  * The function catalog (packages/cli/src/extract/functions.ts) reads a
- * function's role from the JSDoc right above its declaration, and the
- * functions a step calls from the step's source. Both only work while the
- * code keeps to these rules:
+ * function's role from its entry of the comments file (comments.json: the
+ * entry whose id is `root:module#name`, packages/cli/src/extract/comments.ts),
+ * where the text its JSDoc would hold is written, and the functions a step
+ * calls from the step's source. Both
+ * only work while the code keeps to these rules:
  *
- *   - every top-level function declaration (exported or not, a default
- *     export, a Route Handler of Next.js and a React component included) has
- *     a JSDoc block right above it (only whitespace between `*\/` and the
- *     declaration), whose first line is text, not a tag (`function-doc`).
- *     The map shows every function the catalog reads, so none may be left
- *     without a description of what it does
+ *   - every top-level function declaration the catalog reads (`function` or
+ *     `export function` at the start of a line: a Route Handler of Next.js
+ *     and a React component included, a default export not) has an entry
+ *     in the comments file, whose first line is text, not a tag
+ *     (`function-doc`). The map shows every function the catalog reads, so
+ *     none may be left without a description of what it does
  *   - that first line does not number the function as a step of a pipeline
  *     ("ステップ 1:", "Step 2:"): the order of the steps lives in the step
  *     meta and the endpoint.ts, and a function is called from several
@@ -24,12 +26,13 @@
  *     (`consentResolver.recordConsent`). A bare function name is read from the
  *     source and must not be listed (`step-calls`)
  *
- * Test files are not checked.
+ * Test files are not checked. The comments file is read with the built CLI:
+ * run `pnpm run build` first (CI does).
  *
  * Usage: node .github/scripts/lint-function-docs.mjs (pnpm run lint)
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** The roots whose functions the catalog reads (the libraries and the extracted apps; core is in apps/hono/src/oidc-provider/core). */
@@ -46,9 +49,9 @@ const SPEC_REFERENCE =
 
 /**
  * A top-level function declaration, as the catalog reads it: at the start of a
- * line, exported or not, a default export included.
+ * line, exported or not.
  */
-const FUNCTION_DECLARATION = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/gm;
+const FUNCTION_DECLARATION = /^(?:export\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/gm;
 
 /** Whether a path is a test (or a helper of the tests), which the lint does not check. */
 function isTestFile(path) {
@@ -97,21 +100,10 @@ export function isSpecOnlyLine(text) {
   return rest === '' && new RegExp(SPEC_REFERENCE.source).test(line);
 }
 
-/** The JSDoc block right above an offset (only whitespace between), or undefined. */
-export function jsDocAbove(source, index) {
-  let end = index;
-  while (end > 0 && /\s/.test(source[end - 1])) end -= 1;
-  if (!source.endsWith('*/', end)) return undefined;
-  const start = source.lastIndexOf('/**', end - 2);
-  if (start === -1 || source.indexOf('*/', start + 3) !== end - 2) return undefined;
-  return source.slice(start, end);
-}
-
-/** The text lines of a JSDoc (before the first tag), without the leading `*`. */
-function textLinesOf(jsdoc) {
-  const lines = jsdoc.replace(/^\/\*\*/, '').replace(/\*\/$/, '').split('\n').map((line) => line.replace(/^\s*\*\s?/, '').trimEnd());
+/** The text lines of the words of a declaration (before the first tag). */
+function textLinesOf(section) {
   const text = [];
-  for (const line of lines) {
+  for (const line of section.split('\n')) {
     if (/^@[a-zA-Z]+/.test(line)) break;
     text.push(line);
   }
@@ -123,27 +115,32 @@ function lineOf(source, index) {
   return source.slice(0, index).split('\n').length;
 }
 
-/** The violations of one source file (path relative to the repository). */
-export function* lintSource({ path, source }) {
+/**
+ * The violations of one source file (path relative to the repository).
+ * `docs` holds the words the comments file has for the declarations of the
+ * file, by name (CommentFile of packages/cli/src/extract/comments.ts); a
+ * file without any has none. `file` is what the ids of the comments file name
+ * the file by (`core:access-token.ts`).
+ */
+export function* lintSource({ path, source, docs = new Map(), file = '<root>:<module>' }) {
   if (isTestFile(path)) return;
+  const checked = new Set();
   for (const match of source.matchAll(FUNCTION_DECLARATION)) {
     const name = match[1];
     if (!isCode(source, match.index)) continue;
+    // The signatures of an overload set share one entry.
+    if (checked.has(name)) continue;
+    checked.add(name);
     const line = lineOf(source, match.index);
-    // A disable comment of a linter between the JSDoc and the declaration is allowed.
-    let index = match.index;
-    const above = source.slice(0, index);
-    const disable = /\n[ \t]*\/\/ eslint-disable-next-line[^\n]*\n$/.exec(above);
-    if (disable) index = disable.index + 1;
-    const jsdoc = jsDocAbove(source, index);
-    if (jsdoc === undefined) {
-      yield { path, line, rule: 'function-doc', message: `${name}() has no JSDoc right above it: write one line that says what it does (its behavior: what it returns, writes or throws)` };
+    const section = docs.get(name);
+    if (section === undefined || section.trim() === '') {
+      yield { path, line, rule: 'function-doc', message: `${name}() has no words in the comments file: add the entry { "id": "${file}#${name}", "ja": "…" } to comments.json, with one line that says what it does (its behavior: what it returns, writes or throws)` };
       continue;
     }
-    const text = textLinesOf(jsdoc);
+    const text = textLinesOf(section);
     const summary = text.find((candidate) => candidate.trim() !== '');
     if (summary === undefined) {
-      yield { path, line, rule: 'function-doc', message: `the JSDoc of ${name}() starts with a tag: say what it does on its first line` };
+      yield { path, line, rule: 'function-doc', message: `the words of ${name}() (${file}#${name}) start with a tag: say what it does on the first line` };
       continue;
     }
     if (/^(?:.*?\s)?(?:ステップ\s*\d*|Step \d+)\s*[:：]/.test(summary)) {
@@ -151,7 +148,7 @@ export function* lintSource({ path, source }) {
     }
     for (const candidate of text) {
       if (isSpecOnlyLine(candidate)) {
-        yield { path, line, rule: 'spec-tag', message: `the JSDoc of ${name}() names a specification on a line of its own ("${candidate.trim()}"): write it as @spec ${candidate.trim()}` };
+        yield { path, line, rule: 'spec-tag', message: `the words of ${name}() (${file}#${name}) name a specification on a line of its own ("${candidate.trim()}"): write it as @spec ${candidate.trim()}` };
       }
     }
   }
@@ -180,15 +177,46 @@ function listSourceFiles(directory) {
     });
 }
 
-/** The violations of every source file of the catalog roots of a repository. */
-export function lintRepository(repositoryRoot) {
+/**
+ * What the comments file says of each source file of the repository, by the
+ * path of the source file (relative to the repository): the words of its
+ * declarations by name (`docs`), and what the ids name the file by (`file`).
+ * Read with the built CLI, which knows where extract.json puts the comments
+ * file, which root holds a file, and which file takes the words of its twin.
+ */
+export async function readSections(repositoryRoot) {
+  const cli = join(repositoryRoot, 'packages/cli');
+  if (!existsSync(join(cli, 'dist/extract/comments.js'))) throw new Error('packages/cli is not built: run pnpm run build first');
+  const { readExtractionDefinition, readRootComments } = await import(pathToFileURL(join(cli, 'dist/extract/templates.js')).href);
+  const definition = readExtractionDefinition(cli);
+  // The libraries first: a file under the directory of a library inside a source (core) is the library's.
+  const roots = [...Object.entries(definition.libraries ?? {}), ...Object.entries(definition.sources)].map(([name, root]) => ({ name, directory: posix.join('packages/cli', root.directory) }));
+  const comments = readRootComments(definition, cli);
+  return {
+    docsOf(path) {
+      for (const root of roots) {
+        if (!path.startsWith(`${root.directory}/`)) continue;
+        const docs = comments.get(root.name)?.get(path.slice(root.directory.length + 1))?.docs;
+        if (docs !== undefined) return docs;
+      }
+      return undefined;
+    },
+    fileOf(path) {
+      const root = roots.find((candidate) => path.startsWith(`${candidate.directory}/`));
+      return root === undefined ? undefined : `${root.name}:${path.slice(root.directory.length + 1)}`;
+    },
+  };
+}
+
+/** The violations of every source file of the catalog roots of a repository; `sections` is what readSections gives. */
+export function lintRepository(repositoryRoot, sections = { docsOf: () => undefined, fileOf: () => undefined }) {
   const violations = [];
   for (const root of FUNCTION_ROOTS) {
     const directory = join(repositoryRoot, root);
     if (!existsSync(directory)) continue;
     for (const file of listSourceFiles(directory)) {
       const path = `${root}/${relative(directory, file).split('\\').join('/')}`;
-      violations.push(...lintSource({ path, source: readFileSync(file, 'utf8') }));
+      violations.push(...lintSource({ path, source: readFileSync(file, 'utf8'), docs: sections.docsOf(path), file: sections.fileOf(path) }));
     }
   }
   return violations;
@@ -196,7 +224,7 @@ export function lintRepository(repositoryRoot) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const violations = lintRepository(repositoryRoot);
+  const violations = lintRepository(repositoryRoot, await readSections(repositoryRoot));
   for (const violation of violations) {
     console.error(`${violation.path}:${violation.line}: ${violation.rule}: ${violation.message}`);
   }

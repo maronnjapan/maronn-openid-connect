@@ -1303,8 +1303,20 @@ Sign in with Google のユーザーはパスワードを持たず、Google の `
 
 ### stores.ts を書き換えるときに保つ動き
 
-`stores.ts` を ORM のクエリや別のストアの API で書き直してもかまいませんが、ファイル先頭のコメントに挙げた動きは保つ必要があります。
-たとえば認可コードとリフレッシュトークンの `consume` は、使用済みにする操作を 1 回の不可分な操作で行い、使用済みにできなければ `invalid_grant` を投げます。
+`stores.ts` を ORM のクエリや別のストアの API で書き直してもかまいませんが、エンドポイントと `resolvers.ts` が頼っている次の動きは保つ必要があります。
+
+1. `ProviderStores` の型（メソッド名、引数、戻り値）を変えません。
+2. `authCodeStore.consume` と `refreshTokenStore.consume` は、使用済みにする操作を 1 回の不可分な操作で行い、使用済みにできなければ `TokenError`（`invalid_grant`）を投げます。
+3. 認可コードとトークンの `consume` は、レコードを消しません。使用済みの認可コードとローテーション済みのリフレッシュトークンを読めるように残し、再利用を見つけてその grant のトークンを失効させるためです。
+4. `get` は、期限の切れたレコードを返さず、使用済みのレコードは返します。
+5. `revokeByGrantId` は、その grant のローテーション済みのリフレッシュトークンも失効させます。
+6. `hasConsent` は、要求されたスコープがすべて同意済みのときだけ `true` を返します。
+7. 認可コードとトークンは、SHA-256 のハッシュで保存して引きます。元の値は保存しません。
+8. `transactionStore.get` は、進行中（`requested`、`upstream_pending`、`authenticated`）のトランザクションだけを返します。`delete` はレコードを消さずにトランザクションを終わらせ、状態を `failed` にします。そのトランザクションから認可コードを発行すると `code_issued` になります。その認可コードを交換したときと、Implicit Flow が認可エンドポイントから返すトークンを `recordTokenIssued` が記録したときに、`token_issued` になります。
+9. トランザクション、認可コード、アクセストークン、リフレッシュトークンのストアは、`store.ts` の型に無い項目も保存して `get` で返します。
+10. `--db sql` の `parStore.consume` は、PAR で受け取ったリクエストを 1 つの文で読んで消します。
+
+2 の例を挙げます。
 `--db sql` は「`is_used` が FALSE の行だけを TRUE にする」を 1 回の `UPDATE` で行い、`--db kv` は使用済みの印のキーを `setIfAbsent` で書きます。
 読んでから書く 2 段階に分けると、同じ認可コードで同時に来た 2 つのリクエストがどちらも未使用と判断し、両方にトークンが発行されます。
 
@@ -1341,7 +1353,7 @@ maronn-oidc explain fn verifyClientSecret --callers   # 関数の役割、呼ぶ
 maronn-oidc explain hono --format json -o map.json    # UI 向けの JSON
 ```
 
-関数の情報は、CLI のビルドが core / experimental / google-login と apps の関数宣言から作る関数カタログ（JSDoc の 1 行目、`@spec`、`@throws`、本体が呼ぶ関数、呼び元）から来ます。ステップが呼ぶ関数はステップのソースから読むので、手で書く一覧はありません。
+関数の情報は、CLI のビルドが core / experimental / google-login と apps の関数宣言から作る関数カタログ（関数の説明の 1 行目、`@spec`、`@throws`、本体が呼ぶ関数、呼び元）から来ます。ステップが呼ぶ関数はステップのソースから読むので、手で書く一覧はありません。
 core の関数は `verifyClientSecret()  core client-auth.ts:368` のように、core の中のファイルと行で示されます。生成物の `core/client-auth.ts`（Next.js は `_oidc-provider/core/client-auth.ts`）の同じ行です。生成物の直下にも同じ名前の `client-auth.ts` があるので、`core/` の下を開いてください。
 
 同じ地図を、ブラウザでクリックしながらたどるページ（Provider Map、リポジトリの `apps/map`）があります。

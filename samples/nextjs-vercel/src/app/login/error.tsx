@@ -1,17 +1,7 @@
-'use client'; // Error boundaries must be Client Components.
+'use client';
 
 import { ErrorView } from '../_oidc-provider/error-view';
 
-/**
- * Error boundary of the login page (Next.js error.js): the screen for an
- * exception nobody expected while rendering the page —
- * a store outage, a bug. Expected outcomes never land here: they redirect to the
- * OP's error page or call notFound().
- *
- * In production Next.js withholds the error message from the browser and passes
- * error.digest instead, which matches the entry in the server log. retry()
- * fetches and renders the page again.
- */
 export default function LoginError({
   error,
   retry,

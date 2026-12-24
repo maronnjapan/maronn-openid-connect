@@ -27,21 +27,6 @@ export const meta = step({
   removable: false,
 });
 
-/**
- * エンドユーザーをログインさせ、承認画面の結果を返す。
- *
- * `POST /device/login` の処理で、`user_code`、バインディング Cookie、`csrf_token`、認証情報（ユーザー名とパスワード）の順に確かめる。
- * ストアは依存（`deps`）から、フォームのフィールドと `Cookie` ヘッダーの値は `input`（request.ts の `deviceLoginSubmissionOf()`）から受け取る。
- * バインディング Cookie は、このブラウザが `user_code` を送信したブラウザであることを示す。
- * 偽造された POST で被害者のブラウザに OP のセッションが作られるのを防ぐため、認証情報より前に確かめる。
- *
- * `user_code` が保留中のレコードに一致しなければ `invalid_user_code`、バインディング Cookie か `csrf_token` がないか一致しなければ `error`（403）の結果を返す。
- * 認証情報が誤っていればレコードに失敗の回数を記録し、残りの回数を持つ `invalid_credentials` の結果を返す。
- * 上限に達するとレコードを拒否の状態にし、`locked_out`（429）の結果を返す。
- * 成功すると新しい ID の OP のセッションを保存し、このエンドユーザーに許可できるスコープと、セッションの Cookie を持つ `approval` の結果を返す。
- *
- * @spec RFC 8628 §3.3
- */
 export async function submitDeviceLogin(
   deps: Pick<ProviderDependencies, 'deviceAuthorizationStore' | 'browserSessionStore' | 'userStore'>,
   input: DeviceLoginSubmission,
@@ -67,21 +52,17 @@ export async function submitDeviceLogin(
     return verificationFailure(error);
   }
 
-  // ユーザー名とパスワードでエンドユーザーを認証する。
-  // 独自の認証（LDAP、WebAuthn、上流の IdP など）に替えるときは、この呼び出しだけを差し替えればよく、前後の処理は変えずに済む。
+  // [^device-authorization-grant.device.submit-login.1]
   const user = await userStore.authenticate(username, password);
   if (!user) {
-    // 失敗の回数をレコードに記録し、上限に達したらレコードを拒否の状態にする。
-    // 回数の制限は、レコードごとにしかかからない。
-    // デバイス認可グラントを使えるクライアントを持つ攻撃者はレコードをいくらでも作れるので、パスワードを試せる合計の回数は `/login` と同じく実質的に制限されない。
-    // ユーザーごとの制限は、別に扱う課題である。
+    // [^device-authorization-grant.device.submit-login.2]
     const failure = await recordDeviceLoginFailure(
       record,
       deviceStore,
       deviceAuthorizationConfig.maxLoginAttempts,
     );
     if (!failure.canRetry) {
-      // レコードは拒否の状態になったので、デバイスは次のポーリングで `access_denied` を受け取る。
+      // [^device-authorization-grant.device.submit-login.3]
       return { kind: 'locked_out' };
     }
     return {
@@ -96,8 +77,7 @@ export async function submitDeviceLogin(
   const sessionId = generateRandomString(32);
   await browserSessionStore.set(sessionId, { subject: user.sub, authTime });
 
-  // 承認画面に、新しい OP のセッションの Cookie を付ける。
-  // 承認の送信でも、ブラウザはバインディング Cookie をもう一度提示する必要がある。
+  // [^device-authorization-grant.device.submit-login.4]
   return {
     kind: 'approval',
     userCode: record.userCodeDisplay,

@@ -98,6 +98,8 @@ describe('the calls in the pipeline', () => {
 });
 
 describe('readStepsConfig', () => {
+  const condition = "process.env.MARONN_UNSET === 'on'";
+
   it('should count the functions without loading what the file imports', () => {
     const imports = "import * as acme from '@acme/missing';\nimport deny, { limit, type Options } from '@acme/missing/limit';\nimport '@acme/missing/register';\nconst options: Options = { max: 10 };";
 
@@ -107,7 +109,74 @@ describe('readStepsConfig', () => {
   });
 
   it.each([
+    ['an imported object spread into the options of a function', "'parse-request': [limit({ ...options, max: 10 })]", { 'parse-request': 1 }],
+    ['a condition inside a function', `'parse-request': [() => (${condition} ? { status: 403 } : undefined)]`, { 'parse-request': 1 }],
+    ['a function a condition adds to another one', `'parse-request': [limit, ...(${condition} ? [() => undefined] : [])]`, { 'parse-request': 1 }],
+    ['an empty array around a comment', "'parse-request': [\n  // later: deny ]\n], /* [ */ \"resolve-subject\": [ ],", { 'parse-request': 0, 'resolve-subject': 0 }],
+    ['a step in a comment and in a string', "// 'authenticate-client': [limit],\n'parse-request': [() => ({ status: 403, body: \"{ 'authenticate-client': [] }\" })]", { 'parse-request': 1 }],
+    ['a URL in a regular expression', "'parse-request': [({ url }) => (/^https:\\/\\//.test(url) ? undefined : { status: 403 })],\n'resolve-subject': []", { 'parse-request': 1, 'resolve-subject': 0 }],
+    ['brackets and quotes in a regular expression', "'parse-request': [({ url }) => (/[\\]`'\"}/]/.test(url) ? undefined : { status: 403 })],\n'resolve-subject': []", { 'parse-request': 1, 'resolve-subject': 0 }],
+    ['a step id and methods as other options', "'parse-request': [limit({ methods: ['POST'], 'authenticate-client': 'ok', blocked: [] })]", { 'parse-request': 1 }],
+    ['a long comment of slashes', `'parse-request': [\n${`${'/'.repeat(80)}\r\n`.repeat(40)}limit]`, { 'parse-request': 1 }],
+  ])('should read %s', (_name, token, steps) => {
+    expect(readStepsConfig(config(token, '', "import { limit, options } from './limit.js';"))).toEqual({ paths: { '/token': steps }, routes: [] });
+  });
+
+  it('should not mix a list the file fills with the empty steps', () => {
+    const imports = 'const settings = { blocked: [] as string[] };\nsettings.blocked.push("a");';
+
+    expect(readStepsConfig(config("'parse-request': [() => (settings.blocked.length > 0 ? { status: 403 } : undefined)], 'resolve-subject': []", 'routes: []', imports))).toEqual({
+      paths: { '/token': { 'parse-request': 1, 'resolve-subject': 0 } },
+      routes: [],
+    });
+  });
+
+  const NEVER_CALLED = '"authenticate-client" of /token is empty while the code is generated';
+  const WRITE_DIRECTLY = 'without a spread or an imported list, and test a condition inside the function';
+
+  it.each([
+    ['an array', `'authenticate-client': ${condition} ? [list] : []`, '', WRITE_DIRECTLY],
+    ['an array compared with an import', "'authenticate-client': list.mode === 'strict' ? [() => undefined] : []", '', WRITE_DIRECTLY],
+    ['the functions of an array', `'authenticate-client': [...(${condition} ? [list] : [])]`, '', NEVER_CALLED],
+    ['an array of a table', "'authenticate-client': table.off", '', WRITE_DIRECTLY],
+    ['a step', `...(${condition} ? { 'authenticate-client': [list] } : {})`, '', WRITE_DIRECTLY],
+    ['the steps of an imported object', `...(list.mode === 'strict' ? list : {})`, '', WRITE_DIRECTLY],
+    ['the steps of an endpoint', '', `'/userinfo': ${condition} ? { 'authenticate-client': [list] } : { 'authenticate-client': [] }`, WRITE_DIRECTLY],
+    ['the routes', '', `routes: ${condition} ? [{ path: '/x', methods: ['GET'], run: list }] : []`, WRITE_DIRECTLY],
+    ['imported routes', '', `routes: ${condition} ? list : undefined`, WRITE_DIRECTLY],
+    ['one of the routes', '', `routes: [{ path: '/x', methods: ['GET'], run: list }, ...(${condition} ? list : [])]`, WRITE_DIRECTLY],
+    ['a route of a helper function', '', `routes: [get('/x'), ...(${condition} ? [get('/y')] : [])]`, WRITE_DIRECTLY],
+  ])('should refuse %s left out by a condition', (_name, token, more, message) => {
+    const imports = "import { list } from './list.js';\nconst table = { strict: [list], off: [] };\nconst get = (path: string) => ({ path, methods: ['GET'], run: list });";
+
+    expect(() => readStepsConfig(config(token, more, imports))).toThrow(message);
+  });
+
+  it.each([
+    ['nothing', ''],
+    ['a semicolon and a comment', '; // the end'],
+    ['another statement', '\nfunction deny() {}'],
+  ])('should read a file that has %s after defineSteps()', (_name, rest) => {
+    expect(readStepsConfig(`import { defineSteps } from './step-values.js';\nexport default defineSteps({ '/token': {} },)${rest}`).paths).toEqual({ '/token': {} });
+  });
+
+  it('should refuse a condition after defineSteps()', () => {
+    const strict = "defineSteps({ '/token': { 'parse-request': [() => undefined] } })";
+    const text = `import { defineSteps } from './step-values.js';\nexport default defineSteps({ '/token': { 'parse-request': [] } }) && ${condition} ? ${strict} : defineSteps({ '/token': { 'parse-request': [] } });\n`;
+
+    expect(() => readStepsConfig(text)).toThrow(`line 2: `);
+  });
+
+  it('should refuse a step the file assigns in a condition', () => {
+    const text = `import { defineSteps } from './step-values.js';\nconst config = defineSteps({ '/token': { 'parse-request': [] } });\nif (${condition}) config['/token'] = { 'parse-request': [() => undefined] };\nexport default config;\n`;
+
+    expect(() => readStepsConfig(text)).toThrow(WRITE_DIRECTLY);
+  });
+
+  it.each([
     ['a spread', "'parse-request': [...list]", '', 'without a spread or an imported list'],
+    ['the steps of an imported object', '...list', '', 'without a spread or an imported list'],
+    ['the endpoints of an imported object', '', '...list', 'without a spread or an imported list'],
     ['an imported list', "'parse-request': list", '', 'without a spread or an imported list'],
     ['something that is not a function', "'parse-request': ['deny']", '', '"parse-request" of /token must list functions'],
     ['a path that leaves the output', '', "routes: [{ path: '/a/../../x', methods: ['GET'], run: list }]", "is not a path such as '/acme/status'"],
@@ -129,6 +198,13 @@ describe('what a generation refuses', () => {
   ])('should refuse %s', (_name, framework, stepsConfig, message) => {
     expect(() => extractProvider({ framework, features: { ...DEFAULT_FEATURES }, stepsConfig })).toThrow(message);
   });
+
+  it.each(['/logout/approve', '/device/login', '/device/approve', '/ciba/login', '/ciba/approve', '/session/check/origin'])(
+    'should refuse %s, a path of the provider that is no endpoint of the catalog',
+    (path) => {
+      expect(() => extractProvider({ framework: 'fastify', features: everything, stepsConfig: config('', `routes: [${route(path)}]`) })).toThrow(`${path} is a path of the provider`);
+    },
+  );
 });
 
 describe('the routes', () => {
@@ -137,13 +213,30 @@ describe('the routes', () => {
   it('should register them with the features for Hono, Express and Fastify', () => {
     const files = extractProvider({ framework: 'hono', features: { ...DEFAULT_FEATURES }, stepsConfig });
 
-    expect(contentOf(files, 'features/enabled.ts')).toContain("  { id: 'custom-routes', routes: [customRoute0] },\n];");
+    expect(contentOf(files, 'features/enabled.ts')).toContain("  { id: 'custom-routes', routes: [customRoute_acme_status] },\n];");
   });
 
   it('should write a route.ts at their path for Next.js', () => {
     const files = extractProvider({ framework: 'nextjs', features: { ...DEFAULT_FEATURES }, stepsConfig });
 
-    expect(contentOf(files, 'acme/status/route.ts')).toContain('export const { GET } = routeHandlers(customRoute0);');
+    expect(contentOf(files, 'acme/status/route.ts')).toContain('export const { GET } = routeHandlers(customRoute_acme_status);');
+  });
+
+  const namesIn = (content: string) => [...content.matchAll(/^export const (customRoute\S+)/gm)].map((match) => match[1]);
+  const routesConfig = (...paths: string[]) => config('', `routes: [${paths.map((path) => `{ path: '${path}', methods: ['GET'], run: () => ({ status: 200 }) }`).join(', ')}]`);
+
+  it('should not let the route.ts of a removed route name another route', () => {
+    const generate = (...paths: string[]) => extractProvider({ framework: 'nextjs', features: { ...DEFAULT_FEATURES }, stepsConfig: routesConfig(...paths) });
+    const left = contentOf(generate('/acme/a', '/acme/b'), 'acme/a/route.ts');
+    const names = namesIn(contentOf(generate('/acme/b'), '_oidc-provider/custom-routes.ts'));
+
+    expect([names.length, names.filter((name) => left.includes(`${name} `))]).toEqual([1, []]);
+  });
+
+  it('should give paths that differ in one character different names', () => {
+    const files = extractProvider({ framework: 'hono', features: { ...DEFAULT_FEATURES }, stepsConfig: routesConfig('/a/b', '/a-b', '/a_b', '/a.b', '/a~b', '/ab') });
+
+    expect(new Set(namesIn(contentOf(files, 'custom-routes.ts'))).size).toBe(6);
   });
 });
 
@@ -224,6 +317,29 @@ describe('generate --update with steps.config.ts', () => {
     const output = generate('--update');
 
     expect([output.includes("endpoints/token/pipeline.ts: steps['/token']?.['authenticate-client']"), existsSync(join(dir, 'custom-routes.ts')), process.exitCode]).toEqual([true, false, 1]);
+  });
+
+  it('should write nothing when a changed features/enabled.ts lacks a route, though it has one whose path goes on', () => {
+    const routes = (...paths: string[]) => paths.map((path) => `{ path: '${path}', methods: ['GET'], run: () => ({ status: 200 }) }`).join(', ');
+    writeFileSync(join(dir, 'steps.config.ts'), read('steps.config.ts').replace('routes: []', `routes: [${routes('/acme/status')}]`));
+    generate('--update');
+    writeFileSync(join(dir, 'features/enabled.ts'), `${read('features/enabled.ts')}\n// mine\n`);
+    writeFileSync(join(dir, 'steps.config.ts'), read('steps.config.ts').replace('routes: [', `routes: [${routes('/acme')}, `));
+    const output = generate('--update');
+
+    expect([output.includes('features/enabled.ts: customRoute_acme\n'), read('custom-routes.ts').includes("'/acme'"), process.exitCode]).toEqual([true, false, 1]);
+  });
+
+  it('should write nothing when a condition leaves a function out', () => {
+    writeFileSync(
+      join(dir, 'steps.config.ts'),
+      read('steps.config.ts').replace("'authenticate-client': []", "'authenticate-client': process.env.MARONN_UNSET === 'on' ? [() => ({ status: 403 })] : []"),
+    );
+    const before = read('step-values.ts');
+    const output = generate('--update', '--disable', 'refresh-token');
+
+    const line = read('steps.config.ts').split('\n').findIndex((text) => text.includes('MARONN_UNSET')) + 1;
+    expect([output.includes(`steps.config.ts: line ${line}: write the steps`), read('step-values.ts') === before, process.exitCode]).toEqual([true, true, 1]);
   });
 
   it('should print the changes and write nothing with --dry-run', () => {

@@ -134,8 +134,22 @@ export function finishCalls(file: GeneratedFile, { base, extension }: StepLayout
  */
 export function callsMissingFrom(text: string, generated: GeneratedFile): string[] {
   const calls = [...generated.content.matchAll(/^ *for \(const run of (steps\['[^']+'\]\?\.\['[^']+'\]) \?\? \[\]\) \{$/gm)].map((match) => match[1] ?? '');
-  const routes = generated.path === 'features/enabled.ts' ? [...generated.content.matchAll(/\bcustomRoute\d+\b/g)].map((match) => match[0]) : [];
-  return [...new Set([...calls, ...routes])].filter((call) => !text.includes(call));
+  const registered = new Set(routeNamesIn(text));
+  const routes = generated.path === 'features/enabled.ts' ? routeNamesIn(generated.content).filter((name) => !registered.has(name)) : [];
+  return [...new Set([...calls.filter((call) => !text.includes(call)), ...routes])];
+}
+
+/**
+ * The name of a route in custom-routes.ts. It is made from the path alone, so
+ * a route.ts left from an earlier run never names the function of another route.
+ */
+function routeNameOf(path: string): string {
+  const escaped = path.replace(/[^A-Za-z0-9/]/g, (char) => `$${char.charCodeAt(0).toString(16)}`);
+  return `customRoute${escaped.replaceAll('/', '_')}`;
+}
+
+function routeNamesIn(code: string): string[] {
+  return code.match(/\bcustomRoute_[\w$]+/g) ?? [];
 }
 
 /** step-values.ts: one interface per step that adds a value, each extending the one before it. */
@@ -210,7 +224,7 @@ ${paths.join('\n')}
 /** The paths the generated files answer: those of a ProviderRoute, or, in Next.js, the place of a route.ts or page.tsx. */
 export function pathsOf(files: readonly GeneratedFile[], { nextjs }: StepLayout): string[] {
   return files.flatMap(({ path, content }) => {
-    if (!nextjs) return [...content.matchAll(/^ {2}path: '([^']+)',$/gm)].map((match) => match[1] ?? '');
+    if (!nextjs) return [...content.matchAll(/\bpath: '(\/[^']+)'/g)].map((match) => match[1] ?? '');
     if (path.startsWith('_') || !/(^|\/)(route\.ts|page\.tsx)$/.test(path)) return [];
     return [`/${posix.dirname(path).split('/').filter((segment) => !/^\(.*\)$/.test(segment)).join('/')}`];
   });
@@ -220,7 +234,7 @@ export function pathsOf(files: readonly GeneratedFile[], { nextjs }: StepLayout)
 export function addRoutes(files: readonly GeneratedFile[], routes: readonly ConfiguredRoute[], layout: StepLayout): GeneratedFile[] {
   if (routes.length === 0) return [...files];
   const { nextjs, base, extension } = layout;
-  const names = routes.map((_route, index) => `customRoute${index}`);
+  const names = routes.map(({ path }) => routeNameOf(path));
   const definitions = routes.map(
     ({ path, methods }, index) => `export const ${names[index]} = {
   path: '${path}',
@@ -263,8 +277,9 @@ export const { ${methods.join(', ')} } = routeHandlers(${names[index]});
   const registered = files.map((file) => {
     if (file.path !== 'features/enabled.ts') return file;
     const content = file.content
-      .replace(/^import /m, `import { ${names.join(', ')} } from '../custom-routes.js';\nimport `)
-      .replace(/\n\];\s*$/, `\n  { id: 'custom-routes', routes: [${names.join(', ')}] },\n];\n`);
+      // Functions, as a $ of a name would be read as a pattern in a replacement text.
+      .replace(/^import /m, () => `import { ${names.join(', ')} } from '../custom-routes.js';\nimport `)
+      .replace(/\n\];\s*$/, () => `\n  { id: 'custom-routes', routes: [${names.join(', ')}] },\n];\n`);
     if (!content.includes("id: 'custom-routes'")) throw new Error('features/enabled.ts does not end with the list of the features');
     return { ...file, content };
   });

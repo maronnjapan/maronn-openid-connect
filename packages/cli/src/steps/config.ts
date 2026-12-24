@@ -4,6 +4,7 @@
  */
 import * as nodeModule from 'node:module';
 import { parseImports, removeImports } from '../extract/source.js';
+import { readWrittenSteps } from './literal.js';
 import type { StepEndpoint } from './steps.js';
 
 export const STEPS_CONFIG_FILENAME = 'steps.config.ts';
@@ -30,7 +31,8 @@ export interface StepChanges {
 
 export const EMPTY_STEPS_CONFIG: StepsConfig = { paths: {}, routes: [] };
 
-const WRITE_DIRECTLY = 'write the steps, their arrays and the routes directly in defineSteps({ ... }), without a spread or an imported list';
+const WRITE_DIRECTLY =
+  'write the steps, their arrays and the routes directly in export default defineSteps({ ... }), without a spread or an imported list, and test a condition inside the function';
 
 function fail(message: string): never {
   throw new Error(`${STEPS_CONFIG_FILENAME}: ${message}`);
@@ -62,9 +64,8 @@ function withoutTypes(text: string): string {
   }
 }
 
-/** Evaluate the file with a placeholder for every import. The modules it imports are not loaded. */
-function evaluate(text: string): unknown {
-  const code = withoutTypes(text);
+/** Evaluate the JavaScript of the file with a placeholder for every import. The modules it imports are not loaded. */
+function evaluate(code: string): unknown {
   const names = parseImports(code).flatMap((declaration) => declaration.names).filter((name) => name !== '');
   const body = removeImports(code, () => true)
     .replace(/^[ \t]*import[ \t]*(['"])[^'"\n]+\1[ \t]*;?/gm, '')
@@ -79,14 +80,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** What the text of a steps.config.ts holds. */
 export function readStepsConfig(text: string): StepsConfig {
+  let code: string;
   let config: unknown;
   try {
-    config = evaluate(text);
+    code = withoutTypes(text);
+    config = evaluate(code);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw message.startsWith(STEPS_CONFIG_FILENAME) ? error : new Error(`${STEPS_CONFIG_FILENAME}: the file cannot be read (${message})`);
   }
   if (!isRecord(config)) fail('the file must have `export default defineSteps({ ... })`');
+  const written = readWrittenSteps(code, (line) => fail(`line ${line}: ${WRITE_DIRECTLY}`));
   const { routes = [], ...rest } = config;
   if (!Array.isArray(routes)) fail(WRITE_DIRECTLY);
   const paths: Record<string, Record<string, number>> = {};
@@ -96,6 +100,9 @@ export function readStepsConfig(text: string): StepsConfig {
     for (const [id, functions] of Object.entries(steps)) {
       if (!Array.isArray(functions)) fail(WRITE_DIRECTLY);
       if (functions.some((entry) => typeof entry !== 'function')) fail(`"${id}" of ${path} must list functions`);
+      if (functions.length === 0 && written[path]?.[id] !== true) {
+        fail(`"${id}" of ${path} is empty while the code is generated, so its functions would never be called. List them without a condition, and test the condition inside the function`);
+      }
       paths[path][id] = functions.length;
     }
   }

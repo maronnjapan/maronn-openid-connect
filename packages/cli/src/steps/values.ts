@@ -39,7 +39,7 @@ export const STEP_VALUES: Readonly<Record<string, readonly StepValue[]>> = {
     { name: 'subject', type: 'string', read: 'subject', meaning: 'トークンの対象のユーザー。' },
     { name: 'authTime', type: 'number | undefined', read: 'authTime', meaning: 'ユーザーが認証した時刻（Unix 時刻の秒）。記録がなければ undefined。' },
     { name: 'issuesRefreshToken', type: 'boolean', read: 'refreshTokenDecision.issueRefreshToken', meaning: 'リフレッシュトークンを発行するなら true。' },
-    { name: 'acr', type: 'string | undefined', read: 'acr', meaning: 'ユーザーの認証の強さ（`acr`）。記録がなければ undefined。' },
+    { name: 'acr', type: 'string | undefined', read: 'acr', meaning: 'トークンに入れる `acr`。`acrResolver` を渡していない OP では、クライアントが求めた値がそのまま入るので、認証の強さを確かめるのには使えない。なければ undefined。' },
     { name: 'amr', type: 'readonly string[] | undefined', read: 'amr', meaning: 'ユーザーの認証の方法（`amr`）。記録がなければ undefined。' },
   ],
   userinfo: [

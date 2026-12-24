@@ -1,5 +1,11 @@
 # @maronn-openid-connect/google-login
 
+## 0.0.18
+
+### Patch Changes
+
+- 8e697b9: README の、CLI が生成するファイルの説明を、CLI の新しい構成（Next.js の Google ログインの処理が `_oidc-provider/features/google-login/endpoints/login-google/` にある）に合わせた。
+
 ## 0.0.17
 
 ### Patch Changes

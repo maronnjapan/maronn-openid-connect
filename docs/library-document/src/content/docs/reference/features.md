@@ -1,6 +1,6 @@
 ---
-title: Features
-description: Implemented endpoints, parameters, and configuration.
+title: 実装している機能
+description: 実装しているエンドポイント、パラメータ、設定の一覧です。
 ---
 
 実装済みの機能一覧です。ここに記載のない仕様・パラメータは未実装です。
@@ -208,7 +208,7 @@ CLI 生成コードの `ProviderConfig` で設定できる項目です。
 
 ## Feature Toggles
 
-CLI の `--enable` / `--disable` で `pkce` / `refresh-token` / `client-credentials` / `introspection` / `revocation` / `request-object` / `form-post-response-mode` / `implicit-flow` / `hybrid-flow` / `oauth-authorization-server-metadata` を機能単位で増減できます。`hybrid-flow` は `implicit-flow` を必要とするので、`implicit-flow` を外すときは `hybrid-flow` も外します。詳細は [CLI Guide](../../guides/cli/) を参照してください。
+CLI の `--enable` / `--disable` で `pkce` / `refresh-token` / `client-credentials` / `introspection` / `revocation` / `request-object` / `form-post-response-mode` / `implicit-flow` / `hybrid-flow` / `oauth-authorization-server-metadata` を機能単位で増減できます。`hybrid-flow` は `implicit-flow` を必要とするので、`implicit-flow` を外すときは `hybrid-flow` も外します。詳細は [CLI の使い方](../../guides/cli/) を参照してください。
 
 ログイン・同意画面が認可トランザクションを引き継ぐ仕組みはトグル対象外で、常に同じです。トランザクションの ID は HttpOnly Cookie（`__Host-oidc_txn`）だけでブラウザに渡し、URL にも HTML にも載せません。フォームには `csrf_token` だけを埋め込み、Cookie が指すトランザクションに対して照合します。`POST /login`・`POST /consent` は、ブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたことも確かめます（OIDC Core 1.0 §3.1.2.3 / §3.1.2.4。詳細は [CLI Guide の Auth Transaction](../../guides/cli/#auth-transaction-cookie--csrf_token)）。
 
@@ -223,4 +223,4 @@ CLI の `--enable` / `--disable` で `pkce` / `refresh-token` / `client-credenti
 
 生成 OP が受け付けるスコープは、標準スコープ（`openid` / `profile` / `email` / `address` / `phone` / `offline_access`）に加えて、CLI の `--scope` で宣言できます。宣言したスコープは生成された `scopes.ts` に書き込まれ、discovery の `scopes_supported` に載り、認可エンドポイントは宣言していないスコープを `invalid_scope` で拒否します（RFC 6749 §3.3）。
 
-「誰にどのスコープを許すか」は CLI のオプションではなく、生成された `scopes.ts` の `resolveGrantableScopes()` に書きます。同意・SSO・`prompt=none`・device / CIBA の承認から呼び出された状態で生成されるので、この 1 関数を書き換えるだけで全経路に反映されます。宣言が無ければ許容リストのチェックはどの値も拒否せず、既定の生成物の挙動は変わりません。詳細は [CLI Guide](../../guides/cli/#custom-scopes) を参照してください。
+「誰にどのスコープを許すか」は CLI のオプションではなく、生成された `scopes.ts` の `resolveGrantableScopes()` に書きます。同意・SSO・`prompt=none`・device / CIBA の承認から呼び出された状態で生成されるので、この 1 関数を書き換えるだけで全経路に反映されます。宣言が無ければ許容リストのチェックはどの値も拒否せず、既定の生成物の挙動は変わりません。詳細は [CLI の使い方](../../guides/cli/#custom-scopes) を参照してください。

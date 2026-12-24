@@ -1,5 +1,5 @@
 ---
-title: Experimental機能とは
+title: Experimental 機能とは
 description: 安定性保証のない試験的機能の位置づけと使い方。
 ---
 

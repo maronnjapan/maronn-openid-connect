@@ -3,8 +3,9 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
-    "dev:doc": "astro dev",
-    "build:doc": "astro build",
+    "generate:endpoints": "node scripts/generate-endpoint-pages.mjs",
+    "dev:doc": "node scripts/generate-endpoint-pages.mjs && astro dev",
+    "build:doc": "node scripts/generate-endpoint-pages.mjs && astro build",
     "preview:doc": "astro preview"
   },
   "dependencies": {

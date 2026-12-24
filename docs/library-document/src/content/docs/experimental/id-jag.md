@@ -6,7 +6,7 @@ description: SSO で同じ IdP を信頼する 2 つのアプリの間の API �
 :::caution[Experimental]
 この機能は**試験実装**です。API・設定・生成コードの構造は予告なく変更されることがあります。
 さらに準拠先の仕様自体が IETF draft（draft-ietf-oauth-identity-assertion-authz-grant-04）であり、改版でクレームや必須性が変わる可能性があります。
-`@maronn-openid-connect/experimental` のバージョンを固定して使ってください。詳細は [Experimental機能とは](../) を参照してください。
+`@maronn-openid-connect/experimental` のバージョンを固定して使ってください。詳細は [Experimental 機能とは](../) を参照してください。
 :::
 
 ## 概要

@@ -1,6 +1,6 @@
 ---
 title: Authorization Code Flow
-description: How the OAuth 2.1 Authorization Code Flow works in Maronn OpenID Connect.
+description: Maronn OpenID Connect での OAuth 2.1 の Authorization Code Flow の動きを説明します。
 ---
 
 Authorization Code Flow は OAuth 2.1 と OpenID Connect の中心となるフローです。このライブラリは PKCE 必須の Authorization Code Flow を実装しています。
@@ -119,4 +119,4 @@ OpenID Connect のリクエストだけを受け付けたい場合は、`Provide
 - [PKCE](../pkce/) — `code_challenge` / `code_verifier` の詳細
 - [ID Token](../id-token/) — レスポンスに含まれる `id_token` の構造
 - [Client Credentials Grant](../client-credentials/) — エンドユーザーが関わらない、クライアント自身のアクセストークン
-- [Features](../../reference/features/) — 対応パラメータの一覧
+- [実装している機能](../../reference/features/) — 対応パラメータの一覧

@@ -20,6 +20,10 @@ tests/steps/test-results/
 # The Playwright tests bddgen generates from tests/features (every run writes them anew)
 .features-gen/
 
+# The endpoint pages of the library documentation, written from the step metadata of the CLI
+# before every build (docs/library-document/scripts/generate-endpoint-pages.mjs)
+docs/library-document/src/content/docs/endpoints/
+
 # Editor
 .vscode/
 .idea/

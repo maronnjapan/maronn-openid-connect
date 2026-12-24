@@ -7,7 +7,7 @@ description: プラットフォームが動かす Agent に、Workload Identity 
 この機能は**試験実装**です。API・設定・生成コードの構造は予告なく変更されることがあります。
 準拠先は IETF の**個人ドラフト**（draft-carleton-workload-authz-grant-02）で、ワーキンググループに採択された文書ではありません。改版でクレーム、エラー、メタデータが変わる可能性があります。
 どの版に従っているかを取り違えないよう、feature-id、設定、関数、エラーの名前はすべて `wag-draft-02`（`wagDraft02` / `WagDraft02`）で始まります。別の版に対応するときは、別の名前の機能として追加します。
-`@maronn-openid-connect/experimental` のバージョンを固定して使ってください。詳細は [Experimental機能とは](../) を参照してください。
+`@maronn-openid-connect/experimental` のバージョンを固定して使ってください。詳細は [Experimental 機能とは](../) を参照してください。
 :::
 
 ## 概要

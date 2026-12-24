@@ -1,6 +1,6 @@
 ---
 title: PKCE
-description: Proof Key for Code Exchange — required for all clients in OAuth 2.1.
+description: OAuth 2.1 がすべてのクライアントに求める PKCE（Proof Key for Code Exchange）の説明です。
 ---
 
 PKCE (Proof Key for Code Exchange) は、認可コードの横取り攻撃を防ぐための仕組みです。OAuth 2.1 ではすべてのクライアントに対して PKCE が必須です。

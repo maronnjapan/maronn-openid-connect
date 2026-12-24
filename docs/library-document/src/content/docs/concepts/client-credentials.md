@@ -1,6 +1,6 @@
 ---
 title: Client Credentials Grant
-description: How the OAuth 2.1 Client Credentials Grant works in Maronn OpenID Connect.
+description: Maronn OpenID Connect での OAuth 2.1 の Client Credentials Grant の動きを説明します。
 ---
 
 Client Credentials Grant（RFC 6749 §4.4 / OAuth 2.1 §4.2）は、クライアントが自分自身の権限でアクセストークンを得るグラントです。エンドユーザーもブラウザも関わらないので、バッチやサービス間の呼び出し（machine-to-machine）に使います。
@@ -133,4 +133,4 @@ core（生成物の `core/`）は、グラントの検証を独立した関数�
 ## See Also
 
 - [Authorization Code Flow](../authorization-code-flow/) — エンドユーザーが関わるフロー（`openid` なしの OAuth 2.0 としても使える）
-- [Features](../../reference/features/) — 対応パラメータと設定の一覧
+- [実装している機能](../../reference/features/) — 対応パラメータと設定の一覧

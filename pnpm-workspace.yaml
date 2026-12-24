@@ -9,6 +9,9 @@ packages:
 overrides:
   # GHSA-37g9-w4hg-h9qr（high）。wrangler > miniflare が ws 8.21.0 を固定しているため。
   'ws@>=8.0.0 <8.23.0': 8.23.0
+  # GHSA-42h4-gpjh-8xhf と GHSA-67qx-9g9r-35qr（high）。astro > svgo > css-select 6 が domutils 3 を求め、3 系に修正版が無いため。
+  # domutils 4 は isTag を export しないので css-select の既定のアダプターは動かないが、svgo は自前のアダプターを渡す。
+  'domutils@>=1.3.0 <4.1.0': 4.1.2
 
 allowBuilds:
   esbuild: false

@@ -27,7 +27,8 @@ test.describe('the flow of the login screen', () => {
       }).toPass();
       await expect(shownFrames(page)).toContainText('submitLogin()');
       await expect(flowNode(page, '別オリジンからのフォーム POST を拒否する')).toHaveAccessibleName(PASSED);
-      await expect(flowNode(page, '認証情報を確かめる')).toHaveAccessibleName(PASSED);
+      await expect(flowNode(page, '選ばれたログイン方式で、エンドユーザーを認証する')).toHaveAccessibleName(PASSED);
+      await expect(flowNode(page, 'ログインを終えるか、次の方式を求めるかを決める')).toHaveAccessibleName(PASSED);
       await expect(flowNode(page, 'ブラウザに OP のセッションを確立する')).toHaveAccessibleName(PASSED);
       await expect(flowNode(page, '認証したサブジェクトを同意のために保存する')).toHaveAccessibleName(PASSED);
       await expect(flowNode(page, '失敗した試行を数える（ロックアウト）')).toHaveAccessibleName(NOT_TAKEN);
@@ -44,8 +45,9 @@ test.describe('the flow of the login screen', () => {
         await playbackPosition(page).press('End');
         await expect(flowNode(page, '失敗した試行を数える（ロックアウト）')).toHaveAccessibleName(PASSED, { timeout: 1000 });
       }).toPass();
-      await expect(flowNode(page, '認証情報を確かめる')).toHaveAccessibleName(PASSED);
+      await expect(flowNode(page, '選ばれたログイン方式で、エンドユーザーを認証する')).toHaveAccessibleName(PASSED);
       await expect(flowNode(page, '返して終わる。kind、screen、remainingAttempts を返す')).toHaveAccessibleName(PASSED);
+      await expect(flowNode(page, 'ログインを終えるか、次の方式を求めるかを決める')).toHaveAccessibleName(NOT_TAKEN);
       await expect(flowNode(page, 'ブラウザに OP のセッションを確立する')).toHaveAccessibleName(NOT_TAKEN);
       await expect(mismatchWarning(page)).toHaveCount(0);
     });
@@ -63,7 +65,7 @@ test.describe('the flow of the login screen', () => {
         await expect(flowNode(page, '返して終わる。csrfError を返す')).toHaveAccessibleName(PASSED, { timeout: 1000 });
       }).toPass();
       await expect(flowNode(page, 'csrf_token をトランザクションと照合する')).toHaveAccessibleName(PASSED);
-      await expect(flowNode(page, '認証情報を確かめる')).toHaveAccessibleName(NOT_TAKEN);
+      await expect(flowNode(page, '選ばれたログイン方式で、エンドユーザーを認証する')).toHaveAccessibleName(NOT_TAKEN);
       await expect(flowNode(page, '失敗した試行を数える（ロックアウト）')).toHaveAccessibleName(NOT_TAKEN);
       await expect(mismatchWarning(page)).toHaveCount(0);
     });

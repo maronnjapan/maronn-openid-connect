@@ -53,10 +53,11 @@ TOTP とパスキーのコードは、CLI が生成するファイルに入れ�
 - `challenge` は、トランザクションの値から計算する。画面を表示するたびに乱数を保存しなくて済む
 - 認証に失敗したときと、方式を済ませたときには、`challenge` が新しい値に変わる。前の値に署名したものをもう一度送っても、検証に失敗する
 
-## authenticateWithPassword, completedPasswordLogin, offersPasswordLogin <!-- hono:oidc-provider/endpoints/login/password-login.ts#authenticateWithPassword nextjs:app/_oidc-provider/endpoints/login/password-login.ts#authenticateWithPassword hono:oidc-provider/endpoints/login/password-login.ts#completedPasswordLogin nextjs:app/_oidc-provider/endpoints/login/password-login.ts#completedPasswordLogin hono:oidc-provider/endpoints/login/password-login.ts#offersPasswordLogin nextjs:app/_oidc-provider/endpoints/login/password-login.ts#offersPasswordLogin -->
+## authenticateWithPassword, createPasswordLogin, completedPasswordLogin, offersPasswordLogin <!-- hono:oidc-provider/endpoints/login/password-login.ts#authenticateWithPassword nextjs:app/_oidc-provider/endpoints/login/password-login.ts#authenticateWithPassword hono:oidc-provider/endpoints/login/password-login.ts#createPasswordLogin nextjs:app/_oidc-provider/endpoints/login/password-login.ts#createPasswordLogin hono:oidc-provider/endpoints/login/password-login.ts#completedPasswordLogin nextjs:app/_oidc-provider/endpoints/login/password-login.ts#completedPasswordLogin hono:oidc-provider/endpoints/login/password-login.ts#offersPasswordLogin nextjs:app/_oidc-provider/endpoints/login/password-login.ts#offersPasswordLogin -->
 
 パスワードの検証を、ほかの方式と同じ `LoginMethod` の形にした。`amr` の値は `pwd` である（RFC 8176 §2）。
 
+- 方式の値 `passwordLogin` は、戻り値の型を `LoginMethod` と書いた `createPasswordLogin()` で作る。定数に直接書くと、地図は `/login` からパスワードの検証まで辿れない
 - `offersPasswordLogin()` は、デバイスと CIBA の画面が使う。`loginMethods` からパスワードを外した OP で、この 2 つの画面だけがパスワードを受け付ける状態を避ける
 - `completedPasswordLogin()` は、この 2 つの画面が、済ませた方式の記録を作るのに使う
 
@@ -82,6 +83,12 @@ TOTP とパスキーのコードは、CLI が生成するファイルに入れ�
 - 前の方式と違うエンドユーザーで認証したら、403 で断る。受け付けると、二人の方式を合わせて一つのログインができてしまう
 - 選べる方式かどうかをここでも確かめるのは、Google のログインが `authenticateEndUser()` を呼ばないためである
 - ログインを終えるときに、途中の状態を消し、済ませた方式を残す。同意の後に発行する認可コードに、`amr` を入れるためである
+
+## createGoogleLoginMethod <!-- hono:oidc-provider/features/google-login/login-method.ts#createGoogleLoginMethod nextjs:app/_oidc-provider/features/google-login/login-method.ts#createGoogleLoginMethod -->
+
+Google の方式の値 `googleLoginMethod` を、`createPasswordLogin()` と同じ形の関数で作るように直した。動きは変わらない。
+
+`LoginMethod` の実装が 2 つとも地図に出るので、`/login` から `buildGoogleSignIn()` も辿れるようになる。
 
 ## completeGoogleLogin, verifyGoogleLoginCallback, signInWithGoogle <!-- hono:oidc-provider/features/google-login/endpoints/login-google/pipeline.ts#completeGoogleLogin nextjs:app/_oidc-provider/features/google-login/endpoints/login-google/pipeline.ts#completeGoogleLogin hono:oidc-provider/features/google-login/endpoints/login-google/steps/verify-google-callback.ts#verifyGoogleLoginCallback nextjs:app/_oidc-provider/features/google-login/endpoints/login-google/steps/verify-google-callback.ts#verifyGoogleLoginCallback hono:oidc-provider/features/google-login/endpoints/login-google/page.ts#signInWithGoogle nextjs:app/_oidc-provider/features/google-login/endpoints/login-google/pages.ts#signInWithGoogle -->
 

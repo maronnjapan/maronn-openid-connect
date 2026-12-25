@@ -159,16 +159,23 @@ export function loginChallengeOf(transaction: LoginTransaction, method: string):
 ユーザー名とパスワードの照合を、同じ型の方式として書き直しました。
 
 ```ts title="apps/hono/src/oidc-provider/endpoints/login/password-login.ts"
-export const passwordLogin: LoginMethod<Record<string, never>> = {
-  id: PASSWORD_LOGIN_ID,
-  async describe() {
-    return {};
-  },
-  authenticate(deps, { form }) {
-    return authenticateWithPassword(deps, form);
-  },
-};
+export function createPasswordLogin(): LoginMethod<Record<string, never>> {
+  return {
+    id: PASSWORD_LOGIN_ID,
+    async describe() {
+      return {};
+    },
+    authenticate(deps, { form }) {
+      return authenticateWithPassword(deps, form);
+    },
+  };
+}
+
+export const passwordLogin = createPasswordLogin();
 ```
+
+定数に直接書かずに関数で作るのは、エンドポイントから照合までを地図で辿れるようにするためです。
+地図の解析は、関数の中で作ったオブジェクトを型の実装として扱い、モジュールの定数に直接書いたオブジェクトは扱いません。
 
 `loginMethods` オプションを渡さなければ、この `passwordLogin` だけが設定されます。
 渡すときに `passwordLogin` を含めなければ、パスワードのフォームは出ず、パスワードだけを送っても確かめません。

@@ -224,7 +224,7 @@ Hono、Express、Fastify の画面は `hono/jsx` で文字列の HTML を作る�
 
 Hono、Express、Fastify の画面は [hono/jsx](https://hono.dev/docs/guides/jsx) で書かれている。画面のマークアップ（`views.tsx`、機能の画面は `features/<id>/views.tsx`）は hono/jsx のコンポーネントで、画面のルートを持つ `page.tsx`（`endpoints/login/`、`endpoints/consent/`、機能有効時は `features/<id>/endpoints/` の `device`、`ciba`、`logout`）とエラー画面の `pages/errors.tsx` が、`renderView(<views.loginPage {...params} />)` のように JSX でビューを描画する。自分ではビューを JSX で描かない `endpoints/authorize/page.ts`、google-login の `features/google-login/endpoints/login-google/page.ts`（どちらもエラー画面は `pages/errors.tsx` に任せる）、session-management の `features/session-management/endpoints/check-session/page.ts`（check_session_iframe の HTML は、ステップが JSX を使わずに文字列で組み立てる）と `pages/respond.ts` は `.ts` のまま。JSX は `{...}` で埋め込んだ値をすべてエスケープするので、`login_hint` や `error_description` のような信頼できない値も手でエスケープせずに描画できる。
 
-画面はどれも、ブラウザの Cookie が指すトランザクションやセッションのために描くが、URL にはそれが現れない（`/login` と `/consent` はどの認可リクエストでも同じ URL である）。保存された画面が別のトランザクションやブラウザに `csrf_token` や `login_hint` を見せないよう、`renderView()` は画面を `Cache-Control: no-store` で返す。キャッシュの扱いを変える画面では、`renderView(<views.loginPage {...params} />, { headers: { 'Cache-Control': '...' } })` のように `headers` を渡して上書きする。`form_post` の認可レスポンスは、この方法で Form Post Response Mode の Appendix A のヘッダー（`Cache-Control: no-cache, no-store` と `Pragma: no-cache`）を返している。
+画面はどれも、ブラウザの Cookie が指すトランザクションやセッションのために描く。保存された画面が別のトランザクションやブラウザに `csrf_token` や `login_hint` を見せないよう、`renderView()` は画面を `Cache-Control: no-store` で返す。キャッシュの扱いを変える画面では、`renderView(<views.loginPage {...params} />, { headers: { 'Cache-Control': '...' } })` のように `headers` を渡して上書きする。`form_post` の認可レスポンスは、この方法で Form Post Response Mode の Appendix A のヘッダー（`Cache-Control: no-cache, no-store` と `Pragma: no-cache`）を返している。
 
 ビューは JSX 要素を返すコンポーネントで、`applyOidc` の `views` オプションで差し替えるときも `loginPage: (params) => <MyLoginPage {...params} />` のように書く。別の手段で組み立てた HTML を返すときは `hono/html` の `html` タグか `raw()` で包む（`raw()` は渡した文字列をそのまま信頼するので、エスケープ済みの HTML だけを渡す）。ステータスやヘッダーを変えたいときは、その画面の `page.tsx` の `render*Page()`（エラー画面は `pages/errors.tsx` の `renderErrorPage()`）を書き換える。
 
@@ -325,9 +325,9 @@ UI を変える場所は、変えたい範囲で選ぶ。
 
 ### 認可トランザクションの受け渡し（Cookie + csrf_token）
 
-`/authorize` から `/login` と `/consent` へ引き継ぐ認可トランザクションの ID は、URL にも HTML にも載せない。`/authorize` は ID を HttpOnly Cookie `__Host-oidc_txn`（`Secure; SameSite=Lax; Path=/; Max-Age=600`）でブラウザに渡してクエリの無い `/login`（または `/consent`）へリダイレクトし、ログイン画面と同意画面は Cookie からトランザクションを引いて、フォームには `csrf_token`（Cookie とは別の乱数）だけを埋め込む。`POST /login` と `POST /consent` は、まずブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたかを確かめ（`cookies.ts` の `isSameOriginFormPost()`。Next.js は `_oidc-provider/cookies.ts`）、次に Cookie が指すトランザクションに対して `csrf_token` を照合する。同意の結果を返すときに Cookie は消える。
+`/authorize` から `/login` と `/consent` へ引き継ぐ認可トランザクションの ID は、HttpOnly Cookie と、URL とフォームの `transaction_id` で渡す。Cookie と `transaction_id` が同じリクエストだけを受け付ける。`/authorize` は ID を HttpOnly Cookie `__Host-oidc_txn`（`Secure; SameSite=Lax; Path=/; Max-Age=600`）でブラウザに渡して `/login?transaction_id=<ID>`（または `/consent?transaction_id=<ID>`）へリダイレクトする。ログイン画面と同意画面は、URL の `transaction_id` が Cookie と同じかを確かめてからトランザクションを読み、フォームに `transaction_id` と `csrf_token`（Cookie とは別の乱数）を埋め込む。`POST /login` と `POST /consent` は、まずブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたかを確かめ（`cookies.ts` の `isSameOriginFormPost()`。Next.js は `_oidc-provider/cookies.ts`）、次に URL とフォームの `transaction_id` を Cookie と照合し、最後に `csrf_token` をトランザクションと照合する。同意の結果を返すときに Cookie は消える。
 
-ID が URL から漏れて第三者に同意画面を開かれることはない（OIDC Core 1.0 §3.1.2.3 / §3.1.2.4 が実装に委ねている User-Agent の同一性の担保）。`__Host-` プレフィックスはサブドメインからの Cookie の設定（Cookie tossing）をブラウザに拒否させ、送信元チェックは Cookie と `csrf_token` の両方を握られた偽の POST でも止める。Cookie は同意の結果を返すまで残るので、ログイン画面や同意画面をリロードしても同じトランザクションのフォーム（同じ `csrf_token`）がもう一度表示される。Cookie はブラウザに 1 つなので、同じブラウザの別タブで新しい認可リクエストを始めると、先のタブのフォームは `csrf_token` が一致せず拒否される。curl などで手動で進めるときは Cookie を持ち回る（`curl -c jar.txt -b jar.txt`）。
+URL の ID が漏れても、同じ ID の Cookie を持たないブラウザでは、ログイン画面も同意画面も開けない（OIDC Core 1.0 §3.1.2.3 / §3.1.2.4 が実装に委ねている User-Agent の同一性の担保）。`__Host-` プレフィックスはサブドメインからの Cookie の設定（Cookie tossing）をブラウザに拒否させ、送信元チェックは Cookie と `csrf_token` の両方を握られた偽の POST でも止める。Cookie は同意の結果を返すまで残るので、ログイン画面や同意画面をリロードしても同じトランザクションのフォーム（同じ `csrf_token`）がもう一度表示される。Cookie はブラウザに 1 つなので、同じブラウザの別タブで新しい認可リクエストを始めると、先のタブのフォームは `transaction_id` が一致せず拒否される。curl などで手動で進めるときは Cookie を持ち回る（`curl -c jar.txt -b jar.txt`）。
 
 ## ステップの間に関数を差し込む（steps.config.ts）
 
@@ -692,7 +692,7 @@ export default nextConfig;
 
 OP がブラウザを止める場面は、Next.js の機能で表す。
 
-- 進行中の認可リクエストが無い（トランザクション Cookie が無い、または Cookie が指すトランザクションが不明か、完了済みか、期限切れ）: ページが `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示する。フォームを受ける Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）は、`oidc-error/page.tsx` へ 303 で送る。どちらの場合も、利用者はクライアントからやり直すしかない
+- 進行中の認可リクエストが無い（トランザクション Cookie が無い、URL の `transaction_id` が Cookie と違う、または Cookie が指すトランザクションが不明か、完了済みか、期限切れ）: ページが `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示する。フォームを受ける Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）は、`oidc-error/page.tsx` へ 303 で送る。どちらの場合も、利用者はクライアントからやり直すしかない
 - クライアントへ返してはいけないエラー（OIDC Core 1.0 §3.1.2.2。未登録の `redirect_uri`、CSRF トークンの不一致、ログイン試行回数の上限、判断を含まない同意の POST、Google ログインのコールバックの失敗など）: `redirect()` で `oidc-error/page.tsx` へ送る。Route Handler からは 303 でリダイレクトする
 - 想定外の例外（ストアの障害など）: `error.tsx`（error boundary）が表示する。本番の Next.js はエラーメッセージをブラウザへ渡さないので、画面にはサーバーログと突き合わせられる `digest` だけを出す
 - 署名鍵を読み込めない: どのエンドポイントも、ステップを呼ぶ前に止まる。Route Handler は 503 の `server_error`（`endpoints/serve.ts`。Hono の生成物と同じ本文）で応答し、ログインと同意のページは `ErrorView` のエラー画面を描く（ページは HTTP のステータスを選べない）

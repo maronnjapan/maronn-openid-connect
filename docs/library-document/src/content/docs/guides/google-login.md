@@ -85,8 +85,6 @@ const googleSignIn = buildGoogleSignInAttributes({ clientId, loginUri, nonce, lo
 
 ## 生成されるもの
 
-| 生成物 | 内容 |
-|---|---|
 Hono / Express / Fastify では、この機能のコードはすべて `features/google-login/` にあります。
 
 | 生成物 | 内容 |
@@ -105,7 +103,7 @@ Hono / Express / Fastify のメソッドガード（`app.ts`）には `POST /log
 
 ```
 RP ──(認可リクエスト)──> /authorize             core: createAuthTransaction
-                          └─> GET /login（トランザクションの ID は HttpOnly Cookie で受け取る）
+                          └─> GET /login（トランザクションの ID は HttpOnly Cookie と URL の transaction_id で受け取る）
                                 issueGoogleLoginNonce        nonce → transaction_id をストアに保存
                                 buildGoogleSignInAttributes  g_id_onload の属性（data-nonce にその nonce）を組み立て、画面が描画
 ユーザーが Google でアカウントを選択（GIS が g_csrf_token Cookie を設定）

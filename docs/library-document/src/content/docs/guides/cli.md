@@ -290,7 +290,7 @@ src/app/
 
 OP がブラウザを止める場面は、Next.js の機能で表します。
 
-- 進行中の認可リクエストが無い（トランザクション Cookie が無い、または Cookie が指すトランザクションが不明・完了済み・期限切れ）: ページが `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示します。フォームを受ける Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）は、`oidc-error/page.tsx` へ 303 で送ります。どちらの場合も、利用者はクライアントからやり直すしかありません
+- 進行中の認可リクエストが無い（トランザクション Cookie が無い、URL の `transaction_id` が Cookie と違う、または Cookie が指すトランザクションが不明・完了済み・期限切れ）: ページが `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示します。フォームを受ける Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）は、`oidc-error/page.tsx` へ 303 で送ります。どちらの場合も、利用者はクライアントからやり直すしかありません
 - クライアントへ返してはいけないエラー（OIDC Core 1.0 §3.1.2.2。未登録の `redirect_uri`、CSRF トークンの不一致、ログイン試行回数の上限、判断を含まない同意の POST、Google ログインのコールバックの失敗など）: `redirect()` で `oidc-error/page.tsx` へ送ります。Route Handler からは 303 でリダイレクトします
 - 想定外の例外（ストアの障害など）: `error.tsx`（error boundary）が表示します。本番の Next.js はエラーメッセージをブラウザへ渡さないので、画面にはサーバーログと突き合わせられる `digest` だけを出します
 - 署名鍵を読み込めない: どのエンドポイントも、ステップを呼ぶ前に止まります。Route Handler は 503 の `server_error`（`endpoints/serve.ts`。Hono の生成物と同じ本文）で応答し、ログインと同意のページは `ErrorView` のエラー画面を描きます（ページは HTTP のステータスを選べません）
@@ -337,7 +337,7 @@ Next.js は Route Handler とページ（と `instrumentation.ts`）を別々の
 
 Hono / Express / Fastify の出力は TSX 前提で生成されます。画面のマークアップ（`views.tsx`、機能の画面は `features/<feature-id>/views.tsx`）は [hono/jsx](https://hono.dev/docs/guides/jsx) のコンポーネントで、画面を描く `endpoints/login/page.tsx` / `endpoints/consent/page.tsx` / `pages/errors.tsx`（機能有効時は device / CIBA / RP-Initiated Logout の `page.tsx`）も `.tsx` になり、`renderView(<views.loginPage {...params} />)` のように JSX でビューを描画します。自分ではビューを JSX で描かない `endpoints/authorize/page.ts`、google-login の `features/google-login/endpoints/login-google/page.ts`（どちらもエラー画面は `pages/errors.tsx` に任せる）、session-management の `features/session-management/endpoints/check-session/page.ts`（check_session_iframe の HTML は、ステップが JSX を使わずに文字列で組み立てる）と `pages/respond.ts` は `.ts` のままです。Express と Fastify の画面も hono/jsx で描くので、`hono` のインストールが要ります。JSX は `{...}` で埋め込んだ値をすべてエスケープするので、`login_hint` や `error_description` のような信頼できない値も手でエスケープせずに描画できます。
 
-画面はどれも、ブラウザの Cookie が指すトランザクションやセッションのために描きますが、URL にはそれが現れません（`/login` と `/consent` はどの認可リクエストでも同じ URL です）。保存された画面が別のトランザクションやブラウザに `csrf_token` や `login_hint` を見せないよう、`renderView()` は画面を `Cache-Control: no-store` で返します。キャッシュの扱いを変える画面では、`renderView(<views.loginPage {...params} />, { headers: { 'Cache-Control': '...' } })` のように `headers` を渡して上書きします。
+画面はどれも、ブラウザの Cookie が指すトランザクションやセッションのために描きます。保存された画面が別のトランザクションやブラウザに `csrf_token` や `login_hint` を見せないよう、`renderView()` は画面を `Cache-Control: no-store` で返します。キャッシュの扱いを変える画面では、`renderView(<views.loginPage {...params} />, { headers: { 'Cache-Control': '...' } })` のように `headers` を渡して上書きします。
 
 ビューは JSX 要素を返すコンポーネントです。`applyOidc` の `views` オプションで差し替えるときも、JSX で書きます。
 
@@ -549,14 +549,14 @@ maronn-oidc generate hono --flow op-flow.json -o ./oidc-provider
 
 ## Auth Transaction (Cookie + csrf_token)
 
-`/authorize` から `/login`・`/consent` へ認可リクエストを引き継ぐ認可トランザクションの ID は、URL にも HTML にも載せません。どのフレームワーク・どの機能構成でも同じで、トグルはありません。
+`/authorize` から `/login`・`/consent` へ認可リクエストを引き継ぐ認可トランザクションの ID は、HttpOnly Cookie と、URL とフォームの `transaction_id` で渡します。Cookie と `transaction_id` が同じリクエストだけを受け付けます。どのフレームワーク・どの機能構成でも同じで、トグルはありません。
 
-- `/authorize` はトランザクションを作ると、その ID を HttpOnly Cookie `__Host-oidc_txn`（`Secure; SameSite=Lax; Path=/; Max-Age=600`）でブラウザに渡し、クエリの無い `/login`（SSO で同意だけが残っている場合は `/consent`）へリダイレクトします
-- `/login`・`/consent` は Cookie からトランザクションを引き、フォームには `csrf_token` だけを埋め込みます。`csrf_token` は Cookie とは別の乱数で、トランザクションに保存してあり、リロードしても変わりません
-- `POST /login`・`POST /consent` は、まずブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたかを確かめ（`cookies.ts` の `isSameOriginFormPost()`）、次に Cookie が指すトランザクションに対して `csrf_token` を照合します
+- `/authorize` はトランザクションを作ると、その ID を HttpOnly Cookie `__Host-oidc_txn`（`Secure; SameSite=Lax; Path=/; Max-Age=600`）でブラウザに渡し、`/login?transaction_id=<ID>`（SSO で同意だけが残っている場合は `/consent?transaction_id=<ID>`）へリダイレクトします
+- `/login`・`/consent` は、URL の `transaction_id` が Cookie と同じかを確かめてからトランザクションを読み、フォームに `transaction_id` と `csrf_token` を埋め込みます。`csrf_token` は Cookie とは別の乱数で、トランザクションに保存してあり、リロードしても変わりません
+- `POST /login`・`POST /consent` は、まずブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたかを確かめ（`cookies.ts` の `isSameOriginFormPost()`）、次に URL とフォームの `transaction_id` を Cookie と照合し、最後に `csrf_token` をトランザクションと照合します
 - 同意の結果（承認・拒否）をクライアントへ返すときに Cookie を消します
 
-ID が URL に出ないので、ブラウザ履歴・アクセスログ・画面共有から漏れた ID で第三者に同意画面を開かれることはありません。OIDC Core 1.0 §3.1.2.3 / §3.1.2.4 は「認可リクエストを送った User-Agent の End-User」を認証・同意させることを前提にしていますが、その同一性を保証する手段は実装に委ねており、この Cookie がその手段です。
+ブラウザ履歴・アクセスログ・画面共有から URL の ID が漏れても、同じ ID の Cookie を持たないブラウザでは、ログイン画面も同意画面も開けません。OIDC Core 1.0 §3.1.2.3 / §3.1.2.4 は「認可リクエストを送った User-Agent の End-User」を認証・同意させることを前提にしていますが、その同一性を保証する手段は実装に委ねており、この Cookie がその手段です。
 
 Cookie・`csrf_token`・送信元チェックは、それぞれ別の脅威を受け持つので、1 つが破られても残りが効くように重ねています。
 
@@ -565,28 +565,29 @@ Cookie・`csrf_token`・送信元チェックは、それぞれ別の脅威を�
 | 別サイトからの偽の POST（CSRF） | `SameSite=Lax`（Cookie が付かない）、`csrf_token`（別サイトからは読めない）、送信元チェック |
 | 同じサイトのサブドメインからの偽の POST | `csrf_token`、送信元チェック（`Sec-Fetch-Site: same-site` を拒否） |
 | サブドメインが被害者のブラウザに自分のトランザクションの Cookie を設定する（Cookie tossing） | `__Host-` プレフィックス（ブラウザがサブドメインからの設定を拒否）、送信元チェック（設定できても、その Cookie と `csrf_token` を使った POST を拒否） |
-| Cookie の値そのものの盗難 | HttpOnly・Secure・URL に載せないこと。盗んだ本人が自分のブラウザで OP の画面を使う場合、OP 側だけでは防げない |
+| Cookie の値そのものの盗難 | HttpOnly・Secure。盗んだ本人が自分のブラウザで OP の画面を使う場合、OP 側だけでは防げない |
 
-送信元チェックは、`Sec-Fetch-Site` があれば `same-origin` と `none`（リロードなど利用者自身の操作）だけを通し、無ければ `Origin` が issuer のオリジンと一致することを求めます。どちらのヘッダーも無いリクエスト（curl などブラウザ以外）は通し、Cookie と `csrf_token` で判定します。Google が送ってくる `POST /login/google` はクロスサイトの POST なので対象外で、Google の `g_csrf_token` と nonce で守っています。Next.js の Server Action は Next.js 自身も `Origin` と `Host` を照合しますが、生成コードは issuer と比べる同じチェックをログインの Server Action の先頭でも行います。同意の判断を受ける Route Handler には Next.js の照合が無いので、このチェックだけが送信元を確かめます。
+送信元チェックは、`Sec-Fetch-Site` があれば `same-origin` と `none`（リロードなど利用者自身の操作）だけを通し、無ければ `Origin` が issuer のオリジンと一致することを求めます。どちらのヘッダーも無いリクエスト（curl などブラウザ以外）は通し、Cookie と `csrf_token` で判定します。Google が送ってくる `POST /login/google` はクロスサイトの POST なので対象外で、Google の `g_csrf_token` と nonce で守っています。Next.js の生成物では、ログインと同意のフォームを Route Handler が受けます。Route Handler には Next.js 自身の照合が無いので、このチェックだけが送信元を確かめます。
 
-URL にトランザクションを示すものがなくても、ログイン・同意画面はリロードできます。Cookie は同意の結果を返すまで（最長でトランザクションの有効期限の 10 分）残るので、リロードは同じ Cookie を付けた GET になり、同じトランザクションのフォーム（同じ `csrf_token`）がもう一度表示されます。Next.js はパスワードの誤りもフォームへのリダイレクトで返すので、その後のリロードも送信のやり直しになりません。
+ログイン・同意画面はリロードできます。Cookie は同意の結果を返すまで（最長でトランザクションの有効期限の 10 分）残るので、リロードは同じ Cookie を付けた GET になり、同じトランザクションのフォーム（同じ `csrf_token`）がもう一度表示されます。Next.js はパスワードの誤りもフォームへのリダイレクトで返すので、その後のリロードも送信のやり直しになりません。
 
-Cookie はブラウザに 1 つです。同じブラウザの別タブで新しい認可リクエストを始めると Cookie が置き換わり、先に開いていたタブのフォームは `csrf_token` が一致しないため拒否されます（そのタブをリロードすると、新しいほうの認可リクエストの画面になります）。古いタブから誤ったリクエストを完了させないための挙動です。
+Cookie はブラウザに 1 つです。同じブラウザの別タブで新しい認可リクエストを始めると Cookie が置き換わり、先に開いていたタブのフォームは `transaction_id` が一致しないため拒否されます。そのタブはリロードしても同じ理由で拒否されるので、アプリからやり直します。古いタブから誤ったリクエストを完了させないための挙動です。
 
 | 状況 | Hono / Express / Fastify | Next.js |
 |---|---|---|
-| Cookie が無い、または指すトランザクションが無い（不明・完了済み・期限切れ） | OP のエラー画面（400） | `not-found.tsx`（404） |
+| Cookie が無い、または指すトランザクションが無い（不明・完了済み・期限切れ） | OP のエラー画面（400） | 画面は `not-found.tsx`（404）、フォームは `oidc-error` へリダイレクト |
+| URL かフォームの `transaction_id` が、無いか Cookie と違う | OP のエラー画面（400） | 画面は `not-found.tsx`（404）、フォームは `oidc-error` へリダイレクト |
 | `csrf_token` が Cookie のトランザクションのものではない | OP のエラー画面（403） | `oidc-error` へリダイレクト |
 | OP 自身の画面以外から送られた（送信元チェックに失敗） | OP のエラー画面（403） | `oidc-error` へリダイレクト |
 
 curl などで手動でフローを進めるときは Cookie を持ち回ってください（Hono / Express / Fastify の例）。curl は `Secure` / `__Host-` の Cookie も `localhost` へは HTTP で送り返し、`Origin` / `Sec-Fetch-Site` は付けないので、送信元チェックでは止まりません。
 
 ```bash
-curl -sS -c jar.txt -o /dev/null 'http://localhost:3000/authorize?response_type=code&client_id=...&redirect_uri=...&scope=openid&code_challenge=...&code_challenge_method=S256'
-curl -sS -b jar.txt http://localhost:3000/login
-# ↑ 応答 HTML の csrf_token を控える
-curl -sS -b jar.txt -c jar.txt -X POST http://localhost:3000/login \
-  -d csrf_token=<控えた値> -d username=testuser -d password=password
+LOGIN=$(curl -sS -c jar.txt -o /dev/null -w '%{redirect_url}' 'http://localhost:3000/authorize?response_type=code&client_id=...&redirect_uri=...&scope=openid&code_challenge=...&code_challenge_method=S256')
+curl -sS -b jar.txt "$LOGIN"
+# ↑ 応答 HTML の transaction_id と csrf_token を控える
+curl -sS -b jar.txt -c jar.txt -X POST "$LOGIN" \
+  -d transaction_id=<控えた値> -d csrf_token=<控えた値> -d username=testuser -d password=password
 ```
 
 ## Feature Toggles

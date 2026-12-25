@@ -23,7 +23,7 @@ Sign in with Google（Google Identity Services、以下 GIS）の redirect mode 
 ```
 RP ──(認可リクエスト)──> OP /authorize        core: 認可リクエスト検証のステップ関数 → createAuthTransaction
                           │
-                          └─> OP /login（GET。transaction_id は生成コードの HttpOnly Cookie で届く）
+                          └─> OP /login（GET。transaction_id は生成コードの HttpOnly Cookie と URL で届く）
                                 issueGoogleLoginNonce       … nonce → transaction_id をストアに保存（サーバー側）
                                 buildGoogleSignInAttributes … g_id_onload の属性（data-ux_mode="redirect" / data-login_uri / data-nonce）
                                 画面側がその属性で g_id_onload と g_id_signin を描画（HTML / React / Vue）
@@ -327,7 +327,7 @@ googleLoginApp.post('/', async (c) => {
 
 ### 生成コードのトランザクション Cookie との関係
 
-CLI の生成コードは、認可トランザクションの ID を HttpOnly Cookie（`__Host-oidc_txn`、`SameSite=Lax`）だけでブラウザに渡す。Google からの POST はクロスサイトの遷移なので、ブラウザは Lax の Cookie をこの POST に付けない。そのため `login_uri` のルートではトランザクションを Cookie ではなく nonce から復元し、nonce の単回使用を束縛とみなす（nonce を発行するログイン画面は、Cookie を持つブラウザにしか表示されない）。続く `/consent` への遷移は通常のナビゲーションなので Cookie が付き、同意画面は Cookie からトランザクションを引く。生成コードが `POST /login`・`POST /consent` に掛ける送信元チェック（`Origin` / `Sec-Fetch-Site`）も、クロスサイトの POST を受ける `login_uri` には掛けない。
+CLI の生成コードは、認可トランザクションの ID を HttpOnly Cookie（`__Host-oidc_txn`、`SameSite=Lax`）と URL の `transaction_id` で渡し、両方が同じリクエストだけを受け付ける。Google からの POST はクロスサイトの遷移なので、ブラウザは Lax の Cookie をこの POST に付けない。そのため `login_uri` のルートではトランザクションを Cookie ではなく nonce から復元し、nonce の単回使用を束縛とみなす（nonce を発行するログイン画面は、Cookie を持つブラウザにしか表示されない）。続く `/consent` への遷移は通常のナビゲーションなので Cookie が付き、同意画面は Cookie からトランザクションを引く。生成コードが `POST /login`・`POST /consent` に掛ける送信元チェック（`Origin` / `Sec-Fetch-Site`）も、クロスサイトの POST を受ける `login_uri` には掛けない。
 
 ## 検証内容とドキュメントの対応
 

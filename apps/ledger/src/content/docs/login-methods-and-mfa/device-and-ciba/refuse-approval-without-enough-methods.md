@@ -29,6 +29,7 @@ tests:
   - 'apps/nextjs/src/app/_oidc-provider/features/device-authorization-grant/endpoints/device/pages.test.ts › The device screens with a loginPolicy › should answer 403 to a browser signed in before, when the policy asks for another method since then'
   - 'apps/nextjs/src/app/_oidc-provider/features/ciba/endpoints/ciba/pages.test.ts › The CIBA screens with a loginPolicy › should answer 403 at the login when the policy asks for another method'
   - 'apps/nextjs/src/app/_oidc-provider/features/ciba/endpoints/ciba/pages.test.ts › The CIBA screens with a loginPolicy › should answer 403 to a browser signed in before, when the policy asks for another method since then'
+prs: [345]
 ---
 
 ## このページを読む目的
@@ -105,4 +106,4 @@ CIBA の画面でも、`/ciba/login` と `/ciba/approve` が同じことをし�
 
 ## 経緯
 
-- この PR で、記録を足し、人の答えを待ってから実装した。
+- PR #345 で、記録を足し、人の答えを待ってから実装した。

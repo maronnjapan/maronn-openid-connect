@@ -20,6 +20,7 @@ tests:
   - 'apps/hono/src/oidc-provider/endpoints/login/login-flow.test.ts › Login from the authorization request to the ID Token › should end the login after the password without a loginPolicy, and put no amr in the ID Token by itself'
   - 'apps/nextjs/src/app/_oidc-provider/endpoints/login/login-flow.test.ts › Login from the authorization request to the ID Token › should sign the End-User in with a password and a code, and name both in the ID Token'
   - 'apps/nextjs/src/app/_oidc-provider/endpoints/login/login-flow.test.ts › Login from the authorization request to the ID Token › should name the methods in the ID Token of the authorization response (response_type=%s)'
+prs: [345]
 ---
 
 ## このページを読む目的
@@ -111,4 +112,4 @@ OP が自動で入れるか、`acrResolver` に任せるかには、選ぶ余地
 
 ## 経緯
 
-- この PR で、記録を足し、人の答えを待ってから実装した。
+- PR #345 で、記録を足し、人の答えを待ってから実装した。

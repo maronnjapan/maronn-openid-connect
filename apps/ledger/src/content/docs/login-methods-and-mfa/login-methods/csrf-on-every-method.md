@@ -14,6 +14,7 @@ tests:
   - 'apps/hono/src/oidc-provider/endpoints/login/login-method-form.test.tsx › LoginMethodForm › should post the transaction, the csrf_token and the login method with the fields of the method'
   - 'apps/hono/src/oidc-provider/endpoints/login/page.test.tsx › loginRoute › The forms of the login methods › should show the form of a method, with the values the login step checks, below the password form'
   - 'apps/nextjs/src/app/_oidc-provider/endpoints/login/pages.test.tsx › loginPage › The forms of the login methods › should show the form of a method, with the values the login step checks, below the password form'
+prs: [345]
 ---
 
 ## このページを読む目的
@@ -96,4 +97,4 @@ CSRF の対策が任意なら、行うかどうかを方式ごとに選べます
 
 ## 経緯
 
-- この PR で、記録を足し、実装した。
+- PR #345 で、記録を足し、実装した。

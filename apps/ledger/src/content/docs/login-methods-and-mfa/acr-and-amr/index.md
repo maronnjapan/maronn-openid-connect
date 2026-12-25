@@ -3,6 +3,7 @@ title: "使った方式の amr を acrResolver に渡す"
 description: 済ませた方式の記録から `amr` を取り出し、認可コードと一緒に残して、ID Token の `acr` と `amr` を決める `acrResolver` に渡すようにした実装。
 status: implemented
 focus: [ code, token ]
+prs: [345]
 ---
 
 ## このページを読む目的
@@ -137,4 +138,4 @@ SQL のストアは、このレコードを JSON の列に書くので、テー�
 
 ## 経緯
 
-- この PR で、記録を足し、実装した。
+- PR #345 で、記録を足し、実装した。

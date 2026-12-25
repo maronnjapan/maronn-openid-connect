@@ -16,6 +16,7 @@ tests:
   - 'apps/hono/src/oidc-provider/endpoints/authorize/steps/reuse-session.test.ts › reuseExistingSession › Session reused › should return the session when the End-User already consented to the requested scopes'
   - 'apps/hono/src/oidc-provider/endpoints/login/login-flow.test.ts › Login from the authorization request to the ID Token › should ask a browser with an OP session only for the method it lacks (db/%s)'
   - 'apps/nextjs/src/app/_oidc-provider/endpoints/login/login-flow.test.ts › Login from the authorization request to the ID Token › should ask a browser with an OP session only for the method it lacks'
+prs: [345]
 ---
 
 ## このページを読む目的
@@ -103,4 +104,4 @@ tests:
 
 ## 経緯
 
-- この PR で、記録を足し、人の答えを待ってから実装した。
+- PR #345 で、記録を足し、人の答えを待ってから実装した。

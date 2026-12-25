@@ -25,6 +25,7 @@ tests:
   - 'apps/nextjs/src/app/_oidc-provider/app.test.ts › createProviderDependencies › should hand the login methods and the policy of the options to the steps'
   - 'apps/nextjs/src/app/_oidc-provider/endpoints/login/login-flow.test.ts › Login from the authorization request to the ID Token › should sign the End-User in with a password and a code, and name both in the ID Token'
   - 'apps/nextjs/src/app/_oidc-provider/endpoints/login/login-flow.test.ts › Login from the authorization request to the ID Token › should go on with the code after a Google login'
+prs: [345]
 ---
 
 ## このページを読む目的
@@ -107,4 +108,4 @@ tests:
 
 ## 経緯
 
-- この PR で、記録を足し、実装した。
+- PR #345 で、記録を足し、実装した。

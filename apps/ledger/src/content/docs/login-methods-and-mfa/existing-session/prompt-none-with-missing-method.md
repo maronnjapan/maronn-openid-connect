@@ -11,6 +11,7 @@ focus: [ session, silent ]
 tests:
   - 'apps/hono/src/oidc-provider/endpoints/authorize/steps/authenticate-silently.test.ts › completePromptNoneRequest › Silent authentication › With a loginPolicy › should return the session with its login methods when the policy accepts them'
   - 'apps/hono/src/oidc-provider/endpoints/authorize/steps/authenticate-silently.test.ts › completePromptNoneRequest › Silent authentication › With a loginPolicy › should redirect login_required and drop the transaction when the session %s'
+prs: [345]
 ---
 
 ## このページを読む目的
@@ -106,4 +107,4 @@ tests:
 
 ## 経緯
 
-- この PR で、記録を足し、実装した。
+- PR #345 で、記録を足し、実装した。

@@ -23,6 +23,7 @@ tests:
   - 'apps/hono/src/oidc-provider/db/sql/schema.test.ts › SCHEMA_SQL › Tables › should give a browser_sessions table without login_methods the same columns after ALTER TABLE browser_sessions ADD COLUMN login_methods TEXT'
   - 'apps/hono/src/oidc-provider/endpoints/login/steps/establish-session.test.ts › establishBrowserSession › should store the completed login methods with the session of a provider with a loginPolicy'
   - 'apps/hono/src/oidc-provider/endpoints/login/steps/establish-session.test.ts › establishBrowserSession › should store a browser session for the subject with the login time in seconds'
+prs: [345]
 ---
 
 ## このページを読む目的
@@ -93,4 +94,4 @@ tests:
 
 ## 経緯
 
-- この PR で、記録を足し、人の答えを待ってから実装した。
+- PR #345 で、記録を足し、人の答えを待ってから実装した。

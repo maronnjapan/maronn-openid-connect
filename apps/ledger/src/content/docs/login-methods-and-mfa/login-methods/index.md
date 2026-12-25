@@ -3,6 +3,7 @@ title: "設定したログイン方式でエンドユーザーを認証する"
 description: パスワード、TOTP、パスキーのような方式を同じ型で書き、`/login` の手順が、設定された方式のフォームを出して、選ばれた方式に確かめさせるようにした実装。
 status: implemented
 focus: [ screen, authenticate ]
+prs: [345]
 ---
 
 ## このページを読む目的
@@ -218,4 +219,4 @@ export function LoginMethodForm(props: LoginMethodViewInput & { children?: Child
 
 ## 経緯
 
-- この PR で、記録を足し、実装した。
+- PR #345 で、記録を足し、実装した。

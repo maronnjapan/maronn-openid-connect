@@ -3,6 +3,7 @@ title: "ガイドの例を動かして確かめ、CLI とドキュメントを�
 description: ガイドに載せた TOTP とパスキーの例を、生成したコードに組み込んでブラウザで動かし、CLI が `steps.config.ts` に渡す値とドキュメントを、新しいログインの手順に合わせた実装。
 status: implemented
 focus: [ session, screen, authenticate, policy, token ]
+prs: [345]
 ---
 
 ## このページを読む目的
@@ -108,4 +109,4 @@ ID を Cookie だけで渡すと書いてありましたが、実際には URL �
 
 ## 経緯
 
-- この PR で、記録を足し、実装した。
+- PR #345 で、記録を足し、実装した。

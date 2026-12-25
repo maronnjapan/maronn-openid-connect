@@ -194,7 +194,6 @@ core のディレクトリは `hono` の中にあり、先に照らす `core` �
 | `apps/hono/src/oidc-provider/core/client-auth.ts` | 読まない（テストでない） | | |
 
 OpenID Conformance Suite（`tests/conformance`）は Docker で走る別の検査なので、カタログに入れない。
-`tests/e2e/reach/lcov.test.mjs` も、どの規則にも当たらないので読まない。
 例：このリポジトリでは 466 ファイルが当たる。
 
 ```ts

@@ -39,8 +39,8 @@ flowchart LR
 | 項目 | 内容 |
 |---|---|
 | 入力 | テストコード（Vitest のテスト、E2E の spec、機能ファイルから生成したテスト）、環境変数 `MARONN_REACH` と `MARONN_TEST_REPORTS` |
-| 出力 | 報告のディレクトリ（テストの結果の JSON と JUnit、テストごとの到達 `reach/*.jsonl`、テストごとの HTTP のやり取り `exchanges/*.jsonl`、行のカバレッジ `lcov.info`） |
-| 実装 | `packages/test-reach/src/`（`env.js`、`vitest.js`、`coverage.js`、`vitest-setup.js`、`exchanges.js`、`vitest-reporter.js`、`source-map.js`、`op.js`）、`testReports` を呼ぶ各 `vitest.config.ts`、`apps/hono/src/test-support/record-exchanges.ts`、`tests/e2e/fixtures.ts`、`tests/e2e/reach/`（`config.ts`、`global-setup.ts`、`global-teardown.ts`、`lcov.mjs`）、`tests/e2e/playwright.config.ts`、`tests/steps/playwright.config.ts`、`tests/steps/support/http.ts`、`apps/hono/src/server.ts`、`apps/nextjs/src/instrumentation.ts`、`apps/nextjs/next.config.mjs`<br>作る順：[再現の手順](README.md#再現の手順)の [5](README.md#5-計測と-http-の実行先) |
+| 出力 | 報告のディレクトリ（テストの結果の JSON、テストごとの到達 `reach/*.jsonl`、テストごとの HTTP のやり取り `exchanges/*.jsonl`） |
+| 実装 | `packages/test-reach/src/`（`env.js`、`vitest.js`、`coverage.js`、`vitest-setup.js`、`exchanges.js`、`vitest-reporter.js`、`source-map.js`、`op.js`）、`testReports` を呼ぶ各 `vitest.config.ts`、`apps/hono/src/test-support/record-exchanges.ts`、`tests/e2e/fixtures.ts`、`tests/e2e/reach/`（`config.ts`、`global-setup.ts`）、`tests/e2e/playwright.config.ts`、`tests/steps/playwright.config.ts`、`tests/steps/support/http.ts`、`apps/hono/src/server.ts`、`apps/nextjs/src/instrumentation.ts`、`apps/nextjs/next.config.mjs`<br>作る順：[再現の手順](README.md#再現の手順)の [5](README.md#5-計測と-http-の実行先) |
 
 計り方は、テストが動く場所で二つに分かれる。
 Vitest は Istanbul の計数を、E2E は OP のプロセスの V8 の計数を、テストの前後で比べる。
@@ -58,7 +58,6 @@ flowchart TB
     S5["②-5 E2E の実行の設定"]
     S6["②-6 OP の中の計測"]
     S7["②-7 E2E の<br/>テストごとの到達"]
-    S8["②-8 E2E の<br/>行のカバレッジ"]
   end
   S4["②-4 ソースマップの<br/>読み取り"]
   OUT["報告のディレクトリ"]
@@ -67,13 +66,10 @@ flowchart TB
   S1 --> S5
   S5 --> S6
   S6 --> S7
-  S6 --> S8
   S3 --> OUT
   S7 --> OUT
-  S8 --> OUT
   S4 -.-> S3
   S4 -.-> S6
-  S4 -.-> S8
 ```
 
 ## ②-1 スイッチと報告のディレクトリ
@@ -91,18 +87,16 @@ flowchart LR
     direction LR
     S5["②-5<br/>実行の設定"] --> S6["②-6<br/>OP の中の計測"]
     S6 --> S7["②-7<br/>テストごとの到達"]
-    S6 --> S8["②-8<br/>行のカバレッジ"]
   end
   S4["②-4<br/>ソースマップ"]
   S1 --> S2
   S1 --> S5
   S4 -.-> S3
   S4 -.-> S6
-  S4 -.-> S8
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S1 here
-  class S2,S3,S4,S5,S6,S7,S8 dim
+  class S2,S3,S4,S5,S6,S7 dim
 ```
 
 | 変数 | 値 | 意味 |
@@ -124,7 +118,7 @@ flowchart LR
 
 `test-reach` の出口と依存、計測した実行のコマンドは、⑦ にある。
 
-- `test-reach` の出口（`./env`、`./source-map`、`./vitest`、`./op` など）：[⑦-1-d](07-build-ci.md#-1-d-export)
+- `test-reach` の出口（`./env`、`./vitest`、`./op` など）：[⑦-1-d](07-build-ci.md#-1-d-export)
 - `test-reach` を devDependency に持つパッケージ：[⑦-1-e](07-build-ci.md#-1-e-依存)
 - 計測した実行のコマンドと変数：[⑦-5](07-build-ci.md#-5-ci-の-test-ジョブ)
 
@@ -133,27 +127,19 @@ flowchart LR
 | パス | 中身 | 書く節 |
 |---|---|---|
 | `vitest/<名前>.json` | Vitest の JSON の報告 | [②-2](#-2-vitest-の設定) |
-| `junit/vitest-<名前>.xml` | Vitest の JUnit | [②-2](#-2-vitest-の設定) |
-| `coverage/vitest/<名前>/lcov.info` | Vitest の行のカバレッジ | [②-2](#-2-vitest-の設定) |
 | `reach/vitest-<名前>.jsonl` | Vitest のテストごとの到達 | [②-3](#-3-vitest-のテストごとの到達) |
 | `exchanges/vitest-<名前>.jsonl` | Vitest のテストごとの HTTP のやり取り（今は `app-hono` だけ） | [②-3-d](#-3-d-http-のやり取り) |
 | `playwright/<実行先>.json` | E2E の Playwright の JSON | [②-5](#-5-e2e-の実行の設定) |
-| `junit/e2e-<実行先>.junit.xml` | E2E の JUnit | [②-5](#-5-e2e-の実行の設定) |
 | `playwright/in-process.json` | プロセス内のシナリオの JSON | [②-5](#-5-e2e-の実行の設定) |
-| `junit/features-in-process.junit.xml` | プロセス内のシナリオの JUnit | [②-5](#-5-e2e-の実行の設定) |
-| `v8/<実行先>/<役>-<pid>-takes.jsonl` | OP の V8 の生の計数 | [②-6](#-6-op-の中の計測) |
-| `v8/<実行先>/<役>-<pid>-sources.jsonl` | 計数のスクリプトとソースマップ | [②-6](#-6-op-の中の計測) |
 | `access/<実行先>-<役>.log` | OP のアクセスログ | [②-6](#-6-op-の中の計測) |
 | `reach/e2e-<実行先>.jsonl` | E2E のテストごとの到達 | [②-7](#-7-e2e-のテストごとの到達) |
-| `coverage/e2e/<実行先>/lcov.info` | E2E の行のカバレッジ | [②-8](#-8-e2e-の行のカバレッジ) |
 
 - `<名前>` は、パッケージ名からスコープを除いたもの（`@maronn-openid-connect/app-hono` は `app-hono`）
 - `<実行先>` は `hono` か `nextjs`
 - `<役>` は OP のインスタンスで、`main`、`xaa`、`dcr`、`rotation` のどれか
-- `<pid>` は OP のプロセスの番号
 
 ③ が読むのは、`vitest/`、`playwright/`、`reach/`、`exchanges/` である。
-`v8/` と `access/` は lcov と到達の行を作る途中のもので、③ は読まない。
+`access/` は到達の行を作る途中のもので、③ は読まない。
 
 ### ②-1-b 到達の行
 
@@ -225,18 +211,16 @@ flowchart LR
     direction LR
     S5["②-5<br/>実行の設定"] --> S6["②-6<br/>OP の中の計測"]
     S6 --> S7["②-7<br/>テストごとの到達"]
-    S6 --> S8["②-8<br/>行のカバレッジ"]
   end
   S4["②-4<br/>ソースマップ"]
   S1 --> S2
   S1 --> S5
   S4 -.-> S3
   S4 -.-> S6
-  S4 -.-> S8
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S2 here
-  class S1,S3,S4,S5,S6,S7,S8 dim
+  class S1,S3,S4,S5,S6,S7 dim
 ```
 
 ```ts
@@ -264,7 +248,7 @@ interface TestReportsOptions {
 flowchart LR
   A["testReports を呼ぶ"] --> B{"報告のディレクトリが<br/>あるか"}
   B -->|"無い"| X["空のオブジェクト<br/>設定は変わらない"]
-  B -->|"ある"| C["報告を足す<br/>JSON と JUnit"]
+  B -->|"ある"| C["JSON の報告を足す"]
   C --> D{"MARONN_REACH=1 で<br/>roots が一つ以上か"}
   D -->|"いいえ"| Y["報告だけ"]
   D -->|"はい"| E["計測を足す<br/>setup ファイル、Istanbul、<br/>到達の行のファイル"]
@@ -277,7 +261,7 @@ flowchart LR
 | キー | 値 | 足す条件 |
 |---|---|---|
 | `includeTaskLocation` | `true` | 報告を書く |
-| `reporters` | 既定のレポーター（`configDefaults.reporters`）、`vitest-reporter.js`、`junit` の順 | 報告を書く |
+| `reporters` | 既定のレポーター（`configDefaults.reporters`）、`vitest-reporter.js` の順 | 報告を書く |
 | `setupFiles` | `vitest-setup.js` の絶対パス。<br>`exchanges` を渡したときは、その後ろに、`exchanges` をパッケージのディレクトリから解いた絶対パス | 計る |
 | `fsModuleCache` | `false`（下の「計るときのモジュールのキャッシュ」） | 計る |
 | `coverage` | 下の表 | 計る |
@@ -292,8 +276,6 @@ flowchart LR
 | `repositoryRoot` | パッケージから上へたどり、最初に `pnpm-workspace.yaml` があるディレクトリ（無ければ投げる） |
 | `reachFile` | `<報告>/reach/vitest-<名前>.jsonl`（計るときだけ） |
 | `exchangesFile` | `<報告>/exchanges/vitest-<名前>.jsonl`（計り、`exchanges` を渡したときだけ） |
-
-`junit` には `{ outputFile: <報告>/junit/vitest-<名前>.xml }` を渡す。
 
 パッケージのディレクトリは、`root` が URL か `file:` で始まればパスに直し、`/\.[cm]?[jt]s$/` に合えばその親とする。
 合わなければ、末尾の `/` を除いたそれ自身である。
@@ -310,9 +292,8 @@ flowchart LR
 | `include` | `roots` のディレクトリごとの `<パッケージからの相対パス>/**/*.{js,jsx,ts,tsx,mjs,mts}`（相対パスが空なら `.`） |
 | `exclude` | `**/node_modules/**`、`**/dist/**`、`**/*.d.ts`、`**/*.test.*`、`**/*.spec.*`、`**/test-helpers.ts`、`**/test-support/**` |
 | `allowExternal` | `true`（`../core/src` のような、パッケージの外のディレクトリも含める） |
-| `reporter` | `[['lcovonly', { file: 'lcov.info', projectRoot: <リポジトリ> }]]`（lcov のパスをリポジトリからにする） |
-| `reportsDirectory` | `<報告>/coverage/vitest/<名前>` |
-| `reportOnFailure` | `true`（テストが落ちても lcov を書く） |
+| `reporter` | `[]`（使うのは計数だけなので、Vitest には報告を書かせない） |
+| `reportsDirectory` | `<報告>/coverage-<名前>`（Vitest が実行の間だけ計数を置き、終わりに消す） |
 
 #### 入力のソースマップを残す計数の入れ方
 
@@ -372,18 +353,16 @@ flowchart LR
     direction LR
     S5["②-5<br/>実行の設定"] --> S6["②-6<br/>OP の中の計測"]
     S6 --> S7["②-7<br/>テストごとの到達"]
-    S6 --> S8["②-8<br/>行のカバレッジ"]
   end
   S4["②-4<br/>ソースマップ"]
   S1 --> S2
   S1 --> S5
   S4 -.-> S3
   S4 -.-> S6
-  S4 -.-> S8
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S3 here
-  class S1,S2,S4,S5,S6,S7,S8 dim
+  class S1,S2,S4,S5,S6,S7 dim
 ```
 
 ```mermaid
@@ -507,7 +486,7 @@ setup ファイルも `coverage.js` も `exchanges.js` も、`node:fs` と `node
 |---|---|
 | 作るとき | `super({ outputFile, filterMeta })` の `filterMeta` で、JSON の報告に `meta.reach` と `meta.exchanges` を入れない |
 | `onInit` | `reachFile` と `exchangesFile` のあるものを、親のディレクトリを作って空のファイルにする |
-| `onCoverage` | 何もせず、JSON の報告に計数の表を入れない（lcov が持つ） |
+| `onCoverage` | 何もせず、JSON の報告に計数の表を入れない（読むものが無い） |
 | `onTestCaseResult` | `reachFile` があり、`meta.reach` が配列なら、`rawReachOf` の一行を足し、その行の関数を元のソースと照らす（下の「到達とソースの照合」）。<br>`exchangesFile` があり、`meta.exchanges` が空でない配列なら、`rawExchangesOf` の一行を足す（[②-3-d](#-3-d-http-のやり取り)） |
 | `onTestRunEnd` | `JsonReporter` の報告を書いた後、照合に落ちた関数が一つでもあれば、エラーを投げて実行を失敗させる |
 
@@ -769,28 +748,26 @@ flowchart LR
     direction LR
     S5["②-5<br/>実行の設定"] --> S6["②-6<br/>OP の中の計測"]
     S6 --> S7["②-7<br/>テストごとの到達"]
-    S6 --> S8["②-8<br/>行のカバレッジ"]
   end
   S4["②-4<br/>ソースマップ"]
   S1 --> S2
   S1 --> S5
   S4 -.-> S3
   S4 -.-> S6
-  S4 -.-> S8
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S4 here
-  class S1,S2,S3,S5,S6,S7,S8 dim
+  class S1,S2,S3,S5,S6,S7 dim
 ```
 
 | 関数 | 入力 | 出力 | 使う節 |
 |---|---|---|---|
-| `decodeMappings(mappings)` | `mappings` の文字列 | 行ごとのセグメントの配列 | [②-3](#-3-vitest-のテストごとの到達)、[②-6](#-6-op-の中の計測)、[②-8](#-8-e2e-の行のカバレッジ) |
+| `decodeMappings(mappings)` | `mappings` の文字列 | 行ごとのセグメントの配列 | [②-3](#-3-vitest-のテストごとの到達)、[②-6](#-6-op-の中の計測) |
 | `encodeMappings(lines)` | 行ごとのセグメントの配列 | `mappings` の文字列 | `flattenSourceMap` |
-| `decodeSourceMap(map)` | `.map` の JSON か `inputSourceMap` | `{ sources, sourceRoot?, names, lines }` | [②-3](#-3-vitest-のテストごとの到達)、[②-6](#-6-op-の中の計測)、[②-8](#-8-e2e-の行のカバレッジ) |
+| `decodeSourceMap(map)` | `.map` の JSON か `inputSourceMap` | `{ sources, sourceRoot?, names, lines }` | [②-3](#-3-vitest-のテストごとの到達)、[②-6](#-6-op-の中の計測) |
 | `originalPositionFor(map, line, column)` | 1 からの行と 0 からの列 | 元の `{ source, line, column }` | [②-3](#-3-vitest-のテストごとの到達) |
 | `firstOriginalPositionIn(map, start, end)` | 生成後の範囲 | 範囲の中の最初の元の位置 | [②-6](#-6-op-の中の計測) |
-| `flattenSourceMap(map)` | `sections` を持つソースマップ | 一枚のソースマップ | [②-6](#-6-op-の中の計測)、[②-8](#-8-e2e-の行のカバレッジ) |
+| `flattenSourceMap(map)` | `sections` を持つソースマップ | 一枚のソースマップ | [②-6](#-6-op-の中の計測) |
 
 **セグメント**は `[生成の列, ソースの番号, 元の行, 元の列, 名前の番号]` の数の配列で、どれも 0 から数える。
 長さは 1、4、5 のどれかで、長さ 4 以上のものだけが元の位置を持つ。
@@ -862,18 +839,16 @@ flowchart LR
     direction LR
     S5["②-5<br/>実行の設定"] --> S6["②-6<br/>OP の中の計測"]
     S6 --> S7["②-7<br/>テストごとの到達"]
-    S6 --> S8["②-8<br/>行のカバレッジ"]
   end
   S4["②-4<br/>ソースマップ"]
   S1 --> S2
   S1 --> S5
   S4 -.-> S3
   S4 -.-> S6
-  S4 -.-> S8
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S5 here
-  class S1,S2,S3,S4,S6,S7,S8 dim
+  class S1,S2,S3,S4,S6,S7 dim
 ```
 
 ### ②-5-a 実行先
@@ -894,8 +869,8 @@ flowchart LR
 
 | 関数 | 返すもの | 条件（満たさなければ空） |
 |---|---|---|
-| `reportReporters()` | `['json', { outputFile: <報告>/playwright/<実行先>.json }]` と `['junit', { outputFile: <報告>/junit/e2e-<実行先>.junit.xml }]` | 報告のディレクトリがある |
-| `reachRun()` | `{ workers: 1, globalSetup, globalTeardown }` | `reachOn` |
+| `reportReporters()` | `[['json', { outputFile: <報告>/playwright/<実行先>.json }]]` | 報告のディレクトリがある |
+| `reachRun()` | `{ workers: 1, globalSetup }` | `reachOn` |
 | `reachEnv(role, issuer)` | OP のインスタンスに渡す環境変数（[②-5-c](#-5-c-op-のインスタンス)） | `reachOn` で、報告のディレクトリがある |
 
 `playwright.config.ts` は、`reporter` の `list` と `html` の後に `reportReporters()` を足し、`reachRun()` を設定に広げる。
@@ -904,7 +879,6 @@ flowchart LR
 
 `globalSetup`（`reach/global-setup.ts`）は、到達の行のファイルを空にする。
 ワーカーでなく本体で空にするのは、Playwright が失敗の後に新しいワーカーを立てるからである。
-`globalTeardown` は [②-8](#-8-e2e-の行のカバレッジ) で扱う。
 
 ### ②-5-c OP のインスタンス
 
@@ -918,7 +892,6 @@ flowchart LR
 | 変数 | 値 |
 |---|---|
 | `MARONN_REACH` | `1` |
-| `MARONN_TEST_REPORTS` | 報告のディレクトリ |
 | `MARONN_REACH_PORT` | 制御のポート |
 | `MARONN_REACH_TARGET` | 実行先 |
 | `MARONN_REACH_ROLE` | `role` |
@@ -952,8 +925,8 @@ flowchart LR
 
 | シナリオのタグ | 設定 | 到達 | 報告 |
 |---|---|---|---|
-| `@http` | `tests/e2e/playwright.config.ts` の project `http` | 計る | E2E と同じ `playwright/<実行先>.json`、`junit/e2e-<実行先>.junit.xml`、`reach/e2e-<実行先>.jsonl` |
-| `@hono`、`@nextjs` | `tests/steps/playwright.config.ts` の project `in-process-hono` と `in-process-nextjs` | 計らない | `playwright/in-process.json` と `junit/features-in-process.junit.xml` |
+| `@http` | `tests/e2e/playwright.config.ts` の project `http` | 計る | E2E と同じ `playwright/<実行先>.json` と `reach/e2e-<実行先>.jsonl` |
+| `@hono`、`@nextjs` | `tests/steps/playwright.config.ts` の project `in-process-hono` と `in-process-nextjs` | 計らない | `playwright/in-process.json` |
 
 `@http` の報告の `<実行先>` は、その E2E の実行の実行先（`hono` か `nextjs`）である。
 ③ は、`@http` のシナリオの結果と到達を、その実行先のものにする。
@@ -1008,18 +981,16 @@ flowchart LR
     direction LR
     S5["②-5<br/>実行の設定"] --> S6["②-6<br/>OP の中の計測"]
     S6 --> S7["②-7<br/>テストごとの到達"]
-    S6 --> S8["②-8<br/>行のカバレッジ"]
   end
   S4["②-4<br/>ソースマップ"]
   S1 --> S2
   S1 --> S5
   S4 -.-> S3
   S4 -.-> S6
-  S4 -.-> S8
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S6 here
-  class S1,S2,S3,S4,S5,S7,S8 dim
+  class S1,S2,S3,S4,S5,S7 dim
 ```
 
 OP に Istanbul を使わないのは、計測の変換を差し込む先が、OP の起動の仕方で違うからである。
@@ -1031,26 +1002,26 @@ V8 の計数はランタイムが持つので、同じ口で両方の OP を計�
 sequenceDiagram
   participant C as Playwright の本体
   participant O as OP のプロセス
-  participant G as global setup と teardown
+  participant G as global setup
   participant W as ワーカー
   C->>C: reachEnv で OP ごとの環境を作る
   C->>O: webServer で main、xaa、dcr、rotation を起動する
   O->>O: startReach が計測と制御のポートを始める
-  C->>G: global setup が到達の行のファイルを空にする
+  C->>G: 走らせる
+  G->>G: 到達の行のファイルを空にする
   loop テストごと、ワーカーは一つ
     W->>O: reset、テスト、collect（②-7）
   end
-  C->>G: global teardown が lcov を書く（②-8）
   C->>O: OP を止める
 ```
 
-Playwright は、`webServer` を起動してから `globalSetup` を、`globalTeardown` の後に `webServer` を止める。
+Playwright は、`webServer` を起動してから `globalSetup` を走らせる。
 
 ### ②-6-a 計測を始める場所
 
 計測は、OP がアプリのモジュールを読む前に、`startReach`（[②-6-b](#-6-b-startreach-の手順)）で始める。
 V8 がアプリのモジュールを最初の行から数えるためである。
-設計書の「確かめたこと」では、遅れて始めると走らなかった関数が結果から抜け、lcov がそれを走ったと数えた。
+設計書の「確かめたこと」では、遅れて始めると、走らなかった関数が結果から抜けた。
 
 | OP | 始める場所 | 呼び方 |
 |---|---|---|
@@ -1104,14 +1075,11 @@ startReach(options?: {
 
 1. `MARONN_REACH` が `1` でなければ、何もせず `undefined` を返す
 2. `port` が正の整数でなければ、`MARONN_REACH=1 needs MARONN_REACH_PORT, the control port of the reach` を投げる
-3. 生の計数のディレクトリ `<報告>/v8/<target>/` を作る（報告のディレクトリが無ければ `<報告>` は `<リポジトリ>/work/test-reports`）
-4. その中の `<role>-` で始まるファイルを消し、`<role>-<pid>-takes.jsonl` と `<role>-<pid>-sources.jsonl` を空で作る
-5. `process.setSourceMapsEnabled(true)` で、`findSourceMap` がソースマップを返すようにする
-6. `node:inspector/promises` の `Session` をつなぎ、`Profiler.enable`、`Debugger.enable`、`Debugger.setSkipAllPauses({ skip: true })`、`Profiler.startPreciseCoverage({ callCount: true, detailed: true })` を順に送る
-7. `accessLog` があれば、アクセスログを始める（[②-6-g](#-6-g-アクセスログ)）
-8. 制御のポートを `127.0.0.1` で開く
+3. `process.setSourceMapsEnabled(true)` で、`findSourceMap` がソースマップを返すようにする
+4. `node:inspector/promises` の `Session` をつなぎ、`Profiler.enable`、`Debugger.enable`、`Debugger.setSkipAllPauses({ skip: true })`、`Profiler.startPreciseCoverage({ callCount: true, detailed: true })` を順に送る
+5. `accessLog` があれば、アクセスログを始める（[②-6-g](#-6-g-アクセスログ)）
+6. 制御のポートを `127.0.0.1` で開く
 
-古い `<role>-` のファイルを消すのは、[②-8](#-8-e2e-の行のカバレッジ) がディレクトリのファイルを全部読むからである。
 `Debugger` を有効にするのは、`tsx` がメモリに置く生成後のコードを `Debugger.getScriptSource` で得るためである。
 このスレッドが止まると再開する者がいないので、`setSkipAllPauses` で止まらないようにする。
 
@@ -1140,44 +1108,35 @@ startReach(options?: {
 
 ### ②-6-d 一回の取り出し
 
-一回の取り出しは、スクリプトを一つずつ見て、全部を見た後に takes の行を書く。
+`reset` の取り出しは、返った計数を捨てる。
+`collect` の取り出しは、スクリプトを一つずつ見て、走った関数を集める。
 
 ```mermaid
 flowchart TB
   A["takePreciseCoverage<br/>スクリプトごとの計数"]
+  D{"collect か"}
+  X["計数を捨てる"]
   subgraph PER["スクリプトごと"]
     direction TB
     B{"走った関数があり<br/>関数カタログのコードを<br/>含むか"}
-    C["行のカバレッジ用の<br/>関数を残す ②-8-a"]
-    D{"collect か"}
     F["走った関数を<br/>元の位置に戻す ②-6-f"]
     N{"次のスクリプトが<br/>あるか"}
-    B -->|"はい"| C
-    C --> D
-    D -->|"collect"| F
-    D -->|"reset"| N
+    B -->|"はい"| F
     F --> N
     B -->|"いいえ<br/>飛ばす"| N
   end
-  G["残したスクリプトがあれば<br/>takes に一行を足す"]
   H["走った関数を返す"]
-  A --> B
+  A --> D
+  D -->|"reset"| X
+  D -->|"collect"| B
   N -->|"ある"| B
-  N -->|"無い"| G
-  G --> H
+  N -->|"無い"| H
 ```
 
 「走った関数がある」は、`ranges[0].count` が 1 以上の関数が一つでもあることである。
-最初の分岐を通ったスクリプトは、残す関数が空でも takes の行に入る。
-takes の一行は次の形である。
+スクリプトの関数は、次の形で返る。
 
 ```ts
-// <役>-<pid>-takes.jsonl の一行。取り出しごとに一つ
-interface Take {
-  kind: 'reset' | 'collect';
-  at: number; // Date.now()
-  scripts: Array<{ scriptId: string; url: string; functions: FunctionCoverage[] }>;
-}
 // V8 の形
 interface FunctionCoverage {
   functionName: string;
@@ -1185,13 +1144,6 @@ interface FunctionCoverage {
   ranges: Array<{ startOffset: number; endOffset: number; count: number }>; // [0] が関数の全体
 }
 ```
-
-行のカバレッジ用には、`functionsForLines`（[②-8-a](#-8-a-取り出しに残す関数)）が残す関数を、さらに絞る。
-残すのは、`startOffset` が 0 か、関数カタログの範囲（`spans`）に重なるものである。
-バンドルには React や Next.js も入っているからである。
-
-ファイルは取り出しのたびに、その場で足して書く（`appendFileSync`）。
-Playwright は実行の終わりに、OP が受け取れるシグナル無しで OP を止めるからである。
 
 ### ②-6-e スクリプトの読み方
 
@@ -1202,7 +1154,6 @@ Playwright は実行の終わりに、OP が受け取れるシグナル無しで
 3. `findSourceMap(url)`、無ければ `findSourceMap(path)` でソースマップを得る
 4. 関数カタログのコードを含むか（`catalog`）を、下の表で決める
 5. `catalog` なら、関数カタログのソースに戻る範囲（`spans`）を求める
-6. `catalog` なら、sources のファイルに一行を足す
 
 | ソースマップ | `catalog` が真になる条件 | `spans` |
 |---|---|---|
@@ -1211,7 +1162,6 @@ Playwright は実行の終わりに、OP が受け取れるシグナル無しで
 
 ```ts
 interface Script {
-  url: string;
   path: string; // スクリプトの絶対パス
   source: string; // 生成後のコード
   lineStarts: number[]; // 各行の始まりのオフセット
@@ -1250,28 +1200,6 @@ interface Script {
 | 10 から 20 | 重ならない（`[0, 10)` は 10 を含まない） |
 | 15 から 25 | 重なる |
 
-sources のファイルの一行は次の形である。
-
-```ts
-// <役>-<pid>-sources.jsonl の一行。関数カタログのコードを含むスクリプトごとに一度
-interface ScriptSource {
-  scriptId: string;
-  url: string;
-  sourceFile?: string; // ディスクのファイルが生成後のコードと同じとき（Turbopack のチャンク、packages/*/dist）
-  source?: string; // そうでないとき（tsx がメモリに置くコード）
-  sourceMapFile?: string; // 末尾の sourceMappingURL がファイルを名指し、それがあるとき
-  sourceMap?: object | null; // そうでないとき（findSourceMap の payload）
-}
-```
-
-`sourceMapFile` は、ソースマップがあるときだけ、コードの末尾 1,024 文字の `/\/\/[#@] sourceMappingURL=([^\s'"]+)\s*$/` から取る。
-`data:` の URL は名指しとみなさない。
-`file://` の URL はパスに直し、ほかはスクリプトのディレクトリから `decodeURIComponent` して解く。
-ディスクにあるものは、写さずにファイルを名指す（Turbopack のチャンクは数 MB ある）。
-
-例：`work/test-reports` の hono の `main` では、313 のスクリプトのうち 81 が `packages/*/dist` のファイルを名指す。
-残る 232 は `apps/hono/src` のもので、`source` と `sourceMap` を行に持つ。
-
 ### ②-6-f 走った関数
 
 `collect` の取り出しは、スクリプトの関数のうち、次のどれにも当たらないものを走った関数とする。
@@ -1281,7 +1209,7 @@ interface ScriptSource {
 | `ranges[0]` が無いか、その `count` が 0 | 走っていない |
 | `startOffset` が 0 | モジュールの最上位 |
 | `functionName` が `<` で始まる | クラスのフィールドの初期化（`<instance_members_initializer>`、`<static_initializer>`） |
-| `spans` に重ならない | 関数カタログの外のコード |
+| `spans` に重ならない | 関数カタログの外のコード（バンドルには React や Next.js も入っている） |
 | その位置のコードが `(__turbopack_context__` で始まる | Turbopack がモジュールを包む関数 |
 | 元の位置が無いか、関数カタログの外 | 元のソースに戻せないか、戻した先が関数カタログでない |
 
@@ -1329,7 +1257,7 @@ interface ScriptSource {
 - `apps/hono/package.json`：`start`、`build`
 - `apps/nextjs/src/instrumentation.ts`：`register`
 - `apps/nextjs/next.config.mjs`
-- `packages/test-reach/src/op.js`：`startReach`、`take`、`scriptOf`、`originalOf`、`sourcePathOf`、`spansOf`、`meets`、`functionsForLines`、`sourceMapFileOf`
+- `packages/test-reach/src/op.js`：`startReach`、`take`、`scriptOf`、`originalOf`、`sourcePathOf`、`spansOf`、`meets`
 - `packages/cli/src/__tests__/test-reach-isolation.test.ts`
 
 ## ②-7 E2E のテストごとの到達
@@ -1347,18 +1275,16 @@ flowchart LR
     direction LR
     S5["②-5<br/>実行の設定"] --> S6["②-6<br/>OP の中の計測"]
     S6 --> S7["②-7<br/>テストごとの到達"]
-    S6 --> S8["②-8<br/>行のカバレッジ"]
   end
   S4["②-4<br/>ソースマップ"]
   S1 --> S2
   S1 --> S5
   S4 -.-> S3
   S4 -.-> S6
-  S4 -.-> S8
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S7 here
-  class S1,S2,S3,S4,S5,S6,S8 dim
+  class S1,S2,S3,S4,S5,S6 dim
 ```
 
 ```mermaid
@@ -1477,188 +1403,10 @@ fixture は、終了の時刻を取る前にその読み取りを待つ。
 
 実装：`tests/e2e/fixtures.ts`（`test`、`watch`、`watchBrowser`、`recordedRequest`、`recordApi`、`redirectErrorOf`、`challengeErrorOf`、`jsonErrorOf`、`control`、`loggedHops`、`requestsOf`、`statusOf`）
 
-## ②-8 E2E の行のカバレッジ
-
-OP が取り出しごとに書いた生の計数を、実行の終わりに一つの lcov にまとめる。
-
-```mermaid
-flowchart LR
-  S1["②-1<br/>スイッチ"]
-  subgraph VT["Vitest"]
-    direction LR
-    S2["②-2<br/>設定"] --> S3["②-3<br/>テストごとの到達"]
-  end
-  subgraph EE["E2E"]
-    direction LR
-    S5["②-5<br/>実行の設定"] --> S6["②-6<br/>OP の中の計測"]
-    S6 --> S7["②-7<br/>テストごとの到達"]
-    S6 --> S8["②-8<br/>行のカバレッジ"]
-  end
-  S4["②-4<br/>ソースマップ"]
-  S1 --> S2
-  S1 --> S5
-  S4 -.-> S3
-  S4 -.-> S6
-  S4 -.-> S8
-  classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
-  classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
-  class S8 here
-  class S1,S2,S3,S4,S5,S6,S7 dim
-```
-
-lcov は、`tests/e2e` の devDependency の四つのライブラリで書く（版は [⑦-1-e](07-build-ci.md#-1-e-依存)）。
-
-| ライブラリ | 使い道 |
-|---|---|
-| `v8-to-istanbul` | V8 の計数を、ソースマップを通して Istanbul の形にする |
-| `istanbul-lib-coverage` | 取り出しごとの計数を、一つの表に足す |
-| `istanbul-lib-report` | 書き出す先のディレクトリと表から、報告の文脈を作る |
-| `istanbul-reports` | `lcovonly` で `lcov.info` を書く |
-
-この節の検査（`reach/lcov.test.mjs`）は、`tests/e2e` の `test:unit`（`node --test reach/*.test.mjs`）で走る。
-
-### ②-8-a 取り出しに残す関数
-
-`functionsForLines(functions)` は、取り出しの関数のうち、行のカバレッジに要るものを残す。
-
-1. 関数を、始まりの小さい順、同じなら終わりの大きい順に並べる（外が先）
-2. 囲む関数の積み上げを持ち、今の関数の始まり以下で終わるものを降ろす
-3. 次のどれかに当たる関数を残す
-   - 最上位である（`startOffset` が 0）
-   - 走った（`count` が 1 以上）
-   - 囲む関数が無い
-   - すぐ外の関数が最上位である
-   - すぐ外の関数が走った
-4. 今の関数を積み上げに載せる
-
-落とすのは、走らなかった関数のうち、すぐ外の関数が最上位でなく、走ってもいないものである。
-その行は、すでに 0 だからである。
-
-最上位とその直下を残すのには、二つの理由がある。
-
-- v8-to-istanbul は、どの範囲にも入らない行を走ったと数える
-- tsx のモジュールの最上位は、元のソースに戻らない
-
-そのため、最上位の直下の関数は、走らなかったことを自分の範囲で示す必要がある。
-
-例（`op.test.js`）：外から順に次の関数があり、走ったのは `ran` だけとする。
-
-| 関数 | すぐ外の関数 | 残すか |
-|---|---|---|
-| `''`（最上位） | 無し | 残す |
-| `wrapper` | 最上位 | 残す |
-| `ran` | `wrapper` | 残す（走った） |
-| `callbackOfRan` | `ran` | 残す（外が走った） |
-| `idle` | `wrapper` | 落とす |
-| `insideIdle` | `idle` | 落とす |
-| `topIdle` | 最上位 | 残す |
-
-### ②-8-b lcov の組み立て
-
-`coverageOf` は、生の計数をスクリプトごとに Istanbul の形にし、一つの表に足す。
-
-```mermaid
-flowchart LR
-  subgraph PREP["スクリプトごとに一度"]
-    direction TB
-    A["コードを読む"] --> B["ソースマップを<br/>正規化する"]
-    B --> C["ソースごとの<br/>範囲を求める"]
-  end
-  subgraph TAKE["取り出しのスクリプトごと"]
-    direction TB
-    D["v8-to-istanbul<br/>で変換する"] --> E["範囲に囲む関数の<br/>回数を当てる"]
-    E --> F["V8 の範囲を当てる"]
-    F --> G["計数の表に足す"]
-  end
-  subgraph LAST["最後に一度"]
-    direction TB
-    H["関数カタログの<br/>ファイルだけ残す"] --> I["lcov.info を書く"]
-  end
-  PREP --> TAKE
-  TAKE --> LAST
-```
-
-`coverageOf(directory, root)` は、`<prefix>-sources.jsonl` ごとに、同じ `<prefix>` の `-takes.jsonl` を読む（名前の順）。
-takes が無ければ、その組を飛ばす。
-ディレクトリが無ければ、空の表を返す。
-JSONL の空の行は飛ばす。
-
-スクリプトの準備は、`scriptId` ごとに一度だけ行う。
-
-1. コードは、行の `source`、無ければ `sourceFile`、無ければ `url` のファイルを読む
-2. ソースマップは、`sourceMapFile` を読むか、行の `sourceMap` を使う
-3. ソースマップを正規化する（下の表）
-4. ソースごとの範囲（`sourceSpans`）を求める
-
-ソースマップが無いスクリプトは、ソースマップ無しで変換し、範囲を当てない。
-
-| 正規化 | 規則 |
-|---|---|
-| 平らにする | `flattenSourceMap`（[②-4-c](#-4-c-索引つきのソースマップ)） |
-| `sources` | 絶対パスにし（下の表）、file URL にする |
-| `sourcesContent` | 関数カタログのソースはマップの中身かディスクのファイル、ほかは空の文字列 |
-| `sourceRoot` | 除く |
-
-| `source` の形 | 絶対パス（`absoluteSource`） |
-|---|---|
-| `file://` で始まる | `fileURLToPath` |
-| Turbopack の `[project]`（[②-6-e](#-6-e-スクリプトの読み方) と同じ正規表現） | `<リポジトリ>/` に、残りを `decodeURIComponent` して付ける |
-| ほか | `webpack://<名前>/` を除いて `decodeURIComponent` し、絶対パスでなければ生成後のファイルのディレクトリから解く |
-
-tsx はソースの中身を持たないので、ディスクから読む。
-バンドルのほかのソース（React、Next.js）を空にするので、その行は報告に出ない。
-
-`sourceSpans` は、関数カタログのソースごとに、生成後の範囲を一つ決める。
-
-1. ソースの番号ごとに、生成の位置で最初と最後のセグメント、元の位置（行、列）で最も前と最も後のセグメントを求める
-2. 最も前の位置が最も後の位置より前（`earliest.offset < latest.offset + 1`）なら、範囲は `[earliest.offset, latest.offset + 1)`
-3. そうでなければ、`[first.offset, last.offset + 1)`
-
-生成の最後の対応までにしないのは、tsx が関数の後に置く `__name(fn, "fn")` が、関数の名前の位置に戻るからである。
-そこまでにすると、最後の関数の本体の行が 1 のまま残る。
-
-取り出しのスクリプトごとに、次の処理をする。
-sources のファイルに無い `scriptId` は飛ばす。
-
-1. `v8ToIstanbul(path, 0, { source, sourceMap: { sourcemap } }, (file) => !関数カタログのソース(file))` を作り、`load()` する
-2. `applyCoverage` に、ソースごとの範囲を関数として先に、取り出しの関数を後に渡す
-3. 範囲の関数の回数は、その範囲を囲む最も小さい関数の回数（無ければ 0）とする（`enclosingCount`）
-4. `toIstanbul()` の結果を、計数の表（`istanbul-lib-coverage`）に足す
-
-範囲を先に当てるのは、v8-to-istanbul がどの行も 1 から始め、V8 の範囲で下げるからである。
-tsx のモジュールの最上位と Turbopack の包みは元に戻らないので、走らなかった関数の行が 1 のまま残る。
-範囲の回数は、リセットの後は 0、モジュールを読み込んだ取り出しでは 1 になる。
-
-最後に、計数の表を関数カタログのソースだけに絞る。
-v8-to-istanbul は、除いたソースもファイルとして残すからである。
-
-`writeLcov({ target, reports?, root? })` は、次の処理をする。
-
-1. 報告のディレクトリが無ければ投げる
-2. `coverageOf(<報告>/v8/<target>)` を求める
-3. `istanbul-lib-report` の出力先を `<報告>/coverage/e2e/<target>` にする
-4. `istanbul-reports` の `lcovonly`（`{ file: 'lcov.info', projectRoot: <リポジトリ> }`）を書く
-5. ファイルの数を返す
-
-`globalTeardown`（`reach/global-teardown.ts`）は `writeLcov({ target, reports })` を呼び、`[reach] coverage/e2e/<実行先>/lcov.info: <数> files` を出す。
-
-手では、`MARONN_TEST_REPORTS`（か `MARONN_REACH=1`）を付けて `node tests/e2e/reach/lcov.mjs <実行先>...` で書く。
-実行先が無ければ、使い方を出して終了コードを 2 にする。
-あれば実行先ごとに、`coverage/e2e/<実行先>/lcov.info: <数> files` を出す（`[reach] ` は付かない）。
-
-例：`work/test-reports` では、`coverage/e2e/hono/lcov.info` が 313 ファイル、`nextjs` が 194 ファイルを持つ。
-
-実装：
-
-- `packages/test-reach/src/op.js`：`functionsForLines`
-- `tests/e2e/reach/lcov.mjs`：`coverageOf`、`writeLcov`、`normalizedSourceMap`、`absoluteSource`、`sourceSpans`、`enclosingCount`
-- `tests/e2e/reach/global-teardown.ts`
-- `tests/e2e/reach/lcov.test.mjs`
-
 ## この章の出力
 
 - 報告のディレクトリ（書く側は `MARONN_TEST_REPORTS`、③ は `MAP_TEST_REPORTS` で同じディレクトリを名指す）
 - ③ が読むもの：`vitest/*.json`、`playwright/*.json`、`reach/*.jsonl`（到達の行、`RawReach`）
-- CI では、`v8/` と `access/` を除いて artifact `test-reports` に入れ、③ の動く `map` ジョブへ渡す（[⑦-5](07-build-ci.md#-5-ci-の-test-ジョブ)、[⑦-6](07-build-ci.md#-6-ci-の-map-ジョブ)）
+- CI では、`access/` を除いて artifact `test-reports` に入れ、③ の動く `map` ジョブへ渡す（[⑦-5](07-build-ci.md#-5-ci-の-test-ジョブ)、[⑦-6](07-build-ci.md#-6-ci-の-map-ジョブ)）
 
 [全体像](README.md) ｜ ← [① テストを読む](01-read.md) ｜ ② 実行して計る ｜ [③ 結果と関数に結ぶ](03-join.md) →

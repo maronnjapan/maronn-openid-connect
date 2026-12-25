@@ -349,7 +349,7 @@ export default defineConfig({
   reporter: [
     ['list'],
     ['html', { outputFolder: 'playwright-report', open: 'never' }],
-    // MARONN_TEST_REPORTS or MARONN_REACH=1: the JSON and JUnit reports.
+    // MARONN_TEST_REPORTS or MARONN_REACH=1: the JSON report.
     ...reportReporters(),
   ],
   // MARONN_REACH=1: one test at a time, and the reach files (reach/config.ts).

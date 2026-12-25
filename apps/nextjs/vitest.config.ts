@@ -32,7 +32,7 @@ export default defineConfig({
     },
     // MARONN_REACH=1: the functions each test runs, kept to these roots of the
     // function catalog (core sits in apps/hono: _oidc-provider/core/index.ts
-    // re-exports it). MARONN_TEST_REPORTS: the JSON and JUnit reports.
+    // re-exports it). MARONN_TEST_REPORTS: the JSON report.
     ...testReports({
       root: import.meta.url,
       roots: ['apps/nextjs/src/app', 'apps/hono/src/oidc-provider/core', 'packages/experimental/src', 'packages/google-login/src'],

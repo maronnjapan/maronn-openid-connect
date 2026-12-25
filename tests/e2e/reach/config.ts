@@ -2,13 +2,12 @@
  * The reports and the reach of an E2E run, for playwright.config.ts and
  * fixtures.ts (apps/map/docs/design-test-catalog.md §2):
  *
- * - With MARONN_TEST_REPORTS (or MARONN_REACH=1), the JSON and JUnit reports
- *   of Playwright: playwright/<target>.json and junit/e2e-<target>.junit.xml.
+ * - With MARONN_TEST_REPORTS (or MARONN_REACH=1), the JSON report of
+ *   Playwright: playwright/<target>.json.
  * - With MARONN_REACH=1 against apps/hono or apps/nextjs (the OPs that start
  *   packages/test-reach), every OP instance gets a control port (its own
  *   port + 1) and an access log, the tests run one at a time, and the
- *   fixture writes the reach of each test to reach/e2e-<target>.jsonl. The
- *   global teardown writes coverage/e2e/<target>/lcov.info.
+ *   fixture writes the reach of each test to reach/e2e-<target>.jsonl.
  *
  * Without either variable nothing here changes the run.
  */
@@ -54,28 +53,23 @@ export const reachOn = reachEnabled() && opPackage in MEASURED;
 export const reachFile = reports === undefined ? '' : join(reports, 'reach', `e2e-${target}.jsonl`);
 
 /**
- * The reporters of the reports (JSON and JUnit) to add to the console and
- * HTML ones; none without MARONN_TEST_REPORTS or MARONN_REACH=1.
+ * The reporter of the JSON report to add to the console and HTML ones; none
+ * without MARONN_TEST_REPORTS or MARONN_REACH=1.
  */
 export function reportReporters(): ReporterDescription[] {
-  if (reports === undefined) return [];
-  return [
-    ['json', { outputFile: join(reports, 'playwright', `${target}.json`) }],
-    ['junit', { outputFile: join(reports, 'junit', `e2e-${target}.junit.xml`) }],
-  ];
+  return reports === undefined ? [] : [['json', { outputFile: join(reports, 'playwright', `${target}.json`) }]];
 }
 
 /**
  * The part of the Playwright config the reach needs: one test at a time (the
  * counts and the access log of the OP are cut per test), and the global
- * setup and teardown of the reach files.
+ * setup of the reach file.
  */
-export function reachRun(): { workers?: number; globalSetup?: string; globalTeardown?: string } {
+export function reachRun(): { workers?: number; globalSetup?: string } {
   if (!reachOn) return {};
   return {
     workers: 1,
     globalSetup: fileURLToPath(new URL('./global-setup.ts', import.meta.url)),
-    globalTeardown: fileURLToPath(new URL('./global-teardown.ts', import.meta.url)),
   };
 }
 
@@ -94,7 +88,6 @@ export function reachEnv(role: string, issuer: string): Record<string, string> {
   process.env[OPS_VARIABLE] = JSON.stringify([...ops, op]);
   return {
     MARONN_REACH: '1',
-    MARONN_TEST_REPORTS: reports,
     MARONN_REACH_PORT: String(control),
     MARONN_REACH_TARGET: target,
     MARONN_REACH_ROLE: role,

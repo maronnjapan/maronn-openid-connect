@@ -25,7 +25,7 @@ export default defineConfig({
     // MARONN_REACH=1: the functions each test runs, kept to these roots of the
     // function catalog, and the requests the tests send to the app with what
     // ran while it answered (the recorder of `exchanges`).
-    // MARONN_TEST_REPORTS: the JSON and JUnit reports.
+    // MARONN_TEST_REPORTS: the JSON report.
     ...testReports({
       root: import.meta.url,
       roots: ['apps/hono/src/oidc-provider', 'apps/hono/src/web', 'packages/experimental/src', 'packages/google-login/src'],

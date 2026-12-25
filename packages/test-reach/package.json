@@ -9,7 +9,6 @@
       "types": "./src/env.d.ts",
       "import": "./src/env.js"
     },
-    "./source-map": "./src/source-map.js",
     "./vitest": {
       "types": "./src/vitest.d.ts",
       "import": "./src/vitest.js"

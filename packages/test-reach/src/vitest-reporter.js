@@ -1,8 +1,7 @@
 /**
  * The reporter of the reports and the reach of a Vitest run, in the main
- * process: Vitest's own JSON report (without the coverage map, which the
- * lcov already holds, and without the reach and the exchanges on the meta),
- * and, when the setup file measured the reach, one RawReach line a test
+ * process: Vitest's own JSON report (without the coverage map, which nothing
+ * reads, and without the reach and the exchanges on the meta), and, when the setup file measured the reach, one RawReach line a test
  * (packages/test-catalog/src/model.ts) in a JSONL file. When the package
  * also records its HTTP exchanges (exchanges.js), it writes one
  * RawExchanges line for each test that sent a request in another JSONL file.
@@ -214,7 +213,7 @@ export default class TestReportsReporter extends JsonReporter {
     }
   }
 
-  /** Leave the coverage map out of the JSON report: the lcov has it. */
+  /** Leave the coverage map out of the JSON report: nothing reads it. */
   onCoverage() {}
 
   /**

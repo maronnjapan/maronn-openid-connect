@@ -3,14 +3,15 @@
  * `test`: nothing at all unless MARONN_TEST_REPORTS or MARONN_REACH is set,
  * so `pnpm test` runs as it always has.
  *
- * - Reports (either variable): Vitest's JSON (vitest/<name>.json) and JUnit
- *   (junit/vitest-<name>.xml) next to the usual console reporter.
+ * - Reports (either variable): Vitest's JSON (vitest/<name>.json) next to the
+ *   usual console reporter.
  * - Reach (MARONN_REACH=1, for a package that names the roots it reaches):
- *   the Istanbul coverage of those roots, its lcov (coverage/vitest/<name>/lcov.info),
- *   and a setup file that takes the functions each test ran from the counters,
- *   which the reporter writes as reach/vitest-<name>.jsonl. The coverage is
- *   instrumented by reachInstrumenter, so that the counters in the workers
- *   carry the input source map the setup file maps their positions back with.
+ *   the Istanbul counters of those roots, and a setup file that takes the
+ *   functions each test ran from them, which the reporter writes as
+ *   reach/vitest-<name>.jsonl. The coverage of Vitest is on for its counters
+ *   alone and writes no report. It is instrumented by reachInstrumenter, so
+ *   that the counters in the workers carry the input source map the setup
+ *   file maps their positions back with.
  * - Exchanges (with the reach, for a package that names the setup file of its
  *   recorder): that setup file after the one of the reach, and the HTTP
  *   exchanges of each test (exchanges.js), which the reporter writes as
@@ -73,11 +74,10 @@ function packageName(directory) {
  * provider makes, with its options, except that each file coverage keeps the
  * input source map (the code Vite transformed → the original source). The
  * provider's own sets `inputSourceMap: false` and keeps the maps in the main
- * process for the lcov, so the counters a worker reads would carry none, and
- * the setup file (vitest-setup.js) and the recorder (exchanges.js) would read
- * lines of the transformed code: Vite's printer drops blank lines and joins
- * the lines of an import, so a function lands lines above its declaration.
- * The lcov is the same either way: Istanbul maps it with this same map.
+ * process, so the counters a worker reads would carry none, and the setup
+ * file (vitest-setup.js) and the recorder (exchanges.js) would read lines of
+ * the transformed code: Vite's printer drops blank lines and joins the lines
+ * of an import, so a function lands lines above its declaration.
  * @param {import('vitest/node').InstrumenterOptions} options The options the provider gives every instrumenter.
  * @returns {import('vitest/node').CoverageInstrumenter}
  */
@@ -127,7 +127,6 @@ export function testReports({ root, name, roots = [], exchanges, env = process.e
         ...(reach ? { reachFile: join(directory, 'reach', `vitest-${report}.jsonl`) } : {}),
         ...(recorder ? { exchangesFile: join(directory, 'exchanges', `vitest-${report}.jsonl`) } : {}),
       }],
-      ['junit', { outputFile: join(directory, 'junit', `vitest-${report}.xml`) }],
     ],
     ...(reach
       ? {
@@ -147,9 +146,9 @@ export function testReports({ root, name, roots = [], exchanges, env = process.e
             include: roots.map((path) => `${relative(packageRoot, resolve(repository, path)) || '.'}/**/*.{js,jsx,ts,tsx,mjs,mts}`),
             exclude: NOT_CATALOG,
             allowExternal: true,
-            reporter: [['lcovonly', { file: 'lcov.info', projectRoot: repository }]],
-            reportsDirectory: join(directory, 'coverage', 'vitest', report),
-            reportOnFailure: true,
+            // Only the counters: no report. Vitest keeps them in this directory during the run and deletes it at the end.
+            reporter: [],
+            reportsDirectory: join(directory, `coverage-${report}`),
           },
         }
       : {}),

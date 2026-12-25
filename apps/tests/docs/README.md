@@ -603,7 +603,6 @@ API のうち 51 枚は、行き先が `own` か `app` だけで、エンドポ�
 - 計る 4 パッケージの devDependencies の `@vitest/coverage-istanbul`（Vitest と同じ版）と、`packages/test-reach` の devDependencies の `@vitest/istanbul-lib-instrument`（入力のソースマップを残す計数の入れ方、[②-2-a](02-measure.md#-2-a-返すもの)）
 - `apps/hono/src/server.ts`、`apps/nextjs/src/instrumentation.ts`、`apps/nextjs/next.config.mjs`
 - `tests/e2e/fixtures.ts`、`tests/e2e/reach`、spec の `test` の import 先、`tests/e2e/playwright.config.ts` のレポーターと `reachRun` と `reachEnv`
-- `tests/e2e/package.json` の `test:unit` と、ルートの `test:ci` のその項
 - `.github/scripts/lint-e2e-fixtures.mjs` と、ルートの `lint` のその項
 - `tests/steps/playwright.config.ts` のレポーター（`MARONN_TEST_REPORTS` か `MARONN_REACH=1` のとき）
 - `packages/cli/src/__tests__/test-reach-isolation.test.ts`
@@ -617,13 +616,13 @@ http の実行先として、次を足す。
 
 確かめ方：
 
-- `pnpm --filter @maronn-openid-connect/test-reach test` と `pnpm --filter @maronn-openid-connect/e2e test:unit` が通る
+- `pnpm --filter @maronn-openid-connect/test-reach test` が通る
 - `packages/cli` の `test-reach-isolation.test.ts` が通る
 - `node .github/scripts/lint-e2e-fixtures.mjs` が `E2E specs take test from tests/e2e/fixtures.ts.` を出す
 - `pnpm --filter @maronn-openid-connect/test-steps lint` が、二つの設定の生成で通る
-- `MARONN_REACH=1 pnpm --filter @maronn-openid-connect/core test` で、`work/test-reports` に `vitest/core.json`、`junit/vitest-core.xml`、`reach/vitest-core.jsonl`、`coverage/vitest/core/lcov.info` ができる
+- `MARONN_REACH=1 pnpm --filter @maronn-openid-connect/core test` で、`work/test-reports` に `vitest/core.json` と `reach/vitest-core.jsonl` ができる
 - `MARONN_REACH=1 pnpm --filter @maronn-openid-connect/app-hono test` で、ほかに `exchanges/vitest-app-hono.jsonl` ができ、どのテストも通る（計らない `pnpm test` も、今までと同じに通る）
-- `MARONN_REACH=1 pnpm run test:e2e` で、`playwright/hono.json`、`reach/e2e-hono.jsonl`、`coverage/e2e/hono/lcov.info` ができる（Next.js の分は `nextjs` の名前で）
+- `MARONN_REACH=1 pnpm run test:e2e` で、`playwright/hono.json` と `reach/e2e-hono.jsonl` ができる（Next.js の分は `nextjs` の名前で）
 
 例：到達の行は、Vitest の 5 パッケージで 4,880 行である。
 E2E は実行先ごとに 122 行で、spec が 121 行、`@http` のシナリオが 1 行である。

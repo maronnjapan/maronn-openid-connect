@@ -148,7 +148,7 @@ describe('countsLines and countAddedLines', () => {
       'packages/core/src/token.test.ts',
       'apps/hono/src/test-support/context.ts',
       'tests/e2e/fixtures.ts',
-      'tests/e2e/reach/lcov.d.mts',
+      'tests/e2e/apps/client.mjs',
       'samples/hono-cloudflare/src/oidc-provider/app.ts',
       'apps/map/docs/design-request-premises.md',
       'apps/map/public/data/map.json',

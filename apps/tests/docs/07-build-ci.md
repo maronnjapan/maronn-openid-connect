@@ -110,7 +110,7 @@ flowchart LR
 | `build` | `core`、`experimental`、`google-login`、`cli`、`map-analysis`、`test-catalog` の `build` |
 | `build:map` | `cli` の `build` → `map-analysis` の `build` → `test-catalog` の `build` → `map` の `build` |
 | `lint` | `lint-import-boundaries.mjs` → `lint-provider-layers.mjs` → `lint-function-docs.mjs` → `lint-function-forms.mjs` → `lint-e2e-fixtures.mjs` → `lint-features.mjs` → `lint-steps.mjs` → `lint-tests.mjs` → `test-steps` の `lint` |
-| `test:ci` | `test:ci-gate` → `test:supply-chain` → `test:release-contract` → `packages/*` の `test` → `apps/*` の `test` → `e2e` の `test:unit` → `cli` の `test:matrix` → `test:conformance` |
+| `test:ci` | `test:ci-gate` → `test:supply-chain` → `test:release-contract` → `packages/*` の `test` → `apps/*` の `test` → `cli` の `test:matrix` → `test:conformance` |
 | `test:features` | `test-steps` の `test` |
 | `test:e2e` | `e2e` の `test:e2e` |
 | `test:ci-gate` | `node .github/scripts/verify-ci-gate.mjs` |
@@ -120,7 +120,6 @@ flowchart LR
 
 - `build` に `map-analysis` と `test-catalog` を入れるのは、`lint-tests.mjs` が `packages/test-catalog/dist/index.js` を読むからである
 - `build:map` が `test-catalog` を地図より先にビルドするのは、データの段がその `dist` を import するからである
-- `test:ci` の `e2e` の `test:unit` は、`tests/e2e/reach/*.test.mjs` を `node --test` で走らせる
 
 ### ⑦-1-b パッケージのスクリプト
 
@@ -138,8 +137,7 @@ flowchart LR
 | `packages/test-reach` | `test`、`typecheck` | `vitest run`、`tsc --noEmit`。<br>ビルドは無い |
 | `tests/e2e` | `test:e2e` | `test:e2e:app-hono` → `test:e2e:app-nextjs` |
 | | `test:e2e:app-hono`、`test:e2e:app-nextjs` | アプリの `build` → `bddgen` → 下の表の変数で `playwright test` |
-| | `test:unit` | `node --test reach/*.test.mjs` |
-| | `typecheck` | `tsc --noEmit` と、`apps/client.mjs`、`apps/resource-server.mjs`、`reach/lcov.mjs` の `node --check` |
+| | `typecheck` | `tsc --noEmit` と、`apps/client.mjs`、`apps/resource-server.mjs` の `node --check` |
 | `tests/steps` | `test` | `bddgen && playwright test`。<br>プロセス内の実行先を走らせる |
 | | `lint` | `bddgen && bddgen -c ../e2e/playwright.config.ts`（[⑦-7-e](#-7-e-未定義と曖昧なステップ)） |
 | | `typecheck` | `tsconfig.json`、`tsconfig.hono.json`、`tsconfig.nextjs.json` のそれぞれで `tsc --noEmit -p`（中身は [①-8-g](01-read.md#-8-g-ステップ定義の-tsconfig)） |
@@ -184,7 +182,7 @@ E2E のスクリプトは、ポートを次の値に固定する。
 | `outputDir` | `./test-results` |
 | `fullyParallel` | `true` |
 | `forbidOnly` | `!!process.env.CI` |
-| `reporter` | `list`。<br>報告のディレクトリがあれば、`json` と `junit` を足す（[②-5-d](02-measure.md#-5-d-機能ファイルのテスト)） |
+| `reporter` | `list`。<br>報告のディレクトリがあれば、`json` を足す（[②-5-d](02-measure.md#-5-d-機能ファイルのテスト)） |
 | `retries`、`workers`、`webServer` | 書かない（Playwright の既定） |
 
 `http` の project は E2E の設定の中にある。
@@ -210,7 +208,7 @@ redirect URI は何も配らず、ステップがブラウザの行き着いた 
 |---|---|---|
 | `packages/test-catalog` | `.` | `dist/index.js`（型は `dist/index.d.ts`） |
 | | `./model` | 型だけ（`src/model.ts`、[⑤-1](05-data.md#-1-ファイルの一覧)） |
-| `packages/test-reach` | `./env`、`./source-map`、`./vitest`、`./vitest-setup`、`./vitest-reporter`、`./exchanges`、`./op` | `src` の同じ名前の `.js`。<br>`./env`、`./vitest`、`./exchanges`、`./op` には `.d.ts` を添える |
+| `packages/test-reach` | `./env`、`./vitest`、`./vitest-setup`、`./vitest-reporter`、`./exchanges`、`./op` | `src` の同じ名前の `.js`。<br>`./env`、`./vitest`、`./exchanges`、`./op` には `.d.ts` を添える |
 
 ### ⑦-1-e 依存
 
@@ -227,8 +225,6 @@ redirect URI は何も配らず、ステップがブラウザの行き着いた 
 | `@maronn-openid-connect/map-analysis`、`cli` | `workspace:*` | `packages/test-catalog` | 地図の解析を使う。<br>解析はビルドした CLI を読む（[①-2-a](01-read.md#-2-a-入力と地図から使うもの)） |
 | `playwright-bdd` | `^9.2.1` | `tests/e2e`、`tests/steps` | 機能ファイルから Playwright のテストを生成する |
 | `@playwright/test` | `^1.64.1` | `tests/steps` | プロセス内の実行先を走らせる |
-| `v8-to-istanbul` | `^9.3.0` | `tests/e2e` | E2E の V8 の計数を Istanbul の形にする |
-| `istanbul-lib-coverage`、`istanbul-lib-report`、`istanbul-reports` | `^3.2.2`、`^3.0.1`、`^3.2.0` | `tests/e2e` | E2E の lcov を書く |
 | `@maronn-openid-connect/test-catalog` | `workspace:*` | `apps/map`、`apps/tests` | データの段がテストを読む。<br>テストのページは型だけを読む |
 
 新しいパッケージ `tests/steps`（`@maronn-openid-connect/test-steps`）は、ほかに `typescript`（`^7.0.2`）と `@types/*` を持つ。
@@ -613,9 +609,9 @@ types に `edited` を足さないのは、タイトルや本文の編集でも�
 
 | ステップ | 書くもの |
 |---|---|
-| `pnpm run test:ci` | Vitest のどのパッケージも `vitest/<名前>.json` と `junit/vitest-<名前>.xml`。<br>計測する 4 パッケージ（`experimental`、`google-login`、`app-hono`、`app-nextjs`。core のテストは `app-hono` で走る）は、ほかに `reach/vitest-<名前>.jsonl` と `coverage/vitest/<名前>/lcov.info`。<br>`app-hono` は、ほかに `exchanges/vitest-app-hono.jsonl`（[②-3-d](02-measure.md#-3-d-http-のやり取り)） |
-| `pnpm run test:features` | `playwright/in-process.json`、`junit/features-in-process.junit.xml` |
-| `pnpm run test:e2e` | 実行先（`hono`、`nextjs`）ごとに `playwright/<実行先>.json`、`junit/e2e-<実行先>.junit.xml`、`reach/e2e-<実行先>.jsonl`、`coverage/e2e/<実行先>/lcov.info`。<br>途中のものとして `v8/<実行先>/` と `access/<実行先>-<役>.log` |
+| `pnpm run test:ci` | Vitest のどのパッケージも `vitest/<名前>.json`。<br>計測する 4 パッケージ（`experimental`、`google-login`、`app-hono`、`app-nextjs`。core のテストは `app-hono` で走る）は、ほかに `reach/vitest-<名前>.jsonl`。<br>`app-hono` は、ほかに `exchanges/vitest-app-hono.jsonl`（[②-3-d](02-measure.md#-3-d-http-のやり取り)） |
+| `pnpm run test:features` | `playwright/in-process.json` |
+| `pnpm run test:e2e` | 実行先（`hono`、`nextjs`）ごとに `playwright/<実行先>.json` と `reach/e2e-<実行先>.jsonl`。<br>途中のものとして `access/<実行先>-<役>.log` |
 
 `.github/scripts` のテストは `node --test` で走り、報告を書かない。
 そのため、テストのページでは結果の無いテストになる（例：301 件）。
@@ -628,11 +624,10 @@ hono の E2E が落ちると、Next.js の E2E は走らず、その報告は無
 | artifact | 中身 | 条件 | 無いとき |
 |---|---|---|---|
 | `oidc-e2e-reports` | `tests/e2e/playwright-report`、`tests/e2e/test-results` | `always()` | 何もしない（`if-no-files-found: ignore`） |
-| `test-reports` | `work/test-reports` から `v8/` と `access/` を除いたもの | `!cancelled()` | 何もしない（`if-no-files-found: ignore`） |
+| `test-reports` | `work/test-reports` から `access/` を除いたもの | `!cancelled()` | 何もしない（`if-no-files-found: ignore`） |
 
 どちらも `actions/upload-artifact@v7` で上げる。
-`v8/` と `access/` は、lcov と到達の行を作る途中のもので、地図は読まない。
-例：計測した実行では、`v8/` が約 17.7 MB、残す分が約 18.8 MB である（1 MB は 1,000,000 バイト）。
+`access/` は、到達の行を作る途中のもので、地図は読まない。
 
 実装：
 

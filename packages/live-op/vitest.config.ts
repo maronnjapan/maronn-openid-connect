@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 // The tests run the built bundle (dist/live-op.js and dist/node.js, the ones a host loads), so they read none of vite.config.ts.
 export default defineConfig({
   test: {
-    // MARONN_TEST_REPORTS (or MARONN_REACH=1): the JSON and JUnit reports.
+    // MARONN_TEST_REPORTS (or MARONN_REACH=1): the JSON report.
     ...testReports({ root: import.meta.url }),
     include: ['src/**/*.test.ts'],
     environment: 'node',

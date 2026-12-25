@@ -36,10 +36,7 @@ export default defineConfig<object, InProcessOptions>({
     ['list'],
     ...(reports === undefined
       ? []
-      : ([
-          ['json', { outputFile: `${reports}/playwright/in-process.json` }],
-          ['junit', { outputFile: `${reports}/junit/features-in-process.junit.xml` }],
-        ] as const)),
+      : ([['json', { outputFile: `${reports}/playwright/in-process.json` }]] as const)),
   ],
   projects: [
     {

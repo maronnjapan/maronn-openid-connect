@@ -288,8 +288,6 @@ Vitest のレポーターが出す名前は `describe` の連なりと `it` の�
 Playwright も同じで、機能ファイルから生成したテストは `@id` のタグが Playwright のタグとして残る。
 再試行（Playwright の `retries`）は最後の結果を採り、試行回数を残す。
 
-同じ実行で JUnit XML も書く。
-
 ### テストごとの到達
 
 到達の記録は、テストごとに実際に通った関数カタログの関数と、通ったエンドポイントの列である。
@@ -313,11 +311,11 @@ V8 の計数はランタイムが持つので、起動の仕方とバンドラ�
 E2E 用の RP（`tests/e2e/apps/client.mjs`）が裏で叩く `/token` と `/userinfo` はブラウザには見えないので、OP のアクセスログ（`hono/logger` を `MARONN_REACH=1` のときにファイルへ出す）を、テストの開始と終了の時刻で切って足す。
 時刻で切れるのは、E2E が順に走るからである。
 
-計数から関数の id への対応づけは、計数をまず Istanbul の形にそろえてから行う。
-V8 の計数は `v8-to-istanbul` で Istanbul の形にし、そのときにソースマップで元のファイルと行に戻す。
+計数から関数の id への対応づけは、関数の位置を元のファイルと行に戻してから行う。
+V8 の計数は、走った関数の始まりの位置を、OP の中でソースマップを使って元のファイルと行に戻す。
 ソースマップは、tsx が実行するファイルでは tsx が付けるものを、Next.js では `next build` のサーバーのソースマップを使う（後者は到達を取るビルドでだけ有効にする）。
 Vitest の Istanbul の計数は、`istanbul-lib-source-maps` で元の行に戻す。
-そろえた計数の `fnMap`（関数の名前と宣言の位置）を、関数カタログの札（ファイルと宣言の行の範囲）に引く。
+戻した位置（Istanbul では `fnMap` が持つ宣言の位置）を、関数カタログの札（ファイルと宣言の行の範囲）に引く。
 バンドルで関数の名前が変わることがあるので、名前ではなく、元の位置を含む札のうち最も内側のものを採る。
 分岐の計数（`branchMap`）は、木の決定のノード（`if`、`switch`、`cond-expr`）の行と引けるので、「この決定のこの側を通ったテスト」も同じ記録から求まる。
 この設計では関数の到達までを範囲にし、決定の側の到達は後で足す。
@@ -346,12 +344,6 @@ interface ReachRecord {
 計測の口は、生成物にも公開物にも混ざらない。
 `test-reach` は devDependency で、それを呼ぶ `server.ts` と `instrumentation.ts` は CLI が抽出する根の外にあり、`MARONN_REACH=1` のときだけ動的に import する。
 念のため、CLI のテンプレートに `test-reach` が含まれないことをテストで確かめる。
-
-### 行のカバレッジとの関係
-
-同じ計測から、実行全体の行のカバレッジ（lcov）も出る。
-Vitest では coverage のプロバイダーが lcov を書き、E2E ではテストごとの計数を `istanbul-lib-coverage` で足し合わせて `istanbul-lib-report` で lcov にする。
-地図はテストごとの到達を関数と決定の単位で見せ、行の割合は出さない。
 
 ## 3. 規則に基づく自然言語のテスト定義
 
@@ -808,7 +800,7 @@ id にして、データは全体で 22 MB（`tests.json` 4 MB、`outline.json` 
 プレビューを作る `map` のジョブと消すジョブは、別のワークフローになっても同じ concurrency の group（`map-preview-<PR の番号>`、打ち切らない）で順に走らせ、`map` のジョブは PR が閉じていればプレビューを作らない。
 `test` のジョブの間に PR を閉じると、削除が先に走り、後から `map` のジョブがプレビューを作り直して残すからである。これも CI の検査が確かめる。
 
-1. `test`：`pnpm run test:ci` を `MARONN_REACH=1` で走らせ、Vitest の JSON、JUnit、lcov、到達の JSONL を artifact にする。E2E も同じジョブで、`MARONN_REACH=1` で `apps/hono` と `apps/nextjs` を起動して走らせる（Next.js は到達を取るビルドでサーバーのソースマップを有効にする）
+1. `test`：`pnpm run test:ci` を `MARONN_REACH=1` で走らせ、Vitest の JSON と到達の JSONL を artifact にする。E2E も同じジョブで、`MARONN_REACH=1` で `apps/hono` と `apps/nextjs` を起動して走らせる（Next.js は到達を取るビルドでサーバーのソースマップを有効にする）
 2. `map`：artifact を受け取り（`MAP_TEST_REPORTS`）、`build:map` がテストカタログと差分も作る。テストが落ちても、そこまでの結果で作る。地図のビルド（`apps/map` の `build`）は、データの段、地図のページ、テストの画面のビルド（`apps/tests` の `vite build`。データは `public/data` から `dist/data` に写る）、その `dist/` を地図の `dist/tests/` に写す段（`apps/map/scripts/copy-tests-viewer.mjs`）、検査の順に走る。検査より前に写すので、検査が落ちた PR でもプレビューにテストの画面が入る。写す段は、テストの画面がビルドされていないとき、データが無いとき、地図のデータにテストのファイルが残っているときに落ちる。デプロイとコメントは前のとおりで、コメントにはテストの画面の「この PR のテスト」（`<プレビューの URL>/tests/#/pr`）へのリンクを足した
 3. main への push：本番にデプロイする。PR の結果を main の結果とは比べないので、基準になる結果は残さない
 
@@ -822,11 +814,10 @@ id にして、データは全体で 22 MB（`tests.json` 4 MB、`outline.json` 
 | 用途 | 道具 | 新規か |
 |---|---|---|
 | テストコードの読み取り | TypeScript のコンパイラ API | 既存（`map-analysis` が使う） |
-| ユニットと API のテストの実行、JSON と JUnit のレポーター、`setup` ファイル | Vitest 5 | 既存 |
-| E2E の実行、JSON と JUnit のレポーター、fixtures、リクエストの記録 | Playwright | 既存 |
+| ユニットと API のテストの実行、JSON のレポーター、`setup` ファイル | Vitest 5 | 既存 |
+| E2E の実行、JSON のレポーター、fixtures、リクエストの記録 | Playwright | 既存 |
 | テストごとの到達の計測（Vitest） | `@vitest/coverage-istanbul`、`istanbul-lib-source-maps` | 新規（devDependency） |
-| テストごとの到達の計測（E2E の OP） | Node の `node:inspector`（V8 の precise coverage）、`v8-to-istanbul` | `node:inspector` は標準、`v8-to-istanbul` は新規（devDependency） |
-| E2E の計数の集計と lcov の出力 | `istanbul-lib-coverage`、`istanbul-lib-report` | 新規（devDependency） |
+| テストごとの到達の計測（E2E の OP） | Node の `node:inspector`（V8 の precise coverage） | 標準 |
 | 機能ファイルの読み取りと検査、日本語のキーワード | `@cucumber/gherkin`（言語の辞書を含む） | 新規（devDependency） |
 | 観点の表、日本語の訳の表の読み取り | `yaml` | 新規（devDependency） |
 | 機能ファイルから Playwright のテストの生成、Cucumber Expressions | `playwright-bdd`（`@cucumber/cucumber-expressions` を含む） | 新規（devDependency） |
@@ -897,7 +888,7 @@ id にして、データは全体で 22 MB（`tests.json` 4 MB、`outline.json` 
 - 日本語の訳の欠けは CI を落とさず、数を出すだけにする
 - 関連するテストに変更が無い実装の変更は、CI を一度落とす。テストを変えないことが妥当なら、変更メモのその関数の節に理由を書いて通す
 - E2E の OP の到達は、hono も Next.js も V8 の precise coverage で取る。Next.js のバンドラーに計測のプラグインを当てない
-- カバレッジとテストの結果を、外のサービスに送らない。前の版では lcov と JUnit を Codecov に送り、カバレッジと結果の変化を PR にコメントさせていたが、外した（リポジトリの持ち主の判断）
+- カバレッジとテストの結果を、外のサービスに送らない。前の版では lcov と JUnit を Codecov に送り、カバレッジと結果の変化を PR にコメントさせていたが、外した（リポジトリの持ち主の判断）。Codecov のほかに lcov と JUnit を読むものは無かったので、書くのもやめた
 - OIDF 適合性スイートは対象外とする
 
 実装で決めたこと。
@@ -919,8 +910,8 @@ id にして、データは全体で 22 MB（`tests.json` 4 MB、`outline.json` 
 
 - **Vitest の istanbul の計数**：`globalThis.__VITEST_COVERAGE__` に置かれる（`@vitest/coverage-istanbul` の `COVERAGE_STORE_KEY`）。既定の `isolate: true` ではテストファイルごとに別のプロセスで、グローバルも作り直される。ファイルの最初の `beforeAll` の時点で、そのファイルの import と import のときに走ったコードの計数がすでにあるので、テストの前後の差分を取れば、そのテストの分だけが残る。`--no-isolate` では計数がファイルをまたいで増え続けるが、テストごとの差分は 67 件中 60 件が一致し、残る 7 件はキャッシュされた初回の呼び出しの差で、コードのとおりの振る舞いである。リポジトリに `concurrent` は無い。計数の位置は Vite の変換後のコードの座標なので、データに付く `inputSourceMap` で元の行に戻す（`source-map.js` の VLQ の読み取り）
 - **`register()` と Route Handler**：`next start` で同じプロセスで動く。`register()` で開いた制御のポートが、`/token` のリクエストに `app/token/route.ts` の `POST` と `token` を返し、Next.js の E2E の全体を計れた
-- **Next.js のサーバーのソースマップ**：Next 16.4.3 の `next build`（Turbopack）は設定なしで `.next/server/**/*.js.map` を書く。ただし既定のビルドはサーバーのコードを縮めるので、関数の名前が変わり、位置が別のファイルを指すことがある。そこで到達を取るビルド（`MARONN_REACH=1` で `next build`）だけ、`next.config.mjs` で `experimental.serverSourceMaps` を有効にし `serverMinification` を切る。これで `app/` のコードは元の行にちょうど戻り、ライブラリの関数は関数の中の最初の行に戻る（複数行のシグネチャでは一行下になるが、関数の範囲の中にある）。`v8-to-istanbul` は、索引つきのソースマップを平らにし、相対の `sources` を解決すれば使える
-- **tsx のソースマップ**：tsx の下で `findSourceMap()` は tsx の埋め込みのソースマップ（`sourcesContent` が無いので lcov の段はディスクから元のソースを読む）と、`packages/*/dist` の tsc の `.js.map` を返し、位置はちょうど戻る。計測はアプリのモジュールを読む前に始める必要がある。遅れて始めると、走らなかった関数が V8 の結果から抜け、lcov がそれを走ったものと数える。`apps/hono/src/server.ts` は `startReach()` の後にアプリを動的に import する
+- **Next.js のサーバーのソースマップ**：Next 16.4.3 の `next build`（Turbopack）は設定なしで `.next/server/**/*.js.map` を書く。ただし既定のビルドはサーバーのコードを縮めるので、関数の名前が変わり、位置が別のファイルを指すことがある。そこで到達を取るビルド（`MARONN_REACH=1` で `next build`）だけ、`next.config.mjs` で `experimental.serverSourceMaps` を有効にし `serverMinification` を切る。これで `app/` のコードは元の行にちょうど戻り、ライブラリの関数は関数の中の最初の行に戻る（複数行のシグネチャでは一行下になるが、関数の範囲の中にある）
+- **tsx のソースマップ**：tsx の下で `findSourceMap()` は tsx の埋め込みのソースマップと、`packages/*/dist` の tsc の `.js.map` を返し、位置はちょうど戻る。計測は、アプリのモジュールを読む前に始める。遅れて始めると、走らなかった関数が V8 の結果から抜ける。`apps/hono/src/server.ts` は `startReach()` の後にアプリを動的に import する
 - **V8 のブロックの計数**：冷えた状態（30 回）、温まった状態（3,000 回）、最適化の後（300,000 回）、リセットの後のどれでも正確だった。V8 は親と同じ回数のブロックを結果から省くので、決定の側の到達を足すときは、入れ子から省かれたブロックを補う
 
 計測の仕組みとして決めたこと。
@@ -928,12 +919,10 @@ id にして、データは全体で 22 MB（`tests.json` 4 MB、`outline.json` 
 - Vitest のテストごとの到達は、setup ファイルの `afterEach` で差分を取り、テストの `meta` で reporter に渡して `reach/vitest-<pkg>.jsonl` に書く。edge-runtime の環境の core でもワーカーの中でファイルを書かずに済む
 - E2E の OP は、それぞれの issuer のポートの次のポートに制御の口（`/reset`、`/collect`）を開く（`MARONN_REACH_PORT`）。fixture はテストの前に全部の OP（main、XAA、DCR）を `/reset` し、答えない OP があればテストを落とす。計測の無い起動中のサーバーが使い回されて、何も計らないまま通るのを防ぐためである。到達を取る実行は Playwright のワーカーを一つにする
 - ブラウザに見えない RP の裏の通信（`/token`、`/userinfo`、`/introspect` など）は、OP のアクセスログ（hono は `hono/logger`、Next.js は Node の `http.server.response.finish` の diagnostics channel）を、テストの始まりと終わりの時刻で切って足す
-- E2E の lcov は、テストごとの V8 の計数を `v8-to-istanbul` で Istanbul の形にし、Playwright の global teardown で合わせて書く。モジュールの読み込みで走る行（import、型、コメント）は走った行として数えられ、行の割合は高めに出る
-- リセットの後の計数から、V8 は走らなかった関数を省く。そこで各テストの計数では、ソースごとに、元の位置の最も前から最も後ろまでを、囲む関数の回数（リセットの後は 0、モジュールを読み込んだテストでは 1）にしてから V8 の範囲を当てる（`tests/e2e/reach/lcov.mjs`）。生成物の最後の対応までにすると、tsx が関数の後に置く `__name(fn, "fn")` が関数の名前の位置に戻るため、最後の関数の本体が走ったことになる
 - 計測の口は生成物に入らない。`server.ts` と `instrumentation.ts` は CLI が抽出する根の外にあり、`packages/cli` のテストが、どのフレームワーク、DB、機能の組み合わせのテンプレートと生成物にも `test-reach` が無いことを確かめる
 
 残っていること。
 
 - 失敗したテストが途中で止めた RP のポーリング（デバイスと CIBA）は、次のテストの計数とログの時間に入りうる
-- 決定の側の到達（`branches`）は、ブロックの計数を集めているが、地図にはまだ載せていない
+- 決定の側の到達（`branches`）は、ブロックの計数を取っているが、残しておらず、地図にもまだ載せていない
 - 名前の変更の対応づけの閾値（期待結果の 8 割）は、実際の PR で測って決める

@@ -12,23 +12,18 @@
  *   and lines of the original sources (through the source maps tsx and the
  *   builds write), only the roots of the function catalog.
  *
- * Every take is also appended, raw, to <reports>/v8/<target>/ (the scripts of
- * the repository and their sources once), from which tests/e2e/reach/lcov.mjs
- * builds the line coverage of the run. The files are written at once, since
- * Playwright kills the OPs at the end without a signal they could handle.
- *
  * With `accessLog`, it also appends a line a response of the OP's HTTP server
  * to a file, for the requests the browser does not see (the RP's back
  * channel): `<epoch ms> --> <METHOD> <path> <status>`.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { subscribe } from 'node:diagnostics_channel';
 import { createServer } from 'node:http';
 import { Session } from 'node:inspector/promises';
 import { findSourceMap } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isCatalogSource, reachEnabled, reportsDirectory, repositoryPath, repositoryRoot } from './env.js';
+import { isCatalogSource, reachEnabled, repositoryPath, repositoryRoot } from './env.js';
 import { decodeSourceMap, firstOriginalPositionIn, flattenSourceMap } from './source-map.js';
 
 /**
@@ -42,7 +37,7 @@ import { decodeSourceMap, firstOriginalPositionIn, flattenSourceMap } from './so
  * lines of the offsets), its source map decoded, whether it holds code of
  * the function catalog, and the generated ranges of that code (disjoint, in
  * order).
- * @typedef {{ url: string, path: string, source: string, lineStarts: number[], map: import('./source-map.js').DecodedSourceMap | undefined, catalog: boolean, spans: Array<[number, number]> }} Script
+ * @typedef {{ path: string, source: string, lineStarts: number[], map: import('./source-map.js').DecodedSourceMap | undefined, catalog: boolean, spans: Array<[number, number]> }} Script
  */
 
 /**
@@ -143,21 +138,6 @@ export function meets(spans, range) {
 }
 
 /**
- * The file a script names as its source map (`//# sourceMappingURL=` that is
- * not a data: URL), when it is on the disk.
- * @param {string} source
- * @param {string} path The path of the script.
- * @returns {string | undefined}
- */
-function sourceMapFileOf(source, path) {
-  const match = /\/\/[#@] sourceMappingURL=([^\s'"]+)\s*$/.exec(source.slice(-1024));
-  const url = match?.[1];
-  if (url === undefined || url.startsWith('data:')) return undefined;
-  const file = url.startsWith('file://') ? fileURLToPath(url) : resolve(dirname(path), decodeURIComponent(url));
-  return existsSync(file) ? file : undefined;
-}
-
-/**
  * Every source a source map names, the sources of the sections of an index
  * map included (Turbopack writes one for an unminified chunk).
  * @param {any} payload
@@ -167,35 +147,6 @@ function sourcesOf(payload) {
   const own = Array.isArray(payload?.sources) ? payload.sources.filter((/** @type {unknown} */ source) => typeof source === 'string') : [];
   const sections = Array.isArray(payload?.sections) ? payload.sections.flatMap((/** @type {any} */ section) => sourcesOf(section.map)) : [];
   return [...own, ...sections];
-}
-
-/**
- * The functions of a take worth keeping for the line coverage: the top level
- * of the script and the functions right under it (v8-to-istanbul counts a
- * line it cannot place in a range as run, and the top level of a tsx module
- * does not map back, so these must say themselves that they did not run),
- * every function that ran, and the functions that did not run inside one
- * that did. A function that did not run inside one that did not run adds
- * nothing: its lines are already at 0.
- * @param {FunctionCoverage[]} functions
- * @returns {FunctionCoverage[]}
- */
-export function functionsForLines(functions) {
-  const sorted = [...functions].sort((a, b) => (a.ranges[0]?.startOffset ?? 0) - (b.ranges[0]?.startOffset ?? 0)
-    || (b.ranges[0]?.endOffset ?? 0) - (a.ranges[0]?.endOffset ?? 0));
-  /** @type {Array<{ start: number, end: number, count: number }>} */
-  const enclosing = [];
-  /** @type {FunctionCoverage[]} */
-  const kept = [];
-  for (const fn of sorted) {
-    const range = fn.ranges[0];
-    if (range === undefined) continue;
-    while (enclosing.length > 0 && (enclosing[enclosing.length - 1]?.end ?? 0) <= range.startOffset) enclosing.pop();
-    const parent = enclosing[enclosing.length - 1];
-    if (range.startOffset === 0 || range.count > 0 || parent === undefined || parent.start === 0 || parent.count > 0) kept.push(fn);
-    enclosing.push({ start: range.startOffset, end: range.endOffset, count: range.count });
-  }
-  return kept;
 }
 
 /**
@@ -212,17 +163,6 @@ export async function startReach(options = {}) {
   const target = options.target ?? env['MARONN_REACH_TARGET'] ?? 'op';
   const role = options.role ?? env['MARONN_REACH_ROLE'] ?? 'main';
   const root = repositoryRoot();
-  const reports = reportsDirectory(env) ?? join(root, 'work', 'test-reports');
-  const rawDirectory = join(reports, 'v8', target);
-  const takesFile = join(rawDirectory, `${role}-${process.pid}-takes.jsonl`);
-  const sourcesFile = join(rawDirectory, `${role}-${process.pid}-sources.jsonl`);
-  mkdirSync(rawDirectory, { recursive: true });
-  // The files of an earlier run of this OP: lcov.mjs reads every file there.
-  for (const file of readdirSync(rawDirectory)) {
-    if (file.startsWith(`${role}-`)) rmSync(join(rawDirectory, file), { force: true });
-  }
-  writeFileSync(takesFile, '');
-  writeFileSync(sourcesFile, '');
 
   process.setSourceMapsEnabled(true);
   const session = new Session();
@@ -262,7 +202,6 @@ export async function startReach(options = {}) {
       const lineStarts = lineStartsOf(scriptSource);
       const decoded = map && catalog ? decodeSourceMap(flattenSourceMap(map.payload)) : undefined;
       script = {
-        url: coverage.url,
         path,
         source: scriptSource,
         lineStarts,
@@ -270,18 +209,6 @@ export async function startReach(options = {}) {
         catalog,
         spans: decoded ? spansOf(decoded, lineStarts, (index) => isCatalog(decoded.sources[index])) : [[0, scriptSource.length]],
       };
-      if (catalog) {
-        // A bundle is on the disk as V8 runs it, its map beside it: name the
-        // files rather than copy megabytes (tsx keeps its output in memory).
-        const onDisk = existsSync(path) && readFileSync(path, 'utf8') === scriptSource;
-        const mapFile = map ? sourceMapFileOf(scriptSource, path) : undefined;
-        appendFileSync(sourcesFile, `${JSON.stringify({
-          scriptId: coverage.scriptId,
-          url: coverage.url,
-          ...(onDisk ? { sourceFile: path } : { source: scriptSource }),
-          ...(mapFile ? { sourceMapFile: mapFile } : { sourceMap: map?.payload ?? null }),
-        })}\n`);
-      }
     }
     scripts.set(coverage.scriptId, script);
     return script;
@@ -314,33 +241,28 @@ export async function startReach(options = {}) {
   }
 
   /**
-   * Take the counts since the last take; append the scripts with code of the
-   * catalog to the raw file, and answer the functions of the catalog that ran.
+   * Take the counts since the last take, which starts them again from 0. A
+   * reset drops them, and a collect answers the functions of the catalog
+   * that ran.
    * @param {'reset' | 'collect'} kind
    * @returns {Promise<Array<{ file: string, line: number, name?: string }>>}
    */
   async function take(kind) {
     const { result } = /** @type {{ result: ScriptCoverage[] }} */ (await session.post('Profiler.takePreciseCoverage'));
-    /** @type {Array<{ scriptId: string, url: string, functions: FunctionCoverage[] }>} */
-    const raw = [];
+    if (kind === 'reset') return [];
     /** @type {Map<string, { file: string, line: number, name?: string }>} */
     const reached = new Map();
     for (const coverage of result) {
       if (!coverage.functions.some((fn) => (fn.ranges[0]?.count ?? 0) > 0)) continue;
       const script = await scriptOf(coverage);
       if (script === null || !script.catalog) continue;
-      // Only the functions around or inside code of the catalog: a bundle
-      // holds React and Next.js too.
-      const functions = functionsForLines(coverage.functions)
-        .filter((fn) => fn.ranges[0] !== undefined && (fn.ranges[0].startOffset === 0 || meets(script.spans, fn.ranges[0])));
-      raw.push({ scriptId: coverage.scriptId, url: coverage.url, functions });
-      if (kind !== 'collect') continue;
       for (const fn of coverage.functions) {
         const range = fn.ranges[0];
         // The top level of a module is not a function of the catalog, nor
         // are the initializers V8 makes of the fields of a class
         // (<instance_members_initializer>, <static_initializer>), nor the
-        // function Turbopack wraps a module in.
+        // function Turbopack wraps a module in. Nor is a function outside
+        // the code of the catalog: a bundle holds React and Next.js too.
         if (range === undefined || range.count === 0 || range.startOffset === 0 || fn.functionName.startsWith('<')) continue;
         if (!meets(script.spans, range) || script.source.startsWith('(__turbopack_context__', range.startOffset)) continue;
         const original = originalOf(script, range);
@@ -349,7 +271,6 @@ export async function startReach(options = {}) {
         if (!reached.has(key)) reached.set(key, { ...original, ...(fn.functionName ? { name: fn.functionName } : {}) });
       }
     }
-    if (raw.length > 0) appendFileSync(takesFile, `${JSON.stringify({ kind, at: Date.now(), scripts: raw })}\n`);
     return [...reached.values()].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
   }
 

@@ -14,15 +14,19 @@ export async function authenticateWithPassword(
   return user ? { kind: 'authenticated', subject: user.sub, amr: PASSWORD_AMR } : { kind: 'failed' };
 }
 
-export const passwordLogin: LoginMethod<Record<string, never>> = {
-  id: PASSWORD_LOGIN_ID,
-  async describe() {
-    return {};
-  },
-  authenticate(deps, { form }) {
-    return authenticateWithPassword(deps, form);
-  },
-};
+export function createPasswordLogin(): LoginMethod<Record<string, never>> {
+  return {
+    id: PASSWORD_LOGIN_ID,
+    async describe() {
+      return {};
+    },
+    authenticate(deps, { form }) {
+      return authenticateWithPassword(deps, form);
+    },
+  };
+}
+
+export const passwordLogin = createPasswordLogin();
 
 export function offersPasswordLogin(deps: Pick<ProviderDependencies, 'loginMethods'>): boolean {
   return deps.loginMethods.some(({ id }) => id === PASSWORD_LOGIN_ID);

@@ -41,9 +41,13 @@ export async function buildGoogleSignIn(
   });
 }
 
-export const googleLoginMethod: LoginMethod<GoogleSignInAttributes> = {
-  id: GOOGLE_LOGIN_ID,
-  describe(deps, { transactionId, transaction }) {
-    return buildGoogleSignIn(deps, transactionId, transaction);
-  },
-};
+export function createGoogleLoginMethod(): LoginMethod<GoogleSignInAttributes> {
+  return {
+    id: GOOGLE_LOGIN_ID,
+    describe(deps, { transactionId, transaction }) {
+      return buildGoogleSignIn(deps, transactionId, transaction);
+    },
+  };
+}
+
+export const googleLoginMethod = createGoogleLoginMethod();

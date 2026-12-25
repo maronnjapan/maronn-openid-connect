@@ -38,9 +38,9 @@ flowchart LR
 
 | 項目 | 内容 |
 |---|---|
-| 入力 | ① から ⑥ のパッケージとスクリプト。<br>GitHub の PR と、シークレットの `CODECOV_TOKEN`、`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` |
-| 出力 | artifact の `test-reports`、`oidc-provider-map`、`oidc-e2e-reports`、Codecov への報告、`apps/map/dist`（`dist/tests/` にテストのページ）、プレビューと本番の Worker、PR のコメント、CI の合否 |
-| 実装 | `package.json` の `scripts`（ルート、`apps/map`、`apps/tests`、`packages/test-catalog`、`packages/test-reach`、`tests/e2e`、`tests/steps`）、`apps/map/scripts/build-data.mjs`、`copy-tests-viewer.mjs`、`check-map.mjs`、`.github/workflows/ci.yml`、`map-preview.yml`、`codecov.yml`、`.github/scripts/lint-e2e-fixtures.mjs`、`lint-features.mjs`、`lint-steps.mjs`、`lint-tests.mjs`、`map-comment.mjs`、`map-job.mjs`、`verify-ci-gate.mjs`、`.gitignore`、`apps/map/README.md`、`apps/map/changes/README.md`、`.changeset/test-map-no-release.md`<br>作る順：[再現の手順](README.md#再現の手順)の [4](README.md#4-データの段への接続-2)、[10](README.md#10-ビルドと-ci) |
+| 入力 | ① から ⑥ のパッケージとスクリプト。<br>GitHub の PR と、シークレットの `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` |
+| 出力 | artifact の `test-reports`、`oidc-provider-map`、`oidc-e2e-reports`、`apps/map/dist`（`dist/tests/` にテストのページ）、プレビューと本番の Worker、PR のコメント、CI の合否 |
+| 実装 | `package.json` の `scripts`（ルート、`apps/map`、`apps/tests`、`packages/test-catalog`、`packages/test-reach`、`tests/e2e`、`tests/steps`）、`apps/map/scripts/build-data.mjs`、`copy-tests-viewer.mjs`、`check-map.mjs`、`.github/workflows/ci.yml`、`map-preview.yml`、`.github/scripts/lint-e2e-fixtures.mjs`、`lint-features.mjs`、`lint-steps.mjs`、`lint-tests.mjs`、`map-comment.mjs`、`map-job.mjs`、`verify-ci-gate.mjs`、`.gitignore`、`apps/map/README.md`、`apps/map/changes/README.md`、`.changeset/test-map-no-release.md`<br>作る順：[再現の手順](README.md#再現の手順)の [4](README.md#4-データの段への接続-2)、[10](README.md#10-ビルドと-ci) |
 
 ```mermaid
 flowchart TB
@@ -52,22 +52,20 @@ flowchart TB
   end
   subgraph CI["GitHub Actions"]
     S5["⑦-5 CI の test ジョブ"]
-    S6["⑦-6 Codecov"]
-    S7["⑦-7 CI の map ジョブ"]
+    S6["⑦-6 CI の map ジョブ"]
   end
-  S8["⑦-8 lint"]
-  S9["⑦-9 CI の構成の検査"]
-  S10["⑦-10 貢献者の規則"]
+  S7["⑦-7 lint"]
+  S8["⑦-8 CI の構成の検査"]
+  S9["⑦-9 貢献者の規則"]
   S1 --> S2
   S1 --> S5
   S2 --> S3 --> S4
-  S5 --> S6
-  S5 -- "artifact test-reports" --> S7
-  S7 -- "pnpm run build:map" --> S2
-  S5 -- "pnpm run lint" --> S8
-  S5 -- "pnpm run test:ci" --> S9
-  S8 -. "検査する" .-> S10
-  S3 -. "検査する" .-> S10
+  S5 -- "artifact test-reports" --> S6
+  S6 -- "pnpm run build:map" --> S2
+  S5 -- "pnpm run lint" --> S7
+  S5 -- "pnpm run test:ci" --> S8
+  S7 -. "検査する" .-> S9
+  S3 -. "検査する" .-> S9
 ```
 
 点線は、lint と地図の検査が貢献者の規則を確かめることを表す。
@@ -85,23 +83,22 @@ flowchart LR
   end
   subgraph CI["GitHub Actions"]
     direction LR
-    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>Codecov"]
-    S5 --> S7["⑦-7<br/>map ジョブ"]
+    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>map ジョブ"]
   end
-  S8["⑦-8<br/>lint"]
-  S9["⑦-9<br/>構成の検査"]
-  S10["⑦-10<br/>貢献者の規則"]
+  S7["⑦-7<br/>lint"]
+  S8["⑦-8<br/>構成の検査"]
+  S9["⑦-9<br/>貢献者の規則"]
   S1 --> S2
   S1 --> S5
-  S7 --> S2
+  S6 --> S2
+  S5 --> S7
   S5 --> S8
-  S5 --> S9
-  S8 -.-> S10
-  S3 -.-> S10
+  S7 -.-> S9
+  S3 -.-> S9
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S1 here
-  class S2,S3,S4,S5,S6,S7,S8,S9,S10 dim
+  class S2,S3,S4,S5,S6,S7,S8,S9 dim
 ```
 
 ### ⑦-1-a ルートのスクリプト
@@ -117,7 +114,7 @@ flowchart LR
 | `test:features` | `test-steps` の `test` |
 | `test:e2e` | `e2e` の `test:e2e` |
 | `test:ci-gate` | `node .github/scripts/verify-ci-gate.mjs` |
-| `test:map-job` | `node .github/scripts/map-job.mjs`。<br>`test` ジョブの計測と `map` ジョブの検査を、手元で順に走らせる（[⑦-9](#-9-ci-の構成の検査)） |
+| `test:map-job` | `node .github/scripts/map-job.mjs`。<br>`test` ジョブの計測と `map` ジョブの検査を、手元で順に走らせる（[⑦-8](#-8-ci-の構成の検査)） |
 | `test:supply-chain` | `node --test .github/scripts/*.test.mjs` |
 | `typecheck` | `packages/*`、`apps/*`、`samples/*`、`tests/*` の `typecheck`（前からある） |
 
@@ -144,7 +141,7 @@ flowchart LR
 | | `test:unit` | `node --test reach/*.test.mjs` |
 | | `typecheck` | `tsc --noEmit` と、`apps/client.mjs`、`apps/resource-server.mjs`、`reach/lcov.mjs` の `node --check` |
 | `tests/steps` | `test` | `bddgen && playwright test`。<br>プロセス内の実行先を走らせる |
-| | `lint` | `bddgen && bddgen -c ../e2e/playwright.config.ts`（[⑦-8-e](#-8-e-未定義と曖昧なステップ)） |
+| | `lint` | `bddgen && bddgen -c ../e2e/playwright.config.ts`（[⑦-7-e](#-7-e-未定義と曖昧なステップ)） |
 | | `typecheck` | `tsconfig.json`、`tsconfig.hono.json`、`tsconfig.nextjs.json` のそれぞれで `tsc --noEmit -p`（中身は [①-8-g](01-read.md#-8-g-ステップ定義の-tsconfig)） |
 
 E2E のスクリプトは、ポートを次の値に固定する。
@@ -178,7 +175,7 @@ E2E のスクリプトは、ポートを次の値に固定する。
 - `in-process/*.steps.ts`
 - `http/*.steps.ts`
 
-どの project もすべての定義を読み、実行先に合わない定義は `createBdd` のタグで外す（[⑦-8-e](#-8-e-未定義と曖昧なステップ)）。
+どの project もすべての定義を読み、実行先に合わない定義は `createBdd` のタグで外す（[⑦-7-e](#-7-e-未定義と曖昧なステップ)）。
 
 `tests/steps/playwright.config.ts` の project の外の設定は次のとおりである。
 
@@ -284,23 +281,22 @@ flowchart LR
   end
   subgraph CI["GitHub Actions"]
     direction LR
-    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>Codecov"]
-    S5 --> S7["⑦-7<br/>map ジョブ"]
+    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>map ジョブ"]
   end
-  S8["⑦-8<br/>lint"]
-  S9["⑦-9<br/>構成の検査"]
-  S10["⑦-10<br/>貢献者の規則"]
+  S7["⑦-7<br/>lint"]
+  S8["⑦-8<br/>構成の検査"]
+  S9["⑦-9<br/>貢献者の規則"]
   S1 --> S2
   S1 --> S5
-  S7 --> S2
+  S6 --> S2
+  S5 --> S7
   S5 --> S8
-  S5 --> S9
-  S8 -.-> S10
-  S3 -.-> S10
+  S7 -.-> S9
+  S3 -.-> S9
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S2 here
-  class S1,S3,S4,S5,S6,S7,S8,S9,S10 dim
+  class S1,S3,S4,S5,S6,S7,S8,S9 dim
 ```
 
 データの段は、次の環境変数を読む。
@@ -388,23 +384,22 @@ flowchart LR
   end
   subgraph CI["GitHub Actions"]
     direction LR
-    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>Codecov"]
-    S5 --> S7["⑦-7<br/>map ジョブ"]
+    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>map ジョブ"]
   end
-  S8["⑦-8<br/>lint"]
-  S9["⑦-9<br/>構成の検査"]
-  S10["⑦-10<br/>貢献者の規則"]
+  S7["⑦-7<br/>lint"]
+  S8["⑦-8<br/>構成の検査"]
+  S9["⑦-9<br/>貢献者の規則"]
   S1 --> S2
   S1 --> S5
-  S7 --> S2
+  S6 --> S2
+  S5 --> S7
   S5 --> S8
-  S5 --> S9
-  S8 -.-> S10
-  S3 -.-> S10
+  S7 -.-> S9
+  S3 -.-> S9
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S3 here
-  class S1,S2,S4,S5,S6,S7,S8,S9,S10 dim
+  class S1,S2,S4,S5,S6,S7,S8,S9 dim
 ```
 
 ```mermaid
@@ -470,23 +465,22 @@ flowchart LR
   end
   subgraph CI["GitHub Actions"]
     direction LR
-    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>Codecov"]
-    S5 --> S7["⑦-7<br/>map ジョブ"]
+    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>map ジョブ"]
   end
-  S8["⑦-8<br/>lint"]
-  S9["⑦-9<br/>構成の検査"]
-  S10["⑦-10<br/>貢献者の規則"]
+  S7["⑦-7<br/>lint"]
+  S8["⑦-8<br/>構成の検査"]
+  S9["⑦-9<br/>貢献者の規則"]
   S1 --> S2
   S1 --> S5
-  S7 --> S2
+  S6 --> S2
+  S5 --> S7
   S5 --> S8
-  S5 --> S9
-  S8 -.-> S10
-  S3 -.-> S10
+  S7 -.-> S9
+  S3 -.-> S9
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S4 here
-  class S1,S2,S3,S5,S6,S7,S8,S9,S10 dim
+  class S1,S2,S3,S5,S6,S7,S8,S9 dim
 ```
 
 ```mermaid
@@ -551,23 +545,22 @@ flowchart LR
   end
   subgraph CI["GitHub Actions"]
     direction LR
-    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>Codecov"]
-    S5 --> S7["⑦-7<br/>map ジョブ"]
+    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>map ジョブ"]
   end
-  S8["⑦-8<br/>lint"]
-  S9["⑦-9<br/>構成の検査"]
-  S10["⑦-10<br/>貢献者の規則"]
+  S7["⑦-7<br/>lint"]
+  S8["⑦-8<br/>構成の検査"]
+  S9["⑦-9<br/>貢献者の規則"]
   S1 --> S2
   S1 --> S5
-  S7 --> S2
+  S6 --> S2
+  S5 --> S7
   S5 --> S8
-  S5 --> S9
-  S8 -.-> S10
-  S3 -.-> S10
+  S7 -.-> S9
+  S3 -.-> S9
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
   class S5 here
-  class S1,S2,S3,S4,S6,S7,S8,S9,S10 dim
+  class S1,S2,S3,S4,S6,S7,S8,S9 dim
 ```
 
 ```mermaid
@@ -583,7 +576,7 @@ flowchart LR
   end
   subgraph KEEP["残す"]
     direction TB
-    U1["artifact oidc-e2e-reports"] --> U2["artifact test-reports"] --> U3["Codecov に上げる"]
+    U1["artifact oidc-e2e-reports"] --> U2["artifact test-reports"]
   end
   A --> CHECK --> RUN --> KEEP
 ```
@@ -604,7 +597,6 @@ types に `edited` を足さないのは、タイトルや本文の編集でも�
 | 変数 | 置く場所 | 値 |
 |---|---|---|
 | `MARONN_TEST_REPORTS` | ジョブ | `${{ github.workspace }}/work/test-reports` |
-| `CODECOV_TOKEN` | ジョブ | `secrets.CODECOV_TOKEN`。<br>fork からの PR では空 |
 | `MARONN_REACH` | `pnpm run test:ci` と `pnpm run test:e2e` のステップ | `'1'` |
 
 - `MARONN_TEST_REPORTS` をジョブに置くので、テストを走らせるどのステップも報告を書く
@@ -649,80 +641,7 @@ hono の E2E が落ちると、Next.js の E2E は走らず、その報告は無
 - `tests/steps/support/in-process.ts`
 - `tests/steps/support/http.ts`
 
-## ⑦-6 Codecov
-
-行のカバレッジとテストの結果を Codecov に上げる手順と、評価の設定を決める。
-
-```mermaid
-flowchart LR
-  S1["⑦-1<br/>スクリプト"]
-  subgraph BUILD["ビルドと配信"]
-    direction LR
-    S2["⑦-2<br/>データの段"] --> S3["⑦-3<br/>ビルドと検査"] --> S4["⑦-4<br/>/tests/"]
-  end
-  subgraph CI["GitHub Actions"]
-    direction LR
-    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>Codecov"]
-    S5 --> S7["⑦-7<br/>map ジョブ"]
-  end
-  S8["⑦-8<br/>lint"]
-  S9["⑦-9<br/>構成の検査"]
-  S10["⑦-10<br/>貢献者の規則"]
-  S1 --> S2
-  S1 --> S5
-  S7 --> S2
-  S5 --> S8
-  S5 --> S9
-  S8 -.-> S10
-  S3 -.-> S10
-  classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
-  classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
-  class S6 here
-  class S1,S2,S3,S4,S5,S7,S8,S9,S10 dim
-```
-
-```mermaid
-flowchart LR
-  V["coverage/vitest/<br/>パッケージごとの lcov.info"]
-  E["coverage/e2e/<br/>実行先ごとの lcov.info"]
-  J["junit/<br/>JUnit の XML"]
-  C["Codecov"]
-  PR["Codecov の PR のコメント<br/>patch coverage と失敗したテスト"]
-  V -- "flag vitest" --> C
-  E -- "flag e2e" --> C
-  J -- "report_type test_results" --> C
-  C --> PR
-```
-
-三つのステップは、どれも `codecov/codecov-action@v7` を `token: ${{ env.CODECOV_TOKEN }}`、`fail_ci_if_error: false` で使う。
-条件は `!cancelled() && env.CODECOV_TOKEN != ''` で、fork からの PR では上げない。
-
-| ステップ | `directory` | ほかの入力 |
-|---|---|---|
-| Upload the coverage of Vitest to Codecov | `work/test-reports/coverage/vitest` | `flags: vitest` |
-| Upload the coverage of E2E to Codecov | `work/test-reports/coverage/e2e` | `flags: e2e` |
-| Upload the test results to Codecov | `work/test-reports/junit` | `report_type: test_results` |
-
-Codecov は、ディレクトリの中で名前が `*junit*.xml` か `*test*.xml` の JUnit だけを拾う。
-`vitest-<名前>.xml` は `test` を、`e2e-<実行先>.junit.xml` と `features-in-process.junit.xml` は `junit` を名前に含む。
-
-| `codecov.yml` の設定 | 値 | 意味 |
-|---|---|---|
-| `coverage.status.project.default.informational` | `true` | 全体のカバレッジで状態を落とさない |
-| `coverage.status.patch.default.informational` | `true` | 変えた行のカバレッジで状態を落とさない。<br>閾値はまだ決めていない |
-| `flags.vitest.paths`、`flags.e2e.paths` | `packages/experimental/src/`、`packages/google-login/src/`、`apps/hono/src/oidc-provider/`、`apps/hono/src/web/`、`apps/nextjs/src/app/` | 関数カタログの根だけを数える |
-| `comment.layout` | `condensed_header, diff, flags, files, footer` | コメントの欄 |
-| `comment.require_changes` | `false` | 変化が無くてもコメントする |
-
-地図のコメントと Codecov のコメントは分けたままにする。
-地図はカードの差分と関連するテストの検査を、Codecov はカバレッジと結果を出し、中身が重ならないからである。
-
-実装：
-
-- `.github/workflows/ci.yml`：`test` の最後の三つのステップ
-- `codecov.yml`
-
-## ⑦-7 CI の map ジョブ
+## ⑦-6 CI の map ジョブ
 
 `map` ジョブが報告を受け取って地図とテストのページを作り、配り、PR にコメントする手順を決める。
 
@@ -735,23 +654,22 @@ flowchart LR
   end
   subgraph CI["GitHub Actions"]
     direction LR
-    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>Codecov"]
-    S5 --> S7["⑦-7<br/>map ジョブ"]
+    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>map ジョブ"]
   end
-  S8["⑦-8<br/>lint"]
-  S9["⑦-9<br/>構成の検査"]
-  S10["⑦-10<br/>貢献者の規則"]
+  S7["⑦-7<br/>lint"]
+  S8["⑦-8<br/>構成の検査"]
+  S9["⑦-9<br/>貢献者の規則"]
   S1 --> S2
   S1 --> S5
-  S7 --> S2
+  S6 --> S2
+  S5 --> S7
   S5 --> S8
-  S5 --> S9
-  S8 -.-> S10
-  S3 -.-> S10
+  S7 -.-> S9
+  S3 -.-> S9
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
-  class S7 here
-  class S1,S2,S3,S4,S5,S6,S8,S9,S10 dim
+  class S6 here
+  class S1,S2,S3,S4,S5,S7,S8,S9 dim
 ```
 
 `map` ジョブは、main の `map-preview.yml` の `build` ジョブを `ci.yml` に移し、テストの報告を読むようにしたものである。
@@ -815,14 +733,14 @@ main 向けの PR では、前に `MAP_BASE`（`origin/main`）から読んで�
 | Check that the pull request is still open（`id: pull`） | `actions/github-script@v9` が `github.rest.pulls.get` で PR を読み、出力 `open` に `String(data.state === 'open')` を書く | `!cancelled()` で、PR のイベントで、PR が同じリポジトリから来た | 足した |
 | Create or update the Preview（`id: preview`） | `node .github/scripts/map-preview.mjs create --pr <番号> --sha <head の SHA>` | 上の条件に加えて、`dist/index.html` があり、`steps.pull.outputs.open == 'true'` で、`CLOUDFLARE_API_TOKEN` がある | 移した（`open` の条件を足した） |
 | Deploy main to production（`id: production`） | `node .github/scripts/map-preview.mjs deploy` | それまでのステップが失敗しておらず、PR でなく、`CLOUDFLARE_API_TOKEN` がある | 移した |
-| Comment the Preview on the pull request | `actions/github-script@v9` と `.github/scripts/map-comment.mjs`（[⑦-7-a](#-7-a-pr-のコメント)） | `!cancelled()` で、`dist/index.html` があり、PR が同じリポジトリから来て、`open` が `'true'` | 移した（`open` の条件と、本文のテストと Codecov のリンクを足した） |
+| Comment the Preview on the pull request | `actions/github-script@v9` と `.github/scripts/map-comment.mjs`（[⑦-6-a](#-6-a-pr-のコメント)） | `!cancelled()` で、`dist/index.html` があり、PR が同じリポジトリから来て、`open` が `'true'` | 移した（`open` の条件と、本文のテストのリンクを足した） |
 
 - 報告を受け取れないとき（`test` ジョブが途中で止まった）は、コードから読めることだけで地図を作る
 - PR では、`Build the map` が検査で落ちても、`dist/` があれば後のステップはプレビューとコメントを作る（ジョブは失敗のまま終わる）
 - main への push では、`Build the map` が落ちると本番に出さない
 - `map-preview.mjs` は前からあるスクリプトで、出力 `url`、`mode`（`preview`、`worker`、`production`、`none`）、`note` を `$GITHUB_OUTPUT` に書く
 
-### ⑦-7-a PR のコメント
+### ⑦-6-a PR のコメント
 
 コメントは `actions/github-script@v9` が `${GITHUB_WORKSPACE}/.github/scripts/map-comment.mjs` を `import()` して組み、次の環境変数を読む。
 
@@ -834,28 +752,27 @@ main 向けの PR では、前に `MAP_BASE`（`origin/main`）から読んで�
 | `RUN_URL` | `${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}` |
 | `HEAD_SHA` | `github.event.pull_request.head.sha` |
 
-本文は、`commentBody` が次の配列を `\n` でつなぎ、`fitted` を通したものである。
-`...` で広げる項は、条件を満たすときだけ入る。
+本文は、`commentBody` が次の部分を空行一つでつなぎ、`fitted` を通したものである。
+部分は、行の配列を `\n` でつないで前後の空白を除いたもので、空になった部分は入れない。
 
 ```ts
-const body = fitted([
-  '<!-- oidc-provider-map-preview -->',
-  '## OIDC Provider Map',
-  '',
-  ...(BUILD_OUTCOME === 'failure' ? ['> [!WARNING]', `> ${WARNING}`, ''] : []),
-  ...(place === -1 ? [links, ...(changes ? ['', changes] : [])] : [...lines.slice(0, place), links, ...lines.slice(place + 1)]), // place: LINKS_PLACE だけの行
-  '',
-  `Built from ${HEAD_SHA} · [Run](${RUN_URL}) (artifact \`oidc-provider-map\`)${preview}`, // buildLine
-].join('\n'));
+const parts = [
+  ['<!-- oidc-provider-map-preview -->', '## OIDC Provider Map'],
+  BUILD_OUTCOME === 'failure' ? ['> [!WARNING]', `> ${WARNING}`] : [],
+  lines.slice(0, Math.max(place, 0)), // lines: changes の行。place: LINKS_PLACE だけの行の位置（無ければ -1）
+  links,
+  lines.slice(place + 1),
+  [`Built from ${HEAD_SHA} · [Run](${RUN_URL}) (artifact \`oidc-provider-map\`)${preview}`], // buildLine
+];
+const body = fitted(parts.map((part) => part.join('\n').trim()).filter((part) => part !== '').join('\n\n'));
 ```
 
 | 名前 | 値 |
 |---|---|
 | `url` | `PREVIEW_URL`。<br>空なら無いとみなす |
-| `changes` | `apps/map/dist/data/changes.md` の前後の空白を除いた中身。<br>ファイルが無ければ空 |
+| `changes` | `apps/map/dist/data/changes.md` の中身。<br>ファイルが無ければ空 |
 | `LINKS_PLACE` | 地図の `changesMarkdown` が「確かめること」の後に置く行 `<!-- oidc-provider-map-links -->` |
-| `links` | `**開く**` と、リンクを ` · ` でつないだ行の二行（`linkLines`）。<br>リンクは、`url` があれば `` `[変更](${url}#changes)` `` と `` `[テスト](${url.replace(/\/$/, '')}/tests/#/pr)` `` で、最後にいつも `` `[Codecov](${codecov})` `` |
-| `codecov` | `context.serverUrl` の `github.com` を `app.codecov.io/gh` に置き換え、`/<owner>/<repo>/pull/<番号>` を足した URL |
+| `links` | `**開く**` と、`` `[変更](${url}#changes)` `` と `` `[テスト](${url.replace(/\/$/, '')}/tests/#/pr)` `` を ` · ` でつないだ行の二行（`linkLines`）。<br>`url` が無ければ、どちらの行も無い |
 
 `preview` は、次の表を上から見て最初に当たる行のものである。
 
@@ -873,7 +790,7 @@ const body = fitted([
 地図のビルドの検査が落ちました。下の「説明の無い変更」に変更メモの節を足すか、「関連するテストに変更の無い実装の変更」にテストを足すか変更メモに `テストを変えない理由:` を書くか、検査の出力を Run で確かめてください（`pnpm --filter @maronn-openid-connect/map changes:draft` で雛形を作れます）。
 ```
 
-道具で足したのは、`links` の `[テスト]` と `[Codecov]` と、`WARNING` の「「関連するテストに変更の無い実装の変更」に …… を書くか、」の部分である。
+道具で足したのは、`links` の `[テスト]` と、`WARNING` の「「関連するテストに変更の無い実装の変更」に …… を書くか、」の部分である。
 
 ステップは、`<details>` の外の行（どの `<details>` の中にも無い行と、`<details>` を開く行と閉じる行。行頭の `<details` で開き、行末の `</details>` で閉じる）を `linesOutsideDetails` で数え、`The comment has <n> lines outside <details>.` とログに出す。
 本文が GitHub の上限の 65,536 字を超えるときは、`fitted` が `<details>` の中身を一行の断りに替え、それでも超える分を末尾で切る。
@@ -881,10 +798,10 @@ PR の最初の 100 件のコメント（`per_page: 100`）から、本文にコ
 あれば `updateComment` で書き換え、無ければ `createComment` で作る。
 `changes.md` の「関連するテストに変更の無い実装の変更」の節と、末尾の畳んだテストの節は ④ が作る。
 
-手元では、`node .github/scripts/map-comment.mjs [changes.md]` が、同じ環境変数と `CODECOV_URL` から組んだ本文を標準出力に、`<n> lines outside <details>, <n> in all, <n> characters` を標準エラーに出す。
+手元では、`node .github/scripts/map-comment.mjs [changes.md]` が、同じ環境変数から組んだ本文を標準出力に、`<n> lines outside <details>, <n> in all, <n> characters` を標準エラーに出す。
 本文の形は `.github/scripts/map-comment.test.mjs` が確かめ、`pnpm run test:supply-chain` で走る。
 
-### ⑦-7-b 閉じた PR のプレビュー
+### ⑦-6-b 閉じた PR のプレビュー
 
 `map-preview.yml` は、PR が閉じたときにプレビューを消すだけのワークフローである。
 `test` ジョブの間に PR が閉じると、消した後に `map` ジョブが作り直すおそれがある。
@@ -909,7 +826,7 @@ sequenceDiagram
 |---|---|
 | 起動 | `pull_request` の `closed`（base ブランチを問わない）。<br>`map` ジョブがどの base の PR にもプレビューを作るので、絞るとその外の PR のプレビューが残る |
 | `permissions`（ワークフローの最上位） | `contents: read`、`pull-requests: write` |
-| `concurrency`（ワークフローの最上位） | `map` ジョブと同じ group の文字列、`cancel-in-progress: false`。<br>[⑦-9](#-9-ci-の構成の検査) の検査はこの位置を読む |
+| `concurrency`（ワークフローの最上位） | `map` ジョブと同じ group の文字列、`cancel-in-progress: false`。<br>[⑦-8](#-8-ci-の構成の検査) の検査はこの位置を読む |
 | `env`（ワークフローの最上位） | `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` |
 | ジョブ `cleanup` の条件 | PR が同じリポジトリから来た |
 | 準備 | `test` ジョブと同じ checkout、Corepack、Node.js、`pnpm install` |
@@ -935,7 +852,7 @@ The preview of this pull request was removed when it was closed (<理由>). The 
 - `.github/scripts/map-preview.mjs`
 - `.github/scripts/map-comment.mjs`：`commentBody`、`linkLines`、`buildLine`、`fitted`、`linesOutsideDetails`
 
-## ⑦-8 lint
+## ⑦-7 lint
 
 道具が前提にする書き方を、`pnpm run lint` で検査する規則を決める。
 
@@ -948,23 +865,22 @@ flowchart LR
   end
   subgraph CI["GitHub Actions"]
     direction LR
-    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>Codecov"]
-    S5 --> S7["⑦-7<br/>map ジョブ"]
+    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>map ジョブ"]
   end
-  S8["⑦-8<br/>lint"]
-  S9["⑦-9<br/>構成の検査"]
-  S10["⑦-10<br/>貢献者の規則"]
+  S7["⑦-7<br/>lint"]
+  S8["⑦-8<br/>構成の検査"]
+  S9["⑦-9<br/>貢献者の規則"]
   S1 --> S2
   S1 --> S5
-  S7 --> S2
+  S6 --> S2
+  S5 --> S7
   S5 --> S8
-  S5 --> S9
-  S8 -.-> S10
-  S3 -.-> S10
+  S7 -.-> S9
+  S3 -.-> S9
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
-  class S8 here
-  class S1,S2,S3,S4,S5,S6,S7,S9,S10 dim
+  class S7 here
+  class S1,S2,S3,S4,S5,S6,S8,S9 dim
 ```
 
 ```mermaid
@@ -990,7 +906,7 @@ flowchart LR
 | `lint-steps.mjs` | `tests/steps` の下の、名前が `/\.[cm]?tsx?$/` に合うファイル。<br>`.d.ts` と、`node_modules`、`.features-gen`、`test-results` の下を除く | `Step definitions verified.` | `<n> step definition violation(s).` |
 | `lint-tests.mjs` | `tests/steps/ja.yaml`、ステップ定義、リポジトリのテストのファイル | `Tests verified.` | `<n> test lint violation(s).` |
 
-### ⑦-8-a E2E の spec の import
+### ⑦-7-a E2E の spec の import
 
 `lint-e2e-fixtures.mjs` は、spec が `test` を `tests/e2e/fixtures.ts` から取ることを確かめる。
 `@playwright/test` の `test` は到達を記録しないので、それで書いたテストは何にも届かないように見えるからである。
@@ -1009,7 +925,7 @@ flowchart LR
 
 `<外の名前>` は、句から波括弧の部分と `,` を除き、前後の空白を除いたもの（`base`、`* as pw`）である。
 
-### ⑦-8-b 機能ファイルの形
+### ⑦-7-b 機能ファイルの形
 
 `lint-features.mjs` は、`@cucumber/gherkin` の parser（`tests/steps` から解決する）で機能ファイルを読む。
 `gherkin-lint` を使わないのは、依存の `gherkin` 9 の `protobufjs` に high の勧告があり、`pnpm audit --audit-level=high` が落ちるからである。
@@ -1048,7 +964,7 @@ flowchart LR
 
 シナリオの行は、タグの行でなく `Scenario` の語の行である。
 
-### ⑦-8-c ステップ定義の式
+### ⑦-7-c ステップ定義の式
 
 `lint-steps.mjs` は、TypeScript 7 の API（`typescript/sync`、`packages/map-analysis` から解決する）で、ファイルを仮想のプロジェクトに読む。
 呼ぶ名前が識別子の `Given`、`When`、`Then`、`Step` の呼び出しの、最初の引数を確かめる。
@@ -1081,14 +997,14 @@ flowchart LR
 プロジェクトかファイルを開けないときは、違反でなく例外で落ちる。
 文は `The step-definition lint could not open its virtual TypeScript project` と `The step-definition lint could not parse <path>` である。
 
-### ⑦-8-d 訳の表と固定した id
+### ⑦-7-d 訳の表と固定した id
 
 `lint-tests.mjs` は、ビルドした `packages/test-catalog/dist/index.js` を import し、`lintTests(<リポジトリのルート>)` を呼ぶ。
 ビルドが無ければ `packages/test-catalog is not built: run pnpm run build first` を出して落ちる。
 規則は `ja-table`（訳の表の鍵と穴）と `test-id-duplicate`（固定した id の重なり）の二つで、中身と文は [①-11](01-read.md#-11-テストの-lint) に書く。
 訳が無いことは違反にしない。
 
-### ⑦-8-e 未定義と曖昧なステップ
+### ⑦-7-e 未定義と曖昧なステップ
 
 `tests/steps` の `lint` は `bddgen` を二回走らせる。
 一回目はプロセス内の実行先（`tests/steps/playwright.config.ts`）、二回目は `http` の実行先（`tests/e2e/playwright.config.ts`）を生成する（[⑦-1-c](#-1-c-機能ファイルの-project)）。
@@ -1115,7 +1031,7 @@ lint の規則のテストは次にある。
 - `tests/steps/support/in-process.ts`：`IN_PROCESS_TARGETS`
 - `tests/steps/support/http.ts`：`HTTP_TARGETS`
 
-## ⑦-9 CI の構成の検査
+## ⑦-8 CI の構成の検査
 
 CI の構成が道具の前提を保っていることを、`pnpm run test:ci-gate` で確かめる規則を決める。
 
@@ -1128,23 +1044,22 @@ flowchart LR
   end
   subgraph CI["GitHub Actions"]
     direction LR
-    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>Codecov"]
-    S5 --> S7["⑦-7<br/>map ジョブ"]
+    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>map ジョブ"]
   end
-  S8["⑦-8<br/>lint"]
-  S9["⑦-9<br/>構成の検査"]
-  S10["⑦-10<br/>貢献者の規則"]
+  S7["⑦-7<br/>lint"]
+  S8["⑦-8<br/>構成の検査"]
+  S9["⑦-9<br/>貢献者の規則"]
   S1 --> S2
   S1 --> S5
-  S7 --> S2
+  S6 --> S2
+  S5 --> S7
   S5 --> S8
-  S5 --> S9
-  S8 -.-> S10
-  S3 -.-> S10
+  S7 -.-> S9
+  S3 -.-> S9
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
-  class S9 here
-  class S1,S2,S3,S4,S5,S6,S7,S8,S10 dim
+  class S8 here
+  class S1,S2,S3,S4,S5,S6,S7,S9 dim
 ```
 
 `verify-ci-gate.mjs` は、`ci.yml`、`map-preview.yml`（あれば）、`packages/*` と `apps/*` とルートの `package.json` を読む。
@@ -1178,7 +1093,7 @@ YAML は、自前の小さな読み取り（`parseWorkflow`）で読む。
 
 - base を絞らないのは、前の PR のブランチを base にして積み重ねた PR にもテストと地図を走らせ、その PR を閉じたときにプレビューを消すためである
 - 地図を後に置くのは、地図がテストのジョブの出力を読むからで、並べて走らせると結果の無いページができる
-- group を同じにするのは [⑦-7-b](#-7-b-閉じた-pr-のプレビュー) の理由による
+- group を同じにするのは [⑦-6-b](#-6-b-閉じた-pr-のプレビュー) の理由による
 - 検査は表の順に走り、最初に落ちた検査の理由だけを標準エラーに出して、終了コード 1 で終わる
 - すべて通ると `CI gate verified: pull requests of every base branch, main push trigger, build / typecheck / test order, the map after the tests and with the preview cleanup of every pull request, the local run of the map job (pnpm run test:map-job) with the commands of CI, typecheck coverage (packages and apps)` を出す
 - 規則のテストは `verify-ci-gate.test.mjs` にあり、`pnpm run test:supply-chain` で走る
@@ -1207,7 +1122,7 @@ YAML は、自前の小さな読み取り（`parseWorkflow`）で読む。
 `map` ジョブだけが走らせる検査は、lint、typecheck、テストを手元で通しても見えない。
 関連するテストは計った到達で決めるが、計測も地図のビルドも CI だけが走らせていたからである。
 `pnpm run test:map-job`（`map-job.mjs`）は、`test` ジョブの計測と `map` ジョブの検査を、手元で段の順に走らせる。
-PR を出す前と、PR に push する前に通す（[⑦-10](#-10-貢献者の規則)）。
+PR を出す前と、PR に push する前に通す（[⑦-9](#-9-貢献者の規則)）。
 
 | 段 | コマンド | 足す変数 | CI のステップ |
 |---|---|---|---|
@@ -1250,7 +1165,7 @@ CI と違うところは三つある。
 - `.github/scripts/map-job.mjs`：`mapJobSteps`、`parseArguments`、`selectSteps`、`hasMeasuredReach`、`runMapJob`
 - `.github/scripts/map-job.test.mjs`
 
-## ⑦-10 貢献者の規則
+## ⑦-9 貢献者の規則
 
 貢献者に課す書き方と、それを検査する場所を決める。
 
@@ -1263,23 +1178,22 @@ flowchart LR
   end
   subgraph CI["GitHub Actions"]
     direction LR
-    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>Codecov"]
-    S5 --> S7["⑦-7<br/>map ジョブ"]
+    S5["⑦-5<br/>test ジョブ"] --> S6["⑦-6<br/>map ジョブ"]
   end
-  S8["⑦-8<br/>lint"]
-  S9["⑦-9<br/>構成の検査"]
-  S10["⑦-10<br/>貢献者の規則"]
+  S7["⑦-7<br/>lint"]
+  S8["⑦-8<br/>構成の検査"]
+  S9["⑦-9<br/>貢献者の規則"]
   S1 --> S2
   S1 --> S5
-  S7 --> S2
+  S6 --> S2
+  S5 --> S7
   S5 --> S8
-  S5 --> S9
-  S8 -.-> S10
-  S3 -.-> S10
+  S7 -.-> S9
+  S3 -.-> S9
   classDef here fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111
   classDef dim fill:#f3f4f6,stroke:#9ca3af,color:#6b7280
-  class S10 here
-  class S1,S2,S3,S4,S5,S6,S7,S8,S9 dim
+  class S9 here
+  class S1,S2,S3,S4,S5,S6,S7,S8 dim
 ```
 
 規則は、道具が要るものに限る。
@@ -1295,7 +1209,7 @@ flowchart LR
 | 未定義と曖昧なステップを作らない | 生成できないシナリオは走らない | `bddgen` |
 | 訳の表の鍵は式か言い回しにし、穴を一度ずつ使う | 訳を機械で組み立てる | `lint-tests.mjs` |
 | エンドポイントに届く実装の変更で、関連するテストを足しも変えもしないときは、変更メモのその関数の節に `テストを変えない理由:` で始まる行を書く | テストを変えない判断を、変更ごとに人にさせる | 地図の検査（[⑦-3-b](#-3-b-地図の検査)）。<br>行の読み方は ④ |
-| PR を出す前と、PR に push する前に、`pnpm run test:map-job` を通す | 関連するテストの検査、地図の型検査・テスト・E2E は `map` ジョブだけが走らせ、lint、typecheck、テストを手元で通しても見えない | 走らせたかどうかは検査しない（落とすのは CI の `map` ジョブ）。<br>コマンドが CI と同じものを走らせることは `verify-ci-gate.mjs` の `assertLocalMapJobFollowsCi`（[⑦-9](#-9-ci-の構成の検査)） |
+| PR を出す前と、PR に push する前に、`pnpm run test:map-job` を通す | 関連するテストの検査、地図の型検査・テスト・E2E は `map` ジョブだけが走らせ、lint、typecheck、テストを手元で通しても見えない | 走らせたかどうかは検査しない（落とすのは CI の `map` ジョブ）。<br>コマンドが CI と同じものを走らせることは `verify-ci-gate.mjs` の `assertLocalMapJobFollowsCi`（[⑦-8](#-8-ci-の構成の検査)） |
 | 計測する Vitest の実行は、到達の行にその関数の名前がある | 道具の更新で到達の行がずれると、どの関数にもテストが届いていないことになり、次に実装を変えた PR の検査が落ちる | 計測した実行そのもの（[②-3-c](02-measure.md) の「到達とソースの照合」） |
 
 あれば表示が良くなるものは次のとおりである。
@@ -1340,8 +1254,7 @@ flowchart LR
 人と CI が受け取るものは次のとおりである。
 
 - `<地図の URL>/tests/` のテストのページ（PR ごとのプレビューと、main の本番）
-- 地図の PR のコメント（「関連するテストに変更の無い実装の変更」の節、畳んだテストの節、「開く」の行の `[テスト]` と `[Codecov]`）
-- Codecov の PR のコメント（patch coverage、失敗したテスト、flaky なテスト）
+- 地図の PR のコメント（「関連するテストに変更の無い実装の変更」の節、畳んだテストの節、「開く」の行の `[テスト]`）
 - artifact の `test-reports`、`oidc-provider-map`、`oidc-e2e-reports`
 - CI の合否（lint、`test:ci-gate`、地図の検査の `untested`）
 

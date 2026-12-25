@@ -84,7 +84,7 @@ flowchart LR
 | ④ PR の差分と検査 | [04-pull-request.md](04-pull-request.md) | 変更前後のカードを比べ、関連するテストの変わらない変更を落とす | `packages/test-catalog/src`（`diff.ts`、`markdown.ts`、`draft.ts`、`build.ts` の `readBaseCatalog`）、`packages/map-analysis/src`（`changes.ts`、`notes.ts`、`check.ts`、`draft.ts`）、`apps/map/scripts/draft-notes.mjs`、`check-map.mjs` | [7](#7-pr-の差分と検査) |
 | ⑤ データを書き出す | [05-data.md](05-data.md) | テストのページが読むファイルを書く（ケースと、計測した実行のリクエストの例を含む） | `packages/test-catalog/src/build.ts`、`cases.ts`、`examples.ts`、`model.ts` | [4](#4-データの段への接続-2)、[8](#8-データの仕上げ) |
 | ⑥ テストのページ | [06-viewer.md](06-viewer.md) | データを読んで画面を出す | `apps/tests` | [9](#9-テストのページ) |
-| ⑦ ビルドと CI | [07-build-ci.md](07-build-ci.md) | 部を順に動かし、配り、検査する | 各 `package.json` の `scripts`、`apps/map/scripts/build-data.mjs`、`copy-tests-viewer.mjs`、`check-map.mjs`、`.github/workflows/ci.yml`、`map-preview.yml`、`codecov.yml`、`.github/scripts/` の `lint-e2e-fixtures.mjs`、`lint-features.mjs`、`lint-steps.mjs`、`lint-tests.mjs`、`map-comment.mjs`、`map-job.mjs`、`verify-ci-gate.mjs` | [4](#4-データの段への接続-2)、[10](#10-ビルドと-ci) |
+| ⑦ ビルドと CI | [07-build-ci.md](07-build-ci.md) | 部を順に動かし、配り、検査する | 各 `package.json` の `scripts`、`apps/map/scripts/build-data.mjs`、`copy-tests-viewer.mjs`、`check-map.mjs`、`.github/workflows/ci.yml`、`map-preview.yml`、`.github/scripts/` の `lint-e2e-fixtures.mjs`、`lint-features.mjs`、`lint-steps.mjs`、`lint-tests.mjs`、`map-comment.mjs`、`map-job.mjs`、`verify-ci-gate.mjs` | [4](#4-データの段への接続-2)、[10](#10-ビルドと-ci) |
 
 [付録](appendix.md) は、機能ファイルと訳の表（`tests/steps/ja.yaml`）の全文である。
 
@@ -218,7 +218,6 @@ flowchart TB
   MAP["地図の解析<br/>BuildContext"]
   P2["② 実行して計る"]
   RD["報告のディレクトリ<br/>work/test-reports"]
-  COV["Codecov"]
   P1["① テストを読む"]
   P3["③ 結果と関数に結ぶ"]
   P4["④ PR の差分と検査"]
@@ -227,7 +226,6 @@ flowchart TB
   MD["地図の changes.md"]
   CHK["地図の検査<br/>check-map.mjs"]
   P2 --> RD
-  RD -- "lcov と JUnit" --> COV
   RD -- "結果と到達" --> P3
   MAP -- "Repository と flows" --> P1
   MAP -- "MapData" --> P3
@@ -252,7 +250,6 @@ flowchart TB
 | ① | ③ | カードの配列 `TestCase[]` | オブジェクト |
 | ① | ⑤ | 読みの警告と、訳の無い言い回し | 文字列の配列。<br>警告はビルドのログに、言い回しは `tests.json` の `untranslated` に入る |
 | ② | ③ | 報告のディレクトリの `vitest/*.json`、`playwright/*.json`、`reach/*.jsonl`（一行に到達の行一つ）、`exchanges/*.jsonl`（一行にテスト一つの HTTP のやり取り） | ファイル。<br>CI では artifact `test-reports` で渡る |
-| ② | Codecov | `coverage/vitest/<パッケージ>/lcov.info`、`coverage/e2e/<実行先>/lcov.info`、`junit/*.xml` | ファイル |
 | ③ | ④ | `result` と `reach` を置き、到達の分を対象と `evidence` に足したカードと、`measured` | オブジェクト |
 | ③ | ⑤ | 同じカードと、`Joined`（フレームとエンドポイントごとのテストと不足） | オブジェクト |
 | ④ | ⑤ | `TestDiff` | オブジェクト。<br>⑤ が `tests/diff.json` に書く |
@@ -275,7 +272,7 @@ flowchart TB
 ```
 
 ② だけは別の時に動く。
-CI の `test` ジョブが報告を書き、後の `map` ジョブのビルドがそれを読む（[⑦-5](07-build-ci.md#-5-ci-の-test-ジョブ)、[⑦-7](07-build-ci.md#-7-ci-の-map-ジョブ)）。
+CI の `test` ジョブが報告を書き、後の `map` ジョブのビルドがそれを読む（[⑦-5](07-build-ci.md#-5-ci-の-test-ジョブ)、[⑦-6](07-build-ci.md#-6-ci-の-map-ジョブ)）。
 
 ## 地図から使うもの
 
@@ -709,7 +706,7 @@ E2E は実行先ごとに 122 行で、spec が 121 行、`@http` のシナリ�
 
 - `apps/map/package.json` の `viewer` と、`build` のその段
 - `apps/map/scripts/copy-tests-viewer.mjs` と、そのテスト
-- `ci.yml` の `test` と `map` のジョブ、`map-preview.yml`、`codecov.yml`、`.github/scripts/map-comment.mjs` の `[テスト]` と `[Codecov]` のリンク
+- `ci.yml` の `test` と `map` のジョブ、`map-preview.yml`、`.github/scripts/map-comment.mjs` の `[テスト]` のリンク
 - `verify-ci-gate.mjs` の二つの検査（`assertMapFollowsTests`、`assertMapSharesPreviewGroup`）
 - `.changeset/test-map-no-release.md`
 

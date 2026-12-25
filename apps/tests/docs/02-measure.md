@@ -154,7 +154,6 @@ flowchart LR
 
 ③ が読むのは、`vitest/`、`playwright/`、`reach/`、`exchanges/` である。
 `v8/` と `access/` は lcov と到達の行を作る途中のもので、③ は読まない。
-JUnit と lcov は、⑦ が Codecov へ上げる。
 
 ### ②-1-b 到達の行
 
@@ -1660,7 +1659,6 @@ v8-to-istanbul は、除いたソースもファイルとして残すからで�
 
 - 報告のディレクトリ（書く側は `MARONN_TEST_REPORTS`、③ は `MAP_TEST_REPORTS` で同じディレクトリを名指す）
 - ③ が読むもの：`vitest/*.json`、`playwright/*.json`、`reach/*.jsonl`（到達の行、`RawReach`）
-- ⑦ が Codecov へ上げるもの：`coverage/vitest/<名前>/lcov.info`、`coverage/e2e/<実行先>/lcov.info`、`junit/*.xml`
-- CI では、`v8/` と `access/` を除いて artifact `test-reports` に入れ、③ の動く `map` ジョブへ渡す（[⑦-5](07-build-ci.md#-5-ci-の-test-ジョブ)、[⑦-7](07-build-ci.md#-7-ci-の-map-ジョブ)）
+- CI では、`v8/` と `access/` を除いて artifact `test-reports` に入れ、③ の動く `map` ジョブへ渡す（[⑦-5](07-build-ci.md#-5-ci-の-test-ジョブ)、[⑦-6](07-build-ci.md#-6-ci-の-map-ジョブ)）
 
 [全体像](README.md) ｜ ← [① テストを読む](01-read.md) ｜ ② 実行して計る ｜ [③ 結果と関数に結ぶ](03-join.md) →

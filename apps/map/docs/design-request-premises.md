@@ -455,7 +455,7 @@ PR のビルドでは、この表に PR の印を付ける（追加した想定�
 - コメント +412 行、コード +380 行
 
 **開く**
-[変更](…#changes) · [テスト](…/tests/#/pr) · [Codecov](…)
+[変更](…#changes) · [テスト](…/tests/#/pr)
 
 <details><summary>変わった関数 154（追加 110 · 変更 43 · 削除 1）</summary> … </details>
 ```

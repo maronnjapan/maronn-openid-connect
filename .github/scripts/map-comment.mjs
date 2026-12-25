@@ -3,16 +3,16 @@
  * "Comment the Preview on the pull request" of the map job (ci.yml) writes
  * and rewrites on every push: the changes the build of the map wrote
  * (apps/map/dist/data/changes.md, packages/map-analysis changesMarkdown),
- * with the links to the preview, the tests and Codecov where the changes
- * leave their place, and one line about the build. The changes keep
- * outside `<details>` only what to check; the step logs how many lines that is.
+ * with the links to the preview and the tests where the changes leave their
+ * place, and one line about the build. The changes keep outside `<details>`
+ * only what to check; the step logs how many lines that is.
  *
  *   node .github/scripts/map-comment.mjs [changes.md]
  *       Print the body for the changes in the file (none without one), with
  *       the preview and the run from the environment of the step:
  *       PREVIEW_URL, PREVIEW_MODE, PREVIEW_NOTE and PREVIEW_OUTCOME
- *       (map-preview.mjs create), BUILD_OUTCOME, RUN_URL, HEAD_SHA and
- *       CODECOV_URL; and the number of its lines outside `<details>`.
+ *       (map-preview.mjs create), BUILD_OUTCOME, RUN_URL and HEAD_SHA; and
+ *       the number of its lines outside `<details>`.
  */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -34,10 +34,9 @@ const CLOSES = /<\/details>\s*$/;
 const LEFT_OUT = '（コメントが GitHub の上限の 65,536 字を超えるので、中身を省いた）';
 const CUT = '\n\n（コメントが GitHub の上限の 65,536 字を超えるので、ここから後を省いた）';
 
-/** The links of the comment: the changes and the tests of the preview when it has a URL, and Codecov. */
-export function linkLines({ url, codecov }) {
-  const preview = url ? [`[変更](${url}#changes)`, `[テスト](${url.replace(/\/$/, '')}/tests/#/pr)`] : [];
-  return ['**開く**', [...preview, `[Codecov](${codecov})`].join(' · ')];
+/** The links of the comment: the changes and the tests of the preview; none when it has no URL. */
+export function linkLines({ url }) {
+  return url ? ['**開く**', `[変更](${url}#changes) · [テスト](${url.replace(/\/$/, '')}/tests/#/pr)`] : [];
 }
 
 /** The last line: the commit and the run, and the preview when it is not the Worker Preview of the pull request at its URL. */
@@ -55,20 +54,18 @@ export function buildLine({ headSha, runUrl, url, mode, note, outcome }) {
 }
 
 /** The body of the comment (see the module comment). */
-export function commentBody({ changes = '', buildFailed = false, codecov, ...build }) {
+export function commentBody({ changes = '', buildFailed = false, ...build }) {
   const warning = buildFailed
     ? [
         '> [!WARNING]',
         '> 地図のビルドの検査が落ちました。下の「説明の無い変更」に変更メモの節を足すか、「関連するテストに変更の無い実装の変更」にテストを足すか変更メモに `テストを変えない理由:` を書くか、検査の出力を Run で確かめてください（`pnpm --filter @maronn-openid-connect/map changes:draft` で雛形を作れます）。',
-        '',
       ]
     : [];
-  const links = linkLines({ url: build.url, codecov }).join('\n');
-  const text = changes.trim();
-  const lines = text === '' ? [] : text.split('\n');
+  const lines = changes.split('\n');
+  // Without the line of their place (-1), the links come before the changes.
   const place = lines.indexOf(LINKS_PLACE);
-  const body = place === -1 ? [links, ...(text === '' ? [] : ['', text])] : [...lines.slice(0, place), links, ...lines.slice(place + 1)];
-  return fitted([MARKER, '## OIDC Provider Map', '', ...warning, ...body, '', buildLine(build)].join('\n'));
+  const parts = [[MARKER, '## OIDC Provider Map'], warning, lines.slice(0, Math.max(place, 0)), linkLines(build), lines.slice(place + 1), [buildLine(build)]];
+  return fitted(parts.map((part) => part.join('\n').trim()).filter((part) => part !== '').join('\n\n'));
 }
 
 /** How deep in the folds the comment is after a line: one deeper after a line that opens one (OPENS), one less after one that closes one (CLOSES). */
@@ -119,7 +116,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     buildFailed: env.BUILD_OUTCOME === 'failure',
     runUrl: env.RUN_URL ?? '',
     headSha: env.HEAD_SHA ?? '',
-    codecov: env.CODECOV_URL ?? '',
   });
   console.log(body);
   console.error(`${linesOutsideDetails(body)} lines outside <details>, ${body.split('\n').length} in all, ${body.length.toLocaleString('en-US')} characters`);

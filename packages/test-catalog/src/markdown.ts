@@ -12,7 +12,7 @@
  * endpoint the changes reach, the tests added and changed and the changed
  * functions with what happened to their tests; the changed functions whose
  * tests changed elsewhere; the new failures no test expects; the tests
- * removed and renamed. The results and the coverage are Codecov's comment.
+ * removed and renamed.
  */
 import type { FrameChangeEntry, MapData } from '@maronn-openid-connect/map-analysis';
 import type { AspectTable } from './aspects.js';

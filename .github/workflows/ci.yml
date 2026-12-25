@@ -111,7 +111,7 @@ jobs:
   # テストの結果（Vitest と Playwright の JSON と JUnit）と、テストごとの到達（MARONN_REACH=1 の計測。
   # Vitest は Istanbul の計数、E2E は OP の V8 の計数の差分）と、apps/hono の API テストが送ったリクエストと
   # 応答とその間に走ったコード（exchanges/）を work/test-reports に書く。
-  # 次の map ジョブがそれをテストのページ（apps/tests、地図の /tests/）に載せ、カバレッジと結果は Codecov に上げる
+  # 次の map ジョブがそれをテストのページ（apps/tests、地図の /tests/）に載せる
   # （apps/map/docs/design-test-catalog.md「データとビルド」）。計測するのは MARONN_REACH=1 を渡したときだけで、手元の pnpm test は変わらない。
   # 手元でこのジョブの計測と map ジョブの検査を走らせるには、pnpm run test:map-job（.github/scripts/map-job.mjs）を使う。
   # そのコマンドがこのファイルと同じコマンドを走らせることは、pnpm run test:ci-gate が確かめる。
@@ -119,7 +119,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MARONN_TEST_REPORTS: ${{ github.workspace }}/work/test-reports
-      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     steps:
       - uses: actions/checkout@v7
 
@@ -197,37 +196,6 @@ jobs:
             !work/test-reports/v8
             !work/test-reports/access
           if-no-files-found: ignore
-
-      # PR のコメントの patch coverage（変えた行のうちテストが通った割合）と、失敗したテストと flaky なテスト（Test Analytics）。
-      # Vitest と E2E は flag で分ける。fork からの PR はトークンが無いので上げない（地図のプレビューと同じ制限）。
-      - name: Upload the coverage of Vitest to Codecov
-        if: ${{ !cancelled() && env.CODECOV_TOKEN != '' }}
-        uses: codecov/codecov-action@v7
-        with:
-          token: ${{ env.CODECOV_TOKEN }}
-          directory: work/test-reports/coverage/vitest
-          flags: vitest
-          fail_ci_if_error: false
-
-      - name: Upload the coverage of E2E to Codecov
-        if: ${{ !cancelled() && env.CODECOV_TOKEN != '' }}
-        uses: codecov/codecov-action@v7
-        with:
-          token: ${{ env.CODECOV_TOKEN }}
-          directory: work/test-reports/coverage/e2e
-          flags: e2e
-          fail_ci_if_error: false
-
-      # Codecov は directory の中の名前が *junit*.xml か *test*.xml の JUnit だけを拾う。
-      # Vitest は junit/vitest-<パッケージ>.xml、E2E は junit/e2e-<実行先>.junit.xml、機能ファイルは junit/features-in-process.junit.xml に書く。
-      - name: Upload the test results to Codecov
-        if: ${{ !cancelled() && env.CODECOV_TOKEN != '' }}
-        uses: codecov/codecov-action@v7
-        with:
-          token: ${{ env.CODECOV_TOKEN }}
-          report_type: test_results
-          directory: work/test-reports/junit
-          fail_ci_if_error: false
 
   # OIDC Provider Map（apps/map）と、テストのページ（apps/tests）をビルドし、PR ごとのプレビューと main の本番に出す。
   # テストのページは地図の dist/tests/ に入り、同じ Worker の <地図の URL>/tests/ で出る（地図はテストを出さず、
@@ -422,7 +390,6 @@ jobs:
               buildFailed: process.env.BUILD_OUTCOME === 'failure',
               runUrl: process.env.RUN_URL,
               headSha: process.env.HEAD_SHA,
-              codecov: `${context.serverUrl.replace('github.com', 'app.codecov.io/gh')}/${context.repo.owner}/${context.repo.repo}/pull/${context.issue.number}`,
             });
             core.info(`The comment has ${linesOutsideDetails(body)} lines outside <details>.`);
             const { data: comments } = await github.rest.issues.listComments({ ...context.repo, issue_number: context.issue.number, per_page: 100 });

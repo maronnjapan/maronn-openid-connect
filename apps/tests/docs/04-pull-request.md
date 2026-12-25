@@ -1037,7 +1037,7 @@ flowchart LR
 - 2 と 3 の `<n> 件` は `related` の数で、要約の先頭は `summary` の一つ目（無ければ括弧ごと出さない）である
 - 5 は、触ったテストがあり、`reach` のどの道もどの組の鍵にも届かない判定である
 - 2、3、5、6 の並びは判定の順（id の順）で、6 はその中で `failuresWithoutTest` の順である
-- テストの結果とカバレッジの案内は置かない（Codecov へは、コメントの `**開く**` の行のリンクから行く。[⑦-7-a](07-build-ci.md#-7-a-pr-のコメント)）
+- テストの結果の案内は置かない（結果は、コメントの `**開く**` の行の `[テスト]` から開くページに出る。[⑦-6-a](07-build-ci.md#-6-a-pr-のコメント)）
 
 ### ④-7-b 言葉
 
@@ -1282,7 +1282,7 @@ Changes since <MAP_BASE> (<分岐点の先頭 7 文字>[, with the uncommitted w
 - 失敗が一つでもあれば、各失敗を `✗ <失敗>` として標準エラーに出し、終了コード 1 で終わる
 - 数の行の末尾は `<n> changes whose tests did not change without a reason` である
 - 検査は `apps/map` の `build` の中で、データ、地図、テストのページを作った後、`check:wiring` の前に走る（[⑦-3](07-build-ci.md#-3-地図のビルドと検査)）
-- CI は、検査が落ちた PR でもプレビューとコメントを作る（[⑦-7-a](07-build-ci.md#-7-a-pr-のコメント)）
+- CI は、検査が落ちた PR でもプレビューとコメントを作る（[⑦-6-a](07-build-ci.md#-6-a-pr-のコメント)）
 - コメントには `changes.md` が入り、落ちる変更の節は折りたたまずに出る
 
 この失敗の形は `packages/map-analysis/src/__tests__/check.test.ts` の次のテストが確かめる。

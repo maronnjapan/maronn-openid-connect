@@ -19,7 +19,7 @@
 | エンドポイントごとに、どんなテストが何を検証しているかを可視化する | テストカタログを関数カタログに結合し、テストの画面（`apps/tests`）にエンドポイントごとに並べる | 1, 4 |
 | エンドポイントが使う関数と、各関数のユニットテストの対応を可視化する | 対象の静的な解決（`describe` の名前と型）と、Istanbul の計測から取るテストごとの到達 | 1, 2 |
 | 規則に基づく自然言語の記述からテストを機械的に作り、実行する | Gherkin と Cucumber Expressions による英語の閉じた語彙と、playwright-bdd による生成。日本語は訳の表から機械的に出す | 3 |
-| PR で足した、変えた、消したテストと、関連する実装の変更を把握する | 変更前後のカタログの差分を地図の「届く経路」と突き合わせて PR のコメントに出し、結果とカバレッジは Codecov に任せる | 5 |
+| PR で足した、変えた、消したテストと、関連する実装の変更を把握する | 変更前後のカタログの差分を地図の「届く経路」と突き合わせて、PR のコメントに出す | 5 |
 
 ## 現状の計測
 
@@ -59,7 +59,6 @@
 | エンドポイントから関数、ユニットテストへの木と、不足の表示 | 自前（求めるのは地図のデータの段、出すのは `apps/tests`） | 木と「外へ出る失敗」を知るのは地図だけである |
 | テストごとに実際に通った関数と分岐 | Vitest は Istanbul の計測（`@vitest/coverage-istanbul`）、E2E の OP は V8 の precise coverage（`node:inspector`） | 計測器を自前で書く必要が無い。自前はテストの前後の計数の差分を関数の id に対応づける部分と、E2E の OP で計数を返す数十行だけ |
 | 規則に基づく自然言語のテスト | Gherkin、Cucumber Expressions、playwright-bdd | 型付きの穴を持つ言い回しの照合、曖昧さの検出、日本語のキーワード、表形式の例、エディタの補完、レポートが揃っている。自前はステップ定義（語彙）だけで、これはどの方式でも要る |
-| PR のカバレッジの変化と、テストの結果の変化 | Codecov（patch coverage と Test Analytics） | PR へのコメント、基準との比較、flaky の検出が付いてくる |
 | PR で足した、変えた、消したテストと、変えた実装との対応 | 自前（カタログの差分と「届く経路」の結合） | 「変えた関数に関連するテストが変わっていない」は木を知らないと言えない |
 
 テストの記述の言語は英語を正とする。
@@ -105,8 +104,6 @@ OIDF 適合性スイート（`tests/conformance`）は、この設計の対象�
         ▼                           ▼
   テストの画面（apps/tests、       PR のコメントのテストの差分と、
   地図の Worker の /tests/）       関連するテストの変わらない変更の検査
-
-  （PR のカバレッジの変化と結果の変化は Codecov が別に PR へコメントする）
 ```
 
 カタログは静的解析だけで作れる。
@@ -291,7 +288,7 @@ Vitest のレポーターが出す名前は `describe` の連なりと `it` の�
 Playwright も同じで、機能ファイルから生成したテストは `@id` のタグが Playwright のタグとして残る。
 再試行（Playwright の `retries`）は最後の結果を採り、試行回数を残す。
 
-同じ実行で JUnit XML も書き、Codecov の Test Analytics に上げる（「PR でのテストの差分」の節）。
+同じ実行で JUnit XML も書く。
 
 ### テストごとの到達
 
@@ -354,8 +351,7 @@ interface ReachRecord {
 
 同じ計測から、実行全体の行のカバレッジ（lcov）も出る。
 Vitest では coverage のプロバイダーが lcov を書き、E2E ではテストごとの計数を `istanbul-lib-coverage` で足し合わせて `istanbul-lib-report` で lcov にする。
-これは Codecov に上げ、PR のコメントに patch coverage として出す（「PR でのテストの差分」の節）。
-地図はテストごとの到達を関数と決定の単位で見せ、行の割合は Codecov に任せる。
+地図はテストごとの到達を関数と決定の単位で見せ、行の割合は出さない。
 
 ## 3. 規則に基づく自然言語のテスト定義
 
@@ -628,17 +624,7 @@ E2E と API のテストは、どの道筋を通るかをコードから読み�
 
 ## 5. PR でのテストの差分
 
-PR で変わったものは三種類あり、担うものを分ける。
-カバレッジの変化と結果の変化は Codecov が、テストの札の差分と実装の変更との対応は地図が担う。
-
-### Codecov に任せるもの
-
-- **patch coverage**：Vitest と E2E の lcov を `codecov/codecov-action@v7` で上げる。PR のコメントに、変えた行のうちテストが通った割合と、通っていない行が出る。要件 5.2 の「実装が変更されたのに、テストが通っていない」の行の単位の答えである。Vitest と E2E は flag で分け、どちらが通したかを見分ける
-- **Test Analytics**：JUnit XML を同じ `codecov/codecov-action@v7` の `report_type: test_results` で上げる（`codecov/test-results-action` はこれに置き換えられた）。PR のコメントに失敗したテスト、新しく失敗したテスト、flaky なテストが出る。main との比較を Codecov が持つので、基準の結果を自前で置く必要が無い
-- 状態（`codecov.yml`）は、閾値を決めるまで informational にして、数字だけを出す
-
-公開リポジトリは無料で、アップロードにはリポジトリのトークンが要る。
-fork からの PR はトークンが無いので上がらないが、これは地図のプレビューと同じ制限である。
+PR で変えたテストの札と、それに対応する実装の変更を、地図が PR のコメントとテストの画面に出す。
 
 ### 地図が出すもの
 
@@ -685,7 +671,7 @@ interface TestDiff {
 テストの差分はこれに次を足す。
 
 - 変えたフレームごとの関連するテスト（`describe` が名指すもの、到達するもの）と、そのうち PR が触ったもの
-- 変えたフレームのうち、関連するテストに変更が無いもの。要件 5.2 の「実装が変更されたにもかかわらず、関連テストに変更がない箇所」である。コメントや書き方だけの変更（木が同じ）は対象にしない。Codecov の patch coverage が「通ったか」を行で答えるのに対し、これは「そのテストの期待が変わったか」を答える
+- 変えたフレームのうち、関連するテストに変更が無いもの。要件 5.2 の「実装が変更されたにもかかわらず、関連テストに変更がない箇所」である。コメントや書き方だけの変更（木が同じ）は対象にしない。変えた行をテストが通ったかは見ず、「そのテストの期待が変わったか」だけを答える
 - 新しく外へ出る失敗（`failuresAdded`）で、どのテストも期待していないもの
 - 関連するテストの観点と期待するエラーの集合が、変更前後でどう変わったか（保証範囲の変化）
 
@@ -732,11 +718,6 @@ interface TestDiff {
 実際の節は `packages/test-catalog` の markdown.ts が書き、一覧は 20 行で区切る。
 検査に落ちる変更の一覧（`untestedMarkdown`）は changes.md の説明の無い変更の次に `###` の見出しで（コメントの `## OIDC Provider Map` の下に入るため一段下げる）、ほか（`testsMarkdown`）は一つの `<details>` に畳んで末尾に置く。
 テストの記述は英語のまま載せ、枠の言葉は地図のコメントに合わせて日本語にする。
-PR には地図と Codecov の二つのコメントが付き、分けたままにする。
-二つは中身が重ならない。
-地図はテストの札の差分と実装の変更との対応を、Codecov はカバレッジと結果の変化を出す。
-一つにまとめるには Codecov の API から読んで地図のコメントに引くコードを持つことになり、その保守に見合う利点が無い。
-地図のコメントは、「開く」の行で Codecov のその PR のページへリンクする。
 
 CI を落とすのは次のものである。
 
@@ -744,7 +725,6 @@ CI を落とすのは次のものである。
 - 関連するテストに変更が無い実装の変更で、理由の書かれていないもの（次の項）
 
 「新しい失敗を期待するテストが無い」は、コメントの畳んだテストの差分に出すだけにする。
-patch coverage の閾値で落とすかは Codecov の設定（`codecov.yml`）で決められるので、地図の検査とは独立に後で選べる。
 
 ### 関連するテストに変更が無い実装の変更
 
@@ -828,9 +808,9 @@ id にして、データは全体で 22 MB（`tests.json` 4 MB、`outline.json` 
 プレビューを作る `map` のジョブと消すジョブは、別のワークフローになっても同じ concurrency の group（`map-preview-<PR の番号>`、打ち切らない）で順に走らせ、`map` のジョブは PR が閉じていればプレビューを作らない。
 `test` のジョブの間に PR を閉じると、削除が先に走り、後から `map` のジョブがプレビューを作り直して残すからである。これも CI の検査が確かめる。
 
-1. `test`：`pnpm run test:ci` を `MARONN_REACH=1` で走らせ、Vitest の JSON、JUnit、lcov、到達の JSONL を artifact にする。E2E も同じジョブで、`MARONN_REACH=1` で `apps/hono` と `apps/nextjs` を起動して走らせる（Next.js は到達を取るビルドでサーバーのソースマップを有効にする）。lcov と JUnit は Codecov に上げる
-2. `map`：artifact を受け取り（`MAP_TEST_REPORTS`）、`build:map` がテストカタログと差分も作る。テストが落ちても、そこまでの結果で作る。地図のビルド（`apps/map` の `build`）は、データの段、地図のページ、テストの画面のビルド（`apps/tests` の `vite build`。データは `public/data` から `dist/data` に写る）、その `dist/` を地図の `dist/tests/` に写す段（`apps/map/scripts/copy-tests-viewer.mjs`）、検査の順に走る。検査より前に写すので、検査が落ちた PR でもプレビューにテストの画面が入る。写す段は、テストの画面がビルドされていないとき、データが無いとき、地図のデータにテストのファイルが残っているときに落ちる。デプロイとコメントは前のとおりで、コメントにはテストの画面の「この PR のテスト」（`<プレビューの URL>/tests/#/pr`）と Codecov へのリンクを足した
-3. main への push：本番にデプロイする。結果の基準は Codecov が持つので、地図は置かない
+1. `test`：`pnpm run test:ci` を `MARONN_REACH=1` で走らせ、Vitest の JSON、JUnit、lcov、到達の JSONL を artifact にする。E2E も同じジョブで、`MARONN_REACH=1` で `apps/hono` と `apps/nextjs` を起動して走らせる（Next.js は到達を取るビルドでサーバーのソースマップを有効にする）
+2. `map`：artifact を受け取り（`MAP_TEST_REPORTS`）、`build:map` がテストカタログと差分も作る。テストが落ちても、そこまでの結果で作る。地図のビルド（`apps/map` の `build`）は、データの段、地図のページ、テストの画面のビルド（`apps/tests` の `vite build`。データは `public/data` から `dist/data` に写る）、その `dist/` を地図の `dist/tests/` に写す段（`apps/map/scripts/copy-tests-viewer.mjs`）、検査の順に走る。検査より前に写すので、検査が落ちた PR でもプレビューにテストの画面が入る。写す段は、テストの画面がビルドされていないとき、データが無いとき、地図のデータにテストのファイルが残っているときに落ちる。デプロイとコメントは前のとおりで、コメントにはテストの画面の「この PR のテスト」（`<プレビューの URL>/tests/#/pr`）へのリンクを足した
+3. main への push：本番にデプロイする。PR の結果を main の結果とは比べないので、基準になる結果は残さない
 
 計測つきの実行は遅くなる。
 `MARONN_REACH=1` のときだけ計測するので、手元の `pnpm test` は変わらない。
@@ -851,7 +831,6 @@ id にして、データは全体で 22 MB（`tests.json` 4 MB、`outline.json` 
 | 観点の表、日本語の訳の表の読み取り | `yaml` | 新規（devDependency） |
 | 機能ファイルから Playwright のテストの生成、Cucumber Expressions | `playwright-bdd`（`@cucumber/cucumber-expressions` を含む） | 新規（devDependency） |
 | 機能ファイルの編集の補完 | VS Code の Cucumber の拡張 | 任意 |
-| PR のカバレッジの変化、結果の変化、flaky | Codecov（`codecov-action@v7` の coverage と test_results） | 新規（無料、トークン `CODECOV_TOKEN` をシークレットに置く） |
 | 画面 | React、Vite（テストの画面も地図と同じ）、Dagre、Shiki | 既存 |
 | CI と artifact | GitHub Actions | 既存 |
 | プレビューと本番 | Cloudflare Workers（無料枠） | 既存 |
@@ -867,7 +846,6 @@ id にして、データは全体で 22 MB（`tests.json` 4 MB、`outline.json` 
 | 関数の先頭に印を差し込む自前の変換器 | 同じく前の版。既製の計測の差分で代えられ、分岐の到達も付いてくる |
 | `nyc instrument`（E2E の OP の計測） | 前の版で採っていた。`apps/hono` はビルドせずに tsx で動くので書き換える dist が無い。V8 の計数なら両方の OP を同じ口で計れる |
 | `swc-plugin-coverage-instrument`、`babel-plugin-istanbul`（Next.js の計測） | 「テストごとの到達」の項。Next.js を上げるたびに壊れうる |
-| Coveralls | Codecov と同等。Test Analytics に当たるものが無いので Codecov を選ぶ |
 | `gherkin-lint` | 依存に修正版の無い high の勧告がある（「検証と編集」）。同じ規則を `@cucumber/gherkin` で書いた |
 | Stryker（ミュテーションテスト） | 「テストが実際に振る舞いを固定しているか」の強い信号になるが、実行が重く、この設計の範囲の外に置く。後で「保証範囲」の一つの列として足せる |
 
@@ -902,7 +880,7 @@ id にして、データは全体で 22 MB（`tests.json` 4 MB、`outline.json` 
 五段とも実装した。
 
 1. **テストカタログと結合**：テストコードの読み取り（種類、対象、観点、期待結果、id）、関数カタログとの結合、Vitest と Playwright の JSON の取り込み、テストの画面（最初は地図のエンドポイントの画面のタブと一覧のページに置き、後で別のアプリ `apps/tests` に切り出した）。最優先の要件に、静的な根拠で答える
-2. **到達と Codecov**：Vitest の Istanbul の計測、E2E の OP の V8 の計測（`test-reach`、hono と Next.js の両方）、テストごとの差分、到達の表示、不足の規則、lcov と JUnit の Codecov へのアップロード。ここで `ci.yml` に地図のジョブを移す
+2. **到達**：Vitest の Istanbul の計測、E2E の OP の V8 の計測（`test-reach`、hono と Next.js の両方）、テストごとの差分、到達の表示、不足の規則。ここで `ci.yml` に地図のジョブを移す
 3. **テストの差分と PR のコメント**：変更前のカタログ、差分、`changes.frames` との突き合わせ、「関連するテストに変更が無い」の検査と変更メモの理由の行、コメントの節
 4. **機能ファイル**：playwright-bdd の導入、英語のステップ定義、二つの実行先の project、lint。トークンエンドポイントの異常系を機能ファイルに書き写して、既存の API テストと同じ結果になることを確かめる
 5. **残り**：日本語の訳の表と表示の切り替え、決定の側の到達、仕様の節ごとの一覧（関数の `@spec` とテストの仕様コメントを節で結ぶ）
@@ -919,7 +897,7 @@ id にして、データは全体で 22 MB（`tests.json` 4 MB、`outline.json` 
 - 日本語の訳の欠けは CI を落とさず、数を出すだけにする
 - 関連するテストに変更が無い実装の変更は、CI を一度落とす。テストを変えないことが妥当なら、変更メモのその関数の節に理由を書いて通す
 - E2E の OP の到達は、hono も Next.js も V8 の precise coverage で取る。Next.js のバンドラーに計測のプラグインを当てない
-- 地図と Codecov のコメントは、中身が重ならないので分けたままにする
+- カバレッジとテストの結果を、外のサービスに送らない。前の版では lcov と JUnit を Codecov に送り、カバレッジと結果の変化を PR にコメントさせていたが、外した（リポジトリの持ち主の判断）
 - OIDF 適合性スイートは対象外とする
 
 実装で決めたこと。

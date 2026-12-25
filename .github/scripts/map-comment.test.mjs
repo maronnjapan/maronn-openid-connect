@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { buildLine, commentBody, fitted, LINKS_PLACE, linesOutsideDetails, linkLines, MARKER, MAX_BODY } from './map-comment.mjs';
 
-const build = { headSha: 'abc123', runUrl: 'https://github.com/o/r/actions/runs/1', codecov: 'https://app.codecov.io/gh/o/r/pull/7' };
+const build = { headSha: 'abc123', runUrl: 'https://github.com/o/r/actions/runs/1' };
 const changes = ['**確かめること**', '- 説明の無い変更 0', '', LINKS_PLACE, '', '<details><summary>変わった関数 1（変更 1）</summary>', '', '| 札 |', '|---|', '| 変更 |', '', '</details>', ''].join('\n');
 
 describe('commentBody', () => {
   it('should put the links where the changes leave their place, and end with one line about the build', () => {
     const body = commentBody({ ...build, changes, url: 'https://pr-7.example.workers.dev/', mode: 'preview', outcome: 'success' });
     assert.deepEqual(body.split('\n').slice(0, 7), [MARKER, '## OIDC Provider Map', '', '**確かめること**', '- 説明の無い変更 0', '', '**開く**']);
-    assert.ok(body.includes('\n**開く**\n[変更](https://pr-7.example.workers.dev/#changes) · [テスト](https://pr-7.example.workers.dev/tests/#/pr) · [Codecov](https://app.codecov.io/gh/o/r/pull/7)\n\n<details>'));
+    assert.ok(body.includes('\n**開く**\n[変更](https://pr-7.example.workers.dev/#changes) · [テスト](https://pr-7.example.workers.dev/tests/#/pr)\n\n<details>'));
     assert.ok(body.endsWith('</details>\n\nBuilt from abc123 · [Run](https://github.com/o/r/actions/runs/1) (artifact `oidc-provider-map`)'));
     assert.ok(!body.includes(LINKS_PLACE));
   });
@@ -18,21 +18,31 @@ describe('commentBody', () => {
     const quoted = [`**メモ** — リンクは \`${LINKS_PLACE}\` の行に置く。`, '', changes].join('\n');
     const lines = commentBody({ ...build, changes: quoted, url: 'u', mode: 'preview', outcome: 'success' }).split('\n');
     assert.equal(lines[3], `**メモ** — リンクは \`${LINKS_PLACE}\` の行に置く。`);
-    assert.deepEqual(lines.slice(lines.indexOf('**開く**'), lines.indexOf('**開く**') + 2), ['**開く**', '[変更](u#changes) · [テスト](u/tests/#/pr) · [Codecov](https://app.codecov.io/gh/o/r/pull/7)']);
+    assert.deepEqual(lines.slice(lines.indexOf('**開く**'), lines.indexOf('**開く**') + 2), ['**開く**', '[変更](u#changes) · [テスト](u/tests/#/pr)']);
     assert.equal(lines.indexOf('**開く**'), lines.indexOf('- 説明の無い変更 0') + 2);
   });
 
   it('should warn first when the check of the build failed, and put the links first when the build wrote no changes', () => {
-    const body = commentBody({ ...build, buildFailed: true, url: '', outcome: 'skipped' });
+    const body = commentBody({ ...build, buildFailed: true, url: 'u', mode: 'preview', outcome: 'success' });
     assert.deepEqual(body.split('\n').slice(2, 7), ['', '> [!WARNING]', body.split('\n')[4], '', '**開く**']);
     assert.match(body, /地図のビルドの検査が落ちました。下の「説明の無い変更」/);
-    assert.ok(body.includes('\n[Codecov](https://app.codecov.io/gh/o/r/pull/7)\n\nBuilt from abc123'));
+    assert.ok(body.includes('\n[変更](u#changes) · [テスト](u/tests/#/pr)\n\nBuilt from abc123'));
+  });
+
+  it('should leave the links out without a preview URL, with one empty line between the parts', () => {
+    const withoutUrl = { ...build, url: '', outcome: 'skipped' };
+    const body = commentBody({ ...withoutUrl, changes });
+    assert.deepEqual(body.split('\n').slice(0, 7), [MARKER, '## OIDC Provider Map', '', '**確かめること**', '- 説明の無い変更 0', '', '<details><summary>変わった関数 1（変更 1）</summary>']);
+    assert.ok(!body.includes('**開く**') && !body.includes(LINKS_PLACE));
+    assert.deepEqual(commentBody(withoutUrl).split('\n').slice(0, 3), [MARKER, '## OIDC Provider Map', '']);
+    assert.match(commentBody(withoutUrl).split('\n')[3], /^Built from abc123 /);
   });
 });
 
 describe('linkLines / buildLine', () => {
-  it('should link Codecov alone without a preview URL', () => {
-    assert.deepEqual(linkLines({ url: '', codecov: 'c' }), ['**開く**', '[Codecov](c)']);
+  it('should link the changes and the tests of the preview, and nothing without its URL', () => {
+    assert.deepEqual(linkLines({ url: 'https://pr-7.example.workers.dev/' }), ['**開く**', '[変更](https://pr-7.example.workers.dev/#changes) · [テスト](https://pr-7.example.workers.dev/tests/#/pr)']);
+    assert.deepEqual(linkLines({ url: '' }), []);
   });
 
   it('should say how the preview is served only when it is not the Worker Preview at its URL', () => {

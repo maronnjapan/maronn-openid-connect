@@ -58,7 +58,7 @@ test.describe('requests of a browser tab', () => {
         await expect(flowNode(page, '認証したサブジェクトを同意のために保存する')).toHaveAccessibleName(PASSED, { timeout: 1000 });
       }).toPass();
       await expect(flowNode(page, 'csrf_token をトランザクションと照合する')).toHaveAccessibleName(PASSED);
-      await expect(flowNode(page, '認証情報を確かめる')).toHaveAccessibleName(PASSED);
+      await expect(flowNode(page, '選ばれたログイン方式で、エンドユーザーを認証する')).toHaveAccessibleName(PASSED);
       await expect(mismatchWarning(page)).toHaveCount(0);
       expect(await exchangeIds(page.request, workspace)).toEqual(before);
     });

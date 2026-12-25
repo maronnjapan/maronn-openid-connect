@@ -2,7 +2,9 @@ import { createCibaLoginTransaction } from '../../../verification.js';
 import { buildCibaLoginBindingCookie } from '../../../cookies.js';
 import { parseSessionId } from '../../../../../cookies.js';
 import { type CibaDeviceRequestInput, type CibaOutcome, remainingSeconds, listPendingRequests } from '../outcome.js';
+import { offersPasswordLogin } from '../../../../../endpoints/login/password-login.js';
 import { step } from '../../../../../endpoints/step.js';
+import { missingLoginMethodsError } from '../../../../../login-policy.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
@@ -20,7 +22,7 @@ export const meta = step({
 export async function prepareCibaDevice(
   deps: Pick<
     ProviderDependencies,
-    'browserSessionStore' | 'cibaLoginTransactionStore' | 'cibaAuthenticationRequestStore'
+    'browserSessionStore' | 'cibaLoginTransactionStore' | 'cibaAuthenticationRequestStore' | 'loginMethods' | 'loginPolicy'
   >,
   input: CibaDeviceRequestInput,
 ): Promise<CibaOutcome> {
@@ -30,8 +32,11 @@ export async function prepareCibaDevice(
   const sessionId = parseSessionId(input.cookie);
   const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
   if (session) {
-    return { kind: 'pending_requests', requests: await listPendingRequests(deps, session.subject), cookies: [] };
+    const pending = await listPendingRequests(deps, session, input.request);
+    return 'kind' in pending ? pending : { kind: 'pending_requests', requests: pending.requests, cookies: [] };
   }
+  // [^ciba.ciba.prepare-device.1]
+  if (!offersPasswordLogin(deps)) return missingLoginMethodsError();
 
   const { record, bindingSecret } = await createCibaLoginTransaction(loginTransactionStore);
   const cookie = buildCibaLoginBindingCookie(

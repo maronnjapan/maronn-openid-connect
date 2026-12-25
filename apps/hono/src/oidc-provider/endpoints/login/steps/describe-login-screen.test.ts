@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context.js';
+import { passkeyLogin, totpLogin } from '../../../../test-support/login-methods.js';
 import { CSRF_TOKEN, TRANSACTION_ID, sampleTransaction } from '../../../../test-support/screens.js';
 import { registerClient } from '../../../db/memory/clients.js';
+import type { LoginProgress, LoginTransaction } from '../../../login-progress.js';
+import { passwordLogin } from '../password-login.js';
 import { describeLoginScreen } from './describe-login-screen.js';
 
 const NONCE = /^[A-Za-z0-9_-]{43}$/;
+
+/** What the session of the browser is read from, for the login methods. */
+const REQUEST = { cookie: null };
 
 /** The dependencies of a provider whose config.googleLogin is set. */
 function googleLoginDependencies() {
@@ -18,7 +24,7 @@ describe('describeLoginScreen', () => {
   it('should describe the csrf_token and the login_hint of the transaction', async () => {
     const { deps } = await providerDependencies();
 
-    const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction({ loginHint: 'alice' }));
+    const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction({ loginHint: 'alice' }), REQUEST);
 
     expect(screen).toEqual({
       kind: 'screen',
@@ -26,14 +32,14 @@ describe('describeLoginScreen', () => {
       csrfToken: CSRF_TOKEN,
       loginHint: 'alice',
       client: { clientId: 'client-1' },
-      loginMethods: [],
+      loginMethods: [{ id: 'password', display: {} }],
     });
   });
 
-  it('should offer no other login method while none is configured', async () => {
+  it('should offer only the password login while no other method is configured', async () => {
     const { deps } = await providerDependencies();
 
-    const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction());
+    const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction(), REQUEST);
 
     expect(screen).toEqual({
       kind: 'screen',
@@ -41,7 +47,7 @@ describe('describeLoginScreen', () => {
       csrfToken: CSRF_TOKEN,
       loginHint: undefined,
       client: { clientId: 'client-1' },
-      loginMethods: [],
+      loginMethods: [{ id: 'password', display: {} }],
     });
   });
 
@@ -58,7 +64,7 @@ describe('describeLoginScreen', () => {
       clientUri: 'http://rp.example.com/',
     });
 
-    const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction());
+    const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction(), REQUEST);
 
     // client_uri is http, so it is not shown (client-display.ts).
     expect(screen.client).toEqual({
@@ -79,9 +85,11 @@ describe('describeLoginScreen', () => {
         deps,
         TRANSACTION_ID,
         sampleTransaction({ loginHint: 'alice@example.com' }),
+        REQUEST,
       );
 
       expect(screen.loginMethods).toEqual([
+        { id: 'password', display: {} },
         {
           id: 'google',
           display: {
@@ -100,14 +108,61 @@ describe('describeLoginScreen', () => {
       const { deps, db } = await googleLoginDependencies();
       const transaction = sampleTransaction();
 
-      const screen = await describeLoginScreen(deps, TRANSACTION_ID, transaction);
-      const display = screen.loginMethods[0]?.display as { 'data-nonce'?: string } | undefined;
+      const screen = await describeLoginScreen(deps, TRANSACTION_ID, transaction, REQUEST);
+      const google = screen.loginMethods.find(({ id }) => id === 'google');
+      const display = google?.display as { 'data-nonce'?: string } | undefined;
 
       expect([...db.upstreamLogins.entries()]).toEqual([
         [
           display?.['data-nonce'],
           { provider: 'google', transactionId: TRANSACTION_ID, expiresAt: transaction.expiresAt },
         ],
+      ]);
+    });
+  });
+
+  describe('The loginMethods option', () => {
+    /** The ids of the methods the login page offers for the transaction. */
+    async function offeredFor(transaction: LoginTransaction): Promise<string[]> {
+      const { deps } = await providerDependencies({
+        options: { loginMethods: [passwordLogin, passkeyLogin([]), totpLogin({ alice: 'secret-of-alice' })] },
+      });
+      const screen = await describeLoginScreen(deps, TRANSACTION_ID, transaction, REQUEST);
+      return screen.loginMethods.map(({ id }) => id);
+    }
+
+    // totpLogin() describes nothing before the login has identified the End-User.
+    it('should offer the methods in the order of the option, without the ones that describe nothing', async () => {
+      expect(await offeredFor(sampleTransaction())).toEqual(['password', 'passkey']);
+    });
+
+    it('should offer only the methods the login waits for', async () => {
+      const loginProgress: LoginProgress = {
+        subject: 'alice',
+        completed: [{ method: 'password', amr: ['pwd'], time: 1767225600 }],
+        next: ['passkey', 'totp'],
+      };
+
+      expect(await offeredFor({ ...sampleTransaction(), loginProgress })).toEqual(['passkey', 'totp']);
+    });
+
+    it('should offer no method when the End-User can use none of those the login waits for', async () => {
+      const loginProgress: LoginProgress = {
+        subject: 'bob',
+        completed: [{ method: 'password', amr: ['pwd'], time: 1767225600 }],
+        next: ['totp'],
+      };
+
+      expect(await offeredFor({ ...sampleTransaction(), loginProgress })).toEqual([]);
+    });
+
+    it('should describe what the method shows, with the challenge of the transaction', async () => {
+      const { deps } = await providerDependencies({ options: { loginMethods: [passkeyLogin([])] } });
+
+      const screen = await describeLoginScreen(deps, TRANSACTION_ID, sampleTransaction(), REQUEST);
+
+      expect(screen.loginMethods).toEqual([
+        { id: 'passkey', display: { challenge: expect.stringMatching(NONCE), rpId: 'op.example.com' } },
       ]);
     });
   });

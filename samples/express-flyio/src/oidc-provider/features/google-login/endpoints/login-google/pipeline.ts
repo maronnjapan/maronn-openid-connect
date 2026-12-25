@@ -1,5 +1,6 @@
 import type { ProviderDependencies } from '../../../../endpoints/handler.js';
 import type { GoogleLoginCallbackInput, GoogleLoginOutcome } from './outcome.js';
+import { decideLoginCompletion } from './steps/decide-login-completion.js';
 import { discardSessionForFreshLogin } from './steps/discard-session-for-fresh-login.js';
 import { establishBrowserSession } from './steps/establish-session.js';
 import { handOffToConsent } from './steps/hand-off-to-consent.js';
@@ -20,21 +21,25 @@ export async function completeGoogleLogin(
   // [verify-google-callback] Google の ID トークンと nonce を検証する
   const verified = await verifyGoogleLoginCallback(deps, input, config.googleLogin);
   if ('kind' in verified) return verified;
-  const { transactionId, subject } = verified;
+  const { transactionId, user } = verified;
 
   // [load-transaction] nonce を発行したトランザクションを読み込む
   const loaded = await loadTransactionById(deps, transactionId);
   if ('kind' in loaded) return loaded;
   const { transaction } = loaded;
 
+  // [decide-login-completion] ログインを終えるか、次の方式を求めるかを決める — OIDC Core 1.0 §3.1.2.3
+  const login = await decideLoginCompletion(deps, transactionId, transaction, user, input.request);
+  if (login.kind !== 'complete') return login;
+
   // [discard-session-for-fresh-login] prompt=login: 既存のセッションを破棄する — OIDC Core 1.0 §3.1.2.1
   await discardSessionForFreshLogin(deps, input, transactionId, transaction);
 
   // [establish-session] ブラウザに OP のセッションを確立する — OIDC Core 1.0 §3.1.2.3
-  const { sessionId, authTime } = await establishBrowserSession(deps, subject);
+  const { sessionId, authTime } = await establishBrowserSession(deps, user.subject, login.loginMethods);
 
   // [hand-off-to-consent] 認証したサブジェクトを同意のために保存する
-  const outcome = await handOffToConsent(deps, transactionId, subject, sessionId, authTime);
+  const outcome = await handOffToConsent(deps, transactionId, user.subject, sessionId, authTime);
 
   return outcome;
 }

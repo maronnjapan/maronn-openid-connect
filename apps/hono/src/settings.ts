@@ -154,10 +154,10 @@ export function readWagDraft02Registrations(env: Environment): WagDraft02Registr
   return registrations as WagDraft02RegistrationSetting[];
 }
 
-export const echoRequestedAcr: AcrResolver = async ({ requestedAcrValues }) => {
+export const echoRequestedAcr: AcrResolver = async ({ requestedAcrValues, amr }) => {
   const acr = selectPreferredAcr(requestedAcrValues);
   if (acr === undefined) return undefined;
-  return { acr, amr: ['pwd'] };
+  return { acr, amr: amr ?? ['pwd'] };
 };
 
 export interface RotatingSigningKeys {

@@ -5,6 +5,7 @@ import type { EndpointResponse, ResponseHeaders } from './response.js';
 
 export type { ProviderDependencies } from '../dependencies.js';
 export type { ProviderEdge } from '../edge.js';
+export { sessionRequestInputOf } from '../http.js';
 export type { ProviderRequest, ProviderResponse } from '../http.js';
 export type { EndpointResponse, ResponseHeaders } from './response.js';
 export type { TokenBinding } from '../token-binding.js';

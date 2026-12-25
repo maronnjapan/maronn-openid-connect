@@ -134,7 +134,7 @@ applyOidc(app, { config: { issuer: 'https://op.example.org' }, signingKeyProvide
 
 ## 検証範囲
 
-- `pnpm run test:map-job --base origin/main` で各仕様の単体テスト、OP のテスト、変更箇所とテストの対応を確認できます。[対応の台帳](../apps/ledger/src/content/docs/fapi2/index.md) と [関数ごとの変更理由](../apps/map/changes/fapi2.md) も参照してください。
+- `pnpm run test:map-job --base origin/main` で各仕様の単体テスト、OP のテスト、変更箇所とテストの対応を確認できます。[関数ごとの変更理由](../apps/map/changes/fapi2.md) も参照してください。
 - `pnpm --filter @maronn-openid-connect/cli test:matrix` は各フレームワークで通常の生成に加え、SP、JAR、JARM、両方の署名を選んだ生成物を型検査します。
 - 下記の公式スイートの対象は Hono の生成物です。前段の nginx、試験用の登録とログイン、同意、API も含めて HTTPS 経由で確認しました。導入先の認証や共有ストアは対象に含みません。
 

@@ -16,7 +16,7 @@ import { step } from '../../../endpoints/step.js';
 import { idTokenSidOf } from '../../../logged-in-clients.js';
 import { sessionResponseExtrasOf } from '../../../session-response.js';
 import { resolveGrantableScopes } from '../../../scopes.js';
-import type { AuthSessionInfo } from '../../../store.js';
+import type { ProviderSession } from '../../../session.js';
 import { createFragmentResponseMode } from '../../implicit-flow/response-mode.js';
 import { confirmationOf } from '../../../token-binding.js';
 import { issueHybridTokens } from '../tokens.js';
@@ -40,7 +40,7 @@ export async function issueHybridConsentResponse(
   input: {
     transactionId: string;
     transaction: AuthTransaction;
-    session: AuthSessionInfo;
+    session: ProviderSession;
     issuer: string;
   },
 ): Promise<ConsentOutcome | undefined> {

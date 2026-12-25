@@ -13,8 +13,12 @@ import {
 } from './core';
 import { createProviderConfig, type ProviderConfig } from './config';
 import type { BaseProviderDependencies, ProviderDependencies } from './dependencies';
+import { configuredLoginMethods, type LoginMethod } from './endpoints/login/login-method';
+import type { LoginMethodView } from './endpoints/login/login-method-view';
+import { passwordLogin } from './endpoints/login/password-login';
 import { features } from './features/enabled';
-import { applyContextOf } from './features/feature';
+import { applyContextOf, loginMethodsOf, loginMethodViewsOf } from './features/feature';
+import type { LoginPolicy } from './login-policy';
 import { createStoreResolvers } from './resolvers';
 import type { ProviderSessionResolver } from './session';
 import type { ProviderStores } from './store';
@@ -30,6 +34,9 @@ export interface OidcProviderOptions {
   outboundFetch?: typeof fetch;
   sessionResolver?: ProviderSessionResolver;
   consentResolver?: ConsentResolver;
+  loginMethods?: readonly LoginMethod[];
+  loginMethodViews?: readonly LoginMethodView[];
+  loginPolicy?: LoginPolicy;
   acrResolver?: AcrResolver;
   jwksProvider?: () => Promise<JwkSet> | JwkSet;
 }
@@ -107,6 +114,8 @@ export async function createProviderDependencies(
     refreshTokenResolver: storeResolvers.refreshTokenResolver,
     authenticationSessionResolver: storeResolvers.authenticationSessionResolver,
 
+    loginMethods: loginMethodsFor(options),
+    ...(options.loginPolicy ? { loginPolicy: options.loginPolicy } : {}),
     ...(options.acrResolver ? { acrResolver: options.acrResolver } : {}),
     jwksProvider: options.jwksProvider,
     sessionResolver: options.sessionResolver ?? storeResolvers.sessionResolver,
@@ -115,4 +124,13 @@ export async function createProviderDependencies(
 
   // [^app.5]
   return applyContextOf(features, { deps, options, stores });
+}
+
+export function loginMethodsFor(options: Pick<OidcProviderOptions, 'loginMethods'>): readonly LoginMethod[] {
+  return configuredLoginMethods([...(options.loginMethods ?? [passwordLogin]), ...loginMethodsOf(features)]);
+}
+
+export function loginMethodViewsFor(options: Pick<OidcProviderOptions, 'loginMethodViews'>): readonly LoginMethodView[] {
+  // [^app.6]
+  return [...(options.loginMethodViews ?? []), ...loginMethodViewsOf(features)];
 }

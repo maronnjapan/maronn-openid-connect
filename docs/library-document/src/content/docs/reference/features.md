@@ -14,7 +14,7 @@ CLI 生成 OP が公開するエンドポイントです（core を直接使う�
 | `/authorize` | 認可エンドポイント | OIDC Core 1.0 §3.1.2 / OAuth 2.1 §4.1 |
 | `/token` | トークンエンドポイント（拡張機能 `dpop` 有効時は DPoP proof を検査し、トークンを鍵に束縛する。拡張機能 `mtls` 有効時は、`self_signed_tls_client_auth` か `tls_client_auth` を登録したクライアントをクライアント証明書で認証し、証明書束縛を登録したクライアントのトークンをクライアント証明書に束縛する） | OIDC Core 1.0 §3.1.3 / OAuth 2.1 §3.2 / RFC 9449 §5 |
 | `/userinfo` | UserInfo エンドポイント（拡張機能 `dpop` 有効時は `Authorization: DPoP` も受け付ける。拡張機能 `mtls` 有効時は、証明書に束縛したトークンを同じ証明書のリクエストにだけ使わせる） | OIDC Core 1.0 §5.3 / RFC 9449 §7 |
-| `/login`, `/consent` | ログイン・同意画面（差し替え可能なデフォルト UI 付き） | — |
+| `/login`, `/consent` | ログイン・同意画面（差し替え可能なデフォルト UI 付き）。ログイン方式は加えられ、多要素認証は自分の関数で判定する（[ログイン方式と多要素認証](../../guides/login-methods/)） | OIDC Core 1.0 §3.1.2.3 / §3.1.2.4 |
 | `/login/google` | Sign in with Google の `login_uri`（拡張機能 `google-login` 有効時のみ生成） | Google Identity Services |
 | `/.well-known/openid-configuration` | Provider Metadata | OpenID Connect Discovery 1.0 |
 | `/.well-known/oauth-authorization-server` | Authorization Server Metadata（`openid-configuration` と同じ文書。トグルで無効化可） | RFC 8414 |
@@ -106,7 +106,7 @@ OpenID Connect のリクエストだけを受け付ける OP に戻すには、`
 
 - RS256 で署名（JOSE ヘッダーに `kid` を含む）
 - 必須クレーム: `iss` / `sub` / `aud` / `exp` / `iat`
-- 条件付きクレーム: `nonce`（リクエスト時）、`at_hash`（アクセストークン発行時）、`auth_time`（`max_age` / `claims` 要求時）、`acr`（`acr_values` 要求時、または `AcrResolver` が返したとき）、`amr`（`AcrResolver` が返したとき）
+- 条件付きクレーム: `nonce`（リクエスト時）、`at_hash`（アクセストークン発行時）、`auth_time`（`max_age` / `claims` 要求時）、`acr`（`acr_values` 要求時、または `AcrResolver` が返したとき）、`amr`（`AcrResolver` が返したとき。使ったログイン方式の `amr` が `AcrResolver` の引数に入る）
 - Implicit Flow（`implicit-flow` 有効時）は、認可エンドポイントが ID Token を発行する。`nonce` と `auth_time` は常に含め、`response_type=id_token token` では `at_hash` も含める（OIDC Core 1.0 §3.2.2.10）。アクセストークンを返さない `response_type=id_token` では、許可された scope の標準クレーム（`profile` の `name` など）を ID Token に含める（OIDC Core 1.0 §5.4）。どちらの response type でも、`claims` パラメータの `id_token` で個別に要求されたクレームを ID Token に含める（OIDC Core 1.0 §5.5）
 - Hybrid Flow（`hybrid-flow` 有効時）の `code id_token` と `code id_token token` では、認可エンドポイントが認可コードと一緒に ID Token を発行する。`nonce`、`auth_time`、認可コードのハッシュ `c_hash` を含め、`code id_token token` では `at_hash` も含める（OIDC Core 1.0 §3.3.2.11）。認可コードの交換でトークンエンドポイントが発行する ID Token は Authorization Code Flow と同じで、`iss` と `sub` は認可エンドポイントのものと一致する（OIDC Core 1.0 §3.3.3.6）。scope の標準クレームは、どの response type でも UserInfo エンドポイントが返す（OIDC Core 1.0 §5.4）。`claims` パラメータの `id_token` で個別に要求されたクレームは、認可エンドポイントの ID Token にも含める（OIDC Core 1.0 §5.5）
 
@@ -210,7 +210,7 @@ CLI 生成コードの `ProviderConfig` で設定できる項目です。
 
 CLI の `--enable` / `--disable` で `pkce` / `refresh-token` / `client-credentials` / `introspection` / `revocation` / `request-object` / `form-post-response-mode` / `implicit-flow` / `hybrid-flow` / `oauth-authorization-server-metadata` を機能単位で増減できます。`hybrid-flow` は `implicit-flow` を必要とするので、`implicit-flow` を外すときは `hybrid-flow` も外します。詳細は [CLI の使い方](../../guides/cli/) を参照してください。
 
-ログイン・同意画面が認可トランザクションを引き継ぐ仕組みはトグル対象外で、常に同じです。トランザクションの ID は HttpOnly Cookie（`__Host-oidc_txn`）だけでブラウザに渡し、URL にも HTML にも載せません。フォームには `csrf_token` だけを埋め込み、Cookie が指すトランザクションに対して照合します。`POST /login`・`POST /consent` は、ブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたことも確かめます（OIDC Core 1.0 §3.1.2.3 / §3.1.2.4。詳細は [CLI Guide の Auth Transaction](../../guides/cli/#auth-transaction-cookie--csrf_token)）。
+ログイン・同意画面が認可トランザクションを引き継ぐ仕組みはトグル対象外で、常に同じです。トランザクションの ID は HttpOnly Cookie（`__Host-oidc_txn`）でブラウザに渡し、URL とフォームの `transaction_id` が Cookie と同じリクエストだけを受け付けます。フォームには `csrf_token` も埋め込み、Cookie が指すトランザクションに対して照合します。`POST /login`・`POST /consent` は、ブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたことも確かめます（OIDC Core 1.0 §3.1.2.3 / §3.1.2.4。詳細は [CLI Guide の Auth Transaction](../../guides/cli/#auth-transaction-cookie--csrf_token)）。
 
 さらに、任意で足す**拡張機能**があります。API が不安定なことを理由に分けた Experimental とは別カテゴリで、既定では無効です。`google-login` の実装は別 package（`@maronn-openid-connect/google-login`）にあり、`dpop` のコードはすべて生成コードに入ります。
 

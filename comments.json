@@ -464,7 +464,7 @@
       "認可コードグラントの検証済みリクエストを作って返す。",
       "",
       "各ステップの結果（提示された `code`、ストアの認可コード、認証したクライアントの ID、PKCE を検証したかどうか）から作る。",
-      "`clientId` には認証したクライアントの ID を入れ、`grantId`、`redirectUri`、`scope`、`nonce`、`audience`、`acrValues`、`claims`、`sessionId` には認可コードの値をそのまま入れる。"
+      "`clientId` には認証したクライアントの ID を入れ、`grantId`、`redirectUri`、`scope`、`nonce`、`audience`、`acrValues`、`claims`、`loginAmr`、`sessionId` には認可コードの値をそのまま入れる。"
     ]
   },
   {
@@ -587,7 +587,7 @@
       "認可コードとグラント ID は、呼び出し側が生成した値をそのまま使う。",
       "推測できない値にするのは、生成する側の責任である（OIDC Core 1.0 §3.1.3.1）。",
       "`expiresAt` は `now`（エポック秒）に `ttlSeconds` を足した値にし、`used` は `false` にする。",
-      "`authorizationResponse` にない省略可能な項目（`codeChallenge`、`nonce`、`audience` など）と、渡されなかった `sessionId` は、データに含めない。",
+      "`authorizationResponse` にない省略可能な項目（`codeChallenge`、`nonce`、`audience` など）と、渡されなかった `loginAmr`、`sessionId` は、データに含めない。",
       "ストアへの保存はしない。",
       "",
       "@spec OIDC Core 1.0 §3.1.3.1"
@@ -4252,9 +4252,10 @@
       "- `acrResolver` があれば、それが返した値を返す（新しく認証したとき）。",
       "- どちらもなければ、どちらも `undefined` を返す（core は認証のポリシーを決めない）。",
       "",
-      "`acrResolver` には、サブジェクト、クライアント ID、要求された `acr` の値を渡す。",
+      "`acrResolver` には、サブジェクト、クライアント ID、要求された `acr` の値、ログインで使った認証の `amr` の値（`loginAmr`。分かるときだけ）を渡す。",
       "要求された値は認可リクエストの `acr_values` で、ないときは `claims` パラメータの `claims.id_token.acr.values` を使う（{@link selectRequestedAcrValues}）。",
       "`claims.id_token.acr.values` は、`acr_values` での要求と同じ意味を持つためである（OIDC Core 1.0 §5.5.1.1）。",
+      "`loginAmr` は `acrResolver` に渡すだけで、`acrResolver` がなければ ID トークンに入らない。",
       "呼び出し側は、返した `acr` と `amr` を ID トークンに入れ、`acr` をアクセストークンにも入れる。",
       "",
       "@spec OIDC Core 1.0 §12.1",
@@ -6858,11 +6859,36 @@
     "en": "Stores to use instead of db/: the stores on the database createDatabase() (db/) returns for each request."
   },
   {
+    "id": "hono:oidc-provider/app.ts#OidcProviderOptions.loginMethods",
+    "ja": [
+      "ログイン画面で選べるログイン方式。",
+      "省略すると、パスワード（`passwordLogin`）だけになる。",
+      "機能が加える方式（Google でのログインなど）は、この一覧の後ろに並ぶ。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/app.ts#OidcProviderOptions.loginMethodViews",
+    "ja": [
+      "ログイン方式の描画。",
+      "方式が返した値を、`id` が同じ描画で表示する。",
+      "パスワードの欄はログイン画面のビュー（`views.loginPage`）が描画するので、ここには要らない。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/app.ts#OidcProviderOptions.loginPolicy",
+    "ja": [
+      "ログインを終えてよいか、次にどの方式を求めるかを決める判定関数。",
+      "方式を一つ済ませるたびと、ログイン済みのブラウザから認可リクエストが届いたときと、デバイスか CIBA の承認を受け付ける前に呼ぶ。",
+      "省略すると、一つの方式でログインが終わる。"
+    ]
+  },
+  {
     "id": "hono:oidc-provider/app.ts#OidcProviderOptions.acrResolver",
     "en": [
       "acr / amr of the tokens (OIDC Core 1.0 §2 / §3.1.2.1 / RFC 9068 §2.2.1):",
-      "return the acr / amr your login satisfied for the acr values the client",
-      "requested. The ID Token carries both and the access token the acr.",
+      "return the acr / amr your login satisfied, for the acr values the client",
+      "requested and the amr of the login methods used (`amr`, absent when they",
+      "are not known). The ID Token carries both and the access token the acr.",
       "Omit it to put the most preferred requested acr value (acr_values) into",
       "both tokens, without amr (the resolve-acr-amr step of endpoints/token/)."
     ]
@@ -6940,7 +6966,7 @@
     "ja": [
       "OP の依存を一つのオブジェクトに組み立てて返す。",
       "",
-      "入れるのは、設定、用途ごとの署名鍵の集合、ストア、ストアの上に作ったリゾルバ、クライアントのリゾルバ、各機能の `context` フックが返す値などである。",
+      "入れるのは、設定、用途ごとの署名鍵の集合、ストア、ストアの上に作ったリゾルバ、クライアントのリゾルバ、ログイン方式、判定関数、各機能の `context` フックが返す値などである。",
       "オプションでリゾルバが渡されていれば、既定のものの代わりにそれを使う。",
       "クライアントの鍵のリゾルバはそのまま入れ、`jwks_uri` の扱いはエンドポイントが呼ぶ `getClientKeyResolver()` に置く。",
       "既定の認証と ID トークンの検証鍵も、使う側で型のあるストアと署名鍵から読む。",
@@ -6952,6 +6978,28 @@
   {
     "id": "app.5",
     "ja": "各機能が自分のステップのために加える値を、`features/enabled.ts` の順に重ねる。"
+  },
+  {
+    "id": "hono:oidc-provider/app.ts#loginMethodsFor",
+    "ja": [
+      "OP が受け付けるログイン方式の一覧を返す。",
+      "",
+      "オプションの `loginMethods`（省略時はパスワードだけ）の後ろに、機能が加える方式を並べる。",
+      "",
+      "@throws {Error} 同じ `id` の方式が二つ以上あるとき（`configuredLoginMethods()`）。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/app.ts#loginMethodViewsFor",
+    "ja": [
+      "ログイン方式の描画の一覧を返す。",
+      "",
+      "オプションの `loginMethodViews` の後ろに、機能が加える描画を並べる。"
+    ]
+  },
+  {
+    "id": "app.6",
+    "ja": "同じ `id` の描画が二つあれば先にあるものが使われるので、アプリは機能の描画を自分のものに替えられる。"
   },
   {
     "id": "hono:oidc-provider/app.ts#createProviderEdge",
@@ -8084,6 +8132,14 @@
     "ja": "使用済みの `jti` は、`client_id` と `jti` の組のキーのハッシュで `client_assertion_jtis` の行に覚える（RFC 7523 §3）。期限切れの同じキーの行を消してから、`ON CONFLICT DO NOTHING` で入れ、行を足せたときだけ初めての `jti` とする。一つの文で入れるので、同じキーの二つのリクエストのうち、行を足せるのは一方だけである。"
   },
   {
+    "id": "db.sql.stores.10",
+    "ja": "方式の記録がないセッションの書き込みでは、`login_methods` 列の名前を使わない。判定関数のない OP は、この列のないデータベースのまま使える。先に行を消すのは、同じ ID の行があったときに、古い記録を残さないためである。"
+  },
+  {
+    "id": "db.sql.stores.11",
+    "ja": "`login_methods` 列のないデータベースでも読めるように、列の名前を挙げない。"
+  },
+  {
     "id": "hono:oidc-provider/db/sql/stores.ts#nowSeconds",
     "ja": "現在の時刻をエポック秒（整数）で返す。"
   },
@@ -8236,6 +8292,13 @@
   {
     "id": "hono:oidc-provider/dependencies.ts#BaseProviderDependencies.outboundFetch",
     "en": "The fetch for URLs a client registered or sent; undefined uses globalThis.fetch."
+  },
+  {
+    "id": "hono:oidc-provider/dependencies.ts#BaseProviderDependencies.loginPolicy",
+    "ja": [
+      "ログインを終えてよいかを決める判定関数。",
+      "アプリが渡さなければ無く、そのときは一つの方式でログインが終わる。"
+    ]
   },
   {
     "id": "hono:oidc-provider/dependencies.ts#BaseProviderDependencies.acrResolver",
@@ -8413,16 +8476,6 @@
     ]
   },
   {
-    "id": "hono:oidc-provider/endpoints/authorize/request.ts#sessionRequestInputOf",
-    "ja": [
-      "認可リクエストから、セッションのリゾルバが読む値を取り出して返す。",
-      "",
-      "取り出すのは、`Cookie` ヘッダーの値と、アプリが `SessionRequestInput`（session.ts）に足した値である。",
-      "アプリが足した値は、`applyOidc()` か `provider.ts`（Next.js の出力）の `customSessionRequestInputOf` で取り出す（`edge.customSessionRequestInputOf`）。",
-      "`Cookie` ヘッダーの値は、その関数が返した値より後に入れるので、必ずリクエストのものになる。"
-    ]
-  },
-  {
     "id": "hono:oidc-provider/endpoints/authorize/response-mode.ts#AuthorizationResponseMode.respond",
     "en": "The authorization response that carries the parameters in this mode."
   },
@@ -8495,7 +8548,7 @@
       "",
       "`prompt=none` のリクエストには、ログイン画面も同意画面も出せない。",
       "そのため、次のどれかに当たると、トランザクションを削除し、エラーの認可レスポンスを返す。",
-      "- `login_required`: 有効なセッションが無い、`id_token_hint` のエンドユーザーがセッションと違う、またはセッションが `max_age` より古い。",
+      "- `login_required`: 有効なセッションが無い、`id_token_hint` のエンドユーザーがセッションと違う、判定関数が求めるログイン方式をセッションが済ませていない、またはセッションが `max_age` より古い。",
       "- `consent_required`: 要求されたスコープに同意していない。",
       "- `server_error`: 確認の途中で、それ以外の例外が起きた。",
       "",
@@ -8513,6 +8566,10 @@
   {
     "id": "authorize.authenticate-silently.2",
     "ja": "`id_token_hint` のサブジェクトがセッションのサブジェクトと違えば、`login_required` を投げる。`verifiedHintSubject` は、`prompt` によらない前のステップで検証済みなので、ここでは一致だけを確かめる。同意の照会は `session.subject` をキーにするので、この確認を同意の確認より前に置く。一致しないまま進むと、別のユーザーの同意を照会してしまう。"
+  },
+  {
+    "id": "authorize.authenticate-silently.6",
+    "ja": "判定関数が求めるログイン方式をセッションが済ませていなければ、`login_required` を返す。足りない方式を求めるには画面が要るので、`prompt=none` では行えない（OIDC Core 1.0 §3.1.2.1）。別のエンドユーザーについて判定関数に聞かないように、`id_token_hint` の確認の後に置く。"
   },
   {
     "id": "authorize.authenticate-silently.3",
@@ -8730,6 +8787,9 @@
       "- 有効なセッションが無い（セッションは、リクエストから取り出した値 `sessionRequest` をセッションリゾルバに渡して探す）。",
       "- `max_age` があり、セッションの認証時刻がそれより古い（OIDC Core 1.0 §3.1.2.1）。",
       "- セッションのエンドユーザーが `id_token_hint` の指すエンドユーザーと違う（OIDC Core 1.0 §3.1.2.1）。",
+      "- 判定関数が求めるログイン方式を、セッションが済ませていない。",
+      "",
+      "最後の場合は、済ませた方式と足りない方式をトランザクションに保存してから返すので、ログイン画面は足りない方式だけを出す。",
       "",
       "再利用するときは、要求されたスコープを、このエンドユーザーに許すスコープだけに絞る。",
       "`prompt=consent` でなく、エンドユーザーが絞った後のスコープにこのクライアントへすでに同意していれば、セッションを返す（パイプラインは認可コードを発行する）。",
@@ -8744,12 +8804,20 @@
     "ja": "セッションのエンドユーザーが `id_token_hint` の指すエンドユーザーでなければ、セッションを再利用しない（OIDC Core 1.0 §3.1.2.1）。この確認が無いと、セッションがユーザー B で `id_token_hint` がユーザー A のリクエストに、B の認可コードを黙って発行してしまう。一致しないときはエラーにせずログイン画面へ進め、正しいエンドユーザーとして認証させる（すぐに `login_required` を返すかどうかは、OP の方針で決める）。"
   },
   {
+    "id": "authorize.reuse-session.5",
+    "ja": "セッションが済ませた方式を引き継ぎ、ログイン画面には足りない方式だけを出す。トランザクションはストアから読み直す。保存するときに足した値（レスポンスモードなど）が、受け取った `transaction` にはないためである。セッションに方式の記録がなければ引き継がないので、最初の方式からのログインになる。"
+  },
+  {
     "id": "authorize.reuse-session.2",
     "ja": "`prompt=consent` なら、同意画面を必ず表示し直す（OIDC Core 1.0 §3.1.2.1）。そうでなく、ユーザーが要求されたスコープ（またはそれを含むスコープ）にこのクライアントへすでに同意していれば、同意画面を飛ばして認可コードを発行する。"
   },
   {
     "id": "authorize.reuse-session.3",
     "ja": "下の同意の照会より前に、スコープのポリシーで `transaction.scope` を、このエンドユーザーに許すスコープだけに絞る。得られないスコープを含めたまま照会すると、同意済みと判定されないためである（`prompt=none` のときと同じ理由）。絞った値はストアに書き戻さず、この処理の中でだけ使う。同意画面へ移るときは、`/consent` が `authSessionStore` から読んだ認証済みのサブジェクトで、ポリシーをもう一度適用する。"
+  },
+  {
+    "id": "authorize.reuse-session.6",
+    "ja": "同意の後に発行する認可コードに `amr` を入れられるように、セッションの方式をトランザクションに残す。"
   },
   {
     "id": "authorize.reuse-session.4",
@@ -9128,10 +9196,11 @@
   {
     "id": "hono:oidc-provider/endpoints/consent/steps/require-authenticated-subject.ts#requireAuthenticatedSubject",
     "ja": [
-      "ログインのステップが保存した認証セッションを返す。",
+      "ログインのステップが保存した認証セッションを、ログインで使った方式とともに返す。",
       "",
       "認証セッションは、ログインのステップが認証したサブジェクトを同意のステップへ引き渡すために、トランザクションの ID をキーに保存したものである。",
-      "見つからなければ `undefined` を返す。",
+      "使った方式は、トランザクションから読む（`completedLoginMethodsOf()`）。",
+      "認証セッションが見つからなければ `undefined` を返す。",
       "その場合はログインのステップが飛ばされたか期限が切れているので、呼び出し側（`submitConsent()`）は `session_missing` を返し、認可コードを発行しない。"
     ]
   },
@@ -9308,23 +9377,93 @@
   {
     "id": "hono:oidc-provider/endpoints/login/endpoint.ts#endpoint",
     "ja": [
-      "GET ではトランザクションのログイン画面を描画し、POST ではエンドユーザーを認証する。",
-      "認証情報が合えば新しい OP のセッションを確立して同意画面へリダイレクトし、誤っていれば失敗を 1 回数えてログイン画面を再表示する。"
+      "GET ではトランザクションのログイン画面を描画し、POST では選ばれたログイン方式でエンドユーザーを認証する。",
+      "認証できたら、ログインを終えてよいかを判定関数（アプリの `loginPolicy`）に聞く。",
+      "終えてよければ新しい OP のセッションを確立して同意画面へリダイレクトし、足りない方式があればログイン画面へ戻す。",
+      "認証できなければ、失敗を 1 回数えてログイン画面を再表示する。"
     ]
   },
   {
     "id": "hono:oidc-provider/endpoints/login/login-method-view.ts#LoginMethodView.render",
     "en": [
-      "Render the values LoginMethod.describe() returned. The view is one of",
-      "`views`, so an app can replace it."
+      "Render the values LoginMethod.describe() returned. `views` holds the views",
+      "an app can replace, and `input` the values a form of the method sends back",
+      "to /login (LoginMethodForm, login-method-form.tsx)."
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/login-method-view.ts#loginMethodViewOf",
+    "ja": [
+      "ログイン方式の `id` に対応する描画を返す。",
+      "",
+      "同じ `id` の描画が二つあれば、先にあるものを返す。",
+      "描画のない方式を黙って隠すと、エンドユーザーが先へ進めないログイン画面になるので、例外にする。",
+      "",
+      "@throws {Error} その `id` の描画がないとき。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/login-method-form.tsx#LoginMethodForm",
+    "ja": [
+      "ログイン方式の入力欄を、`/login` へ送るフォームで囲む。",
+      "",
+      "トランザクションの ID、`csrf_token`、方式の `id` を隠しフィールドに入れる。",
+      "`/login` は、トランザクションの ID と `csrf_token` が一致した送信だけを受け付け、`login_method` の方式で認証する。"
     ]
   },
   {
     "id": "hono:oidc-provider/endpoints/login/login-method.ts#LoginMethod.describe",
     "en": [
       "The values the login page shows for the method, for this transaction;",
-      "undefined to show nothing (the method is not configured). They are plain",
-      "values: the page renders them, so the method reads no view."
+      "undefined to leave the method out (it is not configured, or the End-User",
+      "cannot use it), which also refuses a submission of it. It runs when the",
+      "page is shown and again when a form is submitted, so it sends no code.",
+      "They are plain values: the page renders them, so the method reads no view."
+    ],
+    "ja": [
+      "ログイン画面に出す、この方式の値を返す。",
+      "方式を出さないとき（設定がない、このエンドユーザーは使えない）は `undefined` を返し、そのときは送信も受け付けない。",
+      "画面を表示するときにも、フォームが送信されたときにも呼ばれるので、ここでコードを送ってはならない。",
+      "返すのは値だけで、描画は `loginMethodViews` の `id` が同じ描画が行う。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/login-method.ts#LoginMethod.authenticate",
+    "ja": [
+      "送信されたフォームの値で、エンドユーザーを認証する。",
+      "",
+      "結果は、次のどれかで返す。",
+      "- `authenticated`: 認証できた。エンドユーザーの `sub` と、使った認証の `amr` の値を返す。",
+      "- `failed`: 認証できなかった。トランザクションの失敗の回数に数える。",
+      "- `continue`: まだ途中である。`state` を保存し、ログイン画面をもう一度出す（コードを送ったあとの入力欄など）。",
+      "",
+      "自分のエンドポイントで認証する方式（Google でのログインなど）は、この関数を持たない。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/login-method.ts#configuredLoginMethods",
+    "ja": [
+      "OP のログイン方式の一覧を確かめ、そのまま返す。",
+      "",
+      "@throws {Error} 同じ `id` の方式が二つ以上あるとき。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/login-method.ts#isLoginMethodOffered",
+    "ja": [
+      "いまのログインがこの方式を受け付けるなら `true` を返す。",
+      "",
+      "判定関数が次の方式を指定していれば、その中の方式だけを受け付ける。",
+      "指定していなければ、どの方式からでも始められる。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/login-method.ts#loginMethodInputOf",
+    "ja": [
+      "ログイン方式に渡す値を、トランザクションから作って返す。",
+      "",
+      "`subject` は、前の方式で確認できたエンドユーザーで、最初の方式では `undefined` になる。",
+      "`state` には、その方式が `continue` で残した値だけを入れ、ほかの方式の値は渡さない。"
     ]
   },
   {
@@ -9345,16 +9484,22 @@
       "ログイン画面の内容を、ビューのパラメータに変えて返す。",
       "",
       "ログインのビューに既定より多くの値が必要なときは、ここに加える。",
-      "機能が加えるログイン方法は、ここで描画する（`renderLoginMethods()`）。"
+      "パスワードのほかのログイン方式は、ここで `id` が同じ描画（`loginMethodViews`）に渡す。",
+      "",
+      "@throws {Error} 画面に出す方式の描画がないとき（`loginMethodViewOf()`）。"
     ]
   },
   {
-    "id": "hono:oidc-provider/endpoints/login/page.tsx#renderLoginMethods",
+    "id": "login.page.3",
+    "ja": "パスワードの欄はログイン画面のビューが描画するので、方式ごとの描画に渡すものから除く。"
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/page.tsx#loginScreenUrl",
     "ja": [
-      "機能が加えるログイン方法の値を、ログイン画面に置く表示に描画して返す。",
+      "ログイン画面の URL を返す。",
       "",
-      "値は `id` が同じ描画（features/feature.ts の `loginMethodViews`）に渡す。",
-      "描画のないログイン方法は表示しない。"
+      "ログインがまだ途中のときに、ログイン画面へ戻すために使う。",
+      "`consentScreenUrl()` と同じく、ブラウザの Cookie と同じトランザクションの ID を付け、設定の `issuer` をもとに作る。"
     ]
   },
   {
@@ -9379,8 +9524,43 @@
     "ja": "送られたログインフォームで認証し、次の画面で応答する（`POST /login`）。"
   },
   {
+    "id": "hono:oidc-provider/endpoints/login/password-login.ts#authenticateWithPassword",
+    "ja": [
+      "フォームのユーザー名とパスワードを、ユーザーのストアで確かめる。",
+      "",
+      "合えば、そのユーザーの `sub` と、使った認証を表す `amr` の値 `pwd` を返す。",
+      "合わなければ `failed` を返す。",
+      "",
+      "@spec RFC 8176 §2"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/password-login.ts#createPasswordLogin",
+    "ja": "ユーザー名とパスワードで認証するログイン方式を作る。"
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/password-login.ts#offersPasswordLogin",
+    "ja": [
+      "OP がパスワードでのログインを受け付けるなら `true` を返す。",
+      "",
+      "デバイスと CIBA の画面は、パスワードのフォームを出す前と、送信を受けたときに、これを確かめる。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/password-login.ts#completedPasswordLogin",
+    "ja": [
+      "いまパスワードでのログインを済ませたことを表す記録を返す。",
+      "",
+      "デバイスと CIBA の画面は、これを判定関数に渡し、セッションにも残す。"
+    ]
+  },
+  {
     "id": "login.page.1",
     "en": "The same form again, with the failure shown."
+  },
+  {
+    "id": "login.page.4",
+    "ja": "ログインはまだ終わっていない。次の方式か、途中の方式の続きを出すために、ログイン画面へ戻す。"
   },
   {
     "id": "login.page.2",
@@ -9394,20 +9574,23 @@
       "ログイン画面を返すハンドラーが呼ぶ。",
       "依存（`deps`）と、リクエストから取り出した値（`input`、request.ts の `loginRequestOf()`）だけを受け取る。",
       "トランザクションは、ブラウザの Cookie が指すものを読み込む。",
-      "ログイン画面の内容は、`csrf_token`、`login_hint`、機能が加えるほかのログイン方法の表示である。",
+      "ログイン画面の内容は、`csrf_token`、`login_hint`、いま選べるログイン方式の表示である。",
       "トランザクションを読み込めないときは、代わりに表示するエラー（`kind: 'error'`）を返す。"
     ]
   },
   {
     "id": "hono:oidc-provider/endpoints/login/pipeline.ts#submitLogin",
     "ja": [
-      "認証情報を確かめ、合えば OP のセッションを確立する。",
+      "送られたログイン方式で認証し、ログインが終われば OP のセッションを確立する。",
       "",
       "ログインフォームの送信を受けるハンドラーが呼ぶ。",
       "依存（`deps`）と、リクエストから取り出した値（`input`、request.ts の `loginSubmissionOf()`）だけを受け取る。",
-      "認証に成功すると、OP のセッションを確立し、セッションの Cookie を含む `authenticated` を返す。",
-      "認証情報が誤っていれば失敗を数え、試行回数が残っていれば再表示するフォームの内容と残りの回数を含む `invalid_credentials` を、使い切っていれば `locked_out` を返す。",
-      "フォームが別オリジンから送られたとき、トランザクションが見つからないとき、`csrf_token` が一致しないときは、エラー（`kind: 'error'`）を返す。",
+      "結果は、次のどれかで返す。",
+      "- `authenticated`: ログインが終わった。確立した OP のセッションの Cookie を含む。",
+      "- `continue`: ログインはまだ途中である。判定関数がほかの方式も求めたとき、方式が途中の値を残したとき、いまは選べない方式が送られたときに返す。",
+      "- `invalid_credentials`: 認証できなかった。再表示するフォームの内容と、残りの試行回数を含む。",
+      "- `locked_out`: 試行回数を使い切った。",
+      "- `error`: フォームが別オリジンから送られた、トランザクションが見つからない、`csrf_token` が一致しない、二つ目の方式が別のエンドユーザーを示した、のどれかに当たる。",
       "",
       "ステップの順は画面に合わせて固定してある（`maronn-oidc graph --detail steps --endpoint login` で確かめられる）。"
     ]
@@ -9429,7 +9612,7 @@
     "ja": [
       "GET `/login` のリクエストから、ログイン画面の表示に使う値を取り出して返す。",
       "",
-      "取り出すのは、`Cookie` ヘッダーの値と、URL のクエリにある `transaction_id` の値のすべてである。"
+      "取り出すのは、`Cookie` ヘッダーの値、URL のクエリにある `transaction_id` の値のすべて、ログイン方式と判定関数に渡す値（`sessionRequestInputOf()`）である。"
     ]
   },
   {
@@ -9437,9 +9620,10 @@
     "ja": [
       "POST `/login` のリクエストから、ログインフォームの送信の値を取り出して返す。",
       "",
-      "取り出すのは、`loginRequestOf()` の値、フォームの送信元を示す `Origin` と `Sec-Fetch-Site` のヘッダーの値、フォームの `transaction_id`、`csrf_token`、`username`、`password` である。",
+      "取り出すのは、`loginRequestOf()` の値、フォームの送信元を示す `Origin` と `Sec-Fetch-Site` のヘッダーの値、フォームの `transaction_id`、`csrf_token`、`login_method`、フォームのすべてのフィールド（`form`）である。",
+      "`form` は、ログイン方式が自分の入力欄の値を読むために渡す。",
       "フォームの本文は一度だけ読む。",
-      "本文をフォームとして読めないときは、どのフィールドも空文字列にする。"
+      "本文をフォームとして読めないときは、どのフィールドも空文字列にし、`form` は空にする。"
     ]
   },
   {
@@ -9459,22 +9643,63 @@
   {
     "id": "hono:oidc-provider/endpoints/login/steps/authenticate-user.ts#authenticateEndUser",
     "ja": [
-      "認証情報を確かめ、エンドユーザーの `sub` を返す。",
+      "選ばれたログイン方式で認証し、エンドユーザーの `sub` と、使った認証の `amr` を返す。",
       "",
-      "リクエストのユーザーストアの `authenticate()` を呼ぶ。",
-      "認証情報が誤っていれば `undefined` を返す。"
+      "方式はフォームの `login_method` で選び、認証は方式の `authenticate()` が行う。",
+      "認証できなければ `failed` を、ログインがまだ途中なら `continue` を返す。",
+      "",
+      "@spec OIDC Core 1.0 §3.1.2.3"
     ]
+  },
+  {
+    "id": "login.authenticate-user.1",
+    "ja": "`login_method` のないフォームは、パスワードのフォームとして扱う。この項目を送らない、差し替えたログイン画面もそのまま使える。"
+  },
+  {
+    "id": "login.authenticate-user.2",
+    "ja": "いまは選べない方式では認証しない。設定にない方式、判定関数が求めていない方式、`describe()` が `undefined` を返した方式が当てはまる。ログイン画面へ戻すだけで、失敗には数えない。"
+  },
+  {
+    "id": "login.authenticate-user.3",
+    "ja": "途中の方式が残した値を、方式の `id` ごとに保存する。次の表示と送信で、同じ方式にだけ渡す。"
+  },
+  {
+    "id": "hono:oidc-provider/endpoints/login/steps/decide-login-completion.ts#decideLoginCompletion",
+    "ja": [
+      "済ませた方式を記録し、ログインを終えるか、次の方式を求めるかを返す。",
+      "",
+      "判定は、アプリの判定関数（`loginPolicy`）が行う（`evaluateLoginPolicy()`）。",
+      "終えてよければ、使った方式をトランザクションに保存し、`complete` を返す。",
+      "足りない方式があれば、途中の状態を保存して `continue` を返すので、ログイン画面は足りない方式だけを出す。",
+      "ほかのログインのエンドポイント（Google でのログインなど）も、認証した後にこの関数を呼ぶ。",
+      "",
+      "@spec OIDC Core 1.0 §3.1.2.3",
+      "@throws {Error} 判定関数の答えを使えないとき（`evaluateLoginPolicy()`）。"
+    ]
+  },
+  {
+    "id": "login.decide-login-completion.1",
+    "ja": "いまは選べない方式の結果は使わない。別のタブの古いログイン画面や、遅れて届いた Google からの POST が当てはまる。"
+  },
+  {
+    "id": "login.decide-login-completion.2",
+    "ja": "二つ目以降の方式は、最初の方式と同じエンドユーザーのものでなければならない。二人の方式を合わせて一つのログインにしないように、403 で止める。"
+  },
+  {
+    "id": "login.decide-login-completion.3",
+    "ja": "同意の後に発行する認可コードに `amr` を入れられるように、使った方式を残す。"
   },
   {
     "id": "hono:oidc-provider/endpoints/login/steps/describe-login-screen.ts#describeLoginScreen",
     "ja": [
       "ログインフォームに表示する内容を返す。",
       "",
-      "内容は、トランザクションの `csrf_token` と `login_hint`、認可を求めるクライアントの表示、機能が加えるほかのログイン方法（Google でのログインなど）の表示である（OIDC Core 1.0 §3.1.2.1）。",
+      "内容は、トランザクションの `csrf_token` と `login_hint`、認可を求めるクライアントの表示、いま選べるログイン方式の表示である（OIDC Core 1.0 §3.1.2.1）。",
       "クライアントの表示は、`clientResolver` で引いたクライアントの `client_name`、`logo_uri`、`policy_uri`、`tos_uri`、`client_uri` で、表示してよい URL だけに絞る（client-display.ts の `resolveClientDisplay()`、OIDC Dynamic Client Registration 1.0 §2 / §9.1）。",
-      "ログイン方法はそれぞれ、このトランザクション向けに表示する値を返す（`LoginMethod.describe()`）。",
+      "ログイン方式はそれぞれ、このトランザクション向けに表示する値を返す（`LoginMethod.describe()`）。",
+      "判定関数が次の方式を指定していれば、その方式だけを含める。",
       "値を描画するのはページであり、このステップはビューを読まない。",
-      "設定されていないログイン方法は何も返さないので、表示に含めない。",
+      "`undefined` を返した方式は、表示に含めない。",
       "`prepareLogin()`（GET）と、ログインに失敗したときの `submitLogin()`（POST）の両方が呼ぶ。",
       "",
       "@spec OIDC Core 1.0 §3.1.2.1",
@@ -9501,10 +9726,15 @@
       "",
       "セッション ID は 32 バイトの乱数を base64url で表した文字列で、認証時刻は現在時刻を秒で表した値（エポック秒）である。",
       "このセッションは認可リクエストをまたいで残り、後の認可リクエストでは、このセッションをもとに SSO、`prompt=none`、`max_age` を処理する。",
+      "判定関数（`loginPolicy`）があれば、ログインで使った方式もセッションに記録する。",
       "セッションの Cookie は、このステップではなく、後の `hand-off-to-consent` のステップが結果に付ける。",
       "",
       "@spec OIDC Core 1.0 §3.1.2.3"
     ]
+  },
+  {
+    "id": "login.establish-session.1",
+    "ja": "方式の記録を読むのは判定関数だけなので、判定関数のない OP では記録しない。そのような OP は、記録を置く列のないデータベースのまま使える。"
   },
   {
     "id": "hono:oidc-provider/endpoints/login/steps/hand-off-to-consent.ts#handOffToConsent",
@@ -9907,7 +10137,7 @@
       "ID トークンには両方を、アクセストークンには `acr` を入れ、エンドユーザーがどう認証されたかをリソースサーバーが判断できるようにする（RFC 9068 §2.2.1）。",
       "",
       "値はグラントタイプによって次のように決める。",
-      "- `authorization_code`: アプリのオプションの `acrResolver` が、クライアントが要求した `acr` の値（`acr_values`、なければ `claims.id_token.acr.values`。OIDC Core 1.0 §5.5.1.1）から決める。",
+      "- `authorization_code`: アプリのオプションの `acrResolver` が、クライアントが要求した `acr` の値（`acr_values`、なければ `claims.id_token.acr.values`。OIDC Core 1.0 §5.5.1.1）と、ログインで使った認証の `amr` の値から決める。",
       "  `acrResolver` がなければ、要求された値のうち最も優先する値を `acr` にして `amr` は入れず、要求がなければ `acr` も入れない。",
       "- `refresh_token`: 最初の認証のときの `acr` と `amr` を引き継ぎ、リゾルバには問い合わせない（OIDC Core 1.0 §12.1）。",
       "",
@@ -10964,10 +11194,15 @@
     "ja": [
       "保留中のリクエストを、新しい CSRF トークン付きで返す。",
       "",
-      "`subject` 宛ての保留中のリクエストをストアから取得し、レコードごとに CSRF トークンを作り直して保存したうえで、承認画面に出す形（`CibaPendingRequest`）にして返す。",
+      "セッションのエンドユーザー宛ての保留中のリクエストをストアから取得し、レコードごとに CSRF トークンを作り直して保存したうえで、承認画面に出す形（`CibaPendingRequest`）にして返す。",
       "スコープは、`resolveGrantableScopes()`（`scopes.ts`）でこのエンドユーザーに許可できるものだけに絞る。",
+      "保留中のリクエストがあるのに、判定関数が求めるログイン方式が足りず、どれも承認できないときは、`error`（403）の結果を返す。",
       "CSRF トークンを渡すのはこの一覧だけで、一覧を返すのは OP のセッションがあるとき（ログインした直後を含む）だけである。"
     ]
+  },
+  {
+    "id": "ciba.ciba.outcome.1",
+    "ja": "一つでも承認できるリクエストがあれば、一覧をそのまま出す。承認のときに、リクエストごとに判定関数へ聞き直す。"
   },
   {
     "id": "hono:oidc-provider/features/ciba/endpoints/ciba/page.tsx#renderCibaLoginPage",
@@ -11022,7 +11257,8 @@
       "保留中の一覧か、ログインフォームを返す（`GET /ciba`）。",
       "",
       "OP のセッションがあれば、そのユーザー宛ての保留中のリクエストの一覧を返す。",
-      "セッションがなければ、ログインフォームを、このブラウザに結び付けるバインディング Cookie を付けて返す。"
+      "セッションがなければ、ログインフォームを、このブラウザに結び付けるバインディング Cookie を付けて返す。",
+      "判定関数が求めるログイン方式が足りず、保留中のどのリクエストも承認できないときと、パスワードでのログインを受け付けない OP で新しいログインが要るときは、403 の OP のエラーページを返す。"
     ]
   },
   {
@@ -11041,9 +11277,15 @@
       "`GET /ciba` の処理である。",
       "ストアは依存（`deps`）から、`Cookie` ヘッダーの値は `input`（`request.ts` の `cibaDeviceRequestOf()`）から受け取る。",
       "`Cookie` ヘッダーが示す OP のセッションがストアにあれば、そのユーザー宛ての保留中のリクエストを `listPendingRequests()` で取得し、`pending_requests` の結果を返す。",
+      "保留中のリクエストがあるのに、判定関数が求めるログイン方式が足りず、どれも承認できないときは、`error`（403）の結果を返す。",
       "セッションがなければ、ログイントランザクションを作ってストアに保存し、フォームに埋め込むトランザクション ID と CSRF トークン、バインディング Cookie を持つ `login` の結果を返す。",
-      "ログインフォームの送信（`POST /ciba/login`）には、このバインディング Cookie が必要である。"
+      "ログインフォームの送信（`POST /ciba/login`）には、このバインディング Cookie が必要である。",
+      "OP がパスワードでのログインを受け付けないときは、フォームの代わりに `error`（403）の結果を返す。"
     ]
+  },
+  {
+    "id": "ciba.ciba.prepare-device.1",
+    "ja": "この画面で使えるのはパスワードだけなので、OP がパスワードでのログインを受け付けないときは、フォームを出さずに止める。"
   },
   {
     "id": "hono:oidc-provider/features/ciba/endpoints/ciba/steps/submit-decision.ts#submitCibaDecision",
@@ -11055,6 +11297,7 @@
       "認証リクエストの承認と拒否を決めるステップなので、リクエストの宛先と同じユーザーの OP のセッションと、セッションがあるときにだけ一覧で渡すリクエストごとの `csrf_token` の両方を求める。",
       "OP のセッションがなければ `session_required`、`decision` が `approve` でも `deny` でもなければ `invalid_decision` の結果を返す。",
       "リクエストが見つからない、期限切れ、決定済み、別のユーザー宛て、`csrf_token` が一致しない、のどれかに当たると、`error`（403）の結果を返す。",
+      "承認のとき、判定関数が求めるログイン方式をセッションが済ませていなければ、`error`（403）の結果を返す。",
       "",
       "承認では、リクエストを `approved` にしてセッションの `auth_time` と新しいグラント ID を記録し、スコープを `resolveGrantableScopes()` で絞って保存する。",
       "同意とグラントも記録する。",
@@ -11081,6 +11324,10 @@
     "ja": "グラント ID には、`approveCibaRequest()` に渡してレコードに記録したものと同じ値を渡す（レコードの型では `grantId` を省略できる）。"
   },
   {
+    "id": "ciba.ciba.submit-decision.5",
+    "ja": "判定関数には、このエンドユーザー宛てのリクエストについてだけ聞く。別のエンドユーザー宛てのリクエストは、次の `approveCibaRequest()` が拒否する。拒否の決定はクライアントに何も渡さないので、方式が足りなくても受け付ける。"
+  },
+  {
     "id": "hono:oidc-provider/features/ciba/endpoints/ciba/steps/submit-login.ts#submitCibaLogin",
     "ja": [
       "エンドユーザーをログインさせ、一覧の結果を返す。",
@@ -11091,6 +11338,7 @@
       "偽造された POST で被害者のブラウザに OP のセッションが作られるのを防ぐため、認証情報より前に確かめる。",
       "",
       "ログイントランザクションが見つからない、期限切れ、別のブラウザに渡したもの（バインディング Cookie が一致しない）、`csrf_token` が一致しない、のどれかに当たると、`error`（403）の結果を返す。",
+      "OP がパスワードでのログインを受け付けないときと、判定関数がほかの方式も求めるため、保留中のどのリクエストも承認できないときも、セッションを作らずに `error`（403）の結果を返す。",
       "認証情報が誤っていれば失敗の回数を記録し、残りの回数を持つ `invalid_credentials` の結果を返す。",
       "上限に達するとトランザクションを削除し、`locked_out`（429）の結果を返す。",
       "成功するとトランザクションを削除して新しい ID の OP のセッションを保存し、保留中のリクエストと、セッションの Cookie とバインディング Cookie を消す Cookie を持つ `pending_requests` の結果を返す。"
@@ -11111,6 +11359,10 @@
   {
     "id": "ciba.ciba.submit-login.4",
     "ja": "ログイントランザクションは一度しか使えないので、ログインに成功したら削除する。セッションは新しく作った ID で保存し、リクエストに含まれていた ID は使わない（セッション固定攻撃を防ぐ）。"
+  },
+  {
+    "id": "ciba.ciba.submit-login.6",
+    "ja": "承認できるリクエストがなければ、セッションを作らずに止める。"
   },
   {
     "id": "ciba.ciba.submit-login.5",
@@ -11181,8 +11433,8 @@
     "ja": [
       "GET `/ciba` のリクエストから、認証デバイスの画面の表示に使う値を取り出して返す。",
       "",
-      "取り出すのは、`Cookie` ヘッダーの値である。",
-      "ヘッダーがなければ、値を `null` にする。"
+      "取り出すのは、`Cookie` ヘッダーの値と、判定関数に渡す値（`sessionRequestInputOf()`）である。",
+      "`Cookie` ヘッダーがなければ、値を `null` にする。"
     ]
   },
   {
@@ -11832,6 +12084,7 @@
       "デバイスの承認と拒否を決めるステップなので、OP のセッション、バインディング Cookie、`csrf_token` の 3 つをすべて求める。",
       "`user_code` が保留中のレコードに一致しなければ `invalid_user_code`、OP のセッションがなければ `session_required` の結果を返す。",
       "バインディング Cookie か `csrf_token` がないか一致しなければ、`error`（403）の結果を返す。",
+      "承認のとき、判定関数が求めるログイン方式をセッションが済ませていなければ、`error`（403）の結果を返す。",
       "",
       "`decision` が `approve` なら、レコードを `approved` にしてセッションのサブジェクト、`auth_time`、新しいグラント ID を記録し、スコープを `resolveGrantableScopes()` で絞って保存する。",
       "同意とグラントも記録する。",
@@ -11859,6 +12112,10 @@
     "ja": "`grantId` は `approveDeviceAuthorization()` が必ず設定するが、レコードの型では省略できるので、あるときだけ記録する。"
   },
   {
+    "id": "device-authorization-grant.device.submit-decision.5",
+    "ja": "承認画面を出した後に、ブラウザのセッションが別のものに替わっていることがあるので、承認のときにもう一度判定関数に聞く。拒否はデバイスに何も渡さないので、方式が足りなくても受け付ける。"
+  },
+  {
     "id": "hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-login.ts#submitDeviceLogin",
     "ja": [
       "エンドユーザーをログインさせ、承認画面の結果を返す。",
@@ -11869,6 +12126,7 @@
       "偽造された POST で被害者のブラウザに OP のセッションが作られるのを防ぐため、認証情報より前に確かめる。",
       "",
       "`user_code` が保留中のレコードに一致しなければ `invalid_user_code`、バインディング Cookie か `csrf_token` がないか一致しなければ `error`（403）の結果を返す。",
+      "OP がパスワードでのログインを受け付けないときと、判定関数がパスワードのほかの方式も求めるときも、セッションを作らずに `error`（403）の結果を返す。",
       "認証情報が誤っていればレコードに失敗の回数を記録し、残りの回数を持つ `invalid_credentials` の結果を返す。",
       "上限に達するとレコードを拒否の状態にし、`locked_out`（429）の結果を返す。",
       "成功すると新しい ID の OP のセッションを保存し、このエンドユーザーに許可できるスコープと、セッションの Cookie を持つ `approval` の結果を返す。",
@@ -11893,6 +12151,10 @@
     "ja": "承認画面に、新しい OP のセッションの Cookie を付ける。承認の送信でも、ブラウザはバインディング Cookie をもう一度提示する必要がある。"
   },
   {
+    "id": "device-authorization-grant.device.submit-login.5",
+    "ja": "この画面で使えるのはパスワードだけなので、判定関数がほかの方式も求めるときは、セッションを作らずに止める。"
+  },
+  {
     "id": "hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-user-code.ts#submitDeviceUserCode",
     "ja": [
       "ユーザーコードを照合し、ログインか承認の結果を返す。",
@@ -11902,6 +12164,7 @@
       "`input.userCode` が保留中のレコードに一致しなければ、`invalid_user_code` の結果を返す。",
       "一致すれば、バインディングの秘密の値と CSRF トークンを作り直してレコードに保存し、秘密の値をバインディング Cookie にしてこのブラウザに渡す。",
       "`input.cookie` が指す OP のセッションがあれば承認画面（`approval`）の結果を、なければログインフォーム（`login`）の結果を、どちらもバインディング Cookie を付けて返す。",
+      "判定関数が求めるログイン方式をそのセッションが済ませていないときと、セッションがなく、OP がパスワードでのログインを受け付けないときは、`error`（403）の結果を返す。",
       "",
       "バインディング Cookie を作るのはこのステップだけなので、`csrf_token` を最初に渡すのもこのステップである。",
       "後のステップ（ログインと承認）は、どれもこの Cookie を求める。",
@@ -11912,6 +12175,14 @@
   {
     "id": "device-authorization-grant.device.submit-user-code.1",
     "ja": "バインディングの秘密の値と CSRF トークンを、まとめて作り直す。別のブラウザが同じ `user_code` を送信すると、バインディングはそのブラウザに移る（最後に送信したものが勝つ）。識別子を他人と共有できる設計のフローでは、避けられない性質である。"
+  },
+  {
+    "id": "device-authorization-grant.device.submit-user-code.2",
+    "ja": "判定関数が求めるログイン方式をセッションが済ませていなければ、承認画面を出さない。"
+  },
+  {
+    "id": "device-authorization-grant.device.submit-user-code.3",
+    "ja": "この画面で使えるのはパスワードだけなので、OP がパスワードでのログインを受け付けないときは、フォームを出さずに止める。"
   },
   {
     "id": "hono:oidc-provider/features/device-authorization-grant/request.ts#deviceAuthorizationRequestOf",
@@ -11935,7 +12206,7 @@
     "ja": [
       "POST `/device` のリクエストから、ユーザーコードの送信の値を取り出して返す。",
       "",
-      "取り出すのは、`Cookie` ヘッダーの値と、フォームの `user_code` である。",
+      "取り出すのは、`Cookie` ヘッダーの値、判定関数に渡す値（`sessionRequestInputOf()`）、フォームの `user_code` である。",
       "フォームの本文は一度だけ読む。",
       "本文をフォームとして読めないときは、フィールドを空文字列にする。"
     ]
@@ -11945,7 +12216,7 @@
     "ja": [
       "POST `/device/login` のリクエストから、ログインフォームの送信の値を取り出して返す。",
       "",
-      "取り出すのは、`Cookie` ヘッダーの値と、フォームの `user_code`、`csrf_token`、`username`、`password` である。",
+      "取り出すのは、`Cookie` ヘッダーの値、判定関数に渡す値（`sessionRequestInputOf()`）、フォームの `user_code`、`csrf_token`、`username`、`password` である。",
       "フォームの本文は一度だけ読む。",
       "本文をフォームとして読めないときは、どのフィールドも空文字列にする。"
     ]
@@ -11955,7 +12226,7 @@
     "ja": [
       "POST `/device/approve` のリクエストから、承認と拒否のフォームの送信の値を取り出して返す。",
       "",
-      "取り出すのは、`Cookie` ヘッダーの値と、フォームの `user_code`、`csrf_token`、`decision` である。",
+      "取り出すのは、`Cookie` ヘッダーの値、判定関数に渡す値（`sessionRequestInputOf()`）、フォームの `user_code`、`csrf_token`、`decision` である。",
       "フォームの本文は一度だけ読む。",
       "本文をフォームとして読めないときは、どのフィールドも空文字列にする。"
     ]
@@ -14049,17 +14320,17 @@
   {
     "id": "hono:oidc-provider/features/feature.ts#loginMethodsOf",
     "ja": [
-      "機能が加えるログイン方法を返す。",
+      "機能が加えるログイン方式を返す。",
       "",
-      "ログイン画面で、パスワードのフォームのほかに示すログイン方法を、機能の順に並べる。"
+      "OP のオプションの方式（パスワードなど）の後ろに、機能の順に並べる。"
     ]
   },
   {
     "id": "hono:oidc-provider/features/feature.ts#loginMethodViewsOf",
     "ja": [
-      "機能が加えるログイン方法の描画を返す。",
+      "機能が加えるログイン方式の描画を返す。",
       "",
-      "ログイン画面は、ログイン方法が返した値を、`id` が同じ描画で表示する。"
+      "ログイン画面は、ログイン方式が返した値を、`id` が同じ描画で表示する。"
     ]
   },
   {
@@ -14254,7 +14525,10 @@
   },
   {
     "id": "hono:oidc-provider/features/google-login/endpoints/login-google/endpoint.ts#endpoint",
-    "ja": "Google から送られた ID トークンを検証し、OP のセッションを確立して同意画面へリダイレクトする。"
+    "ja": [
+      "Google から送られた ID トークンを検証し、ログインを終えてよいかを判定関数（アプリの `loginPolicy`）に聞く。",
+      "終えてよければ OP のセッションを確立して同意画面へリダイレクトし、足りない方式があればログイン画面へ戻す。"
+    ]
   },
   {
     "id": "hono:oidc-provider/features/google-login/endpoints/login-google/page.ts#signInWithGoogle",
@@ -14266,14 +14540,16 @@
       "ステップを順に実行し、ログインの結果を返す。",
       "",
       "`POST /login/google` の処理である。",
-      "Google の ID トークンと `nonce` を検証してアカウントに対応する OP のユーザーを特定し、`nonce` を発行したトランザクションを読み込んで、OP のセッションを確立し、同意のステップに引き継ぐ。",
+      "Google の ID トークンと `nonce` を検証してアカウントに対応する OP のユーザーを特定し、`nonce` を発行したトランザクションを読み込む。",
+      "ログインを終えてよければ、OP のセッションを確立し、同意のステップに引き継ぐ。",
       "`prompt` に `login` か `select_account` があれば、セッションを確立する前に既存のセッションを破棄する。",
       "トランザクションの読み込みから同意のステップへの引き継ぎまでは、パスワードによるログインと同じ関数を使う。",
       "",
-      "成功すると、セッションの Cookie を付けた `authenticated` を返す。",
-      "検証かトランザクションの読み込みに失敗すると、そのステップが返したエラーを返し、セッションは作らない。",
+      "ログインが終わると、セッションの Cookie を付けた `authenticated` を返す。",
+      "判定関数がほかの方式も求めたときと、いまのログインが Google を受け付けないときは、`continue` を返す。",
+      "ステップがエラーを返すと、そのエラーを返し、セッションは作らない。",
       "`config.googleLogin` が設定されていなければ、何もせずに `not_configured` を返す。",
-      "ルートのハンドラーがこの結果を、同意画面へのリダイレクトかエラーの応答にする。"
+      "ルートのハンドラーがこの結果を、同意画面かログイン画面へのリダイレクト、またはエラーの応答にする。"
     ]
   },
   {
@@ -14281,7 +14557,10 @@
     "ja": [
       "POST を検証し、ユーザーとトランザクションを特定する。",
       "",
-      "`handleGoogleLoginRedirect()` で POST を検証してトランザクション ID と Google アカウントを取り出し、`resolveGoogleLoginSubject()` でアカウントに対応する OP のサブジェクトを取得して、その二つを返す。",
+      "`handleGoogleLoginRedirect()` で POST を検証してトランザクション ID と Google アカウントを取り出し、`resolveGoogleLoginSubject()` でアカウントに対応する OP のサブジェクトを取得する。",
+      "返すのは、トランザクション ID と、認証したユーザーである。",
+      "ユーザーには、ログイン方式の `id`（`google`）、サブジェクト、空の `amr` を入れる。",
+      "`amr` を空にするのは、Google がどの方法で認証したかを、OP が読み取っていないためである。",
       "検証器、`nonce` のストア、アカウントのリゾルバは依存（`deps`）から、Cookie とフォームの値は `input` から受け取る。",
       "",
       "検証に失敗して `GoogleLoginError` が投げられたときは、エラーコード、メッセージ、ステータスコードを入れたエラー（`kind: 'error'`）を返す。",
@@ -14308,11 +14587,20 @@
     ]
   },
   {
+    "id": "hono:oidc-provider/features/google-login/login-method.ts#createGoogleLoginMethod",
+    "ja": [
+      "ログイン画面に「Google でログイン」のボタンを出すログイン方式を作る。",
+      "",
+      "Google は ID トークンを `/login/google` に送るので、この方式は `/login` でフォームの送信を受け付けない。"
+    ]
+  },
+  {
     "id": "hono:oidc-provider/features/google-login/request.ts#googleLoginCallbackOf",
     "ja": [
       "POST `/login/google` のリクエストから、コールバックの検証に使う値を取り出して返す。",
       "",
-      "取り出すのは、`Cookie` ヘッダーの値と、フォームの本文のフィールドである。",
+      "取り出すのは、`Cookie` ヘッダーの値、判定関数に渡す値（`sessionRequestInputOf()`）、フォームの本文のフィールドである。",
+      "Google のサイトから送られる POST なので、`SameSite=Lax` の Cookie は付いていない。",
       "フォームの本文は一度だけ読む。",
       "同じ名前のフィールドが複数あれば最後の値を残す。",
       "本文をフォームとして読めないときは、フィールドを空にする。"
@@ -17480,6 +17768,16 @@
     ]
   },
   {
+    "id": "hono:oidc-provider/http.ts#sessionRequestInputOf",
+    "ja": [
+      "リクエストから、セッションのリゾルバ、ログイン方式、判定関数が読む値を取り出して返す。",
+      "",
+      "取り出すのは、`Cookie` ヘッダーの値と、アプリが `SessionRequestInput`（session.ts）に足した値である。",
+      "アプリが足した値は、`applyOidc()` か `provider.ts`（Next.js の出力）の `customSessionRequestInputOf` で取り出す（`edge.customSessionRequestInputOf`）。",
+      "`Cookie` ヘッダーの値は、その関数が返した値より後に入れるので、必ずリクエストのものになる。"
+    ]
+  },
+  {
     "id": "hono:oidc-provider/id-token-hint-jwks.ts#idTokenHintJwks",
     "ja": [
       "ID トークンの検証鍵を、渡されたプロバイダか OP の署名鍵から読んで返す。",
@@ -17514,6 +17812,114 @@
       "",
       "@spec OIDC Front-Channel Logout 1.0 §3",
       "@spec OIDC Back-Channel Logout 1.0 §2.1"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/login-policy.ts#evaluateLoginPolicy",
+    "ja": [
+      "ログインを終えてよいか、次にどの方式を求めるかを、アプリの判定関数に聞いて返す。",
+      "",
+      "判定関数は、アプリのオプションの `loginPolicy` である。",
+      "渡されていなければ、いつも `{ complete: true }` を返すので、一つの方式でログインが終わる。",
+      "済ませた方式が一つも分からなければ（`completed` が空なら）、判定関数に聞かずに `{ complete: false, next: undefined }` を返す。",
+      "呼び出し側は、この結果のときに、最初の方式からログインし直させる。",
+      "",
+      "@spec OIDC Core 1.0 §3.1.2.3",
+      "@throws {Error} 判定関数が、`{ complete: true }` も、方式を一つ以上含む `{ next }` も返さなかったとき。",
+      "@throws {Error} 判定関数が、OP に設定されていない方式を求めたとき。"
+    ]
+  },
+  {
+    "id": "login-policy.1",
+    "ja": "方式の記録がないセッション（判定関数を設定する前に作られたもの）は、どの方式も済ませていないものとして扱う。"
+  },
+  {
+    "id": "login-policy.2",
+    "ja": "方式を一つも挙げない `next` や、設定にない方式を受け入れると、エンドユーザーは先へ進めないログイン画面に着く。設定の誤りとして、ここで例外を投げる。"
+  },
+  {
+    "id": "hono:oidc-provider/login-policy.ts#loginPolicyInputOf",
+    "ja": [
+      "認可リクエストのトランザクションから、判定関数に渡す値を作って返す。",
+      "",
+      "`completed` には済ませた方式を入れ、記録がなければ空の配列にする。",
+      "`requestedAcrValues` は、認可リクエストの `acr_values` で、ないときは `claims` パラメータの `claims.id_token.acr.values` を使う（core の `selectRequestedAcrValues()`）。",
+      "",
+      "@spec OIDC Core 1.0 §3.1.2.1",
+      "@spec OIDC Core 1.0 §5.5.1.1"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/login-policy.ts#sessionMeetsLoginPolicy",
+    "ja": [
+      "ブラウザのセッションが、判定関数の求めるログイン方式をすべて済ませていれば `true` を返す。",
+      "",
+      "デバイスと CIBA の画面が、承認を受け付ける前に呼ぶ。",
+      "`requested` には、承認を待っているレコードを渡す（クライアント ID、スコープ、CIBA の `acr_values`）。",
+      "判定関数が設定されていなければ、いつも `true` を返す。",
+      "判定関数はあるのに、セッションに方式の記録がなければ `false` を返す。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/login-policy.ts#missingLoginMethodsError",
+    "ja": [
+      "ログイン方式が足りないことを示す 403 のエラーを返す。",
+      "",
+      "デバイスと CIBA の画面にはパスワードの欄しかないので、足りない方式をその画面で求められない。",
+      "エラーの文は、アプリからログインし直すよう案内する。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/login-progress.ts#loginProgressOf",
+    "ja": [
+      "途中のログインの状態を、トランザクションから返す。",
+      "",
+      "まだどの方式も済ませていなければ、済ませた方式のない状態（`{ completed: [] }`）を返す。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/login-progress.ts#completedLoginMethodsOf",
+    "ja": [
+      "このトランザクションのログインで使った方式を返す。",
+      "",
+      "ログインが終わるまでは `undefined` を返す。",
+      "同意のステップは、認可コードに入れる `amr` を決めるためにこれを読む。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/login-progress.ts#saveLoginProgress",
+    "ja": [
+      "途中のログインの状態を、トランザクションに保存する。",
+      "",
+      "状態には、確認できたエンドユーザー、済ませた方式、次に求める方式、途中の方式が残した値が入る。",
+      "渡された `transaction` も書き換えるので、呼び出し側が続けて読んでも新しい状態になる。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/login-progress.ts#saveCompletedLogin",
+    "ja": [
+      "終わったログインで使った方式を、トランザクションに保存する。",
+      "",
+      "途中の状態は消す。",
+      "そのため、同じトランザクションでもう一度ログインフォームを送ると、最初の方式からのログインになる。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/login-progress.ts#loginChallengeOf",
+    "ja": [
+      "ログイン方式が署名の対象などに使う、推測できない値（チャレンジ）を返す。",
+      "",
+      "トランザクションの `csrf_token`（乱数）、方式の `id`、失敗の回数、ログインの状態から計算する。",
+      "保存しなくても、画面を表示するときと、送信を検証するときに同じ値になる。",
+      "認証に失敗したとき、方式を済ませたとき、途中の方式が値を残したときは、新しい値に変わる。"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/login-progress.ts#putTransaction",
+    "ja": [
+      "トランザクションを、残りの有効期間でストアに保存する。",
+      "",
+      "有効期限は延ばさない。"
     ]
   },
   {
@@ -17704,6 +18110,18 @@
       "",
       "@spec OIDC Back-Channel Logout 1.0 §2.1",
       "@spec OIDC Front-Channel Logout 1.0 §3"
+    ]
+  },
+  {
+    "id": "hono:oidc-provider/session.ts#loginAmrOf",
+    "ja": [
+      "ログインで使った方式の `amr` の値を、重複なくまとめて返す。",
+      "",
+      "値は、方式を済ませた順に並べる。",
+      "セッションに方式の記録がなければ、`undefined` を返す。",
+      "記録があっても、どの方式も `amr` を示していなければ、空の配列を返す。",
+      "",
+      "@spec OIDC Core 1.0 §2"
     ]
   },
   {
@@ -18035,8 +18453,10 @@
     "ja": [
       "`/login` へ送るログインフォームの画面を描画する。",
       "",
-      "フォームは、ユーザー名とパスワードを、隠しフィールドの `csrf_token` とともに `/login` へ POST する。",
-      "フォームの下には、機能が加えるほかのログイン方法（Google でのログインなど）を並べる。",
+      "パスワードのフォームは、ユーザー名とパスワードを、隠しフィールドの `csrf_token` とともに `/login` へ POST する。",
+      "このフォームは、いまのログインでパスワードを選べるときだけ出す（`offersPassword`）。",
+      "その下に、ほかのログイン方式（Google でのログインなど）を並べる。",
+      "選べる方式が一つもなければ、アプリからやり直すよう案内する。",
       "",
       "ユーザー名の欄には `login_hint` を初期値として入れる。",
       "前の試行が失敗していれば、フォームの上にエラーと、わかる場合は残りの試行回数を表示する。",
@@ -18159,7 +18579,7 @@
     "ja": [
       "OP の依存を一つのオブジェクトに組み立てて返す。",
       "",
-      "入れるのは、設定、用途ごとの署名鍵の集合、ストア、ストアの上に作ったリゾルバ、クライアントのリゾルバ、各機能の `context` フックが返す値などである。",
+      "入れるのは、設定、用途ごとの署名鍵の集合、ストア、ストアの上に作ったリゾルバ、クライアントのリゾルバ、ログイン方式、判定関数、各機能の `context` フックが返す値などである。",
       "オプションでリゾルバが渡されていれば、既定のものの代わりにそれを使う。",
       "クライアントの鍵のリゾルバはそのまま入れ、`jwks_uri` の扱いはエンドポイントが呼ぶ `getClientKeyResolver()` に置く。",
       "既定の認証と ID トークンの検証鍵も、使う側で型のあるストアと署名鍵から読む。",
@@ -18378,16 +18798,28 @@
   {
     "id": "nextjs:app/_oidc-provider/endpoints/login/login-method-view.ts#LoginMethodView.render",
     "en": [
-      "Render the values LoginMethod.describe() returned. `Script` loads a",
-      "script the view needs (pages/react-page.tsx)."
+      "Render the values LoginMethod.describe() returned. `input` holds the values a",
+      "form of the method sends back to /login/submit (LoginMethodForm,",
+      "login-method-form.tsx), and `Script`, which loads a script the view needs",
+      "(pages/react-page.tsx)."
+    ]
+  },
+  {
+    "id": "nextjs:app/_oidc-provider/endpoints/login/login-method-form.tsx#LoginMethodForm",
+    "ja": [
+      "ログイン方式の入力欄を、`/login/submit` へ送るフォームで囲む。",
+      "",
+      "トランザクションの ID、`csrf_token`、方式の `id` を隠しフィールドに入れる。",
+      "`/login/submit` は、トランザクションの ID と `csrf_token` が一致した送信だけを受け付け、`login_method` の方式で認証する。"
     ]
   },
   {
     "id": "nextjs:app/_oidc-provider/endpoints/login/pages.tsx#renderLoginPage",
     "ja": [
-      "ログインフォームを描画して返し、このブラウザが続けられるトランザクションがなければ `undefined` を返す（`GET /login`）。",
+      "ログイン画面を描画して返し、このブラウザが続けられるトランザクションがなければ `undefined` を返す（`GET /login`）。",
       "",
-      "フォームは、URL の `transaction_id` がトランザクションの Cookie と一致するときだけ描画する。",
+      "フォームは、いま受け付けるログイン方式ごとに一つずつ描画する（`LoginMethods`）。",
+      "どのフォームも、URL の `transaction_id` がトランザクションの Cookie と一致するときだけ描画する。",
       "送信を受ける処理（`submitLogin()`）は、Cookie、URL、フォームの値がすべて一致することを求めるので、`transaction_id` はフォームの送信先の URL と隠しフィールドに、`csrf_token` は隠しフィールドに残す。",
       "トランザクションの Cookie がないとき、トランザクションが見つからない、終わっている、期限切れのどれかのときは、`undefined` を返す。",
       "",
@@ -18412,7 +18844,8 @@
     "ja": [
       "ログインフォームの送信を処理し、次の画面へリダイレクトする（`POST /login/submit`）。",
       "",
-      "認証に成功すると、OP のセッションの Cookie を付けて `/consent` へ 303 でリダイレクトする。",
+      "ログインが終わると、OP のセッションの Cookie を付けて `/consent` へ 303 でリダイレクトする。",
+      "まだ途中なら（判定関数がほかの方式も求めた、方式の入力が続く、いまは受け付けない方式が送られた）、`/login` へ 303 でリダイレクトする。",
       "認証情報が誤っていて試行回数が残っていれば、`error=invalid_credentials` と残りの回数（`remaining`）を付けて `/login` へ 303 でリダイレクトし、フォームを再表示させる。",
       "試行回数を使い切ったとき、フォームが別オリジンから送られたとき、トランザクションが見つからないか期限切れのとき、`csrf_token` が一致しないときは、OP のエラー画面へ 303 でリダイレクトする。",
       "URL はどれも、リクエストの URL ではなく設定の `issuer` から作る（OIDC Discovery 1.0 §3、RFC 9700 §2.1）。"
@@ -18429,10 +18862,12 @@
   {
     "id": "nextjs:app/_oidc-provider/endpoints/login/pages.tsx#LoginMethods",
     "ja": [
-      "機能が加えるログイン方法（Google でのログインなど）を、フォームの下に描画する。",
+      "いま受け付けるログイン方式のフォームを描画する。",
       "",
-      "ログイン方法が返した値は、`id` が同じ描画（`features/feature.ts` の `loginMethodViews`）に渡す。",
-      "描画のないログイン方法は表示しない。"
+      "パスワードのフォームはここで描画し、ほかの方式の値は、`id` が同じ描画（`loginMethodViews`）に渡す。",
+      "受け付ける方式が一つもなければ、アプリからやり直すよう案内する。",
+      "",
+      "@throws {Error} 画面に出す方式の描画がないとき（`loginMethodViewOf()`）。"
     ]
   },
   {
@@ -18450,6 +18885,7 @@
       "",
       "OP のセッションがあれば、そのユーザー宛ての保留中のリクエストの一覧を返す。",
       "セッションがなければ、ログインフォームを、このブラウザに結び付けるバインディング Cookie を付けて返す。",
+      "判定関数が求めるログイン方式が足りず、保留中のどのリクエストも承認できないときと、パスワードでのログインを受け付けない OP で新しいログインが要るときは、403 の OP のエラーページを返す。",
       "どちらにするかは `prepareCibaDevice()` が決め、`respond()` がその結果を画面にする。"
     ]
   },
@@ -18460,7 +18896,8 @@
       "",
       "`submitCibaLogin()` が、ログイントランザクションのバインディング Cookie、`csrf_token`、認証情報（ユーザー名とパスワード）の順に確かめ、`respond()` がその結果を画面にする。",
       "成功すると、自分宛ての保留中のリクエストの一覧を、セッションの Cookie とバインディング Cookie を消す Cookie を付けて返す。",
-      "検証に失敗すると 403 の OP のエラーページを、認証情報が誤っていれば残りの試行回数を添えたログインフォームを、上限に達すると 429 のエラーページを返す。"
+      "検証に失敗すると 403 の OP のエラーページを、認証情報が誤っていれば残りの試行回数を添えたログインフォームを、上限に達すると 429 のエラーページを返す。",
+      "OP がパスワードでのログインを受け付けないときと、判定関数がほかの方式も求めるため、保留中のどのリクエストも承認できないときも、403 の OP のエラーページを返す。"
     ]
   },
   {
@@ -18471,6 +18908,7 @@
       "`submitCibaDecision()` が、ログインしているエンドユーザーの決定（`decision`）を保留中の CIBA の認証リクエストに記録し、`respond()` がその結果を画面にする。",
       "OP のセッションがなければ 401、`decision` が `approve` でも `deny` でもなければ 400 の OP のエラーページを返す。",
       "リクエストが見つからない、期限切れ、決定済み、別のユーザー宛て、`csrf_token` が一致しない、のどれかに当たると、403 の OP のエラーページを返す。",
+      "判定関数が求めるログイン方式をセッションが済ませていなければ、承認を 403 の OP のエラーページで断る。",
       "",
       "@spec CIBA Core 1.0 §7.1"
     ]
@@ -18551,6 +18989,7 @@
       "`submitDeviceUserCode()` が、送られた `user_code` を保留中のレコードと照合し、`respond()` がその結果を画面にする。",
       "一致しなければ、照合に失敗した旨を添えた入力フォームを 400 で返す。",
       "一致すれば、OP のセッションがあれば承認画面を、なければログインフォームを、どちらもこのブラウザに結び付けるバインディング Cookie を付けて返す。",
+      "判定関数が求めるログイン方式をセッションが済ませていないときと、パスワードでのログインを受け付けない OP で新しいログインが要るときは、403 の OP のエラーページを返す。",
       "",
       "@spec RFC 8628 §3.3"
     ]
@@ -18563,6 +19002,7 @@
       "`submitDeviceLogin()` が、`user_code`、バインディング Cookie、`csrf_token`、認証情報（ユーザー名とパスワード）の順に確かめ、`respond()` がその結果を画面にする。",
       "`user_code` が未知、期限切れ、使用済みのどれかなら、ユーザーコードの入力フォームを 400 で返す。",
       "バインディング Cookie か `csrf_token` がないか一致しなければ、403 の OP のエラーページを返す。",
+      "OP がパスワードでのログインを受け付けないときと、判定関数がパスワードのほかの方式も求めるときも、403 の OP のエラーページを返す。",
       "認証情報が誤っていれば残りの試行回数を添えたログインフォームを、上限に達すると 429 のエラーページを返す。",
       "成功すると、デバイスの承認画面を、セッションの Cookie を付けて返す。",
       "",
@@ -18578,6 +19018,7 @@
       "承認でも拒否でも、バインディング Cookie を消す Cookie を付けて、デバイスに戻るよう伝える完了画面を返す。",
       "`user_code` が未知、期限切れ、使用済みのどれかなら、ユーザーコードの入力フォームを 400 で返す。",
       "OP のセッションがなければ 401、バインディング Cookie か `csrf_token` がないか一致しなければ 403、承認か拒否の前にレコードが決定済みになっていたときは 400 の OP のエラーページを返す。",
+      "判定関数が求めるログイン方式をセッションが済ませていなければ、承認を 403 の OP のエラーページで断る。",
       "",
       "@spec RFC 8628 §3.3"
     ]
@@ -18665,9 +19106,10 @@
   {
     "id": "nextjs:app/_oidc-provider/features/google-login/endpoints/login-google/pages.ts#signInWithGoogle",
     "ja": [
-      "Google が送った ID トークンでログインし、同意画面へリダイレクトする（`POST /login/google`）。",
+      "Google が送った ID トークンでログインし、次の画面へリダイレクトする（`POST /login/google`）。",
       "",
       "`completeGoogleLogin()` の結果が `authenticated` なら、OP のセッションの Cookie を付けて `/consent` へ 302 でリダイレクトする。",
+      "`continue` なら、判定関数がほかの方式も求めているので、`/login` へ 302 でリダイレクトする。",
       "検証（CSRF の Cookie、ID トークン、`nonce`、設定したときは `hd` と `email_verified`）に失敗したときと、トランザクションがないか期限切れのときは、OP のエラー画面へ 303 でリダイレクトする。",
       "`config.googleLogin` が設定されていなければ、Google でのログインは始まらないので、このコールバックはないものとして 404 で応答する。",
       "URL はどれも、リクエストの URL ではなく設定の `issuer` から作る（OIDC Discovery 1.0 §3、RFC 9700 §2.1）。"
@@ -18834,7 +19276,8 @@
     "ja": [
       "React のページのリクエストに、画面とステータスコードで応答する。",
       "",
-      "`Script` には、React がページを引き継いだ後に外部のスクリプトを読み込む、フレームワークのコンポーネントを渡す。"
+      "`Script` には、React がページを引き継いだ後に外部のスクリプトを読み込む、フレームワークのコンポーネントを渡す。",
+      "ログイン画面が使う、ログイン方式の描画（`provider.ts` の `options` と機能のもの）も渡す。"
     ]
   },
   {
@@ -19033,7 +19476,10 @@
   {
     "id": "nextjs:app/_oidc-provider/provider.ts#acrResolver",
     "ja": [
-      "要求された acr_values の最優先の値と pwd の amr を返し、要求がなければ undefined を返す。",
+      "要求された `acr_values` の最優先の値と、使ったログイン方式の `amr` を返し、要求がなければ `undefined` を返す。",
+      "",
+      "`amr` には、このログインで済ませた方式の値が渡る。",
+      "方式の記録がないログインでは渡らないので、`pwd` を返す。",
       "",
       "acr / amr of the tokens (OIDC Core 1.0 §2 / §3.1.2.1): the ID Token carries",
       "both, and the access token the acr (RFC 9068 §2.2.1).",

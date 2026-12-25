@@ -1,4 +1,5 @@
-import { formFieldOf, formOf, type ProviderRequest } from '../../http';
+import type { ProviderEdge } from '../../edge';
+import { formFieldOf, formOf, sessionRequestInputOf, type ProviderRequest } from '../../http';
 import type { DeviceAuthorizationRequestInput } from './endpoints/device-authorization/steps/parse-request';
 import type {
   DeviceDecisionSubmission,
@@ -18,18 +19,26 @@ export function deviceUserCodeQueryOf(request: ProviderRequest): string {
   return new URLSearchParams(request.query).get('user_code') ?? '';
 }
 
-export async function deviceUserCodeSubmissionOf(request: ProviderRequest): Promise<DeviceUserCodeSubmission> {
+export async function deviceUserCodeSubmissionOf(
+  request: ProviderRequest,
+  edge: ProviderEdge,
+): Promise<DeviceUserCodeSubmission> {
   const form = await formOf(request);
   return {
     cookie: request.headers.cookie ?? null,
+    request: sessionRequestInputOf(request, edge),
     userCode: formFieldOf(form, 'user_code'),
   };
 }
 
-export async function deviceLoginSubmissionOf(request: ProviderRequest): Promise<DeviceLoginSubmission> {
+export async function deviceLoginSubmissionOf(
+  request: ProviderRequest,
+  edge: ProviderEdge,
+): Promise<DeviceLoginSubmission> {
   const form = await formOf(request);
   return {
     cookie: request.headers.cookie ?? null,
+    request: sessionRequestInputOf(request, edge),
     userCode: formFieldOf(form, 'user_code'),
     csrfToken: formFieldOf(form, 'csrf_token'),
     username: formFieldOf(form, 'username'),
@@ -37,10 +46,14 @@ export async function deviceLoginSubmissionOf(request: ProviderRequest): Promise
   };
 }
 
-export async function deviceDecisionSubmissionOf(request: ProviderRequest): Promise<DeviceDecisionSubmission> {
+export async function deviceDecisionSubmissionOf(
+  request: ProviderRequest,
+  edge: ProviderEdge,
+): Promise<DeviceDecisionSubmission> {
   const form = await formOf(request);
   return {
     cookie: request.headers.cookie ?? null,
+    request: sessionRequestInputOf(request, edge),
     userCode: formFieldOf(form, 'user_code'),
     csrfToken: formFieldOf(form, 'csrf_token'),
     decision: formFieldOf(form, 'decision'),

@@ -1,22 +1,24 @@
 import type { ReactNode } from 'react';
 import { ClientSummary, clientDisplayName } from '../../client-summary';
 import { AuthTransactionErrorCode, buildTransactionPath } from '../../core';
-import { features } from '../../features/enabled';
-import { loginMethodViewsOf } from '../../features/feature';
 import { redirectToErrorPage } from '../../pages/error-redirect';
 import { pageUrl, redirectFromPage, type PageInput, type PageRedirect, type ProviderPage } from '../../pages/react-page';
 import { redirectWithCookies } from '../../pages/respond';
 import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from '../handler';
-import type { LoginMethodDisplay } from './login-method';
+import { LoginMethodForm } from './login-method-form';
+import { loginMethodViewOf } from './login-method-view';
+import { PASSWORD_LOGIN_ID } from './password-login';
 import { prepareLogin, submitLogin } from './pipeline';
 import { loginRequestOf, loginSubmissionOf } from './request';
+import type { LoginScreen } from './screen';
 
 export const loginPage = { path: '/login', render: renderLoginPage } satisfies ProviderPage;
 export const loginAnswerRoute = { path: '/login/answer', handlers: { GET: answerLoginPage } } satisfies ProviderRoute;
 export const loginSubmitRoute = { path: '/login/submit', handlers: { POST: submitLoginForm } } satisfies ProviderRoute;
 
-async function renderLoginPage({ request, deps, Script }: PageInput): Promise<ReactNode | PageRedirect | undefined> {
-  const screen = await prepareLogin(deps, loginRequestOf(request));
+async function renderLoginPage(input: PageInput): Promise<ReactNode | PageRedirect | undefined> {
+  const { request, deps, edge } = input;
+  const screen = await prepareLogin(deps, loginRequestOf(request, edge));
   if (screen.kind === 'error') return undefined;
   if (screen.kind === 'response') return redirectFromPage(deps.config.issuer, '/login/answer', request);
 
@@ -37,39 +39,20 @@ async function renderLoginPage({ request, deps, Script }: PageInput): Promise<Re
           {errorMessage}
         </p>
       ) : null}
-      <form method="post" action={buildTransactionPath('/login/submit', screen.transactionId)}>
-        <input type="hidden" name="transaction_id" value={screen.transactionId} />
-        <input type="hidden" name="csrf_token" value={screen.csrfToken} />
-        <div>
-          <label htmlFor="username">Username:</label>
-          <input
-            type="text"
-            id="username"
-            name="username"
-            defaultValue={screen.loginHint}
-            required
-          />
-        </div>
-        <div>
-          <label htmlFor="password">Password:</label>
-          <input type="password" id="password" name="password" required />
-        </div>
-        <button type="submit">Login</button>
-      </form>
-      <LoginMethods loginMethods={screen.loginMethods} Script={Script} />
+      <LoginMethods screen={screen} page={input} />
     </main>
   );
 }
 
-async function answerLoginPage({ request, deps }: EndpointInput): Promise<ProviderResponse> {
-  const screen = await prepareLogin(deps, loginRequestOf(request));
+async function answerLoginPage({ request, deps, edge }: EndpointInput): Promise<ProviderResponse> {
+  const screen = await prepareLogin(deps, loginRequestOf(request, edge));
   if (screen.kind === 'response') return toResponse(screen.response);
   return redirectWithCookies(pageUrl(deps.config.issuer, '/login', request), [], 303);
 }
 
-async function submitLoginForm({ request, deps }: EndpointInput): Promise<ProviderResponse> {
+async function submitLoginForm({ request, deps, edge }: EndpointInput): Promise<ProviderResponse> {
   const issuer = deps.config.issuer;
-  const outcome = await submitLogin(deps, await loginSubmissionOf(request));
+  const outcome = await submitLogin(deps, await loginSubmissionOf(request, edge));
 
   if (outcome.kind === 'error') return redirectToErrorPage(issuer, outcome.error, outcome.errorDescription);
   if (outcome.kind === 'response') return toResponse(outcome.response);
@@ -87,6 +70,10 @@ async function submitLoginForm({ request, deps }: EndpointInput): Promise<Provid
     retry.searchParams.set('remaining', String(outcome.remainingAttempts));
     return redirectWithCookies(retry.toString(), [], 303);
   }
+  if (outcome.kind === 'continue') {
+    // [^login.page.4]
+    return redirectWithCookies(new URL(buildTransactionPath('/login', outcome.transactionId), issuer).toString(), [], 303);
+  }
   // [^nextjs.login.pages.2]
   return redirectWithCookies(
     new URL(buildTransactionPath('/consent', outcome.transactionId), issuer).toString(),
@@ -95,11 +82,37 @@ async function submitLoginForm({ request, deps }: EndpointInput): Promise<Provid
   );
 }
 
-function LoginMethods({ loginMethods, Script }: { loginMethods: LoginMethodDisplay[]; Script: PageInput['Script'] }) {
-  const views = loginMethodViewsOf(features);
-  return loginMethods.flatMap(({ id, display }) =>
-    views
-      .filter((view) => view.id === id)
-      .map((view) => <div key={id}>{view.render(display, { Script })}</div>),
+function LoginMethods({
+  screen: { loginMethods, transactionId, csrfToken, loginHint },
+  page: { loginMethodViews, Script },
+}: {
+  screen: LoginScreen;
+  page: Pick<PageInput, 'loginMethodViews' | 'Script'>;
+}) {
+  const offersPassword = loginMethods.some(({ id }) => id === PASSWORD_LOGIN_ID);
+  // [^login.page.3]
+  const others = loginMethods.filter(({ id }) => id !== PASSWORD_LOGIN_ID);
+  return (
+    <>
+      {offersPassword ? (
+        <LoginMethodForm loginMethod={PASSWORD_LOGIN_ID} transactionId={transactionId} csrfToken={csrfToken}>
+          <div>
+            <label htmlFor="username">Username:</label>
+            <input type="text" id="username" name="username" defaultValue={loginHint} required />
+          </div>
+          <div>
+            <label htmlFor="password">Password:</label>
+            <input type="password" id="password" name="password" required />
+          </div>
+          <button type="submit">Login</button>
+        </LoginMethodForm>
+      ) : null}
+      {others.map(({ id, display }) => (
+        <div key={id}>
+          {loginMethodViewOf(loginMethodViews, id).render(display, { loginMethod: id, transactionId, csrfToken, Script })}
+        </div>
+      ))}
+      {loginMethods.length === 0 ? <p>No login method is available. Start again from the application.</p> : null}
+    </>
   );
 }

@@ -5,17 +5,21 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   cookieHeaderOf,
+  MISSING_LOGIN_METHODS,
   pendingCibaRecord,
   signInBrowser,
 } from '../../../../../test-support/browser-flows.js';
 import { formPost, mountRoutes, requestTo } from '../../../../../test-support/context.js';
+import { totpLogin } from '../../../../../test-support/login-methods.js';
+import type { OidcProviderOptions } from '../../../../app.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
 import { createProviderStores } from '../../../../db/memory/stores.js';
 import { registerUser } from '../../../../db/memory/users.js';
+import { passwordLogin } from '../../../../endpoints/login/password-login.js';
 import { cibaApproveRoute, cibaLoginRoute, cibaRoute } from './page.js';
 
 /** The CIBA screens on a database with alice, and fresh CIBA stores holding one pending request for her. */
-async function cibaApp() {
+async function cibaApp(options: Partial<OidcProviderOptions> = {}) {
   const db = createEmptyDatabase();
   await registerUser(db, { sub: 'alice', password: 'correct-password' });
   const requestStore = createInMemoryCibaAuthenticationRequestStore();
@@ -27,6 +31,7 @@ async function cibaApp() {
       cibaAuthenticationRequestStore: requestStore,
       cibaLoginTransactionStore: createInMemoryCibaLoginTransactionStore(),
     },
+    options,
   });
   return { app, db, record };
 }
@@ -141,5 +146,55 @@ describe('cibaRoute', () => {
     expect(approval.status).toBe(200);
     expect(await approval.text()).toContain('<p>You approved <strong>ciba-client</strong>.</p>');
     expect(record).toMatchObject({ status: 'approved', approvedScope: ['openid', 'profile'] });
+  });
+
+  // The screens sign in with a password only, so what the policy asks for besides cannot be done on them.
+  describe('With a loginPolicy that asks for a TOTP code', () => {
+    const totp = { next: ['totp'] };
+
+    /** The CIBA screens with a policy, and a browser that has sent alice's password. */
+    async function sentPassword(loginPolicy: OidcProviderOptions['loginPolicy']) {
+      const { app, record } = await cibaApp({ loginMethods: [passwordLogin, totpLogin({})], loginPolicy });
+      const entry = await app.request(requestTo('/ciba'));
+      const html = await entry.text();
+      const login = await app.request(
+        formPost('/ciba/login', {
+          login_transaction_id: hiddenValueOf(html, 'login_transaction_id'),
+          csrf_token: hiddenValueOf(html, 'csrf_token'),
+          username: 'alice',
+          password: 'correct-password',
+        }, { Cookie: cookieHeaderOf(entry.headers.getSetCookie()) }),
+      );
+      return { app, record, login };
+    }
+
+    it('should answer the sign-in with 403 and the error page, without a session cookie', async () => {
+      const { login, record } = await sentPassword(() => totp);
+
+      expect(login.status).toBe(403);
+      expect(await login.text()).toContain(`<p>${MISSING_LOGIN_METHODS.error}</p>`);
+      expect(cookieHeaderOf(login.headers.getSetCookie())).toBe('');
+      expect(record.status).toBe('pending');
+    });
+
+    it('should answer the approval and the list of a browser signed in before with 403 and the error page', async () => {
+      let asksForTotp = false;
+      const { app, record, login } = await sentPassword(() => (asksForTotp ? totp : { complete: true }));
+      const cookie = cookieHeaderOf(login.headers.getSetCookie());
+      const listing = await login.text();
+      const approval = { auth_req_id: record.authReqId, csrf_token: hiddenValueOf(listing, 'csrf_token'), decision: 'approve' };
+
+      asksForTotp = true;
+      const refused = [
+        await app.request(formPost('/ciba/approve', approval, { Cookie: cookie })),
+        await app.request(requestTo('/ciba', { headers: { Cookie: cookie } })),
+      ];
+
+      expect(refused.map(({ status }) => status)).toEqual([403, 403]);
+      expect(await Promise.all(refused.map((response) => response.text()))).toEqual(
+        refused.map(() => expect.stringContaining(`<p>${MISSING_LOGIN_METHODS.error}</p>`)),
+      );
+      expect(record.status).toBe('pending');
+    });
   });
 });

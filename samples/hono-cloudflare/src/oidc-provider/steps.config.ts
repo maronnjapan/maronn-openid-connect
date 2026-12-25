@@ -42,6 +42,7 @@ export default defineSteps({
     'authenticate-user': [],
     'record-login-failure': [],
     'describe-login-screen': [],
+    'decide-login-completion': [],
     'discard-session-for-fresh-login': [],
     'establish-session': [],
     'hand-off-to-consent': [],

@@ -10,7 +10,7 @@ export const meta = step({
   label: 'ブラウザに OP のセッションを確立する',
   spec: 'OIDC Core 1.0 §3.1.2.3',
   function: 'establishBrowserSession',
-  consumes: ['subject'],
+  consumes: ['user', 'login'],
   produces: ['sessionId', 'authTime'],
   removable: false,
 });

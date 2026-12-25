@@ -141,6 +141,7 @@ export function buildValidatedAuthorizationCodeRequest(
     audience: authorizationCode.audience,
     acrValues: authorizationCode.acrValues,
     claims: authorizationCode.claims,
+    loginAmr: authorizationCode.loginAmr,
     sessionId: authorizationCode.sessionId,
     codeVerified,
   };

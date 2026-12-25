@@ -19,6 +19,12 @@ const NOW = NOW_MS / 1000;
 /** RFC 9562 §5.4: a version 4 UUID, which crypto.randomUUID() returns. */
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+/** The login methods of a browser session, as a provider with a loginPolicy records them. */
+const LOGIN_METHODS = [
+  { method: 'password', amr: ['pwd'], time: NOW },
+  { method: 'totp', amr: ['otp'], time: NOW + 5 },
+];
+
 let db: SqlDatabase;
 let stores: ProviderStores;
 
@@ -604,6 +610,45 @@ describe('createProviderStores', () => {
 
       expect(stored).toEqual({ subject: 'alice', authTime: NOW });
       expect(await stores.browserSessionStore.get('session-1')).toBeUndefined();
+    });
+
+    // The loginPolicy decides from this record whether a later request can reuse the session.
+    it('should return the login methods a browser session was stored with', async () => {
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW, loginMethods: LOGIN_METHODS });
+
+      expect(await stores.browserSessionStore.get('session-1')).toEqual({
+        subject: 'alice',
+        authTime: NOW,
+        loginMethods: LOGIN_METHODS,
+      });
+    });
+
+    it('should replace the login methods of a browser session saved again under the same id', async () => {
+      const [password] = LOGIN_METHODS;
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW, loginMethods: LOGIN_METHODS });
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW, loginMethods: [password!] });
+      const replaced = await stores.browserSessionStore.get('session-1');
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW });
+
+      expect(replaced).toEqual({ subject: 'alice', authTime: NOW, loginMethods: [password] });
+      expect(await stores.browserSessionStore.get('session-1')).toEqual({ subject: 'alice', authTime: NOW });
+    });
+
+    // A provider without a loginPolicy keeps working on a database whose browser_sessions has no login_methods yet.
+    it('should store and return a session without login methods in a table without that column', async () => {
+      await db.run({ sql: 'ALTER TABLE browser_sessions DROP COLUMN login_methods', params: [] });
+
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW });
+
+      expect(await stores.browserSessionStore.get('session-1')).toEqual({ subject: 'alice', authTime: NOW });
+    });
+
+    it('should reject a session with login methods in a table without that column', async () => {
+      await db.run({ sql: 'ALTER TABLE browser_sessions DROP COLUMN login_methods', params: [] });
+
+      await expect(
+        stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW, loginMethods: LOGIN_METHODS }),
+      ).rejects.toThrow('login_methods');
     });
 
     it('should replace a browser session saved again under the same id', async () => {

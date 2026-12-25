@@ -123,7 +123,7 @@ test.describe('the flow follows the request as the reader edits it', () => {
         await playbackPosition(page).press('End');
         await expect(flowNode(page, 'ブラウザに OP のセッションを確立する')).toHaveAccessibleName(PASSED, { timeout: 1000 });
       }).toPass();
-      await expect(flowNode(page, '認証情報を確かめる')).toHaveAccessibleName(PASSED);
+      await expect(flowNode(page, '選ばれたログイン方式で、エンドユーザーを認証する')).toHaveAccessibleName(PASSED);
       await expect(flowNode(page, '失敗した試行を数える（ロックアウト）')).toHaveAccessibleName(NOT_TAKEN);
       await expect(mismatchWarning(page)).toHaveCount(0);
     });
@@ -136,7 +136,7 @@ test.describe('the flow follows the request as the reader edits it', () => {
         await playbackPosition(page).press('End');
         await expect(flowNode(page, '失敗した試行を数える（ロックアウト）')).toHaveAccessibleName(PASSED, { timeout: 1000 });
       }).toPass();
-      await expect(flowNode(page, '認証情報を確かめる')).toHaveAccessibleName(PASSED);
+      await expect(flowNode(page, '選ばれたログイン方式で、エンドユーザーを認証する')).toHaveAccessibleName(PASSED);
       await expect(flowNode(page, 'ブラウザに OP のセッションを確立する')).toHaveAccessibleName(NOT_TAKEN);
       await expect(caseSelect(page)).toHaveValue('login-submit-password');
       await expect(mismatchWarning(page)).toHaveCount(0);
@@ -153,7 +153,7 @@ test.describe('the flow follows the request as the reader edits it', () => {
         await expect(flowNode(page, '返して終わる。csrfError を返す')).toHaveAccessibleName(PASSED, { timeout: 1000 });
       }).toPass();
       await expect(flowNode(page, 'csrf_token をトランザクションと照合する')).toHaveAccessibleName(PASSED);
-      await expect(flowNode(page, '認証情報を確かめる')).toHaveAccessibleName(NOT_TAKEN);
+      await expect(flowNode(page, '選ばれたログイン方式で、エンドユーザーを認証する')).toHaveAccessibleName(NOT_TAKEN);
       await expect(exchangeLine(page)).toHaveCount(0);
       await expect(mismatchWarning(page)).toHaveCount(0);
       expect(await exchangeIds(request, workspace)).toEqual(prepared);

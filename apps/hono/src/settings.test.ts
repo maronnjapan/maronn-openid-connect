@@ -211,6 +211,18 @@ describe('echoRequestedAcr', () => {
     expect(resolved).toEqual({ acr: 'urn:acr:mfa', amr: ['pwd'] });
   });
 
+  // OIDC Core 1.0 §2: amr names the methods the End-User was authenticated with.
+  it('should answer with the amr of the login when it is known', async () => {
+    const resolved = await echoRequestedAcr({
+      userId: 'alice',
+      clientId: 'rp-1',
+      requestedAcrValues: 'urn:acr:mfa',
+      amr: ['pwd', 'otp'],
+    });
+
+    expect(resolved).toEqual({ acr: 'urn:acr:mfa', amr: ['pwd', 'otp'] });
+  });
+
   it('should resolve no acr when the client requested none', async () => {
     expect(await echoRequestedAcr({ userId: 'alice', clientId: 'rp-1' })).toBeUndefined();
   });

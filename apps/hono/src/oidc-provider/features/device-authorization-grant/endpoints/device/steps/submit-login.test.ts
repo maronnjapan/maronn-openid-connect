@@ -1,9 +1,19 @@
 import { issueVerificationBinding } from '@maronn-openid-connect/experimental/device-authorization-grant';
-import { describe, expect, it } from 'vitest';
-import { cookieHeaderOf, cookieValueOf, pendingDeviceRecord } from '../../../../../../test-support/browser-flows.js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  cookieHeaderOf,
+  cookieValueOf,
+  MISSING_LOGIN_METHODS,
+  pendingDeviceRecord,
+  requestWith,
+} from '../../../../../../test-support/browser-flows.js';
 import { providerDependencies } from '../../../../../../test-support/context.js';
+import { totpLogin } from '../../../../../../test-support/login-methods.js';
+import type { OidcProviderOptions } from '../../../../../app.js';
 import { buildSessionCookie, SESSION_COOKIE_NAME } from '../../../../../cookies.js';
 import { registerUser } from '../../../../../db/memory/users.js';
+import { passwordLogin } from '../../../../../endpoints/login/password-login.js';
+import type { LoginPolicyInput } from '../../../../../login-policy.js';
 import { buildDeviceBindingCookie } from '../../../cookies.js';
 import { InMemoryDeviceAuthorizationStore } from '../../../store.js';
 import type { DeviceOutcome } from '../outcome.js';
@@ -15,9 +25,13 @@ import { submitDeviceLogin } from './submit-login.js';
  * (the binding cookie by default; null for a request without the header).
  */
 async function loginSubmission(
-  input: { cookie?: (bindingSecret: string) => string | null; loginAttempts?: number } = {},
+  input: {
+    cookie?: (bindingSecret: string) => string | null;
+    loginAttempts?: number;
+    options?: Partial<OidcProviderOptions>;
+  } = {},
 ) {
-  const { deps, db, stores } = await providerDependencies();
+  const { deps, db, stores } = await providerDependencies({ options: input.options });
   await registerUser(db, { sub: 'alice', password: 'correct-password' });
   const store = new InMemoryDeviceAuthorizationStore();
   const record = pendingDeviceRecord({ loginAttempts: input.loginAttempts ?? 0 });
@@ -26,7 +40,7 @@ async function loginSubmission(
   const cookie = (input.cookie ?? ((secret) => cookieHeaderOf([buildDeviceBindingCookie('BCDFGHJK', secret, 600)])))(
     bindingSecret,
   );
-  return { deps: { ...deps, deviceAuthorizationStore: store }, stores, record, csrfToken, cookie };
+  return { deps: { ...deps, deviceAuthorizationStore: store }, db, stores, record, csrfToken, cookie };
 }
 
 describe('submitDeviceLogin', () => {
@@ -35,7 +49,7 @@ describe('submitDeviceLogin', () => {
 
     expect(
       await submitDeviceLogin(deps, {
-        cookie,
+        ...requestWith(cookie),
         userCode: 'ZZZZ-ZZZZ',
         csrfToken,
         username: 'alice',
@@ -51,7 +65,7 @@ describe('submitDeviceLogin', () => {
 
       expect(
         await submitDeviceLogin(deps, {
-          cookie,
+          ...requestWith(cookie),
           userCode: 'BCDF-GHJK',
           csrfToken,
           username: 'alice',
@@ -65,7 +79,7 @@ describe('submitDeviceLogin', () => {
 
       expect(
         await submitDeviceLogin(deps, {
-          cookie,
+          ...requestWith(cookie),
           userCode: 'BCDF-GHJK',
           csrfToken,
           username: 'alice',
@@ -79,7 +93,7 @@ describe('submitDeviceLogin', () => {
 
       expect(
         await submitDeviceLogin(deps, {
-          cookie,
+          ...requestWith(cookie),
           userCode: 'BCDF-GHJK',
           csrfToken,
           username: 'alice',
@@ -93,7 +107,7 @@ describe('submitDeviceLogin', () => {
 
       expect(
         await submitDeviceLogin(deps, {
-          cookie,
+          ...requestWith(cookie),
           userCode: 'BCDF-GHJK',
           csrfToken: 'forged-token',
           username: 'alice',
@@ -109,7 +123,7 @@ describe('submitDeviceLogin', () => {
 
       expect(
         await submitDeviceLogin(deps, {
-          cookie,
+          ...requestWith(cookie),
           userCode: 'BCDF-GHJK',
           csrfToken,
           username: 'alice',
@@ -125,7 +139,7 @@ describe('submitDeviceLogin', () => {
 
       expect(
         await submitDeviceLogin(deps, {
-          cookie,
+          ...requestWith(cookie),
           userCode: 'BCDF-GHJK',
           csrfToken,
           username: 'alice',
@@ -139,7 +153,7 @@ describe('submitDeviceLogin', () => {
       const { deps, stores, cookie, csrfToken } = await loginSubmission();
 
       const outcome = await submitDeviceLogin(deps, {
-        cookie,
+        ...requestWith(cookie),
         userCode: 'BCDF-GHJK',
         csrfToken,
         username: 'alice',
@@ -158,5 +172,51 @@ describe('submitDeviceLogin', () => {
       });
       expect(await stores.browserSessionStore.get(sessionId)).toMatchObject({ subject: 'alice' });
     });
+  });
+
+  // This screen has a password form only, so what the policy asks for besides cannot be completed here.
+  describe('With a loginPolicy', () => {
+    const credentials = { userCode: 'BCDF-GHJK', username: 'alice', password: 'correct-password' };
+
+    it('should open an OP session with the password as its login method when the policy is satisfied', async () => {
+      const loginPolicy = vi.fn((_input: LoginPolicyInput) => ({ complete: true }) as const);
+      const { deps, db, cookie, csrfToken } = await loginSubmission({ options: { loginPolicy } });
+
+      const outcome = await submitDeviceLogin(deps, { ...requestWith(cookie), csrfToken, ...credentials });
+
+      const password = { method: 'password', amr: ['pwd'], time: expect.any(Number) };
+      expect(outcome).toMatchObject({ kind: 'approval' });
+      expect([...db.browserSessions.values()]).toMatchObject([{ subject: 'alice', loginMethods: [password] }]);
+      expect(loginPolicy.mock.calls).toMatchObject([
+        [{ subject: 'alice', completed: [password], clientId: 'device-client', request: { cookie } }],
+      ]);
+    });
+
+    it('should answer a 403 error and open no OP session when the policy asks for another method', async () => {
+      const { deps, db, cookie, record, csrfToken } = await loginSubmission({
+        options: { loginMethods: [passwordLogin, totpLogin({})], loginPolicy: () => ({ next: ['totp'] }) },
+      });
+
+      expect(await submitDeviceLogin(deps, { ...requestWith(cookie), csrfToken, ...credentials })).toEqual(
+        MISSING_LOGIN_METHODS,
+      );
+      expect(db.browserSessions.size).toBe(0);
+      expect(record).toMatchObject({ status: 'pending', loginAttempts: 0 });
+    });
+  });
+
+  it('should not check a password when the provider has no password login', async () => {
+    const { deps, db, cookie, csrfToken } = await loginSubmission({ options: { loginMethods: [totpLogin({})] } });
+
+    expect(
+      await submitDeviceLogin(deps, {
+        ...requestWith(cookie),
+        userCode: 'BCDF-GHJK',
+        csrfToken,
+        username: 'alice',
+        password: 'correct-password',
+      }),
+    ).toEqual(MISSING_LOGIN_METHODS);
+    expect(db.browserSessions.size).toBe(0);
   });
 });

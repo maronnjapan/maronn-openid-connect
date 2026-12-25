@@ -24,11 +24,12 @@ import {
 } from '../../core';
 import type { ProviderConfig, RegisteredClient } from '../../config';
 import type { ProviderDependencies } from '../../dependencies';
+import { loginAmrOf, type ProviderSession } from '../../session';
 
 export interface ImplicitTokensInput {
   responseType: string;
   responseParams: AuthorizationResponseParams;
-  session: { subject: string; authTime: number };
+  session: Pick<ProviderSession, 'subject' | 'authTime' | 'loginMethods'>;
   grantedScope: string[];
   sid: string | undefined;
 }
@@ -52,6 +53,7 @@ export async function issueImplicitTokens(deps: IssueImplicitTokensDependencies,
     clientId: responseParams.clientId,
     acrValues: responseParams.acrValues,
     claims: responseParams.claims,
+    loginAmr: loginAmrOf(session),
   });
 
   const accessToken = responseTypeIncludes(responseType, 'token')
@@ -141,6 +143,7 @@ export async function resolveImplicitAcrAmr(
     clientId: string;
     acrValues: AuthorizationResponseParams['acrValues'];
     claims: AuthorizationResponseParams['claims'];
+    loginAmr: string[] | undefined;
   },
 ): Promise<{ acr: string | undefined; amr: string[] | undefined }> {
   const requestedAcrValues = selectRequestedAcrValues(input.acrValues, input.claims);
@@ -150,6 +153,7 @@ export async function resolveImplicitAcrAmr(
       subject: input.subject,
       clientId: input.clientId,
       requestedAcrValues,
+      loginAmr: input.loginAmr,
       acrResolver,
     });
     return { acr, amr };

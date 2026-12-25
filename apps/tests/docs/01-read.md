@@ -176,7 +176,6 @@ core のディレクトリは `hono` の中にあり、先に照らす `core` �
 | `packages/test-reach/` | `test-reach` |
 | `apps/map/` | `map` |
 | `apps/tests/` | `tests-viewer` |
-| `apps/ledger/` | `ledger` |
 | `.github/scripts/` | `scripts` |
 | `scripts/` | `scripts` |
 

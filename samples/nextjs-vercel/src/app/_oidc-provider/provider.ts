@@ -88,10 +88,10 @@ export const edge: ProviderEdge = { customSessionRequestInputOf };
 
 export const corsOrigins: string | readonly string[] = process.env.OIDC_CORS_ORIGINS ?? issuer;
 
-export async function acrResolver({ requestedAcrValues }: Parameters<AcrResolver>[0]): ReturnType<AcrResolver> {
+export async function acrResolver({ requestedAcrValues, amr }: Parameters<AcrResolver>[0]): ReturnType<AcrResolver> {
   const acr = selectPreferredAcr(requestedAcrValues);
   if (acr === undefined) return undefined;
-  return { acr, amr: ['pwd'] };
+  return { acr, amr: amr ?? ['pwd'] };
 }
 
 function createEphemeralRs256KeyProvider(): SigningKeyProvider {

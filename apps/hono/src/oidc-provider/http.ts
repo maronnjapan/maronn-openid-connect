@@ -1,3 +1,6 @@
+import type { ProviderEdge } from './edge.js';
+import type { SessionRequestInput } from './session.js';
+
 export interface ProviderRequest {
   method: string;
   query: string;
@@ -22,4 +25,8 @@ export async function formOf(request: ProviderRequest): Promise<URLSearchParams>
 
 export function formFieldOf(form: URLSearchParams, name: string): string {
   return form.getAll(name).at(-1) ?? '';
+}
+
+export function sessionRequestInputOf(request: ProviderRequest, edge: ProviderEdge): SessionRequestInput {
+  return { ...edge.customSessionRequestInputOf(request), cookie: request.headers.cookie ?? null };
 }

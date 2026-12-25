@@ -1,9 +1,11 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { EndpointInput } from '../endpoints/handler';
+import type { LoginMethodView } from '../endpoints/login/login-method-view';
 import { ErrorView } from '../error-view';
 import type { ProviderRequest } from '../http';
 
 export interface PageInput extends EndpointInput {
+  loginMethodViews: readonly LoginMethodView[];
   Script: ComponentType<{ src: string }>;
 }
 

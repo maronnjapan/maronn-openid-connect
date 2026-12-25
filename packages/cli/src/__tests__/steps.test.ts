@@ -45,6 +45,15 @@ describe('the values of each position', () => {
     ]);
   });
 
+  it('should give the login method with its user, and the time only once the login is complete', () => {
+    expect(addedBy('/login')).toEqual([
+      'load-transaction +clientId,redirectUri,scopes,loginHint,acrValues',
+      'authenticate-user +loginMethod,subject',
+      'record-login-failure +remainingAttempts',
+      'establish-session +authTime',
+    ]);
+  });
+
   it('should leave out a value whose step belongs to a disabled feature', () => {
     expect(addedBy('/token', { features: { ...DEFAULT_FEATURES, refreshToken: false } }).join(' ')).not.toContain('issuesRefreshToken');
   });

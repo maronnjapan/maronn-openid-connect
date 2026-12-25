@@ -1,7 +1,17 @@
 import { createInMemoryCibaAuthenticationRequestStore } from '../../../request-store.js';
-import { describe, expect, it } from 'vitest';
-import { pendingCibaRecord, SESSION_AUTH_TIME, signInBrowser } from '../../../../../../test-support/browser-flows.js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  MISSING_LOGIN_METHODS,
+  PASSWORD_ONLY,
+  pendingCibaRecord,
+  requestWith,
+  SESSION_AUTH_TIME,
+  signInBrowser,
+} from '../../../../../../test-support/browser-flows.js';
 import { providerDependencies } from '../../../../../../test-support/context.js';
+import { totpLogin } from '../../../../../../test-support/login-methods.js';
+import { passwordLogin } from '../../../../../endpoints/login/password-login.js';
+import type { LoginPolicy, LoginPolicyInput } from '../../../../../login-policy.js';
 import type { CibaDecisionSubmission } from '../outcome.js';
 import { submitCibaDecision } from './submit-decision.js';
 
@@ -9,16 +19,19 @@ import { submitCibaDecision } from './submit-decision.js';
  * A pending request for alice whose csrf_token the listing issued, the
  * dependencies of POST /ciba/approve, and the approval of that request as a
  * browser with alice's OP session submits it (without a Cookie header when
- * signedIn is false).
+ * signedIn is false). With a loginPolicy the session says that she signed in
+ * with a password.
  */
-async function pendingDecision(input: { signedIn?: boolean; subject?: string } = {}) {
-  const { deps, db, stores } = await providerDependencies();
-  const session = await signInBrowser(stores, 'alice');
+async function pendingDecision(input: { signedIn?: boolean; subject?: string; loginPolicy?: LoginPolicy } = {}) {
+  const { deps, db, stores } = await providerDependencies({
+    options: { loginMethods: [passwordLogin, totpLogin({})], loginPolicy: input.loginPolicy },
+  });
+  const session = await signInBrowser(stores, 'alice', SESSION_AUTH_TIME, input.loginPolicy && PASSWORD_ONLY);
   const store = createInMemoryCibaAuthenticationRequestStore();
   const record = pendingCibaRecord({ subject: input.subject ?? 'alice', csrfToken: 'csrf-1' });
   await store.save(record);
   const approval: CibaDecisionSubmission = {
-    cookie: input.signedIn === false ? null : session.cookie,
+    ...requestWith(input.signedIn === false ? null : session.cookie),
     authReqId: record.authReqId,
     csrfToken: 'csrf-1',
     decision: 'approve',
@@ -95,5 +108,56 @@ describe('submitCibaDecision', () => {
       statusCode: 403,
     });
     expect(record.status).toBe('pending');
+  });
+
+  describe('With a loginPolicy', () => {
+    it('should approve the request when the login methods of the session satisfy the policy', async () => {
+      const loginPolicy = vi.fn((_input: LoginPolicyInput) => ({ complete: true }) as const);
+      const { deps, approval, record } = await pendingDecision({ loginPolicy });
+
+      expect(await submitCibaDecision(deps, approval)).toMatchObject({ kind: 'completed', approved: true });
+      expect(record.status).toBe('approved');
+      expect(loginPolicy.mock.calls).toEqual([
+        [
+          {
+            subject: 'alice',
+            completed: PASSWORD_ONLY,
+            clientId: 'ciba-client',
+            scopes: ['openid', 'profile'],
+            requestedAcrValues: undefined,
+            request: approval.request,
+          },
+        ],
+      ]);
+    });
+
+    it('should answer the 403 error and leave the request pending when a method is missing', async () => {
+      const { deps, approval, stores, record } = await pendingDecision({ loginPolicy: () => ({ next: ['totp'] }) });
+
+      expect(await submitCibaDecision(deps, approval)).toEqual(MISSING_LOGIN_METHODS);
+      expect(record.status).toBe('pending');
+      expect(await stores.consentStore.hasConsent('alice', 'ciba-client', ['openid'])).toBe(false);
+    });
+
+    // A denial gives nothing away, so it asks for no further method.
+    it('should deny the request without asking the policy', async () => {
+      const loginPolicy = vi.fn(() => ({ next: ['totp'] }));
+      const { deps, approval, record } = await pendingDecision({ loginPolicy });
+
+      expect(await submitCibaDecision(deps, { ...approval, decision: 'deny' })).toMatchObject({ approved: false });
+      expect(record.status).toBe('denied');
+      expect(loginPolicy).not.toHaveBeenCalled();
+    });
+
+    it("should not ask the policy about another user's request", async () => {
+      const loginPolicy = vi.fn(() => ({ next: ['totp'] }));
+      const { deps, approval } = await pendingDecision({ subject: 'bob', loginPolicy });
+
+      expect(await submitCibaDecision(deps, approval)).toMatchObject({
+        error: 'The authentication request could not be verified',
+        statusCode: 403,
+      });
+      expect(loginPolicy).not.toHaveBeenCalled();
+    });
   });
 });

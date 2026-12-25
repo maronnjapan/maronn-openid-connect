@@ -2,13 +2,24 @@ import { raw } from 'hono/html';
 import { describe, expect, it, vi } from 'vitest';
 import { formPost, providerRequestTo, requestTo, routesServed, TEST_ISSUER } from '../test-support/context.js';
 import { rs256Key, staticKeyProvider } from '../test-support/keys.js';
+import { passkeyLogin, totpLogin, totpLoginView } from '../test-support/login-methods.js';
 import { es256Key, providerApp } from '../test-support/screens.js';
-import { createProvider, createProviderEdge, validateSigningKeySet, type OidcProviderAppOptions } from './app.js';
+import {
+  createProvider,
+  createProviderEdge,
+  loginMethodsFor,
+  loginMethodViewsFor,
+  validateSigningKeySet,
+  type OidcProviderAppOptions,
+} from './app.js';
 import { getClientKeyResolver } from './client-jwks-uri.js';
 import { createClientResolver, registerClient } from './db/memory/clients.js';
 import { createEmptyDatabase } from './db/memory/database.js';
 import { createProviderStores } from './db/memory/stores.js';
 import { toResponse } from './endpoints/handler.js';
+import { passwordLogin } from './endpoints/login/password-login.js';
+import { googleLoginMethod } from './features/google-login/login-method.js';
+import { googleLoginMethodView } from './features/google-login/views.js';
 import type { ProviderRequest } from './http.js';
 import type { ScreenInput, ScreenRoute } from './pages/screen.js';
 import type { Views } from './views.js';
@@ -247,6 +258,39 @@ describe('createProviderEdge', () => {
   });
 });
 
+describe('loginMethodsFor', () => {
+  it('should offer the password and the login methods of the enabled features by default', () => {
+    expect(loginMethodsFor({}).map(({ id }) => id)).toEqual(['password', 'google']);
+  });
+
+  it('should offer the methods of the option in place of the password, before those of the features', () => {
+    const passkey = passkeyLogin([]);
+
+    expect(loginMethodsFor({ loginMethods: [passkey] })).toEqual([passkey, googleLoginMethod]);
+  });
+
+  it('should reject an option that repeats the id of a method of a feature', () => {
+    const anotherGoogle = { ...passkeyLogin([]), id: 'google' };
+
+    expect(() => loginMethodsFor({ loginMethods: [passwordLogin, anotherGoogle] })).toThrow(
+      'Two login methods have the id "google"',
+    );
+  });
+});
+
+describe('loginMethodViewsFor', () => {
+  it('should list the views of the option before those of the enabled features, so an app can replace them', () => {
+    const ownGoogleView = { ...totpLoginView, id: 'google' };
+
+    expect(loginMethodViewsFor({})).toEqual([googleLoginMethodView]);
+    expect(loginMethodViewsFor({ loginMethodViews: [totpLoginView, ownGoogleView] })).toEqual([
+      totpLoginView,
+      ownGoogleView,
+      googleLoginMethodView,
+    ]);
+  });
+});
+
 describe('Provider.handle', () => {
   describe('What the handler of the route takes', () => {
     it('should hand the request and the dependencies of the provider to the handler', async () => {
@@ -272,11 +316,24 @@ describe('Provider.handle', () => {
       expect(input?.views.loginPage).toBe(loginPage);
     });
 
+    it('should hand over the views of the login methods and the policy the options add', async () => {
+      const loginPolicy = () => ({ complete: true }) as const;
+      const { input } = await handled({
+        loginMethods: [passwordLogin, totpLogin({})],
+        loginMethodViews: [totpLoginView],
+        loginPolicy,
+      });
+
+      expect(input?.loginMethodViews).toContain(totpLoginView);
+      expect(input?.deps.loginMethods.map(({ id }) => id)).toEqual(['password', 'totp', 'google']);
+      expect(input?.deps.loginPolicy).toBe(loginPolicy);
+    });
+
     // The steps take the dependencies as one object: a single dependency is not a value of the input.
     it('should hand over nothing else', async () => {
       const { input } = await handled();
 
-      expect(Object.keys(input ?? {}).sort()).toEqual(['deps', 'edge', 'request', 'views']);
+      expect(Object.keys(input ?? {}).sort()).toEqual(['deps', 'edge', 'loginMethodViews', 'request', 'views']);
     });
 
     it('should answer 503 server_error without running the handler when the signing keys cannot be loaded', async () => {

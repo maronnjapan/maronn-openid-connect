@@ -1,15 +1,16 @@
-import { responseTypeIncludes, type AuthorizationResponseType, type AuthTransaction, type SessionInfo } from '../../core';
+import { responseTypeIncludes, type AuthorizationResponseType, type AuthTransaction } from '../../core';
 import type { ProviderConfig } from '../../config';
 import { features } from '../../features/enabled';
 import { responseTypesOf, type AuthorizationResponseExtras } from '../../features/feature';
 import type { ProviderDependencies } from '../../dependencies';
+import type { ProviderSession } from '../../session';
 import type { AuthorizationOutcome } from './outcome';
 import type { AuthorizationResponseMode } from './response-mode';
 
 export interface AuthorizationResponseInput {
   transactionId: string;
   transaction: AuthTransaction;
-  session: SessionInfo;
+  session: ProviderSession;
   issuer: string;
   responseMode: AuthorizationResponseMode | undefined;
   sid: string | undefined;

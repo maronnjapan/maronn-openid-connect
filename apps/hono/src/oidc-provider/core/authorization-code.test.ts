@@ -183,6 +183,18 @@ describe('createAuthorizationCode', () => {
       expect(result.acrValues).toBeUndefined();
     });
 
+    // OIDC Core 1.0 §2: amr はログインで使った認証方式を表す。トークンエンドポイントが
+    // AcrResolver に渡せるように、ログインの amr を認可コードへ引き継ぐ。
+    it('should include the amr of the login when it is known', async () => {
+      const result = await createAuthorizationCode(createValidOptions({ loginAmr: ['pwd', 'otp'] }));
+      expect(result.loginAmr).toEqual(['pwd', 'otp']);
+    });
+
+    it('should not include the amr of the login when it is not known', async () => {
+      const result = await createAuthorizationCode(createValidOptions());
+      expect(result).not.toHaveProperty('loginAmr');
+    });
+
     // online refresh token（offline_access 無しで発行する Refresh Token）を、この認可を
     // 生んだ認証セッションへ束縛するために引き継ぐ。
     it('should include sessionId when the authorization was issued within a session', async () => {

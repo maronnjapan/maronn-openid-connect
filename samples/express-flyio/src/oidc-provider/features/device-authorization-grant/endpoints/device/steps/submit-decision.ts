@@ -9,6 +9,7 @@ import { parseSessionId } from '../../../../../cookies.js';
 import { resolveGrantableScopes } from '../../../../../scopes.js';
 import { type DeviceOutcome, type DeviceDecisionSubmission, verificationFailure } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
+import { missingLoginMethodsError, sessionMeetsLoginPolicy } from '../../../../../login-policy.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
@@ -26,7 +27,10 @@ export const meta = step({
 });
 
 export async function submitDeviceDecision(
-  deps: Pick<ProviderDependencies, 'deviceAuthorizationStore' | 'browserSessionStore' | 'consentResolver'>,
+  deps: Pick<
+    ProviderDependencies,
+    'deviceAuthorizationStore' | 'browserSessionStore' | 'consentResolver' | 'loginMethods' | 'loginPolicy'
+  >,
   input: DeviceDecisionSubmission,
 ): Promise<DeviceOutcome> {
   const { userCode: submittedUserCode, csrfToken, decision } = input;
@@ -54,6 +58,7 @@ export async function submitDeviceDecision(
     );
 
     if (decision === 'approve') {
+      if (!(await sessionMeetsLoginPolicy(deps, session, record, input.request))) return missingLoginMethodsError();
       const approved = await approveDeviceAuthorization({
         record,
         store: deviceStore,

@@ -4,6 +4,7 @@ import { parseSessionId } from '../../../../../cookies.js';
 import { resolveGrantableScopes } from '../../../../../scopes.js';
 import { type CibaOutcome, type CibaDecisionSubmission, verificationFailure } from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
+import { missingLoginMethodsError, sessionMeetsLoginPolicy } from '../../../../../login-policy.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
@@ -21,7 +22,10 @@ export const meta = step({
 });
 
 export async function submitCibaDecision(
-  deps: Pick<ProviderDependencies, 'browserSessionStore' | 'cibaAuthenticationRequestStore' | 'consentResolver'>,
+  deps: Pick<
+    ProviderDependencies,
+    'browserSessionStore' | 'cibaAuthenticationRequestStore' | 'consentResolver' | 'loginMethods' | 'loginPolicy'
+  >,
   input: CibaDecisionSubmission,
 ): Promise<CibaOutcome> {
   const { authReqId, csrfToken, decision } = input;
@@ -42,6 +46,15 @@ export async function submitCibaDecision(
 
   try {
     if (decision === 'approve') {
+      // [^ciba.ciba.submit-decision.5]
+      const requested = await cibaStore.findByAuthReqId(authReqId);
+      if (
+        requested?.subject === session.subject &&
+        !(await sessionMeetsLoginPolicy(deps, session, requested, input.request))
+      ) {
+        return missingLoginMethodsError();
+      }
+
       // [^ciba.ciba.submit-decision.1]
       const grantId = generateRandomString(32);
       const approved = await approveCibaRequest({

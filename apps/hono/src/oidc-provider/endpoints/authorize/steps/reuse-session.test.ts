@@ -1,16 +1,20 @@
 import type { AuthTransaction } from '../../../core/index.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CLIENT_ID,
   secondsAgo,
   SESSION_ID,
   signIn,
+  storeTransaction,
   SUBJECT,
   TRANSACTION_ID,
   transactionOf,
 } from '../../../../test-support/authorize.js';
 import { providerDependencies } from '../../../../test-support/context.js';
-import type { SessionRequestInput } from '../../../session.js';
+import { totpLogin } from '../../../../test-support/login-methods.js';
+import type { LoginPolicy, LoginPolicyInput } from '../../../login-policy.js';
+import type { CompletedLoginMethod, SessionRequestInput } from '../../../session.js';
+import { passwordLogin } from '../../login/password-login.js';
 import { reuseExistingSession } from './reuse-session.js';
 
 const TRANSACTION_COOKIE = '__Host-oidc_txn=txn-1; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600';
@@ -126,6 +130,95 @@ describe('reuseExistingSession', () => {
       await reuseExistingSession({ ...deps, sessionResolver }, SESSION_REQUEST, inputOf());
 
       expect(received).toEqual([SESSION_REQUEST]);
+    });
+  });
+
+  // OIDC Core 1.0 §3.1.2.3: the methods of the session decide whether the End-User authenticates again.
+  describe('With a loginPolicy', () => {
+    const PASSWORD: CompletedLoginMethod = { method: 'password', amr: ['pwd'], time: secondsAgo(30) };
+
+    /** A provider with a password and a TOTP login, a stored transaction and a browser with alice's session. */
+    async function setUp(loginPolicy: LoginPolicy, session: Parameters<typeof signIn>[1], transaction = transactionOf()) {
+      const provider = await providerDependencies({
+        options: { loginMethods: [passwordLogin, totpLogin({ [SUBJECT]: 'secret-of-alice' })], loginPolicy },
+      });
+      await storeTransaction(provider.stores, transaction);
+      await signIn(provider.stores, session);
+      const stored = () => provider.db.transactions.get('auth_txn:' + TRANSACTION_ID)?.value;
+      return { ...provider, transaction, stored };
+    }
+
+    it('should reuse the session with its login methods when the policy accepts them', async () => {
+      const policy = vi.fn((_input: LoginPolicyInput) => ({ complete: true }) as const);
+      const authTime = secondsAgo(30);
+      const transaction = transactionOf({ scope: 'openid email', acrValues: 'urn:example:mfa' });
+      const { deps, stores } = await setUp(policy, { authTime, loginMethods: [PASSWORD] }, transaction);
+      await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid', 'email']);
+
+      expect(await reuseExistingSession(deps, SESSION_REQUEST, inputOf({ transaction }))).toEqual({
+        session: { subject: SUBJECT, authTime, sessionId: SESSION_ID, loginMethods: [PASSWORD] },
+      });
+      expect(policy.mock.calls).toEqual([
+        [
+          {
+            subject: SUBJECT,
+            completed: [PASSWORD],
+            clientId: CLIENT_ID,
+            scopes: ['openid', 'email'],
+            requestedAcrValues: 'urn:example:mfa',
+            request: SESSION_REQUEST,
+          },
+        ],
+      ]);
+    });
+
+    it('should keep the login methods in the transaction when the consent screen comes next', async () => {
+      const transaction = { ...transactionOf(), responseMode: 'form_post' };
+      const { deps, stored } = await setUp(() => ({ complete: true }), { loginMethods: [PASSWORD] }, transaction);
+
+      const outcome = await reuseExistingSession(deps, SESSION_REQUEST, inputOf({ transaction: transactionOf() }));
+
+      expect(outcome).toMatchObject({ kind: 'consent', transactionId: TRANSACTION_ID });
+      // The stored transaction holds the response mode, which the transaction the step was handed does not.
+      expect(stored()).toEqual({ ...transaction, loginMethods: [PASSWORD] });
+    });
+
+    it('should continue on the login screen for the missing methods only', async () => {
+      const transaction = { ...transactionOf(), responseMode: 'form_post' };
+      const { deps, db, stores, stored } = await setUp(() => ({ next: ['totp'] }), { loginMethods: [PASSWORD] }, transaction);
+      await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
+
+      expect(await reuseExistingSession(deps, SESSION_REQUEST, inputOf({ transaction: transactionOf() }))).toBeUndefined();
+      expect(stored()).toEqual({
+        ...transaction,
+        loginProgress: { subject: SUBJECT, completed: [PASSWORD], next: ['totp'] },
+      });
+      expect(db.authSessions.size).toBe(0);
+    });
+
+    // A session of before the policy was configured has no record of its login: every method is asked again.
+    it('should ask for a whole login when the session does not say how the End-User signed in', async () => {
+      const policy = vi.fn(() => ({ complete: true }) as const);
+      const { deps, stored, transaction, stores } = await setUp(policy, {});
+      await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
+
+      expect(await reuseExistingSession(deps, SESSION_REQUEST, inputOf())).toBeUndefined();
+      expect(policy).not.toHaveBeenCalled();
+      expect(stored()).toEqual(transaction);
+    });
+
+    // OIDC Core 1.0 §3.1.2.1: these requests ask for a new authentication, so what the session proved does not count.
+    it.each<[string, Parameters<typeof inputOf>[0]]>([
+      ['prompt=login', { promptValues: ['login'] }],
+      ['a session older than max_age', { transaction: transactionOf({ maxAge: 5 }) }],
+      ['an id_token_hint of another End-User', { verifiedHintSubject: 'bob' }],
+    ])('should ask for a whole login for %s', async (_name, overrides) => {
+      const policy = vi.fn(() => ({ next: ['totp'] }));
+      const { deps, stored, transaction } = await setUp(policy, { loginMethods: [PASSWORD] });
+
+      expect(await reuseExistingSession(deps, SESSION_REQUEST, inputOf(overrides))).toBeUndefined();
+      expect(policy).not.toHaveBeenCalled();
+      expect(stored()).toEqual(transaction);
     });
   });
 });

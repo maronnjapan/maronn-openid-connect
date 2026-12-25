@@ -4,13 +4,18 @@ import {
   validateVerificationBinding,
   validateVerificationCsrfToken,
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
-import { generateRandomString } from '../../../../../core/index.js';
 import { buildSessionCookie } from '../../../../../cookies.js';
 import { parseDeviceBindingSecret } from '../../../cookies.js';
 import { deviceAuthorizationConfig } from '../../../config.js';
 import { resolveGrantableScopes } from '../../../../../scopes.js';
 import { type DeviceOutcome, type DeviceLoginSubmission, verificationFailure } from '../outcome.js';
+import {
+  completedPasswordLogin,
+  offersPasswordLogin,
+} from '../../../../../endpoints/login/password-login.js';
+import { establishBrowserSession } from '../../../../../endpoints/login/steps/establish-session.js';
 import { step } from '../../../../../endpoints/step.js';
+import { missingLoginMethodsError, sessionMeetsLoginPolicy } from '../../../../../login-policy.js';
 import type { UserStorage } from '../../../../../store.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 
@@ -28,13 +33,15 @@ export const meta = step({
 });
 
 export async function submitDeviceLogin(
-  deps: Pick<ProviderDependencies, 'deviceAuthorizationStore' | 'browserSessionStore' | 'userStore'>,
+  deps: Pick<
+    ProviderDependencies,
+    'deviceAuthorizationStore' | 'browserSessionStore' | 'userStore' | 'loginMethods' | 'loginPolicy'
+  >,
   input: DeviceLoginSubmission,
 ): Promise<DeviceOutcome> {
   const { userCode: submittedUserCode, csrfToken, username, password } = input;
 
   const deviceStore = deps.deviceAuthorizationStore;
-  const browserSessionStore = deps.browserSessionStore;
   const userStore: UserStorage = deps.userStore;
 
   const record = await findPendingRecordByUserCode(submittedUserCode, deviceStore);
@@ -51,6 +58,7 @@ export async function submitDeviceLogin(
   } catch (error) {
     return verificationFailure(error);
   }
+  if (!offersPasswordLogin(deps)) return missingLoginMethodsError();
 
   // [^device-authorization-grant.device.submit-login.1]
   const user = await userStore.authenticate(username, password);
@@ -73,9 +81,12 @@ export async function submitDeviceLogin(
     };
   }
 
-  const authTime = Math.floor(Date.now() / 1000);
-  const sessionId = generateRandomString(32);
-  await browserSessionStore.set(sessionId, { subject: user.sub, authTime });
+  // [^device-authorization-grant.device.submit-login.5]
+  const loginMethods = [completedPasswordLogin()];
+  const isEnough = await sessionMeetsLoginPolicy(deps, { subject: user.sub, loginMethods }, record, input.request);
+  if (!isEnough) return missingLoginMethodsError();
+
+  const { sessionId } = await establishBrowserSession(deps, user.sub, loginMethods);
 
   // [^device-authorization-grant.device.submit-login.4]
   return {

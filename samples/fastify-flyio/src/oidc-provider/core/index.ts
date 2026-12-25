@@ -272,6 +272,7 @@ export type {
 
 export {
   generateRandomString,
+  sha256,
   extractAlgorithmParamsFromJwk,
   getJwaAlgorithm,
   resolveJwkSigningAlg,

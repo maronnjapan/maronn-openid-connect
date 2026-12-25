@@ -119,6 +119,16 @@ describe('resolvePromptNoneSession', () => {
 
     expect({ result, received }).toEqual({ result: defaultSession, received: [{ cookie: 'session_id=s-1' }] });
   });
+
+  // An application may keep more about a session than the core reads, such as the login methods used.
+  it('should return what the resolver adds to the session', async () => {
+    const extended = { ...defaultSession, loginMethods: ['password'] };
+    const sessionResolver: SessionResolver<SessionInput, typeof extended> = { resolve: async () => extended };
+
+    const result = await resolvePromptNoneSession(createTransaction(), sessionResolver, INPUT);
+
+    expect(result.loginMethods).toEqual(['password']);
+  });
 });
 
 describe('validatePromptNoneIdTokenHint', () => {

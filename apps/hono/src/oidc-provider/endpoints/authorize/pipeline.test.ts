@@ -304,8 +304,9 @@ describe('processAuthorizationRequest', () => {
       });
     });
 
-    // OpenID Connect Session Management 1.0 §2: session_state goes into the successful responses only. An error
-    // response gets no session_state (agreed 案 A of the ledger case session-state-in-error).
+    // OpenID Connect Session Management 1.0 §2: session_state is a MUST in the successful responses and a SHOULD in
+    // the error ones. The OP leaves it out of the errors: they also go to browsers that never signed in, which have
+    // no browser state to compute it from.
     it('should answer consent_required without session_state and without the browser state cookie for an active session without consent', async () => {
       const { db, stores } = await providerWithClient();
       const cookie = await signIn(stores);

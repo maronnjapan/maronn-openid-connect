@@ -198,7 +198,7 @@ function toResponse({ status, headers, cookies, body }: ProviderResponse): Respo
 Node.js の `http` の上で動くフレームワークでは、Express の出力の `express.ts` にある `toProviderRequest()` と `sendResponse()` が手本になります。
 画面は `hono/jsx` で文字列の HTML を作るので、移した後も `hono` の package は必要です。
 
-機能ごとのコードは `features/<feature-id>/` にまとまっています。機能のエンドポイント（`features/par/endpoints/par/` など）、設定（`features/par/config.ts` の `parConfig` など）、ストア、画面がこのディレクトリにあり、`features/<feature-id>/feature.ts` がその機能の OP に足すもの（ルート、discovery のメタデータ、ステップが受け取る依存、設定の既定値、トークンエンドポイントの grant、同意で戻す応答モード、ログイン画面のログイン手段）を宣言します。標準のエンドポイントの中で動く機能のステップは、パイプラインの `// [step-id] (feature: <feature-id>) ラベル — 仕様` の印が付いたブロックから呼ばれます。無効にした機能のディレクトリは出力されず、パイプラインからもその機能のブロックと import が消えます。各エンドポイントの `endpoint.ts` からも、その機能のステップの行とそのステップに出入りする矢印の行が消えます。
+機能ごとのコードは `features/<feature-id>/` にまとまっています。機能のエンドポイント（`features/par/endpoints/par/` など）、設定（`features/par/config.ts` の `parConfig` など）、ストア、画面がこのディレクトリにあり、`features/<feature-id>/feature.ts` がその機能の OP に足すもの（ルート、discovery のメタデータ、ステップが受け取る依存、設定の既定値、トークンエンドポイントの grant、同意で戻す応答モード、ログイン画面のログイン方式）を宣言します。標準のエンドポイントの中で動く機能のステップは、パイプラインの `// [step-id] (feature: <feature-id>) ラベル — 仕様` の印が付いたブロックから呼ばれます。無効にした機能のディレクトリは出力されず、パイプラインからもその機能のブロックと import が消えます。各エンドポイントの `endpoint.ts` からも、その機能のステップの行とそのステップに出入りする矢印の行が消えます。
 
 ### Screen Routes (page.tsx) and Logic (pipeline.ts / steps/)
 
@@ -207,18 +207,19 @@ Node.js の `http` の上で動くフレームワークでは、Express の出�
 | 層 | ファイル | 役割 |
 |---|---|---|
 | 画面用ルーティング | `endpoints/authorize/page.ts` / `endpoints/login/page.tsx` / `endpoints/consent/page.tsx` と、共有の `pages/errors.tsx` / `pages/respond.ts`（機能有効時: `features/device-authorization-grant/endpoints/device/page.tsx` / `features/ciba/endpoints/ciba/page.tsx` / `features/rp-initiated-logout/endpoints/logout/page.tsx` / `features/google-login/endpoints/login-google/page.ts` / `features/session-management/endpoints/check-session/page.ts`） | ブラウザ向けのルートは **GET も POST も** ここにあります（`GET\|POST /authorize`・`GET\|POST /login`・`GET\|POST /consent` など）。リクエストを読み、ロジックの関数を 1 回呼び、返ってきた結果（outcome）を画面かリダイレクトに変換します。ロジックは持ちません |
-| ロジック | `endpoints/*/pipeline.ts` と `endpoints/*/steps/*.ts`（機能のものは `features/<feature-id>/` の下） | OIDC のロジック本体。`token` / `userinfo` などの JSON エンドポイントは、`pipeline.ts` がルート（`tokenRoute` など）とハンドラーを持ちます。ブラウザ向けの各エンドポイント（`authorize` / `login` / `consent` / `device` / `ciba` / `logout`）のロジックは HTTP のレスポンスを返さない関数（`processAuthorizationRequest()` / `prepareLogin()` / `submitLogin()` / `submitConsent()`、device などは `steps/` の `submitDeviceUserCode()` など）で、結果を `kind` 付きの outcome（リダイレクト先 `location`、付与する `cookies`、画面データ、またはエラー）として返します。outcome の型は各エンドポイントの `screen.ts` か `outcome.ts` にあります。画面の描画、リダイレクト、`Set-Cookie` の付与は `page.tsx` に任せ、`page.tsx` も import しません（ログイン画面に並べるログイン手段のボタンだけは、`describe-login-screen` のステップが機能の view で組み立てます）。ステップは 1 ファイルに export 関数を 1 つ持ち（`endpoints/token/steps/parse-request.ts` の `parseTokenRequest()` など）、`pipeline.ts` はそれらを `// [parse-request]` のようなステップ ID のコメントを添えて順に呼びます。関数の並びは `maronn-oidc graph --detail steps` が描く箱の並びと同じです |
+| ロジック | `endpoints/*/pipeline.ts` と `endpoints/*/steps/*.ts`（機能のものは `features/<feature-id>/` の下） | OIDC のロジック本体。`token` / `userinfo` などの JSON エンドポイントは、`pipeline.ts` がルート（`tokenRoute` など）とハンドラーを持ちます。ブラウザ向けの各エンドポイント（`authorize` / `login` / `consent` / `device` / `ciba` / `logout`）のロジックは HTTP のレスポンスを返さない関数（`processAuthorizationRequest()` / `prepareLogin()` / `submitLogin()` / `submitConsent()`、device などは `steps/` の `submitDeviceUserCode()` など）で、結果を `kind` 付きの outcome（リダイレクト先 `location`、付与する `cookies`、画面データ、またはエラー）として返します。outcome の型は各エンドポイントの `screen.ts` か `outcome.ts` にあります。画面の描画、リダイレクト、`Set-Cookie` の付与は `page.tsx` に任せ、`page.tsx` も import しません（ログイン画面に並べる方式も、`describe-login-screen` のステップは表示用の値だけを返し、`page.tsx` が同じ `id` のビューで描きます）。ステップは 1 ファイルに export 関数を 1 つ持ち（`endpoints/token/steps/parse-request.ts` の `parseTokenRequest()` など）、`pipeline.ts` はそれらを `// [parse-request]` のようなステップ ID のコメントを添えて順に呼びます。関数の並びは `maronn-oidc graph --detail steps` が描く箱の並びと同じです |
 
-たとえば `POST /login` は `endpoints/login/page.tsx` がフォームを読んで `submitLogin()`（`endpoints/login/pipeline.ts`）を呼び、`{ kind: 'authenticated', cookies }` なら Cookie を付けて `/consent` へ 302、`{ kind: 'invalid_credentials' }` ならフォームを再表示、`{ kind: 'locked_out' }` なら 429 のエラー画面、という変換だけをします。
+たとえば `POST /login` は `endpoints/login/page.tsx` がフォームを読んで `submitLogin()`（`endpoints/login/pipeline.ts`）を呼び、`{ kind: 'authenticated', cookies }` なら Cookie を付けて `/consent` へ 302、`{ kind: 'continue' }` なら次のフォームを出すために `/login` へ 302、`{ kind: 'invalid_credentials' }` ならフォームを再表示、`{ kind: 'locked_out' }` なら 429 のエラー画面、という変換だけをします。
 
 UI を変える場所は、変えたい範囲で選びます。
 
+- **ログイン方式を加える**（TOTP、パスキーなど）→ 生成されたコードは変えずに、`applyOidc` の `loginMethods` と `loginMethodViews` オプションに渡す（[ログイン方式と多要素認証](../login-methods/)）
 - **HTML だけ変える** → `views.tsx` の `default*Page`（`defaultLoginPage` など）を書き換えるか、`applyOidc` の `views` オプションで差し替える。機能の画面の view は `features/<feature-id>/views.tsx` にある
 - **描画の仕方を変える**（テンプレートエンジン、別に用意した UI へのリダイレクト）→ `page.tsx` の `render*Page()`（`renderLoginPage()` など）と outcome を変換している箇所を書き換える。画面を返す経路はすべて `page.tsx` を通るので、`GET /login` もログイン失敗時の再表示も一緒に変わる
 - **画面遷移を変える**（ログイン後の遷移先、エラー時の見せ方など）→ `page.tsx` で `redirectWithCookies()` / `withCookies()`（`pages/respond.ts`）を呼んでいる箇所。付けるべき Cookie は outcome の `cookies` にそのまま入っている
 - **非リダイレクトの認可エラー（OIDC Core 1.0 §3.1.2.2）の見せ方を変える** → `pages/errors.tsx` の `renderAuthorizationErrorPage()`
 
-フォームの `name`（`csrf_token` / `username` / `password`、同意の `action=approve|deny`）は `page.tsx` がロジックの関数へ渡す入力なので、画面を差し替えても維持してください。フォームに認可トランザクションの ID は入りません（[Auth Transaction](#auth-transaction-cookie--csrf_token) を参照）。トランザクション Cookie と `csrf_token` の照合は `endpoints/login/steps/` / `endpoints/consent/steps/`、`google-login` のボタン設定（`buildGoogleSignIn()`）は `features/google-login/login-method.ts` にあり、`page.tsx` は返ってきた結果を描くだけで済みます。
+フォームの `name`（`transaction_id` / `csrf_token` / `login_method` / `username` / `password`、同意の `action=approve|deny`）は `page.tsx` がロジックの関数へ渡す入力なので、画面を差し替えても維持してください。`login_method` はログイン方式の `id` で、無ければ `password` として扱います。Cookie と `transaction_id`、`csrf_token` の照合（[Auth Transaction](#auth-transaction-cookie--csrf_token) を参照）は `endpoints/login/steps/` / `endpoints/consent/steps/`、`google-login` のボタン設定（`buildGoogleSignIn()`）は `features/google-login/login-method.ts` にあり、`page.tsx` は返ってきた結果を描くだけで済みます。
 
 ### Next.js
 
@@ -231,7 +232,7 @@ export const { POST, OPTIONS } = routeHandlers(tokenRoute);
 
 `/token` の挙動を知りたければ、`_oidc-provider/endpoints/token/pipeline.ts` を上から読みます。ステップを呼ぶブロックには Hono / Express / Fastify と同じ `// [step-id] ラベル — 仕様` の印が付き、隣の `endpoint.ts` がステップの並びを記述します。
 
-Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だけです。エンドポイントの処理（`pipeline.ts`、`endpoint.ts`）、CORS と 405 の処理（`endpoints/serve.ts`、`cors.ts`）、ステップとその下の関数（`endpoints/`、`features/<id>/`、`core/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容です。内容が Hono の生成物と違うのは、設定を環境変数から読む `provider.ts` と `app.ts`、`edge.ts`、画面を React か HTML の文字列で作る `pages.tsx`、`pages.ts`、`screens.ts`、`pages/`、機能の登録（`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`）、`db/` の接続です。
+Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だけです。エンドポイントの処理（`pipeline.ts`、`endpoint.ts`）、CORS と 405 の処理（`endpoints/serve.ts`、`cors.ts`）、ステップとその下の関数（`endpoints/`、`features/<id>/`、`core/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容です。内容が Hono の生成物と違うのは、設定を環境変数から読む `provider.ts` と `app.ts`、`edge.ts`、画面を React か HTML の文字列で作る `pages.tsx`、`pages.ts`、`screens.ts`、`pages/`、ログイン方式の画面の型とフォーム（`endpoints/login/` の `login-method-view.ts` と `login-method-form.tsx`）、機能の登録（`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`）、`db/` の接続です。
 
 React を使うほかのフレームワークへ移すときは、`nextjs.ts` をそのフレームワークのファイルに書き直し、`route.ts` と `page.tsx` があったパスを登録します。
 
@@ -244,7 +245,7 @@ src/app/
 ├── _oidc-provider/                 # OP 本体（private folder なのでルーティングされない）
 │   ├── nextjs.ts                   # Next.js に依存するファイル。route.ts の routeHandlers() と、page.tsx の pageComponent()
 │   ├── handle.ts                   # リクエストに応答する handleRequest() と、ログインと同意の React のページに応答する handlePage()
-│   ├── provider.ts                 # 設定、ストア、署名鍵、acrResolver を決め、リクエストごとの依存（dependencies()）を返す。プロジェクトへ組み込むときに編集する場所
+│   ├── provider.ts                 # 設定、ストア、署名鍵、ログイン方式、acrResolver を決め、リクエストごとの依存（dependencies()）を返す。プロジェクトへ組み込むときに編集する場所
 │   ├── app.ts                      # オプションの型（OidcProviderOptions）と、依存の組み立て（createProviderDependencies()、loadSigningKeys()）
 │   ├── dependencies.ts             # ステップが受け取る依存の型（ProviderDependencies）
 │   ├── edge.ts                     # リクエストを読む利用者の関数の型（ProviderEdge）
@@ -290,7 +291,7 @@ src/app/
 
 OP がブラウザを止める場面は、Next.js の機能で表します。
 
-- 進行中の認可リクエストが無い（トランザクション Cookie が無い、または Cookie が指すトランザクションが不明・完了済み・期限切れ）: ページが `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示します。フォームを受ける Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）は、`oidc-error/page.tsx` へ 303 で送ります。どちらの場合も、利用者はクライアントからやり直すしかありません
+- 進行中の認可リクエストが無い（トランザクション Cookie が無い、URL の `transaction_id` が Cookie と違う、または Cookie が指すトランザクションが不明・完了済み・期限切れ）: ページが `notFound()` を呼び、隣の `not-found.tsx` を HTTP 404 で表示します。フォームを受ける Route Handler（`login/submit/route.ts` と `consent/decision/route.ts`）は、`oidc-error/page.tsx` へ 303 で送ります。どちらの場合も、利用者はクライアントからやり直すしかありません
 - クライアントへ返してはいけないエラー（OIDC Core 1.0 §3.1.2.2。未登録の `redirect_uri`、CSRF トークンの不一致、ログイン試行回数の上限、判断を含まない同意の POST、Google ログインのコールバックの失敗など）: `redirect()` で `oidc-error/page.tsx` へ送ります。Route Handler からは 303 でリダイレクトします
 - 想定外の例外（ストアの障害など）: `error.tsx`（error boundary）が表示します。本番の Next.js はエラーメッセージをブラウザへ渡さないので、画面にはサーバーログと突き合わせられる `digest` だけを出します
 - 署名鍵を読み込めない: どのエンドポイントも、ステップを呼ぶ前に止まります。Route Handler は 503 の `server_error`（`endpoints/serve.ts`。Hono の生成物と同じ本文）で応答し、ログインと同意のページは `ErrorView` のエラー画面を描きます（ページは HTTP のステータスを選べません）
@@ -337,7 +338,7 @@ Next.js は Route Handler とページ（と `instrumentation.ts`）を別々の
 
 Hono / Express / Fastify の出力は TSX 前提で生成されます。画面のマークアップ（`views.tsx`、機能の画面は `features/<feature-id>/views.tsx`）は [hono/jsx](https://hono.dev/docs/guides/jsx) のコンポーネントで、画面を描く `endpoints/login/page.tsx` / `endpoints/consent/page.tsx` / `pages/errors.tsx`（機能有効時は device / CIBA / RP-Initiated Logout の `page.tsx`）も `.tsx` になり、`renderView(<views.loginPage {...params} />)` のように JSX でビューを描画します。自分ではビューを JSX で描かない `endpoints/authorize/page.ts`、google-login の `features/google-login/endpoints/login-google/page.ts`（どちらもエラー画面は `pages/errors.tsx` に任せる）、session-management の `features/session-management/endpoints/check-session/page.ts`（check_session_iframe の HTML は、ステップが JSX を使わずに文字列で組み立てる）と `pages/respond.ts` は `.ts` のままです。Express と Fastify の画面も hono/jsx で描くので、`hono` のインストールが要ります。JSX は `{...}` で埋め込んだ値をすべてエスケープするので、`login_hint` や `error_description` のような信頼できない値も手でエスケープせずに描画できます。
 
-画面はどれも、ブラウザの Cookie が指すトランザクションやセッションのために描きますが、URL にはそれが現れません（`/login` と `/consent` はどの認可リクエストでも同じ URL です）。保存された画面が別のトランザクションやブラウザに `csrf_token` や `login_hint` を見せないよう、`renderView()` は画面を `Cache-Control: no-store` で返します。キャッシュの扱いを変える画面では、`renderView(<views.loginPage {...params} />, { headers: { 'Cache-Control': '...' } })` のように `headers` を渡して上書きします。
+画面はどれも、ブラウザの Cookie が指すトランザクションやセッションのために描きます。保存された画面が別のトランザクションやブラウザに `csrf_token` や `login_hint` を見せないよう、`renderView()` は画面を `Cache-Control: no-store` で返します。キャッシュの扱いを変える画面では、`renderView(<views.loginPage {...params} />, { headers: { 'Cache-Control': '...' } })` のように `headers` を渡して上書きします。
 
 ビューは JSX 要素を返すコンポーネントです。`applyOidc` の `views` オプションで差し替えるときも、JSX で書きます。
 
@@ -423,7 +424,7 @@ Next.js では、import のパスに拡張子を付けません（`./step-values
 - **後の関数に渡す値**：関数が `{ tenant: 'acme' }` のようなオブジェクトを返すと、同じリクエストで後に動く関数が `results.tenant` として受け取ります。何も返さなくても構いません。渡る先は `steps.config.ts` の関数だけで、スコープやユーザーの ID など、OP のステップが使う値は変わりません。その値まで変えたいときは、`pipeline.ts` などの生成されたコードを直接書き換えてください。書き換えたファイルは、`--update` で上書きされずに残ります（[Updating Generated Code](#updating-generated-code)を参照）。`results` の項目の型は `unknown` です。型を付ける書き方は、`step-values.ts` の `StepResults` に書いてあります。
 - **応答を返す関数**：`{ run, canRespond: true }` の形で書いた関数だけが、応答を返せます。`{ status, body }` のように `status` を持つオブジェクトを返すと、成功の応答でも、リクエストの処理はそこで終わります。JSON は `body` に、HTML などの文字列は `text` に書き、`text` のときは `headers` に `Content-Type` も書きます。`status` が無ければ、後の関数に渡す値になります。`canRespond` の無い関数が `status` を持つオブジェクトを返したときと、`status` が 200 から 599 の整数でないときは、例外になります。断るつもりで返した応答が無視され、リクエストが先へ進むのを防ぐためです。`Response.json()` などで作った `Response` も返せません。
 - **例外**：関数が例外を投げると、そのエンドポイントのエラーの応答になります。ただし、画面のエンドポイント、ディスカバリー、認可サーバーのメタデータ、足したルートでは、例外がフレームワークに届き、フレームワークが 500 を返します。このとき Fastify と、`NODE_ENV` が `production` でない Express では、例外のメッセージも応答に入ります。
-- **画面**：`/login` と `/consent` の `load-transaction` は、画面を表示するとき（GET）とフォームを受けたとき（POST）の両方で動くので、差し込んだ関数も両方で動きます。`/login` の `describe-login-screen` は、ログインに失敗してフォームを出し直すときにも動きます。GET と POST の両方で動くステップには、`step-values.ts` にそう書いてあります。`/logout`、`/device`、`/ciba`、`/session/check` では、1 つのステップが 1 つのリクエストの処理をすべて行います。関数が動くのはその処理が終わった後で、たとえば `/device` の `submit-decision` の後では、デバイスの承認はもう保存されています。
+- **画面**：`/login` と `/consent` の `load-transaction` は、画面を表示するとき（GET）とフォームを受けたとき（POST）の両方で動くので、差し込んだ関数も両方で動きます。`/login` の `describe-login-screen` は、ログインに失敗してフォームを出し直すときにも動きます。`authenticate-user` の後の関数は、ログイン方式を一つ済ませるたびに動き、済ませた方式の `id` を `loginMethod` で受け取ります。ログインを終えたときに 1 回だけ動かす関数は、`establish-session` の後に差し込みます。GET と POST の両方で動くステップには、`step-values.ts` にそう書いてあります。`/logout`、`/device`、`/ciba`、`/session/check` では、1 つのステップが 1 つのリクエストの処理をすべて行います。関数が動くのはその処理が終わった後で、たとえば `/device` の `submit-decision` の後では、デバイスの承認はもう保存されています。
 - **Next.js の画面**：Next.js のページはステータスもヘッダーも決められないので、画面を表示するとき（`GET /login` と `GET /consent`）に関数が応答を返すと、`/login/answer` か `/consent/answer` へリダイレクトし、そこで同じ関数をもう一度動かして応答を送ります。応答を返すリクエストでは、関数が 2 回動くので、2 回とも同じ応答を返すように書いてください。ログインに失敗したときも、`describe-login-screen` の後の関数は、フォームを受けたときと画面を出し直すときの 2 回動きます。
 - **ルート**：`routes` に、パス、HTTP メソッド（`GET` と `POST`）、応答を返す関数を書きます。OP が使うパスは選べません。`/par` のようなエンドポイントのパスは、その機能を無効にしていても選べません。パスと HTTP メソッドは、生成したときの値で決まります。Next.js では、`routes` からルートを消したら、前の生成のファイルとして表示される `route.ts` も消してください。残すと、ビルドが失敗するか、消したはずのパスが 500 を返します。
 - **差し込めない位置**：最後に応答を返すステップの後には差し込めません。
@@ -549,14 +550,14 @@ maronn-oidc generate hono --flow op-flow.json -o ./oidc-provider
 
 ## Auth Transaction (Cookie + csrf_token)
 
-`/authorize` から `/login`・`/consent` へ認可リクエストを引き継ぐ認可トランザクションの ID は、URL にも HTML にも載せません。どのフレームワーク・どの機能構成でも同じで、トグルはありません。
+`/authorize` から `/login`・`/consent` へ認可リクエストを引き継ぐ認可トランザクションの ID は、HttpOnly Cookie と、URL とフォームの `transaction_id` で渡します。Cookie と `transaction_id` が同じリクエストだけを受け付けます。どのフレームワーク・どの機能構成でも同じで、トグルはありません。
 
-- `/authorize` はトランザクションを作ると、その ID を HttpOnly Cookie `__Host-oidc_txn`（`Secure; SameSite=Lax; Path=/; Max-Age=600`）でブラウザに渡し、クエリの無い `/login`（SSO で同意だけが残っている場合は `/consent`）へリダイレクトします
-- `/login`・`/consent` は Cookie からトランザクションを引き、フォームには `csrf_token` だけを埋め込みます。`csrf_token` は Cookie とは別の乱数で、トランザクションに保存してあり、リロードしても変わりません
-- `POST /login`・`POST /consent` は、まずブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたかを確かめ（`cookies.ts` の `isSameOriginFormPost()`）、次に Cookie が指すトランザクションに対して `csrf_token` を照合します
+- `/authorize` はトランザクションを作ると、その ID を HttpOnly Cookie `__Host-oidc_txn`（`Secure; SameSite=Lax; Path=/; Max-Age=600`）でブラウザに渡し、`/login?transaction_id=<ID>`（SSO で同意だけが残っている場合は `/consent?transaction_id=<ID>`）へリダイレクトします
+- `/login`・`/consent` は、URL の `transaction_id` が Cookie と同じかを確かめてからトランザクションを読み、フォームに `transaction_id` と `csrf_token` を埋め込みます。`csrf_token` は Cookie とは別の乱数で、トランザクションに保存してあり、リロードしても変わりません
+- `POST /login`・`POST /consent` は、まずブラウザが付ける `Sec-Fetch-Site` / `Origin` で OP 自身の画面から送られたかを確かめ（`cookies.ts` の `isSameOriginFormPost()`）、次に URL とフォームの `transaction_id` を Cookie と照合し、最後に `csrf_token` をトランザクションと照合します
 - 同意の結果（承認・拒否）をクライアントへ返すときに Cookie を消します
 
-ID が URL に出ないので、ブラウザ履歴・アクセスログ・画面共有から漏れた ID で第三者に同意画面を開かれることはありません。OIDC Core 1.0 §3.1.2.3 / §3.1.2.4 は「認可リクエストを送った User-Agent の End-User」を認証・同意させることを前提にしていますが、その同一性を保証する手段は実装に委ねており、この Cookie がその手段です。
+ブラウザ履歴・アクセスログ・画面共有から URL の ID が漏れても、同じ ID の Cookie を持たないブラウザでは、ログイン画面も同意画面も開けません。OIDC Core 1.0 §3.1.2.3 / §3.1.2.4 は「認可リクエストを送った User-Agent の End-User」を認証・同意させることを前提にしていますが、その同一性を保証する手段は実装に委ねており、この Cookie がその手段です。
 
 Cookie・`csrf_token`・送信元チェックは、それぞれ別の脅威を受け持つので、1 つが破られても残りが効くように重ねています。
 
@@ -565,28 +566,29 @@ Cookie・`csrf_token`・送信元チェックは、それぞれ別の脅威を�
 | 別サイトからの偽の POST（CSRF） | `SameSite=Lax`（Cookie が付かない）、`csrf_token`（別サイトからは読めない）、送信元チェック |
 | 同じサイトのサブドメインからの偽の POST | `csrf_token`、送信元チェック（`Sec-Fetch-Site: same-site` を拒否） |
 | サブドメインが被害者のブラウザに自分のトランザクションの Cookie を設定する（Cookie tossing） | `__Host-` プレフィックス（ブラウザがサブドメインからの設定を拒否）、送信元チェック（設定できても、その Cookie と `csrf_token` を使った POST を拒否） |
-| Cookie の値そのものの盗難 | HttpOnly・Secure・URL に載せないこと。盗んだ本人が自分のブラウザで OP の画面を使う場合、OP 側だけでは防げない |
+| Cookie の値そのものの盗難 | HttpOnly・Secure。盗んだ本人が自分のブラウザで OP の画面を使う場合、OP 側だけでは防げない |
 
-送信元チェックは、`Sec-Fetch-Site` があれば `same-origin` と `none`（リロードなど利用者自身の操作）だけを通し、無ければ `Origin` が issuer のオリジンと一致することを求めます。どちらのヘッダーも無いリクエスト（curl などブラウザ以外）は通し、Cookie と `csrf_token` で判定します。Google が送ってくる `POST /login/google` はクロスサイトの POST なので対象外で、Google の `g_csrf_token` と nonce で守っています。Next.js の Server Action は Next.js 自身も `Origin` と `Host` を照合しますが、生成コードは issuer と比べる同じチェックをログインの Server Action の先頭でも行います。同意の判断を受ける Route Handler には Next.js の照合が無いので、このチェックだけが送信元を確かめます。
+送信元チェックは、`Sec-Fetch-Site` があれば `same-origin` と `none`（リロードなど利用者自身の操作）だけを通し、無ければ `Origin` が issuer のオリジンと一致することを求めます。どちらのヘッダーも無いリクエスト（curl などブラウザ以外）は通し、Cookie と `csrf_token` で判定します。Google が送ってくる `POST /login/google` はクロスサイトの POST なので対象外で、Google の `g_csrf_token` と nonce で守っています。Next.js の生成物では、ログインと同意のフォームを Route Handler が受けます。Route Handler には Next.js 自身の照合が無いので、このチェックだけが送信元を確かめます。
 
-URL にトランザクションを示すものがなくても、ログイン・同意画面はリロードできます。Cookie は同意の結果を返すまで（最長でトランザクションの有効期限の 10 分）残るので、リロードは同じ Cookie を付けた GET になり、同じトランザクションのフォーム（同じ `csrf_token`）がもう一度表示されます。Next.js はパスワードの誤りもフォームへのリダイレクトで返すので、その後のリロードも送信のやり直しになりません。
+ログイン・同意画面はリロードできます。Cookie は同意の結果を返すまで（最長でトランザクションの有効期限の 10 分）残るので、リロードは同じ Cookie を付けた GET になり、同じトランザクションのフォーム（同じ `csrf_token`）がもう一度表示されます。Next.js はパスワードの誤りもフォームへのリダイレクトで返すので、その後のリロードも送信のやり直しになりません。
 
-Cookie はブラウザに 1 つです。同じブラウザの別タブで新しい認可リクエストを始めると Cookie が置き換わり、先に開いていたタブのフォームは `csrf_token` が一致しないため拒否されます（そのタブをリロードすると、新しいほうの認可リクエストの画面になります）。古いタブから誤ったリクエストを完了させないための挙動です。
+Cookie はブラウザに 1 つです。同じブラウザの別タブで新しい認可リクエストを始めると Cookie が置き換わり、先に開いていたタブのフォームは `transaction_id` が一致しないため拒否されます。そのタブはリロードしても同じ理由で拒否されるので、アプリからやり直します。古いタブから誤ったリクエストを完了させないための挙動です。
 
 | 状況 | Hono / Express / Fastify | Next.js |
 |---|---|---|
-| Cookie が無い、または指すトランザクションが無い（不明・完了済み・期限切れ） | OP のエラー画面（400） | `not-found.tsx`（404） |
+| Cookie が無い、または指すトランザクションが無い（不明・完了済み・期限切れ） | OP のエラー画面（400） | 画面は `not-found.tsx`（404）、フォームは `oidc-error` へリダイレクト |
+| URL かフォームの `transaction_id` が、無いか Cookie と違う | OP のエラー画面（400） | 画面は `not-found.tsx`（404）、フォームは `oidc-error` へリダイレクト |
 | `csrf_token` が Cookie のトランザクションのものではない | OP のエラー画面（403） | `oidc-error` へリダイレクト |
 | OP 自身の画面以外から送られた（送信元チェックに失敗） | OP のエラー画面（403） | `oidc-error` へリダイレクト |
 
 curl などで手動でフローを進めるときは Cookie を持ち回ってください（Hono / Express / Fastify の例）。curl は `Secure` / `__Host-` の Cookie も `localhost` へは HTTP で送り返し、`Origin` / `Sec-Fetch-Site` は付けないので、送信元チェックでは止まりません。
 
 ```bash
-curl -sS -c jar.txt -o /dev/null 'http://localhost:3000/authorize?response_type=code&client_id=...&redirect_uri=...&scope=openid&code_challenge=...&code_challenge_method=S256'
-curl -sS -b jar.txt http://localhost:3000/login
-# ↑ 応答 HTML の csrf_token を控える
-curl -sS -b jar.txt -c jar.txt -X POST http://localhost:3000/login \
-  -d csrf_token=<控えた値> -d username=testuser -d password=password
+LOGIN=$(curl -sS -c jar.txt -o /dev/null -w '%{redirect_url}' 'http://localhost:3000/authorize?response_type=code&client_id=...&redirect_uri=...&scope=openid&code_challenge=...&code_challenge_method=S256')
+curl -sS -b jar.txt "$LOGIN"
+# ↑ 応答 HTML の transaction_id と csrf_token を控える
+curl -sS -b jar.txt -c jar.txt -X POST "$LOGIN" \
+  -d transaction_id=<控えた値> -d csrf_token=<控えた値> -d username=testuser -d password=password
 ```
 
 ## Feature Toggles
@@ -751,7 +753,7 @@ Hono / Express / Fastify の生成物では、トークンに載せる acr を `
 渡していなければ、要求された値のうち最も優先する値（先頭の値）を acr にし、amr は載せません。
 `claims` パラメータの `id_token.acr.values` も、`acr_values` と同じ要求として扱います（OIDC Core 1.0 §5.5.1.1）。
 要求が無ければ acr も載せません。
-Next.js の生成物では、`_oidc-provider/provider.ts` の `acrResolver` が同じく最も優先する値を返し、amr に `pwd` を加えます。
+Next.js の生成物では、`_oidc-provider/provider.ts` の `acrResolver` が同じく最も優先する値を返し、amr には使ったログイン方式の値を入れます。使った方式が分からないログイン済みのセッションでは、`pwd` を入れます。クライアントが acr を要求しなければ、acr も amr も ID トークンに載せません。
 
 決めた acr は、ID トークンの `acr`、JWT のアクセストークンの `acr`（RFC 9068 §2.2.1）、アクセストークンの保存レコードに入ります。
 保存レコードの acr はイントロスペクションのレスポンスにも `acr`（RFC 9470 §6.2）として載るので、クレームを持たない Opaque のアクセストークンでも、リソースサーバーは acr を確かめられます。
@@ -759,6 +761,7 @@ Next.js の生成物では、`_oidc-provider/provider.ts` の `acrResolver` が�
 
 要求された値をそのまま acr にした場合、その acr は OP が実際に行った認証を表すとは限りません。
 ログインの方式に合った acr を返すときは、`acrResolver` を渡してください（Next.js では書き換えてください）。
+使ったログイン方式の amr が、`acrResolver` の引数の `amr` に入ります（[ログイン方式と多要素認証](../login-methods/#id-トークンの-acr-と-amr)）。
 
 ## Client Authentication Methods
 
@@ -1074,7 +1077,7 @@ export function createDatabase(): SqlDatabase {
 | `transactions`、`authentication_requests` | 認可リクエスト 1 件の進み具合と、検証済みのパラメータ。OpenID Connect Core 1.0 が定める認可リクエストのパラメータ（`response_mode`、`prompt`、`max_age`、`claims` など）は、それぞれ `authentication_requests` の列に持つ |
 | `auth_users` | トランザクションでログインしたユーザー。ログイン画面から同意画面へ渡す |
 | `codes`、`access_tokens`、`refresh_tokens` | 認可コードとトークン。値そのものは保存せず、SHA-256 のハッシュで引く |
-| `browser_sessions`、`consent_scopes`、`consent_grants` | SSO、`prompt=none`、`max_age` に使うブラウザセッションと、ユーザーが与えた同意 |
+| `browser_sessions`、`consent_scopes`、`consent_grants` | SSO、`prompt=none`、`max_age` に使うブラウザセッションと、ユーザーが与えた同意。`browser_sessions` の `login_methods` 列には、`loginPolicy` を渡した OP だけが、済ませたログイン方式を JSON で書き込む |
 | `browser_session_clients` | ブラウザセッションでログインしたクライアント（`session_id` と `client_id` の組）。ログアウトを RP に知らせる機能を有効にしたときだけ行が書き込まれ、ブラウザセッションを消すときに一緒に消される |
 
 Sign in with Google（`--enable google-login`）のような外部の IdP でのログインのために、2 つのテーブルがあります。
@@ -1112,6 +1115,13 @@ ALTER TABLE clients ADD COLUMN payload TEXT;
 
 `client_response_types` は列ではなくテーブルなので、そのテーブルが加わる前の CLI で作ったデータベースでも、`schema.sql` を実行し直せば作られます。
 行の無いクライアントは、これまでどおり `response_type=code` だけを使えます。
+
+`browser_sessions.login_methods` は、その列が加わる前の CLI で作ったデータベースにはありません。
+`loginPolicy`（[ログイン方式と多要素認証](../login-methods/)）を渡す前に、次の文で列を足します。渡さない OP では、足さなくても動きます。
+
+```sql
+ALTER TABLE browser_sessions ADD COLUMN login_methods TEXT;
+```
 
 `browser_session_clients` もテーブルなので、そのテーブルが加わる前の CLI で作ったデータベースでも、`schema.sql` を実行し直せば作られます。
 新しい生成コードをデプロイする前に、`schema.sql` を実行し直してください。
@@ -1206,7 +1216,7 @@ Cloudflare では D1（`--db sql`）か、Durable Objects の上に作ったス�
 | `code_used:<hash>`、`refresh_token_used:<hash>` | 使用済みの印。`setIfAbsent` で書く |
 | `client_assertion_jti:<hash>` | 受け付けた private_key_jwt のクライアントアサーション（client_id と `jti` のハッシュ）。`setIfAbsent` で書き、アサーションの期限まで残す。`dpop` を有効にすると、受け付けた DPoP proof（鍵と `jti` から作ったハッシュ）も、その DPoP proof を受け付ける最後の秒まで入る |
 | `grant:<grant_id>`、`grant_*_revoked:<grant_id>` | 1 回の認可で出したコードとトークンのつながりと、失効の印 |
-| `browser_session:<session_id>`、`consent:<subject>:<client_id>` | ブラウザセッションと、ユーザーが与えた同意 |
+| `browser_session:<session_id>`、`consent:<subject>:<client_id>` | ブラウザセッションと、ユーザーが与えた同意。`loginPolicy` を渡した OP は、済ませたログイン方式をブラウザセッションの `login_methods` に書く。前の CLI で書いたデータに `login_methods` は無いが、移行は要らない |
 | `browser_session_clients:<session_id>` | ブラウザセッションでログインしたクライアントの client_id の配列。ログアウトを RP に知らせる機能を有効にしたときだけ書き込まれ、ブラウザセッションを消すときに一緒に消される。このキーが加わる前の CLI で書いたデータには無いが、無いキーは記録の無いセッションとして読まれるので、移行は要らない |
 
 外部の IdP でのログイン（`--enable google-login` の Sign in with Google など）のために、`federated_identity:<provider>:<sub>`（Google アカウントなどとユーザーの対応）と、`upstream_auth_request:<transaction_id>`、`upstream_nonce:<nonce>`（Google ボタンに埋めた nonce）のキーもあります。
@@ -1294,6 +1304,7 @@ await registerUser(createDatabase(), {
 ログインフォームのユーザー名は、ユーザーの ID（`--db sql` は `users.id`、`--db kv` は `user:<id>` のキー）と照合します。
 メールアドレスでログインさせる場合、`--db sql` では `stores.ts` の `authenticate()` が引く列を `email` に変え、`--db kv` ではメールアドレスからユーザーの ID を引くキーを足してください。
 パスワードの無いユーザーは、ログインフォームでは認証できません。
+TOTP やパスキーなど、パスワードのほかの方式を使う手順は、[ログイン方式と多要素認証](../login-methods/)にあります。
 開発用のユーザー（testuser / otheruser、パスワードはどちらも `password`）は `development.ts` の `developmentUsers` にあり、`--db` の有無にかかわらず自動では登録されません。
 試すときは `development.ts` の `registerDevelopmentUsers()` か `registerUser()` で登録してください（`samples/*` はどれも起動時に登録している）。
 本番では登録しないでください。

@@ -14,6 +14,7 @@ import type {
   AuthSessionInfo,
   AuthSessionStorage,
   AuthorizationCodeStorage,
+  BrowserSessionInfo,
   BrowserSessionStorage,
   ConsentStorage,
   DynamicallyRegisteredClientStore,
@@ -383,6 +384,17 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
 
   const browserSessionStore: BrowserSessionStorage = {
     async set(sessionId, info) {
+      if (info.loginMethods !== undefined) {
+        await db.run({
+          sql:
+            'INSERT INTO browser_sessions (session_id, subject, auth_time, login_methods) VALUES (?, ?, ?, ?) ' +
+            'ON CONFLICT (session_id) DO UPDATE SET subject = excluded.subject, auth_time = excluded.auth_time, ' +
+            'login_methods = excluded.login_methods',
+          params: [sessionId, info.subject, info.authTime, JSON.stringify(info.loginMethods)],
+        });
+        return;
+      }
+      await db.run({ sql: 'DELETE FROM browser_sessions WHERE session_id = ?', params: [sessionId] });
       await db.run({
         sql:
           'INSERT INTO browser_sessions (session_id, subject, auth_time) VALUES (?, ?, ?) ' +
@@ -391,11 +403,14 @@ export function createProviderStores(db: SqlDatabase): ProviderStores {
       });
     },
     async get(sessionId) {
-      const [row] = await db.all<{ subject: string; auth_time: number | string }>({
-        sql: 'SELECT subject, auth_time FROM browser_sessions WHERE session_id = ?',
+      const [row] = await db.all<{ subject: string; auth_time: number | string; login_methods?: string | null }>({
+        sql: 'SELECT * FROM browser_sessions WHERE session_id = ?',
         params: [sessionId],
       });
-      return row ? { subject: row.subject, authTime: Number(row.auth_time) } : undefined;
+      if (!row) return undefined;
+      const info: BrowserSessionInfo = { subject: row.subject, authTime: Number(row.auth_time) };
+      if (row.login_methods) info.loginMethods = JSON.parse(row.login_methods);
+      return info;
     },
     async addClient(sessionId, clientId) {
       await db.run({

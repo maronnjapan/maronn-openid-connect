@@ -1,5 +1,4 @@
 import { recordCibaLoginFailure, validateCibaLoginSubmission } from '../../../verification';
-import { generateRandomString } from '../../../../../core';
 import {
   buildClearedCibaLoginBindingCookie,
   parseCibaLoginBindingSecret,
@@ -7,7 +6,13 @@ import {
 import { buildSessionCookie } from '../../../../../cookies';
 import { cibaConfig } from '../../../config';
 import { type CibaOutcome, type CibaLoginSubmission, verificationFailure, listPendingRequests } from '../outcome';
+import {
+  completedPasswordLogin,
+  offersPasswordLogin,
+} from '../../../../../endpoints/login/password-login';
+import { establishBrowserSession } from '../../../../../endpoints/login/steps/establish-session';
 import { step } from '../../../../../endpoints/step';
+import { missingLoginMethodsError } from '../../../../../login-policy';
 import type { ProviderDependencies } from '../../../../../dependencies';
 
 export const meta = step({
@@ -25,13 +30,17 @@ export const meta = step({
 export async function submitCibaLogin(
   deps: Pick<
     ProviderDependencies,
-    'browserSessionStore' | 'cibaLoginTransactionStore' | 'userStore' | 'cibaAuthenticationRequestStore'
+    | 'browserSessionStore'
+    | 'cibaLoginTransactionStore'
+    | 'userStore'
+    | 'cibaAuthenticationRequestStore'
+    | 'loginMethods'
+    | 'loginPolicy'
   >,
   input: CibaLoginSubmission,
 ): Promise<CibaOutcome> {
   const { loginTransactionId: transactionId, csrfToken, username, password } = input;
 
-  const browserSessionStore = deps.browserSessionStore;
   const loginTransactionStore = deps.cibaLoginTransactionStore;
   const userStore = deps.userStore;
 
@@ -46,6 +55,7 @@ export async function submitCibaLogin(
   } catch (error) {
     return verificationFailure(error);
   }
+  if (!offersPasswordLogin(deps)) return missingLoginMethodsError();
 
   const user = await userStore.authenticate(username, password);
   if (!user) {
@@ -66,13 +76,15 @@ export async function submitCibaLogin(
   }
 
   await loginTransactionStore.delete(transaction.id);
-  const authTime = Math.floor(Date.now() / 1000);
-  const sessionId = generateRandomString(32);
-  await browserSessionStore.set(sessionId, { subject: user.sub, authTime });
 
+  const loginMethods = [completedPasswordLogin()];
+  const pending = await listPendingRequests(deps, { subject: user.sub, loginMethods }, input.request);
+  if ('kind' in pending) return pending;
+
+  const { sessionId } = await establishBrowserSession(deps, user.sub, loginMethods);
   return {
     kind: 'pending_requests',
-    requests: await listPendingRequests(deps, user.sub),
+    requests: pending.requests,
     cookies: [buildSessionCookie(sessionId), buildClearedCibaLoginBindingCookie(transaction.id)],
   };
 }

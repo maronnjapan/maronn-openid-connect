@@ -3,6 +3,7 @@ import {
   DeviceVerificationError,
   type DeviceAuthorizationRecord,
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
+import type { SessionRequestInput } from '../../../../session';
 
 export type DeviceOutcome =
   | { kind: 'code_entry'; userCode: string }
@@ -24,20 +25,17 @@ export type DeviceOutcome =
 
 export interface DeviceUserCodeSubmission {
   cookie: string | null;
+  request: SessionRequestInput;
   userCode: string;
 }
 
-export interface DeviceLoginSubmission {
-  cookie: string | null;
-  userCode: string;
+export interface DeviceLoginSubmission extends DeviceUserCodeSubmission {
   csrfToken: string;
   username: string;
   password: string;
 }
 
-export interface DeviceDecisionSubmission {
-  cookie: string | null;
-  userCode: string;
+export interface DeviceDecisionSubmission extends DeviceUserCodeSubmission {
   csrfToken: string;
   decision: string;
 }

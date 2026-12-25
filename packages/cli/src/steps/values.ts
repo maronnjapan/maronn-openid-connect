@@ -54,11 +54,12 @@ export const STEP_VALUES: Readonly<Record<string, readonly StepValue[]>> = {
   login: [
     ...TRANSACTION_VALUES,
     { name: 'remainingAttempts', type: 'number', read: 'failure.remainingAttempts', meaning: '残りの試行回数。0 ならロックアウトした。' },
-    { name: 'subject', type: 'string', read: 'user.sub', meaning: '認証したユーザー。' },
+    { name: 'loginMethod', type: 'string', read: 'user.method', meaning: '認証に使ったログイン方式の `id`。パスワードなら `password`。' },
+    { name: 'subject', type: 'string', read: 'user.subject', meaning: '認証したユーザー。' },
     { name: 'authTime', type: 'number', read: 'authTime', meaning: 'ユーザーが認証した時刻（Unix 時刻の秒）。' },
   ],
   'login-google': [
-    { name: 'subject', type: 'string', read: 'subject', meaning: 'Google のアカウントに対応する OP のユーザー。' },
+    { name: 'subject', type: 'string', read: 'user.subject', meaning: 'Google のアカウントに対応する OP のユーザー。' },
     ...TRANSACTION_VALUES,
     { name: 'authTime', type: 'number', read: 'authTime', meaning: 'ユーザーが認証した時刻（Unix 時刻の秒）。' },
   ],

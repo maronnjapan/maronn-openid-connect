@@ -5,7 +5,7 @@ import { validateImplicitRequest } from '../../features/implicit-flow/steps/vali
 import { fetchRequestUri } from '../../features/request-object/steps/fetch-request-uri';
 import { resolveRequestObject } from '../../features/request-object/steps/resolve-request-object';
 import type { AuthorizationOutcome } from './outcome';
-import { rawAuthorizationRequestOf, sessionRequestInputOf } from './request';
+import { rawAuthorizationRequestOf } from './request';
 import type { AuthorizationResponseMode } from './response-mode';
 import { completePromptNoneRequest } from './steps/authenticate-silently';
 import { continueToLogin } from './steps/continue-to-login';
@@ -19,6 +19,7 @@ import { reuseExistingSession } from './steps/reuse-session';
 import { rejectCombinedPromptNone } from './steps/validate-prompt-combination';
 import { validateAuthorizationRequestParams } from './steps/validate-request';
 import { verifyIdTokenHint } from './steps/verify-id-token-hint';
+import { sessionRequestInputOf } from '../handler';
 import type { ProviderDependencies, ProviderEdge, ProviderRequest } from '../handler';
 
 export async function processAuthorizationRequest(

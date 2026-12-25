@@ -42,7 +42,10 @@ export default defineSteps({
       { run: ({ loginHint }) => (loginHint === 'moved' ? { status: 302, headers: { Location: 'https://login.example.com/' } } : undefined), canRespond: true },
       ({ results }) => record('screen', results.client),
     ],
-    'authenticate-user': [{ run: ({ subject, results }) => (subject === 'guest' ? { status: 403, body: { subject, ...results } } : { checked: true }), canRespond: true }],
+    'authenticate-user': [
+      { run: ({ subject, results }) => (subject === 'guest' ? { status: 403, body: { subject, ...results } } : { checked: true }), canRespond: true },
+      ({ loginMethod, subject }) => (subject === 'bob' ? record('method', loginMethod) : undefined),
+    ],
     'record-login-failure': [({ remainingAttempts }) => record('failure', remainingAttempts)],
     'hand-off-to-consent': [({ results }) => record('signed in', results.checked)],
   },
@@ -81,6 +84,24 @@ export class Limit {
 export const denyBlocked = (tenant?: string) => (tenant === 'blocked-tenant' ? { status: 403, body: { error: 'access_denied' } } : undefined);
 `;
 
+/** A login method of the user: a code for the End-User identified before, with its form. */
+const CODE_LOGIN = `/** @jsxImportSource hono/jsx */
+import type { LoginMethod } from './endpoints/login/login-method.js';
+import { LoginMethodForm } from './endpoints/login/login-method-form.js';
+import type { LoginMethodView } from './endpoints/login/login-method-view.js';
+
+export const codeLogin: LoginMethod<object> = {
+  id: 'code',
+  describe: async (_deps, { subject }) => (subject === undefined ? undefined : {}),
+  authenticate: async (_deps, { subject = '', form }) =>
+    form['code'] === '123456' ? { kind: 'authenticated', subject, amr: ['otp'] } : { kind: 'failed' },
+};
+export const codeLoginView: LoginMethodView = {
+  id: 'code',
+  render: (_views, _display, input) => <LoginMethodForm {...input}><input name="code" /></LoginMethodForm>,
+};
+`;
+
 describe('a generated provider with functions in steps.config.ts', () => {
   let dir: string;
   let records: unknown[][];
@@ -94,19 +115,22 @@ describe('a generated provider with functions in steps.config.ts', () => {
     run(['generate', 'hono', '-o', dir, ...enabled]);
     writeFileSync(join(dir, 'steps.config.ts'), CONFIG);
     writeFileSync(join(dir, 'policy.ts'), POLICY);
+    writeFileSync(join(dir, 'code-login.tsx'), CODE_LOGIN);
     run(['generate', 'hono', '-o', dir, '--update', ...enabled]);
     log.mockRestore();
     writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { jsx: 'react-jsx', jsxImportSource: 'hono/jsx' } }));
 
     const { applyOidc } = await import(/* @vite-ignore */ join(dir, 'hono.ts'));
     ({ records } = await import(/* @vite-ignore */ join(dir, 'policy.ts')));
+    const { passwordLogin } = await import(/* @vite-ignore */ join(dir, 'endpoints/login/password-login.ts'));
+    const { codeLogin, codeLoginView } = await import(/* @vite-ignore */ join(dir, 'code-login.tsx'));
     const { createClientKeyResolver, createClientResolver, createDatabase, createProviderStores, registerClient, registerUser } = await import(/* @vite-ignore */ join(dir, 'db/index.ts'));
     const db = await createDatabase({});
     for (const clientId of ['allowed', 'blocked', 'forgotten', 'long-client-id', 'undefinedstatus', 'textstatus', 'fetchresponse']) {
       await registerClient(db, { clientId, clientSecret: SECRET, redirectUris: ['https://rp.example.com/cb'], grantTypes: ['client_credentials'], tokenEndpointAuthMethods: ['client_secret_post'] });
     }
     await registerClient(db, { clientId: 'web', clientSecret: SECRET, redirectUris: ['https://rp.example.com/cb'] });
-    for (const sub of ['alice', 'guest', 'limited']) await registerUser(db, { sub, preferred_username: sub, email: `${sub}@example.com`, password: 'correct' });
+    for (const sub of ['alice', 'bob', 'guest', 'limited']) await registerUser(db, { sub, preferred_username: sub, email: `${sub}@example.com`, password: 'correct' });
     const pair = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
     const publicJwk = { ...(await crypto.subtle.exportKey('jwk', pair.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
     applyOidc(app, {
@@ -115,6 +139,10 @@ describe('a generated provider with functions in steps.config.ts', () => {
       storage: createProviderStores(db),
       clientResolver: createClientResolver(db),
       clientKeyResolver: createClientKeyResolver(db),
+      loginMethods: [passwordLogin, codeLogin],
+      loginMethodViews: [codeLoginView],
+      loginPolicy: ({ subject, completed }: { subject: string; completed: ReadonlyArray<{ method: string }> }) =>
+        subject === 'bob' && !completed.some(({ method }) => method === 'code') ? { next: ['code'] } : { complete: true },
     });
   });
 
@@ -241,6 +269,17 @@ describe('a generated provider with functions in steps.config.ts', () => {
     const signedIn = await browser.submit(screen, { username: 'alice', password: 'correct' });
 
     expect([failed.status, signedIn.status, records]).toEqual([200, 302, [['failure', 4], ['screen', 'web'], ['signed in', true]]]);
+  });
+
+  it('should run a function after each login method of a login, and one after the login once', async () => {
+    const { browser, screen } = await openLogin();
+    records.length = 0;
+    const url = (await browser.submit(screen, { username: 'bob', password: 'correct' })).headers.get('Location') ?? '';
+    const html = await (await browser.open(url)).text();
+    const signedIn = await browser.submit({ url, html }, { code: '123456' });
+
+    expect([new URL(url).pathname, new URL(signedIn.headers.get('Location') ?? '').pathname]).toEqual(['/login', '/consent']);
+    expect(records).toEqual([['method', 'password'], ['screen', 'web'], ['method', 'code'], ['signed in', true]]);
   });
 
   it('should answer in place of the consent screen', async () => {

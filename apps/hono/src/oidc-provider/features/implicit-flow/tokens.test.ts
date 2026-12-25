@@ -1,4 +1,4 @@
-import { AuthorizationError, type AuthorizationResponseParams } from '../../core/index.js';
+import { AuthorizationError, type AcrResolver, type AuthorizationResponseParams } from '../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLIENT_ID,
@@ -16,6 +16,7 @@ import type { ClientRegistration } from '../../config.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { registerUser } from '../../db/memory/users.js';
+import type { ProviderSession } from '../../session.js';
 import { issueImplicitTokens } from './tokens.js';
 
 const AUTH_TIME = NOW - 30;
@@ -44,6 +45,7 @@ async function issue(
     responseParams?: Partial<AuthorizationResponseParams>;
     grantedScope?: string[];
     client?: Partial<ClientRegistration>;
+    loginMethods?: ProviderSession['loginMethods'];
     sid?: string;
   } = {},
 ) {
@@ -53,7 +55,7 @@ async function issue(
   const issued = await issueImplicitTokens(context.deps, {
     responseType,
     responseParams: responseParamsOf(input.responseParams),
-    session: { subject: SUBJECT, authTime: AUTH_TIME },
+    session: { subject: SUBJECT, authTime: AUTH_TIME, loginMethods: input.loginMethods },
     grantedScope: input.grantedScope ?? ['openid', 'profile'],
     sid: input.sid,
   });
@@ -285,6 +287,22 @@ describe('issueImplicitTokens', () => {
       ]);
       expect(decodeJwt(parameters['id_token'] ?? '').payload).toMatchObject({ acr: 'urn:acr:mfa', amr: ['pwd', 'otp'] });
       expect([...db.accessTokens.values()].map((record) => record.acr)).toEqual(['urn:acr:mfa']);
+    });
+
+    it('should hand the acrResolver the amr of the login methods of the session', async () => {
+      const acrResolver = vi.fn<AcrResolver>(async () => undefined);
+
+      await issue('id_token', {
+        options: { acrResolver },
+        loginMethods: [
+          { method: 'password', amr: ['pwd'], time: AUTH_TIME },
+          { method: 'totp', amr: ['otp'], time: AUTH_TIME },
+        ],
+      });
+
+      expect(acrResolver.mock.calls).toEqual([
+        [{ userId: SUBJECT, clientId: CLIENT_ID, requestedAcrValues: undefined, amr: ['pwd', 'otp'] }],
+      ]);
     });
 
     // OIDC Core 1.0 §3.1.2.1: acr_values lists the values in order of preference.

@@ -2,10 +2,17 @@ import { validateVerificationBinding } from '@maronn-openid-connect/experimental
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cookieValueOf,
+  MISSING_LOGIN_METHODS,
+  PASSWORD_ONLY,
   pendingDeviceRecord,
+  requestWith,
+  SESSION_AUTH_TIME,
   signInBrowser,
 } from '../../../../../../test-support/browser-flows.js';
 import { providerDependencies } from '../../../../../../test-support/context.js';
+import { totpLogin } from '../../../../../../test-support/login-methods.js';
+import type { OidcProviderOptions } from '../../../../../app.js';
+import { passwordLogin } from '../../../../../endpoints/login/password-login.js';
 import { buildDeviceBindingCookie } from '../../../cookies.js';
 import { InMemoryDeviceAuthorizationStore } from '../../../store.js';
 import type { DeviceOutcome } from '../outcome.js';
@@ -16,11 +23,13 @@ const NOW = new Date('2026-01-01T00:00:00.000Z');
 /**
  * The dependencies of POST /device on a fresh device store, and the Cookie
  * header of a browser signed in as alice (null when it is not: the browser
- * then sends no Cookie header).
+ * then sends no Cookie header). The session says that she signed in with a
+ * password when the provider has a loginPolicy.
  */
-async function deviceSubmission(input: { signedIn: boolean }) {
-  const { deps, stores } = await providerDependencies();
-  const session = await signInBrowser(stores, 'alice');
+async function deviceSubmission(input: { signedIn: boolean; options?: Partial<OidcProviderOptions> }) {
+  const { deps, stores } = await providerDependencies({ options: input.options });
+  const loginMethods = input.options?.loginPolicy && PASSWORD_ONLY;
+  const session = await signInBrowser(stores, 'alice', SESSION_AUTH_TIME, loginMethods);
   const store = new InMemoryDeviceAuthorizationStore();
   return {
     deps: { ...deps, deviceAuthorizationStore: store },
@@ -44,7 +53,7 @@ describe('submitDeviceUserCode', () => {
     it('should answer invalid_user_code with the submitted code when no record matches', async () => {
       const { deps, cookie } = await deviceSubmission({ signedIn: false });
 
-      expect(await submitDeviceUserCode(deps, { cookie, userCode: 'ZZZZ-ZZZZ' })).toEqual({
+      expect(await submitDeviceUserCode(deps, { ...requestWith(cookie), userCode: 'ZZZZ-ZZZZ' })).toEqual({
         kind: 'invalid_user_code',
         userCode: 'ZZZZ-ZZZZ',
       });
@@ -54,7 +63,7 @@ describe('submitDeviceUserCode', () => {
       const { deps, store, cookie } = await deviceSubmission({ signedIn: false });
       await store.save(pendingDeviceRecord({ status: 'approved' }));
 
-      expect(await submitDeviceUserCode(deps, { cookie, userCode: 'BCDF-GHJK' })).toEqual({
+      expect(await submitDeviceUserCode(deps, { ...requestWith(cookie), userCode: 'BCDF-GHJK' })).toEqual({
         kind: 'invalid_user_code',
         userCode: 'BCDF-GHJK',
       });
@@ -64,7 +73,7 @@ describe('submitDeviceUserCode', () => {
       const { deps, store, cookie } = await deviceSubmission({ signedIn: false });
       await store.save(pendingDeviceRecord({ expiresAt: new Date(NOW.getTime() - 1) }));
 
-      expect(await submitDeviceUserCode(deps, { cookie, userCode: 'BCDF-GHJK' })).toEqual({
+      expect(await submitDeviceUserCode(deps, { ...requestWith(cookie), userCode: 'BCDF-GHJK' })).toEqual({
         kind: 'invalid_user_code',
         userCode: 'BCDF-GHJK',
       });
@@ -78,7 +87,7 @@ describe('submitDeviceUserCode', () => {
       const record = pendingDeviceRecord();
       await store.save(record);
 
-      const outcome = await submitDeviceUserCode(deps, { cookie, userCode: 'BCDF-GHJK' });
+      const outcome = await submitDeviceUserCode(deps, { ...requestWith(cookie), userCode: 'BCDF-GHJK' });
       const [bindingCookie = ''] = (outcome as Extract<DeviceOutcome, { kind: 'login' }>).cookies;
       const bindingSecret = cookieValueOf(bindingCookie, 'oidc_device_BCDFGHJK') ?? '';
 
@@ -97,7 +106,7 @@ describe('submitDeviceUserCode', () => {
       const { deps, store, cookie } = await deviceSubmission({ signedIn: false });
       await store.save(pendingDeviceRecord());
 
-      expect(await submitDeviceUserCode(deps, { cookie, userCode: 'bcdf ghjk' })).toMatchObject({
+      expect(await submitDeviceUserCode(deps, { ...requestWith(cookie), userCode: 'bcdf ghjk' })).toMatchObject({
         kind: 'login',
         userCode: 'BCDF-GHJK',
       });
@@ -108,7 +117,7 @@ describe('submitDeviceUserCode', () => {
       const record = pendingDeviceRecord({ scope: ['openid', 'email'] });
       await store.save(record);
 
-      const outcome = await submitDeviceUserCode(deps, { cookie, userCode: 'BCDF-GHJK' });
+      const outcome = await submitDeviceUserCode(deps, { ...requestWith(cookie), userCode: 'BCDF-GHJK' });
 
       expect(outcome).toMatchObject({
         kind: 'approval',
@@ -118,6 +127,37 @@ describe('submitDeviceUserCode', () => {
         scopes: ['openid', 'email'],
       });
       expect((outcome as Extract<DeviceOutcome, { kind: 'approval' }>).cookies).toHaveLength(1);
+    });
+  });
+
+  describe('Login methods', () => {
+    it.each<[string, Partial<OidcProviderOptions>, string]>([
+      ['answer approval when the policy accepts the login methods of the session', { loginPolicy: () => ({ complete: true }) }, 'approval'],
+      [
+        'answer the 403 error when the session lacks a method the policy asks for',
+        { loginMethods: [passwordLogin, totpLogin({})], loginPolicy: () => ({ next: ['totp'] }) },
+        'error',
+      ],
+    ])('should %s', async (_name, options, kind) => {
+      const { deps, store, cookie } = await deviceSubmission({ signedIn: true, options });
+      await store.save(pendingDeviceRecord());
+
+      const outcome = await submitDeviceUserCode(deps, { ...requestWith(cookie), userCode: 'BCDF-GHJK' });
+
+      expect(outcome).toMatchObject(kind === 'error' ? MISSING_LOGIN_METHODS : { kind });
+    });
+
+    // The device screen signs in with a password only.
+    it('should answer the 403 error without an OP session when the provider has no password login', async () => {
+      const { deps, store, cookie } = await deviceSubmission({
+        signedIn: false,
+        options: { loginMethods: [totpLogin({})] },
+      });
+      await store.save(pendingDeviceRecord());
+
+      expect(await submitDeviceUserCode(deps, { ...requestWith(cookie), userCode: 'BCDF-GHJK' })).toEqual(
+        MISSING_LOGIN_METHODS,
+      );
     });
   });
 });

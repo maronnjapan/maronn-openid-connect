@@ -2,6 +2,11 @@ import type { GoogleIdTokenPayload, GoogleIdTokenVerifier } from '@maronn-openid
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { providerDependencies } from '../../../../../test-support/context.js';
 import { storeTransaction } from '../../../../../test-support/extensions.js';
+import { totpLogin } from '../../../../../test-support/login-methods.js';
+import type { OidcProviderOptions } from '../../../../app.js';
+import { passwordLogin } from '../../../../endpoints/login/password-login.js';
+import type { LoginPolicyInput } from '../../../../login-policy.js';
+import type { LoginProgress, LoginTransaction } from '../../../../login-progress.js';
 import type { GoogleLoginCallbackInput } from './outcome.js';
 import { completeGoogleLogin } from './pipeline.js';
 
@@ -35,11 +40,19 @@ const verifier: GoogleIdTokenVerifier = {
  * googleLogin is false) and nonce-1 issued for transactionId, and the values
  * of the Google callback POST as the mapper takes them out of the request.
  */
-async function callback(input: { googleLogin?: boolean; cookie?: string; transactionId?: string } = {}) {
+async function callback(
+  input: {
+    googleLogin?: boolean;
+    cookie?: string;
+    transactionId?: string;
+    options?: Partial<OidcProviderOptions>;
+  } = {},
+) {
   const provider = await providerDependencies({
     options: {
       config: input.googleLogin === false ? {} : { googleLogin: { clientId: 'google-client-id' } },
       googleIdTokenVerifier: verifier,
+      ...input.options,
     },
   });
   await provider.deps.googleLoginNonceStore.put(
@@ -50,6 +63,7 @@ async function callback(input: { googleLogin?: boolean; cookie?: string; transac
   const request: GoogleLoginCallbackInput = {
     cookie: input.cookie ?? 'g_csrf_token=csrf-1',
     params: { credential: 'google-id-token', g_csrf_token: 'csrf-1' },
+    request: { cookie: input.cookie ?? 'g_csrf_token=csrf-1' },
   };
   return { ...provider, request };
 }
@@ -117,5 +131,51 @@ describe('completeGoogleLogin', () => {
 
     expect(db.browserSessions.has('old-session')).toBe(false);
     expect(db.browserSessions.size).toBe(1);
+  });
+
+  // The loginPolicy decides after a Google login too, as after every other method.
+  describe('With a loginPolicy', () => {
+    const google = { method: 'google', amr: [], time: NOW };
+
+    /** A provider that asks for the methods of next after the first one. */
+    async function callbackWithPolicy(next: string[], loginProgress?: LoginProgress) {
+      const loginPolicy = vi.fn((_input: LoginPolicyInput) => ({ next }));
+      const provider = await callback({
+        options: { loginMethods: [passwordLogin, totpLogin({})], loginPolicy },
+      });
+      await storeTransaction(provider.stores, 'txn-1', { loginProgress } as Partial<LoginTransaction>);
+      return { ...provider, loginPolicy };
+    }
+
+    it('should ask for the methods the policy names and establish no session yet', async () => {
+      const { deps, request, db, loginPolicy } = await callbackWithPolicy(['totp']);
+
+      const outcome = await completeGoogleLogin(deps, request);
+      const [subject = ''] = [...db.users.keys()];
+
+      expect(outcome).toEqual({ kind: 'continue', transactionId: 'txn-1' });
+      expect(loginPolicy.mock.calls).toMatchObject([
+        [{ subject, completed: [google], request: { cookie: 'g_csrf_token=csrf-1' } }],
+      ]);
+      expect(db.transactions.get('auth_txn:txn-1')?.value).toMatchObject({
+        loginProgress: { subject, completed: [google], next: ['totp'] },
+      });
+      expect(db.browserSessions.size).toBe(0);
+    });
+
+    it('should go back to the login page when the login waits for another method', async () => {
+      const password = { method: 'password', amr: ['pwd'], time: NOW - 30 };
+      const { deps, request, db, loginPolicy } = await callbackWithPolicy(['totp'], {
+        subject: 'alice',
+        completed: [password],
+        next: ['totp'],
+      });
+
+      expect(await completeGoogleLogin(deps, request)).toEqual({ kind: 'continue', transactionId: 'txn-1' });
+      expect(loginPolicy).not.toHaveBeenCalled();
+      expect(db.transactions.get('auth_txn:txn-1')?.value).toMatchObject({
+        loginProgress: { subject: 'alice', completed: [password], next: ['totp'] },
+      });
+    });
   });
 });

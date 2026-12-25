@@ -507,7 +507,7 @@ describe('resolveFlowSelection', () => {
       const login = endpointOf(doc, 'login');
       login.steps = login.steps.filter((s) => s.id !== 'validate-csrf-token');
       expect(() => resolveFlowSelection(doc)).toThrow(
-        'endpoint "login" has a fixed sequence of steps: load-transaction, describe-login-screen, reject-cross-origin-post, validate-csrf-token, authenticate-user, record-login-failure, discard-session-for-fresh-login, establish-session, hand-off-to-consent. Its steps cannot be removed or reordered',
+        'endpoint "login" has a fixed sequence of steps: load-transaction, describe-login-screen, reject-cross-origin-post, validate-csrf-token, authenticate-user, record-login-failure, decide-login-completion, discard-session-for-fresh-login, establish-session, hand-off-to-consent. Its steps cannot be removed or reordered',
       );
     });
   });

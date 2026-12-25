@@ -1,6 +1,7 @@
 /** @jsxImportSource hono/jsx */
 import { describe, expect, it, vi } from 'vitest';
 import { formPost, requestTo } from '../../../test-support/context.js';
+import { passkeyLogin, passkeyLoginView, totpLogin } from '../../../test-support/login-methods.js';
 import {
   CSRF_TOKEN,
   providerApp,
@@ -8,11 +9,13 @@ import {
   storeTransaction,
   transactionCookie,
 } from '../../../test-support/screens.js';
+import type { OidcProviderOptions } from '../../app.js';
 import { createProviderConfig } from '../../config.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { registerUser } from '../../db/memory/users.js';
 import { createViews, defaultViews, type LoginPageParams } from '../../views.js';
-import { consentScreenUrl, renderLoginPage } from './page.js';
+import { consentScreenUrl, loginScreenUrl, renderLoginPage } from './page.js';
+import { passwordLogin } from './password-login.js';
 import { prepareLogin, submitLogin } from './pipeline.js';
 
 // The functions of steps.config.ts are wired in by the CLI, so no step of this app answers in place of the screen.
@@ -22,11 +25,11 @@ vi.mock('./pipeline.js', async (importActual) => {
 });
 
 /** The provider app with alice and a transaction this browser is in. */
-async function setUp(transaction = sampleTransaction()) {
+async function setUp(transaction = sampleTransaction(), options: Partial<OidcProviderOptions> = {}) {
   const db = createEmptyDatabase();
   await registerUser(db, { sub: 'alice', password: 'correct-password' });
   await storeTransaction(db, transaction);
-  return { db, app: await providerApp(db) };
+  return { db, app: await providerApp(db, options) };
 }
 
 function loginPost(password: string): Request {
@@ -59,6 +62,15 @@ describe('renderLoginPage', () => {
     });
 
     expect(response.body).toBe('<form>csrf-1</form>');
+  });
+});
+
+describe('loginScreenUrl', () => {
+  // RFC 9700 §2.1: the redirect origin never comes from the Host header of the request.
+  it('should build the login URL on config.issuer', () => {
+    const config = createProviderConfig({ issuer: 'https://op.example.com' });
+
+    expect(loginScreenUrl(config, 'txn-1')).toBe('https://op.example.com/login?transaction_id=txn-1');
   });
 });
 
@@ -107,6 +119,51 @@ describe('loginRoute', () => {
     });
   });
 
+  describe('The forms of the login methods', () => {
+    const loginPageRequest = () =>
+      requestTo('/login?transaction_id=txn-1', { headers: { Cookie: transactionCookie() } });
+
+    it('should show the form of a method, with the values the login step checks, below the password form', async () => {
+      const { app } = await setUp(sampleTransaction(), {
+        loginMethods: [passwordLogin, passkeyLogin([])],
+        loginMethodViews: [passkeyLoginView],
+      });
+
+      const html = await (await app.request(loginPageRequest())).text();
+
+      expect(html).toContain('<input type="password" id="password" name="password" required=""/>');
+      expect(html).toContain(
+        '<hr/><form method="post" action="/login?transaction_id=txn-1">' +
+          '<input type="hidden" name="transaction_id" value="txn-1"/>' +
+          `<input type="hidden" name="csrf_token" value="${CSRF_TOKEN}"/>` +
+          '<input type="hidden" name="login_method" value="passkey"/>',
+      );
+    });
+
+    it('should tell the login view whether the password is offered', async () => {
+      const loginPage = vi.fn((params: LoginPageParams) => <p>{String(params.offersPassword)}</p>);
+      const { app } = await setUp(sampleTransaction(), {
+        loginMethods: [passkeyLogin([])],
+        loginMethodViews: [passkeyLoginView],
+        views: { loginPage },
+      });
+
+      expect(await (await app.request(loginPageRequest())).text()).toBe('<p>false</p>');
+      expect(loginPage.mock.calls[0]?.[0].loginMethods).toHaveLength(1);
+    });
+
+    it('should answer 500 for a method without a view, not a page without its form', async () => {
+      const report = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { app } = await setUp(sampleTransaction(), { loginMethods: [passwordLogin, passkeyLogin([])] });
+
+      const response = await app.request(loginPageRequest());
+
+      expect(response.status).toBe(500);
+      expect(String(report.mock.calls[0]?.[0])).toContain('The login method "passkey" has no view.');
+      report.mockRestore();
+    });
+  });
+
   it('should send the response of a function in place of the form, and of the answer to it', async () => {
     const { app } = await setUp();
     const answer = { kind: 'response', response: { status: 403, headers: { 'X-Policy': 'closed' }, body: { closed: true } } } as const;
@@ -133,6 +190,21 @@ describe('loginRoute', () => {
       expect(response.headers.getSetCookie()).toEqual([
         `session_id=${sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/`,
       ]);
+    });
+
+    // Post/Redirect/Get: a reload of the page of the next method does not send the first one again.
+    it('should redirect to the login page, without a session cookie, while the login needs another method', async () => {
+      const { app, db } = await setUp(sampleTransaction(), {
+        loginMethods: [passwordLogin, totpLogin({ alice: 'secret-of-alice' })],
+        loginPolicy: () => ({ next: ['totp'] }),
+      });
+
+      const response = await app.request(loginPost('correct-password'));
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toBe('https://op.example.com/login?transaction_id=txn-1');
+      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(db.browserSessions.size).toBe(0);
     });
 
     it('should show the form again with the failure and the attempts left', async () => {

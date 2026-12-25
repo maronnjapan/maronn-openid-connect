@@ -18,4 +18,18 @@ describe('loginGoogleRoute', () => {
 
     expect(response).toMatchObject({ status: 403, headers: { 'X-Policy': 'closed' }, body: '{"closed":true}' });
   });
+
+  // OIDC Core 1.0 §3.1.2.3: the login goes on with the methods the loginPolicy asks for, on the login page.
+  it('should redirect to the login page while the login needs another method', async () => {
+    vi.mocked(completeGoogleLogin).mockResolvedValueOnce({ kind: 'continue', transactionId: 'txn-1' });
+    const { deps } = await providerDependencies();
+    const response = await loginGoogleRoute.handlers.POST({ request: providerRequestTo('/login/google', { method: 'POST' }), deps, edge });
+
+    expect(response).toEqual({
+      status: 302,
+      headers: { Location: 'https://op.example.com/login?transaction_id=txn-1' },
+      cookies: [],
+      body: null,
+    });
+  });
 });

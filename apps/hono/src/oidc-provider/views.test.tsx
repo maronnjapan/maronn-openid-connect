@@ -108,6 +108,40 @@ describe('defaultViews', () => {
 
       expect(html).toContain('<section class="client"><p>Sign in to continue to <strong>client-1</strong>.</p></section>');
     });
+
+    /** What the login page shows below the client, for the methods the login step offers. */
+    async function formsOf(params: Pick<LoginPageParams, 'offersPassword' | 'loginMethods'>): Promise<string> {
+      const html = await htmlOf(
+        defaultViews.loginPage({ transactionId: 'txn-1', csrfToken: 'csrf-1', client: { clientId: 'client-1' }, ...params }),
+      );
+      return html.slice(html.indexOf('</section>') + '</section>'.length, html.indexOf('</body>'));
+    }
+
+    it('should show the password form, which names its login method, when the caller does not say what is offered', async () => {
+      const html = await formsOf({});
+
+      expect(html).toContain('<input type="hidden" name="login_method" value="password"/>');
+      expect(html).toContain('<input type="password" id="password" name="password" required=""/>');
+      expect(html).not.toContain('<hr/>');
+    });
+
+    it('should show the other methods below the password form, each after a rule', async () => {
+      const html = await formsOf({ offersPassword: true, loginMethods: [<b>passkey</b>, <b>google</b>] });
+
+      expect(html).toContain('</form><hr/><b>passkey</b><hr/><b>google</b>');
+    });
+
+    it('should show the other methods alone when the password is not offered', async () => {
+      expect(await formsOf({ offersPassword: false, loginMethods: [<b>passkey</b>, <b>google</b>] })).toBe(
+        '<b>passkey</b><hr/><b>google</b>',
+      );
+    });
+
+    it('should say so when no method is offered', async () => {
+      expect(await formsOf({ offersPassword: false, loginMethods: [] })).toBe(
+        '<p>No login method is available. Start again from the application.</p>',
+      );
+    });
   });
 
   describe('consentPage', () => {

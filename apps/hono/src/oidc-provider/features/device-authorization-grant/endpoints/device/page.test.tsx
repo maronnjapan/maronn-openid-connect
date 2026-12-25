@@ -2,24 +2,29 @@ import { INVALID_USER_CODE_MESSAGE } from '@maronn-openid-connect/experimental/d
 import { describe, expect, it } from 'vitest';
 import {
   cookieHeaderOf,
+  MISSING_LOGIN_METHODS,
   pendingDeviceRecord,
   signInBrowser,
 } from '../../../../../test-support/browser-flows.js';
 import { formPost, mountRoutes, requestTo } from '../../../../../test-support/context.js';
+import { totpLogin } from '../../../../../test-support/login-methods.js';
+import type { OidcProviderOptions } from '../../../../app.js';
 import { createEmptyDatabase } from '../../../../db/memory/database.js';
 import { createProviderStores } from '../../../../db/memory/stores.js';
 import { registerUser } from '../../../../db/memory/users.js';
+import { passwordLogin } from '../../../../endpoints/login/password-login.js';
 import { InMemoryDeviceAuthorizationStore } from '../../store.js';
 import { deviceApproveRoute, deviceLoginRoute, deviceRoute } from './page.js';
 
 /** The device screens on a database with alice, and a fresh device store holding one pending record. */
-async function deviceApp() {
+async function deviceApp(options: Partial<OidcProviderOptions> = {}) {
   const db = createEmptyDatabase();
   await registerUser(db, { sub: 'alice', password: 'correct-password' });
   const store = new InMemoryDeviceAuthorizationStore();
   const record = pendingDeviceRecord();
   await store.save(record);
-  const app = mountRoutes([deviceRoute, deviceLoginRoute, deviceApproveRoute], { db, values: { deviceAuthorizationStore: store } });
+  const values = { deviceAuthorizationStore: store };
+  const app = mountRoutes([deviceRoute, deviceLoginRoute, deviceApproveRoute], { db, values, options });
   return { app, db, record };
 }
 
@@ -142,5 +147,51 @@ describe('deviceRoute', () => {
       'oidc_device_BCDFGHJK=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0',
     ]);
     expect(record).toMatchObject({ status: 'approved', subject: 'alice' });
+  });
+
+  // The screens sign in with a password only, so what the policy asks for besides cannot be done on them.
+  describe('With a loginPolicy that asks for a TOTP code', () => {
+    const totp = { next: ['totp'] };
+    const CREDENTIALS = { username: 'alice', password: 'correct-password' };
+
+    /** The device screens with a policy, and a browser that has entered the user_code. */
+    async function enteredCode(loginPolicy: OidcProviderOptions['loginPolicy']) {
+      const { app, record } = await deviceApp({ loginMethods: [passwordLogin, totpLogin({})], loginPolicy });
+      const enterCode = (cookie = '') =>
+        app.request(formPost('/device', { user_code: 'BCDF-GHJK' }, { Cookie: cookie }));
+      const entry = await enterCode();
+      const cookie = cookieHeaderOf(entry.headers.getSetCookie());
+      const login = await app.request(
+        formPost('/device/login', { user_code: 'BCDF-GHJK', csrf_token: csrfTokenOf(await entry.text()), ...CREDENTIALS }, {
+          Cookie: cookie,
+        }),
+      );
+      return { app, record, enterCode, cookie, login };
+    }
+
+    it('should answer the sign-in with 403 and the error page, without a session cookie', async () => {
+      const { login, record } = await enteredCode(() => totp);
+
+      expect(login.status).toBe(403);
+      expect(await login.text()).toContain(`<p>${MISSING_LOGIN_METHODS.error}</p>`);
+      expect(login.headers.getSetCookie()).toEqual([]);
+      expect(record.status).toBe('pending');
+    });
+
+    it('should answer the approval and the user_code of a browser signed in before with 403 and the error page', async () => {
+      let asksForTotp = false;
+      const { app, record, enterCode, cookie, login } = await enteredCode(() => (asksForTotp ? totp : { complete: true }));
+      const signedIn = `${cookie}; ${cookieHeaderOf(login.headers.getSetCookie())}`;
+      const approval = { user_code: 'BCDF-GHJK', csrf_token: csrfTokenOf(await login.text()), decision: 'approve' };
+
+      asksForTotp = true;
+      const refused = [await app.request(formPost('/device/approve', approval, { Cookie: signedIn })), await enterCode(signedIn)];
+
+      expect(refused.map(({ status }) => status)).toEqual([403, 403]);
+      expect(await Promise.all(refused.map((response) => response.text()))).toEqual(
+        refused.map(() => expect.stringContaining(`<p>${MISSING_LOGIN_METHODS.error}</p>`)),
+      );
+      expect(record.status).toBe('pending');
+    });
   });
 });

@@ -20,7 +20,7 @@ async function rendered(query: string): Promise<ReactNode | PageRedirect | undef
   const { deps, stores } = await providerDependencies();
   await storeTransaction(stores, 'txn-1', { scope: 'openid profile', clientId: 'rp-1' });
   const request = providerRequestTo('/consent' + query, { headers: { Cookie: '__Host-oidc_txn=txn-1' } });
-  return consentPage.render({ request, deps, edge, Script: () => null });
+  return consentPage.render({ request, deps, edge, loginMethodViews: [], Script: () => null });
 }
 
 /** The HTML of the screen a page shows. */

@@ -7,6 +7,7 @@ import type { LoginError } from '../../../../../endpoints/login/screen.js';
 import { step } from '../../../../../endpoints/step.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 import type { GoogleLoginConfig } from '../../../config.js';
+import { GOOGLE_LOGIN_ID } from '../../../login-method.js';
 import type { GoogleLoginCallbackInput } from '../outcome.js';
 
 export const meta = step({
@@ -17,7 +18,7 @@ export const meta = step({
   label: 'Google の ID トークンと nonce を検証する',
   function: 'verifyGoogleLoginCallback',
   consumes: ['input'],
-  produces: ['transactionId', 'subject'],
+  produces: ['transactionId', 'user'],
   removable: false,
 });
 
@@ -25,7 +26,7 @@ export async function verifyGoogleLoginCallback(
   deps: Pick<ProviderDependencies, 'googleLoginNonceStore' | 'googleIdTokenVerifier' | 'googleAccountResolver'>,
   input: GoogleLoginCallbackInput,
   googleLogin: GoogleLoginConfig,
-): Promise<{ transactionId: string; subject: string } | LoginError> {
+): Promise<{ transactionId: string; user: { method: string; subject: string; amr: readonly string[] } } | LoginError> {
   const nonceStore = deps.googleLoginNonceStore;
   const verifier = deps.googleIdTokenVerifier;
   const accountResolver = deps.googleAccountResolver;
@@ -41,7 +42,7 @@ export async function verifyGoogleLoginCallback(
       requireVerifiedEmail: googleLogin.requireVerifiedEmail,
     });
     const subject = await resolveGoogleLoginSubject(login.account, accountResolver);
-    return { transactionId: login.transactionId, subject };
+    return { transactionId: login.transactionId, user: { method: GOOGLE_LOGIN_ID, subject, amr: [] } };
   } catch (error) {
     if (!(error instanceof GoogleLoginError)) throw error;
     return {

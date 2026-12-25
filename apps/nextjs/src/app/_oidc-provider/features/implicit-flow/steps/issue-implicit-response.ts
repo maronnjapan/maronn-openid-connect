@@ -16,7 +16,7 @@ import { step } from '../../../endpoints/step';
 import { idTokenSidOf } from '../../../logged-in-clients';
 import { sessionResponseExtrasOf } from '../../../session-response';
 import { resolveGrantableScopes } from '../../../scopes';
-import type { AuthSessionInfo } from '../../../store';
+import type { ProviderSession } from '../../../session';
 import { implicitResponseModeOf } from '../response-mode';
 import { issueImplicitTokens } from '../tokens';
 import type { ProviderDependencies } from '../../../dependencies';
@@ -39,7 +39,7 @@ export async function issueImplicitConsentResponse(
   input: {
     transactionId: string;
     transaction: AuthTransaction;
-    session: AuthSessionInfo;
+    session: ProviderSession;
     issuer: string;
   },
 ): Promise<ConsentOutcome | undefined> {

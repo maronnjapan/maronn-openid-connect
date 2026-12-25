@@ -12,7 +12,7 @@ import { buildIdTokenPayload, generateIdToken } from '../oidc-provider/core/inde
 import type { CibaAuthenticationRequestRecord } from '../oidc-provider/features/ciba/request-store.js';
 import type { DeviceAuthorizationRecord } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { buildSessionCookie } from '../oidc-provider/cookies.js';
-import type { ProviderStores } from '../oidc-provider/store.js';
+import type { BrowserSessionInfo, ProviderStores } from '../oidc-provider/store.js';
 import { TEST_ISSUER } from './context.js';
 import { rs256Key } from './keys.js';
 
@@ -21,15 +21,17 @@ export const SESSION_AUTH_TIME = 1_700_000_000;
 
 /**
  * Put a browser (OP) session for subject into the stores, and return its id
- * with the Cookie header a browser holding it sends.
+ * with the Cookie header a browser holding it sends. loginMethods is what a
+ * provider with a loginPolicy records of the login.
  */
 export async function signInBrowser(
   stores: ProviderStores,
   subject: string,
   authTime = SESSION_AUTH_TIME,
+  loginMethods?: BrowserSessionInfo['loginMethods'],
 ): Promise<{ sessionId: string; cookie: string }> {
   const sessionId = 'session-' + crypto.randomUUID();
-  await stores.browserSessionStore.set(sessionId, { subject, authTime });
+  await stores.browserSessionStore.set(sessionId, { subject, authTime, ...(loginMethods && { loginMethods }) });
   return { sessionId, cookie: cookieHeaderOf([buildSessionCookie(sessionId)]) };
 }
 
@@ -43,6 +45,21 @@ export function cookieHeaderOf(setCookies: readonly string[]): string {
     .map((cookie) => cookie.split(';')[0] ?? '')
     .filter((pair) => !pair.endsWith('='))
     .join('; ');
+}
+
+/** The login methods of a browser that signed in with a password alone. */
+export const PASSWORD_ONLY = [{ method: 'password', amr: ['pwd'], time: SESSION_AUTH_TIME }];
+
+/** The answer to an approval that needs more login methods than the browser signed in with. */
+export const MISSING_LOGIN_METHODS = {
+  kind: 'error',
+  error: 'Sign in from an application with every login method this provider requires, then try again.',
+  statusCode: 403,
+};
+
+/** What the mappers of the screens take out of a request that carries this Cookie header (null: none). */
+export function requestWith(cookie: string | null): { cookie: string | null; request: { cookie: string | null } } {
+  return { cookie, request: { cookie } };
 }
 
 /** The value of the cookie name in a Set-Cookie value, or undefined when it is another cookie. */

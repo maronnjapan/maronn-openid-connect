@@ -41,12 +41,14 @@ describe('googleViews', () => {
 
 // The login page shows what googleLoginMethod.describe() returned (login-method.ts) with this view.
 describe('googleLoginMethodView', () => {
+  const input = { loginMethod: 'google', transactionId: 'txn-1', csrfToken: 'csrf-1' };
+
   it('should be the view of the google login method', () => {
     expect(googleLoginMethodView.id).toBe('google');
   });
 
   it('should render the Sign in with Google button with the attributes it is given', async () => {
-    const html = await htmlOf(googleLoginMethodView.render(defaultViews, googleSignIn));
+    const html = await htmlOf(googleLoginMethodView.render(defaultViews, googleSignIn, input));
 
     expect(html).toBe(
       '<hr/><section aria-label="Sign in with Google">' +
@@ -60,7 +62,7 @@ describe('googleLoginMethodView', () => {
   it('should render with the button the views option replaced', async () => {
     const views = { ...defaultViews, googleSignInButton: customButton };
 
-    const html = await htmlOf(googleLoginMethodView.render(views, googleSignIn));
+    const html = await htmlOf(googleLoginMethodView.render(views, googleSignIn, input));
 
     expect(html).toBe('<a href="/custom-google">nonce-&quot;1&quot;</a>');
   });

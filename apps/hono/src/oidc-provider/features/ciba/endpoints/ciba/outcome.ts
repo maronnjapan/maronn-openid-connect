@@ -1,6 +1,8 @@
 import { CibaVerificationError } from '../../errors.js';
 import { listPendingCibaRequests } from '../../verification.js';
+import { missingLoginMethodsError, sessionMeetsLoginPolicy } from '../../../../login-policy.js';
 import { resolveGrantableScopes } from '../../../../scopes.js';
+import type { ProviderSession, SessionRequestInput } from '../../../../session.js';
 import type { ProviderDependencies } from '../../../../dependencies.js';
 
 export interface CibaPendingRequest {
@@ -29,6 +31,7 @@ export type CibaOutcome =
 
 export interface CibaDeviceRequestInput {
   cookie: string | null;
+  request: SessionRequestInput;
 }
 
 export interface CibaLoginSubmission extends CibaDeviceRequestInput {
@@ -56,19 +59,26 @@ export function remainingSeconds(expiresAt: Date): number {
 }
 
 export async function listPendingRequests(
-  deps: Pick<ProviderDependencies, 'cibaAuthenticationRequestStore'>,
-  subject: string,
-): Promise<CibaPendingRequest[]> {
+  deps: Pick<ProviderDependencies, 'cibaAuthenticationRequestStore' | 'loginMethods' | 'loginPolicy'>,
+  session: Pick<ProviderSession, 'subject' | 'loginMethods'>,
+  request: SessionRequestInput,
+): Promise<{ requests: CibaPendingRequest[] } | ReturnType<typeof missingLoginMethodsError>> {
   const cibaStore = deps.cibaAuthenticationRequestStore;
-  const pending = await listPendingCibaRequests({ subject, store: cibaStore });
-  return Promise.all(
+  const pending = await listPendingCibaRequests({ subject: session.subject, store: cibaStore });
+  const canApprove = await Promise.all(
+    pending.map((record) => sessionMeetsLoginPolicy(deps, session, record, request)),
+  );
+  // [^ciba.ciba.outcome.1]
+  if (pending.length > 0 && !canApprove.includes(true)) return missingLoginMethodsError();
+  const requests = await Promise.all(
     pending.map(async (record) => ({
       authReqId: record.authReqId,
       clientId: record.clientId,
-      scopes: await resolveGrantableScopes(record.scope, subject),
+      scopes: await resolveGrantableScopes(record.scope, session.subject),
       bindingMessage: record.bindingMessage,
       expiresInSeconds: remainingSeconds(record.expiresAt),
       csrfToken: record.csrfToken ?? '',
     })),
   );
+  return { requests };
 }

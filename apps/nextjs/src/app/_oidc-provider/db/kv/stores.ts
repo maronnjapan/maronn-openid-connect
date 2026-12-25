@@ -13,6 +13,7 @@ import {
   type AuthSessionInfo,
   type AuthSessionStorage,
   type AuthorizationCodeStorage,
+  type BrowserSessionInfo,
   type BrowserSessionStorage,
   type ConsentStorage,
   type ProviderStores,
@@ -429,11 +430,15 @@ export function createProviderStores(db: KvDatabase): ProviderStores {
   const browserSessionStore: BrowserSessionStorage = {
     async set(sessionId, info) {
       const record: BrowserSessionRecord = { subject: info.subject, auth_time: info.authTime };
+      if (info.loginMethods !== undefined) record.login_methods = info.loginMethods;
       await write(keys.browserSession(sessionId), record);
     },
     async get(sessionId) {
       const record = await read<BrowserSessionRecord>(keys.browserSession(sessionId));
-      return record ? { subject: record.subject, authTime: record.auth_time } : undefined;
+      if (!record) return undefined;
+      const info: BrowserSessionInfo = { subject: record.subject, authTime: record.auth_time };
+      if (record.login_methods !== undefined) info.loginMethods = record.login_methods;
+      return info;
     },
     async addClient(sessionId, clientId) {
       const clients = (await read<BrowserSessionClientsRecord>(keys.browserSessionClients(sessionId))) ?? [];

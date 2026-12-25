@@ -14,15 +14,22 @@ import {
   transactionOf,
 } from '../../../../test-support/authorize.js';
 import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
+import { totpLogin } from '../../../../test-support/login-methods.js';
+import type { OidcProviderOptions } from '../../../app.js';
+import type { LoginPolicy } from '../../../login-policy.js';
 import type { SessionRequestInput } from '../../../session.js';
+import { passwordLogin } from '../../login/password-login.js';
 import { completePromptNoneRequest } from './authenticate-silently.js';
 
 /** What the session resolver reads from a request of the browser that holds the session cookie. */
 const SESSION_REQUEST: SessionRequestInput = { cookie: 'session_id=' + SESSION_ID };
 
 /** The dependencies of a provider with the transaction stored. */
-async function silentDependencies(transaction: AuthTransaction = transactionOf()) {
-  const provider = await providerDependencies();
+async function silentDependencies(
+  transaction: AuthTransaction = transactionOf(),
+  options: Partial<OidcProviderOptions> = {},
+) {
+  const provider = await providerDependencies({ options });
   await storeTransaction(provider.stores, transaction);
   return { ...provider, transaction };
 }
@@ -122,6 +129,40 @@ describe('completePromptNoneRequest', () => {
       expect(authorizationRedirectOf(outcome)).toEqual(
         errorRedirect('login_required', 'Session exceeds the requested max_age; re-authentication required'),
       );
+    });
+
+    // OIDC Core 1.0 §3.1.2.1: a login that still needs a method cannot go on without a screen.
+    describe('With a loginPolicy', () => {
+      const PASSWORD = { method: 'password', amr: ['pwd'], time: secondsAgo(30) };
+
+      /** Alice signed in with the methods and consented, and the client asks for prompt=none. */
+      async function silentRequest(loginPolicy: LoginPolicy, loginMethods?: (typeof PASSWORD)[]) {
+        const { deps, db, stores, transaction } = await silentDependencies(transactionOf(), {
+          loginMethods: [passwordLogin, totpLogin({})],
+          loginPolicy,
+        });
+        await signIn(stores, { loginMethods });
+        await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
+        return { outcome: await completePromptNoneRequest(deps, SESSION_REQUEST, inputOf(transaction)), db };
+      }
+
+      it('should return the session with its login methods when the policy accepts them', async () => {
+        const { outcome } = await silentRequest(() => ({ complete: true }), [PASSWORD]);
+
+        expect(outcome).toMatchObject({ session: { subject: SUBJECT, loginMethods: [PASSWORD] } });
+      });
+
+      it.each<[string, (typeof PASSWORD)[] | undefined]>([
+        ['lacks a method the policy asks for', [PASSWORD]],
+        ['does not say how the End-User signed in', undefined],
+      ])('should redirect login_required and drop the transaction when the session %s', async (_name, loginMethods) => {
+        const { outcome, db } = await silentRequest(() => ({ next: ['totp'] }), loginMethods);
+
+        expect(authorizationRedirectOf(outcome)).toEqual(
+          errorRedirect('login_required', 'The session lacks a login method that this request requires'),
+        );
+        expect(db.transactions.has('auth_txn:' + TRANSACTION_ID)).toBe(false);
+      });
     });
 
     it('should redirect server_error with the failure message when the session lookup fails', async () => {

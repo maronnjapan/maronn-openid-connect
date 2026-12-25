@@ -1,14 +1,17 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { providerDependencies, providerRequestTo } from '../../../../test-support/context';
+import { providerDependencies, providerRequestOf, providerRequestTo, formPost } from '../../../../test-support/context';
 import { storeTransaction } from '../../../../test-support/fixtures';
+import { codeLogin, codeLoginView } from '../../../../test-support/login-methods';
+import { loginMethodViewsFor, type OidcProviderOptions } from '../../app';
 import type { AuthTransaction } from '../../core';
-import type { ProviderConfig } from '../../config';
+import { registerUser } from '../../db/memory/users';
 import type { PageInput, PageRedirect } from '../../pages/react-page';
 import { edge } from '../../provider';
 import type { ProviderResponse } from '../handler';
-import { loginAnswerRoute, loginPage } from './pages';
+import { loginAnswerRoute, loginPage, loginSubmitRoute } from './pages';
+import { passwordLogin } from './password-login';
 import { prepareLogin } from './pipeline';
 
 // The functions of steps.config.ts are wired in by the CLI, so no step of this app answers in place of the screen.
@@ -20,13 +23,17 @@ vi.mock('./pipeline', async (importActual) => {
 /** The page of a transaction this browser is in, for a query. */
 async function rendered(
   query: string,
-  input: { transaction?: Partial<AuthTransaction>; config?: Partial<ProviderConfig> } = {},
+  input: {
+    transaction?: Partial<AuthTransaction>;
+    options?: Partial<OidcProviderOptions>;
+    loginMethodViews?: PageInput['loginMethodViews'];
+  } = {},
 ): Promise<ReactNode | PageRedirect | undefined> {
-  const { deps, stores } = await providerDependencies({ options: { config: input.config } });
+  const { deps, stores } = await providerDependencies({ options: input.options });
   await storeTransaction(stores, 'txn-1', input.transaction);
   const request = providerRequestTo('/login' + query, { headers: { Cookie: '__Host-oidc_txn=txn-1' } });
   const Script: PageInput['Script'] = ({ src }) => <script src={src} data-after-react="" />;
-  return loginPage.render({ request, deps, edge, Script });
+  return loginPage.render({ request, deps, edge, loginMethodViews: input.loginMethodViews ?? loginMethodViewsFor({}), Script });
 }
 
 /** The HTML of the screen a page shows. */
@@ -43,6 +50,7 @@ describe('loginPage', () => {
     expect(html).toContain('<form action="/login/submit?transaction_id=txn-1" method="post">');
     expect(html).toContain('<input type="hidden" name="transaction_id" value="txn-1"/>');
     expect(html).toContain('<input type="hidden" name="csrf_token" value="csrf-txn-1"/>');
+    expect(html).toContain('<input type="hidden" name="login_method" value="password"/>');
     expect(html).toContain('value="alice@example.com"');
     expect(html).not.toContain('role="alert"');
   });
@@ -58,10 +66,60 @@ describe('loginPage', () => {
   });
 
   it('should load the script of the Google button with the Script of the framework', async () => {
-    const html = htmlOf(await rendered('?transaction_id=txn-1', { config: { googleLogin: { clientId: 'google-client' } } }));
+    const html = htmlOf(await rendered('?transaction_id=txn-1', { options: { config: { issuer: 'https://op.example.com', googleLogin: { clientId: 'google-client' } } } }));
 
     expect(html).toContain('<script src="https://accounts.google.com/gsi/client" data-after-react="">');
     expect(html).toContain('data-login_uri="https://op.example.com/login/google"');
+  });
+
+  describe('The forms of the login methods', () => {
+    it('should show the form of a method, with the values the login step checks, below the password form', async () => {
+      const html = htmlOf(
+        await rendered('?transaction_id=txn-1', {
+          options: { loginMethods: [passwordLogin, codeLogin] },
+          loginMethodViews: [codeLoginView],
+        }),
+      );
+
+      expect(html.indexOf('name="password"')).toBeLessThan(html.indexOf('value="code"'));
+      expect(html).toContain(
+        '<div><form action="/login/submit?transaction_id=txn-1" method="post">' +
+          '<input type="hidden" name="transaction_id" value="txn-1"/>' +
+          '<input type="hidden" name="csrf_token" value="csrf-txn-1"/>' +
+          '<input type="hidden" name="login_method" value="code"/>' +
+          '<script src="/code.js" data-after-react=""></script>' +
+          '<input maxLength="6" name="code"/></form></div>',
+      );
+    });
+
+    it('should leave out the password form when the password is not offered', async () => {
+      const html = htmlOf(
+        await rendered('?transaction_id=txn-1', {
+          options: { loginMethods: [codeLogin] },
+          loginMethodViews: [codeLoginView],
+        }),
+      );
+
+      expect(html).toContain('name="code"');
+      expect(html).not.toContain('name="password"');
+      expect(html).not.toContain('No login method is available.');
+    });
+
+    it('should say so when no login method is available', async () => {
+      const html = htmlOf(await rendered('?transaction_id=txn-1', { options: { loginMethods: [] } }));
+
+      expect(html).toContain('<p>No login method is available. Start again from the application.</p>');
+      expect(html).not.toContain('<form');
+    });
+
+    it('should fail for a method without a view, not show a page without its form', async () => {
+      const page = await rendered('?transaction_id=txn-1', {
+        options: { loginMethods: [passwordLogin, codeLogin] },
+        loginMethodViews: [],
+      });
+
+      expect(() => htmlOf(page)).toThrow('The login method "code" has no view.');
+    });
   });
 
   // A page of Next.js decides neither the status, the headers nor the body, so a route sends the response.
@@ -86,5 +144,61 @@ describe('loginAnswerRoute', () => {
 
   it('should go back to the screen when no function answers', async () => {
     expect(await answered()).toMatchObject({ status: 303, headers: { Location: 'https://op.example.com/login?transaction_id=txn-1' } });
+  });
+});
+
+describe('loginSubmitRoute', () => {
+  /** The provider with alice, a code as the second method for everyone, and a transaction this browser is in. */
+  async function setUp() {
+    const { deps, db, stores } = await providerDependencies({
+      options: {
+        loginMethods: [passwordLogin, codeLogin],
+        loginPolicy: ({ completed }) =>
+          completed.some(({ method }) => method === 'code') ? { complete: true } : { next: ['code'] },
+      },
+    });
+    await registerUser(db, { sub: 'alice', password: 'correct-password' });
+    await storeTransaction(stores, 'txn-1');
+    /** The csrf_token of the form this browser is shown now, and the answer to sending it. */
+    const submit = (fields: Record<string, string>): Promise<ProviderResponse> => {
+      const request = formPost(
+        '/login/submit?transaction_id=txn-1',
+        { transaction_id: 'txn-1', csrf_token: 'csrf-txn-1', ...fields },
+        { Cookie: '__Host-oidc_txn=txn-1', 'Sec-Fetch-Site': 'same-origin' },
+      );
+      return loginSubmitRoute.handlers.POST({ request: providerRequestOf(request), deps, edge });
+    };
+    return { db, submit };
+  }
+
+  // Post/Redirect/Get: a reload of the page of the next method does not send the first one again.
+  it('should go back to the login page, without a session cookie, while the login needs another method', async () => {
+    const { db, submit } = await setUp();
+
+    const answer = await submit({ login_method: 'password', username: 'alice', password: 'correct-password' });
+
+    expect(answer).toEqual({
+      status: 303,
+      headers: { Location: 'https://op.example.com/login?transaction_id=txn-1' },
+      cookies: [],
+      body: null,
+    });
+    expect(db.browserSessions.size).toBe(0);
+  });
+
+  // OIDC Core 1.0 §3.1.2.3: the End-User is signed in once every method the loginPolicy asks for is done.
+  it('should go on to the consent screen with the session cookie after the last method', async () => {
+    const { db, submit } = await setUp();
+    await submit({ login_method: 'password', username: 'alice', password: 'correct-password' });
+
+    const answer = await submit({ login_method: 'code', code: '123456' });
+
+    const [sessionId] = [...db.browserSessions.keys()];
+    expect(answer).toEqual({
+      status: 303,
+      headers: { Location: 'https://op.example.com/consent?transaction_id=txn-1' },
+      cookies: [`session_id=${sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/`],
+      body: null,
+    });
   });
 });

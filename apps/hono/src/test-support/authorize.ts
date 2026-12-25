@@ -21,7 +21,7 @@ import type {
   AuthorizationResponseMode,
   AuthorizationResponseParameters,
 } from '../oidc-provider/endpoints/authorize/response-mode.js';
-import type { ProviderStores } from '../oidc-provider/store.js';
+import type { BrowserSessionInfo, ProviderStores } from '../oidc-provider/store.js';
 import { TEST_ISSUER } from './context.js';
 
 export const CLIENT_ID = 'client-1';
@@ -113,12 +113,13 @@ export function secondsAgo(seconds: number): number {
  */
 export async function signIn(
   stores: ProviderStores,
-  session: { subject?: string; authTime?: number; sessionId?: string } = {},
+  session: Partial<BrowserSessionInfo> & { sessionId?: string } = {},
 ): Promise<string> {
   const sessionId = session.sessionId ?? SESSION_ID;
   await stores.browserSessionStore.set(sessionId, {
     subject: session.subject ?? SUBJECT,
     authTime: session.authTime ?? secondsAgo(10),
+    ...(session.loginMethods && { loginMethods: session.loginMethods }),
   });
   return 'session_id=' + sessionId;
 }

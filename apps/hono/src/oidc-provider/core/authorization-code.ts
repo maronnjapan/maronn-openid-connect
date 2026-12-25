@@ -16,6 +16,7 @@ export interface AuthorizationCodeData {
   expiresAt: number;
   nonce?: string;
   authTime?: number;
+  loginAmr?: string[];
   audience?: string[];
   acrValues?: string;
   claims?: ClaimsParameter;
@@ -27,6 +28,7 @@ export interface CreateAuthorizationCodeOptions {
   authorizationResponse: AuthorizationResponseParams;
   subject: string;
   authTime: number;
+  loginAmr?: string[];
   ttlSeconds?: number;
   sessionId?: string;
 }
@@ -36,13 +38,14 @@ const DEFAULT_AUTH_CODE_TTL_SECONDS = 300;
 export async function createAuthorizationCode(
   options: CreateAuthorizationCodeOptions,
 ): Promise<AuthorizationCodeData> {
-  const { authorizationResponse, subject, authTime, ttlSeconds, sessionId } = options;
+  const { authorizationResponse, subject, authTime, loginAmr, ttlSeconds, sessionId } = options;
 
   return buildAuthorizationCodeData(authorizationResponse, {
     code: generateRandomString(32),
     grantId: generateRandomString(32),
     subject,
     authTime,
+    loginAmr,
     ttlSeconds: ttlSeconds ?? DEFAULT_AUTH_CODE_TTL_SECONDS,
     now: Math.floor(Date.now() / 1000),
     sessionId,
@@ -56,12 +59,13 @@ export function buildAuthorizationCodeData(
     grantId: string;
     subject: string;
     authTime: number;
+    loginAmr?: string[];
     ttlSeconds: number;
     now: number;
     sessionId?: string;
   },
 ): AuthorizationCodeData {
-  const { code, grantId, subject, authTime, ttlSeconds, now, sessionId } = options;
+  const { code, grantId, subject, authTime, loginAmr, ttlSeconds, now, sessionId } = options;
 
   const data: AuthorizationCodeData = {
     code,
@@ -93,6 +97,9 @@ export function buildAuthorizationCodeData(
   }
   if (authorizationResponse.claims !== undefined) {
     data.claims = authorizationResponse.claims;
+  }
+  if (loginAmr !== undefined) {
+    data.loginAmr = loginAmr;
   }
   if (sessionId !== undefined) {
     data.sessionId = sessionId;

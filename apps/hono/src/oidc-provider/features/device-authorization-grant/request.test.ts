@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { providerFormPost, providerRequestTo } from '../../../test-support/context.js';
+import { createProviderEdge } from '../../app.js';
 import {
   deviceAuthorizationRequestOf,
   deviceDecisionSubmissionOf,
   deviceLoginSubmissionOf,
   deviceUserCodeSubmissionOf,
 } from './request.js';
+
+const edge = createProviderEdge({});
 
 describe('deviceAuthorizationRequestOf', () => {
   it('should return the Content-Type and Authorization header values and the body as text', async () => {
@@ -67,20 +70,24 @@ describe('deviceUserCodeSubmissionOf', () => {
   it('should return the Cookie header and the user code of the form', async () => {
     const request = providerFormPost('/device', { user_code: 'WDJB-MJHT' }, { Cookie: 'device_session=abc' });
 
-    expect(await deviceUserCodeSubmissionOf(request)).toEqual({ cookie: 'device_session=abc', userCode: 'WDJB-MJHT' });
+    expect(await deviceUserCodeSubmissionOf(request, edge)).toEqual({
+      cookie: 'device_session=abc',
+      request: { cookie: 'device_session=abc' },
+      userCode: 'WDJB-MJHT',
+    });
   });
 
   // The mapper does not check the values: the step that looks the code up normalizes and rejects it.
   it('should return the user code as it was typed', async () => {
     const request = providerFormPost('/device', { user_code: ' wdjb mjht ' });
 
-    expect((await deviceUserCodeSubmissionOf(request)).userCode).toBe(' wdjb mjht ');
+    expect((await deviceUserCodeSubmissionOf(request, edge)).userCode).toBe(' wdjb mjht ');
   });
 
   it('should return an empty user code and a null cookie when the request carries neither', async () => {
     const request = providerRequestTo('/device', { method: 'POST' });
 
-    expect(await deviceUserCodeSubmissionOf(request)).toEqual({ cookie: null, userCode: '' });
+    expect(await deviceUserCodeSubmissionOf(request, edge)).toEqual({ cookie: null, request: { cookie: null }, userCode: '' });
   });
 });
 
@@ -92,8 +99,9 @@ describe('deviceLoginSubmissionOf', () => {
       { Cookie: 'device_session=abc' },
     );
 
-    expect(await deviceLoginSubmissionOf(request)).toEqual({
+    expect(await deviceLoginSubmissionOf(request, edge)).toEqual({
       cookie: 'device_session=abc',
+      request: { cookie: 'device_session=abc' },
       userCode: 'WDJB-MJHT',
       csrfToken: 'csrf-1',
       username: 'alice',
@@ -108,7 +116,7 @@ describe('deviceLoginSubmissionOf', () => {
       body: 'username=alice&username=bob',
     });
 
-    expect((await deviceLoginSubmissionOf(request)).username).toBe('bob');
+    expect((await deviceLoginSubmissionOf(request, edge)).username).toBe('bob');
   });
 
   it('should return empty fields when the body cannot be read as a form', async () => {
@@ -118,8 +126,9 @@ describe('deviceLoginSubmissionOf', () => {
       body: '{"username":"alice"}',
     });
 
-    expect(await deviceLoginSubmissionOf(request)).toEqual({
+    expect(await deviceLoginSubmissionOf(request, edge)).toEqual({
       cookie: null,
+      request: { cookie: null },
       userCode: '',
       csrfToken: '',
       username: '',
@@ -136,8 +145,9 @@ describe('deviceDecisionSubmissionOf', () => {
       { Cookie: 'device_session=abc' },
     );
 
-    expect(await deviceDecisionSubmissionOf(request)).toEqual({
+    expect(await deviceDecisionSubmissionOf(request, edge)).toEqual({
       cookie: 'device_session=abc',
+      request: { cookie: 'device_session=abc' },
       userCode: 'WDJB-MJHT',
       csrfToken: 'csrf-1',
       decision: 'deny',
@@ -147,6 +157,12 @@ describe('deviceDecisionSubmissionOf', () => {
   it('should return empty fields when the body cannot be read as a form', async () => {
     const request = providerRequestTo('/device/approve', { method: 'POST' });
 
-    expect(await deviceDecisionSubmissionOf(request)).toEqual({ cookie: null, userCode: '', csrfToken: '', decision: '' });
+    expect(await deviceDecisionSubmissionOf(request, edge)).toEqual({
+      cookie: null,
+      request: { cookie: null },
+      userCode: '',
+      csrfToken: '',
+      decision: '',
+    });
   });
 });

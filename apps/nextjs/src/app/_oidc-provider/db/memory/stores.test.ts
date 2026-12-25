@@ -13,6 +13,12 @@ import { registerUser } from './users';
 const NOW_MS = Date.UTC(2026, 0, 1);
 const NOW = NOW_MS / 1000;
 
+/** The login methods of a browser session, as a provider with a loginPolicy records them. */
+const LOGIN_METHODS = [
+  { method: 'password', amr: ['pwd'], time: NOW },
+  { method: 'totp', amr: ['otp'], time: NOW + 5 },
+];
+
 let db: MemoryDatabase;
 let stores: ReturnType<typeof createProviderStores>;
 
@@ -213,6 +219,28 @@ describe('createProviderStores', () => {
 
       expect(stored).toEqual({ subject: 'alice', authTime: NOW });
       expect(await stores.browserSessionStore.get('session-1')).toBeUndefined();
+    });
+
+    // The loginPolicy decides from this record whether a later request can reuse the session.
+    it('should return the login methods a browser session was stored with', async () => {
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW, loginMethods: LOGIN_METHODS });
+
+      expect(await stores.browserSessionStore.get('session-1')).toEqual({
+        subject: 'alice',
+        authTime: NOW,
+        loginMethods: LOGIN_METHODS,
+      });
+    });
+
+    it('should replace the login methods of a browser session saved again under the same id', async () => {
+      const [password] = LOGIN_METHODS;
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW, loginMethods: LOGIN_METHODS });
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW, loginMethods: [password!] });
+      const replaced = await stores.browserSessionStore.get('session-1');
+      await stores.browserSessionStore.set('session-1', { subject: 'alice', authTime: NOW });
+
+      expect(replaced).toEqual({ subject: 'alice', authTime: NOW, loginMethods: [password] });
+      expect(await stores.browserSessionStore.get('session-1')).toEqual({ subject: 'alice', authTime: NOW });
     });
 
     // OIDC Back-Channel Logout 1.0 §2.3: the OP keeps track of the clients a session logged into.

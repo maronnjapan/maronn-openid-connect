@@ -961,7 +961,7 @@ Hono / Express / Fastify の生成物では、トークンに載せる acr を `
 渡していなければ、要求された値のうち最も優先する値（先頭の値）を acr にし、amr は載せない。
 `claims` パラメータの `id_token.acr.values` も、`acr_values` と同じ要求として扱う（OIDC Core 1.0 §5.5.1.1）。
 要求が無ければ acr も載せない。
-Next.js の生成物では、`_oidc-provider/provider.ts` の `acrResolver` が同じく最も優先する値を返し、amr には使ったログイン方式の値を入れる。使った方式が分からないログイン済みのセッションでは、`pwd` を入れる。
+Next.js の生成物では、`_oidc-provider/provider.ts` の `acrResolver` が同じく最も優先する値を返し、amr には使ったログイン方式の値を入れる。使った方式が分からないログイン済みのセッションでは、`pwd` を入れる。クライアントが acr を要求しなければ、acr も amr も ID トークンに載せない。
 
 決めた acr は、ID トークンの `acr`、JWT のアクセストークンの `acr`（RFC 9068 §2.2.1）、アクセストークンの保存レコードに入る。
 保存レコードの acr はイントロスペクションのレスポンスにも `acr`（RFC 9470 §6.2）として載るので、クレームを持たない Opaque のアクセストークンでも、リソースサーバーは acr を確かめられる。

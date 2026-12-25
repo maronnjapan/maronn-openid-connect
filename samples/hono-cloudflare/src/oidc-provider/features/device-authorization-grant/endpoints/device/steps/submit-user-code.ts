@@ -3,7 +3,9 @@ import { buildDeviceBindingCookie } from '../../../cookies.js';
 import { parseSessionId } from '../../../../../cookies.js';
 import { resolveGrantableScopes } from '../../../../../scopes.js';
 import { type DeviceOutcome, type DeviceUserCodeSubmission, remainingTtlSeconds } from '../outcome.js';
+import { offersPasswordLogin } from '../../../../../endpoints/login/password-login.js';
 import { step } from '../../../../../endpoints/step.js';
+import { missingLoginMethodsError, sessionMeetsLoginPolicy } from '../../../../../login-policy.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
@@ -20,7 +22,10 @@ export const meta = step({
 });
 
 export async function submitDeviceUserCode(
-  deps: Pick<ProviderDependencies, 'deviceAuthorizationStore' | 'browserSessionStore'>,
+  deps: Pick<
+    ProviderDependencies,
+    'deviceAuthorizationStore' | 'browserSessionStore' | 'loginMethods' | 'loginPolicy'
+  >,
   input: DeviceUserCodeSubmission,
 ): Promise<DeviceOutcome> {
   const { userCode: submittedUserCode } = input;
@@ -43,6 +48,7 @@ export async function submitDeviceUserCode(
   const sessionId = parseSessionId(input.cookie);
   const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
   if (session) {
+    if (!(await sessionMeetsLoginPolicy(deps, session, record, input.request))) return missingLoginMethodsError();
     return {
       kind: 'approval',
       userCode: record.userCodeDisplay,
@@ -53,6 +59,7 @@ export async function submitDeviceUserCode(
     };
   }
 
+  if (!offersPasswordLogin(deps)) return missingLoginMethodsError();
   return {
     kind: 'login',
     userCode: record.userCodeDisplay,

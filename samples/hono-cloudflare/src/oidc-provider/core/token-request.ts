@@ -51,6 +51,7 @@ export interface AuthorizationCodeInfo {
   audience?: string[];
   acrValues?: string;
   claims?: import('./userinfo.js').ClaimsParameter;
+  loginAmr?: string[];
   sessionId?: string;
 }
 
@@ -99,6 +100,7 @@ export interface ValidatedAuthorizationCodeRequest {
   audience?: string[];
   acrValues?: string;
   claims?: import('./userinfo.js').ClaimsParameter;
+  loginAmr?: string[];
   sessionId?: string;
   codeVerified: boolean;
 }

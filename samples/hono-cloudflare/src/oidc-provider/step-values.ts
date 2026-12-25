@@ -87,6 +87,8 @@ export interface LoginAfterLoadTransaction {
 
 /** `/login` の `authenticate-user` の後で使える値。 */
 export interface LoginAfterAuthenticateUser extends LoginAfterLoadTransaction {
+  /** 認証に使ったログイン方式の `id`。パスワードなら `password`。 */
+  loginMethod: string;
   /** 認証したユーザー。 */
   subject: string;
 }
@@ -284,12 +286,14 @@ export interface StepConfig {
     'load-transaction'?: Insert<LoginAfterLoadTransaction>;
     /** csrf_token をトランザクションと照合する */
     'validate-csrf-token'?: Insert<LoginAfterLoadTransaction>;
-    /** 認証情報を確かめる */
+    /** 選ばれたログイン方式で、エンドユーザーを認証する */
     'authenticate-user'?: Insert<LoginAfterAuthenticateUser>;
     /** 失敗した試行を数える（ロックアウト） */
     'record-login-failure'?: Insert<LoginAfterRecordLoginFailure>;
     /** ログイン画面の表示内容を組み立てる（GET と POST の両方で動く） */
     'describe-login-screen'?: Insert<LoginAfterLoadTransaction>;
+    /** ログインを終えるか、次の方式を求めるかを決める */
+    'decide-login-completion'?: Insert<LoginAfterAuthenticateUser>;
     /** prompt=login: 既存のセッションを破棄する */
     'discard-session-for-fresh-login'?: Insert<LoginAfterAuthenticateUser>;
     /** ブラウザに OP のセッションを確立する */

@@ -1,15 +1,14 @@
 /** @jsxImportSource hono/jsx */
 import type { ProviderConfig } from '../../config.js';
 import { buildTransactionPath } from '../../core/index.js';
-import { features } from '../../features/enabled.js';
-import { loginMethodViewsOf } from '../../features/feature.js';
 import type { ProviderResponse } from '../../http.js';
 import { renderErrorPage } from '../../pages/errors.js';
 import { redirectWithCookies } from '../../pages/respond.js';
 import type { ScreenInput, ScreenRoute } from '../../pages/screen.js';
-import { renderView, type LoginPageParams, type ViewResult, type Views } from '../../views.js';
+import { renderView, type LoginPageParams, type Views } from '../../views.js';
 import { toResponse } from '../handler.js';
-import type { LoginMethodDisplay } from './login-method.js';
+import { loginMethodViewOf } from './login-method-view.js';
+import { PASSWORD_LOGIN_ID } from './password-login.js';
 import { prepareLogin, submitLogin } from './pipeline.js';
 import { loginRequestOf, loginSubmissionOf } from './request.js';
 import type { LoginScreen } from './screen.js';
@@ -23,36 +22,43 @@ export function renderLoginPage(views: Views, params: LoginPageParams): Promise<
   return renderView(<views.loginPage {...params} />);
 }
 
-function loginPageParams(views: Views, screen: LoginScreen): LoginPageParams {
+function loginPageParams(
+  { views, loginMethodViews }: Pick<ScreenInput, 'views' | 'loginMethodViews'>,
+  screen: LoginScreen,
+): LoginPageParams {
+  const { transactionId, csrfToken, loginHint, client } = screen;
+  const others = screen.loginMethods.filter(({ id }) => id !== PASSWORD_LOGIN_ID);
   return {
-    transactionId: screen.transactionId,
-    csrfToken: screen.csrfToken,
-    loginHint: screen.loginHint,
-    client: screen.client,
-    loginMethods: renderLoginMethods(views, screen.loginMethods),
+    transactionId,
+    csrfToken,
+    loginHint,
+    client,
+    offersPassword: screen.loginMethods.some(({ id }) => id === PASSWORD_LOGIN_ID),
+    loginMethods: others.map(({ id, display }) =>
+      loginMethodViewOf(loginMethodViews, id).render(views, display, { loginMethod: id, transactionId, csrfToken }),
+    ),
   };
 }
 
-function renderLoginMethods(views: Views, loginMethods: LoginMethodDisplay[]): ViewResult[] {
-  const methodViews = loginMethodViewsOf(features);
-  return loginMethods.flatMap(({ id, display }) =>
-    methodViews.filter((view) => view.id === id).map((view) => view.render(views, display)),
-  );
+export function loginScreenUrl(config: ProviderConfig, transactionId: string): string {
+  return new URL(buildTransactionPath('/login', transactionId), config.issuer).toString();
 }
 
 export function consentScreenUrl(config: ProviderConfig, transactionId: string): string {
   return new URL(buildTransactionPath('/consent', transactionId), config.issuer).toString();
 }
 
-async function showLogin({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  const screen = await prepareLogin(deps, loginRequestOf(request));
+async function showLogin(input: ScreenInput): Promise<ProviderResponse> {
+  const { request, deps, edge, views } = input;
+  const screen = await prepareLogin(deps, loginRequestOf(request, edge));
   if (screen.kind === 'error') return renderErrorPage(views, screen);
   if (screen.kind === 'response') return toResponse(screen.response);
-  return renderLoginPage(views, loginPageParams(views, screen));
+  return renderLoginPage(views, loginPageParams(input, screen));
 }
 
-async function signIn({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  const outcome = await submitLogin(deps, await loginSubmissionOf(request));
+async function signIn(input: ScreenInput): Promise<ProviderResponse> {
+  const { request, deps, edge, views } = input;
+  const outcome = await submitLogin(deps, await loginSubmissionOf(request, edge));
 
   if (outcome.kind === 'error') return renderErrorPage(views, outcome);
   if (outcome.kind === 'response') return toResponse(outcome.response);
@@ -64,10 +70,11 @@ async function signIn({ request, deps, views }: ScreenInput): Promise<ProviderRe
   }
   if (outcome.kind === 'invalid_credentials') {
     return renderLoginPage(views, {
-      ...loginPageParams(views, outcome.screen),
+      ...loginPageParams(input, outcome.screen),
       error: 'Invalid credentials',
       remainingAttempts: outcome.remainingAttempts,
     });
   }
+  if (outcome.kind === 'continue') return redirectWithCookies(loginScreenUrl(deps.config, outcome.transactionId));
   return redirectWithCookies(consentScreenUrl(deps.config, outcome.transactionId), outcome.cookies);
 }

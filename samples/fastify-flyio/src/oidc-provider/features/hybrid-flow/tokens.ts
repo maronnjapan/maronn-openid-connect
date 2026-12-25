@@ -21,11 +21,12 @@ import {
 } from '../implicit-flow/tokens.js';
 import { confirmationRecordOf } from '../../token-binding.js';
 import type { ProviderDependencies } from '../../dependencies.js';
+import { loginAmrOf, type ProviderSession } from '../../session.js';
 
 export interface HybridTokensInput {
   responseType: string;
   responseParams: AuthorizationResponseParams;
-  session: { subject: string; authTime: number; sessionId?: string };
+  session: ProviderSession;
   grantedScope: string[];
   codeConfirmation?: Readonly<Record<string, string>>;
   sid: string | undefined;
@@ -49,11 +50,13 @@ export async function issueHybridTokens(deps: IssueHybridTokensDependencies, inp
   const idTokenSigningKey = responseTypeIncludes(responseType, 'id_token')
     ? (await selectImplicitSigningKeys(deps, responseParams)).idTokenSigningKey
     : undefined;
+  const loginAmr = loginAmrOf(session);
   const { acr, amr } = await resolveImplicitAcrAmr(deps, {
     subject: session.subject,
     clientId: responseParams.clientId,
     acrValues: responseParams.acrValues,
     claims: responseParams.claims,
+    loginAmr,
   });
 
   const authCodeData = buildAuthorizationCodeData(
@@ -63,6 +66,7 @@ export async function issueHybridTokens(deps: IssueHybridTokensDependencies, inp
       grantId,
       subject: session.subject,
       authTime: session.authTime,
+      loginAmr,
       ttlSeconds: config.authorizationCodeTtl,
       now: issuedAt,
       sessionId: session.sessionId,

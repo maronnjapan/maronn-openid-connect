@@ -1,8 +1,9 @@
 import { AuthTransactionError } from '../../core/index.js';
 import type { ClientDisplay } from '../../client-display.js';
 import type { FormPostOrigin, TransactionReference } from '../../cookies.js';
+import type { SessionRequestInput } from '../../session.js';
 import type { StepAnswer } from '../response.js';
-import type { LoginMethodDisplay } from './login-method.js';
+import type { LoginAttemptInput, LoginMethodDisplay } from './login-method.js';
 
 export interface LoginScreen {
   kind: 'screen';
@@ -20,22 +21,30 @@ export interface LoginError {
   statusCode: number;
 }
 
+export interface LoginContinuation {
+  kind: 'continue';
+  transactionId: string;
+}
+
 export type LoginPreparation = LoginScreen | LoginError | StepAnswer;
 
 export type LoginOutcome =
   | LoginError
   | StepAnswer
+  | LoginContinuation
   | { kind: 'locked_out' }
   | { kind: 'invalid_credentials'; screen: LoginScreen; remainingAttempts: number }
   | { kind: 'authenticated'; transactionId: string; cookies: string[] };
 
-export type LoginRequestInput = TransactionReference;
+export interface LoginRequestInput extends TransactionReference {
+  request: SessionRequestInput;
+}
 
-export interface LoginSubmission extends TransactionReference, FormPostOrigin {
+export interface LoginSubmission extends LoginRequestInput, FormPostOrigin {
   transactionId: string;
   csrfToken: string;
-  username: string;
-  password: string;
+  loginMethod: string;
+  form: LoginAttemptInput['form'];
 }
 
 export function transactionErrorOutcome(error: unknown): LoginError {

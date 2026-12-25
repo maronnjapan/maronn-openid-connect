@@ -7,12 +7,15 @@ import { completeGoogleLogin } from './pipeline';
 
 export const loginGoogleRoute = { path: '/login/google', handlers: { POST: signInWithGoogle } } satisfies ProviderRoute;
 
-async function signInWithGoogle({ request, deps }: EndpointInput): Promise<ProviderResponse> {
+async function signInWithGoogle({ request, deps, edge }: EndpointInput): Promise<ProviderResponse> {
   const issuer = deps.config.issuer;
-  const outcome = await completeGoogleLogin(deps, await googleLoginCallbackOf(request));
+  const outcome = await completeGoogleLogin(deps, await googleLoginCallbackOf(request, edge));
   if (outcome.kind === 'not_configured') return toResponse({ status: 404 });
   if (outcome.kind === 'error') return redirectToErrorPage(issuer, outcome.error, outcome.errorDescription);
   if (outcome.kind === 'response') return toResponse(outcome.response);
+  if (outcome.kind === 'continue') {
+    return redirectWithCookies(new URL(buildTransactionPath('/login', outcome.transactionId), issuer).toString());
+  }
   return redirectWithCookies(
     new URL(buildTransactionPath('/consent', outcome.transactionId), issuer).toString(),
     outcome.cookies,

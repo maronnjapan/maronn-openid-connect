@@ -17,6 +17,8 @@ export const contribution = contribute({
   consumes: ['transactionId'],
 });
 
+export const GOOGLE_LOGIN_ID = 'google';
+
 export async function buildGoogleSignIn(
   deps: Pick<ProviderDependencies, 'config' | 'googleLoginNonceStore'>,
   transactionId: string,
@@ -40,7 +42,7 @@ export async function buildGoogleSignIn(
 }
 
 export const googleLoginMethod: LoginMethod<GoogleSignInAttributes> = {
-  id: 'google',
+  id: GOOGLE_LOGIN_ID,
   describe(deps, { transactionId, transaction }) {
     return buildGoogleSignIn(deps, transactionId, transaction);
   },

@@ -28,6 +28,7 @@ export const navigation = [
     items: [
       { label: 'CLI の使い方', slug: 'guides/cli' },
       { label: '処理を足す・変える', slug: 'guides/customize' },
+      { label: 'ログイン方式と多要素認証', slug: 'guides/login-methods' },
       { label: 'core を読む・変える', slug: 'guides/core' },
       { label: '実装している機能', slug: 'reference/features' },
     ],

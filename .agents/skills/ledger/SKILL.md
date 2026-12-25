@@ -1,1 +1,0 @@
-../../../skills/ledger/SKILL.md

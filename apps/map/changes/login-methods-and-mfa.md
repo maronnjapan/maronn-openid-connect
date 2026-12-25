@@ -10,8 +10,6 @@
 TOTP とパスキーのコードは、CLI が生成するファイルに入れていない。
 ドキュメントサイトのガイド「ログイン方式と多要素認証」に、そのまま写して使える例を載せた。
 
-対応の記録は、台帳の `login-methods-and-mfa` にある。
-
 ## 生成し直すときに確かめること
 
 - 判定関数を使う OP は、SQL のデータベースの `browser_sessions` に `login_methods` の列を足す。使わない OP は、列が無くても動く
@@ -195,7 +193,7 @@ Hono の `showLogin` や `signIn` と同じ変更を、Next.js のページと R
 ログイン済みのブラウザでも、セッションを使い回す前に、判定関数に聞くようにした。
 求める方式は、クライアントや `acr_values` によって変わるためである。
 
-- 足りないときは、セッションが済ませた方式を引き継ぎ、残りの方式だけを求める。人と合意した振る舞いである（台帳の `ask-only-missing-methods`）
+- 足りないときは、セッションが済ませた方式を引き継ぎ、残りの方式だけを求める。人と合意した振る舞いである
 - 書き込む前に、トランザクションをストアから読み直す。引数の `transaction` には、保存するときに足した値（レスポンスモードなど）が無い
 
 ## requireAuthenticatedSubject, submitConsent <!-- hono:oidc-provider/endpoints/consent/steps/require-authenticated-subject.ts#requireAuthenticatedSubject nextjs:app/_oidc-provider/endpoints/consent/steps/require-authenticated-subject.ts#requireAuthenticatedSubject hono:oidc-provider/endpoints/consent/pipeline.ts#submitConsent nextjs:app/_oidc-provider/endpoints/consent/pipeline.ts#submitConsent -->
@@ -206,7 +204,7 @@ Hono の `showLogin` や `signIn` と同じ変更を、Next.js のページと R
 ## createProviderStores, createStoreResolvers <!-- hono:oidc-provider/db/kv/stores.ts#createProviderStores nextjs:app/_oidc-provider/db/kv/stores.ts#createProviderStores hono:oidc-provider/db/sql/stores.ts#createProviderStores nextjs:app/_oidc-provider/db/sql/stores.ts#createProviderStores hono:oidc-provider/resolvers.ts#createStoreResolvers nextjs:app/_oidc-provider/resolvers.ts#createStoreResolvers -->
 
 ブラウザのセッションに、済ませた方式（`login_methods`）を残せるようにした。
-置き場所を `browser_sessions` の列にしたのは、人と合意した設計である（台帳の `session-record-place`）。
+置き場所を `browser_sessions` の列にしたのは、人と合意した設計である。
 
 - SQL では、`login_methods` の列が無いデータベースでも、判定関数を使わない OP が動くようにした。読むときは列の名前を挙げず、記録の無いセッションを書くときは、この列を使わない
 - 記録の無いセッションを書く前に、同じ ID の行を消す。前のセッションの記録が残ると、済ませていない方式を済ませたことになる
@@ -221,7 +219,7 @@ Hono の `showLogin` や `signIn` と同じ変更を、Next.js のページと R
 デバイスの承認を受け付ける前に、判定関数に聞くようにした。
 パスワードだけのセッションで承認できると、ブラウザのログインで求めた方式を済ませずに、トークンを受け取れてしまう。
 
-- 方式が足りないときに断ることは、人と合意した振る舞いである（台帳の `refuse-approval-without-enough-methods`）
+- 方式が足りないときに断ることは、人と合意した振る舞いである
 - 承認画面を出すときと、承認を受けるときの両方で聞く。画面を出した後に、ブラウザのセッションが別のものに替わっていることがある
 - 拒否は、方式が足りなくても受け付ける。デバイスには何も渡らないためである
 

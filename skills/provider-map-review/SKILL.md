@@ -37,8 +37,6 @@ Hono と Next.js の対応、feature のオン・オフ、owner block の削除�
 
 関数宣言・`comments.json`（実装のコードにコメントが無く、関数の言葉と文の説明が `comments.json` の要素にあること）・step marker、意図を書く変更メモ、破壊的変更の changeset を確認する。新しい規則に機械的検査があるか、到達先を手で列挙する負担が持ち込まれていないか調べる。
 
-OP の振る舞いを足した・変えた PR では、対応の台帳の記録（`apps/ledger/src/content/docs/`）を読む。実装方針の記録の「実装」が示すコードと説明（ファイル、関数、ブロックの位置、設定、保存するデータ）を、差分の実際の実装と読み比べる。台帳の検査（`lint-ledger`）で確かめられるのは、「実装」にファイルの場所を書いたコードブロックがあることだけで、引いたコードが実装と合っているか、実装したものが漏れなく書かれているかは確かめられない。
-
 `expect`（`expect.any` 等を含む）が `it` のコールバック本体だけにあるか確認する。共通 helper、test-support、`describe`、ライフサイクル hook へ隠れた検証も対象にし、helper が返す値を呼び出し元のテスト本体で検証する。Playwright の `test` と `playwright-bdd` の登録済み `Given` / `When` / `Then` は、その runner のテスト本体として扱う。`.github/scripts/lint-expect-scope.mjs` を実行し、移動の際にエラーの型・code・status や途中の redirect 等の検証が落ちていないか差分も照合する。
 
 ## 検査の主張を検証する

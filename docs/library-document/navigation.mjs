@@ -96,8 +96,8 @@ export const navigation = [
 /**
  * Starlight のサイドバーの設定を返す。
  *
- * `links` は、組の名前ごとに、その組の末尾に足す外部リンクである。地図（apps/map）と対応の台帳（apps/ledger）は
- * 別のアプリなので、デプロイ先の URL を環境変数で受け取ったときだけリンクを出す（astro.config.mjs）。
+ * `links` は、組の名前ごとに、その組の末尾に足す外部リンクである。地図（apps/map）は別のアプリなので、
+ * デプロイ先の URL を環境変数で受け取ったときだけリンクを出す（astro.config.mjs）。
  *
  * @param {Record<string, { label: string, link: string }[]>} [links]
  */

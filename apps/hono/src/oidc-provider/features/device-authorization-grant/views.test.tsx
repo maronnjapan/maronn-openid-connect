@@ -16,19 +16,6 @@ describe('deviceViews', () => {
       expect(html).not.toContain('<script>');
     });
 
-    it('should render the sign-in form with the user_code, csrf_token and the attempts left', async () => {
-      const views = deviceViews({});
-
-      const html = await htmlOf(
-        <views.deviceLoginPage userCode="BCDF-GHJK" csrfToken="csrf-1" error="Invalid credentials" remainingAttempts={4} />,
-      );
-
-      expect(html).toContain('<form method="post" action="/device/login">');
-      expect(html).toContain('<input type="hidden" name="user_code" value="BCDF-GHJK"/>');
-      expect(html).toContain('<input type="hidden" name="csrf_token" value="csrf-1"/>');
-      expect(html).toContain('Invalid credentials. Attempts remaining: 4');
-    });
-
     // RFC 8628 §5.4: the user_code is repeated so the End-User can compare it with the device.
     it('should render the approval screen with the user_code, the client, the scopes and both decisions', async () => {
       const views = deviceViews({});

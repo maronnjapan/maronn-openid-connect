@@ -5,11 +5,11 @@ import {
   validatePromptNoneIdTokenHint,
   validatePromptNoneConsent,
   requiresReauthentication,
-  type SessionInfo,
 } from '../../../core/index.js';
 import type { ProviderDependencies } from '../../../dependencies.js';
+import { evaluateLoginPolicy, loginPolicyInputOf } from '../../../login-policy.js';
 import { resolveGrantableScopes } from '../../../scopes.js';
-import type { SessionRequestInput } from '../../../session.js';
+import type { ProviderSession, SessionRequestInput } from '../../../session.js';
 import { type AuthorizationOutcome, buildErrorResponse } from '../outcome.js';
 import type { AuthorizationResponseMode } from '../response-mode.js';
 import { step } from '../../step.js';
@@ -28,7 +28,10 @@ export const meta = step({
 });
 
 export async function completePromptNoneRequest(
-  deps: Pick<ProviderDependencies, 'transactionStore' | 'sessionResolver' | 'consentResolver'>,
+  deps: Pick<
+    ProviderDependencies,
+    'transactionStore' | 'sessionResolver' | 'consentResolver' | 'loginMethods' | 'loginPolicy'
+  >,
   sessionRequest: SessionRequestInput,
   input: {
     promptValues: string[];
@@ -38,7 +41,7 @@ export async function completePromptNoneRequest(
     issuer: string;
     responseMode: AuthorizationResponseMode | undefined;
   },
-): Promise<{ session: SessionInfo } | AuthorizationOutcome | undefined> {
+): Promise<{ session: ProviderSession } | AuthorizationOutcome | undefined> {
   const { promptValues, transactionId, transaction, verifiedHintSubject, issuer, responseMode } = input;
   if (!promptValues.includes('none')) return undefined;
 
@@ -53,11 +56,16 @@ export async function completePromptNoneRequest(
     };
   };
 
-  let session: SessionInfo;
+  let session: ProviderSession;
   try {
     session = await resolvePromptNoneSession(transaction, sessionResolver, sessionRequest);
 
     validatePromptNoneIdTokenHint(transaction, session, verifiedHintSubject);
+
+    const requirement = await evaluateLoginPolicy(deps, loginPolicyInputOf(transaction, session, sessionRequest));
+    if (!requirement.complete) {
+      return errorResponse('login_required', 'The session lacks a login method that this request requires');
+    }
 
     transaction.scope = (await resolveGrantableScopes(
       transaction.scope.split(' ').filter(Boolean),

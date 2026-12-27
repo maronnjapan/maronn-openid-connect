@@ -8,12 +8,11 @@ import type {
   ConsentResolver,
   RefreshTokenInfo,
   RefreshTokenResolver,
-  SessionInfo,
   UserClaims,
   UserClaimsResolver,
 } from './core';
 import { parseSessionId } from './cookies';
-import type { ProviderSessionResolver, SessionRequestInput } from './session';
+import type { ProviderSession, ProviderSessionResolver, SessionRequestInput } from './session';
 import type { ProviderStores } from './store';
 
 export type GrantAwareConsentResolver = ConsentResolver & {
@@ -71,12 +70,13 @@ export function createStoreResolvers(stores: ProviderStores) {
   };
 
   const sessionResolver: ProviderSessionResolver = {
-    async resolve(input: SessionRequestInput): Promise<SessionInfo | null> {
+    async resolve(input: SessionRequestInput): Promise<ProviderSession | null> {
       const sessionId = parseSessionId(input.cookie);
       if (!sessionId) return null;
       const session = await browserSessionStore.get(sessionId);
       if (!session) return null;
-      return { subject: session.subject, authTime: session.authTime, sessionId };
+      const { subject, authTime, loginMethods } = session;
+      return { subject, authTime, sessionId, ...(loginMethods === undefined ? {} : { loginMethods }) };
     },
   };
 

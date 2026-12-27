@@ -28,6 +28,7 @@ export const navigation = [
     items: [
       { label: 'CLI の使い方', slug: 'guides/cli' },
       { label: '処理を足す・変える', slug: 'guides/customize' },
+      { label: 'ログイン方式と多要素認証', slug: 'guides/login-methods' },
       { label: 'core を読む・変える', slug: 'guides/core' },
       { label: '実装している機能', slug: 'reference/features' },
     ],
@@ -95,8 +96,8 @@ export const navigation = [
 /**
  * Starlight のサイドバーの設定を返す。
  *
- * `links` は、組の名前ごとに、その組の末尾に足す外部リンクである。地図（apps/map）と対応の台帳（apps/ledger）は
- * 別のアプリなので、デプロイ先の URL を環境変数で受け取ったときだけリンクを出す（astro.config.mjs）。
+ * `links` は、組の名前ごとに、その組の末尾に足す外部リンクである。地図（apps/map）は別のアプリなので、
+ * デプロイ先の URL を環境変数で受け取ったときだけリンクを出す（astro.config.mjs）。
  *
  * @param {Record<string, { label: string, link: string }[]>} [links]
  */

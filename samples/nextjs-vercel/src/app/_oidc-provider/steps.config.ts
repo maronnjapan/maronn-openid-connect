@@ -39,15 +39,19 @@ export default defineSteps({
     'authenticate-user': [],
     'record-login-failure': [],
     'describe-login-screen': [],
+    'decide-login-completion': [],
     'discard-session-for-fresh-login': [],
     'establish-session': [],
+    'return-to-screen': [],
     'hand-off-to-consent': [],
   },
   '/login/google': {
     'verify-google-callback': [],
     'load-transaction': [],
+    'decide-login-completion': [],
     'discard-session-for-fresh-login': [],
     'establish-session': [],
+    'return-to-screen': [],
     'hand-off-to-consent': [],
   },
   '/consent': {
@@ -118,7 +122,7 @@ export default defineSteps({
   '/device': {
     'prepare-user-code-form': [],
     'submit-user-code': [],
-    'submit-login': [],
+    'prepare-approval': [],
     'submit-decision': [],
   },
   '/backchannel_authentication': {
@@ -129,7 +133,6 @@ export default defineSteps({
   },
   '/ciba': {
     'prepare-device': [],
-    'submit-login': [],
     'submit-decision': [],
   },
   routes: [],

@@ -42,6 +42,20 @@ describe('resolveTokenAcrAmr', () => {
       ]);
     });
 
+    // OIDC Core 1.0 §2: amr names the authentication methods used in the authentication.
+    it('should hand the acrResolver the amr of the login the code was issued for', async () => {
+      const acrResolver = mfaResolver();
+
+      await resolveTokenAcrAmr(
+        { acrResolver },
+        { subject: SUBJECT, validatedRequest: authorizationCodeRequest({ loginAmr: ['pwd', 'otp'] }) },
+      );
+
+      expect(acrResolver.mock.calls).toEqual([
+        [{ userId: SUBJECT, clientId: CLIENT_ID, requestedAcrValues: undefined, amr: ['pwd', 'otp'] }],
+      ]);
+    });
+
     it('should return neither acr nor amr when the acrResolver returns undefined', async () => {
       const deps = { acrResolver: vi.fn<AcrResolver>(async () => undefined) };
 
@@ -64,11 +78,14 @@ describe('resolveTokenAcrAmr', () => {
       ).resolves.toEqual({ acr: 'urn:acr:mfa', amr: undefined });
     });
 
-    it('should return neither acr nor amr when no acr was requested', async () => {
+    it('should return neither acr nor amr when no acr was requested, even when the amr of the login is known', async () => {
       const deps = {};
 
       await expect(
-        resolveTokenAcrAmr(deps, { subject: SUBJECT, validatedRequest: authorizationCodeRequest() }),
+        resolveTokenAcrAmr(deps, {
+          subject: SUBJECT,
+          validatedRequest: authorizationCodeRequest({ loginAmr: ['pwd', 'otp'] }),
+        }),
       ).resolves.toEqual({ acr: undefined, amr: undefined });
     });
   });

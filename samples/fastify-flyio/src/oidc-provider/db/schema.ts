@@ -199,7 +199,9 @@ CREATE INDEX IF NOT EXISTS federated_identities_user_id_idx ON federated_identit
 -- exchanged. status moves requested -> upstream_pending -> authenticated ->
 -- code_issued -> token_issued, or ends as failed without a code. The
 -- Implicit Flow, whose authorization endpoint returns the tokens itself,
--- moves from authenticated to token_issued.
+-- moves from authenticated to token_issued. A login that a screen of the OP
+-- itself asks for (/device, /ciba) is a transaction too. It never has a code,
+-- so it ends as failed once the browser is back on that screen.
 CREATE TABLE IF NOT EXISTS transactions (
   transaction_id VARCHAR(5000) PRIMARY KEY,
   status         VARCHAR(1000) NOT NULL CHECK (status IN
@@ -212,6 +214,9 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 
 -- Authentication_request: the validated parameters of the authorization request.
+-- For a login that a screen of the OP itself asks for, client_id is the client
+-- the user decides about there (the issuer when there is none yet),
+-- redirect_uri is that screen and response_type is none.
 CREATE TABLE IF NOT EXISTS authentication_requests (
   transaction_id        VARCHAR(5000) PRIMARY KEY
     REFERENCES transactions (transaction_id) ON DELETE CASCADE,
@@ -262,8 +267,9 @@ CREATE TABLE IF NOT EXISTS upstream_auth_requests (
 );
 
 -- Auth_user: who signed in for the transaction, handed from the login step to
--- the consent step. auth_type is password (the login form of the OP) or the
--- provider of a federated sign-in, such as google.
+-- the consent step. auth_type is the provider of the federated identity of the
+-- user, such as google, or password for a user without one, whatever login
+-- method the user signed in with.
 CREATE TABLE IF NOT EXISTS auth_users (
   transaction_id VARCHAR(5000) PRIMARY KEY
     REFERENCES transactions (transaction_id) ON DELETE CASCADE,
@@ -330,11 +336,13 @@ CREATE INDEX IF NOT EXISTS refresh_tokens_grant_id_idx ON refresh_tokens (grant_
 CREATE INDEX IF NOT EXISTS refresh_tokens_access_token_id_idx ON refresh_tokens (access_token_id);
 
 -- Not in the ER model: OP browser sessions (the session_id cookie) for SSO,
--- prompt=none and max_age.
+-- prompt=none and max_age. login_methods holds the login methods the user
+-- completed, as JSON.
 CREATE TABLE IF NOT EXISTS browser_sessions (
-  session_id TEXT PRIMARY KEY,
-  subject    TEXT NOT NULL,
-  auth_time  BIGINT NOT NULL
+  session_id    TEXT PRIMARY KEY,
+  subject       TEXT NOT NULL,
+  auth_time     BIGINT NOT NULL,
+  login_methods TEXT
 );
 
 -- Not in the ER model: the clients a browser session logged into, so the

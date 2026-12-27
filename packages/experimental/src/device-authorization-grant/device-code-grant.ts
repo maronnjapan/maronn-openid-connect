@@ -20,6 +20,7 @@ export interface DeviceCodeGrantResult {
   clientId: string;
   scope: string[];
   authTime: number;
+  amr?: string[];
   grantId: string;
 }
 
@@ -112,6 +113,7 @@ export async function evaluateDeviceCodeState(
     clientId: consumed.clientId,
     scope: consumed.approvedScope ?? consumed.scope,
     authTime: consumed.authTime,
+    amr: consumed.amr,
     grantId: consumed.grantId,
   };
 }

@@ -1,4 +1,4 @@
-import { AuthorizationError, type AuthorizationResponseParams } from '../../core/index.js';
+import { AuthorizationError, type AcrResolver, type AuthorizationResponseParams } from '../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLIENT_ID,
@@ -16,6 +16,7 @@ import { decodeJwt, leftHalfSha256, NOW, verifiesWith } from '../../../test-supp
 import type { OidcProviderOptions } from '../../app.js';
 import type { ClientRegistration } from '../../config.js';
 import { registerUser } from '../../db/memory/users.js';
+import type { ProviderSession } from '../../session.js';
 import { issueHybridIdToken, issueHybridTokens } from './tokens.js';
 
 const AUTH_TIME = NOW - 30;
@@ -47,6 +48,7 @@ async function issue(
     grantedScope?: string[];
     client?: Partial<ClientRegistration>;
     codeConfirmation?: Record<string, string>;
+    loginMethods?: ProviderSession['loginMethods'];
     sid?: string;
   } = {},
 ) {
@@ -56,7 +58,7 @@ async function issue(
   const issued = await issueHybridTokens(context.deps, {
     responseType,
     responseParams: responseParamsOf(input.responseParams),
-    session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID },
+    session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID, loginMethods: input.loginMethods },
     grantedScope: input.grantedScope ?? ['openid', 'profile'],
     codeConfirmation: input.codeConfirmation,
     sid: input.sid,
@@ -278,6 +280,24 @@ describe('issueHybridTokens', () => {
       ]);
       expect(decodeJwt(parameters['id_token'] ?? '').payload).toMatchObject({ acr: 'urn:acr:mfa', amr: ['pwd', 'otp'] });
       expect([...db.accessTokens.values()].map((record) => record.acr)).toEqual(['urn:acr:mfa']);
+    });
+
+    // OIDC Core 1.0 §3.3.3.6: the token endpoint issues another ID Token for the code, about the same login.
+    it('should hand the acrResolver the amr of the login, and keep it with the code for the token endpoint', async () => {
+      const acrResolver = vi.fn<AcrResolver>(async () => undefined);
+
+      const { authCodeData } = await issue('code id_token', {
+        options: { acrResolver },
+        loginMethods: [
+          { method: 'password', amr: ['pwd'], time: AUTH_TIME },
+          { method: 'totp', amr: ['otp'], time: AUTH_TIME },
+        ],
+      });
+
+      expect(acrResolver.mock.calls).toEqual([
+        [{ userId: SUBJECT, clientId: CLIENT_ID, requestedAcrValues: undefined, amr: ['pwd', 'otp'] }],
+      ]);
+      expect(authCodeData.loginAmr).toEqual(['pwd', 'otp']);
     });
   });
 

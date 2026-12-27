@@ -9,7 +9,7 @@ export const meta = step({
   kind: 'persist',
   label: '認証したサブジェクトを同意のために保存する',
   function: 'handOffToConsent',
-  consumes: ['transactionId', 'subject', 'sessionId', 'authTime'],
+  consumes: ['transactionId', 'user', 'sessionId', 'authTime'],
   produces: ['outcome'],
   removable: false,
 });

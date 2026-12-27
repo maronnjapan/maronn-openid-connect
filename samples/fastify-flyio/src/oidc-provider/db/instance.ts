@@ -34,6 +34,7 @@ function openDatabase(): SqlDatabase {
   sqlite.exec(SCHEMA_SQL);
   addMissingColumn(sqlite, 'access_tokens', 'acr', 'VARCHAR(5000)');
   addMissingColumn(sqlite, 'clients', 'payload', 'TEXT');
+  addMissingColumn(sqlite, 'browser_sessions', 'login_methods', 'TEXT');
   return {
     async all<Row>(statement: SqlStatement): Promise<Row[]> {
       return sqlite.prepare(statement.sql).all(...statement.params) as Row[];
@@ -46,10 +47,10 @@ function openDatabase(): SqlDatabase {
 }
 
 /**
- * Adds a column of schema.sql (access_tokens.acr, clients.payload) to a
- * database created before the column was part of it (a Fly.io volume, an
- * existing .data/oidc.sqlite): CREATE TABLE IF NOT EXISTS leaves an existing
- * table as it is.
+ * Adds a column of schema.sql (access_tokens.acr, clients.payload,
+ * browser_sessions.login_methods) to a database created before the column was
+ * part of it (a Fly.io volume, an existing .data/oidc.sqlite): CREATE TABLE IF
+ * NOT EXISTS leaves an existing table as it is.
  */
 function addMissingColumn(sqlite: DatabaseSync, table: string, column: string, type: string): void {
   const columns = sqlite.prepare('PRAGMA table_info(' + table + ')').all() as Array<{ name: string }>;

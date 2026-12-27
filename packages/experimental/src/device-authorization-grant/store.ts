@@ -21,9 +21,9 @@ export interface DeviceAuthorizationRecord {
   lastPolledAt: Date | null;
   csrfToken: string | null;
   bindingHash: string | null;
-  loginAttempts: number;
   subject?: string;
   authTime?: number;
+  amr?: string[];
   approvedScope?: string[];
   grantId?: string;
 }

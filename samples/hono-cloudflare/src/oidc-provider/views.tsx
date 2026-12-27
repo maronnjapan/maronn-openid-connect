@@ -4,6 +4,8 @@ import type { JSX } from 'hono/jsx/jsx-runtime';
 import { raw } from 'hono/html';
 import { buildTransactionPath } from './core/index.js';
 import type { ClientDisplay } from './client-display.js';
+import { LoginMethodForm } from './endpoints/login/login-method-form.js';
+import { PASSWORD_LOGIN_ID } from './endpoints/login/password-login.js';
 import type { ProviderResponse } from './http.js';
 
 export interface LoginPageParams {
@@ -13,6 +15,7 @@ export interface LoginPageParams {
   remainingAttempts?: number;
   loginHint?: string;
   client: ClientDisplay;
+  offersPassword?: boolean;
   loginMethods?: ViewResult[];
 }
 
@@ -147,6 +150,7 @@ export function DecisionOutcome(props: { approved: boolean; clientId: string }):
 }
 
 function defaultLoginPage(params: LoginPageParams): JSX.Element {
+  const { transactionId, csrfToken, offersPassword = true, loginMethods = [] } = params;
   return (
     <Layout title="Login">
       <h1>Login</h1>
@@ -154,18 +158,21 @@ function defaultLoginPage(params: LoginPageParams): JSX.Element {
         Sign in to continue to <strong>{clientDisplayName(params.client)}</strong>.
       </ClientSummary>
       <FormError error={params.error} remainingAttempts={params.remainingAttempts} />
-      <form method="post" action={buildTransactionPath('/login', params.transactionId)}>
-        <input type="hidden" name="transaction_id" value={params.transactionId} />
-        <input type="hidden" name="csrf_token" value={params.csrfToken} />
-        <CredentialFields username={params.loginHint ?? ''} />
-        <button type="submit">Login</button>
-      </form>
-      {(params.loginMethods ?? []).map((method) => (
+      {offersPassword ? (
+        <LoginMethodForm loginMethod={PASSWORD_LOGIN_ID} transactionId={transactionId} csrfToken={csrfToken}>
+          <CredentialFields username={params.loginHint ?? ''} />
+          <button type="submit">Login</button>
+        </LoginMethodForm>
+      ) : null}
+      {loginMethods.map((method, index) => (
         <>
-          <hr />
+          {offersPassword || index > 0 ? <hr /> : null}
           {method}
         </>
       ))}
+      {offersPassword || loginMethods.length > 0 ? null : (
+        <p>No login method is available. Start again from the application.</p>
+      )}
     </Layout>
   );
 }

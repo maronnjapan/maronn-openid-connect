@@ -1,8 +1,15 @@
 import { approveCibaRequest, denyCibaRequest } from '../../../verification';
 import { generateRandomString } from '../../../../../core';
-import { parseSessionId } from '../../../../../cookies';
 import { resolveGrantableScopes } from '../../../../../scopes';
-import { type CibaOutcome, type CibaDecisionSubmission, verificationFailure } from '../outcome';
+import { requireScreenLogin } from '../../../../../screen-login';
+import { loginAmrOf } from '../../../../../session';
+import {
+  type CibaDecisionSubmission,
+  type CibaOutcome,
+  cibaApprovalLoginOf,
+  cibaScreenLoginOf,
+  verificationFailure,
+} from '../outcome';
 import { step } from '../../../../../endpoints/step';
 import type { ProviderDependencies } from '../../../../../dependencies';
 
@@ -21,27 +28,40 @@ export const meta = step({
 });
 
 export async function submitCibaDecision(
-  deps: Pick<ProviderDependencies, 'browserSessionStore' | 'cibaAuthenticationRequestStore' | 'consentResolver'>,
+  deps: Pick<
+    ProviderDependencies,
+    | 'config'
+    | 'browserSessionStore'
+    | 'transactionStore'
+    | 'cibaAuthenticationRequestStore'
+    | 'consentResolver'
+    | 'loginMethods'
+    | 'loginPolicy'
+  >,
   input: CibaDecisionSubmission,
 ): Promise<CibaOutcome> {
   const { authReqId, csrfToken, decision } = input;
 
-  const browserSessionStore = deps.browserSessionStore;
   const cibaStore = deps.cibaAuthenticationRequestStore;
   const consentResolver = deps.consentResolver;
-
-  const sessionId = parseSessionId(input.cookie);
-  const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
-  if (!session) {
-    return { kind: 'session_required' };
-  }
 
   if (decision !== 'approve' && decision !== 'deny') {
     return { kind: 'invalid_decision' };
   }
 
+  const login = await requireScreenLogin(deps, input.request, cibaScreenLoginOf(deps.config.issuer));
+  if (login.kind === 'login') return login;
+  const { session } = login;
+
   try {
+    const requested = await cibaStore.findByAuthReqId(authReqId);
     if (decision === 'approve') {
+      // [^ciba.ciba.submit-decision.5]
+      if (requested?.subject === session.subject) {
+        const approval = await requireScreenLogin(deps, input.request, cibaApprovalLoginOf(requested));
+        if (approval.kind === 'login') return approval;
+      }
+
       // [^ciba.ciba.submit-decision.1]
       const grantId = generateRandomString(32);
       const approved = await approveCibaRequest({
@@ -49,6 +69,7 @@ export async function submitCibaDecision(
         subject: session.subject,
         csrfToken,
         authTime: session.authTime,
+        amr: loginAmrOf(session),
         grantId,
         store: cibaStore,
       });
@@ -70,14 +91,13 @@ export async function submitCibaDecision(
       return { kind: 'completed', approved: true, clientId: approved.clientId };
     }
 
-    const record = await cibaStore.findByAuthReqId(authReqId);
     await denyCibaRequest({
       authReqId,
       subject: session.subject,
       csrfToken,
       store: cibaStore,
     });
-    return { kind: 'completed', approved: false, clientId: record?.clientId ?? '' };
+    return { kind: 'completed', approved: false, clientId: requested?.clientId ?? '' };
   } catch (error) {
     return verificationFailure(error);
   }

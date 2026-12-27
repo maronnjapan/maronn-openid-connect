@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { providerRequestTo } from '../../test-support/context';
+import { loginMethodViewsFor } from './app';
 import { ErrorView } from './error-view';
 import { handlePage } from './handle';
 import type { PageInput } from './pages/react-page';
@@ -10,7 +11,7 @@ afterEach(() => vi.restoreAllMocks());
 const Script = () => null;
 
 describe('handlePage', () => {
-  it('should answer 200 with the screen, rendered with the request, the dependencies, the edge and the Script', async () => {
+  it('should answer 200 with the screen, rendered with the request, the dependencies, the edge, the views of the login methods and the Script', async () => {
     const render = vi.fn(async (_input: PageInput) => 'the form');
     const request = providerRequestTo('/login');
 
@@ -20,7 +21,7 @@ describe('handlePage', () => {
     const input = render.mock.calls[0]![0];
     expect(input.request).toBe(request);
     expect(input.deps.config.issuer).toBe('https://op.example.com');
-    expect([input.edge, input.Script]).toEqual([edge, Script]);
+    expect([input.edge, input.loginMethodViews, input.Script]).toEqual([edge, loginMethodViewsFor(options), Script]);
   });
 
   it('should answer 404 without a screen when the page has nothing to show to this browser', async () => {

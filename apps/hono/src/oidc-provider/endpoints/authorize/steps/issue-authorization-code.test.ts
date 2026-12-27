@@ -121,6 +121,27 @@ describe('issueAuthorizationCodeResponse', () => {
       expect([...db.codes.keys()]).toEqual([params['code']]);
     });
 
+    // OIDC Core 1.0 §2: the token endpoint hands the amr of the login to the acrResolver.
+    it('should keep the amr of the login methods of the reused session with the code', async () => {
+      const { deps, db, stores } = await providerDependencies();
+      const transaction = transactionOf();
+      await storeTransaction(stores, transaction);
+      const loginMethods = [
+        { method: 'password', amr: ['pwd'], time: AUTH_TIME },
+        { method: 'totp', amr: ['otp'], time: AUTH_TIME },
+      ];
+
+      await issueAuthorizationCodeResponse(deps, {
+        transactionId: TRANSACTION_ID,
+        transaction,
+        session: { subject: SUBJECT, authTime: AUTH_TIME, sessionId: SESSION_ID, loginMethods },
+        issuer: TEST_ISSUER,
+        responseMode: undefined,
+      });
+
+      expect([...db.codes.values()]).toMatchObject([{ loginAmr: ['pwd', 'otp'] }]);
+    });
+
     it('should hand the code and the state to the response mode the request asked for', async () => {
       const { responseMode, respond } = recordingResponseMode();
 

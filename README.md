@@ -98,7 +98,6 @@ API の互換性は保証しません。
 | `packages/google-login` | ログイン画面に「Google でログイン」を加える拡張のパッケージ（`@maronn-openid-connect/google-login`）。npm に公開している |
 | `apps/map` | 生成される OP の処理を、エンドポイントから core までブラウザでたどるページ（Provider Map） |
 | `apps/tests` | エンドポイントとステップごとに、テストケースを見るページ。Provider Map と一緒に配る |
-| `apps/ledger` | 対応の台帳。OP に加えた対応ごとに、何を、なぜ、どう実装したかと、根拠の条文を残す |
 | `packages/map-analysis`、`packages/live-op`、`packages/test-catalog`、`packages/test-reach` | Provider Map とテストの画面のデータを作るパッケージ |
 | `docs/library-document` | ライブラリのドキュメントのサイト。使い方だけを書く |
 | `samples/*` | CLI で生成した OP を、実際のフレームワークとデプロイ先で確かめるサンプル |
@@ -114,7 +113,6 @@ API の互換性は保証しません。
 | ライブラリのドキュメント | 使い方、エンドポイントの説明、機能ごとの設定 | <https://maronnjapan.github.io/maronn-openid-connect/> |
 | Provider Map | 生成される OP の処理をたどるページ | <https://maronn-oidc-map.maronn.workers.dev/> |
 | テストの画面 | エンドポイントとステップごとの、テストケースとテストのコード | <https://maronn-oidc-map.maronn.workers.dev/tests/> |
-| 対応の台帳 | OP の振る舞いを決めた経緯の記録 | <https://maronn-oidc-ledger.maronn.workers.dev/> |
 
 ドキュメントは、AI に読ませるための Markdown でも公開しています。
 目次は <https://maronnjapan.github.io/maronn-openid-connect/llms.txt> にあり、各ページは URL の末尾の `/` を `.md` に替えると Markdown で読めます。

@@ -227,7 +227,6 @@ Request Object の2つの module（`oidcc-unsigned-request-object-supported-corr
 Suite は、認可リクエストのパラメータをすべて Request Object に写し（`ConvertAuthorizationEndpointRequestToRequestObject`）、URL のクエリには `request` と、`response_type`、`client_id`、`scope`、`redirect_uri` だけを重ねて送ります（`BuildRequestObjectByValueRedirectToAuthorizationEndpoint`）。
 OpenID Connect Core 1.0 §6.3.3 では、OP は Request Object とクエリのパラメータを合わせた集合を使い、両方にあるパラメータには Request Object の値を使います。
 OP は、core の `mergeRequestObjectParams()` が Request Object の値で上書きしたパラメータ（`redirect_uri`、`scope`、`state`、`nonce`、`prompt`、`response_mode` など）からレスポンスモードを決めるので、この2つの module の認可レスポンスも `form_post` で返します。
-この振る舞いは、対応の台帳の「response_mode がリクエストオブジェクトにあるとき」に記録しています。
 
 `prompt=none` の要求をセッションの無い OP に送ると、Suite 無しでも確かめられます。
 `response_mode=form_post` を Request Object の中だけに置いても、OP は `login_required` をフォームで返します（`apps/hono` と `apps/nextjs` の認可エンドポイントのテストの `response_mode in the Request Object`）。

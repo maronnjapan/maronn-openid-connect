@@ -2,7 +2,7 @@ import { CIBA_GRANT_TYPE } from './request-store';
 import { defineFeature } from '../feature';
 import './config';
 import './dependencies';
-import { cibaAuthenticationRequestStore, cibaLoginTransactionStore } from './store';
+import { cibaAuthenticationRequestStore } from './store';
 
 export const ciba = defineFeature({
   id: 'ciba',
@@ -12,7 +12,6 @@ export const ciba = defineFeature({
   }),
   context: ({ deps, options }) => ({
     cibaAuthenticationRequestStore,
-    cibaLoginTransactionStore,
     cibaUserResolver:
       options.cibaUserResolver ??
       (async (loginHint: string) => {

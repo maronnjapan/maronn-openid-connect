@@ -930,6 +930,22 @@ describe('buildValidatedAuthorizationCodeRequest', () => {
       acrValues: 'loa2 loa3',
     });
   });
+
+  // OIDC Core 1.0 §2: the amr of the login is carried on the authorization code and must be
+  // returned so the token endpoint can pass it to the AcrResolver.
+  it('should include the amr of the login from the authorization code when it is known', () => {
+    const result = buildValidatedAuthorizationCodeRequest(
+      'valid-auth-code',
+      createAuthorizationCode({ loginAmr: ['pwd', 'otp'] }),
+      'client-123',
+      true,
+    );
+
+    expect(result).toMatchObject({
+      grantType: 'authorization_code',
+      loginAmr: ['pwd', 'otp'],
+    });
+  });
 });
 
 describe('resolveRefreshToken', () => {

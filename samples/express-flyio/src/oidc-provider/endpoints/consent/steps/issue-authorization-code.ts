@@ -4,8 +4,8 @@ import {
   type AuthTransaction,
 } from '../../../core/index.js';
 import { confirmationRecordOf } from '../../../token-binding.js';
-import type { AuthSessionInfo } from '../../../store.js';
 import { resolveGrantableScopes } from '../../../scopes.js';
+import { loginAmrOf, type ProviderSession } from '../../../session.js';
 import type { ConsentedAuthorization } from '../screen.js';
 import { step } from '../../step.js';
 import type { ProviderDependencies } from '../../../dependencies.js';
@@ -26,7 +26,7 @@ export async function issueConsentedAuthorizationCode(
   deps: Pick<ProviderDependencies, 'config' | 'transactionStore' | 'authCodeStore'>,
   transactionId: string,
   transaction: AuthTransaction,
-  session: AuthSessionInfo,
+  session: ProviderSession,
 ): Promise<ConsentedAuthorization> {
   const config = deps.config;
   const transactionStore = deps.transactionStore;
@@ -40,6 +40,7 @@ export async function issueConsentedAuthorizationCode(
     authorizationResponse: { ...responseParams, scope: grantedScope },
     subject: session.subject,
     authTime: session.authTime,
+    loginAmr: loginAmrOf(session),
     sessionId: session.sessionId,
     ttlSeconds: config.authorizationCodeTtl,
   });

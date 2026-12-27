@@ -6,6 +6,7 @@ import {
 } from '@maronn-openid-connect/google-login/sign-in';
 import type { LoginMethodView } from '../../endpoints/login/login-method-view.js';
 import type { Views } from '../../views.js';
+import { GOOGLE_LOGIN_ID } from './login-method.js';
 
 export interface GoogleSignInParams {
   googleSignIn: GoogleSignInAttributes;
@@ -37,7 +38,7 @@ export function googleViews(views: Partial<Views>): Required<Pick<Views, 'google
 }
 
 export const googleLoginMethodView: LoginMethodView<GoogleSignInAttributes> = {
-  id: 'google',
+  id: GOOGLE_LOGIN_ID,
   render(views, googleSignIn) {
     const screens = googleViews(views);
     return <screens.googleSignInButton googleSignIn={googleSignIn} />;

@@ -133,6 +133,18 @@ describe('SCHEMA_SQL', () => {
 
       expect(columnsOf(sqlite)).toEqual(created);
     });
+
+    // packages/cli/README.md: a database created before browser_sessions.login_methods adds it with this statement.
+    it('should give a browser_sessions table without login_methods the same columns after ALTER TABLE browser_sessions ADD COLUMN login_methods TEXT', () => {
+      const columnsOf = (database: DatabaseSync): unknown[] =>
+        database.prepare('PRAGMA table_info(browser_sessions)').all();
+      const created = columnsOf(sqlite);
+      sqlite.exec('ALTER TABLE browser_sessions DROP COLUMN login_methods');
+
+      sqlite.exec('ALTER TABLE browser_sessions ADD COLUMN login_methods TEXT');
+
+      expect(columnsOf(sqlite)).toEqual(created);
+    });
   });
 
   describe('Constraints', () => {

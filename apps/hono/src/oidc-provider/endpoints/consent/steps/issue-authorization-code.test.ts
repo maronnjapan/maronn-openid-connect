@@ -65,6 +65,22 @@ describe('issueConsentedAuthorizationCode', () => {
     });
   });
 
+  // OIDC Core 1.0 §2: the token endpoint hands the amr of the login to the acrResolver.
+  it('should keep the amr of the login methods with the code', async () => {
+    const { deps, db, transaction } = await setUp();
+    const loginMethods = [
+      { method: 'password', amr: ['pwd'], time: NOW_SECONDS - 40 },
+      { method: 'totp', amr: ['otp'], time: NOW_SECONDS - 30 },
+    ];
+
+    const { authCodeData } = await issueConsentedAuthorizationCode(deps, TRANSACTION_ID, transaction, {
+      ...session,
+      loginMethods,
+    });
+
+    expect(db.codes.get(authCodeData.code)).toMatchObject({ loginAmr: ['pwd', 'otp'] });
+  });
+
   // RFC 9449 §10: the code of a request bound to a key (dpop_jkt) carries the key
   // of the transaction to the token endpoint.
   it('should carry the confirmation of the transaction into the stored code', async () => {

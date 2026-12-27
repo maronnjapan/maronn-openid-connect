@@ -1,4 +1,5 @@
 import type { ClaimsParameter } from '../../core/index.js';
+import type { CompletedLoginMethod } from '../../session.js';
 
 export const KEY_PREFIX = 'oidc:';
 
@@ -163,6 +164,7 @@ export interface GrantRecord {
 export interface BrowserSessionRecord {
   subject: string;
   auth_time: number;
+  login_methods?: readonly CompletedLoginMethod[];
 }
 
 export type BrowserSessionClientsRecord = string[];

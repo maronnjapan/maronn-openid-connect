@@ -70,15 +70,15 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | ファイル | 内容 |
 |---|---|
 | `features/device-authorization-grant/endpoints/device-authorization/` | デバイス認可エンドポイント（`POST /device_authorization`）。`pipeline.ts` がステップ（`steps/`）を順に呼ぶ |
-| `features/device-authorization-grant/endpoints/device/page.tsx` | 検証 UI の画面層（`GET /device`・`POST /device`・`POST /device/login`・`POST /device/approve` のルートと各画面の描画。UI カスタマイズはここ） |
-| `features/device-authorization-grant/endpoints/device/steps/` | 検証 UI の処理層（`submitDeviceUserCode()`・`submitDeviceLogin()`・`submitDeviceDecision()`。user_code の照合、認証、承認をして、結果を outcome で返す。Response は作らない） |
-| `features/device-authorization-grant/views.tsx` | `deviceVerificationPage` / `deviceLoginPage` / `deviceApprovalPage` / `deviceCompletedPage` の view（`views` オプションで差し替え可能） |
+| `features/device-authorization-grant/endpoints/device/page.tsx` | 検証 UI の画面層（`GET /device`・`POST /device`・`GET /device/approve`・`POST /device/approve` のルートと各画面の描画。UI カスタマイズはここ） |
+| `features/device-authorization-grant/endpoints/device/steps/` | 検証 UI の処理層（`submitDeviceUserCode()`・`prepareDeviceApproval()`・`submitDeviceDecision()`。user_code の照合、ログインが要るかの確認、承認をして、結果を outcome で返す。Response は作らない） |
+| `features/device-authorization-grant/views.tsx` | `deviceVerificationPage` / `deviceApprovalPage` / `deviceCompletedPage` の view（`views` オプションで差し替え可能） |
 | `features/device-authorization-grant/store.ts` / `cookies.ts` | `InMemoryDeviceAuthorizationStore` と `deviceAuthorizationStore` シングルトン、バインディング Cookie のヘルパー |
 | `features/device-authorization-grant/config.ts` | 設定値 `deviceAuthorizationConfig` |
 | `features/device-authorization-grant/steps/dispatch-device-code.ts` | トークンエンドポイントの `device_code` grant の処理と RFC 8628 §3.5 のエラー応答。`endpoints/token/pipeline.ts` の `(feature: device-authorization-grant)` のブロックから呼ばれる |
-| `features/device-authorization-grant/feature.ts` | 2 つのルート（`/device_authorization` と、`/login`・`/approve` を下に持つ `/device`）、`device_authorization_endpoint` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアの配線 |
+| `features/device-authorization-grant/feature.ts` | 2 つのルート（`/device_authorization` と、`/approve` を下に持つ `/device`）、`device_authorization_endpoint` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアの配線 |
 
-Next.js では、エンドポイントと画面は `(device-authorization-grant)/` の下の Route Handler（`device_authorization/route.ts`、`device/route.ts`、`device/login/route.ts`、`device/approve/route.ts`）で、設定、ストア、grant の処理、画面の描画（`endpoints/device/screens.ts`）は `_oidc-provider/features/device-authorization-grant/` にあります。
+Next.js では、エンドポイントと画面は `(device-authorization-grant)/` の下の Route Handler（`device_authorization/route.ts`、`device/route.ts`、`device/approve/route.ts`）で、設定、ストア、grant の処理、画面の描画（`endpoints/device/screens.ts`）は `_oidc-provider/features/device-authorization-grant/` にあります。
 
 ## 設定
 
@@ -90,12 +90,12 @@ export const deviceAuthorizationConfig = {
   deviceCodeExpiresIn: 600,
   // §3.2 interval（秒）。slow_down のたびにレコード側の間隔が +5 される。
   pollInterval: 5,
-  // レコード単位のログイン失敗上限。超過するとそのレコードは denied になる。
-  maxLoginAttempts: 5,
 };
 ```
 
 `user_code` の文字種（base-20）と長さ（8 文字）は**設定値ではありません**。この 2 つがエントロピーの根拠なので、設定ミスで弱められないよう experimental 側の定数にしてあります。
+
+検証 UI のログインは `/login` で行います。使える方式と、多要素認証にするかどうかは、[ログイン方式と多要素認証](../../guides/login-methods/#device-と-ciba-の画面)で決めます。
 
 ## フロー
 
@@ -110,8 +110,12 @@ Device                          OP                          User's Browser
   |-- POST /token (polling) ---->|    コード入力フォーム（事前入力）   |
   |<- 400 authorization_pending -|<-- POST /device (user_code) -----|
   |                              |    照合成功 → バインディング Cookie 発行
-  |                              |<-- POST /device/login -----------|
-  |                              |    OPセッション確立 → 承認画面     |
+  |                              |<-- GET /device/approve ----------|
+  |                              |    /login へリダイレクト           |
+  |                              |<-- POST /login ------------------|
+  |                              |    OPセッション確立 → 承認画面に戻す
+  |                              |<-- GET /device/approve ----------|
+  |                              |    承認画面                       |
   |                              |<-- POST /device/approve ---------|
   |-- POST /token (再ポーリング) ->|    レコードを approved に        |
   |<- 200 {access_token,id_token}|    device_code を consume        |
@@ -138,14 +142,14 @@ curl -sS -X POST http://localhost:3000/device_authorization \
 
 ```bash
 # 2. ブラウザ側: 検証 UI の 3 ステップは cookie jar が必須（後述のバインディング参照）
-curl -sS -c jar.txt -X POST http://localhost:3000/device \
+curl -sS -L -b jar.txt -c jar.txt http://localhost:3000/device \
   -d user_code=WDJB-MJHT
-# ↑ 応答 HTML の csrf_token を控える
+# ↑ /device/approve から /login に移る。応答 HTML の transaction_id と csrf_token を控える
 
-curl -sS -b jar.txt -c jar.txt -X POST http://localhost:3000/device/login \
-  -d user_code=WDJB-MJHT -d csrf_token=<控えた値> \
+curl -sS -L -b jar.txt -c jar.txt 'http://localhost:3000/login?transaction_id=<控えた値>' \
+  -d transaction_id=<控えた値> -d csrf_token=<控えた値> \
   -d username=testuser -d password=password
-# ↑ 応答 HTML の csrf_token を控える（承認画面のもの）
+# ↑ /device/approve に戻る。応答 HTML の csrf_token を控える（承認画面のもの）
 
 curl -sS -b jar.txt -X POST http://localhost:3000/device/approve \
   -d user_code=WDJB-MJHT -d csrf_token=<控えた値> -d decision=approve
@@ -159,7 +163,7 @@ curl -sS -X POST http://localhost:3000/token \
   -d client_id=tv-app -d client_secret=s3cret
 ```
 
-`-c` / `-b`（cookie jar）を省くと `/device/login` と `/device/approve` は 403 になります。これは設定ミスではなく設計です（次節）。
+`-c` / `-b`（cookie jar）を省くと `/device/approve` は 403 になります。これは設定ミスではなく設計です（後述の「セキュリティ上の注意」）。
 
 ## API 利用例
 
@@ -190,7 +194,7 @@ const response = await processDeviceAuthorizationRequest({
 
 // トークンエンドポイントの分岐（承認済みのときだけ返り、他状態は throw）
 const grant = await processDeviceCodeGrant({ params, client, store });
-// => { subject, clientId, scope, authTime, grantId }
+// => { subject, clientId, scope, authTime, amr, grantId }
 ```
 
 ステップ関数（`validateDeviceGrantAllowed` / `validateDeviceAuthorizationScope` / `applyOfflineAccessPolicy` / `createDeviceAuthorizationRecord` / `buildDeviceAuthorizationResponse`、および `resolveDeviceCodeRecord` / `evaluateDeviceCodeState`）を個別に呼べば、検証の差し替えや削除ができます。
@@ -254,9 +258,10 @@ const redisDeviceStore: DeviceAuthorizationStore = {
 | 未知・期限切れ・使用済みの `user_code` | 400 | 同一文言（`The code is invalid or has expired`）でフォーム再表示 |
 | バインディング Cookie 不在・不一致 | 403 | エラーページ |
 | `csrf_token` 不一致 | 403 | エラーページ |
-| 資格情報が誤り | 200 | ログインフォーム再表示（残り試行回数付き） |
-| ログイン失敗が上限超過 | 429 | エラーページ（レコードは `denied` へ遷移） |
-| `/device/approve` に OP セッションなし | 401 | エラーページ |
+| 別のサイトから送られた `POST /device` | 403 | エラーページ |
+| 承認画面を開いたときと承認したときに、OP セッションがないか、`loginPolicy` が求めるログイン方式が足りない | 302 | `/login` へリダイレクト（ログインが終わると承認画面に戻る） |
+
+ログインの失敗は、`/login` の画面で扱います。失敗が続いてログインできなくなっても、レコードは承認待ちのまま残るので、`/device` からやり直せます。
 
 ## セキュリティ上の注意
 
@@ -264,16 +269,15 @@ const redisDeviceStore: DeviceAuthorizationStore = {
 
 **device フローでは、CSRF トークンだけでは防げません。**
 
-`user_code` はフローを開始した主体（＝攻撃者になり得る主体）が設計上必ず知っている識別子です。したがってレコードに紐づけただけの CSRF トークンは、攻撃者自身が `POST /device` を叩けば取得できてしまいます。その結果、
+`user_code` はフローを開始した主体（＝攻撃者になり得る主体）が設計上必ず知っている識別子です。したがってレコードに紐づけただけの CSRF トークンは、攻撃者自身が `POST /device` を叩けば取得できてしまいます。その結果、被害者のブラウザに `POST /device/approve` をフォージし、攻撃者のデバイスへトークンを流出させる**承認強要**は、トークンを秘匿しても止まりません。
 
-- **承認強要**: 被害者のブラウザに `POST /device/approve` をフォージし、攻撃者のデバイスへトークンを流出させる
-- **ログイン CSRF**: `POST /device/login` をフォージし、被害者のブラウザに攻撃者のセッションを確立する
+そこで `POST /device` の照合成功時に bindingSecret を発行し、**生値はそのブラウザだけが持つ HttpOnly Cookie に、SHA-256 ハッシュのみをレコードに保存**します。`/device/approve` は、Cookie の生値がレコードのハッシュと一致しない限り、画面も出さず、承認も拒否もしません。フォージされたクロスサイト POST は被害者ブラウザの Cookie を運べず（`SameSite=Lax`）、そもそも被害者ブラウザはそのレコードの Cookie を持っていないため、遮断されます。ストアが漏洩しても、保存されているのはハッシュだけなので Cookie は再構成できません。
 
-のどちらも、トークンを秘匿しても止まりません。
+攻撃者が `POST /device` をフォージすれば、被害者のブラウザにもこの Cookie を持たせられます。そのため `POST /device` は、ブラウザが付ける `Sec-Fetch-Site` と `Origin` のヘッダーを確かめ、別のサイトから送られたフォームを 403 で断ります。
 
-そこで `POST /device` の照合成功時に bindingSecret を発行し、**生値はそのブラウザだけが持つ HttpOnly Cookie に、SHA-256 ハッシュのみをレコードに保存**します。`/device/login` と `/device/approve` は Cookie の生値がレコードのハッシュと一致しない限り実行されません。フォージされたクロスサイト POST は被害者ブラウザの Cookie を運べず（`SameSite=Lax`）、そもそも被害者ブラウザはそのレコードの Cookie を持っていないため、遮断されます。ストアが漏洩しても、保存されているのはハッシュだけなので Cookie は再構成できません。
+ログインは `/login` で行うので、被害者のブラウザに攻撃者のセッションを確立する**ログイン CSRF** は、authorize フローと同じ仕組み（トランザクションの Cookie と `transaction_id` の照合）で防ぎます。
 
-**このバインディングは常時有効**です。authorize フローはトランザクションの ID 自体を HttpOnly Cookie でしか渡さないため、その Cookie がそのままバインディングになりますが、device フローの `user_code` は開始者に既知であることが前提のため、照合成功時に別途秘密値を発行する必要があります。authorize フローと同じく、curl での手動フロー実行には cookie jar（`-c` / `-b`）が必要です。
+**このバインディングは常時有効**です。authorize フローは、トランザクションの ID を HttpOnly Cookie でも渡し、Cookie の無いブラウザを断るため、その Cookie がそのままバインディングになりますが、device フローの `user_code` は開始者に既知であることが前提のため、照合成功時に別途秘密値を発行する必要があります。authorize フローと同じく、curl での手動フロー実行には cookie jar（`-c` / `-b`）が必要です。
 
 hidden の `csrf_token` は多層防御として維持していますが、単独の防御としては扱っていません。
 
@@ -288,7 +292,7 @@ hidden の `csrf_token` は多層防御として維持していますが、単�
 | リモートフィッシング（§5.4） | 承認画面に `user_code` を再表示し、デバイス画面との突き合わせを促します。プロトコル上完全には防げないため、短い TTL が併用の緩和策です |
 | セッション盗み見（§5.5） | `user_code` はワンタイム。承認 / 拒否は一方向遷移で、完了後は同じコードで再操作できません |
 | public client（§5.6） | 認証しないクライアントの `client_id` は自己申告にすぎません。なりすましは検証 UI にクライアント名として現れるだけで、**トークンはユーザーの明示的な承認操作なしには出ません** |
-| 資格情報の総当たり | レコード単位の `maxLoginAttempts` はありますが、device grant を許可されたクライアントを持つ攻撃者はレコードを無制限に発行できるため、集計上の試行回数は無制限です。これは既存の `/login` と同一の残存面です |
+| 資格情報の総当たり | ログインの失敗は、`/login` が 1 回のログインにつき 5 回まで数えます。ログインは何度でも始められるため、集計上の試行回数は無制限です。authorize フローの `/login` にも同じ問題があります |
 | ログ禁止情報 | `device_code` / `user_code`（有効期間中）/ CSRF トークン / bindingSecret / 資格情報。`error_description` にも含めないでください |
 | `verification_uri_complete` の履歴残留 | `user_code` が URL クエリに載るため、ブラウザ履歴や中間プロキシのログに残り得ます。ワンタイムかつ短命で、承認操作をした本人以外には価値を持ちません |
 
@@ -317,7 +321,7 @@ hidden の `csrf_token` は多層防御として維持していますが、単�
 | `Cannot find module '@maronn-openid-connect/experimental/device-authorization-grant'` | `pnpm add @maronn-openid-connect/experimental` を実行してください |
 | `unauthorized_client` になる | クライアント登録の `grantTypes` に `urn:ietf:params:oauth:grant-type:device_code` を追加してください |
 | `invalid_scope: Missing scope: ...`（`requireOpenIdScope: true` の OP では `invalid_request: Missing required parameter: scope`） | 本 OP は `scope` 必須です。`scope=openid` など、要求するスコープを付けてください |
-| curl で `/device/login` が 403 | cookie jar を使っていません。`POST /device` を `-c jar.txt` で実行し、以降を `-b jar.txt` で送ってください |
+| curl で `/device/approve` が 403 | cookie jar を使っていません。`POST /device` から、どのコマンドにも `-b jar.txt -c jar.txt` を付けてください |
 | ブラウザで 403 になる | 別のタブ / ブラウザで同じ `user_code` を再投入し、バインディングが回転しています。`/device` からやり直してください |
 | ポーリングがずっと `slow_down` | `interval` を守っていません。`slow_down` を受けたら 5 秒足してから次を送ってください（RFC 8628 §3.5） |
 | 10 分経つと `expired_token` | 有効期限切れです。`deviceAuthorizationConfig.deviceCodeExpiresIn` を延ばすか、フローをやり直してください |

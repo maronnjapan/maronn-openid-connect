@@ -1,12 +1,14 @@
 import {
   type AuthTransaction,
+  getAuthTransaction,
   requiresReauthentication,
-  type SessionInfo,
 } from '../../../core';
 import { buildTransactionCookie } from '../../../cookies';
 import type { ProviderDependencies } from '../../../dependencies';
+import { evaluateLoginPolicy, loginPolicyInputOf } from '../../../login-policy';
+import { saveCompletedLogin, saveLoginProgress } from '../../../login-progress';
 import { resolveGrantableScopes } from '../../../scopes';
-import type { SessionRequestInput } from '../../../session';
+import type { ProviderSession, SessionRequestInput } from '../../../session';
 import type { AuthorizationOutcome } from '../outcome';
 import { step } from '../../step';
 
@@ -24,7 +26,10 @@ export const meta = step({
 });
 
 export async function reuseExistingSession(
-  deps: Pick<ProviderDependencies, 'sessionResolver' | 'consentResolver' | 'authSessionStore'>,
+  deps: Pick<
+    ProviderDependencies,
+    'sessionResolver' | 'consentResolver' | 'authSessionStore' | 'transactionStore' | 'loginMethods' | 'loginPolicy'
+  >,
   sessionRequest: SessionRequestInput,
   input: {
     promptValues: string[];
@@ -33,7 +38,7 @@ export async function reuseExistingSession(
     transactionTtlSeconds: number;
     verifiedHintSubject: string | undefined;
   },
-): Promise<{ session: SessionInfo } | AuthorizationOutcome | undefined> {
+): Promise<{ session: ProviderSession } | AuthorizationOutcome | undefined> {
   const { promptValues, transactionId, transaction, transactionTtlSeconds, verifiedHintSubject } = input;
   if (promptValues.includes('login') || promptValues.includes('select_account')) return undefined;
   const sessionResolver = deps.sessionResolver;
@@ -49,19 +54,37 @@ export async function reuseExistingSession(
     (existingSession !== null && verifiedHintSubject === existingSession.subject);
   if (!existingSession || !sessionIsFresh || !hintMatchesSession) return undefined;
 
+  const { subject, authTime, sessionId, loginMethods } = existingSession;
+  const requirement = await evaluateLoginPolicy(
+    deps,
+    loginPolicyInputOf(transaction, existingSession, sessionRequest),
+  );
+  if (!requirement.complete) {
+    // [^authorize.reuse-session.5]
+    if (loginMethods !== undefined && requirement.next !== undefined) {
+      const stored = await getAuthTransaction(transactionId, deps.transactionStore);
+      await saveLoginProgress(deps.transactionStore, transactionId, stored, {
+        subject,
+        completed: loginMethods,
+        next: requirement.next,
+      });
+    }
+    return undefined;
+  }
+
   // [^authorize.reuse-session.2]
   const consentResolver = deps.consentResolver;
 
   // [^authorize.reuse-session.3]
   transaction.scope = (await resolveGrantableScopes(
     transaction.scope.split(' ').filter(Boolean),
-    existingSession.subject,
+    subject,
   )).join(' ');
   const requestedScopes = transaction.scope.split(' ').filter(Boolean);
   const consentAlreadyGranted =
     !promptValues.includes('consent') &&
     (await consentResolver.hasConsent(
-      existingSession.subject,
+      subject,
       transaction.clientId,
       requestedScopes,
     ));
@@ -70,11 +93,12 @@ export async function reuseExistingSession(
   }
 
   const authSessionStore = deps.authSessionStore;
-  await authSessionStore.set(transactionId, {
-    subject: existingSession.subject,
-    authTime: existingSession.authTime,
-    sessionId: existingSession.sessionId,
-  });
+  await authSessionStore.set(transactionId, { subject, authTime, sessionId });
+  // [^authorize.reuse-session.6]
+  if (loginMethods !== undefined) {
+    const stored = await getAuthTransaction(transactionId, deps.transactionStore);
+    await saveCompletedLogin(deps.transactionStore, transactionId, stored, loginMethods);
+  }
   // [^authorize.reuse-session.4]
   return {
     kind: 'consent',

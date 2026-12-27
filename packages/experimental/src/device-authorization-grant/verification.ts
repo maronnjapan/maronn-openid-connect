@@ -67,29 +67,13 @@ export function validateVerificationCsrfToken(
   }
 }
 
-export async function recordDeviceLoginFailure(
-  record: DeviceAuthorizationRecord,
-  store: DeviceAuthorizationStore,
-  maxLoginAttempts: number,
-): Promise<{ canRetry: boolean; remainingAttempts: number }> {
-  record.loginAttempts += 1;
-  const canRetry = record.loginAttempts < maxLoginAttempts;
-  if (!canRetry) {
-    record.status = 'denied';
-  }
-  await store.update(record);
-  return {
-    canRetry,
-    remainingAttempts: Math.max(0, maxLoginAttempts - record.loginAttempts),
-  };
-}
-
 export async function approveDeviceAuthorization(input: {
   record: DeviceAuthorizationRecord;
   store: DeviceAuthorizationStore;
   csrfToken: string;
   subject: string;
   authTime: number;
+  amr?: string[];
 }): Promise<DeviceAuthorizationRecord> {
   validateVerificationCsrfToken(input.record, input.csrfToken);
   assertPending(input.record);
@@ -97,6 +81,7 @@ export async function approveDeviceAuthorization(input: {
   input.record.status = 'approved';
   input.record.subject = input.subject;
   input.record.authTime = input.authTime;
+  input.record.amr = input.amr;
   input.record.approvedScope = [...input.record.scope];
   input.record.grantId = generateRandomString(VERIFICATION_SECRET_BYTE_LENGTH);
   // [^experimental.device-authorization-grant.verification.1]

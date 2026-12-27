@@ -55,14 +55,15 @@ async function applySchema(d1: D1Database): Promise<void> {
   await d1.batch(statements.map((sql) => d1.prepare(sql)));
   await addMissingColumn(d1, 'access_tokens', 'acr', 'VARCHAR(5000)');
   await addMissingColumn(d1, 'clients', 'payload', 'TEXT');
+  await addMissingColumn(d1, 'browser_sessions', 'login_methods', 'TEXT');
   schemaApplied = true;
 }
 
 /**
- * Adds a column of schema.sql (access_tokens.acr, clients.payload) to a
- * database created before the column was part of it (the deployed D1
- * database, an existing .wrangler/state): CREATE TABLE IF NOT EXISTS leaves an
- * existing table as it is.
+ * Adds a column of schema.sql (access_tokens.acr, clients.payload,
+ * browser_sessions.login_methods) to a database created before the column was
+ * part of it (the deployed D1 database, an existing .wrangler/state): CREATE
+ * TABLE IF NOT EXISTS leaves an existing table as it is.
  */
 async function addMissingColumn(d1: D1Database, table: string, column: string, type: string): Promise<void> {
   const hasColumn = async (): Promise<boolean> => {

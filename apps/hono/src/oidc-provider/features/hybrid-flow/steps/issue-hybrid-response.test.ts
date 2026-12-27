@@ -301,7 +301,7 @@ describe('issueHybridConsentResponse', () => {
   });
   // OpenID Connect Session Management 1.0 §2: a successful authentication response of a browser session carries
   // session_state, and the response sets the browser state cookie the check_session_iframe reads. An error
-  // response gets neither (agreed 案 A of the ledger case session-state-in-error).
+  // response gets neither: §2 makes session_state a SHOULD there.
   describe('Extras of the features', () => {
     it('should add the parameters of the features before the ones of the tokens, and their cookies after the one that clears the transaction', async () => {
       const { feature } = addingToResponses();

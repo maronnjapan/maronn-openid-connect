@@ -143,6 +143,19 @@ describe('createStoreResolvers', () => {
       });
     });
 
+    it('should return the login methods of a browser session that keeps them', async () => {
+      const { stores, resolvers } = setUp();
+      const loginMethods = [{ method: 'password', amr: ['pwd'], time: 1700000000 }];
+      await stores.browserSessionStore.set('sid-1', { subject: 'alice', authTime: 1700000000, loginMethods });
+
+      expect(await resolvers.sessionResolver.resolve({ cookie: 'session_id=sid-1' })).toEqual({
+        subject: 'alice',
+        authTime: 1700000000,
+        sessionId: 'sid-1',
+        loginMethods,
+      });
+    });
+
     it('should return null for a request without a session cookie', async () => {
       const { resolvers } = setUp();
 

@@ -1,81 +1,10 @@
 import { generateRandomString } from '../../core';
 import { CibaVerificationError } from './errors';
-import {
-  CIBA_LOGIN_TRANSACTION_TTL_SECONDS,
-  type CibaAuthenticationRequestRecord,
-  type CibaAuthenticationRequestStore,
-  type CibaLoginTransactionRecord,
-  type CibaLoginTransactionStore,
-} from './request-store';
+import type { CibaAuthenticationRequestRecord, CibaAuthenticationRequestStore } from './request-store';
 
 const VERIFICATION_SECRET_BYTE_LENGTH = 32;
 
-const INVALID_LOGIN_SUBMISSION_MESSAGE = 'The sign-in request could not be verified';
-
 const INVALID_APPROVAL_MESSAGE = 'The authentication request could not be verified';
-
-async function sha256Base64Url(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  let binary = '';
-  for (const byte of new Uint8Array(digest)) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-export async function createCibaLoginTransaction(
-  store: CibaLoginTransactionStore,
-): Promise<{ record: CibaLoginTransactionRecord; bindingSecret: string }> {
-  const bindingSecret = generateRandomString(VERIFICATION_SECRET_BYTE_LENGTH);
-  const record: CibaLoginTransactionRecord = {
-    id: generateRandomString(VERIFICATION_SECRET_BYTE_LENGTH),
-    csrfToken: generateRandomString(VERIFICATION_SECRET_BYTE_LENGTH),
-    bindingHash: await sha256Base64Url(bindingSecret),
-    loginAttempts: 0,
-    expiresAt: new Date(Date.now() + CIBA_LOGIN_TRANSACTION_TTL_SECONDS * 1000),
-  };
-  await store.save(record);
-  return { record, bindingSecret };
-}
-
-export async function validateCibaLoginSubmission(input: {
-  transactionId: string;
-  csrfToken: string;
-  bindingSecret: string | null | undefined;
-  store: CibaLoginTransactionStore;
-  now?: Date;
-}): Promise<CibaLoginTransactionRecord> {
-  const reject: () => never = () => {
-    throw new CibaVerificationError(INVALID_LOGIN_SUBMISSION_MESSAGE, 403);
-  };
-  const record = await input.store.findById(input.transactionId);
-  if (record === null) reject();
-  const now = input.now ?? new Date();
-  if (now.getTime() >= record.expiresAt.getTime()) reject();
-  if (!input.bindingSecret) reject();
-  const presented = await sha256Base64Url(input.bindingSecret);
-  if (presented !== record.bindingHash) reject();
-  if (input.csrfToken === '' || input.csrfToken !== record.csrfToken) reject();
-  return record;
-}
-
-export async function recordCibaLoginFailure(
-  record: CibaLoginTransactionRecord,
-  store: CibaLoginTransactionStore,
-  maxLoginAttempts: number,
-): Promise<{ canRetry: boolean; remainingAttempts: number }> {
-  record.loginAttempts += 1;
-  const canRetry = record.loginAttempts < maxLoginAttempts;
-  if (canRetry) {
-    await store.update(record);
-  } else {
-    await store.delete(record.id);
-  }
-  return {
-    canRetry,
-    remainingAttempts: Math.max(0, maxLoginAttempts - record.loginAttempts),
-  };
-}
 
 export async function listPendingCibaRequests(input: {
   subject: string;
@@ -94,6 +23,7 @@ export async function approveCibaRequest(input: {
   subject: string;
   csrfToken: string;
   authTime: number;
+  amr?: string[];
   grantId: string;
   store: CibaAuthenticationRequestStore;
   now?: Date;
@@ -101,6 +31,7 @@ export async function approveCibaRequest(input: {
   const record = await resolveApprovableRecord(input);
   record.status = 'approved';
   record.authTime = input.authTime;
+  record.amr = input.amr;
   record.approvedScope = [...record.scope];
   record.grantId = input.grantId;
   record.csrfToken = null;

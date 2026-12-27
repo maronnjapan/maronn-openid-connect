@@ -10,6 +10,17 @@ function ciba(endpoint: string, id: string, title: string, purpose: string, stat
   return { endpoint, id, title, purpose, feature: 'ciba', expected: { status, description, ...(error === undefined ? {} : { error }) } };
 }
 
+/** A case the OP answers by sending the browser on to another of its pages. */
+function redirecting(scenario: RequestScenario, redirectPath: string): RequestScenario {
+  return { ...scenario, expected: { ...scenario.expected, redirectPath } };
+}
+
+/** A case that signs in at the login page for another page of the OP, and ends there. The Next.js OP takes the form at /login/submit and answers 303. */
+function signingIn(scenario: RequestScenario, redirectPath: string): RequestScenario {
+  const { expected } = redirecting(scenario, redirectPath);
+  return { ...scenario, expected, nextjs: { path: '/login/submit', expected: { ...expected, status: 303 } } };
+}
+
 export const deviceScenarios: readonly RequestScenario[] = [
   device('device-authorization', 'device-authorization-public', '入力の限られたデバイスで認可を始める', 'パブリッククライアントが別画面でユーザーの承認を得るため、デバイスコードとユーザーコードを発行する。', 200, 'デバイスコード、ユーザーコード、確認先 URL とポーリング間隔を返す'),
   device('device-authorization', 'device-authorization-confidential', '認証付きクライアントでデバイス認可を始める', 'クライアントシークレットで認証してから、デバイス用のコードを発行する。', 200, 'コードと確認先 URL を返す'),
@@ -18,10 +29,11 @@ export const deviceScenarios: readonly RequestScenario[] = [
   device('device-authorization', 'device-authorization-invalid-scope', 'デバイスで利用できないスコープを検出する', 'デバイスクライアントが、自分の登録にないスコープを要求する。', 400, 'invalid_scope を返す', 'invalid_scope'),
   device('device', 'device-entry', 'ユーザーコードの入力画面を開く', '別のデバイスに表示されたコードを手入力する画面を表示する。', 200, 'コードの入力フォームを返す'),
   device('device', 'device-entry-prefill', '確認用リンクからユーザーコードを入力する', '発行された確認用リンクを開き、ユーザーコードの欄を自動入力する。', 200, '発行済みコードが入ったフォームを返す'),
-  device('device', 'device-code-submit', '発行済みのユーザーコードを入力する', 'デバイスとブラウザを結び付け、未ログインの利用者が承認手続きを始める。', 200, 'ブラウザへの結び付けを設定し、ログインフォームを返す'),
+  redirecting(device('device', 'device-code-submit', '発行済みのユーザーコードを入力する', 'ユーザーコードを照合し、デバイスとブラウザを結び付けて承認画面へ進む。', 302, 'ブラウザへの結び付けを設定し、承認画面へリダイレクト'), '/device/approve'),
   device('device', 'device-unknown-code', '一致しないユーザーコードを入力する', '認可の開始時に発行されていないコードを送って、入力の訂正を促す。', 400, '照合エラー付きのコード入力画面を返す'),
-  device('device', 'device-login', 'デバイスの承認に進むためログインする', 'ユーザーコードを送信したブラウザからログインし、デバイスが要求したスコープを確認する。', 200, 'OP のセッションを作成し、承認画面を返す'),
-  device('device', 'device-login-retry', 'デバイス認可のログインをやり直す', 'ユーザーコードは有効で、パスワードだけが誤っている場合の再入力を確認する。', 200, '認証情報のエラーと残り試行回数を含むログイン画面を返す'),
+  redirecting(device('device', 'device-approval-without-login', '未ログインのブラウザで承認画面を開く', 'ユーザーコードを送信したブラウザがまだログインしていないとき、先にログインを求める。', 302, 'ログイン後に承認画面へ戻るログイン画面へリダイレクト'), '/login'),
+  signingIn(device('login', 'device-login', 'デバイスの承認に進むためログインする', '承認画面から移ったログイン画面で認証し、承認画面に戻る。', 302, 'OP のセッションを作成し、承認画面へリダイレクト'), '/device/approve'),
+  device('device', 'device-approval-open', 'デバイスが要求した権限を確認する', 'ログイン済みのブラウザで承認画面を開き、ユーザーコード、クライアント、スコープを確かめる。', 200, '要求スコープと承認・拒否ボタンを含む承認画面を返す'),
   device('device', 'device-approve', 'デバイスからの認可を承認する', 'ユーザーコードと要求スコープを確認し、同じブラウザで承認を送信する。', 200, '承認を記録し、デバイスに戻る画面を返す'),
   device('device', 'device-decline', 'デバイスからの認可を拒否する', 'ユーザーがデバイスへのアクセス許可を断る。', 200, '拒否を記録し、デバイスに戻る画面を返す'),
   device('token', 'token-device-pending', 'デバイスからユーザーの承認を待つ', '発行済みデバイスコードを使い、承認前に最初のポーリングをする。', 400, 'authorization_pending を返す', 'authorization_pending'),
@@ -34,10 +46,9 @@ export const deviceScenarios: readonly RequestScenario[] = [
   ciba('backchannel-authentication', 'backchannel-authentication-unknown-user', '認証の宛先が特定できない場合を確認する', '登録されていないログイン名を利用者のヒントとして送る。', 400, 'unknown_user_id を返す', 'unknown_user_id'),
   ciba('backchannel-authentication', 'backchannel-authentication-missing-hint', '認証依頼の宛先の指定漏れを検出する', '利用者のヒントを付けずに CIBA の認証を要求する。', 400, 'invalid_request を返す', 'invalid_request'),
   ciba('backchannel-authentication', 'backchannel-authentication-invalid-client', 'CIBA のクライアント認証情報を確認する', '誤ったクライアントシークレットで認証依頼を送る。', 401, 'invalid_client を返す', 'invalid_client'),
-  ciba('ciba', 'ciba-entry', 'CIBA の確認画面を開く', '認証を依頼されたユーザーが、未ログインのブラウザで確認画面を開く。', 200, 'ブラウザへ結び付けたログインフォームを返す'),
+  redirecting(ciba('ciba', 'ciba-entry', 'CIBA の確認画面を開く', '認証を依頼されたユーザーが、未ログインのブラウザで確認画面を開く。', 302, 'ログイン後に確認画面へ戻るログイン画面へリダイレクト'), '/login'),
+  signingIn(ciba('login', 'ciba-login', '認証依頼を確認するためログインする', '確認画面から移ったログイン画面で認証し、確認画面に戻る。', 302, 'OP のセッションを作成し、確認画面へリダイレクト'), '/ciba'),
   ciba('ciba', 'ciba-pending-list', '自分宛ての未決定の認証依頼を一覧する', 'CIBA の依頼を受けたユーザーが、ログイン済みのブラウザで依頼を確認する。', 200, '保留中の依頼と確認用の文字列を表示する'),
-  ciba('ciba', 'ciba-login', '認証依頼を確認するためログインする', 'ログインフォームに正しい認証情報を入力し、保留中の依頼に進む。', 200, 'OP のセッションを作り、保留中の依頼を返す'),
-  ciba('ciba', 'ciba-login-retry', 'CIBA のログインをやり直す', 'ログインフォームで誤ったパスワードを入力したとき再入力できることを確かめる。', 200, '認証情報のエラーと残り試行回数を含むログイン画面を返す'),
   ciba('ciba', 'ciba-approve', '別デバイスからの認証依頼を承認する', '依頼されたクライアントと確認用の文字列を見て認証を承認する。', 200, '承認を記録し、完了画面を返す'),
   ciba('ciba', 'ciba-decline', '別デバイスからの認証依頼を拒否する', '依頼を受けた利用者が認証を断る。', 200, '拒否を記録し、完了画面を返す'),
   ciba('token', 'token-ciba-pending', 'CIBA の認証の完了を待つ', '依頼を発行したクライアントが、ユーザーの決定前に auth_req_id をポーリングする。', 400, 'authorization_pending を返す', 'authorization_pending'),

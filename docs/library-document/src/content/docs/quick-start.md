@@ -136,6 +136,7 @@ curl http://localhost:3000/.well-known/openid-configuration
 
 - [エンドポイントの一覧](../endpoints/) — 各エンドポイントの役割と、処理を分けたステップ
 - [処理を足す・変える](../guides/customize/) — 生成されたコードに処理を足す、書き換える
+- [ログイン方式と多要素認証](../guides/login-methods/) — TOTP やパスキーなどの方式を加え、多要素認証にする
 - [CLI の使い方](../guides/cli/) — コマンド・機能トグルの詳細
 - [core を読む・変える](../guides/core/) — 生成物の `core/` を読み、変える
 - [実装している機能](../reference/features/) — 実装済み機能の一覧

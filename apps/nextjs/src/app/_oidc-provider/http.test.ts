@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { providerRequestTo } from '../../test-support/context';
-import { formFieldOf, formOf } from './http';
+import type { ProviderEdge } from './edge';
+import { formFieldOf, formOf, sessionRequestInputOf, type ProviderRequest } from './http';
 
 const FORM = 'application/x-www-form-urlencoded';
+
+/** The edge of an app that added nothing to SessionRequestInput. */
+const EDGE: ProviderEdge = { customSessionRequestInputOf: () => ({}) };
 
 /** The fields formOf() reads from a POST with this body and Content-Type. */
 async function fieldsOf(body: string, contentType: string): Promise<Array<[string, string]>> {
@@ -58,5 +62,34 @@ describe('formFieldOf', () => {
     const form = new URLSearchParams('a=1&a=2');
 
     expect([formFieldOf(form, 'a'), formFieldOf(form, 'b')]).toEqual(['2', '']);
+  });
+});
+
+describe('sessionRequestInputOf', () => {
+  it('should return the Cookie header of the request', () => {
+    const request = providerRequestTo('/authorize', { headers: { Cookie: 'session_id=sid-1; other=1' } });
+
+    expect(sessionRequestInputOf(request, EDGE)).toEqual({ cookie: 'session_id=sid-1; other=1' });
+  });
+
+  it('should return null for a request without a Cookie header', () => {
+    expect(sessionRequestInputOf(providerRequestTo('/authorize'), EDGE)).toEqual({ cookie: null });
+  });
+
+  // An app that added a member to SessionRequestInput takes it out of the request with customSessionRequestInputOf.
+  it('should add the values the edge takes out of the request', () => {
+    const request = providerRequestTo('/authorize', { headers: { Cookie: 'session_id=sid-1', 'X-Device-Id': 'device-1' } });
+    const edge = {
+      customSessionRequestInputOf: (received: ProviderRequest) => ({ deviceId: received.headers['x-device-id'] }),
+    } as ProviderEdge;
+
+    expect(sessionRequestInputOf(request, edge)).toEqual({ cookie: 'session_id=sid-1', deviceId: 'device-1' });
+  });
+
+  it('should keep the Cookie header of the request over a cookie the edge returns', () => {
+    const request = providerRequestTo('/authorize', { headers: { Cookie: 'session_id=sid-1' } });
+    const edge = { customSessionRequestInputOf: () => ({ cookie: 'session_id=forged' }) } as ProviderEdge;
+
+    expect(sessionRequestInputOf(request, edge)).toEqual({ cookie: 'session_id=sid-1' });
   });
 });

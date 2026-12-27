@@ -5,7 +5,7 @@ import { createEmptyDatabase } from '../../db/memory/database.js';
 import { registerUser } from '../../db/memory/users.js';
 import { discoveryOf } from '../feature.js';
 import { ciba } from './feature.js';
-import { cibaAuthenticationRequestStore, cibaLoginTransactionStore } from './store.js';
+import { cibaAuthenticationRequestStore } from './store.js';
 
 describe('ciba', () => {
   it('should be the ciba feature', () => {
@@ -17,7 +17,6 @@ describe('ciba', () => {
     expect(routesServed(ciba.routes)).toEqual([
       { path: '/backchannel_authentication', methods: ['POST'], cors: 'protected' },
       { path: '/ciba', methods: ['GET'] },
-      { path: '/ciba/login', methods: ['POST'] },
       { path: '/ciba/approve', methods: ['POST'] },
     ]);
   });
@@ -38,11 +37,10 @@ describe('ciba', () => {
   });
 
   describe('context', () => {
-    it('should put both CIBA stores into the request context', async () => {
+    it('should put the CIBA store into the request context', async () => {
       const { deps } = await providerDependencies();
 
       expect(deps.cibaAuthenticationRequestStore).toBe(cibaAuthenticationRequestStore);
-      expect(deps.cibaLoginTransactionStore).toBe(cibaLoginTransactionStore);
     });
 
     // CIBA Core 1.0 §7.1: by default the login_hint is a username of the user store.

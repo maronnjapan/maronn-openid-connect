@@ -133,6 +133,7 @@ export async function redeemDeviceCode(
     const { acr: deviceAcr, amr: deviceAmr } = await resolveAcrAmr({
       subject: deviceGrant.subject,
       clientId: deviceGrant.clientId,
+      loginAmr: deviceGrant.amr,
       acrResolver: deviceAcrResolver,
     });
 

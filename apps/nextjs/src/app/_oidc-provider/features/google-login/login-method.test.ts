@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../../test-support/context';
 import { storeTransaction } from '../../../../test-support/fixtures';
+import type { AuthTransaction } from '../../core';
+import { loginMethodInputOf } from '../../endpoints/login/login-method';
 import type { GoogleLoginConfig } from './config';
 import { buildGoogleSignIn, googleLoginMethod } from './login-method';
 
@@ -11,6 +13,11 @@ async function loginPageDependencies(googleLogin?: GoogleLoginConfig) {
   const provider = await providerDependencies({ options: { config: googleLogin ? { googleLogin } : {} } });
   const transaction = await storeTransaction(provider.stores, 'txn-1', { loginHint: 'alice@gmail.com' });
   return { ...provider, transaction };
+}
+
+/** What the login page hands to the Google login method for the transaction txn-1. */
+function inputOf(transaction: AuthTransaction) {
+  return loginMethodInputOf(googleLoginMethod, 'txn-1', transaction, { cookie: null });
 }
 
 describe('buildGoogleSignIn', () => {
@@ -76,14 +83,14 @@ describe('googleLoginMethod', () => {
   it('should describe nothing while config.googleLogin is not set', async () => {
     const { deps, transaction } = await loginPageDependencies();
 
-    expect(await googleLoginMethod.describe(deps, { transactionId: 'txn-1', transaction })).toBeUndefined();
+    expect(await googleLoginMethod.describe(deps, await inputOf(transaction))).toBeUndefined();
   });
 
   // The login page renders these values with googleLoginMethodView (views.tsx); the method itself reads no view.
   it('should describe the GIS attributes of the transaction', async () => {
     const { deps, db, transaction } = await loginPageDependencies({ clientId: 'google-client-id' });
 
-    const display = await googleLoginMethod.describe(deps, { transactionId: 'txn-1', transaction });
+    const display = await googleLoginMethod.describe(deps, await inputOf(transaction));
 
     const [nonce] = [...db.upstreamLogins.keys()];
     expect(display).toEqual({

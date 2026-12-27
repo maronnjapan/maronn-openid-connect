@@ -1,10 +1,7 @@
 import { CibaVerificationError } from '../../errors.js';
-import { createInMemoryCibaAuthenticationRequestStore } from '../../request-store.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { pendingCibaRecord } from '../../../../../test-support/browser-flows.js';
-import { listPendingRequests, remainingSeconds, verificationFailure } from './outcome.js';
-
-const NOW = new Date('2026-01-01T00:00:00.000Z');
+import { cibaApprovalLoginOf, cibaScreenLoginOf, verificationFailure } from './outcome.js';
 
 describe('verificationFailure', () => {
   it('should turn a CibaVerificationError into an error outcome with its status', () => {
@@ -22,56 +19,25 @@ describe('verificationFailure', () => {
   });
 });
 
-describe('remainingSeconds', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW);
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('should round a partial second up', () => {
-    expect(remainingSeconds(new Date(NOW.getTime() + 59_001))).toBe(60);
-  });
-
-  it('should return 0 once the time has passed', () => {
-    expect(remainingSeconds(new Date(NOW.getTime() - 1_000))).toBe(0);
+describe('cibaScreenLoginOf', () => {
+  // Who the requests are for, and so which client asks, is known only after the login.
+  it('should ask the login for the provider itself, without a scope', () => {
+    expect(cibaScreenLoginOf('https://op.example.com')).toEqual({
+      clientId: 'https://op.example.com',
+      scope: [],
+      returnTo: '/ciba',
+    });
   });
 });
 
-describe('listPendingRequests', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW);
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  // CIBA Core 1.0 §7.1: the screen shows the client, the scopes and the binding_message.
-  it("should list only the subject's pending requests with a freshly rotated csrf_token each", async () => {
-    const store = createInMemoryCibaAuthenticationRequestStore();
-    const mine = pendingCibaRecord({ bindingMessage: 'W4SCT', csrfToken: 'old-token' });
-    await store.save(mine);
-    await store.save(pendingCibaRecord({ subject: 'bob' }));
-    await store.save(pendingCibaRecord({ status: 'approved' }));
-    await store.save(pendingCibaRecord({ expiresAt: NOW }));
-
-    const requests = await listPendingRequests({ cibaAuthenticationRequestStore: store }, 'alice');
-
-    expect(requests).toEqual([
-      {
-        authReqId: mine.authReqId,
-        clientId: 'ciba-client',
-        scopes: ['openid', 'profile'],
-        bindingMessage: 'W4SCT',
-        expiresInSeconds: 120,
-        csrfToken: mine.csrfToken,
-      },
-    ]);
-    expect(mine.csrfToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+describe('cibaApprovalLoginOf', () => {
+  // CIBA Core 1.0 §7.1: acr_values is what the client asked for in the backchannel authentication request.
+  it('should ask the login for the client, the scopes and the acr_values of the request', () => {
+    expect(cibaApprovalLoginOf(pendingCibaRecord({ acrValues: 'urn:example:mfa' }))).toEqual({
+      clientId: 'ciba-client',
+      scope: ['openid', 'profile'],
+      acrValues: 'urn:example:mfa',
+      returnTo: '/ciba',
+    });
   });
 });

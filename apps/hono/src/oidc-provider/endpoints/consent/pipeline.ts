@@ -59,7 +59,7 @@ export async function submitConsent(deps: ProviderDependencies, input: ConsentSu
   if (decisionError) return decisionError;
 
   // [require-authenticated-subject] ログイン済みのサブジェクトを取り出す
-  const session = await requireAuthenticatedSubject(deps, transactionId);
+  const session = await requireAuthenticatedSubject(deps, transactionId, transaction);
   if (!session) {
     return { kind: 'session_missing' };
   }

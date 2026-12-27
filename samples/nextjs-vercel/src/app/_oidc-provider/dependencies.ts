@@ -13,6 +13,8 @@ import type {
   UserClaimsResolver,
 } from './core';
 import type { ProviderConfig } from './config';
+import type { LoginMethod } from './endpoints/login/login-method';
+import type { LoginPolicy } from './login-policy';
 import type { GrantAwareConsentResolver } from './resolvers';
 import type { ProviderSessionResolver } from './session';
 import type {
@@ -50,6 +52,8 @@ export interface BaseProviderDependencies {
   userClaimsResolver: UserClaimsResolver;
   refreshTokenResolver: RefreshTokenResolver;
   authenticationSessionResolver: AuthenticationSessionResolver;
+  loginMethods: readonly LoginMethod[];
+  loginPolicy?: LoginPolicy;
   acrResolver?: AcrResolver;
   jwksProvider: (() => Promise<JwkSet> | JwkSet) | undefined;
   sessionResolver: ProviderSessionResolver;

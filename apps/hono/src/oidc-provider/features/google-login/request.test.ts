@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { providerFormPost, providerRequestTo } from '../../../test-support/context.js';
+import { createProviderEdge } from '../../app.js';
 import { googleLoginCallbackOf } from './request.js';
+
+const edge = createProviderEdge({});
 
 describe('googleLoginCallbackOf', () => {
   it('should return the Cookie header and the fields of the form', async () => {
@@ -10,9 +13,10 @@ describe('googleLoginCallbackOf', () => {
       { Cookie: 'g_csrf_token=csrf-1' },
     );
 
-    expect(await googleLoginCallbackOf(request)).toEqual({
+    expect(await googleLoginCallbackOf(request, edge)).toEqual({
       cookie: 'g_csrf_token=csrf-1',
       params: { credential: 'id-token', g_csrf_token: 'csrf-1', state: 'transaction-1' },
+      request: { cookie: 'g_csrf_token=csrf-1' },
     });
   });
 
@@ -23,7 +27,7 @@ describe('googleLoginCallbackOf', () => {
       body: 'credential=first&credential=second',
     });
 
-    expect((await googleLoginCallbackOf(request)).params).toEqual({ credential: 'second' });
+    expect((await googleLoginCallbackOf(request, edge)).params).toEqual({ credential: 'second' });
   });
 
   it('should return no field and a null cookie when the body cannot be read as a form', async () => {
@@ -33,6 +37,10 @@ describe('googleLoginCallbackOf', () => {
       body: '{"credential":"id-token"}',
     });
 
-    expect(await googleLoginCallbackOf(request)).toEqual({ cookie: null, params: {} });
+    expect(await googleLoginCallbackOf(request, edge)).toEqual({
+      cookie: null,
+      params: {},
+      request: { cookie: null },
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { generateRandomString } from '../../../core';
+import type { CompletedLoginMethod } from '../../../session';
 import { step } from '../../step';
 import type { ProviderDependencies } from '../../../dependencies';
 
@@ -9,7 +10,7 @@ export const meta = step({
   label: 'ブラウザに OP のセッションを確立する',
   spec: 'OIDC Core 1.0 §3.1.2.3',
   function: 'establishBrowserSession',
-  consumes: ['user'],
+  consumes: ['user', 'login'],
   produces: ['sessionId', 'authTime'],
   removable: false,
 });
@@ -17,10 +18,11 @@ export const meta = step({
 export async function establishBrowserSession(
   deps: Pick<ProviderDependencies, 'browserSessionStore'>,
   subject: string,
+  loginMethods: readonly CompletedLoginMethod[],
 ): Promise<{ sessionId: string; authTime: number }> {
   const browserSessionStore = deps.browserSessionStore;
   const authTime = Math.floor(Date.now() / 1000);
   const sessionId = await generateRandomString(32);
-  await browserSessionStore.set(sessionId, { subject, authTime });
+  await browserSessionStore.set(sessionId, { subject, authTime, loginMethods });
   return { sessionId, authTime };
 }

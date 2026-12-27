@@ -39,6 +39,7 @@ export async function resolveTokenAcrAmr(
       subject,
       clientId: validatedRequest.clientId,
       requestedAcrValues,
+      loginAmr: validatedRequest.loginAmr,
       acrResolver,
     });
     return { acr, amr };

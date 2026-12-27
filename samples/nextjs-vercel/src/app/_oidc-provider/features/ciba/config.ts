@@ -5,7 +5,6 @@ export const cibaConfig = shared('cibaConfig', () => ({
   authReqIdExpiresIn: 120,
   pollingInterval: 5,
   maxPendingPerSubject: 10,
-  maxLoginAttempts: 5,
 }));
 
 if (cibaConfig.authReqIdExpiresIn < 30 || cibaConfig.authReqIdExpiresIn > 600) {

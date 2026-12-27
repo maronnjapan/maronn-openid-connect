@@ -40,7 +40,7 @@ describe('buildAuthorizationCodeData', () => {
     });
   });
 
-  it('should copy optional response values and the session id', () => {
+  it('should copy optional response values, the amr of the login and the session id', () => {
     expect(
       buildAuthorizationCodeData(
         {
@@ -57,6 +57,7 @@ describe('buildAuthorizationCodeData', () => {
           grantId: 'grant-1',
           subject: 'user-1',
           authTime: 1_699_999_000,
+          loginAmr: ['pwd', 'otp'],
           ttlSeconds: 60,
           now: 1_700_000_000,
           sessionId: 'session-1',
@@ -76,6 +77,7 @@ describe('buildAuthorizationCodeData', () => {
       nonce: 'nonce-1',
       codeChallenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
       codeChallengeMethod: 'S256',
+      loginAmr: ['pwd', 'otp'],
       sessionId: 'session-1',
     });
   });

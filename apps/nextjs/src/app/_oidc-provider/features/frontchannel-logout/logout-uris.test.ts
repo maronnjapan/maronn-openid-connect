@@ -40,8 +40,8 @@ describe('frontchannelLogoutUrisOf', () => {
     ]);
   });
 
-  // Front-Channel Logout 1.0 §2 (案 A of the ledger case iss-and-sid-parameters): iss is the issuer and sid the sid
-  // of the ID Tokens of the session, added after the registered query, whatever frontchannel_logout_session_required says.
+  // Front-Channel Logout 1.0 §2: iss is the issuer and sid the sid of the ID Tokens of the session. Adding them is a
+  // MAY; the OP adds both after the registered query, whatever frontchannel_logout_session_required says.
   it.each([
     ['registered frontchannel_logout_session_required true', { frontchannelLogoutSessionRequired: true }],
     ['registered frontchannel_logout_session_required false', { frontchannelLogoutSessionRequired: false }],

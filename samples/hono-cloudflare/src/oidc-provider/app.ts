@@ -25,13 +25,17 @@ import { authorizeRoute } from './endpoints/authorize/page.js';
 import { consentRoute } from './endpoints/consent/page.js';
 import { discoveryRoute } from './endpoints/discovery/pipeline.js';
 import { jwksRoute } from './endpoints/jwks/pipeline.js';
+import { configuredLoginMethods, type LoginMethod } from './endpoints/login/login-method.js';
+import type { LoginMethodView } from './endpoints/login/login-method-view.js';
 import { loginRoute } from './endpoints/login/page.js';
+import { passwordLogin } from './endpoints/login/password-login.js';
 import { serveRoute } from './endpoints/serve.js';
 import { tokenRoute } from './endpoints/token/pipeline.js';
 import { userinfoRoute } from './endpoints/userinfo/pipeline.js';
 import { features } from './features/enabled.js';
-import { applyContextOf, routesOf } from './features/feature.js';
+import { applyContextOf, loginMethodsOf, loginMethodViewsOf, routesOf } from './features/feature.js';
 import type { ProviderRequest, ProviderResponse } from './http.js';
+import type { LoginPolicy } from './login-policy.js';
 import type { ScreenRoute } from './pages/screen.js';
 import { createStoreResolvers } from './resolvers.js';
 import type { ProviderSessionResolver } from './session.js';
@@ -51,6 +55,9 @@ export interface OidcProviderOptions {
   customSessionRequestInputOf?: ProviderEdge['customSessionRequestInputOf'];
   consentResolver?: ConsentResolver;
   storage?: ProviderStores | ProviderStoresFactory;
+  loginMethods?: readonly LoginMethod[];
+  loginMethodViews?: readonly LoginMethodView[];
+  loginPolicy?: LoginPolicy;
   acrResolver?: AcrResolver;
   jwksProvider?: () => Promise<JwkSet> | JwkSet;
   corsOrigins?: CorsOrigins;
@@ -91,6 +98,7 @@ export interface Provider {
 export function createProvider(options: OidcProviderAppOptions): Provider {
   const edge = createProviderEdge(options);
   const views = createViews(options.views);
+  const loginMethodViews = loginMethodViewsFor(options);
   return {
     routes: [...baseRoutes, ...routesOf(features)],
     handle: (route, request) =>
@@ -98,7 +106,7 @@ export function createProvider(options: OidcProviderAppOptions): Provider {
         corsOrigins: options.corsOrigins ?? '*',
         inputOf: async () => {
           const deps = await dependenciesFor(options, request);
-          return deps && { request, deps, edge, views };
+          return deps && { request, deps, edge, views, loginMethodViews };
         },
       }),
   };
@@ -160,6 +168,8 @@ export async function createProviderDependencies(
     refreshTokenResolver: storeResolvers.refreshTokenResolver,
     authenticationSessionResolver: storeResolvers.authenticationSessionResolver,
 
+    loginMethods: loginMethodsFor(options),
+    ...(options.loginPolicy ? { loginPolicy: options.loginPolicy } : {}),
     ...(options.acrResolver ? { acrResolver: options.acrResolver } : {}),
     jwksProvider: options.jwksProvider,
     sessionResolver: options.sessionResolver ?? storeResolvers.sessionResolver,
@@ -167,6 +177,14 @@ export async function createProviderDependencies(
   };
 
   return applyContextOf(features, { deps, options, stores });
+}
+
+export function loginMethodsFor(options: Pick<OidcProviderOptions, 'loginMethods'>): readonly LoginMethod[] {
+  return configuredLoginMethods([...(options.loginMethods ?? [passwordLogin]), ...loginMethodsOf(features)]);
+}
+
+export function loginMethodViewsFor(options: Pick<OidcProviderOptions, 'loginMethodViews'>): readonly LoginMethodView[] {
+  return [...(options.loginMethodViews ?? []), ...loginMethodViewsOf(features)];
 }
 
 export function createProviderEdge(options: Pick<OidcProviderOptions, 'customSessionRequestInputOf'>): ProviderEdge {

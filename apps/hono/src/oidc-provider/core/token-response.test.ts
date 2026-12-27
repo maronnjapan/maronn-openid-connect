@@ -19,7 +19,7 @@ import {
   computeAtHash,
   resolveAcrAmr,
 } from './token-response';
-import type { AccessTokenPayloadInput, IdTokenPayloadInput } from './token-response';
+import type { AccessTokenPayloadInput, AcrResolver, IdTokenPayloadInput } from './token-response';
 import { createJwtAccessTokenIssuer } from './access-token-issuer';
 import { generateIdToken } from './id-token';
 import type { UserClaims } from './userinfo';
@@ -556,6 +556,32 @@ describe('resolveAcrAmr', () => {
           requestedAcrValues: '0 1',
         },
       ]);
+    });
+
+    // OIDC Core 1.0 §2: amr names the authentication methods used in the authentication. The login step knows
+    // them, and the resolver of the application decides what the ID Token says about them.
+    it('should pass the amr of the login to the resolver, which decides the claims', async () => {
+      const calls: Array<Parameters<AcrResolver>[0]> = [];
+      const resolved = await resolveAcrAmr({
+        subject: 'user-acr',
+        clientId: 'client-acr',
+        loginAmr: ['pwd', 'otp'],
+        acrResolver: async (ctx) => {
+          calls.push(ctx);
+          return { acr: 'urn:example:mfa', amr: [...(ctx.amr ?? []), 'mfa'] };
+        },
+      });
+
+      expect(calls).toEqual([
+        { userId: 'user-acr', clientId: 'client-acr', requestedAcrValues: undefined, amr: ['pwd', 'otp'] },
+      ]);
+      expect(resolved).toEqual({ acr: 'urn:example:mfa', amr: ['pwd', 'otp', 'mfa'] });
+    });
+
+    it('should put no amr of the login into the ID Token without a resolver', async () => {
+      const resolved = await resolveAcrAmr({ subject: 'user-123', clientId: 'client-456', loginAmr: ['pwd', 'otp'] });
+
+      expect(resolved).toEqual({ acr: undefined, amr: undefined });
     });
 
     it('should omit acr and amr from ID Token when the resolver returns undefined', async () => {

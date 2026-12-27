@@ -5,11 +5,11 @@ import {
   validatePromptNoneIdTokenHint,
   validatePromptNoneConsent,
   requiresReauthentication,
-  type SessionInfo,
 } from '../../../core';
 import type { ProviderDependencies } from '../../../dependencies';
+import { evaluateLoginPolicy, loginPolicyInputOf } from '../../../login-policy';
 import { resolveGrantableScopes } from '../../../scopes';
-import type { SessionRequestInput } from '../../../session';
+import type { ProviderSession, SessionRequestInput } from '../../../session';
 import { type AuthorizationOutcome, buildErrorResponse } from '../outcome';
 import type { AuthorizationResponseMode } from '../response-mode';
 import { step } from '../../step';
@@ -28,7 +28,10 @@ export const meta = step({
 });
 
 export async function completePromptNoneRequest(
-  deps: Pick<ProviderDependencies, 'transactionStore' | 'sessionResolver' | 'consentResolver'>,
+  deps: Pick<
+    ProviderDependencies,
+    'transactionStore' | 'sessionResolver' | 'consentResolver' | 'loginMethods' | 'loginPolicy'
+  >,
   sessionRequest: SessionRequestInput,
   input: {
     promptValues: string[];
@@ -38,7 +41,7 @@ export async function completePromptNoneRequest(
     issuer: string;
     responseMode: AuthorizationResponseMode | undefined;
   },
-): Promise<{ session: SessionInfo } | AuthorizationOutcome | undefined> {
+): Promise<{ session: ProviderSession } | AuthorizationOutcome | undefined> {
   const { promptValues, transactionId, transaction, verifiedHintSubject, issuer, responseMode } = input;
   if (!promptValues.includes('none')) return undefined;
 
@@ -53,13 +56,19 @@ export async function completePromptNoneRequest(
     };
   };
 
-  let session: SessionInfo;
+  let session: ProviderSession;
   try {
     // [^authorize.authenticate-silently.1]
     session = await resolvePromptNoneSession(transaction, sessionResolver, sessionRequest);
 
     // [^authorize.authenticate-silently.2]
     validatePromptNoneIdTokenHint(transaction, session, verifiedHintSubject);
+
+    // [^authorize.authenticate-silently.6]
+    const requirement = await evaluateLoginPolicy(deps, loginPolicyInputOf(transaction, session, sessionRequest));
+    if (!requirement.complete) {
+      return errorResponse('login_required', 'The session lacks a login method that this request requires');
+    }
 
     // [^authorize.authenticate-silently.3]
     transaction.scope = (await resolveGrantableScopes(

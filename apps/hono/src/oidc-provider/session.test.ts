@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { sessionIdClaimOf } from './session.js';
+import { loginAmrOf, sessionIdClaimOf } from './session.js';
 
 /** A session id as establishBrowserSession() makes one: 32 random bytes in base64url. */
 const SESSION_ID = 'k3P1q9Zr8VbX2mN7tY4wL0sD6fG5hJ1aQe3uI8oR2cM';
@@ -33,5 +33,26 @@ describe('sessionIdClaimOf', () => {
     const plain = createHash('sha256').update(SESSION_ID).digest('base64url');
 
     expect(await sessionIdClaimOf(SESSION_ID)).not.toBe(plain);
+  });
+});
+
+describe('loginAmrOf', () => {
+  // OIDC Core 1.0 §2: amr is an array of the authentication methods used in the authentication.
+  it('should list the amr values of every method once, in the order of the login', () => {
+    const loginMethods = [
+      { method: 'password', amr: ['pwd'], time: 1767225600 },
+      { method: 'passkey', amr: ['swk', 'user'], time: 1767225610 },
+      { method: 'recovery-code', amr: ['pwd'], time: 1767225620 },
+    ];
+
+    expect(loginAmrOf({ loginMethods })).toEqual(['pwd', 'swk', 'user']);
+  });
+
+  it('should be empty when the methods name no amr value', () => {
+    expect(loginAmrOf({ loginMethods: [{ method: 'google', amr: [], time: 1767225600 }] })).toEqual([]);
+  });
+
+  it('should be undefined for a session whose login methods are not known', () => {
+    expect(loginAmrOf({})).toBeUndefined();
   });
 });

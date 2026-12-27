@@ -1,15 +1,16 @@
-import { responseTypeIncludes, type AuthorizationResponseType, type AuthTransaction, type SessionInfo } from '../../core/index.js';
+import { responseTypeIncludes, type AuthorizationResponseType, type AuthTransaction } from '../../core/index.js';
 import type { ProviderConfig } from '../../config.js';
 import { features } from '../../features/enabled.js';
 import { responseTypesOf, type AuthorizationResponseExtras } from '../../features/feature.js';
 import type { ProviderDependencies } from '../../dependencies.js';
+import type { ProviderSession } from '../../session.js';
 import type { AuthorizationOutcome } from './outcome.js';
 import type { AuthorizationResponseMode } from './response-mode.js';
 
 export interface AuthorizationResponseInput {
   transactionId: string;
   transaction: AuthTransaction;
-  session: SessionInfo;
+  session: ProviderSession;
   issuer: string;
   responseMode: AuthorizationResponseMode | undefined;
   sid: string | undefined;

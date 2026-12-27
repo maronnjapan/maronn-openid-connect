@@ -1,12 +1,12 @@
 /**
  * The records the OP's features keep apart from its database: pushed
- * authorization requests (par), device codes, CIBA requests and their login
- * transactions, and dynamically registered clients. Each feature keeps them
- * in a store of its module (`parStore`, …), one for the process, which its
- * context hook hands the OP when the app is made. A workspace needs its own
- * records, so each workspace has its own store of each kind (the in-memory
- * one the feature ships), and while one of its requests runs the methods of
- * the module's store forward to it.
+ * authorization requests (par), device codes, CIBA requests, and dynamically
+ * registered clients. Each feature keeps them in a store of its module
+ * (`parStore`, …), one for the process, which its context hook hands the OP
+ * when the app is made. A workspace needs its own records, so each workspace
+ * has its own store of each kind (the in-memory one the feature ships), and
+ * while one of its requests runs the methods of the module's store forward
+ * to it.
  *
  * A workspace's host may forget its memory between two requests (a Durable
  * Object put to sleep), so every write is noted with its arguments and the
@@ -23,11 +23,11 @@
  * The calls of a request are noted too, so the map shows what it read and
  * wrote of them beside the records of the database.
  */
-import { cibaAuthenticationRequestStore, cibaLoginTransactionStore } from '../../../apps/hono/src/oidc-provider/features/ciba/store.js';
+import { cibaAuthenticationRequestStore } from '../../../apps/hono/src/oidc-provider/features/ciba/store.js';
 import { InMemoryDeviceAuthorizationStore, deviceAuthorizationStore } from '../../../apps/hono/src/oidc-provider/features/device-authorization-grant/store.js';
 import { InMemoryDynamicallyRegisteredClientStore, dynamicClientStore } from '../../../apps/hono/src/oidc-provider/features/dynamic-client-registration/store.js';
 import { InMemoryPushedAuthorizationRequestStore, parStore } from '../../../apps/hono/src/oidc-provider/features/par/store.js';
-import { createInMemoryCibaAuthenticationRequestStore, createInMemoryCibaLoginTransactionStore } from '../../../apps/hono/src/oidc-provider/features/ciba/request-store.js';
+import { createInMemoryCibaAuthenticationRequestStore } from '../../../apps/hono/src/oidc-provider/features/ciba/request-store.js';
 import type { StoreChange, StoreRead } from './api.js';
 import { atClock } from './clock.js';
 import { plainOf } from './store.js';
@@ -56,7 +56,6 @@ const stores = {
   par: binding(parStore, () => new InMemoryPushedAuthorizationRequestStore(), 'pushedRequests', [], ['save', 'consume'], true),
   device: binding(deviceAuthorizationStore, () => new InMemoryDeviceAuthorizationStore(), 'deviceCodes', ['findByDeviceCode', 'findByUserCode'], ['save', 'update', 'delete', 'consume'], true),
   ciba: binding(cibaAuthenticationRequestStore, createInMemoryCibaAuthenticationRequestStore, 'cibaRequests', ['findByAuthReqId', 'listPendingBySubject'], ['save', 'update', 'delete', 'consume'], true),
-  cibaLogin: binding(cibaLoginTransactionStore, createInMemoryCibaLoginTransactionStore, 'cibaLogins', ['findById'], ['save', 'update', 'delete'], true),
   registration: binding(dynamicClientStore, () => new InMemoryDynamicallyRegisteredClientStore(), 'registeredClients', ['get', 'count'], ['save', 'delete'], false),
 };
 

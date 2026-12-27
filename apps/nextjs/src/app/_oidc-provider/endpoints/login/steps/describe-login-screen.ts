@@ -1,9 +1,8 @@
 import type { AuthTransaction } from '../../../core';
 import { resolveClientDisplay } from '../../../client-display';
-import { features } from '../../../features/enabled';
-import { loginMethodsOf } from '../../../features/feature';
 import type { ProviderDependencies } from '../../../dependencies';
-import type { LoginMethodDisplay } from '../login-method';
+import type { SessionRequestInput } from '../../../session';
+import { isLoginMethodOffered, loginMethodInputOf, type LoginMethodDisplay } from '../login-method';
 import type { LoginScreen } from '../screen';
 import { step } from '../../step';
 
@@ -14,7 +13,7 @@ export const meta = step({
   label: 'ログイン画面の表示内容を組み立てる',
   spec: 'OIDC Core 1.0 §3.1.2.1 (login_hint) / OIDC Dynamic Client Registration 1.0 §2',
   function: 'describeLoginScreen',
-  consumes: ['transaction'],
+  consumes: ['input', 'transactionId', 'transaction'],
   produces: ['screen'],
   removable: false,
 });
@@ -23,10 +22,13 @@ export async function describeLoginScreen(
   deps: ProviderDependencies,
   transactionId: string,
   transaction: AuthTransaction,
+  request: SessionRequestInput,
 ): Promise<LoginScreen> {
   const loginMethods: LoginMethodDisplay[] = [];
-  for (const method of loginMethodsOf(features)) {
-    const display = await method.describe(deps, { transactionId, transaction });
+  for (const method of deps.loginMethods) {
+    if (!isLoginMethodOffered(transaction, method.id)) continue;
+    const input = await loginMethodInputOf(method, transactionId, transaction, request);
+    const display = await method.describe(deps, input);
     if (display !== undefined) loginMethods.push({ id: method.id, display });
   }
   return {

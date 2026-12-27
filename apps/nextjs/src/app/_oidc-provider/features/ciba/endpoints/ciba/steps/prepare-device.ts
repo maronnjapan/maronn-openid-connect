@@ -1,7 +1,12 @@
-import { createCibaLoginTransaction } from '../../../verification';
-import { buildCibaLoginBindingCookie } from '../../../cookies';
-import { parseSessionId } from '../../../../../cookies';
-import { type CibaDeviceRequestInput, type CibaOutcome, remainingSeconds, listPendingRequests } from '../outcome';
+import { listPendingCibaRequests } from '../../../verification';
+import { resolveGrantableScopes } from '../../../../../scopes';
+import { requireScreenLogin } from '../../../../../screen-login';
+import {
+  type CibaDeviceRequestInput,
+  type CibaOutcome,
+  cibaApprovalLoginOf,
+  cibaScreenLoginOf,
+} from '../outcome';
 import { step } from '../../../../../endpoints/step';
 import type { ProviderDependencies } from '../../../../../dependencies';
 
@@ -10,39 +15,49 @@ export const meta = step({
   endpoint: 'ciba',
   feature: 'ciba',
   kind: 'resolve',
-  label: '保留中のリクエストを並べるか、ログインを始める',
+  label: 'ログインを求め、保留中のリクエストを並べる',
   function: 'prepareCibaDevice',
   consumes: ['input'],
-  produces: ['loginTransaction'],
+  produces: ['session'],
   removable: false,
 });
 
 export async function prepareCibaDevice(
   deps: Pick<
     ProviderDependencies,
-    'browserSessionStore' | 'cibaLoginTransactionStore' | 'cibaAuthenticationRequestStore'
+    | 'config'
+    | 'browserSessionStore'
+    | 'transactionStore'
+    | 'cibaAuthenticationRequestStore'
+    | 'loginMethods'
+    | 'loginPolicy'
   >,
   input: CibaDeviceRequestInput,
 ): Promise<CibaOutcome> {
-  const browserSessionStore = deps.browserSessionStore;
-  const loginTransactionStore = deps.cibaLoginTransactionStore;
+  // [^ciba.ciba.prepare-device.1]
+  const login = await requireScreenLogin(deps, input.request, cibaScreenLoginOf(deps.config.issuer));
+  if (login.kind === 'login') return login;
+  const { subject } = login.session;
 
-  const sessionId = parseSessionId(input.cookie);
-  const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
-  if (session) {
-    return { kind: 'pending_requests', requests: await listPendingRequests(deps, session.subject), cookies: [] };
+  const pending = await listPendingCibaRequests({ subject, store: deps.cibaAuthenticationRequestStore });
+  // [^ciba.ciba.prepare-device.2]
+  for (const record of pending) {
+    const approval = await requireScreenLogin(deps, input.request, cibaApprovalLoginOf(record));
+    if (approval.kind === 'login') return approval;
   }
-
-  const { record, bindingSecret } = await createCibaLoginTransaction(loginTransactionStore);
-  const cookie = buildCibaLoginBindingCookie(
-    record.id,
-    bindingSecret,
-    remainingSeconds(record.expiresAt),
+  const requests = await Promise.all(
+    pending.map(async (record) => ({
+      authReqId: record.authReqId,
+      clientId: record.clientId,
+      scopes: await resolveGrantableScopes(record.scope, subject),
+      bindingMessage: record.bindingMessage,
+      expiresInSeconds: remainingSeconds(record.expiresAt),
+      csrfToken: record.csrfToken ?? '',
+    })),
   );
-  return {
-    kind: 'login',
-    loginTransactionId: record.id,
-    csrfToken: record.csrfToken,
-    cookies: [cookie],
-  };
+  return { kind: 'pending_requests', requests };
+}
+
+function remainingSeconds(expiresAt: Date): number {
+  return Math.max(0, Math.ceil((expiresAt.getTime() - Date.now()) / 1000));
 }

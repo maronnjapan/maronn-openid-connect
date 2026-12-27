@@ -137,6 +137,7 @@ export async function redeemCibaRequest(
     const { acr: cibaAcr, amr: cibaAmr } = await resolveAcrAmr({
       subject: cibaGrant.subject,
       clientId: cibaGrant.clientId,
+      loginAmr: cibaGrant.amr,
       acrResolver: cibaAcrResolver,
     });
     const cibaIdTokenPayload = buildIdTokenPayload({

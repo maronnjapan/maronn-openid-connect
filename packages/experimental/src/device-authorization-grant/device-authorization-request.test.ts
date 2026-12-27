@@ -198,7 +198,6 @@ describe('createDeviceAuthorizationRecord', () => {
       lastPolledAt: null,
       csrfToken: null,
       bindingHash: null,
-      loginAttempts: 0,
     });
   });
 

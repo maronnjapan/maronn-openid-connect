@@ -9,6 +9,7 @@ export type AcrResolver = (context: {
   userId: string;
   clientId: string;
   requestedAcrValues?: string;
+  amr?: string[];
 }) => Promise<{ acr: string; amr: string[] } | undefined>;
 
 export interface AccessTokenAudienceInput {
@@ -109,6 +110,7 @@ export interface ResolveAcrAmrInput {
   amr?: string[];
   requestedAcrValues?: string;
   claims?: ClaimsParameter;
+  loginAmr?: string[];
   acrResolver?: AcrResolver;
 }
 
@@ -118,7 +120,7 @@ export interface ResolvedAcrAmr {
 }
 
 export async function resolveAcrAmr(input: ResolveAcrAmrInput): Promise<ResolvedAcrAmr> {
-  const { subject, clientId, acr, amr, requestedAcrValues, claims, acrResolver } = input;
+  const { subject, clientId, acr, amr, requestedAcrValues, claims, loginAmr, acrResolver } = input;
 
   if (acr !== undefined || amr !== undefined) {
     return { acr, amr };
@@ -131,6 +133,7 @@ export async function resolveAcrAmr(input: ResolveAcrAmrInput): Promise<Resolved
     userId: subject,
     clientId,
     requestedAcrValues: selectRequestedAcrValues(requestedAcrValues, claims),
+    ...(loginAmr === undefined ? {} : { amr: loginAmr }),
   });
 
   return { acr: result?.acr, amr: result?.amr };

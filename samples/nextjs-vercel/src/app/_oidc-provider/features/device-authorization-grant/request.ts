@@ -1,8 +1,9 @@
-import { formFieldOf, formOf, type ProviderRequest } from '../../http';
+import type { ProviderEdge } from '../../edge';
+import { formFieldOf, formOf, sessionRequestInputOf, type ProviderRequest } from '../../http';
 import type { DeviceAuthorizationRequestInput } from './endpoints/device-authorization/steps/parse-request';
 import type {
+  DeviceApprovalRequest,
   DeviceDecisionSubmission,
-  DeviceLoginSubmission,
   DeviceUserCodeSubmission,
 } from './endpoints/device/outcome';
 
@@ -21,26 +22,28 @@ export function deviceUserCodeQueryOf(request: ProviderRequest): string {
 export async function deviceUserCodeSubmissionOf(request: ProviderRequest): Promise<DeviceUserCodeSubmission> {
   const form = await formOf(request);
   return {
-    cookie: request.headers.cookie ?? null,
+    origin: request.headers.origin ?? null,
+    secFetchSite: request.headers['sec-fetch-site'] ?? null,
     userCode: formFieldOf(form, 'user_code'),
   };
 }
 
-export async function deviceLoginSubmissionOf(request: ProviderRequest): Promise<DeviceLoginSubmission> {
-  const form = await formOf(request);
+export function deviceApprovalRequestOf(request: ProviderRequest, edge: ProviderEdge): DeviceApprovalRequest {
   return {
     cookie: request.headers.cookie ?? null,
-    userCode: formFieldOf(form, 'user_code'),
-    csrfToken: formFieldOf(form, 'csrf_token'),
-    username: formFieldOf(form, 'username'),
-    password: formFieldOf(form, 'password'),
+    request: sessionRequestInputOf(request, edge),
+    userCode: deviceUserCodeQueryOf(request),
   };
 }
 
-export async function deviceDecisionSubmissionOf(request: ProviderRequest): Promise<DeviceDecisionSubmission> {
+export async function deviceDecisionSubmissionOf(
+  request: ProviderRequest,
+  edge: ProviderEdge,
+): Promise<DeviceDecisionSubmission> {
   const form = await formOf(request);
   return {
     cookie: request.headers.cookie ?? null,
+    request: sessionRequestInputOf(request, edge),
     userCode: formFieldOf(form, 'user_code'),
     csrfToken: formFieldOf(form, 'csrf_token'),
     decision: formFieldOf(form, 'decision'),

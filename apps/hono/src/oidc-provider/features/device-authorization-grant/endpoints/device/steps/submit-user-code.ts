@@ -1,8 +1,7 @@
 import { findPendingRecordByUserCode, issueVerificationBinding } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { buildDeviceBindingCookie } from '../../../cookies.js';
-import { parseSessionId } from '../../../../../cookies.js';
-import { resolveGrantableScopes } from '../../../../../scopes.js';
 import { type DeviceOutcome, type DeviceUserCodeSubmission, remainingTtlSeconds } from '../outcome.js';
+import { rejectCrossOriginFormPost } from '../../../../../endpoints/login/steps/reject-cross-origin-post.js';
 import { step } from '../../../../../endpoints/step.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 
@@ -20,44 +19,24 @@ export const meta = step({
 });
 
 export async function submitDeviceUserCode(
-  deps: Pick<ProviderDependencies, 'deviceAuthorizationStore' | 'browserSessionStore'>,
+  deps: Pick<ProviderDependencies, 'config' | 'deviceAuthorizationStore'>,
   input: DeviceUserCodeSubmission,
 ): Promise<DeviceOutcome> {
-  const { userCode: submittedUserCode } = input;
+  // [^device-authorization-grant.device.submit-user-code.2]
+  const sameOriginError = rejectCrossOriginFormPost(deps, input);
+  if (sameOriginError) return sameOriginError;
 
   const deviceStore = deps.deviceAuthorizationStore;
-  const browserSessionStore = deps.browserSessionStore;
-
-  const record = await findPendingRecordByUserCode(submittedUserCode, deviceStore);
+  const record = await findPendingRecordByUserCode(input.userCode, deviceStore);
   if (!record) {
-    return { kind: 'invalid_user_code', userCode: submittedUserCode };
+    return { kind: 'invalid_user_code', userCode: input.userCode };
   }
 
   // [^device-authorization-grant.device.submit-user-code.1]
-  const { bindingSecret, csrfToken } = await issueVerificationBinding(record, deviceStore);
-  const cookie = buildDeviceBindingCookie(
-    record.userCode,
-    bindingSecret,
-    remainingTtlSeconds(record),
-  );
-
-  const sessionId = parseSessionId(input.cookie);
-  const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
-  if (session) {
-    return {
-      kind: 'approval',
-      userCode: record.userCodeDisplay,
-      csrfToken,
-      clientId: record.clientId,
-      scopes: await resolveGrantableScopes(record.scope, session.subject),
-      cookies: [cookie],
-    };
-  }
-
+  const { bindingSecret } = await issueVerificationBinding(record, deviceStore);
   return {
-    kind: 'login',
+    kind: 'code_accepted',
     userCode: record.userCodeDisplay,
-    csrfToken,
-    cookies: [cookie],
+    cookies: [buildDeviceBindingCookie(record.userCode, bindingSecret, remainingTtlSeconds(record))],
   };
 }

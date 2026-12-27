@@ -4,6 +4,7 @@ import {
 } from '@maronn-openid-connect/google-login/sign-in';
 import type { LoginMethodView } from '../../endpoints/login/login-method-view';
 import type { PageInput } from '../../pages/react-page';
+import { GOOGLE_LOGIN_ID } from './login-method';
 
 export function GoogleSignInButton({
   googleSignIn,
@@ -22,7 +23,7 @@ export function GoogleSignInButton({
 }
 
 export const googleLoginMethodView: LoginMethodView<GoogleSignInAttributes> = {
-  id: 'google',
+  id: GOOGLE_LOGIN_ID,
   render(googleSignIn, { Script }) {
     return <GoogleSignInButton googleSignIn={googleSignIn} Script={Script} />;
   },

@@ -1,39 +1,30 @@
 import { INVALID_USER_CODE_MESSAGE } from '@maronn-openid-connect/experimental/device-authorization-grant';
-import type { DeviceOutcome } from './outcome';
+import type { ProviderConfig } from '../../../../config';
+import { buildTransactionPath } from '../../../../core';
+import { deviceApprovalPathOf, type DeviceOutcome } from './outcome';
 import type { ProviderResponse } from '../../../../http';
 import { errorPage, escapeHtml, htmlResponse } from '../../../../pages/html';
+import { redirectWithCookies } from '../../../../pages/respond';
 
-export function respond(outcome: DeviceOutcome): ProviderResponse {
+export function respond(config: ProviderConfig, outcome: DeviceOutcome): ProviderResponse {
   if (outcome.kind === 'code_entry') return verificationScreen(outcome.userCode);
   if (outcome.kind === 'invalid_user_code') return invalidUserCodeScreen(outcome.userCode);
   if (outcome.kind === 'error') return errorPage(outcome.error, outcome.statusCode);
-  if (outcome.kind === 'session_required') {
-    return errorPage('Sign in again to approve this device', 401);
-  }
-  if (outcome.kind === 'locked_out') {
-    return errorPage('Too many login attempts', 429);
+  if (outcome.kind === 'code_accepted') {
+    const approvalUrl = new URL(deviceApprovalPathOf(outcome.userCode), config.issuer).toString();
+    return redirectWithCookies(approvalUrl, outcome.cookies);
   }
   if (outcome.kind === 'login') {
-    return loginScreen({ userCode: outcome.userCode, csrfToken: outcome.csrfToken }, outcome.cookies);
-  }
-  if (outcome.kind === 'invalid_credentials') {
-    return loginScreen({
-      userCode: outcome.userCode,
-      csrfToken: outcome.csrfToken,
-      error: 'Invalid credentials',
-      remainingAttempts: outcome.remainingAttempts,
-    });
+    const loginUrl = new URL(buildTransactionPath('/login', outcome.transactionId), config.issuer).toString();
+    return redirectWithCookies(loginUrl, outcome.cookies);
   }
   if (outcome.kind === 'approval') {
-    return approvalScreen(
-      {
-        userCode: outcome.userCode,
-        csrfToken: outcome.csrfToken,
-        clientId: outcome.clientId,
-        scopes: outcome.scopes,
-      },
-      outcome.cookies,
-    );
+    return approvalScreen({
+      userCode: outcome.userCode,
+      csrfToken: outcome.csrfToken,
+      clientId: outcome.clientId,
+      scopes: outcome.scopes,
+    });
   }
   return completedScreen({ approved: outcome.approved, clientId: outcome.clientId }, outcome.cookies);
 }
@@ -65,51 +56,14 @@ export function invalidUserCodeScreen(userCode: string): ProviderResponse {
   return verificationScreen(userCode, INVALID_USER_CODE_MESSAGE);
 }
 
-export function loginScreen(
-  params: { userCode: string; csrfToken: string; error?: string; remainingAttempts?: number },
-  cookies: readonly string[] = [],
-): ProviderResponse {
-  const errorHtml = params.error
-    ? `<p style="color: red;">${escapeHtml(params.error)}${
-        params.remainingAttempts !== undefined
-          ? `. Attempts remaining: ${params.remainingAttempts}`
-          : ''
-      }</p>`
-    : '';
-  return htmlResponse(
-    `<!DOCTYPE html>
-<html>
-<head><title>Login</title></head>
-<body>
-  <h1>Login</h1>
-  <p>Activating device code <strong>${escapeHtml(params.userCode)}</strong></p>
-  ${errorHtml}
-  <form method="POST" action="/device/login">
-    <input type="hidden" name="user_code" value="${escapeHtml(params.userCode)}" />
-    <input type="hidden" name="csrf_token" value="${escapeHtml(params.csrfToken)}" />
-    <div>
-      <label for="username">Username:</label>
-      <input type="text" id="username" name="username" required />
-    </div>
-    <div>
-      <label for="password">Password:</label>
-      <input type="password" id="password" name="password" required />
-    </div>
-    <button type="submit">Login</button>
-  </form>
-</body>
-</html>`,
-    { cookies },
-  );
-}
-
-export function approvalScreen(
-  params: { userCode: string; csrfToken: string; clientId: string; scopes: readonly string[] },
-  cookies: readonly string[] = [],
-): ProviderResponse {
+export function approvalScreen(params: {
+  userCode: string;
+  csrfToken: string;
+  clientId: string;
+  scopes: readonly string[];
+}): ProviderResponse {
   const scopeListHtml = params.scopes.map((scope) => `    <li>${escapeHtml(scope)}</li>`).join('\n');
-  return htmlResponse(
-    `<!DOCTYPE html>
+  return htmlResponse(`<!DOCTYPE html>
 <html>
 <head><title>Authorize Device</title></head>
 <body>
@@ -127,9 +81,7 @@ ${scopeListHtml}
     <button type="submit" name="decision" value="deny">Deny</button>
   </form>
 </body>
-</html>`,
-    { cookies },
-  );
+</html>`);
 }
 
 export function completedScreen(

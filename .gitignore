@@ -51,22 +51,18 @@ samples/*/.vercel/
 /tasks
 /study-material
 /.review
-# Keep personal tool settings private; share only the repository skills and the
-# Claude Code settings that run the ledger check (personal ones go in .claude/settings.local.json).
+# Keep personal tool settings private; share only the repository skills.
 /.claude/*
-!/.claude/settings.json
 !/.claude/skills/
 /.claude/skills/*
 !/.claude/skills/provider-map-implementation/
 !/.claude/skills/provider-map-review/
-!/.claude/skills/ledger/
 !/.claude/skills/natural-japanese
 /.agents/*
 !/.agents/skills/
 /.agents/skills/*
 !/.agents/skills/provider-map-implementation/
 !/.agents/skills/provider-map-review/
-!/.agents/skills/ledger/
 !/.agents/skills/natural-japanese
 /.serena
 /.mcp.json
@@ -79,9 +75,6 @@ packages/cli/.matrix/
 # apps/map: the data of the map, built from the CLI (pnpm run build:map)
 apps/map/public/data/
 apps/tests/public/data/
-
-# apps/ledger: the types astro writes (astro sync, which its typecheck runs first, and astro dev and build)
-apps/ledger/.astro/
 
 # Local audit data, build/test logs and investigation snapshots
 /work/

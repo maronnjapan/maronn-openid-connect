@@ -60,19 +60,23 @@ async function callback(input: {
   const request: GoogleLoginCallbackInput = {
     cookie: input.cookie ?? 'g_csrf_token=csrf-1',
     params: input.fields ?? { credential: 'google-id-token', g_csrf_token: 'csrf-1' },
+    request: { cookie: input.cookie ?? 'g_csrf_token=csrf-1' },
   };
   return { ...provider, request };
 }
 
 describe('verifyGoogleLoginCallback', () => {
-  it('should return the transaction of the nonce and the subject of a user provisioned for the account', async () => {
+  it('should return the transaction of the nonce and a user provisioned for the account, logged in with google', async () => {
     const verifier = fakeVerifier();
     const { deps, request, db } = await callback({ verifier });
 
     const verified = await verifyGoogleLoginCallback(deps, request, googleLogin);
 
-    expect(verified).toEqual({ transactionId: 'txn-1', subject: expect.stringMatching(UUID) });
-    const { subject } = verified as { subject: string };
+    expect(verified).toEqual({
+      transactionId: 'txn-1',
+      user: { method: 'google', subject: expect.stringMatching(UUID), amr: [] },
+    });
+    const { subject } = (verified as { user: { subject: string } }).user;
     expect(db.users.get(subject)).toEqual({
       claims: { sub: subject, name: 'Alice', email: 'alice@gmail.com', email_verified: true },
     });

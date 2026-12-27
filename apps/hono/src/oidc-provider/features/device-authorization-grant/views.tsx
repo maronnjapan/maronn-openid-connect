@@ -1,7 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import type { JSX } from 'hono/jsx/jsx-runtime';
 import {
-  CredentialFields,
   DecisionOutcome,
   FormError,
   Layout,
@@ -12,13 +11,6 @@ import {
 export interface DeviceVerificationPageParams {
   userCode?: string;
   error?: string;
-}
-
-export interface DeviceLoginPageParams {
-  userCode: string;
-  csrfToken: string;
-  error?: string;
-  remainingAttempts?: number;
 }
 
 export interface DeviceApprovalPageParams {
@@ -36,7 +28,6 @@ export interface DeviceCompletedPageParams {
 declare module '../../views.js' {
   interface Views {
     deviceVerificationPage?(params: DeviceVerificationPageParams): ViewResult;
-    deviceLoginPage?(params: DeviceLoginPageParams): ViewResult;
     deviceApprovalPage?(params: DeviceApprovalPageParams): ViewResult;
     deviceCompletedPage?(params: DeviceCompletedPageParams): ViewResult;
   }
@@ -54,22 +45,6 @@ function defaultDeviceVerificationPage(params: DeviceVerificationPageParams): JS
           <input type="text" id="user_code" name="user_code" value={params.userCode ?? ''} required />
         </div>
         <button type="submit">Continue</button>
-      </form>
-    </Layout>
-  );
-}
-
-function defaultDeviceLoginPage(params: DeviceLoginPageParams): JSX.Element {
-  return (
-    <Layout title="Login">
-      <h1>Login</h1>
-      <p>Activating device code <strong>{params.userCode}</strong></p>
-      <FormError error={params.error} remainingAttempts={params.remainingAttempts} />
-      <form method="post" action="/device/login">
-        <input type="hidden" name="user_code" value={params.userCode} />
-        <input type="hidden" name="csrf_token" value={params.csrfToken} />
-        <CredentialFields />
-        <button type="submit">Login</button>
       </form>
     </Layout>
   );
@@ -104,10 +79,9 @@ function defaultDeviceCompletedPage(params: DeviceCompletedPageParams): JSX.Elem
   );
 }
 
-export function deviceViews(views: Partial<Views>): Required<Pick<Views, 'deviceVerificationPage' | 'deviceLoginPage' | 'deviceApprovalPage' | 'deviceCompletedPage'>> {
+export function deviceViews(views: Partial<Views>): Required<Pick<Views, 'deviceVerificationPage' | 'deviceApprovalPage' | 'deviceCompletedPage'>> {
   return {
     deviceVerificationPage: views.deviceVerificationPage ?? defaultDeviceVerificationPage,
-    deviceLoginPage: views.deviceLoginPage ?? defaultDeviceLoginPage,
     deviceApprovalPage: views.deviceApprovalPage ?? defaultDeviceApprovalPage,
     deviceCompletedPage: views.deviceCompletedPage ?? defaultDeviceCompletedPage,
   };

@@ -10,8 +10,8 @@ export interface SessionInfo {
   sessionId?: string;
 }
 
-export interface SessionResolver<TInput> {
-  resolve(input: TInput): Promise<SessionInfo | null>;
+export interface SessionResolver<TInput, TSession extends SessionInfo = SessionInfo> {
+  resolve(input: TInput): Promise<TSession | null>;
 }
 
 export interface ConsentResolver {
@@ -231,11 +231,11 @@ export async function handleLoginFailure(
   return result;
 }
 
-export async function resolvePromptNoneSession<TInput>(
+export async function resolvePromptNoneSession<TInput, TSession extends SessionInfo = SessionInfo>(
   transaction: Pick<AuthTransaction, 'redirectUri' | 'state'>,
-  sessionResolver: SessionResolver<TInput>,
+  sessionResolver: SessionResolver<TInput, TSession>,
   input: TInput,
-): Promise<SessionInfo> {
+): Promise<TSession> {
   return requirePromptNoneSession(
     await sessionResolver.resolve(input),
     transaction.redirectUri,

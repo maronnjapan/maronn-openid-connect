@@ -1,11 +1,11 @@
 import {
   type AuthTransaction,
-  type SessionInfo,
   completeAuthTransaction,
   createAuthorizationCode,
 } from '../../../core/index.js';
 import type { ProviderDependencies } from '../../../dependencies.js';
 import { idTokenSidOf, recordLoggedInClient } from '../../../logged-in-clients.js';
+import { loginAmrOf, type ProviderSession } from '../../../session.js';
 import { sessionResponseExtrasOf } from '../../../session-response.js';
 import { confirmationRecordOf } from '../../../token-binding.js';
 import { type AuthorizationOutcome, buildSuccessResponse } from '../outcome.js';
@@ -33,7 +33,7 @@ export async function issueAuthorizationCodeResponse(
   input: {
     transactionId: string;
     transaction: AuthTransaction;
-    session: SessionInfo;
+    session: ProviderSession;
     issuer: string;
     responseMode: AuthorizationResponseMode | undefined;
   },
@@ -70,6 +70,7 @@ export async function issueAuthorizationCodeResponse(
     authorizationResponse: { ...responseParams, scope: grantedScope },
     subject: session.subject,
     authTime: session.authTime,
+    loginAmr: loginAmrOf(session),
     sessionId: session.sessionId,
     ttlSeconds: config.authorizationCodeTtl,
   });

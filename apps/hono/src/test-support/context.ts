@@ -17,6 +17,7 @@ import {
   createProviderDependencies,
   createProviderEdge,
   loadSigningKeys,
+  loginMethodViewsFor,
   type OidcProviderAppOptions,
   type OidcProviderOptions,
 } from '../oidc-provider/app.js';
@@ -135,6 +136,7 @@ export function mountRoutes(
             deps: { ...deps, ...input.values },
             edge: createProviderEdge(input.options ?? {}),
             views: createViews(input.options?.views),
+            loginMethodViews: loginMethodViewsFor(input.options ?? {}),
           };
         },
       });

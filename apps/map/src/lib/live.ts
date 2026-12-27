@@ -25,7 +25,7 @@ export function pathOf(path: string): string {
 
 /**
  * The endpoint a request's path is for: the one whose path it is, else the
- * one with the longest path it is below (`/device/login` is `/device`'s,
+ * one with the longest path it is below (`/device/approve` is `/device`'s,
  * `/login/google` is `/login/google`'s and not `/login`'s, and
  * `/device_authorization` is not `/device`'s); undefined for none.
  */

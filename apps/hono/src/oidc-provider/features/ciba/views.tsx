@@ -1,20 +1,6 @@
 /** @jsxImportSource hono/jsx */
 import type { JSX } from 'hono/jsx/jsx-runtime';
-import {
-  CredentialFields,
-  DecisionOutcome,
-  FormError,
-  Layout,
-  ScopeList,
-  type Views,
-} from '../../views.js';
-
-export interface CibaLoginPageParams {
-  loginTransactionId: string;
-  csrfToken: string;
-  error?: string;
-  remainingAttempts?: number;
-}
+import { DecisionOutcome, Layout, ScopeList, type Views } from '../../views.js';
 
 export interface CibaPendingRequestParams {
   authReqId: string;
@@ -36,26 +22,9 @@ export interface CibaCompletedPageParams {
 
 declare module '../../views.js' {
   interface Views {
-    cibaLoginPage?(params: CibaLoginPageParams): ViewResult;
     cibaPendingRequestsPage?(params: CibaPendingRequestsPageParams): ViewResult;
     cibaCompletedPage?(params: CibaCompletedPageParams): ViewResult;
   }
-}
-
-function defaultCibaLoginPage(params: CibaLoginPageParams): JSX.Element {
-  return (
-    <Layout title="Sign in">
-      <h1>Sign in</h1>
-      <p>Sign in to review sign-in requests sent to you.</p>
-      <FormError error={params.error} remainingAttempts={params.remainingAttempts} />
-      <form method="post" action="/ciba/login">
-        <input type="hidden" name="login_transaction_id" value={params.loginTransactionId} />
-        <input type="hidden" name="csrf_token" value={params.csrfToken} />
-        <CredentialFields />
-        <button type="submit">Login</button>
-      </form>
-    </Layout>
-  );
 }
 
 function defaultCibaPendingRequestsPage(params: CibaPendingRequestsPageParams): JSX.Element {
@@ -103,9 +72,8 @@ function defaultCibaCompletedPage(params: CibaCompletedPageParams): JSX.Element 
   );
 }
 
-export function cibaViews(views: Partial<Views>): Required<Pick<Views, 'cibaLoginPage' | 'cibaPendingRequestsPage' | 'cibaCompletedPage'>> {
+export function cibaViews(views: Partial<Views>): Required<Pick<Views, 'cibaPendingRequestsPage' | 'cibaCompletedPage'>> {
   return {
-    cibaLoginPage: views.cibaLoginPage ?? defaultCibaLoginPage,
     cibaPendingRequestsPage: views.cibaPendingRequestsPage ?? defaultCibaPendingRequestsPage,
     cibaCompletedPage: views.cibaCompletedPage ?? defaultCibaCompletedPage,
   };

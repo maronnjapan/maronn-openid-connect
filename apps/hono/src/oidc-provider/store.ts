@@ -6,6 +6,7 @@ import type {
   UserClaims,
 } from './core/index.js';
 import type { ClientRegistration } from './config.js';
+import type { CompletedLoginMethod } from './session.js';
 
 export type Awaitable<T> = T | Promise<T>;
 
@@ -18,6 +19,7 @@ export interface AuthSessionInfo {
 export interface BrowserSessionInfo {
   subject: string;
   authTime: number;
+  loginMethods?: readonly CompletedLoginMethod[];
 }
 
 export interface FederatedIdentity {

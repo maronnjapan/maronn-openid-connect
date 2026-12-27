@@ -16,6 +16,7 @@ export interface CibaGrantResult {
   clientId: string;
   scope: string[];
   authTime: number;
+  amr?: string[];
   grantId: string;
 }
 
@@ -112,6 +113,7 @@ async function evaluateCibaState(
     clientId: consumed.clientId,
     scope: consumed.approvedScope ?? consumed.scope,
     authTime: consumed.authTime,
+    amr: consumed.amr,
     grantId: consumed.grantId,
   };
 }

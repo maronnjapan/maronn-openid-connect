@@ -29,7 +29,6 @@ export function makeRecord(
     lastPolledAt: null,
     csrfToken: null,
     bindingHash: null,
-    loginAttempts: 0,
     ...overrides,
   };
 }

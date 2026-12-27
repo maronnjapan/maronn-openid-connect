@@ -31,7 +31,6 @@ describe('issueDeviceCodes', () => {
       lastPolledAt: null,
       csrfToken: null,
       bindingHash: null,
-      loginAttempts: 0,
     });
     expect(await store.findByDeviceCode(record.deviceCode)).toBe(record);
   });

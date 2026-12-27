@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { providerFormPost, providerRequestTo } from '../../../test-support/context.js';
-import type { ProviderEdge } from '../../edge.js';
-import type { ProviderRequest } from '../../http.js';
-import { rawAuthorizationRequestOf, sessionRequestInputOf } from './request.js';
-
-/** The edge of an app that added nothing to SessionRequestInput. */
-const EDGE: ProviderEdge = { customSessionRequestInputOf: () => ({}) };
+import { rawAuthorizationRequestOf } from './request.js';
 
 // The mappers only take values out of the request: the steps check them.
 describe('rawAuthorizationRequestOf', () => {
@@ -60,34 +55,5 @@ describe('rawAuthorizationRequestOf', () => {
     await request.readBody();
 
     expect((await rawAuthorizationRequestOf(request)).body).toBeNull();
-  });
-});
-
-describe('sessionRequestInputOf', () => {
-  it('should return the Cookie header of the request', () => {
-    const request = providerRequestTo('/authorize', { headers: { Cookie: 'session_id=sid-1; other=1' } });
-
-    expect(sessionRequestInputOf(request, EDGE)).toEqual({ cookie: 'session_id=sid-1; other=1' });
-  });
-
-  it('should return null for a request without a Cookie header', () => {
-    expect(sessionRequestInputOf(providerRequestTo('/authorize'), EDGE)).toEqual({ cookie: null });
-  });
-
-  // An app that added a member to SessionRequestInput takes it out of the request with customSessionRequestInputOf.
-  it('should add the values the edge takes out of the request', () => {
-    const request = providerRequestTo('/authorize', { headers: { Cookie: 'session_id=sid-1', 'X-Device-Id': 'device-1' } });
-    const edge = {
-      customSessionRequestInputOf: (received: ProviderRequest) => ({ deviceId: received.headers['x-device-id'] }),
-    } as ProviderEdge;
-
-    expect(sessionRequestInputOf(request, edge)).toEqual({ cookie: 'session_id=sid-1', deviceId: 'device-1' });
-  });
-
-  it('should keep the Cookie header of the request over a cookie the edge returns', () => {
-    const request = providerRequestTo('/authorize', { headers: { Cookie: 'session_id=sid-1' } });
-    const edge = { customSessionRequestInputOf: () => ({ cookie: 'session_id=forged' }) } as ProviderEdge;
-
-    expect(sessionRequestInputOf(request, edge)).toEqual({ cookie: 'session_id=sid-1' });
   });
 });

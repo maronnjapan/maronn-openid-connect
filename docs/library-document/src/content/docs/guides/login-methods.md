@@ -140,7 +140,7 @@ Next.js で変わる点は、「[Next.js で書く](#nextjs-で書く)」にあ�
    | 関数 | すること |
    |---|---|
    | `findPasskey(id)` | パスキーの `id`、`publicKey`、`counter` と、持ち主の `subject` を返す |
-   | `listPasskeys(subject)` | ユーザーのパスキーの `id` を並べて返す |
+   | `listPasskeys(subject)` | ユーザーが登録したパスキーの一覧を、`{ id }` の配列で返す |
    | `savePasskeyCounter(id, counter)` | 署名の回数を保存する |
 
 3. 認証の処理と画面を書きます。
@@ -340,7 +340,7 @@ OP が `loginPolicy` を呼ぶのは、次の三つのときです。
 - 足りない方式があり、リクエストが `prompt=none` のときは、画面を出さずに `login_required` を返します。
 - `prompt=login` のとき、`max_age` を過ぎたときは、最初の方式からやり直します。
 - 足りない方式を済ませると、セッションは新しくなります。[Back-Channel Logout](../backchannel-logout/) や [Front-Channel Logout](../frontchannel-logout/) を使う OP では、前のセッションでログインしたクライアントに、ログアウトを知らせません。
-- `sessionResolver` を自分で書いているなら、返す値に `loginMethods` を加えます。加えないと、ログイン済みのブラウザにも、毎回最初からログインを求めます。
+- `sessionResolver` を自分で書いているなら、返す値に `loginMethods` を加えます。加えないと、`loginPolicy` を渡した OP は、ログイン済みのブラウザにも、毎回最初からログインを求めます。
 
 ## ID トークンの acr と amr
 

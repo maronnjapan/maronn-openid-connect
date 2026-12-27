@@ -16,6 +16,7 @@ async function signInWithGoogle({ request, deps, edge }: EndpointInput): Promise
   if (outcome.kind === 'continue') {
     return redirectWithCookies(new URL(buildTransactionPath('/login', outcome.transactionId), issuer).toString());
   }
+  if (outcome.kind === 'returned') return redirectWithCookies(outcome.location, outcome.cookies);
   return redirectWithCookies(
     new URL(buildTransactionPath('/consent', outcome.transactionId), issuer).toString(),
     outcome.cookies,

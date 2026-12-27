@@ -13,7 +13,7 @@ import { registerUser } from './users';
 const NOW_MS = Date.UTC(2026, 0, 1);
 const NOW = NOW_MS / 1000;
 
-/** The login methods of a browser session, as a provider with a loginPolicy records them. */
+/** The login methods of a browser session, as the login step records them. */
 const LOGIN_METHODS = [
   { method: 'password', amr: ['pwd'], time: NOW },
   { method: 'totp', amr: ['otp'], time: NOW + 5 },

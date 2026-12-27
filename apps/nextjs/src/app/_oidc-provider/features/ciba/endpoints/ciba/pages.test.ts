@@ -1,64 +1,69 @@
 import { describe, expect, it } from 'vitest';
-import { openBrowser } from '../../../../../../test-support/browser';
-import { providerDependencies } from '../../../../../../test-support/context';
+import { formsOn, openBrowser } from '../../../../../../test-support/browser';
+import { formPost, providerDependencies, providerRequestOf } from '../../../../../../test-support/context';
 import { pendingCibaRecord } from '../../../../../../test-support/fixtures';
-import { codeLogin } from '../../../../../../test-support/login-methods';
+import { codeLogin, codeLoginView } from '../../../../../../test-support/login-methods';
 import { registerUser } from '../../../../db/memory/users';
 import { passwordLogin } from '../../../../endpoints/login/password-login';
 import type { LoginPolicy } from '../../../../login-policy';
+import { edge } from '../../../../provider';
 import { createInMemoryCibaAuthenticationRequestStore } from '../../request-store';
+import { cibaApproveRoute } from './pages';
 
-describe('The CIBA screens with a loginPolicy', () => {
-  /** The provider with alice and a request waiting for her approval, and a browser on it. */
-  async function setUp(loginPolicy: LoginPolicy) {
-    const { deps, db } = await providerDependencies({
-      options: { loginMethods: [passwordLogin, codeLogin], loginPolicy },
-    });
-    await registerUser(db, { sub: 'alice', password: 'correct-password' });
-    const cibaAuthenticationRequestStore = createInMemoryCibaAuthenticationRequestStore();
-    const record = pendingCibaRecord();
-    await cibaAuthenticationRequestStore.save(record);
-    return {
-      browser: openBrowser({ ...deps, cibaAuthenticationRequestStore }),
-      status: async () => (await cibaAuthenticationRequestStore.findByAuthReqId(record.authReqId))?.status,
-    };
-  }
+const PASSWORD = { username: 'alice', password: 'correct-password' };
 
-  const PASSWORD = { username: 'alice', password: 'correct-password' };
-  const MISSING_METHODS = 'Sign in from an application with every login method this provider requires, then try again.';
+/** The provider with alice and a request waiting for her approval, and a browser on it. */
+async function setUp(loginPolicy?: LoginPolicy) {
+  const { deps, db } = await providerDependencies({
+    options: { loginMethods: [passwordLogin, codeLogin], loginPolicy },
+  });
+  await registerUser(db, { sub: PASSWORD.username, password: PASSWORD.password });
+  const cibaAuthenticationRequestStore = createInMemoryCibaAuthenticationRequestStore();
+  const record = pendingCibaRecord();
+  await cibaAuthenticationRequestStore.save(record);
+  return {
+    deps,
+    browser: openBrowser({ ...deps, cibaAuthenticationRequestStore }, [codeLoginView]),
+    approved: () => cibaAuthenticationRequestStore.findByAuthReqId(record.authReqId),
+  };
+}
 
-  it('should approve the request when the password is enough', async () => {
-    const { browser, status } = await setUp(() => ({ complete: true }));
+describe('The CIBA screens', () => {
+  it('should ask for the login on the login page, then list the requests and approve one', async () => {
+    const { browser, approved } = await setUp(() => ({ complete: true }));
 
-    const requests = await browser.submit(await browser.open('/ciba'), 'name="password"', PASSWORD);
+    const login = await browser.open('/ciba');
+    const requests = await browser.submit(login, 'name="password"', PASSWORD);
     const completed = await browser.submit(requests, 'value="approve"', { decision: 'approve' });
 
+    expect([login, requests, completed].map(({ path }) => path)).toEqual(['/login', '/ciba', '/ciba/approve']);
     expect(completed.html).toContain('You approved <strong>ciba-client</strong>.');
-    expect(await status()).toBe('approved');
+    expect(await approved()).toMatchObject({ status: 'approved', amr: ['pwd'] });
   });
 
-  // The CIBA screens have a password form only, so what the policy asks for besides cannot be done there.
-  it('should answer 403 at the login when the policy asks for another method', async () => {
-    const { browser, status } = await setUp(() => ({ next: ['code'] }));
+  // The policy asks for the code for the client of the request, which is known once alice has signed in.
+  it('should ask for the other method the policy asks for before it lists the requests', async () => {
+    const { browser, approved } = await setUp(({ clientId, completed }) =>
+      clientId !== 'ciba-client' || completed.some(({ method }) => method === 'code') ? { complete: true } : { next: ['code'] },
+    );
 
-    const refused = await browser.submit(await browser.open('/ciba'), 'name="password"', PASSWORD);
+    const first = await browser.open('/ciba');
+    const second = await browser.submit(first, 'name="password"', PASSWORD);
+    const requests = await browser.submit(second, 'name="code"', { code: '123456' });
+    await browser.submit(requests, 'value="approve"', { decision: 'approve' });
 
-    expect(refused).toMatchObject({ path: '/ciba/login', status: 403, html: expect.stringContaining(MISSING_METHODS) });
-    expect(await status()).toBe('pending');
+    expect([first, second, requests].map(({ path }) => path)).toEqual(['/login', '/login', '/ciba']);
+    expect(formsOn(second)).toEqual(['code']);
+    expect(await approved()).toMatchObject({ status: 'approved', amr: ['pwd', 'otp'] });
   });
 
-  it('should answer 403 to a browser signed in before, when the policy asks for another method since then', async () => {
-    let next: string[] = [];
-    const { browser, status } = await setUp(() => (next.length === 0 ? { complete: true } : { next }));
-    const requests = await browser.submit(await browser.open('/ciba'), 'name="password"', PASSWORD);
+  it('should answer 400 with the error page for a decision other than approve or deny', async () => {
+    const { deps } = await setUp();
+    const request = providerRequestOf(formPost('/ciba/approve', { auth_req_id: 'a', csrf_token: 'x', decision: 'later' }));
 
-    next = ['code'];
-    const refused = [await browser.submit(requests, 'value="approve"', { decision: 'approve' }), await browser.open('/ciba')];
+    const response = await cibaApproveRoute.handlers.POST({ request, deps, edge });
 
-    expect(refused).toMatchObject([
-      { path: '/ciba/approve', status: 403, html: expect.stringContaining(MISSING_METHODS) },
-      { path: '/ciba', status: 403, html: expect.stringContaining(MISSING_METHODS) },
-    ]);
-    expect(await status()).toBe('pending');
+    expect(response.status).toBe(400);
+    expect(response.body).toContain('decision must be approve or deny');
   });
 });

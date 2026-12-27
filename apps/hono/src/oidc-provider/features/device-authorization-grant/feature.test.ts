@@ -15,8 +15,7 @@ describe('deviceAuthorizationGrant', () => {
     expect(routesServed(deviceAuthorizationGrant.routes)).toEqual([
       { path: '/device_authorization', methods: ['POST'], cors: 'protected' },
       { path: '/device', methods: ['GET', 'POST'] },
-      { path: '/device/login', methods: ['POST'] },
-      { path: '/device/approve', methods: ['POST'] },
+      { path: '/device/approve', methods: ['GET', 'POST'] },
     ]);
   });
 

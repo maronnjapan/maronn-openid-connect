@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cookieHeaderOf } from '../test-support/browser-flows.js';
 import { authorizationParams, authorizePath, registerTestClient } from '../test-support/authorize.js';
 import { registerClient } from '../oidc-provider/db/memory/clients.js';
+import { buildClearedTransactionCookie } from '../oidc-provider/cookies.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../oidc-provider/db/memory/database.js';
 import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
 import { registerUser } from '../oidc-provider/db/memory/users.js';
@@ -242,7 +243,7 @@ describe('applyOidc', () => {
     it('should send a text body whole, with its length in bytes', async () => {
       const origin = await serve();
 
-      const response = await fetch(origin + '/device/login', { method: 'POST', headers: FORM, body: new URLSearchParams({ user_code: 'あ' }) });
+      const response = await fetch(origin + '/device/approve', { method: 'POST', headers: FORM, body: new URLSearchParams({ user_code: 'あ' }) });
       const html = await response.text();
 
       expect(html).toMatch(/value="あ"[\s\S]*<\/html>$/);
@@ -254,13 +255,13 @@ describe('applyOidc', () => {
 
   describe('Feature sub-paths', () => {
     // RFC 8628 §3.3 / §5.1: an unknown user_code re-renders the entry form with the code posted.
-    it('should hand POST /device/login to the device flow with its form body', async () => {
+    it('should hand POST /device/approve to the device flow with its form body', async () => {
       const origin = await serve();
 
-      const response = await fetch(origin + '/device/login', {
+      const response = await fetch(origin + '/device/approve', {
         method: 'POST',
         headers: FORM,
-        body: new URLSearchParams({ user_code: 'WXYZ-WXYZ', csrf_token: 't', username: 'alice', password: 'p' }),
+        body: new URLSearchParams({ user_code: 'WXYZ-WXYZ', csrf_token: 't', decision: 'approve' }),
       });
       const html = await response.text();
 
@@ -301,30 +302,33 @@ describe('applyOidc', () => {
       ]);
     });
 
-    // RFC 6265 §3: the CIBA sign-in sets the OP session and clears the login binding, two Set-Cookie headers.
+    // RFC 6265 §3: a login that /ciba asked for sets the OP session and clears its transaction, two Set-Cookie headers.
     it('should keep several Set-Cookie headers of one response apart', async () => {
       const db = createEmptyDatabase();
       await registerUser(db, { sub: 'alice', password: 'correct-password' });
       const origin = await serve(db);
-      const entry = await fetch(origin + '/ciba');
-      const form = await entry.text();
-      const transactionId = hiddenValueOf(form, 'login_transaction_id');
+      const entry = await fetch(origin + '/ciba', { redirect: 'manual' });
+      const loginUrl = origin + '/login' + new URL(entry.headers.get('Location') ?? '').search;
+      const cookie = cookieHeaderOf(entry.headers.getSetCookie());
+      const form = await (await fetch(loginUrl, { headers: { Cookie: cookie } })).text();
 
-      const response = await fetch(origin + '/ciba/login', {
+      const response = await fetch(loginUrl, {
         method: 'POST',
-        headers: { ...FORM, Cookie: cookieHeaderOf(entry.headers.getSetCookie()) },
+        redirect: 'manual',
+        headers: { ...FORM, Cookie: cookie },
         body: new URLSearchParams({
-          login_transaction_id: transactionId,
+          transaction_id: hiddenValueOf(form, 'transaction_id'),
           csrf_token: hiddenValueOf(form, 'csrf_token'),
           username: 'alice',
           password: 'correct-password',
         }),
       });
 
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toBe('https://op.example.com/ciba');
       expect(response.headers.getSetCookie()).toEqual([
         expect.stringMatching(/^session_id=[A-Za-z0-9_-]{43}; HttpOnly; Secure; SameSite=Lax; Path=\/$/),
-        `oidc_ciba_login_${transactionId}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
+        buildClearedTransactionCookie(),
       ]);
     });
   });

@@ -178,7 +178,7 @@ describe('the calls in the pipeline', () => {
   });
 
   it('should keep the first comment of a page first, which names its JSX', () => {
-    const stepsConfig = "import { defineSteps } from './step-values.js';\nexport default defineSteps({ '/device': { 'submit-login': [() => undefined] } });\n";
+    const stepsConfig = "import { defineSteps } from './step-values.js';\nexport default defineSteps({ '/device': { 'submit-user-code': [() => undefined] } });\n";
     const content = contentOf(extractProvider({ framework: 'hono', features: everything, stepsConfig }), 'features/device-authorization-grant/endpoints/device/page.tsx');
 
     expect([content.startsWith('/** @jsxImportSource hono/jsx */'), content.includes("import { toResponse } from '../../../../endpoints/handler.js';")]).toEqual([true, true]);
@@ -299,7 +299,7 @@ describe('what a generation refuses', () => {
     expect(() => extractProvider({ framework, features: { ...DEFAULT_FEATURES }, stepsConfig })).toThrow(message);
   });
 
-  it.each(['/logout/approve', '/device/login', '/device/approve', '/ciba/login', '/ciba/approve', '/session/check/origin'])(
+  it.each(['/logout/approve', '/device/approve', '/ciba/approve', '/session/check/origin'])(
     'should refuse %s, a path of the provider that is no endpoint of the catalog',
     (path) => {
       expect(() => extractProvider({ framework: 'fastify', features: everything, stepsConfig: config('', `routes: [${route(path)}]`) })).toThrow(`${path} is a path of the provider`);

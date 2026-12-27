@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cookieHeaderOf } from '../test-support/browser-flows.js';
 import { authorizationParams, authorizePath, registerTestClient } from '../test-support/authorize.js';
 import { registerClient } from '../oidc-provider/db/memory/clients.js';
+import { buildClearedTransactionCookie } from '../oidc-provider/cookies.js';
 import { createEmptyDatabase, type MemoryDatabase } from '../oidc-provider/db/memory/database.js';
 import { createProviderStores } from '../oidc-provider/db/memory/stores.js';
 import { registerUser } from '../oidc-provider/db/memory/users.js';
@@ -230,10 +231,10 @@ describe('applyOidc', () => {
       });
       await applyOidc(app, await providerOptions(createEmptyDatabase()));
 
-      const response = await app.inject({ method: 'GET', url: '/ciba' });
+      const response = await app.inject({ method: 'GET', url: '/device' });
 
       expect(response.statusCode).toBe(200);
-      expect(response.body).toContain('<form method="post" action="/ciba/login">');
+      expect(response.body).toContain('<form method="post" action="/device">');
       expect(answers).toBe(1);
     });
 
@@ -295,14 +296,14 @@ describe('applyOidc', () => {
 
   describe('Feature sub-paths', () => {
     // RFC 8628 §3.3 / §5.1: an unknown user_code re-renders the entry form with the code posted.
-    it('should hand POST /device/login to the device flow with its form body', async () => {
+    it('should hand POST /device/approve to the device flow with its form body', async () => {
       const fastify = await fastifyWithOidc();
 
       const response = await fastify.inject({
         method: 'POST',
-        url: '/device/login',
+        url: '/device/approve',
         headers: FORM,
-        payload: 'user_code=WXYZ-WXYZ&csrf_token=t&username=alice&password=p',
+        payload: 'user_code=WXYZ-WXYZ&csrf_token=t&decision=approve',
       });
 
       expect(response.statusCode).toBe(400);
@@ -346,30 +347,33 @@ describe('applyOidc', () => {
       ]);
     });
 
-    // RFC 6265 §3: the CIBA sign-in sets the OP session and clears the login binding, two Set-Cookie headers.
+    // RFC 6265 §3: a login that /ciba asked for sets the OP session and clears its transaction, two Set-Cookie headers.
     it('should keep several Set-Cookie headers of one response apart', async () => {
       const db = createEmptyDatabase();
       await registerUser(db, { sub: 'alice', password: 'correct-password' });
       const fastify = await fastifyWithOidc(db);
       const entry = await fastify.inject({ method: 'GET', url: '/ciba' });
-      const transactionId = hiddenValueOf(entry.body, 'login_transaction_id');
+      const loginUrl = '/login' + new URL(String(entry.headers['location'])).search;
+      const cookie = cookieHeaderOf(setCookiesOf(entry.headers));
+      const form = await fastify.inject({ method: 'GET', url: loginUrl, headers: { cookie } });
 
       const response = await fastify.inject({
         method: 'POST',
-        url: '/ciba/login',
-        headers: { ...FORM, cookie: cookieHeaderOf(setCookiesOf(entry.headers)) },
+        url: loginUrl,
+        headers: { ...FORM, cookie },
         payload: new URLSearchParams({
-          login_transaction_id: transactionId,
-          csrf_token: hiddenValueOf(entry.body, 'csrf_token'),
+          transaction_id: hiddenValueOf(form.body, 'transaction_id'),
+          csrf_token: hiddenValueOf(form.body, 'csrf_token'),
           username: 'alice',
           password: 'correct-password',
         }).toString(),
       });
 
-      expect(response.statusCode).toBe(200);
+      expect(response.statusCode).toBe(302);
+      expect(response.headers['location']).toBe('https://op.example.com/ciba');
       expect(setCookiesOf(response.headers)).toEqual([
         expect.stringMatching(/^session_id=[A-Za-z0-9_-]{43}; HttpOnly; Secure; SameSite=Lax; Path=\/$/),
-        `oidc_ciba_login_${transactionId}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
+        buildClearedTransactionCookie(),
       ]);
     });
   });

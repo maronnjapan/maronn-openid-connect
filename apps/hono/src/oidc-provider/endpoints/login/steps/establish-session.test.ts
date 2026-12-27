@@ -17,21 +17,13 @@ describe('establishBrowserSession', () => {
   });
 
   // OIDC Core 1.0 §3.1.2.3 / §2: auth_time is the login time in whole seconds.
-  it('should store a browser session for the subject with the login time in seconds', async () => {
+  // The loginPolicy decides from the login methods whether a later request can reuse the session.
+  it('should store a browser session with the subject, the login time in seconds and the completed methods', async () => {
     const { deps, db } = await providerDependencies();
 
     const { sessionId, authTime } = await establishBrowserSession(deps, 'alice', LOGIN_METHODS);
 
     expect(authTime).toBe(1767225600);
-    expect(db.browserSessions.get(sessionId)).toEqual({ subject: 'alice', authTime: 1767225600 });
-  });
-
-  // The loginPolicy decides from this record whether a later request can reuse the session.
-  it('should store the completed login methods with the session of a provider with a loginPolicy', async () => {
-    const { deps, db } = await providerDependencies({ options: { loginPolicy: () => ({ complete: true }) } });
-
-    const { sessionId } = await establishBrowserSession(deps, 'alice', LOGIN_METHODS);
-
     expect(db.browserSessions.get(sessionId)).toEqual({
       subject: 'alice',
       authTime: 1767225600,

@@ -7,15 +7,19 @@
 - `loginMethodViews`: 方式ごとのフォームを描く関数の一覧
 - `loginPolicy`: 方式を一つ済ませるたびに呼ばれ、ログインを終えるか、次にどの方式を求めるかを答える関数
 
+デバイスフローの `/device` と CIBA の `/ciba` も、自分のログイン画面を持つのをやめ、`/login` でログインするようにした。
+どの方式も使え、次の方式を求めるかどうかも、アプリからのログインと同じ判定関数が決める。
+
 TOTP とパスキーのコードは、CLI が生成するファイルに入れていない。
 ドキュメントサイトのガイド「ログイン方式と多要素認証」に、そのまま写して使える例を載せた。
 
 ## 生成し直すときに確かめること
 
-- 判定関数を使う OP は、SQL のデータベースの `browser_sessions` に `login_methods` の列を足す。使わない OP は、列が無くても動く
-- 判定関数を足すと、それより前に作ったセッションはログイン済みとして扱われない。済ませた方式の記録が無いためである
+- SQL のデータベースの `browser_sessions` に、`login_methods` の列を足す。ログインのたびに、済ませた方式をこの列へ書く
+- 前の版で作ったセッションには、済ませた方式の記録が無い。判定関数を使う OP では、最初の方式からログインし直すことになる
 - ログイン画面を差し替えている OP（`views.loginPage`）は、`offersPassword` が `false` のときに、パスワードのフォームを出さないようにする
-- 前の版で書き出した `--flow` の文書には `decide-login-completion` のステップが無いので、そのまま渡すと生成に失敗する。書き出し直して、編集を写す
+- `/device/login` と `/ciba/login`、画面 `deviceLoginPage` と `cibaLoginPage`、設定 `deviceAuthorizationConfig.maxLoginAttempts` と `cibaConfig.maxLoginAttempts` は無くなった。Next.js では、この 2 つのパスの `route.ts` を消す
+- 前の版で書き出した `--flow` の文書は、`login`、`device`、`ciba` のステップの並びが違うので、そのまま渡すと生成に失敗する。書き出し直して、編集を写す
 
 ## configuredLoginMethods, loginMethodsFor, createProviderDependencies <!-- hono:oidc-provider/endpoints/login/login-method.ts#configuredLoginMethods nextjs:app/_oidc-provider/endpoints/login/login-method.ts#configuredLoginMethods hono:oidc-provider/app.ts#loginMethodsFor nextjs:app/_oidc-provider/app.ts#loginMethodsFor hono:oidc-provider/app.ts#createProviderDependencies nextjs:app/_oidc-provider/app.ts#createProviderDependencies -->
 
@@ -51,26 +55,25 @@ TOTP とパスキーのコードは、CLI が生成するファイルに入れ�
 - `challenge` は、トランザクションの値から計算する。画面を表示するたびに乱数を保存しなくて済む
 - 認証に失敗したときと、方式を済ませたときには、`challenge` が新しい値に変わる。前の値に署名したものをもう一度送っても、検証に失敗する
 
-## authenticateWithPassword, createPasswordLogin, completedPasswordLogin, offersPasswordLogin <!-- hono:oidc-provider/endpoints/login/password-login.ts#authenticateWithPassword nextjs:app/_oidc-provider/endpoints/login/password-login.ts#authenticateWithPassword hono:oidc-provider/endpoints/login/password-login.ts#createPasswordLogin nextjs:app/_oidc-provider/endpoints/login/password-login.ts#createPasswordLogin hono:oidc-provider/endpoints/login/password-login.ts#completedPasswordLogin nextjs:app/_oidc-provider/endpoints/login/password-login.ts#completedPasswordLogin hono:oidc-provider/endpoints/login/password-login.ts#offersPasswordLogin nextjs:app/_oidc-provider/endpoints/login/password-login.ts#offersPasswordLogin -->
+## authenticateWithPassword, createPasswordLogin <!-- hono:oidc-provider/endpoints/login/password-login.ts#authenticateWithPassword nextjs:app/_oidc-provider/endpoints/login/password-login.ts#authenticateWithPassword hono:oidc-provider/endpoints/login/password-login.ts#createPasswordLogin nextjs:app/_oidc-provider/endpoints/login/password-login.ts#createPasswordLogin -->
 
 パスワードの検証を、ほかの方式と同じ `LoginMethod` の形にした。`amr` の値は `pwd` である（RFC 8176 §2）。
 
 - 方式の値 `passwordLogin` は、戻り値の型を `LoginMethod` と書いた `createPasswordLogin()` で作る。定数に直接書くと、地図は `/login` からパスワードの検証まで辿れない
-- `offersPasswordLogin()` は、デバイスと CIBA の画面が使う。`loginMethods` からパスワードを外した OP で、この 2 つの画面だけがパスワードを受け付ける状態を避ける
-- `completedPasswordLogin()` は、この 2 つの画面が、済ませた方式の記録を作るのに使う
 
 ## submitLogin <!-- hono:oidc-provider/endpoints/login/pipeline.ts#submitLogin nextjs:app/_oidc-provider/endpoints/login/pipeline.ts#submitLogin -->
 
 エンドユーザーの認証とセッションの確立の間に、ログインを終えてよいかを決めるステップ（`decide-login-completion`）を足した。
 
 - 判定関数が終えてよいと答えるまで、後ろのステップへ進まない。途中のブラウザにはセッションの Cookie を渡さないので、パスワードだけを済ませた状態で、ほかのクライアントにログインすることはできない
+- デバイスと CIBA の画面が求めたログインは、セッションを作った後に、その画面へ戻す（`return-to-screen`）。この 2 つの画面には認可リクエストが無いので、同意画面には進めない
 - `authenticate-user` の後に差し込んだ関数（`steps.config.ts`）は、方式を一つ済ませるたびに動く。ログインを終えたときに 1 回だけ動かす関数は、`establish-session` の後に差し込む
 
 ## authenticateEndUser <!-- hono:oidc-provider/endpoints/login/steps/authenticate-user.ts#authenticateEndUser nextjs:app/_oidc-provider/endpoints/login/steps/authenticate-user.ts#authenticateEndUser -->
 
 認証を、フォームの `login_method` が指す方式の `authenticate()` に任せるようにした。
 
-- `login_method` の無いフォームは、パスワードのフォームとして扱う。前からある差し替えたログイン画面が、直さなくても動くようにするためである
+- `login_method` の無いフォームは、パスワードのフォームとして扱う。パスワードだけの画面を自分で描く OP は、この項目を入れなくてよい
 - いま選べない方式の送信は、失敗に数えず、ログイン画面に戻す。古いタブのフォームを送っただけで、試せる回数が減ることはない
 - 方式が `continue` を返したら、`state` をトランザクションに残して画面に戻す。コードを送ってから入力してもらう方式では、フォームの送信が 2 回要るためである
 
@@ -96,6 +99,7 @@ Google から戻ったときも、`/login` と同じ `decideLoginCompletion()` �
 - `verifyGoogleLoginCallback()` は、サブジェクトだけでなく、方式の `id` と `amr` も返す。次のステップに、`/login` と同じ形でエンドユーザーを渡すためである
 - `amr` は空にした。Google がどの方法で認証したかを、OP は読み取っていない
 - 次の方式が要るときは、`signInWithGoogle` がログイン画面へリダイレクトする
+- デバイスと CIBA の画面から始めたログインは、`/login` と同じ `returnToScreen()` で、その画面へ戻す
 
 ## describeLoginScreen, prepareLogin <!-- hono:oidc-provider/endpoints/login/steps/describe-login-screen.ts#describeLoginScreen nextjs:app/_oidc-provider/endpoints/login/steps/describe-login-screen.ts#describeLoginScreen hono:oidc-provider/endpoints/login/pipeline.ts#prepareLogin nextjs:app/_oidc-provider/endpoints/login/pipeline.ts#prepareLogin -->
 
@@ -106,10 +110,17 @@ Google から戻ったときも、`/login` と同じ `decideLoginCompletion()` �
 
 ## establishBrowserSession <!-- hono:oidc-provider/endpoints/login/steps/establish-session.ts#establishBrowserSession nextjs:app/_oidc-provider/endpoints/login/steps/establish-session.ts#establishBrowserSession -->
 
-済ませた方式を受け取り、判定関数のある OP でだけ、セッションに残すようにした。
+済ませた方式を受け取り、セッションに残すようにした。
 
-- 記録を読むのは判定関数だけである。判定関数の無い OP でも残すと、`login_methods` の列が無いデータベースで、ログインが失敗してしまう
-- デバイスと CIBA の画面も、この関数でセッションを作るようにした。記録を残す条件を、一か所で決めるためである
+- 記録は、ログイン済みのブラウザが次に来たときに判定関数へ渡す。ID トークンの `amr` を `acrResolver` に渡すときにも使う
+- 判定関数の無い OP でも残す。残さないと、`acrResolver` は、ログインした直後にだけ `amr` を受け取ることになる
+
+## returnToScreen <!-- hono:oidc-provider/endpoints/login/steps/return-to-screen.ts#returnToScreen nextjs:app/_oidc-provider/endpoints/login/steps/return-to-screen.ts#returnToScreen -->
+
+デバイスと CIBA の画面が求めたログインを、セッションを作った後で、元の画面に戻すために足した。
+
+- 戻り先は、OP がトランザクションに書いた `returnTo` だけから決める。リクエストの値は使わないので、ログインの後に別のサイトへ移されることはない
+- トランザクションをここで消す。同じログインフォームをもう一度送っても、受け付けない
 
 ## loginRequestOf, loginSubmissionOf, googleLoginCallbackOf <!-- hono:oidc-provider/endpoints/login/request.ts#loginRequestOf nextjs:app/_oidc-provider/endpoints/login/request.ts#loginRequestOf hono:oidc-provider/endpoints/login/request.ts#loginSubmissionOf nextjs:app/_oidc-provider/endpoints/login/request.ts#loginSubmissionOf hono:oidc-provider/features/google-login/request.ts#googleLoginCallbackOf nextjs:app/_oidc-provider/features/google-login/request.ts#googleLoginCallbackOf -->
 
@@ -124,6 +135,7 @@ Google から戻ったときも、`/login` と同じ `decideLoginCompletion()` �
 Hono のログイン画面に、いま選べる方式のフォームだけを並べるようにした。
 
 - 次の方式が要るときは、`signIn` が画面を直接返さず、ログイン画面へリダイレクトする。画面を再読み込みしても、済ませた方式のフォームは送り直されない
+- `loginScreenUrl` は、デバイスと CIBA の画面が `/login` へリダイレクトするときにも使う
 - `offersPassword` を渡さずに既定の画面を描くと、前と同じようにパスワードのフォームが出る
 - 出せる方式が一つも無いときは、アプリからやり直すよう画面に書く
 
@@ -142,11 +154,15 @@ Hono の `showLogin` や `signIn` と同じ変更を、Next.js のページと R
 - 済ませた方式の記録が無いときは、判定関数を呼ばずに「足りない」と答える。判定関数は、エンドユーザーが少なくとも一つの方式を済ませたものとして書ける
 - 判定関数が、空の `next` や、設定に無い方式を答えたら、例外を投げる。続けると、エンドユーザーは先へ進めないログイン画面に着く
 
-## sessionMeetsLoginPolicy, missingLoginMethodsError <!-- hono:oidc-provider/login-policy.ts#sessionMeetsLoginPolicy nextjs:app/_oidc-provider/login-policy.ts#sessionMeetsLoginPolicy hono:oidc-provider/login-policy.ts#missingLoginMethodsError nextjs:app/_oidc-provider/login-policy.ts#missingLoginMethodsError -->
+## requireScreenLogin, screenLoginTransactionOf <!-- hono:oidc-provider/screen-login.ts#requireScreenLogin nextjs:app/_oidc-provider/screen-login.ts#requireScreenLogin hono:oidc-provider/screen-login.ts#screenLoginTransactionOf nextjs:app/_oidc-provider/screen-login.ts#screenLoginTransactionOf -->
 
-デバイスと CIBA の画面が、承認を受け付ける前に、判定関数に聞くために足した。
+デバイスと CIBA の画面が、ログインの要るブラウザを `/login` へ移すために足した。
+前はこの 2 つの画面が自分のパスワードの欄を持っていたので、判定関数がほかの方式を求めると、承認を断るしかなかった。
+この 2 つの画面でもすべての方式を使えるようにすることは、人と合意した。
 
-- この 2 つの画面にはパスワードの欄しかないので、足りない方式をその場では求められない。403 の画面で、アプリからログインし直すよう案内する
+- ログインのトランザクションは、認可リクエストと同じストアに置く。`/login` の検査、失敗の回数、有効期限を、そのまま使える
+- セッションは、アプリの `sessionResolver` ではなく、`/login` が書く `browserSessionStore` から読む。`sessionResolver` を差し替えたアプリで、`/login` が作ったセッションが見つからず、ログインを求め続けるのを避けるためである
+- 方式が足りないときは、済ませた方式をトランザクションに引き継ぎ、残りの方式だけを求める
 
 ## loginProgressOf, saveLoginProgress, saveCompletedLogin, completedLoginMethodsOf, putTransaction <!-- hono:oidc-provider/login-progress.ts#loginProgressOf nextjs:app/_oidc-provider/login-progress.ts#loginProgressOf hono:oidc-provider/login-progress.ts#saveLoginProgress nextjs:app/_oidc-provider/login-progress.ts#saveLoginProgress hono:oidc-provider/login-progress.ts#saveCompletedLogin nextjs:app/_oidc-provider/login-progress.ts#saveCompletedLogin hono:oidc-provider/login-progress.ts#completedLoginMethodsOf nextjs:app/_oidc-provider/login-progress.ts#completedLoginMethodsOf hono:oidc-provider/login-progress.ts#putTransaction nextjs:app/_oidc-provider/login-progress.ts#putTransaction -->
 
@@ -206,36 +222,53 @@ Hono の `showLogin` や `signIn` と同じ変更を、Next.js のページと R
 ブラウザのセッションに、済ませた方式（`login_methods`）を残せるようにした。
 置き場所を `browser_sessions` の列にしたのは、人と合意した設計である。
 
-- SQL では、`login_methods` の列が無いデータベースでも、判定関数を使わない OP が動くようにした。読むときは列の名前を挙げず、記録の無いセッションを書くときは、この列を使わない
-- 記録の無いセッションを書く前に、同じ ID の行を消す。前のセッションの記録が残ると、済ませていない方式を済ませたことになる
+- 同じ ID のセッションを書き直すときは、この列も書き直す。前の記録が残ると、済ませていない方式を済ませたことになる
 
 ## acrResolver <!-- nextjs:app/_oidc-provider/provider.ts#acrResolver -->
 
 生成する `provider.ts` の例で、使った方式の `amr` を ID トークンに入れるようにした。
 使った方式が分からないときは、前と同じ `pwd` を返す。
 
-## submitDeviceUserCode, submitDeviceLogin, submitDeviceDecision <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-user-code.ts#submitDeviceUserCode nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-user-code.ts#submitDeviceUserCode hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-login.ts#submitDeviceLogin nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-login.ts#submitDeviceLogin hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-decision.ts#submitDeviceDecision nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-decision.ts#submitDeviceDecision -->
+## submitDeviceUserCode, prepareDeviceApproval, submitDeviceDecision, deviceApprovalPathOf, deviceApprovalLoginOf <!-- hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-user-code.ts#submitDeviceUserCode nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-user-code.ts#submitDeviceUserCode hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/prepare-approval.ts#prepareDeviceApproval nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/steps/prepare-approval.ts#prepareDeviceApproval hono:oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-decision.ts#submitDeviceDecision nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/steps/submit-decision.ts#submitDeviceDecision hono:oidc-provider/features/device-authorization-grant/endpoints/device/outcome.ts#deviceApprovalPathOf nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/outcome.ts#deviceApprovalPathOf hono:oidc-provider/features/device-authorization-grant/endpoints/device/outcome.ts#deviceApprovalLoginOf nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/outcome.ts#deviceApprovalLoginOf -->
 
-デバイスの承認を受け付ける前に、判定関数に聞くようにした。
-パスワードだけのセッションで承認できると、ブラウザのログインで求めた方式を済ませずに、トークンを受け取れてしまう。
+コードの照合と承認画面を、別のパスに分けた。
+`POST /device` はコードを照合してブラウザに Cookie を渡し、`GET /device/approve` がログインを確かめて承認画面を出す。
+`/login` から戻るときは GET になるので、承認画面を GET で開けるようにした。
 
-- 方式が足りないときに断ることは、人と合意した振る舞いである
-- 承認画面を出すときと、承認を受けるときの両方で聞く。画面を出した後に、ブラウザのセッションが別のものに替わっていることがある
-- 拒否は、方式が足りなくても受け付ける。デバイスには何も渡らないためである
+- `prepareDeviceApproval()` は、ログインを求める前に、コードを照合したブラウザの Cookie を確かめる。コードを知っているだけの人には、承認画面を見せない
+- `submitDeviceDecision()` は、承認のときに、ログインをもう一度確かめる。画面を出した後に、ブラウザのセッションが別のものに替わっていることがある
+- 拒否は、ログインが足りなくても受け付ける。デバイスには何も渡らないためである
+- `submitDeviceUserCode()` は、別のサイトから送られたフォームを断る。リダイレクトの後の GET には Cookie が付くので、断らないと、別のサイトが承認画面まで進められる
 
-## listPendingRequests, prepareCibaDevice, submitCibaLogin, submitCibaDecision <!-- hono:oidc-provider/features/ciba/endpoints/ciba/outcome.ts#listPendingRequests nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/outcome.ts#listPendingRequests hono:oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device.ts#prepareCibaDevice nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device.ts#prepareCibaDevice hono:oidc-provider/features/ciba/endpoints/ciba/steps/submit-login.ts#submitCibaLogin nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/steps/submit-login.ts#submitCibaLogin hono:oidc-provider/features/ciba/endpoints/ciba/steps/submit-decision.ts#submitCibaDecision nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/steps/submit-decision.ts#submitCibaDecision -->
+## prepareCibaDevice, remainingSeconds, submitCibaDecision, cibaScreenLoginOf, cibaApprovalLoginOf <!-- hono:oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device.ts#prepareCibaDevice nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device.ts#prepareCibaDevice hono:oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device.ts#remainingSeconds nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/steps/prepare-device.ts#remainingSeconds hono:oidc-provider/features/ciba/endpoints/ciba/steps/submit-decision.ts#submitCibaDecision nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/steps/submit-decision.ts#submitCibaDecision hono:oidc-provider/features/ciba/endpoints/ciba/outcome.ts#cibaScreenLoginOf nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/outcome.ts#cibaScreenLoginOf hono:oidc-provider/features/ciba/endpoints/ciba/outcome.ts#cibaApprovalLoginOf nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/outcome.ts#cibaApprovalLoginOf -->
 
-CIBA の承認でも、デバイスと同じ理由で、判定関数に聞くようにした。
+CIBA の画面も、`/login` でログインするようにした。
 
-- 一覧の画面を 403 にするのは、待っているリクエストのうち、承認できるものが一つも無いときだけである。リクエストごとにクライアントとスコープが違うので、承認のときに、もう一度リクエストごとに聞く
-- `submitCibaDecision()` は、そのエンドユーザー宛てのリクエストについてだけ聞く。ほかのエンドユーザー宛てのリクエストは、前からある検査が断る
+- まず画面を開くためのログインを求め、次に、承認を待つリクエストごとに判定関数へ聞く。誰のリクエストを並べるかは、エンドユーザーが決まるまで分からない
+- 画面を開くためのログインでは、判定関数に、クライアントとして OP の `issuer` を渡す。まだどのクライアントのリクエストかが決まっていないためである
+- 足りない方式は、一覧を出す前に求める。承認のボタンを押した後で求めると、`/login` から戻って、もう一度押すことになる
+- `submitCibaDecision()` は、承認のときに、そのエンドユーザー宛てのリクエストについて、判定関数へもう一度聞く。ほかのエンドユーザー宛てのリクエストは、前からある検査が断る
 
-## cibaDeviceRequestOf, cibaLoginSubmissionOf, cibaDecisionSubmissionOf, deviceUserCodeSubmissionOf, deviceLoginSubmissionOf, deviceDecisionSubmissionOf <!-- hono:oidc-provider/features/ciba/request.ts#cibaDeviceRequestOf nextjs:app/_oidc-provider/features/ciba/request.ts#cibaDeviceRequestOf hono:oidc-provider/features/ciba/request.ts#cibaLoginSubmissionOf nextjs:app/_oidc-provider/features/ciba/request.ts#cibaLoginSubmissionOf hono:oidc-provider/features/ciba/request.ts#cibaDecisionSubmissionOf nextjs:app/_oidc-provider/features/ciba/request.ts#cibaDecisionSubmissionOf hono:oidc-provider/features/device-authorization-grant/request.ts#deviceUserCodeSubmissionOf nextjs:app/_oidc-provider/features/device-authorization-grant/request.ts#deviceUserCodeSubmissionOf hono:oidc-provider/features/device-authorization-grant/request.ts#deviceLoginSubmissionOf nextjs:app/_oidc-provider/features/device-authorization-grant/request.ts#deviceLoginSubmissionOf hono:oidc-provider/features/device-authorization-grant/request.ts#deviceDecisionSubmissionOf nextjs:app/_oidc-provider/features/device-authorization-grant/request.ts#deviceDecisionSubmissionOf -->
+## cibaDeviceRequestOf, cibaDecisionSubmissionOf, deviceUserCodeSubmissionOf, deviceApprovalRequestOf, deviceDecisionSubmissionOf <!-- hono:oidc-provider/features/ciba/request.ts#cibaDeviceRequestOf nextjs:app/_oidc-provider/features/ciba/request.ts#cibaDeviceRequestOf hono:oidc-provider/features/ciba/request.ts#cibaDecisionSubmissionOf nextjs:app/_oidc-provider/features/ciba/request.ts#cibaDecisionSubmissionOf hono:oidc-provider/features/device-authorization-grant/request.ts#deviceUserCodeSubmissionOf nextjs:app/_oidc-provider/features/device-authorization-grant/request.ts#deviceUserCodeSubmissionOf hono:oidc-provider/features/device-authorization-grant/request.ts#deviceApprovalRequestOf nextjs:app/_oidc-provider/features/device-authorization-grant/request.ts#deviceApprovalRequestOf hono:oidc-provider/features/device-authorization-grant/request.ts#deviceDecisionSubmissionOf nextjs:app/_oidc-provider/features/device-authorization-grant/request.ts#deviceDecisionSubmissionOf -->
 
 デバイスと CIBA の画面でも、判定関数に渡す `request` を取り出すようにした。
 `/login` で聞くときと同じ値を渡さないと、IP アドレスなどで判定する関数が、この 2 つの画面でだけ違う答えを返すことになる。
 
-## showCibaDevice, signInCiba, decideCiba, submitUserCode, signInDevice, decideDevice <!-- hono:oidc-provider/features/ciba/endpoints/ciba/page.tsx#showCibaDevice hono:oidc-provider/features/ciba/endpoints/ciba/page.tsx#signInCiba hono:oidc-provider/features/ciba/endpoints/ciba/page.tsx#decideCiba hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#submitUserCode hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#signInDevice hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#decideDevice nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/pages.ts#showCibaDevice nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/pages.ts#signInCiba nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/pages.ts#decideCiba nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/pages.ts#submitUserCode nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/pages.ts#signInDevice nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/pages.ts#decideDevice -->
+- `deviceUserCodeSubmissionOf()` は、フォームを送ったサイトを確かめるための `Origin` と `Sec-Fetch-Site` も取り出す
 
-リクエストから値を取り出す関数に、`edge` を渡すようにした。
-アプリの `customSessionRequestInputOf` が、`edge` にあるためである。
+## showCibaDevice, decideCiba, showDeviceVerification, submitUserCode, showDeviceApproval, decideDevice, respond, pendingRequestsScreen, approvalScreen <!-- hono:oidc-provider/features/ciba/endpoints/ciba/page.tsx#showCibaDevice hono:oidc-provider/features/ciba/endpoints/ciba/page.tsx#decideCiba hono:oidc-provider/features/ciba/endpoints/ciba/page.tsx#respond hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#showDeviceVerification hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#submitUserCode hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#showDeviceApproval hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#decideDevice hono:oidc-provider/features/device-authorization-grant/endpoints/device/page.tsx#respond nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/pages.ts#showCibaDevice nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/pages.ts#decideCiba nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/screens.ts#respond nextjs:app/_oidc-provider/features/ciba/endpoints/ciba/screens.ts#pendingRequestsScreen nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/pages.ts#showDeviceVerification nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/pages.ts#submitUserCode nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/pages.ts#showDeviceApproval nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/pages.ts#decideDevice nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/screens.ts#respond nextjs:app/_oidc-provider/features/device-authorization-grant/endpoints/device/screens.ts#approvalScreen -->
+
+ログインの画面を描く処理を消し、ログインが要るという結果を、`/login` へのリダイレクトに変えた。
+
+- リクエストから値を取り出す関数には、`edge` を渡す。アプリの `customSessionRequestInputOf` が、`edge` にあるためである
+
+## approveDeviceAuthorization, createDeviceAuthorizationRecord, evaluateDeviceCodeState, redeemDeviceCode, approveCibaRequest, evaluateCibaState, redeemCibaRequest <!-- experimental:device-authorization-grant/verification.ts#approveDeviceAuthorization experimental:device-authorization-grant/device-authorization-request.ts#createDeviceAuthorizationRecord experimental:device-authorization-grant/device-code-grant.ts#evaluateDeviceCodeState hono:oidc-provider/features/device-authorization-grant/steps/dispatch-device-code.ts#redeemDeviceCode nextjs:app/_oidc-provider/features/device-authorization-grant/steps/dispatch-device-code.ts#redeemDeviceCode hono:oidc-provider/features/ciba/verification.ts#approveCibaRequest nextjs:app/_oidc-provider/features/ciba/verification.ts#approveCibaRequest hono:oidc-provider/features/ciba/ciba-grant.ts#evaluateCibaState nextjs:app/_oidc-provider/features/ciba/ciba-grant.ts#evaluateCibaState hono:oidc-provider/features/ciba/steps/dispatch-ciba.ts#redeemCibaRequest nextjs:app/_oidc-provider/features/ciba/steps/dispatch-ciba.ts#redeemCibaRequest -->
+
+承認したセッションの `amr` を、承認の記録に残し、トークンエンドポイントの `acrResolver` まで届けるようにした。
+デバイスフローと CIBA の ID トークンでも、`acr` と `amr` が、認可コードのフローと同じ決め方になる。
+
+- デバイス認可の記録から、ログインの失敗の回数（`loginAttempts`）を消した。失敗は、`/login` のトランザクションで数える
+
+## deviceViews, cibaViews <!-- hono:oidc-provider/features/device-authorization-grant/views.tsx#deviceViews hono:oidc-provider/features/ciba/views.tsx#cibaViews -->
+
+ログインの画面（`deviceLoginPage`、`cibaLoginPage`）を消した。この 2 つの機能のログインにも、`/login` の画面を使うためである。

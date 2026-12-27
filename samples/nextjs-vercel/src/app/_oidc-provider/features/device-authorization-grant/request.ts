@@ -2,8 +2,8 @@ import type { ProviderEdge } from '../../edge';
 import { formFieldOf, formOf, sessionRequestInputOf, type ProviderRequest } from '../../http';
 import type { DeviceAuthorizationRequestInput } from './endpoints/device-authorization/steps/parse-request';
 import type {
+  DeviceApprovalRequest,
   DeviceDecisionSubmission,
-  DeviceLoginSubmission,
   DeviceUserCodeSubmission,
 } from './endpoints/device/outcome';
 
@@ -19,30 +19,20 @@ export function deviceUserCodeQueryOf(request: ProviderRequest): string {
   return new URLSearchParams(request.query).get('user_code') ?? '';
 }
 
-export async function deviceUserCodeSubmissionOf(
-  request: ProviderRequest,
-  edge: ProviderEdge,
-): Promise<DeviceUserCodeSubmission> {
+export async function deviceUserCodeSubmissionOf(request: ProviderRequest): Promise<DeviceUserCodeSubmission> {
   const form = await formOf(request);
   return {
-    cookie: request.headers.cookie ?? null,
-    request: sessionRequestInputOf(request, edge),
+    origin: request.headers.origin ?? null,
+    secFetchSite: request.headers['sec-fetch-site'] ?? null,
     userCode: formFieldOf(form, 'user_code'),
   };
 }
 
-export async function deviceLoginSubmissionOf(
-  request: ProviderRequest,
-  edge: ProviderEdge,
-): Promise<DeviceLoginSubmission> {
-  const form = await formOf(request);
+export function deviceApprovalRequestOf(request: ProviderRequest, edge: ProviderEdge): DeviceApprovalRequest {
   return {
     cookie: request.headers.cookie ?? null,
     request: sessionRequestInputOf(request, edge),
-    userCode: formFieldOf(form, 'user_code'),
-    csrfToken: formFieldOf(form, 'csrf_token'),
-    username: formFieldOf(form, 'username'),
-    password: formFieldOf(form, 'password'),
+    userCode: deviceUserCodeQueryOf(request),
   };
 }
 

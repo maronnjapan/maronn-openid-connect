@@ -4,9 +4,35 @@ import {
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingDeviceRecord } from '../../../../../test-support/browser-flows.js';
-import { remainingTtlSeconds, verificationFailure } from './outcome.js';
+import {
+  deviceApprovalLoginOf,
+  deviceApprovalPathOf,
+  remainingTtlSeconds,
+  verificationFailure,
+} from './outcome.js';
 
 const NOW = new Date('2026-01-01T00:00:00.000Z');
+
+describe('deviceApprovalPathOf', () => {
+  it('should name the approval screen of the user_code', () => {
+    expect(deviceApprovalPathOf('BCDF-GHJK')).toBe('/device/approve?user_code=BCDF-GHJK');
+  });
+
+  it('should encode the user_code for the query', () => {
+    expect(deviceApprovalPathOf('A&B C')).toBe('/device/approve?user_code=A%26B+C');
+  });
+});
+
+describe('deviceApprovalLoginOf', () => {
+  // RFC 8628 §3.1: a device authorization request has no acr_values.
+  it('should ask the login for the client and the scopes of the device, and come back to its approval screen', () => {
+    expect(deviceApprovalLoginOf(pendingDeviceRecord())).toEqual({
+      clientId: 'device-client',
+      scope: ['openid', 'profile'],
+      returnTo: '/device/approve?user_code=BCDF-GHJK',
+    });
+  });
+});
 
 describe('remainingTtlSeconds', () => {
   beforeEach(() => {

@@ -1,14 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { openBrowser } from '../../../../../../test-support/browser';
+import { formsOn, openBrowser } from '../../../../../../test-support/browser';
 import { providerDependencies, providerRequestTo } from '../../../../../../test-support/context';
 import { pendingDeviceRecord } from '../../../../../../test-support/fixtures';
-import { codeLogin } from '../../../../../../test-support/login-methods';
+import { codeLogin, codeLoginView } from '../../../../../../test-support/login-methods';
 import { registerUser } from '../../../../db/memory/users';
 import { passwordLogin } from '../../../../endpoints/login/password-login';
 import type { LoginPolicy } from '../../../../login-policy';
 import { edge } from '../../../../provider';
 import { InMemoryDeviceAuthorizationStore } from '../../store';
-import { deviceRoute } from './pages';
+import { deviceApproveRoute, deviceRoute } from './pages';
+
+const PASSWORD = { username: 'alice', password: 'correct-password' };
+
+/** The provider with alice and a device waiting for approval, and a browser on it. */
+async function setUp(loginPolicy?: LoginPolicy) {
+  const { deps, db } = await providerDependencies({
+    options: { loginMethods: [passwordLogin, codeLogin], loginPolicy },
+  });
+  await registerUser(db, { sub: PASSWORD.username, password: PASSWORD.password });
+  const deviceAuthorizationStore = new InMemoryDeviceAuthorizationStore();
+  const record = pendingDeviceRecord();
+  await deviceAuthorizationStore.save(record);
+  const browser = openBrowser({ ...deps, deviceAuthorizationStore }, [codeLoginView]);
+  return {
+    deps: { ...deps, deviceAuthorizationStore },
+    browser,
+    enterUserCode: async () =>
+      browser.submit(await browser.open('/device'), 'name="user_code"', { user_code: record.userCodeDisplay }),
+    approved: () => deviceAuthorizationStore.findByDeviceCode(record.deviceCode),
+  };
+}
 
 describe('deviceRoute', () => {
   // RFC 8628 §3.3.1: verification_uri_complete only pre-fills the field.
@@ -21,60 +42,41 @@ describe('deviceRoute', () => {
   });
 });
 
-describe('The device screens with a loginPolicy', () => {
-  /** The provider with alice and a device waiting for approval, and a browser on it. */
-  async function setUp(loginPolicy: LoginPolicy) {
-    const { deps, db } = await providerDependencies({
-      options: { loginMethods: [passwordLogin, codeLogin], loginPolicy },
-    });
-    await registerUser(db, { sub: 'alice', password: 'correct-password' });
-    const deviceAuthorizationStore = new InMemoryDeviceAuthorizationStore();
-    const record = pendingDeviceRecord();
-    await deviceAuthorizationStore.save(record);
-    const browser = openBrowser({ ...deps, deviceAuthorizationStore });
-    return {
-      browser,
-      enterUserCode: async () =>
-        browser.submit(await browser.open('/device'), 'name="user_code"', { user_code: record.userCodeDisplay }),
-      status: async () => (await deviceAuthorizationStore.findByDeviceCode(record.deviceCode))?.status,
-    };
-  }
+describe('deviceApproveRoute', () => {
+  // RFC 8628 §5.4: the approval screen opens only in the browser the code was entered in.
+  it('should answer 403 with the error page to a browser that did not enter the code', async () => {
+    const { deps } = await setUp();
+    const response = await deviceApproveRoute.handlers.GET({ request: providerRequestTo('/device/approve?user_code=BCDF-GHJK'), deps, edge });
 
-  const PASSWORD = { username: 'alice', password: 'correct-password' };
-  const MISSING_METHODS = 'Sign in from an application with every login method this provider requires, then try again.';
+    expect(response.status).toBe(403);
+    expect(response.body).toContain('Device verification binding is missing');
+  });
+});
 
-  it('should approve the device when the password is enough', async () => {
-    const { browser, enterUserCode, status } = await setUp(() => ({ complete: true }));
+describe('The device screens', () => {
+  // RFC 8628 §3.3: code entry, login and approval in one browser.
+  it('should ask for the login on the login page between the code and the approval', async () => {
+    const { browser, enterUserCode, approved } = await setUp(() => ({ complete: true }));
 
-    const approval = await browser.submit(await enterUserCode(), 'name="password"', PASSWORD);
+    const login = await enterUserCode();
+    const approval = await browser.submit(login, 'name="password"', PASSWORD);
     const completed = await browser.submit(approval, 'value="approve"', { decision: 'approve' });
 
+    expect([login, approval, completed].map(({ path }) => path)).toEqual(['/login', '/device/approve', '/device/approve']);
     expect(completed.html).toContain('You approved <strong>device-client</strong>.');
-    expect(await status()).toBe('approved');
+    expect(await approved()).toMatchObject({ status: 'approved', amr: ['pwd'] });
   });
 
-  // The device screens have a password form only, so what the policy asks for besides cannot be done there.
-  it('should answer 403 at the login when the policy asks for another method', async () => {
-    const { browser, enterUserCode, status } = await setUp(() => ({ next: ['code'] }));
+  it('should ask for the other method the policy asks for before it shows the approval screen', async () => {
+    const { browser, enterUserCode, approved } = await setUp(({ completed }) =>
+      completed.some(({ method }) => method === 'code') ? { complete: true } : { next: ['code'] },
+    );
 
-    const refused = await browser.submit(await enterUserCode(), 'name="password"', PASSWORD);
+    const second = await browser.submit(await enterUserCode(), 'name="password"', PASSWORD);
+    const approval = await browser.submit(second, 'name="code"', { code: '123456' });
+    await browser.submit(approval, 'value="approve"', { decision: 'approve' });
 
-    expect(refused).toMatchObject({ path: '/device/login', status: 403, html: expect.stringContaining(MISSING_METHODS) });
-    expect(await status()).toBe('pending');
-  });
-
-  it('should answer 403 to a browser signed in before, when the policy asks for another method since then', async () => {
-    let next: string[] = [];
-    const { browser, enterUserCode, status } = await setUp(() => (next.length === 0 ? { complete: true } : { next }));
-    const approval = await browser.submit(await enterUserCode(), 'name="password"', PASSWORD);
-
-    next = ['code'];
-    const refused = [await browser.submit(approval, 'value="approve"', { decision: 'approve' }), await enterUserCode()];
-
-    expect(refused).toMatchObject([
-      { path: '/device/approve', status: 403, html: expect.stringContaining(MISSING_METHODS) },
-      { path: '/device', status: 403, html: expect.stringContaining(MISSING_METHODS) },
-    ]);
-    expect(await status()).toBe('pending');
+    expect([second.path, formsOn(second), approval.path]).toEqual(['/login', ['code'], '/device/approve']);
+    expect(await approved()).toMatchObject({ status: 'approved', amr: ['pwd', 'otp'] });
   });
 });

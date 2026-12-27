@@ -2,7 +2,6 @@ import { issueVerificationBinding } from '@maronn-openid-connect/experimental/de
 import { describe, expect, it, vi } from 'vitest';
 import {
   cookieHeaderOf,
-  MISSING_LOGIN_METHODS,
   PASSWORD_ONLY,
   pendingDeviceRecord,
   requestWith,
@@ -13,6 +12,7 @@ import { providerDependencies } from '../../../../../../test-support/context.js'
 import { totpLogin } from '../../../../../../test-support/login-methods.js';
 import { passwordLogin } from '../../../../../endpoints/login/password-login.js';
 import type { LoginPolicy, LoginPolicyInput } from '../../../../../login-policy.js';
+import type { LoginRedirection } from '../../../../../screen-login.js';
 import { buildClearedDeviceBindingCookie, buildDeviceBindingCookie } from '../../../cookies.js';
 import { InMemoryDeviceAuthorizationStore } from '../../../store.js';
 import { submitDeviceDecision } from './submit-decision.js';
@@ -20,15 +20,14 @@ import { submitDeviceDecision } from './submit-decision.js';
 /**
  * A pending record whose binding was issued, the dependencies of POST
  * /device/approve on its store, and the Cookie header of a browser with
- * alice's OP session (unless signedIn is false) and the binding cookie
- * (unless binding is false). With a loginPolicy the session says that she
- * signed in with a password.
+ * alice's OP session of a password login (unless signedIn is false) and the
+ * binding cookie (unless binding is false).
  */
 async function decisionSubmission(input: { signedIn?: boolean; binding?: boolean; loginPolicy?: LoginPolicy } = {}) {
   const { deps, db, stores } = await providerDependencies({
     options: { loginMethods: [passwordLogin, totpLogin({})], loginPolicy: input.loginPolicy },
   });
-  const session = await signInBrowser(stores, 'alice', SESSION_AUTH_TIME, input.loginPolicy && PASSWORD_ONLY);
+  const session = await signInBrowser(stores, 'alice', SESSION_AUTH_TIME, PASSWORD_ONLY);
   const store = new InMemoryDeviceAuthorizationStore();
   const record = pendingDeviceRecord({ scope: ['openid', 'email'] });
   await store.save(record);
@@ -56,21 +55,22 @@ describe('submitDeviceDecision', () => {
     ).toEqual({ kind: 'invalid_user_code', userCode: 'ZZZZ-ZZZZ' });
   });
 
-  it('should answer session_required and leave the record pending without an OP session', async () => {
-    const { deps, cookie, record, csrfToken } = await decisionSubmission({ signedIn: false });
+  // The session can end between the approval screen and the approval.
+  it('should ask for a login that comes back to the approval screen without an OP session', async () => {
+    const { deps, stores, cookie, record, csrfToken } = await decisionSubmission({ signedIn: false });
 
-    expect(
-      await submitDeviceDecision(deps, { ...requestWith(cookie), userCode: 'BCDF-GHJK', csrfToken, decision: 'approve' }),
-    ).toEqual({ kind: 'session_required' });
-    expect(record.status).toBe('pending');
-  });
+    const login = (await submitDeviceDecision(deps, {
+      ...requestWith(cookie),
+      userCode: 'BCDF-GHJK',
+      csrfToken,
+      decision: 'approve',
+    })) as LoginRedirection;
 
-  it('should answer session_required when the request carries no Cookie header', async () => {
-    const { deps, record, csrfToken } = await decisionSubmission();
-
-    expect(
-      await submitDeviceDecision(deps, { ...requestWith(null), userCode: 'BCDF-GHJK', csrfToken, decision: 'approve' }),
-    ).toEqual({ kind: 'session_required' });
+    expect(login.kind).toBe('login');
+    expect(await stores.transactionStore.get('auth_txn:' + login.transactionId)).toMatchObject({
+      clientId: 'device-client',
+      returnTo: '/device/approve?user_code=BCDF-GHJK',
+    });
     expect(record.status).toBe('pending');
   });
 
@@ -114,6 +114,7 @@ describe('submitDeviceDecision', () => {
       status: 'approved',
       subject: 'alice',
       authTime: SESSION_AUTH_TIME,
+      amr: ['pwd'],
       approvedScope: ['openid', 'email'],
       bindingHash: null,
       csrfToken: null,
@@ -167,22 +168,30 @@ describe('submitDeviceDecision', () => {
       ]);
     });
 
-    it('should answer a 403 error and leave the record pending when a method is missing', async () => {
+    it('should ask for the method the session lacks and leave the record pending', async () => {
       const { deps, stores, cookie, record, csrfToken } = await decisionSubmission({
         loginPolicy: () => ({ next: ['totp'] }),
       });
 
-      expect(
-        await submitDeviceDecision(deps, { ...requestWith(cookie), userCode: 'BCDF-GHJK', csrfToken, decision: 'approve' }),
-      ).toEqual(MISSING_LOGIN_METHODS);
+      const login = (await submitDeviceDecision(deps, {
+        ...requestWith(cookie),
+        userCode: 'BCDF-GHJK',
+        csrfToken,
+        decision: 'approve',
+      })) as LoginRedirection;
+
+      expect(login.kind).toBe('login');
+      expect(await stores.transactionStore.get('auth_txn:' + login.transactionId)).toMatchObject({
+        loginProgress: { subject: 'alice', completed: PASSWORD_ONLY, next: ['totp'] },
+      });
       expect(record.status).toBe('pending');
       expect(await stores.consentStore.hasConsent('alice', 'device-client', ['openid'])).toBe(false);
     });
 
-    // A denial gives nothing away, so it asks for no further method.
-    it('should deny the record without asking the policy', async () => {
+    // A denial gives nothing away, so it asks for no login.
+    it('should deny the record without an OP session and without asking the policy', async () => {
       const loginPolicy = vi.fn(() => ({ next: ['totp'] }));
-      const { deps, cookie, record, csrfToken } = await decisionSubmission({ loginPolicy });
+      const { deps, cookie, record, csrfToken } = await decisionSubmission({ signedIn: false, loginPolicy });
 
       expect(
         await submitDeviceDecision(deps, { ...requestWith(cookie), userCode: 'BCDF-GHJK', csrfToken, decision: 'deny' }),

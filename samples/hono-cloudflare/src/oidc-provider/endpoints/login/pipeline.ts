@@ -8,6 +8,7 @@ import { handOffToConsent } from './steps/hand-off-to-consent.js';
 import { loadTransaction } from './steps/load-transaction.js';
 import { recordLoginFailure } from './steps/record-login-failure.js';
 import { rejectCrossOriginFormPost } from './steps/reject-cross-origin-post.js';
+import { returnToScreen } from './steps/return-to-screen.js';
 import { validateLoginCsrfToken } from './steps/validate-csrf-token.js';
 import type { ProviderDependencies } from '../handler.js';
 
@@ -65,6 +66,10 @@ export async function submitLogin(deps: ProviderDependencies, input: LoginSubmis
 
   // [establish-session] ブラウザに OP のセッションを確立する — OIDC Core 1.0 §3.1.2.3
   const { sessionId, authTime } = await establishBrowserSession(deps, user.subject, login.loginMethods);
+
+  // [return-to-screen] ログインを求めた OP の画面へ戻す
+  const returned = await returnToScreen(deps, transactionId, transaction, sessionId);
+  if (returned) return returned;
 
   // [hand-off-to-consent] 認証したサブジェクトを同意のために保存する
   const outcome = await handOffToConsent(deps, transactionId, user.subject, sessionId, authTime);

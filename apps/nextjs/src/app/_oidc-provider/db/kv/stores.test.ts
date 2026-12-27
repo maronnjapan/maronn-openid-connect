@@ -31,7 +31,7 @@ const NOW = NOW_MS / 1000;
 /** RFC 9562 §5.4: a version 4 UUID, which crypto.randomUUID() returns. */
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-/** The login methods of a browser session, as a provider with a loginPolicy records them. */
+/** The login methods of a browser session, as the login step records them. */
 const LOGIN_METHODS = [
   { method: 'password', amr: ['pwd'], time: NOW },
   { method: 'totp', amr: ['otp'], time: NOW + 5 },

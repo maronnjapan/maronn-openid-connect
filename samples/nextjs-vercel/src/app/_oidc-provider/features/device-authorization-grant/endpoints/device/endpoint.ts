@@ -15,16 +15,14 @@ export const endpoint = defineEndpoint({
   steps: [
     'prepare-user-code-form',
     'submit-user-code',
-    'submit-login',
+    'prepare-approval',
     'submit-decision',
   ],
   edges: {
-    chain: false,
-    extra: [
-      { from: 'prepare-user-code-form', to: 'submit-user-code', kind: 'flow' },
-      { from: 'submit-user-code', to: 'submit-login', label: 'OP のセッションなし', kind: 'branch' },
-      { from: 'submit-user-code', to: 'submit-decision', label: 'OP のセッションあり', kind: 'branch' },
-      { from: 'submit-login', to: 'submit-decision', kind: 'flow' },
-    ],
+    chain: true,
   },
+  journeys: [
+    { from: 'device', to: 'login', label: 'ログインが必要', kind: 'branch', order: 132 },
+    { from: 'login', to: 'device', label: 'ログイン後に承認画面へ', kind: 'flow', order: 134 },
+  ],
 });

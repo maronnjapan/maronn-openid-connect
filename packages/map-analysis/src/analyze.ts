@@ -146,7 +146,7 @@ function docLine(file: SourceFile, declaration: Node): number {
 /** The route a handler answers: a method of the `handlers` of a route, or the registration it is passed to. */
 interface Registration {
   method: string;
-  /** The full path of the route (/device/login). */
+  /** The full path of the route (/device/approve). */
   path: string;
   /** The statement that names the handler. */
   statement: Node;
@@ -266,7 +266,7 @@ function ownerAt(file: SourceFile, offset: number): Node | undefined {
   return owner;
 }
 
-/** The full path of a route under its endpoint: `/token` and `/` → `/token`, `/device` and `/login` → `/device/login`. */
+/** The full path of a route under its endpoint: `/token` and `/` → `/token`, `/device` and `/approve` → `/device/approve`. */
 function routePath(endpoint: string, sub: string): string {
   return sub === '/' || sub === '' ? endpoint : `${endpoint.replace(/\/$/, '')}${sub.startsWith('/') ? sub : `/${sub}`}`;
 }

@@ -5,7 +5,6 @@ import {
   backchannelAuthenticationRequestOf,
   cibaDecisionSubmissionOf,
   cibaDeviceRequestOf,
-  cibaLoginSubmissionOf,
 } from './request.js';
 
 const edge = createProviderEdge({});
@@ -67,76 +66,14 @@ describe('backchannelAuthenticationRequestOf', () => {
 });
 
 describe('cibaDeviceRequestOf', () => {
-  it('should return the value of the Cookie header', () => {
-    const request = providerRequestTo('/ciba', { headers: { Cookie: 'ciba_session=abc; other=1' } });
+  it('should return what the policies may read of the request: the value of the Cookie header', () => {
+    const request = providerRequestTo('/ciba', { headers: { Cookie: 'session_id=abc; other=1' } });
 
-    expect(cibaDeviceRequestOf(request, edge)).toEqual({
-      cookie: 'ciba_session=abc; other=1',
-      request: { cookie: 'ciba_session=abc; other=1' },
-    });
+    expect(cibaDeviceRequestOf(request, edge)).toEqual({ request: { cookie: 'session_id=abc; other=1' } });
   });
 
   it('should return null for a request without a Cookie header', () => {
-    expect(cibaDeviceRequestOf(providerRequestTo('/ciba'), edge)).toEqual({ cookie: null, request: { cookie: null } });
-  });
-});
-
-describe('cibaLoginSubmissionOf', () => {
-  it('should return the Cookie header and the fields of the login form', async () => {
-    const request = providerFormPost(
-      '/ciba/login',
-      { login_transaction_id: 'login-1', csrf_token: 'csrf-1', username: 'alice', password: 'secret' },
-      { Cookie: 'ciba_session=abc' },
-    );
-
-    expect(await cibaLoginSubmissionOf(request, edge)).toEqual({
-      cookie: 'ciba_session=abc',
-      request: { cookie: 'ciba_session=abc' },
-      loginTransactionId: 'login-1',
-      csrfToken: 'csrf-1',
-      username: 'alice',
-      password: 'secret',
-    });
-  });
-
-  it('should return an empty string for a field the form does not carry', async () => {
-    const request = providerFormPost('/ciba/login', { username: 'alice' });
-
-    expect(await cibaLoginSubmissionOf(request, edge)).toEqual({
-      cookie: null,
-      request: { cookie: null },
-      loginTransactionId: '',
-      csrfToken: '',
-      username: 'alice',
-      password: '',
-    });
-  });
-
-  it('should return the last value of a field sent more than once', async () => {
-    const request = providerRequestTo('/ciba/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'username=alice&username=bob',
-    });
-
-    expect((await cibaLoginSubmissionOf(request, edge)).username).toBe('bob');
-  });
-
-  it('should return empty fields when the body cannot be read as a form', async () => {
-    const request = providerRequestTo('/ciba/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: 'ciba_session=abc' },
-      body: '{"username":"alice"}',
-    });
-
-    expect(await cibaLoginSubmissionOf(request, edge)).toEqual({
-      cookie: 'ciba_session=abc',
-      request: { cookie: 'ciba_session=abc' },
-      loginTransactionId: '',
-      csrfToken: '',
-      username: '',
-      password: '',
-    });
+    expect(cibaDeviceRequestOf(providerRequestTo('/ciba'), edge)).toEqual({ request: { cookie: null } });
   });
 });
 
@@ -145,12 +82,11 @@ describe('cibaDecisionSubmissionOf', () => {
     const request = providerFormPost(
       '/ciba/approve',
       { auth_req_id: 'req-1', csrf_token: 'csrf-1', decision: 'approve' },
-      { Cookie: 'ciba_session=abc' },
+      { Cookie: 'session_id=abc' },
     );
 
     expect(await cibaDecisionSubmissionOf(request, edge)).toEqual({
-      cookie: 'ciba_session=abc',
-      request: { cookie: 'ciba_session=abc' },
+      request: { cookie: 'session_id=abc' },
       authReqId: 'req-1',
       csrfToken: 'csrf-1',
       decision: 'approve',
@@ -168,7 +104,6 @@ describe('cibaDecisionSubmissionOf', () => {
     const request = providerRequestTo('/ciba/approve', { method: 'POST' });
 
     expect(await cibaDecisionSubmissionOf(request, edge)).toEqual({
-      cookie: null,
       request: { cookie: null },
       authReqId: '',
       csrfToken: '',

@@ -67,20 +67,20 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | ファイル | 内容 |
 |---|---|
 | `features/ciba/backchannel-authentication-request.ts` | 利用者の特定と認証要求の保存 |
-| `features/ciba/verification.ts` | ログインの検査と承認・拒否の記録 |
-| `features/ciba/request-store.ts` | 認証要求とログインのストアの型とメモリー上の実装 |
+| `features/ciba/verification.ts` | 保留中の認証要求の一覧と、承認・拒否の記録 |
+| `features/ciba/request-store.ts` | 認証要求のストアの型とメモリー上の実装 |
 | `features/ciba/ciba-grant.ts` | ポーリングの間隔、期限、承認状態の検査と要求の消費 |
 | `features/ciba/errors.ts` | バックチャネル認証と引き換え、利用者の確認画面で使うエラー |
 | `features/ciba/endpoints/backchannel-authentication/` | バックチャネル認証エンドポイント（`POST /backchannel_authentication`）。`pipeline.ts` がステップ（`steps/`）を順に呼ぶ |
-| `features/ciba/endpoints/ciba/page.tsx` | 認証デバイス UI の画面層（`GET /ciba`・`POST /ciba/login`・`POST /ciba/approve` のルートと、サインイン・保留一覧・完了画面の描画。UI カスタマイズはここ） |
-| `features/ciba/endpoints/ciba/steps/` | 認証デバイス UI の処理層（`prepareCibaDevice()`・`submitCibaLogin()`・`submitCibaDecision()`。ログイントランザクションの発行、認証、承認の判断をして、結果を outcome で返す。Response は作らない） |
-| `features/ciba/views.tsx` | `cibaLoginPage` / `cibaPendingRequestsPage` / `cibaCompletedPage` の view（`views` オプションで差し替え可能） |
-| `features/ciba/store.ts` / `features/ciba/cookies.ts` | CIBA ストアのシングルトン（実装は同じディレクトリの `request-store.ts`）と、ログイン用バインディング Cookie のヘルパー |
+| `features/ciba/endpoints/ciba/page.tsx` | 認証デバイス UI の画面層（`GET /ciba`・`POST /ciba/approve` のルートと、保留一覧・完了画面の描画。UI カスタマイズはここ） |
+| `features/ciba/endpoints/ciba/steps/` | 認証デバイス UI の処理層（`prepareCibaDevice()`・`submitCibaDecision()`。ログインが要るかの確認、保留一覧の取得、承認の判断をして、結果を outcome で返す。Response は作らない） |
+| `features/ciba/views.tsx` | `cibaPendingRequestsPage` / `cibaCompletedPage` の view（`views` オプションで差し替え可能） |
+| `features/ciba/store.ts` | CIBA ストアのシングルトン（実装は同じディレクトリの `request-store.ts`） |
 | `features/ciba/config.ts` | 設定値 `cibaConfig`、`RegisteredClient` への `backchannelTokenDeliveryMode` の追加、`applyOidc` への `cibaUserResolver` オプションの追加 |
 | `features/ciba/steps/dispatch-ciba.ts` | トークンエンドポイントの CIBA grant の処理と CIBA §11 のエラー応答。`endpoints/token/pipeline.ts` の `(feature: ciba)` のブロックから呼ばれる |
-| `features/ciba/feature.ts` | 2 つのルート（`/backchannel_authentication` と、`/login`・`/approve` を下に持つ `/ciba`）、`backchannel_authentication_endpoint` / `backchannel_token_delivery_modes_supported` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアと `login_hint` リゾルバの配線 |
+| `features/ciba/feature.ts` | 2 つのルート（`/backchannel_authentication` と、`/approve` を下に持つ `/ciba`）、`backchannel_authentication_endpoint` / `backchannel_token_delivery_modes_supported` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアと `login_hint` リゾルバの配線 |
 
-Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Handler（`backchannel_authentication/route.ts`、`ciba/route.ts`、`ciba/login/route.ts`、`ciba/approve/route.ts`）で、設定、ストア、grant の処理、画面の描画（`endpoints/ciba/screens.ts`）は `_oidc-provider/features/ciba/` にあります。
+Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Handler（`backchannel_authentication/route.ts`、`ciba/route.ts`、`ciba/approve/route.ts`）で、設定、ストア、grant の処理、画面の描画（`endpoints/ciba/screens.ts`）は `_oidc-provider/features/ciba/` にあります。
 
 ## 設定
 
@@ -94,10 +94,10 @@ export const cibaConfig = {
   pollingInterval: 5,
   // 1 ユーザーあたりの保留中リクエスト数の上限（1–100）。承認画面の flood 対策。
   maxPendingPerSubject: 10,
-  // ログイントランザクション単位のログイン失敗上限。超過するとそのフォームは使えなくなる。
-  maxLoginAttempts: 5,
 };
 ```
+
+`/ciba` のログインは `/login` で行います。使える方式と、多要素認証にするかどうかは、[ログイン方式と多要素認証](../login-methods/#device-と-ciba-の画面)で決めます。
 
 `login_hint` からユーザーを解決する方法は差し替えられます。既定はヒントをユーザーストアのユーザー名として引く実装で、`applyOidc` の `cibaUserResolver` オプションでメールアドレスや電話番号による解決に置き換えられます。
 
@@ -123,9 +123,11 @@ Client (consumption device)     OP                            User's Browser
   |<- 200 {auth_req_id,          |  auth_req_id 発行（pending）     |
   |   expires_in, interval} -----|                                 |
   |                              |<-- GET /ciba --------------------|
-  |-- POST /token (polling) ---->|    ログインフォーム               |
-  |<- 400 authorization_pending -|<-- POST /ciba/login -------------|
-  |                              |    OPセッション確立 → 保留一覧     |
+  |-- POST /token (polling) ---->|    /login へリダイレクト           |
+  |<- 400 authorization_pending -|<-- POST /login ------------------|
+  |                              |    OPセッション確立 → /ciba に戻す |
+  |                              |<-- GET /ciba --------------------|
+  |                              |    保留一覧                       |
   |                              |<-- POST /ciba/approve -----------|
   |-- POST /token (再ポーリング) ->|    レコードを approved に        |
   |<- 200 {access_token,id_token}|    auth_req_id を consume        |
@@ -149,14 +151,14 @@ curl -sS -X POST http://localhost:3000/backchannel_authentication \
 ```
 
 ```bash
-# 2. ブラウザ側: ログインは cookie jar が必須（後述のバインディング参照）
-curl -sS -c jar.txt http://localhost:3000/ciba
-# ↑ 応答 HTML の login_transaction_id と csrf_token を控える
+# 2. ブラウザ側: ログインは cookie jar が必須（後述の「セキュリティ上の注意」参照）
+curl -sS -L -b jar.txt -c jar.txt http://localhost:3000/ciba
+# ↑ /login に移る。応答 HTML の transaction_id と csrf_token を控える
 
-curl -sS -b jar.txt -c jar.txt -X POST http://localhost:3000/ciba/login \
-  -d login_transaction_id=<控えた値> -d csrf_token=<控えた値> \
+curl -sS -L -b jar.txt -c jar.txt 'http://localhost:3000/login?transaction_id=<控えた値>' \
+  -d transaction_id=<控えた値> -d csrf_token=<控えた値> \
   -d username=testuser -d password=password
-# ↑ 応答 HTML（保留中リクエスト一覧）の auth_req_id と csrf_token を控える
+# ↑ /ciba に戻る。応答 HTML（保留中リクエスト一覧）の auth_req_id と csrf_token を控える
 
 curl -sS -b jar.txt -X POST http://localhost:3000/ciba/approve \
   -d auth_req_id=<控えた値> -d csrf_token=<控えた値> -d decision=approve
@@ -198,7 +200,7 @@ const grant = await processCibaGrant({ params, client, store });
 
 承認 UI を独自の画面（スマホアプリへのプッシュ通知など）に載せ替える場合は、`listPendingCibaRequests` / `approveCibaRequest` / `denyCibaRequest` を自分のエンドポイントから呼び出します。承認の束縛は「レコードの subject と承認操作者の subject の一致」と「一覧表示時に発行されるレコード単位の CSRF トークン」なので、独自 UI でも同じ 2 点を渡す構造を保ってください。
 
-ストアは `CibaAuthenticationRequestStore` と `CibaLoginTransactionStore` の 2 契約です。`consume(authReqId)` は取得と削除を atomic に行う必要があります（単回使用の強制）。
+ストアの契約は `CibaAuthenticationRequestStore` です。`consume(authReqId)` は取得と削除を atomic に行う必要があります（単回使用の強制）。
 
 ## エラー処理
 
@@ -227,7 +229,7 @@ const grant = await processCibaGrant({ params, client, store });
 
 **`auth_req_id` 単独では何もできません。** トークン取得にはクライアント認証と発行先クライアントの一致が必要で、承認操作には認証済み OP セッションの subject 一致が必要です。値が漏れても、それだけでフローを進められる相手はいません。
 
-**ログインフォームはバインディング Cookie で守られています。** `/ciba` のログイン成功は OP セッションという CIBA 外にも及ぶ状態（SSO・`prompt=none`）を作ります。攻撃者は自分で `/ciba` を開けば有効なフォーム値一式を入手できるため、hidden フィールドの CSRF トークンだけでは偽造 POST を止められません。フォーム表示時に発行されるバインディング Cookie（生値はブラウザのみ、レコードには SHA-256 ハッシュ）が、被害者ブラウザへ攻撃者のセッションを植え付けるログイン CSRF を遮断します。curl で UI を叩くときに cookie jar が要るのはこのためです。
+**ログインフォームはトランザクションの Cookie で守られています。** `/ciba` から移った `/login` のログインに成功すると、CIBA の外でも使われる OP セッション（SSO・`prompt=none`）ができます。攻撃者は自分で `/ciba` を開けば有効なフォーム値一式を入手できるため、hidden フィールドの CSRF トークンだけでは偽造 POST を止められません。`/login` は、`/ciba` がリダイレクトのときに渡す Cookie と、URL とフォームの `transaction_id` が一致する送信だけを受け付けます。攻撃者の手に入れたフォーム値を被害者のブラウザから送らせても、この Cookie が一致しないので、攻撃者のセッションは作られません。curl で UI を叩くときに cookie jar が要るのはこのためです。
 
 **未承諾リクエストはユーザーの明示的な拒否に依存します。** CIBA §7.1.2 の `user_code`（ユーザーごとの秘密で未承諾依頼を抑止する仕組み）は実装していません。代わりに (1) クライアント認証必須（匿名からは依頼できない）、(2) `maxPendingPerSubject` による保留数の上限、(3) プッシュ通知のない pull 型 UI（割り込みが発生しない）、(4) 承認画面でのクライアント名・scope・`binding_message` の表示と同等の視認性の拒否ボタン、で構成しています。正規登録クライアントが侵害された場合の最後の防衛線はユーザーの拒否操作です。
 
@@ -243,7 +245,7 @@ const grant = await processCibaGrant({ params, client, store });
 - ヒントは `login_hint` のみです。`id_token_hint`（期限切れ ID トークンによる再認証ヒント）は将来拡張として記録されています
 - `scope` は必須で、`openid` を含む必要があります（CIBA Core 1.0 §7.1。`ProviderConfig.requireOpenIdScope` が `false` の OP でも変わりません）
 - 認証デバイス UI は pull 型です。実運用の CIBA で典型的なスマホへのプッシュ通知は、通知基盤ごと UI を差し替えて実現してください（前節の API 利用例参照）
-- ログイン失敗の計数はログイントランザクション単位です。ユーザー（subject）単位のスロットリングは別途デプロイ層で行ってください
+- ログイン失敗の計数は、`/login` の 1 回のログイン単位です。ユーザー（subject）単位のスロットリングは別途デプロイ層で行ってください
 
 ## core 機能との違い
 
@@ -256,7 +258,7 @@ const grant = await processCibaGrant({ params, client, store });
 
 ## トラブルシューティング
 
-**`/ciba/login` が必ず 403 になる**：バインディング Cookie を送っていません。ブラウザならそのまま動きます。curl なら `-c` / `-b` で cookie jar を使い、`GET /ciba` から同じ jar でやり直してください。
+**curl の `POST /login` が 400 になる**：トランザクションの Cookie を送っていません。ブラウザならそのまま動きます。curl なら `-c` / `-b` で cookie jar を使い、`GET /ciba` から同じ jar でやり直してください。
 
 **`unauthorized_client` が返る**：クライアントの `grantTypes` に `urn:openid:params:grant-type:ciba` を登録したか、`backchannelTokenDeliveryMode` に `poll` 以外を設定していないか、public client（`tokenEndpointAuthMethods: ['none']`）になっていないかを確認してください。
 

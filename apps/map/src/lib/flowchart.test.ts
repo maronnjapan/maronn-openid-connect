@@ -85,7 +85,7 @@ function edgesOf(chart: Chart): string[] {
 
 /** The chart of a decision with four labeled exits, as a switch over the requests of an endpoint reads: the start, the rhombus, and an end for each case. */
 function fourExits(): Chart {
-  const cases = ['GET /device', 'POST /device', 'POST /device/login', 'POST /device/approve'];
+  const cases = ['GET /device', 'POST /device', 'GET /device/approve', 'POST /device/approve'];
   const exit = (row: number): ChartNode => ({ id: `x:n:d|${row}`, shape: 'end', title: '応答して終わる', lines: ['応答して終わる'], code: false, detail: `respond${row}(c) を返す`, of: 'n:d', row, ends: [`s0c${row}`], width: 276, height: 48 });
   return {
     key: 'four',

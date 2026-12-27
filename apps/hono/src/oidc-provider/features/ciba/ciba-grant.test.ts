@@ -246,7 +246,7 @@ describe('processCibaGrant', () => {
 
     it('should return the issuance data for an approved record', async () => {
       const store = createInMemoryCibaAuthenticationRequestStore();
-      await store.save(approvedRecord());
+      await store.save({ ...approvedRecord(), amr: ['pwd', 'otp'] });
 
       const result = await processCibaGrant(makeInput({ store }));
 
@@ -255,6 +255,7 @@ describe('processCibaGrant', () => {
         clientId: 'ciba-client',
         scope: ['openid', 'profile'],
         authTime: 1_760_000_000,
+        amr: ['pwd', 'otp'],
         grantId: 'grant-1',
       });
     });

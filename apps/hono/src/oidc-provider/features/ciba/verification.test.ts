@@ -1,17 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CibaVerificationError } from './errors.js';
-import {
-  approveCibaRequest,
-  createCibaLoginTransaction,
-  denyCibaRequest,
-  listPendingCibaRequests,
-  recordCibaLoginFailure,
-  validateCibaLoginSubmission,
-} from './verification.js';
-import {
-  createInMemoryCibaAuthenticationRequestStore,
-  createInMemoryCibaLoginTransactionStore,
-} from './request-store.js';
+import { approveCibaRequest, denyCibaRequest, listPendingCibaRequests } from './verification.js';
+import { createInMemoryCibaAuthenticationRequestStore } from './request-store.js';
 import { makeRecord } from '../../../test-support/ciba.js';
 
 async function captureVerificationError(action: () => Promise<unknown>): Promise<CibaVerificationError> {
@@ -22,192 +12,6 @@ async function captureVerificationError(action: () => Promise<unknown>): Promise
   }
   throw new Error('expected a CibaVerificationError');
 }
-
-describe('createCibaLoginTransaction', () => {
-  it('should mint a 256-bit id, csrf token and binding secret', async () => {
-    const store = createInMemoryCibaLoginTransactionStore();
-    const { record, bindingSecret } = await createCibaLoginTransaction(store);
-
-    expect(record.id.length).toBe(43);
-    expect(record.csrfToken.length).toBe(43);
-    expect(bindingSecret.length).toBe(43);
-  });
-
-  it('should save the transaction with a 600 second lifetime and zero attempts', async () => {
-    const store = createInMemoryCibaLoginTransactionStore();
-    const before = Date.now();
-    const { record } = await createCibaLoginTransaction(store);
-    const saved = await store.findById(record.id);
-
-    expect(saved?.loginAttempts).toBe(0);
-    const lifetimeMs = (saved?.expiresAt.getTime() ?? 0) - before;
-    expect(lifetimeMs >= 600_000 && lifetimeMs <= 601_000).toBe(true);
-  });
-
-  it('should store only the SHA-256 hash of the binding secret', async () => {
-    const store = createInMemoryCibaLoginTransactionStore();
-    const { record, bindingSecret } = await createCibaLoginTransaction(store);
-
-    expect(record.bindingHash === bindingSecret).toBe(false);
-    expect(record.bindingHash.length).toBe(43);
-  });
-});
-
-describe('validateCibaLoginSubmission', () => {
-  async function setup() {
-    const store = createInMemoryCibaLoginTransactionStore();
-    const { record, bindingSecret } = await createCibaLoginTransaction(store);
-    return { store, record, bindingSecret };
-  }
-
-  it('should return the transaction when binding and csrf both match', async () => {
-    const { store, record, bindingSecret } = await setup();
-
-    const validated = await validateCibaLoginSubmission({
-      transactionId: record.id,
-      csrfToken: record.csrfToken,
-      bindingSecret,
-      store,
-    });
-
-    expect(validated.id).toBe(record.id);
-  });
-
-  it('should reject an unknown transaction id with 403', async () => {
-    const { store, record, bindingSecret } = await setup();
-
-    const error = await captureVerificationError(() =>
-      validateCibaLoginSubmission({
-        transactionId: 'unknown',
-        csrfToken: record.csrfToken,
-        bindingSecret,
-        store,
-      }));
-    expect(error).toBeInstanceOf(CibaVerificationError);
-
-    expect(error.statusCode).toBe(403);
-  });
-
-  it('should reject an expired transaction with 403', async () => {
-    const store = createInMemoryCibaLoginTransactionStore();
-    const { record, bindingSecret } = await createCibaLoginTransaction(store);
-    record.expiresAt = new Date(Date.now() - 1_000);
-    await store.update(record);
-
-    const error = await captureVerificationError(() =>
-      validateCibaLoginSubmission({
-        transactionId: record.id,
-        csrfToken: record.csrfToken,
-        bindingSecret,
-        store,
-      }));
-    expect(error).toBeInstanceOf(CibaVerificationError);
-
-    expect(error.statusCode).toBe(403);
-  });
-
-  it('should reject a missing binding secret with 403', async () => {
-    const { store, record } = await setup();
-
-    const error = await captureVerificationError(() =>
-      validateCibaLoginSubmission({
-        transactionId: record.id,
-        csrfToken: record.csrfToken,
-        bindingSecret: null,
-        store,
-      }));
-    expect(error).toBeInstanceOf(CibaVerificationError);
-
-    expect(error.statusCode).toBe(403);
-  });
-
-  it('should reject a wrong binding secret with 403', async () => {
-    const { store, record } = await setup();
-
-    const error = await captureVerificationError(() =>
-      validateCibaLoginSubmission({
-        transactionId: record.id,
-        csrfToken: record.csrfToken,
-        bindingSecret: 'forged-secret',
-        store,
-      }));
-    expect(error).toBeInstanceOf(CibaVerificationError);
-
-    expect(error.statusCode).toBe(403);
-  });
-
-  it('should reject a wrong csrf token with 403', async () => {
-    const { store, record, bindingSecret } = await setup();
-
-    const error = await captureVerificationError(() =>
-      validateCibaLoginSubmission({
-        transactionId: record.id,
-        csrfToken: 'forged',
-        bindingSecret,
-        store,
-      }));
-    expect(error).toBeInstanceOf(CibaVerificationError);
-
-    expect(error.statusCode).toBe(403);
-  });
-
-  it('should use the same message for every failure reason', async () => {
-    const { store, record, bindingSecret } = await setup();
-
-    const unknown = await captureVerificationError(() =>
-      validateCibaLoginSubmission({
-        transactionId: 'unknown',
-        csrfToken: record.csrfToken,
-        bindingSecret,
-        store,
-      }));
-    expect(unknown).toBeInstanceOf(CibaVerificationError);
-    const forgedBinding = await captureVerificationError(() =>
-      validateCibaLoginSubmission({
-        transactionId: record.id,
-        csrfToken: record.csrfToken,
-        bindingSecret: 'forged',
-        store,
-      }));
-    expect(forgedBinding).toBeInstanceOf(CibaVerificationError);
-    const forgedCsrf = await captureVerificationError(() =>
-      validateCibaLoginSubmission({
-        transactionId: record.id,
-        csrfToken: 'forged',
-        bindingSecret,
-        store,
-      }));
-    expect(forgedCsrf).toBeInstanceOf(CibaVerificationError);
-
-    expect(unknown.message).toBe(forgedBinding.message);
-    expect(forgedBinding.message).toBe(forgedCsrf.message);
-  });
-});
-
-describe('recordCibaLoginFailure', () => {
-  it('should count a failure and allow retrying below the limit', async () => {
-    const store = createInMemoryCibaLoginTransactionStore();
-    const { record } = await createCibaLoginTransaction(store);
-
-    const result = await recordCibaLoginFailure(record, store, 5);
-
-    expect(result).toEqual({ canRetry: true, remainingAttempts: 4 });
-    expect((await store.findById(record.id))?.loginAttempts).toBe(1);
-  });
-
-  it('should delete the transaction when the limit is reached', async () => {
-    const store = createInMemoryCibaLoginTransactionStore();
-    const { record } = await createCibaLoginTransaction(store);
-
-    let result = { canRetry: true, remainingAttempts: 0 };
-    for (let i = 0; i < 5; i++) {
-      result = await recordCibaLoginFailure(record, store, 5);
-    }
-
-    expect(result).toEqual({ canRetry: false, remainingAttempts: 0 });
-    expect(await store.findById(record.id)).toBe(null);
-  });
-});
 
 describe('listPendingCibaRequests', () => {
   it('should return only pending requests of the given subject', async () => {
@@ -258,7 +62,7 @@ describe('approveCibaRequest', () => {
     return { store, csrfToken: listed?.csrfToken ?? '' };
   }
 
-  it('should move the record to approved with authTime, scope and grantId', async () => {
+  it('should move the record to approved with authTime, amr, scope and grantId', async () => {
     const { store, csrfToken } = await setupPending();
 
     const approved = await approveCibaRequest({
@@ -266,6 +70,7 @@ describe('approveCibaRequest', () => {
       subject: 'testuser',
       csrfToken,
       authTime: 1_760_000_000,
+      amr: ['pwd', 'otp'],
       grantId: 'grant-1',
       store,
     });
@@ -273,6 +78,7 @@ describe('approveCibaRequest', () => {
     expect(approved).toMatchObject({
       status: 'approved',
       authTime: 1_760_000_000,
+      amr: ['pwd', 'otp'],
       approvedScope: ['openid'],
       grantId: 'grant-1',
       csrfToken: null,

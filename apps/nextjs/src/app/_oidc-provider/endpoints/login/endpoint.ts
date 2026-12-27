@@ -21,6 +21,7 @@ export const endpoint = defineEndpoint({
     'decide-login-completion',
     'discard-session-for-fresh-login',
     'establish-session',
+    'return-to-screen',
     'hand-off-to-consent',
   ],
   edges: {
@@ -37,7 +38,8 @@ export const endpoint = defineEndpoint({
       { from: 'decide-login-completion', to: 'load-transaction', label: '次の方式が必要', kind: 'branch' },
       { from: 'decide-login-completion', to: 'discard-session-for-fresh-login', label: 'ログイン完了', kind: 'branch' },
       { from: 'discard-session-for-fresh-login', to: 'establish-session', kind: 'flow' },
-      { from: 'establish-session', to: 'hand-off-to-consent', kind: 'flow' },
+      { from: 'establish-session', to: 'return-to-screen', kind: 'flow' },
+      { from: 'return-to-screen', to: 'hand-off-to-consent', label: '認可リクエストのログイン', kind: 'branch' },
     ],
   },
   journeys: [

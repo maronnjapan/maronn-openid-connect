@@ -5,19 +5,6 @@ import { cibaViews } from './views.js';
 
 describe('cibaViews', () => {
   describe('Default views', () => {
-    it('should render the sign-in form with the login transaction id, csrf_token and the attempts left', async () => {
-      const views = cibaViews({});
-
-      const html = await htmlOf(
-        <views.cibaLoginPage loginTransactionId="txn-1" csrfToken="csrf-1" error="Invalid credentials" remainingAttempts={2} />,
-      );
-
-      expect(html).toContain('<form method="post" action="/ciba/login">');
-      expect(html).toContain('<input type="hidden" name="login_transaction_id" value="txn-1"/>');
-      expect(html).toContain('<input type="hidden" name="csrf_token" value="csrf-1"/>');
-      expect(html).toContain('Invalid credentials. Attempts remaining: 2');
-    });
-
     it('should say there is nothing to review when no request is pending', async () => {
       const views = cibaViews({});
 
@@ -64,11 +51,9 @@ describe('cibaViews', () => {
   });
 
   it('should use a view the app replaced and the defaults for the others', async () => {
-    const views = cibaViews({ cibaLoginPage: () => <p>custom login</p> });
+    const views = cibaViews({ cibaCompletedPage: () => <p>custom completed</p> });
 
-    expect(await htmlOf(<views.cibaLoginPage loginTransactionId="txn-1" csrfToken="csrf-1" />)).toBe(
-      '<p>custom login</p>',
-    );
+    expect(await htmlOf(<views.cibaCompletedPage approved={true} clientId="call-center" />)).toBe('<p>custom completed</p>');
     expect(await htmlOf(<views.cibaPendingRequestsPage requests={[]} />)).toContain('<h1>Sign-in Requests</h1>');
   });
 });

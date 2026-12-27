@@ -1,4 +1,4 @@
-import type { CibaAuthenticationRequestStore, CibaLoginTransactionStore } from './request-store';
+import type { CibaAuthenticationRequestStore } from './request-store';
 
 export type CibaUserResolver = (
   loginHint: string,
@@ -7,7 +7,6 @@ export type CibaUserResolver = (
 declare module '../../dependencies' {
   interface ProviderDependencies {
     cibaAuthenticationRequestStore: CibaAuthenticationRequestStore;
-    cibaLoginTransactionStore: CibaLoginTransactionStore;
     cibaUserResolver: CibaUserResolver;
   }
 }

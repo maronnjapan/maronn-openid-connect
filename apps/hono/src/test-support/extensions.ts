@@ -4,7 +4,8 @@
  * the parts of a JWT, authorization transactions stored the way /authorize
  * stores them, and the HTML of a view.
  */
-import { signJwt, type AuthTransaction, type SigningKey } from '../oidc-provider/core/index.js';
+import { signJwt, type SigningKey } from '../oidc-provider/core/index.js';
+import type { LoginTransaction } from '../oidc-provider/login-progress.js';
 import type { ProviderStores } from '../oidc-provider/store.js';
 import { renderView, type ViewResult } from '../oidc-provider/views.js';
 
@@ -42,10 +43,10 @@ export function nowSeconds(): number {
 export async function storeTransaction(
   stores: ProviderStores,
   transactionId: string,
-  overrides: Partial<AuthTransaction> = {},
-): Promise<AuthTransaction> {
+  overrides: Partial<LoginTransaction> = {},
+): Promise<LoginTransaction> {
   const now = Date.now();
-  const transaction: AuthTransaction = {
+  const transaction: LoginTransaction = {
     clientId: 'rp-1',
     redirectUri: 'https://rp.example.com/callback',
     redirectUriExplicit: true,

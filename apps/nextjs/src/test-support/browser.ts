@@ -10,14 +10,9 @@ import { authorizeRoute } from '../app/_oidc-provider/endpoints/authorize/pages'
 import { consentDecisionRoute, consentPage } from '../app/_oidc-provider/endpoints/consent/pages';
 import type { EndpointInput, ProviderResponse, ProviderRoute } from '../app/_oidc-provider/endpoints/handler';
 import { loginPage, loginSubmitRoute } from '../app/_oidc-provider/endpoints/login/pages';
-import {
-  cibaApproveRoute,
-  cibaLoginRoute,
-  cibaRoute,
-} from '../app/_oidc-provider/features/ciba/endpoints/ciba/pages';
+import { cibaApproveRoute, cibaRoute } from '../app/_oidc-provider/features/ciba/endpoints/ciba/pages';
 import {
   deviceApproveRoute,
-  deviceLoginRoute,
   deviceRoute,
 } from '../app/_oidc-provider/features/device-authorization-grant/endpoints/device/pages';
 import { loginGoogleRoute } from '../app/_oidc-provider/features/google-login/endpoints/login-google/pages';
@@ -32,10 +27,8 @@ const ROUTES: readonly ProviderRoute[] = [
   loginGoogleRoute,
   consentDecisionRoute,
   deviceRoute,
-  deviceLoginRoute,
   deviceApproveRoute,
   cibaRoute,
-  cibaLoginRoute,
   cibaApproveRoute,
 ];
 
@@ -100,4 +93,9 @@ export function openBrowser(deps: ProviderDependencies, loginMethodViews: PageIn
       );
     },
   };
+}
+
+/** The ids of the login methods whose form the page shows. */
+export function formsOn({ html }: Shown): string[] {
+  return [...html.matchAll(/name="login_method" value="([^"]*)"/g)].map(([, id = '']) => id);
 }

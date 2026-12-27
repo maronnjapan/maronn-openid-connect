@@ -3,41 +3,40 @@ import {
   DeviceVerificationError,
   type DeviceAuthorizationRecord,
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
+import type { FormPostOrigin } from '../../../../cookies';
+import type { LoginRedirection, ScreenLogin } from '../../../../screen-login';
 import type { SessionRequestInput } from '../../../../session';
 
 export type DeviceOutcome =
   | { kind: 'code_entry'; userCode: string }
   | { kind: 'invalid_user_code'; userCode: string }
+  | { kind: 'code_accepted'; userCode: string; cookies: string[] }
   | { kind: 'error'; error: string; statusCode: number }
-  | { kind: 'session_required' }
-  | { kind: 'locked_out' }
-  | { kind: 'login'; userCode: string; csrfToken: string; cookies: string[] }
-  | { kind: 'invalid_credentials'; userCode: string; csrfToken: string; remainingAttempts: number }
-  | {
-      kind: 'approval';
-      userCode: string;
-      csrfToken: string;
-      clientId: string;
-      scopes: string[];
-      cookies: string[];
-    }
+  | LoginRedirection
+  | { kind: 'approval'; userCode: string; csrfToken: string; clientId: string; scopes: string[] }
   | { kind: 'completed'; approved: boolean; clientId: string; cookies: string[] };
 
-export interface DeviceUserCodeSubmission {
+export interface DeviceUserCodeSubmission extends FormPostOrigin {
+  userCode: string;
+}
+
+export interface DeviceApprovalRequest {
   cookie: string | null;
   request: SessionRequestInput;
   userCode: string;
 }
 
-export interface DeviceLoginSubmission extends DeviceUserCodeSubmission {
-  csrfToken: string;
-  username: string;
-  password: string;
-}
-
-export interface DeviceDecisionSubmission extends DeviceUserCodeSubmission {
+export interface DeviceDecisionSubmission extends DeviceApprovalRequest {
   csrfToken: string;
   decision: string;
+}
+
+export function deviceApprovalPathOf(userCode: string): string {
+  return '/device/approve?' + new URLSearchParams({ user_code: userCode }).toString();
+}
+
+export function deviceApprovalLoginOf(record: DeviceAuthorizationRecord): ScreenLogin {
+  return { clientId: record.clientId, scope: record.scope, returnTo: deviceApprovalPathOf(record.userCodeDisplay) };
 }
 
 export function remainingTtlSeconds(record: DeviceAuthorizationRecord): number {

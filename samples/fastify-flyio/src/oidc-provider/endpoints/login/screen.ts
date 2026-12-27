@@ -26,12 +26,19 @@ export interface LoginContinuation {
   transactionId: string;
 }
 
+export interface LoginReturn {
+  kind: 'returned';
+  location: string;
+  cookies: string[];
+}
+
 export type LoginPreparation = LoginScreen | LoginError | StepAnswer;
 
 export type LoginOutcome =
   | LoginError
   | StepAnswer
   | LoginContinuation
+  | LoginReturn
   | { kind: 'locked_out' }
   | { kind: 'invalid_credentials'; screen: LoginScreen; remainingAttempts: number }
   | { kind: 'authenticated'; transactionId: string; cookies: string[] };

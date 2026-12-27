@@ -336,9 +336,9 @@ UI を変える場所は、変えたい範囲で選ぶ。
 
 `loginPolicy` は、方式を一つ済ませるたびに呼ばれる。
 ログイン済みのブラウザが `/authorize` に来たときにも呼ばれ、OP は足りない方式だけを求める。
-`/device` と `/ciba` では承認の前に呼ばれ、方式が足りなければ OP が承認を断る。
+`/device` と `/ciba` の画面もログインには `/login` を使うので、同じ方式と `loginPolicy` が働く。
 
-TOTP とパスキーを加える手順、多要素認証の判定の書き方、SQL のデータベースに足す列は、[ログイン方式と多要素認証のガイド](https://maronnjapan.github.io/maronn-openid-connect/guides/login-methods/)にある。
+TOTP とパスキーを加える手順と、多要素認証の判定の書き方は、[ログイン方式と多要素認証のガイド](https://maronnjapan.github.io/maronn-openid-connect/guides/login-methods/)にある。
 
 ### 認可トランザクションの受け渡し（Cookie + csrf_token）
 
@@ -1152,7 +1152,7 @@ export function createDatabase(): SqlDatabase {
 | `transactions`、`authentication_requests` | 認可リクエスト 1 件の進み具合と、検証済みのパラメータ。OpenID Connect Core 1.0 が定める認可リクエストのパラメータ（`response_mode`、`prompt`、`max_age`、`claims` など）は、それぞれ `authentication_requests` の列に持つ |
 | `auth_users` | トランザクションでログインしたユーザー。ログイン画面から同意画面へ渡す |
 | `codes`、`access_tokens`、`refresh_tokens` | 認可コードとトークン。値そのものは保存せず、SHA-256 のハッシュで引く |
-| `browser_sessions`、`consent_scopes`、`consent_grants` | SSO、`prompt=none`、`max_age` に使うブラウザセッションと、ユーザーが与えた同意。`browser_sessions` の `login_methods` 列には、`loginPolicy` を渡した OP だけが、済ませたログイン方式を JSON で書き込む |
+| `browser_sessions`、`consent_scopes`、`consent_grants` | SSO、`prompt=none`、`max_age` に使うブラウザセッションと、ユーザーが与えた同意。`browser_sessions` の `login_methods` 列には、済ませたログイン方式を JSON で書き込む |
 | `browser_session_clients` | ブラウザセッションでログインしたクライアント（`session_id` と `client_id` の組）。ログアウトを RP に知らせる機能を有効にしたときだけ行が書き込まれ、ブラウザセッションを消すときに一緒に消される |
 
 `schema.sql` には、Sign in with Google のための 2 つのテーブルも入っている。
@@ -1210,7 +1210,7 @@ DROP TABLE client_secrets_copy;
 行の無いクライアントは、これまでどおり `response_type=code` だけを使える。
 
 `browser_sessions.login_methods` は、その列が加わる前の CLI で作ったデータベースには無い。
-`loginPolicy`（[ログイン方式と多要素認証](#ログイン方式と多要素認証)）を渡す前に、次の文で列を足す。渡さない OP では、足さなくても動く。
+新しい生成コードはログインのたびにこの列へ書くので、デプロイする前に、次の文で列を足す。
 
 ```sql
 ALTER TABLE browser_sessions ADD COLUMN login_methods TEXT;
@@ -1304,7 +1304,7 @@ Cloudflare では D1（`--db sql`）か、Durable Objects の上に作ったス�
 | `code_used:<hash>`、`refresh_token_used:<hash>` | 使用済みの印。`setIfAbsent` で書く |
 | `client_assertion_jti:<hash>` | 受け付けた private_key_jwt のクライアントアサーション（client_id と `jti` のハッシュ）。`setIfAbsent` で書き、アサーションの期限まで残す。`dpop` を有効にすると、受け付けた DPoP proof（鍵と `jti` から作ったハッシュ）も、その DPoP proof を受け付ける最後の秒まで入る |
 | `grant:<grant_id>`、`grant_*_revoked:<grant_id>` | 1 回の認可で出したコードとトークンのつながりと、失効の印 |
-| `browser_session:<session_id>`、`consent:<subject>:<client_id>` | ブラウザセッションと、ユーザーが与えた同意。`loginPolicy` を渡した OP は、済ませたログイン方式をブラウザセッションの `login_methods` に書く。前の CLI で書いたデータに `login_methods` は無いが、移行は要らない |
+| `browser_session:<session_id>`、`consent:<subject>:<client_id>` | ブラウザセッションと、ユーザーが与えた同意。済ませたログイン方式は、ブラウザセッションの `login_methods` に書く。前の CLI で書いたデータに `login_methods` は無いが、移行は要らない |
 | `browser_session_clients:<session_id>` | ブラウザセッションでログインしたクライアントの client_id の配列。ログアウトを RP に知らせる機能を有効にしたときだけ書き込まれ、ブラウザセッションを消すときに一緒に消される。このキーが加わる前の CLI で書いたデータには無いが、無いキーは記録の無いセッションとして読まれるので、移行は要らない |
 
 `keys.ts` には、Sign in with Google のための `federated_identity:<provider>:<sub>`（Google アカウントとユーザーの対応）と、`upstream_auth_request:<transaction_id>`、`upstream_nonce:<nonce>`（Google ボタンに埋めた nonce）も載っており、OP がこれらを書くのは google-login を有効にしたときだけである。

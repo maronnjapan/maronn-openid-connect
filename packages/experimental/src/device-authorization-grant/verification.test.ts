@@ -4,7 +4,6 @@ import {
   denyDeviceAuthorization,
   findPendingRecordByUserCode,
   issueVerificationBinding,
-  recordDeviceLoginFailure,
   validateVerificationBinding,
   validateVerificationCsrfToken,
 } from './verification.js';
@@ -208,48 +207,6 @@ describe('validateVerificationCsrfToken', () => {
   });
 });
 
-describe('recordDeviceLoginFailure', () => {
-  it('should increment the attempt counter and allow a retry below the limit', async () => {
-    const store = createInMemoryDeviceAuthorizationStore();
-    const record = makeRecord();
-    await store.save(record);
-
-    const result = await recordDeviceLoginFailure(record, store, 5);
-
-    expect(result).toEqual({ canRetry: true, remainingAttempts: 4 });
-  });
-
-  it('should keep the record pending while retries remain', async () => {
-    const store = createInMemoryDeviceAuthorizationStore();
-    const record = makeRecord();
-    await store.save(record);
-
-    await recordDeviceLoginFailure(record, store, 5);
-
-    expect((await store.findByDeviceCode(record.deviceCode))?.status).toBe('pending');
-  });
-
-  it('should refuse a retry once the attempt limit is reached', async () => {
-    const store = createInMemoryDeviceAuthorizationStore();
-    const record = makeRecord({ loginAttempts: 4 });
-    await store.save(record);
-
-    const result = await recordDeviceLoginFailure(record, store, 5);
-
-    expect(result).toEqual({ canRetry: false, remainingAttempts: 0 });
-  });
-
-  it('should move the record to denied when the attempt limit is exceeded', async () => {
-    const store = createInMemoryDeviceAuthorizationStore();
-    const record = makeRecord({ loginAttempts: 4 });
-    await store.save(record);
-
-    await recordDeviceLoginFailure(record, store, 5);
-
-    expect((await store.findByDeviceCode(record.deviceCode))?.status).toBe('denied');
-  });
-});
-
 describe('approveDeviceAuthorization', () => {
   it('should move the record to approved with the full grant context', async () => {
     const store = createInMemoryDeviceAuthorizationStore();
@@ -262,12 +219,14 @@ describe('approveDeviceAuthorization', () => {
       csrfToken: 'csrf-value',
       subject: 'user-1',
       authTime: 1_800_000_000,
+      amr: ['pwd', 'otp'],
     });
 
     expect(approved).toMatchObject({
       status: 'approved',
       subject: 'user-1',
       authTime: 1_800_000_000,
+      amr: ['pwd', 'otp'],
       approvedScope: ['openid', 'profile'],
     });
   });

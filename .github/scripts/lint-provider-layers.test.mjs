@@ -459,7 +459,7 @@ describe('the two trees', () => {
       ...files.map(([path, url]) => [`_oidc-provider/${path}`, endpoint(url)]),
       // Neither a layout nor a path below the one of the endpoint serves it.
       ['ciba/layout.tsx', ''],
-      ['(ciba)/ciba/login/route.ts', ''],
+      ['(ciba)/ciba/approve/route.ts', ''],
       ['.well-known/openid-configuration/route.ts', ''],
     ]);
     assert.deepEqual(

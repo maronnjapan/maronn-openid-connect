@@ -74,6 +74,7 @@ async function submitLoginForm({ request, deps, edge }: EndpointInput): Promise<
     // [^login.page.4]
     return redirectWithCookies(new URL(buildTransactionPath('/login', outcome.transactionId), issuer).toString(), [], 303);
   }
+  if (outcome.kind === 'returned') return redirectWithCookies(outcome.location, outcome.cookies, 303);
   // [^nextjs.login.pages.2]
   return redirectWithCookies(
     new URL(buildTransactionPath('/consent', outcome.transactionId), issuer).toString(),

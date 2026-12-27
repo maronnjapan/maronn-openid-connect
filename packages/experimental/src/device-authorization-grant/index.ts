@@ -42,7 +42,6 @@ export {
   denyDeviceAuthorization,
   findPendingRecordByUserCode,
   issueVerificationBinding,
-  recordDeviceLoginFailure,
   validateVerificationBinding,
   validateVerificationCsrfToken,
 } from './verification.js';

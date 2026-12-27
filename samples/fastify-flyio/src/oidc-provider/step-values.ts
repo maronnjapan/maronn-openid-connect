@@ -213,16 +213,16 @@ export interface UserinfoAfterResolveAccessToken {
 
 /** `/device` の `prepare-user-code-form` の後で使える値。 */
 export interface DeviceAfterPrepareUserCodeForm {
-  /** 処理の結果。`code_entry` はコードを入力する画面、`login` はログインの画面、`approval` は承認の画面を出す。`completed` は承認か拒否を記録した。`locked_out` はログインに失敗し続けたので、拒否を記録した。ほかは失敗。 */
-  outcome: 'code_entry' | 'login' | 'approval' | 'completed' | 'invalid_user_code' | 'invalid_credentials' | 'locked_out' | 'session_required' | 'error';
+  /** 処理の結果。`code_entry` はコードを入力する画面、`approval` は承認の画面を出す。`code_accepted` はコードを受け付けたので承認の画面へ、`login` はログインが要るので `/login` へリダイレクトする。`completed` は承認か拒否を記録した。ほかは失敗。 */
+  outcome: 'code_entry' | 'code_accepted' | 'login' | 'approval' | 'completed' | 'invalid_user_code' | 'error';
   /** `outcome` が `completed` のとき、承認なら true、拒否なら false。ほかは undefined。 */
   approved: boolean | undefined;
 }
 
 /** `/ciba` の `prepare-device` の後で使える値。 */
 export interface CibaAfterPrepareDevice {
-  /** 処理の結果。`login` はログインの画面、`pending_requests` は承認を待つリクエストの一覧を出す。`completed` は承認か拒否を記録した。ほかは失敗。 */
-  outcome: 'login' | 'pending_requests' | 'completed' | 'invalid_credentials' | 'invalid_decision' | 'locked_out' | 'session_required' | 'error';
+  /** 処理の結果。`pending_requests` は承認を待つリクエストの一覧を出す。`login` はログインが要るので `/login` へリダイレクトする。`completed` は承認か拒否を記録した。ほかは失敗。 */
+  outcome: 'login' | 'pending_requests' | 'completed' | 'invalid_decision' | 'error';
   /** `outcome` が `completed` のとき、承認なら true、拒否なら false。ほかは undefined。 */
   approved: boolean | undefined;
 }
@@ -306,6 +306,8 @@ export interface StepConfig {
     'discard-session-for-fresh-login'?: Insert<LoginAfterAuthenticateUser>;
     /** ブラウザに OP のセッションを確立する */
     'establish-session'?: Insert<LoginAfterEstablishSession>;
+    /** ログインを求めた OP の画面へ戻す */
+    'return-to-screen'?: Insert<LoginAfterEstablishSession>;
     /** 認証したサブジェクトを同意のために保存する */
     'hand-off-to-consent'?: Insert<LoginAfterEstablishSession>;
   };
@@ -320,6 +322,8 @@ export interface StepConfig {
     'discard-session-for-fresh-login'?: Insert<LoginGoogleAfterLoadTransaction>;
     /** ブラウザに OP のセッションを確立する */
     'establish-session'?: Insert<LoginGoogleAfterEstablishSession>;
+    /** ログインを求めた OP の画面へ戻す */
+    'return-to-screen'?: Insert<LoginGoogleAfterEstablishSession>;
     /** 認証したサブジェクトを同意のために保存する */
     'hand-off-to-consent'?: Insert<LoginGoogleAfterEstablishSession>;
   };
@@ -444,8 +448,8 @@ export interface StepConfig {
     'prepare-user-code-form'?: Insert<DeviceAfterPrepareUserCodeForm>;
     /** user_code を照合し、このブラウザを結び付ける */
     'submit-user-code'?: Insert<DeviceAfterPrepareUserCodeForm>;
-    /** このブラウザでエンドユーザーをログインさせる */
-    'submit-login'?: Insert<DeviceAfterPrepareUserCodeForm>;
+    /** ログインを求め、承認画面を用意する */
+    'prepare-approval'?: Insert<DeviceAfterPrepareUserCodeForm>;
     /** デバイスを承認または拒否する */
     'submit-decision'?: Insert<DeviceAfterPrepareUserCodeForm>;
   };
@@ -460,10 +464,8 @@ export interface StepConfig {
     'create-request'?: Insert<NoValues>;
   };
   '/ciba'?: {
-    /** 保留中のリクエストを並べるか、ログインを始める */
+    /** ログインを求め、保留中のリクエストを並べる */
     'prepare-device'?: Insert<CibaAfterPrepareDevice>;
-    /** このブラウザでエンドユーザーをログインさせる */
-    'submit-login'?: Insert<CibaAfterPrepareDevice>;
     /** 保留中のリクエストを承認または拒否する */
     'submit-decision'?: Insert<CibaAfterPrepareDevice>;
   };

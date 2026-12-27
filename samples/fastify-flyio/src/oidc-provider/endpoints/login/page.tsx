@@ -76,5 +76,6 @@ async function signIn(input: ScreenInput): Promise<ProviderResponse> {
     });
   }
   if (outcome.kind === 'continue') return redirectWithCookies(loginScreenUrl(deps.config, outcome.transactionId));
+  if (outcome.kind === 'returned') return redirectWithCookies(outcome.location, outcome.cookies);
   return redirectWithCookies(consentScreenUrl(deps.config, outcome.transactionId), outcome.cookies);
 }

@@ -28,7 +28,6 @@ const COLLECTION_WORDS: Readonly<Record<string, string>> = {
   pushedRequests: 'PAR で預かった認可リクエスト',
   deviceCodes: 'デバイスコード',
   cibaRequests: 'CIBA の認証リクエスト',
-  cibaLogins: 'CIBA のログイン',
   registeredClients: '動的に登録したクライアント',
 };
 

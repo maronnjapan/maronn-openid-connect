@@ -72,6 +72,7 @@ async function submitLoginForm({ request, deps, edge }: EndpointInput): Promise<
   if (outcome.kind === 'continue') {
     return redirectWithCookies(new URL(buildTransactionPath('/login', outcome.transactionId), issuer).toString(), [], 303);
   }
+  if (outcome.kind === 'returned') return redirectWithCookies(outcome.location, outcome.cookies, 303);
   return redirectWithCookies(
     new URL(buildTransactionPath('/consent', outcome.transactionId), issuer).toString(),
     outcome.cookies,

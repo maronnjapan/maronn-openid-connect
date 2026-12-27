@@ -52,28 +52,3 @@ export function loginPolicyInputOf(
     request,
   };
 }
-
-export async function sessionMeetsLoginPolicy(
-  deps: Pick<ProviderDependencies, 'loginPolicy' | 'loginMethods'>,
-  session: Pick<ProviderSession, 'subject' | 'loginMethods'>,
-  requested: { clientId: string; scope: readonly string[]; acrValues?: string },
-  request: SessionRequestInput,
-): Promise<boolean> {
-  const requirement = await evaluateLoginPolicy(deps, {
-    subject: session.subject,
-    completed: session.loginMethods ?? [],
-    clientId: requested.clientId,
-    scopes: requested.scope,
-    requestedAcrValues: requested.acrValues,
-    request,
-  });
-  return requirement.complete;
-}
-
-export function missingLoginMethodsError(): { kind: 'error'; error: string; statusCode: number } {
-  return {
-    kind: 'error',
-    error: 'Sign in from an application with every login method this provider requires, then try again.',
-    statusCode: 403,
-  };
-}

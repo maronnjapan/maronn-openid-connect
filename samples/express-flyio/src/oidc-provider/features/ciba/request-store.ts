@@ -1,7 +1,5 @@
 export const CIBA_GRANT_TYPE = 'urn:openid:params:grant-type:ciba';
 
-export const CIBA_LOGIN_TRANSACTION_TTL_SECONDS = 600;
-
 export type CibaStatus = 'pending' | 'approved' | 'denied';
 
 export interface CibaAuthenticationRequestRecord {
@@ -18,6 +16,7 @@ export interface CibaAuthenticationRequestRecord {
   lastPolledAt: Date | null;
   csrfToken: string | null;
   authTime?: number;
+  amr?: string[];
   approvedScope?: string[];
   grantId?: string;
 }
@@ -29,21 +28,6 @@ export interface CibaAuthenticationRequestStore {
   update(record: CibaAuthenticationRequestRecord): Promise<void>;
   delete(authReqId: string): Promise<void>;
   consume(authReqId: string): Promise<CibaAuthenticationRequestRecord | null>;
-}
-
-export interface CibaLoginTransactionRecord {
-  id: string;
-  csrfToken: string;
-  bindingHash: string;
-  loginAttempts: number;
-  expiresAt: Date;
-}
-
-export interface CibaLoginTransactionStore {
-  save(record: CibaLoginTransactionRecord): Promise<void>;
-  findById(id: string): Promise<CibaLoginTransactionRecord | null>;
-  update(record: CibaLoginTransactionRecord): Promise<void>;
-  delete(id: string): Promise<void>;
 }
 
 export function createInMemoryCibaAuthenticationRequestStore(): CibaAuthenticationRequestStore {
@@ -89,33 +73,6 @@ export function createInMemoryCibaAuthenticationRequestStore(): CibaAuthenticati
       const record = records.get(authReqId) ?? null;
       records.delete(authReqId);
       return record;
-    },
-  };
-}
-
-export function createInMemoryCibaLoginTransactionStore(): CibaLoginTransactionStore {
-  const records = new Map<string, CibaLoginTransactionRecord>();
-  const evictExpired = (): void => {
-    const now = Date.now();
-    for (const [id, record] of records) {
-      if (record.expiresAt.getTime() < now) {
-        records.delete(id);
-      }
-    }
-  };
-  return {
-    async save(record: CibaLoginTransactionRecord): Promise<void> {
-      evictExpired();
-      records.set(record.id, record);
-    },
-    async findById(id: string): Promise<CibaLoginTransactionRecord | null> {
-      return records.get(id) ?? null;
-    },
-    async update(record: CibaLoginTransactionRecord): Promise<void> {
-      records.set(record.id, record);
-    },
-    async delete(id: string): Promise<void> {
-      records.delete(id);
     },
   };
 }

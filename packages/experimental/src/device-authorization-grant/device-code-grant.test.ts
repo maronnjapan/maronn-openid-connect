@@ -20,6 +20,7 @@ function approvedRecord(overrides = {}) {
     status: 'approved',
     subject: 'user-1',
     authTime: 1_800_000_000,
+    amr: ['pwd', 'otp'],
     approvedScope: ['openid', 'profile'],
     grantId: 'grant-1',
     ...overrides,
@@ -259,6 +260,7 @@ describe('evaluateDeviceCodeState', () => {
         clientId: 'device-client',
         scope: ['openid', 'profile'],
         authTime: 1_800_000_000,
+        amr: ['pwd', 'otp'],
         grantId: 'grant-1',
       });
     });
@@ -309,6 +311,7 @@ describe('processDeviceCodeGrant', () => {
       clientId: 'device-client',
       scope: ['openid', 'profile'],
       authTime: 1_800_000_000,
+      amr: ['pwd', 'otp'],
       grantId: 'grant-1',
     });
   });

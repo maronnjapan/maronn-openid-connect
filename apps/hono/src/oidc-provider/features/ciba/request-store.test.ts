@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createInMemoryCibaAuthenticationRequestStore,
-  createInMemoryCibaLoginTransactionStore,
-} from './request-store.js';
+import { createInMemoryCibaAuthenticationRequestStore } from './request-store.js';
 import { makeRecord } from '../../../test-support/ciba.js';
 
 describe('createInMemoryCibaAuthenticationRequestStore', () => {
@@ -59,28 +56,6 @@ describe('createInMemoryCibaAuthenticationRequestStore', () => {
 
       expect(pending.map((record) => record.authReqId)).toEqual(['live']);
     });
-  });
-});
-
-describe('createInMemoryCibaLoginTransactionStore', () => {
-  it('should save, find, update and delete a transaction', async () => {
-    const store = createInMemoryCibaLoginTransactionStore();
-    const record = {
-      id: 'txn-1',
-      csrfToken: 'csrf',
-      bindingHash: 'hash',
-      loginAttempts: 0,
-      expiresAt: future(),
-    };
-    await store.save(record);
-    expect((await store.findById('txn-1'))?.csrfToken).toBe('csrf');
-
-    record.loginAttempts = 2;
-    await store.update(record);
-    expect((await store.findById('txn-1'))?.loginAttempts).toBe(2);
-
-    await store.delete('txn-1');
-    expect(await store.findById('txn-1')).toBe(null);
   });
 });
 

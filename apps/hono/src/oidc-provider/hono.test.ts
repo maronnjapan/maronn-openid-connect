@@ -100,9 +100,9 @@ describe('applyOidc', () => {
 
     const response = await app.request(requestTo('/ciba'));
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(302);
     expect(response.headers.get('X-Request-Id')).toBe('request-1');
-    expect(response.headers.getSetCookie()).toEqual(['app=1', expect.stringMatching(/^oidc_ciba_login_[^=]+=/)]);
+    expect(response.headers.getSetCookie()).toEqual(['app=1', expect.stringMatching(/^__Host-oidc_txn=/)]);
   });
 
   // hono/cors writes to the headers of c.res, which Hono puts over those of the Response a handler returns.
@@ -118,7 +118,8 @@ describe('applyOidc', () => {
     const origin = { Origin: 'https://evil.example.com' };
 
     const token = await app.request(formPost('/token', { grant_type: 'authorization_code', client_id: 'nobody' }, origin));
-    const screen = await app.request(requestTo('/ciba', { headers: origin }));
+    const screen = await app.request(requestTo('/device', { headers: origin }));
+    const login = await app.request(requestTo('/ciba', { headers: origin }));
 
     expect(token.status).toBe(401);
     expect(token.headers.get('Access-Control-Allow-Origin')).toBe('https://rp.example.com');
@@ -126,7 +127,7 @@ describe('applyOidc', () => {
     // RFC 6749 §5.1, §5.2: a response of the token endpoint is not stored.
     expect(token.headers.get('Cache-Control')).toBe('no-store');
     expect(screen.headers.get('Cache-Control')).toBe('no-store');
-    expect(screen.headers.getSetCookie()).toEqual(['app=1', expect.stringMatching(/^oidc_ciba_login_[^=]+=/)]);
+    expect(login.headers.getSetCookie()).toEqual(['app=1', expect.stringMatching(/^__Host-oidc_txn=/)]);
   });
 
   // RFC 9110 §13.1.2: hono/etag makes the ETag from the body, and compares it for HEAD as for GET.

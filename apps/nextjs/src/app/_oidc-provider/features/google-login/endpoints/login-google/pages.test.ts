@@ -32,4 +32,18 @@ describe('loginGoogleRoute', () => {
       body: null,
     });
   });
+
+  // /device and /ciba ask for a login on the login page, which offers the Google button too.
+  it('should redirect to the screen of the provider that asked for the login, with the cookies of the login', async () => {
+    vi.mocked(completeGoogleLogin).mockResolvedValueOnce({ kind: 'returned', location: 'https://op.example.com/ciba', cookies: ['session_id=s1'] });
+    const { deps } = await providerDependencies();
+    const response = await loginGoogleRoute.handlers.POST({ request: providerRequestTo('/login/google', { method: 'POST' }), deps, edge });
+
+    expect(response).toEqual({
+      status: 302,
+      headers: { Location: 'https://op.example.com/ciba' },
+      cookies: ['session_id=s1'],
+      body: null,
+    });
+  });
 });

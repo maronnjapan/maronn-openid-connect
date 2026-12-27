@@ -13,6 +13,7 @@ import type { OidcProviderOptions } from '../../app.js';
 import { createProviderConfig } from '../../config.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { registerUser } from '../../db/memory/users.js';
+import type { LoginTransaction } from '../../login-progress.js';
 import { createViews, defaultViews, type LoginPageParams } from '../../views.js';
 import { consentScreenUrl, loginScreenUrl, renderLoginPage } from './page.js';
 import { passwordLogin } from './password-login.js';
@@ -25,7 +26,7 @@ vi.mock('./pipeline.js', async (importActual) => {
 });
 
 /** The provider app with alice and a transaction this browser is in. */
-async function setUp(transaction = sampleTransaction(), options: Partial<OidcProviderOptions> = {}) {
+async function setUp(transaction: LoginTransaction = sampleTransaction(), options: Partial<OidcProviderOptions> = {}) {
   const db = createEmptyDatabase();
   await registerUser(db, { sub: 'alice', password: 'correct-password' });
   await storeTransaction(db, transaction);
@@ -205,6 +206,17 @@ describe('loginRoute', () => {
       expect(response.headers.get('Location')).toBe('https://op.example.com/login?transaction_id=txn-1');
       expect(response.headers.getSetCookie()).toEqual([]);
       expect(db.browserSessions.size).toBe(0);
+    });
+
+    it('should redirect to the screen of the OP that asked for the login, with the session cookie', async () => {
+      const { app, db } = await setUp({ ...sampleTransaction(), returnTo: '/ciba' });
+
+      const response = await app.request(loginPost('correct-password'));
+      const [sessionId] = [...db.browserSessions.keys()];
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toBe('https://op.example.com/ciba');
+      expect(response.headers.getSetCookie()).toContain(`session_id=${sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/`);
     });
 
     it('should show the form again with the failure and the attempts left', async () => {

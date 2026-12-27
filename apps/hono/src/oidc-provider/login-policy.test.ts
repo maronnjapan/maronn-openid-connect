@@ -6,8 +6,6 @@ import { passwordLogin } from './endpoints/login/password-login.js';
 import {
   evaluateLoginPolicy,
   loginPolicyInputOf,
-  missingLoginMethodsError,
-  sessionMeetsLoginPolicy,
   type LoginPolicy,
   type LoginPolicyDecision,
   type LoginPolicyInput,
@@ -114,48 +112,5 @@ describe('loginPolicyInputOf', () => {
     const input = loginPolicyInputOf(sampleTransaction(), { subject: 'alice' }, REQUEST);
 
     expect(input).toMatchObject({ completed: [], requestedAcrValues: undefined });
-  });
-});
-
-describe('sessionMeetsLoginPolicy', () => {
-  const requested = { clientId: 'device-client', scope: ['openid', 'email'], acrValues: 'urn:example:mfa' };
-
-  it('should accept every session without a loginPolicy', async () => {
-    expect(await sessionMeetsLoginPolicy(await depsWith(), { subject: 'alice' }, requested, REQUEST)).toBe(true);
-  });
-
-  it('should ask the policy with the methods of the session and what the client requested', async () => {
-    const policy = vi.fn((_input: LoginPolicyInput) => ({ next: ['totp'] }));
-    const session = { subject: 'alice', loginMethods: [PASSWORD] };
-
-    expect(await sessionMeetsLoginPolicy(await depsWith(policy), session, requested, REQUEST)).toBe(false);
-    expect(policy.mock.calls).toEqual([
-      [
-        {
-          subject: 'alice',
-          completed: [PASSWORD],
-          clientId: 'device-client',
-          scopes: ['openid', 'email'],
-          requestedAcrValues: 'urn:example:mfa',
-          request: REQUEST,
-        },
-      ],
-    ]);
-  });
-
-  it('should refuse a session without a record of its login methods', async () => {
-    const deps = await depsWith(() => ({ complete: true }));
-
-    expect(await sessionMeetsLoginPolicy(deps, { subject: 'alice' }, requested, REQUEST)).toBe(false);
-  });
-});
-
-describe('missingLoginMethodsError', () => {
-  it('should be a 403 that tells the End-User to sign in from an application first', () => {
-    expect(missingLoginMethodsError()).toEqual({
-      kind: 'error',
-      error: 'Sign in from an application with every login method this provider requires, then try again.',
-      statusCode: 403,
-    });
   });
 });

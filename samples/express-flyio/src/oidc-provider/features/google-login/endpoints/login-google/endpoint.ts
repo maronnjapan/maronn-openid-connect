@@ -17,6 +17,7 @@ export const endpoint = defineEndpoint({
     'decide-login-completion',
     'discard-session-for-fresh-login',
     'establish-session',
+    'return-to-screen',
     'hand-off-to-consent',
   ],
   edges: {

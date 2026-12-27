@@ -18,7 +18,7 @@ function summary(id: string, path: string, more: Partial<ExchangeSummary> = {}):
 
 describe('endpointForPath', () => {
   it('should find the endpoint of a path, of a path below it, and the longest one above it', () => {
-    expect(['/login?transaction_id=t', '/login/google', '/device/login', '/device_authorization', '/logout/approve', '/.well-known/openid-configuration', '/token', '/devices'].map((path) => endpointForPath(ENDPOINTS, path)?.id)).toEqual([
+    expect(['/login?transaction_id=t', '/login/google', '/device/approve', '/device_authorization', '/logout/approve', '/.well-known/openid-configuration', '/token', '/devices'].map((path) => endpointForPath(ENDPOINTS, path)?.id)).toEqual([
       'login',
       'login-google',
       'device',
@@ -37,7 +37,7 @@ describe('endpointForPath', () => {
 
 describe('exchangesFor', () => {
   it('should give the exchanges of one endpoint, its sub-paths included, or all of them, the newest first', () => {
-    const list = [summary('x1', '/authorize?client_id=c'), summary('x2', '/device/login'), summary('x3', '/device_authorization'), summary('x4', '/device')];
+    const list = [summary('x1', '/authorize?client_id=c'), summary('x2', '/device/approve'), summary('x3', '/device_authorization'), summary('x4', '/device')];
 
     expect([exchangesFor(list, ENDPOINTS, 'device').map((item) => item.id), exchangesFor(list, ENDPOINTS, undefined).map((item) => item.id)]).toEqual([
       ['x4', 'x2'],

@@ -4,6 +4,7 @@ import { providerDependencies } from '../../../../../test-support/context.js';
 import { storeTransaction } from '../../../../../test-support/extensions.js';
 import { totpLogin } from '../../../../../test-support/login-methods.js';
 import type { OidcProviderOptions } from '../../../../app.js';
+import { buildClearedTransactionCookie } from '../../../../cookies.js';
 import { passwordLogin } from '../../../../endpoints/login/password-login.js';
 import type { LoginPolicyInput } from '../../../../login-policy.js';
 import type { LoginProgress, LoginTransaction } from '../../../../login-progress.js';
@@ -89,8 +90,25 @@ describe('completeGoogleLogin', () => {
       transactionId: 'txn-1',
       cookies: [`session_id=${sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/`],
     });
-    expect(session).toEqual({ subject, authTime: NOW });
+    // RFC 8176 §2 has no value for a login at another provider, so amr is empty.
+    expect(session).toEqual({ subject, authTime: NOW, loginMethods: [{ method: 'google', amr: [], time: NOW }] });
     expect(await stores.authSessionStore.get('txn-1')).toEqual({ subject, authTime: NOW, sessionId });
+  });
+
+  // A screen of the OP (/device, /ciba) asked for the login, so there is no client to consent to.
+  it('should go back to the screen that asked for the login, without a consent step', async () => {
+    const { deps, request, stores, db } = await callback();
+    await storeTransaction(stores, 'txn-1', { returnTo: '/ciba' });
+
+    const outcome = await completeGoogleLogin(deps, request);
+
+    const [sessionId = ''] = [...db.browserSessions.keys()];
+    expect(outcome).toEqual({
+      kind: 'returned',
+      location: 'https://op.example.com/ciba',
+      cookies: [`session_id=${sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/`, buildClearedTransactionCookie()],
+    });
+    expect([db.authSessions.size, db.transactions.size]).toEqual([0, 0]);
   });
 
   it('should report the error of the callback check and establish no session', async () => {

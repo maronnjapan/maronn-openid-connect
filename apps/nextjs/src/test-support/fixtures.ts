@@ -1,9 +1,10 @@
 /**
  * Records the tests of the stores and resolvers start from.
  */
-import type { AccessTokenInfo, AuthTransaction, RefreshTokenInfo } from '../app/_oidc-provider/core';
+import type { AccessTokenInfo, RefreshTokenInfo } from '../app/_oidc-provider/core';
 import type { CibaAuthenticationRequestRecord } from '../app/_oidc-provider/features/ciba/request-store';
 import type { DeviceAuthorizationRecord } from '@maronn-openid-connect/experimental/device-authorization-grant';
+import type { LoginTransaction } from '../app/_oidc-provider/login-progress';
 import type { ProviderStores } from '../app/_oidc-provider/store';
 
 const nowSeconds = (): number => Math.floor(Date.now() / 1000);
@@ -24,7 +25,6 @@ export function pendingDeviceRecord(overrides: Partial<DeviceAuthorizationRecord
     lastPolledAt: null,
     csrfToken: null,
     bindingHash: null,
-    loginAttempts: 0,
     ...overrides,
   };
 }
@@ -83,10 +83,10 @@ export function refreshTokenInfo(overrides: Partial<RefreshTokenInfo> = {}): Ref
 export async function storeTransaction(
   stores: ProviderStores,
   transactionId: string,
-  overrides: Partial<AuthTransaction> = {},
-): Promise<AuthTransaction> {
+  overrides: Partial<LoginTransaction> = {},
+): Promise<LoginTransaction> {
   const now = Date.now();
-  const transaction: AuthTransaction = {
+  const transaction: LoginTransaction = {
     clientId: 'rp-1',
     redirectUri: 'https://rp.example.com/callback',
     redirectUriExplicit: true,

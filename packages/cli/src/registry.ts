@@ -340,8 +340,8 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  *   does not ask for a JWT response mode is answered exactly as before.
  * - deviceAuthorizationGrant: experimental, disabled by default. When true, the
  *   OP additionally serves the device authorization endpoint
- *   (POST /device_authorization), the verification UI (/device, /device/login,
- *   /device/approve) and dispatches the
+ *   (POST /device_authorization), the verification UI (/device, /device/approve)
+ *   and dispatches the
  *   `urn:ietf:params:oauth:grant-type:device_code` grant (RFC 8628) to
  *   `@maronn-openid-connect/experimental/device-authorization-grant` before
  *   core's grant_type validation would reject the URN.
@@ -363,7 +363,7 @@ export type ExtensionFeatureName = (typeof EXTENSION_FEATURES)[number];
  * - ciba: extension, disabled by default. When true, the OP additionally
  *   serves the backchannel authentication endpoint
  *   (POST /backchannel_authentication), the authentication device UI (/ciba,
- *   /ciba/login, /ciba/approve) and dispatches the
+ *   /ciba/approve) and dispatches the
  *   `urn:openid:params:grant-type:ciba` grant (CIBA Core 1.0, poll mode) before
  *   core's grant_type
  *   validation would reject the URN.

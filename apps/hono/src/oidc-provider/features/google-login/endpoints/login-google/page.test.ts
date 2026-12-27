@@ -46,4 +46,17 @@ describe('loginGoogleRoute', () => {
       body: null,
     });
   });
+
+  it('should redirect to the screen of the OP that asked for the login, with the session cookie', async () => {
+    vi.mocked(completeGoogleLogin).mockResolvedValueOnce({ kind: 'returned', location: 'https://op.example.com/ciba', cookies: ['session_id=sid-1'] });
+
+    const response = await loginGoogleRoute.handlers.POST(await callbackInput());
+
+    expect(response).toEqual({
+      status: 302,
+      headers: { Location: 'https://op.example.com/ciba' },
+      cookies: ['session_id=sid-1'],
+      body: null,
+    });
+  });
 });

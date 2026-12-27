@@ -118,11 +118,10 @@ Next.js で変わる点は、「[Next.js で書く](#nextjs-で書く)」にあ�
    });
    ```
 
-6. 前のバージョンで作った SQL のデータベースを使っているなら、「[SQL のデータベースに列を足す](#sql-のデータベースに列を足す)」の文を 1 回実行します。
-
 書くときの決まりは次のとおりです。
 
-- `describe()` が `undefined` を返した方式は、画面に出ません。フォームを直接送られても受け付けません。
+- `describe()` は、フォームを画面に出すときはオブジェクトを、出さないときは `undefined` を返します。オブジェクトは `render()` の 2 つ目の引数に届くので、画面で使う値を入れます。使う値がなければ `{}` を返します。
+- `describe()` が `undefined` を返した方式は、フォームを直接送られても受け付けません。
 - `consumeTotpCounter()` は、比較と保存を SQL の 1 文にまとめて書きます。読んだ後に別の文で保存すると、同時に届いた同じコードを 2 つとも受け付けることがあります。
 - パスワードの画面は `/login` が用意しているので、`passwordLogin` には `LoginMethodView` を書きません。
 
@@ -331,31 +330,17 @@ OP が `loginPolicy` を呼ぶのは、次の三つのときです。
 
 - `/login` で、方式を一つ済ませたとき
 - ログイン済みのブラウザが `/authorize` に来たとき
-- `/device` と `/ciba` の画面で、承認する前
+- ログイン済みのブラウザが、`/device` の承認画面か `/ciba` を開いたときと、そこで承認したとき
 
 ## ログイン済みのブラウザ
 
-`loginPolicy` を渡すと、済ませた方式がセッションに記録されます。
+済ませた方式は、セッションに記録されます。
 ログイン済みのブラウザが別のクライアントから来たときは、その記録を `loginPolicy` に渡して、足りない方式だけを求めます。
 
 - 足りない方式があり、リクエストが `prompt=none` のときは、画面を出さずに `login_required` を返します。
 - `prompt=login` のとき、`max_age` を過ぎたときは、最初の方式からやり直します。
-- `loginPolicy` を渡す前に作られたセッションには記録が無いので、最初の方式からやり直します。
 - 足りない方式を済ませると、セッションは新しくなります。[Back-Channel Logout](../backchannel-logout/) や [Front-Channel Logout](../frontchannel-logout/) を使う OP では、前のセッションでログインしたクライアントに、ログアウトを知らせません。
 - `sessionResolver` を自分で書いているなら、返す値に `loginMethods` を加えます。加えないと、ログイン済みのブラウザにも、毎回最初からログインを求めます。
-
-## SQL のデータベースに列を足す
-
-`loginPolicy` を使うと、`browser_sessions` テーブルの `login_methods` 列に、済ませた方式が保存されます。
-前のバージョンで作ったデータベースにはこの列が無いので、`loginPolicy` を渡す前に、次の文を 1 回実行します。
-
-```sql
-ALTER TABLE browser_sessions ADD COLUMN login_methods TEXT;
-```
-
-- 列が無いまま `loginPolicy` を渡すと、セッションを保存できず、ログインがエラーで終わります。
-- `loginPolicy` を渡さない OP では、列が無くても動きます。
-- `--db kv` とメモリのデータベースでは、何もしなくてかまいません。
 
 ## ID トークンの acr と amr
 
@@ -377,22 +362,31 @@ applyOidc(app, {
 - パスワードと TOTP を使ったログインでは、`amr` は `['pwd', 'otp']` です。
 - `mfa` は自動では入りません。クライアントに伝えたいときは、`acrResolver` で加えます。
 - Google ログインだけなら、`amr` は `[]` です。Google がどう認証したかは、OP には分からないからです。
-- 使った方式が分からないときは、`amr` は `undefined` です。`loginPolicy` を渡していない OP がログイン済みのセッションを使ったときと、デバイスフローと CIBA のトークンを発行するときが、これに当たります。
+- デバイスフローと CIBA の ID トークンでは、承認したセッションで使った方式の `amr` が届きます。
+- `sessionResolver` を自分で書いていて、返す値に `loginMethods` が無いときは、`amr` は `undefined` です。
 - リフレッシュトークンで ID トークンを発行し直すときは、`acrResolver` を呼ばず、最初の `acr` と `amr` を使います。
 
 ## /device と /ciba の画面
 
-デバイスフローと CIBA の画面でログインに使えるのは、パスワードだけです。
-承認の前に `loginPolicy` を呼び、足りない方式があれば 403 で断ります。
+デバイスフローの承認画面と CIBA の画面は、ログインが要るブラウザを `/login` に移します。
+使える方式も、次の方式を求めるかどうかも、アプリからのログインと同じです。
+ログインが終わると、元の画面に戻ります。
 
-断られたユーザーは、先にアプリからすべての方式でログインし、同じブラウザで画面を開き直すと承認できます。
-`loginMethods` に `passwordLogin` を入れていない OP でも、ログイン済みのブラウザなら承認できます。
+`loginPolicy` に届く値は、画面によって変わります。
+
+| 画面 | `clientId` と `scopes` | `requestedAcrValues` |
+|---|---|---|
+| `/device` の承認画面 | デバイス認可リクエストのクライアントとスコープ | 届かない |
+| `/ciba` を開くためのログイン | `clientId` は OP の `issuer`、`scopes` は空 | 届かない |
+| `/ciba` に並べるリクエストの承認 | 認証リクエストのクライアントとスコープ | 認証リクエストの `acr_values` |
+
+- `/ciba` は、まずユーザーを確かめ、次にそのユーザー宛てのリクエストごとに `loginPolicy` を呼びます。足りない方式があれば、一覧を出す前に `/login` で求めます。
+- この 2 つの画面は、`/login` が保存したセッションを読みます。`sessionResolver` を自分で書いていても、その関数は呼びません。
 
 ## パスワードの照合を変える
 
 照合の処理を変えるときは、`storage` の `userStore.authenticate()` を書き換えます。
-`/login`、`/device`、`/ciba` の画面は、どれもこの関数で照合します。
-`passwordLogin` だけを書き換えても、`/device` と `/ciba` の画面には反映されません。
+`passwordLogin` が、この関数でユーザー名とパスワードを照合します。
 
 パスワードを使わないときは、`loginMethods` に `passwordLogin` を入れません。
 たとえば `loginMethods: [passkeyLogin]` にすると、`/login` からパスワードの欄が消えます。
@@ -466,10 +460,11 @@ export const passkeyLoginView: LoginMethodView<PublicKeyCredentialRequestOptions
 
 - `LoginMethod` には `authenticate` を書きません。画面には、外部のサイトへ進むボタンを出します。
 - 戻り先のエンドポイントでユーザーを確かめ、`decideLoginCompletion()` を呼びます。
-- 結果の `kind` が `complete` なら、セッションを作り、同意画面に進めます。呼ぶ関数と順番は、`features/google-login/endpoints/login-google/pipeline.ts` にあります。
+- 結果の `kind` が `complete` なら、セッションを作ります。続けて `returnToScreen()` を呼び、`/device` や `/ciba` から来たログインはその画面に戻し、ほかのログインは同意画面に進めます。呼ぶ関数と順番は、`features/google-login/endpoints/login-google/pipeline.ts` にあります。
 - 自分で作ったディレクトリは、`features/enabled.ts` に並べます。
 
-Google ログインの方式の `id` は `google` です。`loginMethods` に書かなくても加わり、`loginPolicy` の `completed` と `next` で使えます。
+Google ログインの方式の `id` は `google` です。`loginPolicy` の `completed` と `next` で使えます。
+`--enable google-login` で生成すると、OP がこの方式を一覧に加えるので、`loginMethods` には書きません。
 
 ## ログインを断る
 
@@ -514,7 +509,6 @@ Google ログインの方式の `id` は `google` です。`loginMethods` に書
 | `loginPolicy asked for login methods that are not configured` というエラーになる | `next` に書いた `id` の方式を、`loginMethods` に加える |
 | 画面に `No login method is available.` と出る | `loginPolicy` の `next` に、そのユーザーが登録した方式だけを入れる |
 | 403 で `This login method belongs to another account.` と出る | 最初の方式と同じユーザーの方式でログインし直す |
-| 403 で `Sign in from an application with every login method` と出る | アプリからすべての方式でログインしてから、`/device` か `/ciba` を開き直す |
 | パスキーのボタンを押しても何も起きない | `issuer` を HTTPS か `http://localhost` にする。ほかの HTTP のページでは、ブラウザがパスキーを使わせない |
 | ログイン済みなのに、毎回ログインを求められる | `sessionResolver` を書いているなら、`loginMethods` も返す |
 

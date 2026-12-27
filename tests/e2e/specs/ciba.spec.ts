@@ -159,7 +159,7 @@ test.describe('CIBA (CIBA Core 1.0, poll mode)', () => {
     });
   });
 
-  test('should refuse the login form without the browser binding cookie', async ({
+  test('should send a browser without an OP session to the login page before it lists or decides', async ({
     request,
     baseURL,
   }) => {
@@ -170,29 +170,34 @@ test.describe('CIBA (CIBA Core 1.0, poll mode)', () => {
       'This sample OP was generated without --enable ciba',
     );
 
-    // The attacker can load /ciba themselves and read a valid transaction id +
-    // csrf_token pair. Without the binding cookie the pair is worth nothing: a
-    // forged cross-site POST is refused, so no OP session can be planted.
-    const form = await request.get(`${issuer}/ciba`);
-    const html = await form.text();
-    const loginTransactionId = html.match(/name="login_transaction_id" value="([^"]+)"/)?.[1] ?? '';
-    const csrfToken = csrfTokenFrom(html);
-    expect(loginTransactionId.length > 0).toBe(true);
-    expect(csrfToken.length > 0).toBe(true);
-
-    const forged = await request.post(`${issuer}/ciba/login`, {
+    const authentication = await request.post(`${issuer}/backchannel_authentication`, {
       form: {
-        login_transaction_id: loginTransactionId,
-        csrf_token: csrfToken,
-        username: 'testuser',
-        password: 'password',
+        client_id: clientId,
+        client_secret: clientSecret,
+        scope: 'openid',
+        login_hint: 'testuser',
       },
-      // Playwright's request context keeps cookies, so start from a clean state
-      // to model a browser that never held this transaction's binding cookie.
-      headers: { Cookie: '' },
     });
+    const codes = await authentication.json() as { auth_req_id: string };
 
-    expect(forged.status()).toBe(403);
+    const listed = await request.get(`${issuer}/ciba`, { maxRedirects: 0 });
+    const decided = await request.post(`${issuer}/ciba/approve`, {
+      form: { auth_req_id: codes.auth_req_id, csrf_token: 'guessed', decision: 'approve' },
+      maxRedirects: 0,
+    });
+    const pageOf = (response: typeof listed) => new URL(response.headers().location ?? '', issuer).pathname;
+    expect([pageOf(listed), pageOf(decided)]).toEqual(['/login', '/login']);
+
+    // The request is untouched: the client still waits for the user.
+    const poll = await request.post(`${issuer}/token`, {
+      form: {
+        grant_type: CIBA_GRANT_TYPE,
+        auth_req_id: codes.auth_req_id,
+        client_id: clientId,
+        client_secret: clientSecret,
+      },
+    });
+    expect(((await poll.json()) as { error: string }).error).toBe('authorization_pending');
   });
 
   test('should reject an auth_req_id presented by a different client', async ({
@@ -281,10 +286,6 @@ async function backchannelAuthenticationEndpoint(
   const response = await request.get(`${issuer}/.well-known/openid-configuration`);
   const metadata = await response.json() as { backchannel_authentication_endpoint?: string };
   return metadata.backchannel_authentication_endpoint;
-}
-
-function csrfTokenFrom(html: string): string {
-  return html.match(/name="csrf_token" value="([^"]+)"/)?.[1] ?? '';
 }
 
 function requireBaseUrl(baseURL: string | undefined): string {

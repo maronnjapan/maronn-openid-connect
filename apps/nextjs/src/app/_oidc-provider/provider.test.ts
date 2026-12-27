@@ -14,10 +14,11 @@ describe('acrResolver', () => {
     expect(resolved).toEqual({ acr: 'urn:acr:mfa', amr: ['pwd', 'otp'] });
   });
 
-  it('should answer amr pwd when the methods of the login are not known', async () => {
+  // A sessionResolver of the developer may not say how the End-User signed in.
+  it('should name no method when the methods of the login are not known', async () => {
     const resolved = await acrResolver({ userId: 'alice', clientId: 'rp-1', requestedAcrValues: 'urn:acr:pwd' });
 
-    expect(resolved).toEqual({ acr: 'urn:acr:pwd', amr: ['pwd'] });
+    expect(resolved).toEqual({ acr: 'urn:acr:pwd', amr: [] });
   });
 
   it('should resolve no acr when the client requested none', async () => {

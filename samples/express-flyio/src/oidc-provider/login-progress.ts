@@ -12,6 +12,7 @@ export interface LoginProgress {
 export interface LoginTransaction extends AuthTransaction {
   loginProgress?: LoginProgress;
   loginMethods?: readonly CompletedLoginMethod[];
+  returnTo?: string;
 }
 
 export function loginProgressOf(transaction: LoginTransaction): LoginProgress {

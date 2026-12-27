@@ -51,18 +51,30 @@ function userCodeForm(browser: CaseBrowser, userCode: string): LiveRequest {
   return browser.post('/device', { user_code: userCode });
 }
 
-/** The user's browser after submitting a user code: the request that submits the device login form, with the password given. */
-async function deviceLogin(context: ScenarioContext, userCode: string, password = CASE_USER.password): Promise<{ browser: CaseBrowser; request: LiveRequest }> {
-  const browser = new CaseBrowser(context, { ...CASE_USER, password });
-  const page = await browser.send(userCodeForm(browser, userCode), 200, 'ユーザーコードの入力');
-  return { browser, request: browser.formOf(page) };
+/** The login page a page of the OP sent the browser to: the request that submits its form as the user (OIDC Core 1.0 §3.1.2.3). */
+async function loginOf(browser: CaseBrowser, page: string, what: string): Promise<LiveRequest> {
+  const sent = await browser.send(browser.get(page), 302, what);
+  return browser.submitPage(browser.pageOf(sent, '/login'), {}, 'ログイン画面');
+}
+
+/** The user's browser after submitting a user code: the browser and the path of the approval page it was sent to. */
+async function deviceApproval(context: ScenarioContext, userCode: string): Promise<{ browser: CaseBrowser; approval: string }> {
+  const browser = new CaseBrowser(context);
+  const accepted = await browser.send(userCodeForm(browser, userCode), 302, 'ユーザーコードの入力');
+  return { browser, approval: browser.pageOf(accepted, '/device/approve') };
+}
+
+/** The user's browser signed in for a user code: the browser and the path of the approval page the login sent it back to. */
+async function deviceSignedIn(context: ScenarioContext, userCode: string): Promise<{ browser: CaseBrowser; approval: string }> {
+  const { browser, approval } = await deviceApproval(context, userCode);
+  const signedIn = await browser.send(await loginOf(browser, approval, 'デバイスの承認画面'), 302, 'デバイスのログイン');
+  return { browser, approval: browser.pageOf(signedIn, '/device/approve') };
 }
 
 /** The user's browser signed in for a user code: the request that submits the approval page with the decision given. */
 async function deviceDecision(context: ScenarioContext, userCode: string, decision: Decision): Promise<LiveRequest> {
-  const { browser, request } = await deviceLogin(context, userCode);
-  const page = await browser.send(request, 200, 'デバイスのログイン');
-  return browser.formOf(page, { decision });
+  const { browser, approval } = await deviceSignedIn(context, userCode);
+  return browser.submitPage(approval, { decision }, 'デバイスの承認画面');
 }
 
 /** The TV's poll of the token endpoint for a device code (RFC 8628 §3.4), after what the case says happened. */
@@ -87,10 +99,17 @@ function cibaAuthorization(context: ScenarioContext, loginHint: string | undefin
   }, auth);
 }
 
-/** The user's browser on the authentication device's page (/ciba): the request that submits its login form, with the password given. */
-async function cibaLogin(context: ScenarioContext, password = CASE_USER.password): Promise<{ browser: CaseBrowser; request: LiveRequest }> {
-  const browser = new CaseBrowser(context, { ...CASE_USER, password });
-  return { browser, request: await browser.submitPage('/ciba', {}, 'CIBA の確認画面') };
+/** The user's browser on the authentication device's page (/ciba), not signed in: the browser, and the request that submits the login page it was sent to. */
+async function cibaLogin(context: ScenarioContext): Promise<{ browser: CaseBrowser; request: LiveRequest }> {
+  const browser = new CaseBrowser(context);
+  return { browser, request: await loginOf(browser, '/ciba', 'CIBA の確認画面') };
+}
+
+/** The user's browser signed in for /ciba, and the page the login sent it back to. */
+async function cibaSignedIn(context: ScenarioContext): Promise<{ browser: CaseBrowser; page: StepResponse }> {
+  const { browser, request } = await cibaLogin(context);
+  const signedIn = await browser.send(request, 302, 'CIBA のログイン');
+  return { browser, page: await browser.send(browser.get(browser.pageOf(signedIn, '/ciba')), 200, 'CIBA の確認画面') };
 }
 
 /** The decision forms of the pending requests a /ciba page lists (one form each), as their markup. */
@@ -106,8 +125,7 @@ function pendingForms(page: StepResponse): string[] {
  * and the reader share the OP, so the requests they left pending pile up.
  */
 async function declinePendingRequests(context: ScenarioContext, always: boolean): Promise<void> {
-  const { browser, request } = await cibaLogin(context);
-  const page = await browser.send(request, 200, 'CIBA のログイン');
+  const { browser, page } = await cibaSignedIn(context);
   const forms = pendingForms(page);
   if (!always && forms.length < cibaConfig.maxPendingPerSubject) return;
   for (const markup of forms) await browser.send(browser.formOf({ ...page, body: markup }, { decision: 'deny' }), 200, '保留中の CIBA リクエストの拒否');
@@ -134,8 +152,7 @@ async function cibaRequest(context: ScenarioContext): Promise<{ id: string; expi
 
 /** The user's browser signed in at /ciba: the request that submits the decision given for one pending request. */
 async function cibaDecision(context: ScenarioContext, authReqId: string, decision: Decision): Promise<LiveRequest> {
-  const { browser, request } = await cibaLogin(context);
-  const page = await browser.send(request, 200, 'CIBA のログイン');
+  const { browser, page } = await cibaSignedIn(context);
   const markup = pendingForms(page).find((candidate) => candidate.includes(`value="${authReqId}"`));
   if (markup === undefined) throw new Error('保留中の CIBA リクエストの決定フォームがありません。');
   return browser.formOf({ ...page, body: markup }, { decision });
@@ -170,8 +187,24 @@ export const deviceRecipes: Record<string, ScenarioRecipe> = {
   'device-code-submit': { request: async (context) => userCodeForm(new CaseBrowser(context), (await deviceCodes(context)).user) },
   // A code the OP never issued (RFC 8628 §6.1 alphabet), as a user who mistyped one would send.
   'device-unknown-code': { request: (context) => userCodeForm(new CaseBrowser(context), 'BCDF-GHJK') },
-  'device-login': { request: async (context) => (await deviceLogin(context, (await deviceCodes(context)).user)).request },
-  'device-login-retry': { request: async (context) => (await deviceLogin(context, (await deviceCodes(context)).user, 'not-the-password')).request },
+  'device-approval-without-login': {
+    async request(context) {
+      const { browser, approval } = await deviceApproval(context, (await deviceCodes(context)).user);
+      return browser.get(approval);
+    },
+  },
+  'device-login': {
+    async request(context) {
+      const { browser, approval } = await deviceApproval(context, (await deviceCodes(context)).user);
+      return loginOf(browser, approval, 'デバイスの承認画面');
+    },
+  },
+  'device-approval-open': {
+    async request(context) {
+      const { browser, approval } = await deviceSignedIn(context, (await deviceCodes(context)).user);
+      return browser.get(approval);
+    },
+  },
   'device-approve': { request: async (context) => deviceDecision(context, (await deviceCodes(context)).user, 'approve') },
   'device-decline': { request: async (context) => deviceDecision(context, (await deviceCodes(context)).user, 'deny') },
   'token-device-pending': { request: (context) => devicePoll(context, 'pending') },
@@ -192,21 +225,18 @@ export const deviceRecipes: Record<string, ScenarioRecipe> = {
   'backchannel-authentication-missing-hint': { request: (context) => cibaAuthorization(context, undefined) },
   'backchannel-authentication-invalid-client': { request: (context) => cibaAuthorization(context, CASE_USER.username, 'wrong-secret') },
   'ciba-entry': { request: (context) => new CaseBrowser(context).get('/ciba') },
-  'ciba-pending-list': {
-    async request(context) {
-      await cibaRequest(context);
-      const { browser, request } = await cibaLogin(context);
-      await browser.send(request, 200, 'CIBA のログイン');
-      return browser.get('/ciba');
-    },
-  },
   'ciba-login': {
     async request(context) {
       await cibaRequest(context);
       return (await cibaLogin(context)).request;
     },
   },
-  'ciba-login-retry': { request: async (context) => (await cibaLogin(context, 'not-the-password')).request },
+  'ciba-pending-list': {
+    async request(context) {
+      await cibaRequest(context);
+      return (await cibaSignedIn(context)).browser.get('/ciba');
+    },
+  },
   'ciba-approve': { request: async (context) => cibaDecision(context, (await cibaRequest(context)).id, 'approve') },
   'ciba-decline': { request: async (context) => cibaDecision(context, (await cibaRequest(context)).id, 'deny') },
   'token-ciba-pending': { request: (context) => cibaPoll(context, 'pending') },

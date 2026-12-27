@@ -152,7 +152,45 @@ test.describe('Device Authorization Grant (RFC 8628)', () => {
     });
   });
 
-  test('should refuse the verification steps without the browser binding cookie', async ({
+  test('should refuse the approval steps without the browser binding cookie', async ({
+    request,
+    baseURL,
+  }) => {
+    const issuer = requireBaseUrl(baseURL);
+    const endpoint = await deviceAuthorizationEndpoint(request, issuer);
+    test.skip(
+      endpoint === undefined,
+      'This sample OP was generated without --enable device-authorization-grant',
+    );
+
+    const authorization = await request.post(`${issuer}/device_authorization`, {
+      form: { client_id: clientId, client_secret: clientSecret, scope: 'openid' },
+    });
+    const codes = await authorization.json() as { user_code: string };
+    const approvalUrl = `${issuer}/device/approve?user_code=${codes.user_code}`;
+
+    // Submitting the code binds the record to this browser and moves on to the
+    // approval screen.
+    const matched = await request.post(`${issuer}/device`, {
+      form: { user_code: codes.user_code },
+      maxRedirects: 0,
+    });
+    expect(matched.headers().location).toBe(approvalUrl);
+
+    // The attacker knows the user_code (they could have started the flow).
+    // Without the binding cookie it opens no approval screen and approves
+    // nothing. Playwright's request context keeps cookies, so an empty Cookie
+    // header models a browser that never held this record's binding cookie.
+    const opened = await request.get(approvalUrl, { headers: { Cookie: '' } });
+    const forged = await request.post(`${issuer}/device/approve`, {
+      form: { user_code: codes.user_code, csrf_token: 'guessed', decision: 'approve' },
+      headers: { Cookie: '' },
+    });
+
+    expect([opened.status(), forged.status()]).toEqual([403, 403]);
+  });
+
+  test('should refuse a user code another site posts from the browser', async ({
     request,
     baseURL,
   }) => {
@@ -168,28 +206,16 @@ test.describe('Device Authorization Grant (RFC 8628)', () => {
     });
     const codes = await authorization.json() as { user_code: string };
 
-    // The attacker knows the user_code (they could have started the flow), so
-    // they can obtain a valid csrf_token. Without the binding cookie it is worth
-    // nothing: a forged cross-site POST is refused.
-    const matched = await request.post(`${issuer}/device`, {
+    // RFC 8628 §5.4: a code the attacker started must not reach the approval
+    // screen of a signed-in user without the user typing or following it.
+    const forged = await request.post(`${issuer}/device`, {
       form: { user_code: codes.user_code },
-    });
-    const csrfToken = csrfTokenFrom(await matched.text());
-    expect(csrfToken.length > 0).toBe(true);
-
-    const forged = await request.post(`${issuer}/device/login`, {
-      form: {
-        user_code: codes.user_code,
-        csrf_token: csrfToken,
-        username: 'testuser',
-        password: 'password',
-      },
-      // Playwright's request context keeps cookies, so start from a clean state
-      // to model a browser that never held this record's binding cookie.
-      headers: { Cookie: '' },
+      headers: { Origin: 'https://attacker.example' },
+      maxRedirects: 0,
     });
 
     expect(forged.status()).toBe(403);
+    expect(forged.headers()['set-cookie']).toBeUndefined();
   });
 
   // RFC 8628 §3.1 / §3.2: the device authorization grant is an OAuth 2.0 grant,
@@ -334,10 +360,6 @@ async function deviceAuthorizationEndpoint(
   const response = await request.get(`${issuer}/.well-known/openid-configuration`);
   const metadata = await response.json() as { device_authorization_endpoint?: string };
   return metadata.device_authorization_endpoint;
-}
-
-function csrfTokenFrom(html: string): string {
-  return html.match(/name="csrf_token" value="([^"]+)"/)?.[1] ?? '';
 }
 
 function requireBaseUrl(baseURL: string | undefined): string {

@@ -101,7 +101,6 @@ export async function createDeviceAuthorizationRecord(options: {
     lastPolledAt: null,
     csrfToken: null,
     bindingHash: null,
-    loginAttempts: 0,
   };
   await options.store.save(record);
   return record;

@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { providerDependencies } from '../../../test-support/context.js';
-import { totpLogin } from '../../../test-support/login-methods.js';
 import { sampleTransaction, TRANSACTION_ID } from '../../../test-support/screens.js';
 import { registerUser } from '../../db/memory/users.js';
 import { loginMethodInputOf } from './login-method.js';
-import { authenticateWithPassword, completedPasswordLogin, offersPasswordLogin, passwordLogin } from './password-login.js';
+import { authenticateWithPassword, passwordLogin } from './password-login.js';
 
 async function depsWithAlice() {
   const { deps, db } = await providerDependencies();
@@ -43,29 +42,5 @@ describe('passwordLogin', () => {
     expect(
       await passwordLogin.authenticate?.(deps, { ...input, form: { username: 'alice', password: 'correct-password' } }),
     ).toEqual({ kind: 'authenticated', subject: 'alice', amr: ['pwd'] });
-  });
-});
-
-describe('offersPasswordLogin', () => {
-  it('should tell whether the provider has the password method', async () => {
-    const { deps } = await providerDependencies({ options: { loginMethods: [totpLogin({})] } });
-
-    expect(offersPasswordLogin(await depsWithAlice())).toBe(true);
-    expect(offersPasswordLogin(deps)).toBe(false);
-  });
-});
-
-describe('completedPasswordLogin', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-01-01T00:00:00.500Z'));
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('should be the password method completed now, in whole seconds', () => {
-    expect(completedPasswordLogin()).toEqual({ method: 'password', amr: ['pwd'], time: 1767225600 });
   });
 });

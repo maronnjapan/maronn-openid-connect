@@ -14,15 +14,13 @@ export const endpoint = defineEndpoint({
   initial: ['input'],
   steps: [
     'prepare-device',
-    'submit-login',
     'submit-decision',
   ],
   edges: {
-    chain: false,
-    extra: [
-      { from: 'prepare-device', to: 'submit-login', label: 'OP のセッションなし', kind: 'branch' },
-      { from: 'prepare-device', to: 'submit-decision', label: 'OP のセッションあり', kind: 'branch' },
-      { from: 'submit-login', to: 'submit-decision', kind: 'flow' },
-    ],
+    chain: true,
   },
+  journeys: [
+    { from: 'ciba', to: 'login', label: 'ログインが必要', kind: 'branch', order: 152 },
+    { from: 'login', to: 'ciba', label: 'ログイン後に一覧へ', kind: 'flow', order: 154 },
+  ],
 });

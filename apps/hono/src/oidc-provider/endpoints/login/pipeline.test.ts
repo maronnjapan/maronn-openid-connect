@@ -1,4 +1,3 @@
-import type { AuthTransaction } from '../../core/index.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signInBrowser } from '../../../test-support/browser-flows.js';
 import { providerDependencies } from '../../../test-support/context.js';
@@ -17,6 +16,7 @@ import {
   transactionCookie,
 } from '../../../test-support/screens.js';
 import type { OidcProviderOptions } from '../../app.js';
+import { buildClearedTransactionCookie } from '../../cookies.js';
 import { registerClient } from '../../db/memory/clients.js';
 import { createEmptyDatabase } from '../../db/memory/database.js';
 import { registerUser } from '../../db/memory/users.js';
@@ -29,7 +29,7 @@ import type { LoginOutcome, LoginPreparation, LoginScreen, LoginSubmission } fro
 
 /** The dependencies of a provider that has alice and the transaction the browser is in. */
 async function setUp(
-  transaction: AuthTransaction = sampleTransaction(),
+  transaction: LoginTransaction = sampleTransaction(),
   options: Partial<OidcProviderOptions> = {},
 ) {
   const db = createEmptyDatabase();
@@ -251,6 +251,25 @@ describe('submitLogin', () => {
       expect(await stores.browserSessionStore.get(previous.sessionId)).toBeUndefined();
       expect(await stores.browserSessionStore.listClients(previous.sessionId)).toEqual([]);
     });
+  });
+
+  // A screen of the OP (/device, /ciba) asked for the login, so there is no client to consent to and no code to issue.
+  it('should go back to the screen that asked for the login, without a consent step', async () => {
+    const { deps, db } = await setUp({ ...sampleTransaction(), returnTo: '/ciba' });
+
+    const outcome = await submitLogin(deps, submission());
+    const [sessionId = ''] = [...db.browserSessions.keys()];
+
+    expect(outcome).toEqual({
+      kind: 'returned',
+      location: 'https://op.example.com/ciba',
+      cookies: [
+        `session_id=${sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/`,
+        buildClearedTransactionCookie(),
+      ],
+    });
+    expect(db.browserSessions.get(sessionId)).toMatchObject({ subject: 'alice', loginMethods: [{ method: 'password' }] });
+    expect([db.authSessions.size, db.transactions.size]).toEqual([0, 0]);
   });
 
   // OIDC Core 1.0 §3.1.2.3: how the End-User is authenticated is up to the authorization server.

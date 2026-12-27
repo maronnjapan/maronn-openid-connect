@@ -1,4 +1,4 @@
-import { computeAtHash, type TokenClientInfo } from '../../../core/index.js';
+import { computeAtHash, type AcrResolver, type TokenClientInfo } from '../../../core/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeJwtPayload, pendingDeviceRecord } from '../../../../test-support/browser-flows.js';
 import { providerDependencies, TEST_ISSUER } from '../../../../test-support/context.js';
@@ -174,6 +174,24 @@ describe('redeemDeviceCode', () => {
         clientId: 'device-client',
         scope: ['reports.read'],
         grantId: 'grant-1',
+      });
+    });
+
+    // OIDC Core 1.0 §2: the acrResolver decides acr and amr from the login methods of the approval.
+    it('should hand the amr of the approval to the acrResolver and put its answer into the tokens', async () => {
+      const acrResolver = vi.fn<AcrResolver>(async ({ amr = [] }) => ({ acr: 'urn:example:mfa', amr }));
+      const { deps, stores, record } = await tokenDependencies(
+        approved({ approvedScope: ['openid', 'offline_access'], amr: ['pwd', 'otp'] }),
+      );
+
+      const response = await redeemDeviceCode({ ...deps, acrResolver }, deviceCodeRequest(record.deviceCode), tokenClient, 'device-client');
+      const body = response?.body as Record<string, string>;
+
+      expect(acrResolver.mock.calls).toEqual([[{ userId: 'alice', clientId: 'device-client', requestedAcrValues: undefined, amr: ['pwd', 'otp'] }]]);
+      expect(decodeJwtPayload(body['id_token'] ?? '')).toMatchObject({ acr: 'urn:example:mfa', amr: ['pwd', 'otp'] });
+      expect(await stores.refreshTokenStore.get(body['refresh_token'] ?? '')).toMatchObject({
+        acr: 'urn:example:mfa',
+        amr: ['pwd', 'otp'],
       });
     });
 

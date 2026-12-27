@@ -16,15 +16,13 @@ export const meta = step({
 });
 
 export async function establishBrowserSession(
-  deps: Pick<ProviderDependencies, 'browserSessionStore' | 'loginPolicy'>,
+  deps: Pick<ProviderDependencies, 'browserSessionStore'>,
   subject: string,
   loginMethods: readonly CompletedLoginMethod[],
 ): Promise<{ sessionId: string; authTime: number }> {
   const browserSessionStore = deps.browserSessionStore;
   const authTime = Math.floor(Date.now() / 1000);
   const sessionId = await generateRandomString(32);
-  // [^login.establish-session.1]
-  const record = deps.loginPolicy === undefined ? {} : { loginMethods };
-  await browserSessionStore.set(sessionId, { subject, authTime, ...record });
+  await browserSessionStore.set(sessionId, { subject, authTime, loginMethods });
   return { sessionId, authTime };
 }

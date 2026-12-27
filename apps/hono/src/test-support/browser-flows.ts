@@ -21,8 +21,8 @@ export const SESSION_AUTH_TIME = 1_700_000_000;
 
 /**
  * Put a browser (OP) session for subject into the stores, and return its id
- * with the Cookie header a browser holding it sends. loginMethods is what a
- * provider with a loginPolicy records of the login.
+ * with the Cookie header a browser holding it sends. loginMethods is what the
+ * login step records of the methods the End-User completed.
  */
 export async function signInBrowser(
   stores: ProviderStores,
@@ -49,13 +49,6 @@ export function cookieHeaderOf(setCookies: readonly string[]): string {
 
 /** The login methods of a browser that signed in with a password alone. */
 export const PASSWORD_ONLY = [{ method: 'password', amr: ['pwd'], time: SESSION_AUTH_TIME }];
-
-/** The answer to an approval that needs more login methods than the browser signed in with. */
-export const MISSING_LOGIN_METHODS = {
-  kind: 'error',
-  error: 'Sign in from an application with every login method this provider requires, then try again.',
-  statusCode: 403,
-};
 
 /** What the mappers of the screens take out of a request that carries this Cookie header (null: none). */
 export function requestWith(cookie: string | null): { cookie: string | null; request: { cookie: string | null } } {
@@ -84,7 +77,6 @@ export function pendingDeviceRecord(overrides: Partial<DeviceAuthorizationRecord
     lastPolledAt: null,
     csrfToken: null,
     bindingHash: null,
-    loginAttempts: 0,
     ...overrides,
   };
 }

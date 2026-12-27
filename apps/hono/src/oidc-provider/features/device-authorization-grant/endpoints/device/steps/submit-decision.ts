@@ -3,13 +3,19 @@ import {
   denyDeviceAuthorization,
   findPendingRecordByUserCode,
   validateVerificationBinding,
+  validateVerificationCsrfToken,
 } from '@maronn-openid-connect/experimental/device-authorization-grant';
 import { buildClearedDeviceBindingCookie, parseDeviceBindingSecret } from '../../../cookies.js';
-import { parseSessionId } from '../../../../../cookies.js';
 import { resolveGrantableScopes } from '../../../../../scopes.js';
-import { type DeviceOutcome, type DeviceDecisionSubmission, verificationFailure } from '../outcome.js';
+import { requireScreenLogin } from '../../../../../screen-login.js';
+import { loginAmrOf } from '../../../../../session.js';
+import {
+  type DeviceDecisionSubmission,
+  type DeviceOutcome,
+  deviceApprovalLoginOf,
+  verificationFailure,
+} from '../outcome.js';
 import { step } from '../../../../../endpoints/step.js';
-import { missingLoginMethodsError, sessionMeetsLoginPolicy } from '../../../../../login-policy.js';
 import type { ProviderDependencies } from '../../../../../dependencies.js';
 
 export const meta = step({
@@ -29,25 +35,24 @@ export const meta = step({
 export async function submitDeviceDecision(
   deps: Pick<
     ProviderDependencies,
-    'deviceAuthorizationStore' | 'browserSessionStore' | 'consentResolver' | 'loginMethods' | 'loginPolicy'
+    | 'config'
+    | 'deviceAuthorizationStore'
+    | 'browserSessionStore'
+    | 'transactionStore'
+    | 'consentResolver'
+    | 'loginMethods'
+    | 'loginPolicy'
   >,
   input: DeviceDecisionSubmission,
 ): Promise<DeviceOutcome> {
   const { userCode: submittedUserCode, csrfToken, decision } = input;
 
   const deviceStore = deps.deviceAuthorizationStore;
-  const browserSessionStore = deps.browserSessionStore;
   const consentResolver = deps.consentResolver;
 
   const record = await findPendingRecordByUserCode(submittedUserCode, deviceStore);
   if (!record) {
     return { kind: 'invalid_user_code', userCode: submittedUserCode };
-  }
-
-  const sessionId = parseSessionId(input.cookie);
-  const session = sessionId ? await browserSessionStore.get(sessionId) : undefined;
-  if (!session) {
-    return { kind: 'session_required' };
   }
 
   const clearCookie = buildClearedDeviceBindingCookie(record.userCode);
@@ -56,10 +61,13 @@ export async function submitDeviceDecision(
       record,
       parseDeviceBindingSecret(input.cookie, record.userCode),
     );
+    validateVerificationCsrfToken(record, csrfToken);
 
     if (decision === 'approve') {
       // [^device-authorization-grant.device.submit-decision.5]
-      if (!(await sessionMeetsLoginPolicy(deps, session, record, input.request))) return missingLoginMethodsError();
+      const login = await requireScreenLogin(deps, input.request, deviceApprovalLoginOf(record));
+      if (login.kind === 'login') return login;
+      const { session } = login;
       // [^device-authorization-grant.device.submit-decision.1]
       const approved = await approveDeviceAuthorization({
         record,
@@ -67,6 +75,7 @@ export async function submitDeviceDecision(
         csrfToken,
         subject: session.subject,
         authTime: session.authTime,
+        amr: loginAmrOf(session),
       });
 
       // [^device-authorization-grant.device.submit-decision.2]

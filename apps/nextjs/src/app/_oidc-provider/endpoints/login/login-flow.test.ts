@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openBrowser, type Shown } from '../../../../test-support/browser';
+import { formsOn, openBrowser, type Shown } from '../../../../test-support/browser';
 import { formPost, providerDependencies, providerRequestOf, TEST_ISSUER } from '../../../../test-support/context';
 import { decodeJwt } from '../../../../test-support/jwt';
 import { codeLogin, codeLoginView } from '../../../../test-support/login-methods';
@@ -82,11 +82,6 @@ async function setUp(options: Partial<OidcProviderOptions> = {}) {
       return decodeJwt((JSON.parse(String(body)) as { id_token: string }).id_token).payload;
     },
   };
-}
-
-/** The ids of the login methods whose form the page shows. */
-function formsOn({ html }: Shown): string[] {
-  return [...html.matchAll(/name="login_method" value="([^"]*)"/g)].map(([, id = '']) => id);
 }
 
 describe('Login from the authorization request to the ID Token', () => {

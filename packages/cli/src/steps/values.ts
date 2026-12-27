@@ -80,18 +80,18 @@ export const STEP_VALUES: Readonly<Record<string, readonly StepValue[]>> = {
   device: [
     {
       name: 'outcome',
-      type: "'code_entry' | 'login' | 'approval' | 'completed' | 'invalid_user_code' | 'invalid_credentials' | 'locked_out' | 'session_required' | 'error'",
+      type: "'code_entry' | 'code_accepted' | 'login' | 'approval' | 'completed' | 'invalid_user_code' | 'error'",
       read: 'outcome.kind',
-      meaning: '処理の結果。`code_entry` はコードを入力する画面、`login` はログインの画面、`approval` は承認の画面を出す。`completed` は承認か拒否を記録した。`locked_out` はログインに失敗し続けたので、拒否を記録した。ほかは失敗。',
+      meaning: '処理の結果。`code_entry` はコードを入力する画面、`approval` は承認の画面を出す。`code_accepted` はコードを受け付けたので承認の画面へ、`login` はログインが要るので `/login` へリダイレクトする。`completed` は承認か拒否を記録した。ほかは失敗。',
     },
     { name: 'approved', type: 'boolean | undefined', read: "outcome.kind === 'completed' ? outcome.approved : undefined", meaning: '`outcome` が `completed` のとき、承認なら true、拒否なら false。ほかは undefined。' },
   ],
   ciba: [
     {
       name: 'outcome',
-      type: "'login' | 'pending_requests' | 'completed' | 'invalid_credentials' | 'invalid_decision' | 'locked_out' | 'session_required' | 'error'",
+      type: "'login' | 'pending_requests' | 'completed' | 'invalid_decision' | 'error'",
       read: 'outcome.kind',
-      meaning: '処理の結果。`login` はログインの画面、`pending_requests` は承認を待つリクエストの一覧を出す。`completed` は承認か拒否を記録した。ほかは失敗。',
+      meaning: '処理の結果。`pending_requests` は承認を待つリクエストの一覧を出す。`login` はログインが要るので `/login` へリダイレクトする。`completed` は承認か拒否を記録した。ほかは失敗。',
     },
     { name: 'approved', type: 'boolean | undefined', read: "outcome.kind === 'completed' ? outcome.approved : undefined", meaning: '`outcome` が `completed` のとき、承認なら true、拒否なら false。ほかは undefined。' },
   ],

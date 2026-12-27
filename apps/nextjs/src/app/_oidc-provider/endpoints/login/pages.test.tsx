@@ -5,8 +5,8 @@ import { providerDependencies, providerRequestOf, providerRequestTo, formPost } 
 import { storeTransaction } from '../../../../test-support/fixtures';
 import { codeLogin, codeLoginView } from '../../../../test-support/login-methods';
 import { loginMethodViewsFor, type OidcProviderOptions } from '../../app';
-import type { AuthTransaction } from '../../core';
 import { registerUser } from '../../db/memory/users';
+import type { LoginTransaction } from '../../login-progress';
 import type { PageInput, PageRedirect } from '../../pages/react-page';
 import { edge } from '../../provider';
 import type { ProviderResponse } from '../handler';
@@ -24,7 +24,7 @@ vi.mock('./pipeline', async (importActual) => {
 async function rendered(
   query: string,
   input: {
-    transaction?: Partial<AuthTransaction>;
+    transaction?: Partial<LoginTransaction>;
     options?: Partial<OidcProviderOptions>;
     loginMethodViews?: PageInput['loginMethodViews'];
   } = {},
@@ -149,7 +149,7 @@ describe('loginAnswerRoute', () => {
 
 describe('loginSubmitRoute', () => {
   /** The provider with alice, a code as the second method for everyone, and a transaction this browser is in. */
-  async function setUp() {
+  async function setUp(transaction: Partial<LoginTransaction> = {}) {
     const { deps, db, stores } = await providerDependencies({
       options: {
         loginMethods: [passwordLogin, codeLogin],
@@ -158,7 +158,7 @@ describe('loginSubmitRoute', () => {
       },
     });
     await registerUser(db, { sub: 'alice', password: 'correct-password' });
-    await storeTransaction(stores, 'txn-1');
+    await storeTransaction(stores, 'txn-1', transaction);
     /** The csrf_token of the form this browser is shown now, and the answer to sending it. */
     const submit = (fields: Record<string, string>): Promise<ProviderResponse> => {
       const request = formPost(
@@ -198,6 +198,25 @@ describe('loginSubmitRoute', () => {
       status: 303,
       headers: { Location: 'https://op.example.com/consent?transaction_id=txn-1' },
       cookies: [`session_id=${sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/`],
+      body: null,
+    });
+  });
+
+  // /device and /ciba ask for the login of this page, so the browser goes back there and not to /consent.
+  it('should go back to the screen of the provider that asked for the login after the last method', async () => {
+    const { db, submit } = await setUp({ returnTo: '/ciba' });
+    await submit({ login_method: 'password', username: 'alice', password: 'correct-password' });
+
+    const answer = await submit({ login_method: 'code', code: '123456' });
+
+    const [sessionId] = [...db.browserSessions.keys()];
+    expect(answer).toEqual({
+      status: 303,
+      headers: { Location: 'https://op.example.com/ciba' },
+      cookies: [
+        `session_id=${sessionId}; HttpOnly; Secure; SameSite=Lax; Path=/`,
+        '__Host-oidc_txn=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0',
+      ],
       body: null,
     });
   });

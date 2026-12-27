@@ -199,7 +199,9 @@ CREATE INDEX IF NOT EXISTS federated_identities_user_id_idx ON federated_identit
 -- exchanged. status moves requested -> upstream_pending -> authenticated ->
 -- code_issued -> token_issued, or ends as failed without a code. The
 -- Implicit Flow, whose authorization endpoint returns the tokens itself,
--- moves from authenticated to token_issued.
+-- moves from authenticated to token_issued. A login that a screen of the OP
+-- itself asks for (/device, /ciba) is a transaction too. It never has a code,
+-- so it ends as failed once the browser is back on that screen.
 CREATE TABLE IF NOT EXISTS transactions (
   transaction_id VARCHAR(5000) PRIMARY KEY,
   status         VARCHAR(1000) NOT NULL CHECK (status IN
@@ -212,6 +214,9 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 
 -- Authentication_request: the validated parameters of the authorization request.
+-- For a login that a screen of the OP itself asks for, client_id is the client
+-- the user decides about there (the issuer when there is none yet),
+-- redirect_uri is that screen and response_type is none.
 CREATE TABLE IF NOT EXISTS authentication_requests (
   transaction_id        VARCHAR(5000) PRIMARY KEY
     REFERENCES transactions (transaction_id) ON DELETE CASCADE,
@@ -332,7 +337,7 @@ CREATE INDEX IF NOT EXISTS refresh_tokens_access_token_id_idx ON refresh_tokens 
 
 -- Not in the ER model: OP browser sessions (the session_id cookie) for SSO,
 -- prompt=none and max_age. login_methods holds the login methods the user
--- completed, as JSON. Only an OP that passes the loginPolicy option writes it.
+-- completed, as JSON.
 CREATE TABLE IF NOT EXISTS browser_sessions (
   session_id    TEXT PRIMARY KEY,
   subject       TEXT NOT NULL,

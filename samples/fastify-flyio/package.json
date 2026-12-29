@@ -16,7 +16,7 @@
   "dependencies": {
     "@maronn-openid-connect/experimental": "workspace:*",
     "@maronn-openid-connect/google-login": "workspace:*",
-    "hono": "^5.0.1"
+    "hono": "^5.0.5"
   },
   "devDependencies": {
     "@maronn-openid-connect/cli": "workspace:*",

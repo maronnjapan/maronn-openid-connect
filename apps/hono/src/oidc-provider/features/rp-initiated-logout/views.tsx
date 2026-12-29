@@ -5,10 +5,12 @@ import {
   Layout,
   type Views,
 } from '../../views.js';
+import type { LogoutRequestError } from './decision.js';
 import { postLogoutRedirectScript } from './redirect-script.js';
 
 export interface LogoutConfirmationPageParams {
   csrfToken: string;
+  error?: LogoutRequestError;
 }
 
 export interface LogoutCompletedPageParams {}
@@ -27,15 +29,31 @@ declare module '../../views.js' {
 }
 
 function defaultLogoutConfirmationPage(params: LogoutConfirmationPageParams): JSX.Element {
+  const form = (
+    <form method="post" action="/logout/approve">
+      <input type="hidden" name="csrf_token" value={params.csrfToken} />
+      <button type="submit">Log out</button>
+    </form>
+  );
+  if (params.error === undefined) {
+    return (
+      <Layout title="Log out">
+        <h1>Log out</h1>
+        <p>Do you want to log out of the OpenID Provider?</p>
+        <p>If you did not request this, close this page.</p>
+        {form}
+      </Layout>
+    );
+  }
   return (
-    <Layout title="Log out">
-      <h1>Log out</h1>
-      <p>Do you want to log out of the OpenID Provider?</p>
+    <Layout title="Error">
+      <h1>Error</h1>
+      <p>{params.error.error}</p>
+      <p>{params.error.errorDescription}</p>
+      <h2>Log out</h2>
+      <p>Do you still want to log out of the OpenID Provider?</p>
       <p>If you did not request this, close this page.</p>
-      <form method="post" action="/logout/approve">
-        <input type="hidden" name="csrf_token" value={params.csrfToken} />
-        <button type="submit">Log out</button>
-      </form>
+      {form}
     </Layout>
   );
 }

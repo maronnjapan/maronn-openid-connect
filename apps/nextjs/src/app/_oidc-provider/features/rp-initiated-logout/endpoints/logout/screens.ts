@@ -1,3 +1,4 @@
+import type { LogoutRequestError } from '../../decision';
 import type { LogoutOutcome } from './outcome';
 import {
   postLogoutRedirectScript,
@@ -13,7 +14,7 @@ export function respond(outcome: LogoutOutcome): ProviderResponse {
     return errorPage('Invalid logout confirmation', 400);
   }
   if (outcome.kind === 'confirmation') {
-    return confirmationScreen(outcome.csrfToken, outcome.cookies);
+    return confirmationScreen(outcome.csrfToken, outcome.cookies, outcome.error);
   }
   if (outcome.kind === 'redirect') {
     if (outcome.frontchannelLogoutUris.length > 0) {
@@ -33,20 +34,42 @@ export function respond(outcome: LogoutOutcome): ProviderResponse {
   return completedScreen(outcome.cookies);
 }
 
-export function confirmationScreen(csrfToken: string, cookies: readonly string[]): ProviderResponse {
-  return htmlResponse(
-    `<!DOCTYPE html>
+export function confirmationScreen(
+  csrfToken: string,
+  cookies: readonly string[],
+  error?: LogoutRequestError,
+): ProviderResponse {
+  const form = `  <form method="POST" action="/logout/approve">
+    <input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}" />
+    <button type="submit">Log out</button>
+  </form>
+`;
+  if (error === undefined) {
+    return htmlResponse(
+      `<!DOCTYPE html>
 <html>
 <head><title>Log out</title></head>
 <body>
   <h1>Log out</h1>
   <p>Do you want to log out of the OpenID Provider?</p>
   <p>If you did not request this, close this page.</p>
-  <form method="POST" action="/logout/approve">
-    <input type="hidden" name="csrf_token" value="${escapeHtml(csrfToken)}" />
-    <button type="submit">Log out</button>
-  </form>
-</body>
+${form}</body>
+</html>`,
+      { cookies },
+    );
+  }
+  return htmlResponse(
+    `<!DOCTYPE html>
+<html>
+<head><title>Error</title></head>
+<body>
+  <h1>Error</h1>
+  <p>${escapeHtml(error.error)}</p>
+  <p>${escapeHtml(error.errorDescription)}</p>
+  <h2>Log out</h2>
+  <p>Do you still want to log out of the OpenID Provider?</p>
+  <p>If you did not request this, close this page.</p>
+${form}</body>
 </html>`,
     { cookies },
   );

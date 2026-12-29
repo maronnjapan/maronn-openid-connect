@@ -162,7 +162,7 @@ describe('processEndSessionRequest', () => {
         parameters: parametersOf({ id_token_hint: idTokenHint, post_logout_redirect_uri: postLogoutRedirectUri }),
       });
 
-      expect(outcome).toMatchObject({ kind: 'confirmation' });
+      expect(outcome).toMatchObject({ kind: 'confirmation', error: { error: 'invalid_request', errorDescription: 'post_logout_redirect_uri is not registered' } });
       expect(confirmationOf(outcome)?.redirectTo).toBeNull();
       expect(await stores.browserSessionStore.get(sessionId)).toMatchObject({ subject: 'alice' });
     });
@@ -176,7 +176,7 @@ describe('processEndSessionRequest', () => {
         parameters: parametersOf({ id_token_hint: idTokenHint, post_logout_redirect_uri: 'https://rp.example.com/bye' }),
       });
 
-      expect(outcome).toMatchObject({ kind: 'confirmation' });
+      expect(outcome).toMatchObject({ kind: 'confirmation', error: { error: 'invalid_request', errorDescription: 'post_logout_redirect_uri is not registered' } });
       expect(confirmationOf(outcome)?.redirectTo).toBeNull();
       expect(await stores.browserSessionStore.get(sessionId)).toMatchObject({ subject: 'alice' });
     });
@@ -189,7 +189,7 @@ describe('processEndSessionRequest', () => {
 
       const outcome = await processEndSessionRequest(deps, { cookie, parameters: [] });
 
-      expect(outcome).toMatchObject({ kind: 'confirmation' });
+      expect(outcome).not.toHaveProperty('error');
       expect(confirmationOf(outcome)).toEqual({
         csrfSecret: (outcome as Extract<LogoutOutcome, { kind: 'confirmation' }>).csrfToken,
         redirectTo: null,
@@ -212,6 +212,7 @@ describe('processEndSessionRequest', () => {
       });
 
       expect(outcome).toMatchObject({ kind: 'confirmation' });
+      expect(outcome).not.toHaveProperty('error');
       expect(confirmationOf(outcome)?.redirectTo).toBe('https://rp.example.com/bye');
       expect(await stores.browserSessionStore.get(sessionId)).toMatchObject({ subject: 'alice' });
     });
@@ -228,7 +229,7 @@ describe('processEndSessionRequest', () => {
         }),
       });
 
-      expect(outcome).toMatchObject({ kind: 'confirmation' });
+      expect(outcome).toMatchObject({ kind: 'confirmation', error: { error: 'invalid_request', errorDescription: 'id_token_hint is not valid' } });
       expect(confirmationOf(outcome)?.redirectTo).toBeNull();
     });
 
@@ -246,8 +247,30 @@ describe('processEndSessionRequest', () => {
         }),
       });
 
-      expect(outcome).toMatchObject({ kind: 'confirmation' });
+      expect(outcome).toMatchObject({ kind: 'confirmation', error: { error: 'invalid_request', errorDescription: 'id_token_hint is not valid' } });
       expect(confirmationOf(outcome)?.redirectTo).toBeNull();
+    });
+
+    // RP-Initiated Logout 1.0 §2 MUST ask without a hint; §3: no client to check the URI against, so no redirect.
+    it.each([
+      ['without client_id', {}],
+      ['with client_id', { client_id: 'rp-client' }],
+    ])('should ask for confirmation and name the missing id_token_hint for a post_logout_redirect_uri %s', async (_name, extra) => {
+      const { deps, stores, sessionId, cookie } = await logoutRequest({
+        postLogoutRedirectUris: { 'rp-client': ['https://rp.example.com/bye'] },
+      });
+
+      const outcome = await processEndSessionRequest(deps, {
+        cookie,
+        parameters: parametersOf({ post_logout_redirect_uri: 'https://rp.example.com/bye', ...extra }),
+      });
+
+      expect(outcome).toMatchObject({
+        kind: 'confirmation',
+        error: { error: 'invalid_request', errorDescription: 'id_token_hint is missing' },
+      });
+      expect(confirmationOf(outcome)?.redirectTo).toBeNull();
+      expect(await stores.browserSessionStore.get(sessionId)).toMatchObject({ subject: 'alice' });
     });
 
     // A request without a Cookie header names no session, so even a valid hint of alice proves no logout of this browser.
@@ -258,6 +281,7 @@ describe('processEndSessionRequest', () => {
       const outcome = await processEndSessionRequest(deps, { cookie, parameters: parametersOf({ id_token_hint: idTokenHint }) });
 
       expect(outcome).toMatchObject({ kind: 'confirmation' });
+      expect(outcome).not.toHaveProperty('error');
       expect(await stores.browserSessionStore.get(sessionId)).toMatchObject({ subject: 'alice' });
     });
   });
@@ -292,7 +316,7 @@ describe('processEndSessionRequest', () => {
         ],
       });
 
-      expect(outcome).toMatchObject({ kind: 'confirmation' });
+      expect(outcome).toMatchObject({ kind: 'confirmation', error: { error: 'invalid_request', errorDescription: 'id_token_hint is not valid' } });
       expect(await stores.browserSessionStore.get(sessionId)).toMatchObject({ subject: 'alice' });
     });
   });

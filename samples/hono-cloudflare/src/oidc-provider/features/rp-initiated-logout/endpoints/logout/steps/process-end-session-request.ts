@@ -1,4 +1,4 @@
-import { decideLogoutFlow } from '../../../decision.js';
+import { decideLogoutFlow, logoutRequestErrorOf } from '../../../decision.js';
 import { extractIdTokenHintAudience, parseEndSessionRequest } from '../../../end-session-request.js';
 import { resolvePostLogoutRedirect } from '../../../redirect.js';
 import {
@@ -86,10 +86,17 @@ export async function processEndSessionRequest(
 
   if (requiresConfirmation) {
     const csrfSecret = generateRandomString(32);
+    const error = logoutRequestErrorOf({
+      idTokenHintPresent: request.idTokenHint !== undefined,
+      verifiedClientId: decision.verifiedClientId,
+      postLogoutRedirectUri: request.postLogoutRedirectUri,
+      redirectTo,
+    });
     return {
       kind: 'confirmation',
       csrfToken: csrfSecret,
       cookies: [buildLogoutConfirmationCookie({ csrfSecret, redirectTo })],
+      ...(error === null ? {} : { error }),
     };
   }
 

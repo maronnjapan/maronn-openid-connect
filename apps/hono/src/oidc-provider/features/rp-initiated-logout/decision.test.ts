@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideLogoutFlow } from './decision.js';
+import { decideLogoutFlow, logoutRequestErrorOf } from './decision.js';
 
 describe('decideLogoutFlow', () => {
   // RP-Initiated Logout 1.0 §2: 有効な id_token_hint が現在の OP セッションの
@@ -102,5 +102,76 @@ describe('decideLogoutFlow', () => {
         }),
       ).toEqual({ requiresConfirmation: true, verifiedClientId: null });
     });
+  });
+});
+
+describe('logoutRequestErrorOf', () => {
+  // RP-Initiated Logout 1.0 §4: the OP may tell the End-User why it does not redirect.
+  it('should name an id_token_hint that is present but not valid', () => {
+    expect(
+      logoutRequestErrorOf({
+        idTokenHintPresent: true,
+        verifiedClientId: null,
+        postLogoutRedirectUri: undefined,
+        redirectTo: null,
+      }),
+    ).toEqual({ error: 'invalid_request', errorDescription: 'id_token_hint is not valid' });
+  });
+
+  it('should name the invalid id_token_hint first when the post_logout_redirect_uri cannot be checked either', () => {
+    expect(
+      logoutRequestErrorOf({
+        idTokenHintPresent: true,
+        verifiedClientId: null,
+        postLogoutRedirectUri: 'https://rp.example.com/bye',
+        redirectTo: null,
+      }),
+    ).toEqual({ error: 'invalid_request', errorDescription: 'id_token_hint is not valid' });
+  });
+
+  // RP-Initiated Logout 1.0 §3: without a hint the OP cannot tell which client the URI is registered for.
+  it('should name a missing id_token_hint when a post_logout_redirect_uri is requested', () => {
+    expect(
+      logoutRequestErrorOf({
+        idTokenHintPresent: false,
+        verifiedClientId: null,
+        postLogoutRedirectUri: 'https://rp.example.com/bye',
+        redirectTo: null,
+      }),
+    ).toEqual({ error: 'invalid_request', errorDescription: 'id_token_hint is missing' });
+  });
+
+  // RP-Initiated Logout 1.0 §3 MUST NOT: a URI that does not exactly match a registered one.
+  it('should name a post_logout_redirect_uri that is not registered for the client of a valid hint', () => {
+    expect(
+      logoutRequestErrorOf({
+        idTokenHintPresent: true,
+        verifiedClientId: 'client-1',
+        postLogoutRedirectUri: 'https://rp.example.com/bye?foo=bar',
+        redirectTo: null,
+      }),
+    ).toEqual({ error: 'invalid_request', errorDescription: 'post_logout_redirect_uri is not registered' });
+  });
+
+  it('should find no error in a request without parameters', () => {
+    expect(
+      logoutRequestErrorOf({
+        idTokenHintPresent: false,
+        verifiedClientId: null,
+        postLogoutRedirectUri: undefined,
+        redirectTo: null,
+      }),
+    ).toBeNull();
+  });
+
+  it('should find no error when the valid hint resolves the post_logout_redirect_uri', () => {
+    expect(
+      logoutRequestErrorOf({
+        idTokenHintPresent: true,
+        verifiedClientId: 'client-1',
+        postLogoutRedirectUri: 'https://rp.example.com/bye',
+        redirectTo: 'https://rp.example.com/bye',
+      }),
+    ).toBeNull();
   });
 });

@@ -45,7 +45,10 @@ async function respond(views: Views, outcome: LogoutOutcome): Promise<ProviderRe
   }
   if (outcome.kind === 'confirmation') {
     return withCookies(
-      await renderLogoutConfirmationPage(views, { csrfToken: outcome.csrfToken }),
+      await renderLogoutConfirmationPage(views, {
+        csrfToken: outcome.csrfToken,
+        ...(outcome.error === undefined ? {} : { error: outcome.error }),
+      }),
       outcome.cookies,
     );
   }

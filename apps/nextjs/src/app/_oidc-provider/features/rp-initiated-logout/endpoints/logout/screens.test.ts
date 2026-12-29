@@ -18,6 +18,32 @@ describe('respond', () => {
     expect(response.cookies).toEqual([CLEARED_SESSION]);
   });
 
+  // RP-Initiated Logout 1.0 §4: the OP may show why the request is invalid, and still asks the End-User (§2).
+  it('should answer the confirmation screen with the error of the request above the form', () => {
+    const response = respond({
+      kind: 'confirmation',
+      csrfToken: 'csrf-<1>',
+      cookies: ['logout_confirmation=c1'],
+      error: { error: 'invalid_request', errorDescription: 'id_token_hint is not valid' },
+    });
+    const html = response.body!;
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('<title>Error</title>');
+    expect(html).toContain('<h1>Error</h1>\n  <p>invalid_request</p>\n  <p>id_token_hint is not valid</p>');
+    expect(html).toContain('<p>Do you still want to log out of the OpenID Provider?</p>');
+    expect(html).toContain('<input type="hidden" name="csrf_token" value="csrf-&lt;1&gt;" />');
+    expect(response.cookies).toEqual(['logout_confirmation=c1']);
+  });
+
+  it('should answer the confirmation screen without an error when the request has none', () => {
+    const response = respond({ kind: 'confirmation', csrfToken: 'csrf-1', cookies: [] });
+    const html = response.body!;
+
+    expect(html).toContain('<h1>Log out</h1>');
+    expect(html).not.toContain('<h1>Error</h1>');
+  });
+
   it('should answer the logged-out screen without iframes when there is no front-channel logout URI', () => {
     const response = respond({ kind: 'completed', cookies: [CLEARED_SESSION], frontchannelLogoutUris: [] });
     const html = response.body!;

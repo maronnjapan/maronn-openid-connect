@@ -1,6 +1,8 @@
+import type { LogoutRequestError } from '../../decision';
+
 export type LogoutOutcome =
   | { kind: 'invalid_confirmation' }
-  | { kind: 'confirmation'; csrfToken: string; cookies: string[] }
+  | { kind: 'confirmation'; csrfToken: string; cookies: string[]; error?: LogoutRequestError }
   | { kind: 'redirect'; location: string; cookies: string[]; frontchannelLogoutUris: string[] }
   | { kind: 'completed'; cookies: string[]; frontchannelLogoutUris: string[] };
 

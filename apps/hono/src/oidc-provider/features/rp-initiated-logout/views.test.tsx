@@ -16,6 +16,31 @@ describe('logoutViews', () => {
       expect(html).toContain('<input type="hidden" name="csrf_token" value="csrf-1"/>');
     });
 
+    // RP-Initiated Logout 1.0 §4: the OP may show why the request is invalid, and still asks the End-User (§2).
+    it('should render the error of the request above the confirmation form', async () => {
+      const views = logoutViews({});
+
+      const html = await htmlOf(
+        <views.logoutConfirmationPage
+          csrfToken="csrf-1"
+          error={{ error: 'invalid_request', errorDescription: 'post_logout_redirect_uri is not registered' }}
+        />,
+      );
+
+      expect(html).toContain('<title>Error</title>');
+      expect(html).toContain('<h1>Error</h1><p>invalid_request</p><p>post_logout_redirect_uri is not registered</p>');
+      expect(html).toContain('<p>Do you still want to log out of the OpenID Provider?</p>');
+      expect(html).toContain('<input type="hidden" name="csrf_token" value="csrf-1"/>');
+    });
+
+    it('should render no error without one', async () => {
+      const views = logoutViews({});
+
+      const html = await htmlOf(<views.logoutConfirmationPage csrfToken="csrf-1" />);
+
+      expect(html).not.toContain('<h1>Error</h1>');
+    });
+
     it('should render the logged-out screen', async () => {
       const views = logoutViews({});
 

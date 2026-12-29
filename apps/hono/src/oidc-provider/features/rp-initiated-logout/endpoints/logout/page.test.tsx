@@ -171,6 +171,7 @@ describe('logoutRoute', () => {
     const html = await response.text();
 
     expect(confirmation.status).toBe(200);
+    expect(confirmationHtml).toContain('<h1>Error</h1><p>invalid_request</p><p>post_logout_redirect_uri is not registered</p>');
     expect(confirmationHtml).toContain('<form method="post" action="/logout/approve">');
     expect(sessionBeforeApproval).toMatchObject({ subject: 'alice' });
     expect(response.status).toBe(200);

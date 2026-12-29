@@ -33,7 +33,7 @@ importers:
         version: 5.0.0
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@5.0.1)
+        version: 2.1.11(hono@5.0.5)
       '@maronn-openid-connect/test-reach':
         specifier: workspace:*
         version: link:../../packages/test-reach
@@ -56,8 +56,8 @@ importers:
         specifier: ^11.3.4
         version: 11.3.4(supports-color@10.2.2)
       hono:
-        specifier: ^5.0.1
-        version: 5.0.1
+        specifier: ^5.0.5
+        version: 5.0.5
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -227,8 +227,8 @@ importers:
         specifier: ^5.12.8
         version: 5.12.8
       hono:
-        specifier: ^5.0.1
-        version: 5.0.1
+        specifier: ^5.0.5
+        version: 5.0.5
       next:
         specifier: ^16.5.0
         version: 16.5.0(@playwright/test@1.65.2)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -390,8 +390,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/google-login
       hono:
-        specifier: ^5.0.1
-        version: 5.0.1
+        specifier: ^5.0.5
+        version: 5.0.5
     devDependencies:
       '@maronn-openid-connect/cli':
         specifier: workspace:*
@@ -424,8 +424,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/google-login
       hono:
-        specifier: ^5.0.1
-        version: 5.0.1
+        specifier: ^5.0.5
+        version: 5.0.5
     devDependencies:
       '@maronn-openid-connect/cli':
         specifier: workspace:*
@@ -459,8 +459,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/cli
       hono:
-        specifier: ^5.0.1
-        version: 5.0.1
+        specifier: ^5.0.5
+        version: 5.0.5
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
@@ -2846,8 +2846,8 @@ packages:
   hastscript@9.0.1:
     resolution: {integrity: sha512-g7df9rMFX/SPi34tyGCyUBREQoKkapwdY/T04Qn9TDWfHhAYt4/I0gMVirzK5wEzeUqIjEB+LXC/ypb7Aqno5w==}
 
-  hono@5.0.1:
-    resolution: {integrity: sha512-siurwv4W+0FS3eK2HSrvq01HB3HPC4dQCKtjiKVArZfCFgZldKjAqjrSJwjGTFY3oDjOrholT29hcV/VzMiiWw==}
+  hono@5.0.5:
+    resolution: {integrity: sha512-mvf36xYOsOlniL5LK7y1wyFKoF3YjoMDn82/IXNgTsYy9XXkpgr3/sfasrgo+ezNMwFjdS9uTOIjiHvtSztumw==}
     engines: {node: '>=22.12.0'}
 
   html-escaper@2.0.2:
@@ -4676,9 +4676,9 @@ snapshots:
       '@fastify/forwarded': 3.0.2
       ipaddr.js: 2.5.0
 
-  '@hono/node-server@2.1.11(hono@5.0.1)':
+  '@hono/node-server@2.1.11(hono@5.0.5)':
     dependencies:
-      hono: 5.0.1
+      hono: 5.0.5
 
   '@img/colour@1.1.0': {}
 
@@ -6172,7 +6172,7 @@ snapshots:
       property-information: 7.2.0
       space-separated-tokens: 2.0.2
 
-  hono@5.0.1: {}
+  hono@5.0.5: {}
 
   html-escaper@2.0.2: {}
 

@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@maronn-openid-connect/test-reach": "workspace:*",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitest/coverage-istanbul": "5.1.2",

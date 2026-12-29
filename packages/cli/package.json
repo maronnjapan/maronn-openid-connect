@@ -52,7 +52,7 @@
   "devDependencies": {
     "@maronn-openid-connect/test-reach": "workspace:*",
     "@types/express": "^5.0.5",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "fastify": "^5.12.8",

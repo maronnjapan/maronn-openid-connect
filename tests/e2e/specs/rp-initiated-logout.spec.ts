@@ -113,6 +113,34 @@ test.describe('RP-Initiated Logout (RP-Initiated Logout 1.0)', () => {
     await page.goto(`${clientBaseURL}/start`);
     await expect(page).toHaveURL(new RegExp(`^${escapeRegExp(issuer)}/login\\?transaction_id=[^&]+$`));
   });
+
+  test('should name the missing id_token_hint above the confirmation and never redirect', async ({
+    page,
+    request,
+    baseURL,
+  }) => {
+    const issuer = requireBaseUrl(baseURL);
+    const response = await request.get(`${issuer}/.well-known/openid-configuration`);
+    expect(response.status()).toBe(200);
+    const metadata = await response.json() as { end_session_endpoint?: string };
+    test.skip(
+      metadata.end_session_endpoint === undefined,
+      'This sample OP was generated without --enable rp-initiated-logout',
+    );
+
+    // §3: without a hint the OP cannot check the URI, so it does not redirect;
+    // §4 lets it say why, and §2 still asks the End-User before logging out.
+    const logoutUrl = `${issuer}/logout?post_logout_redirect_uri=${encodeURIComponent(postLogoutRedirectUri)}`;
+    await page.goto(logoutUrl);
+    await expect(page).toHaveURL(logoutUrl);
+    await expect(page.getByRole('heading', { name: 'Error' })).toBeVisible();
+    await expect(page.getByText('invalid_request')).toBeVisible();
+    await expect(page.getByText('id_token_hint is missing')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Log out' }).click();
+    await expect(page.getByRole('heading', { name: 'Logged out' })).toBeVisible();
+    await expect(page).toHaveURL(`${issuer}/logout/approve`);
+  });
 });
 
 function requireBaseUrl(baseURL: string | undefined): string {

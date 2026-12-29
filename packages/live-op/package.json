@@ -35,7 +35,7 @@
   "devDependencies": {
     "@maronn-openid-connect/test-catalog": "workspace:*",
     "@maronn-openid-connect/test-reach": "workspace:*",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "@vitest/istanbul-lib-instrument": "2.2.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",

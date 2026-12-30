@@ -1,0 +1,107 @@
+/**
+ * The relations of the code of some roots, read in one go: every file of the
+ * roots compiled together (graph.ts reads each), joined into what every
+ * function calls and every member with the places that implement it.
+ */
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { catalogDeclarations, readFileGraph } from './graph.js';
+import type { Implementation, MemberDoc } from './model.js';
+import { Resolver, type ResolverOptions } from './resolve.js';
+import { moduleOf, overlayConfigs, overlayOf, pathOf, type AnalysisRoot, type RootPlace } from './roots.js';
+import { Compiler, type Overlay, type SourceFile } from './ts.js';
+
+/**
+ * The modules of the roots, by root, sorted: every source file under their
+ * directories the catalog reads, with those that hold only registrations or
+ * startup values. A root the working tree no longer has (one a change moved,
+ * as core from packages/core/src) has only the modules given.
+ *
+ * @param given modules to add to them (the files only a revision has)
+ * @param overlay the files of a revision over the working tree: one it does not have is left out
+ */
+export function rootModules(repository: string, roots: readonly RootPlace[], given: ReadonlyMap<string, readonly string[]> = new Map(), overlay?: Overlay): Map<string, string[]> {
+  const found = new Map<string, Set<string>>([...given].map(([root, modules]) => [root, new Set(modules)]));
+  const visit = (directory: string) => {
+    for (const entry of readdirSync(join(repository, directory), { withFileTypes: true })) {
+      const path = `${directory}/${entry.name}`;
+      if (entry.isDirectory()) visit(path);
+      else if (entry.isFile()) {
+        if (overlay?.get(join(repository, path)) === null) continue;
+        const module = moduleOf(roots, path);
+        if (module === undefined) continue;
+        const set = found.get(module.root) ?? new Set<string>();
+        set.add(module.module);
+        found.set(module.root, set);
+      }
+    }
+  };
+  for (const root of roots) if (existsSync(join(repository, root.directory))) visit(root.directory);
+  return new Map([...found].map(([root, modules]) => [root, [...modules].sort()]));
+}
+
+export interface RelationsInput extends Pick<ResolverOptions, 'paragraph' | 'docOf'> {
+  repository: string;
+  roots: readonly AnalysisRoot[];
+  /** The modules to read, by root (default: every file of the roots). */
+  modules?: ReadonlyMap<string, readonly string[]>;
+  /** Files whose text differs from the one on disk (absolute path → text). */
+  overlay?: Overlay;
+  /** Called with every file read, while the compiler runs. */
+  onFile?(fileId: string, file: SourceFile): void;
+}
+
+export interface CodeRelations {
+  /** The id of a function → the functions and the members it calls or hands on, in the order of the code. */
+  relations: Map<string, string[]>;
+  /** Every member a function or an implementation calls, or an object literal implements, by id, with its implementations. */
+  members: Map<string, MemberDoc>;
+}
+
+/** Read the relations of the files of some roots (see the module comment). */
+export function readRelations(input: RelationsInput): CodeRelations {
+  const { repository, roots, overlay } = input;
+  const modules = input.modules ?? rootModules(repository, roots, new Map(), overlay);
+  const compiler = new Compiler(repository, overlayConfigs(repository, roots, modules), overlay);
+  try {
+    // The functions are known before the first call is resolved, so an id names a declaration the catalog reads.
+    const files: Array<{ id: string; root: AnalysisRoot; file: SourceFile }> = [];
+    const functions = new Set<string>();
+    for (const root of roots) {
+      const project = compiler.project(overlayOf(repository, root));
+      for (const module of modules.get(root.name) ?? []) {
+        const file = project.program.getSourceFile(join(repository, pathOf(roots, root.name, module)));
+        if (file === undefined) throw new Error(`The compiler has no source for ${root.name}:${module}`);
+        const id = `${root.name}:${module}`;
+        files.push({ id, root, file });
+        for (const name of catalogDeclarations(file).keys()) functions.add(`${id}#${name}`);
+        input.onFile?.(id, file);
+      }
+    }
+    const resolvers = new Map<string, Resolver>();
+    const relations = new Map<string, string[]>();
+    const implementations = new Map<string, Implementation[]>();
+    for (const { id, root, file } of files) {
+      const resolver = resolvers.get(root.project) ?? new Resolver(compiler.project(overlayOf(repository, root)), {
+        repository,
+        roots,
+        isFunction: (target) => functions.has(target),
+        paragraph: input.paragraph,
+        ...(input.docOf === undefined ? {} : { docOf: input.docOf }),
+      });
+      resolvers.set(root.project, resolver);
+      const graph = readFileGraph(file, id, resolver.resolve([file]));
+      for (const [name, targets] of graph.relations) relations.set(name, targets);
+      for (const { member, ...implementation } of graph.implementations) implementations.set(member, [...(implementations.get(member) ?? []), implementation]);
+    }
+    const members = new Map<string, MemberDoc>();
+    for (const resolver of resolvers.values()) for (const [id, member] of resolver.members) if (!members.has(id)) members.set(id, member);
+    for (const [id, found] of implementations) {
+      const member = members.get(id);
+      if (member !== undefined) members.set(id, { ...member, implementations: found.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) });
+    }
+    return { relations, members };
+  } finally {
+    compiler.close();
+  }
+}

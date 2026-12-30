@@ -21,7 +21,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import type { BodyEntry, Failure, FlowEndpoint, FrameFile, FunctionEntry, MapChanges, MapData, MemberDoc, OpFlow } from './model.js';
+import type { BodyEntry, Failure, FlowEndpoint, FlowStep, FrameFile, FunctionEntry, MapChanges, MapData, MemberDoc, OpFlow } from './model.js';
 import { escapingFailures } from './failures.js';
 import { featureOfPath, sourceFeatureRanges } from './features.js';
 import { createSourceHighlighter, highlightSource } from './highlight.js';
@@ -297,7 +297,11 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
       ...flow,
       endpoints: flow.endpoints.map((endpoint): FlowEndpoint => {
         const root = head.endpointRoots.get(`${definition.source}:${endpoint.id}`) ?? '';
-        const withRoot: FlowEndpoint = { ...endpoint, root, ...(endpoint.summary === undefined ? {} : { summary: plain(endpoint.summary) }) };
+        const steps = endpoint.steps.map((step): FlowStep => {
+          const own = step.functionId === undefined ? undefined : functions[step.functionId];
+          return own === undefined ? step : { ...step, calls: own.calls, ...(own.members === undefined ? {} : { members: own.members }) };
+        });
+        const withRoot: FlowEndpoint = { ...endpoint, root, steps, ...(endpoint.summary === undefined ? {} : { summary: plain(endpoint.summary) }) };
         if (endpoint.module !== undefined && head.texts.has(`${definition.source}:${definition.root}/${endpoint.module}`)) withRoot.source = sourceOf(definition.source, `${definition.root}/${endpoint.module}`);
         return withRoot;
       }),

@@ -4,8 +4,10 @@
  *
  * In the repository the CLI reads them straight from apps/ (so a change to an
  * app is generated without a rebuild). The published package has no apps/: it
- * carries the copy `pnpm run build` makes in templates/ (collect.ts), with the
- * catalog of the steps baked into templates/<source>/<root>.catalog.json.
+ * carries the copy `pnpm run build` makes in templates/ (scripts/collect.mjs),
+ * with the catalog of the steps baked into templates/<source>/<root>.catalog.json.
+ * The graph of the functions (graph.ts) is read from templates/graph.json in
+ * both: only the build reads it from the code, with the TypeScript compiler.
  * core sits in the Hono source (apps/hono/src/oidc-provider/core/), so it is
  * read with that source: from apps/ in the repository, from templates/hono/ in
  * the published package.
@@ -14,7 +16,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CommentIndex, languageOf, parseComments, type CommentFile, type Language } from './comments.js';
-import { analyzeFunctions, type FunctionCatalog, type FunctionProject, type FunctionRoot } from './functions.js';
+import type { FunctionRoot } from './functions.js';
+import type { CodeGraph } from './graph.js';
 import { buildSourceCatalog, type SourceCatalog } from './meta.js';
 
 export interface SourceDefinition {
@@ -56,7 +59,7 @@ export interface FrameworkDefinition {
 
 export interface ExtractionDefinition {
   sources: Record<string, SourceDefinition>;
-  /** The packages whose functions the function catalog reads (see functions.ts). */
+  /** The packages whose functions the graph holds (see graph.ts). */
   libraries?: Record<string, LibraryDefinition>;
   frameworks: Record<string, FrameworkDefinition>;
   /** The comments file of the repository (comments.ts), relative to the package root; absent for a definition without one. */
@@ -220,7 +223,7 @@ export function readLibraryComments(
   return comments;
 }
 
-/** The comments of every root of the function catalog (the libraries and the sources): root → path of the source file under the root → its comments. */
+/** The comments of every root of the graph (the libraries and the sources): root → path of the source file under the root → its comments. */
 export function readRootComments(definition: ExtractionDefinition, packageRoot = PACKAGE_ROOT): Map<string, Map<string, CommentFile>> {
   const index = readCommentIndex(definition, packageRoot);
   const roots = new Map<string, Map<string, CommentFile>>();
@@ -230,9 +233,9 @@ export function readRootComments(definition: ExtractionDefinition, packageRoot =
 }
 
 // ---------------------------------------------------------------------------
-// The function catalog (functions.ts)
+// The graph (graph.ts)
 
-/** A library whose functions the catalog reads (extract.json `libraries`). */
+/** A library whose functions the graph holds (extract.json `libraries`). */
 export interface LibraryDefinition {
   /**
    * The specifier the apps import the library by: a package the generated
@@ -247,8 +250,8 @@ export interface LibraryDefinition {
   exclude: string[];
 }
 
-/** The name of the baked function catalog under templates/. */
-export const FUNCTION_CATALOG_FILE = 'functions.catalog.json';
+/** The name of the graph under templates/. */
+export const CODE_GRAPH_FILE = 'graph.json';
 
 /** The files of a library, by path relative to its source directory; undefined outside the repository. */
 export function readLibraryFiles(
@@ -311,12 +314,10 @@ export function readSourceLibraryFiles(
 }
 
 /**
- * The roots of the function catalog: every library and every source of
- * extract.json, each with its directory, so an import resolves in the root
- * whose directory holds its target and a source leaves the files of a library
- * inside it (core) to that library. Undefined outside the repository (the
- * published package has no library sources; it carries the baked catalog
- * instead).
+ * The roots the functions are read from: every library and every source of
+ * extract.json, each with its directory, so a source leaves the files of a
+ * library inside it (core) to that library. Undefined outside the repository
+ * (the published package has no library sources; it carries the graph instead).
  */
 export function readFunctionRoots(definition: ExtractionDefinition, packageRoot = PACKAGE_ROOT): FunctionRoot[] | undefined {
   const roots: FunctionRoot[] = [];
@@ -324,7 +325,7 @@ export function readFunctionRoots(definition: ExtractionDefinition, packageRoot 
   for (const [name, library] of Object.entries(definition.libraries ?? {})) {
     const files = readLibraryFiles(name, definition, packageRoot);
     if (files === undefined) return undefined;
-    roots.push({ name, ...(library.package === undefined ? {} : { specifier: library.package }), directory: posix.normalize(library.directory), files, comments: readLibraryComments(name, definition, packageRoot, index) });
+    roots.push({ name, directory: posix.normalize(library.directory), files, comments: readLibraryComments(name, definition, packageRoot, index) });
   }
   for (const name of Object.keys(definition.sources)) {
     const source = definition.sources[name] as SourceDefinition;
@@ -335,33 +336,18 @@ export function readFunctionRoots(definition: ExtractionDefinition, packageRoot 
   return roots;
 }
 
-let cachedProject: FunctionProject | undefined;
+let cachedGraph: CodeGraph | undefined;
 
 /**
- * The function project of the repository, or of the baked catalog in the
- * published package (which answers no span: that needs the sources).
+ * The graph the build wrote (graph.ts). In the repository too: the relations
+ * are those of the code at the last `pnpm run build`.
  */
-export function functionProject(packageRoot = PACKAGE_ROOT): FunctionProject {
-  if (cachedProject !== undefined) return cachedProject;
-  const definition = readExtractionDefinition(packageRoot);
-  const roots = readFunctionRoots(definition, packageRoot);
-  if (roots !== undefined) {
-    cachedProject = analyzeFunctions(roots);
-    return cachedProject;
+export function readCodeGraph(packageRoot = PACKAGE_ROOT): CodeGraph {
+  if (cachedGraph !== undefined) return cachedGraph;
+  const path = join(packageRoot, 'templates', CODE_GRAPH_FILE);
+  if (!existsSync(path)) {
+    throw new Error(`The graph of the functions is missing: run pnpm run build in packages/cli (${path})`);
   }
-  const baked = join(packageRoot, 'templates', FUNCTION_CATALOG_FILE);
-  if (!existsSync(baked)) {
-    throw new Error(`The function catalog is missing: run pnpm run build in packages/cli (${baked})`);
-  }
-  const catalog = JSON.parse(readFileSync(baked, 'utf-8')) as FunctionCatalog;
-  cachedProject = {
-    catalog,
-    spanOf: () => undefined,
-  };
-  return cachedProject;
-}
-
-/** The function catalog (see functionProject). */
-export function readFunctionCatalog(packageRoot = PACKAGE_ROOT): FunctionCatalog {
-  return functionProject(packageRoot).catalog;
+  cachedGraph = JSON.parse(readFileSync(path, 'utf-8')) as CodeGraph;
+  return cachedGraph;
 }

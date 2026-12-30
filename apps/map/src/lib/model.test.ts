@@ -100,8 +100,8 @@ describe('commandLine', () => {
 
 describe('usesOf', () => {
   it('should find the step whose function a card is, and the steps that call it', () => {
-    expect(usesOf(flow, 'hono:a.ts#parseTokenRequest').map((use) => [use.step.id, use.as])).toEqual([['parse-request', 'function']]);
-    expect(usesOf(flow, 'core:b.ts#isForm').map((use) => use.step.id)).toEqual(['parse-request', 'validate-refresh-token-grant']);
+    expect(usesOf(data, flow, 'hono:a.ts#parseTokenRequest').map((use) => [use.step.id, use.as])).toEqual([['parse-request', 'function']]);
+    expect(usesOf(data, flow, 'core:b.ts#isForm').map((use) => use.step.id)).toEqual(['parse-request', 'validate-refresh-token-grant']);
   });
 });
 

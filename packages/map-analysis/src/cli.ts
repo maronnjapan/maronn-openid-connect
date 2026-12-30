@@ -1,8 +1,10 @@
 /**
  * What the analysis takes from the built CLI (packages/cli/dist): the
- * function catalog, the flow of a generation with every feature on, the
- * features of the registry, the frameworks, how comments are joined, how
- * the comments file is read, and which characters of a source are code.
+ * description of every function, the flow of a generation with every feature
+ * on, the features of the registry, the frameworks, how comments are joined,
+ * how the comments file is read, and which characters of a source are code.
+ * What the functions call it does not take: the analysis reads the calls of
+ * the working tree itself (analyze.ts).
  *
  * The CLI publishes only its command line, so the modules are loaded by path
  * (as the map always did). Their shapes are the ones of model.ts.
@@ -14,7 +16,7 @@ import type { CommentsReader } from './comments.js';
 import type { FunctionKind, MapCommand, MapFeature, OpFlow } from './model.js';
 import type { ExtractionDefinition } from '@maronn-openid-connect/code-graph';
 
-/** A card of the function catalog (packages/cli/src/extract/functions.ts). */
+/** A function as its source describes it (FunctionDescription of packages/cli/src/extract/functions.ts). */
 export interface CatalogCard {
   id: string;
   name: string;
@@ -27,8 +29,6 @@ export interface CatalogCard {
   description?: string;
   spec?: string[];
   throws?: string[];
-  calls: string[];
-  calledBy: string[];
 }
 
 export interface Cli {
@@ -39,7 +39,7 @@ export interface Cli {
   frameworks: string[];
   commands: MapCommand[];
   features: MapFeature[];
-  /** The flow of each framework with every feature on, its endpoints and steps naming their modules. */
+  /** The flow of each framework with every feature on, its endpoints and steps naming their modules; the calls of the steps are empty (build.ts fills them from the trees). */
   flows: Record<string, Omit<OpFlow, 'endpoints'> & { endpoints: Array<Omit<OpFlow['endpoints'][number], 'root'>> }>;
   /** Feature key (refreshToken) → id (refresh-token). */
   featureIds: Record<string, string>;
@@ -51,8 +51,6 @@ export interface Cli {
   specReferencesOf(text: string): string[];
   /** The same owner-block boundaries the generator removes when a feature is off. */
   parseOwnerBlocks(text: string): Array<{ feature: string | undefined; startLine: number; endLine: number }>;
-  /** Read the catalog of other roots (the files of a revision): analyzeFunctions of the CLI. */
-  analyzeFunctions(roots: Array<{ name: string; specifier?: string; files: ReadonlyMap<string, string> }>): { catalog: { functions: Record<string, CatalogCard> } };
   /**
    * Which characters of a source are code (1) and which are in a comment, a
    * string, a regular expression or the text of a template (0), as the
@@ -78,9 +76,9 @@ export async function loadCli(cliDist: string): Promise<Cli> {
   const load = async (file: string): Promise<any> => import(pathToFileURL(join(cliDist, file)).href);
   const { buildOpFlow } = await load('flow/build.js');
   const { annotateFlowModules } = await load('flow/modules.js');
-  const { buildOpMap } = await load('explain/map.js');
-  const { PACKAGE_ROOT, functionProject, readExtractionDefinition } = await load('extract/templates.js');
-  const { analyzeFunctions, specReferencesOf } = await load('extract/functions.js');
+  const { MAP_COMMANDS, mapFeatures } = await load('explain/map.js');
+  const { PACKAGE_ROOT, readExtractionDefinition, readFunctionRoots } = await load('extract/templates.js');
+  const { describeFunctions, specReferencesOf } = await load('extract/functions.js');
   const { joinLines, joinLinesFlat } = await load('extract/prose.js');
   const { CommentIndex, languageOf, noteMarkersOf, parseComments, withNotes, withoutComments } = await load('extract/comments.js');
   const language = languageOf() as string;
@@ -90,25 +88,24 @@ export async function loadCli(cliDist: string): Promise<Cli> {
   const { FEATURE_CONFIG_KEYS, FEATURE_REGISTRY, featureKeyOf } = await load('registry.js');
   const { getAvailableFrameworks } = await load('generator.js');
   const features = Object.fromEntries((FEATURE_CONFIG_KEYS as string[]).map((key) => [key, true]));
-  const project = functionProject();
+  const definition = readExtractionDefinition() as ExtractionDefinition;
+  const roots = readFunctionRoots(definition);
+  if (roots === undefined) throw new Error(`The sources extract.json names are missing beside ${PACKAGE_ROOT as string}`);
+  const catalog = describeFunctions(roots) as Record<string, CatalogCard>;
+  const graph = { functions: Object.fromEntries(Object.values(catalog).map((card) => [card.id, { ...card, calls: [], calledBy: [] }])) };
   const frameworks = getAvailableFrameworks() as string[];
   const flows: Cli['flows'] = {};
-  let shared: { commands: MapCommand[]; features: MapFeature[] } | undefined;
-  for (const framework of frameworks) {
-    const flow = annotateFlowModules(buildOpFlow({ features, framework }), framework);
-    const map = buildOpMap({ flow, framework, functions: project.catalog, frameworks });
-    flows[framework] = map.flow;
-    shared ??= { commands: map.commands, features: map.features };
-  }
+  for (const framework of frameworks) flows[framework] = annotateFlowModules(buildOpFlow({ features, framework, graph }), framework);
+  const [first] = Object.values(flows);
   const featureIds: Record<string, string> = {};
   for (const entry of FEATURE_REGISTRY as Array<{ id: string }>) featureIds[featureKeyOf(entry.id) as string] = entry.id;
   return {
     packageRoot: PACKAGE_ROOT as string,
-    definition: readExtractionDefinition() as ExtractionDefinition,
-    catalog: project.catalog.functions as Record<string, CatalogCard>,
+    definition,
+    catalog,
     frameworks,
-    commands: shared?.commands ?? [],
-    features: shared?.features ?? [],
+    commands: [...MAP_COMMANDS] as MapCommand[],
+    features: first === undefined ? [] : (mapFeatures(first) as MapFeature[]),
     flows,
     featureIds,
     joinLines,
@@ -121,7 +118,6 @@ export async function loadCli(cliDist: string): Promise<Cli> {
     },
     specReferencesOf,
     parseOwnerBlocks,
-    analyzeFunctions,
     codeMaskOf(source: string): Uint8Array {
       try {
         return codeMaskOf(source) as Uint8Array;

@@ -25,7 +25,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "pnpm --filter @maronn-openid-connect/code-graph build && tsc && node dist/extract/collect.js",
+    "build": "pnpm --filter @maronn-openid-connect/code-graph build && tsc && node scripts/collect.mjs",
     "test": "vitest run",
     "test:ci": "vitest run",
     "test:watch": "vitest",

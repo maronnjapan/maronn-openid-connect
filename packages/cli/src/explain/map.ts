@@ -5,15 +5,18 @@
  *
  * The map joins three things the CLI already has: the commands and the
  * features of the registry, the flow of a generation (flow/build.ts: the
- * endpoints, their steps and arrows) and the function catalog
- * (extract/functions.ts: every function with its role and its calls). Of the
- * catalog it keeps the cards the steps reach: the function of each step and,
- * transitively, what those functions call.
+ * endpoints, their steps and arrows) and the graph (extract/graph.ts: every
+ * function with its role and its calls, every member of an interface with its
+ * implementations). Of the graph it keeps what the steps reach: the function
+ * of each step and, transitively, what those functions call, through the
+ * implementations of the members the generated code has.
  */
-import { findFunctions, type FunctionCard, type FunctionCatalog } from '../extract/functions.js';
-import { providerCatalog } from '../flow/build.js';
+import { findFunctions, type CodeGraph, type FunctionCard, type MemberCard, type MemberImplementation } from '../extract/graph.js';
+import { readExtractionDefinition } from '../extract/templates.js';
+import { providerCatalog, providerSource } from '../flow/build.js';
 import type { FlowEndpoint, FlowStep, OpFlow } from '../flow/types.js';
-import { FEATURE_REGISTRY, featureKeyOf, type FeatureTier } from '../registry.js';
+import { outputPathOf } from '../generate.js';
+import { enabledFeatureIds, FEATURE_REGISTRY, featureKeyOf, type FeatureTier } from '../registry.js';
 
 export interface MapCommand {
   name: string;
@@ -43,8 +46,10 @@ export interface OpMap {
   frameworks: string[];
   features: MapFeature[];
   flow: OpFlow;
-  /** The cards the steps of the flow reach, by id. */
+  /** The functions the steps of the flow reach, by id. */
   functions: Record<string, FunctionCard>;
+  /** The members the steps of the flow reach, by id, with the implementations this generation has. */
+  members: Record<string, MemberCard>;
 }
 
 export const MAP_COMMANDS: readonly MapCommand[] = [
@@ -73,7 +78,7 @@ export const MAP_COMMANDS: readonly MapCommand[] = [
 export interface BuildOpMapOptions {
   flow: OpFlow;
   framework?: string;
-  functions: FunctionCatalog;
+  graph: CodeGraph;
   frameworks: string[];
 }
 
@@ -95,69 +100,142 @@ export function mapFeatures(flow: OpFlow): MapFeature[] {
   }));
 }
 
-/** The cards reached from some ids: the ids themselves and, transitively, what they call. */
-export function reachableFunctions(
-  catalog: FunctionCatalog,
-  from: Iterable<string>,
-  depth = Number.POSITIVE_INFINITY,
-): Record<string, FunctionCard> {
-  const reached: Record<string, FunctionCard> = {};
-  let frontier = [...new Set(from)];
-  let level = 0;
-  while (frontier.length > 0 && level <= depth) {
-    const next: string[] = [];
-    for (const id of frontier) {
-      if (reached[id] !== undefined) continue;
-      const card = catalog.functions[id];
-      if (card === undefined) continue;
-      reached[id] = card;
-      next.push(...card.calls);
-    }
-    frontier = next;
-    level += 1;
-  }
-  return Object.fromEntries(Object.entries(reached).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+/** The graph with only the implementations `keep` accepts. */
+function withImplementations(graph: CodeGraph, keep: (root: string, module: string) => boolean): CodeGraph {
+  const members = Object.fromEntries(
+    Object.entries(graph.members).map(([id, member]) => {
+      const implementations = member.implementations.filter(({ file }) => {
+        const colon = file.indexOf(':');
+        return keep(file.slice(0, colon), file.slice(colon + 1));
+      });
+      return [id, { ...member, implementations }];
+    }),
+  );
+  return { ...graph, members };
 }
 
-/** The ids a step starts from: its function and its calls. */
+/**
+ * The graph as one app source sees it (hono, or nextjs): each member with the
+ * implementations of that source and of the libraries, whatever the
+ * configuration.
+ */
+export function graphOfSource(graph: CodeGraph, source: string): CodeGraph {
+  const sources = Object.keys(readExtractionDefinition().sources);
+  return withImplementations(graph, (root) => root === source || !sources.includes(root));
+}
+
+/** The graph as a function sees it: with the implementations of its own source, or for a function of a library those of the framework's source. */
+export function graphOfFunction(graph: CodeGraph, card: FunctionCard, framework?: string): CodeGraph {
+  const own = readExtractionDefinition().sources[card.package] !== undefined;
+  return graphOfSource(graph, own ? card.package : providerSource(framework).source);
+}
+
+/**
+ * The graph of one generation: each member with the implementations its output
+ * has (those of the framework, the enabled features and the db kind) and those
+ * of the packages it installs.
+ */
+export function graphOfGeneration(graph: CodeGraph, flow: OpFlow, framework = 'hono'): CodeGraph {
+  const definition = readExtractionDefinition();
+  const generated = definition.frameworks[framework];
+  if (generated === undefined) throw new Error(`extract.json has no ${framework} framework`);
+  const enabled = new Set(enabledFeatureIds(flow.features));
+  const packages = new Set(FEATURE_REGISTRY.filter((entry) => enabled.has(entry.id)).flatMap((entry) => entry.packages));
+  return withImplementations(graph, (root, module) => {
+    const library = definition.libraries?.[root];
+    if (library !== undefined) return library.package === undefined || packages.has(library.package);
+    return root === generated.source && outputPathOf(generated, module, enabled, flow.db ?? 'memory') !== undefined;
+  });
+}
+
+/** Split the ids an implementation calls into the functions and the members. */
+export function callsOfImplementation(implementation: MemberImplementation, graph: Pick<CodeGraph, 'functions' | 'members'>): { calls: string[]; members: string[] } {
+  const calls = implementation.calls ?? [];
+  return { calls: calls.filter((id) => graph.functions[id] !== undefined), members: calls.filter((id) => graph.members[id] !== undefined) };
+}
+
+const byId = <T>(found: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(found).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+
+/**
+ * What is reached from some functions and members: themselves and,
+ * transitively, what the functions call and what the implementations of the
+ * members call. The implementations of a member are at the depth of the member.
+ */
+export function reachedFrom(
+  graph: Pick<CodeGraph, 'functions' | 'members'>,
+  from: Iterable<string>,
+  depth = Number.POSITIVE_INFINITY,
+): Pick<CodeGraph, 'functions' | 'members'> {
+  const functions: Record<string, FunctionCard> = {};
+  const members: Record<string, MemberCard> = {};
+  let frontier = [...new Set(from)];
+  for (let level = 0; frontier.length > 0 && level <= depth; level += 1) {
+    const next: string[] = [];
+    for (const id of frontier) {
+      const card = graph.functions[id];
+      const member = graph.members[id];
+      if (card !== undefined && functions[id] === undefined) {
+        functions[id] = card;
+        next.push(...card.calls, ...(card.members ?? []));
+      } else if (member !== undefined && members[id] === undefined) {
+        members[id] = member;
+        next.push(...member.implementations.flatMap((implementation) => implementation.calls ?? []));
+      }
+    }
+    frontier = next;
+  }
+  return { functions: byId(functions), members: byId(members) };
+}
+
+/** The ids a step starts from: its function and what that calls. */
 export function stepRoots(step: FlowStep): string[] {
-  return [...(step.functionId === undefined ? [] : [step.functionId]), ...step.calls];
+  return [...(step.functionId === undefined ? [] : [step.functionId]), ...step.calls, ...(step.members ?? [])];
 }
 
 /** Build the map (see the module comment). */
 export function buildOpMap(options: BuildOpMapOptions): OpMap {
   const roots = options.flow.endpoints.flatMap((endpoint) => endpoint.steps.flatMap(stepRoots));
-  const map: OpMap = {
+  return {
     version: 2,
     ...(options.framework === undefined ? {} : { framework: options.framework }),
     commands: [...MAP_COMMANDS],
     frameworks: [...options.frameworks],
     features: mapFeatures(options.flow),
     flow: options.flow,
-    functions: reachableFunctions(options.functions, roots),
+    ...reachedFrom(graphOfGeneration(options.graph, options.flow, options.framework), roots),
   };
-  return map;
 }
 
 /** Where a function is used in the provider: a step whose function it is, or whose code calls it. */
 export interface StepUse {
   endpoint: FlowEndpoint;
   step: FlowStep;
-  /** 'function': the card is the step's own function; 'call': the step's code calls it. */
+  /** 'function': the card is the step's own function; 'call': the step's function calls it. */
   as: 'function' | 'call';
+  /** The member whose implementation calls it, when the step's function calls that member and not the card. */
+  through?: MemberCard;
   /** The framework whose flow the use was found in; absent for the flow of the hono source. */
   framework?: string;
 }
 
 /** The steps of a flow that use each function, by function id. */
-export function stepUses(flow: OpFlow, framework?: string): Map<string, StepUse[]> {
+export function stepUses(flow: OpFlow, graph: CodeGraph, framework?: string): Map<string, StepUse[]> {
   const uses = new Map<string, StepUse[]>();
   const add = (id: string, use: StepUse) => uses.set(id, [...(uses.get(id) ?? []), use]);
   const tag = framework === undefined ? {} : { framework };
+  const { members } = graphOfSource(graph, providerSource(framework).source);
   for (const endpoint of flow.endpoints) {
     for (const step of endpoint.steps) {
       if (step.functionId !== undefined) add(step.functionId, { endpoint, step, as: 'function', ...tag });
-      for (const id of step.calls) add(id, { endpoint, step, as: 'call', ...tag });
+      const called = new Set(step.calls);
+      for (const id of called) add(id, { endpoint, step, as: 'call', ...tag });
+      for (const member of (step.members ?? []).flatMap((id) => members[id] ?? [])) {
+        for (const id of member.implementations.flatMap((implementation) => implementation.calls ?? [])) {
+          if (graph.functions[id] === undefined || called.has(id)) continue;
+          called.add(id);
+          add(id, { endpoint, step, as: 'call', through: member, ...tag });
+        }
+      }
     }
   }
   return uses;
@@ -186,8 +264,8 @@ export function stepOf(endpoint: FlowEndpoint, id: string): FlowStep {
 }
 
 /** The one card a name refers to, or an error that lists the candidates (or says there is none). */
-export function functionOf(catalog: FunctionCatalog, name: string): FunctionCard {
-  const found = findFunctions(catalog, name);
+export function functionOf(graph: CodeGraph, name: string): FunctionCard {
+  const found = findFunctions(graph, name);
   if (found.length === 1) return found[0] as FunctionCard;
   if (found.length === 0) {
     throw new Error(`Unknown function "${name}". Name an exported function of core, experimental, google-login or of the apps (fn <name>, fn <root>:<name>)`);

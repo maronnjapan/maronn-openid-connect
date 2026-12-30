@@ -19,7 +19,6 @@ export const meta = step({
   label: 'SSO: 有効な OP のセッションを再利用する',
   spec: 'OIDC Core 1.0 §3.1.2.3',
   function: 'reuseExistingSession',
-  calls: ['consentResolver.hasConsent'],
   consumes: ['request', 'edge', 'promptValues', 'transactionId', 'transaction', 'transactionTtlSeconds', 'verifiedHintSubject'],
   produces: [],
   removable: true,

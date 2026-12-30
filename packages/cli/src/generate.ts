@@ -356,6 +356,32 @@ function isDisabledFeatureFile(sourcePath: string, framework: FrameworkDefinitio
   return owner.kind === 'feature' && !enabled.has(owner.id);
 }
 
+/**
+ * Where a run writes a source file, by path under the output directory;
+ * undefined for a file it leaves out.
+ */
+export function outputPathOf(
+  framework: FrameworkDefinition,
+  sourcePath: string,
+  enabled: ReadonlySet<string>,
+  dbKind: string,
+): string | undefined {
+  const placed = Object.entries(framework.files).find(([, path]) => path === sourcePath);
+  if (placed !== undefined) return placed[0];
+  if (!sourcePath.startsWith(`${framework.root}/`)) return undefined;
+  const rootPath = sourcePath.slice(framework.root.length + 1);
+  if (framework.omit?.includes(rootPath) === true || framework.files[rootPath] !== undefined) return undefined;
+  const db = layoutPaths(framework.layout).db;
+  const owner = ownerOf(rootPath, framework.layout);
+  if (owner.kind === 'feature' && !enabled.has(owner.id)) return undefined;
+  if (owner.kind === 'db') {
+    if (owner.id !== dbKind) return undefined;
+    // db/<kind>/x.ts → db/x.ts: the kind's index.ts is the db/index.ts of the output.
+    return `${db}/${rootPath.slice(`${db}/${dbKind}/`.length)}`;
+  }
+  return rootPath === `${db}/index.ts` ? undefined : rootPath;
+}
+
 /** Which source files the run writes, and where. */
 function selectFiles(
   framework: FrameworkDefinition,
@@ -363,29 +389,15 @@ function selectFiles(
   enabled: ReadonlySet<string>,
   dbKind: string,
 ): Map<string, string> {
-  const placement = new Map<string, string>();
-  const left = new Set([...(framework.omit ?? []), ...Object.keys(framework.files)]);
-  const db = layoutPaths(framework.layout).db;
-  for (const sourcePath of sourceFiles.keys()) {
-    if (!sourcePath.startsWith(`${framework.root}/`)) continue;
-    const rootPath = sourcePath.slice(framework.root.length + 1);
-    if (left.has(rootPath)) continue;
-    const owner = ownerOf(rootPath, framework.layout);
-    if (owner.kind === 'feature' && !enabled.has(owner.id)) continue;
-    if (owner.kind === 'db') {
-      if (owner.id !== dbKind) continue;
-      // db/<kind>/x.ts → db/x.ts: the kind's index.ts is the db/index.ts of the output.
-      placement.set(sourcePath, `${db}/${rootPath.slice(`${db}/${dbKind}/`.length)}`);
-      continue;
-    }
-    if (rootPath === `${db}/index.ts`) continue;
-    placement.set(sourcePath, rootPath);
-  }
   for (const [outputPath, sourcePath] of Object.entries(framework.files)) {
     if (!sourceFiles.has(sourcePath)) {
       throw new Error(`extract.json places ${sourcePath} at ${outputPath}, but the source has no such file`);
     }
-    placement.set(sourcePath, outputPath);
+  }
+  const placement = new Map<string, string>();
+  for (const sourcePath of sourceFiles.keys()) {
+    const outputPath = outputPathOf(framework, sourcePath, enabled, dbKind);
+    if (outputPath !== undefined) placement.set(sourcePath, outputPath);
   }
   return placement;
 }

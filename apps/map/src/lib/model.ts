@@ -94,20 +94,20 @@ export function commandLine(framework: string, features: readonly MapFeature[], 
   return parts.join(' \\\n  ');
 }
 
-/** Where a function is used in a flow: the step whose function it is, or a step whose code calls it. */
+/** Where a function is used in a flow: the step whose function it is, or a step whose code calls it, itself or through a member of an interface (`LoginMethod.describe`). */
 export interface StepUse {
   endpoint: FlowEndpoint;
   step: FlowStep;
   as: 'function' | 'call';
 }
 
-/** The steps of a flow that use a function directly. */
-export function usesOf(flow: OpFlow, id: string): StepUse[] {
+/** The steps of a flow that use a function directly, or through the implementation of a member they call. */
+export function usesOf(data: Pick<MapData, 'members'>, flow: OpFlow, id: string): StepUse[] {
   const uses: StepUse[] = [];
   for (const endpoint of flow.endpoints) {
     for (const step of endpoint.steps) {
       if (step.functionId === id) uses.push({ endpoint, step, as: 'function' });
-      else if (step.calls.includes(id)) uses.push({ endpoint, step, as: 'call' });
+      else if (step.calls.includes(id) || step.members?.some((member) => data.members[member]?.calls?.includes(id)) === true) uses.push({ endpoint, step, as: 'call' });
     }
   }
   return uses;
@@ -140,7 +140,7 @@ export function endpointsUsing(data: MapData, flow: OpFlow, id: string, maxDepth
   for (let depth = 0; depth <= maxDepth && frontier.length > 0; depth += 1) {
     const next: Array<{ id: string; via: FunctionCard[] }> = [];
     for (const item of frontier) {
-      for (const use of usesOf(flow, item.id)) {
+      for (const use of usesOf(data, flow, item.id)) {
         const key = `${use.endpoint.id}/${use.step.id}`;
         if (found.has(key)) continue;
         const as = item.via.length === 0 ? use.as : 'indirect';

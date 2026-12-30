@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildOpMap, endpointOf, functionOf, reachableFunctions, stepOf, stepUses } from '../explain/map.js';
+import { buildOpMap, endpointOf, functionOf, reachedFrom, stepOf, stepRoots, stepUses } from '../explain/map.js';
 import { renderEndpoint, renderFunction, renderOverview, renderStep } from '../explain/text.js';
-import { readFunctionCatalog } from '../extract/templates.js';
+import { readCodeGraph } from '../extract/templates.js';
 import { buildOpFlow } from '../flow/build.js';
 import { annotateFlowModules } from '../flow/modules.js';
 import { DEFAULT_FEATURES, FEATURE_CONFIG_KEYS, type OidcFeatureConfig } from '../registry.js';
@@ -9,9 +9,9 @@ import { DEFAULT_FEATURES, FEATURE_CONFIG_KEYS, type OidcFeatureConfig } from '.
 const FRAMEWORKS = ['hono', 'express', 'fastify', 'nextjs'];
 const EVERYTHING = Object.fromEntries(FEATURE_CONFIG_KEYS.map((key) => [key, true])) as unknown as OidcFeatureConfig;
 
-const catalog = readFunctionCatalog();
+const graph = readCodeGraph();
 const flow = buildOpFlow({ features: DEFAULT_FEATURES });
-const map = buildOpMap({ flow, functions: catalog, frameworks: FRAMEWORKS });
+const map = buildOpMap({ flow, graph, frameworks: FRAMEWORKS });
 
 describe('buildOpMap', () => {
   it('should keep the functions the steps reach, down to core, and no other', () => {
@@ -35,20 +35,80 @@ describe('buildOpMap', () => {
   });
 });
 
-describe('reachableFunctions', () => {
+describe('reachedFrom', () => {
   it('should stop at the depth asked for', () => {
     const step = stepOf(endpointOf(flow, 'token'), 'authenticate-client');
-    const one = reachableFunctions(catalog, [step.functionId as string], 1);
-    expect(Object.keys(one)).toContain('core:client-auth.ts#extractClientCredentials');
-    expect(Object.keys(one)).not.toContain('core:client-auth.ts#validateSingleClientAuthMethod');
-    const two = reachableFunctions(catalog, [step.functionId as string], 2);
-    expect(Object.keys(two)).toContain('core:client-auth.ts#validateSingleClientAuthMethod');
+    const one = reachedFrom(graph, [step.functionId as string], 1);
+    expect(Object.keys(one.functions)).toContain('core:client-auth.ts#extractClientCredentials');
+    expect(Object.keys(one.functions)).not.toContain('core:client-auth.ts#validateSingleClientAuthMethod');
+    const two = reachedFrom(graph, [step.functionId as string], 2);
+    expect(Object.keys(two.functions)).toContain('core:client-auth.ts#validateSingleClientAuthMethod');
+  });
+
+  it('should go on through the implementations of a member', () => {
+    const reached = reachedFrom(graph, ['hono:oidc-provider/store.ts#AccessTokenStorage.set'], 1);
+    expect(Object.keys(reached.members)).toContain('hono:oidc-provider/store.ts#AccessTokenStorage.set');
+    expect(Object.keys(reached.functions)).toContain('hono:oidc-provider/db/kv/database.ts#writeRecord');
+  });
+});
+
+// What the steps and the contributions of the features named by hand (`calls`) before the types told it.
+describe('the calls of the steps through interfaces', () => {
+  const cases: [endpoint: string, step: string, target: string][] = [
+    ['authorize', 'reuse-session', 'ConsentResolver.hasConsent'],
+    ['authorize', 'issue-authorization-code', 'GrantAwareConsentResolver.recordGrant'],
+    ['authorize', 'issue-authorization-code', 'issueImplicitTokens'],
+    ['authorize', 'issue-authorization-code', 'issueHybridTokens'],
+    ['login', 'describe-login-screen', 'buildGoogleSignIn'],
+    ['login', 'authenticate-user', 'LoginMethod.authenticate'],
+    ['consent', 'record-consent', 'ConsentResolver.recordConsent'],
+    ['consent', 'record-consent', 'GrantAwareConsentResolver.recordGrant'],
+    ['consent', 'build-authorization-response', 'buildFragmentResponseUrl'],
+    ['token', 'validate-certificate-grant-binding', 'RefreshTokenStorage.get'],
+    ['token', 'validate-dpop-grant-binding', 'AuthorizationCodeStorage.get'],
+    ['token', 'validate-dpop-grant-binding', 'RefreshTokenStorage.get'],
+    ['device', 'submit-decision', 'ConsentResolver.recordConsent'],
+    ['device', 'submit-decision', 'GrantAwareConsentResolver.recordGrant'],
+    ['ciba', 'submit-decision', 'ConsentResolver.recordConsent'],
+    ['ciba', 'submit-decision', 'GrantAwareConsentResolver.recordGrant'],
+    ['logout', 'process-end-session-request', 'ClientResolver.findClient'],
+    ['logout', 'process-end-session-request', 'BrowserSessionStorage.get'],
+    ['check-session', 'check-message-origin', 'ClientResolver.findClient'],
+  ];
+  const everything = ['hono', 'nextjs'].map((framework) => {
+    const whole = buildOpFlow({ features: EVERYTHING, framework });
+    return { framework, whole, map: buildOpMap({ flow: whole, graph, framework, frameworks: FRAMEWORKS }) };
+  });
+
+  it.each(cases)('should lead from %s/%s to %s', (endpoint, step, target) => {
+    for (const { framework, whole, map: wholeMap } of everything) {
+      const reached = reachedFrom(wholeMap, stepRoots(stepOf(endpointOf(whole, endpoint), step)));
+      const names = [...Object.values(reached.functions).map((card) => card.name), ...Object.values(reached.members).map((member) => `${member.type}.${member.member}`)];
+      expect(names, framework).toContain(target);
+    }
+  });
+
+  it('should keep only the implementations the generation has', () => {
+    const implementations = (options: Parameters<typeof buildOpFlow>[0]) => {
+      const generated = buildOpFlow(options);
+      const { members } = buildOpMap({ flow: generated, graph, frameworks: FRAMEWORKS, ...(options.framework === undefined ? {} : { framework: options.framework }) });
+      return members['core:authorization-request.ts#ClientResolver.findClient']?.implementations.map((implementation) => implementation.file);
+    };
+    expect(implementations({ features: DEFAULT_FEATURES })).toEqual(['hono:oidc-provider/db/memory/clients.ts']);
+    expect(implementations({ features: DEFAULT_FEATURES, db: 'kv' })).toEqual(['hono:oidc-provider/db/kv/clients.ts']);
+    expect(implementations({ features: DEFAULT_FEATURES, framework: 'nextjs' })).toEqual(['nextjs:app/_oidc-provider/db/memory/clients.ts']);
+    expect(implementations({ features: { ...DEFAULT_FEATURES, dynamicClientRegistration: true } })).toContain('hono:oidc-provider/features/dynamic-client-registration/store.ts');
+  });
+
+  it('should name the member a step calls a function through', () => {
+    const uses = stepUses(buildOpFlow({ features: EVERYTHING }), graph).get('hono:oidc-provider/features/google-login/login-method.ts#buildGoogleSignIn');
+    expect(uses?.map((use) => [use.endpoint.id, use.step.id, use.through?.id])).toContainEqual(['login', 'describe-login-screen', 'hono:oidc-provider/endpoints/login/login-method.ts#LoginMethod.describe']);
   });
 });
 
 describe('stepUses', () => {
   it('should find the step whose function a card is, and the steps that call it', () => {
-    const uses = stepUses(flow);
+    const uses = stepUses(flow, graph);
     const own = uses.get('hono:oidc-provider/endpoints/token/steps/authenticate-client.ts#authenticateTokenClient');
     expect(own?.map((use) => [use.endpoint.id, use.step.id, use.as])).toEqual([['token', 'authenticate-client', 'function']]);
     const called = uses.get('core:client-auth.ts#validateClientAuthMethod')?.map((use) => `${use.endpoint.id}/${use.step.id}`);
@@ -63,16 +123,16 @@ describe('stepUses', () => {
 
 describe('functionOf', () => {
   it('should resolve a bare name that is unique', () => {
-    expect(functionOf(catalog, 'verifyClientSecret').id).toBe('core:client-auth.ts#verifyClientSecret');
+    expect(functionOf(graph, 'verifyClientSecret').id).toBe('core:client-auth.ts#verifyClientSecret');
   });
 
   it('should ask for the root when a name is in both apps', () => {
-    expect(() => functionOf(catalog, 'issueImplicitTokens')).toThrow('names 2 functions');
-    expect(functionOf(catalog, 'hono:issueImplicitTokens').package).toBe('hono');
+    expect(() => functionOf(graph, 'issueImplicitTokens')).toThrow('names 2 functions');
+    expect(functionOf(graph, 'hono:issueImplicitTokens').package).toBe('hono');
   });
 
   it('should name the roots in the error for an unknown function', () => {
-    expect(() => functionOf(catalog, 'nope')).toThrow('Unknown function "nope"');
+    expect(() => functionOf(graph, 'nope')).toThrow('Unknown function "nope"');
   });
 });
 
@@ -99,9 +159,9 @@ describe('renderEndpoint', () => {
     expect(text).toMatch(/2\. \[authenticate-client\][^\n]*\n\s+authenticateTokenClient\(\)[^\n]*\n[^\n]*\n\s+calls: extractClientCredentials, resolveAuthenticatedTokenClient, validateClientAuthMethod, verifyPresentedClientCredential/);
   });
 
-  it('should mark the dynamic calls of a step', () => {
+  it('should name the members of interfaces a step calls after its functions', () => {
     const text = renderEndpoint(map, endpointOf(flow, 'consent'));
-    expect(text).toContain('consentResolver.recordConsent (dynamic)');
+    expect(text).toContain('calls: recordLoggedInClient, ConsentResolver.recordConsent, GrantAwareConsentResolver.recordGrant, AuthSessionStorage.delete');
   });
 });
 
@@ -118,6 +178,14 @@ describe('renderStep', () => {
     expect(two).toContain('│  ├─ validateSingleClientAuthMethod()  core client-auth.ts');
   });
 
+  it('should draw the implementation of a member under it, with what it calls', () => {
+    const kv = buildOpFlow({ features: DEFAULT_FEATURES, db: 'kv' });
+    const kvMap = buildOpMap({ flow: kv, graph, frameworks: FRAMEWORKS });
+    const text = renderStep(kvMap, endpointOf(kv, 'token'), stepOf(endpointOf(kv, 'token'), 'persist-access-token'), 2);
+    expect(text).toMatch(/└─ AccessTokenStorage\.set {2}hono oidc-provider\/store\.ts:\d+ {2}\[member\]/);
+    expect(text).toMatch(/\n {3}⇒ createProviderStores\(\) {2}hono oidc-provider\/db\/kv\/stores\.ts:\d+-\d+\n {6}├─ hashKey\(\)/);
+  });
+
   it('should say where the step sits in the pipeline and what it reads and defines', () => {
     const text = renderStep(map, endpoint, step, 1);
     expect(text).toContain('pipeline: [parse-request] → [authenticate-client] → [require-sender-constraint]');
@@ -126,7 +194,7 @@ describe('renderStep', () => {
 
   it('should draw the function of a step of the Next.js source for the Next.js flow', () => {
     const next = annotateFlowModules(buildOpFlow({ features: DEFAULT_FEATURES, framework: 'nextjs' }), 'nextjs');
-    const nextMap = buildOpMap({ flow: next, functions: catalog, frameworks: FRAMEWORKS, framework: 'nextjs' });
+    const nextMap = buildOpMap({ flow: next, graph, frameworks: FRAMEWORKS, framework: 'nextjs' });
     const text = renderStep(nextMap, endpointOf(next, 'token'), stepOf(endpointOf(next, 'token'), 'authenticate-client'), 1);
     expect(text).toContain('module: _oidc-provider/endpoints/token/steps/authenticate-client.ts');
     expect(text).toContain('authenticateTokenClient()  nextjs app/_oidc-provider/endpoints/token/steps/authenticate-client.ts');
@@ -141,7 +209,7 @@ describe('renderFunction', () => {
   ];
 
   it('should show the card, its calls and the steps of every feature that use it', () => {
-    const text = renderFunction(map, catalog, functionOf(catalog, 'validateClientAuthMethod'), { depth: 1, callers: false, everything });
+    const text = renderFunction(map, graph, functionOf(graph, 'validateClientAuthMethod'), { depth: 1, callers: false, everything });
     expect(text).toContain('validateClientAuthMethod()  core client-auth.ts');
     expect(text).toContain('⇐ called by step [authenticate-client] of POST /token  (every provider)');
     expect(text).toContain('⇐ called by step [authenticate-client] of POST /backchannel_authentication  (--enable ciba)');
@@ -153,11 +221,18 @@ describe('renderFunction', () => {
   });
 
   it('should climb the callers up to the steps with --callers', () => {
-    const text = renderFunction(map, catalog, functionOf(catalog, 'validateClientAuthMethodAllowed'), { depth: 2, callers: true, everything });
+    const text = renderFunction(map, graph, functionOf(graph, 'validateClientAuthMethodAllowed'), { depth: 2, callers: true, everything });
     expect(text).toContain('Called by');
     expect(text).toContain('← validateClientAuthMethod()  core client-auth.ts');
     expect(text).toContain('← authenticateTokenClient()  hono oidc-provider/endpoints/token/steps/authenticate-client.ts');
     expect(text).toContain('⇐ the function of step [authenticate-client] of POST /token  (every provider)');
     expect(text).toContain('(--enable device-authorization-grant)');
+  });
+
+  it('should climb from an implementation to the callers of the member', () => {
+    const text = renderFunction(map, graph, functionOf(graph, 'hono:buildGoogleSignIn'), { depth: 2, callers: true, everything });
+    expect(text).toContain('⇐ called by step [describe-login-screen] of GET|POST /login  (every provider)  through LoginMethod.describe');
+    expect(text).toMatch(/← LoginMethod\.describe {2}hono oidc-provider\/endpoints\/login\/login-method\.ts:\d+ {2}\[member\]\n +in createGoogleLoginMethod\(\)/);
+    expect(text).toContain('⇐ the function of step [describe-login-screen] of GET|POST /login  (every provider)');
   });
 });

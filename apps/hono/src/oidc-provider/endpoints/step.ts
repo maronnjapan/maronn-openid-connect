@@ -17,7 +17,6 @@ export interface StepMeta {
   readonly label: string;
   readonly spec?: string;
   readonly function: string;
-  readonly calls?: readonly string[];
   readonly consumes: readonly string[];
   readonly optional?: readonly string[];
   readonly produces: readonly string[];
@@ -36,7 +35,6 @@ export interface StepContribution {
   readonly endpoint: string;
   readonly step: string;
   readonly feature: string;
-  readonly calls?: readonly string[];
   readonly consumes?: readonly string[];
   readonly spec?: string;
 }

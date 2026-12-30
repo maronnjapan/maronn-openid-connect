@@ -29,9 +29,8 @@ import { renderMermaid, type MermaidDetail } from './flow/mermaid.js';
 import { annotateFlowModules } from './flow/modules.js';
 import { applyFlowSelection, parseFlowFile, type FlowSelection } from './flow/flow-file.js';
 import type { OpFlow } from './flow/types.js';
-import { readFunctionCatalog } from './extract/templates.js';
-import { reachableFunctions } from './explain/map.js';
-import { buildOpMap, endpointOf, functionOf, stepOf, stepRoots, stepUses } from './explain/map.js';
+import { readCodeGraph } from './extract/templates.js';
+import { buildOpMap, endpointOf, functionOf, graphOfFunction, reachedFrom, stepOf, stepRoots, stepUses } from './explain/map.js';
 import { renderEndpoint, renderFunction, renderOverview, renderStep } from './explain/text.js';
 import { FEATURE_CONFIG_KEYS } from './registry.js';
 
@@ -721,9 +720,9 @@ function runExplain(parsed: ParsedArgs): void {
   const { framework, target } = resolveExplainWords(parsed.positionals);
   const format = resolveExplainFormat(parsed.format);
   const depth = resolveDepth(parsed.depth);
-  const functions = readFunctionCatalog();
+  const graph = readCodeGraph();
   const flow = resolveOpFlow(resolveGenerationInputs(parsed), framework);
-  const map = buildOpMap({ flow, functions, frameworks: getAvailableFrameworks(), ...(framework === undefined ? {} : { framework }) });
+  const map = buildOpMap({ flow, graph, frameworks: getAvailableFrameworks(), ...(framework === undefined ? {} : { framework }) });
   let text: string;
   let json: unknown;
   switch (target.kind) {
@@ -738,7 +737,7 @@ function runExplain(parsed: ParsedArgs): void {
         version: 2,
         ...(framework === undefined ? {} : { framework }),
         endpoint,
-        functions: reachableFunctions(functions, endpoint.steps.flatMap(stepRoots)),
+        ...reachedFrom(map, endpoint.steps.flatMap(stepRoots)),
       };
       break;
     }
@@ -751,12 +750,12 @@ function runExplain(parsed: ParsedArgs): void {
         ...(framework === undefined ? {} : { framework }),
         endpoint: endpoint.id,
         step,
-        functions: reachableFunctions(functions, stepRoots(step), depth),
+        ...reachedFrom(map, stepRoots(step), depth),
       };
       break;
     }
     case 'function': {
-      const card = functionOf(functions, target.name);
+      const card = functionOf(graph, target.name);
       const inputs = { features: everyFeature(), scopes: [], db: undefined, flow: undefined };
       // Where the function is used, whatever the configuration: the steps of the
       // framework's source (the hono source without one) and, without a
@@ -765,8 +764,9 @@ function runExplain(parsed: ParsedArgs): void {
         { flow: resolveOpFlow(inputs, framework), ...(framework === undefined ? {} : { framework }) },
         ...(framework === undefined ? [{ flow: resolveOpFlow(inputs, 'nextjs'), framework: 'nextjs' }] : []),
       ];
-      text = renderFunction(map, functions, card, { depth, callers: parsed.callers, everything });
-      const uses = everything.flatMap(({ flow: whole, framework: of }) => stepUses(whole, of).get(card.id) ?? []);
+      text = renderFunction(map, graph, card, { depth, callers: parsed.callers, everything });
+      const uses = everything.flatMap(({ flow: whole, framework: of }) => stepUses(whole, graph, of).get(card.id) ?? []);
+      const reached = reachedFrom(graphOfFunction(graph, card, framework), [...card.calls, ...(card.members ?? [])], depth);
       json = {
         version: 2,
         ...(framework === undefined ? {} : { framework }),
@@ -775,13 +775,15 @@ function runExplain(parsed: ParsedArgs): void {
           endpoint: use.endpoint.id,
           step: use.step.id,
           as: use.as,
+          ...(use.through === undefined ? {} : { through: use.through.id }),
           feature: use.step.feature ?? use.endpoint.feature ?? null,
           ...(use.framework === undefined ? {} : { framework: use.framework }),
         })),
         functions: {
-          ...reachableFunctions(functions, card.calls, depth),
-          ...(parsed.callers ? Object.fromEntries(card.calledBy.map((id) => [id, functions.functions[id]]).filter(([, c]) => c !== undefined)) : {}),
+          ...reached.functions,
+          ...(parsed.callers ? Object.fromEntries(card.calledBy.map((id) => [id, graph.functions[id]]).filter(([, c]) => c !== undefined)) : {}),
         },
+        members: reached.members,
       };
       break;
     }

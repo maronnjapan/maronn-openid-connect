@@ -15,7 +15,7 @@ import {
   wordsOf,
   type CommentFile,
 } from '../extract/comments.js';
-import { analyzeFunctions, type FunctionRoot } from '../extract/functions.js';
+import { describeFunctions, type FunctionRoot } from '../extract/functions.js';
 import { buildSourceCatalog, readEndpointMeta } from '../extract/meta.js';
 import { extractProvider } from '../generate.js';
 import { commentFileOf, commentFilesOf, readCommentIndex, readExtractionDefinition, readFunctionRoots, readSourceComments, readSourceFiles, twinOf, type ExtractionDefinition } from '../extract/templates.js';
@@ -260,7 +260,7 @@ describe('the function catalog', () => {
   });
 
   it('should read the card of a function from its words in the comments file', () => {
-    const card = analyzeFunctions([root(new CommentIndex(parseComments(COMMENTS), 'en').fileOf(['core:a.ts']))]).catalog.functions['core:a.ts#verifyClient'];
+    const card = describeFunctions([root(new CommentIndex(parseComments(COMMENTS), 'en').fileOf(['core:a.ts']))])['core:a.ts#verifyClient'];
     expect(card?.summary).toBe('Verify the client.');
     expect(card?.description).toBe('The second paragraph, on two lines.');
     expect(card?.spec).toEqual(['RFC 6749 §2.3']);
@@ -268,16 +268,16 @@ describe('the function catalog', () => {
   });
 
   it('should read the card in the language of the index', () => {
-    const card = analyzeFunctions([root(new CommentIndex(parseComments(COMMENTS), 'ja').fileOf(['core:a.ts']))]).catalog.functions['core:a.ts#verifyClient'];
+    const card = describeFunctions([root(new CommentIndex(parseComments(COMMENTS), 'ja').fileOf(['core:a.ts']))])['core:a.ts#verifyClient'];
     expect(card?.summary).toBe('クライアントを検証する。');
     expect(card?.spec).toEqual(['RFC 6749 §2.3']);
   });
 
   it('should read the JSDoc in the code of a function without words in the comments file, and nothing for a function with neither', () => {
-    const functions = analyzeFunctions([root(commentsOf({ other: 'The other one.' }))]).catalog.functions;
+    const functions = describeFunctions([root(commentsOf({ other: 'The other one.' }))]);
     expect(functions['core:a.ts#verifyClient']?.summary).toBe('In the code.');
     expect(functions['core:a.ts#other']?.summary).toBe('The other one.');
-    expect(analyzeFunctions([root()]).catalog.functions['core:a.ts#other']?.summary).toBe('');
+    expect(describeFunctions([root()])['core:a.ts#other']?.summary).toBe('');
   });
 });
 

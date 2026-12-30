@@ -70,14 +70,21 @@ describe('lintSource', () => {
   });
 
   describe('step-calls', () => {
-    it('should report a bare function name in the calls of a step meta', () => {
-      const source = "export const meta = step({\n  id: 'x',\n  calls: ['verifyClientSecret', 'consentResolver.recordGrant'],\n  produces: [],\n});\n\nexport function doIt(): void {}\n";
-      assert.deepEqual(rules('apps/hono/src/oidc-provider/endpoints/token/steps/x.ts', source, { doIt: 'Do it.' }), ['step-calls']);
+    const file = (meta) => `${meta}\n\nexport function doIt(): void {}\n`;
+    const found = (path, meta) => rules(path, file(meta), { doIt: 'Do it.' });
+
+    it('should report calls in the meta of a step, of a function and of a member', () => {
+      assert.deepEqual(found('apps/hono/src/oidc-provider/endpoints/token/steps/x.ts', "export const meta = step({\n  id: 'x',\n  calls: ['verifyClientSecret'],\n  produces: [],\n});"), ['step-calls']);
+      assert.deepEqual(found('apps/nextjs/src/app/_oidc-provider/endpoints/token/steps/x.ts', "export const meta = step({\n  id: 'x',\n  calls: ['consentResolver.recordGrant'],\n});"), ['step-calls']);
     });
 
-    it('should accept calls that are methods of a resolver', () => {
-      const source = "export const meta = step({\n  id: 'x',\n  calls: ['consentResolver.recordGrant'],\n});\n\nexport function doIt(): void {}\n";
-      assert.deepEqual(rules('apps/hono/src/oidc-provider/endpoints/token/steps/x.ts', source, { doIt: 'Do it.' }), []);
+    it('should report calls in a contribution of a feature', () => {
+      assert.deepEqual(found('apps/hono/src/oidc-provider/features/x/steps.ts', "export const contributions = [\n  contribute({\n    step: 'issue',\n    consumes: ['grant'],\n  }),\n  contribute({\n    step: 'x',\n    calls: ['store.set'],\n  }),\n];"), ['step-calls']);
+    });
+
+    it('should accept a meta and a contribution without calls, and a property of that name elsewhere', () => {
+      assert.deepEqual(found('apps/hono/src/oidc-provider/endpoints/token/steps/x.ts', "export const meta = step({\n  id: 'x',\n  produces: [],\n});\n\nexport const other = { calls: 1 };"), []);
+      assert.deepEqual(found('apps/hono/src/oidc-provider/features/x/steps.ts', "export const contributed = contribute({\n  step: 'x',\n});"), []);
     });
   });
 });

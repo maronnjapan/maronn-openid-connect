@@ -5,9 +5,9 @@
  * The function catalog (packages/cli/src/extract/functions.ts) reads a
  * function's role from its entry of the comments file (comments.json: the
  * entry whose id is `root:module#name`, packages/cli/src/extract/comments.ts),
- * where the text its JSDoc would hold is written, and the functions a step
- * calls from the step's source. Both
- * only work while the code keeps to these rules:
+ * where the text its JSDoc would hold is written. What a function calls is
+ * read from the code by the types (packages/code-graph). Both only work while
+ * the code keeps to these rules:
  *
  *   - every top-level function declaration the catalog reads (`function` or
  *     `export function` at the start of a line: a Route Handler of Next.js
@@ -21,10 +21,9 @@
  *     pipelines (`summary-numbering`)
  *   - a specification is named with `@spec` tags, not as a line of the text
  *     that holds nothing else (`spec-tag`)
- *   - the `calls` of a step meta (step({...})) lists only what the source does
- *     not show as a call of a function: a method of a resolver or a store
- *     (`consentResolver.recordConsent`). A bare function name is read from the
- *     source and must not be listed (`step-calls`)
+ *   - the meta of a step (step({...})) and the contributions of a feature
+ *     (contribute({...})) list no `calls`: what a step calls, the methods of
+ *     a resolver or a store included, is read from the code (`step-calls`)
  *
  * Test files are not checked. The comments file is read with the built CLI:
  * run `pnpm run build` first (CI does).
@@ -152,16 +151,11 @@ export function* lintSource({ path, source, docs = new Map(), file = '<root>:<mo
       }
     }
   }
-  if (/(^|\/)steps\/[^/]+\.tsx?$/.test(path)) {
-    const meta = /\bstep\(\s*\{[\s\S]*?\n\}\)/.exec(source);
-    const calls = meta && /\bcalls:\s*\[([^\]]*)\]/.exec(meta[0]);
-    if (calls) {
-      for (const entry of calls[1].match(/'[^']*'/g) ?? []) {
-        const name = entry.slice(1, -1);
-        if (!name.includes('.')) {
-          yield { path, line: lineOf(source, meta.index + calls.index), rule: 'step-calls', message: `calls lists "${name}", a function the source shows: it is read from the source, so leave it out (calls is for methods of a resolver or a store, like 'consentResolver.recordConsent')` };
-        }
-      }
+  // step() and contribute() take the type of the literal they are given, so the compiler accepts a property their types do not have.
+  for (const meta of source.matchAll(/\b(?:step|contribute)\(\s*\{[\s\S]*?\n *\}\)/g)) {
+    const calls = /\bcalls\s*:/.exec(meta[0]);
+    if (calls !== null && isCode(source, meta.index)) {
+      yield { path, line: lineOf(source, meta.index + calls.index), rule: 'step-calls', message: 'calls lists what a step calls by hand: it is read from the code (packages/code-graph), so leave it out' };
     }
   }
 }

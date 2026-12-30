@@ -6,7 +6,7 @@
  * same relations while it builds the flow trees.
  */
 import type { Implementation } from './model.js';
-import type { FileResolution } from './resolve.js';
+import type { FileResolution, Reference } from './resolve.js';
 import { SyntaxKind, type Node, type SourceFile } from './ts.js';
 import { any, argumentsOf, calleeOf, choicesOf, endLine, is, isFunctionLike, isFunctionValue, lineAt, nameOf, startLine, walk } from './ast.js';
 
@@ -34,10 +34,11 @@ export function implementationOf(declarations: readonly Node[]): Node | undefine
   return [...declarations].reverse().find((declaration) => any(declaration)['body'] !== undefined) ?? declarations[declarations.length - 1];
 }
 
-/** The functions and the members a call may reach, by id. */
-function calledBy(call: Node, { targets, others }: Pick<FileResolution, 'targets' | 'others'>): string[] {
+/** What a call may run: its target or the function of its file it names, and the other sides of the choice its callee keeps. */
+function calledAt(call: Node, { targets, others, locals }: Pick<FileResolution, 'targets' | 'others' | 'locals'>): Reference[] {
   const target = targets.get(call);
-  return [...(target === undefined ? [] : [target]), ...(others.get(call) ?? [])].flatMap((found) => (found.kind === 'untraceable' ? [] : [found.id]));
+  const local = locals.get(call);
+  return [...(target === undefined ? [] : [{ target }]), ...(local === undefined ? [] : [{ definition: local }]), ...(others.get(call) ?? [])];
 }
 
 /** What a definition calls when it runs (callsWhenRun). */
@@ -61,9 +62,7 @@ export function callsWhenRun(definition: Node, resolution: RunResolution, seen: 
     if (callee === undefined) return true;
     // A function called where it is written: `const attempt = (async () => { … })()`.
     if (isFunctionLike(callee) && !seen.has(callee)) for (const id of callsWhenRun(callee, resolution, seen)) add(id);
-    for (const id of calledBy(inner, resolution)) add(id);
-    const local = resolution.locals.get(inner);
-    if (local !== undefined && !seen.has(local)) for (const id of callsWhenRun(local, resolution, seen)) add(id);
+    for (const reference of calledAt(inner, resolution)) for (const id of callsOfReference(reference, resolution, seen)) add(id);
     if (resolution.iterations.has(inner)) {
       for (const argument of argumentsOf(inner)) for (const id of callsOfValue(argument, resolution, seen)) add(id);
     }
@@ -72,13 +71,17 @@ export function callsWhenRun(definition: Node, resolution: RunResolution, seen: 
   return calls;
 }
 
-/** What a function named or written as a value calls when it is called: the function it names, or what its own code calls; each side of a choice (`custom ?? defaultText`) may be the one. */
+/** What running a function by its name calls: the function of the catalog or the member it is, or what its own code calls. */
+function callsOfReference({ target, definition }: Reference, resolution: RunResolution, seen: Set<Node>): string[] {
+  if (definition !== undefined) return seen.has(definition) ? [] : callsWhenRun(definition, resolution, seen);
+  return target.kind === 'untraceable' ? [] : [target.id];
+}
+
+/** What a function named or written as a value calls when it is called (callsOfReference); each side of a choice (`custom ?? defaultText`) may be the one. */
 function callsOfValue(value: Node, resolution: RunResolution, seen: Set<Node>): string[] {
   return choicesOf(value).flatMap((choice) => {
-    const reference = resolution.references.get(choice);
-    if (reference?.target !== undefined && reference.target.kind !== 'untraceable') return [reference.target.id];
-    const definition = reference?.definition ?? (isFunctionValue(choice) ? choice : undefined);
-    return definition === undefined || seen.has(definition) ? [] : callsWhenRun(definition, resolution, seen);
+    const references = isFunctionValue(choice) ? [{ definition: choice }] : (resolution.references.get(choice) ?? []);
+    return references.flatMap((reference) => callsOfReference(reference, resolution, seen));
   });
 }
 
@@ -106,17 +109,16 @@ export function relationsOf(declaration: Node, resolution: FileResolution, seen:
     for (let current: Node | undefined = node; current !== undefined; current = current.parent) if (current === declaration) return true;
     return false;
   };
-  const follow = (definition: Node | undefined) => {
-    if (definition === undefined || seen.has(definition) || inside(definition)) return;
-    for (const id of relationsOf(definition, resolution, seen)) add(id);
+  const follow = ({ target, definition }: Reference) => {
+    if (target !== undefined) {
+      if (target.kind !== 'untraceable') add(target.id);
+    } else if (!seen.has(definition) && !inside(definition)) {
+      for (const id of relationsOf(definition, resolution, seen)) add(id);
+    }
   };
   seen.add(declaration);
   walk(declaration, (node) => {
-    for (const id of calledBy(node, resolution)) add(id);
-    follow(resolution.locals.get(node));
-    const reference = resolution.references.get(node);
-    if (reference?.target !== undefined && reference.target.kind !== 'untraceable') add(reference.target.id);
-    follow(reference?.definition);
+    for (const reference of [...calledAt(node, resolution), ...(resolution.references.get(node) ?? [])]) follow(reference);
     return true;
   });
   return relations;

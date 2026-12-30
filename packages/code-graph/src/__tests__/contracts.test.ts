@@ -80,6 +80,29 @@ export const logout = defineFeature({ discovery: () => ({}), session: { ended: (
     expect([of('Feature.discovery'), of('Feature.ended')]).toEqual([['logout/Feature.discovery'], ['logout/Feature.ended']]);
   });
 
+  it('should read the contract of what a function of such a literal returns', () => {
+    const { calls } = read(`export interface Store { claims(sub: string): string }
+export interface Deps { resolver: (hint: string) => string }
+export interface Hooks { context?: (store: Store) => Partial<Deps> | Promise<Partial<Deps>>; later?: () => Deps }
+export function defineHooks<const H extends Hooks>(hooks: H): H { return hooks; }
+export const arrow = defineHooks({ context: (store) => ({ resolver: (hint: string) => store.claims(hint) }) });
+export const block = defineHooks({ context: async (store) => { return { resolver: (hint: string) => store.claims(hint) }; } });
+export const method = defineHooks({ context(store) { return { resolver: (hint: string) => store.claims(hint) }; } });
+`);
+    expect([calls('arrow/Deps.resolver'), calls('block/Deps.resolver'), calls('method/Deps.resolver')]).toEqual([['Store.claims'], ['Store.claims'], ['Store.claims']]);
+  });
+
+  it('should link every part of a union to a value only the whole union takes', () => {
+    const { of } = read(`export interface Whole { kind: 'a' | 'b'; run(): void }
+export interface A { kind: 'a'; run(): void }
+export interface B { kind: 'b'; run(): void }
+export function make(): Whole { return { kind: 'a', run() {} }; }
+export function use(value: A | B): void { value.run(); }
+export function pass(whole: Whole): void { use(whole); }
+`);
+    expect([of('A.run'), of('B.run')]).toEqual([['make/Whole.run'], ['make/Whole.run']]);
+  });
+
   it('should give a member the places of the member of the type a value was handed over from, through a bag of values too', () => {
     const { of } = read(`export interface JtiStorage { consume(jti: string): boolean }
 export interface JtiStore { consume(jti: string): boolean }
@@ -195,6 +218,49 @@ export function createLoader(options: Options): Loader {
     expect(calls('createLoader/Loader.load')).toEqual(['Options.log', 'silent', 'Options.fetch', 'plainFetch']);
     expect(relations('createLoader').sort()).toEqual(['Options.fetch', 'Options.log', 'plainFetch', 'silent']);
     expect(untraceable).toEqual([]);
+  });
+
+  it('should call what each side of a choice kept in a variable stands for, whether it is called or handed on', () => {
+    const { calls, relations } = read(`export interface Options { fetch?: (uri: string) => string }
+export interface Loader { load(uri: string): string }
+export function plainFetch(uri: string): string { return uri; }
+export function leaf(uri: string): string { return uri; }
+export function handed(options: Options): Loader { const load = options.fetch ?? plainFetch; return { load }; }
+export function local(options: Options): Loader {
+  const own = (uri: string) => leaf(uri);
+  const send = options.fetch ?? own;
+  return { load: (uri) => send(uri) };
+}
+export function written(options: Options): Loader { const load = options.fetch ?? ((uri: string) => leaf(uri)); return { load }; }
+const chosen = Date.now() > 0 ? (uri: string) => leaf(uri) : plainFetch;
+export function run(uri: string): string { return chosen(uri); }
+export function each(uris: string[], options: Options): string[] { const send = options.fetch ?? plainFetch; return uris.map(send); }
+`);
+    expect([calls('handed/Loader.load'), calls('local/Loader.load'), calls('written/Loader.load')]).toEqual([['Options.fetch', 'plainFetch'], ['Options.fetch', 'leaf'], ['Options.fetch', 'leaf']]);
+    expect([relations('run').sort(), relations('each').sort()]).toEqual([['leaf', 'plainFetch'], ['Options.fetch', 'plainFetch']]);
+  });
+
+  it('should read a function handed over in a property no named type declares', () => {
+    const { relations } = read(`export type Resolve = (id: string) => string;
+export interface Deps { resolver: Resolve }
+export function lookup(id: string): string { return id; }
+export function process(input: { id: string; resolveUser: Resolve }): string { return input.id; }
+export function byName(): string { return process({ id: '', resolveUser: lookup }); }
+export function byMember(deps: Deps): string { const resolveUser = deps.resolver; return process({ id: '', resolveUser }); }
+export function table(): Record<string, Resolve> { return { a: lookup }; }
+`);
+    expect([relations('byName'), relations('byMember'), relations('table')]).toEqual([['process', 'lookup'], ['process', 'Deps.resolver'], ['lookup']]);
+  });
+
+  it('should take a property for a function when its type is that of a property, or is written in parentheses', () => {
+    const { calls, relations } = read(`export interface Edge { inputOf: (header: string) => string }
+export interface Options { inputOf?: Edge['inputOf']; other: ((header: string) => string) | undefined }
+export function empty(header: string): string { return header; }
+export function createEdge(options: Options): Edge { return { inputOf: options.inputOf ?? empty }; }
+export function otherEdge(options: Options): Edge { return { inputOf: options.other! }; }
+`);
+    expect([calls('createEdge/Edge.inputOf'), calls('otherEdge/Edge.inputOf')]).toEqual([['Options.inputOf', 'empty'], ['Options.other']]);
+    expect(relations('createEdge')).toEqual(['Options.inputOf', 'empty']);
   });
 
   it('should read a returned function, the elements of an array and a default', () => {

@@ -29,7 +29,7 @@ export const meta = step({
   label: 'インプリシットフロー: トークンを直接発行する',
   spec: 'OIDC Core 1.0 §3.2.2.5',
   function: 'issueImplicitConsentResponse',
-  consumes: ['transactionId', 'transaction', 'session', 'issuer'],
+  consumes: ['transactionId', 'transaction', 'session'],
   produces: ['outcome'],
   removable: false,
 });
@@ -40,15 +40,14 @@ export async function issueImplicitConsentResponse(
     transactionId: string;
     transaction: AuthTransaction;
     session: ProviderSession;
-    issuer: string;
   },
 ): Promise<ConsentOutcome | undefined> {
-  const { transactionId, transaction, session, issuer } = input;
+  const { transactionId, transaction, session } = input;
   if (!isImplicitResponseType(transaction.responseType)) return undefined;
 
   const responseMode = implicitResponseModeOf(
     restoreResponseMode(deps, transaction as ResponseModeTransaction),
-    issuer,
+    deps.config.issuer,
   );
   const answer = async (
     parameters: AuthorizationResponseParameters,

@@ -24,9 +24,14 @@ import { completePromptNoneRequest } from './authenticate-silently.js';
 /** What the session resolver reads from a request of the browser that holds the session cookie. */
 const SESSION_REQUEST: SessionRequestInput = { cookie: 'session_id=' + SESSION_ID };
 
+/** The transaction of a request with prompt=none. */
+function silentTransactionOf(overrides: Partial<AuthTransaction> = {}): AuthTransaction {
+  return transactionOf({ prompt: 'none', ...overrides });
+}
+
 /** The dependencies of a provider with the transaction stored. */
 async function silentDependencies(
-  transaction: AuthTransaction = transactionOf(),
+  transaction: AuthTransaction = silentTransactionOf(),
   options: Partial<OidcProviderOptions> = {},
 ) {
   const provider = await providerDependencies({ options });
@@ -34,9 +39,8 @@ async function silentDependencies(
   return { ...provider, transaction };
 }
 
-function inputOf(transaction: AuthTransaction, overrides: { promptValues?: string[]; verifiedHintSubject?: string } = {}) {
+function inputOf(transaction: AuthTransaction, overrides: { verifiedHintSubject?: string } = {}) {
   return {
-    promptValues: ['none'],
     transactionId: TRANSACTION_ID,
     transaction,
     verifiedHintSubject: undefined,
@@ -53,11 +57,11 @@ function errorRedirect(error: string, description: string) {
 
 describe('completePromptNoneRequest', () => {
   it('should return undefined when the request does not ask for prompt=none', async () => {
-    const { deps, stores, transaction } = await silentDependencies();
+    const { deps, stores, transaction } = await silentDependencies(transactionOf({ prompt: 'login' }));
     await signIn(stores);
     await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
 
-    expect(await completePromptNoneRequest(deps, SESSION_REQUEST, inputOf(transaction, { promptValues: ['login'] }))).toBeUndefined();
+    expect(await completePromptNoneRequest(deps, SESSION_REQUEST, inputOf(transaction))).toBeUndefined();
   });
 
   describe('Silent authentication', () => {
@@ -90,7 +94,7 @@ describe('completePromptNoneRequest', () => {
 
     // OIDC Core 1.0 §3.1.2.1: the OP MUST NOT show a consent screen for prompt=none.
     it('should redirect consent_required when the End-User has not consented to the requested scopes', async () => {
-      const { deps, db, stores, transaction } = await silentDependencies(transactionOf({ scope: 'openid profile' }));
+      const { deps, db, stores, transaction } = await silentDependencies(silentTransactionOf({ scope: 'openid profile' }));
       await signIn(stores);
       await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
 
@@ -119,7 +123,7 @@ describe('completePromptNoneRequest', () => {
 
     // OIDC Core 1.0 §3.1.2.1: max_age cannot trigger re-authentication under prompt=none.
     it('should redirect login_required when the session is older than max_age', async () => {
-      const { deps, stores, transaction } = await silentDependencies(transactionOf({ maxAge: 60 }));
+      const { deps, stores, transaction } = await silentDependencies(silentTransactionOf({ maxAge: 60 }));
       await signIn(stores, { authTime: secondsAgo(3600) });
       await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
 
@@ -137,7 +141,7 @@ describe('completePromptNoneRequest', () => {
 
       /** Alice signed in with the methods and consented, and the client asks for prompt=none. */
       async function silentRequest(loginPolicy: LoginPolicy, loginMethods?: (typeof PASSWORD)[]) {
-        const { deps, db, stores, transaction } = await silentDependencies(transactionOf(), {
+        const { deps, db, stores, transaction } = await silentDependencies(silentTransactionOf(), {
           loginMethods: [passwordLogin, totpLogin({})],
           loginPolicy,
         });

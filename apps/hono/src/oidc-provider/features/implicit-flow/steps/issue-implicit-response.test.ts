@@ -81,7 +81,6 @@ async function approve(transaction: AuthTransaction, client: Partial<ClientRegis
     transactionId: TRANSACTION_ID,
     transaction,
     session,
-    issuer: TEST_ISSUER,
   });
   return { ...context, outcome };
 }

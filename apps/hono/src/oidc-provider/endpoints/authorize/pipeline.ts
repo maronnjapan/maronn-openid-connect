@@ -81,9 +81,7 @@ export async function processAuthorizationRequest(
     const { transactionId, transaction, transactionTtlSeconds } = await createAuthorizationTransaction(deps, validatedRequest, responseMode, codeConfirmation);
 
     // [validate-prompt-combination] ほかの値と併用された prompt=none を拒否する — OIDC Core 1.0 §3.1.2.1
-    // [^authorize.pipeline.3]
-    const promptValues = transaction.prompt?.trim().split(/\s+/).filter(Boolean) ?? [];
-    const promptCombinationError = await rejectCombinedPromptNone(deps, promptValues, transactionId, transaction, issuer, responseMode);
+    const promptCombinationError = await rejectCombinedPromptNone(deps, transactionId, transaction, issuer, responseMode);
     if (promptCombinationError) return promptCombinationError;
 
     // [verify-id-token-hint] id_token_hint を検証する — OIDC Core 1.0 §3.1.2.1
@@ -92,14 +90,14 @@ export async function processAuthorizationRequest(
     const { verifiedHintSubject } = hint;
 
     // [authenticate-silently] prompt=none: 画面を出さずに認証する — OIDC Core 1.0 §3.1.2.1
-    const silent = await completePromptNoneRequest(deps, sessionRequestInputOf(request, edge), { promptValues, transactionId, transaction, verifiedHintSubject, issuer, responseMode });
+    const silent = await completePromptNoneRequest(deps, sessionRequestInputOf(request, edge), { transactionId, transaction, verifiedHintSubject, issuer, responseMode });
     if (silent !== undefined) {
       if ('kind' in silent) return silent;
       return issueAuthorizationCodeResponse(deps, { transactionId, transaction, session: silent.session, issuer, responseMode });
     }
 
     // [reuse-session] SSO: 有効な OP のセッションを再利用する — OIDC Core 1.0 §3.1.2.3
-    const sso = await reuseExistingSession(deps, sessionRequestInputOf(request, edge), { promptValues, transactionId, transaction, transactionTtlSeconds, verifiedHintSubject });
+    const sso = await reuseExistingSession(deps, sessionRequestInputOf(request, edge), { transactionId, transaction, transactionTtlSeconds, verifiedHintSubject });
     if (sso !== undefined) {
       if ('kind' in sso) return sso;
       return issueAuthorizationCodeResponse(deps, { transactionId, transaction, session: sso.session, issuer, responseMode });

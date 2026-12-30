@@ -23,10 +23,9 @@ const TRANSACTION_COOKIE = '__Host-oidc_txn=txn-1; HttpOnly; Secure; SameSite=La
 const SESSION_REQUEST: SessionRequestInput = { cookie: 'session_id=' + SESSION_ID };
 
 function inputOf(
-  overrides: { promptValues?: string[]; transaction?: AuthTransaction; verifiedHintSubject?: string } = {},
+  overrides: { transaction?: AuthTransaction; verifiedHintSubject?: string } = {},
 ) {
   return {
-    promptValues: [],
     transactionId: TRANSACTION_ID,
     transaction: transactionOf(),
     transactionTtlSeconds: 600,
@@ -64,7 +63,7 @@ describe('reuseExistingSession', () => {
       await signIn(stores);
       await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
 
-      expect(await reuseExistingSession(deps, SESSION_REQUEST, inputOf({ promptValues: ['consent'] }))).toEqual({
+      expect(await reuseExistingSession(deps, SESSION_REQUEST, inputOf({ transaction: transactionOf({ prompt: 'consent' }) }))).toEqual({
         kind: 'consent',
       transactionId: TRANSACTION_ID,
         cookies: [TRANSACTION_COOKIE],
@@ -80,7 +79,7 @@ describe('reuseExistingSession', () => {
       await signIn(stores);
       await stores.consentStore.grant(SUBJECT, CLIENT_ID, ['openid']);
 
-      expect(await reuseExistingSession(deps, SESSION_REQUEST, inputOf({ promptValues: [prompt] }))).toBeUndefined();
+      expect(await reuseExistingSession(deps, SESSION_REQUEST, inputOf({ transaction: transactionOf({ prompt }) }))).toBeUndefined();
     });
 
     it('should return undefined when no session is active', async () => {
@@ -209,7 +208,7 @@ describe('reuseExistingSession', () => {
 
     // OIDC Core 1.0 §3.1.2.1: these requests ask for a new authentication, so what the session proved does not count.
     it.each<[string, Parameters<typeof inputOf>[0]]>([
-      ['prompt=login', { promptValues: ['login'] }],
+      ['prompt=login', { transaction: transactionOf({ prompt: 'login' }) }],
       ['a session older than max_age', { transaction: transactionOf({ maxAge: 5 }) }],
       ['an id_token_hint of another End-User', { verifiedHintSubject: 'bob' }],
     ])('should ask for a whole login for %s', async (_name, overrides) => {

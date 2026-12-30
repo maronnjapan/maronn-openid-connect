@@ -13,18 +13,19 @@ export const meta = step({
   function: 'rejectCombinedPromptNone',
   consumes: ['transactionId', 'transaction', 'issuer', 'responseMode'],
   optional: ['responseMode'],
-  produces: ['promptValues'],
+  produces: [],
   removable: false,
 });
 
 export async function rejectCombinedPromptNone(
   deps: Pick<ProviderDependencies, 'transactionStore'>,
-  promptValues: string[],
   transactionId: string,
   transaction: AuthTransaction,
   issuer: string,
   responseMode: AuthorizationResponseMode | undefined,
 ): Promise<AuthorizationOutcome | undefined> {
+  // [^authorize.validate-prompt-combination.1]
+  const promptValues = transaction.prompt?.trim().split(/\s+/).filter(Boolean) ?? [];
   if (!(promptValues.includes('none') && promptValues.length > 1)) return undefined;
   const transactionStore = deps.transactionStore;
   await transactionStore.delete('auth_txn:' + transactionId);

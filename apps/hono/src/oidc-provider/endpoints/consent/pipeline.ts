@@ -46,12 +46,9 @@ export async function submitConsent(deps: ProviderDependencies, input: ConsentSu
   const csrfError = validateConsentCsrfToken(transaction, csrfToken);
   if (csrfError) return csrfError;
 
-  // [^consent.pipeline.3]
-  const issuer: string = deps.config.issuer;
-
   // [deny-authorization] 拒否: access_denied で応答する — OIDC Core 1.0 §3.1.2.6
   if (action === 'deny') {
-    return denyAuthorizationRequest(deps, transactionId, transaction, issuer);
+    return denyAuthorizationRequest(deps, transactionId, transaction);
   }
 
   // [validate-decision] 明示的な承認を求める — OIDC Core 1.0 §3.1.2.4
@@ -65,11 +62,11 @@ export async function submitConsent(deps: ProviderDependencies, input: ConsentSu
   }
 
   // [issue-implicit-response] (feature: implicit-flow) インプリシットフロー: トークンを直接発行する — OIDC Core 1.0 §3.2.2.5
-  const implicitResponse = await issueImplicitConsentResponse(deps, { transactionId, transaction, session, issuer });
+  const implicitResponse = await issueImplicitConsentResponse(deps, { transactionId, transaction, session });
   if (implicitResponse) return implicitResponse;
 
   // [issue-hybrid-response] (feature: hybrid-flow) ハイブリッドフロー: コードとトークンを発行する — OIDC Core 1.0 §3.3.2.5
-  const hybridResponse = await issueHybridConsentResponse(deps, { transactionId, transaction, session, issuer });
+  const hybridResponse = await issueHybridConsentResponse(deps, { transactionId, transaction, session });
   if (hybridResponse) return hybridResponse;
 
   // [issue-authorization-code] 認可コードを発行する — OIDC Core 1.0 §3.1.2.5
@@ -87,5 +84,5 @@ export async function submitConsent(deps: ProviderDependencies, input: ConsentSu
   return buildApprovedConsentRedirect(deps, transaction, session, responseParams.redirectUri, {
     code: authCodeData.code,
     state: responseParams.state,
-  }, issuer);
+  });
 }

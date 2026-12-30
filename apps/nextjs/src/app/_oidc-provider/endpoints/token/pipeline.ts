@@ -140,9 +140,7 @@ async function token(deps: ProviderDependencies, request: ProviderRequest, respo
     const { acr, amr } = await resolveTokenAcrAmr(deps, { subject, validatedRequest });
 
     // [issue-access-token] アクセストークンを発行する — RFC 9068 §2.2 / §2.2.1 / §3
-    // [^token.pipeline.2]
-    const issuedAt = Math.floor(Date.now() / 1000);
-    const { accessToken, accessTokenPayload, audience } = await issueAccessToken(deps, { signingKey, subject, validatedRequest, issuedAt, acr, binding: tokenBinding });
+    const { issuedAt, accessToken, accessTokenPayload, audience } = await issueAccessToken(deps, { signingKey, subject, validatedRequest, acr, binding: tokenBinding });
 
     // [issue-id-token] ID トークンを発行する — OIDC Core 1.0 §3.1.3.6 / §12.1
     const idToken = await issueIdToken(deps, { idTokenSigningKey, accessToken, subject, authTime, nonce, validatedRequest, issuedAt, acr, amr });

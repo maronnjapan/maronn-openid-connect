@@ -263,6 +263,38 @@ export function otherEdge(options: Options): Edge { return { inputOf: options.ot
     expect(relations('createEdge')).toEqual(['Options.inputOf', 'empty']);
   });
 
+  it('should read a member through a type that takes it from its interface, called or rendered', () => {
+    const { relations, untraceable } = read(`declare global { namespace JSX { interface IntrinsicElements { p: object } type Element = object } }
+export interface PageInput { Script: (props: { src: string }) => object; id: string }
+export function Button({ id, Script }: { id: string; Script: PageInput['Script'] }) { return <Script src={id} />; }
+export function Dotted(props: { Script: PageInput['Script'] }) { return <props.Script src="" />; }
+export function call(script: PageInput['Script']): object { return script({ src: '' }); }
+export function pass(script: PageInput['Script'], id: PageInput['id']) { return <Button id={id} Script={script} />; }
+`, 'a.tsx');
+    expect([relations('Button'), relations('Dotted'), relations('call'), relations('pass')]).toEqual([['PageInput.Script'], ['PageInput.Script'], ['PageInput.Script'], ['Button', 'PageInput.Script']]);
+    expect(untraceable).toEqual([]);
+  });
+
+  it('should read a bound function as the function', () => {
+    const { calls, relations } = read(`export interface Store { put(id: string): void; mark?(id: string): void }
+export function save(this: unknown, id: string): void {}
+export function wrap(store: Store): Store {
+  return { put: save.bind(store), ...(store.mark ? { mark: store.mark.bind(store) } : {}) };
+}
+`);
+    expect([calls('wrap/Store.put'), calls('wrap/Store.mark')]).toEqual([['save'], ['Store.mark']]);
+    expect(relations('wrap')).toEqual(['save', 'Store.mark']);
+  });
+
+  it('should not say that a call of a local function a variable names cannot be followed', () => {
+    const { relations, untraceable } = read(`export function f(x: string): string { return x; }
+export function g(x: string): string { return x; }
+export function choice(flag: boolean, id: string): string { const run = flag ? (x: string) => f(x) : (x: string) => g(x); return run(id); }
+export function alias(id: string): string { const own = (x: string) => f(x); const again = own; return again(id); }
+`);
+    expect([relations('choice'), relations('alias'), untraceable]).toEqual([['f', 'g'], ['f'], []]);
+  });
+
   it('should read a returned function, the elements of an array and a default', () => {
     const { relations } = read(`export interface Route { GET?: () => void }
 export function first(): void {}

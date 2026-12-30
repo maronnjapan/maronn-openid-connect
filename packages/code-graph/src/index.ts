@@ -10,7 +10,7 @@
 export { any, argumentsOf, calleeOf, children, choicesOf, codeText, endLine, FUNCTION_LIKE, is, isFunctionLike, isFunctionValue, lineAt, nameOf, startLine, stringOf, textOf, unwrap, walk, type AnyNode } from './ast.js';
 export { callsWhenRun, catalogDeclarations, implementationCalls, implementationOf, implementationsByMember, readFileGraph, relationsOf, type FileGraph, type FileImplementation } from './graph.js';
 export { readRelations, readSteps, rootModules, type CodeRelations, type FileSteps, type RelationsInput } from './project.js';
-export { insideDefinition, Resolver, type FileResolution, type ResolverOptions } from './resolve.js';
+export { Resolver, type FileResolution, type ResolverOptions } from './resolve.js';
 export {
   EXTRACTION_PATH,
   isTestPath,

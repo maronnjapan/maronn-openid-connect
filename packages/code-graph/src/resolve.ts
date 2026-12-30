@@ -17,10 +17,10 @@ import { SignatureKind, SyntaxKind, isAlias, type Checker, type Node, type Proje
 import { any, argumentsOf, calleeOf, choicesOf, is, isFunctionLike, isFunctionValue, lineAt, nameOf, stringOf, unwrap, walk } from './ast.js';
 import { Handing } from './handing.js';
 
-/** What resolve() found in one file. */
 /** What a name in the code may stand for: a function of the catalog or a member, or a function its file defines without a declaration the catalog reads (`const encode = () => ...`). */
 export type Reference = { target: CallTarget; definition?: undefined } | { target?: undefined; definition: Node };
 
+/** What resolve() found in one file. */
 export interface FileResolution {
   /** A call, or an element of JSX that renders a component → what it calls (a call outside the catalog and the members has none). */
   targets: Map<Node, CallTarget>;
@@ -275,6 +275,14 @@ export class Resolver {
     return type === undefined ? undefined : this.checker.getPropertyOfType(this.checker.getNonNullableType(type), name as string);
   }
 
+  /** The property a type written `PageInput['Script']` takes; undefined for any other type. */
+  private indexed(type: Node | undefined): TsSymbol | undefined {
+    if (!is(type, SyntaxKind.IndexedAccessType)) return undefined;
+    const index = type['indexType'] as Node;
+    const key = is(index, SyntaxKind.LiteralType) ? nameOf(index['literal'] as Node) : undefined;
+    return key === undefined ? undefined : this.checker.getPropertyOfType(this.typeOf(type['objectType'] as Node), key);
+  }
+
   /** Resolve the identity of a callable reference without claiming it executes where it is passed. */
   reference(node: Node): CallTarget | undefined {
     return this.referencesOf(node).find(({ target }) => target !== undefined)?.target;
@@ -299,7 +307,7 @@ export class Resolver {
     if (declaration === undefined) return [];
     const here = declaration.getSourceFile() === file;
     if (is(declaration, SyntaxKind.FunctionDeclaration)) return here && !is(declaration.parent, SyntaxKind.SourceFile) ? [{ definition: declaration }] : [];
-    const property = this.destructured(declaration);
+    const property = this.destructured(declaration) ?? this.indexed(any(declaration)['type'] as Node | undefined);
     // The value of a variable, or the default of a destructured name.
     const kept = is(declaration, SyntaxKind.VariableDeclaration) || is(declaration, SyntaxKind.BindingElement) ? (declaration['initializer'] as Node | undefined) : undefined;
     return [
@@ -335,9 +343,7 @@ export class Resolver {
     if (isFunctionValue(value) || is(value, SyntaxKind.FunctionType) || is(value, SyntaxKind.CallSignature)) return true;
     if (is(value, SyntaxKind.ParenthesizedType)) return this.callable(value['type'] as Node, seen);
     if (is(value, SyntaxKind.IndexedAccessType)) {
-      const index = value['indexType'] as Node;
-      const key = is(index, SyntaxKind.LiteralType) ? nameOf(index['literal'] as Node) : undefined;
-      const property = key === undefined ? undefined : this.checker.getPropertyOfType(this.typeOf(value['objectType'] as Node), key);
+      const property = this.indexed(value);
       return property !== undefined && this.declaredCallable(property, false, seen);
     }
     if (is(value, SyntaxKind.UnionType) || is(value, SyntaxKind.IntersectionType)) return (value['types'] as Node[]).some((type) => this.callable(type, seen));
@@ -582,9 +588,10 @@ export class Resolver {
       }
       if (!result.targets.has(entry.call)) {
         const references = this.referencesOf(calleeOf(entry.call) as Node);
-        const first = references.find(({ target }) => target !== undefined);
+        const first = references.find(({ target }) => target !== undefined) ?? references[0];
         const others = references.filter((reference) => reference !== first);
-        const found = first?.target ?? this.signatureTarget(entry.call) ?? this.missingTarget(entry.call);
+        if (first?.definition !== undefined) result.locals.set(entry.call, first.definition);
+        const found = first === undefined ? this.signatureTarget(entry.call) ?? this.missingTarget(entry.call) : first.target;
         if (found !== undefined) result.targets.set(entry.call, found);
         if (others.length > 0) result.others.set(entry.call, others);
       }
@@ -651,12 +658,4 @@ function handedOnBy(node: Node): readonly Node[] {
   if (!is(node, SyntaxKind.VariableDeclaration) || node['initializer'] === undefined) return [];
   const choices = choicesOf(node['initializer'] as Node);
   return choices.length > 1 ? choices : [];
-}
-
-/** Whether a node is inside a function-like node below `top` (its code does not run where it is written). */
-export function insideDefinition(node: Node, top: Node): boolean {
-  for (let current = node.parent; current !== undefined && current !== top; current = current.parent) {
-    if (isFunctionLike(current)) return true;
-  }
-  return false;
 }

@@ -110,7 +110,8 @@ export function isFunctionValue(node: Node): boolean {
 /**
  * The expressions a value may come from, without their wrappers (unwrap): both
  * sides of `a ?? b` and of `a || b`, the right side of `a && b`, the two
- * branches of `c ? a : b`, else the expression itself.
+ * branches of `c ? a : b`, the function `f.bind(…)` binds, else the expression
+ * itself.
  */
 export function choicesOf(node: Node): Node[] {
   const value = unwrap(node);
@@ -121,6 +122,8 @@ export function choicesOf(node: Node): Node[] {
     if (operator === SyntaxKind.QuestionQuestionToken || operator === SyntaxKind.BarBarToken) return [...choicesOf(value['left'] as Node), ...choicesOf(right)];
     if (operator === SyntaxKind.AmpersandAmpersandToken) return choicesOf(right);
   }
+  const callee = is(value, SyntaxKind.CallExpression) ? unwrap(value['expression'] as Node) : undefined;
+  if (is(callee, SyntaxKind.PropertyAccessExpression) && nameOf(callee['name']) === 'bind') return choicesOf(callee['expression'] as Node);
   return [value];
 }
 

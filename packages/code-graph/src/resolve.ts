@@ -13,14 +13,16 @@
 import { relative } from 'node:path';
 import type { CallTarget, MemberDoc } from './model.js';
 import { moduleOf, type AnalysisRoot } from './roots.js';
-import { SyntaxKind, isAlias, type Checker, type Node, type Project, type TsSymbol, type TsType } from './ts.js';
-import { any, is, isFunctionLike, lineAt, nameOf, stringOf, unwrap, walk } from './ast.js';
+import { SyntaxKind, isAlias, type Checker, type Node, type Project, type SourceFile, type TsSymbol, type TsType } from './ts.js';
+import { any, argumentsOf, calleeOf, choicesOf, is, isFunctionLike, isFunctionValue, lineAt, nameOf, stringOf, unwrap, walk } from './ast.js';
 import { Handing } from './handing.js';
 
 /** What resolve() found in one file. */
 export interface FileResolution {
-  /** A call expression → what it calls (a call outside the catalog and the members has none). */
+  /** A call, or an element of JSX that renders a component → what it calls (a call outside the catalog and the members has none). */
   targets: Map<Node, CallTarget>;
+  /** A call of a variable that keeps a choice (`const send = deps.fetch ?? defaultFetch`) → what it calls when it is not the first (targets). */
+  others: Map<Node, readonly CallTarget[]>;
   /** A property access of an enum member (`TokenErrorCode.InvalidClient`) → its value (`invalid_client`). */
   constants: Map<Node, string>;
   /**
@@ -32,7 +34,11 @@ export interface FileResolution {
   implementations: Map<Node, readonly [string, ...string[]]>;
   /** A call of a function the frame defines itself (`const encode = (value) => ...`) → that function. */
   locals: Map<Node, Node>;
-  /** Callable values wired by reference, rather than called at their declaration site. */
+  /**
+   * Functions named as values, rather than called where they are named: an
+   * argument, a property, a returned value, an element of an array, a default.
+   * Each side of a choice (`custom ?? defaultText`) has its own.
+   */
   references: Map<Node, { target?: CallTarget; definition?: Node }>;
   /** Calls of standard collection iteration APIs, whose callback invocation is known. */
   iterations: Set<Node>;
@@ -115,6 +121,21 @@ export class Resolver {
     }
     const id = `${place.root}:${place.module}#${name}`;
     return this.options.isFunction(id) ? id : undefined;
+  }
+
+  /** The functions of the catalog a file exports from another file (`export { f } from './g.js'`): the name → the id. */
+  reexports(file: SourceFile): Map<string, string> {
+    const found = new Map<string, string>();
+    for (const statement of file.statements as readonly Node[]) {
+      if (!is(statement, SyntaxKind.ExportDeclaration) || !is(statement['exportClause'] as Node | undefined, SyntaxKind.NamedExports)) continue;
+      for (const element of any(statement['exportClause'] as Node)['elements'] as Node[]) {
+        const name = nameOf(any(element)['name'] as Node);
+        const symbol = this.checker.getSymbolAtLocation(any(element)['name'] as Node);
+        const id = symbol === undefined ? undefined : this.functionOf(this.target(symbol));
+        if (name !== undefined && id !== undefined) found.set(name, id);
+      }
+    }
+    return found;
   }
 
   /** The name of the interface or type alias that declares a member. */
@@ -236,26 +257,59 @@ export class Resolver {
     return undefined;
   }
 
+  /** The symbol an expression names: of `{ name }` the value, and of `a.name` the property. */
+  private symbolOf(value: Node): TsSymbol | undefined {
+    if (is(value.parent, SyntaxKind.ShorthandPropertyAssignment)) return this.checker.getShorthandAssignmentValueSymbol(value.parent);
+    return this.checker.getSymbolAtLocation(is(value, SyntaxKind.PropertyAccessExpression) ? value['name'] as Node : value);
+  }
+
+  /** The property a name of an object pattern takes: `const { resolver: resolve } = input` → `resolver` of the type of `input`. */
+  private destructured(declaration: Node): TsSymbol | undefined {
+    if (!is(declaration, SyntaxKind.BindingElement) || declaration['dotDotDotToken'] !== undefined || !is(declaration.parent, SyntaxKind.ObjectBindingPattern)) return undefined;
+    const name = nameOf(declaration['propertyName']) ?? nameOf(declaration['name']);
+    const type = name === undefined ? undefined : this.checker.getTypeAtLocation(declaration.parent);
+    return type === undefined ? undefined : this.checker.getPropertyOfType(this.checker.getNonNullableType(type), name as string);
+  }
+
   /** Resolve the identity of a callable reference without claiming it executes where it is passed. */
-  reference(node: Node, seen: Set<number> = new Set()): CallTarget | undefined {
-    const value = unwrap(node);
-    const symbol = is(value.parent, SyntaxKind.ShorthandPropertyAssignment)
-      ? this.checker.getShorthandAssignmentValueSymbol(value.parent)
-      : this.checker.getSymbolAtLocation(is(value, SyntaxKind.PropertyAccessExpression) ? value['name'] as Node : value);
-    if (symbol === undefined) return undefined;
+  reference(node: Node): CallTarget | undefined {
+    return this.referencesOf(node)[0];
+  }
+
+  /** What a name may refer to: more than one for a variable that keeps a choice (`const send = deps.fetch ?? defaultFetch`), in the order of the code. */
+  private referencesOf(node: Node, seen: Set<number> = new Set()): CallTarget[] {
+    const symbol = this.symbolOf(unwrap(node));
+    return symbol === undefined ? [] : this.referenced(symbol, seen);
+  }
+
+  /** What a symbol may refer to (referencesOf). */
+  private referenced(symbol: TsSymbol, seen: Set<number>): CallTarget[] {
     const target = this.target(symbol);
-    if (seen.has(target.id)) return undefined;
+    if (seen.has(target.id)) return [];
     seen.add(target.id);
     const fn = this.functionOf(target);
-    if (fn !== undefined) return { kind: 'function', id: fn };
+    if (fn !== undefined) return [{ kind: 'function', id: fn }];
     const member = this.memberOf(target);
-    if (member !== undefined) return { kind: 'member', id: member };
+    if (member !== undefined) return [{ kind: 'member', id: member }];
     const declaration: Node | undefined = target.valueDeclaration?.resolve(this.project);
-    if (is(declaration, SyntaxKind.VariableDeclaration) && declaration['initializer'] !== undefined) {
-      const initializer = unwrap(declaration['initializer'] as Node);
-      if (is(initializer, SyntaxKind.Identifier) || is(initializer, SyntaxKind.PropertyAccessExpression)) return this.reference(initializer, seen);
+    const property = declaration === undefined ? undefined : this.destructured(declaration);
+    // The value of a variable, or the default of a destructured name.
+    const kept = is(declaration, SyntaxKind.VariableDeclaration) || is(declaration, SyntaxKind.BindingElement) ? (declaration['initializer'] as Node | undefined) : undefined;
+    return [
+      ...(property === undefined ? [] : this.referenced(property, seen)),
+      ...(kept === undefined ? [] : choicesOf(kept).filter((choice) => is(choice, SyntaxKind.Identifier) || is(choice, SyntaxKind.PropertyAccessExpression)).flatMap((choice) => this.referencesOf(choice, seen))),
+    ];
+  }
+
+  /** Keep the functions a value hands on: each side of a choice, a function written there left out (it is read where it is). */
+  private handOn(node: Node, references: FileResolution['references']): void {
+    for (const value of choicesOf(node)) {
+      if (isFunctionLike(value) || !this.callable(value)) continue;
+      const target = this.reference(value);
+      const symbol = this.symbolOf(value);
+      const definition = symbol === undefined ? undefined : this.localFunction(this.target(symbol), value);
+      references.set(value, { ...(target === undefined ? {} : { target }), ...(definition === undefined ? {} : { definition }) });
     }
-    return undefined;
   }
 
   /**
@@ -266,8 +320,10 @@ export class Resolver {
    * hook declared as `typeof fetch | undefined` is a callback as well.
    */
   callable(node: Node, seen: Set<number> = new Set()): boolean {
-    const value = unwrap(node);
-    if (isFunctionLike(value) || is(value, SyntaxKind.FunctionType) || is(value, SyntaxKind.CallSignature)) return true;
+    const choices = choicesOf(node);
+    if (choices.length > 1) return choices.some((choice) => this.callable(choice, seen));
+    const value = choices[0] as Node;
+    if (isFunctionValue(value) || is(value, SyntaxKind.FunctionType) || is(value, SyntaxKind.CallSignature)) return true;
     if (is(value, SyntaxKind.UnionType) || is(value, SyntaxKind.IntersectionType)) return (value['types'] as Node[]).some((type) => this.callable(type, seen));
     if (is(value, SyntaxKind.TypeLiteral) || is(value, SyntaxKind.InterfaceDeclaration)) return (value['members'] as Node[]).some((member) => is(member, SyntaxKind.CallSignature));
     const name = is(value, SyntaxKind.TypeReference) ? value['typeName'] as Node
@@ -275,27 +331,33 @@ export class Resolver {
       : is(value, SyntaxKind.PropertyAccessExpression) ? value['name'] as Node : value;
     if (!is(name, SyntaxKind.Identifier) && !is(name, SyntaxKind.QualifiedName)) return false;
     const symbol = is(value.parent, SyntaxKind.ShorthandPropertyAssignment) ? this.checker.getShorthandAssignmentValueSymbol(value.parent) : this.checker.getSymbolAtLocation(name);
-    if (symbol === undefined) return false;
+    return symbol !== undefined && this.declaredCallable(symbol, is(value, SyntaxKind.TypeReference), seen);
+  }
+
+  /** Whether a declaration of a symbol describes a callback (callable); `type` when the symbol is named as a type. */
+  private declaredCallable(symbol: TsSymbol, type: boolean, seen: Set<number>): boolean {
     const target = this.target(symbol);
     if (seen.has(target.id)) return false;
     seen.add(target.id);
-    for (const declaration of target.declarations) {
+    return target.declarations.some((declaration) => {
       const declared = declaration.resolve(this.project);
       // `Date` names a type and a value: a field of the type is no callback because the value can be called.
-      if (declared === undefined || (is(value, SyntaxKind.TypeReference) && is(declared, SyntaxKind.VariableDeclaration))) continue;
-      if (isFunctionLike(declared) || is(declared, SyntaxKind.MethodSignature) || is(declared, SyntaxKind.CallSignature)) return true;
-      const type = any(declared)['type'] as Node | undefined;
-      if (type !== undefined && this.callable(type, seen)) return true;
+      if (declared === undefined || (type && is(declared, SyntaxKind.VariableDeclaration))) return false;
+      if (isFunctionValue(declared) || is(declared, SyntaxKind.MethodSignature) || is(declared, SyntaxKind.CallSignature)) return true;
+      // The type of a getter is that of the value it gives; a setter has none.
+      const annotation = any(declared)['type'] as Node | undefined;
+      if (annotation !== undefined && this.callable(annotation, seen)) return true;
       const initializer = any(declared)['initializer'] as Node | undefined;
       if (initializer !== undefined && this.callable(initializer, seen)) return true;
       if (is(declared, SyntaxKind.InterfaceDeclaration) && this.callable(declared, seen)) return true;
-    }
-    return false;
+      const property = this.destructured(declared);
+      return property !== undefined && this.declaredCallable(property, false, seen);
+    });
   }
 
   /** Whether a callback belongs to a standard collection operation rather than an arbitrary registration method with the same name. */
   iterates(call: Node): boolean {
-    const callee = unwrap(any(call)['expression'] as Node);
+    const callee = is(call, SyntaxKind.CallExpression) ? calleeOf(call) : undefined;
     if (!is(callee, SyntaxKind.PropertyAccessExpression)) return false;
     const method = nameOf(callee['name']);
     if (!['map', 'forEach', 'filter', 'flatMap', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'reduce', 'reduceRight', 'sort', 'toSorted'].includes(method ?? '')) return false;
@@ -309,10 +371,14 @@ export class Resolver {
     }) ?? false;
   }
 
+  /** The declaration of the signature a call uses: a function, a method, or the function type of a value. */
+  private signatureOf(call: Node): Node | undefined {
+    return is(call, SyntaxKind.CallExpression) ? this.checker.getResolvedSignature(call)?.declaration?.resolve(this.project) : undefined;
+  }
+
   /** A callable parameter can retain the signature of an indexed interface property through aliases such as NonNullable<Options['load']>. */
   private signatureTarget(call: Node): CallTarget | undefined {
-    const signature = this.checker.getResolvedSignature(call);
-    let declaration: Node | undefined = signature?.declaration?.resolve(this.project);
+    let declaration = this.signatureOf(call);
     while (declaration !== undefined && !is(declaration, SyntaxKind.SourceFile)) {
       if (is(declaration, SyntaxKind.PropertySignature) || is(declaration, SyntaxKind.MethodSignature)) {
         const symbol = this.checker.getSymbolAtLocation(declaration['name'] as Node);
@@ -378,7 +444,7 @@ export class Resolver {
     return (any(declaration)['members'] as Node[]).flatMap((method) => {
       const written = is(method, SyntaxKind.MethodDeclaration)
         ? method['body'] !== undefined
-        : is(method, SyntaxKind.PropertyDeclaration) && method['initializer'] !== undefined && isFunctionLike(unwrap(method['initializer'] as Node));
+        : is(method, SyntaxKind.PropertyDeclaration) && method['initializer'] !== undefined && isFunctionValue(unwrap(method['initializer'] as Node));
       const name = nameOf(any(method)['name']);
       if (!written || name === undefined) return [];
       const own = this.checker.getSymbolAtLocation(any(method)['name'] as Node);
@@ -394,8 +460,8 @@ export class Resolver {
   }
 
   /** Why a callable in the analyzed sources has no traceable contract; external library operations are ordinary actions. */
-  private missingTarget(node: Node): CallTarget | undefined {
-    const value = unwrap(node);
+  private missingTarget(call: Node): CallTarget | undefined {
+    const value = calleeOf(call) as Node;
     const read = this.contextRead(value);
     if (read !== undefined) return { kind: 'untraceable', why: `c.get('${read.key}') から取り出した関数の実装を特定できない` };
     const name = is(value, SyntaxKind.PropertyAccessExpression) ? value['name'] as Node : value;
@@ -404,25 +470,32 @@ export class Resolver {
     if (target?.declarations.some((declaration) => this.moduleOfPath(declaration.path) !== undefined) !== true) return undefined;
     const declaration = target.valueDeclaration?.resolve(this.project);
     if (is(declaration, SyntaxKind.Parameter)) return { kind: 'untraceable', why: '関数引数の実装は呼び出し側から渡されるため特定できない' };
-    if (this.callable(value)) return { kind: 'untraceable', why: '呼び出す関数値に、カタログの関数か名前のある型のメンバーへの接続がない', ...(is(value, SyntaxKind.PropertyAccessExpression) ? { method: nameOf(value['name']) } : {}) };
+    // A value a function gives (`const handler = handlerFor(route)`) is callable by its type alone.
+    const signature = this.callable(value) ? undefined : this.signatureOf(call);
+    if (signature === undefined ? this.callable(value) : this.moduleOfPath(signature.getSourceFile().fileName) !== undefined) return { kind: 'untraceable', why: '呼び出す関数値に、カタログの関数か名前のある型のメンバーへの接続がない', ...(is(value, SyntaxKind.PropertyAccessExpression) ? { method: nameOf(value['name']) } : {}) };
     return undefined;
   }
 
   /** Resolve the calls, the enum constants of the errors thrown and the implementations of members inside some bodies of a file. */
   resolve(bodies: readonly Node[]): FileResolution {
-    const result: FileResolution = { targets: new Map(), constants: new Map(), implementations: new Map(), locals: new Map(), references: new Map(), iterations: new Set() };
+    const result: FileResolution = { targets: new Map(), others: new Map(), constants: new Map(), implementations: new Map(), locals: new Map(), references: new Map(), iterations: new Set() };
     const calls: Array<{ call: Node; name: Node | undefined; receiver: Node | undefined; method: string | undefined }> = [];
     const literals: Node[] = [];
     const classes: Node[] = [];
     const thrown: Node[] = [];
+    const given: Node[] = [];
     for (const body of bodies) {
       walk(body, (node) => {
-        if (is(node, SyntaxKind.CallExpression)) {
-          const callee = unwrap(node['expression'] as Node);
+        const callee = calleeOf(node);
+        if (callee !== undefined) {
           if (is(callee, SyntaxKind.Identifier)) calls.push({ call: node, name: callee, receiver: undefined, method: undefined });
           else if (is(callee, SyntaxKind.PropertyAccessExpression)) calls.push({ call: node, name: callee['name'] as Node, receiver: callee['expression'] as Node, method: nameOf(callee['name']) });
           else if (is(callee, SyntaxKind.ElementAccessExpression)) calls.push({ call: node, name: undefined, receiver: callee['expression'] as Node, method: undefined });
-          else calls.push({ call: node, name: undefined, receiver: undefined, method: undefined });
+          else {
+            calls.push({ call: node, name: undefined, receiver: undefined, method: undefined });
+            given.push(callee);
+          }
+          given.push(...argumentsOf(node));
         } else if (is(node, SyntaxKind.ObjectLiteralExpression)) {
           literals.push(node);
         } else if (is(node, SyntaxKind.ClassDeclaration) || is(node, SyntaxKind.ClassExpression)) {
@@ -434,6 +507,7 @@ export class Resolver {
             if (first !== undefined && is(first, SyntaxKind.PropertyAccessExpression)) thrown.push(first);
           }
         }
+        given.push(...handedOnBy(node));
         return true;
       });
     }
@@ -467,32 +541,23 @@ export class Resolver {
         if (member !== undefined) result.targets.set(entry.call, member);
       }
       if (!result.targets.has(entry.call)) {
-        const callee = unwrap(any(entry.call)['expression'] as Node);
-        const reference = this.reference(callee);
-        const missing = reference ?? this.signatureTarget(entry.call) ?? this.missingTarget(callee);
-        if (missing !== undefined) result.targets.set(entry.call, missing);
+        const [reference, ...others] = this.referencesOf(calleeOf(entry.call) as Node);
+        const found = reference ?? this.signatureTarget(entry.call) ?? this.missingTarget(entry.call);
+        if (found !== undefined) result.targets.set(entry.call, found);
+        if (others.length > 0) result.others.set(entry.call, others);
       }
     });
     for (const entry of calls) {
       if (entry.name !== undefined) continue;
-      const callee = unwrap(any(entry.call)['expression'] as Node);
+      const callee = calleeOf(entry.call) as Node;
       const read = this.contextRead(callee) ?? (entry.receiver === undefined ? undefined : this.contextRead(entry.receiver));
       if (read !== undefined) result.targets.set(entry.call, { kind: 'untraceable', why: `c.get('${read.key}') から取り出した関数の実装を特定できない` });
       else if (this.callable(callee)) result.targets.set(entry.call, { kind: 'untraceable', why: '式から得た関数値の実装を特定できない' });
     }
 
     // Passing a named function is a registration, not an invocation. Keep its identity separately.
-    for (const { call } of calls) {
-      if (this.iterates(call)) result.iterations.add(call);
-      for (const argument of any(call)['arguments'] as Node[]) {
-        const value = unwrap(argument);
-        if (isFunctionLike(value) || !this.callable(value)) continue;
-        const reference = this.reference(value);
-        const symbol = this.checker.getSymbolAtLocation(is(value, SyntaxKind.PropertyAccessExpression) ? value['name'] as Node : value);
-        const definition = symbol === undefined ? undefined : this.localFunction(this.target(symbol), call);
-        result.references.set(value, { ...(reference === undefined ? {} : { target: reference }), ...(definition === undefined ? {} : { definition }) });
-      }
-    }
+    for (const value of given) this.handOn(value, result.references);
+    for (const { call } of calls) if (this.iterates(call)) result.iterations.add(call);
     // The code of an error: an enum member, or a property of a `const` object whose type is a literal.
     const types = thrown.length === 0 ? [] : this.checker.getTypeAtLocation(thrown);
     thrown.forEach((node, index) => {
@@ -509,8 +574,7 @@ export class Resolver {
         if (property.kind === SyntaxKind.MethodDeclaration) return true;
         if (is(property, SyntaxKind.ShorthandPropertyAssignment)) return this.callable(property['name'] as Node);
         if (property.kind !== SyntaxKind.PropertyAssignment) return false;
-        const value = unwrap(any(property)['initializer'] as Node);
-        return isFunctionLike(value) || this.callable(value);
+        return this.callable(any(property)['initializer'] as Node);
       });
       if (properties.length === 0) continue;
       for (const property of properties) {
@@ -519,15 +583,7 @@ export class Resolver {
         const [member, ...others] = this.contextualMembers(literal, name);
         if (member !== undefined) {
           result.implementations.set(property, [member, ...others]);
-          if (is(property, SyntaxKind.PropertyAssignment) || is(property, SyntaxKind.ShorthandPropertyAssignment)) {
-            const value = unwrap((property['initializer'] ?? property['name']) as Node);
-            if (!isFunctionLike(value)) {
-              const reference = this.reference(value);
-              const symbol = this.checker.getSymbolAtLocation(value);
-              const definition = symbol === undefined ? undefined : this.localFunction(this.target(symbol), value);
-              result.references.set(value, { ...(reference === undefined ? {} : { target: reference }), ...(definition === undefined ? {} : { definition }) });
-            }
-          }
+          if (is(property, SyntaxKind.PropertyAssignment) || is(property, SyntaxKind.ShorthandPropertyAssignment)) this.handOn((property['initializer'] ?? property['name']) as Node, result.references);
         }
       }
     }
@@ -537,6 +593,22 @@ export class Resolver {
     for (const body of bodies) this.handing.read(body);
     return result;
   }
+}
+
+/**
+ * The values a node other than a call hands on: a returned value, the elements
+ * of an array, the default of a parameter or of a destructured name, and the
+ * sides of a choice a variable keeps. A variable that keeps one function is
+ * read where it is used (Resolver.reference).
+ */
+function handedOnBy(node: Node): readonly Node[] {
+  if (is(node, SyntaxKind.ReturnStatement)) return node['expression'] === undefined ? [] : [node['expression'] as Node];
+  if (is(node, SyntaxKind.ArrowFunction)) return is(node['body'] as Node, SyntaxKind.Block) ? [] : [node['body'] as Node];
+  if (is(node, SyntaxKind.ArrayLiteralExpression)) return node['elements'] as Node[];
+  if (is(node, SyntaxKind.Parameter) || is(node, SyntaxKind.BindingElement)) return node['initializer'] === undefined ? [] : [node['initializer'] as Node];
+  if (!is(node, SyntaxKind.VariableDeclaration) || node['initializer'] === undefined) return [];
+  const choices = choicesOf(node['initializer'] as Node);
+  return choices.length > 1 ? choices : [];
 }
 
 /** Whether a node is inside a function-like node below `top` (its code does not run where it is written). */

@@ -8,7 +8,7 @@
 import type { Implementation } from './model.js';
 import type { FileResolution } from './resolve.js';
 import { SyntaxKind, type Node, type SourceFile } from './ts.js';
-import { any, endLine, is, isFunctionLike, lineAt, nameOf, startLine, unwrap, walk } from './ast.js';
+import { any, argumentsOf, calleeOf, choicesOf, endLine, is, isFunctionLike, isFunctionValue, lineAt, nameOf, startLine, walk } from './ast.js';
 
 /** The top-level function declarations of a file the catalog reads, by name: `function` or `export function` at the start of a line, every signature of an overload set. */
 export function catalogDeclarations(file: SourceFile): Map<string, Node[]> {
@@ -34,8 +34,14 @@ export function implementationOf(declarations: readonly Node[]): Node | undefine
   return [...declarations].reverse().find((declaration) => any(declaration)['body'] !== undefined) ?? declarations[declarations.length - 1];
 }
 
+/** The functions and the members a call may reach, by id. */
+function calledBy(call: Node, { targets, others }: Pick<FileResolution, 'targets' | 'others'>): string[] {
+  const target = targets.get(call);
+  return [...(target === undefined ? [] : [target]), ...(others.get(call) ?? [])].flatMap((found) => (found.kind === 'untraceable' ? [] : [found.id]));
+}
+
 /** What a definition calls when it runs (callsWhenRun). */
-type RunResolution = Pick<FileResolution, 'targets' | 'locals' | 'references' | 'iterations'>;
+type RunResolution = Pick<FileResolution, 'targets' | 'others' | 'locals' | 'references' | 'iterations'>;
 
 /**
  * The functions of the catalog and the members a definition calls when it
@@ -51,45 +57,45 @@ export function callsWhenRun(definition: Node, resolution: RunResolution, seen: 
   seen.add(definition);
   walk(definition, (inner) => {
     if (inner !== definition && isFunctionLike(inner)) return false;
-    if (!is(inner, SyntaxKind.CallExpression)) return true;
+    const callee = calleeOf(inner);
+    if (callee === undefined) return true;
     // A function called where it is written: `const attempt = (async () => { … })()`.
-    const callee = unwrap(inner['expression'] as Node);
     if (isFunctionLike(callee) && !seen.has(callee)) for (const id of callsWhenRun(callee, resolution, seen)) add(id);
-    const target = resolution.targets.get(inner);
-    if (target !== undefined && target.kind !== 'untraceable') add(target.id);
+    for (const id of calledBy(inner, resolution)) add(id);
     const local = resolution.locals.get(inner);
     if (local !== undefined && !seen.has(local)) for (const id of callsWhenRun(local, resolution, seen)) add(id);
     if (resolution.iterations.has(inner)) {
-      for (const argument of any(inner)['arguments'] as Node[]) {
-        const value = unwrap(argument);
-        const reference = resolution.references.get(value);
-        if (reference?.target !== undefined && reference.target.kind !== 'untraceable') add(reference.target.id);
-        const callback = reference?.definition ?? (isFunctionLike(value) ? value : undefined);
-        if (callback !== undefined && !seen.has(callback)) for (const id of callsWhenRun(callback, resolution, seen)) add(id);
-      }
+      for (const argument of argumentsOf(inner)) for (const id of callsOfValue(argument, resolution, seen)) add(id);
     }
     return true;
   });
   return calls;
 }
 
-/** What the implementation of a member calls: the function it names by reference, or what its own code calls when it runs. */
+/** What a function named or written as a value calls when it is called: the function it names, or what its own code calls; each side of a choice (`custom ?? defaultText`) may be the one. */
+function callsOfValue(value: Node, resolution: RunResolution, seen: Set<Node>): string[] {
+  return choicesOf(value).flatMap((choice) => {
+    const reference = resolution.references.get(choice);
+    if (reference?.target !== undefined && reference.target.kind !== 'untraceable') return [reference.target.id];
+    const definition = reference?.definition ?? (isFunctionValue(choice) ? choice : undefined);
+    return definition === undefined || seen.has(definition) ? [] : callsWhenRun(definition, resolution, seen);
+  });
+}
+
+/** What the implementation of a member calls (callsOfValue). */
 export function implementationCalls(property: Node, resolution: RunResolution): string[] {
   const value = is(property, SyntaxKind.PropertyAssignment) || is(property, SyntaxKind.PropertyDeclaration)
-    ? unwrap(property['initializer'] as Node)
+    ? (property['initializer'] as Node)
     : is(property, SyntaxKind.ShorthandPropertyAssignment) ? (property['name'] as Node) : property;
-  const reference = resolution.references.get(value);
-  return reference?.target !== undefined && reference.target.kind !== 'untraceable'
-    ? [reference.target.id]
-    : callsWhenRun(reference?.definition ?? value, resolution);
+  return [...new Set(callsOfValue(value, resolution, new Set()))];
 }
 
 /**
  * Everything a declaration calls or hands on, by id, in the order of the
  * code: the calls of its body and of the definitions inside it, the named
- * functions it passes as callbacks or puts in an object that implements an
- * interface, and what the functions the module defines without a
- * declaration (`const encode = () => ...`) call when it calls them.
+ * functions it gives as values (FileResolution.references), and what the
+ * functions the module defines without a declaration
+ * (`const encode = () => ...`) call when it calls them.
  */
 export function relationsOf(declaration: Node, resolution: FileResolution, seen: Set<Node> = new Set()): string[] {
   const relations: string[] = [];
@@ -106,8 +112,7 @@ export function relationsOf(declaration: Node, resolution: FileResolution, seen:
   };
   seen.add(declaration);
   walk(declaration, (node) => {
-    const target = resolution.targets.get(node);
-    if (target !== undefined && target.kind !== 'untraceable') add(target.id);
+    for (const id of calledBy(node, resolution)) add(id);
     follow(resolution.locals.get(node));
     const reference = resolution.references.get(node);
     if (reference?.target !== undefined && reference.target.kind !== 'untraceable') add(reference.target.id);
@@ -175,7 +180,7 @@ export function readFileGraph(file: SourceFile, fileId: string, resolution: File
     counts.set(base, count);
     const top = topLevelOf(property);
     const owner = top === undefined ? undefined : functions.get(top);
-    const calls = implementationCalls(property, resolution).filter((id) => !members.includes(id));
+    const calls = implementationCalls(property, resolution);
     implementations.push({
       id: count === 1 ? base : `${base}~${count}`,
       members,

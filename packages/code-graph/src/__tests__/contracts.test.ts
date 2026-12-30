@@ -12,13 +12,25 @@ afterEach(() => {
   fixture = undefined;
 });
 
-/** The graph of the file a.ts, and the places that implement each member, by the ids of the places. */
-function read(source: string) {
-  const compiled = compile({ 'a.ts': source });
+/** The graph of the file a.ts (or a.tsx), and the places that implement each member, by the ids of the places. */
+function read(source: string, module = 'a.ts') {
+  const compiled = compile({ [module]: source });
   fixture = compiled;
-  const graph = readFileGraph(compiled.file(), 'lib:a.ts', compiled.resolution());
+  const resolution = compiled.resolution(module);
+  const graph = readFileGraph(compiled.file(module), `lib:${module}`, resolution);
   const places = implementationsByMember(graph.implementations, [compiled.resolver.handed]);
-  return { graph, of: (member: string) => (places.get(`lib:a.ts#${member}`) ?? []).map(({ id }) => id.replace('lib:a.ts#', '')) };
+  const short = (id: string) => id.replace(`lib:${module}#`, '');
+  return {
+    graph,
+    /** The places that implement a member. */
+    of: (member: string) => (places.get(`lib:${module}#${member}`) ?? []).map(({ id }) => short(id)),
+    /** What a function calls or hands on. */
+    relations: (name: string) => (graph.relations.get(`lib:${module}#${name}`) ?? []).map(short),
+    /** What a place calls. */
+    calls: (place: string) => (graph.implementations.find(({ id }) => id === `lib:${module}#${place}`)?.calls ?? []).map(short),
+    /** Why the calls the types cannot follow have no target. */
+    untraceable: [...resolution.targets.values()].flatMap((target) => (target.kind === 'untraceable' ? [target.why] : [])),
+  };
 }
 
 describe('the places that implement a member', () => {
@@ -114,5 +126,117 @@ export function use(value: unknown) { return value; }
 export function read(entry: Entry) { use(entry.ids); use(entry.now); return remaining(entry.expiresAt); }
 `);
     expect(graph.relations.get('lib:a.ts#read')).toEqual(['lib:a.ts#use', 'lib:a.ts#Entry.now', 'lib:a.ts#remaining']);
+  });
+
+  it('should not take the value of a getter, or an object of a class, for a callback', () => {
+    const { of } = read(`export class Failure extends Error { get status(): number { return 400; } }
+export interface Response { status: number; failure: Failure; retry: () => void }
+export class Retry { get run(): () => void { return () => {}; } }
+export function respond(error: Failure, again: Retry): Response { return { status: error.status, failure: error, retry: again.run }; }
+`);
+    expect([of('Response.status'), of('Response.failure'), of('Response.retry')]).toEqual([[], [], ['respond/Response.retry']]);
+  });
+
+  it('should keep a call an implementation hands on to the object it wraps, which has the same interface', () => {
+    const { of, calls } = read(`export interface Clients { find(id: string): string | undefined }
+export function createClients(): Clients { return { find: (id) => id }; }
+export function withRegistered(base: Clients, registered: Map<string, string>): Clients {
+  return { find: (id) => registered.get(id) ?? base.find(id) };
+}
+`);
+    expect(of('Clients.find')).toEqual(['createClients/Clients.find', 'withRegistered/Clients.find']);
+    expect(calls('withRegistered/Clients.find')).toEqual(['Clients.find']);
+  });
+
+  it('should not link the parts of a union that is handed over as the same union', () => {
+    const { of } = read(`export interface Code { kind: 'code'; run(): void }
+export interface Refresh { kind: 'refresh'; run(): void }
+export interface CodeLike { kind: 'code'; run(): void }
+export function code(): Code { return { kind: 'code', run() {} }; }
+export function refresh(): Refresh { return { kind: 'refresh', run() {} }; }
+export function use(grant: Code | Refresh): void { grant.run(); }
+export function other(grant: CodeLike | Refresh): void { grant.run(); }
+export function pass(grant: Code | Refresh): void { use(grant); other(grant); }
+`);
+    expect([of('Code.run'), of('Refresh.run'), of('CodeLike.run')]).toEqual([['code/Code.run'], ['refresh/Refresh.run'], ['code/Code.run']]);
+  });
+});
+
+describe('the functions given as values', () => {
+  it('should read each side of a choice, as an implementation and as a relation', () => {
+    const { of, relations, calls } = read(`export interface Views { page(): string; button?(): string }
+export function defaultPage(): string { return ''; }
+export function defaultButton(): string { return ''; }
+export function plainButton(): string { return ''; }
+export function render(page: () => string): string { return page(); }
+export function viewsOf(options: Partial<Views>, plain: boolean): Views {
+  return { page: options.page ?? defaultPage, button: options.button || (plain ? plainButton : defaultButton) };
+}
+export function show(options: Partial<Views>): string { return render(options.page ?? defaultPage); }
+export function chosen(options: Partial<Views>): string { const page = options.page ?? defaultPage; return page(); }
+`);
+    expect([of('Views.page'), of('Views.button')]).toEqual([['viewsOf/Views.page'], ['viewsOf/Views.button']]);
+    expect([calls('viewsOf/Views.page'), calls('viewsOf/Views.button')]).toEqual([['Views.page', 'defaultPage'], ['Views.button', 'plainButton', 'defaultButton']]);
+    expect(relations('viewsOf')).toEqual(['Views.page', 'defaultPage', 'Views.button', 'plainButton', 'defaultButton']);
+    expect([relations('show'), relations('chosen')]).toEqual([['render', 'Views.page', 'defaultPage'], ['Views.page', 'defaultPage']]);
+  });
+
+  it('should call each side of a choice a variable keeps, and the default of a destructured name', () => {
+    const { calls, relations, untraceable } = read(`export interface Options { fetch?: (uri: string) => string; log?: () => void }
+export interface Loader { load(uri: string): string }
+export function plainFetch(uri: string): string { return uri; }
+export function silent(): void {}
+export function createLoader(options: Options): Loader {
+  const send = options.fetch ?? plainFetch;
+  const { log = silent } = options;
+  return { load(uri) { log(); return send(uri); } };
+}
+`);
+    expect(calls('createLoader/Loader.load')).toEqual(['Options.log', 'silent', 'Options.fetch', 'plainFetch']);
+    expect(relations('createLoader').sort()).toEqual(['Options.fetch', 'Options.log', 'plainFetch', 'silent']);
+    expect(untraceable).toEqual([]);
+  });
+
+  it('should read a returned function, the elements of an array and a default', () => {
+    const { relations } = read(`export interface Route { GET?: () => void }
+export function first(): void {}
+export function second(): void {}
+export function handlerFor(route: Route) { return route.GET; }
+export function all() { return [first, second]; }
+export function run(done = first, { next = second }: { next?: () => void } = {}): void { done(); next(); }
+`);
+    expect([relations('handlerFor'), relations('all'), relations('run')]).toEqual([['Route.GET'], ['first', 'second'], ['first', 'second']]);
+  });
+
+  it('should follow a destructured name to the member it takes', () => {
+    const { relations } = read(`export type Resolve = (id: string) => string;
+export interface Input { resolve?: Resolve; id: string }
+export function apply(resolve: Resolve): void { resolve(''); }
+export function run(input: Input): string | undefined { const { resolve, id } = input; return resolve?.(id); }
+export function rename({ resolve: byId }: Input): void { if (byId !== undefined) apply(byId); }
+`);
+    expect([relations('run'), relations('rename')]).toEqual([['Input.resolve'], ['apply', 'Input.resolve']]);
+  });
+
+  it('should say that a call of a value a function gives cannot be followed', () => {
+    const { untraceable } = read(`export type Handler = () => void;
+export function handlerFor(handlers: Handler[]): Handler | undefined { return handlers[0]; }
+export function run(handlers: Handler[]): void { const handler = handlerFor(handlers); handler?.(); }
+`);
+    expect(untraceable).toEqual(['呼び出す関数値に、カタログの関数か名前のある型のメンバーへの接続がない']);
+  });
+
+  it('should read a component an element of JSX renders as a call, and no element of HTML', () => {
+    const { relations } = read(`declare global { namespace JSX { interface IntrinsicElements { div: object; section: object } type Element = object } }
+export interface Views { page: (props: { title: string }) => object }
+export function titleOf(id: string): string { return id; }
+export function div(): object { return {}; }
+export function Layout(props: { title: string; children?: object }): object { return props; }
+export function render(views: Views) {
+  const { page: Page } = views;
+  return <Layout title={titleOf('')}><div><views.page title="" /></div><section><Page title="" /></section></Layout>;
+}
+`, 'a.tsx');
+    expect(relations('render')).toEqual(['Layout', 'titleOf', 'Views.page']);
   });
 });

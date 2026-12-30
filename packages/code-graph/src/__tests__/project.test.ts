@@ -67,6 +67,11 @@ const FILES: Record<string, string> = {
     "export const meta = step({ id: 'respond', function: 'respond', label: 'Respond' });",
     'export function respond(value: string): string { return value; }',
   ].join('\n'),
+  'apps/hono/src/oidc-provider/features/x/endpoints/other/steps/answer.ts': [
+    'declare function step(meta: object): object;',
+    "export { respond } from '../../../../../endpoints/token/steps/respond';",
+    "export const meta = step({ id: 'answer', function: 'respond', label: 'Answer' });",
+  ].join('\n'),
   'apps/hono/src/oidc-provider/endpoints/token/pipeline.ts': [
     "import { respond } from './steps/respond';",
     'export function run(value: string): string {',
@@ -81,7 +86,7 @@ const FILES: Record<string, string> = {
 describe('readRelations', () => {
   let repository = '';
   let roots: AnalysisRoot[] = [];
-  let read: CodeRelations = { relations: new Map(), members: new Map(), steps: new Map() };
+  let read: CodeRelations = { relations: new Map(), members: new Map(), steps: new Map(), stepFunctions: new Map() };
 
   beforeAll(() => {
     repository = mkdtempSync(join(tmpdir(), 'code-graph-project-'));
@@ -101,7 +106,7 @@ describe('readRelations', () => {
     expect(Object.fromEntries(rootModules(repository, roots))).toEqual({
       core: ['hash.ts', 'index.ts', 'secret.ts'],
       login: ['index.ts', 'verify.ts'],
-      hono: ['oidc-provider/db/stores.ts', 'oidc-provider/endpoints/token/pipeline.ts', 'oidc-provider/endpoints/token/steps/respond.ts', 'oidc-provider/step.ts', 'oidc-provider/store.ts'],
+      hono: ['oidc-provider/db/stores.ts', 'oidc-provider/endpoints/token/pipeline.ts', 'oidc-provider/endpoints/token/steps/respond.ts', 'oidc-provider/features/x/endpoints/other/steps/answer.ts', 'oidc-provider/step.ts', 'oidc-provider/store.ts'],
       nextjs: ['app/core/index.ts', 'app/route.ts'],
     });
   });
@@ -145,6 +150,10 @@ describe('readRelations', () => {
 
   it('should give the lines of the steps of a pipeline, by its file', () => {
     expect([...read.steps]).toEqual([['hono:oidc-provider/endpoints/token/pipeline.ts', [{ id: 'respond', start: 3, end: 3 }, { id: 'respond', start: 4, end: 4 }]]]);
+  });
+
+  it('should name the function a step runs from the file of another step', () => {
+    expect([...read.stepFunctions]).toEqual([['hono:oidc-provider/features/x/endpoints/other/steps/answer.ts#respond', 'hono:oidc-provider/endpoints/token/steps/respond.ts#respond']]);
   });
 
   it('should read the steps alone by the path of their file, with the statements they cannot be cut at', () => {

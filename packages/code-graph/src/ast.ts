@@ -102,6 +102,52 @@ export function isFunctionLike(node: Node): boolean {
   return FUNCTION_LIKE.has(node.kind);
 }
 
+/** Whether a node is a function a call can run: function-like, but no accessor, constructor or class. */
+export function isFunctionValue(node: Node): boolean {
+  return is(node, SyntaxKind.FunctionDeclaration) || is(node, SyntaxKind.FunctionExpression) || is(node, SyntaxKind.ArrowFunction) || is(node, SyntaxKind.MethodDeclaration);
+}
+
+/**
+ * The expressions a value may come from, without their wrappers (unwrap): both
+ * sides of `a ?? b` and of `a || b`, the right side of `a && b`, the two
+ * branches of `c ? a : b`, else the expression itself.
+ */
+export function choicesOf(node: Node): Node[] {
+  const value = unwrap(node);
+  if (is(value, SyntaxKind.ConditionalExpression)) return [...choicesOf(value['whenTrue'] as Node), ...choicesOf(value['whenFalse'] as Node)];
+  if (is(value, SyntaxKind.BinaryExpression)) {
+    const operator = (value['operatorToken'] as Node).kind;
+    const right = value['right'] as Node;
+    if (operator === SyntaxKind.QuestionQuestionToken || operator === SyntaxKind.BarBarToken) return [...choicesOf(value['left'] as Node), ...choicesOf(right)];
+    if (operator === SyntaxKind.AmpersandAmpersandToken) return choicesOf(right);
+  }
+  return [value];
+}
+
+/**
+ * What a node calls: the callee of a call, or the component an element of JSX
+ * renders (`<Layout title="…">`, `<views.consentPage />`), without its
+ * wrappers; undefined for any other node and for an element of HTML.
+ */
+export function calleeOf(node: Node): Node | undefined {
+  if (is(node, SyntaxKind.CallExpression)) return unwrap(node['expression'] as Node);
+  if (!is(node, SyntaxKind.JsxOpeningElement) && !is(node, SyntaxKind.JsxSelfClosingElement)) return undefined;
+  const tag = node['tagName'] as Node;
+  if (is(tag, SyntaxKind.Identifier)) return /^[a-z]/.test(tag['text'] as string) ? undefined : tag;
+  return is(tag, SyntaxKind.PropertyAccessExpression) ? tag : undefined;
+}
+
+/** The expressions a call hands over: its arguments, or the values of the attributes of an element of JSX. */
+export function argumentsOf(call: Node): Node[] {
+  if (is(call, SyntaxKind.CallExpression)) return call['arguments'] as Node[];
+  const attributes = any(any(call)['attributes'] as Node)['properties'] as Node[];
+  return attributes.flatMap((attribute) => {
+    if (is(attribute, SyntaxKind.JsxSpreadAttribute)) return [attribute['expression'] as Node];
+    const value = any(attribute)['initializer'] as Node | undefined;
+    return is(value, SyntaxKind.JsxExpression) && value['expression'] !== undefined ? [value['expression'] as Node] : [];
+  });
+}
+
 /** The children of a node, in order. */
 export function children(node: Node): Node[] {
   const list: Node[] = [];

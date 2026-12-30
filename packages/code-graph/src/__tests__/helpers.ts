@@ -21,7 +21,7 @@ export interface Fixture {
 export function compile(files: Record<string, string>): Fixture {
   const directory = mkdtempSync(join(tmpdir(), 'code-graph-'));
   const config = join(directory, 'tsconfig.json');
-  const text = JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, noEmit: true, types: [] }, include: ['src/**/*'] });
+  const text = JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler', strict: true, noEmit: true, jsx: 'preserve', types: [] }, include: ['src/**/*'] });
   writeFileSync(config, text);
   for (const [path, source] of Object.entries(files)) {
     mkdirSync(dirname(join(directory, 'src', path)), { recursive: true });

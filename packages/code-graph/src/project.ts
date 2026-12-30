@@ -10,7 +10,7 @@ import { catalogDeclarations, implementationsByMember, readFileGraph, type FileI
 import type { MemberDoc } from './model.js';
 import { Resolver, type ResolverOptions } from './resolve.js';
 import { moduleOf, overlayConfigs, overlayOf, pathOf, type AnalysisRoot, type RootPlace } from './roots.js';
-import { holdsSteps, importedSteps, stepProblems, stepRanges, type StepProblem, type StepRange } from './steps.js';
+import { holdsSteps, importedSteps, readStep, stepProblems, stepRanges, type StepProblem, type StepRange } from './steps.js';
 import { Compiler, type Overlay, type Project, type SourceFile } from './ts.js';
 
 /**
@@ -60,6 +60,8 @@ export interface CodeRelations {
   members: Map<string, MemberDoc>;
   /** The steps of every pipeline and page that runs some, by file (`<root>:<module>`). */
   steps: Map<string, StepRange[]>;
+  /** The function of a step whose file exports it from another one, by the name the step gives it (`<root>:<the file of the step>#<function>`) → the id of the function. */
+  stepFunctions: Map<string, string>;
 }
 
 /** Read the relations of the files of some roots (see the module comment). */
@@ -85,6 +87,7 @@ export function readRelations(input: RelationsInput): CodeRelations {
     const resolvers = new Map<string, Resolver>();
     const relations = new Map<string, string[]>();
     const implementations: FileImplementation[] = [];
+    const stepFunctions = new Map<string, string>();
     for (const { id, root, file } of files) {
       const resolver = resolvers.get(root.project) ?? new Resolver(compiler.project(overlayOf(repository, root)), {
         repository,
@@ -97,6 +100,9 @@ export function readRelations(input: RelationsInput): CodeRelations {
       const graph = readFileGraph(file, id, resolver.resolve([file]));
       for (const [name, targets] of graph.relations) relations.set(name, targets);
       implementations.push(...graph.implementations);
+      const step = readStep(file);
+      const declared = step === undefined ? undefined : resolver.reexports(file).get(step.function);
+      if (step !== undefined && declared !== undefined) stepFunctions.set(`${id}#${step.function}`, declared);
     }
     const members = new Map<string, MemberDoc>();
     for (const resolver of resolvers.values()) for (const [id, member] of resolver.members) if (!members.has(id)) members.set(id, member);
@@ -111,7 +117,7 @@ export function readRelations(input: RelationsInput): CodeRelations {
       const ranges = stepRanges(file, importedSteps(file, module, (target) => byId.get(`${root.name}:${target}`)));
       if (ranges.length > 0) steps.set(id, ranges);
     }
-    return { relations, members, steps };
+    return { relations, members, steps, stepFunctions };
   } finally {
     compiler.close();
   }

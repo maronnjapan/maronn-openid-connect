@@ -78,12 +78,18 @@ export class Handing {
     return found;
   }
 
-  /** Link the members of the type a value is expected as to those of the type it has. */
+  /**
+   * Link the members of the type a value is expected as to those of the type
+   * it has. A part of a union is handed over as itself when the other union
+   * has it, else as the parts it may be assigned to.
+   */
   private compare(given: TsType, expected: TsType, depth: number): void {
+    const parts = this.partsOf(expected);
     for (const from of this.partsOf(given)) {
-      for (const to of this.partsOf(expected)) {
+      if (parts.some((to) => to.id === from.id)) continue;
+      for (const to of parts) {
         const key = `${from.id}:${to.id}`;
-        if (from.id === to.id || (this.compared.get(key) ?? 0) >= depth) continue;
+        if ((this.compared.get(key) ?? 0) >= depth || (parts.length > 1 && !this.checker.isTypeAssignableTo(from, to))) continue;
         this.compared.set(key, depth);
         const own = this.propertiesOf(from);
         for (const [name, property] of this.propertiesOf(to)) {

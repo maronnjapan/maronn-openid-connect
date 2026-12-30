@@ -451,6 +451,7 @@ describe('lintSource', () => {
       const problems = [
         { line: 4, rule: 'statement-runs-two-steps', steps: ['parse', 'respond'] },
         { line: 7, rule: 'step-shares-its-line', steps: ['deny'] },
+        { line: 9, rule: 'step-declares-unproduced', steps: ['load'], value: 'clientId' },
       ];
 
       assert.deepEqual(
@@ -458,6 +459,7 @@ describe('lintSource', () => {
         [
           [4, 'statement-runs-two-steps', 'one statement calls the steps parse and respond'],
           [7, 'step-shares-its-line', 'the step deny shares a line with other code'],
+          [9, 'step-declares-unproduced', 'the step load declares clientId, which the code after it reads'],
         ],
       );
     });

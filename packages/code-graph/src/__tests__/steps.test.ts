@@ -10,19 +10,19 @@ import { any } from '../ast.js';
 import { holdsSteps, importedSteps, readStep, stepProblems, stepRanges, stepsCalledBy, type StepRange } from '../steps.js';
 import { Compiler, type Node, type SourceFile } from '../ts.js';
 
-const step = (id: string, name: string, rest = '') => `import { step } from '../../step.js';
-export const meta = step({ id: '${id}', endpoint: 'demo', kind: 'resolve', label: 'Label of ${id}', function: '${name}', consumes: [], produces: []${rest} });
+const step = (id: string, name: string, rest = '', produces: string[] = []) => `import { step } from '../../step.js';
+export const meta = step({ id: '${id}', endpoint: 'demo', kind: 'resolve', label: 'Label of ${id}', function: '${name}', consumes: [], produces: ${JSON.stringify(produces)}${rest} });
 export async function ${name}(...values: unknown[]): Promise<string | undefined> { return String(values[0]); }
 `;
 
 const STEPS: Record<string, string> = {
   'endpoints/step.ts': 'export function step<M>(meta: M): M { return meta; }\n',
-  'endpoints/demo/steps/parse.ts': `${step('parse-request', 'parseRequest', ", spec: 'RFC 6749 §3.2'")}export function helperOfParse(): void {}\n`,
-  'endpoints/demo/steps/load.ts': step('load-client', 'loadClient'),
+  'endpoints/demo/steps/parse.ts': `${step('parse-request', 'parseRequest', ", spec: 'RFC 6749 §3.2'", ['params'])}export function helperOfParse(): void {}\n`,
+  'endpoints/demo/steps/load.ts': step('load-client', 'loadClient', '', ['client']),
   'endpoints/demo/steps/deny.ts': step('deny', 'deny'),
   'endpoints/demo/steps/respond.ts': step('respond-error', 'respondError'),
   'endpoints/demo/steps/words.ts': 'export function wordsOf(): string { return ""; }\n',
-  'features/par/steps/expand.ts': step('expand', 'expand').replace("'../../step.js'", "'../../../endpoints/step.js'"),
+  'features/par/steps/expand.ts': step('expand', 'expand', '', ['expanded']).replace("'../../step.js'", "'../../../endpoints/step.js'"),
   'features/par/endpoints/par/steps/store.ts': step('store', 'store').replace("'../../step.js'", "'../../../../../endpoints/step.js'"),
   // A step of a feature that runs the function of the endpoint above.
   'features/par/endpoints/par/steps/load.ts': "import { step } from '../../../../../endpoints/step.js';\nexport { loadClient } from '../../../../../endpoints/demo/steps/load.js';\nexport const meta = step({ id: 'load-again', endpoint: 'par', kind: 'resolve', label: 'Again', function: 'loadClient', consumes: [], produces: [] });\n",
@@ -44,12 +44,15 @@ export async function run(request: unknown) {
   const deps = {};
   try {
     const params = await parseRequest(request);
-    helperOfParse();
+    helperOfParse(); // A comment at the end of a line is no comment above the next statement.
     if (params === undefined) return wordsOf();
 
     const expanded = await expand(params);
 
-    // A comment above a statement is not part of a step.
+    // A comment an empty line away belongs to no step.
+
+    // A comment right above a statement
+    // goes with it.
     const client = await load(expanded, deps);
 
     return client;
@@ -92,6 +95,18 @@ export async function post(request: unknown) {
   }
   const later = async () => { await parseRequest(request); };
   return later;
+}`,
+  values: `
+export async function run(request: { params: string }) {
+  const { params, rest: [first] } = await parseRequest(request);
+  const own = params;
+  const client = await load(request.params, own);
+  const { again } = { again: first };
+  if (client === undefined) {
+    const inner = await expand(client);
+    return inner;
+  }
+  return deny({ client, own: again });
 }`,
   none: `
 export function run(): string {
@@ -141,7 +156,7 @@ describe('the steps of a pipeline', () => {
 
   describe('readStep', () => {
     it('should read what step({...}) says of the step', () => {
-      expect(readStep(fileOf('endpoints/demo/steps/parse.ts'))).toEqual({ id: 'parse-request', function: 'parseRequest', label: 'Label of parse-request', spec: 'RFC 6749 §3.2' });
+      expect(readStep(fileOf('endpoints/demo/steps/parse.ts'))).toEqual({ id: 'parse-request', function: 'parseRequest', label: 'Label of parse-request', spec: 'RFC 6749 §3.2', produces: ['params'] });
     });
 
     it('should read nothing from a file that describes no step', () => {
@@ -177,8 +192,8 @@ describe('the steps of a pipeline', () => {
   });
 
   describe('stepRanges', () => {
-    it('should start a step at the statement that calls its function and end it before the next one', () => {
-      expect(written(read('endpoints/row/pipeline.ts'))).toEqual(['parse-request 10-12', 'par/expand 14-14', 'load-client 17-19', 'respond-error 21-21']);
+    it('should start a step at the statement that calls its function, with the comments right above it, and end it before the next one', () => {
+      expect(written(read('endpoints/row/pipeline.ts'))).toEqual(['parse-request 10-12', 'par/expand 14-14', 'load-client 18-22', 'respond-error 24-24']);
     });
 
     it('should give a step an if calls a range inside the step the if belongs to', () => {
@@ -219,6 +234,24 @@ describe('the steps of a pipeline', () => {
         { line: 13, rule: 'step-shares-its-line', steps: ['expand'] },
         { line: 21, rule: 'step-shares-its-line', steps: ['parse-request'] },
       ]);
+    });
+
+    it('should name a value a step declares for the code after it and does not say it gives', () => {
+      // params and client are in the produces of their steps, and only the step itself reads inner.
+      expect(problemsOf('endpoints/values/pipeline.ts')).toEqual([
+        { line: 8, rule: 'step-declares-unproduced', steps: ['parse-request'], value: 'first' },
+        { line: 9, rule: 'step-declares-unproduced', steps: ['parse-request'], value: 'own' },
+        { line: 11, rule: 'step-declares-unproduced', steps: ['load-client'], value: 'again' },
+      ]);
+    });
+
+    it('should not take the name of a property for a value the code reads', () => {
+      const module = 'endpoints/values/pipeline.ts';
+      const steps = importedSteps(fileOf(module), module, (path) => files.get(path));
+      const silent = new Map([...steps].map(([name, step]) => [name, { ...step, produces: [] }]));
+
+      // The code after the step reads request.params, not the params the step declares.
+      expect(stepProblems(fileOf(module), silent).map(({ value }) => value)).toEqual(['first', 'own', 'client', 'again']);
     });
   });
 

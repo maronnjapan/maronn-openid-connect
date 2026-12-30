@@ -16,7 +16,7 @@
  */
 import { posix } from 'node:path';
 import { any, endLine, is, lineAt, nameOf, startLine, stringOf, unwrap, walk } from './ast.js';
-import { SyntaxKind, type Node, type SourceFile } from './ts.js';
+import { SyntaxKind, getLeadingCommentRanges, type Node, type SourceFile } from './ts.js';
 
 /** What a file under steps/ says of its step. */
 export interface StepDescription {
@@ -25,6 +25,8 @@ export interface StepDescription {
   function: string;
   label: string;
   spec?: string;
+  /** The values it gives the steps after it. */
+  produces: string[];
 }
 
 /** A step as a pipeline runs it. */
@@ -33,7 +35,7 @@ export interface PipelineStep extends Omit<StepDescription, 'function'> {
   feature?: string;
 }
 
-/** The lines of a step in a pipeline, 1-based: from the statement that calls its function to the last statement before the next step. */
+/** The lines of a step in a pipeline, 1-based: from the statement that calls its function, with the comments right above it, to the last statement before the next step. */
 export interface StepRange {
   id: string;
   feature?: string;
@@ -47,9 +49,11 @@ export interface StepRange {
 export interface StepProblem {
   /** The 1-based line of the statement. */
   line: number;
-  rule: 'statement-runs-two-steps' | 'step-shares-its-line';
+  rule: 'statement-runs-two-steps' | 'step-shares-its-line' | 'step-declares-unproduced';
   /** The ids of the steps it runs. */
   steps: string[];
+  /** The value the step declares for the code after it, and does not say it gives. */
+  value?: string;
 }
 
 /** Some statements in a row: those of a step, or the ones before the first step. */
@@ -79,12 +83,13 @@ export function readStep(file: SourceFile): StepDescription | undefined {
       if (!is(call, SyntaxKind.CallExpression) || nameOf(call['expression'] as Node) !== 'step') continue;
       const literal = (call['arguments'] as Node[])[0];
       if (!is(literal, SyntaxKind.ObjectLiteralExpression)) continue;
-      const texts = new Map(
-        (literal['properties'] as Node[]).map((property) => [nameOf(any(property)['name']), stringOf(any(property)['initializer'] as Node | undefined)]),
-      );
+      const values = new Map((literal['properties'] as Node[]).map((property) => [nameOf(any(property)['name']), any(property)['initializer'] as Node | undefined]));
+      const texts = new Map([...values].map(([key, value]) => [key, stringOf(value)]));
+      const given = values.get('produces');
+      const produces = (is(given, SyntaxKind.ArrayLiteralExpression) ? (given['elements'] as Node[]) : []).flatMap((element) => stringOf(element) ?? []);
       const [id, name, label, spec] = ['id', 'function', 'label', 'spec'].map((key) => texts.get(key));
       if (id === undefined || name === undefined) continue;
-      found = { id, function: name, label: label ?? id, ...(spec === undefined ? {} : { spec }) };
+      found = { id, function: name, label: label ?? id, ...(spec === undefined ? {} : { spec }), produces };
     }
   }
   return found;
@@ -173,6 +178,16 @@ function rangesIn(file: SourceFile, node: Node, steps: ReadonlyMap<string, Pipel
   return statements === undefined ? rangesBelow(file, node, steps) : rangesOf(file, statements, steps);
 }
 
+/** The first line of a statement, with the comments right above it (`// @ts-expect-error`): they say something of the statement, and go where it goes. */
+function firstLine(file: SourceFile, statement: Node): number {
+  let line = startLine(file, statement);
+  for (const comment of [...(getLeadingCommentRanges(file.text, statement.pos) ?? [])].reverse()) {
+    if (lineAt(file, comment.end) < line - 1) break;
+    line = lineAt(file, comment.pos);
+  }
+  return line;
+}
+
 function rangesOf(file: SourceFile, statements: readonly Node[], steps: ReadonlyMap<string, PipelineStep>): StepRange[] {
   return stepGroups(statements, steps).flatMap(({ step, statements: own }) => {
     const inside = own.flatMap((statement) => (is(statement, SyntaxKind.Block) ? rangesIn(file, statement, steps) : rangesBelow(file, statement, steps)));
@@ -180,7 +195,7 @@ function rangesOf(file: SourceFile, statements: readonly Node[], steps: Readonly
     return [{
       id: step.id,
       ...(step.feature === undefined ? {} : { feature: step.feature }),
-      start: startLine(file, own[0] as Node),
+      start: firstLine(file, own[0] as Node),
       end: endLine(file, own[own.length - 1] as Node),
       ...(inside.length === 0 ? {} : { steps: inside }),
     }];
@@ -204,10 +219,37 @@ function statementLists(file: SourceFile): Array<readonly Node[]> {
   return lists;
 }
 
+/** The names a statement declares in its list. */
+function declaredNames(statement: Node): string[] {
+  if (!is(statement, SyntaxKind.VariableStatement)) return [];
+  const names = (binding: Node): string[] => {
+    const elements = any(binding)['elements'] as readonly Node[] | undefined;
+    if (elements === undefined) return [nameOf(binding) ?? ''];
+    return elements.flatMap((element) => (any(element)['name'] === undefined ? [] : names(any(element)['name'] as Node)));
+  };
+  return (any(statement['declarationList'] as Node)['declarations'] as Node[]).flatMap((declaration) => names(any(declaration)['name'] as Node));
+}
+
+/** The names some statements read or assign: every identifier but the name of a property. */
+function namesIn(statements: readonly Node[]): Set<string> {
+  const found = new Set<string>();
+  for (const statement of statements) {
+    walk(statement, (node) => {
+      const parent = any(node.parent);
+      const property = (is(parent, SyntaxKind.PropertyAccessExpression) || is(parent, SyntaxKind.PropertyAssignment)) && parent['name'] === node;
+      if (is(node, SyntaxKind.Identifier) && !property) found.add(nameOf(node) as string);
+      return true;
+    });
+  }
+  return found;
+}
+
 /**
  * The statements the ranges of the steps cannot tell apart, in the order of
  * the code. The CLI removes and moves whole lines, a step at a time, so each
- * step needs a statement of its own, and lines of its own.
+ * step needs a statement of its own, and lines of its own. A value a step
+ * declares and the code after it reads has to be in its `produces`: the CLI
+ * gives the values of a step it leaves out as `undefined`, and only those.
  */
 export function stepProblems(file: SourceFile, steps: ReadonlyMap<string, PipelineStep>): StepProblem[] {
   const problems: StepProblem[] = [];
@@ -215,7 +257,8 @@ export function stepProblems(file: SourceFile, steps: ReadonlyMap<string, Pipeli
   const lineStart = (offset: number) => file.text.lastIndexOf('\n', offset - 1) + 1;
   const restOfLine = (offset: number) => /^[^\n]*/.exec(file.text.slice(offset))?.[0] ?? '';
   for (const list of statementLists(file)) {
-    for (const { step, statements } of stepGroups(list, steps)) {
+    const groups = stepGroups(list, steps);
+    for (const [position, { step, statements }] of groups.entries()) {
       if (step === undefined) continue;
       const [first, last] = [statements[0] as Node, statements[statements.length - 1] as Node];
       const called = stepsCalledBy(first, steps).map(({ id }) => id);
@@ -223,6 +266,12 @@ export function stepProblems(file: SourceFile, steps: ReadonlyMap<string, Pipeli
       if (called.length > 1) problems.push({ line: lineAt(file, start), rule: 'statement-runs-two-steps', steps: called });
       if (file.text.slice(lineStart(start), start).trim() !== '' || !/^\s*(\/\/.*)?$/.test(restOfLine(last.end))) {
         problems.push({ line: lineAt(file, start), rule: 'step-shares-its-line', steps: [step.id] });
+      }
+      const after = namesIn(groups.slice(position + 1).flatMap((group) => group.statements));
+      for (const statement of statements) {
+        for (const value of declaredNames(statement)) {
+          if (after.has(value) && !step.produces.includes(value)) problems.push({ line: startLine(file, statement), rule: 'step-declares-unproduced', steps: [step.id], value });
+        }
       }
     }
   }

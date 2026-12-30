@@ -21,6 +21,9 @@
  *     step of a feature uses no identifier imported from elsewhere
  *   - a pipeline, or a page that runs steps, calls one step in a statement,
  *     and a step shares no line with another statement
+ *   - a value the statements of a step declare, and the code after the step
+ *     reads, is in the produces of the step: the generator declares those as
+ *     undefined where it leaves the step out
  *   - a pipeline imports only its own steps, the modules beside it,
  *     endpoints/handler.ts, the mappers of its feature and feature
  *     directories
@@ -269,6 +272,7 @@ function endOfTemplateText(code, start, substitutions, depth) {
 const STEP_RULES = {
   'statement-runs-two-steps': (ids) => `one statement calls the steps ${ids.join(' and ')}; call each in a statement of its own, so the generator can leave one out`,
   'step-shares-its-line': (ids) => `the step ${ids.join(', ')} shares a line with other code; put its statements on lines of their own (the body of an if in braces), so the generator can leave it out`,
+  'step-declares-unproduced': (ids, value) => `the step ${ids.join(', ')} declares ${value}, which the code after it reads; add it to the produces of the step, or declare it in the step that reads it, so the code still has it when the generator leaves the step out`,
 };
 
 /**
@@ -327,7 +331,7 @@ export function lintSource({ path, source, layout, requires, steps = [], problem
     }
   }
 
-  for (const { line, rule, steps: ids } of problems) report(line, rule, STEP_RULES[rule](ids));
+  for (const { line, rule, steps: ids, value } of problems) report(line, rule, STEP_RULES[rule](ids, value));
   if (isPipeline(path)) {
     violations.push(...lintPipeline({ path, source, layout, owner, imports, steps }));
   }

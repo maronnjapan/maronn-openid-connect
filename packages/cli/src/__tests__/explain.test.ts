@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildOpMap, endpointOf, functionOf, graphOfFunction, reachedFrom, stepOf, stepRoots, stepUses } from '../explain/map.js';
+import { buildOpMap, callersOf, endpointOf, functionOf, graphOfFunction, graphOfGeneration, reachedFrom, stepOf, stepRoots, stepUses } from '../explain/map.js';
 import { renderEndpoint, renderFunction, renderOverview, renderStep } from '../explain/text.js';
+import type { FunctionCard } from '../extract/graph.js';
 import { readCodeGraph } from '../extract/templates.js';
 import { buildOpFlow } from '../flow/build.js';
+import { applyFlowSelection, resolveFlowSelection } from '../flow/flow-file.js';
 import { annotateFlowModules } from '../flow/modules.js';
 import { DEFAULT_FEATURES, FEATURE_CONFIG_KEYS, type OidcFeatureConfig } from '../registry.js';
 
@@ -176,6 +178,50 @@ describe('graphOfFunction', () => {
     expect(stores()).toEqual(['db/memory/stores.ts#createProviderStores', 'db/memory/database.ts#createDatabase']);
     expect(stores('sql')).toEqual(['db/sql/stores.ts#createProviderStores', 'db/sql/instance.ts#createDatabase']);
     expect(stores('kv')).toEqual(['db/kv/stores.ts#createProviderStores', 'db/kv/instance.ts#createDatabase']);
+  });
+
+  it('should name what calls the function of any db kind, as the app calls the one of the kind it runs', () => {
+    const callers = (id: string) => callersOf(id, graph).map((caller) => caller.id.split('#')[1]);
+    for (const [source, directory] of [['hono', 'oidc-provider'], ['nextjs', 'app/_oidc-provider']]) {
+      for (const kind of ['memory', 'kv', 'sql'] as const) {
+        const id = `${source}:${directory}/db/${kind}/users.ts#registerUser`;
+        expect([id, callers(id)]).toEqual([id, ['registerDevelopmentUsers']]);
+        const generation = graphOfGeneration(graph, buildOpFlow({ features: DEFAULT_FEATURES, framework: source as string, ...(kind === 'memory' ? {} : { db: kind }) }), source);
+        const registering = generation.functions[`${source}:${directory}/development.ts#registerDevelopmentUsers`];
+        expect(registering?.calls).toContain(id);
+        expect(generation.functions[id]?.calledBy).toEqual([registering?.id]);
+      }
+    }
+  });
+
+  it('should leave out the functions of the steps a flow document removed', () => {
+    const removed: Record<string, string[]> = { token: ['resolve-acr-amr', 'issue-id-token'], authorize: ['reuse-session'] };
+    const whole = buildOpFlow({ features: DEFAULT_FEATURES });
+    const document = { ...whole, endpoints: whole.endpoints.map((endpoint) => ({ ...endpoint, steps: endpoint.steps.filter((step) => !(removed[endpoint.id] ?? []).includes(step.id)) })) };
+    const selection = resolveFlowSelection(document);
+    const rearranged = applyFlowSelection(whole, selection);
+    const map = buildOpMap({ flow: rearranged, graph, frameworks: FRAMEWORKS });
+    const calls = (id: string) => (graphOfFunction(graph, graph.functions[id] as FunctionCard, map).functions[id]?.calls ?? []).map((called) => called.split('#')[1]);
+    const token = calls('hono:oidc-provider/endpoints/token/pipeline.ts#token');
+    expect([token.includes('issueAccessToken'), token.includes('resolveTokenAcrAmr'), token.includes('issueIdToken')]).toEqual([true, false, false]);
+    // A step another step still calls stays in the output.
+    const authorize = calls('hono:oidc-provider/endpoints/authorize/pipeline.ts#processAuthorizationRequest');
+    expect([authorize.includes('issueAuthorizationCodeResponse'), authorize.includes('reuseExistingSession')]).toEqual([true, false]);
+    // What the step itself calls is shown all the same.
+    expect(calls('hono:oidc-provider/endpoints/token/steps/resolve-acr-amr.ts#resolveTokenAcrAmr')).toContain('resolveAcrAmr');
+    const { members } = graphOfFunction(graph, functionOf(graph, 'core:resolveAcrAmr'), map);
+    expect(members['core:token-response.ts#ResolveAcrAmrInput.acrResolver']?.implementations.map(({ function: of }) => of?.split('#')[1])).not.toContain('resolveTokenAcrAmr');
+  });
+
+  it.each([undefined, 'hono', 'express', 'fastify', 'nextjs'])('should show a function of the file of any framework with what that file calls, in a map of %s', (framework) => {
+    const of = framework === undefined ? {} : { framework };
+    const map = buildOpMap({ flow: buildOpFlow({ features: DEFAULT_FEATURES, ...of }), graph, frameworks: FRAMEWORKS, ...of });
+    for (const module of ['web/express.ts', 'web/fastify.ts', 'oidc-provider/hono.ts']) {
+      const id = `hono:${module}#applyOidc`;
+      const own = (calls: readonly string[] = []) => calls.filter((called) => called.startsWith(`hono:${module}#`));
+      expect([id, own(graphOfFunction(graph, graph.functions[id] as FunctionCard, map).functions[id]?.calls)]).toEqual([id, own(graph.functions[id]?.calls)]);
+      expect(own(graph.functions[id]?.calls).length).toBeGreaterThan(0);
+    }
   });
 
   it('should show a function of a db kind or of a feature the map leaves out in a generation that has it', () => {

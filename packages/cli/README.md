@@ -525,7 +525,7 @@ maronn-oidc explain fn hono:issueImplicitTokens
 maronn-oidc explain hono --format json -o map.json
 ```
 
-`--enable` / `--disable` / `--scope` / `--db` / `--flow` は `graph` と同じで、その構成のエンドポイントとステップだけを対象にする。`explain fn` が表示する呼び先と実装も、その構成で生成されるものだけになる。無効な機能の関数や、`--db` で選んでいない保存先の関数を名指したときは、その関数が生成される構成で表示する。`explain fn` の呼び元だけは構成に関わらず全機能を対象にし、機能のステップには `--enable <id>` を添える。`--callers` を付けると、`--format json` の出力にも呼び元が `callers` として入る。store や resolver のメソッドを通して呼ばれる関数では、そのメソッドと実装の ID が並ぶ。
+`--enable` / `--disable` / `--scope` / `--db` / `--flow` は `graph` と同じで、その構成のエンドポイントとステップだけを対象にする。`explain fn` が表示する呼び先と実装も、その構成で生成されるものだけになる。無効な機能、`--db` で選んでいない保存先、ほかのフレームワークのファイルにある関数を名指したときは、その関数が生成される構成で表示する。`explain fn` の呼び元だけは構成に関わらず全機能を対象にし、機能のステップには `--enable <id>` を添える。`--callers` を付けると、`--format json` の出力にも呼び元が `callers` として入る。store や resolver のメソッドを通して呼ばれる関数では、そのメソッドと実装の ID が並ぶ。
 
 core の関数は `verifyClientSecret()  core client-auth.ts:368` のように、core の中のファイルと行で示される。生成物の `core/client-auth.ts`（Next.js は `_oidc-provider/core/client-auth.ts`）の同じ行である。生成物の直下にも同じ名前の `client-auth.ts` があるので、`core/` の下を開く。
 

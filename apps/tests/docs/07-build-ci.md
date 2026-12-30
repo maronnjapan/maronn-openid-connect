@@ -222,7 +222,7 @@ redirect URI は何も配らず、ステップがブラウザの行き着いた 
 | 足したもの | 版 | 足したパッケージ | 使い道 |
 |---|---|---|---|
 | `@vitest/coverage-istanbul` | `5.0.5` | `experimental`、`google-login`、`apps/hono`、`apps/nextjs` | Vitest の到達を Istanbul で計る（[②-3](02-measure.md#-3-vitest-のテストごとの到達)） |
-| `@maronn-openid-connect/test-reach` | `workspace:*` | 上の 4 つ、`packages/cli`、`map-analysis`、`test-catalog`、`apps/map`、`apps/tests`、`tests/e2e` | `vitest.config` の `testReports`、E2E の報告と到達 |
+| `@maronn-openid-connect/test-reach` | `workspace:*` | 上の 4 つ、`packages/cli`、`code-graph`、`map-analysis`、`live-op`、`test-catalog`、`apps/map`、`apps/tests`、`tests/e2e` | `vitest.config` の `testReports`、E2E の報告と到達 |
 | `@cucumber/gherkin` | `^39.1.0` | `packages/test-catalog`、`tests/steps` | 機能ファイルを読む。<br>`lint-features.mjs` は `tests/steps` から解決する |
 | `@cucumber/messages` | `^32.3.1` | `packages/test-catalog`、`tests/steps` | gherkin の parser に渡す `IdGenerator` |
 | `@cucumber/cucumber-expressions` | `19.0.0` | `packages/test-catalog` | ステップの式を読み、照らす |

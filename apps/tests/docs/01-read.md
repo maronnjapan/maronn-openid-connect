@@ -171,7 +171,9 @@ core のディレクトリは `hono` の中にあり、先に照らす `core` �
 | ディレクトリ | root |
 |---|---|
 | `packages/cli/` | `cli` |
+| `packages/code-graph/` | `code-graph` |
 | `packages/map-analysis/` | `map-analysis` |
+| `packages/live-op/` | `live-op` |
 | `packages/test-catalog/` | `test-catalog` |
 | `packages/test-reach/` | `test-reach` |
 | `apps/map/` | `map` |

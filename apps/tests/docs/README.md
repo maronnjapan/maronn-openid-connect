@@ -528,8 +528,9 @@ flowchart TB
 
 確かめ方：
 
-- `pnpm --filter @maronn-openid-connect/map-analysis test` が通る
-- そのテストに、`changesMarkdown` が拡張の節を説明の無い変更の後と末尾に置くテストと、`isTestPath` のテストを含める
+- `pnpm --filter @maronn-openid-connect/map-analysis test` と `pnpm --filter @maronn-openid-connect/code-graph test` が通る
+- `map-analysis` のテストに、`changesMarkdown` が拡張の節を説明の無い変更の後と末尾に置くテストを含める
+- `code-graph` のテストに、`isTestPath` のテストを含める
 
 例：地図は関数 1,070 とエンドポイントの処理本体 18 を持つ。
 hono と Next.js のエンドポイントは 17 ずつである。

@@ -12,6 +12,7 @@
  * read with that source: from apps/ in the repository, from templates/hono/ in
  * the published package.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,7 @@ import { CommentIndex, languageOf, parseComments, type CommentFile, type Languag
 import type { FunctionRoot } from './functions.js';
 import type { CodeGraph } from './graph.js';
 import { buildSourceCatalog, type SourceCatalog } from './meta.js';
+import type { StepRange } from '../steps/pieces.js';
 
 export interface SourceDefinition {
   /** The directory of the source, relative to the package root. */
@@ -253,6 +255,9 @@ export interface LibraryDefinition {
 /** The name of the graph under templates/. */
 export const CODE_GRAPH_FILE = 'graph.json';
 
+/** The file of the steps of the pipelines, in templates/. */
+export const STEPS_FILE = 'steps.json';
+
 /** The files of a library, by path relative to its source directory; undefined outside the repository. */
 export function readLibraryFiles(
   name: string,
@@ -350,4 +355,46 @@ export function readCodeGraph(packageRoot = PACKAGE_ROOT): CodeGraph {
   }
   cachedGraph = JSON.parse(readFileSync(path, 'utf-8')) as CodeGraph;
   return cachedGraph;
+}
+
+/** The steps of a pipeline, and the text their lines are of. */
+export interface StepFile {
+  /** stepDigestOf() of the text. */
+  digest: string;
+  steps: StepRange[];
+}
+
+/** The pipelines of every source with the lines of their steps, by the name of the source and the path of the file: templates/steps.json. */
+export type StepFiles = Record<string, Record<string, StepFile>>;
+
+/** What tells the text the lines of the steps were read from. */
+export function stepDigestOf(text: string): string {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+const cachedSteps = new Map<string, StepFiles>();
+
+/**
+ * The lines of the steps of each pipeline of a source, as the build found them
+ * (packages/code-graph). files: the source files the lines are for, without
+ * their note markers.
+ *
+ * @throws in the repository, when a pipeline changed after the last build: its lines are those of the text before
+ */
+export function readStepRanges(source: string, files: ReadonlyMap<string, string>, packageRoot = PACKAGE_ROOT): Map<string, StepRange[]> {
+  const path = join(packageRoot, 'templates', STEPS_FILE);
+  let sources = cachedSteps.get(path);
+  if (sources === undefined) {
+    if (!existsSync(path)) throw new Error(`The steps of the pipelines are missing: run pnpm run build in packages/cli (${path})`);
+    sources = JSON.parse(readFileSync(path, 'utf-8')) as StepFiles;
+    cachedSteps.set(path, sources);
+  }
+  const ranges = new Map<string, StepRange[]>();
+  for (const [file, { digest, steps }] of Object.entries(sources[source] ?? {})) {
+    if (stepDigestOf(files.get(file) ?? '') !== digest) {
+      throw new Error(`${file} of ${source} changed after the steps of the pipelines were read: run pnpm run build in packages/cli`);
+    }
+    ranges.set(file, steps);
+  }
+  return ranges;
 }

@@ -81,15 +81,13 @@ import { verifySecretHash } from '@maronn-openid-connect/core';
 import { readCookie } from '../_oidc-provider/cookies';
 
 export async function POST(request: Request): Promise<Response> {
-  // [parse-request] Parse the request — RFC 6749 §4.1.3
   const cookie = readCookie(request);
 
-  // [authenticate-client] (feature: refresh-token) Authenticate the client — OAuth 2.1 §2.3
   await verifySecretHash('a', 'b');
   return new Response(cookie);
 }
 
-/** Not a block: a helper below the handler. */
+/** A helper below the handler. */
 function helper(): void {
   readCookie(undefined);
 }

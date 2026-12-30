@@ -13,6 +13,9 @@
  *   relations (src/extract/graph.ts), read with the TypeScript compiler by
  *   packages/code-graph. The compiler reads the copies, so the lines of the
  *   graph are the lines of the generated code.
+ * - templates/steps.json: the lines of the steps each pipeline runs
+ *   (packages/code-graph/src/steps.ts), where the generator cuts it
+ *   (src/steps/pieces.ts), with a digest of the text they were read from.
  *
  * This is a script and not a module of src/: packages/code-graph is private,
  * and nothing the package publishes may import it.
@@ -21,7 +24,7 @@
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { readRelations, readRoots } from '@maronn-openid-connect/code-graph';
+import { holdsSteps, readRelations, readRoots } from '@maronn-openid-connect/code-graph';
 import { firstParagraphOf, withoutNoteMarkers } from '../dist/extract/comments.js';
 import { describeFunctions } from '../dist/extract/functions.js';
 import { buildCodeGraph } from '../dist/extract/graph.js';
@@ -30,11 +33,13 @@ import { joinLinesFlat } from '../dist/extract/prose.js';
 import {
   CODE_GRAPH_FILE,
   PACKAGE_ROOT,
+  STEPS_FILE,
   filesUnderRoot,
   readExtractionDefinition,
   readFunctionRoots,
   readSourceComments,
   readSourceFiles,
+  stepDigestOf,
 } from '../dist/extract/templates.js';
 
 const definition = readExtractionDefinition();
@@ -61,7 +66,7 @@ function collectSources() {
   }
 }
 
-/** The functions and their relations. */
+/** The functions and their relations, and the steps of the pipelines. */
 function collectGraph() {
   const functionRoots = readFunctionRoots(definition);
   if (functionRoots === undefined) throw new Error('The sources of the libraries are missing: the graph is read from the repository');
@@ -83,6 +88,10 @@ function collectGraph() {
   });
   // Compact: the graph is read by the CLI, not by people, and it is the largest file of the package.
   write(CODE_GRAPH_FILE, `${JSON.stringify(buildCodeGraph(describeFunctions(copies), relations))}\n`);
+  const pipelinesOf = ({ name, files }) =>
+    [...files].filter(([path]) => holdsSteps(path)).map(([path, content]) => [path, { digest: stepDigestOf(content), steps: relations.steps.get(`${name}:${path}`) ?? [] }]);
+  const sources = copies.filter(({ name }) => definition.sources[name] !== undefined);
+  write(STEPS_FILE, `${JSON.stringify(Object.fromEntries(sources.map((source) => [source.name, Object.fromEntries(pipelinesOf(source))])))}\n`);
 }
 
 rmSync(templates, { recursive: true, force: true });

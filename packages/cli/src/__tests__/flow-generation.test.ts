@@ -4,6 +4,7 @@ import { generate } from '../generator.js';
 import { buildOpFlow } from '../flow/build.js';
 import { extractProvider, withoutStepsOf } from '../generate.js';
 import type { ExtractionDefinition } from '../extract/templates.js';
+import { rangesOf } from './step-ranges.js';
 
 /**
  * A tiny app in the layout of apps/hono, to see what the generator does with
@@ -29,16 +30,12 @@ const PIPELINE = [
   "import { third } from './steps/third.js';",
   '',
   'export async function run(c: unknown) {',
-  '  // [first] First',
   '  const value = first(c);',
   '',
-  '  // [expand] (feature: par) Expand',
   '  const expanded = expand(value);',
   '',
-  '  // [second] Second',
   '  const other = second(value, expanded);',
   '',
-  '  // [third] Third',
   '  return third(other);',
   '}',
   '',
@@ -85,6 +82,10 @@ const SOURCE = new Map<string, string>([
   ['provider/db/memory/index.ts', 'export const kind = 1;\n'],
 ]);
 
+const STEP_RANGES = new Map([
+  ['provider/endpoints/demo/pipeline.ts', rangesOf(PIPELINE, [['first', 'const value'], ['expand', 'const expanded', 'par'], ['second', 'const other'], ['third', 'return third']])],
+]);
+
 function generateDemo(options: { par: boolean; scopes?: string[]; steps?: Record<string, string[]> }) {
   const files = extractProvider({
     framework: 'hono',
@@ -93,17 +94,18 @@ function generateDemo(options: { par: boolean; scopes?: string[]; steps?: Record
     ...(options.steps === undefined ? {} : { steps: options.steps }),
     definition: DEFINITION,
     sourceFiles: SOURCE,
+    stepRanges: STEP_RANGES,
   });
   return new Map(files.map((file) => [file.path, file.content]));
 }
 
 describe('extractProvider', () => {
   describe('features', () => {
-    it('should keep the owner block of an enabled feature', () => {
+    it('should keep the step of an enabled feature', () => {
       expect(generateDemo({ par: true }).get('endpoints/demo/pipeline.ts')).toBe(PIPELINE);
     });
 
-    it('should remove the owner block and the import of a disabled feature and leave its value undefined', () => {
+    it('should remove the step and the import of a disabled feature and leave its value undefined', () => {
       expect(generateDemo({ par: false }).get('endpoints/demo/pipeline.ts')).toBe(
         [
           "import { first } from './steps/first.js';",
@@ -111,15 +113,12 @@ describe('extractProvider', () => {
           "import { third } from './steps/third.js';",
           '',
           'export async function run(c: unknown) {',
-          '  // [first] First',
           '  const value = first(c);',
           '',
           '  const expanded = undefined;',
           '',
-          '  // [second] Second',
           '  const other = second(value, expanded);',
           '',
-          '  // [third] Third',
           '  return third(other);',
           '}',
           '',
@@ -187,22 +186,28 @@ describe('extractProvider', () => {
   });
 
   describe('flow steps', () => {
-    it('should put the owner blocks in the order of the flow document', () => {
+    it('should put the steps in the order of the flow document', () => {
       const pipeline = generateDemo({ par: true, steps: { demo: ['first', 'second', 'expand', 'third'] } }).get(
         'endpoints/demo/pipeline.ts',
       );
-      expect(pipeline?.split('\n').filter((line) => line.includes('// ['))).toEqual([
-        '  // [first] First',
-        '  // [second] Second',
-        '  // [expand] (feature: par) Expand',
-        '  // [third] Third',
+      expect(pipeline?.split('\n').slice(5)).toEqual([
+        'export async function run(c: unknown) {',
+        '  const value = first(c);',
+        '',
+        '  const other = second(value, expanded);',
+        '',
+        '  const expanded = expand(value);',
+        '',
+        '  return third(other);',
+        '}',
+        '',
       ]);
     });
 
     it('should remove a step the flow document leaves out, with its import and its step file', () => {
       const generated = generateDemo({ par: true, steps: { demo: ['first', 'second', 'third'] } });
       const pipeline = generated.get('endpoints/demo/pipeline.ts') ?? '';
-      expect(pipeline.includes('// [expand]')).toBe(false);
+      expect(pipeline.includes('expand(')).toBe(false);
       expect(pipeline.includes("from '../../features/par/steps/expand.js'")).toBe(false);
       expect(generated.has('features/par/steps/expand.ts')).toBe(false);
     });
@@ -334,8 +339,8 @@ describe('generate', () => {
     const { files } = generate({ framework: 'nextjs', outputDir: 'out', features: DEFAULT_FEATURES, steps: { token: kept } });
     const pipeline = files.find((file) => file.path === '_oidc-provider/endpoints/token/pipeline.ts')?.content ?? '';
 
-    expect(pipeline).toContain('// [resolve-subject]');
-    expect(pipeline).not.toContain('// [resolve-acr-amr]');
+    expect(pipeline).toContain('resolveTokenSubject(');
+    expect(pipeline).not.toContain('resolveTokenAcrAmr(');
     expect(files.map((file) => file.path)).not.toContain('_oidc-provider/endpoints/token/steps/resolve-acr-amr.ts');
   });
 });

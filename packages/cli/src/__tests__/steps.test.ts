@@ -7,8 +7,10 @@ import { extractProvider, generateProvider } from '../generate.js';
 import { run } from '../index.js';
 import { DEFAULT_FEATURES, FEATURE_CONFIG_KEYS, type OidcFeatureConfig } from '../registry.js';
 import { readStepsConfig } from '../steps/config.js';
+import { cutAtSteps } from '../steps/pieces.js';
 import { positionsOf, type StepPosition } from '../steps/steps.js';
 import { STEP_VALUES } from '../steps/values.js';
+import { rangesOf } from './step-ranges.js';
 
 const everything = Object.fromEntries(FEATURE_CONFIG_KEYS.map((key) => [key, true])) as unknown as OidcFeatureConfig;
 
@@ -124,7 +126,7 @@ describe('the values of each position', () => {
   it('should have a position wherever a step runs, as after a failed login, which shows the screen again', () => {
     const login = generateProvider({ framework: 'hono', features: { ...DEFAULT_FEATURES } }).stepEndpoints.find(({ id }) => id === 'login');
 
-    expect(login?.positions.find(({ id }) => id === 'describe-login-screen')?.places.map(({ indent }) => indent)).toEqual(['  ', '      ']);
+    expect(login?.positions.find(({ id }) => id === 'describe-login-screen')?.places.map(({ step }) => step.indent)).toEqual(['  ', '      ']);
   });
 
   it('should not give a nested step the values of the step it is in', () => {
@@ -136,13 +138,16 @@ describe('the values of each position', () => {
 
   it('should not offer a position after a step whose result is returned as it is', () => {
     const step = { id: 'load', endpoint: 'demo', kind: 'resolve', label: 'Load' } as Parameters<typeof positionsOf>[1][number];
-    const source = (body: string) => `async function demo() {\n  // [load] Load\n${body}\n}\n`;
+    const positions = (body: string, code: string) => {
+      const source = `async function demo() {\n${body}\n}\n`;
+      return positionsOf(cutAtSteps(source, rangesOf(source, [['load', code]])), [step], []);
+    };
 
     expect([
-      positionsOf(source('  return load();'), [step], []).length,
-      positionsOf(source('  return load({\n    a: 1,\n\n    b: 2,\n  });'), [step], []).length,
-      positionsOf(source('  const loaded = load();\n\n  return loaded;'), [step], [])[0]?.places,
-    ]).toEqual([0, 0, [{ line: 2, indent: '  ' }]]);
+      positions('  return load();', 'return load').length,
+      positions('  return load({\n    a: 1,\n\n    b: 2,\n  });', 'return load').length,
+      positions('  const loaded = load();\n\n  return loaded;', 'const loaded')[0]?.places.map(({ step: { pieces }, at }) => pieces.slice(0, at)),
+    ]).toEqual([0, 0, [['  const loaded = load();']]]);
   });
 });
 
@@ -158,7 +163,6 @@ describe('the calls in the pipeline', () => {
 
     expect(contentOf(files, 'endpoints/token/pipeline.ts')).toContain(
       [
-        '    // [after-authenticate-client] (custom) steps.config.ts',
         "    const afterAuthenticateClient = await runSteps(steps['/token']?.['authenticate-client'], { grantType: params.grant_type, clientId: tokenClient.clientId, clientScopes: tokenClient.scope }, results);",
         '    if (afterAuthenticateClient) return afterAuthenticateClient;',
       ].join('\n'),

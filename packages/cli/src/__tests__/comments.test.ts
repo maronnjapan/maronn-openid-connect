@@ -190,7 +190,7 @@ describe('firstParagraphOf', () => {
 });
 
 const SOURCE = `export function verifyClient(id: string): string {
-  // [lookup] Look the client up — RFC 6749 §2.3
+  // Look the client up — RFC 6749 §2.3
   // [^core.a.1]
   const client = find(id);
   if (client === undefined) {
@@ -215,7 +215,7 @@ describe('note markers', () => {
     expect(noted.split('\n')).toHaveLength(SOURCE.split('\n').length);
     expect(noted.split('\n')[2]).toBe('  // The first note.');
     expect(noted.split('\n')[5]).toBe('    // 登録されたクライアントを探す。');
-    expect(noted.split('\n')[1]).toBe('  // [lookup] Look the client up — RFC 6749 §2.3');
+    expect(noted.split('\n')[1]).toBe('  // Look the client up — RFC 6749 §2.3');
     expect(noted.split('\n')[8]).toBe('  const pattern = /[^a-z]/; // not a marker: [^core.a.1]');
   });
 
@@ -232,7 +232,7 @@ describe('note markers', () => {
     const without = withoutNoteMarkers(SOURCE);
     expect(without.split('\n')).toHaveLength(SOURCE.split('\n').length - 2);
     expect(without).not.toContain('// [^core.a.1]\n');
-    expect(without).toContain('// [lookup] Look the client up');
+    expect(without).toContain('// Look the client up');
     expect(without).toContain('/[^a-z]/; // not a marker: [^core.a.1]');
   });
 });

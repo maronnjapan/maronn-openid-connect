@@ -525,7 +525,7 @@ maronn-oidc explain fn hono:issueImplicitTokens
 maronn-oidc explain hono --format json -o map.json
 ```
 
-`--enable` / `--disable` / `--scope` / `--db` / `--flow` は `graph` と同じで、その構成のエンドポイントとステップだけを対象にする。`explain fn` の呼び元だけは構成に関わらず全機能を対象にし、機能のステップには `--enable <id>` を添える。`--callers` を付けると、`--format json` の出力にも呼び元が `callers` として入る。store や resolver のメソッドを通して呼ばれる関数では、そのメソッドと実装の ID が並ぶ。
+`--enable` / `--disable` / `--scope` / `--db` / `--flow` は `graph` と同じで、その構成のエンドポイントとステップだけを対象にする。`explain fn` が表示する呼び先と実装も、その構成で生成されるものだけになる。無効な機能の関数や、`--db` で選んでいない保存先の関数を名指したときは、その関数が生成される構成で表示する。`explain fn` の呼び元だけは構成に関わらず全機能を対象にし、機能のステップには `--enable <id>` を添える。`--callers` を付けると、`--format json` の出力にも呼び元が `callers` として入る。store や resolver のメソッドを通して呼ばれる関数では、そのメソッドと実装の ID が並ぶ。
 
 core の関数は `verifyClientSecret()  core client-auth.ts:368` のように、core の中のファイルと行で示される。生成物の `core/client-auth.ts`（Next.js は `_oidc-provider/core/client-auth.ts`）の同じ行である。生成物の直下にも同じ名前の `client-auth.ts` があるので、`core/` の下を開く。
 
@@ -536,7 +536,7 @@ explain が表示する関数の情報は**関数カタログ**（`templates/gra
 - **関数**：名前と所在（root、ファイル、行）、kind、`comments.json` にある関数の言葉の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶ関数（`calls`）、本体が呼ぶインターフェースのメンバー（`members`）、呼び元（`calledBy`）
 - **インターフェースのメンバー**：`AccessTokenStorage.set` のような、store や resolver のメソッド。実装ごとに、ファイル、開始行と終了行、実装が呼ぶ関数を持つ
 
-呼び出しと実装は、非公開のパッケージ `packages/code-graph` が TypeScript のコンパイラーで調べる。関数の名前を文字列で探さず、AST と型で調べるので、`...accessTokenRecordOf(binding)` のような呼び出しも、store のメソッドの呼び出しもカタログに入る。kind、仕様の節、投げるエラーは、`src/extract/functions.ts` が文字列として読む。
+呼び出しと実装は、非公開のパッケージ `packages/code-graph` が TypeScript のコンパイラーで調べる。関数の名前を文字列で探さず、AST と型で調べるので、`...accessTokenRecordOf(binding)` のような呼び出しも、store のメソッドの呼び出しもカタログに入る。画面の部品（`<Layout>` など）を描くコードは、その部品の関数の呼び出しとして入る。引数や戻り値として渡す関数も `calls` に入る。kind、仕様の節、投げるエラーは、`src/extract/functions.ts` が文字列として読む。
 
 CLI で `packages/code-graph` を使うのは、ビルドのスクリプト `scripts/collect.mjs` だけである。公開するパッケージは書き出した JSON を読むだけなので、利用者の環境に TypeScript のコンパイラーは要らない。
 
@@ -546,7 +546,7 @@ explain は、呼び出しの木に store や resolver のメソッドも並べ�
 maronn-oidc explain token/persist-access-token --db sql
 ```
 
-フロー文書（`graph --format json`）の `functionId` はステップの関数の ID で、`calls` と `members` は、その関数が呼ぶ関数とメンバーの ID である。どちらもカタログから取るので、ステップの `meta` や機能の `contribute()` に呼び出し先は書かない。
+フロー文書（`graph --format json`）の `functionId` はステップの関数の ID である。ステップのファイルがほかのファイルの関数を再エクスポートしているときは、関数を宣言しているファイルの ID になる。`calls` と `members` は、その関数が呼ぶ関数とメンバーの ID である。どちらもカタログから取るので、ステップの `meta` や機能の `contribute()` に呼び出し先は書かない。
 
 カタログは関数の中の処理の流れ（分岐、`return` と `throw`）を持たない。
 地図（`apps/map`）は、ビルド時に非公開のパッケージ `packages/map-analysis` が関数とエンドポイントの処理を木に読み、resolver や store のメソッドの呼び出しを、`comments.json` にあるそのインターフェースのメンバーの言葉で説明する。

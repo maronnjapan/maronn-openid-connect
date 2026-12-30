@@ -583,13 +583,13 @@ Drawer の「別タブで読む ↗」と、テストの画面のコードの欄
 
 | 欄 | 中身 |
 | --- | --- |
-| `id` | 関数なら `ルート:ファイル#関数名`、実装なら `ルート:ファイル#関数名/型名.メンバー名` |
+| `id` | 関数なら `ルート:ファイル#関数名`、実装なら `ルート:ファイル#宣言名/型名.メンバー名`。宣言名は、実装を含む一番外側の関数、定数、クラスの名前である。同じ宣言が同じメンバーを 2 回以上実装するときは、2 つめから末尾に `~2`、`~3` を付ける |
 | `kind` | `function` か `implementation` |
 | `root` | `core`、`experimental`、`google-login`、`hono`、`nextjs`、`cli`、`generated-hono`、`generated-nextjs` のどれか |
 | `file`、`start`、`end` | ルートのディレクトリからのパスと、始まりと終わりの行 |
 | `text` | 検索する文字列。関数の名前、ステップの名前、説明文、コードを並べたもの |
 | `code` | コードだけの文字列 |
-| `links.calls` | 呼ぶ関数の ID |
+| `links.calls` | 呼ぶ関数と、値として渡す関数の ID。画面の部品（`<Layout>` など）を描く関数からは、その部品の関数を指す |
 | `links.implementations` | 呼ぶメソッドの実装の ID。`persistAccessToken` なら、メモリー、KV、SQL の `set`。Hono の関数からは Hono の実装だけ、Next.js の関数からは Next.js の実装だけを指す |
 | `links.calledBy` | この関数を呼ぶ関数と実装の ID |
 | `links.generatedFrom` | 生成元の関数の ID。生成後の関数だけが持つ |

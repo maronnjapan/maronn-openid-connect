@@ -12,6 +12,7 @@
 - Next.js の CORS を付けていた `http.ts`（いまの `http.ts` は、受け渡す値の型を書いた別のファイル）、`pages/page-request.ts`、`route.ts` の隣の `endpoint.ts` は無くなった。ブロックを持つ関数は `_oidc-provider/endpoints/<name>/pipeline.ts` にあり、Hono のツリーと同じ内容である。
 - Express と Fastify の `web-router.ts` と `apply.ts` は無くなった。
 - 「採らなかった案」のうち、「API 系のブロックを持つ関数を、一つの共有ファイルにまとめる」と「ルーティング、CORS、405、Cookie の書き出し、HTML とリダイレクトを共通化する」を採った。前者は、CLI のブロック編集と地図の根が `pipeline.ts` を読む形に揃ったので、妨げが無くなった。後者は、パスの照合だけをフレームワークに残し、CORS と 405 を `serveRoute()` に移した。
+- `pipeline.ts` に書いていたステップの見出しのコメント（`// [id] ラベル — 仕様`）は無くなった。ステップの範囲は、ステップの関数を呼ぶ文から決まる（`packages/code-graph/src/steps.ts`）。この文書の例にある `// [parse-request] …` と、marker や「ブロックの切り出し」についての記述は、見出しを読んでいたときのものである。
 - lint の `endpoint-differs` と `step-order` は、ファイルの内容が同じことを確かめる `shared-file-differs` に含まれるので無くなった。
 
 ## 目的

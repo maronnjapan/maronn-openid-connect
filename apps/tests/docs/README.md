@@ -434,7 +434,7 @@ classDiagram
 ほかのエンドポイントは、一つの関数（`token` なら `pipeline.ts` の `token`）から始まる。
 
 道具は、地図の解析の次の関数と口も使う。
-どれも `@maronn-openid-connect/map-analysis` から import する。
+`catalogModules`、`git`、`nodesOf` と、表の最後の 2 行のものは `@maronn-openid-connect/map-analysis` から、ほかは `@maronn-openid-connect/code-graph` から import する。
 
 | 関数 | すること | 節 |
 |---|---|---|
@@ -524,7 +524,7 @@ flowchart TB
 - `buildMap` が `BuildOptions.extend` を受け取り、`map.json` を書く前に `BuildContext` を渡して呼ぶ
 - `changesMarkdown` が、拡張の返す `failing` を `changes.md` の説明の無い変更の後に、`sections` を末尾に置く
 - `Repository.cli` に `specReferencesOf(text)` を足す（`packages/map-analysis/src/cli.ts` が、CLI の `extract/functions.js` から読む）
-- 「[地図から使うもの](#地図から使うもの)」の関数と型を、`packages/map-analysis/src/index.ts` から export する
+- 「[地図から使うもの](#地図から使うもの)」の関数と型を、`packages/map-analysis/src/index.ts` と `packages/code-graph/src/index.ts` から export する
 
 確かめ方：
 

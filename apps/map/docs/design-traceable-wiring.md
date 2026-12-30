@@ -4,11 +4,11 @@
 
 この設計は `claude/upbeat-faraday-64u0g7` の `ef250f1` を基準に、実際の `build:map` の出力を読んで選んだ。題材はクライアントの `jwks_uri` だが、規則と解析はその名前を条件にしない。
 
-CLI の `extract.json` は core・experimental・google-login・hono・nextjs の範囲を定める。関数カタログはその範囲のトップレベルの `function` 宣言を読む。CLI の explain は endpoint の step 関数とその calls を根にする。flow は endpoint/step の meta と機能の contribution から作り、Next.js の step の calls は Route Handler の marker block から読む。
+CLI の `extract.json` は core・experimental・google-login・hono・nextjs の範囲を定める。関数カタログはその範囲のトップレベルの `function` 宣言を読む。CLI の explain は endpoint の step 関数とその calls を根にする。flow は endpoint/step の meta と機能の contribution から作る。step が呼ぶ関数とインターフェースのメンバーは、Hono でも Next.js でも `templates/graph.json` から取る。このファイルは、CLI のビルドが `packages/code-graph` で型を調べて書く。
 
-apps/map は同じカタログを受け取るが、実行トレースの根は、どのフレームワークでもエンドポイントのハンドラー（`pipeline.ts` と `page.ts(x)` の関数）である。`createProvider()` やフレームワークのファイルの関数、module initializer は自動では根にならない。根を決めるのは `packages/map-analysis/src/analyze.ts`、解析するファイルと package exports の source への付替えは `roots.ts` である。
+apps/map は同じカタログを受け取るが、実行トレースの根は、どのフレームワークでもエンドポイントのハンドラー（`pipeline.ts` と `page.ts(x)` の関数）である。`createProvider()` やフレームワークのファイルの関数、module initializer は自動では根にならない。根を決めるのは `packages/map-analysis/src/analyze.ts`、解析するファイルと package exports の source への付替えは `packages/code-graph/src/roots.ts` である。
 
-`resolve.ts` は TypeScript の symbol から import・alias・re-export を解決し、receiver の型から interface/type/class のメンバーを引く。Hono の any context から `c.get('<キー>')` で読んだ値のメソッドは、型が分からない呼び出しとして理由付きで残す（以前は literal-key の `c.set()` の値の型を集めて補っていた。後の「型付きの依存との関係」を参照）。型は、どの factory が値を作ったか、どの middleware がどの順に実行されるかを証明しない。
+`packages/code-graph/src/resolve.ts` は TypeScript の symbol から import・alias・re-export を解決し、receiver の型から interface/type/class のメンバーを引く。Hono の any context から `c.get('<キー>')` で読んだ値のメソッドは、型が分からない呼び出しとして理由付きで残す（以前は literal-key の `c.set()` の値の型を集めて補っていた。後の「型付きの依存との関係」を参照）。型は、どの factory が値を作ったか、どの middleware がどの順に実行されるかを証明しない。
 
 object literal の callable property は contextual type のメンバーの実装として `FlowTree.implements` に載る。`impact.ts` は実際の call node とメンバー実装が呼ぶものを結び、endpoint からの経路と必要な feature を求める。アプリの実装はそのアプリの source にだけ効く。この結び付けは interface 単位の保守的な近似であり、同じ型の実装のうちどの instance が選ばれるかまでは証明しない。
 

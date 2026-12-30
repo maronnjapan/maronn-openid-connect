@@ -600,12 +600,12 @@ hono と Next.js のどちらも、ブロックは `endpoints/<id>/pipeline.ts`�
 4. そのファイルの木を、`tree.id === endpoint.root` の木を先に、ほかは `tree.lines[0]` の小さい順に並べ替える
 5. 関数を持たない各ステップについて、木を順に、ノードを前順（ノード、`pre`、`branches` の中）にたどる
 6. 最初に見つかった、`kind` が `block` で `step.id` がそのステップの id のノードの行を取る
-7. 本文が読めれば、範囲の始まりの空行を飛ばす（地図はブロックに上の空行を含める）
+7. 本文が読めれば、範囲の始まりの空行と、`//` のコメントだけの行を飛ばす（地図はブロックに、上の空行とコメントを含める）
 8. `<source>:<endpoint>:<step>` の鍵で返す
 
 - `pipeline.ts` が関数を呼んでいないステップは、コードなしである
 - 同じステップのブロックが、本体の関数（`endpoint.root`）とほかの関数の両方にあれば、本体のものを取る
-- 空行を飛ばすのは、始まりが終わりより前にある間だけである
+- 行を飛ばすのは、始まりが終わりより前にある間だけである
 
 この規則は `build.test.ts` の `the code of the outline` と `stepBlocks` のテストが確かめる。
 
@@ -777,7 +777,8 @@ interface OutlineFunction {
 }
 ```
 
-`nextjs:login-google` の `load-transaction` は、関数を持たずにブロックを持つ。
+`nextjs:login-google` の `load-transaction` は、ログインのステップのファイルが宣言する関数を持つ。
+`features/google-login` のステップのファイルは、その関数を再エクスポートしている。
 
 ```json
 {
@@ -786,12 +787,12 @@ interface OutlineFunction {
   "kind": "resolve",
   "consumes": ["transactionId"],
   "produces": ["transaction"],
-  "code": { "file": "apps/nextjs/src/app/_oidc-provider/features/google-login/endpoints/login-google/pipeline.ts", "lines": [49, 52] }
+  "function": "nextjs:app/_oidc-provider/endpoints/login/steps/load-transaction.ts#loadTransactionById",
+  "code": { "file": "apps/nextjs/src/app/_oidc-provider/endpoints/login/steps/load-transaction.ts", "lines": [42, 52] }
 }
 ```
 
-例：関数を持たないステップは、hono と nextjs の `authorization-server-metadata` と `login-google` にだけある。
-どれもコードの範囲を持ち、`calls` は持たない。
+いまは、hono と nextjs のどのステップも関数を持つ。
 
 この規則は `build.test.ts` の `outlineOf` が確かめる。
 

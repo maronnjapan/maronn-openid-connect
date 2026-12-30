@@ -40,7 +40,7 @@ flowchart LR
 |---|---|
 | 入力 | PR のビルドで、地図が集めた PR の変更（`BuildContext.changes`：`MapChanges`、分岐点、変わったファイル、分岐点の根）、③ のカード（結果と到達つき）と `measured`、変更メモ（`apps/map/changes/*.md`）、分岐点の版のファイル（git）。<br>[④-9](#-9-変更メモの雛形) だけは手元のコマンドで動く |
 | 出力 | テストの差分（`TestDiff`）、検査に落ちるフレームの列（`MapChanges.untested`）、`changes.md` に入る二つの節（落ちる変更の節と、折りたたんだテストの節）、地図の検査の失敗、変更メモの雛形 |
-| 実装 | `packages/test-catalog/src/`（`build.ts` の `readBaseCatalog` と `buildTests` の PR の部分、`diff.ts`、`markdown.ts`、`draft.ts`）、`packages/map-analysis/src/`（`changes.ts`、`notes.ts`、`check.ts`、`draft.ts`、`build.ts`、`roots.ts`）、`apps/map/scripts/`（`build-data.mjs`、`check-map.mjs`、`draft-notes.mjs`）<br>作る順：[再現の手順](README.md#再現の手順)の [7](README.md#7-pr-の差分と検査) |
+| 実装 | `packages/test-catalog/src/`（`build.ts` の `readBaseCatalog` と `buildTests` の PR の部分、`diff.ts`、`markdown.ts`、`draft.ts`）、`packages/map-analysis/src/`（`changes.ts`、`notes.ts`、`check.ts`、`draft.ts`、`build.ts`）、`packages/code-graph/src/roots.ts`、`apps/map/scripts/`（`build-data.mjs`、`check-map.mjs`、`draft-notes.mjs`）<br>作る順：[再現の手順](README.md#再現の手順)の [7](README.md#7-pr-の差分と検査) |
 
 ```mermaid
 flowchart TB
@@ -244,7 +244,7 @@ required =
 
 - `packages/map-analysis/src/changes.ts`：`collectChanges`、`parseNameStatus`、`nameOf`、`git`
 - `packages/map-analysis/src/notes.ts`：`isNote`
-- `packages/map-analysis/src/roots.ts`：`moduleOf`、`isTestPath`
+- `packages/code-graph/src/roots.ts`：`moduleOf`、`isTestPath`
 - `packages/map-analysis/src/model.ts`：`MapChanges`、`FrameChangeEntry`
 
 ## ④-2 テストを変えない理由の行

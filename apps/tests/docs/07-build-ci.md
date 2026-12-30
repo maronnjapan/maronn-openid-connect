@@ -227,7 +227,7 @@ redirect URI は何も配らず、ステップがブラウザの行き着いた 
 | `@cucumber/messages` | `^32.3.1` | `packages/test-catalog`、`tests/steps` | gherkin の parser に渡す `IdGenerator` |
 | `@cucumber/cucumber-expressions` | `19.0.0` | `packages/test-catalog` | ステップの式を読み、照らす |
 | `yaml` | `^2.9.1` | `packages/test-catalog` | `aspects.yaml` と `ja.yaml` を読む |
-| `@maronn-openid-connect/map-analysis`、`cli` | `workspace:*` | `packages/test-catalog` | 地図の解析を使う。<br>解析はビルドした CLI を読む（[①-2-a](01-read.md#-2-a-入力と地図から使うもの)） |
+| `@maronn-openid-connect/map-analysis`、`code-graph`、`cli` | `workspace:*` | `packages/test-catalog` | 地図の解析と、型で呼び先を調べる処理を使う。<br>解析はビルドした CLI を読む（[①-2-a](01-read.md#-2-a-入力と地図から使うもの)） |
 | `playwright-bdd` | `^9.2.1` | `tests/e2e`、`tests/steps` | 機能ファイルから Playwright のテストを生成する |
 | `@playwright/test` | `^1.64.1` | `tests/steps` | プロセス内の実行先を走らせる |
 | `v8-to-istanbul` | `^9.3.0` | `tests/e2e` | E2E の V8 の計数を Istanbul の形にする |

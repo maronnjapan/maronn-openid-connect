@@ -250,7 +250,7 @@ interface TestFile {
 実装：
 
 - `packages/test-catalog/src/discover.ts`：`listFiles`、`testFileOf`、`testFiles`、`TOOL_ROOTS`、`supportFiles`
-- `packages/map-analysis/src/roots.ts`：`isTestPath`、`isTestSupportPath`、`readRoots`
+- `packages/code-graph/src/roots.ts`：`isTestPath`、`isTestSupportPath`、`readRoots`
 
 ## ①-2 型で読む準備
 
@@ -488,9 +488,9 @@ flowchart LR
 実装：
 
 - `packages/test-catalog/src/catalog.ts`：`readCatalog`、`EndpointIndex`、`OTHER_CONFIG`
-- `packages/map-analysis/src/roots.ts`：`overlayConfigs`、`overlayOf`
-- `packages/map-analysis/src/ts.ts`：`Compiler`
-- `packages/map-analysis/src/resolve.ts`：`Resolver.reference`
+- `packages/code-graph/src/roots.ts`：`overlayConfigs`、`overlayOf`
+- `packages/code-graph/src/ts.ts`：`Compiler`
+- `packages/code-graph/src/resolve.ts`：`Resolver.reference`
 - `packages/cli/src/extract/functions.ts`：`specReferencesOf`
 
 ## ①-3 テストの取り出し

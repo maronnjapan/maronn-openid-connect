@@ -82,7 +82,7 @@ await registerClient(db, {
 
 ### 動的クライアント登録
 
-`--enable dynamic-client-registration` も有効にした OP では、登録エンドポイントのパイプラインに `[validate-frontchannel-logout-metadata]` のブロックが入り、`POST /register` のメタデータに `frontchannel_logout_uri` と `frontchannel_logout_session_required` を入れて登録できます。
+`--enable dynamic-client-registration` も有効にした OP では、登録エンドポイントの `pipeline.ts` が `registerFrontchannelLogoutMetadata()` も呼び、`POST /register` のメタデータに `frontchannel_logout_uri` と `frontchannel_logout_session_required` を入れて登録できます。
 
 - `frontchannel_logout_uri`：フラグメントを含まない絶対 URI で、スキーム・ホスト・ポートが、登録する `redirect_uris` のどれかと同じもの。スキームは `https` で、`http` は機密クライアント（`token_endpoint_auth_method` が `none` でないクライアント）にだけ認めます
 - `frontchannel_logout_session_required`：真偽値。省略すると `false` を登録します

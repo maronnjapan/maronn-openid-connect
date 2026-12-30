@@ -77,7 +77,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/ciba/views.tsx` | `cibaPendingRequestsPage` / `cibaCompletedPage` の view（`views` オプションで差し替え可能） |
 | `features/ciba/store.ts` | CIBA ストアのシングルトン（実装は同じディレクトリの `request-store.ts`） |
 | `features/ciba/config.ts` | 設定値 `cibaConfig`、`RegisteredClient` への `backchannelTokenDeliveryMode` の追加、`applyOidc` への `cibaUserResolver` オプションの追加 |
-| `features/ciba/steps/dispatch-ciba.ts` | トークンエンドポイントの CIBA grant の処理と CIBA §11 のエラー応答。`endpoints/token/pipeline.ts` の `(feature: ciba)` のブロックから呼ばれる |
+| `features/ciba/steps/dispatch-ciba.ts` | トークンエンドポイントの CIBA grant の処理と CIBA §11 のエラー応答。`endpoints/token/pipeline.ts` が `redeemCibaRequest()` を呼ぶ |
 | `features/ciba/feature.ts` | 2 つのルート（`/backchannel_authentication` と、`/approve` を下に持つ `/ciba`）、`backchannel_authentication_endpoint` / `backchannel_token_delivery_modes_supported` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアと `login_hint` リゾルバの配線 |
 
 Next.js では、エンドポイントと画面は `(ciba)/` の下の Route Handler（`backchannel_authentication/route.ts`、`ciba/route.ts`、`ciba/approve/route.ts`）で、設定、ストア、grant の処理、画面の描画（`endpoints/ciba/screens.ts`）は `_oidc-provider/features/ciba/` にあります。

@@ -83,13 +83,13 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/wag-draft-02/config.ts` | 設定値 `wagDraft02Config` と、登録の鍵（JWK Set）を取得するヘルパ |
 | `features/wag-draft-02/feature.ts` | jwt-bearer の URN の登録（`grant_types_supported` にも載る）と、draft-02 §8 のメタデータ |
 
-引き換えは、`endpoints/token/pipeline.ts` の、2 つの `(feature: wag-draft-02)` のブロックから呼ばれます。
+引き換えは、`endpoints/token/pipeline.ts` の 2 か所から呼ばれます。
 
-- `[dispatch-wag-draft-02]` は、リクエストを読んだ直後、クライアントの認証より前にあります。WAG のリクエストにはクライアント認証が要らないためです。クライアントの資格情報（`Authorization: Basic`、`client_secret`、`client_assertion`）を送ったリクエストには、ここでは応答しません。
-- `[dispatch-authenticated-wag-draft-02]` は、クライアントの認証のすぐ後にあります。資格情報を送り、認証を通ったリクエストの WAG を引き換えます。
+- `redeemWagDraft02()` の呼び出しは、リクエストを読んだ直後、クライアントの認証より前にあります。WAG のリクエストにはクライアント認証が要らないためです。クライアントの資格情報（`Authorization: Basic`、`client_secret`、`client_assertion`）を送ったリクエストには、ここでは応答しません。
+- `redeemAuthenticatedWagDraft02()` の呼び出しは、クライアントの認証のすぐ後にあります。資格情報を送り、認証を通ったリクエストの WAG を引き換えます。
 
-どちらのブロックも、同じ検証をして、同じアクセストークンを発行します。認証したクライアントは、トークンに現れません。
-Next.js では、`_oidc-provider/endpoints/token/pipeline.ts` の同じブロックから、`_oidc-provider/features/wag-draft-02/` の同じファイルが呼ばれます。
+どちらの関数も、同じ検証をして、同じアクセストークンを発行します。認証したクライアントは、トークンに現れません。
+Next.js では、`_oidc-provider/endpoints/token/pipeline.ts` が、`_oidc-provider/features/wag-draft-02/` の同じファイルの関数を呼びます。
 
 **新しいエンドポイントは増えません。** 既存のトークンエンドポイントに分岐が 2 つ加わるだけです。
 

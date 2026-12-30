@@ -75,7 +75,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/device-authorization-grant/views.tsx` | `deviceVerificationPage` / `deviceApprovalPage` / `deviceCompletedPage` の view（`views` オプションで差し替え可能） |
 | `features/device-authorization-grant/store.ts` / `cookies.ts` | `InMemoryDeviceAuthorizationStore` と `deviceAuthorizationStore` シングルトン、バインディング Cookie のヘルパー |
 | `features/device-authorization-grant/config.ts` | 設定値 `deviceAuthorizationConfig` |
-| `features/device-authorization-grant/steps/dispatch-device-code.ts` | トークンエンドポイントの `device_code` grant の処理と RFC 8628 §3.5 のエラー応答。`endpoints/token/pipeline.ts` の `(feature: device-authorization-grant)` のブロックから呼ばれる |
+| `features/device-authorization-grant/steps/dispatch-device-code.ts` | トークンエンドポイントの `device_code` grant の処理と RFC 8628 §3.5 のエラー応答。`endpoints/token/pipeline.ts` が `redeemDeviceCode()` を呼ぶ |
 | `features/device-authorization-grant/feature.ts` | 2 つのルート（`/device_authorization` と、`/approve` を下に持つ `/device`）、`device_authorization_endpoint` の広告、grant URN の登録（`grant_types_supported` にも載る）、ストアの配線 |
 
 Next.js では、エンドポイントと画面は `(device-authorization-grant)/` の下の Route Handler（`device_authorization/route.ts`、`device/route.ts`、`device/approve/route.ts`）で、設定、ストア、grant の処理、画面の描画（`endpoints/device/screens.ts`）は `_oidc-provider/features/device-authorization-grant/` にあります。

@@ -156,7 +156,7 @@ flowchart LR
 | エンドポイントの処理本体 | エンドポイントの本体のうち、関数カタログの関数でないもの。<br>例は hono の `endpoint:login` で、GET の `prepareLogin` と POST の `submitLogin` をまとめたもの | `MapData.bodies` | |
 | フレーム | 関数カタログの関数と、エンドポイントの処理本体をまとめた呼び名 | フレームの id | |
 | エンドポイント | hono と Next.js のエンドポイント。<br>それぞれ 19 個ある | `<source>:<id>` | |
-| ステップ | エンドポイントの処理の一段。<br>多くは自分の関数を持ち、ほかは本体の中の `// [step-id]` のブロックである | `FlowStep`、`OutlineStep` | [⑤-6-b](05-data.md#-6-b-ステップのブロック) |
+| ステップ | エンドポイントの処理の一段。<br>多くは自分の関数を持ち、ほかは本体の中のブロック（ステップの関数を呼ぶ文から始まる）である | `FlowStep`、`OutlineStep` | [⑤-6-b](05-data.md#-6-b-ステップのブロック) |
 
 ### 実行と結び付け
 
@@ -193,7 +193,7 @@ flowchart LR
 | 索引の項目 | 索引にある、カード一枚の要約。<br>期待結果、ステップ、リクエスト、到達の中身はカードのファイルにだけある | `TestEntry` | [⑤-10-a](05-data.md#-10-a-索引の項目) |
 | アウトライン | エンドポイントとステップと関数の抜き出し。<br>シナリオアウトラインとは別のもの | `outline.json`（`TestsOutline`） | [⑤-7](05-data.md#-7-アウトライン) |
 | コードの範囲 | ファイルのパスと、1 から数えて両端を含む行の範囲 | `CodeRef` | [⑤-6](05-data.md#-6-コードの範囲) |
-| ブロック | 関数を持たないステップのコード。<br>ステップの目印コメント `// [step-id]` が始める | `OutlineStep.code`、`TestedCode` の `block` | [⑤-6-b](05-data.md#-6-b-ステップのブロック) |
+| ブロック | 関数を持たないステップのコード。<br>ステップの関数を呼ぶ文から、次のステップの関数を呼ぶ文の手前まで | `OutlineStep.code`、`TestedCode` の `block` | [⑤-6-b](05-data.md#-6-b-ステップのブロック) |
 | ビュー | ハッシュから読んだ画面の状態。<br>ページ、絞り込み、パネルの中身を持つ | `View` | [⑥-4](06-viewer.md#-4-url-のハッシュ) |
 | ソース | エンドポイントのアプリ（`hono` か `nextjs`）で、ページでは読み手が選ぶ。<br>「式のソース」「ソースマップ」では、元のコードの意味で使う | `Source`、`source` | [⑥-5-b](06-viewer.md#-5-b-読み手の好み) |
 | パネル | 一覧の上に重ねて、テストかコードを出す窓 | `Panel` | [⑥-5-d](06-viewer.md#-5-d-パネル) |
@@ -321,7 +321,7 @@ classDiagram
   }
   class TreeNode {
     kind 道具は block だけを見る
-    step.id 目印コメントのステップ
+    step.id ブロックのステップの id
     lines 始めと終わりの行
     pre と branches の nodes
   }
@@ -404,7 +404,7 @@ classDiagram
 | `FlowTree.file` | `MapData.sources` の鍵（`core:client-auth.ts`） |
 | `FlowTree.lines`、`TreeNode.lines` | `[始め, 終わり]`。<br>1 から数え、両端を含む |
 | `TreeNode.pre`、`TreeNode.branches[].nodes` | 子のノードの列。<br>`nodesOf` がノード、`pre`、`branches` の順にたどる |
-| `TreeNode.kind`、`TreeNode.step` | `kind` が `block` で `step` を持つノードは、目印コメント `// [step-id]` が始めるブロックで、`step.id` がそのステップの id である |
+| `TreeNode.kind`、`TreeNode.step` | `kind` が `block` で `step` を持つノードは、ステップの関数を呼ぶ文が始めるブロックで、`step.id` がそのステップの id である |
 | `Repository.head.frames` | `Map<id, FrameInfo>`。<br>`FrameInfo` は `{ id, kind: 'function' \| 'body', root, module, name, line, endpoint? }` で、道具は `changes:draft` が処理本体を組むときだけ読む（[④-9-a](04-pull-request.md#-9-a-落ちる変更と関連するテスト)） |
 | `FunctionEntry.source`、`BodyEntry.source` | `{ file, start, end }`。<br>`file` は `MapData.sources` の鍵、行は 1 から数えて両端を含み、JSDoc とオーバーロードを含む |
 | `FlowEndpoint.source` | `MapData.sources` の鍵の文字列で、エンドポイントのファイルを指す |

@@ -35,7 +35,7 @@ description: OIDC Provider や地図解析の実装・PR をレビューする�
 
 Hono と Next.js の対応、feature のオン・オフ、機能のステップの削除、import 境界、CLI の生成を確認する。samples が手編集ではなく現在の CLI から生成されたものか、matrix が対象の構成を検証しているか調べる。
 
-関数宣言・`comments.json`（実装のコードにコメントが無く、関数の言葉と文の説明が `comments.json` の要素にあること）・step marker、意図を書く変更メモ、破壊的変更の changeset を確認する。新しい規則に機械的検査があるか、到達先を手で列挙する負担が持ち込まれていないか調べる。
+関数宣言・`comments.json`（実装のコードにコメントが無く、関数の言葉と文の説明が `comments.json` の要素にあること）・`pipeline.ts` に見出しのコメントが無く、1 つの文が呼ぶステップの関数が 1 つであること、意図を書く変更メモ、破壊的変更の changeset を確認する。新しい規則に機械的検査があるか、到達先を手で列挙する負担が持ち込まれていないか調べる。
 
 `expect`（`expect.any` 等を含む）が `it` のコールバック本体だけにあるか確認する。共通 helper、test-support、`describe`、ライフサイクル hook へ隠れた検証も対象にし、helper が返す値を呼び出し元のテスト本体で検証する。Playwright の `test` と `playwright-bdd` の登録済み `Given` / `When` / `Then` は、その runner のテスト本体として扱う。`.github/scripts/lint-expect-scope.mjs` を実行し、移動の際にエラーの型・code・status や途中の redirect 等の検証が落ちていないか差分も照合する。
 

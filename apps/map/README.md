@@ -590,7 +590,7 @@ Drawer の「別タブで読む ↗」と、テストの画面のコードの欄
 | `text` | 検索する文字列。関数の名前、ステップの名前、説明文、コードを並べたもの |
 | `code` | コードだけの文字列 |
 | `links.calls` | 呼ぶ関数の ID |
-| `links.implementations` | 呼ぶメソッドの実装の ID。`persistAccessToken` なら、メモリー、KV、SQL の `set` |
+| `links.implementations` | 呼ぶメソッドの実装の ID。`persistAccessToken` なら、メモリー、KV、SQL の `set`。Hono の関数からは Hono の実装だけ、Next.js の関数からは Next.js の実装だけを指す |
 | `links.calledBy` | この関数を呼ぶ関数と実装の ID |
 | `links.generatedFrom` | 生成元の関数の ID。生成後の関数だけが持つ |
 | `links.changedBy` | 書き換えた CLI の関数の ID。生成後の関数だけが持つ |

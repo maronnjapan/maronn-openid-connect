@@ -71,11 +71,11 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/jarm/request-mode.ts` | 受け取った応答モードの分類 |
 | `features/jarm/response-jwt.ts` | 有効期間と署名鍵の検査、JWT とリダイレクト先の作成 |
 | `features/jarm/config.ts` | 設定値 `jarmConfig` と、起動時に範囲を検証する `assertJarmLifetimeSeconds` 呼び出し |
-| `features/jarm/steps/resolve-jarm-response-mode.ts` | `redirect_uri` の確定後に `response_mode` を解釈するステップ。`endpoints/authorize/pipeline.ts` の `(feature: jarm)` のブロックから呼ばれ、JARM の応答モードを返す。認可エンドポイントは、そのモードの名前をトランザクションに記録する |
+| `features/jarm/steps/resolve-jarm-response-mode.ts` | `redirect_uri` の確定後に `response_mode` を解釈するステップ。`endpoints/authorize/pipeline.ts` が `resolveJarmResponseContext()` を呼び、JARM の応答モードを受け取る。認可エンドポイントは、そのモードの名前をトランザクションに記録する |
 | `features/jarm/response-mode.ts` | 応答 JWT を組んで `response` パラメータだけを付けたリダイレクト先を作る応答モードと、同意エンドポイントが記録済みのモードを戻すためのハンドラー |
 | `features/jarm/feature.ts` | 同意エンドポイントへの応答モードの登録、`response_modes_supported` の拡張と `authorization_signing_alg_values_supported` の広告 |
 
-Next.js では、`_oidc-provider/features/jarm/` に同じファイルがあり、`_oidc-provider/endpoints/authorize/pipeline.ts` の `(feature: jarm)` のブロックが同じステップを呼びます。同意の判断を受けるのも Route Handler（`consent/decision/route.ts`）なので、同意画面を経由する応答も `/.well-known/jwks.json` が公開する鍵で署名した JARM 応答になります。
+Next.js では、`_oidc-provider/features/jarm/` に同じファイルがあり、`_oidc-provider/endpoints/authorize/pipeline.ts` が同じステップを呼びます。同意の判断を受けるのも Route Handler（`consent/decision/route.ts`）なので、同意画面を経由する応答も `/.well-known/jwks.json` が公開する鍵で署名した JARM 応答になります。
 
 ## 設定
 

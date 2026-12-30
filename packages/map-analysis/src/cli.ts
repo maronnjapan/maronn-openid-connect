@@ -60,6 +60,8 @@ export interface Cli {
   comments: CommentsReader;
   /** The files `maronn-oidc generate <framework>` writes without a flag: the features on by default. */
   generate(framework: string): GeneratedFile[];
+  /** The functions of a file as their JSDoc describes them, by id (packages/cli/src/extract/functions.ts). */
+  describeFile(root: string, module: string, text: string): Record<string, CatalogCard>;
   /** The specification references a text names, each once, normalized as the catalog writes them (`RFC 6749 §5.2`). */
   specReferencesOf(text: string): string[];
   /** The same owner-block boundaries the generator removes when a feature is off. */
@@ -130,6 +132,7 @@ export async function loadCli(cliDist: string): Promise<Cli> {
       noteIdsOf: (source: string) => (noteMarkersOf(source) as Array<{ id: string }>).map((marker) => marker.id),
     },
     generate: (framework: string) => generate({ framework, outputDir: '' }).files as GeneratedFile[],
+    describeFile: (root: string, module: string, text: string) => describeFunctions([{ name: root, files: new Map([[module, text]]) }]) as Record<string, CatalogCard>,
     specReferencesOf,
     parseOwnerBlocks,
     codeMaskOf(source: string): Uint8Array {

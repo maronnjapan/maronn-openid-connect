@@ -8,6 +8,8 @@
 export { buildMap, plain, removeStale, writeHashed, type BuildContext, type BuildExtension, type BuildOptions, type BuildResult } from './build.js';
 export { changesMarkdown, changeTargets, collectChanges, diffLines, git, hunksOf, KIND_ORDER, KIND_WORDS, LINKS_PLACE, parseNameStatus, pullRequestOf, targetLabels, touchedLines, type ChangedFile, type ChangeResult } from './changes.js';
 export { codeIndexOf } from './code-index.js';
+export { checkChunks, chunksOf, renderChunks, type Chunk, type ChunksInput } from './chunks.js';
+export { changesOf, CLI_ROOT, functionTextsOf, GENERATED_ROOTS, readGenerated, type CodeFunction, type GeneratedCode, type GeneratedFunction } from './generated.js';
 export { changeBrief, changeNamed, changesFor, entryKey, entryOf, functionBrief, functionsNamed, keyOf, keyOfInput, listBrief, namesPull, omittedWords, placeOf, sharingNumber, unifiedHunk, type BriefMap } from './history-brief.js';
 export { caseFaults, checkLinks, checkMap, uncoveredLines, type CaseExpectation, type CheckResult, type LinkCheck, type MapMetrics } from './check.js';
 export { readLinks, usesOf, type AliasCache, type LinkInput } from './symbols.js';

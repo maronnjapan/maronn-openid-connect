@@ -18,7 +18,12 @@
  *   expects 404 or 405 (the router answers those), and the OP answered the
  *   status and the OAuth error the case expects;
  * - every link of the code (Ctrl/⌘ + click in the code view) sits on a name
- *   and goes to the name of a declaration in a file the map carries.
+ *   and goes to the name of a declaration in a file the map carries;
+ * - chunks.jsonl has one line for every id its links name, and its links
+ *   lead from persistAccessToken to the `set` of the store in memory, KV and
+ *   SQL, and from the generated `const mutualTls = undefined;` to the call it
+ *   replaces and to the function of the CLI that replaced it, in Hono and in
+ *   Next.js.
  *
  * It measures the map, not the code it reads: a failure of the first two is
  * a bug of the map. Prints the measures (with how many cases took a side
@@ -30,7 +35,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkLinks, checkMap } from '@maronn-openid-connect/map-analysis';
+import { checkChunks, checkLinks, checkMap } from '@maronn-openid-connect/map-analysis';
 import { REQUEST_SCENARIOS, requestScenario, requestScenariosFor } from '@maronn-openid-connect/test-catalog/premises';
 
 const appRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -65,6 +70,18 @@ for (const [framework, names] of Object.entries(metrics.token)) console.log(`  /
 const links = checkLinks(new Map(Object.entries(data.sources).map(([id, source]) => [id, JSON.parse(readFileSync(fileOf(source.url), 'utf8'))])));
 console.log(`Checked the links of the code: ${links.links} names in ${Object.keys(data.sources).length} files, ${links.broken.length} broken`);
 failures.push(...links.broken.slice(0, 20), ...(links.broken.length > 20 ? [`… and ${links.broken.length - 20} more broken links of the code`] : []));
+const chunks = readFileSync(join(directory, 'chunks.jsonl'), 'utf8').trimEnd().split('\n').map((line) => JSON.parse(line));
+const broken = checkChunks(chunks);
+console.log(`Checked chunks.jsonl: ${chunks.length} lines, ${chunks.reduce((count, chunk) => count + Object.values(chunk.links).flat().length, 0)} links, ${broken.length} failures`);
+failures.push(...broken.slice(0, 20), ...(broken.length > 20 ? [`… and ${broken.length - 20} more failures of chunks.jsonl`] : []));
+const chunkOf = new Map(chunks.map((chunk) => [chunk.id, chunk]));
+for (const [root, base] of [['hono', 'oidc-provider'], ['nextjs', 'app/_oidc-provider']]) {
+  const stores = (chunkOf.get(`${root}:${base}/endpoints/token/steps/persist-access-token.ts#persistAccessToken`)?.links.implementations ?? []).map((id) => chunkOf.get(id)?.file);
+  for (const kind of ['kv', 'memory', 'sql']) if (!stores.includes(`${base}/db/${kind}/stores.ts`)) failures.push(`chunks.jsonl does not lead from persistAccessToken of ${root} to the store of ${kind}`);
+  const generated = chunks.find((chunk) => chunk.root === `generated-${root}` && chunk.id.endsWith('endpoints/token/pipeline.ts#token') && chunk.code.includes('const mutualTls = undefined;'));
+  if (!(generated?.links.generatedFrom ?? []).some((id) => chunkOf.get(id)?.code.includes('await authenticateMtlsTokenClient('))) failures.push(`chunks.jsonl does not lead from the undefined mutualTls of ${root} to the call it replaces`);
+  if (!(generated?.links.changedBy ?? []).includes('cli:generate.ts#transformPipeline')) failures.push(`chunks.jsonl does not lead from the undefined mutualTls of ${root} to transformPipeline`);
+}
 const featureIds = data.features.map(({ id }) => id);
 const seenScenarios = new Set();
 let endpointCount = 0;

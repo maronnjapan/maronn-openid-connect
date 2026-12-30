@@ -10,6 +10,8 @@
  * - functions/<hash>.json: one file a frame, with its tree and its
  *   ready-made choices, and for a changed frame its tree before and the diff.
  * - sources/<hash>.json: one file a source file, its code highlighted.
+ * - chunks.jsonl: the code in pieces with the links between them, for a
+ *   search outside the map (chunks.ts).
  * - changes.md: the changes in Markdown, for the comment on the pull request.
  * - history/<hash>.json: the changes that reached main, read from its
  *   first-parent history (history.ts), and one file a change with its diff
@@ -32,6 +34,9 @@ import { nodesOf } from './tree.js';
 import { collectChanges, changesMarkdown, type ChangeResult } from './changes.js';
 import { usesOf } from './symbols.js';
 import { codeIndexOf } from './code-index.js';
+import { chunksOf, renderChunks } from './chunks.js';
+import type { CatalogCard } from './cli.js';
+import { CLI_ROOT, readGenerated } from './generated.js';
 
 /**
  * The page shows the text of a JSDoc as it is, so a `{@link Name}` of the
@@ -384,8 +389,13 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
     ...(changes === undefined ? {} : { changes: changes.changes }),
     ...(history === undefined ? {} : { history }),
   };
+  // The code in pieces, for a search outside the map (chunks.ts): the apps, the CLI, and what the CLI changes in the code it generates.
+  const generated = readGenerated({ repository: options.repository, roots, cli });
+  const descriptions = Object.assign({}, ...[...generated.texts].filter(([id]) => id.startsWith(`${CLI_ROOT}:`)).map(([id, text]) => cli.describeFile(CLI_ROOT, id.slice(CLI_ROOT.length + 1), text))) as Record<string, CatalogCard>;
+  const chunks = chunksOf({ data, texts: head.texts, generated, descriptions });
   const extension = (await options.extend?.({ data, repository, ...(changes === undefined ? {} : { changes }), out: options.out, failures, log })) ?? {};
   writeFileSync(join(options.out, 'map.json'), JSON.stringify(data));
+  writeFileSync(join(options.out, 'chunks.jsonl'), renderChunks(chunks));
   // The index of the code page (apps/map code/), so it does not load map.json.
   writeFileSync(join(options.out, 'code.json'), JSON.stringify(codeIndexOf(data)));
   const changesFile = join(options.out, 'changes.md');
@@ -399,5 +409,6 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
     `${cli.frameworks.length} frameworks, ${steps} steps, ${Object.keys(functions).length} functions, ${Object.keys(bodies).length} endpoint bodies, ` +
       `${Object.keys(members).length} interface members, ${untraceable} untraceable calls, ${head.wiring.length} wiring diagnostics, ${Object.keys(sources).length} source files, ${linkCount} links to declarations`,
   );
+  log.push(`${chunks.length} chunks of the code in chunks.jsonl, ${generated.generated.size} generated functions (${chunks.filter((chunk) => chunk.links.changedBy !== undefined).length} the CLI changed or wrote), ${generated.cli.size} functions of the CLI`);
   return { data, repository, ...(changes === undefined ? {} : { changes }), log, ...(markdown === undefined ? {} : { markdown }) };
 }

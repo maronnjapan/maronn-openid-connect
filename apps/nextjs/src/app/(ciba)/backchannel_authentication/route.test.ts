@@ -24,7 +24,7 @@ function certificateBackchannelAuthentication(headers: Record<string, string>): 
   return formPost('/backchannel_authentication', { client_id: MTLS_CLIENT_ID, scope: 'openid', login_hint: SUBJECT }, headers);
 }
 
-// RFC 8705 §2 / §2.2: the (feature: mtls) block before client authentication authenticates a client by its certificate.
+// RFC 8705 §2 / §2.2: the mtls step before client authentication authenticates a client by its certificate.
 describe('POST /backchannel_authentication of a client registered for self_signed_tls_client_auth', () => {
   // CIBA Core 1.0 §7.1: the client authenticates as at the token endpoint.
   it('should answer an auth_req_id to a client that presents its registered certificate', async () => {

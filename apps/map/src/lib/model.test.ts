@@ -77,7 +77,7 @@ describe('visibleEndpoints', () => {
     expect(visibleEndpoints(flow, features, new Set(['pkce', 'refresh-token', 'par'])).map((endpoint) => endpoint.id)).toEqual(['token', 'par']);
   });
 
-  it('should narrow the trees by the ids of the features that are on, as the markers of the code name them', () => {
+  it('should narrow the trees by the ids of the features that are on', () => {
     expect([...enabledIds(features, new Set(['refresh-token', 'gone']))]).toEqual(['refresh-token']);
   });
 });

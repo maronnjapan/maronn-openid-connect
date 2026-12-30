@@ -16,7 +16,7 @@ coverage:
       default:
         informational: true
 
-# 計測するのは関数カタログの根（packages/map-analysis の roots と同じ）だけ。core は apps/hono/src/oidc-provider/ の中にある。
+# 計測するのは関数カタログの根（packages/code-graph の roots と同じ）だけ。core は apps/hono/src/oidc-provider/ の中にある。
 flags:
   vitest:
     paths:

@@ -57,7 +57,7 @@ const overlay = new Map(snapshot === undefined ? [] : paths.map((path) => [`${re
 const api = new API({ cwd: repository, fs: { readFile: (path) => overlay.get(path) ?? serverFS.useOS, fileExists: (path) => (overlay.has(path) ? true : serverFS.useOS), directoryExists: serverFS.useOS, getAccessibleEntries: serverFS.useOS, realpath: serverFS.useOS, stat: serverFS.useOS, writeFile: serverFS.useOS, removeFile: serverFS.useOS } });
 const project = api.createSnapshot({ openProjects: [config] }).getProjects()[0];
 const checker = project.checker;
-// Libraries come first, as in packages/map-analysis (rootPlaces): core sits
+// Libraries come first, as in packages/code-graph (rootPlaces): core sits
 // under the source hono, and its files belong to core.
 const roots = [...Object.entries(definition.libraries).map(([name, entry]) => ({ name, ...entry })), ...Object.entries(definition.sources).map(([name, entry]) => ({ name, ...entry }))].map((root) => ({ ...root, directory: resolve(repository, 'packages/cli', root.directory) + '/' }));
 /** Find the configured provider-map root for a repository source path. */

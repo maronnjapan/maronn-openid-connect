@@ -404,7 +404,7 @@ describe('POST /register', () => {
   });
 });
 
-// RFC 8705 §2.1.2: the (feature: mtls) block registers the subject of a client of tls_client_auth.
+// RFC 8705 §2.1.2: the mtls step registers the subject of a client of tls_client_auth.
 describe('POST /register of a client of tls_client_auth', () => {
   const SUBJECT_NAMES = 'tls_client_auth_san_dns, tls_client_auth_san_uri, tls_client_auth_san_ip, tls_client_auth_san_email';
 
@@ -478,7 +478,7 @@ describe('POST /register of a client of tls_client_auth', () => {
   });
 });
 
-// RP-Initiated Logout 1.0 §3.1: the (feature: rp-initiated-logout) block registers post_logout_redirect_uris.
+// RP-Initiated Logout 1.0 §3.1: the rp-initiated-logout step registers post_logout_redirect_uris.
 describe('POST /register of a client with post_logout_redirect_uris', () => {
   it('should register post_logout_redirect_uris, keep it with the stored client and return it', async () => {
     const response = await register({ redirect_uris: REDIRECT_URIS, post_logout_redirect_uris: ['https://rp.example.com/bye'] });
@@ -507,7 +507,7 @@ describe('POST /register of a client with post_logout_redirect_uris', () => {
   });
 });
 
-// Back-Channel Logout 1.0 §2.2: the (feature: backchannel-logout) block registers backchannel_logout_uri and
+// Back-Channel Logout 1.0 §2.2: the backchannel-logout step registers backchannel_logout_uri and
 // backchannel_logout_session_required.
 describe('POST /register of a client with a backchannel_logout_uri', () => {
   it('should register backchannel_logout_uri and backchannel_logout_session_required, keep them with the stored client and return them', async () => {
@@ -566,7 +566,7 @@ describe('POST /register of a client with a backchannel_logout_uri', () => {
   });
 });
 
-// Front-Channel Logout 1.0 §2: the (feature: frontchannel-logout) block registers frontchannel_logout_uri and
+// Front-Channel Logout 1.0 §2: the frontchannel-logout step registers frontchannel_logout_uri and
 // frontchannel_logout_session_required.
 describe('POST /register of a client with a frontchannel_logout_uri', () => {
   it('should register frontchannel_logout_uri and frontchannel_logout_session_required, keep them with the stored client and return them', async () => {

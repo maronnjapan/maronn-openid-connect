@@ -20,7 +20,7 @@ function certificateRevoke(token: string, headers: Record<string, string>): Requ
   return formPost('/revoke', { token, client_id: MTLS_CLIENT_ID }, headers);
 }
 
-// RFC 8705 §2 / §2.2: the (feature: mtls) block before client authentication authenticates a client by its certificate.
+// RFC 8705 §2 / §2.2: the mtls step before client authentication authenticates a client by its certificate.
 describe('POST /revoke of a client registered for self_signed_tls_client_auth', () => {
   // RFC 7009 §2.1: the authenticated client revokes its token.
   it('should revoke the token of a client that presents its registered certificate', async () => {

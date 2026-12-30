@@ -22,7 +22,7 @@ import { POST } from './route';
 // provider.ts keeps its clients and stores in the key-value store of db/ (in
 // memory for the tests, vitest.config.ts) for the whole file, so every test
 // stores an authorization code of its own. The last tests cover the
-// (feature: wag-draft-02) blocks of the route, which answer before client
+// wag-draft-02 steps of the route, which answer before client
 // authentication and right after it; the steps of the other grants are tested
 // in apps/hono, whose step files are the same.
 
@@ -260,7 +260,7 @@ function refreshRequest(clientId: string, refreshToken: string, headers: Record<
   return formPost('/token', { grant_type: 'refresh_token', refresh_token: refreshToken, client_id: clientId }, headers);
 }
 
-// RFC 8705 §3 / §3.1 / §3.4: the (feature: mtls) block binds the tokens of a client registered for it to its certificate.
+// RFC 8705 §3 / §3.1 / §3.4: the mtls step binds the tokens of a client registered for it to its certificate.
 describe('POST /token of a client registered for certificate-bound access tokens', () => {
   it('should issue a Bearer access token whose cnf is the x5t#S256 of the certificate of the request', async () => {
     const request = await codeRequest(CERTIFICATE_BOUND_CLIENT, { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) });
@@ -290,8 +290,8 @@ describe('POST /token of a client registered for certificate-bound access tokens
     expect([status, body.error]).toEqual([400, 'invalid_request']);
   });
 
-  // The (feature: wag-draft-02) block answers right after client authentication, before the (feature: mtls)
-  // blocks. Its access token names the Agent, not the client that authenticated, so the registration is not read.
+  // The wag-draft-02 step answers right after client authentication, before the mtls
+  // steps. Its access token names the Agent, not the client that authenticated, so the registration is not read.
   it('should leave a Workload Authorization Grant sent without a certificate to its block, which issues an unbound token for the Agent', async () => {
     const assertion = await wagOf();
     const request = formPost(
@@ -308,7 +308,7 @@ describe('POST /token of a client registered for certificate-bound access tokens
   });
 });
 
-// RFC 8705 §4: the (feature: mtls) blocks bind the refresh token of a public client to its certificate, and check the binding when it is presented.
+// RFC 8705 §4: the mtls steps bind the refresh token of a public client to its certificate, and check the binding when it is presented.
 describe('POST /token of a public client registered for certificate-bound access tokens', () => {
   const CERTIFICATE_HEADER = { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) };
 
@@ -446,7 +446,7 @@ describe('POST /token when only sender-constrained access tokens are issued', ()
     expect(decodeJwt(body.access_token).payload['cnf']).toEqual({ 'x5t#S256': RFC9440_CERTIFICATE_THUMBPRINT });
   });
 
-  // The (feature: wag-draft-02) blocks answer before [require-sender-constraint], with an access token that is
+  // The wag-draft-02 steps answer before require-sender-constraint, with an access token that is
   // always a Bearer token: they read the same setting and refuse the grant.
   it('should reject a Workload Authorization Grant sent without client authentication as invalid_request', async () => {
     const assertion = await wagOf();
@@ -473,7 +473,7 @@ describe('POST /token when only sender-constrained access tokens are issued', ()
   });
 });
 
-// RFC 8705 §2 / §2.2: the (feature: mtls) block before client authentication authenticates a client by its certificate.
+// RFC 8705 §2 / §2.2: the mtls step before client authentication authenticates a client by its certificate.
 describe('POST /token of a client registered for self_signed_tls_client_auth', () => {
   const CERTIFICATE_HEADER = { 'Client-Cert': clientCertHeader(RFC9440_CERTIFICATE) };
 

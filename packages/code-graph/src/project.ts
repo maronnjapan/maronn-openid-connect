@@ -1,7 +1,8 @@
 /**
  * The relations of the code of some roots, read in one go: every file of the
  * roots compiled together (graph.ts reads each), joined into what every
- * function calls and every member with the places that implement it.
+ * function calls and every member with the places that implement it, and the
+ * steps of the pipelines (steps.ts).
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +10,7 @@ import { catalogDeclarations, readFileGraph } from './graph.js';
 import type { Implementation, MemberDoc } from './model.js';
 import { Resolver, type ResolverOptions } from './resolve.js';
 import { moduleOf, overlayConfigs, overlayOf, pathOf, type AnalysisRoot, type RootPlace } from './roots.js';
+import { holdsSteps, importedSteps, stepRanges, type StepRange } from './steps.js';
 import { Compiler, type Overlay, type SourceFile } from './ts.js';
 
 /**
@@ -56,6 +58,8 @@ export interface CodeRelations {
   relations: Map<string, string[]>;
   /** Every member a function or an implementation calls, or an object literal implements, by id, with its implementations. */
   members: Map<string, MemberDoc>;
+  /** The steps of every pipeline and page that runs some, by file (`<root>:<module>`). */
+  steps: Map<string, StepRange[]>;
 }
 
 /** Read the relations of the files of some roots (see the module comment). */
@@ -65,7 +69,7 @@ export function readRelations(input: RelationsInput): CodeRelations {
   const compiler = new Compiler(repository, overlayConfigs(repository, roots, modules), overlay);
   try {
     // The functions are known before the first call is resolved, so an id names a declaration the catalog reads.
-    const files: Array<{ id: string; root: AnalysisRoot; file: SourceFile }> = [];
+    const files: Array<{ id: string; root: AnalysisRoot; module: string; file: SourceFile }> = [];
     const functions = new Set<string>();
     for (const root of roots) {
       const project = compiler.project(overlayOf(repository, root));
@@ -73,7 +77,7 @@ export function readRelations(input: RelationsInput): CodeRelations {
         const file = project.program.getSourceFile(join(repository, pathOf(roots, root.name, module)));
         if (file === undefined) throw new Error(`The compiler has no source for ${root.name}:${module}`);
         const id = `${root.name}:${module}`;
-        files.push({ id, root, file });
+        files.push({ id, root, module, file });
         for (const name of catalogDeclarations(file).keys()) functions.add(`${id}#${name}`);
         input.onFile?.(id, file);
       }
@@ -100,7 +104,14 @@ export function readRelations(input: RelationsInput): CodeRelations {
       const member = members.get(id);
       if (member !== undefined) members.set(id, { ...member, implementations: found.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) });
     }
-    return { relations, members };
+    const byId = new Map(files.map(({ id, file }) => [id, file]));
+    const steps = new Map<string, StepRange[]>();
+    for (const { id, root, module, file } of files) {
+      if (!holdsSteps(module)) continue;
+      const ranges = stepRanges(file, importedSteps(file, module, (target) => byId.get(`${root.name}:${target}`)));
+      if (ranges.length > 0) steps.set(id, ranges);
+    }
+    return { relations, members, steps };
   } finally {
     compiler.close();
   }

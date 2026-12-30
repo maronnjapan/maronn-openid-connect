@@ -1,8 +1,9 @@
 /**
  * The relations of the code of the provider, read with the TypeScript
  * compiler: the roots of the function catalog (roots.ts), what a call reaches
- * (resolve.ts), the calls and the implementations of a file (graph.ts) and
- * those of every file of the roots at once (project.ts).
+ * (resolve.ts), the calls and the implementations of a file (graph.ts), the
+ * steps of a pipeline (steps.ts) and those of every file of the roots at once
+ * (project.ts).
  * The build of the CLI and packages/map-analysis read the code through this
  * package, so `maronn-oidc explain` and the map tell the same relations.
  */
@@ -28,6 +29,18 @@ export {
   type RootFiles,
   type RootPlace,
 } from './roots.js';
+export {
+  holdsSteps,
+  importedSteps,
+  readStep,
+  stepGroups,
+  stepRanges,
+  stepsCalledBy,
+  type PipelineStep,
+  type StatementGroup,
+  type StepDescription,
+  type StepRange,
+} from './steps.js';
 export {
   Compiler,
   createScanner,

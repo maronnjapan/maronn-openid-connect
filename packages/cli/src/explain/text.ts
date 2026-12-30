@@ -7,7 +7,7 @@
 import { memberName, type CodeGraph, type FunctionCard, type MemberCard, type MemberImplementation } from '../extract/graph.js';
 import type { FlowEndpoint, FlowStep, OpFlow } from '../flow/types.js';
 import { featureKeyOf } from '../registry.js';
-import { callsOfImplementation, graphOfFunction, stepUses, type OpMap, type StepUse } from './map.js';
+import { callersOf, callsOfImplementation, graphOfFunction, stepUses, type OpMap, type StepUse } from './map.js';
 
 const SUMMARY_WIDTH = 110;
 
@@ -188,7 +188,7 @@ function renderImplementations(
   prefix: string,
   drawn: Set<string>,
 ): string[] {
-  if (implementations.length === 0) return [`${prefix}⇒ implemented outside this code (the application, or the runtime)`];
+  if (implementations.length === 0) return [`${prefix}⇒ no implementation in this code (the application, the configuration or the runtime gives one)`];
   return implementations.flatMap((implementation) => [
     `${prefix}⇒ ${implementationLine(implementation)}`,
     ...(depth > 1 ? renderCallTree(callsOfImplementation(implementation, graph), graph, depth - 1, `${prefix}   `, drawn) : []),
@@ -227,22 +227,6 @@ function useLine(map: OpMap, use: StepUse): string {
   const through = use.through === undefined ? '' : `  through ${memberName(use.through)}`;
   const where = use.framework === undefined ? '' : `  [${use.framework}${use.step.module === undefined ? '' : ` ${use.step.module}`}]`;
   return `⇐ ${how} [${use.step.id}] of ${methods(use.endpoint)} ${use.endpoint.path}  (${flagOf(map, (use.step.feature ?? use.endpoint.feature) as string | undefined)})${through}${where}`;
-}
-
-/** A node above a function or a member: a function that calls it, or a member whose implementation does. */
-type Caller = { id: string; card: FunctionCard } | { id: string; member: MemberCard; implementations: MemberImplementation[] };
-
-/** The callers of a function or a member, by id: the functions, then the members whose implementations call it. */
-function callersOf(id: string, graph: CodeGraph): Caller[] {
-  const callers: Caller[] = (graph.functions[id] ?? graph.members[id])?.calledBy.flatMap((caller) => {
-    const card = graph.functions[caller];
-    return card === undefined ? [] : [{ id: caller, card }];
-  }) ?? [];
-  for (const member of Object.values(graph.members)) {
-    const implementations = member.implementations.filter((implementation) => implementation.calls?.includes(id) === true);
-    if (implementations.length > 0) callers.push({ id: member.id, member, implementations });
-  }
-  return callers;
 }
 
 /**
@@ -318,7 +302,7 @@ export function renderFunction(map: OpMap, graph: CodeGraph, card: FunctionCard,
   }
   lines.push('');
   lines.push('Calls');
-  const tree = renderCallTree(card, graphOfFunction(graph, card, map.framework), options.depth);
+  const tree = renderCallTree(card, graphOfFunction(graph, card, map), options.depth);
   lines.push(...(tree.length === 0 ? ['   no function of the provider'] : tree));
   if (options.callers) {
     lines.push('');

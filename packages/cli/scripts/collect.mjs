@@ -15,7 +15,7 @@
  *   graph are the lines of the generated code.
  * - templates/steps.json: the lines of the steps each pipeline runs
  *   (packages/code-graph/src/steps.ts), where the generator cuts it
- *   (src/steps/pieces.ts), with a digest of the text they were read from.
+ *   (src/steps/pieces.ts), with a digest of the code they were read from.
  *
  * This is a script and not a module of src/: packages/code-graph is private,
  * and nothing the package publishes may import it.
@@ -89,7 +89,7 @@ function collectGraph() {
   // Compact: the graph is read by the CLI, not by people, and it is the largest file of the package.
   write(CODE_GRAPH_FILE, `${JSON.stringify(buildCodeGraph(describeFunctions(copies), relations))}\n`);
   const pipelinesOf = ({ name, files }) =>
-    [...files].filter(([path]) => holdsSteps(path)).map(([path, content]) => [path, { digest: stepDigestOf(content), steps: relations.steps.get(`${name}:${path}`) ?? [] }]);
+    [...files.keys()].filter(holdsSteps).map((path) => [path, { digest: stepDigestOf(path, files), steps: relations.steps.get(`${name}:${path}`) ?? [] }]);
   const sources = copies.filter(({ name }) => definition.sources[name] !== undefined);
   write(STEPS_FILE, `${JSON.stringify(Object.fromEntries(sources.map((source) => [source.name, Object.fromEntries(pipelinesOf(source))])))}\n`);
 }

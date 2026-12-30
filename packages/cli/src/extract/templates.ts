@@ -2,12 +2,14 @@
  * The source files the generator extracts from, as extract.json describes
  * them.
  *
- * In the repository the CLI reads them straight from apps/ (so a change to an
- * app is generated without a rebuild). The published package has no apps/: it
- * carries the copy `pnpm run build` makes in templates/ (scripts/collect.mjs),
- * with the catalog of the steps baked into templates/<source>/<root>.catalog.json.
- * The graph of the functions (graph.ts) is read from templates/graph.json in
- * both: only the build reads it from the code, with the TypeScript compiler.
+ * In the repository the CLI reads them straight from apps/. The published
+ * package has no apps/: it carries the copy `pnpm run build` makes in
+ * templates/ (scripts/collect.mjs), with the catalog of the steps baked into
+ * templates/<source>/<root>.catalog.json. The graph of the functions
+ * (graph.ts) and the lines of the steps (steps.json) are read from templates/
+ * in both: only the build reads them from the code, with the TypeScript
+ * compiler. So a change to a pipeline of an app needs a build before it is
+ * generated (readStepRanges() refuses the lines of the code before it).
  * core sits in the Hono source (apps/hono/src/oidc-provider/core/), so it is
  * read with that source: from apps/ in the repository, from templates/hono/ in
  * the published package.
@@ -19,7 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { CommentIndex, languageOf, parseComments, type CommentFile, type Language } from './comments.js';
 import type { FunctionRoot } from './functions.js';
 import type { CodeGraph } from './graph.js';
-import { buildSourceCatalog, type SourceCatalog } from './meta.js';
+import { buildSourceCatalog, readStepMeta, type SourceCatalog } from './meta.js';
+import { parseImports, resolveRelative } from './source.js';
 import type { StepRange } from '../steps/pieces.js';
 
 export interface SourceDefinition {
@@ -359,7 +362,7 @@ export function readCodeGraph(packageRoot = PACKAGE_ROOT): CodeGraph {
 
 /** The steps of a pipeline, and the text their lines are of. */
 export interface StepFile {
-  /** stepDigestOf() of the text. */
+  /** stepDigestOf() of the file. */
   digest: string;
   steps: StepRange[];
 }
@@ -367,9 +370,24 @@ export interface StepFile {
 /** The pipelines of every source with the lines of their steps, by the name of the source and the path of the file: templates/steps.json. */
 export type StepFiles = Record<string, Record<string, StepFile>>;
 
-/** What tells the text the lines of the steps were read from. */
-export function stepDigestOf(text: string): string {
-  return createHash('sha256').update(text).digest('hex');
+/** Whether a file runs the steps of an endpoint: its pipeline, or the page of a screen. The build lists each in steps.json, those without a step too. */
+function runsSteps(file: string): boolean {
+  return /(^|\/)(pipeline\.ts|endpoints\/[^/]+\/pages?\.tsx?)$/.test(file);
+}
+
+/**
+ * What the steps of a pipeline are read from: its text, and the id and the
+ * function of each step it imports from the files under steps/.
+ */
+export function stepDigestOf(file: string, files: ReadonlyMap<string, string>): string {
+  const text = files.get(file) ?? '';
+  const known = new Set(files.keys());
+  const steps = parseImports(text).flatMap(({ specifier }) => {
+    const path = resolveRelative(file, specifier, known);
+    const meta = path === undefined || !/(^|\/)steps\/[^/]+$/.test(path) ? undefined : readStepMeta(files.get(path) ?? '');
+    return meta === undefined ? [] : [[path, meta.id, meta.function]];
+  });
+  return createHash('sha256').update(JSON.stringify([text, steps])).digest('hex');
 }
 
 const cachedSteps = new Map<string, StepFiles>();
@@ -379,7 +397,7 @@ const cachedSteps = new Map<string, StepFiles>();
  * (packages/code-graph). files: the source files the lines are for, without
  * their note markers.
  *
- * @throws in the repository, when a pipeline changed after the last build: its lines are those of the text before
+ * @throws in the repository, when a pipeline or a step it runs changed after the last build, or came after it: the lines are those of the code before
  */
 export function readStepRanges(source: string, files: ReadonlyMap<string, string>, packageRoot = PACKAGE_ROOT): Map<string, StepRange[]> {
   const path = join(packageRoot, 'templates', STEPS_FILE);
@@ -390,11 +408,13 @@ export function readStepRanges(source: string, files: ReadonlyMap<string, string
     cachedSteps.set(path, sources);
   }
   const ranges = new Map<string, StepRange[]>();
-  for (const [file, { digest, steps }] of Object.entries(sources[source] ?? {})) {
-    if (stepDigestOf(files.get(file) ?? '') !== digest) {
+  const read = sources[source] ?? {};
+  for (const file of new Set([...Object.keys(read), ...[...files.keys()].filter(runsSteps)])) {
+    const found = read[file];
+    if (found === undefined || stepDigestOf(file, files) !== found.digest) {
       throw new Error(`${file} of ${source} changed after the steps of the pipelines were read: run pnpm run build in packages/cli`);
     }
-    ranges.set(file, steps);
+    ranges.set(file, found.steps);
   }
   return ranges;
 }

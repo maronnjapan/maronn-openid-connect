@@ -169,6 +169,8 @@ describe('the place of a call', () => {
 });
 
 describe('readStepRanges', () => {
+  const STEP = "export const meta = step({ id: 'check', function: 'check', label: 'Check' });";
+  const FILES = new Map([['demo/pipeline.ts', `import { check } from './steps/check.js';\n${SOURCE}`], ['demo/steps/check.ts', STEP]]);
   let packageRoot = '';
 
   beforeEach(() => {
@@ -180,20 +182,39 @@ describe('readStepRanges', () => {
 
   const writeSteps = () => {
     mkdirSync(join(packageRoot, 'templates'));
-    writeFileSync(join(packageRoot, 'templates', STEPS_FILE), JSON.stringify({ app: { 'demo/pipeline.ts': { digest: stepDigestOf(SOURCE), steps: RANGES } } }));
+    const digest = stepDigestOf('demo/pipeline.ts', FILES);
+    writeFileSync(join(packageRoot, 'templates', STEPS_FILE), JSON.stringify({ app: { 'demo/pipeline.ts': { digest, steps: RANGES } } }));
   };
 
   it('should read the steps of each pipeline of the source', () => {
     writeSteps();
 
-    expect(readStepRanges('app', new Map([['demo/pipeline.ts', SOURCE]]), packageRoot)).toEqual(new Map([['demo/pipeline.ts', RANGES]]));
+    expect(readStepRanges('app', FILES, packageRoot)).toEqual(new Map([['demo/pipeline.ts', RANGES]]));
   });
 
   // The lines are those of the last build: with another text they would cut it in the wrong places.
   it('should refuse a pipeline that changed after the steps were read', () => {
     writeSteps();
 
-    expect(() => readStepRanges('app', new Map([['demo/pipeline.ts', `\n${SOURCE}`]]), packageRoot)).toThrow('demo/pipeline.ts of app changed after the steps of the pipelines were read: run pnpm run build');
+    expect(() => readStepRanges('app', new Map([...FILES, ['demo/pipeline.ts', `\n${FILES.get('demo/pipeline.ts')}`]]), packageRoot)).toThrow('demo/pipeline.ts of app changed after the steps of the pipelines were read: run pnpm run build');
+  });
+
+  it('should refuse a step whose id changed after the steps were read, though the text of its pipeline is the same', () => {
+    writeSteps();
+
+    expect(() => readStepRanges('app', new Map([...FILES, ['demo/steps/check.ts', STEP.replace("'check'", "'verify'")]]), packageRoot)).toThrow('demo/pipeline.ts of app changed');
+  });
+
+  it('should take a step whose code changed, since its place in the pipeline is the same', () => {
+    writeSteps();
+
+    expect(readStepRanges('app', new Map([...FILES, ['demo/steps/check.ts', `${STEP}\nexport function check() {}\n`]]), packageRoot)).toEqual(new Map([['demo/pipeline.ts', RANGES]]));
+  });
+
+  it('should refuse a pipeline the build has not read', () => {
+    writeSteps();
+
+    expect(() => readStepRanges('app', new Map([...FILES, ['other/pipeline.ts', SOURCE]]), packageRoot)).toThrow('other/pipeline.ts of app changed after the steps of the pipelines were read: run pnpm run build');
   });
 
   it('should ask for the build when nothing was written', () => {

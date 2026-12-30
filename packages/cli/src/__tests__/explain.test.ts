@@ -74,6 +74,11 @@ describe('the calls of the steps through interfaces', () => {
     ['logout', 'process-end-session-request', 'ClientResolver.findClient'],
     ['logout', 'process-end-session-request', 'BrowserSessionStorage.get'],
     ['check-session', 'check-message-origin', 'ClientResolver.findClient'],
+    // Through the hooks the features declare with defineFeature().
+    ['discovery', 'build-metadata', 'Feature.discovery'],
+    ['logout', 'process-end-session-request', 'notifyBackchannelLogout'],
+    // Through a function that is called where it is written.
+    ['token', 'authenticate-client', 'fetchClientJwkSet'],
   ];
   const everything = ['hono', 'nextjs'].map((framework) => {
     const whole = buildOpFlow({ features: EVERYTHING, framework });
@@ -98,6 +103,20 @@ describe('the calls of the steps through interfaces', () => {
     expect(implementations({ features: DEFAULT_FEATURES, db: 'kv' })).toEqual(['hono:oidc-provider/db/kv/clients.ts']);
     expect(implementations({ features: DEFAULT_FEATURES, framework: 'nextjs' })).toEqual(['nextjs:app/_oidc-provider/db/memory/clients.ts']);
     expect(implementations({ features: { ...DEFAULT_FEATURES, dynamicClientRegistration: true } })).toContain('hono:oidc-provider/features/dynamic-client-registration/store.ts');
+  });
+
+  it('should leave no member of a store or a resolver without an implementation, in any db kind', () => {
+    // What the application, the configuration or the runtime gives: the databases, the options of applyOidc() and the values of a feature's config.ts.
+    const given = /^(KvDatabase|SqlDatabase|OidcProviderOptions|ProviderEdge|DynamicClientRegistrationConfig|BuildRegisteredClientOptions|PushedAuthorizationRequestContext|WagDraft02RegistrationConfig)\./;
+    for (const framework of ['hono', 'nextjs']) {
+      for (const db of [undefined, 'kv', 'sql'] as const) {
+        const whole = buildOpFlow({ features: EVERYTHING, framework, ...(db === undefined ? {} : { db }) });
+        const { members } = buildOpMap({ flow: whole, graph, framework, frameworks: FRAMEWORKS });
+        const without = Object.values(members).filter((member) => member.implementations.length === 0).map((member) => `${member.type}.${member.member}`);
+        // The in-memory store of the pending logins has no use for the tokens issued: the member is optional.
+        expect(without.filter((name) => !given.test(name)), `${framework} ${db}`).toEqual(db === undefined ? ['TransactionStorage.recordTokenIssued'] : []);
+      }
+    }
   });
 
   it('should name the member a step calls a function through', () => {
@@ -227,6 +246,16 @@ describe('renderFunction', () => {
     expect(text).toContain('← authenticateTokenClient()  hono oidc-provider/endpoints/token/steps/authenticate-client.ts');
     expect(text).toContain('⇐ the function of step [authenticate-client] of POST /token  (every provider)');
     expect(text).toContain('(--enable device-authorization-grant)');
+  });
+
+  it('should draw the implementations of the generation asked for, and those of the feature a function is of', () => {
+    const card = functionOf(graph, 'hono:authenticateWithPassword');
+    const sql = buildOpFlow({ features: DEFAULT_FEATURES, db: 'sql' });
+    const text = renderFunction(buildOpMap({ flow: sql, graph, frameworks: FRAMEWORKS }), graph, card, { depth: 1, callers: false, everything });
+    expect(text.match(/⇒ createProviderStores\(\) {2}\S+ \S+\/db\/\w+/g)).toEqual(['⇒ createProviderStores()  hono oidc-provider/db/sql']);
+    // The device grant is off in the map, and its function is shown as a provider with it runs it.
+    expect(renderFunction(map, graph, functionOf(graph, 'createDeviceAuthorizationRecord'), { depth: 1, callers: false, everything }))
+      .toMatch(/⇒ InMemoryDeviceAuthorizationStore {2}hono oidc-provider\/features\/device-authorization-grant\/store\.ts:\d+/);
   });
 
   it('should climb from an implementation to the callers of the member', () => {

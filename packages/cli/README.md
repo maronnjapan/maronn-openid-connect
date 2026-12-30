@@ -218,7 +218,7 @@ Hono、Express、Fastify の画面は `hono/jsx` で文字列の HTML を作る�
 
 `generate` は、写すファイルを機能構成とデータの保存先から選ぶ。どの機能にもデータの保存先の種類にも属さないファイルはすべて写し、機能のファイル（`features/<id>/`、Next.js はルートグループ `(<id>)/` と `_oidc-provider/features/<id>/`）は有効な機能のものだけを写す。データの保存先は `db/memory/`、`db/sql/`、`db/kv/` のうち 1 つ（`--db` 無しは `memory`）を選んで出力の `db/` の直下に置き、その種類の `index.ts` が出力の `db/index.ts` になる。そのうえで、機能の一覧（`features/enabled.ts`、Next.js は `_oidc-provider/features/enabled.ts`）を有効な機能だけにし、`scopes.ts` の `CUSTOM_SCOPES` に `--scope` の値を書き込み、無効な機能のブロックをパイプライン（`pipeline.ts`）から取り除く（[機能の差し込み](#機能の差し込み)を参照）。
 
-生成コードの挙動を変えるときは、CLI ではなく `apps/hono` か `apps/nextjs` のコード（core の処理は `apps/hono/src/oidc-provider/core` のコード）を、隣に置いた単体テストと一緒に変える。このリポジトリの中では `generate` が `apps/` のコードを直接読むので、それらの変更は CLI をビルドし直さなくても生成物に入る。公開する package には `apps/` が無いため、CLI のビルド（`pnpm run build`）がそのコードを `packages/cli/templates/`（core は Hono のソースと一緒に `templates/hono/oidc-provider/core/`）に写し、package の `generate` はそこから出力を作る。
+生成コードの挙動を変えるときは、CLI ではなく `apps/hono` か `apps/nextjs` のコード（core の処理は `apps/hono/src/oidc-provider/core` のコード）を、隣に置いた単体テストと一緒に変える。このリポジトリの中では、`generate` は `apps/` のコードを直接読み、ステップの範囲だけを CLI のビルドの結果から読む（[ステップの範囲](#ステップの範囲)）。公開する package には `apps/` が無いため、CLI のビルド（`pnpm run build`）がそのコードを `packages/cli/templates/`（core は Hono のソースと一緒に `templates/hono/oidc-provider/core/`）に写し、package の `generate` はそこから出力を作る。
 
 ### 画面の JSX（hono/jsx）
 
@@ -525,7 +525,7 @@ maronn-oidc explain fn hono:issueImplicitTokens
 maronn-oidc explain hono --format json -o map.json
 ```
 
-`--enable` / `--disable` / `--scope` / `--db` / `--flow` は `graph` と同じで、その構成のエンドポイントとステップだけを対象にする。`explain fn` の呼び元だけは構成に関わらず全機能を対象にし、機能のステップには `--enable <id>` を添える。
+`--enable` / `--disable` / `--scope` / `--db` / `--flow` は `graph` と同じで、その構成のエンドポイントとステップだけを対象にする。`explain fn` の呼び元だけは構成に関わらず全機能を対象にし、機能のステップには `--enable <id>` を添える。`--callers` を付けると、`--format json` の出力にも呼び元が `callers` として入る。store や resolver のメソッドを通して呼ばれる関数では、そのメソッドと実装の ID が並ぶ。
 
 core の関数は `verifyClientSecret()  core client-auth.ts:368` のように、core の中のファイルと行で示される。生成物の `core/client-auth.ts`（Next.js は `_oidc-provider/core/client-auth.ts`）の同じ行である。生成物の直下にも同じ名前の `client-auth.ts` があるので、`core/` の下を開く。
 
@@ -538,9 +538,9 @@ explain が表示する関数の情報は**関数カタログ**（`templates/gra
 
 呼び出しと実装は、非公開のパッケージ `packages/code-graph` が TypeScript のコンパイラーで調べる。関数の名前を文字列で探さず、AST と型で調べるので、`...accessTokenRecordOf(binding)` のような呼び出しも、store のメソッドの呼び出しもカタログに入る。kind、仕様の節、投げるエラーは、`src/extract/functions.ts` が文字列として読む。
 
-`packages/code-graph` を使うのは、CLI をビルドするスクリプト `scripts/collect.mjs` だけである。公開するパッケージは書き出した JSON を読むだけなので、利用者の環境に TypeScript のコンパイラーは要らない。
+CLI で `packages/code-graph` を使うのは、ビルドのスクリプト `scripts/collect.mjs` だけである。公開するパッケージは書き出した JSON を読むだけなので、利用者の環境に TypeScript のコンパイラーは要らない。
 
-explain は、呼び出しの木に store や resolver のメソッドも並べ、`⇒` の行に実装の場所を出す。`--db` を付けると、その保存先の実装だけになる。
+explain は、呼び出しの木に store や resolver のメソッドも並べ、`⇒` の行に実装の場所を出す。出すのは `--db` で選んだ保存先の実装で、付けなければメモリーの実装になる。
 
 ```bash
 maronn-oidc explain token/persist-access-token --db sql
@@ -562,9 +562,9 @@ maronn-oidc explain token/persist-access-token --db sql
 - `if` や `catch` の中で呼ぶステップは、その中に別の範囲を持つ
 - ステップの関数は、`steps/` のファイルが `step({ id, function, ... })` で名指す関数である。機能のステップかどうかは、import のパス（`features/<id>/`）で決まる
 
-`apps/` の `pipeline.ts` は、1 つの文で 2 つのステップの関数を呼ばず、ステップの文をほかの文と同じ行に書かない。どちらも `pnpm run lint` が検査する（`.github/scripts/lint-import-boundaries.mjs`）。
+`apps/` の `pipeline.ts` は、1 つの文で 2 つのステップの関数を呼ばず、ステップの文をほかの文と同じ行に書かない。ステップの範囲で宣言した値を後の文が読むなら、そのステップの `produces` に入れる。無効な機能のステップを消すとき、`generate` は `produces` にある値だけを `undefined` にして残すからである。どれも `pnpm run lint` が検査する（`.github/scripts/lint-import-boundaries.mjs`）。
 
-カタログと範囲は、リポジトリの中でもビルドしたものを読む。`apps/` のコードを変えたら、`pnpm run build` を実行してから CLI を動かす。ビルドした後に `pipeline.ts` を変えていると、`generate` はその旨を出して止まる。
+カタログと範囲は、リポジトリの中でもビルドしたものを読む。`apps/` のコードを変えたら、`pnpm run build` を実行してから CLI を動かす。ビルドした後に `pipeline.ts`、またはそこから呼ぶステップの ID や関数の名前を変えていると、`generate` はビルドを求めるエラーを出して止まる。
 
 ### 関数コメントの規約
 
@@ -835,7 +835,7 @@ FAPI 2.0 Security Profile §5.3.2.1 が認可サーバーに求める振る舞�
 | 設定 | `true` にしたときの振る舞い |
 |---|---|
 | `requireIssuerAsClientAssertionAudience` | クライアントアサーションの `aud` が issuer と同じ文字列のときだけ受け付ける。エンドポイントの URL、その mTLS 用の別名、配列（issuer だけを入れた配列も含む）は `invalid_client` で拒否する。クライアントを認証するすべてのエンドポイントに効く |
-| `requireSenderConstrainedAccessTokens` | トークンエンドポイントは、発行するアクセストークンを DPoP の鍵にもクライアント証明書にも束縛できないリクエストを、どのグラントでも 400 の `invalid_request` で拒否する（`[require-sender-constraint]`）。認可エンドポイントは `token` を含む `response_type` を `unsupported_response_type` で拒否し、Discovery の `response_types_supported` と、動的クライアント登録が受け付ける `response_types` からも外す。発行済みの束縛の無いアクセストークンは、期限が切れるまで使える。`dpop` も `mtls` も有効にしていない OP では、トークンを発行できなくなる。実験的な機能 `wag-draft-02` の Workload Authorization Grant は、発行するトークンがいつも束縛の無い `Bearer` なので、この設定が `true` の OP では、その機能のブロックが 400 の `invalid_request` で拒否する |
+| `requireSenderConstrainedAccessTokens` | トークンエンドポイントは、発行するアクセストークンを DPoP の鍵にもクライアント証明書にも束縛できないリクエストを、どのグラントでも 400 の `invalid_request` で拒否する（`require-sender-constraint` のステップ）。認可エンドポイントは `token` を含む `response_type` を `unsupported_response_type` で拒否し、Discovery の `response_types_supported` と、動的クライアント登録が受け付ける `response_types` からも外す。発行済みの束縛の無いアクセストークンは、期限が切れるまで使える。`dpop` も `mtls` も有効にしていない OP では、トークンを発行できなくなる。実験的な機能 `wag-draft-02` の Workload Authorization Grant は、発行するトークンがいつも束縛の無い `Bearer` なので、この設定が `true` の OP では、その機能のブロックが 400 の `invalid_request` で拒否する |
 | `requireConfidentialClients` | パブリッククライアント（`token_endpoint_auth_method` が `none`）を受け付けない。動的クライアント登録は `none` の登録を 400 の `invalid_client_metadata` で拒否し、Discovery は `token_endpoint_auth_methods_supported` に `none` を出さない。登録済みのパブリッククライアントのリクエストは、クライアントを認証するエンドポイントでは `invalid_client`、認可エンドポイントでは `unauthorized_client` で拒否する |
 
 Hono・Express・Fastify では `applyOidc()` の `config` に、Next.js では `_oidc-provider/provider.ts` の `options.config` に書く。

@@ -1895,6 +1895,21 @@ describe('run explain', () => {
     expect(stdout).toContain('(--enable ciba)');
   });
 
+  it('should write the callers of a function as JSON, with those that reach it through an interface', () => {
+    const document = JSON.parse(explain(['fn', 'hono:authenticateWithPassword', '--callers', '--format', 'json']).stdout) as {
+      callers: Array<{ id: string; implementations?: string[] }>;
+      functions: Record<string, unknown>;
+      members: Record<string, unknown>;
+    };
+    const login = 'hono:oidc-provider/endpoints/login';
+    expect(document.callers).toEqual([
+      { id: `${login}/password-login.ts#createPasswordLogin` },
+      { id: `${login}/login-method.ts#LoginMethod.authenticate`, implementations: [`${login}/password-login.ts#createPasswordLogin/LoginMethod.authenticate`] },
+    ]);
+    expect(document.functions).toHaveProperty([`${login}/password-login.ts#createPasswordLogin`]);
+    expect(document.members).toHaveProperty([`${login}/login-method.ts#LoginMethod.authenticate`]);
+  });
+
   it('should write the map as JSON with the flow and the functions it reaches', () => {
     const document = JSON.parse(explain(['hono', '--format', 'json']).stdout) as {
       version: number;

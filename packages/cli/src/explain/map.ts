@@ -16,7 +16,7 @@ import { readExtractionDefinition } from '../extract/templates.js';
 import { providerCatalog, providerSource } from '../flow/build.js';
 import type { FlowEndpoint, FlowStep, OpFlow } from '../flow/types.js';
 import { outputPathOf } from '../generate.js';
-import { enabledFeatureIds, FEATURE_REGISTRY, featureKeyOf, type FeatureTier } from '../registry.js';
+import { enabledFeatureIds, FEATURE_CONFIG_KEYS, FEATURE_REGISTRY, featureKeyOf, type FeatureTier, type OidcFeatureConfig } from '../registry.js';
 
 export interface MapCommand {
   name: string;
@@ -124,12 +124,6 @@ export function graphOfSource(graph: CodeGraph, source: string): CodeGraph {
   return withImplementations(graph, (root) => root === source || !sources.includes(root));
 }
 
-/** The graph as a function sees it: with the implementations of its own source, or for a function of a library those of the framework's source. */
-export function graphOfFunction(graph: CodeGraph, card: FunctionCard, framework?: string): CodeGraph {
-  const own = readExtractionDefinition().sources[card.package] !== undefined;
-  return graphOfSource(graph, own ? card.package : providerSource(framework).source);
-}
-
 /**
  * The graph of one generation: each member with the implementations its output
  * has (those of the framework, the enabled features and the db kind) and those
@@ -146,6 +140,46 @@ export function graphOfGeneration(graph: CodeGraph, flow: OpFlow, framework = 'h
     if (library !== undefined) return library.package === undefined || packages.has(library.package);
     return root === generated.source && outputPathOf(generated, module, enabled, flow.db ?? 'memory') !== undefined;
   });
+}
+
+/** Every feature on: the whole provider, to say where a function is used whatever the configuration. */
+export function everyFeature(): OidcFeatureConfig {
+  return Object.fromEntries(FEATURE_CONFIG_KEYS.map((key) => [key, true])) as unknown as OidcFeatureConfig;
+}
+
+/**
+ * The graph as a function sees it in the generation of a map: with the db kind
+ * of the map, and its framework (that of its own source for a function of the
+ * other one). A function no step of the map reaches is one of a feature the
+ * map does not have, so it is given the implementations of every feature.
+ */
+export function graphOfFunction(graph: CodeGraph, card: FunctionCard, map: Pick<OpMap, 'flow' | 'framework' | 'functions'>): CodeGraph {
+  const other = readExtractionDefinition().sources[card.package] !== undefined && providerSource(map.framework).source !== card.package;
+  const flow = map.functions[card.id] === undefined ? { ...map.flow, features: everyFeature() } : map.flow;
+  return graphOfGeneration(graph, flow, other ? card.package : map.framework);
+}
+
+/** A node above a function or a member: a function that calls it, or a member whose implementation does. */
+export type Caller = { id: string; card: FunctionCard } | { id: string; member: MemberCard; implementations: MemberImplementation[] };
+
+/**
+ * The callers of a function or a member, by id: the functions, then the members
+ * whose implementations call it. A place that implements several members is
+ * under those the code calls.
+ */
+export function callersOf(id: string, graph: CodeGraph): Caller[] {
+  const functions = (graph.functions[id] ?? graph.members[id])?.calledBy.flatMap((caller) => {
+    const card = graph.functions[caller];
+    return card === undefined ? [] : [{ id: caller, card }];
+  }) ?? [];
+  const members = Object.values(graph.members).flatMap((member) => {
+    const implementations = member.implementations.filter((implementation) => implementation.calls?.includes(id) === true);
+    return implementations.length === 0 ? [] : [{ id: member.id, member, implementations }];
+  });
+  const called = new Set(Object.values(graph.members).flatMap((member) => member.implementations.flatMap((implementation) => implementation.calls ?? [])));
+  const shown = members.filter(({ member }) => member.calledBy.length > 0 || called.has(member.id));
+  const covered = new Set(shown.flatMap(({ implementations }) => implementations.map((implementation) => implementation.id)));
+  return [...functions, ...members.filter((caller) => shown.includes(caller) || caller.implementations.some((implementation) => !covered.has(implementation.id)))];
 }
 
 /** Split the ids an implementation calls into the functions and the members. */

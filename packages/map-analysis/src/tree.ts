@@ -27,7 +27,7 @@
 import type { Branch, CallTarget, FlowTree, StepMark, TreeNode } from './model.js';
 import { any, argumentsOf, calleeOf, choicesOf, codeText, endLine, getLeadingCommentRanges, implementationCalls, is, isFunctionLike, lineAt, nameOf, relationsOf, startLine, stepGroups, stringOf, SyntaxKind, textOf, unwrap, type FileResolution, type Node, type PipelineStep, type SourceFile } from '@maronn-openid-connect/code-graph';
 import { ends, nodesOf } from './walk.js';
-import { SIDE_WORDS, actionWords, bindingNames, conditionWords, errorWords, predicateWords, shorten } from './words.js';
+import { calledIn, SIDE_WORDS, actionWords, bindingNames, conditionWords, errorWords, predicateWords, shorten } from './words.js';
 
 // Whether a list ends its frame, and the nodes of a tree, are the walk's to say (walk.ts, which the page shares); the analysis reads them from here as before.
 export { ends, nodesOf };
@@ -811,7 +811,7 @@ class Builder {
     this.own.set(condition, `${this.code(test)} ${operator}`);
     if (pre.length > 0) condition.pre = pre;
     const calls = branches.flatMap((branch) => branch.nodes).filter((child) => child.kind === 'call');
-    const first = calls[0]?.code.replace(/\(.*$/, '()');
+    const first = calls[0] === undefined ? undefined : calledIn(calls[0].code);
     const side = operator.startsWith('??') ? 'が無ければ' : operator.startsWith('&&') ? 'が真なら' : operator.startsWith('||') ? 'が偽なら' : 'で分けて';
     if (first !== undefined) {
       condition.text = operator === '?:' ? `${subject} で分けて呼ぶ` : `${subject} ${side} ${first} を呼ぶ`;
@@ -930,19 +930,21 @@ class Builder {
     return loop;
   }
 
-  /** The callback a call runs, as a loop over its body; undefined when the body calls nothing of the catalog and throws nothing. */
+  /** The callback a call runs, as a loop over its body; undefined when the body calls nothing of the catalog and throws nothing, or for a function already being inlined. */
   private callback(call: Node, fn: Node): TreeNode | undefined {
     const callee = calleeOf(call) as Node;
     const method = is(callee, SyntaxKind.PropertyAccessExpression) ? nameOf(callee['name']) : undefined;
     // A registration may invoke its callback much later, or never. Only the known
     // iteration operations justify execution here; other wiring has its own diagnostics.
-    if (method === undefined || !ITERATION.has(method) || !this.context.resolution.iterations.has(call)) return undefined;
+    if (method === undefined || !ITERATION.has(method) || !this.context.resolution.iterations.has(call) || this.inlining.includes(fn)) return undefined;
     const body = any(fn)['body'] as Node;
+    this.inlining.push(fn);
     this.callbackDepth += 1;
     const nodes = is(body, SyntaxKind.Block)
       ? this.list(body['statements'] as Node[], this.start(body) + 1, this.end(body) - 1)
       : this.evaluate(body, 'value');
     this.callbackDepth -= 1;
+    this.inlining.pop();
     if (!nodes.some((node) => holds(node, (child) => child.kind === 'call' || child.kind === 'throw'))) return undefined;
     const iterates = method !== undefined && ITERATION.has(method);
     const head = shorten(`${this.compact(callee)}(…)`, 60);

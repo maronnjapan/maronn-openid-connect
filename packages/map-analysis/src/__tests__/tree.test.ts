@@ -329,6 +329,52 @@ export function list(id: string): object {
     }
   });
 
+  it('should name the component a condition renders, whatever its attributes hold', () => {
+    const page = compile({
+      'a.tsx': `declare global { namespace JSX { interface IntrinsicElements { p: object } type Element = object } }
+export function Button(props: { title?: string; onClick?: () => void }): object { return props; }
+export function send(id: string): void {}
+export function withHandler(open: boolean, id: string): object { return <p>{open && <Button onClick={() => send(id)} />}</p>; }
+export function withText(open: boolean): object { return <p>{open && <Button title="a (b)" />}</p>; }
+`,
+    }, { compilerOptions: { jsx: 'preserve' } });
+    try {
+      const texts = (name: string) => page.tree(name, 'a.tsx').tree.nodes.flatMap((node) => [node, ...(node.pre ?? [])]).filter((node) => node.kind === 'cond-expr').map((node) => node.text);
+      expect([texts('withHandler'), texts('withText')]).toEqual([['open が真なら <Button> を呼ぶ'], ['open が真なら <Button> を呼ぶ']]);
+    } finally {
+      page.dispose();
+    }
+  });
+
+  it('should run a local function a variable names or chooses, and stop at one that hands itself on', () => {
+    const made = compile({
+      'a.ts': `export interface Item { children: Item[] }
+export function f(x: Item): void {}
+export function g(x: Item): void {}
+export function choice(flag: boolean, x: Item): void { const run = flag ? (y: Item) => f(y) : (y: Item) => g(y); run(x); }
+export function alias(x: Item): void { const own = (y: Item) => f(y); const again = own; again(x); }
+export function plain(root: Item): void { const visit = (n: Item): void => { f(n); n.children.forEach(visit); }; root.children.forEach(visit); }
+export function aliased(root: Item): void { const visit = (n: Item): void => { f(n); n.children.forEach(again); }; const again: (n: Item) => void = visit; root.children.forEach(again); }
+export function chosen(root: Item, deep: boolean): void { const visit: (n: Item) => void = deep ? (n) => { f(n); n.children.forEach(visit); } : g; root.children.forEach(visit); }
+`,
+    });
+    try {
+      const run = (name: string) => {
+        const { tree } = made.tree(name);
+        return [name, callOrder(tree.nodes), tree.deferred];
+      };
+      expect(['choice', 'alias', 'plain', 'aliased', 'chosen'].map(run)).toEqual([
+        ['choice', ['f'], ['lib:a.ts#g']],
+        ['alias', ['f'], undefined],
+        ['plain', ['f'], undefined],
+        ['aliased', ['f'], undefined],
+        ['chosen', ['f', 'g', 'g'], undefined],
+      ]);
+    } finally {
+      made.dispose();
+    }
+  });
+
   it('should run what picks or makes the function of a property, and defer only the function', () => {
     const made = compile({
       'a.ts': `export interface Deps { fetch: (uri: string) => string }

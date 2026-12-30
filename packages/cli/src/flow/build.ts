@@ -31,7 +31,7 @@ export interface BuildOpFlowOptions {
   /** The catalog to build from (default: the one of the framework's source). */
   catalog?: SourceCatalog;
   /** The graph the calls of the steps are read from (default: the one of the package). */
-  graph?: Pick<CodeGraph, 'functions'>;
+  graph?: Pick<CodeGraph, 'functions' | 'stepFunctions'>;
 }
 
 /** Where the steps of a framework are extracted from: the source name and its root (extract.json). */
@@ -87,9 +87,10 @@ export function providerCatalog(framework = DEFAULT_FRAMEWORK): SourceCatalog {
   return catalog;
 }
 
-/** The id of a step's function in the graph. */
-export function stepFunctionId(step: { file: string; function: string }, where: ProviderSource): string {
-  return idOf(where.source, `${where.root}/${step.file}`, step.function);
+/** The id of a step's function in the graph: of the file of the step, or of the file that one exports it from. */
+export function stepFunctionId(step: { file: string; function: string }, where: ProviderSource, graph: Pick<CodeGraph, 'stepFunctions'>): string {
+  const id = idOf(where.source, `${where.root}/${step.file}`, step.function);
+  return graph.stepFunctions[id] ?? id;
 }
 
 /**
@@ -127,7 +128,7 @@ function buildEndpoint(
   meta: EndpointMeta & { file: string },
   catalog: SourceCatalog,
   isOn: (feature: string | undefined) => boolean,
-  graph: Pick<CodeGraph, 'functions'>,
+  graph: Pick<CodeGraph, 'functions' | 'stepFunctions'>,
   where: ProviderSource,
 ): FlowEndpoint {
   const listed: (StepMeta & { file: string })[] = meta.steps
@@ -177,8 +178,8 @@ function withContributions<S extends StepMeta>(step: S, catalog: SourceCatalog, 
 }
 
 /** The box of a step, with what its function calls (the graph). */
-function toFlowStep(step: StepMeta & { file: string }, graph: Pick<CodeGraph, 'functions'>, where: ProviderSource): FlowStep {
-  const functionId = stepFunctionId(step, where);
+function toFlowStep(step: StepMeta & { file: string }, graph: Pick<CodeGraph, 'functions' | 'stepFunctions'>, where: ProviderSource): FlowStep {
+  const functionId = stepFunctionId(step, where, graph);
   const card = graph.functions[functionId];
   return {
     ...(card === undefined ? {} : { functionId }),

@@ -14,6 +14,8 @@ const CREATE = 'hono:db/kv/stores.ts#createStores';
 const WRITE = 'hono:db/kv/stores.ts#write';
 const SET = 'hono:store.ts#TokenStorage.set';
 
+const AGAIN = 'hono:features/x/steps/persist.ts#persist';
+
 const RELATIONS: CodeRelations = {
   // The calls are in the order of the code: the member before the function.
   relations: new Map([
@@ -26,6 +28,8 @@ const RELATIONS: CodeRelations = {
       implementations: [{ id: 'hono:db/kv/stores.ts#createStores/TokenStorage.set', function: CREATE, file: 'hono:db/kv/stores.ts', start: 5, end: 9, calls: [WRITE, 'hono:removed.ts#gone'] }],
     }],
   ]),
+  // A step whose file exports the function of another step.
+  stepFunctions: new Map([[AGAIN, PERSIST]]),
 };
 
 describe('buildCodeGraph', () => {
@@ -35,6 +39,10 @@ describe('buildCodeGraph', () => {
     expect(graph.functions[PERSIST]?.calls).toEqual([RECORD]);
     expect(graph.functions[PERSIST]?.members).toEqual([SET]);
     expect(graph.functions[RECORD]?.members).toBeUndefined();
+  });
+
+  it('should keep the function a step runs from the file of another step', () => {
+    expect(graph.stepFunctions).toEqual({ [AGAIN]: PERSIST });
   });
 
   it('should list the callers of the functions and of the members', () => {

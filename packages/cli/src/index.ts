@@ -762,11 +762,13 @@ function runExplain(parsed: ParsedArgs): void {
       // The functions that call it, and the members whose implementations do.
       const callers = parsed.callers ? callersOf(card.id, graph) : undefined;
       const uses = everything.flatMap(({ flow: whole, framework: of }) => stepUses(whole, graph, of).get(card.id) ?? []);
-      const reached = reachedFrom(graphOfFunction(graph, card, map), [...card.calls, ...(card.members ?? [])], depth);
+      const generation = graphOfFunction(graph, card, map);
+      const own = generation.functions[card.id] ?? card;
+      const reached = reachedFrom(generation, [...own.calls, ...(own.members ?? [])], depth);
       json = {
         version: 2,
         ...(framework === undefined ? {} : { framework }),
-        function: card,
+        function: own,
         steps: uses.map((use) => ({
           endpoint: use.endpoint.id,
           step: use.step.id,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOpMap, endpointOf, functionOf, reachedFrom, stepOf, stepRoots, stepUses } from '../explain/map.js';
+import { buildOpMap, endpointOf, functionOf, graphOfFunction, reachedFrom, stepOf, stepRoots, stepUses } from '../explain/map.js';
 import { renderEndpoint, renderFunction, renderOverview, renderStep } from '../explain/text.js';
 import { readCodeGraph } from '../extract/templates.js';
 import { buildOpFlow } from '../flow/build.js';
@@ -107,7 +107,7 @@ describe('the calls of the steps through interfaces', () => {
 
   it('should leave no member of a store or a resolver without an implementation, in any db kind', () => {
     // What the application, the configuration or the runtime gives: the databases, the options of applyOidc() and the values of a feature's config.ts.
-    const given = /^(KvDatabase|SqlDatabase|OidcProviderOptions|ProviderEdge|DynamicClientRegistrationConfig|BuildRegisteredClientOptions|PushedAuthorizationRequestContext|WagDraft02RegistrationConfig)\./;
+    const given = /^(KvDatabase|SqlDatabase|ClientJwksUriLoadOptions|OidcProviderOptions|ProviderEdge|DynamicClientRegistrationConfig|BuildRegisteredClientOptions|PushedAuthorizationRequestContext|WagDraft02RegistrationConfig)\./;
     for (const framework of ['hono', 'nextjs']) {
       for (const db of [undefined, 'kv', 'sql'] as const) {
         const whole = buildOpFlow({ features: EVERYTHING, framework, ...(db === undefined ? {} : { db }) });
@@ -122,6 +122,66 @@ describe('the calls of the steps through interfaces', () => {
   it('should name the member a step calls a function through', () => {
     const uses = stepUses(buildOpFlow({ features: EVERYTHING }), graph).get('hono:oidc-provider/features/google-login/login-method.ts#buildGoogleSignIn');
     expect(uses?.map((use) => [use.endpoint.id, use.step.id, use.through?.id])).toContainEqual(['login', 'describe-login-screen', 'hono:oidc-provider/endpoints/login/login-method.ts#LoginMethod.describe']);
+  });
+});
+
+describe('the function of a step', () => {
+  // A step of a feature may run the function of a step of another endpoint, which its file only exports again.
+  it('should be in the graph for every step, and the flow should name what it calls in the generation', () => {
+    const missing: string[] = [];
+    for (const framework of ['hono', 'nextjs']) {
+      for (const features of [DEFAULT_FEATURES, EVERYTHING]) {
+        for (const db of [undefined, 'kv', 'sql'] as const) {
+          const whole = buildOpFlow({ features, framework, ...(db === undefined ? {} : { db }) });
+          const { functions } = buildOpMap({ flow: whole, graph, framework, frameworks: FRAMEWORKS });
+          for (const endpoint of whole.endpoints) {
+            for (const step of endpoint.steps) {
+              const card = step.functionId === undefined ? undefined : functions[step.functionId];
+              if (card === undefined || JSON.stringify([card.calls, card.members]) !== JSON.stringify([step.calls, step.members])) missing.push(`${framework} ${db}: ${endpoint.id}/${step.id}`);
+            }
+          }
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('should be that of the other endpoint for a step whose file exports it again', () => {
+    const shared = 'hono:oidc-provider/endpoints/discovery/steps/build-metadata.ts#buildDiscoveryMetadata';
+    expect(stepOf(endpointOf(flow, 'authorization-server-metadata'), 'build-metadata')).toMatchObject({ functionId: shared, calls: stepOf(endpointOf(flow, 'discovery'), 'build-metadata').calls });
+    expect(stepUses(flow, graph).get(shared)?.map((use) => `${use.endpoint.id}/${use.step.id}`).sort()).toEqual(['authorization-server-metadata/build-metadata', 'discovery/build-metadata']);
+  });
+});
+
+describe('graphOfFunction', () => {
+  /** What a function calls, as `explain fn` shows it: the ids of the functions, and the files that implement each member. */
+  const seen = (name: string, options: Partial<Parameters<typeof buildOpFlow>[0]> = {}) => {
+    const card = functionOf(graph, name);
+    const generation = graphOfFunction(graph, card, buildOpMap({ flow: buildOpFlow({ features: DEFAULT_FEATURES, ...options }), graph, frameworks: FRAMEWORKS }));
+    const own = generation.functions[card.id];
+    return {
+      calls: own?.calls ?? [],
+      places: (own?.members ?? []).map((id) => [id.split('#')[1], generation.members[id]?.implementations.map((place) => place.id.split('#')[1]?.split('/')[0])]),
+    };
+  };
+
+  it('should give a function no step reaches the implementations of the features of the map', () => {
+    expect(seen('hono:applyContextOf').places).toEqual([['Feature.context', ['introspection', 'revocation']]]);
+    expect(seen('hono:applyContextOf', { features: { ...DEFAULT_FEATURES, introspection: false } }).places).toEqual([['Feature.context', ['revocation']]]);
+    expect(seen('nextjs:applyContextOf', { features: { ...DEFAULT_FEATURES, introspection: false } }).places).toEqual([['Feature.context', ['revocation']]]);
+  });
+
+  it('should call the functions of the db kind asked for', () => {
+    const stores = (db?: 'kv' | 'sql') => seen('hono:resolveProviderStores', db === undefined ? {} : { db }).calls.map((id) => id.slice('hono:oidc-provider/'.length));
+    expect(stores()).toEqual(['db/memory/stores.ts#createProviderStores', 'db/memory/database.ts#createDatabase']);
+    expect(stores('sql')).toEqual(['db/sql/stores.ts#createProviderStores', 'db/sql/instance.ts#createDatabase']);
+    expect(stores('kv')).toEqual(['db/kv/stores.ts#createProviderStores', 'db/kv/instance.ts#createDatabase']);
+  });
+
+  it('should show a function of a db kind or of a feature the map leaves out in a generation that has it', () => {
+    expect(seen('hono:readRecord').places).toEqual(seen('hono:readRecord', { db: 'kv' }).places);
+    expect(seen('hono:readRecord').places.map(([member]) => member)).toEqual(['KvDatabase.get']);
+    expect(seen('hono:googleViews').calls).toEqual(['hono:oidc-provider/features/google-login/views.tsx#defaultGoogleSignInButton']);
   });
 });
 

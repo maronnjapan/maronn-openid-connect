@@ -11,11 +11,12 @@
  * of each step and, transitively, what those functions call, through the
  * implementations of the members the generated code has.
  */
+import { isDbKind } from '../db.js';
 import { findFunctions, type CodeGraph, type FunctionCard, type MemberCard, type MemberImplementation } from '../extract/graph.js';
 import { readExtractionDefinition } from '../extract/templates.js';
 import { providerCatalog, providerSource } from '../flow/build.js';
 import type { FlowEndpoint, FlowStep, OpFlow } from '../flow/types.js';
-import { outputPathOf } from '../generate.js';
+import { outputPathOf, ownerOfSource } from '../generate.js';
 import { enabledFeatureIds, FEATURE_CONFIG_KEYS, FEATURE_REGISTRY, featureKeyOf, type FeatureTier, type OidcFeatureConfig } from '../registry.js';
 
 export interface MapCommand {
@@ -100,14 +101,18 @@ export function mapFeatures(flow: OpFlow): MapFeature[] {
   }));
 }
 
+/** The file an id names (`<root>:<module>#…`, or a file itself), in its parts. */
+function fileOf(id: string): { root: string; module: string } {
+  const file = id.split('#')[0] as string;
+  const colon = file.indexOf(':');
+  return { root: file.slice(0, colon), module: file.slice(colon + 1) };
+}
+
 /** The graph with only the implementations `keep` accepts. */
-function withImplementations(graph: CodeGraph, keep: (root: string, module: string) => boolean): CodeGraph {
+function withImplementations(graph: CodeGraph, keep: (file: { root: string; module: string }) => boolean): CodeGraph {
   const members = Object.fromEntries(
     Object.entries(graph.members).map(([id, member]) => {
-      const implementations = member.implementations.filter(({ file }) => {
-        const colon = file.indexOf(':');
-        return keep(file.slice(0, colon), file.slice(colon + 1));
-      });
+      const implementations = member.implementations.filter(({ file }) => keep(fileOf(file)));
       return [id, { ...member, implementations }];
     }),
   );
@@ -121,13 +126,16 @@ function withImplementations(graph: CodeGraph, keep: (root: string, module: stri
  */
 export function graphOfSource(graph: CodeGraph, source: string): CodeGraph {
   const sources = Object.keys(readExtractionDefinition().sources);
-  return withImplementations(graph, (root) => root === source || !sources.includes(root));
+  return withImplementations(graph, ({ root }) => root === source || !sources.includes(root));
 }
 
 /**
  * The graph of one generation: each member with the implementations its output
  * has (those of the framework, the enabled features and the db kind) and those
- * of the packages it installs.
+ * of the packages it installs, and each function with the calls that stay in
+ * the output. The app itself runs the in-memory store, and the output has the
+ * files of its db kind in that place: a call of a function of the store is
+ * that of the function of the same name there.
  */
 export function graphOfGeneration(graph: CodeGraph, flow: OpFlow, framework = 'hono'): CodeGraph {
   const definition = readExtractionDefinition();
@@ -135,11 +143,41 @@ export function graphOfGeneration(graph: CodeGraph, flow: OpFlow, framework = 'h
   if (generated === undefined) throw new Error(`extract.json has no ${framework} framework`);
   const enabled = new Set(enabledFeatureIds(flow.features));
   const packages = new Set(FEATURE_REGISTRY.filter((entry) => enabled.has(entry.id)).flatMap((entry) => entry.packages));
-  return withImplementations(graph, (root, module) => {
+  const kind = flow.db ?? 'memory';
+  const has = ({ root, module }: { root: string; module: string }) => {
     const library = definition.libraries?.[root];
     if (library !== undefined) return library.package === undefined || packages.has(library.package);
-    return root === generated.source && outputPathOf(generated, module, enabled, flow.db ?? 'memory') !== undefined;
-  });
+    return root === generated.source && outputPathOf(generated, module, enabled, kind) !== undefined;
+  };
+  const dbKindOf = (id: string) => {
+    const { root, module } = fileOf(id);
+    const owner = root === generated.source ? ownerOfSource(generated, module) : undefined;
+    return owner?.kind === 'db' ? owner.id : undefined;
+  };
+  const stores = new Map(Object.values(graph.functions).filter(({ id }) => dbKindOf(id) === kind).map((card) => [card.name, card.id]));
+  const inOutput = (ids: readonly string[]) => [
+    ...new Set(
+      ids.flatMap((id) => {
+        const of = dbKindOf(id);
+        const placed = of === undefined || of === kind ? id : stores.get(graph.functions[id]?.name ?? '');
+        return placed === undefined || !has(fileOf(placed)) ? [] : [placed];
+      }),
+    ),
+  ];
+  const functions = Object.fromEntries(
+    Object.entries(graph.functions).map(([id, { members, ...card }]) => {
+      const called = inOutput(members ?? []);
+      return [id, { ...card, calls: inOutput(card.calls), ...(called.length === 0 ? {} : { members: called }) }];
+    }),
+  );
+  const { members } = withImplementations(graph, has);
+  for (const member of Object.values(members)) {
+    member.implementations = member.implementations.map(({ calls, ...place }) => {
+      const called = inOutput(calls ?? []);
+      return { ...place, ...(called.length === 0 ? {} : { calls: called }) };
+    });
+  }
+  return { ...graph, functions, members };
 }
 
 /** Every feature on: the whole provider, to say where a function is used whatever the configuration. */
@@ -147,16 +185,42 @@ export function everyFeature(): OidcFeatureConfig {
   return Object.fromEntries(FEATURE_CONFIG_KEYS.map((key) => [key, true])) as unknown as OidcFeatureConfig;
 }
 
+/** The features with some more on, and those they need. */
+function withFeatures(features: OidcFeatureConfig, ids: readonly string[]): OidcFeatureConfig {
+  const on = new Set(ids);
+  for (const id of on) for (const needed of FEATURE_REGISTRY.find((entry) => entry.id === id)?.requires ?? []) on.add(needed);
+  return { ...features, ...Object.fromEntries([...on].map((id) => [featureKeyOf(id), true])) };
+}
+
 /**
- * The graph as a function sees it in the generation of a map: with the db kind
- * of the map, and its framework (that of its own source for a function of the
- * other one). A function no step of the map reaches is one of a feature the
- * map does not have, so it is given the implementations of every feature.
+ * The generation a function is in: that of a map, in the framework of the
+ * source of the function. A function the map leaves out is shown in the
+ * nearest generation that has it: with the feature its file is of, or with its
+ * db kind.
  */
+function generationOf(card: FunctionCard, map: Pick<OpMap, 'flow' | 'framework' | 'functions'>): { flow: OpFlow; framework: string | undefined } {
+  const definition = readExtractionDefinition();
+  const library = definition.libraries?.[card.package]?.package;
+  if (library !== undefined) {
+    // The packages hold a directory for each feature; what is outside them is shared by the features that install the package.
+    const users = FEATURE_REGISTRY.filter((entry) => entry.packages.includes(library)).map((entry) => entry.id);
+    const own = users.filter((id) => card.module.startsWith(`${id}/`));
+    const needed = own.length > 0 ? own : map.functions[card.id] === undefined ? users : [];
+    return { flow: { ...map.flow, features: withFeatures(map.flow.features, needed) }, framework: map.framework };
+  }
+  const isApp = definition.sources[card.package] !== undefined && providerSource(map.framework).source !== card.package;
+  const framework = isApp ? card.package : map.framework;
+  const generated = definition.frameworks[framework ?? 'hono'];
+  const owner = generated === undefined ? undefined : ownerOfSource(generated, card.module);
+  if (owner?.kind === 'feature') return { flow: { ...map.flow, features: withFeatures(map.flow.features, [owner.id]) }, framework };
+  if (owner?.kind === 'db') return { flow: { ...map.flow, db: isDbKind(owner.id) ? owner.id : null }, framework };
+  return { flow: map.flow, framework };
+}
+
+/** The graph as a function sees it in its generation (generationOf). */
 export function graphOfFunction(graph: CodeGraph, card: FunctionCard, map: Pick<OpMap, 'flow' | 'framework' | 'functions'>): CodeGraph {
-  const other = readExtractionDefinition().sources[card.package] !== undefined && providerSource(map.framework).source !== card.package;
-  const flow = map.functions[card.id] === undefined ? { ...map.flow, features: everyFeature() } : map.flow;
-  return graphOfGeneration(graph, flow, other ? card.package : map.framework);
+  const { flow, framework } = generationOf(card, map);
+  return graphOfGeneration(graph, flow, framework);
 }
 
 /** A node above a function or a member: a function that calls it, or a member whose implementation does. */

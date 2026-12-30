@@ -120,7 +120,7 @@ export function extractableFrameworks(definition = readExtractionDefinition()): 
 }
 
 type Layout = FrameworkDefinition['layout'];
-type Owner = { kind: 'base' } | { kind: 'feature' | 'db'; id: string };
+export type Owner = { kind: 'base' } | { kind: 'feature' | 'db'; id: string };
 
 /**
  * The owner of a path under the extraction root. In the Next.js layout a
@@ -410,6 +410,11 @@ export function outputPathOf(
     return `${db}/${rootPath.slice(`${db}/${dbKind}/`.length)}`;
   }
   return rootPath === `${db}/index.ts` ? undefined : rootPath;
+}
+
+/** What a file of a source belongs to: a feature, a db kind, or every generation. */
+export function ownerOfSource(framework: FrameworkDefinition, sourcePath: string): Owner {
+  return sourcePath.startsWith(`${framework.root}/`) ? ownerOf(sourcePath.slice(framework.root.length + 1), framework.layout) : { kind: 'base' };
 }
 
 /** Which source files the run writes, and where. */

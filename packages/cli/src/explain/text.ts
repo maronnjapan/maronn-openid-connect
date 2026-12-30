@@ -302,7 +302,8 @@ export function renderFunction(map: OpMap, graph: CodeGraph, card: FunctionCard,
   }
   lines.push('');
   lines.push('Calls');
-  const tree = renderCallTree(card, graphOfFunction(graph, card, map), options.depth);
+  const generation = graphOfFunction(graph, card, map);
+  const tree = renderCallTree(generation.functions[card.id] ?? card, generation, options.depth);
   lines.push(...(tree.length === 0 ? ['   no function of the provider'] : tree));
   if (options.callers) {
     lines.push('');

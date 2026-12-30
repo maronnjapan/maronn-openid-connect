@@ -64,6 +64,11 @@ export interface CodeGraph {
   functions: Record<string, FunctionCard>;
   /** Every member, by id. */
   members: Record<string, MemberCard>;
+  /**
+   * A step may run the function of a step of another endpoint, which its file
+   * exports again: the id by the file of the step → the id of the function.
+   */
+  stepFunctions: Record<string, string>;
 }
 
 /** What the compiler tells of the functions (readRelations of packages/code-graph). */
@@ -71,11 +76,13 @@ export interface CodeRelations {
   /** The id of a function → the functions and the members it calls or hands on, in the order of the code. */
   relations: ReadonlyMap<string, readonly string[]>;
   members: ReadonlyMap<string, Omit<MemberCard, 'implementations' | 'calledBy'> & { implementations?: MemberImplementation[] }>;
+  /** CodeGraph.stepFunctions. */
+  stepFunctions: ReadonlyMap<string, string>;
 }
 
 /** Join the descriptions of the functions with their relations. An id of a function or a member the graph does not hold is left out. */
-export function buildCodeGraph(descriptions: Readonly<Record<string, FunctionDescription>>, { relations, members }: CodeRelations): CodeGraph {
-  const graph: CodeGraph = { version: 1, functions: {}, members: {} };
+export function buildCodeGraph(descriptions: Readonly<Record<string, FunctionDescription>>, { relations, members, stepFunctions }: CodeRelations): CodeGraph {
+  const graph: CodeGraph = { version: 1, functions: {}, members: {}, stepFunctions: Object.fromEntries([...stepFunctions].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) };
   const known = (id: string) => descriptions[id] !== undefined || members.has(id);
   for (const description of Object.values(descriptions)) {
     const targets = relations.get(description.id) ?? [];

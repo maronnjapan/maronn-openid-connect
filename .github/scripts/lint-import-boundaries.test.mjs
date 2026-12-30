@@ -5,7 +5,6 @@ import {
   lintSource,
   ownerOf,
   parseImports,
-  parseOwnerBlocks,
   readRequires,
 } from './lint-import-boundaries.mjs';
 
@@ -17,7 +16,24 @@ const REQUIRES = new Map([
   ['jwt-introspection-response', ['introspection']],
 ]);
 
-const lint = (path, source, layout = HONO) => lintSource({ path, source, layout, requires: REQUIRES });
+/** The violations of a file: its source, or its source with the lines of the steps it runs. */
+const lint = (path, file, layout = HONO) => lintSource({ path, ...(typeof file === 'string' ? { source: file } : file), layout, requires: REQUIRES });
+
+/**
+ * A pipeline that runs some steps, one after the other: its source, and the
+ * lines of each step as packages/code-graph finds them.
+ *
+ * @param {{ id: string; feature?: string; lines: string[] }[]} steps
+ * @param {{ imports: string[]; opening: string[]; closing: string[] }} around
+ */
+const pipelineOf = (steps, { imports, opening, closing }) => {
+  const lines = [...imports, '', ...opening];
+  const ranges = steps.map(({ lines: own, ...step }) => {
+    lines.push(...own);
+    return { ...step, start: lines.length - own.length + 1, end: lines.length };
+  });
+  return { source: [...lines, ...closing, ''].join('\n'), steps: ranges };
+};
 const rulesOf = (violations) => violations.map((violation) => violation.rule);
 
 describe('ownerOf', () => {
@@ -87,34 +103,6 @@ describe('parseImports', () => {
     const imports = parseImports("export { a } from './a.js';\n");
 
     assert.deepEqual(imports, [{ specifier: './a.js', names: [], line: 1, endLine: 1 }]);
-  });
-});
-
-describe('parseOwnerBlocks', () => {
-  it('should split a pipeline into the blocks of its markers, with their features', () => {
-    const source = [
-      'export async function run(c) {',
-      '  try {',
-      '    // [parse-request] Parse',
-      '    const params = await parse(c);',
-      '',
-      '    // [resolve-pushed-request] (feature: par) Expand',
-      '    const expanded = await expand(c, params);',
-      '',
-      '    // [respond] Respond',
-      '    return respond(c, expanded);',
-      '  } catch (error) {',
-      '    return fail(c, error);',
-      '  }',
-      '}',
-      '',
-    ].join('\n');
-
-    assert.deepEqual(parseOwnerBlocks(source), [
-      { id: 'parse-request', feature: undefined, startLine: 3, endLine: 5 },
-      { id: 'resolve-pushed-request', feature: 'par', startLine: 6, endLine: 8 },
-      { id: 'respond', feature: undefined, startLine: 9, endLine: 10 },
-    ]);
   });
 });
 
@@ -236,29 +224,15 @@ describe('lintSource', () => {
   });
 
   describe('pipeline', () => {
-    const pipeline = (blocks, imports) =>
-      [
-        ...imports,
-        '',
-        'export async function run(c) {',
-        '  try {',
-        ...blocks,
-        '  } catch (error) {',
-        '    return fail(c, error);',
-        '  }',
-        '}',
-        '',
-      ].join('\n');
+    const pipeline = (steps, imports) =>
+      pipelineOf(steps, { imports, opening: ['export async function run(c) {', '  try {'], closing: ['  } catch (error) {', '    return fail(c, error);', '  }', '}'] });
 
-    it('should accept a feature import used only in the block of that feature', () => {
+    it('should accept a feature import used only in the step of that feature', () => {
       const source = pipeline(
         [
-          '    // [parse-request] Parse',
-          '    const params = await parse(c);',
-          '    // [resolve-pushed-request] (feature: par) Expand',
-          '    const expanded = await expand(c, params);',
-          '    // [respond] Respond',
-          '    return respond(c, expanded);',
+          { id: 'parse-request', lines: ['    const params = await parse(c);'] },
+          { id: 'resolve-pushed-request', feature: 'par', lines: ['    const expanded = await expand(c, params);'] },
+          { id: 'respond', lines: ['    return respond(c, expanded);'] },
         ],
         [
           "import { expand } from '../../features/par/steps/resolve-pushed-request.js';",
@@ -271,13 +245,11 @@ describe('lintSource', () => {
       assert.deepEqual(lint('endpoints/authorize/pipeline.ts', source), []);
     });
 
-    it('should reject a feature import used outside the block of that feature', () => {
+    it('should reject a feature import used outside the step of that feature', () => {
       const source = pipeline(
         [
-          '    // [parse-request] Parse',
-          '    const params = await expand(c, await parse(c));',
-          '    // [respond] Respond',
-          '    return respond(c, params);',
+          { id: 'parse-request', lines: ['    const params = await expand(c, await parse(c));'] },
+          { id: 'respond', lines: ['    return respond(c, params);'] },
         ],
         [
           "import { expand } from '../../features/par/steps/resolve-pushed-request.js';",
@@ -288,17 +260,15 @@ describe('lintSource', () => {
       );
 
       assert.deepEqual(rulesOf(lint('endpoints/authorize/pipeline.ts', source)), [
-        'feature-import-outside-its-block',
+        'feature-import-outside-its-step',
       ]);
     });
 
-    it('should reject a feature block that calls a base step', () => {
+    it('should reject a step of a feature that calls a base step', () => {
       const source = pipeline(
         [
-          '    // [resolve-pushed-request] (feature: par) Expand',
-          '    const params = await parse(c);',
-          '    // [respond] Respond',
-          '    return respond(c, params);',
+          { id: 'resolve-pushed-request', feature: 'par', lines: ['    const params = await parse(c);'] },
+          { id: 'respond', lines: ['    return respond(c, params);'] },
         ],
         [
           "import { fail } from './steps/respond-error.js';",
@@ -308,13 +278,15 @@ describe('lintSource', () => {
       );
 
       assert.deepEqual(rulesOf(lint('endpoints/authorize/pipeline.ts', source)), [
-        'feature-block-uses-base-import',
+        'feature-step-uses-base-import',
       ]);
     });
 
     it('should reject a pipeline that imports a core function', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return respond(c, sanitize(c));'],
+        [
+          { id: 'respond', lines: ['    return respond(c, sanitize(c));'] },
+        ],
         [
           "import { sanitize } from '@maronn-openid-connect/core';",
           "import { fail } from './steps/respond-error.js';",
@@ -327,7 +299,9 @@ describe('lintSource', () => {
 
     it('should allow a base pipeline to import endpoints/handler', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          { id: 'respond', lines: ['    return respond(c);'] },
+        ],
         [
           "import { toResponse, type EndpointInput } from '../handler.js';",
           "import { fail } from './steps/respond-error.js';",
@@ -340,7 +314,9 @@ describe('lintSource', () => {
 
     it('should allow a feature pipeline to import endpoints/handler', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          { id: 'respond', lines: ['    return respond(c);'] },
+        ],
         [
           "import { toResponse, type EndpointInput } from '../../../../endpoints/handler.js';",
           "import { fail } from './steps/respond-error.js';",
@@ -353,7 +329,9 @@ describe('lintSource', () => {
 
     it('should allow a feature pipeline to import the mappers of its feature', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          { id: 'respond', lines: ['    return respond(c);'] },
+        ],
         [
           "import { pushedAuthorizationRequestOf } from '../../request.js';",
           "import { fail } from './steps/respond-error.js';",
@@ -366,7 +344,9 @@ describe('lintSource', () => {
 
     it('should reject a feature pipeline that imports another module of its feature', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          { id: 'respond', lines: ['    return respond(c);'] },
+        ],
         [
           "import { parConfig } from '../../config.js';",
           "import { fail } from './steps/respond-error.js';",
@@ -379,7 +359,9 @@ describe('lintSource', () => {
 
     it('should reject a pipeline that imports another base module of endpoints/', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          { id: 'respond', lines: ['    return respond(c);'] },
+        ],
         [
           "import { step } from '../step.js';",
           "import { fail } from './steps/respond-error.js';",
@@ -390,9 +372,11 @@ describe('lintSource', () => {
       assert.deepEqual(rulesOf(lint('endpoints/token/pipeline.ts', source)), ['pipeline-import-not-allowed']);
     });
 
-    it('should count a feature import read inside a template expression outside its block as a use', () => {
+    it('should count a feature import read inside a template expression outside its step as a use', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return respond(c, `request_uri=${expand(c)}`);'],
+        [
+          { id: 'respond', lines: ['    return respond(c, `request_uri=${expand(c)}`);'] },
+        ],
         [
           "import { expand } from '../../features/par/steps/resolve-pushed-request.js';",
           "import { fail } from './steps/respond-error.js';",
@@ -401,17 +385,15 @@ describe('lintSource', () => {
       );
 
       assert.deepEqual(rulesOf(lint('endpoints/authorize/pipeline.ts', source)), [
-        'feature-import-outside-its-block',
+        'feature-import-outside-its-step',
       ]);
     });
 
-    it('should reject a feature block that reads a base import only inside a template expression', () => {
+    it('should reject a step of a feature that reads a base import only inside a template expression', () => {
       const source = pipeline(
         [
-          '    // [resolve-pushed-request] (feature: par) Expand',
-          '    const label = `pushed ${parse(c)}`;',
-          '    // [respond] Respond',
-          '    return respond(c, label);',
+          { id: 'resolve-pushed-request', feature: 'par', lines: ['    const label = `pushed ${parse(c)}`;'] },
+          { id: 'respond', lines: ['    return respond(c, label);'] },
         ],
         [
           "import { fail } from './steps/respond-error.js';",
@@ -421,20 +403,16 @@ describe('lintSource', () => {
       );
 
       assert.deepEqual(rulesOf(lint('endpoints/authorize/pipeline.ts', source)), [
-        'feature-block-uses-base-import',
+        'feature-step-uses-base-import',
       ]);
     });
 
-    it('should accept a feature pipeline holding the owner block of another feature', () => {
+    it('should accept a feature pipeline running the step of another feature', () => {
       const source = pipeline(
         [
-          '    // [build-response] Build',
-          '    const response = await build(c);',
-          '    // [sign-response] (feature: jwt-introspection-response) Sign',
-          '    const signed = await sign(c, response);',
-          '    if (signed) return signed;',
-          '    // [respond] Respond',
-          '    return respond(c, response);',
+          { id: 'build-response', lines: ['    const response = await build(c);'] },
+          { id: 'sign-response', feature: 'jwt-introspection-response', lines: ['    const signed = await sign(c, response);', '    if (signed) return signed;'] },
+          { id: 'respond', lines: ['    return respond(c, response);'] },
         ],
         [
           "import { sign } from '../../../jwt-introspection-response/steps/sign-response.js';",
@@ -447,9 +425,48 @@ describe('lintSource', () => {
       assert.deepEqual(lint('features/introspection/endpoints/introspection/pipeline.ts', source), []);
     });
 
+    it('should check a step inside another one against its own feature, and leave its lines out of the outer one', () => {
+      const source = [
+        "import { sign } from '../../features/par/steps/sign.js';",
+        "import { build } from './steps/build.js';",
+        'export async function run(c) {',
+        '  const response = await build(c);',
+        '  if (response.signed) {',
+        '    return sign(response);',
+        '  }',
+        '  return response;',
+        '}',
+        '',
+      ].join('\n');
+      const inside = { id: 'sign', feature: 'par', start: 6, end: 6 };
+      const outer = { id: 'build', start: 4, end: 8 };
+
+      assert.deepEqual(
+        [lint('endpoints/token/pipeline.ts', { source, steps: [{ ...outer, steps: [inside] }] }), rulesOf(lint('endpoints/token/pipeline.ts', { source, steps: [outer] }))],
+        [[], ['feature-import-outside-its-step']],
+      );
+    });
+
+    it('should report the statements the pipeline cannot be cut at', () => {
+      const problems = [
+        { line: 4, rule: 'statement-runs-two-steps', steps: ['parse', 'respond'] },
+        { line: 7, rule: 'step-shares-its-line', steps: ['deny'] },
+      ];
+
+      assert.deepEqual(
+        lint('endpoints/token/pipeline.ts', { source: '', problems }).map(({ line, rule, message }) => [line, rule, message.split(';')[0]]),
+        [
+          [4, 'statement-runs-two-steps', 'one statement calls the steps parse and respond'],
+          [7, 'step-shares-its-line', 'the step deny shares a line with other code'],
+        ],
+      );
+    });
+
     it('should accept the modules beside the pipeline', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return respond(c) as Outcome;'],
+        [
+          { id: 'respond', lines: ['    return respond(c) as Outcome;'] },
+        ],
         [
           "import type { Outcome } from './outcome.js';",
           "import { fail } from './steps/respond-error.js';",
@@ -462,7 +479,9 @@ describe('lintSource', () => {
 
     it('should reject a pipeline that imports a framework, whichever it is', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return respond(c);'],
+        [
+          { id: 'respond', lines: ['    return respond(c);'] },
+        ],
         [
           "import { Hono } from 'hono';",
           "import { NextResponse } from 'next/server';",
@@ -477,30 +496,15 @@ describe('lintSource', () => {
 
   describe('Next.js pipeline', () => {
     const path = '_oidc-provider/endpoints/token/pipeline.ts';
-    const pipeline = (blocks, imports) =>
-      [
-        ...imports,
-        '',
-        'export async function token(request) {',
-        '  try {',
-        ...blocks,
-        '  } catch (error) {',
-        '    return oauthError(error);',
-        '  }',
-        '}',
-        '',
-      ].join('\n');
+    const pipeline = (steps, imports) =>
+      pipelineOf(steps, { imports, opening: ['export async function token(request) {', '  try {'], closing: ['  } catch (error) {', '    return oauthError(error);', '  }', '}'] });
 
-    it('should accept the steps, endpoints/handler and the blocks of the features, without the extension', () => {
+    it('should accept the steps, endpoints/handler and the steps of the features, without the extension', () => {
       const source = pipeline(
         [
-          '    // [validate-grant-type] Validate grant_type',
-          '    const grantType = validateGrantTypeSupported(await request.text());',
-          '    // [dispatch-ciba] (feature: ciba) Redeem an auth_req_id',
-          '    const answered = await dispatchCiba(grantType);',
-          '    if (answered) return answered;',
-          '    // [respond] Respond',
-          '    return toResponse(grantType);',
+          { id: 'validate-grant-type', lines: ['    const grantType = validateGrantTypeSupported(await request.text());'] },
+          { id: 'dispatch-ciba', feature: 'ciba', lines: ['    const answered = await dispatchCiba(grantType);', '    if (answered) return answered;'] },
+          { id: 'respond', lines: ['    return toResponse(grantType);'] },
         ],
         [
           "import { dispatchCiba } from '../../features/ciba/steps/dispatch-ciba';",
@@ -515,7 +519,9 @@ describe('lintSource', () => {
 
     it('should accept the mappers of its feature in a pipeline of a feature', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return oauthError(parRequestOf(request));'],
+        [
+          { id: 'respond', lines: ['    return oauthError(parRequestOf(request));'] },
+        ],
         ["import { parRequestOf } from '../../request';", "import { oauthError } from './steps/respond-error';"],
       );
 
@@ -524,55 +530,61 @@ describe('lintSource', () => {
 
     it('should reject a pipeline that imports the file of the framework', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return oauthError(routeHandlers(request));'],
+        [
+          { id: 'respond', lines: ['    return oauthError(routeHandlers(request));'] },
+        ],
         ["import { routeHandlers } from '../../nextjs';", "import { oauthError } from './steps/respond-error';"],
       );
 
       assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['pipeline-import-not-allowed']);
     });
 
-    it('should reject a feature import used outside the block of that feature', () => {
+    it('should reject a feature import used outside the step of that feature', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return (await dispatchCiba(request)) ?? oauthError(request);'],
+        [
+          { id: 'respond', lines: ['    return (await dispatchCiba(request)) ?? oauthError(request);'] },
+        ],
         [
           "import { dispatchCiba } from '../../features/ciba/grant';",
           "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-step']);
     });
 
-    it('should count a spread of a feature import outside its block as a use', () => {
+    it('should count a spread of a feature import outside its step as a use', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return oauthError([...grantsOf(request)]);'],
+        [
+          { id: 'respond', lines: ['    return oauthError([...grantsOf(request)]);'] },
+        ],
         [
           "import { grantsOf } from '../../features/ciba/grant';",
           "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-step']);
     });
 
     it('should not take the // of a URL in a template literal for a comment', () => {
       const source = pipeline(
-        ['    // [respond] Respond', '    return oauthError(`https://${request.host}`, dispatchCiba(request));'],
+        [
+          { id: 'respond', lines: ['    return oauthError(`https://${request.host}`, dispatchCiba(request));'] },
+        ],
         [
           "import { dispatchCiba } from '../../features/ciba/grant';",
           "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-step']);
     });
 
     it('should read the names after a quote that no quote closes on its line, as in a regex literal', () => {
       const source = pipeline(
         [
-          '    // [respond] Respond',
-          "    if (/['\"]/.test(request.url)) return dispatchCiba(request);",
-          "    return oauthError('invalid_request');",
+          { id: 'respond', lines: ["    if (/['\"]/.test(request.url)) return dispatchCiba(request);", "    return oauthError('invalid_request');"] },
         ],
         [
           "import { dispatchCiba } from '../../features/ciba/grant';",
@@ -580,27 +592,27 @@ describe('lintSource', () => {
         ],
       );
 
-      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-step']);
     });
 
     it('should not take the // of a URL in a string literal for a comment', () => {
       const source = pipeline(
-        ['    // [respond] Respond', "    return oauthError('https://example.com', dispatchCiba(request));"],
+        [
+          { id: 'respond', lines: ["    return oauthError('https://example.com', dispatchCiba(request));"] },
+        ],
         [
           "import { dispatchCiba } from '../../features/ciba/grant';",
           "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-step']);
     });
 
     it('should read the names after a backtick that no backtick closes, as in a regex literal', () => {
       const source = pipeline(
         [
-          '    // [respond] Respond',
-          '    if (/`/.test(request.url)) return oauthError(request);',
-          '    return dispatchCiba(request);',
+          { id: 'respond', lines: ['    if (/`/.test(request.url)) return oauthError(request);', '    return dispatchCiba(request);'] },
         ],
         [
           "import { dispatchCiba } from '../../features/ciba/grant';",
@@ -608,15 +620,13 @@ describe('lintSource', () => {
         ],
       );
 
-      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-step']);
     });
 
     it('should read the names after a /* that nothing closes, as in a regex literal', () => {
       const source = pipeline(
         [
-          '    // [respond] Respond',
-          '    if (/\\/*/.test(request.url)) return oauthError(request);',
-          '    return dispatchCiba(request);',
+          { id: 'respond', lines: ['    if (/\\/*/.test(request.url)) return oauthError(request);', '    return dispatchCiba(request);'] },
         ],
         [
           "import { dispatchCiba } from '../../features/ciba/grant';",
@@ -624,18 +634,15 @@ describe('lintSource', () => {
         ],
       );
 
-      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-block']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-import-outside-its-step']);
     });
 
-    it('should not count the names of a multi-line import as a use outside the blocks', () => {
+    it('should not count the names of a multi-line import as a use outside the steps', () => {
       const source = pipeline(
         [
-          '    // [validate-refresh-token-grant] (feature: refresh-token) Validate',
-          '    const refreshed = await validateRefreshTokenGrant(request);',
-          '    // [issue-refresh-token] (feature: refresh-token) Issue',
-          '    const token = await issueRefreshToken(refreshed);',
-          '    // [respond] Respond',
-          '    return oauthError(token);',
+          { id: 'validate-refresh-token-grant', feature: 'refresh-token', lines: ['    const refreshed = await validateRefreshTokenGrant(request);'] },
+          { id: 'issue-refresh-token', feature: 'refresh-token', lines: ['    const token = await issueRefreshToken(refreshed);'] },
+          { id: 'respond', lines: ['    return oauthError(token);'] },
         ],
         [
           'import {',
@@ -670,16 +677,18 @@ describe('lintSource', () => {
       );
     });
 
-    it('should reject a block of a feature that uses a name imported from the base', () => {
+    it('should reject a step of a feature that uses a name imported from the base', () => {
       const source = pipeline(
-        ['    // [dispatch-ciba] (feature: ciba) Redeem', '    return oauthError(await dispatchCiba(request));'],
+        [
+          { id: 'dispatch-ciba', feature: 'ciba', lines: ['    return oauthError(await dispatchCiba(request));'] },
+        ],
         [
           "import { dispatchCiba } from '../../features/ciba/steps/dispatch-ciba';",
           "import { oauthError } from './steps/respond-error';",
         ],
       );
 
-      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-block-uses-base-import']);
+      assert.deepEqual(rulesOf(lint(path, source, NEXTJS)), ['feature-step-uses-base-import']);
     });
   });
 

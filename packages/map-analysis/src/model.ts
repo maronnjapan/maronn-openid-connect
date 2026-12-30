@@ -393,7 +393,7 @@ export interface FeatureRange {
 /** A source file with Shiki tokens and the colors of its light and dark themes. */
 export interface SourceDocument {
   code: string;
-  /** Feature-owned files or generator owner blocks; absent in older data. */
+  /** The lines features own: a whole file, or the steps of a pipeline. */
   features?: FeatureRange[];
   foreground: string;
   background: string;

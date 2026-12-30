@@ -86,7 +86,7 @@ export interface BuiltTree {
 
 type Mode = 'value' | 'condition';
 
-/** The text of a comment without its markers, on lines. */
+/** The text of a comment without the marks that open and close it, on lines. */
 function commentLines(text: string): string[] {
   if (text.startsWith('//')) return [text.slice(2).trim()];
   return text

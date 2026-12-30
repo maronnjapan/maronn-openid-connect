@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { any } from '../ast.js';
-import { holdsSteps, importedSteps, readStep, stepRanges, stepsCalledBy, type StepRange } from '../steps.js';
+import { holdsSteps, importedSteps, readStep, stepProblems, stepRanges, stepsCalledBy, type StepRange } from '../steps.js';
 import { Compiler, type Node, type SourceFile } from '../ts.js';
 
 const step = (id: string, name: string, rest = '') => `import { step } from '../../step.js';
@@ -202,6 +202,23 @@ describe('the steps of a pipeline', () => {
 
     it('should find none in a pipeline that calls the function of no step', () => {
       expect(read('endpoints/none/pipeline.ts')).toEqual([]);
+    });
+  });
+
+  describe('stepProblems', () => {
+    const problemsOf = (module: string) => stepProblems(fileOf(module), importedSteps(fileOf(module), module, (path) => files.get(path)));
+
+    it('should find none in a pipeline whose steps each have a statement and lines of their own', () => {
+      expect([problemsOf('endpoints/row/pipeline.ts'), problemsOf('endpoints/nested/pipeline.ts'), problemsOf('endpoints/none/pipeline.ts')]).toEqual([[], [], []]);
+    });
+
+    it('should name a statement that calls two steps, and a step that has code of another statement on its lines', () => {
+      expect(problemsOf('endpoints/forms/pipeline.ts')).toEqual([
+        { line: 8, rule: 'statement-runs-two-steps', steps: ['parse-request', 'load-client'] },
+        { line: 12, rule: 'step-shares-its-line', steps: ['deny'] },
+        { line: 13, rule: 'step-shares-its-line', steps: ['expand'] },
+        { line: 21, rule: 'step-shares-its-line', steps: ['parse-request'] },
+      ]);
     });
   });
 

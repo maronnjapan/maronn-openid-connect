@@ -51,8 +51,8 @@ export function visibleEndpoints(flow: OpFlow, features: readonly MapFeature[], 
     });
 }
 
-/** The ids of the features that are on, as the markers of the code name them (`refresh-token`): what the trees are narrowed by. */
-export function enabledMarkers(features: readonly MapFeature[], enabled: ReadonlySet<string>): Set<string> {
+/** The ids of the features of the map that are on (`refresh-token`): what the trees are narrowed by. */
+export function enabledIds(features: readonly MapFeature[], enabled: ReadonlySet<string>): Set<string> {
   return new Set(features.filter((feature) => enabled.has(feature.id)).map((feature) => feature.id));
 }
 
@@ -78,7 +78,7 @@ export function featuresToShow(
   return [...new Set(needed)];
 }
 
-/** The features of some marker ids (the features a way to a change needs, Reach.features) that are off: their ids, each once. */
+/** The features of some ids (the features a way to a change needs, Reach.features) that are off: their ids, each once. */
 export function featuresMissing(features: readonly MapFeature[], enabled: ReadonlySet<string>, needed: readonly string[]): string[] {
   const missing = needed.map((key) => featureOf(features, key)).filter((feature): feature is MapFeature => feature !== undefined && !enabled.has(feature.id));
   return [...new Set(missing.map((feature) => feature.id))];

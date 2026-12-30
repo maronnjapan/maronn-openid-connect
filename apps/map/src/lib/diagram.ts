@@ -16,7 +16,7 @@
  *   of its box; a loop of one statement is one box; statements in a row that
  *   say nothing in words (variables, settings) are one box, read as the
  *   outline reads them (`a、b を用意する`, see runWords).
- * - A step (the block a marker opens) is one box with its exits as tags,
+ * - A step (a block of the pipeline) is one box with its exits as tags,
  *   until the reader opens it in place. A step that holds a node the pull
  *   request changed is open until the reader folds it, and a changed node
  *   never folds into another box. A trace passes the outline's rules instead

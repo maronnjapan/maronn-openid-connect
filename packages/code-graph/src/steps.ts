@@ -15,7 +15,7 @@
  * and the lint of the import boundaries checks what each uses.
  */
 import { posix } from 'node:path';
-import { any, endLine, is, nameOf, startLine, stringOf, unwrap, walk } from './ast.js';
+import { any, endLine, is, lineAt, nameOf, startLine, stringOf, unwrap, walk } from './ast.js';
 import { SyntaxKind, type Node, type SourceFile } from './ts.js';
 
 /** What a file under steps/ says of its step. */
@@ -41,6 +41,15 @@ export interface StepRange {
   end: number;
   /** The steps its statements run in a block of their own (the side of an `if`), in order. */
   steps?: StepRange[];
+}
+
+/** What keeps a pipeline from being cut at its steps. */
+export interface StepProblem {
+  /** The 1-based line of the statement. */
+  line: number;
+  rule: 'statement-runs-two-steps' | 'step-shares-its-line';
+  /** The ids of the steps it runs. */
+  steps: string[];
 }
 
 /** Some statements in a row: those of a step, or the ones before the first step. */
@@ -181,4 +190,41 @@ function rangesOf(file: SourceFile, statements: readonly Node[], steps: Readonly
 /** The steps a file runs, with their lines, in the order of the code. */
 export function stepRanges(file: SourceFile, steps: ReadonlyMap<string, PipelineStep>): StepRange[] {
   return steps.size === 0 ? [] : rangesIn(file, file, steps);
+}
+
+/** The lists of statements a file is cut in: those of each block, case and file, and each statement an `if` or a loop runs without braces. */
+function statementLists(file: SourceFile): Array<readonly Node[]> {
+  const lists: Array<readonly Node[]> = [];
+  walk(file, (node) => {
+    const statements = any(node)['statements'] as readonly Node[] | undefined;
+    if (statements !== undefined) lists.push(statements);
+    else if (isStatement(node) && any(node.parent)['statements'] === undefined) lists.push([node]);
+    return true;
+  });
+  return lists;
+}
+
+/**
+ * The statements the ranges of the steps cannot tell apart, in the order of
+ * the code. The CLI removes and moves whole lines, a step at a time, so each
+ * step needs a statement of its own, and lines of its own.
+ */
+export function stepProblems(file: SourceFile, steps: ReadonlyMap<string, PipelineStep>): StepProblem[] {
+  const problems: StepProblem[] = [];
+  if (steps.size === 0) return problems;
+  const lineStart = (offset: number) => file.text.lastIndexOf('\n', offset - 1) + 1;
+  const restOfLine = (offset: number) => /^[^\n]*/.exec(file.text.slice(offset))?.[0] ?? '';
+  for (const list of statementLists(file)) {
+    for (const { step, statements } of stepGroups(list, steps)) {
+      if (step === undefined) continue;
+      const [first, last] = [statements[0] as Node, statements[statements.length - 1] as Node];
+      const called = stepsCalledBy(first, steps).map(({ id }) => id);
+      const start = first.getStart(file);
+      if (called.length > 1) problems.push({ line: lineAt(file, start), rule: 'statement-runs-two-steps', steps: called });
+      if (file.text.slice(lineStart(start), start).trim() !== '' || !/^\s*(\/\/.*)?$/.test(restOfLine(last.end))) {
+        problems.push({ line: lineAt(file, start), rule: 'step-shares-its-line', steps: [step.id] });
+      }
+    }
+  }
+  return problems.sort((a, b) => a.line - b.line);
 }

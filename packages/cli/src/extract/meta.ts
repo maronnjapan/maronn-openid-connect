@@ -7,7 +7,8 @@
  * The arguments of those calls are literals (strings, numbers, booleans,
  * arrays and objects of them), so they are read by evaluating the literal on
  * its own, without importing the module. `maronn-oidc graph`, the checks of
- * `--flow` and the removal of owner blocks all work from these descriptions.
+ * `--flow` and the removal of the steps of a feature all work from these
+ * descriptions.
  */
 import { firstParagraphOf, type CommentFile } from './comments.js';
 import { joinLinesFlat } from './prose.js';

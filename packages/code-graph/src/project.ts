@@ -10,7 +10,7 @@ import { catalogDeclarations, readFileGraph } from './graph.js';
 import type { Implementation, MemberDoc } from './model.js';
 import { Resolver, type ResolverOptions } from './resolve.js';
 import { moduleOf, overlayConfigs, overlayOf, pathOf, type AnalysisRoot, type RootPlace } from './roots.js';
-import { holdsSteps, importedSteps, stepRanges, type StepRange } from './steps.js';
+import { holdsSteps, importedSteps, stepProblems, stepRanges, type StepProblem, type StepRange } from './steps.js';
 import { Compiler, type Overlay, type SourceFile } from './ts.js';
 
 /**
@@ -112,6 +112,38 @@ export function readRelations(input: RelationsInput): CodeRelations {
       if (ranges.length > 0) steps.set(id, ranges);
     }
     return { relations, members, steps };
+  } finally {
+    compiler.close();
+  }
+}
+
+/** The steps of a file, with the statements that keep it from being cut at them. */
+export interface FileSteps {
+  steps: StepRange[];
+  problems: StepProblem[];
+}
+
+/**
+ * The steps of the pipelines and the pages alone, by the path of the file
+ * from the root of the repository: what the lint of the import boundaries
+ * checks, with no call resolved.
+ */
+export function readSteps(repository: string, roots: readonly AnalysisRoot[]): Map<string, FileSteps> {
+  const modules = new Map([...rootModules(repository, roots)].map(([root, all]) => [root, all.filter(holdsSteps)]));
+  const compiler = new Compiler(repository, overlayConfigs(repository, roots, modules));
+  try {
+    const found = new Map<string, FileSteps>();
+    for (const root of roots) {
+      for (const module of modules.get(root.name) ?? []) {
+        const { program } = compiler.project(overlayOf(repository, root));
+        const fileOf = (target: string) => program.getSourceFile(join(repository, pathOf(roots, root.name, target)));
+        const file = fileOf(module);
+        if (file === undefined) throw new Error(`The compiler has no source for ${root.name}:${module}`);
+        const steps = importedSteps(file, module, fileOf);
+        found.set(pathOf(roots, root.name, module), { steps: stepRanges(file, steps), problems: stepProblems(file, steps) });
+      }
+    }
+    return found;
   } finally {
     compiler.close();
   }

@@ -64,7 +64,7 @@ export interface TraceProps {
   extraSelections?: readonly Selection[];
   state: TraceState;
   onState: TraceUpdate;
-  /** The ids of the features that are on (the markers of the code name them the same way). */
+  /** The ids of the features that are on. */
   enabled: ReadonlySet<string>;
   onOpenFunction: (id: string) => void;
   /** Open the code drawer at a frame (its id). */

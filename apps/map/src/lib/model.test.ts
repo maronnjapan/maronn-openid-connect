@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FlowEndpoint, FunctionEntry, MapData, MapFeature, OpFlow } from '../types';
-import { callersOf, commandLine, defaultEnabled, enabledMarkers, endpointsInModule, endpointsRootedAt, endpointsUsing, featureKey, featuresMissing, featuresToShow, generatedWhen, search, usesOf, visibleEndpoints } from './model';
+import { callersOf, commandLine, defaultEnabled, enabledIds, endpointsInModule, endpointsRootedAt, endpointsUsing, featureKey, featuresMissing, featuresToShow, generatedWhen, search, usesOf, visibleEndpoints } from './model';
 
 const features: MapFeature[] = [
   { id: 'pkce', tier: 'stable', summary: 'PKCE', enabled: true, flag: '--disable pkce', endpoints: [], packages: [] },
@@ -77,7 +77,7 @@ describe('visibleEndpoints', () => {
   });
 
   it('should narrow the trees by the ids of the features that are on, as the markers of the code name them', () => {
-    expect([...enabledMarkers(features, new Set(['refresh-token', 'gone']))]).toEqual(['refresh-token']);
+    expect([...enabledIds(features, new Set(['refresh-token', 'gone']))]).toEqual(['refresh-token']);
   });
 });
 

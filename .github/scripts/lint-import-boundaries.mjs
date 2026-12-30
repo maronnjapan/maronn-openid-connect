@@ -4,9 +4,9 @@
  *
  * Every file there belongs to the base, to one feature or to one db kind, by
  * its path. The CLI generates a provider by copying the base, the directories
- * of the enabled features and one db kind, and by deleting the owner blocks of
- * the disabled features from the pipelines. That only yields code that
- * compiles when the files keep to these rules:
+ * of the enabled features and one db kind, and by deleting the steps of the
+ * disabled features from the pipelines, whole lines at a time. That only
+ * yields code that compiles when the files keep to these rules:
  *
  *   - the base imports no feature directory, and neither the experimental nor
  *     the google-login package; it reaches the features through the hooks of
@@ -16,9 +16,11 @@
  *   - features/<a>/ imports features/<b>/ only when the registry entry of a
  *     lists b in requires (packages/cli/src/registry.ts)
  *   - a pipeline (pipeline.ts) uses an identifier imported from
- *     features/<id>/ only in the owner blocks of that feature
- *     (`// [step-id] (feature: <id>) ...`), and an owner block of a feature
- *     uses no identifier imported from elsewhere
+ *     features/<id>/ only in the steps of that feature (the statement that
+ *     calls the function of the step, and those up to the next step), and a
+ *     step of a feature uses no identifier imported from elsewhere
+ *   - a pipeline, or a page that runs steps, calls one step in a statement,
+ *     and a step shares no line with another statement
  *   - a pipeline imports only its own steps, the modules beside it,
  *     endpoints/handler.ts, the mappers of its feature and feature
  *     directories
@@ -28,6 +30,10 @@
  * lint-provider-layers.mjs.
  *
  * Test files are not extracted and are not checked.
+ *
+ * The lines of the steps are those packages/code-graph finds
+ * (src/steps.ts), as the generator and the map take them: run
+ * `pnpm run build` first (CI does).
  *
  * Usage: node .github/scripts/lint-import-boundaries.mjs (pnpm run lint)
  */
@@ -113,33 +119,6 @@ function bindingNames(clause) {
   return names;
 }
 
-const MARKER = /^([ \t]*)\/\/ \[([a-z0-9-]+)\](?: \(feature: ([a-z0-9-]+)\))?/;
-
-/**
- * The owner blocks of a pipeline: from a marker line to the line before the
- * next marker, or to the last line before the code leaves the marker's
- * indentation (the closing of the try block or the function). Lines are
- * 1-based; endLine is the last line of the block.
- */
-export function parseOwnerBlocks(source) {
-  const lines = source.split('\n');
-  const blocks = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const match = lines[index].match(MARKER);
-    if (!match) continue;
-    const indent = match[1].length;
-    let end = index;
-    for (let next = index + 1; next < lines.length; next += 1) {
-      const line = lines[next];
-      if (MARKER.test(line)) break;
-      if (line.trim() !== '' && line.length - line.trimStart().length < indent) break;
-      end = next;
-    }
-    blocks.push({ id: match[2], feature: match[3], startLine: index + 1, endLine: end + 1 });
-  }
-  return blocks;
-}
-
 /** The requires of every entry of packages/cli/src/registry.ts, by feature id. */
 export function readRequires(registrySource) {
   const requires = new Map();
@@ -155,7 +134,7 @@ function isTestFile(path) {
   return /\.test\.tsx?$/.test(path);
 }
 
-/** Whether a file holds the blocks of an endpoint. */
+/** Whether a file runs the steps of an endpoint. */
 function isPipeline(path) {
   return posix.basename(path) === 'pipeline.ts';
 }
@@ -286,11 +265,20 @@ function endOfTemplateText(code, start, substitutions, depth) {
   return undefined;
 }
 
+/** What each problem of the steps of a file (packages/code-graph stepProblems) asks for. */
+const STEP_RULES = {
+  'statement-runs-two-steps': (ids) => `one statement calls the steps ${ids.join(' and ')}; call each in a statement of its own, so the generator can leave one out`,
+  'step-shares-its-line': (ids) => `the step ${ids.join(', ')} shares a line with other code; put its statements on lines of their own (the body of an if in braces), so the generator can leave it out`,
+};
+
 /**
  * The violations of one source file at path (relative to its extraction
  * root): [{ path, line, rule, message }].
+ *
+ * steps: the lines of the steps the file runs, and problems: the statements
+ * that keep it from being cut at them (packages/code-graph readSteps).
  */
-export function lintSource({ path, source, layout, requires }) {
+export function lintSource({ path, source, layout, requires, steps = [], problems = [] }) {
   if (isTestFile(path)) return [];
   const owner = ownerOf(path, layout);
   const imports = parseImports(source);
@@ -320,7 +308,7 @@ export function lintSource({ path, source, layout, requires }) {
         report(line, 'db-imports-other-db', `db/${owner.id}/ must not import db/${targetOwner.id}/`);
       }
     }
-    // A pipeline of a feature may hold the owner blocks of another feature;
+    // A pipeline of a feature may run the steps of another feature;
     // lintPipeline() checks that their imports stay inside them.
     if (
       owner.kind === 'feature' &&
@@ -339,13 +327,27 @@ export function lintSource({ path, source, layout, requires }) {
     }
   }
 
+  for (const { line, rule, steps: ids } of problems) report(line, rule, STEP_RULES[rule](ids));
   if (isPipeline(path)) {
-    violations.push(...lintPipeline({ path, source, layout, owner, imports }));
+    violations.push(...lintPipeline({ path, source, layout, owner, imports, steps }));
   }
   return violations;
 }
 
-function lintPipeline({ path, source, layout, owner, imports }) {
+/** Every step, those inside another one too, each with the numbers of its own lines (without those of the steps inside it). */
+function stepsWithLines(steps) {
+  return steps.flatMap((step) => {
+    const inside = stepsWithLines(step.steps ?? []);
+    const taken = new Set((step.steps ?? []).flatMap(({ start, end }) => numbersFrom(start, end)));
+    return [{ ...step, lines: numbersFrom(step.start, step.end).filter((number) => !taken.has(number)) }, ...inside];
+  });
+}
+
+function numbersFrom(start, end) {
+  return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+}
+
+function lintPipeline({ path, source, layout, owner, imports, steps }) {
   const violations = [];
   const report = (line, rule, message) => violations.push({ path, line, rule, message });
   // Which import each local name comes from, and the feature that owns it.
@@ -376,47 +378,46 @@ function lintPipeline({ path, source, layout, owner, imports }) {
   }
 
   const lines = source.split('\n');
-  const blocks = parseOwnerBlocks(source);
-  const inBlock = new Set();
-  for (const block of blocks) {
-    for (let number = block.startLine; number <= block.endLine; number += 1) inBlock.add(number);
-    const used = identifiersIn(lines.slice(block.startLine - 1, block.endLine));
+  const inStep = new Set();
+  for (const step of stepsWithLines(steps)) {
+    for (const number of step.lines) inStep.add(number);
+    const used = identifiersIn(step.lines.map((number) => lines[number - 1]));
     for (const name of used) {
       const origin = origins.get(name);
       if (origin === undefined) continue;
-      if (origin.feature !== undefined && origin.feature !== block.feature) {
+      if (origin.feature !== undefined && origin.feature !== step.feature) {
         report(
-          block.startLine,
-          'feature-import-outside-its-block',
-          `${name} comes from features/${origin.feature}/ but is used in the block [${block.id}]${block.feature ? ` of ${block.feature}` : ''}`,
+          step.start,
+          'feature-import-outside-its-step',
+          `${name} comes from features/${origin.feature}/ but is used in the step ${step.id}${step.feature ? ` of ${step.feature}` : ''}`,
         );
       }
-      if (block.feature !== undefined && origin.feature === undefined) {
+      if (step.feature !== undefined && origin.feature === undefined) {
         report(
-          block.startLine,
-          'feature-block-uses-base-import',
-          `the block [${block.id}] of ${block.feature} uses ${name}, which is not imported from features/${block.feature}/; pass the value in as an input of the step`,
+          step.start,
+          'feature-step-uses-base-import',
+          `the step ${step.id} of ${step.feature} uses ${name}, which is not imported from features/${step.feature}/; pass the value in as an input of the step`,
         );
       }
     }
   }
 
-  // Outside every block and every import declaration (the try / catch around
-  // the blocks, the helpers of the file).
+  // Outside every step and every import declaration (the try / catch around
+  // the steps, the helpers of the file).
   const inImport = new Set();
   for (const { line, endLine } of imports) {
     for (let number = line; number <= endLine; number += 1) inImport.add(number);
   }
   const outside = lines.filter(
-    (_, index) => !inBlock.has(index + 1) && !inImport.has(index + 1) && !/^\s*(import|export)\s/.test(lines[index]),
+    (_, index) => !inStep.has(index + 1) && !inImport.has(index + 1) && !/^\s*(import|export)\s/.test(lines[index]),
   );
   for (const name of identifiersIn(outside)) {
     const origin = origins.get(name);
     if (origin?.feature !== undefined) {
       report(
         origin.line,
-        'feature-import-outside-its-block',
-        `${name} comes from features/${origin.feature}/ but is used outside the owner blocks of that feature`,
+        'feature-import-outside-its-step',
+        `${name} comes from features/${origin.feature}/ but is used outside the steps of that feature`,
       );
     }
   }
@@ -437,8 +438,11 @@ function listSourceFiles(directory) {
   return files;
 }
 
-/** The violations of every extraction root that exists under repositoryRoot. */
-export function lintRepository(repositoryRoot) {
+/**
+ * The violations of every extraction root that exists under repositoryRoot.
+ * stepsOf: the steps of the files, by path (packages/code-graph readSteps).
+ */
+export function lintRepository(repositoryRoot, stepsOf = new Map()) {
   const requires = readRequires(readFileSync(join(repositoryRoot, REGISTRY_PATH), 'utf8'));
   const violations = [];
   for (const { root, layout } of EXTRACTION_ROOTS) {
@@ -447,7 +451,7 @@ export function lintRepository(repositoryRoot) {
     for (const file of listSourceFiles(directory)) {
       const path = relative(directory, file).split('\\').join('/');
       const source = readFileSync(file, 'utf8');
-      for (const violation of lintSource({ path, source, layout, requires })) {
+      for (const violation of lintSource({ path, source, layout, requires, ...stepsOf.get(`${root}/${path}`) })) {
         violations.push({ ...violation, path: `${root}/${violation.path}` });
       }
     }
@@ -455,9 +459,17 @@ export function lintRepository(repositoryRoot) {
   return violations;
 }
 
+/** The steps of every pipeline and page of the repository, read with the built packages/code-graph. */
+async function readRepositorySteps(repositoryRoot) {
+  const built = join(repositoryRoot, 'packages/code-graph/dist/index.js');
+  if (!existsSync(built)) throw new Error('packages/code-graph is not built: run pnpm run build first');
+  const { EXTRACTION_PATH, readRoots, readSteps } = await import(pathToFileURL(built).href);
+  return readSteps(repositoryRoot, readRoots(repositoryRoot, JSON.parse(readFileSync(join(repositoryRoot, EXTRACTION_PATH), 'utf8'))));
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const violations = lintRepository(repositoryRoot);
+  const violations = lintRepository(repositoryRoot, await readRepositorySteps(repositoryRoot));
   for (const violation of violations) {
     console.error(`${violation.path}:${violation.line}: ${violation.rule}: ${violation.message}`);
   }

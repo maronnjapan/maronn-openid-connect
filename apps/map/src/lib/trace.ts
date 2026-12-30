@@ -103,7 +103,7 @@ export function findNode(nodes: readonly TreeNode[], id: string): TreeNode | und
 
 // ---- features
 
-/** Whether a feature named by a node (its marker id, `refresh-token`) is on: `enabled` holds the ids of the features that are. */
+/** Whether a feature named by a node (its id, `refresh-token`) is on: `enabled` holds the ids of the features that are. */
 export function featureOn(enabled: ReadonlySet<string> | undefined, feature: string | undefined): boolean {
   return feature === undefined || enabled === undefined || enabled.has(feature);
 }

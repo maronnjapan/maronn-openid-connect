@@ -10,7 +10,7 @@ import { WiringScreen } from './components/WiringScreen';
 import { HistoryScreen } from './components/HistoryScreen';
 import { indexChanges } from './lib/changes';
 import { buildHash, parseHash, plainView, type View } from './lib/hash';
-import { defaultEnabled, enabledMarkers, featuresMissing, featuresToShow, visibleEndpoints, type SearchHit } from './lib/model';
+import { defaultEnabled, enabledIds, featuresMissing, featuresToShow, visibleEndpoints, type SearchHit } from './lib/model';
 import { EMPTY_TRACE, sourceOf, type TraceState, type TraceUpdate } from './lib/trace';
 import type { MapData, Reach } from './types';
 
@@ -163,7 +163,7 @@ function ProviderMap({ data }: { data: MapData }) {
 
   const flow = data.flows[view.framework] ?? (data.flows[data.frameworks[0] as string] as MapData['flows'][string]);
   const endpoints = useMemo(() => visibleEndpoints(flow, data.features, enabled), [flow, data.features, enabled]);
-  const markers = useMemo(() => enabledMarkers(data.features, enabled), [data.features, enabled]);
+  const enabledFeatureIds = useMemo(() => enabledIds(data.features, enabled), [data.features, enabled]);
   // An endpoint, step or request may need a feature that is off.
   useEffect(() => {
     if (view.fn !== null) return;
@@ -297,7 +297,7 @@ function ProviderMap({ data }: { data: MapData }) {
               flow={flow}
               card={card}
               trace={view.trace}
-              enabled={markers}
+              enabled={enabledFeatureIds}
               canGoBack={depth > 0}
               onTrace={onTrace}
               onBack={() => history.back()}
@@ -321,7 +321,7 @@ function ProviderMap({ data }: { data: MapData }) {
               framework={view.framework}
               endpoint={endpoint}
               trace={view.trace}
-              enabled={markers}
+              enabled={enabledFeatureIds}
               step={view.step}
               target={view.target ?? null}
               onTrace={onTrace}

@@ -17,14 +17,16 @@ describe('lintSourceComments', () => {
       expect(rules('const view = <div>{/* in JSX */}</div>;\n')).toEqual(['no-comment']);
     });
 
-    it('should accept the marker of a step and a note marker alone on their line', () => {
-      expect(rules("  // [parse-request] リクエストを解析する — RFC 6749 §3.2\n  parse();\n")).toEqual([]);
-      expect(rules('  // [authenticate] (feature: mtls) 認証する\n  authenticate();\n')).toEqual([]);
+    it('should accept a note marker alone on its line', () => {
       expect(rules('  // [^token.parse.1]\n  parse();\n', ['token.parse.1'])).toEqual([]);
     });
 
-    it('should report a marker that follows code on its line', () => {
-      expect(rules('parse(); // [parse-request] Parse\n')).toEqual(['no-comment']);
+    it('should report the heading of a step, which its code tells', () => {
+      expect(rules('  // [parse-request] リクエストを解析する — RFC 6749 §3.2\n  parse();\n')).toEqual(['no-comment']);
+      expect(rules('  // [authenticate] (feature: mtls) 認証する\n  authenticate();\n')).toEqual(['no-comment']);
+    });
+
+    it('should report a note marker that follows code on its line', () => {
       expect(rules('parse(); // [^token.parse.1]\n', ['token.parse.1'])).toEqual(['no-comment']);
     });
 

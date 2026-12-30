@@ -294,10 +294,10 @@ export function withNotes(source: string, notes: ReadonlyMap<string, string>): s
 
 /** The source without its note markers: the generated code has no comments file to name. */
 export function withoutNoteMarkers(source: string): string {
-  if (!source.includes('// [')) return source;
+  if (!source.includes('// [^')) return source;
   return source
     .split('\n')
-    .filter((line) => !NOTE_MARKER.test(line) && !/^[ \t]*\/\/ \[[a-z0-9-]+\]/.test(line))
+    .filter((line) => !NOTE_MARKER.test(line))
     .join('\n');
 }
 

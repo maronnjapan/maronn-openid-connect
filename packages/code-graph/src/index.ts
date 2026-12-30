@@ -9,7 +9,7 @@
  */
 export { any, children, codeText, endLine, FUNCTION_LIKE, is, isFunctionLike, lineAt, nameOf, startLine, stringOf, textOf, unwrap, walk, type AnyNode } from './ast.js';
 export { callsWhenRun, catalogDeclarations, implementationCalls, implementationOf, readFileGraph, relationsOf, type FileGraph, type FileImplementation } from './graph.js';
-export { readRelations, rootModules, type CodeRelations, type RelationsInput } from './project.js';
+export { readRelations, readSteps, rootModules, type CodeRelations, type FileSteps, type RelationsInput } from './project.js';
 export { insideDefinition, Resolver, type FileResolution, type ResolverOptions } from './resolve.js';
 export {
   EXTRACTION_PATH,
@@ -34,11 +34,13 @@ export {
   importedSteps,
   readStep,
   stepGroups,
+  stepProblems,
   stepRanges,
   stepsCalledBy,
   type PipelineStep,
   type StatementGroup,
   type StepDescription,
+  type StepProblem,
   type StepRange,
 } from './steps.js';
 export {

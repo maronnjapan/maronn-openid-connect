@@ -159,8 +159,9 @@ export function chunksOf(input: ChunksInput): Chunk[] {
     }
   };
   for (const piece of pieces.values()) note(piece.id, piece.relations);
-  // A generated function the CLI changed is also called by generated functions without a line.
+  // A generated function the CLI changed is also called by the generated functions and implementations without a line.
   for (const fn of generated.generated.values()) if (!pieces.has(fn.id)) note(fn.id, fn.relations);
+  for (const member of generated.members.values()) for (const place of member.implementations ?? []) if (!pieces.has(place.id)) note(place.id, place.calls ?? []);
 
   return [...pieces.values()]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))

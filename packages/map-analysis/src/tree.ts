@@ -25,7 +25,7 @@
  * above the statement or the JSDoc of what it calls when there is one.
  */
 import type { Branch, CallTarget, FlowTree, StepMark, TreeNode } from './model.js';
-import { any, codeText, endLine, getLeadingCommentRanges, implementationCalls, is, isFunctionLike, lineAt, nameOf, startLine, stepGroups, stringOf, SyntaxKind, textOf, unwrap, walk, type FileResolution, type Node, type PipelineStep, type SourceFile } from '@maronn-openid-connect/code-graph';
+import { any, argumentsOf, calleeOf, choicesOf, codeText, endLine, getLeadingCommentRanges, implementationCalls, is, isFunctionLike, lineAt, nameOf, relationsOf, startLine, stepGroups, stringOf, SyntaxKind, textOf, unwrap, type FileResolution, type Node, type PipelineStep, type SourceFile } from '@maronn-openid-connect/code-graph';
 import { ends, nodesOf } from './walk.js';
 import { SIDE_WORDS, actionWords, bindingNames, conditionWords, errorWords, predicateWords, shorten } from './words.js';
 
@@ -155,7 +155,6 @@ function flat(text: string): string {
 
 class Builder {
   readonly own = new Map<TreeNode, string>();
-  readonly deferred = new Set<string>();
   readonly implementations: Array<{ member: string; lines: [number, number]; calls?: string[] }> = [];
   readonly uses = new Map<TreeNode, ValueUse[]>();
   /** A name → the block that declares it (and the feature of the block). */
@@ -461,7 +460,6 @@ class Builder {
       }
       case SyntaxKind.FunctionDeclaration:
       case SyntaxKind.ClassDeclaration: {
-        this.defer(statement);
         const name = nameOf(any(statement)['name']) ?? '';
         const keyword = statement.kind === SyntaxKind.ClassDeclaration ? 'class' : 'function';
         const definition: TreeNode = { id: '', kind: 'action', lines, code: `${keyword} ${name}`, text: `\`${name}\` を定義する`, from: 'code' };
@@ -768,20 +766,25 @@ class Builder {
       case SyntaxKind.ArrowFunction:
       case SyntaxKind.FunctionExpression:
       case SyntaxKind.ClassExpression:
-        this.defer(node);
+        return;
+      case SyntaxKind.JsxOpeningElement:
+      case SyntaxKind.JsxSelfClosingElement:
+        // A component runs where its element is rendered; an element of HTML only holds expressions.
+        if (calleeOf(node) !== undefined) this.call(node, mode, out);
+        else for (const value of argumentsOf(node)) this.collect(value, mode, out);
         return;
       case SyntaxKind.ObjectLiteralExpression:
         for (const property of any(node)['properties'] as Node[]) {
           if (is(property, SyntaxKind.PropertyAssignment)) {
             const value = unwrap(property['initializer'] as Node);
-            if (isFunctionLike(value) || this.context.resolution.implementations.has(property)) this.implementation(property, value);
+            if (isFunctionLike(value) || this.context.resolution.implementations.has(property)) this.implementation(property);
             else this.collect(property['initializer'] as Node, mode, out);
           } else if (is(property, SyntaxKind.SpreadAssignment)) {
             this.collect(property['expression'] as Node, mode, out);
           } else if (is(property, SyntaxKind.ShorthandPropertyAssignment) && this.context.resolution.implementations.has(property)) {
-            this.implementation(property, property['name'] as Node);
+            this.implementation(property);
           } else if (is(property, SyntaxKind.MethodDeclaration) || is(property, SyntaxKind.GetAccessor) || is(property, SyntaxKind.SetAccessor)) {
-            this.implementation(property, property);
+            this.implementation(property);
           }
         }
         return;
@@ -793,24 +796,11 @@ class Builder {
     }
   }
 
-  /** A definition inside the frame: what it calls runs later, so it is deferred, not a node. */
-  private defer(node: Node): void {
-    walk(node, (inner) => {
-      if (is(inner, SyntaxKind.CallExpression)) {
-        const target = this.context.resolution.targets.get(inner);
-        if (target !== undefined && target.kind !== 'untraceable') this.deferred.add(target.id);
-      }
-      return true;
-    });
-  }
-
-  /** A property of an object literal that is a function: deferred, and an implementation when it implements a member, with what it calls. */
-  private implementation(property: Node, value: Node): void {
-    this.defer(value);
+  /** A property of an object literal that is a function: an implementation when it implements a member, with what it calls. */
+  private implementation(property: Node): void {
     const members = this.context.resolution.implementations.get(property);
     if (members === undefined) return;
     const calls = implementationCalls(property, this.context.resolution);
-    for (const callee of calls) this.deferred.add(callee);
     for (const member of members) this.implementations.push({ member, lines: [this.start(property), this.end(property)], ...(calls.length > 0 ? { calls } : {}) });
   }
 
@@ -844,7 +834,7 @@ class Builder {
 
   /** A call: what its callee and arguments evaluate, the callbacks it runs, then the call itself when it reaches the catalog or a member. */
   private call(node: Node, mode: Mode, out: TreeNode[]): void {
-    const callee = any(node)['expression'] as Node;
+    const callee = (is(node, SyntaxKind.CallExpression) ? node['expression'] : calleeOf(node)) as Node;
     const inner = unwrap(callee);
     if (is(inner, SyntaxKind.PropertyAccessExpression)) this.collect(inner['expression'] as Node, mode, out);
     else if (is(inner, SyntaxKind.ElementAccessExpression)) {
@@ -853,21 +843,19 @@ class Builder {
     } else if (!is(inner, SyntaxKind.Identifier)) this.collect(callee, mode, out);
     const callbacks: Node[] = [];
     const callbackTargets: Array<{ value: Node; target: CallTarget }> = [];
-    for (const argument of any(node)['arguments'] as Node[]) {
-      const value = unwrap(argument);
-      if (is(value, SyntaxKind.ArrowFunction) || is(value, SyntaxKind.FunctionExpression)) callbacks.push(value);
-      else {
-        const reference = this.context.resolution.references.get(value);
-        if (reference?.target !== undefined && reference.target.kind !== 'untraceable') {
-          if (this.context.resolution.iterations.has(node)) callbackTargets.push({ value, target: reference.target });
-          else this.deferred.add(reference.target.id);
+    const iterates = this.context.resolution.iterations.has(node);
+    for (const argument of argumentsOf(node)) {
+      const choices = choicesOf(argument);
+      if (iterates) {
+        for (const choice of choices) {
+          const reference = this.context.resolution.references.get(choice);
+          if (reference?.target !== undefined && reference.target.kind !== 'untraceable') callbackTargets.push({ value: choice, target: reference.target });
+          if (reference?.definition !== undefined) callbacks.push(reference.definition);
         }
-        if (reference?.definition !== undefined) {
-          if (this.context.resolution.iterations.has(node)) callbacks.push(reference.definition);
-          else this.defer(reference.definition);
-        }
-        this.collect(argument, mode, out);
       }
+      const value = choices[0] as Node;
+      if (choices.length === 1 && (is(value, SyntaxKind.ArrowFunction) || is(value, SyntaxKind.FunctionExpression))) callbacks.push(value);
+      else this.collect(argument, mode, out);
     }
     for (const callback of callbacks) {
       const loop = this.callback(node, callback);
@@ -946,20 +934,14 @@ class Builder {
     const method = is(callee, SyntaxKind.PropertyAccessExpression) ? nameOf(callee['name']) : undefined;
     // A registration may invoke its callback much later, or never. Only the known
     // iteration operations justify execution here; other wiring has its own diagnostics.
-    if (method === undefined || !ITERATION.has(method) || !this.context.resolution.iterations.has(call)) {
-      this.defer(fn);
-      return undefined;
-    }
+    if (method === undefined || !ITERATION.has(method) || !this.context.resolution.iterations.has(call)) return undefined;
     const body = any(fn)['body'] as Node;
     this.callbackDepth += 1;
     const nodes = is(body, SyntaxKind.Block)
       ? this.list(body['statements'] as Node[], this.start(body) + 1, this.end(body) - 1)
       : this.evaluate(body, 'value');
     this.callbackDepth -= 1;
-    if (!nodes.some((node) => holds(node, (child) => child.kind === 'call' || child.kind === 'throw'))) {
-      this.defer(fn);
-      return undefined;
-    }
+    if (!nodes.some((node) => holds(node, (child) => child.kind === 'call' || child.kind === 'throw'))) return undefined;
     const iterates = method !== undefined && ITERATION.has(method);
     const head = shorten(`${this.compact(callee)}(…)`, 60);
     const loop: TreeNode = {
@@ -1039,6 +1021,8 @@ export function buildTree(context: TreeContext, input: FrameInput): BuiltTree {
     nodes,
   };
   if (builder.implementations.length > 0) tree.implements = builder.implementations;
-  if (builder.deferred.size > 0) tree.deferred = [...builder.deferred].sort();
+  const run = new Set([...nodesOf(nodes)].flatMap((node) => (node.target === undefined || node.target.kind === 'untraceable' ? [] : [node.target.id])));
+  const deferred = relationsOf(input.declaration, context.resolution).filter((id) => !run.has(id));
+  if (deferred.length > 0) tree.deferred = deferred.sort();
   return { tree, uses: builder.uses, own: builder.own };
 }

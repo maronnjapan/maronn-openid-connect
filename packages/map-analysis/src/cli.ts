@@ -90,7 +90,7 @@ export async function loadCli(cliDist: string): Promise<Cli> {
   const { buildOpFlow } = await load('flow/build.js');
   const { annotateFlowModules } = await load('flow/modules.js');
   const { MAP_COMMANDS, mapFeatures } = await load('explain/map.js');
-  const { PACKAGE_ROOT, readExtractionDefinition, readFunctionRoots } = await load('extract/templates.js');
+  const { PACKAGE_ROOT, readCodeGraph, readExtractionDefinition, readFunctionRoots } = await load('extract/templates.js');
   const { describeFunctions, specReferencesOf } = await load('extract/functions.js');
   const { joinLines, joinLinesFlat } = await load('extract/prose.js');
   const { CommentIndex, languageOf, noteMarkersOf, parseComments, withNotes, withoutComments } = await load('extract/comments.js');
@@ -104,7 +104,10 @@ export async function loadCli(cliDist: string): Promise<Cli> {
   const roots = readFunctionRoots(definition);
   if (roots === undefined) throw new Error(`The sources extract.json names are missing beside ${PACKAGE_ROOT as string}`);
   const catalog = describeFunctions(roots) as Record<string, CatalogCard>;
-  const graph = { functions: Object.fromEntries(Object.values(catalog).map((card) => [card.id, { ...card, calls: [], calledBy: [] }])) };
+  const graph = {
+    functions: Object.fromEntries(Object.values(catalog).map((card) => [card.id, { ...card, calls: [], calledBy: [] }])),
+    stepFunctions: readCodeGraph().stepFunctions as Record<string, string>,
+  };
   const frameworks = getAvailableFrameworks() as string[];
   const flows: Cli['flows'] = {};
   for (const framework of frameworks) flows[framework] = annotateFlowModules(buildOpFlow({ features, framework, graph }), framework);

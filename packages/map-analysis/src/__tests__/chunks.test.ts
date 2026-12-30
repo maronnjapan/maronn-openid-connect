@@ -133,6 +133,20 @@ describe('chunksOf', () => {
     expect(chunk('generated-hono:step-values.ts#runSteps')?.links).toEqual({ calls: [], implementations: [], calledBy: [PERSIST], generatedFrom: [], changedBy: [CHANGE] });
   });
 
+  it('should lead back from a generated function to the implementation that calls it, by the code of the apps', () => {
+    const base = input();
+    const place = (file: string, start: number, calls: string[]) => ({ id: `${file}#tokenRoute/Route.POST`, file, start, end: start, calls });
+    const route = (root: string, module: string, implementation: ReturnType<typeof place>): MemberDoc => ({ id: `${root}:${module}#Route.POST`, type: 'Route', member: 'POST', summary: '', package: root, module, line: 1, implementations: [implementation] });
+    const cut = chunksOf({
+      ...base,
+      data: { ...base.data, members: { ...base.data.members, 'hono:oidc-provider/route.ts#Route.POST': route('hono', 'oidc-provider/route.ts', place('hono:oidc-provider/pipeline.ts', 1, [PIPELINE])) } },
+      generated: { ...base.generated, members: new Map([...base.generated.members, ['generated-hono:route.ts#Route.POST', route('generated-hono', 'route.ts', place('generated-hono:pipeline.ts', 1, ['generated-hono:pipeline.ts#token']))]]) },
+    });
+    const calledBy = (id: string) => cut.find((candidate) => candidate.id === id)?.links.calledBy;
+    expect(calledBy('generated-hono:pipeline.ts#token')).toEqual(['hono:oidc-provider/pipeline.ts#tokenRoute/Route.POST']);
+    expect(calledBy(PIPELINE)).toEqual(['hono:oidc-provider/pipeline.ts#tokenRoute/Route.POST']);
+  });
+
   describe('a member of core the apps implement', () => {
     const FIND = 'core:client.ts#ClientResolver.findClient';
     const TOKEN_FIND = 'core:token.ts#TokenClientResolver.findClient';

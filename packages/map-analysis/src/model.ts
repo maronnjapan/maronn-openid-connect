@@ -209,7 +209,7 @@ export interface FlowTree {
    * frame defines itself followed into).
    */
   implements?: Array<{ member: string; lines: [number, number]; calls?: string[] }>;
-  /** Functions and members called inside definitions the frame makes (nested functions, methods): they do not run when it runs. */
+  /** The other functions and members the frame reaches: called inside the definitions it makes (nested functions, methods), or given as values. They do not run where the frame runs. */
   deferred?: string[];
   /** A tree made from the endpoint's handlers, with no lines of its own. */
   synthetic?: boolean;

@@ -282,6 +282,28 @@ describe('the tree of a function', () => {
     expect(built.tree.deferred).toEqual(['lib:a.ts#a', 'lib:a.ts#b']);
   });
 
+  it('should run a component where its element is rendered, and keep a function given as a value as deferred', () => {
+    const page = compile({
+      'a.tsx': `declare global { namespace JSX { interface IntrinsicElements { p: object } type Element = object } }
+export function Layout(props: { title: string; children?: object }): object { return props; }
+export function titleOf(id: string): string { return id; }
+export function defaultFooter(): object { return {}; }
+export function page(id: string): object {
+  return <Layout title={titleOf(id)}><p>text</p></Layout>;
+}
+export function footerOf(custom?: () => object): () => object {
+  return custom ?? defaultFooter;
+}
+`,
+    }, { compilerOptions: { jsx: 'preserve' } });
+    try {
+      expect(callOrder(page.tree('page', 'a.tsx').tree.nodes)).toEqual(['titleOf', 'Layout']);
+      expect(page.tree('footerOf', 'a.tsx').tree.deferred).toEqual(['lib:a.tsx#defaultFooter']);
+    } finally {
+      page.dispose();
+    }
+  });
+
   it('should run the body of a local function where it is called', () => {
     const { tree } = fixture.tree('local');
     expect(callOrder(tree.nodes)).toEqual(['inner', 'outer', 'inner', 'outer']);

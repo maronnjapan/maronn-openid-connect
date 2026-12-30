@@ -55,11 +55,7 @@ describe('the trees of the repository', () => {
       for (const callee of calls) if (!named.has(callee) && (graph.functions[callee] !== undefined || graph.members[callee] !== undefined)) differences.push(`only the map: ${id} → ${callee}`);
       for (const callee of named) if (!calls.has(callee)) differences.push(`only the graph: ${id} → ${callee}`);
     }
-    // The graph also names a member a function hands on without calling it (`{ fetch: outboundFetch }`).
-    expect(differences.sort()).toEqual([
-      'only the graph: hono:oidc-provider/features/request-object/steps/fetch-request-uri.ts#fetchRequestUri → hono:oidc-provider/dependencies.ts#BaseProviderDependencies.outboundFetch',
-      'only the graph: nextjs:app/_oidc-provider/features/request-object/steps/fetch-request-uri.ts#fetchRequestUri → nextjs:app/_oidc-provider/dependencies.ts#BaseProviderDependencies.outboundFetch',
-    ]);
+    expect(differences.sort()).toEqual([]);
   });
 
   it('should cover every line of the body of every frame with its nodes', () => {

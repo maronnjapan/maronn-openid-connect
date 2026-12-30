@@ -203,7 +203,9 @@ function ProviderMap({ data }: { data: MapData }) {
   const openChanges = () => navigate({ ...leave(), endpoint: null, step: null, fn: null, changes: true, wiring: false, trace: EMPTY_TRACE }, 'push');
   const openWiring = () => navigate({ ...leave(), endpoint: null, step: null, fn: null, changes: false, wiring: true, trace: EMPTY_TRACE }, 'push');
   /** Open the code the CLI generates: the functions it changed or wrote, or one by its key, in the framework given (the one shown without it). */
-  const openGenerated = (key = '', framework = view.framework) => {
+  const openGenerated = (key = '', of = view.framework) => {
+    // The generated code of Express and Fastify is that of Hono on the map: the reader stays in the framework chosen.
+    const framework = sourceOf(view.framework) === of ? view.framework : of;
     navigate({ ...leave(), framework, endpoint: null, step: null, fn: null, changes: false, wiring: false, generated: key, trace: EMPTY_TRACE }, 'push');
     if (narrow()) setSidebar(false);
   };

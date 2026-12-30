@@ -88,3 +88,42 @@ test('should lead from the page of a function to its generated code and to the c
     await expect(lineWith(pane(page, '生成後'), 'const mutualTls = undefined;')).toBeVisible();
   });
 });
+
+test('should keep the focus on the button of the framework pressed, and show the function of the other one from its start', async ({ page }) => {
+  await page.goto('/#hono--generated--token');
+  await page.getByRole('button', { name: '次の変更' }).click();
+  await expect(page.getByRole('button', { name: '前の変更' })).toBeDisabled();
+  await expect(pane(page, '生成後').locator('.source-line-focus')).not.toHaveCount(0);
+  const choice = page.getByRole('button', { name: 'Next.js', exact: true });
+  await choice.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#nextjs--generated--token$/);
+  await expect(choice).toBeFocused();
+  await expect(page.locator('.source-line-focus')).toHaveCount(0);
+});
+
+test('should leave the function of the CLI where the reader scrolled it when the changed place changes', async ({ page }) => {
+  await page.goto('/#hono--generated--token');
+  const code = pane(page, '書き換えた CLI の関数').getByLabel('CLI の transformPipeline() のコード');
+  await pane(page, '生成後').getByRole('button', { name: 'transformPipeline()' }).first().click();
+  await expect(code).toBeFocused();
+  const scrolled = await code.evaluate((element) => {
+    element.scrollTop = 120;
+    return element.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  await page.getByRole('button', { name: '次の変更' }).click();
+  await expect(pane(page, '生成元').locator('.source-line-focus')).not.toHaveCount(0);
+  expect(await code.evaluate((element) => element.scrollTop)).toBe(scrolled);
+  // Asked for again, it shows its first line.
+  await pane(page, '生成後').getByRole('button', { name: 'transformPipeline()' }).first().click();
+  await expect.poll(() => code.evaluate((element) => element.scrollTop)).toBe(0);
+});
+
+test('should stay in Express from the page of a function to its generated code, and say whose code it is', async ({ page }) => {
+  await page.goto('/#express--fn--token--hono--oidc-provider%2Fendpoints%2Ftoken%2Fpipeline.ts');
+  await page.getByRole('button', { name: '生成後のコードと比べる' }).click();
+  await expect(page).toHaveURL(/#express--generated--token$/);
+  await expect(page.getByText('Express の生成コードは地図に入れていないので、同じ生成元から作る Hono のコードを出しています。')).toBeVisible();
+  await expect(lineWith(pane(page, '生成後'), 'const mutualTls = undefined;')).toBeVisible();
+});

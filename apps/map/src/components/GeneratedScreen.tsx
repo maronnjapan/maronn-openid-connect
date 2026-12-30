@@ -40,7 +40,12 @@ function FrameworkChoice({ framework, onFramework }: Pick<GeneratedScreenProps, 
 export function GeneratedScreen(props: GeneratedScreenProps) {
   const { data, framework, selected } = props;
   const entry = changedFunctions(data, framework).find((candidate) => candidate.key === selected);
-  return entry === undefined ? <ChangedFunctions {...props} /> : <Compared key={entry.id} {...props} entry={entry} />;
+  return entry === undefined ? <ChangedFunctions {...props} /> : <Compared {...props} entry={entry} />;
+}
+
+/** What the reader of a framework that shares the code of another is told. */
+function sharedCodeNote(framework: string): string {
+  return sourceOf(framework) === framework ? '' : ` ${frameworkName(framework)} の生成コードは地図に入れていないので、同じ生成元から作る Hono のコードを出しています。`;
 }
 
 /** The list of the functions the CLI changed or wrote. */
@@ -60,7 +65,7 @@ function ChangedFunctions({ data, framework, onOpen, onFramework }: GeneratedScr
         <p className="lead">既定の機能で <code>maronn-oidc generate {sourceOf(framework)}</code> が書き出すコードを、生成元のコードと比べます。関数を選ぶと、生成元、書き換えた CLI の関数、生成後のコードを並べます。</p>
         <p className="note">
           {generatedCount(data, framework)} 個の関数のうち、生成元と中身が違うのは次の {entries.length} 個です。残りは生成元と同じコードです。
-          {sourceOf(framework) === framework ? null : ` ${frameworkName(framework)} の生成コードは地図に入れていないので、同じ生成元から作る Hono のコードを出しています。`}
+          {sharedCodeNote(framework)}
         </p>
       </header>
       <div className="generated-list">
@@ -142,11 +147,21 @@ function Compared({ data, framework, entry, onOpen, onFramework, onOpenFunction 
   const [current, setCurrent] = useState<number | undefined>(undefined);
   const [changerId, setChangerId] = useState(changers[0]?.id);
   const [reveal, setReveal] = useState(0);
+  /** The function of the CLI has no changed place to show: it goes back to its first line only when the reader asks for it. */
+  const [changerReveal, setChangerReveal] = useState(0);
   /** The side the reader asked to go to, which takes the focus once it shows the place. */
   const [target, setTarget] = useState<Side | undefined>(undefined);
   const [code, setCode] = useState<CodeLocation | undefined>(undefined);
   const panes: Record<Side, RefObject<HTMLElement | null>> = { from: useRef<HTMLElement>(null), cli: useRef<HTMLElement>(null), to: useRef<HTMLElement>(null) };
   const changer = changers.find((candidate) => candidate.id === changerId) ?? changers[0];
+  // The function of the other framework starts afresh, under the same buttons: the one pressed keeps the focus.
+  const [shown, setShown] = useState(entry.id);
+  if (shown !== entry.id) {
+    setShown(entry.id);
+    setCurrent(undefined);
+    setTarget(undefined);
+    setCode(undefined);
+  }
 
   /** Show a changed place on both sides of it, and go to a side. */
   const show = (change: number | undefined, side?: Side) => {
@@ -156,6 +171,7 @@ function Compared({ data, framework, entry, onOpen, onFramework, onOpenFunction 
   };
   const showChanger = (change: number, id: string) => {
     setChangerId(id);
+    setChangerReveal((count) => count + 1);
     show(change, 'cli');
   };
   useEffect(() => {
@@ -230,6 +246,7 @@ function Compared({ data, framework, entry, onOpen, onFramework, onOpenFunction 
           {source === undefined
             ? 'CLI がコードを組み立てる関数です。生成元のコードはありません。'
             : '生成元のコードと、既定の機能で生成したコードです。変わった所の上のボタンで、もう一方の同じ所と、書き換えた CLI の関数へ移ります。生成元の説明のコメントは、生成後のコードには入りません。'}
+          {sharedCodeNote(framework)}
         </p>
       </header>
       <div className={`generated-panes${source === undefined ? ' no-source' : ''}`}>
@@ -264,7 +281,7 @@ function Compared({ data, framework, entry, onOpen, onFramework, onOpenFunction 
             label={`CLI の ${changer.name}() のコード`}
             {...changer.source}
             focus={undefined}
-            reveal={target === 'cli' ? reveal : 0}
+            reveal={changerReveal}
             paneRef={panes.cli}
             onLink={onLink}
             actions={

@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import type { DiffHunk, FunctionEntry, MapData, OpFlow } from '../types';
 import { allHunks, frameMark, markOf, type ChangeIndex } from '../lib/changes';
 import { callersOf, endpointsInModule, endpointsRootedAt, endpointsUsing, locationOf, type EndpointUse } from '../lib/model';
-import type { TraceState, TraceUpdate } from '../lib/trace';
+import { generatedFrom } from '../lib/generated';
+import { sourceOf, type TraceState, type TraceUpdate } from '../lib/trace';
 import { Badge, ChangeDetail } from './ChangeParts';
 import { CodeDrawer } from './CodeDrawer';
 import { FeatureBadge } from './FeatureBadge';
+import { GeneratedPlaces } from './GeneratedScreen';
 import { Chips, Description } from './Parts';
 import { ScreenHeader } from './ScreenHeader';
 import { Trace } from './Trace';
@@ -27,6 +29,8 @@ export interface FunctionScreenProps {
   onOpenStep: (endpoint: string, step: string) => void;
   onOpenEndpoint: (endpoint: string) => void;
   onFramework: (framework: string) => void;
+  /** Open the generated code of a function by its key, for a framework. */
+  onOpenGenerated: (key: string, framework: string) => void;
   /** Open a change of the history of main by its key. */
   onOpenHistory: (key: string) => void;
 }
@@ -43,7 +47,7 @@ function wayOf(use: EndpointUse): string {
  * whose file holds it, the steps that reach it, and the functions that call
  * it. Moving up to a caller starts a new trace (a trace goes down).
  */
-function Callers({ data, framework, flow, card, onOpenFunction, onOpenStep, onOpenEndpoint, onFramework }: Omit<FunctionScreenProps, 'changes' | 'trace' | 'enabled' | 'canGoBack' | 'onTrace' | 'onBack' | 'onOpenHistory'>) {
+function Callers({ data, framework, flow, card, onOpenFunction, onOpenStep, onOpenEndpoint, onFramework }: Omit<FunctionScreenProps, 'changes' | 'trace' | 'enabled' | 'canGoBack' | 'onTrace' | 'onBack' | 'onOpenGenerated' | 'onOpenHistory'>) {
   const uses = useMemo(() => endpointsUsing(data, flow, card.id), [data, flow, card]);
   const homes = useMemo(() => [...new Set([...endpointsRootedAt(flow, card.id), ...endpointsInModule(flow, card)])], [flow, card]);
   const callers = callersOf(data, card);
@@ -119,15 +123,19 @@ function Callers({ data, framework, flow, card, onOpenFunction, onOpenStep, onOp
 /**
  * One function as a trace that starts from it: what it does, in the map of
  * a pull request what the pull request did to it, and the outline of its
- * tree, each call opening its callee in place. The pane beside adds a tab
- * of who calls the function the diagram shows (this one until the reader
- * dives into a call).
+ * tree, each call opening its callee in place. The pane beside adds tabs of
+ * who calls the function the diagram shows (this one until the reader dives
+ * into a call), what the CLI generates from it, and the changes that touched
+ * it.
  */
 export function FunctionScreen(props: FunctionScreenProps) {
   const { data, changes, card, trace, enabled, onTrace, onBack, onOpenFunction, canGoBack } = props;
   const [code, setCode] = useState<string | null>(null);
   const change = changes?.byId.get(card.id);
   const mark = frameMark(changes, card.id);
+  // The generated function the CLI changed, of the framework shown when it has one.
+  const made = generatedFrom(data, card.id).filter((entry) => entry.changedBy !== undefined);
+  const generated = made.find((entry) => entry.framework === sourceOf(props.framework)) ?? made[0];
   const [hunks, setHunks] = useState<DiffHunk[] | undefined>(undefined);
   useEffect(() => {
     if (change === undefined || card.frame === '') return;
@@ -157,6 +165,11 @@ export function FunctionScreen(props: FunctionScreenProps) {
             {card.source !== undefined ? (
               <button type="button" className="code-button" aria-label="関数のコードを見る" onClick={() => setCode(card.id)}>
                 コードを見る
+              </button>
+            ) : null}
+            {generated !== undefined ? (
+              <button type="button" className="code-button" onClick={() => props.onOpenGenerated(generated.key, generated.framework)}>
+                生成後のコードと比べる
               </button>
             ) : null}
           </>
@@ -207,6 +220,12 @@ export function FunctionScreen(props: FunctionScreenProps) {
                 const shown = data.functions[frameId];
                 return shown === undefined ? <p className="note">図に出しているのはエンドポイントの処理の本体です。</p> : <Callers {...props} card={shown} />;
               },
+            },
+            {
+              id: 'generated',
+              label: '生成後のコード',
+              // What the CLI makes of the function the diagram shows.
+              content: (frameId) => (data.functions[frameId] === undefined ? <p className="note">図に出しているのはエンドポイントの処理の本体です。</p> : <GeneratedPlaces data={data} id={frameId} onOpen={props.onOpenGenerated} onOpenCode={setCode} />),
             },
             {
               id: 'history',

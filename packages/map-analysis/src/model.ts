@@ -419,7 +419,7 @@ export interface CodeIndex {
   version: 1;
   sources: MapData['sources'];
   features: MapFeature[];
-  /** The functions of the catalog and the endpoint bodies, by id. */
+  /** The functions of the catalog and the endpoint bodies, the functions of the CLI and those the CLI changed in the code it generates, by id. */
   frames: Record<string, CodeFrame>;
   members: Record<string, { type: string; member: string; implementedBy?: string[] }>;
 }
@@ -475,6 +475,61 @@ export interface WiringEntry {
   why?: string;
 }
 
+// ---------------------------------------------------------------------------
+// The code the CLI generates
+
+/**
+ * What `maronn-oidc generate` writes with the features on by default, for Hono
+ * and for Next.js, joined to the code of the apps it is made from and to the
+ * functions of the CLI that change it (generated.ts, generated-map.ts).
+ */
+export interface GeneratedMap {
+  /** Every function of the generated code, by id (`generated-hono:endpoints/token/pipeline.ts#token`). */
+  functions: Record<string, GeneratedEntry>;
+  /** Every function of the CLI, by id (`cli:generate.ts#transformPipeline`). */
+  cli: Record<string, CliEntry>;
+}
+
+/** A function of the CLI. */
+export interface CliEntry {
+  id: string;
+  name: string;
+  summary: string;
+  source: { file: string; start: number; end: number };
+}
+
+/** A function of the generated code. */
+export interface GeneratedEntry {
+  id: string;
+  name: string;
+  /** hono or nextjs. */
+  framework: string;
+  /** Its file, from the directory the provider is generated into. */
+  path: string;
+  /** Its path under the directory of the provider and its name: the same for Hono and for Next.js. */
+  key: string;
+  start: number;
+  end: number;
+  /** The function of the apps it is made from (MapData.functions); absent for a function the CLI writes itself. */
+  from?: string;
+  /** The functions of the CLI that changed or wrote it, by id; absent when it is the code of the apps as it is. */
+  changedBy?: string[];
+  /** Its file, a key of MapData.sources, when the CLI changed or wrote it: another is the code of the apps. */
+  file?: string;
+  /** The places the CLI changed, in the order of the code. */
+  changes?: GeneratedChange[];
+}
+
+/**
+ * A place the CLI changed in a function: the lines it took out of the file of
+ * the apps, and the lines the generated file has there, each as its first and
+ * its last line. A side without a line is [n, n - 1]: the place before line n.
+ */
+export interface GeneratedChange {
+  from: [number, number];
+  to: [number, number];
+}
+
 export interface MapData {
   version: 4;
   frameworks: string[];
@@ -488,6 +543,8 @@ export interface MapData {
   wiring?: WiringEntry[];
   /** Source files fetched only when the code drawer opens; shared across functions and frameworks. */
   sources: Record<string, { path: string; url: string; features?: FeatureRange[] }>;
+  /** The code the CLI generates and what of it the CLI changed. */
+  generated: GeneratedMap;
   /** The changes of the pull request, in the map of a pull request (built with MAP_BASE). */
   changes?: MapChanges;
   /**

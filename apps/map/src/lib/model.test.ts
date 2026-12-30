@@ -33,6 +33,7 @@ function card(id: string, name: string, calls: string[], calledBy: string[], sum
 
 const data: MapData = {
   version: 4, frameworks: ['hono', 'nextjs'], commands: [], features, flows: { hono: flow, nextjs: flow }, members: {}, bodies: {}, sources: {},
+  generated: { functions: {}, cli: {} },
   functions: {
     'core:b.ts#isForm': card('core:b.ts#isForm', 'isForm', [], ['hono:a.ts#parseTokenRequest', 'hono:r.ts#validateRefresh']),
     'core:d.ts#deep': card('core:d.ts#deep', 'deep', [], ['core:b.ts#isForm']),

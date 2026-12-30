@@ -12,11 +12,14 @@
  * The CLI records for every file where it came from and which of its functions
  * changed it (packages/cli/src/generated-file.ts). Here that becomes, for
  * every generated function, the function of the apps it is made from and the
- * functions of the CLI that changed its code.
+ * functions of the CLI that changed its code. generated-map.ts writes them for
+ * the page, chunks.ts for a search.
  */
 import { join } from 'node:path';
-import { catalogDeclarations, endLine, readRelations, rootModules, startLine, type AnalysisRoot, type MemberDoc } from '@maronn-openid-connect/code-graph';
+import { catalogDeclarations, endLine, readRelations, rootModules, startLine, type AnalysisRoot, type MemberDoc, type Project } from '@maronn-openid-connect/code-graph';
 import type { Cli, GeneratedFile } from './cli.js';
+import type { SourceLinks } from './model.js';
+import { readLinks, type AliasCache } from './symbols.js';
 
 /** The root of the functions of the CLI (packages/cli/src). */
 export const CLI_ROOT = 'cli';
@@ -44,6 +47,8 @@ export interface GeneratedFunction extends CodeFunction {
   source?: string;
   /** The functions of the CLI that changed its code, by id, in the order they ran; empty when it is the code of the apps as it is. */
   changedBy: string[];
+  /** The code of the function before the first of them changed it; absent when none did, and for a function the CLI writes. */
+  before?: string;
 }
 
 export interface GeneratedCode {
@@ -59,6 +64,8 @@ export interface GeneratedCode {
   generated: Map<string, GeneratedFunction>;
   /** The members of the interfaces of the providers and of the CLI, with their implementations. */
   members: Map<string, MemberDoc>;
+  /** The names of the files of the CLI and of the generated files that hold a function the CLI changed or wrote, with the declarations they go to, by file. */
+  links: Map<string, SourceLinks>;
 }
 
 /**
@@ -108,7 +115,9 @@ export function readGenerated(input: { repository: string; roots: readonly Analy
   const texts = new Map<string, string>();
   const sources = new Map<string, string>();
   const changedBy = new Map<string, string[]>();
-  const sourceFunctions = new Map<string, Set<string>>();
+  const changedFiles = new Set<string>();
+  /** The functions of each generated file before the CLI changed it, by name. */
+  const sourceFunctions = new Map<string, Map<string, string>>();
   const modules = rootModules(repository, [...packages, cliRoot]);
   for (const [framework, name] of Object.entries(GENERATED_ROOTS)) {
     const source = cli.definition.frameworks[framework]?.source;
@@ -124,23 +133,33 @@ export function readGenerated(input: { repository: string; roots: readonly Analy
       texts.set(id, file.content);
       if (file.source !== undefined) {
         sources.set(id, file.source);
-        sourceFunctions.set(id, new Set(functionTextsOf(file.changedBy?.[0]?.before ?? file.content, cli.codeMaskOf).keys()));
+        sourceFunctions.set(id, functionTextsOf(file.changedBy?.[0]?.before ?? file.content, cli.codeMaskOf));
       }
-      for (const [functionName, functions] of changesOf(file, cli.codeMaskOf)) changedBy.set(`${id}#${functionName}`, functions);
+      for (const [functionName, functions] of changesOf(file, cli.codeMaskOf)) {
+        changedBy.set(`${id}#${functionName}`, functions);
+        if (functions.length > 0) changedFiles.add(id);
+      }
     }
   }
 
   const found = new Map<string, Omit<CodeFunction, 'relations'>>();
+  const links = new Map<string, SourceLinks>();
+  const aliases = new Map<Project, AliasCache>();
   const { relations, members } = readRelations({
     repository,
     roots: [...roots, ...packages],
     modules,
     overlay,
     paragraph: (text) => cli.joinLinesFlat(text.split(/\n\s*\n/, 1)[0]?.split('\n') ?? []),
-    onFile(id, file) {
+    onFile(id, file, project) {
       const [root, module] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
       if (root !== CLI_ROOT && !texts.has(id)) return;
       if (root === CLI_ROOT) texts.set(id, file.text);
+      if (root === CLI_ROOT || changedFiles.has(id)) {
+        const cache = aliases.get(project) ?? new Map();
+        aliases.set(project, cache);
+        links.set(id, readLinks({ repository, roots: [...roots, ...packages], project, file, fileId: id, isFunction: () => true }, cache));
+      }
       for (const [name, declarations] of catalogDeclarations(file)) {
         const [first, last] = [declarations[0], declarations.at(-1)];
         if (first === undefined || last === undefined) continue;
@@ -161,10 +180,11 @@ export function readGenerated(input: { repository: string; roots: readonly Analy
     if (changes === undefined) throw new Error(`${id} is not written as the functions of the apps are (a declaration at the start of a line, closed by a brace at the start of a line): what the CLI changed in it cannot be told`);
     const file = `${entry.root}:${entry.module}`;
     const source = sources.get(file);
-    generated.set(id, { ...code, ...(source === undefined || sourceFunctions.get(file)?.has(entry.name) !== true ? {} : { source: `${source}#${entry.name}` }), changedBy: changes });
+    const before = sourceFunctions.get(file)?.get(entry.name);
+    generated.set(id, { ...code, ...(source === undefined || before === undefined ? {} : { source: `${source}#${entry.name}` }), changedBy: changes, ...(before === undefined || changes.length === 0 ? {} : { before }) });
   }
   // A record that names no function of the CLI would lead nowhere: the function was renamed or moved, and the record was not.
   const unknown = [...new Set([...generated.values()].flatMap((entry) => entry.changedBy))].filter((id) => !functions.has(id));
   if (unknown.length > 0) throw new Error(`The generated files name functions the CLI does not have: ${unknown.join(', ')}`);
-  return { roots, texts, sources, cli: functions, generated, members };
+  return { roots, texts, sources, cli: functions, generated, members, links };
 }

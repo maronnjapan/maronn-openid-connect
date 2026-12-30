@@ -11,7 +11,7 @@ import type { Implementation, MemberDoc } from './model.js';
 import { Resolver, type ResolverOptions } from './resolve.js';
 import { moduleOf, overlayConfigs, overlayOf, pathOf, type AnalysisRoot, type RootPlace } from './roots.js';
 import { holdsSteps, importedSteps, stepProblems, stepRanges, type StepProblem, type StepRange } from './steps.js';
-import { Compiler, type Overlay, type SourceFile } from './ts.js';
+import { Compiler, type Overlay, type Project, type SourceFile } from './ts.js';
 
 /**
  * The modules of the roots, by root, sorted: every source file under their
@@ -49,8 +49,8 @@ export interface RelationsInput extends Pick<ResolverOptions, 'paragraph' | 'doc
   modules?: ReadonlyMap<string, readonly string[]>;
   /** Files whose text differs from the one on disk (absolute path → text). */
   overlay?: Overlay;
-  /** Called with every file read, while the compiler runs. */
-  onFile?(fileId: string, file: SourceFile): void;
+  /** Called with every file read and the project it is compiled in, while the compiler runs. */
+  onFile?(fileId: string, file: SourceFile, project: Project): void;
 }
 
 export interface CodeRelations {
@@ -79,7 +79,7 @@ export function readRelations(input: RelationsInput): CodeRelations {
         const id = `${root.name}:${module}`;
         files.push({ id, root, module, file });
         for (const name of catalogDeclarations(file).keys()) functions.add(`${id}#${name}`);
-        input.onFile?.(id, file);
+        input.onFile?.(id, file, project);
       }
     }
     const resolvers = new Map<string, Resolver>();

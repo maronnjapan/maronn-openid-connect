@@ -12,6 +12,13 @@ const map = {
   bodies: { 'endpoint:token': { id: 'endpoint:token', endpoint: 'token', name: 'POST /token', package: 'hono', module: 'p.ts', line: 1, summary: 'Token', calls: [], sites: [], frame: '' } },
   members: { 'core:b.ts#Store.get': { id: 'core:b.ts#Store.get', type: 'Store', member: 'get', summary: '', package: 'core', module: 'b.ts', line: 4, implementedBy: ['core:a.ts#inner'] } },
   features: [],
+  generated: {
+    functions: {
+      'generated-hono:p.ts#token': { id: 'generated-hono:p.ts#token', name: 'token', framework: 'hono', path: 'p.ts', key: 'p.ts#token', start: 3, end: 8, changedBy: ['cli:generate.ts#change'], file: 'generated-hono:p.ts' },
+      'generated-hono:a.ts#inner': { id: 'generated-hono:a.ts#inner', name: 'inner', framework: 'hono', path: 'a.ts', key: 'a.ts#inner', start: 5, end: 9, from: 'core:a.ts#inner' },
+    },
+    cli: { 'cli:generate.ts#change': { id: 'cli:generate.ts#change', name: 'change', summary: 'Change it.', source: { file: 'cli:generate.ts', start: 1, end: 2 } } },
+  },
   sources: { 'core:a.ts': { path: 'packages/core/src/a.ts', url: '' }, 'core:b.ts': { path: 'packages/core/src/b.ts', url: '' } },
 } as unknown as MapData;
 const data: CodeIndex = codeIndexOf(map);
@@ -23,6 +30,16 @@ describe('what following the code needs of the map', () => {
       { name: 'POST /token', kind: 'body', summary: 'Token' },
       { 'core:b.ts#Store.get': { type: 'Store', member: 'get', implementedBy: ['core:a.ts#inner'] } },
       map.sources,
+    ]);
+  });
+});
+
+describe('the code of the CLI and the generated code', () => {
+  it('should open the functions of the CLI and the generated functions it changed, not those that are the code of the apps', () => {
+    expect([data.frames['cli:generate.ts#change'], data.frames['generated-hono:p.ts#token'], data.frames['generated-hono:a.ts#inner']]).toEqual([
+      { name: 'change', kind: 'function', summary: 'Change it.', source: { file: 'cli:generate.ts', start: 1, end: 2 } },
+      { name: 'token', kind: 'function', source: { file: 'generated-hono:p.ts', start: 3, end: 8 } },
+      undefined,
     ]);
   });
 });

@@ -125,6 +125,24 @@ describe('the view in a hash', () => {
   });
 });
 
+describe('the generated code in a hash', () => {
+  const made = (framework: string, path: string, name: string) => ({ id: `generated-${framework}:${path}#${name}`, name, framework, path, key: `${path}#${name}`, start: 1, end: 2, changedBy: ['cli:generate.ts#transformPipeline'] });
+  const entries = ['hono', 'nextjs'].flatMap((framework) => [made(framework, 'token/pipeline.ts', 'token'), made(framework, 'a/pipeline.ts', 'run'), made(framework, 'b/pipeline.ts', 'run')]);
+  const withGenerated = { ...data, generated: { functions: Object.fromEntries(entries.map((entry) => [entry.id, entry])), cli: {} } } as MapData;
+
+  it('should round-trip the list, a function by its name, and one whose name is shared by its module too', () => {
+    const list: View = { ...defaults, generated: '' };
+    const token: View = { ...defaults, framework: 'nextjs', generated: 'token/pipeline.ts#token' };
+    const shared: View = { ...defaults, generated: 'b/pipeline.ts#run' };
+    expect([list, token, shared].map((view) => buildHash(view, withGenerated))).toEqual(['hono--generated', 'nextjs--generated--token', 'hono--generated--run--b%2Fpipeline.ts']);
+    expect(['#hono--generated', '#nextjs--generated--token', '#hono--generated--run--b%2Fpipeline.ts'].map((hash) => parseHash(hash, withGenerated, defaults))).toEqual([list, token, shared]);
+  });
+
+  it('should open the list for a function the CLI does not change', () => {
+    expect(parseHash('#hono--generated--nothing', withGenerated, defaults).generated).toBe('');
+  });
+});
+
 describe('the history in a hash', () => {
   it('should write the list and a change, and read them back with or without the framework', () => {
     const list: View = { ...defaults, history: '' };

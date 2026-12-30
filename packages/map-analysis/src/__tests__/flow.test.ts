@@ -77,6 +77,17 @@ describe('the ways to a node', () => {
     ]);
   });
 
+  it('should name a step the frame runs at two places by the sides each is inside of', () => {
+    const issue = (id: string): TreeNode => ({ id, kind: 'block', lines: [3, 3], code: '[issue]', step: { id: 'issue', label: '認可コードを発行する' }, branches: [{ key: 'body', label: '認可コードを発行する', nodes: [returned(`${id}s0`, 'return issue()')] }] });
+    const guard = (id: string, subject: string): TreeNode => ({ id, kind: 'if', lines: [2, 4], code: `if (${subject})`, subject, form: 'guard', branches: [{ key: 'true', label: '成立', nodes: [issue(`${id}t0`)] }, { key: 'false', label: '不成立', nodes: [] }] });
+    const pipeline = tree('pipeline', [guard('s0', 'silent'), guard('s1', 'sso'), returned('s2', 'return login()')]);
+
+    expect(frameSelections(pipeline).filter(({ kind }) => kind === 'step').map(({ name, decisions }) => [name, decisions])).toEqual([
+      ['認可コードを発行する（silent: 成立）', { s0: 'true' }],
+      ['認可コードを発行する（sso: 成立）', { s0: 'false', s1: 'true' }],
+    ]);
+  });
+
   it('should name two catches that end the same by what their tries run first', () => {
     const attempt = (id: string, callee: string): TreeNode => ({ id, kind: 'try', lines: [2, 6], code: 'try … catch', subject: '例外', branches: [{ key: 'try', label: '例外なし', nodes: [call(`${id}b0`, callee)] }, { key: 'catch', label: '例外が起きたとき', nodes: [returned(`${id}h0`, 'return null')] }] });
     const parse = tree('parse', [attempt('s0', 'core:a.ts#decode'), attempt('s1', 'core:a.ts#split'), returned('s2', 'return value')]);

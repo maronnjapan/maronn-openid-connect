@@ -153,11 +153,11 @@ export function readCommentIndex(definition: ExtractionDefinition, packageRoot =
 }
 
 /**
- * The file (`root:module`) the ids of the comments file name a file of a
- * source by: the library that holds it (core, inside the Hono source), else
- * the source.
+ * The id (`root:module`) the comments file and the code graph name a file of
+ * a source by: under the library that holds it (core, inside the Hono
+ * source), else under the source.
  */
-export function commentFileOf(name: string, path: string, definition: ExtractionDefinition): string {
+export function fileIdOf(name: string, path: string, definition: ExtractionDefinition): string {
   const source = definition.sources[name];
   if (!source) throw new Error(`extract.json has no source "${name}"`);
   const place = posix.join(posix.normalize(source.directory), path);
@@ -178,9 +178,9 @@ export function twinOf(name: string, path: string, definition: ExtractionDefinit
 
 /** The files (`root:module`) a file of a source reads the words of its declarations from: its own, then for a file of a twin directory that of its twin. */
 export function commentFilesOf(name: string, path: string, definition: ExtractionDefinition): string[] {
-  const files = [commentFileOf(name, path, definition)];
+  const files = [fileIdOf(name, path, definition)];
   const twin = twinOf(name, path, definition);
-  if (twin !== undefined) files.push(commentFileOf(twin.source, twin.path, definition));
+  if (twin !== undefined) files.push(fileIdOf(twin.source, twin.path, definition));
   return files;
 }
 

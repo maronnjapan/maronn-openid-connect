@@ -7,7 +7,7 @@
 import { posix } from 'node:path';
 import type { StepMeta } from '../extract/meta.js';
 import { parseImports, parseOwnerBlocks, type OwnerBlock } from '../extract/source.js';
-import type { GeneratedFile } from '../generated-file.js';
+import { withContent, type GeneratedFile } from '../generated-file.js';
 import { STEPS_CONFIG_FILENAME, type ConfiguredRoute } from './config.js';
 import type { StepValue } from './values.js';
 
@@ -239,7 +239,7 @@ export function finishCalls(file: GeneratedFile, { base, extension }: StepLayout
   ];
   // Before the first import, not at the top: the first comment of a page names the JSX it is written in.
   const start = Math.min(...imports.map((declaration) => declaration.start));
-  return { ...file, content: `${content.slice(0, start)}${added.join('\n')}\n${content.slice(start)}` };
+  return withContent(file, 'cli:steps/steps.ts#finishCalls', `${content.slice(0, start)}${added.join('\n')}\n${content.slice(start)}`);
 }
 
 /**
@@ -457,6 +457,9 @@ export function pathsOf(files: readonly GeneratedFile[], { nextjs }: StepLayout)
   });
 }
 
+/** addRoutes() as the files it writes and changes name it. */
+const ADD_ROUTES = 'cli:steps/steps.ts#addRoutes';
+
 /** The files with the routes added: custom-routes.ts, and their registration. */
 export function addRoutes(files: readonly GeneratedFile[], routes: readonly ConfiguredRoute[], layout: StepLayout): GeneratedFile[] {
   if (routes.length === 0) return [...files];
@@ -469,9 +472,7 @@ export function addRoutes(files: readonly GeneratedFile[], routes: readonly Conf
 } satisfies ProviderRoute;
 `,
   );
-  const module: GeneratedFile = {
-    path: `${base}custom-routes.ts`,
-    content: `import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from './endpoints/handler${extension}';
+  const module = withContent({ path: `${base}custom-routes.ts`, content: '' }, ADD_ROUTES, `import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from './endpoints/handler${extension}';
 import { checkedResponse } from './step-values${extension}';
 import steps from './steps.config${extension}';
 
@@ -482,23 +483,19 @@ async function answer(path: string, { request }: EndpointInput): Promise<Provide
   return toResponse(checkedResponse(await route.run(request)));
 }
 
-${definitions.join('\n')}`,
-  };
+${definitions.join('\n')}`);
   if (nextjs) {
     const pages = routes.map(({ path, methods }, index): GeneratedFile => {
       const file = `${path.slice(1)}/route.ts`;
       const to = (target: string) => posix.relative(posix.dirname(file), base + target);
-      return {
-        path: file,
-        content: `import { ${names[index]} } from '${to('custom-routes')}';
+      return withContent({ path: file, content: '' }, ADD_ROUTES, `import { ${names[index]} } from '${to('custom-routes')}';
 import { routeHandlers } from '${to('nextjs')}';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export const { ${methods.join(', ')} } = routeHandlers(${names[index]});
-`,
-      };
+`);
     });
     return [...files, module, ...pages];
   }
@@ -509,7 +506,7 @@ export const { ${methods.join(', ')} } = routeHandlers(${names[index]});
       .replace(/^import /m, () => `import { ${names.join(', ')} } from '../custom-routes.js';\nimport `)
       .replace(/\n\];\s*$/, () => `\n  { id: 'custom-routes', routes: [${names.join(', ')}] },\n];\n`);
     if (!content.includes("id: 'custom-routes'")) throw new Error('features/enabled.ts does not end with the list of the features');
-    return { ...file, content };
+    return withContent(file, ADD_ROUTES, content);
   });
   return [...registered, module];
 }

@@ -41,7 +41,7 @@
  */
 import { posix } from 'node:path';
 import type { DbKind } from './db.js';
-import type { GeneratedFile } from './generated-file.js';
+import { withContent, type GeneratedFile } from './generated-file.js';
 import { enabledFeatureIds, type OidcFeatureConfig } from './registry.js';
 import { checkStepsConfig, EMPTY_STEPS_CONFIG, readStepsConfig, STEPS_CONFIG_FILENAME, type StepChanges } from './steps/config.js';
 import {
@@ -71,6 +71,7 @@ import {
   resolveRelative,
 } from './extract/source.js';
 import {
+  fileIdOf,
   readExtractionDefinition,
   readSourceCatalog,
   readSourceFiles,
@@ -237,52 +238,63 @@ export function generateProvider(options: ExtractOptions): GeneratedProvider {
   };
 
   for (const [sourcePath, outputPath] of placement) {
-    let content = sourceFiles.get(sourcePath) ?? '';
     const rootPath = sourcePath.startsWith(`${framework.root}/`) ? sourcePath.slice(framework.root.length + 1) : undefined;
+    let file: GeneratedFile = {
+      path: outputPath,
+      content: sourceFiles.get(sourcePath) ?? '',
+      ...(rootPath === `${paths.db}/${dbKind}/instance.ts` ? { userOwned: true } : {}),
+      source: sourceFileIdOf(framework, sourcePath, definition),
+    };
+    // Every change goes through here, so the file names the functions that made it.
+    const change = (by: string, transform: (content: string) => string) => {
+      file = withContent(file, by, transform(file.content));
+    };
 
-    if (rootPath === paths.featureList) content = renderEnabledFeatures(content, enabled);
-    if (rootPath === paths.scopes) content = renderCustomScopes(content, options.scopes ?? []);
+    if (rootPath === paths.featureList) change('cli:generate.ts#renderEnabledFeatures', (content) => renderEnabledFeatures(content, enabled));
+    if (rootPath === paths.scopes) change('cli:generate.ts#renderCustomScopes', (content) => renderCustomScopes(content, options.scopes ?? []));
     if (rootPath !== undefined && /(^|\/)endpoint\.ts$/.test(rootPath)) {
-      content = endpointForOutput(content, rootPath, catalog, enabled, options.steps);
+      change('cli:generate.ts#endpointForOutput', (content) => endpointForOutput(content, rootPath, catalog, enabled, options.steps));
     }
     if (rootPath !== undefined && holdsBlocks(rootPath)) {
-      content = transformPipeline(content, rootPath, enabled, catalog, keptStepsOf(rootPath, catalog, options.steps), withCalls);
+      change('cli:generate.ts#transformPipeline', (content) =>
+        transformPipeline(content, rootPath, enabled, catalog, keptStepsOf(rootPath, catalog, options.steps), withCalls),
+      );
     }
     if (rootPath !== undefined) {
       // A page or a handler that calls the functions of a pipeline stops passing what they no longer take.
-      for (const pipelineRoot of importedPipelines(sourcePath, content, framework.root, known)) {
+      for (const pipelineRoot of importedPipelines(sourcePath, file.content, framework.root, known)) {
         const pipelineSource = sourceFiles.get(`${framework.root}/${pipelineRoot}`) ?? '';
         const pipeline = transformPipeline(pipelineSource, pipelineRoot, enabled, catalog, keptStepsOf(pipelineRoot, catalog, options.steps), withCalls);
         const dropped = droppedParameters(pipelineSource, pipeline);
-        if (dropped.size > 0) content = dropUnusedImports(dropArguments(content, dropped));
+        if (dropped.size > 0) change('cli:generate.ts#dropArguments', (content) => dropUnusedImports(dropArguments(content, dropped)));
       }
     }
-    content = removeImports(content, (declaration) => {
-      const target = resolveRelative(sourcePath, declaration.specifier, known);
-      return target !== undefined && isDisabledFeatureFile(target, framework, enabled);
-    });
-    content = mapSpecifiers(content, (specifier) => {
-      const target = resolveRelative(sourcePath, specifier, known);
-      if (target === undefined) {
-        if (specifier.startsWith('.')) {
-          throw new Error(`${sourcePath} imports ${specifier}, which is not part of the source`);
+    change('cli:extract/source.ts#removeImports', (content) =>
+      removeImports(content, (declaration) => {
+        const target = resolveRelative(sourcePath, declaration.specifier, known);
+        return target !== undefined && isDisabledFeatureFile(target, framework, enabled);
+      }),
+    );
+    change('cli:extract/source.ts#mapSpecifiers', (content) =>
+      mapSpecifiers(content, (specifier) => {
+        const target = resolveRelative(sourcePath, specifier, known);
+        if (target === undefined) {
+          if (specifier.startsWith('.')) {
+            throw new Error(`${sourcePath} imports ${specifier}, which is not part of the source`);
+          }
+          return undefined;
         }
-        return undefined;
-      }
-      // The app's db/index.ts re-exports one kind; the output's is that kind's own.
-      const placed =
-        target === `${framework.root}/${paths.db}/index.ts` ? `${framework.root}/${paths.db}/${dbKind}/index.ts` : target;
-      const targetOutput = placement.get(placed);
-      if (targetOutput === undefined) {
-        throw new Error(`${sourcePath} imports ${specifier}, which this generation leaves out`);
-      }
-      return outputSpecifier(outputPath, targetOutput, specifier, framework.layout);
-    });
-    files.push({
-      path: outputPath,
-      content,
-      ...(rootPath === `${paths.db}/${dbKind}/instance.ts` ? { userOwned: true } : {}),
-    });
+        // The app's db/index.ts re-exports one kind; the output's is that kind's own.
+        const placed =
+          target === `${framework.root}/${paths.db}/index.ts` ? `${framework.root}/${paths.db}/${dbKind}/index.ts` : target;
+        const targetOutput = placement.get(placed);
+        if (targetOutput === undefined) {
+          throw new Error(`${sourcePath} imports ${specifier}, which this generation leaves out`);
+        }
+        return outputSpecifier(outputPath, targetOutput, specifier, framework.layout);
+      }),
+    );
+    files.push(file);
   }
 
   const endpoints = [...stepEndpoints.values()].sort((a, b) => a.order - b.order);
@@ -293,12 +305,21 @@ export function generateProvider(options: ExtractOptions): GeneratedProvider {
   if (endpoints.length === 0) return { files: generated.sort((a, b) => a.path.localeCompare(b.path)), stepEndpoints: endpoints, stepChanges };
   const all: GeneratedFile[] = [
     ...addRoutes(generated, stepsConfig.routes, stepLayout),
-    { path: `${stepLayout.base}step-values.ts`, content: renderStepValues(endpoints, stepLayout) },
+    withContent({ path: `${stepLayout.base}step-values.ts`, content: '' }, 'cli:steps/steps.ts#renderStepValues', renderStepValues(endpoints, stepLayout)),
     options.stepsConfig === undefined
-      ? { path: `${stepLayout.base}${STEPS_CONFIG_FILENAME}`, content: renderStepsConfig(endpoints, stepLayout) }
+      ? withContent({ path: `${stepLayout.base}${STEPS_CONFIG_FILENAME}`, content: '' }, 'cli:steps/steps.ts#renderStepsConfig', renderStepsConfig(endpoints, stepLayout))
       : { path: `${stepLayout.base}${STEPS_CONFIG_FILENAME}`, content: options.stepsConfig, userOwned: true },
   ];
   return { files: all.sort((a, b) => a.path.localeCompare(b.path)), stepEndpoints: endpoints, stepChanges };
+}
+
+/** The file of the apps a source path names, by its id in the code graph: that of the library for a file withLibraries() put in place (core). */
+function sourceFileIdOf(framework: FrameworkDefinition, sourcePath: string, definition: ExtractionDefinition): string {
+  for (const [library, directory] of Object.entries(framework.libraries ?? {})) {
+    const prefix = `${framework.root}/${directory}/`;
+    if (sourcePath.startsWith(prefix)) return `${library}:${sourcePath.slice(prefix.length)}`;
+  }
+  return fileIdOf(framework.source, sourcePath, definition);
 }
 
 /** The step ids a flow document keeps for the endpoint of a file of blocks, in order; undefined without a rearrangement. */

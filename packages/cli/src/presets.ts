@@ -1,4 +1,4 @@
-import type { GeneratedFile } from './generated-file.js';
+import { withContent, type GeneratedFile } from './generated-file.js';
 import type { OidcFeatureConfig } from './registry.js';
 
 /** CLI で既存の機能を組み合わせる。実行時の機能一覧にプロファイルを追加しない。 */
@@ -14,9 +14,10 @@ export function selectFapi2Features(enable: string[], disable: string[]): void {
 
 /** 生成元が変わった場合、設定の一部だけを適用した OP を出力しない。 */
 function configure(files: GeneratedFile[], path: string, original: string, replacement: string): void {
-  const file = files.find(f => f.path === path || f.path === '_oidc-provider/' + path);
+  const index = files.findIndex(f => f.path === path || f.path === '_oidc-provider/' + path);
+  const file = files[index];
   if (!file || file.content.split(original).length !== 2) throw new Error('Cannot configure ' + path + ' for --fapi2');
-  file.content = file.content.replace(original, replacement);
+  files[index] = withContent(file, 'cli:presets.ts#configureFapi2', file.content.replace(original, replacement));
 }
 
 /** 生成した各仕様の設定に値を入れる。認証、検証、発行は通常と同じ処理を通る。 */

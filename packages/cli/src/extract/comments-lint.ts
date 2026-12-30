@@ -30,7 +30,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 import { LANGUAGES, declarationIdOf, declarationOf, isNoteId, noteMarkersOf, parseComments, type Comment, type CommentStore } from './comments.js';
 import { codeMaskOf, tokenize, type FlowComment } from './tokens.js';
-import { commentFileOf, twinOf, type ExtractionDefinition } from './templates.js';
+import { fileIdOf, twinOf, type ExtractionDefinition } from './templates.js';
 
 export interface CommentsViolation {
   /** The path of the file, as the caller names it. */
@@ -272,7 +272,7 @@ export function lintRepositoryComments(definition: ExtractionDefinition, package
       if (declaration === undefined || !declaration.file.startsWith(`${name}:`)) continue;
       const twin = twinOf(name, declaration.file.slice(name.length + 1), definition);
       if (twin === undefined) continue;
-      const other = declarationIdOf(commentFileOf(twin.source, twin.path, definition), declaration.name);
+      const other = declarationIdOf(fileIdOf(twin.source, twin.path, definition), declaration.name);
       const said = store.comments.get(other);
       if (said !== undefined && sameWords(said, comment)) {
         violations.push({ path: home, line: at(comment.id), rule: 'comment-same-as-twin', message: `${comment.id} says what the entry of its twin says (${other}): delete it, the declaration takes the words of its twin` });

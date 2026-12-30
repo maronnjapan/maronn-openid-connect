@@ -18,7 +18,7 @@ import {
 import { describeFunctions, type FunctionRoot } from '../extract/functions.js';
 import { buildSourceCatalog, readEndpointMeta } from '../extract/meta.js';
 import { extractProvider } from '../generate.js';
-import { commentFileOf, commentFilesOf, readCommentIndex, readExtractionDefinition, readFunctionRoots, readSourceComments, readSourceFiles, twinOf, type ExtractionDefinition } from '../extract/templates.js';
+import { fileIdOf, commentFilesOf, readCommentIndex, readExtractionDefinition, readFunctionRoots, readSourceComments, readSourceFiles, twinOf, type ExtractionDefinition } from '../extract/templates.js';
 
 const COMMENTS = JSON.stringify([
   {
@@ -307,9 +307,9 @@ describe('the files the ids name', () => {
   };
 
   it('should name a file of a source by the source, and a file of a library inside it by the library', () => {
-    expect(commentFileOf('hono', 'oidc-provider/client-auth.ts', definition)).toBe('hono:oidc-provider/client-auth.ts');
-    expect(commentFileOf('hono', 'oidc-provider/core/pkce.ts', definition)).toBe('core:pkce.ts');
-    expect(commentFileOf('nextjs', 'app/token/route.ts', definition)).toBe('nextjs:app/token/route.ts');
+    expect(fileIdOf('hono', 'oidc-provider/client-auth.ts', definition)).toBe('hono:oidc-provider/client-auth.ts');
+    expect(fileIdOf('hono', 'oidc-provider/core/pkce.ts', definition)).toBe('core:pkce.ts');
+    expect(fileIdOf('nextjs', 'app/token/route.ts', definition)).toBe('nextjs:app/token/route.ts');
   });
 
   it('should name the twin of a file of a twin directory after its own file, by the root that holds it', () => {

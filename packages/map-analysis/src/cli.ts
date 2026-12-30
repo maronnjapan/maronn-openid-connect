@@ -31,6 +31,17 @@ export interface CatalogCard {
   throws?: string[];
 }
 
+/** A file of a generated provider, with where it came from (packages/cli/src/generated-file.ts). */
+export interface GeneratedFile {
+  /** The path under the output directory. */
+  path: string;
+  content: string;
+  /** The file of the apps it is made from (`hono:oidc-provider/config.ts`, `core:pkce.ts`); absent for one the CLI writes itself. */
+  source?: string;
+  /** The functions of the CLI that changed its content, in the order they ran, each with the content it was given. */
+  changedBy?: ReadonlyArray<{ function: string; before: string }>;
+}
+
 export interface Cli {
   /** The root of the CLI package. */
   packageRoot: string;
@@ -47,6 +58,8 @@ export interface Cli {
   joinLinesFlat(lines: readonly string[]): string;
   /** How the comments file is read, in the language of the build, and its notes put in place of their markers (packages/cli/src/extract/comments.ts). */
   comments: CommentsReader;
+  /** The files `maronn-oidc generate <framework>` writes without a flag: the features on by default. */
+  generate(framework: string): GeneratedFile[];
   /** The specification references a text names, each once, normalized as the catalog writes them (`RFC 6749 §5.2`). */
   specReferencesOf(text: string): string[];
   /** The same owner-block boundaries the generator removes when a feature is off. */
@@ -86,7 +99,7 @@ export async function loadCli(cliDist: string): Promise<Cli> {
   const { codeMaskOf } = await load('extract/tokens.js');
   const { codeOf } = await load('extract/meta.js');
   const { FEATURE_CONFIG_KEYS, FEATURE_REGISTRY, featureKeyOf } = await load('registry.js');
-  const { getAvailableFrameworks } = await load('generator.js');
+  const { generate, getAvailableFrameworks } = await load('generator.js');
   const features = Object.fromEntries((FEATURE_CONFIG_KEYS as string[]).map((key) => [key, true]));
   const definition = readExtractionDefinition() as ExtractionDefinition;
   const roots = readFunctionRoots(definition);
@@ -116,6 +129,7 @@ export async function loadCli(cliDist: string): Promise<Cli> {
       withNotes,
       noteIdsOf: (source: string) => (noteMarkersOf(source) as Array<{ id: string }>).map((marker) => marker.id),
     },
+    generate: (framework: string) => generate({ framework, outputDir: '' }).files as GeneratedFile[],
     specReferencesOf,
     parseOwnerBlocks,
     codeMaskOf(source: string): Uint8Array {

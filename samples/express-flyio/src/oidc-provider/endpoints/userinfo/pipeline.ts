@@ -32,19 +32,14 @@ async function userinfo(deps: ProviderDependencies, request: ProviderRequest): P
   try {
     const dpopAccessToken = undefined;
 
-    // [parse-access-token] Bearer トークンを読み取る — RFC 6750 §2.1 / §2.2
     const accessToken = dpopAccessToken ?? parseUserInfoRequest(userInfoRequest);
 
-    // [resolve-access-token] アクセストークンを取得して検証する — OIDC Core 1.0 §5.3.1 / RFC 6750 §3.1 / RFC 9068 §4
     const tokenInfo = await resolveUserInfoToken(deps, accessToken);
 
-    // [resolve-claims] トークンで開示できるクレームを決める — OIDC Core 1.0 §5.4 / §5.5
     const claims = await resolveUserInfoResponseClaims(deps, tokenInfo);
 
-    // [build-response] レスポンスを組み立てる（JSON か署名付き JWT） — OIDC Core 1.0 §5.3.2
     const userInfoResponse = await buildUserInfoResponse(deps, tokenInfo, claims);
 
-    // [respond] 応答する（no-store） — RFC 6750 §5.2
     return respondUserInfo(userInfoResponse);
   } catch (error) {
     return respondUserInfoError(error, challenges);

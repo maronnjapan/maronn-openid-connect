@@ -74,21 +74,18 @@ async function respond(views: Views, outcome: LogoutOutcome): Promise<ProviderRe
 }
 
 async function endSessionByQuery({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  // [process-end-session-request] id_token_hint を検証し、確認の要否を決める — RP-Initiated Logout 1.0 §2 / §3 / §4
   const outcome = await processEndSessionRequest(deps, endSessionQueryRequestOf(request));
 
   return respond(views, outcome);
 }
 
 async function endSessionByForm({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  // [process-end-session-request] id_token_hint を検証し、確認の要否を決める — RP-Initiated Logout 1.0 §2 / §3 / §4
   const outcome = await processEndSessionRequest(deps, await endSessionFormRequestOf(request));
 
   return respond(views, outcome);
 }
 
 async function approve({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  // [approve-logout] 確認済み: セッションを終える — RP-Initiated Logout 1.0 §2
   const outcome = await approveLogout(deps, await logoutApprovalOf(request));
 
   return respond(views, outcome);

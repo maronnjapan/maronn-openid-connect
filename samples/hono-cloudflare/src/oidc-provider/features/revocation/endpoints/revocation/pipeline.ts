@@ -27,21 +27,16 @@ async function handleRevocationRequest({ deps, request }: EndpointInput): Promis
 
 async function revoke(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
-    // [parse-request] 失効リクエストを解析する — RFC 7009 §2.1
     const { params, authorization } = parseRevocationRequest(await revocationRequestOf(request));
 
     const mutualTls = undefined;
 
-    // [authenticate-client] クライアントを認証する — RFC 7009 §2.1 / OAuth 2.1 §2.3
     const authenticatedClientId = await authenticateRevocationClient(deps, params, authorization, mutualTls);
 
-    // [resolve-token] 提示されたトークンを取得する — RFC 7009 §2.1
     const { token, resolved } = await resolveRevocationTokenTarget(deps, params, authenticatedClientId);
 
-    // [revoke-token] トークンと同じグラントのトークンを失効させる — RFC 7009 §2.1
     await revokeToken(deps, token, resolved, authenticatedClientId);
 
-    // [respond] 空のボディの 200 で応答する — RFC 7009 §2.2
     return respondRevocation();
   } catch (error) {
     return respondRevocationError(error);

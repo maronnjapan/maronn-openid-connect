@@ -30,13 +30,14 @@ export async function issueAccessToken(
     signingKey: SigningKey;
     subject: string;
     validatedRequest: ValidatedTokenRequest;
-    issuedAt: number;
     acr: string | undefined;
     binding?: TokenBinding;
   },
-): Promise<{ accessToken: string; accessTokenPayload: { jti?: string }; audience: string[] }> {
-  const { signingKey, subject, validatedRequest, issuedAt, acr, binding } = input;
+): Promise<{ issuedAt: number; accessToken: string; accessTokenPayload: { jti?: string }; audience: string[] }> {
+  const { signingKey, subject, validatedRequest, acr, binding } = input;
   const config = deps.config;
+
+  const issuedAt = Math.floor(Date.now() / 1000);
 
   const accessTokenIssuer: AccessTokenIssuer =
     config.accessTokenFormat === 'opaque'
@@ -69,5 +70,5 @@ export async function issueAccessToken(
     keyId: signingKey.keyId,
   });
 
-  return { accessToken, accessTokenPayload, audience };
+  return { issuedAt, accessToken, accessTokenPayload, audience };
 }

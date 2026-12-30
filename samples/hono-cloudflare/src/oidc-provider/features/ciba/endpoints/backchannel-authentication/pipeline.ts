@@ -27,21 +27,16 @@ async function handleBackchannelAuthenticationRequest({ deps, request }: Endpoin
 
 async function requestBackchannelAuthentication(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
-    // [parse-request] バックチャネル認証リクエストを解析する — CIBA Core 1.0 §7.1
     const { params, authorization } = parseBackchannelAuthenticationRequest(await backchannelAuthenticationRequestOf(request));
 
     const mutualTls = undefined;
 
-    // [authenticate-client] クライアントを認証する — CIBA Core 1.0 §7.1
     const client = await authenticateCibaClient(deps, params, authorization, mutualTls);
 
-    // [validate-client-scope] 要求されたスコープを登録内容と照合する — RFC 7591 §2 / RFC 6749 §3.3
     validateCibaClientScope(params, client);
 
-    // [create-request] login_hint のユーザーで保留リクエストを作る — CIBA Core 1.0 §7.1 - §7.3
     const cibaResponse = await createBackchannelAuthenticationRequest(deps, params, client);
 
-    // [respond] auth_req_id で応答する（no-store） — CIBA Core 1.0 §7.3
     return respondBackchannelAuthentication(cibaResponse);
   } catch (error) {
     return respondBackchannelAuthenticationError(error);

@@ -22,13 +22,10 @@ async function handleJwksRequest({ deps }: EndpointInput): Promise<ProviderRespo
 
 async function serveJwks(deps: ProviderDependencies): Promise<EndpointResponse> {
   try {
-    // [collect-public-keys] 登録済みの署名鍵をすべて集める
     const keys = collectPublishedKeys(deps);
 
-    // [export-jwks] 公開鍵を JWK Set にまとめる — RFC 7517 §5
     const jwks = await buildJwksDocument(keys);
 
-    // [respond] キャッシュ可能な JWK Set で応答する
     return respondJwks(jwks);
   } catch {
     return { status: 500, body: { error: 'server_error' } };

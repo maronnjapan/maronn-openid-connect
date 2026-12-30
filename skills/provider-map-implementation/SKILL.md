@@ -22,14 +22,14 @@ description: OIDC Provider の振る舞い・配線・地図解析を実装ま�
 - 地図側の候補は、型付き実装/callback の橋、値の構築元の解析、framework の入口を含む解析、理由付きの未解決表示。
 - コード側の候補は、endpoint が呼ぶ型付き helper、名前のある callable 契約、型付き provider/DI、endpoint への展開。
 
-core までの型の経路、feature のオン・オフ、owner block の削除、import 境界、Hono/Next.js の対称性、生成コード、機械的検査、未解決の明示、手書きの到達先が不要なことを比較する。
+core までの型の経路、feature のオン・オフ、機能のステップの削除、import 境界、Hono/Next.js の対称性、生成コード、機械的検査、未解決の明示、手書きの到達先が不要なことを比較する。
 
 振る舞いを endpoint が呼ぶ helper 配下に置き、型で解けない登録・初期化は地図に明示する形を優先する。型付き context を作っただけで構築元まで届くと扱わない。重複する配線、根拠のない即時呼出し、手書きの到達先宣言で切れ目を埋めない。
 
 ## 実装する
 
 - コードの形、地図の解析、規則・検査の追加の順に別コミットにする。振る舞いを検証するテストは対応する変更と一緒に置く。
-- 関数は `function` 宣言、pipeline の step は marker 行。実装のコードにコメントは書かず、関数の振る舞いの一文も文の説明も `comments.json` の要素に書く。関数の要素の `id` は `ルート:ファイル#関数名` で、文の説明はコードに `// [^ID]` の目印を置いて、その ID の要素に書く（`AGENTS.md` の「コードのコメント」）。feature の識別子は owner block 内に置き、base/feature/DB の import 境界を守る。
+- 関数は `function` 宣言で書く。pipeline の step は、`steps/` の関数を 1 文に 1 つずつ呼んで並べ、見出しのコメントは付けない。実装のコードにコメントは書かず、関数の振る舞いの一文も文の説明も `comments.json` の要素に書く。関数の要素の `id` は `ルート:ファイル#関数名` で、文の説明はコードに `// [^ID]` の目印を置いて、その ID の要素に書く（`AGENTS.md` の「コードのコメント」）。feature の識別子は、その feature の step の範囲（step の関数を呼ぶ文から、次の step の関数を呼ぶ文の手前まで）の中に置き、base/feature/DB の import 境界を守る。
 - テストの `expect` は必ず `it` のコールバック本体に書く。共通 helper、test-support、`describe`、`beforeEach` / `beforeAll` / `afterEach` / `afterAll` では呼ばない。helper は準備・操作・値の返却に限り、型・エラー・status・redirect 等の検証を呼び出し元へ移す。`expect.any` 等の非対称 matcher も本体内で作る。Playwright の `test` と `playwright-bdd` の登録済み `Given` / `When` / `Then` は、その runner のテスト本体として同じ規則を適用する。`.github/scripts/lint-expect-scope.mjs`（`pnpm run lint`）で helper を含めて全件確認する。
 - 依頼された箇所だけで終わらず、一覧にした箇所のうち同じ切れ目を持つものも同じ方針に揃える。追えないものは理由付きの診断に残す。
 - Hono を変えたら Next.js にも対応させる。`samples/` は手で直さず、CLI をビルドして `pnpm --filter "./samples/*" run generate` で再生成する。sample 固有の DB instance 等の境界を保つ。

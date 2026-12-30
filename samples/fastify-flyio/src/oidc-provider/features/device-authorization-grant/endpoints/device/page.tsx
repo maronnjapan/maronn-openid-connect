@@ -80,28 +80,24 @@ async function respond(config: ProviderConfig, views: Views, outcome: DeviceOutc
 }
 
 async function showDeviceVerification({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  // [prepare-user-code-form] ユーザーコードの入力フォームを用意する — RFC 8628 §3.3.1
   const outcome = prepareDeviceUserCodeForm(deviceUserCodeQueryOf(request));
 
   return respond(deps.config, views, outcome);
 }
 
 async function submitUserCode({ request, deps, views }: ScreenInput): Promise<ProviderResponse> {
-  // [submit-user-code] user_code を照合し、このブラウザを結び付ける — RFC 8628 §3.3
   const outcome = await submitDeviceUserCode(deps, await deviceUserCodeSubmissionOf(request));
 
   return respond(deps.config, views, outcome);
 }
 
 async function showDeviceApproval({ request, deps, edge, views }: ScreenInput): Promise<ProviderResponse> {
-  // [prepare-approval] ログインを求め、承認画面を用意する — RFC 8628 §3.3
   const outcome = await prepareDeviceApproval(deps, deviceApprovalRequestOf(request, edge));
 
   return respond(deps.config, views, outcome);
 }
 
 async function decideDevice({ request, deps, edge, views }: ScreenInput): Promise<ProviderResponse> {
-  // [submit-decision] デバイスを承認または拒否する — RFC 8628 §3.3
   const outcome = await submitDeviceDecision(deps, await deviceDecisionSubmissionOf(request, edge));
 
   return respond(deps.config, views, outcome);

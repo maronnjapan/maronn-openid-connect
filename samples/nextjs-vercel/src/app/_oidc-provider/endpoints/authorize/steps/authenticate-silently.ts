@@ -21,7 +21,7 @@ export const meta = step({
   label: 'prompt=none: 画面を出さずに認証する',
   spec: 'OIDC Core 1.0 §3.1.2.1',
   function: 'completePromptNoneRequest',
-  consumes: ['request', 'edge', 'promptValues', 'transactionId', 'transaction', 'verifiedHintSubject', 'issuer', 'responseMode'],
+  consumes: ['request', 'edge', 'transactionId', 'transaction', 'verifiedHintSubject', 'issuer', 'responseMode'],
   optional: ['responseMode'],
   produces: [],
   removable: true,
@@ -34,7 +34,6 @@ export async function completePromptNoneRequest(
   >,
   sessionRequest: SessionRequestInput,
   input: {
-    promptValues: string[];
     transactionId: string;
     transaction: AuthTransaction;
     verifiedHintSubject: string | undefined;
@@ -42,7 +41,8 @@ export async function completePromptNoneRequest(
     responseMode: AuthorizationResponseMode | undefined;
   },
 ): Promise<{ session: ProviderSession } | AuthorizationOutcome | undefined> {
-  const { promptValues, transactionId, transaction, verifiedHintSubject, issuer, responseMode } = input;
+  const { transactionId, transaction, verifiedHintSubject, issuer, responseMode } = input;
+  const promptValues = transaction.prompt?.trim().split(/\s+/).filter(Boolean) ?? [];
   if (!promptValues.includes('none')) return undefined;
 
   const transactionStore = deps.transactionStore;

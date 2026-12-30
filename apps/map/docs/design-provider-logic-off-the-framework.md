@@ -266,5 +266,5 @@ Next.js のツリーについて、lint が確かめることは次のとおり�
 - `framework-type`、`framework-import`、`context-parameter`：`_oidc-provider/` の下の共有の関数が、`Request` / `Response` を受け渡さず、`next/*` を import しない
 - `endpoint-missing`、`endpoint-differs`、`step-order`：Hono の `endpoint.ts` ごとに、同じ内容の `endpoint.ts` を持つ `route.ts` か `pipeline.ts` があり、step id の並びが同じである
 
-残っているのは、「採らなかった案」に挙げた二つ（ブロックを持つ関数の一本化、Next.js のツリーの生成）と、ステップの meta に手で書いた `calls` である。
-`calls` は `maronn-oidc explain` の出力に出るので、消すかどうかは別に決める。
+残っているのは、「採らなかった案」に挙げた二つ（ブロックを持つ関数の一本化、Next.js のツリーの生成）である。
+ステップの meta に手で書いた `calls` も残っていたが、CLI のビルドが呼び出し先を型から調べるようにしたときに消した。

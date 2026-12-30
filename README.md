@@ -98,6 +98,7 @@ API の互換性は保証しません。
 | `packages/google-login` | ログイン画面に「Google でログイン」を加える拡張のパッケージ（`@maronn-openid-connect/google-login`）。npm に公開している |
 | `apps/map` | 生成される OP の処理を、エンドポイントから core までブラウザでたどるページ（Provider Map） |
 | `apps/tests` | エンドポイントとステップごとに、テストケースを見るページ。Provider Map と一緒に配る |
+| `packages/code-graph` | 関数の呼び出し、インターフェースの実装、ステップの範囲を、コードから調べるパッケージ。CLI と Provider Map のビルドが使う |
 | `packages/map-analysis`、`packages/live-op`、`packages/test-catalog`、`packages/test-reach` | Provider Map とテストの画面のデータを作るパッケージ |
 | `docs/library-document` | ライブラリのドキュメントのサイト。使い方だけを書く |
 | `samples/*` | CLI で生成した OP を、実際のフレームワークとデプロイ先で確かめるサンプル |

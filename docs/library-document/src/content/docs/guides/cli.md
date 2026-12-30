@@ -198,7 +198,7 @@ function toResponse({ status, headers, cookies, body }: ProviderResponse): Respo
 Node.js の `http` の上で動くフレームワークでは、Express の出力の `express.ts` にある `toProviderRequest()` と `sendResponse()` が手本になります。
 画面は `hono/jsx` で文字列の HTML を作るので、移した後も `hono` の package は必要です。
 
-機能ごとのコードは `features/<feature-id>/` にまとまっています。機能のエンドポイント（`features/par/endpoints/par/` など）、設定（`features/par/config.ts` の `parConfig` など）、ストア、画面がこのディレクトリにあり、`features/<feature-id>/feature.ts` がその機能の OP に足すもの（ルート、discovery のメタデータ、ステップが受け取る依存、設定の既定値、トークンエンドポイントの grant、同意で戻す応答モード、ログイン画面のログイン方式）を宣言します。標準のエンドポイントの中で動く機能のステップは、パイプラインの `// [step-id] (feature: <feature-id>) ラベル — 仕様` の印が付いたブロックから呼ばれます。無効にした機能のディレクトリは出力されず、パイプラインからもその機能のブロックと import が消えます。各エンドポイントの `endpoint.ts` からも、その機能のステップの行とそのステップに出入りする矢印の行が消えます。
+機能ごとのコードは `features/<feature-id>/` にまとまっています。機能のエンドポイント（`features/par/endpoints/par/` など）、設定（`features/par/config.ts` の `parConfig` など）、ストア、画面がこのディレクトリにあり、`features/<feature-id>/feature.ts` がその機能の OP に足すもの（ルート、discovery のメタデータ、ステップが受け取る依存、設定の既定値、トークンエンドポイントの grant、同意で戻す応答モード、ログイン画面のログイン方式）を宣言します。標準のエンドポイントの中で動く機能のステップは、エンドポイントの `pipeline.ts` から呼ばれます。どの機能のステップかは、呼んでいる関数の import のパス（`features/<feature-id>/steps/`）で分かります。無効にした機能のディレクトリは出力されず、パイプラインからもその機能のステップの呼び出しと import が消えます。各エンドポイントの `endpoint.ts` からも、その機能のステップの行とそのステップに出入りする矢印の行が消えます。
 
 ### Screen Routes (page.tsx) and Logic (pipeline.ts / steps/)
 
@@ -207,7 +207,7 @@ Node.js の `http` の上で動くフレームワークでは、Express の出�
 | 層 | ファイル | 役割 |
 |---|---|---|
 | 画面用ルーティング | `endpoints/authorize/page.ts` / `endpoints/login/page.tsx` / `endpoints/consent/page.tsx` と、共有の `pages/errors.tsx` / `pages/respond.ts`（機能有効時: `features/device-authorization-grant/endpoints/device/page.tsx` / `features/ciba/endpoints/ciba/page.tsx` / `features/rp-initiated-logout/endpoints/logout/page.tsx` / `features/google-login/endpoints/login-google/page.ts` / `features/session-management/endpoints/check-session/page.ts`） | ブラウザ向けのルートは **GET も POST も** ここにあります（`GET\|POST /authorize`・`GET\|POST /login`・`GET\|POST /consent` など）。リクエストを読み、ロジックの関数を 1 回呼び、返ってきた結果（outcome）を画面かリダイレクトに変換します。ロジックは持ちません |
-| ロジック | `endpoints/*/pipeline.ts` と `endpoints/*/steps/*.ts`（機能のものは `features/<feature-id>/` の下） | OIDC のロジック本体。`token` / `userinfo` などの JSON エンドポイントは、`pipeline.ts` がルート（`tokenRoute` など）とハンドラーを持ちます。ブラウザ向けの各エンドポイント（`authorize` / `login` / `consent` / `device` / `ciba` / `logout`）のロジックは HTTP のレスポンスを返さない関数（`processAuthorizationRequest()` / `prepareLogin()` / `submitLogin()` / `submitConsent()`、device などは `steps/` の `submitDeviceUserCode()` など）で、結果を `kind` 付きの outcome（リダイレクト先 `location`、付与する `cookies`、画面データ、またはエラー）として返します。outcome の型は各エンドポイントの `screen.ts` か `outcome.ts` にあります。画面の描画、リダイレクト、`Set-Cookie` の付与は `page.tsx` に任せ、`page.tsx` も import しません（ログイン画面に並べる方式も、`describe-login-screen` のステップは表示用の値だけを返し、`page.tsx` が同じ `id` のビューで描きます）。ステップは 1 ファイルに export 関数を 1 つ持ち（`endpoints/token/steps/parse-request.ts` の `parseTokenRequest()` など）、`pipeline.ts` はそれらを `// [parse-request]` のようなステップ ID のコメントを添えて順に呼びます。関数の並びは `maronn-oidc graph --detail steps` が描く箱の並びと同じです |
+| ロジック | `endpoints/*/pipeline.ts` と `endpoints/*/steps/*.ts`（機能のものは `features/<feature-id>/` の下） | OIDC のロジック本体。`token` / `userinfo` などの JSON エンドポイントは、`pipeline.ts` がルート（`tokenRoute` など）とハンドラーを持ちます。ブラウザ向けの各エンドポイント（`authorize` / `login` / `consent` / `device` / `ciba` / `logout`）のロジックは HTTP のレスポンスを返さない関数（`processAuthorizationRequest()` / `prepareLogin()` / `submitLogin()` / `submitConsent()`、device などは `steps/` の `submitDeviceUserCode()` など）で、結果を `kind` 付きの outcome（リダイレクト先 `location`、付与する `cookies`、画面データ、またはエラー）として返します。outcome の型は各エンドポイントの `screen.ts` か `outcome.ts` にあります。画面の描画、リダイレクト、`Set-Cookie` の付与は `page.tsx` に任せ、`page.tsx` も import しません（ログイン画面に並べる方式も、`describe-login-screen` のステップは表示用の値だけを返し、`page.tsx` が同じ `id` のビューで描きます）。ステップは 1 ファイルに export 関数を 1 つ持ち（`endpoints/token/steps/parse-request.ts` の `parseTokenRequest()` など）、`pipeline.ts` はそれらを順に呼びます。関数の並びは `maronn-oidc graph --detail steps` が描く箱の並びと同じです |
 
 たとえば `POST /login` は `endpoints/login/page.tsx` がフォームを読んで `submitLogin()`（`endpoints/login/pipeline.ts`）を呼び、`{ kind: 'authenticated', cookies }` なら Cookie を付けて `/consent` へ 302、`{ kind: 'continue' }` なら次のフォームを出すために `/login` へ 302、`{ kind: 'invalid_credentials' }` ならフォームを再表示、`{ kind: 'locked_out' }` なら 429 のエラー画面、という変換だけをします。
 
@@ -230,7 +230,7 @@ Next.js では、App Router の機能をそのまま使ったコードを `--out
 export const { POST, OPTIONS } = routeHandlers(tokenRoute);
 ```
 
-`/token` の挙動を知りたければ、`_oidc-provider/endpoints/token/pipeline.ts` を上から読みます。ステップを呼ぶブロックには Hono / Express / Fastify と同じ `// [step-id] ラベル — 仕様` の印が付き、隣の `endpoint.ts` がステップの並びを記述します。
+`/token` の挙動を知りたければ、`_oidc-provider/endpoints/token/pipeline.ts` を上から読みます。ステップの関数が、Hono / Express / Fastify と同じ順に呼ばれます。隣の `endpoint.ts` がステップの並びを記述します。
 
 Next.js を import するのは、`_oidc-provider/` の中では `nextjs.ts` だけです。エンドポイントの処理（`pipeline.ts`、`endpoint.ts`）、CORS と 405 の処理（`endpoints/serve.ts`、`cors.ts`）、ステップとその下の関数（`endpoints/`、`features/<id>/`、`core/` と、`config.ts`、`store.ts`、`resolvers.ts` など）は、Hono の生成物の同じ相対パスのファイルと同じ内容です。内容が Hono の生成物と違うのは、設定を環境変数から読む `provider.ts` と `app.ts`、`edge.ts`、画面を React か HTML の文字列で作る `pages.tsx`、`pages.ts`、`screens.ts`、`pages/`、ログイン方式の画面の型とフォーム（`endpoints/login/` の `login-method-view.ts` と `login-method-form.tsx`）、機能の登録（`features/feature.ts`、`features/enabled.ts`、`features/<id>/feature.ts`）、`db/` の接続です。
 
@@ -494,23 +494,19 @@ flowchart LR
 
 ### 図の箱と生成コードの対応
 
-`--detail steps` の箱は、生成コードの export 関数と 1 対 1 で対応します。箱にはステップの名前（ステップのファイルの `meta` が持つ `label`）、関数名、根拠になる仕様の節が書かれ、生成コードでは、ステップ ID と、箱と同じ名前と仕様の節が、呼び出しの手前のコメント（`// [step-id] Label — Spec`）になります。関数はステップ ID と同じ名前のファイル（`[parse-request]` なら `endpoints/token/steps/parse-request.ts`）にあり、`(feature: <feature-id>)` の印が付いたステップは `features/<feature-id>/steps/` にあります。たとえば `endpoints/token/pipeline.ts` でステップを呼ぶ関数は次の形です。
+`--detail steps` の箱は、生成コードの export 関数と 1 対 1 で対応します。箱にはステップの名前（ステップのファイルの `meta` が持つ `label`）、関数名、根拠になる仕様の節が書かれます。関数はステップ ID と同じ名前のファイル（`parse-request` なら `endpoints/token/steps/parse-request.ts`）にあり、機能のステップは `features/<feature-id>/steps/` にあります。たとえば `endpoints/token/pipeline.ts` でステップを呼ぶ関数は次の形です。
 
 ```typescript
 async function token(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
-    // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
     const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));
 
-    // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
     const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
 
     // ...（grant の検証、鍵の選択、subject の解決、トークンの発行と保存）
 
-    // [build-token-response] トークンレスポンスのボディを組み立てる — OIDC Core 1.0 §3.1.3.3 / RFC 6749 §5.1
     const tokenResponse = buildTokenResponse(deps, { accessToken, idToken, refreshToken, validatedRequest, binding: tokenBinding });
 
-    // [respond] 応答する（no-store） — RFC 6749 §5.1
     return respondToken(tokenResponse);
   } catch (error) {
     return respondTokenError(error);
@@ -544,7 +540,7 @@ maronn-oidc generate hono --flow op-flow.json -o ./oidc-provider
 - 必須のエンドポイント（`authorize` / `token` など）を外す。機能で増えたエンドポイント（`introspection` など）は、`features` のその機能を false にし、エンドポイントとステップも文書から外します
 - `--flow` と `--enable` / `--disable` / `--scope` / `--db` を同時に指定する。文書が機能構成を持っているためです
 
-並べ替えたステップは、どのフレームワークの生成コードでも、`pipeline.ts` のブロックの並びとして反映されます。
+並べ替えたステップは、どのフレームワークの生成コードでも、`pipeline.ts` でステップの関数を呼ぶ順番に反映されます。
 
 フロー文書は、図を UI 上で編集して（箱をドラッグ&ドロップで並べ替えて）生成する、という使い方のための入出力です。CLI だけで使うときは、`graph --format json` の出力を手で編集してください。
 
@@ -946,9 +942,9 @@ core を直接使うときは、`withClientJwksUriKeys()` で同じことがで�
 ## request_uri
 
 `request-object` 機能を有効にした生成 OP は、URL の `request_uri`（Request Object by reference、OIDC Core 1.0 §6.2）から Request Object を取得し、`request` で渡されたものと同じく検証します。
-取得は、認可エンドポイントの `[fetch-request-uri]` のブロックで、クライアントを特定した後、Request Object を検証する前に行います。
+取得は、認可エンドポイントの `fetch-request-uri` のステップで、クライアントを特定した後、Request Object を検証する前に行います。
 取得した Request Object は `request` に置き換わるので、以降の処理は by value と区別しません。
-PAR の `urn:ietf:params:oauth:request_uri:` は PAR の機能が先に解決するので、このブロックは取得しません。
+PAR の `urn:ietf:params:oauth:request_uri:` は PAR の機能が先に解決するので、このステップは取得しません。
 
 | 項目 | 既定値 | 説明 |
 |---|---|---|
@@ -1353,7 +1349,7 @@ Next.js では 1 と 2 を `_oidc-provider/provider.ts` で行います（クラ
 
 ## Explain / Provider Map
 
-`maronn-oidc explain` は、生成される OP を CLI のコマンドから core の関数までたどります。`graph` が描く箱（エンドポイントとステップ）の下にある層、つまりステップの関数が呼ぶ関数とその役割（JSDoc の 1 行目）、根拠になる仕様の節、投げるエラーを表示し、逆に、ある関数がどのステップ・エンドポイント・機能から使われているかも引けます。
+`maronn-oidc explain` は、生成される OP を CLI のコマンドから core の関数までたどります。`graph` が描く箱（エンドポイントとステップ）の下にある層、つまりステップの関数が呼ぶ関数とその役割、根拠になる仕様の節、投げるエラーを表示し、逆に、ある関数がどのステップ・エンドポイント・機能から使われているかも引けます。
 
 ```bash
 maronn-oidc explain                                   # コマンド、フレームワーク、エンドポイント、機能
@@ -1364,7 +1360,8 @@ maronn-oidc explain fn verifyClientSecret --callers   # 関数の役割、呼ぶ
 maronn-oidc explain hono --format json -o map.json    # UI 向けの JSON
 ```
 
-関数の情報は、CLI のビルドが core / experimental / google-login と apps の関数宣言から作る関数カタログ（関数の説明の 1 行目、`@spec`、`@throws`、本体が呼ぶ関数、呼び元）から来ます。ステップが呼ぶ関数はステップのソースから読むので、手で書く一覧はありません。
+ストアやリゾルバのメソッドは `AccessTokenStorage.set` のように表示され、その下の `⇒` の行で実装の場所が分かります。`--db sql` や `--db kv` を付けると、その保存先の実装が表示されます。
+関数の情報は CLI のパッケージに入っているので、TypeScript をインストールしていない環境でも使えます。
 core の関数は `verifyClientSecret()  core client-auth.ts:368` のように、core の中のファイルと行で示されます。生成物の `core/client-auth.ts`（Next.js は `_oidc-provider/core/client-auth.ts`）の同じ行です。生成物の直下にも同じ名前の `client-auth.ts` があるので、`core/` の下を開いてください。
 
 同じ地図を、ブラウザでクリックしながらたどるページ（Provider Map、リポジトリの `apps/map`）があります。

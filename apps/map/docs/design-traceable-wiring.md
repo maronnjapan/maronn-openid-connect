@@ -48,7 +48,7 @@ object literal の callable property は contextual type のメンバーの実�
 - 型付きの依存を、到達の根拠にしない。`deps.clientResolver.findClient()` の型から分かるのは、呼び出しが `ClientResolver` のメンバーであることまでで、どの実装がその値に入っているかは分からない。地図は今までどおり、メンバーの実装への橋（`implements`、(a3)）と、エンドポイントが呼ぶ helper（(b1)）で構築元への到達を確かめる。
 - 依存を組み立てる関数（Hono の `createProvider()` と `createProviderDependencies()`、Next.js の `provider.ts`）は、今までどおり実行トレースの根にしない。機能の `context` フックも「追えない配線」に残る。
 - 型が付いた結果として変わったのは、解析の補いが一つ要らなくなったことだけである。`resolve.ts` は、`c.set('<キー>', 値)` の値の型を集めて `c.get('<キー>')` の型を復元していた（`readContextKeys`）。依存を一つのオブジェクトで渡す形にした後は、コンテキストからキーで読むのは縁（`dependenciesOf()`、`edgeOf()`、`views`）だけになったので、この復元を消した。いまは縁も Hono のコンテキストを受け取らないので、キーで読む箇所は無い（[design-one-file-per-framework.md](design-one-file-per-framework.md)）。消す前と後で、地図のデータ（関数 1340、エンドポイントの本体 8、メンバー 221、配線の診断 1052、追えない呼び出し 21）と、live OP での 148 ケースの照合は同じだった。キーで読んだ値のメソッドを呼ぶコードが新しく入れば、型が分からない呼び出しとして理由付きで残る。
-- ステップの meta と機能の `contribute()` に手で書く `calls`（11 か所）は消していない。消しても、地図の実行トレース、メンバー、配線の診断、148 ケースの照合は同じだった。変わるのは CLI のフロー文書だけで、7 つのステップの `dynamicCalls`（`consentResolver.recordGrant` など）と、機能がフックで足す 4 つの関数（`issueImplicitTokens` など）がステップの `calls` から消え、`maronn-oidc explain` の出力から落ちる。公開する CLI はコンパイラを使わずにソースの文字列から関数カタログを作るので（`packages/cli/src/extract/functions.ts`）、メンバーの呼び出しとフック経由の呼び出しを読めない。手書きの `calls` は地図の補いではなく、CLI の `explain` の入力として残す。到達の根拠にはしない。
+- ステップの meta と機能の `contribute()` に手で書いていた `calls`（11 か所）は消した。地図はもともと使っておらず、CLI の `explain` だけが読んでいた。公開する CLI がコンパイラを使わずに関数カタログを作っていて、メンバーの呼び出しとフック経由の呼び出しを読めなかったためである。いまは CLI のビルドが、地図と同じ `packages/code-graph` で呼び先と実装を型から調べ、`templates/graph.json` に書く。手で書いていた呼び先は、`explain` でどれもたどれる。
 
 ## 継続して確かめる
 

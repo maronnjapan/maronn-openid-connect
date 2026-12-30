@@ -18,7 +18,7 @@ export const meta = step({
   label: '認可レスポンスを組み立てる',
   spec: 'RFC 9207 §2',
   function: 'buildApprovedConsentRedirect',
-  consumes: ['transaction', 'responseParams', 'authCodeData', 'session', 'issuer'],
+  consumes: ['transaction', 'responseParams', 'authCodeData', 'session'],
   produces: ['outcome'],
   removable: false,
 });
@@ -28,13 +28,12 @@ export async function buildConsentRedirect(
   transaction: AuthTransaction,
   redirectUri: string,
   parameters: Record<string, string | undefined>,
-  issuer: string,
   cookies: readonly string[] = [],
 ): Promise<ConsentOutcome> {
   const responseMode = restoreResponseMode(deps, transaction as ResponseModeTransaction);
   const response = responseMode
     ? await responseMode.respond(redirectUri, parameters)
-    : plainQueryResponse(redirectUri, parameters, issuer);
+    : plainQueryResponse(redirectUri, parameters, deps.config.issuer);
   return { kind: 'authorization_response', response, cookies: [buildClearedTransactionCookie(), ...cookies] };
 }
 
@@ -44,8 +43,7 @@ export async function buildApprovedConsentRedirect(
   session: AuthSessionInfo,
   redirectUri: string,
   parameters: Record<string, string | undefined>,
-  issuer: string,
 ): Promise<ConsentOutcome> {
   const extras = await sessionResponseExtrasOf(session.sessionId, { clientId: transaction.clientId, redirectUri });
-  return buildConsentRedirect(deps, transaction, redirectUri, { ...extras.parameters, ...parameters }, issuer, extras.cookies);
+  return buildConsentRedirect(deps, transaction, redirectUri, { ...extras.parameters, ...parameters }, extras.cookies);
 }

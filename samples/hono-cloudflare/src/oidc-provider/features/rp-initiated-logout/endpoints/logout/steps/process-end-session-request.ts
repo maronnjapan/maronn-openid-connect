@@ -23,7 +23,6 @@ export const meta = step({
   label: 'id_token_hint を検証し、確認の要否を決める',
   spec: 'RP-Initiated Logout 1.0 §2 / §3 / §4',
   function: 'processEndSessionRequest',
-  calls: ['clientResolver.findClient', 'browserSessionStore.get'],
   consumes: ['input'],
   produces: ['confirmation'],
   removable: false,

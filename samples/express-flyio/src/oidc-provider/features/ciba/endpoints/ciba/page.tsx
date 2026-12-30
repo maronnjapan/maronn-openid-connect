@@ -50,14 +50,12 @@ async function respond(config: ProviderConfig, views: Views, outcome: CibaOutcom
 }
 
 async function showCibaDevice({ request, deps, edge, views }: ScreenInput): Promise<ProviderResponse> {
-  // [prepare-device] ログインを求め、保留中のリクエストを並べる
   const outcome = await prepareCibaDevice(deps, cibaDeviceRequestOf(request, edge));
 
   return respond(deps.config, views, outcome);
 }
 
 async function decideCiba({ request, deps, edge, views }: ScreenInput): Promise<ProviderResponse> {
-  // [submit-decision] 保留中のリクエストを承認または拒否する — CIBA Core 1.0 §7.1 (authentication device)
   const outcome = await submitCibaDecision(deps, await cibaDecisionSubmissionOf(request, edge));
 
   return respond(deps.config, views, outcome);

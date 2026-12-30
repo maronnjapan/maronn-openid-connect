@@ -271,7 +271,7 @@ Hono、Express、Fastify の生成物では、エンドポイント 1 つにつ�
 | `screen.ts` / `outcome.ts` | 画面に渡すデータ、フォームの入力、outcome の型 |
 | `response.ts` | JSON を返すエンドポイントの応答の型（`TokenEndpointResponse` など）と、ステップが決まった応答で終えるときに投げるエラー（`TokenEndpointError` など） |
 
-`pipeline.ts` のブロックは、ステップ ID のマーカーコメント（`// [step-id] Label — Spec`）で始まる。ブロックを消せばそのステップは実行されず、ブロックの間に独自の処理を書き足せる。ハンドラーの実例は[図の箱と生成コードの対応](#図の箱と生成コードの対応)にある。
+`pipeline.ts` には、ステップごとのブロックが上から並ぶ。ブロックは、ステップの関数を呼ぶ文から始まり、次のステップの関数を呼ぶ文の手前で終わる。ブロックを消せばそのステップは実行されず、ブロックの間に独自の処理を書き足せる。ハンドラーの実例は[図の箱と生成コードの対応](#図の箱と生成コードの対応)にある。
 
 画面に共通の部品は `pages/` にある。`pages/errors.tsx` は OP のエラー画面を描く `renderErrorPage()` と、非リダイレクトの認可エラーを描く `renderAuthorizationErrorPage()` を持ち、`pages/respond.ts` は Cookie を付けて応答する `redirectWithCookies()` と `withCookies()` を持つ。
 
@@ -289,7 +289,7 @@ UI を変える場所は、変えたい範囲で選ぶ。
 
 ### 機能の差し込み
 
-機能のコードは `features/<id>/` にあり、その `feature.ts` が `features/feature.ts` の `defineFeature()` で、機能が OP に足すものを宣言する。どの OP にもあるコード（`features/<id>/` の外）は、後述するパイプラインの所有者付きブロックを除いて機能を import せず、`features/enabled.ts` の一覧から次のフックを読む。
+機能のコードは `features/<id>/` にあり、その `feature.ts` が `features/feature.ts` の `defineFeature()` で、機能が OP に足すものを宣言する。どの OP にもあるコード（`features/<id>/` の外）は、後述するパイプラインのブロックを除いて機能を import せず、`features/enabled.ts` の一覧から次のフックを読む。
 
 | フック | 機能が足すもの |
 |---|---|
@@ -305,19 +305,17 @@ UI を変える場所は、変えたい範囲で選ぶ。
 
 機能の設定、クライアントのメタデータ、オプション、画面の型は、機能のディレクトリから型を拡張して足す（`declare module '../../config.js'` で `ProviderConfig` と `RegisteredClient` に、`'../../app.js'` で `OidcProviderOptions` に、`'../../views.js'` で `Views` に。たとえば ciba は `features/ciba/config.ts` で `RegisteredClient` に `backchannelTokenDeliveryMode` を足す）。機能ごとの設定オブジェクト（`parConfig`、`idJagConfig` など）は `features/<id>/config.ts` にある。機能を外すと、これらはディレクトリごと消える。
 
-エンドポイントのパイプラインの中で動く処理は、フックではなく `pipeline.ts` の所有者付きブロックとして書かれている。ブロックのマーカーは `// [step-id] (feature: <id>) Label — Spec` で、そのステップのファイルは `features/<id>/` の下にある。たとえば `endpoints/token/pipeline.ts` には refresh-token の 4 つのブロックがあり、`features/refresh-token/steps/` のステップを呼ぶ。
+エンドポイントのパイプラインの中で動く処理は、フックではなく `pipeline.ts` のブロックとして書かれている。どの機能のブロックかは、呼んでいる関数の import のパス（`features/<id>/`）で分かる。たとえば `endpoints/token/pipeline.ts` には refresh-token の 4 つのブロックがあり、`features/refresh-token/steps/` から import した関数を呼ぶ。
 
 `generate` は、無効な機能のディレクトリを写さず、`features/enabled.ts` からその import と一覧の行を消し、パイプラインからその機能のブロックとその import を、`endpoint.ts` からその機能のステップの行とそのステップに出入りする矢印の行を取り除く。取り除いたブロックが作っていた値を後のステップが読むなら、その値は `const <name> = undefined;` として残る（どの値かはステップの `meta` の `produces` で決まる）。読む側が無くなった変数の束縛も外す。たとえば `--disable refresh-token` の `endpoints/token/pipeline.ts` は次の形になる。
 
 ```typescript
-    // [validate-grant-type] Validate grant_type — RFC 6749 §5.2
     validateTokenGrantType(params, tokenClient);
 
     const refreshTokenRequest = undefined;
 
-    // [validate-authorization-code-grant] Validate the authorization_code grant — OAuth 2.1 §4.1.2 / RFC 7636 / OIDC Core 1.0 §3.1.3.2
     const validatedRequest =
-      refreshTokenRequest ?? (await validateAuthorizationCodeGrant(c, params, authenticatedClientId));
+      refreshTokenRequest ?? (await validateAuthorizationCodeGrant(deps, params, authenticatedClientId));
 ```
 
 `--flow` の文書で外したステップについても、`endpoint.ts` からそのステップの行とそのステップに出入りする矢印の行を取り除く（[フロー文書を編集して生成する（--flow）](#フロー文書を編集して生成する--flow)を参照）。
@@ -450,23 +448,19 @@ flowchart LR
 
 ### 図の箱と生成コードの対応
 
-`--detail steps` の箱は、生成コードの export 関数（ステップ 1 つにつき `steps/<step-id>.ts` の関数 1 つ）と 1 対 1 で対応する。箱にはステップの名前（`meta` の `label`）、関数名、根拠になる仕様の節が書かれ、生成コードでは、ステップ ID と、箱と同じ名前と仕様の節が、呼び出しの手前のコメント（`// [step-id] Label — Spec`）になる。たとえば `endpoints/token/pipeline.ts` でステップを呼ぶ関数は次の形になる。
+`--detail steps` の箱は、生成コードの export 関数（ステップ 1 つにつき `steps/<step-id>.ts` の関数 1 つ）と 1 対 1 で対応する。箱にはステップの名前（`meta` の `label`）、関数名、根拠になる仕様の節が書かれる。たとえば `endpoints/token/pipeline.ts` でステップを呼ぶ関数は次の形になる。
 
 ```typescript
 async function token(deps: ProviderDependencies, request: ProviderRequest): Promise<EndpointResponse> {
   try {
-    // [parse-request] トークンリクエストを解析する — RFC 6749 §4.1.3 / §3.2
     const { params, authorization } = parseTokenRequest(await tokenRequestOf(request));
 
-    // [authenticate-client] クライアントを認証する — OAuth 2.1 §2.3 / OIDC Core 1.0 §9
     const { tokenClient, authenticatedClientId } = await authenticateTokenClient(deps, params, authorization, mutualTls);
 
     // ...（grant の検証、鍵の選択、subject の解決、トークンの発行と保存）
 
-    // [build-token-response] トークンレスポンスのボディを組み立てる — OIDC Core 1.0 §3.1.3.3 / RFC 6749 §5.1
     const tokenResponse = buildTokenResponse(deps, { accessToken, idToken, refreshToken, validatedRequest, binding: tokenBinding });
 
-    // [respond] 応答する（no-store） — RFC 6749 §5.1
     return respondToken(tokenResponse);
   } catch (error) {
     return respondTokenError(error);
@@ -506,7 +500,7 @@ maronn-oidc generate hono --flow op-flow.json -o ./oidc-provider
 
 ## 地図と関数カタログ（explain）
 
-`maronn-oidc explain` は、生成される OP を CLI のコマンドから core の関数までたどる。`graph` が描く箱（エンドポイントとステップ）の下には、ステップの関数が呼ぶ関数、その関数が呼ぶ関数、と続く層がある。explain はそれぞれの役割（JSDoc の 1 行目）、根拠になる仕様の節、投げるエラーを表示し、逆に、ある関数がどのステップ・エンドポイント・機能から使われているかも引く。
+`maronn-oidc explain` は、生成される OP を CLI のコマンドから core の関数までたどる。`graph` が描く箱（エンドポイントとステップ）の下には、ステップの関数が呼ぶ関数、その関数が呼ぶ関数、と続く層がある。explain はそれぞれの役割（`comments.json` にある言葉の 1 行目）、根拠になる仕様の節、投げるエラーを表示し、逆に、ある関数がどのステップ・エンドポイント・機能から使われているかも引く。
 
 ```bash
 # コマンド、フレームワーク、この構成のエンドポイント、機能の一覧
@@ -537,14 +531,40 @@ core の関数は `verifyClientSecret()  core client-auth.ts:368` のように�
 
 ### 関数カタログ
 
-explain が表示する関数の情報は**関数カタログ**から来る。CLI のビルド（`pnpm run build`）が `packages/experimental`、`packages/google-login` の `src` と、`apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`apps/nextjs/src/app` の関数宣言を読み、1 関数 1 枚のカードにして `templates/functions.catalog.json` に焼く（リポジトリの中では生のソースから読む）。カードには、名前と所在（root、ファイル、行）、kind、`comments.json` にある関数の言葉の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶカタログの関数（import を解決した id、最初に呼ぶ順）、呼び元が入る。ステップの meta と同じく、読み方はテキスト解析で、TypeScript のコンパイラも、モジュールの import も使わない。
+explain が表示する関数の情報は**関数カタログ**（`templates/graph.json`）から来る。CLI のビルド（`pnpm run build`）が `packages/experimental`、`packages/google-login` の `src` と、`apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`apps/nextjs/src/app` の関数宣言を読んで書き出す。カタログには次のものが入る。
 
-カタログは関数の中の処理の流れ（分岐、`return` と `throw`）を読まない。
-地図（`apps/map`）は、ビルド時に非公開のパッケージ `packages/map-analysis` が TypeScript のコンパイラで関数とエンドポイントの処理を木に読み、resolver や store のメソッドの呼び出しを、`comments.json` にあるそのインターフェースのメンバーの言葉で説明する。
-木から求めた呼び先は、カタログの `calls` と呼び元に一致することをそのパッケージのテストで確かめる。
-カタログが関数の範囲と呼び出しを読むときは、文字列、コメント、正規表現リテラル、テンプレートリテラルを見分けるトークナイザー（`src/extract/tokens.ts`）を使う。
+- **関数**：名前と所在（root、ファイル、行）、kind、`comments.json` にある関数の言葉の 1 行目（要約）と残りの本文、`@spec`、`@throws` と本体が `new` するエラー、本体が呼ぶ関数（`calls`）、本体が呼ぶインターフェースのメンバー（`members`）、呼び元（`calledBy`）
+- **インターフェースのメンバー**：`AccessTokenStorage.set` のような、store や resolver のメソッド。実装ごとに、ファイル、開始行と終了行、実装が呼ぶ関数を持つ
 
-ステップの `calls` は手で書かない。ステップの関数のソースから読む（フロー文書 version 2 の `calls` はカードの id、`functionId` がステップの関数のカード）。ソースに呼び出しとして現れないもの（`c.get('consentResolver')` のメソッドなど）だけ、ステップの `meta` の `calls` に `'consentResolver.recordConsent'` の形で書き、フロー文書では `dynamicCalls` になる。機能が `contribute()` で足す `calls` はフック経由の呼び出しなので、これまでどおり名前で書く。
+呼び出しと実装は、非公開のパッケージ `packages/code-graph` が TypeScript のコンパイラーで調べる。関数の名前を文字列で探さず、AST と型で調べるので、`...accessTokenRecordOf(binding)` のような呼び出しも、store のメソッドの呼び出しもカタログに入る。kind、仕様の節、投げるエラーは、`src/extract/functions.ts` が文字列として読む。
+
+`packages/code-graph` を使うのは、CLI をビルドするスクリプト `scripts/collect.mjs` だけである。公開するパッケージは書き出した JSON を読むだけなので、利用者の環境に TypeScript のコンパイラーは要らない。
+
+explain は、呼び出しの木に store や resolver のメソッドも並べ、`⇒` の行に実装の場所を出す。`--db` を付けると、その保存先の実装だけになる。
+
+```bash
+maronn-oidc explain token/persist-access-token --db sql
+```
+
+フロー文書（`graph --format json`）の `functionId` はステップの関数の ID で、`calls` と `members` は、その関数が呼ぶ関数とメンバーの ID である。どちらもカタログから取るので、ステップの `meta` や機能の `contribute()` に呼び出し先は書かない。
+
+カタログは関数の中の処理の流れ（分岐、`return` と `throw`）を持たない。
+地図（`apps/map`）は、ビルド時に非公開のパッケージ `packages/map-analysis` が関数とエンドポイントの処理を木に読み、resolver や store のメソッドの呼び出しを、`comments.json` にあるそのインターフェースのメンバーの言葉で説明する。
+呼び先を調べる処理は、カタログと同じ `packages/code-graph` である。
+
+### ステップの範囲
+
+`generate` は、無効な機能のステップを消すときも、`--flow` で並べ替えるときも、`steps.config.ts` の関数の呼び出しを足すときも、`pipeline.ts` をステップの範囲で切り分ける。
+範囲は `packages/code-graph/src/steps.ts` がコードから決め、CLI のビルドが `templates/steps.json` に書く。
+`pipeline.ts` に、範囲を示すコメントは書かない。
+
+- ステップの関数を呼ぶ文から始まり、次のステップの関数を呼ぶ文の手前で終わる
+- `if` や `catch` の中で呼ぶステップは、その中に別の範囲を持つ
+- ステップの関数は、`steps/` のファイルが `step({ id, function, ... })` で名指す関数である。機能のステップかどうかは、import のパス（`features/<id>/`）で決まる
+
+`apps/` の `pipeline.ts` は、1 つの文で 2 つのステップの関数を呼ばず、ステップの文をほかの文と同じ行に書かない。どちらも `pnpm run lint` が検査する（`.github/scripts/lint-import-boundaries.mjs`）。
+
+カタログと範囲は、リポジトリの中でもビルドしたものを読む。`apps/` のコードを変えたら、`pnpm run build` を実行してから CLI を動かす。ビルドした後に `pipeline.ts` を変えていると、`generate` はその旨を出して止まる。
 
 ### 関数コメントの規約
 
@@ -572,7 +592,7 @@ explain が表示する関数の情報は**関数カタログ**から来る。CL
 - 関数、インターフェースのメンバー、エンドポイントの要素は、宣言の場所を ID にする。関数は `ルート:ファイル#関数名`、メンバーは `ルート:ファイル#型名.メンバー名`、エンドポイントは `ルート:ファイル#endpoint`（`defineEndpoint` を入れた定数の名前）である。ルートは `extract.json` の `libraries` と `sources` の名前で、core のファイルは `core` で名指す。言葉は、JSDoc に書いていた文章とタグである
 - 文の説明の要素は、英数字、ドット、ハイフンでできた ID を持ち、言葉を 1 行で書く。コードでは、その文の上の行に `// [^ID]` とだけ書く。ID は、リポジトリの中で重ならないようにする
 
-コードに書いてよいコメントは、この `// [^ID]` の目印、ステップのマーカー（`// [step-id] Label — Spec`）、ツールが読む指示（`// eslint-disable-next-line`、`// @ts-expect-error`、JSX の pragma、バンドラーの magic comment）だけである。
+コードに書いてよいコメントは、この `// [^ID]` の目印と、ツールが読む指示（`// eslint-disable-next-line`、`// @ts-expect-error`、JSX の pragma、バンドラーの magic comment）だけである。
 
 Next.js の `app/_oidc-provider/` のファイルの関数は、自分の ID の要素が無ければ、Hono の同じパスのファイルにある、同じ名前の関数の要素を使う（`extract.json` の `twins`）。二つのツリーは同じ内容のファイルを持つので、言葉を二重に持たないためである。同じ文には、同じ ID の目印を付ける。
 
@@ -582,7 +602,7 @@ Next.js の `app/_oidc-provider/` のファイルの関数は、自分の ID の
 
 `pnpm run lint` が次のことを検査する。どちらの検査も CLI のビルドした結果を読むので、`pnpm run build` の後に実行する。
 
-- コードに上の 3 種のほかのコメントが無いこと、目印の ID の要素が `comments.json` にあること、どの目印も名指さない説明の要素が無いこと、関数の要素の ID が、ソースファイルと、そのファイルが宣言している名前を名指していること、同じ ID の要素が二つ無いこと、Hono の要素と同じ言葉の Next.js の要素が無いこと（`.github/scripts/lint-comments.mjs`、規則は `src/extract/comments-lint.ts`）
+- コードに上の 2 種のほかのコメントが無いこと、目印の ID の要素が `comments.json` にあること、どの目印も名指さない説明の要素が無いこと、関数の要素の ID が、ソースファイルと、そのファイルが宣言している名前を名指していること、同じ ID の要素が二つ無いこと、Hono の要素と同じ言葉の Next.js の要素が無いこと（`.github/scripts/lint-comments.mjs`、規則は `src/extract/comments-lint.ts`）
 - 関数の言葉が次の形であること（`.github/scripts/lint-function-docs.mjs`）
 
 `node .github/scripts/lint-comments.mjs --missing en` は、英語の言葉が無い要素の ID を一覧にする。
@@ -699,7 +719,7 @@ export default nextConfig;
 
 機能のエンドポイントは、機能 ID を名前にしたルートグループ `(<feature-id>)/` に入る。ルートグループの名前は URL に現れないので、`(introspection)/introspect/route.ts` は `POST /introspect` に、`(google-login)/login/google/route.ts` は `POST /login/google` になる。実験的機能と拡張機能のルートグループは `(par)`、`(device-authorization-grant)`、`(ciba)`、`(rp-initiated-logout)`、`(session-management)`、`(dynamic-client-registration)`、`(google-login)` で、`generate` は有効な機能のルートグループと `_oidc-provider/features/<id>/` だけを写す。
 
-機能がどの OP にもある処理に入る方法は 2 つある。1 つは `_oidc-provider/features/feature.ts` のフックで、`discovery`、`config`、`context`（組み立てた依存の置き換え。`clientResolver` など）、`token.grants`、`authorize.responseModes`、`authorize.responseTypes`（`code` のほかに答える `response_type` の名前）、`loginMethods`、`loginMethodViews`、`cors`（クライアントが直接呼ぶエンドポイントの CORS に加えるヘッダー）がある。機能のエンドポイントはルートグループの `route.ts` が登録するので、Hono の生成物の `routes` に当たるフックは無い。もう 1 つは所有者付きブロックである。ブロックは、エンドポイントの `pipeline.ts` の関数にあり、マーカーコメント（`// [step-id] Label — Spec`、機能のブロックは `// [step-id] (feature: <id>) Label — Spec`）で区切られる。`pipeline.ts` と、ステップ ID の並びと矢印を持つ隣の `endpoint.ts` は、Hono の生成物の同じファイルと同じ内容である。各ステップが読む値と作る値（`consumes` / `produces`）は、ステップのファイルの `meta` にある。
+機能がどの OP にもある処理に入る方法は 2 つある。1 つは `_oidc-provider/features/feature.ts` のフックで、`discovery`、`config`、`context`（組み立てた依存の置き換え。`clientResolver` など）、`token.grants`、`authorize.responseModes`、`authorize.responseTypes`（`code` のほかに答える `response_type` の名前）、`loginMethods`、`loginMethodViews`、`cors`（クライアントが直接呼ぶエンドポイントの CORS に加えるヘッダー）がある。機能のエンドポイントはルートグループの `route.ts` が登録するので、Hono の生成物の `routes` に当たるフックは無い。もう 1 つは、エンドポイントの `pipeline.ts` のブロックである。ブロックは、ステップの関数を呼ぶ文から、次のステップの関数を呼ぶ文の手前までで、機能のブロックは `_oidc-provider/features/<id>/steps/` から import した関数を呼ぶ。`pipeline.ts` と、ステップ ID の並びと矢印を持つ隣の `endpoint.ts` は、Hono の生成物の同じファイルと同じ内容である。各ステップが読む値と作る値（`consumes` / `produces`）は、ステップのファイルの `meta` にある。
 
 `generate` は、無効な機能のブロックとその import を `pipeline.ts` から取り除き、そのブロックが作っていた値を後のブロックが読むなら、ステップの `produces` から決めた名前で `const <name> = undefined;` を残す。取り除いたブロックだけが読んでいた引数（`responseHeaders` など）は、ブロックを持つ関数の引数と、それを渡していたハンドラーの呼び出しから消す。`endpoint.ts` からも、無効な機能のステップの行を消す。生成した後で機能を手で外すときは、`_oidc-provider/features/enabled.ts` にあるその機能の import の行と一覧の行、`_oidc-provider/features/<id>/`、ルートグループ `(<id>)/` に加えて、`pipeline.ts` にあるその機能のブロックも消す。
 

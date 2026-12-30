@@ -5,11 +5,12 @@
 ## 読む実装
 
 - `apps/map/README.md`、`apps/map/docs/`、`apps/map/changes/README.md`
-- `packages/map-analysis/src/roots.ts`、`analyze.ts`、`resolve.ts`、`tree.ts`、`impact.ts`、`model.ts`、`check.ts`、`wiring.ts`
-- `packages/cli/extract.json`、`packages/cli/src/extract/functions.ts`、`extract/templates.ts`、`explain/`、`flow/`
+- `packages/code-graph/src/roots.ts`、`resolve.ts`、`graph.ts`、`steps.ts`
+- `packages/map-analysis/src/analyze.ts`、`tree.ts`、`impact.ts`、`model.ts`、`check.ts`、`wiring.ts`、`generated.ts`、`chunks.ts`
+- `packages/cli/extract.json`、`packages/cli/scripts/collect.mjs`、`packages/cli/src/extract/graph.ts`、`extract/templates.ts`、`steps/pieces.ts`、`generate.ts`、`explain/`、`flow/`
 - `.github/scripts/lint-*.mjs`、関係する `package.json`
 
-カタログに載ること、本体の木があること、エンドポイントから実行・変更が届くことを区別する。地図の根はエンドポイント本体で、context/provider の初期化は自動では根にならない。CLI の step/meta/marker がどこから来るかもコードで確かめる。
+カタログに載ること、本体の木があること、エンドポイントから実行・変更が届くことを区別する。地図の根はエンドポイント本体で、context/provider の初期化は自動では根にならない。CLI が読む step の meta と範囲がどこから来るかもコードで確かめる。
 
 | 証拠 | 確認するもの |
 | --- | --- |
@@ -18,6 +19,8 @@
 | `tree.implements` / `members` | interface の実装と、その実装が呼ぶもの |
 | `changes.frames[].reach` | 実際の PR 比較で届く endpoint・道筋・必要な feature |
 | `map.json.wiring` / untraceable target | 追えない配線の場所と理由 |
+| `map.json.generated` | 生成後の関数ごとの、生成元の関数、書き換えた CLI の関数、変わった行 |
+| `chunks.jsonl` | 関数と実装を 1 行ずつにした、検索用のデータ（`links` で呼び出し先、実装、呼び出し元、生成元へたどる） |
 | `pnpm map:history`（`history/` のデータ） | main に入った変更ごとの意図（PR の本文、変更メモ）、関数ごとの差分、その関数の今の場所 |
 
 `pnpm map:history --function <名前か id>` を実行すると、その関数を変えた変更が、変更メモのその関数の節と差分とともに新しい順に並ぶ。`pnpm map:history pr-<番号>` では、その変更が関数ごとに並ぶ（大きな変更は `--summary` でファイルごとの関数と差分の大きさを、`pr-<番号> --function <名前>` でその変更の一つの関数を見る）。差分は変更したときのものなので、添えられた今のコードの行を読んで判断する。地図をビルドした後に使う。

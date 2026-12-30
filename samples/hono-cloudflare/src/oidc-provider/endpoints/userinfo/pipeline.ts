@@ -35,25 +35,18 @@ async function userinfo(deps: ProviderDependencies, request: ProviderRequest, re
   const challenges: UserInfoChallenges = { offered: [BEARER_CHALLENGE], scheme: BEARER_CHALLENGE.scheme };
   const userInfoRequest = await userInfoRequestOf(request);
   try {
-    // [read-dpop-access-token] (feature: dpop) DPoP のチャレンジを並べ、DPoP スキームのアクセストークンを読んで DPoP proof を検証する — RFC 9449 §7.1 / §7.2 / §4.3 / §9
     const { dpopAccessToken, dpopJkt } = await readDpopUserInfoRequest(deps, userInfoRequest, dpopProofOf(request), challenges, responseHeaders);
 
-    // [parse-access-token] Bearer トークンを読み取る — RFC 6750 §2.1 / §2.2
     const accessToken = dpopAccessToken ?? parseUserInfoRequest(userInfoRequest);
 
-    // [resolve-access-token] アクセストークンを取得して検証する — OIDC Core 1.0 §5.3.1 / RFC 6750 §3.1 / RFC 9068 §4
     const tokenInfo = await resolveUserInfoToken(deps, accessToken);
 
-    // [verify-dpop-access-token] (feature: dpop) トークンを束縛した鍵と提示の仕方を照らし合わせる — RFC 9449 §7.1 / §7.2
     verifyDpopUserInfoAccess(tokenInfo, dpopJkt);
 
-    // [resolve-claims] トークンで開示できるクレームを決める — OIDC Core 1.0 §5.4 / §5.5
     const claims = await resolveUserInfoResponseClaims(deps, tokenInfo);
 
-    // [build-response] レスポンスを組み立てる（JSON か署名付き JWT） — OIDC Core 1.0 §5.3.2
     const userInfoResponse = await buildUserInfoResponse(deps, tokenInfo, claims);
 
-    // [respond] 応答する（no-store） — RFC 6750 §5.2
     return respondUserInfo(userInfoResponse);
   } catch (error) {
     return respondUserInfoError(error, challenges);

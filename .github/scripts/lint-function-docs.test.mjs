@@ -87,6 +87,7 @@ describe('lintSource', () => {
         "export const meta = step({ id: 'x', calls: ['a.b'] });",
         "export const contributions = [contribute({ step: 'issue' }), contribute({ step: 'x', 'calls': ['a.b'] })];",
         "const calls = ['a.b'];\nexport const meta = step({\n  id: 'x',\n  calls,\n});",
+        "export const meta = step({\n  id: 'x', // the step\n  // [^x.1]\n  calls: ['a.b'],\n});",
         "export const contribution = contribute(\n  {\n    step: 'x',\n    calls: ['a.b'],\n  },\n);",
       ]) {
         assert.deepEqual(found('apps/hono/src/oidc-provider/features/x/steps.ts', meta), ['step-calls'], meta);

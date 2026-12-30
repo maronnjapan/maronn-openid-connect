@@ -357,8 +357,8 @@ describe('stepBlocks', () => {
     { id: '', kind: 'try', lines: [106, 130], code: 'try', branches: [{ key: 'try', label: '', nodes: [block('authenticate-client', [107, 112])] }] },
   ]);
   const helper = tree('nextjs:app/token/route.ts#respondOf', [150, 170], [block('respond', [151, 160]), block('authenticate-client', [161, 169])]);
-  // Line 99 and 107 are blank, the markers are on 100 and 108.
-  const text = Array.from({ length: 180 }, (_, index) => ([99, 107, 151].includes(index + 1) ? '' : `line ${index + 1}`)).join('\n');
+  // Line 99, 107 and 151 are blank, and 108 is a comment above the first statement of its step.
+  const text = Array.from({ length: 180 }, (_, index) => ([99, 107, 151].includes(index + 1) ? '' : index + 1 === 108 ? '    // Who asks.' : `line ${index + 1}`)).join('\n');
 
   it('should take the lines of the block of each step from the trees of the file of the Route Handler, the root first', () => {
     expect(stepBlocks(DATA_NEXT, [helper, root])).toEqual(
@@ -370,11 +370,11 @@ describe('stepBlocks', () => {
     );
   });
 
-  it('should start a block at its marker, past the blank lines the map gives it, when the text is there', () => {
+  it('should start a block at its first statement, past the blank lines and the comments the map gives it, when the text is there', () => {
     const blocks = stepBlocks(DATA_NEXT, [root, helper], () => text);
     expect([...blocks.values()].map((code) => code.lines)).toEqual([
       [100, 104],
-      [108, 112],
+      [109, 112],
       [152, 160],
     ]);
   });
@@ -383,7 +383,7 @@ describe('stepBlocks', () => {
     const joined = joinTests([], DATA_NEXT, ASPECTS, false);
     const outline = outlineOf(DATA_NEXT, joined, [], undefined, stepBlocks(DATA_NEXT, [root, helper], () => text));
     const next = outline.endpoints.find((endpoint) => endpoint.key === 'nextjs:token');
-    expect(next?.steps.map((step) => step.code?.lines)).toEqual([[100, 104], [108, 112], [152, 160], undefined]);
+    expect(next?.steps.map((step) => step.code?.lines)).toEqual([[100, 104], [109, 112], [152, 160], undefined]);
   });
 });
 

@@ -334,7 +334,7 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
     }
   }
   for (const [id, source] of [...sourceFiles].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const features = sourceFeatureRanges(source.path, source.code, cli.features, cli.parseOwnerBlocks, endpointOwners.get(id) ?? featureOfPath(source.path, cli.features));
+    const features = sourceFeatureRanges(source.path, source.code, cli.features, head.steps.get(id) ?? [], endpointOwners.get(id) ?? featureOfPath(source.path, cli.features));
     const ownership = features.length === 0 ? {} : { features };
     const links = head.links.get(id);
     // A member link names a member of the map only when the map knows the member (the members the trees call).

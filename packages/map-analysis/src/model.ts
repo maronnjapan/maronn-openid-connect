@@ -109,16 +109,16 @@ export interface MapCommand {
  * statement, or a callback a call runs, `items.map((x) => f(x))`), try and
  * cond-expr (`?:`, `??`, `||`, `&&` and the logical assignments, with a call
  * in an arm) branch; return and throw end the frame; end is the end of the
- * body reached without a return; block is a step: the statements a marker
- * (`// [step-id] ...`) opens.
+ * body reached without a return; block is a step of a pipeline: the
+ * statement that calls its function and those up to the next step.
  */
 export type NodeKind = 'call' | 'action' | 'if' | 'switch' | 'loop' | 'try' | 'cond-expr' | 'return' | 'throw' | 'block' | 'end';
 
-/** A step a node is: a block opened by a marker, or a call of the step's function. */
+/** A step a node is: a block of a pipeline, or a call of the step's function. */
 export interface StepMark {
   id: string;
   label: string;
-  /** The feature the marker names (`refresh-token`). */
+  /** The id of the feature that owns it (`refresh-token`). */
   feature?: string;
   spec?: string;
 }
@@ -153,7 +153,7 @@ export interface TreeNode {
   code: string;
   /** What it does in words, when there is something to say beyond the code. */
   text?: string;
-  /** Where the words come from: the comment above it, the JSDoc of what it calls, or the code itself. */
+  /** Where the words come from: the comment above it, the JSDoc of what it calls (the description of a step), or the code itself. */
   from?: 'comment' | 'doc' | 'code';
   target?: CallTarget;
   /** The calls (and the branching expressions) evaluated before the node itself: arguments, a condition, a header. */
@@ -171,7 +171,7 @@ export interface TreeNode {
   /** cond-expr: the operator (`??`, `||`, `&&`, `?:`, `??=`, `||=`, `&&=`). */
   operator?: string;
   step?: StepMark;
-  /** The feature a block belongs to, as its marker names it (`refresh-token`). */
+  /** The id of the feature a block belongs to (`refresh-token`). */
   feature?: string;
   /**
    * A decision that reads a value a block of a feature produces: with the
@@ -714,7 +714,7 @@ export interface Reach {
   decisions: Decisions;
   /** The frames between the root and the change, by id. */
   via: string[];
-  /** The features the way needs on (marker ids, `refresh-token`). */
+  /** The features the way needs on, by id (`refresh-token`). */
   features: string[];
   /** The changed node (or the call into the changed frame), as a decision key. */
   target: string;

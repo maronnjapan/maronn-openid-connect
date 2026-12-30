@@ -64,8 +64,6 @@ export interface Cli {
   describeFile(root: string, module: string, text: string): Record<string, CatalogCard>;
   /** The specification references a text names, each once, normalized as the catalog writes them (`RFC 6749 §5.2`). */
   specReferencesOf(text: string): string[];
-  /** The same owner-block boundaries the generator removes when a feature is off. */
-  parseOwnerBlocks(text: string): Array<{ feature: string | undefined; startLine: number; endLine: number }>;
   /**
    * Which characters of a source are code (1) and which are in a comment, a
    * string, a regular expression or the text of a template (0), as the
@@ -97,7 +95,6 @@ export async function loadCli(cliDist: string): Promise<Cli> {
   const { joinLines, joinLinesFlat } = await load('extract/prose.js');
   const { CommentIndex, languageOf, noteMarkersOf, parseComments, withNotes, withoutComments } = await load('extract/comments.js');
   const language = languageOf() as string;
-  const { parseOwnerBlocks } = await load('extract/source.js');
   const { codeMaskOf } = await load('extract/tokens.js');
   const { codeOf } = await load('extract/meta.js');
   const { FEATURE_CONFIG_KEYS, FEATURE_REGISTRY, featureKeyOf } = await load('registry.js');
@@ -134,7 +131,6 @@ export async function loadCli(cliDist: string): Promise<Cli> {
     generate: (framework: string) => generate({ framework, outputDir: '' }).files as GeneratedFile[],
     describeFile: (root: string, module: string, text: string) => describeFunctions([{ name: root, files: new Map([[module, text]]) }]) as Record<string, CatalogCard>,
     specReferencesOf,
-    parseOwnerBlocks,
     codeMaskOf(source: string): Uint8Array {
       try {
         return codeMaskOf(source) as Uint8Array;

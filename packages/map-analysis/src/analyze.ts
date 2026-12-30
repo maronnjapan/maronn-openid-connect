@@ -9,15 +9,12 @@
 import { join } from 'node:path';
 import type { Comments } from './comments.js';
 import type { FlowEndpoint, MemberDoc, StepMark, TreeNode, WiringEntry } from './model.js';
-import { any, catalogDeclarations, Compiler, endLine, implementationOf, is, isFunctionLike, lineAt, nameOf, overlayConfigs, overlayOf, pathOf, readFileGraph, Resolver, rootModules, startLine, stringOf, SyntaxKind, unwrap, walk, type AnalysisRoot, type Implementation, type Node, type Overlay, type SourceFile } from '@maronn-openid-connect/code-graph';
+import { any, catalogDeclarations, Compiler, endLine, holdsSteps, implementationOf, importedSteps, is, isFunctionLike, lineAt, nameOf, overlayConfigs, overlayOf, pathOf, readFileGraph, Resolver, rootModules, startLine, stepRanges, stringOf, SyntaxKind, unwrap, walk, type AnalysisRoot, type Implementation, type Node, type Overlay, type PipelineStep, type SourceFile, type StepRange } from '@maronn-openid-connect/code-graph';
 import { buildTree, place, signatureOf, type BuiltTree, type FrameInput } from './tree.js';
 import { shorten } from './words.js';
 import { scanWiring } from './wiring.js';
 import { readLinks, type AliasCache } from './symbols.js';
 import type { SourceLinks } from './model.js';
-
-/** The marker of a step, anywhere in a file: `// [id] ...`. */
-const MARKERS = /^[ \t]*\/\/ \[([a-z0-9-]+)\](?: \(feature: [a-z0-9-]+\))? /gm;
 
 /** The HTTP methods a Hono route is registered with. */
 const ROUTE_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete', 'all', 'options']);
@@ -82,6 +79,8 @@ export interface Revision {
   endpointRoots: Map<string, string>;
   /** root:module → the text of the file. */
   texts: Map<string, string>;
+  /** root:module → the steps the file runs, with their lines (packages/code-graph steps.ts). */
+  steps: Map<string, StepRange[]>;
   /** Registration and startup diagnostics, including modules with no function declaration. */
   wiring: WiringEntry[];
   /** root:module → the names of the file and the declarations they go to (when RevisionInput.links). */
@@ -205,15 +204,17 @@ interface Part {
   registration?: Registration;
 }
 
-/** The innermost function-like node of a file that holds an offset. */
-function ownerAt(file: SourceFile, offset: number): Node | undefined {
-  let owner: Node | undefined;
+/** The functions of a file that run steps, in the order of the code. */
+function stepRunners(file: SourceFile, steps: ReadonlyMap<string, PipelineStep>): Node[] {
+  const runners = new Set<Node>();
   walk(file, (node) => {
-    if (node.pos > offset || node.end < offset) return false;
-    if (isFunctionLike(node) && node.getStart(file) <= offset && any(node)['body'] !== undefined) owner = node;
+    if (!is(node, SyntaxKind.CallExpression) || !steps.has(nameOf(unwrap(node['expression'] as Node)) ?? '')) return true;
+    let owner: Node | undefined = node.parent;
+    while (owner !== undefined && !isFunctionLike(owner)) owner = owner.parent;
+    if (owner !== undefined) runners.add(owner);
     return true;
   });
-  return owner;
+  return [...runners];
 }
 
 /** The full path of a route under its endpoint: `/token` and `/` → `/token`, `/device` and `/approve` → `/device/approve`. */
@@ -228,7 +229,7 @@ export function readRevision(input: RevisionInput): Revision {
   const configs = overlayConfigs(repository, roots, files);
   const compiler = new Compiler(repository, configs, input.overlay);
   try {
-    const revision: Revision = { frames: new Map(), trees: new Map(), members: new Map(), implementations: new Map(), endpointRoots: new Map(), texts: new Map(), wiring: [], links: new Map() };
+    const revision: Revision = { frames: new Map(), trees: new Map(), members: new Map(), implementations: new Map(), endpointRoots: new Map(), texts: new Map(), steps: new Map(), wiring: [], links: new Map() };
     const aliases = new Map<string, AliasCache>();
     const sourceFiles = new Map<string, SourceFile>();
     const fileOf = (root: string, module: string): SourceFile | undefined => {
@@ -294,6 +295,9 @@ export function readRevision(input: RevisionInput): Revision {
         if (file === undefined) continue;
         const resolver = resolverOf(root);
         const fileId = `${rootName}:${module}`;
+        const steps: ReadonlyMap<string, PipelineStep> = holdsSteps(module) ? importedSteps(file, module, (target) => fileOf(rootName, target)) : new Map();
+        const ranges = stepRanges(file, steps);
+        if (ranges.length > 0) revision.steps.set(fileId, ranges);
         const frames: Array<{ info: FrameInfo; input: FrameInput; parts?: Part[] }> = [];
         // The functions of the catalog.
         for (const [name, declarations] of catalogDeclarations(file)) {
@@ -316,12 +320,7 @@ export function readRevision(input: RevisionInput): Revision {
         }
         // The endpoint bodies that are not functions of the catalog.
         for (const { endpoint, source } of bodiesOf.get(`${rootName}:${module}`) ?? []) {
-          const owners = new Map<Node, true>();
-          for (const match of file.text.matchAll(MARKERS)) {
-            const owner = ownerAt(file, (match.index ?? 0) + (match[0].length - match[0].trimStart().length));
-            if (owner !== undefined) owners.set(owner, true);
-          }
-          let handlers: Array<{ node: Node; registration?: Registration }> = [...owners.keys()].map((node) => ({ node }));
+          let handlers: Array<{ node: Node; registration?: Registration }> = stepRunners(file, steps).map((node) => ({ node }));
           const defined = definedRoutes(file);
           const routes = defined.length > 0 ? defined : registrations(file, endpoint.path);
           if (handlers.length === 0) {
@@ -408,7 +407,7 @@ export function readRevision(input: RevisionInput): Revision {
           revision.links.set(fileId, readLinks({ repository, roots, project: compiler.project(overlayOf(repository, root)), file, fileId, isFunction: input.links.isFunction }, cache));
         }
         if (frames.length === 0) continue;
-        const context = { file, resolution, summaryOf, stepOf: input.stepOf, joinLines: input.joinLines };
+        const context = { file, resolution, summaryOf, stepOf: input.stepOf, steps, joinLines: input.joinLines };
         for (const frame of frames) {
           revision.frames.set(frame.info.id, frame.info);
           revision.trees.set(frame.info.id, frame.parts === undefined ? buildTree(context, frame.input) : buildDispatch(context, frame.info, frame.input.file, frame.parts));

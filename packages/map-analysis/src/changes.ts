@@ -529,7 +529,7 @@ export function collectChanges(input: ChangeInput): ChangeResult {
   const roots: EndpointRoot[] = repo.endpoints.flatMap((source) =>
     source.endpoints.flatMap((endpoint) => {
       const rootId = repo.head.endpointRoots.get(`${source.source}:${endpoint.id}`);
-      // The feature of an endpoint by its id (`device-authorization-grant`), as the markers of the blocks name theirs.
+      // The feature of an endpoint by its id (`device-authorization-grant`), as the steps of the pipelines name theirs.
       const feature = endpoint.feature === undefined ? undefined : (repo.cli.featureIds[endpoint.feature] ?? endpoint.feature);
       return rootId === undefined ? [] : [{ source: source.source, frameworks: source.frameworks, endpoint: { id: endpoint.id, ...(feature === undefined ? {} : { feature }) }, root: rootId }];
     }),

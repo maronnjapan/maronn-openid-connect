@@ -1,8 +1,9 @@
 /**
  * Feature ownership is deliberately local: generator-owned directories and
- * owner blocks, never everything a feature happens to call. Library modules
+ * the steps of a pipeline, never everything a feature happens to call. Library modules
  * under a feature's own directory are its implementation, not generated files.
  */
+import type { StepRange } from '@maronn-openid-connect/code-graph';
 import type { FeatureRange } from './model.js';
 
 /** The registered feature that owns a provider file or a dedicated library directory. */
@@ -15,12 +16,12 @@ export function featureOfPath(path: string, features: readonly { id: string }[])
   return features.find((feature) => feature.id === id)?.id;
 }
 
-/** Source ranges using the generator's parser, with whole-file ownership taking precedence. */
+/** The lines of a file features own: every line of one a feature owns whole, else the steps of features among those it runs (the ranges the generator cuts it at). */
 export function sourceFeatureRanges(
   path: string,
   code: string,
   features: readonly { id: string }[],
-  parse: (text: string) => Array<{ feature: string | undefined; startLine: number; endLine: number }>,
+  steps: readonly StepRange[],
   owner = featureOfPath(path, features),
 ): FeatureRange[] {
   if (owner !== undefined) {
@@ -29,7 +30,9 @@ export function sourceFeatureRanges(
     return lines.length === 0 ? [] : [{ feature: owner, lines: [1, lines.length] }];
   }
   const known = new Set(features.map((feature) => feature.id));
-  return parse(code).flatMap((block): FeatureRange[] => block.feature === undefined || !known.has(block.feature)
-    ? []
-    : [{ feature: block.feature, lines: [block.startLine + 1, block.endLine + 1] }]);
+  const ranges = (list: readonly StepRange[]): FeatureRange[] => list.flatMap(({ feature, start, end, steps: inside = [] }) => [
+    ...(feature === undefined || !known.has(feature) ? [] : [{ feature, lines: [start, end] as [number, number] }]),
+    ...ranges(inside),
+  ]);
+  return ranges(steps);
 }

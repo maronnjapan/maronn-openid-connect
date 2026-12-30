@@ -16,24 +16,21 @@
  * - In any other expression, `?:`, `??`, `||`, `&&` and the logical
  *   assignments with a call in an arm are cond-expr nodes, and a callback a
  *   call runs (`items.map((x) => f(x))`) is a loop.
- * - A marker (`// [step-id] (feature: id) Label — Spec`) opens a block: the
- *   statements of its list up to the next marker, or up to a statement that
- *   holds markers of its own.
+ * - A statement that calls the function of a step of the pipeline opens a
+ *   block: it and the statements after it, up to the next such statement of
+ *   the list (packages/code-graph steps.ts, the ranges the CLI cuts the
+ *   pipelines at).
  *
  * The words of a node come from the code (words.ts), replaced by the comment
  * above the statement or the JSDoc of what it calls when there is one.
  */
 import type { Branch, CallTarget, FlowTree, StepMark, TreeNode } from './model.js';
-import { any, codeText, endLine, getLeadingCommentRanges, implementationCalls, is, isFunctionLike, lineAt, nameOf, startLine, stringOf, SyntaxKind, textOf, unwrap, walk, type FileResolution, type Node, type SourceFile } from '@maronn-openid-connect/code-graph';
+import { any, codeText, endLine, getLeadingCommentRanges, implementationCalls, is, isFunctionLike, lineAt, nameOf, startLine, stepGroups, stringOf, SyntaxKind, textOf, unwrap, walk, type FileResolution, type Node, type PipelineStep, type SourceFile } from '@maronn-openid-connect/code-graph';
 import { ends, nodesOf } from './walk.js';
 import { SIDE_WORDS, actionWords, bindingNames, conditionWords, errorWords, predicateWords, shorten } from './words.js';
 
 // Whether a list ends its frame, and the nodes of a tree, are the walk's to say (walk.ts, which the page shares); the analysis reads them from here as before.
 export { ends, nodesOf };
-
-/** A marker line: `// [id] (feature: f) Label — Spec`. */
-const MARKER = /^\/\/ \[([a-z0-9-]+)\](?: \(feature: ([a-z0-9-]+)\))? (.*)$/;
-const MARKER_IN_TEXT = /^[ \t]*\/\/ \[[a-z0-9-]+\](?: \(feature: [a-z0-9-]+\))? /m;
 
 /** The methods whose callback runs once an element. */
 const ITERATION = new Set(['map', 'forEach', 'filter', 'flatMap', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'reduce', 'reduceRight', 'sort', 'toSorted']);
@@ -45,6 +42,8 @@ export interface TreeContext {
   summaryOf(target: CallTarget): string | undefined;
   /** The step a function is (a step of Hono is a function of its own). */
   stepOf(functionId: string): StepMark | undefined;
+  /** The steps the file runs, by the local names of their functions: those of a pipeline; empty for any other file. */
+  steps: ReadonlyMap<string, PipelineStep>;
   /** Join the lines of a comment into a paragraph (packages/cli prose.ts). */
   joinLines(lines: string[]): string;
 }
@@ -289,37 +288,15 @@ class Builder {
     return `${open} ${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''} ${close}`;
   }
 
-  // ---- comments and markers
+  // ---- comments
 
-  /** The comments right above a statement: the marker among them, and the words of the others. */
-  private comments(statement: Node): { marker?: StepMark; markerLine?: number; note?: string } {
-    const ranges = getLeadingCommentRanges(this.file.text, statement.pos) ?? [];
-    let marker: StepMark | undefined;
-    let markerLine: number | undefined;
-    let notes: string[][] = [];
-    for (const range of ranges) {
-      const text = this.file.text.slice(range.pos, range.end);
-      const found = MARKER.exec(text.trim());
-      if (found !== null) {
-        const [label, spec] = (found[3] as string).split(/ — /, 2) as [string, string?];
-        marker = { id: found[1] as string, label: label.trim(), ...(found[2] === undefined ? {} : { feature: found[2] }), ...(spec === undefined ? {} : { spec: spec.trim() }) };
-        markerLine = lineAt(this.file, range.pos);
-        // The words above a marker are about the block before it.
-        notes = [];
-        continue;
-      }
-      const lines = commentLines(text);
-      if (isDirective(lines)) continue;
-      notes.push(lines);
-    }
+  /** The words of the comments right above a statement. */
+  private noteAbove(statement: Node): string | undefined {
+    const notes = (getLeadingCommentRanges(this.file.text, statement.pos) ?? [])
+      .map((range) => commentLines(this.file.text.slice(range.pos, range.end)))
+      .filter((lines) => !isDirective(lines));
     const words = notes.map((lines) => this.context.joinLines(lines.filter((line) => line !== ''))).filter((line) => line !== '');
-    const note = words.length === 0 ? undefined : shorten(this.context.joinLines(words), 220);
-    return { ...(marker === undefined ? {} : { marker, markerLine: markerLine as number }), ...(note === undefined ? {} : { note }) };
-  }
-
-  /** Whether a statement holds a marker below its first token (a `try` whose blocks are steps). */
-  private holdsMarker(statement: Node): boolean {
-    return MARKER_IN_TEXT.test(this.file.text.slice(statement.getStart(this.file), statement.end));
+    return words.length === 0 ? undefined : shorten(this.context.joinLines(words), 220);
   }
 
   // ---- lists
@@ -330,66 +307,43 @@ class Builder {
    * last line, so blank lines and comments go with the statement below them.
    */
   list(statements: readonly Node[], from: number, last?: number): TreeNode[] {
-    type Entry = { statement: Node; note?: string };
-    type Item = Entry | { block: StepMark; line: number; items: Entry[] };
-    const items: Item[] = [];
-    let open: { block: StepMark; line: number; items: Entry[] } | undefined;
-    for (const statement of statements) {
-      if (statement.kind === SyntaxKind.EmptyStatement) continue;
-      const { marker, markerLine, note } = this.comments(statement);
-      const inner = this.holdsMarker(statement);
-      if (marker !== undefined) {
-        open = { block: marker, line: markerLine ?? this.start(statement), items: [] };
-        items.push(open);
-      } else if (inner) {
-        open = undefined;
-      }
-      const entry: Entry = note === undefined ? { statement } : { statement, note };
-      if (open !== undefined) open.items.push(entry);
-      else items.push(entry);
-      if (inner && marker !== undefined) open = undefined;
-    }
     const nodes: TreeNode[] = [];
     let previous = from - 1;
-    for (const item of items) {
-      if (!('block' in item)) {
-        const node = this.statement(item.statement, item.note);
-        if (node === undefined) continue;
-        node.lines = [Math.min(previous + 1, this.start(item.statement)), this.end(item.statement)];
-        nodes.push(node);
-        previous = node.lines[1];
+    /** Add the node of a statement to a list, on the lines after the ones before it. */
+    const add = (list: TreeNode[], statement: Node): boolean => {
+      const node = this.statement(statement, this.noteAbove(statement));
+      if (node === undefined) return false;
+      node.lines = [Math.min(previous + 1, this.start(statement)), this.end(statement)];
+      list.push(node);
+      previous = node.lines[1];
+      return true;
+    };
+    for (const { step, statements: own } of stepGroups(statements.filter((statement) => statement.kind !== SyntaxKind.EmptyStatement), this.context.steps)) {
+      if (step === undefined) {
+        for (const statement of own) add(nodes, statement);
         continue;
       }
-      const last = item.items[item.items.length - 1]?.statement;
-      if (last === undefined) continue;
-      const lastLine = this.end(last);
+      const feature = step.feature === undefined ? {} : { feature: step.feature };
+      const children: TreeNode[] = [];
       const block: TreeNode = {
         id: '',
         kind: 'block',
-        lines: [Math.min(previous + 1, item.line), lastLine],
-        code: `[${item.block.id}]`,
-        text: item.block.label,
-        from: 'comment',
-        step: item.block,
-        ...(item.block.feature === undefined ? {} : { feature: item.block.feature }),
-        branches: [],
+        lines: [Math.min(previous + 1, this.start(own[0] as Node)), this.end(own[own.length - 1] as Node)],
+        code: `[${step.id}]`,
+        text: step.label,
+        from: 'doc',
+        step: { id: step.id, label: step.label, ...feature, ...(step.spec === undefined ? {} : { spec: step.spec }) },
+        ...feature,
+        branches: [{ key: 'body', label: step.label, nodes: children }],
       };
       this.blocks.push(block);
-      const children: TreeNode[] = [];
-      // The marker's line is the block's own; its statements share the lines below it.
-      let inside = item.line;
-      for (const entry of item.items) {
-        const node = this.statement(entry.statement, entry.note);
-        if (node === undefined) continue;
-        node.lines = [Math.min(inside + 1, this.start(entry.statement)), this.end(entry.statement)];
-        children.push(node);
-        inside = node.lines[1];
-        for (const name of this.declaredNames(entry.statement)) this.declaredBy.set(name, { block, ...(item.block.feature === undefined ? {} : { feature: item.block.feature }) });
+      for (const statement of own) {
+        if (!add(children, statement)) continue;
+        for (const name of this.declaredNames(statement)) this.declaredBy.set(name, { block, ...feature });
       }
       this.blocks.pop();
-      block.branches = [{ key: 'body', label: item.block.label, nodes: children }];
       nodes.push(block);
-      previous = lastLine;
+      previous = block.lines[1];
     }
     // The lines after the last statement (a trailing comment, blank lines) are the last node's.
     const tail = nodes[nodes.length - 1];

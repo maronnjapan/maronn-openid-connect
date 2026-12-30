@@ -12,17 +12,17 @@ import type { RawExchange, TestCase } from '../model.js';
 const PIPELINE = [
   "tokenApp.post('/', async (c) => {",
   '  try {',
-  '    // [parse-request] parse',
+  '    // parse',
   '    const params = await parseTokenRequest(c);',
-  '    // [dispatch] dispatch',
+  '    // dispatch',
   '    const early = await dispatch(c, params);',
   '    if (early) return early;',
-  '    // [validate-refresh] refresh',
+  '    // refresh',
   '    const refresh = await validateRefresh(c, params);',
-  '    // [validate-code] code',
+  '    // code',
   '    const validated =',
   '      refresh ?? (await validateCode(c, params));',
-  '    // [respond] respond',
+  '    // respond',
   '    return respond(c, validated);',
   '  } catch (error) {',
   '    return respondError(c, error);',
@@ -87,7 +87,7 @@ const PAGE_FILE = [
   '',
   'export function modes(c) {',
   '  let mode;',
-  '  // [jarm] jarm',
+  '  // jarm',
   '  mode ??= jarmMode(c);',
   '  return mode;',
   '}',
@@ -133,10 +133,10 @@ const RESOLVE_FILE = [
 
 const SESSION_FILE = [
   "sessionApp.get('/', async (c) => {",
-  '  // [reuse-session] reuse',
+  '  // reuse',
   '  const sso = await reuseSession(c);',
   '  if (sso) return issueCode(c, sso);',
-  '  // [continue-to-login] login',
+  '  // login',
   '  return continueToLogin(c);',
   '});',
 ];
@@ -204,7 +204,7 @@ function call(id: string, lines: [number, number], callee: string, extra: Partia
   return { id, kind: 'call', lines, code: `${callee.slice(callee.indexOf('#') + 1)}(…)`, target: { kind: 'function', id: callee }, ...extra };
 }
 
-/** A block a step marker opens. */
+/** A step of a pipeline. */
 function step(id: string, lines: [number, number], name: string, nodes: TreeNode[]): TreeNode {
   return { id, kind: 'block', lines, code: `[${name}]`, step: { id: name, label: name }, branches: [side('body', name, nodes)] };
 }

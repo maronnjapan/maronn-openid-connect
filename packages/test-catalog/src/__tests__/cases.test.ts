@@ -161,7 +161,7 @@ describe('endpointCases', () => {
 
   it('should give the cases the requests of the measured run that took them, and add up what the join saw', () => {
     // The pipeline and verifyClientSecret, each in a file of its own on the lines the trees name.
-    const pipeline = ["tokenApp.post('/', async (c) => {", '  try {', '    // [authenticate-client] authenticate', '    await verifyClientSecret(ok);', '    // [respond] respond', '    return respond(c);', '  } catch (error) {', '    return respondError(c, error);', '  }', '});'];
+    const pipeline = ["tokenApp.post('/', async (c) => {", '  try {', '    // The client.', '    await verifyClientSecret(ok);', '    // The answer.', '    return respond(c);', '  } catch (error) {', '    return respondError(c, error);', '  }', '});'];
     const clientAuth = ['export function verifyClientSecret(ok) {', '  if (!ok)', '    throw new TokenError();', '  return true;', '}'];
     const root = { ...tree('endpoint:token', [
       { id: 's0', kind: 'try', lines: [2, 9], code: 'try … catch', branches: [

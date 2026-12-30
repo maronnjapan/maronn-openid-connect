@@ -387,32 +387,39 @@ export async function fromDependencies(deps: Stores) {
 });
 
 describe('the body of an endpoint', () => {
+  /** A file under steps/: what it says of the step, and its function. */
+  const stepFile = (id: string, name: string, label: string, code: string) =>
+    `declare function step(meta: object): object;\nexport const meta = step({ id: '${id}', function: '${name}', ${label} });\nexport function ${name}${code}\n`;
+  const STEPS = {
+    'endpoints/token/steps/parse-request.ts': stepFile('parse-request', 'parseRequest', "label: 'Parse the request', spec: 'RFC 6749 §4.1.3'", '(c: unknown) { return { params: c }; }'),
+    'features/token-exchange/steps/dispatch.ts': stepFile('dispatch-exchange', 'dispatchExchange', "label: 'Exchange a token', spec: 'RFC 8693'", '(params: unknown): Response | undefined { return params === undefined ? undefined : new Response(); }'),
+    'features/refresh-token/steps/validate.ts': stepFile('validate-refresh', 'validateRefresh', "label: 'Validate refresh_token'", "(params: unknown): { kind: 'refresh' } | undefined { return params === 1 ? { kind: 'refresh' } : undefined; }"),
+    'endpoints/token/steps/validate-code.ts': stepFile('validate-code', 'validateCode', "label: 'Validate authorization_code'", "(params: unknown): { kind: 'code' } { void params; return { kind: 'code' }; }"),
+    'endpoints/token/steps/respond.ts': stepFile('respond', 'respond', "label: 'Respond'", '(value: unknown) { return new Response(String(value)); }'),
+    'endpoints/token/steps/respond-error.ts': stepFile('respond-error', 'respondError', "label: 'Respond with the error'", '(error: unknown) { return new Response(String(error), { status: 400 }); }'),
+  };
   const PIPELINE = `
-export function parseRequest(c: unknown) { return { params: c }; }
-export function dispatchExchange(params: unknown): Response | undefined { return params === undefined ? undefined : new Response(); }
-export function validateRefresh(params: unknown): { kind: 'refresh' } | undefined { return params === 1 ? { kind: 'refresh' } : undefined; }
-export function validateCode(params: unknown): { kind: 'code' } { void params; return { kind: 'code' }; }
-export function respond(value: unknown) { return new Response(String(value)); }
-export function respondError(error: unknown) { return new Response(String(error), { status: 400 }); }
+import { dispatchExchange } from '../../features/token-exchange/steps/dispatch';
+import { validateRefresh } from '../../features/refresh-token/steps/validate';
+import { parseRequest } from './steps/parse-request';
+import { respond } from './steps/respond';
+import { respondError } from './steps/respond-error';
+import { validateCode } from './steps/validate-code';
 
 declare const app: { post(path: string, handler: (c: unknown) => Promise<Response>): void };
 
 app.post('/', async (c) => {
   try {
-    // [parse-request] Parse the request — RFC 6749 §4.1.3
+    // The parameters of the request.
     const { params } = parseRequest(c);
 
-    // [dispatch-exchange] (feature: token-exchange) Exchange a token — RFC 8693
     const exchanged = dispatchExchange(params);
     if (exchanged) return exchanged;
 
-    // [validate-refresh] (feature: refresh-token) Validate refresh_token
     const refreshRequest = validateRefresh(params);
 
-    // [validate-code] Validate authorization_code
     const validated = refreshRequest ?? validateCode(params);
 
-    // [respond] Respond
     return respond(validated);
   } catch (error) {
     return respondError(error);
@@ -422,13 +429,13 @@ app.post('/', async (c) => {
   let endpoint: Fixture;
   beforeAll(() => {
     endpoint = compile(
-      { 'endpoints/token/pipeline.ts': PIPELINE },
+      { ...STEPS, 'endpoints/token/pipeline.ts': PIPELINE },
       { endpoints: [{ source: 'lib', directory: 'endpoints', frameworks: ['hono'], endpoints: [{ id: 'token', label: 'Token', path: '/token', methods: ['POST'], layer: 'api', group: { id: 'g', label: 'g' }, rearrangeable: true, module: 'token/pipeline.ts', steps: [], edges: [] }] }] },
     );
   });
   afterAll(() => endpoint.dispose());
 
-  it('should read the handler of a pipeline as the endpoint body, its markers as blocks with their features', () => {
+  it('should read the handler of a pipeline as the endpoint body, its steps as blocks with their features', () => {
     // The bodies of the Hono source are `endpoint:<id>`; those of another source carry its name.
     expect(endpoint.revision.endpointRoots.get('lib:token')).toBe('endpoint:lib:token');
     const built = endpoint.revision.trees.get('endpoint:lib:token');
@@ -442,6 +449,31 @@ app.post('/', async (c) => {
     ]);
     expect(attempt?.nodes[0]?.step).toEqual({ id: 'parse-request', label: 'Parse the request', spec: 'RFC 6749 §4.1.3' });
     expect(built?.tree.name).toBe('POST /token');
+  });
+
+  it('should give a block the lines above its first statement, and the comment there to that statement', () => {
+    const attempt = endpoint.revision.trees.get('endpoint:lib:token')?.tree.nodes[0]?.branches?.find((branch) => branch.key === 'try');
+    const [parse, dispatch] = attempt?.nodes ?? [];
+
+    expect([parse?.text, parse?.branches?.[0]?.nodes[0]?.text]).toEqual(['Parse the request', 'The parameters of the request.']);
+    expect([parse?.lines, dispatch?.lines]).toEqual([[13, 14], [15, 17]]);
+  });
+
+  it('should make the step the catch runs a block of its side', () => {
+    const caught = endpoint.revision.trees.get('endpoint:lib:token')?.tree.nodes[0]?.branches?.find((branch) => branch.key === 'catch');
+
+    expect(caught?.nodes.map((node) => [node.kind, node.step?.id])).toEqual([['block', 'respond-error']]);
+  });
+
+  it('should list the lines of the steps with the text of the file', () => {
+    expect(endpoint.revision.steps.get('lib:endpoints/token/pipeline.ts')?.map(({ id, start, end }) => [id, start, end])).toEqual([
+      ['parse-request', 14, 14],
+      ['dispatch-exchange', 16, 17],
+      ['validate-refresh', 19, 19],
+      ['validate-code', 21, 21],
+      ['respond', 23, 23],
+      ['respond-error', 25, 25],
+    ]);
   });
 
   it('should narrow a decision that reads the value of a block of a feature, and name the sides by where they go', () => {
@@ -459,8 +491,8 @@ app.post('/', async (c) => {
   });
 });
 
-// A screen has no step markers: what the endpoint runs is the handlers of the routes its module defines.
-describe('the body of an endpoint without markers', () => {
+// A screen can run no step itself: what the endpoint runs is the handlers of the routes its module defines.
+describe('the body of an endpoint that runs no step', () => {
   const PAGE = `
 interface Route { path: string; handlers: Partial<Record<'GET' | 'POST', (input: Request) => Promise<Response>>> }
 

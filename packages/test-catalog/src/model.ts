@@ -345,7 +345,7 @@ export interface Gap {
   step?: string;
   /** For aspect-missing: the aspect. */
   aspect?: string;
-  /** For feature-without-e2e: the feature (marker id). */
+  /** For feature-without-e2e: the feature, by id. */
   feature?: string;
   /** How many tests reach it (no-unit-test). */
   reached?: number;
@@ -670,7 +670,7 @@ export interface OutlineStep {
   codeCalls?: string[];
   /**
    * The code of the step: its function, or without one its block of the
-   * body, from its marker (`// [step-id]`) to its last statement.
+   * body, from the statement that calls its function to its last one.
    */
   code?: CodeRef;
 }

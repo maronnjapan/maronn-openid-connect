@@ -35,7 +35,7 @@ import { CallGraph, reachOf, rootOf, type EndpointRoot } from './impact.js';
 import { addedLinesOf, countAddedLines, countsLines, generatedDirectories } from './lines.js';
 import { attachNotes, draftSections, isNote, NOTES_DIRECTORY, parseNote, type Named } from './notes.js';
 import type { Repository } from './repository.js';
-import { EXTRACTION_PATH, isTestPath, moduleOf, readRoots, rootPaths, type AnalysisRoot, type ExtractionDefinition, type RootFiles } from './roots.js';
+import { EXTRACTION_PATH, isTestPath, moduleOf, readRoots, rootPaths, type AnalysisRoot, type ExtractionDefinition, type RootFiles } from '@maronn-openid-connect/code-graph';
 import type { BuiltTree } from './tree.js';
 import { nodesOf } from './tree.js';
 import { joinLines, shorten } from './words.js';

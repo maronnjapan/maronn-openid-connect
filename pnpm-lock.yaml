@@ -208,6 +208,9 @@ importers:
 
   packages/cli:
     devDependencies:
+      '@maronn-openid-connect/code-graph':
+        specifier: workspace:*
+        version: link:../code-graph
       '@maronn-openid-connect/test-reach':
         specifier: workspace:*
         version: link:../test-reach
@@ -238,6 +241,21 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/code-graph:
+    devDependencies:
+      '@maronn-openid-connect/test-reach':
+        specifier: workspace:*
+        version: link:../test-reach
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
@@ -317,6 +335,9 @@ importers:
       '@maronn-openid-connect/cli':
         specifier: workspace:*
         version: link:../cli
+      '@maronn-openid-connect/code-graph':
+        specifier: workspace:*
+        version: link:../code-graph
       '@maronn-openid-connect/test-reach':
         specifier: workspace:*
         version: link:../test-reach
@@ -347,6 +368,9 @@ importers:
       '@maronn-openid-connect/cli':
         specifier: workspace:*
         version: link:../cli
+      '@maronn-openid-connect/code-graph':
+        specifier: workspace:*
+        version: link:../code-graph
       '@maronn-openid-connect/map-analysis':
         specifier: workspace:*
         version: link:../map-analysis

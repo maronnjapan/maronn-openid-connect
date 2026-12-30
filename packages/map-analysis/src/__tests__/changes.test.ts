@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { changesMarkdown, changeTargets, diffLines, hunksOf, LINKS_PLACE, memberCounts, parseNameStatus, pullRequestOf, rootsAt, targetLabels, touchedLines } from '../changes.js';
 import type { FlowTree, FrameChangeEntry, MapChanges, TreeNode } from '../model.js';
-import { readRoots, type ExtractionDefinition } from '../roots.js';
+import { readRoots, type ExtractionDefinition } from '@maronn-openid-connect/code-graph';
 
 describe('parseNameStatus', () => {
   it('should read added, modified, deleted and renamed files with their paths before and after', () => {

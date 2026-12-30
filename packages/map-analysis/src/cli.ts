@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { CommentsReader } from './comments.js';
 import type { FunctionKind, MapCommand, MapFeature, OpFlow } from './model.js';
-import type { ExtractionDefinition } from './roots.js';
+import type { ExtractionDefinition } from '@maronn-openid-connect/code-graph';
 
 /** A card of the function catalog (packages/cli/src/extract/functions.ts). */
 export interface CatalogCard {

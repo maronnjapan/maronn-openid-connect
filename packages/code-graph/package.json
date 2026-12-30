@@ -1,0 +1,27 @@
+{
+  "name": "@maronn-openid-connect/code-graph",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The relations of the code, read with the TypeScript compiler: what every function calls, the members of the interfaces it calls and where each is implemented; the build of the CLI (templates/graph.json) and of the map (packages/map-analysis) read them from here",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./model": {
+      "types": "./src/model.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@maronn-openid-connect/test-reach": "workspace:*",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

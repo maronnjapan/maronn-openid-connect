@@ -22,29 +22,8 @@
  */
 import { createHash } from 'node:crypto';
 import { isAbsolute, join, posix, relative } from 'node:path';
-import {
-  any,
-  catalogModules,
-  Compiler,
-  is,
-  isAlias,
-  isTestPath,
-  nameOf,
-  overlayConfigs,
-  overlayOf,
-  Resolver,
-  startLine,
-  SyntaxKind,
-  unwrap,
-  walk,
-  type AnalysisRoot,
-  type MapData,
-  type Node,
-  type Overlay,
-  type Project,
-  type Repository,
-  type SourceFile,
-} from '@maronn-openid-connect/map-analysis';
+import { any, Compiler, is, isAlias, isTestPath, nameOf, overlayConfigs, overlayOf, Resolver, startLine, SyntaxKind, unwrap, walk, type AnalysisRoot, type Node, type Overlay, type Project, type SourceFile } from '@maronn-openid-connect/code-graph';
+import { catalogModules, type MapData, type Repository } from '@maronn-openid-connect/map-analysis';
 import { attachTestFeatures } from './features.js';
 import { aspectsOf, type AspectTable } from './aspects.js';
 import { isTestSupportPath, type TestFile } from './discover.js';

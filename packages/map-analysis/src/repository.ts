@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { loadCli, type Cli } from './cli.js';
 import { notesOverlay, workingTreeComments, type Comments } from './comments.js';
 import type { StepMark } from './model.js';
-import { readRoots, type AnalysisRoot } from './roots.js';
+import { readRoots, type AnalysisRoot } from '@maronn-openid-connect/code-graph';
 import { catalogModules, readRevision, type EndpointSource, type Revision } from './analyze.js';
 
 export interface Repository {

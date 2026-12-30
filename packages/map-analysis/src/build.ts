@@ -263,6 +263,16 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
 
   const members: Record<string, MemberDoc> = {};
   for (const [id, member] of [...head.members].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) members[id] = { ...member, summary: plain(member.summary) };
+  // Every place that implements a member, with its lines and what it calls.
+  const known = (id: string) => cli.catalog[id] !== undefined || members[id] !== undefined;
+  for (const [id, implementations] of head.implementations) {
+    const member = members[id];
+    if (member === undefined) continue;
+    member.implementations = implementations.map(({ calls, ...place }) => {
+      const reached = (calls ?? []).filter(known);
+      return { ...place, ...(reached.length === 0 ? {} : { calls: reached }) };
+    });
+  }
   // Who implements each member, and what the implementations call (the functions of the catalog and the members).
   for (const [id, tree] of trees) {
     for (const implementation of tree.implements ?? []) {

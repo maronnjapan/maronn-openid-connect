@@ -10,10 +10,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Comments } from './comments.js';
 import type { FlowEndpoint, MemberDoc, StepMark, TreeNode, WiringEntry } from './model.js';
-import { moduleOf, overlayConfigs, overlayOf, pathOf, type AnalysisRoot } from './roots.js';
-import { Compiler, SyntaxKind, type Node, type Overlay, type SourceFile } from './ts.js';
-import { any, endLine, is, isFunctionLike, lineAt, nameOf, startLine, stringOf, unwrap, walk } from './ast.js';
-import { Resolver } from './resolve.js';
+import { any, catalogDeclarations, Compiler, endLine, implementationOf, is, isFunctionLike, lineAt, moduleOf, nameOf, overlayConfigs, overlayOf, pathOf, readFileGraph, Resolver, startLine, stringOf, SyntaxKind, unwrap, walk, type AnalysisRoot, type Implementation, type Node, type Overlay, type SourceFile } from '@maronn-openid-connect/code-graph';
 import { buildTree, place, signatureOf, type BuiltTree, type FrameInput } from './tree.js';
 import { shorten } from './words.js';
 import { scanWiring } from './wiring.js';
@@ -80,6 +77,8 @@ export interface Revision {
   frames: Map<string, FrameInfo>;
   trees: Map<string, BuiltTree>;
   members: Map<string, MemberDoc>;
+  /** The id of a member → every place that implements it (packages/code-graph). */
+  implementations: Map<string, Implementation[]>;
   /** `${source}:${endpoint}` → the frame its trace starts from. */
   endpointRoots: Map<string, string>;
   /** root:module → the text of the file. */
@@ -117,25 +116,6 @@ function allModules(repository: string, roots: readonly AnalysisRoot[], given: R
     if (existsSync(join(repository, root.directory))) visit(root.directory);
   }
   return new Map([...found].map(([root, modules]) => [root, [...modules].sort()]));
-}
-
-/** The top-level function declarations of a file as the catalog reads them (packages/cli functions.ts): `function` or `export function` at the start of a line. */
-export function catalogDeclarations(file: SourceFile): Map<string, Node[]> {
-  const found = new Map<string, Node[]>();
-  for (const statement of file.statements as readonly Node[]) {
-    if (!is(statement, SyntaxKind.FunctionDeclaration)) continue;
-    const name = nameOf(statement['name']);
-    if (name === undefined) continue;
-    const start = statement.getStart(file);
-    const column = start - file.getPositionOfLineAndCharacter(lineAt(file, start) - 1, 0);
-    if (column !== 0) continue;
-    const modifiers = ((statement['modifiers'] as Node[] | undefined) ?? []).map((modifier) => modifier.kind);
-    if (modifiers.includes(SyntaxKind.DefaultKeyword) || modifiers.includes(SyntaxKind.DeclareKeyword)) continue;
-    const list = found.get(name) ?? [];
-    list.push(statement);
-    found.set(name, list);
-  }
-  return found;
 }
 
 /** The first line of a declaration with its JSDoc. */
@@ -278,7 +258,7 @@ export function readRevision(input: RevisionInput): Revision {
   const configs = overlayConfigs(repository, roots, files);
   const compiler = new Compiler(repository, configs, input.overlay);
   try {
-    const revision: Revision = { frames: new Map(), trees: new Map(), members: new Map(), endpointRoots: new Map(), texts: new Map(), wiring: [], links: new Map() };
+    const revision: Revision = { frames: new Map(), trees: new Map(), members: new Map(), implementations: new Map(), endpointRoots: new Map(), texts: new Map(), wiring: [], links: new Map() };
     const aliases = new Map<string, AliasCache>();
     const sourceFiles = new Map<string, SourceFile>();
     const fileOf = (root: string, module: string): SourceFile | undefined => {
@@ -347,7 +327,7 @@ export function readRevision(input: RevisionInput): Revision {
         const frames: Array<{ info: FrameInfo; input: FrameInput; parts?: Part[] }> = [];
         // The functions of the catalog.
         for (const [name, declarations] of catalogDeclarations(file)) {
-          const implementation = [...declarations].reverse().find((declaration) => any(declaration)['body'] !== undefined) ?? declarations[declarations.length - 1];
+          const implementation = implementationOf(declarations);
           const first = declarations[0] as Node;
           if (implementation === undefined) continue;
           const id = `${rootName}:${module}#${name}`;
@@ -448,6 +428,9 @@ export function readRevision(input: RevisionInput): Revision {
         // Resolve the full module so pure registrations and initializers cannot silently
         // disappear merely because no catalog function owns their source lines.
         const resolution = resolver.resolve([file]);
+        for (const { member, ...implementation } of readFileGraph(file, fileId, resolution).implementations) {
+          revision.implementations.set(member, [...(revision.implementations.get(member) ?? []), implementation]);
+        }
         revision.wiring.push(...scanWiring({ file, fileId, resolver, checker: compiler.project(overlayOf(repository, root)).checker, resolution, tracedRanges: frames.map((frame) => [frame.info.start, frame.info.end]) }));
         if (input.links !== undefined) {
           const cache = aliases.get(root.project) ?? new Map();
@@ -535,5 +518,3 @@ export function catalogModules(cards: Iterable<{ package: string; module: string
   }
   return new Map([...modules].map(([root, set]) => [root, [...set].sort()]));
 }
-
-export { moduleOf };

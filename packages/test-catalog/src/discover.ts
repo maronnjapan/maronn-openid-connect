@@ -20,7 +20,8 @@
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { git, isTestPath, isTestSupportPath, type AnalysisRoot } from '@maronn-openid-connect/map-analysis';
+import { isTestPath, isTestSupportPath, type AnalysisRoot } from '@maronn-openid-connect/code-graph';
+import { git } from '@maronn-openid-connect/map-analysis';
 
 export { isTestSupportPath };
 

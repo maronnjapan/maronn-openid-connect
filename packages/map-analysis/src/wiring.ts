@@ -7,9 +7,7 @@
  * explicit diagnostic when it cannot prove the destination of that wiring.
  */
 import type { WiringEntry } from './model.js';
-import type { FileResolution, Resolver } from './resolve.js';
-import { SyntaxKind, type Checker, type Node, type SourceFile, type TsType } from './ts.js';
-import { codeText, endLine, is, isFunctionLike, nameOf, startLine, unwrap, walk } from './ast.js';
+import { codeText, endLine, is, isFunctionLike, nameOf, startLine, SyntaxKind, unwrap, walk, type Checker, type FileResolution, type Node, type Resolver, type SourceFile, type TsType } from '@maronn-openid-connect/code-graph';
 
 export interface WiringInput {
   file: SourceFile;

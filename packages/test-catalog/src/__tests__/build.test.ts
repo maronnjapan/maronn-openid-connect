@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { AnalysisRoot, ChangedFile, FlowTree, FunctionEntry, MapData, TreeNode } from '@maronn-openid-connect/map-analysis';
+import type { AnalysisRoot } from '@maronn-openid-connect/code-graph';
+import type { ChangedFile, FlowTree, FunctionEntry, MapData, TreeNode } from '@maronn-openid-connect/map-analysis';
 import { parseAspects } from '../aspects.js';
 import { changedTestFiles, codeOfFrame, indexRefs, outlineOf, pairBaseIds, shownFiles, stepBlocks } from '../build.js';
 import { joinTests } from '../join.js';

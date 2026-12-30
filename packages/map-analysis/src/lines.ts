@@ -8,8 +8,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { isTestSupportPath } from './roots.js';
-import { LanguageVariant, SyntaxKind, createScanner } from './ts.js';
+import { createScanner, isTestSupportPath, LanguageVariant, SyntaxKind } from '@maronn-openid-connect/code-graph';
 
 /** What a line of a source file holds. */
 export type LineKind = 'code' | 'comment' | 'blank';

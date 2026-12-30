@@ -1,0 +1,46 @@
+/**
+ * The relations of the code of the provider, read with the TypeScript
+ * compiler: the roots of the function catalog (roots.ts), what a call reaches
+ * (resolve.ts) and the calls and the implementations of a file (graph.ts).
+ * The build of the CLI and packages/map-analysis read the code through this
+ * package, so `maronn-oidc explain` and the map tell the same relations.
+ */
+export { any, children, codeText, endLine, FUNCTION_LIKE, is, isFunctionLike, lineAt, nameOf, startLine, stringOf, textOf, unwrap, walk, type AnyNode } from './ast.js';
+export { callsWhenRun, catalogDeclarations, implementationCalls, implementationOf, readFileGraph, relationsOf, type FileGraph, type FileImplementation } from './graph.js';
+export { insideDefinition, Resolver, type FileResolution, type ResolverOptions } from './resolve.js';
+export {
+  EXTRACTION_PATH,
+  isTestPath,
+  isTestSupportPath,
+  moduleOf,
+  OVERLAY_CONFIG,
+  overlayConfigs,
+  overlayOf,
+  pathOf,
+  readRoots,
+  rootPaths,
+  rootPlaces,
+  workingTreeFiles,
+  type AnalysisRoot,
+  type ExtractionDefinition,
+  type RootFiles,
+  type RootPlace,
+} from './roots.js';
+export {
+  Compiler,
+  createScanner,
+  getLeadingCommentRanges,
+  isAlias,
+  LanguageVariant,
+  SignatureKind,
+  SymbolFlags,
+  SyntaxKind,
+  type Checker,
+  type Node,
+  type Overlay,
+  type Project,
+  type SourceFile,
+  type TsSymbol,
+  type TsType,
+} from './ts.js';
+export type * from './model.js';

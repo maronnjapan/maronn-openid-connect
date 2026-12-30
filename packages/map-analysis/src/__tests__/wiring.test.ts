@@ -2,10 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Resolver } from '../resolve.js';
-import type { AnalysisRoot } from '../roots.js';
-import { Compiler, SyntaxKind } from '../ts.js';
-import { endLine, is, startLine } from '../ast.js';
+import { Compiler, endLine, is, Resolver, startLine, SyntaxKind, type AnalysisRoot } from '@maronn-openid-connect/code-graph';
 import { scanWiring } from '../wiring.js';
 
 /** Scan files as one compiler project without depending on any catalog function being present. */

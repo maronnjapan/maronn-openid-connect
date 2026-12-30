@@ -1,7 +1,8 @@
 /**
  * The data the OIDC Provider Map reads: what the analysis writes and apps/map
- * shows. This module has no code and imports nothing, so the page can import
- * its types (`@maronn-openid-connect/map-analysis/model`).
+ * shows. This module has no code and imports only the types of the relations
+ * (packages/code-graph), so the page can import its types
+ * (`@maronn-openid-connect/map-analysis/model`).
  *
  * Two layers:
  *
@@ -13,6 +14,9 @@
  *   change and the diff of the two. The page reads one when it opens the
  *   frame.
  */
+import type { CallTarget, MemberDoc } from '@maronn-openid-connect/code-graph/model';
+
+export type { CallTarget, Implementation, MemberDoc } from '@maronn-openid-connect/code-graph/model';
 
 // ---------------------------------------------------------------------------
 // The flow of the generated provider (packages/cli: flow/types.ts, explain/map.ts)
@@ -107,18 +111,6 @@ export interface MapCommand {
  * (`// [step-id] ...`) opens.
  */
 export type NodeKind = 'call' | 'action' | 'if' | 'switch' | 'loop' | 'try' | 'cond-expr' | 'return' | 'throw' | 'block' | 'end';
-
-/** What a call node calls. */
-export type CallTarget =
-  | { kind: 'function'; id: string }
-  | { kind: 'member'; id: string }
-  /**
-   * A call whose target the types do not tell: a value read by a string key
-   * (`c.get('store')`) of no known type. `method` is the name it calls
-   * (`recordGrant` of `c.get('consentResolver')?.recordGrant(…)`), when it
-   * calls a method.
-   */
-  | { kind: 'untraceable'; why: string; method?: string };
 
 /** A step a node is: a block opened by a marker, or a call of the step's function. */
 export interface StepMark {
@@ -388,27 +380,6 @@ export interface Failure {
   error: string;
   /** The function or body whose throw it is. */
   from: string;
-}
-
-/** A member of an interface or a type literal of the roots. */
-export interface MemberDoc {
-  /** `<root>:<module>#<Type>.<member>`. */
-  id: string;
-  type: string;
-  member: string;
-  summary: string;
-  package: string;
-  module: string;
-  line: number;
-  /** The functions whose object literals implement it. */
-  implementedBy?: string[];
-  /**
-   * What its implementations call, across every implementation: functions of
-   * the catalog and other interface members (a resolver's method that reads a
-   * store calls the store's member). A change below one of them reaches every
-   * call of this member.
-   */
-  calls?: string[];
 }
 
 /** An inclusive source range owned by a feature, using its CLI id. */

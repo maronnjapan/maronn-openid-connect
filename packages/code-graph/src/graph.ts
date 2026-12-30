@@ -1,0 +1,187 @@
+/**
+ * The relations of the functions of a file, by the types: what every function
+ * of the catalog calls (functions and members of interfaces) and every place
+ * that implements a member. The build of the CLI writes them to
+ * templates/graph.json, which `maronn-oidc explain` walks; the map reads the
+ * same relations while it builds the flow trees.
+ */
+import type { Implementation } from './model.js';
+import type { FileResolution } from './resolve.js';
+import { SyntaxKind, type Node, type SourceFile } from './ts.js';
+import { any, endLine, is, isFunctionLike, lineAt, nameOf, startLine, unwrap, walk } from './ast.js';
+
+/** The top-level function declarations of a file the catalog reads, by name: `function` or `export function` at the start of a line, every signature of an overload set. */
+export function catalogDeclarations(file: SourceFile): Map<string, Node[]> {
+  const found = new Map<string, Node[]>();
+  for (const statement of file.statements as readonly Node[]) {
+    if (!is(statement, SyntaxKind.FunctionDeclaration)) continue;
+    const name = nameOf(statement['name']);
+    if (name === undefined) continue;
+    const start = statement.getStart(file);
+    const column = start - file.getPositionOfLineAndCharacter(lineAt(file, start) - 1, 0);
+    if (column !== 0) continue;
+    const modifiers = ((statement['modifiers'] as Node[] | undefined) ?? []).map((modifier) => modifier.kind);
+    if (modifiers.includes(SyntaxKind.DefaultKeyword) || modifiers.includes(SyntaxKind.DeclareKeyword)) continue;
+    const list = found.get(name) ?? [];
+    list.push(statement);
+    found.set(name, list);
+  }
+  return found;
+}
+
+/** The declaration of an overload set that has the body. */
+export function implementationOf(declarations: readonly Node[]): Node | undefined {
+  return [...declarations].reverse().find((declaration) => any(declaration)['body'] !== undefined) ?? declarations[declarations.length - 1];
+}
+
+/** What a definition calls when it runs (callsWhenRun). */
+type RunResolution = Pick<FileResolution, 'targets' | 'locals' | 'references' | 'iterations'>;
+
+/**
+ * The functions of the catalog and the members a definition calls when it
+ * runs, by id, in the order of the code; a call of a function the frame
+ * defines itself (`revokeConsentAndTokens(…)`) counts what that function
+ * calls, and a callback counts where a standard collection operation runs it.
+ */
+export function callsWhenRun(definition: Node, resolution: RunResolution, seen: Set<Node> = new Set()): string[] {
+  const calls: string[] = [];
+  const add = (id: string) => {
+    if (!calls.includes(id)) calls.push(id);
+  };
+  seen.add(definition);
+  walk(definition, (inner) => {
+    if (inner !== definition && isFunctionLike(inner)) return false;
+    if (!is(inner, SyntaxKind.CallExpression)) return true;
+    const target = resolution.targets.get(inner);
+    if (target !== undefined && target.kind !== 'untraceable') add(target.id);
+    const local = resolution.locals.get(inner);
+    if (local !== undefined && !seen.has(local)) for (const id of callsWhenRun(local, resolution, seen)) add(id);
+    if (resolution.iterations.has(inner)) {
+      for (const argument of any(inner)['arguments'] as Node[]) {
+        const value = unwrap(argument);
+        const reference = resolution.references.get(value);
+        if (reference?.target !== undefined && reference.target.kind !== 'untraceable') add(reference.target.id);
+        const callback = reference?.definition ?? (isFunctionLike(value) ? value : undefined);
+        if (callback !== undefined && !seen.has(callback)) for (const id of callsWhenRun(callback, resolution, seen)) add(id);
+      }
+    }
+    return true;
+  });
+  return calls;
+}
+
+/** What the implementation of a member calls: the function it names by reference, or what its own code calls when it runs. */
+export function implementationCalls(property: Node, resolution: RunResolution): string[] {
+  const value = is(property, SyntaxKind.PropertyAssignment)
+    ? unwrap(property['initializer'] as Node)
+    : is(property, SyntaxKind.ShorthandPropertyAssignment) ? (property['name'] as Node) : property;
+  const reference = resolution.references.get(value);
+  return reference?.target !== undefined && reference.target.kind !== 'untraceable'
+    ? [reference.target.id]
+    : callsWhenRun(reference?.definition ?? value, resolution);
+}
+
+/**
+ * Everything a declaration calls or hands on, by id, in the order of the
+ * code: the calls of its body and of the definitions inside it, the named
+ * functions it passes as callbacks or puts in an object that implements an
+ * interface, and what the functions the module defines without a
+ * declaration (`const encode = () => ...`) call when it calls them.
+ */
+export function relationsOf(declaration: Node, resolution: FileResolution, seen: Set<Node> = new Set()): string[] {
+  const relations: string[] = [];
+  const add = (id: string) => {
+    if (!relations.includes(id)) relations.push(id);
+  };
+  const inside = (node: Node) => {
+    for (let current: Node | undefined = node; current !== undefined; current = current.parent) if (current === declaration) return true;
+    return false;
+  };
+  const follow = (definition: Node | undefined) => {
+    if (definition === undefined || seen.has(definition) || inside(definition)) return;
+    for (const id of relationsOf(definition, resolution, seen)) add(id);
+  };
+  seen.add(declaration);
+  walk(declaration, (node) => {
+    const target = resolution.targets.get(node);
+    if (target !== undefined && target.kind !== 'untraceable') add(target.id);
+    follow(resolution.locals.get(node));
+    const reference = resolution.references.get(node);
+    if (reference?.target !== undefined && reference.target.kind !== 'untraceable') add(reference.target.id);
+    follow(reference?.definition);
+    return true;
+  });
+  return relations;
+}
+
+/** The statement at the top level of a file a node is in. */
+function topLevelOf(node: Node): Node | undefined {
+  let current: Node = node;
+  while (current.parent !== undefined) {
+    if (is(current.parent, SyntaxKind.SourceFile)) return current;
+    current = current.parent;
+  }
+  return undefined;
+}
+
+/** The name of the top-level declaration a node is in: a function, or the constant whose value holds it. */
+function ownerNameOf(node: Node): string | undefined {
+  const top = topLevelOf(node);
+  if (top === undefined) return undefined;
+  if (is(top, SyntaxKind.VariableStatement)) {
+    const declaration = (any(top['declarationList'] as Node)['declarations'] as Node[]).find((candidate) => candidate.pos <= node.pos && candidate.end >= node.end);
+    return nameOf(any(declaration ?? top)['name']);
+  }
+  return nameOf(any(top)['name']);
+}
+
+/** One implementation of a file, with the member it implements. */
+export interface FileImplementation extends Implementation {
+  member: string;
+}
+
+/** The relations of the functions of a file (see the module comment). */
+export interface FileGraph {
+  /** The id of a function of the catalog → everything it calls or hands on (relationsOf), itself left out. */
+  relations: Map<string, string[]>;
+  implementations: FileImplementation[];
+}
+
+/**
+ * Read the relations of a file whose calls are resolved.
+ *
+ * @param fileId `<root>:<module>`
+ */
+export function readFileGraph(file: SourceFile, fileId: string, resolution: FileResolution): FileGraph {
+  const relations = new Map<string, string[]>();
+  const functions = new Map<Node, string>();
+  for (const [name, declarations] of catalogDeclarations(file)) {
+    const id = `${fileId}#${name}`;
+    const found: string[] = [];
+    for (const declaration of declarations) {
+      functions.set(declaration, id);
+      for (const target of relationsOf(declaration, resolution)) if (target !== id && !found.includes(target)) found.push(target);
+    }
+    relations.set(id, found);
+  }
+  const counts = new Map<string, number>();
+  const implementations: FileImplementation[] = [];
+  for (const [property, member] of [...resolution.implementations].sort(([a], [b]) => a.pos - b.pos)) {
+    const base = `${fileId}#${ownerNameOf(property) ?? 'module'}/${member.slice(member.indexOf('#') + 1)}`;
+    const count = (counts.get(base) ?? 0) + 1;
+    counts.set(base, count);
+    const top = topLevelOf(property);
+    const owner = top === undefined ? undefined : functions.get(top);
+    const calls = implementationCalls(property, resolution).filter((id) => id !== member);
+    implementations.push({
+      id: count === 1 ? base : `${base}~${count}`,
+      member,
+      ...(owner === undefined ? {} : { function: owner }),
+      file: fileId,
+      start: startLine(file, property),
+      end: endLine(file, property),
+      ...(calls.length === 0 ? {} : { calls }),
+    });
+  }
+  return { relations, implementations };
+}

@@ -35,7 +35,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { git, nodesOf, removeStale, writeHashed, type AnalysisRoot, type BuildContext, type BuildExtension, type ChangeResult } from '@maronn-openid-connect/map-analysis';
+import type { AnalysisRoot } from '@maronn-openid-connect/code-graph';
+import { git, nodesOf, removeStale, writeHashed, type BuildContext, type BuildExtension, type ChangeResult } from '@maronn-openid-connect/map-analysis';
 import { ASPECTS_FILE, readAspects, type AspectTable } from './aspects.js';
 import { endpointCases, type CaseRequests } from './cases.js';
 import { EndpointIndex, readCatalog } from './catalog.js';

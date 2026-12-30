@@ -11,9 +11,7 @@
  */
 import { relative } from 'node:path';
 import type { LinkKind, LinkTarget, SourceLinks } from './model.js';
-import { moduleOf, type AnalysisRoot } from './roots.js';
-import { SyntaxKind, isAlias, type Checker, type Node, type Project, type SourceFile, type TsSymbol, type TsType } from './ts.js';
-import { any, is, nameOf, walk } from './ast.js';
+import { any, is, isAlias, moduleOf, nameOf, SyntaxKind, walk, type AnalysisRoot, type Checker, type Node, type Project, type SourceFile, type TsSymbol, type TsType } from '@maronn-openid-connect/code-graph';
 
 /** The kind of a link by the kind of the declaration it goes to. */
 const KINDS = new Map<number, LinkKind>([

@@ -24,9 +24,7 @@
  * above the statement or the JSDoc of what it calls when there is one.
  */
 import type { Branch, CallTarget, FlowTree, StepMark, TreeNode } from './model.js';
-import { SyntaxKind, getLeadingCommentRanges, type Node, type SourceFile } from './ts.js';
-import { any, codeText, endLine, is, isFunctionLike, lineAt, nameOf, startLine, stringOf, textOf, unwrap, walk } from './ast.js';
-import type { FileResolution } from './resolve.js';
+import { any, codeText, endLine, getLeadingCommentRanges, implementationCalls, is, isFunctionLike, lineAt, nameOf, startLine, stringOf, SyntaxKind, textOf, unwrap, walk, type FileResolution, type Node, type SourceFile } from '@maronn-openid-connect/code-graph';
 import { ends, nodesOf } from './walk.js';
 import { SIDE_WORDS, actionWords, bindingNames, conditionWords, errorWords, predicateWords, shorten } from './words.js';
 
@@ -857,44 +855,9 @@ class Builder {
     this.defer(value);
     const member = this.context.resolution.implementations.get(property);
     if (member === undefined) return;
-    const reference = this.context.resolution.references.get(value);
-    const calls = reference?.target !== undefined && reference.target.kind !== 'untraceable'
-      ? [reference.target.id]
-      : this.callsIn(reference?.definition ?? value);
+    const calls = implementationCalls(property, this.context.resolution);
     for (const callee of calls) this.deferred.add(callee);
     this.implementations.push({ member, lines: [this.start(property), this.end(property)], ...(calls.length > 0 ? { calls } : {}) });
-  }
-
-  /**
-   * The functions of the catalog and the members a definition calls, by id,
-   * in the order of the code; a call of a function the frame defines itself
-   * (`revokeConsentAndTokens(…)`) counts what that function calls.
-   */
-  private callsIn(definition: Node, seen: Set<Node> = new Set()): string[] {
-    const calls: string[] = [];
-    const add = (id: string) => {
-      if (!calls.includes(id)) calls.push(id);
-    };
-    seen.add(definition);
-    walk(definition, (inner) => {
-      if (inner !== definition && isFunctionLike(inner)) return false;
-      if (!is(inner, SyntaxKind.CallExpression)) return true;
-      const target = this.context.resolution.targets.get(inner);
-      if (target !== undefined && target.kind !== 'untraceable') add(target.id);
-      const local = this.context.resolution.locals.get(inner);
-      if (local !== undefined && !seen.has(local)) for (const id of this.callsIn(local, seen)) add(id);
-      if (this.context.resolution.iterations.has(inner)) {
-        for (const argument of any(inner)['arguments'] as Node[]) {
-          const value = unwrap(argument);
-          const reference = this.context.resolution.references.get(value);
-          if (reference?.target !== undefined && reference.target.kind !== 'untraceable') add(reference.target.id);
-          const callback = reference?.definition ?? (isFunctionLike(value) ? value : undefined);
-          if (callback !== undefined && !seen.has(callback)) for (const id of this.callsIn(callback, seen)) add(id);
-        }
-      }
-      return true;
-    });
-    return calls;
   }
 
   private condExpr(node: Node, operator: string, test: Node, pre: TreeNode[], branches: Branch[]): TreeNode {

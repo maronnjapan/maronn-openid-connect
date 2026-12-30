@@ -26,7 +26,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { EXTRACTION_PATH, moduleOf, type ExtractionDefinition, type RootPlace } from './roots.js';
+import { EXTRACTION_PATH, moduleOf, type ExtractionDefinition, type RootPlace } from '@maronn-openid-connect/code-graph';
 
 /** The comments one source file takes, as the CLI reads them. */
 export interface CommentFile {

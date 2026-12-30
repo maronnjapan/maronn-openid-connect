@@ -28,6 +28,7 @@
     "@cucumber/gherkin": "^43.1.1",
     "@cucumber/messages": "^35.0.0",
     "@maronn-openid-connect/cli": "workspace:*",
+    "@maronn-openid-connect/code-graph": "workspace:*",
     "@maronn-openid-connect/map-analysis": "workspace:*",
     "@maronn-openid-connect/test-reach": "workspace:*",
     "@types/node": "^26.6.12",

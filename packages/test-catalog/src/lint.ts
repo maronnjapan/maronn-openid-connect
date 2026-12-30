@@ -12,7 +12,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readRoots } from '@maronn-openid-connect/map-analysis';
+import { readRoots } from '@maronn-openid-connect/code-graph';
 import { listFiles, testFiles } from './discover.js';
 import { checkTranslations, Translations, TRANSLATIONS_FILE, Vocabulary } from './vocabulary.js';
 import { expectationPhrases } from './words.js';

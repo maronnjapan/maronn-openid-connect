@@ -104,7 +104,7 @@
     "endpoints/authorize/steps/resolve-redirect-uri.ts": "f9ad2eea350c18d8f09e87f88c5db989edc72e2fa5b4f196c11e815c72635a72",
     "endpoints/authorize/steps/respond-error.ts": "4918acae3b234ac75d554113ca1445355c645113512a69073791b4a63e70bb10",
     "endpoints/authorize/steps/reuse-session.ts": "de6619aad9d90b9db79248988fe7add07d5eb9e2da0e83d361bf488a23de38e2",
-    "endpoints/authorize/steps/validate-prompt-combination.ts": "88eaa85eb53a03a54cd17eaf5c5c17ce16321e22aafe3ba9a21f6f65f1965789",
+    "endpoints/authorize/steps/validate-prompt-combination.ts": "132f4c46623e094e04ac1cfb8d96dea17120d39aab580b1956cb9dffcdf53df3",
     "endpoints/authorize/steps/validate-request.ts": "9f2bbf16f53af42cfd95491f2f06745487428b742292c59dc0af7718832c92f8",
     "endpoints/authorize/steps/verify-id-token-hint.ts": "bc6ce8016a9b0f84844fda6210f6c81815945473d12d372bbd71441de3673be7",
     "endpoints/consent/endpoint.ts": "966d8e438b4b013658cf1e53cdac74519ee545193bf39f529ade02e15fedc37a",

@@ -15,6 +15,7 @@ export const meta = step({
   optional: ['responseMode'],
   produces: [],
   removable: false,
+  before: ['authenticate-silently', 'reuse-session'],
 });
 
 export async function rejectCombinedPromptNone(

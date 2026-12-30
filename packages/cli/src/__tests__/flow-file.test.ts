@@ -324,6 +324,18 @@ describe('resolveFlowSelection', () => {
       );
     });
 
+    // OIDC Core 1.0 §3.1.2.1: prompt=none with another value is an error, so it is answered before a step may issue a code.
+    it('should reject an order that checks the combination of prompt after a step that answers prompt=none', () => {
+      const doc = document();
+      const authorize = endpointOf(doc, 'authorize');
+      const ids = authorize.steps.map((s) => s.id).filter((id) => id !== 'validate-prompt-combination');
+      ids.splice(ids.indexOf('authenticate-silently') + 1, 0, 'validate-prompt-combination');
+      (authorize as unknown as { steps: string[] }).steps = ids;
+      expect(() => resolveFlowSelection(doc)).toThrow(
+        'endpoint "authorize": step "validate-prompt-combination" must come before step "authenticate-silently"',
+      );
+    });
+
     // A step after the one that answers the request would never run: the
     // revocation of the presented refresh token would silently disappear.
     it('should reject a step placed after the step that answers the request', () => {

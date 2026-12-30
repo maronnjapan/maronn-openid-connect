@@ -33,6 +33,8 @@ OP の応答と、保存する値は変えていない。
 `none` と、ほかの値の組み合わせを、引数でなく `transaction.prompt` から決める。
 判定は変わらない。
 ほかのステップへ値を渡さなくなったので、`produces` も空にした。
+値を受け取る関係が無くなると、`--flow` でこの検査を `prompt=none` に応答するステップの後ろへ動かせてしまう。
+OIDC Core 1.0 §3.1.2.1 は、ほかの値と併用された `none` をエラーにするので、検査を先に実行する順序を `before` に書いた。
 
 ## submitConsent <!-- hono:oidc-provider/endpoints/consent/pipeline.ts#submitConsent -->
 

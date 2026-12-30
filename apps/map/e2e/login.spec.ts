@@ -66,7 +66,8 @@ test.describe('the flow of the login screen', () => {
       }).toPass();
       await expect(flowNode(page, 'csrf_token をトランザクションと照合する')).toHaveAccessibleName(PASSED);
       await expect(flowNode(page, '選ばれたログイン方式で、エンドユーザーを認証する')).toHaveAccessibleName(NOT_TAKEN);
-      await expect(flowNode(page, '失敗した試行を数える（ロックアウト）')).toHaveAccessibleName(NOT_TAKEN);
+      // The step that counts the failed attempts is in the box of the authentication, which stays closed for a request that never comes to it.
+      await expect(flowNode(page, '失敗した試行を数える（ロックアウト）')).toHaveCount(0);
       await expect(mismatchWarning(page)).toHaveCount(0);
     });
   });

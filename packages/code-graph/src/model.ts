@@ -17,12 +17,13 @@ export type CallTarget =
    */
   | { kind: 'untraceable'; why: string; method?: string };
 
-/** One place that implements a member of an interface: a property or a method of an object literal. */
+/** One place that implements a member of an interface: a property or a method of an object literal, or a method of a class. */
 export interface Implementation {
   /**
    * `<root>:<module>#<owner>/<Type>.<member>`: the owner is the function (or
    * the constant) at the top level of the file that holds the object literal,
-   * so an implementation keeps its id when lines move. A second
+   * or the class, so an implementation keeps its id when lines move. One that
+   * implements the member of several interfaces is named by the first. A second
    * implementation of the member in the same owner ends in `~2`.
    */
   id: string;

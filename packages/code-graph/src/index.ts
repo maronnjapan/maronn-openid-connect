@@ -8,7 +8,7 @@
  * package, so `maronn-oidc explain` and the map tell the same relations.
  */
 export { any, children, codeText, endLine, FUNCTION_LIKE, is, isFunctionLike, lineAt, nameOf, startLine, stringOf, textOf, unwrap, walk, type AnyNode } from './ast.js';
-export { callsWhenRun, catalogDeclarations, implementationCalls, implementationOf, readFileGraph, relationsOf, type FileGraph, type FileImplementation } from './graph.js';
+export { callsWhenRun, catalogDeclarations, implementationCalls, implementationOf, implementationsByMember, readFileGraph, relationsOf, type FileGraph, type FileImplementation } from './graph.js';
 export { readRelations, readSteps, rootModules, type CodeRelations, type FileSteps, type RelationsInput } from './project.js';
 export { insideDefinition, Resolver, type FileResolution, type ResolverOptions } from './resolve.js';
 export {

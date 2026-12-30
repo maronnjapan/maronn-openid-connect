@@ -279,20 +279,15 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
       return { ...place, ...(reached.length === 0 ? {} : { calls: reached }) };
     });
   }
-  // Who implements each member, and what the implementations call (the functions of the catalog and the members).
-  for (const [id, tree] of trees) {
-    for (const implementation of tree.implements ?? []) {
-      const member = members[implementation.member];
-      if (member === undefined) continue;
-      member.implementedBy ??= [];
-      if (!member.implementedBy.includes(id)) member.implementedBy.push(id);
-      for (const callee of implementation.calls ?? []) {
-        if (callee === implementation.member || (cli.catalog[callee] === undefined && members[callee] === undefined)) continue;
-        member.calls ??= [];
-        if (!member.calls.includes(callee)) member.calls.push(callee);
-      }
-    }
-  }
+  // Who implements each member, and what the implementations call: those a function or an endpoint holds, and those a constant or a class of a module does.
+  const implement = (id: string, holder: string | undefined, calls: readonly string[]) => {
+    const member = members[id];
+    if (member === undefined) return;
+    if (holder !== undefined && member.implementedBy?.includes(holder) !== true) member.implementedBy = [...(member.implementedBy ?? []), holder];
+    for (const callee of calls) if (callee !== id && known(callee) && member.calls?.includes(callee) !== true) member.calls = [...(member.calls ?? []), callee];
+  };
+  for (const [id, tree] of trees) for (const implementation of tree.implements ?? []) implement(implementation.member, id, implementation.calls ?? []);
+  for (const [id, implementations] of head.implementations) for (const place of implementations) implement(id, place.function, place.calls ?? []);
 
   const flows: Record<string, OpFlow> = {};
   for (const framework of cli.frameworks) {
@@ -343,7 +338,7 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
     }
   }
   for (const [id, source] of [...sourceFiles].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const features = sourceFeatureRanges(source.path, source.code, cli.features, head.steps.get(id) ?? [], endpointOwners.get(id) ?? featureOfPath(source.path, cli.features));
+    const features = sourceFeatureRanges(source.path, source.code, cli.features, head.steps.get(id) ?? generated.steps.get(id) ?? [], endpointOwners.get(id) ?? featureOfPath(source.path, cli.features));
     const ownership = features.length === 0 ? {} : { features };
     const links = head.links.get(id) ?? generatedView.links.get(id);
     // A member link names a member of the map only when the map knows the member (the members the trees call).

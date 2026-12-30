@@ -13,6 +13,7 @@ import { Compiler, type SourceFile } from '../ts.js';
 export interface Fixture {
   file(module?: string): SourceFile;
   resolution(module?: string): FileResolution;
+  resolver: Resolver;
   dispose(): void;
 }
 
@@ -38,6 +39,7 @@ export function compile(files: Record<string, string>): Fixture {
   return {
     file,
     resolution: (module) => resolver.resolve([file(module)]),
+    resolver,
     dispose() {
       compiler.close();
       rmSync(directory, { recursive: true, force: true });

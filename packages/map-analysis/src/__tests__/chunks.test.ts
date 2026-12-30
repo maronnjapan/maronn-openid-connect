@@ -133,6 +133,47 @@ describe('chunksOf', () => {
     expect(chunk('generated-hono:step-values.ts#runSteps')?.links).toEqual({ calls: [], implementations: [], calledBy: [PERSIST], generatedFrom: [], changedBy: [CHANGE] });
   });
 
+  describe('a member of core the apps implement', () => {
+    const FIND = 'core:client.ts#ClientResolver.findClient';
+    const TOKEN_FIND = 'core:token.ts#TokenClientResolver.findClient';
+    const AUTHORIZE = { core: 'core:client.ts#validateClient', hono: 'hono:a.ts#authorize', nextjs: 'nextjs:a.ts#authorize' };
+    const PLACES = { hono: 'hono:clients.ts#createClients/ClientResolver.findClient', nextjs: 'nextjs:clients.ts#createClients/ClientResolver.findClient', generated: 'generated-hono:clients.ts#createClients/ClientResolver.findClient' };
+    const memberOf = (id: string, places: readonly string[]): MemberDoc => {
+      const [module, name] = id.slice('core:'.length).split('#') as [string, string];
+      const [type, own] = name.split('.') as [string, string];
+      const implementations = places.map((place) => ({ id: place, function: place.slice(0, place.lastIndexOf('/')), file: place.slice(0, place.indexOf('#')), start: 2, end: 2 }));
+      return { id, type, member: own, summary: '', package: 'core', module, line: 1, implementations };
+    };
+    const base = input();
+    // One function implements the resolver of the token endpoint with that of core: the place is in both members.
+    const members = [memberOf(TOKEN_FIND, [PLACES.hono]), memberOf(FIND, [PLACES.hono, PLACES.nextjs])];
+    const cut = chunksOf({
+      ...base,
+      data: {
+        flows: {},
+        functions: Object.fromEntries(Object.values(AUTHORIZE).map((id) => [id, entry(id, 1, 1, { members: id === AUTHORIZE.hono ? [FIND, TOKEN_FIND] : [FIND] })])),
+        members: Object.fromEntries(members.map((item) => [item.id, item])),
+      },
+      texts: new Map([...Object.values(AUTHORIZE), PLACES.hono, PLACES.nextjs].map((id) => [id.slice(0, id.indexOf('#')), 'const clients = {\n  findClient() {},\n};'])),
+      generated: { ...base.generated, sources: new Map([['generated-hono:clients.ts', 'hono:clients.ts']]), cli: new Map(), generated: new Map(), members: new Map([[FIND, memberOf(FIND, [PLACES.generated])]]), texts: new Map([['generated-hono:clients.ts', 'const clients = {\n  findClient() {},\n};']]) },
+    });
+    const linksOf = (id: string) => cut.find((candidate) => candidate.id === id)?.links;
+
+    it('should lead from an app to its own implementations, and from core to those of both', () => {
+      expect(linksOf(AUTHORIZE.hono)?.implementations).toEqual([PLACES.hono]);
+      expect(linksOf(AUTHORIZE.nextjs)?.implementations).toEqual([PLACES.nextjs]);
+      expect(linksOf(AUTHORIZE.core)?.implementations).toEqual([PLACES.hono, PLACES.nextjs]);
+    });
+
+    it('should lead back from an implementation to the callers of its own app and to those in core', () => {
+      expect(linksOf(PLACES.nextjs)?.calledBy).toEqual([AUTHORIZE.core, AUTHORIZE.nextjs]);
+    });
+
+    it('should write one line of a place that implements two members', () => {
+      expect(cut.filter((candidate) => candidate.id === PLACES.hono).map((candidate) => candidate.text.split('\n')[0])).toEqual(['ClientResolver.findClient']);
+    });
+  });
+
   it('should write one object a line', () => {
     expect(renderChunks(chunks).trimEnd().split('\n').map((line) => (JSON.parse(line) as { id: string }).id)).toEqual(chunks.map((candidate) => candidate.id));
   });

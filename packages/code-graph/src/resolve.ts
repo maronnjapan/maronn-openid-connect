@@ -13,8 +13,9 @@
 import { relative } from 'node:path';
 import type { CallTarget, MemberDoc } from './model.js';
 import { moduleOf, type AnalysisRoot } from './roots.js';
-import { SyntaxKind, isAlias, type Checker, type Node, type Project, type TsSymbol } from './ts.js';
+import { SyntaxKind, isAlias, type Checker, type Node, type Project, type TsSymbol, type TsType } from './ts.js';
 import { any, is, isFunctionLike, lineAt, nameOf, stringOf, unwrap, walk } from './ast.js';
+import { Handing } from './handing.js';
 
 /** What resolve() found in one file. */
 export interface FileResolution {
@@ -22,8 +23,13 @@ export interface FileResolution {
   targets: Map<Node, CallTarget>;
   /** A property access of an enum member (`TokenErrorCode.InvalidClient`) → its value (`invalid_client`). */
   constants: Map<Node, string>;
-  /** A property of an object literal → the member of an interface it implements. */
-  implementations: Map<Node, string>;
+  /**
+   * A property of an object literal, or a method of a class → the members it
+   * implements: one for each interface of the type the object is given
+   * (`ClientResolver & TokenClientResolver`) or the class implements, and for
+   * a method of a class the method itself, which other code of the class calls.
+   */
+  implementations: Map<Node, readonly [string, ...string[]]>;
   /** A call of a function the frame defines itself (`const encode = (value) => ...`) → that function. */
   locals: Map<Node, Node>;
   /** Callable values wired by reference, rather than called at their declaration site. */
@@ -46,16 +52,35 @@ export interface ResolverOptions {
 /** The kinds of a declaration that is a member of an interface, a type literal or a class. */
 const MEMBER_KINDS = new Set<number>([SyntaxKind.MethodSignature, SyntaxKind.PropertySignature, SyntaxKind.MethodDeclaration, SyntaxKind.PropertyDeclaration]);
 
+/** A member of an interface, a type literal or a class of the roots, where it is declared. */
+interface DeclaredMember {
+  id: string;
+  root: string;
+  module: string;
+  owner: string;
+  node: Node | undefined;
+}
+
 /** Resolves the calls of the files of one project, keeping what it learnt about the members of the roots. */
 export class Resolver {
   readonly members = new Map<string, MemberDoc>();
   private readonly aliases = new Map<number, TsSymbol>();
-  private readonly memberIds = new Map<number, string | null>();
+  private readonly declared = new Map<number, readonly DeclaredMember[]>();
+  private readonly handing: Handing;
 
   constructor(
     private readonly project: Project,
     private readonly options: ResolverOptions,
-  ) {}
+  ) {
+    this.handing = new Handing(project, (symbol) =>
+      symbol.declarations.some((declaration) => this.moduleOfPath(declaration.path) !== undefined) ? this.declaredMembers(symbol).map((member) => member.id) : undefined,
+    );
+  }
+
+  /** The member a value is called through → the members of the types it was handed over as (handing.ts). */
+  get handed(): ReadonlyMap<string, ReadonlySet<string>> {
+    return this.handing.links;
+  }
 
   private get checker(): Checker {
     return this.project.checker;
@@ -103,12 +128,11 @@ export class Resolver {
     return undefined;
   }
 
-  /** The id of the member of an interface of the roots a symbol is (`core:consent.ts#ConsentResolver.recordConsent`), or undefined. */
-  memberOf(symbol: TsSymbol | undefined): string | undefined {
-    if (symbol === undefined) return undefined;
-    const known = this.memberIds.get(symbol.id);
-    if (known !== undefined) return known ?? undefined;
-    let id: string | undefined;
+  /** The members of the roots a symbol is declared as: one, or one for each part of an intersection that declares it. */
+  private declaredMembers(symbol: TsSymbol): readonly DeclaredMember[] {
+    const known = this.declared.get(symbol.id);
+    if (known !== undefined) return known;
+    const found: DeclaredMember[] = [];
     for (const declaration of symbol.declarations) {
       if (!MEMBER_KINDS.has(declaration.kind)) continue;
       const place = this.moduleOfPath(declaration.path);
@@ -116,25 +140,40 @@ export class Resolver {
       const node = declaration.resolve(this.project);
       const owner = this.ownerOf(symbol, node);
       if (owner === undefined) continue;
-      // A method of an object literal or a class of the code is not a member of an interface a caller may swap.
+      // A method of an object literal is not a member a caller may swap: the interface the literal implements has it.
       if (node !== undefined && is(node.parent, SyntaxKind.ObjectLiteralExpression)) continue;
-      id = `${place.root}:${place.module}#${owner}.${symbol.name}`;
-      if (!this.members.has(id)) {
-        const file = node?.getSourceFile();
-        this.members.set(id, {
-          id,
-          type: owner,
-          member: symbol.name,
-          summary: this.options.paragraph(this.options.docOf?.(place.root, place.module, `${owner}.${symbol.name}`) ?? symbol.getDocumentationComment(this.checker)),
-          package: place.root,
-          module: place.module,
-          line: file === undefined || node === undefined ? 1 : lineAt(file, node.getStart(file)),
-        });
-      }
-      break;
+      const id = `${place.root}:${place.module}#${owner}.${symbol.name}`;
+      if (!found.some((member) => member.id === id)) found.push({ id, ...place, owner, node });
     }
-    this.memberIds.set(symbol.id, id ?? null);
+    this.declared.set(symbol.id, found);
+    return found;
+  }
+
+  /** Keep what the code says of a member it calls or implements, and give its id. */
+  private keep(symbol: TsSymbol, { id, root, module, owner, node }: DeclaredMember): string {
+    if (!this.members.has(id)) {
+      const file = node?.getSourceFile();
+      this.members.set(id, {
+        id,
+        type: owner,
+        member: symbol.name,
+        summary: this.options.paragraph(this.options.docOf?.(root, module, `${owner}.${symbol.name}`) ?? symbol.getDocumentationComment(this.checker)),
+        package: root,
+        module,
+        line: file === undefined || node === undefined ? 1 : lineAt(file, node.getStart(file)),
+      });
+    }
     return id;
+  }
+
+  /** The id of the member of an interface of the roots a symbol is (`core:consent.ts#ConsentResolver.recordConsent`), or undefined. */
+  memberOf(symbol: TsSymbol | undefined): string | undefined {
+    return this.membersOf(symbol)[0];
+  }
+
+  /** The ids of the members a symbol is: more than one for a property an intersection has from several interfaces. */
+  private membersOf(symbol: TsSymbol | undefined): string[] {
+    return symbol === undefined ? [] : this.declaredMembers(symbol).map((member) => this.keep(symbol, member));
   }
 
   /**
@@ -242,7 +281,8 @@ export class Resolver {
     seen.add(target.id);
     for (const declaration of target.declarations) {
       const declared = declaration.resolve(this.project);
-      if (declared === undefined) continue;
+      // `Date` names a type and a value: a field of the type is no callback because the value can be called.
+      if (declared === undefined || (is(value, SyntaxKind.TypeReference) && is(declared, SyntaxKind.VariableDeclaration))) continue;
       if (isFunctionLike(declared) || is(declared, SyntaxKind.MethodSignature) || is(declared, SyntaxKind.CallSignature)) return true;
       const type = any(declared)['type'] as Node | undefined;
       if (type !== undefined && this.callable(type, seen)) return true;
@@ -285,8 +325,34 @@ export class Resolver {
     return undefined;
   }
 
-  /** A nested spread/conditional object inherits the callable contract of the receiving outer object. */
-  private contextualMember(literal: Node, name: string): string | undefined {
+  /**
+   * The type a literal is checked against when a type parameter only infers
+   * the literal's own type back: the constraint of the parameter
+   * (`defineFeature<F extends Feature>(feature: F)` → Feature), and the type
+   * of its property for a literal inside that one.
+   */
+  private constraintOf(literal: Node): TsType | undefined {
+    let value = literal;
+    while (value.parent !== undefined && unwrap(value.parent) === unwrap(value)) value = value.parent;
+    const parent = value.parent;
+    if (is(parent, SyntaxKind.CallExpression)) {
+      const parameters = any(this.checker.getResolvedSignature(parent).declaration?.resolve(this.project) ?? parent)['parameters'] as Node[] | undefined;
+      const type = any(parameters?.[(parent['arguments'] as Node[]).indexOf(value)] ?? parent)['type'] as Node | undefined;
+      if (type === undefined) return undefined;
+      const declared = this.checker.getTypeFromTypeNode(type as Parameters<Checker['getTypeFromTypeNode']>[0]);
+      return declared.isTypeParameter() ? this.checker.getBaseConstraintOfType(declared) : undefined;
+    }
+    if (is(parent, SyntaxKind.PropertyAssignment) && parent.parent !== undefined) {
+      const outer = this.constraintOf(parent.parent);
+      const name = nameOf(parent['name']);
+      const property = outer === undefined || name === undefined ? undefined : this.checker.getPropertyOfType(outer, name);
+      return property === undefined ? undefined : this.checker.getNonNullableType(this.checker.getTypeOfSymbol(property));
+    }
+    return undefined;
+  }
+
+  /** The members of the interfaces a property of an object literal implements. A nested spread/conditional object inherits the contract of the receiving outer object. */
+  private contextualMembers(literal: Node, name: string): string[] {
     for (let current: Node | undefined = literal; current !== undefined; current = current.parent) {
       if (current !== literal && isFunctionLike(current)) break;
       // Only a spread forwards the outer object's contract. A nested property
@@ -296,10 +362,35 @@ export class Resolver {
       if (!is(current, SyntaxKind.ObjectLiteralExpression)) continue;
       const type = this.checker.getContextualType(current as Parameters<Checker['getContextualType']>[0]);
       if (type === undefined) continue;
-      const member = this.memberOf(this.checker.getPropertyOfType(this.checker.getNonNullableType(type) ?? type, name));
-      if (member !== undefined) return member;
+      const members = this.membersOf(this.checker.getPropertyOfType(this.checker.getNonNullableType(type) ?? type, name));
+      if (members.length > 0) return members;
+      const constraint = this.constraintOf(current);
+      const constrained = constraint === undefined ? [] : this.membersOf(this.checker.getPropertyOfType(constraint, name));
+      if (constrained.length > 0) return constrained;
     }
-    return undefined;
+    return [];
+  }
+
+  /** The methods of a class, each with the members of the interfaces and the classes it stands for, and itself. */
+  private classMethods(declaration: Node): Array<{ method: Node; members: string[] }> {
+    const heritage = ((any(declaration)['heritageClauses'] as Node[] | undefined) ?? []).flatMap((clause) => any(clause)['types'] as Node[]);
+    const contracts = heritage.length === 0 ? [] : this.checker.getTypeAtLocation(heritage);
+    return (any(declaration)['members'] as Node[]).flatMap((method) => {
+      const written = is(method, SyntaxKind.MethodDeclaration)
+        ? method['body'] !== undefined
+        : is(method, SyntaxKind.PropertyDeclaration) && method['initializer'] !== undefined && isFunctionLike(unwrap(method['initializer'] as Node));
+      const name = nameOf(any(method)['name']);
+      if (!written || name === undefined) return [];
+      const own = this.checker.getSymbolAtLocation(any(method)['name'] as Node);
+      return [{
+        method,
+        members: [
+          ...contracts.flatMap((contract) => this.membersOf(this.checker.getPropertyOfType(contract, name))),
+          // Its own name is a member of the graph only where the code calls it.
+          ...(own === undefined ? [] : this.declaredMembers(own).map((member) => member.id)),
+        ],
+      }];
+    });
   }
 
   /** Why a callable in the analyzed sources has no traceable contract; external library operations are ordinary actions. */
@@ -322,6 +413,7 @@ export class Resolver {
     const result: FileResolution = { targets: new Map(), constants: new Map(), implementations: new Map(), locals: new Map(), references: new Map(), iterations: new Set() };
     const calls: Array<{ call: Node; name: Node | undefined; receiver: Node | undefined; method: string | undefined }> = [];
     const literals: Node[] = [];
+    const classes: Node[] = [];
     const thrown: Node[] = [];
     for (const body of bodies) {
       walk(body, (node) => {
@@ -333,6 +425,8 @@ export class Resolver {
           else calls.push({ call: node, name: undefined, receiver: undefined, method: undefined });
         } else if (is(node, SyntaxKind.ObjectLiteralExpression)) {
           literals.push(node);
+        } else if (is(node, SyntaxKind.ClassDeclaration) || is(node, SyntaxKind.ClassExpression)) {
+          classes.push(node);
         } else if (is(node, SyntaxKind.ThrowStatement)) {
           const expression = unwrap(node['expression'] as Node);
           if (is(expression, SyntaxKind.NewExpression)) {
@@ -422,9 +516,9 @@ export class Resolver {
       for (const property of properties) {
         const name = nameOf(any(property)['name']);
         if (name === undefined) continue;
-        const member = this.contextualMember(literal, name);
+        const [member, ...others] = this.contextualMembers(literal, name);
         if (member !== undefined) {
-          result.implementations.set(property, member);
+          result.implementations.set(property, [member, ...others]);
           if (is(property, SyntaxKind.PropertyAssignment) || is(property, SyntaxKind.ShorthandPropertyAssignment)) {
             const value = unwrap((property['initializer'] ?? property['name']) as Node);
             if (!isFunctionLike(value)) {
@@ -437,6 +531,10 @@ export class Resolver {
         }
       }
     }
+    for (const declaration of classes) {
+      for (const { method, members: [member, ...others] } of this.classMethods(declaration)) if (member !== undefined) result.implementations.set(method, [member, ...others]);
+    }
+    for (const body of bodies) this.handing.read(body);
     return result;
   }
 }

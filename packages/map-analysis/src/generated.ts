@@ -16,7 +16,7 @@
  * the page, chunks.ts for a search.
  */
 import { join } from 'node:path';
-import { catalogDeclarations, endLine, readRelations, rootModules, startLine, type AnalysisRoot, type MemberDoc, type Project } from '@maronn-openid-connect/code-graph';
+import { catalogDeclarations, endLine, readRelations, rootModules, startLine, type AnalysisRoot, type MemberDoc, type Project, type StepRange } from '@maronn-openid-connect/code-graph';
 import type { Cli, GeneratedFile } from './cli.js';
 import type { SourceLinks } from './model.js';
 import { readLinks, type AliasCache } from './symbols.js';
@@ -66,6 +66,8 @@ export interface GeneratedCode {
   members: Map<string, MemberDoc>;
   /** The names of the files of the CLI and of the generated files that hold a function the CLI changed or wrote, with the declarations they go to, by file. */
   links: Map<string, SourceLinks>;
+  /** The steps the generated pipelines run, by file. */
+  steps: Map<string, StepRange[]>;
 }
 
 /**
@@ -145,7 +147,7 @@ export function readGenerated(input: { repository: string; roots: readonly Analy
   const found = new Map<string, Omit<CodeFunction, 'relations'>>();
   const links = new Map<string, SourceLinks>();
   const aliases = new Map<Project, AliasCache>();
-  const { relations, members } = readRelations({
+  const { relations, members, steps } = readRelations({
     repository,
     roots: [...roots, ...packages],
     modules,
@@ -186,5 +188,5 @@ export function readGenerated(input: { repository: string; roots: readonly Analy
   // A record that names no function of the CLI would lead nowhere: the function was renamed or moved, and the record was not.
   const unknown = [...new Set([...generated.values()].flatMap((entry) => entry.changedBy))].filter((id) => !functions.has(id));
   if (unknown.length > 0) throw new Error(`The generated files name functions the CLI does not have: ${unknown.join(', ')}`);
-  return { roots, texts, sources, cli: functions, generated, members, links };
+  return { roots, texts, sources, cli: functions, generated, members, links, steps };
 }

@@ -6,8 +6,8 @@
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { catalogDeclarations, readFileGraph } from './graph.js';
-import type { Implementation, MemberDoc } from './model.js';
+import { catalogDeclarations, implementationsByMember, readFileGraph, type FileImplementation } from './graph.js';
+import type { MemberDoc } from './model.js';
 import { Resolver, type ResolverOptions } from './resolve.js';
 import { moduleOf, overlayConfigs, overlayOf, pathOf, type AnalysisRoot, type RootPlace } from './roots.js';
 import { holdsSteps, importedSteps, stepProblems, stepRanges, type StepProblem, type StepRange } from './steps.js';
@@ -84,7 +84,7 @@ export function readRelations(input: RelationsInput): CodeRelations {
     }
     const resolvers = new Map<string, Resolver>();
     const relations = new Map<string, string[]>();
-    const implementations = new Map<string, Implementation[]>();
+    const implementations: FileImplementation[] = [];
     for (const { id, root, file } of files) {
       const resolver = resolvers.get(root.project) ?? new Resolver(compiler.project(overlayOf(repository, root)), {
         repository,
@@ -96,13 +96,13 @@ export function readRelations(input: RelationsInput): CodeRelations {
       resolvers.set(root.project, resolver);
       const graph = readFileGraph(file, id, resolver.resolve([file]));
       for (const [name, targets] of graph.relations) relations.set(name, targets);
-      for (const { member, ...implementation } of graph.implementations) implementations.set(member, [...(implementations.get(member) ?? []), implementation]);
+      implementations.push(...graph.implementations);
     }
     const members = new Map<string, MemberDoc>();
     for (const resolver of resolvers.values()) for (const [id, member] of resolver.members) if (!members.has(id)) members.set(id, member);
-    for (const [id, found] of implementations) {
+    for (const [id, places] of implementationsByMember(implementations, [...resolvers.values()].map((resolver) => resolver.handed))) {
       const member = members.get(id);
-      if (member !== undefined) members.set(id, { ...member, implementations: found.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) });
+      if (member !== undefined) members.set(id, { ...member, implementations: places });
     }
     const byId = new Map(files.map(({ id, file }) => [id, file]));
     const steps = new Map<string, StepRange[]>();

@@ -467,7 +467,8 @@ app.post('/', async (c) => {
 
   it('should list the lines of the steps with the text of the file', () => {
     expect(endpoint.revision.steps.get('lib:endpoints/token/pipeline.ts')?.map(({ id, start, end }) => [id, start, end])).toEqual([
-      ['parse-request', 14, 14],
+      // With the comment right above its first statement.
+      ['parse-request', 13, 14],
       ['dispatch-exchange', 16, 17],
       ['validate-refresh', 19, 19],
       ['validate-code', 21, 21],

@@ -807,11 +807,11 @@ class Builder {
   /** A property of an object literal that is a function: deferred, and an implementation when it implements a member, with what it calls. */
   private implementation(property: Node, value: Node): void {
     this.defer(value);
-    const member = this.context.resolution.implementations.get(property);
-    if (member === undefined) return;
+    const members = this.context.resolution.implementations.get(property);
+    if (members === undefined) return;
     const calls = implementationCalls(property, this.context.resolution);
     for (const callee of calls) this.deferred.add(callee);
-    this.implementations.push({ member, lines: [this.start(property), this.end(property)], ...(calls.length > 0 ? { calls } : {}) });
+    for (const member of members) this.implementations.push({ member, lines: [this.start(property), this.end(property)], ...(calls.length > 0 ? { calls } : {}) });
   }
 
   private condExpr(node: Node, operator: string, test: Node, pre: TreeNode[], branches: Branch[]): TreeNode {

@@ -72,8 +72,8 @@ export const constantResolver: Resolver = {
 
   it('should name every place that implements a member by its owner, with its lines and its calls', () => {
     expect(graph.implementations.filter((entry) => entry.function === 'lib:a.ts#createStore')).toEqual([
-      { id: 'lib:a.ts#createStore/Store.get', member: 'lib:store.ts#Store.get', function: 'lib:a.ts#createStore', file: 'lib:a.ts', start: 18, end: 20, calls: ['lib:a.ts#hash'] },
-      { id: 'lib:a.ts#createStore/Store.set', member: 'lib:store.ts#Store.set', function: 'lib:a.ts#createStore', file: 'lib:a.ts', start: 21, end: 21, calls: ['lib:a.ts#hash'] },
+      { id: 'lib:a.ts#createStore/Store.get', members: ['lib:store.ts#Store.get'], function: 'lib:a.ts#createStore', file: 'lib:a.ts', start: 18, end: 20, calls: ['lib:a.ts#hash'] },
+      { id: 'lib:a.ts#createStore/Store.set', members: ['lib:store.ts#Store.set'], function: 'lib:a.ts#createStore', file: 'lib:a.ts', start: 21, end: 21, calls: ['lib:a.ts#hash'] },
     ]);
   });
 
@@ -88,7 +88,7 @@ export const constantResolver: Resolver = {
   it('should find the implementation a constant of the module holds, which no function has', () => {
     expect(graph.implementations.find((entry) => entry.function === undefined)).toEqual({
       id: 'lib:a.ts#constantResolver/Resolver.find',
-      member: 'lib:store.ts#Resolver.find',
+      members: ['lib:store.ts#Resolver.find'],
       file: 'lib:a.ts',
       start: 34,
       end: 36,

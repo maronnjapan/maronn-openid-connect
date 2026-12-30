@@ -13,7 +13,7 @@
  */
 import type { Implementation, MemberDoc } from '@maronn-openid-connect/code-graph';
 import type { CatalogCard } from './cli.js';
-import { CLI_ROOT, type CodeFunction, type GeneratedCode, type GeneratedFunction } from './generated.js';
+import { CLI_ROOT, GENERATED_ROOTS, type CodeFunction, type GeneratedCode, type GeneratedFunction } from './generated.js';
 import type { FunctionEntry, MapData } from './model.js';
 
 export interface Chunk {
@@ -60,10 +60,25 @@ interface Piece extends Omit<Chunk, 'links' | 'text'> {
   generated?: GeneratedFunction;
 }
 
+/** Whether a root is one provider: an app, or the code generated from it. A library is not: it runs in each. */
+function isProvider(root: string): boolean {
+  return Object.entries(GENERATED_ROOTS).some(([framework, generated]) => root === framework || root === generated);
+}
+
+/** The root of a file or of the id of what it holds. */
+function rootOf(id: string): string {
+  return id.slice(0, id.indexOf(':'));
+}
+
 /** Cut the code into chunks, sorted by id (see the module comment). */
 export function chunksOf(input: ChunksInput): Chunk[] {
   const { data, generated } = input;
-  const members: Record<string, MemberDoc> = { ...data.members, ...Object.fromEntries(generated.members) };
+  // A member of a package is in both graphs: the apps implement it, and so may the generated code.
+  const members: Record<string, MemberDoc> = { ...data.members };
+  for (const [id, member] of generated.members) {
+    const known = members[id];
+    members[id] = known === undefined ? member : { ...known, implementations: [...(known.implementations ?? []), ...(member.implementations ?? [])] };
+  }
   const steps = stepsByFunction(data.flows);
   const codeOf = (file: string, start: number, end: number) => {
     const text = input.texts.get(file) ?? generated.texts.get(file);
@@ -111,6 +126,8 @@ export function chunksOf(input: ChunksInput): Chunk[] {
     return source !== undefined && pieces.has(source) ? source : undefined;
   };
   const addImplementation = (member: MemberDoc, { id, file, start, end, calls }: Implementation) => {
+    // A place that implements several members has one line, in the words of the member its id names.
+    if (pieces.has(id) && !id.replace(/~\d+$/, '').endsWith(`/${member.type}.${member.member}`)) return;
     const colon = file.indexOf(':');
     add({
       id, kind: 'implementation', root: file.slice(0, colon), file: file.slice(colon + 1), start, end, code: codeOf(file, start, end),
@@ -127,12 +144,16 @@ export function chunksOf(input: ChunksInput): Chunk[] {
   }
 
   const linesOf = (ids: Iterable<string>) => [...new Set([...ids].flatMap((id) => lineOf(id) ?? []))];
-  const implementationsOf = (id: string) => (members[id]?.implementations ?? []).map((place) => place.id);
+  /** The places that implement a member where a caller runs: Next.js never calls a store of the Hono app, nor the generated code one the apps have and it does not. */
+  const implementationsOf = (id: string, caller: string) =>
+    (members[id]?.implementations ?? [])
+      .filter((place) => !isProvider(rootOf(caller)) || !isProvider(rootOf(place.file)) || rootOf(place.file) === rootOf(caller))
+      .map((place) => place.id);
   // Who calls each function and each implementation, by the ids of its own graph: the apps call the apps, and the generated code the generated code.
   const calledBy = new Map<string, Set<string>>();
   const note = (caller: string, relations: readonly string[]) => {
     for (const id of relations) {
-      for (const called of members[id] === undefined ? [id] : implementationsOf(id)) {
+      for (const called of members[id] === undefined ? [id] : implementationsOf(id, caller)) {
         if (caller !== called) calledBy.set(called, (calledBy.get(called) ?? new Set()).add(caller));
       }
     }
@@ -149,7 +170,7 @@ export function chunksOf(input: ChunksInput): Chunk[] {
       code: piece.code,
       links: {
         calls: linesOf(relations.filter((id) => members[id] === undefined)).filter((id) => id !== piece.id),
-        implementations: linesOf(relations.flatMap(implementationsOf)).filter((id) => id !== piece.id),
+        implementations: linesOf(relations.flatMap((id) => implementationsOf(id, piece.id))).filter((id) => id !== piece.id),
         calledBy: linesOf(calledBy.get(piece.id) ?? []).filter((id) => id !== piece.id).sort(),
         ...(from === undefined ? {} : { generatedFrom: from.source === undefined ? [] : [from.source], changedBy: from.changedBy }),
       },

@@ -9,7 +9,7 @@
 import { join } from 'node:path';
 import type { Comments } from './comments.js';
 import type { FlowEndpoint, MemberDoc, StepMark, TreeNode, WiringEntry } from './model.js';
-import { any, catalogDeclarations, Compiler, endLine, holdsSteps, implementationOf, importedSteps, is, isFunctionLike, lineAt, nameOf, overlayConfigs, overlayOf, pathOf, readFileGraph, Resolver, rootModules, startLine, stepRanges, stringOf, SyntaxKind, unwrap, walk, type AnalysisRoot, type Implementation, type Node, type Overlay, type PipelineStep, type SourceFile, type StepRange } from '@maronn-openid-connect/code-graph';
+import { any, catalogDeclarations, Compiler, endLine, holdsSteps, implementationOf, implementationsByMember, importedSteps, is, isFunctionLike, lineAt, nameOf, overlayConfigs, overlayOf, pathOf, readFileGraph, Resolver, rootModules, startLine, stepRanges, stringOf, SyntaxKind, unwrap, walk, type AnalysisRoot, type FileImplementation, type Implementation, type Node, type Overlay, type PipelineStep, type SourceFile, type StepRange } from '@maronn-openid-connect/code-graph';
 import { buildTree, place, signatureOf, type BuiltTree, type FrameInput } from './tree.js';
 import { shorten } from './words.js';
 import { scanWiring } from './wiring.js';
@@ -230,6 +230,7 @@ export function readRevision(input: RevisionInput): Revision {
   const compiler = new Compiler(repository, configs, input.overlay);
   try {
     const revision: Revision = { frames: new Map(), trees: new Map(), members: new Map(), implementations: new Map(), endpointRoots: new Map(), texts: new Map(), steps: new Map(), wiring: [], links: new Map() };
+    const implementations: FileImplementation[] = [];
     const aliases = new Map<string, AliasCache>();
     const sourceFiles = new Map<string, SourceFile>();
     const fileOf = (root: string, module: string): SourceFile | undefined => {
@@ -397,9 +398,7 @@ export function readRevision(input: RevisionInput): Revision {
         // Resolve the full module so pure registrations and initializers cannot silently
         // disappear merely because no catalog function owns their source lines.
         const resolution = resolver.resolve([file]);
-        for (const { member, ...implementation } of readFileGraph(file, fileId, resolution).implementations) {
-          revision.implementations.set(member, [...(revision.implementations.get(member) ?? []), implementation]);
-        }
+        implementations.push(...readFileGraph(file, fileId, resolution).implementations);
         revision.wiring.push(...scanWiring({ file, fileId, resolver, checker: compiler.project(overlayOf(repository, root)).checker, resolution, tracedRanges: frames.map((frame) => [frame.info.start, frame.info.end]) }));
         if (input.links !== undefined) {
           const cache = aliases.get(root.project) ?? new Map();
@@ -415,6 +414,7 @@ export function readRevision(input: RevisionInput): Revision {
       }
     }
     for (const resolver of resolvers.values()) for (const [id, member] of resolver.members) revision.members.set(id, member);
+    revision.implementations = implementationsByMember(implementations, [...resolvers.values()].map((resolver) => resolver.handed));
     return revision;
   } finally {
     compiler.close();

@@ -52,6 +52,9 @@ export function callsWhenRun(definition: Node, resolution: RunResolution, seen: 
   walk(definition, (inner) => {
     if (inner !== definition && isFunctionLike(inner)) return false;
     if (!is(inner, SyntaxKind.CallExpression)) return true;
+    // A function called where it is written: `const attempt = (async () => { … })()`.
+    const callee = unwrap(inner['expression'] as Node);
+    if (isFunctionLike(callee) && !seen.has(callee)) for (const id of callsWhenRun(callee, resolution, seen)) add(id);
     const target = resolution.targets.get(inner);
     if (target !== undefined && target.kind !== 'untraceable') add(target.id);
     const local = resolution.locals.get(inner);
@@ -72,7 +75,7 @@ export function callsWhenRun(definition: Node, resolution: RunResolution, seen: 
 
 /** What the implementation of a member calls: the function it names by reference, or what its own code calls when it runs. */
 export function implementationCalls(property: Node, resolution: RunResolution): string[] {
-  const value = is(property, SyntaxKind.PropertyAssignment)
+  const value = is(property, SyntaxKind.PropertyAssignment) || is(property, SyntaxKind.PropertyDeclaration)
     ? unwrap(property['initializer'] as Node)
     : is(property, SyntaxKind.ShorthandPropertyAssignment) ? (property['name'] as Node) : property;
   const reference = resolution.references.get(value);
@@ -135,9 +138,9 @@ function ownerNameOf(node: Node): string | undefined {
   return nameOf(any(top)['name']);
 }
 
-/** One implementation of a file, with the member it implements. */
+/** One implementation of a file, with the members it implements (FileResolution.implementations). */
 export interface FileImplementation extends Implementation {
-  member: string;
+  members: readonly [string, ...string[]];
 }
 
 /** The relations of the functions of a file (see the module comment). */
@@ -166,16 +169,16 @@ export function readFileGraph(file: SourceFile, fileId: string, resolution: File
   }
   const counts = new Map<string, number>();
   const implementations: FileImplementation[] = [];
-  for (const [property, member] of [...resolution.implementations].sort(([a], [b]) => a.pos - b.pos)) {
-    const base = `${fileId}#${ownerNameOf(property) ?? 'module'}/${member.slice(member.indexOf('#') + 1)}`;
+  for (const [property, members] of [...resolution.implementations].sort(([a], [b]) => a.pos - b.pos)) {
+    const base = `${fileId}#${ownerNameOf(property) ?? 'module'}/${members[0].slice(members[0].indexOf('#') + 1)}`;
     const count = (counts.get(base) ?? 0) + 1;
     counts.set(base, count);
     const top = topLevelOf(property);
     const owner = top === undefined ? undefined : functions.get(top);
-    const calls = implementationCalls(property, resolution).filter((id) => id !== member);
+    const calls = implementationCalls(property, resolution).filter((id) => !members.includes(id));
     implementations.push({
       id: count === 1 ? base : `${base}~${count}`,
-      member,
+      members,
       ...(owner === undefined ? {} : { function: owner }),
       file: fileId,
       start: startLine(file, property),
@@ -184,4 +187,26 @@ export function readFileGraph(file: SourceFile, fileId: string, resolution: File
     });
   }
   return { relations, implementations };
+}
+
+/**
+ * The places that implement each member: those that name it and, for a member
+ * a value was handed over to (Resolver.handed), the places of the members it
+ * came from.
+ */
+export function implementationsByMember(found: Iterable<FileImplementation>, handed: Iterable<ReadonlyMap<string, ReadonlySet<string>>>): Map<string, Implementation[]> {
+  const own = new Map<string, Implementation[]>();
+  for (const { members, ...implementation } of found) for (const member of new Set(members)) own.set(member, [...(own.get(member) ?? []), implementation]);
+  const links = [...handed];
+  const byMember = new Map<string, Implementation[]>();
+  for (const member of new Set([...own.keys(), ...links.flatMap((map) => [...map.keys()])])) {
+    const places = new Map<string, Implementation>();
+    const from = new Set([member]);
+    for (const source of from) {
+      for (const place of own.get(source) ?? []) places.set(place.id, place);
+      for (const map of links) for (const next of map.get(source) ?? []) from.add(next);
+    }
+    if (places.size > 0) byMember.set(member, [...places.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)));
+  }
+  return byMember;
 }

@@ -82,9 +82,21 @@ describe('lintSource', () => {
       assert.deepEqual(found('apps/hono/src/oidc-provider/features/x/steps.ts', "export const contributions = [\n  contribute({\n    step: 'issue',\n    consumes: ['grant'],\n  }),\n  contribute({\n    step: 'x',\n    calls: ['store.set'],\n  }),\n];"), ['step-calls']);
     });
 
+    it('should report every way of writing them', () => {
+      for (const meta of [
+        "export const meta = step({ id: 'x', calls: ['a.b'] });",
+        "export const contributions = [contribute({ step: 'issue' }), contribute({ step: 'x', 'calls': ['a.b'] })];",
+        "const calls = ['a.b'];\nexport const meta = step({\n  id: 'x',\n  calls,\n});",
+        "export const contribution = contribute(\n  {\n    step: 'x',\n    calls: ['a.b'],\n  },\n);",
+      ]) {
+        assert.deepEqual(found('apps/hono/src/oidc-provider/features/x/steps.ts', meta), ['step-calls'], meta);
+      }
+    });
+
     it('should accept a meta and a contribution without calls, and a property of that name elsewhere', () => {
       assert.deepEqual(found('apps/hono/src/oidc-provider/endpoints/token/steps/x.ts', "export const meta = step({\n  id: 'x',\n  produces: [],\n});\n\nexport const other = { calls: 1 };"), []);
       assert.deepEqual(found('apps/hono/src/oidc-provider/features/x/steps.ts', "export const contributed = contribute({\n  step: 'x',\n});"), []);
+      assert.deepEqual(found('apps/hono/src/oidc-provider/features/x/steps.ts', "export const contributed = contribute({ step: 'x' });\nexport const other = make({\n  calls: 1,\n});"), []);
     });
   });
 });

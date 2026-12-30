@@ -152,10 +152,10 @@ export function* lintSource({ path, source, docs = new Map(), file = '<root>:<mo
     }
   }
   // step() and contribute() take the type of the literal they are given, so the compiler accepts a property their types do not have.
-  for (const meta of source.matchAll(/\b(?:step|contribute)\(\s*\{[\s\S]*?\n *\}\)/g)) {
-    const calls = /\bcalls\s*:/.exec(meta[0]);
+  for (const meta of source.matchAll(/\b(?:step|contribute)\(\s*\{[\s\S]*?\}\s*,?\s*\)/g)) {
+    const calls = /([{,]\s*)(['"]?)calls\2\s*[:,}]/.exec(meta[0]);
     if (calls !== null && isCode(source, meta.index)) {
-      yield { path, line: lineOf(source, meta.index + calls.index), rule: 'step-calls', message: 'calls lists what a step calls by hand: it is read from the code (packages/code-graph), so leave it out' };
+      yield { path, line: lineOf(source, meta.index + calls.index + calls[1].length), rule: 'step-calls', message: 'calls lists what a step calls by hand: it is read from the code (packages/code-graph), so leave it out' };
     }
   }
 }

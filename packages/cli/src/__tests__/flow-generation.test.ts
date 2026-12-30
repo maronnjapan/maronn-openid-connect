@@ -307,6 +307,13 @@ describe('withoutStepsOf', () => {
     ]);
   });
 
+  it('should take a removed step out of the steps the chain leaves aside, and leave no empty list', () => {
+    const source = (off: string) => `export const endpoint = defineEndpoint({\n  id: 'demo',\n  steps: [\n    'first',\n    'issue',\n    'extended',\n  ],\n  edges: {\n    chain: true,${off}\n  },\n});\n`;
+    const kept = (off: string) => source(off).replace("    'extended',\n", '');
+    expect(withoutStepsOf(source("\n    off: ['issue', 'extended'],"), new Set(['extended']))).toBe(kept("\n    off: ['issue'],"));
+    expect(withoutStepsOf(source("\n    off: ['extended'],"), new Set(['extended']))).toBe(kept(''));
+  });
+
   it('should return the source as it is when no step is removed', () => {
     expect(withoutStepsOf(FORKED_ENDPOINT, new Set())).toBe(FORKED_ENDPOINT);
   });

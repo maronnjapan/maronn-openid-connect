@@ -544,8 +544,8 @@ function inStepOrder(source: string, order: readonly string[]): string {
 
 /**
  * An endpoint.ts without the given steps: their lines in
- * `steps` and the edges that start or end at them (one per line, as the apps
- * write them). A fork at a removed step spans lines and is refused. The
+ * `steps`, the edges that start or end at them (one per line, as the apps
+ * write them) and their ids in `off` (on one line). A fork at a removed step spans lines and is refused. The
  * journeys name endpoints, not steps, and are kept.
  */
 export function withoutStepsOf(source: string, removed: ReadonlySet<string>): string {
@@ -553,6 +553,12 @@ export function withoutStepsOf(source: string, removed: ReadonlySet<string>): st
   let inJourneys = false;
   const kept = source
     .split('\n')
+    .flatMap((line) => {
+      const off = /^(\s*off: \[)(.*)(\],)$/.exec(line);
+      if (off === null) return [line];
+      const steps = (off[2] as string).split(', ').filter((step) => !removed.has(step.slice(1, -1)));
+      return steps.length === 0 ? [] : [`${off[1]}${steps.join(', ')}${off[3]}`];
+    })
     .filter((line) => {
       if (/^\s*journeys: \[/.test(line)) inJourneys = true;
       else if (inJourneys && /^\s*\],?\s*$/.test(line)) inJourneys = false;

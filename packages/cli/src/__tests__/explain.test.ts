@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { buildOpMap, callersOf, endpointOf, functionOf, graphOfFunction, graphOfGeneration, reachedFrom, stepOf, stepRoots, stepUses } from '../explain/map.js';
 import { renderEndpoint, renderFunction, renderOverview, renderStep } from '../explain/text.js';
 import type { FunctionCard } from '../extract/graph.js';
+import { identifiersIn } from '../extract/source.js';
 import { readCodeGraph } from '../extract/templates.js';
 import { buildOpFlow } from '../flow/build.js';
 import { applyFlowSelection, resolveFlowSelection } from '../flow/flow-file.js';
 import { annotateFlowModules } from '../flow/modules.js';
+import { generate } from '../generator.js';
 import { DEFAULT_FEATURES, FEATURE_CONFIG_KEYS, type OidcFeatureConfig } from '../registry.js';
 
 const FRAMEWORKS = ['hono', 'express', 'fastify', 'nextjs'];
@@ -115,8 +117,7 @@ describe('the calls of the steps through interfaces', () => {
         const whole = buildOpFlow({ features: EVERYTHING, framework, ...(db === undefined ? {} : { db }) });
         const { members } = buildOpMap({ flow: whole, graph, framework, frameworks: FRAMEWORKS });
         const without = Object.values(members).filter((member) => member.implementations.length === 0).map((member) => `${member.type}.${member.member}`);
-        // The in-memory store of the pending logins has no use for the tokens issued: the member is optional.
-        expect(without.filter((name) => !given.test(name)), `${framework} ${db}`).toEqual(db === undefined ? ['TransactionStorage.recordTokenIssued'] : []);
+        expect(without.filter((name) => !given.test(name)), `${framework} ${db}`).toEqual([]);
       }
     }
   });
@@ -194,13 +195,31 @@ describe('graphOfFunction', () => {
     }
   });
 
+  /** The selection of a flow document without some steps of the default generation, and the map of it. */
+  const without = (removed: Record<string, string[]>, framework = 'hono') => {
+    const whole = buildOpFlow({ features: DEFAULT_FEATURES, framework });
+    const selection = resolveFlowSelection({ ...whole, endpoints: whole.endpoints.map((endpoint) => ({ ...endpoint, steps: endpoint.steps.filter((step) => !(removed[endpoint.id] ?? []).includes(step.id)) })) });
+    return { selection, map: buildOpMap({ flow: applyFlowSelection(whole, selection), graph, frameworks: FRAMEWORKS, framework }) };
+  };
+
+  it.each([
+    ['hono', ['authenticate-silently', 'reuse-session']],
+    ['nextjs', ['authenticate-silently', 'reuse-session']],
+    ['hono', ['authenticate-silently', 'reuse-session', 'issue-authorization-code']],
+    ['nextjs', ['authenticate-silently', 'reuse-session', 'issue-authorization-code']],
+  ])('should give the pipeline the calls the generated one has: %s without %s', (framework, removed) => {
+    const { selection, map } = without({ authorize: removed }, framework);
+    const card = functionOf(graph, `${framework}:processAuthorizationRequest`);
+    const { files } = generate({ framework, outputDir: '.', features: selection.features, steps: selection.steps });
+    const pipeline = files.find((file) => file.source === `${card.package}:${card.module}`);
+    const names = identifiersIn(pipeline?.content ?? '');
+    const calls = graphOfFunction(graph, card, map).functions[card.id]?.calls ?? [];
+    expect(calls).toEqual(card.calls.filter((id) => names.has(graph.functions[id]?.name ?? '')));
+    expect([calls.length > 10, calls.some((id) => id.endsWith('#sessionRequestInputOf')), calls.some((id) => id.endsWith('#issueAuthorizationCodeResponse'))]).toEqual([true, false, false]);
+  });
+
   it('should leave out the functions of the steps a flow document removed', () => {
-    const removed: Record<string, string[]> = { token: ['resolve-acr-amr', 'issue-id-token'], authorize: ['reuse-session'] };
-    const whole = buildOpFlow({ features: DEFAULT_FEATURES });
-    const document = { ...whole, endpoints: whole.endpoints.map((endpoint) => ({ ...endpoint, steps: endpoint.steps.filter((step) => !(removed[endpoint.id] ?? []).includes(step.id)) })) };
-    const selection = resolveFlowSelection(document);
-    const rearranged = applyFlowSelection(whole, selection);
-    const map = buildOpMap({ flow: rearranged, graph, frameworks: FRAMEWORKS });
+    const { map } = without({ token: ['resolve-acr-amr', 'issue-id-token'], authorize: ['reuse-session'] });
     const calls = (id: string) => (graphOfFunction(graph, graph.functions[id] as FunctionCard, map).functions[id]?.calls ?? []).map((called) => called.split('#')[1]);
     const token = calls('hono:oidc-provider/endpoints/token/pipeline.ts#token');
     expect([token.includes('issueAccessToken'), token.includes('resolveTokenAcrAmr'), token.includes('issueIdToken')]).toEqual([true, false, false]);

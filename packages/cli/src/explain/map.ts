@@ -13,6 +13,7 @@
  */
 import { isDbKind } from '../db.js';
 import { findFunctions, type CodeGraph, type FunctionCard, type MemberCard, type MemberImplementation } from '../extract/graph.js';
+import { identifiersIn } from '../extract/source.js';
 import { readExtractionDefinition } from '../extract/templates.js';
 import { providerCatalog, providerSource, stepFunctionId } from '../flow/build.js';
 import type { FlowEndpoint, FlowStep, OpFlow } from '../flow/types.js';
@@ -141,8 +142,8 @@ function dbKindOf(id: string): string | undefined {
 interface LeftOut {
   /** The step files the output has not, by file id. */
   files: Set<string>;
-  /** The file of a pipeline → the functions of the steps it no longer runs. */
-  steps: Map<string, Set<string>>;
+  /** The file of a pipeline → what its code no longer calls: the functions of the steps that are gone, and those only their lines called. */
+  calls: Map<string, Set<string>>;
 }
 
 /** The steps of the configuration of a flow its endpoints no longer have (`--flow`). */
@@ -150,7 +151,8 @@ function leftOutOf(flow: OpFlow, graph: CodeGraph, framework = 'hono'): LeftOut 
   const where = providerSource(framework);
   const catalog = providerCatalog(framework);
   const enabled = new Set(enabledFeatureIds(flow.features));
-  const left: LeftOut = { files: new Set(), steps: new Map() };
+  const left: LeftOut = { files: new Set(), calls: new Map() };
+  const functions: string[] = [];
   const kept: Record<string, string[]> = {};
   for (const { id, steps } of flow.endpoints) {
     const ids = steps.map((step) => step.id);
@@ -158,17 +160,23 @@ function leftOutOf(flow: OpFlow, graph: CodeGraph, framework = 'hono'): LeftOut 
     const file = catalog.endpoints.find((endpoint) => endpoint.id === id)?.file;
     if (gone.length === 0 || file === undefined) continue;
     kept[id] = ids;
-    const run = new Set(steps.map((step) => step.functionId));
-    const functions = gone.map((step) => stepFunctionId(step, where, graph)).filter((of) => !run.has(of));
-    left.steps.set(`${where.source}:${where.root}/${file.replace(/[^/]+$/, 'pipeline.ts')}`, new Set(functions));
+    functions.push(...gone.map((step) => stepFunctionId(step, where, graph)));
+    left.calls.set(`${where.source}:${where.root}/${file.replace(/[^/]+$/, 'pipeline.ts')}`, new Set());
   }
-  if (left.steps.size === 0) return left;
-  // A step another file still imports stays in the output (generate.ts).
+  if (functions.length === 0) return left;
   const { files } = generateProvider({ framework, features: flow.features, scopes: flow.scopes, steps: kept, ...(flow.db === null ? {} : { db: flow.db }) });
-  const written = new Set(files.map((file) => file.source));
-  for (const id of [...left.steps.values()].flatMap((functions) => [...functions])) {
+  const written = new Map(files.map((file) => [file.source, file.content]));
+  // A step another file still imports stays in the output (generate.ts).
+  for (const id of functions) {
     const file = id.split('#')[0] as string;
     if (!written.has(file)) left.files.add(file);
+  }
+  for (const [pipeline, gone] of left.calls) {
+    const names = identifiersIn(written.get(pipeline) ?? '');
+    for (const card of Object.values(graph.functions)) {
+      if (`${card.package}:${card.module}` !== pipeline) continue;
+      for (const id of card.calls) if (!names.has(graph.functions[id]?.name ?? '')) gone.add(id);
+    }
   }
   return left;
 }
@@ -205,7 +213,7 @@ export function graphOfGeneration(graph: CodeGraph, flow: OpFlow, framework = 'h
       ids.flatMap((id) => {
         const of = dbKindOf(id);
         const placed = of === undefined || of === kind ? id : stores.get(graph.functions[id]?.name ?? '');
-        return placed === undefined || !has(fileOf(placed)) || left.steps.get(file)?.has(placed) === true ? [] : [placed];
+        return placed === undefined || !has(fileOf(placed)) || left.calls.get(file)?.has(placed) === true ? [] : [placed];
       }),
     ),
   ];

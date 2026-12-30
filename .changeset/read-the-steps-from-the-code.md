@@ -10,3 +10,4 @@
 - `explain` は、ストアやリゾルバのメソッドを `AccessTokenStorage.set` のように表示し、その下の `⇒` の行に実装の場所を出す。`--db sql` や `--db kv` を付けると、その保存先の実装を表示する。
 - `explain` が見落としていた、`...accessTokenRecordOf(binding)` のような呼び出しも出るようになった。
 - `explain --format json` に、呼び出すメソッドと実装の一覧（`members`）を足した。`graph --format json` のステップの `dynamicCalls` は無くなり、メソッドの ID を並べた `members` に代わった。
+- `--flow` の文書から、`/authorize` の `issue-authorization-code` を、それを呼ぶ `authenticate-silently` と `reuse-session` と一緒に外しても、`generate` がエラーで止まらないようにした。

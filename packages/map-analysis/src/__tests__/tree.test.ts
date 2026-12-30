@@ -304,6 +304,53 @@ export function footerOf(custom?: () => object): () => object {
     }
   });
 
+  it('should build a component that takes a function in an attribute, and run one the frame defines where it is rendered', () => {
+    const page = compile({
+      'a.tsx': `declare global { namespace JSX { interface IntrinsicElements { p: object; li: object } type Element = object } }
+export function Button(props: { onClick: () => void; children?: object }): object { return props; }
+export function send(id: string): void {}
+export function nameOf(id: string): string { return id; }
+export function form(id: string): object {
+  return <Button onClick={() => send(id)}><p>x</p></Button>;
+}
+export function list(id: string): object {
+  const Row = (props: { id: string }) => <li>{nameOf(props.id)}</li>;
+  return <Row id={id} />;
+}
+`,
+    }, { compilerOptions: { jsx: 'preserve' } });
+    try {
+      const { tree } = page.tree('form', 'a.tsx');
+      expect([callOrder(tree.nodes), tree.deferred]).toEqual([['Button'], ['lib:a.tsx#send']]);
+      const [, returned] = page.tree('list', 'a.tsx').tree.nodes;
+      expect([callOrder(returned?.pre ?? []), returned?.pre?.[0]?.text]).toEqual([['nameOf'], '`Row` の中で']);
+    } finally {
+      page.dispose();
+    }
+  });
+
+  it('should run what picks or makes the function of a property, and defer only the function', () => {
+    const made = compile({
+      'a.ts': `export interface Deps { fetch: (uri: string) => string }
+export function enabled(id: string): boolean { return id !== ''; }
+export function a(uri: string): string { return uri; }
+export function b(uri: string): string { return uri; }
+export function createFetch(id: string): (uri: string) => string { return (uri) => id + uri; }
+export function use(deps: Deps): void {}
+export function pick(id: string): void { use({ fetch: enabled(id) ? a : b }); }
+export function make(id: string, custom?: (uri: string) => string): void { use({ fetch: custom ?? createFetch(id) }); }
+`,
+    });
+    try {
+      const pick = made.tree('pick').tree;
+      expect([callOrder(pick.nodes), pick.deferred]).toEqual([['enabled', 'use'], ['lib:a.ts#a', 'lib:a.ts#b']]);
+      const make = made.tree('make').tree;
+      expect([callOrder(make.nodes), make.deferred]).toEqual([['createFetch', 'use'], undefined]);
+    } finally {
+      made.dispose();
+    }
+  });
+
   it('should run the body of a local function where it is called', () => {
     const { tree } = fixture.tree('local');
     expect(callOrder(tree.nodes)).toEqual(['inner', 'outer', 'inner', 'outer']);

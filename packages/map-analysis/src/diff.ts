@@ -293,8 +293,12 @@ interface Naming {
 /** The name of a node in a summary: `\`verifyClientSecret()\` の呼び出し`, `条件 \`!client\``. */
 export function nodeWords(node: TreeNode): string {
   switch (node.kind) {
-    case 'call':
+    case 'call': {
+      // `<Layout title="…">`, or `const page = <Layout …>`: its name, not the start of an attribute.
+      const component = /^(?:[^<=]*=\s*)?<([\w$.]+)/.exec(node.code)?.[1];
+      if (component !== undefined) return `\`<${component}>\` の呼び出し`;
       return `\`${node.code.replace(/^.*?=\s*(?:await\s+)?/, '').replace(/\(.*$/, '')}()\` の呼び出し`;
+    }
     case 'if':
     case 'cond-expr':
       return `条件 \`${shorten(node.subject ?? node.code, 70)}\``;

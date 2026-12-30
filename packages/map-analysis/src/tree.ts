@@ -778,7 +778,8 @@ class Builder {
           if (is(property, SyntaxKind.PropertyAssignment)) {
             const value = unwrap(property['initializer'] as Node);
             if (isFunctionLike(value) || this.context.resolution.implementations.has(property)) this.implementation(property);
-            else this.collect(property['initializer'] as Node, mode, out);
+            // What picks or makes the function of the property runs here (`enabled ? a : createB()`).
+            if (!isFunctionLike(value)) this.collect(property['initializer'] as Node, mode, out);
           } else if (is(property, SyntaxKind.SpreadAssignment)) {
             this.collect(property['expression'] as Node, mode, out);
           } else if (is(property, SyntaxKind.ShorthandPropertyAssignment) && this.context.resolution.implementations.has(property)) {
@@ -848,9 +849,10 @@ class Builder {
       const choices = choicesOf(argument);
       if (iterates) {
         for (const choice of choices) {
-          const reference = this.context.resolution.references.get(choice);
-          if (reference?.target !== undefined && reference.target.kind !== 'untraceable') callbackTargets.push({ value: choice, target: reference.target });
-          if (reference?.definition !== undefined) callbacks.push(reference.definition);
+          for (const { target, definition } of this.context.resolution.references.get(choice) ?? []) {
+            if (definition !== undefined) callbacks.push(definition);
+            else if (target.kind !== 'untraceable') callbackTargets.push({ value: choice, target });
+          }
         }
       }
       const value = choices[0] as Node;
@@ -914,7 +916,7 @@ class Builder {
     if (!nodes.some((node) => holds(node, (child) => child.kind === 'call' || child.kind === 'throw'))) return undefined;
     const lines: [number, number] = [this.start(call), this.end(call)];
     for (const node of nodesOf(nodes)) node.lines = lines;
-    const name = this.text(unwrap(any(call)['expression'] as Node));
+    const name = this.text(calleeOf(call) as Node);
     const loop: TreeNode = {
       id: '',
       kind: 'loop',
@@ -930,7 +932,7 @@ class Builder {
 
   /** The callback a call runs, as a loop over its body; undefined when the body calls nothing of the catalog and throws nothing. */
   private callback(call: Node, fn: Node): TreeNode | undefined {
-    const callee = unwrap(any(call)['expression'] as Node);
+    const callee = calleeOf(call) as Node;
     const method = is(callee, SyntaxKind.PropertyAccessExpression) ? nameOf(callee['name']) : undefined;
     // A registration may invoke its callback much later, or never. Only the known
     // iteration operations justify execution here; other wiring has its own diagnostics.

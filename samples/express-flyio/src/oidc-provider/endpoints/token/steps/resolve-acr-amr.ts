@@ -1,4 +1,5 @@
 import {
+  requireEssentialAcrSatisfied,
   resolveAcrAmr,
   type AcrResolver,
   type ValidatedTokenRequest,
@@ -13,7 +14,7 @@ export const meta = step({
   endpoint: 'token',
   kind: 'resolve',
   label: 'トークンに含める acr と amr を決める',
-  spec: 'OIDC Core 1.0 §3.1.2.1 / §12.1 / RFC 9068 §2.2.1',
+  spec: 'OIDC Core 1.0 §3.1.2.1 / §5.5.1.1 / §12.1 / RFC 9068 §2.2.1',
   function: 'resolveTokenAcrAmr',
   consumes: ['subject', 'validatedRequest'],
   produces: ['acr', 'amr'],
@@ -41,8 +42,11 @@ export async function resolveTokenAcrAmr(
       loginAmr: validatedRequest.loginAmr,
       acrResolver,
     });
+    requireEssentialAcrSatisfied(validatedRequest.claims, acr);
     return { acr, amr };
   }
 
-  return { acr: selectPreferredAcr(requestedAcrValues), amr: undefined };
+  const acr = selectPreferredAcr(requestedAcrValues);
+  requireEssentialAcrSatisfied(validatedRequest.claims, acr);
+  return { acr, amr: undefined };
 }

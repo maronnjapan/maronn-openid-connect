@@ -4,6 +4,7 @@ import type { AccessTokenPayload } from './access-token';
 import { DEFAULT_REQUESTABLE_CLAIMS, filterClaimsByScope, matchesRequestedClaimValue } from './userinfo';
 import type { UserClaims, ClaimsParameter } from './userinfo';
 import { parseAcrValues } from './acr';
+import { TokenError, TokenErrorCode } from './token-error';
 
 export type AcrResolver = (context: {
   userId: string;
@@ -142,6 +143,33 @@ export async function resolveAcrAmr(input: ResolveAcrAmrInput): Promise<Resolved
 export function selectPreferredAcr(requestedAcrValues: string | undefined): string | undefined {
   if (requestedAcrValues === undefined) return undefined;
   return parseAcrValues(requestedAcrValues)[0];
+}
+
+export interface EssentialAcrRequest {
+  values: string[];
+}
+
+export function extractEssentialAcrRequest(claims?: ClaimsParameter): EssentialAcrRequest | null {
+  const entry = claims?.id_token?.['acr'];
+  if (!entry || entry.essential !== true) return null;
+  const values: string[] = [];
+  if (typeof entry.value === 'string') values.push(entry.value);
+  if (Array.isArray(entry.values)) {
+    for (const candidate of entry.values) {
+      if (typeof candidate === 'string') values.push(candidate);
+    }
+  }
+  return values.length > 0 ? { values } : null;
+}
+
+export function requireEssentialAcrSatisfied(
+  claims: ClaimsParameter | undefined,
+  acr: string | undefined,
+): void {
+  const essential = extractEssentialAcrRequest(claims);
+  if (essential === null) return;
+  if (acr !== undefined && essential.values.includes(acr)) return;
+  throw new TokenError(TokenErrorCode.InvalidGrant, 'The essential acr claim request could not be satisfied');
 }
 
 export function selectRequestedAcrValues(

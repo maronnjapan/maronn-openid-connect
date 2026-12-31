@@ -17,8 +17,10 @@ import {
   buildIdTokenAudience,
   buildIdTokenPayload,
   computeAtHash,
+  requireEssentialAcrSatisfied,
   resolveAcrAmr,
 } from './token-response';
+import { TokenError } from './token-error';
 import type { AccessTokenPayloadInput, AcrResolver, IdTokenPayloadInput } from './token-response';
 import { createJwtAccessTokenIssuer } from './access-token-issuer';
 import { generateIdToken } from './id-token';
@@ -683,6 +685,81 @@ describe('resolveAcrAmr', () => {
       expect(receivedAcrValues).toBeUndefined();
       expect(resolved).toEqual({ acr: 'urn:resolved', amr: ['pwd'] });
     });
+  });
+});
+
+// OIDC Core 1.0 §5.5.1.1: an essential acr claim request MUST be answered with a matching
+// acr value; if the requirement cannot be met, the outcome MUST be treated as a failed
+// authentication attempt. §5.5.1 exempts acr from the "no error for missing claims" rule
+// ("unless otherwise specified in the description of the specific claim").
+describe('requireEssentialAcrSatisfied', () => {
+  it('should throw when an essential acr request is not satisfied by the resolved acr', () => {
+    const claims = { id_token: { acr: { essential: true, values: ['urn:acr:gold', 'urn:acr:silver'] } } };
+
+    let thrown: unknown;
+    try {
+      requireEssentialAcrSatisfied(claims, 'urn:acr:bronze');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(TokenError);
+    expect((thrown as TokenError).error).toBe('invalid_grant');
+    expect((thrown as TokenError).errorDescription).toBe('The essential acr claim request could not be satisfied');
+    expect((thrown as TokenError).statusCode).toBe(400);
+  });
+
+  it('should throw when an essential acr request is made and the resolved acr is undefined', () => {
+    const claims = { id_token: { acr: { essential: true, values: ['urn:acr:gold'] } } };
+
+    expect(() => requireEssentialAcrSatisfied(claims, undefined)).toThrow(TokenError);
+  });
+
+  it('should return when the resolved acr matches one of the essential requested values', () => {
+    const claims = { id_token: { acr: { essential: true, values: ['urn:acr:gold', 'urn:acr:silver'] } } };
+
+    expect(() => requireEssentialAcrSatisfied(claims, 'urn:acr:silver')).not.toThrow();
+  });
+
+  // OIDC Core 1.0 §5.5.1.1 names "a value or values parameter"; a single value member counts.
+  it('should accept a single value member for an essential acr request', () => {
+    const claims = { id_token: { acr: { essential: true, value: 'urn:acr:gold' } } };
+
+    expect(() => requireEssentialAcrSatisfied(claims, 'urn:acr:gold')).not.toThrow();
+    expect(() => requireEssentialAcrSatisfied(claims, 'urn:acr:bronze')).toThrow(TokenError);
+  });
+
+  // OIDC Core 1.0 §5.5.1: a Voluntary Claim that cannot be provided is not an error.
+  it('should not throw when the acr claim request is voluntary and unmatched', () => {
+    const claims = { id_token: { acr: { values: ['urn:acr:gold'] } } };
+
+    expect(() => requireEssentialAcrSatisfied(claims, 'urn:acr:bronze')).not.toThrow();
+    expect(() => requireEssentialAcrSatisfied(claims, undefined)).not.toThrow();
+  });
+
+  it('should not throw when the acr claim request sets essential to false and is unmatched', () => {
+    const claims = { id_token: { acr: { essential: false, values: ['urn:acr:gold'] } } };
+
+    expect(() => requireEssentialAcrSatisfied(claims, undefined)).not.toThrow();
+  });
+
+  // An essential acr request without value / values asks for the claim itself (OIDC Core 1.0
+  // §5.5.1 null case); there is no value constraint to enforce here.
+  it('should not throw when an essential acr request names no value constraint', () => {
+    const claims = { id_token: { acr: { essential: true } } };
+
+    expect(() => requireEssentialAcrSatisfied(claims, undefined)).not.toThrow();
+  });
+
+  it('should not throw when the claims parameter is absent or has no acr entry', () => {
+    expect(() => requireEssentialAcrSatisfied(undefined, undefined)).not.toThrow();
+    expect(() => requireEssentialAcrSatisfied({ id_token: {} }, undefined)).not.toThrow();
+  });
+
+  it('should ignore non-string members of the essential values array', () => {
+    const claims = { id_token: { acr: { essential: true, values: [42, 'urn:acr:gold'] } } };
+
+    expect(() => requireEssentialAcrSatisfied(claims, 'urn:acr:gold')).not.toThrow();
+    expect(() => requireEssentialAcrSatisfied(claims, '42')).toThrow(TokenError);
   });
 });
 

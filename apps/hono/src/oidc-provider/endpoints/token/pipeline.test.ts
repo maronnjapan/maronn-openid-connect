@@ -44,6 +44,7 @@ async function provider(
   scope: string[],
   client: Partial<ClientRegistration> = {},
   config: Partial<ProviderConfig> = {},
+  options: Partial<Parameters<typeof createTestApp>[0]> = {},
 ) {
   const db = createEmptyDatabase();
   const stores = createProviderStores(db);
@@ -58,6 +59,7 @@ async function provider(
     clientResolver: createClientResolver(db),
     clientKeyResolver: createClientKeyResolver(db),
     config: { issuer: TEST_ISSUER, ...config },
+    ...options,
   });
   const post = (fields: Record<string, string>, secret = CLIENT_SECRET) =>
     app.request(`${TEST_ISSUER}/token`, {
@@ -194,6 +196,58 @@ describe('tokenRoute', () => {
       });
       expect(await stores.accessTokenStore.get(first.access_token)).toBeUndefined();
       expect(await stores.refreshTokenStore.get(first.refresh_token ?? '')).toBeUndefined();
+    });
+
+    // OIDC Core 1.0 §5.5.1.1: an unmet essential acr claim request MUST be treated as a
+    // failed authentication attempt; the code is not exchanged for an ID Token.
+    it('should reject the token request when an essential acr claim request cannot be satisfied', async () => {
+      const { stores, exchangeCode } = await provider(['openid'], {}, {}, {
+        acrResolver: async () => ({ acr: 'urn:acr:pwd', amr: ['pwd'] }),
+      });
+      await stores.authCodeStore.set(
+        'code-1',
+        storedAuthorizationCode({
+          scope: ['openid'],
+          codeChallenge: CODE_CHALLENGE,
+          codeChallengeMethod: 'S256',
+          claims: { id_token: { acr: { essential: true, values: ['urn:acr:mfa'] } } },
+        }),
+      );
+
+      const response = await exchangeCode();
+
+      expect(response.status).toBe(400);
+      // RFC 6749 §5.2: the error format of the token endpoint, not cached.
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(await response.json()).toEqual({
+        error: 'invalid_grant',
+        error_description: 'The essential acr claim request could not be satisfied',
+      });
+    });
+
+    it('should issue an ID Token whose acr matches the essential request when the resolver satisfies it', async () => {
+      const { stores, exchangeCode } = await provider(['openid'], {}, {}, {
+        acrResolver: async () => ({ acr: 'urn:acr:mfa', amr: ['pwd', 'otp'] }),
+      });
+      await stores.authCodeStore.set(
+        'code-1',
+        storedAuthorizationCode({
+          scope: ['openid'],
+          codeChallenge: CODE_CHALLENGE,
+          codeChallengeMethod: 'S256',
+          claims: { id_token: { acr: { essential: true, values: ['urn:acr:mfa'] } } },
+        }),
+      );
+
+      const response = await exchangeCode();
+      const body = (await response.json()) as TokenResponseBody;
+
+      expect(response.status).toBe(200);
+      // OIDC Core 1.0 §5.5.1.1: the returned acr matches one of the requested values.
+      expect(decodeJwt(body.id_token ?? '').payload).toMatchObject({
+        acr: 'urn:acr:mfa',
+        amr: ['pwd', 'otp'],
+      });
     });
 
     // RFC 6749 §5.2 / RFC 6750 §3: a failed client authentication is a 401 with WWW-Authenticate.

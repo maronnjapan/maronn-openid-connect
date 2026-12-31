@@ -1,4 +1,4 @@
-import type { AcrResolver } from '../../../core/index.js';
+import { TokenError, type AcrResolver } from '../../../core/index.js';
 import { describe, expect, it, vi } from 'vitest';
 import { CLIENT_ID, SUBJECT, authorizationCodeRequest, refreshTokenRequest } from '../../../../test-support/token.js';
 import { resolveTokenAcrAmr } from './resolve-acr-amr.js';
@@ -33,13 +33,72 @@ describe('resolveTokenAcrAmr', () => {
       await resolveTokenAcrAmr(deps, {
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest({
-          claims: { id_token: { acr: { essential: true, values: ['urn:acr:a', 'urn:acr:b'] } } },
+          claims: { id_token: { acr: { values: ['urn:acr:a', 'urn:acr:b'] } } },
         }),
       });
 
       expect(acrResolver.mock.calls).toEqual([
         [{ userId: SUBJECT, clientId: CLIENT_ID, requestedAcrValues: 'urn:acr:a urn:acr:b' }],
       ]);
+    });
+
+    // OIDC Core 1.0 §5.5.1.1: an unmet essential acr request MUST be treated as a
+    // failed authentication attempt, not answered with an ID Token.
+    it('should throw invalid_grant when the acrResolver cannot satisfy an essential acr request', async () => {
+      const deps = { acrResolver: mfaResolver() };
+
+      let thrown: unknown;
+      try {
+        await resolveTokenAcrAmr(deps, {
+          subject: SUBJECT,
+          validatedRequest: authorizationCodeRequest({
+            claims: { id_token: { acr: { essential: true, values: ['urn:acr:gold'] } } },
+          }),
+        });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(TokenError);
+      expect((thrown as TokenError).error).toBe('invalid_grant');
+    });
+
+    it('should throw when an essential acr request is made and the acrResolver returns undefined', async () => {
+      const deps = { acrResolver: vi.fn<AcrResolver>(async () => undefined) };
+
+      await expect(
+        resolveTokenAcrAmr(deps, {
+          subject: SUBJECT,
+          validatedRequest: authorizationCodeRequest({
+            claims: { id_token: { acr: { essential: true, values: ['urn:acr:gold'] } } },
+          }),
+        }),
+      ).rejects.toThrow(TokenError);
+    });
+
+    it('should return the resolved acr when it matches one of the essential requested values', async () => {
+      const deps = { acrResolver: mfaResolver() };
+
+      await expect(
+        resolveTokenAcrAmr(deps, {
+          subject: SUBJECT,
+          validatedRequest: authorizationCodeRequest({
+            claims: { id_token: { acr: { essential: true, values: ['urn:acr:mfa', 'urn:acr:gold'] } } },
+          }),
+        }),
+      ).resolves.toEqual({ acr: 'urn:acr:mfa', amr: ['pwd', 'otp'] });
+    });
+
+    // OIDC Core 1.0 §3.1.2.1: acr_values is a Voluntary request; only
+    // claims.id_token.acr.essential makes the requirement essential.
+    it('should not throw when acr is requested only through the acr_values parameter', async () => {
+      const deps = { acrResolver: vi.fn<AcrResolver>(async () => ({ acr: 'urn:acr:other', amr: ['pwd'] })) };
+
+      await expect(
+        resolveTokenAcrAmr(deps, {
+          subject: SUBJECT,
+          validatedRequest: authorizationCodeRequest({ acrValues: 'urn:acr:gold' }),
+        }),
+      ).resolves.toEqual({ acr: 'urn:acr:other', amr: ['pwd'] });
     });
 
     // OIDC Core 1.0 §2: amr names the authentication methods used in the authentication.
@@ -87,6 +146,36 @@ describe('resolveTokenAcrAmr', () => {
           validatedRequest: authorizationCodeRequest({ loginAmr: ['pwd', 'otp'] }),
         }),
       ).resolves.toEqual({ acr: undefined, amr: undefined });
+    });
+
+    // OIDC Core 1.0 §5.5.1.1: without an acrResolver the most preferred requested value
+    // is echoed, which satisfies an essential request for those values.
+    it('should not throw for an essential acr request listing values when no acrResolver is configured', async () => {
+      const deps = {};
+
+      await expect(
+        resolveTokenAcrAmr(deps, {
+          subject: SUBJECT,
+          validatedRequest: authorizationCodeRequest({
+            claims: { id_token: { acr: { essential: true, values: ['urn:acr:gold'] } } },
+          }),
+        }),
+      ).resolves.toEqual({ acr: 'urn:acr:gold', amr: undefined });
+    });
+
+    // A single value member is not read as requested acr_values, so no acr is echoed;
+    // the essential requirement then cannot be met (OIDC Core 1.0 §5.5.1.1).
+    it('should throw for an essential acr request with a single value member when no acrResolver is configured', async () => {
+      const deps = {};
+
+      await expect(
+        resolveTokenAcrAmr(deps, {
+          subject: SUBJECT,
+          validatedRequest: authorizationCodeRequest({
+            claims: { id_token: { acr: { essential: true, value: 'urn:acr:gold' } } },
+          }),
+        }),
+      ).rejects.toThrow(TokenError);
     });
   });
 

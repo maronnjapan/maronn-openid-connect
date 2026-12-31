@@ -6,9 +6,10 @@
  */
 import { posix } from 'node:path';
 import type { StepMeta } from '../extract/meta.js';
-import { parseImports, parseOwnerBlocks, type OwnerBlock } from '../extract/source.js';
-import type { GeneratedFile } from '../generated-file.js';
-import { STEPS_CONFIG_FILENAME, type ConfiguredRoute } from './config.js';
+import { identifiersIn, parseImports } from '../extract/source.js';
+import { withContent, type GeneratedFile } from '../generated-file.js';
+import type { ConfiguredRoute } from './config.js';
+import { FUNCTION_LINE, isBlank, isStep, linesOf, stepsOf, type Piece, type StepPiece } from './pieces.js';
 import type { StepValue } from './values.js';
 
 /** Where the files of steps.config.ts sit in a layout, and the extension of its imports. */
@@ -38,9 +39,9 @@ export interface StepPosition {
 }
 
 export interface StepPlace {
-  /** The call goes after this line (0-based). */
-  line: number;
-  indent: string;
+  step: StepPiece;
+  /** The call goes before this piece of the step; its number of pieces for the end of it. */
+  at: number;
 }
 
 export interface StepEndpoint {
@@ -50,24 +51,21 @@ export interface StepEndpoint {
   positions: readonly StepPosition[];
 }
 
-const CALL_NOTE = `(custom) ${STEPS_CONFIG_FILENAME}`;
-
 /** A call insertCalls() makes, with the expression of its functions. */
 const CALLS = /\bawait runSteps\((steps\['[^']+'\]\?\.\['[^']+'\]), /gm;
 
 const pascalCase = (id: string): string => id.replace(/(^|-)(\w)/g, (_match, _dash, letter: string) => letter.toUpperCase());
 
 /**
- * The variables a block gives a value, at its own indentation: a declaration
+ * The variables a step gives a value, at its own indentation: a declaration
  * (also of a pattern), or an assignment to an earlier `let`. The
  * `const <name> = undefined;` a removed feature leaves gives none.
  */
-export function variablesGivenBy(lines: readonly string[], block: OwnerBlock): string[] {
+export function variablesGivenBy({ indent, pieces }: Pick<StepPiece, 'indent' | 'pieces'>): string[] {
   const names: string[] = [];
-  for (let index = block.startLine + 1; index <= block.endLine; index += 1) {
-    const line = lines[index] ?? '';
-    const code = line.slice(block.indent.length);
-    if (!line.startsWith(block.indent) || /^\s/.test(code)) continue;
+  for (const line of pieces) {
+    if (isStep(line) || !line.startsWith(indent) || /^\s/.test(line.slice(indent.length))) continue;
+    const code = line.slice(indent.length);
     const pattern = /^(?:const|let) \{ ([^}]*) \} =/.exec(code);
     const single = /^(?:(?:const|let) )?([\w$]+)(?:: [^=]+)? (?:\?\?)?=(?!=)\s*(.*)$/.exec(code);
     if (pattern) names.push(...(pattern[1] ?? '').split(',').map((name) => (name.split(':').at(-1) ?? '').trim()).filter((name) => name !== ''));
@@ -76,81 +74,107 @@ export function variablesGivenBy(lines: readonly string[], block: OwnerBlock): s
   return names;
 }
 
-/** The line that starts the function a line is in. */
-function functionOf(lines: readonly string[], line: number): number {
-  let start = line;
-  while (start > 0 && !/^(?:export )?(?:async )?function /.test(lines[start] ?? '')) start -= 1;
+/** Whether a piece is a line that starts at the indentation of the step. */
+function isAtIndent(piece: Piece | undefined, indent: string): boolean {
+  return typeof piece === 'string' && piece.trim() !== '' && piece.length - piece.trimStart().length === indent.length;
+}
+
+/** Where a call goes to run after the lines before `end`: past the empty lines there. */
+function endOfLines(pieces: readonly Piece[], end: number): number {
+  let at = end;
+  while (at > 0 && isBlank(pieces[at - 1])) at -= 1;
+  return at;
+}
+
+/** The first line of the last statement of a step before `end`. */
+function lastStatementOf({ pieces, indent }: StepPiece, end: number): number {
+  let start = end - 1;
+  while (start > 0 && !(isAtIndent(pieces[start], indent) && /^\s*[\w$/]/.test(pieces[start] as string))) start -= 1;
   return start;
 }
 
-const indentOf = (line: string): number => line.length - line.trimStart().length;
-
-/** The last line of a step, with the steps nested in it: a block of parseOwnerBlocks() ends at the first nested marker. */
-function lastLineOf(lines: readonly string[], block: OwnerBlock, blocks: readonly OwnerBlock[]): number {
-  let last = block.endLine;
-  for (let index = last + 1; index < lines.length; index += 1) {
-    const line = lines[index] ?? '';
-    if (line.trim() === '') continue;
-    const marker = blocks.find(({ startLine }) => startLine === index);
-    if (indentOf(line) < block.indent.length || (marker !== undefined && marker.indent.length <= block.indent.length)) break;
-    last = index;
-  }
-  return last;
-}
-
 /**
- * The line a call goes after: the last one of the step. Where the block ends
- * in a return of its own, nothing after it runs, so it is the line before the
- * paragraph of that return; undefined when the step itself is what is returned.
+ * Where the functions placed after a step are called: at its end. There are
+ * two exceptions. A statement at the end that runs another step and reads
+ * nothing this one gives (on /consent, the `if` that answers a denial, after
+ * the check of the CSRF token) comes after the call, or the functions would
+ * not run on that way. And where the step ends in a return of its own, nothing after it
+ * runs, so the call goes before the paragraph of that return; undefined when
+ * the step itself is what is returned.
  */
-function lineAfterStep(lines: readonly string[], block: OwnerBlock, last: number): number | undefined {
-  const startsAtIndent = (index: number) => indentOf(lines[index] ?? '') === block.indent.length;
-  let statement = last;
-  while (statement > block.startLine && !(startsAtIndent(statement) && /^\s*[\w$/]/.test(lines[statement] ?? ''))) statement -= 1;
-  if (!/^\s*return\b/.test(lines[statement] ?? '')) return last;
-  for (let index = statement - 1; index > block.startLine; index -= 1) {
-    if ((lines[index] ?? '').trim() !== '' || !startsAtIndent(index + 1)) continue;
-    while ((lines[index] ?? '').trim() === '') index -= 1;
-    return index;
+function placeAfter(step: StepPiece): number | undefined {
+  const { pieces, indent } = step;
+  let end = pieces.length;
+  let start = lastStatementOf(step, end);
+  while (start > 0 && pieces.slice(start, end).some(isStep)) {
+    const read = identifiersIn(linesOf(pieces.slice(start, end)).join('\n'));
+    if (variablesGivenBy({ indent, pieces: pieces.slice(0, start) }).some((name) => read.has(name))) break;
+    end = endOfLines(pieces, start);
+    start = lastStatementOf(step, end);
+  }
+  if (!/^\s*return\b/.test(isStep(pieces[start]) ? '' : (pieces[start] as string))) return end;
+  for (let index = start; index > 0; index -= 1) {
+    if (isAtIndent(pieces[index], indent) && isBlank(pieces[index - 1])) return endOfLines(pieces, index);
   }
   return undefined;
 }
 
+/** A step where a pipeline runs it. */
+interface StepRun {
+  step: StepPiece;
+  /** The line of the function that runs it, among the pieces of the file. */
+  start: number;
+  /** The steps that are over when it is: those before it in its function, and itself. Those it is in have given nothing yet. */
+  over: readonly StepPiece[];
+}
+
+/** Every step a file runs, in the order of the code. */
+function runsOf(pieces: readonly Piece[]): StepRun[] {
+  const runs: StepRun[] = [];
+  const visit = (list: readonly Piece[], start: number, above: readonly StepPiece[]) => {
+    let before = [...above];
+    let from = start;
+    for (const [index, piece] of list.entries()) {
+      if (isStep(piece)) {
+        const visible = before.filter((other) => piece.indent.startsWith(other.indent));
+        runs.push({ step: piece, start: from, over: [...visible, piece] });
+        visit(piece.pieces, from, visible);
+        before.push(piece);
+      } else if (FUNCTION_LINE.test(piece)) {
+        before = [];
+        from = index;
+      }
+    }
+  };
+  visit(pieces, 0, []);
+  return runs;
+}
+
 /**
  * The positions of an endpoint in the order its steps run, with the values of
- * each. source: the file of its blocks without those this generation leaves
+ * each. pieces: the file of its steps without those this generation leaves
  * out and in its order, before the bindings nothing reads are dropped, so a
  * value only a function of the user reads is still there.
  */
-export function positionsOf(source: string, steps: readonly StepMeta[], values: readonly StepValue[]): StepPosition[] {
-  const lines = source.split('\n');
-  const blocks = parseOwnerBlocks(source).map((block) => ({ ...block, last: 0, start: 0 }));
-  for (const block of blocks) {
-    block.last = lastLineOf(lines, block, blocks);
-    block.start = functionOf(lines, block.startLine);
-  }
+export function positionsOf(pieces: readonly Piece[], steps: readonly StepMeta[], values: readonly StepValue[]): StepPosition[] {
   const positions = new Map<string, StepPosition>();
   const orders = new Map<number, string[]>();
-  for (const block of blocks) {
-    const step = steps.find((candidate) => candidate.id === block.id);
+  for (const { step: piece, start, over } of runsOf(pieces)) {
+    const step = steps.find((candidate) => candidate.id === piece.id);
     // Nothing runs after a step that answers the request.
     if (step === undefined || step.kind === 'respond') continue;
-    const line = lineAfterStep(lines, block, block.last);
-    if (line === undefined) continue;
-    // A step that is not over here (this one is nested in it) has given nothing yet.
-    const over = blocks.filter(
-      (other) => other === block || (other.start === block.start && other.last < block.startLine && block.indent.startsWith(other.indent)),
-    );
-    const given = new Set(over.flatMap((other) => variablesGivenBy(lines, other)));
+    const at = placeAfter(piece);
+    if (at === undefined) continue;
+    const given = new Set(over.flatMap(variablesGivenBy));
     const available = values.filter((value) => given.has(value.read.split('.')[0] ?? ''));
-    const same = positions.get(block.id);
-    positions.set(block.id, {
-      id: block.id,
+    const same = positions.get(piece.id);
+    positions.set(piece.id, {
+      id: piece.id,
       label: step.label,
       values: same === undefined ? available : same.values.filter((value) => available.includes(value)),
-      places: [...(same?.places ?? []), { line, indent: block.indent }],
+      places: [...(same?.places ?? []), { step: piece, at }],
     });
-    orders.set(block.start, [...(orders.get(block.start) ?? []), block.id]);
+    orders.set(start, [...(orders.get(start) ?? []), piece.id]);
   }
   return idsInOrder([...orders.values()]).map((id) => positions.get(id) as StepPosition);
 }
@@ -179,7 +203,7 @@ export function functionsAt(path: string, id: string): string {
 }
 
 /**
- * How the function that holds the blocks returns the response of a function
+ * How the function that runs the steps returns the response of a function
  * of the user: the pipeline of an endpoint returns it as it is, that of a
  * screen as an outcome its page answers with, and a page as what it sends.
  */
@@ -191,43 +215,56 @@ const RETURNED: Readonly<Record<ReturnForm, (name: string) => string>> = {
   page: (name) => `toResponse(${name})`,
 };
 
-/** The file of the blocks with a call of the functions after each filled position. */
+/** The pieces of the file with a call of the functions after each filled position. */
 export function insertCalls(
-  source: string,
+  pieces: readonly Piece[],
   { path, positions }: Pick<StepEndpoint, 'path' | 'positions'>,
   returns: ReturnForm,
   isFilled: (id: string) => boolean,
-): string {
-  const lines = source.split('\n');
-  const calls = positions
-    .filter((position) => isFilled(position.id))
-    .flatMap(({ id, values, places }) =>
-      places.map(({ line, indent }) => {
-        // The keys are quoted until finishCalls(): a bare key would look like a
-        // read of the variable of the same name to dropUnusedBindings().
-        const input = values.map(({ name, read }) => (name === read ? name : `'${name}': ${read}`)).join(', ');
-        const answer = `after${pascalCase(id)}`;
-        const call = [
-          `// [after-${id}] ${CALL_NOTE}`,
-          `const ${answer} = await runSteps(${functionsAt(path, id)}, ${input === '' ? '{}' : `{ ${input} }`}, results);`,
-          `if (${answer}) return ${RETURNED[returns](answer)};`,
-        ];
-        return { line, text: ['', ...call.map((text) => indent + text)] };
-      }),
-    );
-  // What the functions of a request return is kept in the function that holds their steps.
-  const starts = new Set(calls.map(({ line }) => functionOf(lines, line)));
-  const declarations = [...starts].map((start) => ({
-    line: lines.findIndex((text, index) => index >= start && text.endsWith('{')),
-    text: ['  const results: StepResults = {};'],
-  }));
-  for (const { line, text } of [...calls, ...declarations].sort((a, b) => b.line - a.line)) lines.splice(line + 1, 0, ...text);
-  return lines.join('\n');
+): Piece[] {
+  const calls = new Map<StepPiece, { at: number; lines: string[] }>();
+  for (const { id, values, places } of positions.filter((position) => isFilled(position.id))) {
+    // The keys are quoted until finishCalls(): a bare key would look like a
+    // read of the variable of the same name to dropUnusedBindings().
+    const input = values.map(({ name, read }) => (name === read ? name : `'${name}': ${read}`)).join(', ');
+    const answer = `after${pascalCase(id)}`;
+    const call = [
+      `const ${answer} = await runSteps(${functionsAt(path, id)}, ${input === '' ? '{}' : `{ ${input} }`}, results);`,
+      `if (${answer}) return ${RETURNED[returns](answer)};`,
+    ];
+    for (const { step, at } of places) calls.set(step, { at, lines: ['', ...call.map((text) => step.indent + text)] });
+  }
+  const withCallsOf = (step: StepPiece): StepPiece => {
+    const own = step.pieces.map((piece) => (isStep(piece) ? withCallsOf(piece) : piece));
+    const call = calls.get(step);
+    return { ...step, pieces: call === undefined ? own : [...own.slice(0, call.at), ...call.lines, ...own.slice(call.at)] };
+  };
+  const written: Piece[] = [];
+  // Where the body of the function starts: what the functions of a request return is kept in the function that runs their steps.
+  let body = 0;
+  let isDeclared = false;
+  for (const piece of pieces) {
+    if (!isStep(piece)) {
+      written.push(piece);
+      if (FUNCTION_LINE.test(piece)) {
+        body = -1;
+        isDeclared = false;
+      }
+      if (body === -1 && piece.endsWith('{')) body = written.length;
+      continue;
+    }
+    if (!isDeclared && stepsOf([piece]).some((step) => calls.has(step))) {
+      written.splice(body, 0, '  const results: StepResults = {};');
+      isDeclared = true;
+    }
+    written.push(withCallsOf(piece));
+  }
+  return written;
 }
 
 /** A generated file with its calls finished: plain keys, and the imports they need. */
 export function finishCalls(file: GeneratedFile, { base, extension }: StepLayout): GeneratedFile {
-  if (!file.content.includes(CALL_NOTE)) return file;
+  if (!file.content.includes('await runSteps(')) return file;
   const from = (name: string) => posix.relative(posix.dirname(file.path), base + name) + extension;
   const content = file.content.replace(/^ *const after\w+ = await runSteps\(.*$/gm, (line) => line.replace(/'(\w+)': /g, '$1: '));
   const imports = parseImports(content);
@@ -239,7 +276,7 @@ export function finishCalls(file: GeneratedFile, { base, extension }: StepLayout
   ];
   // Before the first import, not at the top: the first comment of a page names the JSX it is written in.
   const start = Math.min(...imports.map((declaration) => declaration.start));
-  return { ...file, content: `${content.slice(0, start)}${added.join('\n')}\n${content.slice(start)}` };
+  return withContent(file, 'cli:steps/steps.ts#finishCalls', `${content.slice(0, start)}${added.join('\n')}\n${content.slice(start)}`);
 }
 
 /**
@@ -457,6 +494,9 @@ export function pathsOf(files: readonly GeneratedFile[], { nextjs }: StepLayout)
   });
 }
 
+/** addRoutes() as the files it writes and changes name it. */
+const ADD_ROUTES = 'cli:steps/steps.ts#addRoutes';
+
 /** The files with the routes added: custom-routes.ts, and their registration. */
 export function addRoutes(files: readonly GeneratedFile[], routes: readonly ConfiguredRoute[], layout: StepLayout): GeneratedFile[] {
   if (routes.length === 0) return [...files];
@@ -469,9 +509,7 @@ export function addRoutes(files: readonly GeneratedFile[], routes: readonly Conf
 } satisfies ProviderRoute;
 `,
   );
-  const module: GeneratedFile = {
-    path: `${base}custom-routes.ts`,
-    content: `import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from './endpoints/handler${extension}';
+  const module = withContent({ path: `${base}custom-routes.ts`, content: '' }, ADD_ROUTES, `import { toResponse, type EndpointInput, type ProviderResponse, type ProviderRoute } from './endpoints/handler${extension}';
 import { checkedResponse } from './step-values${extension}';
 import steps from './steps.config${extension}';
 
@@ -482,23 +520,19 @@ async function answer(path: string, { request }: EndpointInput): Promise<Provide
   return toResponse(checkedResponse(await route.run(request)));
 }
 
-${definitions.join('\n')}`,
-  };
+${definitions.join('\n')}`);
   if (nextjs) {
     const pages = routes.map(({ path, methods }, index): GeneratedFile => {
       const file = `${path.slice(1)}/route.ts`;
       const to = (target: string) => posix.relative(posix.dirname(file), base + target);
-      return {
-        path: file,
-        content: `import { ${names[index]} } from '${to('custom-routes')}';
+      return withContent({ path: file, content: '' }, ADD_ROUTES, `import { ${names[index]} } from '${to('custom-routes')}';
 import { routeHandlers } from '${to('nextjs')}';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export const { ${methods.join(', ')} } = routeHandlers(${names[index]});
-`,
-      };
+`);
     });
     return [...files, module, ...pages];
   }
@@ -509,7 +543,7 @@ export const { ${methods.join(', ')} } = routeHandlers(${names[index]});
       .replace(/^import /m, () => `import { ${names.join(', ')} } from '../custom-routes.js';\nimport `)
       .replace(/\n\];\s*$/, () => `\n  { id: 'custom-routes', routes: [${names.join(', ')}] },\n];\n`);
     if (!content.includes("id: 'custom-routes'")) throw new Error('features/enabled.ts does not end with the list of the features');
-    return { ...file, content };
+    return withContent(file, ADD_ROUTES, content);
   });
   return [...registered, module];
 }

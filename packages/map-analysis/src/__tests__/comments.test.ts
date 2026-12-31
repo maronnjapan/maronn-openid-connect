@@ -4,8 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readRevision } from '../analyze.js';
 import { Comments, commentFilesOf, commentsPathOf, notesOverlay, sourcePathsOf, workingTreeComments, type CommentsReader } from '../comments.js';
-import type { AnalysisRoot, RootPlace } from '../roots.js';
-import { rootPlaces, type ExtractionDefinition } from '../roots.js';
+import { rootPlaces, type AnalysisRoot, type ExtractionDefinition, type RootPlace } from '@maronn-openid-connect/code-graph';
 import { nodesOf } from '../tree.js';
 import { joinLines } from './helpers.js';
 

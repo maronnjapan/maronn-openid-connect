@@ -10,9 +10,9 @@ import { FAILS, walkFlow } from '../walk.js';
 const PIPELINE = [
   "tokenApp.post('/', async (c) => {",
   '  try {',
-  '    // [parse-request] parse',
+  '    // The parameters.',
   '    const params = await parseTokenRequest(c);',
-  '    // [dispatch] dispatch',
+  '    // An early answer.',
   '    const early = await dispatch(c, params);',
   '    if (early) return early;',
   '    return respond(c, params);',
@@ -46,7 +46,7 @@ function call(id: string, lines: [number, number], callee: string): TreeNode {
   return { id, kind: 'call', lines, code: `${callee.slice(callee.indexOf('#') + 1)}(…)`, target: { kind: 'function', id: callee } };
 }
 
-/** A block a step marker opens. */
+/** A step of a pipeline. */
 function step(id: string, lines: [number, number], name: string, nodes: TreeNode[]): TreeNode {
   return { id, kind: 'block', lines, code: `[${name}]`, step: { id: name, label: name }, branches: [side('body', name, nodes)] };
 }

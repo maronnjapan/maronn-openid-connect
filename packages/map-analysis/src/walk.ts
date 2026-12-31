@@ -143,7 +143,7 @@ export interface FlowWalk {
 export interface WalkOptions {
   /** The key of the frame the tree is; '' unless the walk starts below a root. */
   frame?: string;
-  /** The markers of the features that are on (`refresh-token`): a node of a feature that is off is left out, and a decision that reads its value keeps one side. All on when absent. */
+  /** The ids of the features that are on (`refresh-token`): a node of a feature that is off is left out, and a decision that reads its value keeps one side. All on when absent. */
   enabled?: ReadonlySet<string>;
   /**
    * The tree of the frame a call opens (`key`, its frame key), to go into

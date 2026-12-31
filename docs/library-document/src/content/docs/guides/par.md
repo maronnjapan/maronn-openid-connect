@@ -69,7 +69,7 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/par/store.ts` | `InMemoryPushedAuthorizationRequestStore` と `parStore` シングルトン |
 | `features/par/pending.ts` | 同意前の再表示を許す場合に、参照値を認可トランザクションと一緒に保存して完了時に消費 |
 | `features/par/redirect.ts` | 登録済みの HTTPS の戻り先に使える形式かを検査 |
-| `features/par/steps/resolve-pushed-request.ts` | 認可エンドポイントで `request_uri` を展開するステップ。`endpoints/authorize/pipeline.ts` の `(feature: par)` のブロックから呼ばれる |
+| `features/par/steps/resolve-pushed-request.ts` | 認可エンドポイントで `request_uri` を展開するステップ。`endpoints/authorize/pipeline.ts` が `resolvePushedAuthorizationRequest()` を呼ぶ |
 | `features/par/feature.ts` | `/par` のルート（POST のみ、トークンエンドポイントと同じ CORS）、`pushed_authorization_request_endpoint` の広告、リクエストのコンテキストへの `parStore` の追加 |
 
 Next.js では、`(par)/par/route.ts` がルートを登録し、エンドポイントの処理、設定、ストアは `_oidc-provider/features/par/` にあります。

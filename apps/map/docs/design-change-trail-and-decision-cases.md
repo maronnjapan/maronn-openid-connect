@@ -69,10 +69,10 @@ README は「`/token` なら `authorization_code` と `refresh_token`」をケ�
 
 **課す規則**（生成器が要るもの、または lint で検査して続けると決めたもの）。
 
-- エンドポイントの `pipeline.ts` に、ステップの印（`// [step-id] …`、機能のブロックには `(feature: <id>)`）を置く。生成器がステップを切り出すために要る
+- エンドポイントの `pipeline.ts` では、1 つの文が呼ぶステップの関数を 1 つにし、その文をほかの文と同じ行に書かない。生成器と地図は、ステップの関数を呼ぶ文から、次のステップの関数を呼ぶ文の手前までを、ステップの範囲として切り出すからである（`packages/code-graph/src/steps.ts`）。`.github/scripts/lint-import-boundaries.mjs` が検査する（`statement-runs-two-steps`、`step-shares-its-line`）。以前は、範囲を示す見出しのコメント（`// [step-id] ラベル — 仕様`）を `pipeline.ts` に書く規則だった。範囲がコードだけから決まり、名前と仕様の節は `step({...})` にもあるので、見出しをやめ、`.github/scripts/lint-comments.mjs` で禁止した。利用者に生成するコードにも、見出しは入らない
 - カタログに載せる関数を `function` 宣言で書く。カタログの id（`<root>:<module>#<name>`）と生成器の読み方がこれに依る。TypeScript の解析器にすればアロー関数も読めるが、id と生成器の両方に手が入って複雑になるので、この規則は緩めない。モジュール直下の変数や default export に arrow/function 式の本体を置く形も禁止し、`.github/scripts/lint-function-forms.mjs` が AST で検査する。型注釈を付けても本体がカタログから落ちるためであり、単なる関数の別名や factory の戻り値にはこの禁止を課さない
 - 関数の振る舞いを一文で書く。書く場所は、`comments.json` の、その関数の要素（`id` が `ルート:ファイル#関数名`）の言葉の一行目である。`.github/scripts/lint-function-docs.mjs` の検査を続ける。地図はこれを、アウトラインの行と図の箱の言葉、要約に使う
-- 実装のコード（`apps/hono/src`、`apps/nextjs/src`、`packages/experimental/src`、`packages/google-login/src`。テストを除く）にコメントを書かない。地図が読む言葉は、リポジトリの直下の `comments.json` に書く。`comments.json` は 1 つの配列で、コメントごとに、ID と、言語ごとの言葉（`ja`、`en`）を持つ。関数とインターフェースのメンバーは、宣言の場所を ID にして名指す（`ルート:ファイル#名前`）。文の説明は、コードに目印の行（`// [^ID]`）を置いて、その ID の要素に言葉を書く。コードに書いてよいコメントは、この目印、ステップの印、ツールが読む指示だけである。この規則を置く前、テストを除く実装には、空行を除いたコード約 5 万 2 千行に対して、コメントだけの行が約 3 万 9 千行あった。地図が表示に使うのは、そのうち関数の説明、インターフェースのメンバーの説明、文の説明だけである。それで、地図が使わないコメントは消し、使う言葉はコードの外に置いて、地図のビルドがコードと合わせて読む形にした。言葉を 1 つのファイルに集めて、コメントごとに言語ごとの言葉を持たせたのは、日本語と英語を切り替えられるようにするためである。地図のビルドは、言葉を 1 つの言語で読む（既定は日本語、環境変数 `COMMENTS_LANG` が `en` なら英語）。目印の行をその説明に置き換えてからコンパイラに渡すので、木の読み方は変えていない。置き換えは行を増やさないので、木の行、差分の行、テストの到達の行もずれない。`.github/scripts/lint-comments.mjs` が、コードにコメントが無いこと、目印と説明の要素、関数の要素と宣言が対応していることを検査する（`pnpm run lint`）。書き方は [packages/cli/README.md](../../../packages/cli/README.md) の「関数コメントの規約」にある
+- 実装のコード（`apps/hono/src`、`apps/nextjs/src`、`packages/experimental/src`、`packages/google-login/src`。テストを除く）にコメントを書かない。地図が読む言葉は、リポジトリの直下の `comments.json` に書く。`comments.json` は 1 つの配列で、コメントごとに、ID と、言語ごとの言葉（`ja`、`en`）を持つ。関数とインターフェースのメンバーは、宣言の場所を ID にして名指す（`ルート:ファイル#名前`）。文の説明は、コードに目印の行（`// [^ID]`）を置いて、その ID の要素に言葉を書く。コードに書いてよいコメントは、この目印と、ツールが読む指示だけである。この規則を置く前、テストを除く実装には、空行を除いたコード約 5 万 2 千行に対して、コメントだけの行が約 3 万 9 千行あった。地図が表示に使うのは、そのうち関数の説明、インターフェースのメンバーの説明、文の説明だけである。それで、地図が使わないコメントは消し、使う言葉はコードの外に置いて、地図のビルドがコードと合わせて読む形にした。言葉を 1 つのファイルに集めて、コメントごとに言語ごとの言葉を持たせたのは、日本語と英語を切り替えられるようにするためである。地図のビルドは、言葉を 1 つの言語で読む（既定は日本語、環境変数 `COMMENTS_LANG` が `en` なら英語）。目印の行をその説明に置き換えてからコンパイラに渡すので、木の読み方は変えていない。置き換えは行を増やさないので、木の行、差分の行、テストの到達の行もずれない。`.github/scripts/lint-comments.mjs` が、コードにコメントが無いこと、目印と説明の要素、関数の要素と宣言が対応していることを検査する（`pnpm run lint`）。書き方は [packages/cli/README.md](../../../packages/cli/README.md) の「関数コメントの規約」にある
 - フレームワークに依存するファイルを 1 つに保つ。CLI が雛形にするアプリ（`apps/hono/src/oidc-provider`、`apps/nextjs/src/app`）のファイルは、パスで「フレームワーク」（`hono.ts`、`nextjs.ts`、Next.js の `route.ts` と `page.tsx`）、「ハンドラー」（`pipeline.ts`、`endpoint.ts`、`endpoints/serve.ts`、`cors.ts` など）、「縁」（画面、依存の組み立て、機能の登録、DB の接続）、「マッパー」（`request.ts`）、「共有」（ステップ、その下の関数、機能のロジック、ストア、リゾルバ）に分かれる。別のフレームワークへ移すときに書き直すのを、フレームワークのファイルだけにするためである。層の定義と比べた案は [design-one-file-per-framework.md](design-one-file-per-framework.md) に、共有側の関数が受け取る値の決め方は [design-provider-logic-off-the-framework.md](design-provider-logic-off-the-framework.md) に書いた。`.github/scripts/lint-provider-layers.mjs` が次のことを検査する
   - フレームワークの層のほかのファイルは、`hono*`、`next*`、`express*`、`fastify*` を import しない（`framework-import`）。型だけの import も同じである。フレームワークの型が一つでも入ると、そのファイルを別のフレームワークへ持っていけない。例外は、Hono のツリーの `*.tsx` が import する `hono/jsx` と `hono/html` である。JSX を文字列にするだけで、Hono のアプリがなくても動く
   - フレームワークの層のほかのファイルは、フレームワークのコンテキスト（`Context`、`WebContext`、`NextRequest`、`c: any`）と、Fetch API の型（`Request`、`Response`、`Headers`、`FormData`）を型に使わず、`new Response()` のように作ることもしない（`framework-type`、`context-parameter`）。例外は、`fetch()` の応答を入れる変数の型だけである。リクエストは `ProviderRequest`、レスポンスは `ProviderResponse`（`http.ts`）で受け渡す。Fetch API の型で受け渡すと、それを持たないフレームワークごとに、組み立てる処理と書き出す処理が要る
@@ -122,7 +122,7 @@ README は「`/token` なら `authorization_code` と `refresh_token`」をケ�
 - **例外の捕捉**（`try`）：本体、`catch` の列、`finally` の列
 - **式の分岐**（`cond-expr`）：三項演算子、`??`、`||`、`&&`、論理代入で、腕に呼び出しを持つもの
 - **終わり**（`return` / `throw`）と、本体の末尾への到達
-- **ブロック**（`block`）：Next.js の Route Handler のステップの印（`// [step-id]`）で区切られた列。hono の pipeline ではステップの関数の呼び出しがこれに当たる
+- **ブロック**（`block`）：ステップの関数を呼ぶ文から、次のステップの関数を呼ぶ文の手前までの列。`if` や `catch` の中で呼ぶステップは、その中のブロックになる
 
 どのノードも、ソースの行の範囲（開始行と終了行）と、親からの位置で決まる id（`s3.then.s1` のような形）を持つ。
 行の範囲は切れ目なく関数の本体を覆うので、変えた行は必ずどれか一つのノードに属する。
@@ -408,7 +408,7 @@ CLI 側の字句解析による流れの読み取り（`extract/function-flow.ts
 - `data/functions/<id のハッシュ>.json`：関数の木と、変わった関数なら変更前の木、差分の印、ノードごとの hunk。トレースで開いたときに読む
 
 これで初期の読み込みは小さくなり、`controlFlows`（3.7 MB）と `edgeSets` は無くなる。
-エンドポイントの木は、ステップの印と機能の札を持つ一本だけである。
+エンドポイントの木は、ステップのブロックと機能の札を持つ一本だけである。
 
 型と関数名の整理は次のとおり。
 

@@ -22,7 +22,7 @@
  *   cover the body, so every run has one.
  */
 import type { DiffHunk, ExprChange, FlowTree, FrameChange, RemovedNode, TreeNode } from './model.js';
-import { shorten, splitTopLevel } from './words.js';
+import { calledIn, shorten, splitTopLevel } from './words.js';
 
 /** The categories a change is counted in. */
 const CATEGORY: Record<string, string> = {
@@ -293,8 +293,10 @@ interface Naming {
 /** The name of a node in a summary: `\`verifyClientSecret()\` の呼び出し`, `条件 \`!client\``. */
 export function nodeWords(node: TreeNode): string {
   switch (node.kind) {
-    case 'call':
-      return `\`${node.code.replace(/^.*?=\s*(?:await\s+)?/, '').replace(/\(.*$/, '')}()\` の呼び出し`;
+    case 'call': {
+      const called = calledIn(node.code);
+      return `\`${called.startsWith('<') ? called : `${node.code.replace(/^.*?=\s*(?:await\s+)?/, '').replace(/\(.*$/, '')}()`}\` の呼び出し`;
+    }
     case 'if':
     case 'cond-expr':
       return `条件 \`${shorten(node.subject ?? node.code, 70)}\``;

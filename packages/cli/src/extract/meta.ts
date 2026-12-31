@@ -7,7 +7,8 @@
  * The arguments of those calls are literals (strings, numbers, booleans,
  * arrays and objects of them), so they are read by evaluating the literal on
  * its own, without importing the module. `maronn-oidc graph`, the checks of
- * `--flow` and the removal of owner blocks all work from these descriptions.
+ * `--flow` and the removal of the steps of a feature all work from these
+ * descriptions.
  */
 import { firstParagraphOf, type CommentFile } from './comments.js';
 import { joinLinesFlat } from './prose.js';
@@ -31,8 +32,6 @@ export interface StepMeta {
   label: string;
   spec?: string;
   function: string;
-  /** Calls the source does not show (`'consentResolver.recordConsent'`); the functions called are read from the source. */
-  calls?: string[];
   consumes: string[];
   optional?: string[];
   produces: string[];
@@ -92,7 +91,6 @@ export interface StepContribution {
   endpoint: string;
   step: string;
   feature: string;
-  calls?: string[];
   consumes?: string[];
   spec?: string;
 }

@@ -14,9 +14,9 @@ import { GET, POST } from './route';
 // test stores an access token of its own.
 
 const USERINFO_ENDPOINT = `${TEST_ISSUER}/userinfo`;
-// The template enables every feature, so the (feature: dpop) block offers the DPoP scheme too: every
+// The template enables every feature, so the dpop step offers the DPoP scheme too: every
 // challenge below ends with the DPoP challenge of the default algs, without an error (RFC 9449 §7.2).
-// Generated without dpop, the block is gone and the Bearer challenge is the only one.
+// Generated without dpop, the step is gone and the Bearer challenge is the only one.
 const DPOP_CHALLENGE = 'DPoP algs="ES256 ES384 ES512 PS256 PS384 PS512 RS256 RS384 RS512 EdDSA"';
 const SUBJECT = 'userinfo-route-alice';
 const CLIENT_ID = 'userinfo-route-client';
@@ -362,7 +362,7 @@ describe('userinfo', () => {
   });
 });
 
-// RFC 8705 §3: the (feature: mtls) block lets a certificate-bound token be used only with its certificate.
+// RFC 8705 §3: the mtls step lets a certificate-bound token be used only with its certificate.
 describe('GET /userinfo with a certificate-bound access token', () => {
   /** A GET of /userinfo with the token as a Bearer token and the headers. */
   function certificateGet(accessToken: string, headers: Record<string, string> = {}): Request {

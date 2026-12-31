@@ -1,12 +1,13 @@
 /**
  * `maronn-oidc explain` as text: the overview of the map, one endpoint, one
  * step with the tree of the functions it calls, one function with what it
- * calls and who calls it.
+ * calls and who calls it. A member of an interface (a method of a store, of a
+ * resolver, a hook of a feature) is drawn with the places that implement it.
  */
-import type { FunctionCard, FunctionCatalog } from '../extract/functions.js';
+import { memberName, type CodeGraph, type FunctionCard, type MemberCard, type MemberImplementation } from '../extract/graph.js';
 import type { FlowEndpoint, FlowStep, OpFlow } from '../flow/types.js';
 import { featureKeyOf } from '../registry.js';
-import { stepUses, type OpMap, type StepUse } from './map.js';
+import { callersOf, callsOfImplementation, graphOfFunction, stepUses, type OpMap, type StepUse } from './map.js';
 
 const SUMMARY_WIDTH = 110;
 
@@ -23,17 +24,33 @@ function cardLine(card: FunctionCard): string {
   return `${card.name}()  ${card.package} ${card.module}:${card.line}  [${card.kind}]`;
 }
 
-/** The `[id] label — spec` of a step, as its marker line reads. */
+/** `Type.member  root module:line  [member]`. */
+function memberLine(member: MemberCard): string {
+  return `${memberName(member)}  ${member.package} ${member.module}:${member.line}  [member]`;
+}
+
+/** `name()  root module:start-end`: the function or the constant that holds an implementation, and its lines. */
+function implementationLine(implementation: MemberImplementation): string {
+  const colon = implementation.file.indexOf(':');
+  const owner = implementation.id.slice(implementation.id.indexOf('#') + 1).split('/')[0] as string;
+  const lines = implementation.start === implementation.end ? `${implementation.start}` : `${implementation.start}-${implementation.end}`;
+  return `${owner}${implementation.function === undefined ? '' : '()'}  ${implementation.file.slice(0, colon)} ${implementation.file.slice(colon + 1)}:${lines}`;
+}
+
+/** The `[id] label — spec` of a step. */
 function stepTitle(step: FlowStep): string {
   const feature = step.feature === undefined ? '' : ` (feature: ${step.feature})`;
   return `[${step.id}]${feature} ${step.label}${step.spec === undefined ? '' : ` — ${step.spec}`}`;
 }
 
-/** The bare names of the calls of a step, the dynamic ones marked. */
-function callNames(step: FlowStep, functions: Record<string, FunctionCard>): string {
-  const names = step.calls.map((id) => functions[id]?.name ?? id);
-  const dynamic = (step.dynamicCalls ?? []).map((name) => `${name} (dynamic)`);
-  const all = [...names, ...dynamic];
+/** The names of the functions and the members a step calls. */
+function callNames(step: FlowStep, map: OpMap): string {
+  const functions = step.calls.map((id) => map.functions[id]?.name ?? id);
+  const members = (step.members ?? []).map((id) => {
+    const member = map.members[id];
+    return member === undefined ? id : memberName(member);
+  });
+  const all = [...functions, ...members];
   return all.length === 0 ? '—' : all.join(', ');
 }
 
@@ -99,7 +116,7 @@ export function renderEndpoint(map: OpMap, endpoint: FlowEndpoint): string {
     const io = `reads: ${step.consumes.length === 0 ? '—' : step.consumes.join(', ')}   defines: ${step.produces.length === 0 ? '—' : step.produces.join(', ')}`;
     lines.push(`      ${step.function}()${step.module === undefined ? '' : `  ${step.module}`}`);
     lines.push(`      ${io}`);
-    lines.push(`      calls: ${callNames(step, map.functions)}`);
+    lines.push(`      calls: ${callNames(step, map)}`);
   });
   const arrows = endpoint.edges.filter((edge) => edge.kind !== 'error');
   if (arrows.length > 0) {
@@ -114,41 +131,68 @@ export function renderEndpoint(map: OpMap, endpoint: FlowEndpoint): string {
   return `${lines.join('\n')}\n`;
 }
 
+/** What a node of the tree calls: functions, then members of interfaces, by id. */
+interface Calls {
+  calls: readonly string[];
+  members?: readonly string[] | undefined;
+}
+
 /**
- * The tree of the functions some ids call, `depth` levels deep: each node is
- * the card, then its summary; a card already drawn is not expanded again.
+ * The tree of what a function calls, `depth` levels deep: each node is the
+ * card, then its summary; a card already drawn is not expanded again. Under a
+ * member come the places that implement it (`⇒`), each with what it calls.
  */
 export function renderCallTree(
-  ids: readonly string[],
-  functions: Record<string, FunctionCard>,
+  called: Calls,
+  graph: Pick<CodeGraph, 'functions' | 'members'>,
   depth: number,
   prefix = '',
   drawn = new Set<string>(),
 ): string[] {
   const lines: string[] = [];
+  const ids = [...called.calls, ...(called.members ?? [])];
   ids.forEach((id, index) => {
     const last = index === ids.length - 1;
     const branch = `${prefix}${last ? '└─ ' : '├─ '}`;
     const continuation = `${prefix}${last ? '   ' : '│  '}`;
-    const card = functions[id];
-    if (card === undefined) {
+    const card = graph.functions[id];
+    const member = graph.members[id];
+    if (card === undefined && member === undefined) {
       lines.push(`${branch}${id}`);
       return;
     }
     const again = drawn.has(id);
-    lines.push(`${branch}${cardLine(card)}${again ? '  (above)' : ''}`);
+    lines.push(`${branch}${card === undefined ? memberLine(member as MemberCard) : cardLine(card)}${again ? '  (above)' : ''}`);
     if (again) return;
     drawn.add(id);
-    if (card.summary !== '') lines.push(`${continuation}   ${truncate(card.summary)}`);
+    const summary = (card ?? member)?.summary ?? '';
+    if (summary !== '') lines.push(`${continuation}   ${truncate(summary)}`);
+    if (card === undefined) {
+      lines.push(...renderImplementations((member as MemberCard).implementations, graph, depth, continuation, drawn));
+      return;
+    }
     const details: string[] = [];
     if (card.spec !== undefined) details.push(`spec: ${card.spec.join(', ')}`);
     if (card.throws !== undefined) details.push(`throws: ${card.throws.join(', ')}`);
     if (details.length > 0) lines.push(`${continuation}   ${details.join('   ')}`);
-    if (depth > 1 && card.calls.length > 0) {
-      lines.push(...renderCallTree(card.calls, functions, depth - 1, continuation, drawn));
-    }
+    if (depth > 1) lines.push(...renderCallTree(card, graph, depth - 1, continuation, drawn));
   });
   return lines;
+}
+
+/** The places that implement a member, each with what it calls. */
+function renderImplementations(
+  implementations: readonly MemberImplementation[],
+  graph: Pick<CodeGraph, 'functions' | 'members'>,
+  depth: number,
+  prefix: string,
+  drawn: Set<string>,
+): string[] {
+  if (implementations.length === 0) return [`${prefix}⇒ no implementation in this code (the application, the configuration or the runtime gives one)`];
+  return implementations.flatMap((implementation) => [
+    `${prefix}⇒ ${implementationLine(implementation)}`,
+    ...(depth > 1 ? renderCallTree(callsOfImplementation(implementation, graph), graph, depth - 1, `${prefix}   `, drawn) : []),
+  ]);
 }
 
 /** One step: its place in the endpoint, then its function and the tree of what it calls. */
@@ -170,32 +214,30 @@ export function renderStep(map: OpMap, endpoint: FlowEndpoint, step: FlowStep, d
     if (card.spec !== undefined) lines.push(`   spec: ${card.spec.join(', ')}`);
     if (card.throws !== undefined) lines.push(`   throws: ${card.throws.join(', ')}`);
   } else {
-    lines.push(`${step.function}()  (not in the function catalog)`);
+    lines.push(`${step.function}()  (not in the graph of the functions)`);
   }
-  if (step.calls.length === 0 && (step.dynamicCalls ?? []).length === 0) {
-    lines.push('   calls no function of the catalog');
-  } else {
-    lines.push(...renderCallTree(step.calls, map.functions, depth));
-    for (const name of step.dynamicCalls ?? []) lines.push(`└─ ${name}  (dynamic: a method of a resolver or a store, or a hook)`);
-  }
+  const tree = renderCallTree(step, map, depth);
+  lines.push(...(tree.length === 0 ? ['   calls no function of the provider'] : tree));
   return `${lines.join('\n')}\n`;
 }
 
 /** The step a card is used by, as one line: `⇐ step [id] of METHOD /path (flag)`. */
 function useLine(map: OpMap, use: StepUse): string {
   const how = use.as === 'function' ? 'the function of step' : 'called by step';
+  const through = use.through === undefined ? '' : `  through ${memberName(use.through)}`;
   const where = use.framework === undefined ? '' : `  [${use.framework}${use.step.module === undefined ? '' : ` ${use.step.module}`}]`;
-  return `⇐ ${how} [${use.step.id}] of ${methods(use.endpoint)} ${use.endpoint.path}  (${flagOf(map, (use.step.feature ?? use.endpoint.feature) as string | undefined)})${where}`;
+  return `⇐ ${how} [${use.step.id}] of ${methods(use.endpoint)} ${use.endpoint.path}  (${flagOf(map, (use.step.feature ?? use.endpoint.feature) as string | undefined)})${through}${where}`;
 }
 
 /**
- * The tree of the callers of a card, `depth` levels up, each caller with the
- * steps that use it; a caller that is the function of a step is not climbed
- * further (the step is where it is used).
+ * The tree of the callers of a function, `depth` levels up, each caller with
+ * the steps that use it; a caller that is the function of a step is not
+ * climbed further (the step is where it is used). A call through an interface
+ * is climbed from the implementation to the callers of the member.
  */
 export function renderCallerTree(
   id: string,
-  catalog: FunctionCatalog,
+  graph: CodeGraph,
   uses: Map<string, StepUse[]>,
   map: OpMap,
   depth: number,
@@ -203,25 +245,20 @@ export function renderCallerTree(
   seen = new Set<string>(),
 ): string[] {
   const lines: string[] = [];
-  const card = catalog.functions[id];
-  if (card === undefined) return lines;
-  const callers = [...card.calledBy];
-  callers.forEach((callerId, index) => {
-    const caller = catalog.functions[callerId];
-    if (caller === undefined) return;
+  const callers = callersOf(id, graph);
+  callers.forEach((caller, index) => {
     const last = index === callers.length - 1;
     const branch = `${prefix}${last ? '└─ ' : '├─ '}`;
     const continuation = `${prefix}${last ? '   ' : '│  '}`;
-    const again = seen.has(callerId);
-    lines.push(`${branch}← ${cardLine(caller)}${again ? '  (above)' : ''}`);
+    const again = seen.has(caller.id);
+    lines.push(`${branch}← ${'card' in caller ? cardLine(caller.card) : memberLine(caller.member)}${again ? '  (above)' : ''}`);
+    if ('member' in caller) for (const implementation of caller.implementations) lines.push(`${continuation}   in ${implementationLine(implementation)}`);
     if (again) return;
-    seen.add(callerId);
-    const stepUsesOfCaller = uses.get(callerId) ?? [];
-    for (const use of stepUsesOfCaller) lines.push(`${continuation}   ${useLine(map, use)}`);
-    const isStepFunction = stepUsesOfCaller.some((use) => use.as === 'function');
-    if (!isStepFunction && depth > 1) {
-      lines.push(...renderCallerTree(callerId, catalog, uses, map, depth - 1, continuation, seen));
-    }
+    seen.add(caller.id);
+    const usesOfCaller = uses.get(caller.id) ?? [];
+    for (const use of usesOfCaller) lines.push(`${continuation}   ${useLine(map, use)}`);
+    const isStepFunction = usesOfCaller.some((use) => use.as === 'function');
+    if (!isStepFunction && depth > 1) lines.push(...renderCallerTree(caller.id, graph, uses, map, depth - 1, continuation, seen));
   });
   return lines;
 }
@@ -241,7 +278,7 @@ export interface RenderFunctionOptions {
 }
 
 /** One function: its card, the tree of what it calls, and (with callers) who calls it and from which steps. */
-export function renderFunction(map: OpMap, catalog: FunctionCatalog, card: FunctionCard, options: RenderFunctionOptions): string {
+export function renderFunction(map: OpMap, graph: CodeGraph, card: FunctionCard, options: RenderFunctionOptions): string {
   const lines: string[] = [];
   lines.push(`${cardLine(card)}${card.exported ? '  exported' : '  (not exported)'}`);
   if (card.summary !== '') lines.push(`   ${card.summary}`);
@@ -255,7 +292,7 @@ export function renderFunction(map: OpMap, catalog: FunctionCatalog, card: Funct
   if (card.throws !== undefined) lines.push(`   throws: ${card.throws.join(', ')}`);
   const uses = new Map<string, StepUse[]>();
   for (const { flow, framework } of options.everything) {
-    for (const [id, found] of stepUses(flow, framework)) uses.set(id, [...(uses.get(id) ?? []), ...found]);
+    for (const [id, found] of stepUses(flow, graph, framework)) uses.set(id, [...(uses.get(id) ?? []), ...found]);
   }
   const own = uses.get(card.id) ?? [];
   if (own.length > 0) {
@@ -265,13 +302,14 @@ export function renderFunction(map: OpMap, catalog: FunctionCatalog, card: Funct
   }
   lines.push('');
   lines.push('Calls');
-  if (card.calls.length === 0) lines.push('   no function of the catalog');
-  else lines.push(...renderCallTree(card.calls, catalog.functions, options.depth));
+  const generation = graphOfFunction(graph, card, map);
+  const tree = renderCallTree(generation.functions[card.id] ?? card, generation, options.depth);
+  lines.push(...(tree.length === 0 ? ['   no function of the provider'] : tree));
   if (options.callers) {
     lines.push('');
     lines.push('Called by');
-    if (card.calledBy.length === 0) lines.push('   no function of the catalog (an entry point, or called through a resolver, a store or a hook)');
-    else lines.push(...renderCallerTree(card.id, catalog, uses, map, Math.max(options.depth, 4)));
+    const callers = renderCallerTree(card.id, graph, uses, map, Math.max(options.depth, 4));
+    lines.push(...(callers.length === 0 ? ['   no function of the provider (an entry point)'] : callers));
   }
   return `${lines.join('\n')}\n`;
 }

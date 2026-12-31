@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FlowEndpoint, FunctionEntry, MapData, MapFeature, OpFlow } from '../types';
-import { callersOf, commandLine, defaultEnabled, enabledMarkers, endpointsInModule, endpointsRootedAt, endpointsUsing, featureKey, featuresMissing, featuresToShow, generatedWhen, search, usesOf, visibleEndpoints } from './model';
+import { callersOf, commandLine, defaultEnabled, enabledIds, endpointsInModule, endpointsRootedAt, endpointsUsing, featureKey, featuresMissing, featuresToShow, generatedWhen, search, usesOf, visibleEndpoints } from './model';
 
 const features: MapFeature[] = [
   { id: 'pkce', tier: 'stable', summary: 'PKCE', enabled: true, flag: '--disable pkce', endpoints: [], packages: [] },
@@ -33,6 +33,7 @@ function card(id: string, name: string, calls: string[], calledBy: string[], sum
 
 const data: MapData = {
   version: 4, frameworks: ['hono', 'nextjs'], commands: [], features, flows: { hono: flow, nextjs: flow }, members: {}, bodies: {}, sources: {},
+  generated: { functions: {}, cli: {} },
   functions: {
     'core:b.ts#isForm': card('core:b.ts#isForm', 'isForm', [], ['hono:a.ts#parseTokenRequest', 'hono:r.ts#validateRefresh']),
     'core:d.ts#deep': card('core:d.ts#deep', 'deep', [], ['core:b.ts#isForm']),
@@ -76,8 +77,8 @@ describe('visibleEndpoints', () => {
     expect(visibleEndpoints(flow, features, new Set(['pkce', 'refresh-token', 'par'])).map((endpoint) => endpoint.id)).toEqual(['token', 'par']);
   });
 
-  it('should narrow the trees by the ids of the features that are on, as the markers of the code name them', () => {
-    expect([...enabledMarkers(features, new Set(['refresh-token', 'gone']))]).toEqual(['refresh-token']);
+  it('should narrow the trees by the ids of the features that are on', () => {
+    expect([...enabledIds(features, new Set(['refresh-token', 'gone']))]).toEqual(['refresh-token']);
   });
 });
 
@@ -100,8 +101,8 @@ describe('commandLine', () => {
 
 describe('usesOf', () => {
   it('should find the step whose function a card is, and the steps that call it', () => {
-    expect(usesOf(flow, 'hono:a.ts#parseTokenRequest').map((use) => [use.step.id, use.as])).toEqual([['parse-request', 'function']]);
-    expect(usesOf(flow, 'core:b.ts#isForm').map((use) => use.step.id)).toEqual(['parse-request', 'validate-refresh-token-grant']);
+    expect(usesOf(data, flow, 'hono:a.ts#parseTokenRequest').map((use) => [use.step.id, use.as])).toEqual([['parse-request', 'function']]);
+    expect(usesOf(data, flow, 'core:b.ts#isForm').map((use) => use.step.id)).toEqual(['parse-request', 'validate-refresh-token-grant']);
   });
 });
 

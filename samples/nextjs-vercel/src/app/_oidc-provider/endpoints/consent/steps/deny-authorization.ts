@@ -11,7 +11,7 @@ export const meta = step({
   label: '拒否: access_denied で応答する',
   spec: 'OIDC Core 1.0 §3.1.2.6',
   function: 'denyAuthorizationRequest',
-  consumes: ['transactionId', 'transaction', 'issuer'],
+  consumes: ['transactionId', 'transaction'],
   produces: ['outcome'],
   removable: false,
 });
@@ -20,7 +20,6 @@ export async function denyAuthorizationRequest(
   deps: ProviderDependencies,
   transactionId: string,
   transaction: AuthTransaction,
-  issuer: string,
 ): Promise<ConsentOutcome> {
   const transactionStore = deps.transactionStore;
   const authSessionStore = deps.authSessionStore;
@@ -29,5 +28,5 @@ export async function denyAuthorizationRequest(
   return buildConsentRedirect(deps, transaction, transaction.redirectUri, {
     error: 'access_denied',
     state: transaction.state,
-  }, issuer);
+  });
 }

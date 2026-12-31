@@ -7,9 +7,7 @@
  * explicit diagnostic when it cannot prove the destination of that wiring.
  */
 import type { WiringEntry } from './model.js';
-import type { FileResolution, Resolver } from './resolve.js';
-import { SyntaxKind, type Checker, type Node, type SourceFile, type TsType } from './ts.js';
-import { codeText, endLine, is, isFunctionLike, nameOf, startLine, unwrap, walk } from './ast.js';
+import { codeText, endLine, is, isFunctionLike, nameOf, startLine, SyntaxKind, unwrap, walk, type Checker, type FileResolution, type Node, type Resolver, type SourceFile, type TsType } from '@maronn-openid-connect/code-graph';
 
 export interface WiringInput {
   file: SourceFile;
@@ -149,11 +147,11 @@ export function scanWiring(input: WiringInput): WiringEntry[] {
       }
     }
     if (is(node, SyntaxKind.MethodDeclaration) && is(node.parent, SyntaxKind.ObjectLiteralExpression)) {
-      add('callback', node, 'オブジェクトに置いた処理の利用先は、その値の型と実装の接続で確認する必要がある', undefined, resolution.implementations.get(node));
+      add('callback', node, 'オブジェクトに置いた処理の利用先は、その値の型と実装の接続で確認する必要がある', undefined, resolution.implementations.get(node)?.[0]);
     } else if (is(node, SyntaxKind.PropertyAssignment) && node['initializer'] !== undefined) {
       const value = unwrap(node['initializer'] as Node);
       if (is(value, SyntaxKind.ArrowFunction) || is(value, SyntaxKind.FunctionExpression)) {
-        add('callback', node, 'オブジェクトに置いた処理の利用先は、その値の型と実装の接続で確認する必要がある', undefined, resolution.implementations.get(node));
+        add('callback', node, 'オブジェクトに置いた処理の利用先は、その値の型と実装の接続で確認する必要がある', undefined, resolution.implementations.get(node)?.[0]);
       } else if (is(value, SyntaxKind.Identifier) || is(value, SyntaxKind.PropertyAccessExpression) || is(value, SyntaxKind.ElementAccessExpression)) {
         argumentsToCheck.push({ value, declaration: node });
       }
@@ -166,7 +164,7 @@ export function scanWiring(input: WiringInput): WiringEntry[] {
   if (argumentsToCheck.length > 0) {
     argumentsToCheck.forEach((entry) => {
       if (!resolver.callable(entry.value)) return;
-      add('callback', entry.declaration ?? entry.value, '名前で渡したコールバックの登録先と呼び出し時点は、型だけでは確定できない', entry.value, entry.declaration === undefined ? undefined : resolution.implementations.get(entry.declaration));
+      add('callback', entry.declaration ?? entry.value, '名前で渡したコールバックの登録先と呼び出し時点は、型だけでは確定できない', entry.value, entry.declaration === undefined ? undefined : resolution.implementations.get(entry.declaration)?.[0]);
     });
   }
   if (contextWrites.length > 0) {

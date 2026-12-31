@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import type { CodeIndex, LinkTarget, SourceDocument } from '../types';
 import { LINK_KIND_WORDS, linksByLine, segmentsOf } from '../lib/links';
 import { featureSourceLines } from '../lib/source';
@@ -9,6 +9,13 @@ function touchOnly(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
 }
 
+/** Something the page says about some lines of the code, on a row of its own above them. */
+export interface SourceMark {
+  /** The first and the last line it is about; [n, n - 1] for the place before line n. */
+  lines: readonly [number, number];
+  content: ReactNode;
+}
+
 /**
  * The highlighted lines of a source file (all of it, or the lines of a
  * frame) with its names linked as in an editor: holding Ctrl (⌘ on a Mac)
@@ -16,7 +23,7 @@ function touchOnly(): boolean {
  * touch screen a tap does). The place to show (`focus`) is marked and
  * scrolled into view.
  */
-export function SourceView({ index, document, label, start, end, range, focus, reveal = 0, onLink }: {
+export function SourceView({ index, document, label, start, end, range, marks = [], focus, reveal = 0, onLink }: {
   /** The files and the features of the map. */
   index: CodeIndex;
   document: SourceDocument;
@@ -27,6 +34,8 @@ export function SourceView({ index, document, label, start, end, range, focus, r
   end?: number | undefined;
   /** Lines to mark (the frame the reader opened, in its whole file). */
   range?: [number, number] | undefined;
+  /** What the page says about some of the lines, which are marked as a range is. */
+  marks?: readonly SourceMark[];
   focus?: { line: number; column?: number | undefined; length?: number | undefined } | undefined;
   /** A count the page raises each time the reader goes to a place, so the place is shown again even when it is the one already focused (scrolled away from since). */
   reveal?: number;
@@ -38,6 +47,7 @@ export function SourceView({ index, document, label, start, end, range, focus, r
   const touch = useMemo(touchOnly, []);
   const lines = featureSourceLines(document.code, document.features, start, end);
   const links = useMemo(() => linksByLine(document.links), [document]);
+  const ranges = [...(range === undefined ? [] : [range]), ...marks.map((mark) => mark.lines)];
 
   // Ctrl / ⌘ held anywhere on the page arms the links, as in an editor.
   useEffect(() => {
@@ -93,39 +103,47 @@ export function SourceView({ index, document, label, start, end, range, focus, r
       <code>
         {lines.map((line) => {
           const focused = focus?.line === line.number;
-          const marked = range !== undefined && range[0] <= line.number && line.number <= range[1];
+          const marked = ranges.some(([first, last]) => first <= line.number && line.number <= last);
           return (
-            <span key={line.number} data-line={line.number} className={`source-line${line.features.length > 0 ? ' source-feature-line' : ''}${marked ? ' source-line-range' : ''}${focused ? ' source-line-focus' : ''}`} title={line.features.length === 0 ? undefined : `${line.features.join('、')} の実装`}>
-              <span className="source-line-number" aria-hidden="true">
-                {line.number}
+            <Fragment key={line.number}>
+              {marks.filter((mark) => mark.lines[0] === line.number).map((mark, position) => (
+                <span key={position} className="source-mark">
+                  {mark.content}
+                  {'\n'}
+                </span>
+              ))}
+              <span data-line={line.number} className={`source-line${line.features.length > 0 ? ' source-feature-line' : ''}${marked ? ' source-line-range' : ''}${focused ? ' source-line-focus' : ''}`} title={line.features.length === 0 ? undefined : `${line.features.join('、')} の実装`}>
+                <span className="source-line-number" aria-hidden="true">
+                  {line.number}
+                </span>
+                <span>
+                  {document.tokens[line.number - 1] === undefined
+                    ? line.text
+                    : segmentsOf(document.tokens[line.number - 1] ?? [], links.get(line.number)).map((segment, position) => {
+                        const pieces = segment.pieces.map((piece, part) => (
+                          <span key={part} className="source-token" style={{ color: piece.color }}>
+                            {piece.content}
+                          </span>
+                        ));
+                        if (segment.link === undefined) return <span key={position}>{pieces}</span>;
+                        const target = document.links?.targets[segment.link.target];
+                        const here = focused && focus?.column === segment.link.column;
+                        const where = target === undefined ? '' : `${index.sources[target.file]?.path ?? target.file}:${target.line}`;
+                        return (
+                          <span key={position} className={`source-link${here ? ' source-link-focus' : ''}`} data-link={`${line.number}:${segment.link.column}`} title={target === undefined ? undefined : `${LINK_KIND_WORDS[target.kind]} ${target.name} · ${where}（Ctrl/⌘ + クリックで移る）`}>
+                            {pieces}
+                          </span>
+                        );
+                      })}
+                  {line.starts.map((feature) => (
+                    <span key={feature} className="source-feature-label">
+                      <FeatureBadge features={index.features} feature={feature} implementation />
+                    </span>
+                  ))}
+                  {'\n'}
+                </span>
               </span>
-              <span>
-                {document.tokens[line.number - 1] === undefined
-                  ? line.text
-                  : segmentsOf(document.tokens[line.number - 1] ?? [], links.get(line.number)).map((segment, position) => {
-                      const pieces = segment.pieces.map((piece, part) => (
-                        <span key={part} className="source-token" style={{ color: piece.color }}>
-                          {piece.content}
-                        </span>
-                      ));
-                      if (segment.link === undefined) return <span key={position}>{pieces}</span>;
-                      const target = document.links?.targets[segment.link.target];
-                      const here = focused && focus?.column === segment.link.column;
-                      const where = target === undefined ? '' : `${index.sources[target.file]?.path ?? target.file}:${target.line}`;
-                      return (
-                        <span key={position} className={`source-link${here ? ' source-link-focus' : ''}`} data-link={`${line.number}:${segment.link.column}`} title={target === undefined ? undefined : `${LINK_KIND_WORDS[target.kind]} ${target.name} · ${where}（Ctrl/⌘ + クリックで移る）`}>
-                          {pieces}
-                        </span>
-                      );
-                    })}
-                {line.starts.map((feature) => (
-                  <span key={feature} className="source-feature-label">
-                    <FeatureBadge features={index.features} feature={feature} implementation />
-                  </span>
-                ))}
-                {'\n'}
-              </span>
-            </span>
+            </Fragment>
           );
         })}
       </code>

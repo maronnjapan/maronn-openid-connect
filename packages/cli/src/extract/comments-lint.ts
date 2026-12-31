@@ -3,10 +3,10 @@
  * file (comments.ts), checked by `pnpm run lint`
  * (.github/scripts/lint-comments.mjs).
  *
- *   - the code holds no comment (`no-comment`), but for the marker of a step
- *     (`// [id] Label — Spec`), a note marker (`// [^id]`), both alone on
- *     their line, and a directive for a tool (`// eslint-disable-next-line`,
- *     `// @ts-expect-error`, a JSX pragma, a magic comment of a bundler)
+ *   - the code holds no comment (`no-comment`), but for a note marker
+ *     (`// [^id]`) alone on its line, and a directive for a tool
+ *     (`// eslint-disable-next-line`, `// @ts-expect-error`, a JSX pragma, a
+ *     magic comment of a bundler)
  *   - a note marker names a note the comments file has (`note-undefined`),
  *     and the comments file has no note that no marker names (`note-unused`)
  *   - the comments file is an array of entries that can be read
@@ -30,7 +30,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 import { LANGUAGES, declarationIdOf, declarationOf, isNoteId, noteMarkersOf, parseComments, type Comment, type CommentStore } from './comments.js';
 import { codeMaskOf, tokenize, type FlowComment } from './tokens.js';
-import { commentFileOf, twinOf, type ExtractionDefinition } from './templates.js';
+import { fileIdOf, twinOf, type ExtractionDefinition } from './templates.js';
 
 export interface CommentsViolation {
   /** The path of the file, as the caller names it. */
@@ -41,8 +41,6 @@ export interface CommentsViolation {
   message: string;
 }
 
-/** The marker of a step: `// [id]`, `// [id] (feature: f)`, with its label after a space. */
-const STEP_MARKER = /^\/\/ \[[a-z0-9-]+\](?: \(feature: [a-z0-9-]+\))?(?: |$)/;
 /** A note marker: `// [^id]`. */
 const NOTE_MARKER = /^\/\/ \[\^[A-Za-z0-9][A-Za-z0-9._-]*\]$/;
 /** A comment a tool reads: a directive of a linter or of the compiler, a JSX pragma, a magic comment of a bundler, a reference. */
@@ -63,7 +61,7 @@ export function isAllowedComment(source: string, comment: FlowComment): boolean 
   if (DIRECTIVE.test(comment.text)) return true;
   const lineStart = source.lastIndexOf('\n', comment.start - 1) + 1;
   const alone = source.slice(lineStart, comment.start).trim() === '';
-  return alone && (STEP_MARKER.test(comment.text.trimEnd()) || NOTE_MARKER.test(comment.text.trimEnd()));
+  return alone && NOTE_MARKER.test(comment.text.trimEnd());
 }
 
 /** A top-level declaration at the start of a line, with its name. */
@@ -272,7 +270,7 @@ export function lintRepositoryComments(definition: ExtractionDefinition, package
       if (declaration === undefined || !declaration.file.startsWith(`${name}:`)) continue;
       const twin = twinOf(name, declaration.file.slice(name.length + 1), definition);
       if (twin === undefined) continue;
-      const other = declarationIdOf(commentFileOf(twin.source, twin.path, definition), declaration.name);
+      const other = declarationIdOf(fileIdOf(twin.source, twin.path, definition), declaration.name);
       const said = store.comments.get(other);
       if (said !== undefined && sameWords(said, comment)) {
         violations.push({ path: home, line: at(comment.id), rule: 'comment-same-as-twin', message: `${comment.id} says what the entry of its twin says (${other}): delete it, the declaration takes the words of its twin` });

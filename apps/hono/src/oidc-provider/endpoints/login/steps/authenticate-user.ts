@@ -13,7 +13,6 @@ export const meta = step({
   label: '選ばれたログイン方式で、エンドユーザーを認証する',
   spec: 'OIDC Core 1.0 §3.1.2.3',
   function: 'authenticateEndUser',
-  calls: ['loginMethod.authenticate'],
   consumes: ['input', 'transactionId', 'transaction'],
   produces: ['user'],
   removable: false,

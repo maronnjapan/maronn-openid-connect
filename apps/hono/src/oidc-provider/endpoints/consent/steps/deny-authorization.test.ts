@@ -4,7 +4,6 @@ import { TRANSACTION_ID, sampleTransaction, storeTransaction } from '../../../..
 import { createEmptyDatabase } from '../../../db/memory/database.js';
 import { denyAuthorizationRequest } from './deny-authorization.js';
 
-const ISSUER = 'https://op.example.com';
 
 async function setUp(transaction = sampleTransaction()) {
   const db = createEmptyDatabase();
@@ -19,7 +18,7 @@ describe('denyAuthorizationRequest', () => {
   it('should answer access_denied with the state and iss of the request', async () => {
     const { deps, transaction } = await setUp();
 
-    expect(await denyAuthorizationRequest(deps, TRANSACTION_ID, transaction, ISSUER)).toEqual({
+    expect(await denyAuthorizationRequest(deps, TRANSACTION_ID, transaction)).toEqual({
       kind: 'authorization_response',
       response: {
         method: 'redirect',
@@ -32,7 +31,7 @@ describe('denyAuthorizationRequest', () => {
   it('should finish the transaction and discard the login hand-off', async () => {
     const { deps, db, transaction } = await setUp();
 
-    await denyAuthorizationRequest(deps, TRANSACTION_ID, transaction, ISSUER);
+    await denyAuthorizationRequest(deps, TRANSACTION_ID, transaction);
 
     expect(db.transactions.has('auth_txn:' + TRANSACTION_ID)).toBe(false);
     expect(db.authSessions.has(TRANSACTION_ID)).toBe(false);
@@ -41,7 +40,7 @@ describe('denyAuthorizationRequest', () => {
   it('should leave out state for a request that carried none', async () => {
     const { deps, transaction } = await setUp(sampleTransaction({ state: undefined }));
 
-    expect(await denyAuthorizationRequest(deps, TRANSACTION_ID, transaction, ISSUER)).toMatchObject({
+    expect(await denyAuthorizationRequest(deps, TRANSACTION_ID, transaction)).toMatchObject({
       response: { method: 'redirect', location: 'https://rp.example.com/callback?error=access_denied&iss=https%3A%2F%2Fop.example.com' },
     });
   });

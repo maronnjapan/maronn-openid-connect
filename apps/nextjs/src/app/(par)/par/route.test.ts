@@ -284,7 +284,7 @@ describe('POST /par', () => {
   });
 });
 
-// RFC 8705 §2 / §2.2: the (feature: mtls) block before client authentication authenticates a client by its certificate.
+// RFC 8705 §2 / §2.2: the mtls step before client authentication authenticates a client by its certificate.
 describe('POST /par of a client registered for self_signed_tls_client_auth', () => {
   /** A pushed authorization request of the client of mutual TLS, which names itself with client_id only, with the headers. */
   function certificatePushedRequest(headers: Record<string, string>): Request {

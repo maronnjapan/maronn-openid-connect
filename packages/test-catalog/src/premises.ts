@@ -100,7 +100,7 @@ export function requestScenarioFeatures(scenario: RequestScenario): readonly str
   return scenario.feature === undefined ? (scenario.requires ?? []) : [scenario.feature, ...(scenario.requires ?? [])];
 }
 
-/** Match either the feature IDs or the camel-case markers of a framework. */
+/** Match either the feature IDs or the camel-case keys of a framework. */
 function featureKey(id: string): string {
   return id.replace(/-([a-z0-9])/g, (_, letter: string) => letter.toUpperCase());
 }

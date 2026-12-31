@@ -341,7 +341,7 @@ Vitest は、変換したモジュールをディスク（`node_modules/.vitest-
 | `packages/google-login` | `packages/google-login/src` |
 | `apps/hono` | `apps/hono/src/oidc-provider`（core を含む）、`apps/hono/src/web`、`packages/experimental/src`、`packages/google-login/src` |
 | `apps/nextjs` | `apps/nextjs/src/app`、`apps/hono/src/oidc-provider/core`、`packages/experimental/src`、`packages/google-login/src` |
-| `packages/cli`、`packages/map-analysis`、`packages/test-catalog`、`packages/test-reach`、`apps/map`、`apps/tests` | なし（報告だけを書く） |
+| `packages/cli`、`packages/code-graph`、`packages/map-analysis`、`packages/live-op`、`packages/test-catalog`、`packages/test-reach`、`apps/map`、`apps/tests` | なし（報告だけを書く） |
 
 `exchanges` を渡すのは `apps/hono` だけで、値は `./src/test-support/record-exchanges.ts` である（[②-3-d](#-3-d-http-のやり取り)）。
 

@@ -13,7 +13,6 @@ export const meta = step({
   label: 'リフレッシュトークンを束縛した証明書を確かめる',
   spec: 'RFC 8705 §4',
   function: 'validateCertificateGrantBinding',
-  calls: ['refreshTokenStore.get'],
   consumes: ['request', 'params', 'authenticatedClientId'],
   produces: [],
   removable: false,

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readRevision, type EndpointSource, type Revision } from '../analyze.js';
 import type { FlowTree, StepMark, TreeNode } from '../model.js';
-import type { AnalysisRoot } from '../roots.js';
+import type { AnalysisRoot } from '@maronn-openid-connect/code-graph';
 import type { BuiltTree } from '../tree.js';
 
 /** Join comment lines the way the CLI does for Japanese and English alike (close enough for the tests). */

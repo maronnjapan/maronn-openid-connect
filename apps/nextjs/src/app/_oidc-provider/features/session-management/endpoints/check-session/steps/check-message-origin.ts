@@ -10,7 +10,6 @@ export const meta = step({
   label: 'メッセージの送り主がクライアントのオリジンかを確かめる',
   spec: 'OpenID Connect Session Management 1.0 §3.2',
   function: 'checkMessageOrigin',
-  calls: ['clientResolver.findClient'],
   consumes: ['input'],
   produces: ['expected'],
   removable: false,

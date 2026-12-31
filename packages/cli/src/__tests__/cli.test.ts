@@ -950,7 +950,7 @@ describe('run', () => {
       return outputDir;
     }
 
-    it('should generate the certificate checks into features/mtls/, wire their blocks and list mtls last in features/enabled.ts', () => {
+    it('should generate the certificate checks into features/mtls/, call their steps and list mtls last in features/enabled.ts', () => {
       const outputDir = generatedInto(['hono', '--enable', 'mtls']);
       const enabled = readFileSync(join(outputDir, 'features', 'enabled.ts'), 'utf-8');
       const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
@@ -969,7 +969,7 @@ describe('run', () => {
       expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.mtls).toBe(true);
     });
 
-    it('should generate the certificate checks into _oidc-provider/features/mtls/ and wire their blocks for Next.js', () => {
+    it('should generate the certificate checks into _oidc-provider/features/mtls/ and call their steps for Next.js', () => {
       const outputDir = generatedInto(['nextjs', '--enable', 'mtls']);
       const providerDir = join(outputDir, '_oidc-provider');
       const list = readFileSync(join(providerDir, 'features', 'enabled.ts'), 'utf-8');
@@ -985,8 +985,8 @@ describe('run', () => {
       expect(tokenPipeline).toContain('await validateCertificateGrantBinding(deps, mtlsRequestOf(request), params, authenticatedClientId);');
     });
 
-    // Without the features that bind tokens their blocks leave no binding, and the tokens are Bearer tokens.
-    it('should leave features/mtls/ and its blocks out by default, and decide the token binding from no binding', () => {
+    // Without the features that bind tokens their steps leave no binding, and the tokens are Bearer tokens.
+    it('should leave features/mtls/ and its steps out by default, and decide the token binding from no binding', () => {
       const outputDir = generatedInto(['hono']);
       const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
 
@@ -1001,7 +1001,7 @@ describe('run', () => {
       expect(JSON.parse(readFileSync(join(outputDir, '.maronn-openid-connect.json'), 'utf-8')).features.mtls).toBe(false);
     });
 
-    // RFC 8705 §2: the block that authenticates a client by its certificate hands its result to client authentication.
+    // RFC 8705 §2: the step that authenticates a client by its certificate hands its result to client authentication.
     it('should authenticate the client by its certificate before client authentication at every endpoint that authenticates clients', () => {
       const outputDir = generatedInto([
         'hono',
@@ -1054,15 +1054,17 @@ describe('run', () => {
     });
 
     // With both, the certificate of a registered client decides the binding before the DPoP proof.
-    it('should place the block of mtls before the block of dpop when both are enabled', () => {
+    it('should run the steps of mtls before the one of dpop when both are enabled', () => {
       const outputDir = generatedInto(['hono', '--enable', 'dpop', '--enable', 'mtls']);
       const tokenPipeline = readFileSync(join(outputDir, 'endpoints', 'token', 'pipeline.ts'), 'utf-8');
 
-      expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeGreaterThan(0);
-      expect(tokenPipeline.indexOf('[bind-client-certificate]')).toBeLessThan(tokenPipeline.indexOf('[verify-dpop-proof]'));
       // A refresh token bound to a certificate is refused before the request of a certificate-bound client is checked.
-      expect(tokenPipeline.indexOf('[validate-certificate-grant-binding]')).toBeGreaterThan(tokenPipeline.indexOf('[authenticate-client]'));
-      expect(tokenPipeline.indexOf('[validate-certificate-grant-binding]')).toBeLessThan(tokenPipeline.indexOf('[bind-client-certificate]'));
+      expect(tokenPipeline.match(/\b(?:authenticateTokenClient|validateCertificateGrantBinding|bindClientCertificate|verifyDpopTokenRequest)(?=\()/g)).toEqual([
+        'authenticateTokenClient',
+        'validateCertificateGrantBinding',
+        'bindClientCertificate',
+        'verifyDpopTokenRequest',
+      ]);
       expect(tokenPipeline).toContain('const tokenBinding = requireSenderConstraint(deps, certificateTokenBinding ?? dpopTokenBinding);');
     });
   });
@@ -1708,8 +1710,8 @@ describe('run', () => {
       run(['generate', 'nextjs', '-o', outputDir, '--flow', file]);
       const authorizeDir = join(outputDir, '_oidc-provider', 'endpoints', 'authorize');
       const pipeline = readFileSync(join(authorizeDir, 'pipeline.ts'), 'utf-8');
-      expect(pipeline).toContain('// [parse-request]');
-      expect(pipeline).not.toContain('// [verify-id-token-hint]');
+      expect(pipeline).toContain('parseAuthorizationRequest(');
+      expect(pipeline).not.toContain('verifyIdTokenHint(');
       expect(readFileSync(join(authorizeDir, 'endpoint.ts'), 'utf-8')).not.toContain("'verify-id-token-hint'");
       expect(existsSync(join(authorizeDir, 'steps', 'verify-id-token-hint.ts'))).toBe(false);
       vi.restoreAllMocks();
@@ -1891,6 +1893,21 @@ describe('run explain', () => {
     expect(stdout).toContain('validateClientAuthMethodAllowed()  core client-auth.ts');
     expect(stdout).toContain('⇐ the function of step [authenticate-client] of POST /token  (every provider)');
     expect(stdout).toContain('(--enable ciba)');
+  });
+
+  it('should write the callers of a function as JSON, with those that reach it through an interface', () => {
+    const document = JSON.parse(explain(['fn', 'hono:authenticateWithPassword', '--callers', '--format', 'json']).stdout) as {
+      callers: Array<{ id: string; implementations?: string[] }>;
+      functions: Record<string, unknown>;
+      members: Record<string, unknown>;
+    };
+    const login = 'hono:oidc-provider/endpoints/login';
+    expect(document.callers).toEqual([
+      { id: `${login}/password-login.ts#createPasswordLogin` },
+      { id: `${login}/login-method.ts#LoginMethod.authenticate`, implementations: [`${login}/password-login.ts#createPasswordLogin/LoginMethod.authenticate`] },
+    ]);
+    expect(document.functions).toHaveProperty([`${login}/password-login.ts#createPasswordLogin`]);
+    expect(document.members).toHaveProperty([`${login}/login-method.ts#LoginMethod.authenticate`]);
   });
 
   it('should write the map as JSON with the flow and the functions it reaches', () => {

@@ -1,7 +1,8 @@
 /**
  * The data the OIDC Provider Map reads: what the analysis writes and apps/map
- * shows. This module has no code and imports nothing, so the page can import
- * its types (`@maronn-openid-connect/map-analysis/model`).
+ * shows. This module has no code and imports only the types of the relations
+ * (packages/code-graph), so the page can import its types
+ * (`@maronn-openid-connect/map-analysis/model`).
  *
  * Two layers:
  *
@@ -13,6 +14,9 @@
  *   change and the diff of the two. The page reads one when it opens the
  *   frame.
  */
+import type { CallTarget, MemberDoc } from '@maronn-openid-connect/code-graph/model';
+
+export type { CallTarget, Implementation, MemberDoc } from '@maronn-openid-connect/code-graph/model';
 
 // ---------------------------------------------------------------------------
 // The flow of the generated provider (packages/cli: flow/types.ts, explain/map.ts)
@@ -36,8 +40,10 @@ export interface FlowStep {
   function: string;
   /** The card of the step's function; absent for Next.js, whose step is a block of a Route Handler. */
   functionId?: string;
+  /** The functions the step's function calls, by id. */
   calls: string[];
-  dynamicCalls?: string[];
+  /** The members of interfaces it calls, by id (MapData.members names what implements each). */
+  members?: string[];
   consumes: string[];
   produces: string[];
   /** The OidcFeatureConfig key of the feature that adds the step (refreshToken); absent for every provider. */
@@ -103,28 +109,16 @@ export interface MapCommand {
  * statement, or a callback a call runs, `items.map((x) => f(x))`), try and
  * cond-expr (`?:`, `??`, `||`, `&&` and the logical assignments, with a call
  * in an arm) branch; return and throw end the frame; end is the end of the
- * body reached without a return; block is a step: the statements a marker
- * (`// [step-id] ...`) opens.
+ * body reached without a return; block is a step of a pipeline: the
+ * statement that calls its function and those up to the next step.
  */
 export type NodeKind = 'call' | 'action' | 'if' | 'switch' | 'loop' | 'try' | 'cond-expr' | 'return' | 'throw' | 'block' | 'end';
 
-/** What a call node calls. */
-export type CallTarget =
-  | { kind: 'function'; id: string }
-  | { kind: 'member'; id: string }
-  /**
-   * A call whose target the types do not tell: a value read by a string key
-   * (`c.get('store')`) of no known type. `method` is the name it calls
-   * (`recordGrant` of `c.get('consentResolver')?.recordGrant(…)`), when it
-   * calls a method.
-   */
-  | { kind: 'untraceable'; why: string; method?: string };
-
-/** A step a node is: a block opened by a marker, or a call of the step's function. */
+/** A step a node is: a block of a pipeline, or a call of the step's function. */
 export interface StepMark {
   id: string;
   label: string;
-  /** The feature the marker names (`refresh-token`). */
+  /** The id of the feature that owns it (`refresh-token`). */
   feature?: string;
   spec?: string;
 }
@@ -159,7 +153,7 @@ export interface TreeNode {
   code: string;
   /** What it does in words, when there is something to say beyond the code. */
   text?: string;
-  /** Where the words come from: the comment above it, the JSDoc of what it calls, or the code itself. */
+  /** Where the words come from: the comment above it, the JSDoc of what it calls (the description of a step), or the code itself. */
   from?: 'comment' | 'doc' | 'code';
   target?: CallTarget;
   /** The calls (and the branching expressions) evaluated before the node itself: arguments, a condition, a header. */
@@ -177,7 +171,7 @@ export interface TreeNode {
   /** cond-expr: the operator (`??`, `||`, `&&`, `?:`, `??=`, `||=`, `&&=`). */
   operator?: string;
   step?: StepMark;
-  /** The feature a block belongs to, as its marker names it (`refresh-token`). */
+  /** The id of the feature a block belongs to (`refresh-token`). */
   feature?: string;
   /**
    * A decision that reads a value a block of a feature produces: with the
@@ -215,7 +209,7 @@ export interface FlowTree {
    * frame defines itself followed into).
    */
   implements?: Array<{ member: string; lines: [number, number]; calls?: string[] }>;
-  /** Functions and members called inside definitions the frame makes (nested functions, methods): they do not run when it runs. */
+  /** The other functions and members the frame reaches: called inside the definitions it makes (nested functions, methods), or given as values. They do not run where the frame runs. */
   deferred?: string[];
   /** A tree made from the endpoint's handlers, with no lines of its own. */
   synthetic?: boolean;
@@ -390,27 +384,6 @@ export interface Failure {
   from: string;
 }
 
-/** A member of an interface or a type literal of the roots. */
-export interface MemberDoc {
-  /** `<root>:<module>#<Type>.<member>`. */
-  id: string;
-  type: string;
-  member: string;
-  summary: string;
-  package: string;
-  module: string;
-  line: number;
-  /** The functions whose object literals implement it. */
-  implementedBy?: string[];
-  /**
-   * What its implementations call, across every implementation: functions of
-   * the catalog and other interface members (a resolver's method that reads a
-   * store calls the store's member). A change below one of them reaches every
-   * call of this member.
-   */
-  calls?: string[];
-}
-
 /** An inclusive source range owned by a feature, using its CLI id. */
 export interface FeatureRange {
   feature: string;
@@ -420,7 +393,7 @@ export interface FeatureRange {
 /** A source file with Shiki tokens and the colors of its light and dark themes. */
 export interface SourceDocument {
   code: string;
-  /** Feature-owned files or generator owner blocks; absent in older data. */
+  /** The lines features own: a whole file, or the steps of a pipeline. */
   features?: FeatureRange[];
   foreground: string;
   background: string;
@@ -446,7 +419,7 @@ export interface CodeIndex {
   version: 1;
   sources: MapData['sources'];
   features: MapFeature[];
-  /** The functions of the catalog and the endpoint bodies, by id. */
+  /** The functions of the catalog and the endpoint bodies, the functions of the CLI and those the CLI changed in the code it generates, by id. */
   frames: Record<string, CodeFrame>;
   members: Record<string, { type: string; member: string; implementedBy?: string[] }>;
 }
@@ -502,6 +475,61 @@ export interface WiringEntry {
   why?: string;
 }
 
+// ---------------------------------------------------------------------------
+// The code the CLI generates
+
+/**
+ * What `maronn-oidc generate` writes with the features on by default, for Hono
+ * and for Next.js, joined to the code of the apps it is made from and to the
+ * functions of the CLI that change it (generated.ts, generated-map.ts).
+ */
+export interface GeneratedMap {
+  /** Every function of the generated code, by id (`generated-hono:endpoints/token/pipeline.ts#token`). */
+  functions: Record<string, GeneratedEntry>;
+  /** Every function of the CLI, by id (`cli:generate.ts#transformPipeline`). */
+  cli: Record<string, CliEntry>;
+}
+
+/** A function of the CLI. */
+export interface CliEntry {
+  id: string;
+  name: string;
+  summary: string;
+  source: { file: string; start: number; end: number };
+}
+
+/** A function of the generated code. */
+export interface GeneratedEntry {
+  id: string;
+  name: string;
+  /** hono or nextjs. */
+  framework: string;
+  /** Its file, from the directory the provider is generated into. */
+  path: string;
+  /** Its path under the directory of the provider and its name: the same for Hono and for Next.js. */
+  key: string;
+  start: number;
+  end: number;
+  /** The function of the apps it is made from (MapData.functions); absent for a function the CLI writes itself. */
+  from?: string;
+  /** The functions of the CLI that changed or wrote it, by id; absent when it is the code of the apps as it is. */
+  changedBy?: string[];
+  /** Its file, a key of MapData.sources, when the CLI changed or wrote it: another is the code of the apps. */
+  file?: string;
+  /** The places the CLI changed, in the order of the code. */
+  changes?: GeneratedChange[];
+}
+
+/**
+ * A place the CLI changed in a function: the lines it took out of the file of
+ * the apps, and the lines the generated file has there, each as its first and
+ * its last line. A side without a line is [n, n - 1]: the place before line n.
+ */
+export interface GeneratedChange {
+  from: [number, number];
+  to: [number, number];
+}
+
 export interface MapData {
   version: 4;
   frameworks: string[];
@@ -515,6 +543,8 @@ export interface MapData {
   wiring?: WiringEntry[];
   /** Source files fetched only when the code drawer opens; shared across functions and frameworks. */
   sources: Record<string, { path: string; url: string; features?: FeatureRange[] }>;
+  /** The code the CLI generates and what of it the CLI changed. */
+  generated: GeneratedMap;
   /** The changes of the pull request, in the map of a pull request (built with MAP_BASE). */
   changes?: MapChanges;
   /**
@@ -741,7 +771,7 @@ export interface Reach {
   decisions: Decisions;
   /** The frames between the root and the change, by id. */
   via: string[];
-  /** The features the way needs on (marker ids, `refresh-token`). */
+  /** The features the way needs on, by id (`refresh-token`). */
   features: string[];
   /** The changed node (or the call into the changed frame), as a decision key. */
   target: string;

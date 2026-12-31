@@ -68,25 +68,19 @@ export interface FlowStep {
   /** Name of the generated function. */
   function: string;
   /**
-   * The card of that function in the function catalog (`<root>:<module>#<name>`,
-   * see extract/functions.ts), in the source of the flow's framework (hono, or
-   * nextjs for the Next.js output); absent when the catalog has no card for it.
+   * That function in the graph (`<root>:<module>#<name>`, see
+   * extract/graph.ts), in the source of the flow's framework (hono, or nextjs
+   * for the Next.js output); absent when the graph does not hold it.
    */
   functionId?: string;
-  /**
-   * The functions of the catalog the step calls, by id, in the order of the
-   * first call: read from the source of the step's function, not written by
-   * hand. The functions a feature contributes to the step (contribute()) are
-   * appended.
-   */
+  /** The functions the step's function calls, by id, in the order of the code (extract/graph.ts). */
   calls: string[];
   /**
-   * Calls the source does not show as a call of a function of the catalog: a
-   * method of a resolver or a store the request context holds
-   * (`consentResolver.recordConsent`), or a hook a feature registers. Listed
-   * by the step meta (its `calls`) and by the contributions of the features.
+   * The members of interfaces it calls, by id: a method of a store or a
+   * resolver (`…#AccessTokenStorage.set`), or a hook a feature registers. The
+   * graph names the places that implement each.
    */
-  dynamicCalls?: string[];
+  members?: string[];
   /** Pipeline values the step reads: the arrows that come in. */
   consumes: string[];
   /** Pipeline values the step defines: the arrows that go out. */
@@ -191,8 +185,8 @@ export interface FlowEndpoint {
 /**
  * The whole generated OP as a graph.
  *
- * version 2 names the functions a step calls by their id in the function
- * catalog (version 1 named them by their bare name, from a hand-written list).
+ * version 2 names the functions a step calls by their id in the graph
+ * (version 1 named them by their bare name, from a hand-written list).
  */
 export interface OpFlow {
   version: 2;

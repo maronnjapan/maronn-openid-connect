@@ -82,7 +82,8 @@ OP の実装のコードには、説明のコメントを書かない。対象�
 - 言語は `ja` と `en` で、片方だけでもよい。両方を書く要素では、`@spec` などのタグも両方に書く。
 - 文の説明の ID は、英数字、ドット、ハイフンで書き、リポジトリの中で重ならないようにする。いまの ID は、ファイルのパスを縮めた名前と連番でできている。同じ説明が当てはまる文には、同じ ID の目印を付けてよい。`// [^ID]` を付けた文をすべて消すときは、その要素も消す。
 - 関数の要素は、行頭の `function` 宣言すべてに要る。文の説明は、条件や処理の意図がコードから読み取れないときにだけ書く。
-- step の marker 行（`// [id] ラベル — 仕様`）と、ツールが読む指示（`// eslint-disable-next-line`、`// @ts-expect-error`、JSX の pragma、バンドラーの magic comment）は、コードに書く。
+- ツールが読む指示（`// eslint-disable-next-line`、`// @ts-expect-error`、JSX の pragma、バンドラーの magic comment）は、コードに書く。
+- `pipeline.ts` に、ステップの見出し（`// [id] ラベル — 仕様`）は書かない。ステップの範囲は、ステップの関数を呼ぶ文から決まる。名前と仕様の節は、ステップのファイルの `step({...})` に書く。
 - Next.js の `app/_oidc-provider/` のファイルの関数は、自分の ID の要素が無ければ、Hono の同じパスのファイルにある、同じ名前の関数の要素を使う。Hono と言葉が違う関数だけ、`nextjs:` で始まる ID の要素を書く。Hono と同じ文には、Hono と同じ ID の目印を付ける。
 - テスト、テストの補助、`packages/cli` や `apps/map` のような道具のコードは、この規則の対象でない。
 
@@ -133,6 +134,7 @@ pnpm run test:map-job
 ```
 
 - `pnpm run lint` は、`pnpm run build` で `packages/cli` と `packages/test-catalog` をビルドしてから実行する。
+- `apps/` のコードを変えたら、CLI を動かす前とテストする前に `pnpm run build` を実行する。CLI は、関数の呼び出しとステップの範囲を、ビルドが書く `packages/cli/templates/` の `graph.json` と `steps.json` から読む。
 - `pnpm run test:map-job` を実行すると、CI の `map` ジョブの検査が、CI と同じコマンドで手元で走る。テストごとの到達が計られ、base（既定は `origin/main`、`--base <ref>` で変える）と比べた地図がビルドされて検査され、地図の型検査・テスト・E2E が走る。`pnpm install` の後に実行し、落ちた段からは `--from <段>` で続ける。使い方は `.github/scripts/map-job.mjs` の先頭にある。
 - `pnpm run test:supply-chain` を実行すると、`.github/scripts/` の lint とツールのテストが走る。
 - 地図のビルドと読み方は `skills/references/provider-map-evidence.md` にある。
@@ -144,6 +146,7 @@ pnpm run test:map-job
 | `comments.json` | 実装のコードに書かない言葉のうち、地図と関数カタログが読むもの。コメントごとに、ID と、言語ごとの言葉（`ja`、`en`）を持つ |
 | `apps/hono/src/oidc-provider/core` | OP の仕様に従う処理（core）。パッケージにせず、apps は相対パスで import する（apps/nextjs は `src/app/_oidc-provider/core/index.ts` を通す）。CLI が生成するコードの `core/` に写す |
 | `packages/cli` | OP の雛形を生成する CLI |
+| `packages/code-graph` | コードの関係（関数の呼び出し、インターフェースの実装、ステップの範囲）を TypeScript のコンパイラーで調べるパッケージ。CLI と地図のビルドが使う。npm には公開しない |
 | `apps/hono`、`apps/nextjs` | CLI の雛形の元になるアプリ |
 | `apps/map` | エンドポイントから core までを辿る地図と、変更の履歴 |
 | `docs/library-document` | ライブラリのドキュメントサイト。使い方だけを書く |

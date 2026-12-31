@@ -49,21 +49,7 @@
  *   that code, not a helper of its own. The step definitions of the
  *   scenarios have their helpers the same way (fileHelpers).
  */
-import {
-  any,
-  endLine,
-  getLeadingCommentRanges,
-  is,
-  nameOf,
-  startLine,
-  stringOf,
-  SyntaxKind,
-  textOf,
-  unwrap,
-  walk,
-  type Node,
-  type SourceFile,
-} from '@maronn-openid-connect/map-analysis';
+import { any, endLine, getLeadingCommentRanges, is, nameOf, startLine, stringOf, SyntaxKind, textOf, unwrap, walk, type Node, type SourceFile } from '@maronn-openid-connect/code-graph';
 import type { Assertion, NamedCodeRef, RequestRoute, RequestShape, Subject } from './model.js';
 import { plainValue, sayExpectation, type Expectation, type Value } from './words.js';
 

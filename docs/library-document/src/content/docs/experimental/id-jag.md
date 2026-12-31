@@ -89,8 +89,8 @@ Hono / Express / Fastify では、この機能のコードはすべて `features
 | `features/id-jag/config.ts` | 設定値 `idJagConfig` と、信頼 IdP の JWKS 取得ヘルパ |
 | `features/id-jag/feature.ts` | 両 URN の grant の登録（`grant_types_supported` にも載る）と、draft §7 の 2 つのメタデータ |
 
-2 つの分岐は、`endpoints/token/pipeline.ts` の `(feature: id-jag)` のブロックから呼ばれます。
-Next.js では、`_oidc-provider/endpoints/token/pipeline.ts` の同じブロックから、`_oidc-provider/features/id-jag/` の同じファイルが呼ばれます。
+2 つの分岐は、`endpoints/token/pipeline.ts` から `issueIdJag()` と `redeemIdJag()` として呼ばれます。
+Next.js では、`_oidc-provider/endpoints/token/pipeline.ts` が、`_oidc-provider/features/id-jag/` の同じファイルの関数を呼びます。
 
 **新しいエンドポイントは増えません。** 既存のトークンエンドポイントに分岐が 2 つ加わるだけです。
 

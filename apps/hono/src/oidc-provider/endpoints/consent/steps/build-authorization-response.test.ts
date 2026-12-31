@@ -19,7 +19,7 @@ describe('buildConsentRedirect', () => {
       const { deps } = await providerDependencies();
 
       expect(
-        await buildConsentRedirect(deps, sampleTransaction(), REDIRECT_URI, { code: 'code-1', state: 'state-1' }, ISSUER),
+        await buildConsentRedirect(deps, sampleTransaction(), REDIRECT_URI, { code: 'code-1', state: 'state-1' }),
       ).toEqual({
         kind: 'authorization_response',
         response: { method: 'redirect', location: 'https://rp.example.com/callback?code=code-1&state=state-1&iss=https%3A%2F%2Fop.example.com' },
@@ -37,7 +37,6 @@ describe('buildConsentRedirect', () => {
         sampleTransaction(),
         REDIRECT_URI,
         { session_state: 'hash.salt', code: 'code-1', state: 'state-1' },
-        ISSUER,
         ['browser_state=value; Path=/'],
       );
 
@@ -59,7 +58,6 @@ describe('buildConsentRedirect', () => {
         sampleTransaction(),
         REDIRECT_URI,
         { code: 'code-1', state: undefined },
-        ISSUER,
       );
 
       expect(outcome).toMatchObject({
@@ -76,7 +74,6 @@ describe('buildConsentRedirect', () => {
         sampleTransaction(),
         'https://rp.example.com/callback?tenant=a',
         { code: 'code-1' },
-        ISSUER,
       );
 
       expect(outcome).toMatchObject({
@@ -91,7 +88,7 @@ describe('buildConsentRedirect', () => {
       const { deps } = await providerDependencies();
       const transaction: ResponseModeTransaction = { ...sampleTransaction(), responseMode: 'form_post' };
 
-      const outcome = await buildConsentRedirect(deps, transaction, REDIRECT_URI, { code: 'code-1', state: 'state-1' }, ISSUER);
+      const outcome = await buildConsentRedirect(deps, transaction, REDIRECT_URI, { code: 'code-1', state: 'state-1' });
 
       expect(outcome).toEqual({
         kind: 'authorization_response',
@@ -109,7 +106,7 @@ describe('buildConsentRedirect', () => {
       const { deps, signingKey } = await providerDependencies();
       const transaction: ResponseModeTransaction = { ...sampleTransaction(), responseMode: 'query.jwt' };
 
-      const outcome = await buildConsentRedirect(deps, transaction, REDIRECT_URI, { code: 'code-1', state: 'state-1' }, ISSUER);
+      const outcome = await buildConsentRedirect(deps, transaction, REDIRECT_URI, { code: 'code-1', state: 'state-1' });
 
       expect(outcome).toMatchObject({ kind: 'authorization_response', cookies: [CLEARED_TRANSACTION_COOKIE] });
       const redirectResponse = (outcome as { response: AuthorizationResponse }).response;
@@ -131,7 +128,7 @@ describe('buildConsentRedirect', () => {
       const { deps } = await providerDependencies();
       const transaction: ResponseModeTransaction = { ...sampleTransaction(), responseMode: 'form_post.jwt' };
 
-      await expect(buildConsentRedirect(deps, transaction, REDIRECT_URI, { code: 'code-1' }, ISSUER)).rejects.toThrow(
+      await expect(buildConsentRedirect(deps, transaction, REDIRECT_URI, { code: 'code-1' })).rejects.toThrow(
         'No enabled feature answers in the response mode "form_post.jwt"',
       );
     });
@@ -153,7 +150,6 @@ describe('buildApprovedConsentRedirect', () => {
       { subject: 'alice', authTime: 1700000000, sessionId: 'session-1' },
       REDIRECT_URI,
       { code: 'code-1', state: 'state-1' },
-      ISSUER,
     );
 
     expect(outcome).toEqual({
@@ -176,7 +172,6 @@ describe('buildApprovedConsentRedirect', () => {
       { subject: 'alice', authTime: 1700000000, sessionId: 'session-1' },
       REDIRECT_URI,
       { code: 'code-1', state: 'state-1' },
-      ISSUER,
     );
 
     expect(vi.mocked(sessionResponseExtrasOf)).toHaveBeenLastCalledWith('session-1', { clientId: 'client-1', redirectUri: REDIRECT_URI });
@@ -194,7 +189,6 @@ describe('buildApprovedConsentRedirect', () => {
       { subject: 'alice', authTime: 1700000000, sessionId: 'session-1' },
       REDIRECT_URI,
       { code: 'code-1', state: 'state-1' },
-      ISSUER,
     );
     const location = new URL(locationOf((outcome as { response: AuthorizationResponse }).response));
 

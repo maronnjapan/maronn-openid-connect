@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { DiffHunk, LinkTarget, MapData, SourceDocument } from '../types';
+import type { CodeIndex, DiffHunk, LinkTarget, MapData } from '../types';
 import { allHunks, type ChangeIndex } from '../lib/changes';
-import { codeIndexOf, currentOf, focusOf, implementationsOf, locationOf, peekOf, remember, replace, startAt, step, visit, type CodeHistory, type CodeLocation, type NameAt, type Peek } from '../lib/links';
+import { codeIndexOf, currentOf, focusOf, frameName, implementationsOf, locationOf, peekOf, remember, replace, startAt, step, visit, type CodeHistory, type CodeLocation, type NameAt, type Peek } from '../lib/links';
 import { featureSourceLines, type SourceTarget } from '../lib/source';
 import { entryOf } from '../lib/trace';
 import { DiffView } from './ChangeParts';
@@ -10,19 +10,17 @@ import { fetchFrame } from './useFrames';
 import { FeatureBadge } from './FeatureBadge';
 import { SourceView } from './SourceView';
 import { useHistoryKeys } from './useHistoryKeys';
+import { useSource } from './useSource';
 import { codeHash } from '../code/lib';
 
-type LoadedSource = { url: string; document: SourceDocument } | { url: string; error: string };
-
-/** What a place of the code shows: a frame of the map (its lines), or a whole file. */
-function targetOf(data: MapData, id: string): SourceTarget | undefined {
-  const source = entryOf(data, id)?.source;
-  if (source !== undefined) {
-    const entry = entryOf(data, id);
-    const name = entry === undefined ? id : 'endpoint' in entry ? `${entry.name}（エンドポイントの処理）` : `${entry.name}()`;
-    return { id, label: `${name} · ${data.sources[source.file]?.path ?? source.file}`, ...(source as { file: string; start: number; end: number }) };
+/** What a place of the code shows: a function or an endpoint body (its lines), or a whole file. */
+function targetOf(index: CodeIndex, id: string): SourceTarget | undefined {
+  const frame = index.frames[id];
+  if (frame?.source !== undefined) {
+    const name = frame.kind === 'body' ? `${frame.name}（エンドポイントの処理）` : frameName(frame);
+    return { id, label: `${name} · ${index.sources[frame.source.file]?.path ?? frame.source.file}`, ...frame.source };
   }
-  const file = data.sources[id];
+  const file = index.sources[id];
   return file === undefined ? undefined : { id, label: file.path, file: id };
 }
 
@@ -37,17 +35,16 @@ function targetOf(data: MapData, id: string): SourceTarget | undefined {
 export function CodeDrawer({ data, changes, initial, onClose }: {
   data: MapData;
   changes?: ChangeIndex | undefined;
-  initial: string;
+  /** What to open: a function, an endpoint body or a file by its id, or a place in one. */
+  initial: string | CodeLocation;
   onClose: () => void;
 }) {
   const index = useMemo(() => codeIndexOf(data), [data]);
-  const [history, setHistory] = useState<CodeHistory>(() => startAt({ id: initial }));
+  const [history, setHistory] = useState<CodeHistory>(() => startAt(typeof initial === 'string' ? { id: initial } : initial));
   // The reader's choice of the diff or the code holds for a step of the history (the whole file of it, or its lines, alike).
   const [modeChoice, setModeChoice] = useState<{ at: string; mode: 'diff' | 'full' } | undefined>(undefined);
   const [reveal, setReveal] = useState(0);
   const [peek, setPeek] = useState<Peek | undefined>(undefined);
-  const [loaded, setLoaded] = useState<LoadedSource | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const [hunks, setHunks] = useState<DiffHunk[] | undefined>(undefined);
   const location = currentOf(history);
   const selected = location.id;
@@ -56,24 +53,10 @@ export function CodeDrawer({ data, changes, initial, onClose }: {
   // A place reached by a name shows the code; a changed frame opened as it is shows its diff first.
   const stepKey = `${history.index}:${location.id}`;
   const mode = modeChoice?.at === stepKey ? modeChoice.mode : location.line === undefined && changed !== undefined && (changed.kind === 'modified' || changed.kind === 'added') ? 'diff' : 'full';
-  const target = targetOf(data, selected);
+  const target = targetOf(index, selected);
   const source = target === undefined ? undefined : data.sources[target.file];
-  const url = source?.url;
-  useEffect(() => {
-    if (url === undefined) return;
-    const controller = new AbortController();
-    fetch(url, { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-        const document = (await response.json()) as SourceDocument;
-        if (typeof document?.code !== 'string' || !Array.isArray(document.tokens)) throw new Error('コードの形式が正しくありません');
-        if (!controller.signal.aborted) setLoaded({ url, document });
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setLoaded({ url, error: error instanceof Error ? error.message : String(error) });
-      });
-    return () => controller.abort();
-  }, [url, attempt]);
+  const generated = target !== undefined && target.file.startsWith('generated-');
+  const { document, error, retry } = useSource(source?.url);
   // The diff of a changed frame comes with its frame file.
   const frameUrl = changed === undefined ? undefined : entryOf(data, selected)?.frame;
   useEffect(() => {
@@ -89,8 +72,6 @@ export function CodeDrawer({ data, changes, initial, onClose }: {
       live = false;
     };
   }, [frameUrl]);
-  const current = loaded?.url === url ? loaded : null;
-  const document = current !== null && 'document' in current ? current.document : undefined;
   const code = document?.code;
   const shownStart = wholeFile ? undefined : target?.start;
   const shownEnd = wholeFile ? undefined : target?.end;
@@ -166,7 +147,7 @@ export function CodeDrawer({ data, changes, initial, onClose }: {
               </a>
             )}
           </div>
-          <p className="note">名前を Ctrl/⌘ + クリック（タッチではタップ）で宣言へ移ります。宣言の名前では、それを使う場所を並べます。リポジトリのソースで、機能や選んだ道筋にかかわらず全機能を含みます。</p>
+          <p className="note">名前を Ctrl/⌘ + クリック（タッチではタップ）で宣言へ移ります。宣言の名前では、それを使う場所を並べます。{generated ? 'CLI が既定の機能で生成するコードです。' : 'リポジトリのソースで、機能や選んだ道筋にかかわらず全機能を含みます。'}</p>
           {!showDiff && features.length > 0 ? (
             <div className="source-features">
               <span className="note">左線と機能名で、その機能の実装の範囲を示します。</span>
@@ -206,17 +187,10 @@ export function CodeDrawer({ data, changes, initial, onClose }: {
           <p className="empty" role="alert">
             このコードは地図のデータに含まれていません。
           </p>
-        ) : current !== null && 'error' in current ? (
+        ) : error !== undefined ? (
           <div className="empty" role="alert">
-            <p>コードを読み込めませんでした: {current.error}</p>
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                setLoaded(null);
-                setAttempt(attempt + 1);
-              }}
-            >
+            <p>コードを読み込めませんでした: {error}</p>
+            <button type="button" className="link" onClick={retry}>
               再試行
             </button>
           </div>

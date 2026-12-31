@@ -2,20 +2,28 @@
  * The source files the generator extracts from, as extract.json describes
  * them.
  *
- * In the repository the CLI reads them straight from apps/ (so a change to an
- * app is generated without a rebuild). The published package has no apps/: it
- * carries the copy `pnpm run build` makes in templates/ (collect.ts), with the
- * catalog of the steps baked into templates/<source>/<root>.catalog.json.
+ * In the repository the CLI reads them straight from apps/. The published
+ * package has no apps/: it carries the copy `pnpm run build` makes in
+ * templates/ (scripts/collect.mjs), with the catalog of the steps baked into
+ * templates/<source>/<root>.catalog.json. The graph of the functions
+ * (graph.ts) and the lines of the steps (steps.json) are read from templates/
+ * in both: only the build reads them from the code, with the TypeScript
+ * compiler. So a change to a pipeline of an app needs a build before it is
+ * generated (readStepRanges() refuses the lines of the code before it).
  * core sits in the Hono source (apps/hono/src/oidc-provider/core/), so it is
  * read with that source: from apps/ in the repository, from templates/hono/ in
  * the published package.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CommentIndex, languageOf, parseComments, type CommentFile, type Language } from './comments.js';
-import { analyzeFunctions, type FunctionCatalog, type FunctionProject, type FunctionRoot } from './functions.js';
-import { buildSourceCatalog, type SourceCatalog } from './meta.js';
+import type { FunctionRoot } from './functions.js';
+import type { CodeGraph } from './graph.js';
+import { buildSourceCatalog, readStepMeta, type SourceCatalog } from './meta.js';
+import { parseImports, resolveRelative } from './source.js';
+import type { StepRange } from '../steps/pieces.js';
 
 export interface SourceDefinition {
   /** The directory of the source, relative to the package root. */
@@ -56,7 +64,7 @@ export interface FrameworkDefinition {
 
 export interface ExtractionDefinition {
   sources: Record<string, SourceDefinition>;
-  /** The packages whose functions the function catalog reads (see functions.ts). */
+  /** The packages whose functions the graph holds (see graph.ts). */
   libraries?: Record<string, LibraryDefinition>;
   frameworks: Record<string, FrameworkDefinition>;
   /** The comments file of the repository (comments.ts), relative to the package root; absent for a definition without one. */
@@ -150,11 +158,11 @@ export function readCommentIndex(definition: ExtractionDefinition, packageRoot =
 }
 
 /**
- * The file (`root:module`) the ids of the comments file name a file of a
- * source by: the library that holds it (core, inside the Hono source), else
- * the source.
+ * The id (`root:module`) the comments file and the code graph name a file of
+ * a source by: under the library that holds it (core, inside the Hono
+ * source), else under the source.
  */
-export function commentFileOf(name: string, path: string, definition: ExtractionDefinition): string {
+export function fileIdOf(name: string, path: string, definition: ExtractionDefinition): string {
   const source = definition.sources[name];
   if (!source) throw new Error(`extract.json has no source "${name}"`);
   const place = posix.join(posix.normalize(source.directory), path);
@@ -175,9 +183,9 @@ export function twinOf(name: string, path: string, definition: ExtractionDefinit
 
 /** The files (`root:module`) a file of a source reads the words of its declarations from: its own, then for a file of a twin directory that of its twin. */
 export function commentFilesOf(name: string, path: string, definition: ExtractionDefinition): string[] {
-  const files = [commentFileOf(name, path, definition)];
+  const files = [fileIdOf(name, path, definition)];
   const twin = twinOf(name, path, definition);
-  if (twin !== undefined) files.push(commentFileOf(twin.source, twin.path, definition));
+  if (twin !== undefined) files.push(fileIdOf(twin.source, twin.path, definition));
   return files;
 }
 
@@ -220,7 +228,7 @@ export function readLibraryComments(
   return comments;
 }
 
-/** The comments of every root of the function catalog (the libraries and the sources): root → path of the source file under the root → its comments. */
+/** The comments of every root of the graph (the libraries and the sources): root → path of the source file under the root → its comments. */
 export function readRootComments(definition: ExtractionDefinition, packageRoot = PACKAGE_ROOT): Map<string, Map<string, CommentFile>> {
   const index = readCommentIndex(definition, packageRoot);
   const roots = new Map<string, Map<string, CommentFile>>();
@@ -230,9 +238,9 @@ export function readRootComments(definition: ExtractionDefinition, packageRoot =
 }
 
 // ---------------------------------------------------------------------------
-// The function catalog (functions.ts)
+// The graph (graph.ts)
 
-/** A library whose functions the catalog reads (extract.json `libraries`). */
+/** A library whose functions the graph holds (extract.json `libraries`). */
 export interface LibraryDefinition {
   /**
    * The specifier the apps import the library by: a package the generated
@@ -247,8 +255,11 @@ export interface LibraryDefinition {
   exclude: string[];
 }
 
-/** The name of the baked function catalog under templates/. */
-export const FUNCTION_CATALOG_FILE = 'functions.catalog.json';
+/** The name of the graph under templates/. */
+export const CODE_GRAPH_FILE = 'graph.json';
+
+/** The file of the steps of the pipelines, in templates/. */
+export const STEPS_FILE = 'steps.json';
 
 /** The files of a library, by path relative to its source directory; undefined outside the repository. */
 export function readLibraryFiles(
@@ -311,12 +322,10 @@ export function readSourceLibraryFiles(
 }
 
 /**
- * The roots of the function catalog: every library and every source of
- * extract.json, each with its directory, so an import resolves in the root
- * whose directory holds its target and a source leaves the files of a library
- * inside it (core) to that library. Undefined outside the repository (the
- * published package has no library sources; it carries the baked catalog
- * instead).
+ * The roots the functions are read from: every library and every source of
+ * extract.json, each with its directory, so a source leaves the files of a
+ * library inside it (core) to that library. Undefined outside the repository
+ * (the published package has no library sources; it carries the graph instead).
  */
 export function readFunctionRoots(definition: ExtractionDefinition, packageRoot = PACKAGE_ROOT): FunctionRoot[] | undefined {
   const roots: FunctionRoot[] = [];
@@ -324,7 +333,7 @@ export function readFunctionRoots(definition: ExtractionDefinition, packageRoot 
   for (const [name, library] of Object.entries(definition.libraries ?? {})) {
     const files = readLibraryFiles(name, definition, packageRoot);
     if (files === undefined) return undefined;
-    roots.push({ name, ...(library.package === undefined ? {} : { specifier: library.package }), directory: posix.normalize(library.directory), files, comments: readLibraryComments(name, definition, packageRoot, index) });
+    roots.push({ name, directory: posix.normalize(library.directory), files, comments: readLibraryComments(name, definition, packageRoot, index) });
   }
   for (const name of Object.keys(definition.sources)) {
     const source = definition.sources[name] as SourceDefinition;
@@ -335,33 +344,77 @@ export function readFunctionRoots(definition: ExtractionDefinition, packageRoot 
   return roots;
 }
 
-let cachedProject: FunctionProject | undefined;
+let cachedGraph: CodeGraph | undefined;
 
 /**
- * The function project of the repository, or of the baked catalog in the
- * published package (which answers no span: that needs the sources).
+ * The graph the build wrote (graph.ts). In the repository too: the relations
+ * are those of the code at the last `pnpm run build`.
  */
-export function functionProject(packageRoot = PACKAGE_ROOT): FunctionProject {
-  if (cachedProject !== undefined) return cachedProject;
-  const definition = readExtractionDefinition(packageRoot);
-  const roots = readFunctionRoots(definition, packageRoot);
-  if (roots !== undefined) {
-    cachedProject = analyzeFunctions(roots);
-    return cachedProject;
+export function readCodeGraph(packageRoot = PACKAGE_ROOT): CodeGraph {
+  if (cachedGraph !== undefined) return cachedGraph;
+  const path = join(packageRoot, 'templates', CODE_GRAPH_FILE);
+  if (!existsSync(path)) {
+    throw new Error(`The graph of the functions is missing: run pnpm run build in packages/cli (${path})`);
   }
-  const baked = join(packageRoot, 'templates', FUNCTION_CATALOG_FILE);
-  if (!existsSync(baked)) {
-    throw new Error(`The function catalog is missing: run pnpm run build in packages/cli (${baked})`);
-  }
-  const catalog = JSON.parse(readFileSync(baked, 'utf-8')) as FunctionCatalog;
-  cachedProject = {
-    catalog,
-    spanOf: () => undefined,
-  };
-  return cachedProject;
+  cachedGraph = JSON.parse(readFileSync(path, 'utf-8')) as CodeGraph;
+  return cachedGraph;
 }
 
-/** The function catalog (see functionProject). */
-export function readFunctionCatalog(packageRoot = PACKAGE_ROOT): FunctionCatalog {
-  return functionProject(packageRoot).catalog;
+/** The steps of a pipeline, and the text their lines are of. */
+export interface StepFile {
+  /** stepDigestOf() of the file. */
+  digest: string;
+  steps: StepRange[];
+}
+
+/** The pipelines of every source with the lines of their steps, by the name of the source and the path of the file: templates/steps.json. */
+export type StepFiles = Record<string, Record<string, StepFile>>;
+
+/** Whether a file runs the steps of an endpoint: its pipeline, or the page of a screen. The build lists each in steps.json, those without a step too. */
+function runsSteps(file: string): boolean {
+  return /(^|\/)(pipeline\.ts|endpoints\/[^/]+\/pages?\.tsx?)$/.test(file);
+}
+
+/**
+ * What the steps of a pipeline are read from: its text, and the id and the
+ * function of each step it imports from the files under steps/.
+ */
+export function stepDigestOf(file: string, files: ReadonlyMap<string, string>): string {
+  const text = files.get(file) ?? '';
+  const known = new Set(files.keys());
+  const steps = parseImports(text).flatMap(({ specifier }) => {
+    const path = resolveRelative(file, specifier, known);
+    const meta = path === undefined || !/(^|\/)steps\/[^/]+$/.test(path) ? undefined : readStepMeta(files.get(path) ?? '');
+    return meta === undefined ? [] : [[path, meta.id, meta.function]];
+  });
+  return createHash('sha256').update(JSON.stringify([text, steps])).digest('hex');
+}
+
+const cachedSteps = new Map<string, StepFiles>();
+
+/**
+ * The lines of the steps of each pipeline of a source, as the build found them
+ * (packages/code-graph). files: the source files the lines are for, without
+ * their note markers.
+ *
+ * @throws in the repository, when a pipeline or a step it runs changed after the last build, or came after it: the lines are those of the code before
+ */
+export function readStepRanges(source: string, files: ReadonlyMap<string, string>, packageRoot = PACKAGE_ROOT): Map<string, StepRange[]> {
+  const path = join(packageRoot, 'templates', STEPS_FILE);
+  let sources = cachedSteps.get(path);
+  if (sources === undefined) {
+    if (!existsSync(path)) throw new Error(`The steps of the pipelines are missing: run pnpm run build in packages/cli (${path})`);
+    sources = JSON.parse(readFileSync(path, 'utf-8')) as StepFiles;
+    cachedSteps.set(path, sources);
+  }
+  const ranges = new Map<string, StepRange[]>();
+  const read = sources[source] ?? {};
+  for (const file of new Set([...Object.keys(read), ...[...files.keys()].filter(runsSteps)])) {
+    const found = read[file];
+    if (found === undefined || stepDigestOf(file, files) !== found.digest) {
+      throw new Error(`${file} of ${source} changed after the steps of the pipelines were read: run pnpm run build in packages/cli`);
+    }
+    ranges.set(file, found.steps);
+  }
+  return ranges;
 }

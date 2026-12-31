@@ -15,10 +15,10 @@ import {
   wordsOf,
   type CommentFile,
 } from '../extract/comments.js';
-import { analyzeFunctions, type FunctionRoot } from '../extract/functions.js';
+import { describeFunctions, type FunctionRoot } from '../extract/functions.js';
 import { buildSourceCatalog, readEndpointMeta } from '../extract/meta.js';
 import { extractProvider } from '../generate.js';
-import { commentFileOf, commentFilesOf, readCommentIndex, readExtractionDefinition, readFunctionRoots, readSourceComments, readSourceFiles, twinOf, type ExtractionDefinition } from '../extract/templates.js';
+import { fileIdOf, commentFilesOf, readCommentIndex, readExtractionDefinition, readFunctionRoots, readSourceComments, readSourceFiles, twinOf, type ExtractionDefinition } from '../extract/templates.js';
 
 const COMMENTS = JSON.stringify([
   {
@@ -190,7 +190,7 @@ describe('firstParagraphOf', () => {
 });
 
 const SOURCE = `export function verifyClient(id: string): string {
-  // [lookup] Look the client up — RFC 6749 §2.3
+  // Look the client up — RFC 6749 §2.3
   // [^core.a.1]
   const client = find(id);
   if (client === undefined) {
@@ -215,7 +215,7 @@ describe('note markers', () => {
     expect(noted.split('\n')).toHaveLength(SOURCE.split('\n').length);
     expect(noted.split('\n')[2]).toBe('  // The first note.');
     expect(noted.split('\n')[5]).toBe('    // 登録されたクライアントを探す。');
-    expect(noted.split('\n')[1]).toBe('  // [lookup] Look the client up — RFC 6749 §2.3');
+    expect(noted.split('\n')[1]).toBe('  // Look the client up — RFC 6749 §2.3');
     expect(noted.split('\n')[8]).toBe('  const pattern = /[^a-z]/; // not a marker: [^core.a.1]');
   });
 
@@ -232,7 +232,7 @@ describe('note markers', () => {
     const without = withoutNoteMarkers(SOURCE);
     expect(without.split('\n')).toHaveLength(SOURCE.split('\n').length - 2);
     expect(without).not.toContain('// [^core.a.1]\n');
-    expect(without).toContain('// [lookup] Look the client up');
+    expect(without).toContain('// Look the client up');
     expect(without).toContain('/[^a-z]/; // not a marker: [^core.a.1]');
   });
 });
@@ -260,7 +260,7 @@ describe('the function catalog', () => {
   });
 
   it('should read the card of a function from its words in the comments file', () => {
-    const card = analyzeFunctions([root(new CommentIndex(parseComments(COMMENTS), 'en').fileOf(['core:a.ts']))]).catalog.functions['core:a.ts#verifyClient'];
+    const card = describeFunctions([root(new CommentIndex(parseComments(COMMENTS), 'en').fileOf(['core:a.ts']))])['core:a.ts#verifyClient'];
     expect(card?.summary).toBe('Verify the client.');
     expect(card?.description).toBe('The second paragraph, on two lines.');
     expect(card?.spec).toEqual(['RFC 6749 §2.3']);
@@ -268,16 +268,16 @@ describe('the function catalog', () => {
   });
 
   it('should read the card in the language of the index', () => {
-    const card = analyzeFunctions([root(new CommentIndex(parseComments(COMMENTS), 'ja').fileOf(['core:a.ts']))]).catalog.functions['core:a.ts#verifyClient'];
+    const card = describeFunctions([root(new CommentIndex(parseComments(COMMENTS), 'ja').fileOf(['core:a.ts']))])['core:a.ts#verifyClient'];
     expect(card?.summary).toBe('クライアントを検証する。');
     expect(card?.spec).toEqual(['RFC 6749 §2.3']);
   });
 
   it('should read the JSDoc in the code of a function without words in the comments file, and nothing for a function with neither', () => {
-    const functions = analyzeFunctions([root(commentsOf({ other: 'The other one.' }))]).catalog.functions;
+    const functions = describeFunctions([root(commentsOf({ other: 'The other one.' }))]);
     expect(functions['core:a.ts#verifyClient']?.summary).toBe('In the code.');
     expect(functions['core:a.ts#other']?.summary).toBe('The other one.');
-    expect(analyzeFunctions([root()]).catalog.functions['core:a.ts#other']?.summary).toBe('');
+    expect(describeFunctions([root()])['core:a.ts#other']?.summary).toBe('');
   });
 });
 
@@ -307,9 +307,9 @@ describe('the files the ids name', () => {
   };
 
   it('should name a file of a source by the source, and a file of a library inside it by the library', () => {
-    expect(commentFileOf('hono', 'oidc-provider/client-auth.ts', definition)).toBe('hono:oidc-provider/client-auth.ts');
-    expect(commentFileOf('hono', 'oidc-provider/core/pkce.ts', definition)).toBe('core:pkce.ts');
-    expect(commentFileOf('nextjs', 'app/token/route.ts', definition)).toBe('nextjs:app/token/route.ts');
+    expect(fileIdOf('hono', 'oidc-provider/client-auth.ts', definition)).toBe('hono:oidc-provider/client-auth.ts');
+    expect(fileIdOf('hono', 'oidc-provider/core/pkce.ts', definition)).toBe('core:pkce.ts');
+    expect(fileIdOf('nextjs', 'app/token/route.ts', definition)).toBe('nextjs:app/token/route.ts');
   });
 
   it('should name the twin of a file of a twin directory after its own file, by the root that holds it', () => {

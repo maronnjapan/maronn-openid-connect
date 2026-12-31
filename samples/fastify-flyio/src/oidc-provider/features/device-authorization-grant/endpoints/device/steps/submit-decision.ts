@@ -26,7 +26,6 @@ export const meta = step({
   label: 'デバイスを承認または拒否する',
   spec: 'RFC 8628 §3.3',
   function: 'submitDeviceDecision',
-  calls: ['consentResolver.recordConsent', 'consentResolver.recordGrant'],
   consumes: ['input', 'record', 'bindingCookie', 'session'],
   produces: [],
   removable: false,

@@ -9,7 +9,9 @@
  * - steps (an endpoint): for a block whose way in needs a decision, or whose
  *   value a later decision tests (`const exchanged = ...; if (exchanged)
  *   return exchanged`), the sides that lead into it and use its value. It is
- *   named by the step's label.
+ *   named by the step's label, and by the decisions it is inside of too when
+ *   the frame runs the step at more than one place
+ *   (「認可コードを発行する（silent !== undefined: 成立）」).
  * - failures from below (failureSelections): for each failure a call of the
  *   frame can bring up from the functions below, the frames down to the
  *   throw and the sides that lead there, each call on the way decided
@@ -156,6 +158,7 @@ function same(a: Decisions, b: Decisions): boolean {
 /** The choices of a frame (see the module comment); `uses` are the values of its blocks that decisions test. */
 export function frameSelections(tree: FlowTree, uses: ReadonlyMap<TreeNode, readonly ValueUse[]> = new Map()): Selection[] {
   const steps: Selection[] = [];
+  const wayOf = new Map<Selection, Way>();
   for (const node of all(tree.nodes)) {
     if (node.kind !== 'block' || node.step === undefined) continue;
     const way = wayTo(tree.nodes, node.id);
@@ -187,10 +190,16 @@ export function frameSelections(tree: FlowTree, uses: ReadonlyMap<TreeNode, read
       if (exit !== undefined) note = `→ ${exit.code}`;
     }
     if (!named) continue;
-    steps.push({ kind: 'step', name: node.step.label, ...(note === undefined ? {} : { note }), decisions, target: node.id });
+    const step: Selection = { kind: 'step', name: node.step.label, ...(note === undefined ? {} : { note }), decisions, target: node.id };
+    steps.push(step);
+    wayOf.set(step, way);
+  }
+  const twice = repeated(steps);
+  for (const step of steps) {
+    const sides = twice.has(step.name) ? nameOf(wayOf.get(step) as Way) : '';
+    if (sides !== '') step.name = `${step.name}（${sides}）`;
   }
   const exits: Selection[] = [];
-  const ways = new Map<Selection, Way>();
   for (const node of all(tree.nodes)) {
     const isExit = (node.kind === 'return' && node.local !== true) || node.kind === 'throw' || node.kind === 'end';
     if (!isExit) continue;
@@ -202,14 +211,14 @@ export function frameSelections(tree: FlowTree, uses: ReadonlyMap<TreeNode, read
     const exit: Selection = { kind: node.kind === 'throw' ? 'failure' : 'exit', name: name === '' ? code : name, note: `→ ${code}`, decisions: way.decisions, target: node.id };
     if (node.kind === 'throw') exit.failure = { error: node.error ?? 'Error', from: tree.id, name: tree.name };
     exits.push(exit);
-    ways.set(exit, way);
+    wayOf.set(exit, way);
   }
   // Names the sides do not tell apart name each catch by its try, then get where they end, then a number.
   const named = [...steps, ...exits];
   let shared = repeated(named);
   for (const tries of ['callee', 'call'] as const) {
     for (const selection of exits) {
-      const way = ways.get(selection);
+      const way = wayOf.get(selection);
       if (!shared.has(selection.name) || way === undefined) continue;
       const qualified = nameOf(way, tries);
       if (qualified !== '') selection.name = qualified;

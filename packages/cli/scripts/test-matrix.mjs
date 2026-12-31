@@ -12,8 +12,9 @@
  *
  * Combinations: the default, everything off, each feature alone (with what
  * it requires), every feature on, --db sql / --db kv, custom scopes, for
- * hono, express, fastify and nextjs; and two --flow documents (a reordered
- * token endpoint; every removable step left out) for each of them.
+ * hono, express, fastify and nextjs; and three --flow documents (a reordered
+ * token endpoint; every removable step left out; the same without the step only
+ * those call) for each of them.
  * The default, everything off, every feature on and the --flow combinations are
  * generated once more with a function after every step that takes every value
  * step-values.ts gives there (<name>-steps), and a route: this is what checks
@@ -45,9 +46,11 @@ const { resolveFlowSelection } = await import(join(packageRoot, 'dist/flow/flow-
 const FRAMEWORKS = ['hono', 'express', 'fastify', 'nextjs'];
 
 /**
- * The steps of two flow documents, checked by flow-file.ts like a --flow
+ * The steps of three flow documents, checked by flow-file.ts like a --flow
  * file: the token endpoint with the subject resolved after the refresh token
- * decision, and every rearrangeable endpoint without its removable steps.
+ * decision, every rearrangeable endpoint without its removable steps, and the
+ * same without the step only two of those call (the authorization code of
+ * /authorize).
  */
 function flowSteps(features) {
   const flow = buildOpFlow({ features });
@@ -62,13 +65,15 @@ function flowSteps(features) {
       endpoint.id === 'token' ? { ...endpoint, steps: order.map((id) => ({ id })) } : endpoint,
     ),
   }).steps;
-  const minimal = resolveFlowSelection({
+  const without = (removed) => resolveFlowSelection({
     ...flow,
     endpoints: flow.endpoints.map((endpoint) =>
-      endpoint.rearrangeable ? { ...endpoint, steps: endpoint.steps.filter((step) => !step.removable) } : endpoint,
+      endpoint.rearrangeable ? { ...endpoint, steps: endpoint.steps.filter((step) => !removed(step, endpoint)) } : endpoint,
     ),
   }).steps;
-  return { reordered, minimal };
+  const minimal = without((step) => step.removable);
+  const uncalled = without((step, endpoint) => step.removable || (endpoint.id === 'authorize' && step.id === 'issue-authorization-code'));
+  return { reordered, minimal, uncalled };
 }
 
 function allOff() {
@@ -99,9 +104,10 @@ function combinationsOf(framework) {
   const everything = Object.fromEntries(FEATURE_CONFIG_KEYS.map((key) => [key, true]));
   const flowDocuments = [['default', { ...DEFAULT_FEATURES }], ['all', everything]];
   for (const [name, features] of flowDocuments) {
-    const { reordered, minimal } = flowSteps(features);
+    const { reordered, minimal, uncalled } = flowSteps(features);
     combinations.set(`flow-reordered-${name}`, { features, steps: reordered });
     combinations.set(`flow-minimal-${name}`, { features, steps: minimal });
+    combinations.set(`flow-uncalled-${name}`, { features, steps: uncalled });
   }
   return [...combinations].map(([name, options]) => ({ name: `${framework}-${name}`, framework, ...options }));
 }
@@ -129,7 +135,7 @@ function filledStepsConfig(framework, stepEndpoints) {
     .replace('export default ', 'interface Tenant { tenant: string }\nconst findTenant = async (): Promise<Tenant | null> => null;\n\nexport default ');
 }
 
-const WITH_STEPS = /-(default|none|all|flow-(reordered|minimal)-(default|all))$/;
+const WITH_STEPS = /-(default|none|all|flow-(reordered|minimal|uncalled)-(default|all))$/;
 
 rmSync(matrixRoot, { recursive: true, force: true });
 const combinations = FRAMEWORKS.flatMap(combinationsOf);

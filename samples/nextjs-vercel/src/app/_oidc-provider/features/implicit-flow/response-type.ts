@@ -11,7 +11,6 @@ export const contribution = contribute({
   endpoint: 'authorize',
   step: 'issue-authorization-code',
   feature: 'implicit-flow',
-  calls: ['issueImplicitTokens'],
   spec: 'OIDC Core 1.0 §3.2.2.5',
 });
 

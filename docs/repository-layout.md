@@ -19,6 +19,13 @@ Authorization Code Flow や OpenID Connect の拡張機能を実行するため�
 既定では無効の機能は、`--enable` で加えます。実験的機能（`packages/experimental`）と拡張機能があります。
 PAR、JARM、署名付きイントロスペクション応答、動的クライアント登録、CIBA、RP-Initiated Logout、Back-Channel Logout、Front-Channel Logout、Session Management は、CLI が各機能の実装を `features/<機能名>/`（Next.js は `_oidc-provider/features/<機能名>/`）に生成します。DPoP と mTLS も同じ構成です。`google-login` は専用のパッケージ（`packages/google-login`）を使います。
 
+## packages/code-graph
+
+コードの関係を TypeScript のコンパイラーで調べるパッケージです。npm には公開しません。
+関数が呼ぶ関数、store や resolver のメソッドの実装、`pipeline.ts` のステップの範囲を、コメントを使わずにコードから求めます。
+CLI のビルドは、調べた結果を `packages/cli/templates/graph.json` と `steps.json` に書き、`maronn-oidc explain` と `generate` がそれを読みます。
+地図のビルド（`packages/map-analysis`）も同じ処理を使うので、`explain` と地図に出る呼び出しは同じです。
+
 ## FAPI 2.0 OP
 
 [Security Profile Final と Message Signing Final の機能台帳](fapi2-ledger.md)に、認定表の全11項目、設定例、各エンドポイントの検証条件をまとめています。
@@ -41,7 +48,7 @@ private な workspace パッケージで、それぞれ単体で起動できま�
 `src/oidc-provider/` が CLI の抽出範囲で、core（`src/oidc-provider/core/`）もこの中にあります。
 Hono のルーターに触れるのは `hono.ts` だけで、このファイルがパスを登録し、Hono のリクエストを OP が受け取る値（`http.ts` の `ProviderRequest`）に、OP が返した値（`ProviderResponse`）を Hono のレスポンスに変換します。
 Express と Fastify の同じ役割のファイルは `src/web/` にあり、ほかのフレームワークへ移すときは、このファイルだけを書き直します。
-エンドポイントは `endpoints/<endpoint>/pipeline.ts` に `// [step-id]` 付きの呼び出し列を持ち、ステップは `steps/<id>.ts` に一つずつ置いて `meta` で自分を記述します。
+エンドポイントは `endpoints/<endpoint>/pipeline.ts` でステップの関数を順に呼び、ステップは `steps/<id>.ts` に一つずつ置いて `meta` で自分を記述します。
 機能は `features/<id>/` のディレクトリで、`feature.ts` がフック（routes、discovery、context など）で base への差し込み先を宣言します。
 有効な機能は `features/enabled.ts` が列挙し、DB は `db/memory/`、`db/sql/`、`db/kv/` が同じ export 名で `db/index.ts` から選ばれます。
 

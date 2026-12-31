@@ -13,7 +13,6 @@ export const contribution = contribute({
   endpoint: 'login',
   step: 'describe-login-screen',
   feature: 'google-login',
-  calls: ['buildGoogleSignIn'],
   consumes: ['transactionId'],
 });
 

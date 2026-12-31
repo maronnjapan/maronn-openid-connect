@@ -29,11 +29,9 @@ import { renderMermaid, type MermaidDetail } from './flow/mermaid.js';
 import { annotateFlowModules } from './flow/modules.js';
 import { applyFlowSelection, parseFlowFile, type FlowSelection } from './flow/flow-file.js';
 import type { OpFlow } from './flow/types.js';
-import { readFunctionCatalog } from './extract/templates.js';
-import { reachableFunctions } from './explain/map.js';
-import { buildOpMap, endpointOf, functionOf, stepOf, stepRoots, stepUses } from './explain/map.js';
+import { readCodeGraph } from './extract/templates.js';
+import { buildOpMap, callersOf, endpointOf, everyFeature, functionOf, graphOfFunction, reachedFrom, stepOf, stepRoots, stepUses } from './explain/map.js';
 import { renderEndpoint, renderFunction, renderOverview, renderStep } from './explain/text.js';
-import { FEATURE_CONFIG_KEYS } from './registry.js';
 
 // The packages the generated code of a framework imports. The screens of
 // every output but Next.js are hono/jsx, so Express and Fastify need hono too
@@ -708,11 +706,6 @@ function resolveExplainWords(words: string[]): { framework: string | undefined; 
   return { framework, target: step === undefined ? { kind: 'endpoint', endpoint } : { kind: 'step', endpoint, step } };
 }
 
-/** Every feature on: the whole provider, to say where a function is used whatever the configuration. */
-function everyFeature(): OidcFeatureConfig {
-  return Object.fromEntries(FEATURE_CONFIG_KEYS.map((key) => [key, true])) as unknown as OidcFeatureConfig;
-}
-
 /**
  * `explain [framework] [target]`: print (or write) the map of the provider,
  * or one endpoint, step or function of it.
@@ -721,9 +714,9 @@ function runExplain(parsed: ParsedArgs): void {
   const { framework, target } = resolveExplainWords(parsed.positionals);
   const format = resolveExplainFormat(parsed.format);
   const depth = resolveDepth(parsed.depth);
-  const functions = readFunctionCatalog();
+  const graph = readCodeGraph();
   const flow = resolveOpFlow(resolveGenerationInputs(parsed), framework);
-  const map = buildOpMap({ flow, functions, frameworks: getAvailableFrameworks(), ...(framework === undefined ? {} : { framework }) });
+  const map = buildOpMap({ flow, graph, frameworks: getAvailableFrameworks(), ...(framework === undefined ? {} : { framework }) });
   let text: string;
   let json: unknown;
   switch (target.kind) {
@@ -738,7 +731,7 @@ function runExplain(parsed: ParsedArgs): void {
         version: 2,
         ...(framework === undefined ? {} : { framework }),
         endpoint,
-        functions: reachableFunctions(functions, endpoint.steps.flatMap(stepRoots)),
+        ...reachedFrom(map, endpoint.steps.flatMap(stepRoots)),
       };
       break;
     }
@@ -751,12 +744,12 @@ function runExplain(parsed: ParsedArgs): void {
         ...(framework === undefined ? {} : { framework }),
         endpoint: endpoint.id,
         step,
-        functions: reachableFunctions(functions, stepRoots(step), depth),
+        ...reachedFrom(map, stepRoots(step), depth),
       };
       break;
     }
     case 'function': {
-      const card = functionOf(functions, target.name);
+      const card = functionOf(graph, target.name);
       const inputs = { features: everyFeature(), scopes: [], db: undefined, flow: undefined };
       // Where the function is used, whatever the configuration: the steps of the
       // framework's source (the hono source without one) and, without a
@@ -765,23 +758,28 @@ function runExplain(parsed: ParsedArgs): void {
         { flow: resolveOpFlow(inputs, framework), ...(framework === undefined ? {} : { framework }) },
         ...(framework === undefined ? [{ flow: resolveOpFlow(inputs, 'nextjs'), framework: 'nextjs' }] : []),
       ];
-      text = renderFunction(map, functions, card, { depth, callers: parsed.callers, everything });
-      const uses = everything.flatMap(({ flow: whole, framework: of }) => stepUses(whole, of).get(card.id) ?? []);
+      text = renderFunction(map, graph, card, { depth, callers: parsed.callers, everything });
+      // The functions that call it, and the members whose implementations do.
+      const callers = parsed.callers ? callersOf(card.id, graph) : undefined;
+      const uses = everything.flatMap(({ flow: whole, framework: of }) => stepUses(whole, graph, of).get(card.id) ?? []);
+      const generation = graphOfFunction(graph, card, map);
+      const own = generation.functions[card.id] ?? card;
+      const reached = reachedFrom(generation, [...own.calls, ...(own.members ?? [])], depth);
       json = {
         version: 2,
         ...(framework === undefined ? {} : { framework }),
-        function: card,
+        function: own,
         steps: uses.map((use) => ({
           endpoint: use.endpoint.id,
           step: use.step.id,
           as: use.as,
+          ...(use.through === undefined ? {} : { through: use.through.id }),
           feature: use.step.feature ?? use.endpoint.feature ?? null,
           ...(use.framework === undefined ? {} : { framework: use.framework }),
         })),
-        functions: {
-          ...reachableFunctions(functions, card.calls, depth),
-          ...(parsed.callers ? Object.fromEntries(card.calledBy.map((id) => [id, functions.functions[id]]).filter(([, c]) => c !== undefined)) : {}),
-        },
+        ...(callers === undefined ? {} : { callers: callers.map((caller) => ({ id: caller.id, ...('card' in caller ? {} : { implementations: caller.implementations.map(({ id }) => id) }) })) }),
+        functions: { ...Object.fromEntries((callers ?? []).flatMap((caller) => ('card' in caller ? [[caller.id, caller.card]] : []))), ...reached.functions },
+        members: { ...Object.fromEntries((callers ?? []).flatMap((caller) => ('member' in caller ? [[caller.id, caller.member]] : []))), ...reached.members },
       };
       break;
     }

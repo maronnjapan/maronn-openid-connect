@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadCli, type Cli } from '../cli.js';
 import { heldRevision, historyRevision, isoDate, mainRevision, MAX_FILE_DIFF_LINES, originRepository, readHistory, readHistoryWithDiffs, repositoryOfRemote, splitHunks } from '../history.js';
 import type { HistoryData, HistoryDetail } from '../model.js';
-import type { AnalysisRoot } from '../roots.js';
+import type { AnalysisRoot } from '@maronn-openid-connect/code-graph';
 
 const roots: AnalysisRoot[] = [{ name: 'lib', directory: 'src', exclude: [], project: '.' }];
 

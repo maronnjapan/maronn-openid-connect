@@ -235,7 +235,7 @@ export function TraceView({ data, changes, rootId, source, state, trees, diffs, 
         <span className="twisty-space" aria-hidden="true" />
       );
     const classes = ['trace-row', `kind-${node.kind}`, row.on ? 'on' : 'off', row.before ? 'before' : '', row.step !== undefined ? 'step-row' : '', highlighted === row.key ? 'selected' : '', found.own !== undefined ? 'changed' : ''].filter((name) => name !== '').join(' ');
-    // The line shows the words, or the code when the reader asked for code (a step keeps its label: its code is only its marker).
+    // The line shows the words, or the code when the reader asked for code (a step keeps its label: its code is only its id).
     const asCode = showCode && !(row.step !== undefined && !row.step.merged);
     const exitWords = row.exit === undefined ? undefined : asCode ? exitCode : sideWords(row.exit.nodes, data);
     const changeLine = found.exprs.length === 0 ? undefined : `${found.exprs[0]?.text ?? ''}${found.exprs.length > 1 ? ` ほか ${found.exprs.length - 1}` : ''}`;

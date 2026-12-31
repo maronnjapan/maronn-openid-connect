@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Compiler, Resolver, type AnalysisRoot, type Project } from '@maronn-openid-connect/map-analysis';
+import { Compiler, Resolver, type AnalysisRoot, type Project } from '@maronn-openid-connect/code-graph';
 import { codeKind, describedCodeResolver, helperResolver, routeCodeOf, scenarioHelpers, stepDefinitionCode, supportValueResolver } from '../catalog.js';
 import { codeSubjects, pathOfText, readCodeTests, readComments, type CodeReadOptions, type CodeTest } from '../read-code.js';
 import { readDefinitions } from '../vocabulary.js';

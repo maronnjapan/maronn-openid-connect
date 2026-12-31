@@ -35,7 +35,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { git, nodesOf, removeStale, writeHashed, type AnalysisRoot, type BuildContext, type BuildExtension, type ChangeResult } from '@maronn-openid-connect/map-analysis';
+import type { AnalysisRoot } from '@maronn-openid-connect/code-graph';
+import { git, nodesOf, removeStale, writeHashed, type BuildContext, type BuildExtension, type ChangeResult } from '@maronn-openid-connect/map-analysis';
 import { ASPECTS_FILE, readAspects, type AspectTable } from './aspects.js';
 import { endpointCases, type CaseRequests } from './cases.js';
 import { EndpointIndex, readCatalog } from './catalog.js';
@@ -173,11 +174,11 @@ export function codeOfFrame(data: MapData, id: string): CodeRef | undefined {
 
 /**
  * The code of each step without a function of its own, a block of the code
- * of its endpoint (a few steps of a pipeline): the lines of the block its
- * marker (`// [step-id]`) opens, from the trees of the frames of the endpoint's file (a node of kind
- * `block`), the tree of the endpoint's root first. A step whose endpoint has
- * no such marker has none. A block takes the blank lines above its marker on
- * the map; with `read` (the text of a file) the range starts at the marker.
+ * of its endpoint: the lines of its block (a node of kind `block`), from the
+ * trees of the frames of the endpoint's file, the tree of the endpoint's root
+ * first. A step no pipeline runs has none. A block takes the blank lines and
+ * the comments above its first statement on the map; with `read` (the text of
+ * a file) the range starts at that statement.
  * By `<source>:<endpoint>:<step>`.
  */
 export function stepBlocks(data: MapData, trees: Iterable<FlowTree>, read?: (path: string) => string): Map<string, CodeRef> {
@@ -218,7 +219,7 @@ export function stepBlocks(data: MapData, trees: Iterable<FlowTree>, read?: (pat
       if (found === undefined) continue;
       let [start, end] = found;
       const text = linesOf(path);
-      while (text !== undefined && start < end && (text[start - 1] ?? '').trim() === '') start += 1;
+      while (text !== undefined && start < end && /^\s*(\/\/.*)?$/.test(text[start - 1] ?? '')) start += 1;
       blocks.set(`${source}:${endpoint.id}:${step.id}`, { file: path, lines: [start, end] });
     }
   }
@@ -307,7 +308,7 @@ export function outlineOf(data: MapData, joined: Joined, frames: Iterable<string
   return { version: 1, features: data.features, endpoints, functions };
 }
 
-/** Resolve a feature key of endpoint metadata to its CLI marker id. */
+/** Resolve a feature key of endpoint metadata to the id of the feature. */
 function featureId(data: MapData, key: string): string {
   return data.features?.find((feature) => feature.id === key || feature.id.replace(/-([a-z0-9])/g, (_match, letter: string) => letter.toUpperCase()) === key)?.id ?? key;
 }

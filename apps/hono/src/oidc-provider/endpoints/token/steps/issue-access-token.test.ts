@@ -32,7 +32,6 @@ describe('issueAccessToken', () => {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest(),
-        issuedAt: NOW,
         acr: undefined,
       });
 
@@ -48,7 +47,6 @@ describe('issueAccessToken', () => {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest({ scope: ['openid', 'profile'] }),
-        issuedAt: NOW,
         acr: 'urn:acr:mfa',
       });
 
@@ -67,6 +65,21 @@ describe('issueAccessToken', () => {
       });
     });
 
+    // OIDC Core 1.0 §2 / RFC 7662 §2.2: the steps after this one take the same time for the ID token and the record.
+    it('should return the time the token was issued at, which its iat holds', async () => {
+      const { deps, signingKey } = await providerDependencies();
+
+      const { issuedAt, accessToken } = await issueAccessToken(deps, {
+        signingKey,
+        subject: SUBJECT,
+        validatedRequest: authorizationCodeRequest(),
+        acr: undefined,
+      });
+
+      expect(issuedAt).toBe(NOW);
+      expect(decodeJwt(accessToken).payload.iat).toBe(NOW);
+    });
+
     it('should leave the acr claim out when the authentication has no acr', async () => {
       const { deps, signingKey } = await providerDependencies();
 
@@ -74,7 +87,6 @@ describe('issueAccessToken', () => {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest(),
-        issuedAt: NOW,
         acr: undefined,
       });
 
@@ -91,7 +103,6 @@ describe('issueAccessToken', () => {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest(),
-        issuedAt: NOW,
         acr: undefined,
         binding: { cnf: { jkt: 'jkt-1' }, tokenType: 'DPoP' },
       });
@@ -119,7 +130,6 @@ describe('issueAccessToken', () => {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest(),
-        issuedAt: NOW,
         acr: undefined,
       });
 
@@ -137,7 +147,6 @@ describe('issueAccessToken', () => {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest({ audience: ['https://rs.example.com'] }),
-        issuedAt: NOW,
         acr: undefined,
       });
 
@@ -153,7 +162,6 @@ describe('issueAccessToken', () => {
         signingKey,
         subject: SUBJECT,
         validatedRequest: refreshTokenRequest({ audience: [USERINFO_ENDPOINT, 'https://rs.example.com'] }),
-        issuedAt: NOW,
         acr: undefined,
       });
 
@@ -169,7 +177,6 @@ describe('issueAccessToken', () => {
         signingKey,
         subject: SUBJECT,
         validatedRequest: authorizationCodeRequest(),
-        issuedAt: NOW,
         acr: undefined,
       });
 

@@ -73,7 +73,7 @@ pnpm add hono
 | `features/jwt-introspection-response/accept.ts` | Accept ヘッダーで JWT が要求されたかを判定 |
 | `features/jwt-introspection-response/audience.ts` | トークンの発行先と宛先を照会者と照合 |
 | `features/jwt-introspection-response/response-jwt.ts` | トークンの照会結果に署名 |
-| `features/jwt-introspection-response/steps/sign-response.ts` | 応答構築後の `Accept` 判定と、JWT 応答への分岐（audience 制限 → 設定した方式の鍵の選択 → 署名）。`features/introspection/endpoints/introspection/pipeline.ts` の `(feature: jwt-introspection-response)` のブロックから呼ばれる |
+| `features/jwt-introspection-response/steps/sign-response.ts` | 応答構築後の `Accept` 判定と、JWT 応答への分岐（audience 制限 → 設定した方式の鍵の選択 → 署名）。`features/introspection/endpoints/introspection/pipeline.ts` が `signIntrospectionResponse()` を呼ぶ |
 | `features/jwt-introspection-response/feature.ts` | 既定値の設定と、Discovery の `introspection_signing_alg_values_supported` への反映 |
 
 Next.js では `_oidc-provider/features/introspection/endpoints/introspection/pipeline.ts` が `_oidc-provider/features/jwt-introspection-response/steps/sign-response.ts` を呼び出します。

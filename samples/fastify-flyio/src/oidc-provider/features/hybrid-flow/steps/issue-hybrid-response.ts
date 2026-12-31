@@ -30,7 +30,7 @@ export const meta = step({
   label: 'ハイブリッドフロー: コードとトークンを発行する',
   spec: 'OIDC Core 1.0 §3.3.2.5',
   function: 'issueHybridConsentResponse',
-  consumes: ['transactionId', 'transaction', 'session', 'issuer'],
+  consumes: ['transactionId', 'transaction', 'session'],
   produces: ['outcome'],
   removable: false,
 });
@@ -41,14 +41,13 @@ export async function issueHybridConsentResponse(
     transactionId: string;
     transaction: AuthTransaction;
     session: ProviderSession;
-    issuer: string;
   },
 ): Promise<ConsentOutcome | undefined> {
-  const { transactionId, transaction, session, issuer } = input;
+  const { transactionId, transaction, session } = input;
   if (!isHybridResponseType(transaction.responseType)) return undefined;
 
   const responseMode =
-    restoreResponseMode(deps, transaction as ResponseModeTransaction) ?? createFragmentResponseMode({ issuer });
+    restoreResponseMode(deps, transaction as ResponseModeTransaction) ?? createFragmentResponseMode({ issuer: deps.config.issuer });
   const answer = async (
     parameters: AuthorizationResponseParameters,
     cookies: readonly string[] = [],

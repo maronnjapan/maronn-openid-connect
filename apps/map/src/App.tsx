@@ -3,6 +3,7 @@ import { requestScenarioFeatures, requestScenariosFor } from '@maronn-openid-con
 import { ChangesScreen } from './components/ChangesScreen';
 import { EndpointScreen } from './components/EndpointScreen';
 import { FunctionScreen } from './components/FunctionScreen';
+import { GeneratedScreen } from './components/GeneratedScreen';
 import { MobileMenu, MobileMenuSection, useMobileMenu } from './components/MobileMenu';
 import { Search } from './components/Search';
 import { Sidebar } from './components/Sidebar';
@@ -10,7 +11,7 @@ import { WiringScreen } from './components/WiringScreen';
 import { HistoryScreen } from './components/HistoryScreen';
 import { indexChanges } from './lib/changes';
 import { buildHash, parseHash, plainView, type View } from './lib/hash';
-import { defaultEnabled, enabledMarkers, featuresMissing, featuresToShow, visibleEndpoints, type SearchHit } from './lib/model';
+import { defaultEnabled, enabledIds, featuresMissing, featuresToShow, visibleEndpoints, type SearchHit } from './lib/model';
 import { EMPTY_TRACE, sourceOf, type TraceState, type TraceUpdate } from './lib/trace';
 import type { MapData, Reach } from './types';
 
@@ -104,7 +105,7 @@ function ProviderMap({ data }: { data: MapData }) {
     (framework: string): View => {
       const view = parseHash(location.hash, data, { framework, endpoint: null, step: null, fn: null, trace: EMPTY_TRACE });
       if (view.changes === true && anyChanges === undefined) view.changes = false;
-      if (view.endpoint === null && view.fn === null && view.changes !== true && view.wiring !== true && view.history === undefined) {
+      if (view.endpoint === null && view.fn === null && view.changes !== true && view.wiring !== true && view.generated === undefined && view.history === undefined) {
         if (anyChanges !== undefined) view.changes = true;
         else view.endpoint = fallbackEndpoint(view.framework);
       }
@@ -163,7 +164,7 @@ function ProviderMap({ data }: { data: MapData }) {
 
   const flow = data.flows[view.framework] ?? (data.flows[data.frameworks[0] as string] as MapData['flows'][string]);
   const endpoints = useMemo(() => visibleEndpoints(flow, data.features, enabled), [flow, data.features, enabled]);
-  const markers = useMemo(() => enabledMarkers(data.features, enabled), [data.features, enabled]);
+  const enabledFeatureIds = useMemo(() => enabledIds(data.features, enabled), [data.features, enabled]);
   // An endpoint, step or request may need a feature that is off.
   useEffect(() => {
     if (view.fn !== null) return;
@@ -180,14 +181,16 @@ function ProviderMap({ data }: { data: MapData }) {
   }, [flow, data.features, enabled, view]);
   const card = view.fn === null ? undefined : data.functions[view.fn];
   const onWiring = card === undefined && view.wiring === true;
-  const onHistory = card === undefined && !onWiring && view.history !== undefined;
-  const onChanges = card === undefined && !onWiring && !onHistory && view.changes === true && changes !== undefined;
-  const endpoint = onChanges || onWiring || onHistory ? undefined : (endpoints.find((candidate) => candidate.id === view.endpoint) ?? (view.fn === null ? endpoints[0] : undefined));
+  const onGenerated = card === undefined && !onWiring && view.generated !== undefined;
+  const onHistory = card === undefined && !onWiring && !onGenerated && view.history !== undefined;
+  const onChanges = card === undefined && !onWiring && !onGenerated && !onHistory && view.changes === true && changes !== undefined;
+  const endpoint = onChanges || onWiring || onGenerated || onHistory ? undefined : (endpoints.find((candidate) => candidate.id === view.endpoint) ?? (view.fn === null ? endpoints[0] : undefined));
   const narrow = () => !window.matchMedia('(min-width: 900px)').matches;
 
-  /** The view to go from to another page: without the node its trace was to select, nor the change of the history it showed. */
+  /** The view to go from to another page: without the node its trace was to select, nor the generated function or the change of the history it showed. */
   const leave = (): View => {
     const next = plainView(view);
+    delete next.generated;
     delete next.history;
     return next;
   };
@@ -199,6 +202,13 @@ function ProviderMap({ data }: { data: MapData }) {
   const openFunction = (id: string) => navigate({ ...leave(), fn: id, changes: false, wiring: false, trace: EMPTY_TRACE }, 'push');
   const openChanges = () => navigate({ ...leave(), endpoint: null, step: null, fn: null, changes: true, wiring: false, trace: EMPTY_TRACE }, 'push');
   const openWiring = () => navigate({ ...leave(), endpoint: null, step: null, fn: null, changes: false, wiring: true, trace: EMPTY_TRACE }, 'push');
+  /** Open the code the CLI generates: the functions it changed or wrote, or one by its key, in the framework given (the one shown without it). */
+  const openGenerated = (key = '', of = view.framework) => {
+    // The generated code of Express and Fastify is that of Hono on the map: the reader stays in the framework chosen.
+    const framework = sourceOf(view.framework) === of ? view.framework : of;
+    navigate({ ...leave(), framework, endpoint: null, step: null, fn: null, changes: false, wiring: false, generated: key, trace: EMPTY_TRACE }, 'push');
+    if (narrow()) setSidebar(false);
+  };
   /** Open the history of main: its list, or one change by its key. */
   const openHistory = (key = '') => {
     navigate({ ...leave(), endpoint: null, step: null, fn: null, changes: false, wiring: false, history: key, trace: EMPTY_TRACE }, 'push');
@@ -282,8 +292,9 @@ function ProviderMap({ data }: { data: MapData }) {
               onEndpoint={openEndpoint}
               onChanges={openChanges}
               onWiring={openWiring}
+              onGenerated={() => openGenerated()}
               onHistory={() => openHistory()}
-              page={onChanges ? 'changes' : onWiring ? 'wiring' : onHistory ? 'history' : 'endpoint'}
+              page={onChanges ? 'changes' : onWiring ? 'wiring' : onGenerated ? 'generated' : onHistory ? 'history' : 'endpoint'}
             />
           </MobileMenuSection>
         ) : null}
@@ -297,7 +308,7 @@ function ProviderMap({ data }: { data: MapData }) {
               flow={flow}
               card={card}
               trace={view.trace}
-              enabled={markers}
+              enabled={enabledFeatureIds}
               canGoBack={depth > 0}
               onTrace={onTrace}
               onBack={() => history.back()}
@@ -305,7 +316,17 @@ function ProviderMap({ data }: { data: MapData }) {
               onOpenStep={openStep}
               onOpenEndpoint={openEndpoint}
               onFramework={(framework) => navigate({ ...view, framework }, 'replace')}
+              onOpenGenerated={openGenerated}
               onOpenHistory={openHistory}
+            />
+          ) : onGenerated ? (
+            <GeneratedScreen
+                            data={data}
+              framework={view.framework}
+              selected={view.generated ?? ''}
+              onOpen={(key) => openGenerated(key)}
+              onFramework={(framework) => navigate({ ...view, framework }, 'replace')}
+              onOpenFunction={openFunction}
             />
           ) : onHistory ? (
             <HistoryScreen data={data} framework={view.framework} entry={view.history ?? ''} onOpenEntry={openHistory} onOpenList={() => openHistory()} onOpenFunction={openFunction} onOpenEndpoint={openEndpoint} />
@@ -321,7 +342,7 @@ function ProviderMap({ data }: { data: MapData }) {
               framework={view.framework}
               endpoint={endpoint}
               trace={view.trace}
-              enabled={markers}
+              enabled={enabledFeatureIds}
               step={view.step}
               target={view.target ?? null}
               onTrace={onTrace}

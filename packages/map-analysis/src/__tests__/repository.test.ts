@@ -21,20 +21,20 @@ beforeAll(async () => {
   repository = await readRepository(repositoryRoot);
 });
 
-/** The functions a tree calls, as the catalog counts them: the call nodes and the calls of the definitions in it. */
+/** The functions and the members a tree calls: the targets of its call nodes, and of the calls in the definitions it holds. */
 function treeCalls(id: string): Set<string> {
   const built = repository.head.trees.get(id);
   const calls = new Set<string>();
-  for (const node of nodesOf(built?.tree.nodes ?? [])) if (node.kind === 'call' && node.target?.kind === 'function') calls.add(node.target.id);
-  for (const deferred of built?.tree.deferred ?? []) if (repository.cli.catalog[deferred] !== undefined) calls.add(deferred);
+  for (const node of nodesOf(built?.tree.nodes ?? [])) if (node.kind === 'call' && node.target !== undefined && node.target.kind !== 'untraceable') calls.add(node.target.id);
+  for (const deferred of built?.tree.deferred ?? []) calls.add(deferred);
   calls.delete(id);
   return calls;
 }
 
-/** The text of a module of a root. */
-function textOf(root: string, module: string): string {
-  const entry = repository.roots.find((candidate) => candidate.name === root);
-  return readFileSync(join(repositoryRoot, entry?.directory ?? '', module), 'utf8');
+/** What `maronn-oidc explain` reads: the graph the build of the CLI wrote. */
+interface Graph {
+  functions: Record<string, { calls: string[]; members?: string[]; calledBy: string[] }>;
+  members: Record<string, { calledBy: string[] }>;
 }
 
 describe('the trees of the repository', () => {
@@ -44,44 +44,18 @@ describe('the trees of the repository', () => {
     expect(functions).toEqual(catalog);
   });
 
-  it('should call every function the catalog says a function calls, and name a reason for every call the catalog misses', () => {
-    const missing: string[] = [];
-    const unexplained: string[] = [];
-    for (const card of Object.values(repository.cli.catalog)) {
-      const calls = treeCalls(card.id);
-      for (const callee of card.calls) if (!calls.has(callee)) missing.push(`${card.id} → ${callee}`);
-      const text = textOf(card.package, card.module);
-      for (const callee of calls) {
-        if (card.calls.includes(callee)) continue;
-        const name = callee.slice(callee.indexOf('#') + 1);
-        const imported = new RegExp(`import[^;]*\\b${name}\\b[^;]*from\\s*['"]([^'"]+)['"]`).exec(text)?.[1];
-        // The catalog resolves a name through the package of a library and a module that declares it; the types also follow a
-        // subpath of a library (`@maronn-openid-connect/experimental/device-authorization-grant`), a module that re-exports it, and a spread call
-        // (`...name(`, which the catalog reads as the method `.name(`).
-        const reason =
-          imported?.startsWith('@maronn-openid-connect/') === true && imported.split('/').length > 2
-            ? 'subpath'
-            : imported?.startsWith('.') === true && !textOf(callee.slice(0, callee.indexOf(':')), callee.slice(callee.indexOf(':') + 1, callee.indexOf('#'))).includes(`from '${imported}'`)
-              ? 're-export'
-              : new RegExp(`\\.\\.\\.\\s*(await\\s+)?${name}\\(`).test(text)
-                ? 'spread'
-                : imported !== undefined
-                  ? 're-export'
-                  : new RegExp(`(?:\\(|,)\\s*${name}\\s*(?:,|\\))`).test(text)
-                    ? 'callback-reference'
-                    : undefined;
-        if (reason === undefined) unexplained.push(`${card.id} → ${callee}`);
-      }
+  // The map and `maronn-oidc explain` show one set of calls: the trees and templates/graph.json, which the build of the CLI writes, name the same.
+  it('should call what the graph of the CLI says a function calls', () => {
+    const graph = JSON.parse(readFileSync(join(repositoryRoot, 'packages/cli/templates/graph.json'), 'utf8')) as Graph;
+    expect(Object.keys(graph.functions).sort()).toEqual(Object.keys(repository.cli.catalog).sort());
+    const differences: string[] = [];
+    for (const [id, card] of Object.entries(graph.functions)) {
+      const calls = treeCalls(id);
+      const named = new Set([...card.calls, ...(card.members ?? [])]);
+      for (const callee of calls) if (!named.has(callee) && (graph.functions[callee] !== undefined || graph.members[callee] !== undefined)) differences.push(`only the map: ${id} → ${callee}`);
+      for (const callee of named) if (!calls.has(callee)) differences.push(`only the graph: ${id} → ${callee}`);
     }
-    expect(missing).toEqual([]);
-    expect(unexplained).toEqual([]);
-  });
-
-  it('should be called by every function the catalog says calls it', () => {
-    const calledBy = new Map<string, Set<string>>();
-    for (const card of Object.values(repository.cli.catalog)) for (const callee of treeCalls(card.id)) calledBy.set(callee, (calledBy.get(callee) ?? new Set()).add(card.id));
-    const missing = Object.values(repository.cli.catalog).flatMap((card) => card.calledBy.filter((caller) => !calledBy.get(card.id)?.has(caller)).map((caller) => `${caller} → ${card.id}`));
-    expect(missing).toEqual([]);
+    expect(differences.sort()).toEqual([]);
   });
 
   it('should cover every line of the body of every frame with its nodes', () => {

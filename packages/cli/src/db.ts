@@ -26,6 +26,6 @@ export function resolveDbKind(value: string | null | undefined): DbKind | undefi
   return value;
 }
 
-function isDbKind(value: string): value is DbKind {
+export function isDbKind(value: string): value is DbKind {
   return (DB_KINDS as readonly string[]).includes(value);
 }

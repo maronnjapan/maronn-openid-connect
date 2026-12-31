@@ -1,8 +1,7 @@
 /**
  * Generate the provider by extracting it from the app of the framework
  * (extract.json): the base, the directories of the enabled features and one
- * db kind, with the owner blocks of the disabled features removed from the
- * pipelines.
+ * db kind, without the steps of the disabled features in the pipelines.
  *
  * 1. Resolve the features (registry.ts) and the db kind.
  * 2. Select the files: every file of the base, the files of the enabled
@@ -14,11 +13,12 @@
  *    _oidc-provider/features/enabled.ts) with the lines of the enabled
  *    features, and the custom scopes of scopes.ts. The manifest is written by
  *    the caller.
- * 4. Remove the owner blocks of the disabled features and their imports from
- *    the pipelines (pipeline.ts). A value such a block defined that later code
- *    still reads becomes `const <name> = undefined;` (from the produces of its
- *    step: the step meta of the catalog), and a value nothing reads any more
- *    loses its binding. The endpoint.ts files lose the steps of the disabled
+ * 4. Take the steps of the disabled features and their imports out of the
+ *    pipelines (pipeline.ts), which are read as the steps they run
+ *    (steps/pieces.ts). A value such a step gave that later code still reads
+ *    becomes `const <name> = undefined;` (from the produces of the step: the
+ *    step meta of the catalog), and a value nothing reads any more loses its
+ *    binding. The endpoint.ts files lose the steps of the disabled
  *    features (and the steps a flow document leaves out) with the edges to and
  *    from them, and list the steps in the order of the flow document.
  * 5. Move the relative imports to the output layout: with the .js extension,
@@ -41,7 +41,7 @@
  */
 import { posix } from 'node:path';
 import type { DbKind } from './db.js';
-import type { GeneratedFile } from './generated-file.js';
+import { withContent, type GeneratedFile } from './generated-file.js';
 import { enabledFeatureIds, type OidcFeatureConfig } from './registry.js';
 import { checkStepsConfig, EMPTY_STEPS_CONFIG, readStepsConfig, STEPS_CONFIG_FILENAME, type StepChanges } from './steps/config.js';
 import {
@@ -55,6 +55,19 @@ import {
   stepLayoutOf,
   type StepEndpoint,
 } from './steps/steps.js';
+import {
+  cutAtSteps,
+  functionsWithSteps,
+  inOrder,
+  linesInSteps,
+  linesOf,
+  stepsOf,
+  textOf,
+  withoutSteps,
+  type Piece,
+  type StepPiece,
+  type StepRange,
+} from './steps/pieces.js';
 import { STEP_VALUES, type StepValue } from './steps/values.js';
 import { withoutNoteMarkers } from './extract/comments.js';
 import { evaluateLiteral, literalArgumentOf, type EndpointMeta, type SourceCatalog } from './extract/meta.js';
@@ -63,18 +76,17 @@ import {
   mapSpecifiers,
   maskLiterals,
   parseImports,
-  parseOwnerBlocks,
-  type OwnerBlock,
   relativeSpecifier,
   removeImports,
-  removeOwnerBlocks,
   resolveRelative,
 } from './extract/source.js';
 import {
+  fileIdOf,
   readExtractionDefinition,
   readSourceCatalog,
   readSourceFiles,
   readSourceLibraryFiles,
+  readStepRanges,
   type ExtractionDefinition,
   type FrameworkDefinition,
 } from './extract/templates.js';
@@ -96,6 +108,8 @@ export interface ExtractOptions {
   /** For tests: an extraction definition and source files instead of the package's own. */
   definition?: ExtractionDefinition;
   sourceFiles?: ReadonlyMap<string, string>;
+  /** For tests: the lines of the steps of each pipeline of sourceFiles, by its path. */
+  stepRanges?: ReadonlyMap<string, readonly StepRange[]>;
   /** For tests: the files of the libraries a framework takes from another source (core), by name, instead of the package's own. */
   libraryFiles?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
@@ -106,7 +120,7 @@ export function extractableFrameworks(definition = readExtractionDefinition()): 
 }
 
 type Layout = FrameworkDefinition['layout'];
-type Owner = { kind: 'base' } | { kind: 'feature' | 'db'; id: string };
+export type Owner = { kind: 'base' } | { kind: 'feature' | 'db'; id: string };
 
 /**
  * The owner of a path under the extraction root. In the Next.js layout a
@@ -127,11 +141,6 @@ function ownerWithin(segments: readonly string[]): Owner {
   if (segments[0] === 'features' && segments.length > 2) return { kind: 'feature', id: segments[1] ?? '' };
   if (segments[0] === 'db' && segments.length > 2) return { kind: 'db', id: segments[1] ?? '' };
   return { kind: 'base' };
-}
-
-/** Whether a path under the extraction root can hold the owner blocks of an endpoint: its pipeline.ts, or the page of a screen without one. */
-function holdsBlocks(rootPath: string): boolean {
-  return /(^|\/)pipeline\.ts$/.test(rootPath) || isPage(rootPath);
 }
 
 /** Whether a path under the extraction root is the page of a screen: page.ts(x), or, in the Next.js layout, pages.ts(x). */
@@ -213,6 +222,8 @@ export function generateProvider(options: ExtractOptions): GeneratedProvider {
     [...withLibraries(framework, options.sourceFiles ?? readSourceFiles(framework.source, definition), definition, options.libraryFiles)].map(([path, content]) => [path, withoutNoteMarkers(content)]),
   );
   const catalog: SourceCatalog = readSourceCatalog(framework.source, framework.root, sourceFiles, definition);
+  // Source path → the lines of the steps, for every file that can run some (a pipeline, or the page of a screen without one).
+  const stepRanges = options.stepRanges ?? (options.sourceFiles === undefined ? readStepRanges(framework.source, sourceFiles) : new Map<string, readonly StepRange[]>());
   const enabled = new Set(enabledFeatureIds(options.features));
   const dbKind = options.db ?? 'memory';
   const paths = layoutPaths(framework.layout);
@@ -226,63 +237,73 @@ export function generateProvider(options: ExtractOptions): GeneratedProvider {
   const stepsConfig = options.stepsConfig === undefined ? EMPTY_STEPS_CONFIG : readStepsConfig(options.stepsConfig);
   const stepValues = options.stepValues ?? STEP_VALUES;
   const stepEndpoints = new Map<string, StepEndpoint>();
-  const withCalls = (source: string, endpoint: EndpointMeta, rootPath: string): string => {
+  const withCalls = (pieces: readonly Piece[], endpoint: EndpointMeta, rootPath: string): readonly Piece[] => {
     const { id, path, order, layer } = endpoint;
-    const positions = positionsOf(source, catalog.steps.filter((step) => step.endpoint === id), stepValues[id] ?? []);
-    // The page beside a pipeline has no block.
-    if (positions.length === 0) return source;
+    const positions = positionsOf(pieces, catalog.steps.filter((step) => step.endpoint === id), stepValues[id] ?? []);
+    // The page beside a pipeline runs no step.
+    if (positions.length === 0) return pieces;
     stepEndpoints.set(id, { id, path, order, positions });
     const returns = isPage(rootPath) ? 'page' : layer === 'browser' ? 'outcome' : 'response';
-    return insertCalls(source, { path, positions }, returns, (step) => (stepsConfig.paths[path]?.[step] ?? 0) > 0);
+    return insertCalls(pieces, { path, positions }, returns, (step) => (stepsConfig.paths[path]?.[step] ?? 0) > 0);
   };
+  const pipelineForOutput = (source: string, rootPath: string): string =>
+    transformPipeline(source, stepRanges.get(`${framework.root}/${rootPath}`) ?? [], rootPath, enabled, catalog, keptStepsOf(rootPath, catalog, options.steps), withCalls);
 
   for (const [sourcePath, outputPath] of placement) {
-    let content = sourceFiles.get(sourcePath) ?? '';
     const rootPath = sourcePath.startsWith(`${framework.root}/`) ? sourcePath.slice(framework.root.length + 1) : undefined;
+    let file: GeneratedFile = {
+      path: outputPath,
+      content: sourceFiles.get(sourcePath) ?? '',
+      ...(rootPath === `${paths.db}/${dbKind}/instance.ts` ? { userOwned: true } : {}),
+      source: sourceFileIdOf(framework, sourcePath, definition),
+    };
+    // Every change goes through here, so the file names the functions that made it.
+    const change = (by: string, transform: (content: string) => string) => {
+      file = withContent(file, by, transform(file.content));
+    };
 
-    if (rootPath === paths.featureList) content = renderEnabledFeatures(content, enabled);
-    if (rootPath === paths.scopes) content = renderCustomScopes(content, options.scopes ?? []);
+    if (rootPath === paths.featureList) change('cli:generate.ts#renderEnabledFeatures', (content) => renderEnabledFeatures(content, enabled));
+    if (rootPath === paths.scopes) change('cli:generate.ts#renderCustomScopes', (content) => renderCustomScopes(content, options.scopes ?? []));
     if (rootPath !== undefined && /(^|\/)endpoint\.ts$/.test(rootPath)) {
-      content = endpointForOutput(content, rootPath, catalog, enabled, options.steps);
+      change('cli:generate.ts#endpointForOutput', (content) => endpointForOutput(content, rootPath, catalog, enabled, options.steps));
     }
-    if (rootPath !== undefined && holdsBlocks(rootPath)) {
-      content = transformPipeline(content, rootPath, enabled, catalog, keptStepsOf(rootPath, catalog, options.steps), withCalls);
+    if (rootPath !== undefined && stepRanges.has(sourcePath)) {
+      change('cli:generate.ts#transformPipeline', (content) => pipelineForOutput(content, rootPath));
     }
     if (rootPath !== undefined) {
       // A page or a handler that calls the functions of a pipeline stops passing what they no longer take.
-      for (const pipelineRoot of importedPipelines(sourcePath, content, framework.root, known)) {
+      for (const pipelineRoot of importedPipelines(sourcePath, file.content, framework.root, known)) {
         const pipelineSource = sourceFiles.get(`${framework.root}/${pipelineRoot}`) ?? '';
-        const pipeline = transformPipeline(pipelineSource, pipelineRoot, enabled, catalog, keptStepsOf(pipelineRoot, catalog, options.steps), withCalls);
-        const dropped = droppedParameters(pipelineSource, pipeline);
-        if (dropped.size > 0) content = dropUnusedImports(dropArguments(content, dropped));
+        const dropped = droppedParameters(pipelineSource, pipelineForOutput(pipelineSource, pipelineRoot));
+        if (dropped.size > 0) change('cli:generate.ts#dropArguments', (content) => dropUnusedImports(dropArguments(content, dropped)));
       }
     }
-    content = removeImports(content, (declaration) => {
-      const target = resolveRelative(sourcePath, declaration.specifier, known);
-      return target !== undefined && isDisabledFeatureFile(target, framework, enabled);
-    });
-    content = mapSpecifiers(content, (specifier) => {
-      const target = resolveRelative(sourcePath, specifier, known);
-      if (target === undefined) {
-        if (specifier.startsWith('.')) {
-          throw new Error(`${sourcePath} imports ${specifier}, which is not part of the source`);
+    change('cli:extract/source.ts#removeImports', (content) =>
+      removeImports(content, (declaration) => {
+        const target = resolveRelative(sourcePath, declaration.specifier, known);
+        return target !== undefined && isDisabledFeatureFile(target, framework, enabled);
+      }),
+    );
+    change('cli:extract/source.ts#mapSpecifiers', (content) =>
+      mapSpecifiers(content, (specifier) => {
+        const target = resolveRelative(sourcePath, specifier, known);
+        if (target === undefined) {
+          if (specifier.startsWith('.')) {
+            throw new Error(`${sourcePath} imports ${specifier}, which is not part of the source`);
+          }
+          return undefined;
         }
-        return undefined;
-      }
-      // The app's db/index.ts re-exports one kind; the output's is that kind's own.
-      const placed =
-        target === `${framework.root}/${paths.db}/index.ts` ? `${framework.root}/${paths.db}/${dbKind}/index.ts` : target;
-      const targetOutput = placement.get(placed);
-      if (targetOutput === undefined) {
-        throw new Error(`${sourcePath} imports ${specifier}, which this generation leaves out`);
-      }
-      return outputSpecifier(outputPath, targetOutput, specifier, framework.layout);
-    });
-    files.push({
-      path: outputPath,
-      content,
-      ...(rootPath === `${paths.db}/${dbKind}/instance.ts` ? { userOwned: true } : {}),
-    });
+        // The app's db/index.ts re-exports one kind; the output's is that kind's own.
+        const placed =
+          target === `${framework.root}/${paths.db}/index.ts` ? `${framework.root}/${paths.db}/${dbKind}/index.ts` : target;
+        const targetOutput = placement.get(placed);
+        if (targetOutput === undefined) {
+          throw new Error(`${sourcePath} imports ${specifier}, which this generation leaves out`);
+        }
+        return outputSpecifier(outputPath, targetOutput, specifier, framework.layout);
+      }),
+    );
+    files.push(file);
   }
 
   const endpoints = [...stepEndpoints.values()].sort((a, b) => a.order - b.order);
@@ -293,15 +314,24 @@ export function generateProvider(options: ExtractOptions): GeneratedProvider {
   if (endpoints.length === 0) return { files: generated.sort((a, b) => a.path.localeCompare(b.path)), stepEndpoints: endpoints, stepChanges };
   const all: GeneratedFile[] = [
     ...addRoutes(generated, stepsConfig.routes, stepLayout),
-    { path: `${stepLayout.base}step-values.ts`, content: renderStepValues(endpoints, stepLayout) },
+    withContent({ path: `${stepLayout.base}step-values.ts`, content: '' }, 'cli:steps/steps.ts#renderStepValues', renderStepValues(endpoints, stepLayout)),
     options.stepsConfig === undefined
-      ? { path: `${stepLayout.base}${STEPS_CONFIG_FILENAME}`, content: renderStepsConfig(endpoints, stepLayout) }
+      ? withContent({ path: `${stepLayout.base}${STEPS_CONFIG_FILENAME}`, content: '' }, 'cli:steps/steps.ts#renderStepsConfig', renderStepsConfig(endpoints, stepLayout))
       : { path: `${stepLayout.base}${STEPS_CONFIG_FILENAME}`, content: options.stepsConfig, userOwned: true },
   ];
   return { files: all.sort((a, b) => a.path.localeCompare(b.path)), stepEndpoints: endpoints, stepChanges };
 }
 
-/** The step ids a flow document keeps for the endpoint of a file of blocks, in order; undefined without a rearrangement. */
+/** The file of the apps a source path names, by its id in the code graph: that of the library for a file withLibraries() put in place (core). */
+function sourceFileIdOf(framework: FrameworkDefinition, sourcePath: string, definition: ExtractionDefinition): string {
+  for (const [library, directory] of Object.entries(framework.libraries ?? {})) {
+    const prefix = `${framework.root}/${directory}/`;
+    if (sourcePath.startsWith(prefix)) return `${library}:${sourcePath.slice(prefix.length)}`;
+  }
+  return fileIdOf(framework.source, sourcePath, definition);
+}
+
+/** The step ids a flow document keeps for the endpoint of a pipeline, in order; undefined without a rearrangement. */
 function keptStepsOf(
   rootPath: string,
   catalog: SourceCatalog,
@@ -325,7 +355,7 @@ function importedPipelines(sourcePath: string, source: string, root: string, kno
 
 /**
  * The step files a flow document left out, when no other file imports them
- * any more (a step another block still calls stays).
+ * any more (a step another step still calls stays).
  */
 function dropUnreachableSteps(
   files: GeneratedFile[],
@@ -356,6 +386,37 @@ function isDisabledFeatureFile(sourcePath: string, framework: FrameworkDefinitio
   return owner.kind === 'feature' && !enabled.has(owner.id);
 }
 
+/**
+ * Where a run writes a source file, by path under the output directory;
+ * undefined for a file it leaves out.
+ */
+export function outputPathOf(
+  framework: FrameworkDefinition,
+  sourcePath: string,
+  enabled: ReadonlySet<string>,
+  dbKind: string,
+): string | undefined {
+  const placed = Object.entries(framework.files).find(([, path]) => path === sourcePath);
+  if (placed !== undefined) return placed[0];
+  if (!sourcePath.startsWith(`${framework.root}/`)) return undefined;
+  const rootPath = sourcePath.slice(framework.root.length + 1);
+  if (framework.omit?.includes(rootPath) === true || framework.files[rootPath] !== undefined) return undefined;
+  const db = layoutPaths(framework.layout).db;
+  const owner = ownerOf(rootPath, framework.layout);
+  if (owner.kind === 'feature' && !enabled.has(owner.id)) return undefined;
+  if (owner.kind === 'db') {
+    if (owner.id !== dbKind) return undefined;
+    // db/<kind>/x.ts → db/x.ts: the kind's index.ts is the db/index.ts of the output.
+    return `${db}/${rootPath.slice(`${db}/${dbKind}/`.length)}`;
+  }
+  return rootPath === `${db}/index.ts` ? undefined : rootPath;
+}
+
+/** What a file of a source belongs to: a feature, a db kind, or every generation. */
+export function ownerOfSource(framework: FrameworkDefinition, sourcePath: string): Owner {
+  return sourcePath.startsWith(`${framework.root}/`) ? ownerOf(sourcePath.slice(framework.root.length + 1), framework.layout) : { kind: 'base' };
+}
+
 /** Which source files the run writes, and where. */
 function selectFiles(
   framework: FrameworkDefinition,
@@ -363,29 +424,15 @@ function selectFiles(
   enabled: ReadonlySet<string>,
   dbKind: string,
 ): Map<string, string> {
-  const placement = new Map<string, string>();
-  const left = new Set([...(framework.omit ?? []), ...Object.keys(framework.files)]);
-  const db = layoutPaths(framework.layout).db;
-  for (const sourcePath of sourceFiles.keys()) {
-    if (!sourcePath.startsWith(`${framework.root}/`)) continue;
-    const rootPath = sourcePath.slice(framework.root.length + 1);
-    if (left.has(rootPath)) continue;
-    const owner = ownerOf(rootPath, framework.layout);
-    if (owner.kind === 'feature' && !enabled.has(owner.id)) continue;
-    if (owner.kind === 'db') {
-      if (owner.id !== dbKind) continue;
-      // db/<kind>/x.ts → db/x.ts: the kind's index.ts is the db/index.ts of the output.
-      placement.set(sourcePath, `${db}/${rootPath.slice(`${db}/${dbKind}/`.length)}`);
-      continue;
-    }
-    if (rootPath === `${db}/index.ts`) continue;
-    placement.set(sourcePath, rootPath);
-  }
   for (const [outputPath, sourcePath] of Object.entries(framework.files)) {
     if (!sourceFiles.has(sourcePath)) {
       throw new Error(`extract.json places ${sourcePath} at ${outputPath}, but the source has no such file`);
     }
-    placement.set(sourcePath, outputPath);
+  }
+  const placement = new Map<string, string>();
+  for (const sourcePath of sourceFiles.keys()) {
+    const outputPath = outputPathOf(framework, sourcePath, enabled, dbKind);
+    if (outputPath !== undefined) placement.set(sourcePath, outputPath);
   }
   return placement;
 }
@@ -424,35 +471,37 @@ export function renderCustomScopes(source: string, scopes: readonly string[]): s
 }
 
 /**
- * A file of blocks (a pipeline.ts) without the owner blocks of the disabled
- * features and, with a flow document, without the steps it leaves out and in
- * the order it lists (keep: the step ids of the endpoint, in order). The values a removed block
- * defined (its step's produces) that the code left still reads become
- * `const <name> = undefined;`, unless the endpoint has them before its first
- * step (initial) or a remaining step defines them. Then the bindings, the
- * parameters of the block function (with the arguments its callers in the
- * file pass for them) and the imports nothing reads any more are dropped.
+ * A pipeline (or the page of a screen without one) without the steps of the
+ * disabled features and, with a flow document, without the steps it leaves
+ * out and in the order it lists (keep: the step ids of the endpoint, in
+ * order). The values a step that is gone gave (its produces) that the code
+ * left still reads become `const <name> = undefined;`, unless the endpoint
+ * has them before its first step (initial) or a remaining step gives them.
+ * Then the bindings, the parameters of the functions that run the steps (with
+ * the arguments their callers in the file pass for them) and the imports
+ * nothing reads any more are dropped.
  */
 export function transformPipeline(
   source: string,
+  ranges: readonly StepRange[],
   rootPath: string,
   enabled: ReadonlySet<string>,
   catalog: SourceCatalog,
   keep?: readonly string[],
-  withCalls?: (source: string, endpoint: EndpointMeta, rootPath: string) => string,
+  withCalls?: (pieces: readonly Piece[], endpoint: EndpointMeta, rootPath: string) => readonly Piece[],
 ): string {
   const endpoint = endpointOfPipeline(rootPath, catalog);
   const produces = new Map<string, readonly string[]>(
     catalog.steps.filter((meta) => meta.endpoint === endpoint?.id).map((meta) => [meta.id, meta.produces]),
   );
-  const isRemoved = (block: OwnerBlock) =>
-    (block.feature !== undefined && !enabled.has(block.feature)) || (keep !== undefined && !keep.includes(block.id));
-  let result = removeBlocks(source, isRemoved, produces, new Set(endpoint?.initial ?? []));
-  if (keep !== undefined) result = reorderOwnerBlocks(result, keep);
+  const isRemoved = (step: StepPiece) =>
+    (step.feature !== undefined && !enabled.has(step.feature)) || (keep !== undefined && !keep.includes(step.id));
+  let pieces: readonly Piece[] = leaveOut(cutAtSteps(source, ranges), isRemoved, produces, new Set(endpoint?.initial ?? []));
+  if (keep !== undefined) pieces = inOrder(pieces, keep);
   // Before the bindings nothing reads are dropped: a function of steps.config.ts may be the only reader of one.
-  if (withCalls !== undefined && endpoint !== undefined) result = withCalls(result, endpoint, rootPath);
-  if (result === source) return source;
-  return dropUnusedImports(dropUnusedParameters(dropUnusedBindings(result)));
+  if (withCalls !== undefined && endpoint !== undefined) pieces = withCalls(pieces, endpoint, rootPath);
+  if (textOf(pieces) === source) return source;
+  return dropUnusedImports(dropUnusedParameters(dropUnusedBindings(pieces), functionsWithSteps(pieces)));
 }
 
 /**
@@ -495,8 +544,8 @@ function inStepOrder(source: string, order: readonly string[]): string {
 
 /**
  * An endpoint.ts without the given steps: their lines in
- * `steps` and the edges that start or end at them (one per line, as the apps
- * write them). A fork at a removed step spans lines and is refused. The
+ * `steps`, the edges that start or end at them (one per line, as the apps
+ * write them) and their ids in `off` (on one line). A fork at a removed step spans lines and is refused. The
  * journeys name endpoints, not steps, and are kept.
  */
 export function withoutStepsOf(source: string, removed: ReadonlySet<string>): string {
@@ -504,6 +553,12 @@ export function withoutStepsOf(source: string, removed: ReadonlySet<string>): st
   let inJourneys = false;
   const kept = source
     .split('\n')
+    .flatMap((line) => {
+      const off = /^(\s*off: \[)(.*)(\],)$/.exec(line);
+      if (off === null) return [line];
+      const steps = (off[2] as string).split(', ').filter((step) => !removed.has(step.slice(1, -1)));
+      return steps.length === 0 ? [] : [`${off[1]}${steps.join(', ')}${off[3]}`];
+    })
     .filter((line) => {
       if (/^\s*journeys: \[/.test(line)) inJourneys = true;
       else if (inJourneys && /^\s*\],?\s*$/.test(line)) inJourneys = false;
@@ -550,31 +605,30 @@ function stepsNamedBy(source: string): string[] {
 }
 
 /**
- * The source without the blocks isRemoved picks. The values a removed block
- * defined (produces of its step) that the code left still reads become
+ * The pieces without the steps isRemoved picks. The values one of them gave
+ * (the produces of its step meta) that the code left still reads become
  * `const <name> = undefined;`, unless they are there before the first step
- * (initial), a remaining step defines them, or the code declares them itself.
+ * (initial), a remaining step gives them, or the code declares them itself.
  */
-function removeBlocks(
-  source: string,
-  isRemoved: (block: OwnerBlock) => boolean,
+function leaveOut(
+  pieces: readonly Piece[],
+  isRemoved: (step: StepPiece) => boolean,
   produces: ReadonlyMap<string, readonly string[]>,
   initial: ReadonlySet<string>,
-): string {
-  const blocks = parseOwnerBlocks(source);
-  if (!blocks.some(isRemoved)) return source;
-  const remaining = blocks.filter((block) => !isRemoved(block));
-  const definedByRemaining = new Set(remaining.flatMap((block) => produces.get(block.id) ?? []));
-  const kept = withoutImports(removeOwnerBlocks(source, isRemoved));
+): readonly Piece[] {
+  if (!stepsOf(pieces).some(isRemoved)) return pieces;
+  const remaining = withoutSteps(pieces, isRemoved);
+  const given = new Set(stepsOf(remaining).flatMap((step) => produces.get(step.id) ?? []));
+  const kept = withoutImports(textOf(remaining));
   const stillRead = identifiersIn(kept);
-  return removeOwnerBlocks(source, isRemoved, (block) =>
-    (produces.get(block.id) ?? []).filter(
-      (name) => stillRead.has(name) && !initial.has(name) && !definedByRemaining.has(name) && !isDeclared(kept, name),
-    ),
+  return withoutSteps(pieces, isRemoved, (step) =>
+    (produces.get(step.id) ?? [])
+      .filter((name) => stillRead.has(name) && !initial.has(name) && !given.has(name) && !isDeclared(kept, name))
+      .map((name) => `${step.indent}const ${name} = undefined;`),
   );
 }
 
-/** Whether the code declares the name itself (a `let` before the blocks the removed one assigned). */
+/** Whether the code declares the name itself (a `let` before the steps the removed one assigned). */
 function isDeclared(code: string, name: string): boolean {
   return (
     new RegExp(`\\b(?:let|const|var)\\s+${name}\\b`).test(code) ||
@@ -584,37 +638,6 @@ function isDeclared(code: string, name: string): boolean {
 
 function withoutImports(source: string): string {
   return removeImports(source, () => true);
-}
-
-/**
- * Put the owner blocks in the order of `order`. The blocks of a pipeline sit
- * one after the other, so their run is cut into one chunk per block and the
- * chunks are put back in the new order, a blank line apart. A block whose id
- * order does not list keeps its place relative to the others.
- */
-export function reorderOwnerBlocks(source: string, order: readonly string[]): string {
-  const blocks = parseOwnerBlocks(source);
-  if (blocks.length < 2) return source;
-  const lines = source.split('\n');
-  const first = blocks[0]!.startLine;
-  const last = blocks[blocks.length - 1]!.endLine;
-  const chunks = blocks.map((block, index) => {
-    const end = index + 1 < blocks.length ? blocks[index + 1]!.startLine - 1 : block.endLine;
-    const chunk = lines.slice(block.startLine, end + 1);
-    while (chunk.length > 0 && chunk[chunk.length - 1]!.trim() === '') chunk.pop();
-    return { id: block.id, chunk };
-  });
-  const rank = (id: string) => {
-    const position = order.indexOf(id);
-    return position === -1 ? Number.MAX_SAFE_INTEGER : position;
-  };
-  const sorted = chunks
-    .map((chunk, index) => ({ ...chunk, index }))
-    .sort((a, b) => rank(a.id) - rank(b.id) || a.index - b.index);
-  if (sorted.every((chunk, index) => chunk.index === index)) return source;
-  const region = sorted.flatMap((chunk, index) => (index === 0 ? chunk.chunk : ['', ...chunk.chunk]));
-  lines.splice(first, last - first + 1, ...region);
-  return lines.join('\n');
 }
 
 /**
@@ -669,30 +692,29 @@ function endpointOfPipeline(rootPath: string, catalog: SourceCatalog) {
 }
 
 /**
- * Drop the bindings of the owner blocks that nothing reads (a removed block
- * was their only reader): `const name = expr;` becomes `expr;`, and a name of
- * `const { a, b } = expr;` leaves the pattern. Without this, a project built
- * with noUnusedLocals would reject the output.
+ * The text of the pieces without the bindings of their steps that nothing
+ * reads (a step that is gone was their only reader): `const name = expr;`
+ * becomes `expr;`, and a name of `const { a, b } = expr;` leaves the pattern.
+ * Without this, a project built with noUnusedLocals would reject the output.
  */
-export function dropUnusedBindings(source: string): string {
-  const lines = source.split('\n');
-  for (const block of parseOwnerBlocks(source)) {
-    for (let index = block.startLine + 1; index <= block.endLine; index += 1) {
-      const line = lines[index] ?? '';
-      const single = /^(\s*)const ([A-Za-z_$][\w$]*) =( ?)(.*)$/.exec(line);
-      const pattern = /^(\s*)const \{ ([\w$, ]+) \} = (.*)$/.exec(line);
-      if (single) {
-        const [, indent, name, , rest] = single;
-        if (isReadElsewhere(lines, index, name ?? '')) continue;
-        lines[index] = `${indent}${rest ?? ''}`;
-      } else if (pattern) {
-        const [, indent, namesText, rest] = pattern;
-        const names = (namesText ?? '').split(',').map((name) => name.trim()).filter(Boolean);
-        if (names.some((name) => name.includes(':'))) continue;
-        const kept = names.filter((name) => isReadElsewhere(lines, index, name));
-        if (kept.length === names.length) continue;
-        lines[index] = kept.length === 0 ? `${indent}${rest ?? ''}` : `${indent}const { ${kept.join(', ')} } = ${rest ?? ''}`;
-      }
+export function dropUnusedBindings(pieces: readonly Piece[]): string {
+  const lines = linesOf(pieces);
+  for (const [index, inStep] of linesInSteps(pieces).entries()) {
+    if (!inStep) continue;
+    const line = lines[index] ?? '';
+    const single = /^(\s*)const ([A-Za-z_$][\w$]*) =( ?)(.*)$/.exec(line);
+    const pattern = /^(\s*)const \{ ([\w$, ]+) \} = (.*)$/.exec(line);
+    if (single) {
+      const [, indent, name, , rest] = single;
+      if (isReadElsewhere(lines, index, name ?? '')) continue;
+      lines[index] = `${indent}${rest ?? ''}`;
+    } else if (pattern) {
+      const [, indent, namesText, rest] = pattern;
+      const names = (namesText ?? '').split(',').map((name) => name.trim()).filter(Boolean);
+      if (names.some((name) => name.includes(':'))) continue;
+      const kept = names.filter((name) => isReadElsewhere(lines, index, name));
+      if (kept.length === names.length) continue;
+      lines[index] = kept.length === 0 ? `${indent}${rest ?? ''}` : `${indent}const { ${kept.join(', ')} } = ${rest ?? ''}`;
     }
   }
   return lines.join('\n');
@@ -832,21 +854,21 @@ function callsOf(source: string, name: string): BracketedList[] {
 }
 
 /**
- * Drop the parameters of the block function of a pipeline that nothing reads
- * (a removed owner block was their only reader), with the argument each call
- * in the module passes for them. A value the handler declared only to pass
- * it (`const responseHeaders: ResponseHeaders = {};`) and that is then read
- * once more, as the last argument of toResponse(), goes too. Only a function
- * whose body holds owner blocks is touched. Without this, a project built
- * with noUnusedParameters would reject the output.
+ * Drop the parameters of the functions that run the steps of a pipeline
+ * (names) that nothing reads (a step that is gone was their only reader),
+ * with the argument each call in the module passes for them. A value the
+ * handler declared only to pass it (`const responseHeaders: ResponseHeaders =
+ * {};`) and that is then read once more, as the last argument of
+ * toResponse(), goes too. Without this, a project built with
+ * noUnusedParameters would reject the output.
  */
-export function dropUnusedParameters(source: string): string {
+export function dropUnusedParameters(source: string, names: ReadonlySet<string>): string {
   let result = source;
   for (const name of functionDeclarations(source).map((declaration) => declaration.name)) {
+    if (!names.has(name)) continue;
     const declaration = functionDeclarations(result).find((candidate) => candidate.name === name);
     if (!declaration) continue;
     const body = result.slice(declaration.bodyOpen, declaration.bodyClose + 1);
-    if (!/^[ \t]*\/\/ \[[\w-]+\]/m.test(body)) continue;
     const read = identifiersIn(body);
     const unread = declaration.parameters.entries
       .map((parameter, index) => ({ name: parameterName(parameter), index }))

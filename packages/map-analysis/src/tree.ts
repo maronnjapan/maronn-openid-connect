@@ -16,26 +16,21 @@
  * - In any other expression, `?:`, `??`, `||`, `&&` and the logical
  *   assignments with a call in an arm are cond-expr nodes, and a callback a
  *   call runs (`items.map((x) => f(x))`) is a loop.
- * - A marker (`// [step-id] (feature: id) Label — Spec`) opens a block: the
- *   statements of its list up to the next marker, or up to a statement that
- *   holds markers of its own.
+ * - A statement that calls the function of a step of the pipeline opens a
+ *   block: it and the statements after it, up to the next such statement of
+ *   the list (packages/code-graph steps.ts, the ranges the CLI cuts the
+ *   pipelines at).
  *
  * The words of a node come from the code (words.ts), replaced by the comment
  * above the statement or the JSDoc of what it calls when there is one.
  */
 import type { Branch, CallTarget, FlowTree, StepMark, TreeNode } from './model.js';
-import { SyntaxKind, getLeadingCommentRanges, type Node, type SourceFile } from './ts.js';
-import { any, codeText, endLine, is, isFunctionLike, lineAt, nameOf, startLine, stringOf, textOf, unwrap, walk } from './ast.js';
-import type { FileResolution } from './resolve.js';
+import { any, argumentsOf, calleeOf, choicesOf, codeText, endLine, getLeadingCommentRanges, implementationCalls, is, isFunctionLike, lineAt, nameOf, relationsOf, startLine, stepGroups, stringOf, SyntaxKind, textOf, unwrap, type FileResolution, type Node, type PipelineStep, type SourceFile } from '@maronn-openid-connect/code-graph';
 import { ends, nodesOf } from './walk.js';
-import { SIDE_WORDS, actionWords, bindingNames, conditionWords, errorWords, predicateWords, shorten } from './words.js';
+import { calledIn, SIDE_WORDS, actionWords, bindingNames, conditionWords, errorWords, predicateWords, shorten } from './words.js';
 
 // Whether a list ends its frame, and the nodes of a tree, are the walk's to say (walk.ts, which the page shares); the analysis reads them from here as before.
 export { ends, nodesOf };
-
-/** A marker line: `// [id] (feature: f) Label — Spec`. */
-const MARKER = /^\/\/ \[([a-z0-9-]+)\](?: \(feature: ([a-z0-9-]+)\))? (.*)$/;
-const MARKER_IN_TEXT = /^[ \t]*\/\/ \[[a-z0-9-]+\](?: \(feature: [a-z0-9-]+\))? /m;
 
 /** The methods whose callback runs once an element. */
 const ITERATION = new Set(['map', 'forEach', 'filter', 'flatMap', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'reduce', 'reduceRight', 'sort', 'toSorted']);
@@ -47,6 +42,8 @@ export interface TreeContext {
   summaryOf(target: CallTarget): string | undefined;
   /** The step a function is (a step of Hono is a function of its own). */
   stepOf(functionId: string): StepMark | undefined;
+  /** The steps the file runs, by the local names of their functions: those of a pipeline; empty for any other file. */
+  steps: ReadonlyMap<string, PipelineStep>;
   /** Join the lines of a comment into a paragraph (packages/cli prose.ts). */
   joinLines(lines: string[]): string;
 }
@@ -89,7 +86,7 @@ export interface BuiltTree {
 
 type Mode = 'value' | 'condition';
 
-/** The text of a comment without its markers, on lines. */
+/** The text of a comment without the marks that open and close it, on lines. */
 function commentLines(text: string): string[] {
   if (text.startsWith('//')) return [text.slice(2).trim()];
   return text
@@ -158,7 +155,6 @@ function flat(text: string): string {
 
 class Builder {
   readonly own = new Map<TreeNode, string>();
-  readonly deferred = new Set<string>();
   readonly implementations: Array<{ member: string; lines: [number, number]; calls?: string[] }> = [];
   readonly uses = new Map<TreeNode, ValueUse[]>();
   /** A name → the block that declares it (and the feature of the block). */
@@ -291,37 +287,15 @@ class Builder {
     return `${open} ${names.slice(0, 4).join(', ')}${names.length > 4 ? ', …' : ''} ${close}`;
   }
 
-  // ---- comments and markers
+  // ---- comments
 
-  /** The comments right above a statement: the marker among them, and the words of the others. */
-  private comments(statement: Node): { marker?: StepMark; markerLine?: number; note?: string } {
-    const ranges = getLeadingCommentRanges(this.file.text, statement.pos) ?? [];
-    let marker: StepMark | undefined;
-    let markerLine: number | undefined;
-    let notes: string[][] = [];
-    for (const range of ranges) {
-      const text = this.file.text.slice(range.pos, range.end);
-      const found = MARKER.exec(text.trim());
-      if (found !== null) {
-        const [label, spec] = (found[3] as string).split(/ — /, 2) as [string, string?];
-        marker = { id: found[1] as string, label: label.trim(), ...(found[2] === undefined ? {} : { feature: found[2] }), ...(spec === undefined ? {} : { spec: spec.trim() }) };
-        markerLine = lineAt(this.file, range.pos);
-        // The words above a marker are about the block before it.
-        notes = [];
-        continue;
-      }
-      const lines = commentLines(text);
-      if (isDirective(lines)) continue;
-      notes.push(lines);
-    }
+  /** The words of the comments right above a statement. */
+  private noteAbove(statement: Node): string | undefined {
+    const notes = (getLeadingCommentRanges(this.file.text, statement.pos) ?? [])
+      .map((range) => commentLines(this.file.text.slice(range.pos, range.end)))
+      .filter((lines) => !isDirective(lines));
     const words = notes.map((lines) => this.context.joinLines(lines.filter((line) => line !== ''))).filter((line) => line !== '');
-    const note = words.length === 0 ? undefined : shorten(this.context.joinLines(words), 220);
-    return { ...(marker === undefined ? {} : { marker, markerLine: markerLine as number }), ...(note === undefined ? {} : { note }) };
-  }
-
-  /** Whether a statement holds a marker below its first token (a `try` whose blocks are steps). */
-  private holdsMarker(statement: Node): boolean {
-    return MARKER_IN_TEXT.test(this.file.text.slice(statement.getStart(this.file), statement.end));
+    return words.length === 0 ? undefined : shorten(this.context.joinLines(words), 220);
   }
 
   // ---- lists
@@ -332,66 +306,43 @@ class Builder {
    * last line, so blank lines and comments go with the statement below them.
    */
   list(statements: readonly Node[], from: number, last?: number): TreeNode[] {
-    type Entry = { statement: Node; note?: string };
-    type Item = Entry | { block: StepMark; line: number; items: Entry[] };
-    const items: Item[] = [];
-    let open: { block: StepMark; line: number; items: Entry[] } | undefined;
-    for (const statement of statements) {
-      if (statement.kind === SyntaxKind.EmptyStatement) continue;
-      const { marker, markerLine, note } = this.comments(statement);
-      const inner = this.holdsMarker(statement);
-      if (marker !== undefined) {
-        open = { block: marker, line: markerLine ?? this.start(statement), items: [] };
-        items.push(open);
-      } else if (inner) {
-        open = undefined;
-      }
-      const entry: Entry = note === undefined ? { statement } : { statement, note };
-      if (open !== undefined) open.items.push(entry);
-      else items.push(entry);
-      if (inner && marker !== undefined) open = undefined;
-    }
     const nodes: TreeNode[] = [];
     let previous = from - 1;
-    for (const item of items) {
-      if (!('block' in item)) {
-        const node = this.statement(item.statement, item.note);
-        if (node === undefined) continue;
-        node.lines = [Math.min(previous + 1, this.start(item.statement)), this.end(item.statement)];
-        nodes.push(node);
-        previous = node.lines[1];
+    /** Add the node of a statement to a list, on the lines after the ones before it. */
+    const add = (list: TreeNode[], statement: Node): boolean => {
+      const node = this.statement(statement, this.noteAbove(statement));
+      if (node === undefined) return false;
+      node.lines = [Math.min(previous + 1, this.start(statement)), this.end(statement)];
+      list.push(node);
+      previous = node.lines[1];
+      return true;
+    };
+    for (const { step, statements: own } of stepGroups(statements.filter((statement) => statement.kind !== SyntaxKind.EmptyStatement), this.context.steps)) {
+      if (step === undefined) {
+        for (const statement of own) add(nodes, statement);
         continue;
       }
-      const last = item.items[item.items.length - 1]?.statement;
-      if (last === undefined) continue;
-      const lastLine = this.end(last);
+      const feature = step.feature === undefined ? {} : { feature: step.feature };
+      const children: TreeNode[] = [];
       const block: TreeNode = {
         id: '',
         kind: 'block',
-        lines: [Math.min(previous + 1, item.line), lastLine],
-        code: `[${item.block.id}]`,
-        text: item.block.label,
-        from: 'comment',
-        step: item.block,
-        ...(item.block.feature === undefined ? {} : { feature: item.block.feature }),
-        branches: [],
+        lines: [Math.min(previous + 1, this.start(own[0] as Node)), this.end(own[own.length - 1] as Node)],
+        code: `[${step.id}]`,
+        text: step.label,
+        from: 'doc',
+        step: { id: step.id, label: step.label, ...feature, ...(step.spec === undefined ? {} : { spec: step.spec }) },
+        ...feature,
+        branches: [{ key: 'body', label: step.label, nodes: children }],
       };
       this.blocks.push(block);
-      const children: TreeNode[] = [];
-      // The marker's line is the block's own; its statements share the lines below it.
-      let inside = item.line;
-      for (const entry of item.items) {
-        const node = this.statement(entry.statement, entry.note);
-        if (node === undefined) continue;
-        node.lines = [Math.min(inside + 1, this.start(entry.statement)), this.end(entry.statement)];
-        children.push(node);
-        inside = node.lines[1];
-        for (const name of this.declaredNames(entry.statement)) this.declaredBy.set(name, { block, ...(item.block.feature === undefined ? {} : { feature: item.block.feature }) });
+      for (const statement of own) {
+        if (!add(children, statement)) continue;
+        for (const name of this.declaredNames(statement)) this.declaredBy.set(name, { block, ...feature });
       }
       this.blocks.pop();
-      block.branches = [{ key: 'body', label: item.block.label, nodes: children }];
       nodes.push(block);
-      previous = lastLine;
+      previous = block.lines[1];
     }
     // The lines after the last statement (a trailing comment, blank lines) are the last node's.
     const tail = nodes[nodes.length - 1];
@@ -509,7 +460,6 @@ class Builder {
       }
       case SyntaxKind.FunctionDeclaration:
       case SyntaxKind.ClassDeclaration: {
-        this.defer(statement);
         const name = nameOf(any(statement)['name']) ?? '';
         const keyword = statement.kind === SyntaxKind.ClassDeclaration ? 'class' : 'function';
         const definition: TreeNode = { id: '', kind: 'action', lines, code: `${keyword} ${name}`, text: `\`${name}\` を定義する`, from: 'code' };
@@ -816,20 +766,26 @@ class Builder {
       case SyntaxKind.ArrowFunction:
       case SyntaxKind.FunctionExpression:
       case SyntaxKind.ClassExpression:
-        this.defer(node);
+        return;
+      case SyntaxKind.JsxOpeningElement:
+      case SyntaxKind.JsxSelfClosingElement:
+        // A component runs where its element is rendered; an element of HTML only holds expressions.
+        if (calleeOf(node) !== undefined) this.call(node, mode, out);
+        else for (const value of argumentsOf(node)) this.collect(value, mode, out);
         return;
       case SyntaxKind.ObjectLiteralExpression:
         for (const property of any(node)['properties'] as Node[]) {
           if (is(property, SyntaxKind.PropertyAssignment)) {
             const value = unwrap(property['initializer'] as Node);
-            if (isFunctionLike(value) || this.context.resolution.implementations.has(property)) this.implementation(property, value);
-            else this.collect(property['initializer'] as Node, mode, out);
+            if (isFunctionLike(value) || this.context.resolution.implementations.has(property)) this.implementation(property);
+            // What picks or makes the function of the property runs here (`enabled ? a : createB()`).
+            if (!isFunctionLike(value)) this.collect(property['initializer'] as Node, mode, out);
           } else if (is(property, SyntaxKind.SpreadAssignment)) {
             this.collect(property['expression'] as Node, mode, out);
           } else if (is(property, SyntaxKind.ShorthandPropertyAssignment) && this.context.resolution.implementations.has(property)) {
-            this.implementation(property, property['name'] as Node);
+            this.implementation(property);
           } else if (is(property, SyntaxKind.MethodDeclaration) || is(property, SyntaxKind.GetAccessor) || is(property, SyntaxKind.SetAccessor)) {
-            this.implementation(property, property);
+            this.implementation(property);
           }
         }
         return;
@@ -841,60 +797,12 @@ class Builder {
     }
   }
 
-  /** A definition inside the frame: what it calls runs later, so it is deferred, not a node. */
-  private defer(node: Node): void {
-    walk(node, (inner) => {
-      if (is(inner, SyntaxKind.CallExpression)) {
-        const target = this.context.resolution.targets.get(inner);
-        if (target !== undefined && target.kind !== 'untraceable') this.deferred.add(target.id);
-      }
-      return true;
-    });
-  }
-
-  /** A property of an object literal that is a function: deferred, and an implementation when it implements a member, with what it calls. */
-  private implementation(property: Node, value: Node): void {
-    this.defer(value);
-    const member = this.context.resolution.implementations.get(property);
-    if (member === undefined) return;
-    const reference = this.context.resolution.references.get(value);
-    const calls = reference?.target !== undefined && reference.target.kind !== 'untraceable'
-      ? [reference.target.id]
-      : this.callsIn(reference?.definition ?? value);
-    for (const callee of calls) this.deferred.add(callee);
-    this.implementations.push({ member, lines: [this.start(property), this.end(property)], ...(calls.length > 0 ? { calls } : {}) });
-  }
-
-  /**
-   * The functions of the catalog and the members a definition calls, by id,
-   * in the order of the code; a call of a function the frame defines itself
-   * (`revokeConsentAndTokens(…)`) counts what that function calls.
-   */
-  private callsIn(definition: Node, seen: Set<Node> = new Set()): string[] {
-    const calls: string[] = [];
-    const add = (id: string) => {
-      if (!calls.includes(id)) calls.push(id);
-    };
-    seen.add(definition);
-    walk(definition, (inner) => {
-      if (inner !== definition && isFunctionLike(inner)) return false;
-      if (!is(inner, SyntaxKind.CallExpression)) return true;
-      const target = this.context.resolution.targets.get(inner);
-      if (target !== undefined && target.kind !== 'untraceable') add(target.id);
-      const local = this.context.resolution.locals.get(inner);
-      if (local !== undefined && !seen.has(local)) for (const id of this.callsIn(local, seen)) add(id);
-      if (this.context.resolution.iterations.has(inner)) {
-        for (const argument of any(inner)['arguments'] as Node[]) {
-          const value = unwrap(argument);
-          const reference = this.context.resolution.references.get(value);
-          if (reference?.target !== undefined && reference.target.kind !== 'untraceable') add(reference.target.id);
-          const callback = reference?.definition ?? (isFunctionLike(value) ? value : undefined);
-          if (callback !== undefined && !seen.has(callback)) for (const id of this.callsIn(callback, seen)) add(id);
-        }
-      }
-      return true;
-    });
-    return calls;
+  /** A property of an object literal that is a function: an implementation when it implements a member, with what it calls. */
+  private implementation(property: Node): void {
+    const members = this.context.resolution.implementations.get(property);
+    if (members === undefined) return;
+    const calls = implementationCalls(property, this.context.resolution);
+    for (const member of members) this.implementations.push({ member, lines: [this.start(property), this.end(property)], ...(calls.length > 0 ? { calls } : {}) });
   }
 
   private condExpr(node: Node, operator: string, test: Node, pre: TreeNode[], branches: Branch[]): TreeNode {
@@ -903,7 +811,7 @@ class Builder {
     this.own.set(condition, `${this.code(test)} ${operator}`);
     if (pre.length > 0) condition.pre = pre;
     const calls = branches.flatMap((branch) => branch.nodes).filter((child) => child.kind === 'call');
-    const first = calls[0]?.code.replace(/\(.*$/, '()');
+    const first = calls[0] === undefined ? undefined : calledIn(calls[0].code);
     const side = operator.startsWith('??') ? 'が無ければ' : operator.startsWith('&&') ? 'が真なら' : operator.startsWith('||') ? 'が偽なら' : 'で分けて';
     if (first !== undefined) {
       condition.text = operator === '?:' ? `${subject} で分けて呼ぶ` : `${subject} ${side} ${first} を呼ぶ`;
@@ -927,7 +835,7 @@ class Builder {
 
   /** A call: what its callee and arguments evaluate, the callbacks it runs, then the call itself when it reaches the catalog or a member. */
   private call(node: Node, mode: Mode, out: TreeNode[]): void {
-    const callee = any(node)['expression'] as Node;
+    const callee = (is(node, SyntaxKind.CallExpression) ? node['expression'] : calleeOf(node)) as Node;
     const inner = unwrap(callee);
     if (is(inner, SyntaxKind.PropertyAccessExpression)) this.collect(inner['expression'] as Node, mode, out);
     else if (is(inner, SyntaxKind.ElementAccessExpression)) {
@@ -936,21 +844,20 @@ class Builder {
     } else if (!is(inner, SyntaxKind.Identifier)) this.collect(callee, mode, out);
     const callbacks: Node[] = [];
     const callbackTargets: Array<{ value: Node; target: CallTarget }> = [];
-    for (const argument of any(node)['arguments'] as Node[]) {
-      const value = unwrap(argument);
-      if (is(value, SyntaxKind.ArrowFunction) || is(value, SyntaxKind.FunctionExpression)) callbacks.push(value);
-      else {
-        const reference = this.context.resolution.references.get(value);
-        if (reference?.target !== undefined && reference.target.kind !== 'untraceable') {
-          if (this.context.resolution.iterations.has(node)) callbackTargets.push({ value, target: reference.target });
-          else this.deferred.add(reference.target.id);
+    const iterates = this.context.resolution.iterations.has(node);
+    for (const argument of argumentsOf(node)) {
+      const choices = choicesOf(argument);
+      if (iterates) {
+        for (const choice of choices) {
+          for (const { target, definition } of this.context.resolution.references.get(choice) ?? []) {
+            if (definition !== undefined) callbacks.push(definition);
+            else if (target.kind !== 'untraceable') callbackTargets.push({ value: choice, target });
+          }
         }
-        if (reference?.definition !== undefined) {
-          if (this.context.resolution.iterations.has(node)) callbacks.push(reference.definition);
-          else this.defer(reference.definition);
-        }
-        this.collect(argument, mode, out);
       }
+      const value = choices[0] as Node;
+      if (choices.length === 1 && (is(value, SyntaxKind.ArrowFunction) || is(value, SyntaxKind.FunctionExpression))) callbacks.push(value);
+      else this.collect(argument, mode, out);
     }
     for (const callback of callbacks) {
       const loop = this.callback(node, callback);
@@ -1009,7 +916,7 @@ class Builder {
     if (!nodes.some((node) => holds(node, (child) => child.kind === 'call' || child.kind === 'throw'))) return undefined;
     const lines: [number, number] = [this.start(call), this.end(call)];
     for (const node of nodesOf(nodes)) node.lines = lines;
-    const name = this.text(unwrap(any(call)['expression'] as Node));
+    const name = this.text(calleeOf(call) as Node);
     const loop: TreeNode = {
       id: '',
       kind: 'loop',
@@ -1023,26 +930,22 @@ class Builder {
     return loop;
   }
 
-  /** The callback a call runs, as a loop over its body; undefined when the body calls nothing of the catalog and throws nothing. */
+  /** The callback a call runs, as a loop over its body; undefined when the body calls nothing of the catalog and throws nothing, or for a function already being inlined. */
   private callback(call: Node, fn: Node): TreeNode | undefined {
-    const callee = unwrap(any(call)['expression'] as Node);
+    const callee = calleeOf(call) as Node;
     const method = is(callee, SyntaxKind.PropertyAccessExpression) ? nameOf(callee['name']) : undefined;
     // A registration may invoke its callback much later, or never. Only the known
     // iteration operations justify execution here; other wiring has its own diagnostics.
-    if (method === undefined || !ITERATION.has(method) || !this.context.resolution.iterations.has(call)) {
-      this.defer(fn);
-      return undefined;
-    }
+    if (method === undefined || !ITERATION.has(method) || !this.context.resolution.iterations.has(call) || this.inlining.includes(fn)) return undefined;
     const body = any(fn)['body'] as Node;
+    this.inlining.push(fn);
     this.callbackDepth += 1;
     const nodes = is(body, SyntaxKind.Block)
       ? this.list(body['statements'] as Node[], this.start(body) + 1, this.end(body) - 1)
       : this.evaluate(body, 'value');
     this.callbackDepth -= 1;
-    if (!nodes.some((node) => holds(node, (child) => child.kind === 'call' || child.kind === 'throw'))) {
-      this.defer(fn);
-      return undefined;
-    }
+    this.inlining.pop();
+    if (!nodes.some((node) => holds(node, (child) => child.kind === 'call' || child.kind === 'throw'))) return undefined;
     const iterates = method !== undefined && ITERATION.has(method);
     const head = shorten(`${this.compact(callee)}(…)`, 60);
     const loop: TreeNode = {
@@ -1122,6 +1025,8 @@ export function buildTree(context: TreeContext, input: FrameInput): BuiltTree {
     nodes,
   };
   if (builder.implementations.length > 0) tree.implements = builder.implementations;
-  if (builder.deferred.size > 0) tree.deferred = [...builder.deferred].sort();
+  const run = new Set([...nodesOf(nodes)].flatMap((node) => (node.target === undefined || node.target.kind === 'untraceable' ? [] : [node.target.id])));
+  const deferred = relationsOf(input.declaration, context.resolution).filter((id) => !run.has(id));
+  if (deferred.length > 0) tree.deferred = deferred.sort();
   return { tree, uses: builder.uses, own: builder.own };
 }

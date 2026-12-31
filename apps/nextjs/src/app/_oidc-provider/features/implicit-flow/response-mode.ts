@@ -9,7 +9,6 @@ export const contribution = contribute({
   endpoint: 'consent',
   step: 'build-authorization-response',
   feature: 'implicit-flow',
-  calls: ['buildFragmentResponseUrl'],
   spec: 'OAuth 2.0 Multiple Response Type Encoding Practices §2.1',
 });
 

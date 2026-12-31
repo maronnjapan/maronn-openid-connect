@@ -287,3 +287,9 @@ export function actionWords(code: string): string {
 export function errorWords(name: string, code: string | undefined): string {
   return code === undefined ? name : `${name}(${code})`;
 }
+
+/** What the code of a call calls: `verifyClient()`, or `<Layout>` for a component, whose attributes may hold a call of their own. */
+export function calledIn(code: string): string {
+  const component = /^(?:[^<=]*=\s*)?<([\w$.]+)/.exec(code)?.[1];
+  return component === undefined ? code.replace(/\(.*$/, '()') : `<${component}>`;
+}

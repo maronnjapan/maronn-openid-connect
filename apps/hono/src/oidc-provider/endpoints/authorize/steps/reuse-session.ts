@@ -19,8 +19,7 @@ export const meta = step({
   label: 'SSO: 有効な OP のセッションを再利用する',
   spec: 'OIDC Core 1.0 §3.1.2.3',
   function: 'reuseExistingSession',
-  calls: ['consentResolver.hasConsent'],
-  consumes: ['request', 'edge', 'promptValues', 'transactionId', 'transaction', 'transactionTtlSeconds', 'verifiedHintSubject'],
+  consumes: ['request', 'edge', 'transactionId', 'transaction', 'transactionTtlSeconds', 'verifiedHintSubject'],
   produces: [],
   removable: true,
 });
@@ -32,14 +31,15 @@ export async function reuseExistingSession(
   >,
   sessionRequest: SessionRequestInput,
   input: {
-    promptValues: string[];
     transactionId: string;
     transaction: AuthTransaction;
     transactionTtlSeconds: number;
     verifiedHintSubject: string | undefined;
   },
 ): Promise<{ session: ProviderSession } | AuthorizationOutcome | undefined> {
-  const { promptValues, transactionId, transaction, transactionTtlSeconds, verifiedHintSubject } = input;
+  const { transactionId, transaction, transactionTtlSeconds, verifiedHintSubject } = input;
+  // [^authorize.validate-prompt-combination.1]
+  const promptValues = transaction.prompt?.trim().split(/\s+/).filter(Boolean) ?? [];
   if (promptValues.includes('login') || promptValues.includes('select_account')) return undefined;
   const sessionResolver = deps.sessionResolver;
 

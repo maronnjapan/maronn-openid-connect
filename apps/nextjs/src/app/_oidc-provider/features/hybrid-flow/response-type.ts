@@ -9,7 +9,6 @@ export const contribution = contribute({
   endpoint: 'authorize',
   step: 'issue-authorization-code',
   feature: 'hybrid-flow',
-  calls: ['issueHybridTokens'],
   spec: 'OIDC Core 1.0 §3.3.2.5',
 });
 

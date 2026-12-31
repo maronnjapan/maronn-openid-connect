@@ -110,7 +110,7 @@ flowchart LR
 
 | スクリプト | 中身 |
 |---|---|
-| `build` | `core`、`experimental`、`google-login`、`cli`、`map-analysis`、`test-catalog` の `build` |
+| `build` | `experimental`、`google-login`、`cli`、`map-analysis`、`test-catalog` の `build`（`cli` の `build` は、先に `code-graph` をビルドする） |
 | `build:map` | `cli` の `build` → `map-analysis` の `build` → `test-catalog` の `build` → `map` の `build` |
 | `lint` | `lint-import-boundaries.mjs` → `lint-provider-layers.mjs` → `lint-function-docs.mjs` → `lint-function-forms.mjs` → `lint-e2e-fixtures.mjs` → `lint-features.mjs` → `lint-steps.mjs` → `lint-tests.mjs` → `test-steps` の `lint` |
 | `test:ci` | `test:ci-gate` → `test:supply-chain` → `test:release-contract` → `packages/*` の `test` → `apps/*` の `test` → `e2e` の `test:unit` → `cli` の `test:matrix` → `test:conformance` |
@@ -222,12 +222,12 @@ redirect URI は何も配らず、ステップがブラウザの行き着いた 
 | 足したもの | 版 | 足したパッケージ | 使い道 |
 |---|---|---|---|
 | `@vitest/coverage-istanbul` | `5.0.5` | `experimental`、`google-login`、`apps/hono`、`apps/nextjs` | Vitest の到達を Istanbul で計る（[②-3](02-measure.md#-3-vitest-のテストごとの到達)） |
-| `@maronn-openid-connect/test-reach` | `workspace:*` | 上の 4 つ、`packages/cli`、`map-analysis`、`test-catalog`、`apps/map`、`apps/tests`、`tests/e2e` | `vitest.config` の `testReports`、E2E の報告と到達 |
+| `@maronn-openid-connect/test-reach` | `workspace:*` | 上の 4 つ、`packages/cli`、`code-graph`、`map-analysis`、`live-op`、`test-catalog`、`apps/map`、`apps/tests`、`tests/e2e` | `vitest.config` の `testReports`、E2E の報告と到達 |
 | `@cucumber/gherkin` | `^39.1.0` | `packages/test-catalog`、`tests/steps` | 機能ファイルを読む。<br>`lint-features.mjs` は `tests/steps` から解決する |
 | `@cucumber/messages` | `^32.3.1` | `packages/test-catalog`、`tests/steps` | gherkin の parser に渡す `IdGenerator` |
 | `@cucumber/cucumber-expressions` | `19.0.0` | `packages/test-catalog` | ステップの式を読み、照らす |
 | `yaml` | `^2.9.1` | `packages/test-catalog` | `aspects.yaml` と `ja.yaml` を読む |
-| `@maronn-openid-connect/map-analysis`、`cli` | `workspace:*` | `packages/test-catalog` | 地図の解析を使う。<br>解析はビルドした CLI を読む（[①-2-a](01-read.md#-2-a-入力と地図から使うもの)） |
+| `@maronn-openid-connect/map-analysis`、`code-graph`、`cli` | `workspace:*` | `packages/test-catalog` | 地図の解析と、型で呼び先を調べる処理を使う。<br>解析はビルドした CLI を読む（[①-2-a](01-read.md#-2-a-入力と地図から使うもの)） |
 | `playwright-bdd` | `^9.2.1` | `tests/e2e`、`tests/steps` | 機能ファイルから Playwright のテストを生成する |
 | `@playwright/test` | `^1.64.1` | `tests/steps` | プロセス内の実行先を走らせる |
 | `v8-to-istanbul` | `^9.3.0` | `tests/e2e` | E2E の V8 の計数を Istanbul の形にする |

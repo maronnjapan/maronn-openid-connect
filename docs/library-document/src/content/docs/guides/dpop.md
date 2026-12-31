@@ -5,7 +5,7 @@ description: CLI の --enable dpop で、アクセストークンをクライア
 
 `--enable dpop` は、生成される OP に OAuth 2.0 Demonstrating Proof of Possession（DPoP、[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449)）を足す**拡張機能**です。既定では無効です。
 
-拡張機能は、`--enable` で名前を挙げたときだけ生成する任意の機能のカテゴリで、API が不安定なことを理由に分けた Experimental とは別のカテゴリです。`google-login` は上流の ID プロバイダーとその公式クライアントライブラリを取り込むので専用の package を使いますが、`dpop` は package を持ちません。DPoP のコードはすべて生成コードの `features/dpop/`（Next.js は `_oidc-provider/features/dpop/`）に入り、各エンドポイントのパイプライン（Next.js は Route Handler）の `(feature: dpop)` のブロックがそれを呼びます。core のほかにインストールするものは増えません。生成した OP の利用者は DPoP の検査をすべて読めて、方針を変えたいときはそのファイルを直接直せます（[生成されるもの](#生成されるもの)）。
+拡張機能は、`--enable` で名前を挙げたときだけ生成する任意の機能のカテゴリで、API が不安定なことを理由に分けた Experimental とは別のカテゴリです。`google-login` は上流の ID プロバイダーとその公式クライアントライブラリを取り込むので専用の package を使いますが、`dpop` は package を持ちません。DPoP のコードはすべて生成コードの `features/dpop/`（Next.js は `_oidc-provider/features/dpop/`）に入り、各エンドポイントの `pipeline.ts` がそれを呼びます。core のほかにインストールするものは増えません。生成した OP の利用者は DPoP の検査をすべて読めて、方針を変えたいときはそのファイルを直接直せます（[生成されるもの](#生成されるもの)）。
 
 DPoP proof の検査と nonce の発行は、Web Crypto だけで行います。Node.js の API を使わないので、Cloudflare Workers などのエッジランタイムでも動きます。
 
@@ -321,9 +321,9 @@ DPoP のコードは、Hono / Express / Fastify では `features/dpop/`、Next.j
 | `config.ts` | `ProviderConfig` に足す設定と既定値（`dpopConfigDefaults`）、受け付ける alg（`dpopSigningAlgsOf()`）、`RegisteredClient` に足す `dpopBoundAccessTokens`、`OidcProviderOptions` に足す `dpopNonceSecret` |
 | `feature.ts` | 機能の登録。設定の既定値、Discovery の `dpop_signing_alg_values_supported`、CORS に加えるヘッダー、nonce の秘密を依存に入れる `context` フック（Next.js は、`dpopNonceSecret` が無ければ環境変数 `OIDC_DPOP_NONCE_SECRET` を読む） |
 | `request.ts` | `DPoP` ヘッダーの値とメソッドをリクエストから取り出すマッパー（`dpopProofOf()`） |
-| `steps/` | パイプライン（Next.js は Route Handler）のブロックが呼ぶステップ。トークンエンドポイントの `require-dpop-nonce`、`verify-dpop-proof`、`validate-dpop-grant-binding`、UserInfo エンドポイントの `read-dpop-access-token`、`verify-dpop-access-token`、認可エンドポイントの `validate-dpop-jkt`、PAR の `require-pushed-dpop-nonce`、`bind-pushed-dpop-key`、動的クライアント登録の `validate-dpop-client-metadata` |
+| `steps/` | 各エンドポイントの `pipeline.ts` が呼ぶステップ。トークンエンドポイントの `require-dpop-nonce`、`verify-dpop-proof`、`validate-dpop-grant-binding`、UserInfo エンドポイントの `read-dpop-access-token`、`verify-dpop-access-token`、認可エンドポイントの `validate-dpop-jkt`、PAR の `require-pushed-dpop-nonce`、`bind-pushed-dpop-key`、動的クライアント登録の `validate-dpop-client-metadata` |
 
-ステップは、各エンドポイントのパイプライン（Next.js は Route Handler）の `(feature: dpop)` の印が付いたブロックから呼ばれます。どのステップがどこに入るかは、次のコマンドで確かめられます。
+ステップは、各エンドポイントの `pipeline.ts` から呼ばれます。DPoP のステップの関数は、`features/dpop/steps/` から import されています。どのステップがどこに入るかは、次のコマンドで確かめられます。
 
 ```bash
 maronn-oidc graph hono --enable dpop,par --detail steps --endpoint token,userinfo,par
@@ -331,7 +331,7 @@ maronn-oidc graph hono --enable dpop,par --detail steps --endpoint token,userinf
 
 PAR と動的クライアント登録のためのファイル（`steps/require-pushed-dpop-nonce.ts`、`steps/bind-pushed-dpop-key.ts`、`steps/validate-dpop-client-metadata.ts`）は、`par` や `dynamic-client-registration` を有効にしなくても生成されます。そのときは、どこからも呼ばれません。
 
-dpop を無効にして生成すると、`features/dpop/` とこれらのブロックは消えます。トークンを鍵に束縛する口（`token-binding.ts` の `TokenBinding`）と、UserInfo エンドポイントのチャレンジを並べる仕組みは機能を知らない形で本体にあり、束縛が無ければ Bearer トークンを発行し、Bearer のチャレンジだけを返します。
+dpop を無効にして生成すると、`features/dpop/` と、`pipeline.ts` からステップを呼ぶコードは消えます。トークンを鍵に束縛する口（`token-binding.ts` の `TokenBinding`）と、UserInfo エンドポイントのチャレンジを並べる仕組みは機能を知らない形で本体にあり、束縛が無ければ Bearer トークンを発行し、Bearer のチャレンジだけを返します。
 
 ### 方針を変える
 
@@ -358,7 +358,7 @@ dpop を無効にして生成すると、`features/dpop/` とこれらのブロ�
 ALTER TABLE clients ADD COLUMN payload TEXT;
 ```
 
-- `dpop` のブロックは、トークン、UserInfo、認可、PAR、動的クライアント登録のエンドポイントのパイプライン（Next.js は Route Handler）に入る。それらを手で直した生成物は、`--dry-run` で上書きするファイルを確かめ、別のディレクトリに生成した `(feature: dpop)` のブロックを取り込む。nonce を求める設定にする前に、`require-dpop-nonce` と `require-pushed-dpop-nonce` のブロックがあることを確かめる。無いまま求めると、DPoP のリクエストが `DPoP-Nonce` の無い `use_dpop_nonce` で拒否され、クライアントはやり直せない
+- `dpop` のステップを呼ぶコードは、トークン、UserInfo、認可、PAR、動的クライアント登録のエンドポイントの `pipeline.ts` に入る。それらを手で直した生成物は、`--dry-run` で上書きするファイルを確かめ、別のディレクトリに生成した `pipeline.ts` から、`features/dpop/steps/` の import と、その関数を呼ぶコードを取り込む。nonce を求める設定にする前に、`requireTokenDpopNonce()` と `requirePushedDpopNonce()` の呼び出しがあることを確かめる。無いまま求めると、DPoP のリクエストが `DPoP-Nonce` の無い `use_dpop_nonce` で拒否され、クライアントはやり直せない
 - nonce は、`pipeline.ts` が持つ `responseHeaders` にステップが書き、`endpoints/handler.ts` の `toResponse()` がレスポンスに入れる。自分で直した `handler.ts` や `pipeline.ts` を使っているなら、`dpop` のファイルを使う前に、生成し直したものからこの部分を取り込む
 
 ## 制限と注意点

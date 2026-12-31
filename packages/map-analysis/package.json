@@ -40,6 +40,7 @@
   },
   "devDependencies": {
     "@maronn-openid-connect/cli": "workspace:*",
+    "@maronn-openid-connect/code-graph": "workspace:*",
     "@maronn-openid-connect/test-reach": "workspace:*",
     "@types/node": "^26.6.12",
     "shiki": "4.6.1",

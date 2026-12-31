@@ -8423,7 +8423,7 @@
       "",
       "各ブロックは一つのステップ（`maronn-oidc graph --detail steps --endpoint authorize` の箱一つ）を呼ぶ。",
       "リクエストを解析し、クライアントと `redirect_uri` を特定し、パラメータを検証し、トランザクションを作り、`id_token_hint` を検証してから、`prompt=none` と SSO を試し、どちらにも当たらなければログイン画面へ移る。",
-      "目印の行に機能の名前があるブロックはその機能のもので、そのステップは `features/<id>/` にある。",
+      "呼ぶ関数を `features/<id>/steps/` から import しているステップは、その機能のものである。",
       "",
       "返す結果は、クライアントへの認可レスポンス、ログイン画面か同意画面へ移ること、OP で応答するエラーのどれかである。",
       "この関数は HTTP のレスポンスを作らない。",
@@ -8440,10 +8440,6 @@
   {
     "id": "authorize.pipeline.2",
     "ja": "成功もエラーも、すべての認可レスポンスに付ける発行者の識別子を取り出す（RFC 9207 §2）。クライアントは、この値でレスポンスを作った発行者を確かめられる。"
-  },
-  {
-    "id": "authorize.pipeline.3",
-    "ja": "`prompt` は空白で区切った値の並びなので、空白で分けて配列にする（OIDC Core 1.0 §3.1.2.1）。"
   },
   {
     "id": "hono:oidc-provider/endpoints/authorize/request.ts#rawAuthorizationRequestOf",
@@ -8819,6 +8815,10 @@
     ]
   },
   {
+    "id": "authorize.validate-prompt-combination.1",
+    "ja": "`prompt` は空白で区切った値の並びなので、空白で分けて配列にする（OIDC Core 1.0 §3.1.2.1）。"
+  },
+  {
     "id": "hono:oidc-provider/endpoints/authorize/steps/validate-request.ts#validateAuthorizationRequestParams",
     "ja": [
       "パラメータを検証し、検証済みのリクエストを返す。",
@@ -8999,10 +8999,6 @@
     "ja": "一致すれば、決定はこのトランザクションのために OP が描画したフォームから送られたと分かる。"
   },
   {
-    "id": "consent.pipeline.3",
-    "ja": "成功とエラーのどちらの認可レスポンスにも含める発行者の識別子を、設定から読む（RFC 9207 §2）。クライアントは、レスポンスを返した発行者が想定どおりかを確かめられる。"
-  },
-  {
     "id": "hono:oidc-provider/endpoints/consent/request.ts#consentRequestOf",
     "ja": [
       "GET `/consent` のリクエストから、同意画面の表示に使う値を取り出して返す。",
@@ -9053,6 +9049,10 @@
       "@spec RFC 9207 §2",
       "@spec OpenID Connect Session Management 1.0 §2"
     ]
+  },
+  {
+    "id": "consent.build-authorization-response.1",
+    "ja": "成功とエラーのどちらの認可レスポンスにも、設定にある発行者の識別子を入れる（RFC 9207 §2）。クライアントは、レスポンスを返した発行者が想定どおりかを確かめられる。機能のレスポンスモードは、復元するときに同じ識別子を受け取っている。"
   },
   {
     "id": "hono:oidc-provider/endpoints/consent/steps/build-authorization-response.ts#buildApprovedConsentRedirect",
@@ -9888,10 +9888,6 @@
     "ja": "発行するトークンを束縛する値（token-binding.ts）は、束縛の方法を持つ機能のブロックのうち、先に決めたものの値である。どのブロックも決めなければ undefined で、Bearer トークンを発行する。"
   },
   {
-    "id": "token.pipeline.2",
-    "en": "One timestamp for the whole response so the issued tokens and the stored token metadata agree on iat / exp."
-  },
-  {
     "id": "hono:oidc-provider/endpoints/token/request.ts#tokenRequestOf",
     "ja": [
       "トークンリクエストから、`Content-Type` と `Authorization` のヘッダーの値と、ボディの文字列を取り出す。",
@@ -9956,8 +9952,8 @@
       "アクセストークンを発行して返す。",
       "",
       "`aud` を決めて RFC 9068 のペイロードを組み立て、設定の `accessTokenFormat` に従って、JWT に署名するか、不透明な文字列のトークンを作る。",
-      "トークンと一緒に、ペイロードと `aud` も返す。",
-      "後のステップが、この二つをアクセストークンのレコードに保存する。",
+      "トークンと一緒に、発行の時刻、ペイロード、`aud` も返す。",
+      "後のステップが、この三つをアクセストークンのレコードに保存する。",
       "機能（dpop）がトークンを鍵に束縛するときは、ペイロードにその鍵の確認のクレーム `cnf` を加える。",
       "",
       "@spec RFC 9068 §2.2",
@@ -9981,6 +9977,11 @@
   {
     "id": "token.issue-access-token.4",
     "ja": "上で `accessTokenFormat` から選んだ方式で、JWT か不透明な文字列のトークンを発行する。"
+  },
+  {
+    "id": "token.issue-access-token.5",
+    "ja": "発行の時刻は、ここで一度だけ決めて返す。ID トークン、保存するレコード、リフレッシュトークンも同じ時刻を使うので、`iat` と `exp` がそろう。",
+    "en": "One timestamp for the whole response so the issued tokens and the stored token metadata agree on iat / exp."
   },
   {
     "id": "hono:oidc-provider/endpoints/token/steps/issue-id-token.ts#issueIdToken",

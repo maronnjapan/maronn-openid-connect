@@ -36,7 +36,7 @@ test.describe('the flow of the token endpoint', () => {
       await expect(flowNode(page, 'クライアントを認証する')).toHaveAccessibleName(AHEAD);
       await expect(flowNode(page, 'authorization_code グラントを検証する')).toHaveAccessibleName(AHEAD);
       await expect(flowNode(page, 'アクセストークンを発行する')).toHaveAccessibleName(NOT_TAKEN);
-      await expect(flowNode(page, '応答して終わる。ステップの失敗に、OAuth のエラーレスポンスで応答する')).toHaveAccessibleName(AHEAD);
+      await expect(flowNode(page, '応答して終わる。OAuth のエラーレスポンスで応答する')).toHaveAccessibleName(AHEAD);
       await expect(mismatchWarning(page)).toHaveCount(0);
     });
   });

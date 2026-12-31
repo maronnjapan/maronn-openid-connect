@@ -48,7 +48,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { DiffHunk, HistoryCommit, HistoryData, HistoryDetail, HistoryEntry, HistoryFile, HistoryFileDiff, HistoryFunction } from './model.js';
 import { isNote } from './notes.js';
-import { EXTRACTION_PATH, moduleOf, rootPaths, rootPlaces, type AnalysisRoot, type ExtractionDefinition, type RootPlace } from './roots.js';
+import { EXTRACTION_PATH, moduleOf, rootPaths, rootPlaces, type AnalysisRoot, type ExtractionDefinition, type RootPlace } from '@maronn-openid-connect/code-graph';
 
 /** A pull request as the REST API of GitHub lists it (`GET /repos/{owner}/{repo}/pulls?state=closed`): the fields the history reads. */
 export interface PullRequestInfo {

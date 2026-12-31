@@ -37,7 +37,7 @@ test.describe('requests sent outside the page', () => {
       await expect(flowNode(map, 'grant_type を検証する')).toHaveAccessibleName(NOT_TAKEN, { timeout: 1000 });
     }).toPass();
     await expect(flowNode(map, 'クライアントを認証する')).toHaveAccessibleName(AHEAD);
-    await expect(flowNode(map, '応答して終わる。ステップの失敗に、OAuth のエラーレスポンスで応答する')).toHaveAccessibleName(AHEAD);
+    await expect(flowNode(map, '応答して終わる。OAuth のエラーレスポンスで応答する')).toHaveAccessibleName(AHEAD);
     await expect(flowNode(map, 'authorization_code グラントを検証する')).toHaveAccessibleName(NOT_TAKEN);
     await expect(mismatchWarning(map)).toHaveCount(0);
   });

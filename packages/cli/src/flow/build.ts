@@ -8,9 +8,10 @@
  * come from the same files.
  */
 import type { DbKind } from '../db.js';
-import { findFunctions, idOf, type FunctionCard, type FunctionCatalog } from '../extract/functions.js';
+import { idOf } from '../extract/functions.js';
+import type { CodeGraph } from '../extract/graph.js';
 import type { EdgeMeta, EndpointMeta, SourceCatalog, StepMeta } from '../extract/meta.js';
-import { readExtractionDefinition, readFunctionCatalog, readSourceCatalog, readSourceFiles } from '../extract/templates.js';
+import { readCodeGraph, readExtractionDefinition, readSourceCatalog, readSourceFiles } from '../extract/templates.js';
 import { enabledFeatureIds, featureKeyOf, type OidcFeatureConfig } from '../registry.js';
 import type { FlowEdge, FlowEndpoint, FlowStep, FlowStepKind, OpFlow } from './types.js';
 
@@ -29,12 +30,8 @@ export interface BuildOpFlowOptions {
   framework?: string;
   /** The catalog to build from (default: the one of the framework's source). */
   catalog?: SourceCatalog;
-  /**
-   * The function catalog the calls of the steps are read from (default: the
-   * one of the repository, or the baked one of the published package). An
-   * empty catalog leaves every step without calls.
-   */
-  functions?: FunctionCatalog;
+  /** The graph the calls of the steps are read from (default: the one of the package). */
+  graph?: Pick<CodeGraph, 'functions' | 'stepFunctions'>;
 }
 
 /** Where the steps of a framework are extracted from: the source name and its root (extract.json). */
@@ -43,8 +40,6 @@ export interface ProviderSource {
   source: string;
   /** The directory under the source the steps are relative to (oidc-provider, app). */
   root: string;
-  /** Every app source of extract.json (hono, nextjs): the roots that are not libraries. */
-  sources: string[];
 }
 
 /** The step kinds, in the order the legend of a diagram lists them. */
@@ -70,7 +65,7 @@ export function providerSource(framework = DEFAULT_FRAMEWORK): ProviderSource {
   const definition = readExtractionDefinition();
   const entry = definition.frameworks[framework];
   if (!entry) throw new Error(`extract.json has no ${framework} framework`);
-  return { source: entry.source, root: entry.root, sources: Object.keys(definition.sources) };
+  return { source: entry.source, root: entry.root };
 }
 
 /**
@@ -92,9 +87,10 @@ export function providerCatalog(framework = DEFAULT_FRAMEWORK): SourceCatalog {
   return catalog;
 }
 
-/** The id of the card of a step's function in the function catalog. */
-export function stepFunctionId(step: { file: string; function: string }, where: ProviderSource): string {
-  return idOf(where.source, `${where.root}/${step.file}`, step.function);
+/** The id of a step's function in the graph: of the file of the step, or of the file that one exports it from. */
+export function stepFunctionId(step: { file: string; function: string }, where: ProviderSource, graph: Pick<CodeGraph, 'stepFunctions'>): string {
+  const id = idOf(where.source, `${where.root}/${step.file}`, step.function);
+  return graph.stepFunctions[id] ?? id;
 }
 
 /**
@@ -103,14 +99,14 @@ export function stepFunctionId(step: { file: string; function: string }, where: 
  */
 export function buildOpFlow(options: BuildOpFlowOptions): OpFlow {
   const catalog = options.catalog ?? providerCatalog(options.framework);
-  const functions = options.functions ?? readFunctionCatalog();
+  const graph = options.graph ?? readCodeGraph();
   const where = providerSource(options.framework);
   const enabled = new Set(enabledFeatureIds(options.features));
   const isOn = (feature: string | undefined) => feature === undefined || enabled.has(feature);
   const endpoints = catalog.endpoints
     .filter((endpoint) => isOn(endpoint.feature))
     .sort((a, b) => a.order - b.order)
-    .map((endpoint) => buildEndpoint(endpoint, catalog, isOn, functions, where));
+    .map((endpoint) => buildEndpoint(endpoint, catalog, isOn, graph, where));
   const ids = new Set(endpoints.map((endpoint) => endpoint.id));
   const journeys = catalog.endpoints
     .filter((endpoint) => isOn(endpoint.feature))
@@ -132,7 +128,7 @@ function buildEndpoint(
   meta: EndpointMeta & { file: string },
   catalog: SourceCatalog,
   isOn: (feature: string | undefined) => boolean,
-  functions: FunctionCatalog,
+  graph: Pick<CodeGraph, 'functions' | 'stepFunctions'>,
   where: ProviderSource,
 ): FlowEndpoint {
   const listed: (StepMeta & { file: string })[] = meta.steps
@@ -160,7 +156,7 @@ function buildEndpoint(
     ...(meta.feature === undefined ? {} : { feature: featureKeyOf(meta.feature) }),
     rearrangeable: meta.rearrangeable,
     ...(meta.initial === undefined ? {} : { initial: [...meta.initial] }),
-    steps: steps.map((step) => toFlowStep(step, functions, where)),
+    steps: steps.map((step) => toFlowStep(step, graph, where)),
     edges: endpointEdges(meta, steps),
   };
 }
@@ -172,39 +168,23 @@ function withContributions<S extends StepMeta>(step: S, catalog: SourceCatalog, 
       contribution.endpoint === step.endpoint && contribution.step === step.id && isOn(contribution.feature),
   );
   if (contributions.length === 0) return step;
-  const calls = [...(step.calls ?? []), ...contributions.flatMap((contribution) => contribution.calls ?? [])];
   const consumes = [...step.consumes];
   for (const name of contributions.flatMap((contribution) => contribution.consumes ?? [])) {
     if (!consumes.includes(name)) consumes.unshift(name);
   }
   const specs = contributions.flatMap((contribution) => (contribution.spec === undefined ? [] : [contribution.spec]));
   const spec = specs.length === 0 ? step.spec : [step.spec, ...specs].filter((part) => part !== undefined).join(' / ');
-  return { ...step, calls, consumes, ...(spec === undefined ? {} : { spec }) };
+  return { ...step, consumes, ...(spec === undefined ? {} : { spec }) };
 }
 
-/**
- * The box of a step. Its calls are the ones the source of its function shows
- * (the card of the function catalog), then the functions the features
- * contribute; a name the catalog does not resolve, or a method of a resolver
- * (`consentResolver.recordGrant`), is a dynamic call.
- */
-function toFlowStep(step: StepMeta & { file: string }, functions: FunctionCatalog, where: ProviderSource): FlowStep {
-  const functionId = stepFunctionId(step, where);
-  const card = functions.functions[functionId];
-  const calls = [...(card?.calls ?? [])];
-  const dynamicCalls: string[] = [];
-  for (const name of step.calls ?? []) {
-    const target = name.includes('.') ? undefined : resolveContributedName(name, functions, where);
-    if (target !== undefined) {
-      if (!calls.includes(target.id)) calls.push(target.id);
-    } else if (!dynamicCalls.includes(name)) {
-      dynamicCalls.push(name);
-    }
-  }
+/** The box of a step, with what its function calls (the graph). */
+function toFlowStep(step: StepMeta & { file: string }, graph: Pick<CodeGraph, 'functions' | 'stepFunctions'>, where: ProviderSource): FlowStep {
+  const functionId = stepFunctionId(step, where, graph);
+  const card = graph.functions[functionId];
   return {
     ...(card === undefined ? {} : { functionId }),
-    calls,
-    ...(dynamicCalls.length === 0 ? {} : { dynamicCalls }),
+    calls: [...(card?.calls ?? [])],
+    ...(card?.members === undefined ? {} : { members: [...card.members] }),
     consumes: [...step.consumes],
     produces: [...step.produces],
     removable: step.removable,
@@ -219,19 +199,6 @@ function toFlowStep(step: StepMeta & { file: string }, functions: FunctionCatalo
     ...(step.before === undefined ? {} : { before: [...step.before] }),
     ...(step.calledFrom === undefined ? {} : { calledFrom: [...step.calledFrom] }),
   };
-}
-
-/**
- * The card a bare name of a step meta or a contribution refers to: a function
- * of the provider's own source first (a feature's module), else one of a
- * library; a name of another app source, or an ambiguous one, is not resolved.
- */
-function resolveContributedName(name: string, functions: FunctionCatalog, where: ProviderSource): FunctionCard | undefined {
-  const candidates = findFunctions(functions, name).filter((card) => card.exported);
-  const own = candidates.filter((card) => card.package === where.source);
-  if (own.length === 1) return own[0];
-  const libraries = candidates.filter((card) => !where.sources.includes(card.package));
-  return libraries.length === 1 ? libraries[0] : undefined;
 }
 
 function toEdge(edge: EdgeMeta): FlowEdge {

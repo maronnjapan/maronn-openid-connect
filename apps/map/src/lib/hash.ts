@@ -5,6 +5,7 @@
  *     #<framework>--fn--<name>[--<package>--<module>][/<frame>]...[;...]
  *     #<framework>--changes   (#changes too)
  *     #<framework>--wiring    (#wiring too)
+ *     #<framework>--generated[--<name>[--<module>]]   (the code the CLI generates; a function the CLI changed or wrote in it)
  *     #<framework>--history[--<change>]   (#history too; a change is `pr-<number>` or the start of a commit)
  *
  * A frame is the chain of call nodes that opened it, joined with dots
@@ -23,6 +24,7 @@
  * URI-encoded.
  */
 import type { Decisions, MapData } from '../types';
+import { changedFunctions } from './generated';
 import { cardsNamed } from './model';
 import { sameChoice } from './playback';
 import { EMPTY_TRACE, type TraceState } from './trace';
@@ -38,6 +40,8 @@ export interface View {
   changes?: boolean;
   /** The inventory of wiring whose endpoint destination the analysis cannot establish. */
   wiring?: boolean;
+  /** The code the CLI generates: '' for the functions the CLI changed or wrote in it, else the key of one (GeneratedEntry.key), the same for Hono and for Next.js. */
+  generated?: string;
   /** The history of main: '' for the list of its changes, else the key of one change (`pr-207`, the start of a commit). */
   history?: string;
   trace: TraceState;
@@ -123,9 +127,26 @@ export function buildHash(view: View, data: MapData): string {
   }
   if (view.changes === true) return `${view.framework}--${CHANGES}`;
   if (view.wiring === true) return `${view.framework}--wiring`;
+  if (view.generated !== undefined) return `${view.framework}--generated${generatedPart(view, data)}`;
   if (view.history !== undefined) return `${view.framework}--history${view.history === '' ? '' : `--${view.history}`}`;
   if (view.endpoint !== null) return `${view.framework}--${view.endpoint}${view.step === null ? '' : `--${view.step}`}${trace}`;
   return '';
+}
+
+/** The part of a hash that names a generated function: its name, and its module when another function the CLI changed has the name. */
+function generatedPart(view: View, data: MapData): string {
+  const entries = changedFunctions(data, view.framework);
+  const entry = entries.find((candidate) => candidate.key === view.generated);
+  if (entry === undefined) return '';
+  const unique = entries.filter((candidate) => candidate.name === entry.name).length === 1;
+  return `--${entry.name}${unique ? '' : `--${encodeURIComponent(entry.key.slice(0, entry.key.indexOf('#')))}`}`;
+}
+
+/** The key of the generated function a hash names after `generated`, or '' for the list. */
+function generatedKey(data: MapData, framework: string, parts: readonly string[]): string {
+  const [name, ...module] = parts;
+  const named = changedFunctions(data, framework).filter((entry) => entry.name === name);
+  return (named.find((entry) => entry.key === `${module.join('--')}#${name}`) ?? named[0])?.key ?? '';
 }
 
 /** The function a hash names after `fn`: by name, narrowed by package and module when given. */
@@ -168,6 +189,7 @@ export function parseHash(hash: string, data: MapData, defaults: View): View {
   }
   const view: View = { framework, endpoint: null, step: null, fn: null, trace };
   const flow = data.flows[framework];
+  if (parts[1] === 'generated') return { ...view, generated: generatedKey(data, framework, parts.slice(2)), trace: EMPTY_TRACE };
   if (parts[1] === 'history') return { ...view, history: historyKey(parts.slice(2)), trace: EMPTY_TRACE };
   const endpoint = flow?.endpoints.find((candidate) => candidate.id === parts[1]);
   if (endpoint === undefined) return parts[1] === CHANGES ? { ...view, changes: true, trace: EMPTY_TRACE } : parts[1] === 'wiring' ? { ...view, wiring: true, trace: EMPTY_TRACE } : { ...view, trace: EMPTY_TRACE };

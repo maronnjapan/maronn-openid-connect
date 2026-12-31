@@ -51,8 +51,8 @@ export function visibleEndpoints(flow: OpFlow, features: readonly MapFeature[], 
     });
 }
 
-/** The ids of the features that are on, as the markers of the code name them (`refresh-token`): what the trees are narrowed by. */
-export function enabledMarkers(features: readonly MapFeature[], enabled: ReadonlySet<string>): Set<string> {
+/** The ids of the features of the map that are on (`refresh-token`): what the trees are narrowed by. */
+export function enabledIds(features: readonly MapFeature[], enabled: ReadonlySet<string>): Set<string> {
   return new Set(features.filter((feature) => enabled.has(feature.id)).map((feature) => feature.id));
 }
 
@@ -78,7 +78,7 @@ export function featuresToShow(
   return [...new Set(needed)];
 }
 
-/** The features of some marker ids (the features a way to a change needs, Reach.features) that are off: their ids, each once. */
+/** The features of some ids (the features a way to a change needs, Reach.features) that are off: their ids, each once. */
 export function featuresMissing(features: readonly MapFeature[], enabled: ReadonlySet<string>, needed: readonly string[]): string[] {
   const missing = needed.map((key) => featureOf(features, key)).filter((feature): feature is MapFeature => feature !== undefined && !enabled.has(feature.id));
   return [...new Set(missing.map((feature) => feature.id))];
@@ -94,20 +94,20 @@ export function commandLine(framework: string, features: readonly MapFeature[], 
   return parts.join(' \\\n  ');
 }
 
-/** Where a function is used in a flow: the step whose function it is, or a step whose code calls it. */
+/** Where a function is used in a flow: the step whose function it is, or a step whose code calls it, itself or through a member of an interface (`LoginMethod.describe`). */
 export interface StepUse {
   endpoint: FlowEndpoint;
   step: FlowStep;
   as: 'function' | 'call';
 }
 
-/** The steps of a flow that use a function directly. */
-export function usesOf(flow: OpFlow, id: string): StepUse[] {
+/** The steps of a flow that use a function directly, or through the implementation of a member they call. */
+export function usesOf(data: Pick<MapData, 'members'>, flow: OpFlow, id: string): StepUse[] {
   const uses: StepUse[] = [];
   for (const endpoint of flow.endpoints) {
     for (const step of endpoint.steps) {
       if (step.functionId === id) uses.push({ endpoint, step, as: 'function' });
-      else if (step.calls.includes(id)) uses.push({ endpoint, step, as: 'call' });
+      else if (step.calls.includes(id) || step.members?.some((member) => data.members[member]?.calls?.includes(id)) === true) uses.push({ endpoint, step, as: 'call' });
     }
   }
   return uses;
@@ -140,7 +140,7 @@ export function endpointsUsing(data: MapData, flow: OpFlow, id: string, maxDepth
   for (let depth = 0; depth <= maxDepth && frontier.length > 0; depth += 1) {
     const next: Array<{ id: string; via: FunctionCard[] }> = [];
     for (const item of frontier) {
-      for (const use of usesOf(flow, item.id)) {
+      for (const use of usesOf(data, flow, item.id)) {
         const key = `${use.endpoint.id}/${use.step.id}`;
         if (found.has(key)) continue;
         const as = item.via.length === 0 ? use.as : 'indirect';

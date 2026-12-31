@@ -605,6 +605,39 @@ a.code-button { display: inline-block; color: inherit; text-decoration: none; }
 .wiring-search { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .wiring-search input { min-width: 0; width: min(100%, 320px); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--fg); font: inherit; }
 
+/* ---- the generated code beside the code it is made from: three columns, or two with the function of the CLI below them, or one */
+.generated-list { flex: 1; min-height: 0; overflow: auto; align-self: center; width: 100%; max-width: var(--reading-width); padding: 8px 24px 32px; display: flex; flex-direction: column; gap: 20px; }
+.generated-list h3 { margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+.generated-head { max-width: none; padding-bottom: 12px; }
+.generated-steps { display: inline-flex; align-items: center; gap: 8px; }
+.generated-steps button:disabled { color: var(--faint); cursor: default; }
+.generated-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); border-top: 1px solid var(--line); }
+.generated-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.generated-pane > header { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.generated-pane > header h3 { font-size: 14px; font-weight: 600; }
+.generated-pane > header .where { flex-basis: 100%; }
+.generated-pane > header .link { font-size: 12px; }
+.generated-pane .source-code { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 8px 16px 24px 0; background: var(--source-background, var(--bg)); font-size: 12.5px; line-height: 1.6; tab-size: 2; }
+/* The function of the CLI comes between the two in the page, and under them until there is room for a third column. */
+.generated-pane:nth-child(2) { grid-row: 2; grid-column: 1 / -1; border-top: 1px solid var(--line); }
+.generated-panes.no-source { grid-template-rows: minmax(0, 1fr); }
+.generated-panes.no-source .generated-pane { grid-row: 1; grid-column: auto; border-top: 0; }
+@media (min-width: 1800px) {
+  .generated-panes { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
+  .generated-pane:nth-child(2) { grid-row: 1; grid-column: 2; border-top: 0; }
+  .generated-pane:nth-child(3) { grid-row: 1; grid-column: 3; }
+  .generated-panes.no-source { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 899px) {
+  .generated-panes, .generated-panes.no-source { display: block; overflow: auto; }
+  .generated-pane { height: 70dvh; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+/* What the page says about some lines, on a row above them that stays in view when the code is scrolled sideways. */
+.source-mark { display: block; position: sticky; left: 0; width: max-content; max-width: 100%; padding: 2px 0 2px 5.5em; font-family: var(--font-ui); font-size: 11.5px; color: var(--muted); user-select: none; }
+.source-mark > span { display: inline-flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
+.source-mark .link { font-size: inherit; }
+.source-mark-name { font-weight: 600; }
+
 /* ---- the flow view: on one side the request (written, sent, and what it answered), in a panel the reader may hide; on the other the stage:
    a bar (the panel's button, the frames the chart shows, the chart's tools), the player (the way, the controls, what the request followed
    answered), the chart of the frame shown, and what happens in the scene shown, below the chart or, on a stage wide enough, beside it */

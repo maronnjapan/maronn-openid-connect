@@ -9,8 +9,8 @@
  *   apps/hono/src/oidc-provider/core/client-auth.ts a test of core.
  * - tests/e2e/specs belongs to e2e, and the feature files of tests/features
  *   to features.
- * - The tests of the tools belong to the tool (cli, map-analysis,
- *   live-op, map, test-catalog, test-reach, tests-viewer for apps/tests,
+ * - The tests of the tools belong to the tool (cli, code-graph,
+ *   map-analysis, live-op, map, test-catalog, test-reach, tests-viewer for apps/tests,
  *   scripts for .github/scripts); they are listed, never under an endpoint.
  * - The OpenID Conformance Suite (tests/conformance) is a check of its own
  *   that runs outside plans in Docker: it is not in the catalog.
@@ -20,7 +20,8 @@
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { git, isTestPath, isTestSupportPath, type AnalysisRoot } from '@maronn-openid-connect/map-analysis';
+import { isTestPath, isTestSupportPath, type AnalysisRoot } from '@maronn-openid-connect/code-graph';
+import { git } from '@maronn-openid-connect/map-analysis';
 
 export { isTestSupportPath };
 
@@ -38,6 +39,7 @@ export interface TestFile {
 /** The tools whose tests the catalog lists: the directory of each and its name as a root. */
 export const TOOL_ROOTS: ReadonlyArray<{ directory: string; root: string }> = [
   { directory: 'packages/cli/', root: 'cli' },
+  { directory: 'packages/code-graph/', root: 'code-graph' },
   { directory: 'packages/map-analysis/', root: 'map-analysis' },
   { directory: 'packages/live-op/', root: 'live-op' },
   { directory: 'packages/test-catalog/', root: 'test-catalog' },

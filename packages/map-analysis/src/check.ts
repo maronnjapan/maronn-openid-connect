@@ -329,3 +329,39 @@ export function checkLinks(documents: ReadonlyMap<string, SourceDocument>): Link
   }
   return result;
 }
+
+/**
+ * The checks of the generated code the map shows (MapData.generated): every
+ * id it names is in the map, and the code of a changed function outside the
+ * places its entry lists is the code of the apps, but for its notes and blank
+ * lines: a change the entry leaves out would be read as no change.
+ */
+export function checkGenerated(data: Pick<MapData, 'functions' | 'generated' | 'sources'>, documents: ReadonlyMap<string, SourceDocument>): string[] {
+  const failures: string[] = [];
+  /** The lines of a function that are in none of some places, without the notes and the blank lines. */
+  const outside = (file: string, start: number, end: number, places: ReadonlyArray<readonly [number, number]>) =>
+    (documents.get(file)?.code.split('\n') ?? [])
+      .map((text, index) => ({ text, line: index + 1 }))
+      .filter(({ text, line }) => line >= start && line <= end && !places.some(([first, last]) => first <= line && line <= last) && text.trim() !== '' && !text.trim().startsWith('//'))
+      .map(({ text }) => text)
+      .join('\n');
+  for (const entry of Object.values(data.generated.functions)) {
+    const source = entry.from === undefined ? undefined : data.functions[entry.from]?.source;
+    if (entry.from !== undefined && source === undefined) failures.push(`${entry.id} is made from ${entry.from}, which the map does not have`);
+    if (entry.changedBy === undefined) {
+      if (entry.from === undefined) failures.push(`${entry.id} is made from no function, and no function of the CLI is said to write it`);
+      continue;
+    }
+    for (const id of entry.changedBy) if (data.generated.cli[id] === undefined) failures.push(`${entry.id} is changed by ${id}, which the map does not have`);
+    if (entry.file === undefined || !documents.has(entry.file)) {
+      failures.push(`The map has no source of ${entry.id}, which the CLI changed`);
+      continue;
+    }
+    if (source === undefined) continue;
+    const changes = entry.changes ?? [];
+    if (changes.length === 0) failures.push(`${entry.id} is changed by ${entry.changedBy.join(', ')} in no place`);
+    if (outside(source.file, source.start, source.end, changes.map((change) => change.from)) !== outside(entry.file, entry.start, entry.end, changes.map((change) => change.to))) failures.push(`${entry.id} differs from ${entry.from} outside the places the map lists`);
+  }
+  for (const entry of Object.values(data.generated.cli)) if (!documents.has(entry.source.file)) failures.push(`The map has no source of ${entry.id}`);
+  return failures;
+}

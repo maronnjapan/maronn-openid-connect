@@ -8,8 +8,13 @@ import {
   transformPipeline,
 } from '../generate.js';
 import type { SourceCatalog } from '../extract/meta.js';
+import { cutAtSteps } from '../steps/pieces.js';
+import { rangesOf, type WrittenStep } from './step-ranges.js';
 
-// The generator drops what a removed owner block was the only reader of. A name read only inside `${…}`
+/** The pieces of a source, cut at its steps. */
+const cut = (source: string, steps: readonly WrittenStep[]) => cutAtSteps(source, rangesOf(source, steps));
+
+// The generator drops what a step that is gone was the only reader of. A name read only inside `${…}`
 // is still read: dropping it would leave the output without the import or the value it needs.
 describe('dropUnusedImports', () => {
   it('should keep an import that only a template expression reads', () => {
@@ -28,62 +33,55 @@ describe('dropUnusedImports', () => {
 });
 
 describe('dropUnusedBindings', () => {
-  it('should keep a binding that a later block reads only inside a template expression and drop one only its text names', () => {
+  it('should keep a binding that a later step reads only inside a template expression and drop one only its text names', () => {
     const source = [
       'export async function POST(request: Request) {',
-      '  // [read-host] Read the host',
       '  const host = new URL(request.url).host;',
       '  const port = new URL(request.url).port;',
-      '  // [respond] Respond',
       '  return Response.json({ issuer: `https://${host}/port` });',
       '}',
       '',
     ].join('\n');
 
-    expect(dropUnusedBindings(source)).toBe(source.replace('  const port = new URL', '  new URL'));
+    const pieces = cut(source, [['read-host', 'const host'], ['respond', 'return Response']]);
+
+    expect(dropUnusedBindings(pieces)).toBe(source.replace('  const port = new URL', '  new URL'));
   });
 
   // Without its declaration line, the rest of a template literal that the line opens has no opening backtick.
-  it('should keep a binding whose declaration line opens a multi-line template literal that a later block reads', () => {
+  it('should keep a binding whose declaration line opens a multi-line template literal that a later step reads', () => {
     const source = [
       'export async function POST(request: Request) {',
-      '  // [describe-request] Describe the request',
       '  const message = `first ${request.url}',
       'second`;',
-      '  // [respond] Respond',
       '  return new Response(message);',
       '}',
       '',
     ].join('\n');
 
-    expect(dropUnusedBindings(source)).toBe(source);
+    expect(dropUnusedBindings(cut(source, [['describe-request', 'const message'], ['respond', 'return new Response']]))).toBe(source);
   });
 
-  it('should keep a binding that a later block reads after a backtick in a regex literal', () => {
+  it('should keep a binding that a later step reads after a backtick in a regex literal', () => {
     const source = [
       'export async function POST(request: Request) {',
-      '  // [read-body] Read the body',
       '  const raw = await request.text();',
-      '  // [check-url] Check the URL',
       '  if (/`/.test(request.url)) throw new Error();',
-      '  // [respond] Respond',
       '  return new Response(raw);',
       '}',
       '',
     ].join('\n');
 
-    expect(dropUnusedBindings(source)).toBe(source);
+    expect(dropUnusedBindings(cut(source, [['read-body', 'const raw'], ['check-url', 'if ('], ['respond', 'return new Response']]))).toBe(source);
   });
 });
 
 describe('transformPipeline', () => {
-  it('should leave undefined the value of a removed block that a later block reads only inside a template expression', () => {
+  it('should leave undefined the value of a step that is gone when a later step reads it only inside a template expression', () => {
     const route = [
       'export async function POST(request: Request) {',
-      '  // [read-host] (feature: demo) Read the host',
       '  const host = new URL(request.url).host;',
       '',
-      '  // [respond] Respond',
       '  return Response.json({ issuer: `https://${host}`, method: request.method });',
       '}',
       '',
@@ -122,12 +120,11 @@ describe('transformPipeline', () => {
       contributions: [],
     };
 
-    expect(transformPipeline(route, 'demo/route.ts', new Set(), catalog)).toBe(
+    expect(transformPipeline(route, rangesOf(route, [['read-host', 'const host', 'demo'], ['respond', 'return Response']]), 'demo/route.ts', new Set(), catalog)).toBe(
       [
         'export async function POST(request: Request) {',
         '  const host = undefined;',
         '',
-        '  // [respond] Respond',
         '  return Response.json({ issuer: `https://${host}`, method: request.method });',
         '}',
         '',
@@ -136,7 +133,7 @@ describe('transformPipeline', () => {
   });
 });
 
-// A parameter of the block function that only a removed owner block read goes, with what the handler passed for it.
+// A parameter that only a step that is gone read goes, with what the handler passed for it.
 describe('dropUnusedParameters', () => {
   const pipeline = [
     "import { toResponse, type EndpointHandler, type EndpointResponse, type ResponseHeaders } from '../handler.js';",
@@ -152,16 +149,14 @@ describe('dropUnusedParameters', () => {
     '  request: Request,',
     '  responseHeaders: ResponseHeaders,',
     '): Promise<EndpointResponse> {',
-    '  // [parse-request] Parse the request',
     '  const params = parse(await tokenRequestOf(request));',
-    '  // [respond] Respond',
     '  return respond(deps, params);',
     '}',
     '',
   ].join('\n');
 
   it('should drop a parameter nothing reads, the argument passed for it and the value the handler only handed on', () => {
-    expect(dropUnusedParameters(pipeline)).toBe(
+    expect(dropUnusedParameters(pipeline, new Set(['token']))).toBe(
       [
         "import { toResponse, type EndpointHandler, type EndpointResponse, type ResponseHeaders } from '../handler.js';",
         "import { tokenRequestOf } from './request.js';",
@@ -174,9 +169,7 @@ describe('dropUnusedParameters', () => {
         '  deps: ProviderDependencies,',
         '  request: Request,',
         '): Promise<EndpointResponse> {',
-        '  // [parse-request] Parse the request',
         '  const params = parse(await tokenRequestOf(request));',
-        '  // [respond] Respond',
         '  return respond(deps, params);',
         '}',
         '',
@@ -184,10 +177,10 @@ describe('dropUnusedParameters', () => {
     );
   });
 
-  it('should leave a module whose block function reads every parameter as it is', () => {
+  it('should leave a module as it is when the function of its steps reads every parameter', () => {
     const source = pipeline.replace('  return respond(deps, params);', '  return respond(deps, params, responseHeaders);');
 
-    expect(dropUnusedParameters(source)).toBe(source);
+    expect(dropUnusedParameters(source, new Set(['token']))).toBe(source);
   });
 
   it('should keep the value of the handler when something else still reads it', () => {
@@ -196,7 +189,7 @@ describe('dropUnusedParameters', () => {
       "  responseHeaders['X-Trace'] = '1';\n  return toResponse(await token(deps, request, responseHeaders), responseHeaders);",
     );
 
-    expect(dropUnusedParameters(source)).toContain(
+    expect(dropUnusedParameters(source, new Set(['token']))).toContain(
       [
         '  const responseHeaders: ResponseHeaders = {};',
         "  responseHeaders['X-Trace'] = '1';",
@@ -210,18 +203,16 @@ describe('dropUnusedParameters', () => {
       "const answerRegistration = async ({ request, deps, edge }) => toResponse(await register(deps, request, edge));",
       '',
       'async function register(deps: ProviderDependencies, request: Request, edge: ProviderEdge): Promise<EndpointResponse> {',
-      '  // [parse-request] Parse the request',
       '  return parse(deps, request);',
       '}',
       '',
     ].join('\n');
 
-    expect(dropUnusedParameters(source)).toBe(
+    expect(dropUnusedParameters(source, new Set(['register']))).toBe(
       [
         "const answerRegistration = async ({ request, deps, edge }) => toResponse(await register(deps, request));",
         '',
         'async function register(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {',
-        '  // [parse-request] Parse the request',
         '  return parse(deps, request);',
         '}',
         '',
@@ -245,13 +236,12 @@ describe('dropUnusedParameters', () => {
       '}',
       '',
       'async function userinfo(deps: ProviderDependencies, request: Request, responseHeaders: ResponseHeaders): Promise<EndpointResponse> {',
-      '  // [respond] Respond',
       '  return respond(deps, request);',
       '}',
       '',
     ].join('\n');
 
-    expect(dropUnusedParameters(route)).toBe(
+    expect(dropUnusedParameters(route, new Set(['userinfo']))).toBe(
       [
         'export async function GET(request: Request): Promise<Response> {',
         '  const response = await userinfo(deps, request);',
@@ -264,7 +254,6 @@ describe('dropUnusedParameters', () => {
         '}',
         '',
         'async function userinfo(deps: ProviderDependencies, request: Request): Promise<EndpointResponse> {',
-        '  // [respond] Respond',
         '  return respond(deps, request);',
         '}',
         '',
@@ -272,22 +261,21 @@ describe('dropUnusedParameters', () => {
     );
   });
 
-  it('should not touch a function without owner blocks', () => {
+  it('should not touch a function that runs no step', () => {
     const source = ['function helper(value: string, unused: number): string {', '  return value;', '}', ''].join('\n');
 
-    expect(dropUnusedParameters(source)).toBe(source);
+    expect(dropUnusedParameters(source, new Set())).toBe(source);
   });
 
   it('should read past a return type that holds a type literal to find the body', () => {
     const source = [
       'export async function prepare(deps: Deps, edge: Edge): Promise<{ kind: string } | undefined> {',
-      '  // [describe] Describe',
       '  return describe(deps);',
       '}',
       '',
     ].join('\n');
 
-    expect(dropUnusedParameters(source)).toBe(source.replace('deps: Deps, edge: Edge', 'deps: Deps'));
+    expect(dropUnusedParameters(source, new Set(['prepare']))).toBe(source.replace('deps: Deps, edge: Edge', 'deps: Deps'));
   });
 });
 
@@ -299,14 +287,13 @@ describe('droppedParameters and dropArguments', () => {
     '  request: Request,',
     '  edge: ProviderEdge,',
     '): Promise<AuthorizationOutcome> {',
-    '  // [parse-request] Parse the request',
     '  return parse(deps, request);',
     '}',
     '',
   ].join('\n');
 
   it('should report the positions of the parameters a function lost', () => {
-    expect([...droppedParameters(before, dropUnusedParameters(before))]).toEqual([['processAuthorizationRequest', [2]]]);
+    expect([...droppedParameters(before, dropUnusedParameters(before, new Set(['processAuthorizationRequest'])))]).toEqual([['processAuthorizationRequest', [2]]]);
   });
 
   it('should report nothing for a module that kept its parameters', () => {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { countWords, diffTrees, expressionChanges, placeHunks, tokens } from '../diff.js';
+import { countWords, diffTrees, expressionChanges, nodeWords, placeHunks, tokens } from '../diff.js';
 import { diffLines, hunksOf } from '../changes.js';
 import { compile, type Fixture } from './helpers.js';
 
@@ -33,6 +33,17 @@ describe('expressionChanges', () => {
 
   it('should read the tokens of code', () => {
     expect(tokens("a?.b ?? 'x y' <= 3")).toEqual(['a', '?.', 'b', '??', "'x y'", '<=', '3']);
+  });
+});
+
+describe('nodeWords', () => {
+  it.each([
+    ['const key = await loadKey(id)', '`loadKey()` の呼び出し'],
+    ['<ScopeList scopes={request.scopes} />', '`<ScopeList>` の呼び出し'],
+    ['<Layout title="Sign-in Requests">', '`<Layout>` の呼び出し'],
+    ['const page = <views.consentPage {...input} />', '`<views.consentPage>` の呼び出し'],
+  ])('should name what %s calls', (code, words) => {
+    expect(nodeWords({ id: '1', kind: 'call', lines: [1, 1], code })).toBe(words);
   });
 });
 

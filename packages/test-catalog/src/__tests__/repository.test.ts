@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { readRepository, readRoots, type AnalysisRoot, type MapData } from '@maronn-openid-connect/map-analysis';
+import { readRoots, type AnalysisRoot } from '@maronn-openid-connect/code-graph';
+import { readRepository, type MapData } from '@maronn-openid-connect/map-analysis';
 import { readTables } from '../build.js';
 import { readCatalog } from '../catalog.js';
 import { isTestSupportPath, listFiles, supportFiles, testFileOf, testFiles } from '../discover.js';
@@ -24,6 +25,7 @@ describe('testFileOf', () => {
       'tests/e2e/specs/auth-code-flow.spec.ts',
       'tests/features/token/client-authentication.feature',
       'packages/cli/src/__tests__/cli.test.ts',
+      'packages/code-graph/src/__tests__/graph.test.ts',
       '.github/scripts/verify-ci-gate.test.mjs',
       'tests/conformance/run.test.mjs',
       'apps/hono/src/oidc-provider/core/client-auth.ts',
@@ -35,6 +37,7 @@ describe('testFileOf', () => {
       ['e2e', 'e2e', undefined],
       ['features', 'features', undefined],
       ['cli', 'tool', undefined],
+      ['code-graph', 'tool', undefined],
       ['scripts', 'tool', undefined],
       undefined,
       undefined,

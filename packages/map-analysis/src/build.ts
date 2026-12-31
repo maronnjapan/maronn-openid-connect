@@ -10,6 +10,8 @@
  * - functions/<hash>.json: one file a frame, with its tree and its
  *   ready-made choices, and for a changed frame its tree before and the diff.
  * - sources/<hash>.json: one file a source file, its code highlighted.
+ * - chunks.jsonl: the code in pieces with the links between them, for a
+ *   search outside the map (chunks.ts).
  * - changes.md: the changes in Markdown, for the comment on the pull request.
  * - history/<hash>.json: the changes that reached main, read from its
  *   first-parent history (history.ts), and one file a change with its diff
@@ -21,7 +23,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import type { BodyEntry, Failure, FlowEndpoint, FrameFile, FunctionEntry, MapChanges, MapData, MemberDoc, OpFlow } from './model.js';
+import type { BodyEntry, Failure, FlowEndpoint, FlowStep, FrameFile, FunctionEntry, MapChanges, MapData, MemberDoc, OpFlow } from './model.js';
 import { escapingFailures } from './failures.js';
 import { featureOfPath, sourceFeatureRanges } from './features.js';
 import { createSourceHighlighter, highlightSource } from './highlight.js';
@@ -32,6 +34,10 @@ import { nodesOf } from './tree.js';
 import { collectChanges, changesMarkdown, type ChangeResult } from './changes.js';
 import { usesOf } from './symbols.js';
 import { codeIndexOf } from './code-index.js';
+import { chunksOf, renderChunks } from './chunks.js';
+import type { CatalogCard } from './cli.js';
+import { CLI_ROOT, readGenerated } from './generated.js';
+import { generatedMapOf } from './generated-map.js';
 
 /**
  * The page shows the text of a JSDoc as it is, so a `{@link Name}` of the
@@ -263,20 +269,25 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
 
   const members: Record<string, MemberDoc> = {};
   for (const [id, member] of [...head.members].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) members[id] = { ...member, summary: plain(member.summary) };
-  // Who implements each member, and what the implementations call (the functions of the catalog and the members).
-  for (const [id, tree] of trees) {
-    for (const implementation of tree.implements ?? []) {
-      const member = members[implementation.member];
-      if (member === undefined) continue;
-      member.implementedBy ??= [];
-      if (!member.implementedBy.includes(id)) member.implementedBy.push(id);
-      for (const callee of implementation.calls ?? []) {
-        if (callee === implementation.member || (cli.catalog[callee] === undefined && members[callee] === undefined)) continue;
-        member.calls ??= [];
-        if (!member.calls.includes(callee)) member.calls.push(callee);
-      }
-    }
+  // Every place that implements a member, with its lines and what it calls.
+  const known = (id: string) => cli.catalog[id] !== undefined || members[id] !== undefined;
+  for (const [id, implementations] of head.implementations) {
+    const member = members[id];
+    if (member === undefined) continue;
+    member.implementations = implementations.map(({ calls, ...place }) => {
+      const reached = (calls ?? []).filter(known);
+      return { ...place, ...(reached.length === 0 ? {} : { calls: reached }) };
+    });
   }
+  // Who implements each member, and what the implementations call: those a function or an endpoint holds, and those a constant or a class of a module does.
+  const implement = (id: string, holder: string | undefined, calls: readonly string[]) => {
+    const member = members[id];
+    if (member === undefined) return;
+    if (holder !== undefined && member.implementedBy?.includes(holder) !== true) member.implementedBy = [...(member.implementedBy ?? []), holder];
+    for (const callee of calls) if (callee !== id && known(callee) && member.calls?.includes(callee) !== true) member.calls = [...(member.calls ?? []), callee];
+  };
+  for (const [id, tree] of trees) for (const implementation of tree.implements ?? []) implement(implementation.member, id, implementation.calls ?? []);
+  for (const [id, implementations] of head.implementations) for (const place of implementations) implement(id, place.function, place.calls ?? []);
 
   const flows: Record<string, OpFlow> = {};
   for (const framework of cli.frameworks) {
@@ -287,12 +298,22 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
       ...flow,
       endpoints: flow.endpoints.map((endpoint): FlowEndpoint => {
         const root = head.endpointRoots.get(`${definition.source}:${endpoint.id}`) ?? '';
-        const withRoot: FlowEndpoint = { ...endpoint, root, ...(endpoint.summary === undefined ? {} : { summary: plain(endpoint.summary) }) };
+        const steps = endpoint.steps.map((step): FlowStep => {
+          const own = step.functionId === undefined ? undefined : functions[step.functionId];
+          return own === undefined ? step : { ...step, calls: own.calls, ...(own.members === undefined ? {} : { members: own.members }) };
+        });
+        const withRoot: FlowEndpoint = { ...endpoint, root, steps, ...(endpoint.summary === undefined ? {} : { summary: plain(endpoint.summary) }) };
         if (endpoint.module !== undefined && head.texts.has(`${definition.source}:${definition.root}/${endpoint.module}`)) withRoot.source = sourceOf(definition.source, `${definition.root}/${endpoint.module}`);
         return withRoot;
       }),
     };
   }
+
+  // The code the CLI generates, and the CLI: the page sets it beside the code of the apps, and chunks.jsonl holds what the CLI changed in it.
+  const generated = readGenerated({ repository: options.repository, roots, cli });
+  const descriptions: Record<string, CatalogCard> = Object.assign({}, ...[...generated.texts].filter(([id]) => id.startsWith(`${CLI_ROOT}:`)).map(([id, text]) => cli.describeFile(CLI_ROOT, id.slice(CLI_ROOT.length + 1), text)));
+  for (const card of Object.values(descriptions)) card.summary = plain(card.summary);
+  const generatedView = generatedMapOf({ cli, generated, functions, members, texts: head.texts, descriptions });
 
   // The code, highlighted, one file each: every file of the roots, so a link of the code can open the file it goes to.
   for (const entry of head.wiring) {
@@ -300,7 +321,9 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
     sourceOf(entry.file.slice(0, colon), entry.file.slice(colon + 1));
   }
   for (const id of head.links.keys()) sourceOf(id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1));
-  const uses = usesOf(head.links);
+  for (const [id, file] of generatedView.files) sourceFiles.set(id, file);
+  // The CLI and the generated files name the code of the apps, but do not run it: their names count among the uses of their own files only.
+  const uses = new Map([...usesOf(head.links), ...[...usesOf(generatedView.links)].filter(([id]) => generatedView.files.has(id))]);
   let linkCount = 0;
   const highlighter = await createSourceHighlighter();
   const sources: MapData['sources'] = {};
@@ -315,9 +338,9 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
     }
   }
   for (const [id, source] of [...sourceFiles].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const features = sourceFeatureRanges(source.path, source.code, cli.features, cli.parseOwnerBlocks, endpointOwners.get(id) ?? featureOfPath(source.path, cli.features));
+    const features = sourceFeatureRanges(source.path, source.code, cli.features, head.steps.get(id) ?? generated.steps.get(id) ?? [], endpointOwners.get(id) ?? featureOfPath(source.path, cli.features));
     const ownership = features.length === 0 ? {} : { features };
-    const links = head.links.get(id);
+    const links = head.links.get(id) ?? generatedView.links.get(id);
     // A member link names a member of the map only when the map knows the member (the members the trees call).
     const linked = links === undefined ? {} : { links: { ...links, targets: links.targets.map((target) => (target.member === undefined || members[target.member] !== undefined ? target : (({ member: _member, ...rest }) => rest)(target))) } };
     linkCount += (links?.refs.length ?? 0) / 4;
@@ -367,11 +390,15 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
     members,
     wiring: head.wiring,
     sources,
+    generated: generatedView.map,
     ...(changes === undefined ? {} : { changes: changes.changes }),
     ...(history === undefined ? {} : { history }),
   };
+  // The code in pieces, for a search outside the map (chunks.ts): the apps, the CLI, and what the CLI changes in the code it generates.
+  const chunks = chunksOf({ data, texts: head.texts, generated, descriptions });
   const extension = (await options.extend?.({ data, repository, ...(changes === undefined ? {} : { changes }), out: options.out, failures, log })) ?? {};
   writeFileSync(join(options.out, 'map.json'), JSON.stringify(data));
+  writeFileSync(join(options.out, 'chunks.jsonl'), renderChunks(chunks));
   // The index of the code page (apps/map code/), so it does not load map.json.
   writeFileSync(join(options.out, 'code.json'), JSON.stringify(codeIndexOf(data)));
   const changesFile = join(options.out, 'changes.md');
@@ -385,5 +412,6 @@ export async function buildMap(options: BuildOptions): Promise<BuildResult> {
     `${cli.frameworks.length} frameworks, ${steps} steps, ${Object.keys(functions).length} functions, ${Object.keys(bodies).length} endpoint bodies, ` +
       `${Object.keys(members).length} interface members, ${untraceable} untraceable calls, ${head.wiring.length} wiring diagnostics, ${Object.keys(sources).length} source files, ${linkCount} links to declarations`,
   );
+  log.push(`${chunks.length} chunks of the code in chunks.jsonl, ${generated.generated.size} generated functions (${chunks.filter((chunk) => chunk.links.changedBy !== undefined).length} the CLI changed or wrote), ${generated.cli.size} functions of the CLI`);
   return { data, repository, ...(changes === undefined ? {} : { changes }), log, ...(markdown === undefined ? {} : { markdown }) };
 }

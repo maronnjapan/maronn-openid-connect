@@ -22,7 +22,7 @@ function certificateDeviceAuthorization(headers: Record<string, string>): Reques
   return formPost('/device_authorization', { client_id: MTLS_CLIENT_ID, scope: 'openid' }, headers);
 }
 
-// RFC 8705 §2 / §2.2: the (feature: mtls) block before client authentication authenticates a client by its certificate.
+// RFC 8705 §2 / §2.2: the mtls step before client authentication authenticates a client by its certificate.
 describe('POST /device_authorization of a client registered for self_signed_tls_client_auth', () => {
   // RFC 8628 §3.1: the client authentication of the token endpoint applies.
   it('should answer a device_code to a client that presents its registered certificate', async () => {

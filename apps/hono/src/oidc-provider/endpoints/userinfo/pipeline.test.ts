@@ -7,9 +7,9 @@ import { createEmptyDatabase } from '../../db/memory/database.js';
 import { createProviderStores } from '../../db/memory/stores.js';
 import { registerUser } from '../../db/memory/users.js';
 
-// The template enables every feature, so the (feature: dpop) block offers the DPoP scheme too: every
+// The template enables every feature, so the dpop step offers the DPoP scheme too: every
 // challenge below ends with the DPoP challenge of the default algs, without an error (RFC 9449 §7.2).
-// Generated without dpop, the block is gone and the Bearer challenge is the only one.
+// Generated without dpop, the step is gone and the Bearer challenge is the only one.
 const DPOP_CHALLENGE = 'DPoP algs="ES256 ES384 ES512 PS256 PS384 PS512 RS256 RS384 RS512 EdDSA"';
 
 function tokenInfo(overrides: Partial<AccessTokenInfo> = {}): AccessTokenInfo {

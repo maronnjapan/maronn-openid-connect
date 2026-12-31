@@ -12,6 +12,7 @@
 - Next.js の CORS を付けていた `http.ts`（いまの `http.ts` は、受け渡す値の型を書いた別のファイル）、`pages/page-request.ts`、`route.ts` の隣の `endpoint.ts` は無くなった。ブロックを持つ関数は `_oidc-provider/endpoints/<name>/pipeline.ts` にあり、Hono のツリーと同じ内容である。
 - Express と Fastify の `web-router.ts` と `apply.ts` は無くなった。
 - 「採らなかった案」のうち、「API 系のブロックを持つ関数を、一つの共有ファイルにまとめる」と「ルーティング、CORS、405、Cookie の書き出し、HTML とリダイレクトを共通化する」を採った。前者は、CLI のブロック編集と地図の根が `pipeline.ts` を読む形に揃ったので、妨げが無くなった。後者は、パスの照合だけをフレームワークに残し、CORS と 405 を `serveRoute()` に移した。
+- `pipeline.ts` に書いていたステップの見出しのコメント（`// [id] ラベル — 仕様`）は無くなった。ステップの範囲は、ステップの関数を呼ぶ文から決まる（`packages/code-graph/src/steps.ts`）。この文書の例にある `// [parse-request] …` と、marker や「ブロックの切り出し」についての記述は、見出しを読んでいたときのものである。
 - lint の `endpoint-differs` と `step-order` は、ファイルの内容が同じことを確かめる `shared-file-differs` に含まれるので無くなった。
 
 ## 目的
@@ -266,5 +267,5 @@ Next.js のツリーについて、lint が確かめることは次のとおり�
 - `framework-type`、`framework-import`、`context-parameter`：`_oidc-provider/` の下の共有の関数が、`Request` / `Response` を受け渡さず、`next/*` を import しない
 - `endpoint-missing`、`endpoint-differs`、`step-order`：Hono の `endpoint.ts` ごとに、同じ内容の `endpoint.ts` を持つ `route.ts` か `pipeline.ts` があり、step id の並びが同じである
 
-残っているのは、「採らなかった案」に挙げた二つ（ブロックを持つ関数の一本化、Next.js のツリーの生成）と、ステップの meta に手で書いた `calls` である。
-`calls` は `maronn-oidc explain` の出力に出るので、消すかどうかは別に決める。
+残っているのは、「採らなかった案」に挙げた二つ（ブロックを持つ関数の一本化、Next.js のツリーの生成）である。
+ステップの meta に手で書いた `calls` も残っていたが、CLI のビルドが呼び出し先を型から調べるようにしたときに消した。

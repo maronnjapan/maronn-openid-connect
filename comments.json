@@ -4289,6 +4289,30 @@
     ]
   },
   {
+    "id": "core:token-response.ts#extractEssentialAcrRequest",
+    "ja": [
+      "`claims` パラメータから、Essential な `acr` の要求を取り出して返す。",
+      "",
+      "`claims.id_token.acr` が `essential: true` で、`value`（単数）か `values`（配列）に文字列の要求値を持つときだけ、その値の一覧を返す。",
+      "`essential` が `true` でないとき、要求値が一つもないとき、`acr` の要求自体がないときは `null` を返す（Voluntary な要求は強制しない。OIDC Core 1.0 §5.5.1）。",
+      "",
+      "@spec OIDC Core 1.0 §5.5.1.1"
+    ]
+  },
+  {
+    "id": "core:token-response.ts#requireEssentialAcrSatisfied",
+    "ja": [
+      "Essential な `acr` の要求があるのに、決まった `acr` が要求値のどれとも一致しないとき、エラーを投げる。",
+      "",
+      "OIDC Core 1.0 §5.5.1.1 は、Essential な `acr` の要求には要求値のいずれかに一致する `acr` を返すことを求め、満たせないときは認証の失敗として扱うことを求める（MUST）。",
+      "「クレームを返せなくてもエラーにしない」という §5.5.1 の一般則は、`acr` には適用されない（unless otherwise specified の但し書き）。",
+      "Essential でない要求と、要求値のない要求は検査しない。",
+      "",
+      "@spec OIDC Core 1.0 §5.5.1.1",
+      "@throws {TokenError} `invalid_grant`: Essential な要求値のどれとも一致する `acr` を返せないとき"
+    ]
+  },
+  {
     "id": "core:token-response.ts#buildIdTokenPayload",
     "ja": [
       "ID トークンのペイロードを組み立てて返す。",
@@ -10120,9 +10144,13 @@
       "  `acrResolver` がなければ、要求された値のうち最も優先する値を `acr` にして `amr` は入れず、要求がなければ `acr` も入れない。",
       "- `refresh_token`: 最初の認証のときの `acr` と `amr` を引き継ぎ、リゾルバには問い合わせない（OIDC Core 1.0 §12.1）。",
       "",
+      "`authorization_code` では、決めた `acr` が `claims.id_token.acr` の Essential な要求を満たすことを {@link requireEssentialAcrSatisfied} で確かめる。",
+      "",
       "@spec OIDC Core 1.0 §2",
       "@spec OIDC Core 1.0 §3.1.2.1",
-      "@spec OIDC Core 1.0 §12.1"
+      "@spec OIDC Core 1.0 §5.5.1.1",
+      "@spec OIDC Core 1.0 §12.1",
+      "@throws {TokenError} `invalid_grant`: Essential な `acr` の要求を満たせないとき"
     ]
   },
   {
@@ -10132,6 +10160,10 @@
   {
     "id": "token.resolve-acr-amr.2",
     "ja": "`acrResolver` がなければ、要求された値のうち最も優先する `acr` をそのままトークンに入れ、`amr` は入れない。この値はリクエストを信じただけのものなので、リソースサーバーがこの値に頼る前に、ログインが実際に満たした `acr` を返す `acrResolver` を渡す。"
+  },
+  {
+    "id": "token.resolve-acr-amr.3",
+    "ja": "Essential な `acr` の要求を満たせないときは、ID トークンを黙って発行せず、認証の失敗として扱う（OIDC Core 1.0 §5.5.1.1 の MUST）。"
   },
   {
     "id": "hono:oidc-provider/endpoints/token/steps/resolve-subject.ts#resolveTokenSubject",

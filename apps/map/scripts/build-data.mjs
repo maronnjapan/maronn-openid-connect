@@ -127,7 +127,7 @@ function printCases(followed) {
   const counted = liveCounts(followed);
   console.log(
     `cases: ${counted.cases} run on the live OP in ${(followed.took / 1000).toFixed(1)}s, ${counted.faithful} faithful, ${counted.mismatches} mismatches, ` +
-      `${counted.assumedCases} cases with ${counted.assumed} assumed decisions, ${counted.ways} ways reached by a case`,
+      `${counted.assumedCases} cases with ${counted.assumed} assumed decisions, ${counted.passedCases} cases that pass through ${counted.passed} steps of features, ${counted.ways} ways reached by a case`,
   );
   const unfaithful = followed.cases.filter((item) => item.faults.length > 0);
   for (const item of unfaithful) for (const line of describeFault(item)) console.warn(`✗ ${line}`);

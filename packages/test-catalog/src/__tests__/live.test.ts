@@ -245,6 +245,34 @@ describe('followCases', () => {
   });
 });
 
+describe('followCases: the steps of features a request passes through', () => {
+  // The first check as the step of a feature, which hands back the name it was given: a request it does not fail passes through it.
+  const step = { id: 'check-a', label: 'a を確かめる', feature: 'checks' };
+  const attempt = ROOT.nodes[0]?.branches?.[0];
+  const block: TreeNode = { id: 's0t0', kind: 'block', lines: [3, 3], code: '[check-a]', step, feature: 'checks', branches: [side('body', step.label, [{ ...call('s0t0s0', [3, 3], CHECK), step }])] };
+  const featuredRoot: FlowTree = { ...ROOT, nodes: ROOT.nodes.map((node) => ({ ...node, branches: (node.branches ?? []).map((branch) => (branch === attempt ? { ...branch, nodes: [block, ...branch.nodes.slice(1)] } : branch)) })) };
+  const handsBack: FlowTree = { ...CHECK_TREE, nodes: CHECK_TREE.nodes.map((node) => (node.kind === 'return' ? { ...node, returns: 'nothing' as const } : node)) };
+  const featured = [featuredRoot, handsBack, FAIL_TREE];
+  const follow = async () =>
+    followCases(DATA, new Map(featured.map((tree) => [tree.id, { tree }])), escapingFailures(new Map(featured.map((tree) => [tree.id, tree]))), await runLiveCases(SOURCE, [scenario('token-ok', 200), scenario('token-fails', 400, 'invalid_request')]), {
+      linesOf: (path) => TEXTS[path],
+    });
+
+  it('should count the step a request passed through, follow the request without it too, and find no mismatch', async () => {
+    const followed = await follow();
+
+    expect(followed.cases.map((item) => [item.run.id, item.passed, item.run.mismatches, item.faults])).toEqual([
+      ['token-ok', 1, 0, []],
+      // The step refused the request: it did not pass through it.
+      ['token-fails', 0, 0, []],
+    ]);
+  });
+
+  it('should count the cases that pass through a step of a feature, and the steps', async () => {
+    expect(liveCounts(await follow())).toMatchObject({ cases: 2, faithful: 2, passedCases: 1, passed: 1 });
+  });
+});
+
 describe('rootRequests', () => {
   it('should write the ways each case took and every case run at the root, as RootRequests', () => {
     const [root] = rootRequests(FOLLOWED);
@@ -265,7 +293,7 @@ describe('rootRequests', () => {
 
 describe('liveCounts and describeFault', () => {
   it('should count the cases, the faithful ones and the ways a case reached', () => {
-    expect(liveCounts(FOLLOWED)).toEqual({ cases: 5, faithful: 3, mismatches: 0, assumedCases: 0, assumed: 0, ways: 2, endpoints: 1 });
+    expect(liveCounts(FOLLOWED)).toEqual({ cases: 5, faithful: 3, mismatches: 0, assumedCases: 0, assumed: 0, passedCases: 0, passed: 0, ways: 2, endpoints: 1 });
   });
 
   it('should print a case that is not faithful with what the OP answered and what is wrong', () => {

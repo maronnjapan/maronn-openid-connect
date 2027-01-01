@@ -20,6 +20,8 @@ export interface CardContent {
   code: string;
   /** Then the whole text, `code` set in code; absent for none. */
   text?: string;
+  /** Then what it came to for the request followed, in full (the flow view's chart, lib/values.ts resultLine); absent for none. */
+  result?: string;
   /** How the box ends the flow itself, as the outline tags it: 終わり (a return), 失敗 (a throw). */
   tag?: '終わり' | '失敗';
   /** Then every row in full. */
@@ -68,8 +70,9 @@ function actionLabel(action: CardAction, name: string, row: CardRow | undefined,
 
 /**
  * The card of a box or of the label of a region: everything the one line of
- * the box leaves out, in full (its code first, then its whole text, every
- * row, the badge and what it means), and the buttons that go further: look
+ * the box leaves out, in full (its code first, then its whole text, what it
+ * came to for the request followed, every row, the badge and what it
+ * means), and the buttons that go further: look
  * inside each function it calls, open or fold a step in place. It is drawn
  * over the diagram's area at the screen's scale, beside its box without
  * covering it and inside the area (see cardPlace), and follows the box when
@@ -129,6 +132,11 @@ export function DiagramCard({ id, content, anchor, follow, cardRef, onAction, on
         <p className="card-text">
           {content.tag !== undefined ? <span className={`tag tag-${content.tag === '失敗' ? 'error' : 'end'}`}>{content.tag}</span> : null}
           {content.text !== undefined ? <Inline text={content.text} /> : null}
+        </p>
+      ) : null}
+      {content.result !== undefined ? (
+        <p className="card-result">
+          <span className="flow-label">結果</span> <code className="mono">{content.result}</code>
         </p>
       ) : null}
       {content.rows.length > 0 ? (

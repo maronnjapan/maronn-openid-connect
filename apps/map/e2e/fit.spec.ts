@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { AHEAD, caseSelect, fitToggle, flowNode, formValue, mismatchWarning, openFlow, passedSteps, playbackPosition, player, previewReplayLine, requestForm, responseLine, wayPlayed } from './test-helpers';
+import { AHEAD, caseSelect, fitList, fitToggle, flowNode, formValue, mismatchWarning, openFlow, passedSteps, playbackPosition, player, previewReplayLine, requestForm, responseLine, wayPlayed } from './test-helpers';
 
 /**
  * The flow fits itself to the request it follows (useRun.ts RequestRun.fit):
@@ -16,13 +16,13 @@ test.describe('the flow fitted to the request it follows', () => {
     await test.step('no request followed: every step of the features that are on, and nothing to fit', async () => {
       await expect(wayPlayed(page)).toContainText('決まっていない分岐は、仮の側へ進みます');
       await expect(flowNode(page, 'client_credentials グラントに応答する')).toBeVisible();
-      await expect(fitToggle(page)).toHaveCount(0);
+      await expect(fitList(page)).toHaveCount(0);
     });
 
     await test.step('the prepared code exchange: the dispatch of client_credentials and the steps of refresh_token it passes through are gone, the steps that work stay', async () => {
       await caseSelect(page).selectOption({ label: '認可コードをトークンに交換する → 200' });
       await expect(previewReplayLine(page)).toContainText('終わり方: return respondToken(tokenResponse)');
-      await expect(fitToggle(page)).toBeChecked();
+      await expect(passedSteps(page)).toContainText('外したステップ（3）');
       await expect(flowNode(page, 'client_credentials グラントに応答する')).toHaveCount(0);
       await expect(flowNode(page, 'refresh_token グラントを検証する')).toHaveCount(0);
       await expect(flowNode(page, 'authorization_code グラントを検証する')).toHaveAccessibleName(AHEAD);
@@ -35,6 +35,8 @@ test.describe('the flow fitted to the request it follows', () => {
       await expect(list).toContainText('外したステップ（3）');
       await list.getByText('外したステップ（3）').click();
       await expect(list.getByRole('listitem')).toHaveText([/^client_credentials グラントに応答する/, /^refresh_token グラントを検証する/, /^古いリフレッシュトークンを失効させる/]);
+      // The choice to see every step is in the list, checked while the steps are left out.
+      await expect(fitToggle(page)).toBeChecked();
     });
 
     await test.step('every step asked for: the steps passed through are back on the way, and the choice outlives a reload', async () => {
@@ -42,9 +44,11 @@ test.describe('the flow fitted to the request it follows', () => {
       await expect(flowNode(page, 'client_credentials グラントに応答する')).toHaveAccessibleName(AHEAD);
       await expect(flowNode(page, 'refresh_token グラントを検証する')).toHaveAccessibleName(AHEAD);
       await expect(passedSteps(page)).toHaveCount(0);
+      await expect(fitList(page)).toContainText('すべてのステップを表示中');
       await expect(mismatchWarning(page)).toHaveCount(0);
       await page.reload();
       await expect(previewReplayLine(page)).toContainText('終わり方: return respondToken(tokenResponse)');
+      await fitList(page).getByText('すべてのステップを表示中').click();
       await expect(fitToggle(page)).not.toBeChecked();
       await expect(flowNode(page, 'client_credentials グラントに応答する')).toHaveAccessibleName(AHEAD);
     });

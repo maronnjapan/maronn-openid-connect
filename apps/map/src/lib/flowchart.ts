@@ -6,10 +6,13 @@
  *
  * - The start is a stadium with the frame's name (`POST /token`, the
  *   signature of a function), and what the function does under it.
- * - A box is a rounded rectangle of two lines: its words, as the diagram
- *   says them, and what it does in this flow: the kind of an endpoint's step
- *   and the values it reads and hands on (`検証 · params, authorization →
- *   tokenClient`), else its code.
+ * - A box is a rounded rectangle with its words, as the diagram says them,
+ *   and nothing else until a request is followed: then a second line says
+ *   what its statement came to for that request (`grantType =
+ *   "authorization_code"`, values.ts). The code of a box, the kind of a
+ *   step and the names of the values it reads and hands on are left to the
+ *   card of the box and to the outline: on the chart they were read by
+ *   nobody who did not already know the code.
  * - A decision the diagram draws as a box of its own (a guard, a fork, a case
  *   by case, a branching expression, a loop) is a rhombus with its condition,
  *   on at most two lines.
@@ -22,8 +25,10 @@
  *   itself a return or a throw is drawn as such a terminal.
  * - A region (the body of a `try`) is a subgraph; its catch is reached by a
  *   red dashed arrow labeled 例外.
- * - An arrow between two steps of an endpoint carries the values one hands
- *   to the next (the produces of the first that it or a later step consumes).
+ * - An arrow says a side where the flow splits, and nothing between two
+ *   boxes that follow one another.
+ * - A return and a throw the request reached say what was handed back and
+ *   what was thrown in place of their code.
  *
  * The chart keeps the ids of the diagram (`start`, `n:<node>`, `g:<try>`), so
  * a scene of the playback (playback.ts), whose shape is a box or a region of
@@ -38,7 +43,7 @@
  * and every arrow (not only those of the chosen way), all from the same
  * folding of the tree, so the two never disagree on what a box holds.
  */
-import type { FlowStep, FlowTree, TreeNode } from '../types';
+import type { FlowTree, TreeNode } from '../types';
 import type { Diagram, DiagramGroup, DiagramNode, DiagramRow } from './diagram';
 import {
   compactArguments,
@@ -58,8 +63,9 @@ import {
   type LayoutGroup,
   type LayoutPoint,
 } from './graph';
-import { STEP_KIND_WORDS, type Scene } from './playback';
+import type { Scene } from './playback';
 import { findNode } from './trace';
+import { resultLine, resultOfNode, type FrameValues } from './values';
 import { firstSentence, sideLabel, type WordSource } from './words';
 
 /** The shape a node of the chart is drawn as: a stadium for the start, a rounded rectangle for what runs, a rhombus for a decision, a stadium for an end, a red rounded node for a failure. */
@@ -81,6 +87,10 @@ export interface ChartNode {
   /** The detail in full. */
   detailFull?: string;
   detailCode?: boolean;
+  /** The detail is what the node came to for the request followed (values.ts resultLine), not words of the code. */
+  result?: boolean;
+  /** For a terminal whose detail is such a result: the words the result took the place of (`respond(c, body) を返す`), which its card and its spoken name still say. */
+  words?: string;
   /** The box or the region of the diagram it stands for: its own box, or for an exit the shape whose row it is. */
   of: string;
   /** For an exit: the row of `of` it is, by index. */
@@ -120,15 +130,12 @@ export interface Chart {
   groups: ChartGroup[];
 }
 
-/** What a step of an endpoint is, for the box that draws it and the arrows between steps. */
-export type ChartStep = Pick<FlowStep, 'id' | 'kind' | 'consumes' | 'produces'>;
-
 /** What the chart of a frame reads besides its diagram and its tree (see flowChart). */
 export interface ChartOptions {
   /** What the words of the start come from (the JSDoc of the function a frame is). */
   words?: WordSource;
-  /** The steps of the endpoint whose root the frame is, in their order: a step's box says what it reads and hands on, and the arrows between steps carry the values. */
-  steps?: readonly ChartStep[];
+  /** What the nodes of the frame came to for the request followed (traced.ts valuesOf): a box, a return and a throw that have a value say it. */
+  values?: FrameValues | undefined;
   /** What the start says: the endpoint (`POST /token`); the frame's signature without it. */
   start?: string;
   /** A return of the frame answers the request (the root of an endpoint): its ends read 応答して終わる, else 返して終わる. */
@@ -172,42 +179,8 @@ function plain(text: string): string {
   return text.replace(/`/g, '').replace(/。$/, '');
 }
 
-/** Code on one line, the arguments of its calls shortened (`respondToken(…)`), for a detail line. */
-function oneLine(code: string): string {
-  const lines = code.split('\n').map((line) => line.trim()).filter((line) => line !== '');
-  const first = compactArguments((lines[0] ?? '').replace(/\s+/g, ' '));
-  return lines.length > 1 ? `${first} …` : first;
-}
-
-/** The values of a list of names, joined as an arrow's label or a detail line reads them. */
-function names(values: readonly string[]): string {
-  return values.join(', ');
-}
-
-/** What a step reads and hands on, on one line: `params, authorization → tokenClient`, `tokenResponse を読む`, `→ params`. */
-export function stepValues(step: Pick<ChartStep, 'consumes' | 'produces'>): string {
-  if (step.consumes.length > 0 && step.produces.length > 0) return `${names(step.consumes)} → ${names(step.produces)}`;
-  if (step.consumes.length > 0) return `${names(step.consumes)} を読む`;
-  if (step.produces.length > 0) return `→ ${names(step.produces)}`;
-  return '';
-}
-
-/** The detail line of a step of an endpoint: its kind, and what it reads and hands on (`検証 · params, authorization → tokenClient`). */
-export function stepDetail(step: ChartStep): string {
-  const values = stepValues(step);
-  return values === '' ? STEP_KIND_WORDS[step.kind] : `${STEP_KIND_WORDS[step.kind]} · ${values}`;
-}
-
-/** The step every node of a tree is in, by node id: the nearest step mark at or above it. */
-function stepsOfNodes(nodes: readonly TreeNode[], into: Map<string, string> = new Map(), outer?: string): Map<string, string> {
-  for (const node of nodes) {
-    const step = node.step?.id ?? outer;
-    if (step !== undefined) into.set(node.id, step);
-    stepsOfNodes(node.pre ?? [], into, step);
-    for (const branch of node.branches ?? []) stepsOfNodes(branch.nodes, into, step);
-  }
-  return into;
-}
+/** The most characters of what a node came to that are kept for its card (the box cuts it to its width). */
+const RESULT_MOST = 240;
 
 /** The condition of a decision as its rhombus reads it: its words, else its code without the keyword around it (`if (!client)` → `!client`). */
 function conditionOf(box: DiagramNode, node: TreeNode): string {
@@ -281,14 +254,16 @@ function failureWords(row: DiagramRow, errors: readonly string[]): { title: stri
 
 /**
  * The chart of a frame (see the module comment), from its diagram and its
- * tree: the options give the words of the start, the steps of the endpoint
- * whose root it is, and whether its returns answer the request.
+ * tree: the options give the words of the start, whether its returns
+ * answer the request, and what its nodes came to for the request followed.
  */
 export function flowChart(diagram: Diagram, tree: FlowTree, options: ChartOptions = {}): Chart {
   const answers = options.answers === true;
-  const stepById = new Map((options.steps ?? []).map((step) => [step.id, step]));
-  const stepOrder = (options.steps ?? []).map((step) => step.id);
-  const stepAt = stepsOfNodes(tree.nodes);
+  /** What a node came to for the request followed, on one line; undefined without a request and for a node with no value. */
+  const resultOf = (node: TreeNode | undefined): string | undefined => {
+    const result = node === undefined ? undefined : resultOfNode(node, options.values);
+    return result === undefined ? undefined : resultLine(result, result.came, RESULT_MOST);
+  };
   const treeNode = (id: string | undefined): TreeNode | undefined => (id === undefined ? undefined : findNode(tree.nodes, id));
   const groupOf = new Map(diagram.groups.map((group) => [group.id, group]));
   const nodes: ChartNode[] = [];
@@ -321,14 +296,17 @@ export function flowChart(diagram: Diagram, tree: FlowTree, options: ChartOption
     }
     if (box.tone === 'end') {
       const said = box.titleCode ? box.title : plain(box.title);
-      nodes.push(node?.kind === 'end' ? terminalNode({ id: box.id, shape: 'end', of: box.id, ...group }, said, undefined, false) : terminalNode({ id: box.id, shape: 'end', of: box.id, ...group }, endWords, said, box.titleCode));
+      const came = resultOf(node);
+      if (node?.kind === 'end') nodes.push(terminalNode({ id: box.id, shape: 'end', of: box.id, ...group }, said, undefined, false));
+      else nodes.push(terminalNode({ id: box.id, shape: 'end', of: box.id, ...group, ...(came === undefined ? {} : { result: true, words: said }) }, endWords, came ?? said, came !== undefined || box.titleCode));
       continue;
     }
     if (box.tone === 'error') {
       const title = node?.error !== undefined ? `失敗: ${node.error}` : node?.rethrow === true ? '失敗を投げ直す' : '失敗';
       const said = box.titleCode ? box.title : plain(box.title);
-      const detail = node?.error !== undefined && said === `${node.error} を投げる` ? undefined : said;
-      nodes.push(terminalNode({ id: box.id, shape: 'failure', of: box.id, ...group }, title, detail, box.titleCode));
+      const came = resultOf(node);
+      const words = node?.error !== undefined && said === `${node.error} を投げる` ? undefined : said;
+      nodes.push(terminalNode({ id: box.id, shape: 'failure', of: box.id, ...group, ...(came === undefined ? {} : { result: true, ...(words === undefined ? {} : { words }) }) }, title, came ?? words, came !== undefined || box.titleCode));
       continue;
     }
     if (node !== undefined && isRhombus(box, node)) {
@@ -338,11 +316,8 @@ export function flowChart(diagram: Diagram, tree: FlowTree, options: ChartOption
       continue;
     }
     const title = box.title.replace(/^[▸▾] /, '');
-    // The box of a step (folded, or the heading of an open one) says the step's kind and values; a box inside it says its code.
-    const facts = box.step === undefined || node?.step === undefined ? undefined : stepById.get(node.step.id);
-    const code = oneLine(box.code);
-    const detail = facts !== undefined ? stepDetail(facts) : !box.titleCode && code !== '' && code !== title ? code : undefined;
-    const detailCode = facts === undefined;
+    // Its words alone, and what it came to once a request is followed (see the module comment).
+    const detail = resultOf(node);
     const room = PROCESS_WIDTH - 2 * NODE_INSET;
     nodes.push({
       id: box.id,
@@ -350,7 +325,7 @@ export function flowChart(diagram: Diagram, tree: FlowTree, options: ChartOption
       title,
       lines: [truncatePixels(title, room, box.titleCode ? CODE_FONT : TITLE_FONT)],
       code: box.titleCode,
-      ...(detail === undefined ? {} : { detail: truncatePixels(detail, room, detailCode ? DETAIL_CODE_FONT : DETAIL_FONT), detailFull: detail, detailCode }),
+      ...(detail === undefined ? {} : { detail: truncatePixels(detail, room, DETAIL_CODE_FONT), detailFull: detail, detailCode: true, result: true }),
       of: box.id,
       ...group,
       width: PROCESS_WIDTH,
@@ -358,32 +333,13 @@ export function flowChart(diagram: Diagram, tree: FlowTree, options: ChartOption
     });
   }
 
-  // The arrows of the diagram, every one of them, with the values between steps.
-  const boxById = new Map(diagram.nodes.map((box) => [box.id, box]));
-  /** The step of the endpoint a box is in, when the frame has steps. */
-  const stepOfBox = (id: string): ChartStep | undefined => {
-    const box = boxById.get(id);
-    const step = box?.node === undefined ? undefined : stepAt.get(box.node);
-    return step === undefined ? undefined : stepById.get(step);
-  };
-  /** The values one step hands to the next: what it produces that the next or a later step consumes, else all it produces. */
-  const handed = (from: ChartStep, to: ChartStep): { consumed: string[]; all: string[] } => {
-    const later = new Set(stepOrder.slice(Math.max(0, stepOrder.indexOf(to.id))).flatMap((id) => stepById.get(id)?.consumes ?? []));
-    return { consumed: from.produces.filter((name) => later.has(name)), all: [...from.produces] };
-  };
+  // The arrows of the diagram, every one of them: a side where the flow splits, no word between two boxes that follow one another.
   diagram.edges.forEach((edge, index) => {
     const side = diagram.sides.get(index);
     const made: ChartEdge = { from: edge.from, to: edge.to, kind: edge.kind, ...(side === undefined ? {} : { side }) };
     let label = side !== undefined ? (labelOf(side) ?? edge.label) : edge.label;
     // The arrow from a region into its catch is the way an exception takes.
     if (groupOf.has(edge.from) && edge.kind === 'error') label = '例外';
-    const from = stepOfBox(edge.from);
-    const to = stepOfBox(edge.to);
-    if (from !== undefined && to !== undefined && from.id !== to.id) {
-      const values = handed(from, to);
-      if (label === undefined && (values.consumed.length > 0 || values.all.length > 0)) label = names(values.consumed.length > 0 ? values.consumed : values.all);
-      else if (label !== undefined && values.consumed.length > 0) label = `${label} · ${names(values.consumed)}`;
-    }
     if (label !== undefined && label !== '') made.label = label;
     edges.push(made);
   });
@@ -403,7 +359,11 @@ export function flowChart(diagram: Diagram, tree: FlowTree, options: ChartOption
         return exit?.kind === 'throw' && exit.error !== undefined ? [exit.error] : [];
       });
       const failure = failureWords(row, errors);
-      const made = row.tone === 'error' ? terminalNode(base, failure.title, failure.detail, errors.length > 0) : terminalNode(base, endWords, exitWords(row), false);
+      // The return or the throw of the row the request reached says what it handed back or threw, in place of the row's words.
+      const came = row.ends.map((end) => resultOf(treeNode(end))).find((result) => result !== undefined);
+      const words = row.tone === 'error' ? failure.detail : exitWords(row);
+      const said = came === undefined ? base : { ...base, result: true, ...(words === undefined ? {} : { words }) };
+      const made = row.tone === 'error' ? terminalNode(said, failure.title, came ?? words, came !== undefined || errors.length > 0) : terminalNode(said, endWords, came ?? words, came !== undefined);
       exits.push(made);
       const label = row.side !== undefined ? (labelOf(row.side) ?? '') : row.tone === 'error' ? '失敗' : answers ? '応答した' : '返した';
       edges.push({ from: shape.id, to: id, kind: region || row.tone === 'error' ? 'error' : 'branch', ...(label === '' ? {} : { label }), ...(row.side === undefined ? {} : { side: row.side }), exit: true });

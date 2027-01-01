@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { NodeValue, ValueSummary } from '@maronn-openid-connect/map-analysis/traced';
 import type { FlowTree, TreeNode } from '../types';
 import { boxOf, frameDiagram, type Diagram } from './diagram';
-import { chartWay, decisionLines, DECISION_WIDTH, flowChart, layoutChart, stepDetail, stepValues, wayAt, type Chart, type ChartNode, type ChartStep } from './flowchart';
+import { chartWay, decisionLines, DECISION_WIDTH, flowChart, layoutChart, wayAt, type Chart, type ChartNode } from './flowchart';
 import { LABEL_HEIGHT, labelWidth, type LayoutBox, type LayoutPoint } from './graph';
 import { scenesOf, walkTrace } from './playback';
 import type { WordSource } from './words';
@@ -50,12 +51,6 @@ const endpoint: FlowTree = {
     },
   ],
 };
-const steps: ChartStep[] = [
-  { id: 'parse', kind: 'parse', consumes: [], produces: ['params', 'authorization'] },
-  { id: 'check', kind: 'validate', consumes: ['params', 'authorization'], produces: ['client', 'unused'] },
-  { id: 'dispatch', kind: 'dispatch', consumes: ['params', 'client'], produces: [] },
-  { id: 'respond', kind: 'respond', consumes: ['client'], produces: [] },
-];
 
 /** A function: a guard that fails, a call, and a return. */
 const fnTree: FlowTree = {
@@ -67,6 +62,9 @@ const fnTree: FlowTree = {
   head: [1, 1],
   nodes: [guard('s0', 'if (!client)', [thrown('s0t0', 'TokenError(invalid_client)')]), call('s1', 'verify'), returned('s2', 'return client')],
 };
+
+/** A function that only throws. */
+const thrower: FlowTree = { id: fn('fail'), name: 'fail', signature: 'fail()', file: 'core:f.ts', lines: [1, 5], head: [1, 1], nodes: [thrown('s0', 'TokenError(invalid_client)')] };
 
 /** The diagram of a frame as the flow view draws it: steps folded, guards on one line. */
 function diagramOf(tree: FlowTree): Diagram {
@@ -141,14 +139,14 @@ function rectsOverlap(a: Pick<LayoutBox, 'x' | 'y' | 'width' | 'height'>, b: Pic
 }
 
 describe('flowChart', () => {
-  it('should draw the start as the endpoint, a step as a box saying its kind and values, and every exit as a terminal of its own', () => {
-    const chart = flowChart(diagramOf(endpoint), endpoint, { words, steps, start: 'POST /token', answers: true });
+  it('should draw the start as the endpoint, a step as a box of its words alone, and every exit as a terminal of its own', () => {
+    const chart = flowChart(diagramOf(endpoint), endpoint, { words, start: 'POST /token', answers: true });
     expect(nodesOf(chart)).toEqual([
       'start start: POST /token',
-      'n:s0b0 process: リクエストを読む | 読み取り · → params, authorization',
-      'n:s0b1 process: クライアントを確かめる | 検証 · params, authorization → client, unused',
-      'n:s0b2 process: すぐ応答するか決める | 振り分け · params, client を読む',
-      'n:s0b3 process: 応答する | 応答 · client を読む',
+      'n:s0b0 process: リクエストを読む',
+      'n:s0b1 process: クライアントを確かめる',
+      'n:s0b2 process: すぐ応答するか決める',
+      'n:s0b3 process: 応答する',
       'x:n:s0b1|0 failure: 失敗: TokenError(invalid_client)',
       'x:n:s0b2|0 end: 応答して終わる | early を返す',
       'x:n:s0b3|0 end: 応答して終わる | respond(c, body) を返す',
@@ -156,12 +154,12 @@ describe('flowChart', () => {
     ]);
   });
 
-  it('should label the arrows between steps with the values handed on, an exit with its side, and the way on with the other side', () => {
-    const chart = flowChart(diagramOf(endpoint), endpoint, { words, steps, start: 'POST /token', answers: true });
+  it('should leave the arrow between two steps that follow one another without words, and label an exit with its side and the way on with the other side', () => {
+    const chart = flowChart(diagramOf(endpoint), endpoint, { words, start: 'POST /token', answers: true });
     expect(edgesOf(chart)).toEqual([
       'start → n:s0b0 (flow)',
-      'n:s0b0 → n:s0b1 params, authorization (flow)',
-      'n:s0b1 → n:s0b2 client (flow)',
+      'n:s0b0 → n:s0b1 (flow)',
+      'n:s0b1 → n:s0b2 (flow)',
       'n:s0b2 → n:s0b3 応答なし (flow)',
       'n:s0b1 → x:n:s0b1|0 失敗 (error)',
       'n:s0b2 → x:n:s0b2|0 応答した (branch)',
@@ -171,15 +169,66 @@ describe('flowChart', () => {
     expect(chart.edges.filter((edge) => edge.exit === true)).toHaveLength(4);
   });
 
-  it('should cut a detail too long for its box with an ellipsis, and keep it whole for the card', () => {
-    const long: ChartStep[] = steps.map((item) => (item.id === 'check' ? { ...item, produces: ['tokenClient', 'authenticatedClientId', 'refreshTokenRequest'] } : item));
-    const node = flowChart(diagramOf(endpoint), endpoint, { words, steps: long, answers: true }).nodes.find((candidate) => candidate.id === 'n:s0b1');
+  it('should say under a box what its statement came to for the request followed, and give a box with no value no second line', () => {
+    const values = new Map<string, NodeValue>([
+      ['s0b0s0', { kind: 'given', value: { is: 'object', entries: [['grant_type', 'authorization_code']] } }],
+      ['s0b2s0', { kind: 'given', value: { is: 'undefined' } }],
+    ]);
+    const named: FlowTree = JSON.parse(JSON.stringify(endpoint).replace('"early(c)"', '"const early = dispatch(c)"')) as FlowTree;
+    const chart = flowChart(diagramOf(named), named, { words, values, start: 'POST /token', answers: true });
+    expect(nodesOf(chart).slice(1, 5)).toEqual([
+      'n:s0b0 process: リクエストを読む | {grant_type: "authorization_code"}',
+      'n:s0b1 process: クライアントを確かめる',
+      'n:s0b2 process: すぐ応答するか決める | early = undefined',
+      'n:s0b3 process: 応答する',
+    ]);
+    expect(chart.nodes.filter((node) => node.result === true).map((node) => node.id)).toEqual(['n:s0b0', 'n:s0b2']);
+  });
+
+  it('should make a box that says its value as tall as one with two lines, and leave the others at one line', () => {
+    const chart = flowChart(diagramOf(endpoint), endpoint, { words, values: new Map<string, NodeValue>([['s0b0s0', { kind: 'given', value: 'client-1' }]]), answers: true });
+    const heights = ['n:s0b1', 'n:s0b0'].map((id) => chart.nodes.find((node) => node.id === id)?.height ?? 0);
+    expect((heights[1] ?? 0) > (heights[0] ?? 0)).toBe(true);
+  });
+
+  it('should cut a value too long for its box with an ellipsis, and keep it whole for the card', () => {
+    const long: ValueSummary = { is: 'object', entries: [['access_token', 'a'.repeat(60)], ['token_type', 'Bearer']] };
+    const node = flowChart(diagramOf(endpoint), endpoint, { words, values: new Map<string, NodeValue>([['s0b0s0', { kind: 'given', value: long }]]), answers: true }).nodes.find((candidate) => candidate.id === 'n:s0b0');
     expect(node?.detail?.endsWith('…')).toBe(true);
-    expect(node?.detailFull).toBe('検証 · params, authorization → tokenClient, authenticatedClientId, refreshTokenRequest');
+    expect(node?.detailFull).toBe(`{access_token: "${'a'.repeat(60)}", token_type: "Bearer"}`);
+  });
+
+  it('should say at a return and at a throw the request reached what was handed back and what was thrown, in place of their code', () => {
+    const values = new Map<string, NodeValue>([
+      ['s2', { kind: 'returned', value: { is: 'object', entries: [['clientId', 'client-1']] } }],
+    ]);
+    const chart = flowChart(diagramOf(fnTree), fnTree, { words, values });
+    expect(nodesOf(chart).filter((line) => line.startsWith('n:s2'))).toEqual(['n:s2 end: 返して終わる | {clientId: "client-1"}']);
+    const failed = flowChart(diagramOf(thrower), thrower, { words, values: new Map<string, NodeValue>([['s0', { kind: 'thrown', value: { is: 'object', name: 'TokenError', entries: [['message', 'Unknown client']] } }]]) });
+    expect(nodesOf(failed).filter((line) => line.startsWith('n:s0'))).toEqual(['n:s0 failure: 失敗: TokenError(invalid_client) | TokenError: Unknown client']);
+  });
+
+  it('should keep the words a value took the place of at a terminal, for its card and its spoken name', () => {
+    const chart = flowChart(diagramOf(endpoint), endpoint, { words, values: new Map<string, NodeValue>([['s0h0', { kind: 'returned', value: { is: 'object', entries: [['status', 401]] } }]]), answers: true });
+    expect(chart.nodes.filter((node) => node.result === true).map((node) => [node.id, node.words, node.detailFull])).toEqual([['x:g:s0|0', 'respondError(c, error) を返す', '{status: 401}']]);
+  });
+
+  it('should say at the exit of a box and of a region what the return or the throw the request reached there came to', () => {
+    const values = new Map<string, NodeValue>([
+      ['s0b1s0t0', { kind: 'thrown', value: { is: 'object', name: 'TokenError', entries: [['message', 'Unknown client']] } }],
+      ['s0h0', { kind: 'returned', value: { is: 'object', entries: [['status', 401]] } }],
+    ]);
+    const chart = flowChart(diagramOf(endpoint), endpoint, { words, values, start: 'POST /token', answers: true });
+    expect(nodesOf(chart).filter((line) => line.startsWith('x:'))).toEqual([
+      'x:n:s0b1|0 failure: 失敗: TokenError(invalid_client) | TokenError: Unknown client',
+      'x:n:s0b2|0 end: 応答して終わる | early を返す',
+      'x:n:s0b3|0 end: 応答して終わる | respond(c, body) を返す',
+      'x:g:s0|0 end: 応答して終わる | {status: 401}',
+    ]);
   });
 
   it('should keep the exits of the boxes of a region inside it, and put the exit of its catch outside it', () => {
-    const chart = flowChart(diagramOf(endpoint), endpoint, { words, steps, start: 'POST /token', answers: true });
+    const chart = flowChart(diagramOf(endpoint), endpoint, { words, start: 'POST /token', answers: true });
     expect(chart.groups.map((group) => [group.id, group.title, group.members])).toEqual([['g:s0', '例外を捕まえる範囲', ['x:n:s0b1|0', 'x:n:s0b2|0', 'x:n:s0b3|0', 'n:s0b0', 'n:s0b1', 'n:s0b2', 'n:s0b3']]]);
     expect(chart.nodes.find((node) => node.id === 'x:g:s0|0')?.group).toBeUndefined();
     expect(chart.nodes.find((node) => node.id === 'x:n:s0b2|0')).toMatchObject({ of: 'n:s0b2', row: 0, ends: ['s0b2s1t0'], exitCode: 'return early', group: 'g:s0' });
@@ -190,23 +239,12 @@ describe('flowChart', () => {
     expect(nodesOf(chart)).toEqual([
       'start start: f(client) | 関数 f の説明',
       'n:s0 decision: !client',
-      'n:s1 process: クライアントを確かめる | verify(…)',
+      'n:s1 process: クライアントを確かめる',
       'n:s2 end: 返して終わる | client を返す',
       'x:n:s0|0 failure: 失敗: TokenError(invalid_client)',
     ]);
     expect(edgesOf(chart)).toEqual(['start → n:s0 (flow)', 'n:s0 → n:s1 不成立 (flow)', 'n:s1 → n:s2 (flow)', 'n:s0 → x:n:s0|0 成立 (error)']);
     expect(chart.edges[1]?.side).toEqual({ node: 's0', side: 'false' });
-  });
-});
-
-describe('stepValues and stepDetail', () => {
-  it('should say what a step reads and hands on, and its kind before', () => {
-    expect(stepValues({ consumes: ['a', 'b'], produces: ['c'] })).toBe('a, b → c');
-    expect(stepValues({ consumes: ['a'], produces: [] })).toBe('a を読む');
-    expect(stepValues({ consumes: [], produces: ['c'] })).toBe('→ c');
-    expect(stepValues({ consumes: [], produces: [] })).toBe('');
-    expect(stepDetail({ id: 's', kind: 'validate', consumes: ['a'], produces: ['b'] })).toBe('検証 · a → b');
-    expect(stepDetail({ id: 's', kind: 'respond', consumes: [], produces: [] })).toBe('応答');
   });
 });
 
@@ -222,7 +260,7 @@ describe('decisionLines', () => {
 
 describe('layoutChart', () => {
   it('should put every exit beside the box it leaves, at its height, and keep the flow in one column', () => {
-    const chart = flowChart(diagramOf(endpoint), endpoint, { words, steps, start: 'POST /token', answers: true });
+    const chart = flowChart(diagramOf(endpoint), endpoint, { words, start: 'POST /token', answers: true });
     const placed = layoutChart(chart);
     const at = new Map(placed.boxes.map((box) => [box.id, box]));
     const middle = (id: string) => (at.get(id)?.y ?? 0) + (at.get(id)?.height ?? 0) / 2;
@@ -313,7 +351,7 @@ describe('layoutChart', () => {
 
 describe('chartWay', () => {
   const diagram = diagramOf(endpoint);
-  const chart = flowChart(diagram, endpoint, { words, steps, start: 'POST /token', answers: true });
+  const chart = flowChart(diagram, endpoint, { words, start: 'POST /token', answers: true });
   /** The scenes of a walk of the endpoint along a choice, a scene a node of the chart. */
   const scenesFor = (decisions: Record<string, string>) => scenesOf(walkTrace(endpoint, decisions, { open: [], trees: new Map() }), (stop) => boxOf(diagram, stop.node.id)?.id);
 
@@ -324,8 +362,8 @@ describe('chartWay', () => {
     expect([...way.nodes.keys()]).toEqual(['start', 'n:s0b0', 'n:s0b1', 'n:s0b2', 'n:s0b3', 'x:n:s0b3|0']);
     expect([...way.edges].map(([edge, scene]) => `${edgesOf(chart)[edge]} @${scene}`)).toEqual([
       'start → n:s0b0 (flow) @0',
-      'n:s0b0 → n:s0b1 params, authorization (flow) @1',
-      'n:s0b1 → n:s0b2 client (flow) @2',
+      'n:s0b0 → n:s0b1 (flow) @1',
+      'n:s0b1 → n:s0b2 (flow) @2',
       'n:s0b2 → n:s0b3 応答なし (flow) @3',
       'n:s0b3 → x:n:s0b3|0 応答した (branch) @3',
     ]);

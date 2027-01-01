@@ -346,13 +346,13 @@ export function FlowRequest({ data, requests, selection, generatedCase, origin, 
   }, [planKey, planDelay, planRelease]);
 
   let note: string;
-  if (origin !== undefined) note = `ワークスペースが記録したリクエスト ${origin.key.slice(2)} です。送り直さずに、その道筋を再生しています。書き換えると、送る前に地図の OP の状態のコピーで試算し、書き換えたリクエストが通る道筋を再生します。実行すると、地図の OP に送ります。`;
-  else if (generatedCase !== undefined) note = unrunnable ?? 'このケースのために地図の OP で準備したリクエストです。送る前は、地図の OP の状態のコピーで試算し、このリクエスト（書き換えたら、書き換えたリクエスト）が通る道筋を再生します。実行すると地図の OP に送り、実際に通った道筋を再生します。OP は状態を保つので、同じ認可コードを二度送れば二度目は使用済みで失敗します。';
+  if (origin !== undefined) note = `記録したリクエスト ${origin.key.slice(2)} の道筋を、送り直さずに再生しています。書き換えると、送る前に試算します。`;
+  else if (generatedCase !== undefined) note = unrunnable ?? 'このケースのために準備したリクエストです。書き換えると、送る前に試算して、通る道筋を再生します。実行すると、地図の OP に送ります。';
   else if (selection !== undefined && requests.kind === 'loading') note = 'この道筋を通るケースを読み込んでいます…';
   else if (selection !== undefined && requests.kind === 'failed') note = `この道筋を通るケースを読み込めませんでした: ${requests.message}`;
   else if (selection !== undefined && cases.length === 0) note = 'この道筋を通るケースは、地図のビルドでは見つかっていません。フローはこの道筋を再生しています（決まらない分岐は仮の側）。リクエストを書くと、そのリクエストが通る道筋（送る前の試算）に替わります。';
   else if (selection !== undefined) note = 'この道筋は、次のケースのリクエストが地図の OP で通りました。ケースを選ぶと、そのリクエストを地図の OP で準備します。';
-  else note = '値を書くと、送る前に地図の OP の状態のコピーで試算し、そのリクエストが通る道筋を再生します。実行すると、地図の OP に送り、実際に通った道筋を再生します。「想定リクエスト」でケースを選ぶと、そのケースのリクエストを地図の OP で準備します。';
+  else note = '値を書くと、送る前に試算して、そのリクエストが通る道筋を再生します。実行すると、地図の OP に送ります。';
 
   const connection = !served ? null : live.kind === 'failed' && live.unreachable ? (
     <p className="note req-problem" role="alert">{live.message}</p>

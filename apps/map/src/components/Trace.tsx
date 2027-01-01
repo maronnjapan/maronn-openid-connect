@@ -951,6 +951,8 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   const stackKeys = useMemo(() => (aheadKey === undefined ? framesTo(focusKey) : [...framesTo(focusKey), aheadKey]), [focusKey, aheadKey]);
   // Their diagrams drawn as flowcharts (lib/flowchart.ts), the root of an endpoint starting at the endpoint and saying what its steps hand on.
   // A frame whose tree is not read yet ends the stack: the charts below it have nothing to stand beside.
+  // What each statement came to for the request followed: the boxes of the charts say it.
+  const runValues = requestRun.values;
   const stackCharts = useMemo(() => {
     const drawn: Array<{ key: string; id: string; diagram: Diagram; chart: Chart; marks: Map<string, Mark> }> = [];
     if (!flowOn) return drawn;
@@ -960,11 +962,11 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
       if (id === undefined || tree === undefined) break;
       const change = frames.changes.get(id);
       const shown = flowDiagrams.get(key) ?? frameDiagram(tree, key, enabled, diagramOptions(key, change));
-      const chart = flowChart(shown, tree, { words: data, ...(key === '' && endpoint !== undefined ? { steps: endpoint.steps, start: endpoint.name, answers: true } : {}) });
+      const chart = flowChart(shown, tree, { words: data, values: runValues?.(key), ...(key === '' && endpoint !== undefined ? { start: endpoint.name, answers: true } : {}) });
       drawn.push({ key, id, diagram: shown, chart, marks: marksOf(shown, change) });
     }
     return drawn;
-  }, [flowOn, stackKeys, known, trees, frames.changes, flowDiagrams, enabled, diagramOptions, data, endpoint, marksOf]);
+  }, [flowOn, stackKeys, known, trees, frames.changes, flowDiagrams, enabled, diagramOptions, data, endpoint, marksOf, runValues]);
   // Each with the way the playback takes through it (empty for a frame the request does not go through).
   const stackFrames = useMemo(
     (): ChartFrame[] =>
@@ -1226,11 +1228,6 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                 </button>
                 <nav className="crumbs" aria-label="図に出しているフレーム">
                   {crumbTrail}
-                  {peekName === undefined && crumbs.length <= 2 ? (
-                    <span className="note crumb-hint" title="流れる線がこのリクエストの通った道、濃い箱がいまの場所、破線がこの先です。">
-                      流れる線がこのリクエストの通った道、濃い箱がいまの場所、破線がこの先です。
-                    </span>
-                  ) : null}
                 </nav>
                 {/* The chart's tools (its direction, zoom and fit) come here, beside the frames they draw: the chart keeps the height of their row. */}
                 {mobile ? null : <span className="flow-chart-tools" ref={setChartTools} />}
@@ -1246,7 +1243,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                       場面の説明
                     </button>
                   )}
-                  <button type="button" className="code-button" onClick={() => leaveFlow()} title="フローを閉じて、処理の流れを行の一覧（アウトライン）で読む">
+                  <button type="button" className="code-button" onClick={() => leaveFlow(peeking === undefined ? scene : undefined)} title="フローを閉じて、処理の流れを行の一覧（アウトライン）で読む（いまの場面の行を選んで開きます）">
                     アウトライン
                   </button>
                   <button type="button" className="code-button flow-max" aria-pressed={maximized} onClick={() => setMaximized(!maximized)} title={maximized ? '元の大きさに戻す（Esc）' : '図と再生を画面いっぱいに広げる'}>
@@ -1270,7 +1267,6 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                   steer={playback}
                   readerMoved={readerMoved}
                   titleOf={sceneTitle}
-                  endpoint={endpoint}
                   hasFrame={hasFrame}
                   loading={loading}
                   run={requestRun}
@@ -1285,7 +1281,6 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                   onEnter={enter}
                   onLeave={leave}
                   onOpenCode={onOpenCode}
-                  onOutline={leaveFlow}
                   onShowRequest={
                     requestHidden
                       ? () => {

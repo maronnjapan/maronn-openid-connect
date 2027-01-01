@@ -50,7 +50,7 @@ test.describe('requests of a browser tab', () => {
       await login.click();
       await expect(exchangeLine(page)).toContainText(`開いたリクエスト${opened}ブラウザ・クライアントから`);
       await expect(responseLine(page)).toContainText('302 Found');
-      await expect(requestPanel(page).getByText(`ワークスペースが記録したリクエスト ${opened} です。送り直さずに、その道筋を再生しています。`)).toBeVisible();
+      await expect(requestPanel(page).getByText(`記録したリクエスト ${opened} の道筋を、送り直さずに再生しています。`)).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`;x=${opened}$`));
       await expect(replayLine(page)).toBeVisible();
       await expect(async () => {

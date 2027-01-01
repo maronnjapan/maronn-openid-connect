@@ -11,6 +11,7 @@ import {
   changedIdsOf,
   childFrame,
   entryOf,
+  featureOn,
   findNode,
   foldsGuard,
   frameIds,
@@ -147,6 +148,33 @@ function writeFlowRequest(value: boolean): void {
   }
 }
 
+/**
+ * Where the reader's choice to fit the flow to the request it follows is
+ * kept (a convenience of this browser only): the steps of features the
+ * request passed through are left out (useRun.ts RequestRun.fit) unless the
+ * reader asked for every step.
+ */
+const FLOW_FIT_KEY = 'map.flowFit';
+
+/** Whether the flow leaves out the steps of features the request followed passed through: the reader's last choice, else yes. */
+function readFlowFit(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(FLOW_FIT_KEY) !== '0';
+  } catch {
+    // Storage may be unavailable (a private window): the flow is fitted.
+    return true;
+  }
+}
+
+/** Keep the reader's choice to fit the flow to the request (true) or to show every step for the next flow. */
+function writeFlowFit(value: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(FLOW_FIT_KEY, value ? '1' : '0');
+  } catch {
+    // Storage may be unavailable (a private window); the choice then lasts for this page only.
+  }
+}
+
 function readPaneWidth(): number {
   try {
     const saved = Number(globalThis.localStorage?.getItem(PANE_KEY));
@@ -203,7 +231,7 @@ interface PathDiff {
  * always speaks of a frame the outline shows. A narrow screen shows the
  * outline alone and opens the others over it.
  */
-export function Trace({ data, changes, framework, rootId, extraSelections = [], state, onState, enabled, onOpenFunction, onOpenCode, renderStep, tabs = [], step = null, target = null, endpoint, onOpenExchange }: TraceProps) {
+export function Trace({ data, changes, framework, rootId, extraSelections = [], state, onState, enabled: readerEnabled, onOpenFunction, onOpenCode, renderStep, tabs = [], step = null, target = null, endpoint, onOpenExchange }: TraceProps) {
   const { mobile } = useMobileMenu();
   const source = sourceOf(framework);
   const tabsId = useId();
@@ -275,21 +303,26 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   const known = useMemo(() => frameIds(rootId, state.open, frames.trees), [rootId, state.open, frames.trees]);
   if ([...known].some(([key, id]) => ids.get(key) !== id) || ids.size !== known.size) setIds(known);
   const hasFrame = useMemo(() => (id: string) => (entryOf(data, id)?.frame ?? '') !== '', [data]);
+  // The flow view fits the trees to the request it follows (the steps of features the request passed through are left out) unless the reader asked for every step.
+  const [fitOn, setFitOn] = useState(readFlowFit);
+  // The request the reader runs in the flow view on the live OP, or an exchange of the workspace the reader opened: while the playback follows it, the way its trace took is the trace's choice.
+  // A tree that could not be read leaves the flow as it is: the reading of the steps passed would wait for it.
+  const requestRun = useRequestRun({ data, root: frames.trees.get(rootId), trees: frames.trees, state, onState, enabled: readerEnabled, hasFrame, fit: fitOn && state.flow === true && frames.failed.size === 0 });
+  // The trees and the features the trace reads: the reader's, or, while the flow follows a request it is fitted to, those of the run (the same objects for a run that is not fitted).
+  const { trees, enabled } = requestRun;
   const rows = useMemo(
-    () => traceRows({ rootId, hasFrame, trees: frames.trees, changes: frames.changes, state, enabled, toggled, foldCode: !showCode }),
-    [rootId, hasFrame, frames.trees, frames.changes, state, enabled, toggled, showCode],
+    () => traceRows({ rootId, hasFrame, trees, changes: frames.changes, state, enabled, toggled, foldCode: !showCode }),
+    [rootId, hasFrame, trees, frames.changes, state, enabled, toggled, showCode],
   );
   // The frames the outline shows, by the row each starts at: the order the trace runs them.
   const order = useMemo(() => frameOrder(rows), [rows]);
   const loading = rows.some((row) => row.kind === 'loading');
-  const root = frames.trees.get(rootId);
+  const root = trees.get(rootId);
   const selections = useMemo(() => [...(frames.selections.get(rootId) ?? []).filter((selection) => selection.kind !== 'change'), ...extraSelections], [frames.selections, rootId, extraSelections]);
   // What the cases do at the root (the ways their requests took on the live OP): the flow view offers the cases that take the way chosen.
   const requests = useRootRequests(data, rootId);
   // The live OP runs the flows of hono and of the OPs generated from it (express, fastify); Next.js is not run.
   const live = source === 'hono';
-  // The request the reader runs in the flow view on the live OP, or an exchange of the workspace the reader opened: while the playback follows it, the way its trace took is the trace's choice.
-  const requestRun = useRequestRun({ data, root, trees: frames.trees, state, onState, enabled, hasFrame });
   const neededTrees = requestRun.needs.join('\n');
   useEffect(() => {
     if (neededTrees !== '') setReplayNeeds(neededTrees);
@@ -345,18 +378,18 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   // A request followed that did not run the root (the router or a middleware answered it) has no way: the playback shows none rather than assumed sides.
   const notRan = requestRun.replay !== undefined && !requestRun.replay.rootRan;
   const walked = useMemo(
-    () => (flowOn && root !== undefined ? (notRan ? NO_WALK : walkTrace(root, state.choices[0] ?? {}, { open: state.open, trees: frames.trees, enabled })) : undefined),
-    [flowOn, notRan, root, state.choices, state.open, frames.trees, enabled],
+    () => (flowOn && root !== undefined ? (notRan ? NO_WALK : walkTrace(root, state.choices[0] ?? {}, { open: state.open, trees, enabled })) : undefined),
+    [flowOn, notRan, root, state.choices, state.open, trees, enabled],
   );
   const flowDiagrams = useMemo(() => {
     const byFrame = new Map<string, Diagram>();
     for (const stop of walked?.stops ?? []) {
       if (byFrame.has(stop.frame)) continue;
-      const tree = frames.trees.get(stop.tree);
+      const tree = trees.get(stop.tree);
       if (tree !== undefined) byFrame.set(stop.frame, frameDiagram(tree, stop.frame, enabled, diagramOptions(stop.frame, frames.changes.get(stop.tree))));
     }
     return byFrame;
-  }, [walked, frames.trees, frames.changes, enabled, diagramOptions]);
+  }, [walked, trees, frames.changes, enabled, diagramOptions]);
   const scenes = useMemo(
     () =>
       walked === undefined
@@ -387,7 +420,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
     if (!loading && root !== undefined && focusKey !== state.focus) onState({ ...state, focus: focusKey }, state);
   }, [loading, root, focusKey, state, onState]);
   const focusId = known.get(focusKey) ?? rootId;
-  const focusTree = frames.trees.get(focusId);
+  const focusTree = trees.get(focusId);
   const focusChange = frames.changes.get(focusId);
   const diagram = useMemo(() => (focusTree === undefined ? undefined : frameDiagram(focusTree, focusKey, enabled, diagramOptions(focusKey, focusChange))), [focusTree, focusKey, enabled, focusChange, diagramOptions]);
   // The pane's diagram colors the union of the choices (the flow view's chart colors the way its playback takes instead, see chartWay).
@@ -435,13 +468,13 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
     }
     const at = parentOf(pending.target);
     const frameKey = at?.frame ?? '';
-    const tree = order.has(frameKey) ? frames.trees.get(known.get(frameKey) ?? '') : undefined;
+    const tree = order.has(frameKey) ? trees.get(known.get(frameKey) ?? '') : undefined;
     const node = tree === undefined || at === undefined ? undefined : findNode(tree.nodes, at.node);
     if (node !== undefined && tree !== undefined) {
       select({ frame: frameKey, node, frameId: tree.id, from: 'diagram' });
       setPending(null);
     } else if (!loading) setPending(null);
-  }, [pending, root, enabled, order, frames.trees, known, loading, rootId]);
+  }, [pending, root, enabled, order, trees, known, loading, rootId]);
 
   /** Open or fold a step (or a run of statements) of a frame, by its row key, in the outline and the diagram at once. */
   const toggle = (key: string) =>
@@ -896,7 +929,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   };
   // Where the request followed parts from the request it was edited from, as the request panel says it and the playback moves to.
   const apart = requestRun.replay?.apart;
-  const partings = useMemo(() => (apart === undefined ? undefined : partingLines(apart, scenes, frames.trees, data)), [apart, scenes, frames.trees, data]);
+  const partings = useMemo(() => (apart === undefined ? undefined : partingLines(apart, scenes, trees, data)), [apart, scenes, trees, data]);
   // The calls on the way the playback could still go into: those of functions with a frame that the trace has not opened.
   const enterable = useMemo(() => (walked === undefined ? [] : callsToEnter(walked, hasFrame).filter((key) => !state.open.includes(key))), [walked, hasFrame, state.open]);
   // The playback as the reader moves it (the player's controls, the chart, the places where a request parts): moving it (or playing) ends a look into a frame
@@ -963,6 +996,22 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   useEffect(() => {
     if (peek !== null && (!flowOn || !known.has(peek))) setPeek(null);
   }, [peek, flowOn, known]);
+  // What the fit left out and brought in, in the words the chart uses: the steps of features the request passed through, and the features shown though the reader has them off.
+  const runFit = requestRun.fit;
+  const fitWords = useMemo(() => {
+    if (runFit === undefined) return undefined;
+    // The steps of a feature that stays off are not in the flow with or without the fit: the list names those the fit takes out of the features the flow shows.
+    const passed = runFit.passed.flatMap(({ tree, node }) => {
+      const block = findNode(frames.trees.get(tree)?.nodes ?? [], node);
+      return block?.step === undefined || !featureOn(enabled, block.feature) ? [] : [{ id: `${tree}|${node}`, label: block.step.label, feature: block.feature }];
+    });
+    return { passed, shown: runFit.shown };
+  }, [runFit, frames.trees, enabled]);
+  /** Fit the flow to the request followed, or show every step, and keep the choice for the next flow. */
+  const fitFlow = (on: boolean) => {
+    setFitOn(on);
+    writeFlowFit(on);
+  };
   // The ready-made way the flow plays, by its index among the ways offered: none while the playback follows a request.
   const followingRun = requestRun.state?.status === 'done' && requestRun.state.follow;
   const picked = followingRun ? -1 : scenarioOf(flowSelections, state.choices[0], state.way);
@@ -1022,7 +1071,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
     <RequestCase
       scenarios={scenarios}
       features={data.features}
-      enabled={enabled}
+      enabled={readerEnabled}
       selected={scenario}
       result={result}
       unrunnable={live ? undefined : '地図の OP は Hono の OP なので、Next.js のケースは地図では動かしません（期待する応答とパスは tests で読めます）。'}
@@ -1069,7 +1118,8 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                 endpoints={allEndpoints}
                 unrunnable={scenario?.external ?? (live ? undefined : '地図の中でリクエストを実行できるのは、Hono・Express・Fastify の OP です。')}
                 live={live}
-                featuresOff={data.features.some((feature) => !enabled.has(feature.id))}
+                featuresOff={data.features.some((feature) => !readerEnabled.has(feature.id))}
+                fitted={fitOn}
                 run={requestRun.state}
                 replay={requestRun.replay}
                 previewing={requestRun.previewing}
@@ -1131,7 +1181,8 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
               ) : (
                 <FlowPlayer
                   data={data}
-                  selections={flowSelections}
+                  way={picked === -1 ? undefined : flowSelections[picked]}
+                  fit={{ on: fitOn, onChange: fitFlow, passed: fitWords?.passed, shown: fitWords?.shown ?? [] }}
                   state={state}
                   onState={onState}
                   enabled={enabled}
@@ -1140,7 +1191,6 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                   playback={player}
                   steer={playback}
                   readerMoved={readerMoved}
-                  picked={picked}
                   titleOf={sceneTitle}
                   endpoint={endpoint}
                   hasFrame={hasFrame}
@@ -1223,7 +1273,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
               rootId={rootId}
               source={source}
               state={state}
-              trees={frames.trees}
+              trees={trees}
               diffs={frames.changes}
               enabled={enabled}
               rows={rows}

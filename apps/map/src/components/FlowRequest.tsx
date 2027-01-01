@@ -239,7 +239,7 @@ export interface FlowRequestProps {
   data: MapData;
   /** What the cases do at the root (useRootRequests): the cases that take the way picked. */
   requests: RootRequestsState;
-  /** The ready-made way picked; undefined for おまかせ, sides the reader chose, or the way of a request run. */
+  /** The ready-made way picked; undefined for the assumed sides, sides the reader chose, or the way of a request run. */
   selection: Selection | undefined;
   /** The case selected, with the request prepared for it once it is. */
   generatedCase?: { key: string; draft?: RequestDraft; scenario: RequestScenario } | undefined;
@@ -259,6 +259,8 @@ export interface FlowRequestProps {
   live: boolean;
   /** Some feature is off: the live OP runs with every feature. */
   featuresOff: boolean;
+  /** The flow is fitted to the request followed (useRun.ts RequestRun.fit): a feature that is off is shown when the request used it for certain. */
+  fitted: boolean;
   /** The request run last (or the exchange opened, or the preview of the request shown), and what it gave. */
   run: RequestRunState | undefined;
   replay: Replay | undefined;
@@ -309,7 +311,7 @@ export interface FlowRequestProps {
  * the workspace (any of them opens without being sent again), and the
  * state of the workspace.
  */
-export function FlowRequest({ data, requests, selection, generatedCase, origin, assumed, framework, endpoint, endpoints, unrunnable, live: served, featuresOff, run, replay, previewing, previewProblem, onPreview, onRelease, partings, onScene, ending, caseTitle, onRun, onFollow, onPrepareCase, onOpenExchange, onOpenExchangeId }: FlowRequestProps) {
+export function FlowRequest({ data, requests, selection, generatedCase, origin, assumed, framework, endpoint, endpoints, unrunnable, live: served, featuresOff, fitted, run, replay, previewing, previewProblem, onPreview, onRelease, partings, onScene, ending, caseTitle, onRun, onFollow, onPrepareCase, onOpenExchange, onOpenExchangeId }: FlowRequestProps) {
   const headingId = useId();
   const live = useLiveState();
   const originKey = origin !== undefined ? origin.key : generatedCase !== undefined ? `case:${generatedCase.key}` : 'blank';
@@ -350,7 +352,7 @@ export function FlowRequest({ data, requests, selection, generatedCase, origin, 
   else if (selection !== undefined && requests.kind === 'failed') note = `この道筋を通るケースを読み込めませんでした: ${requests.message}`;
   else if (selection !== undefined && cases.length === 0) note = 'この道筋を通るケースは、地図のビルドでは見つかっていません。フローはこの道筋を再生しています（決まらない分岐は仮の側）。リクエストを書くと、そのリクエストが通る道筋（送る前の試算）に替わります。';
   else if (selection !== undefined) note = 'この道筋は、次のケースのリクエストが地図の OP で通りました。ケースを選ぶと、そのリクエストを地図の OP で準備します。';
-  else note = '値を書くと、送る前に地図の OP の状態のコピーで試算し、そのリクエストが通る道筋を再生します。実行すると、地図の OP に送り、実際に通った道筋を再生します。「想定リクエスト」のケースか、「コードの道筋」で選んだ道筋を通るケースから、リクエストを作れます。';
+  else note = '値を書くと、送る前に地図の OP の状態のコピーで試算し、そのリクエストが通る道筋を再生します。実行すると、地図の OP に送り、実際に通った道筋を再生します。「想定リクエスト」でケースを選ぶと、そのケースのリクエストを地図の OP で準備します。';
 
   const connection = !served ? null : live.kind === 'failed' && live.unreachable ? (
     <p className="note req-problem" role="alert">{live.message}</p>
@@ -437,7 +439,12 @@ export function FlowRequest({ data, requests, selection, generatedCase, origin, 
         />
         {problem !== undefined ? <p className="note req-problem">{problem}</p> : null}
         {unrunnable !== undefined && generatedCase === undefined ? <p className="note">{unrunnable}</p> : null}
-        {unrunnable === undefined && featuresOff ? <p className="note">地図の OP は全機能オンで動きます。オフの機能のステップを通るリクエストは、生成した OP とは道筋が変わります。</p> : null}
+        {unrunnable === undefined && featuresOff ? (
+          <p className="note">
+            地図の OP は全機能オンで動きます。オフの機能のステップを通るリクエストは、生成した OP とは道筋が変わります。
+            {fitted ? 'オフの機能のステップがリクエストに応答したか、リクエストを拒んだときは、そのステップも表示します。' : ''}
+          </p>
+        ) : null}
         {unrunnable === undefined && framework !== 'hono' ? <p className="note">{framework} の OP は hono の OP から生成したもので、このエンドポイントの処理は同じなので、hono の OP で動かします。</p> : null}
         <div className="req-actions">
           <button type="submit" className="flow-play req-run" disabled={problem !== undefined || unrunnable !== undefined || running}>

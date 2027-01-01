@@ -209,6 +209,18 @@ describe('the rows of the outline', () => {
     ]);
   });
 
+  it('should read a tree fitted to a request as one whose passed steps are off: the blocks marked passed left out, the decision marked settled on its one side, with every feature on', () => {
+    const attempt = root.nodes[0]?.branches?.[0];
+    const marked = (attempt?.nodes ?? []).map((node): TreeNode => (node.id === 's0b0' ? { ...node, passed: true } : node.id === 's0b1' && node.absent !== undefined ? { ...node, absent: { ...node.absent, passed: true } } : node));
+    const fitted: FlowTree = { ...root, nodes: root.nodes.map((node) => ({ ...node, branches: (node.branches ?? []).map((branch) => (branch === attempt ? { ...branch, nodes: marked } : branch)) })) };
+    const every = new Set(['token-exchange', 'refresh-token']);
+    const fittedRows = traceRows({ rootId: 'endpoint:token', hasFrame: (id) => id === 'code' || id === 'check', trees: new Map([...trees, ['endpoint:token', fitted]]), state: EMPTY_TRACE, toggled: new Set(), enabled: every }).map(shown);
+
+    expect(fittedRows).toEqual(rows([], [], new Set<string>()));
+    expect(fittedRows).not.toEqual(rows([], [], every));
+    expect(nodesRun(fitted, '', [], every).has('s0b0')).toBe(false);
+  });
+
   it('should keep the rows of the sides a choice does not take and turn them off, and leave out the feature that is off', () => {
     expect(rows([], [{ s0: 'catch' }], new Set<string>())).toEqual([
       'try … catch',

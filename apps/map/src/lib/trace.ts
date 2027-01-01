@@ -108,9 +108,9 @@ export function featureOn(enabled: ReadonlySet<string> | undefined, feature: str
   return feature === undefined || enabled === undefined || enabled.has(feature);
 }
 
-/** The side a decision must take with the features that are on, or undefined. */
+/** The side a decision must take with the features that are on, or undefined; the side a tree fitted to a request keeps alone (TreeNode.absent `passed`). */
 export function forcedSide(node: TreeNode, enabled: ReadonlySet<string> | undefined): string | undefined {
-  return node.absent !== undefined && !featureOn(enabled, node.absent.feature) ? node.absent.side : undefined;
+  return node.absent !== undefined && (node.absent.passed === true || !featureOn(enabled, node.absent.feature)) ? node.absent.side : undefined;
 }
 
 /** The branches of a decision that remain with the features that are on. */
@@ -119,9 +119,9 @@ export function branchesOf(node: TreeNode, enabled: ReadonlySet<string> | undefi
   return (node.branches ?? []).filter((branch) => forced === undefined || branch.key === forced || branch.always === true);
 }
 
-/** The nodes of a list that remain with the features that are on. */
+/** The nodes of a list that remain with the features that are on: not a block of a feature that is off, nor one the request a tree is fitted to passed through (TreeNode.passed). */
 export function nodesOn(nodes: readonly TreeNode[], enabled: ReadonlySet<string> | undefined): TreeNode[] {
-  return nodes.filter((node) => featureOn(enabled, node.feature));
+  return nodes.filter((node) => featureOn(enabled, node.feature) && node.passed !== true);
 }
 
 // ---- which nodes a choice runs

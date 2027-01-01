@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { FlowStep, MapData, Selection } from '../types';
 import type { PartingLine } from '../lib/parting';
-import { departureScene, STEP_KIND_WORDS, SPEEDS, sceneAt, sceneDuration, sceneLines, selectionKey, type FlowWalk, type Scene, type SceneLine, type WalkStop } from '../lib/playback';
+import { departureScene, STEP_KIND_WORDS, SPEEDS, sceneAt, sceneDuration, sceneLines, type FlowWalk, type Scene, type SceneLine, type WalkStop } from '../lib/playback';
 import { briefBody, statusLine, statusTone } from '../lib/requests';
 import { oauthErrorOf } from '../lib/run';
 import { choose, entryOf, type TraceState } from '../lib/trace';
 import { firstSentence } from '../lib/words';
 import { Inline } from './ChangeParts';
 import { FeatureBadge } from './FeatureBadge';
-import { failureGroups } from './SelectionBar';
 import type { RequestRun } from './useRun';
 
 /** Where a playback is and how it moves (see usePlayback). */
@@ -104,8 +103,10 @@ function useWayBefore(runId: number | undefined, stops: readonly WalkStop[]): re
 /** What the player of a flow shows and what it tells the trace (see FlowPlayer). */
 export interface FlowPlayerProps {
   data: MapData;
-  /** The ready-made choices of the root (the ways into its steps, the ways it ends, its failures) and the ways to the changes. */
-  selections: readonly Selection[];
+  /** The ready-made way the playback plays (one the reader chose in the outline, or a link named) while it follows no request; undefined for sides the reader chose, assumed sides, or the way of a request followed. */
+  way: Selection | undefined;
+  /** How the flow is fitted to the request followed (useRun.ts RequestRun.fit), and the reader's choice of it. */
+  fit: FlowFit;
   state: TraceState;
   onState: (next: TraceState) => void;
   enabled: ReadonlySet<string>;
@@ -117,8 +118,6 @@ export interface FlowPlayerProps {
   steer: Pick<Playback, 'go' | 'play'>;
   /** Whether the reader moved the playback since the run of an id came: the flow's own move for that run gives way. */
   readerMoved: (run: number) => boolean;
-  /** The ready-made way played, by its index in `selections`; -1 for none (おまかせ, the reader's own sides, or the way of a request followed). */
-  picked: number;
   /** The words a scene is named by: those of its box in the diagram. */
   titleOf: (scene: Scene) => { text: string; code: boolean };
   /** The endpoint whose root the trace starts from (see TraceProps.endpoint): a scene of one of its steps says the step's kind and values. */
@@ -158,28 +157,39 @@ export interface FlowPlayerProps {
   children: ReactNode;
 }
 
-const GROUP_HEADINGS: ReadonlyArray<{ kind: Selection['kind']; heading: string }> = [
-  { kind: 'step', heading: 'ステップへ進む道筋' },
-  { kind: 'change', heading: 'このPRの変更に至る道筋' },
-  { kind: 'exit', heading: '終わり方' },
-];
+/**
+ * How the flow is fitted to the request the playback follows: whether the
+ * reader has the steps of features the request passed through left out,
+ * those left out (undefined until they are read, and for a flow that is not
+ * fitted), and the names of the features shown though the reader has them
+ * off, because the request used them for certain.
+ */
+export interface FlowFit {
+  on: boolean;
+  onChange: (on: boolean) => void;
+  passed: ReadonlyArray<{ id: string; label: string; feature: string | undefined }> | undefined;
+  shown: readonly string[];
+}
 
 const TONE_WORDS: Record<Scene['tone'], string> = { normal: '', end: '応答して終わる', error: '失敗する', caught: '例外を受け取る' };
 
-/** The name of a selection in the list of the ways, without the code marks. */
+/** The name of a ready-made way, without the code marks. */
 function plain(text: string): string {
   return text.replace(/`/g, '');
 }
 
 /**
  * The player of the flow view, around the chart of the frame it shows:
- * above it, which way the request takes (a ready-made choice, the sides the
- * reader chose, or the way a request took on the live OP), the controls of
- * the playback and, for a request followed, what it answered and how it
- * ended; below it (beside it, on a stage wide enough for both, see the
+ * above it, which way the playback plays (the way a request took on the
+ * live OP, else a ready-made way, the sides the reader chose, or assumed
+ * sides), the controls of the playback and, for a request followed, what it
+ * answered, how it ended and which steps of features it passed through
+ * (left out of the chart unless the reader asks for every step); below it (beside it, on a stage wide enough for both, see the
  * stage's styles), what happens in the scene shown, in the words the
  * outline uses. A node of the chart goes to its scene. The request itself is
- * written beside the stage (FlowRequest), in a panel the reader may hide.
+ * written beside the stage (FlowRequest), in a panel the reader may hide:
+ * the request is chosen there and nowhere else, so the player only says
+ * which way it plays.
  *
  * A decision the way does not decide is taken on an assumed side, marked 仮:
  * its other sides are buttons, and taking one makes it part of the way (the
@@ -194,13 +204,14 @@ function plain(text: string): string {
  * the request parts from the one it was edited from, when read against it,
  * else lib/playback.ts departureScene), and stays when it does not depart.
  */
-export function FlowPlayer({ data, selections, state, onState, enabled, walked, scenes, playback, steer, readerMoved, picked, titleOf, endpoint, hasFrame, loading, deeper, canFold, onDeeper, onFold, onEnter, onLeave, onOpenCode, onOutline, onShowRequest, run, partings, settled, ending, idle, children }: FlowPlayerProps) {
+export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, scenes, playback, steer, readerMoved, titleOf, endpoint, hasFrame, loading, deeper, canFold, onDeeper, onFold, onEnter, onLeave, onOpenCode, onOutline, onShowRequest, run, partings, settled, ending, idle, children }: FlowPlayerProps) {
   const { at, playing, speed } = playback;
+  const wayLabel = useId();
   const scene = scenes[at];
   const choice = state.choices[0];
   // While the playback follows the way of a request run, that is the way chosen, ready-made or not.
   const ran = run.state?.status === 'done' && run.state.follow;
-  const custom = !ran && picked === -1 && choice !== undefined && Object.keys(choice).length > 0;
+  const custom = !ran && way === undefined && choice !== undefined && Object.keys(choice).length > 0;
   // A request run (or an exchange opened) plays the way it took from the start, once that way is read. One sent that was read against the request
   // it was edited from plays from the first place the two part, once read: the scenes before it are those of the request before the edits, and
   // a playback from the start showed nothing of the edit for half a minute (an introspected token the OP does not know answers 200 as one it knows).
@@ -252,23 +263,12 @@ export function FlowPlayer({ data, selections, state, onState, enabled, walked, 
     const target = first?.scene ?? departureScene(wayBefore, scenes);
     if (target !== undefined) steer.go(target);
   }, [run.state, settled, partings, wayBefore, scenes, steer, readerMoved]);
-  const pick = (value: string) => {
-    if (value === 'run' || value === 'custom') return;
+  /** Let go of the way played (a ready-made way, the sides the reader chose): the playback starts over on assumed sides. */
+  const letGo = () => {
     playback.play(false);
     playback.go(0);
-    // Another way leaves the way of the request run.
-    run.forget();
-    if (value === 'auto') {
-      onState({ ...state, open: [], choices: [], way: undefined, request: undefined, exchange: undefined, previewed: undefined, focus: '' });
-      return;
-    }
-    const selection = selections[Number(value)];
-    if (selection === undefined) return;
-    // A way is played on its own: its frames open, its sides chosen, from the start.
-    onState({ ...state, open: [...(selection.frames ?? [])], choices: [selection.decisions], way: selectionKey(selection), request: undefined, exchange: undefined, previewed: undefined, focus: '' });
+    onState({ ...state, open: [], choices: [], way: undefined, previewed: undefined, focus: '' });
   };
-  const failures = selections.map((selection, index) => ({ selection, index })).filter((item) => item.selection.kind === 'failure');
-  const failureIndex = new Map(failures.map((item) => [item.selection, item.index]));
   const onKey = (event: KeyboardEvent<HTMLElement>) => {
     const target = event.target;
     if (target instanceof HTMLElement && (target.tagName === 'SELECT' || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
@@ -431,40 +431,72 @@ export function FlowPlayer({ data, selections, state, onState, enabled, walked, 
     );
   })();
 
+  // Which way the playback plays, in place of a list to choose it from: the request is chosen in the request panel alone.
+  const followed = run.state?.status === 'done' ? run.state : undefined;
+  const wayKind = ran ? 'run' : way !== undefined ? 'picked' : custom ? 'custom' : 'auto';
+  const wayWords = ran
+    ? followed?.preview === true
+      ? 'このリクエストを送ると通る道筋（試算）'
+      : followed?.opened === true
+        ? '開いたリクエストが通った道筋'
+        : '実行したリクエストが通った道筋'
+    : way !== undefined
+      ? plain(way.name)
+      : custom
+        ? '自分で選んだ側へ進む道筋'
+        : '決まっていない分岐は、仮の側へ進みます';
+  const wayNow = (
+    <div className="flow-way-now" role="group" aria-labelledby={wayLabel}>
+      <span className="flow-label" id={wayLabel}>
+        再生している道筋
+      </span>
+      <span className="flow-way-name">{wayWords}</span>
+      {wayKind === 'auto' && run.state === undefined ? (
+        <span className="note">
+          リクエストの欄でケースを選ぶか値を書くと、そのリクエストが通る道筋を再生します。{showRequest}
+        </span>
+      ) : null}
+      {(wayKind === 'picked' || wayKind === 'custom') && followed === undefined ? (
+        <button type="button" className="link small" onClick={letGo} title="選んだ道筋や側を外して、仮の側へ進む道筋に戻す">
+          選択を外す
+        </button>
+      ) : null}
+    </div>
+  );
+  // How the flow is fitted to the request followed: the steps of features it passed through are left out unless the reader asks for every step.
+  const fitLine = !ran ? null : (
+    <div className="flow-fit">
+      <label className="flow-fit-toggle" title="素通り: 機能のステップの関数が、値を返さずに戻ること（返す値がない、undefined、null、受け取った引数のまま）。このリクエストではその機能が何もしなかったと読み、ステップを図と再生から外します。ストアやヘッダーへの書き込みは読み取っていません。">
+        <input type="checkbox" checked={fit.on} onChange={(event) => fit.onChange(event.target.checked)} />
+        このリクエストが素通りした機能のステップを外す
+      </label>
+      {fit.on && fit.passed !== undefined ? (
+        fit.passed.length === 0 ? (
+          <span className="note">素通りした機能のステップはありません</span>
+        ) : (
+          <details className="flow-fit-passed">
+            <summary>外したステップ（{fit.passed.length}）</summary>
+            <ul>
+              {fit.passed.map((item) => (
+                <li key={item.id}>
+                  <Inline text={item.label} />
+                  <FeatureBadge features={data.features} feature={item.feature} />
+                </li>
+              ))}
+            </ul>
+          </details>
+        )
+      ) : null}
+      {fit.shown.length > 0 ? <span className="note flow-fit-shown">オフにしている機能（{fit.shown.join('、')}）は、このリクエストに応答したか、リクエストを拒んだので表示しています。</span> : null}
+    </div>
+  );
+
   return (
     <>
       <section className="flow-player" aria-label="フローの再生" onKeyDown={onKey}>
         <div className="flow-controls">
           <div className="flow-row">
-            <label className="flow-way">
-              <span className="flow-label">コードの道筋</span>
-              <select value={ran ? 'run' : picked !== -1 ? String(picked) : custom ? 'custom' : 'auto'} onChange={(event) => pick(event.target.value)}>
-                <option value="auto">おまかせ（分岐は仮の側へ進む）</option>
-                {ran ? <option value="run">{run.state?.status === 'done' && run.state.preview === true ? 'このリクエストを送ると通る道筋（試算）' : '実行したリクエストが通った道筋'}</option> : null}
-                {custom ? <option value="custom">自分で選んだ道筋</option> : null}
-                {GROUP_HEADINGS.map(({ kind, heading }) => {
-                  const items = selections.map((selection, index) => ({ selection, index })).filter((item) => item.selection.kind === kind);
-                  return items.length === 0 ? null : (
-                    <optgroup key={kind} label={heading}>
-                      {items.map(({ selection, index }) => (
-                        <option key={index} value={index}>
-                          {plain(selection.name)}
-                        </option>
-                      ))}
-                    </optgroup>
-                  );
-                })}
-                {failureGroups(failures.map((item) => item.selection)).map(({ error, items }) => (
-                  <optgroup key={error} label={`失敗: ${plain(error)}`}>
-                    {items.map((selection) => (
-                      <option key={failureIndex.get(selection)} value={failureIndex.get(selection)}>
-                        {selection.failure !== undefined && (selection.frames ?? []).length > 0 ? `${selection.failure.name} から` : plain(selection.name)}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+            {wayNow}
             <div className="flow-depth">
               <span className="flow-label">呼び出しの中</span>
               <button type="button" className="code-button" disabled={deeper === 0} onClick={onDeeper} title="道筋にある関数呼び出しを、もう一段、中まで通る">
@@ -520,6 +552,7 @@ export function FlowPlayer({ data, selections, state, onState, enabled, walked, 
           </div>
         </div>
         {now}
+        {fitLine}
       </section>
       {children}
       <section className="flow-scene" aria-label="いまの場面" onKeyDown={onKey}>

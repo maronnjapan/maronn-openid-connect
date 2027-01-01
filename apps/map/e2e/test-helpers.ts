@@ -135,6 +135,21 @@ export function player(page: Page): Locator {
   return page.getByRole('region', { name: 'フローの再生' });
 }
 
+/** Which way the playback plays, as the player says it (再生している道筋): the way of the request followed, a ready-made way, sides the reader chose, or assumed sides. */
+export function wayPlayed(page: Page): Locator {
+  return player(page).getByRole('group', { name: '再生している道筋' });
+}
+
+/** The checkbox that leaves the steps of features the request followed passed through out of the flow, shown while the playback follows a request. */
+export function fitToggle(page: Page): Locator {
+  return player(page).getByRole('checkbox', { name: 'このリクエストが素通りした機能のステップを外す' });
+}
+
+/** The list of the steps of features left out of the flow because the request followed passed through them (外したステップ（n）): closed until its summary is clicked. */
+export function passedSteps(page: Page): Locator {
+  return player(page).getByRole('group').filter({ hasText: /^外したステップ（\d+）/ });
+}
+
 /** The slider of the playback's position; End moves to the last scene and Home to the first. */
 export function playbackPosition(page: Page): Locator {
   return player(page).getByRole('slider', { name: '再生の位置' });

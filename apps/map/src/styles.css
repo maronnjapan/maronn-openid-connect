@@ -924,6 +924,20 @@ a.code-button { display: inline-block; color: inherit; text-decoration: none; }
 .diagram.chart .chart-node.visited.shape-failure .frame { fill: var(--danger-soft); }
 .diagram.chart .chart-node.on.shape-failure .title, .diagram.chart .chart-node.on.shape-failure .detail { fill: var(--danger); }
 .diagram.chart .chart-node.exit.shape-failure .title, .diagram.chart .chart-node.exit.shape-failure .detail { fill: var(--accent-fg); }
+/* The node of the call the playback is inside: filled as the place of the playback is, without its pulse, which is in the chart of the inside. */
+.diagram.chart .chart-node.inside .frame { fill: var(--accent); stroke: var(--accent); stroke-width: 2.4; }
+.diagram.chart .chart-node.inside .title, .diagram.chart .chart-node.inside .detail { fill: var(--accent-fg); }
+/* The chart of the inside of a call, beside the chart that calls it: a panel of its own, and a link from the node of the call to its start. */
+/* It may stand on a region of the chart that calls it: its fill covers that background, and a shadow lifts it off. */
+.diagram.chart .chart-panel { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 5 5; filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.14)); }
+.diagram.chart .chart-panel.in, .diagram.chart .chart-panel.ahead { stroke: var(--accent); stroke-opacity: 0.7; }
+.diagram.chart .chart-panel.in { stroke-dasharray: none; stroke-width: 1.6; }
+.diagram.chart .frame-link path { fill: none; pointer-events: none; }
+.diagram.chart .frame-link .band { stroke: var(--faint); stroke-opacity: 0.16; stroke-width: 20; stroke-linecap: round; }
+.diagram.chart .frame-link .line { stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 6 5; }
+.diagram.chart .frame-link.in .band, .diagram.chart .frame-link.ahead .band { stroke: var(--accent); stroke-opacity: 0.14; }
+.diagram.chart .frame-link.in .line, .diagram.chart .frame-link.ahead .line { stroke: var(--accent); stroke-width: 1.6; }
+.diagram.chart .frame-link.in .line { stroke-width: 2.4; }
 .diagram.chart .chart-group .area { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.2; }
 .diagram.chart .chart-group.on .area { stroke: var(--accent); stroke-opacity: 0.45; }
 .diagram.chart .chart-group.current .area { stroke: var(--danger); stroke-opacity: 1; stroke-width: 2; }
@@ -954,7 +968,7 @@ a.code-button { display: inline-block; color: inherit; text-decoration: none; }
 .diagram .travel.play-error .token-dot, .diagram .travel.play-error .token-glow, .diagram .travel .token.to-failure .token-dot, .diagram .travel .token.to-failure .token-glow { fill: var(--danger); }
 @media (prefers-reduced-motion: no-preference) {
   /* The links the request has taken flow along their way; the node it is at pulses once the token reaches it. */
-  .diagram.chart:not(.still) .link.taken path, .diagram.chart:not(.still) .link.travel path { animation: chart-flow 1.2s linear infinite; }
+  .diagram.chart:not(.still) .link.taken path, .diagram.chart:not(.still) .link.travel path, .diagram.chart:not(.still) .frame-link.in .line { animation: chart-flow 1.2s linear infinite; }
   .diagram.chart:not(.still) .chart-node.current .pulse { stroke: var(--accent); animation: chart-pulse 2.4s ease-out var(--arrive, 0ms) infinite; }
   .diagram.chart:not(.still) .chart-node.current.tone-error .pulse { stroke: var(--danger); }
   /* The node the token travels to, and the exit after it, light up when it arrives: until then they read as nodes of the way still ahead. */

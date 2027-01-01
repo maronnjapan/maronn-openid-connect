@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { TransformComponent, TransformWrapper, type ReactZoomPanPinchRef } from 'react-zoom-pan-pinch';
-import { resizedCamera, revealCamera, type Camera, type Rect, type Size } from '../lib/camera';
+import { LEGIBLE_SCALE, resizedCamera, revealCamera, type Camera, type Rect, type Size } from '../lib/camera';
 
 /** Fit the width of the diagram into the view, never above 100%, with space around it (幅に合わせる: it may go below the scale the diagram opens at). */
 function fitWidth(view: ReactZoomPanPinchRef, width: number): void {
@@ -69,8 +69,13 @@ export interface DiagramViewportProps {
   height: number;
   /** The view the diagram opens at for the size of its area (see openingCamera); 表示を戻す returns to it. */
   opening: (view: Size) => Camera;
-  /** The box to bring into view at the same scale (in the diagram's pixels), and a key that changes each time it should be. */
-  reveal?: { box: Rect | undefined; key: number } | null;
+  /**
+   * The box to bring into view at the same scale (in the diagram's pixels),
+   * what it is read with (`around`: it comes into view too along the axes
+   * where it fits, see revealCamera), and a key that changes each time the
+   * box should come into view.
+   */
+  reveal?: { box: Rect | undefined; around?: Rect | undefined; key: number | string } | null;
   /** Drawn over the diagram's area, outside its pan and zoom, in a layer the size of the area that lets the pointer through (the card of a box). */
   overlay?: ReactNode;
   /** The reader pans or zooms the diagram: a drag that moves it, a pinch, the wheel or the trackpad, the arrow and zoom keys, a button of the tools. */
@@ -120,10 +125,12 @@ export function DiagramViewport({ children, controls, width, height, opening, re
   // The latest opening, reveal box and steadiness, for the observer and the deferred reveal.
   const openingRef = useRef(opening);
   const revealBox = useRef(reveal?.box);
+  const revealAround = useRef(reveal?.around);
   const steadyRef = useRef(steady);
   useLayoutEffect(() => {
     openingRef.current = opening;
     revealBox.current = reveal?.box;
+    revealAround.current = reveal?.around;
     steadyRef.current = steady;
   });
   // Reads refs only, so the observer may keep the first render's copy.
@@ -150,7 +157,7 @@ export function DiagramViewport({ children, controls, width, height, opening, re
       sized.current = after;
       if (!steadyRef.current || before === undefined || (before.width === after.width && before.height === after.height)) return;
       const { positionX, positionY, scale: current } = view.instance.state;
-      const camera = resizedCamera(before, after, { x: positionX, y: positionY, scale: current }, revealBox.current);
+      const camera = resizedCamera(before, after, { x: positionX, y: positionY, scale: current }, revealBox.current, revealAround.current);
       void view.setTransform(camera.x, camera.y, camera.scale, 0);
     });
     observer.observe(element);
@@ -170,7 +177,8 @@ export function DiagramViewport({ children, controls, width, height, opening, re
         const size = view === null ? undefined : viewSize(view);
         if (view === null || target === undefined || size === undefined || !opened.current) return;
         const { positionX, positionY, scale: current } = view.instance.state;
-        const camera = revealCamera(size, { x: positionX, y: positionY, scale: current }, target);
+        // What the box is read with may shrink the diagram to come into view with it, never under the scale its titles stay legible at.
+        const camera = revealCamera(size, { x: positionX, y: positionY, scale: current }, target, revealAround.current, LEGIBLE_SCALE);
         if (camera !== undefined) void view.setTransform(camera.x, camera.y, camera.scale, reducedMotion() ? 0 : 200);
       });
     });

@@ -12,17 +12,21 @@
  * playback goes through, and every endpoint's root as the flow view opens
  * it) lays out, top to bottom and left to right, with no node over another,
  * no arrow through a node but its two ends, no label over a node or another
- * label, and every exit beside its box. Without the built map (the unit tests
- * of CI) it is skipped.
+ * label, and every exit beside its box. The charts of the frames on the way
+ * down to every frame a playback goes into, placed on one canvas as the
+ * stage draws them (chartstack.ts), are linked from the node of each call to
+ * the start of its inside, and no chart covers a node, an arrow or a label
+ * of another. Without the built map (the unit tests of CI) it is skipped.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { FlowEndpoint, FlowTree, FrameFile, MapData, TreeNode } from '../types';
+import { framesTo, stackCharts } from './chartstack';
 import { boxOf, frameDiagram, type Diagram } from './diagram';
-import { chartWay, flowChart, layoutChart, type Chart } from './flowchart';
-import type { LayoutBox, LayoutPoint } from './graph';
+import { chartWay, flowChart, layoutChart, type Chart, type ChartLayout } from './flowchart';
+import type { LayoutBox, LayoutDirection, LayoutPoint } from './graph';
 import { scenesOf, stopKey, walkTrace } from './playback';
 import { entryOf, foldsGuard, frameIds, nodesRun, stepCall, stepHolds } from './trace';
 
@@ -136,6 +140,72 @@ function checkLayout(chart: Chart, name: string, into: Placed): void {
   }
 }
 
+/** What placing the charts of the frames down to a frame on one canvas came to. */
+interface Stacked {
+  /** The stacks placed, each once: the frames and the nodes of their charts. */
+  seen: Set<string>;
+  /** A chart with no link from the node of its call: the chart before it draws nothing for the call, or the chart has no start. */
+  unlinked: string[];
+  /** A node of a chart over a node of another chart of the stack. */
+  overlapping: string[];
+  /** An arrow of a chart through a node of another, or the label of an arrow over one. */
+  covered: string[];
+}
+
+/** The layouts of the charts stacked, by direction and what the chart holds: a chart is in the stacks of every frame below it, and the same chart comes back with other choices. */
+const stackLayouts = new Map<string, ChartLayout>();
+
+/** The layout of a chart in a direction, laid out once. */
+function stackLayout(chart: Chart, direction: LayoutDirection): ChartLayout {
+  const key = `${direction}:${JSON.stringify(chart)}`;
+  const known = stackLayouts.get(key);
+  if (known !== undefined) return known;
+  const placed = layoutChart(chart, direction);
+  stackLayouts.set(key, placed);
+  return placed;
+}
+
+/** Place the charts of the frames down to a frame as the stage does, in each direction, and check them (see Stacked). */
+function checkStack(frames: ReadonlyArray<{ key: string; chart: Chart; diagram: Diagram }>, name: string, into: Stacked): void {
+  const signature = frames.map((frame) => `${frame.key} ${frame.chart.nodes.map((node) => node.id).join(',')}`).join(' / ');
+  if (into.seen.has(signature)) return;
+  into.seen.add(signature);
+  for (const direction of ['TB', 'LR'] as const) {
+    const layouts = frames.map((frame) => stackLayout(frame.chart, direction));
+    const vias = frames.map((frame, index) => {
+      const before = frames[index - 1];
+      const call = frame.key.split('.').pop();
+      return before === undefined || call === undefined ? undefined : boxOf(before.diagram, call)?.id;
+    });
+    const stack = stackCharts(layouts.map((layout, index) => ({ layout, via: vias[index] })), direction);
+    const where = `${name} (${direction})`;
+    frames.forEach((frame, index) => {
+      if (index > 0 && !stack.links.some((link) => link.to === index)) into.unlinked.push(`${where}: ${frame.key}`);
+    });
+    const drawn = layouts.map((layout, index) => {
+      const at = stack.charts[index] as Area;
+      const move = <T extends { x: number; y: number }>(item: T): T => ({ ...item, x: item.x + at.x, y: item.y + at.y });
+      return {
+        boxes: layout.boxes.map(move),
+        arrows: layout.arrows.map((arrow) => arrow.points.map(move)),
+        labels: layout.arrows.flatMap((arrow) => (arrow.label === undefined ? [] : [move({ x: arrow.label.x - arrow.label.width / 2, y: arrow.label.y - arrow.label.height / 2, width: arrow.label.width, height: arrow.label.height })])),
+      };
+    });
+    drawn.forEach((a, index) => {
+      drawn.forEach((b, other) => {
+        if (other === index) return;
+        const pair = `${where}: ${frames[index]?.key} × ${frames[other]?.key}`;
+        // Only the nodes of the other chart that stand where this chart is can be under something of it.
+        for (const box of b.boxes.filter((item) => overlap(item, stack.charts[index] as Area))) {
+          if (other > index && a.boxes.some((mine) => overlap(mine, box))) into.overlapping.push(`${pair} ${box.id}`);
+          if (a.arrows.some((points) => points.some((point, at) => at > 0 && crosses(points[at - 1] as LayoutPoint, point, box)))) into.covered.push(`${pair} an arrow × ${box.id}`);
+          if (a.labels.some((label) => overlap(label, box, 1))) into.covered.push(`${pair} a label × ${box.id}`);
+        }
+      });
+    });
+  }
+}
+
 /** Lay out the chart of an endpoint's root as the flow view opens it (no choice), and check it. */
 function placeRoot(file: FrameFile, data: MapData, hasFrame: (id: string) => boolean, endpoint: FlowEndpoint, into: Placed): void {
   const state = { open: [], choices: [] };
@@ -150,7 +220,7 @@ function placeRoot(file: FrameFile, data: MapData, hasFrame: (id: string) => boo
 }
 
 /** Play every choice of an endpoint's root frame (see the module comment). */
-function play(root: string, file: FrameFile, data: MapData, treeOf: (id: string) => FlowTree | undefined, hasFrame: (id: string) => boolean, endpoint: FlowEndpoint | undefined, into: Played, placed: Placed): void {
+function play(root: string, file: FrameFile, data: MapData, treeOf: (id: string) => FlowTree | undefined, hasFrame: (id: string) => boolean, endpoint: FlowEndpoint | undefined, into: Played, placed: Placed, stacked: Stacked): void {
   for (const selection of file.selections) {
     const open = selection.frames ?? [];
     // The trees of the frames the choice opens, read level by level: a frame is known once the tree of the frame that calls it is.
@@ -210,6 +280,16 @@ function play(root: string, file: FrameFile, data: MapData, treeOf: (id: string)
         const ends = scene.stops.some((stop) => stop.event === 'returns' || stop.event === 'throws');
         if (ends && scene.shape !== undefined && !terminal.has(scene.shape) && !way.exits.has(scene.index)) into.unended.push(`${name}: ${frame}|${scene.shape}`);
       }
+      // The charts the stage draws while the playback is in the frame: those of the frames on the way down to it, on one canvas.
+      if (frame === '') continue;
+      const ids = frameIds(root, open, trees);
+      const onTheWay = framesTo(frame).flatMap((key) => {
+        const above = trees.get(ids.get(key) ?? '');
+        if (above === undefined) return [];
+        const shown = diagramOf(key, above);
+        return [{ key, diagram: shown, chart: key === frame ? chart : chartOf(shown, above, key, data, endpoint) }];
+      });
+      if (onTheWay.length === framesTo(frame).length) checkStack(onTheWay, `${name} ${frame}`, stacked);
     }
   }
 }
@@ -217,6 +297,7 @@ function play(root: string, file: FrameFile, data: MapData, treeOf: (id: string)
 describe.skipIf(!existsSync(join(DATA, 'map.json')))('the playback of every ready-made choice of the endpoints of the built map', () => {
   const played: Played = { choices: 0, scenes: 0, astray: [], homeless: [], grey: [], unplayable: [], exitless: [], unended: [] };
   const placed: Placed = { seen: new Set(), overlapping: [], astray: [], crossing: [], covered: [] };
+  const stacked: Stacked = { seen: new Set(), unlinked: [], overlapping: [], covered: [] };
 
   beforeAll(() => {
     const data = JSON.parse(readFileSync(join(DATA, 'map.json'), 'utf8')) as MapData;
@@ -237,12 +318,13 @@ describe.skipIf(!existsSync(join(DATA, 'map.json')))('the playback of every read
     for (const root of roots) {
       const file = fileOf(root);
       if (file === undefined) continue;
-      play(root, file, data, (id) => fileOf(id)?.tree, hasFrame, endpoints.get(root), played, placed);
+      play(root, file, data, (id) => fileOf(id)?.tree, hasFrame, endpoints.get(root), played, placed, stacked);
       placeRoot(file, data, hasFrame, endpoints.get(root) as FlowEndpoint, placed);
     }
     console.log(
       `The playback of ${played.choices} ready-made choices of ${roots.length} endpoint roots: ${played.scenes} scenes; ${played.astray.length} astray, ${played.homeless.length} stops without a box, ${played.grey.length} stops the diagram leaves grey; ` +
-        `the chart: ${played.unplayable.length} scenes without a node, ${played.exitless.length} exits without a terminal, ${played.unended.length} endings without one; ${placed.seen.size} charts laid out in both directions, ${placed.overlapping.length} overlaps, ${placed.astray.length} exits not beside their box, ${placed.crossing.length} arrows through a node, ${placed.covered.length} labels over a node or a label`,
+        `the chart: ${played.unplayable.length} scenes without a node, ${played.exitless.length} exits without a terminal, ${played.unended.length} endings without one; ${placed.seen.size} charts laid out in both directions, ${placed.overlapping.length} overlaps, ${placed.astray.length} exits not beside their box, ${placed.crossing.length} arrows through a node, ${placed.covered.length} labels over a node or a label; ` +
+        `${stacked.seen.size} stacks of charts placed in both directions, ${stacked.unlinked.length} charts without a link, ${stacked.overlapping.length} nodes over a node of another chart, ${stacked.covered.length} arrows or labels over one`,
     );
   }, 300_000);
 
@@ -280,5 +362,15 @@ describe.skipIf(!existsSync(join(DATA, 'map.json')))('the playback of every read
   it('should lay out every chart in both directions with no arrow through a node but its two ends, and no label over a node or another label', () => {
     expect(placed.crossing).toEqual([]);
     expect(placed.covered).toEqual([]);
+  });
+
+  it('should link the chart of every frame a playback goes into from the node of its call', () => {
+    expect(stacked.seen.size).toBeGreaterThan(0);
+    expect(stacked.unlinked).toEqual([]);
+  });
+
+  it('should place the charts down to every frame a playback goes into, in both directions, with no chart over a node, an arrow or a label of another', () => {
+    expect(stacked.overlapping).toEqual([]);
+    expect(stacked.covered).toEqual([]);
   });
 });

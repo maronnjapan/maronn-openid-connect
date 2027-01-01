@@ -5,8 +5,9 @@ import { requestScenariosFor } from '@maronn-openid-connect/test-catalog/premise
 import type { DiffHunk, FlowStep, FrameChange, MapData, Selection, StepMark, TreeNode } from '../types';
 import { allHunks, belowCounts, changeName, frameMark, hunksWithin, markOf, memberChanges, type ChangeIndex, type Mark } from '../lib/changes';
 import { activeOf, boxOf, frameDiagram, markOfBox, type Diagram, type DiagramGroup, type DiagramNode } from '../lib/diagram';
-import { chartWay, flowChart } from '../lib/flowchart';
-import { callsToEnter, sceneDuration, scenarioOf, scenesOf, walkTrace, withoutDeepest, type FlowWalk, type Scene } from '../lib/playback';
+import { framesTo } from '../lib/chartstack';
+import { chartWay, flowChart, type Chart } from '../lib/flowchart';
+import { callsToEnter, sceneDuration, scenarioOf, scenesOf, stopKey, walkTrace, withoutDeepest, type FlowWalk, type Scene } from '../lib/playback';
 import {
   changedIdsOf,
   childFrame,
@@ -35,7 +36,7 @@ import { draftOfRequest, wayName } from '../lib/run';
 import { nodeWords } from '../lib/words';
 import { Badge, ChangeDetail, DiffView, Inline } from './ChangeParts';
 import { DetailDrawer } from './DetailDrawer';
-import { FlowChart, type ChartPlay } from './FlowChart';
+import { FlowChart, type ChartFrame, type ChartPlay } from './FlowChart';
 import { FlowDiagram } from './FlowDiagram';
 import { FlowPlayer, usePlayback, type Playback } from './FlowPlayer';
 import { FlowRequest } from './FlowRequest';
@@ -425,14 +426,19 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   const diagram = useMemo(() => (focusTree === undefined ? undefined : frameDiagram(focusTree, focusKey, enabled, diagramOptions(focusKey, focusChange))), [focusTree, focusKey, enabled, focusChange, diagramOptions]);
   // The pane's diagram colors the union of the choices (the flow view's chart colors the way its playback takes instead, see chartWay).
   const active = useMemo(() => (diagram === undefined || focusTree === undefined ? undefined : activeOf(diagram, focusTree, focusKey, state.choices, enabled)), [diagram, focusTree, focusKey, state.choices, enabled]);
-  const marks = useMemo(() => {
-    const byBox = new Map<string, Mark>();
-    for (const box of [...(diagram?.nodes ?? []), ...(diagram?.groups ?? [])]) {
-      const mark = markOfBox(box, focusChange, changes);
-      if (mark !== undefined) byBox.set(box.id, mark);
-    }
-    return byBox;
-  }, [diagram, focusChange, changes]);
+  /** The badges of the boxes and regions of a frame's diagram the pull request changed, by their id. */
+  const marksOf = useCallback(
+    (shown: Diagram | undefined, change: FrameChange | undefined) => {
+      const byBox = new Map<string, Mark>();
+      for (const box of [...(shown?.nodes ?? []), ...(shown?.groups ?? [])]) {
+        const mark = markOfBox(box, change, changes);
+        if (mark !== undefined) byBox.set(box.id, mark);
+      }
+      return byBox;
+    },
+    [changes],
+  );
+  const marks = useMemo(() => marksOf(diagram, focusChange), [marksOf, diagram, focusChange]);
 
   // What is selected in the frame in focus: the node selected there, or, when the node is in a frame opened below it, the call
   // of the frame in focus that leads there (the breadcrumb went up); nothing when the diagram went into a frame below the node's.
@@ -484,11 +490,13 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
       else next.add(key);
       return next;
     });
-  /** Open or fold a step of the frame in focus from the diagram, and bring its box into view. */
-  const toggleStep = (step: string) => {
-    toggle(`${focusKey}|${step}`);
-    setReveal((last) => ({ frame: focusKey, node: step, key: (last?.key ?? 0) + 1 }));
+  /** Open or fold a step of a frame from its diagram, and bring its box into view. */
+  const toggleStepIn = (frame: string, step: string) => {
+    toggle(`${frame}|${step}`);
+    setReveal((last) => ({ frame, node: step, key: (last?.key ?? 0) + 1 }));
   };
+  /** Open or fold a step of the frame in focus. */
+  const toggleStep = (step: string) => toggleStepIn(focusKey, step);
   /** Open a step from a row of the diagram that names it: the row goes away as the step opens, so the step's heading takes the keyboard focus. */
   const toggleStepFromRow = (step: string, keyboard: boolean) => {
     toggleStep(step);
@@ -900,23 +908,48 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
     const ending = endingSelection(flowSelections, replayWalk);
     return ending === undefined ? undefined : wayName(ending);
   }, [replayWalk, flowSelections]);
-  // The flow view's stage: the frame's diagram drawn as a flowchart (lib/flowchart.ts), the root of an endpoint starting at the endpoint and saying what its steps hand on.
-  const chart = useMemo(
-    () =>
-      !flowOn || diagram === undefined || focusTree === undefined
-        ? undefined
-        : flowChart(diagram, focusTree, { words: data, ...(focusKey === '' && endpoint !== undefined ? { steps: endpoint.steps, start: endpoint.name, answers: true } : {}) }),
-    [flowOn, diagram, focusTree, focusKey, endpoint, data],
+  // The frames the flow view's stage draws: the root, then the frame of each call on the way down to the frame in focus, and the frame the scene shown is about to go into
+  // (its call is the last thing the scene does), so the reader sees where the request goes before it goes there.
+  const aheadKey = useMemo(() => {
+    const last = scene?.stops[scene.stops.length - 1];
+    return peeking === undefined && scene !== undefined && last?.event === 'enters' && scene.frame === focusKey ? stopKey(last) : undefined;
+  }, [scene, peeking, focusKey]);
+  const stackKeys = useMemo(() => (aheadKey === undefined ? framesTo(focusKey) : [...framesTo(focusKey), aheadKey]), [focusKey, aheadKey]);
+  // Their diagrams drawn as flowcharts (lib/flowchart.ts), the root of an endpoint starting at the endpoint and saying what its steps hand on.
+  // A frame whose tree is not read yet ends the stack: the charts below it have nothing to stand beside.
+  const stackCharts = useMemo(() => {
+    const drawn: Array<{ key: string; id: string; diagram: Diagram; chart: Chart; marks: Map<string, Mark> }> = [];
+    if (!flowOn) return drawn;
+    for (const key of stackKeys) {
+      const id = known.get(key);
+      const tree = id === undefined ? undefined : trees.get(id);
+      if (id === undefined || tree === undefined) break;
+      const change = frames.changes.get(id);
+      const shown = flowDiagrams.get(key) ?? frameDiagram(tree, key, enabled, diagramOptions(key, change));
+      const chart = flowChart(shown, tree, { words: data, ...(key === '' && endpoint !== undefined ? { steps: endpoint.steps, start: endpoint.name, answers: true } : {}) });
+      drawn.push({ key, id, diagram: shown, chart, marks: marksOf(shown, change) });
+    }
+    return drawn;
+  }, [flowOn, stackKeys, known, trees, frames.changes, flowDiagrams, enabled, diagramOptions, data, endpoint, marksOf]);
+  // Each with the way the playback takes through it (empty for a frame the request does not go through).
+  const stackFrames = useMemo(
+    (): ChartFrame[] =>
+      stackCharts.map((item) => {
+        const entry = entryOf(data, item.id);
+        const name = item.key === '' && rootName !== undefined ? rootName : entry === undefined ? item.id : 'endpoint' in entry ? entry.name : `${entry.name}()`;
+        return { key: item.key, chart: item.chart, diagram: item.diagram, way: chartWay(item.chart, scenes, item.key), name, marks: item.marks };
+      }),
+    [stackCharts, scenes, data, rootName],
   );
-  const way = useMemo(() => (chart === undefined ? undefined : chartWay(chart, scenes, focusKey)), [chart, scenes, focusKey]);
-  // Where the playback is on the chart: the node of the scene, and, when it just moved one scene forward, the node the token comes from:
+  // Where the playback is on the charts: the node of the scene, and, when it just moved one scene forward, the node the token comes from:
   // the scene before in this frame (the call it came back up from included), else the start of the frame it came into.
   const play = useMemo((): ChartPlay | undefined => {
-    if (scene === undefined || way === undefined || peeking !== undefined) return undefined;
+    if (scene === undefined) return undefined;
+    const way = stackFrames.find((frame) => frame.key === scene.frame)?.way;
     const before = playback.from === undefined ? undefined : [...scenes.slice(0, scene.index)].reverse().find((item) => item.frame === scene.frame);
-    const from = playback.from === undefined ? undefined : (before?.shape ?? ((way.nodes.get('start') ?? []).includes(scene.index) ? 'start' : undefined));
-    return { way, at: scene.index, shape: scene.shape, from, tone: scene.tone, duration: sceneDuration(playback.speed) * 0.7 };
-  }, [scene, scenes, way, peeking, playback.from, playback.speed]);
+    const from = playback.from === undefined ? undefined : (before?.shape ?? ((way?.nodes.get('start') ?? []).includes(scene.index) ? 'start' : undefined));
+    return { frame: scene.frame, at: scene.index, shape: scene.shape, from, tone: scene.tone, duration: sceneDuration(playback.speed) * 0.7 };
+  }, [scene, scenes, stackFrames, playback.from, playback.speed]);
   /** The words a scene is named by: those of the box that shows it (the label of a catch for a region), else those of its node. */
   const sceneTitle = (item: Scene): { text: string; code: boolean } => {
     const shown = flowDiagrams.get(item.frame);
@@ -1227,24 +1260,23 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                       </button>
                     </p>
                   ) : null}
-                  {diagram !== undefined && chart !== undefined ? (
+                  {stackFrames.some((frame) => frame.key === focusKey) ? (
                     <FlowChart
-                      chart={chart}
-                      diagram={diagram}
+                      frames={stackFrames}
                       play={play}
-                      openOn={peeking !== undefined ? null : (scene?.node.id ?? null)}
-                      reveal={scene === undefined || peeking !== undefined ? null : { node: scene.node.id, key: scene.index + 1 }}
+                      // A look into a frame the request does not go through shows that frame's start; else the canvas follows the scene.
+                      openOn={peeking !== undefined ? { frame: peeking, node: null } : scene === undefined ? null : { frame: scene.frame, node: scene.node.id }}
+                      reveal={peeking !== undefined ? { frame: peeking, node: null, key: `peek:${peeking}` } : scene === undefined ? null : { frame: scene.frame, node: scene.node.id, key: scene.index + 1 }}
                       label="リクエストの流れのフローチャート"
-                      marks={marks}
                       onScene={(index) => {
                         // A node picked on the stage moves the playback to the scene that reaches it.
                         player.play(false);
                         player.go(index);
                       }}
-                      onOpen={(box) => {
-                        if (box.opens !== undefined) enter(childFrame(focusKey, box.opens.node));
+                      onOpen={(frame, box) => {
+                        if (box.opens !== undefined) enter(childFrame(frame, box.opens.node));
                       }}
-                      onToggleStep={toggleStep}
+                      onToggleStep={toggleStepIn}
                       toolsIn={chartTools}
                     />
                   ) : (

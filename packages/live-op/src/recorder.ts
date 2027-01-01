@@ -20,15 +20,28 @@
  * The probe table says where each probe is in the original source, through
  * the input source map Istanbul keeps on each file (test-reach coverage.js):
  * the map reads a trace against its trees with it (map-analysis traced.ts).
+ *
+ * The recorder also keeps what the statements came to (values.ts wraps
+ * them): `at` gives a statement the event noted last, its own counter, and
+ * `of` keeps the summary of its value beside that event, for the recording
+ * the event is of. A promise is kept as what it is fulfilled with, when it
+ * is while its recording is still on.
  */
 import { functionName, functionStart, originalPosition, type FileCoverage } from '../../test-reach/src/coverage.js';
-import { MAX_EVENTS, type ProbeTable, type TraceEvents } from './api.js';
+import { MAX_EVENTS, MAX_VALUE_PARTS, MAX_VALUES, type ProbeTable, type TraceEvents, type TraceValue } from './api.js';
+import { summarize } from './summary.js';
 
 /** The global Istanbul counts on (istanbul.ts COVERAGE_KEY). */
 const COVERAGE_KEY = '__VITEST_COVERAGE__';
 
 /** The global istanbul.ts lists the statements that throw and return on (STATEMENT_KINDS_KEY). */
 const STATEMENT_KINDS_KEY = '__LIVE_OP_STATEMENT_KINDS__';
+
+/** The global the modules of the OP reach the hooks of their values by (values.ts VALUES_KEY). */
+const VALUES_KEY = '__LIVE_OP_VALUES__';
+
+/** What `at` multiplies the number of a recording by, above any index of an event: the two make the token a statement hands back to `of`. */
+const RECORDING_SPAN = 2 ** 20;
 
 /** What a statement probe's `a` says it is: a `throw`, a `return`, or 0 for any other. */
 const THROWS = 1;
@@ -50,11 +63,17 @@ interface Counter {
 /** What is being recorded: whether a request is, and what it ran so far. */
 interface Recording {
   on: boolean;
+  /** Which recording it is, so a statement that finishes after its request was answered keeps nothing in the next one. */
+  serial: number;
   events: number[];
   truncated: boolean;
+  values: TraceValue[];
+  /** The parts the values kept so far take together (summary.ts). */
+  parts: number;
+  valuesTruncated: boolean;
 }
 
-const recording: Recording = { on: false, events: [], truncated: false };
+const recording: Recording = { on: false, serial: 0, events: [], truncated: false, values: [], parts: 0, valuesTruncated: false };
 const counters: Counter[] = [];
 const installed = new Set<string>();
 let table: ProbeTable | undefined;
@@ -98,6 +117,7 @@ function watch(target: Record<string, number> | number[], make: (key: string) =>
  * made so when a recording starts.
  */
 export function installRecorder(): void {
+  installValues();
   const coverage = coverageObjects();
   for (const [path, file] of Object.entries(coverage)) {
     if (installed.has(path)) continue;
@@ -109,20 +129,71 @@ export function installRecorder(): void {
   }
 }
 
+/** Keep the summary of a value beside the event of its statement, within what one recording keeps; undefined past it. */
+function keep(event: number, kind: TraceValue[1], value: unknown): TraceValue | undefined {
+  if (recording.values.length >= MAX_VALUES || recording.parts >= MAX_VALUE_PARTS) {
+    recording.valuesTruncated = true;
+    return undefined;
+  }
+  const { summary, parts } = summarize(value);
+  recording.parts += parts;
+  const kept: TraceValue = [event, kind, summary];
+  recording.values.push(kept);
+  return kept;
+}
+
+/**
+ * The hooks of the values (values.ts): `at`, the token of the event noted
+ * last in the recording that is on (-1 for none), and `of`, which keeps
+ * the value a statement came to beside that event and hands it back.
+ */
+function installValues(): void {
+  const hooks = (((globalThis as Record<string, unknown>)[VALUES_KEY] as { at?: unknown; of?: unknown } | undefined) ?? {}) as { at: () => number; of: (at: number, value: unknown, kind: number) => unknown };
+  (globalThis as Record<string, unknown>)[VALUES_KEY] = hooks;
+  hooks.at = () => (recording.on && !recording.truncated && recording.events.length > 0 ? recording.serial * RECORDING_SPAN + recording.events.length - 1 : -1);
+  hooks.of = (at, value, kind) => {
+    const serial = Math.floor(at / RECORDING_SPAN);
+    if (at < 0 || !recording.on || serial !== recording.serial) return value;
+    try {
+      const kept = keep(at % RECORDING_SPAN, kind === 1 ? 1 : kind === 2 ? 2 : 0, value);
+      // A promise reads as what it is fulfilled with; one that is rejected stays a promise (what awaits it throws).
+      if (kept !== undefined && value instanceof Promise) {
+        value.then(
+          (fulfilled) => {
+            if (!recording.on || serial !== recording.serial) return;
+            const { summary, parts } = summarize(fulfilled);
+            recording.parts += parts;
+            kept[2] = summary;
+          },
+          () => undefined,
+        );
+      }
+    } catch {
+      // A value that cannot be read is not kept; the statement goes on as it would.
+    }
+    return value;
+  };
+}
+
 /** Start recording what runs; what was recorded before is dropped. */
 export function startRecording(): void {
   if (Object.keys(coverageObjects()).length !== installed.size) installRecorder();
+  recording.serial += 1;
   recording.events = [];
   recording.truncated = false;
+  recording.values = [];
+  recording.parts = 0;
+  recording.valuesTruncated = false;
   recording.on = true;
 }
 
-/** Stop recording, and give what ran since the start, in order. */
+/** Stop recording, and give what ran since the start, in order, with what its statements came to. */
 export function stopRecording(): TraceEvents {
   recording.on = false;
-  const events = recording.events;
+  const { events, values } = recording;
   recording.events = [];
-  return { probes: probeTable().hash, events, ...(recording.truncated ? { truncated: true as const } : {}) };
+  recording.values = [];
+  return { probes: probeTable().hash, events, ...(recording.truncated ? { truncated: true as const } : {}), ...(values.length > 0 ? { values } : {}), ...(recording.valuesTruncated ? { valuesTruncated: true as const } : {}) };
 }
 
 /** A string's FNV-1a hash, as 13 base-36 digits: enough to tell two builds' tables apart. */

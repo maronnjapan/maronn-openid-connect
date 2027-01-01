@@ -1,15 +1,18 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { istanbul } from './istanbul.js';
+import { values } from './values.js';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const packages = fileURLToPath(new URL('../', import.meta.url));
 const shims = fileURLToPath(new URL('./src/shims/', import.meta.url));
+/** The roots of the function catalog: what is counted, and whose statements' values are noted. */
+const roots = ['apps/hono/src/oidc-provider', 'apps/hono/src/web', 'packages/experimental/src', 'packages/google-login/src'];
 
 // One ES module, dist/live-op.js, that runs on Cloudflare Workers (apps/map/worker) and in Node alike: the server
 // app of apps/hono and everything it imports (core included: it sits in apps/hono/src/oidc-provider/core/), the
 // workspace packages from their sources (as apps/hono's tests load them), counted by Istanbul in the order things run
-// (src/recorder.ts). The few Node modules the OP imports for Google sign-in are replaced by shims that refuse:
+// (src/recorder.ts), with what its statements come to noted beside (values.ts). The few Node modules the OP imports for Google sign-in are replaced by shims that refuse:
 // the live OP is configured without a Google client, as apps/hono is without GOOGLE_CLIENT_ID.
 export default defineConfig({
   resolve: {
@@ -22,10 +25,9 @@ export default defineConfig({
     ],
   },
   plugins: [
-    istanbul({
-      repository,
-      roots: ['apps/hono/src/oidc-provider', 'apps/hono/src/web', 'packages/experimental/src', 'packages/google-login/src'],
-    }),
+    istanbul({ repository, roots }),
+    // After istanbul: it wraps the statements that one counted (values.ts).
+    values({ repository, roots }),
   ],
   build: {
     target: 'es2022',

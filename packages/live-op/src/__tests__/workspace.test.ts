@@ -456,3 +456,54 @@ describe('oauthErrorOf', () => {
     expect(oauthErrorOf(302, new Headers({ location: `${RP_CALLBACK}?response=not-a-jwt` }), '')).toBeUndefined();
   });
 });
+
+describe('what the statements of a request came to', () => {
+  /** The values a request noted at the statements of a file, by the line of each statement: `[kind, value]`, the last one of a line. */
+  function valuesIn(exchange: LiveOp.LiveExchange, file: string): Map<number, [number, LiveOp.ValueSummary]> {
+    const table = probeTable();
+    const found = new Map<number, [number, LiveOp.ValueSummary]>();
+    for (const [event, kind, value] of exchange.trace.values ?? []) {
+      const probe = table.probes[exchange.trace.events[event] ?? -1];
+      if (probe !== undefined && table.files[probe[0]]?.endsWith(file) === true) found.set(probe[2], [kind, value]);
+    }
+    return found;
+  }
+
+  it('should keep the grant type the token pipeline validated and the response it handed back', async () => {
+    const workspace = await LiveWorkspace.open('values', ISSUER);
+    const grant = await runGrant(workspace, await client1Grant(false));
+    const { exchange } = await workspace.send(codeExchange(grant), 'relay');
+    const values = [...valuesIn(exchange, '/token/pipeline.ts').values()];
+    expect(exchange.response?.status).toBe(200);
+    expect(values).toContainEqual([0, 'authorization_code']);
+    expect(values).toContainEqual([1, expect.objectContaining({ is: 'object', entries: expect.arrayContaining([['status', 200]]) })]);
+  });
+
+  it('should keep the error a refused request threw', async () => {
+    const workspace = await LiveWorkspace.open('values-refused', ISSUER);
+    const { exchange } = await workspace.send({ ...codeExchange({ code: 'no-such-code', redirectUri: RP_CALLBACK, codeVerifier: 'x'.repeat(43) } as LiveOp.GrantResult) }, 'relay');
+    const thrown = (exchange.trace.values ?? []).filter(([, kind]) => kind === 2).map(([, , value]) => value);
+    expect(exchange.response?.status).toBe(400);
+    expect(thrown).toContainEqual(expect.objectContaining({ is: 'object', name: 'TokenError' }));
+  });
+
+  it('should note each value at the counter of a statement the request ran', async () => {
+    const workspace = await LiveWorkspace.open('values-events', ISSUER);
+    const { exchange } = await workspace.send(DISCOVERY, 'relay');
+    const table = probeTable();
+    const kinds = (exchange.trace.values ?? []).map(([event]) => table.probes[exchange.trace.events[event] ?? -1]?.[1]);
+    expect(kinds.length).toBeGreaterThan(0);
+    // 0: a statement (ProbeTable).
+    expect(new Set(kinds)).toEqual(new Set([0]));
+  });
+
+  it('should keep nothing of a request in the next one', async () => {
+    const workspace = await LiveWorkspace.open('values-apart', ISSUER);
+    // The first request of a workspace also makes what the OP makes once (its keys): the next two run the same statements.
+    await workspace.send(DISCOVERY, 'relay');
+    const second = await workspace.send(DISCOVERY, 'relay');
+    const third = await workspace.send(DISCOVERY, 'relay');
+    expect(second.exchange.trace.values?.length).toBeGreaterThan(0);
+    expect(third.exchange.trace.values?.length).toBe(second.exchange.trace.values?.length);
+  });
+});

@@ -142,6 +142,18 @@ describe('walkFlow', () => {
     expect(off.resolved).toEqual({});
   });
 
+  it('should leave out a block a tree fitted to a request marks passed, and keep the one side of a decision it marks settled, with the feature on', () => {
+    const root = tree('root', [
+      { ...step('s0', 'refresh', [call('s0s0', 'validateRefresh')], { feature: 'refresh-token' }), passed: true },
+      { id: 's1', kind: 'cond-expr', lines: [5, 5], code: 'a ?? f()', operator: '??', absent: { feature: 'refresh-token', side: 'nullish', block: 's0', passed: true }, branches: [side('defined', '値あり', []), side('nullish', 'null または undefined', [call('s1n0', 'validateCode')])] },
+      returned('s2'),
+    ]);
+    const walked = walkFlow(root, {}, { enabled: new Set(['refresh-token']) });
+    expect(walked.stops.map(said)).toEqual(['s1:nullish', 's1n0', 's2 returns']);
+    // The side is the request's, not a choice nor an assumption.
+    expect([walked.resolved, walked.assumed]).toEqual([{}, []]);
+  });
+
   it('should run a loop once, or not at all when the choice skips it, and a case that falls through into the next', () => {
     const loop: TreeNode = { id: 's0', kind: 'loop', lines: [2, 4], code: 'for (const x of xs)', branches: [side('body', '繰り返す', [action('s0b0')]), side('skip', '繰り返さない', [])] };
     const cases: TreeNode = { id: 's1', kind: 'switch', lines: [5, 9], code: 'switch (kind)', branches: [side('c0', "case 'a'", [action('s1c0s0')], { fallsThrough: true }), side('c1', "case 'b'", [action('s1c1s0')]), side('default', 'default', [action('s1ds0')])] };

@@ -148,7 +148,7 @@ export function wayPlayed(page: Page): Locator {
 
 /** The checkbox that leaves the steps of features the request followed passed through out of the flow, shown while the playback follows a request. */
 export function fitToggle(page: Page): Locator {
-  return player(page).getByRole('checkbox', { name: 'このリクエストが素通りした機能のステップを外す' });
+  return player(page).getByRole('checkbox', { name: '素通りした機能のステップを外す' });
 }
 
 /** The list of the steps of features left out of the flow because the request followed passed through them (外したステップ（n）): closed until its summary is clicked. */

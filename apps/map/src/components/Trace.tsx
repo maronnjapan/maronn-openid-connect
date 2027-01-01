@@ -150,6 +150,32 @@ function writeFlowRequest(value: boolean): void {
 }
 
 /**
+ * Where the reader's choice to show or hide what happens in the scene of the
+ * flow view is kept (a convenience of this browser only): hidden, the scene
+ * gives its room to the chart, whose nodes still say it in their cards.
+ */
+const FLOW_SCENE_KEY = 'map.flowScene';
+
+/** Whether the flow view shows what happens in its scene: the reader's last choice, else yes. */
+function readFlowScene(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(FLOW_SCENE_KEY) !== '0';
+  } catch {
+    // Storage may be unavailable (a private window): the scene is shown.
+    return true;
+  }
+}
+
+/** Keep the reader's choice to show (true) or hide the scene for the next flow. */
+function writeFlowScene(value: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(FLOW_SCENE_KEY, value ? '1' : '0');
+  } catch {
+    // Storage may be unavailable (a private window); the choice then lasts for this page only.
+  }
+}
+
+/**
  * Where the reader's choice to fit the flow to the request it follows is
  * kept (a convenience of this browser only): the steps of features the
  * request passed through are left out (useRun.ts RequestRun.fit) unless the
@@ -273,6 +299,14 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
     setFocusSide(false);
     requestSide.current?.focus();
   }, [focusSide, requestShown]);
+  // What happens in the scene of the flow view, below the chart or beside it unless the reader hides it (a phone reads it below the stage whatever the choice).
+  const [sceneShown, setSceneShown] = useState(readFlowScene);
+  const sceneHidden = !mobile && !sceneShown;
+  /** Show or hide the scene, and keep the choice for the next flow. */
+  const showScene = (show: boolean) => {
+    setSceneShown(show);
+    writeFlowScene(show);
+  };
   // The element of the bar above the stage that the chart's tools go into (DiagramViewport toolsIn): the chart keeps the height of their row.
   const [chartTools, setChartTools] = useState<HTMLElement | null>(null);
   // The share of the width the pane takes, set by dragging the splitter (or its keys) and kept for this browser.
@@ -1178,7 +1212,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
             )}
           </div>
           <div className="flow-stage">
-            <div className="flow-stage-body">
+            <div className={`flow-stage-body${sceneHidden ? ' scene-hidden' : ''}`}>
               <div className="flow-bar">
                 <button
                   type="button"
@@ -1201,6 +1235,17 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                 {/* The chart's tools (its direction, zoom and fit) come here, beside the frames they draw: the chart keeps the height of their row. */}
                 {mobile ? null : <span className="flow-chart-tools" ref={setChartTools} />}
                 <span className="flow-view-actions">
+                  {mobile ? null : (
+                    <button
+                      type="button"
+                      className="code-button flow-scene-toggle"
+                      aria-pressed={!sceneHidden}
+                      onClick={() => showScene(sceneHidden)}
+                      title={sceneHidden ? 'いまの場面の説明を表示する' : 'いまの場面の説明を隠して、フローチャートを広くする（箱のカードでは読めます）'}
+                    >
+                      場面の説明
+                    </button>
+                  )}
                   <button type="button" className="code-button" onClick={() => leaveFlow()} title="フローを閉じて、処理の流れを行の一覧（アウトライン）で読む">
                     アウトライン
                   </button>
@@ -1249,6 +1294,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                         }
                       : undefined
                   }
+                  sceneHidden={sceneHidden}
                 >
                   {peekName !== undefined ? (
                     <p className="flow-peek" role="status">

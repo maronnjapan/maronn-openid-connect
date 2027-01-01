@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { chartArea, EXCHANGE_HEADER, player, requestPanel, requestPanelToggle, responseLine, sceneShown, WORKSPACE_HEADER, workspaceOf } from './test-helpers';
+import { chartArea, EXCHANGE_HEADER, player, requestPanel, requestPanelToggle, responseLine, sceneShown, sceneToggle, wayPlayed, WORKSPACE_HEADER, workspaceOf } from './test-helpers';
 
 /**
  * The flow gives a laptop's screen to its chart: below 1600px of width the
  * request panel starts hidden, and the scene is read in a column beside the
- * chart, which takes the height below the player. The button of the bar
+ * chart, which takes the height below the player. The player keeps to two
+ * lines, and the reader may hide the scene to give its column to the chart. The button of the bar
  * shows the panel (the stage, narrower, puts the scene back below the
  * chart) and the choice stays for the next visit. What the stage says the
  * panel holds is a button away while the panel is hidden.
@@ -55,6 +56,61 @@ test.describe('the flow on the width of a laptop', () => {
       await expect(requestPanelToggle(page)).toHaveAttribute('aria-expanded', 'false');
       await expect(requestPanel(page)).toBeHidden();
     });
+  });
+
+  test('should give the scene\'s column to the chart when the bar hides the scene, keep the choice, and give it back', async ({ page }) => {
+    await page.goto('/#hono--token;p');
+    await expect(sceneToggle(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect(sceneShown(page)).toContainText('1 / ');
+    const before = await chartArea(page).boundingBox();
+    const scene = await sceneShown(page).boundingBox();
+    expect(before).not.toBeNull();
+    expect(scene).not.toBeNull();
+
+    await test.step('the scene hidden: the chart as wide as the chart and the scene were', async () => {
+      await sceneToggle(page).click();
+      await expect(sceneToggle(page)).toHaveAttribute('aria-pressed', 'false');
+      await expect(sceneShown(page)).toHaveCount(0);
+      await expect(async () => {
+        const chart = await chartArea(page).boundingBox();
+        expect(chart).not.toBeNull();
+        expect(chart!.width).toBeGreaterThanOrEqual(before!.width + scene!.width - 2);
+        expect(chart!.height).toBeGreaterThanOrEqual(before!.height - 1);
+      }).toPass();
+      // The playback still says where it is: the position above the chart.
+      await expect(player(page)).toContainText('1 / ');
+    });
+
+    await test.step('the choice stays for the next visit, and showing the scene gives the chart its width back', async () => {
+      await page.reload();
+      await expect(sceneToggle(page)).toHaveAttribute('aria-pressed', 'false');
+      await expect(sceneShown(page)).toHaveCount(0);
+      await sceneToggle(page).click();
+      await expect(sceneShown(page)).toContainText('1 / ');
+      await expect(async () => {
+        const chart = await chartArea(page).boundingBox();
+        expect(chart).not.toBeNull();
+        expect(Math.abs(chart!.width - before!.width)).toBeLessThanOrEqual(2);
+      }).toPass();
+    });
+  });
+
+  test('should keep the player to two lines above the chart on the stage of a laptop', async ({ page }) => {
+    await page.goto('/#hono--token;p');
+    await expect(sceneShown(page)).toContainText('1 / ');
+    const controls = await player(page).boundingBox();
+    const position = await player(page).getByRole('slider', { name: '再生の位置' }).boundingBox();
+    const deeper = await player(page).getByRole('button', { name: /^一段深く/ }).boundingBox();
+    const way = await wayPlayed(page).boundingBox();
+    expect(controls).not.toBeNull();
+    expect(position).not.toBeNull();
+    expect(deeper).not.toBeNull();
+    expect(way).not.toBeNull();
+    // The controls, the position and how deep the playback goes share the first line; which way it plays is on the second, the last.
+    expect(deeper!.y).toBeLessThan(position!.y + position!.height);
+    expect(deeper!.x).toBeGreaterThan(position!.x + position!.width);
+    expect(way!.y).toBeGreaterThanOrEqual(deeper!.y + deeper!.height - 1);
+    expect(controls!.y + controls!.height - (way!.y + way!.height)).toBeLessThan(12);
   });
 
   test('should show the hidden panel from the stage when the request opened ran no step, to read what it answered', async ({ page, context }) => {

@@ -581,6 +581,17 @@ Drawer の「別タブで読む ↗」と、テストの画面のコードの欄
 地図のビルドが `map.json` の後に書き、ページは読まない。
 1 行が JSON 1 つで、関数 1 個か、インターフェースのメンバーの実装 1 か所を表す。
 
+最新のデータは、リポジトリのブランチ `rag-data` にある。
+地図をビルドしなくても、次の URL から読める。
+
+```text
+https://raw.githubusercontent.com/maronnjapan/maronn-openid-connect/rag-data/chunks.jsonl
+```
+
+main に push されると、`.github/workflows/ci.yml` の `rag-data` ジョブが、`map` ジョブの成功した後に、このブランチを新しいデータで置き換える（`.github/scripts/publish-rag-data.mjs`）。
+ブランチのコミットはいつも 1 つで、前のデータは履歴にも残らない。どの main のコミットから作ったかは、コミットメッセージに書いてある。
+`public/data/` は gitignore しているので、PR の差分には `chunks.jsonl` が出ず、PR どうしが競合することもない。
+
 | 欄 | 中身 |
 | --- | --- |
 | `id` | 関数なら `ルート:ファイル#関数名`、実装なら `ルート:ファイル#宣言名/型名.メンバー名`。宣言名は、実装を含む一番外側の関数、定数、クラスの名前である。同じ宣言が同じメンバーを 2 回以上実装するときは、2 つめから末尾に `~2`、`~3` を付ける |
@@ -732,7 +743,7 @@ pnpm --filter @maronn-openid-connect/map request:check "$(cat samples/hono-cloud
 
 - **PR**（opened / synchronize / reopened。base ブランチは問わない）：その PR のコードから地図をビルドし、PR ごとの Worker `maronn-oidc-map-pr-<番号>` へ `wrangler deploy --name maronn-oidc-map-pr-<番号>` する（`.github/scripts/map-preview.mjs`）。PR ごとに固定の URL を持ち、push のたびに同じ URL が新しくなる。プレビューへのリンクと、畳んだ変更の表は PR のコメントに書く（push ごとに同じコメントを書き換える）。説明の無い変更か、関連するテストの変わらない変更で地図のビルドが落ちても、デプロイとコメントは行い、ジョブは失敗のままにする。前の PR のブランチを base にして積み重ねた PR も同じで、変更はその base と比べたその PR の分だけになり、変更の履歴は main から読む（`MAP_HISTORY_BASE`）。下の PR がマージされて base が付け替わったときや、base のブランチが進んだときは走り直さず、前の base と比べた地図とコメントが残る（失敗したランの再実行も前の base のまま走る）。新しい base と比べるには、PR のブランチに push する（新しい base へ rebase するなど）か、PR を閉じて開き直す（閉じるとプレビューはいったん消え、開き直したランが作り直す）
 - **PR を閉じた**（base ブランチは問わない）：`.github/workflows/map-preview.yml` が、その Worker を（Durable Object ごと）`wrangler delete --name maronn-oidc-map-pr-<番号>` で消す。`map` ジョブと同じ concurrency の group で順に走り、`map` ジョブは PR が閉じていればプレビューを作らない
-- **main への push**：`wrangler deploy` で本番（いまは `https://maronn-oidc-map.<subdomain>.workers.dev`）を更新する
+- **main への push**：`wrangler deploy` で本番（いまは `https://maronn-oidc-map.<subdomain>.workers.dev`）を更新する。成功したら、続く `rag-data` ジョブが、ブランチ `rag-data` を新しい `chunks.jsonl` で置き換える（前の「検索用のデータ」）
 
 PR ごとに Worker を分けるのは、地図の OP のワークスペースが Durable Object にあるからである（[docs/design-live-op.md](docs/design-live-op.md) の「ホスト」）。
 同じ Worker の Worker Preview（`wrangler preview`）やバージョンのプレビュー URL は、本番の Durable Object の名前空間に届き、そこでは main の OP が動く。

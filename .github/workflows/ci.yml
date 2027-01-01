@@ -432,3 +432,30 @@ jobs:
             } else {
               await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
             }
+
+  # RAG 用のデータ（地図のビルドが書く chunks.jsonl）で、ブランチ rag-data を置き換える。main への push でだけ走る。
+  # main のファイルにしないのは、コードを変える PR のそれぞれが同じファイルを書き換え、競合するためである。
+  # 前のデータは、ブランチの履歴ごと消える（.github/scripts/publish-rag-data.mjs）。
+  # map ジョブの中で push しないのは、依存を入れてコードを動かすジョブに、リポジトリへの書き込み権限を渡さないためである。
+  rag-data:
+    needs: map
+    if: ${{ !cancelled() && needs.map.result == 'success' && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Download the map
+        uses: actions/download-artifact@v8
+        with:
+          name: oidc-provider-map
+          path: work/map
+
+      - name: Replace the branch of the RAG data
+        run: node .github/scripts/publish-rag-data.mjs work/map/data/chunks.jsonl

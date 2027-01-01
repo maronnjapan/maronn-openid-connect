@@ -225,6 +225,65 @@ describe('RequestTrace', () => {
   });
 });
 
+describe('the values of a request', () => {
+  /** The trace of FAILED with what its statements came to: `a`, what the first check handed back, what fail threw and what the catch answered. */
+  const VALUED = new RequestTrace(
+    {
+      probes: 'test',
+      events: [0, 1, 2, 6, 7, 9, 11, 3, 6, 7, 8, 10, 12, 13, 5],
+      values: [
+        [6, 1, 'a'],
+        [2, 0, 'a'],
+        [13, 2, { is: 'object', name: 'TokenError', entries: [['message', 'b']] }],
+        [14, 1, { is: 'object', name: 'Response', entries: [['status', 400]] }],
+      ],
+    },
+    TABLE,
+    CATALOG,
+  );
+  const treeOf = (id: string) => TREES.get(id);
+
+  it('should give the node of a declaration the value its statement gave, and the return that ran the value it handed back', () => {
+    expect([...VALUED.valuesAt(ROOT, '', treeOf)]).toEqual([
+      ['s0h0', { kind: 'returned', value: { is: 'object', name: 'Response', entries: [['status', 400]] } }],
+      ['s0t0', { kind: 'given', value: 'a' }],
+    ]);
+  });
+
+  it('should give no value to a statement that did not finish', () => {
+    expect(VALUED.valuesAt(ROOT, '', treeOf).has('s0t1')).toBe(false);
+  });
+
+  it('should read the values of each call of a function apart', () => {
+    expect([[...VALUED.valuesAt(ROOT, 's0t0', treeOf)], [...VALUED.valuesAt(ROOT, 's0t1', treeOf)]]).toEqual([[['s1', { kind: 'returned', value: 'a' }]], []]);
+  });
+
+  it('should give a throw what it threw', () => {
+    expect([...VALUED.valuesAt(ROOT, 's0t1.s0t0', treeOf)]).toEqual([['s0', { kind: 'thrown', value: { is: 'object', name: 'TokenError', entries: [['message', 'b']] } }]]);
+  });
+
+  it('should give no values for a frame the request did not run, nor for a request recorded without them', () => {
+    expect([VALUED.valuesAt(HANDLERS, 's0c0s0', treeOf).size, FAILED.valuesAt(ROOT, '', treeOf).size]).toEqual([0, 0]);
+  });
+
+  it('should read a statement a loop ran several times as the last time', () => {
+    const looped = new RequestTrace({ probes: 'test', events: [0, 1, 2, 2, 2], values: [[2, 0, 1], [3, 0, 2], [4, 0, 3]] }, TABLE, CATALOG);
+    expect(looped.valuesAt(ROOT, '', treeOf).get('s0t0')).toEqual({ kind: 'given', value: 3 });
+  });
+
+  it('should not give a node the value of a statement of a callback on its lines', () => {
+    // `const a = …` (probe 2) is the node's own statement; probe 3, were it on the node's lines, is one of a callback it is given.
+    const wide: FlowTree = { ...ROOT, nodes: [{ ...call('s0', [3, 4], CHECK) }] };
+    const nested = new RequestTrace({ probes: 'test', events: [0, 2, 3, 3], values: [[2, 0, 'inner 1'], [3, 0, 'inner 2'], [1, 0, 'outer']] }, TABLE, CATALOG);
+    expect(nested.valuesOf(nested.invocations[0] as Invocation, wide).get('s0')).toEqual({ kind: 'given', value: 'outer' });
+  });
+
+  it('should give a value noted as handed back to a return only at a statement that returns', () => {
+    const misplaced = new RequestTrace({ probes: 'test', events: [0, 1, 2], values: [[2, 1, 'no']] }, TABLE, CATALOG);
+    expect(misplaced.valuesAt(ROOT, '', treeOf).size).toBe(0);
+  });
+});
+
 describe('followTrace', () => {
   it('should open the frames of the calls that failed down to the throw, with no mismatch', () => {
     const followed = followTrace(FAILED, ROOT, SOURCES);

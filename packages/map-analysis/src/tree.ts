@@ -25,7 +25,7 @@
  * above the statement or the JSDoc of what it calls when there is one.
  */
 import type { Branch, CallTarget, FlowTree, StepMark, TreeNode } from './model.js';
-import { any, argumentsOf, calleeOf, choicesOf, codeText, endLine, getLeadingCommentRanges, implementationCalls, is, isFunctionLike, lineAt, nameOf, relationsOf, startLine, stepGroups, stringOf, SyntaxKind, textOf, unwrap, type FileResolution, type Node, type PipelineStep, type SourceFile } from '@maronn-openid-connect/code-graph';
+import { any, argumentsOf, calleeOf, choicesOf, codeText, endLine, getLeadingCommentRanges, implementationCalls, is, isFunctionLike, lineAt, nameOf, relationsOf, startLine, stepGroups, stringOf, SyntaxKind, textOf, unwrap, walk as walkSyntax, type FileResolution, type Node, type PipelineStep, type SourceFile } from '@maronn-openid-connect/code-graph';
 import { ends, nodesOf } from './walk.js';
 import { calledIn, SIDE_WORDS, actionWords, bindingNames, conditionWords, errorWords, predicateWords, shorten } from './words.js';
 
@@ -157,6 +157,8 @@ class Builder {
   readonly own = new Map<TreeNode, string>();
   readonly implementations: Array<{ member: string; lines: [number, number]; calls?: string[] }> = [];
   readonly uses = new Map<TreeNode, ValueUse[]>();
+  /** A decision that reads a value a block of a feature produces (TreeNode.absent) → that block, named in the decision once the nodes have their ids. */
+  readonly producers = new Map<TreeNode, TreeNode>();
   /** A name → the block that declares it (and the feature of the block). */
   private readonly declaredBy = new Map<string, { block: TreeNode; feature?: string }>();
   private readonly blocks: TreeNode[] = [];
@@ -166,6 +168,8 @@ class Builder {
   private readonly inlining: Node[] = [];
   /** The expression a statement evaluates, while its nodes are built (a cond-expr that is the statement itself). */
   private statementLevel: Node | undefined;
+  /** The names the parameters of the frame bind that the frame never writes to (untouchedParameters): a `return` of one hands it back as it came. */
+  untouched: ReadonlySet<string> = new Set();
 
   constructor(private readonly context: TreeContext) {}
 
@@ -422,6 +426,7 @@ class Builder {
         this.own.set(node, this.code(statement));
         if (pre.length > 0) node.pre = pre;
         if (this.callbackDepth > 0) node.local = true;
+        else this.markReturned(node, expression);
         return words(node);
       }
       case SyntaxKind.ThrowStatement: {
@@ -475,6 +480,45 @@ class Builder {
     }
   }
 
+  /**
+   * Mark a `return` of the frame that hands back nothing of the function's
+   * own (TreeNode.returns): no expression or one that is nothing (nothing),
+   * or the result of a call of a function of the catalog as it is, which is
+   * then the last call the return evaluates first (call() adds the node of a
+   * call after those of its callee and arguments).
+   */
+  markReturned(node: TreeNode, expression: Node | undefined): void {
+    if (expression === undefined || this.nothing(expression)) {
+      node.returns = 'nothing';
+      return;
+    }
+    const value = unwrap(expression);
+    if (!is(value, SyntaxKind.CallExpression)) return;
+    const target = this.context.resolution.targets.get(value);
+    const last = node.pre?.[node.pre.length - 1];
+    if (target?.kind === 'function' && last?.kind === 'call' && last.target === target) node.returns = 'call';
+  }
+
+  /**
+   * Whether an expression is nothing of the function's own: `undefined`,
+   * `null`, `void 0`, a parameter the frame never writes to, or an object
+   * literal with no member or whose members (and what it spreads) are all
+   * such (`{}`, `{ key: undefined, binding: undefined }`, `{ ...params }`,
+   * `{ effectiveParams: { ...params } }`).
+   */
+  private nothing(expression: Node): boolean {
+    const value = unwrap(expression);
+    if (is(value, SyntaxKind.Identifier)) return value['text'] === 'undefined' || this.untouched.has(value['text'] as string);
+    if (value.kind === SyntaxKind.NullKeyword) return true;
+    if (is(value, SyntaxKind.VoidExpression)) return this.text(value).replace(/\s+/g, ' ') === 'void 0';
+    if (!is(value, SyntaxKind.ObjectLiteralExpression)) return false;
+    return (value['properties'] as Node[]).every((property) => {
+      if (is(property, SyntaxKind.PropertyAssignment)) return this.nothing(property['initializer'] as Node);
+      if (is(property, SyntaxKind.SpreadAssignment)) return this.nothing(property['expression'] as Node);
+      return is(property, SyntaxKind.ShorthandPropertyAssignment) && this.untouched.has((property['name'] as Node & { text: string }).text);
+    });
+  }
+
   /** The error a throw throws, in words: `TokenError(invalid_client)`, `Error`, `rethrow`. */
   private errorOf(expression: Node): string {
     const node = unwrap(expression);
@@ -520,7 +564,10 @@ class Builder {
     const list = this.uses.get(producer.block) ?? [];
     list.push({ decision, name, present, absent });
     this.uses.set(producer.block, list);
-    if (producer.feature !== undefined) decision.absent = { feature: producer.feature, side: absent };
+    if (producer.feature !== undefined) {
+      decision.absent = { feature: producer.feature, side: absent };
+      this.producers.set(decision, producer.block);
+    }
   }
 
   private ifStatement(statement: Node, lines: [number, number]): TreeNode {
@@ -984,10 +1031,49 @@ export function signatureOf(file: SourceFile, name: string, declaration: Node): 
   return shorten(`${name}(${parameterList(file, declaration)})`, 80);
 }
 
+/**
+ * The names the parameters of a function bind that the function never
+ * writes to: no assignment to one or to a part of one (`params = …`,
+ * `params.scope = …`, a destructuring onto it), no `++`, `--` or `delete`
+ * of one. A `return` of such a name hands the parameter back as it came
+ * (TreeNode.returns).
+ */
+function untouchedParameters(file: SourceFile, declaration: Node): Set<string> {
+  const names = new Set<string>();
+  for (const parameter of (any(declaration)['parameters'] as Node[] | undefined) ?? []) {
+    const name = any(parameter)['name'] as Node;
+    if (is(name, SyntaxKind.Identifier)) names.add(name['text'] as string);
+    else for (const bound of bindingNames(textOf(file, name).replace(/\s+/g, ' '))) names.add(bound);
+  }
+  const body = any(declaration)['body'] as Node | undefined;
+  if (names.size === 0 || body === undefined) return names;
+  /** Take the names a place written to starts from out: `a` of `a`, `a.b`, `a[b]`; every name of a pattern (`{ a, b: c } = …`). */
+  const written = (target: Node): void => {
+    let at = unwrap(target);
+    while (is(at, SyntaxKind.PropertyAccessExpression) || is(at, SyntaxKind.ElementAccessExpression)) at = unwrap(any(at)['expression'] as Node);
+    if (is(at, SyntaxKind.Identifier)) names.delete(at['text'] as string);
+    else if (is(at, SyntaxKind.ObjectLiteralExpression) || is(at, SyntaxKind.ArrayLiteralExpression)) {
+      walkSyntax(at, (inner) => {
+        if (is(inner, SyntaxKind.Identifier)) names.delete(inner['text'] as string);
+      });
+    }
+  };
+  walkSyntax(body, (node) => {
+    if (is(node, SyntaxKind.BinaryExpression)) {
+      const operator = textOf(file, node['operatorToken'] as Node);
+      if (operator.endsWith('=') && !/^(?:[=!]==?|[<>]=)$/.test(operator)) written(node['left'] as Node);
+    } else if (is(node, SyntaxKind.PrefixUnaryExpression) || is(node, SyntaxKind.PostfixUnaryExpression)) {
+      if (node['operator'] === SyntaxKind.PlusPlusToken || node['operator'] === SyntaxKind.MinusMinusToken) written(node['operand'] as Node);
+    } else if (is(node, SyntaxKind.DeleteExpression)) written(node['expression'] as Node);
+  });
+  return names;
+}
+
 /** Build the tree of a frame (see the module comment). */
 export function buildTree(context: TreeContext, input: FrameInput): BuiltTree {
   const builder = new Builder(context);
   const file = context.file;
+  builder.untouched = untouchedParameters(file, input.declaration);
   const body = any(input.declaration)['body'] as Node | undefined;
   let nodes: TreeNode[] = [];
   let bodyOpen = startLine(file, input.declaration);
@@ -1003,6 +1089,7 @@ export function buildTree(context: TreeContext, input: FrameInput): BuiltTree {
     const node: TreeNode = { id: '', kind: 'return', lines: [startLine(file, body), endLine(file, body)], code: shorten(`return ${builder.compact(body)}`, 80) };
     builder.own.set(node, `return ${flat(codeText(file, body))}`);
     if (pre.length > 0) node.pre = pre;
+    builder.markReturned(node, body);
     nodes = [node];
   }
   const last = nodes[nodes.length - 1]?.lines[1] ?? bodyOpen;
@@ -1015,6 +1102,7 @@ export function buildTree(context: TreeContext, input: FrameInput): BuiltTree {
     nodes.push(end);
   }
   place(nodes, 's');
+  for (const [decision, block] of builder.producers) if (decision.absent !== undefined && block.id !== '') decision.absent.block = block.id;
   const tree: FlowTree = {
     id: input.id,
     name: input.name,

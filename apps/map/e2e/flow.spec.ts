@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { caseSelect, flowNode, formValue, lookInside, mismatchWarning, openFlow, partingNote, playbackPosition, player, previewReplayLine, replayLine, requestForm, responseLine, runButton, sceneShown, shownFrames } from './test-helpers';
+import { caseSelect, flowNode, formValue, insideChart, lookInside, mismatchWarning, openFlow, partingNote, playbackPosition, player, previewReplayLine, replayLine, requestForm, responseLine, runButton, sceneShown, shownFrames } from './test-helpers';
 
 /**
  * The flow goes where the reader asks: going into a call (中に入る in the
  * scene, 中の流れを見る on a card of the chart) moves the playback to the
  * first scene inside it, and a call the request does not make shows its
- * function's chart alone until the reader goes back. A request written on
+ * function's chart, beside the endpoint's, until the reader goes back. A request written on
  * moves the playback too: to where its way departs from the way shown
  * before, here where a request written from blank fails; and a request
  * sent after an edit plays from where it parts from the request before
@@ -38,7 +38,7 @@ test.describe('the flow goes where the reader asks', () => {
       await expect(sceneShown(page)).toContainText('↳ authenticateTokenClient()');
     });
 
-    await test.step('中の流れを見る on a node the request does not take: that function\'s chart alone, said so, until the reader goes back', async () => {
+    await test.step('中の流れを見る on a node the request does not take: that function\'s chart beside the endpoint\'s, said so, until the reader goes back', async () => {
       await shownFrames(page).getByRole('button', { name: 'POST /token' }).click();
       await expect(shownFrames(page)).not.toContainText('()');
       await flowNode(page, '署名鍵を選ぶ').hover();
@@ -46,10 +46,13 @@ test.describe('the flow goes where the reader asks', () => {
       await expect(shownFrames(page)).toContainText('selectTokenSigningKeys()');
       const notice = page.getByRole('status').filter({ hasText: 'このリクエストは selectTokenSigningKeys() を通りません' });
       await expect(notice).toBeVisible();
+      await expect(insideChart(page, 'selectTokenSigningKeys()')).toBeVisible();
+      await expect(flowNode(page, 'POST /token')).toHaveCount(1);
       // The playback stays where it was, in the endpoint's own frame.
       await expect(sceneShown(page)).not.toContainText('↳');
       await notice.getByRole('button', { name: '再生の場所に戻る' }).click();
       await expect(notice).toHaveCount(0);
+      await expect(insideChart(page, 'selectTokenSigningKeys()')).toHaveCount(0);
       await expect(shownFrames(page)).not.toContainText('()');
     });
   });

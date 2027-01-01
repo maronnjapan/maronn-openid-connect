@@ -596,10 +596,10 @@ app.post('/', async (c) => {
     const built = endpoint.revision.trees.get('endpoint:lib:token');
     const attempt = built?.tree.nodes[0]?.branches?.find((branch) => branch.key === 'try');
     const guard = attempt?.nodes[1]?.branches?.[0]?.nodes[1];
-    expect(guard?.absent).toEqual({ feature: 'token-exchange', side: 'false' });
+    expect(guard?.absent).toEqual({ feature: 'token-exchange', side: 'false', block: attempt?.nodes[1]?.id });
     const choice = attempt?.nodes[3]?.branches?.[0]?.nodes[0];
     expect(choice?.kind).toBe('cond-expr');
-    expect(choice?.absent).toEqual({ feature: 'refresh-token', side: 'nullish' });
+    expect(choice?.absent).toEqual({ feature: 'refresh-token', side: 'nullish', block: attempt?.nodes[2]?.id });
     expect(choice?.branches?.map((branch) => [branch.key, branch.toward])).toEqual([
       ['defined', 'Validate refresh_token の値を使う'],
       ['nullish', 'Validate authorization_code へ'],
@@ -717,5 +717,64 @@ export function either(length: number) { if (length < 43 || length > 128) throw 
 
   it.each(['compound', 'value'])('should not take the JSDoc of a call for the words of the condition of %s, which is more than that call or says no condition', (name) => {
     expect(conditions.tree(name).tree.nodes[0]?.text).toBeUndefined();
+  });
+});
+
+describe('what a return hands back', () => {
+  const RETURNS = `
+export function lookup(key: string): string | undefined { return key; }
+export function value(key: string) { return key.length; }
+export function nothing(key: string) { if (key === '') return; if (key === 'u') return undefined; if (key === 'n') return null; return void 0; }
+export function own(params: { a: string }, claims: { b: string }) { if (params.a === '') return params; return { params, claims: undefined, all: { ...params } }; }
+export function empty() { return {}; }
+export function written(params: { a: string }) { params.a = 'x'; return params; }
+export function reassigned(key: string) { key = key.trim(); return key; }
+export function destructured(pair: [string, string], other: string) { [other] = pair; return other; }
+export function counted(count: number) { count++; return count; }
+export function literal(key: string) { if (key === '') return { key: 'x' }; if (key === 'l') return []; return { found: lookup(key) }; }
+export function relays(key: string) { return lookup(key); }
+export async function relaysAwaited(key: string) { return (await lookup(key))!; }
+export async function awaits(key: string) { return await Promise.resolve(lookup(key)); }
+export function wraps(key: string) { return { found: lookup(key) }; }
+export function either(key: string) { return key === '' ? undefined : lookup(key); }
+export function callback(keys: string[]) { keys.forEach((key) => { if (key === '') return undefined; lookup(key); }); return keys.length; }
+`;
+  let returns: Fixture;
+  beforeAll(() => {
+    returns = compile({ 'a.ts': RETURNS });
+  });
+  afterAll(() => returns.dispose());
+
+  /** What each return of a function is marked with (`-` for none), in order, those of a callback left out. */
+  const marks = (name: string) => [...nodesOf(returns.tree(name).tree.nodes)].filter((node) => node.kind === 'return' && node.local !== true).map((node) => node.returns ?? '-');
+
+  it('should mark a return of no value, undefined, null and void 0 as nothing', () => {
+    expect(marks('nothing')).toEqual(['nothing', 'nothing', 'nothing', 'nothing']);
+  });
+
+  it('should mark a return of a parameter as it came, and of an object literal whose members and spreads are all nothing of its own', () => {
+    expect(marks('own')).toEqual(['nothing', 'nothing']);
+    expect(marks('empty')).toEqual(['nothing']);
+  });
+
+  it('should not mark a return of a parameter the function writes to: a member set, the name assigned, destructured into, or counted', () => {
+    expect([marks('written'), marks('reassigned'), marks('destructured'), marks('counted')]).toEqual([['-'], ['-'], ['-'], ['-']]);
+  });
+
+  it('should not mark a return of a value, of a literal that holds one, or of an array', () => {
+    expect(marks('value')).toEqual(['-']);
+    expect(marks('literal')).toEqual(['-', '-', '-']);
+  });
+
+  it('should mark a return of the result of the last call it makes as a call, awaited or asserted too, and not when the result is wrapped or chosen', () => {
+    expect([marks('relays'), marks('relaysAwaited'), marks('wraps'), marks('either')]).toEqual([['call'], ['call'], ['-'], ['-']]);
+  });
+
+  it('should not take a call of a function outside the map for the result a return hands back', () => {
+    expect(marks('awaits')).toEqual(['-']);
+  });
+
+  it('should leave the returns of a callback out: they do not end the function', () => {
+    expect(marks('callback')).toEqual(['-']);
   });
 });

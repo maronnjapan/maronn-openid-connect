@@ -55,6 +55,9 @@ export function stageScale(view: Size): number {
 /** The room kept between the view's edges and the layout's, in screen pixels. */
 const MARGIN = 12;
 
+/** The room kept between a box that stands at an edge of the view (see revealCamera) and that edge, in screen pixels: the border of the panel it is in shows. */
+const EDGE = 2 * MARGIN;
+
 /** Whether a span of the screen, from `start` and `length` long, lies wholly between 0 and `limit`. */
 function within(start: number, length: number, limit: number): boolean {
   return start >= 0 && start + length <= limit;
@@ -91,21 +94,42 @@ export function openingCamera(view: Size, layout: Size, anchor?: Rect, most = 1)
 }
 
 /**
- * The camera that brings a box into view at the same scale, or undefined when
- * the box is already wholly visible. It pans only along the axes that need
- * it: a box cut by or beyond the left or right edge is centred across, and a
- * box cut by or beyond the top or bottom edge gets its top one third of the
- * way down.
+ * The camera that brings a box into view, or undefined when nothing has to
+ * move. It pans only along the axes that need it: a box cut by or beyond the
+ * left or right edge is centred across, and a box cut by or beyond the top
+ * or bottom edge gets its top one third of the way down. The scale stays,
+ * but for `least` below.
+ *
+ * `around` is what the box is read with (the node of the call a frame was
+ * gone into from, beside the node shown in that frame): along an axis where
+ * it fits the view, it is what comes into view, so the reader keeps where
+ * the flow came from; along an axis where it does not fit, the box alone
+ * does. Its top goes one third of the way down only as far as its bottom
+ * stays in view. Across, the box alone goes to the side of the view away
+ * from the rest of `around`, so as much of what leads to it as the view has
+ * room for stays in view.
+ *
+ * `least` lets the camera shrink: where `around` does not fit the view at
+ * the camera's scale and fits whole at a scale of `least` or more, the
+ * camera takes the largest such scale, what was at the middle of the view
+ * staying there, and `around` comes into view. It never enlarges.
  */
-export function revealCamera(view: Size, camera: Camera, box: Rect): Camera | undefined {
-  const across = within(camera.x + box.x * camera.scale, box.width * camera.scale, view.width);
-  const down = within(camera.y + box.y * camera.scale, box.height * camera.scale, view.height);
-  if (across && down) return undefined;
-  return {
-    x: across ? camera.x : view.width / 2 - (box.x + box.width / 2) * camera.scale,
-    y: down ? camera.y : thirdDown(view, box, camera.scale),
-    scale: camera.scale,
-  };
+export function revealCamera(view: Size, camera: Camera, box: Rect, around?: Rect, least?: number): Camera | undefined {
+  const whole = around === undefined || around.width <= 0 || around.height <= 0 ? camera.scale : Math.min((view.width - 2 * MARGIN) / around.width, (view.height - 2 * MARGIN) / around.height);
+  const scale = least !== undefined && whole < camera.scale && whole >= least ? whole : camera.scale;
+  const ratio = scale / camera.scale;
+  const from = ratio === 1 ? camera : { x: view.width / 2 - (view.width / 2 - camera.x) * ratio, y: view.height / 2 - (view.height / 2 - camera.y) * ratio, scale };
+  const wide = around !== undefined && around.width * scale <= view.width - 2 * MARGIN ? around : box;
+  const tall = around !== undefined && around.height * scale <= view.height - 2 * MARGIN ? around : box;
+  const across = within(from.x + wide.x * scale, wide.width * scale, view.width);
+  const down = within(from.y + tall.y * scale, tall.height * scale, view.height);
+  if (across && down && ratio === 1) return undefined;
+  const centred = view.width / 2 - (wide.x + wide.width / 2) * scale;
+  // The box alone, its width left room beside it: it stands at the edge away from what it is read with.
+  const roomy = around !== undefined && wide === box && box.width * scale <= view.width - 2 * EDGE;
+  const x = !roomy ? centred : around.x < box.x ? view.width - EDGE - (box.x + box.width) * scale : around.x + around.width > box.x + box.width ? EDGE - box.x * scale : centred;
+  const y = tall === box ? thirdDown(view, box, scale) : Math.min(thirdDown(view, tall, scale), view.height - MARGIN - (tall.y + tall.height) * scale);
+  return { x: across ? from.x : x, y: down ? from.y : y, scale };
 }
 
 /**
@@ -115,9 +139,9 @@ export function revealCamera(view: Size, camera: Camera, box: Rect): Camera | un
  * same scale and height, and the box shown (the scene's) comes back into view
  * as a reveal brings it (revealCamera) when the new size cuts it off.
  */
-export function resizedCamera(before: Size, after: Size, camera: Camera, shown?: Rect): Camera {
+export function resizedCamera(before: Size, after: Size, camera: Camera, shown?: Rect, around?: Rect): Camera {
   const kept = { x: camera.x + (after.width - before.width) / 2, y: camera.y, scale: camera.scale };
-  return (shown === undefined ? undefined : revealCamera(after, kept, shown)) ?? kept;
+  return (shown === undefined ? undefined : revealCamera(after, kept, shown, around)) ?? kept;
 }
 
 /** The room kept between a card and the box it describes, and between a card and the view's edges. */

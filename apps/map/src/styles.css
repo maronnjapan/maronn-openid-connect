@@ -664,14 +664,23 @@ a.code-button { display: inline-block; color: inherit; text-decoration: none; }
 .flow-chart-tools .diagram-tools { padding: 0; border-bottom: 0; background: none; }
 @container flow-stage (max-width: 959px) {
   .flow-bar .flow-chart-tools { order: 1; flex-basis: 100%; }
+  /* A narrow stage: the buttons and the words say what their labels say, and how the flow is fitted comes beside how deep it goes, so the player keeps to three lines. */
+  .flow-depth .flow-label, .flow-way-now > .flow-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .flow-player > .flow-fit { order: 1; }
+  .flow-player > .flow-way-now, .flow-player > .flow-now { order: 2; }
 }
-.flow-player { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+/* The player above the chart, one wrapping row that takes as little of the chart's height as it can: the controls, the position and how deep the playback goes fill the first line
+   (the position grows), then come what the playback plays, what the request answered and how the flow is fitted to it. */
+.flow-player { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.flow-player > * { flex: 0 1 auto; }
 .flow-scene { flex: 0 1 auto; min-height: 0; max-height: 32%; overflow: auto; padding: 8px 12px 10px; border-top: 1px solid var(--line); background: var(--surface); }
 .flow-scene .scene-card { gap: 6px; padding: 8px 12px; }
 @media (max-height: 800px) { .flow-scene { max-height: 26%; } }
 /* A stage wide enough for both: the scene in a column beside the chart, and the chart the whole height below the player. */
 @container flow-stage (min-width: 960px) {
   .flow-stage-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 32%, 420px); grid-template-rows: auto auto auto minmax(0, 1fr); }
+  /* The scene hidden by the reader: the chart takes its column too. */
+  .flow-stage-body.scene-hidden { grid-template-columns: minmax(0, 1fr); }
   .flow-stage-body > .flow-bar { grid-column: 1 / -1; grid-row: 1; }
   .flow-stage-body > .flow-player, .flow-stage-body > .flow-loading { grid-column: 1 / -1; grid-row: 2; }
   .flow-stage-body > .flow-peek { grid-column: 1; grid-row: 3; }
@@ -682,10 +691,19 @@ a.code-button { display: inline-block; color: inherit; text-decoration: none; }
 .screen:has(.flow-area) .screen-head { padding-top: 10px; padding-bottom: 8px; }
 .flow-canvas-note { flex: 1; }
 .flow-label { color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
-.flow-controls { display: flex; flex-direction: column; gap: 6px; }
-.flow-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
 .flow-way { flex: 1 1 240px; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .flow-way select { flex: 1; min-width: 0; height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--fg); font: inherit; font-size: 13px; }
+/* Which way the playback plays, said where a list once chose it: the request is chosen in the request panel alone. */
+.flow-way-now { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; font-size: 12.5px; }
+.flow-way-name { font-weight: 600; overflow-wrap: anywhere; }
+/* How the flow is fitted to the request followed: the steps of features it passed through, left out unless the reader asks for every step. */
+.flow-fit { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; font-size: 12.5px; }
+.flow-fit-toggle { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.flow-fit-toggle input { margin: 0; }
+.flow-fit-passed { min-width: 0; }
+.flow-fit-passed summary { cursor: pointer; color: var(--muted); }
+.flow-fit-passed ul { margin: 4px 0 0; padding-left: 1.2em; display: grid; gap: 2px; max-height: 11em; overflow: auto; }
+.flow-fit-passed li { overflow-wrap: anywhere; }
 .request-case { padding: 12px 24px; max-width: var(--reading-width); margin-inline: auto; border-bottom: 1px solid var(--line); }
 .request-case .flow-way select { max-width: 27rem; }
 .request-case-detail { display: grid; gap: 8px; margin-top: 8px; font-size: 13px; }
@@ -695,17 +713,20 @@ a.code-button { display: inline-block; color: inherit; text-decoration: none; }
 .request-case-detail details[open] > :not(summary) { margin-top: 6px; }
 .request-case-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .flow-side > .request-case { flex: none; width: 100%; padding: 0 0 8px; }
-.flow-buttons { flex: none; display: flex; align-items: center; gap: 4px; }
+.flow-player > .flow-buttons { flex: none; }
+.flow-buttons { display: flex; align-items: center; gap: 4px; }
 .flow-buttons .icon { width: 34px; height: 34px; font-size: 14px; border-color: var(--line); }
 .flow-buttons .icon:disabled, .flow-play:disabled { opacity: 0.4; cursor: default; }
 .flow-play { flex: 1; min-width: 7.5em; height: 34px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent); color: var(--accent-fg); font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .flow-play[aria-pressed="true"] { background: var(--surface); color: var(--accent); }
 .flow-speed { flex: none; }
 .flow-speed button { padding: 3px 7px; font-size: 12px; }
-.flow-position { flex: 1 1 180px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.flow-player > .flow-position { flex: 1 1 180px; }
+.flow-position { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .flow-scrub { flex: 1; min-width: 0; width: 100%; margin: 0; accent-color: var(--accent); }
 .flow-count { flex: none; min-width: 4.5em; text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.flow-depth { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.flow-player > .flow-depth { flex: none; }
+.flow-depth { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .flow-depth .code-button:disabled { opacity: 0.45; cursor: default; }
 /* What the request the playback follows answered and how its way ends, on one line: an edit shows here as it lands. */
 .flow-now { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; font-size: 12.5px; }
@@ -715,7 +736,7 @@ a.code-button { display: inline-block; color: inherit; text-decoration: none; }
 .flow-now-parting { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; color: var(--muted); }
 .flow-view-actions { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .flow-max { flex: none; }
-.flow-max[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+.flow-max[aria-pressed="true"], .flow-scene-toggle[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 /* The frame the reader went into that the request does not go through: its chart alone, said on a bar above it. */
 .flow-peek { flex: none; margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--accent-soft); color: var(--fg); font-size: 12.5px; }
 
@@ -913,6 +934,20 @@ a.code-button { display: inline-block; color: inherit; text-decoration: none; }
 .diagram.chart .chart-node.visited.shape-failure .frame { fill: var(--danger-soft); }
 .diagram.chart .chart-node.on.shape-failure .title, .diagram.chart .chart-node.on.shape-failure .detail { fill: var(--danger); }
 .diagram.chart .chart-node.exit.shape-failure .title, .diagram.chart .chart-node.exit.shape-failure .detail { fill: var(--accent-fg); }
+/* The node of the call the playback is inside: filled as the place of the playback is, without its pulse, which is in the chart of the inside. */
+.diagram.chart .chart-node.inside .frame { fill: var(--accent); stroke: var(--accent); stroke-width: 2.4; }
+.diagram.chart .chart-node.inside .title, .diagram.chart .chart-node.inside .detail { fill: var(--accent-fg); }
+/* The chart of the inside of a call, beside the chart that calls it: a panel of its own, and a link from the node of the call to its start. */
+/* It may stand on a region of the chart that calls it: its fill covers that background, and a shadow lifts it off. */
+.diagram.chart .chart-panel { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 5 5; filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.14)); }
+.diagram.chart .chart-panel.in, .diagram.chart .chart-panel.ahead { stroke: var(--accent); stroke-opacity: 0.7; }
+.diagram.chart .chart-panel.in { stroke-dasharray: none; stroke-width: 1.6; }
+.diagram.chart .frame-link path { fill: none; pointer-events: none; }
+.diagram.chart .frame-link .band { stroke: var(--faint); stroke-opacity: 0.16; stroke-width: 20; stroke-linecap: round; }
+.diagram.chart .frame-link .line { stroke: var(--faint); stroke-width: 1.2; stroke-dasharray: 6 5; }
+.diagram.chart .frame-link.in .band, .diagram.chart .frame-link.ahead .band { stroke: var(--accent); stroke-opacity: 0.14; }
+.diagram.chart .frame-link.in .line, .diagram.chart .frame-link.ahead .line { stroke: var(--accent); stroke-width: 1.6; }
+.diagram.chart .frame-link.in .line { stroke-width: 2.4; }
 .diagram.chart .chart-group .area { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.2; }
 .diagram.chart .chart-group.on .area { stroke: var(--accent); stroke-opacity: 0.45; }
 .diagram.chart .chart-group.current .area { stroke: var(--danger); stroke-opacity: 1; stroke-width: 2; }
@@ -943,7 +978,7 @@ a.code-button { display: inline-block; color: inherit; text-decoration: none; }
 .diagram .travel.play-error .token-dot, .diagram .travel.play-error .token-glow, .diagram .travel .token.to-failure .token-dot, .diagram .travel .token.to-failure .token-glow { fill: var(--danger); }
 @media (prefers-reduced-motion: no-preference) {
   /* The links the request has taken flow along their way; the node it is at pulses once the token reaches it. */
-  .diagram.chart:not(.still) .link.taken path, .diagram.chart:not(.still) .link.travel path { animation: chart-flow 1.2s linear infinite; }
+  .diagram.chart:not(.still) .link.taken path, .diagram.chart:not(.still) .link.travel path, .diagram.chart:not(.still) .frame-link.in .line { animation: chart-flow 1.2s linear infinite; }
   .diagram.chart:not(.still) .chart-node.current .pulse { stroke: var(--accent); animation: chart-pulse 2.4s ease-out var(--arrive, 0ms) infinite; }
   .diagram.chart:not(.still) .chart-node.current.tone-error .pulse { stroke: var(--danger); }
   /* The node the token travels to, and the exit after it, light up when it arrives: until then they read as nodes of the way still ahead. */

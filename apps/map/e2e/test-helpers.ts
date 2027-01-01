@@ -15,6 +15,12 @@ export { EXCHANGE_HEADER, WORKSPACE_HEADER } from '@maronn-openid-connect/live-o
 /** The name of a flowchart node the request passed: before the scene shown, the scene shown, or where the scene ends (FlowChart.tsx STATE_WORDS). */
 export const PASSED = /。(このリクエストが通った|いまの場所|この場面で終わる所)(。|$)/;
 
+/** The name of the flowchart node the playback is at. */
+export const HERE = /。いまの場所(。|$)/;
+
+/** The name of the flowchart node of the call the playback is inside: its chart stands beside the chart of this node. */
+export const INSIDE = /。いまこの呼び出しの中にいる(。|$)/;
+
 /** The name of a flowchart node the request passes after the scene shown. */
 export const AHEAD = /。このリクエストがこの先で通る(。|$)/;
 
@@ -135,6 +141,21 @@ export function player(page: Page): Locator {
   return page.getByRole('region', { name: 'フローの再生' });
 }
 
+/** Which way the playback plays, as the player says it (再生している道筋): the way of the request followed, a ready-made way, sides the reader chose, or assumed sides. */
+export function wayPlayed(page: Page): Locator {
+  return player(page).getByRole('group', { name: '再生している道筋' });
+}
+
+/** The checkbox that leaves the steps of features the request followed passed through out of the flow, shown while the playback follows a request. */
+export function fitToggle(page: Page): Locator {
+  return player(page).getByRole('checkbox', { name: '素通りした機能のステップを外す' });
+}
+
+/** The list of the steps of features left out of the flow because the request followed passed through them (外したステップ（n）): closed until its summary is clicked. */
+export function passedSteps(page: Page): Locator {
+  return player(page).getByRole('group').filter({ hasText: /^外したステップ（\d+）/ });
+}
+
 /** The slider of the playback's position; End moves to the last scene and Home to the first. */
 export function playbackPosition(page: Page): Locator {
   return player(page).getByRole('slider', { name: '再生の位置' });
@@ -147,7 +168,22 @@ export function sceneShown(page: Page): Locator {
 
 /** The button of the card of a flowchart node that goes into a function it calls (`selectTokenSigningKeys()`), once the card shows. */
 export function lookInside(page: Page, name: string): Locator {
-  return page.getByRole('button', { name: `${name} の中の流れを見る（図がその関数に移る）`, exact: true });
+  return page.getByRole('button', { name: `${name} の中の流れを見る（この図の横に並ぶ）`, exact: true });
+}
+
+/** The chart of the flow: the charts of the frames shown, the endpoint's first, on one canvas. */
+export function flowChart(page: Page): Locator {
+  return page.getByRole('group', { name: 'リクエストの流れのフローチャート' });
+}
+
+/** The chart of the inside of a call, drawn beside the chart that calls it (`tokenRequestOf() の中の流れ`). */
+export function insideChart(page: Page, name: string): Locator {
+  return flowChart(page).getByRole('group', { name: `${name} の中の流れ`, exact: true });
+}
+
+/** The button of the bar above the stage that shows and hides what happens in the scene (aria-pressed says which). */
+export function sceneToggle(page: Page): Locator {
+  return page.getByRole('button', { name: '場面の説明', exact: true });
 }
 
 /** The crumbs of the frames down to the one the diagram shows (`GET | POST /login` › `submitLogin()`). */
@@ -155,9 +191,9 @@ export function shownFrames(page: Page): Locator {
   return page.getByRole('navigation', { name: '図に出しているフレーム' });
 }
 
-/** A node of the flowchart of the frame shown, by its title (the start of its name, up to `。`). */
+/** A node of the flowchart (of any of the frames it shows), by its title (the start of its name, up to `。`). */
 export function flowNode(page: Page, title: string): Locator {
-  return page.getByRole('group', { name: 'リクエストの流れのフローチャート' }).getByRole('button', { name: new RegExp(`^${literal(title)}。`) });
+  return flowChart(page).getByRole('button', { name: new RegExp(`^${literal(title)}。`) });
 }
 
 /** The workspace of the map page of a browser context: the cookie the page sets for the OP's paths. */

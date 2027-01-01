@@ -141,6 +141,92 @@ describe('revealCamera', () => {
       scale: LEGIBLE_SCALE,
     });
   });
+
+  describe('with what the box is read with', () => {
+    /** A stage just wide enough for the node of a call and a node of the chart of its inside beside it. */
+    const stage: Size = { width: 1090, height: 500 };
+    const atRoot: Camera = { x: 12, y: 12, scale: 1 };
+    /** The node of the call in the root's chart, and a node of the inside, to its right. */
+    const call = box(24, 240, 300, 56);
+    const inside = box(788, 320, 300, 56);
+    const both: Rect = { x: 24, y: 240, width: 1064, height: 136 };
+
+    it('should bring both into view, centred across, when they fit the view together', () => {
+      const camera = revealCamera(stage, atRoot, inside, both);
+
+      expect(camera).toEqual({ x: 1090 / 2 - (24 + 1064 / 2), y: 12, scale: 1 });
+      // The node of the call stays in view, with the node shown.
+      expect(camera === undefined ? [] : [camera.x + call.x, camera.x + inside.x + inside.width]).toEqual([13, 1077]);
+      expect(revealCamera(stage, camera!, inside, both)).toBeUndefined();
+    });
+
+    it('should bring the box alone into view along an axis where the two do not fit', () => {
+      const narrow: Size = { width: 726, height: 500 };
+
+      // The node of the call is to the left: the box stands at the right edge, so what leads to it stays in view as far as the view has room.
+      expect(revealCamera(narrow, atRoot, inside, both)).toEqual({ x: 726 - 24 - (788 + 300), y: 12, scale: 1 });
+      // Too far apart down the view: the box alone gets its top a third of the way down, while both come into view across.
+      const far: Rect = { x: 24, y: 240, width: 1064, height: 900 };
+      const below = box(788, 1084, 300, 56);
+      expect(revealCamera(stage, atRoot, below, far)).toEqual({ x: 1090 / 2 - (24 + 1064 / 2), y: expect.closeTo(500 / 3 - 1084, 9), scale: 1 });
+    });
+
+    it('should keep the bottom of the two in view when their top goes a third of the way down', () => {
+      const tall: Rect = { x: 24, y: 600, width: 1064, height: 400 };
+      const camera = revealCamera(stage, atRoot, box(788, 944, 300, 56), tall);
+
+      // A third of the way down would put the bottom at 166 + 400 = 566, below the view: the bottom stays a margin above the edge.
+      expect(camera?.y).toBe(500 - 12 - 1000);
+      expect(revealCamera(stage, camera!, box(788, 944, 300, 56), tall)).toBeUndefined();
+    });
+
+    it('should leave the view where it is while both stay wholly visible', () => {
+      expect(revealCamera(stage, { x: -11, y: 12, scale: 1 }, inside, both)).toBeUndefined();
+    });
+
+    it('should put the box alone at the left edge when what it is read with lies to its right', () => {
+      const narrow: Size = { width: 726, height: 500 };
+      const camera = revealCamera(narrow, { x: -900, y: 12, scale: 1 }, call, both);
+
+      expect(camera).toEqual({ x: 24 - 24, y: 12, scale: 1 });
+    });
+
+    it('should centre a box too wide to leave room beside it', () => {
+      const slim: Size = { width: 330, height: 500 };
+
+      expect(revealCamera(slim, atRoot, inside, both)?.x).toBe(330 / 2 - (788 + 150));
+    });
+
+    describe('and a scale it may shrink to', () => {
+      it('should shrink just enough for both to fit, and bring them into view', () => {
+        const view: Size = { width: 990, height: 500 };
+        const camera = revealCamera(view, atRoot, inside, both, 0.88);
+
+        expect(camera?.scale).toBeCloseTo((990 - 24) / 1064, 9);
+        expect(camera === undefined ? [] : [camera.x + both.x * camera.scale, camera.x + (both.x + both.width) * camera.scale]).toEqual([expect.closeTo(12, 9), expect.closeTo(978, 9)]);
+        // What was at the middle of the view down stays there: nothing down had to move.
+        expect(camera === undefined ? undefined : (250 - camera.y) / camera.scale).toBeCloseTo(250 - 12, 9);
+        expect(revealCamera(view, camera!, inside, both, 0.88)).toBeUndefined();
+      });
+
+      it('should keep its scale where both would fit only under the least scale', () => {
+        const narrow: Size = { width: 726, height: 500 };
+
+        expect(revealCamera(narrow, atRoot, inside, both, 0.88)).toEqual({ x: 726 - 24 - (788 + 300), y: 12, scale: 1 });
+      });
+
+      it('should never enlarge', () => {
+        const wide: Size = { width: 2400, height: 900 };
+
+        expect(revealCamera(wide, { x: 12, y: 12, scale: 0.5 }, inside, both, 0.88)).toBeUndefined();
+        expect(revealCamera(wide, { x: -2000, y: 12, scale: 0.5 }, inside, both, 0.88)?.scale).toBe(0.5);
+      });
+
+      it('should keep its scale without one', () => {
+        expect(revealCamera({ width: 990, height: 500 }, atRoot, inside, both)?.scale).toBe(1);
+      });
+    });
+  });
 });
 
 describe('cardPlace', () => {

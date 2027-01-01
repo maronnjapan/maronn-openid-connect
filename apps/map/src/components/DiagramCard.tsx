@@ -30,6 +30,8 @@ export interface CardContent {
   off: boolean;
   /** The buttons: one that names a row (a step it opens in place, a call of its side to look inside) goes with that row, the others at the end. */
   actions: CardAction[];
+  /** Looking inside a call draws the function's flow beside this diagram (the stage of the flow view), where it otherwise takes the diagram's place. */
+  beside?: boolean;
 }
 
 export interface DiagramCardProps {
@@ -58,8 +60,8 @@ function actionWords(action: CardAction): string {
 }
 
 /** The aria-label of a button: what it does, and to what. */
-function actionLabel(action: CardAction, name: string, row: CardRow | undefined): string {
-  if (action.kind === 'open') return `${row === undefined ? '' : `${row.full} の `}${action.name} の中の流れを見る（図がその関数に移る）`;
+function actionLabel(action: CardAction, name: string, row: CardRow | undefined, beside: boolean): string {
+  if (action.kind === 'open') return `${row === undefined ? '' : `${row.full} の `}${action.name} の中の流れを見る（${beside ? 'この図の横に並ぶ' : '図がその関数に移る'}）`;
   if (row !== undefined) return `${row.full} の中をその場で開く`;
   return `${name} を${action.open ? 'その場で畳む' : 'その場で開く'}`;
 }
@@ -103,7 +105,7 @@ export function DiagramCard({ id, content, anchor, follow, cardRef, onAction, on
   };
   const press = (action: CardAction) => (event: MouseEvent<HTMLButtonElement>) => onAction(action, event.detail === 0, { x: event.clientX, y: event.clientY });
   const button = (action: CardAction, row?: CardRow) => (
-    <button key={`${action.kind}-${action.kind === 'toggle' ? `${action.step}-${action.row ?? ''}` : action.node}`} type="button" className={action.kind === 'open' && action.row === undefined ? 'card-action primary' : 'card-action'} aria-label={actionLabel(action, content.name, row)} onClick={press(action)}>
+    <button key={`${action.kind}-${action.kind === 'toggle' ? `${action.step}-${action.row ?? ''}` : action.node}`} type="button" className={action.kind === 'open' && action.row === undefined ? 'card-action primary' : 'card-action'} aria-label={actionLabel(action, content.name, row, content.beside === true)} onClick={press(action)}>
       {actionWords(action)}
     </button>
   );

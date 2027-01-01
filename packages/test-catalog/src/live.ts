@@ -18,11 +18,20 @@
  * OAuth error, the path it redirects to). Nothing here guesses a request or
  * a way: a case the OP could not prepare takes none, and says why.
  *
+ * The flow view replays a request on the trees fitted to it (map-analysis
+ * traced.ts fitTrace: the steps of features the request passed through are
+ * left out), so each case is followed that way too: the walk on the fitted
+ * trees must agree with what the request ran as the walk on the whole trees
+ * does, and end at the same place. A disagreement counts among the case's
+ * mismatches.
+ *
  * Express and Fastify are generated from hono and share its roots, so the
  * runs of hono stand for them; Next.js runs none.
  */
 import {
   caseFaults,
+  fitTrace,
+  fitTree,
   followTrace,
   FrameCatalog,
   RequestTrace,
@@ -30,6 +39,7 @@ import {
   type CaseRun,
   type Failure,
   type FlowTree,
+  type FlowWalk,
   type MapData,
   type RootRequests,
   type RunSources,
@@ -109,6 +119,8 @@ export interface FollowedCase {
   root?: string;
   run: CaseRun;
   mismatches: WalkMismatch[];
+  /** How many blocks of steps of features its request passed through (fitTrace), which the flow view leaves out of its replay. */
+  passed: number;
   /** What is wrong with it (caseFaults, and the path it redirects to); none for a faithful case. */
   faults: string[];
 }
@@ -166,6 +178,12 @@ export function liveFaults(live: LiveCase, run: CaseRun): string[] {
   return faults;
 }
 
+/** Where a walk ends: its last stop and how its frame ends. */
+function endOf(walk: FlowWalk): string {
+  const last = walk.stops[walk.stops.length - 1];
+  return `${walk.outcome} ${last === undefined ? '' : `${last.frame === '' ? '(root)' : last.frame} ${last.node.id} ${last.event ?? ''}`}`.trim();
+}
+
 /**
  * Follow each case's trace through the root of its endpoint and name the
  * ways it took (see the module comment): `trees` are the trees of the
@@ -196,6 +214,7 @@ export function followCases(data: MapData, trees: ReadonlyMap<string, CaseTree>,
     const { exchange } = item;
     const run: CaseRun = { id: item.scenario.id, ...(exchange?.status === undefined ? {} : { status: exchange.status }), ...(exchange?.error === undefined ? {} : { error: exchange.error }), ways: [], rootRan: false, mismatches: 0, assumed: 0 };
     let mismatches: WalkMismatch[] = [];
+    let passed = 0;
     const faults: string[] = [];
     if (endpoint === undefined || tree === undefined) faults.push(`the map has no tree of the endpoint ${item.scenario.endpoint}`);
     else if (exchange !== undefined) {
@@ -212,8 +231,30 @@ export function followCases(data: MapData, trees: ReadonlyMap<string, CaseTree>,
         const taken = new Set(takenSelections(endpoint.selections.map(({ selection }) => selection), followed.walk));
         run.ways = [...new Set(endpoint.selections.filter(({ selection }) => taken.has(selection)).map(({ id }) => id))];
       }
+      // The same request on the trees fitted to it, as the flow view replays it: it must read the same way.
+      const fit = fitTrace(trace, tree, sources);
+      if (fit.needs.length > 0) faults.push(`the map has no tree of ${fit.needs.join(', ')} (a step the request may have passed through)`);
+      passed = [...fit.frames.values()].reduce((sum, frame) => sum + frame.passed.length, 0);
+      if (passed > 0 && followed.walk !== undefined) {
+        const fitted = new Map<string, FlowTree>();
+        for (const [id, frame] of fit.frames) {
+          const whole = plain.get(id);
+          if (whole !== undefined) fitted.set(id, fitTree(whole, frame));
+        }
+        const fittedSources: RunSources = { ...sources, treeOf: (id) => fitted.get(id) ?? plain.get(id) };
+        const fittedRoot = fitted.get(tree.id) ?? tree;
+        const again = followTrace(trace, fittedRoot, fittedSources, { open: trace.ranKeys(fittedRoot, fittedSources.treeOf) });
+        const known = new Set(mismatches.map((mismatch) => `${mismatch.frame} ${mismatch.node} ${mismatch.reason}`));
+        const added = again.mismatches.filter((mismatch) => !known.has(`${mismatch.frame} ${mismatch.node} ${mismatch.reason}`));
+        mismatches = [...mismatches, ...added];
+        run.mismatches += added.length;
+        if (again.walk === undefined || endOf(again.walk) !== endOf(followed.walk)) {
+          run.mismatches += 1;
+          faults.push(`without the ${passed} steps it passed through, its walk ends at ${again.walk === undefined ? 'nothing' : endOf(again.walk)}, not at ${endOf(followed.walk)}`);
+        }
+      }
     }
-    const followed: FollowedCase = { live: item, key, ...(endpoint === undefined ? {} : { root: endpoint.root }), run, mismatches, faults: [...faults, ...liveFaults(item, run)] };
+    const followed: FollowedCase = { live: item, key, ...(endpoint === undefined ? {} : { root: endpoint.root }), run, mismatches, passed, faults: [...faults, ...liveFaults(item, run)] };
     cases.push(followed);
     endpoint?.cases.push(followed);
   }
@@ -248,8 +289,8 @@ export function rootRequests(followed: FollowedCases): RootRequests[] {
   }));
 }
 
-/** What the runs say in numbers: the cases run, the faithful ones, the mismatches, the cases with an assumed decision and those decisions, and the ways a case reached. */
-export function liveCounts(followed: FollowedCases): { cases: number; faithful: number; mismatches: number; assumedCases: number; assumed: number; ways: number; endpoints: number } {
+/** What the runs say in numbers: the cases run, the faithful ones, the mismatches, the cases with an assumed decision and those decisions, the cases that passed through a step of a feature and those steps, and the ways a case reached. */
+export function liveCounts(followed: FollowedCases): { cases: number; faithful: number; mismatches: number; assumedCases: number; assumed: number; passedCases: number; passed: number; ways: number; endpoints: number } {
   const runs = followed.cases.map((item) => item.run);
   return {
     cases: runs.length,
@@ -257,6 +298,8 @@ export function liveCounts(followed: FollowedCases): { cases: number; faithful: 
     mismatches: runs.reduce((sum, run) => sum + run.mismatches, 0),
     assumedCases: runs.filter((run) => run.assumed > 0).length,
     assumed: runs.reduce((sum, run) => sum + run.assumed, 0),
+    passedCases: followed.cases.filter((item) => item.passed > 0).length,
+    passed: followed.cases.reduce((sum, item) => sum + item.passed, 0),
     ways: [...followed.endpoints.values()].reduce((sum, endpoint) => sum + endpoint.ways.length, 0),
     endpoints: followed.endpoints.size,
   };

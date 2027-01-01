@@ -168,9 +168,9 @@ function featureOn(enabled: ReadonlySet<string> | undefined, feature: string | u
   return feature === undefined || enabled === undefined || enabled.has(feature);
 }
 
-/** The side a decision must take with the features that are on, or undefined. */
+/** The side a decision must take with the features that are on, or undefined; the side a tree fitted to a request keeps alone (TreeNode.absent `passed`). */
 function forcedSide(node: TreeNode, enabled: ReadonlySet<string> | undefined): string | undefined {
-  return node.absent !== undefined && !featureOn(enabled, node.absent.feature) ? node.absent.side : undefined;
+  return node.absent !== undefined && (node.absent.passed === true || !featureOn(enabled, node.absent.feature)) ? node.absent.side : undefined;
 }
 
 /**
@@ -202,7 +202,7 @@ export function walkFlow(tree: FlowTree, decisions: Decisions, options: WalkOpti
   let failure: string | undefined;
   let cut = false;
 
-  const shown = (nodes: readonly TreeNode[]): TreeNode[] => nodes.filter((node) => featureOn(enabled, node.feature));
+  const shown = (nodes: readonly TreeNode[]): TreeNode[] => nodes.filter((node) => featureOn(enabled, node.feature) && node.passed !== true);
   const sidesOf = (node: TreeNode): Branch[] => {
     const forced = forcedSide(node, enabled);
     return (node.branches ?? []).filter((branch) => forced === undefined || branch.key === forced || branch.always === true);

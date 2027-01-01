@@ -21,8 +21,13 @@ import {
   responseLine,
   runButton,
   shownFrames,
+  wayPlayed,
   workspaceOf,
 } from './test-helpers';
+
+/** What the player says it plays while it follows no request and the reader chose no side, and while it follows the preview of a request. */
+const ASSUMED_WAY = '決まっていない分岐は、仮の側へ進みます';
+const PREVIEWED_WAY = 'このリクエストを送ると通る道筋（試算）';
 
 /** How long a spec waits to see that nothing is previewed: longer than the pause after an edit before its preview (lib/preview.ts PREVIEW_DELAY, 400 ms). */
 const PAST_THE_PAUSE = 1200;
@@ -57,7 +62,7 @@ test.describe('the flow follows the request as the reader edits it', () => {
       await expect(responseLine(page)).toContainText('200 OK');
       await expect(previewReplayLine(page)).toContainText('終わり方: return respondToken(tokenResponse)');
       await expect(flowNode(page, 'アクセストークンを発行する')).toHaveAccessibleName(AHEAD);
-      await expect(page.getByRole('combobox', { name: 'コードの道筋' })).toHaveValue('run');
+      await expect(wayPlayed(page)).toContainText(PREVIEWED_WAY);
       await expect(exchangeLine(page)).toHaveCount(0);
       await expect(mismatchWarning(page)).toHaveCount(0);
       expect(await exchangeIds(request, workspace)).toEqual(prepared);
@@ -160,11 +165,11 @@ test.describe('the flow follows the request as the reader edits it', () => {
     });
   });
 
-  test('should let go of the preview of a request written from blank when it is written back, back to おまかせ, and keep the way of a preview out of the hash', async ({ page, context, request }) => {
+  test('should let go of the preview of a request written from blank when it is written back, back to assumed sides, and keep the way of a preview out of the hash', async ({ page, context, request }) => {
     await openFlow(page, 'userinfo');
-    const way = page.getByRole('combobox', { name: 'コードの道筋' });
+    const way = wayPlayed(page);
     const headers = requestForm(page).getByRole('group', { name: 'ヘッダー' });
-    await expect(way).toHaveValue('auto');
+    await expect(way).toContainText(ASSUMED_WAY);
     const workspace = await workspaceOf(context);
     const before = await exchangeIds(request, workspace);
 
@@ -176,30 +181,29 @@ test.describe('the flow follows the request as the reader edits it', () => {
       await expect(responseLine(page)).toContainText('401 Unauthorized');
       await expect(responseLine(page)).toContainText('invalid_token');
       await expect(previewReplayLine(page)).toContainText('失敗: UserInfoError(invalid_token)');
-      await expect(way).toHaveValue('run');
+      await expect(way).toContainText(PREVIEWED_WAY);
       // The way a preview takes is no choice of the reader's: the hash keeps none.
       await expect(page).not.toHaveURL(/;d=/);
     });
 
-    await test.step('元のリクエストに戻す: the blank request again, no preview, the flow back to おまかせ', async () => {
+    await test.step('元のリクエストに戻す: the blank request again, no preview, the flow back to assumed sides', async () => {
       await requestPanel(page).getByRole('button', { name: '元のリクエストに戻す' }).click();
       await expect(headers.getByRole('textbox')).toHaveCount(0);
       await expect(previewLine(page)).toHaveCount(0);
       await expect(responseLine(page)).toHaveCount(0);
-      await expect(way).toHaveValue('auto');
+      await expect(way).toContainText(ASSUMED_WAY);
       await expect(page).not.toHaveURL(/;d=/);
     });
 
-    await test.step('written again and the page reloaded: おまかせ, not a way the reader chose, and nothing was sent', async () => {
+    await test.step('written again and the page reloaded: assumed sides, not a way the reader chose, and nothing was sent', async () => {
       await headers.getByRole('button', { name: '+ 行を足す' }).click();
       await headers.getByRole('textbox', { name: 'ヘッダーの1 行目の名前' }).fill('Authorization');
       await formValue(page, 'Authorization').fill('Bearer garbage');
       await expect(previewReplayLine(page)).toContainText('失敗: UserInfoError(invalid_token)');
-      await expect(way).toHaveValue('run');
+      await expect(way).toContainText(PREVIEWED_WAY);
       await page.reload();
       await expect(requestForm(page)).toBeVisible();
-      await expect(way).toHaveValue('auto');
-      await expect(way.locator('option[value="custom"]')).toHaveCount(0);
+      await expect(way).toContainText(ASSUMED_WAY);
       expect(await exchangeIds(request, workspace)).toEqual(before);
     });
   });

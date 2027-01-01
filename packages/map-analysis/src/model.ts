@@ -176,15 +176,37 @@ export interface TreeNode {
   /**
    * A decision that reads a value a block of a feature produces: with the
    * feature off the block is gone, the value is undefined and only `side`
-   * remains.
+   * remains. `block`: the id of that block in the frame. `passed`: on a
+   * tree fitted to a request (traced.ts fitTree), that block let the
+   * request pass and the request took `side`: only `side` remains though
+   * the feature is on.
    */
-  absent?: { feature: string; side: string };
+  absent?: { feature: string; side: string; block?: string; passed?: true };
+  /**
+   * A block of a step of a feature that the request a tree is fitted to
+   * passed through (traced.ts fitTree): left out like a block of a feature
+   * that is off. Only on the copy the reading of a request makes, never in
+   * the data of the map.
+   */
+  passed?: true;
   /** return / throw inside a callback: it ends the callback, not the frame. */
   local?: boolean;
   /** throw: the error, `TokenError(invalid_client)`. */
   error?: string;
   /** throw: it throws again what its catch caught. */
   rethrow?: boolean;
+  /**
+   * return: what it hands back, when that is nothing of the function's own.
+   * `nothing`: no value, `undefined`, `null`, `void 0`, a parameter of the
+   * function as it came (one the function never writes to), or an object
+   * literal with no member or whose members and spreads are all such
+   * (`{}`, `{ ...params }`). `call`: the
+   * result of the last call of what it evaluates first (`pre`), as it is
+   * (`return g(x)`, `return await g(x)`): nothing when that call handed back
+   * nothing. A step of a feature that ends at such a return let the request
+   * pass (traced.ts passedSteps).
+   */
+  returns?: 'nothing' | 'call';
 }
 
 /** A frame: the tree of a function or of an endpoint body. */
@@ -296,7 +318,7 @@ export interface CaseRun {
   ways: string[];
   /** Whether the request ran the root (a request a router or middleware answered did not). */
   rootRan: boolean;
-  /** Where the walk of its trace disagreed with what it ran (traced.ts walkMismatches); none expected. */
+  /** Where the walk of its trace disagreed with what it ran (traced.ts walkMismatches), on the whole trees or on the trees fitted to the request (traced.ts fitTrace), and a walk on the fitted trees that ends elsewhere; none expected. */
   mismatches: number;
   /** How many decisions the walk took on an assumed side (the rules could not read them). */
   assumed: number;

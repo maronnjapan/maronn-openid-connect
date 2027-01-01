@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveExchange, LiveRequest, ProbeTable } from '@maronn-openid-connect/live-op/api';
-import { followTrace, FrameCatalog, RequestTrace, type Parting, type WalkMismatch } from '@maronn-openid-connect/map-analysis/traced';
+import { fitTrace, fitTree, followTrace, FrameCatalog, RequestTrace, type Parting, type WalkMismatch } from '@maronn-openid-connect/map-analysis/traced';
 import type { FlowWalk } from '@maronn-openid-connect/map-analysis/walk';
 import type { Decisions, FlowTree, MapData, SourceDocument } from '../types';
 import { editorFollow, heldAfterSend, requestKey } from '../lib/preview';
@@ -128,6 +128,24 @@ export interface RequestRunInput {
   onState: TraceUpdate;
   enabled: ReadonlySet<string>;
   hasFrame: (id: string) => boolean;
+  /** Fit the trees to the request followed (RequestRun.fit): leave out the steps of features it passed through. */
+  fit: boolean;
+}
+
+/**
+ * How the trees are fitted to the request the playback follows (map-analysis
+ * traced.ts fitTrace), once every tree the reading goes through is loaded:
+ * the blocks of the steps of features the request passed through, which the
+ * trees of the run leave out, and the features the reader has off a step of
+ * which answered or refused the request, whose steps the run shows all the
+ * same. (The features a case selected needs are turned on for the reader
+ * when the case is selected, see App.)
+ */
+export interface RunFit {
+  /** The blocks left out, each by the id of its frame's tree and its node id. */
+  passed: ReadonlyArray<{ tree: string; node: string }>;
+  /** The ids of the features shown though the reader has them off. */
+  shown: readonly string[];
 }
 
 /** The run of the flow view and what the reader does with it (see useRequestRun). */
@@ -161,7 +179,7 @@ export interface RequestRun {
    * on): drop the preview under way, and let go of the preview shown, back
    * to what the flow showed before the first preview (a request sent or
    * opened, else the way the trace had: the way picked, the reader's own
-   * sides, or おまかせ).
+   * sides, or the assumed sides).
    */
   release: () => void;
   /** A preview of the editor's request is under way. */
@@ -172,8 +190,18 @@ export interface RequestRun {
   origin: { key: string; draft: RequestDraft } | undefined;
   /** The replay of the exchange while the playback follows it, once read. */
   replay: Replay | undefined;
-  /** The functions whose trees the replay needs to read on and are not loaded (map-analysis followTrace `needs`): the trace loads them, opened or not. */
+  /** The functions whose trees the replay needs to read on and are not loaded (map-analysis followTrace `needs`, fitTrace `needs`): the trace loads them, opened or not. */
   needs: readonly string[];
+  /**
+   * The trees the trace reads while the playback follows the request: those
+   * given, with the frames fitted to the request in place of their trees
+   * (`fit`); those given as they are for a run that is not fitted.
+   */
+  trees: ReadonlyMap<string, FlowTree>;
+  /** The features on while the playback follows the request: those the reader has on, and those a step of which answered or refused the request (`fit.shown`). */
+  enabled: ReadonlySet<string>;
+  /** How the trees are fitted to the request followed; undefined while the playback follows none, while the trees the reading needs load, and when the run is not fitted. */
+  fit: RunFit | undefined;
   /**
    * The trace shows the way of the request the playback follows: the
    * replay is read with every tree it needs, the frames of the replay before
@@ -232,8 +260,16 @@ function sameChoice(a: Decisions | undefined, b: Decisions | undefined): boolean
  * The flow of a root is the same for two requests that part inside a call
  * that does not fail (an introspected token found or not), so without this
  * an edit that changes the answer changed nothing on the chart.
+ *
+ * With `fit`, the trees are fitted to the request followed (map-analysis
+ * traced.ts fitTrace): a step of a feature the request passed through (its
+ * function came back with nothing) is left out of the frames of the
+ * pipeline, and a feature the reader has off is shown when a step of it
+ * answered or refused the request. The run gives the trees and the features to read the
+ * trace with (`trees`, `enabled`); the replay is read on them, so the walk
+ * and the chart show the steps that did something for the request.
  */
-export function useRequestRun({ data, root, trees, state, onState, enabled, hasFrame }: RequestRunInput): RequestRun {
+export function useRequestRun({ data, root: wholeRoot, trees: wholeTrees, state, onState, enabled: readerEnabled, hasFrame, fit: fitOn }: RequestRunInput): RequestRun {
   const [runState, setRunState] = useState<RequestRunState | undefined>(undefined);
   const [origin, setOrigin] = useState<RequestRun['origin']>(undefined);
   const [previewing, setPreviewing] = useState(false);
@@ -288,9 +324,33 @@ export function useRequestRun({ data, root, trees, state, onState, enabled, hasF
   // What the request before the edits would do, of the same build of the OP: the replay is read against it.
   const before = done?.against;
   const against = useMemo(() => (before === undefined || probes === undefined || before.trace.probes !== hash ? undefined : new RequestTrace(before.trace, probes, catalog)), [before, probes, hash, catalog]);
-  const files = useMemo(() => (following ? filesOf(data, trees.values()) : []), [following, data, trees]);
+  const files = useMemo(() => (following ? filesOf(data, wholeTrees.values()) : []), [following, data, wholeTrees]);
   const lines = useLines(files);
-  const sources = useMemo(() => (lines === undefined ? undefined : runSourcesOf(data, trees, lines)), [data, trees, lines]);
+  const wholeSources = useMemo(() => (lines === undefined ? undefined : runSourcesOf(data, wholeTrees, lines)), [data, wholeTrees, lines]);
+  // The steps of features the request passed through, read on the whole trees; applied once every tree the reading goes through is loaded.
+  const read = useMemo(
+    () => (!fitOn || !following || trace === undefined || wholeRoot === undefined || wholeSources === undefined || !trace.rootRan(wholeRoot) ? undefined : fitTrace(trace, wholeRoot, wholeSources)),
+    [fitOn, following, trace, wholeRoot, wholeSources],
+  );
+  const fitted = read !== undefined && read.needs.length === 0 ? read : undefined;
+  const trees = useMemo(() => {
+    if (fitted === undefined || fitted.frames.size === 0) return wholeTrees;
+    const next = new Map(wholeTrees);
+    for (const [id, frame] of fitted.frames) {
+      const tree = wholeTrees.get(id);
+      if (tree !== undefined) next.set(id, fitTree(tree, frame));
+    }
+    return next;
+  }, [wholeTrees, fitted]);
+  const root = wholeRoot === undefined ? undefined : (trees.get(wholeRoot.id) ?? wholeRoot);
+  // The features the reader has off a step of which answered or refused the request.
+  const shown = useMemo(() => (fitted === undefined ? NO_NEEDS : fitted.used.filter((id) => !readerEnabled.has(id))), [fitted, readerEnabled]);
+  const enabled = useMemo(() => (shown.length === 0 ? readerEnabled : new Set([...readerEnabled, ...shown])), [readerEnabled, shown]);
+  const fit = useMemo(
+    (): RunFit | undefined => (fitted === undefined ? undefined : { passed: [...fitted.frames].flatMap(([tree, frame]) => frame.passed.map((node) => ({ tree, node }))), shown }),
+    [fitted, shown],
+  );
+  const sources = useMemo(() => (lines === undefined ? undefined : trees === wholeTrees ? wholeSources : runSourcesOf(data, trees, lines)), [data, trees, wholeTrees, wholeSources, lines]);
   // The frames open but those the replay before opened, which this one closes as it opens its own.
   const closing = done?.closing;
   const openBase = useMemo(() => (closing === undefined ? state.open : state.open.filter((key) => !closing.includes(key))), [state.open, closing]);
@@ -300,7 +360,8 @@ export function useRequestRun({ data, root, trees, state, onState, enabled, hasF
   );
 
   useEffect(() => {
-    if (done === undefined || !done.follow || followed === undefined) return;
+    // The way is the trace's once the steps passed are read: a way read on the whole trees first would be given to the trace, then taken back.
+    if (done === undefined || !done.follow || followed === undefined || (read !== undefined && read.needs.length > 0)) return;
     // A preview is not kept by the workspace: the trace names no exchange for it (a link or a reload could not open it).
     const id = done.preview === true ? undefined : done.exchange.id;
     /** The frames of the replay before are closed: this run stands without them. */
@@ -336,7 +397,7 @@ export function useRequestRun({ data, root, trees, state, onState, enabled, hasF
       applied.current.choice = followed.decisions;
       closed();
     }
-  }, [done, followed, state, onState, hasFrame, openBase]);
+  }, [done, followed, read, state, onState, hasFrame, openBase]);
 
   /** Start a run or an opening: a new id, and the frames the last replay opened closed again, so each replay opens its own; `then` changes the trace besides. */
   const begin = (then?: Partial<TraceState>): number => {
@@ -497,6 +558,7 @@ export function useRequestRun({ data, root, trees, state, onState, enabled, hasF
     done.closing === undefined &&
     followed !== undefined &&
     followed.needs.length === 0 &&
+    (read === undefined || read.needs.length === 0) &&
     (!followed.rootRan || (sameChoice(state.choices[0], followed.decisions) && framesToOpen(followed, openBase, hasFrame, applied.current.id === done.id ? applied.current.opened : NO_FRAMES).length === 0));
 
   // A trace the OP cut is read as far as it goes: the replay says it may stop short.
@@ -507,11 +569,18 @@ export function useRequestRun({ data, root, trees, state, onState, enabled, hasF
     : followed === undefined ? undefined
     : { rootRan: followed.rootRan, mismatches: followed.mismatches, walk: followed.walk, decisions: followed.decisions, ...(cut === undefined ? {} : { problem: cut }), ...(followed.apart === undefined || followed.needs.length > 0 ? {} : { apart: followed.apart }) };
 
+  // The trees the replay and the reading of the passed steps need, each once (one list while none is needed).
+  const needed = [...new Set([...(followed?.needs ?? []), ...(read?.needs ?? [])])];
+  const needs = needed.length === 0 ? NO_NEEDS : needed;
+
   return {
     state: runState,
     origin,
     replay,
-    needs: followed?.needs ?? NO_NEEDS,
+    needs,
+    trees,
+    enabled,
+    fit,
     shows,
     previewing,
     previewProblem,

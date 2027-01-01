@@ -5,12 +5,14 @@ import { requestScenariosFor } from '@maronn-openid-connect/test-catalog/premise
 import type { DiffHunk, FlowStep, FrameChange, MapData, Selection, StepMark, TreeNode } from '../types';
 import { allHunks, belowCounts, changeName, frameMark, hunksWithin, markOf, memberChanges, type ChangeIndex, type Mark } from '../lib/changes';
 import { activeOf, boxOf, frameDiagram, markOfBox, type Diagram, type DiagramGroup, type DiagramNode } from '../lib/diagram';
-import { chartWay, flowChart } from '../lib/flowchart';
-import { callsToEnter, sceneDuration, scenarioOf, scenesOf, walkTrace, withoutDeepest, type FlowWalk, type Scene } from '../lib/playback';
+import { framesTo } from '../lib/chartstack';
+import { chartWay, flowChart, type Chart } from '../lib/flowchart';
+import { callsToEnter, sceneDuration, scenarioOf, scenesOf, stopKey, walkTrace, withoutDeepest, type FlowWalk, type Scene } from '../lib/playback';
 import {
   changedIdsOf,
   childFrame,
   entryOf,
+  featureOn,
   findNode,
   foldsGuard,
   frameIds,
@@ -34,7 +36,7 @@ import { draftOfRequest, wayName } from '../lib/run';
 import { nodeWords } from '../lib/words';
 import { Badge, ChangeDetail, DiffView, Inline } from './ChangeParts';
 import { DetailDrawer } from './DetailDrawer';
-import { FlowChart, type ChartPlay } from './FlowChart';
+import { FlowChart, type ChartFrame, type ChartPlay } from './FlowChart';
 import { FlowDiagram } from './FlowDiagram';
 import { FlowPlayer, usePlayback, type Playback } from './FlowPlayer';
 import { FlowRequest } from './FlowRequest';
@@ -147,6 +149,59 @@ function writeFlowRequest(value: boolean): void {
   }
 }
 
+/**
+ * Where the reader's choice to show or hide what happens in the scene of the
+ * flow view is kept (a convenience of this browser only): hidden, the scene
+ * gives its room to the chart, whose nodes still say it in their cards.
+ */
+const FLOW_SCENE_KEY = 'map.flowScene';
+
+/** Whether the flow view shows what happens in its scene: the reader's last choice, else yes. */
+function readFlowScene(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(FLOW_SCENE_KEY) !== '0';
+  } catch {
+    // Storage may be unavailable (a private window): the scene is shown.
+    return true;
+  }
+}
+
+/** Keep the reader's choice to show (true) or hide the scene for the next flow. */
+function writeFlowScene(value: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(FLOW_SCENE_KEY, value ? '1' : '0');
+  } catch {
+    // Storage may be unavailable (a private window); the choice then lasts for this page only.
+  }
+}
+
+/**
+ * Where the reader's choice to fit the flow to the request it follows is
+ * kept (a convenience of this browser only): the steps of features the
+ * request passed through are left out (useRun.ts RequestRun.fit) unless the
+ * reader asked for every step.
+ */
+const FLOW_FIT_KEY = 'map.flowFit';
+
+/** Whether the flow leaves out the steps of features the request followed passed through: the reader's last choice, else yes. */
+function readFlowFit(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(FLOW_FIT_KEY) !== '0';
+  } catch {
+    // Storage may be unavailable (a private window): the flow is fitted.
+    return true;
+  }
+}
+
+/** Keep the reader's choice to fit the flow to the request (true) or to show every step for the next flow. */
+function writeFlowFit(value: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(FLOW_FIT_KEY, value ? '1' : '0');
+  } catch {
+    // Storage may be unavailable (a private window); the choice then lasts for this page only.
+  }
+}
+
 function readPaneWidth(): number {
   try {
     const saved = Number(globalThis.localStorage?.getItem(PANE_KEY));
@@ -203,7 +258,7 @@ interface PathDiff {
  * always speaks of a frame the outline shows. A narrow screen shows the
  * outline alone and opens the others over it.
  */
-export function Trace({ data, changes, framework, rootId, extraSelections = [], state, onState, enabled, onOpenFunction, onOpenCode, renderStep, tabs = [], step = null, target = null, endpoint, onOpenExchange }: TraceProps) {
+export function Trace({ data, changes, framework, rootId, extraSelections = [], state, onState, enabled: readerEnabled, onOpenFunction, onOpenCode, renderStep, tabs = [], step = null, target = null, endpoint, onOpenExchange }: TraceProps) {
   const { mobile } = useMobileMenu();
   const source = sourceOf(framework);
   const tabsId = useId();
@@ -244,6 +299,14 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
     setFocusSide(false);
     requestSide.current?.focus();
   }, [focusSide, requestShown]);
+  // What happens in the scene of the flow view, below the chart or beside it unless the reader hides it (a phone reads it below the stage whatever the choice).
+  const [sceneShown, setSceneShown] = useState(readFlowScene);
+  const sceneHidden = !mobile && !sceneShown;
+  /** Show or hide the scene, and keep the choice for the next flow. */
+  const showScene = (show: boolean) => {
+    setSceneShown(show);
+    writeFlowScene(show);
+  };
   // The element of the bar above the stage that the chart's tools go into (DiagramViewport toolsIn): the chart keeps the height of their row.
   const [chartTools, setChartTools] = useState<HTMLElement | null>(null);
   // The share of the width the pane takes, set by dragging the splitter (or its keys) and kept for this browser.
@@ -275,21 +338,26 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   const known = useMemo(() => frameIds(rootId, state.open, frames.trees), [rootId, state.open, frames.trees]);
   if ([...known].some(([key, id]) => ids.get(key) !== id) || ids.size !== known.size) setIds(known);
   const hasFrame = useMemo(() => (id: string) => (entryOf(data, id)?.frame ?? '') !== '', [data]);
+  // The flow view fits the trees to the request it follows (the steps of features the request passed through are left out) unless the reader asked for every step.
+  const [fitOn, setFitOn] = useState(readFlowFit);
+  // The request the reader runs in the flow view on the live OP, or an exchange of the workspace the reader opened: while the playback follows it, the way its trace took is the trace's choice.
+  // A tree that could not be read leaves the flow as it is: the reading of the steps passed would wait for it.
+  const requestRun = useRequestRun({ data, root: frames.trees.get(rootId), trees: frames.trees, state, onState, enabled: readerEnabled, hasFrame, fit: fitOn && state.flow === true && frames.failed.size === 0 });
+  // The trees and the features the trace reads: the reader's, or, while the flow follows a request it is fitted to, those of the run (the same objects for a run that is not fitted).
+  const { trees, enabled } = requestRun;
   const rows = useMemo(
-    () => traceRows({ rootId, hasFrame, trees: frames.trees, changes: frames.changes, state, enabled, toggled, foldCode: !showCode }),
-    [rootId, hasFrame, frames.trees, frames.changes, state, enabled, toggled, showCode],
+    () => traceRows({ rootId, hasFrame, trees, changes: frames.changes, state, enabled, toggled, foldCode: !showCode }),
+    [rootId, hasFrame, trees, frames.changes, state, enabled, toggled, showCode],
   );
   // The frames the outline shows, by the row each starts at: the order the trace runs them.
   const order = useMemo(() => frameOrder(rows), [rows]);
   const loading = rows.some((row) => row.kind === 'loading');
-  const root = frames.trees.get(rootId);
+  const root = trees.get(rootId);
   const selections = useMemo(() => [...(frames.selections.get(rootId) ?? []).filter((selection) => selection.kind !== 'change'), ...extraSelections], [frames.selections, rootId, extraSelections]);
   // What the cases do at the root (the ways their requests took on the live OP): the flow view offers the cases that take the way chosen.
   const requests = useRootRequests(data, rootId);
   // The live OP runs the flows of hono and of the OPs generated from it (express, fastify); Next.js is not run.
   const live = source === 'hono';
-  // The request the reader runs in the flow view on the live OP, or an exchange of the workspace the reader opened: while the playback follows it, the way its trace took is the trace's choice.
-  const requestRun = useRequestRun({ data, root, trees: frames.trees, state, onState, enabled, hasFrame });
   const neededTrees = requestRun.needs.join('\n');
   useEffect(() => {
     if (neededTrees !== '') setReplayNeeds(neededTrees);
@@ -345,18 +413,18 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   // A request followed that did not run the root (the router or a middleware answered it) has no way: the playback shows none rather than assumed sides.
   const notRan = requestRun.replay !== undefined && !requestRun.replay.rootRan;
   const walked = useMemo(
-    () => (flowOn && root !== undefined ? (notRan ? NO_WALK : walkTrace(root, state.choices[0] ?? {}, { open: state.open, trees: frames.trees, enabled })) : undefined),
-    [flowOn, notRan, root, state.choices, state.open, frames.trees, enabled],
+    () => (flowOn && root !== undefined ? (notRan ? NO_WALK : walkTrace(root, state.choices[0] ?? {}, { open: state.open, trees, enabled })) : undefined),
+    [flowOn, notRan, root, state.choices, state.open, trees, enabled],
   );
   const flowDiagrams = useMemo(() => {
     const byFrame = new Map<string, Diagram>();
     for (const stop of walked?.stops ?? []) {
       if (byFrame.has(stop.frame)) continue;
-      const tree = frames.trees.get(stop.tree);
+      const tree = trees.get(stop.tree);
       if (tree !== undefined) byFrame.set(stop.frame, frameDiagram(tree, stop.frame, enabled, diagramOptions(stop.frame, frames.changes.get(stop.tree))));
     }
     return byFrame;
-  }, [walked, frames.trees, frames.changes, enabled, diagramOptions]);
+  }, [walked, trees, frames.changes, enabled, diagramOptions]);
   const scenes = useMemo(
     () =>
       walked === undefined
@@ -387,19 +455,24 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
     if (!loading && root !== undefined && focusKey !== state.focus) onState({ ...state, focus: focusKey }, state);
   }, [loading, root, focusKey, state, onState]);
   const focusId = known.get(focusKey) ?? rootId;
-  const focusTree = frames.trees.get(focusId);
+  const focusTree = trees.get(focusId);
   const focusChange = frames.changes.get(focusId);
   const diagram = useMemo(() => (focusTree === undefined ? undefined : frameDiagram(focusTree, focusKey, enabled, diagramOptions(focusKey, focusChange))), [focusTree, focusKey, enabled, focusChange, diagramOptions]);
   // The pane's diagram colors the union of the choices (the flow view's chart colors the way its playback takes instead, see chartWay).
   const active = useMemo(() => (diagram === undefined || focusTree === undefined ? undefined : activeOf(diagram, focusTree, focusKey, state.choices, enabled)), [diagram, focusTree, focusKey, state.choices, enabled]);
-  const marks = useMemo(() => {
-    const byBox = new Map<string, Mark>();
-    for (const box of [...(diagram?.nodes ?? []), ...(diagram?.groups ?? [])]) {
-      const mark = markOfBox(box, focusChange, changes);
-      if (mark !== undefined) byBox.set(box.id, mark);
-    }
-    return byBox;
-  }, [diagram, focusChange, changes]);
+  /** The badges of the boxes and regions of a frame's diagram the pull request changed, by their id. */
+  const marksOf = useCallback(
+    (shown: Diagram | undefined, change: FrameChange | undefined) => {
+      const byBox = new Map<string, Mark>();
+      for (const box of [...(shown?.nodes ?? []), ...(shown?.groups ?? [])]) {
+        const mark = markOfBox(box, change, changes);
+        if (mark !== undefined) byBox.set(box.id, mark);
+      }
+      return byBox;
+    },
+    [changes],
+  );
+  const marks = useMemo(() => marksOf(diagram, focusChange), [marksOf, diagram, focusChange]);
 
   // What is selected in the frame in focus: the node selected there, or, when the node is in a frame opened below it, the call
   // of the frame in focus that leads there (the breadcrumb went up); nothing when the diagram went into a frame below the node's.
@@ -435,13 +508,13 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
     }
     const at = parentOf(pending.target);
     const frameKey = at?.frame ?? '';
-    const tree = order.has(frameKey) ? frames.trees.get(known.get(frameKey) ?? '') : undefined;
+    const tree = order.has(frameKey) ? trees.get(known.get(frameKey) ?? '') : undefined;
     const node = tree === undefined || at === undefined ? undefined : findNode(tree.nodes, at.node);
     if (node !== undefined && tree !== undefined) {
       select({ frame: frameKey, node, frameId: tree.id, from: 'diagram' });
       setPending(null);
     } else if (!loading) setPending(null);
-  }, [pending, root, enabled, order, frames.trees, known, loading, rootId]);
+  }, [pending, root, enabled, order, trees, known, loading, rootId]);
 
   /** Open or fold a step (or a run of statements) of a frame, by its row key, in the outline and the diagram at once. */
   const toggle = (key: string) =>
@@ -451,11 +524,13 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
       else next.add(key);
       return next;
     });
-  /** Open or fold a step of the frame in focus from the diagram, and bring its box into view. */
-  const toggleStep = (step: string) => {
-    toggle(`${focusKey}|${step}`);
-    setReveal((last) => ({ frame: focusKey, node: step, key: (last?.key ?? 0) + 1 }));
+  /** Open or fold a step of a frame from its diagram, and bring its box into view. */
+  const toggleStepIn = (frame: string, step: string) => {
+    toggle(`${frame}|${step}`);
+    setReveal((last) => ({ frame, node: step, key: (last?.key ?? 0) + 1 }));
   };
+  /** Open or fold a step of the frame in focus. */
+  const toggleStep = (step: string) => toggleStepIn(focusKey, step);
   /** Open a step from a row of the diagram that names it: the row goes away as the step opens, so the step's heading takes the keyboard focus. */
   const toggleStepFromRow = (step: string, keyboard: boolean) => {
     toggleStep(step);
@@ -867,23 +942,48 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
     const ending = endingSelection(flowSelections, replayWalk);
     return ending === undefined ? undefined : wayName(ending);
   }, [replayWalk, flowSelections]);
-  // The flow view's stage: the frame's diagram drawn as a flowchart (lib/flowchart.ts), the root of an endpoint starting at the endpoint and saying what its steps hand on.
-  const chart = useMemo(
-    () =>
-      !flowOn || diagram === undefined || focusTree === undefined
-        ? undefined
-        : flowChart(diagram, focusTree, { words: data, ...(focusKey === '' && endpoint !== undefined ? { steps: endpoint.steps, start: endpoint.name, answers: true } : {}) }),
-    [flowOn, diagram, focusTree, focusKey, endpoint, data],
+  // The frames the flow view's stage draws: the root, then the frame of each call on the way down to the frame in focus, and the frame the scene shown is about to go into
+  // (its call is the last thing the scene does), so the reader sees where the request goes before it goes there.
+  const aheadKey = useMemo(() => {
+    const last = scene?.stops[scene.stops.length - 1];
+    return peeking === undefined && scene !== undefined && last?.event === 'enters' && scene.frame === focusKey ? stopKey(last) : undefined;
+  }, [scene, peeking, focusKey]);
+  const stackKeys = useMemo(() => (aheadKey === undefined ? framesTo(focusKey) : [...framesTo(focusKey), aheadKey]), [focusKey, aheadKey]);
+  // Their diagrams drawn as flowcharts (lib/flowchart.ts), the root of an endpoint starting at the endpoint and saying what its steps hand on.
+  // A frame whose tree is not read yet ends the stack: the charts below it have nothing to stand beside.
+  const stackCharts = useMemo(() => {
+    const drawn: Array<{ key: string; id: string; diagram: Diagram; chart: Chart; marks: Map<string, Mark> }> = [];
+    if (!flowOn) return drawn;
+    for (const key of stackKeys) {
+      const id = known.get(key);
+      const tree = id === undefined ? undefined : trees.get(id);
+      if (id === undefined || tree === undefined) break;
+      const change = frames.changes.get(id);
+      const shown = flowDiagrams.get(key) ?? frameDiagram(tree, key, enabled, diagramOptions(key, change));
+      const chart = flowChart(shown, tree, { words: data, ...(key === '' && endpoint !== undefined ? { steps: endpoint.steps, start: endpoint.name, answers: true } : {}) });
+      drawn.push({ key, id, diagram: shown, chart, marks: marksOf(shown, change) });
+    }
+    return drawn;
+  }, [flowOn, stackKeys, known, trees, frames.changes, flowDiagrams, enabled, diagramOptions, data, endpoint, marksOf]);
+  // Each with the way the playback takes through it (empty for a frame the request does not go through).
+  const stackFrames = useMemo(
+    (): ChartFrame[] =>
+      stackCharts.map((item) => {
+        const entry = entryOf(data, item.id);
+        const name = item.key === '' && rootName !== undefined ? rootName : entry === undefined ? item.id : 'endpoint' in entry ? entry.name : `${entry.name}()`;
+        return { key: item.key, chart: item.chart, diagram: item.diagram, way: chartWay(item.chart, scenes, item.key), name, marks: item.marks };
+      }),
+    [stackCharts, scenes, data, rootName],
   );
-  const way = useMemo(() => (chart === undefined ? undefined : chartWay(chart, scenes, focusKey)), [chart, scenes, focusKey]);
-  // Where the playback is on the chart: the node of the scene, and, when it just moved one scene forward, the node the token comes from:
+  // Where the playback is on the charts: the node of the scene, and, when it just moved one scene forward, the node the token comes from:
   // the scene before in this frame (the call it came back up from included), else the start of the frame it came into.
   const play = useMemo((): ChartPlay | undefined => {
-    if (scene === undefined || way === undefined || peeking !== undefined) return undefined;
+    if (scene === undefined) return undefined;
+    const way = stackFrames.find((frame) => frame.key === scene.frame)?.way;
     const before = playback.from === undefined ? undefined : [...scenes.slice(0, scene.index)].reverse().find((item) => item.frame === scene.frame);
-    const from = playback.from === undefined ? undefined : (before?.shape ?? ((way.nodes.get('start') ?? []).includes(scene.index) ? 'start' : undefined));
-    return { way, at: scene.index, shape: scene.shape, from, tone: scene.tone, duration: sceneDuration(playback.speed) * 0.7 };
-  }, [scene, scenes, way, peeking, playback.from, playback.speed]);
+    const from = playback.from === undefined ? undefined : (before?.shape ?? ((way?.nodes.get('start') ?? []).includes(scene.index) ? 'start' : undefined));
+    return { frame: scene.frame, at: scene.index, shape: scene.shape, from, tone: scene.tone, duration: sceneDuration(playback.speed) * 0.7 };
+  }, [scene, scenes, stackFrames, playback.from, playback.speed]);
   /** The words a scene is named by: those of the box that shows it (the label of a catch for a region), else those of its node. */
   const sceneTitle = (item: Scene): { text: string; code: boolean } => {
     const shown = flowDiagrams.get(item.frame);
@@ -896,7 +996,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   };
   // Where the request followed parts from the request it was edited from, as the request panel says it and the playback moves to.
   const apart = requestRun.replay?.apart;
-  const partings = useMemo(() => (apart === undefined ? undefined : partingLines(apart, scenes, frames.trees, data)), [apart, scenes, frames.trees, data]);
+  const partings = useMemo(() => (apart === undefined ? undefined : partingLines(apart, scenes, trees, data)), [apart, scenes, trees, data]);
   // The calls on the way the playback could still go into: those of functions with a frame that the trace has not opened.
   const enterable = useMemo(() => (walked === undefined ? [] : callsToEnter(walked, hasFrame).filter((key) => !state.open.includes(key))), [walked, hasFrame, state.open]);
   // The playback as the reader moves it (the player's controls, the chart, the places where a request parts): moving it (or playing) ends a look into a frame
@@ -963,6 +1063,22 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
   useEffect(() => {
     if (peek !== null && (!flowOn || !known.has(peek))) setPeek(null);
   }, [peek, flowOn, known]);
+  // What the fit left out and brought in, in the words the chart uses: the steps of features the request passed through, and the features shown though the reader has them off.
+  const runFit = requestRun.fit;
+  const fitWords = useMemo(() => {
+    if (runFit === undefined) return undefined;
+    // The steps of a feature that stays off are not in the flow with or without the fit: the list names those the fit takes out of the features the flow shows.
+    const passed = runFit.passed.flatMap(({ tree, node }) => {
+      const block = findNode(frames.trees.get(tree)?.nodes ?? [], node);
+      return block?.step === undefined || !featureOn(enabled, block.feature) ? [] : [{ id: `${tree}|${node}`, label: block.step.label, feature: block.feature }];
+    });
+    return { passed, shown: runFit.shown };
+  }, [runFit, frames.trees, enabled]);
+  /** Fit the flow to the request followed, or show every step, and keep the choice for the next flow. */
+  const fitFlow = (on: boolean) => {
+    setFitOn(on);
+    writeFlowFit(on);
+  };
   // The ready-made way the flow plays, by its index among the ways offered: none while the playback follows a request.
   const followingRun = requestRun.state?.status === 'done' && requestRun.state.follow;
   const picked = followingRun ? -1 : scenarioOf(flowSelections, state.choices[0], state.way);
@@ -1022,7 +1138,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
     <RequestCase
       scenarios={scenarios}
       features={data.features}
-      enabled={enabled}
+      enabled={readerEnabled}
       selected={scenario}
       result={result}
       unrunnable={live ? undefined : '地図の OP は Hono の OP なので、Next.js のケースは地図では動かしません（期待する応答とパスは tests で読めます）。'}
@@ -1069,7 +1185,8 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                 endpoints={allEndpoints}
                 unrunnable={scenario?.external ?? (live ? undefined : '地図の中でリクエストを実行できるのは、Hono・Express・Fastify の OP です。')}
                 live={live}
-                featuresOff={data.features.some((feature) => !enabled.has(feature.id))}
+                featuresOff={data.features.some((feature) => !readerEnabled.has(feature.id))}
+                fitted={fitOn}
                 run={requestRun.state}
                 replay={requestRun.replay}
                 previewing={requestRun.previewing}
@@ -1095,7 +1212,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
             )}
           </div>
           <div className="flow-stage">
-            <div className="flow-stage-body">
+            <div className={`flow-stage-body${sceneHidden ? ' scene-hidden' : ''}`}>
               <div className="flow-bar">
                 <button
                   type="button"
@@ -1118,6 +1235,17 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                 {/* The chart's tools (its direction, zoom and fit) come here, beside the frames they draw: the chart keeps the height of their row. */}
                 {mobile ? null : <span className="flow-chart-tools" ref={setChartTools} />}
                 <span className="flow-view-actions">
+                  {mobile ? null : (
+                    <button
+                      type="button"
+                      className="code-button flow-scene-toggle"
+                      aria-pressed={!sceneHidden}
+                      onClick={() => showScene(sceneHidden)}
+                      title={sceneHidden ? 'いまの場面の説明を表示する' : 'いまの場面の説明を隠して、フローチャートを広くする（箱のカードでは読めます）'}
+                    >
+                      場面の説明
+                    </button>
+                  )}
                   <button type="button" className="code-button" onClick={() => leaveFlow()} title="フローを閉じて、処理の流れを行の一覧（アウトライン）で読む">
                     アウトライン
                   </button>
@@ -1131,7 +1259,8 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
               ) : (
                 <FlowPlayer
                   data={data}
-                  selections={flowSelections}
+                  way={picked === -1 ? undefined : flowSelections[picked]}
+                  fit={{ on: fitOn, onChange: fitFlow, passed: fitWords?.passed, shown: fitWords?.shown ?? [] }}
                   state={state}
                   onState={onState}
                   enabled={enabled}
@@ -1140,7 +1269,6 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                   playback={player}
                   steer={playback}
                   readerMoved={readerMoved}
-                  picked={picked}
                   titleOf={sceneTitle}
                   endpoint={endpoint}
                   hasFrame={hasFrame}
@@ -1166,6 +1294,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                         }
                       : undefined
                   }
+                  sceneHidden={sceneHidden}
                 >
                   {peekName !== undefined ? (
                     <p className="flow-peek" role="status">
@@ -1177,24 +1306,23 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
                       </button>
                     </p>
                   ) : null}
-                  {diagram !== undefined && chart !== undefined ? (
+                  {stackFrames.some((frame) => frame.key === focusKey) ? (
                     <FlowChart
-                      chart={chart}
-                      diagram={diagram}
+                      frames={stackFrames}
                       play={play}
-                      openOn={peeking !== undefined ? null : (scene?.node.id ?? null)}
-                      reveal={scene === undefined || peeking !== undefined ? null : { node: scene.node.id, key: scene.index + 1 }}
+                      // A look into a frame the request does not go through shows that frame's start; else the canvas follows the scene.
+                      openOn={peeking !== undefined ? { frame: peeking, node: null } : scene === undefined ? null : { frame: scene.frame, node: scene.node.id }}
+                      reveal={peeking !== undefined ? { frame: peeking, node: null, key: `peek:${peeking}` } : scene === undefined ? null : { frame: scene.frame, node: scene.node.id, key: scene.index + 1 }}
                       label="リクエストの流れのフローチャート"
-                      marks={marks}
                       onScene={(index) => {
                         // A node picked on the stage moves the playback to the scene that reaches it.
                         player.play(false);
                         player.go(index);
                       }}
-                      onOpen={(box) => {
-                        if (box.opens !== undefined) enter(childFrame(focusKey, box.opens.node));
+                      onOpen={(frame, box) => {
+                        if (box.opens !== undefined) enter(childFrame(frame, box.opens.node));
                       }}
-                      onToggleStep={toggleStep}
+                      onToggleStep={toggleStepIn}
                       toolsIn={chartTools}
                     />
                   ) : (
@@ -1223,7 +1351,7 @@ export function Trace({ data, changes, framework, rootId, extraSelections = [], 
               rootId={rootId}
               source={source}
               state={state}
-              trees={frames.trees}
+              trees={trees}
               diffs={frames.changes}
               enabled={enabled}
               rows={rows}

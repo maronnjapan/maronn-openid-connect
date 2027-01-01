@@ -30,5 +30,5 @@ export { assumedSide, FAILS, SKIPS, stepsOf, walkFlow, type FlowWalk, type WalkE
 // The reading of a measured request against the trees: shared with the page too (`@maronn-openid-connect/map-analysis/observe`).
 export { BOTH, FrameLocator, GOES, locate, nextOf, nodeRan, placesOf, RequestRun, seenDecisions, seenSide, throughTries, type Located, type Place, type RanInFile, type RanRequest, type RunSources } from './observe.js';
 // The reading of a request traced on the live OP: shared with the page too (`@maronn-openid-connect/map-analysis/traced`); the build of the map runs the cases with it.
-export { endingSelection, followTrace, FrameCatalog, RequestTrace, takenSelections, treeAtKey, walkMismatches, type FollowedTrace, type Invocation, type TraceProbes, type TraceRun, type WalkMismatch } from './traced.js';
+export { endingSelection, fitTrace, fitTree, followTrace, FrameCatalog, RequestTrace, takenSelections, treeAtKey, walkMismatches, type FollowedTrace, type FrameFit, type Invocation, type TraceFit, type TraceProbes, type TraceRun, type WalkMismatch } from './traced.js';
 export type * from './model.js';

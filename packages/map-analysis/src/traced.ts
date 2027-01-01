@@ -70,6 +70,17 @@
  * names the frames where the way parts of its own accord (Parting), not
  * those that only went on another way after a call below them did.
  *
+ * A step of a feature lets a request pass when the request is none of its
+ * own: its function comes back with nothing (`return undefined`, `{}`, the
+ * parameters as they came), and the pipeline goes on as the code generated
+ * without the feature does. fitTrace reads those steps from the trace (an
+ * invocation that did not throw and ended at a `return` the tree marks as
+ * handing back nothing, TreeNode.returns), and fitTree leaves their blocks
+ * out of a copy of the frame's tree, so the replay of the request shows the
+ * steps that did something for it. What a step writes besides what it
+ * returns (a store, a header) is not read: a step that comes back with
+ * nothing after it wrote something reads as passed.
+ *
  * This module imports only types, observe.ts and walk.ts, so the page uses
  * it as it is: `@maronn-openid-connect/map-analysis/traced`.
  */
@@ -227,6 +238,15 @@ function holderOf(tree: FlowTree, line: number): Place | undefined {
   return best;
 }
 
+/** The returns and the throws of a frame on a line: those of the frame itself, not of a callback nor of a local function the tree puts on the lines of its call. */
+function endsOn(tree: FlowTree, line: number): TreeNode[] {
+  const found: TreeNode[] = [];
+  for (const { node, inlined } of placesOf(tree).values()) {
+    if ((node.kind === 'return' || node.kind === 'throw') && node.local !== true && !inlined && line >= node.lines[0] && line <= node.lines[1]) found.push(node);
+  }
+  return found;
+}
+
 /** The `try` with a catch (an empty one too) whose body holds a node, the innermost one; undefined for none. */
 function catchAround(tree: FlowTree, place: Place): { node: TreeNode; body: readonly TreeNode[]; handler: readonly TreeNode[] } | undefined {
   for (let at: Place | undefined = place; at !== undefined; at = ownerPlace(tree, at)) {
@@ -244,10 +264,9 @@ function onLines(line: number, nodes: readonly TreeNode[]): boolean {
   return nodes.some((node) => line >= node.lines[0] && line <= node.lines[1]);
 }
 
-/** Whether a node is in a feature that is off (it, or a node it is in, of a feature not among those enabled). */
+/** Whether a node is left out of its frame: it, or a node it is in, is of a feature not among those enabled, or a block the request its tree is fitted to passed through (TreeNode.passed). */
 function featureOff(tree: FlowTree, place: Place, enabled: ReadonlySet<string> | undefined): boolean {
-  if (enabled === undefined) return false;
-  for (let at: Place | undefined = place; at !== undefined; at = ownerPlace(tree, at)) if (at.node.feature !== undefined && !enabled.has(at.node.feature)) return true;
+  for (let at: Place | undefined = place; at !== undefined; at = ownerPlace(tree, at)) if (at.node.passed === true || (enabled !== undefined && at.node.feature !== undefined && !enabled.has(at.node.feature))) return true;
   return false;
 }
 
@@ -583,6 +602,92 @@ export class RequestTrace {
     if (parent.children.some((child) => child !== invocation.index && (this.invocations[child]?.start ?? -1) > invocation.start && (this.invocations[child]?.start ?? -1) < caughtAt)) return false;
     // What ran of the body in between on the lines of the call is a callback the call ran; anything else ran after it returned.
     return !parent.events.some((event) => event > invocation.start && event < caughtAt && isStatement(event) && onLines(lineOf(event), around.body) && !onLines(lineOf(event), [place.node]));
+  }
+
+  /**
+   * The `return` of its frame an invocation ended at: the one on the line of
+   * the last statement it ran on its own lines, when that statement returns
+   * (the probe table marks them). Undefined when it ended any other way (the
+   * end of its body, a `throw`, a `finally` after the return, a statement it
+   * was left in), and when the line has no one `return` of the frame.
+   */
+  private returnOf(invocation: Invocation, tree: FlowTree): TreeNode | undefined {
+    for (let at = invocation.events.length - 1; at >= 0; at -= 1) {
+      const probe = this.probeAt(invocation.events[at] ?? -1);
+      if (probe?.[1] !== STATEMENT) continue;
+      if (probe[4] !== RETURNS) return undefined;
+      const [end, ...others] = endsOn(tree, probe[2]).filter((node) => node.kind === 'return');
+      return others.length === 0 ? end : undefined;
+    }
+    return undefined;
+  }
+
+  /**
+   * Whether an invocation came back with nothing of its own: it did not
+   * throw, and the `return` it ended at hands back nothing (TreeNode.returns
+   * `nothing`), or the result of a call that came back with nothing (`call`:
+   * `return g(x)`, read in the invocation that call made). False when it
+   * cannot be told: a closure, a function that ran to the end of its body,
+   * a tree that is not given (named in `needs`).
+   */
+  returnedNothing(invocation: Invocation, treeOf: (id: string) => FlowTree | undefined, needs?: Set<string>, depth = 0): boolean {
+    if (invocation.anonymous === true || depth > 8) return false;
+    const tree = treeOf(invocation.frame);
+    if (tree === undefined) {
+      needs?.add(invocation.frame);
+      return false;
+    }
+    if (this.threw(invocation.index, treeOf)) return false;
+    const end = this.returnOf(invocation, tree);
+    if (end?.returns === 'nothing') return true;
+    const relayed = end?.returns === 'call' ? end.pre?.[end.pre.length - 1] : undefined;
+    const child = relayed === undefined ? undefined : this.callsOf(invocation, tree).get(relayed.id);
+    return child !== undefined && this.returnedNothing(child, treeOf, needs, depth + 1);
+  }
+
+  /**
+   * What an invocation made of the blocks of the steps of features in its
+   * frame (see the module comment). A block is passed when the one call of
+   * its step's function the invocation made there came back with nothing
+   * (returnedNothing), nothing else of the map ran in the block but what
+   * that call's arguments evaluate, and no `return` or `throw` of the block
+   * ran. A block decided the request when a `return` or a `throw` of the
+   * block ran (the step answered it) or a call of the map in it threw (the
+   * step refused it): `decided` names the features of those. A block the
+   * invocation ran nothing of is neither, and so is one that did something
+   * the trace does not tell apart (`ran`: every block it ran a call of the
+   * map, a `return` or a `throw` in, the passed ones included).
+   */
+  stepsOf(invocation: Invocation, tree: FlowTree, treeOf: (id: string) => FlowTree | undefined, needs?: Set<string>): { passed: string[]; ran: string[]; decided: string[] } {
+    const calls = this.callsOf(invocation, tree);
+    const ended = new Set<string>();
+    for (const event of invocation.events) {
+      const probe = this.probeAt(event);
+      if (probe?.[1] !== STATEMENT || (probe[4] !== RETURNS && probe[4] !== THROWS)) continue;
+      for (const node of endsOn(tree, probe[2])) ended.add(node.id);
+    }
+    const passed: string[] = [];
+    const ran: string[] = [];
+    const decided = new Set<string>();
+    for (const block of nodesOf(tree.nodes)) {
+      if (block.kind !== 'block' || block.feature === undefined || block.step === undefined) continue;
+      const inside = [...nodesOf((block.branches ?? []).flatMap((branch) => branch.nodes))];
+      const called = inside.filter((node) => callsFunction(node) && calls.has(node.id));
+      const ends = inside.some((node) => ended.has(node.id));
+      if (called.length === 0 && !ends) continue;
+      ran.push(block.id);
+      if (ends || called.some((node) => this.threw(calls.get(node.id)?.index ?? -1, treeOf))) {
+        decided.add(block.feature);
+        continue;
+      }
+      const steps = called.filter((node) => node.step?.id === block.step?.id);
+      const [step] = steps;
+      const child = steps.length === 1 && step !== undefined ? calls.get(step.id) : undefined;
+      const evaluated = new Set([...nodesOf(step?.pre ?? [])].map((node) => node.id));
+      const alone = called.every((node) => node === step || evaluated.has(node.id));
+      if (child !== undefined && alone && this.returnedNothing(child, treeOf, needs)) passed.push(block.id);
+    }
+    return { passed, ran, decided: [...decided] };
   }
 
   /** The invocations of a root's frame that were called from outside the frames of the map, in order, those whose entry was seen first: the endpoint body the router ran. */
@@ -1250,6 +1355,105 @@ export function followTrace(trace: RequestTrace, root: FlowTree, sources: RunSou
     mismatches: walk === undefined ? [] : walkMismatches(trace, root, walk, sources, options.enabled === undefined ? {} : { enabled: options.enabled }),
     ...(against === undefined || walk === undefined ? {} : { apart: partingsOf(against, frames, walk, seen) }),
   };
+}
+
+/** What a request made of the steps of features in one frame (TraceFit). */
+export interface FrameFit {
+  /** The blocks of the steps the request passed through, by node id. */
+  passed: string[];
+  /**
+   * The decisions outside those blocks that read a value one of them
+   * produces (TreeNode.absent `block`) and took the side they keep without
+   * the feature: their side is settled, as the block's value is nothing.
+   */
+  settled: string[];
+}
+
+/** What a request made of the steps of features in the frames of a root (fitTrace). */
+export interface TraceFit {
+  /** By the id of a frame's tree: the frames with a block the request passed through. */
+  frames: Map<string, FrameFit>;
+  /**
+   * The ids of the features the request used for certain, in any of the
+   * frames read: a block of the feature answered or refused it
+   * (RequestTrace.stepsOf `decided`), or a decision outside a block of the
+   * feature that reads a value the block produces (TreeNode.absent) took
+   * the side it has only with the feature. The flow view shows the steps of
+   * such a feature though the reader has it off.
+   */
+  used: string[];
+  /** The functions whose trees the reading needs and were not given: until they are, a block read through them is not passed. */
+  needs: string[];
+}
+
+/**
+ * Fit the frames of a root to a request: the blocks of the steps of
+ * features the request passed through (RequestTrace.stepsOf), in the root,
+ * or, for a root made of handlers (handlersRoot), in the frames of the
+ * handlers the request ran; and the features it used for certain. The
+ * pipelines are those frames: the steps of an endpoint are blocks of its
+ * root. A tree used by two frames keeps the blocks both passed. Nothing
+ * for a request that did not run the root.
+ */
+export function fitTrace(trace: RequestTrace, root: FlowTree, sources: RunSources): TraceFit {
+  const needs = new Set<string>();
+  const used = new Set<string>();
+  const frames = new Map<string, FrameFit>();
+  const read: Array<{ key: string; tree: FlowTree }> = root.synthetic === true ? [] : [{ key: '', tree: root }];
+  if (handlersRoot(root, trace.catalog)) {
+    for (const key of trace.ranBelow(root, [{ key: '', tree: root }], sources.treeOf)) {
+      const tree = treeAtKey(root, key, sources.treeOf);
+      const callee = calleeOf(root, key, sources.treeOf);
+      if (tree !== undefined) read.push({ key, tree });
+      else if (callee !== undefined) needs.add(callee);
+    }
+  }
+  const seen = new Set<string>();
+  for (const { key, tree } of read) {
+    const invocation = trace.invocationAt(root, key, sources.treeOf);
+    if (invocation === undefined) continue;
+    const steps = trace.stepsOf(invocation, tree, sources.treeOf, needs);
+    for (const feature of steps.decided) used.add(feature);
+    const known = frames.get(tree.id);
+    const passed = seen.has(tree.id) ? steps.passed.filter((id) => known?.passed.includes(id) === true) : steps.passed;
+    // The decisions outside a block that read the value it produces: settled on the side they keep without the feature when the block is passed; the other side says the feature was used.
+    const decisions = steps.ran.length === 0 ? {} : trace.decisionsOf(root, key, tree, sources);
+    const settled: string[] = [];
+    for (const node of nodesOf(tree.nodes)) {
+      const block = node.absent?.block;
+      const side = decisions[keyIn(key, node.id)];
+      if (node.absent === undefined || block === undefined || side === undefined || within(node.id, block) || !steps.ran.includes(block)) continue;
+      if (side !== node.absent.side && side !== FAILS && side !== SKIPS) used.add(node.absent.feature);
+      else if (side === node.absent.side && passed.includes(block)) settled.push(node.id);
+    }
+    const kept = seen.has(tree.id) ? settled.filter((id) => known?.settled.includes(id) === true) : settled;
+    seen.add(tree.id);
+    if (passed.length > 0) frames.set(tree.id, { passed, settled: kept });
+    else frames.delete(tree.id);
+  }
+  return { frames, used: [...used], needs: [...needs] };
+}
+
+/**
+ * A copy of a tree fitted to a request (fitTrace): the blocks the request
+ * passed through marked (TreeNode.passed) and the decisions settled marked
+ * (TreeNode.absent `passed`), so a walk, the outline and the diagrams leave
+ * them out as they leave out a feature that is off. Every node keeps its
+ * id, its lines and its place, so the trace of the request reads on the
+ * copy as on the tree; only the nodes on the way to a marked one are
+ * copied. The tree itself when nothing is marked.
+ */
+export function fitTree(tree: FlowTree, fit: FrameFit | undefined): FlowTree {
+  if (fit === undefined || fit.passed.length + fit.settled.length === 0) return tree;
+  const marked = [...fit.passed, ...fit.settled];
+  const copy = (nodes: readonly TreeNode[]): TreeNode[] =>
+    nodes.map((node) => {
+      if (fit.passed.includes(node.id)) return { ...node, passed: true as const };
+      if (fit.settled.includes(node.id) && node.absent !== undefined) return { ...node, absent: { ...node.absent, passed: true as const } };
+      if (!marked.some((id) => within(id, node.id))) return node;
+      return { ...node, ...(node.pre === undefined ? {} : { pre: copy(node.pre) }), ...(node.branches === undefined ? {} : { branches: node.branches.map((branch) => ({ ...branch, nodes: copy(branch.nodes) })) }) };
+    });
+  return { ...tree, nodes: copy(tree.nodes) };
 }
 
 /** Whether a key is a node or inside it (`s0b1` holds `s0b1s0`, not `s0b10`). */

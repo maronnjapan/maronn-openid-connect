@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Branch, FlowTree, MapData, TreeNode } from '../model.js';
 import { FAILS, SKIPS, walkFlow, type FlowWalk } from '../walk.js';
-import { endingSelection, followTrace, FrameCatalog, handlersRoot, RequestTrace, sameRun, takenSelections, walkMismatches, type Invocation, type TraceProbes } from '../traced.js';
+import { endingSelection, fitTrace, fitTree, followTrace, FrameCatalog, handlersRoot, RequestTrace, sameRun, takenSelections, walkMismatches, type Invocation, type TraceProbes } from '../traced.js';
 import type { Selection } from '../model.js';
 
 // An endpoint that checks two values with the same function; the second
@@ -1038,5 +1038,251 @@ describe('sameRun', () => {
 
     expect(said(filled)).toContain('~makeIssuer[0]');
     expect(sameRun(filled, root(filled), cached, root(cached))).toBe(true);
+  });
+});
+
+// An endpoint whose pipeline has steps of features: a step that answers the
+// request or lets it pass (the block holds the call and the guard that
+// returns its answer), a step whose value a decision after its block reads,
+// and a step that returns nothing whatever it did.
+
+const FIT_PATH = 'apps/hono/src/exchange.ts';
+const FIT_TEXT = [
+  "app.post('/exchange', async (c) => {",
+  '  const params = read(c);',
+  '  const granted = await grant(params);',
+  '  if (granted) return granted;',
+  '  const bound = bind(proofOf(params), params);',
+  '  const key = bound ?? plain(params);',
+  '  audit(params);',
+  '  return issue(key);',
+  '});',
+  'export function read(c) {',
+  '  return c.body;',
+  '}',
+  'export async function grant(params) {',
+  "  if (params.grant !== 'special') return undefined;",
+  "  if (!params.subject) throw new Error('invalid_request');",
+  "  return { token: 'special' };",
+  '}',
+  'export function proofOf(params) {',
+  '  return params.proof;',
+  '}',
+  'export function bind(proof, params) {',
+  '  return relay(proof);',
+  '}',
+  'export function relay(proof) {',
+  '  if (!proof) return undefined;',
+  '  return { jkt: proof };',
+  '}',
+  'export function plain(params) {',
+  "  return 'plain';",
+  '}',
+  'export function audit(params) {',
+  '  params.seen = true;',
+  '}',
+  'export function issue(key) {',
+  '  return { token: key };',
+  '}',
+];
+
+/** The id of a function of exchange.ts. */
+const fitFn = (name: string) => `hono:exchange.ts#${name}`;
+
+/** A tree of a function of exchange.ts. */
+function fitFrame(name: string, lines: [number, number], nodes: TreeNode[]): FlowTree {
+  return { id: fitFn(name), name, signature: `${name}()`, file: 'hono:exchange.ts', lines, head: [lines[0], lines[0]], nodes };
+}
+
+/** A block of a step of exchange.ts's pipeline, of a feature when one is given: the call of the step's function carries the step too. */
+function stepBlock(id: string, lines: [number, number], step: string, feature: string | undefined, nodes: TreeNode[]): TreeNode {
+  const of = { id: step, label: step, ...(feature === undefined ? {} : { feature }) };
+  const [first, ...rest] = nodes;
+  return node(id, 'block', lines, `[${step}]`, { step: of, ...(feature === undefined ? {} : { feature }), branches: [side('body', step, first === undefined ? [] : [{ ...first, step: of }, ...rest])] });
+}
+
+const EXCHANGE_ROOT: FlowTree = {
+  id: 'endpoint:exchange',
+  name: 'POST /exchange',
+  signature: 'POST /exchange',
+  file: 'hono:exchange.ts',
+  lines: [1, 9],
+  head: [1, 1],
+  nodes: [
+    stepBlock('s0', at(2), 'read-request', undefined, [call('s0s0', at(2), fitFn('read'))]),
+    stepBlock('s1', [3, 4], 'dispatch-grant', 'special-grant', [
+      call('s1s0', at(3), fitFn('grant')),
+      node('s1s1', 'if', at(4), 'if (granted)', { form: 'guard', absent: { feature: 'special-grant', side: 'false', block: 's1' }, branches: [side('true', '成立', [node('s1s1t0', 'return', at(4), 'return granted')]), side('false', '不成立')] }),
+    ]),
+    stepBlock('s2', at(5), 'bind-key', 'binding', [{ ...call('s2s0', at(5), fitFn('bind')), pre: [call('s2s0i0', at(5), fitFn('proofOf'))] }]),
+    node('s3', 'cond-expr', at(6), 'bound ?? plain(params)', { operator: '??', subject: 'bound', absent: { feature: 'binding', side: 'nullish', block: 's2' }, branches: [side('defined', '値あり'), side('nullish', 'null または undefined', [call('s3n0', at(6), fitFn('plain'))])] }),
+    stepBlock('s4', at(7), 'audit-request', 'audit', [call('s4s0', at(7), fitFn('audit'))]),
+    node('s5', 'return', at(8), 'return issue(key)', { pre: [call('s5i0', at(8), fitFn('issue'))] }),
+  ],
+};
+const FIT_TREES = [
+  EXCHANGE_ROOT,
+  fitFrame('read', [10, 12], [node('s0', 'return', at(11), 'return c.body')]),
+  fitFrame('grant', [13, 17], [
+    node('s0', 'if', at(14), "if (params.grant !== 'special')", { form: 'guard', branches: [side('true', '成立', [node('s0t0', 'return', at(14), 'return undefined', { returns: 'nothing' })]), side('false', '不成立')] }),
+    node('s1', 'if', at(15), 'if (!params.subject)', { form: 'guard', branches: [side('true', '成立', [node('s1t0', 'throw', at(15), 'throw Error(invalid_request)', { error: 'Error(invalid_request)' })]), side('false', '不成立')] }),
+    node('s2', 'return', at(16), "return { token: 'special' }"),
+  ]),
+  fitFrame('proofOf', [18, 20], [node('s0', 'return', at(19), 'return params.proof')]),
+  fitFrame('bind', [21, 23], [node('s0', 'return', at(22), 'return relay(proof)', { returns: 'call', pre: [call('s0i0', at(22), fitFn('relay'))] })]),
+  fitFrame('relay', [24, 27], [
+    node('s0', 'if', at(25), 'if (!proof)', { form: 'guard', branches: [side('true', '成立', [node('s0t0', 'return', at(25), 'return undefined', { returns: 'nothing' })]), side('false', '不成立')] }),
+    node('s1', 'return', at(26), 'return { jkt: proof }'),
+  ]),
+  fitFrame('plain', [28, 30], [node('s0', 'return', at(29), "return 'plain'")]),
+  fitFrame('audit', [31, 33], [node('s0', 'action', at(32), 'params.seen = true')]),
+  fitFrame('issue', [34, 36], [node('s0', 'return', at(35), 'return { token: key }')]),
+];
+const FITS = new Map(FIT_TREES.map((tree) => [tree.id, tree]));
+const FIT_CALLS: Record<string, string[]> = { bind: ['relay'] };
+const FIT_DATA: Pick<MapData, 'functions' | 'bodies' | 'sources'> = {
+  functions: Object.fromEntries(
+    FIT_TREES.filter((tree) => tree !== EXCHANGE_ROOT).map((tree) => [tree.id, { ...entry(tree.id, tree.lines[0], tree.lines[0], tree.lines[1], (FIT_CALLS[tree.name] ?? []).map(fitFn)), source: { file: 'hono:exchange.ts', start: tree.lines[0], end: tree.lines[1] } }]),
+  ),
+  bodies: { 'endpoint:exchange': { id: 'endpoint:exchange', endpoint: 'exchange', name: 'POST /exchange', package: 'hono', module: 'exchange.ts', line: 1, summary: '', calls: ['read', 'grant', 'proofOf', 'bind', 'plain', 'audit', 'issue'].map(fitFn), sites: [], frame: '', source: { file: 'hono:exchange.ts', start: 1, end: 9 } } },
+  sources: { 'hono:exchange.ts': { path: FIT_PATH, url: '' } },
+};
+const FIT_CATALOG = new FrameCatalog(FIT_DATA);
+/** The sources of exchange.ts, with the trees given (every tree unless a test leaves some out). */
+const fitSources = (trees: ReadonlyMap<string, FlowTree> = FITS) => ({ treeOf: (id: string) => trees.get(id), pathOf: (file: string) => (file === 'hono:exchange.ts' ? FIT_PATH : undefined), linesOf: (path: string) => (path === FIT_PATH ? FIT_TEXT : undefined), frameAt: (path: string, line: number) => FIT_CATALOG.frameAt(path, line)?.id });
+const FIT_SOURCES = fitSources();
+
+/** The column of a word on a line of exchange.ts. */
+function fitColumn(line: number, word: string): number {
+  const column = FIT_TEXT[line - 1]?.indexOf(word) ?? -1;
+  if (column < 0) throw new Error(`no ${word} on line ${line}`);
+  return column;
+}
+/** The probes of exchange.ts by name, as NAMED names those of steps.ts. */
+const FIT_NAMED: Record<string, TraceProbes['probes'][number]> = {};
+const XS = (name: string, line: number, word: string, end = 0) => (FIT_NAMED[name] = [0, 0, line, fitColumn(line, word), end]);
+const XB = (name: string, line: number, side: number) => (FIT_NAMED[name] = [0, 1, line, fitColumn(line, 'if'), 0, side, 2]);
+const XF = (name: string, line: number) => (FIT_NAMED[name] = [0, 2, line, 0, -1]);
+XF('post', 1); XS('post.params', 2, 'const'); XS('post.granted', 3, 'const'); XS('post.if', 4, 'if'); XB('post.true', 4, 0); XB('post.false', 4, 1); XS('post.answer', 4, 'return', 2);
+XS('post.bound', 5, 'const'); XS('post.key', 6, 'const'); XS('post.audit', 7, 'audit'); XS('post.return', 8, 'return', 2);
+XF('read', 10); XS('read.return', 11, 'return', 2);
+XF('grant', 13); XS('grant.if', 14, 'if'); XB('grant.other', 14, 0); XB('grant.special', 14, 1); XS('grant.pass', 14, 'return', 2);
+XS('grant.subject', 15, 'if'); XB('grant.missing', 15, 0); XB('grant.given', 15, 1); XS('grant.throw', 15, 'throw', 1); XS('grant.return', 16, 'return', 2);
+XF('proofOf', 18); XS('proofOf.return', 19, 'return', 2);
+XF('bind', 21); XS('bind.return', 22, 'return', 2);
+XF('relay', 24); XS('relay.if', 25, 'if'); XB('relay.none', 25, 0); XB('relay.given', 25, 1); XS('relay.pass', 25, 'return', 2); XS('relay.return', 26, 'return', 2);
+XF('plain', 28); XS('plain.return', 29, 'return', 2);
+XF('audit', 31); XS('audit.seen', 32, 'params');
+XF('issue', 34); XS('issue.return', 35, 'return', 2);
+const FIT_TABLE: TraceProbes = { hash: 'exchange', files: [FIT_PATH], types: ['if'], names: [], probes: Object.values(FIT_NAMED) };
+const FIT_INDEX = new Map(Object.keys(FIT_NAMED).map((name, index) => [name, index]));
+
+/** A trace of exchange.ts from the names of the probes it ran, in order. */
+function fitRun(...names: string[]): RequestTrace {
+  return new RequestTrace({ probes: 'exchange', events: names.map((name) => FIT_INDEX.get(name) ?? -1) }, FIT_TABLE, FIT_CATALOG);
+}
+
+const READ = ['post', 'post.params', 'read', 'read.return', 'post.granted'];
+const GRANT_PASSES = ['grant', 'grant.if', 'grant.other', 'grant.pass', 'post.if', 'post.false'];
+const BIND_PASSES = ['post.bound', 'proofOf', 'proofOf.return', 'bind', 'bind.return', 'relay', 'relay.if', 'relay.none', 'relay.pass', 'post.key', 'plain', 'plain.return'];
+const BIND_BINDS = ['post.bound', 'proofOf', 'proofOf.return', 'bind', 'bind.return', 'relay', 'relay.if', 'relay.given', 'relay.return', 'post.key'];
+const ISSUE = ['post.audit', 'audit', 'audit.seen', 'post.return', 'issue', 'issue.return'];
+/** A request no feature has anything to do for; one the binding binds; one the special grant answers; one it refuses. */
+const PLAIN_RUN = fitRun(...READ, ...GRANT_PASSES, ...BIND_PASSES, ...ISSUE);
+const BOUND_RUN = fitRun(...READ, ...GRANT_PASSES, ...BIND_BINDS, ...ISSUE);
+const ANSWERED_RUN = fitRun(...READ, 'grant', 'grant.if', 'grant.special', 'grant.subject', 'grant.given', 'grant.return', 'post.if', 'post.true', 'post.answer');
+const REFUSED_RUN = fitRun(...READ, 'grant', 'grant.if', 'grant.special', 'grant.subject', 'grant.missing', 'grant.throw');
+
+/** The steps of the blocks of the exchange's root a fit names, by their ids. */
+function stepsNamed(ids: readonly string[] | undefined): string[] {
+  return (ids ?? []).map((id) => EXCHANGE_ROOT.nodes.find((block) => block.id === id)?.step?.id ?? id);
+}
+
+describe('fitTrace', () => {
+  it('should name the steps of features whose function came back with nothing, through a call it relays too, and settle the decision that reads the value of one', () => {
+    const fit = fitTrace(PLAIN_RUN, EXCHANGE_ROOT, FIT_SOURCES);
+    const frame = fit.frames.get(EXCHANGE_ROOT.id);
+
+    expect(stepsNamed(frame?.passed)).toEqual(['dispatch-grant', 'bind-key']);
+    expect(frame?.settled).toEqual(['s3']);
+    expect([fit.used, fit.needs]).toEqual([[], []]);
+  });
+
+  it('should keep a step of a feature that returned a value, and name the feature used when a decision takes the side it has only with that value', () => {
+    const fit = fitTrace(BOUND_RUN, EXCHANGE_ROOT, FIT_SOURCES);
+    const frame = fit.frames.get(EXCHANGE_ROOT.id);
+
+    expect(stepsNamed(frame?.passed)).toEqual(['dispatch-grant']);
+    expect(frame?.settled).toEqual([]);
+    expect(fit.used).toEqual(['binding']);
+  });
+
+  it('should name the feature used when a step of it answered the request, and when one refused it', () => {
+    const answered = fitTrace(ANSWERED_RUN, EXCHANGE_ROOT, FIT_SOURCES);
+    const refused = fitTrace(REFUSED_RUN, EXCHANGE_ROOT, FIT_SOURCES);
+
+    expect([answered.used, [...answered.frames.keys()]]).toEqual([['special-grant'], []]);
+    expect([refused.used, [...refused.frames.keys()]]).toEqual([['special-grant'], []]);
+  });
+
+  it('should leave a step whose function ran to its end as it is: neither passed nor used', () => {
+    const fit = fitTrace(PLAIN_RUN, EXCHANGE_ROOT, FIT_SOURCES);
+
+    expect(stepsNamed(fit.frames.get(EXCHANGE_ROOT.id)?.passed)).not.toContain('audit-request');
+    expect(fit.used).not.toContain('audit');
+  });
+
+  it('should not pass a step through a function whose tree is not given, and name the tree it needs', () => {
+    const without = new Map([...FITS].filter(([id]) => id !== fitFn('relay')));
+    const fit = fitTrace(PLAIN_RUN, EXCHANGE_ROOT, fitSources(without));
+
+    expect(stepsNamed(fit.frames.get(EXCHANGE_ROOT.id)?.passed)).toEqual(['dispatch-grant']);
+    expect(fit.needs).toEqual([fitFn('relay')]);
+  });
+
+  it('should read nothing for a request that did not run the root', () => {
+    const fit = fitTrace(fitRun(), EXCHANGE_ROOT, FIT_SOURCES);
+
+    expect([[...fit.frames.keys()], fit.used, fit.needs]).toEqual([[], [], []]);
+  });
+});
+
+describe('fitTree', () => {
+  const fit = fitTrace(PLAIN_RUN, EXCHANGE_ROOT, FIT_SOURCES);
+  const fitted = fitTree(EXCHANGE_ROOT, fit.frames.get(EXCHANGE_ROOT.id));
+  const sources = { ...FIT_SOURCES, treeOf: (id: string) => (id === EXCHANGE_ROOT.id ? fitted : FITS.get(id)) };
+
+  it('should mark the blocks passed and the decisions settled on a copy, every node keeping its id, and leave the tree given as it is', () => {
+    expect(fitted.nodes.map((item) => [item.id, item.passed, item.absent?.passed])).toEqual([
+      ['s0', undefined, undefined],
+      ['s1', true, undefined],
+      ['s2', true, undefined],
+      ['s3', undefined, true],
+      ['s4', undefined, undefined],
+      ['s5', undefined, undefined],
+    ]);
+    expect(EXCHANGE_ROOT.nodes.some((item) => item.passed === true || item.absent?.passed === true)).toBe(false);
+  });
+
+  it('should give the tree itself back when the request passed through nothing', () => {
+    expect([fitTree(EXCHANGE_ROOT, undefined), fitTree(EXCHANGE_ROOT, { passed: [], settled: [] })]).toEqual([EXCHANGE_ROOT, EXCHANGE_ROOT]);
+  });
+
+  it('should walk the request without the steps it passed through, on the side the settled decision keeps, with no mismatch', () => {
+    const followed = followTrace(PLAIN_RUN, fitted, sources);
+    const stops = (followed.walk?.stops ?? []).filter((stop) => stop.depth === 0).map((stop) => stop.node.id);
+
+    expect(stops).toEqual(['s0', 's0s0', 's3', 's3n0', 's4', 's4s0', 's5i0', 's5']);
+    expect([followed.walk?.assumed, followed.mismatches]).toEqual([[], []]);
+  });
+
+  it('should walk the whole tree through the passed steps too, and read the same sides on both', () => {
+    const whole = followTrace(PLAIN_RUN, EXCHANGE_ROOT, FIT_SOURCES);
+    const stops = (whole.walk?.stops ?? []).filter((stop) => stop.depth === 0).map((stop) => stop.node.id);
+
+    expect(stops).toEqual(['s0', 's0s0', 's1', 's1s0', 's1s1', 's2', 's2s0i0', 's2s0', 's3', 's3n0', 's4', 's4s0', 's5i0', 's5']);
+    expect(whole.decisions).toEqual({ s1s1: 'false', s3: 'nullish' });
+    expect(followTrace(PLAIN_RUN, fitted, sources).decisions).toEqual(whole.decisions);
+    expect(whole.mismatches).toEqual([]);
   });
 });

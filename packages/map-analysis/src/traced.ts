@@ -97,11 +97,44 @@ export interface TraceProbes {
   probes: Array<[number, number, number, number, number?, number?, number?]>;
 }
 
-/** What one request ran, in order (packages/live-op api.ts TraceEvents). */
+/** What one request ran, in order, and what its statements came to (packages/live-op api.ts TraceEvents). */
 export interface TraceRun {
   probes: string;
   events: number[];
   truncated?: true;
+  values?: TraceValue[];
+  valuesTruncated?: true;
+}
+
+/**
+ * What one run of a statement came to (packages/live-op api.ts TraceValue):
+ * the index of the event of the statement's own counter, 0 for the value a
+ * declaration or an assignment gave its name, 1 for the value a `return`
+ * handed back, 2 for what a `throw` threw, and the value.
+ */
+export type TraceValue = [event: number, kind: 0 | 1 | 2, value: ValueSummary];
+
+/** A value of the OP, as much of it as the OP keeps (packages/live-op api.ts ValueSummary). */
+export type ValueSummary =
+  | null
+  | boolean
+  | number
+  | string
+  | { is: 'undefined' }
+  | { is: 'string'; text: string; length: number }
+  | { is: 'array'; items: ValueSummary[]; length: number }
+  | { is: 'object'; name?: string; entries: Array<[string, ValueSummary]>; more?: number }
+  | { is: 'other'; text: string };
+
+/**
+ * What a node of a frame came to in one call of the frame: the value its
+ * statement gave the name it declares or assigns to (`given`), the value
+ * its `return` handed back (`returned`), or what its `throw` threw
+ * (`thrown`).
+ */
+export interface NodeValue {
+  kind: 'given' | 'returned' | 'thrown';
+  value: ValueSummary;
 }
 
 const STATEMENT = 0;
@@ -115,6 +148,9 @@ const SIDED: ReadonlySet<string> = new Set(['if', 'cond-expr', 'switch', 'loop']
 
 /** The decisions the rules read (the calls aside). */
 const READ: ReadonlySet<string> = new Set(['if', 'switch', 'loop', 'try', 'cond-expr']);
+
+/** The nodes whose statement gives a name a value: a call, a statement that calls nothing of the map, a branching expression. */
+const GIVES: ReadonlySet<string> = new Set(['call', 'action', 'cond-expr']);
 
 /** A frame of the map as the reading places a probe in it. */
 interface Frame {
@@ -300,6 +336,10 @@ export class RequestTrace {
   private readonly callsMemo = new Map<number, { tree: FlowTree; calls: Map<string, Invocation> }>();
   /** The decisions read of each frame key of a root, for the trees and the sources they were read with. */
   private readonly decidedMemo = new Map<string, { root: FlowTree; tree: FlowTree; sources: RunSources; decisions: Decisions }>();
+  /** The values the request noted, by the invocation whose lines their statement is on (notedBy). */
+  private noted: Map<number, TraceValue[]> | undefined;
+  /** What the nodes of each invocation came to, for the tree it was read with. */
+  private readonly valuesMemo = new Map<number, { tree: FlowTree; values: Map<string, NodeValue> }>();
 
   constructor(
     readonly run: TraceRun,
@@ -719,6 +759,81 @@ export class RequestTrace {
       tree = next;
     }
     return invocation;
+  }
+
+  /** The values the request noted, by the invocation that ran the event each is beside, in the order they were noted. */
+  private notedBy(): Map<number, TraceValue[]> {
+    if (this.noted !== undefined) return this.noted;
+    const noted = new Map<number, TraceValue[]>();
+    const values = this.run.values ?? [];
+    const wanted = new Set(values.map(([event]) => event));
+    const owner = new Map<number, number>();
+    for (const invocation of this.invocations) for (const event of invocation.events) if (wanted.has(event)) owner.set(event, invocation.index);
+    for (const value of values) {
+      const index = owner.get(value[0]);
+      if (index !== undefined) noted.set(index, [...(noted.get(index) ?? []), value]);
+    }
+    this.noted = noted;
+    return noted;
+  }
+
+  /**
+   * What the nodes of an invocation's frame came to in that call, by node
+   * id (NodeValue), read from the values the OP noted beside the events
+   * (TraceRun.values): none for a request recorded without them.
+   *
+   * - A value a `return` handed back, or a `throw` threw, is the innermost
+   *   `return` or `throw` node on the line of its statement (one of a
+   *   callback too; not one of a local function the tree puts on the lines
+   *   of its call).
+   * - A value a declaration or an assignment gave is the node of the
+   *   statement on its line (holderOf), when that is a call, a statement
+   *   that calls nothing of the map, or a branching expression. The lines
+   *   of such a node also hold the statements of the callbacks it is given
+   *   that are no node of their own: the node's own statement is the one
+   *   counted first (its counter runs before anything it evaluates), so
+   *   only the values at that statement are the node's.
+   * - A statement run several times (a loop) reads as the last time.
+   */
+  valuesOf(invocation: Invocation, tree: FlowTree): ReadonlyMap<string, NodeValue> {
+    const known = this.valuesMemo.get(invocation.index);
+    if (known !== undefined && known.tree === tree) return known.values;
+    const values = new Map<string, NodeValue>();
+    const given = new Map<string, TraceValue[]>();
+    for (const noted of this.notedBy().get(invocation.index) ?? []) {
+      const [event, kind, value] = noted;
+      const probe = this.probeAt(event);
+      if (probe === undefined || probe[1] !== STATEMENT || probe[2] === 0) continue;
+      const line = probe[2];
+      if (kind === 0) {
+        const holder = holderOf(tree, line);
+        if (holder !== undefined && GIVES.has(holder.node.kind)) given.set(holder.node.id, [...(given.get(holder.node.id) ?? []), noted]);
+        continue;
+      }
+      if (probe[4] !== (kind === 1 ? RETURNS : THROWS)) continue;
+      let end: TreeNode | undefined;
+      for (const { node, inlined } of placesOf(tree).values()) {
+        if (node.kind !== (kind === 1 ? 'return' : 'throw') || inlined || line < node.lines[0] || line > node.lines[1]) continue;
+        if (end === undefined || node.lines[1] - node.lines[0] <= end.lines[1] - end.lines[0]) end = node;
+      }
+      if (end !== undefined) values.set(end.id, { kind: kind === 1 ? 'returned' : 'thrown', value });
+    }
+    for (const [id, all] of given) {
+      // The node's own statement: the one whose counter ran first among those noted on its lines.
+      const first = all.reduce((earliest, noted) => (noted[0] < earliest[0] ? noted : earliest));
+      const own = this.run.events[first[0]];
+      const last = all.filter((noted) => this.run.events[noted[0]] === own).pop();
+      if (last !== undefined) values.set(id, { kind: 'given', value: last[2] });
+    }
+    this.valuesMemo.set(invocation.index, { tree, values });
+    return values;
+  }
+
+  /** What the nodes of the frame a key of a root names came to in the call the request made of it (valuesOf); none when the request did not run it. */
+  valuesAt(root: FlowTree, key: string, treeOf: (id: string) => FlowTree | undefined): ReadonlyMap<string, NodeValue> {
+    const invocation = this.invocationAt(root, key, treeOf);
+    const tree = invocation === undefined ? undefined : treeOf(invocation.frame);
+    return invocation === undefined || tree === undefined ? new Map() : this.valuesOf(invocation, tree);
   }
 
   /** Whether the request ran the root at all (a request the router or the middleware answered did not). */

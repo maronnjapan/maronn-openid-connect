@@ -27,7 +27,7 @@ import {
 
 /** What the player says it plays while it follows no request and the reader chose no side, and while it follows the preview of a request. */
 const ASSUMED_WAY = '決まっていない分岐は、仮の側へ進みます';
-const PREVIEWED_WAY = 'このリクエストを送ると通る道筋（試算）';
+const PREVIEWED_WAY = '試算';
 
 /** How long a spec waits to see that nothing is previewed: longer than the pause after an edit before its preview (lib/preview.ts PREVIEW_DELAY, 400 ms). */
 const PAST_THE_PAUSE = 1200;

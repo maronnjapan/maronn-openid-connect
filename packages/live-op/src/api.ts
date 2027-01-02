@@ -59,7 +59,43 @@ export interface TraceEvents {
   events: number[];
   /** The request ran more probes than the OP keeps for one (MAX_EVENTS): the events stop there. */
   truncated?: true;
+  /** What the statements of the request came to (TraceValue), in the order they came to it; none for a request recorded before the OP noted them. */
+  values?: TraceValue[];
+  /** The request came to more values than the OP keeps for one (MAX_VALUES, MAX_VALUE_PARTS): the values stop there. */
+  valuesTruncated?: true;
 }
+
+/**
+ * What one run of a statement came to: `[event, kind, value]`. `event` is
+ * the index, among the events, of the statement's own counter for that run
+ * (so the place of the statement and the call it ran in are those of that
+ * event); `kind` is 0 for the value a declaration or an assignment gave
+ * its name, 1 for the value a `return` handed back, 2 for what a `throw`
+ * threw. A statement that did not finish (its expression threw) has none.
+ * A promise reads as what it was fulfilled with, when it was before the
+ * request was answered.
+ */
+export type TraceValue = [event: number, kind: 0 | 1 | 2, value: ValueSummary];
+
+/**
+ * A value of the OP, as much of it as is kept for the map to show: a
+ * string, a number, a boolean and null as they are; a long string cut
+ * (`string`, with its whole length); `undefined`; an array and an object
+ * down to a few levels, a few items and members each (`length` and `more`
+ * say what was left out; `name` is the object's class when it is not a
+ * plain one: `Response`, `TokenError`); anything else in words (`other`: a
+ * function, a date, bytes, a key, what is nested too deep).
+ */
+export type ValueSummary =
+  | null
+  | boolean
+  | number
+  | string
+  | { is: 'undefined' }
+  | { is: 'string'; text: string; length: number }
+  | { is: 'array'; items: ValueSummary[]; length: number }
+  | { is: 'object'; name?: string; entries: Array<[string, ValueSummary]>; more?: number }
+  | { is: 'other'; text: string };
 
 /**
  * The probes of one build of the OP: every statement, branch side and
@@ -250,6 +286,12 @@ export function isWorkspaceId(value: string): boolean {
 
 /** The most probes one exchange keeps (TraceEvents.truncated past it). */
 export const MAX_EVENTS = 400_000;
+
+/** The most values one exchange keeps (TraceEvents.valuesTruncated past it). */
+export const MAX_VALUES = 20_000;
+
+/** The most parts (a string, a number, an item, a member) the values of one exchange keep together (TraceEvents.valuesTruncated past it). */
+export const MAX_VALUE_PARTS = 120_000;
 
 /** The most exchanges a workspace keeps; older ones are dropped, their summaries too. */
 export const MAX_EXCHANGES = 200;

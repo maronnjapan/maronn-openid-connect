@@ -136,22 +136,34 @@ export function recentRequests(page: Page): Locator {
   return requestPanel(page).getByRole('group').filter({ hasText: /^最近のリクエスト/ });
 }
 
-/** The player of the flow above its chart: the way played, the controls, and what the request followed answered and how its way ends. */
+/** The player of the flow above its chart: the controls, and what the request followed answered (for a failure, the throw it ended by). */
 export function player(page: Page): Locator {
   return page.getByRole('region', { name: 'フローの再生' });
 }
 
-/** Which way the playback plays, as the player says it (再生している道筋): the way of the request followed, a ready-made way, sides the reader chose, or assumed sides. */
+/** What the playback plays, as the player says it (再生している道筋): what the request followed answered (試算, 実行したリクエスト, 開いたリクエスト), else a ready-made way, sides the reader chose, or assumed sides. */
 export function wayPlayed(page: Page): Locator {
   return player(page).getByRole('group', { name: '再生している道筋' });
 }
 
-/** The checkbox that leaves the steps of features the request followed passed through out of the flow, shown while the playback follows a request. */
-export function fitToggle(page: Page): Locator {
-  return player(page).getByRole('checkbox', { name: '素通りした機能のステップを外す' });
+/**
+ * How the flow is fitted to the request followed, while the playback
+ * follows one: a list closed until its summary is clicked. The summary
+ * says how many steps of features are left out because the request passed
+ * through them (外したステップ（n）), or that every step shows
+ * (すべてのステップを表示中); the list names the steps and holds the checkbox
+ * that leaves them out (fitToggle).
+ */
+export function fitList(page: Page): Locator {
+  return player(page).getByRole('group').filter({ hasText: /^(外したステップ|すべてのステップを表示中)/ });
 }
 
-/** The list of the steps of features left out of the flow because the request followed passed through them (外したステップ（n）): closed until its summary is clicked. */
+/** The checkbox that leaves the steps of features the request followed passed through out of the flow: in the list of the steps left out (fitList), so reachable once the list is open. */
+export function fitToggle(page: Page): Locator {
+  return fitList(page).getByRole('checkbox', { name: '素通りした機能のステップを外す' });
+}
+
+/** The list of the steps of features left out of the flow (fitList) while it says how many there are (外したステップ（n）). */
 export function passedSteps(page: Page): Locator {
   return player(page).getByRole('group').filter({ hasText: /^外したステップ（\d+）/ });
 }

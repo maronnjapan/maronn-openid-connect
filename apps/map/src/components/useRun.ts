@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveExchange, LiveRequest, ProbeTable } from '@maronn-openid-connect/live-op/api';
-import { fitTrace, fitTree, followTrace, FrameCatalog, RequestTrace, type Parting, type WalkMismatch } from '@maronn-openid-connect/map-analysis/traced';
+import { fitTrace, fitTree, followTrace, FrameCatalog, RequestTrace, type NodeValue, type Parting, type WalkMismatch } from '@maronn-openid-connect/map-analysis/traced';
 import type { FlowWalk } from '@maronn-openid-connect/map-analysis/walk';
 import type { Decisions, FlowTree, MapData, SourceDocument } from '../types';
 import { editorFollow, heldAfterSend, requestKey } from '../lib/preview';
@@ -203,6 +203,13 @@ export interface RequestRun {
   /** How the trees are fitted to the request followed; undefined while the playback follows none, while the trees the reading needs load, and when the run is not fitted. */
   fit: RunFit | undefined;
   /**
+   * What the nodes of a frame came to for the request followed, by node id,
+   * given the key of the frame (`''` the root): the value a statement gave
+   * its name, what a return handed back, what a throw threw (map-analysis
+   * traced.ts valuesOf). Undefined while the playback follows no request.
+   */
+  values: ((frame: string) => ReadonlyMap<string, NodeValue>) | undefined;
+  /**
    * The trace shows the way of the request the playback follows: the
    * replay is read with every tree it needs, the frames of the replay before
    * are closed, its choice is the trace's and the frames it opens are open.
@@ -351,6 +358,11 @@ export function useRequestRun({ data, root: wholeRoot, trees: wholeTrees, state,
     [fitted, shown],
   );
   const sources = useMemo(() => (lines === undefined ? undefined : trees === wholeTrees ? wholeSources : runSourcesOf(data, trees, lines)), [data, trees, wholeTrees, wholeSources, lines]);
+  // What each statement came to: read on the whole trees (a tree fitted to the request keeps the ids of its nodes).
+  const values = useMemo(
+    () => (!following || trace === undefined || wholeRoot === undefined ? undefined : (frame: string) => trace.valuesAt(wholeRoot, frame, (id) => wholeTrees.get(id))),
+    [following, trace, wholeRoot, wholeTrees],
+  );
   // The frames open but those the replay before opened, which this one closes as it opens its own.
   const closing = done?.closing;
   const openBase = useMemo(() => (closing === undefined ? state.open : state.open.filter((key) => !closing.includes(key))), [state.open, closing]);
@@ -581,6 +593,7 @@ export function useRequestRun({ data, root: wholeRoot, trees: wholeTrees, state,
     trees,
     enabled,
     fit,
+    values,
     shows,
     previewing,
     previewProblem,

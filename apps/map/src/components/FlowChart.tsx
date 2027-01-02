@@ -383,11 +383,13 @@ export function FlowChart({ frames, play, openOn, reveal, label, onScene, onOpen
     if (node !== undefined && node.row !== undefined) {
       // How the box leaves for it (the label of its arrow) and what it returns or throws there.
       const leaves = chart.edges.find((edge) => edge.to === id)?.label;
-      const said = node.detailFull ?? node.title;
+      // A return or a throw the request reached says its value as the result, and the way it leaves in words.
+      const said = node.result === true ? (node.words ?? node.title) : (node.detailFull ?? node.title);
       return {
         name: node.title,
         code: node.exitCode ?? '',
         text: leaves === undefined ? said : `${leaves} → ${said}`,
+        ...(node.result === true && node.detailFull !== undefined ? { result: node.detailFull } : {}),
         tag: node.shape === 'failure' ? '失敗' : '終わり',
         rows: [],
         off,
@@ -398,12 +400,14 @@ export function FlowChart({ frames, play, openOn, reveal, label, onScene, onOpen
     const box = view.boxById.get(id);
     if (box !== undefined) {
       const tag = box.node === undefined ? undefined : box.tone === 'end' ? '終わり' : box.tone === 'error' ? '失敗' : undefined;
+      const result = node?.result === true ? node.detailFull : undefined;
       const facts = node?.detailFull !== undefined && node.detailCode !== true ? node.detailFull : undefined;
       const text = [box.text, facts].filter((part): part is string => part !== undefined && part !== '').join(' · ');
       return {
         name: node?.title ?? box.title,
         code: box.code,
         ...(text === '' ? {} : { text }),
+        ...(result === undefined ? {} : { result }),
         ...(tag === undefined ? {} : { tag }),
         rows: box.rows.map((row, index) => ({ full: row.full, tone: row.tone, on: way.nodes.has(`x:${id}|${index}`) })),
         ...(mark === undefined ? {} : { mark }),
@@ -483,7 +487,8 @@ export function FlowChart({ frames, play, openOn, reveal, label, onScene, onOpen
     return spokenLabel(
       [
         node.title,
-        node.detailFull ?? '',
+        node.words ?? '',
+        node.detailFull === undefined ? '' : node.result === true ? `結果 ${node.detailFull}` : node.detailFull,
         view.frame.marks?.get(node.id)?.title ?? '',
         state === undefined ? 'このリクエストは通らない' : STATE_WORDS[state],
         sceneOf(view, node.id) !== undefined ? '押すとその場面へ移る' : '',
@@ -541,7 +546,7 @@ export function FlowChart({ frames, play, openOn, reveal, label, onScene, onOpen
           </text>
         ))}
         {node.detail !== undefined ? (
-          <text className={`detail${node.detailCode === true ? ' code' : ''}`} x={textX} y={firstY + titleLines.length * lineHeight} textAnchor={anchorText} dominantBaseline="central" {...(room === undefined ? {} : { 'data-room': room })}>
+          <text className={`detail${node.detailCode === true ? ' code' : ''}${node.result === true ? ' result' : ''}`} x={textX} y={firstY + titleLines.length * lineHeight} textAnchor={anchorText} dominantBaseline="central" {...(room === undefined ? {} : { 'data-room': room })}>
             {node.detail}
           </text>
         ) : null}

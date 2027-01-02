@@ -32,14 +32,14 @@ export interface IstanbulOptions {
 }
 
 /** The repository path of a module id, without its query; undefined outside the repository. */
-function repositoryPath(repository: string, id: string): string | undefined {
+export function repositoryPath(repository: string, id: string): string | undefined {
   const file = id.replace(/\?.*$/, '');
   const path = relative(repository, file).replace(/\\/g, '/');
   return path.startsWith('..') || path.startsWith('/') ? undefined : path;
 }
 
 /** Whether a repository path is a module of a root the counters are for. */
-function counted(path: string, roots: readonly string[]): boolean {
+export function counted(path: string, roots: readonly string[]): boolean {
   if (!/\.tsx?$/.test(path) || /\.d\.ts$/.test(path) || /\.test\.tsx?$/.test(path)) return false;
   if (/(^|\/)(test-support|__tests__|__fixtures__)\//.test(path) || /test-helpers\.ts$/.test(path)) return false;
   return roots.some((root) => path.startsWith(`${root}/`));

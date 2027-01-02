@@ -1,14 +1,15 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { FlowStep, MapData, Selection } from '../types';
+import type { MapData, Selection } from '../types';
 import type { PartingLine } from '../lib/parting';
-import { departureScene, STEP_KIND_WORDS, SPEEDS, sceneAt, sceneDuration, sceneLines, type FlowWalk, type Scene, type SceneLine, type WalkStop } from '../lib/playback';
+import { departureScene, SPEEDS, sceneAt, sceneDuration, sceneLines, type FlowWalk, type Scene, type SceneLine, type WalkStop } from '../lib/playback';
 import { briefBody, statusLine, statusTone } from '../lib/requests';
 import { oauthErrorOf } from '../lib/run';
 import { choose, entryOf, type TraceState } from '../lib/trace';
-import { firstSentence } from '../lib/words';
+import { valueOfNode } from '../lib/values';
 import { Inline } from './ChangeParts';
 import { FeatureBadge } from './FeatureBadge';
 import type { RequestRun } from './useRun';
+import { ValueView } from './ValueView';
 
 /** Where a playback is and how it moves (see usePlayback). */
 export interface Playback {
@@ -120,8 +121,6 @@ export interface FlowPlayerProps {
   readerMoved: (run: number) => boolean;
   /** The words a scene is named by: those of its box in the diagram. */
   titleOf: (scene: Scene) => { text: string; code: boolean };
-  /** The endpoint whose root the trace starts from (see TraceProps.endpoint): a scene of one of its steps says the step's kind and values. */
-  endpoint?: { id: string; name: string; steps: readonly FlowStep[]; request?: { method: string; path: string } } | undefined;
   /** The request the reader runs on the live OP, and what it gave (useRun.ts). */
   run: RequestRun;
   /** Where the request followed parts from the request it was edited from (lib/parting.ts), once read; undefined for a request read against none. */
@@ -149,8 +148,6 @@ export interface FlowPlayerProps {
   onEnter: (key: string) => void;
   onLeave: (key: string) => void;
   onOpenCode: (id: string) => void;
-  /** Leave the flow view for the outline, on a scene's row when one is given. */
-  onOutline: (scene?: Scene) => void;
   /** Show the request panel beside the stage, while the reader keeps it hidden: what the player says the panel holds (why a run failed, the response of a request that ran no step) is a button away. */
   onShowRequest?: (() => void) | undefined;
   /** The reader hides what happens in the scene shown, so the chart takes its room: the chart's nodes still say it in their cards. */
@@ -181,20 +178,24 @@ function plain(text: string): string {
 }
 
 /**
- * The player of the flow view, around the charts of the frames it shows:
- * above them, two rows that take as little of the chart's height as they
- * can: the controls of the playback with how deep it goes into calls, then
- * which way the playback plays (the way a request took on the live OP, else
- * a ready-made way, the sides the reader chose, or assumed sides) and, for
- * a request followed, what it answered, how it ended and which steps of
- * features it passed through (left out of the chart unless the reader asks
- * for every step); below them (beside them, on a stage wide enough for
- * both, see the stage's styles), what happens in the scene shown, in the
- * words the outline uses, unless the reader hides it to give the chart its
- * room. A node of the chart goes to its scene. The request itself is
- * written beside the stage (FlowRequest), in a panel the reader may hide:
- * the request is chosen there and nowhere else, so the player only says
- * which way it plays.
+ * The player of the flow view, around the charts of the frames it shows.
+ * It says as little as the reader needs to follow a request, and leaves
+ * the rest to the request panel and the outline:
+ *
+ * - above the charts, the controls of the playback with how deep it goes
+ *   into calls, then one line: what the request followed answered (for a
+ *   failure, the throw it ended by), where it parts from the request it
+ *   was edited from, and the steps of features left out because it passed
+ *   through them; without a request, which way the playback plays;
+ * - below them (beside them, on a stage wide enough for both, see the
+ *   stage's styles), the scene shown: its words, the statements it runs,
+ *   and under each what it came to for the request followed (the value
+ *   given to its name, handed back or thrown, lib/values.ts), unless the
+ *   reader hides the scene to give the chart its room.
+ *
+ * A node of the chart goes to its scene. The request itself is written
+ * beside the stage (FlowRequest), in a panel the reader may hide: the
+ * request is chosen there and nowhere else.
  *
  * A decision the way does not decide is taken on an assumed side, marked 仮:
  * its other sides are buttons, and taking one makes it part of the way (the
@@ -209,7 +210,7 @@ function plain(text: string): string {
  * the request parts from the one it was edited from, when read against it,
  * else lib/playback.ts departureScene), and stays when it does not depart.
  */
-export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, scenes, playback, steer, readerMoved, titleOf, endpoint, hasFrame, loading, deeper, canFold, onDeeper, onFold, onEnter, onLeave, onOpenCode, onOutline, onShowRequest, sceneHidden = false, run, partings, settled, ending, idle, children }: FlowPlayerProps) {
+export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, scenes, playback, steer, readerMoved, titleOf, hasFrame, loading, deeper, canFold, onDeeper, onFold, onEnter, onLeave, onOpenCode, onShowRequest, sceneHidden = false, run, partings, settled, ending, idle, children }: FlowPlayerProps) {
   const { at, playing, speed } = playback;
   const wayLabel = useId();
   const depthLabel = useId();
@@ -297,22 +298,22 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
 
   const lines = scene === undefined ? [] : sceneLines(scene, data, enabled);
   const title = scene === undefined ? undefined : titleOf(scene);
-  /** The step of the endpoint a scene of its root frame runs. */
-  const stepOf = (item: Scene): FlowStep | undefined => (item.depth !== 0 || item.step === undefined ? undefined : endpoint?.steps.find((candidate) => candidate.id === item.step));
-  const facts = scene === undefined ? undefined : stepOf(scene);
   const frameEntry = scene === undefined ? undefined : entryOf(data, scene.tree);
   const frameName = frameEntry === undefined ? (scene?.tree ?? '') : 'endpoint' in frameEntry ? frameEntry.name : `${frameEntry.name}()`;
   // The whole text behind the scene's title: the JSDoc of the function its call reaches, else the comment of its node.
   const callStop = scene?.stops.find((stop) => stop.node.kind === 'call' && stop.node.target?.kind === 'function');
   const callee = callStop?.node.target?.kind === 'function' ? data.functions[callStop.node.target.id] : undefined;
   const whole = (callee?.summary ?? scene?.node.text)?.replace(/\s*\n\s*/g, ' ').trim();
-  // The scene's title is the first sentence of that text: the text is worth a paragraph only when it says more.
+  // The scene's title is the first sentence of that text: the rest is a hover away (the title's tooltip), and a line that repeats it shows its code.
   const more = whole !== undefined && title !== undefined && whole.replace(/`/g, '').replace(/。$/, '') !== title.text.replace(/`/g, '').replace(/。$/, '') ? whole : undefined;
   /** Whether a line says in words what the title already says: it then shows its code instead. */
   const bare = (text: string) => text.replace(/`/g, '').replace(/。$/, '');
   const repeats = (item: SceneLine) => !item.code && title !== undefined && (bare(item.text) === bare(title.text) || (more !== undefined && bare(more).startsWith(bare(item.text))));
-  // What that function calls in turn, the first few: a look inside before going in.
-  const inside = (callee?.calls ?? []).slice(0, 6).flatMap((id) => (data.functions[id] === undefined ? [] : [data.functions[id]]));
+  /** What the statement of a stop came to for the request followed, under its line. */
+  const cameTo = (stop: WalkStop): ReactNode => {
+    const came = valueOfNode(stop.node, run.values?.(stop.frame));
+    return came === undefined ? null : <ValueView came={came} />;
+  };
   const feature = scene?.node.feature ?? scene?.node.step?.feature;
 
   /** A line of the scene: what runs, the side a decision takes (with the other sides to take), how it ends or fails. */
@@ -370,6 +371,7 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
             ) : null}
           </span>
         ) : null}
+        {cameTo(item.stop)}
       </li>
     );
   };
@@ -381,7 +383,8 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
         リクエストの欄を開く
       </button>
     );
-  // What the request the playback follows answered, and how its way ends, on one line above the chart: the edits of the request show here as they land.
+  // What the request the playback follows answered, on one line above the chart: the edits of the request show here as they land.
+  // A failure also says the throw it ended by (which check refused the request); how a request that was answered ends is the last node of the chart.
   const now = (() => {
     const shown = run.state;
     const pending = run.previewing ? <span className="flow-now-pending">試算中…</span> : null;
@@ -391,6 +394,7 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
     const { response } = shown.exchange;
     const error = response === undefined ? undefined : oauthErrorOf(response);
     const brief = briefBody(response?.body);
+    const failed = response === undefined || error !== undefined || response.status >= 400;
     const label = shown.preview === true ? '試算' : shown.opened ? `開いたリクエスト ${shown.exchange.id}` : `実行したリクエスト ${shown.exchange.id}`;
     // Where it parts from the request it was edited from: what the edit changed, though the answer may read the same (an introspected token active or not, both 200).
     const first = partings?.[0];
@@ -426,7 +430,7 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
           <button type="button" className="link small" onClick={run.follow} title="ほかの側や道筋を選んだので、再生はこのリクエストの道筋から離れています">
             このリクエストの道筋に戻す
           </button>
-        ) : ending !== undefined && scenes.length > 0 ? (
+        ) : failed && ending !== undefined && scenes.length > 0 ? (
           <button type="button" className="link small flow-now-ending" title="この道筋の終わりの場面へ移る" onClick={() => { playback.play(false); playback.go(scenes.length - 1); }}>
             {ending}
           </button>
@@ -441,11 +445,7 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
   const followed = run.state?.status === 'done' ? run.state : undefined;
   const wayKind = ran ? 'run' : way !== undefined ? 'picked' : custom ? 'custom' : 'auto';
   const wayWords = ran
-    ? followed?.preview === true
-      ? 'このリクエストを送ると通る道筋（試算）'
-      : followed?.opened === true
-        ? '開いたリクエストが通った道筋'
-        : '実行したリクエストが通った道筋'
+    ? ''
     : way !== undefined
       ? plain(way.name)
       : custom
@@ -453,46 +453,41 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
         : '決まっていない分岐は、仮の側へ進みます';
   const wayNow = (
     <div className="flow-way-now" role="group" aria-labelledby={wayLabel}>
-      <span className="flow-label" id={wayLabel}>
+      <span className="visually-hidden" id={wayLabel}>
         再生している道筋
       </span>
-      <span className="flow-way-name">{wayWords}</span>
-      {wayKind === 'auto' && run.state === undefined ? (
-        <span className="note">
-          リクエストの欄でケースを選ぶか値を書くと、そのリクエストが通る道筋を再生します。{showRequest}
-        </span>
-      ) : null}
+      {/* A request followed is named by what it answered; any other way by its words. */}
+      {ran ? null : <span className="flow-way-name">{wayWords}</span>}
+      {wayKind === 'auto' && run.state === undefined ? showRequest : null}
       {(wayKind === 'picked' || wayKind === 'custom') && followed === undefined ? (
         <button type="button" className="link small" onClick={letGo} title="選んだ道筋や側を外して、仮の側へ進む道筋に戻す">
           選択を外す
         </button>
       ) : null}
+      {now}
     </div>
   );
-  // How the flow is fitted to the request followed: the steps of features it passed through are left out unless the reader asks for every step.
+  // How the flow is fitted to the request followed: the steps of features it passed through are left out, and one closed list says how many,
+  // names them and holds the choice to see every step. The list stays while a request is followed, so the choice keeps its place and the focus.
   const fitLine = !ran ? null : (
     <div className="flow-fit">
-      <label className="flow-fit-toggle" title="このリクエストが素通りした機能のステップを、図と再生から外します。素通り: 機能のステップの関数が、値を返さずに戻ること（返す値がない、undefined、null、受け取った引数のまま）。このリクエストではその機能が何もしなかったと読み、ステップを図と再生から外します。ストアやヘッダーへの書き込みは読み取っていません。">
-        <input type="checkbox" checked={fit.on} onChange={(event) => fit.onChange(event.target.checked)} />
-        素通りした機能のステップを外す
-      </label>
-      {fit.on && fit.passed !== undefined ? (
-        fit.passed.length === 0 ? (
-          <span className="note">素通りした機能のステップはありません</span>
-        ) : (
-          <details className="flow-fit-passed">
-            <summary>外したステップ（{fit.passed.length}）</summary>
-            <ul>
-              {fit.passed.map((item) => (
-                <li key={item.id}>
-                  <Inline text={item.label} />
-                  <FeatureBadge features={data.features} feature={item.feature} />
-                </li>
-              ))}
-            </ul>
-          </details>
-        )
-      ) : null}
+      <details className="flow-fit-passed">
+        <summary>{!fit.on ? 'すべてのステップを表示中' : fit.passed === undefined ? '外したステップ' : `外したステップ（${fit.passed.length}）`}</summary>
+        {fit.on && fit.passed !== undefined && fit.passed.length > 0 ? (
+          <ul>
+            {fit.passed.map((item) => (
+              <li key={item.id}>
+                <Inline text={item.label} />
+                <FeatureBadge features={data.features} feature={item.feature} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <label className="flow-fit-toggle" title="このリクエストが素通りした機能のステップを、図と再生から外します。素通り: 機能のステップの関数が、値を返さずに戻ること（返す値がない、undefined、null、受け取った引数のまま）。このリクエストではその機能が何もしなかったと読み、ステップを図と再生から外します。外すと、オフにしている機能でも、このリクエストに応答するかリクエストを拒むステップは表示します。">
+          <input type="checkbox" checked={fit.on} onChange={(event) => fit.onChange(event.target.checked)} />
+          素通りした機能のステップを外す
+        </label>
+      </details>
       {fit.shown.length > 0 ? <span className="note flow-fit-shown">オフにしている機能（{fit.shown.join('、')}）は、このリクエストに応答したか、リクエストを拒んだので表示しています。</span> : null}
     </div>
   );
@@ -500,11 +495,8 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
   return (
     <>
       <section className="flow-player" aria-label="フローの再生" onKeyDown={onKey}>
-        {/* One wrapping row (see the player's styles): the controls with how deep the playback goes, then what it plays and what the request answered. */}
+        {/* One wrapping row (see the player's styles): the controls with how deep the playback goes, then what the request followed answered. */}
         <div className="flow-buttons" role="group" aria-label="再生の操作">
-          <button type="button" className="icon" aria-label="最初に戻る" title="最初に戻る（Home）" disabled={at === 0} onClick={() => { playback.play(false); playback.go(0); }}>
-            ⏮
-          </button>
           <button type="button" className="icon" aria-label="前へ" title="前へ（←）" disabled={at === 0} onClick={() => { playback.play(false); playback.go(at - 1); }}>
             ◀
           </button>
@@ -514,13 +506,15 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
           <button type="button" className="icon" aria-label="次へ" title="次へ（→）" disabled={at >= scenes.length - 1} onClick={() => { playback.play(false); playback.go(at + 1); }}>
             ▶
           </button>
-          <span className="seg flow-speed" role="group" aria-label="再生の速さ">
-            {SPEEDS.map((value) => (
-              <button key={value} type="button" aria-pressed={speed === value} onClick={() => playback.setSpeed(value)}>
-                {value}×
-              </button>
-            ))}
-          </span>
+          <button
+            type="button"
+            className="code-button flow-speed"
+            aria-label={`再生の速さ ${speed}×（押すと切り替える）`}
+            title="再生の速さ（押すたびに 0.5×、1×、2×、4× と切り替わる）"
+            onClick={() => playback.setSpeed(SPEEDS[(SPEEDS.findIndex((value) => value === speed) + 1) % SPEEDS.length] ?? 1)}
+          >
+            {speed}×
+          </button>
         </div>
         <div className="flow-position">
           <input
@@ -542,7 +536,7 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
           </span>
         </div>
         <div className="flow-depth" role="group" aria-labelledby={depthLabel}>
-          <span className="flow-label" id={depthLabel}>
+          <span className="visually-hidden" id={depthLabel}>
             呼び出しの中
           </span>
           <button type="button" className="code-button" disabled={deeper === 0} onClick={onDeeper} title="道筋にある関数呼び出しを、もう一段、中まで通る（中の流れは、呼び出しの箱の横に並びます）">
@@ -554,7 +548,6 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
           {loading ? <span className="note">読み込み中…</span> : null}
         </div>
         {wayNow}
-        {now}
         {fitLine}
       </section>
       {children}
@@ -568,64 +561,25 @@ export function FlowPlayer({ data, way, fit, state, onState, enabled, walked, sc
           </p>
         ) : (
           <article className={`scene-card tone-${scene.tone}`} aria-live="polite" aria-atomic="true">
-            <p className="scene-where">
-              <span className="scene-count">
-                {at + 1} / {scenes.length}
-              </span>
-              <span className="scene-frame" title={frameName}>
-                {scene.depth > 0 ? '↳ ' : ''}
-                {frameName}
-              </span>
-              {TONE_WORDS[scene.tone] !== '' ? <span className={`tag tag-${scene.tone === 'error' ? 'error' : 'end'}`}>{TONE_WORDS[scene.tone]}</span> : null}
-            </p>
-            <h3 className="scene-title">
+            {scene.depth > 0 || TONE_WORDS[scene.tone] !== '' ? (
+              <p className="scene-where">
+                {scene.depth > 0 ? (
+                  <span className="scene-frame" title={frameName}>
+                    ↳ {frameName}
+                  </span>
+                ) : null}
+                {TONE_WORDS[scene.tone] !== '' ? <span className={`tag tag-${scene.tone === 'error' ? 'error' : 'end'}`}>{TONE_WORDS[scene.tone]}</span> : null}
+              </p>
+            ) : null}
+            <h3 className="scene-title" title={more}>
               {title.code ? <code className="mono">{title.text}</code> : <Inline text={title.text} />}
-              {facts !== undefined ? <span className="chip scene-kind">{STEP_KIND_WORDS[facts.kind]}</span> : null}
               <FeatureBadge features={data.features} feature={feature} />
             </h3>
-            {more !== undefined ? (
-              <p className="scene-text">
-                <Inline text={more} />
-              </p>
-            ) : null}
-            {facts !== undefined && (facts.consumes.length > 0 || facts.produces.length > 0) ? (
-              <p className="scene-values">
-                {facts.consumes.length > 0 ? (
-                  <span>
-                    <span className="flow-label">受け取る</span> {facts.consumes.map((name) => <code key={name} className="mono">{name}</code>)}
-                  </span>
-                ) : null}
-                {facts.produces.length > 0 ? (
-                  <span>
-                    <span className="flow-label">→ 次へ渡す</span> {facts.produces.map((name) => <code key={name} className="mono">{name}</code>)}
-                  </span>
-                ) : null}
-              </p>
-            ) : null}
             <ul className="scene-lines">{lines.slice(0, 8).map(line)}</ul>
             {lines.length > 8 ? <p className="note">ほか {lines.length - 8} 行（アウトラインで読めます）</p> : null}
-            {callee !== undefined && inside.length > 0 && callStop?.event !== 'enters' ? (
-              <details className="scene-inside">
-                <summary>
-                  {callee.name}() が中で呼ぶ関数（{callee.calls.length}）
-                </summary>
-                <ol>
-                  {inside.map((fn) => (
-                    <li key={fn.id}>
-                      <code className="mono">{fn.name}()</code>
-                      {fn.summary !== '' ? <span className="muted"> {firstSentence(fn.summary)}</span> : null}
-                    </li>
-                  ))}
-                  {callee.calls.length > inside.length ? <li className="muted">ほか {callee.calls.length - inside.length} 個</li> : null}
-                </ol>
-              </details>
-            ) : null}
             <div className="detail-actions">
               <button type="button" className="code-button" onClick={() => onOpenCode(scene.tree)}>
                 コードを見る
-              </button>
-              <button type="button" className="code-button" onClick={() => onOutline(scene)}>
-                アウトラインでこの行を読む
               </button>
             </div>
           </article>

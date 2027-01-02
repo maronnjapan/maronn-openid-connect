@@ -320,6 +320,9 @@ importers:
       '@vitest/istanbul-lib-instrument':
         specifier: 2.2.0
         version: 2.2.0
+      magic-string:
+        specifier: ^1.4.5
+        version: 1.4.5
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
